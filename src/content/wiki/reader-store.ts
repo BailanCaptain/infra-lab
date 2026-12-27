@@ -48,6 +48,47 @@ function warnSkipped(skipped: SkippedPage[]): void {
   console.warn(`[wiki] 跳过 ${skipped.length} 个不合法的页，其余照常显示：\n${lines.join("\n")}`);
 }
 
+function sameDirectoryEntry(a: ReaderRegistryEntry, b: ReaderRegistryEntry): boolean {
+  if (a === b) return true;
+  if (
+    a.id !== b.id ||
+    a.file !== b.file ||
+    a.title !== b.title ||
+    a.displayTitle !== b.displayTitle ||
+    a.shortTitle !== b.shortTitle ||
+    a.type !== b.type ||
+    a.origin !== b.origin ||
+    a.order !== b.order ||
+    a.toc?.part !== b.toc?.part ||
+    a.toc?.section !== b.toc?.section
+  ) {
+    return false;
+  }
+  if (a.aliases.length !== b.aliases.length) return false;
+  for (let i = 0; i < a.aliases.length; i++) {
+    if (a.aliases[i] !== b.aliases[i]) return false;
+  }
+  const aLegacy = a.legacyIds ?? [];
+  const bLegacy = b.legacyIds ?? [];
+  if (aLegacy.length !== bLegacy.length) return false;
+  for (let i = 0; i < aLegacy.length; i++) {
+    if (aLegacy[i] !== bLegacy[i]) return false;
+  }
+  return true;
+}
+
+function sameDirectoryList(
+  prev: readonly ReaderRegistryEntry[],
+  next: readonly ReaderRegistryEntry[],
+): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    if (!sameDirectoryEntry(prev[i]!, next[i]!)) return false;
+  }
+  return true;
+}
+
 /** Atomic reader state, including its identity. It survives SPA route remounts. */
 export function createReaderStore(
   initial: unknown,
@@ -92,6 +133,8 @@ export function createReaderStore(
         mode,
         liveSyncEpoch: 0,
         pages,
+        /** Shallow-stabilized directory projection: preserves ref across per-page relations/sources/backlinks hydration. */
+        directoryPages: pages as readonly ReaderRegistryEntry[],
         // 图跟着同一份快照走：读者看到的画面和页面正文一定是同一个 revision
         diagrams: new Map(snapshot.diagrams.map((d) => [d.id, d.svg])),
         /** 被跳过的坏页 id：路由到这里显示「暂不可用」，而不是「还没有这一页」 */
@@ -152,11 +195,16 @@ export function createReaderStore(
       }
     }
     if (evictedIds.size > 0) {
+      const nextPages = current.state.pages.map((p) =>
+        evictedIds.has(p.id) ? (current.basePagesById.get(p.id) ?? p) : p,
+      );
+      const nextDirectoryPages = sameDirectoryList(current.state.directoryPages, nextPages)
+        ? current.state.directoryPages
+        : nextPages;
       current.state = {
         ...current.state,
-        pages: current.state.pages.map((p) =>
-          evictedIds.has(p.id) ? (current.basePagesById.get(p.id) ?? p) : p,
-        ),
+        pages: nextPages,
+        directoryPages: nextDirectoryPages,
       };
     }
     for (const [id, prefetched] of [...current.prefetchedPages.entries()]) {
@@ -269,7 +317,18 @@ export function createReaderStore(
       const nextEpoch = evictedFallback ? current.state.liveSyncEpoch + 1 : current.state.liveSyncEpoch;
       // A successful live check changes the status, not the article's identity.
       if (current.state.mode !== "local" || diagramsChanged || pagesChanged || evictedFallback) {
-        current.state = { ...current.state, mode: "local", liveSyncEpoch: nextEpoch, pages, diagrams };
+        const nextDirectoryPages =
+          pagesChanged && !sameDirectoryList(current.state.directoryPages, pages)
+            ? pages
+            : current.state.directoryPages;
+        current.state = {
+          ...current.state,
+          mode: "local",
+          liveSyncEpoch: nextEpoch,
+          pages,
+          directoryPages: nextDirectoryPages,
+          diagrams,
+        };
         notify();
       }
       return;
@@ -325,6 +384,8 @@ export function createReaderStore(
     current.byIdRevision.set(canonicalId, page.revision);
     current.prefetchedPages.delete(canonicalId);
     const nextPages = current.state.pages.map((p) => (p.id === canonicalId ? hydratedFm : p));
+    const dirChanged = !sameDirectoryEntry(latestFm, hydratedFm);
+    const nextDirectoryPages = dirChanged ? nextPages : current.state.directoryPages;
     const hasDiagramDiff = page.diagrams.some((d) => current.state.diagrams.get(d.id) !== d.svg);
     const nextDiagrams = hasDiagramDiff
       ? new Map([...current.state.diagrams, ...page.diagrams.map((d) => [d.id, d.svg] as const)])
@@ -332,6 +393,7 @@ export function createReaderStore(
     current.state = {
       ...current.state,
       pages: nextPages,
+      directoryPages: nextDirectoryPages,
       diagrams: nextDiagrams,
     };
     notify();

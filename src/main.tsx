@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
+import { prewarmInitialHashRoute } from "./app/routePreload";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
@@ -9,6 +10,9 @@ import "./design/tokens.css";
 import { initTheme } from "./design/theme";
 
 initTheme();
+if (typeof window !== "undefined") {
+  prewarmInitialHashRoute(window.location.hash);
+}
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root 不存在");

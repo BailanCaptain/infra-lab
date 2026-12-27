@@ -20,6 +20,95 @@ export const TOC_MIN_H2 = 4;
  */
 const ACTIVE_SLACK = 8;
 
+export interface CachedHeadingThreshold {
+  readonly id: string;
+  readonly docTop: number;
+  readonly threshold: number;
+}
+
+export interface HeadingThresholdSnapshot {
+  readonly entries: readonly CachedHeadingThreshold[];
+  readonly byId: ReadonlyMap<string, CachedHeadingThreshold>;
+  readonly isMonotonic: boolean;
+  readonly docScrollHeight: number;
+  readonly viewportHeight: number;
+}
+
+/**
+ * Pure O(log H) binary search over cached document-space heading thresholds (0 DOM reads on scroll).
+ * Preserves exact scroll-margin-top + bottom-of-page + clicked-anchor semantics.
+ */
+export function resolveActiveHeadingFromSnapshot(
+  snapshot: HeadingThresholdSnapshot,
+  scrollY: number,
+  jumped: string,
+): string | null {
+  const { entries, byId, isMonotonic, docScrollHeight, viewportHeight } = snapshot;
+  if (entries.length === 0) return null;
+
+  let current: string | null = null;
+  if (isMonotonic) {
+    let lo = 0;
+    let hi = entries.length - 1;
+    let matchIdx = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (scrollY >= entries[mid]!.threshold) {
+        matchIdx = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (matchIdx >= 0) current = entries[matchIdx]!.id;
+  } else {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]!;
+      if (scrollY >= entry.threshold) current = entry.id;
+    }
+  }
+
+  const atBottom = viewportHeight + scrollY >= docScrollHeight - 2;
+  if (atBottom && current) {
+    const jumpedEntry = jumped ? byId.get(jumped) : undefined;
+    const jumpedViewportTop = jumpedEntry ? jumpedEntry.docTop - scrollY : -1;
+    const lastVisible = entries[entries.length - 1];
+    current =
+      jumpedViewportTop >= 0 && jumpedViewportTop < viewportHeight ? jumped : (lastVisible?.id ?? current);
+  }
+  return current;
+}
+
+function measureHeadingThresholds(headings: readonly PageHeading[]): HeadingThresholdSnapshot {
+  const scrollY = window.scrollY;
+  const entries: CachedHeadingThreshold[] = [];
+  const byId = new Map<string, CachedHeadingThreshold>();
+  let isMonotonic = true;
+  let prevThreshold = Number.NEGATIVE_INFINITY;
+
+  for (let i = 0; i < headings.length; i++) {
+    const h = headings[i]!;
+    const el = document.getElementById(h.id);
+    if (!el || el.getClientRects().length === 0) continue;
+    const line = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    const docTop = el.getBoundingClientRect().top + scrollY;
+    const threshold = docTop - line - ACTIVE_SLACK;
+    if (threshold < prevThreshold) isMonotonic = false;
+    prevThreshold = threshold;
+    const entry: CachedHeadingThreshold = { id: h.id, docTop, threshold };
+    entries.push(entry);
+    byId.set(h.id, entry);
+  }
+
+  return {
+    entries,
+    byId,
+    isMonotonic,
+    docScrollHeight: document.documentElement.scrollHeight,
+    viewportHeight: window.innerHeight,
+  };
+}
+
 /** 从渲染好的正文里取带 id 的 H2/H3；证据角标不算标题文字 */
 export function readHeadings(body: HTMLElement): PageHeading[] {
   return [...body.querySelectorAll<HTMLHeadingElement>("h2[id], h3[id]")].map((h) => {
@@ -34,48 +123,68 @@ export function hasPageToc(headings: PageHeading[]): boolean {
 }
 
 /**
- * 滚动时当前所在的小节。滚到页底时，末尾几节挤在最后一屏、顶不到视口上方：刚从目录点过去的那一节
- * 还在视口里就算它，否则算最后一节。
+ * 滚动时当前所在的小节：缓存每个可见标题的文档坐标阈值，滚屏 rAF 内仅 O(log H) 二分查表（0 次 DOM 布局读取）。
+ * 并在正文变更、字体就绪、窗口尺寸变更、details 折叠展开、图片/场景撑开（ResizeObserver）时全量失效重测。
  */
 export function useActiveHeading(headings: PageHeading[]): string | null {
   const [active, setActive] = useState<string | null>(null);
   const { hash } = useLocation();
   const jumped = fragmentId(hash);
   useEffect(() => {
-    if (headings.length === 0) return;
+    if (headings.length === 0) {
+      setActive(null);
+      return;
+    }
+    let alive = true;
     let raf = 0;
-    const measure = () => {
+    let snapshot: HeadingThresholdSnapshot | null = null;
+    let dirty = true;
+
+    const evaluate = () => {
       raf = 0;
-      const doc = document.documentElement;
-      const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 2;
-      let current: string | null = null;
-      for (const h of headings) {
-        const el = document.getElementById(h.id);
-        if (!el || el.getClientRects().length === 0) continue;
-        const line = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-        if (el.getBoundingClientRect().top <= line + ACTIVE_SLACK) current = h.id;
+      if (!alive) return;
+      if (dirty || !snapshot) {
+        snapshot = measureHeadingThresholds(headings);
+        dirty = false;
       }
-      if (atBottom && current) {
-        const target = headings.some((h) => h.id === jumped) ? document.getElementById(jumped) : null;
-        const top = target && target.getClientRects().length > 0 ? target.getBoundingClientRect().top : -1;
-        const lastVisible = [...headings].reverse().find((h) => {
-          const node = document.getElementById(h.id);
-          return node !== null && node.getClientRects().length > 0;
-        });
-        current = top >= 0 && top < window.innerHeight ? jumped : (lastVisible?.id ?? current);
-      }
-      setActive(current);
+      const next = resolveActiveHeadingFromSnapshot(snapshot, window.scrollY, jumped);
+      setActive((prev) => (prev === next ? prev : next));
     };
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(measure);
+
+    const scheduleScroll = () => {
+      if (!raf) raf = requestAnimationFrame(evaluate);
     };
-    measure();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+
+    const invalidateAndSchedule = () => {
+      dirty = true;
+      if (!raf) raf = requestAnimationFrame(evaluate);
+    };
+
+    evaluate();
+    window.addEventListener("scroll", scheduleScroll, { passive: true });
+    window.addEventListener("resize", invalidateAndSchedule);
+    document.addEventListener("toggle", invalidateAndSchedule, true);
+
+    const bodyEl = document.querySelector<HTMLElement>('[data-testid="wiki-body"]');
+    bodyEl?.addEventListener("load", invalidateAndSchedule, true);
+    const resizeObserver =
+      bodyEl && typeof ResizeObserver === "function" ? new ResizeObserver(invalidateAndSchedule) : null;
+    if (bodyEl && resizeObserver) {
+      resizeObserver.observe(bodyEl);
+    }
+
+    void document.fonts?.ready.then(() => {
+      if (alive) invalidateAndSchedule();
+    });
+
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", scheduleScroll);
+      window.removeEventListener("resize", invalidateAndSchedule);
+      document.removeEventListener("toggle", invalidateAndSchedule, true);
+      bodyEl?.removeEventListener("load", invalidateAndSchedule, true);
+      resizeObserver?.disconnect();
     };
   }, [headings, jumped]);
   return active;

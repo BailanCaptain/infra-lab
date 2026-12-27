@@ -1,0 +1,274 @@
+import fs from "node:fs";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { TRUSTED_SVG_SCOPE_PLACEHOLDER } from "../src/content/wiki/trusted-svg";
+import { sanitizeSvgForBuild } from "./wiki/reader-plugin";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const DIST_DIR = path.join(ROOT, "dist");
+const DIST_ASSETS_DIR = path.join(DIST_DIR, "assets");
+const DIST_INDEX_HTML = path.join(DIST_DIR, "index.html");
+
+const STATIC_IMPORT_RE =
+  /(?:^|[;\n])\s*(?:import(?:\s+[^;"'\n]*?\s+from\s*|\s*\{[^}]*\}\s*from\s*|\s*\*\s*as\s+\w+\s+from\s*|\s*)|export(?:\s*\{[^}]*\}\s*from\s*|\s*\*\s*(?:as\s+\w+\s+)?from\s*))["'](\.[^"']+\.js)["']/gm;
+
+interface ChunkGraph {
+  readonly files: readonly string[];
+  readonly edges: ReadonlyMap<string, readonly string[]>;
+  readonly rawSizes: ReadonlyMap<string, number>;
+  readonly gzipSizes: ReadonlyMap<string, number>;
+}
+
+function buildStaticChunkGraph(assetsDir: string): ChunkGraph {
+  const files = fs
+    .readdirSync(assetsDir)
+    .filter((f) => f.endsWith(".js"))
+    .sort();
+  const fileSet = new Set(files);
+  const edges = new Map<string, string[]>();
+  const rawSizes = new Map<string, number>();
+  const gzipSizes = new Map<string, number>();
+
+  for (const file of files) {
+    const full = path.join(assetsDir, file);
+    const buf = fs.readFileSync(full);
+    rawSizes.set(file, buf.byteLength);
+    gzipSizes.set(file, gzipSync(buf, { level: 9 }).byteLength);
+    const text = buf.toString("utf8");
+    const deps = new Set<string>();
+    STATIC_IMPORT_RE.lastIndex = 0;
+    let m = STATIC_IMPORT_RE.exec(text);
+    while (m !== null) {
+      const target = path.posix.normalize(m[1]!).replace(/^\.\//, "");
+      if (fileSet.has(target)) deps.add(target);
+      m = STATIC_IMPORT_RE.exec(text);
+    }
+    edges.set(file, [...deps].sort());
+  }
+
+  return { files, edges, rawSizes, gzipSizes };
+}
+
+function findChunkByPrefix(files: readonly string[], prefix: string): string {
+  const match = files.find((f) => f.startsWith(`${prefix}-`) && f.endsWith(".js"));
+  if (!match) {
+    throw new Error(`Expected emitted chunk starting with "${prefix}-" in dist/assets`);
+  }
+  return match;
+}
+
+function collectStaticClosure(graph: ChunkGraph, roots: readonly string[]): Set<string> {
+  const visited = new Set<string>();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    for (const dep of graph.edges.get(cur) ?? []) {
+      if (!visited.has(dep)) stack.push(dep);
+    }
+  }
+  return visited;
+}
+
+function hasChunkWithPrefix(closure: ReadonlySet<string>, prefix: string): string | undefined {
+  for (const file of closure) {
+    if (file.startsWith(`${prefix}-`)) return file;
+  }
+  return undefined;
+}
+
+function sumGzipBytes(
+  graph: ChunkGraph,
+  closure: ReadonlySet<string>,
+  exclude?: ReadonlySet<string>,
+): number {
+  let total = 0;
+  for (const file of closure) {
+    if (exclude?.has(file)) continue;
+    total += graph.gzipSizes.get(file) ?? 0;
+  }
+  return total;
+}
+
+describe("Production bundle static chunk-closure & preload invariants", () => {
+  it("enforces zero chunk back-edges, Home Hero decoupling, Inter font preload, and Scene2D split", () => {
+    const strict = process.env.CHECK_BUILT_BUNDLES === "1";
+    if (!fs.existsSync(DIST_ASSETS_DIR) || !fs.existsSync(DIST_INDEX_HTML)) {
+      if (strict) {
+        throw new Error(
+          `CHECK_BUILT_BUNDLES=1 requires built dist/ at ${DIST_DIR}; run \`pnpm build\` first.`,
+        );
+      }
+      return;
+    }
+
+    const graph = buildStaticChunkGraph(DIST_ASSETS_DIR);
+    if (!strict && !graph.files.some((f) => f.startsWith("home-directory-meta-"))) {
+      // Stale pre-build dist/ during local unit test run; enforced strictly via CHECK_BUILT_BUNDLES=1.
+      return;
+    }
+
+    // 1. index.html injects <link rel="preload" as="font" type="font/woff2" crossorigin> for emitted Inter Latin WOFF2
+    const indexHtml = fs.readFileSync(DIST_INDEX_HTML, "utf8");
+    const fontPreloadMatch =
+      /<link\b[^>]*rel=["']preload["'][^>]*href=["'](\.\/assets\/inter-latin-wght-normal[^"']+\.woff2)["'][^>]*>/i.exec(
+        indexHtml,
+      ) ??
+      /<link\b[^>]*href=["'](\.\/assets\/inter-latin-wght-normal[^"']+\.woff2)["'][^>]*rel=["']preload["'][^>]*>/i.exec(
+        indexHtml,
+      );
+    expect(
+      fontPreloadMatch,
+      "dist/index.html must preload emitted inter-latin-wght-normal.woff2",
+    ).not.toBeNull();
+    const preloadTag = fontPreloadMatch![0];
+    expect(preloadTag).toContain('as="font"');
+    expect(preloadTag).toContain('type="font/woff2"');
+    expect(preloadTag).toContain("crossorigin");
+    const preloadedFontRel = fontPreloadMatch![1]!.replace(/^\.\//, "");
+    expect(fs.existsSync(path.join(DIST_DIR, preloadedFontRel)), preloadedFontRel).toBe(true);
+
+    // 2. Entry closure stays lean (zero Three.js, zero wiki-snapshot, zero heavy sim/doctor/route modules)
+    const entryChunk = findChunkByPrefix(graph.files, "index");
+    const entryClosure = collectStaticClosure(graph, [entryChunk]);
+    for (const forbidden of [
+      "three-vendor",
+      "wiki-snapshot",
+      "HomePage",
+      "WikiPage",
+      "cityScene",
+      "sim-modelspec",
+      "sim-doctor",
+      "sim-catalog",
+    ]) {
+      expect(
+        hasChunkWithPrefix(entryClosure, forbidden),
+        `Entry closure must not statically pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+
+    // 3. HomePage Hero + MonographLedger decoupled from wiki-snapshot & Three.js
+    const homeChunk = findChunkByPrefix(graph.files, "HomePage");
+    const homeClosure = collectStaticClosure(graph, [homeChunk]);
+    expect(
+      hasChunkWithPrefix(homeClosure, "home-directory-meta"),
+      "HomePage must consume compact home-directory-meta chunk",
+    ).toBeDefined();
+    for (const forbidden of [
+      "wiki-snapshot",
+      "three-vendor",
+      "cityScene",
+      "sim-doctor",
+      "sim-catalog",
+      "sim-modelspec",
+    ]) {
+      expect(
+        hasChunkWithPrefix(homeClosure, forbidden),
+        `HomePage closure must not statically pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+    const homeMetaChunk = findChunkByPrefix(graph.files, "home-directory-meta");
+    expect(
+      graph.gzipSizes.get(homeMetaChunk)!,
+      "home-directory-meta chunk must stay compact (<= 12 KiB gzip for all 203 directory entries)",
+    ).toBeLessThanOrEqual(12 * 1024);
+
+    // 4. cityScene back-edge eliminated: cityScene must NEVER import HomePage or wiki-snapshot
+    const cityChunk = findChunkByPrefix(graph.files, "cityScene");
+    const cityClosure = collectStaticClosure(graph, [cityChunk]);
+    expect(
+      hasChunkWithPrefix(cityClosure, "HomePage"),
+      "cityScene must not have a chunk back-edge into HomePage",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(cityClosure, "wiki-snapshot"),
+      "cityScene must not transitively pull wiki-snapshot",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(cityClosure, "city-meta"),
+      "cityScene should consume leaf city-meta",
+    ).toBeDefined();
+
+    // 5. WikiPage closure stays free of CLI/deploy parser waterfall, Three.js, Graph, and WikiScene
+    const wikiChunk = findChunkByPrefix(graph.files, "WikiPage");
+    const wikiClosure = collectStaticClosure(graph, [wikiChunk]);
+    for (const forbidden of [
+      "sim-doctor",
+      "hardwareDeployOverlay",
+      "three-vendor",
+      "WikiCausalGraphView",
+      "WikiScene",
+    ]) {
+      expect(
+        hasChunkWithPrefix(wikiClosure, forbidden),
+        `WikiPage closure must not statically pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+    // Verify built Wiki page chunks carry build-stamped `data-serve-fence-compiled` & trusted-svg registration
+    const servePageChunk = graph.files.find(
+      (f) => f.startsWith("ascend-env-and-serve-") && f.endsWith(".js"),
+    );
+    expect(servePageChunk, "dist/assets must emit ascend-env-and-serve-*.js").toBeDefined();
+    const servePageText = fs.readFileSync(path.join(DIST_ASSETS_DIR, servePageChunk!), "utf8");
+    expect(servePageText).toContain("data-serve-fence-compiled");
+    expect(
+      graph.files.some((f) => f.startsWith("trusted-svg-")),
+      "dist/assets must emit trusted-svg helper chunk consumed by build-stamped diagrams",
+    ).toBe(true);
+
+    // 6. WikiScene splits its 7 2D lesson sandboxes into individual React.lazy chunks
+    const wikiSceneChunk = findChunkByPrefix(graph.files, "WikiScene");
+    const wikiSceneClosure = collectStaticClosure(graph, [wikiSceneChunk]);
+    for (const scene2dPrefix of [
+      "AttentionQkvScene2D",
+      "CollectiveCommScene2D",
+      "DcpLseMergerScene2D",
+      "KvCpuOffloadScene2D",
+      "PcpCausalBalancerScene2D",
+      "PdDisaggregationScene2D",
+      "SpRowSplitScene2D",
+    ]) {
+      expect(
+        graph.files.some((f) => f.startsWith(`${scene2dPrefix}-`)),
+        `dist/assets must emit lazy chunk for ${scene2dPrefix}`,
+      ).toBe(true);
+      expect(
+        hasChunkWithPrefix(wikiSceneClosure, scene2dPrefix),
+        `WikiScene must not statically bundle ${scene2dPrefix}`,
+      ).toBeUndefined();
+    }
+
+    // 7. Sanity budget check: incremental HomePage JS above Entry stays well under 35 KiB gzip (was ~106 KiB)
+    const homeAboveEntryGz = sumGzipBytes(graph, homeClosure, entryClosure);
+    expect(homeAboveEntryGz).toBeLessThan(35 * 1024);
+  });
+
+  it("sanitizeSvgForBuild covers every SVG in wiki/diagrams/ with preserved <text>/<tspan> whitespace and rejects forged placeholders", () => {
+    const diagDir = path.join(ROOT, "wiki", "diagrams");
+    const svgFiles = fs
+      .readdirSync(diagDir)
+      .filter((f) => f.endsWith(".svg"))
+      .sort();
+    expect(svgFiles.length).toBeGreaterThan(600);
+
+    for (const file of svgFiles) {
+      const raw = fs.readFileSync(path.join(diagDir, file), "utf8");
+      const built = sanitizeSvgForBuild(raw);
+      expect(built, `sanitizeSvgForBuild failed on ${file}`).not.toBeNull();
+      expect(built!.trustedSvg.startsWith("<svg")).toBe(true);
+      expect(built!.trustedSvg).not.toMatch(/<script\b|<foreignObject\b|javascript:/i);
+    }
+
+    const wsSvg =
+      '<svg viewBox="0 0 100 40"><defs><marker id="m1" viewBox="0 0 10 10" refX="5" refY="5"><path d="M0 0 L10 5 L0 10"/></marker></defs><path d="M0 10 L80 10" marker-end="url(#m1)"/><text x="4" y="16">  A   <tspan>  B  </tspan>  C </text></svg>';
+    const builtWs = sanitizeSvgForBuild(wsSvg)!;
+    expect(builtWs).not.toBeNull();
+    expect(builtWs.hasScopedIds).toBe(true);
+    expect(builtWs.trustedSvg).toContain(">  A   <tspan>  B  </tspan>  C </text>");
+
+    const forged = `<svg viewBox="0 0 10 10"><script>alert(1)</script><rect id="${TRUSTED_SVG_SCOPE_PLACEHOLDER}x" onclick="evil()"/></svg>`;
+    expect(sanitizeSvgForBuild(forged)).toBeNull();
+  });
+});

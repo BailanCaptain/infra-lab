@@ -1,13 +1,46 @@
 import { ArrowRight, Network, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import { PRIMARY_READING_PATH, PRIMARY_READING_STOPS } from "../../content/wiki/reading-paths";
-import type { RegistryEntry } from "../../content/wiki/schema";
-import { EvidenceLegend } from "../../content/wiki/Term";
+import type {
+  EvidenceLevel,
+  PageOrigin,
+  PageType,
+  RegistryEntry,
+  TocPlacement,
+} from "../../content/wiki/refs";
 import { groupTocByAct, type TocPart } from "../../content/wiki/toc";
 
+/** Local mirror of the 7-level evidence legend (avoids pulling `Term.tsx -> wiki/index -> wiki-snapshot.js` into HomePage). */
+const LEDGER_EVIDENCE_LEVELS = [
+  { level: "S", short: "官方文档", long: "官方文档或论文直接支持" },
+  { level: "C", short: "源码实证", long: "钉住 commit 的源码行为，可点来源角标核对" },
+  { level: "D", short: "推导", long: "由公式、张量形状或并行规则推导得出" },
+  { level: "A", short: "教学假设", long: "为讲清楚而作的简化假设，不是上游事实" },
+  { level: "I", short: "推断", long: "未被一手来源直接证实，谨慎采信" },
+  { level: "M", short: "实测", long: "离线可复现脚本的实测结果" },
+  { level: "!", short: "有冲突", long: "版本冲突、实验状态或当前禁配" },
+] as const;
+
 export type LedgerMode = "spine-40" | "all" | "params";
+
+/** Lightweight directory entry allowing HomePage + MonographLedger to render without loading `wiki-snapshot.js`. */
+export interface LedgerPageEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly shortTitle?: string | undefined;
+  readonly displayTitle?: string | undefined;
+  readonly summary?: string | undefined;
+  readonly aliases?: readonly string[] | undefined;
+  readonly type: PageType;
+  readonly origin: PageOrigin;
+  readonly evidence: EvidenceLevel;
+  readonly order: number;
+  readonly toc?: TocPlacement | undefined;
+  readonly chapters: string[];
+  readonly legacyIds?: string[] | undefined;
+}
 
 const ACT_META: Readonly<Record<string, { readonly kicker: string; readonly serialPrefix: string }>> = {
   "act-1-model": { kicker: "ACT I", serialPrefix: "I" },
@@ -83,7 +116,7 @@ const LAB_SPECIMEN_PAGE_IDS: ReadonlySet<string> = new Set([
 ]);
 
 interface LedgerRowItem {
-  readonly page: RegistryEntry;
+  readonly page: LedgerPageEntry;
   readonly roman: string;
   readonly serial: string;
 }
@@ -93,7 +126,9 @@ export interface LedgerMicroTag {
   readonly kind: "3d" | "caliper" | "interactive" | "ast" | "param";
 }
 
-export function getLedgerMicroTags(page: Pick<RegistryEntry, "id" | "type" | "evidence">): LedgerMicroTag[] {
+export function getLedgerMicroTags(
+  page: Pick<LedgerPageEntry, "id" | "type" | "evidence">,
+): LedgerMicroTag[] {
   const tags: LedgerMicroTag[] = [];
   if (page.type === "param") {
     tags.push({ label: "PARAM", kind: "param" });
@@ -113,15 +148,25 @@ export function getLedgerMicroTags(page: Pick<RegistryEntry, "id" | "type" | "ev
   return tags.slice(0, 2);
 }
 
-function matchesQuery(page: RegistryEntry, q: string): boolean {
+interface SearchEnrichment {
+  readonly summary: string;
+  readonly aliases: readonly string[];
+}
+
+function matchesQuery(
+  page: LedgerPageEntry,
+  q: string,
+  enrichment?: ReadonlyMap<string, SearchEnrichment> | null,
+): boolean {
   if (!q) return true;
+  const extra = enrichment?.get(page.id);
   const hay = [
     page.id,
     page.title,
     page.displayTitle ?? "",
     page.shortTitle ?? "",
-    page.summary ?? "",
-    ...(page.aliases ?? []),
+    page.summary ?? extra?.summary ?? "",
+    ...(page.aliases ?? extra?.aliases ?? []),
   ]
     .join(" ")
     .toLowerCase();
@@ -183,7 +228,7 @@ function resolveInitialLedgerMode(
   return "spine-40";
 }
 
-export function MonographLedger({
+export const MonographLedger = memo(function MonographLedger({
   pages,
   toc,
   initialMode,
@@ -192,8 +237,8 @@ export function MonographLedger({
   restoreSavedMode = false,
   onPrefetchPage,
 }: {
-  pages: readonly RegistryEntry[];
-  toc: readonly TocPart<RegistryEntry>[];
+  pages: readonly LedgerPageEntry[];
+  toc: readonly TocPart<LedgerPageEntry>[];
   initialMode?: LedgerMode | undefined;
   externalModeRequest?: { readonly mode: LedgerMode; readonly nonce: number } | null | undefined;
   locationKey?: string | undefined;
@@ -204,8 +249,31 @@ export function MonographLedger({
     resolveInitialLedgerMode(initialMode, locationKey, restoreSavedMode),
   );
   const [query, setQuery] = useState("");
+  const [searchEnrichment, setSearchEnrichment] = useState<ReadonlyMap<string, SearchEnrichment> | null>(
+    null,
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const handledExternalNonceRef = useRef<number | null>(null);
+  const enrichmentStartedRef = useRef(false);
+
+  const ensureSearchEnrichment = useCallback(() => {
+    if (enrichmentStartedRef.current) return;
+    // Skip dynamic snapshot load if caller already passed full RegistryEntry objects with summaries.
+    if (pages.length > 0 && pages[0]?.summary !== undefined) return;
+    enrichmentStartedRef.current = true;
+    void import("../../content/wiki/index")
+      .then(({ getReaderState }) => {
+        const fullPages: readonly RegistryEntry[] = getReaderState().pages;
+        const map = new Map<string, SearchEnrichment>();
+        for (const p of fullPages) {
+          map.set(p.id, { summary: p.summary, aliases: p.aliases });
+        }
+        setSearchEnrichment(map);
+      })
+      .catch(() => {
+        enrichmentStartedRef.current = false;
+      });
+  }, [pages]);
 
   const selectMode = useCallback(
     (next: LedgerMode) => {
@@ -334,8 +402,8 @@ export function MonographLedger({
   const filteredSearchRows = useMemo(() => {
     if (!normalizedQuery) return null;
     const flat = allByAct.flatMap((a) => a.rows);
-    return flat.filter((row) => matchesQuery(row.page, normalizedQuery));
-  }, [allByAct, normalizedQuery]);
+    return flat.filter((row) => matchesQuery(row.page, normalizedQuery, searchEnrichment));
+  }, [allByAct, normalizedQuery, searchEnrichment]);
 
   const renderLedgerRow = (item: LedgerRowItem) => {
     const tags = getLedgerMicroTags(item.page);
@@ -422,7 +490,11 @@ export function MonographLedger({
             ref={inputRef}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onFocus={ensureSearchEnrichment}
+            onChange={(e) => {
+              ensureSearchEnrichment();
+              setQuery(e.target.value);
+            }}
             placeholder="筛选章节、算子或参数 (按 / 聚焦)…"
             aria-label="筛选章节、算子或参数"
           />
@@ -541,8 +613,20 @@ export function MonographLedger({
 
       <details className="reader-evidence-guide">
         <summary>如何理解内容的证据等级</summary>
-        <EvidenceLegend />
+        <dl className="wiki-evidence-legend" data-testid="evidence-legend">
+          {LEDGER_EVIDENCE_LEVELS.map((e) => (
+            <div key={e.level}>
+              <dt>
+                <span className="wiki-evidence" data-level={e.level}>
+                  {e.level}
+                </span>
+                {e.short}
+              </dt>
+              <dd>{e.long}</dd>
+            </div>
+          ))}
+        </dl>
       </details>
     </section>
   );
-}
+});

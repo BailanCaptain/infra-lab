@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,14 +10,41 @@ import {
   readReaderSnapshotWithEvidenceLock,
   type SnapshotReadOptions,
 } from "../../server/snapshot";
+import type { buildHardwareDeployHrefFromCommand as BuildHardwareDeployHrefFn } from "../../src/app/model/hardwareDeployOverlay";
+import {
+  buildConstellationLayout,
+  CONSTELLATION_SOLVER_VERSION,
+  computeConstellationInputHash,
+  DEFAULT_PARAM_HUB_IDS,
+} from "../../src/app/wiki/causalConstellationLayout";
+import { inferFenceHardwareFamily } from "../../src/app/wiki/inferHardwareFamily";
+import {
+  extractSingleVllmServeCandidate,
+  isValidSingleServeModelName,
+  SHELL_FENCE_LANGUAGES,
+} from "../../src/app/wiki/serveFenceSyntax";
+import { textFenceAsCalc } from "../../src/content/wiki/calc";
+import { ALLOWED_TAGS, allowedAttribute, decodeXmlEntities } from "../../src/content/wiki/diagram-sanitize";
 import { packCompiledNode } from "../../src/content/wiki/hast-pack";
-import { extractReaderGraph, type PageType } from "../../src/content/wiki/schema";
+import { deriveParamDisplayTitle, pageDisplayTitle } from "../../src/content/wiki/param-display";
+import {
+  type CompiledNode,
+  extractReaderGraph,
+  type PageType,
+  type RegistryEntry,
+  type WikiGraphEdge,
+} from "../../src/content/wiki/schema";
 import { SLICE_DIR } from "../../src/content/wiki/slices";
 import {
   encodeTieredSearchIndex,
   SEARCH_SHARD_COUNT,
   searchShardBucketHex,
 } from "../../src/content/wiki/tiered-index";
+import { buildToc } from "../../src/content/wiki/toc";
+import { TRUSTED_SVG_SCOPE_PLACEHOLDER } from "../../src/content/wiki/trusted-svg";
+import type { UnifiedAscendParamEntry } from "../../src/sim/catalog/unifiedAscendCatalog";
+import type { parseVllmServeCommand as ParseVllmServeCommandFn } from "../../src/sim/doctor/cliParser";
+import type { RuleVersion } from "../../src/sim/rules/types";
 import { DIAGRAM_DIR, diagramRefs } from "./diagrams";
 import { buildAllLockedEvidence, getPageEvidenceCached, publishedRawPathsAsync } from "./evidence";
 import { PAGE_DIRS } from "./pages";
@@ -37,6 +65,10 @@ const moduleId = "virtual:wiki-reader-snapshot";
 const resolvedId = `\0${moduleId}`;
 const routesModuleId = "virtual:wiki-reader-routes";
 const resolvedRoutesId = `\0${routesModuleId}`;
+const homeMetaModuleId = "virtual:wiki-home-directory-meta";
+const resolvedHomeMetaId = `\0${homeMetaModuleId}`;
+const constellationModuleId = "virtual:wiki-constellation-layout";
+const resolvedConstellationId = `\0${constellationModuleId}`;
 const pagePrefix = "virtual:wiki-reader-page/";
 const diagramPrefix = "virtual:wiki-reader-diagram/";
 const indexPrefix = "virtual:wiki-reader-index/";
@@ -46,6 +78,116 @@ const graphPrefix = "virtual:wiki-reader-graph/";
 const evidencePrefix = "virtual:wiki-reader-evidence/";
 
 const DEFAULT_FALLBACK_EVIDENCE_ID = "kv-cache-memory-profiling";
+const TRUSTED_SVG_IMPORT_SPEC = "/src/content/wiki/trusted-svg.ts";
+
+/** Interactive 2D diagram IDs whose raw SVG SHA-256 is verified against approved hashes at runtime. */
+const REGISTERED_INTERACTIVE_DIAGRAM_IDS = new Set([
+  "acl-graph-fig-mode-budget",
+  "chunked-prefill-fig-budget-game",
+  "context-parallel-fig-interleave-slots",
+  "mem-prof-fig-qwen3-waterfall",
+  "moe-router-calc-qwen3",
+  "roofline-matmul-intensity",
+  "speculative-decoding",
+  "token-bpe",
+]);
+
+const INTERNAL_SVG_REF_RE = /^url\(#[A-Za-z0-9_-]+\)$/;
+const POST_V030_SUMMARY_RE = /^(?:main\s*分支新增|v0\.3[2-9](?:\.\d+)?(?:rc)?\s*(?:起|与\s*main\s*新增))/i;
+const JSON_PROP_KEY_RE = /["']([a-zA-Z_][a-zA-Z0-9_.]*)["']\s*:/g;
+
+function isCatalogEntryPostV030(entry: UnifiedAscendParamEntry): boolean {
+  return (
+    entry.statusByVersion["v0.30.0"] !== "supported" &&
+    (entry.statusByVersion["v0.32.0rc"] === "supported" ||
+      entry.statusByVersion["v0.34.0"] === "supported" ||
+      entry.statusByVersion.main === "supported")
+  );
+}
+
+interface BuildServeFenceStamperTools {
+  readonly parseVllmServeCommand: typeof ParseVllmServeCommandFn;
+  readonly buildHardwareDeployHrefFromCommand: typeof BuildHardwareDeployHrefFn;
+  readonly getUnifiedParamByWikiParamId: (id: string) => UnifiedAscendParamEntry | null;
+  readonly getUnifiedParamByAdditionalConfigPath: (path: string) => UnifiedAscendParamEntry | null;
+  readonly postV030AdditionalSubkeys: ReadonlySet<string>;
+}
+
+let cachedServeStamperToolsPromise: Promise<BuildServeFenceStamperTools> | undefined;
+
+function loadBuildServeFenceStamperTools(): Promise<BuildServeFenceStamperTools> {
+  if (!cachedServeStamperToolsPromise) {
+    cachedServeStamperToolsPromise = Promise.all([
+      import("../../src/sim/doctor/cliParser"),
+      import("../../src/app/model/hardwareDeployOverlay"),
+      import("../../src/sim/catalog/unifiedAscendCatalog"),
+    ]).then(([cliMod, hwMod, catalogMod]) => {
+      const supportedV030 = new Set<string>();
+      const postV030 = new Set<string>();
+      for (const entry of catalogMod.UNIFIED_ASCEND_CATALOG) {
+        if (entry.origin !== "additional_config" || !entry.additionalConfigPath) continue;
+        const leaf = entry.additionalConfigPath.split(".").at(-1);
+        if (!leaf) continue;
+        if (entry.statusByVersion["v0.30.0"] === "supported") supportedV030.add(leaf);
+        else if (isCatalogEntryPostV030(entry)) postV030.add(leaf);
+      }
+      const postV030AdditionalSubkeys = new Set<string>();
+      for (const leaf of postV030) {
+        if (!supportedV030.has(leaf)) postV030AdditionalSubkeys.add(leaf);
+      }
+      return {
+        parseVllmServeCommand: cliMod.parseVllmServeCommand,
+        buildHardwareDeployHrefFromCommand: hwMod.buildHardwareDeployHrefFromCommand,
+        getUnifiedParamByWikiParamId: catalogMod.getUnifiedParamByWikiParamId,
+        getUnifiedParamByAdditionalConfigPath: catalogMod.getUnifiedParamByAdditionalConfigPath,
+        postV030AdditionalSubkeys,
+      };
+    });
+  }
+  return cachedServeStamperToolsPromise;
+}
+
+function hasBuildPostV030Subkey(commandText: string, tools: BuildServeFenceStamperTools): boolean {
+  JSON_PROP_KEY_RE.lastIndex = 0;
+  let match = JSON_PROP_KEY_RE.exec(commandText);
+  while (match !== null) {
+    const key = match[1]!;
+    const exact = tools.getUnifiedParamByAdditionalConfigPath(key);
+    if (exact) {
+      if (isCatalogEntryPostV030(exact)) return true;
+    } else if (tools.postV030AdditionalSubkeys.has(key)) {
+      return true;
+    }
+    match = JSON_PROP_KEY_RE.exec(commandText);
+  }
+  return false;
+}
+
+function isBuildPostV030Page(page: RegistryEntry, tools: BuildServeFenceStamperTools): boolean {
+  const entry = tools.getUnifiedParamByWikiParamId(page.id);
+  if (entry) return isCatalogEntryPostV030(entry);
+  if (page.verified.includes("main") && !page.verified.includes("releases/v0.30.0")) return true;
+  if (page.type === "param" && page.summary && POST_V030_SUMMARY_RE.test(page.summary.trim())) return true;
+  return false;
+}
+
+function inferBuildFenceRuleVersion(
+  commandText: string,
+  page: RegistryEntry,
+  parsed: ReturnType<typeof ParseVllmServeCommandFn>,
+  tools: BuildServeFenceStamperTools,
+): Extract<RuleVersion, "v0.30.0" | "main"> {
+  if (isBuildPostV030Page(page, tools) || hasBuildPostV030Subkey(commandText, tools)) {
+    return "main";
+  }
+  if (
+    (parsed.couplingInput.mainOnlyAdditionalConfigKeys?.length ?? 0) > 0 ||
+    parsed.couplingInput.enableFusedMc2 === 3
+  ) {
+    return "main";
+  }
+  return "v0.30.0";
+}
 
 export interface WikiReaderPluginOptions {
   /** Opt-in content-hashed prewarmed cache for Vitest single-run unit tests on the repo root only. */
@@ -56,6 +198,8 @@ export interface BuiltReaderVirtualArtifacts {
   readonly revision: string;
   readonly snapshotModuleCode: string;
   readonly routesModuleCode: string;
+  readonly homeDirectoryMetaCode: string;
+  readonly constellationLayoutCode: string;
   readonly pages: Map<string, string>;
   readonly diagrams: Map<string, string>;
   readonly searchIndex: string;
@@ -68,6 +212,385 @@ export interface BuiltReaderVirtualArtifacts {
   readonly graphJson: string;
   readonly lockedEvidence: LockedEvidenceSnapshot;
   readonly publishedRawPaths: Set<string>;
+}
+
+export interface BuildSanitizedSvgResult {
+  readonly trustedSvg: string;
+  readonly hasScopedIds: boolean;
+  readonly sourceHash: string;
+}
+
+function escapeXmlText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeXmlAttr(value: string): string {
+  return escapeXmlText(value).replace(/"/g, "&quot;");
+}
+
+/**
+ * Pure Node XML/SVG sanitizer enforcing the exact same tag/attribute whitelist as client `sanitizeDiagram`
+ * (`src/content/wiki/diagram-sanitize.ts`), preserving exact `<text>`/`<tspan>` whitespace verbatim,
+ * and replacing scoped `id` / `url(#id)` references with `TRUSTED_SVG_SCOPE_PLACEHOLDER`.
+ * Returns `null` on any malformed XML or placeholder collision so callers fall back to runtime `sanitizeDiagram`.
+ */
+export function sanitizeSvgForBuild(rawSvg: string): BuildSanitizedSvgResult | null {
+  if (!rawSvg || rawSvg.includes(TRUSTED_SVG_SCOPE_PLACEHOLDER)) return null;
+  const src = rawSvg.startsWith("\uFEFF") ? rawSvg.slice(1) : rawSvg;
+  const len = src.length;
+  let pos = 0;
+
+  interface XmlNode {
+    readonly tag: string;
+    readonly keep: boolean;
+    readonly attrs: Array<{ readonly name: string; readonly value: string }>;
+    readonly children: Array<XmlNode | string>;
+  }
+
+  const stack: XmlNode[] = [];
+  let root: XmlNode | null = null;
+  let hasScopedIds = false;
+
+  while (pos < len) {
+    const lt = src.indexOf("<", pos);
+    if (lt < 0) {
+      const tail = src.slice(pos);
+      if (stack.length === 0) {
+        if (tail.trim().length > 0) return null;
+      } else if (stack[stack.length - 1]!.keep) {
+        stack[stack.length - 1]!.children.push(decodeXmlEntities(tail));
+      }
+      break;
+    }
+    if (lt > pos) {
+      const rawText = src.slice(pos, lt);
+      if (stack.length === 0) {
+        if (rawText.trim().length > 0) return null;
+      } else if (stack[stack.length - 1]!.keep) {
+        stack[stack.length - 1]!.children.push(decodeXmlEntities(rawText));
+      }
+      pos = lt;
+    }
+
+    if (src.startsWith("<!--", pos)) {
+      const end = src.indexOf("-->", pos + 4);
+      if (end < 0) return null;
+      pos = end + 3;
+      continue;
+    }
+    if (src.startsWith("<?", pos)) {
+      const end = src.indexOf("?>", pos + 2);
+      if (end < 0) return null;
+      pos = end + 2;
+      continue;
+    }
+    if (src.startsWith("<![CDATA[", pos)) {
+      const end = src.indexOf("]]>", pos + 9);
+      if (end < 0 || stack.length === 0) return null;
+      const top = stack[stack.length - 1]!;
+      if (top.keep) top.children.push(src.slice(pos + 9, end));
+      pos = end + 3;
+      continue;
+    }
+    if (src.startsWith("<!DOCTYPE", pos) || src.startsWith("<!doctype", pos)) {
+      if (stack.length > 0) return null;
+      let i = pos + 9;
+      let bracketDepth = 0;
+      let quote: string | null = null;
+      while (i < len) {
+        const ch = src[i]!;
+        if (quote) {
+          if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === "[") {
+          bracketDepth++;
+        } else if (ch === "]") {
+          if (bracketDepth > 0) bracketDepth--;
+        } else if (ch === ">" && bracketDepth === 0) {
+          break;
+        }
+        i++;
+      }
+      if (i >= len) return null;
+      pos = i + 1;
+      continue;
+    }
+    if (src.startsWith("</", pos)) {
+      let i = pos + 2;
+      const nameStart = i;
+      while (i < len && /[A-Za-z0-9._:-]/.test(src[i]!)) i++;
+      const closeTag = src.slice(nameStart, i);
+      while (i < len && /\s/.test(src[i]!)) i++;
+      if (!closeTag || src[i] !== ">" || stack.length === 0) return null;
+      const popped = stack.pop()!;
+      if (popped.tag !== closeTag) return null;
+      pos = i + 1;
+      continue;
+    }
+
+    // Opening or self-closing tag
+    let i = pos + 1;
+    const tagStart = i;
+    while (i < len && /[A-Za-z0-9._:-]/.test(src[i]!)) i++;
+    const tag = src.slice(tagStart, i);
+    if (!tag) return null;
+
+    const parent = stack[stack.length - 1];
+    if (!parent && root !== null) return null;
+    if (!parent && tag !== "svg") return null;
+    const keep = (parent ? parent.keep : true) && ALLOWED_TAGS.has(tag);
+
+    const attrs: Array<{ name: string; value: string }> = [];
+    const seenAttrNames = new Set<string>();
+    let selfClosing = false;
+
+    while (i < len) {
+      while (i < len && /\s/.test(src[i]!)) i++;
+      if (i >= len) return null;
+      if (src[i] === ">") {
+        i++;
+        break;
+      }
+      if (src[i] === "/" && src[i + 1] === ">") {
+        selfClosing = true;
+        i += 2;
+        break;
+      }
+      const attrStart = i;
+      while (i < len && /[A-Za-z0-9._:-]/.test(src[i]!)) i++;
+      const attrName = src.slice(attrStart, i);
+      if (!attrName || seenAttrNames.has(attrName)) return null;
+      seenAttrNames.add(attrName);
+      while (i < len && /\s/.test(src[i]!)) i++;
+      if (src[i] !== "=") return null;
+      i++;
+      while (i < len && /\s/.test(src[i]!)) i++;
+      const quote = src[i];
+      if (quote !== '"' && quote !== "'") return null;
+      i++;
+      const valStart = i;
+      const valEnd = src.indexOf(quote, valStart);
+      if (valEnd < 0) return null;
+      const rawAttrVal = src.slice(valStart, valEnd);
+      i = valEnd + 1;
+
+      if (keep) {
+        const normalizedVal = decodeXmlEntities(rawAttrVal.replace(/\r\n|[\r\n\t]/g, " "));
+        if (allowedAttribute(attrName, normalizedVal, tag)) {
+          let finalVal = normalizedVal;
+          if (attrName === "id") {
+            finalVal = `${TRUSTED_SVG_SCOPE_PLACEHOLDER}${normalizedVal}`;
+            hasScopedIds = true;
+          } else if (INTERNAL_SVG_REF_RE.test(normalizedVal)) {
+            finalVal = `url(#${TRUSTED_SVG_SCOPE_PLACEHOLDER}${normalizedVal.slice(5, -1)})`;
+            hasScopedIds = true;
+          }
+          attrs.push({ name: attrName, value: finalVal });
+        }
+      }
+    }
+
+    const node: XmlNode = { tag, keep, attrs, children: [] };
+    if (!parent) {
+      root = node;
+    } else if (keep) {
+      parent.children.push(node);
+    }
+    if (!selfClosing) {
+      stack.push(node);
+    }
+    pos = i;
+  }
+
+  if (stack.length !== 0 || !root || root.tag !== "svg") return null;
+  if (!root.attrs.some((a) => a.name === "xmlns")) {
+    root.attrs.push({ name: "xmlns", value: "http://www.w3.org/2000/svg" });
+  }
+
+  const serialize = (node: XmlNode): string => {
+    let out = `<${node.tag}`;
+    for (const attr of node.attrs) {
+      out += ` ${attr.name}="${escapeXmlAttr(attr.value)}"`;
+    }
+    if (node.children.length === 0) return `${out}/>`;
+    out += ">";
+    for (const child of node.children) {
+      out += typeof child === "string" ? escapeXmlText(child) : serialize(child);
+    }
+    return `${out}</${node.tag}>`;
+  };
+
+  const sourceHash = createHash("sha256").update(rawSvg).digest("hex").slice(0, 16);
+  return { trustedSvg: serialize(root), hasScopedIds, sourceHash };
+}
+
+function hastTextOfNode(node: CompiledNode | undefined): string {
+  if (!node) return "";
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(hastTextOfNode).join("");
+}
+
+function stampServeFencesInCompiledHast(
+  root: CompiledNode,
+  page: RegistryEntry,
+  tools: BuildServeFenceStamperTools,
+): CompiledNode {
+  const visit = (node: CompiledNode): CompiledNode => {
+    if (node.type === "element" && node.tagName === "pre") {
+      const codeNode = node.children?.find(
+        (child): child is CompiledNode => child.type === "element" && child.tagName === "code",
+      );
+      const rawClasses = Array.isArray(codeNode?.properties?.className) ? codeNode.properties.className : [];
+      const langCls = rawClasses.find((c): c is string => typeof c === "string" && c.startsWith("language-"));
+      const fenceLang = langCls ? langCls.slice("language-".length).toLowerCase() : null;
+      if (
+        fenceLang === "wiki-scene" ||
+        fenceLang === "wiki-diagram" ||
+        fenceLang === "wiki-tool" ||
+        fenceLang === "calc"
+      ) {
+        return node;
+      }
+      const rawText = (codeNode ? hastTextOfNode(codeNode) : hastTextOfNode(node)).replace(/\n$/, "");
+      if ((!fenceLang || fenceLang === "text") && rawText && textFenceAsCalc(rawText)) {
+        return node;
+      }
+      const mayContainVllmServe =
+        Boolean(rawText) &&
+        rawText.includes("vllm") &&
+        rawText.includes("serve") &&
+        (!fenceLang || SHELL_FENCE_LANGUAGES.has(fenceLang));
+      if (!mayContainVllmServe) return node;
+
+      const nextProps: Record<string, unknown> = {
+        ...(node.properties ?? {}),
+        "data-serve-fence-compiled": "1",
+      };
+      const candidate = extractSingleVllmServeCandidate(rawText, fenceLang);
+      if (candidate) {
+        const parsed = tools.parseVllmServeCommand(candidate);
+        if (
+          !parsed.parseDiagnostics.some((d) => d.severity === "error") &&
+          isValidSingleServeModelName(parsed.model)
+        ) {
+          const hardwareFamily = inferFenceHardwareFamily(candidate);
+          const version = inferBuildFenceRuleVersion(candidate, page, parsed, tools);
+          const preserveParams =
+            page.id && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(page.id)
+              ? new URLSearchParams({ fromPage: page.id })
+              : undefined;
+          const hardwareHref = tools.buildHardwareDeployHrefFromCommand(candidate, {
+            hardwareFamily,
+            version,
+            ...(preserveParams ? { preserveParams } : {}),
+          });
+          nextProps["data-approved-serve-cmd"] = candidate;
+          nextProps["data-approved-serve-hw"] = hardwareFamily;
+          nextProps["data-approved-serve-ver"] = version;
+          if (hardwareHref) {
+            nextProps["data-approved-deploy-href"] = hardwareHref;
+          }
+        }
+      }
+      return { ...node, properties: nextProps };
+    }
+
+    if (!node.children || node.children.length === 0) return node;
+    let changed = false;
+    const nextChildren = node.children.map((child) => {
+      const updated = visit(child);
+      if (updated !== child) changed = true;
+      return updated;
+    });
+    return changed ? { ...node, children: nextChildren } : node;
+  };
+
+  return visit(root);
+}
+
+function sortSnapshotPages(snapshot: Awaited<ReturnType<typeof readReaderSnapshot>>): RegistryEntry[] {
+  const texts = new Map(snapshot.pageTexts.map((p) => [p.file, p]));
+  const normalized = snapshot.registry.pages.map((p) => {
+    if (p.displayTitle) return p;
+    const raw = texts.get(p.file)?.text;
+    if (!raw) return p;
+    const derived = deriveParamDisplayTitle(p, raw);
+    return derived !== p.title ? { ...p, displayTitle: derived } : p;
+  });
+  return [...normalized].sort((a, b) => pageDisplayTitle(a).localeCompare(pageDisplayTitle(b), "en"));
+}
+
+function buildHomeDirectoryMetaSource(snapshot: Awaited<ReturnType<typeof readReaderSnapshot>>): string {
+  const sorted = sortSnapshotPages(snapshot);
+  const compactPages = sorted.map((p) => ({
+    id: p.id,
+    title: p.title,
+    ...(p.shortTitle ? { shortTitle: p.shortTitle } : {}),
+    ...(p.displayTitle ? { displayTitle: p.displayTitle } : {}),
+    type: p.type,
+    origin: p.origin,
+    evidence: p.evidence,
+    order: p.order,
+    ...(p.toc ? { toc: p.toc } : {}),
+    ...(p.legacyIds && p.legacyIds.length > 0 ? { legacyIds: p.legacyIds } : {}),
+  }));
+  const skippedIds = snapshot.skipped.map((p) => p.id);
+  return [
+    `export const revision = ${JSON.stringify(snapshot.revision)};`,
+    `export const pages = JSON.parse(${JSON.stringify(JSON.stringify(compactPages))});`,
+    `export const skippedIds = ${JSON.stringify(skippedIds)};`,
+  ].join("\n");
+}
+
+function buildConstellationLayoutSource(snapshot: Awaited<ReturnType<typeof readReaderSnapshot>>): string {
+  const sorted = sortSnapshotPages(snapshot);
+  const skippedSet = new Set(snapshot.skipped.map((p) => p.id));
+  const canonicalByRouteId = new Map<string, string>();
+  for (const page of sorted) {
+    if (skippedSet.has(page.id)) continue;
+    canonicalByRouteId.set(page.id, page.id);
+  }
+  for (const page of sorted) {
+    for (const legacyId of page.legacyIds ?? []) {
+      if (!legacyId || skippedSet.has(legacyId) || canonicalByRouteId.has(legacyId)) continue;
+      canonicalByRouteId.set(legacyId, page.id);
+    }
+  }
+  // Match the exact registry order used by `graphPayload` (`extractReaderGraph(revision, snapshot.registry.pages)`)
+  // so `computeConstellationInputHash()` produces an identical hash to runtime `WikiCausalGraphView`.
+  const rawGraph = extractReaderGraph(snapshot.revision, snapshot.registry.pages);
+  const seen = new Set<string>();
+  const normalizedEdges: WikiGraphEdge[] = [];
+  for (const edge of rawGraph.edges) {
+    const from = canonicalByRouteId.get(edge.from);
+    const to = canonicalByRouteId.get(edge.to);
+    if (!from || !to || from === to) continue;
+    const key = `${from}\0${to}\0${edge.kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    normalizedEdges.push({ from, to, kind: edge.kind, note: edge.note });
+  }
+  const toc = buildToc(sorted);
+  const layout = buildConstellationLayout(sorted, toc, normalizedEdges, DEFAULT_PARAM_HUB_IDS, {
+    bypassPrecomputed: true,
+  });
+  const pageIds = layout.nodes.map((n) => n.id);
+  const sectorIds = layout.nodes.map((n) => n.sectorId);
+  const dedupEdgeKeys = layout.edges.map((e) => e.key);
+  const coords: number[] = [];
+  for (const node of layout.nodes) {
+    coords.push(node.x, node.y);
+  }
+  const payload = {
+    revision: snapshot.revision,
+    solverVersion: CONSTELLATION_SOLVER_VERSION,
+    pageIds,
+    coords,
+    edgeCount: layout.edges.length,
+    inputHash: computeConstellationInputHash(pageIds, sectorIds, dedupEdgeKeys, DEFAULT_PARAM_HUB_IDS),
+  };
+  return `export default JSON.parse(${JSON.stringify(JSON.stringify(payload))});`;
 }
 
 function buildRoutesModuleSource(snapshot: Awaited<ReturnType<typeof readReaderSnapshot>>): string {
@@ -102,9 +625,19 @@ export async function buildReaderVirtualArtifacts(
   opts: { readonly isBuild: boolean; readonly snapshotOpts?: SnapshotReadOptions },
 ): Promise<BuiltReaderVirtualArtifacts> {
   const { isBuild, snapshotOpts } = opts;
-  const { reader: snapshot, locked } = await readReaderSnapshotWithEvidenceLock(root, snapshotOpts);
+  const [{ reader: snapshot, locked }, serveStamperTools] = await Promise.all([
+    readReaderSnapshotWithEvidenceLock(root, snapshotOpts),
+    loadBuildServeFenceStamperTools(),
+  ]);
   // 同一份无锁一致性快照共享 pageTexts；分片异步计算并预热证据白名单缓存。
   const publishedRawPaths = await publishedRawPathsAsync(root, locked);
+  const trustedSvgImportSpec = (
+    process.platform === "win32"
+      ? resolve(root).toLowerCase() === REPO_ROOT.toLowerCase()
+      : resolve(root) === REPO_ROOT
+  )
+    ? TRUSTED_SVG_IMPORT_SPEC
+    : resolve(REPO_ROOT, "src/content/wiki/trusted-svg.ts").replace(/\\/g, "/");
   const texts = new Map(snapshot.pageTexts.map((page) => [page.file, page]));
   const diagramById = new Map(snapshot.diagrams.map((d) => [d.id, d.svg]));
   const pageRefsMap = new Map<string, string[]>();
@@ -117,27 +650,61 @@ export async function buildReaderVirtualArtifacts(
       diagramRefCount.set(ref, (diagramRefCount.get(ref) ?? 0) + 1);
     }
   }
+  // Build-time pre-sanitization for all non-interactive SVGs (keeps 8 interactive diagrams raw for SHA-256 verification).
+  // Gated to production builds (`isBuild`) so dev/fixture virtual diagram modules keep raw source passthrough.
+  const sanitizedDiagrams = new Map<string, BuildSanitizedSvgResult>();
+  if (isBuild) {
+    for (const [diagId, rawSvg] of diagramById) {
+      if (REGISTERED_INTERACTIVE_DIAGRAM_IDS.has(diagId)) continue;
+      const sanitized = sanitizeSvgForBuild(rawSvg);
+      if (sanitized) sanitizedDiagrams.set(diagId, sanitized);
+    }
+  }
   // Deduplicate any SVG referenced by >= 2 pages into its own shared virtual module (zero duplicate chunk bytes).
   const sharedDiagramModules = new Map<string, string>();
   for (const [diagId, count] of diagramRefCount) {
     if (count >= 2) {
-      sharedDiagramModules.set(diagId, `export default ${JSON.stringify(diagramById.get(diagId)!)};`);
+      const sanitized = sanitizedDiagrams.get(diagId);
+      if (sanitized) {
+        sharedDiagramModules.set(
+          diagId,
+          `import { registerBuildTrustedSvg as _t } from ${JSON.stringify(trustedSvgImportSpec)};\nexport default _t(${JSON.stringify(sanitized.trustedSvg)},${sanitized.hasScopedIds ? "true" : "false"},${JSON.stringify(sanitized.sourceHash)});`,
+        );
+      } else {
+        sharedDiagramModules.set(diagId, `export default ${JSON.stringify(diagramById.get(diagId)!)};`);
+      }
     }
   }
   const modules = new Map<string, string>();
   const loaders = snapshot.registry.pages.map((page) => {
     const { text, compiled } = texts.get(page.file)!;
+    const stampedCompiled = compiled
+      ? stampServeFencesInCompiledHast(compiled, page, serveStamperTools)
+      : undefined;
     const refs = pageRefsMap.get(page.id) ?? [];
     const sharedRefs = refs.filter((ref) => sharedDiagramModules.has(ref));
+    let hasInlineTrusted = false;
     const inlineDiagrams = refs
       .filter((ref) => !sharedDiagramModules.has(ref))
-      .map((ref) => ({ id: ref, svg: diagramById.get(ref)! }));
+      .map((ref) => {
+        const sanitized = sanitizedDiagrams.get(ref);
+        if (sanitized) {
+          hasInlineTrusted = true;
+          return {
+            id: ref,
+            svg: sanitized.trustedSvg,
+            _ts: sanitized.hasScopedIds ? 1 : 0,
+            _th: sanitized.sourceHash,
+          };
+        }
+        return { id: ref, svg: diagramById.get(ref)! };
+      });
     // Keep compiled Markdown as data so Vite does not transform its entire tree as JavaScript.
     const payload = JSON.stringify({
       revision: snapshot.revision,
       file: page.file,
-      ...(isBuild && compiled ? {} : { text }),
-      ...(compiled ? { packedCompiled: packCompiledNode(compiled) } : {}),
+      ...(isBuild && stampedCompiled ? {} : { text }),
+      ...(stampedCompiled ? { packedCompiled: packCompiledNode(stampedCompiled) } : {}),
       ...(page.legacyAnchors ? { legacyAnchors: page.legacyAnchors } : {}),
       sources: page.sources,
       ...(page.rawSources ? { rawSources: page.rawSources } : {}),
@@ -145,6 +712,12 @@ export async function buildReaderVirtualArtifacts(
       backlinks: page.backlinks,
       diagrams: inlineDiagrams,
     });
+    const trustImport = hasInlineTrusted
+      ? `import { registerBuildTrustedSvg as _t } from ${JSON.stringify(trustedSvgImportSpec)};\n`
+      : "";
+    const trustStampStmt = hasInlineTrusted
+      ? `for(const _d of _p.diagrams){if(_d._th){_t(_d.svg,!!_d._ts,_d._th);delete _d._ts;delete _d._th;}}`
+      : "";
     if (sharedRefs.length > 0) {
       const imports = sharedRefs
         .map(
@@ -157,7 +730,12 @@ export async function buildReaderVirtualArtifacts(
         .join(",");
       modules.set(
         page.id,
-        `${imports}\nconst _p=JSON.parse(${JSON.stringify(payload)});_p.diagrams=[..._p.diagrams,${sharedEntries}];export default _p;`,
+        `${trustImport}${imports}\nconst _p=JSON.parse(${JSON.stringify(payload)});${trustStampStmt}_p.diagrams=[..._p.diagrams,${sharedEntries}];export default _p;`,
+      );
+    } else if (hasInlineTrusted) {
+      modules.set(
+        page.id,
+        `${trustImport}const _p=JSON.parse(${JSON.stringify(payload)});${trustStampStmt}export default _p;`,
       );
     } else {
       modules.set(page.id, `export default JSON.parse(${JSON.stringify(payload)});`);
@@ -181,6 +759,8 @@ export async function buildReaderVirtualArtifacts(
     ),
   };
   const routesModuleCode = buildRoutesModuleSource(snapshot);
+  const homeDirectoryMetaCode = buildHomeDirectoryMetaSource(snapshot);
+  const constellationLayoutCode = buildConstellationLayoutSource(snapshot);
   const pageTypesById = new Map<string, PageType>(snapshot.registry.pages.map((p) => [p.id, p.type]));
   const tiered = encodeTieredSearchIndex(snapshot.searchIndex, snapshot.revision, pageTypesById);
   const tier0Json = JSON.stringify(tiered.tier0);
@@ -237,6 +817,8 @@ export async function buildReaderVirtualArtifacts(
     revision: snapshot.revision,
     snapshotModuleCode,
     routesModuleCode,
+    homeDirectoryMetaCode,
+    constellationLayoutCode,
     pages: modules,
     diagrams: sharedDiagramModules,
     searchIndex: `export default ${indexPayload};`,
@@ -266,7 +848,13 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
   let lockedGraph: { revision: string; json: string } | undefined;
   let lockedEvidenceSnapshot: LockedEvidenceSnapshot | undefined;
   let cachedRoutesSource: { revision: string; code: string } | undefined;
-  let inflightVitestHydration: Promise<PrewarmedReaderPayload> | undefined;
+  let cachedHomeMetaSource: { revision: string; code: string } | undefined;
+  let cachedConstellationSource: { revision: string; code: string } | undefined;
+  type ExtendedPrewarmedPayload = PrewarmedReaderPayload & {
+    readonly homeDirectoryMetaCode?: string;
+    readonly constellationLayoutCode?: string;
+  };
+  let inflightVitestHydration: Promise<ExtendedPrewarmedPayload> | undefined;
   const revisions = new Map<
     string,
     {
@@ -298,13 +886,19 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
     process.env.INFRA_LAB_VITEST_WATCH !== "1" &&
     isSameRoot(root);
 
-  const hydrateFromVitestCache = (): Promise<PrewarmedReaderPayload> => {
+  const hydrateFromVitestCache = (): Promise<ExtendedPrewarmedPayload> => {
     if (!inflightVitestHydration) {
       inflightVitestHydration = (async () => {
         const cacheKey =
           process.env.INFRA_LAB_VITEST_READER_CACHE_KEY || (await computeReaderVirtualCacheKey(root));
-        let payload = await readPrewarmedReaderCache(root, cacheKey);
-        if (!payload) {
+        let payload = (await readPrewarmedReaderCache(root, cacheKey)) as
+          | ExtendedPrewarmedPayload
+          | undefined;
+        if (
+          !payload ||
+          typeof payload.homeDirectoryMetaCode !== "string" ||
+          typeof payload.constellationLayoutCode !== "string"
+        ) {
           const built = await buildReaderVirtualArtifacts(root, {
             isBuild: false,
             snapshotOpts: { persistCache: false, bypassDiskCache: true },
@@ -316,6 +910,8 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
             revision: built.revision,
             snapshotModuleCode: built.snapshotModuleCode,
             routesModuleCode: built.routesModuleCode,
+            homeDirectoryMetaCode: built.homeDirectoryMetaCode,
+            constellationLayoutCode: built.constellationLayoutCode,
             pages: built.pages,
             diagrams: built.diagrams,
             searchIndex: built.searchIndex,
@@ -338,6 +934,15 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
         };
         lockedGraph = { revision: payload.revision, json: payload.graphJson };
         cachedRoutesSource = { revision: payload.revision, code: payload.routesModuleCode };
+        if (payload.homeDirectoryMetaCode) {
+          cachedHomeMetaSource = { revision: payload.revision, code: payload.homeDirectoryMetaCode };
+        }
+        if (payload.constellationLayoutCode) {
+          cachedConstellationSource = {
+            revision: payload.revision,
+            code: payload.constellationLayoutCode,
+          };
+        }
         revisions.set(payload.revision, {
           pages: payload.pages,
           diagrams: payload.diagrams,
@@ -373,6 +978,8 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
     resolveId(id) {
       return id === moduleId ||
         id === routesModuleId ||
+        id === homeMetaModuleId ||
+        id === constellationModuleId ||
         id.startsWith(pagePrefix) ||
         id.startsWith(diagramPrefix) ||
         id.startsWith(indexPrefix) ||
@@ -392,6 +999,26 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
         const snapshot = await readReaderSnapshot(root);
         const code = buildRoutesModuleSource(snapshot);
         cachedRoutesSource = { revision: snapshot.revision, code };
+        return code;
+      }
+      if (id === resolvedHomeMetaId) {
+        if (canUseVitestCache()) {
+          return (await hydrateFromVitestCache()).homeDirectoryMetaCode!;
+        }
+        if (isBuild && cachedHomeMetaSource) return cachedHomeMetaSource.code;
+        const snapshot = await readReaderSnapshot(root);
+        const code = buildHomeDirectoryMetaSource(snapshot);
+        cachedHomeMetaSource = { revision: snapshot.revision, code };
+        return code;
+      }
+      if (id === resolvedConstellationId) {
+        if (canUseVitestCache()) {
+          return (await hydrateFromVitestCache()).constellationLayoutCode!;
+        }
+        if (isBuild && cachedConstellationSource) return cachedConstellationSource.code;
+        const snapshot = await readReaderSnapshot(root);
+        const code = buildConstellationLayoutSource(snapshot);
+        cachedConstellationSource = { revision: snapshot.revision, code };
         return code;
       }
       const getRevisionEntry = async (revision: string) => {
@@ -453,6 +1080,8 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
       lockedEvidenceSnapshot = built.lockedEvidence;
       lockedPublishedRawPaths = built.publishedRawPaths;
       cachedRoutesSource = { revision: built.revision, code: built.routesModuleCode };
+      cachedHomeMetaSource = { revision: built.revision, code: built.homeDirectoryMetaCode };
+      cachedConstellationSource = { revision: built.revision, code: built.constellationLayoutCode };
       lockedTieredSearch = {
         revision: built.revision,
         tier0Json: built.tier0Json,
@@ -649,7 +1278,13 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
         if (module) server.moduleGraph.invalidateModule(module);
         const routesMod = server.moduleGraph.getModuleById(resolvedRoutesId);
         if (routesMod) server.moduleGraph.invalidateModule(routesMod);
+        const homeMetaMod = server.moduleGraph.getModuleById(resolvedHomeMetaId);
+        if (homeMetaMod) server.moduleGraph.invalidateModule(homeMetaMod);
+        const constellationMod = server.moduleGraph.getModuleById(resolvedConstellationId);
+        if (constellationMod) server.moduleGraph.invalidateModule(constellationMod);
         cachedRoutesSource = undefined;
+        cachedHomeMetaSource = undefined;
+        cachedConstellationSource = undefined;
         // 一次发布会连着写好几个文件。逐个文件整页重载，读者会在批准途中被反复刷掉——
         // 面板状态丢了，在途的批准请求也断了。攒成一次通知，由页面自己就地换数据。
         clearTimeout(pending);

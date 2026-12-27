@@ -23,6 +23,7 @@ import {
 } from "./diagram-sanitize";
 import { resolveInteractiveDiagram } from "./interactive-diagrams";
 import { remapHexForObsidian, type SvgPaintRole, syncObsidianSvgDom } from "./svg-obsidian";
+import { lookupBuildTrustedSvg, TRUSTED_SVG_SCOPE_PLACEHOLDER } from "./trusted-svg";
 import { WikiEduSandboxErrorBoundary, WikiEduSandboxPlaceholder } from "./WikiEduSandboxShell";
 
 export const PLATE_SETTLED_EVENT = "wiki:plate-settled";
@@ -105,10 +106,57 @@ export function reScopeSanitizedSvg(sanitizedSvg: string, fromScopeRaw: string, 
     .replaceAll(`url(#${fromPrefix}`, `url(#${toPrefix}`);
 }
 
+/**
+ * 将构建期可信 SVG 记录快速实例化到当前组件作用域（跳过浏览器 DOMParser + XMLSerializer）；
+ * 任何未经构建插件签章的字符串一律回落到完整 `sanitizeDiagram`。
+ */
+export function resolveSafeDiagramSvg(svg: string | undefined, scopeRaw: string): string | null {
+  if (!svg) return null;
+  const trusted = lookupBuildTrustedSvg(svg);
+  if (trusted) {
+    if (!trusted.hasScopedIds) return trusted.trustedSvg;
+    const prefix = `wd-${encodeScopeToken(scopeRaw)}-`;
+    return trusted.trustedSvg.replaceAll(TRUSTED_SVG_SCOPE_PLACEHOLDER, prefix);
+  }
+  return sanitizeDiagram(svg, scopeRaw);
+}
+
 const loadedPlateHrefs = new Set<string>();
 const preloadedLinkHrefs = new Set<string>();
 let activePlateLoadCount = 0;
 let plateAnimStyleInjected = false;
+
+type DiagramVisibilityCb = (visible: boolean) => void;
+const diagramNearCallbacks = new WeakMap<Element, DiagramVisibilityCb>();
+let sharedDiagramNearObserver: IntersectionObserver | null = null;
+
+function observeDiagramNearViewport(el: Element, onVisible: DiagramVisibilityCb): () => void {
+  if (typeof IntersectionObserver !== "function") {
+    onVisible(true);
+    return () => {};
+  }
+  if (!sharedDiagramNearObserver) {
+    sharedDiagramNearObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const cb = diagramNearCallbacks.get(entry.target);
+          if (cb && entry.isIntersecting) {
+            cb(true);
+            sharedDiagramNearObserver?.unobserve(entry.target);
+            diagramNearCallbacks.delete(entry.target);
+          }
+        }
+      },
+      { rootMargin: "600px 0px" },
+    );
+  }
+  diagramNearCallbacks.set(el, onVisible);
+  sharedDiagramNearObserver.observe(el);
+  return () => {
+    diagramNearCallbacks.delete(el);
+    sharedDiagramNearObserver?.unobserve(el);
+  };
+}
 
 function ensurePlateAnimStyle(): void {
   if (plateAnimStyleInjected || typeof document === "undefined" || !document.head) return;
@@ -157,11 +205,14 @@ function withRetryQuery(href: string, retryCount: number, nonce: number): string
 function usePlateImageStatus(
   plateImages: readonly SvgPlateImageInfo[],
   hostRef: RefObject<HTMLDivElement | null>,
+  opts?: { readonly nearViewport?: boolean; readonly priorityPreload?: boolean },
 ): {
   readonly status: PlateLoadStatus;
   readonly retryAttempt: number;
   readonly retry: () => void;
 } {
+  const nearViewport = opts?.nearViewport ?? true;
+  const priorityPreload = opts?.priorityPreload ?? false;
   const plateKey = useMemo(() => plateImages.map((item) => item.href).join("|"), [plateImages]);
   const allKnownLoaded =
     plateImages.length === 0 ||
@@ -180,6 +231,10 @@ function usePlateImageStatus(
     }
     if (plateImages.every((item) => loadedPlateHrefs.has(item.href))) {
       setStatus("ok");
+      return;
+    }
+    // Defer offscreen below-the-fold plate image scheduling until approaching the viewport (600px margin).
+    if (!nearViewport && !priorityPreload) {
       return;
     }
 
@@ -249,15 +304,17 @@ function usePlateImageStatus(
       for (const item of plateImages) {
         if (loadedPlateHrefs.has(item.href)) continue;
         const requestHref = withRetryQuery(item.href, currentAttempt, manualNonce);
-        if (currentAttempt === 0 && manualNonce === 0) {
+        if (priorityPreload && currentAttempt === 0 && manualNonce === 0) {
           injectHighPriorityPreload(item.href);
         }
         const img = new window.Image();
         img.decoding = "async";
-        try {
-          (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = "high";
-        } catch {
-          // Ignore browsers without fetchPriority property support.
+        if (priorityPreload) {
+          try {
+            (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = "high";
+          } catch {
+            // Ignore browsers without fetchPriority property support.
+          }
         }
         img.onload = () => onAssetLoaded(item.href);
         img.onerror = onAssetFailed;
@@ -293,7 +350,7 @@ function usePlateImageStatus(
       for (const cleanup of domCleanups) cleanup();
       releaseTrack();
     };
-  }, [plateKey, manualNonce, hostRef]);
+  }, [plateKey, manualNonce, hostRef, nearViewport, priorityPreload]);
 
   const retry = useCallback(() => {
     for (const item of plateImages) loadedPlateHrefs.delete(item.href);
@@ -419,20 +476,41 @@ export function createScrollHintController<THost extends ScrollHintHostLike = HT
  * 图里的字会掉到 4 px 左右，根本读不了），放不下的部分留在画布里横向滚。
  * 是否真的放不下要量出来——窄图在手机上也放得下，不该挂提示。
  */
-function useScrollHint(safe: string | null) {
+function useScrollHint(safe: string | null, enabled: boolean) {
   const controllerRef = useRef<ReturnType<typeof createScrollHintController<HTMLDivElement>> | null>(null);
   if (!controllerRef.current) {
     controllerRef.current = createScrollHintController<HTMLDivElement>();
   }
   const controller = controllerRef.current;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-  // 同一宿主内 safe 变化会通过 dangerouslySetInnerHTML 替换内部 <svg> 子节点：重新测量并重绑子节点观察器
-  // biome-ignore lint/correctness/useExhaustiveDependencies: safe 变更驱动内部子节点更新后重绑观察器
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (enabledRef.current) {
+        controller.ref(node);
+      } else {
+        controller.hostRef.current = node;
+      }
+    },
+    [controller],
+  );
+
+  // 同一宿主内 safe 变化或进入可视预热区（600px margin）时再测量并绑定观察器，避免屏外图破坏 content-visibility: auto。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: safe 与 enabled 变更驱动重绑观察器
   useLayoutEffect(() => {
-    controller.rebind();
-  }, [controller, safe]);
+    if (!enabled) return;
+    if (controller.hostRef.current) {
+      controller.ref(controller.hostRef.current);
+      controller.rebind();
+    }
+  }, [controller, safe, enabled]);
+
+  useEffect(() => () => controller.ref(null), [controller]);
+
   return {
-    ref: controller.ref,
+    ref,
     hostRef: controller.hostRef,
     ...state,
     onScroll: controller.measure,
@@ -564,7 +642,7 @@ function DiagramLightbox({
     () =>
       safeSvg
         ? reScopeSanitizedSvg(safeSvg, `${id}::${scopeId}`, `${id}::${scopeId}-lb`)
-        : sanitizeDiagram(svg, `${id}::${scopeId}-lb`),
+        : resolveSafeDiagramSvg(svg, `${id}::${scopeId}-lb`),
     [safeSvg, svg, id, scopeId],
   );
   const html = useMemo(() => ({ __html: safeLightbox ?? "" }), [safeLightbox]);
@@ -790,24 +868,34 @@ export function WikiDiagram({
   id,
   svg,
   allowInteractive = false,
+  priority = false,
   onOpenEvidence,
 }: {
   id: string;
   svg: string | undefined;
   /** 默认关闭；仅正式知识阅读页显式开启，且须匹配注册表审定 SVG 版本指纹 */
   allowInteractive?: boolean | undefined;
+  /** 首张图或首屏插图标记：仅首图注入高优先级 WebP preload，其余屏外插图交由浏览器原生调度 */
+  priority?: boolean | undefined;
   /** 仅正式知识阅读页显式传入；Review 等未发布预览不传此入口，不显示证据动作 */
   onOpenEvidence?: ((diagramId: string, trigger: HTMLElement | null) => void) | undefined;
 }) {
   const instanceId = useId();
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const figureRef = useRef<HTMLElement | null>(null);
   const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [nearViewport, setNearViewport] = useState<boolean>(
+    () => priority || typeof IntersectionObserver !== "function",
+  );
+  useEffect(() => {
+    if (nearViewport) return;
+    const el = figureRef.current;
+    if (!el) return;
+    return observeDiagramNearViewport(el, () => setNearViewport(true));
+  }, [nearViewport]);
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => DEFAULT_THEME);
   const isDark = theme === "basalt";
-  const safe = useMemo(
-    () => (svg ? sanitizeDiagram(svg, `${id}::${instanceId}`) : null),
-    [svg, id, instanceId],
-  );
+  const safe = useMemo(() => resolveSafeDiagramSvg(svg, `${id}::${instanceId}`), [svg, id, instanceId]);
   const plateImages = useMemo(() => extractSvgPlateImages(safe), [safe]);
   const hasRasterPlate = plateImages.length > 0;
   const interactive = useMemo(
@@ -821,16 +909,20 @@ export function WikiDiagram({
   const intrinsicWidth = intrinsicDims?.width ?? null;
   const intrinsicHeight = intrinsicDims?.height ?? null;
   const caption = svg ? captionOf(svg) : "";
-  const hint = useScrollHint(safe);
-  const plateState = usePlateImageStatus(plateImages, hint.hostRef);
+  const hint = useScrollHint(safe, nearViewport || Boolean(interactive));
+  const plateState = usePlateImageStatus(plateImages, hint.hostRef, {
+    nearViewport,
+    priorityPreload: priority,
+  });
   const InteractiveComponent = interactive?.Component;
 
   // Apply non-destructive Obsidian Night paint remapping to static SVGs while keeping <image> plates 100% un-inverted.
+  // Offscreen diagrams stay untouched (preserving content-visibility: auto) until approaching within 600px of viewport.
   // biome-ignore lint/correctness/useExhaustiveDependencies: safe & InteractiveComponent determine when SVG host DOM changes
   useLayoutEffect(() => {
-    if (InteractiveComponent) return;
+    if (InteractiveComponent || !nearViewport) return;
     syncObsidianSvgDom(hint.hostRef.current, isDark);
-  }, [safe, isDark, InteractiveComponent, hint.hostRef]);
+  }, [safe, isDark, InteractiveComponent, hint.hostRef, nearViewport]);
 
   if (!safe) {
     // 图缺了要看得出来，不能静静地少一张图
@@ -875,12 +967,15 @@ export function WikiDiagram({
       };
   return (
     <figure
+      ref={figureRef}
       className="wiki-diagram"
       style={figureStyle}
       data-diagram={id}
       data-status={hasRasterPlate ? plateState.status : "ok"}
       data-plate={hasRasterPlate ? "true" : undefined}
-      data-plate-loading={hasRasterPlate && plateState.status === "loading" ? "true" : undefined}
+      data-plate-loading={
+        hasRasterPlate && (nearViewport || priority) && plateState.status === "loading" ? "true" : undefined
+      }
       data-interactive={InteractiveComponent ? "true" : undefined}
       data-scrollable={hint.scrollable || undefined}
       data-at-end={hint.atEnd || undefined}

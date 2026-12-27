@@ -20,9 +20,15 @@ type CapturedSnapshot =
   | { kind: "bitmap"; bitmap: ImageBitmap; width: number; height: number }
   | { kind: "blob"; url: string };
 
+interface ReleasingSlotEntry {
+  readonly id: string;
+  readonly host: HTMLElement;
+  readonly finalizeNow: () => void;
+}
+
 const activeSlots = new Map<string, CanvasSlotEntry>();
 const reservedSlots = new Map<string, () => void>();
-const releasingSlots = new Set<string>();
+const releasingSlots = new Map<string, ReleasingSlotEntry>();
 const hostGeneration = new WeakMap<HTMLElement, number>();
 
 function nextHostGeneration(host: HTMLElement): number {
@@ -147,42 +153,45 @@ export async function captureCanvasSnapshotAsync(host: HTMLElement): Promise<Cap
   return null;
 }
 
+function captureSync2DSnapshotCanvas(host: HTMLElement): HTMLCanvasElement | null {
+  if (!host.isConnected || typeof document === "undefined") return null;
+  const src = host.querySelector("canvas");
+  if (!src || src.width === 0 || src.height === 0) return null;
+  try {
+    const out = document.createElement("canvas");
+    out.width = src.width;
+    out.height = src.height;
+    const ctx2d = out.getContext("2d");
+    if (!ctx2d) return null;
+    ctx2d.drawImage(src, 0, 0);
+    applySnapshotStyle(out);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function attachSyncSnapshot(host: HTMLElement, syncSnap: HTMLCanvasElement | null, gen: number): void {
+  if (!syncSnap || !host.isConnected || !isHostGenerationCurrent(host, gen)) return;
+  const existing = host.querySelector<HTMLElement>(`[${SNAPSHOT_ATTR}="true"]`);
+  if (existing) {
+    const oldUrl = existing.getAttribute(SNAPSHOT_URL_ATTR);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    existing.remove();
+  }
+  host.prepend(syncSnap);
+}
+
 function evictEntry(victim: CanvasSlotEntry, synchronous = false): void {
   const gen = nextHostGeneration(victim.host);
   if (synchronous || !victim.host.isConnected) {
     // Synchronous eviction BEFORE a 5th WebGL context is allocated prevents context-limit thrashing.
     // Capture a lightweight 2D snapshot canvas synchronously when possible so no visual flash occurs.
-    let syncSnap: HTMLCanvasElement | null = null;
-    if (victim.host.isConnected && typeof document !== "undefined") {
-      const src = victim.host.querySelector("canvas");
-      if (src && src.width > 0 && src.height > 0) {
-        try {
-          const out = document.createElement("canvas");
-          out.width = src.width;
-          out.height = src.height;
-          const ctx2d = out.getContext("2d");
-          if (ctx2d) {
-            ctx2d.drawImage(src, 0, 0);
-            applySnapshotStyle(out);
-            syncSnap = out;
-          }
-        } catch {
-          syncSnap = null;
-        }
-      }
-    }
+    const syncSnap = captureSync2DSnapshotCanvas(victim.host);
     try {
       victim.evict();
     } finally {
-      if (syncSnap && victim.host.isConnected && isHostGenerationCurrent(victim.host, gen)) {
-        const existing = victim.host.querySelector<HTMLElement>(`[${SNAPSHOT_ATTR}="true"]`);
-        if (existing) {
-          const oldUrl = existing.getAttribute(SNAPSHOT_URL_ATTR);
-          if (oldUrl) URL.revokeObjectURL(oldUrl);
-          existing.remove();
-        }
-        victim.host.prepend(syncSnap);
-      }
+      attachSyncSnapshot(victim.host, syncSnap, gen);
     }
     return;
   }
@@ -205,35 +214,41 @@ function evictEntry(victim: CanvasSlotEntry, synchronous = false): void {
     });
 }
 
+function evictOneToMakeRoom(excludeId: string): boolean {
+  for (const candidate of activeSlots.values()) {
+    if (candidate.id === excludeId || candidate.pinned) continue;
+    activeSlots.delete(candidate.id);
+    evictEntry(candidate, true);
+    return true;
+  }
+  for (const [id, cancel] of reservedSlots.entries()) {
+    if (id === excludeId) continue;
+    reservedSlots.delete(id);
+    cancel();
+    return true;
+  }
+  // Hard capacity guarantee: synchronously finalize the oldest in-flight async `toBlob`/bitmap release
+  // so releasing slots never cause live WebGL contexts to overflow MAX_ACTIVE_CANVAS_SLOTS (4 -> 5).
+  const oldestReleasing = releasingSlots.values().next().value;
+  if (oldestReleasing) {
+    oldestReleasing.finalizeNow();
+    return true;
+  }
+  return false;
+}
+
 /**
  * Reserve headroom BEFORE creating a new WebGL context so live contexts never transiently hit MAX+1,
- * even when multiple WikiScene instances mount concurrently or an async release snapshot is in flight.
+ * even when multiple WikiScene instances mount concurrently or all 4 slots are in async release.
  */
 export function reserveCanvasSlot(incomingId: string, onCancel?: () => void): void {
   if (activeSlots.has(incomingId) || reservedSlots.has(incomingId)) return;
+  const sameIdReleasing = releasingSlots.get(incomingId);
+  if (sameIdReleasing) {
+    sameIdReleasing.finalizeNow();
+  }
   while (activeSlots.size + reservedSlots.size + releasingSlots.size >= MAX_ACTIVE_CANVAS_SLOTS) {
-    let victim: CanvasSlotEntry | undefined;
-    for (const candidate of activeSlots.values()) {
-      if (candidate.id === incomingId || candidate.pinned) continue;
-      victim = candidate;
-      break;
-    }
-    if (victim) {
-      activeSlots.delete(victim.id);
-      evictEntry(victim, true);
-      continue;
-    }
-    let pendingId: string | undefined;
-    let cancelFn: (() => void) | undefined;
-    for (const [id, cancel] of reservedSlots.entries()) {
-      if (id === incomingId) continue;
-      pendingId = id;
-      cancelFn = cancel;
-      break;
-    }
-    if (!pendingId) break;
-    reservedSlots.delete(pendingId);
-    cancelFn?.();
+    if (!evictOneToMakeRoom(incomingId)) break;
   }
   reservedSlots.set(incomingId, onCancel ?? (() => {}));
 }
@@ -250,7 +265,15 @@ export function getActiveCanvasSlotCount(): number {
   return activeSlots.size;
 }
 
+export function getReleasingCanvasSlotCount(): number {
+  return releasingSlots.size;
+}
+
 export function acquireCanvasSlot(entry: CanvasSlotEntry): void {
+  const sameIdReleasing = releasingSlots.get(entry.id);
+  if (sameIdReleasing) {
+    sameIdReleasing.finalizeNow();
+  }
   clearFrozenSnapshot(entry.host);
   reservedSlots.delete(entry.id);
   if (activeSlots.has(entry.id)) {
@@ -259,15 +282,7 @@ export function acquireCanvasSlot(entry: CanvasSlotEntry): void {
   activeSlots.set(entry.id, entry);
 
   while (activeSlots.size + reservedSlots.size + releasingSlots.size > MAX_ACTIVE_CANVAS_SLOTS) {
-    let victim: CanvasSlotEntry | undefined;
-    for (const candidate of activeSlots.values()) {
-      if (candidate.id === entry.id || candidate.pinned) continue;
-      victim = candidate;
-      break;
-    }
-    if (!victim) break;
-    activeSlots.delete(victim.id);
-    evictEntry(victim, true);
+    if (!evictOneToMakeRoom(entry.id)) break;
   }
 }
 
@@ -287,28 +302,54 @@ export function releaseCanvasSlot(id: string, preserveSnapshot = false, onReleas
   reservedSlots.delete(id);
   const existing = activeSlots.get(id);
   if (!existing) {
+    const pendingRelease = releasingSlots.get(id);
+    if (pendingRelease) {
+      pendingRelease.finalizeNow();
+    }
     onReleased?.();
     return;
   }
   activeSlots.delete(id);
   if (preserveSnapshot && existing.host.isConnected) {
-    const gen = nextHostGeneration(existing.host);
-    releasingSlots.add(id);
-    void captureCanvasSnapshotAsync(existing.host)
-      .then((snap) => {
+    const host = existing.host;
+    const asyncGen = nextHostGeneration(host);
+    let finalized = false;
+    const entry: ReleasingSlotEntry = {
+      id,
+      host,
+      finalizeNow: () => {
+        if (finalized) return;
+        finalized = true;
+        releasingSlots.delete(id);
+        const syncGen = nextHostGeneration(host);
+        const syncSnap = captureSync2DSnapshotCanvas(host);
         try {
           onReleased?.();
         } finally {
-          releasingSlots.delete(id);
-          stampCapturedSnapshot(existing.host, snap, gen);
+          attachSyncSnapshot(host, syncSnap, syncGen);
+        }
+      },
+    };
+    releasingSlots.set(id, entry);
+    void captureCanvasSnapshotAsync(host)
+      .then((snap) => {
+        if (finalized) {
+          disposeSnapshot(snap);
+          return;
+        }
+        finalized = true;
+        releasingSlots.delete(id);
+        try {
+          onReleased?.();
+        } finally {
+          stampCapturedSnapshot(host, snap, asyncGen);
         }
       })
       .catch(() => {
-        try {
-          onReleased?.();
-        } finally {
-          releasingSlots.delete(id);
-        }
+        if (finalized) return;
+        finalized = true;
+        releasingSlots.delete(id);
+        onReleased?.();
       });
     return;
   }
