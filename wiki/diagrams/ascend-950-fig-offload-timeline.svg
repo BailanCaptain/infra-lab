@@ -81,6 +81,6 @@
 
   <!-- Diagnostic takeaway strip -->
   <rect x="16" y="316" width="868" height="54" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="30" y="340" font-size="14" font-weight="700" fill="#17211f">排障铁律：t_next = max(t₀, t₁) + t_coord + t_comm</text>
+  <text x="30" y="340" font-size="14" font-weight="700" fill="#17211f">无重叠串行示意：t_next = max(t₀, t₁) + t_coord + t_comm（真实分块流水按关键路径分段拆解）</text>
   <text x="30" y="361" font-size="13.5" fill="#4d5652">① 先统一时基对齐两卡就绪时刻 → ② 若某卡就绪晚优先平负载（降 max）→ ③ 两卡准时仍慢再查协调、拥塞与转发争用</text>
 </svg>

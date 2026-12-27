@@ -73,15 +73,15 @@ relations:
     kind: alternative-to
     note: 本页工具配置 A3 UB 交换机与端点 VL，而跨机 RoCE 的 HCCL_RDMA_TC/SL 与建链/执行双超时归运行时环境变量管
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-27'
 origin: direct
 ---
 
 ## 计算在等通信，后台搬运却占着链路，怎么办？
 
-多卡推理开启主机侧 **KV cache（键值缓存）** 换出与预取后，后台把下一层历史状态提前搬回卡上的流量，会与当前层计算急需的集合通信挤在同一条共享出口上。**AI QoS**（Quality of Service，服务质量）先把不同硬件搬运通道的流量放进不同的 **Virtual Lane（VL，虚拟通道）** 做队列隔离，再由交换机决定拥塞时先服务哪个通道。
+多卡推理开启主机侧 **KV cache（键值缓存）** 换出与预取后，后台经 **SDMA** 把下一层历史状态搬回卡上的大块流量，会与当前层急需的算子下发（如经 **PCIEDMA**）或跨卡通信挤在 **UB Switch（灵衢 Unified Bus 交换机）**的共享出口上。**AI QoS**（Quality of Service，服务质量）先把不同硬件搬运通道的流量放进不同的 **Virtual Lane（VL，虚拟通道）** 做队列隔离，再由交换机决定拥塞时先服务哪个通道。
 
-下图里，卡间关键通信正送来当前层计算急需的归约结果；另一股流量在后台预取 KV cache，把下一层才用到的历史状态提前搬到卡上。假设前者优先级高、后者低，出口刚空闲且四份数据都尚未发出：
+下图以可被当前 `v0.30.0` 工具实际区分的两条硬件通道为例：高优通道（如默认高优的 **PCIEDMA** 算子下发）急着通过出口，低优通道（如默认低优的 **SDMA** 后台 KV 预取/卸载）排在前面；假设出口刚空闲且四份数据都尚未发出：
 
 ```wiki-diagram
 file: ai-qos-intuition
@@ -97,9 +97,11 @@ file: ai-qos-intuition
 - **`SDMA`（System DMA，系统直接内存搬运通道）**：承担经 SDMA 走的设备间集合通信（如 `All-Reduce` / `All-Gather`）以及主机与设备间的 KV 换出与预取；
 - **`PCIEDMA`（PCIe DMA，外设总线直接搬运通道）**：经 PCIe 总线的算子下发搬运。
 
-以 `v0.30.0` 在 **Atlas A3** 上运行长上下文 **`Qwen3-8B`** 或多卡 **`Qwen3-30B-A3B`** 并开启[逐层 KV 换出](kv-cache-layerwise-offload.md)为例：系统把暂不访问的历史缓存移到主机内存，同时在当前层做 **TP（张量并行）**归约或 **EP（专家并行）**派发期间，提前取回下一层所需 KV。原本用来掩盖搬运耗时的重叠反而制造了共享出口争用——后台预取堵住了当前层急需的通信。AI QoS 的动机就是在这种冲突处让关键流量插队先走。
+以 `v0.30.0` 在 **Atlas A3** 上运行长上下文 **`Qwen3-8B`** 或多卡 **`Qwen3-30B-A3B`** 并开启[逐层 KV 换出](kv-cache-layerwise-offload.md)为例：系统把暂不访问的历史缓存移到主机内存，同时在当前层执行算子下发与跨卡通信期间，后台经 `SDMA` 提前取回下一层所需 KV。原本用来掩盖搬运耗时的重叠会制造共享出口争用——AI QoS 可把不同硬件通道隔进独立 VL，让高优通道（如默认高优的 **`PCIEDMA` 算子下发**，目标 `VL 3`）在拥塞时优先越过低优的 **`SDMA` 后台搬运**（目标 `VL 4`）。
 
-代价完全落在被延后的低优先级流量上。只要高优先级队列持续非空，严格优先级就会让低优先级一直等；如果预取因此晚到，下一层开算时仍得停下来等它。因此评估收益必须同时观察当前层通信等待与下一层状态到达时刻，不能只看单段通信变快。
+**必须认清一条同通道反例**：在 `v0.30.0` 的三键接口里，**经 SDMA 走的设备间集合通信（如 All-Reduce / All-Gather）与经 SDMA 走的主机侧 KV 换出/预取全部归入同一个 `--SDMA` 通道（源标签 `6` → 目标 `VL 4`）**，因此无法用本工具把“SDMA 集合通信”排到“SDMA KV 预取”前面；同时受当前驱动限制，`AIV` 通道配置暂不生效。只有分属不同有效硬件通道（如 `PCIEDMA` vs `SDMA`）的争用流量，才能通过本页工具错开优先级。
+
+代价完全落在被延后的低优先级流量上。只要高优先级队列持续非空，严格优先级就会让低优先级一直等；如果低优的后台 KV 预取因此晚到，下一层开算时仍得停下来等它。因此评估收益必须同时观察高优通道等待与下一层状态到达时刻，不能只看单段通道变快。
 
 | 机制 | 决定什么 | 在哪里起作用 |
 |---|---|---|
@@ -111,21 +113,21 @@ file: ai-qos-intuition
 
 ## 分开排队后，一次等待会怎样变化？
 
-**QoS 改变的是排队顺序，不凭空增加物理带宽，收益与代价必须放在同一时间轴里看。** 用一个可手算的教学示意：出口刚空闲，队列中已有三份状态搬运数据，关键通信紧接着到达；假设每份占 `1` 个等长发送时隙，四份都尚未发送，后面也不再来新数据。
+**QoS 改变的是排队顺序，不凭空增加物理带宽，收益与代价必须放在同一时间轴里看。** 用一个对应 `tools/ai_qos` 可实际区分通道（`PCIEDMA` 高优 `VL 3` vs `SDMA` 低优 `VL 4`）的可手算教学示意：出口刚空闲，队列中已有三份 `SDMA` 后台状态搬运数据，一份高优 `PCIEDMA` 流量紧接着到达；假设每份占 `1` 个等长发送时隙，四份都尚未发送，后面也不再来新数据。
 
-共享 **FIFO（First-In First-Out，先到先服务）**队列会先发完三份状态再发关键通信；严格优先级（SP）则把关键通信放进高优先级 VL 第 `1` 隙发出，三份状态依次顺延（此处仅用 FIFO 作排队对照，不声称关闭工具后所有交换机默认采用 FIFO）：
+共享 **FIFO（First-In First-Out，先到先服务）**队列会先发完三份 `SDMA` 状态再发高优 `PCIEDMA`；严格优先级（SP）则把高优 `PCIEDMA` 放进高优先级 VL 第 `1` 隙发出，三份 `SDMA` 依次顺延（此处仅用 FIFO 作排队对照，不声称关闭工具后所有交换机默认采用 FIFO）：
 
 $$T_{\text{saved}} = T_{\text{FIFO}} - T_{\text{SP}} = 4 - 1 = 3\text{ 时隙}, \qquad T_{\text{total}} = 3 + 1 = 4\text{ 时隙}$$
 
-| 指标（`4` 份等长数据，教学假设） | 算式 | 结果 |
+| 指标（`4` 份等长数据：`3×SDMA` + `1×PCIEDMA`，教学假设） | 算式 | 结果 |
 |---|---|---|
-| 按到达顺序（FIFO）时关键通信完成时刻 | $3\text{ 个状态时隙} + 1\text{ 个通信时隙}$ | **`4` 时隙** |
-| 严格优先级（SP）时关键通信完成时刻 | $0\text{ 个等待时隙} + 1\text{ 个通信时隙}$ | **`1` 时隙** |
-| 关键通信节省的等待时间 | $4 - 1$ | **`3` 时隙** |
-| 最后一份状态额外等待 | $4 - 3$ | **`1` 时隙** |
+| 按到达顺序（FIFO）时高优 `PCIEDMA` 完成时刻 | $3\text{ 个低优时隙} + 1\text{ 个高优时隙}$ | **`4` 时隙** |
+| 严格优先级（SP）时高优 `PCIEDMA` 完成时刻 | $0\text{ 个等待时隙} + 1\text{ 个高优时隙}$ | **`1` 时隙** |
+| 高优流量节省的等待时间 | $4 - 1$ | **`3` 时隙** |
+| 最后一份 `SDMA` 额外等待 | $4 - 3$ | **`1` 时隙** |
 | 两种顺序全部发完的总时长 | $3 + 1$ | **`4` 时隙** |
 
-总工作量没变，关键通信提前 `3` 个时隙，代价是状态搬运整体顺延 `1` 个时隙。真实数据包长度不一且持续到达，已经发到链路上的低优先级包也不会被中途打断；把时隙换算为毫秒须依赖具体交换机行为与实测数据。
+总工作量没变，高优通道提前 `3` 个时隙，代价是低优 `SDMA` 搬运整体顺延 `1` 个时隙。真实数据包长度不一且持续到达，已经发到链路上的低优先级包也不会被中途打断；把时隙换算为毫秒须依赖具体交换机行为与实测数据。
 
 ## 数据怎样进入对应的队列？
 
@@ -161,6 +163,7 @@ file: ai-qos-fig-vl-priority-lanes
 |---|---|---|
 | **调整 `--AIV high` 期望给 MoE 派发提速但毫无变化** | 官方指南明确注明受底层驱动限制，`AIV` 通道 QoS 配置当前不生效 | 勿把 `AIV` 优先级当有效调优旋钮；聚焦 `SDMA` 与 `PCIEDMA` 分级或查实际通信通道 |
 | **执行完 `python -m tools.ai_qos` 就直接压测** | 脚本只改本机端点并把交换机 `hccs` 命令打印在 stdout，不自动下发交换机 | 事先备份交换机原配置，手动登录 UB Switch 执行打印命令并 `commit` 后再验收 |
+| **基线采集不完整却继续改写硬件（静默丢回滚条目）** | `_capture_original_qos / sdma_mata / fuse` 遇单通道 `get_qos` 失败仅打印 `not saved for restore` 警告并跳过该通道，随后 `apply` 仍继续重试并可能改写该通道硬件，导致 `ai_qos_state.json` 缺少原值、`unset` 无法还原 | 执行 `apply` 前必须先做独立的端点基线与交换机配置备份；一旦 `stderr` 出现任何 `not saved for restore` / 基线采集不全警告，**立即中止、禁止向交换机 `commit`**，待排清驱动权限后再重跑 |
 | **运行 `python -m tools.ai_qos unset` 后忘记复制 `undo` 命令** | `unset` 恢复端点并打印 `undo` 命令后**立即删除 `tools/ai_qos_state.json`**，早于人工登录交换机操作 | 执行 `unset` 前先备份状态文件与终端日志；多次改配应以事先备份的交换机原配置对照回滚 |
 | **脚本返回码为 `0` 误以为所有 NPU 都写成功** | `apply` 与 `unset` 未把每次 `get_qos / set_qos / set_bw` 的非零返回码汇总为非零退出 | 逐行核查 `stderr` 错误日志与逐设备读回状态，不能只看命令退出码 |
 | **容器内编译 C++ 扩展报找不到 DSMI 头文件或库** | `dsmi_common_interface.h` 与 `libdrvdsmi_host.so` 来自 Ascend **HDK**（驱动与固件套件），仅装 CANN 不含 | 确认挂载驱动目录、安装 `pybind11` 与 Python 开发头，并通过 `-DDSMI_INCLUDE_DIR` / `-DDSMI_LIBRARY` 传入精确路径 |
@@ -170,7 +173,7 @@ file: ai-qos-fig-vl-priority-lanes
 
 ### 怎么开
 
-先确认软硬件前提：`Atlas 800T A3` 或 `Atlas 900 A3 SuperPoD`、`Ascend HDK 25.5.2+`、UB Switch `LingQu Computing Network 1.5.1+`，以及具备 DSMI 驱动挂载与设备配置权限的容器环境[S1]。在 `vllm-ascend` 仓库根目录编译并安装 C++ 扩展（需 `dsmi_common_interface.h`、`libdrvdsmi_host.so`、Python 开发头与 `pybind11`）[C7]：
+先确认软硬件前提：`Atlas 800T A3` 或 `Atlas 900 A3 SuperPoD`、`Ascend HDK 25.5.2+`、UB Switch `LingQu Computing Network 1.5.1+`，以及 **`v0.30.0` 官方指南要求的特权容器环境**（`v0.34.0+` 指南进一步细化为按需挂载 DSMI 驱动库、透传带权限的 NPU 设备并确认宿主机驱动放行容器 QoS 配置，见上方版本切片）[S1]。操作前务必先独立备份端点当前 QoS 基线与交换机现网配置。在 `vllm-ascend` 仓库根目录编译并安装 C++ 扩展（需 `dsmi_common_interface.h`、`libdrvdsmi_host.so`、Python 开发头与 `pybind11`）[C7]：
 
 ```bash
 cmake -S tools/ai_qos -B tools/ai_qos/build \
@@ -199,7 +202,7 @@ python -m tools.ai_qos unset
 file: ai-qos-flow
 ```
 
-实现中 `apply` 先读取或补采首次端点基线快照（默认存于 `tools/ai_qos_state.json`），写入全局 `fuse` 配置（驱动组合 QoS 开关）、各通道 QoS 源标签及 SDMA 带宽限制，再打印带 `system-view / commit` 的交换机命令并覆盖保存状态文件；`unset` 校验并按快照恢复端点、打印逐行 `undo` 命令后立即删除状态文件（注意 `apply` 覆盖保存命令清单，并非历次并集，也不读取交换机当前配置）[C4][C5][C6]。
+实现中 `apply` 先读取或补采首次端点基线快照（默认存于 `tools/ai_qos_state.json`），写入全局 `fuse` 配置（驱动组合 QoS 开关）、各通道 QoS 源标签及 SDMA 带宽限制，再打印带 `system-view / commit` 的交换机命令并覆盖保存状态文件；**注意若首次采集某通道 `get_qos / get_bw / get_fuse_mode` 失败，脚本仅向 `stderr` 打印 `not saved for restore` 警告并漏记该条目，却仍会继续执行后续写入——若写入成功就会出现硬件已被改动但状态文件无原值可还的窗口，因此发现任何采集不全告警须立即中止且不要向交换机 `commit`，改以预先做的独立备份核对恢复**。`unset` 校验并按快照恢复端点、打印逐行 `undo` 命令后立即删除状态文件（注意 `apply` 覆盖保存命令清单，并非历次并集，也不读取交换机当前配置）[C4][C5][C6]。
 
 ### 会报什么错
 
@@ -210,7 +213,7 @@ file: ai-qos-flow
 | `ai_qos: dsmi_common_interface.h not found. Pass -DDSMI_INCLUDE_DIR=/path/to/include` | `tools/ai_qos/CMakeLists.txt:44–48` | 编译找不到驱动头文件，核对路径及容器挂载 |
 | `ai_qos: drvdsmi_host not found. Pass -DDSMI_LIBRARY=/path/to/libdrvdsmi_host.so` | `tools/ai_qos/CMakeLists.txt:50–54` | 编译找不到库文件，参数需传完整库路径 |
 | `Error: no visible NPU devices found.` | `tools/ai_qos.py:144–146` | 未设可见设备且枚举数量 `<= 0`，退出 `1` |
-| `get_qos failed (dev={device_id} master={master_id} ret={ret}).` | `tools/ai_qos.py:187, 404` | 当前通道读取失败，跳过该通道并继续 |
+| `Warning: get_qos failed (dev={device_id} master={master_id} ret={ret}); not saved for restore.` / `get_qos failed ...` | `tools/ai_qos.py:187, 203, 404` | 基线采集或写入前读取失败并跳过；若出现在首次采集阶段须立即中止且禁止向交换机 `commit`，防缺原值无法 `unset` 恢复 |
 | `[dev:%d] set qos = %d failed, ret = %d` | `tools/ai_qos/ai_qos.cpp:51–55` | 驱动写 QoS 失败，扩展打印错误并返回失败码 |
 | `No state file at {state_path}; nothing to undo.` | `tools/ai_qos.py:270–273` | 无可恢复快照，退出 `1` |
 | `Warning: restore SDMA mata (dev={device_id} mpamid={mid}) failed, ret = {r}` | `tools/ai_qos.py:284–292` | SDMA 带宽状态恢复失败，流程继续 |
@@ -224,7 +227,7 @@ Failed to parse the state file. Please reboot the server to restore endpoint-sid
 
 ### 源码位置
 
-- **官方指南与硬件约束**：`Ai_QoS_introduction_en.md`（争用背景、VL 隔离、SP 调度、三键默认配置、AIV 限制与 Atlas A3 / HDK / UB Switch 版本前提）[S1]；在线可读版本入口见官方 `v0.27.1rc1` 指南[S9]。
+- **官方指南与硬件约束**：`Ai_QoS_introduction_en.md`（争用背景、VL 隔离、SP 调度、三键默认配置、AIV 限制、特权容器与 Atlas A3 / HDK / UB Switch 版本前提）[S1]；`v0.27.1rc1` ReadTheDocs 页面仅作为同文档历史在线阅读镜像保留，内容以 `c09d3e20` 仓内原文为准[S9]。
 - **Python 配置工具（`v0.30.0` `c09d3e20`）**：常量与损坏快照提示见 `tools/ai_qos.py#L10-L55`[C2]；设备枚举见 `#L131-L175`[C3]；首次基线采集与补采见 `#L178-L267`[C4]；`run_unset` 恢复与删状态文件见 `#L270-L319`[C5]；`AiqosConfig` 三类通道表（`AIV 4→VL2`、`PCIEDMA 5→VL3`、`SDMA 6→VL4`）、`cacheable/noncacheable` 初始 VL `0/1` 合路命令生成及 CLI 入口见 `#L322-L473`[C6]。
 - **C++ 驱动扩展**：CMake 构建与 DSMI 查找见 `tools/ai_qos/CMakeLists.txt`[C7]；DSMI 读写与错误打印见 `tools/ai_qos/ai_qos.cpp`[C8]。
 - **口径与待核**：四份等长数据与时隙算例为教学设定[A]，节省 `3` 隙与顺延 `1` 隙由此直接推导[D]；尚缺受支持 Atlas A3 实机的逐设备读回、UB 交换机配置与争用 trace 吞吐实测[I]。

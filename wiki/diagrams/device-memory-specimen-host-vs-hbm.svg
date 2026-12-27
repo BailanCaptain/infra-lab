@@ -140,17 +140,18 @@
   <path d="M88 515 V510 H163 V515 M152 510 V503 H204" fill="none" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="210" y="507" font-size="12" font-weight="700" fill="#7a3a6a">non_torch 0.43~0.44 + 权重 3.84 + 激活 0.18 GiB</text>
 
-  <text x="1124" y="506" text-anchor="end" font-size="12" font-weight="700" fill="#8f3229">预算外 9.15 GiB（含图显存 3.10 GiB）</text>
+  <text x="1124" y="506" text-anchor="end" font-size="12" font-weight="700" fill="#8f3229">预算外 9.15 GiB（图 3.10 + 启动前占用 0.38 + 实余 5.67 GiB）</text>
   <line x1="994" y1="509" x2="994" y2="516" stroke="#b54237" stroke-width="1.4"/>
 
-  <!-- Bar B segments: 3.04*17=52, 0.44*17=7, 3.84*17=65, 0.18*17=3, 47.35*17=805, 3.10*17=53, 6.05*17=103 (sum=1088) -->
+  <!-- Bar B segments: 3.04*17=52, 0.44*17=7, 3.84*17=65, 0.18*17=3, 47.35*17=805, 3.10*17=53, 0.38*17=6, 5.67*17=97 (sum=1088) -->
   <rect x="36" y="516" width="52" height="44" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.5" stroke-dasharray="3 2"/>
   <rect x="88" y="516" width="7" height="44" fill="#9a4b86" stroke="#9a4b86" stroke-width="1"/>
   <rect x="95" y="516" width="65" height="44" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
   <rect x="160" y="516" width="3" height="44" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1"/>
   <rect x="163" y="516" width="805" height="44" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <rect x="968" y="516" width="53" height="44" fill="#f7e7f2" stroke="#b54237" stroke-width="1.5"/>
-  <rect x="1021" y="516" width="103" height="44" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <rect x="1021" y="516" width="6" height="44" fill="#d8d8cf" stroke="#66716d" stroke-width="1"/>
+  <rect x="1027" y="516" width="97" height="44" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
   <line x1="968" y1="511" x2="968" y2="566" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3"/>
 
   <g text-anchor="middle">
@@ -159,7 +160,7 @@
     <text x="565" y="535" font-size="13" font-weight="700" fill="#065f56">实测可用 KV 池 47.35 GiB / 卡（TP=4 自动预算扣除后）</text>
     <text x="565" y="552" font-size="12" fill="#065f56">按未舍入总量计算，预算日志显示 51.81 GiB（不再重复扣减预留）</text>
     <text x="994" y="543" font-size="12" font-weight="700" fill="#8f3229">图3.1</text>
-    <text x="1072" y="543" font-size="12" fill="#8f3229">余 6.05 GiB</text>
+    <text x="1075" y="543" font-size="12" fill="#8f3229">实余 5.67</text>
   </g>
   <g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">
     <text x="36" y="582">0</text>

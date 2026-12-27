@@ -89,7 +89,7 @@ relations:
     kind: builds-on
     note: 稀疏 MoE 专家权重分片与路由激活是 W8A8_DYNAMIC 在专家层落地的直接对象
 contradicts: []
-updated: '2026-12-06'
+updated: '2026-12-27'
 origin: gap
 rawSources:
   - >-
@@ -104,7 +104,7 @@ rawSources:
 
 **量化（quantization）把一个张量换成位数更少的格式，同时保存一组缩放系数（scale），算完后再用它把少位数的数换回原来的数值范围。** 张量是模型里成批的数：权重是训练好、长期驻留的参数；激活（activation）是当前这批输入走到某一层时算出的中间结果。
 
-BF16 是 16 位浮点格式，每个数占 2 字节；INT8 是 8 位整数，每个数占 1 字节，一共只能表示 -128 到 127 这 256 个值。从 BF16 换成 INT8，每个元素就从 2 字节变成 1 字节。下图先用立体拆解建立整体直觉——左边宽柱是 BF16 浮点值，中间经过共用 `scale` 标尺落入右边窄一倍的 INT8 整数格，超出上限的大数在 `127 CLIP` 红线处被截断：
+BF16 是 16 位浮点格式，每个数占 2 字节；INT8 是 8 位整数，每个数占 1 字节，一共只能表示 -128 到 127 这 256 个值。从 BF16 换成 INT8，每个元素就从 2 字节变成 1 字节。下图先用真实数轴映射建立直觉——上方连续的 BF16 浮点值经共用缩放系数 `s = 0.1` 压入下方离散的 INT8 整数格（存储减半），超出上限的大数在 `+127` 边界处被硬截断，同时标明矩阵乘累加器、缩放尺与层间残差仍保留高精度：
 
 ```wiki-diagram
 file: quantization-plate-scale-hook
@@ -117,7 +117,7 @@ file: quantization-plate-scale-hook
 | **Atlas A2（910B）** · `STANDARD` | **ModelSlim**（`--quantization ascend`）：`W8A8_DYNAMIC` / `W8A8` / `W8A8_MIX` / `W4A8` | **`v0.30.0` 静默反量化回 BF16（2× 显存零节省）**；`v0.34.0+` 启动直接抛 `NotImplementedError` | 常规配 `--dtype bfloat16`；无硬件 FP8 矩阵乘，勿直接部署社区 FP8 包 |
 | **Atlas A3（910C）** · `STANDARD` | **ModelSlim**（`--quantization ascend`）：`W8A8_DYNAMIC` / `W8A8` / `W8A8_MIX` / `W4A8` | 同 A2：**`v0.30.0` 静默反量化回 BF16**；`v0.34.0+` 直接抛 `NotImplementedError` | 常规配 `--dtype bfloat16`；MoE 优先走融合通信 `FUSED_MC2` |
 | **Atlas 300I DUO（310P）** · `COMPATIBILITY` | 兼容版 **ModelSlim**（`AscendModelSlimConfig310`） | **全程不支持**（平台不注册 `AscendFp8Config`，无 Ascend 执行路径） | 必须显式配 `--dtype float16`；MoE 通信固定走 `ALLGATHER` |
-| **Ascend 950（A5）** · `STANDARD` | **ModelSlim**（含 `MXFP8`/`MXFP4`）或 **原生分块 `FP8`**（`--quantization fp8`） | `v0.30.0` 加载期重排为 `MXFP8`（约 `1.031 B/元素`）；`v0.34.0+` 新增 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md) 可选 `"native"` 原生 128×128 分块路径 | `kv_b_proj` 与 `in_features % 32 != 0` 的层仍保持模型浮点 |
+| **Ascend 950（A5）** · `STANDARD` | **ModelSlim**（含 `MXFP8`/`MXFP4`）或 **原生分块 `FP8`**（`--quantization fp8`） | `v0.30.0` 加载期经反量化再 `_mx_quantize` 重定量为 `MXFP8`（约 `1.031 B/元素`，引入二次量化）；`v0.34.0+` 新增 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md) 可选 `"native"` 原生 128×128 分块路径 | `kv_b_proj` 与 `in_features % 32 != 0` 的层仍保持模型浮点 |
 
 认准硬件后，还要分清 **W8A8 的准确含义**：W 和 A 后的数字只交代这一层的权重（W）和参与矩阵乘的激活（A）都用 8 位表示，具体是 INT8 还是 8 位浮点（FP8 / MXFP8）取决于所选方案——例如 ModelSlim 的 `W8A8_DYNAMIC`、`W8A8` 与 `W8A8_MIX` 用 INT8，而原生分块 `fp8_block` 与 `W8A8_MXFP8` 用 8 位浮点。它也不等于模型里所有张量都变成 8 位：矩阵乘内部的累加器、缩放系数以及层间传递的隐藏向量（每个 [token](token.md)，即文本切出的离散编号对应的向量）仍保留高精度格式。
 
@@ -221,18 +221,19 @@ $$\hat{y} = 0.01 \times 0.02 \times (52 \times 20 + (-31) \times (-127) + 127 \t
 
 把镜头拉到整层与整模型，节省同样直观：
 
-- **`Qwen3-8B` 稠密多层感知机（MLP，`intermediate_size = 12288`）**：包含 `gate_proj`、`up_proj`、`down_proj` 三个 `12288 × 4096` 矩阵。单层 BF16 占 `288 MiB`，36 层合计 `10.125 GiB`；换成 INT8 后权重主体降到单层 `144 MiB`、36 层合计 `5.0625 GiB`，系数和偏移仅占千分之一量级。
+- **`Qwen3-8B` 稠密多层感知机（MLP，`intermediate_size = 12288`）**：包含 `gate_proj`、`up_proj`（各 `[12288, 4096]`）与 `down_proj`（`[4096, 12288]`）三个各含 `12288 × 4096` 个元素的权重矩阵。单层 BF16 占 `288 MiB`，36 层合计 `10.125 GiB`；换成 INT8 后权重主体降到单层 `144 MiB`、36 层合计 `5.0625 GiB`，系数和偏移仅占千分之一量级。
 - **`Qwen3-30B-A3B` 稀疏专家层（48 层、每层 128 个路由专家、`hidden_size = 2048`、`moe_intermediate_size = 768`）**：128 个专家每层共 `603,979,776` 个权重元素。BF16 单层 `1,152 MiB`、48 层专家部分 `54 GiB`；换成 INT8 后单层 `576 MiB`、48 层合计 `27 GiB`（多卡专家并行的单卡占用见后文）。
 
-**但“权重减半”绝不等于“速度翻倍”。** 拿本站 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) 中 `M=2048, K=4096, N=4096` 的实测算子微基准（3 次活跃采样均值）一拆，就能看清多出来的动态量化核是如何吃掉一部分收益的：
+**但“权重减半”绝不等于“速度翻倍”。** 拿本站 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) 中 `M=2048, K=4096, N=4096` 的 Stream-47 Steps 2–4 实测算子微基准一拆，就能看清多出来的动态量化核与 Eager 核间等待是如何稀释甚至反转纸面提速的：
 
-| 算子链路（Ascend 910B3 真机，`M=2048, K=4096, N=4096`） | BF16 耗时（核心 / 利用率） | W8A8 动态耗时（核心 / 利用率） | 相对 BF16 提速 |
+| 算子链路（Ascend 910B3 Stream-47，`M=2048, K=4096, N=4096`） | BF16 均值（核心 / 利用率） | W8A8 动态均值（核心 / 利用率） | 相对 BF16 比值 |
 |---|---|---|---|
-| **纯矩阵乘核** | `MatMulV3`：**`256.61 µs`**（`AI_CORE / 20`，`96.82%–97.01%`） | `QuantBatchMatmulV3`：**`195.61 µs`**（`MIX_AIC / 20+20`，`91.17%–92.85%`） | **`1.312×`** |
-| **叠加独立动态量化核**（未与前序归一化融合） | `256.61 µs` | DynamicQuant（`AIV / 40`，`31.79 µs`）+ `195.61 µs` = **`227.40 µs`** | **`1.128×`** |
-| **连同前序 AddRmsNorm 整段** | `63.58 + 256.61` = **`320.19 µs`** | `65.04 + 31.79 + 195.61` = **`292.44 µs`** | **`1.095×`** |
+| **纯矩阵乘算子 Duration** | `MatMulV3`：**`256.61 µs`**（`AI_CORE / 20`，`96.82%–97.01%`） | `QuantBatchMatmulV3`：**`195.61 µs`**（`MIX_AIC / 20+20`，`91.17%–92.85%`） | **`1.312×`** |
+| **叠加独立动态量化核 Duration 之和**（未与前序归一化融合） | `256.61 µs` | DynamicQuant（`AIV / 40`，`31.79 µs`）+ `195.61 µs` = **`227.41 µs`** | **`1.128×`** |
+| **连同前序 AddRmsNorm 算子 Duration 之和** | `63.58 + 256.61` = **`320.19 µs`** | `65.04 + 31.79 + 195.61` = **`292.45 µs`** | **`1.095×`** |
+| **同流端到端跨度（`t_end,last − t_start,first`，含核间 `Wait Time`）** | **`388.26 µs`**（`376.44–395.08 µs`） | **`457.90 µs`**（`453.10–461.18 µs`） | **`0.848×`** |
 
-纯矩阵乘确实快了 `1.312×`，但一旦独立的 DynamicQuant 没有和前序归一化或通信重叠融合，一次额外的向量核读写就把两算子合计提速拉回了 `1.128×`，再算上前后未量化的残差归一化，整段只剩 `1.095×`。这也解释了为什么量化后能否真正提速，高度依赖**是否处于带宽受限区间**以及**量化步能否被算子融合吃掉**。
+纯矩阵乘 Duration 确实快了 `1.312×`，但一旦独立的 DynamicQuant（含向量量化计算与一次额外 HBM 往返）没有和前序归一化融合，两算子 Duration 之和的提速就缩至 `1.128×`，再算上前序 `AddRmsNorm` 仅剩 **`1.095×`**；而在未开图模式消解算子间调度等待的 Eager 单流回放中，W8A8 链路多出 1 次算子切分带来的核间 `Wait Time`（仅 `QuantBatchMatmulV3` 启动前即达 `127.95–135.97 µs`）直接把 Stream-47 端到端跨度反推至 `457.90 µs`（**`0.848×`**）。这也解释了为什么量化后能否真正提速，高度依赖**是否处于带宽受限区间**、**量化步能否被算子融合吃掉**以及**图模式是否收紧核间下发间隙**。
 
 除算子融合外，落地前还要算清三笔真实代价：
 
@@ -243,8 +244,8 @@ $$\hat{y} = 0.01 \times 0.02 \times (52 \times 20 + (-31) \times (-127) + 127 \t
 | 存同一个权重矩阵 | 权重元素 | 另外要存与实际落点 |
 |---|---|---|
 | BF16 | 2 字节 | 无 |
-| INT8（`W8A8_DYNAMIC` / `W8A8`） | 1 字节 | 每输出通道 `weight_scale` 与 `weight_offset`（动态方案加载后另建 `weight_scale_fp32` 副本；静态方案另存整张量 `input_scale`、`input_offset`、`quant_bias`、`deq_scale`） |
-| 原生 FP8（`fp8_block`）在 Ascend 950 | `v0.30.0` 重排为 `MXFP8` 1 字节；`v0.34.0+` 可借 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md) 切 `"native"` 原生 128×128 分块 | `mxfp8` 路径每 32 个归约元素配 1 字节 `uint8`/E8M0 缩放（约 `1.031 B/元素`），`kv_b_proj` 与 `in_features % 32 != 0` 的层退回 2 字节浮点 |
+| INT8（`W8A8_DYNAMIC` / `W8A8`） | 1 字节 | 每输出通道 `weight_scale` 与 `weight_offset`（动态方案加载后另建 `weight_scale_fp32` 副本；静态方案另存整张量标量 `input_scale`、`input_offset`，以及**逐输出通道** `quant_bias`（`int32`）与 `deq_scale`（BF16 下 `fp32`、FP16 下 `int64`，`4096` 通道 BF16 合计 `32 KiB`）） |
+| 原生 FP8（`fp8_block`）在 Ascend 950 | `v0.30.0` 经反量化再 `_mx_quantize` 重定量为 `MXFP8` 1 字节；`v0.34.0+` 可借 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md) 切 `"native"` 原生 128×128 分块 | `mxfp8` 路径每 32 个归约元素配 1 字节 `uint8`/E8M0 缩放（约 `1.031 B/元素`），`kv_b_proj` 与 `in_features % 32 != 0` 的层退回 2 字节浮点 |
 | 原生 FP8（`fp8_block`）在 A2 / A3（`v0.30.0`） | 加载后静默展开为 `model_dtype`（通常 BF16，2 字节） | 原 `weight_scale_inv` 解析后释放，但权重本身占 2 字节（`v0.34.0+` 与 `main` 启动即抛 `NotImplementedError`） |
 | 原生 FP8（`fp8_block`）在 300I DUO（310P） | 无 Ascend 执行路径（不支持） | `COMPATIBILITY` 后端不注册 `AscendFp8Config`（仅注册 `AscendModelSlimConfig310`），`model_dtype` 为 FP16 |
 
@@ -257,10 +258,10 @@ $$\hat{y} = 0.01 \times 0.02 \times (52 \times 20 + (-31) \times (-127) + 127 \t
 | 方案名 | 激活系数何时定 | 激活系数粒度 | 覆盖层类型（`v0.30.0`） | 适用场景与代价 |
 |---|---|---|---|---|
 | `W8A8_DYNAMIC` | 每次前向按当前输入现算 | 每个 token 一个（对称量化） | `linear` + `moe` | 跟着当前输入范围走，免去激活校准；运行时多一步动态量化算子（可被共享专家预量化或融合算子吸收） |
-| `W8A8`（静态） | 部署前校准定好，写进权重文件 | 整个张量一个（含 `input_offset`、`quant_bias`、`deq_scale`） | **仅 `linear`**（无 `moe`） | 前向省掉求激活系数那一步；真实输入偏离校准分布时截断误差风险更高 |
+| `W8A8`（静态） | 部署前校准定好，写进权重文件 | 激活整张量 `input_scale` / `input_offset`；逐输出通道 `quant_bias` / `deq_scale` | **仅 `linear`**（无 `moe`） | 前向省掉求激活系数那一步；真实输入偏离校准分布时截断误差风险更高 |
 | `W8A8_MIX` | 加载静态缓冲区；前向按节点角色选 | `kv_consumer`（解码端 / `kv_both` 混部端）走静态，预填充端与普通混部走动态 | **仅 `linear`**（已移除 `moe`） | 同一份带静态参数的权重在 PD 分离时让解码端吃静态低开销、预填充端保动态精度；注册名是 `W8A8_MIX`，不是 `W8A8_PDMIX` |
 
-动态方法只建 INT8 权重和逐输出通道的 `weight_scale`、`weight_offset`。静态方法在建参数时就为激活留了整张量共享的 `input_scale`、`input_offset`，还有 `quant_bias`（把偏置预先换成整数加进累加器）和 `deq_scale`（把整数乘加结果乘回输出范围的反量化系数）。`W8A8_MIX` 写在 `w8a8_pdmix.py` 里，同时持有一份静态方法对象和一份动态方法对象。加载权重时按静态路径把全套系数装进显存，执行时读取 `kv_transfer_config.is_kv_consumer`：在 PD 分离的 decode（解码）节点或 `kv_both` 上走静态 `AscendW8A8LinearMethod`，在 prefill（预填充）节点或未开 PD 分离的混部实例上走动态 `AscendW8A8DynamicLinearMethod`。下图拆出了这套组合对象与 PD 角色分派路径：
+动态方法只建 INT8 权重和逐输出通道的 `weight_scale`、`weight_offset`。静态方法在建参数时除了为激活留出整张量共享的标量 `input_scale`、`input_offset` 外，还按**每个输出通道**建了 `quant_bias`（`int32`，把偏置预先换成整数加进累加器）和 `deq_scale`（BF16 下 `float32`、FP16 下 `int64`，把整数乘加结果乘回输出范围的反量化系数）。`W8A8_MIX` 写在 `w8a8_pdmix.py` 里，同时持有一份静态方法对象和一份动态方法对象。加载权重时按静态路径把全套系数装进显存，执行时读取 `kv_transfer_config.is_kv_consumer`：在 PD 分离的 decode（解码）节点或 `kv_both` 上走静态 `AscendW8A8LinearMethod`，在 prefill（预填充）节点或未开 PD 分离的混部实例上走动态 `AscendW8A8DynamicLinearMethod`。下图拆出了这套组合对象与 PD 角色分派路径：
 
 ```wiki-diagram
 file: quantization-fig-w8a8-mix-pd
@@ -329,7 +330,8 @@ file: quantization-flow
 |---|---|---|
 | `Qwen3-8B` 注意力与 MLP（`qkv_proj`、`o_proj`、`gate_up_proj`、`down_proj`） | 是 | 查 `quant_model_description.json`：标 `W8A8_DYNAMIC` / `W8A8` 等走量化方法，标 `"FLOAT"` 保持模型浮点 |
 | `Qwen3-8B` `embed_tokens` 与 `lm_head` | 是 | `embed_tokens` 缺条目或标 `"FLOAT"` 均走 `UnquantizedEmbeddingMethod`；`lm_head` 常规配方通常标 `"FLOAT"` 保持 BF16 |
-| `Qwen3-30B-A3B` 注意力、路由专家 `experts` 与共享专家 `shared_expert` | 是 | 注意力投影与 `experts`（及同系有共享专家时的 `shared_expert`）由描述文件决定；常规 MoE 配方多设为 `W8A8_DYNAMIC` 或 `W8A8` |
+| `Qwen3-30B-A3B` 注意力线性投影（`qkv_proj`、`o_proj`）与共享专家变体 `shared_expert` | 是 | 属于 `linear` 层类型：常规配方可设为 `W8A8_DYNAMIC`、静态 `W8A8` 或 `W8A8_MIX`，或标 `"FLOAT"` |
+| `Qwen3-30B-A3B` 路由专家 `experts`（`moe` 层类型） | 是 | **静态 `W8A8` 与 `W8A8_MIX` 仅注册 `linear`，标到 `experts` 会直接抛 `NotImplementedError`**；常规 MoE 专家须标 `W8A8_DYNAMIC`（或 `W4A8_DYNAMIC` / `"FLOAT"`） |
 | `Qwen3-30B-A3B` 路由器 `gate`（及带共享专家变体的 `shared_expert_gate`） | `gate` 传 `quant_config`；配置 `shared_expert_intermediate_size > 0` 时 `shared_expert_gate` 传 `None` | `Qwen3-30B-A3B` 无共享专家，带共享专家的同构变体中 `shared_expert_gate` 代码写死不量化；路由器 `gate`（全卡复制线性层 `ReplicatedLinear`）常规配方标 `"FLOAT"` 保留高精度打分 |
 
 当异构混合模型混入线性注意力、多路残差与多模态视觉塔时（如双机 `GLM-5.3-Flash` 两版历史描述快照的逐部件锁浮点清单），完整核查表见[GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#双机-w8a8-逐层量化范围与-2058-vs-2081-gib-配方对照)。历史状态的降精度对象是 KV cache，收益和误差都另算，见 [KV cache 量化](kv-cache-quantization.md)。
@@ -470,7 +472,7 @@ vllm serve /models/DeepSeek-R1-FP8 \
 | **运行期拦截 · MoE 专家数不匹配（`Number of global experts mismatch`）** | `W8A8_DYNAMIC` MoE 运行时检测到 router 列数与逻辑专家数不符（如 `Qwen3-30B-A3B` 应为 `128` 列） | 核对权重文件、config 专家数与描述文件一致性；MoE 通信排查见 [EP 会报什么错](expert-parallel.md#会报什么错) |
 | **加载期硬拦截 · `W8A8_MIX` 拼错名或把 `W8A8`/`W8A8_MIX` 标到 `moe`** | PD 混合方案注册名为 `"W8A8_MIX"`（非 `"W8A8_PDMIX"`），且与静态 `"W8A8"` 均**仅注册 `linear`**（已移除 `moe`） | 抛 `NotImplementedError: Currently, vLLM Ascend doesn't support quant_type=%s for layer_type=%s`；MoE 专家层改用 `W8A8_DYNAMIC` 或 `"FLOAT"` |
 | **加载期硬拦截 · 融合层分片不一致、缺键或空值** | 融合模块（`qkv_proj`、`gate_up_proj`）各子分片精度不同抛 `ValueError: Not all shards...`；未命中跳过条件且缺权重键抛 `KeyError`（Embedding 缺键回退浮点不报错）；键值为空抛 `ValueError: Could not determine quantization type` | 校验 `quant_model_description.json` 同组分片一致性及后补 MTP 层键名完整性 |
-| **加载期硬拦截 · 原生 FP8 缺分块或非动态激活、参数名拼错** | 缺 `weight_block_size` 或 `activation_scheme != "dynamic"` 抛 `NotImplementedError`；`--dtype` / `--quantization` 拼错或与 `config.json` 冲突报 `Unknown dtype` / `Unknown quantization method` / `does not match` | 仅用带 `weight_block_size` 且 `dynamic` 的分块 FP8 包，并核对 CLI 参数与权重目录描述 |
+| **加载期硬拦截 · 原生 FP8 缺分块或非动态激活、参数名拼错** | 已有 `weight_block_size` 但 `activation_scheme != "dynamic"` 时上游父类 `Fp8Config` 先抛 `ValueError`；缺 `weight_block_size` 时昇腾 `_verify_block_quantization()` 抛 `NotImplementedError`；`--dtype` / `--quantization` 拼错或与 `config.json` 冲突报 `Unknown dtype` / `Unknown quantization method` / `does not match` | 仅用带 `weight_block_size` 且 `dynamic` 的分块 FP8 包，并核对 CLI 参数与权重目录描述 |
 | **启动期硬拦截 · `TurboQuant` 硬件与运行器门槛** | `--kv-cache-dtype turboquant_4bit_nc` 限 BF16 + A2/A3；Route A（SFA）禁混开 `enable_sparse_sfa_c8` / `xlite_graph_config`；Route B（DeepSeek V4）在 `v0.30.0` 须配 `VLLM_USE_V2_MODEL_RUNNER=1`，禁开 CP / KVPP / PD 传输且须具备 `NnopbaseSupportTensorV2` | 缺前提直接抛 `ValueError`，逐项核对模型类型、硬件、并行开关与运行器版本 |
 | **配置红线 · 误改 JSON 标签企图“恢复浮点”** | 把已量化 INT8 权重在描述文件里的标签改成 `"FLOAT"` 或仅改 `--dtype` | 无法找回离线量化已丢弃的精度，且易触发张量类型不匹配；退回浮点必须提供真实浮点权重 |
 

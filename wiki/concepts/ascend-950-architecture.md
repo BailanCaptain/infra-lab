@@ -63,7 +63,7 @@ verified:
   - releases/v0.30.0
 evidence: S
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 在 Atlas A2 / A3（昇腾 910B / 910C）的分离核路径上跑大模型算子时，矩阵核把结果写到全局内存，向量核再从同一地址读取。读写可能命中片上的 L2 缓存，并非每次都访问片外显存。这一代硬件还受非连续切片地址难算、流水同步标志繁琐与缺少原生 FP8（8 位浮点）矩阵算力的制约。要看清昇腾 950（框架代号 `A5`）围绕这四处瓶颈重做的核内直通通路、多维搬运引擎（NDDMA）、缓冲号牌同步（Buffer ID）与原生低精度单元究竟省掉了哪一段等待，最直观的入口是追踪一小块数据从进芯片到算完离开的全程；想先在三维芯片封装里俯瞰 `2×AI Die + 2×IO Die` 的空间布局，可直接打开[昇腾 950DT 芯片级 3D 架构](#/hardware?model=ascend-950dt&level=4)：
@@ -82,7 +82,7 @@ file: ascend-950-plate-cutaway
 - **L1（一级片上缓冲，512 KB）与 L0A / L0B / L0C（矩阵输入缓冲各 64 KB、累加结果缓冲 256 KB）**：紧贴 Cube 核的片上高速暂存区，相当于矩阵乘法器手边的备料台与出菜台；
 - **UB（Unified Buffer，向量核统一片上缓冲，每个 Vector 核 256 KB）**：紧贴 Vector 核的片上工作台（注意不要与后文跨卡互联协议 `Unified Bus` 混淆，两者缩写都是 UB）。
 
-沿用 [AI Core 的微型算例](ai-core.md#矩阵结果如何交给向量侧)：输入 $[1, 2]$ 与权重矩阵相乘，Cube 算出 $[5, -5]$，随后交给 Vector 做 `ReLU` 把负数清零得到 $[5, 0]$。在上一代 **Atlas A2 / A3（昇腾 910B / 910C）分离核架构**中，Cube 核与 Vector 核物理分家，中间没有片上直连通道：Cube 放在 `L0C` 里的 $[5, -5]$ 必须先写回片外 **GM**，Vector 核再从 **GM** 把它读进 **UB** 才能开算。
+沿用 [AI Core 的微型算例](ai-core.md#矩阵结果如何交给向量侧)：输入 $[1, 2]$ 与权重矩阵相乘，Cube 算出 $[5, -5]$，随后交给 Vector 做 `ReLU` 把负数清零得到 $[5, 0]$。在上一代 **Atlas A2 / A3（昇腾 910B / 910C）分离核架构**中，Cube 核与 Vector 核物理分家，中间没有片上直连通道：Cube 放在 `L0C` 里的 $[5, -5]$ 必须先经全局内存地址空间 **GM**（若命中核外片上共享 L2 缓存则留在片上，未命中才访问片外 HBM）写出，Vector 核再从同一 **GM** 地址读进 **UB** 才能开算。
 
 昇腾 950 将 1 个 Cube 核与 2 个 Vector 核重新组装进同一个 AI 子系统，打通了 **L0C 直达 UB**（以及 `L1 ↔ UB` 直接交换）的片上高速通路：
 
@@ -160,7 +160,7 @@ file: ascend-950-buffer
 
 ## 大内存、缓存、核内缓冲分别解决什么
 
-前面的 UB 只够装下当前正在加工的几百 KB 数据块，装不下几十 GB 模型权重。950 在单颗芯片封装内集成了两颗 **AI Die（计算晶粒，承载 AI 子系统与二级缓存的独立硅片）**、两颗 **IO Die（输入输出晶粒，承载高速跨卡与主机接口的硅片）** 以及封装内高速内存模块（HBM）。白皮书将整颗封装对外呈现的内存视图称为 **UMA（Uniform Memory Access，统一内存访问）**——软件用统一地址空间即可读写整颗芯片的全局内存（注意统一地址视图不代表所有位置物理延迟完全相同，数据实际经过的缓存、晶粒与搬运路径仍需分清）：
+前面的 UB 只够装下当前正在加工的几百 KB 数据块，装不下几十 GB 模型权重。950 在单颗芯片封装内集成了两颗 **AI Die（计算晶粒，承载 AI 子系统与二级缓存的独立硅片）**、两颗 **IO Die（输入输出晶粒，承载高速跨卡与主机接口的独立硅片）** 以及封装内高速内存模块（HBM）。白皮书表 1-1 将整颗封装对外呈现的内存视图称为 **UMA（Unified Memory Access，统一内存访问）**——软件用统一地址空间即可读写整颗芯片的全局内存（注意统一地址视图不代表所有位置物理延迟完全相同，数据实际经过的缓存、晶粒与搬运路径仍需分清）：
 
 | 层次 | 在前面例子中的用途 | 容易混淆的地方 |
 | --- | --- | --- |
@@ -193,7 +193,7 @@ file: ascend-950-fig-simd-simt-memory
 
 把「磁盘权重是 FP8」「设备中权重是 FP8」「矩阵乘采用 FP8」「累加结果是 FP8」混在一起，会同时算错容量和误差。诊断时分别记录文件、加载后张量、算子输入、累加和输出类型；已有 A2/A3 文件兼容与实际计算的对照在格式页，本页不再复制。
 
-在 `vllm-ascend` `v0.30.0` 主基线源码中，昇腾 950 对应 `AscendDeviceType.A5` 硬件档案（`HardwareProfile`，框架按芯片代际集中登记硬件能力的配置类）。以全站标尺 **`Qwen3-8B`** 与 **`Qwen3-30B-A3B`** 为例：社区常见的分块 8 位浮点权重（`block-wise FP8`）在 `v0.30.0` 下若跑在 `910B`（A2/A3）上，会被反量化回 **BF16**（16 位脑浮点）计算；而在 950（`A5`）上，`AscendFp8BlockLinearMethod` 会将其重组为原生 `MXFP8` 直接送入 Cube，使 `Qwen3-30B-A3B` 的权重驻留维持在约 `30 GiB` 量级，单颗 `950DT`（`96 / 144 GB` 内存、`4 TB/s` 带宽）即可整模装下并启用 `FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION` 等能力。注意一处版本边界：`v0.30.0` 的 A5 档案尚未开启运行时自定义算子库（`RUNTIME_CUSTOM_OPS`，`enable_custom_op()` 返回关闭），直到 `v0.34.0` 起才将该能力补回 A5 档案（完整四版本演进见文末版本切片）。
+在 `vllm-ascend` `v0.30.0` 主基线源码中，昇腾 950 对应 `AscendDeviceType.A5` 硬件档案（`HardwareProfile`，框架按芯片代际集中登记硬件能力的配置类）。以全站标尺 **`Qwen3-8B`** 与 **`Qwen3-30B-A3B`** 为例：社区常见的分块 8 位浮点权重（`block-wise FP8`）在 `v0.30.0` 下若跑在 Atlas A2（`910B`）/ A3（`910C`）上，会被反量化回 **BF16**（16 位脑浮点）计算；而在 950（`A5`）上，`AscendFp8BlockLinearMethod` 会将其反量化后再经 `_mx_quantize` 重定量为原生 `MXFP8` 送入 Cube，按静态权重估算 `Qwen3-30B-A3B` 驻留维持在约 `30 GiB` 量级，单颗 `950DT`（`96 / 144 GB` 内存、`4 TB/s` 带宽）即可整模装下并启用 `FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION` 等能力（注：单卡 `EP=1` 时 MoE 仍走本地执行或 `ALLGATHER` 路由边界，跨卡 `MC2` 需满足多卡并行前提）。注意一处版本边界：`v0.30.0` 的 A5 档案尚未开启运行时自定义算子库（`RUNTIME_CUSTOM_OPS`，`enable_custom_op()` 返回关闭），直到 `v0.34.0` 起才将该能力补回 A5 档案（完整四版本演进见文末版本切片）。
 
 下面用结构剖面图对照 910B 分离核绕行 GM 与 950 CV 融合子系统 L0C→UB 直通，并按同比例条展示 950PR/DT 内存带宽差距与软件档案演进：
 
@@ -278,5 +278,5 @@ file: ascend-950-observe
   - 第 17 页图 4-1 与第 25 页表 4-2：一个 Cube、两个 Vector 及 L1/L0/UB 容量（两个 `256 KB` UB 合计 `512 KB`）。
   - 第 17–24 页 §4.1.1–4.1.6、图 4-6 至 4-8：低精度、L0C→UB 随路转换、SIMD/SIMT 与 VF、L1↔UB 及矩阵结果内部交接、NDDMA 最多五维 `GM → UB` 与 `128 B` 读取、Buffer ID 取得/释放示例。
   - 第 24–29 页 §4.2、§4.3、§4.5：AI CPU 职责、L2 `512 B` 行 / `4×128 B` 扇区与 CMO、DVPP `JPEGD/VPC/JPEGE` 分工。
-- **`v0.30.0`（`c09d3e20`）A5 硬件档案与原生 FP8/MXFP8 路径**：`HardwareCapability` 枚举定义见 `hardware_profile.py`[C2]；A5 档案声明见同文件[C3]；`enable_custom_op()` 查询 `RUNTIME_CUSTOM_OPS` 见 `utils.py`[C4]；`AscendFp8BlockLinearMethod` 在 `is_950()` 下重组为 `MXFP8` 见 `fp8_block.py`[C5]，`W8A8_MXFP8` 注册见 `w8a8_mxfp8.py`[C6]。
+- **`v0.30.0`（`c09d3e20`）A5 硬件档案与原生 FP8/MXFP8 路径**：`HardwareCapability` 枚举定义见 `hardware_profile.py`[C2]；A5 档案声明见同文件[C3]；`enable_custom_op()` 查询 `RUNTIME_CUSTOM_OPS` 见 `utils.py`[C4]；`AscendFp8BlockLinearMethod` 在 `is_950()` 下经 `_mx_quantize` 重定量为 `MXFP8` 见 `fp8_block.py`[C5]，`W8A8_MXFP8` 注册见 `w8a8_mxfp8.py`[C6]。
 - **口径与待核**：首图复用 AI Core 页微型算例，`1,024` 个 FP32 元素、二维数组和 `12 → 9 μs` 均为教学设定[A]；`8,192 B` 与源/目标偏移由此推导[D]。待核：具体 950 产品型号的驱动/CANN 配套、各算子实际命中的 CV/NDDMA/Buffer ID/SIMD-SIMT 路径与实机端到端收益须由目标镜像实测补齐[I]。

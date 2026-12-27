@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均通过集中式 HardwareProfile 管理昇腾 950（AscendDeviceType.A5）能力；v0.32.0rc 新增 requires_2d_nz_linear_input 与图级融合项，v0.34.0 与 main 补回 RUNTIME_CUSTOM_OPS、新增 CANN_MEGAMOE_SHARED_EXPERT_FUSION，并将 block-wise FP8 扩展为 native 与 mxfp8 双模式。
 matrix:
@@ -23,10 +23,10 @@ matrix:
       main: "同 `v0.34.0`，A5 保持开启 `RUNTIME_CUSTOM_OPS` [C11]"
   - aspect: 原生 MXFP8 与 block-wise FP8 线性层路径
     cells:
-      releases/v0.30.0: "`AscendFp8BlockLinearMethod` 在 `is_950()` 下将 block-wise FP8 重组为 `MXFP8`（非 950 或归约维不整除 `32` 时反量化回 `model_dtype`）[C3]"
-      releases/v0.32.0rc: "延续 `v0.30.0` `is_950()` 重组为 `MXFP8` 与回退逻辑 [C6]"
-      releases/v0.34.0: "重构 `fp8_block.py`，支持 `fp8_mode` 区分 `native`（G-B 分块矩阵乘）与默认 `mxfp8` 重组，并新增权重切换规格与显式形状校验 [C9]"
-      main: "同 `v0.34.0`，延续 `native / mxfp8` 双模式与 `MXFP8` 重组路径 [C12]"
+      releases/v0.30.0: "`AscendFp8BlockLinearMethod` 在 `is_950()` 下经反量化再 `_mx_quantize` 重定量为 `MXFP8`（非 950 或归约维不整除 `32` 时反量化回 `model_dtype`）[C3]"
+      releases/v0.32.0rc: "延续 `v0.30.0` `is_950()` 重定量为 `MXFP8` 与回退逻辑 [C6]"
+      releases/v0.34.0: "重构 `fp8_block.py`，支持 `fp8_mode` 区分 `native`（G-B 分块矩阵乘）与默认 `mxfp8` 重定量，并新增权重切换规格与显式形状校验 [C9]"
+      main: "同 `v0.34.0`，延续 `native / mxfp8` 双模式与 `MXFP8` 重定量路径 [C12]"
   - aspect: 核内硬件通路（CV / NDDMA / Buffer ID / SIMD-SIMT）
     cells:
       releases/v0.30.0: "由目标 CANN 与算子内核决定，框架不直接暴露逐核指令开关"
@@ -44,12 +44,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L358-L412"
   - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L554-L576"
   - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L240"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L570"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L624-L645"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L35"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L571"
-  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L624-L645"
-  - "vllm-ascend@9228f19e:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L283-L344"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L570"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L645"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L35"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L502-L571"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L629-L650"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L283-L344"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

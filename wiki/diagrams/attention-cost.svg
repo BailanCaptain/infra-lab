@@ -111,6 +111,9 @@
   <path d="M586 206v48M602 206v48M570 222h48M570 238h48" stroke="var(--color-control, #66716d)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
   <rect x="570" y="206" width="48" height="48" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
   <text x="594" y="276" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">历史 12 份</text>
+  <text x="216" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">历史 = 4 份</text>
+  <text x="367" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">历史 = 8 份</text>
+  <text x="594" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">历史 = 12 份</text>
   <text x="735" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">历史变长时</text>
   <text x="20" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">密集注意力</text>
   <text x="735" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">读的份数跟着增长</text>

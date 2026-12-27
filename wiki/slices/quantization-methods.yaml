@@ -16,7 +16,7 @@ matrix:
   - aspect: 原生分块 FP8_BLOCK 硬件分流
     baseline: "昇腾 950（A5）重组为 `MXFP8`（`kv_b_proj` 或归约维非 32 倍数退回浮点）；Atlas A2/A3 静默反量化回 `model_dtype`（通常 `BF16`）走非量化矩阵乘"
     deltas:
-      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()`，A2/A3 启动即抛 `NotImplementedError` 杜绝双倍显存静默展开；昇腾 950 新增 `fp8_mode: \"native\"` 原生 128×128 分块路径（须关动态专家并行负载均衡 EPLB 与融合通信矩阵乘 MC2）[C4]"
+      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()`，A2/A3 启动即抛 `NotImplementedError` 杜绝双倍显存静默展开；昇腾 950 新增 `fp8_mode: \"native\"` 原生 128×128 分块路径（须关动态专家并行负载均衡 EPLB，且在 MoE 路径 `is_moe=True` 下须关融合通信矩阵乘 `enable_fused_mc2`）[C4]"
   - aspect: ModelSlim 官方配方与 PLE 扩展
     baseline: "官方指南以 ModelSlim `26.0.0` 与 `Qwen3-MoE` 混合精度脚本（`ascendV1` + `quant_model_description.json`）为推荐制包入口"
     deltas:
@@ -36,7 +36,7 @@ sources:
   - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/quantization.md#L63-L124"
   - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w4a8/w4a8.py#L570-L585"
   - "vllm@5df63a72:vllm/config/quantization.py#L36-L49"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
   - "vllm@62d4bc3c:vllm/config/quantization.py#L94-L140"
 verified:
   - releases/v0.30.0

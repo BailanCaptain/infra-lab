@@ -1,77 +1,132 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 636" width="900" height="636" role="img" aria-label="W8A8 量化立体拆解直觉图：对比左侧 BF16 2B 浮点张量、中间 SCALE 缩放标尺、右侧 INT8 1B 整数格、127 CLIP 削顶截断与高精度边界">
-  <title>W8A8 量化立体拆解直觉：左侧 BF16 浮点张量（2 B/元素）经共用缩放系数 scale 除以 s 并四舍五入，压入右侧 -128..127 的 INT8 整数格（1 B/元素，存储减半）；超出上限的离群值在 127 CLIP 处被硬截断，矩阵乘累加器、scale 与层间残差仍保高精度。</title>
-  <desc>关联源码符号：weight, weight_scale, weight_offset, npu_dynamic_quant, pertoken_scale, npu_quant_matmul, output_dtype</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 452" width="900" height="452" role="img" aria-label="W8A8 量化数轴映射与高精边界图：对比连续 BF16 2B 浮点轴、共用缩放尺 s=0.1、离散 INT8 1B 整数格、+127 超界硬截断与矩阵乘 INT32 累加高精度边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>W8A8 量化数轴映射与高精边界</title>
+  <desc>上方展示连续 BF16 数值（-0.18、0.26、1.04 与超界值 13.0）经共用缩放系数 s = 0.1 除以 s 并四舍五入映射到 -128..127 的 INT8 整数格（13.0 算得 130 被硬截断至 +127）；下方展示 W8A8 动态量化矩阵乘仅在输入激活与权重两侧压至 8 位，累加器（INT32）、缩放系数与输出残差仍保高精度。关联源码符号：weight, weight_scale, weight_offset, npu_dynamic_quant, pertoken_scale, npu_quant_matmul, output_dtype</desc>
+  <defs>
+    <marker id="qp-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4d5652"/>
+    </marker>
+    <marker id="qp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="qp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="qp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
 
-  <!-- 紧裁透明底等距拆解剖面主图（零底框、零内层网格笼，大尺寸直浮画布） -->
-  <image href="./wiki-illustrations/quantization-scale-cutaway.webp" x="45" y="130" width="810" height="387" preserveAspectRatio="xMidYMid meet"/>
+  <!-- Title & Subtitle -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">W8A8 量化数轴映射与高精边界（对称缩放示意：s = 0.1）</text>
+  <text x="16" y="48" font-size="12.5" fill="#4d5652">连续 BF16（2 B/元素）除以 s 压入离散 INT8（1 B/元素，存储减半）；超界大数在 +127 硬截断，累加器与残差保留高精度</text>
 
-  <!-- 引线与靶点双环圆点（全部零交叉，精准锚定立体部件） -->
-  <!-- 1 -> 左侧 BF16 浮点宽柱 -->
-  <line x1="154" y1="114" x2="196" y2="268" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="196" cy="268" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="196" cy="268" r="2.5" fill="#c78300"/>
+  <!-- Zone 1: Real-coordinate scale mapping & clipping (y=64..252) -->
+  <rect x="16" y="64" width="868" height="190" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="32" y="88" font-size="14" font-weight="700" fill="#17211f">① 数值映射：q = clamp(round(x / s), −128, 127)，还原 x̂ = s × q</text>
+  <rect x="646" y="72" width="222" height="24" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="757" y="88.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">共用标尺 s = 0.1（未超界误差 ≤ 0.05）</text>
 
-  <!-- 2 -> 中央标尺旁黄色 SCALE 吊牌 -->
-  <line x1="510" y1="114" x2="450" y2="240" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="450" cy="240" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="450" cy="240" r="2.5" fill="#4c65b6"/>
+  <!-- Top Axis: BF16 Continuous (y=130) -->
+  <text x="32" y="134" font-size="12.5" font-weight="700" fill="#936300">BF16 (2 B)</text>
+  <line x1="118" y1="130" x2="854" y2="130" stroke="#c78300" stroke-width="2.4" marker-end="url(#qp-arr-ink)"/>
+  <!-- Clipping boundary vertical dashed wall at x=730 (12.7 / +127) -->
+  <line x1="730" y1="104" x2="730" y2="236" stroke="#b54237" stroke-width="1.6" stroke-dasharray="5 3"/>
+  <rect x="738" y="102" width="128" height="22" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="802" y="117" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">超界截断区 (&gt; 12.7)</text>
 
-  <!-- 3 -> 右上红色 127 CLIP 截断线与虚线削顶 -->
-  <line x1="760" y1="94" x2="694" y2="218" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="694" cy="218" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="694" cy="218" r="2.5" fill="#b54237"/>
+  <!-- BF16 Sample Points -->
+  <circle cx="152" cy="130" r="4.5" fill="#c78300"/>
+  <text x="152" y="118" text-anchor="middle" font-size="12" fill="#4d5652">−12.8</text>
 
-  <!-- 4 -> 中央变换主箭头（矩阵乘高精度保留边界） -->
-  <line x1="410" y1="538" x2="450" y2="355" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="450" cy="355" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="450" cy="355" r="2.5" fill="#4c65b6"/>
+  <circle cx="298" cy="130" r="5.5" fill="#c78300"/>
+  <text x="298" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">−0.18</text>
 
-  <!-- 5 -> 右侧 INT8 窄格阶梯柱 -->
-  <line x1="660" y1="538" x2="660" y2="403" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="660" cy="403" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="660" cy="403" r="2.5" fill="#087f73"/>
+  <circle cx="430" cy="130" r="5.5" fill="#c78300"/>
+  <text x="430" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">0.26</text>
 
-  <!-- 顶部开放式无边框矢量编号直标（对齐 18px 正文字阶：标题 15px，说明 13.5px） -->
-  <g id="callout-bf16" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <circle cx="31" cy="28" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="31" cy="28" r="3.2" fill="#c78300"/>
-    <text x="48" y="33" font-size="15" font-weight="700" fill="#17211f">原始浮点 (BF16 · 2B)</text>
-    <text x="48" y="58" font-size="13.5" fill="#4d5652">离线压权重，原始占双倍带宽</text>
-    <text x="48" y="81" font-size="13.5" fill="#4d5652">激活前向逐词动态量化</text>
-    <text x="48" y="104" font-size="13.5" fill="#66716d">动态乘加忽略权重零点偏移</text>
+  <circle cx="566" cy="130" r="5.5" fill="#c78300"/>
+  <text x="566" y="117" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">1.04</text>
+
+  <circle cx="816" cy="130" r="6" fill="#b54237"/>
+  <text x="816" y="150" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">13.0（算得 130）</text>
+
+  <!-- Mapping arrows from BF16 to INT8 -->
+  <line x1="298" y1="138" x2="298" y2="188" stroke="#087f73" stroke-width="1.6" marker-end="url(#qp-arr-teal)"/>
+  <line x1="430" y1="138" x2="430" y2="188" stroke="#087f73" stroke-width="1.6" marker-end="url(#qp-arr-teal)"/>
+  <line x1="566" y1="138" x2="566" y2="188" stroke="#087f73" stroke-width="1.6" marker-end="url(#qp-arr-teal)"/>
+  <path d="M 808 136 Q 778 166 738 192" fill="none" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#qp-arr-red)"/>
+
+  <!-- Bottom Axis: INT8 Discrete Grid (y=198) -->
+  <text x="32" y="202" font-size="12.5" font-weight="700" fill="#065f56">INT8 (1 B)</text>
+  <rect x="132" y="190" width="600" height="16" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <!-- Discrete tick notches -->
+  <g stroke="#087f73" stroke-width="1.2">
+    <line x1="152" y1="190" x2="152" y2="206"/>
+    <line x1="225" y1="190" x2="225" y2="206"/>
+    <line x1="298" y1="190" x2="298" y2="206"/>
+    <line x1="364" y1="190" x2="364" y2="206"/>
+    <line x1="430" y1="190" x2="430" y2="206"/>
+    <line x1="498" y1="190" x2="498" y2="206"/>
+    <line x1="566" y1="190" x2="566" y2="206"/>
+    <line x1="648" y1="190" x2="648" y2="206"/>
+    <line x1="730" y1="190" x2="730" y2="206"/>
   </g>
+  <circle cx="298" cy="198" r="5" fill="#087f73"/>
+  <circle cx="430" cy="198" r="5" fill="#087f73"/>
+  <circle cx="566" cy="198" r="5" fill="#087f73"/>
+  <circle cx="730" cy="198" r="5.5" fill="#b54237"/>
 
-  <g id="callout-scale" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <circle cx="323" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="323" cy="28" r="3.2" fill="#4c65b6"/>
-    <text x="340" y="33" font-size="15" font-weight="700" fill="#17211f">共用标尺与缩放系数</text>
-    <text x="340" y="58" font-size="13.5" fill="#4d5652">整组除 s 舍入 -128..127</text>
-    <text x="340" y="81" font-size="13.5" fill="#4d5652">权重附高精度逐通道缩放尺</text>
-    <text x="340" y="104" font-size="13.5" fill="#4d5652">激活附逐词动态缩放尺</text>
-  </g>
+  <!-- INT8 Labels below grid -->
+  <text x="152" y="224" text-anchor="middle" font-size="12" fill="#4d5652">−128</text>
+  <text x="298" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">q = −2</text>
+  <text x="298" y="242" text-anchor="middle" font-size="12" fill="#4d5652">还原 −0.20</text>
+  <text x="430" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">q = 3</text>
+  <text x="430" y="242" text-anchor="middle" font-size="12" fill="#4d5652">还原 0.30（差 0.04）</text>
+  <text x="566" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">q = 10</text>
+  <text x="566" y="242" text-anchor="middle" font-size="12" fill="#4d5652">还原 1.00（差 0.04）</text>
+  <text x="730" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">硬截断 q = +127</text>
+  <text x="730" y="242" text-anchor="middle" font-size="12" fill="#8f3229">还原 12.7（丢 0.30）</text>
 
-  <g id="callout-clip" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <circle cx="621" cy="28" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="621" cy="28" r="3.2" fill="#b54237"/>
-    <text x="638" y="33" font-size="15" font-weight="700" fill="#17211f">离群值削顶 (上限 127 截断)</text>
-    <text x="638" y="58" font-size="13.5" fill="#4d5652">超界大数硬截到格边 127</text>
-    <text x="638" y="81" font-size="13.5" fill="#b54237">虚线溢出丢失，不可逆截断</text>
-  </g>
+  <!-- Zone 2: Precision Boundary inside W8A8 Dynamic MatMul (y=270..438) -->
+  <rect x="16" y="270" width="868" height="168" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="32" y="294" font-size="14" font-weight="700" fill="#3a4f93">② 高精边界：W8A8 只压矩阵乘两侧，累加器、缩放系数与层间残差全留高精度</text>
 
-  <!-- 底部开放式无边框矢量编号直标（y = 542..614） -->
-  <g id="callout-boundary" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <circle cx="31" cy="554" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="31" cy="554" r="3.2" fill="#4c65b6"/>
-    <text x="48" y="559" font-size="15" font-weight="700" fill="#17211f">高精边界：仅矩阵乘两侧压 8 位</text>
-    <text x="48" y="585" font-size="14" fill="#4d5652">量化矩阵乘宽整数累加后再乘回系数</text>
-    <text x="48" y="610" font-size="14" fill="#4d5652">恢复 BF16 输出与层间高精度残差</text>
-  </g>
+  <!-- Box 1: Activation Quant -->
+  <rect x="32" y="310" width="186" height="52" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="125" y="332" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">激活前向逐词压 INT8</text>
+  <text x="125" y="352" text-anchor="middle" font-size="12" fill="#4d5652">npu_dynamic_quant + s_x</text>
 
-  <g id="callout-int8" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <circle cx="475" cy="554" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="475" cy="554" r="3.2" fill="#087f73"/>
-    <text x="492" y="559" font-size="15" font-weight="700" fill="#17211f">量化整数格 (INT8 · 1B)：存储减半</text>
-    <text x="492" y="585" font-size="14" fill="#4d5652">托盘挂高精缩放系数，用时乘回恢复范围</text>
-    <text x="492" y="610" font-size="14" fill="#4d5652">未超界元素至多半格 (s / 2) 舍入误差</text>
-  </g>
+  <!-- Box 2: Weight Offline INT8 -->
+  <rect x="32" y="372" width="186" height="52" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="125" y="394" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">权重离线存 INT8 (1 B)</text>
+  <text x="125" y="414" text-anchor="middle" font-size="12" fill="#4d5652">逐通道 weight_scale (高精)</text>
+
+  <!-- Arrows into Cube MatMul -->
+  <line x1="218" y1="336" x2="262" y2="358" stroke="#087f73" stroke-width="1.7" marker-end="url(#qp-arr-teal)"/>
+  <line x1="218" y1="398" x2="262" y2="376" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#qp-arr-blue)"/>
+
+  <!-- Box 3: Cube INT8 x INT8 -> INT32 Accumulator -->
+  <rect x="268" y="318" width="212" height="98" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+  <text x="374" y="344" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">npu_quant_matmul</text>
+  <text x="374" y="368" text-anchor="middle" font-size="12.5" fill="#17211f">Cube：INT8 × INT8 乘加</text>
+  <text x="374" y="390" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">L0C 宽整数累加（INT32）</text>
+  <text x="374" y="408" text-anchor="middle" font-size="12" fill="#4d5652">避免 8 位求和迅速溢出</text>
+
+  <!-- Arrow to Dequant -->
+  <line x1="480" y1="367" x2="520" y2="367" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#qp-arr-blue)"/>
+
+  <!-- Box 4: Scale restore -->
+  <rect x="526" y="328" width="154" height="78" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="603" y="354" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">乘回双端缩放尺</text>
+  <text x="603" y="376" text-anchor="middle" font-size="12" fill="#17211f">× s_x（逐词）× s_w（逐列）</text>
+  <text x="603" y="396" text-anchor="middle" font-size="12" fill="#4d5652">动态路径忽略 weight_offset</text>
+
+  <!-- Arrow to Output -->
+  <line x1="680" y1="367" x2="714" y2="367" stroke="#087f73" stroke-width="1.8" marker-end="url(#qp-arr-teal)"/>
+
+  <!-- Box 5: BF16 Output & Residual -->
+  <rect x="720" y="324" width="148" height="86" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="794" y="350" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">恢复 BF16 输出</text>
+  <text x="794" y="372" text-anchor="middle" font-size="12" fill="#17211f">output_dtype = BF16</text>
+  <text x="794" y="394" text-anchor="middle" font-size="12" fill="#4d5652">归一化与残差保高精度</text>
 </svg>

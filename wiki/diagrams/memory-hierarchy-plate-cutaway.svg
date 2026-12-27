@@ -9,7 +9,7 @@
     <line x1="131" y1="112" x2="190" y2="236" stroke="#66716d"/>
     <line x1="486" y1="112" x2="486" y2="262" stroke="#c78300"/>
     <line x1="794" y1="112" x2="716" y2="354" stroke="#087f73"/>
-    <line x1="255" y1="498" x2="274" y2="326" stroke="#4c65b6"/>
+    <line x1="255" y1="498" x2="370" y2="252" stroke="#4c65b6"/>
     <line x1="433" y1="498" x2="384" y2="314" stroke="#087f73"/>
     <polyline points="690,498 690,455 616,455 616,326" stroke="#9a4b86"/>
   </g>
@@ -19,14 +19,14 @@
     <circle cx="190" cy="236" r="5.5" stroke="#66716d"/>
     <circle cx="486" cy="262" r="5.5" stroke="#c78300"/>
     <circle cx="716" cy="354" r="5.5" stroke="#087f73"/>
-    <circle cx="274" cy="326" r="5.5" stroke="#4c65b6"/>
+    <circle cx="370" cy="252" r="5.5" stroke="#4c65b6"/>
     <circle cx="384" cy="314" r="5.5" stroke="#087f73"/>
     <circle cx="616" cy="326" r="5.5" stroke="#9a4b86"/>
   </g>
   <circle cx="190" cy="236" r="2.5" fill="#66716d"/>
   <circle cx="486" cy="262" r="2.5" fill="#c78300"/>
   <circle cx="716" cy="354" r="2.5" fill="#087f73"/>
-  <circle cx="274" cy="326" r="2.5" fill="#4c65b6"/>
+  <circle cx="370" cy="252" r="2.5" fill="#4c65b6"/>
   <circle cx="384" cy="314" r="2.5" fill="#087f73"/>
   <circle cx="616" cy="326" r="2.5" fill="#9a4b86"/>
 
@@ -75,11 +75,11 @@
     <text x="44" y="593" fill="#3a4f93">跨 NUMA 访问会拉低有效带宽</text>
 
     <text x="346" y="549">Gen4×16 ~31.5 / Gen5×16 ~63 GB/s</text>
-    <text x="346" y="571">开启 <tspan font-family="var(--font-mono)" font-weight="700">pin_memory</tspan> 省一次 CPU 拷贝</text>
+    <text x="346" y="571">复用 <tspan font-family="var(--font-mono)" font-weight="700">pin_memory</tspan> 缓冲减少中转拷贝</text>
     <text x="346" y="593" fill="#065f56">比 HBM 慢 25–100×，忌热路径搬权重</text>
 
     <text x="642" y="549">硬件自动管理的数十–百 MB SRAM</text>
-    <text x="642" y="571">昇腾 950 全芯片 128 MB，H100 50 MB</text>
+    <text x="642" y="571">昇腾 950 128/112 MB · H100 50 MB</text>
     <text x="642" y="593" fill="#7a3a6a">吸收跨核共享权重与热门块重复读</text>
   </g>
 </svg>

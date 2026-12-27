@@ -132,7 +132,7 @@
   <rect x="476" y="354" width="210" height="94" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="581" y="378" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">3. 权重布局开关 mode</text>
   <text x="581" y="401" text-anchor="middle" font-size="13" fill="#4d5652">0：跳过（不还原 ND）</text>
-  <text x="581" y="422" text-anchor="middle" font-size="13" fill="#4d5652">1(默认)：仅 INT8 权重</text>
+  <text x="581" y="422" text-anchor="middle" font-size="13" fill="#4d5652">1(默认)：量化等非半精度</text>
   <text x="581" y="441" text-anchor="middle" font-size="13" fill="#3a4f93">2：再加半精度权重</text>
 
   <line x1="688" y1="401" x2="712" y2="401" stroke="#4d5652" stroke-width="1.7" marker-end="url(#tl-arr-g)"/>
