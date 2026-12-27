@@ -59,16 +59,31 @@ export interface WikiHostRegistration {
 export const DEFAULT_EVIDENCE_PAGE_ID = "kv-cache-memory-profiling";
 
 /**
+ * Single source of truth for whether live `/api/wiki/chat` submission can proceed immediately.
+ * Returns `false` for both pure static builds (`"offline"` / `readerMode === "build"`) and local
+ * Vite sessions where the companion backend server is down (`"service-down"`, P2-4).
+ * Before the initial probe settles (`"unknown"` in `"local"` mode), live ask affordances remain enabled.
+ */
+export function canSubmitLiveWikiChat(
+  backendAvailable: BackendAvailability | undefined,
+  readerMode?: "build" | "local" | undefined,
+): boolean {
+  if (readerMode === "build") return false;
+  return backendAvailable !== "offline" && backendAvailable !== "service-down";
+}
+
+/**
  * Resolve default tab when toggling the global 420px Inspector drawer:
- * - Static/offline builds or an already-loaded AST pin open straight to "evidence" (never an inert offline chat box).
- * - Local authoring sessions with no pinned evidence default to "chat".
+ * - Static/offline builds, `"service-down"` dev sessions without backend, or an already-loaded AST pin
+ *   open straight to "evidence" (never an inert offline chat box).
+ * - Local authoring sessions with live backend and no pinned evidence default to "chat".
  */
 export function resolveDefaultInspectorTab(opts: {
   backendAvailable: BackendAvailability;
   hasLoadedEvidence: boolean;
   readerMode?: "build" | "local" | undefined;
 }): "evidence" | "chat" {
-  if (opts.backendAvailable === "offline" || opts.readerMode === "build" || opts.hasLoadedEvidence) {
+  if (!canSubmitLiveWikiChat(opts.backendAvailable, opts.readerMode) || opts.hasLoadedEvidence) {
     return "evidence";
   }
   return "chat";
@@ -94,6 +109,7 @@ export interface WikiAssistantActionsValue {
   refresh: (signal?: AbortSignal) => Promise<boolean>;
   openChat: (options?: OpenChatOptions) => void;
   openEvidence: (trigger?: HTMLElement | null) => void;
+  openEvidenceForPage: (preferredPageId?: string, trigger?: HTMLElement | null) => void;
   toggleInspector: (trigger?: HTMLElement | null) => void;
   preloadDefaultEvidence: (preferredPageId?: string) => void;
   evidenceController: EvidenceViewController;
@@ -126,7 +142,9 @@ export interface WikiAssistantControllerState {
 
 export function createWikiAssistantController(deps: {
   active?: boolean | undefined;
-  getChat: () => Pick<ChatState, "busy" | "send" | "setInput" | "setPendingAttachment">;
+  getChat: () => Pick<ChatState, "busy" | "send" | "setInput" | "setPendingAttachment"> & {
+    readonly input?: string | undefined;
+  };
   getBackendAvailable?: (() => BackendAvailability) | undefined;
   getReaderMode?: (() => "build" | "local") | undefined;
   hasLoadedEvidence?: (() => boolean) | undefined;
@@ -177,7 +195,13 @@ export function createWikiAssistantController(deps: {
       if (options.submit && !chat.busy) {
         void chat.send(options.prompt);
       } else {
-        chat.setInput(options.prompt);
+        const existing = chat.input?.trim() ?? "";
+        const incoming = options.prompt.trim();
+        if (existing && incoming && !existing.includes(incoming)) {
+          chat.setInput(`${existing}\n${options.prompt}`);
+        } else {
+          chat.setInput(options.prompt);
+        }
       }
     }
   };
@@ -320,6 +344,27 @@ export function WikiAssistantProvider({
       lastTriggerRef,
     }),
   );
+  const openEvidenceForPage = useCallback(
+    (preferredPageId?: string, trigger?: HTMLElement | null) => {
+      const meta = getBootstrapReaderMeta();
+      const targetId = resolveBootstrapFallbackEvidencePageId(
+        preferredPageId ?? wikiHostRef.current?.currentId,
+      );
+      if (targetId) {
+        const st = evidenceController.getState();
+        const sameLoadedTarget =
+          st.status !== "idle" &&
+          st.pageId === targetId &&
+          st.target?.kind === "source" &&
+          st.target.sourceIndex === 0;
+        if (!sameLoadedTarget) {
+          void evidenceController.openForSource(targetId, meta.revision, 0);
+        }
+      }
+      controller.openEvidence(trigger);
+    },
+    [controller, evidenceController],
+  );
   const { panel } = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
 
   useEffect(() => {
@@ -414,6 +459,7 @@ export function WikiAssistantProvider({
       refresh,
       openChat: controller.openChat,
       openEvidence: controller.openEvidence,
+      openEvidenceForPage,
       toggleInspector: controller.toggleInspector,
       preloadDefaultEvidence,
       evidenceController,
@@ -425,6 +471,7 @@ export function WikiAssistantProvider({
     [
       controller,
       refresh,
+      openEvidenceForPage,
       preloadDefaultEvidence,
       evidenceController,
       registerWikiHost,

@@ -50,21 +50,61 @@ export function parseLabCliArgs(argv: readonly string[]): ParsedLabArgs {
   return { command, dryRun, json };
 }
 
-function runPnpm(root: string, scriptArgs: readonly string[]): Promise<LabTaskOutcome> {
+export interface LabSpawnOptions {
+  readonly captureOutput?: boolean | undefined;
+}
+
+const MAX_CAPTURED_STREAM_CHARS = 4096;
+
+function summarizeCapturedTail(stdoutBuf: string, stderrBuf: string): string | undefined {
+  const stderrLines = stderrBuf
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const stdoutLines = stdoutBuf
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const combined = [...stderrLines.slice(-3), ...stdoutLines.slice(-2)];
+  if (combined.length === 0) return undefined;
+  return combined.join(" | ").slice(0, 400);
+}
+
+export function runPnpm(
+  root: string,
+  scriptArgs: readonly string[],
+  options?: LabSpawnOptions,
+): Promise<LabTaskOutcome> {
   return new Promise((resolvePromise) => {
-    const cmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-    const child = spawn(cmd, scriptArgs, {
+    const isWin = process.platform === "win32";
+    const cmd = isWin ? process.env.ComSpec || "cmd.exe" : "pnpm";
+    const args = isWin ? ["/d", "/s", "/c", "pnpm.cmd", ...scriptArgs] : [...scriptArgs];
+    const capture = options?.captureOutput === true;
+    const child = spawn(cmd, args, {
       cwd: root,
-      stdio: "inherit",
-      shell: process.platform === "win32",
+      stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
     });
+    let stdoutBuf = "";
+    let stderrBuf = "";
+    if (capture) {
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        stdoutBuf = (stdoutBuf + chunk).slice(-MAX_CAPTURED_STREAM_CHARS);
+      });
+      child.stderr?.on("data", (chunk: string) => {
+        stderrBuf = (stderrBuf + chunk).slice(-MAX_CAPTURED_STREAM_CHARS);
+      });
+    }
     child.on("error", (error) => resolvePromise({ ok: false, detail: error.message }));
-    child.on("exit", (code) =>
+    child.on("close", (code) => {
+      const ok = code === 0;
+      const tail = capture ? summarizeCapturedTail(stdoutBuf, stderrBuf) : undefined;
       resolvePromise({
-        ok: code === 0,
-        detail: code === 0 ? undefined : `exit ${code ?? "null"}`,
-      }),
-    );
+        ok,
+        detail: ok ? undefined : `exit ${code ?? "null"}${tail ? ` (${tail})` : ""}`,
+      });
+    });
   });
 }
 
@@ -97,7 +137,10 @@ export async function collectLabStatus(root: string): Promise<LabStatusReport> {
   };
 }
 
-export function buildLabDagNodes(root: string): LabTaskNode<{ readonly root: string }>[] {
+export function buildLabDagNodes(
+  root: string,
+  options?: LabSpawnOptions,
+): LabTaskNode<{ readonly root: string }>[] {
   const pnpmStep = (
     id: string,
     description: string,
@@ -107,7 +150,7 @@ export function buildLabDagNodes(root: string): LabTaskNode<{ readonly root: str
     id,
     description,
     deps,
-    run: () => runPnpm(root, args),
+    run: () => runPnpm(root, args, options),
   });
 
   return [
@@ -235,20 +278,33 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (parsed.command === "serve") {
-    const outcome = await runPnpm(root, ["run", "dev:all"]);
-    if (!outcome.ok) process.exitCode = 1;
-    return;
-  }
-
-  if (parsed.command === "mcp") {
-    const outcome = await runPnpm(root, ["run", "wiki:mcp"]);
+  if (parsed.command === "serve" || parsed.command === "mcp") {
+    const scriptArgs = parsed.command === "serve" ? ["run", "dev:all"] : ["run", "wiki:mcp"];
+    const targetCmd = `pnpm ${scriptArgs.join(" ")}`;
+    if (parsed.dryRun) {
+      if (parsed.json) {
+        console.log(
+          JSON.stringify({ ok: true, command: parsed.command, dryRun: true, target: targetCmd }, null, 2),
+        );
+      } else {
+        console.log(`[lab] DRY-RUN ${parsed.command} -> ${targetCmd}`);
+      }
+      return;
+    }
+    if (parsed.json) {
+      console.error(
+        `[lab] --json is not supported on live "${parsed.command}" sessions because stdout carries live protocol/daemon traffic (use --dry-run --json to inspect the target command).`,
+      );
+      process.exitCode = 2;
+      return;
+    }
+    const outcome = await runPnpm(root, scriptArgs);
     if (!outcome.ok) process.exitCode = 1;
     return;
   }
 
   const targets = LAB_COMMAND_TARGETS[parsed.command];
-  const nodes = buildLabDagNodes(root);
+  const nodes = buildLabDagNodes(root, { captureOutput: parsed.json });
   const report = await executeDag(
     nodes,
     targets,

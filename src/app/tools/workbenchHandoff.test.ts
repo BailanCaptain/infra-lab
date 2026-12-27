@@ -4,7 +4,7 @@ import { FULL_SINGLE_DOCTOR_PRESETS } from "../../sim/doctor/presets";
 import { buildCurrentPlanCliHint, evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { parseAscendStartupLog, reconcileStartupLog } from "../../sim/modelspec/startupLogParser";
-import { chatAnalysisSchema as historyChatAnalysisSchema } from "../wiki/chat-history";
+import { chatAnalysisRuntimeSchema as historyChatAnalysisSchema } from "../wiki/chat-history-runtime";
 import {
   buildCalculatorQueryParams,
   buildDeployChatAnalysis,

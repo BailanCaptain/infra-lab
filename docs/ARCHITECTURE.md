@@ -21,7 +21,7 @@
 
 - `src/sim/town/` 定义地形、通行网格、教学样本和仿真回放。应用层 `simulation.worker.ts` 调用调度与 PD 拉取引擎。消息携带协议版本和单调递增的请求号，只接收对应当前参数的结果。共享前缀按物理页计费。
 - `src/viz2d/town/` 从同一份状态构建正交三维场景和 L3 俯视图。`atlas.ts` 单遍缓存像素化瓦片供反照率与浮雕复用；`webgl.ts` 保持 `L0` 独显全规格（`2048²` 阴影、12-tap SSAO、16-tap 景深、`HalfFloat` HDR）并为 `L1/L2` 核显按档缩放阴影与景深；`stage.ts` 与 `mount.ts` 将瞬态 WebGL 槽位回收（`evict()`）与真实上下文丢失（`fallback(true)`）解耦，在用户再次交互或切回前台时自动恢复原档位 WebGL。
-- `src/content/town/` 把 40 个主院、116 台铭牌（`M1`–`M116`）、45 根参数阀和 2 座档案屏映射到全部 203 篇知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `wiki/toolDeeplinks.ts` 的工作台解析器校验。
+- `src/content/town/` 把 40 个主院、116 台铭牌（`M1`–`M116`）、45 根参数阀和 2 座档案屏映射到全部 203 篇知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `src/content/wiki/toolDeeplinks.ts` 的工作台解析器校验。
 - `src/app/town/` 通过外部高频状态槽 `liveStore.ts`（`useSyncExternalStore` + 命令式 DOM 句柄更新）将每帧漫游/镜头/渡轮位置与根组件 React 状态解耦；HUD 去重后由顶栏 `SiteNav` 统一承担 `/#/journey` 昼夜切换，保留右下镜组与左下展开无截断的动态导览卡（临近主线站显示 `开启本站`，远离显示 `前往下一站`）。原工坊只保存到访幕号，首次进入时与 `infra-lab:visited-acts:v5` 合并至 `infra-lab:water-town:v1`。
 - `/#/journey?act=1&film=1&play=1` 从第一幕播放原版动画。打开动画时 `Film.tsx` 才加载 `viz2d/town/cinema.ts`，从原工坊复用两组 `sky-cinema` 矢量绘制器、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本。切换主题和关闭画面时释放绘制回调及尺寸监听。生产构建不导入旧工坊入口，也不复制旧工坊的公共素材。
 - 原课程和对照模块继续供一致性测试直接读取。场内控件与侧栏共用仿真回执，事件跳转使用回执中的时刻。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
@@ -79,7 +79,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 
 - **离线静态站 vs 本地增强模式**：
   - 静态构建（如 GitHub Pages）100% 离线运行，提供两级分片全文检索（`Ctrl+K` / `Cmd+K`，由 `src/content/wiki/tiered-index.ts` 产出 `tier0` 锚定轻索引 + 64 桶 FNV-1a 正文分片，在独立 `search.worker.ts` 后台线程执行零主线程阻塞检索）、概念速查、证据抽屉、全功能推理工作台与 2D/3D 交互场景（硬件 `.glb` 采用 Draco 压缩并通过 `src/app/three/gltfLoader.ts` 引用计数共享解码器）；共享检索引擎核心位于 `src/content/wiki/search-core.ts`（由 `retrieve.ts` 统一导出）。
-  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`，拒绝非 loopback/跨源请求，基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find`、仓内只读 MCP（`pnpm wiki:mcp`）以及零克隆零运行时依赖独立包 **`@infra-lab/mcp`**（`packages/mcp/`，`pnpm mcp:build` 打包预合成快照、64 桶分级检索索引、43 模型工作台引擎与便携技能安装器）复用同一检索与计算口径。
+  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`：写接口要求同源 + `x-wiki-review: 1`，敏感本地接口 `raw` / `status` / `reviews` / `drops` / `evidence` 经 `checkLocalReader` 强制校验回环 `Host` 与非跨站 `Sec-Fetch-Site`/`Origin`，只读目录与正文快照 `/api/wiki/{health,pages}` 供本地前端读取；底层基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find`、仓内只读 MCP（`pnpm wiki:mcp`）以及零克隆零运行时依赖独立包 **`@infra-lab/mcp`**（`packages/mcp/`，`pnpm mcp:build` 打包预合成快照、64 桶分级检索索引、43 模型工作台引擎与便携技能安装器）复用同一检索与计算口径。
 - **统一工程命令**：`scripts/lab.ts` 提供 `pnpm lab status`、`pnpm lab check`、`pnpm lab verify` 与 `pnpm lab build` 统一入口。
 
 ## 6. 历史课程章号兼容索引

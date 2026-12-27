@@ -32,6 +32,7 @@ import type { PageType } from "../src/content/wiki/schema";
 import { buildIndexFromComposedPages } from "../src/content/wiki/search-core";
 import { encodeTieredSearchIndex } from "../src/content/wiki/tiered-index";
 import { readLiveAgentPagesFromDisk } from "./wiki/agent-access";
+import { loadPages, PAGE_DIRS } from "./wiki/pages";
 
 const FORBIDDEN_BUNDLE_MARKERS: readonly { label: string; pattern: RegExp }[] = [
   { label: "three.js", pattern: /THREE\.WebGLRenderer|three\/build\/three/i },
@@ -100,6 +101,19 @@ function copyPortableSkills(root: string, distDir: string): string[] {
   return copied;
 }
 
+export function assertCleanWikiPagesForMcpBuild(root: string): void {
+  const wikiRoot = join(root, "wiki");
+  if (PAGE_DIRS.some((dir) => existsSync(join(wikiRoot, dir)))) {
+    const { problems } = loadPages(wikiRoot, { includeSlices: false });
+    if (problems.length > 0) {
+      const detail = problems.map((p) => `${p.file}: ${p.message}`).join("; ");
+      throw new Error(
+        `Cannot build @infra-lab/mcp with malformed wiki pages (${problems.length}): ${detail}`,
+      );
+    }
+  }
+}
+
 function emitWikiSnapshotAndTieredSearch(
   root: string,
   distDir: string,
@@ -110,6 +124,7 @@ function emitWikiSnapshotAndTieredSearch(
   tier0Bytes: number;
   shardCount: number;
 } {
+  assertCleanWikiPagesForMcpBuild(root);
   const livePages = readLiveAgentPagesFromDisk(root);
   const hash = createHash("sha256");
   for (const p of [...livePages].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
@@ -197,6 +212,7 @@ export async function buildMcpPackage(root = process.cwd()): Promise<void> {
   if (!existsSync(entry)) {
     throw new Error(`Missing MCP CLI entry: ${entry}`);
   }
+  assertCleanWikiPagesForMcpBuild(resolvedRoot);
   rmSync(distDir, { recursive: true, force: true });
   mkdirSync(distDir, { recursive: true });
 

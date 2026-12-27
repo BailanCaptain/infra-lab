@@ -7,6 +7,7 @@
  */
 
 import { type CorpusDocument, errorFragments, retrieveCorpus } from "./corpus-retrieve";
+import { FAULT_SIGNATURE_CATALOG } from "./fault-signatures";
 import { pageDisplayTitle } from "./param-display";
 import { buildAdjacency } from "./relations";
 import type { PageType, ReaderSearchIndex, Relation } from "./schema";
@@ -144,9 +145,37 @@ const MIN_FUZZY = 4;
 const PURE_HEX_WITH_DIGIT_RE = /^(?:0x)?[0-9a-f]+$/;
 const CODE_TOKEN_RE = /0x[0-9a-f]+|\d+(?:[a-f]+(?=$|[^a-z]))?/g;
 
+/**
+ * 常见 CLI / JSON 配置命名空间前缀（去分隔符形式）：剥离后再做 75% 公共前缀比较，
+ * 避免 `--additional-config.enable_graph` 因 22 字符共享前缀 `additionalconfigenable`
+ * 误命中毫不相干的 `enable-force-eplb`（P2-6）。
+ */
+const SQUASHED_NAMESPACE_PREFIXES = [
+  "additionalconfig",
+  "ascendschedulerconfig",
+  "compilationconfig",
+  "kvtransferconfig",
+  "speculativeconfig",
+  "parallelconfig",
+  "vllmascend",
+] as const;
+
+function stripSquashedNamespacePrefix(value: string): string {
+  for (const prefix of SQUASHED_NAMESPACE_PREFIXES) {
+    if (value.startsWith(prefix) && value.length >= prefix.length + MIN_FUZZY) {
+      return value.slice(prefix.length);
+    }
+  }
+  return value;
+}
+
+const SQUASHED_SHARED_ACTION_VERBS = ["enable", "disable"] as const;
+
 function sameish(a: string, b: string): boolean {
-  const na = normalizeHexLiterals(a);
-  const nb = normalizeHexLiterals(b);
+  const rawA = normalizeHexLiterals(a);
+  const rawB = normalizeHexLiterals(b);
+  let na = stripSquashedNamespacePrefix(rawA);
+  let nb = stripSquashedNamespacePrefix(rawB);
   const hasDigit = /\d/.test(na) || /\d/.test(nb);
   if (hasDigit) {
     if (
@@ -159,7 +188,16 @@ function sameish(a: string, b: string): boolean {
     const db = nb.match(CODE_TOKEN_RE)?.join("\0") ?? "";
     if (da !== db) return false;
   }
-  if (na === nb && na.length >= 3 && /0x[0-9a-f]+/.test(na)) return true;
+  if (na === nb && (na.length >= MIN_FUZZY || (na.length >= 3 && /0x[0-9a-f]+/.test(na)))) {
+    return true;
+  }
+  for (const verb of SQUASHED_SHARED_ACTION_VERBS) {
+    if (na.startsWith(verb) && nb.startsWith(verb) && na.length > verb.length && nb.length > verb.length) {
+      na = na.slice(verb.length);
+      nb = nb.slice(verb.length);
+      break;
+    }
+  }
   let i = 0;
   while (i < na.length && i < nb.length && na[i] === nb[i]) i++;
   return i >= MIN_FUZZY && i >= Math.min(na.length, nb.length) * 0.75;
@@ -988,8 +1026,32 @@ function applyTwoLetterAbbrevRescue(index: Index, query: string, scored: Map<str
   }
 }
 
-function applyShortPrimaryConceptBoost(index: Index, query: string, scored: Map<string, ScoredEntry>): void {
-  const q = standaloneShortLatinQuery(query, 2, 3);
+function shortPrimaryConceptQuery(query: string, queryTerms: readonly string[]): string | undefined {
+  const direct = standaloneShortLatinQuery(query, 2, 3);
+  if (direct) return direct;
+
+  const trimmed = normIdentifierDashes(query).trim();
+  const flagMatch = trimmed.match(/^--?([A-Za-z]{2,3})(?:(?:[\s=]+)\d+)?$/);
+  if (flagMatch?.[1]) {
+    return standaloneShortLatinQuery(flagMatch[1], 2, 3);
+  }
+
+  if (queryTerms.length === 1 && /^[a-z]{2,3}$/.test(queryTerms[0]!)) {
+    const asciiWords = trimmed.match(/[A-Za-z0-9]{2,}/g) ?? [];
+    if (asciiWords.length === 1 && asciiWords[0]!.toLowerCase() === queryTerms[0]) {
+      return standaloneShortLatinQuery(queryTerms[0]!, 2, 3);
+    }
+  }
+  return undefined;
+}
+
+function applyShortPrimaryConceptBoost(
+  index: Index,
+  query: string,
+  queryTerms: readonly string[],
+  scored: Map<string, ScoredEntry>,
+): void {
+  const q = shortPrimaryConceptQuery(query, queryTerms);
   if (!q || scored.size === 0) return;
 
   const incomingBuildsOn = new Map<string, number>();
@@ -1037,6 +1099,127 @@ function applyShortPrimaryConceptBoost(index: Index, query: string, scored: Map<
     if (boost > 0) {
       entry.score += boost;
     }
+  }
+}
+
+const SINGLE_CJK_CHAR_RE = /^[\u3400-\u9fff]$/;
+const STANDALONE_FAULT_CODE_WRAPPER_RE =
+  /^(?:error|err|code|报错|错误码)?[\s:：[\]()]*([a-z0-9]+(?:-[a-z0-9]+)*)[\s:：[\]()]*$/i;
+
+/**
+ * 单汉字查询（如「核」「块」「图」）仅扫描页面标题与别名子串（P3-1 / Rebuttal R4）：
+ * 严禁向 Tier-1 正文倒排注入单字 CJK unigram，确保分片体积零膨胀且 BM25 精度不受稀释。
+ */
+function applySingleCjkTitleFallback(
+  index: Index,
+  normalizedQuery: string,
+  scored: Map<string, ScoredEntry>,
+): void {
+  if (!SINGLE_CJK_CHAR_RE.test(normalizedQuery) || scored.size > 0) return;
+
+  const incomingBuildsOn = new Map<string, number>();
+  for (const p of index.pages) {
+    for (const rel of p.relations ?? []) {
+      if (rel.kind === "builds-on") {
+        incomingBuildsOn.set(rel.to, (incomingBuildsOn.get(rel.to) ?? 0) + 1);
+      }
+    }
+  }
+
+  const matched: Array<{ page: PageIndex; weight: number }> = [];
+  for (const page of index.pages) {
+    const primaryTitles = [page.title, ...(page.displayTitle ? [page.displayTitle] : [])];
+    let best = 0;
+    for (const title of primaryTitles) {
+      if (!title.includes(normalizedQuery)) continue;
+      const leadBonus = title.startsWith(normalizedQuery) ? 1.0 : 0.86;
+      const brevity = 1 / (1 + 0.035 * Math.min(24, title.length));
+      const candidate = leadBonus * (0.72 + 0.28 * brevity);
+      if (candidate > best) best = candidate;
+    }
+    if (best === 0) {
+      for (const alias of page.aliases) {
+        if (!alias.includes(normalizedQuery)) continue;
+        const brevity = 1 / (1 + 0.04 * Math.min(24, alias.length));
+        const candidate = 0.64 * (0.75 + 0.25 * brevity);
+        if (candidate > best) best = candidate;
+      }
+    }
+    if (best > 0) {
+      const inDeg = incomingBuildsOn.get(page.id) ?? 0;
+      const typeBonus = page.type === "concept" || page.type === "feature" ? 0.14 : 0;
+      matched.push({ page, weight: best + typeBonus + Math.min(0.45, inDeg * 0.06) });
+    }
+  }
+  if (matched.length === 0) return;
+
+  const base = FIELD_WEIGHT[0] * Math.max(0.4, idf(Math.max(1, index.pages.length), matched.length));
+  for (const { page, weight } of matched) {
+    scored.set(page.id, { page, score: base * weight, how: "keyword" });
+  }
+}
+
+function pageHasBridgeAnchor(index: Index, pageId: string, anchorTerms: readonly string[]): boolean {
+  for (const term of anchorTerms) {
+    const tf = index.postings.get(term)?.get(pageId);
+    if (tf && ((tf[0] ?? 0) > 0 || (tf[1] ?? 0) > 0 || (tf[2] ?? 0) > 0)) return true;
+  }
+  return false;
+}
+
+/**
+ * 故障签名跨通道对齐（P3-2）：将浏览器 `Ctrl+K` 中尚未在页面正文逐字出现的故障签名
+ * （`EZ9999` / `EH9999` / `507018` / `KV-PREEMPT`）共享给 `pnpm wiki:find` 与 `@infra-lab/mcp` `wiki_search`，
+ * 并验证候选页确实携带对应领域锚点词，保证干净负例索引不产生硬编码幻觉命中且不干扰多词堆栈排序。
+ */
+function applyFaultSignatureFallback(
+  index: Index,
+  normalizedQuery: string,
+  hasExactHit: boolean,
+  scored: Map<string, ScoredEntry>,
+  nameMatched: Set<string>,
+): void {
+  if (hasExactHit) return;
+  const standaloneMatch = normalizedQuery.match(STANDALONE_FAULT_CODE_WRAPPER_RE);
+  if (standaloneMatch?.[1]) {
+    const codeKey = standaloneMatch[1].toLowerCase().replace(/_/g, "-");
+    const spec = FAULT_SIGNATURE_CATALOG.find(
+      (item) => item.bridgeAnchorTerms && item.code.toLowerCase() === codeKey,
+    );
+    if (spec?.bridgeAnchorTerms) {
+      spec.wikiPageIds.forEach((pageId, rank) => {
+        const page = index.byId.get(pageId);
+        if (!page || !pageHasBridgeAnchor(index, pageId, spec.bridgeAnchorTerms!)) return;
+        nameMatched.add(page.id);
+        const floor = rank === 0 ? 120 : Math.max(40, 92 - rank * 12);
+        const prev = scored.get(page.id);
+        if (!prev || prev.score < floor) {
+          scored.set(page.id, {
+            page,
+            score: floor,
+            how: rank === 0 ? "exact" : "keyword",
+          });
+        }
+      });
+      return;
+    }
+  }
+
+  if (scored.size > 0) return;
+  for (const spec of FAULT_SIGNATURE_CATALOG) {
+    if (!spec.bridgeAnchorTerms) continue;
+    const escaped = spec.code.toLowerCase().replace("-", "[-_]");
+    if (!new RegExp(`(?<![a-z0-9_-])${escaped}(?![a-z0-9_-])`, "i").test(normalizedQuery)) continue;
+    spec.wikiPageIds.forEach((pageId, rank) => {
+      const page = index.byId.get(pageId);
+      if (!page || !pageHasBridgeAnchor(index, pageId, spec.bridgeAnchorTerms!)) return;
+      nameMatched.add(page.id);
+      const floor = Math.max(8, 22 - rank * 4);
+      const prev = scored.get(page.id);
+      if (!prev || prev.score < floor) {
+        scored.set(page.id, { page, score: floor, how: "keyword" });
+      }
+    });
   }
 }
 
@@ -1198,6 +1381,19 @@ export function collectQueryPostingTerms(rawQuery: string, index?: Pick<Index, "
     for (const p of compound.parts) addBodyTerm(p);
   }
 
+  for (const spec of FAULT_SIGNATURE_CATALOG) {
+    if (!spec.bridgeAnchorTerms) continue;
+    const codeLower = spec.code.toLowerCase();
+    const standaloneMatch = q.match(STANDALONE_FAULT_CODE_WRAPPER_RE);
+    const matchesStandalone = standaloneMatch?.[1]?.toLowerCase().replace(/_/g, "-") === codeLower;
+    const escaped = codeLower.replace("-", "[-_]");
+    const matchesEmbedded =
+      matchesStandalone || new RegExp(`(?<![a-z0-9_-])${escaped}(?![a-z0-9_-])`, "i").test(q);
+    if (matchesEmbedded) {
+      for (const anchor of spec.bridgeAnchorTerms) addBodyTerm(anchor);
+    }
+  }
+
   // `retrieve()` only runs colloquial & term-key expansions when there is no exact title/alias hit.
   if (!index?.exact.has(q)) {
     for (const rule of COLLOQUIAL_TERM_EXPANSIONS) {
@@ -1252,7 +1448,12 @@ export function retrieve(query: string, index: Index, opts: RetrieveOptions = {}
       }
       const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const leftGuard = /^[a-z]{2,3}$/.test(name) ? "(?<![a-z0-9_.-])" : "(?<![a-z0-9_-])";
-      if (new RegExp(`${leftGuard}${escaped}(?![a-z0-9_])`).test(q)) named.set(page.id, page);
+      const squashedContainer = squashNorm(name.replace(/^--?/, ""));
+      const isContainerNamespace = (SQUASHED_NAMESPACE_PREFIXES as readonly string[]).includes(
+        squashedContainer,
+      );
+      const rightGuard = isContainerNamespace ? "(?![a-z0-9_]|\\.[a-z0-9_])" : "(?![a-z0-9_])";
+      if (new RegExp(`${leftGuard}${escaped}${rightGuard}`).test(q)) named.set(page.id, page);
     }
     for (const page of named.values()) {
       nameMatched.add(page.id);
@@ -1297,16 +1498,34 @@ export function retrieve(query: string, index: Index, opts: RetrieveOptions = {}
     /^(?:--?)?[a-z0-9]+(?:[_.-][a-z0-9]+)*$/i.test(trimmedAsciiDashes) &&
     (ts.length > 1 || /[_.-]/.test(trimmedAsciiDashes));
   const squashedWholeQuery = squash(q.replace(/^--?/, ""));
+  const hasDotNamespace = trimmedAsciiDashes.includes(".");
+  const dotParts = hasDotNamespace ? trimmedAsciiDashes.replace(/^--?/, "").split(".") : [];
+  const hasKnownDotContainerPrefix =
+    dotParts.length >= 2 &&
+    Boolean(dotParts[1]) &&
+    (SQUASHED_NAMESPACE_PREFIXES as readonly string[]).includes(squash(dotParts[0]!));
+  const leafTermSet = hasKnownDotContainerPrefix ? new Set(terms(dotParts.slice(1).join("."))) : undefined;
+  const containerPrefixOnlyTerms = leafTermSet ? new Set(ts.filter((t) => !leafTermSet.has(t))) : undefined;
+  const atomicTermsToVerify = hasDotNamespace
+    ? dotParts.flatMap((seg) => {
+        const segTerms = terms(seg);
+        const joinedSeg = squash(seg);
+        return segTerms.length > 1 ? segTerms.filter((t) => t !== joinedSeg) : segTerms;
+      })
+    : ts;
   const rejectHallucinatedCompound =
     !hit &&
     !hasFuzzyMatch &&
     termKeyRules.length === 0 &&
     isSingleCompoundIdentifier &&
     !index.postings.has(squashedWholeQuery) &&
-    ts.some((t) => t.length >= 3 && /[a-z]/.test(t) && t !== squashedWholeQuery && !index.postings.has(t));
+    atomicTermsToVerify.some(
+      (t) => t.length >= 3 && /[a-z]/.test(t) && t !== squashedWholeQuery && !index.postings.has(t),
+    );
 
   const scorePostingTerms = (queryTerms: Iterable<string>, weight: number) => {
     for (const t of queryTerms) {
+      const termWeight = containerPrefixOnlyTerms?.has(t) ? weight * 0.15 : weight;
       const byPage = index.postings.get(t);
       if (!byPage) continue;
       const fields = t.length < 3 && /^[a-z]+$/.test(t) ? SHORT_LATIN_FIELDS : undefined;
@@ -1321,7 +1540,7 @@ export function retrieve(query: string, index: Index, opts: RetrieveOptions = {}
         : idf(index.pages.length, df);
       for (const [pageId, tf] of byPage) {
         const wtf = weightedTf(index, pageId, tf, fields);
-        if (wtf > 0) add(index.byId.get(pageId)!, weight * termIdf * saturate(wtf), "keyword");
+        if (wtf > 0) add(index.byId.get(pageId)!, termWeight * termIdf * saturate(wtf), "keyword");
       }
     }
   };
@@ -1370,7 +1589,9 @@ export function retrieve(query: string, index: Index, opts: RetrieveOptions = {}
 
   applyNamePrefixFloor(index, query, scored);
   applyTwoLetterAbbrevRescue(index, query, scored);
-  applyShortPrimaryConceptBoost(index, query, scored);
+  applyShortPrimaryConceptBoost(index, query, ts, scored);
+  applySingleCjkTitleFallback(index, q, scored);
+  applyFaultSignatureFallback(index, q, Boolean(hit), scored, nameMatched);
 
   if (!rejectHallucinatedCompound) {
     const allowed = compoundIdentifierAllowedPages(index, query, scored, nameMatched);

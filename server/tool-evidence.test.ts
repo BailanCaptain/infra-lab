@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
+import { TOOLS } from "../packages/mcp/src/rpc-core";
+import { DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES } from "../packages/mcp/src/workbench-schema";
 import { assertAnswerRecordMatchesExpected } from "../scripts/wiki/compile-raw";
 import { digest } from "../scripts/wiki/workflow";
 import {
@@ -10,7 +12,12 @@ import {
   buildDoctorChatAnalysisWithReason,
   MAX_DOCTOR_COMMAND_CHARS,
 } from "../src/app/tools/workbenchHandoff";
-import { chatAnalysisSchema as historyChatAnalysisSchema } from "../src/app/wiki/chat-history";
+import { chatAnalysisRuntimeSchema as historyChatAnalysisSchema } from "../src/app/wiki/chat-history-runtime";
+import {
+  DEPLOY_TOOL_NUMERIC_BOUNDS,
+  DOCTOR_MODEL_TRAIT_BOUNDS,
+  DOCTOR_MODEL_TRAIT_KEYS,
+} from "../src/sim/modelspec/deploy/findings";
 import { evaluateDeployPlan } from "../src/sim/modelspec/deployCalculator";
 import { verifyAnswerReceipt } from "./answers";
 import {
@@ -1935,5 +1942,89 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
         },
       ),
     ).not.toThrow();
+  });
+
+  it("P2-10B: 4-way bidirectional contract parity across findings.ts, server/tool-evidence, MCP schemas, and chat-history-runtime", () => {
+    const lintTool = TOOLS.find((t) => t.name === "ascend_lint_serve_cmd");
+    const planTool = TOOLS.find((t) => t.name === "ascend_plan_deploy");
+    expect(lintTool).toBeDefined();
+    expect(planTool).toBeDefined();
+
+    const mcpTraitSchema = (
+      lintTool!.inputSchema.properties as Record<
+        string,
+        { properties?: Record<string, Record<string, unknown>> }
+      >
+    ).modelTraitOverride;
+    const mcpTraitKeys = Object.keys(mcpTraitSchema?.properties ?? {}).sort();
+    expect(mcpTraitKeys).toEqual([...DOCTOR_MODEL_TRAIT_KEYS].sort());
+
+    const fullTraitSample = {
+      isMoe: true,
+      useMla: true,
+      sfaDcpReplicatedIndexer: true,
+      numExperts: DOCTOR_MODEL_TRAIT_BOUNDS.numExperts.max,
+      numExpertsPerTok: DOCTOR_MODEL_TRAIT_BOUNDS.numExpertsPerTok.max,
+      numAttentionHeads: DOCTOR_MODEL_TRAIT_BOUNDS.numAttentionHeads.max,
+      numKvHeads: DOCTOR_MODEL_TRAIT_BOUNDS.numKvHeads.max,
+      headDim: DOCTOR_MODEL_TRAIT_BOUNDS.headDim.max,
+      modelType: "glm5_next",
+      hasKda: true,
+      linearNumHeads: DOCTOR_MODEL_TRAIT_BOUNDS.linearNumHeads.max,
+    };
+    const doctorPayload = {
+      kind: "doctor" as const,
+      command: "vllm serve ZhipuAI/GLM-5.3-Flash -tp 8",
+      modelTraitOverride: fullTraitSample,
+    };
+    expect(chatAnalysisInputSchema.parse(doctorPayload)).toEqual(doctorPayload);
+    expect(historyChatAnalysisSchema.parse(doctorPayload)).toEqual(doctorPayload);
+
+    for (const obsoleteKey of ["isKdaHybrid", "isAllKda", "hasEngram", "derivedMaxPosition"]) {
+      const bad = {
+        kind: "doctor",
+        command: "vllm serve Qwen/Qwen3-8B",
+        modelTraitOverride: { [obsoleteKey]: 1 },
+      };
+      expect(chatAnalysisInputSchema.safeParse(bad).success, `server rejects ${obsoleteKey}`).toBe(false);
+      expect(historyChatAnalysisSchema.safeParse(bad).success, `history rejects ${obsoleteKey}`).toBe(false);
+    }
+
+    // MCP ascend_plan_deploy numeric bounds match server & history bounds
+    expect(DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES.numSpecTokens).toMatchObject({
+      minimum: DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.min,
+      maximum: DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.max,
+    });
+    expect(DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES.maxModelLen).toMatchObject({
+      minimum: DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.min,
+      maximum: DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.max,
+    });
+
+    for (const edgeDeploy of [
+      {
+        kind: "deploy" as const,
+        model: "qwen3-8b",
+        cardId: "a2-64g" as const,
+        maxModelLen: 1,
+        numSpecTokens: 64,
+      },
+      {
+        kind: "deploy" as const,
+        model: "qwen3-8b",
+        cardId: "a2-64g" as const,
+        maxModelLen: 1_048_576,
+        numSpecTokens: 0,
+      },
+    ]) {
+      expect(chatAnalysisInputSchema.safeParse(edgeDeploy).success).toBe(true);
+      expect(historyChatAnalysisSchema.safeParse(edgeDeploy).success).toBe(true);
+    }
+    for (const outOfRangeDeploy of [
+      { kind: "deploy", model: "qwen3-8b", cardId: "a2-64g", maxModelLen: 0 },
+      { kind: "deploy", model: "qwen3-8b", cardId: "a2-64g", numSpecTokens: 65 },
+    ]) {
+      expect(chatAnalysisInputSchema.safeParse(outOfRangeDeploy).success).toBe(false);
+      expect(historyChatAnalysisSchema.safeParse(outOfRangeDeploy).success).toBe(false);
+    }
   });
 });

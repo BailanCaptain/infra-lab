@@ -7,6 +7,7 @@ import {
   runSingleConfigDoctor,
   type SingleConfigDoctorReport,
 } from "../src/sim/doctor/configDoctor";
+import { DEPLOY_TOOL_NUMERIC_BOUNDS, DOCTOR_MODEL_TRAIT_BOUNDS } from "../src/sim/modelspec/deploy/findings";
 import {
   type DeployPlanInput,
   type DeployPlanReport,
@@ -139,36 +140,121 @@ const deployAnalysisInputObject = z
     weightPrecision: weightPrecisionSchema.optional(),
     activationDtype: z.enum(["bfloat16", "float16"]).optional(),
     kvCacheDtype: kvCacheDtypeSchema.optional(),
-    blockSize: z.number().int().min(1).max(4096).optional(),
+    blockSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.blockSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.blockSize.max)
+      .optional(),
     userSpecifiedBlockSize: z.boolean().optional(),
     weightNzMode: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
-    tpSize: z.number().int().min(1).max(256).optional(),
-    ppSize: z.number().int().min(1).max(256).optional(),
-    dpSize: z.number().int().min(1).max(256).optional(),
-    dpLocalSize: z.number().int().min(1).max(256).optional(),
-    pcpSize: z.number().int().min(1).max(256).optional(),
-    dcpSize: z.number().int().min(1).max(256).optional(),
+    tpSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
+    ppSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
+    dpSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
+    dpLocalSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
+    pcpSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
+    dcpSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.parallelSize.max)
+      .optional(),
     enableEp: z.boolean().optional(),
     enableEplb: z.boolean().optional(),
     dynamicEplb: z.boolean().optional(),
     engramCpuOffload: z.boolean().optional(),
     useV2ModelRunner: z.boolean().optional(),
     userSpecifiedUseV2ModelRunner: z.boolean().optional(),
-    numSpecTokens: z.number().int().min(0).max(64).optional(),
+    numSpecTokens: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.max)
+      .optional(),
     speculativeConfig: ownPreservingSpecConfigSchema.optional(),
-    gpuMemoryUtilization: z.number().finite().min(0.1).max(0.99).optional(),
-    maxModelLen: z.number().int().min(1).max(1_048_576).optional(),
+    gpuMemoryUtilization: z
+      .number()
+      .finite()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.gpuMemoryUtilization.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.gpuMemoryUtilization.max)
+      .optional(),
+    maxModelLen: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.max)
+      .optional(),
     autoMaxModelLen: z.enum(["auto", "-1"]).optional(),
     allowLongMaxModelLen: z.boolean().optional(),
-    hcclBuffsizeMiB: z.number().int().min(1).max(65_536).optional(),
-    maxNumBatchedTokens: z.number().int().min(1).max(1_048_576).optional(),
-    maxNumSeqs: z.number().int().min(1).max(65_536).optional(),
+    hcclBuffsizeMiB: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.hcclBuffsizeMiB.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.hcclBuffsizeMiB.max)
+      .optional(),
+    maxNumBatchedTokens: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.maxNumBatchedTokens.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.maxNumBatchedTokens.max)
+      .optional(),
+    maxNumSeqs: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.maxNumSeqs.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.maxNumSeqs.max)
+      .optional(),
     cudagraphMode: cudagraphModeSchema.optional(),
-    cudagraphCaptureCount: z.number().int().min(0).max(512).optional(),
+    cudagraphCaptureCount: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.cudagraphCaptureCount.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.cudagraphCaptureCount.max)
+      .optional(),
     enforceEager: z.boolean().optional(),
-    decodeBatchSize: z.number().int().min(1).max(65_536).optional(),
-    prefillTokens: z.number().int().min(1).max(1_048_576).optional(),
-    decodeContextLen: z.number().int().min(1).max(1_048_576).optional(),
+    decodeBatchSize: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.decodeBatchSize.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.decodeBatchSize.max)
+      .optional(),
+    prefillTokens: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.prefillTokens.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.prefillTokens.max)
+      .optional(),
+    decodeContextLen: z
+      .number()
+      .int()
+      .min(DEPLOY_TOOL_NUMERIC_BOUNDS.decodeContextLen.min)
+      .max(DEPLOY_TOOL_NUMERIC_BOUNDS.decodeContextLen.max)
+      .optional(),
   })
   .strict();
 
@@ -177,14 +263,44 @@ const doctorModelTraitOverrideSchema = z
     isMoe: z.boolean().optional(),
     useMla: z.boolean().optional(),
     sfaDcpReplicatedIndexer: z.boolean().optional(),
-    numExperts: z.number().int().min(1).max(16_384).optional(),
-    numExpertsPerTok: z.number().int().min(1).max(1_024).optional(),
-    numAttentionHeads: z.number().int().min(1).max(4_096).optional(),
-    numKvHeads: z.number().int().min(1).max(4_096).optional(),
-    headDim: z.number().int().min(1).max(4_096).optional(),
-    modelType: z.string().trim().min(1).max(120).optional(),
+    numExperts: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.numExperts.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.numExperts.max)
+      .optional(),
+    numExpertsPerTok: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.numExpertsPerTok.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.numExpertsPerTok.max)
+      .optional(),
+    numAttentionHeads: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.numAttentionHeads.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.numAttentionHeads.max)
+      .optional(),
+    numKvHeads: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.numKvHeads.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.numKvHeads.max)
+      .optional(),
+    headDim: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.headDim.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.headDim.max)
+      .optional(),
+    modelType: z.string().trim().min(1).max(DOCTOR_MODEL_TRAIT_BOUNDS.modelTypeMaxChars).optional(),
     hasKda: z.boolean().optional(),
-    linearNumHeads: z.number().int().min(1).max(65_536).optional(),
+    linearNumHeads: z
+      .number()
+      .int()
+      .min(DOCTOR_MODEL_TRAIT_BOUNDS.linearNumHeads.min)
+      .max(DOCTOR_MODEL_TRAIT_BOUNDS.linearNumHeads.max)
+      .optional(),
   })
   .strict();
 

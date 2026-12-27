@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { getReaderState } from "../../content/wiki/index";
 import { getReadingStopContext } from "../../content/wiki/reading-paths";
 import {
   type ExitObserverLike,
@@ -111,7 +112,8 @@ describe("ReadingPathSignpost · 八幕 40 篇顺读路标", () => {
     expect(html).toContain('href="/wiki/hardware-devices"');
   });
 
-  it("首末站分别标出起点与终点，且末站出口链接指向 202 篇全景图鉴 mode=all", () => {
+  it("首末站分别标出起点与终点，且末站出口链接指向动态全量全景图鉴 mode=all", () => {
+    const expectedPageCount = getReaderState().pages.length;
     const first = render(
       createElement(ReadingPathRibbon, { context: getReadingStopContext("request-overview")! }),
     );
@@ -129,7 +131,7 @@ describe("ReadingPathSignpost · 八幕 40 篇顺读路标", () => {
     expect(midCard).toContain('href="/wiki/hardware-devices"');
     const finalCard = render(createElement(ReadingPathExitCard, { context: lastCtx }));
     expect(finalCard).toContain('href="/?section=toc&amp;mode=all"');
-    expect(finalCard).toContain("按 202 篇图鉴继续深读");
+    expect(finalCard).toContain(`按 ${expectedPageCount} 篇图鉴继续深读`);
   });
 
   it("出口锚点取 extensionStart，末站缺省时落在「对照源码」", () => {

@@ -9,7 +9,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
+import { FAULT_SIGNATURE_CATALOG, type FaultSignatureSpec } from "../../content/wiki/fault-signatures";
 import { preloadSearchTier0, retrieve, retrieveProgressive } from "../../content/wiki/index";
+import { getBootstrapReaderMeta } from "../../content/wiki/reader-bootstrap";
 import type { Hit, RetrieveOptions } from "../../content/wiki/retrieve";
 import type { RegistryEntry } from "../../content/wiki/schema";
 import type { TieredPageMeta } from "../../content/wiki/tiered-index";
@@ -22,7 +24,7 @@ import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/qui
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
 import { workbenchHandoffStore } from "../tools/workbenchHandoffStore";
 import type { BackendAvailability } from "./api";
-import { useOptionalWikiAssistant } from "./assistant-context";
+import { canSubmitLiveWikiChat, useOptionalWikiAssistant } from "./assistant-context";
 import { inferFenceHardwareFamily } from "./inferHardwareFamily";
 import {
   isQuickSearchShortcut,
@@ -32,7 +34,14 @@ import {
 } from "./quickSearchEvents";
 import "../../design/quick-search.css";
 
-export { isQuickSearchShortcut, OPEN_QUICK_SEARCH_EVENT, type OpenQuickSearchDetail, requestOpenQuickSearch };
+export {
+  FAULT_SIGNATURE_CATALOG,
+  type FaultSignatureSpec,
+  isQuickSearchShortcut,
+  OPEN_QUICK_SEARCH_EVENT,
+  type OpenQuickSearchDetail,
+  requestOpenQuickSearch,
+};
 
 const TYPE_LABEL: Record<string, string> = {
   concept: "概念",
@@ -71,6 +80,8 @@ export type QuickSearchCommandAction =
   | {
       readonly kind: "ask";
       readonly prompt: string;
+      readonly targetPageId?: string | undefined;
+      readonly targetRoute?: string | undefined;
     }
   | {
       readonly kind: "doctor-handoff";
@@ -114,6 +125,7 @@ export interface QuickSearchState {
 
 export interface QuickSearchKeyInput {
   key: string;
+  shiftKey?: boolean;
   isComposing?: boolean;
   keyCode?: number;
   preventDefault: () => void;
@@ -140,9 +152,11 @@ export interface QuickSearchDeps {
   /** 可选 Tier-0 索引按需预热钩子（仅在打开弹层或悬停按钮时触发，绝不后台连发 64 分片）。 */
   preloadTier0?: (() => void) | undefined;
   getPages: () => readonly Pick<RegistryEntry, "id" | "type">[];
-  onNavigate: (id: string, meta?: { readonly query?: string }) => void;
+  onNavigate: (id: string, meta?: { readonly query?: string; readonly locateInWorkshop?: boolean }) => void;
   onApplyTheme?: (mode: "toggle" | ThemeMode) => void;
-  onAskAssistant?: ((prompt: string) => void) | undefined;
+  onAskAssistant?:
+    | ((prompt: string, meta?: { readonly targetPageId?: string; readonly targetRoute?: string }) => void)
+    | undefined;
   getBackendAvailable?: (() => BackendAvailability) | undefined;
   onRestoreFocus?: () => void;
   limit?: number;
@@ -163,17 +177,71 @@ export function isConversationalAskQuery(query: string): boolean {
   return CONVERSATIONAL_ASK_RE.test(trimmed);
 }
 
-function buildSearchToAskItem(query: string, backendAvailable?: BackendAvailability): QuickSearchItem {
-  const isOffline = backendAvailable === "offline";
+interface OfflineAskEvidenceTarget {
+  readonly pageId?: string | undefined;
+  readonly route: string;
+  readonly title: string;
+}
+
+function resolveOfflineAskTarget(items: readonly QuickSearchItem[]): OfflineAskEvidenceTarget | undefined {
+  for (const item of items) {
+    if (item.type === "ask" || item.type === "cmd" || item.type === "tool" || item.type === "3d") continue;
+    if (!item.route) {
+      return { pageId: item.id, route: `/wiki/${item.id}`, title: item.title };
+    }
+    if (item.route.startsWith("/wiki/") && !item.route.includes("?view=graph")) {
+      const pageId = item.route.slice("/wiki/".length).split(/[?#]/, 1)[0];
+      if (pageId) {
+        return { pageId, route: item.route, title: item.title };
+      }
+    }
+  }
+  return undefined;
+}
+
+function buildSearchToAskItem(
+  query: string,
+  backendAvailable?: BackendAvailability,
+  offlineTarget?: OfflineAskEvidenceTarget,
+): QuickSearchItem {
   const safeQuery = sanitizeDiagnosticText(query).sanitized;
+  if (backendAvailable === "offline" && offlineTarget) {
+    return {
+      id: "action:ask-assistant",
+      title: `✦ 静态离线模式 · 直达「${offlineTarget.title}」并查阅 AST 源码证据`,
+      type: "ask",
+      typeLabel: "源码证据",
+      summary: "纯静态离线构建无在线问答服务；跳转至最匹配篇章并展开右侧 AST 源码证据抽屉",
+      evidence: "",
+      how: "exact",
+      meta: "↵",
+      commandAction: {
+        kind: "ask",
+        prompt: safeQuery,
+        ...(offlineTarget.pageId ? { targetPageId: offlineTarget.pageId } : {}),
+        targetRoute: offlineTarget.route,
+      },
+    };
+  }
+  if (backendAvailable === "service-down") {
+    return {
+      id: "action:ask-assistant",
+      title: `✦ 本地问答服务未启动 · 打开连接指引或暂存问题：「${safeQuery}」`,
+      type: "ask",
+      typeLabel: "服务待机",
+      summary: "打开问答抽屉查看 pnpm dev:all 连接指引（保留既有草稿），或切换查阅 AST 源码证据",
+      evidence: "",
+      how: "exact",
+      meta: "↵",
+      commandAction: { kind: "ask", prompt: safeQuery },
+    };
+  }
   return {
     id: "action:ask-assistant",
     title: `✦ 直接向知识库问答深挖：「${safeQuery}」`,
     type: "ask",
     typeLabel: "知识问答",
-    summary: isOffline
-      ? "打开研究副驾抽屉并定位相关 AST 源码证据"
-      : "综合当前篇章、AST 源码行号与真机账本生成机制分析",
+    summary: "综合当前篇章、AST 源码行号与真机账本生成机制分析",
     evidence: "",
     how: "exact",
     meta: "↵",
@@ -854,121 +922,6 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
   return [];
 }
 
-export interface FaultSignatureSpec {
-  readonly code: string;
-  readonly role: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly keywords: readonly string[];
-  readonly route: string;
-}
-
-export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
-  {
-    code: "EI0002",
-    role: "CASCADE",
-    title: "HCCL 执行期 Notify 等待超时（Notify wait execute timeout）",
-    summary:
-      "常为次生等待症状：同组某张卡在前序算子或录图期提前异常退出时，其余卡在集合屏障等到超时；先合并多卡日志按时间戳定位首错 Rank，勿盲调超时阈值",
-    keywords: [
-      "ei0002",
-      "hccl",
-      "notify wait",
-      "notify wait execute timeout",
-      "hccl_e_wait_timeout",
-      "timeout",
-      "allreduce",
-      "cascade",
-      "连坐",
-    ],
-    route: "/wiki/inference-troubleshooting",
-  },
-  {
-    code: "EZ9999",
-    role: "ROOT CAUSE",
-    title: "Inner Error / NPU OOM during capture_model() ACLGraph",
-    summary: "首错真凶：录图池击穿 1−u 余量或底层算子失败，优先回溯最早时间戳 Rank",
-    keywords: ["ez9999", "oom", "aclgraph", "capture_model", "root cause", "首错", "录图"],
-    route: "/wiki/inference-troubleshooting",
-  },
-  {
-    code: "507015",
-    role: "ROOT CAUSE",
-    title: "AI Core 执行异常（AICore Exception / CheckSmmuFault）",
-    summary:
-      "昇腾 AI Core 执行异常首错码（区别于算术溢出 207003），剥离次生 EI0002 后查同 PID plog 的 CheckSmmuFault 与 fault kernel_name",
-    keywords: ["507015", "aicore", "checksmmufault", "runtime", "stream sync", "root cause"],
-    route: "/wiki/inference-troubleshooting",
-  },
-  {
-    code: "507018",
-    role: "ACLGRAPH",
-    title: "ACLGraph Capture / Device Task Allocation Failed",
-    summary: "静态图捕获期驱动显存不足，降低 gpu_memory_utilization 或切换 PIECEWISE 图模式",
-    keywords: ["507018", "aclgraph", "capture", "memory", "piecewise"],
-    route: "/wiki/acl-graph",
-  },
-  {
-    code: "EL0004",
-    role: "RUNTIME",
-    title: "ACL Runtime Device Memory Allocation Failed",
-    summary: "单卡 HBM 分配失败，核查权重加载期、profile_run 激活峰值与 KV 块池水位",
-    keywords: ["el0004", "acl", "runtime", "malloc", "hbm", "oom"],
-    route: "/wiki/inference-troubleshooting",
-  },
-  {
-    code: "EI0006",
-    role: "HCCL",
-    title: "HCCL 建链期 Socket 等待超时（Getting socket times out）",
-    summary:
-      "建链握手阶段等待对端 Socket 超时（区别于执行期 EI0002）；对端早退也会连带触发，先合并全组日志排除首错 Rank，再排查网卡、路由与端口",
-    keywords: [
-      "ei0006",
-      "hccl",
-      "roce",
-      "socket",
-      "getting socket times out",
-      "linkestablish",
-      "timeout",
-      "建链",
-    ],
-    route: "/wiki/cann-hccl",
-  },
-  {
-    code: "107030",
-    role: "ACLGRAPH",
-    title: "CAPTURE_MODE_NOT_SUPPORT（当前图捕获模式不支持该操作）",
-    summary:
-      "录图流内混入受限同步或内存拷贝（非 HBM OOM）；先核实服务是否真中断，录图失败时用 --enforce-eager 对照排查",
-    keywords: ["107030", "capture_mode_not_support", "aclgraph", "capture", "图捕获"],
-    route: "/wiki/acl-graph",
-  },
-  {
-    code: "161002",
-    role: "ACLNN",
-    title: "ACLNN Operator Shape / Dtype Compatibility Fault",
-    summary: "底层算子输入精度或形状不合法（如 310P BF16 / 非法 NZ 组合），先带入推理工作台核验",
-    keywords: ["161002", "aclnn", "dtype", "bf16", "310p", "shape"],
-    route: "/tools?stage=deploy",
-  },
-  {
-    code: "EH9999",
-    role: "HCCL",
-    title: "HCCL Transport / RaSocketConnect Route Unreachable",
-    summary: "跨机通信域网卡路由或 HCCL_IF_IP 配置错误导致建链中断",
-    keywords: ["eh9999", "hccl", "rasocketconnect", "network", "roce"],
-    route: "/wiki/cann-hccl",
-  },
-  {
-    code: "KV-PREEMPT",
-    role: "METRICS",
-    title: "KV Cache Preemption Storm（/metrics 抢占雪崩）",
-    summary: "num_preemptions_total 持续攀升触发重算风暴，收紧并发或调大 KV 块余量",
-    keywords: ["kv-preempt", "preemption", "metrics", "抢占", "kv cache"],
-    route: "/wiki/inference-performance-troubleshooting",
-  },
-];
-
 const FEATURED_KNOB_NAMES: readonly string[] = [
   "--gpu-memory-utilization",
   "HCCL_BUFFSIZE",
@@ -1237,7 +1190,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   let pendingDebounced:
     | { trimmed: string; scope: QuickSearchScope; seq: number; resolve: () => void }
     | undefined;
-  let pendingEnterSeq: number | undefined;
+  let pendingEnter: { readonly seq: number; readonly inWorkshop: boolean } | undefined;
   let pendingShardSeq: number | undefined;
   let activeQuerySeq: number | undefined;
   let userMovedSelection = false;
@@ -1266,7 +1219,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   };
 
   const clearPendingEnter = () => {
-    pendingEnterSeq = undefined;
+    pendingEnter = undefined;
   };
 
   const hydrateServeCmd3dAction = (trimmed: string, targetScope: QuickSearchScope, seq: number): void => {
@@ -1312,6 +1265,40 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     return q.replace(/^--/, "").replace(/-/g, "_") === idNorm.replace(/-/g, "_");
   };
 
+  const appendOrPromoteAskEscapeHatch = (
+    items: QuickSearchItem[],
+    trimmed: string,
+    opts?: { readonly isLiteralServeCmd?: boolean; readonly allowWhenNonConversational?: boolean },
+  ): QuickSearchItem[] => {
+    if (!deps.onAskAssistant || trimmed.length < 2) return items;
+    const backendAvailable = deps.getBackendAvailable?.();
+    const conversational = isConversationalAskQuery(trimmed);
+
+    if (backendAvailable === "offline") {
+      const offlineTarget = resolveOfflineAskTarget(items);
+      if (!offlineTarget) return items;
+      if (opts?.allowWhenNonConversational || conversational) {
+        return [...items, buildSearchToAskItem(trimmed, backendAvailable, offlineTarget)];
+      }
+      return items;
+    }
+
+    if (!canSubmitLiveWikiChat(backendAvailable)) {
+      if (items.length === 0 || opts?.allowWhenNonConversational || conversational) {
+        return [...items, buildSearchToAskItem(trimmed, backendAvailable)];
+      }
+      return items;
+    }
+
+    const askItem = buildSearchToAskItem(trimmed, backendAvailable);
+    const hasExactArticleHit = isExactArticleTitleOrIdHit(trimmed, items[0]);
+    const promoteAsk =
+      items.length === 0 || (!opts?.isLiteralServeCmd && !hasExactArticleHit && conversational);
+    if (promoteAsk) return [askItem, ...items];
+    if (opts?.allowWhenNonConversational) return [...items, askItem];
+    return items;
+  };
+
   const buildAsyncResultItems = (
     trimmed: string,
     scope: QuickSearchScope,
@@ -1338,17 +1325,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       };
     });
     if (scope === "articles") {
-      let articleItems = wikiItems;
-      if (deps.onAskAssistant && trimmed.length >= 2) {
-        const backendAvailable = deps.getBackendAvailable?.();
-        const askItem = buildSearchToAskItem(trimmed, backendAvailable);
-        const hasExactArticleHit = isExactArticleTitleOrIdHit(trimmed, articleItems[0]);
-        const promoteAsk =
-          articleItems.length === 0 ||
-          (!hasExactArticleHit && backendAvailable !== "offline" && isConversationalAskQuery(trimmed));
-        articleItems = promoteAsk ? [askItem, ...articleItems] : [...articleItems, askItem];
-      }
-      return articleItems;
+      return appendOrPromoteAskEscapeHatch(wikiItems, trimmed, { allowWhenNonConversational: true });
     }
 
     const EXACT_ERROR_ACTION_IDS = new Set([
@@ -1408,23 +1385,10 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       items = [...items, ...extraKnobs];
     }
 
-    if (deps.onAskAssistant && trimmed.length >= 2) {
-      const backendAvailable = deps.getBackendAvailable?.();
-      const askItem = buildSearchToAskItem(trimmed, backendAvailable);
-      const hasExactArticleHit = isExactArticleTitleOrIdHit(trimmed, items[0]);
-      const promoteAsk =
-        items.length === 0 ||
-        (!isLiteralServeCmd &&
-          !hasExactArticleHit &&
-          backendAvailable !== "offline" &&
-          isConversationalAskQuery(trimmed));
-      if (promoteAsk) {
-        items = [askItem, ...items];
-      } else {
-        items = [...items, askItem];
-      }
-    }
-    return items;
+    return appendOrPromoteAskEscapeHatch(items, trimmed, {
+      isLiteralServeCmd,
+      allowWhenNonConversational: true,
+    });
   };
 
   const executeAsyncSearch = async (trimmed: string, scope: QuickSearchScope, seq: number): Promise<void> => {
@@ -1485,20 +1449,21 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         error: "",
       });
       if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
-      if (pendingEnterSeq === seq) {
-        pendingEnterSeq = undefined;
+      if (pendingEnter?.seq === seq) {
+        const commitWorkshop = pendingEnter.inWorkshop;
+        pendingEnter = undefined;
         if (state.open && state.status === "ready" && state.items.length > 0) {
-          pickItem(state.selectedIndex);
+          pickItem(state.selectedIndex, { inWorkshop: commitWorkshop });
         }
       }
     } catch (error) {
       if (seq !== requestSeq || !state.open) return;
       clearPendingGrace();
       if (pendingShardSeq === seq) pendingShardSeq = undefined;
-      const shouldCommitPendingEnter = pendingEnterSeq === seq;
-      if (shouldCommitPendingEnter) pendingEnterSeq = undefined;
+      const commitEnter = pendingEnter?.seq === seq ? pendingEnter : undefined;
+      if (commitEnter) pendingEnter = undefined;
       if (tier0Emitted && state.status === "ready" && state.items.length > 0) {
-        if (shouldCommitPendingEnter) pickItem(state.selectedIndex);
+        if (commitEnter) pickItem(state.selectedIndex, { inWorkshop: commitEnter.inWorkshop });
         return;
       }
       emit({
@@ -1543,22 +1508,8 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       emit({ query: rawQuery, scope, status: "ready", items: cmdItems, selectedIndex: 0, error: "" });
       return;
     }
-    const withScopedAskEscapeHatch = (scopedItems: QuickSearchItem[]): QuickSearchItem[] => {
-      if (deps.onAskAssistant && trimmed.length >= 2) {
-        const backendAvailable = deps.getBackendAvailable?.();
-        const askItem = buildSearchToAskItem(trimmed, backendAvailable);
-        if (
-          scopedItems.length === 0 ||
-          (backendAvailable !== "offline" && isConversationalAskQuery(trimmed))
-        ) {
-          return [askItem, ...scopedItems];
-        }
-        if (backendAvailable === "offline" && isConversationalAskQuery(trimmed)) {
-          return [...scopedItems, askItem];
-        }
-      }
-      return scopedItems;
-    };
+    const withScopedAskEscapeHatch = (scopedItems: QuickSearchItem[]): QuickSearchItem[] =>
+      appendOrPromoteAskEscapeHatch(scopedItems, trimmed, { allowWhenNonConversational: false });
 
     if (scope === "knobs") {
       const knobItems = withScopedAskEscapeHatch(matchUnifiedCatalogKnobs(trimmed, 12));
@@ -1650,7 +1601,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     requestSeq++;
   };
 
-  const pickItem = (index: number) => {
+  const pickItem = (index: number, opts?: { readonly inWorkshop?: boolean }) => {
     if (!state.open || state.status !== "ready") return;
     const item = state.items[index];
     if (!item) return;
@@ -1666,9 +1617,16 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       return;
     }
     if (item.commandAction?.kind === "ask") {
-      const prompt = item.commandAction.prompt;
+      const { prompt, targetPageId, targetRoute } = item.commandAction;
       closeSearch({ restoreFocus: false });
-      deps.onAskAssistant?.(prompt);
+      const meta =
+        targetPageId !== undefined || targetRoute !== undefined
+          ? {
+              ...(targetPageId !== undefined ? { targetPageId } : {}),
+              ...(targetRoute !== undefined ? { targetRoute } : {}),
+            }
+          : undefined;
+      deps.onAskAssistant?.(prompt, meta);
       return;
     }
     if (item.commandAction?.kind === "doctor-handoff") {
@@ -1686,9 +1644,15 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       return;
     }
     const activeQuery = state.query.trim();
+    const locateInWorkshop = Boolean(opts?.inWorkshop);
     closeSearch({ restoreFocus: false });
     if (activeQuery && !item.route) {
-      deps.onNavigate(item.id, { query: activeQuery });
+      deps.onNavigate(item.id, {
+        query: activeQuery,
+        ...(locateInWorkshop ? { locateInWorkshop: true } : {}),
+      });
+    } else if (locateInWorkshop) {
+      deps.onNavigate(item.route ?? item.id, { locateInWorkshop: true });
     } else {
       deps.onNavigate(item.route ?? item.id);
     }
@@ -1738,6 +1702,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         return true;
       }
       if (event.key === "Enter") {
+        const inWorkshop = Boolean(event.shiftKey);
         if (pendingDebounced) {
           event.preventDefault();
           if (debounceTimer !== undefined) {
@@ -1746,13 +1711,13 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
           }
           const pending = pendingDebounced;
           pendingDebounced = undefined;
-          pendingEnterSeq = pending.seq;
+          pendingEnter = { seq: pending.seq, inWorkshop };
           void executeAsyncSearch(pending.trimmed, pending.scope, pending.seq).finally(pending.resolve);
           return true;
         }
         if (debounceMs > 0 && state.status === "loading" && activeQuerySeq === requestSeq) {
           event.preventDefault();
-          pendingEnterSeq = requestSeq;
+          pendingEnter = { seq: requestSeq, inWorkshop };
           return true;
         }
         if (
@@ -1762,7 +1727,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
           activeQuerySeq === requestSeq
         ) {
           event.preventDefault();
-          pendingEnterSeq = requestSeq;
+          pendingEnter = { seq: requestSeq, inWorkshop };
           return true;
         }
         if (state.status === "error" && state.query.trim()) {
@@ -1772,7 +1737,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         }
         if (state.status === "ready" && state.items.length > 0 && state.items[state.selectedIndex]) {
           event.preventDefault();
-          pickItem(state.selectedIndex);
+          pickItem(state.selectedIndex, { inWorkshop });
           return true;
         }
         return false;
@@ -1789,6 +1754,8 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
 
 export interface QuickSearchDialogProps {
   state: QuickSearchState;
+  pageCount?: number | undefined;
+  isStaticOffline?: boolean | undefined;
   dialogRef?: React.RefObject<HTMLDivElement | null>;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   listRef?: React.RefObject<HTMLDivElement | null>;
@@ -1805,6 +1772,8 @@ export interface QuickSearchDialogProps {
 
 export function QuickSearchDialog({
   state,
+  pageCount,
+  isStaticOffline = false,
   dialogRef,
   inputRef,
   listRef,
@@ -1818,6 +1787,8 @@ export function QuickSearchDialog({
   onClose,
   onInputKeyDown,
 }: QuickSearchDialogProps) {
+  const resolvedPageCount =
+    pageCount ?? new Set(Object.values(getBootstrapReaderMeta().canonicalByRouteId)).size;
   const activeScope: QuickSearchScope = state.scope ?? "all";
   const hasReadyItems = state.status === "ready" && state.items.length > 0;
   const intentCard = state.status !== "idle" ? detectOmniboxIntent(state.query) : null;
@@ -1991,7 +1962,7 @@ export function QuickSearchDialog({
                     {
                       badge: "星图",
                       kind: "3d",
-                      title: "打开知识导览星图 · 202 篇因果星象全景与上下游依赖",
+                      title: `打开知识导览星图 · ${resolvedPageCount} 篇因果星象全景与上下游依赖`,
                       meta: "导览星图",
                       route: "/wiki?view=graph",
                     },
@@ -2064,7 +2035,9 @@ export function QuickSearchDialog({
             <p className="wiki-quick-search-hint" role="status">
               {isCmdMode
                 ? "未匹配到指令，可尝试 > theme、> basalt、> porcelain、> tools。"
-                : `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面，可尝试缩写、参数名或相近术语。`}
+                : isStaticOffline
+                  ? `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面；当前为纯静态离线构建（无在线问答服务），可尝试缩写、参数名或相近术语。`
+                  : `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面，可尝试缩写、参数名或相近术语。`}
             </p>
           )}
 
@@ -2212,7 +2185,6 @@ export function WikiQuickSearch({
   const { pathname } = useLocation();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
-  const inWorkshop = useRef(false);
   const assistant = useOptionalWikiAssistant();
   const assistantRef = useRef(assistant);
   assistantRef.current = assistant;
@@ -2228,6 +2200,38 @@ export function WikiQuickSearch({
   const listRef = useRef<HTMLDivElement | null>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
+  const navigateQuickTarget = useCallback(
+    (target: string, meta?: { readonly query?: string; readonly locateInWorkshop?: boolean }) => {
+      afterNavRef.current?.();
+      const here = pathRef.current;
+      const local = here === "/journey" || (import.meta.env.DEV && here === "/dev/water-town");
+      const locate = local || Boolean(meta?.locateInWorkshop);
+      if (locate && !target.includes("?view=graph")) {
+        const rawWikiId = target.startsWith("/wiki/")
+          ? target.slice("/wiki/".length).split(/[?#]/, 1)[0]
+          : !target.startsWith("/")
+            ? target.split(/[?#]/, 1)[0]
+            : undefined;
+        const page =
+          rawWikiId && pagesRef.current.find((p) => p.id === rawWikiId || p.legacyIds?.includes(rawWikiId));
+        if (page) {
+          navigate({ pathname: local ? here : "/journey", search: `?node=${encodeURIComponent(page.id)}` });
+          return;
+        }
+      }
+      const dest = target.startsWith("/") ? target : `/wiki/${target}`;
+      if (meta?.query && dest.startsWith("/wiki/") && !dest.includes("#")) {
+        navigate(dest, { state: { quickSearchQuery: meta.query, quickSearchNonce: Date.now() } });
+        return;
+      }
+      navigate(dest);
+    },
+    [navigate],
+  );
+
+  const navigateQuickTargetRef = useRef(navigateQuickTarget);
+  navigateQuickTargetRef.current = navigateQuickTarget;
+
   const [controller] = useState(() =>
     createQuickSearchController({
       debounceMs: QUICK_SEARCH_DEBOUNCE_MS,
@@ -2238,32 +2242,19 @@ export function WikiQuickSearch({
       },
       getPages: () => pagesRef.current,
       onNavigate: (target, meta) => {
-        afterNavRef.current?.();
-        const here = pathRef.current;
-        const local = here === "/journey" || (import.meta.env.DEV && here === "/dev/water-town");
-        const locate = local || inWorkshop.current;
-        inWorkshop.current = false;
-        if (locate) {
-          const id = target.replace(/^\/wiki\//, "").split(/[?#]/, 1)[0];
-          const page = id && pagesRef.current.find((p) => p.id === id || p.legacyIds?.includes(id));
-          if (page) {
-            navigate({ pathname: local ? here : "/journey", search: `?node=${encodeURIComponent(page.id)}` });
-            return;
-          }
-        }
-        const dest = target.startsWith("/") ? target : `/wiki/${target}`;
-        if (meta?.query && dest.startsWith("/wiki/") && !dest.includes("#")) {
-          navigate(dest, { state: { quickSearchQuery: meta.query, quickSearchNonce: Date.now() } });
-          return;
-        }
-        navigate(dest);
+        navigateQuickTargetRef.current(target, meta);
       },
-      onAskAssistant: (prompt) => {
+      onAskAssistant: (prompt, meta) => {
         const ctx = assistantRef.current;
         if (!ctx) return;
         if (ctx.backendAvailable === "offline") {
-          ctx.preloadDefaultEvidence(ctx.wikiHost?.currentId);
-          ctx.openEvidence();
+          const targetRoute =
+            meta?.targetRoute ?? (meta?.targetPageId ? `/wiki/${meta.targetPageId}` : undefined);
+          if (targetRoute && pathRef.current !== targetRoute) {
+            afterNavRef.current?.();
+            navigate(targetRoute);
+          }
+          ctx.openEvidenceForPage(meta?.targetPageId ?? ctx.wikiHost?.currentId);
           return;
         }
         ctx.openChat({ prompt, submit: true });
@@ -2417,6 +2408,8 @@ export function WikiQuickSearch({
         createPortal(
           <QuickSearchDialog
             state={state}
+            pageCount={pages.length}
+            isStaticOffline={assistant?.backendAvailable === "offline"}
             dialogRef={dialogRef}
             inputRef={inputRef}
             listRef={listRef}
@@ -2424,13 +2417,12 @@ export function WikiQuickSearch({
             onScopeChange={(scope) => controller.setScope(scope)}
             onSelectIndex={(idx) => controller.selectIndex(idx)}
             onPickItem={(idx) => {
-              inWorkshop.current = false;
               controller.pickItem(idx);
             }}
             onPickIntent={(card) => {
               controller.closeSearch({ restoreFocus: false });
-              afterNavRef.current?.();
               if (card.commandAction?.kind === "doctor-handoff") {
+                afterNavRef.current?.();
                 const action = card.commandAction;
                 const payload = workbenchHandoffStore.sendToDoctor({
                   commandText: action.commandText,
@@ -2443,12 +2435,11 @@ export function WikiQuickSearch({
                 );
                 return;
               }
-              navigate(card.route);
+              navigateQuickTarget(card.route);
             }}
             onQuickNavigate={(route) => {
               controller.closeSearch({ restoreFocus: false });
-              afterNavRef.current?.();
-              navigate(route);
+              navigateQuickTarget(route);
             }}
             onRetry={() => {
               inputRef.current?.focus({ preventScroll: true });
@@ -2457,9 +2448,9 @@ export function WikiQuickSearch({
             onClose={() => controller.closeSearch({ restoreFocus: true })}
             onInputKeyDown={(event) => {
               const native = event.nativeEvent;
-              inWorkshop.current = event.key === "Enter" && event.shiftKey && !native.isComposing;
               controller.handleKeyDown({
                 key: event.key,
+                shiftKey: event.shiftKey,
                 isComposing: native.isComposing,
                 keyCode: native.keyCode,
                 preventDefault: () => event.preventDefault(),

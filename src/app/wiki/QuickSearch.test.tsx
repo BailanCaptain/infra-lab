@@ -896,9 +896,12 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(isConversationalAskQuery("KV cache")).toBe(false);
     expect(isConversationalAskQuery("vllm serve /models/qwen --tensor-parallel-size 8")).toBe(false);
 
-    const asked: string[] = [];
+    const asked: Array<{
+      prompt: string;
+      meta?: { readonly targetPageId?: string; readonly targetRoute?: string };
+    }> = [];
     const navigated: string[] = [];
-    let backendMode: "online" | "offline" = "online";
+    let backendMode: "online" | "service-down" | "offline" = "online";
 
     const ctl = createQuickSearchController({
       search: async (q) =>
@@ -916,7 +919,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
             ],
       getPages: () => [{ id: "acl-graph", type: "feature" }],
       onNavigate: (target) => navigated.push(target),
-      onAskAssistant: (prompt) => asked.push(prompt),
+      onAskAssistant: (prompt, meta) => asked.push({ prompt, ...(meta ? { meta } : {}) }),
       getBackendAvailable: () => backendMode,
     });
 
@@ -960,7 +963,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(ctl.getState().selectedIndex).toBe(0);
     ctl.handleKeyDown({ key: "Enter", preventDefault: prevent });
     expect(ctl.getState().open).toBe(false);
-    expect(asked).toEqual(["为什么 TP=8 开 full graph 会 OOM？"]);
+    expect(asked).toEqual([{ prompt: "为什么 TP=8 开 full graph 会 OOM？" }]);
     expect(navigated).toEqual([]);
 
     // 4. Short keyword lookup keeps exact Wiki hit at Row 0 and appends Ask Bridge cleanly
@@ -969,14 +972,49 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(ctl.getState().items[0]?.id).toBe("acl-graph");
     expect(ctl.getState().items.at(-1)?.id).toBe("action:ask-assistant");
 
-    // 5. Zero static hits promotes Ask Bridge to Row 0, and offline mode uses honest AST evidence copy
-    backendMode = "offline";
-    await ctl.setQuery("不存在的深水问题");
-    expect(ctl.getState().items).toHaveLength(1);
-    expect(ctl.getState().items[0]).toMatchObject({
+    // 5a. P2-4 ("service-down"): never promotes Ask above matched hits; labels bottom row honestly as standby
+    backendMode = "service-down";
+    await ctl.setQuery("为什么 TP=8 开 full graph 会 OOM？");
+    expect(ctl.getState().items[0]?.id).toBe("acl-graph");
+    expect(ctl.getState().items.at(-1)).toMatchObject({
       id: "action:ask-assistant",
-      summary: "打开研究副驾抽屉并定位相关 AST 源码证据",
+      typeLabel: "服务待机",
     });
+    expect(ctl.getState().items.at(-1)?.title).toContain("本地问答服务未启动");
+
+    // 5b. P2-5 ("offline"): when hits exist, bottom row jumps deterministically to top hit's AST evidence;
+    // when 0 hits exist, omits fake Ask row and renders honest static offline zero-hit notice!
+    backendMode = "offline";
+    await ctl.setQuery("为什么 TP=8 开 full graph 会 OOM？");
+    expect(ctl.getState().items[0]?.id).toBe("acl-graph");
+    const offlineEvidenceIdx = ctl.getState().items.length - 1;
+    expect(ctl.getState().items[offlineEvidenceIdx]).toMatchObject({
+      id: "action:ask-assistant",
+      typeLabel: "源码证据",
+    });
+    ctl.pickItem(offlineEvidenceIdx);
+    expect(asked.at(-1)).toEqual({
+      prompt: "为什么 TP=8 开 full graph 会 OOM？",
+      meta: { targetPageId: "acl-graph", targetRoute: "/wiki/acl-graph" },
+    });
+
+    ctl.openSearch();
+    await ctl.setQuery("不存在的深水问题");
+    expect(ctl.getState().items).toEqual([]);
+    const offlineZeroHitHtml = renderToStaticMarkup(
+      createElement(QuickSearchDialog, {
+        state: ctl.getState(),
+        isStaticOffline: true,
+        onQueryChange: () => {},
+        onScopeChange: () => {},
+        onSelectIndex: () => {},
+        onPickItem: () => {},
+        onRetry: () => {},
+        onClose: () => {},
+        onInputKeyDown: () => {},
+      }),
+    );
+    expect(offlineZeroHitHtml).toContain("纯静态离线构建");
 
     // 6. Non-article scope tabs ("knobs" / "faults" / "actions") also surface Search-to-Ask on 0-hit or conversational queries
     backendMode = "online";
@@ -1011,8 +1049,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(askRowIdx).toBeGreaterThan(0);
     ctl.pickItem(askRowIdx);
     expect(asked[0]).toBeDefined();
-    expect(asked[0]).not.toContain("sk-secret1234567890");
-    expect(asked[0]).toMatch(/REDACTED/i);
+    expect(asked[0]?.prompt).not.toContain("sk-secret1234567890");
+    expect(asked[0]?.prompt).toMatch(/REDACTED/i);
   });
 
   it("debounces rapid keystrokes, preserves instant empty reset, suppresses stale results, and keeps keyboard navigation", async () => {
@@ -1951,7 +1989,42 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
         hardwareFamily: "A3",
       });
 
-      // 8. #32-7a full-corpus gate: all 202 real wiki pages rank #1 by exact title in online QuickSearch controller
+      // 8. #32-7a full-corpus gate: all real wiki pages rank #1 by exact title in online QuickSearch controller
+      // + P3-2 atomic `{ seq, inWorkshop }` capture survives intermediate non-Shift keys during async search
+      let resolveWorkshopAsync!: (hits: Hit[]) => void;
+      const workshopNavs: Array<{ target: string; locateInWorkshop?: boolean }> = [];
+      const workshopCtl = createQuickSearchController({
+        debounceMs: 50,
+        search: () =>
+          new Promise<Hit[]>((resolve) => {
+            resolveWorkshopAsync = resolve;
+          }),
+        getPages: () => [{ id: "paged-attention", type: "concept" }],
+        onNavigate: (target, meta) =>
+          workshopNavs.push({
+            target,
+            ...(meta?.locateInWorkshop !== undefined ? { locateInWorkshop: meta.locateInWorkshop } : {}),
+          }),
+      });
+      workshopCtl.openSearch();
+      const pendingWorkshopQuery = workshopCtl.setQuery("paged-attention");
+      // Press Shift+Enter while query is still debounced, then fire a non-Shift key before search resolves:
+      workshopCtl.handleKeyDown({ key: "Enter", shiftKey: true, preventDefault: () => {} });
+      workshopCtl.handleKeyDown({ key: "Shift", shiftKey: false, preventDefault: () => {} });
+      resolveWorkshopAsync([
+        {
+          id: "paged-attention",
+          title: "PagedAttention",
+          summary: "块表寻址",
+          evidence: "C",
+          score: 100,
+          how: "exact",
+        },
+      ]);
+      await pendingWorkshopQuery;
+      expect(workshopNavs).toEqual([{ target: "paged-attention", locateInWorkshop: true }]);
+      workshopCtl.closeSearch();
+
       const { getReaderState, retrieve } = await import("../../content/wiki/index");
       const allPages = getReaderState().pages;
       expect(allPages.length).toBeGreaterThanOrEqual(202);

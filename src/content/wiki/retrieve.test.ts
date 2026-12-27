@@ -1668,4 +1668,197 @@ describe("search index fast envelope validation & named-topic substring pre-chec
     expect(hits[0]).toMatchObject({ id: "kv-cache-memory-profiling", how: "exact" });
     expect(requestedBuckets.length).toBeLessThanOrEqual(2);
   });
+
+  it("Wave 2 P2-6 / P3-1 / P3-2: strips shared namespace prefix in sameish(), boosts -tp 4 / --tp=8 / TP 算, supports 1-char CJK title fallback without unigram postings, and resolves EZ9999 / EH9999 / 507018 fault codes", async () => {
+    const wave2Idx = buildIndex([
+      {
+        id: "enable-force-eplb",
+        title: "enable_force_eplb",
+        type: "param",
+        aliases: ["--additional-config.enable_force_eplb", "additional_config.enable_force_eplb"],
+        summary: "强制开启专家负载均衡重排。",
+        chapters: ["05"],
+        evidence: "C",
+        text: "配置 additional_config 中的 enable_force_eplb。",
+      },
+      {
+        id: "tensor-layout",
+        title: "ND 与 NZ 内存排布",
+        type: "concept",
+        aliases: ["enable_nz", "VLLM_ASCEND_ENABLE_NZ"],
+        summary: "FRACTAL_NZ 分块重排。",
+        chapters: ["06"],
+        evidence: "C",
+        text: "开启 enable_nz 重排权重布局。",
+      },
+      {
+        id: "additional-config",
+        title: "--additional-config",
+        type: "param",
+        aliases: ["additional_config"],
+        summary: "昇腾附加配置 JSON 入口。",
+        chapters: ["07"],
+        evidence: "C",
+        text: "通过 --additional-config 传入图模式与调度附加选项。",
+      },
+      {
+        id: "acl-graph",
+        title: "ACLGraph 静态图捕获",
+        type: "feature",
+        aliases: ["图模式", "ACLGraph"],
+        summary: "开启静态图捕获降低下发开销。",
+        chapters: ["09"],
+        evidence: "C",
+        text: "enable graph 录图机制与 PIECEWISE 降级。",
+      },
+      {
+        id: "tensor-parallel",
+        title: "张量并行 Tensor Parallel",
+        type: "concept",
+        aliases: ["TP", "--tensor-parallel-size"],
+        summary: "单层权重按列切与按行切。",
+        chapters: ["04"],
+        evidence: "C",
+        text: "启动时指定 -tp 4 或 --tensor-parallel-size 8。",
+      },
+      {
+        id: "finegrained-tp-config",
+        title: "finegrained_tp_config",
+        type: "param",
+        aliases: ["finegrained-tp"],
+        summary: "局部子模块独立 TP 度。",
+        chapters: ["04"],
+        evidence: "C",
+        text: "覆盖局部模块 tp 配置。",
+      },
+      {
+        id: "ai-core",
+        title: "AI Core：Cube 与 Vector 计算核",
+        type: "concept",
+        aliases: ["AICore"],
+        summary: "昇腾芯片计算核心。",
+        chapters: ["06"],
+        evidence: "C",
+        text: "每个 AI Core 包含矩阵与向量单元。",
+      },
+      {
+        id: "block-table",
+        title: "块表 Block Table",
+        type: "concept",
+        aliases: ["逻辑块到物理块映射"],
+        summary: "PagedAttention 块寻址表。",
+        chapters: ["03"],
+        evidence: "C",
+        text: "把逻辑块号翻译为物理块号。",
+      },
+      {
+        id: "inference-troubleshooting",
+        title: "多卡推理排障总纲",
+        type: "concept",
+        aliases: ["首错定位"],
+        summary: "剥离次生等待定位首错 Rank。",
+        chapters: ["18"],
+        evidence: "C",
+        text: "按时间戳排查首错日志。",
+      },
+      {
+        id: "cann-hccl",
+        title: "CANN 与 HCCL 通信栈",
+        type: "concept",
+        aliases: ["HCCL"],
+        summary: "跨卡与跨机 RoCE 建链及集合通信。",
+        chapters: ["13"],
+        evidence: "C",
+        text: "排查 HCCL_IF_IP 与网卡路由。",
+      },
+      {
+        id: "ascend-runtime-and-tuning",
+        title: "Ascend Runtime 与底层调优",
+        type: "concept",
+        aliases: ["ACL Runtime"],
+        summary: "ACL 运行时流、事件与驱动排障。",
+        chapters: ["16"],
+        evidence: "C",
+        text: "ACL runtime 错误码核查。",
+      },
+    ]);
+
+    // P2-6: `--additional-config.enable_graph` must NEVER fuzzy-match `enable-force-eplb` or short `enable_nz` via shared prefix
+    const addCfgGraphHits = retrieve("--additional-config.enable_graph", wave2Idx);
+    expect(addCfgGraphHits[0]?.id).toBe("acl-graph");
+    expect(addCfgGraphHits.find((h) => h.id === "enable-force-eplb")?.how).not.toBe("fuzzy");
+    expect(addCfgGraphHits.find((h) => h.id === "tensor-layout")?.how).not.toBe("fuzzy");
+    // Real prefix typo on `enable_force_eplb` still fuzzy-matches cleanly
+    expect(retrieve("--additional-config.enable_force_epl", wave2Idx)[0]?.id).toBe("enable-force-eplb");
+    // Dotted hallucinated leaf still returns empty
+    expect(retrieve("--additional-config.quorvex", wave2Idx)).toEqual([]);
+
+    // P3-1a: `-tp 4`, `--tp=8`, and `TP 算` boost primary concept `tensor-parallel` to #1
+    for (const q of ["-tp 4", "--tp=8", "TP 算"]) {
+      expect(retrieve(q, wave2Idx)[0]?.id, q).toBe("tensor-parallel");
+    }
+
+    // P3-1b: Standalone 1-char CJK queries hit title/alias pages while `terms()` emits zero 1-char unigrams
+    expect(terms("核")).toEqual([]);
+    expect(retrieve("核", wave2Idx)[0]?.id).toBe("ai-core");
+    expect(retrieve("块", wave2Idx)[0]?.id).toBe("block-table");
+    expect(retrieve("图", wave2Idx)[0]?.id).toBe("acl-graph");
+
+    // P3-2: Shared fault signatures (`EZ9999` / `EH9999` / `507018` / `KV-PREEMPT`) resolve deterministically
+    // across both full index and cold TieredIndexSession without compound-filter pruning or history dependence
+    const faultWaveIdx = buildIndex([
+      ...wave2Idx.pages,
+      {
+        id: "inference-performance-troubleshooting",
+        title: "推理性能排障",
+        type: "concept",
+        aliases: [],
+        summary: "定位吞吐与延迟瓶颈。",
+        chapters: ["18"],
+        evidence: "C",
+        text: "观察 num_preemptions_total 持续上升与 KV 抢占重算风暴。",
+      },
+      {
+        id: "kv-cache-memory-profiling",
+        title: "KV Cache 显存预算",
+        type: "concept",
+        aliases: [],
+        summary: "冷启动第 7 步预算扣减。",
+        chapters: ["02"],
+        evidence: "C",
+        text: "KV cache 池容量与余量。",
+      },
+      {
+        id: "recompute-cpu-offload",
+        title: "重算与 CPU Offload",
+        type: "concept",
+        aliases: ["kv_preempt_hint"],
+        summary: "抢占后重算或卸载至主机内存。",
+        chapters: ["11"],
+        evidence: "C",
+        text: "当 kv 空间不足时触发 preempt。",
+      },
+    ]);
+    expect(retrieve("EZ9999", faultWaveIdx)[0]?.id).toBe("inference-troubleshooting");
+    expect(retrieve("EH9999", faultWaveIdx)[0]?.id).toBe("cann-hccl");
+    expect(retrieve("507018", faultWaveIdx)[0]?.id).toBe("acl-graph");
+    expect(
+      retrieve("KV-PREEMPT", faultWaveIdx)
+        .slice(0, 2)
+        .map((h) => h.id),
+    ).toEqual(["inference-performance-troubleshooting", "kv-cache-memory-profiling"]);
+
+    const faultRev = "e".repeat(64);
+    const faultEncoded = encodeTieredSearchIndex(faultWaveIdx, faultRev);
+    const coldSession = createTieredIndexSession({
+      expectedRevision: faultRev,
+      loadTier0: async () => JSON.parse(JSON.stringify(faultEncoded.tier0)),
+      loadShard: async (hex) => JSON.parse(JSON.stringify(faultEncoded.shards[hex])),
+    });
+    const coldPreemptHits = await coldSession.retrieve("error: KV-PREEMPT", { limit: 5 });
+    expect(coldPreemptHits.slice(0, 2).map((h) => h.id)).toEqual([
+      "inference-performance-troubleshooting",
+      "kv-cache-memory-profiling",
+    ]);
+  });
 });
