@@ -38,13 +38,15 @@
 
 ---
 
-## 六大核心模块一览
+## 六大核心模块与双主题光学系统
+
+全站六大联动模块共享统一的 **Porcelain（日间瓷白） / Basalt（夜间玄武岩）** 双主题光学令牌（参见 [`docs/DESIGN.md`](docs/DESIGN.md)），支持一键主题切换；全库 685 套矢量机制图均通过 Chromium 几何门禁与昼夜双主题（Porcelain / Basalt）对比度门禁校验。
 
 | 模块 | 路由入口 | 核心能力 |
 | --- | --- | --- |
 | **01 · 3D 算力之城与知识总目** | `/` · `/#/?section=toc` | 3D 推理城市开场、6 大地标导览、四幕两馆全书目录与 `Spine-40` 八幕顺读主线 |
-| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 203 篇源码钉点词条、685 套矢量机制图、39 张剖面插画、1,016 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景 |
-| **03 · 溪谷推理工坊** | `/#/journey` | 2.5D/正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 203 篇知识节点映射到实体院落、装置读数与并排对照实验 |
+| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 203 篇源码钉点词条、685 套矢量机制图、39 张剖面插画、1,016 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
+| **03 · 溪谷推理工坊** | `/#/journey` | HD-2D / 正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 203 篇知识节点映射到实体院落、装置读数与并排对照实验 |
 | **04 · 统一两幕推理工作台 v4** | `/#/tools` | 「01 物理部署 → 02 运行与性能」两幕工作台：逐 rank 显存账本、`Qwen3-VL` ViT + EC-Cache、PD 分离排布、步级调度回放、T4 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
 | **05 · 模型结构目录与 3D 舞台** | `/#/model?catalog=1` · `/#/model` | 43 款主流模型（40 份 HF 真实快照 + 3 组前沿异构标尺）统一层图目录、二维架构图、张量 3D 视图、Rank 物理定位，以及 `Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash` 逐层计算播放 |
 | **06 · 昇腾 5 级物理硬件透视** | `/#/hardware` | 机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe 矩阵流 vs UB/Vector 向量流），支持 Atlas A2 / A3 / 300I Duo / 950DT 与工作台 3D 装机联动 |
@@ -107,7 +109,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 ### 04 · 模型结构目录、3D 模型内部舞台与 5 级物理硬件透视
 
-- **独立模型结构目录（[`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)）与 3D 计算舞台（[`/#/model`](https://bailancaptain.github.io/infra-lab/#/model)）**：基于统一层图呈现 40 款主流开源模型的真实层号、二维架构图、张量 3D 视图与 Rank 物理归属；独立 3D 逐层计算舞台支持 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `GLM-5.3-Flash` 连续前向播放。
+- **独立模型结构目录（[`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)）与 3D 计算舞台（[`/#/model`](https://bailancaptain.github.io/infra-lab/#/model)）**：基于统一层图呈现 43 款主流模型（40 份 HF 真实快照 + 3 组前沿异构标尺）的真实层号、二维架构图、张量 3D 视图与 Rank 物理归属；独立 3D 逐层计算舞台支持 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `GLM-5.3-Flash` 连续前向播放。
 - **昇腾 5 级物理硬件钻取透视（[`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware)）**：基于 Draco 压缩（`-91%` 体积）程序化三维模型，从 **机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe vs UB/Vector）** 五级钻取，涵盖 Atlas 800T A2、Atlas 800I A3、Atlas 800 (300I Duo)、昇腾 950DT 及 NVIDIA DGX H100/B200/GB200 对照。
 
 <p align="center">
@@ -117,6 +119,85 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 <p align="center">
   <img src="docs/assets/demo-hardware.webp" alt="昇腾 5 级物理硬件钻取动态演示：Rank 0 权重切分卡、整机展开与封装晶粒 AI Core 视图" width="100%" />
 </p>
+
+---
+
+## 零克隆 AI Agent 集成（`@infra-lab/mcp` 与便携技能）
+
+无需克隆本仓库，也无需安装 React、Three.js 或 Playwright，即可在 **Claude Code**、**Codex CLI**、**Cursor** 与 **Antigravity** 中直接调用 `infra-lab` 的 203 篇源码钉点知识库与 43 款模型确定性昇腾算账引擎。
+
+### 1. 零克隆独立只读 MCP 服务（`npx -y @infra-lab/mcp`）
+
+`@infra-lab/mcp` 零第三方运行时依赖（`"dependencies": {}`），内置预合成知识快照、分片索引、英文摘要元数据（`asciiAliases` / `enSummary`）及 **7 个只读工具**（3 个知识库检索 + 4 个与前端 `/#/tools` 同源的确定性昇腾仿真工具）：
+
+| 工具名 | 类别 | 核心能力与输入输出 |
+| --- | --- | --- |
+| `wiki_search` | 知识检索 | 中/英文混合检索 203 篇词条、CLI 参数、环境变量与错误码，返回排序 ID、`asciiAliases`、`enSummary`、路径、证据等级与已核对版本 |
+| `wiki_get_page` | 知识检索 | 按规范 ID 或历史别名读取完整预合成 Markdown 词条（含 frontmatter `repo@commit:path#Lstart-Lend` 源码钉点及适用词条的活跃四版本切片） |
+| `wiki_neighbors` | 知识检索 | 返回词条双向有向因果邻接边（`builds-on` / `variant-of` / `conflicts-with` / `alternative-to`）及工程依据说明 |
+| `ascend_plan_deploy` | 昇腾仿真 | 7 级冷启动显存、KV 容量、HCCL 缓冲与 Roofline 算账，支持全量 43 款目录模型或自定义 HF `config.json`（覆盖 `a2-64g` / `a2-32g` / `a3-die64g` / `310p-24g` / `950dt-128g`） |
+| `ascend_lint_serve_cmd` | 昇腾仿真 | 静态体检单机或 PD 分离（`command` + `decodeCommand`）`vllm serve` 启动脚本，检测硬错误、静默改写、环境变量分类与生效覆盖并附带源码锚点 |
+| `ascend_reconcile_startup_log` | 昇腾仿真 | 将实机 `vllm-ascend` 启动日志与理论显存预算逐项对账（权重、非 KV 开销、可用 KV、ACLGraph 录图与 `1-u` 预留），自动脱敏凭据并支持 `targetRank` |
+| `ascend_evaluate_workbench` | 昇腾仿真 | 运行与 `/#/tools` 推理工作台同源的完整评估器：支持 `mixed` / `pd` 拓扑，输出逐 rank 显存账本、43 款目录模型的 `ascendSupport()` 四版本官方兼容矩阵（自定义 `config.json` 返回 `null`）与 `deployPackTar` 导出阻塞项 |
+
+**Claude Code（CLI 一键注册或项目级 `.mcp.json`）**：
+
+```bash
+claude mcp add infra-lab -- npx -y @infra-lab/mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "infra-lab": {
+      "command": "npx",
+      "args": ["-y", "@infra-lab/mcp"]
+    }
+  }
+}
+```
+
+**Codex CLI（CLI 一键注册）**：
+
+```bash
+codex mcp add infra-lab -- npx -y @infra-lab/mcp
+```
+
+**Cursor（`.cursor/mcp.json`） / Claude Desktop（`claude_desktop_config.json`）**：
+
+```json
+{
+  "mcpServers": {
+    "infra-lab": {
+      "command": "npx",
+      "args": ["-y", "@infra-lab/mcp"]
+    }
+  }
+}
+```
+
+> 如已克隆本地仓库并希望实时读取本地编辑中的 `wiki/` 文件，可将命令替换为 `pnpm --dir <本仓库绝对路径> -s wiki:mcp`。
+
+### 2. 一键安装便携技能与多平台插件（`llm-wiki` / `vllm-error-trace`）
+
+```bash
+# 通过 @infra-lab/mcp 内置安装器部署至 Claude Code / Codex / Cursor
+npx -y @infra-lab/mcp skills install --target claude
+npx -y @infra-lab/mcp skills install --target codex
+npx -y @infra-lab/mcp skills install --target cursor
+
+# 通过 agentskills.io / Vercel Skills CLI 安装排障与查库技能
+npx skills add BailanCaptain/infra-lab --skill vllm-error-trace
+npx skills add BailanCaptain/infra-lab --skill llm-wiki
+
+# 原生平台插件管理器一键接入
+agy plugin install https://github.com/BailanCaptain/infra-lab   # Antigravity
+# Claude Code: /plugin marketplace add BailanCaptain/infra-lab  ->  /plugin install infra-lab@infra-lab
+# Codex CLI:   codex plugin marketplace add BailanCaptain/infra-lab  ->  codex plugin add infra-lab@infra-lab
+# Cursor:      /add-plugin BailanCaptain/infra-lab
+```
+
+完整查库规矩与本地排障协议见 [`wiki/AGENTS-GUIDE.md`](wiki/AGENTS-GUIDE.md) 与便携技能 [`skills/vllm-error-trace/SKILL.md`](skills/vllm-error-trace/SKILL.md)（仓内镜像 [`.agents/skills/vllm-error-trace/SKILL.md`](.agents/skills/vllm-error-trace/SKILL.md)）。
 
 ---
 
@@ -155,16 +236,8 @@ pnpm preview
 # 命令行同源检索 203 篇知识词条与 45 篇正式参数页（249 项全量参数词典由站内 Ctrl+K 与 MCP 体检覆盖）
 pnpm -s wiki:find "ACL Graph"
 
-# 启动仓内只读 MCP 服务（3 个知识检索工具 + 4 个确定性昇腾仿真工具，覆盖全量 43 款模型与工作台引擎）
+# 启动仓内实时只读 MCP 服务（零克隆方式见上方「零克隆 AI Agent 集成」）
 pnpm wiki:mcp
-
-# 或零克隆独立启动（无需克隆仓库 / 零前端与浏览器运行时依赖）
-npx -y @infra-lab/mcp
-
-# 一键安装便携 Agent 技能（Claude Code / Codex / Cursor / Antigravity / agentskills.io）
-npx -y @infra-lab/mcp skills install --target claude   # 或 codex | cursor
-npx skills add BailanCaptain/infra-lab --skill vllm-error-trace
-agy plugin install https://github.com/BailanCaptain/infra-lab
 
 # 同时启动前端 (http://127.0.0.1:5173) 与仅本机可访问的问答/审阅服务 (127.0.0.1:8790)
 pnpm dev:all
@@ -173,8 +246,6 @@ pnpm dev:all
 pnpm lab status
 pnpm lab verify
 ```
-
-外部 Agent（Claude Code / Codex / Cursor / Antigravity）零克隆 MCP 与多平台插件/技能一键接入（`/plugin marketplace add BailanCaptain/infra-lab`、`codex plugin marketplace add BailanCaptain/infra-lab`、`/add-plugin BailanCaptain/infra-lab`、`agy plugin install`）见 [`wiki/AGENTS-GUIDE.md`](wiki/AGENTS-GUIDE.md)；本地排查 vLLM / vLLM-Ascend 报错也可使用便携技能 [`skills/vllm-error-trace/`](skills/vllm-error-trace/SKILL.md)（仓内镜像 [`.agents/skills/vllm-error-trace/`](.agents/skills/vllm-error-trace/SKILL.md)）。
 
 ---
 
@@ -219,6 +290,7 @@ pnpm wiki:gaps --check      # 扫描概念引用缺口
 pnpm build                  # 生产构建（输出至 dist/）
 pnpm wiki:svg-geometry      # Chromium 真实渲染矢量图几何校验（需先安装 Chromium 与中文字体）
 pnpm test:e2e:preview tests/preview-smoke.spec.ts  # 跨平台基于 dist/ 预览服务的快速端到端冒烟验收
+pnpm media:readme --dry-run                        # 预览 2x Retina 双主题（Porcelain / Basalt）展示媒体录制计划
 ```
 
 <details>
