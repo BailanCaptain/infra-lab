@@ -101,7 +101,7 @@ updated: '2026-12-12'
 
 先立住最核心的物理边界：**容器里装的只是用户态软件栈，真正驱动芯片的内核驱动留在宿主机上。**
 
-官方预构建镜像 `quay.io/ascend/vllm-ascend` 按硬件族提供四个标签：`v0.30.0` 对应 Atlas A2，`-a3` 对应 Atlas A3，`-310p` 对应 Atlas 300I DUO / Atlas 200I Pro，`-a5` 对应 Atlas 950DT，每类标签均提供对应的 `-openeuler` 变体，默认工作目录为 `/workspace`。这些预构建镜像统一基于 `cann:9.2.1` 底座，已内置用户态工具包 CANN、对应硬件算子包、神经网络加速库 **NNAL**（内含大模型算子库 **ATB**）、`torch_npu`、`vllm` 与 `modelscope<1.38`（若在宿主机裸机自装，官方 `v0.30.0` 发布文档配套基线为 CANN `9.2.0`、NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7` 与 `triton-ascend 3.6.0.post2`）。
+官方预构建镜像 `quay.io/ascend/vllm-ascend` 按硬件族提供四个标签：`v0.30.0` 对应 Atlas A2，`-a3` 对应 Atlas A3，`-310p` 对应 Atlas 300I DUO / Atlas 200I Pro，`-a5` 对应 Atlas 950DT，每类标签均提供对应的 `-openeuler` 变体，默认工作目录为 `/workspace`。这些预构建镜像统一基于 `cann:9.2.1` 底座，已内置用户态工具包 CANN、对应硬件算子包、神经网络加速库 **NNAL**（内含大模型算子库 **ATB**）、`torch_npu`、`vllm` 与 `modelscope<1.38`（若在宿主机裸机自装，`v0.30.0` 版本策略页与 `Dockerfile` 锁定的主基线同样为 **CANN `9.2.1`**，配套 NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7` 与 `triton-ascend 3.6.0.post2`；注意上游 `mkdocs.yml` 站点文档宏 `release_cann_version` 在 `c09d3e20` 滞留 `"9.2.0"`，以 `versioning_policy.md` 与 `Dockerfile` 的 `9.2.1` 为准）。
 
 但如果启动容器时不把宿主机的 NPU 设备节点和内核驱动动态库递进容器，容器里的框架就像握着方向盘却没接上底盘，连芯片都摸不到：
 
@@ -128,7 +128,7 @@ file: env-serve-container-mounts
 | **Atlas 200I Pro** | `v0.30.0-310p` / `v0.30.0-310p-openeuler` | 官方模板需加 `--privileged` 与 `--shm-size=10g`，除 `davinci0` / `davinci_manager` 外还需挂 `/dev/ascend_manager`、`/dev/user_config` 及宿主机 `/var/dmp_daemon`、`/var/slogd`、`/usr/local/sbin/npu-smi` 等库与配置；起服要求同 `310P` |
 | **Atlas 950DT** | `v0.30.0-a5` / `v0.30.0-a5-openeuler` | 官方模板省去 `/dev/devmm_svm`，额外挂载 `/usr/local/Ascend/driver/tools/hccn_tool`，并使用 `--net=host` |
 
-以 **Atlas A3** 挂载一张物理卡（成对挂入 `davinci0` 与 `davinci1`）并挂载本地缓存目录为例，标准启动容器与两步入站验活命令如下：
+以 **Atlas A3** 挂载两张物理卡（成对挂入 `davinci0..3`，覆盖后文单卡清单 A 与四逻辑卡清单 B `TP=4`）并挂载本地缓存目录为例，标准启动容器与两步入站验活命令如下（仅跑单卡清单 A 时保留 `davinci0` + `davinci1` 即可）：
 
 ```bash
 export IMAGE=quay.io/ascend/vllm-ascend:v0.30.0-a3
@@ -140,6 +140,8 @@ docker run --rm -it \
     --shm-size=16g \
     --device /dev/davinci0 \
     --device /dev/davinci1 \
+    --device /dev/davinci2 \
+    --device /dev/davinci3 \
     --device /dev/davinci_manager \
     --device /dev/devmm_svm \
     --device /dev/hisi_hdc \
@@ -351,6 +353,6 @@ curl --fail http://localhost:8000/v1/chat/completions \
 
 本页正文以 `v0.30.0`（`vllm-ascend@c09d3e20` + `vllm@ced6857a`）为默认主基线，`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进差异见上方版本切片：
 
-- **官方镜像、五类卡型挂载、裸机脚本、发布基线与 `310P`/跨机约束**：四大硬件族镜像标签与 Ubuntu/openEuler 变体见 `prebuilt_image.inc.md`[S1]；Atlas A2、Atlas A3 双裸片成对挂载、Atlas 200I Pro 特权与附加节点及 Atlas 950DT `--net=host` + `hccn_tool` 模板见各自 quick-start 文档[S2][S3][S4][S5]；裸机依次执行 `ascend-toolkit/set_env.sh` 与 `nnal/atb/set_env.sh` 见 `existing_cann_environment.inc.md`[S6]；`310P` 必选 `--dtype float16`、限制捕获尺寸、关 `enable_npugraph_ex` 与 `kill -2` 优雅停服见 `qwen3-0.6b-310p.inc.md`[S7]；`6` 项已退役环境变量收口至 `--additional-config` 见 `additional_config.md`[S8]；跨机 RoCE MoE 禁止 `PP > 1` 与 `DP > 1` 同开见 `pipeline_parallel.md`[S9]；`v0.30.0` 裸机发布配套版本（CANN `9.2.0`、NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7`、`triton-ascend 3.6.0.post2`）见 `mkdocs.yml`[S10]。
+- **官方镜像、五类卡型挂载、裸机脚本、发布基线与 `310P`/跨机约束**：四大硬件族镜像标签与 Ubuntu/openEuler 变体见 `prebuilt_image.inc.md`[S1]；Atlas A2、Atlas A3 双裸片成对挂载、Atlas 200I Pro 特权与附加节点及 Atlas 950DT `--net=host` + `hccn_tool` 模板见各自 quick-start 文档[S2][S3][S4][S5]；裸机依次执行 `ascend-toolkit/set_env.sh` 与 `nnal/atb/set_env.sh` 见 `existing_cann_environment.inc.md`[S6]；`310P` 必选 `--dtype float16`、限制捕获尺寸、关 `enable_npugraph_ex` 与 `kill -2` 优雅停服见 `qwen3-0.6b-310p.inc.md`[S7]；`6` 项已退役环境变量收口至 `--additional-config` 见 `additional_config.md`[S8]；跨机 RoCE MoE 禁止 `PP > 1` 与 `DP > 1` 同开见 `pipeline_parallel.md`[S9]；`v0.30.0` 配套 `Dockerfile` 锁定 CANN `9.2.1`，`mkdocs.yml` 锁定 NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7`、`triton-ascend 3.6.0.post2`（其宏 `release_cann_version` 滞留 `"9.2.0"`，以 `versioning_policy.md` 与 `Dockerfile` `9.2.1` 为准）见 `mkdocs.yml`[S10]。
 - **容器默认变量、插件 14 项表、分配器注入与 HCCL 读取点（`vllm-ascend@c09d3e20`）**：`Dockerfile` 固化 `cann:9.2.1`、`modelscope<1.38`、`TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`[C11]；`vllm_ascend/envs.py` 定义 `v0.30.0` 全部 `14` 项变量（`8` 编译期 + `6` 运行期）[C12]；`platform.py` 模块导入期设 `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`、`VLLM_USE_BREAKABLE_CUDAGRAPH=0` 与 `device_control_env_var = "ASCEND_RT_VISIBLE_DEVICES"`[C13]，`check_and_update_config()` 第 5 步初始化配置、第 10 步调用 `_set_pytorch_npu_alloc_env()` 在非睡眠模式注入 `expandable_segments:True`，并对 `FULL_AND_PIECEWISE` 关闭 `npugraph_ex`[C14]；`ascend_config.py` 包含 `AscendCompilationConfig`、第 5 步 `rl_config.apply()` 剥离逻辑、`weight_nz_mode`（默认 `1`）及 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 的 `os.getenv` 回退[C15]；`utils.py` 中 `vllm_version_is()` 读取 `VLLM_VERSION` 并剥离 `+empty`[C16]；MC2 C++ tiling 读取 `HCCL_BUFFSIZE`（默认 `200` MB）[C17]，`device_op.py` 读取 `HCCL_OP_EXPANSION_MODE` 切 `"ccu"`[C18]，`kv_transfer/utils/utils.py` 读取 `HCCL_RDMA_TIMEOUT`、`HCCL_RDMA_RETRY_CNT` 与 `ASCEND_TRANSFER_TIMEOUT`[C19]。
 - **上游框架变量、启动参数、健康探针与 910B3 真机证据（`vllm@ced6857a` + 实测快照）**：`vllm/envs.py` 定义 `VLLM_HOST_IP`、`VLLM_PORT`（防 K8s URI `ValueError`）、`VLLM_USE_MODELSCOPE` 与 `VLLM_WORKER_MULTIPROC_METHOD`[C20]；`config/cache.py` 与 `config/model.py` 定义 `gpu_memory_utilization`、`max_model_len` 与 `served_model_name`[C26][C27]；`health.py` 实现 `/health` 存活返回 `200`、`EngineDeadError` 返回 `503`[C21]，`chat_completion/api_router.py` 提供 `create_chat_completion` 端到端对话探针入口[C28]；`Ascend 910B3` `60.96 GiB` 显存基数、`u=0.85/0.88` 安全余量（`Qwen3-0.6B` `u=0.90` 捕获 OOM → `0.82` 成功）及 `VLLM_LOGGING_LEVEL=DEBUG` 单样本 `TTFT` `+39.48%`（`139.07 → 193.98 ms`）来自绑定实测快照[M22]。两仓零读取的 `45+` 项 `HCCL_*`/`ASCEND_*` 变量在无对应版本 CANN 官方手册佐证前保持 `unknown` 待核[I]。

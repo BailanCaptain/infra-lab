@@ -119,7 +119,7 @@ file: platform-check-order
 | **KVPP 与稀疏融合注意力（SFA）副本索引器** | `KVPP > 1` 交给专属校验器核对；非独立草稿且启用 SFA 副本索引器时，要求 $\text{DCP} \in \{\text{PCP},\; \text{TP} \times \text{PCP}\}$ | 抛校验错误或 `AssertionError` |
 
 3. **第三段 · 识别量化与守住 8 位浮点（FP8）门禁**：自动识别模型目录下的量化方法并校验极低比特向量量化（TurboQuant）；紧接着把住一道硬门槛——只要你把 KV 缓存或索引器 KV 精度设为 `fp8`，平台立刻核查当前芯片档案是否支持 `FP8_ATTENTION`。只有具备原生 FP8 注意力能力的 **Ascend 950（A5）** 能过关，在 `A2 / A3 / 310P` 上当场报错，绝不让你启动到一半再爆算子不支持。
-4. **第四段 · 清理 GPU 专属开关、建立昇腾配置并核对分离角色**：先校验[专家负载均衡（EPLB）](eplb.md)，再把一批只在 NVIDIA GPU 或 AMD ROCm 上才存在的开关打告警并重置回安全值——包括级联注意力、CPU KV 空间字节数、KV 缩放重算、多模态编码器后端、英伟达性能标记（NVIDIA NVTX）追踪、ROCm 分段预填充以及投机草稿单独指定量化（昇腾草稿统一继承主模型量化）。清完场后构造进程单例 [AscendConfig](ascend-config-system.md)，校验 DeepSeek V4 张量并行与细粒度 TP 所需的抢占卸载连接器，再核对 [PD 分离（预填充与解码分离）](pd-disaggregation.md) 角色红线：
+4. **第四段 · 清理 GPU 专属开关、建立昇腾配置并核对分离角色**：先校验[专家负载均衡（EPLB）](eplb.md)，再把一批只在 NVIDIA GPU 或 AMD ROCm 上才存在的开关打告警并重置回安全值——包括级联注意力、CPU KV 空间字节数、KV 缩放重算、多模态编码器后端、英伟达性能标记（NVIDIA NVTX）追踪、ROCm 分段预填充以及投机草稿单独指定量化（昇腾草稿统一继承主模型量化）。（注意这些早期 `platform.py` 钩子运行在完整 `AscendConfig` 构造与 Worker 补丁激活之前，只能基于上游 `VllmConfig` 与硬件档案决策。）清完场后构造进程单例 [AscendConfig](ascend-config-system.md)，校验 DeepSeek V4 张量并行与细粒度 TP 所需的抢占卸载连接器，再核对 [PD 分离（预填充与解码分离）](pd-disaggregation.md) 角色红线：
 
 | 开关或调度策略 | 允许部署的节点角色与前提 | 违反后的实际行为 |
 |---|---|---|
@@ -168,7 +168,7 @@ file: npu-platform-fig-override-cascade
 
 把这条链条串起来，三个最容易混淆的概念就能彻底拆开：
 - **启动早期拒答显存，不等于卡上没显存。** 真正的可用显存是在 Worker 拉起卡、加载完权重之后，通过前向试跑扣减算出来的（详见[显存探测与容量核算](kv-cache-memory-profiling.md)）。
-- **落入 `2048` 档，不等于“昇腾默认每步只能算 2048 个词元”。** `2048` 只是在线 API 服务落入小档后的起点，后面还会经过四步加减；只要你在命令行显式传了 `--max-num-batched-tokens 8192`，你的数字就会穿过闸门 A 原样生效。
+- **落入 `2048` 档，不等于“昇腾默认每步只能算 2048 个词元”。** `2048` 只是在线 API 服务落入小档后的起点，后面还会经过四步加减；只要你在命令行显式传了 `--max-num-batched-tokens 8192`，常规场景下你的数字就会穿过闸门 A 原样生效——唯一例外是同时开启序列并行（SP）与预填充上下文并行（`PCP > 1`）时，`ascend_config.py` 会将显式值向上取整到 `TP × PCP` 的整数倍（例如 `TP=4, PCP=2` 下 `8193` 会被圆整为 `8200`）。
 - **调度预算，不等于缓存块大小。** 前者管“这一步模型一次吞多少词元”，后者管“KV 缓存在显存里按多大一页切块管理”（五种块大小辨析见[缓存规格](kv-cache-spec.md)）。
 
 
@@ -201,7 +201,7 @@ file: npu-platform-fig-override-cascade
 
 | 常见现象或报错特征 | 真实根因与版本边界（`v0.30.0` 主基线） | 排查顺序与建议动作 |
 |---|---|---|
-| **在线服务默认单步预算跌到 `2048`** | `EngineArgs` 解析默认参数早于 `torch.npu` 初始化，`get_device_total_memory` 守卫拒答，上游按 `0` 字节落入在线小档起点 `2048` | 生产环境显式传入 `--max-num-batched-tokens`（显式值直接穿透闸门保留原值） |
+| **在线服务默认单步预算跌到 `2048`** | `EngineArgs` 解析默认参数早于 `torch.npu` 初始化，`get_device_total_memory` 守卫拒答，上游按 `0` 字节落入在线小档起点 `2048` | 生产环境显式传入 `--max-num-batched-tokens`（常规场景穿透闸门保留原值；开 SP + `PCP > 1` 时会向上圆整到 `TP × PCP` 倍数） |
 | **`PCP (Prefill Context Parallelism) is not supported`** | `v0.30.0` 默认一代运行器（MRV1）下只要 `PCP > 1` 即直接拒绝（即使 `DP = 1` 也不放行） | 显式设置 `VLLM_USE_V2_MODEL_RUNNER=1` 切到二代运行器，或升级 `v0.32.0rc+` 默认 MRV2 |
 | **`Invalid draft model parallel config for speculative decoding`** | 独立非 MLA 草稿模型在 `DCP > 1` 且 `PCP = 1` 时，未满足草稿 `TP > KV 头数`、$\text{DCP} \le \lfloor \text{草稿 TP} / \text{KV 头数} \rfloor$ 或每 KV 头对应的 Q 头数能被 `DCP` 整除 | 核对草稿模型头数与并行切分（MLA 草稿直接放行，动态候选数先于此被拒） |
 | **开启 `--kv-cache-dtype fp8` 启动即报错** | 平台核对硬件档案的 `FP8_ATTENTION` 能力，仅 **Ascend 950（A5）** 放行；`v0.32.0rc+` 还会按后端 `supported_kv_cache_dtypes` 强校验 | 在 `A2 / A3 / 310P` 上使用芯片支持的缓存精度，勿直接套用 A5 的 FP8 配置 |

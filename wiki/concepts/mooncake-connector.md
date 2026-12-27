@@ -172,7 +172,7 @@ file: mooncake-connector-fig-reshard-and-selector
 file: mooncake-layerwise
 ```
 
-以 `3` 层模型、每层计算 `1` 单位、传输 `0.5` 单位的理想流水线为例，整批拉（V1）三层到齐耗时 $3 \times 1 + 3 \times 0.5 = \mathbf{4.5}$ 单位，逐层推仅需 $3 \times 1 + 0.5 = \mathbf{3.5}$ 单位，理想隐藏前两层共 $T_{\text{saved}} = (3 - 1) \times 0.5 = \mathbf{1}$ 单位等待。代价是代理须先找 D 借块再找 P 开算，且 P 每层都要等计算流事件完成后才提交网络写。
+以 `3` 层模型、每层计算 `1` 单位、传输 `0.5` 单位的理想流水线为例，整批拉（V1）三层到齐耗时 $3 \times 1 + 3 \times 0.5 = \mathbf{4.5}$ 单位，逐层推仅需 $3 \times 1 + 0.5 = \mathbf{3.5}$ 单位，理想隐藏前两层共 $T_{\text{saved}} = (3 - 1) \times 0.5 = \mathbf{1}$ 单位等待。代价是必须改配 **D-first 逐层代理**（`load_balance_proxy_layerwise_server_example.py`，代理先发 D 并设置 `do_remote_prefill = true`，让 D 先借好目的块再反调 P 开算；若在 P-first 普通代理上仅替换连接器名会导致逐层推送失效），且 P 每层都要等计算流事件完成后才提交网络写。
 
 ## KV 池里也用 Mooncake：按名字存取，不和某个对端配对
 
@@ -231,7 +231,7 @@ file: pd-fig-910b3-short-prompt-and-eager-trap
 
 ## 开箱启动配方（单机 1P1D 示例）
 
-以下给出 `v0.30.0` 下在单机两张昇腾卡上起 `1P1D`（`Qwen3-8B`、`MooncakeConnectorV1`）的最小复制即跑命令。P 与 D 须分配独立卡号、服务端口与握手基址 `kv_port`；长序列或高并发可按需调大 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（旧版曾名 `VLLM_MOONCAKE_CONNECTOR_TIMEOUT`），但调大后若 D 节点意外宕机，P 端孤立源块也会延迟更久才释放。
+以下给出 `v0.30.0` 下在单机两张昇腾卡上起 `1P1D`（`Qwen3-8B`、`TP=1`、`MooncakeConnectorV1`）的最小复制即跑命令（注意此处为双卡最小可跑 `TP=1` 配方，上述 `262`-tok 示例单卡传输量为 `54 MiB/rank`，而非上节 `2P2D` `TP=2` 实测下的 `27 MiB/rank`）。P 与 D 须分配独立卡号、服务端口与握手基址 `kv_port`；长序列或高并发可按需调大 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（旧版曾名 `VLLM_MOONCAKE_CONNECTOR_TIMEOUT`），但调大后若 D 节点意外宕机，P 端孤立源块也会延迟更久才释放。
 
 **1. 启动 Prefill 实例（卡 0，`kv_role: kv_producer`）**
 
@@ -265,17 +265,17 @@ vllm serve /path/to/Qwen3-8B \
   --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer","kv_port":"30100","kv_connector_extra_config":{"prefill":{"dp_size":1,"tp_size":1},"decode":{"dp_size":1,"tp_size":1}}}'
 ```
 
-- **为什么这样配**：同机两实例必须错开 `ASCEND_RT_VISIBLE_DEVICES`、`--port` 与 `kv_port`（`30000` vs `30100`）；`--gpu-memory-utilization 0.85` 留足录图与 ADXL 注册余量（`910B3` 实测 `0.90` 在录图期易 OOM）；`kv_role` 严禁写 `kv_both`；如需切 V2 或逐层推，将 `kv_connector` 替换为 `MooncakeConnectorV2` / `MooncakeLayerwiseConnector` / `MooncakeD2RHConnectorV1`（注意：**GQA 模型如 `Qwen3-8B` 切 `MooncakeConnectorV2` 时，必须在 P/D 双端一致导出 `export VLLM_KV_CACHE_LAYOUT=LBHNC` 或 `HND`** 以避开默认非连续视图报错，且单机多实例同样须显式错开 `kv_port`——省略时 V2 默认都落回 `14579`，不会随 `--port` 自动偏移；升级至 `v0.34.0+` 使用 V2 时另须在 P/D 两侧配一致的 `kv_lease_duration`），再由前端代理把请求先发 `13700` 再转 `13701`（代理机制与版本差异见文末「对照源码 · [版本差异](#版本差异)」与[PD 分离](pd-disaggregation.md)）。
+- **为什么这样配**：同机两实例必须错开 `ASCEND_RT_VISIBLE_DEVICES`、`--port` 与 `kv_port`（`30000` vs `30100`）；`--gpu-memory-utilization 0.85` 留足录图与 ADXL 注册余量（`910B3` 实测 `0.90` 在录图期易 OOM）；`kv_role` 严禁写 `kv_both`。如需切其他连接器，将 `kv_connector` 替换为 `MooncakeConnectorV2` / `MooncakeLayerwiseConnector` / `MooncakeD2RHConnectorV1`，并按连接器协议匹配前端代理调用顺序：
+  - **P-first 连接器（`MooncakeConnectorV1` / `MooncakeConnectorV2` / `MooncakeD2RHConnectorV1`）**：由常规前端代理把请求先发 `13700`（P）再转 `13701`（D）；其中 **GQA 模型如 `Qwen3-8B` 切 `MooncakeConnectorV2` 时，必须在 P/D 双端一致导出 `export VLLM_KV_CACHE_LAYOUT=LBHNC` 或 `HND`** 以避开默认非连续视图报错，且单机多实例同样须显式错开 `kv_port`（省略时 V2 默认均落回 `14579`，不会随 `--port` 自动偏移；升级至 `v0.34.0+` 使用 V2 时另须在 P/D 两侧配一致的 `kv_lease_duration`）。
+  - **D-first 逐层连接器（`MooncakeLayerwiseConnector`）**：不能只改连接器名，也不走先发 `13700` 再转 `13701` 的常规代理；必须同步改用逐层代理 `load_balance_proxy_layerwise_server_example.py`，把请求先发 `13701`（D）预留块槽，再由 D 带 `do_remote_prefill=true` 触发 `13700`（P）逐层回推（代理机制与版本差异见文末「对照源码 · [版本差异](#版本差异)」与[PD 分离](pd-disaggregation.md)）。
 
 ## 一次交接什么时候才算完成
 
-`register_memory` 只授权对端访问一段显存。一次请求可按层、缓存份数和连续块段拆成多段批量提交，上例 `Qwen3-8B` 的 3 块对应 216 段。逐层推送能让前 $L-1$ 层传输与计算重叠，D 仍须等最后一层写完并确认成功才能计算。
-
-P 侧保留源块的请求已离开运行队列，即使池快满也不能靠抢占回收这些块。要查 D 的回报和超时释放记录。
+启动期 `register_kv_caches()`（底层调用传输引擎的 `register_memory`）只授权对端访问本地注册过的显存区间，本身并不发起数据搬运；请求到来后，一次交接按层、缓存份数和连续块段拆成多段批量提交（如上节 `TP=2` 下 `Qwen3-8B` 3 块对应 216 段），逐层推则须等最后一层写完并回调确认，D 才放行解码。P 侧延迟归还源块的请求已移出运行队列，池满时调度器无法抢占回收，排查押块需看 D 回报与超时回收日志。
 
 ## 怎样排查跨实例交接失败
 
-若模型带递推状态组，V1 也能处理。改用 `MooncakeHybridConnector` 时需额外确认两端 TP 相等。
+若模型带递推状态组，V1 也能处理。昇腾同时保留了混合连接器 `MooncakeHybridConnector`（面向同时衔接多种 KV/传输路径的兼容入口），改用它时须额外确认 P/D 两端 TP 相等；旧版迁移或双端版本混跑时也须确认两端的连接器类名与协议字段一致。
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |

@@ -213,9 +213,9 @@ file: kv-cache-cpu-offload-fig-host-swap
 | --- | --- | --- |
 | **本页（KV cache CPU offload）** | 本机 CPU DRAM（及可选本地次级存储）；算满前缀段即异步备份 | 整段挂起搬回、服务本实例内任意同前缀请求；不跨节点共享 |
 | **[逐层搬入卸载](kv-cache-layerwise-offload.md)** | 逐层异步拉取命中 KV，用第 $L$ 层前向掩盖第 $L+1$ 层搬入 | 解决整趟搬回挂起等待过长的问题，以逐层流水替代整段等待 |
-| **[稀疏 KV 卸载](kv-cache-sparse-offload.md)** | 长上下文 Decode 期按索引只把高频稀疏历史块搬回 NPU | 服务超长单请求解码而非公共前缀复用，关注按需选块搬运 |
+| **[稀疏 KV 卸载](kv-cache-sparse-offload.md)** | 长上下文 Decode 期按索引每步按需拉回热槽缺失的 `top-k` 行 | 服务超长单请求解码而非公共前缀复用，关注按行选槽补搬 |
 | **[抢占 CPU 卸载](recompute-cpu-offload.md)（`PreemptOffloadConnector`）** | 本机 CPU DRAM；仅在请求被显存挤出抢占的瞬间暂存该条请求 | 专供单请求抢占恢复，不按内容哈希向其他同前缀请求共享 |
-| **[LMCache](lmcache.md) / [UCM](ucm.md)** | 跨实例共享的外部二级缓存服务（`--kv-offloading-backend lmcache` 或独立池） | 突破单机内存与多副本孤岛，代价是引入跨进程/跨节点网络传输与独立集群运维 |
+| **[LMCache](lmcache.md) / [UCM](ucm.md)** | 外部二级缓存（支持单机本地 DRAM/NVMe 分级，也可扩展为跨实例/跨节点共享池，`--kv-offloading-backend lmcache` 或独立连接器） | 单机可作为多级卸载替代，跨机可突破多副本孤岛；代价是引入外部组件部署与跨节点网络/运维开销 |
 
 ## 开箱启动配方与核验要点
 

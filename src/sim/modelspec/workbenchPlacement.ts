@@ -739,7 +739,9 @@ function buildKvAdmissionForPool(params: {
   const stage = resolveStageForPool(plan);
   const maxModelLen = plan.inputSummary.maxModelLen;
   const requiredForMax =
-    stage?.blocksPerMaxSeq ?? (stage ? blocksAtLength(stage.layout, maxModelLen) : q2.blocksPerMaxSeq);
+    q2.blocksPerMaxSeq > 0
+      ? q2.blocksPerMaxSeq
+      : (stage?.blocksPerMaxSeq ?? (stage ? blocksAtLength(stage.layout, maxModelLen) : 0));
   const usablePoint = q2.usableBlocksPoint;
   const usableRange: readonly [number, number] = Object.freeze([
     q2.usableBlocksRange[0],

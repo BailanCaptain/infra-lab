@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  四版本窗口内 NPUPlatform 始终保持外部硬件插件（OOT / npu）身份、HardwareProfile 自动选 Worker 与守卫式总显存查询；核心演进在于上游 Platform 基类由 84 方法持续扩至 95 方法，v0.32.0rc 起昇腾为注意力后端补上 kv_cache_dtype 校核并在配置入口同步 MRV2 参数，v0.34.0 起彻底收敛至统一模型运行器校验并将外部插件探测异常由 debug 升级为 warning。
+  四版本窗口内 NPUPlatform 始终保持外部硬件插件（OOT / npu）身份、HardwareProfile 自动选 Worker 与守卫式总显存查询；核心演进在于上游 Platform 基类由 84 方法持续扩至 main 的 101 方法，v0.32.0rc 起昇腾为注意力后端补上 kv_cache_dtype 校核并在配置入口同步 MRV2 参数，v0.34.0 起彻底收敛至统一模型运行器校验并将外部插件探测异常由 debug 升级为 warning。
 matrix:
   - aspect: 上游 Platform 类体方法数与引用规模
     cells:
       releases/v0.30.0: "基类 84 个方法（`interface.py#L134-L1337`）；`vllm/` 下 `current_platform.` 引用 1,498 行 / 496 文件"
       releases/v0.32.0rc: "基类扩至 89 个方法；引用 1,634 行 / 536 文件 [C1]"
       releases/v0.34.0: "基类扩至 93 个方法；引用 1,918 行 / 645 文件 [C5]"
-      main: "基类扩至 95 个方法；引用 1,976 行 / 654 文件 [C7]"
+      main: "基类扩至 101 个方法；引用 2,154 行 / 714 文件 [C7]"
   - aspect: 当前平台仲裁与探测异常日志级别
     cells:
       releases/v0.30.0: "支持 `VLLM_TARGET_DEVICE=\"cpu\"` 直通（含 `ZenCpuPlatform`）；内置与外部插件探测异常均记 `debug`"
@@ -57,8 +57,8 @@ sources:
   - "vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L292"
   - "vllm@62d4bc3c:vllm/platforms/interface.py#L137-L1526"
   - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2995-L3035"
-  - "vllm@c410543d:vllm/platforms/interface.py#L137-L1574"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L398-L460"
+  - "vllm@65ada0c4:vllm/platforms/interface.py#L137-L1574"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L398-L460"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

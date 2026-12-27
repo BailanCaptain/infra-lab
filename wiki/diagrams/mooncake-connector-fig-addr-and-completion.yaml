@@ -12,5 +12,5 @@ pins:
     symbols: [_transfer_kv_cache_all_groups, batch_transfer_sync_read]
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L730-L746
     symbols: [finished_recving, failed_recving]
-  - source: vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L73-L98
+  - source: vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L73-L98
     symbols: [DEFAULT_KV_LEASE_DURATION, kv_lease_duration]

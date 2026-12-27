@@ -550,8 +550,12 @@ export function computeWeightsPerRank(params: {
       const baseRoutedParams = baseLocalExperts * perExpertParams;
       const eplbRedundantParams = redundantLocalExperts * perExpertParams;
       const routedParams = baseRoutedParams + eplbRedundantParams;
-      // Redundant copies add resident HBM + scale + NZ, not per-token active FLOPs/reads (router still selects topK logical experts)
-      const activeLocalExperts = Math.min(baseLocalExperts, m.topK);
+      // Redundant copies add resident HBM + scale + NZ, not per-token active FLOPs/reads (router still selects topK logical experts).
+      // Under EP, each rank owns baseLocalExperts = ceil(E / epWorldSize) unsharded experts, so a single token touches
+      // topK / epWorldSize expected local experts on one rank (matching non-EP TP*DP*PCP expert slicing per token).
+      const activeLocalExperts = enableEp
+        ? Math.min(baseLocalExperts, m.topK / Math.max(1, epWorldSize))
+        : Math.min(baseLocalExperts, m.topK);
       const activeRoutedParams = activeLocalExperts * perExpertParams;
 
       const addRoutedSlice = (

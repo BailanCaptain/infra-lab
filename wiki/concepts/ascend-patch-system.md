@@ -130,7 +130,7 @@ file: ascend-patch-system-fig-lifecycle
 
 | 注入入口 | 触发进程 | 为什么必须在这一刻打 |
 |---|---|---|
-| **平台准备钩子** `NPUPlatform.pre_register_and_update` | API 前端、`--headless` 无前端启动器、离线脚本 | 解析命令行参数与构建配置前第一时间执行 `adapt_patch(is_global_patch=True)`，赶在配置校验和调度器导入前换掉符号 |
+| **平台准备钩子** `NPUPlatform.pre_register_and_update` | API 前端、`--headless` 无前端启动器、离线脚本 | 解析命令行参数与构建配置前第一时间执行 `adapt_patch(is_global_patch=True)`，赶在 `AscendConfig` 构造、配置校验和调度器导入前换掉符号（也因此早期 `platform.py` 钩子执行时尚无完整 `AscendConfig` 实例可用） |
 | **三个通用插件入口**（连接器、模型加载器、服务采集） | API 前端、每个 EngineCore、每个 Worker | 子进程启动不走命令行解析，靠这三个入口首行调用 `_ensure_global_patch()` 帮 EngineCore 补齐全局补丁[^doc-lag]（模型入口不调，见[平台注册页](platform-plugin-registration.md#三个通用入口先补一次全局补丁)） |
 | **Worker 构造开头** `NPUWorker.__init__` | 每个 Worker 进程（单卡 `uni` 时在 EngineCore 内） | 检查完编译告警后立刻调 `adapt_patch()` 换掉通信组、图尺寸和运行器补丁，紧接着再注册 `CustomOp`、建 `AscendConfig` 并调基类 |
 | **目录外按需延迟入口** | 配置校验进程、EngineCore 子进程入口、Worker 运行器 | 只在特定功能开启时才动手：如 `v0.30.0` 下的 `profiling_chunk`（预填充分块探针）和 `EAGLE-3`（特征层投机解码轻量草稿头）叠加流水线并行（`PP > 1`）补丁 |
@@ -168,8 +168,8 @@ file: ascend-patch-system-fig-lifecycle
 | 关卡与分流类型 | 典型代表 | 为什么没走昇腾新逻辑 |
 |---|---|---|
 | **第②关未导入** | `patch_mamba_config_310`、`patch_idex_310`、`patch_triton`（只看 `HAS_TRITON`）、EPLB 执行器补丁 | `HardwareProfile` 能力表识别当前为 A2 而非 310P、Triton（基于 Python 编写芯片自定义核的即时编译器，`HAS_TRITON`）不可用，或未设 `DYNAMIC_EPLB` / `EXPERT_MAP_RECORD` 环境变量，入口直接跳过 |
-| **第③关导入但不替换** | `patch/platform/patch_distributed`、`patch_pp_mtp`（`PP=1` 时） | 模块被导入执行，但内部判断当前卡型为 A2 或单流水线段，直接早退不改上游符号 |
-| **第④关开关关闭回退父类** | `BalanceScheduler`（均衡调度）、`patch_kv_cache_coordinator` | 符号虽已换成昇腾类，但方法首行检查均衡开关为关后直接转调上游父类 `super()`（见 [Balance Scheduling](balance-scheduling.md)） |
+| **第③关导入但不替换** | `patch/platform/patch_distributed` | 模块被导入执行，但内部判断当前卡型为 A2 或不满足替换前提，直接早退不改上游符号 |
+| **第④关开关关闭或条件不满足时回退原实现** | `BalanceScheduler`（均衡调度）、`patch_pp_mtp`（`PP=1` 时）、`patch_kv_cache_coordinator` | 符号虽已替换，但在调用期按条件回退原路径：`BalanceScheduler` 检查均衡开关为关后转调父类 `super()`（见 [Balance Scheduling](balance-scheduling.md)）；`patch_pp_mtp` 替换符号后在调用期遇到 `PP=1` 回退原逻辑；`patch_kv_cache_coordinator` 核对缓存组数与配置后经保存的 `_orig_*` 原函数委托回退 |
 | **第④关被子类绕过或未触发** | 上游拒绝采样函数、特定模型对齐切分 | 昇腾运行器直接实例化自有子类 `AscendRejectionSampler`，或当前模型没开对齐分块模式，压根不走被换掉的上游调用点 |
 
 如果是跨双机 16 卡的复杂异构模型，哪些进程各自装了哪几组补丁需要逐进程清点——历史双机 19 进程 Patch 装载清单与 `db701c1f` 目录计数已完整归档在 [GLM-5.3-Flash 分册六：冷启动插件接线与 19 进程 Patch 装载清单](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。

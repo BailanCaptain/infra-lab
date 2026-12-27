@@ -56,7 +56,7 @@ const QWEN3_8B_TP_SPECS: Record<MemProfTpSize, TpProfileSpec> = {
     nonTorchGiB: 1.05,
     blockMiB: 2.25,
     graphGiB: 3.21,
-    hcclCanvasLabel: "八卡池涨推高录图至 3.21G",
+    hcclCanvasLabel: "八卡通信组增量已含在 1.05G 内",
   },
 };
 
@@ -335,7 +335,7 @@ export function MemProfWaterfallInteractive({
   const takeawayBadge = state.isCaptureOomRisk
     ? "低于估算图显存（OOM 风险）"
     : state.isBelowRecommendMargin
-      ? "低于 150MB 建议余量（风险预警）"
+      ? "低于 150 MiB 建议余量（风险预警）"
       : "七级账本安全闭合";
   const takeawayTone = state.isCaptureOomRisk ? "danger" : state.isBelowRecommendMargin ? "warn" : "default";
 
@@ -408,7 +408,7 @@ export function MemProfWaterfallInteractive({
               style={eduBtnStyle(isSafePreset, "teal")}
               onClick={() => applyU(0.9)}
             >
-              生产推荐 0.90
+              纸面推荐 0.90（910B3 常用 0.85）
             </button>
             <button
               type="button"
@@ -504,7 +504,7 @@ export function MemProfWaterfallInteractive({
               strokeWidth={state.isCaptureOomRisk ? "1.6" : "1.3"}
             />
             <text x="22" y="28" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-              ① 64 GiB 预算内扣减瀑布 · 可拖拽 u 切割尺
+              ① 64 GiB 纸面瀑布（启动前 0 占用）· 拖拽 u
             </text>
             <text x="462" y="28" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-accent)">
               {`u=${state.utilization.toFixed(2)} (${state.budgetGiB.toFixed(2)}G)`}
@@ -963,7 +963,9 @@ export function MemProfWaterfallInteractive({
         <div className="wiki-edu-dual-grid">
           <div className="wiki-edu-panel">
             <div className="wiki-edu-panel-head">
-              <span className="wiki-edu-panel-title">① 预算内扣减（禁重扣通信池）</span>
+              <span className="wiki-edu-panel-title">
+                ① 预算内扣减（禁重扣通信池 · 假设启动前 0 杂进程占用）
+              </span>
               <span className="wiki-edu-badge is-mid">共享通信域去重</span>
             </div>
             <div className="wiki-edu-metrics">
@@ -1006,7 +1008,7 @@ export function MemProfWaterfallInteractive({
                   style={eduBtnStyle(false)}
                   onClick={() => applyU(0.9)}
                 >
-                  🔧 一键回调生产推荐水位 u = 0.90
+                  🔧 一键回调纸面推荐 u = 0.90（910B3 常用 0.85）
                 </button>
               )}
             </div>

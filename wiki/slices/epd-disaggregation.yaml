@@ -29,8 +29,8 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/__init__.py#L1-L40"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L1-L38"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L2430-L2448"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/async_store_get.py#L30-L60"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L1050-L1068"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/async_store_get.py#L30-L60"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1050-L1068"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

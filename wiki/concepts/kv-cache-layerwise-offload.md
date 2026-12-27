@@ -157,7 +157,7 @@ file: kv-cache-layerwise-offload-fig-pipeline-sync
 
 **按层搬运后，单层数据只需在「本层搬入开始 → 本层存出完成」这段短窗口内留在显存；让不同层轮流复用同一组物理槽（shared buffer），就能用时间换显存。**
 
-`Memcache` 路径支持指定独立层（默认仅第 `0` 层独占）加 $N$ 个共享槽（通过 `layerwise_num_shared_buffers` 显式配置；未配该项时槽数仍等于层数、每层独占，单开 `use_layerwise: true` 本身不省显存），其余参与轮换的第 $k$ 层固定落到第 $k \bmod N$ 个槽。假设 `8` 个同规格层，每层占 $P$ 字节，配 `2` 个共享槽：
+`Memcache` 路径支持指定独立层（默认仅第 `0` 层独占）加 $N$ 个共享槽（通过 `layerwise_num_shared_buffers` 显式配置；未配该项时槽数仍等于层数、每层独占，单开 `use_layerwise: true` 本身不省显存），其余参与轮换的层按在轮换列表中的 `0` 起始序号 $k$ 固定落到第 $k \bmod N$ 个槽（仅 `L0` 独立、其余 `L1..L7` 轮换时，$k = L - 1$，故 `L1, L3, L5, L7` 落 `S0`，`L2, L4, L6` 落 `S1`）。假设 `8` 个同规格层，每层占 $P$ 字节，配 `2` 个共享槽：
 
 ```wiki-diagram
 file: kv-cache-layerwise-offload

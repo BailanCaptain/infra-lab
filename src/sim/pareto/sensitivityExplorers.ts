@@ -238,8 +238,7 @@ export function evaluatePrefixCacheSensitivity(
 
   return {
     evidenceTier: T4_EVIDENCE_TIER,
-    disclaimer:
-      "T4 参数化物理包络：仅刻画 128-token 整块对齐与注意力访存保留的结构拐点与相对倍率，不代表已校准真机微秒分位。",
+    disclaimer: `T4 参数化物理包络：仅刻画 ${blockSize}-token 整块对齐与注意力访存保留的结构拐点与相对倍率，不代表已校准真机微秒分位。`,
     promptTokens,
     blockSize,
     attentionWorkShare: attnShare,
@@ -262,10 +261,11 @@ export function buildPrefixCacheInputFromPlan(
 ): PrefixCacheSensitivityInput {
   const promptTokens = opts?.promptTokens ?? Math.min(plan.inputSummary.maxModelLen, 4096);
   const sharedPrefixTokens = opts?.sharedPrefixTokens ?? Math.floor(promptTokens * 0.5);
+  const dcpSize = Math.max(1, plan.inputSummary.dcpSize ?? 1);
   return {
     promptTokens,
     sharedPrefixTokens,
-    blockSize: plan.inputSummary.effectiveBlockSize,
+    blockSize: plan.inputSummary.effectiveBlockSize * dcpSize,
     baselinePdRatio: opts?.baselinePdRatio ?? 1,
   };
 }
@@ -274,6 +274,19 @@ export function buildPrefixCacheInputFromPlan(
    Explorer 2: Full-Cycle MTP / Eagle Speculative Speedup & Goodput Crossover
    ========================================================================== */
 
+export interface SpeculativeMoeRoutingConfig {
+  /** Total routed experts per MoE layer (E). */
+  readonly numExperts: number;
+  /** Routed experts selected per token (k = topK). */
+  readonly topK: number;
+  /** Non-routed per-rank weight bytes read once per step across all PP stages (attention, shared experts, dense layers, embed/lm_head, norms/routers). */
+  readonly denseWeightBytesPerRank: number;
+  /** Resident base routed-expert weight + scale bytes per rank across all PP stages (excluding EPLB redundant copies). */
+  readonly residentRoutedWeightBytesPerRank: number;
+  /** Tokens entering the expert layer per unit per-lane batch B (dpSize * pcpSize). */
+  readonly expertBatchMultiplier?: number;
+}
+
 export interface SpeculativeCrossoverInput {
   /** Number of speculative draft tokens proposed per cycle K (>= 1, e.g. 1..8). */
   readonly draftTokensK: number;
@@ -281,7 +294,7 @@ export interface SpeculativeCrossoverInput {
   readonly acceptanceRateAlpha: number;
   /** Target decode batch size B (>= 1) for single-point readout. */
   readonly batchSize: number;
-  /** Active per-rank model weight bytes read per decode step (main model). */
+  /** Active per-rank model weight bytes read per 1-token-per-lane decode step (main model). */
   readonly activeWeightBytesPerRank: number;
   /** Active parameters per decode token (full model, divided by tpSize). */
   readonly activeParamsPerRank: number;
@@ -301,6 +314,8 @@ export interface SpeculativeCrossoverInput {
   readonly verifyOverheadFraction?: number;
   /** Whether draft steps execute in parallel instead of K sequential autoregressive passes (default false). */
   readonly parallelDrafting?: boolean;
+  /** Optional MoE coupon-collector touched-expert scaling across batch size (`U(n) = E_local * (1 - (1 - k/E)^n)`). */
+  readonly moeRouting?: SpeculativeMoeRoutingConfig;
   /** Optional custom alpha grid (default [0.2, 0.35, 0.5, 0.65, 0.75, 0.85, 0.95]). */
   readonly alphaGrid?: readonly number[];
   /** Optional custom batch size grid (default [1, 2, 4, 8, 16, 32, 64, 128]). */
@@ -333,8 +348,12 @@ export interface SpeculativeBatchBreakEven {
 export interface SpeculativeAlphaCrossover {
   readonly alpha: number;
   readonly expectedProgressTokens: number;
-  /** Highest batch size on the continuous axis [1..maxBatch] where `R_K(alpha, B) >= 1.0`; null if never beneficial. */
+  /** Highest batch size on the scanned axis [1..maxBatch] where `R_K(alpha, B) >= 1.0`; null if never beneficial. */
   readonly crossoverBatchSize: number | null;
+  /** Lowest batch size in [1..maxBatch] where `R_K(alpha, B) >= 1.0` (captures non-monotonic rising curves). */
+  readonly minBeneficialBatchSize?: number | null;
+  /** True when `R_K(alpha, maxBatch + 1) >= 1.0`, indicating the true crossover exceeds the scanned cap. */
+  readonly crossoverExceedsCap?: boolean;
 }
 
 export interface SpeculativeCrossoverResult {
@@ -358,6 +377,17 @@ export function expectedSpeculativeProgress(alpha: number, draftTokensK: number)
   return (1 - a ** (k + 1)) / (1 - a);
 }
 
+function weightBytesReadForBatch(input: SpeculativeCrossoverInput, batchTokensPerLane: number): number {
+  const moe = input.moeRouting;
+  if (!moe || moe.numExperts <= 0 || moe.topK <= 0 || moe.residentRoutedWeightBytesPerRank <= 0) {
+    return input.activeWeightBytesPerRank;
+  }
+  const n = Math.max(1, batchTokensPerLane * Math.max(1, moe.expertBatchMultiplier ?? 1));
+  const p = Math.min(1, Math.max(0, moe.topK / moe.numExperts));
+  const touchedFrac = 1 - (1 - p) ** n;
+  return moe.denseWeightBytesPerRank + moe.residentRoutedWeightBytesPerRank * touchedFrac;
+}
+
 function evalSpeculativeCell(
   input: SpeculativeCrossoverInput,
   alpha: number,
@@ -374,14 +404,15 @@ function evalSpeculativeCell(
   const verifyOverheadFrac = Math.min(0.5, Math.max(0.01, input.verifyOverheadFraction ?? 0.08));
 
   // Baseline 1-token decode step T_base(B)
-  const baseMemMs = (input.activeWeightBytesPerRank + B * input.kvBytesPerSeqPerStep) / bwBytesPerMs;
+  const baseWeightBytes = weightBytesReadForBatch(input, B);
+  const baseMemMs = (baseWeightBytes + B * input.kvBytesPerSeqPerStep) / bwBytesPerMs;
   const baseCompMs = (2 * input.activeParamsPerRank * B) / flopsPerMs;
   const tBaseMs = Math.max(1e-6, Math.max(baseMemMs, baseCompMs) + dispatchMs);
 
   // Main-model parallel verify of B * (1 + K) tokens
   const verifyTokens = B * (1 + K);
-  const verifyMemMs =
-    (input.activeWeightBytesPerRank + B * input.kvBytesPerSeqPerStep * (1 + 0.06 * K)) / bwBytesPerMs;
+  const verifyWeightBytes = weightBytesReadForBatch(input, verifyTokens);
+  const verifyMemMs = (verifyWeightBytes + B * input.kvBytesPerSeqPerStep * (1 + 0.06 * K)) / bwBytesPerMs;
   const verifyCompMs = (2 * input.activeParamsPerRank * verifyTokens) / flopsPerMs;
   const verifyRegime: "memory-bound" | "compute-bound" =
     verifyCompMs > verifyMemMs ? "compute-bound" : "memory-bound";
@@ -390,9 +421,9 @@ function evalSpeculativeCell(
   // Draft pass: K sequential autoregressive steps (or 1 batched step if parallelDrafting)
   const draftPasses = input.parallelDrafting ? 1 : K;
   const draftTokensPerPass = input.parallelDrafting ? B * K : B;
+  const draftWeightBytes = weightBytesReadForBatch(input, draftTokensPerPass) * draftWeightFrac;
   const draftMemPerPassMs =
-    (input.activeWeightBytesPerRank * draftWeightFrac + B * input.kvBytesPerSeqPerStep * draftWeightFrac) /
-    bwBytesPerMs;
+    (draftWeightBytes + B * input.kvBytesPerSeqPerStep * draftWeightFrac) / bwBytesPerMs;
   const draftCompPerPassMs =
     (2 * input.activeParamsPerRank * draftFlopFrac * draftTokensPerPass) / flopsPerMs;
   const tDraftMs = draftPasses * (Math.max(draftMemPerPassMs, draftCompPerPassMs) + dispatchMs * 0.18);
@@ -440,18 +471,30 @@ function solveCrossoverBatch(
   input: SpeculativeCrossoverInput,
   alpha: number,
   maxSearchBatch: number,
-): number | null {
-  if (evalSpeculativeCell(input, alpha, 1).speedupRatio < 1.0) return null;
-  const cap = Math.max(64, maxSearchBatch);
-  if (evalSpeculativeCell(input, alpha, cap).speedupRatio >= 1.0) return cap;
-  let lo = 1;
-  let hi = cap;
-  while (lo + 1 < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (evalSpeculativeCell(input, alpha, mid).speedupRatio >= 1.0) lo = mid;
-    else hi = mid;
+): {
+  readonly minBeneficialBatchSize: number | null;
+  readonly crossoverBatchSize: number | null;
+  readonly crossoverExceedsCap: boolean;
+} {
+  const cap = Math.max(64, Math.trunc(maxSearchBatch));
+  let minBeneficial: number | null = null;
+  let maxBeneficial: number | null = null;
+  // Scan full integer range [1..cap] so non-monotonic speedup(B) curves (e.g. MoE coupon-collector
+  // saturation or dispatch amortization rising past 1.0 at mid-B before falling at compute-bound B)
+  // are bracketed accurately.
+  for (let b = 1; b <= cap; b++) {
+    if (evalSpeculativeCell(input, alpha, b).speedupRatio >= 1.0) {
+      if (minBeneficial === null) minBeneficial = b;
+      maxBeneficial = b;
+    }
   }
-  return lo;
+  const crossoverExceedsCap =
+    maxBeneficial === cap && evalSpeculativeCell(input, alpha, cap + 1).speedupRatio >= 1.0;
+  return {
+    minBeneficialBatchSize: minBeneficial,
+    crossoverBatchSize: maxBeneficial,
+    crossoverExceedsCap,
+  };
 }
 
 /**
@@ -493,11 +536,16 @@ export function evaluateSpeculativeCrossover(input: SpeculativeCrossoverInput): 
   });
 
   const maxBatch = Math.max(512, ...batchGrid);
-  const crossoverByAlpha: SpeculativeAlphaCrossover[] = alphaGrid.map((a) => ({
-    alpha: a,
-    expectedProgressTokens: round4(expectedSpeculativeProgress(a, K)),
-    crossoverBatchSize: solveCrossoverBatch(input, a, maxBatch),
-  }));
+  const crossoverByAlpha: SpeculativeAlphaCrossover[] = alphaGrid.map((a) => {
+    const solved = solveCrossoverBatch(input, a, maxBatch);
+    return {
+      alpha: a,
+      expectedProgressTokens: round4(expectedSpeculativeProgress(a, K)),
+      crossoverBatchSize: solved.crossoverBatchSize,
+      minBeneficialBatchSize: solved.minBeneficialBatchSize,
+      crossoverExceedsCap: solved.crossoverExceedsCap,
+    };
+  });
 
   return {
     evidenceTier: T4_EVIDENCE_TIER,
@@ -528,8 +576,81 @@ export function buildSpeculativeInputFromPlan(
   const params = analyzeParams(plan.spec);
   const pp = Math.max(1, s.ppSize);
   const tp = Math.max(1, s.tpSize);
-  const activeWeightBytesPerRank = Math.max(1, plan.roofline.activeWeightBytesPerRank * pp);
+  const dp = Math.max(1, s.dpSize ?? 1);
+  const pcp = Math.max(1, s.pcpSize ?? 1);
+  const singleGlobalTokActiveBytes = Math.max(1, plan.roofline.activeWeightBytesPerRank * pp);
   const activeParamsPerRank = Math.max(1, params.active / tp);
+
+  // Derive MoE coupon-collector routing parameters when the model has routed experts.
+  // Resident base routed bytes exclude EPLB redundant copies and include proportional quant scales.
+  const firstMoeLayer = plan.spec.layers.find((l) => l.mlp.kind === "moe");
+  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+  const sumAnatomy = (pick: (a: DeployPlanReport["weightAnatomy"]) => number): number =>
+    slices && slices.length > 0
+      ? slices.reduce((acc, sl) => acc + pick(sl.weightAnatomy), 0)
+      : pick(plan.weightAnatomy) * pp;
+  let moeRouting: SpeculativeMoeRoutingConfig | undefined;
+  let activeWeightBytesPerRank = singleGlobalTokActiveBytes;
+  if (firstMoeLayer && firstMoeLayer.mlp.kind === "moe") {
+    const { numExperts, topK } = firstMoeLayer.mlp;
+    const routedBaseBytes = sumAnatomy((a) => a.routedExpertBytes);
+    if (routedBaseBytes > 0 && numExperts > 0 && topK > 0) {
+      const nonRoutedWeightPool = sumAnatomy((a) => a.attentionBytes + a.denseMlpBytes + a.sharedExpertBytes);
+      const totalQuantWeightPool =
+        routedBaseBytes + sumAnatomy((a) => a.eplbRedundantBytes) + nonRoutedWeightPool;
+      const totalScaleBytes = sumAnatomy((a) => a.quantScaleBytes);
+      const routedScaleBytes =
+        totalQuantWeightPool > 0 ? totalScaleBytes * (routedBaseBytes / totalQuantWeightPool) : 0;
+      const nonRoutedScaleBytes =
+        totalQuantWeightPool > 0 ? totalScaleBytes * (nonRoutedWeightPool / totalQuantWeightPool) : 0;
+      const residentRoutedWeightBytesPerRank = routedBaseBytes + routedScaleBytes;
+      // Sum actual non-routed weights across PP stages instead of scaling bottleneck stage by PP,
+      // avoiding double-counting embed_tokens / lm_head that only reside on stage 0 / last stage.
+      const denseWeightBytesPerRank =
+        slices && slices.length > 0
+          ? sumAnatomy(
+              (a) =>
+                a.attentionBytes +
+                a.denseMlpBytes +
+                a.sharedExpertBytes +
+                a.embedLmHeadBytes +
+                a.normRouterBytes,
+            ) + nonRoutedScaleBytes
+          : Math.max(
+              0,
+              singleGlobalTokActiveBytes - residentRoutedWeightBytesPerRank * Math.min(1, topK / numExperts),
+            );
+      const expertBatchMultiplier = dp * pcp;
+      moeRouting = {
+        numExperts,
+        topK,
+        denseWeightBytesPerRank,
+        residentRoutedWeightBytesPerRank,
+        expertBatchMultiplier,
+      };
+      // 1-token-per-DP-lane active bytes (matching activeParamsPerRank = params.active / tp)
+      const touched1PerLane = 1 - (1 - Math.min(1, topK / numExperts)) ** expertBatchMultiplier;
+      activeWeightBytesPerRank = Math.max(
+        1,
+        denseWeightBytesPerRank + residentRoutedWeightBytesPerRank * touched1PerLane,
+      );
+    }
+  } else if (slices && slices.length > 1) {
+    // For dense models under PP > 1, sum per-stage active weights directly instead of multiplying bottleneck stage by PP.
+    const totalDenseStageBytes = sumAnatomy(
+      (a) =>
+        a.attentionBytes +
+        a.denseMlpBytes +
+        a.sharedExpertBytes +
+        a.embedLmHeadBytes +
+        a.normRouterBytes +
+        a.quantScaleBytes,
+    );
+    if (totalDenseStageBytes > 0) {
+      activeWeightBytesPerRank = totalDenseStageBytes;
+    }
+  }
+
   const baseBatch = Math.max(1, plan.roofline.decodeBatchSize);
   const kvBytesPerSeqPerStep = Math.max(1, (plan.roofline.decodeKvTrafficBytesPerStep * pp) / baseBatch);
   const hbmEff = s.cudagraphMode === "NONE" ? 0.58 : 0.75;
@@ -552,5 +673,6 @@ export function buildSpeculativeInputFromPlan(
     draftWeightFraction: round4(draftRatio),
     draftFlopFraction: round4(draftRatio),
     parallelDrafting: opts?.parallelDrafting ?? false,
+    ...(moeRouting ? { moeRouting } : {}),
   };
 }

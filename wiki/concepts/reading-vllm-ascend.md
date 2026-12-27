@@ -131,7 +131,7 @@ file: reading-vllm-ascend-fig-5step-trail
 
 1. **先看两路输入怎样合并**：`ascend_config.py` 的派生校验函数 `derive_and_validate` 会同时读取 `--additional-config` JSON 里的 `enable_flashcomm1` 与环境变量 `VLLM_ASCEND_ENABLE_FLASHCOMM1`，二者取**逻辑或**（任何一路为真即视为用户显式开启）；并且当上下文并行 `enable_dsa_cp` 开启时，还会自动联动点亮派生意图 `effective_flashcomm`。
 2. **区分“关着就改写后端”和“开着但不满足条件只告警”**：如果最终 `effective_flashcomm` 为假，代码会把 `parallel_config.all2all_backend` 改写为 `"flashinfer_all2allv"` 以关闭混合专家（MoE）序列并行；如果为真，代码接着检查当前部署是不是支持序列并行的并行拓扑与模型族（带专家并行的 MoE 模型，或张量并行 `TP > 1` 且流水线并行 `PP == 1` 的稠密 `Qwen3.5` 家族）——条件不满足时，它只打印一条 `Disabling.` 告警，**这个分支并不会反手改写 `all2all_backend`**。
-3. **再查平台角色是否二次改写或直接拦停**：就算解析阶段全通过，平台钩子 `NPUPlatform` 仍可能按部署角色推翻你的设置。比如重算调度开关 `recompute_scheduler_enable` 写在 PD 分离的预填充（Prefill）节点上时会被告警强行关回，写在非解码（Decode）节点上则直接抛错拒启；均衡调度 `enable_balance_scheduling` 只要遇到非混合模式（`kv_role` 不是 `kv_both`）的 KV 传输配置，同样启动即报错（完整配置覆盖链见[Ascend 配置系统](ascend-config-system.md#解析完还会被改写生效值不是你写的值)）。
+3. **再查平台角色是否二次改写或直接拦停**：就算解析阶段全通过，平台钩子 `NPUPlatform` 仍可能按部署角色推翻你的设置。比如重算调度开关 `recompute_scheduler_enable` 写在 PD 分离的预填充（`kv_producer`）节点上时会被告警强行关回，写在非 PD（混部/未配 KV 传输）节点上则直接抛错拒启；均衡调度 `enable_balance_scheduling` 只要遇到非混合模式（`kv_role` 不是 `kv_both`）的 KV 传输配置，同样启动即报错（完整配置覆盖链见[Ascend 配置系统](ascend-config-system.md#解析完还会被改写生效值不是你写的值)）。
 4. **最后追到真正消费它的算子**：字段被读出来，不代表就改变了计算路径——有些消费者在函数开头发现硬件或维度不达标，会直接走早退分支。
 
 ## 路线三：沿实现流定位，这一行调用到底跑了谁的代码
@@ -159,14 +159,14 @@ file: reading-vllm-ascend-fig-5step-trail
 
 当你升级版本，或者排查“为什么 `v0.30.0` 跑着好好的，换个分支表现变了”时，千万不要扫一眼两个提交的同一文件“都在 80 多行，长得差不多”就放过。正确的跨版本比对分三步：**先固定两个完整提交号 → 按类名与函数名对齐同一份职责 → 喂入同一组输入逐行比对条件分支与状态变化**。
 
-下面这张图用 `vllm-ascend` 源码里一个真实案例做了示范——对比 `v0.30.0`（`c09d3e20`）与 `v0.34.0 / main`（当前窗口 `4fdaeb39 / d9945916`，图示对比归档提交 `7f89bbb5 / 9228f19e`）中 `AscendRMSNorm.forward_oot` 处理含残差输入的代码：
+下面这张图用 `vllm-ascend` 源码里一个真实案例做了示范——对比 `v0.30.0`（`c09d3e20`）与 `v0.34.0 / main`（`4fdaeb39 / d9945916`）中 `AscendRMSNorm.forward_oot` 处理含残差输入的代码：
 
 ```wiki-diagram
 file: ref-diff
 ```
 
 两边的代码行号几乎一模一样（`81–95` 行对比 `88–106` 行），但只要按图里给的同一组输入 `x = [1, 2]`、残差 `[1, -1]` 走一遍分支，就能一眼揪出致命差异：
-- **`v0.30.0`（左栏）** 虽调用了 `enable_custom_op()`，却**没有检查它的返回值**，无论自定义算子库是否开启都直闯自编译融合算子 `npu_add_rms_norm_bias`；一旦在未启用自定义库的芯片或批不变模式下跑进来，就会直接报属性错误；
+- **`v0.30.0`（左栏）** 虽调用了 `enable_custom_op()`，却**没有检查它的返回值**，无论自定义算子库是否开启都直闯自编译融合算子 `npu_add_rms_norm_bias`；一旦在未启用自定义库的芯片上跑进来，会触发导入或未注册算子报错（而在启用 `VLLM_BATCH_INVARIANT=1` 批不变模式且自定义库已编译的机器上，甚至会静默绕过批不变门控）；
 - **`v0.34.0 / main`（右栏）** 补上了 `if enable_custom_op():` 门控——关闭时安全回退到 `torch_npu.npu_add_rms_norm` 并在存在偏置时补加，行为完全对齐。
 
 平时查跨版本代码时，直接用 `git show <提交号>:<路径>` 读快照、用 `git diff <提交A> <提交B> -- <路径>` 看增删；遇到文件整体搬家或删除（比如 `v0.32.0rc` 把一代运行器迁进 `worker/v1/`、`v0.34.0` 与 `main` 又彻底删掉 `worker/v1/` 与顶层 `eplb/`），就按类名或函数名用 `git grep` 在新提交里重寻落点。**发版说明和代码合并请求（PR）描述只告诉你作者“想改什么”，目标提交里到底含不含这笔修复，必须到那个具体提交里亲眼核实。**
@@ -212,7 +212,7 @@ git diff c09d3e20 4fdaeb39 -- vllm_ascend/ops/layernorm.py
 | `FlashComm1 is enabled, but the current config does not support sequence parallelism ... Disabling.` | JSON 或环境变量给出了开启意图，但并行拓扑或模型族不满足序列并行要求，仅打印告警（不改写 `all2all_backend`） | 路线二 · 派生校验 |
 | `enable_balance_scheduling only supports PD-mixed mode ...` | 开启均衡调度但存在非 `kv_both` 的 KV 传输配置，启动阶段即抛异常拒绝 | 路线二 · 平台拦停 |
 | `recompute_scheduler_enable is ignored on PD-disaggregated P nodes ...` | PD 分离预填充节点上传入重算调度，平台告警并将其静默改回关闭 | 路线二 · 平台改写 |
-| `recompute_scheduler_enable can only be enabled on PD-disaggregated D nodes ...` | 非解码节点强开重算调度，平台校验直接报错退出 | 路线二 · 平台拦停 |
+| `recompute_scheduler_enable can only be enabled on PD-disaggregated D nodes ...` | 非 PD（混部/未配 KV 传输）节点强开重算调度，平台校验直接报错退出（PD 的 P 节点走上行告警关闭分支） | 路线二 · 平台拦停 |
 
 ### 源码位置
 

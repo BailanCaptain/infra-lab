@@ -20,7 +20,7 @@ matrix:
       releases/v0.30.0: "L478 起执行 7 项前置校验（runner、indexer PP、路由回放、PCP/DCP、草稿 DCP、parallel、engram），MRV1 下拒绝 `PCP > 1`"
       releases/v0.32.0rc: "L574 起先打 MRV2 补丁与 `sync_v2_extra_kwargs`，兼容恢复 `compress_ratios`，移除路由回放前置校验并新增 `_validate_aux_output_config`"
       releases/v0.34.0: "L758 起新增 `_normalize_sleep_backend`、`_validate_target_dcp_config`、`_validate_deepseek_v41_adaptive_config` 与 `_validate_direct_reload_config`"
-      main: "同 `v0.34.0`，延续 L758 全套 MRV2 校验链"
+      main: "同 `v0.34.0`，入口移至 L829，延续全套 MRV2 校验链"
   - aspect: 硬件画像分流（A2 / A3 / Ascend 950 A5 / 310P）
     cells:
       releases/v0.30.0: "统一按 `HardwareProfile` 派发：`A2/A3/A5` 用 `NPUWorker`，`310P` 用 `NPUWorker310` 与兼容注意力/量化族；仅 `A5`（Ascend 950）支持 `FP8_ATTENTION` 与 `FP8_OPTIMIZED` 适配器"
@@ -48,11 +48,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L265-L345"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L574-L645"
   - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L149"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L413-L510"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L758-L844"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L362-L545"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L477-L505"
-  - "vllm@c410543d:vllm/engine/arg_utils.py#L3003-L3060"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L413-L510"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L758-L844"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L362-L545"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L505"
+  - "vllm@65ada0c4:vllm/engine/arg_utils.py#L3003-L3060"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
