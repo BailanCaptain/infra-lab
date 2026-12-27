@@ -15,11 +15,11 @@ matrix:
       releases/v0.32.0rc: "同 `v0.30.0`，维持 `-1` / `110` / `False` 默认值 [C3]"
       releases/v0.34.0: "延续 `-1` / `110` 默认值，新增 `store_port_base = 8500`（按 `base + dp_index` 隔离同机多服务端口）[C4]"
       main: "同 `v0.34.0`，保留 `store_port_base = 8500` 与范围校验 [C6]"
-  - aspect: 默认 Decode 路径与热槽尾块
+  - aspect: 默认 Decode 路径、热槽与执行位置
     cells:
-      releases/v0.30.0: "默认走融合 LIM + Copy-SFA（`use_fused_copy_sfa`），运行时自动追加 `COPY_SFA_TAIL_BLOCKS = 2` 尾块 [C2]"
-      releases/v0.32.0rc: "延续融合 LIM + Copy-SFA 默认路径与 2 个自动尾块"
-      releases/v0.34.0: "延续融合 LIM + Copy-SFA 与 2 尾块；新增 `request_identity.py` 规范化跨步请求标识 [C5]"
+      releases/v0.30.0: "默认走 NPU 融合 LIM（`npu_fused_lightning_indexer_manage`）+ Copy-SFA（`npu_fused_scatter_copy_sparse_flash_attention`），按 `2 × copy_sfa_pool_capacity` 分配双缓冲热槽（自动加 `COPY_SFA_TAIL_BLOCKS = 2`，`S=16, K=0, b=128` 约 `91.125 MiB/层` 为非融合 `40.50 MiB/层` 的 `2.25×`）[C2]"
+      releases/v0.32.0rc: "延续 NPU 融合 LIM + Copy-SFA 默认路径、双缓冲热槽与 2 个自动尾块；仅关闭融合或启 `use_fused_overlap` 时走 CPU 侧 LRU 回退"
+      releases/v0.34.0: "延续 NPU 融合 LIM + Copy-SFA（`91.125 MiB/层` 口径）与 2 尾块；新增 `request_identity.py` 规范化跨步请求标识 [C5]"
       main: "同 `v0.34.0` [C7]"
   - aspect: 容量规划与硬拦截边界
     cells:
@@ -36,10 +36,10 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772"
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L215-L290"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1774"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1865-L1955"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L250-L295"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1865-L1955"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2175-L2188"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1955"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L250-L295"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1865-L1955"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2175-L2188"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

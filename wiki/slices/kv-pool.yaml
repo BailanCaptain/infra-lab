@@ -18,8 +18,8 @@ matrix:
   - aspect: "AscendStore 逐层并行支持边界"
     cells:
       releases/v0.30.0: "Mooncake 逐层支持 TP/PP（要求每阶段覆盖各组）与混合递推状态，拒绝 `PCP > 1`、`DCP > 1` 与 P/D 跨 TP 不一致"
-      releases/v0.32.0rc: "放开互斥的 `PCP` 或 `DCP`（禁止同开），支持 GLM 状态空间模型恢复（RecoverSSM）配 PCP 复用与 Mooncake 同步前缀恢复排在块清零之后 [C2]"
-      releases/v0.34.0: "支持 HiSparse 叠加 PCP、TP 与 PCP 联合切分 Mamba 状态，并扩展 GLM-5.3 / DeepSeek-V4 逐层卸载 [C5]"
+      releases/v0.32.0rc: "Mooncake 逐层仍拒绝 `PCP > 1` / `DCP > 1`；支持 GLM 状态空间模型恢复（RecoverSSM）配 PCP 复用与 Mooncake 同步前缀恢复排在块清零之后 [C2]"
+      releases/v0.34.0: "放开 Mooncake 逐层互斥的 `PCP > 1` 或 `DCP > 1`（禁止同开），支持 HiSparse 叠加 PCP、TP 与 PCP 联合切分 Mamba 状态，并扩展 GLM-5.3 / DeepSeek-V4 逐层卸载 [C5]"
       main: "同 `v0.34.0`"
   - aspect: 上游 `MooncakeStoreConnector` 架构与预查
     cells:
@@ -37,10 +37,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L100-L145"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1163-L1195"
   - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/connector.py#L125-L190"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/base.py#L15-L38"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/hisparse/layout.py#L155-L195"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/base.py#L15-L38"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/hisparse/layout.py#L155-L195"
   - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/selective_lease.py#L51-L95"
-  - "vllm@c410543d:vllm/distributed/kv_transfer/kv_connector/v1/mooncake_store/connector.py#L130-L185"
+  - "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/mooncake_store/connector.py#L130-L185"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -587,6 +587,8 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     let bestFitLen = 0;
     while (lo <= hi) {
       const mid = Math.floor((lo + hi) / 2);
+      let unifiedMinUsablePt = Number.POSITIVE_INFINITY;
+      let unifiedMaxBlocksPt = 0;
       const fitsAllStages = bottleneckPp.allStages.every((st) => {
         const stVisionAct = st.stage.stageIndex === 0 ? visionStage0RuntimeBytes : 0;
         if (
@@ -608,13 +610,19 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
           bBytes > 0
             ? Math.max(0, Math.floor((poolPt - st.kvState.totalFixedLinearStateBytes) / bBytes) - 1)
             : 0;
+        if (bBytes > 0) {
+          unifiedMinUsablePt = Math.min(unifiedMinUsablePt, usablePt);
+          unifiedMaxBlocksPt = Math.max(unifiedMaxBlocksPt, bPerSeq);
+        }
         const unpooledMin = st.kvState.linearStatePooledInBlocks
           ? 0
           : Math.max(st.kvState.totalFixedLinearStateBytes, st.kvState.perSeqFixedLinearStateBytes);
         const minSeqBytes = (bPerSeq > 0 ? (bPerSeq + 1) * bBytes : 0) + unpooledMin;
         return poolPt >= minSeqBytes && (bPerSeq === 0 || usablePt >= bPerSeq);
       });
-      if (fitsAllStages) {
+      const fitsUnified =
+        fitsAllStages && (unifiedMaxBlocksPt === 0 || unifiedMinUsablePt >= unifiedMaxBlocksPt);
+      if (fitsUnified) {
         bestFitLen = mid;
         lo = mid + 1;
       } else {
@@ -681,37 +689,55 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   const kvBytesPerBlock = primaryCap.sKvBytesPerBlock;
   const rawBlocksLow = primaryCap.sRawBlocksLow;
   const rawBlocksHigh = primaryCap.sRawBlocksHigh;
-  const usableBlocksLow = primaryCap.sUsableLow;
-  const usableBlocksPoint = primaryCap.sUsablePoint;
-  const usableBlocksHigh = primaryCap.sUsableHigh;
-  // Heterogeneous PP: global paged KV token slots take the minimum across PP stages that actually hold paged attention
-  // (ignoring pure linear-state stages whose sKvBytesPerBlock === 0).
   const pagedStageCaps = allStageCaps.filter((e) => e.cap.sKvBytesPerBlock > 0);
-  const totalKvTokenSlotsLow =
-    pagedStageCaps.length > 0
-      ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsableLow)) * virtualBlockTokens
-      : 0;
-  const totalKvTokenSlotsPoint =
-    pagedStageCaps.length > 0
-      ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsablePoint)) * virtualBlockTokens
-      : 0;
-  const totalKvTokenSlotsHigh =
-    pagedStageCaps.length > 0
-      ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsableHigh)) * virtualBlockTokens
-      : 0;
-  const blocksPerMaxSeq = primaryCap.sBlocksPerMaxSeq;
+  // Upstream kv_cache_planning.py unifies all paged PP stages onto one global min_num_blocks pool.
+  const unifiedUsableLow =
+    pagedStageCaps.length > 0 ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsableLow)) : 0;
+  const unifiedUsablePoint =
+    pagedStageCaps.length > 0 ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsablePoint)) : 0;
+  const unifiedUsableHigh =
+    pagedStageCaps.length > 0 ? Math.min(...pagedStageCaps.map((e) => e.cap.sUsableHigh)) : 0;
+  const unifiedBlocksPerMaxSeq =
+    pagedStageCaps.length > 0 ? Math.max(...pagedStageCaps.map((e) => e.cap.sBlocksPerMaxSeq)) : 0;
 
-  // Whole-system full-length concurrency is capped by the tightest PP stage
-  const maxConcLow = Math.min(...allStageCaps.map((e) => e.cap.sMaxConcLow));
-  const maxConcPoint = Math.min(...allStageCaps.map((e) => e.cap.sMaxConcPoint));
-  const maxConcHigh = Math.min(...allStageCaps.map((e) => e.cap.sMaxConcHigh));
+  const usableBlocksLow = pagedStageCaps.length > 0 ? unifiedUsableLow : primaryCap.sUsableLow;
+  const usableBlocksPoint = pagedStageCaps.length > 0 ? unifiedUsablePoint : primaryCap.sUsablePoint;
+  const usableBlocksHigh = pagedStageCaps.length > 0 ? unifiedUsableHigh : primaryCap.sUsableHigh;
+  const totalKvTokenSlotsLow = unifiedUsableLow * virtualBlockTokens;
+  const totalKvTokenSlotsPoint = unifiedUsablePoint * virtualBlockTokens;
+  const totalKvTokenSlotsHigh = unifiedUsableHigh * virtualBlockTokens;
+  const blocksPerMaxSeq = pagedStageCaps.length > 0 ? unifiedBlocksPerMaxSeq : primaryCap.sBlocksPerMaxSeq;
+
+  // Whole-system full-length concurrency is capped by unified min_num_blocks / max stage blocksPerMaxSeq and tightest linear state
+  const unifiedPagedConcLow =
+    unifiedBlocksPerMaxSeq > 0 ? unifiedUsableLow / unifiedBlocksPerMaxSeq : Number.POSITIVE_INFINITY;
+  const unifiedPagedConcPoint =
+    unifiedBlocksPerMaxSeq > 0 ? unifiedUsablePoint / unifiedBlocksPerMaxSeq : Number.POSITIVE_INFINITY;
+  const unifiedPagedConcHigh =
+    unifiedBlocksPerMaxSeq > 0 ? unifiedUsableHigh / unifiedBlocksPerMaxSeq : Number.POSITIVE_INFINITY;
+  const maxConcLow = Math.min(unifiedPagedConcLow, ...allStageCaps.map((e) => e.cap.sMaxConcLow));
+  const maxConcPoint = Math.min(unifiedPagedConcPoint, ...allStageCaps.map((e) => e.cap.sMaxConcPoint));
+  const maxConcHigh = Math.min(unifiedPagedConcHigh, ...allStageCaps.map((e) => e.cap.sMaxConcHigh));
   const concurrencyLimitingStage = allStageCaps.reduce((minEntry, cur) =>
     cur.cap.sMaxConcPoint < minEntry.cap.sMaxConcPoint ? cur : minEntry,
   );
-  const oomStatus: KvOomStatus = allStageCaps.reduce<KvOomStatus>(
+  let oomStatus: KvOomStatus = allStageCaps.reduce<KvOomStatus>(
     (worst, cur) => (oomSeverityRank[cur.cap.sOom] > oomSeverityRank[worst] ? cur.cap.sOom : worst),
     "fits",
   );
+  if (unifiedBlocksPerMaxSeq > 0) {
+    if (
+      unifiedUsablePoint < unifiedBlocksPerMaxSeq &&
+      oomSeverityRank.insufficient_for_single_max_len_seq > oomSeverityRank[oomStatus]
+    ) {
+      oomStatus = "insufficient_for_single_max_len_seq";
+    } else if (
+      unifiedUsableLow < unifiedBlocksPerMaxSeq &&
+      oomSeverityRank.tight_budget_oom_risk > oomSeverityRank[oomStatus]
+    ) {
+      oomStatus = "tight_budget_oom_risk";
+    }
+  }
 
   // Stage 7: Post-KV ACLGraph & 150 MiB safety redundancy paid from 1 - u headroom
   const acl = computeAclGraphRange({
@@ -763,22 +789,38 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       `DeepSeek V4 · ${layout.c4} 层 CSA 4:1，${layout.c128} 层 HCA 128:1。共享池每块 ${layout.slots} 组槽，${layout.bytesPerBlock.toLocaleString()} B。按标准布局和最多 ${layout.inFlight} 个在途 token 估算，每请求长历史 ${pages.c4} + ${pages.c128} 块，滑窗 ${pages.swa} 块，压缩状态 ${pages.state4} + ${pages.state128} 块。物理分配随引擎版本和调度策略变化。`,
     );
   } else if (kvState.cedKvSourceCount !== undefined) {
+    const unifiedNote =
+      blocksPerMaxSeq !== primaryCap.sBlocksPerMaxSeq
+        ? `；跨 PP 统一公共池按最严段准入共需 ${blocksPerMaxSeq} 块`
+        : "";
     stage6Notes.push(
-      `CED/YOCO 跨层共享 KV（vllm_ascend/models/deepseek_v41/cache_config.py）：本段仅 ${kvState.cedKvSourceCount} 个全局 KV 来源层产出长历史主 KV + 稀疏索引 K（前半 2:1 压缩、后半 1:1，裸主+索引约 ${kvState.cedUnpaddedBytesPerToken ?? 0} B/tok${kvState.usesA5PackedCedCache ? "，A5 FP4+BF16 打包布局" : "，BF16 主 KV + INT8 索引"}），按 4 槽与 SWA 滑窗 / 压缩环复用对齐后单块 ${kvBytesPerBlock.toLocaleString()} B（折合 ${kvBytesPerTokenPerRank} B/tok）；单请求准入共需 ${blocksPerMaxSeq} 块（含长历史 ${Math.ceil(maxModelLen / virtualBlockTokens)} 块 + 压缩环与滑窗组 ${kvState.sharedPoolExtraBlocksPerSeq ?? 0} 块）。`,
+      `CED/YOCO 跨层共享 KV（vllm_ascend/models/deepseek_v41/cache_config.py）：本段仅 ${kvState.cedKvSourceCount} 个全局 KV 来源层产出长历史主 KV + 稀疏索引 K（前半 2:1 压缩、后半 1:1，裸主+索引约 ${kvState.cedUnpaddedBytesPerToken ?? 0} B/tok${kvState.usesA5PackedCedCache ? "，A5 FP4+BF16 打包布局" : "，BF16 主 KV + INT8 索引"}），按 4 槽与 SWA 滑窗 / 压缩环复用对齐后单块 ${kvBytesPerBlock.toLocaleString()} B（折合 ${kvBytesPerTokenPerRank} B/tok）；本段单请求需 ${primaryCap.sBlocksPerMaxSeq} 块（含长历史 ${Math.ceil(maxModelLen / virtualBlockTokens)} 块 + 压缩环与滑窗组 ${kvState.sharedPoolExtraBlocksPerSeq ?? 0} 块）${unifiedNote}。`,
     );
   } else if (kvState.qsa) {
     const q = kvState.qsa;
+    const unifiedNote =
+      blocksPerMaxSeq !== primaryCap.sBlocksPerMaxSeq
+        ? `；跨 PP 统一公共池按最严段准入共需 ${blocksPerMaxSeq} 块`
+        : "";
     stage6Notes.push(
-      `QSA 与 GDN 共享缓存。每块 ${q.slots} 个槽，每槽 ${q.mainBytes} B 主缓存、${q.indexBytes} B 压缩索引和 ${q.ringBytes} B 环形缓冲，另有 ${q.pleBytes} B 独立 PLE 卷积状态。单请求按 ${blocksPerMaxSeq - q.extraBlocks} 块长历史和 ${q.extraBlocks} 块固定状态估算，包含 ${q.gdnGroups} 组 GDN、${q.pleGroups} 组 PLE 与原始索引环。未重复预留线性状态。`,
+      `QSA 与 GDN 共享缓存。每块 ${q.slots} 个槽，每槽 ${q.mainBytes} B 主缓存、${q.indexBytes} B 压缩索引和 ${q.ringBytes} B 环形缓冲，另有 ${q.pleBytes} B 独立 PLE 卷积状态。本段单请求按 ${primaryCap.sBlocksPerMaxSeq - q.extraBlocks} 块长历史和 ${q.extraBlocks} 块固定状态估算，包含 ${q.gdnGroups} 组 GDN、${q.pleGroups} 组 PLE 与原始索引环${unifiedNote}。未重复预留线性状态。`,
     );
   } else if (kvState.hybrid) {
     const g = kvState.hybrid;
+    const unifiedNote =
+      blocksPerMaxSeq !== primaryCap.sBlocksPerMaxSeq
+        ? `；跨 PP 统一公共池按最严段准入共需 ${blocksPerMaxSeq} 块`
+        : "";
     stage6Notes.push(
-      `${linearName} 与全注意力共用物理块。每块 ${g.slots} 个槽，按 ${effectiveBlockSize} 个 token 对齐。每请求 ${g.fullGroups} 组全注意力占 ${blocksPerMaxSeq - g.extraBlocks} 块，${g.stateGroups} 组 ${linearName} 占 ${g.extraBlocks} 块。按 mamba_cache_mode=none 估算，未重复预留线性状态。`,
+      `${linearName} 与全注意力共用物理块。每块 ${g.slots} 个槽，按 ${effectiveBlockSize} 个 token 对齐。本段每请求 ${g.fullGroups} 组全注意力占 ${primaryCap.sBlocksPerMaxSeq - g.extraBlocks} 块，${g.stateGroups} 组 ${linearName} 占 ${g.extraBlocks} 块${unifiedNote}。按 mamba_cache_mode=none 估算，未重复预留线性状态。`,
     );
   } else if (kvState.linearStatePooledInBlocks) {
+    const unifiedNote =
+      blocksPerMaxSeq !== primaryCap.sBlocksPerMaxSeq
+        ? `；跨 PP 统一公共池按最严段准入共需 ${blocksPerMaxSeq} 块`
+        : "";
     stage6Notes.push(
-      `GLM-Next KPool 双页类统一块池（vllm_ascend/models/glm5next/cache_config.py）：逻辑净载荷 ${kvState.glmKpoolUnpaddedBytesPerToken ?? 0} B/tok，经主状态槽（MLA 潜向量与 KDA 线性状态对齐）+ 小页槽（KPool 索引与尾环对齐）物理页填充后单块 ${kvBytesPerBlock.toLocaleString()} B（折合 ${kvBytesPerTokenPerRank} B/tok）；单请求准入共需 ${blocksPerMaxSeq} 块（含长历史 ${Math.ceil(maxModelLen / virtualBlockTokens)} 块 + 尾环与 KDA 状态组 ${kvState.sharedPoolExtraBlocksPerSeq ?? 0} 块）。`,
+      `GLM-Next KPool 双页类统一块池（vllm_ascend/models/glm5next/cache_config.py）：逻辑净载荷 ${kvState.glmKpoolUnpaddedBytesPerToken ?? 0} B/tok，经主状态槽（MLA 潜向量与 KDA 线性状态对齐）+ 小页槽（KPool 索引与尾环对齐）物理页填充后单块 ${kvBytesPerBlock.toLocaleString()} B（折合 ${kvBytesPerTokenPerRank} B/tok）；本段单请求需 ${primaryCap.sBlocksPerMaxSeq} 块（含长历史 ${Math.ceil(maxModelLen / virtualBlockTokens)} 块 + 尾环与 KDA 状态组 ${kvState.sharedPoolExtraBlocksPerSeq ?? 0} 块）${unifiedNote}。`,
     );
   } else if (hasMla) {
     const mlaA = kvState.primaryFullAttn;
@@ -1169,7 +1211,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       });
 
   const primaryBottleneck: "memory-bound" | "compute-bound" | "kv-bandwidth-bound" =
-    roofline.decodeKvTrafficBytesPerStep > roofline.activeWeightBytesPerRank
+    roofline.decodeKvTrafficBytesPerStep > roofline.decodeWeightTrafficBytesPerStep
       ? "kv-bandwidth-bound"
       : roofline.decodeLinearRegime === "memory-bound"
         ? "memory-bound"

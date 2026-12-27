@@ -282,7 +282,7 @@ vllm serve /models/Qwen3-8B \
 
 | 症状 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与处置方式 |
 |---|---|---|
-| **切完 KV 后在 `capture_model()` 录图阶段报 OOM** | 预算外 $1 - u$ 余量不够承接 `npugraph_memory_bytes`（小模型或大 TP 下本地 KV 池膨胀反而推高 FIA 捕获工作区） | 调低 `--gpu-memory-utilization`（如 `0.85` / `0.82`），或先读 `Actual usage` 明细再决定是否收敛捕获档位 |
+| **切完 KV 后在 `capture_model()` 录图阶段报 OOM** | 预算外 $1 - u$ 余量不够承接 `npugraph_memory_bytes`（小模型或大 TP 下本地 KV 池膨胀反而推高 FIA 捕获工作区）；注意 `Actual usage` 日志仅在 `capture_model()` 成功返回后才会打印，OOM 时尚未输出 | 先对照录图前已打印的 `Available KV cache memory`，调低 `--gpu-memory-utilization`（如 `0.85` / `0.82`）或临时加 `--enforce-eager` 让服务先顺利启服，再读成功启动后的 `Actual usage` 明细决定是否收敛捕获档位 |
 | **报错 `Error in memory profiling. Initial free memory ...`** | 同卡其他容器/进程在试跑窗口内释放显存，违背 `init_snapshot.free_memory > free_gpu_memory` 严格递减断言（基准污染，非 OOM） | 核查同卡并发任务，独占卡或错峰拉起，绝不注释断言 |
 | **报错 `Free memory on device ... less than desired`** | 拍 `init_snapshot` 时同卡已有残留进程占走超过 $1 - u$ 显存（即便传了 `--kv-cache-memory-bytes`，此项仍按 $u$ 校验） | `npu-smi info` 清理残留进程，或按可用空闲调低 $u$ |
 | **传了 `--kv-cache-memory-bytes 0` 或小数二进制单位 `30.5G`** | `NPUWorker` 用真值判断，传 `0` 会回落自动量测但静默吞掉 `Actual usage` 建议日志；解析器拒绝带小数的二进制单位（`30.5G` 报错、`30G` 或 `32.7g` 合法） | 整数 GiB 写 `33G`（或 Python 传 `33 * 1024**3`），取消固化直接删掉该参数而非传 `0`；日志字面打印 `--kv-cache-memory` 时 CLI 仍应写 `--kv-cache-memory-bytes` |

@@ -40,12 +40,12 @@ notes: |
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L335-L410"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L570"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L90-L126"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/tilelang/__init__.py#L1-L7"
-  - "vllm-ascend@7f89bbb5:docs/source/developer_guide/contribution/contributing_tilelang_operators.md#L1-L40"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L580"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/__init__.py#L18-L45"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L570"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L90-L126"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/tilelang/__init__.py#L1-L7"
+  - "vllm-ascend@4fdaeb39:docs/source/developer_guide/contribution/contributing_tilelang_operators.md#L1-L40"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L502-L580"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/__init__.py#L18-L45"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

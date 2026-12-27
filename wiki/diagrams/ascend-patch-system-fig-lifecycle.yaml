@@ -8,7 +8,7 @@ pins:
     symbols: [patch_use_v2_model_runner, patch_engine_core, STANDARD_MAMBA_PATCH]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/__init__.py#L18-L85'
     symbols: [HAS_TRITON, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler]
-  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L14-L50'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L14-L50'
     symbols: [patch_kv_cache_admission, STANDARD_MAMBA_PATCH]
-  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/patch/worker/__init__.py#L16-L70'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/__init__.py#L16-L70'
     symbols: [HAS_TRITON, patch_ascend_ops, patch_triton, STANDARD_WORKER_PATCHES]

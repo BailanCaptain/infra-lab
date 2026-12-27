@@ -5,9 +5,11 @@
   <marker id="wl-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
   </marker>
+  <marker id="wl-teal-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M9 1.5L1.5 5L9 8.5Z" fill="#087f73"/>
+  </marker>
 </defs>
 
-<rect x="0" y="0" width="900" height="448" fill="#fbfaf6"/>
 <text x="16" y="29" font-size="16" font-weight="700" fill="#17211f">NPUWorker 冷启动五步生命周期与双卡 KV 块木桶收口（100 / 80 → 80 块示意）</text>
 
 <!-- ① 5-Step Lifecycle Spine + Memory Budget Split -->
@@ -42,7 +44,9 @@
 </g>
 
 <rect x="28" y="154" width="676" height="66" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
-<text x="366" y="177" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">◄── 显存比例 u 预算内：determine_available_memory 实测 1–3 步后才切第 4 步 KV 池 ──►</text>
+<line x1="42" y1="173" x2="108" y2="173" stroke="#087f73" stroke-width="1.5" marker-start="url(#wl-teal-start)"/>
+<line x1="624" y1="173" x2="690" y2="173" stroke="#087f73" stroke-width="1.5" marker-end="url(#wl-teal)"/>
+<text x="366" y="177" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">显存比例 u 预算内：determine_available_memory 实测 1–3 步后才切第 4 步 KV 池</text>
 <text x="366" y="202" text-anchor="middle" font-size="12" fill="#17211f">请求到达时才从池借块（绝非启动先切好 KV 再往卡里装权重）</text>
 
 <rect x="716" y="154" width="156" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
@@ -63,7 +67,7 @@
 <text x="28" y="353" font-size="12.5" font-weight="700" fill="#b54237">1 号卡</text>
 <rect x="96" y="332" width="264" height="32" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
 <text x="228" y="353" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">最紧木桶：仅够 80 块</text>
-<text x="372" y="353" font-size="12" font-weight="700" fill="#8f3229">← 杂进程挤占致上限缩至 80 块</text>
+<text x="372" y="353" font-size="12" font-weight="700" fill="#8f3229">← 该卡可用 KV 池较小，上限 80 块</text>
 
 <line x1="360" y1="282" x2="360" y2="422" stroke="#b54237" stroke-width="1.6" stroke-dasharray="5 3"/>
 
@@ -74,8 +78,8 @@
 
 <rect x="548" y="286" width="324" height="132" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
 <text x="560" y="309" font-size="12.5" font-weight="700" fill="#065f56">源码机制：get_kv_cache_configs()</text>
-<text x="560" y="334" font-size="12" fill="#17211f">· 按全组最小空闲显存统一取 min_num_blocks</text>
-<text x="560" y="358" font-size="12" fill="#4d5652">· 任一卡被杂进程吃显存，整组 KV 池一起缩水</text>
+<text x="560" y="334" font-size="12" fill="#17211f">· 按全组最小可用块数统一取 min_num_blocks</text>
+<text x="560" y="358" font-size="12" fill="#4d5652">· 任一卡试跑或杂进程致块数更少，全组同步缩水</text>
 <text x="560" y="382" font-size="12" fill="#4d5652">· 0 号卡多出的 20 块不能单独拿来接请求</text>
 <text x="560" y="406" font-size="12" font-weight="700" fill="#32478c">· 图池 npugraph_memory_bytes 切完池后再占</text>
 </svg>

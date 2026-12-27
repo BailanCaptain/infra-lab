@@ -8,5 +8,5 @@ pins:
     symbols: [ECConnectorRole, ECConnectorMetadata, ECConnectorBase, is_ec_producer, is_ec_consumer]
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L52-L130
     symbols: [ECMemcacheConnector, MIN_RECV_BUFFER_TOKENS, DEFAULT_RECV_BUFFER_TOKENS, _get_recv_buffer_tokens, MemcacheBackend, register_buffer]
-  - source: vllm-ascend@9228f19e:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L29-L48
+  - source: vllm-ascend@d9945916:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L29-L48
     symbols: [AscendECMooncakeConnector, AscendECMooncakeScheduler, AscendECMooncakeWorker]

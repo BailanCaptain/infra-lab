@@ -35,9 +35,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L165"
   - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L72-L148"
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L72"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L72"
   - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L145"
-  - "vllm@c410543d:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L258-L275"
+  - "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L258-L275"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

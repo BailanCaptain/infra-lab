@@ -247,7 +247,7 @@ file: onboarding-plate-weight-fork
 
 $$M_{\text{disk / 950DT}} \approx 30 \times 10^9 \times 1\text{ B} = 30\text{ GB} \approx 27.94\text{ GiB} \quad\xrightarrow{\text{A2/A3 静默反量化回 BF16}}\quad M_{\text{A2/A3}} \approx 60\text{ GB} \approx 55.88\text{ GiB}$$
 
-结果一目了然：在 `950DT` 上重组为 `MXFP8` 后单卡仍约 `28 GiB`（`30 GB`），余量充沛；可一旦放到单卡 `910B3`（`v0.30.0`）上，仅纯权重 `55.88 GiB` 就吃掉了 `56.08 GiB` 预算线的 `99.6%`——还没给试跑激活、非 Torch 底噪和 KV cache 留空间就会直接 OOM。对照 `910B3` 真机实测显存明细更能看出差距：单卡 `Qwen3-8B`（BF16，`u=0.85`）权重实占 `15.29 GiB`、切出 `36.29 GiB` KV 池、录图占 `2.59 GiB`；四卡 `Qwen3-30B-A3B`（BF16 `TP4+EP4`，`u=0.88`）单卡权重实占 `14.27 GiB`、切出 `38.73 GiB` KV 池、录图占 `2.30 GiB`。
+结果一目了然：在 `950DT` 上重组为 `MXFP8` 后单卡仍约 `28 GiB`（`30 GB`），余量充沛；可一旦放到单卡 `910B3`（`v0.30.0`）上，仅纯权重 `55.88 GiB` 就吃掉了 `56.08 GiB` 预算线的 `99.6%`（仅余 `0.20 GiB`，连试跑激活、非 Torch 底噪与单条 KV 都装不下，必然触发 OOM；实际如 `Qwen3-30B-A3B` `30.53B` 权重反量化后更达 `56.87 GiB > 56.08 GiB`）。对照 `910B3` 真机实测显存明细更能看出差距：单卡 `Qwen3-8B`（BF16，`u=0.85`）权重实占 `15.29 GiB`、切出 `36.29 GiB` KV 池、录图占 `2.59 GiB`；四卡 `Qwen3-30B-A3B`（BF16 `TP4+EP4`，`u=0.88`）单卡权重实占 `14.27 GiB`、切出 `38.73 GiB` KV 池、录图占 `2.30 GiB`。
 
 下载权重与拉起服务前，先用 [推理工作台](#/tools) 把目标模型、量化与卡型算一遍每卡水位，再送入 3D 硬件装机视图（`#/hardware?deploy=...`）确认无红线再开机；命令写好后也可以直接粘进工作台预先排查参数冲突。
 
@@ -303,14 +303,18 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --port 8000
 ```
 
-**模板 C：Atlas 300I DUO (`310P`) 必改三项**
+**模板 C：Atlas 300I DUO (`310P`) 必改项**
 
 ```bash
 vllm serve /path/to/Qwen3-Dense-or-0.6B \
+    --served-model-name qwen3-310p \
     --dtype float16 \
+    --max-model-len 8192 \
+    --gpu-memory-utilization 0.85 \
     --max-num-seqs 8 \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[1,2,4,8]}' \
-    --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false}}'
+    --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false}}' \
+    --port 8000
 ```
 
 - **为什么这样配**：
@@ -320,14 +324,15 @@ vllm serve /path/to/Qwen3-Dense-or-0.6B \
 
 ### 3. 三接口冒烟闭环
 
-等日志打印 `Application startup complete.` 后，依次跑完三条命令，以「探活 + 注册名 + 非空吐字」双证据收口：
+等日志打印 `Application startup complete.` 后，依次跑完三条命令，以「探活 + 注册名 + 非空吐字」双证据收口（下面以模板 A 的 `qwen3-8b` 为例；若使用模板 B 或模板 C 启动，请将 `MODEL_ID` 同步改为 `qwen3-30b-a3b` 或 `qwen3-310p` 以免请求报 `404`）：
 
 ```bash
+MODEL_ID="qwen3-8b"  # 模板 B 改为 qwen3-30b-a3b；模板 C 改为 qwen3-310p
 curl --fail http://localhost:8000/health
 curl --fail http://localhost:8000/v1/models
 curl --fail http://localhost:8000/v1/completions \
     -H "Content-Type: application/json" \
-    -d '{"model":"qwen3-8b","prompt":"Beijing is a","max_tokens":5,"temperature":0}'
+    -d "{\"model\":\"${MODEL_ID}\",\"prompt\":\"Beijing is a\",\"max_tokens\":5,\"temperature\":0}"
 ```
 
 `/health` 返回 `200` 且 `/v1/models` 列出目标服务名只证明服务进程存活；必须确认 `/v1/completions` 返回非空 `choices[0].text`，才说明前向算子、KV 写入与解码采样全链真正打通。单机冒烟通过后，容器挂载与环境变量优先级见 [环境准备与服务启动](ascend-env-and-serve.md)，并发与显存深调见 [昇腾核心参数调优](core-cli-params.md)。
@@ -338,7 +343,7 @@ curl --fail http://localhost:8000/v1/completions \
 
 | 风险层级与环节 | 典型踩坑表现 | 根因与硬件/版本边界 | 首选处置方式 |
 |---|---|---|---|
-| **静默暗坑 · 原生分块 `FP8` 选型** | A2/A3 加载 `30 GB` 分块 `FP8` 权重却吃掉约 `60 GB`（`55.88 GiB`）瞬间 OOM（`v0.34.0+` 改为启动报 `NotImplementedError`） | A2/A3 无原生 FP8 矩阵乘，`v0.30.0` 静默反量化回 `BF16`，`v0.34.0+` 硬拒载；仅 `950DT` 支持在线转 `MXFP8` | A2/A3 改选 `BF16` 或 ModelSlim `W8A8`/`W4A8`（`--quantization ascend`），开机前先用 [推理工作台](#/tools) 复核水位 |
+| **静默暗坑 · 原生分块 `FP8` 选型** | A2/A3 加载 `30 GB` 分块 `FP8` 权重却吃掉约 `60 GB`（`55.88 GiB`，在 `910B3` `56.08 GiB` 预算线下仅余 `0.20 GiB`，装不下试跑激活、底噪与单条 KV 即 OOM；`Qwen3-30B-A3B` 更达 `56.87 GiB`；`v0.34.0+` 改为启动报 `NotImplementedError`） | A2/A3 无原生 FP8 矩阵乘，`v0.30.0` 静默反量化回 `BF16`，`v0.34.0+` 硬拒载；仅 `950DT` 支持在线转 `MXFP8` | A2/A3 改选 `BF16` 或 ModelSlim `W8A8`/`W4A8`（`--quantization ascend`），开机前先用 [推理工作台](#/tools) 复核水位 |
 | **静默暗坑 · 录图余量与图模式** | 默认水位启动在切完 KV 后的录图期 OOM，或 `npugraph_ex` 毫无加速 | `v0.30.0` 默认 `u=0.92` 在 `910B3`（可见 `60.96 GiB`）仅留 `4.88 GiB` 预算外空间；未传 `--compilation-config` 默认走 `FULL_AND_PIECEWISE` 会静默关闭图融合 | 显式压低 `u` 至 `0.85~0.88`、指定 `FULL_DECODE_ONLY`，并保持 `VLLM_LOGGING_LEVEL=INFO` |
 | **运行期翻车 · 模型指南与镜像筛选** | 照着仓库指南敲命令报错或拉不到指定镜像 | `52` 篇文档含 `27` 篇停护公告、`GLM5.md` 仅 `GLM-5.1` 在护，另有 `5` 篇在护指南依赖专属预览镜像或 `nightly-main` | 先查 `supported_models.md` 五态标签，再核对指南安装节的镜像标签与合入状态 |
 | **运行期翻车 · `triton-ascend` 冲突与 `310P` 依赖** | 事后升级包后 Triton 算子异常，或在 `310P` 上装了 `triton-ascend` 报错 | `3.2.1+` 后重装社区 `triton` 会覆盖 `triton-ascend` 共享文件；`310P` 完全不支持 `triton` | A2/A3/950DT 先同时卸载 `triton` 与 `triton-ascend` 再装对应版本；`310P` 彻底卸载且不安装 |

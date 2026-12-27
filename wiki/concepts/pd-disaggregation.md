@@ -105,7 +105,7 @@ origin: direct
 
 **PD 分离（Prefill/Decode Disaggregation）** 用两套独立启动的推理实例分别承担一条请求的前后两段：P 实例（`kv_producer`）负责预填充（Prefill），消化提示词并留下历史状态；D 实例（`kv_consumer`）接过这份状态，负责后续逐词解码（Decode）。两边各有独立的调度器与 [KV cache](kv-cache.md)（键值缓存）显存块池，中间多出一次跨实例的状态交接。
 
-先对齐五个基础名词：
+先对齐四个基础名词：
 
 - **Prefill 与 Decode**：[Prefill](prefill.md) 并行算完输入提示词并留下历史状态；Decode 每步为最新生成的 token 算一次前向（开启[投机解码](speculative-decoding.md)时同时验证少量草稿）。
 - **历史状态**：即 KV cache。标准模型（如 `Qwen3-8B` 全 36 层 GQA，分组查询注意力）只存单一缓存组的逐位置 K、V；含线性注意力（如 KDA［门控线性衰减注意力］/ Mamba［选择性状态空间模型］）的混合模型还额外包含定长递推状态。
@@ -222,11 +222,11 @@ $$t_{\text{expire}}' = \max(t_{\text{expire}},\; t_{\text{hb}} + 20)$$
 
 ### 到期拒读（Declined Read）与重启代次诊断
 
-当 D 端排队过久或心跳延迟时，真正发起远端读取前，Worker 会用安全余量 $\min(5\text{ s},\; T_{\text{lease}} / 6)$ 核对租约是否即将失效：
+当 D 端排队过久或心跳延迟时，`v0.30.0`～`v0.34.0` 在多轮反向读回旧 D 时使用固定 `5.0 s` 安全余量；在 `main` 上游（`vllm@65ada0c4`）中，Worker 在真正发起远端读取前进一步按动态安全余量 $\min(5\text{ s},\; T_{\text{lease}} / 6)$ 核对租约是否即将失效：
 
 $$t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \ge \max\!\left(t_{\text{exported}} - \Delta_{\text{clock}},\; t_{\text{renewed}}\right)$$
 
-只要满足上式，D 端会**主动拒绝发起远端读取（declined expired read）**，而不是冒险去读一块可能已被 P 回收复写的显存块；且即使读请求已发出、但完成落盘时刻发现远端租约可能已过安全窗，同样会判定本次读回作废——两种情形都会累加监控计数 `vllm:nixl_num_declined_expired_reads` 并把该请求交由 `kv_load_failure_policy`（`"fail"` 或 `"recompute"`）处置。从 `v0.34.0` 与 `main` 起，NIXL 进一步追踪对端显存登记代次 `_remote_registration_generations`：一旦检测到同地址 P 节点经历原地重启或休眠唤醒导致代次变化，旧句柄立即作废并触发安全清理与重握手，排障时优先对照 `nixl_num_declined_expired_reads` 与代次重连日志即可一秒区分“排队超租约”与“对端换代失配”。
+其中 $t_{\text{now}}$ 为 D 端当前时刻，$t_{\text{exported}}$ 为 P 端导出定位时写明的**初始到期截止时刻**，$\Delta_{\text{clock}}$ 为调度器与 Worker 之间的时钟偏移折算量，$t_{\text{renewed}}$ 为最近一次心跳续约后的**最新到期截止时刻**。只要满足上式，D 端会**主动拒绝发起远端读取（declined expired read）**，而不是冒险去读一块可能已被 P 回收复写的显存块；且即使读请求已发出、但完成落盘时刻发现远端租约可能已过安全窗，同样会判定本次读回作废——两种情形都会累加监控计数 `vllm:nixl_num_declined_expired_reads` 并把该请求交由 `kv_load_failure_policy`（`"fail"` 或 `"recompute"`）处置。从 `v0.34.0` 与 `main` 起，NIXL 进一步追踪对端显存登记代次 `_remote_registration_generations`：一旦检测到同地址 P 节点经历原地重启或休眠唤醒导致代次变化，旧句柄立即作废并触发安全清理与重握手，排障时优先对照 `nixl_num_declined_expired_reads` 与代次重连日志即可一秒区分“排队超租约”与“对端换代失配”。
 
 ### 交接定位信息以后，D 还需要原来的输入吗？
 

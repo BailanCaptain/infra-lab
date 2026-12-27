@@ -394,6 +394,8 @@ export interface RooflineAnalysis {
   decodeContextLen: number;
   effectiveDecodeContextLen: number;
   decodeKvTrafficBytesPerStep: number;
+  /** Expected per-rank HBM weight bytes read in one Decode step at `decodeBatchSize` (coupon-collector touched experts for MoE). */
+  decodeWeightTrafficBytesPerStep: number;
   activeWeightBytesPerRank: number;
   evidenceLevel: CalcEvidenceLevel;
   notes: readonly string[];

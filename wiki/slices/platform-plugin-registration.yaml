@@ -42,10 +42,10 @@ sources:
   - "vllm-ascend@8b228fa5:setup.py#L506-L517"
   - "vllm-ascend@8b228fa5:vllm_ascend/__init__.py#L52-L118"
   - "vllm@5df63a72:vllm/entrypoints/pooling/pooling/io_processor.py#L109-L160"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/__init__.py#L52-L118"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/__init__.py#L52-L118"
   - "vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L275"
-  - "vllm-ascend@9228f19e:vllm_ascend/__init__.py#L52-L118"
-  - "vllm@c410543d:vllm/platforms/__init__.py#L240-L275"
+  - "vllm-ascend@d9945916:vllm_ascend/__init__.py#L52-L118"
+  - "vllm@65ada0c4:vllm/platforms/__init__.py#L240-L275"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

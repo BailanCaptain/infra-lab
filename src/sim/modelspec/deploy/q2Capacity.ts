@@ -25,6 +25,12 @@ export interface PerRankKvAndStateResult {
   localMainKvBytesPerSlot: number;
   explicitPoolBytesPerBlock?: number;
   sharedPoolExtraBlocksPerSeq?: number;
+  cedSwa?: {
+    swaBlockSize: number;
+    maxSwaTokens: number;
+    swaGroups: number;
+    fixedExtraBlocks: number;
+  };
   linearStatePooledInBlocks?: boolean;
   glmKpoolUnpaddedBytesPerToken?: number;
   cedKvSourceCount?: number;
@@ -49,6 +55,18 @@ export interface PerRankKvAndStateResult {
 
 export function pageLayout(kv: PerRankKvAndStateResult, blockSize: number): BlockLayout {
   if (kv.v4) return { blockSize, v4: kv.v4 };
+  if (kv.cedSwa) {
+    return {
+      blockSize,
+      groups: 1,
+      extraBlocks: kv.cedSwa.fixedExtraBlocks,
+      cedSwa: {
+        swaBlockSize: kv.cedSwa.swaBlockSize,
+        maxSwaTokens: kv.cedSwa.maxSwaTokens,
+        swaGroups: kv.cedSwa.swaGroups,
+      },
+    };
+  }
   return { blockSize, groups: kv.hybrid?.fullGroups ?? 1, extraBlocks: kv.sharedPoolExtraBlocksPerSeq ?? 0 };
 }
 export function admissionBlocks(kv: PerRankKvAndStateResult, length: number, virtualBlockTokens: number) {
@@ -95,6 +113,7 @@ export function computePerRankKvAndState(params: {
   let perTokenIndexerKv = 0;
   let explicitPoolBytesPerBlock: number | undefined;
   let sharedPoolExtraBlocksPerSeq: number | undefined;
+  let cedSwa: PerRankKvAndStateResult["cedSwa"];
   let linearStatePooledInBlocks: boolean | undefined;
   let glmKpoolUnpaddedBytesPerToken: number | undefined;
   let cedKvSourceCount: number | undefined;
@@ -258,7 +277,18 @@ export function computePerRankKvAndState(params: {
     usesA5PackedCedCache = usesA5;
     const sourceLayers = cedLayers.filter((l) => l.attention.isKvSource === true);
     cedKvSourceCount = sourceLayers.length;
-    const sampleA = (sourceLayers[0] ?? cedLayers[0])!.attention;
+    // In PP stages with no local KV source (e.g. DeepSeek-V4.1-Flash PP4 Stage 3, layers 30-39),
+    // upstream vllm-ascend mirrors the preceding remote global KV source layer (e.g. layer 20)
+    // so long-history KV + sparse index pages are allocated on the consumer stage too.
+    const allGlobalSources = spec.layers.filter((l) => l.attention.isKvSource === true);
+    const firstLocalCedIdx = cedLayers[0]!.index;
+    const remoteMirrorSource =
+      sourceLayers.length === 0
+        ? ([...allGlobalSources].reverse().find((l) => l.index < firstLocalCedIdx) ?? allGlobalSources.at(-1))
+        : undefined;
+    const activeCedSources =
+      sourceLayers.length > 0 ? sourceLayers : remoteMirrorSource ? [remoteMirrorSource] : [];
+    const sampleA = (activeCedSources[0] ?? cedLayers[0])!.attention;
     const kvWidth = sampleA.kvHeadDim ?? sampleA.kvLoraRank ?? 512;
     const mlaStateBytes = usesA5 ? Math.floor(kvWidth / 2) + Math.floor(kvWidth / 16) * 2 : kvWidth * 2;
     const idxDim = sampleA.indexHeadDim ?? 128;
@@ -277,9 +307,9 @@ export function computePerRankKvAndState(params: {
     let cedPoolBlockBytes = 0;
     let cedUnpaddedMainBytes = 0;
     let cedUnpaddedIdxBytes = 0;
-    if (sourceLayers.length > 0) {
-      for (let slotIdx = 0; slotIdx < sourceLayers.length; slotIdx += 1) {
-        const srcA = sourceLayers[slotIdx]!.attention;
+    if (activeCedSources.length > 0) {
+      for (let slotIdx = 0; slotIdx < activeCedSources.length; slotIdx += 1) {
+        const srcA = activeCedSources[slotIdx]!.attention;
         const ratio = Math.max(1, srcA.kvCompressRatio ?? 1);
         const kvBytes = Math.floor(blockSize / ratio) * mlaStateBytes;
         const idxBytes = Math.floor(virtualBlockTokens / ratio) * idxStateBytes;
@@ -300,15 +330,23 @@ export function computePerRankKvAndState(params: {
     const safePp = Math.max(1, ppSize);
     const maxConcurrentBatches = useV2ModelRunner ? safePp + 1 : safePp <= 1 ? 2 : safePp;
     const maxInFlightTokens = maxConcurrentBatches * effBatched;
-    const swaTokens = Math.min(slidingWin - 1 + maxInFlightTokens, effMaxLen);
+    const maxSwaTokens = slidingWin - 1 + maxInFlightTokens;
+    const swaTokens = Math.min(maxSwaTokens, effMaxLen);
     const swaBlocksPerGroup = Math.ceil(swaTokens / blockSize) + 1;
-    const swaSlotDiv = sourceLayers.length > 0 ? sourceLayers.length : Math.min(4, cedLayers.length);
+    const swaSlotDiv = activeCedSources.length > 0 ? activeCedSources.length : Math.min(4, cedLayers.length);
     const swaGroupCount = Math.ceil(cedLayers.length / Math.max(1, swaSlotDiv));
     // vllm_ascend/models/deepseek_v41/cache_config.py#L220-L227: DSpark/MTP draft SWA layers form a separate group
     const draftSwaGroupCount = draftSwaSlotCount > 0 ? 1 : 0;
     const hasRatio2Compressor = sourceLayers.some((l) => (l.attention.kvCompressRatio ?? 1) === 2);
-    sharedPoolExtraBlocksPerSeq =
-      (hasRatio2Compressor ? 1 : 0) + (swaGroupCount + draftSwaGroupCount) * swaBlocksPerGroup;
+    const fixedExtraBlocks = hasRatio2Compressor ? 1 : 0;
+    const totalSwaGroups = swaGroupCount + draftSwaGroupCount;
+    sharedPoolExtraBlocksPerSeq = fixedExtraBlocks + totalSwaGroups * swaBlocksPerGroup;
+    cedSwa = {
+      swaBlockSize: blockSize,
+      maxSwaTokens,
+      swaGroups: totalSwaGroups,
+      fixedExtraBlocks,
+    };
 
     const basePoolBytes = Math.round(localMainKvSlot * blockSize + perTokenIndexerKv * virtualBlockTokens);
     explicitPoolBytesPerBlock = basePoolBytes + cedPoolBlockBytes;
@@ -413,6 +451,7 @@ export function computePerRankKvAndState(params: {
     localMainKvBytesPerSlot,
     ...(explicitPoolBytesPerBlock !== undefined ? { explicitPoolBytesPerBlock } : {}),
     ...(sharedPoolExtraBlocksPerSeq !== undefined ? { sharedPoolExtraBlocksPerSeq } : {}),
+    ...(cedSwa !== undefined ? { cedSwa } : {}),
     ...(linearStatePooledInBlocks !== undefined ? { linearStatePooledInBlocks } : {}),
     ...(glmKpoolUnpaddedBytesPerToken !== undefined ? { glmKpoolUnpaddedBytesPerToken } : {}),
     ...(cedKvSourceCount !== undefined ? { cedKvSourceCount } : {}),

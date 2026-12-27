@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getCatalogModel } from "../../modelspec/catalog";
+import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
 import { evaluatePdDeployPlan, type PoolDeployInput } from "../../modelspec/pdDeployCalculator";
 import { pullBoundary } from "../../modelspec/pdPayload";
 import { evaluateDisaggregatedPdPhysics } from "../latencyPhysics";
@@ -723,5 +724,35 @@ describe("from calculated plans to pull events", () => {
       [1, 8, 9],
       [1, 8, 9],
     ]);
+  });
+
+  it("preserves DeepSeek-V4.1 CED sliding-window block layout in simulatePull pool limits", () => {
+    const plan = evaluateDeployPlan({
+      model: "deepseek-v4-1-flash",
+      cardId: "a3-die64g",
+      version: "v0.34.0",
+      tpSize: 8,
+      dpSize: 2,
+      ppSize: 1,
+      enableEp: true,
+      weightPrecision: "w8a8_dynamic",
+      maxModelLen: 8192,
+      gpuMemoryUtilization: 0.9,
+      engramCpuOffload: true,
+    });
+    const cedLimits = limitsFromPlan(plan);
+    expect(cedLimits.cedSwa).toBeDefined();
+    const res = simulatePull(
+      [{ arrivalMs: 0, input: 128, output: 1, prefillTokens: 128, payloadBytes: 2 ** 20 }],
+      {
+        prefill: { instances: 1, limits: cedLimits, clock: () => ({ ms: 2 }) },
+        decode: { instances: 1, limits: cedLimits, clock: () => ({ ms: 3 }) },
+        clientConcurrency: 1,
+        payloadGiBps: 1000 / 1024,
+      },
+    );
+    // 128-in/1-out CED request requires 1 long-history + 1 compressor ring + 10 SWA groups * 2 blocks = 22 blocks
+    expect(res.prefill.peakLaneBlocks).toBe(22);
+    expect(res.decode.peakLaneBlocks).toBe(22);
   });
 });

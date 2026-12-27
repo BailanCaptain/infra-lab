@@ -6,7 +6,7 @@ size: [900, 486]
 pins:
   - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L72-L145
     symbols: [LMCacheConnectorV1, requires_piecewise_for_cudagraph, register_kv_caches, bind_connector_metadata]
-  - source: vllm@c410543d:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L145
+  - source: vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L145
     symbols: [LMCacheConnectorV1, bind_connector_metadata]
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135
     symbols: [register_connector]

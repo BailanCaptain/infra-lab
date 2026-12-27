@@ -36,9 +36,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1568-L1612"
   - "vllm-ascend@8b228fa5:vllm_ascend/core/dyntra_lb_scheduler.py#L70-L160"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1425-L1460"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/core/dyntra_lb_scheduler.py#L680-L715"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1425-L1460"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1425-L1460"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L680-L715"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1425-L1460"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

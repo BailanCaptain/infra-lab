@@ -540,10 +540,18 @@ function pool(spec: Pool, jobCount: number): PoolState {
     stateSlots,
     extraBlocks,
     blockOffsets,
+    cedSwa,
+    v4,
   } = rawLimits;
   const clock: Pool["clock"] = isNativeClock(rawClock)
     ? rawClock
     : (b, a, g, m, u, d, l) => snapshotPoolStep(rawClock(b, a, g, m, u, d, l));
+  const invalidCedSwa =
+    cedSwa !== undefined &&
+    (!pos(cedSwa.swaBlockSize) ||
+      !pos(cedSwa.maxSwaTokens) ||
+      !Number.isSafeInteger(cedSwa.swaGroups) ||
+      cedSwa.swaGroups < 0);
   if (
     ![
       instances,
@@ -559,6 +567,7 @@ function pool(spec: Pool, jobCount: number): PoolState {
     ].every(pos) ||
     !Number.isSafeInteger(extraBlocks ?? 0) ||
     (extraBlocks ?? 0) < 0 ||
+    invalidCedSwa ||
     !Number.isSafeInteger(instances * cards)
   )
     throw Error("无效的分池容量");
@@ -574,6 +583,8 @@ function pool(spec: Pool, jobCount: number): PoolState {
     ...(extraBlocks !== undefined ? { extraBlocks } : {}),
     ...(stateSlots !== undefined ? { stateSlots } : {}),
     ...(blockOffsets !== undefined ? { blockOffsets: [...blockOffsets] } : {}),
+    ...(cedSwa !== undefined ? { cedSwa: { ...cedSwa } } : {}),
+    ...(v4 !== undefined ? { v4: { ...v4 } } : {}),
   };
   // Idle workers still count toward the physical-card denominator.
   const workers = Array.from(

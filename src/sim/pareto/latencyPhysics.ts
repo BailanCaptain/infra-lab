@@ -148,6 +148,49 @@ function estimateSinglePoolPrefillMs(params: {
   return Math.max(computeMs, weightReadMs) + commMs + chunkOverheadMs;
 }
 
+function estimateStepWeightTrafficBytesAcrossPp(plan: DeployPlanReport, tokensPerDpLane: number): number {
+  const s = plan.inputSummary;
+  const pp = Math.max(1, s.ppSize);
+  const firstMoeLayer = plan.spec.layers.find((l) => l.mlp.kind === "moe");
+  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+  const sumAnatomy = (pick: (a: DeployPlanReport["weightAnatomy"]) => number): number =>
+    slices && slices.length > 0
+      ? slices.reduce((acc, sl) => acc + pick(sl.weightAnatomy), 0)
+      : pick(plan.weightAnatomy) * pp;
+  if (firstMoeLayer && firstMoeLayer.mlp.kind === "moe") {
+    const { numExperts, topK } = firstMoeLayer.mlp;
+    const routedBaseBytes = sumAnatomy((a) => a.routedExpertBytes);
+    if (routedBaseBytes > 0 && numExperts > 0 && topK > 0) {
+      const nonRoutedWeightPool = sumAnatomy((a) => a.attentionBytes + a.denseMlpBytes + a.sharedExpertBytes);
+      const totalQuantPool = routedBaseBytes + sumAnatomy((a) => a.eplbRedundantBytes) + nonRoutedWeightPool;
+      const totalScaleBytes = sumAnatomy((a) => a.quantScaleBytes);
+      const routedScaleBytes = totalQuantPool > 0 ? totalScaleBytes * (routedBaseBytes / totalQuantPool) : 0;
+      const nonRoutedScaleBytes =
+        totalQuantPool > 0 ? totalScaleBytes * (nonRoutedWeightPool / totalQuantPool) : 0;
+      const residentRoutedBytes = routedBaseBytes + routedScaleBytes;
+      const nonRoutedBytes =
+        slices && slices.length > 0
+          ? sumAnatomy(
+              (a) =>
+                a.attentionBytes +
+                a.denseMlpBytes +
+                a.sharedExpertBytes +
+                a.embedLmHeadBytes +
+                a.normRouterBytes,
+            ) + nonRoutedScaleBytes
+          : Math.max(
+              0,
+              plan.roofline.activeWeightBytesPerRank * pp -
+                residentRoutedBytes * Math.min(1, topK / numExperts),
+            );
+      const globalTokens = Math.max(1, s.dpSize) * Math.max(1, s.pcpSize) * Math.max(1, tokensPerDpLane);
+      const touchedFrac = 1 - (1 - Math.min(1, topK / numExperts)) ** globalTokens;
+      return Math.round(nonRoutedBytes + residentRoutedBytes * touchedFrac);
+    }
+  }
+  return plan.roofline.activeWeightBytesPerRank * pp;
+}
+
 function estimateSinglePoolDecodeTpotMs(params: {
   plan: DeployPlanReport;
   paramBreakdown: ParamBreakdown;
@@ -161,8 +204,8 @@ function estimateSinglePoolDecodeTpotMs(params: {
   const hbmEff = DECODE_HBM_EFF_BY_GRAPH[s.cudagraphMode];
   const mfuDecode = s.cudagraphMode === "FULL_DECODE_ONLY" || s.cudagraphMode === "FULL" ? 0.52 : 0.44;
 
-  const memTrafficBytes =
-    (plan.roofline.activeWeightBytesPerRank + plan.roofline.decodeKvTrafficBytesPerStep) * s.ppSize;
+  const weightTrafficBytes = estimateStepWeightTrafficBytesAcrossPp(plan, batchPerDpRank);
+  const memTrafficBytes = weightTrafficBytes + plan.roofline.decodeKvTrafficBytesPerStep * s.ppSize;
   const memMs = (memTrafficBytes / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
 
   const perRankFlops = (2 * paramBreakdown.active * batchPerDpRank) / parallelComputeRanks;

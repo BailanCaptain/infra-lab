@@ -36,10 +36,10 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1410"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1568-L1612"
   - "vllm-ascend@8b228fa5:vllm_ascend/core/recompute_scheduler.py#L110-L185"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1454-L1500"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1778-L1820"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/core/recompute_scheduler.py#L130-L205"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1454-L1500"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1500"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1778-L1820"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L130-L205"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1454-L1500"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

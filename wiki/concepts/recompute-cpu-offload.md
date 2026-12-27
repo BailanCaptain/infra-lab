@@ -164,11 +164,11 @@ $$B_{\text{usable}} = \left\lfloor \frac{8\text{ GiB}}{4 \times 128\text{ KiB}} 
 
 **换出换回把字节同步搬两趟（D2H + H2D），每趟都停住 D 节点一整步；退回 P 重算不占宿主机内存，但要重跑整段 Prefill 并付代理重投、再次排队与再次交接的成本。**
 
-沿用[CPU 卸载页的示意基准](kv-cache-cpu-offload.md#搬回和重算各花多少)（每位置 `128 KiB`、有效拷贝带宽 `16 GiB/s`、固定 Prefill 速度 `16,384` 位/s，未计排队与跨机交接固定开销）：
+沿用[CPU 卸载页的示意基准](kv-cache-cpu-offload.md#搬回和重算各花多少)（每位置 `128 KiB`、有效拷贝带宽 `16 GiB/s`、固定 Prefill 速度 `16,384` 位/s，未计排队与跨机交接固定开销）。因为换出与换回按**整块**拷贝（未写满的末块同样按完整块搬运），实际搬运槽位数须向上对齐到块长 $b$ 的整数倍 $\lceil N / b \rceil \cdot b$：
 
-$$t_{\text{swap}} = \frac{2 \times N \times 128\text{ KiB}}{16\text{ GiB/s}}, \qquad t_{\text{recompute}} = \frac{N}{16{,}384\text{ token/s}}$$
+$$t_{\text{swap}} = \frac{2 \times \lceil N / b \rceil \cdot b \times 128\text{ KiB}}{16\text{ GiB/s}}, \qquad t_{\text{recompute}} = \frac{N}{16{,}384\text{ token/s}}$$
 
-| 序列长度 $N$（示意） | 换出 + 换回（两趟同步拷贝） | 重算时间（固定速度估算） | D 单次同步停顿 |
+| 序列长度 $N$（示意，整块对齐 $b \mid N$） | 换出 + 换回（两趟同步拷贝） | 重算时间（固定速度估算） | D 单次同步停顿 |
 | --- | --- | --- | --- |
 | **`256` 位置**（`32 MiB`/趟） | **`3.9 ms`** | `15.6 ms` | 约 `2 ms` |
 | **`4,096` 位置**（`512 MiB`/趟） | **`62.5 ms`** | `250 ms` | 约 **`31 ms`** |
@@ -178,7 +178,7 @@ $$t_{\text{swap}} = \frac{2 \times N \times 128\text{ KiB}}{16\text{ GiB/s}}, \q
 file: recompute-cpu-offload-fig-cost-comparison
 ```
 
-由于存、取要搬两趟，**两趟持平有效带宽是单趟 CPU 前缀备份的两倍**：$2 \times 128\text{ KiB} \times 16{,}384\text{ 位/s} = \mathbf{4\text{ GiB/s}}$。当前实现按块、按张量逐个发起 `copy_`，未做昇腾专用批量加速，因此必须用实测有效带宽对照持平点，不能把 PCIe 理论标称带宽直接代入；且实现本身不做时延择优——只要主机块够就存。
+由于存、取要搬两趟，整块对齐时的**两趟持平有效带宽是单趟 CPU 前缀备份的两倍**：$2 \times 128\text{ KiB} \times 16{,}384\text{ 位/s} = \mathbf{4\text{ GiB/s}}$；若请求长度不是块长整数倍，未满末块的整块补齐还会抬高实际搬运量与持平带宽（例如 $N = 9, b = 4$ 时须搬 $\lceil 9/4 \rceil \times 4 = 12$ 个槽位，两趟合计 `3 MiB` 而非 `2.25 MiB`，持平有效带宽升至 $4 \times (12/9) \approx \mathbf{5.33\text{ GiB/s}}$）。当前实现按块、按张量逐个发起 `copy_`，未做昇腾专用批量加速，因此必须用实测有效带宽对照持平点，不能把 PCIe 理论标称带宽直接代入；且实现本身不做时延择优——只要主机块够就存。
 
 ## 和 KV cache CPU offload、KV Pool 有什么不同？
 

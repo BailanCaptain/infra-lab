@@ -167,4 +167,141 @@ describe("4-Tier Physics Explorers (T4-parametric-envelope)", () => {
     expect(b1Res.current.verifyRegime).toBe("memory-bound");
     expect(b1Res.current.speedupRatio).toBeGreaterThan(1.5);
   });
+
+  it("P1-1: aligns MoE+EP active weight/param ratio with EP-off and models coupon-collector touched-expert scaling", () => {
+    for (const weightPrecision of ["w8a8_dynamic", "bf16"] as const) {
+      const epOn = evaluateDeployPlan({
+        model: "Qwen3-30B-A3B",
+        cardId: "a3-die64g",
+        weightPrecision,
+        tpSize: 4,
+        dpSize: 1,
+        ppSize: 1,
+        enableEp: true,
+        decodeContextLen: 512,
+        numSpecTokens: 3,
+      });
+      const epOff = evaluateDeployPlan({
+        model: "Qwen3-30B-A3B",
+        cardId: "a3-die64g",
+        weightPrecision,
+        tpSize: 4,
+        dpSize: 1,
+        ppSize: 1,
+        enableEp: false,
+        decodeContextLen: 512,
+        numSpecTokens: 3,
+      });
+      const inOn = buildSpeculativeInputFromPlan(epOn, {
+        draftTokensK: 3,
+        acceptanceRateAlpha: 0.5,
+        batchSize: 4,
+      });
+      const inOff = buildSpeculativeInputFromPlan(epOff, {
+        draftTokensK: 3,
+        acceptanceRateAlpha: 0.5,
+        batchSize: 4,
+      });
+      const bppOn = inOn.activeWeightBytesPerRank / inOn.activeParamsPerRank;
+      const bppOff = inOff.activeWeightBytesPerRank / inOff.activeParamsPerRank;
+      // EP-on must NOT inflate bytes/param by 3-5x over EP-off
+      expect(Math.abs(bppOn - bppOff)).toBeLessThan(0.05);
+      if (weightPrecision === "w8a8_dynamic") {
+        expect(bppOn).toBeLessThan(1.5);
+      } else {
+        expect(bppOn).toBeLessThan(2.2);
+      }
+      const resOn = evaluateSpeculativeCrossover(inOn);
+      const resOff = evaluateSpeculativeCrossover(inOff);
+      expect(Math.abs(resOn.ridgeTokensPerRank - resOff.ridgeTokensPerRank)).toBeLessThan(5);
+
+      if (weightPrecision === "bf16") {
+        // Counterexample: B=4, K=3, alpha=0.5 touches U(4)=7.28 vs U(16)=20.61 local experts -> net slowdown (< 1.0x)
+        expect(resOn.current.speedupRatio).toBeLessThan(1.0);
+        expect(resOn.current.netBeneficial).toBe(false);
+        expect(resOn.current.verifyTimeRatio).toBeGreaterThan(1.8);
+      }
+    }
+  });
+
+  it("P2-2 & P2-3: handles non-monotonic speedup(B) crossover curves, search-cap detection, and DCP virtual block granularity", () => {
+    // Non-monotonic MoE curve: at B=1 coupon-collector verify expands touched experts ~4x,
+    // while at higher B both baseline and verify saturate toward all experts so speedup rises past 1.0.
+    const moePlan = evaluateDeployPlan({
+      model: "Qwen3-30B-A3B",
+      cardId: "a3-die64g",
+      weightPrecision: "bf16",
+      tpSize: 8,
+      enableEp: false,
+      decodeContextLen: 4096,
+      numSpecTokens: 3,
+    });
+    const moeInput = buildSpeculativeInputFromPlan(moePlan, {
+      draftTokensK: 3,
+      acceptanceRateAlpha: 0.28,
+      batchSize: 1,
+    });
+    const moeRes = evaluateSpeculativeCrossover({
+      ...moeInput,
+      alphaGrid: [0.28, 0.95],
+      batchGrid: [1, 8, 32, 64, 128],
+    });
+    const at028 = moeRes.crossoverByAlpha.find((x) => x.alpha === 0.28)!;
+    const atB1 = moeRes.grid.find((c) => c.alpha === 0.28 && c.batchSize === 1)!;
+    expect(atB1.speedupRatio).toBeLessThan(1.0);
+    // Curve rises past 1.0 at mid-batch instead of falsely returning null just because B=1 < 1.0
+    expect(at028.minBeneficialBatchSize).not.toBeNull();
+    expect(at028.minBeneficialBatchSize!).toBeGreaterThan(1);
+    expect(at028.crossoverBatchSize).not.toBeNull();
+    expect(at028.crossoverBatchSize!).toBeGreaterThanOrEqual(at028.minBeneficialBatchSize!);
+
+    // Cap detection: alpha=0.95 at long ctx stays >= 1.0 past 512 -> crossoverExceedsCap = true
+    const at095 = moeRes.crossoverByAlpha.find((x) => x.alpha === 0.95)!;
+    expect(at095.crossoverBatchSize).toBe(512);
+    expect(at095.crossoverExceedsCap).toBe(true);
+
+    // P2-3: DCP=2 doubles prefix-cache virtual block size (128 -> 256)
+    const dcpPlan = evaluateDeployPlan({
+      model: "Qwen3-8B",
+      cardId: "a3-die64g",
+      weightPrecision: "bf16",
+      tpSize: 8,
+      dcpSize: 2,
+      blockSize: 128,
+    });
+    const dcpPrefix128 = evaluatePrefixCacheSensitivity(
+      buildPrefixCacheInputFromPlan(dcpPlan, { promptTokens: 257, sharedPrefixTokens: 128 }),
+    );
+    expect(dcpPrefix128.blockSize).toBe(256);
+    expect(dcpPrefix128.current.hitTokens).toBe(0);
+    const dcpPrefix256 = evaluatePrefixCacheSensitivity(
+      buildPrefixCacheInputFromPlan(dcpPlan, { promptTokens: 257, sharedPrefixTokens: 256 }),
+    );
+    expect(dcpPrefix256.current.hitTokens).toBe(256);
+
+    // PP invariance: non-routed MoE weight sum must sum actual PP stages rather than multiplying
+    // bottleneck stage embed_tokens / lm_head across all PP stages.
+    const pp1In = buildSpeculativeInputFromPlan(
+      evaluateDeployPlan({
+        model: "Qwen3-30B-A3B",
+        cardId: "a3-die64g",
+        weightPrecision: "bf16",
+        tpSize: 8,
+        ppSize: 1,
+      }),
+    );
+    const pp4In = buildSpeculativeInputFromPlan(
+      evaluateDeployPlan({
+        model: "Qwen3-30B-A3B",
+        cardId: "a3-die64g",
+        weightPrecision: "bf16",
+        tpSize: 8,
+        ppSize: 4,
+      }),
+    );
+    expect(pp4In.moeRouting!.denseWeightBytesPerRank).toBe(pp1In.moeRouting!.denseWeightBytesPerRank);
+    expect(pp4In.moeRouting!.residentRoutedWeightBytesPerRank).toBe(
+      pp1In.moeRouting!.residentRoutedWeightBytesPerRank,
+    );
+  });
 });

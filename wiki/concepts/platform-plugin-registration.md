@@ -167,7 +167,7 @@ $$N_{\text{tiles}} = \left(\frac{512}{256}\right) \times \left(\frac{512}{256}\r
 | `vllm.general_plugins` | 无参登记函数，执行时往内部注册表写入条目 | 前端、引擎核心与每个 Worker 启动期各执行一次；默认全放行。除模型、连接器、加载器外，按需查找未知适配器的 [LoRA 查找器（LoRA resolver）](lora.md#请求只写适配器名服务怎样找到权重)也走这组登记 |
 | `vllm.io_processor_plugins` | 函数返回输入输出处理类的路径字符串 | 仅主进程/前端，用于池化请求的前后处理拆块与拼回；默认全放行 |
 | `vllm.stat_logger_plugins` | 直接交出继承 `StatLoggerBase` 的记录器类 | 仅异步服务主进程消费引擎指标（非规定子类报 `TypeError`）；即使关闭默认文字日志，自定义记录器仍照常工作，见[性能分析中的统计开关](inference-performance-analysis.md#怎么开) |
-| `vllm.endpoint_plugins` | 工厂函数，返回要挂载的新 HTTP 路由对象（`EndpointPlugin`） | 仅 API 前端进程；**出于接口暴露安全默认拒绝加载**——未设 `VLLM_PLUGINS`（或设为空串 `VLLM_PLUGINS=""`）时一概跳过，必须显式写入白名单且 `required_tasks` 与服务支持的任务有交集才会挂载 |
+| `vllm.endpoint_plugins` | 工厂函数，返回要挂载的新 HTTP 路由对象（`EndpointPlugin`） | 仅 API 前端进程；**出于接口暴露安全默认拒绝加载**——未设 `VLLM_PLUGINS`（或设为空串 `VLLM_PLUGINS=""`）时一概跳过，必须显式写入白名单，且 `required_tasks` 为 `None`（不限任务）或与服务支持的任务有交集才会挂载 |
 
 
 ## 跨进程的插件注册为什么要各做一遍
@@ -240,7 +240,7 @@ $$N_{\text{reg}} = 1_{\text{前端}} + 1_{\text{EngineCore}} + 4_{\text{Worker}}
 | 排障现象或生产场景 | 真实根因与代码门禁 | 首选处置方式 |
 |---|---|---|
 | 装了 `vllm-ascend`，平台却没选中昇腾或落到 `UnspecifiedPlatform` | 安装在了别的 Python 虚拟环境、白名单漏写 `ascend`，或模块导入失败被外层异常捕获静默跳过 | 核对当前解释器的 `importlib.metadata.entry_points`，检查 `VLLM_PLUGINS` 并在启动日志里搜索 `Failed to load plugin` |
-| 误把 `VLLM_PLUGINS=all` 当成“全开”，结果所有插件失效 | `VLLM_PLUGINS` 只按具体入口名逐字精确匹配，不认包名也不认 `all`；`VLLM_PLUGINS=""` 同样匹配不到任何入口 | 需要全放行时**不要设置**该环境变量；确实要过滤时，逐个列出入口名（保留 `ascend` 等必需项） |
+| 误把 `VLLM_PLUGINS=all` 当成“全开”，或只写 `VLLM_PLUGINS=ascend` 致通用插件失效 | `VLLM_PLUGINS` 对所有插件组按具体入口名逐字精确匹配，不认包名也不认 `all`；若只写 `VLLM_PLUGINS=ascend`，虽然激活了平台插件，却会把 `vllm.general_plugins` 里的 `4` 个昇腾通用入口一并过滤掉 | 需要全放行时**不要设置**该环境变量；确实要过滤时，须把平台入口与所需的通用入口名（`ascend,ascend_kv_connector,ascend_model_loader,ascend_service_profiling,ascend_model`）一并列出 |
 | 报 `RuntimeError: Only one platform plugin can be activated` | 同一环境里同时激活了 2 个及以上外部平台插件（或无外部激活时有 2 个内置平台同时激活）；仅安装未激活不报错 | 卸载多余硬件插件包，或用 `VLLM_PLUGINS` 只放行目标硬件的平台入口名 |
 | 机器没有 NPU 却报昇腾运行库错，没有自动退回 CPU/GPU | 昇腾平台入口不探测硬件就返回类路径，且上游规定唯一激活的外部插件压过内置平台 | 跑纯 CPU 任务时显式设 `VLLM_TARGET_DEVICE="cpu"` 直通，或在启动前卸载昇腾包、用白名单排除 `ascend` |
 | EngineCore 或某个 Worker 启动半路中断且不重试 | 通用组执行循环外层没有异常捕获，且 `plugins_loaded` 在循环前已锁死，同进程二次调用也不会重试 | 优先排查带堆栈报错的进程日志，重点看前三个调用 `_ensure_global_patch()` 的入口是否缺少依赖 |
