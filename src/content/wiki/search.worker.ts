@@ -5,7 +5,7 @@
  */
 
 import type { SearchWorkerRequest, SearchWorkerResponse } from "./search-worker-client";
-import { createTieredIndexSession, type TieredIndexSession } from "./tiered-index";
+import { createTieredIndexSession, type TieredIndexSession, type TieredPageMeta } from "./tiered-index";
 
 function isOfflineOrFallbackableResponse(res: Response, isApiUrl: boolean): boolean {
   const ct = (res.headers?.get("content-type") ?? "").toLowerCase();
@@ -93,8 +93,8 @@ export function createSearchWorkerHandler(
   const takePagesMetaOnce = (
     targetSession: TieredIndexSession,
     loadedRevision: string,
-    candidateMeta?: ReadonlyArray<{ readonly id: string; readonly type: string }>,
-  ) => {
+    candidateMeta?: ReadonlyArray<TieredPageMeta>,
+  ): ReadonlyArray<TieredPageMeta> | undefined => {
     const key = `${activeSessionEpoch}:${loadedRevision}`;
     if (sentPagesMetaKey === key) return undefined;
     const meta = candidateMeta && candidateMeta.length > 0 ? candidateMeta : targetSession.getPagesMeta();
