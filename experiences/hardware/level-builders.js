@@ -296,12 +296,34 @@ export function createLevelBuilders(ctx){
   ctx.applySpread();
  }
 
+ let calloutEpoch=0;
+ let lastCalloutProjKey='';
+ let lastCalloutViewBox='';
+ const _calloutVec=new THREE.Vector3();
+
+ function invalidateCalloutMetrics(){
+  calloutEpoch+=1;
+  lastCalloutProjKey='';
+  for(const c of ctx.activeCallouts){
+   c.halfW=-1;
+   c.halfH=-1;
+  }
+ }
+
+ if(typeof document!=='undefined'&&document.fonts?.ready){
+  document.fonts.ready.then(()=>{
+   if(!ctx.viewerDisposed)invalidateCalloutMetrics();
+  });
+ }
+
  function buildDieCallouts(){
   const tagsHost=ctx.$('#callout-tags');
   const linesSvg=ctx.$('#callout-lines');
   tagsHost.replaceChildren();
   linesSvg.replaceChildren();
   ctx.activeCallouts=[];
+  calloutEpoch+=1;
+  lastCalloutProjKey='';
   if(ctx.level!==4||!ctx.showCallouts||!ctx.focused){
    ctx.$('#callouts').hidden=true;
    return;
@@ -324,24 +346,51 @@ export function createLevelBuilders(ctx){
    dot.setAttribute('stroke',cc.dotStroke);
    dot.setAttribute('stroke-width','1.2');
    linesSvg.append(path,dot);
-   ctx.activeCallouts.push({item,tag,path,dot});
+   ctx.activeCallouts.push({item,tag,path,dot,halfW:-1,halfH:-1,contentKey:`${item.title}\0${item.sub}`});
   }
   projectCallouts();
  }
 
  function projectCallouts(){
   if(ctx.level!==4||!ctx.showCallouts||!ctx.activeCallouts.length||!ctx.focused)return;
-  const rect=ctx.$('#stage').getBoundingClientRect();
-  const w=rect.width||1,h=rect.height||1;
-  const linesSvg=ctx.$('#callout-lines');
-  const hud=ctx.runtime.hudHeight();
-  linesSvg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+  // Step 1 & 2 (Invalidate + Batched Read Phase BEFORE any DOM writes)
+  const stageMetrics=ctx.runtime.getStageLayoutMetrics?.();
+  const rect=stageMetrics?null:ctx.$('#stage').getBoundingClientRect();
+  const w=(stageMetrics?stageMetrics.w:rect.width)||1;
+  const h=(stageMetrics?stageMetrics.h:rect.height)||1;
+  const hud=stageMetrics?stageMetrics.hud:ctx.runtime.hudHeight();
+  const cam=ctx.runtime.camera;
+  const dpr=typeof window!=='undefined'?(window.devicePixelRatio||1):1;
+  const projKey=`${calloutEpoch}:${Math.round(w)}x${Math.round(h)}@${dpr}:${Math.round(hud)}:${cam.position.x.toFixed(4)},${cam.position.y.toFixed(4)},${cam.position.z.toFixed(4)}:${cam.quaternion.x.toFixed(4)},${cam.quaternion.y.toFixed(4)},${cam.quaternion.z.toFixed(4)},${cam.quaternion.w.toFixed(4)}:${cam.fov.toFixed(2)}:${cam.aspect.toFixed(4)}`;
+  if(projKey===lastCalloutProjKey)return;
+  lastCalloutProjKey=projKey;
+
+  for(const c of ctx.activeCallouts){
+   const key=c.tag.textContent??'';
+   if(c.halfW<=0||c.halfH<=0||c.contentKey!==key){
+    c.halfW=c.tag.offsetWidth/2;
+    c.halfH=c.tag.offsetHeight/2;
+    c.contentKey=key;
+   }
+  }
+
+  // Step 3 (Pure JS 3D Projection & 2D Collision Solve)
+  cam.updateMatrixWorld();
   ctx.focused.updateMatrixWorld(true);
-  const positions=ctx.activeCallouts.map(({item,tag,path,dot})=>{
-   const ndc=new THREE.Vector3(...item.pos).applyMatrix4(ctx.focused.matrixWorld).project(ctx.runtime.camera);
-   return {item,tag,path,dot,sx:(ndc.x*.5+.5)*w,sy:(-ndc.y*.5+.5)*h,
-    halfW:tag.offsetWidth/2,halfH:tag.offsetHeight/2};
+  const positions=ctx.activeCallouts.map((c)=>{
+   _calloutVec.set(c.item.pos[0],c.item.pos[1],c.item.pos[2]).applyMatrix4(ctx.focused.matrixWorld).project(cam);
+   return {
+    item:c.item,
+    tag:c.tag,
+    path:c.path,
+    dot:c.dot,
+    sx:(_calloutVec.x*.5+.5)*w,
+    sy:(-_calloutVec.y*.5+.5)*h,
+    halfW:c.halfW,
+    halfH:c.halfH,
+   };
   });
+  const solved=[];
   for(const {item,tag,path,dot,sx,sy,halfW,halfH} of positions){
    const [dx,dy]=item.side;
    const tx=THREE.MathUtils.clamp(w*(.5+dx*.32),halfW+7,w-halfW-7);
@@ -358,9 +407,20 @@ export function createLevelBuilders(ctx){
      .sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred));
     ty=alternate[0]??preferred;
    }
+   const elbowX=tx-dx*(halfW+9);
+   solved.push({tag,path,dot,sx,sy,tx,ty,elbowX});
+  }
+
+  // Step 4 (Batched DOM Write Phase)
+  const linesSvg=ctx.$('#callout-lines');
+  const nextVb=`0 0 ${w} ${h}`;
+  if(nextVb!==lastCalloutViewBox){
+   linesSvg.setAttribute('viewBox',nextVb);
+   lastCalloutViewBox=nextVb;
+  }
+  for(const {tag,path,dot,sx,sy,tx,ty,elbowX} of solved){
    tag.style.left=`${tx}px`;
    tag.style.top=`${ty}px`;
-   const elbowX=tx-dx*(halfW+9);
    path.setAttribute('d',`M${sx.toFixed(1)},${sy.toFixed(1)} L${elbowX.toFixed(1)},${ty.toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)}`);
    dot.setAttribute('cx',sx.toFixed(1));
    dot.setAttribute('cy',sy.toFixed(1));
@@ -479,6 +539,7 @@ export function createLevelBuilders(ctx){
   setFocus,
   buildDieCallouts,
   projectCallouts,
+  invalidateCalloutMetrics,
   updateDieCalloutTheme,
   rebuildDieFlow,
   updateDieFlowFrame,

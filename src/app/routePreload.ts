@@ -8,7 +8,9 @@ import { resolveKnownWikiRouteId } from "../content/wiki/reader-bootstrap";
 
 const modulePreloadCache = new Map<string, Promise<unknown>>();
 const gltfBufferCache = new Map<string, Promise<ArrayBuffer>>();
+const jsonPreloadCache = new Map<string, Promise<unknown>>();
 const MAX_CACHED_GLTF_BUFFERS = 4;
+const MAX_CACHED_JSON_ASSETS = 8;
 
 function resolveBaseUrl(baseUrl?: string): string {
   if (typeof baseUrl === "string" && baseUrl.length > 0) {
@@ -130,6 +132,47 @@ export function takePreloadedGltfBuffer(
   return promise;
 }
 
+/** Single-fetch JSON asset prewarmer with error eviction (used for glm-flow official-config.json & chain.json). */
+export function preloadJsonAsset(url: string): Promise<unknown> {
+  if (typeof fetch !== "function") {
+    return Promise.reject(new Error("fetch is unavailable"));
+  }
+  const key = normalizeUrlKey(url);
+  let shared = jsonPreloadCache.get(key);
+  if (!shared) {
+    shared = fetch(url, { credentials: "same-origin" })
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`JSON asset fetch failed (${res.status}): ${url}`);
+        }
+        return res.json();
+      })
+      .catch((error: unknown) => {
+        if (jsonPreloadCache.get(key) === shared) {
+          jsonPreloadCache.delete(key);
+        }
+        throw error;
+      });
+    while (jsonPreloadCache.size >= MAX_CACHED_JSON_ASSETS) {
+      const oldest = jsonPreloadCache.keys().next().value;
+      if (oldest === undefined) break;
+      jsonPreloadCache.delete(oldest);
+    }
+    jsonPreloadCache.set(key, shared);
+  }
+  return shared;
+}
+
+export function preloadGlmOfficialConfig(baseUrl?: string): Promise<unknown> {
+  const base = resolveBaseUrl(baseUrl);
+  return preloadJsonAsset(`${base}experiences/glm-flow/reference/official-config.json`);
+}
+
+export function preloadGlmChain(baseUrl?: string): Promise<unknown> {
+  const base = resolveBaseUrl(baseUrl);
+  return preloadJsonAsset(`${base}experiences/glm-flow/master/demo/continuous/chain.json`);
+}
+
 /** Warm the shared Draco WASM decoder + worker via lazy `gltfLoader` (zero static `three` import in entry). */
 export function prewarmDracoDecoder(baseUrl?: string): void {
   if (typeof window === "undefined" || typeof Worker === "undefined" || isSaveDataEnabled()) return;
@@ -189,9 +232,18 @@ export function prewarmModelRoute(search = ""): void {
     void prewarmOnce("exp:model-catalog", () => import("./model/ModelCatalogExplorer")).catch(() => {});
     return;
   }
-  const edition = params.get("edition");
-  if (edition === "glm-5-3-flash") {
+  const modelParam = params.get("model") ?? params.get("edition");
+  const isGlm =
+    modelParam === "glm-5-3-flash" ||
+    (!modelParam && (params.has("segment") || params.get("experience") === "1"));
+  if (isGlm) {
+    const base = resolveBaseUrl();
+    const view = params.get("view") ?? "play";
     void prewarmOnce("exp:glm-flow", () => import("../../experiences/glm-flow/index.js")).catch(() => {});
+    void preloadGlmOfficialConfig(base).catch(() => {});
+    if (view === "play") {
+      void preloadGlmChain(base).catch(() => {});
+    }
   } else {
     void prewarmOnce("exp:qwen-flow", () => import("../../experiences/qwen-flow/index.js")).catch(() => {});
   }
@@ -279,4 +331,5 @@ export function prewarmSiteNavTarget(to: string): void {
 export function resetRoutePreloadForTest(): void {
   modulePreloadCache.clear();
   gltfBufferCache.clear();
+  jsonPreloadCache.clear();
 }

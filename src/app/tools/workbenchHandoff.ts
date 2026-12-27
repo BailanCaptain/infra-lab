@@ -762,6 +762,7 @@ export function buildDoctorShareLink(
     const validated = validateAndSanitizeDoctorCommands(
       isPd ? [input.prefillCommandText ?? "", input.decodeCommandText ?? ""] : [input.commandText],
       {
+        sanitize: sanitizeDiagnosticText,
         messages: isPd
           ? {
               emptyRaw: "P/D 双实例联检需同时填写 Prefill 与 Decode 启动命令后再复制体检分享链接。",
@@ -1185,6 +1186,7 @@ export function buildDoctorChatAnalysisWithReason(
   const primary = validateAndSanitizeDoctorCommands([input.command], {
     trimSanitized: true,
     checkPostNeutralization: true,
+    sanitize: sanitizeDiagnosticText,
     messages: {
       emptyRaw: "当前启动命令为空，无法生成配置体检分析载荷。",
       invalidRaw: "当前启动命令包含非法控制字符（NUL 或孤立 UTF-16 代理项），已拒绝生成分析载荷。",
@@ -1204,6 +1206,7 @@ export function buildDoctorChatAnalysisWithReason(
     const dec = validateAndSanitizeDoctorCommands([input.decodeCommand], {
       trimSanitized: true,
       checkPostNeutralization: true,
+      sanitize: sanitizeDiagnosticText,
       messages: {
         emptyRaw: "Decode 启动命令在清除空白或控制序列后为空，已拒绝生成配置体检分析载荷。",
         invalidRaw: "Decode 启动命令包含非法控制字符（NUL 或孤立 UTF-16 代理项），已拒绝生成分析载荷。",

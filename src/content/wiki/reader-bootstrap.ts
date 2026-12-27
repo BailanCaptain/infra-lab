@@ -6,9 +6,12 @@ import {
   revision as buildRevision,
 } from "virtual:wiki-reader-routes";
 
+export { buildRevision };
+
 export interface BootstrapReaderMeta {
   readonly revision: string;
   readonly mode: "build" | "local";
+  readonly liveSyncEpoch: number;
   readonly canonicalByRouteId: Readonly<Record<string, string>>;
   readonly pagesWithSources: ReadonlySet<string>;
   readonly defaultEvidencePageId: string | null;
@@ -19,6 +22,7 @@ const DEFAULT_FALLBACK_EVIDENCE_ID = "kv-cache-memory-profiling";
 let currentMeta: BootstrapReaderMeta = {
   revision: buildRevision,
   mode: buildInitialMode,
+  liveSyncEpoch: 0,
   canonicalByRouteId: buildCanonicalByRouteId,
   pagesWithSources: new Set(buildPagesWithSources),
   defaultEvidencePageId: buildDefaultEvidencePageId,
@@ -72,6 +76,7 @@ export function markBootstrapLocalSessionOnline(): void {
 export function syncBootstrapReaderMeta(state: {
   readonly revision: string;
   readonly mode: "build" | "local";
+  readonly liveSyncEpoch?: number | undefined;
   readonly pages: ReadonlyArray<{
     readonly id: string;
     readonly legacyIds?: ReadonlyArray<string> | undefined;
@@ -106,6 +111,7 @@ export function syncBootstrapReaderMeta(state: {
   currentMeta = {
     revision: state.revision,
     mode: state.mode,
+    liveSyncEpoch: state.liveSyncEpoch ?? currentMeta.liveSyncEpoch,
     canonicalByRouteId: canonical,
     pagesWithSources: withSources,
     defaultEvidencePageId: nextDefaultEvidence,

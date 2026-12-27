@@ -22,6 +22,7 @@ import {
   syncQwenStepSearchParams,
   syncQwenVariantSearchParams,
 } from "../model/experienceFrameLite";
+import { preloadGlmChain, preloadGlmOfficialConfig, prewarmDracoDecoder } from "../routePreload";
 
 type DeployFrameModule = typeof import("../model/qwen-frame");
 
@@ -84,6 +85,9 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   useEffect(() => {
     if (!hasHardwareDeploy || deployFrameMod) return;
     let cancelled = false;
+    // Overlap hardware experience module + Draco WASM prewarm while `qwen-frame` loads.
+    prewarmDracoDecoder(import.meta.env.BASE_URL);
+    void import("../../../experiences/hardware/index.js").catch(() => {});
     void import("../model/qwen-frame")
       .then((mod) => {
         if (!cancelled) setDeployFrameMod(mod);
@@ -105,14 +109,35 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
       return;
     }
     let cancelled = false;
-    void Promise.all([import("../../content/wiki/index"), import("../../content/wiki/param-display")]).then(
-      ([wikiIdx, paramDisplay]) => {
+    void Promise.all([
+      import("virtual:wiki-home-directory-meta"),
+      import("../../content/wiki/reader-bootstrap"),
+      import("../../content/wiki/param-display"),
+    ])
+      .then(([homeMeta, bootstrap, paramDisplay]) => {
         if (cancelled) return;
-        const canonical = wikiIdx.resolvePageId(fromPageRaw) ?? fromPageRaw;
-        const page = wikiIdx.findByAlias(canonical);
-        setFromPageTitle(page ? paramDisplay.pageDisplayTitle(page) : null);
-      },
-    );
+        const canonical = bootstrap.resolveKnownWikiRouteId(fromPageRaw) ?? fromPageRaw;
+        const found = homeMeta.pages.find(
+          (p) => p.id === canonical || p.id === fromPageRaw || p.legacyIds?.includes(fromPageRaw),
+        );
+        if (found) {
+          setFromPageTitle(paramDisplay.pageDisplayTitle(found));
+          return;
+        }
+        if (bootstrap.getBootstrapReaderMeta().mode === "local") {
+          void import("../../content/wiki/index").then((wikiIdx) => {
+            if (cancelled) return;
+            const liveCanonical = wikiIdx.resolvePageId(fromPageRaw) ?? fromPageRaw;
+            const livePage = wikiIdx.findByAlias(liveCanonical);
+            setFromPageTitle(livePage ? paramDisplay.pageDisplayTitle(livePage) : null);
+          });
+        } else {
+          setFromPageTitle(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFromPageTitle(null);
+      });
     return () => {
       cancelled = true;
     };
@@ -334,11 +359,26 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
     const initialStep = latestStepRef.current;
     const initialGlmSegment = latestGlmSegmentRef.current;
     const initialGlmLayer = latestGlmLayerRef.current;
+    const baseUrl = import.meta.env.BASE_URL;
+
+    // Overlap experience module import with binary/JSON asset fetches while keeping strict `isStale()` guards.
+    let preloadedData: MountExperienceOptions["preloaded"];
+    if (mountKind === "hardware") {
+      prewarmDracoDecoder(baseUrl);
+    } else if (mountEdition === "glm-5-3-flash") {
+      const glmConfig = preloadGlmOfficialConfig(baseUrl);
+      const glmChain = mountViewId === "play" ? preloadGlmChain(baseUrl) : undefined;
+      void glmConfig.catch(() => {});
+      void glmChain?.catch(() => {});
+      preloadedData = { glmConfig, ...(glmChain ? { glmChain } : {}) };
+    }
+
     const mountOpts: MountExperienceOptions = {
       viewId: mountViewId,
       params: new URLSearchParams(latestParamsRef.current),
       theme: initialTheme,
-      baseUrl: import.meta.env.BASE_URL,
+      baseUrl,
+      ...(preloadedData ? { preloaded: preloadedData } : {}),
       onReady: () => {
         if (isStale()) return;
         window.clearTimeout(timeoutId);

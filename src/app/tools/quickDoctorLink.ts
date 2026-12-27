@@ -1,12 +1,12 @@
 import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
+import { needsYamlAstRedaction, sanitizeDiagnosticTextFast } from "../../sim/shared/fastCredentialRedactor";
 import {
   measureMaxCharOrUtf8Bytes,
   measurePostNeutralizationLength,
-  sanitizeDiagnosticText,
   stripBoundedHtmlComments,
   stripDiagnosticControlAndInvisibleChars,
-} from "../../sim/shared/diagnosticSanitizer";
-import { stripTerminalControlSequences } from "../../sim/shared/yamlRedactor";
+  stripTerminalControlSequences,
+} from "../../sim/shared/redactorCore";
 import { preserveWikiBackParams } from "./workbenchHandoffStore";
 
 export const MAX_WORKBENCH_SHARE_URL_CHARS = 4096;
@@ -133,10 +133,11 @@ export function validateAndSanitizeDoctorCommands(
   opts: {
     trimSanitized?: boolean;
     checkPostNeutralization?: boolean;
+    sanitize?: ((raw: string) => { sanitized: string; redactionCount: number }) | undefined;
     messages: DoctorCommandValidationMessages;
   },
 ): { ok: true; sanitized: string[]; redactionCount: number } | { ok: false; reason: string } {
-  const { messages, trimSanitized = false, checkPostNeutralization = false } = opts;
+  const { messages, trimSanitized = false, checkPostNeutralization = false, sanitize } = opts;
   const stripped = rawInputs.map((s) => stripTerminalControlSequences(s));
   for (const raw of stripped) {
     if (!raw.trim()) return { ok: false, reason: messages.emptyRaw };
@@ -148,7 +149,18 @@ export function validateAndSanitizeDoctorCommands(
     const len = measureMaxCharOrUtf8Bytes(raw);
     if (len > MAX_DOCTOR_COMMAND_CHARS) return { ok: false, reason: messages.overMaxRaw(len) };
   }
-  const results = stripped.map((raw) => sanitizeDiagnosticText(raw));
+  if (!sanitize) {
+    for (const raw of stripped) {
+      if (needsYamlAstRedaction(raw)) {
+        return {
+          ok: false,
+          reason: "检测到多行 / YAML 结构，需经完整 YAML AST 安全脱敏后再生成分享链接。",
+        };
+      }
+    }
+  }
+  const sanitizeFn = sanitize ?? sanitizeDiagnosticTextFast;
+  const results = stripped.map((raw) => sanitizeFn(raw));
   const sanitized = results.map((r) => (trimSanitized ? r.sanitized.trim() : r.sanitized));
   for (const cmd of sanitized) {
     if (!cmd.trim() || !stripBoundedHtmlComments(cmd).trim()) {
@@ -188,8 +200,10 @@ export function buildQuickDoctorSingleShareRoute(
   },
   preserve?: URLSearchParams,
   baseToolsUrl = "http://localhost/#/tools",
+  sanitize?: ((raw: string) => { sanitized: string; redactionCount: number }) | undefined,
 ): DoctorShareLinkResult {
   const validated = validateAndSanitizeDoctorCommands([input.commandText], {
+    sanitize,
     messages: {
       emptyRaw: "当前启动命令为空，请先输入 vllm serve 命令后再复制体检分享链接。",
       invalidRaw: "当前启动命令包含非法控制字符（NUL 或孤立 UTF-16 代理项），已拒绝生成分享链接。",

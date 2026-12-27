@@ -10,18 +10,20 @@ const resolvePublicUrl = (baseUrl, relPath) => {
   return new URL(relPath.replace(/^\/+/, ''), root);
 };
 
-async function loadFullConfig(baseUrl) {
+async function loadFullConfig(baseUrl, preloadedConfig) {
   if (!fullCfgPromise) {
-    const url = resolvePublicUrl(baseUrl, 'experiences/glm-flow/reference/official-config.json');
-    fullCfgPromise = fetch(url)
-      .then((res) => {
+    const fetchFresh = () => {
+      const url = resolvePublicUrl(baseUrl, 'experiences/glm-flow/reference/official-config.json');
+      return fetch(url).then((res) => {
         if (!res.ok) throw new Error(`Failed to fetch GLM official-config.json (${res.status})`);
         return res.json();
-      })
-      .catch((err) => {
-        fullCfgPromise = null;
-        throw err;
       });
+    };
+    const source = preloadedConfig ? Promise.resolve(preloadedConfig).catch(fetchFresh) : fetchFresh();
+    fullCfgPromise = source.catch((err) => {
+      fullCfgPromise = null;
+      throw err;
+    });
   }
   return fullCfgPromise;
 }
@@ -77,7 +79,19 @@ function buildChapterMarkup(cfg, built, { CHAPTER, PARTS }) {
   return html;
 }
 
-function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, segmentsMod, archDrawMod }) {
+function mountPlayView({
+  host,
+  rootEl,
+  cfg,
+  getTheme,
+  params,
+  baseUrl,
+  onReady,
+  segmentsMod,
+  archDrawMod,
+  stageModelPromise,
+  preloadedChain,
+}) {
   const { CHAPTER, PARTS, SEGMENTS, durationOf } = segmentsMod;
   const { makeArch } = archDrawMod;
   const ac = new AbortController();
@@ -475,11 +489,12 @@ function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, 
   }, { signal });
 
   const entry = Number(params.get('segment'));
-  if (built.has(entry)) select(entry, { play: true });
+  const initialSegment = built.has(entry) ? entry : null;
+  if (initialSegment !== null) select(initialSegment, { play: true });
   paint();
 
   const demoBaseUrl = resolvePublicUrl(baseUrl, 'experiences/glm-flow/master/demo/continuous/');
-  import('./stage-model.js').then(({ mountGlmModelStage }) => {
+  (stageModelPromise || import('./stage-model.js')).then(({ mountGlmModelStage }) => {
     if (disposed) return;
     stageCtrl = mountGlmModelStage({
       stageEl,
@@ -487,6 +502,8 @@ function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, 
       embed: true,
       theme: getTheme(),
       demoBaseUrl,
+      initialSegment,
+      preloadedChain,
       onPlayerEvent: handlePlayerEvent,
       onFirstFrame: onReady,
     });
@@ -537,7 +554,21 @@ export async function mountGlmExperience(host, opts = {}) {
     opts.onReady?.();
   };
 
-  const fullCfg = await loadFullConfig(opts.baseUrl);
+  // Overlap official-config.json with the initial view's ESM module imports to collapse serial hops.
+  // Attach no-op `.catch(() => {})` observers immediately so early unmounts/config failures never trigger unhandled rejections.
+  const quietPreload = (p) => {
+    p.catch(() => {});
+    return p;
+  };
+  const initialPlayModulesPromise =
+    viewId === 'play'
+      ? quietPreload(Promise.all([import('./segments.js'), import('./arch-draw.js'), import('./stage-model.js')]))
+      : null;
+  const initialModelModPromise = viewId === 'model' ? quietPreload(import('./stage-model.js')) : null;
+  const initialLayerModPromise = viewId === 'layer' ? quietPreload(import('./stage-layer.js')) : null;
+  const initialArchModPromise = viewId === 'arch' ? quietPreload(import('./arch-view.js')) : null;
+
+  const fullCfg = await loadFullConfig(opts.baseUrl, opts.preloaded?.glmConfig);
   if (disposed || !host.isConnected) {
     return { setTheme() {}, dispose() {} };
   }
@@ -563,12 +594,12 @@ export async function mountGlmExperience(host, opts = {}) {
     }
   }
 
-  function bootModel(state) {
+  function bootModel(state, modPromise = null) {
     unmountActive();
     const seq = bootSeq;
     glmRoot.innerHTML = '<div id="stage"></div>';
     const stageEl = glmRoot.querySelector('#stage');
-    import('./stage-model.js').then(({ mountGlmModelStage }) => {
+    (modPromise || import('./stage-model.js')).then(({ mountGlmModelStage }) => {
       if (disposed || seq !== bootSeq || !stageEl) return;
       activeCtrl = mountGlmModelStage({
         stageEl,
@@ -592,7 +623,10 @@ export async function mountGlmExperience(host, opts = {}) {
   function bootPlay() {
     unmountActive();
     const seq = bootSeq;
-    Promise.all([import('./segments.js'), import('./arch-draw.js')]).then(([segmentsMod, archDrawMod]) => {
+    (
+      initialPlayModulesPromise ||
+      Promise.all([import('./segments.js'), import('./arch-draw.js'), import('./stage-model.js')])
+    ).then(([segmentsMod, archDrawMod, stageModelMod]) => {
       if (disposed || seq !== bootSeq) return;
       activeCtrl = mountPlayView({
         host,
@@ -604,6 +638,8 @@ export async function mountGlmExperience(host, opts = {}) {
         onReady: notifyReady,
         segmentsMod,
         archDrawMod,
+        stageModelPromise: Promise.resolve(stageModelMod),
+        preloadedChain: opts.preloaded?.glmChain,
       });
       if (queuedSegment !== undefined) {
         const seg = queuedSegment;
@@ -613,13 +649,13 @@ export async function mountGlmExperience(host, opts = {}) {
     });
   }
 
-  function bootLayer(state) {
+  function bootLayer(state, modPromise = null) {
     unmountActive();
     activeLayerIdx = state.layerIdx;
     const seq = bootSeq;
     glmRoot.innerHTML = '<div id="stage"></div>';
     const stageEl = glmRoot.querySelector('#stage');
-    import('./stage-layer.js').then(({ mountGlmLayerStage }) => {
+    (modPromise || import('./stage-layer.js')).then(({ mountGlmLayerStage }) => {
       if (disposed || seq !== bootSeq || !stageEl) return;
       activeCtrl = mountGlmLayerStage({
         stageEl,
@@ -645,7 +681,7 @@ export async function mountGlmExperience(host, opts = {}) {
   function bootArch() {
     unmountActive();
     const seq = bootSeq;
-    import('./arch-view.js').then(({ mountGlmArchView }) => {
+    (initialArchModPromise || import('./arch-view.js')).then(({ mountGlmArchView }) => {
       if (disposed || seq !== bootSeq) return;
       activeCtrl = mountGlmArchView({
         rootEl: glmRoot,
@@ -662,17 +698,23 @@ export async function mountGlmExperience(host, opts = {}) {
     bootArch();
   } else if (viewId === 'model') {
     const rawLayer = params.get('layer');
-    bootModel({
-      subView: params.get('subview') || 'whole',
-      vocab: params.get('vocab') || 'elide',
-      layerIdx: rawLayer !== null && /^\d+$/.test(rawLayer) ? Number(rawLayer) : 3,
-    });
+    bootModel(
+      {
+        subView: params.get('subview') || 'whole',
+        vocab: params.get('vocab') || 'elide',
+        layerIdx: rawLayer !== null && /^\d+$/.test(rawLayer) ? Number(rawLayer) : 3,
+      },
+      initialModelModPromise,
+    );
   } else if (viewId === 'layer') {
     const rawLayer = params.get('layer');
-    bootLayer({
-      layerIdx: rawLayer !== null && /^\d+$/.test(rawLayer) ? Number(rawLayer) : 0,
-      subView: params.get('subview') || 'layer',
-    });
+    bootLayer(
+      {
+        layerIdx: rawLayer !== null && /^\d+$/.test(rawLayer) ? Number(rawLayer) : 0,
+        subView: params.get('subview') || 'layer',
+      },
+      initialLayerModPromise,
+    );
   } else {
     bootPlay();
   }

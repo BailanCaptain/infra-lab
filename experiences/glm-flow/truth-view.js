@@ -1,7 +1,9 @@
 // Page helpers shared by the one-layer page and the 45-layer page (prototype, 2026-09-23): HTML labels re-projected
 // through the camera on every change, and a camera fit that puts a box into the free band between the title and the
-// legend strip. Cached stage-local label metrics avoid per-frame synchronous layout thrashing during 60fps playback.
+// legend strip. Strict 4-step Read -> Project -> Write frame phase avoids per-frame forced synchronous DOM reflow.
 import * as THREE from 'three';
+
+const DEFAULT_HIDE_IDS = ['title', 'legend', 'views', 'hint', 'dotcard', 'dotpill', 'dotsentence', 'bar'];
 
 export function makeView({ host, W: initW, H: initH, camera, controls }) {
   let W = initW, H = initH, cachedMode = '';
@@ -17,9 +19,27 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
   function label(html, p, cls = 'c', nudge = false) {
     const el = document.createElement('div');
     el.className = 'l ' + cls;
+    el.style.left = '0';
+    el.style.top = '0';
     el.innerHTML = html;
     host.append(el);
-    const entry = { el, p, nudge, w: -1, h: -1, htmlLen: -1, sx: 0, sy: 0, vis: false, rect: null };
+    const entry = {
+      el,
+      p,
+      nudge,
+      w: -1,
+      h: -1,
+      textKey: '',
+      cls: '',
+      childCount: -1,
+      sx: 0,
+      sy: 0,
+      tx: 0,
+      ty: 0,
+      vis: false,
+      rect: null,
+      _tr: '',
+    };
     labels.push(entry);
     return el;
   }
@@ -27,13 +47,20 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
   const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
   function invalidate() {
-    for (let i = 0; i < labels.length; i++) labels[i].w = -1;
+    for (let i = 0; i < labels.length; i++) {
+      labels[i].w = -1;
+      labels[i].h = -1;
+    }
   }
 
   function syncModeKey() {
     const cl = host.classList;
-    const key = `${W}x${H}:${cl.contains('far') ? 1 : 0}:${cl.contains('ultrafar') ? 1 : 0}:${cl.contains('compact-in') ? 1 : 0}:${cl.contains('short') ? 1 : 0}:${cl.contains('micro') ? 1 : 0}`;
-    if (key !== cachedMode) { cachedMode = key; invalidate() }
+    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+    const key = `${W}x${H}@${dpr}:${cl.contains('far') ? 1 : 0}:${cl.contains('ultrafar') ? 1 : 0}:${cl.contains('compact-in') ? 1 : 0}:${cl.contains('short') ? 1 : 0}:${cl.contains('micro') ? 1 : 0}`;
+    if (key !== cachedMode) {
+      cachedMode = key;
+      invalidate();
+    }
   }
 
   function isCssSuppressed(el, inseg, far, ultrafar, compactIn) {
@@ -46,41 +73,121 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
     return false;
   }
 
-  function place() {
+  const queryById = id => {
+    const r = host?.getRootNode?.();
+    return r && typeof r.getElementById === 'function' ? r.getElementById(id) : document.getElementById(id);
+  };
+  const visRect = el => {
+    if (!el || el.hidden || el.style.display === 'none') return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r : null;
+  };
+  const overUI = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const overStage = (r, hr) => r && r.right > hr.left + 4 && r.left < hr.right - 4 && r.bottom > hr.top + 4 && r.top < hr.bottom - 4;
+
+  /**
+   * Pure Read Phase helper: batch-reads `host` rect and all visible HUD element rects
+   * BEFORE any DOM style mutations occur in the current frame.
+   */
+  function snapshotUIRects(ids = DEFAULT_HIDE_IDS) {
+    const hr = host.getBoundingClientRect();
+    const boxes = [];
+    const byId = Object.create(null);
+    const rawById = Object.create(null);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const r = visRect(queryById(id));
+      if (!r || !overStage(r, hr)) continue;
+      const rawBox = {
+        left: r.left - hr.left,
+        right: r.right - hr.left,
+        top: r.top - hr.top,
+        bottom: r.bottom - hr.top,
+      };
+      rawById[id] = rawBox;
+      const pad = id === 'bar' ? 6 : 0;
+      const box = {
+        left: rawBox.left - pad,
+        right: rawBox.right + pad,
+        top: rawBox.top - pad,
+        bottom: rawBox.bottom + pad,
+      };
+      boxes.push(box);
+      byId[id] = box;
+    }
+    return { hr, boxes, byId, rawById };
+  }
+
+  /**
+   * Unified 4-step Read -> Project -> Solve -> Write label layout pass.
+   * Steady-state 60fps frames execute zero read-after-write DOM reflows.
+   */
+  function frameLabels({
+    hideIds = null,
+    preReadUI = null,
+    extraUiBoxes = null,
+    round = false,
+    postLayout = null,
+  } = {}) {
+    // Step 1: Invalidate by content string key + host mode + DPR (never html.length!).
     syncModeKey();
     camera.updateMatrixWorld();
-    const cl = host.classList, inseg = cl.contains('inseg'), far = cl.contains('far'), ultrafar = cl.contains('ultrafar'), compactIn = cl.contains('compact-in');
+    const cl = host.classList;
+    const inseg = cl.contains('inseg');
+    const far = cl.contains('far');
+    const ultrafar = cl.contains('ultrafar');
+    const compactIn = cl.contains('compact-in');
+
+    // Step 2: Batch ALL DOM reads BEFORE ANY DOM style writes.
+    const uiSnapshot = preReadUI || (hideIds ? snapshotUIRects(hideIds) : null);
     const active = [];
+    const needMeasureHidden = [];
+
     for (let i = 0; i < labels.length; i++) {
       const l = labels[i], el = l.el;
-      l.vis = false; l.rect = null;
-      if (isCssSuppressed(el, inseg, far, ultrafar, compactIn)) {
-        if (el.style.display !== 'none') el.style.display = 'none';
-        continue;
-      }
+      l.vis = false;
+      l.rect = null;
+      if (isCssSuppressed(el, inseg, far, ultrafar, compactIn)) continue;
       _q.copy(l.p).project(camera);
-      if (_q.z > 1 || Math.abs(_q.x) > 1.2 || Math.abs(_q.y) > 1.2) {
-        if (el.style.display !== 'none') el.style.display = 'none';
-        continue;
-      }
+      if (_q.z > 1 || Math.abs(_q.x) > 1.2 || Math.abs(_q.y) > 1.2) continue;
       l.sx = (_q.x + 1) * W * .5;
       l.sy = (1 - _q.y) * H * .5;
-      if (el.style.display === 'none') el.style.display = '';
-      if (el.style.left !== '0px') { el.style.left = '0'; el.style.top = '0' }
       active.push(l);
-    }
 
-    // Batch-measure any newly visible or resized label in one single read pass before writing transforms.
-    for (let i = 0; i < active.length; i++) {
-      const l = active[i], len = l.el.innerHTML.length, cls = l.el.className;
-      if (l.w < 0 || l.htmlLen !== len || l.cls !== cls) {
-        l.w = l.el.offsetWidth;
-        l.h = l.el.offsetHeight;
-        l.htmlLen = len;
-        l.cls = cls;
+      const textKey = el.textContent ?? '';
+      const cls = el.className;
+      const childCount = el.childElementCount;
+      if (l.w < 0 || l.textKey !== textKey || l.cls !== cls || l.childCount !== childCount) {
+        if (el.style.display === 'none') {
+          needMeasureHidden.push({ l, textKey, cls, childCount });
+        } else {
+          l.w = el.offsetWidth;
+          l.h = el.offsetHeight;
+          l.textKey = textKey;
+          l.cls = cls;
+          l.childCount = childCount;
+        }
       }
     }
 
+    // Rare cold path (first appearance / text change while hidden): batch-reveal, then batch-read once.
+    if (needMeasureHidden.length > 0) {
+      for (let i = 0; i < needMeasureHidden.length; i++) {
+        const el = needMeasureHidden[i].l.el;
+        el.style.visibility = 'hidden';
+        el.style.display = '';
+      }
+      for (let i = 0; i < needMeasureHidden.length; i++) {
+        const item = needMeasureHidden[i];
+        item.l.w = item.l.el.offsetWidth;
+        item.l.h = item.l.el.offsetHeight;
+        item.l.textKey = item.textKey;
+        item.l.cls = item.cls;
+        item.l.childCount = item.childCount;
+      }
+    }
+
+    // Step 3: Project 3D & solve 2D AABB collisions + UI occlusion in 100% pure JS.
     const taken = [], nudged = [], gaps = [];
     const clampX = r => {
       if (r.right - r.left > W - 10) return 0;
@@ -88,7 +195,7 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
     };
     for (let i = 0; i < active.length; i++) {
       const l = active[i];
-      if (l.w <= 0 || l.h <= 0) { l.el.style.display = 'none'; continue }
+      if (l.w <= 0 || l.h <= 0) continue;
       const [ax, ay, ox, oy] = anchorOf(l.el.classList, far);
       const left = l.sx + ax * l.w + ox, top = l.sy + ay * l.h + oy;
       l.rect = { left, right: left + l.w, top, bottom: top + l.h, _elided: l.el.classList.contains('elided-gap') };
@@ -98,21 +205,24 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
         const rawDx = !inseg ? clampX(l.rect) : 0;
         const cand = rawDx ? { left: l.rect.left + rawDx, right: l.rect.right + rawDx, top: l.rect.top, bottom: l.rect.bottom } : null;
         const dx = cand && !taken.some(t => hit(cand, t)) ? rawDx : 0;
-        if (dx) { l.rect.left += dx; l.rect.right += dx }
+        if (dx) { l.rect.left += dx; l.rect.right += dx; }
+        l.tx = l.sx + dx;
+        l.ty = l.sy;
         l.vis = true;
         taken.push(l.rect);
-        l.el.style.translate = `${l.sx + dx}px ${l.sy}px`;
       }
     }
     for (let i = 0; i < gaps.length; i++) {
       const l = gaps[i];
       const force = l.el.dataset.elidedActive === '1';
       if (taken.some(t => hit(l.rect, t) && (!force || t._elided))) {
-        l.el.style.display = 'none'; l.rect = null; continue;
+        l.rect = null;
+        continue;
       }
+      l.tx = l.sx;
+      l.ty = l.sy;
       l.vis = true;
       taken.push(l.rect);
-      l.el.style.translate = `${l.sx}px ${l.sy}px`;
     }
 
     nudged.sort((a, b) => a.rect.top - b.rect.top);
@@ -133,42 +243,82 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
       const up = clL.contains('t') || clL.contains('tl') || clL.contains('tr');
       let dy = step(r, dx, up);
       if (dy === null) dy = step(r, dx, !up);
-      if (dy === null) { l.el.style.display = 'none'; l.rect = null; continue }
+      if (dy === null) { l.rect = null; continue; }
       const nr = (dx || dy) ? at(r, dx, dy) : r;
-      l.rect = nr; l.vis = true;
+      l.rect = nr;
+      l.tx = l.sx + dx;
+      l.ty = l.sy + dy;
+      l.vis = true;
       taken.push(nr);
-      l.el.style.translate = `${l.sx + dx}px ${l.sy + dy}px`;
+    }
+
+    if (postLayout) postLayout(labels);
+
+    const uiBoxes = uiSnapshot ? uiSnapshot.boxes : null;
+    if ((uiBoxes && uiBoxes.length > 0) || (extraUiBoxes && extraUiBoxes.length > 0) || hideIds) {
+      for (let i = 0; i < labels.length; i++) {
+        const l = labels[i];
+        if (!l.vis || !l.rect) continue;
+        const r = l.rect;
+        const edgeCut = r.left < 1 || r.right > W - 1 || r.top < 1 || r.bottom > H - 1;
+        const hitBase = uiBoxes ? uiBoxes.some(u => overUI(r, u)) : false;
+        const hitExtra = extraUiBoxes ? extraUiBoxes.some(u => overUI(r, u)) : false;
+        if (edgeCut || hitBase || hitExtra) {
+          l.vis = false;
+          l.rect = null;
+        }
+      }
+    }
+
+    // Step 4: Batch ALL DOM style writes in one pass (diff-guarded to avoid redundant mutations).
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i], el = l.el;
+      if (!l.vis) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        if (el.style.visibility === 'hidden') el.style.visibility = '';
+        continue;
+      }
+      const tx = round ? Math.round(l.tx) : l.tx;
+      const ty = round ? Math.round(l.ty) : l.ty;
+      const tr = `${tx}px ${ty}px`;
+      if (l._tr !== tr) {
+        el.style.translate = tr;
+        l._tr = tr;
+      }
+      if (el.style.display === 'none') el.style.display = '';
+      if (el.style.visibility === 'hidden') el.style.visibility = '';
     }
   }
 
-  const queryById = id => {
-    const r = host?.getRootNode?.();
-    return r && typeof r.getElementById === 'function' ? r.getElementById(id) : document.getElementById(id);
-  };
-  const visRect = el => {
-    if (!el || el.hidden || el.style.display === 'none') return null;
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? r : null;
-  };
-  const overUI = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  const overStage = (r, hr) => r && r.right > hr.left + 4 && r.left < hr.right - 4 && r.bottom > hr.top + 4 && r.top < hr.bottom - 4;
-  function hideUnderUI(ids = ['title', 'legend', 'views', 'hint', 'dotcard', 'dotpill', 'dotsentence', 'bar']) {
-    const hr = host.getBoundingClientRect();
-    const us = [];
-    for (let i = 0; i < ids.length; i++) {
-      const id = ids[i];
-      const r = visRect(queryById(id));
-      if (!r || !overStage(r, hr)) continue;
-      const pad = id === 'bar' ? 6 : 0;
-      us.push({ left: r.left - hr.left - pad, right: r.right - hr.left + pad, top: r.top - hr.top - pad, bottom: r.bottom - hr.top + pad });
+  function place() {
+    frameLabels();
+  }
+
+  /** Pure-JS occlusion pass against already-known stage-relative UI boxes (zero DOM reads). */
+  function hideUnderBoxes(boxes) {
+    if (!boxes || boxes.length === 0) return;
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i];
+      if (!l.vis || !l.rect) continue;
+      const r = l.rect;
+      if (boxes.some(u => overUI(r, u))) {
+        l.vis = false;
+        l.rect = null;
+        if (l.el.style.display !== 'none') l.el.style.display = 'none';
+      }
     }
+  }
+
+  function hideUnderUI(ids = DEFAULT_HIDE_IDS) {
+    const { boxes } = snapshotUIRects(ids);
     for (let i = 0; i < labels.length; i++) {
       const l = labels[i];
       if (!l.vis || !l.rect) continue;
       const r = l.rect, edgeCut = r.left < 1 || r.right > W - 1 || r.top < 1 || r.bottom > H - 1;
-      if (edgeCut || us.some(u => overUI(r, u))) {
+      if (edgeCut || boxes.some(u => overUI(r, u))) {
         l.el.style.display = 'none';
         l.vis = false;
+        l.rect = null;
       }
     }
   }
@@ -200,7 +350,7 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
     for (let i = 0; i < 16; i++) {
       camera.position.copy(c).addScaledVector(n, d); camera.lookAt(c); camera.updateMatrixWorld(true);
       const qc = _c.copy(c).project(camera); let m = 0;
-      for (const p of corners) { const q = _q.copy(p).project(camera); m = Math.max(m, Math.abs(q.x - qc.x) / mx, Math.abs(q.y - qc.y) / my) }
+      for (const p of corners) { const q = _q.copy(p).project(camera); m = Math.max(m, Math.abs(q.x - qc.x) / mx, Math.abs(q.y - qc.y) / my); }
       if (!Number.isFinite(m) || m <= 0 || Math.abs(m - 1) < 1e-4) break;
       d = Math.max(1e-2, d * m);
     }
@@ -232,8 +382,8 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
   }
 
   function resize(newW, newH) {
-    if (newW > 0 && newH > 0) { W = newW; H = newH; invalidate() }
+    if (newW > 0 && newH > 0) { W = newW; H = newH; invalidate(); }
   }
-  const title = (h, sub) => { const el = document.createElement('div'); el.id = 'title'; el.innerHTML = h + (sub ? `<i>${sub}</i>` : ''); host.append(el) };
-  return { V, label, labels, place, hideUnderUI, fit, settle, title, resize, invalidate };
+  const title = (h, sub) => { const el = document.createElement('div'); el.id = 'title'; el.innerHTML = h + (sub ? `<i>${sub}</i>` : ''); host.append(el); };
+  return { V, label, labels, place, frameLabels, snapshotUIRects, hideUnderUI, hideUnderBoxes, fit, settle, title, resize, invalidate };
 }
