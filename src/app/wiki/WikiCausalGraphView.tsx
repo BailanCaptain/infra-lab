@@ -1,4 +1,5 @@
 import "../../design/constellation.css";
+import precomputedConstellationCoords from "virtual:wiki-constellation-layout";
 import {
   ArrowLeft,
   ArrowRight,
@@ -54,6 +55,7 @@ import {
   buildConstellationLayout,
   CONSTELLATION_SECTORS,
   type ConstellationSectorId,
+  DEFAULT_PARAM_HUB_IDS,
   isReferenceArchiveEntry,
 } from "./causalConstellationLayout";
 import { computeSpine40Progress, togglePageRead, useReadingProgress } from "./readingProgressStore";
@@ -77,16 +79,7 @@ export interface EnrichedCausalNeighborhood {
   readonly siblings: CausalNeighborItem<CausalSiblingKind>[];
 }
 
-export const PARAM_HUB_IDS: ReadonlySet<string> = new Set([
-  "core-cli-params",
-  "ascend-env-and-serve",
-  "kv-cache-memory-profiling",
-  "acl-graph",
-  "hccl-buffer",
-  "ascend-config-system",
-  "npugraph-ex",
-  "cpu-binding",
-]);
+export const PARAM_HUB_IDS: ReadonlySet<string> = DEFAULT_PARAM_HUB_IDS;
 
 export function isParamBlastRadiusPage(page: Pick<RegistryEntry, "id" | "type">): boolean {
   return page.type === "param" || PARAM_HUB_IDS.has(page.id);
@@ -297,11 +290,24 @@ export function resolveAlignedGraphEdges(options: {
     return { ready: false, edges: [] };
   }
 
+  // Build O(1) canonical endpoint lookup preserving exact precedence (canonical id before legacyIds, honoring skipped).
+  const canonicalByRouteId = new Map<string, string>();
+  for (const page of pages) {
+    if (skipped?.has(page.id)) continue;
+    canonicalByRouteId.set(page.id, page.id);
+  }
+  for (const page of pages) {
+    for (const legacyId of page.legacyIds ?? []) {
+      if (!legacyId || skipped?.has(legacyId) || canonicalByRouteId.has(legacyId)) continue;
+      canonicalByRouteId.set(legacyId, page.id);
+    }
+  }
+
   const seen = new Set<string>();
   const normalized: WikiGraphEdge[] = [];
   for (const edge of rawEdges) {
-    const from = resolveCanonicalPageId(pages, edge.from, skipped);
-    const to = resolveCanonicalPageId(pages, edge.to, skipped);
+    const from = canonicalByRouteId.get(edge.from);
+    const to = canonicalByRouteId.get(edge.to);
     if (!from || !to || from === to) continue;
     const key = `${from}\0${to}\0${edge.kind}`;
     if (seen.has(key)) continue;
@@ -1400,7 +1406,11 @@ export function WikiCausalGraphPanel({
 
   const layout = useMemo(
     () =>
-      graphReady || edges.length > 0 ? buildConstellationLayout(pages, toc, edges, PARAM_HUB_IDS) : null,
+      graphReady || edges.length > 0
+        ? buildConstellationLayout(pages, toc, edges, PARAM_HUB_IDS, {
+            precomputed: precomputedConstellationCoords,
+          })
+        : null,
     [pages, toc, edges, graphReady],
   );
 

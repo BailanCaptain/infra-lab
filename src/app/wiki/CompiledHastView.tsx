@@ -37,6 +37,11 @@ import {
 } from "./paramVersion";
 import { parseScene } from "./scene-ids";
 import {
+  extractSingleVllmServeCandidate,
+  isValidSingleServeModelName,
+  SHELL_FENCE_LANGUAGES,
+} from "./serveFenceSyntax";
+import {
   appendFromPageToExperienceRoute,
   isPlainPrimaryLinkClick,
   scrollToWikiFragment,
@@ -360,163 +365,6 @@ function diagramId(node: unknown): string | null {
   return file ? file.replace(/\.(ya?ml|svg)$/, "") : null;
 }
 
-const SHELL_FENCE_LANGUAGES = new Set(["bash", "sh", "shell", "zsh", "console", "text"]);
-const ENV_TOKEN_RE = /^[A-Za-z_][A-Za-z0-9_]*=.*$/;
-const PLACEHOLDER_ANGLE_TOKEN_RE = /<(?:[A-Za-z_][A-Za-z0-9_.:/-]*|)>/;
-const SHELL_VAR_EXPANSION_RE = /\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[^}]*\}|\(|\d|[?#@*!-])/;
-
-interface LogicalShellStatement {
-  rawChunk: string;
-  logicalLine: string;
-}
-
-/**
- * 严格单命令 Shell 分句器：
- * - 遇到未加引号的 `|`、`||`、`&`、`&&`、`;`、`<`、`>`、反引号 `` ` ``、未闭合引号，或 `\` 续行符后残留空白字符（`\\[ \t]+\n`）时，直接返回 `null` 拒绝提取。
- */
-function splitStrictShellLogicalStatements(raw: string): LogicalShellStatement[] | null {
-  const text = raw.replace(/\r\n/g, "\n");
-  const out: LogicalShellStatement[] = [];
-  let curRaw = "";
-  let curLogical = "";
-  let quote: "'" | '"' | null = null;
-  let i = 0;
-
-  const flush = () => {
-    const logical = curLogical.trim();
-    if (logical.length > 0) {
-      out.push({ rawChunk: curRaw.trim(), logicalLine: logical });
-    }
-    curRaw = "";
-    curLogical = "";
-  };
-
-  while (i < text.length) {
-    const ch = text[i] ?? "";
-    const next = text[i + 1] ?? "";
-
-    if (quote === "'") {
-      curRaw += ch;
-      curLogical += ch;
-      if (ch === "'") quote = null;
-      i += 1;
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === "`") return null;
-      if (ch === "\\" && i + 1 < text.length) {
-        curRaw += ch + next;
-        curLogical += ch + next;
-        i += 2;
-        continue;
-      }
-      curRaw += ch;
-      curLogical += ch;
-      if (ch === '"') quote = null;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "\\") {
-      const tail = text.slice(i);
-      if (/^\\[ \t]+\n/.test(tail) || /^\\[ \t]*$/.test(tail)) {
-        return null;
-      }
-      if (next === "\n") {
-        curRaw += "\\\n";
-        curLogical += " ";
-        i += 2;
-        continue;
-      }
-      if (i + 1 < text.length) {
-        curRaw += ch + next;
-        curLogical += ch + next;
-        i += 2;
-        continue;
-      }
-      return null;
-    }
-
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      curRaw += ch;
-      curLogical += ch;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "#" && (curLogical.length === 0 || /\s/.test(curLogical[curLogical.length - 1] ?? ""))) {
-      while (i < text.length && text[i] !== "\n") i += 1;
-      continue;
-    }
-
-    if (ch === "|" || ch === "&" || ch === ";" || ch === "`" || ch === "<" || ch === ">") {
-      return null;
-    }
-
-    if (ch === "\n") {
-      flush();
-      i += 1;
-      continue;
-    }
-
-    curRaw += ch;
-    curLogical += ch;
-    i += 1;
-  }
-
-  if (quote !== null) return null;
-  flush();
-  return out;
-}
-
-function simpleShellWords(line: string): string[] {
-  const words: string[] = [];
-  let cur = "";
-  let has = false;
-  let quote: "'" | '"' | null = null;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i] ?? "";
-    const next = line[i + 1] ?? "";
-    if (quote === "'") {
-      if (ch === "'") quote = null;
-      else cur += ch;
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === '"') quote = null;
-      else if (ch === "\\" && i + 1 < line.length) {
-        cur += next;
-        i += 1;
-      } else cur += ch;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (has) {
-        words.push(cur);
-        cur = "";
-        has = false;
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      has = true;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < line.length) {
-      cur += next;
-      has = true;
-      i += 1;
-      continue;
-    }
-    cur += ch;
-    has = true;
-  }
-  if (has) words.push(cur);
-  return words;
-}
-
 /**
  * 活代码块单命令门禁：仅当围栏内仅由可选前置环境变量赋值（`export KEY=VAL` / `KEY=VAL`）与**唯一一条**具体可解析的 `vllm serve` 命令组成
  * （无 `cd`/`echo` 等其他命令，无 `|`/`&`/`;`/`&&`/`||`，无 `\` 后尾随空白，无 `<model>` 或 `$VAR`/`${VAR}` 变量展开）时，
@@ -526,79 +374,13 @@ export function extractSingleVllmServeFenceCommand(
   rawFenceText: string,
   fenceLanguage?: string | null,
 ): string | null {
-  if (!rawFenceText || !rawFenceText.includes("vllm")) return null;
-  if (fenceLanguage && !SHELL_FENCE_LANGUAGES.has(fenceLanguage.toLowerCase())) {
-    return null;
-  }
-
-  const statements = splitStrictShellLogicalStatements(rawFenceText);
-  if (!statements || statements.length === 0) return null;
-
-  const classified = statements.map((stmt) => {
-    const cleanedRaw = stmt.rawChunk.replace(/^\$\s+/, "");
-    const cleanedLogical = stmt.logicalLine.replace(/^\$\s+/, "");
-    if (
-      SHELL_VAR_EXPANSION_RE.test(cleanedLogical) ||
-      SHELL_VAR_EXPANSION_RE.test(cleanedRaw) ||
-      PLACEHOLDER_ANGLE_TOKEN_RE.test(cleanedLogical)
-    ) {
-      return { kind: "other" as const, cleanedRaw, cleanedLogical };
-    }
-    const words = simpleShellWords(cleanedLogical);
-    if (words.length === 0 || words.some((w) => SHELL_VAR_EXPANSION_RE.test(w))) {
-      return { kind: "other" as const, cleanedRaw, cleanedLogical };
-    }
-
-    if (words[0] === "export" && words.length >= 2 && words.slice(1).every((w) => ENV_TOKEN_RE.test(w))) {
-      return { kind: "env" as const, cleanedRaw, cleanedLogical };
-    }
-    let idx = 0;
-    while (idx < words.length) {
-      const w = words[idx] ?? "";
-      if (ENV_TOKEN_RE.test(w) || w === "env") {
-        idx += 1;
-        continue;
-      }
-      break;
-    }
-    if (idx === words.length && words.every((w) => ENV_TOKEN_RE.test(w))) {
-      return { kind: "env" as const, cleanedRaw, cleanedLogical };
-    }
-    const head = words[idx] ?? "";
-    const second = words[idx + 1] ?? "";
-    if (head === "vllm" && second === "serve") {
-      return { kind: "vllm-serve" as const, cleanedRaw, cleanedLogical };
-    }
-    return { kind: "other" as const, cleanedRaw, cleanedLogical };
-  });
-
-  if (classified.some((item) => item.kind === "other")) return null;
-
-  const vllmServeIndices: number[] = [];
-  for (let i = 0; i < classified.length; i += 1) {
-    if (classified[i]!.kind === "vllm-serve") vllmServeIndices.push(i);
-  }
-
-  if (vllmServeIndices.length !== 1) return null;
-  const targetIdx = vllmServeIndices[0]!;
-  if (targetIdx !== classified.length - 1) return null;
-  const targetStmt = classified[targetIdx]!;
-
-  const envPrefixLines = classified.slice(0, targetIdx).map((s) => s.cleanedRaw);
-  const handoffCommand = [...envPrefixLines, targetStmt.cleanedRaw].join("\n").trim();
+  const handoffCommand = extractSingleVllmServeCandidate(rawFenceText, fenceLanguage);
+  if (!handoffCommand) return null;
 
   if (!resolvedServeFenceTools) return null;
   const parsed = resolvedServeFenceTools.parseVllmServeCommand(handoffCommand);
   if (parsed.parseDiagnostics.some((d) => d.severity === "error")) return null;
-  const model = parsed.model?.trim() ?? "";
-  if (
-    !model ||
-    model.includes("$") ||
-    model.includes("<") ||
-    model.includes(">") ||
-    model.includes("...") ||
-    model.includes("…")
-  ) {
+  if (!isValidSingleServeModelName(parsed.model)) {
     return null;
   }
   return handoffCommand;
@@ -735,6 +517,14 @@ function WikiFenceDoctorFallbackButton({ commandText, pageId }: { commandText: s
   );
 }
 
+function isSafeApprovedDeployHref(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    (value.startsWith("#/hardware?") || value.startsWith("/hardware?"))
+  );
+}
+
 function WikiFallbackCodeFence({
   children,
   node,
@@ -748,6 +538,19 @@ function WikiFallbackCodeFence({
   const [serveToolsReady, setServeToolsReady] = useState(() => Boolean(resolvedServeFenceTools));
   const inRouter = useInRouterContext();
   const preNode = node as CompiledNode | undefined;
+  const preProps = preNode?.properties;
+  const buildStamped = preProps?.["data-serve-fence-compiled"] === "1";
+  const stampedDoctorCmd =
+    buildStamped &&
+    typeof preProps?.["data-approved-serve-cmd"] === "string" &&
+    preProps["data-approved-serve-cmd"].length > 0
+      ? preProps["data-approved-serve-cmd"]
+      : null;
+  const stampedHardwareHref =
+    buildStamped && isSafeApprovedDeployHref(preProps?.["data-approved-deploy-href"])
+      ? preProps["data-approved-deploy-href"]
+      : null;
+
   const codeNode = preNode?.children?.find(
     (child): child is CompiledNode => child.type === "element" && child.tagName === "code",
   );
@@ -756,6 +559,7 @@ function WikiFallbackCodeFence({
   const langCls = rawClasses.find((c): c is string => typeof c === "string" && c.startsWith("language-"));
   const fenceLang = langCls ? langCls.slice("language-".length).toLowerCase() : null;
   const mayContainVllmServe =
+    !buildStamped &&
     Boolean(rawText) &&
     rawText.includes("vllm") &&
     rawText.includes("serve") &&
@@ -774,14 +578,18 @@ function WikiFallbackCodeFence({
     };
   }, [mayContainVllmServe]);
 
-  const doctorCommand =
-    mayContainVllmServe && serveToolsReady ? extractSingleVllmServeFenceCommand(rawText, fenceLang) : null;
+  const doctorCommand = buildStamped
+    ? stampedDoctorCmd
+    : mayContainVllmServe && serveToolsReady
+      ? extractSingleVllmServeFenceCommand(rawText, fenceLang)
+      : null;
   const preserveParams =
-    pageId && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(pageId)
+    !buildStamped && pageId && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(pageId)
       ? new URLSearchParams({ fromPage: pageId })
       : undefined;
-  const hardwareHref =
-    doctorCommand && resolvedServeFenceTools
+  const hardwareHref = buildStamped
+    ? stampedHardwareHref
+    : doctorCommand && resolvedServeFenceTools
       ? resolvedServeFenceTools.buildHardwareDeployHrefFromCommand(doctorCommand, {
           hardwareFamily: inferFenceHardwareFamily(doctorCommand),
           version: inferFenceRuleVersion(doctorCommand, pageId),
@@ -838,7 +646,15 @@ function WikiFallbackCodeFence({
 }
 
 // A stable fence type preserves live scene playback when article data or its hash changes.
-export function WikiFence({ children, node }: { children?: ReactNode; node?: unknown }) {
+export function WikiFence({
+  children,
+  node,
+  isFirstDiagram = false,
+}: {
+  children?: ReactNode;
+  node?: unknown;
+  isFirstDiagram?: boolean | undefined;
+}) {
   const diagrams = useContext(DiagramSnapshot);
   const pageId = useContext(DiagramPageContext);
   const onOpenDiagram = useContext(DiagramEvidenceContext);
@@ -869,6 +685,7 @@ export function WikiFence({ children, node }: { children?: ReactNode; node?: unk
         id={diagram}
         svg={diagrams.get(diagram)}
         allowInteractive
+        priority={isFirstDiagram}
         onOpenEvidence={onOpenDiagram}
       />
     );
@@ -1162,6 +979,8 @@ function findAfterOpeningInsertIndex(children: readonly CompiledNode[] | undefin
  * 零克隆、零 unified/ReactMarkdown 运行时依赖的只读 HAST 直接渲染器。
  */
 export function CompiledHastView({ root, page, onOpenSource, afterOpeningSlot }: CompiledHastViewProps) {
+  let seenFirstDiagram = false;
+
   const renderChildren = (parent: CompiledNode, filterTableWs: boolean, insertSlotAt = -1): ReactNode[] => {
     const out: ReactNode[] = [];
     const countsByTag = new Map<string, number>();
@@ -1208,8 +1027,11 @@ export function CompiledHastView({ root, page, onOpenSource, afterOpeningSlot }:
     const childProp = collapseChildren(renderChildren(node, TABLE_WHITESPACE_TAGS.has(tag)));
 
     if (tag === "pre") {
+      const isDiagram = diagramId(node) !== null;
+      const isFirstDiagram = isDiagram && !seenFirstDiagram;
+      if (isFirstDiagram) seenFirstDiagram = true;
       return (
-        <WikiFence key={key} node={node}>
+        <WikiFence key={key} node={node} isFirstDiagram={isFirstDiagram}>
           {childProp}
         </WikiFence>
       );

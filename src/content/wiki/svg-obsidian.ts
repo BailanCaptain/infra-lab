@@ -227,19 +227,20 @@ export function remapHexForObsidian(raw: string, role: SvgPaintRole): string | n
   return null;
 }
 
-const SVG_VECTOR_SELECTOR = "g, rect, path, circle, ellipse, polygon, polyline, line, text, tspan";
-const SHAPE_DESCENDANT_SELECTOR = "rect, path, circle, ellipse, polygon, polyline, line";
+const SVG_VECTOR_TAGS = new Set([
+  "g",
+  "rect",
+  "path",
+  "circle",
+  "ellipse",
+  "polygon",
+  "polyline",
+  "line",
+  "text",
+  "tspan",
+]);
 
-function hasAncestorFill(el: SVGElement, svgRoot: SVGSVGElement): boolean {
-  let cur: Element | null = el.parentElement;
-  while (cur && cur !== svgRoot) {
-    if (cur.getAttribute("fill") || (cur as SVGElement).style?.fill) {
-      return true;
-    }
-    cur = cur.parentElement;
-  }
-  return Boolean(svgRoot.getAttribute("fill"));
-}
+const SHAPE_DESCENDANT_TAGS = new Set(["rect", "path", "circle", "ellipse", "polygon", "polyline", "line"]);
 
 function readPaintSource(
   el: SVGElement,
@@ -247,9 +248,11 @@ function readPaintSource(
   origKey: "obsidianOrigFill" | "obsidianOrigStroke",
 ): string {
   const stored = el.dataset[origKey];
-  if (stored !== undefined) return stored;
-  const inlineVal = el.style.getPropertyValue(prop).trim();
-  if (inlineVal) return inlineVal;
+  if (stored) return stored;
+  if (stored === undefined) {
+    const inlineVal = el.style.getPropertyValue(prop).trim();
+    if (inlineVal) return inlineVal;
+  }
   return (el.getAttribute(prop) ?? "").trim();
 }
 
@@ -267,69 +270,52 @@ function restoreInlinePaint(
   delete el.dataset[origKey];
 }
 
-function syncCutawayPlateMats(svg: SVGSVGElement): void {
-  // All 48 wiki plate WebPs (both -cutaway.webp and -scene.webp) are now native zero-halo RGBA
-  // illustrations with zero floating baked typography, so they float seamlessly on Basalt Night
-  // without a bright parchment mat rectangle. Remove any legacy mats if present.
-  for (const stale of svg.querySelectorAll('[data-obsidian-plate-mat="1"]')) {
-    stale.remove();
-  }
+function isPlateMat(el: SVGElement): boolean {
+  return el.getAttribute("data-obsidian-plate-mat") === "1" || el.dataset.obsidianPlateMat === "1";
 }
 
-function groupFillServesTextOnly(el: SVGElement): boolean {
-  if (!el.querySelector("text, tspan")) return false;
-  const shapes = el.querySelectorAll<SVGElement>(SHAPE_DESCENDANT_SELECTOR);
-  for (const s of shapes) {
-    if (!s.getAttribute("fill") && !s.style?.getPropertyValue("fill")?.trim()) {
-      return false;
-    }
-  }
-  return true;
+function hasExplicitFillOnElement(el: SVGElement): boolean {
+  return Boolean(el.getAttribute("fill") || el.style?.getPropertyValue("fill")?.trim());
 }
 
-export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolean): void {
-  if (!container) return;
-  const svg = container.querySelector("svg");
-  if (!svg) return;
+/**
+ * Single-pass O(N) post-order DOM walk for Basalt Night paint remapping:
+ * - Passes `ancestorHasFill` top-down (eliminating upward parent walks for bare `<text>`).
+ * - Aggregates `{ hasText, hasFilllessShape }` bottom-up (eliminating nested `querySelectorAll` per `<g>`).
+ * - Removes any stale legacy `data-obsidian-plate-mat="1"` elements in the same traversal.
+ */
+function walkDarkPostOrder(
+  el: SVGElement,
+  ancestorHasFill: boolean,
+): { hasText: boolean; hasFilllessShape: boolean } {
+  const tag = el.tagName.toLowerCase();
+  const isVector = SVG_VECTOR_TAGS.has(tag);
+  const fillRaw = isVector ? readPaintSource(el, "fill", "obsidianOrigFill") : "";
+  const elHasFill = isVector
+    ? Boolean(fillRaw)
+    : Boolean(el.getAttribute("fill") || el.style?.getPropertyValue("fill")?.trim());
+  const nextAncestorHasFill = ancestorHasFill || elHasFill;
 
-  syncCutawayPlateMats(svg);
-
-  // Remap/restore root <svg fill="..."> (used by diagrams like token-template-positions.svg)
-  // so descendant <text> nodes inheriting from root <svg> lift cleanly in Basalt Night.
-  if (!isDark) {
-    restoreInlinePaint(svg, "fill", "obsidianFill", "obsidianOrigFill");
-  } else {
-    const rootFillRaw = readPaintSource(svg, "fill", "obsidianOrigFill");
-    if (rootFillRaw && (rootFillRaw.startsWith("#") || rootFillRaw.toLowerCase().startsWith("rgb("))) {
-      const mappedRoot = remapHexForObsidian(rootFillRaw, "fill-text");
-      if (mappedRoot) {
-        if (!svg.dataset.obsidianFill) {
-          svg.dataset.obsidianOrigFill = svg.style.getPropertyValue("fill").trim();
-        }
-        svg.style.fill = mappedRoot;
-        svg.dataset.obsidianFill = "1";
-      }
+  let hasText = false;
+  let hasFilllessShape = false;
+  const children = el.children;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i] as SVGElement | undefined;
+    if (!child) continue;
+    if (isPlateMat(child)) {
+      child.remove();
+      continue;
     }
+    const sub = walkDarkPostOrder(child, nextAncestorHasFill);
+    if (sub.hasText) hasText = true;
+    if (sub.hasFilllessShape) hasFilllessShape = true;
   }
 
-  const nodes = svg.querySelectorAll<SVGElement>(SVG_VECTOR_SELECTOR);
-  for (const el of nodes) {
-    // Preserve warm museum parchment mats inserted behind cutaway.webp plates by syncCutawayPlateMats.
-    if (el.getAttribute("data-obsidian-plate-mat") === "1" || el.dataset.obsidianPlateMat === "1") {
-      continue;
-    }
-    const tag = el.tagName.toLowerCase();
-    if (!isDark) {
-      restoreInlinePaint(el, "fill", "obsidianFill", "obsidianOrigFill");
-      restoreInlinePaint(el, "stroke", "obsidianStroke", "obsidianOrigStroke");
-      continue;
-    }
-
+  if (isVector) {
     const isText = tag === "text" || tag === "tspan";
-    const isGroupTextOnly = tag === "g" && groupFillServesTextOnly(el);
+    const isGroupTextOnly = tag === "g" && hasText && !hasFilllessShape;
     const fillRole: SvgPaintRole = isText || isGroupTextOnly ? "fill-text" : "fill-shape";
 
-    const fillRaw = readPaintSource(el, "fill", "obsidianOrigFill");
     if (fillRaw && (fillRaw.startsWith("#") || fillRaw.toLowerCase().startsWith("rgb("))) {
       const mapped = remapHexForObsidian(fillRaw, fillRole);
       if (mapped) {
@@ -339,7 +325,7 @@ export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolea
         el.style.fill = mapped;
         el.dataset.obsidianFill = "1";
       }
-    } else if (tag === "text" && !fillRaw && !hasAncestorFill(el, svg)) {
+    } else if (tag === "text" && !fillRaw && !ancestorHasFill) {
       // Unspecified top-level <text> defaults to black (#000) in browsers -> lift cleanly to Obsidian primary ink.
       // Never force #ECEFF3 onto fill-less <tspan> children so they inherit parent <text>/<g> semantic colors!
       if (!el.dataset.obsidianFill) {
@@ -360,5 +346,74 @@ export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolea
         el.dataset.obsidianStroke = "1";
       }
     }
+  }
+
+  if (tag === "text" || tag === "tspan") {
+    return { hasText: true, hasFilllessShape };
+  }
+  if (SHAPE_DESCENDANT_TAGS.has(tag)) {
+    const shapeFillless = !hasExplicitFillOnElement(el);
+    return { hasText, hasFilllessShape: hasFilllessShape || shapeFillless };
+  }
+  return { hasText, hasFilllessShape };
+}
+
+function walkRestoreLight(el: SVGElement): void {
+  const children = el.children;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i] as SVGElement | undefined;
+    if (!child) continue;
+    if (isPlateMat(child)) {
+      child.remove();
+      continue;
+    }
+    if (SVG_VECTOR_TAGS.has(child.tagName.toLowerCase())) {
+      restoreInlinePaint(child, "fill", "obsidianFill", "obsidianOrigFill");
+      restoreInlinePaint(child, "stroke", "obsidianStroke", "obsidianOrigStroke");
+    }
+    walkRestoreLight(child);
+  }
+}
+
+export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolean): void {
+  if (!container) return;
+  const svg = container.querySelector("svg");
+  if (!svg) return;
+
+  // Fresh Porcelain mount skip: untouched SVGs have zero Obsidian overrides (0 DOM traversal).
+  if (!isDark) {
+    if (svg.dataset.obsPrepared !== "1") return;
+    restoreInlinePaint(svg, "fill", "obsidianFill", "obsidianOrigFill");
+    walkRestoreLight(svg);
+    delete svg.dataset.obsPrepared;
+    return;
+  }
+
+  svg.dataset.obsPrepared = "1";
+
+  // Remap root <svg fill="..."> (used by diagrams like token-template-positions.svg)
+  // so descendant <text> nodes inheriting from root <svg> lift cleanly in Basalt Night.
+  const rootFillRaw = readPaintSource(svg, "fill", "obsidianOrigFill");
+  const rootHasFill = Boolean(rootFillRaw || svg.getAttribute("fill"));
+  if (rootFillRaw && (rootFillRaw.startsWith("#") || rootFillRaw.toLowerCase().startsWith("rgb("))) {
+    const mappedRoot = remapHexForObsidian(rootFillRaw, "fill-text");
+    if (mappedRoot) {
+      if (!svg.dataset.obsidianFill) {
+        svg.dataset.obsidianOrigFill = svg.style.getPropertyValue("fill").trim();
+      }
+      svg.style.fill = mappedRoot;
+      svg.dataset.obsidianFill = "1";
+    }
+  }
+
+  const children = svg.children;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i] as SVGElement | undefined;
+    if (!child) continue;
+    if (isPlateMat(child)) {
+      child.remove();
+      continue;
+    }
+    walkDarkPostOrder(child, rootHasFill);
   }
 }

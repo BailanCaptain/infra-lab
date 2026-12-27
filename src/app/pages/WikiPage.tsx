@@ -34,7 +34,7 @@ import {
 } from "../../content/wiki/refs";
 import { groupRelations, prerequisiteRelations } from "../../content/wiki/relations";
 import { EvidenceBadge, Term } from "../../content/wiki/Term";
-import { buildToc } from "../../content/wiki/toc";
+import { buildToc, type TocPart } from "../../content/wiki/toc";
 import type { AscendKnobSpec, resolveKnobLifecycle } from "../../sim/knobs";
 import { useWikiAssistant } from "../wiki/assistant-context";
 import {
@@ -340,13 +340,15 @@ export function WikiPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { pages, revision, liveSyncEpoch, mode, diagrams, skipped } = useSyncExternalStore(
+  const { pages, directoryPages, revision, liveSyncEpoch, mode, diagrams, skipped } = useSyncExternalStore(
     subscribeReader,
     getReaderState,
     getReaderState,
   );
+  const stableDirectoryPages = directoryPages ?? pages;
   const isRetiredGuideRoute = id === "learning-guide";
-  const canonicalId = id && !isRetiredGuideRoute ? resolveCanonicalPageId(pages, id, skipped) : undefined;
+  const canonicalId =
+    id && !isRetiredGuideRoute ? resolveCanonicalPageId(stableDirectoryPages, id, skipped) : undefined;
   const activeId = isRetiredGuideRoute ? undefined : (canonicalId ?? id);
   useLayoutEffect(() => {
     if (isRetiredGuideRoute) return;
@@ -378,6 +380,7 @@ export function WikiPage() {
         isRetiredGuideRoute={isRetiredGuideRoute}
         location={location}
         pages={pages}
+        directoryPages={stableDirectoryPages}
         revision={revision}
         liveSyncEpoch={liveSyncEpoch}
         mode={mode}
@@ -396,6 +399,111 @@ export function WikiPage() {
   );
 }
 
+const WikiDirectoryTocList = memo(function WikiDirectoryTocList({
+  toc,
+  matchingIds,
+  query,
+  activeId,
+  expandedGroups,
+  setGroupOpen,
+  prefetchPage,
+  tocNav,
+  tocPinnedScrollRef,
+}: {
+  readonly toc: readonly TocPart<RegistryEntry>[];
+  readonly matchingIds: ReadonlySet<string> | null;
+  readonly query: string;
+  readonly activeId: string | undefined;
+  readonly expandedGroups: ReadonlySet<string>;
+  readonly setGroupOpen: (groupId: string, open: boolean) => void;
+  readonly prefetchPage: (targetId: string | undefined) => void;
+  readonly tocNav: { current: HTMLElement | null };
+  readonly tocPinnedScrollRef: { current: { readonly targetId: string; readonly scrollTop: number } | null };
+}) {
+  return (
+    <>
+      {toc.map((part, i) => {
+        const sections = matchingIds
+          ? part.sections
+              .map((section) => ({
+                ...section,
+                pages: section.pages.filter((p) => matchingIds.has(p.id)),
+              }))
+              .filter((section) => section.pages.length)
+          : part.sections;
+        const count = sections.reduce((n, s) => n + s.pages.length, 0);
+        if (!count) return null;
+        const body = sections.map((section) => (
+          <section key={section.title} className="wiki-toc-group">
+            {section.title && <h3 className="wiki-toc-section">{section.title}</h3>}
+            <ul>
+              {section.pages.map((p) => {
+                const { lead, hook } = splitPageTitle(p);
+                return (
+                  <li key={p.id}>
+                    <Link
+                      className={p.id === activeId ? "is-active" : undefined}
+                      aria-current={p.id === activeId ? "page" : undefined}
+                      title={pageDisplayTitle(p)}
+                      to={`/wiki/${p.id}`}
+                      onMouseEnter={() => prefetchPage(p.id)}
+                      onFocus={() => prefetchPage(p.id)}
+                      onPointerDown={(event) => {
+                        if (
+                          event.button === 0 &&
+                          !event.metaKey &&
+                          !event.ctrlKey &&
+                          !event.shiftKey &&
+                          !event.altKey &&
+                          tocNav.current
+                        ) {
+                          tocPinnedScrollRef.current = {
+                            targetId: p.id,
+                            scrollTop: tocNav.current.scrollTop,
+                          };
+                        }
+                      }}
+                    >
+                      <span className="wiki-toc-link-text">
+                        <span className="wiki-toc-link-lead">{lead}</span>
+                        {hook && <span className="wiki-toc-link-hook">：{hook}</span>}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ));
+        const head = (
+          <>
+            <span className="wiki-toc-chapter">{String(i + 1).padStart(2, "0")}</span>
+            <span className="wiki-toc-title">{part.title}</span>
+            <small className="wiki-toc-count">{count}</small>
+          </>
+        );
+        return (
+          <details
+            // 搜索时全部展开；进出搜索重挂一次，让 DOM 回到受控的展开状态
+            key={`${part.id}-${!!query}`}
+            className="wiki-toc-part"
+            data-testid={`toc-${part.id}`}
+            open={!!query || expandedGroups.has(part.id)}
+            onToggle={(event) => {
+              if (!query) setGroupOpen(part.id, event.currentTarget.open);
+            }}
+          >
+            <summary className="wiki-toc-part-head" title={part.blurb}>
+              {head}
+            </summary>
+            {body}
+          </details>
+        );
+      })}
+    </>
+  );
+});
+
 function WikiPageInner({
   id,
   activeId,
@@ -403,6 +511,7 @@ function WikiPageInner({
   isRetiredGuideRoute,
   location,
   pages,
+  directoryPages,
   revision,
   liveSyncEpoch,
   mode,
@@ -423,6 +532,7 @@ function WikiPageInner({
   isRetiredGuideRoute: boolean;
   location: ReturnType<typeof useLocation>;
   pages: RegistryEntry[];
+  directoryPages: readonly RegistryEntry[];
   revision: string;
   liveSyncEpoch: number;
   mode: "build" | "local";
@@ -567,27 +677,26 @@ function WikiPageInner({
       }),
     [displayPageId, evidenceController, registerWikiHost],
   );
-  const toc = useMemo(() => buildToc(pages), [pages]);
+  const toc = useMemo(() => buildToc([...directoryPages]), [directoryPages]);
   const query = directoryQuery.trim().toLocaleLowerCase();
-  const matchingIds = useMemo(
-    () =>
-      new Set(
-        pages
-          .filter((p) =>
-            [
-              p.id,
-              p.file,
-              p.title,
-              pageDisplayTitle(p),
-              pageShortTitle(p),
-              ...(p.legacyIds ?? []),
-              ...p.aliases,
-            ].some((name) => name.toLocaleLowerCase().includes(query)),
-          )
-          .map((p) => p.id),
-      ),
-    [pages, query],
-  );
+  const matchingIds = useMemo(() => {
+    if (!query) return null;
+    return new Set(
+      directoryPages
+        .filter((p) =>
+          [
+            p.id,
+            p.file,
+            p.title,
+            pageDisplayTitle(p),
+            pageShortTitle(p),
+            ...(p.legacyIds ?? []),
+            ...p.aliases,
+          ].some((name) => name.toLocaleLowerCase().includes(query)),
+        )
+        .map((p) => p.id),
+    );
+  }, [directoryPages, query]);
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const isGraphView = (!id || isRetiredGuideRoute) && searchParams.get("view") === "graph";
   const shouldRedirectToHomeToc = (!id || isRetiredGuideRoute) && !isGraphView;
@@ -658,9 +767,9 @@ function WikiPageInner({
     [displayPageId],
   );
   const readingTitleOf = useMemo(() => {
-    const byId = new Map(pages.map((p) => [p.id, pageShortTitle(p)]));
+    const byId = new Map(directoryPages.map((p) => [p.id, pageShortTitle(p)]));
     return (pageId: string) => byId.get(pageId) ?? pageId;
-  }, [pages]);
+  }, [directoryPages]);
 
   // 左侧目录各分组的展开状态放在这一层：换页不重挂目录，读者手动展开/收起的分组都保留。
   // 每换到一页（或目录数据到位），当前页所在分组补成展开；首页展开「指南」。
@@ -677,14 +786,17 @@ function WikiPageInner({
     if (autoGroup && !expandedGroups.has(autoGroup))
       setExpandedGroups(new Set(expandedGroups).add(autoGroup));
   }
-  const setGroupOpen = (groupId: string, open: boolean) =>
-    setExpandedGroups((groups) => {
-      if (groups.has(groupId) === open) return groups;
-      const next = new Set(groups);
-      if (open) next.add(groupId);
-      else next.delete(groupId);
-      return next;
-    });
+  const setGroupOpen = useCallback(
+    (groupId: string, open: boolean) =>
+      setExpandedGroups((groups) => {
+        if (groups.has(groupId) === open) return groups;
+        const next = new Set(groups);
+        if (open) next.add(groupId);
+        else next.delete(groupId);
+        return next;
+      }),
+    [],
+  );
 
   // 换页后：仅当目录激活项不在目录容器可视范围时调整目录自身 scrollTop（严禁调用 Element.scrollIntoView
   // 污染 window 滚动或重置用户在左栏内的当前滚动位置），焦点移到正文（首次进入不抢焦点）
@@ -834,6 +946,7 @@ function WikiPageInner({
                         event.key === "Enter" &&
                         !event.nativeEvent.isComposing &&
                         directoryQuery.trim() &&
+                        matchingIds !== null &&
                         matchingIds.size === 0
                       ) {
                         event.preventDefault();
@@ -850,7 +963,7 @@ function WikiPageInner({
                     清除搜索
                   </button>
                 )}
-                {query && (
+                {query && matchingIds !== null && (
                   <div className="w-bar">
                     <small role="status">
                       {matchingIds.size ? `${matchingIds.size} 个匹配页面` : "没有匹配的页面"}
@@ -871,82 +984,17 @@ function WikiPageInner({
                   </div>
                 )}
               </div>
-              {toc.map((part, i) => {
-                const sections = part.sections
-                  .map((section) => ({
-                    ...section,
-                    pages: section.pages.filter((p) => matchingIds.has(p.id)),
-                  }))
-                  .filter((section) => section.pages.length);
-                const count = sections.reduce((n, s) => n + s.pages.length, 0);
-                if (!count) return null;
-                const body = sections.map((section) => (
-                  <section key={section.title} className="wiki-toc-group">
-                    {section.title && <h3 className="wiki-toc-section">{section.title}</h3>}
-                    <ul>
-                      {section.pages.map((p) => {
-                        const { lead, hook } = splitPageTitle(p);
-                        return (
-                          <li key={p.id}>
-                            <Link
-                              className={p.id === activeId ? "is-active" : undefined}
-                              aria-current={p.id === activeId ? "page" : undefined}
-                              title={pageDisplayTitle(p)}
-                              to={`/wiki/${p.id}`}
-                              onMouseEnter={() => prefetchPage(p.id)}
-                              onFocus={() => prefetchPage(p.id)}
-                              onPointerDown={(event) => {
-                                if (
-                                  event.button === 0 &&
-                                  !event.metaKey &&
-                                  !event.ctrlKey &&
-                                  !event.shiftKey &&
-                                  !event.altKey &&
-                                  tocNav.current
-                                ) {
-                                  tocPinnedScrollRef.current = {
-                                    targetId: p.id,
-                                    scrollTop: tocNav.current.scrollTop,
-                                  };
-                                }
-                              }}
-                            >
-                              <span className="wiki-toc-link-text">
-                                <span className="wiki-toc-link-lead">{lead}</span>
-                                {hook && <span className="wiki-toc-link-hook">：{hook}</span>}
-                              </span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ));
-                const head = (
-                  <>
-                    <span className="wiki-toc-chapter">{String(i + 1).padStart(2, "0")}</span>
-                    <span className="wiki-toc-title">{part.title}</span>
-                    <small className="wiki-toc-count">{count}</small>
-                  </>
-                );
-                return (
-                  <details
-                    // 搜索时全部展开；进出搜索重挂一次，让 DOM 回到受控的展开状态
-                    key={`${part.id}-${!!query}`}
-                    className="wiki-toc-part"
-                    data-testid={`toc-${part.id}`}
-                    open={!!query || expandedGroups.has(part.id)}
-                    onToggle={(event) => {
-                      if (!query) setGroupOpen(part.id, event.currentTarget.open);
-                    }}
-                  >
-                    <summary className="wiki-toc-part-head" title={part.blurb}>
-                      {head}
-                    </summary>
-                    {body}
-                  </details>
-                );
-              })}
+              <WikiDirectoryTocList
+                toc={toc}
+                matchingIds={matchingIds}
+                query={query}
+                activeId={activeId}
+                expandedGroups={expandedGroups}
+                setGroupOpen={setGroupOpen}
+                prefetchPage={prefetchPage}
+                tocNav={tocNav}
+                tocPinnedScrollRef={tocPinnedScrollRef}
+              />
               <details className="reader-build-info">
                 <summary>内容与版本</summary>
                 <small data-testid="reader-version" title={revision}>
@@ -1228,6 +1276,149 @@ function collectCompiledTextBlocks(node: CompiledNode | undefined, out: string[]
   }
 }
 
+interface ExtractedMarginNote {
+  readonly slug: string;
+  readonly num: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly refId: string;
+}
+
+function hastHasClass(node: CompiledNode, className: string): boolean {
+  const cls = node.properties?.className;
+  if (Array.isArray(cls)) return cls.includes(className);
+  if (typeof cls === "string") return cls.split(/\s+/).includes(className);
+  return false;
+}
+
+function hastAttrString(node: CompiledNode, camel: string, kebab: string): string {
+  const props = node.properties;
+  if (!props) return "";
+  const val = props[camel] ?? props[kebab];
+  return typeof val === "string" || typeof val === "number" ? String(val) : "";
+}
+
+function findAnnotationText(node: CompiledNode): string | null {
+  if (node.type === "element" && node.tagName === "annotation") {
+    const parts: string[] = [];
+    const walkText = (cur: CompiledNode) => {
+      if (cur.type === "text" && typeof cur.value === "string") parts.push(cur.value);
+      if (Array.isArray(cur.children)) {
+        for (const c of cur.children) walkText(c);
+      }
+    };
+    walkText(node);
+    return parts.join("");
+  }
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      const hit = findAnnotationText(c);
+      if (hit !== null) return hit;
+    }
+  }
+  return null;
+}
+
+function extractHastSidenoteText(node: CompiledNode, out: string[]): void {
+  if (node.type === "text" && typeof node.value === "string") {
+    out.push(node.value);
+    return;
+  }
+  if (node.type === "element" && hastHasClass(node, "katex")) {
+    const tex = findAnnotationText(node);
+    if (tex) {
+      out.push(tex);
+      return;
+    }
+  }
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) extractHastSidenoteText(c, out);
+  }
+}
+
+function findFirstStrongNode(node: CompiledNode): CompiledNode | null {
+  if (node.type === "element" && node.tagName === "strong") return node;
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      const hit = findFirstStrongNode(c);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function findSidenoteBodyNode(node: CompiledNode): CompiledNode | null {
+  if (node.type === "element" && hastHasClass(node, "wiki-sidenote-body")) return node;
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      const hit = findSidenoteBodyNode(c);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/** Extract static sidenote / formula margin notes directly from compiled HAST (0 DOM cloning in useLayoutEffect). */
+export function extractMarginNotesFromHast(root: CompiledNode | undefined): ExtractedMarginNote[] {
+  if (!root) return [];
+  const refIdBySlug = new Map<string, string>();
+  const sidenoteNodes: CompiledNode[] = [];
+
+  const collect = (node: CompiledNode) => {
+    if (node.type === "element") {
+      if (hastHasClass(node, "wiki-sidenote-ref")) {
+        const slug = hastAttrString(node, "dataSidenoteId", "data-sidenote-id");
+        const id = hastAttrString(node, "id", "id");
+        if (slug && id && !refIdBySlug.has(slug)) refIdBySlug.set(slug, id);
+      }
+      if (hastHasClass(node, "wiki-sidenote")) {
+        sidenoteNodes.push(node);
+        return;
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (const c of node.children) collect(c);
+    }
+  };
+  collect(root);
+
+  const extracted: ExtractedMarginNote[] = [];
+  for (const noteNode of sidenoteNodes) {
+    const slug = hastAttrString(noteNode, "dataSidenoteId", "data-sidenote-id");
+    if (!slug) continue;
+    const num =
+      hastAttrString(noteNode, "dataSidenoteNum", "data-sidenote-num") || String(extracted.length + 1);
+    const bodyNode = findSidenoteBodyNode(noteNode);
+    if (!bodyNode) continue;
+    const bodyParts: string[] = [];
+    extractHastSidenoteText(bodyNode, bodyParts);
+    const bodyText = bodyParts.join("").replace(/\s+/g, " ").trim();
+    if (!bodyText) continue;
+    const firstStrong = findFirstStrongNode(bodyNode);
+    let strongText = "";
+    if (firstStrong) {
+      const strongParts: string[] = [];
+      extractHastSidenoteText(firstStrong, strongParts);
+      strongText = strongParts.join("").replace(/\s+/g, " ").trim();
+    }
+    let title = bodyText;
+    let detail = bodyText;
+    if (strongText && strongText.length <= 24 && bodyText.startsWith(strongText)) {
+      const rest = bodyText
+        .slice(strongText.length)
+        .replace(/^[：:\s—–-]+/, "")
+        .trim();
+      if (rest) {
+        title = strongText;
+        detail = rest;
+      }
+    }
+    const refId = refIdBySlug.get(slug) || `sidenote-${slug}`;
+    extracted.push({ slug, num, title, detail, refId });
+  }
+  return extracted;
+}
+
 /** Extract concise Tufte margin commentary for cited sources (`[C1]`, `[S2]`, `[M3]`...) from prose. */
 export function extractSourceCitationNotes(
   compiled: CompiledNode | undefined,
@@ -1370,16 +1561,23 @@ export const Article = memo(function Article({
   const codeNodesRef = useRef<Array<{ el: HTMLElement; text: string }>>([]);
   const activeProbeHitsRef = useRef<Set<HTMLElement>>(new Set());
   const [headings, setHeadings] = useState<PageHeading[]>([]);
-  const [marginNotes, setMarginNotes] = useState<
-    ReadonlyArray<{
-      readonly slug: string;
-      readonly num: string;
-      readonly title: string;
-      readonly detail: string;
-      readonly refId: string;
-    }>
-  >([]);
-  const [openMarginNoteSlug, setOpenMarginNoteSlug] = useState<string | null>(null);
+  const compiledMarginNotes = useMemo(
+    () => (compiled ? extractMarginNotesFromHast(compiled) : null),
+    [compiled],
+  );
+  const [fallbackMarginNotes, setFallbackMarginNotes] = useState<readonly ExtractedMarginNote[]>([]);
+  const marginNotes = compiledMarginNotes ?? fallbackMarginNotes;
+  const [openMarginNoteSlug, setOpenMarginNoteSlug] = useState<string | null>(() =>
+    compiledMarginNotes && compiledMarginNotes.length > 0 && compiledMarginNotes.length <= 4
+      ? compiledMarginNotes[0]!.slug
+      : null,
+  );
+  useEffect(() => {
+    if (!compiledMarginNotes) return;
+    setOpenMarginNoteSlug(
+      compiledMarginNotes.length > 0 && compiledMarginNotes.length <= 4 ? compiledMarginNotes[0]!.slug : null,
+    );
+  }, [compiledMarginNotes]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: fallbackCommitSeq 与 diagrams.size 确保异步 Markdown/图表/3D 撑开后重新对齐锚点
   useEffect(() => {
     if (!hash || !page.id || !hasContent || isTransitioning) return;
@@ -1523,8 +1721,10 @@ export const Article = memo(function Article({
     if (!el || !hasContent) {
       codeNodesRef.current = [];
       activeProbeHitsRef.current.clear();
-      setMarginNotes([]);
-      setOpenMarginNoteSlug(null);
+      if (!compiled) {
+        setFallbackMarginNotes([]);
+        setOpenMarginNoteSlug(null);
+      }
       return;
     }
     codeNodesRef.current = Array.from(el.querySelectorAll<HTMLElement>(":not(pre) > code"), (node) => ({
@@ -1532,13 +1732,10 @@ export const Article = memo(function Article({
       text: node.textContent ?? "",
     }));
     activeProbeHitsRef.current.clear();
-    const extractedNotes: Array<{
-      slug: string;
-      num: string;
-      title: string;
-      detail: string;
-      refId: string;
-    }> = [];
+    if (compiled) {
+      return;
+    }
+    const extractedNotes: ExtractedMarginNote[] = [];
     for (const noteEl of el.querySelectorAll<HTMLElement>(".wiki-sidenote")) {
       const slug = noteEl.dataset.sidenoteId ?? "";
       if (!slug) continue;
@@ -1573,7 +1770,7 @@ export const Article = memo(function Article({
       const refId = refBtn?.id || `sidenote-${slug}`;
       extractedNotes.push({ slug, num, title, detail, refId });
     }
-    setMarginNotes(extractedNotes);
+    setFallbackMarginNotes(extractedNotes);
     setOpenMarginNoteSlug(
       extractedNotes.length > 0 && extractedNotes.length <= 4 ? extractedNotes[0]!.slug : null,
     );

@@ -1,6 +1,9 @@
-import type * as T from "three";
+import { LoaderUtils, type LoadingManager } from "three";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { preloadGltfBuffer, takePreloadedGltfBuffer } from "../routePreload";
+
+export { preloadGltfBuffer };
 
 export interface DracoDecoderPaths {
   readonly js: string;
@@ -9,7 +12,7 @@ export interface DracoDecoderPaths {
 
 export interface ConfiguredGLTFLoaderOptions {
   baseUrl?: string | undefined;
-  manager?: T.LoadingManager | undefined;
+  manager?: LoadingManager | undefined;
 }
 
 export interface ConfiguredGLTFLoaderHandle {
@@ -20,7 +23,11 @@ export interface ConfiguredGLTFLoaderHandle {
     onProgress?: ((event: ProgressEvent) => void) | undefined,
     onError?: ((error: unknown) => void) | undefined,
   ): void;
-  loadAsync(url: string, onProgress?: ((event: ProgressEvent) => void) | undefined): Promise<GLTF>;
+  loadAsync(
+    url: string,
+    onProgress?: ((event: ProgressEvent) => void) | undefined,
+    signal?: AbortSignal | undefined,
+  ): Promise<GLTF>;
   release(): void;
 }
 
@@ -30,7 +37,10 @@ let sharedDraco: DRACOLoader | null = null;
 let sharedDracoKey = "";
 let inFlightCount = 0;
 let activeConsumers = 0;
+let activePreloadLeases = 0;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
+let preloadPromise: Promise<void> | null = null;
+let preloadPromiseKey = "";
 
 function resolveDefaultBaseUrl(): string {
   const envBase = (import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL;
@@ -88,51 +98,92 @@ function ensureSharedDraco(baseUrl?: string): DRACOLoader {
   clearIdleTimer();
   const paths = resolveDracoDecoderPaths(baseUrl);
   const key = `${paths.js}|${paths.wasm}`;
-  if (!sharedDraco || (sharedDracoKey !== key && inFlightCount === 0)) {
+  if (!sharedDraco || (sharedDracoKey !== key && inFlightCount === 0 && activePreloadLeases === 0)) {
     sharedDraco?.dispose();
     sharedDraco = createResilientDracoLoader(paths);
     sharedDracoKey = key;
+    preloadPromise = null;
+    preloadPromiseKey = "";
   }
   return sharedDraco;
 }
 
 function scheduleIdleDracoTrim(): void {
-  if (inFlightCount > 0 || activeConsumers > 0 || !sharedDraco || idleTimer !== null) return;
+  if (
+    inFlightCount > 0 ||
+    activeConsumers > 0 ||
+    activePreloadLeases > 0 ||
+    !sharedDraco ||
+    idleTimer !== null
+  ) {
+    return;
+  }
   idleTimer = setTimeout(() => {
     idleTimer = null;
-    if (inFlightCount === 0 && activeConsumers === 0 && sharedDraco) {
+    if (inFlightCount === 0 && activeConsumers === 0 && activePreloadLeases === 0 && sharedDraco) {
       sharedDraco.dispose();
       sharedDraco = null;
       sharedDracoKey = "";
+      preloadPromise = null;
+      preloadPromiseKey = "";
     }
   }, IDLE_DRACO_WORKER_TTL_MS);
 }
 
 /**
- * Warm up the shared Draco WASM decoder + worker ahead of a high-intent 3D route entry
- * (e.g. nav hover or WikiScene preload margin). Safe no-op in non-browser/SSR environments.
+ * Warm up the shared Draco WASM decoder + worker ahead of a high-intent 3D route entry.
+ * Holds an active preload lease while `_initDecoder()` is pending so the 30s idle trim
+ * cannot dispose an in-flight or newly warmed decoder before `GLTFLoader.parseAsync()` consumes it,
+ * and clears cached promises on rejection so subsequent retries always work.
  */
-export function preloadDracoDecoder(baseUrl?: string): void {
-  if (typeof window === "undefined" || typeof Worker === "undefined") return;
+export function preloadDracoDecoder(baseUrl?: string): Promise<void> {
+  if (typeof window === "undefined" || typeof Worker === "undefined") return Promise.resolve();
+  const paths = resolveDracoDecoderPaths(baseUrl);
+  const key = `${paths.js}|${paths.wasm}`;
+  if (preloadPromise && preloadPromiseKey === key) return preloadPromise;
+
+  let task: Promise<void>;
   try {
     const draco = ensureSharedDraco(baseUrl) as DRACOLoader & {
       _initDecoder?: () => Promise<void>;
     };
+    activePreloadLeases += 1;
+    let released = false;
+    const releaseLease = () => {
+      if (released) return;
+      released = true;
+      activePreloadLeases = Math.max(0, activePreloadLeases - 1);
+      scheduleIdleDracoTrim();
+    };
     if (typeof draco._initDecoder === "function") {
-      void draco._initDecoder().catch(() => {});
+      task = draco
+        ._initDecoder()
+        .catch((err: unknown) => {
+          if (preloadPromise === task) {
+            preloadPromise = null;
+            preloadPromiseKey = "";
+          }
+          throw err;
+        })
+        .finally(releaseLease);
     } else {
       draco.preload();
+      releaseLease();
+      task = Promise.resolve();
     }
-    scheduleIdleDracoTrim();
-  } catch {
-    // Ignore speculative preload failures; real loadAsync will surface actionable errors.
+  } catch (err) {
+    return Promise.reject(err);
   }
+  preloadPromise = task;
+  preloadPromiseKey = key;
+  return task;
 }
 
 /**
  * Create a GLTFLoader bound to the process-wide shared Draco decoder pool.
- * Callers must invoke `release()` on dispose so idle Draco workers can be reclaimed after 30s
- * without ever terminating workers needed by concurrent scenes.
+ * Automatically consumes any prewarmed `ArrayBuffer` from `preloadGltfBuffer(url)` via `parseAsync`
+ * (single fetch, zero duplicate downloads) and falls back cleanly to `loader.load` / `loader.loadAsync`.
+ * Callers must invoke `release()` on dispose so idle Draco workers can be reclaimed after 30s.
  */
 export function createConfiguredGLTFLoader(
   opts: ConfiguredGLTFLoaderOptions = {},
@@ -141,6 +192,29 @@ export function createConfiguredGLTFLoader(
   let released = false;
   const loader = new GLTFLoader(opts.manager);
   loader.setDRACOLoader(ensureSharedDraco(opts.baseUrl));
+
+  const parsePreloadedBuffer = async (
+    url: string,
+    bufferPromise: Promise<ArrayBuffer>,
+    onProgress?: ((event: ProgressEvent) => void) | undefined,
+  ): Promise<GLTF> => {
+    const buffer = await bufferPromise;
+    if (onProgress && typeof ProgressEvent === "function") {
+      try {
+        onProgress(
+          new ProgressEvent("progress", {
+            lengthComputable: true,
+            loaded: buffer.byteLength,
+            total: buffer.byteLength,
+          }),
+        );
+      } catch {
+        // Ignore ProgressEvent construction errors in minimal test runtimes.
+      }
+    }
+    const resourcePath = LoaderUtils.extractUrlBase(url);
+    return loader.parseAsync(buffer, resourcePath);
+  };
 
   return {
     loader,
@@ -154,6 +228,20 @@ export function createConfiguredGLTFLoader(
         scheduleIdleDracoTrim();
       };
       loader.setDRACOLoader(ensureSharedDraco(opts.baseUrl));
+      const preloaded = takePreloadedGltfBuffer(url);
+      if (preloaded) {
+        void parsePreloadedBuffer(url, preloaded, onProgress).then(
+          (gltf) => {
+            done();
+            onLoad(gltf);
+          },
+          (err) => {
+            done();
+            onError?.(err);
+          },
+        );
+        return;
+      }
       loader.load(
         url,
         (gltf) => {
@@ -167,10 +255,14 @@ export function createConfiguredGLTFLoader(
         },
       );
     },
-    async loadAsync(url, onProgress) {
+    async loadAsync(url, onProgress, signal) {
       inFlightCount += 1;
       loader.setDRACOLoader(ensureSharedDraco(opts.baseUrl));
       try {
+        const preloaded = takePreloadedGltfBuffer(url, signal ? { signal } : undefined);
+        if (preloaded) {
+          return await parsePreloadedBuffer(url, preloaded, onProgress);
+        }
         return await loader.loadAsync(url, onProgress);
       } finally {
         inFlightCount = Math.max(0, inFlightCount - 1);
@@ -194,4 +286,7 @@ export function resetSharedDracoLoaderForTest(): void {
   sharedDracoKey = "";
   inFlightCount = 0;
   activeConsumers = 0;
+  activePreloadLeases = 0;
+  preloadPromise = null;
+  preloadPromiseKey = "";
 }

@@ -11,6 +11,8 @@ export interface LandmarkProjection {
   x: number;
   y: number;
   visible: boolean;
+  stageWidth?: number | undefined;
+  stageHeight?: number | undefined;
 }
 
 export interface LandmarkVolume {
@@ -118,6 +120,8 @@ export function projectLandmarkAnchor(
     x: Math.round(x * 2) / 2,
     y: Math.round(y * 2) / 2,
     visible,
+    stageWidth: width,
+    stageHeight: height,
   };
 }
 

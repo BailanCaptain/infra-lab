@@ -1,9 +1,12 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
 import { isPlainPrimaryLinkClick } from "../content/wiki/links";
 import { getBootstrapReaderMeta, subscribeBootstrapReaderMeta } from "../content/wiki/reader-bootstrap";
+import { prewarmSiteNavTarget } from "./routePreload";
 import { workbenchSessionKey } from "./tools/workbench/sessionKey";
 import { FIRST_PAGE_ID, useLastReadPageId } from "./wiki/readingProgressStore";
+
+const NAV_PREWARM_DEBOUNCE_MS = 65;
 
 const ENTRANCES = [
   {
@@ -82,6 +85,32 @@ export function SiteNav() {
   }, [rawLastReadId, canonicalByRouteId]);
   const wikiTargetTo = `/wiki/${resolvedLastReadId ?? FIRST_PAGE_ID}`;
   const isHome = current === "/home";
+  const prewarmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelScheduledPrewarm = useCallback(() => {
+    if (prewarmTimerRef.current !== null) {
+      clearTimeout(prewarmTimerRef.current);
+      prewarmTimerRef.current = null;
+    }
+  }, []);
+
+  const schedulePrewarm = useCallback(
+    (targetTo: string, isActive: boolean, immediate = false) => {
+      cancelScheduledPrewarm();
+      if (isActive || targetTo.startsWith("/journey")) return;
+      if (immediate) {
+        prewarmSiteNavTarget(targetTo);
+        return;
+      }
+      prewarmTimerRef.current = setTimeout(() => {
+        prewarmTimerRef.current = null;
+        prewarmSiteNavTarget(targetTo);
+      }, NAV_PREWARM_DEBOUNCE_MS);
+    },
+    [cancelScheduledPrewarm],
+  );
+
+  useEffect(() => cancelScheduledPrewarm, [cancelScheduledPrewarm]);
 
   return (
     <nav className="site-nav site-optical-nav" aria-label="全站导航">
@@ -111,6 +140,9 @@ export function SiteNav() {
             title={detail}
             className={cls}
             aria-current={active ? "page" : undefined}
+            onPointerEnter={() => schedulePrewarm(targetTo, active, false)}
+            onPointerLeave={cancelScheduledPrewarm}
+            onFocus={() => schedulePrewarm(targetTo, active, true)}
             onClick={
               kind === "home" && isHome
                 ? (event) => {
