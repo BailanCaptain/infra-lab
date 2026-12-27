@@ -3,7 +3,7 @@ id: rfork-identity
 title: RFork 身份匹配：同模型、同布局，还要同一份分片
 type: feature
 summary: >-
-  跨卡直接把邻居显存里的裸字节抄过来，一旦借错切分、精度、排布或专家分片，轻则显存越界报错、重则静默吐出满屏乱码。本页用白话讲清社区上游 main（9228f19e）的 64 位身份配对键（seed_key）怎样由配置指纹、张量结构摘要与本卡分片角色三层合成，以及五种「没借到」的精确分诊顺序。
+  跨卡直接把邻居显存里的裸字节抄过来，一旦借错切分、精度、排布或专家分片，轻则显存越界报错、重则静默吐出满屏乱码。本页用白话讲清社区上游 main（d9945916，逐行核验归档快照 9228f19e）的 64 位身份配对键（seed_key）怎样由配置指纹、张量结构摘要与本卡分片角色三层合成，以及五种「没借到」的精确分诊顺序。
 aliases:
   - RFork fingerprint
   - RFork seed key
@@ -139,7 +139,7 @@ $$\text{seed\_key} = \text{SHA256}(\text{canonical\_json}(\text{compatibility\_f
 
 ## 部署指纹里写了什么
 
-在 `main`（`9228f19e`）主基线中，配置指纹与结构摘要分工非常克制。**配置指纹**只锁那几项「可能改权重语义、却未必改张量形状」的字段；而权重精度 `dtype`、张量/流水/专家并行切分尺寸、昇腾 NZ 转换与后处理开关（流同步边界见[CANN Runtime 与任务下发调优](ascend-runtime-and-tuning.md)）本身**并不直接塞进配置指纹**，而是在预登记显存时交由**结构摘要**按真实可传张量清单自动捕获。只要某个开关确实改了可传张量的名字、形状、`dtype` 或 NPU 格式，结构摘要就会自动变化并分池；如果开关虽然不同但最终可传张量清单丝毫未变，结构摘要就会保持一致：
+在 `main`（当前基线 `d9945916`，逐行核验归档快照 `9228f19e`）主基线中，配置指纹与结构摘要分工非常克制。**配置指纹**只锁那几项「可能改权重语义、却未必改张量形状」的字段；而权重精度 `dtype`、张量/流水/专家并行切分尺寸、昇腾 NZ 转换与后处理开关（流同步边界见[CANN Runtime 与任务下发调优](ascend-runtime-and-tuning.md)）本身**并不直接塞进配置指纹**，而是在预登记显存时交由**结构摘要**按真实可传张量清单自动捕获。只要某个开关确实改了可传张量的名字、形状、`dtype` 或 NPU 格式，结构摘要就会自动变化并分池；如果开关虽然不同但最终可传张量清单丝毫未变，结构摘要就会保持一致：
 
 ```wiki-diagram
 file: rfork-fig-two-layer-hash
@@ -190,7 +190,7 @@ file: rfork-fig-two-layer-hash
 
 ## 「没借到」要分清：钥匙没算出来、匹配不到，还是根本没问成
 
-看到日志里打出一句「没借到源、改走本地加载」，别急着去骂协调器——很多时候请求压根还没发出去！先顺着这张决策流看清上游 `main`（`9228f19e`）的真实执行顺序与五类出口：
+看到日志里打出一句「没借到源、改走本地加载」，别急着去骂协调器——很多时候请求压根还没发出去！先顺着这张决策流看清上游 `main`（当前基线 `d9945916`，归档快照 `9228f19e`）的真实执行顺序与五类出口：
 
 ```wiki-diagram
 file: rfork-identity-flow
@@ -200,15 +200,15 @@ file: rfork-identity-flow
 
 - **缺三项必填或严格项非法（直接中止，不回退）**：缺 `model_url`、`model_deploy_strategy_name`、`rfork_scheduler_url` 任一项，或严格配置非法，直接抛 `RForkConfigurationError` 中止启动。
 - **问协调器前的会话或登记报错**：包括建会话时并行组未初始化、指纹自引用或歧义键冲突、显存登记失败，以及会话自身拒绝发起申请（关停事件已置位、旧归还线程仍存活、残留未结清租约或状态不在 `REGISTERED`）。前两类按可恢复异常走清理回退（建会话前失败则回退后不当源），会话拒发则按未命中转本地加载。
-- **发了请求但没问成或校验/续租失败**：网络异常、协调器回非 `200`/`404`，或即便回了 `200` 但在校验端口/卡号/可选 `LEASE_TTL_SEC`、组装源 URL 或拉起后台续租线程时失败（此时刚拿到的租约会立刻安排后台归还）。
+- **发了请求但没问成或校验/续租失败**：网络异常、协调器回非 `200`/`404`，或即便回了 `200` 但在校验端口/卡号/可选 `LEASE_TTL_SEC` 或拉起后台续租线程时失败（此时刚拿到的租约会立刻安排后台归还）。注意：若借源已返回 `200` 并在后续组装源端元数据 URL 时因端口冲突或含凭据抛 `ValueError`，则直接落入 `RFork transfer failed` 回退汇总，而非此处的 `loading locally` 未命中支路（见[报错排查](rfork-troubleshooting.md#明明有源实例却没借到分清五种未命中原因)）。
 - **协调器明确说没有（`404`）**：钥匙下暂无可用源（包括首次冷启动尚无登记、源名额占满，或超过 `60` 秒无心跳转入排空态 `draining`）。
 - **借到了（`200` 且全检通过）**：会话切入 `LEASED`，正式去拉清单并直读权重。
 
-除第一类直接中止外，其余未命中分支都会在最后汇总打出一条 `RFork %s seed acquisition was unsuccessful; loading locally.`（仅 `tp_rank == 0` 打 `INFO`，客户端自己的 `404` 只打 `DEBUG`），随后退回本地读盘并在条件满足时尝试发布成新源。排错按以下五步从前到后筛（也可结合[推理工作台](#/tools)与[RFork 排障](rfork-troubleshooting.md)定位）：
+除第一类直接中止以及走 `RFork transfer failed` 回退汇总的可恢复异常外，上述未命中分支都会在最后汇总打出一条 `RFork %s seed acquisition was unsuccessful; loading locally.`（仅 `tp_rank == 0` 打 `INFO`，客户端自己的 `404` 只打 `DEBUG`），随后退回本地读盘并在条件满足时尝试发布成新源。排错按以下五步从前到后筛（也可结合[推理工作台](#/tools)与[RFork 排障](rfork-troubleshooting.md)定位）：
 
 1. 先看进程是否抛 `RForkConfigurationError` 中止：若是，补齐三项必填或修正非法严格参数。
-2. 未中止时先搜 `RFork transfer failed` 警告：若原文指向并行组未就绪、指纹冲突或 `destination registration failed.`，说明死在问协调器之前。
-3. 再搜 `RFork planner seed acquisition failed` 警告与会话报错：排查网络、响应头、URL 构造或续租线程异常。
+2. 未中止时先搜 `RFork transfer failed` 警告：若原文指向并行组未就绪、指纹冲突、`destination registration failed.` 或源 URL 构造 `ValueError`，说明走的是异常回退分支而非普通未命中。
+3. 再搜 `RFork planner seed acquisition failed` 警告与会话报错：排查网络、响应头、端口/rank/TTL 校验或续租线程异常。
 4. 核对两端哈希：`tp_rank == 0` 在建会话时打 `fingerprint`，登记绑定后打 `RFork %s seed identity bound: seed_key=..., structural_digest=...`；先比配置指纹，再比结构摘要。
 5. 两层摘要全对上后，再查源实例 A 是否完成首次登记且正常心跳、名额是否占满、两端是否连向同一个协调器；全部排除才是正常的首次冷启动未命中（完整排障手册见[报错排查](rfork-troubleshooting.md)）。
 
@@ -273,7 +273,7 @@ $$\text{tp\_rank} = r \bmod 8, \qquad \text{ep\_rank} = r, \qquad \text{pp\_rank
 
 ### 源码位置
 
-下表路径均相对社区上游 `vllm-ascend@9228f19e`（`main`）的 `vllm_ascend/model_loader/rfork/`（除非另注）：
+下表逐行锚点归档核验于社区上游 `vllm-ascend@9228f19e`（当前 `main` 基线为 `d9945916`），路径均相对 `vllm_ascend/model_loader/rfork/`（除非另注）：
 
 | 位置 | 对应职责 |
 | --- | --- |

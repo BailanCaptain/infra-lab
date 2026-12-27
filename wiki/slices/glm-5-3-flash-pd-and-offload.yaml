@@ -29,7 +29,7 @@ matrix:
       main: "同 `v0.34.0`，开启 `recompute_scheduler_enable` 时自动关闭 SWA bounded replay"
 notes: |
   ### 口径与实测边界
-  - 本文 `1P1D` 硬拆后退回 `EP8`（`38.72 GiB` / `1,577` 块）、V1 `2,000` token 误算 `4 块 → 1 块`、`R1` full 组 `63.75 MiB` + KDA `18.2 MiB/卡`、逐层 `69.7 MiB/层` 与稀疏卸载 `3.75 GiB` 热缓冲均系源码静态推演，尚未在双机 A2 上端到端实跑。
+  - 本文 `1P1D` 硬拆后退回 `EP8`（`38.72 GiB` / `1,577` 块）、V1 `2,000` token 误算 `4 块 → 1 块`、`R1` 搬运（每卡 `7.97 + 18.20 = 26.16 MiB/卡`，8 卡合计 `63.75 + 145.56 = 209.31 MiB`，不含尾状态）、逐层 `69.7 MiB/层` 与稀疏卸载 `3.75 GiB` 热缓冲均系源码静态推演，尚未在双机 A2 上端到端实跑。
   - 官方文档矩阵标注开发分支实验性支持，不等同于历史绑定双机镜像 `db701c1f` 可直接跑通 PD 或各级卸载。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140"

@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 版本维护遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口清晰呈现 rfork/ 从 v0.30.0（13 文件正式落地上游）→ v0.32.0rc（单点修正细粒度 TP 判定）→ v0.34.0 / main（14 文件、共享 weight_state.py 枚举内核、Engram 宿主表、MTP/DSpark 归属恢复与统一 EPLB 绕过）的完整演进。
+  RFork 版本维护遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口清晰呈现 rfork/ 从 v0.30.0（13 文件正式落地上游）→ v0.32.0rc（单点修正细粒度 TP 判定）→ v0.34.0（14 文件、共享 weight_state.py 枚举内核、Engram 宿主表、MTP/DSpark 归属恢复与统一 EPLB 绕过）→ main（增补 MLA W_UV/W_UK_T 稠密化处理）的完整演进。
 matrix:
   - aspect: 模块数量与张量枚举归属
     cells:

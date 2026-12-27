@@ -22,7 +22,7 @@ export function makeArch(cfg, P, skin = {}) {
   function wrap(s,px,size){const cw=ch=>/[⺀-￿]/.test(ch)?size:size*.56,W=t=>[...t].reduce((a,c)=>a+cw(c),0);const out=[];let line='';
    for(const ch of s){if(W(line+ch)>px&&line){if(/^[）)\]、，。]$/.test(ch)){line+=ch;out.push(line);line='';continue}const p=Math.max(line.lastIndexOf('（'),line.lastIndexOf('('));if(p>1&&W(line.slice(p)+ch)<=px){out.push(line.slice(0,p).trimEnd());line=line.slice(p)+ch;continue}const k=line.lastIndexOf(' ');if(k>0&&/[!-~]/.test(ch+line.slice(k+1))){out.push(line.slice(0,k));line=line.slice(k+1)+ch;continue}out.push(line);line=''}line+=ch}if(line)out.push(line);return out}
   const TWICE=Object.fromEntries(Object.values(SPEC2).flatMap(s=>s.tensors.map(t=>[t.id,t.shape])));
-  const shapeText=t=>{const s2=TWICE[t.id]||t.shape;return '['+t.shape.map((d,i)=>s2[i]===2*d&&d===T?'T':s2[i]===Math.floor(2*T/cfg.index_kpool)&&d===Math.floor(T/cfg.index_kpool)&&s2[i]!==d?'T/'+cfg.index_kpool:d).join(', ')+']'};
+  const shapeText=t=>{const s2=TWICE[t.id]||t.shape;return '['+t.shape.map((d,i)=>s2[i]===2*d&&d===T?'T':s2[i]===Math.floor(2*T/cfg.index_kpool)&&d===Math.floor(T/cfg.index_kpool)&&s2[i]!==d?'⌊T/'+cfg.index_kpool+'⌋':d).join(', ')+']'};
   // what a step box says under its title: a matmul its weight and shape; otherwise the shape of what it writes
   function subOf(spec,s){
    const byId=id=>spec.tensors.find(t=>t.id===id);
@@ -155,6 +155,7 @@ export function makeArch(cfg, P, skin = {}) {
   // ---- the five panels with their titles and numbers (one place: arch.html's page and the chapter's segments)
   const PANELS = {
     mhc: () => [0, 'mHC：4 路残差的合成与写回（每层 2 次）',`每个词算 ${num(24)} 个系数：pre ${num(4)} 个合成 1 路，post ${num(4)} + comb ${num('4×4')} 个写回`],
+    mhc_ffn: () => [0, 'mHC：前馈半层 4 路残差的合成与写回',`每个词算 ${num(24)} 个系数：pre ${num(4)} 合成 1 路，post ${num(4)} + comb ${num('4×4')} 写回输出`],
     kda: () => [0, `KDA 线性注意力（${M.counts.kda} 层）`,`${num(64)} 个头，每头 ${num(128)} 维 · 短卷积 ${num(4)} 个抽头 · 每个头一个 ${num('128×128')} 的记忆 S，逐词更新（不存每个词的 K V，只存 S 和最近几个词的卷积窗口）`],
     mla: () => [3, `MLA + 索引器（${M.counts.mla} 层：L03、L07 … L43）`,`${num(64)} 个头 · Q 先压到 ${num(1536)}、K V 先压到 ${num(512)} · 索引器 ${num(32)} 个头，每 ${num(4)} 个词压成 1 个 K，最多挑 ${num(2048)} + ${num(3)} 个词来看（+3 是最后不满一组的尾巴）`],
     dense: () => [0, `稠密前馈（前 ${M.counts.dense} 层）`,`隐藏层 ${num(fmt(cfg.intermediate_size))} · 限幅 SiLU(gate≤${num(cfg.swiglu_limit)}) × up±${num(cfg.swiglu_limit)}`],

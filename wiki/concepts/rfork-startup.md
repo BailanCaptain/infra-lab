@@ -213,7 +213,7 @@ file: rfork-startup-fallback
 
 ### 源码位置
 
-下表路径相对社区上游 `vllm-ascend@9228f19e`（`main`）的 `vllm_ascend/model_loader/rfork/`（另注除外）：
+下表行号锚定于社区上游 `vllm-ascend@9228f19e`（`main` 逐行核验归档快照）的 `vllm_ascend/model_loader/rfork/`（另注除外）；当前 `main` 基线为 `vllm-ascend@d9945916`（额外包含 `rfork_loader.py#L604-L619` 的 MLA `W_UV`/`W_UK_T` 稠密化处理，详见[版本维护](rfork-maintenance.md)与文末版本差异）：
 
 | 阶段 | 入口 | 关键职责 |
 | --- | --- | --- |

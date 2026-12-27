@@ -201,7 +201,7 @@ GLM 让 3 层 KDA 配 1 层稀疏 MLA：大部分层的开销不随上下文增�
 
 ```text
 S ← (I − β k kᵀ) · Diag(α) · S + β k vᵀ
-o = Sᵀ q
+o = Sᵀ q / √128
 ```
 
 第一行的 `Diag(α)` 先按通道衰减旧状态，`(I − β k kᵀ)` 和 `β k vᵀ` 合起来就是 DeltaNet 的纠错写入。每一步的演变和图解见 [KDA 专页](linear-attention.md)。
@@ -319,7 +319,7 @@ file: glm-flash-moe
 
 ## MTP：主干之外的第 45 层
 
-`config.json` 还带 1 个 **MTP** 层（Multi-Token Prediction，多 token 预测），编号 45。它不在 45 层主干里，用途是给 **speculative decoding**（投机解码）出候选：先用便宜的办法猜出后面几个 token，再让主模型一次前向把它们一起验证，猜对几个，这一轮就推进几个位置。原理见[投机解码](speculative-decoding.md)。
+`config.json` 还带 1 个 **MTP** 层（Multi-Token Prediction，多 token 预测），编号 45。它不在 45 层主干里，用途是给 **speculative decoding**（投机解码）出候选：先用便宜的办法猜出后面几个 token，再让主模型一次前向把它们一起验证——猜对 $A \in \{0, 1, 2, 3\}$ 个候选，就额外多推进 $A$ 个，加上本轮主模型必出的 1 个确认/纠正 token，单轮共推进 $A + 1 \in \{1, 2, 3, 4\}$ 个位置（未触发提前停止时）。原理见[投机解码](speculative-decoding.md)。
 
 ```wiki-diagram
 file: glm-flash-mtp-flow
@@ -347,7 +347,7 @@ file: glm-flash-mtp-flow
 | MLP 层型 | 第 0–2 层是稠密 MLP，中间宽度 12288；第 3–44 层共 42 层是 MoE | `first_k_dense_replace=3`、`intermediate_size`、`mlp_layer_types` |
 | MoE | 288 个路由专家，每个 token 选 8 个；另有 1 个共享专家；每个专家的中间宽度 2048 | `n_routed_experts`、`num_experts_per_tok`、`n_shared_experts`、`moe_intermediate_size` |
 | router 打分 | sigmoid 打分，加一份偏置后选前 8 名，8 个分数归一化后再乘 2.5 | `scoring_func`、`topk_method=noaux_tc`、`norm_topk_prob`、`routed_scaling_factor` |
-| KDA | 64 个头，每头 128 维；短卷积核长 4；遗忘门的下界 −5 | `linear_attn_config` |
+| KDA | 64 个头，每头 128 维；短卷积核长 4；遗忘门对数 $\log \alpha$ 的下界 −5（每步衰减保留率下限 $e^{-5} \approx 0.7\%$） | `linear_attn_config` |
 | 稀疏 MLA | 64 个头；Q 先压到 1536 维；K 和 V 共用一条 512 维潜向量；每头 Q/K 和 V 都是 256 维；RoPE 维数为 0 | `num_attention_heads`、`q_lora_rank`、`kv_lora_rank`、`qk_nope_head_dim`、`v_head_dim`、`qk_rope_head_dim` |
 | 索引器 | 32 个头，每头 128 维；每 4 个位置压成 1 个池；每个查询最多读 2048 个历史位置，另加最多 3 个没凑满一池的最新位置 | `index_n_heads`、`index_head_dim`、`index_kpool=4`、`index_topk=2048` |
 | MTP | 1 层，编号 45 | `num_nextn_predict_layers` |
@@ -512,7 +512,7 @@ MTP 的量化描述启用旋转时，隐藏输入在 `hnorm` 前经过 `rot`。�
 |---|---|
 | 每层的 attention 与 MLP 怎样按层号选，mHC 的两次混合与参数建成 FP32，第 44 层四条流求平均，MTP 层走单条 residual 流 | `vllm_ascend/models/glm5_next.py` 的 `AscendGlm5NextDecoderLayer`（来源 4）[C4] |
 | embedding、逐层循环、最终 RMSNorm；`lm_head`、KDA 状态的形状接口、logits | `AscendGlm5NextModel`、`AscendGlm5NextForCausalLM`（来源 5–6） |
-| KDA 各投影、短卷积、前向、遗忘门下界 −5 | 上游 `kimi_gdn_linear_attn.py`、`vllm_ascend/ops/kimi_kda.py`、`ops/triton/kda/kda.py`（来源 7–9）[C7] |
+| KDA 各投影、短卷积、前向、遗忘门对数下界 −5 | 上游 `kimi_gdn_linear_attn.py`、`vllm_ascend/ops/kimi_kda.py`、`ops/triton/kda/kda.py`（来源 7–9）[C7] |
 | MLA 的压缩投影、RoPE 维为 0 时不建位置编码、索引器 Q/K/头权重与两份缓存 | `AscendGlm5NextMLAAttention`、`AscendGlm5NextIndexer`（来源 11–12）[C11] |
 | 写状态、逐通道压池并写入池 K；头加权查询、选池、展开与补尾 | `ops/glm5_next_kpool_state_compress.py`、`ops/glm5_next_lightning_indexer.py`（及 `triton/` 同名文件）、`glm5_next.py#L1186-L1205`（来源 13–14、26–27）[C13] |
 | 稠密 MLP、共享专家与 MoE 的构造，router 建成 FP32，sigmoid 打分与 2.5 缩放 | `AscendGlm5NextMLP`、`AscendGlm5NextMoE`、上游 `grouped_topk`、`ops/fused_moe/experts_selector.py`（来源 15–17）[C15] |

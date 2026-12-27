@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 身份匹配遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备配置指纹 + 张量结构摘要 + 分片角色的三层 seed_key 体系；v0.32.0rc 将细粒度 TP 的 sharded_dp_rank 判定收口为 size > 1；v0.34.0 与 main 源码完全一致，新增指纹歧义键严格拒检、可读身份请求头开关，并沿用共享 weight_state.py 枚举内核生成结构摘要。
+  RFork 身份匹配遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 已具备配置指纹 + 张量结构摘要 + 分片角色的三层 seed_key 体系；v0.32.0rc 将细粒度 TP 的 sharded_dp_rank 判定收口为 size > 1；v0.34.0 与 main 在身份配对逻辑上保持一致，新增指纹歧义键严格拒检、可读身份请求头开关，并沿用共享 weight_state.py 枚举内核生成结构摘要。
 matrix:
   - aspect: "`seed_key` 三层构成与草稿字段名"
     cells:

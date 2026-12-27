@@ -88,7 +88,7 @@
   <!-- Sub-case 2: 20->40 remote read (68px), 40->150 H2D queue (374px) -->
   <text x="14" y="368" font-size="13.5" font-weight="700" fill="#3a4f93">记录 2 · 查换入队列</text>
   <rect x="208" y="348" width="68" height="30" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="242" y="368" text-anchor="middle" font-size="13.5" fill="#936300">40 ms</text>
+  <text x="242" y="368" text-anchor="middle" font-size="13.5" fill="#936300">20 ms</text>
   <rect x="276" y="348" width="374" height="30" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
   <text x="463" y="368" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">主机内存→计算卡搬运与排队（40→150 ms）</text>
   <text x="662" y="368" font-size="13.5" fill="#4d5652">110 ms 换入 → 150 ms 到卡</text>
