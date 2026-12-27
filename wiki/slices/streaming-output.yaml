@@ -49,11 +49,11 @@ sources:
   - "vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L320-L375"
   - "vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L725-L795"
   - "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L15-L50"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L15-L50"
   - "vllm@65ada0c4:vllm/v1/engine/detokenizer.py#L320-L377"
   - "vllm@65ada0c4:vllm/v1/engine/output_processor.py#L733-L835"
-  - "vllm@c410543d:vllm/entrypoints/openai/chat_completion/serving.py#L484-L530"
-  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L15-L50"
+  - "vllm@65ada0c4:vllm/entrypoints/openai/chat_completion/serving.py#L484-L530"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/__init__.py#L15-L50"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

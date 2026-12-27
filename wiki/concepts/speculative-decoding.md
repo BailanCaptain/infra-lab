@@ -82,6 +82,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1758-L1795'
   - 'vllm-ascend@c09d3e20:vllm_ascend/sample/rejection_sampler.py#L430-L465'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L529-L538'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L269-L278'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn_attn_builder.py#L495-L520'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L344-L355'
 verified:
@@ -136,15 +137,15 @@ file: speculative-decoding
 
 主模型每步都要从显存读取**权重**（模型学到的参数矩阵，见[权重与矩阵乘](matmul-and-weights.md)）。普通 Decode 在低并发下每条请求只送进 1 行输入，读取整份权重只服务寥寥几行，硬件算力大量闲置在等显存搬运权重上。对于 [MoE](moe.md) 混合专家模型，每步读取的是本步激活专家的权重，而非全量专家。
 
-只要算子能在批内复用已读入片上缓存的权重，把 1 个确定位置和 $K$ 个候选拼成 $1 + K$ 行一次乘完，就能摊薄权重读取代价。猜得越准，生成相同长度所需的总步数越少（下文以 $K = 3$ 教学示意）：
+只要算子能在批内复用已读入片上缓存的权重，把 1 个确定位置和 $K$ 个候选拼成 $1 + K$ 行一次乘完，就能摊薄权重读取代价。猜得越准，生成相同长度所需的总步数越少（下文以生成 `200` 个回答 token、`1` 步 Prefill 产出首词 + `199` 个 Decode 输出词、$K = 3$ 教学示意）：
 
-$$\text{Steps}_{\text{best}} = \left\lceil \frac{200}{1 + K} \right\rceil = \left\lceil \frac{200}{4} \right\rceil = 50\text{ 步}$$
+$$\text{Steps}_{\text{best}} = 1 + \left\lceil \frac{199}{1 + K} \right\rceil = 1 + \left\lceil \frac{199}{4} \right\rceil = 51\text{ 步}$$
 
-| 情景（200 个 token 回答，示意，$K = 3$） | 每步写下 token 数 | 总步数算式与结果 |
+| 情景（`200` 词回答 = `1` 步 Prefill + `199` 后续词，示意，$K = 3$） | 每步 Decode 写下 token 数 | 总前向步数算式与结果 |
 | --- | --- | --- |
-| 不开投机解码 | 1 个 | $200 \div 1 = \mathbf{200\text{ 步}}$ |
-| 每轮 3 个候选全对 | $3 + 1 = 4$ 个 | $\lceil 200 \div 4 \rceil = \mathbf{50\text{ 步}}$ |
-| 每轮第 1 个候选就错 | 1 个（仅主模型保底词） | $200 \div 1 = \mathbf{200\text{ 步}}$ |
+| 不开投机解码 | 1 个 | $1 + 199 \div 1 = \mathbf{200\text{ 步}}$ |
+| 每轮 3 个候选全对 | $3 + 1 = 4$ 个 | $1 + \lceil 199 \div 4 \rceil = \mathbf{51\text{ 步}}$（其中 Decode `50` 步） |
+| 每轮第 1 个候选就错 | 1 个（仅主模型保底词） | $1 + 199 \div 1 = \mathbf{200\text{ 步}}$ |
 
 步数虽不会比不开更多，但每一步都多出四项开销：**草稿自身计算**（自回归草稿要串行跑 $K$ 遍）、**主模型多算 $K$ 行**（高并发下算力吃紧，多出的行不再免费）、**猜错后的无效计算**，以及**多留显存槽位**（候选也要写 [KV cache](kv-cache.md) 键值缓存和递推状态）。它与多请求批处理的分工区别如下：
 
@@ -219,7 +220,7 @@ file: speculative-fig-draft-families
 
 主模型并行验证 $1 + K$ 个位置时，已经顺手把这些位置的 KV 写进显存了。候选被拒后怎么善后？按层类型分为两种完全不同的机制：
 
-- **标准按位置 KV（如 `Qwen3-8B` / `Qwen3-30B-A3B` 的 GQA）：不擦除，下一步原地覆盖。** 调度器排步时先乐观地把已算进度加上 $1 + K$；验证回来后，按 `num_rejected = num_draft_tokens - num_accepted` 把 `num_computed_tokens` 退回对应格数（异步调度同步扣减 `num_output_placeholders`）。下一步从退回后的位置号重新查[块表](block-table.md)写槽位，正好落回上一步被拒的那几格，旧内容自动被新词覆写。以「猫」在位置 5（此前 0–4 已算完）、$K = 3$ 接受 2 个为例：排步先记 $5 + 4 = 9$，位置 8 的「床」被拒后退回 $9 - 1 = 8$，下一步从位置 8 起写入「垫子」及新候选，直接覆盖旧槽位。只有通过验证的 token 才登记进 [Prefix caching](prefix-caching.md)，未验证草稿绝不会暴露给其他请求。
+- **标准按位置 KV（如 `Qwen3-8B` / `Qwen3-30B-A3B` 的 GQA）：不擦除，下一步原地覆盖。** 调度器排步时先乐观地把已算进度加上 $1 + K$；验证回来后，按 `num_rejected = num_draft_tokens - num_accepted` 把 `num_computed_tokens` 退回对应格数（异步调度同步扣减 `num_output_placeholders`）。下一步从退回后的位置号重新查[块表](block-table.md)写槽位，正好落回上一步被拒的那几格，旧内容自动被新词覆写。以「猫」在位置 5（此前 0–4 已算完）、$K = 3$ 接受 2 个为例：排步先记 $5 + 4 = 9$，位置 8 的「床」被拒后退回 $9 - 1 = 8$（有效 KV 历史止于位置 7「在」），下一步从位置 8 起写入「垫子」及新候选，直接覆盖旧槽位。注意**有效历史不等于可复用前缀块**：[Prefix caching](prefix-caching.md) 仅在已验证确定位置凑满整块（默认块长 `128` 时须满 `128` 格，如上例 `0..7` 共 `8` 格对应可登记满块数为 `0`）时登记复用，未验证草稿与当步尚未写 KV 的替换词绝不会提前登记暴露给其他请求。
 - **线性注意力 / 递推状态层（如 KDA / Mamba）：无法按位置覆写，事先多留 $K + 1$ 份状态槽。** 递推状态被错误候选推过一步就无法倒推还原，因此引擎为每条请求准备 $K + 1$ 份状态槽记录每格推进后的状态（前方短卷积缓存也同步多留 $K$ 格），下一轮直接根据本轮接受的有效词数挑出最后一个有效位置的状态槽续算。
 - **草稿自身的 KV 预留（lookahead）**：模型类草稿本身也要写候选缓存，调度器分配槽位时会在本步位置外额外预留 `num_lookahead_tokens`——标准 EAGLE / MTP / Draft Model 为 $K$ 格，块扩散 **DFlash** 因首格锚点占查询位需多留 $K + 1$ 格，文本匹配草稿（`ngram` / `suffix`）不跑模型则为 `0`。
 
@@ -252,7 +253,7 @@ $$E[\text{tokens}] = \frac{1 - \alpha^{K+1}}{1 - \alpha}, \qquad \text{Speedup} 
 在 `v0.30.0` 标准基线（以 `Qwen3-8B` 单卡或 `Qwen3-30B-A3B` 多卡配 EAGLE-3 / ngram、$K = 3$ 为例）上，每条 Decode 请求每步宽度从 `1` 变为 $1 + K = 4$，直接牵动执行链上的六处协同规则：
 
 1. **调度预算先砍候选，不推迟整条请求。** 调度器每步按总 token 预算先给请求分配额度，额度不够时优先截短本步送验的候选数，而不是把整条请求踢出本步。
-2. **计算图（[ACLGraph](acl-graph.md)）尺寸按 $1 + K$ 凑整，补齐空跑同倍放大。** 录图档位会自动向上凑成 $1 + K$ 的整数倍（若最大档小于 $1 + K$ 启动直接报错）。在 `FULL_DECODE_ONLY` 下，只有全批均已完成提示词、每条恰为 $1 + K$ 格、总数不超最大档（且多数据并行 **DP** 组全部整齐）才回放整图；混进任意一条 Prefill 请求整步退回 **eager mode**（逐算子动态下发）。与此同时，批次补齐（padding）也会放大 $1 + K$ 倍——例如 `12` 条 Decode 请求不开投机时 `12 → 16` 仅空跑 `4` 格，开启 $K = 3$ 后变成 `48 → 64` 空跑 `16` 格；双 DP 组下空闲组或较小组也须按较大宽度对齐陪跑。
+2. **计算图（[ACLGraph](acl-graph.md)）尺寸按 $1 + K$ 凑整，补齐空跑同倍放大。** 录图档位会自动向上凑成 $1 + K$ 的整数倍（若最大档小于 $1 + K$ 启动直接报错）。在 `FULL_DECODE_ONLY` 下，只有全批均已有历史、在 `DCP` 或混合模型下已算完提示词、每条恰为 `uniform_decode_query_len`（即 $1 + K$ 格）且总数不超最大档（且多数据并行 **DP** 组全部整齐）时才满足 `uniform_decode` 并回放整图（常规非混合模型关闭 DCP 时，已有历史且宽度恰好一致的多位置续算批也可能满足 `uniform_decode`，并非一律退回 **eager mode**；非 MTP 投机验证时 `self.attn_state` 可为 `ChunkedPrefill`，但 `_build_attn_state` 返回的局部状态仍为 `SpecDecoding` 且 `with_prefill=False`）。与此同时，在按二次幂分档的录图阶梯下（默认档位表可能直接包含 `48` 等中间档），批次补齐（padding）也会放大 $1 + K$ 倍——例如 `12` 条 Decode 请求不开投机时 `12 → 16` 仅空跑 `4` 格，开启 $K = 3$ 后若下一档为 `64`，便变成 `48 → 64` 空跑 `16` 格；双 DP 组下空闲组或较小组也须按较大宽度对齐陪跑。
 3. **昇腾融合注意力硬上限 $1 + K \le 16$。** 昇腾融合注意力算子（`npu_fused_infer_attention_score` 的 **TND 布局**，即 Token-Head-Dim，把同批变长序列首尾拍平拼接的三维张量排布）在 Decode 验证时单请求每轮最多处理 `16` 个位置，因此 $K$ 最大只能设到 `15`（超限启动断言失败）；开启投机解码后也不再走普通注意力里的 PagedAttention 算子分支。
 4. **草稿量化自动继承主模型，多维并行存在显式边界。** 在昇腾平台，如果在 `speculative_config` 中显式设置 `quantization`，引擎会打告警并将其重置为 `None`，自动沿用主模型的量化方式。开启解码上下文并行（**DCP**，`decode_context_parallel_size > 1`）时，禁止同时使用动态投机表 `num_speculative_tokens_per_batch_size`（启动抛 `ValueError`）；多数据并行（**DP**，`data_parallel_size > 1`）下该动态表则会被静默关闭并退回静态 `num_speculative_tokens`。此外，在 [PD 分离](pd-disaggregation.md)部署下，官方建议混合 Mamba 模型（如 Qwen3.5 系列）让 P/D 节点配置相等的 `num_speculative_tokens`，其余模型则 P 节点设为 `1`、D 节点设 `>= 1`。
 5. **与[异步调度](async-scheduling.md)及流水线并行（PP）的联动。** 默认自动判定下，`mtp` / `eagle` / `eagle3` / `dflash` / `dspark` / `draft_model` 与 GPU `ngram` 可保留异步调度（先按候选全接受乐观排下一步，结果回来再回退修正）；CPU `ngram` 或显式设置 `disable_padded_drafter_batch=true` 会使异步自动退回同步（且后者叠加 FULL 草稿图启动即报错）。此外，`v0.30.0` 默认 MRV1 下异步调度仅支持 `pp_size <= 1`，切至 MRV2 后方支持 `pp_size + 1` 并发批次。
@@ -309,5 +310,5 @@ vllm serve /path/to/Qwen3-8B \
 
 - **论文与官方文档**：原始投机解码与无偏拒绝采样证明见 Leviathan 等与 Chen 等论文[S1][S2]；EAGLE-1 / EAGLE-2 / EAGLE-3 特征级草稿与多层融合见三篇原论文[S3][S4][S5]；vLLM 上游配置指南与昇腾官方 `speculative_decoding.md`（含 PD 分离 `num_speculative_tokens` 与 `draft_tensor_parallel_size` 规则）见官方文档[S6][S7]。
 - **验证内核、进度回退、预留槽位与录图对齐**：上游贪心/随机拒绝采样与残差补抽核位于 `rejection_sampler.py`[C8]；调度器 `num_rejected = num_draft_tokens - num_accepted` 回退 `num_computed_tokens` 与异步 `num_output_placeholders` 见 `scheduler.py`[C10]；`SpeculativeConfig` 参数容器、异步 PP 并发批上限与 `num_lookahead_tokens`（DFlash `K+1`）及多 DP 禁用动态投机表见 `speculative.py` 与 `vllm.py`[C12][C13]；录图尺寸按 `1 + K` 凑整见 `compilation.py`[C15]。
-- **昇腾分派、平台守卫与硬件上限**：`v0.30.0` MRV1 与 MRV2 双轨分派分别位于 `vllm_ascend/spec_decode/__init__.py` 与 `worker/v2/spec_decode/__init__.py`[C17]；草稿量化自动重置与 DCP 禁止动态投机表守卫位于 `platform.py`[C19][C20]；融合注意力 `decode_threshold <= 16` 断言见 `sfa_v1.py`[C22]；昇腾可选 `enable_block_verify` / `enable_entropy_verify` 配置见 `ascend_config.py`[C24]。
+- **昇腾分派、平台守卫与硬件上限**：`v0.30.0` MRV1 与 MRV2 双轨分派分别位于 `vllm_ascend/spec_decode/__init__.py` 与 `worker/v2/spec_decode/__init__.py`[C17][C18]；草稿量化自动重置与 DCP 禁止动态投机表守卫位于 `platform.py`[C19][C20]；融合注意力 `decode_threshold <= 16` 断言见 `attention_v1.py` 与 `sfa_v1.py`[C22][C23]；昇腾可选 `enable_block_verify` / `enable_entropy_verify` 配置见 `ascend_config.py`[C25]。
 - **口径与待核项**：`200` 词步数、3 词拒绝采样算例、$c_{\text{step}} = 1.3$ 盈亏表与 `12 → 16` / `48 → 64` 补齐对照均为教学设定与公式严格推导[A][D]；本站 `Ascend 910B3` 真机基线档案目前尚未收录投机解码实测，真实条件接受率、草稿单步耗时及开启前后 TTFT/TPOT 收益须在目标硬件上同负载实跑验证[I][!]。

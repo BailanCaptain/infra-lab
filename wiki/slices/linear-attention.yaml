@@ -13,7 +13,7 @@ matrix:
     cells:
       releases/v0.30.0: "`ops/gdn.py` 实现 `AscendGatedDeltaNetAttention`：Prefill 优先 `fla_npu`、次选 `npu_chunk_gated_delta_rule`、回退 Triton；Decode 走 `recurrent_gated_delta_rule` [C1]"
       releases/v0.32.0rc: "仍在 `ops/gdn.py`，新增自适应投机验证二维 state-index 支持 [C3]"
-      releases/v0.34.0: "迁至 `attention/gdn.py`（310P 迁至 `_310p/attention/gdn_310.py`），并新增 `gdn_internal_prefill_checkpoints`（配 `--mamba-cache-mode align` 与 `vllm@62d4bc3c` 可用）[C5][C6]"
+      releases/v0.34.0: "迁至 `attention/gdn.py`（310P 迁至 `_310p/attention/gdn_310.py`），并新增 `gdn_internal_prefill_checkpoints`（`--mamba-cache-mode` CLI 已废弃无效，由默认 `--enable-prefix-caching` 驱动对齐并在 `vllm@62d4bc3c` 下可用）[C5][C6]"
       main: "延续 `attention/gdn.py`，但配套 `vllm@65ada0c4` 移除 `--mamba-cache-mode` CLI 并把 `num_prefill_checkpoint_blocks` 迁离 `MambaSpec` 至管理器，`d9945916:ops/gdn_checkpoint.py#L27-L52` 仍查 `MambaSpec` 导致开启检查点报 `ValueError` [C8][C9]"
   - aspect: KDA（Kimi / GLM）层实现与投机优化
     cells:
@@ -30,9 +30,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L190"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/gdn.py#L267-L320"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L220-L280"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L366-L430"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L366-L430"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L1-L50"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900"
   - "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L27-L52"
   - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L563"
 verified:

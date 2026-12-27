@@ -94,10 +94,10 @@
     </g>
 
     <rect x="116" y="394" width="248" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-    <text x="240" y="413" text-anchor="middle" font-size="13.8" font-weight="700" fill="#3a4f93">D1/D2 准时吐字 · P 进度 6/12</text>
+    <text x="240" y="413" text-anchor="middle" font-size="13.8" font-weight="700" fill="#3a4f93">D1/D2 同批推进 · P 进度 6/12</text>
 
     <rect x="374" y="394" width="248" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-    <text x="498" y="413" text-anchor="middle" font-size="13.8" font-weight="700" fill="#3a4f93">D1/D2 准时吐字 · P 完并产首词</text>
+    <text x="498" y="413" text-anchor="middle" font-size="13.8" font-weight="700" fill="#3a4f93">D1/D2 同批推进 · P 完并产首词</text>
 
     <rect x="632" y="394" width="238" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
     <text x="751" y="413" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">Step 3 转入常规解码（1+1+1=3 ≤ B）</text>

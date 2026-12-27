@@ -3,9 +3,9 @@ id: request-teardown-flow
 caption: 四条结束的路怎样汇到同一个释放动作。引擎先判停（结束 token、停止 token、长度、重复检测）或出错时，在结果更新的同一步释放，再把这步 token 和结束原因发回前端；前端删记录、放最后一份，这时引擎已停，走「否」，不再通知引擎。停止字符串和客户端断开由前端先发现：前端先删自己的记录、放最后一份，再发中止消息；引擎在前向算完、处理结果之前先处理中止，不认识或已结束的 ID 直接跳过。释放之后，已结束的 ID 随下一份调度清单发到每个 worker，worker 在准备下一步输入时删掉那一行。
 size: [880, 812]
 frames:
-  - { at: [24, 40], size: [832, 260], label: ⑦ API server · 前端 }
-  - { at: [24, 330], size: [832, 346], label: ⑥ EngineCore · 引擎 }
-  - { at: [24, 712], size: [832, 80], label: ③ worker · 下一步准备输入时 }
+  - { at: [24, 40], size: [832, 260], label: API server · 前端 }
+  - { at: [24, 330], size: [832, 346], label: EngineCore · 引擎 }
+  - { at: [24, 712], size: [832, 80], label: worker · 下一步准备输入时 }
 items:
   - { at: [44, 64], size: [250, 56], text: 命中停止字符串, sub: 还原成文字后才看得出, tone: token }
   - { at: [314, 64], size: [250, 56], text: 客户端断开, sub: HTTP 任务被取消, tone: comm }

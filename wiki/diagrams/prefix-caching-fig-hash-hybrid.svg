@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="Prefix Caching 链式块指纹、倒序淘汰队列与混合缓存组 0 到 2000 位置只砍不涨对齐标尺图" font-family="var(--font-sans)">
   <title>Prefix Caching 链式块指纹、倒序淘汰与混合多组只砍不涨标尺</title>
-  <desc>上半区展示额外身份键与块 token 构成链式指纹 H0→H1，以及 refcount=0 的块按倒序归还空闲队列使开头块最晚被淘汰；下半区在 0..2000 统一位置标尺上展示 Full 组（砍至 1920）、KDA align 组（1280 留档砍至 1280）与尾状态组（滑窗通过）如何收敛到公共恢复边界 1280；v0.30.0 生成式混合模型默认开启 APC，按 is_prefix_cacheable 过滤不可缓存组。</desc>
+  <desc>上半区展示额外身份键与块 token 构成链式指纹 H0→H1，以及 refcount=0 的块按倒序归还空闲队列使开头块最晚被淘汰；下半区在 0..2000 统一位置标尺上展示 Full 组（砍至 1920）与 KDA align 组（1280 留档砍至 1280）如何收敛到公共恢复边界 1280，以及不可缓存的私有尾状态组（is_prefix_cacheable=False）被跳过不参与 find_longest_cache_hit 投票；v0.30.0 生成式混合模型默认开启 APC。</desc>
   <defs>
     <marker id="apcf-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -100,14 +100,12 @@
   <text x="652" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">1,920 无档 → 砍回 1,280！</text>
   <text x="768" y="335" font-size="13.5" font-weight="700" fill="#7a3a6a">逼退全组重查</text>
 
-  <!-- Track 3: Tail group (sliding window) -->
-  <text x="14" y="388" font-size="14" font-weight="700" fill="#936300">3. 尾状态组</text>
-  <text x="14" y="407" font-size="13" fill="#4d5652">indexer 滑窗</text>
-  <rect x="156" y="368" width="332" height="34" rx="3" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="322" y="390" text-anchor="middle" font-size="13" fill="#66716d">窗口之前不要求留存</text>
-  <rect x="488" y="368" width="52" height="34" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="514" y="390" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">窗口✓</text>
-  <text x="556" y="382" font-size="13.5" font-weight="700" fill="#065f56">← 全组点头收敛于 1,280</text>
+  <!-- Track 3: Non-cacheable private tail group (skipped in find_longest_cache_hit) -->
+  <text x="14" y="388" font-size="14" font-weight="700" fill="#66716d">3. 私有尾状态组</text>
+  <text x="14" y="407" font-size="12.5" fill="#66716d">不可缓存（跳过）</text>
+  <rect x="156" y="368" width="384" height="34" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="348" y="390" text-anchor="middle" font-size="13" fill="#4d5652">is_prefix_cacheable=False · 不参与命中协商投票</text>
+  <text x="556" y="382" font-size="13.5" font-weight="700" fill="#065f56">← 可缓存组（Full ∩ KDA）收敛于 1,280</text>
   <text x="556" y="402" font-size="13" fill="#4d5652">输入哈希粒度 ≠ 公共恢复粒度</text>
 
   <!-- Bold vertical convergence line at 1280 (x=540) -->

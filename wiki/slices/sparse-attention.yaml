@@ -37,8 +37,8 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L535"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/indexer_kpool.py#L510-L560"
   - "vllm@62d4bc3c:vllm/model_executor/models/deepseek_v2.py#L1140-L1235"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L910-L965"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/indexer_kpool.py#L800-L845"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L910-L965"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L800-L845"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 442" width="900" height="442" role="img" aria-label="v0.30.0 线性注意力层混合批次三条路径分流、短卷积与无元数据旁路流程图" font-family="var(--font-sans)">
-  <title>昇腾线性注意力层（GDN / KDA）在混合批次中的前向执行流：共享输入投影与因果短卷积后，按位置类型拆分进入 Prefill 分段并行、Decode 逐词递推与投机 1+K 多页验证三路，再按原行序拼回并做 TP All-Reduce，同时标出无元数据试跑或空闲组陪跑旁路。</title>
-  <desc>顶栏展示每卡隐藏向量输入经输入投影产出 q/k/v 及写入门 β、衰减门 α、输出门后进入因果短卷积（读写 w−1+K 格短卷积状态）；右侧虚线标注无元数据试跑或空闲陪跑跳过短卷积与递推、直达外层门控与输出投影；中部展示混合批次按行分流进入三条路径——Prefill 分段矩阵并行（优先 fla_npu / npu_chunk_gated_delta_rule）、Decode 逐词原地递推（recurrent_gated_delta_rule / recurrent_kda）与投机 1+K 多页状态验证；底部拼回原行序、经门控 RMSNorm 与行并行输出投影，最终执行本层唯一一次 TP All-Reduce。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 442" width="900" height="442" role="img" aria-label="v0.30.0 昇腾 GDN 线性注意力层混合批次前向分流图：在 causal_conv1d 之前先按 spec_sequence_masks 拆出投机行，非投机子批过短卷积后再由 split_non_spec 分 Prefill/Decode" font-family="var(--font-sans)">
+  <title>昇腾 GDN 线性注意力层（ops/gdn.py）前向执行流：输入投影后先在 causal_conv1d 之前按 spec_sequence_masks 与 token 索引拆出投机验证行，普通非投机子批（spec_sequence_masks is None）过短卷积后再由 split_non_spec 分 Prefill 分段并行与 Decode 逐词递推，最后拼回原行序并做单次 TP All-Reduce（KDA 走独立分派路径）。</title>
+  <desc>顶栏展示每卡隐藏向量经输入投影产出 q/k/v 及 β/衰减门/输出门后，在 causal_conv1d 之前先按 spec_sequence_masks 与两组 token 索引拆分投机验证行与普通行；右侧虚线标注无元数据试跑或空闲陪跑跳过短卷积与递推；中部左侧展示普通非投机子批（spec_sequence_masks is None）过 causal_conv1d 后由 split_non_spec 按 Prefill 分段并行与 Decode 逐词递推两路计算，右侧展示投机验证行独立过短卷积并走 1 个已确定位置 + K 个候选的多页状态验证；底部拼回原行序、经门控 RMSNorm 与行并行输出投影，最终执行本层唯一一次 TP All-Reduce。</desc>
   <defs>
     <marker id="lf-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -8,73 +8,77 @@
     <marker id="lf-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
     </marker>
+    <marker id="lf-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
     <marker id="lf-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
     </marker>
   </defs>
 
-  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">昇腾线性注意力层前向执行流（GDN / KDA 同构 · 混合批次三路分流与无元数据旁路）</text>
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">昇腾 GDN 线性注意力前向流（ops/gdn.py · 短卷积前先拆投机行 · KDA 另走分派）</text>
 
-  <!-- Step 1: Projection + Conv1d -->
-  <rect x="14" y="40" width="330" height="72" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="28" y="64" font-size="14.5" font-weight="700" fill="#936300">1. 输入投影（按头沿列切分给各 TP 卡）</text>
-  <text x="28" y="88" font-size="13.5" fill="#17211f">隐藏向量 → <tspan font-family="var(--font-mono)" font-weight="700">q, k, v</tspan> + β / 衰减门 / 输出门</text>
+  <!-- Step 1: Projection -->
+  <rect x="14" y="38" width="322" height="66" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="28" y="61" font-size="14" font-weight="700" fill="#936300">1. 输入投影（按头沿列切分给各 TP 卡）</text>
+  <text x="28" y="85" font-size="13" fill="#17211f">隐藏向量 → <tspan font-family="var(--font-mono)" font-weight="700">q, k, v</tspan> + β / 衰减门 / 输出门</text>
 
-  <line x1="344" y1="76" x2="368" y2="76" stroke="#4d5652" stroke-width="1.8" marker-end="url(#lf-arr)"/>
+  <line x1="336" y1="71" x2="358" y2="71" stroke="#4d5652" stroke-width="1.8" marker-end="url(#lf-arr)"/>
 
-  <rect x="372" y="40" width="286" height="72" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="386" y="64" font-size="14.5" font-weight="700" fill="#3a4f93">2. 短卷积 <tspan font-family="var(--font-mono)">causal_conv1d</tspan>（核宽 4）</text>
-  <text x="386" y="88" font-size="13.5" fill="#17211f">按请求槽位读写 w−1+K 格短卷积缓存</text>
+  <!-- Step 2: Pre-conv split by spec_sequence_masks BEFORE causal_conv1d -->
+  <rect x="362" y="38" width="302" height="66" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="376" y="61" font-size="14" font-weight="700" fill="#3a4f93">2. 卷积前按 <tspan font-family="var(--font-mono)">spec_sequence_masks</tspan> 分流</text>
+  <text x="376" y="85" font-size="13" fill="#17211f">先于 <tspan font-family="var(--font-mono)" font-weight="700">causal_conv1d</tspan> 按索引拆出投机行</text>
 
   <!-- Right dashed bypass: Idle DP / profiling without attn_metadata -->
-  <rect x="676" y="40" width="210" height="72" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="781" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="#66716d">试跑 / 空闲陪跑（无元数据）</text>
-  <text x="781" y="86" text-anchor="middle" font-size="13" fill="#4d5652">跳过短卷积与递推，直达</text>
-  <text x="781" y="104" text-anchor="middle" font-size="13" fill="#4d5652">外层门控与输出投影 ↓</text>
+  <rect x="680" y="38" width="206" height="66" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="783" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#66716d">试跑 / 空闲陪跑（无元数据）</text>
+  <text x="783" y="80" text-anchor="middle" font-size="12.5" fill="#4d5652">跳过分流、卷积与递推</text>
+  <text x="783" y="96" text-anchor="middle" font-size="12.5" fill="#4d5652">直达外层门控与输出投影 ↓</text>
 
   <!-- Bypass dashed line down right edge to Step 5 -->
-  <path d="M 781 112 L 781 366 L 560 366" fill="none" stroke="#b8bcb5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#lf-arr)"/>
+  <path d="M 783 104 L 783 366 L 560 366" fill="none" stroke="#b8bcb5" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#lf-arr)"/>
 
-  <!-- Split arrows from Step 2 to 3 lanes -->
-  <path d="M 430 112 L 430 132 L 128 132 L 128 148" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#lf-arr-t)"/>
-  <path d="M 515 112 L 515 132 L 368 132 L 368 148" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#lf-arr-t)"/>
-  <path d="M 600 112 L 600 132 L 608 132 L 608 148" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#lf-arr-t)"/>
+  <!-- Arrows from Step 2 to Non-Spec branch (left) and Spec branch (right) -->
+  <path d="M 450 104 L 450 116 L 248 116 L 248 128" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#lf-arr-t)"/>
+  <path d="M 596 104 L 596 116 L 608 116 L 608 128" fill="none" stroke="#c78300" stroke-width="1.8" marker-end="url(#lf-arr-a)"/>
 
-  <text x="28" y="130" font-size="13" font-weight="700" fill="#065f56">混合批次按行分流（split_non_spec）：</text>
+  <!-- Non-spec container box with causal_conv1d bar + post-conv split_non_spec -->
+  <rect x="14" y="132" width="468" height="156" rx="9" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <rect x="24" y="140" width="448" height="28" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="248" y="159" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">普通子批过 <tspan font-family="var(--font-mono)">causal_conv1d</tspan> → 无投机时 <tspan font-family="var(--font-mono)">split_non_spec</tspan> 分流</text>
 
-  <!-- 3 Middle Lanes (y=152..276) -->
   <!-- Lane A: Prefill chunkwise -->
-  <rect x="14" y="152" width="228" height="124" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="128" y="176" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">3A. Prefill：分段并行</text>
-  <text x="128" y="200" text-anchor="middle" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#17211f">fla_npu / npu_chunk</text>
-  <text x="128" y="224" text-anchor="middle" font-size="13" fill="#4d5652">段内矩阵乘吃满 Cube 算力</text>
-  <text x="128" y="244" text-anchor="middle" font-size="13" fill="#4d5652">段间串行传态，写回最终态</text>
-  <text x="128" y="264" text-anchor="middle" font-size="13" fill="#065f56">不满足条件自动回退 Triton</text>
+  <rect x="24" y="176" width="218" height="104" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="133" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">3A. Prefill：分段并行</text>
+  <text x="133" y="220" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">fla_npu / npu_chunk</text>
+  <text x="133" y="242" text-anchor="middle" font-size="12.5" fill="#4d5652">段内矩阵乘吃满 Cube 算力</text>
+  <text x="133" y="264" text-anchor="middle" font-size="12.5" fill="#065f56">不满足条件自动回退 Triton</text>
 
   <!-- Lane B: Decode recurrent -->
-  <rect x="254" y="152" width="228" height="124" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="368" y="176" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">3B. Decode：逐词递推</text>
-  <text x="368" y="200" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">recurrent_gated_delta</text>
-  <text x="368" y="224" text-anchor="middle" font-size="13" fill="#4d5652">L2 归一 + 门控衰减核内融合</text>
-  <text x="368" y="244" text-anchor="middle" font-size="13" fill="#4d5652">按本请求槽位号原地更新</text>
-  <text x="368" y="264" text-anchor="middle" font-size="13" fill="#3a4f93">单步 O(1) 访存，零历史重扫</text>
+  <rect x="254" y="176" width="218" height="104" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="363" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">3B. Decode：逐词递推</text>
+  <text x="363" y="220" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">recurrent_gated_delta</text>
+  <text x="363" y="242" text-anchor="middle" font-size="12.5" fill="#4d5652">L2 归一 + 门控衰减原地更新</text>
+  <text x="363" y="264" text-anchor="middle" font-size="12.5" fill="#3a4f93">单步 O(1) 访存，零历史重扫</text>
 
-  <!-- Lane C: Spec decode 1+K -->
-  <rect x="494" y="152" width="228" height="124" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="608" y="176" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">3C. 投机验证（1 + K 候选）</text>
-  <text x="608" y="200" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">1 + K 状态页并行留存</text>
-  <text x="608" y="224" text-anchor="middle" font-size="13" fill="#4d5652">每个候选各留 1 页递推状态</text>
-  <text x="608" y="244" text-anchor="middle" font-size="13" fill="#4d5652">卷积缓存另多留 +K 格</text>
-  <text x="608" y="264" text-anchor="middle" font-size="13" fill="#936300">下步按实际接受数选页续算</text>
+  <!-- Lane C: Spec decode 1 confirmed + K candidates (own conv1d + verify) -->
+  <rect x="494" y="132" width="228" height="156" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="608" y="156" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">3C. 投机验证（1 确定位 + K 候选）</text>
+  <text x="608" y="178" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#8f3229">独立 causal_conv1d（+K 格）</text>
+  <text x="608" y="202" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">1 + K 状态页并行留存</text>
+  <text x="608" y="226" text-anchor="middle" font-size="12.5" fill="#4d5652">每个候选各留 1 页递推状态</text>
+  <text x="608" y="248" text-anchor="middle" font-size="12.5" fill="#4d5652">跳过常规 Prefill/Decode 分支</text>
+  <text x="608" y="270" text-anchor="middle" font-size="12.5" fill="#936300">下步按实际接受数选页续算</text>
 
   <!-- Merge arrows into Step 4 -->
-  <path d="M 128 276 L 128 296 L 368 296 L 368 308" fill="none" stroke="#4d5652" stroke-width="1.7" marker-end="url(#lf-arr)"/>
-  <path d="M 368 276 L 368 308" fill="none" stroke="#4d5652" stroke-width="1.7" marker-end="url(#lf-arr)"/>
-  <path d="M 608 276 L 608 296 L 368 296" fill="none" stroke="#4d5652" stroke-width="1.7"/>
+  <path d="M 133 280 L 133 300 L 368 300 L 368 310" fill="none" stroke="#4d5652" stroke-width="1.7" marker-end="url(#lf-arr)"/>
+  <path d="M 363 280 L 363 310" fill="none" stroke="#4d5652" stroke-width="1.7" marker-end="url(#lf-arr)"/>
+  <path d="M 608 288 L 608 300 L 368 300" fill="none" stroke="#4d5652" stroke-width="1.7"/>
 
   <!-- Step 4: Restore batch order -->
-  <rect x="14" y="312" width="708" height="44" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
-  <text x="368" y="339" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">4. 按批次原行序拼回完整输出张量（<tspan font-family="var(--font-mono)" fill="#3a4f93">index_copy_</tspan> / 切片写回）</text>
+  <rect x="14" y="314" width="708" height="42" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="368" y="340" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">4. 按批次原行序拼回完整输出张量（<tspan font-family="var(--font-mono)" fill="#3a4f93">index_copy_</tspan> / 切片写回）</text>
 
   <line x1="285" y1="356" x2="285" y2="372" stroke="#4d5652" stroke-width="1.8" marker-end="url(#lf-arr)"/>
 

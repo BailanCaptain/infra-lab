@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 490" width="880" height="490" role="img" aria-label="同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 等下一轮；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。">
-  <title>同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 等下一轮；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 490" width="880" height="490" role="img" aria-label="同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 暂留队待后续空出足够块再接（X 占 3 块、A 下步借 1 块后仅剩 2 块不大于余量 2，预算仍为 0）；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。">
+  <title>同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 暂留队待后续空出足够块再接（X 占 3 块、A 下步借 1 块后仅剩 2 块不大于余量 2，预算仍为 0）；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。</title>
   <defs><marker id="batch-job-aware-scheduler-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
   <path d="M710 302 L724 302" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#batch-job-aware-scheduler-ah-ink)"/>
   <path d="M710 414 L724 414" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#batch-job-aware-scheduler-ah-ink)"/>
@@ -51,7 +51,7 @@
   <text x="340" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">要 2 块</text>
   <rect x="724" y="280" width="150" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
   <text x="799" y="298" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">A 借到 1 块</text>
-  <text x="799" y="317" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">Y 下一轮再接</text>
+  <text x="799" y="317" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">Y 待空出块再接</text>
   <rect x="724" y="392" width="150" height="44" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-danger, #b54237)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="799" y="410" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">Y 被抢占</text>
   <text x="799" y="429" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">A 借走最后 1 块</text>

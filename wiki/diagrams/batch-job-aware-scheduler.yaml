@@ -1,6 +1,6 @@
 layout: figure
 id: batch-job-aware-scheduler
-caption: 同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 等下一轮；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。
+caption: 同一个池子、同样 6 块空闲的两种接法（数为示意）。上行先替 running 留 3 块，余额只够接 X，Y 暂留队待后续空出足够块再接（X 占 3 块、A 下步借 1 块后仅剩 2 块不大于余量 2，预算仍为 0）；下行不留，X、Y 都进来，下一步 A 借走最后 1 块，Y 被抢占。留着的块没有记到谁名下。
 size: [880, 490]
 grids:
   - at: [64, 46]
@@ -52,7 +52,7 @@ brackets:
 items:
   - { at: [24, 170], size: [200, 50], text: X：提示词 10 个位置, sub: 要 3 块, tone: token }
   - { at: [240, 170], size: [200, 50], text: Y：提示词 8 个位置, sub: 要 2 块, tone: token }
-  - { at: [724, 280], size: [150, 44], text: A 借到 1 块, sub: Y 下一轮再接, tone: kv, style: plain }
+  - { at: [724, 280], size: [150, 44], text: A 借到 1 块, sub: Y 待空出块再接, tone: kv, style: plain }
   - { at: [724, 392], size: [150, 44], text: Y 被抢占, sub: A 借走最后 1 块, tone: danger, style: faded }
 links:
   - { from: [710, 302], to: [724, 302] }
