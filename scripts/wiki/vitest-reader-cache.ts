@@ -103,8 +103,7 @@ export async function computeReaderVirtualCacheKey(root: string): Promise<string
     "src/app/wiki/inferHardwareFamily.ts",
     "src/app/wiki/serveFenceSyntax.ts",
     "src/app/model/hardwareDeployOverlay.ts",
-    "src/sim/doctor/cliParser.ts",
-    "src/sim/catalog/unifiedAscendCatalog.ts",
+    "src/app/model/presetModelMatcher.ts",
   ];
   const groups = await Promise.all([
     ...PAGE_DIRS.map((dir) =>
@@ -122,6 +121,13 @@ export async function computeReaderVirtualCacheKey(root: string): Promise<string
     listMatchingFilesAsync(resolvedRoot, "wiki/_jobs/drops", { recursive: true }),
     listMatchingFilesAsync(resolvedRoot, "scripts/wiki", { recursive: true, predicate: isNonTestTs }),
     listMatchingFilesAsync(resolvedRoot, "src/content/wiki", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/doctor", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/catalog", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/rules", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/modelspec", {
+      recursive: true,
+      predicate: (n) => isNonTestTs(n) || n.endsWith(".json"),
+    }),
   ]);
 
   const entriesByRel = new Map<string, ListedCacheInput>();

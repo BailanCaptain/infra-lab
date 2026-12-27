@@ -197,8 +197,10 @@ export function createWikiAssistantController(deps: {
       } else {
         const existing = chat.input?.trim() ?? "";
         const incoming = options.prompt.trim();
-        if (existing && incoming && !existing.includes(incoming)) {
-          chat.setInput(`${existing}\n${options.prompt}`);
+        if (existing && incoming) {
+          if (!existing.includes(incoming)) {
+            chat.setInput(`${existing}\n${options.prompt}`);
+          }
         } else {
           chat.setInput(options.prompt);
         }

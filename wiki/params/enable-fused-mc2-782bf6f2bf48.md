@@ -55,7 +55,8 @@ rawSources:
 | --- | --- | --- |
 | 取值范围（`v0.30.0` / `v0.32.0rc`） | `0` / `1` / `2` | `0` 关闭；`1` 启用 `dispatch_ffn_combine`；`2` 尝试启用 `CANN MegaMoe`；传 `3`（或范围外整数）会在 `derive_and_validate` 触发 `AssertionError` |
 | 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，支持 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE；范围外整数在输入校验期抛 `ValueError` |
-| Atlas A2 选路 | 不走 `FUSED_MC2` | A2 策略只选标准 `MC2` 或 `ALLGATHER`，传 `1/2` 不进入融合路径；`v0.34.0+` 传 `3` 直接抛 `NotImplementedError` |
+| Atlas A2 选路（`v0.30.0` / `v0.32.0rc`） | 不走 `FUSED_MC2` | 早期策略只按容量与专家密度选标准 `MC2` 或 `ALLGATHER`，传 `1/2` 不进入融合路径 |
+| Atlas A2 选路（`v0.34.0` / `main`） | 开放 `FUSED_MC2` 快速路径（`1/2`） | 在容量与专家密度判据前优先匹配 `use_cann_megamoe`（`2`）或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32`；传 `3` 仍直接抛 `NotImplementedError` |
 | Atlas A3 选路 | `FUSED_OR_CAPACITY` | `use_cann_megamoe` 为真，或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32` 时进 `FUSED_MC2`（非 MiniMax M3 模型未装 `cann_ops_transformer` 传 `2` 会保留 `1` 走 `dispatch_ffn_combine`） |
 | Atlas A5 选路 | `CAPACITY_AND_WORLD_SIZE` | `enable_fused_mc2 == 1` 且支持 MegaMoe 时进入 `FUSED_MC2`；不兼容量化的投机草稿层自动绕过 |
 | 告警回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe，或命中限幅 SwiGLU | 打印告警并将 `enable_fused_mc2` 重置回 `0`；`v0.34.0`/`main` 中限幅 SwiGLU 先清 `enable_fused_mc2`（保留 `multistream_overlap_shared_expert`），但会先跑完档位 `3` 的硬件/模型校验再清派生标志 |
@@ -70,7 +71,7 @@ rawSources:
 
 ## 何时改用其他组合
 
-- **Atlas A3 / A5 大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 W8A8 且 `ep <= 32`）或 `2`（A3 / A5 `MegaMoe`）；A3（INT8）或 A5（MXFP）带共享专家模型在 `v0.34.0+` 可评估 `3`。
+- **Atlas A3 / A5（及 `v0.34.0+` Atlas A2）大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 / `v0.34.0+` A2 W8A8 且 `ep <= 32`）或 `2`（`CANN MegaMoe`）；A3（INT8）或 A5（MXFP）带共享专家模型在 `v0.34.0+` 可评估 `3`。
 - **开启 MoE LoRA、使用 `mc2_comm_alg: "hierarchy"`，或依赖多流共享专家重叠**：保持 `enable_fused_mc2: 0`。
 
 想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-fused-mc2-782bf6f2bf48&knob=cfg_enable_fused_mc2)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位约束。

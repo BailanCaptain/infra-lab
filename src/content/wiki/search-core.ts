@@ -1197,7 +1197,7 @@ function applyFaultSignatureFallback(
           scored.set(page.id, {
             page,
             score: floor,
-            how: rank === 0 ? "exact" : "keyword",
+            how: "keyword",
           });
         }
       });

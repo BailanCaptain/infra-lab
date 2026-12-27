@@ -191,6 +191,7 @@ const EMPTY_CONSTELLATION_LAYOUT: ConstellationLayout = {
   coreTrajectoryPath: "",
   sectors: [],
   usedPrecomputed: false,
+  inputHash: "",
 };
 
 export function CausalConstellationStage({

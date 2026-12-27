@@ -1839,9 +1839,13 @@ describe("search index fast envelope validation & named-topic substring pre-chec
         text: "当 kv 空间不足时触发 preempt。",
       },
     ]);
-    expect(retrieve("EZ9999", faultWaveIdx)[0]?.id).toBe("inference-troubleshooting");
+    const ez9999Hits = retrieve("EZ9999", faultWaveIdx);
+    expect(ez9999Hits[0]?.id).toBe("inference-troubleshooting");
+    expect(ez9999Hits[0]?.how).toBe("keyword");
     expect(retrieve("EH9999", faultWaveIdx)[0]?.id).toBe("cann-hccl");
-    expect(retrieve("507018", faultWaveIdx)[0]?.id).toBe("acl-graph");
+    const aicpu507018Hits = retrieve("507018", faultWaveIdx);
+    expect(aicpu507018Hits[0]?.id).toBe("cann-hccl");
+    expect(aicpu507018Hits[0]?.how).toBe("keyword");
     expect(
       retrieve("KV-PREEMPT", faultWaveIdx)
         .slice(0, 2)

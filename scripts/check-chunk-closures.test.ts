@@ -35,7 +35,7 @@ function buildStaticChunkGraph(assetsDir: string): ChunkGraph {
     const buf = fs.readFileSync(full);
     rawSizes.set(file, buf.byteLength);
     gzipSizes.set(file, gzipSync(buf, { level: 9 }).byteLength);
-    const text = buf.toString("utf8");
+    const text = buf.toString("utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const deps = new Set<string>();
     STATIC_IMPORT_RE.lastIndex = 0;
     let m = STATIC_IMPORT_RE.exec(text);

@@ -42,8 +42,8 @@ jobs:
       - run: pnpm test:integration
       - run: pnpm wiki:gaps --check
       - run: pnpm build
-      - name: Verify built worker bundles & minified sim JSON
-        run: pnpm exec vitest run --project wiki-integration scripts/check-worker-bundles.test.ts
+      - name: Verify built worker bundles, chunk closures & minified sim JSON
+        run: pnpm exec vitest run --project wiki-integration scripts/check-worker-bundles.test.ts scripts/check-chunk-closures.test.ts
         env:
           CHECK_BUILT_BUNDLES: "1"
       - name: Run fast preview smoke E2E (<60s)

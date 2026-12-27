@@ -66,13 +66,14 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
   },
   {
     code: "507018",
-    role: "ACLGRAPH",
-    title: "ACLGraph Capture / Device Task Allocation Failed",
-    summary: "静态图捕获期驱动显存不足，降低 gpu_memory_utilization 或切换 PIECEWISE 图模式",
-    keywords: ["507018", "aclgraph", "capture", "memory", "piecewise"],
-    route: "/wiki/acl-graph",
-    wikiPageIds: ["acl-graph", "ascend-runtime-and-tuning", "cann-hccl"],
-    bridgeAnchorTerms: ["aclgraph", "runtime", "hccl"],
+    role: "AICPU",
+    title: "ACL_ERROR_RT_AICPU_EXCEPTION（AICPU 算子或 HCCL 线程同步异常）",
+    summary:
+      "CANN Runtime 返回码 507018：AI CPU 任务执行异常（常伴随 PreSyncInterThreads / HCCL 同步或非合法算子参数报错），剥离次生等待后核对同 PID plog 首错栈",
+    keywords: ["507018", "acl_error_rt_aicpu_exception", "aicpu", "presyncinterthreads", "hccl", "runtime"],
+    route: "/wiki/cann-hccl",
+    wikiPageIds: ["cann-hccl", "ascend-runtime-and-tuning", "engine-processes"],
+    bridgeAnchorTerms: ["hccl", "runtime", "aicpu"],
   },
   {
     code: "EL0004",

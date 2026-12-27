@@ -198,15 +198,24 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     });
     expect(engineStatic.blockers.length).toBeGreaterThan(0);
 
-    // Cross-knob predicate parity: enable_fused_mc2=3 on A3 v0.34.0 -> blocker
-    const mc2Findings = evaluateUnifiedCouplingPredicates({
+    // Cross-knob predicate parity: enable_fused_mc2=3 on A2 v0.34.0 -> blocker; A3 v0.34.0 -> allowed
+    const mc2FindingsA2 = evaluateUnifiedCouplingPredicates({
+      ...DEFAULT_SANDBOX_CONTEXT,
+      ppSize: 1,
+      version: "v0.34.0",
+      soc: "A2",
+      selections: { cfg_enable_fused_mc2: 3 },
+    });
+    expect(mc2FindingsA2.some((f) => f.predicateId === "cp-fused-mc2-3-a5-only")).toBe(true);
+
+    const mc2FindingsA3 = evaluateUnifiedCouplingPredicates({
       ...DEFAULT_SANDBOX_CONTEXT,
       ppSize: 1,
       version: "v0.34.0",
       soc: "A3",
       selections: { cfg_enable_fused_mc2: 3 },
     });
-    expect(mc2Findings.some((f) => f.predicateId === "cp-fused-mc2-3-a5-only")).toBe(true);
+    expect(mc2FindingsA3.some((f) => f.predicateId === "cp-fused-mc2-3-a5-only")).toBe(false);
 
     // Cross-knob predicate parity: enable_balance_scheduling on PD decode -> blocker
     const pdFindings = evaluateUnifiedCouplingPredicates({

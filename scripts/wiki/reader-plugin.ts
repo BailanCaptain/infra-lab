@@ -14,7 +14,6 @@ import { buildHardwareDeployHrefFromCommand } from "../../src/app/model/hardware
 import {
   buildConstellationLayout,
   CONSTELLATION_SOLVER_VERSION,
-  computeConstellationInputHash,
   DEFAULT_PARAM_HUB_IDS,
 } from "../../src/app/wiki/causalConstellationLayout";
 import { inferFenceHardwareFamily } from "../../src/app/wiki/inferHardwareFamily";
@@ -575,8 +574,6 @@ function buildConstellationLayoutSource(snapshot: Awaited<ReturnType<typeof read
     bypassPrecomputed: true,
   });
   const pageIds = layout.nodes.map((n) => n.id);
-  const sectorIds = layout.nodes.map((n) => n.sectorId);
-  const dedupEdgeKeys = layout.edges.map((e) => e.key);
   const coords: number[] = [];
   for (const node of layout.nodes) {
     coords.push(node.x, node.y);
@@ -587,7 +584,7 @@ function buildConstellationLayoutSource(snapshot: Awaited<ReturnType<typeof read
     pageIds,
     coords,
     edgeCount: layout.edges.length,
-    inputHash: computeConstellationInputHash(pageIds, sectorIds, dedupEdgeKeys, DEFAULT_PARAM_HUB_IDS),
+    inputHash: layout.inputHash,
   };
   return `export default JSON.parse(${JSON.stringify(JSON.stringify(payload))});`;
 }

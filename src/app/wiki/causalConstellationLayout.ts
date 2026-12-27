@@ -256,6 +256,8 @@ export interface ConstellationLayout {
   readonly sectors: readonly ConstellationNebulaCluster[];
   /** True when coordinates came from the build-precomputed table without running the live force solver. */
   readonly usedPrecomputed: boolean;
+  /** Deterministic input fingerprint matching `computeConstellationInputHash` (includes TOC order & tiers). */
+  readonly inputHash: string;
 }
 
 export interface SpotlightNeighborhood {
@@ -295,6 +297,7 @@ export function computeConstellationInputHash(
   sectorIds: readonly string[],
   dedupEdgeKeys: readonly string[],
   paramHubIds: ReadonlySet<string>,
+  nodeSignatures?: readonly string[],
 ): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x01000193;
@@ -309,7 +312,8 @@ export function computeConstellationInputHash(
   };
   feed(`v${CONSTELLATION_SOLVER_VERSION}`);
   for (let i = 0; i < pageIds.length; i++) {
-    feed(`${pageIds[i]}:${sectorIds[i]}`);
+    const sig = nodeSignatures?.[i];
+    feed(sig ? `${pageIds[i]}:${sectorIds[i]}:${sig}` : `${pageIds[i]}:${sectorIds[i]}`);
   }
   feed("|edges|");
   for (let i = 0; i < dedupEdgeKeys.length; i++) {
@@ -829,6 +833,17 @@ export function buildConstellationLayout(
   const py = new Float64Array(n);
   const edgeCount = dedupEdges.length;
 
+  const nodeSignatures = pages.map(
+    (p, i) => `${pageOrder.get(p.id) ?? 9999}:${tierArr[i]}:${p.type}:${p.origin ?? ""}`,
+  );
+  const inputHash = computeConstellationInputHash(
+    pages.map((p) => p.id),
+    resolvedSpecs.map((s) => s.id),
+    dedupEdges.map((e) => e.key),
+    paramHubIds,
+    nodeSignatures,
+  );
+
   let usedPrecomputed = false;
   const precomputed = options?.bypassPrecomputed ? null : options?.precomputed;
   if (
@@ -845,20 +860,12 @@ export function buildConstellationLayout(
         break;
       }
     }
-    if (idsMatch) {
-      const inputHash = computeConstellationInputHash(
-        precomputed.pageIds,
-        resolvedSpecs.map((s) => s.id),
-        dedupEdges.map((e) => e.key),
-        paramHubIds,
-      );
-      if (inputHash === precomputed.inputHash) {
-        for (let i = 0; i < n; i++) {
-          px[i] = precomputed.coords[i * 2]!;
-          py[i] = precomputed.coords[i * 2 + 1]!;
-        }
-        usedPrecomputed = true;
+    if (idsMatch && inputHash === precomputed.inputHash) {
+      for (let i = 0; i < n; i++) {
+        px[i] = precomputed.coords[i * 2]!;
+        py[i] = precomputed.coords[i * 2 + 1]!;
       }
+      usedPrecomputed = true;
     }
   }
 
@@ -1217,6 +1224,7 @@ export function buildConstellationLayout(
     coreTrajectoryPath,
     sectors,
     usedPrecomputed,
+    inputHash,
   };
 
   if (!options?.bypassPrecomputed) {
