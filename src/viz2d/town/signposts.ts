@@ -1,8 +1,6 @@
-import * as T from "three";
 import { SIGNPOSTS, type SignpostNode } from "../../sim/town/signposts";
 import { cos, east, height, type Point, point, sin, south, UNIT } from "../../sim/town/world";
 import type { View } from "./camera";
-import type { Kit } from "./scene";
 
 const tilt = cos / sin;
 const SIGNPOST_TOP_PROJ_M = 1.75;
@@ -82,34 +80,6 @@ export function drawSignposts2D(
     g.beginPath();
     g.arc(post.x + 0.16, row - 0.36, 0.065, 0, Math.PI * 2);
     g.fill();
-  }
-}
-
-/**
- * Instanced 3D pixel-style wooden crossroads signposts (stone base + cedar post +
- * angled directional wooden arms + warm brass trail lantern) for Three.js Kit.
- */
-export function buildSignpostMeshes(kit: Kit): void {
-  for (const post of SIGNPOSTS) {
-    const y = height(post.x, post.z);
-    // Stone base plinth
-    kit.box("stone", 0xcfcac0, post.x, y + 0.055, post.z, 0.42, 0.11, 0.42);
-    // Main cedar upright post
-    kit.box("cedar", 0xb8804a, post.x, y + 0.72, post.z, 0.13, 1.26, 0.13);
-    // Directional wooden blades stacked near top of post
-    post.arms.forEach((arm, idx) => {
-      const bladeY = y + 1.22 - idx * 0.14;
-      const yaw = -arm.angleRad;
-      const cx = post.x + Math.cos(arm.angleRad) * 0.21;
-      const cz = post.z + Math.sin(arm.angleRad) * 0.21;
-      kit.box("cedar", 0xd59f64, cx, bladeY, cz, 0.44, 0.1, 0.045, 0, yaw, 0);
-    });
-    // Small iron bracket & warm hanging trail lantern (matches wayfinding-pavilion-v2 master)
-    kit.box("harborSlate", 0x454c56, post.x + 0.14, y + 0.86, post.z, 0.2, 0.035, 0.035);
-    kit.orb(kit.glow, 0xffd27d, post.x + 0.21, y + 0.77, post.z, 0.085, 0.11, 0.085);
-    const lantern = new T.PointLight(0xffb454, 0.55, 3.2);
-    lantern.position.set(post.x + 0.21, y + 0.78, post.z);
-    kit.lamps.push(lantern);
   }
 }
 

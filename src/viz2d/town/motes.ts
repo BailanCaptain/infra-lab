@@ -40,7 +40,49 @@ export function motes(k: Kit, depthSpan: number) {
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
-  const halo = dust.clone();
+  const uLightweight = { value: 0 };
+  dust.customProgramCacheKey = () => "mote-spark-v1";
+  dust.onBeforeCompile = (shader) => {
+    shader.uniforms.t = k.env.t;
+    shader.uniforms.dusk = k.env.dusk;
+    shader.uniforms.uMode = { value: 0 };
+    shader.uniforms.uLightweight = uLightweight;
+    shader.vertexShader = `uniform float t,dusk,uMode,uLightweight;\n${shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `
+      vec3 loc3=instanceMatrix[3].xyz;
+      float u=dot(loc3.xz,vec2(1.854,3.71)),v=dot(loc3.xz,vec2(5.13,2.937));
+      vec3 transformed;
+      if(uMode>.5){
+        float flash=.65+.34*sin(2.83*t+u+.83*sin(v+t));
+        transformed=position*mix(.209,.61,dusk)*flash;
+        transformed.xy+=vec2(.33*sin(u+.76*t),.247*sin(v+.87*t));
+      }else{
+        float a=fract(sin(u)*43758.5453)*8.;
+        float b=fract(sin(v)*19283.1731)*9.;
+        float flash=.72+.25*sin(t*2.77+a*3.2);
+        float thin=uLightweight>.5 && fract(loc3.x*13.7+loc3.z*7.3)<.25 ? 0. : 1.;
+        float boost=step(-9.2,loc3.x)*step(loc3.x,-2.6)*step(-6.7,loc3.z)*step(loc3.z,-.6);
+        float scale=flash*mix(mix(.362,.746,boost),.74,dusk)*thin;
+        transformed=position*scale;
+        transformed+=vec3(.294*sin(a+t*.68),.211*sin(b+t*.77),.104*cos(t+b));
+      }`,
+    )}`;
+    shader.fragmentShader = `uniform float dusk,uMode;\n${shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      if(uMode>.5){ outgoingLight*=.72+.51*dusk; }
+      #include <opaque_fragment>
+    `,
+    )}`;
+  };
+  const halo = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  halo.customProgramCacheKey = () => "mote-halo-v1";
   halo.onBeforeCompile = (shader) => soften(shader, 0.21);
   // A light haze around every wick keeps the route visible at a distance.
   const aura = new T.MeshBasicMaterial({
@@ -48,6 +90,7 @@ export function motes(k: Kit, depthSpan: number) {
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
+  aura.customProgramCacheKey = () => "mote-aura-v1";
   aura.onBeforeCompile = (shader) => {
     shader.vertexShader = `varying vec2 aperture;\n${shader.vertexShader.replace(
       "#include <begin_vertex>",
@@ -66,13 +109,14 @@ export function motes(k: Kit, depthSpan: number) {
   k.effects.add(aura);
   k.effects.add(dust);
   k.effects.add(halo);
-  k.motion.push(({ night }) => {
+  k.motion.push(({ night, lightweight }) => {
     dust.opacity = night ? 0.917 : 0.842;
     halo.opacity = night ? 0.71 : 0.068;
     aura.opacity = night ? 0.679 : 0;
+    uLightweight.value = lightweight ? 1 : 0;
   });
   for (const lamp of k.lamps) {
-    if (lamp.userData.switched) continue;
+    if (lamp.userData.switched || lamp.userData.stationOwned) continue;
     const { x, y, z } = lamp.position;
     if (lamp.userData.carried) {
       k.add(k.plane, aura, lamp.color.getHex(), x, y - 0.132, z + 0.169, 1.352, 1.352, 1, -incline);
@@ -83,52 +127,29 @@ export function motes(k: Kit, depthSpan: number) {
   }
   const rnd = seeded(4818);
   for (let i = 0; i < 212; i++) {
-    const a = rnd() * 8,
-      b = rnd() * 9,
-      s = rnd(),
+    rnd();
+    rnd();
+    const s = rnd(),
       x = i < 46 ? -8.966 + 6.18 * rnd() : rnd() * 46 - 23,
       y = 0.64 + rnd() * 2.577,
       z = i < 46 ? -6.541 + rnd() * 5.73 : rnd() * 26 - 10;
+    const baseSize = 0.34 + s * 0.57;
     k.zone(i < 46 ? 20 : x < -12 ? "west" : x > 12 ? "east" : "middle", () => {
-      const p = k.pivot(x, y, z);
-      k.add(k.plane, dust, 0xffed99, 0, 0, 0, 1, 1, 1, -incline, 0, 0, p);
-      k.motion.push(({ state, night, lightweight }) => {
-        const t = state.time;
-        p.position.set(
-          x + 0.294 * Math.sin(a + t * 0.68),
-          y + 0.211 * Math.sin(b + t * 0.77),
-          z + 0.104 * Math.cos(t + b),
-        );
-        const size = (0.34 + s * 0.57) * (0.72 + 0.25 * Math.sin(t * 2.77 + a * 3.2));
-        p.scale.setScalar(
-          lightweight && i % 4 === 0 ? 0.0001 : size * (night ? 0.74 : i < 46 ? 0.746 : 0.362),
-        );
-      });
+      k.add(k.plane, dust, 0xffed99, x, y, z, baseSize, baseSize, 1, -incline);
     });
   }
 
-  // Bank fireflies use their instance position for phase. Panning
-  // across a culling boundary cannot reset their motion or brightness.
-  const flies = dust.clone();
+  // Bank fireflies share the same spark shader via uMode=1 (0 B/frame upload, -1 program).
+  const flies = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  flies.customProgramCacheKey = () => "mote-spark-v1";
   flies.onBeforeCompile = (shader) => {
-    shader.uniforms.t = k.env.t;
-    shader.uniforms.dusk = k.env.dusk;
-    shader.vertexShader = `uniform float t,dusk;\n${shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      `
-      vec2 loc=instanceMatrix[3].xz;
-      float u=dot(loc,vec2(1.854,3.71)),v=dot(loc,vec2(5.13,2.937));
-      float flash=.65+.34*sin(2.83*t+u+.83*sin(v+t));
-      vec3 transformed=position*mix(.209,.61,dusk)*flash;
-      transformed.xy+=vec2(.33*sin(u+.76*t),.247*sin(v+.87*t));`,
-    )}`;
-    shader.fragmentShader = `uniform float dusk;\n${shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `
-      outgoingLight*=.72+.51*dusk;
-      #include <opaque_fragment>
-    `,
-    )}`;
+    dust.onBeforeCompile(shader, {} as T.WebGLRenderer);
+    shader.uniforms.uMode = { value: 1 };
   };
   k.effects.add(flies);
   for (const plot of plots)

@@ -1,6 +1,6 @@
 import type { ActId } from "./districts";
 import { actOf } from "./equipment";
-import { type Bounds, footprint } from "./fixtures";
+import { type Bounds, footprint, INNER_LANDING_COORDS } from "./fixtures";
 import { markers } from "./markers";
 import { bank, inner, nearBridge, nearPlot, plots, roads } from "./park";
 import type { Point } from "./world";
@@ -689,17 +689,14 @@ export interface ResolvedCourtyardWalls {
   pillars: readonly ResolvedWallPillar[];
 }
 
-// Keep-out centers where wall segments open cleanly for courtyard landings, guild plazas, visible boards, and inner doors.
+// Keep-out centers where wall segments open cleanly for courtyard landings, guild plazas, visible boards, and inner paths.
 const WALL_CLEAR_LANDINGS: readonly (readonly [number, number])[] = [
   ...plots.map((p) => p.landing),
   ...markers.filter((m) => m.kind === "archive_board").map((m) => m.landing),
   ...GUILD_PAVILIONS.map((p): readonly [number, number] => [p.landingX, p.landingZ]),
+  ...Object.values(INNER_LANDING_COORDS),
   [-14.7, -1.3],
-  [3.5, -1.3],
-  [4.9, 5.3],
-  [-2.1, -1.7],
   [-14.5, 6.7],
-  [12.9, 13.5],
   [-3.5, 3.5],
 ];
 

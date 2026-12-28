@@ -1,4 +1,4 @@
-import { move, prepareRoutes, route, type Walker, walker } from "./navigation";
+import { move, prepareRoutes, route, stepPrepareRoutes, type Walker, walker } from "./navigation";
 import { footbridge, landings, type Point, point, spawn, type World } from "./world";
 
 export const workPost = point(-2.76, -1.57);
@@ -65,30 +65,70 @@ export function preparePatrol(world: World) {
 }
 
 /**
- * Defer the 41-landmark Dijkstra + patrol-circuit warmup until after the first
- * frame renders so entering the town is instant while route() remains available on demand.
+ * Incrementally warm unique landmark distance fields & patrol circuit legs in <= 8ms idle slices
+ * so entering the town never stalls the main thread while route() remains available on demand.
  */
 export function warmPatrolIdle(world: World): () => void {
   if (circuits.has(world)) return () => {};
   let cancelled = false;
-  const run = () => {
-    if (!cancelled && !circuits.has(world)) preparePatrol(world);
-  };
+  let idleHandle: number | null = null;
+  let timerHandle: ReturnType<typeof setTimeout> | null = null;
+  let legIndex = 1;
+  let from = posts[1].home;
+  const loop: Point[] = [];
   const g = globalThis as typeof globalThis & {
-    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    requestIdleCallback?: (
+      cb: (deadline?: { timeRemaining?: () => number }) => void,
+      opts?: { timeout: number },
+    ) => number;
     cancelIdleCallback?: (handle: number) => void;
   };
-  if (typeof g.requestIdleCallback === "function") {
-    const handle = g.requestIdleCallback(run, { timeout: 600 });
-    return () => {
-      cancelled = true;
-      g.cancelIdleCallback?.(handle);
-    };
-  }
-  const timer = setTimeout(run, 120);
+  const now = typeof performance !== "undefined" ? () => performance.now() : () => Date.now();
+
+  const scheduleNext = () => {
+    if (cancelled || circuits.has(world)) return;
+    if (typeof g.requestIdleCallback === "function") {
+      idleHandle = g.requestIdleCallback(step, { timeout: 300 });
+    } else {
+      timerHandle = setTimeout(() => step(), 16);
+    }
+  };
+
+  const step = (deadline?: { timeRemaining?: () => number }) => {
+    idleHandle = null;
+    timerHandle = null;
+    if (cancelled || circuits.has(world)) return;
+    const budget = deadline?.timeRemaining ? Math.max(4, Math.min(8, deadline.timeRemaining() - 1)) : 8;
+    if (!stepPrepareRoutes(world, budget)) {
+      scheduleNext();
+      return;
+    }
+    const start = now();
+    while (legIndex <= patrol.length) {
+      const leg = route(world, from, patrol[legIndex % patrol.length]!);
+      if (!leg.length) throw Error(`Disconnected patrol waypoint ${legIndex}`);
+      loop.push(...leg);
+      from = leg[leg.length - 1]!;
+      legIndex++;
+      if (legIndex <= patrol.length && now() - start >= budget) {
+        scheduleNext();
+        return;
+      }
+    }
+    circuits.set(world, loop);
+  };
+
+  scheduleNext();
   return () => {
     cancelled = true;
-    clearTimeout(timer);
+    if (idleHandle !== null) {
+      g.cancelIdleCallback?.(idleHandle);
+      idleHandle = null;
+    }
+    if (timerHandle !== null) {
+      clearTimeout(timerHandle);
+      timerHandle = null;
+    }
   };
 }
 

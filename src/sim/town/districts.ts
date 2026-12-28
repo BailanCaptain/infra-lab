@@ -37,12 +37,15 @@ export interface DistrictBannerSignal {
 
 export const ACT_IDS: readonly ActId[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// Inter-Act bridge & valley threshold gateways derived directly from ENCLAVE_BRIDGES (B1..B7)
-// plus the 3 dry trail boundary crossings so district banners fire right at inter-Act bridges.
+// Inter-Act bridge & valley threshold gateways derived from ENCLAVE_BRIDGES (B1..B7)
+// plus all dry-land E-W and N-S cross-Act trail thresholds so district banners never flicker.
 export const GATEWAYS: readonly [x: number, z: number][] = [
   ...ENCLAVE_BRIDGES.map((b): [number, number] => [b.x, b.z]),
+  [-14.46, -16.0], // Act 2 <-> Act 5 West-North trail threshold
+  [6.83, -16.0], // Act 2 <-> Act 5 East-North trail threshold
   [29.1, -15.5], // Act 3 -> Act 4 East-Upper to East-Mid trail threshold
   [22.5, 5.6], // Act 4 -> Act 5 East Brook valley threshold
+  [5.22, 20.8], // Act 5 <-> Act 7 South-Center trail threshold
   [-32.56, 20.8], // Act 5 -> Act 6 SW Copper Foundry gate threshold
 ];
 

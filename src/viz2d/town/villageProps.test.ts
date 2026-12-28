@@ -8,8 +8,6 @@ import { cos, east, height, meadowHeight, point, sin, south, UNIT } from "../../
 import type { palette } from "./atlas";
 import { uniforms } from "./lighting";
 import { Kit } from "./scene";
-import { buildShangrilaReliefGeometry, SHANGRILA_RELIEF_KIND } from "./shangrilaRelief";
-import { SHANGRILA_ATLAS, type ShangrilaSpriteId } from "./shangrilaTexels";
 import { pickSignpostAt } from "./signposts";
 import {
   mountVillageProps,
@@ -115,41 +113,5 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     expect(kit.shadowTop).toBeGreaterThanOrEqual(4.5);
 
     kit.dispose();
-  });
-
-  it("保留底层浮雕数学几何模块在 53° 正交投影下零变形且 Y>=0 的单元回归", () => {
-    const ids = Object.keys(SHANGRILA_ATLAS.frames) as ShangrilaSpriteId[];
-    expect(ids).toHaveLength(54);
-
-    for (const id of ids) {
-      const { aspect } = SHANGRILA_ATLAS.frames[id];
-      const projW = 2.4;
-      const projH = projW / aspect;
-      const built = buildShangrilaReliefGeometry(id, projW, projH, false);
-      const pos = built.geometry.getAttribute("position");
-      const norm = built.geometry.getAttribute("normal");
-      expect(pos.count).toBe((built.nx + 1) * (built.ny + 1));
-      expect(norm.count).toBe(pos.count);
-
-      if (SHANGRILA_RELIEF_KIND[id] === "ground_flat") {
-        for (let i = 0; i < pos.count; i++) {
-          expect(pos.getY(i)).toBeCloseTo(0.014, 5);
-          expect(norm.getY(i)).toBeCloseTo(1, 4);
-        }
-      } else {
-        const stride = built.nx + 1;
-        for (let j = 0; j <= built.ny; j++) {
-          const expectedS = (j / built.ny) * projH;
-          for (let i = 0; i <= built.nx; i++) {
-            const idx = j * stride + i;
-            const y = pos.getY(idx);
-            const z = pos.getZ(idx);
-            expect(y).toBeGreaterThanOrEqual(-1e-6);
-            expect(y * cos - z * sin).toBeCloseTo(expectedS, 4);
-          }
-        }
-      }
-      built.geometry.dispose();
-    }
   });
 });

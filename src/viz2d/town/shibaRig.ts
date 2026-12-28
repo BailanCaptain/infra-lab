@@ -1,12 +1,12 @@
 import * as T from "three";
-import { evaluateShibaCompanion, SHIBA_GREET_COORD } from "../../sim/town/shibaCompanion";
+import { createShibaClock, evaluateShibaCompanion, SHIBA_GREET_COORD } from "../../sim/town/shibaCompanion";
 import type { SeatAnchor } from "../../sim/town/storybookWorld";
 import { cos, east, height, incline, sin, south } from "../../sim/town/world";
 import { pixelFilter, spriteShader } from "./atlas";
-import { lambertLamps, lampUniforms, lanternGrid } from "./lanterns";
-import { buildNpcPaperdollStrip } from "./npcPaperdoll";
+import { lambertLamps, lampUniforms } from "./lanterns";
+import { buildNpcPaperdollPixels, packPaperdollAtlas } from "./npcPaperdoll";
 import { NPC_OUTFIT_PALETTES } from "./npcStations";
-import { getKitCompanionsSheet } from "./people";
+import { createContactOvalMaterial, getKitCompanionsSheet } from "./people";
 import type { Kit } from "./scene";
 import { CHAR_TEXELS_PER_METRE, companions, TEXELS_PER_METRE } from "./texels";
 
@@ -223,34 +223,22 @@ float shibaShadow(sampler2D depths, vec2 size, float intensity, float bias, floa
 #endif
 `;
 
-export function mountShibaCompanion3D(k: Kit): void {
-  const stripTex = buildShibaStripTexture();
-  const emptyLampTex = new T.DataTexture(new Float32Array(8), 2, 1, T.RGBAFormat, T.FloatType);
-  emptyLampTex.needsUpdate = true;
-  const lampTexUniform = { value: emptyLampTex };
-  let lampsBaked: ReturnType<typeof lanternGrid> | null = null;
+const MAX_SEATED_SLOTS = 32;
 
-  const uFrameIndex = { value: 0 };
-  const uMirror = { value: 0 };
-  const invFrames = 1 / FRAME_COUNT;
-
-  const geo = new T.PlaneGeometry(1, 1, 6, 8).translate(0, 0.5, 0);
-  geo.name = "npc:shiba_xiao_chai";
-  const uv = geo.getAttribute("uv");
-  const pos = geo.getAttribute("position");
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, pos.getX(i) + 0.5, pos.getY(i));
-  }
-  uv.needsUpdate = true;
-
+function createSeatedAtlasMaterials(
+  k: Kit,
+  map: T.Texture,
+  uSeatFrames: { value: Float32Array },
+  lampTexUniform: { value: T.DataTexture },
+) {
   const bodyMat = new T.MeshLambertMaterial({
-    map: stripTex,
+    map,
     side: T.DoubleSide,
     depthWrite: true,
     depthTest: true,
     alphaTest: 0.46,
   });
-  bodyMat.customProgramCacheKey = () => "shiba-hd2d-v2";
+  bodyMat.customProgramCacheKey = () => "seated-atlas-hd2d-v2";
   bodyMat.onBeforeCompile = (s) => {
     s.uniforms.dusk = k.env.dusk;
     s.uniforms.townGrid = k.env.townGrid;
@@ -258,13 +246,20 @@ export function mountShibaCompanion3D(k: Kit): void {
     s.uniforms.townLamps = lampTexUniform;
     s.uniforms.lampTime = k.env.t;
     s.uniforms.lampNight = k.env.dusk;
-    s.uniforms.uFrameIndex = uFrameIndex;
-    s.uniforms.uMirror = uMirror;
-
+    s.uniforms.uSeatFrames = uSeatFrames;
     s.vertexShader =
-      "varying vec2 vShibaUv;\nvarying vec3 lampPoint;\nuniform vec4 townGrid,townOrigin;\n" +
+      `attribute vec4 aSeatRect;\nattribute vec2 aSeatMeta;\nvarying vec2 vSeatUv;\nvarying vec4 vSeatRect;\nvarying vec2 vSeatAnim;\nvarying vec3 lampPoint;\nuniform vec4 townGrid,townOrigin;\nuniform float uSeatFrames[${MAX_SEATED_SLOTS}];\n` +
       s.vertexShader
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShibaUv=uv;")
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+           vSeatUv=uv;
+           vSeatRect=aSeatRect;
+           float rawF=uSeatFrames[int(aSeatMeta.x+0.5)];
+           float flip=rawF<-.5?1.:aSeatMeta.y;
+           float fIdx=rawF<-.5?(-rawF-1.):rawF;
+           vSeatAnim=vec2(fIdx,flip);`,
+        )
         .replace(
           "#include <normal_vertex>",
           "#include <normal_vertex>\nvNormal=normalize(mix(vec3(0.,0.,1.),vNormal,.36));",
@@ -281,28 +276,27 @@ export function mountShibaCompanion3D(k: Kit): void {
         .replace(
           "#include <project_vertex>",
           `#include <project_vertex>
-           vec3 shibaWorld=(modelMatrix*vec4(transformed,1.)).xyz;
-           lampPoint=shibaWorld;
+           vec3 seatW=(modelMatrix*vec4(transformed,1.)).xyz;
+           lampPoint=seatW;
            if(townOrigin.z>0.){
-             vec2 p=(mat3(viewMatrix)*shibaWorld).xy*townGrid.xy+townGrid.zw;
+             vec2 p=(mat3(viewMatrix)*seatW).xy*townGrid.xy+townGrid.zw;
              gl_Position.xy=(round(p*256.)/256.+townOrigin.xy)*townOrigin.zw;
            }`,
         );
-
     const mapped = spriteShader(s.fragmentShader).replace(
       "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-      `float cellX=uMirror>.5?(1.-vMapUv.x):vMapUv.x;
-       vec2 shibaUv=vec2((uFrameIndex+cellX)*${invFrames.toFixed(6)},vMapUv.y);
-       diffuseColor*=cutout(spriteAt(map,shibaUv));`,
+      `float cx=vSeatAnim.y>.5?(1.-vSeatUv.x):vSeatUv.x;
+       vec2 atlasUv=vec2(vSeatRect.x+(vSeatAnim.x+cx)*vSeatRect.z,vSeatRect.y+vSeatUv.y*vSeatRect.w);
+       diffuseColor*=cutout(spriteAt(map,atlasUv));`,
     );
     s.fragmentShader =
-      `uniform float dusk,uFrameIndex,uMirror;\nvarying vec2 vShibaUv;\n${lampUniforms}\n` +
+      `uniform float dusk;\nvarying vec2 vSeatUv;\nvarying vec4 vSeatRect;\nvarying vec2 vSeatAnim;\n${lampUniforms}\n` +
       mapped
         .replace("#include <shadowmap_pars_fragment>", shibaSteadyPCF)
         .replace("#include <lights_fragment_begin>", lambertLamps)
         .replace(
           "#include <opaque_fragment>",
-          `float footAO=mix(.68,1.,smoothstep(0.,.22,vShibaUv.y));
+          `float footAO=mix(.68,1.,smoothstep(0.,.22,vSeatUv.y));
            vec3 skyBounce=diffuseColor.rgb*mix(vec3(.22,.19,.16),vec3(.16,.20,.28),dusk);
            outgoingLight=(outgoingLight*.96+skyBounce)*footAO;
            outgoingLight/=1.+.50*max(vec3(0.),outgoingLight-.86);
@@ -315,21 +309,65 @@ export function mountShibaCompanion3D(k: Kit): void {
   const depthMat = new T.MeshDepthMaterial({
     depthPacking: T.RGBADepthPacking,
     side: T.DoubleSide,
-    map: stripTex,
+    map,
     alphaTest: 0.46,
   });
-  depthMat.customProgramCacheKey = () => "shiba-hd2d-depth-v2";
+  depthMat.customProgramCacheKey = () => "seated-atlas-hd2d-depth-v2";
   depthMat.onBeforeCompile = (s) => {
-    s.uniforms.uFrameIndex = uFrameIndex;
-    s.uniforms.uMirror = uMirror;
+    s.uniforms.uSeatFrames = uSeatFrames;
+    s.vertexShader =
+      `attribute vec4 aSeatRect;\nattribute vec2 aSeatMeta;\nvarying vec2 vSeatUv;\nvarying vec4 vSeatRect;\nvarying vec2 vSeatAnim;\nuniform float uSeatFrames[${MAX_SEATED_SLOTS}];\n` +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         vSeatUv=uv;
+         vSeatRect=aSeatRect;
+         float rawF=uSeatFrames[int(aSeatMeta.x+0.5)];
+         float flip=rawF<-.5?1.:aSeatMeta.y;
+         float fIdx=rawF<-.5?(-rawF-1.):rawF;
+         vSeatAnim=vec2(fIdx,flip);`,
+      );
     s.fragmentShader =
-      "uniform float uFrameIndex,uMirror;\n" +
+      "varying vec2 vSeatUv;\nvarying vec4 vSeatRect;\nvarying vec2 vSeatAnim;\n" +
       spriteShader(s.fragmentShader).replace(
         "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-        `float cellX=uMirror>.5?(1.-vMapUv.x):vMapUv.x;
-         diffuseColor.a*=spriteAt(map,vec2((uFrameIndex+cellX)*${invFrames.toFixed(6)},vMapUv.y)).a;`,
+        `float cx=vSeatAnim.y>.5?(1.-vSeatUv.x):vSeatUv.x;
+         vec2 atlasUv=vec2(vSeatRect.x+(vSeatAnim.x+cx)*vSeatRect.z,vSeatRect.y+vSeatUv.y*vSeatRect.w);
+         diffuseColor.a*=spriteAt(map,atlasUv).a;`,
       );
   };
+  return { bodyMat, depthMat };
+}
+
+export function mountShibaCompanion3D(k: Kit): void {
+  const stripTex = buildShibaStripTexture();
+  const lampTexUniform = { value: k.getLampTextureOrFallback() };
+  const localClock = createShibaClock();
+
+  const shibaFrames = new Float32Array(MAX_SEATED_SLOTS);
+  const uSeatFrames = { value: shibaFrames };
+  const invFrames = 1 / FRAME_COUNT;
+
+  const geo = new T.PlaneGeometry(1, 1, 6, 8).translate(0, 0.5, 0);
+  geo.name = "npc:shiba_xiao_chai";
+  const uv = geo.getAttribute("uv");
+  const pos = geo.getAttribute("position");
+  const seatRects = new Float32Array(uv.count * 4);
+  const seatMeta = new Float32Array(uv.count * 2);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, pos.getX(i) + 0.5, pos.getY(i));
+    seatRects[i * 4] = 0;
+    seatRects[i * 4 + 1] = 0;
+    seatRects[i * 4 + 2] = invFrames;
+    seatRects[i * 4 + 3] = 1;
+    seatMeta[i * 2] = 0;
+    seatMeta[i * 2 + 1] = 0;
+  }
+  uv.needsUpdate = true;
+  geo.setAttribute("aSeatRect", new T.BufferAttribute(seatRects, 4));
+  geo.setAttribute("aSeatMeta", new T.BufferAttribute(seatMeta, 2));
+
+  const { bodyMat, depthMat } = createSeatedAtlasMaterials(k, stripTex, uSeatFrames, lampTexUniform);
 
   const widthM = CELL_W / CHAR_TEXELS_PER_METRE;
   const heightM = CELL_H / CHAR_TEXELS_PER_METRE;
@@ -344,38 +382,54 @@ export function mountShibaCompanion3D(k: Kit): void {
   k.solid.add(mesh);
 
   const contactGeo = new T.PlaneGeometry(1, 1);
-  const contactMat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    vertexShader:
-      "varying vec2 vC;void main(){vC=(uv-.5)*vec2(26.,12.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader:
-      "varying vec2 vC;void main(){vec2 q=floor(vC+.5)/vec2(13.,6.);float r=dot(q,q);if(r>=1.)discard;gl_FragColor=vec4(.022,.012,.010,.64*(1.-smoothstep(.04,1.,r)));}",
-  });
-  const contactDisc = new T.Mesh(contactGeo, contactMat);
-  contactDisc.rotation.x = -Math.PI / 2;
-  contactDisc.scale.set(26 / TEXELS_PER_METRE, 12 / TEXELS_PER_METRE, 1);
-  contactDisc.position.set(SHIBA_GREET_COORD.x, baseY + 0.014, SHIBA_GREET_COORD.z);
+  const contactMat = createContactOvalMaterial(0.64);
+  const contactDisc = new T.InstancedMesh(contactGeo, contactMat, 1);
+  contactDisc.matrixAutoUpdate = contactDisc.matrixWorldAutoUpdate = false;
+  contactDisc.frustumCulled = false;
+  const contactDummy = new T.Object3D();
+  contactDummy.rotation.x = -Math.PI / 2;
+  contactDummy.scale.set(26 / TEXELS_PER_METRE, 12 / TEXELS_PER_METRE, 1);
+  contactDummy.position.set(SHIBA_GREET_COORD.x, baseY + 0.014, SHIBA_GREET_COORD.z);
+  contactDummy.updateMatrix();
+  contactDisc.setMatrixAt(0, contactDummy.matrix);
+  contactDisc.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  contactDisc.instanceMatrix.needsUpdate = true;
   k.air.add(contactDisc);
 
-  k.motion.push(({ state, reduced }) => {
+  // Floating pixel purr-hearts when petting Xiao Chai in RPG dialogue (P2-7).
+  const heartPivots = Array.from({ length: 3 }, (_, hi) => {
+    const p = k.pivot(SHIBA_GREET_COORD.x, -24, SHIBA_GREET_COORD.z);
+    k.box(k.glow, hi % 2 === 0 ? 0xff7b9c : 0xffb3c6, 0, 0, 0, 0.08, 0.08, 0.05, 0, 0, Math.PI / 4, p);
+    return p;
+  });
+  let lastHeartCount = 0;
+  let heartBorn = -99;
+  let lastContactX: number = SHIBA_GREET_COORD.x;
+  let lastContactY: number = baseY + 0.014;
+  let lastContactZ: number = SHIBA_GREET_COORD.z;
+
+  k.motion.push(({ state, reduced, shiba, ambientTime, propPatch, activeNpcId }) => {
     const sharedLamps = k.getLampTexture();
-    if (sharedLamps) {
-      lampTexUniform.value = sharedLamps;
-    } else if (!lampsBaked) {
-      lampsBaked = lanternGrid(k.lamps);
-      lampTexUniform.value = lampsBaked.map;
-    } else {
-      lampsBaked.update();
-      lampTexUniform.value = lampsBaked.map;
-    }
+    if (sharedLamps) lampTexUniform.value = sharedLamps;
+    const t = ambientTime ?? state.time;
     const hero = state.residents[0]!;
-    const sample = evaluateShibaCompanion(reduced ? 0 : state.time, east(hero), south(hero));
+    const sample = shiba ?? evaluateShibaCompanion(reduced ? 0 : t, east(hero), south(hero), localClock);
     mesh.position.set(sample.x, sample.y, sample.z);
     mesh.rotation.set(-incline, 0, 0);
-    contactDisc.position.set(sample.x, sample.y + 0.014, sample.z);
-    uMirror.value = sample.facing === "left" ? 1 : 0;
+    const cy = sample.y + 0.014;
+    if (
+      Math.abs(sample.x - lastContactX) > 1e-4 ||
+      Math.abs(cy - lastContactY) > 1e-4 ||
+      Math.abs(sample.z - lastContactZ) > 1e-4
+    ) {
+      contactDummy.position.set(sample.x, cy, sample.z);
+      contactDummy.updateMatrix();
+      contactDisc.setMatrixAt(0, contactDummy.matrix);
+      contactDisc.instanceMatrix.needsUpdate = true;
+      lastContactX = sample.x;
+      lastContactY = cy;
+      lastContactZ = sample.z;
+    }
 
     const seatedBehavior = sample.behavior === "sit_wag" || sample.behavior === "greet";
     let frame = 0;
@@ -389,21 +443,41 @@ export function mountShibaCompanion3D(k: Kit): void {
       const wagBit = sample.tailWagPhase >= 0.5 || sample.headTiltStep > 0;
       frame = wagBit ? 6 : 5;
     }
-    uFrameIndex.value = frame;
+    shibaFrames[0] = sample.facing === "left" ? -(frame + 1) : frame;
+
+    const hearts = activeNpcId === "npc-a5-shiba" ? (propPatch?.purrHearts ?? 0) : 0;
+    if (hearts > lastHeartCount) heartBorn = t;
+    lastHeartCount = hearts;
+    const age = t - heartBorn;
+    const alive = hearts > 0 && age >= 0 && age < 1.35;
+    for (let hi = 0; hi < heartPivots.length; hi++) {
+      const hp = heartPivots[hi]!;
+      if (!alive) {
+        hp.position.y = -24;
+        hp.scale.setScalar(0.0001);
+        continue;
+      }
+      const u = Math.max(0, Math.min(1, (age - hi * 0.12) / 1.05));
+      const vis = u > 0 && u < 1;
+      hp.position.set(
+        sample.x + (hi - 1) * 0.14 + (reduced ? 0 : Math.sin(u * 6 + hi) * 0.035),
+        sample.y + 0.52 + u * 0.52,
+        sample.z,
+      );
+      hp.scale.setScalar(vis ? Math.sin(u * Math.PI) * 1.1 : 0.0001);
+    }
   });
 
   k.onDispose(() => {
     k.solid.remove(mesh);
     k.air.remove(contactDisc);
+    contactDisc.dispose();
     geo.dispose();
     bodyMat.dispose();
     depthMat.dispose();
     stripTex.dispose();
     contactGeo.dispose();
     contactMat.dispose();
-    emptyLampTex.dispose();
-    lampsBaked?.map.dispose();
-    lampsBaked = null;
   });
 }
 
@@ -489,11 +563,11 @@ function outlineSeatBuffer(buf: Uint8ClampedArray): void {
   }
 }
 
-function buildSeatedVillagerStrip(
+function buildSeatedVillagerPixels(
   k: Kit,
   seat: SeatAnchor,
   idx: number,
-): { texture: T.DataTexture; widthM: number; heightM: number } {
+): { pixels: Uint8Array; stripW: number; cellW: number; cellH: number; widthM: number; heightM: number } {
   const compSheet = getKitCompanionsSheet(k);
   if (compSheet && compSheet.width > 0) {
     const poseKey =
@@ -518,7 +592,7 @@ function buildSeatedVillagerStrip(
           : "none";
     const handProp = seat.activity === "tea" ? "teacup" : seat.activity === "read" ? "ledger" : "none";
     const recipe = seat.activity === "tea" ? "tea" : seat.activity === "read" ? "read" : "watch";
-    const built = buildNpcPaperdollStrip({
+    const built = buildNpcPaperdollPixels({
       source: compSheet,
       rect: frame.rect,
       mirror: false,
@@ -527,7 +601,14 @@ function buildSeatedVillagerStrip(
       handProp,
       recipe,
     });
-    return { texture: built.texture, widthM: built.widthMetres, heightM: built.heightMetres };
+    return {
+      pixels: built.pixels,
+      stripW: built.stripW,
+      cellW: built.cellW,
+      cellH: built.cellH,
+      widthM: built.widthMetres,
+      heightM: built.heightMetres,
+    };
   }
 
   const [tunicHi, tunicLo] = SEAT_TUNICS[idx % SEAT_TUNICS.length]!;
@@ -544,22 +625,19 @@ function buildSeatedVillagerStrip(
     const action = f === 3;
     const sideProfile = seat.activity === "angler";
 
-    // Lower shins & boots (rows 44..56 -> v in [0, 0.24]) + seated lap/thighs (rows 35..44 -> v in [0.24, 0.40])
     fillBox(buf, SEAT_W, SEAT_H, 13, 45, 4, 9, pants);
     fillBox(buf, SEAT_W, SEAT_H, 19, 45, 4, 9, pants);
     fillBox(buf, SEAT_W, SEAT_H, 13, 53, 4, 3, boot);
     fillBox(buf, SEAT_W, SEAT_H, 19, 53, 4, 3, boot);
     fillBox(buf, SEAT_W, SEAT_H, 12, 35, 12, 10, pants);
 
-    // Upper torso & sleeves (rows 21..35, shifted -1px on f1/f3 while legs stay frozen!)
     const ty = 21 + breathUp;
     fillBox(buf, SEAT_W, SEAT_H, 12, ty, 12, 14, tunicHi);
     fillBox(buf, SEAT_W, SEAT_H, 12, ty + 9, 12, 5, tunicLo);
-    fillBox(buf, SEAT_W, SEAT_H, 12, ty + 11, 12, 2, [118, 76, 46]); // leather belt
+    fillBox(buf, SEAT_W, SEAT_H, 12, ty + 11, 12, 2, [118, 76, 46]);
     fillBox(buf, SEAT_W, SEAT_H, 10, ty + 2, 3, 9, tunicLo);
     fillBox(buf, SEAT_W, SEAT_H, 23, ty + 2, 3, 9, tunicHi);
 
-    // Head, hair & 2x3 gem eyes with 1px white catchlight (rows 9..21)
     const hy = 9 + breathUp;
     fillBox(buf, SEAT_W, SEAT_H, 12, hy, 12, 11, skin);
     fillBox(buf, SEAT_W, SEAT_H, 11, hy - 2, 14, 4, hair);
@@ -579,14 +657,12 @@ function buildSeatedVillagerStrip(
       }
     }
 
-    // Wide-brimmed golden straw hat on anglers (& sunny pergola tea sitter)
     if (seat.activity === "angler" || seat.id === "seat-a3-pergola-tea") {
       fillBox(buf, SEAT_W, SEAT_H, 11, hy - 4, 14, 3, [224, 182, 102]);
       fillBox(buf, SEAT_W, SEAT_H, 12, hy - 2, 12, 1, [186, 74, 54]);
       fillBox(buf, SEAT_W, SEAT_H, 7, hy - 1, 22, 2, [238, 202, 122]);
     }
 
-    // Activity handheld pixel props: steaming porcelain teacup / open cream book / rod grip hands
     if (seat.activity === "tea") {
       const cy = action ? hy + 8 : ty + 6;
       fillBox(buf, SEAT_W, SEAT_H, 15, cy + 2, 6, 3, skin);
@@ -616,73 +692,26 @@ function buildSeatedVillagerStrip(
     }
   }
 
-  const tex = new T.DataTexture(out, SEAT_STRIP_W, SEAT_H, T.RGBAFormat);
-  tex.colorSpace = T.SRGBColorSpace;
-  pixelFilter(tex);
   return {
-    texture: tex,
+    pixels: out,
+    stripW: SEAT_STRIP_W,
+    cellW: SEAT_W,
+    cellH: SEAT_H,
     widthM: SEAT_W / CHAR_TEXELS_PER_METRE,
     heightM: SEAT_H / CHAR_TEXELS_PER_METRE,
   };
 }
 
 /**
- * 2-Hinge L-Bent Seated Card (`torso above hipY -> lap +kneeForwardM -> shins down to footY`)
- * with `rotation.set(0, 0, 0)` (`rotation.z === 0` always) so hardware Z-buffer lets 3D backrests & tables occlude naturally!
+ * Packs ALL seated residents & anglers into ONE shared DataTexture atlas + ONE merged L-bent
+ * BufferGeometry + ONE MeshLambertMaterial + ONE MeshDepthMaterial (2 draws total instead of ~32).
  */
-function createLBentSeatedGeometry(seat: SeatAnchor, widthM: number, totalH: number): T.BufferGeometry {
-  const torsoH = totalH * 0.64;
-  const footDrop = Math.max(-0.42, Math.min(-0.18, seat.footY - seat.hipY + 0.015));
-  const fwdX = Math.sin(seat.yaw) * seat.kneeForwardM;
-  const fwdZ = Math.cos(seat.yaw) * seat.kneeForwardM;
-
-  const g = new T.PlaneGeometry(1, 1, 8, 18).translate(0, 0.5, 0);
-  g.name = `seat:${seat.id}`;
-  const pos = g.getAttribute("position");
-  const normal = g.getAttribute("normal");
-  const uv = g.getAttribute("uv");
-
-  const lapDrop = 0.065;
-  for (let i = 0; i < pos.count; i++) {
-    const bx = pos.getX(i);
-    const v = pos.getY(i);
-    const x = bx * widthM;
-    let y = 0;
-    let z = 0;
-    if (v >= 0.36) {
-      const s = (v - 0.36) / 0.64;
-      z = -0.04 * s;
-      y = 0.012 + (s * (torsoH - 0.04 * sin)) / cos;
-      pos.setX(i, x);
-    } else if (v >= 0.18) {
-      const s = (0.36 - v) / 0.18;
-      y = 0.012 - lapDrop * s;
-      z = fwdZ * s;
-      pos.setX(i, x + fwdX * s);
-    } else {
-      const s = (0.18 - v) / 0.18;
-      y = 0.012 - lapDrop + (footDrop + lapDrop) * s;
-      z = fwdZ;
-      pos.setX(i, x + fwdX);
-    }
-    pos.setY(i, y);
-    pos.setZ(i, z);
-    normal.setXYZ(i, 0, sin, cos);
-    uv.setXY(i, bx + 0.5, v);
-  }
-  pos.needsUpdate = normal.needsUpdate = uv.needsUpdate = true;
-  return g;
-}
-
 export function mountSeatedResidentsAndAnglers3D(k: Kit, seats: readonly SeatAnchor[]): void {
-  const emptyLampTex = new T.DataTexture(new Float32Array(8), 2, 1, T.RGBAFormat, T.FloatType);
-  emptyLampTex.needsUpdate = true;
-  const lampTexUniform = { value: emptyLampTex };
-  let lampsBaked: ReturnType<typeof lanternGrid> | null = null;
-  const disposables: { dispose(): void }[] = [emptyLampTex];
-  const meshes: T.Object3D[] = [];
+  if (!seats.length) return;
+  const count = Math.min(seats.length, MAX_SEATED_SLOTS);
+  const lampTexUniform = { value: k.getLampTextureOrFallback() };
 
-  seats.forEach((seat, idx) => {
+  const builtStrips = seats.slice(0, count).map((seat, idx) => {
     if (seat.needsBenchMesh) {
       const by = seat.footY;
       const seatPlankY = seat.hipY - 0.025;
@@ -694,157 +723,136 @@ export function mountSeatedResidentsAndAnglers3D(k: Kit, seats: readonly SeatAnc
       k.box("cedar", 0xdca466, seat.hipX, seatPlankY, seat.hipZ - 0.02, 1.24, 0.05, 0.42);
       k.box("cedar", 0xc99256, seat.hipX, seat.hipY + 0.24, backZ, 1.22, 0.18, 0.065);
     }
+    return buildSeatedVillagerPixels(k, seat, idx);
+  });
 
-    const { texture: stripTex, widthM, heightM } = buildSeatedVillagerStrip(k, seat, idx);
-    const geo = createLBentSeatedGeometry(seat, widthM, heightM);
-    const uFrameIndex = { value: 0 };
-    const mirrorVal = seat.facing === "west" ? 1 : 0;
-    const uMirror = { value: mirrorVal };
+  const atlas = packPaperdollAtlas(builtStrips, 1024);
+  const template = new T.PlaneGeometry(1, 1, 8, 18).translate(0, 0.5, 0);
+  const tPos = template.getAttribute("position");
+  const tIdx = template.getIndex()!;
+  const vPerSeat = tPos.count;
+  const iPerSeat = tIdx.count;
 
-    const bodyMat = new T.MeshLambertMaterial({
-      map: stripTex,
-      side: T.DoubleSide,
-      depthWrite: true,
-      depthTest: true,
-      alphaTest: 0.46,
-    });
-    bodyMat.customProgramCacheKey = () => "seated-hd2d-v1";
-    bodyMat.onBeforeCompile = (s) => {
-      s.uniforms.dusk = k.env.dusk;
-      s.uniforms.townGrid = k.env.townGrid;
-      s.uniforms.townOrigin = k.env.townOrigin;
-      s.uniforms.townLamps = lampTexUniform;
-      s.uniforms.lampTime = k.env.t;
-      s.uniforms.lampNight = k.env.dusk;
-      s.uniforms.uFrameIndex = uFrameIndex;
-      s.uniforms.uMirror = uMirror;
-      s.vertexShader =
-        "varying vec2 vSeatUv;\nvarying vec3 lampPoint;\nuniform vec4 townGrid,townOrigin;\n" +
-        s.vertexShader
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSeatUv=uv;")
-          .replace(
-            "#include <normal_vertex>",
-            "#include <normal_vertex>\nvNormal=normalize(mix(vec3(0.,0.,1.),vNormal,.36));",
-          )
-          .replace(
-            "#include <shadowmap_vertex>",
-            `#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-               vec3 sunN=inverseTransformDirection(transformedNormal,viewMatrix);
-               if ((directionalShadowMatrix[0]*vec4(sunN,0.)).z>0.) sunN=-sunN;
-               transformedNormal=mat3(viewMatrix)*sunN;
-             #endif
-             #include <shadowmap_vertex>`,
-          )
-          .replace(
-            "#include <project_vertex>",
-            `#include <project_vertex>
-             vec3 seatW=(modelMatrix*vec4(transformed,1.)).xyz;
-             lampPoint=seatW;
-             if(townOrigin.z>0.){
-               vec2 p=(mat3(viewMatrix)*seatW).xy*townGrid.xy+townGrid.zw;
-               gl_Position.xy=(round(p*256.)/256.+townOrigin.xy)*townOrigin.zw;
-             }`,
-          );
-      const mapped = spriteShader(s.fragmentShader).replace(
-        "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-        "float cx=uMirror>.5?(1.-vMapUv.x):vMapUv.x;diffuseColor*=cutout(spriteAt(map,vec2((uFrameIndex+cx)*.25,vMapUv.y)));",
-      );
-      s.fragmentShader =
-        `uniform float dusk,uFrameIndex,uMirror;\nvarying vec2 vSeatUv;\n${lampUniforms}\n` +
-        mapped
-          .replace("#include <shadowmap_pars_fragment>", shibaSteadyPCF)
-          .replace("#include <lights_fragment_begin>", lambertLamps)
-          .replace(
-            "#include <opaque_fragment>",
-            `float footAO=mix(.68,1.,smoothstep(0.,.22,vSeatUv.y));
-             vec3 skyBounce=diffuseColor.rgb*mix(vec3(.22,.19,.16),vec3(.16,.20,.28),dusk);
-             outgoingLight=(outgoingLight*.96+skyBounce)*footAO;
-             outgoingLight/=1.+.50*max(vec3(0.),outgoingLight-.86);
-             outgoingLight=max(outgoingLight,mix(vec3(.020,.017,.018),vec3(.015,.018,.026),dusk));
-             #include <opaque_fragment>
-             gl_FragColor.a=1.;`,
-          );
-    };
+  const positions = new Float32Array(count * vPerSeat * 3);
+  const normals = new Float32Array(count * vPerSeat * 3);
+  const uvs = new Float32Array(count * vPerSeat * 2);
+  const seatRects = new Float32Array(count * vPerSeat * 4);
+  const seatMeta = new Float32Array(count * vPerSeat * 2); // [seatIndex, mirror]
+  const indices = new Uint32Array(count * iPerSeat);
 
-    const depthMat = new T.MeshDepthMaterial({
-      depthPacking: T.RGBADepthPacking,
-      side: T.DoubleSide,
-      map: stripTex,
-      alphaTest: 0.46,
-    });
-    depthMat.customProgramCacheKey = () => "seated-hd2d-depth-v1";
-    depthMat.onBeforeCompile = (s) => {
-      s.uniforms.uFrameIndex = uFrameIndex;
-      s.uniforms.uMirror = uMirror;
-      s.fragmentShader =
-        "uniform float uFrameIndex,uMirror;\n" +
-        spriteShader(s.fragmentShader).replace(
-          "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-          "float cx=uMirror>.5?(1.-vMapUv.x):vMapUv.x;diffuseColor.a*=spriteAt(map,vec2((uFrameIndex+cx)*.25,vMapUv.y)).a;",
-        );
-    };
+  const lapDrop = 0.065;
+  for (let idx = 0; idx < count; idx++) {
+    const seat = seats[idx]!;
+    const strip = builtStrips[idx]!;
+    const rect = atlas.rects[idx]!;
+    const torsoH = strip.heightM * 0.64;
+    const footDrop = Math.max(-0.42, Math.min(-0.18, seat.footY - seat.hipY + 0.015));
+    const fwdX = Math.sin(seat.yaw) * seat.kneeForwardM;
+    const fwdZ = Math.cos(seat.yaw) * seat.kneeForwardM;
+    const mirror = seat.facing === "west" ? 1 : 0;
+    const vBase = idx * vPerSeat;
 
-    const mesh = new T.Mesh(geo, bodyMat);
-    mesh.customDepthMaterial = depthMat;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.position.set(seat.hipX, seat.hipY, seat.hipZ);
-    mesh.rotation.set(0, 0, 0);
-    k.solid.add(mesh);
-    meshes.push(mesh);
-    disposables.push(stripTex, geo, bodyMat, depthMat);
-
-    const seed = idx * 1.73 + 0.41;
-    const blinkSeed = idx * 2.31 + 1.17;
-    k.motion.push(({ state, reduced }) => {
-      if (idx === 0) {
-        const sharedLamps = k.getLampTexture();
-        if (sharedLamps) {
-          lampTexUniform.value = sharedLamps;
-        } else if (!lampsBaked) {
-          lampsBaked = lanternGrid(k.lamps);
-          lampTexUniform.value = lampsBaked.map;
-        } else {
-          lampsBaked.update();
-          lampTexUniform.value = lampsBaked.map;
-        }
-      }
-      if (reduced || state.time <= 0) {
-        uFrameIndex.value = 0;
-        return;
-      }
-      if ((state.time + blinkSeed) % 4.3 < 0.13) {
-        uFrameIndex.value = 2;
-        return;
-      }
-      if (seat.activity === "tea") {
-        // Cayden §6 afternoon tea recipe: sit 2.4s -> sip 1.2s -> sit 3.2s (6.8s cycle)
-        const c = (state.time + seed) % 6.8;
-        if (c >= 2.4 && c < 3.6) {
-          uFrameIndex.value = 3;
-          return;
-        }
-      } else if (seat.activity === "read") {
-        const c = (state.time + seed) % 6.4;
-        if (c >= 2.6 && c < 3.5) {
-          uFrameIndex.value = 3;
-          return;
-        }
+    for (let i = 0; i < vPerSeat; i++) {
+      const bx = tPos.getX(i);
+      const v = tPos.getY(i);
+      let x = bx * strip.widthM;
+      let y = 0;
+      let z = 0;
+      if (v >= 0.36) {
+        const s = (v - 0.36) / 0.64;
+        z = -0.04 * s;
+        y = 0.012 + (s * (torsoH - 0.04 * sin)) / cos;
+      } else if (v >= 0.18) {
+        const s = (0.36 - v) / 0.18;
+        y = 0.012 - lapDrop * s;
+        z = fwdZ * s;
+        x += fwdX * s;
       } else {
-        const t = state.time + ((seat.hipX * 0.37 + seat.hipZ * 0.23) % (Math.PI * 2));
-        if (Math.sin(t * 2.1) > 0.85) {
-          uFrameIndex.value = 3;
-          return;
-        }
+        const s = (0.18 - v) / 0.18;
+        y = 0.012 - lapDrop + (footDrop + lapDrop) * s;
+        z = fwdZ;
+        x += fwdX;
       }
-      uFrameIndex.value = Math.sin(((state.time + seed) * 2 * Math.PI) / 3.4) > 0 ? 1 : 0;
-    });
+      const vi = vBase + i;
+      positions[vi * 3] = seat.hipX + x;
+      positions[vi * 3 + 1] = seat.hipY + y;
+      positions[vi * 3 + 2] = seat.hipZ + z;
+      normals[vi * 3] = 0;
+      normals[vi * 3 + 1] = sin;
+      normals[vi * 3 + 2] = cos;
+      uvs[vi * 2] = bx + 0.5;
+      uvs[vi * 2 + 1] = v;
+      seatRects[vi * 4] = rect.u0;
+      seatRects[vi * 4 + 1] = rect.v0;
+      seatRects[vi * 4 + 2] = rect.cellU;
+      seatRects[vi * 4 + 3] = rect.cellV;
+      seatMeta[vi * 2] = idx;
+      seatMeta[vi * 2 + 1] = mirror;
+    }
+
+    const iBase = idx * iPerSeat;
+    for (let j = 0; j < iPerSeat; j++) {
+      indices[iBase + j] = vBase + tIdx.getX(j);
+    }
+  }
+  template.dispose();
+
+  const mergedGeo = new T.BufferGeometry();
+  mergedGeo.name = "seats:merged_atlas";
+  mergedGeo.setAttribute("position", new T.BufferAttribute(positions, 3));
+  mergedGeo.setAttribute("normal", new T.BufferAttribute(normals, 3));
+  mergedGeo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
+  mergedGeo.setAttribute("aSeatRect", new T.BufferAttribute(seatRects, 4));
+  mergedGeo.setAttribute("aSeatMeta", new T.BufferAttribute(seatMeta, 2));
+  mergedGeo.setIndex(new T.BufferAttribute(indices, 1));
+  mergedGeo.computeBoundingSphere();
+
+  const seatFrames = new Float32Array(MAX_SEATED_SLOTS);
+  const uSeatFrames = { value: seatFrames };
+  const { bodyMat, depthMat } = createSeatedAtlasMaterials(k, atlas.texture, uSeatFrames, lampTexUniform);
+
+  const mesh = new T.Mesh(mergedGeo, bodyMat);
+  mesh.customDepthMaterial = depthMat;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldAutoUpdate = false;
+  k.solid.add(mesh);
+
+  k.motion.push(({ state, reduced, ambientTime }) => {
+    const sharedLamps = k.getLampTexture();
+    if (sharedLamps) lampTexUniform.value = sharedLamps;
+    const t = ambientTime ?? state.time;
+    if (reduced || t <= 0) {
+      seatFrames.fill(0);
+      return;
+    }
+    for (let idx = 0; idx < count; idx++) {
+      const seat = seats[idx]!;
+      const seed = idx * 1.73 + 0.41;
+      const blinkSeed = idx * 2.31 + 1.17;
+      if ((t + blinkSeed) % 4.3 < 0.13) {
+        seatFrames[idx] = 2;
+      } else if (seat.activity === "tea" && (t + seed) % 6.8 >= 2.4 && (t + seed) % 6.8 < 3.6) {
+        seatFrames[idx] = 3;
+      } else if (seat.activity === "read" && (t + seed) % 6.4 >= 2.6 && (t + seed) % 6.4 < 3.5) {
+        seatFrames[idx] = 3;
+      } else if (
+        seat.activity === "angler" &&
+        Math.sin((t + ((seat.hipX * 0.37 + seat.hipZ * 0.23) % (Math.PI * 2))) * 2.1) > 0.85
+      ) {
+        seatFrames[idx] = 3;
+      } else {
+        seatFrames[idx] = Math.sin(((t + seed) * 2 * Math.PI) / 3.4) > 0 ? 1 : 0;
+      }
+    }
   });
 
   k.onDispose(() => {
-    for (const m of meshes) k.solid.remove(m);
-    for (const d of disposables) d.dispose();
-    lampsBaked?.map.dispose();
-    lampsBaked = null;
+    k.solid.remove(mesh);
+    mergedGeo.dispose();
+    bodyMat.dispose();
+    depthMat.dispose();
+    atlas.texture.dispose();
   });
 }

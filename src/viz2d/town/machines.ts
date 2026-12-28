@@ -85,17 +85,21 @@ function mill(k: Kit) {
     radius = 0.147,
     seat = y - radius,
     bed = -0.58;
-  k.cyl("brass", bronze, 0, 0, 0, 0.119, 2 * bearing, 0.119, 0, 0, pi / 2, frame);
-  for (const i of pair) {
-    const axis = i * bearing;
-    k.box("rock", 0xd2d4be, axis, (seat + bed) / 2 - y, 0, 0.34, seat - bed, 0.479, 0, 0, 0, frame);
-    k.box("slate", 0xd4d4c5, axis, seat - y - 0.055, 0, 0.393, 0.126, 0.516, 0, 0, 0, frame);
-    k.box("brass", bronze, axis, -radius + 0.033, 0, 0.224, 0.073, 0.343, 0, 0, 0, frame);
-    k.cyl("brass", 0x765334, axis, 0, 0, 2 * radius, 0.221, 2 * radius, 0, 0, pi / 2, frame);
-    k.cyl("brass", 0xba9658, axis - i * 0.108, 0, 0, 0.223, 0.037, 0.223, 0, 0, pi / 2, frame);
-  }
-  k.motion.push(({ state }) => {
-    shaft.rotation.x = state.time * rate;
+  k.withFrame(x, y, z, 0, angle, 0, () => {
+    k.cyl("brass", bronze, 0, 0, 0, 0.119, 2 * bearing, 0.119, 0, 0, pi / 2);
+    for (const i of pair) {
+      const axis = i * bearing;
+      k.box("rock", 0xd2d4be, axis, (seat + bed) / 2 - y, 0, 0.34, seat - bed, 0.479);
+      k.box("slate", 0xd4d4c5, axis, seat - y - 0.055, 0, 0.393, 0.126, 0.516);
+      k.box("brass", bronze, axis, -radius + 0.033, 0, 0.224, 0.073, 0.343);
+      k.cyl("brass", 0x765334, axis, 0, 0, 2 * radius, 0.221, 2 * radius, 0, 0, pi / 2);
+      k.cyl("brass", 0xba9658, axis - i * 0.108, 0, 0, 0.223, 0.037, 0.223, 0, 0, pi / 2);
+    }
+  });
+  k.motion.push(({ state, study, ambientTime, propPatch }) => {
+    const t = study?.act === 5 ? state.time : (ambientTime ?? state.time);
+    const boost = !study && propPatch?.valveIndex !== undefined ? 0.65 + propPatch.valveIndex * 0.38 : 1;
+    shaft.rotation.x = t * rate * boost;
   });
   // Centre the plinth on the two bearings. Keep the shoulders of both
   // pivot housings within the inset brass face, even at maximum stroke.
@@ -116,7 +120,11 @@ function mill(k: Kit) {
     const lever = k.pivot(x, y, z);
     k.cyl("brass", 0xb88949, 0, length * 0.5, 0, 0.044, length, 0.044, 0, 0, 0, lever);
     k.orb("brass", 0xe7a04c, 0, length, 0, 0.108, 0.112, 0.108, 0, 0, 0, lever);
-    k.motion.push(({ state }) => {
+    k.motion.push(({ state, study, propPatch }) => {
+      if (!study && propPatch?.valveIndex !== undefined) {
+        lever.rotation.z = angle + (propPatch.valveIndex - 1) * 0.34;
+        return;
+      }
       lever.rotation.z = angle + control.stroke(state.time);
     });
   }
@@ -167,50 +175,102 @@ function timingComb(k: Kit) {
   });
 }
 function spray(k: Kit) {
-  const mat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.75 });
-  k.effects.add(mat);
   const rnd = seeded(432);
   const step = 1 / TEXELS_PER_METRE;
-  const snap = (x: number) => (Math.floor(x * TEXELS_PER_METRE) + 0.5) * step;
   const sprayColors = [0x94dae7, 0xc8f5f6, 0xf8ffff];
-  for (let j = 0; j < 6; j++)
-    k.zone(j === 3 ? 18 : j === 5 ? "brook" : 20, () => {
-      for (let i = 0; i < (j === 0 ? 104 : j === 4 ? 31 : j === 5 ? 43 : 66); i++) {
-        const p = k.pivot(0, 0, 0),
-          a = rnd(),
-          b = rnd(),
-          v = rnd(),
-          size = rnd();
-        k.add(k.plane, mat, sprayColors[i % 3]!, 0, 0, 0, step, step, 1, -incline, 0, 0, p);
-        const lip = j === 1 ? lowerLip : j === 5 ? brookLip : upperLip;
-        const section = (j === 5 ? eastBrook : headwater).section(lip);
-        const X =
-          j === 0
-            ? wheel.x + 0.213 + (a - 0.5) * 0.584
-            : j === 3
-              ? 1.83
-              : section.x + (a - 0.5) * section.r * (j === 4 ? 1.18 : 1.688);
-        const Z =
-          j === 0
-            ? wheel.z + 0.665 - (a - 0.5) * 0.301
-            : j === 3
-              ? 0.57 + a * 1.94
-              : j === 4
-                ? lip - 0.041 + 0.061 * Math.sin(13 * a)
-                : lip + 0.205;
-        const Y = j === 2 ? lowerLevel : j === 3 ? -0.19 : j === 4 ? upperLevel : j === 5 ? brookLevel : 0;
-        const rise = (j === 0 ? wheel.rate : j >= 4 ? 0.51 : 0.88) * (0.76 + v * 2.1);
-        k.motion.push(({ state }) => {
-          const dt = (state.time * (j === 0 ? wheel.rate : 1) + b) % (rise / 4.9);
-          p.position.set(
-            snap(X + dt * (j === 3 ? 0.825 : b - 0.5)),
-            snap(Y + rise * dt - 4.9 * dt * dt),
-            snap(Z + dt * (j === 3 ? b - 0.5 : 0.42 + v * 0.631)),
-          );
-          p.scale.setScalar(size * Math.sin((pi * dt * 4.9) / rise) > 0.87 ? 2 : 1);
-        });
-      }
-    });
+  const counts = [104, 66, 66, 66, 31, 43] as const;
+  const total = counts.reduce((s, n) => s + n, 0);
+  const aOrigin = new Float32Array(total * 4);
+  const aVel = new Float32Array(total * 4);
+  const geo = new T.PlaneGeometry(step, step);
+  geo.rotateX(-incline);
+  const mat = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.75 });
+  mat.customProgramCacheKey = () => "town-spray-v1";
+  const uSprayTime = { value: 0 };
+  const aPhase = new Float32Array(total);
+  const mesh = new T.InstancedMesh(geo, mat, total);
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+  mesh.frustumCulled = false;
+  const identity = new T.Matrix4();
+  const color = new T.Color();
+  let idx = 0;
+  for (let j = 0; j < 6; j++) {
+    const lip = j === 1 ? lowerLip : j === 5 ? brookLip : upperLip;
+    const section = (j === 5 ? eastBrook : headwater).section(lip);
+    const Y = j === 2 ? lowerLevel : j === 3 ? -0.19 : j === 4 ? upperLevel : j === 5 ? brookLevel : 0;
+    const rate = j === 0 ? wheel.rate : 1;
+    for (let i = 0; i < counts[j]!; i++) {
+      const a = rnd(),
+        b = rnd(),
+        v = rnd(),
+        size = rnd();
+      const X =
+        j === 0
+          ? wheel.x + 0.213 + (a - 0.5) * 0.584
+          : j === 3
+            ? 1.83
+            : section.x + (a - 0.5) * section.r * (j === 4 ? 1.18 : 1.688);
+      const Z =
+        j === 0
+          ? wheel.z + 0.665 - (a - 0.5) * 0.301
+          : j === 3
+            ? 0.57 + a * 1.94
+            : j === 4
+              ? lip - 0.041 + 0.061 * Math.sin(13 * a)
+              : lip + 0.205;
+      const rise = (j === 0 ? wheel.rate : j >= 4 ? 0.51 : 0.88) * (0.76 + v * 2.1);
+      const vx = j === 3 ? 0.825 : b - 0.5;
+      const vz = j === 3 ? b - 0.5 : 0.42 + v * 0.631;
+      aOrigin[idx * 4] = X;
+      aOrigin[idx * 4 + 1] = Y;
+      aOrigin[idx * 4 + 2] = Z;
+      aOrigin[idx * 4 + 3] = rate;
+      aVel[idx * 4] = size;
+      aVel[idx * 4 + 1] = vx;
+      aVel[idx * 4 + 2] = rise;
+      aVel[idx * 4 + 3] = vz;
+      aPhase[idx] = b;
+      mesh.setMatrixAt(idx, identity);
+      mesh.setColorAt(idx, color.setHex(sprayColors[i % 3]!));
+      idx++;
+    }
+  }
+  geo.setAttribute("aOrigin", new T.InstancedBufferAttribute(aOrigin, 4));
+  geo.setAttribute("aVel", new T.InstancedBufferAttribute(aVel, 4));
+  geo.setAttribute("aPhase", new T.InstancedBufferAttribute(aPhase, 1));
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uSprayTime = uSprayTime;
+    s.vertexShader =
+      `attribute vec4 aOrigin,aVel;\nattribute float aPhase;\nuniform float uSprayTime;\n` +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         float rise=aVel.z;
+         float period=rise/4.9;
+         float dt=mod(uSprayTime*aOrigin.w+aPhase,period);
+         float sc=step(.87,aVel.x*sin(3.14159265*dt*4.9/rise))+1.;
+         vec3 dropPos=vec3(
+           aOrigin.x+dt*aVel.y,
+           aOrigin.y+rise*dt-4.9*dt*dt,
+           aOrigin.z+dt*aVel.w
+         );
+         dropPos=(floor(dropPos*${TEXELS_PER_METRE}.)+.5)*${step.toFixed(6)};
+         transformed=transformed*sc+dropPos;`,
+      );
+  };
+  mesh.instanceMatrix.setUsage(T.StaticDrawUsage);
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  k.air.add(mesh);
+  k.motion.push(({ state }) => {
+    uSprayTime.value = state.time;
+  });
+  k.onDispose(() => {
+    k.air.remove(mesh);
+    mesh.dispose();
+    geo.dispose();
+    mat.dispose();
+  });
 }
 export function machines(k: Kit): Crystal {
   k.zone(20, () => {
@@ -245,10 +305,16 @@ function crystals(k: Kit, crystal: Crystal) {
     const c = crystal(v.x, v.y, v.z, v.gold ? "gold" : "blue", 0.43);
     const order = (arrivals as readonly number[]).indexOf(blockAt[i]!);
     const mapped = (addresses as readonly number[]).indexOf(blockAt[i]!);
-    k.motion.push(({ state, study }) => {
+    k.motion.push(({ state, study, propPatch, ambientTime }) => {
       let fall = 0;
       let size = state.crystals[i] ? 1 : 0;
-      if (study?.branch?.test === "paging" && study.branch.side && order >= 0) {
+      if (!study && propPatch?.crystalsLit) {
+        const blockId = blockAt[i]!;
+        const isLit = propPatch.crystalsLit.includes(blockId);
+        const animT = ambientTime ?? state.time;
+        size = isLit ? 1.16 + 0.06 * Math.sin(animT * 5.2 + i) : 0.35;
+        fall = isLit ? 0.14 + 0.04 * Math.sin(animT * 4.5 + i) : 0;
+      } else if (study?.branch?.test === "paging" && study.branch.side && order >= 0) {
         // The drop ends exactly at the corresponding write. In flight
         // there is no addressable cell or underwater light source yet.
         const u = (study.branch.ms - order - 0.22) / 0.78;

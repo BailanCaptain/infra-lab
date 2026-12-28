@@ -1,6 +1,6 @@
 import * as T from "three";
 import { cos, sin, UNIT, WORLD_H, WORLD_W } from "../../sim/town/world";
-import type { StageScriptResolver } from "./actors/stageActors";
+import { mountStageActors, type StageScriptResolver } from "./actors/stageActors";
 import { type ArtSource, palette } from "./atlas";
 import type { Backend, Frame } from "./canvas2d";
 import { mountFerrySkiff } from "./ferry";
@@ -260,18 +260,20 @@ export function webgl(
   const rivers = watershed(kit);
   copses(kit);
   terraces(kit);
-  machines(kit);
+  const crystal = machines(kit);
+  if (options?.resolveStageScript) {
+    kit.zone("study", () => {
+      mountStageActors(kit, crystal, options.resolveStageScript!);
+    });
+  }
   forest(kit);
-  people(kit, source.companions);
+  people(kit, source.companions, { hasNpcRig: Boolean(options?.npcAnchors?.length) });
   park(kit, source.workshops);
   mountVillageProps(kit, {
-    ...(source.villageProps ? { atlasImage: source.villageProps } : {}),
-    ...(source.shangrila ? { shangrilaImage: source.shangrila } : {}),
     ...(options?.onAtlasReady ? { onTextureReady: options.onAtlasReady } : {}),
     includeSettlement: true,
   });
   mountStorybookVillage(kit, {
-    ...(source.shangrila ? { shangrilaImage: source.shangrila } : {}),
     ...(options?.onAtlasReady ? { onAtlasReady: options.onAtlasReady } : {}),
   });
   mountFerrySkiff(kit);

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { describe, expect, it, vi } from "vitest";
 import { community, posts, workPost } from "../../sim/town/community";
+import { measure } from "../../sim/town/samples";
 import {
   center,
   cos,
@@ -35,7 +36,7 @@ import {
 import { bubbleSpace, emoteAt, emoteState, type Station, stationAt, stations } from "./poses";
 import { hosts, inspect, instrument, landmarks, towers } from "./probe";
 import { Kit } from "./scene";
-import { classifyStageKey, isActBlocked, resolveSelectTarget } from "./stage";
+import { classifyStageKey, isActBlocked, resolveSelectTarget, resolveStationNpcId } from "./stage";
 import {
   CHAR_TEXELS_PER_METRE,
   companions,
@@ -611,8 +612,112 @@ it("existingBody: true 的驻场角色（#20 调速工与橘猫）在答题反�
     });
     expect(ringMesh.visible).toBe(true);
     expect((ringMesh.material as T.MeshBasicMaterial).color.getHex()).toBe(0x5ef2c2);
+    // Regression check: instanced emote bubble pool stays visible inside camera viewport (correct east/south origin).
+    const bubbleMeshes = airGroup.children.filter(
+      (c): c is T.InstancedMesh =>
+        c instanceof T.InstancedMesh && c.geometry !== kit.ring && c.geometry !== kit.plane,
+    );
+    expect(bubbleMeshes.some((m) => m.visible && m.count > 0)).toBe(true);
   } finally {
     rig.dispose();
     kit.dispose();
   }
+});
+
+it("P1-1 & P2-6: overview zoom+pan converges cleanly to false (idle sleep) and setSafeInsets recomputes enclave fit zoom", () => {
+  const camera = new Camera();
+  camera.resize(1280, 800);
+  camera.select("overview");
+  camera.finish();
+  // Pan aggressively toward the map corner while in overview envelope blend range
+  camera.wheel({ x: 640, y: 400 }, -120);
+  camera.pan(260, 180);
+  let settled = false;
+  for (let i = 0; i < 120; i++) {
+    if (!camera.tick(1 / 60)) {
+      settled = true;
+      break;
+    }
+  }
+  expect(settled).toBe(true);
+
+  // P1-1 edge case (Codex #5): off-center wheel zoom without pan() converges strictly to idle sleep
+  camera.select("overview");
+  camera.finish();
+  camera.wheel({ x: 20, y: 400 }, -121);
+  let wheelSettled = false;
+  for (let i = 0; i < 600; i++) {
+    if (!camera.tick(1 / 60)) {
+      wheelSettled = true;
+      break;
+    }
+  }
+  expect(wheelSettled).toBe(true);
+
+  // P2-6 + P3-12: Opening a bottom film bar or resizing recomputes activeEnclave fit zoom
+  camera.select("stroll");
+  camera.finish();
+  const enclaveTarget = {
+    center: projected(point(1.0, 2.5)),
+    bounds: [-7.6, -3.8, 9.6, 11.6] as const,
+    elevation: 0,
+  };
+  camera.frameEnclave(enclaveTarget);
+  camera.finish();
+  const zBefore = camera.z;
+  expect(camera.setSafeInsets({ bottom: 280 })).toBe(true);
+  camera.finish();
+  expect(camera.z).toBeLessThan(zBefore);
+  camera.setSafeInsets({ right: 464, bottom: 0 });
+  camera.resize(1440, 900);
+  const zWide = camera.z;
+  camera.resize(1024, 768);
+  expect(camera.z).toBeLessThan(zWide);
+});
+
+it("P1-4 & P2-11 & P3-5: explicit Act 5 stationId binding, station-owned lamp cleanup on setAnchors([]), and samples.measure edge guards", () => {
+  expect(resolveStationNpcId("lockkeeper")).toBe("npc-a5-lockkeeper");
+  expect(resolveStationNpcId("operator")).toBe("npc-a5-operator");
+  expect(resolveStationNpcId("researcher")).toBe("npc-a5-scheduler");
+  expect(resolveStationNpcId("patcher")).toBe("npc-a5-patcher");
+  expect(resolveStationNpcId("scholar_notes")).toBe("npc-a5-lotus");
+  expect(resolveStationNpcId("gramophone")).toBe("npc-a5-cat");
+  expect(resolveStationNpcId("scheduler")).toBe("npc-a5-scheduler");
+
+  // P2-11: watchkeeper lamp added by setAnchors and removed cleanly on setAnchors([])
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const rig = createDynamicNpcStationRig(kit, {
+    companions: {} as HTMLImageElement,
+    workshops: {} as HTMLImageElement,
+  });
+  try {
+    kit.finish();
+    const baseLamps = kit.lamps.length;
+    rig.setAnchors([
+      {
+        stationId: "npc-a8-watchkeeper",
+        act: 8,
+        chapter: 40,
+        x: 34.0,
+        z: 32.5,
+        sprite: "watchkeeper",
+        emote: "alert",
+      },
+    ]);
+    expect(kit.lamps.length).toBe(baseLamps + 1);
+    rig.setAnchors([]);
+    expect(kit.lamps.length).toBe(baseLamps);
+  } finally {
+    rig.dispose();
+    kit.dispose();
+  }
+
+  // P3-5: defensive bounds guards in samples.measure
+  const zeroRate = measure({ limit: 4, rate: 0, input: 8, output: 1, closed: false });
+  expect(zeroRate.peak).toBe(0);
+  expect(zeroRate.rows).toHaveLength(0);
+  const singleTok = measure({ limit: 4, rate: 15, input: 8, output: 1, closed: false });
+  expect(singleTok.rows).toHaveLength(30);
+  expect(singleTok.rows[0]!.tpot).toBe(0);
+  expect(singleTok.rows[26]!.id).toBe("R27");
 });

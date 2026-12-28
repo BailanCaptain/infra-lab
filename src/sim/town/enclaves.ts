@@ -47,6 +47,11 @@ export interface ActEnclaveSpec {
   readonly bridgeToNext?: EnclaveBridgeSpec;
 }
 
+/**
+ * 7 iconic bridges along the sequential S-Ribbon (B1/B2/B6/B7 sit directly on E-W Act boundaries;
+ * B3/B4/B5 are nearby visual waterway landmarks, while dry-land inter-Act transitions live in
+ * `districts.ts` `GATEWAYS` for banner hysteresis).
+ */
 export const ENCLAVE_BRIDGES: readonly EnclaveBridgeSpec[] = [
   { id: "B1", fromAct: 1, toAct: 2, x: -11.0, z: -25.6, span: 5.2, style: "cedar" },
   { id: "B2", fromAct: 2, toAct: 3, x: 18.8, z: -24.5, span: 5.2, style: "cedar" },

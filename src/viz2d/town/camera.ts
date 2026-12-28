@@ -80,15 +80,24 @@ export class Camera {
     return { x: ox / z, y: oy / z };
   }
 
-  /** Logical world point currently framed at the unobstructed visual center of the viewport. */
-  logicalTarget(): Point {
+  // Preserve active Enclave framing metadata so setSafeInsets() can recompute fit zoom cleanly.
+  private activeEnclave: {
+    targetInput: EnclaveFrameTarget;
+    preferredMode: Exclude<Distance, "overview">;
+    stayRadiusMetres: number;
+  } | null = null;
+  private logicalTargetInternal(): Point {
     const off = this.insetOffset(this.target.z);
     return { x: this.target.x - off.x, y: this.target.y - off.y };
+  }
+  /** Logical world point currently framed at the unobstructed visual center of the viewport. */
+  logicalTarget(): Point {
+    return this.logicalTargetInternal();
   }
 
   /**
    * Update floating UI safe insets (in CSS pixels) without resizing the WebGL canvas.
-   * Smoothly re-centers the current logical target inside the unobstructed area.
+   * Recomputes active enclave fit zoom when framing an enclave, otherwise shifts the target.
    */
   setSafeInsets(next: SafeInsets): boolean {
     const normalized: NormalizedInsets = {
@@ -104,9 +113,14 @@ export class Camera {
       return false;
     }
     const prevOff = this.insetOffset(this.target.z, this.insets);
-    const nextOff = this.insetOffset(this.target.z, normalized);
     this.insets = normalized;
     this.anchor = null;
+    if (this.activeEnclave) {
+      const { targetInput, preferredMode, stayRadiusMetres } = this.activeEnclave;
+      this.frameEnclave(targetInput, preferredMode, stayRadiusMetres, true);
+      return true;
+    }
+    const nextOff = this.insetOffset(this.target.z, normalized);
     this.target = {
       x: this.target.x - prevOff.x + nextOff.x,
       y: this.target.y - prevOff.y + nextOff.y,
@@ -123,6 +137,13 @@ export class Camera {
     const focus = { x: this.target.x - prevOff.x, y: this.target.y - prevOff.y };
     this.w = w;
     this.h = h;
+    if (this.activeEnclave) {
+      const { targetInput, preferredMode, stayRadiusMetres } = this.activeEnclave;
+      this.anchor = null;
+      this.frameEnclave(targetInput, preferredMode, stayRadiusMetres, true);
+      this.finish();
+      return;
+    }
     const next = zooms(w, h);
     const ratio = prev ? this.target.z / prev[this.mode] : 1;
     this.z = this.target.z = clamp(next[this.mode] * ratio, next.overview, next.focus * 1.35);
@@ -135,7 +156,7 @@ export class Camera {
     this.bound(this);
     this.bound(this.target);
   }
-  private bound(p: Point & { z: number }) {
+  private bound(p: Point & { z: number }, blendEnvelope = true) {
     const half = this.w / (2 * p.z);
     const halfH = this.h / (2 * p.z);
     const sea = clamp((WORLD_W / 2 - half) * 0.55, 0, 12 * UNIT);
@@ -144,7 +165,9 @@ export class Camera {
 
     // Smoothly contain the full 8-Act envelope [-38.8..+39.1, -32.8..+31.4] as zoom approaches overview
     // so off-center wheel zoom-out (e.g. from Act 8 at 1024x768) never clips Act 1 on the opposite flank.
-    if (this.w > 0 && this.h > 0 && p.z > 0) {
+    // Note: idempotent clamping — when `blendEnvelope === false` we only hard-clamp to world bounds so
+    // tick() converges strictly to `target` without re-applying the partial smoothstep blend forever (P1-1).
+    if (blendEnvelope && this.w > 0 && this.h > 0 && p.z > 0) {
       const stops = zooms(this.w, this.h);
       if (p.z <= stops.overview * 1.24) {
         const u = 1 - clamp((p.z - stops.overview * 1.02) / (stops.overview * 0.22), 0, 1);
@@ -181,6 +204,7 @@ export class Camera {
   }
   select(mode: Distance, point?: Point) {
     this.following = false;
+    this.activeEnclave = null;
     this.mode = mode;
     this.anchor = null;
     const z = zooms(this.w, this.h)[mode];
@@ -210,11 +234,13 @@ export class Camera {
     targetInput: EnclaveFrameTarget,
     preferredMode: Exclude<Distance, "overview"> = "stroll",
     stayRadiusMetres = ENCLAVE_STAY_RADIUS_METRES,
+    forceRecompute = false,
   ): boolean {
     const target: Point = "center" in targetInput ? targetInput.center : targetInput;
     if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
     this.following = false;
     this.anchor = null;
+    this.activeEnclave = { targetInput, preferredMode, stayRadiusMetres };
 
     const rawBounds = "center" in targetInput ? targetInput.bounds : undefined;
     let boxLeft: number;
@@ -253,7 +279,7 @@ export class Camera {
       const visW = Math.max(this.w * 0.35, this.w - this.insets.left - this.insets.right);
       const visH = Math.max(this.h * 0.35, this.h - this.insets.bottom);
 
-      if (this.mode !== "overview") {
+      if (!forceRecompute && this.mode !== "overview") {
         const current = this.logicalTarget();
         const aimRef = rawBounds ? { x: 0.5 * (boxLeft + boxRight), y: 0.5 * (boxTop + boxBottom) } : target;
         const distMetres = Math.hypot(current.x - aimRef.x, current.y - aimRef.y) / UNIT;
@@ -295,6 +321,7 @@ export class Camera {
   }
   aimTo(next: { x: number; y: number; z: number }) {
     this.following = false;
+    this.activeEnclave = null;
     this.anchor = null;
     const stops = zooms(this.w, this.h);
     const z = clamp(next.z, stops.overview, stops.focus * 1.38);
@@ -305,6 +332,7 @@ export class Camera {
   }
   wheel(pixel: Point, delta: number): void {
     this.following = false;
+    this.activeEnclave = null;
     const stops = zooms(this.w, this.h);
     if (this.mode === "overview" && delta >= 0 && this.target.z <= stops.overview * 1.001) return;
     const z = clamp(this.target.z * Math.exp(-delta * 0.0017), stops.overview, stops.focus * 1.35);
@@ -313,13 +341,15 @@ export class Camera {
     const rawY = world.y - (pixel.y - this.h / 2) / z;
     this.target = { x: rawX, y: rawY, z };
     this.bound(this.target);
-    // When overview envelope clamping shifts target off the cursor ray, release ray-anchor so tick() glides cleanly.
-    const clampedByEnvelope = Math.hypot(this.target.x - rawX, this.target.y - rawY) > 0.5;
+    // When world or overview envelope clamping shifts target off the cursor ray beyond sub-pixel
+    // tolerance, release ray-anchor immediately so tick() converges strictly to target (P1-1).
+    const clampedByEnvelope = Math.hypot(this.target.x - rawX, this.target.y - rawY) > 0.005;
     this.anchor = clampedByEnvelope ? null : { world, pixel };
     this.mode = z <= stops.overview * 1.06 ? "overview" : nearestMode(z, stops);
   }
   pan(dx: number, dy: number) {
     this.following = false;
+    this.activeEnclave = null;
     this.anchor = null;
     this.x -= dx / this.z;
     this.y -= dy / this.z;
@@ -328,6 +358,7 @@ export class Camera {
   }
   follow(p: Point) {
     this.following = true;
+    this.activeEnclave = null;
     this.anchor = null;
     const off = this.insetOffset(this.target.z);
     const fx = p.x + off.x;
@@ -350,6 +381,10 @@ export class Camera {
     const response = 1 - Math.exp(-dt * 11);
     const t = this.following ? 1 - Math.exp(-dt * 6.4) : response;
     this.z += (this.target.z - this.z) * response;
+    if (this.anchor && Math.abs(this.target.z - this.z) <= 0.0001) {
+      this.z = this.target.z;
+      this.anchor = null;
+    }
     if (this.anchor) {
       const { world, pixel } = this.anchor;
       this.x = world.x - (pixel.x - this.w / 2) / this.z;
@@ -358,7 +393,7 @@ export class Camera {
       this.x += (this.target.x - this.x) * t;
       this.y += (this.target.y - this.y) * t;
     }
-    this.bound(this);
+    this.bound(this, false);
     if (
       Math.abs(this.target.z - this.z) > 0.0001 ||
       Math.hypot(this.target.x - this.x, this.target.y - this.y) > 0.02

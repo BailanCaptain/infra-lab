@@ -1,4 +1,4 @@
-import * as T from "three";
+import type * as T from "three";
 import { inner, land, waterLine } from "../../sim/town/park";
 import {
   type FerryTravelPlan,
@@ -145,11 +145,12 @@ export class FerryRideController {
   }
 
   tick(dt: number): FerryRidePose | null {
-    if (!this.plan) return null;
-    this.elapsed += Math.max(0, dt);
+    const safeDt = Math.max(0, dt);
     for (const r of this.ripples) {
-      if (r.age < 10) r.age += dt;
+      if (r.age < 10) r.age += safeDt;
     }
+    if (!this.plan) return null;
+    this.elapsed += safeDt;
 
     if (this.elapsed >= this.plan.durationSec) {
       const dest = this.plan.to;
@@ -162,7 +163,7 @@ export class FerryRideController {
 
     const current = this.pose();
     if (current && current.mode === "boat") {
-      this.rippleTimer += dt;
+      this.rippleTimer += safeDt;
       if (this.rippleTimer >= 0.11) {
         this.rippleTimer = 0;
         const slot = this.ripples[this.rippleCursor]!;
@@ -173,6 +174,13 @@ export class FerryRideController {
       }
     }
     return current;
+  }
+
+  hasActiveRipples(): boolean {
+    for (const r of this.ripples) {
+      if (r.age < 1.2) return true;
+    }
+    return false;
   }
 
   pose(): FerryRidePose | null {
@@ -406,25 +414,4 @@ export function mountFerrySkiff(kit: Kit): T.Bone {
   });
 
   return skiff;
-}
-
-/**
- * Instanced 3D bell-pavilion pier posts & warm mooring lanterns on Three.js Kit,
- * ready for single-call registration during stage integration.
- */
-export function buildFerryPierMeshes(kit: Kit): void {
-  for (const wp of WAYPOINTS) {
-    // Skip harbour quays W8/W8b where timber piers already exist in wharf.ts; add bell post beside landing.
-    const y = land(wp.x, wp.z);
-    const postX = wp.x + 0.55;
-    const postZ = wp.z - 0.35;
-    kit.box("stone", 0xd8d3c8, postX, y + 0.06, postZ, 0.46, 0.12, 0.46);
-    kit.box("cedar", 0xb8844f, postX, y + 0.78, postZ, 0.13, 1.36, 0.13);
-    kit.box("cedar", 0xb8844f, postX + 0.18, y + 1.38, postZ, 0.44, 0.09, 0.11);
-    kit.cyl("brassPlate", 0xf2c66d, postX + 0.32, y + 1.19, postZ, 0.18, 0.2, 0.18);
-    kit.orb(kit.glow, 0xffd78a, postX + 0.32, y + 1.07, postZ, 0.08, 0.08, 0.08);
-    const lamp = new T.PointLight(0xffb85c, 0.85, 4.2);
-    lamp.position.set(postX + 0.32, y + 1.15, postZ);
-    kit.lamps.push(lamp);
-  }
 }

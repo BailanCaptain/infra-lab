@@ -13,7 +13,16 @@ import { ACT_ENCLAVES, ENCLAVE_BRIDGES, enclaveForAct, enclaveForChapter } from 
 import { actOf } from "./equipment";
 import { plots } from "./park";
 import { GUILD_PAVILIONS } from "./pavilions";
-import { footbridge, landings, parkLandings, parkViews, spawn } from "./world";
+import {
+  enclaveViews,
+  footbridge,
+  instrumentViews,
+  landings,
+  parkLandings,
+  parkViews,
+  spawn,
+  viewpoints,
+} from "./world";
 
 describe("districts (八幕 3·2·3 循序聚落分区与桥头防抖迟滞器)", () => {
   it("maps spawn, 8 sequential enclaves, and all 40 courtyard plots + landings to their exact actOf(1..40)", () => {
@@ -59,18 +68,39 @@ describe("districts (八幕 3·2·3 循序聚落分区与桥头防抖迟滞器)"
     for (let n = 1; n <= 40; n++) {
       const landing = parkLandings[n]!;
       expect(districtAtPoint(landing), `landing #${n}`).toBe(actOf(n));
-      expect(parkViews[n], `single-glance focus #${n}`).toEqual(enclaveForChapter(n).cameraFocusPoint);
+      expect(enclaveViews[n], `single-glance focus #${n}`).toEqual(enclaveForChapter(n).cameraFocusPoint);
+      if (n >= 17 && n <= 22) {
+        expect(parkViews[n], `Act 5 instrument viewpoint #${n}`).toEqual(
+          viewpoints[n as 17 | 18 | 19 | 20 | 21 | 22],
+        );
+        expect(instrumentViews[n], `instrumentViews #${n}`).toEqual(
+          viewpoints[n as 17 | 18 | 19 | 20 | 21 | 22],
+        );
+      } else {
+        expect(parkViews[n], `outer enclave focus #${n}`).toEqual(enclaveForChapter(n).cameraFocusPoint);
+      }
     }
     for (const [k, pt] of Object.entries(landings)) {
       expect(districtAtPoint(pt), `west-bank landing #${k}`).toBe(5);
     }
   });
 
-  it("suppresses bridge-center jitter within +-1.8m hysteresis band", () => {
+  it("suppresses bridge-center and N-S cross-Act trail jitter within +-1.8m hysteresis band", () => {
     const tracker = new DistrictTracker(5, [5]);
     // East gateway passage sits at (22.5, 5.6); standing at x=23.4 (<1.8m from gateway) must not flip.
     expect(BRIDGE_HYSTERESIS_M).toBe(1.8);
     expect(tracker.update(23.4, 5.6, 0.5, 10)).toBeNull();
+    expect(tracker.act).toBe(5);
+
+    // N-S cross-Act trail gateways at (-14.46,-16.0), (6.83,-16.0), and (5.22,20.8) also apply hysteresis.
+    for (const [gx, gz] of [
+      [-14.46, -16.0],
+      [6.83, -16.0],
+      [5.22, 20.8],
+    ] as const) {
+      expect(distanceToDistrictThreshold(gx, gz), `N-S gateway (${gx},${gz})`).toBe(0);
+    }
+    expect(tracker.update(5.22, 21.6, 0.5, 11)).toBeNull();
     expect(tracker.act).toBe(5);
   });
 

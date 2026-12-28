@@ -198,15 +198,7 @@ function dryDock(d: Device) {
     }
   }
   for (const z of [-0.737, 0.864]) d.tile("brass", bronze, u, top, z, 1.95, 0.114, 0.099);
-  const glass = new T.MeshLambertMaterial({
-    color: 0xc8fffb,
-    transparent: true,
-    opacity: 0.093,
-    depthWrite: false,
-    side: T.DoubleSide,
-  });
-  k.effects.add(glass);
-  k.add(k.plane, glass, 0xf0fffa, d.x + u, y + bottom + h / 2, d.z + 0.842, 1.882, h, 1);
+  k.add(k.plane, k.glass, 0xf0fffa, d.x + u, y + bottom + h / 2, d.z + 0.842, 1.882, h, 1);
   // Exactly the same quantities as the HBM ledger. The warm blocks below
   // the free surface never move when a visitor adjusts u.
   const profile = reservoir(undefined);
@@ -303,6 +295,7 @@ function beacons(d: Device) {
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
+  halo.customProgramCacheKey = () => "cape-halo-v1";
   halo.onBeforeCompile = (s) => {
     s.vertexShader = `varying vec2 delta;\n${s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n delta=2.*position.xy;")}`;
     s.fragmentShader = `varying vec2 delta;\n${s.fragmentShader.replace(
@@ -322,7 +315,9 @@ function beacons(d: Device) {
     const a = u - x,
       b = v - z;
     const seat = 0.224 + rise;
-    const rock = outcrop(282 + rank, true);
+    const rock = k.outcropPool(rank % 2 === 0 ? "flat:0" : "flat:1", () =>
+      outcrop(rank % 2 === 0 ? 851 : 853, true),
+    );
     k.add(rock, "rock", 0xd7cfad, u, y - 1.15, v, 1.77, rise + 1.15, 1.56);
     for (const side of pair) {
       k.add(

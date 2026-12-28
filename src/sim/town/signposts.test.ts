@@ -3,7 +3,7 @@ import { clearSegment, route } from "./navigation";
 import { nearestSignpost, SIGNPOSTS, signpostById, walkDistanceMetres } from "./signposts";
 import { auditEnvelopeClearance } from "./storybookWorld";
 import { snapToWalkable } from "./waypoints";
-import { east, makeWorld, parkLandings, south, spawn, TILE, walkable, wet } from "./world";
+import { east, makeWorld, parkLandings, point, south, spawn, TILE, walkable, wet } from "./world";
 
 const sharedWorld = makeWorld();
 
@@ -35,10 +35,22 @@ describe("signposts (12 座岔路口实体像素木路牌与精确步距测算)"
     // Regression check for P2-23: S1 arrow to W5 points SW (not N)
     const s1 = signpostById("S1")!;
     expect(s1.arms.find((a) => a.targetWaypointId === "W5")?.dir).toBe("SW");
+    // Regression check for Shard-B P2-5: S11 #30 points NE while #37 points E (no duplicate compass dirs)
+    const s11 = signpostById("S11")!;
+    expect(s11.arms.find((a) => a.targetChapter === 30)?.dir).toBe("NE");
 
     for (const post of SIGNPOSTS) {
       expect(signpostById(post.id)).toBe(post);
       expect(post.arms.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(post.arms.map((a) => a.dir)).size, `${post.id} unique arm compass dirs`).toBe(
+        post.arms.length,
+      );
+      // Signpost physical pole center must be a solid barrier in world.ts while standPoint stays clear.
+      const pole = point(post.x, post.z);
+      expect(
+        walkable(sharedWorld, Math.floor(pole.x / TILE), Math.floor(pole.y / TILE)),
+        `${post.id} solid pole barrier`,
+      ).toBe(false);
       // Direct standPoint (without snapping) must pass boot-radius clearSegment and be reachable from spawn & #01
       expect(
         walkable(sharedWorld, Math.floor(post.standPoint.x / TILE), Math.floor(post.standPoint.y / TILE)),

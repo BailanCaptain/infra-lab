@@ -1,5 +1,7 @@
 import { type Community, posts } from "../../sim/town/community";
 import type { Study } from "../../sim/town/demonstration";
+import type { RpgPropPatch } from "../../sim/town/rpgStation";
+import { evaluateShibaCompanion, type ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import { sandRadius, trails } from "../../sim/town/trails";
 import type { WaypointId } from "../../sim/town/waypoints";
 import {
@@ -47,6 +49,12 @@ import { companions, TEXELS_PER_METRE } from "./texels";
 import { drawVillageProps2D } from "./villageProps";
 export type Frame = {
   study?: Study;
+  /** Continuous ambient simulation clock (never jumped by Act 5 mechanismTime). */
+  ambientTime?: number;
+  /** Live Shiba pose evaluated once per logical frame by stage.ts (dual-viewport safe). */
+  shiba?: ShibaCompanionFrame;
+  /** Transient RPG micro-mechanic prop patch driving 3D/2D world props while dialogue is open. */
+  propPatch?: RpgPropPatch;
   view: View;
   state: Community;
   night: boolean;
@@ -249,10 +257,14 @@ export function canvas2d(art: ArtSource): Backend {
       g.stroke();
       g.setLineDash([]);
     }
+    const hasNpcRig = Boolean(frame.npcAnchors && frame.npcAnchors.length > 0);
     state.residents.forEach((p, i) => {
+      const role = posts[i]!.role;
+      // Skip legacy twin bodies when NPC rig owns #17 lockkeeper & #21 lotus scholar.
+      if (hasNpcRig && (role === "lockkeeper" || role === "scholar_notes")) return;
       const x = east(p),
         z = south(p);
-      const { id, mirror } = gait(posts[i]!.role, p);
+      const { id, mirror } = gait(role, p);
       const foot = z - supportHeight(x, z) * rise;
       if (!i && !focus) {
         g.save();
@@ -274,18 +286,39 @@ export function canvas2d(art: ArtSource): Backend {
       j.foot(p.x, floor - 0.061, id === "cat" ? 0.416 : 0.331, 0.132);
       sprite(id, p.x, floor);
     }
-    if (frame.npcAnchors && frame.npcAnchors.length > 0) {
+    // Render Xiao Chai at its unified live pose in Canvas2D fallback too (P1-5).
+    const shiba =
+      frame.shiba ??
+      evaluateShibaCompanion(frame.reduced ? 0 : (frame.ambientTime ?? state.time), east(hero), south(hero));
+    {
+      const shibaFoot = shiba.z - shiba.y * rise;
+      j.foot(shiba.x, shibaFoot, 0.36, 0.12, "#39242566");
+      g.save();
+      g.translate(shiba.x, shibaFoot);
+      g.scale(shiba.facing === "left" ? -1 : 1, 1 / sin);
+      // Warm cinnamon Shiba chibi silhouette matching 3D shibaRig
+      g.fillStyle = "#de863e";
+      g.fillRect(-0.2, -0.34, 0.4, 0.22);
+      g.fillStyle = "#faf0da";
+      g.fillRect(-0.14, -0.2, 0.28, 0.08);
+      g.fillStyle = "#de863e";
+      g.fillRect(0.08, -0.46, 0.2, 0.18);
+      g.fillStyle = "#c64434";
+      g.fillRect(0.06, -0.3, 0.18, 0.04);
+      g.restore();
+    }
+    if (hasNpcRig && frame.npcAnchors) {
       drawNpcStations2D(g, { companions: art.companions, workshops: art.workshops }, frame.npcAnchors, {
         hero,
         walkers: state.residents,
-        time: state.time,
+        time: frame.ambientTime ?? state.time,
         reduced: frame.reduced,
         suppressed: Boolean(study),
         hoveredStationId: frame.hoveredNpcId ?? null,
         activeStationId: frame.activeNpcId ?? null,
+        shiba,
       });
-    }
-    if (!study) {
+    } else if (!study) {
       const player = state.residents[0]!;
       for (const role of Object.keys(stations) as Station[]) {
         const { x, y, z } = stationAt(role),

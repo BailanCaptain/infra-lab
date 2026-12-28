@@ -4,33 +4,29 @@ import { attendants, plots, ridges, seatedClearSpots, trees, waterLine } from ".
 import { courtyardWallFootprints, GUILD_PAVILIONS } from "./pavilions";
 import {
   type SeatAnchor,
-  STORYBOOK_LANDMARKS,
   VALLEY_ANGLER_SPOTS,
   VALLEY_SEAT_ANCHORS,
   VALLEY_VEGETABLE_GARDENS,
 } from "./storybookWorld";
 import { east, meadowHeight, south, wet } from "./world";
 
-function independentExpectedSeatTopY(seat: SeatAnchor): number {
+function expectedSeatTopY(seat: SeatAnchor): number {
   switch (seat.kind) {
     case "cafe_deck_chair":
-      // terraces.ts:172,261: deck y=0.42, chair leg h=0.404, plank center +0.002 + half-thickness 0.082/2 = +0.043
+      // terraces.ts: deck y=0.42, chair leg h=0.404, plank center +0.002 + half-thickness 0.082/2 = +0.043
       return 0.42 + 0.404 + 0.043;
-    case "pergola_bench": {
-      // storybookVillage.ts:497,547: sb-a3-pergola foundation (+0.16 + 0.085 = +0.245) + bench center 0.34 + 0.07/2
-      const pergola = STORYBOOK_LANDMARKS.find((l) => l.id === "sb-a3-pergola")!;
-      return meadowHeight(pergola.x, pergola.z) + 0.245 + 0.34 + 0.035;
-    }
     case "patio_bench":
     case "timber_bench":
       return meadowHeight(seat.hipX, seat.hipZ) + 0.38;
     case "pier_stool": {
-      // storybookVillage.ts:1076,1095: pierDeckY = max(by + 0.06, wy + 0.26), stool center 0.16 + 0.24/2 = +0.28
+      // storybookVillage.ts: pierDeckY = max(by + 0.06, wy + 0.26), stool center 0.16 + 0.24/2 = +0.28
       const spot = VALLEY_ANGLER_SPOTS.find((a) => a.id === seat.anglerSpotId)!;
       const by = meadowHeight(spot.bankX, spot.bankZ);
       const wy = waterLine(spot.waterX, spot.waterZ);
       return Math.max(by + 0.06, wy + 0.26) + 0.28;
     }
+    default:
+      throw new Error(`Unexpected seat kind: ${seat.kind}`);
   }
 }
 
@@ -63,7 +59,7 @@ describe("53° 3D 坐姿臀锚贴合与 L 型膝部净空硬门禁 (seatFit)", (
     ];
 
     for (const seat of VALLEY_SEAT_ANCHORS) {
-      const expectedTopY = independentExpectedSeatTopY(seat);
+      const expectedTopY = expectedSeatTopY(seat);
       expect(Math.abs(seat.hipY - expectedTopY), `${seat.id} hipY === seatTopY`).toBeLessThan(1e-5);
 
       const seatRise = seat.hipY - seat.footY;

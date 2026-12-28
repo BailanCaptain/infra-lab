@@ -138,7 +138,7 @@ export const pavilionFootprints: readonly Bounds[] = [
 ];
 
 // Physical wall/plinth collision footprints for all 22 deduplicated open-meadow 3D HD-2D buildings & wonders
-// (aligned 1:1 with STORYBOOK_LANDMARKS in storybookWorld.ts), plus 6 raised vegetable garden plots.
+// (aligned 1:1 with STORYBOOK_LANDMARKS in storybookWorld.ts), plus 8 raised vegetable garden plots.
 export const storybookLandmarkFootprints: readonly Bounds[] = [
   // Act 1 (2)
   footprint(-24.6, -31.2, 1.0, 0.9),
@@ -175,11 +175,41 @@ export const storybookLandmarkFootprints: readonly Bounds[] = [
   footprint(-1.0, -20.2, 2.4, 1.6), // vg-a2
   footprint(23.8, -20.4, 2.4, 1.6), // vg-a3
   footprint(32.9, -13.6, 2.6, 1.8), // vg-a4
-  footprint(-9.4, 17.0, 2.6, 1.8), // vg-a5
+  footprint(0.7, 9.0, 2.6, 1.8), // vg-a5
   footprint(-26.4, 31.8, 2.6, 1.8), // vg-a6
   footprint(1.0, 33.8, 2.6, 1.8), // vg-a7
   footprint(31.2, 21.1, 2.6, 1.8), // vg-a8
 ];
+
+// Single source of truth for Act 5 inner landings shared by world.ts and pavilions.ts without circular imports.
+export const INNER_LANDING_COORDS = {
+  17: [-1.9, -1.5],
+  18: [3.5, -1.3],
+  19: [4.9, 5.3],
+  20: [-2.1, -1.7],
+  21: [-1.3, 6.5],
+  22: [12.9, 13.5],
+} as const;
+
+// Single source of truth for the 12 physical wooden crossroads signpost positions & collision bounds.
+export const SIGNPOST_POSITIONS = {
+  S1: [2.0, -4.0],
+  S2: [-23.5, -24.1],
+  S3: [6.4, -22.5],
+  S4: [27.6, -21.6],
+  S5: [30.4, 2.6],
+  S6: [19.5, 4.5],
+  S7: [5.2, -7.8],
+  S8: [-26.5, 6.9],
+  S9: [-30.8, 31.8],
+  S10: [4.5, 18.5],
+  S11: [-8.3, 28.5],
+  S12: [19.5, 28.1],
+} as const;
+
+export const signpostFootprints: readonly Bounds[] = Object.values(SIGNPOST_POSITIONS).map(([x, z]) =>
+  footprint(x, z, 0.34, 0.34),
+);
 
 export function seeded(seed: number) {
   return () => {

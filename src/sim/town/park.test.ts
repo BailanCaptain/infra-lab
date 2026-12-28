@@ -5,19 +5,14 @@ import { attendants, bank, land, lookout, plots, ridges, stops, streamDirection,
 import { curb, onWharf, plankRise } from "./wharf";
 import {
   at,
-  cos,
-  east,
   height,
   makeWorld,
   meadowHeight,
   type Point,
   parkLandings,
-  parkViews,
   pickFloor,
   point,
   projected,
-  sin,
-  south,
   spawn,
   TILE,
   walkable,
@@ -99,19 +94,16 @@ describe("四阶溪谷", () => {
       expect(pickFloor(world, projected(p))).toEqual(at(...cell(p)));
     }
   });
-  it("主院驻足画面不堆叠十几根展柱，沿路分布的展台底座必须平整", () => {
-    // Count physical visible stands in screen space at 16:9; M/V nodes are archived inside G1..G8 bookhouses.
-    const width = 16.65;
-    for (let n = 1; n <= 40; n++) {
-      const view = parkViews[n]!;
-      const signs = markers.filter(
-        ({ kind, x, z }) =>
-          kind === "archive_board" &&
-          Math.abs(x - east(view)) < width / 2 &&
-          Math.abs(z * sin - (meadowHeight(x, z) + 0.5) * cos - south(view)) < (width * 9) / 32,
-      );
-      expect(signs.length, `#${n}`).toBeLessThanOrEqual(9);
+  it("可见实测档案屏底座平整且第六幕 #23-#29 各自拥有独立可行走落点格", () => {
+    const visibleBoards = markers.filter(({ kind }) => kind === "archive_board");
+    expect(visibleBoards).toHaveLength(2);
+    const act6Cells = new Set<string>();
+    for (let n = 23; n <= 29; n++) {
+      const [cx, cy] = cell(parkLandings[n]!);
+      expect(walkable(world, cx, cy), `Act 6 landing #${n} walkable`).toBe(true);
+      act6Cells.add(`${cx},${cy}`);
     }
+    expect(act6Cells.size).toBe(7);
     for (const { x, z, width: w, depth, key } of markers) {
       for (const a of [-1, 1])
         for (const b of [-1, 1]) {

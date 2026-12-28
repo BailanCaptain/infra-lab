@@ -19,12 +19,15 @@ export function turnsLeft({ kind, landing, x, z }: Marker) {
 }
 export function stands(k: Kit, place: Place, sites: readonly Marker[]) {
   const garden = seeded(2821);
-  const slabs = [outcrop(33, true), outcrop(65, true), outcrop(42, true)];
+  const slabs = [
+    k.outcropPool("flat:0", () => outcrop(851, true)),
+    k.outcropPool("flat:1", () => outcrop(853, true)),
+  ];
   for (const site of sites) {
     const { index, kind, x, z, width, depth } = site;
     if (kind === "wiki_lectern" || kind === "param_valve") continue;
     const y = meadowHeight(x, z);
-    const slab = slabs[index % 3]!;
+    const slab = slabs[index % slabs.length]!;
     const near = toe(kind);
     for (const side of [-1, 1]) {
       const a = x + side * postOffset,

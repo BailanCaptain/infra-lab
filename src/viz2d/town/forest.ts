@@ -55,7 +55,7 @@ export function tuft() {
   return g;
 }
 export function forest(k: Kit) {
-  const clump = tuft();
+  const clump = k.tuft;
   for (const { x, z, h, white, off, shoots } of grove.trunks) {
     if (!white && blocksBuildingFront(x, z)) continue;
     k.zone(x < -13 ? "west" : x > 13 ? "east" : "middle", () => {

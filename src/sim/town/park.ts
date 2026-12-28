@@ -489,10 +489,14 @@ const walkIns: Partial<Record<Annex, Pin>> = {
   9: [-4.1, -30.5],
   10: [3.3, -24.7],
   13: [31.5, -4.9],
-  23: [-34.5, 26.6],
-  24: [-30.3, 26.6],
-  27: [-26.3, 26.6],
-  29: [-21.5, 26.6],
+  // Distinct walkable Act 6 landings across the z=26.3..27.0 foundry lane (no colliding cells)
+  23: [-34.3, 27.0],
+  24: [-30.0, 26.9],
+  25: [-34.7, 26.3],
+  26: [-21.7, 26.3],
+  27: [-26.4, 26.8],
+  28: [-30.4, 26.3],
+  29: [-21.3, 26.9],
   30: [4.1, 24.3],
   35: [4.1, 29.7],
   37: [25.1, 26.8],
@@ -594,9 +598,6 @@ export const conduitDistance = ribbons(
   conduits.map((run) => run.map(([x, z]) => [x, z, 0.126])),
   0.55,
 );
-
-// Retired 10-valve eastern skerry island; kept empty export for L3 parkMap compatibility.
-export const skerries: readonly Knot[] = [];
 
 export function seaDistance(x: number, z: number) {
   const raw = z - shore(x);

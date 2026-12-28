@@ -171,7 +171,7 @@ describe("八幕行会藏书亭与村落聚落空间规划 (pavilions)", () => {
         clearSegment(world, point(gate.x, gate.z - 0.9), point(gate.x, gate.z + 0.9)),
         `${gate.id} frontal N-S clearSegment open`,
       ).toBe(true);
-      // Both left & right masonry gate piers (18/18) must be solid barriers (P2-28)
+      // Both left & right masonry gate piers (all 16 piers across 8 gates) must be solid barriers (P2-28)
       for (const side of [-1, 1] as const) {
         const pier = point(gate.x + gate.span * 0.44 * side, gate.z);
         expect(

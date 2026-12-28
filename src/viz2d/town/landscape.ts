@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { besideStand, sceneryMarkers } from "../../sim/town/markers";
 import {
   atStop,
@@ -34,7 +35,7 @@ import {
 } from "../../sim/town/storybookWorld";
 import { onWharf } from "../../sim/town/wharf";
 import { cos, grove, meadowHeight, seeded, sin } from "../../sim/town/world";
-import { blocksBuildingFront, tuft } from "./forest";
+import { blocksBuildingFront } from "./forest";
 import { flumePiers, roundBench } from "./mechanisms";
 import type { Kit } from "./scene";
 import { lantern, outcrop } from "./terrain";
@@ -103,17 +104,28 @@ function footings() {
 export function watershed(k: Kit) {
   const surfaces: T.BufferGeometry[] = [];
   const contact = footings();
+  // Bucket outer 20m tiles into 4 compass sectors (W/E/N/S) so off-screen flanks stay
+  // frustum-culled in Stroll while Overview draws drop from 114 tiles to 12 merged sectors.
+  const uplandBuckets: T.BufferGeometry[][] = [[], [], [], []];
+  const pebbleBuckets: T.BufferGeometry[][] = [[], [], [], []];
+  const waterBuckets: T.BufferGeometry[][] = [[], [], [], []];
+  const sectorOf = (west: number, north: number) => (west <= -40 ? 0 : west >= 20 ? 1 : north <= -20 ? 2 : 3);
+  // Reusable tile scratch buffers so empty meadow/stream tiles allocate 0 BufferGeometries.
+  // Uniform 25 rows across every tile and 25 columns across [-80..80] (10 on outer flanks)
+  // divides [-24..24]x[-16..20] cleanly (4m = 5 cells) and guarantees 0 T-junction cracks.
+  const maxVerts = 26 * 26;
+  const ridgePos = new Float32Array(maxVerts * 3);
+  const ridgeUv = new Float32Array(maxVerts * 2);
+  const pavingScratch = new Float32Array(maxVerts * 3);
+  const bottomPos = new Float32Array(maxVerts * 3);
+  const waterPos = new Float32Array(maxVerts * 3);
+  const waterUv = new Float32Array(maxVerts * 2);
   for (let north = -60; north < 60; north += 20)
     for (let west = -100; west < 100; west += 20) {
-      const rows = 80,
-        side = west < -80 || west >= 80 ? 20 : 80,
-        stride = side + 1;
-      const mesh = () => new T.PlaneGeometry(1, 1, side, rows);
-      const ridge = mesh(),
-        bottom = mesh(),
-        water = mesh();
-      const paving = new T.BufferAttribute(new Float32Array(stride * (rows + 1) * 3), 3);
-      ridge.setAttribute("paving", paving);
+      const rows = 25,
+        side = west < -80 || west >= 80 ? 10 : 25,
+        stride = side + 1,
+        vCount = stride * (rows + 1);
       const meadow: number[] = [],
         stream: number[] = [];
       for (let j = 0; j <= rows; j++)
@@ -139,35 +151,75 @@ export function watershed(k: Kit) {
           const y =
             surface +
             (level - surface - Math.max(depth + 0.14, 0.69)) * T.MathUtils.smoothstep(-b, -0.21, 0.45);
-          ridge.attributes.position!.setXYZ(id, x, y, z);
-          ridge.attributes.uv!.setXY(id, b, foot);
-          paving.setXY(id, pavingDistance(x, z), beachEdge(x, z, sea));
-          bottom.attributes.position!.setXYZ(id, x, level - depth, z);
-          water.attributes.position!.setXYZ(id, x, level, z);
-          water.attributes.uv!.setXY(id, Math.max(0, -b), sea);
-          if (i === side || j === rows || inner(x + 0.125, z + 0.125)) continue;
+          const p3 = id * 3;
+          const p2 = id * 2;
+          ridgePos[p3] = x;
+          ridgePos[p3 + 1] = y;
+          ridgePos[p3 + 2] = z;
+          ridgeUv[p2] = b;
+          ridgeUv[p2 + 1] = foot;
+          pavingScratch[p3] = pavingDistance(x, z);
+          pavingScratch[p3 + 1] = beachEdge(x, z, sea);
+          pavingScratch[p3 + 2] = 0;
+          bottomPos[p3] = x;
+          bottomPos[p3 + 1] = level - depth;
+          bottomPos[p3 + 2] = z;
+          waterPos[p3] = x;
+          waterPos[p3 + 1] = level;
+          waterPos[p3 + 2] = z;
+          waterUv[p2] = Math.max(0, -b);
+          waterUv[p2 + 1] = sea;
+          if (i === side || j === rows || inner(x + 10 / side, z + 10 / rows)) continue;
           if (b > -0.94) meadow.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
           if (b < 0.64) stream.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
         }
+      const sec = sectorOf(west, north);
       if (meadow.length) {
+        const ridge = new T.BufferGeometry();
+        const paving = new T.BufferAttribute(pavingScratch.slice(0, vCount * 3), 3);
         contact(west, north, side, rows, paving);
+        ridge.setAttribute("position", new T.BufferAttribute(ridgePos.slice(0, vCount * 3), 3));
+        ridge.setAttribute("uv", new T.BufferAttribute(ridgeUv.slice(0, vCount * 2), 2));
+        ridge.setAttribute("paving", paving);
         ridge.setIndex(meadow);
         ridge.computeVertexNormals();
-        k.add(ridge, "upland", 0xf5ffd9, 0, 0, 0, 1, 1, 1);
+        uplandBuckets[sec]!.push(ridge);
       }
       if (stream.length) {
-        water.setIndex(stream);
+        const bottom = new T.BufferGeometry();
+        bottom.setAttribute("position", new T.BufferAttribute(bottomPos.slice(0, vCount * 3), 3));
+        bottom.setAttribute("uv", new T.BufferAttribute(ridgeUv.slice(0, vCount * 2), 2));
         bottom.setIndex(stream);
         bottom.computeVertexNormals();
-        k.add(bottom, "pebble", 0xd0ede7, 0, 0, 0, 1, 1, 1);
-        surfaces.push(water);
+        pebbleBuckets[sec]!.push(bottom);
+
+        const water = new T.BufferGeometry();
+        water.setAttribute("position", new T.BufferAttribute(waterPos.slice(0, vCount * 3), 3));
+        water.setAttribute("uv", new T.BufferAttribute(waterUv.slice(0, vCount * 2), 2));
+        water.setIndex(stream);
+        waterBuckets[sec]!.push(water);
       }
     }
+  const mergeAndDispose = (list: T.BufferGeometry[]) => {
+    if (!list.length) return null;
+    if (list.length === 1) return list[0]!;
+    const merged = mergeGeometries(list, false);
+    for (const g of list) g.dispose();
+    return merged;
+  };
+  for (let s = 0; s < 4; s++) {
+    const u = mergeAndDispose(uplandBuckets[s]!);
+    if (u) k.add(u, "upland", 0xf5ffd9, 0, 0, 0, 1, 1, 1);
+    const p = mergeAndDispose(pebbleBuckets[s]!);
+    if (p) k.add(p, "pebble", 0xd0ede7, 0, 0, 0, 1, 1, 1);
+    const w = mergeAndDispose(waterBuckets[s]!);
+    if (w) surfaces.push(w);
+  }
   return surfaces;
 }
 export function copses(k: Kit) {
   const rnd = seeded(8251);
-  const rocks = Array.from({ length: 5 }, (_, i) => outcrop(927 + i));
+  const rocks = [k.outcropPool("rock:0", () => outcrop(71)), k.outcropPool("rock:1", () => outcrop(73))];
   for (const [i, { x, z, w, d, h }] of ridges.entries()) {
     const y = land(x, z);
     const root = Math.min(
@@ -177,7 +229,7 @@ export function copses(k: Kit) {
       land(x - w * 0.6, z) - 0.6,
     );
     k.add(
-      rocks[i % 5]!,
+      rocks[i % rocks.length]!,
       "rock",
       [0xe2dec7, 0xf2e4c6, 0xe3e4d9, 0xd2d3c2][i % 4]!,
       x,
@@ -206,7 +258,7 @@ export function copses(k: Kit) {
       );
     }
   }
-  const patch = tuft();
+  const patch = k.tuft;
   const saplings = seeded(291);
   // Only physical archive boards stand in the open meadow and trim nearby canopy branches.
   const signs = visibleStandMarkers.map(({ kind, x, z, width }) => {
@@ -301,33 +353,99 @@ export function copses(k: Kit) {
     }
     return false;
   };
-  const onVillageProp = (x: number, z: number): boolean => {
-    for (const p of GUILD_PAVILIONS) {
-      if (Math.abs(x - p.x) < p.width * 0.56 + 0.35 && Math.abs(z - p.z) < p.depth * 0.56 + 0.35) return true;
-    }
-    for (const lm of STORYBOOK_LANDMARKS) {
-      if (lm.kind === "alpine_pine" || lm.kind === "bamboo_lantern") continue;
-      if (
-        Math.abs(x - lm.x) < lm.footprintW * 0.54 + 0.35 &&
-        Math.abs(z - lm.z) < lm.footprintD * 0.54 + 0.35
-      ) {
-        return true;
+  // 2D spatial hash grid for O(1) village-prop clearance queries across 19,850 scatter probes.
+  type PropCheck = (x: number, z: number) => boolean;
+  const GRID_MIN_X = -60;
+  const GRID_MIN_Z = -48;
+  const GRID_CELL = 4;
+  const GRID_COLS = 32;
+  const GRID_ROWS = 24;
+  const propGrid: (PropCheck[] | undefined)[] = new Array(GRID_COLS * GRID_ROWS);
+  const insertProp = (minX: number, minZ: number, maxX: number, maxZ: number, check: PropCheck) => {
+    const c0 = Math.max(0, Math.floor((minX - GRID_MIN_X) / GRID_CELL));
+    const c1 = Math.min(GRID_COLS - 1, Math.floor((maxX - GRID_MIN_X) / GRID_CELL));
+    const r0 = Math.max(0, Math.floor((minZ - GRID_MIN_Z) / GRID_CELL));
+    const r1 = Math.min(GRID_ROWS - 1, Math.floor((maxZ - GRID_MIN_Z) / GRID_CELL));
+    for (let r = r0; r <= r1; r++) {
+      const rowOff = r * GRID_COLS;
+      for (let c = c0; c <= c1; c++) {
+        let bucket = propGrid[rowOff + c];
+        if (!bucket) {
+          bucket = [];
+          propGrid[rowOff + c] = bucket;
+        }
+        bucket.push(check);
       }
     }
-    for (const g of VALLEY_VEGETABLE_GARDENS) {
-      if (Math.abs(x - g.x) < g.w * 0.56 + 0.45 && Math.abs(z - g.z) < g.d * 0.56 + 0.45) return true;
-    }
-    for (const a of VALLEY_ANGLER_SPOTS) {
-      if (Math.hypot(x - a.bankX, z - a.bankZ) < 1.25) return true;
-    }
-    for (const run of VILLAGE_FENCE_RUNS) {
-      const [x0, z0] = run.from;
-      const [x1, z1] = run.to;
-      const dx = x1 - x0;
-      const dz = z1 - z0;
-      const lenSq = dx * dx + dz * dz;
-      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / lenSq)) : 0;
-      if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.42) return true;
+  };
+  for (const p of GUILD_PAVILIONS) {
+    const hw = p.width * 0.56 + 0.35;
+    const hd = p.depth * 0.56 + 0.35;
+    insertProp(
+      p.x - hw,
+      p.z - hd,
+      p.x + hw,
+      p.z + hd,
+      (x, z) => Math.abs(x - p.x) < hw && Math.abs(z - p.z) < hd,
+    );
+  }
+  for (const lm of STORYBOOK_LANDMARKS) {
+    if (lm.kind === "alpine_pine" || lm.kind === "bamboo_lantern") continue;
+    const hw = lm.footprintW * 0.54 + 0.35;
+    const hd = lm.footprintD * 0.54 + 0.35;
+    insertProp(
+      lm.x - hw,
+      lm.z - hd,
+      lm.x + hw,
+      lm.z + hd,
+      (x, z) => Math.abs(x - lm.x) < hw && Math.abs(z - lm.z) < hd,
+    );
+  }
+  for (const g of VALLEY_VEGETABLE_GARDENS) {
+    const hw = g.w * 0.56 + 0.45;
+    const hd = g.d * 0.56 + 0.45;
+    insertProp(
+      g.x - hw,
+      g.z - hd,
+      g.x + hw,
+      g.z + hd,
+      (x, z) => Math.abs(x - g.x) < hw && Math.abs(z - g.z) < hd,
+    );
+  }
+  for (const a of VALLEY_ANGLER_SPOTS) {
+    insertProp(
+      a.bankX - 1.25,
+      a.bankZ - 1.25,
+      a.bankX + 1.25,
+      a.bankZ + 1.25,
+      (x, z) => Math.hypot(x - a.bankX, z - a.bankZ) < 1.25,
+    );
+  }
+  for (const run of VILLAGE_FENCE_RUNS) {
+    const [x0, z0] = run.from;
+    const [x1, z1] = run.to;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const lenSq = dx * dx + dz * dz;
+    insertProp(
+      Math.min(x0, x1) - 0.42,
+      Math.min(z0, z1) - 0.42,
+      Math.max(x0, x1) + 0.42,
+      Math.max(z0, z1) + 0.42,
+      (x, z) => {
+        const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / lenSq)) : 0;
+        return Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.42;
+      },
+    );
+  }
+  const onVillageProp = (x: number, z: number): boolean => {
+    const c = Math.floor((x - GRID_MIN_X) / GRID_CELL);
+    const r = Math.floor((z - GRID_MIN_Z) / GRID_CELL);
+    if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS) return false;
+    const bucket = propGrid[r * GRID_COLS + c];
+    if (!bucket) return false;
+    for (let i = 0; i < bucket.length; i++) {
+      if (bucket[i]!(x, z)) return true;
     }
     return false;
   };
@@ -374,7 +492,19 @@ export function copses(k: Kit) {
       const h = 0.34 + 0.23 * rnd(),
         angle = rnd() * 6.28;
       if (!onWharf(x, z, w * 0.61) && !nearFishOrBoat(x, z))
-        k.add(rocks[i % 5]!, "rock", 0xd3dabc, x, waterLine(x, z) - 0.31, z, w, h, w * 0.83, 0, angle);
+        k.add(
+          rocks[i % rocks.length]!,
+          "rock",
+          0xd3dabc,
+          x,
+          waterLine(x, z) - 0.31,
+          z,
+          w,
+          h,
+          w * 0.83,
+          0,
+          angle,
+        );
     } else if (v < 0.48 && beachEdge(x, z) > -0.21) {
       const w = 0.2 + 0.34 * rnd();
       const angle = rnd() - 0.5;
@@ -486,7 +616,7 @@ export function copses(k: Kit) {
         if (r > 0.364 && bank(b, z) < -0.164 && (p.n !== 13 || width > 1.863) && !nearFishOrBoat(b, z)) {
           const w = 0.19 + 0.173 * shorePlants();
           k.add(
-            rocks[Math.floor(shorePlants() * 5)]!,
+            rocks[Math.floor(shorePlants() * rocks.length)]!,
             "rock",
             0xd6d5a3,
             b,
@@ -503,7 +633,10 @@ export function copses(k: Kit) {
     }
   }
   for (const { x, z, type } of stops) if (type === "lamp") pathLamp(k, x, z);
-  const flags = Array.from({ length: 5 }, (_, i) => outcrop(871 + i, true));
+  const flags = [
+    k.outcropPool("flat:0", () => outcrop(851, true)),
+    k.outcropPool("flat:1", () => outcrop(853, true)),
+  ];
   const stoneTints = [0xe8dcc2, 0xd8cbb0, 0xcbbea4, 0xe0d4ba] as const;
   for (const road of roads)
     for (let i = 1; i < road.length; i++) {
@@ -527,7 +660,7 @@ export function copses(k: Kit) {
         if (slope > 0.14) continue;
         // Flush storybook stepping flagstones across outer dirt roads (eliminating spray-painted stripes)
         k.add(
-          flags[Math.floor(5 * rnd())]!,
+          flags[Math.floor(flags.length * rnd())]!,
           "flagstone",
           stoneTints[Math.floor(4 * rnd())]!,
           a,
@@ -549,7 +682,7 @@ export function copses(k: Kit) {
           if (!inner(ea, eb) && bank(ea, eb) > 0.32 && !nearBridge(ea, eb, 0.2) && !nearPlot(ea, eb, 0.2)) {
             const ey = land(ea, eb);
             k.add(
-              flags[Math.floor(5 * rnd())]!,
+              flags[Math.floor(flags.length * rnd())]!,
               "slate",
               stoneTints[Math.floor(4 * rnd())]!,
               ea,

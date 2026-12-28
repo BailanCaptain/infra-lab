@@ -1,6 +1,6 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { blockAt, pageRefs } from "../../sim/town/demonstration";
+import { blockAt, fillPoolState, pageRefsFromPool, type Study } from "../../sim/town/demonstration";
 import { sockets } from "../../sim/town/world";
 import type { Kit } from "./scene";
 
@@ -15,6 +15,7 @@ const hues = {
 // The pool, boats and stamp share the same optical shell and core shader.
 export function crystalMaker(k: Kit) {
   const shell = new T.MeshLambertMaterial({ transparent: true, depthWrite: false });
+  shell.customProgramCacheKey = () => "crystal-shell-v1";
   // The bevel catches skylight, while the interior varies with optical
   // path length. Both are drawn before refraction into the scene target.
   shell.onBeforeCompile = (s) => {
@@ -28,13 +29,13 @@ export function crystalMaker(k: Kit) {
      #include <opaque_fragment>`,
     );
   };
-  const core = new T.MeshLambertMaterial();
-  core.onBeforeCompile = (s) => {
+  const compileCore = (isExposed: number) => (s: T.WebGLProgramParametersWithUniforms) => {
+    s.uniforms.uExposed = { value: isExposed };
     s.vertexShader =
       "varying vec3 local;\n" +
       s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nlocal=position;");
     s.fragmentShader =
-      "varying vec3 local;\n" +
+      "varying vec3 local;uniform float uExposed;\n" +
       s.fragmentShader.replace(
         "#include <opaque_fragment>",
         `
@@ -43,25 +44,24 @@ export function crystalMaker(k: Kit) {
     float sheen=pow(max(0.,dot(normal,normalize(vec3(-.58,.45,.91)))),12.);
     float flash=pow(max(.0,1.-abs(local.y+local.x*.58-local.z*.43-.28)),14.);
     float path=dot(local,local);
-    #ifdef EXPOSED
     vec3 daylight=outgoingLight;
-    #endif
     outgoingLight=diffuseColor.rgb*(.493+.38*normal.y+.39*normal.z-.247*normal.x+.384*local.y+.137*bevel);
     outgoingLight+=vec3(1.,.991,.927)*(.027+.135*sheen+.123*flash+.407*bevel+.136*exp(-13.*(path-.25)));
-    #ifdef EXPOSED
-    outgoingLight=mix(outgoingLight,daylight,.31)+.08*diffuseColor.rgb;
-    #endif
+    if(uExposed>.5){
+      outgoingLight=mix(outgoingLight,daylight,.31)+.08*diffuseColor.rgb;
+    }
     #include <opaque_fragment>`,
       );
   };
+  const core = new T.MeshLambertMaterial();
+  core.customProgramCacheKey = () => "crystal-core-v1";
+  core.onBeforeCompile = compileCore(0);
   // On the dry trays the broad cut faces also pick up direct light and shade.
   const cut = new RoundedBoxGeometry(1, 1, 1, 1, 0.114);
   cut.computeVertexNormals();
   const exposed = new T.MeshLambertMaterial();
-  exposed.onBeforeCompile = (s, renderer) => {
-    core.onBeforeCompile(s, renderer);
-    s.fragmentShader = `#define EXPOSED\n${s.fragmentShader}`;
-  };
+  exposed.customProgramCacheKey = () => "crystal-core-v1";
+  exposed.onBeforeCompile = compileCore(1);
   // Depth-free (`k.effects` -> `k.air`, `depthWrite: false`) dual gold shared-prefix rings:
   // hidden at rest (0.0px Porcelain/Basalt FBO depth impact) and blooming whenever `pageRefs(study, id) >= 2`.
   const sharedRingMat = new T.MeshBasicMaterial({
@@ -72,6 +72,32 @@ export function crystalMaker(k: Kit) {
     depthTest: true,
   });
   k.effects.add(sharedRingMat);
+  // Compute Act 5 poolState at most ONCE per frame across all 16 sockets (0 per-frame Uint8Array allocs).
+  const poolScratch = new Uint8Array(16);
+  let cachedStudy: Study | undefined;
+  let cachedPhase = -1;
+  let cachedProgress = -1;
+  let cachedBranchSide = -1;
+  let cachedBranchToken = -1;
+  const getPool = (study: Study) => {
+    const side = study.branch?.side ?? -1;
+    const token = study.branch?.token ?? -1;
+    if (
+      study !== cachedStudy ||
+      study.phase !== cachedPhase ||
+      study.progress !== cachedProgress ||
+      side !== cachedBranchSide ||
+      token !== cachedBranchToken
+    ) {
+      fillPoolState(study, poolScratch);
+      cachedStudy = study;
+      cachedPhase = study.phase;
+      cachedProgress = study.progress;
+      cachedBranchSide = side;
+      cachedBranchToken = token;
+    }
+    return poolScratch;
+  };
   return (x: number, y: number, z: number, tone: keyof typeof hues, size: number, parent?: T.Object3D) => {
     const p = k.pivot(x, y, z, parent);
     p.rotation.y = 0.691;
@@ -90,12 +116,14 @@ export function crystalMaker(k: Kit) {
         dualHalo.scale.setScalar(0.0001);
         k.add(k.ring, sharedRingMat, 0xffd257, 0, 0, 0, 0.62, 0.62, 0.85, -Math.PI / 2, 0, 0, dualHalo);
         k.add(k.ring, sharedRingMat, 0xfff1a8, 0, 0.055, 0, 0.78, 0.78, 0.75, -Math.PI / 2, 0, 0, dualHalo);
-        k.motion.push(({ state, study, reduced }) => {
-          const refs = study?.act === 5 ? pageRefs(study, blockId) : 1;
-          if (refs >= 2) {
-            const pulse = reduced ? 1 : 1 + 0.055 * Math.sin(state.time * 4.2 + socketIdx);
+        k.motion.push(({ state, study, reduced, propPatch, ambientTime }) => {
+          const refs = study?.act === 5 ? pageRefsFromPool(study, blockId, getPool(study)) : 1;
+          const patchLit = !study && Boolean(propPatch?.crystalsLit?.includes(blockId));
+          if (refs >= 2 || patchLit) {
+            const animT = ambientTime ?? state.time;
+            const pulse = reduced ? 1 : 1 + 0.055 * Math.sin(animT * 4.2 + socketIdx);
             dualHalo.position.set(x, p.position.y + 0.24, z);
-            dualHalo.rotation.y = reduced ? 0 : state.time * 1.35;
+            dualHalo.rotation.y = reduced ? 0 : animT * 1.35;
             dualHalo.scale.setScalar(pulse);
           } else {
             dualHalo.scale.setScalar(0.0001);

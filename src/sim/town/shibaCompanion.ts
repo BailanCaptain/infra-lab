@@ -120,7 +120,7 @@ function samplePatrolLoop(distanceM: number): { x: number; z: number; facing: Sh
   return { x: SHIBA_GREET_COORD.x, z: SHIBA_GREET_COORD.z, facing: "left" };
 }
 
-interface ShibaClockCache {
+export interface ShibaClockCache {
   t: number;
   heroX: number | undefined;
   heroZ: number | undefined;
@@ -128,10 +128,19 @@ interface ShibaClockCache {
   frame: ShibaCompanionFrame;
 }
 
-let clockCache: ShibaClockCache | null = null;
+export interface ShibaClockHandle {
+  cache: ShibaClockCache | null;
+}
 
-export function resetShibaCompanionClock(): void {
-  clockCache = null;
+/** Creates an isolated per-stage clock handle (dual-viewport C comparison & remount safe). */
+export function createShibaClock(): ShibaClockHandle {
+  return { cache: null };
+}
+
+const defaultClock: ShibaClockHandle = createShibaClock();
+
+export function resetShibaCompanionClock(clock: ShibaClockHandle = defaultClock): void {
+  clock.cache = null;
 }
 
 function evalPatrolClock(virtualT: number): {
@@ -165,22 +174,29 @@ function evalPatrolClock(virtualT: number): {
 /**
  * Pure deterministic 4-beat Shiba Inu simulation (`ZERO` `night`/`dusk` dependency -> `0.0px` day/night depth lock).
  * Pauses patrol arc-length smoothly in-place while hero is within `2.8m` and resumes without position jumps on exit.
+ * Pass an explicit `clock` handle per stage so dual-viewport comparisons and remounts never share mutable state.
  */
-export function evaluateShibaCompanion(timeSec: number, heroX?: number, heroZ?: number): ShibaCompanionFrame {
+export function evaluateShibaCompanion(
+  timeSec: number,
+  heroX?: number,
+  heroZ?: number,
+  clock: ShibaClockHandle = defaultClock,
+): ShibaCompanionFrame {
   const t = Math.max(0, timeSec);
-  if (clockCache && clockCache.t === t && clockCache.heroX === heroX && clockCache.heroZ === heroZ) {
-    return clockCache.frame;
+  const prev = clock.cache;
+  if (prev && prev.t === t && prev.heroX === heroX && prev.heroZ === heroZ) {
+    return prev.frame;
   }
 
   const blinkLocal = (t + 1.91) % 4.3;
   const blinkClosed = blinkLocal < 0.13;
   const breathStep: 0 | 1 = Math.sin(((t + 0.83) / 3.4) * Math.PI * 2) > 0.35 ? 1 : 0;
 
-  const dt = clockCache ? t - clockCache.t : Number.NaN;
-  const isContinuousStep = clockCache !== null && t > 0 && dt >= 0 && dt <= 0.25;
+  const dt = prev ? t - prev.t : Number.NaN;
+  const isContinuousStep = prev !== null && t > 0 && dt >= 0 && dt <= 0.25;
 
   // Check proximity against current patrol spot (when stepping continuously) or SHIBA_GREET_COORD (on cold jump).
-  const refPos = isContinuousStep ? evalPatrolClock(clockCache!.virtualT).sampled : SHIBA_GREET_COORD;
+  const refPos = isContinuousStep ? evalPatrolClock(prev.virtualT).sampled : SHIBA_GREET_COORD;
   const heroDist =
     heroX !== undefined && heroZ !== undefined
       ? Math.min(
@@ -190,7 +206,7 @@ export function evaluateShibaCompanion(timeSec: number, heroX?: number, heroZ?: 
       : Infinity;
   const heroNear = heroDist < SHIBA_HERO_GREET_RADIUS_M;
 
-  const virtualT = isContinuousStep ? clockCache!.virtualT + (heroNear ? 0 : dt) : heroNear ? 0 : t;
+  const virtualT = isContinuousStep ? prev.virtualT + (heroNear ? 0 : dt) : heroNear ? 0 : t;
   const { behavior: patrolBehavior, localT, cumulativeDistanceM, sampled } = evalPatrolClock(virtualT);
 
   let frame: ShibaCompanionFrame;
@@ -254,6 +270,6 @@ export function evaluateShibaCompanion(timeSec: number, heroX?: number, heroZ?: 
     };
   }
 
-  clockCache = { t, heroX, heroZ, virtualT, frame };
+  clock.cache = { t, heroX, heroZ, virtualT, frame };
   return frame;
 }

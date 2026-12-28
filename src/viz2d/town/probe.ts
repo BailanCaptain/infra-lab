@@ -235,14 +235,22 @@ export const experts = splitterPorts
 export const mills = millRows.map((z) =>
   projectAt(foundry.x + mill.x, benchHeight(foundry) + mill.y, foundry.z + z + mill.z),
 );
-export function inspect(p: Point, time: number, study?: Study, walkers?: readonly Point[]): Probe | null {
+export function inspect(
+  p: Point,
+  time: number,
+  study?: Study,
+  walkers?: readonly Point[],
+  skipAttendants = false,
+): Probe | null {
   const x = east(p),
     y = south(p);
   const close = (target: Point, dx: number, dy: number) =>
     Math.abs(x - east(target)) < dx && Math.abs(y - south(target)) < dy;
   for (const l of landmarks) if (l.markerKind === "archive_board" && close(l.position, l.dx, l.dy)) return l;
-  const host = hostAt(p, walkers);
-  if (host) return host;
+  if (!skipAttendants) {
+    const host = hostAt(p, walkers);
+    if (host) return host;
+  }
   if (Math.abs(x - router.x) < 1.55) {
     const index = experts.findIndex((q) => close(q, 0.235, 0.255));
     if (index >= 0) return { kind: "expert", chapter: 10, index, position: experts[index]! };

@@ -24,6 +24,15 @@ export interface PaperdollBuildInput {
   readonly recipe: NpcIdleRecipeId;
 }
 
+export interface PaperdollPixelsResult {
+  readonly pixels: Uint8Array;
+  readonly stripW: number;
+  readonly cellW: number;
+  readonly cellH: number;
+  readonly widthMetres: number;
+  readonly heightMetres: number;
+}
+
 export interface PaperdollStripResult {
   readonly texture: T.DataTexture;
   readonly cellW: number;
@@ -181,26 +190,54 @@ const WAVE_HAND_STAMP: PixelStamp = {
   palette: { O: INK, "0": INK, S: [238, 190, 154] },
 };
 
-let sharedCanvas: HTMLCanvasElement | null = null;
+interface SheetPixelCache {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+}
+
+const sourceSheetCache = new WeakMap<HTMLImageElement | HTMLCanvasElement, SheetPixelCache>();
+
+function getSheetPixels(source: HTMLImageElement | HTMLCanvasElement): SheetPixelCache | null {
+  const cached = sourceSheetCache.get(source);
+  if (cached) return cached;
+  const sw = source.width;
+  const sh = source.height;
+  if (!(sw > 0 && sh > 0) || typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  canvas.width = 0;
+  canvas.height = 0;
+  const entry: SheetPixelCache = { data, width: sw, height: sh };
+  sourceSheetCache.set(source, entry);
+  return entry;
+}
+
 function extractSourcePixels(
   source: HTMLImageElement | HTMLCanvasElement,
   rect: Rect,
 ): Uint8ClampedArray | null {
+  const sheet = getSheetPixels(source);
+  if (!sheet) return null;
   const [rx, ry, rw, rh] = rect;
-  if (!(source.width > 0 && source.height > 0) || typeof document === "undefined") return null;
-  if (!sharedCanvas) sharedCanvas = document.createElement("canvas");
-  if (sharedCanvas.width < rw || sharedCanvas.height < rh) {
-    sharedCanvas.width = Math.max(sharedCanvas.width, rw);
-    sharedCanvas.height = Math.max(sharedCanvas.height, rh);
+  const out = new Uint8ClampedArray(rw * rh * 4);
+  const srcStride = sheet.width * 4;
+  const dstStride = rw * 4;
+  for (let y = 0; y < rh; y++) {
+    const sy = ry + y;
+    if (sy < 0 || sy >= sheet.height) continue;
+    const srcOff = sy * srcStride + rx * 4;
+    out.set(sheet.data.subarray(srcOff, srcOff + dstStride), y * dstStride);
   }
-  const ctx = sharedCanvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, rw, rh);
-  ctx.drawImage(source, rx, ry, rw, rh, 0, 0, rw, rh);
-  return ctx.getImageData(0, 0, rw, rh).data;
+  return out;
 }
 
-export function buildNpcPaperdollStrip(input: PaperdollBuildInput): PaperdollStripResult {
+export function buildNpcPaperdollPixels(input: PaperdollBuildInput): PaperdollPixelsResult {
   const [, , rw, rh] = input.rect;
   const cellW = rw + PAD_X * 2;
   const cellH = rh + PAD_TOP;
@@ -210,11 +247,7 @@ export function buildNpcPaperdollStrip(input: PaperdollBuildInput): PaperdollStr
 
   const raw = extractSourcePixels(input.source, input.rect);
   if (!raw) {
-    const empty = new Uint8Array(stripW * cellH * 4);
-    const tex = new T.DataTexture(empty, stripW, cellH, T.RGBAFormat);
-    tex.colorSpace = T.SRGBColorSpace;
-    pixelFilter(tex);
-    return { texture: tex, cellW, cellH, widthMetres, heightMetres };
+    return { pixels: new Uint8Array(stripW * cellH * 4), stripW, cellW, cellH, widthMetres, heightMetres };
   }
 
   const base = new Uint8ClampedArray(cellW * cellH * 4);
@@ -386,10 +419,99 @@ export function buildNpcPaperdollStrip(input: PaperdollBuildInput): PaperdollStr
     }
   }
 
-  const texture = new T.DataTexture(out, stripW, cellH, T.RGBAFormat);
+  return { pixels: out, stripW, cellW, cellH, widthMetres, heightMetres };
+}
+
+export function buildNpcPaperdollStrip(input: PaperdollBuildInput): PaperdollStripResult {
+  const built = buildNpcPaperdollPixels(input);
+  const texture = new T.DataTexture(built.pixels, built.stripW, built.cellH, T.RGBAFormat);
   texture.colorSpace = T.SRGBColorSpace;
   pixelFilter(texture);
-  return { texture, cellW, cellH, widthMetres, heightMetres };
+  return {
+    texture,
+    cellW: built.cellW,
+    cellH: built.cellH,
+    widthMetres: built.widthMetres,
+    heightMetres: built.heightMetres,
+  };
+}
+
+export interface PackedStripRect {
+  /** Normalized atlas UV rect: [u0, v0, cellU, cellV] where frame f occupies u0 + f * cellU. */
+  readonly u0: number;
+  readonly v0: number;
+  readonly cellU: number;
+  readonly cellV: number;
+}
+
+export interface PackedPaperdollAtlas {
+  readonly texture: T.DataTexture;
+  readonly width: number;
+  readonly height: number;
+  readonly rects: readonly PackedStripRect[];
+}
+
+/**
+ * Shelf-packs multiple 4-frame bottom-up RGBA paperdoll strips into ONE shared DataTexture
+ * with a 1px transparent gutter between strips so instanced shaders never bleed neighbors.
+ */
+export function packPaperdollAtlas(
+  strips: readonly {
+    readonly pixels: Uint8Array;
+    readonly stripW: number;
+    readonly cellW: number;
+    readonly cellH: number;
+  }[],
+  maxWidth = 1024,
+): PackedPaperdollAtlas {
+  if (!strips.length) {
+    const tex = new T.DataTexture(new Uint8Array(4), 1, 1, T.RGBAFormat);
+    tex.colorSpace = T.SRGBColorSpace;
+    pixelFilter(tex);
+    return { texture: tex, width: 1, height: 1, rects: [] };
+  }
+  const placements: { ox: number; oy: number }[] = [];
+  let cursorX = 1;
+  let cursorY = 1;
+  let rowH = 0;
+  let atlasW = 2;
+
+  for (const s of strips) {
+    if (cursorX > 1 && cursorX + s.stripW + 1 > maxWidth) {
+      cursorX = 1;
+      cursorY += rowH + 1;
+      rowH = 0;
+    }
+    placements.push({ ox: cursorX, oy: cursorY });
+    cursorX += s.stripW + 1;
+    if (cursorX > atlasW) atlasW = cursorX;
+    if (s.cellH > rowH) rowH = s.cellH;
+  }
+  const atlasH = Math.max(2, cursorY + rowH + 1);
+  const data = new Uint8Array(atlasW * atlasH * 4);
+  const rects: PackedStripRect[] = [];
+
+  for (let i = 0; i < strips.length; i++) {
+    const s = strips[i]!;
+    const { ox, oy } = placements[i]!;
+    const rowBytes = s.stripW * 4;
+    for (let y = 0; y < s.cellH; y++) {
+      const srcOff = y * rowBytes;
+      const dstOff = ((oy + y) * atlasW + ox) * 4;
+      data.set(s.pixels.subarray(srcOff, srcOff + rowBytes), dstOff);
+    }
+    rects.push({
+      u0: ox / atlasW,
+      v0: oy / atlasH,
+      cellU: s.cellW / atlasW,
+      cellV: s.cellH / atlasH,
+    });
+  }
+
+  const texture = new T.DataTexture(data, atlasW, atlasH, T.RGBAFormat);
+  texture.colorSpace = T.SRGBColorSpace;
+  pixelFilter(texture);
+  return { texture, width: atlasW, height: atlasH, rects };
 }
 
 export function evaluateNpcStripFrame(input: {

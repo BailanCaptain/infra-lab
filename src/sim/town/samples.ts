@@ -35,7 +35,7 @@ export function latency({ wait, input, hit }: Inputs["request"]) {
     ttft,
     baseline,
     saved: cold - prefill,
-    reduction: (100 * (cold - prefill)) / baseline,
+    reduction: baseline > 0 ? (100 * (cold - prefill)) / baseline : 0,
   };
 }
 
@@ -127,18 +127,22 @@ export function concurrencyAt(rows: readonly { sent: number; start: number; end:
 }
 
 export function measure({ limit, rate, input, output, closed }: Inputs["benchmark"]) {
+  const safeLimit = Math.max(1, Math.trunc(limit));
+  const safeRate = Math.max(0, rate);
+  const safeInput = Math.max(0, input);
+  const safeOutput = Math.max(1, Math.trunc(output));
   const seconds = WINDOW_MS / 1000;
-  const clients = new Array<number>(limit).fill(0);
+  const clients = new Array<number>(safeLimit).fill(0);
   const servers: [number, number] = [0, 0];
   const rows = [];
-  const intervals = Array.from({ length: output - 1 }, (_, j) => gaps[j % gaps.length]!);
-  const prefill = input * tokenMs;
-  const planned = rate * seconds;
+  const intervals = Array.from({ length: safeOutput - 1 }, (_, j) => gaps[j % gaps.length]!);
+  const prefill = safeInput * tokenMs;
+  const planned = Math.floor(safeRate * seconds);
   // Both modes submit the same finite batch. Replay the burst pattern at
   // the requested rate. A full client window delays actual transmission.
   for (let i = 0; i < planned; i++) {
     const target = Math.floor(i / arrivals.length) * WINDOW_MS + arrivals[i % arrivals.length]!;
-    const arrival = closed ? 0 : Math.round((target * arrivals.length) / planned);
+    const arrival = closed ? 0 : Math.round((target * arrivals.length) / Math.max(1, planned));
     const sent = Math.max(arrival, clients[0]!);
     const slot = servers[0] <= servers[1] ? 0 : 1;
     const start = Math.max(sent, servers[slot]);
@@ -149,7 +153,7 @@ export function measure({ limit, rate, input, output, closed }: Inputs["benchmar
     clients[0] = servers[slot] = end;
     clients.sort((a, b) => a - b);
     rows.push({
-      id: String.fromCharCode(65 + i),
+      id: i < 26 ? String.fromCharCode(65 + i) : `R${i + 1}`,
       slot,
       sent,
       start,
@@ -160,7 +164,7 @@ export function measure({ limit, rate, input, output, closed }: Inputs["benchmar
       prefill,
       gaps: intervals,
       ttft: first - sent,
-      tpot: (end - first) / (output - 1),
+      tpot: safeOutput > 1 ? (end - first) / (safeOutput - 1) : 0,
       e2e: end - sent,
     });
   }
@@ -170,15 +174,15 @@ export function measure({ limit, rate, input, output, closed }: Inputs["benchmar
   const met = sorted.filter((r) => r.ttft <= SLO_MS);
   const rank = (p: number) => sorted[Math.ceil(p * sorted.length) - 1]?.ttft ?? null;
   const area = sent.reduce((sum, r) => sum + Math.min(WINDOW_MS, r.end) - r.sent, 0);
-  const peak = Math.max(...sent.map((r) => concurrencyAt(sent, r.sent).inflight));
+  const peak = sent.length > 0 ? Math.max(...sent.map((r) => concurrencyAt(sent, r.sent).inflight)) : 0;
   const at500 = concurrencyAt(sent, 500);
   const qps = done.length / seconds;
   return {
     closed,
-    limit,
-    rate,
-    input,
-    output,
+    limit: safeLimit,
+    rate: safeRate,
+    input: safeInput,
+    output: safeOutput,
     rows,
     sent,
     done,
@@ -192,8 +196,8 @@ export function measure({ limit, rate, input, output, closed }: Inputs["benchmar
     seconds,
     issued: sent.length / seconds,
     qps,
-    outputRate: qps * output,
-    totalRate: qps * (input + output),
+    outputRate: qps * safeOutput,
+    totalRate: qps * (safeInput + safeOutput),
     goodput: met.length / seconds,
   };
 }
