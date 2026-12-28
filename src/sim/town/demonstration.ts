@@ -125,14 +125,18 @@ export function referenceCount(s: Study) {
   if (s.act === 5 && s.phase >= 3 && !s.branch) return 2;
   return s.progress >= 0.5 ? 2 : 1;
 }
-export function pageRefs(s: Study | undefined, id: number) {
+export function pageRefsFromPool(s: Study | undefined, id: number, pool: Uint8Array) {
   if (!s || s.act !== 5) return 1;
-  if (!poolState(s)[id]) return 0;
+  if (!pool[id]) return 0;
   if (id === 1 || id === 4) {
     if (s.phase === 1 || s.branch?.test === "prefix") return referenceCount(s);
     if (s.phase >= 3 && !s.branch) return 2;
   }
   return 1;
+}
+export function pageRefs(s: Study | undefined, id: number) {
+  if (!s || s.act !== 5) return 1;
+  return pageRefsFromPool(s, id, poolState(s));
 }
 // One iteration boundary releases B. D enters on the next admission
 // check, after the block and token budgets have both been re-evaluated.
@@ -140,11 +144,8 @@ export const turnover = { exit: 0.37, admit: 0.61 };
 export function turnoverAt(p: number) {
   return p < turnover.exit ? "B" : p < turnover.admit ? "free" : "D";
 }
-export function iterationTime(_s: Study): number | undefined {
-  return undefined;
-}
-export function poolState(s: Study) {
-  const cells = new Uint8Array(16);
+export function fillPoolState(s: Study, cells: Uint8Array): Uint8Array {
+  cells.fill(0);
   const p = s.progress;
   if (s.branch?.test === "paging") {
     for (const id of fragments) cells[id] = 1;
@@ -184,11 +185,12 @@ export function poolState(s: Study) {
   }
   return cells;
 }
+export function poolState(s: Study) {
+  return fillPoolState(s, new Uint8Array(16));
+}
 
 export function mechanismTime(s: Study) {
   const p = s.progress;
-  const iteration = iterationTime(s);
-  if (iteration !== undefined) return iteration * 0.48;
   if (s.act === 5) {
     // The pair meets the stamp once at p=.5. One cycle lasts four seconds.
     if (s.phase === 1) return 4 * (p + 0.31);

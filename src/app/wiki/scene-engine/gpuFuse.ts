@@ -77,13 +77,25 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
   if (cachedProbeTier) return cachedProbeTier;
   if (typeof document === "undefined") return "L0";
 
+  let probeCanvas: HTMLCanvasElement | null = null;
+  let hwGl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+  let anyGl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
+  const releaseContext = (gl: WebGLRenderingContext | WebGL2RenderingContext | null) => {
+    if (!gl) return;
+    try {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      // Ignore context loss errors in restricted or stubbed environments.
+    }
+  };
+
   try {
-    const probeCanvas = document.createElement("canvas");
-    const hwGl =
+    probeCanvas = document.createElement("canvas");
+    hwGl =
       probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) ??
       probeCanvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
     if (!hwGl) {
-      const anyGl = probeCanvas.getContext("webgl2") ?? probeCanvas.getContext("webgl");
+      anyGl = probeCanvas.getContext("webgl2") ?? probeCanvas.getContext("webgl");
       if (!anyGl) {
         persistGpuTier("L3");
         return "L3";
@@ -100,6 +112,13 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
     return "L0";
   } catch {
     return "L2";
+  } finally {
+    releaseContext(hwGl);
+    if (anyGl && anyGl !== hwGl) releaseContext(anyGl);
+    if (probeCanvas) {
+      probeCanvas.width = 0;
+      probeCanvas.height = 0;
+    }
   }
 }
 

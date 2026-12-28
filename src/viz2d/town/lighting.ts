@@ -179,16 +179,6 @@ const cliffColor = `
  vec3 lichen=mix(tips,moss*vec3(1.75,1.58,.72),.26);
  diffuseColor.rgb*=mix(slate*mix(vec3(1.04,.95,.82),vec3(.98,1.026,1.042),dusk),lichen,cap*.946);
 `;
-const bedColor = `
- vec2 p=cellCentre(vTown.xz);
- vec2 q=vMapUv,other=vec2(q.y,-q.x)+38.;
- float w=smoothstep(.115,.388,sin(p.x*2.92+.86*cos(p.y*3.))+cos(p.y*2.32+.66*sin(p.x)));
- vec3 pebbles=mix(tileAt(map,q).rgb,tileAt(map,other).rgb,w);
- vec4 alt=tileAt(normalMap,other);
- alt.xy=vec2(1.-alt.y,alt.x);
- vec4 relief=mix(tileAt(normalMap,q),alt,w);
- diffuseColor.rgb*=pebbles*vec3(.888,.987,1.091);
-`;
 export const wind = `
 vec3 world=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
 float bend=uv.y*uv.y;
@@ -300,6 +290,7 @@ export type Kind =
 export function uniforms() {
   return {
     t: { value: 0 },
+    stampT: { value: 0 },
     dusk: { value: 0 },
     lotusRefs: { value: 2 },
     cells: { value: new Float32Array(16).fill(1) },
@@ -308,6 +299,46 @@ export function uniforms() {
   };
 }
 export type Sun = ReturnType<typeof uniforms>;
+/**
+ * Deduplicate GLSL program cache keys across solid/leaf/plain paints using
+ * uniform-driven variants so identical GLSL programs are compiled once (31 -> 11).
+ */
+export function paintProgramKey(kind: Kind): string {
+  switch (kind) {
+    case "slate":
+    case "stone":
+    case "copperTile":
+    case "brassPlate":
+    case "harborSlate":
+    case "warmSandTrail":
+    case "forestMoss":
+    case "glassLattice":
+    case "cedar":
+    case "trim":
+    case "wetWood":
+    case "cliffRock":
+      return "solid-box";
+    case "flagstone":
+    case "turf":
+    case "pebble":
+      return "solid-xz";
+    case "fern":
+    case "grass":
+    case "lily":
+    case "petal":
+    case "oak":
+    case "lime":
+    case "bush":
+    case "flower":
+    case "cherry":
+      return "leaf-all";
+    case "plain":
+    case "sluice":
+      return "plain-base";
+    default:
+      return kind;
+  }
+}
 export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun) {
   const texture =
     kind === "sluice"
@@ -364,6 +395,19 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
   // Tile UVs below are continuous logical texels. Never differentiate a
   // wrapped coordinate or a snapped coordinate when constructing the TBN.
   const worldXZ = ground || kind === "turf" || cliff || kind === "pebble" || kind === "flagstone";
+  const programKey = paintProgramKey(kind);
+  const solidBox = programKey === "solid-box";
+  const solidXz = programKey === "solid-xz";
+  const leafAll = programKey === "leaf-all";
+  const plainBase = programKey === "plain-base";
+  const leafMode =
+    kind === "oak" || kind === "lime" || kind === "bush"
+      ? 1
+      : kind === "flower"
+        ? 2
+        : kind === "cherry"
+          ? 3
+          : 0;
   const grid = metal
     ? `metalGrid=position*dims*density+vec3(15.,21.,42.);
      metalAxis=normal/max(dims,vec3(1.e-5));metalAxis=normalize(metalAxis);`
@@ -373,8 +417,8 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
         ? "vMapUv=uv*vec2(3.141593*dims.x,dims.y)*density;"
         : `
     vec2 rect=abs(normal.y)>.58?dims.xz:(abs(normal.x)>.58?dims.zy:dims.xy);
-    vec2 shift=${kind === "wetWood" ? "vec2(.37,.24)" : "fract(instanceMatrix[3].xz*vec2(1.25,3.151))"};
-    vec2 origin=${texture === "cedar" ? "vec2(floor(shift.x*64.),2.+16.*floor(shift.y*8.))" : "floor(shift*127.)"};
+    vec2 shift=uWetWood>.5?vec2(.37,.24):fract(instanceMatrix[3].xz*vec2(1.25,3.151));
+    vec2 origin=uCedarUv>.5?vec2(floor(shift.x*64.),2.+16.*floor(shift.y*8.)):floor(shift*127.);
     vMapUv=uv*rect*density+origin;`;
   const mapFragment = metal
     ? turnedBrass
@@ -384,8 +428,21 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
         ? kind === "upland"
           ? uplandColor
           : groundColor
-        : kind === "pebble"
-          ? bedColor
+        : solidXz
+          ? `vec4 relief;
+ if(uPebble>.5){
+  vec2 p=cellCentre(vTown.xz);
+  vec2 q=vMapUv,other=vec2(q.y,-q.x)+38.;
+  float w=smoothstep(.115,.388,sin(p.x*2.92+.86*cos(p.y*3.))+cos(p.y*2.32+.66*sin(p.x)));
+  vec3 pebbles=mix(tileAt(map,q).rgb,tileAt(map,other).rgb,w);
+  vec4 alt=tileAt(normalMap,other);
+  alt.xy=vec2(1.-alt.y,alt.x);
+  relief=mix(tileAt(normalMap,q),alt,w);
+  diffuseColor.rgb*=pebbles*vec3(.888,.987,1.091);
+ }else{
+  diffuseColor*=tileAt(map,vMapUv);
+  relief=tileAt(normalMap,vMapUv);
+ }`
           : solid
             ? "diffuseColor*=tileAt(map,vMapUv); vec4 relief=tileAt(normalMap,vMapUv);"
             : leaf
@@ -393,9 +450,23 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
               : plain
                 ? ""
                 : "diffuseColor*=tileAt(map,vMapUv);";
-  m.customProgramCacheKey = () => kind;
+  m.customProgramCacheKey = () => programKey;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, env);
+    if (solidBox) {
+      s.uniforms.uInk = { value: ink ? 1 : 0 };
+      s.uniforms.uCedarUv = { value: texture === "cedar" ? 1 : 0 };
+      s.uniforms.uCedarGlow = { value: kind === "cedar" || kind === "trim" ? 1 : 0 };
+      s.uniforms.uWetWood = { value: kind === "wetWood" ? 1 : 0 };
+    } else if (solidXz) {
+      s.uniforms.uInk = { value: ink ? 1 : 0 };
+      s.uniforms.uTurf = { value: kind === "turf" ? 1 : 0 };
+      s.uniforms.uPebble = { value: kind === "pebble" ? 1 : 0 };
+    } else if (leafAll) {
+      s.uniforms.uLeafMode = { value: leafMode };
+    } else if (plainBase) {
+      s.uniforms.uSluice = { value: kind === "sluice" ? 1 : 0 };
+    }
     if (ground || cliff) {
       s.uniforms.mossMap = { value: art.get("forestMoss") };
       s.uniforms.mossRelief = { value: art.get("forestMoss", true) };
@@ -412,6 +483,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
     }
     s.vertexShader =
       (metal ? metalVaryings : "") +
+      (solidBox ? "uniform float uCedarUv,uWetWood;" : "") +
       (kind === "upland" ? "attribute vec3 paving;varying vec3 apron;" : "") +
       (leaf ? "varying vec2 leafGrid;" : "") +
       "uniform float t;varying vec3 vTown;varying float blade,bank;\n" +
@@ -436,6 +508,10 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
       );
     s.fragmentShader =
       (metal ? metalVaryings : "") +
+      (solidBox ? "uniform float uInk,uCedarGlow,uWetWood;" : "") +
+      (solidXz ? "uniform float uInk,uTurf,uPebble;" : "") +
+      (leafAll ? "uniform float uLeafMode;" : "") +
+      (plainBase ? "uniform float uSluice;" : "") +
       (kind === "upland" ? "uniform sampler2D copper,copperN,quay,quayN;varying vec3 apron;" : "") +
       aaTexel +
       (leaf ? leafSampling : "") +
@@ -475,59 +551,57 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
          : ""
 }
      ${
-       kind === "cedar" || kind === "trim"
-         ? `// Warm golden-hour honey-amber bounce in timber board grooves (balanced red channel).
+       solidBox
+         ? `if(uCedarGlow>.5){
      vec3 bounce=diffuseColor.rgb*vec3(.13,.11,.07);
-     outgoingLight=mix(outgoingLight,outgoingLight*vec3(.96,.90,.78)+bounce,1.-dusk);`
+     outgoingLight=mix(outgoingLight,outgoingLight*vec3(.96,.90,.78)+bounce,1.-dusk);
+     }
+     if(uWetWood>.5){
+     outgoingLight*=.48+.52*smoothstep(-.028,.47+.43*smoothstep(-2.71,-1.67,vTown.z),vTown.y);
+     }`
          : ""
 }
      ${metal ? metalGlint : ""}
-     ${kind === "wetWood" ? "outgoingLight*=.48+.52*smoothstep(-.028,.47+.43*smoothstep(-2.71,-1.67,vTown.z),vTown.y);" : ""}
      ${
-       kind === "cherry"
-         ? `
-      // Scattered skylight fills occluded petals. Keep the painted branch
-      // colour in the dark strokes and a softly rolled-off rose-ivory highlight.
+       leafAll
+         ? `if(uLeafMode>2.5){
       vec3 petal=diffuseColor.rgb;
       float paper=smoothstep(.035,.355,petal.g+.065*blade);
       vec3 bounced=mix(vec3(.36,.19,.16),vec3(1.,.91,.86),paper);
       vec3 lit=mix(petal*vec3(1.04,.94,.91),bounced,.14+.29*paper);
       vec3 silk=lit*(.82+.09*blade)+min(outgoingLight,vec3(1.04))*.221;
-      outgoingLight=mix(silk,outgoingLight*.611+lit*vec3(.145,.172,.18),dusk);`
-         : ""
-}
-     ${kind === "flower" ? `outgoingLight+=vec3(.241,.239,.208)*smoothstep(.12,.48,diffuseColor.g)*smoothstep(.083,.39,diffuseColor.r)*(1.-dusk*.89);` : ""}
-     ${
-       kind === "oak" || kind === "lime" || kind === "bush"
-         ? `
+      outgoingLight=mix(silk,outgoingLight*.611+lit*vec3(.145,.172,.18),dusk);
+     }else if(uLeafMode>1.5){
+      outgoingLight+=vec3(.241,.239,.208)*smoothstep(.12,.48,diffuseColor.g)*smoothstep(.083,.39,diffuseColor.r)*(1.-dusk*.89);
+     }else if(uLeafMode>.5){
       float crownT=smoothstep(1.45,5.0,vTown.y);
-      outgoingLight*=mix(mix(vec3(.54,.55,.39),vec3(1.18,1.02,.68),crownT),mix(vec3(.625,.794,1.001),vec3(.913,.965,1.009),crownT),dusk);`
+      outgoingLight*=mix(mix(vec3(.54,.55,.39),vec3(1.18,1.02,.68),crownT),mix(vec3(.625,.794,1.001),vec3(.913,.965,1.009),crownT),dusk);
+     }`
          : ""
 }
      ${ground ? "outgoingLight*=groundAO;" : ""}
      ${
-       kind === "turf"
-         ? `
-       // Patches of light through the leaves on the planted deck.
+       solidXz
+         ? `if(uTurf>.5){
        vec2 c=cellCentre(vTown.xz);
        float mottling=sin(c.x*4.83+c.y*2.43)+sin(c.y*4.3-c.x*1.58)+.39*cos(c.y*13.+c.x*11.3);
        float dapple=smoothstep(-.41,1.54,mottling+.62-3.*(diffuseColor.g-.25));
        outgoingLight*=mix(mix(vec3(1.1,1.08,.76),vec3(1.064,1.019,1.),dusk),mix(vec3(.65,.78,.5),vec3(.543,.739,.797),dusk),dapple);
-     `
+     }`
          : ""
 }
      ${
-       kind === "sluice"
-         ? `
+       plainBase
+         ? `if(uSluice>.5){
      vec2 cell=cellCentre(vTown.xz);
      float shine=fourSteps(lattice(cell*1.73)+.19*lattice(cell*2.81));
      float wave=fourSteps(.43+.41*sin(cell.y*19.+sin(cell.x*4.+t)*1.33+t*1.35));
      vec3 poolLight=vec3(.009,.167,.195)+vec3(.058,.19,.209)*shine+vec3(.062,.187,.178)*wave;
      outgoingLight=outgoingLight*.56+poolLight*(1.-.627*dusk);
-     `
+     }`
          : ""
 }
-     if(${kind === "pebble" ? "true" : "vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16."}){
+     if(${solidXz ? "uPebble>.5 || (vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16.)" : "vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16."}){
        outgoingLight*=vec3(.81,.97,.958)+vec3(.634,.939,.912)*fourSteps(lattice(cellCentre(vTown.xz)+floor(vTown.y*${TEXELS_PER_METRE}.)*(.653/${TEXELS_PER_METRE}.)));
      }
      if(vTown.y<.56 && vTown.x>1.5 && vTown.x<7.2 && vTown.z>-.9 && vTown.z<4.6)
@@ -535,13 +609,18 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
      if(vTown.y>.0) outgoingLight+=dusk*vec3(.008,.016,.032)*(.35+.65*max(normal.y,0.));
      #include <opaque_fragment>
      ${
-       ink
-         ? `
+       solidBox || solidXz
+         ? `if(uInk>.5){
+     vec2 bin=floor(clamp(normalize(vNormal).xy*7.+7.5,vec2(0.),vec2(14.)));
+     gl_FragColor.a=(1.+bin.x+bin.y*15.)/255.;
+     }`
+         : ink
+           ? `
      // The solid target has no coverage alpha. Reserve 255 for non-ink
      // surfaces and pack the front hemisphere into 15 x 15 normal bins.
      vec2 bin=floor(clamp(normalize(vNormal).xy*7.+7.5,vec2(0.),vec2(14.)));
      gl_FragColor.a=(1.+bin.x+bin.y*15.)/255.;`
-         : ""
+           : ""
 }
    `,
         );

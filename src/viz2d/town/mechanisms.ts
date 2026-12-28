@@ -1,12 +1,5 @@
 import { percentages, temperature } from "../../sim/town/chain";
-import {
-  blockAt,
-  fraction,
-  iterationTime,
-  addresses as physical,
-  type Study,
-  turnover,
-} from "../../sim/town/demonstration";
+import { blockAt, fraction, addresses as physical, type Study, turnover } from "../../sim/town/demonstration";
 import { craneAt, intervalMeter, milestoneMs } from "../../sim/town/equipment";
 import { candidates, logits, topP } from "../../sim/town/examples";
 import { type Plot, podium } from "../../sim/town/park";
@@ -169,8 +162,6 @@ export function boat(lane: number, slot: number, t: number, s?: Study) {
   return { z: -6.46 + phase * 2.62, cargo, phase, id: "", present: true };
 }
 export function lockClock(t: number, s?: Study) {
-  const step = s && iterationTime(s);
-  if (step !== undefined) return { tick: Math.floor(step), swing: 0.34 * Math.cos(Math.PI * step) };
   if (s?.act === 5 && s.phase === 2)
     return {
       tick: 2 + Number(s.progress >= turnover.exit) + Number(s.progress >= turnover.admit),

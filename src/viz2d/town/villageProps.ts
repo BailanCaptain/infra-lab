@@ -63,45 +63,23 @@ function pavilionProjSize(act: number): { projW: number; projH: number } {
 
 const BOOK_SPINE_TINTS = [0xd96846, 0x3b8f88, 0xe4b854, 0x5677b4, 0xc87f4a, 0x7b5698] as const;
 
-function addBookAlcove3D(
-  kit: Kit,
-  root: T.Object3D,
-  cx: number,
-  baseY: number,
-  cz: number,
-  spanW: number,
-  rows = 2,
-) {
-  kit.box(
-    "trim",
-    0x452d1c,
-    cx,
-    baseY + rows * 0.19,
-    cz - 0.04,
-    spanW + 0.12,
-    rows * 0.38 + 0.08,
-    0.16,
-    0,
-    0,
-    0,
-    root,
-  );
+function addBookAlcove3D(kit: Kit, cx: number, baseY: number, cz: number, spanW: number, rows = 2) {
+  kit.box("trim", 0x452d1c, cx, baseY + rows * 0.19, cz - 0.04, spanW + 0.12, rows * 0.38 + 0.08, 0.16);
   for (let r = 0; r < rows; r++) {
     const sy = baseY + 0.06 + r * 0.34;
-    kit.box("cedar", 0xc89e6c, cx, sy, cz + 0.02, spanW + 0.06, 0.045, 0.2, 0, 0, 0, root);
+    kit.box("cedar", 0xc89e6c, cx, sy, cz + 0.02, spanW + 0.06, 0.045, 0.2);
     const count = Math.max(4, Math.floor(spanW / 0.13));
     for (let i = 0; i < count; i++) {
       const bx = cx - spanW * 0.44 + (i / Math.max(1, count - 1)) * (spanW * 0.88);
       const bh = 0.2 + ((i + r) % 3) * 0.03;
       const tint = BOOK_SPINE_TINTS[(i + r * 2) % BOOK_SPINE_TINTS.length]!;
-      kit.box("plain", tint, bx, sy + 0.025 + bh * 0.5, cz + 0.03, 0.09, bh, 0.14, 0, 0, 0, root);
+      kit.box("plain", tint, bx, sy + 0.025 + bh * 0.5, cz + 0.03, 0.09, bh, 0.14);
     }
   }
 }
 
 function addWarmWindow3D(
   kit: Kit,
-  root: T.Object3D,
   cx: number,
   cy: number,
   cz: number,
@@ -109,16 +87,15 @@ function addWarmWindow3D(
   h: number,
   frameCol = 0x5e3c24,
 ) {
-  kit.box("trim", frameCol, cx, cy, cz, w + 0.1, h + 0.1, 0.08, 0, 0, 0, root);
-  kit.box(kit.glow, 0xffe29a, cx, cy, cz + 0.02, w, h, 0.05, 0, 0, 0, root);
-  kit.box("glassLattice", 0xfff3d1, cx, cy, cz + 0.048, w, h, 0.02, 0, 0, 0, root);
-  kit.box("trim", frameCol, cx, cy, cz + 0.056, 0.036, h + 0.04, 0.03, 0, 0, 0, root);
-  kit.box("trim", frameCol, cx, cy, cz + 0.056, w + 0.04, 0.036, 0.03, 0, 0, 0, root);
+  kit.box("trim", frameCol, cx, cy, cz, w + 0.1, h + 0.1, 0.08);
+  kit.box(kit.glow, 0xffe29a, cx, cy, cz + 0.02, w, h, 0.05);
+  kit.box("glassLattice", 0xfff3d1, cx, cy, cz + 0.048, w, h, 0.02);
+  kit.box("trim", frameCol, cx, cy, cz + 0.056, 0.036, h + 0.04, 0.03);
+  kit.box("trim", frameCol, cx, cy, cz + 0.056, w + 0.04, 0.036, 0.03);
 }
 
 function addGableRoof3D(
   kit: Kit,
-  root: T.Object3D,
   eaveY: number,
   width: number,
   depth: number,
@@ -142,9 +119,6 @@ function addGableRoof3D(
       0.13,
       slopeLen,
       s * pitch,
-      0,
-      0,
-      root,
     );
   }
   // Solid triangular gable infill steps so there is zero sky gap beneath roof slopes
@@ -159,159 +133,142 @@ function addGableRoof3D(
       width - 0.12,
       rise / 4 + 0.04,
       Math.max(0.24, depth * (1 - t * 0.88)),
-      0,
-      0,
-      0,
-      root,
     );
   }
-  kit.box("brass", ridgeCol, 0, eaveY + rise + 0.05, 0, width + 0.4, 0.11, 0.15, 0, 0, 0, root);
+  kit.box("brass", ridgeCol, 0, eaveY + rise + 0.05, 0, width + 0.4, 0.11, 0.15);
 }
 
 // G1–G4 True-3D HD-2D Guild Bookhouses (38 texels/m unified texel grid + real shadows)
-function buildBookhouseAct1to4(kit: Kit, root: T.Object3D, act: number) {
+function buildBookhouseAct1to4(kit: Kit, act: number) {
   if (act === 1) {
     // G1 · 北林原木活字书阁 (Alpine Cedar Log Loft)
-    kit.box("stone", 0xbdb7a5, 0, 0.19, 0, 3.46, 0.38, 2.38, 0, 0, 0, root);
-    kit.box("cedar", 0xd8a872, 0, 1.32, -0.06, 3.16, 1.88, 1.98, 0, 0, 0, root);
+    kit.box("stone", 0xbdb7a5, 0, 0.19, 0, 3.46, 0.38, 2.38);
+    kit.box("cedar", 0xd8a872, 0, 1.32, -0.06, 3.16, 1.88, 1.98);
     for (let row = 0; row < 5; row++) {
       const ly = 0.54 + row * 0.36;
       for (const sx of pair) {
-        kit.cyl("wetWood", 0x9b663d, sx * 1.66, ly, 0.86, 0.22, 0.32, 0.22, pi / 2, 0, 0, root);
-        kit.cyl("wetWood", 0x8a5832, sx * 1.66, ly, -0.96, 0.22, 0.32, 0.22, pi / 2, 0, 0, root);
+        kit.cyl("wetWood", 0x9b663d, sx * 1.66, ly, 0.86, 0.22, 0.32, 0.22, pi / 2);
+        kit.cyl("wetWood", 0x8a5832, sx * 1.66, ly, -0.96, 0.22, 0.32, 0.22, pi / 2);
       }
     }
     // Front reading porch + open library shelves + warm windows
-    kit.box("cedar", 0xe8c79b, 0, 0.4, 1.05, 2.6, 0.1, 0.58, 0, 0, 0, root);
+    kit.box("cedar", 0xe8c79b, 0, 0.4, 1.05, 2.6, 0.1, 0.58);
     for (const sx of pair) {
-      kit.box("trim", 0x6d4528, sx * 1.12, 1.28, 1.24, 0.16, 1.68, 0.16, 0, 0, 0, root);
-      addWarmWindow3D(kit, root, sx * 0.96, 1.34, 0.94, 0.62, 0.74);
+      kit.box("trim", 0x6d4528, sx * 1.12, 1.28, 1.24, 0.16, 1.68, 0.16);
+      addWarmWindow3D(kit, sx * 0.96, 1.34, 0.94, 0.62, 0.74);
     }
-    addBookAlcove3D(kit, root, 0, 0.52, 0.92, 0.96, 2);
-    addGableRoof3D(kit, root, 2.24, 3.44, 2.26, 1.48, "wetWood", 0x7b4c2e, 0x9b623b);
+    addBookAlcove3D(kit, 0, 0.52, 0.92, 0.96, 2);
+    addGableRoof3D(kit, 2.24, 3.44, 2.26, 1.48, "wetWood", 0x7b4c2e, 0x9b623b);
     // Front attic dormer & movable-type brass finial + stone chimney
-    kit.box("cedar", 0xdfb480, 0, 2.86, 0.74, 0.86, 0.66, 0.66, 0, 0, 0, root);
-    addWarmWindow3D(kit, root, 0, 2.86, 1.08, 0.44, 0.42);
-    kit.box("stone", 0x9c988a, -1.18, 3.25, -0.68, 0.48, 1.35, 0.48, 0, 0, 0, root);
-    kit.orb("brass", 0xf2c86b, 0, 3.9, 0, 0.22, 0.28, 0.22, 0, 0, 0, root);
+    kit.box("cedar", 0xdfb480, 0, 2.86, 0.74, 0.86, 0.66, 0.66);
+    addWarmWindow3D(kit, 0, 2.86, 1.08, 0.44, 0.42);
+    kit.box("stone", 0x9c988a, -1.18, 3.25, -0.68, 0.48, 1.35, 0.48);
+    kit.orb("brass", 0xf2c86b, 0, 3.9, 0, 0.22, 0.28, 0.22);
     return;
   }
   if (act === 2) {
     // G2 · 镜湖琉璃星盘书房 (Brass & Glass Astrolabe Conservatory)
-    kit.cyl("stone", 0xd8cfc2, 0, 0.22, 0, 3.48, 0.44, 2.48, 0, pi / 8, 0, root);
-    kit.cyl("stone", 0xeae1d3, 0, 1.24, 0, 3.12, 1.62, 2.22, 0, pi / 8, 0, root);
+    kit.cyl("stone", 0xd8cfc2, 0, 0.22, 0, 3.48, 0.44, 2.48, 0, pi / 8);
+    kit.cyl("stone", 0xeae1d3, 0, 1.24, 0, 3.12, 1.62, 2.22, 0, pi / 8);
     for (let i = 0; i < 6; i++) {
       const a = -pi * 0.38 + (i / 5) * (pi * 0.76);
-      kit.box(
-        "brass",
-        0xc89246,
-        Math.sin(a) * 1.54,
-        1.24,
-        Math.cos(a) * 1.08,
-        0.14,
-        1.66,
-        0.14,
-        0,
-        -a,
-        0,
-        root,
-      );
+      kit.box("brass", 0xc89246, Math.sin(a) * 1.54, 1.24, Math.cos(a) * 1.08, 0.14, 1.66, 0.14, 0, -a);
     }
     for (const sx of [-0.88, 0, 0.88]) {
-      addWarmWindow3D(kit, root, sx, 1.28, 1.08, 0.56, 0.92, 0x9e6f34);
+      addWarmWindow3D(kit, sx, 1.28, 1.08, 0.56, 0.92, 0x9e6f34);
     }
-    kit.cyl("brassPlate", 0xd6a052, 0, 2.1, 0, 3.28, 0.16, 2.34, 0, pi / 8, 0, root);
+    kit.cyl("brassPlate", 0xd6a052, 0, 2.1, 0, 3.28, 0.16, 2.34, 0, pi / 8);
     // Luminous crystal conservatory dome + brass meridian ribs + rooftop astrolabe rings
-    kit.orb(kit.glow, 0xcff7f5, 0, 2.32, 0, 2.36, 1.48, 1.72, 0, 0, 0, root);
-    kit.orb(kit.glass, 0xdafafa, 0, 2.36, 0, 2.76, 1.76, 1.98, 0, 0, 0, root);
+    kit.orb(kit.glow, 0xcff7f5, 0, 2.32, 0, 2.36, 1.48, 1.72);
+    kit.orb(kit.glass, 0xdafafa, 0, 2.36, 0, 2.76, 1.76, 1.98);
     for (let r = 0; r < 4; r++) {
-      kit.add(kit.ring, "brass", 0xe2b15e, 0, 2.36, 0, 2.78, 1.82, 0.95, 0, (r * pi) / 4, 0, root);
+      kit.add(kit.ring, "brass", 0xe2b15e, 0, 2.36, 0, 2.78, 1.82, 0.95, 0, (r * pi) / 4);
     }
-    kit.add(kit.ring, "brass", 0xf6cf78, 0, 3.68, 0, 0.68, 0.68, 0.7, 0.35, 0.4, 0, root);
-    kit.orb(kit.glow, 0xfff3b8, 0, 3.68, 0, 0.22, 0.22, 0.22, 0, 0, 0, root);
+    kit.add(kit.ring, "brass", 0xf6cf78, 0, 3.68, 0, 0.68, 0.68, 0.7, 0.35, 0.4);
+    kit.orb(kit.glow, 0xfff3b8, 0, 3.68, 0, 0.22, 0.22, 0.22);
     return;
   }
   if (act === 3) {
     // G3 · 浅滩翠竹茶香书斋 (Bamboo Tea & Scroll Pavilion)
-    kit.box("stone", 0xb8b5a6, 0, 0.16, 0, 3.76, 0.32, 2.38, 0, 0, 0, root);
-    kit.box("cedar", 0xeac99a, 0, 0.36, 0.12, 3.62, 0.1, 2.26, 0, 0, 0, root);
-    kit.box("cedar", 0xf5ebd6, 0, 1.24, -0.08, 3.04, 1.66, 1.68, 0, 0, 0, root);
+    kit.box("stone", 0xb8b5a6, 0, 0.16, 0, 3.76, 0.32, 2.38);
+    kit.box("cedar", 0xeac99a, 0, 0.36, 0.12, 3.62, 0.1, 2.26);
+    kit.box("cedar", 0xf5ebd6, 0, 1.24, -0.08, 3.04, 1.66, 1.68);
     // Emerald bamboo corner cluster columns + glowing shoji screens + tea-scroll counter
     for (const sx of pair) {
       for (const sz of pair) {
-        kit.cyl("cedar", 0x6f9e5c, sx * 1.64, 1.22, sz * 0.94, 0.16, 1.72, 0.16, 0, 0, 0, root);
-        kit.cyl("brass", 0xa8c67e, sx * 1.64, 1.05, sz * 0.94, 0.19, 0.04, 0.19, 0, 0, 0, root);
-        kit.cyl("brass", 0xa8c67e, sx * 1.64, 1.55, sz * 0.94, 0.19, 0.04, 0.19, 0, 0, 0, root);
+        kit.cyl("cedar", 0x6f9e5c, sx * 1.64, 1.22, sz * 0.94, 0.16, 1.72, 0.16);
+        kit.cyl("brass", 0xa8c67e, sx * 1.64, 1.05, sz * 0.94, 0.19, 0.04, 0.19);
+        kit.cyl("brass", 0xa8c67e, sx * 1.64, 1.55, sz * 0.94, 0.19, 0.04, 0.19);
       }
-      addWarmWindow3D(kit, root, sx * 0.92, 1.26, 0.78, 0.74, 0.94, 0x637e4c);
-      kit.cyl(kit.glow, 0xffd982, sx * 1.56, 1.88, 1.06, 0.2, 0.26, 0.2, 0, 0, 0, root);
+      addWarmWindow3D(kit, sx * 0.92, 1.26, 0.78, 0.74, 0.94, 0x637e4c);
+      kit.cyl(kit.glow, 0xffd982, sx * 1.56, 1.88, 1.06, 0.2, 0.26, 0.2);
     }
-    addBookAlcove3D(kit, root, 0, 0.5, 0.78, 0.88, 2);
+    addBookAlcove3D(kit, 0, 0.5, 0.78, 0.88, 2);
     // Two-tier sweeping cerulean-jade tile hip roof
-    kit.box("harborSlate", 0x567f7c, 0, 2.18, 0, 4.02, 0.22, 2.52, 0.06, 0, 0, root);
-    addGableRoof3D(kit, root, 2.28, 3.24, 1.92, 0.98, "harborSlate", 0x486e6c, 0x638f8b, 0xd9ad5b);
+    kit.box("harborSlate", 0x567f7c, 0, 2.18, 0, 4.02, 0.22, 2.52, 0.06);
+    addGableRoof3D(kit, 2.28, 3.24, 1.92, 0.98, "harborSlate", 0x486e6c, 0x638f8b, 0xd9ad5b);
     return;
   }
   // G4 · 上埠双钟书船亭 (Timber Book-Ark & Twin-Bell Barge Pavilion)
-  kit.box("wetWood", 0x7b4f32, 0, 0.22, 0, 3.92, 0.42, 2.12, 0, 0, 0, root);
-  kit.box("cedar", 0xe5be8c, 0, 0.48, 0, 4.12, 0.12, 2.26, 0, 0, 0, root);
-  kit.box("cedar", 0xd7a874, 0, 1.28, -0.1, 3.52, 1.48, 1.66, 0, 0, 0, root);
+  kit.box("wetWood", 0x7b4f32, 0, 0.22, 0, 3.92, 0.42, 2.12);
+  kit.box("cedar", 0xe5be8c, 0, 0.48, 0, 4.12, 0.12, 2.26);
+  kit.box("cedar", 0xd7a874, 0, 1.28, -0.1, 3.52, 1.48, 1.66);
   for (const sx of [-1.25, 1.25]) {
-    kit.cyl("brass", 0xd8a354, sx, 1.32, 0.75, 0.44, 0.08, 0.44, pi / 2, 0, 0, root);
-    kit.cyl(kit.glow, 0xffe4a0, sx, 1.32, 0.78, 0.3, 0.06, 0.3, pi / 2, 0, 0, root);
+    kit.cyl("brass", 0xd8a354, sx, 1.32, 0.75, 0.44, 0.08, 0.44, pi / 2);
+    kit.cyl(kit.glow, 0xffe4a0, sx, 1.32, 0.78, 0.3, 0.06, 0.3, pi / 2);
   }
-  addBookAlcove3D(kit, root, 0, 0.58, 0.74, 1.54, 2);
+  addBookAlcove3D(kit, 0, 0.58, 0.74, 1.54, 2);
   // Twin brass bells suspended under front ark beam + vaulted boat-canopy roof
   for (const sx of [-0.36, 0.36]) {
-    kit.cyl("brass", 0xf0c265, sx, 1.78, 1.04, 0.22, 0.26, 0.22, 0, 0, 0, root);
+    kit.cyl("brass", 0xf0c265, sx, 1.78, 1.04, 0.22, 0.26, 0.22);
   }
-  kit.cyl("wetWood", 0x8b5838, 0, 2.12, 0, 2.24, 4.18, 1.08, 0, 0, pi / 2, root);
-  kit.box("harborSlate", 0x5c788a, 0, 2.52, 0, 4.24, 0.14, 1.42, 0, 0, 0, root);
-  kit.box("brass", 0xdfb260, 0, 2.64, 0, 4.28, 0.09, 0.14, 0, 0, 0, root);
+  kit.cyl("wetWood", 0x8b5838, 0, 2.12, 0, 2.24, 4.18, 1.08, 0, 0, pi / 2);
+  kit.box("harborSlate", 0x5c788a, 0, 2.52, 0, 4.24, 0.14, 1.42);
+  kit.box("brass", 0xdfb260, 0, 2.64, 0, 4.28, 0.09, 0.14);
 }
 
 // G5–G8 True-3D HD-2D Guild Bookhouses (38 texels/m unified texel grid + real shadows)
-function buildBookhouseAct5to8(kit: Kit, root: T.Object3D, act: number) {
+function buildBookhouseAct5to8(kit: Kit, act: number) {
   if (act === 5) {
     // G5 · 西岸暖砖钟楼书屋 (Red-Brick Clocktower Library)
-    kit.box("stone", 0xc4beb0, 0, 0.2, 0, 3.58, 0.4, 2.38, 0, 0, 0, root);
-    kit.box("copperTile", 0xb85f43, 0, 1.32, -0.05, 3.26, 1.84, 2.02, 0, 0, 0, root);
+    kit.box("stone", 0xc4beb0, 0, 0.2, 0, 3.58, 0.4, 2.38);
+    kit.box("copperTile", 0xb85f43, 0, 1.32, -0.05, 3.26, 1.84, 2.02);
     // Cream stone corner quoins + front library windows & arched portal
     for (const sx of pair) {
       for (let q = 0; q < 4; q++) {
-        kit.box("stone", 0xe4dccb, sx * 1.61, 0.56 + q * 0.44, 0.94, 0.18, 0.24, 0.2, 0, 0, 0, root);
+        kit.box("stone", 0xe4dccb, sx * 1.61, 0.56 + q * 0.44, 0.94, 0.18, 0.24, 0.2);
       }
-      addWarmWindow3D(kit, root, sx * 0.98, 1.32, 0.98, 0.64, 0.86);
+      addWarmWindow3D(kit, sx * 0.98, 1.32, 0.98, 0.64, 0.86);
     }
-    addBookAlcove3D(kit, root, 0, 0.48, 0.95, 0.92, 2);
-    addGableRoof3D(kit, root, 2.24, 3.52, 2.24, 1.12, "harborSlate", 0x4b5f74, 0x627b94);
+    addBookAlcove3D(kit, 0, 0.48, 0.95, 0.92, 2);
+    addGableRoof3D(kit, 2.24, 3.52, 2.24, 1.12, "harborSlate", 0x4b5f74, 0x627b94);
     // Central rising brick Clocktower Belfry + luminous 3D clock dial & brass hands
-    kit.box("copperTile", 0xc2684b, 0, 3.16, 0.12, 1.18, 1.38, 1.08, 0, 0, 0, root);
-    kit.cyl("brass", 0xdfb05d, 0, 3.26, 0.68, 0.72, 0.08, 0.72, pi / 2, 0, 0, root);
-    kit.cyl(kit.glow, 0xfff6dc, 0, 3.26, 0.71, 0.58, 0.06, 0.58, pi / 2, 0, 0, root);
-    kit.box("trim", 0x2c1e14, 0.06, 3.33, 0.75, 0.04, 0.2, 0.03, 0, 0, -0.45, root);
-    kit.box("trim", 0x2c1e14, -0.07, 3.26, 0.75, 0.16, 0.04, 0.03, 0, 0, 0.15, root);
-    kit.cyl("harborSlate", 0x4d6278, 0, 4.18, 0.12, 0.92, 0.74, 0.92, 0, pi / 4, 0, root);
-    kit.orb("brass", 0xf5cd75, 0, 4.62, 0.12, 0.18, 0.24, 0.18, 0, 0, 0, root);
+    kit.box("copperTile", 0xc2684b, 0, 3.16, 0.12, 1.18, 1.38, 1.08);
+    kit.cyl("brass", 0xdfb05d, 0, 3.26, 0.68, 0.72, 0.08, 0.72, pi / 2);
+    kit.cyl(kit.glow, 0xfff6dc, 0, 3.26, 0.71, 0.58, 0.06, 0.58, pi / 2);
+    kit.box("trim", 0x2c1e14, 0.06, 3.33, 0.75, 0.04, 0.2, 0.03, 0, 0, -0.45);
+    kit.box("trim", 0x2c1e14, -0.07, 3.26, 0.75, 0.16, 0.04, 0.03, 0, 0, 0.15);
+    kit.cyl("harborSlate", 0x4d6278, 0, 4.18, 0.12, 0.92, 0.74, 0.92, 0, pi / 4);
+    kit.orb("brass", 0xf5cd75, 0, 4.62, 0.12, 0.18, 0.24, 0.18);
     return;
   }
   if (act === 6) {
     // G6 · 西湾铜轮齿轮档案馆 (Copper-Gear Foundry Archive)
-    kit.box("harborSlate", 0x7b868c, 0, 0.22, 0, 3.6, 0.44, 2.38, 0, 0, 0, root);
-    kit.box("copperTile", 0xa85d40, 0, 1.34, -0.04, 3.28, 1.82, 2.02, 0, 0, 0, root);
+    kit.box("harborSlate", 0x7b868c, 0, 0.22, 0, 3.6, 0.44, 2.38);
+    kit.box("copperTile", 0xa85d40, 0, 1.34, -0.04, 3.28, 1.82, 2.02);
     for (const sx of pair) {
-      kit.box("brassPlate", 0xc88d44, sx * 1.56, 1.34, 0.95, 0.22, 1.82, 0.2, 0, 0, 0, root);
-      addWarmWindow3D(kit, root, sx * 0.96, 1.36, 0.99, 0.6, 0.82, 0x784a2a);
+      kit.box("brassPlate", 0xc88d44, sx * 1.56, 1.34, 0.95, 0.22, 1.82, 0.2);
+      addWarmWindow3D(kit, sx * 0.96, 1.36, 0.99, 0.6, 0.82, 0x784a2a);
     }
-    addBookAlcove3D(kit, root, 0, 0.5, 0.96, 0.92, 2);
-    addGableRoof3D(kit, root, 2.24, 3.56, 2.26, 1.32, "copperTile", 0x3b6e66, 0x4d877d, 0xdf954e);
+    addBookAlcove3D(kit, 0, 0.5, 0.96, 0.92, 2);
+    addGableRoof3D(kit, 2.24, 3.56, 2.26, 1.32, "copperTile", 0x3b6e66, 0x4d877d, 0xdf954e);
     // Signature Twin Interlocking 3D Brass Cogwheels mounted on front gable pediment
     for (const [gx, gy, r, teeth] of [
       [-0.32, 2.86, 0.44, 8],
       [0.36, 2.68, 0.32, 6],
     ] as const) {
-      kit.add(kit.ring, "brass", 0xefb95c, gx, gy, 1.12, r * 2, r * 2, 0.9, 0, 0, 0, root);
-      kit.cyl("brassPlate", 0xc98a3c, gx, gy, 1.1, r * 0.9, 0.08, r * 0.9, pi / 2, 0, 0, root);
+      kit.add(kit.ring, "brass", 0xefb95c, gx, gy, 1.12, r * 2, r * 2, 0.9);
+      kit.cyl("brassPlate", 0xc98a3c, gx, gy, 1.1, r * 0.9, 0.08, r * 0.9, pi / 2);
       for (let t = 0; t < teeth; t++) {
         const a = (t * 2 * pi) / teeth;
         kit.box(
@@ -326,7 +283,6 @@ function buildBookhouseAct5to8(kit: Kit, root: T.Object3D, act: number) {
           0,
           0,
           a,
-          root,
         );
       }
     }
@@ -335,56 +291,43 @@ function buildBookhouseAct5to8(kit: Kit, root: T.Object3D, act: number) {
   if (act === 7) {
     // G7 · 环洲廊桥古籍阁 (Covered Canal-Bridge Library)
     for (const sx of [-1.26, 1.26]) {
-      kit.box("harborSlate", 0x8f9aa0, sx, 0.28, 0, 1.24, 0.56, 2.28, 0, 0, 0, root);
+      kit.box("harborSlate", 0x8f9aa0, sx, 0.28, 0, 1.24, 0.56, 2.28);
     }
     // Central arched water-gate lintel + cantilevered cedar bridge deck & balustrade
-    kit.box("stone", 0xb8b2a2, 0, 0.48, 0, 1.42, 0.2, 2.24, 0, 0, 0, root);
-    kit.box("cedar", 0xe6c18f, 0, 0.62, 0.08, 3.96, 0.12, 2.34, 0, 0, 0, root);
-    kit.box("cedar", 0xd8ab76, 0, 1.44, -0.08, 3.58, 1.54, 1.76, 0, 0, 0, root);
+    kit.box("stone", 0xb8b2a2, 0, 0.48, 0, 1.42, 0.2, 2.24);
+    kit.box("cedar", 0xe6c18f, 0, 0.62, 0.08, 3.96, 0.12, 2.34);
+    kit.box("cedar", 0xd8ab76, 0, 1.44, -0.08, 3.58, 1.54, 1.76);
     for (let i = -4; i <= 4; i++) {
-      kit.box("trim", 0x744b2e, i * 0.44, 0.84, 1.16, 0.08, 0.36, 0.08, 0, 0, 0, root);
+      kit.box("trim", 0x744b2e, i * 0.44, 0.84, 1.16, 0.08, 0.36, 0.08);
     }
-    kit.box("cedar", 0xcaa06d, 0, 1.02, 1.16, 3.86, 0.07, 0.1, 0, 0, 0, root);
+    kit.box("cedar", 0xcaa06d, 0, 1.02, 1.16, 3.86, 0.07, 0.1);
     for (const sx of [-1.14, 1.14]) {
-      addWarmWindow3D(kit, root, sx, 1.46, 0.82, 0.68, 0.8);
+      addWarmWindow3D(kit, sx, 1.46, 0.82, 0.68, 0.8);
     }
-    addBookAlcove3D(kit, root, 0, 0.72, 0.78, 1.08, 2);
-    addGableRoof3D(kit, root, 2.2, 4.02, 2.28, 1.12, "harborSlate", 0x4f687a, 0x678398, 0xd8a858);
+    addBookAlcove3D(kit, 0, 0.72, 0.78, 1.08, 2);
+    addGableRoof3D(kit, 2.2, 4.02, 2.28, 1.12, "harborSlate", 0x4f687a, 0x678398, 0xd8a858);
     return;
   }
   // G8 · 南湾灯塔观星书塔 (4.65m projected coastal stone lighthouse book-tower)
-  kit.cyl("harborSlate", 0x8e99a0, 0, 0.38, 0, 2.08, 0.76, 2.08, 0, pi / 8, 0, root);
-  kit.cyl("stone", 0xe6dfd0, 0, 1.56, 0, 1.82, 1.64, 1.82, 0, pi / 8, 0, root);
-  kit.cyl("copperTile", 0xc45a40, 0, 2.86, 0, 1.58, 1.02, 1.58, 0, pi / 8, 0, root);
-  kit.cyl("stone", 0xefe9dc, 0, 3.96, 0, 1.38, 1.24, 1.38, 0, pi / 8, 0, root);
-  addBookAlcove3D(kit, root, 0, 0.56, 0.86, 0.72, 2);
-  addWarmWindow3D(kit, root, 0, 2.12, 0.84, 0.38, 0.56);
-  addWarmWindow3D(kit, root, 0, 3.88, 0.66, 0.34, 0.52);
+  kit.cyl("harborSlate", 0x8e99a0, 0, 0.38, 0, 2.08, 0.76, 2.08, 0, pi / 8);
+  kit.cyl("stone", 0xe6dfd0, 0, 1.56, 0, 1.82, 1.64, 1.82, 0, pi / 8);
+  kit.cyl("copperTile", 0xc45a40, 0, 2.86, 0, 1.58, 1.02, 1.58, 0, pi / 8);
+  kit.cyl("stone", 0xefe9dc, 0, 3.96, 0, 1.38, 1.24, 1.38, 0, pi / 8);
+  addBookAlcove3D(kit, 0, 0.56, 0.86, 0.72, 2);
+  addWarmWindow3D(kit, 0, 2.12, 0.84, 0.38, 0.56);
+  addWarmWindow3D(kit, 0, 3.88, 0.66, 0.34, 0.52);
   // Cantilevered watch-gallery railed balcony + glass lantern room + golden Fresnel beacon
-  kit.cyl("harborSlate", 0x5c6872, 0, 4.66, 0, 1.72, 0.16, 1.72, 0, pi / 8, 0, root);
-  kit.add(kit.ring, "brass", 0xd8a44e, 0, 4.92, 0, 1.66, 1.66, 0.8, pi / 2, 0, 0, root);
-  kit.cyl(kit.glow, 0xffe896, 0, 5.26, 0, 0.74, 0.86, 0.74, 0, 0, 0, root);
-  kit.cyl(kit.glass, 0xdffafa, 0, 5.28, 0, 1.16, 1.06, 1.16, 0, 0, 0, root);
+  kit.cyl("harborSlate", 0x5c6872, 0, 4.66, 0, 1.72, 0.16, 1.72, 0, pi / 8);
+  kit.add(kit.ring, "brass", 0xd8a44e, 0, 4.92, 0, 1.66, 1.66, 0.8, pi / 2);
+  kit.cyl(kit.glow, 0xffe896, 0, 5.26, 0, 0.74, 0.86, 0.74);
+  kit.cyl(kit.glass, 0xdffafa, 0, 5.28, 0, 1.16, 1.06, 1.16);
   for (let r = 0; r < 6; r++) {
     const a = (r * pi) / 3;
-    kit.box(
-      "brass",
-      0xcca050,
-      Math.sin(a) * 0.58,
-      5.28,
-      Math.cos(a) * 0.58,
-      0.06,
-      1.08,
-      0.06,
-      0,
-      -a,
-      0,
-      root,
-    );
+    kit.box("brass", 0xcca050, Math.sin(a) * 0.58, 5.28, Math.cos(a) * 0.58, 0.06, 1.08, 0.06, 0, -a);
   }
-  kit.orb("copperTile", 0x457a72, 0, 5.95, 0, 1.28, 0.68, 1.28, 0, 0, 0, root);
-  kit.rod("brass", 0xf6ce76, 0, 6.24, 0, 0, 6.82, 0, 0.05, root);
-  kit.orb(kit.glow, 0xfff3b2, 0, 6.86, 0, 0.2, 0.2, 0.2, 0, 0, 0, root);
+  kit.orb("copperTile", 0x457a72, 0, 5.95, 0, 1.28, 0.68, 1.28);
+  kit.rod("brass", 0xf6ce76, 0, 6.24, 0, 0, 6.82, 0, 0.05);
+  kit.orb(kit.glow, 0xfff3b2, 0, 6.86, 0, 0.2, 0.2, 0.2);
 }
 
 function buildGuildPavilion3D(kit: Kit, pav: GuildPavilionNode): void {
@@ -396,9 +339,10 @@ function buildGuildPavilion3D(kit: Kit, pav: GuildPavilionNode): void {
     kit.box("slate", 0x6f6d63, x + sx * 0.42, y - 0.16, z, 0.6, 0.26, 0.6);
   }
 
-  const root = kit.pivot(x, y, z + 0.12);
-  if (act <= 4) buildBookhouseAct1to4(kit, root, act);
-  else buildBookhouseAct5to8(kit, root, act);
+  kit.withFrame(x, y, z + 0.12, 0, 0, 0, () => {
+    if (act <= 4) buildBookhouseAct1to4(kit, act);
+    else buildBookhouseAct5to8(kit, act);
+  });
 
   const topH = act === 8 ? 7.0 : 4.8;
   kit.shadowTop = Math.max(kit.shadowTop, y + topH);
@@ -481,55 +425,51 @@ export function buildCourtyardGate3D(kit: Kit, gate: CourtyardGateSpec): void {
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
   kit.shadowTop = Math.max(kit.shadowTop, y + 3.45);
-  const root = kit.pivot(x, y, z);
-  root.rotation.y = yaw;
-
-  for (const s of pair) {
-    const px = s * half;
-    kit.box("stone", 0xbdb6a4, px, 0.22, 0, 0.58, 0.46, 0.58, 0, 0, 0, root);
-    kit.box(
-      isBrick ? "copperTile" : "trim",
-      isBrick ? 0xb55e43 : 0x72492c,
-      px,
-      1.48,
-      0,
-      isBrick ? 0.38 : 0.28,
-      2.12,
-      isBrick ? 0.38 : 0.28,
-      0,
-      0,
-      0,
-      root,
+  kit.withFrame(x, y, z, 0, yaw, 0, () => {
+    for (const s of pair) {
+      const px = s * half;
+      kit.box("stone", 0xbdb6a4, px, 0.22, 0, 0.58, 0.46, 0.58);
+      kit.box(
+        isBrick ? "copperTile" : "trim",
+        isBrick ? 0xb55e43 : 0x72492c,
+        px,
+        1.48,
+        0,
+        isBrick ? 0.38 : 0.28,
+        2.12,
+        isBrick ? 0.38 : 0.28,
+      );
+      // Bracket arm + warm glowing 3D hanging courtyard lantern
+      kit.box("trim", 0x5c3a22, px - s * 0.24, 2.22, 0.16, 0.34, 0.07, 0.07);
+      kit.cyl("brass", 0x8d6338, px - s * 0.36, 2.13, 0.16, 0.22, 0.05, 0.22);
+      kit.cyl(kit.glow, 0xffe08c, px - s * 0.36, 1.97, 0.16, 0.18, 0.26, 0.18);
+      const lx = x + (px - s * 0.36) * cosY + 0.16 * sinY;
+      const lz = z - (px - s * 0.36) * sinY + 0.16 * cosY;
+      const lamp = new T.PointLight(0xffcf77, 0, 4.2, 1.35);
+      lamp.position.set(lx, y + 2.0, lz);
+      kit.lamps.push(lamp);
+    }
+    // Carved lintel & tie-beam + pitched 3D tile archway roof casting real shadows
+    kit.box("trim", 0x784d2f, 0, 2.42, 0, span + 0.64, 0.16, 0.28);
+    kit.box("cedar", 0xd8ad78, 0, 2.62, 0, span + 0.42, 0.14, 0.22);
+    addGableRoof3D(
+      kit,
+      2.7,
+      span + 0.88,
+      0.76,
+      0.46,
+      isBrick ? "copperTile" : "harborSlate",
+      isBrick ? 0x994c35 : 0x4f687b,
+      isBrick ? 0xb85f44 : 0x648096,
     );
-    // Bracket arm + warm glowing 3D hanging courtyard lantern
-    kit.box("trim", 0x5c3a22, px - s * 0.24, 2.22, 0.16, 0.34, 0.07, 0.07, 0, 0, 0, root);
-    kit.cyl("brass", 0x8d6338, px - s * 0.36, 2.13, 0.16, 0.22, 0.05, 0.22, 0, 0, 0, root);
-    kit.cyl(kit.glow, 0xffe08c, px - s * 0.36, 1.97, 0.16, 0.18, 0.26, 0.18, 0, 0, 0, root);
-    const lx = x + (px - s * 0.36) * cosY + 0.16 * sinY;
-    const lz = z - (px - s * 0.36) * sinY + 0.16 * cosY;
-    const lamp = new T.PointLight(0xffcf77, 0, 4.2, 1.35);
-    lamp.position.set(lx, y + 2.0, lz);
-    kit.lamps.push(lamp);
-  }
-  // Carved lintel & tie-beam + pitched 3D tile archway roof casting real shadows
-  kit.box("trim", 0x784d2f, 0, 2.42, 0, span + 0.64, 0.16, 0.28, 0, 0, 0, root);
-  kit.box("cedar", 0xd8ad78, 0, 2.62, 0, span + 0.42, 0.14, 0.22, 0, 0, 0, root);
-  addGableRoof3D(
-    kit,
-    root,
-    2.7,
-    span + 0.88,
-    0.76,
-    0.46,
-    isBrick ? "copperTile" : "harborSlate",
-    isBrick ? 0x994c35 : 0x4f687b,
-    isBrick ? 0xb85f44 : 0x648096,
-  );
+  });
 }
 
-const BOULDER_FORMS = [outcrop(113), outcrop(149), outcrop(181), outcrop(211)] as const;
-
 function buildWaterfallRockLedges3D(kit: Kit): void {
+  const boulderForms = [
+    kit.outcropPool("rock:0", () => outcrop(71)),
+    kit.outcropPool("rock:1", () => outcrop(73)),
+  ] as const;
   const upperSec = headwater.section(upperLip);
   const lowerSec = headwater.section(lowerLip);
   const brookSec = eastBrook.section(brookLip);
@@ -557,7 +497,7 @@ function buildWaterfallRockLedges3D(kit: Kit): void {
       return;
     }
     const ly = Math.max(land(lx, lz), waterLine(lx, lz) + 0.04);
-    const form = BOULDER_FORMS[idx % BOULDER_FORMS.length]!;
+    const form = boulderForms[idx % boulderForms.length]!;
     const s = flip ? -1 : 1;
     kit.add(form, "rock", 0xdedad0, lx, ly - 0.18, lz, w * 0.72, 0.74, 0.92, 0, s * 0.42);
     kit.add(
@@ -596,20 +536,21 @@ function buildAct1StudyScrollTable3D(kit: Kit): void {
   if (!chosen) return;
   const [tx, tz] = chosen;
   const ty = meadowHeight(tx, tz);
-  const root = kit.pivot(tx, ty, tz);
-  for (const sx of [-0.56, 0.56]) {
-    for (const sz of [-0.28, 0.28]) {
-      kit.box("trim", 0x6e462a, sx, 0.34, sz, 0.1, 0.68, 0.1, 0, 0, 0, root);
+  kit.withFrame(tx, ty, tz, 0, 0, 0, () => {
+    for (const sx of [-0.56, 0.56]) {
+      for (const sz of [-0.28, 0.28]) {
+        kit.box("trim", 0x6e462a, sx, 0.34, sz, 0.1, 0.68, 0.1);
+      }
+      kit.box("trim", 0x7b5031, sx, 0.18, 0, 0.08, 0.07, 0.52);
     }
-    kit.box("trim", 0x7b5031, sx, 0.18, 0, 0.08, 0.07, 0.52, 0, 0, 0, root);
-  }
-  kit.box("cedar", 0xe5be8b, 0, 0.71, 0, 1.38, 0.09, 0.76, 0, 0, 0, root);
-  // Open cream parchment scroll + brass paperweight + rolled scrolls
-  kit.box("plain", 0xfbf2dc, -0.1, 0.765, 0.03, 0.74, 0.025, 0.46, 0, 0.05, 0, root);
-  kit.cyl("plain", 0xf0e1be, -0.48, 0.785, 0.03, 0.08, 0.48, 0.08, pi / 2, 0, 0.05, root);
-  kit.cyl("plain", 0xf0e1be, 0.28, 0.785, 0.03, 0.08, 0.48, 0.08, pi / 2, 0, 0.05, root);
-  kit.box("brass", 0xd8a350, 0.06, 0.79, -0.08, 0.18, 0.04, 0.07, 0, 0, 0, root);
-  kit.cyl("copperTile", 0xb8583e, 0.46, 0.81, -0.12, 0.14, 0.16, 0.14, 0, 0, 0, root);
+    kit.box("cedar", 0xe5be8b, 0, 0.71, 0, 1.38, 0.09, 0.76);
+    // Open cream parchment scroll + brass paperweight + rolled scrolls
+    kit.box("plain", 0xfbf2dc, -0.1, 0.765, 0.03, 0.74, 0.025, 0.46, 0, 0.05);
+    kit.cyl("plain", 0xf0e1be, -0.48, 0.785, 0.03, 0.08, 0.48, 0.08, pi / 2, 0, 0.05);
+    kit.cyl("plain", 0xf0e1be, 0.28, 0.785, 0.03, 0.08, 0.48, 0.08, pi / 2, 0, 0.05);
+    kit.box("brass", 0xd8a350, 0.06, 0.79, -0.08, 0.18, 0.04, 0.07);
+    kit.cyl("copperTile", 0xb8583e, 0.46, 0.81, -0.12, 0.14, 0.16, 0.14);
+  });
 }
 
 export function buildVillageSettlement(

@@ -6,7 +6,7 @@ import { cos, point, sin } from "../../sim/town/world";
 import type { palette } from "./atlas";
 import { Camera } from "./camera";
 import { lanternGrid } from "./lanterns";
-import { uniforms } from "./lighting";
+import { makePaint, paintProgramKey, uniforms } from "./lighting";
 import { machines } from "./machines";
 import { Kit, shadowFloor, sunOffset } from "./scene";
 import { terrain } from "./terrain";
@@ -28,7 +28,7 @@ it("木块只提交唯一顶点，索引展开后仍逐位保留原有棱边、�
   }
 });
 
-it("跨院同材质零件只画一批，视口往返后颜色、关节和阴影仍对应各自院落", () => {
+it("跨院同材质静态与动态零件自动分离合批，视口往返后颜色、关节和阴影仍对应各自院落且静态零上传", () => {
   const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
   const wood = new T.MeshLambertMaterial();
   // The 16.65 m focus window here must clear the middle district's ±14 m edges.
@@ -52,14 +52,19 @@ it("跨院同材质零件只画一批，视口往返后颜色、关节和阴影�
   const released = vi.fn();
   for (const mesh of draws) mesh.addEventListener("dispose", released);
   try {
-    expect(draws).toHaveLength(1);
-    const mesh = draws[0]!;
-    expect(mesh.castShadow && mesh.receiveShadow).toBe(true);
+    // 1 static sharedDraw + 1 dynamic sharedDraw (never poison static pieces with DynamicDrawUsage)
+    expect(draws).toHaveLength(2);
+    const staticMesh = draws.find((m) => m.instanceMatrix.usage === T.StaticDrawUsage)!;
+    const dynamicMesh = draws.find((m) => m.instanceMatrix.usage === T.DynamicDrawUsage)!;
+    expect(staticMesh).toBeDefined();
+    expect(dynamicMesh).toBeDefined();
+    expect(staticMesh.castShadow && staticMesh.receiveShadow).toBe(true);
+    expect(dynamicMesh.castShadow && dynamicMesh.receiveShadow).toBe(true);
     const matrix = new T.Matrix4(),
       color = new T.Color();
     function show(i?: number) {
       camera.select(
-        i === undefined ? "neighborhood" : "focus",
+        i === undefined ? "overview" : "focus",
         i === undefined ? point(0, 0) : point(anchors[i]!, 0),
       );
       camera.finish();
@@ -73,31 +78,55 @@ it("跨院同材质零件只画一批，视口往返后颜色、关节和阴影�
         hovered: null,
       });
       const shown = i === undefined ? [0, 1, 2] : [i];
-      expect(mesh.visible).toBe(true);
-      expect(mesh.count).toBe(shown.length * 2);
-      expect(mesh.userData.ranges).toEqual(
-        ["west", "middle", "east"].map((zone, k) => ({
-          zone,
-          first: shown.includes(k) ? 2 * shown.indexOf(k) : -1,
-          count: 2,
-        })),
-      );
-      for (const [j, k] of shown.entries())
-        for (const offset of [0, 1]) {
-          mesh.getMatrixAt(j * 2 + offset, matrix);
-          mesh.getColorAt(j * 2 + offset, color);
-          expect(color.getHex()).toBe(tones[k]);
-          expect(matrix.elements.slice(12, 15)).toEqual([anchors[k], offset ? 0 : k + lift, offset ? 2 : 0]);
-        }
+      for (const mesh of [staticMesh, dynamicMesh]) {
+        expect(mesh.visible).toBe(true);
+        expect(mesh.count).toBe(shown.length);
+        expect(mesh.userData.ranges).toEqual(
+          ["west", "middle", "east"].map((zone, k) => ({
+            zone,
+            first: shown.includes(k) ? shown.indexOf(k) : -1,
+            count: 1,
+          })),
+        );
+      }
+      for (const [j, k] of shown.entries()) {
+        dynamicMesh.getMatrixAt(j, matrix);
+        dynamicMesh.getColorAt(j, color);
+        expect(color.getHex()).toBe(tones[k]);
+        expect(matrix.elements.slice(12, 15)).toEqual([anchors[k], k + lift, 0]);
+
+        staticMesh.getMatrixAt(j, matrix);
+        staticMesh.getColorAt(j, color);
+        expect(color.getHex()).toBe(tones[k]);
+        expect(matrix.elements.slice(12, 15)).toEqual([anchors[k], 0, 2]);
+      }
     }
     show();
+    // Neighborhood view (±17.75m) culls the offscreen ±24m static shadow chunks down to 1 visible middle chunk.
+    camera.select("neighborhood", point(0, 0));
+    camera.finish();
+    kit.update({
+      state,
+      view: camera.view,
+      night: false,
+      lightweight: false,
+      focus: false,
+      reduced: false,
+      hovered: null,
+    });
+    expect(staticMesh.count).toBe(1);
     show(2);
     show(0);
     show(1);
-    const version = mesh.instanceColor!.version;
+    const dynColorVersion = dynamicMesh.instanceColor!.version;
+    const staticMatVersion = staticMesh.instanceMatrix.version;
+    const staticColVersion = staticMesh.instanceColor!.version;
     lift = 0.25;
     show(1);
-    expect(mesh.instanceColor!.version).toBe(version);
+    expect(dynamicMesh.instanceColor!.version).toBe(dynColorVersion);
+    // Moving a dynamic joint must upload 0 bytes to the static sharedDraw!
+    expect(staticMesh.instanceMatrix.version).toBe(staticMatVersion);
+    expect(staticMesh.instanceColor!.version).toBe(staticColVersion);
     camera.select("focus", point(52, 0));
     camera.finish();
     kit.update({
@@ -109,13 +138,145 @@ it("跨院同材质零件只画一批，视口往返后颜色、关节和阴影�
       reduced: false,
       hovered: null,
     });
-    expect(mesh.visible).toBe(false);
-    expect(mesh.count).toEqual(0);
+    expect(staticMesh.visible).toBe(false);
+    expect(staticMesh.count).toEqual(0);
+    expect(dynamicMesh.visible).toBe(false);
+    expect(dynamicMesh.count).toEqual(0);
     show();
   } finally {
     kit.dispose();
   }
-  expect(released).toHaveBeenCalledTimes(1);
+  expect(released).toHaveBeenCalledTimes(2);
+});
+
+it("Overview 分帧仅在 v.z * UNIT < 22 时启用，近景档位保持 60Hz 全帧更新且 stampT 与环境时钟分离", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  let calls = 0;
+  kit.zone("middle", () => {
+    const root = kit.pivot(0, 0, 0);
+    kit.motion.push(() => {
+      calls++;
+    });
+    kit.box(new T.MeshLambertMaterial(), 0xd05c3a, 0, 0, 0, 1, 1, 1, 0, 0, 0, root);
+  });
+  kit.finish();
+  const camera = new Camera();
+  camera.resize(1440, 900);
+  const state = community();
+  try {
+    for (const mode of ["neighborhood", "stroll", "focus"] as const) {
+      camera.select(mode, point(0, 0));
+      camera.finish();
+      calls = 0;
+      for (let i = 1; i <= 24; i++) {
+        state.time = i * (1 / 60);
+        kit.update({
+          state,
+          ambientTime: 10 + i * (1 / 60),
+          view: camera.view,
+          night: false,
+          lightweight: false,
+          focus: mode === "focus",
+          reduced: false,
+          hovered: null,
+        });
+      }
+      expect(calls, `${mode} updates every frame`).toBe(24);
+      expect(kit.env.stampT.value).toBeCloseTo(state.time, 6);
+      expect(kit.env.t.value).toBeCloseTo(10 + state.time, 6);
+    }
+    camera.select("overview", point(0, 0));
+    camera.finish();
+    calls = 0;
+    for (let i = 1; i <= 24; i++) {
+      state.time = 2 + i * (1 / 60);
+      kit.update({
+        state,
+        ambientTime: 20 + i * (1 / 60),
+        view: camera.view,
+        night: false,
+        lightweight: false,
+        focus: false,
+        reduced: false,
+        hovered: null,
+      });
+    }
+    expect(calls).toBeLessThan(12);
+    expect(calls).toBeGreaterThanOrEqual(3);
+
+    // Codex #11: lanternGrid disposes old immutable WebGL2 texture storage before resizing image width
+    const lamp1 = new T.PointLight(0xffb659, 1, 2, 1.33);
+    lamp1.position.set(0, 1, 0);
+    const lamp2 = new T.PointLight(0x47ecec, 1, 2, 1.33);
+    lamp2.position.set(0.5, 1, 0);
+    const grid = lanternGrid([lamp1]);
+    const disposed = vi.fn();
+    grid.map.addEventListener("dispose", disposed);
+    grid.rebuild([lamp1, lamp2]);
+    expect(disposed).toHaveBeenCalledTimes(1);
+    grid.map.dispose();
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("paintProgramKey 仅对字节级完全一致的着色器合并缓存键，将 30 种材质归并至 18 个程序", () => {
+  const kinds = [
+    "sluice",
+    "upland",
+    "turf",
+    "stone",
+    "pebble",
+    "meadow",
+    "cedar",
+    "cliffRock",
+    "warmSandTrail",
+    "flagstone",
+    "forestMoss",
+    "brassPlate",
+    "harborSlate",
+    "copperTile",
+    "glassLattice",
+    "bark",
+    "fern",
+    "grass",
+    "lily",
+    "petal",
+    "oak",
+    "lime",
+    "bush",
+    "cherry",
+    "flower",
+    "plain",
+    "brass",
+    "trim",
+    "slate",
+    "wetWood",
+    "rock",
+  ] as const;
+  const fakeArt = { get: () => new T.Texture(), dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
+  const env = uniforms();
+  const byKey = new Map<string, { vs: string; fs: string }>();
+  for (const kind of kinds) {
+    const mat = makePaint(kind, fakeArt, env);
+    const shader = {
+      vertexShader: "#include <begin_vertex>",
+      fragmentShader: "#include <map_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>",
+      uniforms: {},
+    };
+    mat.onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms, {} as T.WebGLRenderer);
+    const key = paintProgramKey(kind);
+    expect(mat.customProgramCacheKey()).toBe(key);
+    const prev = byKey.get(key);
+    if (prev) {
+      expect(shader.vertexShader, `${kind} vs matches ${key}`).toBe(prev.vs);
+      expect(shader.fragmentShader, `${kind} fs matches ${key}`).toBe(prev.fs);
+    } else {
+      byKey.set(key, { vs: shader.vertexShader, fs: shader.fragmentShader });
+    }
+    mat.dispose();
+  }
+  expect(byKey.size).toBeLessThanOrEqual(10);
 });
 
 it("三档镜头平移时，溪床与树梢八个边角留在滤波范围内，光照坐标只移动整数纹素", () => {

@@ -21,6 +21,10 @@ describe("viz2d navigation controllers (ferry, signposts, minimap projection)", 
     expect(skippedDest?.id).toBe("W8");
     expect(onArrive).toHaveBeenCalledTimes(1);
     expect(controller.active).toBe(false);
+    // P3-2: Wake ripples continue aging after arrival/skip until they expire cleanly (>= 1.2s).
+    expect(controller.hasActiveRipples()).toBe(true);
+    for (let i = 0; i < 15; i++) controller.tick(0.1);
+    expect(controller.hasActiveRipples()).toBe(false);
   });
 
   it("completes bell-pavilion iris transition for cross-watershed fast travel", () => {

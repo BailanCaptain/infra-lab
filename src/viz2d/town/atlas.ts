@@ -267,6 +267,7 @@ export function palette(art: ArtSource) {
     }
     return entry;
   }
+  const owned = new Set<T.Texture>();
   function get(id: Leaves | Finish, normal = false) {
     const key = id + (normal ? "-relief" : "");
     let tex = cache.get(key);
@@ -285,11 +286,15 @@ export function palette(art: ArtSource) {
       if (patches[id].wrap) tex.wrapS = tex.wrapT = T.RepeatWrapping;
       pixelFilter(tex);
       cache.set(key, tex);
+      owned.add(tex);
     }
     return tex;
   }
   return {
     get,
+    owns(tex: T.Texture) {
+      return owned.has(tex);
+    },
     dispose() {
       for (const t of cache.values()) {
         t.dispose();
@@ -298,6 +303,7 @@ export function palette(art: ArtSource) {
         }
       }
       cache.clear();
+      owned.clear();
       for (const entry of sampled.values()) {
         entry.g.canvas.width = 0;
         entry.pixels = null;

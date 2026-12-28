@@ -49,6 +49,7 @@ function sails() {
 
 function rigging(k: Kit) {
   const cloth = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
+  cloth.customProgramCacheKey = () => "town-sail-v1";
   cloth.onBeforeCompile = (shader) => {
     shader.uniforms.dusk = k.env.dusk;
     shader.fragmentShader = `uniform float dusk;\n${shader.fragmentShader.replace(

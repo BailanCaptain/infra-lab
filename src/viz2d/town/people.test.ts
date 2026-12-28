@@ -196,7 +196,7 @@ it("接触暗影顺着坡面和拱桥倾斜，踏上水平木板即恢复水平"
   const { kit, frame } = actors();
   try {
     const contact = kit.air.children.find(
-      (m) => m instanceof T.InstancedMesh && m.material instanceof T.ShaderMaterial && m.count === 4,
+      (m) => m instanceof T.InstancedMesh && m.material instanceof T.ShaderMaterial && m.count >= 4,
     ) as T.InstancedMesh;
     const m = new T.Matrix4();
     for (const [x, z, flat] of [

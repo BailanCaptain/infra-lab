@@ -688,7 +688,7 @@ export const STORYBOOK_BUTTERFLIES: readonly ButterflyAnchor[] = [
   { id: "bf-9", act: 5, x: -6.2, z: 5.8, radius: 1.4, color: 0xffe478, speed: 1.15, phase: 0.4 },
   { id: "bf-10", act: 5, x: -1.4, z: 6.8, radius: 1.2, color: 0xffb8d0, speed: 1.32, phase: 1.7 },
   { id: "bf-11", act: 5, x: 7.4, z: -2.4, radius: 1.5, color: 0x8ef2ff, speed: 1.08, phase: 3.1 },
-  { id: "bf-12", act: 5, x: -9.2, z: 16.6, radius: 1.3, color: 0xffc694, speed: 1.3, phase: 5.2 },
+  { id: "bf-12", act: 5, x: 0.7, z: 8.6, radius: 1.3, color: 0xffc694, speed: 1.3, phase: 5.2 },
   { id: "bf-13", act: 6, x: -26.4, z: 31.4, radius: 1.4, color: 0xffe478, speed: 1.2, phase: 0.9 },
   { id: "bf-14", act: 6, x: -28.4, z: 26.2, radius: 1.3, color: 0xffc694, speed: 1.26, phase: 2.7 },
   { id: "bf-15", act: 6, x: -23.2, z: 26.2, radius: 1.2, color: 0x8ef2ff, speed: 1.16, phase: 4.4 },

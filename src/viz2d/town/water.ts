@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { inner, streamDirection, waterLine } from "../../sim/town/park";
 import { dinghies, quays } from "../../sim/town/wharf";
 import {
@@ -34,6 +35,7 @@ uniform sampler2D depths;
 uniform vec2 dims;
 uniform sampler2D flow;
 uniform float lotusRefs;
+uniform float stampT;
 ` +
   field +
   faceNormal +
@@ -237,10 +239,10 @@ void main(){
  // Soft backlit golden-hour peach-ivory waterfall spray mist cloud.
  surf=mix(surf,mix(vec3(.98,.91,.82),vec3(.26,.38,.48),dusk),clamp(mist*.58*wet,0.,.62));
  // The two users share one stamp event. Sample both rings on the same
- // texel grid and phase, so overlapping references never retrigger the wave.
+ // texel grid and phase (driven by mechanism stampT so Act 5 stays synced).
  if(p.x< -14. && p.z>3.){
    float radius=length(cell-vec2(${lotus.x},${lotus.z}));
-   float phase=fract(t/${stampCycle.period.toFixed(1)}+${stampCycle.offset});
+   float phase=fract(stampT/${stampCycle.period.toFixed(1)}+${stampCycle.offset});
    float r=(radius-(.86+phase*2.84))*${TEXELS_PER_METRE}.;
    float edge=lotusRefs>1.5?min(abs(r),abs(r+8.)):abs(r);
    float ring=fourSteps(1.-smoothstep(.62,1.66,edge));
@@ -296,6 +298,7 @@ void main(){
 export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, channels: T.BufferGeometry[]) {
   const scene = new T.Scene(),
     plane = new T.PlaneGeometry(1, 1, 48, 30);
+  plane.deleteAttribute("normal");
   const flowWidth = FLOW_X * 2,
     flowHeight = FLOW_Z * 2;
   const data = new Uint8Array(flowWidth * flowHeight * 4);
@@ -360,6 +363,7 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
     opaque: { value: target.texture },
   };
   const water = new T.ShaderMaterial({ vertexShader, fragmentShader: ripples, uniforms });
+  water.customProgramCacheKey = () => "town-water-v1";
   const drop = new T.ShaderMaterial({
     vertexShader,
     fragmentShader: falls,
@@ -368,12 +372,21 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
     forceSinglePass: true,
     side: T.DoubleSide,
   });
+  drop.customProgramCacheKey = () => "town-falls-v1";
+  const flatGeos: T.BufferGeometry[] = [];
+  const fallGeos: T.BufferGeometry[] = [];
+  const sheetMat = new T.Matrix4();
+  const sheetPos = new T.Vector3();
+  const sheetQuat = new T.Quaternion().setFromEuler(new T.Euler(-pi / 2, 0, 0));
+  const sheetScale = new T.Vector3();
   function sheet(l: number, n: number, r: number, s: number, y: number) {
-    const mesh = new T.Mesh(plane, water);
-    mesh.scale.set(r - l, s - n, 1);
-    mesh.rotation.x = -pi / 2;
-    mesh.position.set((l + r) / 2, y, (n + s) / 2);
-    scene.add(mesh);
+    const g = plane.clone();
+    g.deleteAttribute("normal");
+    sheetPos.set((l + r) / 2, y, (n + s) / 2);
+    sheetScale.set(r - l, s - n, 1);
+    sheetMat.compose(sheetPos, sheetQuat, sheetScale);
+    g.applyMatrix4(sheetMat);
+    flatGeos.push(g);
   }
   for (const bed of channels) scene.add(new T.Mesh(bed, water));
   sheet(-24, 0.51, 1.695, 2.6, 0);
@@ -381,16 +394,16 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
   sheet(1.86, -0.55, 6.94, 4.09, -0.19);
   // Both surfaces use the same sampled edge. UV.y on the approach
   // measures metres to the lip, so the crown follows the uneven rock sill.
-  const sheets: T.PlaneGeometry[] = [];
+  const sheets: T.BufferGeometry[] = [];
   function reach(course: Stream, north: number, south: number, level: number, base?: number) {
     // The outlying sloped channels meet the original fitted channels here.
     // The extra knot on each river is just a tangent for its spline.
     north = Math.max(-16, north);
     south = Math.min(20, south);
-    const cols = 56;
+    const cols = 32;
     for (const falling of [false, true]) {
       if (falling && base === undefined) break;
-      const rows = falling ? 16 : Math.ceil((south - north) * 13);
+      const rows = falling ? 12 : Math.max(2, Math.ceil((south - north) * 8));
       const surface = new T.PlaneGeometry(1, 1, cols, rows);
       const vertices = surface.getAttribute("position"),
         uv = surface.getAttribute("uv");
@@ -412,8 +425,9 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
           if (!falling) uv.setXY(i, u, base === undefined ? 12 : lip - z);
         }
       }
-      sheets.push(surface);
-      scene.add(new T.Mesh(surface, falling ? drop : water));
+      surface.deleteAttribute("normal");
+      if (falling) fallGeos.push(surface);
+      else flatGeos.push(surface);
     }
   }
   reach(lockStream, lockStream.north, lockStream.south, 0);
@@ -425,6 +439,18 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
   reach(headwater, lowerLip - 0.17, headwater.south, 0);
   reach(eastBrook, eastBrook.north, brookLip, 0, brookLevel);
   reach(eastBrook, brookLip - 0.17, eastBrook.south, brookLevel);
+  const mergedFlat = mergeGeometries(flatGeos, false);
+  for (const g of flatGeos) g.dispose();
+  if (mergedFlat) {
+    sheets.push(mergedFlat);
+    scene.add(new T.Mesh(mergedFlat, water));
+  }
+  const mergedFall = mergeGeometries(fallGeos, false);
+  for (const g of fallGeos) g.dispose();
+  if (mergedFall) {
+    sheets.push(mergedFall);
+    scene.add(new T.Mesh(mergedFall, drop));
+  }
   const w = new T.Mesh(plane, drop);
   w.rotation.y = pi / 2;
   w.rotateX(-0.954);

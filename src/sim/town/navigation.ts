@@ -37,6 +37,11 @@ interface Network {
   offset: Uint32Array;
   fields: Float32Array[];
   paths: Map<number, Uint8Array>;
+  edges: Uint8Array | null;
+  open: Int32Array | null;
+  openCount: number;
+  roots: number[];
+  builtCount: number;
 }
 const landmarks = new WeakMap<World, Network>();
 const actWorlds = new WeakMap<World, Map<ActId, World>>();
@@ -344,43 +349,88 @@ function measure(edges: Uint8Array, start: number) {
   return incoming;
 }
 
-// Store distances for the 40 landings and the starting point only over
+function initNetwork(world: World): Network {
+  let net = landmarks.get(world);
+  if (net) return net;
+  const offset = new Uint32Array(count);
+  const edges = new Uint8Array(count);
+  const openList = via;
+  let n = 1;
+  for (let i = 0; i < count; i++)
+    if (!world.blocked[i]) {
+      edges[i] = exits(world.blocked, i);
+      offset[i] = n;
+      openList[n++] = i;
+    }
+  const open = new Int32Array(n);
+  open.set(openList.subarray(0, n));
+  // Deduplicate pivot grid cells so shared cells never run redundant Dijkstras.
+  const seenRoots = new Set<number>();
+  const roots: number[] = [];
+  for (const p of pivots) {
+    const x = Math.floor(p.x / TILE),
+      y = Math.floor(p.y / TILE);
+    if (!walkable(world, x, y)) continue;
+    const root = index(x, y);
+    if (seenRoots.has(root)) continue;
+    seenRoots.add(root);
+    roots.push(root);
+  }
+  net = {
+    offset,
+    fields: [],
+    paths: new Map<number, Uint8Array>(),
+    edges,
+    open,
+    openCount: n,
+    roots,
+    builtCount: 0,
+  };
+  landmarks.set(world, net);
+  return net;
+}
+
+function buildNextRoot(net: Network): void {
+  const root = net.roots[net.builtCount++]!;
+  const incoming = measure(net.edges!, root);
+  const n = net.openCount;
+  const open = net.open!;
+  const tree = new Uint8Array(n);
+  const field = new Float32Array(n);
+  field[0] = Infinity;
+  for (let i = 1; i < n; i++) {
+    const id = open[i]!;
+    field[i] = cost[id]!;
+    if (id !== root && field[i] !== Infinity) tree[i] = incoming[id]!;
+  }
+  net.paths.set(root, tree);
+  net.fields.push(field);
+  if (net.builtCount >= net.roots.length) {
+    net.edges = null;
+    net.open = null;
+  }
+}
+
+/**
+ * Incrementally warm landmark distance fields within a millisecond frame budget so
+ * idle startup never triggers a synchronous ~200-300ms main-thread stall.
+ */
+export function stepPrepareRoutes(world: World, budgetMs = 8): boolean {
+  const net = initNetwork(world);
+  if (net.builtCount >= net.roots.length) return true;
+  const now = typeof performance !== "undefined" ? () => performance.now() : () => Date.now();
+  const start = now();
+  do {
+    buildNextRoot(net);
+  } while (net.builtCount < net.roots.length && now() - start < budgetMs);
+  return net.builtCount >= net.roots.length;
+}
+
+// Store distances for unique landings and the starting point only over
 // walkable terrain. Offset zero is the sentinel for a wall.
 export function prepareRoutes(world: World) {
-  let net = landmarks.get(world);
-  if (!net) {
-    const offset = new Uint32Array(count);
-    const edges = new Uint8Array(count);
-    const open = via;
-    let n = 1;
-    for (let i = 0; i < count; i++)
-      if (!world.blocked[i]) {
-        edges[i] = exits(world.blocked, i);
-        offset[i] = n;
-        open[n++] = i;
-      }
-    const fields: Float32Array[] = [];
-    const paths = new Map<number, Uint8Array>();
-    for (const p of pivots) {
-      const x = Math.floor(p.x / TILE),
-        y = Math.floor(p.y / TILE);
-      if (!walkable(world, x, y)) continue;
-      const root = index(x, y);
-      const incoming = measure(edges, root);
-      const tree = new Uint8Array(n);
-      const field = new Float32Array(n);
-      field[0] = Infinity;
-      for (let i = 1; i < n; i++) {
-        const id = open[i]!;
-        field[i] = cost[id]!;
-        if (id !== root && field[i] !== Infinity) tree[i] = incoming[id]!;
-      }
-      paths.set(root, tree);
-      fields.push(field);
-    }
-    net = { fields, offset, paths };
-    landmarks.set(world, net);
-  }
+  const net = initNetwork(world);
+  while (net.builtCount < net.roots.length) buildNextRoot(net);
   return net;
 }
 

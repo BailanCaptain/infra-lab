@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { creekStones, ledges, rockAngles, rockRings, shelves } from "../../sim/town/fixtures";
 import {
   type Bridge,
@@ -116,7 +117,7 @@ function struts(k: Kit, b: Bridge, post: number, truss: boolean) {
   }
 }
 
-function masonry(k: Kit, b: Bridge) {
+function masonry(k: Kit, b: Bridge, archVerts: { timber: number[]; stone: number[] }) {
   const n = bridgeSlabs(b),
     step = b.span / n;
   const style = b.style ?? (b.across ? "cedar" : "stone");
@@ -135,9 +136,8 @@ function masonry(k: Kit, b: Bridge) {
     return b.across ? ([b.x + u, b.z + v] as const) : ([b.x + v, b.z + u] as const);
   }
   const path = (d: number) => bridgeHeight(b, d);
-  const arch = new T.BufferGeometry();
-  // Barrel vault with a parabolic crown and deep springers.
-  const verts: number[] = [];
+  // Barrel vault with a parabolic crown and deep springers, merged across all bridges by tint.
+  const verts = b.across ? archVerts.timber : archVerts.stone;
   for (let i = 0; i < n; i++) {
     const u = i * step - b.span / 2,
       v = u + step,
@@ -231,15 +231,11 @@ function masonry(k: Kit, b: Bridge) {
       return [x, top ? path(a) - 0.095 : archY(a), z];
     };
     const quad = (a: number[], b: number[], c: number[], d: number[]) => {
-      verts.push(...a, ...b, ...c, ...a, ...c, ...d);
+      verts.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c);
     };
     quad(pt(u, -1), pt(u, 1), pt(v, 1), pt(v, -1));
     for (const f of pair) quad(pt(u, f), pt(u, f, true), pt(v, f, true), pt(v, f));
   }
-  arch.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
-  arch.computeVertexNormals();
-  const shell = new T.MeshLambertMaterial({ side: T.DoubleSide });
-  k.add(arch, shell, b.across ? 0x673f2a : 0x7e7d6b, 0, 0, 0, 1, 1, 1);
   // Mount precisely on a cap of the back rail. At the foot of a
   // descending arch the front lantern would overlap the approach.
   const post = (b.span - step) / 2;
@@ -249,6 +245,9 @@ function masonry(k: Kit, b: Bridge) {
 }
 export function terrain(k: Kit) {
   const r = seeded(124);
+  const meadowGeos: T.BufferGeometry[] = [];
+  const pebbleGeos: T.BufferGeometry[] = [];
+  const wallGeos: T.BufferGeometry[] = [];
   // Each patch ends at the actual stream edge. A dry north-east slope
   // replaces the former straight trench, including its invisible collider.
   function slope(
@@ -260,8 +259,8 @@ export function terrain(k: Kit) {
     level = 0,
     islet = false,
   ) {
-    const rows = Math.ceil((s - n) * 12),
-      cols = grass ? 56 : 5;
+    const rows = Math.max(2, Math.ceil((s - n) * 5)),
+      cols = grass ? 22 : 4;
     const shape = new T.PlaneGeometry(1, 1, cols, rows),
       pos = shape.getAttribute("position");
     for (let i = 0; i <= rows; i++) {
@@ -279,7 +278,8 @@ export function terrain(k: Kit) {
       }
     }
     shape.computeVertexNormals();
-    k.add(shape, grass ? "meadow" : "pebble", grass ? 0xf5ffd9 : 0xd0ede7, 0, 0, 0, 1, 1, 1);
+    if (grass) meadowGeos.push(shape);
+    else pebbleGeos.push(shape);
   }
   function banks(stream: Stream, start: number, end: number, island = false) {
     const { section } = stream;
@@ -312,7 +312,7 @@ export function terrain(k: Kit) {
     // Close the earth below the grass. Make the crests overlap the
     // riverbed rather than leaving thin gaps where the camera sees under a bend.
     for (const side of pair) {
-      const n = Math.ceil((south - north) * 12);
+      const n = Math.max(2, Math.ceil((south - north) * 5));
       const wall = new T.PlaneGeometry(1, 1, 1, n),
         pos = wall.getAttribute("position");
       for (let i = 0; i <= n; i++) {
@@ -324,7 +324,7 @@ export function terrain(k: Kit) {
         pos.setXYZ(a ^ 1, edge - side * 0.042, -0.897, z);
       }
       wall.computeVertexNormals();
-      k.add(wall, "rock", 0x9aafa1, 0, 0, 0, 1, 1, 1);
+      wallGeos.push(wall);
     }
   }
   banks(headwater, -12.95, 1.87);
@@ -383,6 +383,15 @@ export function terrain(k: Kit) {
   bed(oxbow, oxbow.north, oxbow.south, -0.428);
   bed(eastBrook, eastBrook.north, brookLip, -0.474);
   bed(eastBrook, brookLip - 0.17, eastBrook.south, brookLevel - 0.424);
+  const mergeGroup = (geos: T.BufferGeometry[], paint: Paint, tint: number) => {
+    if (!geos.length) return;
+    const merged = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    if (merged) k.add(merged, paint, tint, 0, 0, 0, 1, 1, 1);
+  };
+  mergeGroup(meadowGeos, "meadow", 0xf5ffd9);
+  mergeGroup(pebbleGeos, "pebble", 0xd0ede7);
+  mergeGroup(wallGeos, "rock", 0x9aafa1);
   k.add(k.square, "pebble", 0xc9efeb, 0, -0.936, 2, 48, 0.19, 36);
   k.add(k.square, "pebble", 0xd4f5ed, -11.08, -0.728, 1.55, 25.86, 0.16, 2.1);
   function bank(
@@ -484,10 +493,26 @@ export function terrain(k: Kit) {
   bank(1.87, -0.53, 0.51, true, 0.446, { start: -0.53, end: 0.46 });
   bank(1.87, 2.6, 4.08, true, 0.446, { start: 2.65, end: 4.08 });
   k.box("stone", 0x84a5a0, 1.604, -0.281, 1.55, 0.196, 0.503, 2.07);
-  for (const b of crossings) masonry(k, b);
+  const archVerts = { timber: [] as number[], stone: [] as number[] };
+  for (const b of crossings) masonry(k, b, archVerts);
+  if (archVerts.timber.length || archVerts.stone.length) {
+    for (const [verts, color] of [
+      [archVerts.timber, 0x673f2a],
+      [archVerts.stone, 0x7e7d6b],
+    ] as const) {
+      if (!verts.length) continue;
+      const arch = new T.BufferGeometry();
+      arch.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+      arch.computeVertexNormals();
+      k.add(arch, "plain", color, 0, 0, 0, 1, 1, 1);
+    }
+  }
   gorge(k);
   for (const [x, z] of trailLamps) lantern(k, x, meadowHeight(x, z), z);
-  const stones = Array.from({ length: 8 }, (_, i) => outcrop(851 + i, true));
+  const stones = [
+    k.outcropPool("flat:0", () => outcrop(851, true)),
+    k.outcropPool("flat:1", () => outcrop(853, true)),
+  ];
   let i = 0;
   for (const p of steppingStones()) {
     k.add(
@@ -542,7 +567,7 @@ export function outcrop(seed: number, flat = false, cobble = false) {
 // Use a separate seed so the existing gorge and its shadows stay unchanged.
 function isletBanks(k: Kit) {
   const random = seeded(817),
-    stones = Array.from({ length: 5 }, (_, i) => outcrop(81 + i, false, true));
+    stones = [k.outcropPool("cobble:0", () => outcrop(81, false, true))];
   let index = 0;
   function edge(x: number, z: number, angle: number) {
     const length = 0.25 + random() * 0.31,
@@ -597,13 +622,13 @@ function isletBanks(k: Kit) {
 }
 function gorge(k: Kit) {
   k.zone(21, () => isletBanks(k));
-  const forms = Array.from({ length: 8 }, (_, j) => outcrop(71 + j));
+  const forms = [k.outcropPool("rock:0", () => outcrop(71)), k.outcropPool("rock:1", () => outcrop(73))];
   const shore = seeded(381);
   for (const [i, { x, z, w, h, d, high }] of rimStones.entries()) {
     const side = (high ? tarn : oxbow).section(z).x > x ? 1 : -1;
     const bed = high ? -0.84 : -0.46;
     k.add(
-      forms[i % 8]!,
+      forms[i % forms.length]!,
       "rock",
       high && i % 3 ? 0xd9dcd0 : 0xf3e5cf,
       x,
@@ -642,7 +667,7 @@ function gorge(k: Kit) {
   function crag(x: number, z: number, w: number, d: number, h: number, floor = 0.086) {
     const j = idx++;
     k.add(
-      forms[j % 8]!,
+      forms[j % forms.length]!,
       "rock",
       [0xd9d5c6, 0xf0e7d5, 0xe3e4d9, 0xd4d7cb, 0xf5edd8][j % 5]!,
       x,

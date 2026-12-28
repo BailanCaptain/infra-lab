@@ -11,7 +11,6 @@ import {
   ridges,
   roads,
   shore,
-  skerries,
   stops,
   trees,
   waterLine,
@@ -61,10 +60,7 @@ export function parkMap(
     { depth: 1.45, color: "#0e717938", path: new Path2D() },
     { depth: 2.14, color: "#09576839", path: new Path2D() },
   ];
-  const islands = new Path2D();
-  for (const route of [...waterways, skerries]) {
-    const reef = route === skerries;
-    const outline = reef ? islands : courses;
+  for (const route of waterways) {
     for (let i = 1; i < route.length; i++) {
       const [x, z, r] = route[i - 1]!,
         [a, b, q] = route[i]!;
@@ -74,16 +70,14 @@ export function parkMap(
           u = x + t * (a - x),
           v = z + t * (b - z),
           h = r + (q - r) * t;
-        const row = reef ? floor(u, v) : wet(u, v);
-        outline.moveTo(u + h, row);
-        outline.arc(u, row, h, 0, 2 * Math.PI);
+        const row = wet(u, v);
+        courses.moveTo(u + h, row);
+        courses.arc(u, row, h, 0, 2 * Math.PI);
         // Erode each cross-section from the same bank as the GL attenuation.
-        if (!reef) {
-          for (const { depth, path } of depths) {
-            if (h <= depth) break;
-            path.moveTo(u + h - depth, row);
-            path.arc(u, row, h - depth, 0, 2 * Math.PI);
-          }
+        for (const { depth, path } of depths) {
+          if (h <= depth) break;
+          path.moveTo(u + h - depth, row);
+          path.arc(u, row, h - depth, 0, 2 * Math.PI);
         }
       }
     }
@@ -182,19 +176,6 @@ export function parkMap(
       g.stroke(sea);
       g.restore();
     }
-    if (z1 > 4) {
-      g.save();
-      g.lineWidth = 0.32;
-      g.strokeStyle = "#ffefb4";
-      g.stroke(islands);
-      g.fillStyle = patterns[0]!;
-      g.fill(islands);
-      g.clip(islands);
-      g.strokeStyle = patterns[7]!;
-      g.lineWidth = pathRadius * 2;
-      g.stroke(paths);
-      g.restore();
-    }
     for (const [a, b, c, d] of quays) {
       tile((a + c) / 2, floor(a, (b + d) / 2), c - a, d - b, patterns[2]!);
     }
@@ -235,7 +216,7 @@ export function parkMap(
         circle(s.x + (s.type === "desk" ? 0.52 : 0), row - 0.18, 0.145, gold);
     }
   }
-  function devices({ view, study, state, hostChapter, night }: Frame) {
+  function devices({ view, study, state, hostChapter, night, npcAnchors }: Frame) {
     j.beginLighting(night);
     const scale = view.z * UNIT;
     for (const marker of markers) {
@@ -295,17 +276,19 @@ export function parkMap(
         }
       } else instrument(n, x, onWater(n) || n === 16 ? wet(x, z) : row, focused, progress);
     }
-    for (const [n, id, icon, x, z] of attendants) {
-      g.beginPath();
-      g.ellipse(x, floor(x, z), 0.336, 0.119, 0, 0, Math.PI * 2);
-      g.fillStyle = "#39242566";
-      g.fill();
-      card(id, x, floor(x, z));
-      if (!study) {
-        const top = floor(x, z) - (workshops.frames[id].height + 0.063) / sin;
-        const badge = workshops.frames[icon];
-        const space = bubbleSpace(state.residents, x, top * sin, badge.width, badge.height);
-        if (space > 0) card(icon, x, top, space * (n === hostChapter ? 1.16 : 1));
+    if (!npcAnchors?.length) {
+      for (const [n, id, icon, x, z] of attendants) {
+        g.beginPath();
+        g.ellipse(x, floor(x, z), 0.336, 0.119, 0, 0, Math.PI * 2);
+        g.fillStyle = "#39242566";
+        g.fill();
+        card(id, x, floor(x, z));
+        if (!study) {
+          const top = floor(x, z) - (workshops.frames[id].height + 0.063) / sin;
+          const badge = workshops.frames[icon];
+          const space = bubbleSpace(state.residents, x, top * sin, badge.width, badge.height);
+          if (space > 0) card(icon, x, top, space * (n === hostChapter ? 1.16 : 1));
+        }
       }
     }
   }

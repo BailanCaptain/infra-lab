@@ -4,6 +4,7 @@ import { clearSegment, route } from "./navigation";
 import { attendants, plots } from "./park";
 import { courtyardWallFootprints, GUILD_PAVILIONS } from "./pavilions";
 import {
+  createShibaClock,
   evaluateShibaCompanion,
   resetShibaCompanionClock,
   SHIBA_CYCLE_RECIPE,
@@ -155,5 +156,24 @@ describe("四拍步态巡游柴犬小柴纯模拟与零滑步门禁 (shibaCompan
 
     expect([sawTrotBefore, sawGreet, sawTrotAfter]).toEqual([true, true, true]);
     expect(Math.abs(greetAnchor!.x - SHIBA_GREET_COORD.x)).toBeGreaterThan(0.5);
+  });
+
+  it("isolates per-viewport Shiba clocks under alternating C split-screen comparison times (Shard-B P2-1)", () => {
+    const leftClock = createShibaClock();
+    const rightClock = createShibaClock();
+    let prevLeft = evaluateShibaCompanion(0, 50, 50, leftClock);
+    let prevRight = evaluateShibaCompanion(3.2, 50, 50, rightClock);
+    for (let step = 1; step <= 60; step++) {
+      const tLeft = +(step * 0.016).toFixed(4);
+      const tRight = +(3.2 + step * 0.016).toFixed(4);
+      const curLeft = evaluateShibaCompanion(tLeft, 50, 50, leftClock);
+      const curRight = evaluateShibaCompanion(tRight, 50, 50, rightClock);
+      expect(Math.hypot(curLeft.x - prevLeft.x, curLeft.z - prevLeft.z)).toBeLessThanOrEqual(0.08);
+      expect(Math.hypot(curRight.x - prevRight.x, curRight.z - prevRight.z)).toBeLessThanOrEqual(0.08);
+      prevLeft = curLeft;
+      prevRight = curRight;
+    }
+    resetShibaCompanionClock(leftClock);
+    resetShibaCompanionClock(rightClock);
   });
 });

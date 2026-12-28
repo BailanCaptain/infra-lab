@@ -1,31 +1,36 @@
 import * as T from "three";
-import { evaluateShibaCompanion } from "../../sim/town/shibaCompanion";
+import {
+  createShibaClock,
+  evaluateShibaCompanion,
+  type ShibaCompanionFrame,
+} from "../../sim/town/shibaCompanion";
 import { cos, east, height, incline, type Point, point, sin, south, UNIT, wet } from "../../sim/town/world";
-import { pixelFilter, spriteShader } from "./atlas";
+import { spriteShader } from "./atlas";
 import type { View } from "./camera";
 import { lambertLamps, lampUniforms, lanternGrid } from "./lanterns";
 import {
-  buildNpcPaperdollStrip,
+  buildNpcPaperdollPixels,
   evaluateNpcStripFrame,
   type NpcHandPropId,
   type NpcHeadgearId,
   type NpcIdleRecipeId,
   type NpcStripFrame,
+  packPaperdollAtlas,
 } from "./npcPaperdoll";
-import { contacts } from "./people";
+import { createContactOvalMaterial } from "./people";
 import { bubbleSpace } from "./poses";
-import { attachment, companionDepth, surfaceHeight } from "./relief";
+import { attachment } from "./relief";
 import type { Kit } from "./scene";
 import {
   CHAR_TEXELS_PER_METRE,
-  type Craft,
   companions,
   type Emote,
-  type Pose,
   type Rect,
   TEXELS_PER_METRE,
   workshops,
 } from "./texels";
+
+export const SHIBA_STATION_ID = "npc-a5-shiba";
 
 export type CompanionNpcSprite =
   | "lockkeeper"
@@ -306,9 +311,19 @@ export function npcEmoteMetrics(id: NpcEmoteId): SpriteSheetMetrics {
   return { sheet: "companions", width: f.width, height: f.height, rect: f.rect };
 }
 
-export function npcGroundY(anchor: NpcVisualAnchor): number {
+export function resolveLiveAnchorCoord(
+  anchor: NpcVisualAnchor,
+  shiba?: ShibaCompanionFrame | null,
+): { x: number; z: number; y: number } {
+  if (anchor.stationId === SHIBA_STATION_ID && shiba) {
+    return { x: shiba.x, z: shiba.z, y: shiba.y };
+  }
   const dry = sanitizeNpcDryCoord(anchor.x, anchor.z);
-  return anchor.y ?? height(dry.x, dry.z);
+  return { x: dry.x, z: dry.z, y: anchor.y ?? height(dry.x, dry.z) };
+}
+
+export function npcGroundY(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): number {
+  return resolveLiveAnchorCoord(anchor, shiba).y;
 }
 
 function isNpcWetOrPool(x: number, z: number): boolean {
@@ -329,27 +344,27 @@ function sanitizeNpcDryCoord(x: number, z: number): { x: number; z: number } {
   return { x, z };
 }
 
-export function npcFeetProjected(anchor: NpcVisualAnchor): Point {
-  const dry = sanitizeNpcDryCoord(anchor.x, anchor.z);
-  const y = anchor.y ?? height(dry.x, dry.z);
-  return point(dry.x, dry.z * sin - y * cos);
+export function npcFeetProjected(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): Point {
+  const pos = resolveLiveAnchorCoord(anchor, shiba);
+  return point(pos.x, pos.z * sin - pos.y * cos);
 }
 
-export function npcHeadProjected(anchor: NpcVisualAnchor): Point {
-  const dry = sanitizeNpcDryCoord(anchor.x, anchor.z);
-  const y = anchor.y ?? height(dry.x, dry.z);
+export function npcHeadProjected(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): Point {
+  const pos = resolveLiveAnchorCoord(anchor, shiba);
   const body = npcSpriteMetrics(anchor.sprite);
   const emote = npcEmoteMetrics(anchor.emote);
-  const totalRise = body.height + 0.14 + emote.height * 1.12;
-  return point(dry.x, dry.z * sin - y * cos - totalRise);
+  const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
+  const totalRise = bodyH + 0.14 + emote.height * 1.12;
+  return point(pos.x, pos.z * sin - pos.y * cos - totalRise);
 }
 
 export function npcScreenAnchor(
   anchor: NpcVisualAnchor,
   view: View,
+  shiba?: ShibaCompanionFrame | null,
 ): { x: number; y: number; feetY: number; visible: boolean } {
-  const head = npcHeadProjected(anchor);
-  const feet = npcFeetProjected(anchor);
+  const head = npcHeadProjected(anchor, shiba);
+  const feet = npcFeetProjected(anchor, shiba);
   const x = (head.x - view.x) * view.z;
   const y = (head.y - view.y) * view.z;
   const feetY = (feet.y - view.y) * view.z;
@@ -457,11 +472,13 @@ export function nearestNpcStation(
   heroZ: number,
   anchors: readonly NpcVisualAnchor[],
   maxRadiusMetres = 2.8,
+  shiba?: ShibaCompanionFrame | null,
 ): NpcVisualAnchor | null {
   let best: NpcVisualAnchor | null = null;
   let bestDist = maxRadiusMetres;
   for (const anchor of anchors) {
-    const d = Math.hypot(heroX - anchor.x, heroZ - anchor.z);
+    const pos = resolveLiveAnchorCoord(anchor, shiba);
+    const d = Math.hypot(heroX - pos.x, heroZ - pos.z);
     if (d <= bestDist) {
       bestDist = d;
       best = anchor;
@@ -474,22 +491,26 @@ export function pickNpcStationAt(
   hit: Point,
   anchors: readonly NpcVisualAnchor[],
   walkers?: readonly Point[],
+  shiba?: ShibaCompanionFrame | null,
 ): NpcVisualAnchor | null {
   let picked: NpcVisualAnchor | null = null;
   let pickedDepth = -Infinity;
   for (const anchor of anchors) {
-    const feet = npcFeetProjected(anchor);
+    const pos = resolveLiveAnchorCoord(anchor, shiba);
+    const feet = point(pos.x, pos.z * sin - pos.y * cos);
     const body = npcSpriteMetrics(anchor.sprite);
     const emote = npcEmoteMetrics(anchor.emote);
+    const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
+    const bodyW = anchor.stationId === SHIBA_STATION_ID ? 0.61 : body.width;
     const dxM = Math.abs(hit.x - feet.x) / UNIT;
     const riseM = (feet.y - hit.y) / UNIT;
-    const halfW = Math.max(0.32, body.width * 0.54);
-    const topM = body.height + 0.16 + emote.height * 1.18;
+    const halfW = Math.max(0.32, bodyW * 0.54);
+    const topM = bodyH + 0.16 + emote.height * 1.18;
     if (dxM > halfW || riseM < -0.04 || riseM > topM) continue;
     if (
       walkers &&
-      riseM > body.height &&
-      bubbleSpace(walkers, anchor.x, south(feet) - body.height - 0.075, emote.width, emote.height) < 0.1
+      riseM > bodyH &&
+      bubbleSpace(walkers, pos.x, south(feet) - bodyH - 0.075, emote.width, emote.height) < 0.1
     ) {
       continue;
     }
@@ -499,26 +520,6 @@ export function pickNpcStationAt(
     }
   }
   return picked;
-}
-
-function createEmoteQuad(
-  rect: Rect,
-  atlasW: number,
-  atlasH: number,
-  name: string,
-  mirror = false,
-): T.BufferGeometry {
-  const g = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  g.name = name;
-  const uv = g.getAttribute("uv");
-  const pos = g.getAttribute("position");
-  const [x, y, w, h] = rect;
-  for (let i = 0; i < uv.count; i++) {
-    const a = 0.5 + pos.getX(i) * (mirror ? -1 : 1);
-    uv.setXY(i, (x + a * w) / atlasW, 1 - (y + (1 - pos.getY(i)) * h) / atlasH);
-  }
-  uv.needsUpdate = true;
-  return g;
 }
 
 const npcSteadyPCF = `#include <shadowmap_pars_fragment>
@@ -544,73 +545,40 @@ float npcTownShadow(sampler2D depths, vec2 size, float intensity, float bias, fl
 #endif
 `;
 
-function createPaperdollStripGeometry(
-  sprite: NpcSpriteId,
-  cellW: number,
-  cellH: number,
-  rw: number,
-  rh: number,
-  mirror: boolean,
-): T.BufferGeometry {
-  const g = new T.PlaneGeometry(1, 1, 14, 18).translate(0, 0.5, 0);
-  g.name = `npc:${sprite}`;
+function createInstancedPaperdollGeometry(): T.BufferGeometry {
+  const g = new T.PlaneGeometry(1, 1, 4, 6).translate(0, 0.5, 0);
+  g.name = "npc:paperdoll-instanced";
   const pos = g.getAttribute("position");
   const normal = g.getAttribute("normal");
-  const uv = g.getAttribute("uv");
-  const localUv = new Float32Array(pos.count * 2);
   const vec = new T.Vector3();
-  const workshop = isWorkshopNpcSprite(sprite);
-
   for (let i = 0; i < pos.count; i++) {
     const bx = pos.getX(i);
     const by = pos.getY(i);
-    const px = (bx + 0.5) * cellW;
-    const py = by * cellH;
-    const origU = Math.max(0, Math.min(rw, px - 5));
-    const origV = Math.max(0, Math.min(rh, py));
-    let zDepth = 0;
-    if (workshop) {
-      const col = mirror ? rw - origU : origU;
-      const rise = surfaceHeight(sprite as Craft, col, origV);
-      zDepth = (rise - origV * cos) / (CHAR_TEXELS_PER_METRE * sin);
-    } else {
-      const normX = origU / Math.max(1, rw) - 0.5;
-      const normY = origV / Math.max(1, rh);
-      zDepth = companionDepth(sprite as Pose, mirror ? -normX : normX, normY);
-    }
+    const zDepth = 0.042 * (1 - 4 * bx * bx) * Math.sin(Math.min(1, Math.max(0, by)) * Math.PI);
     pos.setZ(i, zDepth);
     vec.set(1.15 * bx, 0.63 * (by - 0.43), 1).normalize();
     normal.setXYZ(i, vec.x, vec.y, vec.z);
-    // Cell 0 occupies u in [0, 0.25]; uFrameOffset shifts by 0.25 * frameIndex (0..3)
-    uv.setXY(i, (bx + 0.5) * 0.25, by);
-    localUv[2 * i] = bx + 0.5;
-    localUv[2 * i + 1] = by;
   }
-  g.setAttribute("aLocalUv", new T.BufferAttribute(localUv, 2));
-  g.setAttribute("stance", new T.BufferAttribute(new Float32Array(pos.count * 4), 4));
-  g.setAttribute("ankle", new T.BufferAttribute(new Float32Array(pos.count * 4), 4));
-  pos.needsUpdate = normal.needsUpdate = uv.needsUpdate = true;
+  pos.needsUpdate = normal.needsUpdate = true;
   return g;
 }
 
-function makePaperdollStripMaterials(
+function makeInstancedPaperdollMaterials(
   k: Kit,
-  stripTex: T.DataTexture,
+  atlasTex: T.DataTexture,
   lampTexUniform: { value: T.DataTexture },
 ): {
   bodyMat: T.MeshLambertMaterial;
   depthMat: T.MeshDepthMaterial;
-  frameOffset: { value: number };
 } {
-  const frameOffset = { value: 0 };
   const bodyMat = new T.MeshLambertMaterial({
-    map: stripTex,
+    map: atlasTex,
     side: T.DoubleSide,
     depthWrite: true,
     depthTest: true,
     alphaTest: 0.46,
   });
-  bodyMat.customProgramCacheKey = () => "npc-hd2d-paperdoll-strip-v3";
+  bodyMat.customProgramCacheKey = () => "npc-hd2d-paperdoll-instanced-v1";
   bodyMat.onBeforeCompile = (s) => {
     s.uniforms.dusk = k.env.dusk;
     s.uniforms.townGrid = k.env.townGrid;
@@ -618,12 +586,16 @@ function makePaperdollStripMaterials(
     s.uniforms.townLamps = lampTexUniform;
     s.uniforms.lampTime = k.env.t;
     s.uniforms.lampNight = k.env.dusk;
-    s.uniforms.uFrameOffset = frameOffset;
 
     s.vertexShader =
-      "attribute vec2 aLocalUv;\nvarying vec2 vNpcLocalUv;\nvarying vec3 lampPoint;\nuniform vec4 townGrid,townOrigin;\n" +
+      "attribute vec4 aAtlasRect;\nattribute float aFrameIndex;\nvarying vec2 vNpcLocalUv;\nvarying vec2 vNpcAtlasUv;\nvarying vec3 lampPoint;\nuniform vec4 townGrid,townOrigin;\n" +
       s.vertexShader
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvNpcLocalUv=aLocalUv;")
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+           vNpcLocalUv=uv;
+           vNpcAtlasUv=aAtlasRect.xy+vec2((uv.x+aFrameIndex)*aAtlasRect.z,uv.y*aAtlasRect.w);`,
+        )
         .replace(
           "#include <normal_vertex>",
           `#include <normal_vertex>
@@ -655,11 +627,11 @@ function makePaperdollStripMaterials(
 
     const mapped = spriteShader(s.fragmentShader).replace(
       "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-      "diffuseColor*=cutout(spriteAt(map,vec2(vMapUv.x+uFrameOffset,vMapUv.y)));",
+      "diffuseColor*=cutout(spriteAt(map,vNpcAtlasUv));",
     );
 
     s.fragmentShader =
-      `uniform float dusk;\nuniform float uFrameOffset;\nvarying vec2 vNpcLocalUv;\n${lampUniforms}\n` +
+      `uniform float dusk;\nvarying vec2 vNpcLocalUv;\nvarying vec2 vNpcAtlasUv;\n${lampUniforms}\n` +
       mapped
         .replace("#include <shadowmap_pars_fragment>", npcSteadyPCF)
         .replace("#include <lights_fragment_begin>", lambertLamps)
@@ -682,21 +654,54 @@ function makePaperdollStripMaterials(
   const depthMat = new T.MeshDepthMaterial({
     depthPacking: T.RGBADepthPacking,
     side: T.DoubleSide,
-    map: stripTex,
+    map: atlasTex,
     alphaTest: 0.46,
   });
-  depthMat.customProgramCacheKey = () => "npc-paperdoll-strip-depth-v3";
+  depthMat.customProgramCacheKey = () => "npc-paperdoll-instanced-depth-v1";
   depthMat.onBeforeCompile = (s) => {
-    s.uniforms.uFrameOffset = frameOffset;
+    s.vertexShader =
+      "attribute vec4 aAtlasRect;\nattribute float aFrameIndex;\nvarying vec2 vNpcAtlasUv;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         vNpcAtlasUv=aAtlasRect.xy+vec2((uv.x+aFrameIndex)*aAtlasRect.z,uv.y*aAtlasRect.w);`,
+      );
     s.fragmentShader =
-      "uniform float uFrameOffset;\n" +
+      "varying vec2 vNpcAtlasUv;\n" +
       spriteShader(s.fragmentShader).replace(
         "diffuseColor*=cutout(spriteAt(map,vMapUv));",
-        "diffuseColor.a*=spriteAt(map,vec2(vMapUv.x+uFrameOffset,vMapUv.y)).a;",
+        "diffuseColor.a*=spriteAt(map,vNpcAtlasUv).a;",
       );
   };
 
-  return { bodyMat, depthMat, frameOffset };
+  return { bodyMat, depthMat };
+}
+
+function makeInstancedBubbleMaterial(map: T.Texture): T.MeshBasicMaterial {
+  const mat = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+  });
+  mat.customProgramCacheKey = () => "npc-emote-bubble-instanced-v1";
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "attribute vec4 aBubbleRect;\nattribute float aBubbleOpacity;\nvarying vec2 vBubbleUv;\nvarying float vBubbleAlpha;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         vBubbleUv=aBubbleRect.xy+uv*aBubbleRect.zw;
+         vBubbleAlpha=aBubbleOpacity;`,
+      );
+    s.fragmentShader =
+      "varying vec2 vBubbleUv;\nvarying float vBubbleAlpha;\n" +
+      spriteShader(s.fragmentShader).replace(
+        "diffuseColor*=cutout(spriteAt(map,vMapUv));",
+        "diffuseColor*=cutout(spriteAt(map,vBubbleUv));\ndiffuseColor.a*=vBubbleAlpha;",
+      );
+  };
+  return mat;
 }
 
 export interface NpcStationsRuntimeHooks {
@@ -705,185 +710,7 @@ export interface NpcStationsRuntimeHooks {
   readonly reactionFor?: (stationId: string) => NpcReactionMode | undefined;
 }
 
-export function mountNpcStations3D(
-  k: Kit,
-  sheets: { companions: HTMLImageElement; workshops: HTMLImageElement },
-  anchors: readonly NpcVisualAnchor[],
-  hooks?: NpcStationsRuntimeHooks,
-): void {
-  if (!anchors.length) return;
-  const compTex = new T.Texture(sheets.companions);
-  compTex.colorSpace = T.SRGBColorSpace;
-  pixelFilter(compTex);
-  compTex.needsUpdate = true;
-  const workTex = new T.Texture(sheets.workshops);
-  workTex.colorSpace = T.SRGBColorSpace;
-  pixelFilter(workTex);
-  workTex.needsUpdate = true;
-  k.textures.push(compTex, workTex);
-
-  const emptyLampTex = new T.DataTexture(new Float32Array(8), 2, 1, T.RGBAFormat, T.FloatType);
-  emptyLampTex.needsUpdate = true;
-  k.textures.push(emptyLampTex);
-  const lampTexUniform = { value: emptyLampTex };
-  let lampsBaked: ReturnType<typeof lanternGrid> | null = null;
-
-  const makeBubbleMat = (map: T.Texture) => {
-    const m = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: true });
-    m.onBeforeCompile = (s) => {
-      s.fragmentShader = spriteShader(s.fragmentShader);
-    };
-    k.effects.add(m);
-    return m;
-  };
-
-  const contact = contacts(k);
-  const appearances = resolveNpcAppearances(anchors);
-
-  anchors.forEach((rawAnchor, idx) => {
-    const appearance = appearances[idx]!;
-    const dry = sanitizeNpcDryCoord(rawAnchor.x, rawAnchor.z);
-    const anchor = dry.x === rawAnchor.x && dry.z === rawAnchor.z ? rawAnchor : { ...rawAnchor, ...dry };
-    const baseY = npcGroundY(anchor);
-    const bodyInfo = npcSpriteMetrics(anchor.sprite);
-    const emoteInfo = npcEmoteMetrics(anchor.emote);
-
-    let bodyRoot: T.Object3D | null = null;
-    let frameOffset: { value: number } | null = null;
-    if (!anchor.existingBody) {
-      const strip = buildNpcPaperdollStrip({
-        source: bodyInfo.sheet === "workshops" ? sheets.workshops : sheets.companions,
-        rect: bodyInfo.rect,
-        mirror: appearance.mirror,
-        dye: appearance.palette,
-        headgear: appearance.headgear,
-        handProp: appearance.handProp,
-        recipe: appearance.idleRecipe,
-      });
-      k.textures.push(strip.texture);
-      const mats = makePaperdollStripMaterials(k, strip.texture, lampTexUniform);
-      k.cutouts.add(mats.bodyMat);
-      frameOffset = mats.frameOffset;
-
-      bodyRoot = k.pivot(anchor.x, baseY, anchor.z);
-      bodyRoot.rotation.set(-incline, 0, 0);
-      const mesh = createPaperdollStripGeometry(
-        anchor.sprite,
-        strip.cellW,
-        strip.cellH,
-        bodyInfo.rect[2],
-        bodyInfo.rect[3],
-        appearance.mirror,
-      );
-      k.add(
-        mesh,
-        mats.bodyMat,
-        0xffffff,
-        0,
-        0,
-        0,
-        strip.widthMetres,
-        strip.heightMetres,
-        1,
-        0,
-        0,
-        0,
-        bodyRoot,
-      );
-      contact()(anchor.x, anchor.z);
-    }
-
-    const bubbleMat = makeBubbleMat(emoteInfo.sheet === "workshops" ? workTex : compTex);
-    const bubbleGeo = createEmoteQuad(
-      emoteInfo.rect,
-      emoteInfo.sheet === "workshops" ? workshops.width : companions.width,
-      emoteInfo.sheet === "workshops" ? workshops.height : companions.height,
-      `emote:${anchor.stationId}`,
-    );
-    const mark = k.pivot(anchor.x, baseY, anchor.z);
-    mark.rotation.x = -incline;
-    k.add(bubbleGeo, bubbleMat, 0xffffff, 0, 0, 0, emoteInfo.width, emoteInfo.height, 1, 0, 0, 0, mark);
-
-    let prevKey = "";
-    let since = 0;
-    let wasNearHero = false;
-    let waveStartTime = -99;
-    k.motion.push(({ state, study, reduced }) => {
-      const sharedLamps = k.getLampTexture();
-      if (sharedLamps) {
-        lampTexUniform.value = sharedLamps;
-      } else if (!lampsBaked) {
-        lampsBaked = lanternGrid(k.lamps);
-        k.textures.push(lampsBaked.map);
-        lampTexUniform.value = lampsBaked.map;
-      } else if (idx === 0) {
-        lampsBaked.update();
-        lampTexUniform.value = lampsBaked.map;
-      }
-      const hero = state.residents[0]!;
-      const dist = Math.hypot(east(hero) - anchor.x, south(hero) - anchor.z);
-      const hovered = hooks?.hoveredStationId?.() === anchor.stationId;
-      const active = hooks?.activeStationId?.() === anchor.stationId;
-      const reaction = hooks?.reactionFor?.(anchor.stationId);
-      const stateKey = `${hovered ? 1 : 0}:${active ? 1 : 0}:${reaction ?? "idle"}`;
-      if (stateKey !== prevKey) {
-        since = prevKey ? state.time : state.time - 1;
-        prevKey = stateKey;
-      }
-      const nearWave = dist <= 3.2;
-      if (nearWave && !wasNearHero && !active && !study && state.time - waveStartTime >= 9.0) {
-        waveStartTime = state.time;
-      }
-      wasNearHero = nearWave;
-
-      const sample = evaluateNpcMotion({
-        idSeed: appearance.phaseSeed,
-        distMetres: dist,
-        hovered,
-        active,
-        ...(reaction !== undefined ? { reaction } : {}),
-        time: state.time,
-        since,
-        reducedMotion: reduced,
-        suppressed: Boolean(study),
-        ...(anchor.emoteAtRest !== undefined ? { emoteAtRest: anchor.emoteAtRest } : {}),
-      });
-
-      if (bodyRoot && frameOffset) {
-        bodyRoot.position.set(anchor.x, baseY + sample.hopMetres, anchor.z);
-        bodyRoot.rotation.set(-incline, 0, 0);
-        const stripFrame: NpcStripFrame = evaluateNpcStripFrame({
-          breathSeed: appearance.breathSeed,
-          blinkSeed: appearance.blinkSeed,
-          recipeSeed: appearance.recipeSeed,
-          recipe: appearance.idleRecipe,
-          time: state.time,
-          waveStartTime,
-          dialogOpen: active || Boolean(study),
-          reduced,
-        });
-        frameOffset.value = stripFrame * 0.25;
-      }
-
-      if (sample.bubbleScale <= 0.01 || sample.bubbleOpacity <= 0.01) {
-        bubbleMat.opacity = 0;
-        mark.scale.setScalar(0.0001);
-        return;
-      }
-      const lift = bodyInfo.height + 0.08 + sample.bubbleBobMetres + sample.hopMetres;
-      const clear = bubbleSpace(
-        state.residents,
-        anchor.x,
-        anchor.z * sin - (baseY + lift) * cos,
-        emoteInfo.width,
-        emoteInfo.height,
-      );
-      mark.position.set(anchor.x, baseY + lift * cos, anchor.z - lift * sin);
-      mark.scale.setScalar(Math.max(0.0001, sample.bubbleScale * clear));
-      bubbleMat.opacity = sample.bubbleOpacity * clear;
-    });
-  });
-}
+const appearanceCache2D = new WeakMap<readonly NpcVisualAnchor[], ResolvedNpcAppearance[]>();
 
 export function drawNpcStations2D(
   g: CanvasRenderingContext2D,
@@ -900,20 +727,29 @@ export function drawNpcStations2D(
     suppressed?: boolean;
     hoveredStationId?: string | null;
     activeStationId?: string | null;
+    shiba?: ShibaCompanionFrame | null;
   },
 ): void {
   const rise = cos / sin;
-  const appearances = resolveNpcAppearances(anchors);
-  anchors.forEach((anchor, idx) => {
+  let appearances = appearanceCache2D.get(anchors);
+  if (!appearances) {
+    appearances = resolveNpcAppearances(anchors);
+    appearanceCache2D.set(anchors, appearances);
+  }
+  const hx = east(opts.hero);
+  const hz = south(opts.hero);
+  for (let idx = 0; idx < anchors.length; idx++) {
+    const anchor = anchors[idx]!;
     const appearance = appearances[idx]!;
-    const y = npcGroundY(anchor);
-    const footZ = anchor.z - y * rise;
+    const pos = resolveLiveAnchorCoord(anchor, opts.shiba);
+    const footZ = pos.z - pos.y * rise;
     const body = npcSpriteMetrics(anchor.sprite);
     const emote = npcEmoteMetrics(anchor.emote);
+    const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
 
     const sample = evaluateNpcMotion({
       idSeed: appearance.phaseSeed,
-      distMetres: Math.hypot(east(opts.hero) - anchor.x, south(opts.hero) - anchor.z),
+      distMetres: Math.hypot(hx - pos.x, hz - pos.z),
       hovered: opts.hoveredStationId === anchor.stationId,
       active: opts.activeStationId === anchor.stationId,
       time: opts.time,
@@ -925,26 +761,26 @@ export function drawNpcStations2D(
     if (!anchor.existingBody) {
       const sheet = body.sheet === "workshops" ? sheets.workshops : sheets.companions;
       g.save();
-      g.translate(anchor.x, footZ);
+      g.translate(pos.x, footZ);
       g.scale(appearance.mirror ? -1 : 1, 1 / sin);
       g.drawImage(sheet, ...body.rect, -body.width / 2, -body.height, body.width, body.height);
       g.restore();
     }
 
-    if (sample.bubbleScale <= 0.01) return;
+    if (sample.bubbleScale <= 0.01) continue;
 
-    const bubbleFoot = anchor.z - (body.height + y * cos + 0.08 + sample.bubbleBobMetres) / sin;
-    const clear = bubbleSpace(opts.walkers, anchor.x, bubbleFoot * sin, emote.width, emote.height);
-    if (clear <= 0.05) return;
+    const bubbleFoot = pos.z - (bodyH + pos.y * cos + 0.08 + sample.bubbleBobMetres) / sin;
+    const clear = bubbleSpace(opts.walkers, pos.x, bubbleFoot * sin, emote.width, emote.height);
+    if (clear <= 0.05) continue;
     const sheet = emote.sheet === "workshops" ? sheets.workshops : sheets.companions;
     const s = sample.bubbleScale;
     g.save();
     g.globalAlpha = sample.bubbleOpacity * clear;
-    g.translate(anchor.x, bubbleFoot);
+    g.translate(pos.x, bubbleFoot);
     g.scale(s, s / sin);
     g.drawImage(sheet, ...emote.rect, -emote.width / 2, -emote.height, emote.width, emote.height);
     g.restore();
-  });
+  }
 }
 
 export interface DynamicNpcStationRig {
@@ -952,51 +788,63 @@ export interface DynamicNpcStationRig {
   dispose(): void;
 }
 
+function encodeReaction(r: NpcReactionMode | undefined): number {
+  if (r === "celebrate") return 1;
+  if (r === "alarm") return 2;
+  if (r === "active") return 3;
+  if (r === "nearby") return 4;
+  return 0;
+}
+
+interface BubblePool {
+  readonly mesh: T.InstancedMesh;
+  readonly geo: T.BufferGeometry;
+  readonly mat: T.MeshBasicMaterial;
+  readonly rectAttr: T.InstancedBufferAttribute;
+  readonly opacityAttr: T.InstancedBufferAttribute;
+  readonly rectBuf: Float32Array;
+  readonly opacityBuf: Float32Array;
+  count: number;
+}
+
+function createBubblePool(map: T.Texture, capacity: number): BubblePool {
+  const geo = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const rectBuf = new Float32Array(capacity * 4);
+  const opacityBuf = new Float32Array(capacity);
+  const rectAttr = new T.InstancedBufferAttribute(rectBuf, 4);
+  const opacityAttr = new T.InstancedBufferAttribute(opacityBuf, 1);
+  rectAttr.setUsage(T.DynamicDrawUsage);
+  opacityAttr.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute("aBubbleRect", rectAttr);
+  geo.setAttribute("aBubbleOpacity", opacityAttr);
+  const mat = makeInstancedBubbleMaterial(map);
+  const mesh = new T.InstancedMesh(geo, mat, capacity);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.count = 0;
+  return { mesh, geo, mat, rectAttr, opacityAttr, rectBuf, opacityBuf, count: 0 };
+}
+
 /**
  * Dynamic Three.js Group-backed NPC station rig that supports both initial mount options
  * and post-mount `stage.setNpcAnchors(anchors)` updates with zero WebGL context rebuild.
+ * Packs all paperdoll bodies into ONE shared DataTexture atlas + InstancedMesh, contact discs
+ * into ONE static InstancedMesh, emote bubbles into <= 2 InstancedMeshes, and rings into ONE InstancedMesh.
  */
 export function createDynamicNpcStationRig(
   k: Kit,
   sheets: { companions: HTMLImageElement; workshops: HTMLImageElement },
   hooks?: NpcStationsRuntimeHooks,
 ): DynamicNpcStationRig {
-  const compTex = new T.Texture(sheets.companions);
-  compTex.colorSpace = T.SRGBColorSpace;
-  pixelFilter(compTex);
-  compTex.needsUpdate = true;
-  const workTex = new T.Texture(sheets.workshops);
-  workTex.colorSpace = T.SRGBColorSpace;
-  pixelFilter(workTex);
-  workTex.needsUpdate = true;
-  k.textures.push(compTex, workTex);
-
-  const emptyLampTex = new T.DataTexture(new Float32Array(8), 2, 1, T.RGBAFormat, T.FloatType);
-  emptyLampTex.needsUpdate = true;
-  const lampTexUniform = { value: emptyLampTex };
+  const compTex = k.sheetTexture(sheets.companions, "companions");
+  const workTex = k.sheetTexture(sheets.workshops, "workshops");
+  const lampTexUniform = { value: k.getLampTextureOrFallback() };
   let lampsBaked: ReturnType<typeof lanternGrid> | null = null;
-  let carriedLampsRegistered = false;
+  const fallbackShibaClock = createShibaClock();
 
   // Soft pixel-snapped ground contact shadow disc (depthWrite: false in airGroup -> 0.0px FBO depth lock).
-  const contactMat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    vertexShader: `
-      varying vec2 vContactLocal;
-      void main(){
-        vContactLocal=(uv-.5)*vec2(28.,13.);
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader: `
-      varying vec2 vContactLocal;
-      void main(){
-        vec2 q=floor(vContactLocal+.5)/vec2(14.,6.5);
-        float r=dot(q,q);
-        if(r>=1.)discard;
-        gl_FragColor=vec4(.022,.012,.010,.68*(1.-smoothstep(.04,1.,r)));
-      }`,
-  });
+  const contactMat = createContactOvalMaterial(0.68);
 
   const solidGroup = new T.Group();
   const airGroup = new T.Group();
@@ -1009,43 +857,105 @@ export function createDynamicNpcStationRig(
     baseY: number;
     bodyInfo: SpriteSheetMetrics;
     emoteInfo: SpriteSheetMetrics;
-    bodyMesh: T.Mesh | null;
-    bodyMat: T.MeshLambertMaterial | null;
-    depthMat: T.MeshDepthMaterial | null;
-    stripTex: T.DataTexture | null;
-    frameOffset: { value: number } | null;
+    emoteUv: readonly [number, number, number, number];
+    bodySlot: number;
     stripWidthM: number;
     stripHeightM: number;
-    bubbleMesh: T.Mesh;
-    bubbleMat: T.MeshBasicMaterial;
-    ringMesh: T.Mesh;
-    ringMat: T.MeshBasicMaterial;
-    geos: T.BufferGeometry[];
-    prevKey: string;
+    lastFrame: number;
+    lastHop: number;
+    prevStateBits: number;
     since: number;
     wasNearHero: boolean;
     waveStartTime: number;
   };
 
   let entries: Entry[] = [];
+  let stationLamps: T.PointLight[] = [];
+  let bodyMesh: T.InstancedMesh | null = null;
+  let bodyGeo: T.BufferGeometry | null = null;
+  let bodyMat: T.MeshLambertMaterial | null = null;
+  let depthMat: T.MeshDepthMaterial | null = null;
+  let atlasTex: T.DataTexture | null = null;
+  let frameAttr: T.InstancedBufferAttribute | null = null;
+  let frameBuf: Float32Array | null = null;
+  let contactMesh: T.InstancedMesh | null = null;
+  let compPool: BubblePool | null = null;
+  let workPool: BubblePool | null = null;
+  let ringMesh: T.InstancedMesh | null = null;
+  let ringMat: T.MeshBasicMaterial | null = null;
+  let auraMesh: T.InstancedMesh | null = null;
+  let auraMat: T.MeshBasicMaterial | null = null;
+
+  const bodyQuat = new T.Quaternion().setFromEuler(new T.Euler(-incline, 0, 0));
+  const ringQuat = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0));
+  const scratchMat = new T.Matrix4();
+  const scratchPos = new T.Vector3();
+  const scratchScale = new T.Vector3();
+  const scratchColor = new T.Color();
+  const ringHexes: number[] = [];
+
+  function removeStationLamps(): boolean {
+    if (!stationLamps.length) return false;
+    const owned = new Set(stationLamps);
+    for (let i = k.lamps.length - 1; i >= 0; i--) {
+      if (owned.has(k.lamps[i]!)) k.lamps.splice(i, 1);
+    }
+    stationLamps = [];
+    return true;
+  }
 
   function clearEntries() {
     solidGroup.clear();
     airGroup.clear();
-    for (const e of entries) {
-      e.bodyMat?.dispose();
-      e.depthMat?.dispose();
-      e.stripTex?.dispose();
-      e.bubbleMat.dispose();
-      e.ringMat.dispose();
-      for (const g of e.geos) g.dispose();
+    bodyMesh?.dispose();
+    bodyGeo?.dispose();
+    bodyMat?.dispose();
+    depthMat?.dispose();
+    atlasTex?.dispose();
+    contactMesh?.dispose();
+    if (compPool) {
+      compPool.mesh.dispose();
+      compPool.geo.dispose();
+      compPool.mat.dispose();
     }
+    if (workPool) {
+      workPool.mesh.dispose();
+      workPool.geo.dispose();
+      workPool.mat.dispose();
+    }
+    ringMesh?.dispose();
+    ringMat?.dispose();
+    auraMesh?.dispose();
+    auraMat?.dispose();
+    bodyMesh = null;
+    bodyGeo = null;
+    bodyMat = null;
+    depthMat = null;
+    atlasTex = null;
+    frameAttr = null;
+    frameBuf = null;
+    contactMesh = null;
+    compPool = null;
+    workPool = null;
+    ringMesh = null;
+    ringMat = null;
+    auraMesh = null;
+    auraMat = null;
     entries = [];
+    if (removeStationLamps()) {
+      k.refreshLanterns();
+      lampsBaked?.rebuild(k.lamps);
+    }
   }
 
   function setAnchors(next: readonly NpcVisualAnchor[]) {
     clearEntries();
+    if (!next.length) return;
     const appearances = resolveNpcAppearances(next);
+    const strips: ReturnType<typeof buildNpcPaperdollPixels>[] = [];
+    let compCap = 0;
+    let workCap = 0;
+
     entries = next.map((rawAnchor, idx) => {
       const appearance = appearances[idx]!;
       const dry = sanitizeNpcDryCoord(rawAnchor.x, rawAnchor.z);
@@ -1053,17 +963,23 @@ export function createDynamicNpcStationRig(
       const baseY = npcGroundY(anchor);
       const bodyInfo = npcSpriteMetrics(anchor.sprite);
       const emoteInfo = npcEmoteMetrics(anchor.emote);
-      const geos: T.BufferGeometry[] = [];
-      let bodyMesh: T.Mesh | null = null;
-      let bodyMat: T.MeshLambertMaterial | null = null;
-      let depthMat: T.MeshDepthMaterial | null = null;
-      let stripTex: T.DataTexture | null = null;
-      let frameOffset: { value: number } | null = null;
+      const atlasW = emoteInfo.sheet === "workshops" ? workshops.width : companions.width;
+      const atlasH = emoteInfo.sheet === "workshops" ? workshops.height : companions.height;
+      const [rx, ry, rw, rh] = emoteInfo.rect;
+      const emoteUv: readonly [number, number, number, number] = [
+        rx / atlasW,
+        1 - (ry + rh) / atlasH,
+        rw / atlasW,
+        rh / atlasH,
+      ];
+      if (emoteInfo.sheet === "workshops") workCap++;
+      else compCap++;
+
+      let bodySlot = -1;
       let stripWidthM = bodyInfo.width;
       let stripHeightM = bodyInfo.height;
-
       if (!anchor.existingBody) {
-        const strip = buildNpcPaperdollStrip({
+        const built = buildNpcPaperdollPixels({
           source: bodyInfo.sheet === "workshops" ? sheets.workshops : sheets.companions,
           rect: bodyInfo.rect,
           mirror: appearance.mirror,
@@ -1072,36 +988,12 @@ export function createDynamicNpcStationRig(
           handProp: appearance.handProp,
           recipe: appearance.idleRecipe,
         });
-        stripTex = strip.texture;
-        stripWidthM = strip.widthMetres;
-        stripHeightM = strip.heightMetres;
-
-        const mats = makePaperdollStripMaterials(k, stripTex, lampTexUniform);
-        bodyMat = mats.bodyMat;
-        depthMat = mats.depthMat;
-        frameOffset = mats.frameOffset;
-
-        const geo = createPaperdollStripGeometry(
-          anchor.sprite,
-          strip.cellW,
-          strip.cellH,
-          bodyInfo.rect[2],
-          bodyInfo.rect[3],
-          appearance.mirror,
-        );
-        geos.push(geo);
-        bodyMesh = new T.Mesh(geo, bodyMat);
-        bodyMesh.customDepthMaterial = depthMat;
-        bodyMesh.rotation.set(-incline, 0, 0);
-        bodyMesh.position.set(anchor.x, baseY, anchor.z);
-        bodyMesh.scale.set(stripWidthM, stripHeightM, 1);
-        bodyMesh.castShadow = true;
-        bodyMesh.receiveShadow = true;
-        solidGroup.add(bodyMesh);
+        bodySlot = strips.length;
+        strips.push(built);
+        stripWidthM = built.widthMetres;
+        stripHeightM = built.heightMetres;
 
         if (
-          !carriedLampsRegistered &&
-          !lampsBaked &&
           isWorkshopNpcSprite(anchor.sprite) &&
           (anchor.sprite === "watchkeeper" || anchor.sprite === "ferryman")
         ) {
@@ -1118,49 +1010,11 @@ export function createDynamicNpcStationRig(
             anchor.z + hand.z + 0.105,
           );
           lamp.userData.carried = true;
+          lamp.userData.stationOwned = true;
           k.lamps.push(lamp);
+          stationLamps.push(lamp);
         }
-
-        const contactDisc = new T.Mesh(k.plane, contactMat);
-        contactDisc.rotation.x = -Math.PI / 2;
-        contactDisc.position.set(anchor.x, baseY + 0.014, anchor.z);
-        contactDisc.scale.set(28 / TEXELS_PER_METRE, 13 / TEXELS_PER_METRE, 1);
-        airGroup.add(contactDisc);
       }
-
-      const bubbleMat = new T.MeshBasicMaterial({
-        map: emoteInfo.sheet === "workshops" ? workTex : compTex,
-        transparent: true,
-        depthWrite: false,
-        depthTest: true,
-      });
-      bubbleMat.onBeforeCompile = (s) => {
-        s.fragmentShader = spriteShader(s.fragmentShader);
-      };
-      const bubbleGeo = createEmoteQuad(
-        emoteInfo.rect,
-        emoteInfo.sheet === "workshops" ? workshops.width : companions.width,
-        emoteInfo.sheet === "workshops" ? workshops.height : companions.height,
-        `dyn-emote:${anchor.stationId}`,
-      );
-      geos.push(bubbleGeo);
-      const bubbleMesh = new T.Mesh(bubbleGeo, bubbleMat);
-      bubbleMesh.rotation.x = -incline;
-      bubbleMesh.position.set(anchor.x, baseY, anchor.z);
-      airGroup.add(bubbleMesh);
-
-      const ringMat = new T.MeshBasicMaterial({
-        color: 0xffcf6e,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        depthTest: true,
-      });
-      const ringMesh = new T.Mesh(k.ring, ringMat);
-      ringMesh.rotation.x = -Math.PI / 2;
-      ringMesh.position.set(anchor.x, baseY + 0.032, anchor.z);
-      ringMesh.visible = false;
-      airGroup.add(ringMesh);
 
       return {
         anchor,
@@ -1168,28 +1022,137 @@ export function createDynamicNpcStationRig(
         baseY,
         bodyInfo,
         emoteInfo,
-        bodyMesh,
-        bodyMat,
-        depthMat,
-        stripTex,
-        frameOffset,
+        emoteUv,
+        bodySlot,
         stripWidthM,
         stripHeightM,
-        bubbleMesh,
-        bubbleMat,
-        ringMesh,
-        ringMat,
-        geos,
-        prevKey: "",
+        lastFrame: -1,
+        lastHop: 0,
+        prevStateBits: -1,
         since: 0,
         wasNearHero: false,
         waveStartTime: -99,
       };
     });
-    if (next.length > 0) carriedLampsRegistered = true;
+
+    if (stationLamps.length > 0) {
+      k.refreshLanterns();
+      lampsBaked?.rebuild(k.lamps);
+      // Station-owned carried lamp auras live inside airGroup so setAnchors([]) removes them cleanly.
+      auraMat = new T.MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        opacity: 0,
+      });
+      auraMat.customProgramCacheKey = () => "cape-halo-v1";
+      auraMat.onBeforeCompile = (s) => {
+        s.vertexShader = `varying vec2 delta;\n${s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n delta=2.*position.xy;")}`;
+        s.fragmentShader = `varying vec2 delta;\n${s.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `
+    float d=dot(delta,delta);
+    diffuseColor.a*=(.187*exp(-4.7*d)+.28*exp(-19.*d)+.94*exp(-88.*d))*(1.-smoothstep(.7,1.,d));
+    #include <opaque_fragment>`,
+        )}`;
+      };
+      auraMesh = new T.InstancedMesh(k.plane, auraMat, stationLamps.length);
+      auraMesh.instanceMatrix.setUsage(T.StaticDrawUsage);
+      auraMesh.frustumCulled = false;
+      for (let li = 0; li < stationLamps.length; li++) {
+        const lamp = stationLamps[li]!;
+        scratchPos.set(lamp.position.x, lamp.position.y - 0.132, lamp.position.z + 0.169);
+        scratchMat.compose(scratchPos, bodyQuat, scratchScale.set(1.352, 1.352, 1));
+        auraMesh.setMatrixAt(li, scratchMat);
+        auraMesh.setColorAt(li, scratchColor.copy(lamp.color));
+      }
+      auraMesh.instanceMatrix.needsUpdate = true;
+      if (auraMesh.instanceColor) auraMesh.instanceColor.needsUpdate = true;
+      auraMesh.visible = false;
+      airGroup.add(auraMesh);
+    }
+
+    if (strips.length > 0) {
+      const packed = packPaperdollAtlas(strips);
+      atlasTex = packed.texture;
+      bodyGeo = createInstancedPaperdollGeometry();
+      const rectData = new Float32Array(strips.length * 4);
+      for (let i = 0; i < strips.length; i++) {
+        const r = packed.rects[i]!;
+        rectData[i * 4] = r.u0;
+        rectData[i * 4 + 1] = r.v0;
+        rectData[i * 4 + 2] = r.cellU;
+        rectData[i * 4 + 3] = r.cellV;
+      }
+      frameBuf = new Float32Array(strips.length);
+      frameAttr = new T.InstancedBufferAttribute(frameBuf, 1);
+      frameAttr.setUsage(T.DynamicDrawUsage);
+      bodyGeo.setAttribute("aAtlasRect", new T.InstancedBufferAttribute(rectData, 4));
+      bodyGeo.setAttribute("aFrameIndex", frameAttr);
+
+      const mats = makeInstancedPaperdollMaterials(k, atlasTex, lampTexUniform);
+      bodyMat = mats.bodyMat;
+      depthMat = mats.depthMat;
+      bodyMesh = new T.InstancedMesh(bodyGeo, bodyMat, strips.length);
+      bodyMesh.customDepthMaterial = depthMat;
+      bodyMesh.instanceMatrix.setUsage(T.StaticDrawUsage);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyMesh.frustumCulled = false;
+
+      contactMesh = new T.InstancedMesh(k.plane, contactMat, strips.length);
+      contactMesh.instanceMatrix.setUsage(T.StaticDrawUsage);
+      contactMesh.frustumCulled = false;
+      const contactScale = scratchScale.set(28 / TEXELS_PER_METRE, 13 / TEXELS_PER_METRE, 1);
+
+      for (const e of entries) {
+        if (e.bodySlot < 0) continue;
+        scratchPos.set(e.anchor.x, e.baseY, e.anchor.z);
+        scratchMat.compose(scratchPos, bodyQuat, scratchScale.set(e.stripWidthM, e.stripHeightM, 1));
+        bodyMesh.setMatrixAt(e.bodySlot, scratchMat);
+        scratchPos.set(e.anchor.x, e.baseY + 0.014, e.anchor.z);
+        scratchMat.compose(
+          scratchPos,
+          ringQuat,
+          contactScale.set(28 / TEXELS_PER_METRE, 13 / TEXELS_PER_METRE, 1),
+        );
+        contactMesh.setMatrixAt(e.bodySlot, scratchMat);
+      }
+      bodyMesh.instanceMatrix.needsUpdate = true;
+      contactMesh.instanceMatrix.needsUpdate = true;
+      solidGroup.add(bodyMesh);
+      airGroup.add(contactMesh);
+    }
+
+    if (compCap > 0) {
+      compPool = createBubblePool(compTex, compCap);
+      airGroup.add(compPool.mesh);
+    }
+    if (workCap > 0) {
+      workPool = createBubblePool(workTex, workCap);
+      airGroup.add(workPool.mesh);
+    }
+
+    ringMat = new T.MeshBasicMaterial({
+      color: 0xffcf6e,
+      transparent: true,
+      opacity: 0.86,
+      depthWrite: false,
+      depthTest: true,
+    });
+    ringMesh = new T.InstancedMesh(k.ring, ringMat, next.length);
+    const ringTint = new T.Color(0xffffff);
+    for (let i = 0; i < next.length; i++) ringMesh.setColorAt(i, ringTint);
+    if (ringMesh.instanceColor) ringMesh.instanceColor.needsUpdate = true;
+    ringMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    ringMesh.frustumCulled = false;
+    ringMesh.visible = false;
+    ringMesh.count = 0;
+    airGroup.add(ringMesh);
   }
 
-  k.motion.push(({ state, study, reduced }) => {
+  k.motion.push((frame) => {
+    const { state, view, study, reduced } = frame;
     const sharedLamps = k.getLampTexture();
     if (sharedLamps) {
       lampTexUniform.value = sharedLamps;
@@ -1201,39 +1164,56 @@ export function createDynamicNpcStationRig(
       lampTexUniform.value = lampsBaked.map;
     }
     if (!entries.length) return;
+    if (auraMesh && auraMat) {
+      auraMat.opacity = frame.night ? 0.679 : 0;
+      auraMesh.visible = frame.night;
+    }
+
+    const time = frame.ambientTime ?? state.time;
     const hero = state.residents[0]!;
     const hx = east(hero);
     const hz = south(hero);
     const hoveredId = hooks?.hoveredStationId?.() ?? null;
     const activeId = hooks?.activeStationId?.() ?? null;
-    for (const e of entries) {
-      const {
-        anchor,
-        appearance,
-        baseY,
-        bodyInfo,
-        emoteInfo,
-        bodyMesh,
-        frameOffset,
-        stripWidthM,
-        stripHeightM,
-        bubbleMesh,
-        bubbleMat,
-        ringMesh,
-        ringMat,
-      } = e;
-      const dist = Math.hypot(hx - anchor.x, hz - anchor.z);
+    const shibaPose = frame.shiba ?? evaluateShibaCompanion(reduced ? 0 : time, hx, hz, fallbackShibaClock);
+
+    const padM = 2.4;
+    const viewL = east(view) - padM;
+    const viewT = south(view) - padM;
+    const viewR = east(view) + view.w / (view.z * UNIT) + padM;
+    const viewB = south(view) + view.h / (view.z * UNIT) + padM;
+
+    if (compPool) compPool.count = 0;
+    if (workPool) workPool.count = 0;
+    let ringCount = 0;
+    let ringOpacityMax = 0;
+    ringHexes.length = 0;
+    let frameMinDirty = Infinity;
+    let frameMaxDirty = -1;
+    let matMinDirty = Infinity;
+    let matMaxDirty = -1;
+
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!;
+      const { anchor, appearance, baseY, bodyInfo, emoteInfo } = e;
+      const isShiba = anchor.stationId === SHIBA_STATION_ID;
+      const effX = isShiba ? shibaPose.x : anchor.x;
+      const effZ = isShiba ? shibaPose.z : anchor.z;
+      const effY = isShiba ? shibaPose.y : baseY;
+      const effHeight = isShiba ? 0.52 : bodyInfo.height;
+
+      const dist = Math.hypot(hx - effX, hz - effZ);
       const hovered = hoveredId === anchor.stationId;
       const active = activeId === anchor.stationId;
       const reaction = hooks?.reactionFor?.(anchor.stationId);
-      const stateKey = `${hovered ? 1 : 0}:${active ? 1 : 0}:${reaction ?? "idle"}`;
-      if (stateKey !== e.prevKey) {
-        e.since = e.prevKey ? state.time : state.time - 1;
-        e.prevKey = stateKey;
+      const stateBits = (hovered ? 1 : 0) | (active ? 2 : 0) | (encodeReaction(reaction) << 2);
+      if (stateBits !== e.prevStateBits) {
+        e.since = e.prevStateBits >= 0 ? time : time - 1;
+        e.prevStateBits = stateBits;
       }
       const nearWave = dist <= 3.2;
-      if (nearWave && !e.wasNearHero && !active && !study && state.time - e.waveStartTime >= 9.0) {
-        e.waveStartTime = state.time;
+      if (nearWave && !e.wasNearHero && !active && !study && time - e.waveStartTime >= 9.0) {
+        e.waveStartTime = time;
       }
       e.wasNearHero = nearWave;
 
@@ -1243,71 +1223,73 @@ export function createDynamicNpcStationRig(
         hovered,
         active,
         ...(reaction !== undefined ? { reaction } : {}),
-        time: state.time,
+        time,
         since: e.since,
         reducedMotion: reduced,
         suppressed: Boolean(study),
         ...(anchor.emoteAtRest !== undefined ? { emoteAtRest: anchor.emoteAtRest } : {}),
       });
-      if (bodyMesh && frameOffset) {
-        // Strictly pixel-pure transform: 0 Z-rotation (`rotation.z === 0`), fixed unstretched scale!
-        bodyMesh.position.set(anchor.x, baseY + sample.hopMetres, anchor.z);
-        bodyMesh.rotation.set(-incline, 0, 0);
-        bodyMesh.scale.set(stripWidthM, stripHeightM, 1);
+
+      if (e.bodySlot >= 0 && bodyMesh && frameBuf) {
         const stripFrame: NpcStripFrame = evaluateNpcStripFrame({
           breathSeed: appearance.breathSeed,
           blinkSeed: appearance.blinkSeed,
           recipeSeed: appearance.recipeSeed,
           recipe: appearance.idleRecipe,
-          time: state.time,
+          time,
           waveStartTime: e.waveStartTime,
           dialogOpen: active || Boolean(study),
           reduced,
         });
-        frameOffset.value = stripFrame * 0.25;
+        if (stripFrame !== e.lastFrame) {
+          e.lastFrame = stripFrame;
+          frameBuf[e.bodySlot] = stripFrame;
+          if (e.bodySlot < frameMinDirty) frameMinDirty = e.bodySlot;
+          if (e.bodySlot > frameMaxDirty) frameMaxDirty = e.bodySlot;
+        }
+        if (Math.abs(sample.hopMetres - e.lastHop) > 1e-5) {
+          e.lastHop = sample.hopMetres;
+          scratchPos.set(anchor.x, baseY + sample.hopMetres, anchor.z);
+          scratchMat.compose(scratchPos, bodyQuat, scratchScale.set(e.stripWidthM, e.stripHeightM, 1));
+          bodyMesh.setMatrixAt(e.bodySlot, scratchMat);
+          if (e.bodySlot < matMinDirty) matMinDirty = e.bodySlot;
+          if (e.bodySlot > matMaxDirty) matMaxDirty = e.bodySlot;
+        }
       }
 
-      const isShiba = anchor.stationId === "npc-a5-shiba";
-      const shibaPose = isShiba ? evaluateShibaCompanion(reduced ? 0 : state.time, hx, hz) : null;
-      const effX = shibaPose ? shibaPose.x : anchor.x;
-      const effZ = shibaPose ? shibaPose.z : anchor.z;
-      const effY = shibaPose ? shibaPose.y : baseY;
-      const effHeight = isShiba ? 0.52 : bodyInfo.height;
-
-      // Live celebratory / alarm / active ground reaction pulse (works identically on `existingBody: true` stations)
       const showRing = !study && (active || reaction === "celebrate" || reaction === "alarm");
-      if (showRing) {
-        const elapsed = Math.max(0, state.time - e.since);
-        ringMesh.visible = true;
+      if (showRing && ringMesh) {
+        const elapsed = Math.max(0, time - e.since);
+        let hex = 0xffcf6e;
+        let op = 0.62;
         if (reaction === "celebrate") {
           const wave = reduced ? 1 : 1 + 0.18 * Math.sin(elapsed * 8.5);
-          ringMat.color.setHex(0x5ef2c2);
-          ringMat.opacity = 0.86;
-          ringMesh.position.set(effX, effY + 0.04 + sample.hopMetres * 0.5, effZ);
-          ringMesh.scale.set(0.84 * wave, 0.84 * wave, 0.9);
+          hex = 0x5ef2c2;
+          op = 0.86;
+          scratchPos.set(effX, effY + 0.04 + sample.hopMetres * 0.5, effZ);
+          scratchScale.set(0.84 * wave, 0.84 * wave, 0.9);
         } else if (reaction === "alarm") {
           const jitter = reduced ? 0 : Math.sin(elapsed * 22) * 0.045 * Math.exp(-elapsed * 2.2);
-          ringMat.color.setHex(0xff7a52);
-          ringMat.opacity = 0.84;
-          ringMesh.position.set(effX + jitter, effY + 0.036, effZ);
-          ringMesh.scale.set(0.78, 0.78, 0.9);
+          hex = 0xff7a52;
+          op = 0.84;
+          scratchPos.set(effX + jitter, effY + 0.036, effZ);
+          scratchScale.set(0.78, 0.78, 0.9);
         } else {
-          const pulse = reduced ? 1 : 1 + 0.05 * Math.sin(state.time * 3.4);
-          ringMat.color.setHex(0xffcf6e);
-          ringMat.opacity = 0.62;
-          ringMesh.position.set(effX, effY + 0.032, effZ);
-          ringMesh.scale.set(0.72 * pulse, 0.72 * pulse, 0.8);
+          const pulse = reduced ? 1 : 1 + 0.05 * Math.sin(time * 3.4);
+          scratchPos.set(effX, effY + 0.032, effZ);
+          scratchScale.set(0.72 * pulse, 0.72 * pulse, 0.8);
         }
-      } else {
-        ringMesh.visible = false;
-        ringMat.opacity = 0;
+        scratchMat.compose(scratchPos, ringQuat, scratchScale);
+        ringMesh.setMatrixAt(ringCount, scratchMat);
+        ringHexes.push(hex);
+        if (op > ringOpacityMax) ringOpacityMax = op;
+        ringCount++;
       }
 
-      if (sample.bubbleScale <= 0.01 || sample.bubbleOpacity <= 0.01) {
-        bubbleMat.opacity = 0;
-        bubbleMesh.visible = false;
-        continue;
-      }
+      if (sample.bubbleScale <= 0.01 || sample.bubbleOpacity <= 0.01) continue;
+      const projY = effZ * sin - effY * cos;
+      if (effX < viewL || effX > viewR || projY < viewT || projY > viewB) continue;
+
       const extraHop =
         anchor.existingBody && (reaction === "celebrate" || reaction === "alarm")
           ? sample.hopMetres * 1.45
@@ -1320,13 +1302,7 @@ export function createDynamicNpcStationRig(
         emoteInfo.width,
         emoteInfo.height,
       );
-      if (clear <= 0.02) {
-        bubbleMat.opacity = 0;
-        bubbleMesh.visible = false;
-        continue;
-      }
-      bubbleMesh.visible = true;
-      bubbleMesh.position.set(effX, effY + lift * cos, effZ - lift * sin);
+      if (clear <= 0.02) continue;
       const reactionBoost =
         anchor.existingBody && reaction === "celebrate"
           ? 1.18
@@ -1334,8 +1310,87 @@ export function createDynamicNpcStationRig(
             ? 1.12
             : 1;
       const sc = sample.bubbleScale * reactionBoost * clear;
-      bubbleMesh.scale.set(emoteInfo.width * sc, emoteInfo.height * sc, 1);
-      bubbleMat.opacity = sample.bubbleOpacity * clear;
+      const pool = emoteInfo.sheet === "workshops" ? workPool : compPool;
+      if (!pool) continue;
+      const slot = pool.count++;
+      scratchPos.set(effX, effY + lift * cos, effZ - lift * sin);
+      scratchMat.compose(
+        scratchPos,
+        bodyQuat,
+        scratchScale.set(emoteInfo.width * sc, emoteInfo.height * sc, 1),
+      );
+      pool.mesh.setMatrixAt(slot, scratchMat);
+      const u = e.emoteUv;
+      pool.rectBuf[slot * 4] = u[0];
+      pool.rectBuf[slot * 4 + 1] = u[1];
+      pool.rectBuf[slot * 4 + 2] = u[2];
+      pool.rectBuf[slot * 4 + 3] = u[3];
+      pool.opacityBuf[slot] = sample.bubbleOpacity * clear;
+    }
+
+    if (frameAttr && frameMaxDirty >= frameMinDirty) {
+      frameAttr.clearUpdateRanges();
+      frameAttr.addUpdateRange(frameMinDirty, frameMaxDirty - frameMinDirty + 1);
+      frameAttr.needsUpdate = true;
+    }
+    if (bodyMesh && matMaxDirty >= matMinDirty) {
+      bodyMesh.instanceMatrix.clearUpdateRanges();
+      bodyMesh.instanceMatrix.addUpdateRange(matMinDirty * 16, (matMaxDirty - matMinDirty + 1) * 16);
+      bodyMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    for (const pool of [compPool, workPool]) {
+      if (!pool) continue;
+      pool.mesh.count = pool.count;
+      pool.mesh.visible = pool.count > 0;
+      if (pool.count > 0) {
+        pool.mesh.instanceMatrix.clearUpdateRanges();
+        pool.mesh.instanceMatrix.addUpdateRange(0, pool.count * 16);
+        pool.mesh.instanceMatrix.needsUpdate = true;
+        pool.rectAttr.clearUpdateRanges();
+        pool.rectAttr.addUpdateRange(0, pool.count * 4);
+        pool.rectAttr.needsUpdate = true;
+        pool.opacityAttr.clearUpdateRanges();
+        pool.opacityAttr.addUpdateRange(0, pool.count);
+        pool.opacityAttr.needsUpdate = true;
+      }
+    }
+
+    if (ringMesh && ringMat) {
+      ringMesh.count = ringCount;
+      ringMesh.visible = ringCount > 0;
+      if (ringCount > 0) {
+        const firstHex = ringHexes[0]!;
+        let uniform = true;
+        for (let r = 1; r < ringCount; r++) {
+          if (ringHexes[r] !== firstHex) {
+            uniform = false;
+            break;
+          }
+        }
+        ringMat.opacity = ringOpacityMax;
+        if (uniform) {
+          ringMat.color.setHex(firstHex);
+          if (ringMesh.instanceColor) {
+            scratchColor.setHex(0xffffff);
+            for (let r = 0; r < ringCount; r++) ringMesh.setColorAt(r, scratchColor);
+            ringMesh.instanceColor.clearUpdateRanges();
+            ringMesh.instanceColor.addUpdateRange(0, ringCount * 3);
+            ringMesh.instanceColor.needsUpdate = true;
+          }
+        } else {
+          ringMat.color.setHex(0xffffff);
+          for (let r = 0; r < ringCount; r++) {
+            ringMesh.setColorAt(r, scratchColor.setHex(ringHexes[r]!));
+          }
+          ringMesh.instanceColor!.clearUpdateRanges();
+          ringMesh.instanceColor!.addUpdateRange(0, ringCount * 3);
+          ringMesh.instanceColor!.needsUpdate = true;
+        }
+        ringMesh.instanceMatrix.clearUpdateRanges();
+        ringMesh.instanceMatrix.addUpdateRange(0, ringCount * 16);
+        ringMesh.instanceMatrix.needsUpdate = true;
+      }
     }
   });
 
@@ -1344,7 +1399,6 @@ export function createDynamicNpcStationRig(
     dispose() {
       clearEntries();
       contactMat.dispose();
-      emptyLampTex.dispose();
       lampsBaked?.map.dispose();
       lampsBaked = null;
     },

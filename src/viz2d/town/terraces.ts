@@ -174,27 +174,26 @@ export function terraces(k: Kit) {
   }
   for (const x of [1.91, 6.72]) table(x, -1.994, 1.68, 0.478, 0.42, true);
   function book(x: number, z: number, angle: number, y = 1.219) {
-    const p = k.pivot(x, y, z);
-    p.rotation.y = angle;
-    for (const i of pair) {
-      k.box("plain", 0x693e2a, i * 0.105, 0, 0, 0.215, 0.019, 0.293, 0, 0, i * 0.16, p);
-      k.box("plain", 0xffefc9, i * 0.104, 0.026, 0, 0.198, 0.036, 0.276, 0, 0, i * 0.16, p);
-      for (let line = 0; line < 6; line++)
-        k.box(
-          "plain",
-          0x987857,
-          i * 0.104,
-          0.046,
-          line * 0.031 - 0.078,
-          0.145 - (line % 3) * 0.021,
-          0.005,
-          0.006,
-          0,
-          0,
-          i * 0.16,
-          p,
-        );
-    }
+    k.withFrame(x, y, z, 0, angle, 0, () => {
+      for (const i of pair) {
+        k.box("plain", 0x693e2a, i * 0.105, 0, 0, 0.215, 0.019, 0.293, 0, 0, i * 0.16);
+        k.box("plain", 0xffefc9, i * 0.104, 0.026, 0, 0.198, 0.036, 0.276, 0, 0, i * 0.16);
+        for (let line = 0; line < 6; line++)
+          k.box(
+            "plain",
+            0x987857,
+            i * 0.104,
+            0.046,
+            line * 0.031 - 0.078,
+            0.145 - (line % 3) * 0.021,
+            0.005,
+            0.006,
+            0,
+            0,
+            i * 0.16,
+          );
+      }
+    });
   }
   for (const { type, x, z, width, depth } of stops) {
     if (type === "lamp") continue;

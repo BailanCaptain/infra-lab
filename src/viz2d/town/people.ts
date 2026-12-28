@@ -18,7 +18,7 @@ import {
   treadAt,
   UNIT,
 } from "../../sim/town/world";
-import { pixelFilter, residentShader, spriteShader } from "./atlas";
+import { residentShader, spriteShader } from "./atlas";
 import type { Frame } from "./canvas2d";
 import { controls } from "./controls";
 import { ferryWaterHeight } from "./ferry";
@@ -133,12 +133,12 @@ function bubble(k: Kit, map: T.Texture, head: T.Object3D, role: Station) {
   });
 }
 
-// Keep the contact patch on the tangent of the arch, independent of the
-// standing card and its directional shadow. The fragment grid is in world texels.
-export function contacts(k: Kit) {
-  const shade = new T.ShaderMaterial({
+export function createContactOvalMaterial(alpha: number): T.ShaderMaterial {
+  const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    depthTest: true,
+    uniforms: { uAlpha: { value: alpha } },
     vertexShader: `
       varying vec2 local;
       varying vec2 radius;
@@ -148,15 +148,24 @@ export function contacts(k: Kit) {
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
+      uniform float uAlpha;
       varying vec2 local;
       varying vec2 radius;
       void main(){
         vec2 q=floor(local+.5)/max(radius,vec2(.25));
         float r=dot(q,q);
         if(r>=1.)discard;
-        gl_FragColor=vec4(.022,.012,.010,.72*(1.-smoothstep(.04,1.,r)));
+        gl_FragColor=vec4(.022,.012,.010,uAlpha*(1.-smoothstep(.04,1.,r)));
       }`,
   });
+  mat.customProgramCacheKey = () => "town-contact-oval-v1";
+  return mat;
+}
+
+// Keep the contact patch on the tangent of the arch, independent of the
+// standing card and its directional shadow. The fragment grid is in world texels.
+export function contacts(k: Kit) {
+  const shade = createContactOvalMaterial(0.72);
   k.effects.add(shade);
   const normal = new T.Vector3(),
     vertical = new T.Vector3(0, 1, 0);
@@ -281,13 +290,16 @@ export function getKitCompanionsSheet(k: Kit): HTMLImageElement | undefined {
   return kitCompanionsByKit.get(k);
 }
 
-export function people(k: Kit, sheet: HTMLImageElement) {
+export interface PeopleOptions {
+  /** True when createDynamicNpcStationRig owns station bubbles and #17/#21 NPC bodies. */
+  hasNpcRig?: boolean;
+}
+
+export function people(k: Kit, sheet: HTMLImageElement, options?: PeopleOptions) {
+  const hasNpcRig = Boolean(options?.hasNpcRig);
   kitCompanionsByKit.set(k, sheet);
   const contact = contacts(k);
-  const map = new T.Texture(sheet);
-  map.colorSpace = T.SRGBColorSpace;
-  pixelFilter(map);
-  k.textures.push(map);
+  const map = k.sheetTexture(sheet, "companions");
   const paint = new T.MeshLambertMaterial({
     map,
     side: T.DoubleSide,
@@ -482,6 +494,9 @@ export function people(k: Kit, sheet: HTMLImageElement) {
 
   posts.forEach(({ role }, i) => {
     if (role === "maker" && hideHeroForBake) return;
+    // In live WebGL town (hasNpcRig), #17 lockkeeper and #21 scholar_notes are owned by npcRig
+    // (`npc-a5-lock` & `npc-a5-lotus`), eliminating duplicate twin bodies (P1-4).
+    if (hasNpcRig && (role === "lockkeeper" || role === "scholar_notes")) return;
     function addResident() {
       const pose = role === "maker" ? "back_idle" : role === "scholar" ? "scholar_down_idle" : role;
       const h = frames[pose].height;
@@ -492,6 +507,7 @@ export function people(k: Kit, sheet: HTMLImageElement) {
       if (marker)
         k.add(new T.OctahedronGeometry(0.064), k.glow, 0xffda79, 0, 0, 0, 1, 1.45, 0.85, 0, 0, 0, marker);
       let lastBreathStep = 0;
+      let lastOperatorTime = Number.NaN;
       k.motion.push((frame) => {
         const { state, reduced } = frame;
         const p = state.residents[i]!,
@@ -531,7 +547,11 @@ export function people(k: Kit, sheet: HTMLImageElement) {
             support(p, id, footprint.update(frame));
           }
         }
-        if (role === "operator") {
+        if (
+          role === "operator" &&
+          (Number.isNaN(lastOperatorTime) || Math.abs(state.time - lastOperatorTime) > 1e-4)
+        ) {
+          lastOperatorTime = state.time;
           // Bend only the outstretched forearms. Inverse-transform each
           // knob's world-space displacement into the tilted card.
           const first = controls[0]!,
@@ -559,7 +579,7 @@ export function people(k: Kit, sheet: HTMLImageElement) {
           marker.position.z -= offset * Math.sin(incline);
         }
       });
-      if (role !== "maker" && role !== "scholar") bubble(k, map, root, role);
+      if (!hasNpcRig && role !== "maker" && role !== "scholar") bubble(k, map, root, role);
     }
     if (role === "maker" || role === "scholar") addResident();
     else k.zone(stations[role].zone, addResident);
@@ -571,13 +591,47 @@ export function people(k: Kit, sheet: HTMLImageElement) {
     const player = card("gramophone").root;
     player.position.copy(objects.gramophone);
     contact("gramophone")(objects.gramophone.x, objects.gramophone.z);
-    bubble(k, map, player, "gramophone");
+    if (!hasNpcRig) bubble(k, map, player, "gramophone");
+    // Transient purr-heart particles when petting Orange Cat in RPG dialogue (P2-7).
+    const hearts = Array.from({ length: 3 }, (_, hi) => {
+      const p = k.pivot(objects.cat.x, -24, objects.cat.z);
+      k.box(k.glow, hi % 2 === 0 ? 0xff7b9c : 0xffb3c6, 0, 0, 0, 0.085, 0.085, 0.05, 0, 0, Math.PI / 4, p);
+      return p;
+    });
+    let lastHeartCount = 0;
+    let heartBorn = -99;
+    k.motion.push(({ state, ambientTime, propPatch, activeNpcId, reduced }) => {
+      const t = ambientTime ?? state.time;
+      const count = activeNpcId === "npc-a5-cat" ? (propPatch?.purrHearts ?? 0) : 0;
+      if (count > lastHeartCount) heartBorn = t;
+      lastHeartCount = count;
+      const age = t - heartBorn;
+      const alive = count > 0 && age >= 0 && age < 1.35;
+      for (let hi = 0; hi < hearts.length; hi++) {
+        const hPivot = hearts[hi]!;
+        if (!alive) {
+          hPivot.position.y = -24;
+          hPivot.scale.setScalar(0.0001);
+          continue;
+        }
+        const u = Math.max(0, Math.min(1, (age - hi * 0.12) / 1.05));
+        const vis = u > 0 && u < 1;
+        hPivot.position.set(
+          objects.cat.x + (hi - 1) * 0.16 + (reduced ? 0 : Math.sin(u * 6 + hi) * 0.04),
+          objects.cat.y + 0.54 + u * 0.56,
+          objects.cat.z,
+        );
+        hPivot.scale.setScalar(vis ? Math.sin(u * Math.PI) * 1.15 : 0.0001);
+      }
+    });
   });
-  k.zone(22, () => {
-    const crest = k.pivot(0, 0, 0);
-    crest.position.copy(objects.scheduler);
-    bubble(k, map, crest, "scheduler");
-  });
+  if (!hasNpcRig) {
+    k.zone(22, () => {
+      const crest = k.pivot(0, 0, 0);
+      crest.position.copy(objects.scheduler);
+      bubble(k, map, crest, "scheduler");
+    });
+  }
   for (const x of [-0.836, 9.208])
     k.zone(x > 0 ? "brook" : "middle", () => {
       const { root, show } = card("raised");

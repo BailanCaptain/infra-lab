@@ -167,6 +167,13 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
         `${lm.id} solid barrier`,
       ).toBe(false);
     }
+    for (const g of VALLEY_VEGETABLE_GARDENS) {
+      const center = point(g.x, g.z);
+      expect(
+        walkable(sharedWorld, Math.floor(center.x / TILE), Math.floor(center.y / TILE)),
+        `${g.id} solid barrier`,
+      ).toBe(false);
+    }
 
     // Act 1 carpenter forge bench must stay >= 4.5m clear of #01 spawn landing
     const bench = STORYBOOK_LANDMARKS.find((l) => l.id === "sb-a1-bench")!;

@@ -4,11 +4,13 @@ import {
   creekStones,
   fixtures,
   footprint,
+  INNER_LANDING_COORDS,
   ledges,
   pavilionFootprints,
   rockBounds,
   seeded,
   shelves,
+  signpostFootprints,
   storybookLandmarkFootprints,
 } from "./fixtures";
 import { surveyGrove } from "./grove";
@@ -43,24 +45,36 @@ export const viewpoints = {
   cafe: point(-5.6, 5.34),
 };
 export type Court = 17 | 18 | 19 | 20 | 21 | 22;
-// All 6 Act 5 chapter landings co-locate around the central Crystal Pool & Blossom Terrace plaza.
+// All 6 Act 5 chapter landings derived from INNER_LANDING_COORDS (shared with pavilions.ts).
 export const landings: Record<Court, Point> = {
-  17: point(-1.9, -1.5),
-  18: point(3.5, -1.3),
-  19: point(4.9, 5.3),
-  20: point(-2.1, -1.7),
-  21: point(-1.3, 6.5),
-  22: point(12.9, 13.5),
+  17: point(...INNER_LANDING_COORDS[17]),
+  18: point(...INNER_LANDING_COORDS[18]),
+  19: point(...INNER_LANDING_COORDS[19]),
+  20: point(...INNER_LANDING_COORDS[20]),
+  21: point(...INNER_LANDING_COORDS[21]),
+  22: point(...INNER_LANDING_COORDS[22]),
 };
 export const parkLandings: Record<number, Point> = {
   ...landings,
   ...Object.fromEntries(plots.map((p) => [p.n, point(...p.landing)])),
 };
-export const parkViews: Record<number, Point> = {
+/** Single-glance Enclave plaza focus targets (1..40), used for calm zero-cut flagship framing. */
+export const enclaveViews: Record<number, Point> = Object.fromEntries(
+  Array.from({ length: 40 }, (_, i) => [i + 1, enclaveForChapter(i + 1).cameraFocusPoint]),
+);
+/** Exact per-chapter physical instrument camera targets (used for split comparisons & focused inspection). */
+export const instrumentViews: Record<number, Point> = {
+  ...Object.fromEntries(plots.map((p) => [p.n, point(p.x, p.z * sin - (p.y + 1) * cos)])),
   ...viewpoints,
-  ...Object.fromEntries(
-    Array.from({ length: 40 }, (_, i) => [i + 1, enclaveForChapter(i + 1).cameraFocusPoint]),
-  ),
+};
+/**
+ * Default chapter focus targets: preserves Act 5 per-instrument viewpoints (#17..#22) so
+ * probes, wiki links, and split comparisons project inside the viewport while outer enclaves
+ * keep their curated Enclave focus points.
+ */
+export const parkViews: Record<number, Point> = {
+  ...enclaveViews,
+  ...viewpoints,
 };
 export const destinations = { ...parkLandings, bridge: point(-3.7, 1.1), cafe: point(-4.5, 6.5) };
 export const sideSockets = [0.405, 1.23].map((z) => ({ x: 7.27, z, scale: 0.74 }));
@@ -486,6 +500,7 @@ function barriers(): Bounds[] {
     ...pavilionFootprints,
     ...storybookLandmarkFootprints,
     ...courtyardWallFootprints,
+    ...signpostFootprints,
     ...grove.bounds,
     // Only the 2 visible archive boards carry physical collision; 160 retired lawn lecterns/valves are hidden in 3D.
     ...markers.filter((m) => m.kind === "archive_board").map((m) => m.bounds),
@@ -567,8 +582,7 @@ export function makeWorld(): World {
         span = bridgeAt(a, b);
       const outer = inner(a, b)
         ? !passage(a, b) && (a < -16.12 || a > 21.6 || b < -5.95 || b > 16.55 || (b > 10.8 && a < 2))
-        : !wharf &&
-          (a < -49 || (a > 49 && (b < 5 || a > 61 || b > 31)) || b < -37.2 || b > 39 || bank(a, b) < 0.43);
+        : !wharf && (a < -49 || a > 49 || b < -37.2 || b > 39 || bank(a, b) < 0.43);
       const wall = crossings.some((bridge) => railBand(bridge, a, b));
       w.water[i] = +water;
       w.blocked[i] = +(wall || (span < 0 && (outer || !!w.blocked[i] || water)));

@@ -43,42 +43,43 @@ function clockHouse(k: Kit) {
     k.box("cedar", 0xf6c483, u, 1.054, z - 0.036, 0.139, 1.274, 0.169);
     k.box("brass", brass, u, 0.517, z - 0.036, 0.171, 0.133, 0.191);
   }
+  k.withFrame(x, 1.896, z, -incline, 0, 0, () => {
+    k.box("wetWood", 0x78452b, 0, -0.587, -0.029, 0.597, 0.436, 0.091);
+    k.box("trim", oak, 0, 0, 0, 0.873, 0.874, 0.203);
+    k.box("brass", brass, 0, 0, 0.107, 0.771, 0.771, 0.059);
+    k.box("slate", 0x456266, 0, 0, 0.139, 0.713, 0.713, 0.032);
+    for (const side of pair) {
+      k.box("cedar", honey, side * 0.421, 0, 0.054, 0.088, 0.803, 0.171);
+      k.box("cedar", 0xffcd85, 0, side * 0.422, 0.034, 0.995, 0.086, 0.259);
+      for (const end of pair)
+        k.cyl("brass", honey, side * 0.418, end * 0.422, 0.171, 0.051, 0.025, 0.051, pi / 2);
+    }
+    k.box("trim", oak, 0, 0.49, 0, 1.028, 0.056, 0.273);
+    k.box("brass", brass, 0, 0.526, 0, 0.855, 0.026, 0.195);
+    for (let n = 0; n < 12; n++) {
+      const a = (n * pi) / 6;
+      k.add(
+        k.square,
+        "brass",
+        n % 3 ? 0xffcf75 : 0xffefae,
+        0.289 * Math.sin(a),
+        0.289 * Math.cos(a),
+        0.169,
+        n % 3 ? 0.025 : 0.04,
+        n % 3 ? 0.048 : 0.079,
+        0.024,
+        0,
+        0,
+        -a,
+      );
+    }
+    k.cyl("brass", brass, 0, 0, 0.222, 0.109, 0.045, 0.109, pi / 2);
+    k.cyl("brass", honey, 0, 0, 0.25, 0.042, 0.015, 0.042, pi / 2);
+  });
   const dial = k.pivot(x, 1.896, z);
   dial.rotation.x = -incline;
-  k.box("wetWood", 0x78452b, 0, -0.587, -0.029, 0.597, 0.436, 0.091, 0, 0, 0, dial);
-  k.box("trim", oak, 0, 0, 0, 0.873, 0.874, 0.203, 0, 0, 0, dial);
-  k.box("brass", brass, 0, 0, 0.107, 0.771, 0.771, 0.059, 0, 0, 0, dial);
-  k.box("slate", 0x456266, 0, 0, 0.139, 0.713, 0.713, 0.032, 0, 0, 0, dial);
-  for (const side of pair) {
-    k.box("cedar", honey, side * 0.421, 0, 0.054, 0.088, 0.803, 0.171, 0, 0, 0, dial);
-    k.box("cedar", 0xffcd85, 0, side * 0.422, 0.034, 0.995, 0.086, 0.259, 0, 0, 0, dial);
-    for (const end of pair)
-      k.cyl("brass", honey, side * 0.418, end * 0.422, 0.171, 0.051, 0.025, 0.051, pi / 2, 0, 0, dial);
-  }
-  k.box("trim", oak, 0, 0.49, 0, 1.028, 0.056, 0.273, 0, 0, 0, dial);
-  k.box("brass", brass, 0, 0.526, 0, 0.855, 0.026, 0.195, 0, 0, 0, dial);
-  for (let n = 0; n < 12; n++) {
-    const a = (n * pi) / 6;
-    k.add(
-      k.square,
-      "brass",
-      n % 3 ? 0xffcf75 : 0xffefae,
-      0.289 * Math.sin(a),
-      0.289 * Math.cos(a),
-      0.169,
-      n % 3 ? 0.025 : 0.04,
-      n % 3 ? 0.048 : 0.079,
-      0.024,
-      0,
-      0,
-      -a,
-      dial,
-    );
-  }
   const hand = k.pivot(0, 0, 0.196, dial);
   k.box("brass", 0xffdc81, 0, 0.095, 0, 0.036, 0.339, 0.033, 0, 0, 0, hand);
-  k.cyl("brass", brass, 0, 0, 0.222, 0.109, 0.045, 0.109, pi / 2, 0, 0, dial);
-  k.cyl("brass", honey, 0, 0, 0.25, 0.042, 0.015, 0.042, pi / 2, 0, 0, dial);
   const pendulum = k.pivot(0, -0.442, 0.074, dial);
   k.box("brass", brass, 0, -0.117, 0, 0.033, 0.259, 0.035, 0, 0, 0, pendulum);
   k.cyl("brass", 0xb9732c, 0, -0.247, 0, 0.163, 0.068, 0.163, pi / 2, 0, 0, pendulum);
@@ -191,35 +192,32 @@ function loom(k: Kit) {
   for (const side of pair) {
     k.box("trim", oak, x + 0.697 * side, 0.717, z, 0.125, 0.597, 0.151);
     k.box("brass", brass, x + 0.697 * side, 0.47, z, 0.234, 0.092, 0.424);
-    k.box("wetWood", oak, 0.762 * side, 0, 0, 0.096, 1.258, 0.171, 0, 0, 0, panel);
-    k.box("brass", brass, 0, 0.588 * side, 0.018, 1.64, 0.077, 0.186, 0, 0, 0, panel);
   }
+  k.withFrame(x, y, z, -incline, 0, 0, () => {
+    for (const side of pair) {
+      k.box("wetWood", oak, 0.762 * side, 0, 0, 0.096, 1.258, 0.171);
+      k.box("brass", brass, 0, 0.588 * side, 0.018, 1.64, 0.077, 0.186);
+    }
+  });
   for (const [row, id] of addresses.entries()) {
     const u = 0.405 - 0.27 * row,
       socket = outlets[id]!,
       color = socket.gold ? 0xffc858 : 0x58ffee;
-    k.box("cedar", honey, 0, u, 0, 1.433, 0.259, 0.123, 0, 0, 0, panel);
-    k.box("plain", patina, -0.04, u, 0.067, 1.271, 0.062, 0.026, 0, 0, 0, panel);
     const leds = k.pivot(0, 0, 0, panel);
-    for (let col = 0; col < 5; col++) {
-      const v = 0.547 - 0.279 * col;
-      k.cyl("brass", oak, v, u, 0.1, 0.158, 0.075, 0.158, pi / 2, 0, 0, panel);
-      k.cyl("brass", brass, v, u, 0.159, 0.126, 0.071, 0.126, pi / 2, 0, 0, panel);
-      k.cyl(
-        k.glow,
-        col === 4 || col === id % 4 ? color : honey,
-        v,
-        u,
-        0.2,
-        0.081,
-        0.021,
-        0.081,
-        pi / 2,
-        0,
-        0,
-        col === 4 || col === id % 4 ? leds : panel,
-      );
-    }
+    k.withFrame(x, y, z, -incline, 0, 0, () => {
+      k.box("cedar", honey, 0, u, 0, 1.433, 0.259, 0.123);
+      k.box("plain", patina, -0.04, u, 0.067, 1.271, 0.062, 0.026);
+      for (let col = 0; col < 5; col++) {
+        const v = 0.547 - 0.279 * col;
+        k.cyl("brass", oak, v, u, 0.1, 0.158, 0.075, 0.158, pi / 2);
+        k.cyl("brass", brass, v, u, 0.159, 0.126, 0.071, 0.126, pi / 2);
+        if (col === 4 || col === id % 4) {
+          k.cyl(k.glow, color, v, u, 0.2, 0.081, 0.021, 0.081, pi / 2, 0, 0, leds);
+        } else {
+          k.cyl(k.glow, honey, v, u, 0.2, 0.081, 0.021, 0.081, pi / 2);
+        }
+      }
+    });
     const start = new T.Vector3(x - 0.569, y + u * cos + 0.205 * sin, z - u * sin + 0.205 * cos);
     const lineTo = (v: typeof socket) => {
       const external = v.id >= 16;
