@@ -195,7 +195,19 @@ export function priceLayers({ spec, inputSummary: x, quantPrecisionMap: map }: S
   const h = spec.hidden;
   const groups = new Map<string, Prices>();
   if (map?.topLevel.lm_head && cost(map.topLevel.lm_head) !== 2) throw Error("尚未覆盖量化输出头");
-  for (const layer of spec.layers) {
+  const scheduledLayers = spec.executionSchedule
+    ? [
+        ...spec.layers.slice(0, spec.executionSchedule.prelude),
+        ...Array.from({ length: spec.executionSchedule.cycles }, () =>
+          spec.layers.slice(
+            spec.executionSchedule!.prelude,
+            spec.executionSchedule!.prelude + spec.executionSchedule!.loopLayers,
+          ),
+        ).flat(),
+        ...spec.layers.slice(spec.executionSchedule.prelude + spec.executionSchedule.loopLayers),
+      ]
+    : spec.layers;
+  for (const layer of scheduledLayers) {
     const a = layer.attention,
       f = layer.mlp;
     const entry = map?.layers[layer.index];

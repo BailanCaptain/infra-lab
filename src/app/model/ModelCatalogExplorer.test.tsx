@@ -273,7 +273,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
         MemoryRouter,
         {
           initialEntries: [
-            "/model?catalog=1&id=qwen3-14b&card=a2-64g&precision=w8a8_dynamic&tp=2&pp=1&dp=1&ep=0&rank=1&layer=5&fromPage=gqa&fromAnchor=sec",
+            "/model?catalog=1&id=qwen3-32b&card=a2-64g&precision=w8a8_dynamic&tp=2&pp=1&dp=1&ep=0&rank=1&layer=5&fromPage=gqa&fromAnchor=sec",
           ],
         },
         createElement(ModelCatalogExplorer),
@@ -281,10 +281,10 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     );
     expect(nonNativeHtml).toContain('data-fallback="true"');
     expect(nonNativeHtml).toContain("代表架构 3D 教学");
-    const linkMatch = /href="(\/model\?[^"]+returnCatalogId=qwen3-14b[^"]*)"/.exec(nonNativeHtml);
+    const linkMatch = /href="(\/model\?[^"]+returnCatalogId=qwen3-32b[^"]*)"/.exec(nonNativeHtml);
     expect(linkMatch).not.toBeNull();
     const nativeQuery = new URLSearchParams(linkMatch![1]!.slice("/model?".length).replace(/&amp;/g, "&"));
-    expect(nativeQuery.get("returnCatalogId")).toBe("qwen3-14b");
+    expect(nativeQuery.get("returnCatalogId")).toBe("qwen3-32b");
     expect(nativeQuery.get("card")).toBe("a2-64g");
     expect(nativeQuery.get("precision")).toBe("w8a8_dynamic");
     expect(nativeQuery.get("tp")).toBe("2");
@@ -300,7 +300,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     });
     const returnedSp = new URLSearchParams(returnedHref.slice("/model?".length));
     expect(returnedSp.get("catalog")).toBe("1");
-    expect(returnedSp.get("id")).toBe("qwen3-14b");
+    expect(returnedSp.get("id")).toBe("qwen3-32b");
     expect(returnedSp.get("card")).toBe("a2-64g");
     expect(returnedSp.get("precision")).toBe("w8a8_dynamic");
     expect(returnedSp.get("tp")).toBe("2");
@@ -308,6 +308,18 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(returnedSp.get("layer")).toBe("5");
     expect(returnedSp.get("fromPage")).toBe("gqa");
     expect(returnedSp.get("fromAnchor")).toBe("sec");
+
+    // Gate #6: Legacy removed preset ?id=qwen3-14b cleanly redirects to qwen3-8b with visible notice
+    const redirectedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/model?catalog=1&id=qwen3-14b"] },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(redirectedHtml).toContain("qwen3-14b");
+    expect(redirectedHtml).toContain("qwen3-8b");
+    expect(redirectedHtml).toContain("已自动重定向");
 
     // GPT P3-2: ?customModel= deep link gates built-in model handoff links while lazy catalogPlan resolves
     const customParam = encodeURIComponent(

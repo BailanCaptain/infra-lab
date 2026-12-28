@@ -117,13 +117,9 @@ export interface ExtendedModelPresetItem {
     | "qwen3-8b"
     | "qwen3-30b-a3b"
     | "qwen3-32b"
-    | "qwen3-235b-a22b"
     | "deepseek-v3-mla"
     | "deepseek-v4-1-flash"
     | "glm-5-3-flash"
-    | "hybrid-kda-gqa"
-    | "csa2-sparse-mla"
-    | "engram-conditional"
     | "custom-dense"
     | "custom-moe"
     | "custom-mla"
@@ -133,10 +129,13 @@ export interface ExtendedModelPresetItem {
   readonly wave4DemoId?: string | undefined;
 }
 
+const SNAPSHOT_BACKED_WAVE4_PRESETS = WAVE4_DEMO_PRESETS.filter((w) => Boolean(findSnapshot(w.id)));
+
 const EXTRA_MAINSTREAM_PRESETS: readonly ExtendedModelPresetItem[] = [
   ...snapshots
     .filter(
-      (s) => !MODEL_PRESETS.some((p) => p.id === s.id) && !WAVE4_DEMO_PRESETS.some((p) => p.id === s.id),
+      (s) =>
+        !MODEL_PRESETS.some((p) => p.id === s.id) && !SNAPSHOT_BACKED_WAVE4_PRESETS.some((p) => p.id === s.id),
     )
     .map(({ id, name, raw, repo }): ExtendedModelPresetItem => {
       const { layers } = getPresetSpec(id);
@@ -173,8 +172,8 @@ const EXTRA_MAINSTREAM_PRESETS: readonly ExtendedModelPresetItem[] = [
 
 export const EXTENDED_MODEL_PRESETS: readonly ExtendedModelPresetItem[] = [
   ...MODEL_PRESETS.map((p) => {
-    const id = p.id as "qwen3-0.6b" | "qwen3-8b" | "qwen3-30b-a3b" | "qwen3-32b" | "qwen3-235b-a22b";
-    const isMoe = id === "qwen3-30b-a3b" || id === "qwen3-235b-a22b";
+    const id = p.id as "qwen3-0.6b" | "qwen3-8b" | "qwen3-30b-a3b" | "qwen3-32b";
+    const isMoe = id === "qwen3-30b-a3b";
     return {
       id,
       name: p.name,
@@ -186,22 +185,18 @@ export const EXTENDED_MODEL_PRESETS: readonly ExtendedModelPresetItem[] = [
       builtinPresetId: p.id,
     };
   }),
-  ...WAVE4_DEMO_PRESETS.map((w) => ({
+  ...SNAPSHOT_BACKED_WAVE4_PRESETS.map((w) => ({
     id: w.id,
     name: w.shortLabel,
     family: w.id.startsWith("deepseek")
       ? ("deepseek" as const)
       : w.id.startsWith("glm")
         ? ("glm" as const)
-        : ("wave4-demo" as const),
-    isMoe:
-      w.id === "deepseek-v3-mla" ||
-      w.id === "deepseek-v4-1-flash" ||
-      w.id === "glm-5-3-flash" ||
-      w.id === "csa2-sparse-mla",
+        : ("other" as const),
+    isMoe: w.id === "deepseek-v3-mla" || w.id === "deepseek-v4-1-flash" || w.id === "glm-5-3-flash",
     hasMla: w.features.includes("MLA"),
     hasKda: w.features.includes("KDA"),
-    overlayModelKey: w.id,
+    overlayModelKey: w.id as "deepseek-v3-mla" | "deepseek-v4-1-flash" | "glm-5-3-flash",
     wave4DemoId: w.id,
   })),
   ...EXTRA_MAINSTREAM_PRESETS,

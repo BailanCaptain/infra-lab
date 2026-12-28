@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
 import { limitsFromPlan, withSamples } from "./events";
 import { operatorClock } from "./operatorClock";
@@ -82,7 +83,7 @@ it("rejects unsupported dispatchers and never infers a bucket from a graph count
 it("pads only dense/projection rows on non-EP multi-DP decode without inflating expert routing, collectives or aliasing caches", () => {
   const moe = evaluateDeployPlan({
     ...config,
-    model: "Qwen3.6-35B-A3B",
+    model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
     weightPrecision: "w8a8_dynamic",
     tpSize: 2,
     dpSize: 2,
@@ -127,7 +128,7 @@ it("pads only dense/projection rows on non-EP multi-DP decode without inflating 
   // differing ONLY in scheduledPeak (5 vs 6). Alternating A -> B -> A must never alias in fixed() or shapes caches.
   const moeDp4 = evaluateDeployPlan({
     ...config,
-    model: "Qwen3.6-35B-A3B",
+    model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
     weightPrecision: "w8a8_dynamic",
     tpSize: 2,
     dpSize: 4,

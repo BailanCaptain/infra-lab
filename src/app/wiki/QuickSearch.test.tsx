@@ -423,7 +423,6 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       "Qwen3-8B",
       "Qwen3-32B",
       "Qwen3-30B-A3B",
-      "Qwen3-235B-A22B",
       "DeepSeek-V3",
     ]) {
       const actions = matchQuickSearchActionItems(q);
@@ -493,8 +492,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     );
     expect(toolHtml).toContain('data-testid="wiki-quick-search-action-badge"');
 
-    // 3. 预设模型 Qwen3-235B-A22B 提供算账台（工具）与 3D 硬件分片（3D）双入口
-    await ctl.setQuery("Qwen3-235B-A22B");
+    // 3. 预设模型 DeepSeek-V3 提供算账台（工具）与 3D 硬件分片（3D）双入口
+    await ctl.setQuery("DeepSeek-V3");
     expect(ctl.getState().items.map((x) => x.typeLabel)).toEqual(["工具", "3D"]);
     ctl.pickItem(1);
     expect(navigated.at(-1)).toMatch(/^\/hardware\?vendor=ascend&model=atlas-800i-a3&level=2&deploy=/);
@@ -1314,22 +1313,10 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(forbiddenMatches).toEqual([]);
   });
 
-  it("M1-WP2 预计算 3D 路由表与 buildHardwareDeployHrefFromCommand 保持 1:1 精确一致（3 预设 + TP 1..64）", () => {
+  it("M1-WP2 预计算 3D 路由表与 buildHardwareDeployHrefFromCommand 保持 1:1 精确一致（2 预设 + TP 1..64）", () => {
     const stripHash = (href: string | null | undefined) => (href ? href.replace(/^#/, "") : null);
 
-    expect(Object.keys(QUICK_PRESET_3D_HREFS).sort()).toEqual([
-      "deepseek-v3-mla",
-      "qwen3-235b-a22b",
-      "qwen3-32b",
-    ]);
-    expect(getQuickPresetHardwareHref("qwen3-235b-a22b")).toBe(
-      stripHash(
-        buildHardwareDeployHrefFromCommand(
-          "vllm serve Qwen/Qwen3-235B-A22B -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
-          { cardId: "a3-die64g" },
-        ),
-      ),
-    );
+    expect(Object.keys(QUICK_PRESET_3D_HREFS).sort()).toEqual(["deepseek-v3-mla", "qwen3-32b"]);
     expect(getQuickPresetHardwareHref("qwen3-32b")).toBe(
       stripHash(buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-32B -tp 2", { cardId: "a2-64g" })),
     );

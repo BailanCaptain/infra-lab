@@ -12,6 +12,8 @@ const groups: Readonly<Record<string, readonly string[]>> = {
   "Qwen3-VL-235B-A22B": ["Qwen/Qwen3-VL-235B-A22B-Instruct"],
   "DeepSeek-V3/3.1": ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-V3.1"],
   "MiniMax-M2.5/2.7": ["MiniMaxAI/MiniMax-M2.5", "MiniMaxAI/MiniMax-M2.7"],
+  Hy4: ["tencent/HY4"],
+  "Hy4-Flash": ["tencent/Hy4-flash"],
 };
 export function matrixRepos(label: string): readonly string[] {
   const name = label

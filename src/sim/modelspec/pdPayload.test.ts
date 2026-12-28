@@ -62,8 +62,8 @@ describe("P/D handoff and source-block residency", () => {
     expect(() => heldPrefill(plan, [8193])).toThrow();
     expect(() => heldPrefill(plan, -1)).toThrow();
   });
-  it("accounts for the extra index on MiniMax M3 sparse layers", () => {
-    const p = setup("minimax-m3", { cardId: "a3-die64g", tpSize: 8, enableEp: true });
+  it("accounts for the extra index on MiniMax M3.1 sparse layers", () => {
+    const p = setup("minimax-m3.1-flash", { cardId: "a3-die64g", tpSize: 8, enableEp: true });
     const expected = p.prefillPlan.spec.layers.reduce(
       (sum, { attention: a }) => sum + 2 * (2 * a.numKvHeads * a.headDim + (a.msa?.dim ?? 0)),
       0,
@@ -71,7 +71,7 @@ describe("P/D handoff and source-block residency", () => {
     expect(p.kvHandoffAccounting.kvBytesPerTokenGlobal).toBe(expected);
   });
   it("uses actual grouped admission for a held Qwen3.5 request", () => {
-    const p = setup("qwen3.5-35b-a3b", { cardId: "a3-die64g", tpSize: 4, enableEp: true }, 8192);
+    const p = setup("qwen3.5-397b-a17b", { cardId: "a3-die64g", tpSize: 8, enableEp: true }, 8192);
     const q = p.prefillPlan.fourQuestions.q2Capacity;
     expect(p.kvHandoffAccounting.prefillHeldWindowGiB * 2 ** 30).toBe(q.kvBytesPerBlock * q.blocksPerMaxSeq);
   });

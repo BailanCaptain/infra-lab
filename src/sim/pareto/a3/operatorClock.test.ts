@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
 import * as costBasisModule from "./costBasis";
 import { semanticOps } from "./costBasis";
@@ -253,7 +254,7 @@ describe("critical path and per-rank charges", () => {
     for (const weightPrecision of ["w8a8_dynamic", "bf16"] as const) {
       const plan = evaluateDeployPlan({
         ...base,
-        model: "Qwen3.6-35B-A3B",
+        model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
         tpSize: 2,
         dpSize: 2,
         enableEp: false,
@@ -333,7 +334,7 @@ describe("critical path and per-rank charges", () => {
     ).toBe(true);
   });
   it("restarts the 64-token GDN prefill grid at each sequence boundary", () => {
-    const q = evaluateDeployPlan({ ...base, model: "Qwen3.5-9B", tpSize: 2, weightPrecision: "bf16" });
+    const q = evaluateDeployPlan({ ...base, model: CALIBRATION_CONFIGS["Qwen3.5-4B"], tpSize: 2, weightPrecision: "bf16" });
     const clock = operatorClock(q);
     const run = (ns: number[]) =>
       clock({ chunks: ns.map((tokens) => ({ tokens, prefix: 0 })), contexts: [], logits: 0 }, 1);
@@ -350,7 +351,7 @@ describe("critical path and per-rank charges", () => {
   it("keeps KV lengths, chunk boundaries, logits and peer rows distinct across repeated waves", () => {
     const q = evaluateDeployPlan({
       ...base,
-      model: "Qwen3-4B",
+      model: CALIBRATION_CONFIGS["Qwen3-4B"],
       tpSize: 1,
       dpSize: 2,
       weightPrecision: "bf16",
@@ -420,7 +421,7 @@ describe("critical path and per-rank charges", () => {
     const validOps = new Set<string>(semanticOps);
     const qwenMoe = evaluateDeployPlan({
       ...base,
-      model: "Qwen3.6-35B-A3B",
+      model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
       tpSize: 2,
       dpSize: 2,
       enableEp: false,
@@ -1434,7 +1435,7 @@ describe("critical path and per-rank charges", () => {
     const dp4NonEpClock = operatorClock(
       evaluateDeployPlan({
         ...base,
-        model: "Qwen3.6-35B-A3B",
+        model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
         tpSize: 2,
         dpSize: 4,
         enableEp: false,

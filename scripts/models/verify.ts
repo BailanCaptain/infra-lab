@@ -36,6 +36,11 @@ const families = new Set([
   "deepseek_v41_text",
   "glm5_next_text",
   "glm_moe_dsa",
+  "glm_loop_text",
+  "hy_v4",
+  "hy_v4_flash",
+  "mistral_large4_text",
+  "minicpm5_moe",
   "llama",
 ]);
 const review = new Set(["partial_rotary_factor", "output_gate_type", "rope_interleave"]);

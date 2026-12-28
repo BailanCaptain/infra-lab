@@ -182,7 +182,7 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
         enableSharedExpertDp: true,
       },
       {
-        model: "qwen3-235b-a22b",
+        model: "qwen3.5-397b-a17b",
         cardId: "a3-die64g" as const,
         weightPrecision: "w4a8" as const,
         tpSize: 8,
@@ -197,25 +197,33 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
       },
       { model: "qwen3-32b", cardId: "a2-64g" as const, weightPrecision: "fp8_block" as const, tpSize: 4 },
       {
-        model: "engram-conditional",
-        cardId: "a2-64g" as const,
-        weightPrecision: "bf16" as const,
-        tpSize: 2,
+        model: "deepseek-v4-1-flash",
+        cardId: "a3-die64g" as const,
+        weightPrecision: "w4a8" as const,
+        tpSize: 8,
+        enableEp: true,
         engramCpuOffload: true,
       },
       {
-        model: "engram-conditional",
-        cardId: "a2-64g" as const,
-        weightPrecision: "bf16" as const,
-        tpSize: 2,
+        model: "deepseek-v4-1-flash",
+        cardId: "a3-die64g" as const,
+        weightPrecision: "w4a8" as const,
+        tpSize: 8,
+        enableEp: true,
         engramCpuOffload: false,
       },
-      { model: "hybrid-kda-gqa", cardId: "a2-64g" as const, weightPrecision: "bf16" as const, tpSize: 2 },
       {
-        model: "csa2-sparse-mla",
+        model: "glm-5-3-flash",
         cardId: "a3-die64g" as const,
         weightPrecision: "w8a8_dynamic" as const,
         tpSize: 8,
+        enableEp: true,
+      },
+      {
+        model: "glm-5.4",
+        cardId: "a3-die64g" as const,
+        weightPrecision: "w8a8_dynamic" as const,
+        tpSize: 16,
         enableEp: true,
       },
     ];
@@ -244,17 +252,19 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
 
     // Engram cpu_offload true vs false
     const engramOff = evaluateDeployPlan({
-      model: "engram-conditional",
-      cardId: "a2-64g",
-      weightPrecision: "bf16",
-      tpSize: 2,
+      model: "deepseek-v4-1-flash",
+      cardId: "a3-die64g",
+      weightPrecision: "w4a8",
+      tpSize: 8,
+      enableEp: true,
       engramCpuOffload: true,
     });
     const engramOn = evaluateDeployPlan({
-      model: "engram-conditional",
-      cardId: "a2-64g",
-      weightPrecision: "bf16",
-      tpSize: 2,
+      model: "deepseek-v4-1-flash",
+      cardId: "a3-die64g",
+      weightPrecision: "w4a8",
+      tpSize: 8,
+      enableEp: true,
       engramCpuOffload: false,
     });
     expect(engramOff.weightAnatomy.engramNpuBytes).toBe(0);
@@ -281,7 +291,8 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
   it("getSmartColocatedStarterDefaults 为主力模型给出可直接启动的合理起步配比（避免 BF16+TP4 满屏爆红）", () => {
     const keyModels = [
       "deepseek-v3-mla",
-      "qwen3-235b-a22b",
+      "qwen3.5-397b-a17b",
+      "qwen4-35b-a3b",
       "qwen3-32b",
       "qwen3-8b",
       "qwen3-30b-a3b",
@@ -316,9 +327,9 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
     expect(dsStarter.enableEp).toBe(true);
     expect(dsStarter.tpSize * dsStarter.ppSize * dsStarter.dpSize).toBeGreaterThanOrEqual(16);
 
-    const qwen235Starter = getSmartColocatedStarterDefaults("qwen3-235b-a22b", { cardId: "a2-64g" });
-    expect(qwen235Starter.weightPrecision).toBe("w8a8_dynamic");
-    expect(qwen235Starter.enableEp).toBe(true);
+    const qwen397Starter = getSmartColocatedStarterDefaults("qwen3.5-397b-a17b", { cardId: "a2-64g" });
+    expect(qwen397Starter.weightPrecision).toBe("w8a8_dynamic");
+    expect(qwen397Starter.enableEp).toBe(true);
 
     const qwen32Starter = getSmartColocatedStarterDefaults("qwen3-32b", { cardId: "a2-64g" });
     expect(qwen32Starter.weightPrecision).toBe("bf16");
@@ -328,23 +339,23 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
     expect(qwen8Starter.weightPrecision).toBe("bf16");
     expect(qwen8Starter.tpSize).toBe(1);
 
-    // Works with ModelSpec (e.g. extended preset qwen3.5-27b) & constrained cards
-    const qwen27 = resolveModelFromPreset("qwen3.5-27b");
-    const qwen27Starter = getSmartColocatedStarterDefaults(qwen27.spec, { cardId: "a2-32g" });
-    const qwen27Rep = evaluateDeployPlan({
-      model: qwen27.spec,
-      cardId: qwen27Starter.cardId,
-      weightPrecision: qwen27Starter.weightPrecision,
-      tpSize: qwen27Starter.tpSize,
-      ppSize: qwen27Starter.ppSize,
-      dpSize: qwen27Starter.dpSize,
-      enableEp: qwen27Starter.enableEp,
-      gpuMemoryUtilization: qwen27Starter.gpuMemoryUtilization,
-      maxModelLen: qwen27Starter.maxModelLen,
-      cudagraphMode: qwen27Starter.cudagraphMode,
+    // Works with ModelSpec (e.g. extended preset qwen4-35b-a3b) & constrained cards
+    const qwen4 = resolveModelFromPreset("qwen4-35b-a3b");
+    const qwen4Starter = getSmartColocatedStarterDefaults(qwen4.spec, { cardId: "a2-32g" });
+    const qwen4Rep = evaluateDeployPlan({
+      model: qwen4.spec,
+      cardId: qwen4Starter.cardId,
+      weightPrecision: qwen4Starter.weightPrecision,
+      tpSize: qwen4Starter.tpSize,
+      ppSize: qwen4Starter.ppSize,
+      dpSize: qwen4Starter.dpSize,
+      enableEp: qwen4Starter.enableEp,
+      gpuMemoryUtilization: qwen4Starter.gpuMemoryUtilization,
+      maxModelLen: qwen4Starter.maxModelLen,
+      cudagraphMode: qwen4Starter.cudagraphMode,
     });
-    expect(qwen27Rep.fourQuestions.q1Fit.verdict).not.toBe("blocked");
-    expect(qwen27Rep.fourQuestions.q2Capacity.oomStatus).toBe("fits");
+    expect(qwen4Rep.fourQuestions.q1Fit.verdict).not.toBe("blocked");
+    expect(qwen4Rep.fourQuestions.q2Capacity.oomStatus).toBe("fits");
   });
 
   it("solveMinimalViableColocatedPlan 一键修复 OOM、310P 阻断与余量溢出，并保留健康配置不变", () => {

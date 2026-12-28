@@ -793,7 +793,7 @@ export function computeWeightsPerRank(params: {
     }
   }
   const finalNormBytes =
-    outputNormCount(spec.layers[0]!, spec.hidden) * floatElemBytes +
+    (outputNormCount(spec.layers[0]!, spec.hidden) + (spec.topLevelExtraParams ?? 0)) * floatElemBytes +
     4 * groupedHeadCount(spec.layers[0]!, spec.hidden);
   const stageFinalNormRaw = isLastStage ? finalNormBytes : 0;
   anatomyNormRouterRaw += stageFinalNormRaw;

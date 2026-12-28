@@ -2,6 +2,7 @@ import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
 import { startupPool } from "../../src/sim/modelspec/startupCapacity";
 import { parseAscendStartupLog } from "../../src/sim/modelspec/startupLogParser";
 import type { BenchmarkCorpus, BenchmarkSeries, MetricVector } from "../../src/sim/pareto/a3/benchmarks";
+import { resolveCalibrationModelInput } from "../../src/sim/pareto/a3/calibrationFixtures";
 import { type CurveStatistic, trialGrid } from "../../src/sim/pareto/a3/curve";
 import { type Clock, type Limits, limitsFromPlan, simulate } from "../../src/sim/pareto/a3/events";
 import { operatorClock } from "../../src/sim/pareto/a3/operatorClock";
@@ -43,7 +44,7 @@ export function timingSetup(s: BenchmarkSeries, useProxies: boolean) {
   )
     throw Error("启动条件不匹配 " + s.id);
   const plan = evaluateDeployPlan({
-    model: s.model,
+    model: resolveCalibrationModelInput(s.model),
     cardId: "a3-die64g",
     // Earliest supported planner. The GLM source ran 0.24.0.
     version: "v0.30.0",

@@ -19,7 +19,7 @@ Use this mode whenever you are **outside** an `infra-lab` repository clone (no N
   1. `wiki_search` — search all source-pinned wiki pages (English or Chinese queries, CLI flags, env vars, error codes); returns `id`, `title`, `asciiAliases`, `enSummary`, `evidence`, and `verified` tags.
   2. `wiki_get_page` — read full pre-composed Markdown with pinned `repo@commit:path#Lstart-Lend` sources and version slices.
   3. `wiki_neighbors` — traverse typed bidirectional edges (`builds-on`, `variant-of`, `conflicts-with`, `alternative-to`) to connect mechanisms accurately.
-  4. `ascend_plan_deploy` — deterministic 7-stage HBM, KV capacity, HCCL buffer, and Roofline planner across all 43 catalog presets or a custom HuggingFace `config.json`.
+  4. `ascend_plan_deploy` — deterministic 7-stage HBM, KV capacity, HCCL buffer, and Roofline planner across all 18 catalog presets or a custom HuggingFace `config.json`.
   5. `ascend_evaluate_workbench` — exact Inference Workbench evaluator for `mixed` or `pd` topologies (per-rank HBM ledger, 4-version `ascendSupport()` verdict, simulation eligibility, and CLI/export blockers).
   6. `ascend_lint_serve_cmd` — static `vllm serve` linter for single-instance and P/D commands (errors, silent rewrites, warnings, env classifications).
   7. `ascend_reconcile_startup_log` — reconcile real Ascend startup logs against theoretical memory budgets with automatic credential redaction.

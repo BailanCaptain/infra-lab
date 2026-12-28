@@ -12,6 +12,7 @@ import {
   evaluateWave3ModelGate,
   getContiguousPpStages,
   getMoeInfo,
+  isExplicitDsparkMethod,
   isExplicitMtpMethod,
   isGlmKpoolHybridSpec,
 } from "./presetsGate";
@@ -367,7 +368,8 @@ export function collectQ1Findings(params: {
     });
   }
   if (ppSize > 1) {
-    const cut = getContiguousPpStages(spec, ppSize)
+    const stages = getContiguousPpStages(spec, ppSize);
+    const cut = stages
       .map((s) => s.layers[0])
       .find((l) => l?.attention.reusedIndexFrom !== undefined);
     if (cut)
@@ -379,6 +381,26 @@ export function collectQ1Findings(params: {
         remediation: "使用 PP=1 或让每一段从独立索引层开始。",
         sources: ["vllm@ced6857a:vllm/model_executor/models/deepseek_v2.py#L1136-L1187"],
       });
+    const ds = spec.bundledDspark;
+    if (
+      (numSpecTokens ?? 0) > 0 &&
+      isExplicitDsparkMethod(speculativeMethod) &&
+      ds?.kind === "dfly" &&
+      ds.targetLayerIds?.length
+    ) {
+      const lastStart = stages.at(-1)?.layers[0]?.index ?? 0;
+      const crossStageTargets = ds.targetLayerIds.filter((id) => id < lastStart);
+      if (crossStageTargets.length > 0) {
+        blockers.push({
+          id: "calc-dfly-target-pp",
+          severity: "error",
+          title: "DFLY 草稿目标层跨 PP 段分布，当前不支持跨段状态/KV 依赖",
+          message: `DFLY 草稿驻留末段（起始于 L${lastStart}），但其 target KV/隐状态来源包含前段层 ${crossStageTargets.map((i) => `L${i}`).join("、")}，无法在当前 PP=${ppSize} 下直接核算跨段复用。`,
+          remediation: "改用 PP=1（通过增大 TP/DP 或使用量化满足单段显存），或关闭 DSpark/DFLY 投机解码。",
+          sources: ["vllm-ascend@main:vllm_ascend/spec_decode/"],
+        });
+      }
+    }
   }
   if (
     userSpecifiedBlockSize &&

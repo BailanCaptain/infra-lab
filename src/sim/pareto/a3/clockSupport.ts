@@ -209,9 +209,12 @@ export type ClockMissingMechanismId =
   | "v41_ced_shared_kv"
   | "lowrank_hyper_connection"
   | "v4_stream_mixer"
+  | "ihc_stream_mixer"
+  | "compressed_sparse_index"
   | "qsa_compressed_index"
   | "msa_block_sparse"
-  | "cross_layer_attn_residual";
+  | "cross_layer_attn_residual"
+  | "looped_execution_schedule";
 
 export interface ClockMissingMechanism {
   id: ClockMissingMechanismId;
@@ -349,6 +352,30 @@ function collectMissingMechanisms(spec: Stack["spec"]): ClockMissingMechanism[] 
       detail: `每 ${attnRes.blockSize} 层执行跨层注意力残差聚合，暂缺对应访存与计算耗时模型。`,
     });
   }
+  const ihcStreams = spec.layers.find((l) => l.ihcStreams)?.ihcStreams;
+  if (ihcStreams) {
+    missing.push({
+      id: "ihc_stream_mixer",
+      label: `${ihcStreams} 流残差超连接（IHC）`,
+      detail: `每层 attn/ffn 含 ${ihcStreams} 路 IHC 残差混合投影及输出归并头，暂缺对应 A3 算子耗时曲线。`,
+    });
+  }
+  const compIdx = spec.layers.find((l) => l.attention.compressedIndexer)?.attention.compressedIndexer;
+  if (compIdx) {
+    missing.push({
+      id: "compressed_sparse_index",
+      label: `压缩稀疏索引器（${compIdx.ratio}:1）`,
+      detail: `含 ${compIdx.heads} 头、${compIdx.ratio}:1 池化压缩索引器（Top-${compIdx.topK}），暂缺 A3 算子耗时曲线。`,
+    });
+  }
+  if (spec.executionSchedule && spec.executionSchedule.cycles > 1) {
+    const es = spec.executionSchedule;
+    missing.push({
+      id: "looped_execution_schedule",
+      label: `循环层执行调度（${es.totalSteps} 步）`,
+      detail: `物理 ${spec.numLayers} 层按 ${es.prelude}+${es.loopLayers}×${es.cycles}+${es.coda}=${es.totalSteps} 步循环执行${es.swaWindow ? `（含 loop_swa_window=${es.swaWindow}）` : ""}，当前逐层时间轴按物理层展开，暂缺循环回跳与滑窗复用耗时模型。`,
+    });
+  }
   return missing;
 }
 
@@ -401,7 +428,7 @@ function recommendRulers(spec: Stack["spec"]): ClockRulerRecommendation[] {
     return [
       { id: "qwen3-8b", name: "Qwen3-8B", reason: "教学标尺稠密 GQA · 单卡秒出全套算子账本" },
       { id: "qwen3-32b", name: "Qwen3-32B", reason: "主流 32B 稠密 GQA · 含单 Rank 实测轨迹" },
-      { id: "qwen3.6-27b", name: "Qwen3.6-27B", reason: "现役 GDN + GQA 线性混合稠密代表" },
+      { id: "qwen3-0.6b", name: "Qwen3-0.6B", reason: "轻量稠密 GQA · 单卡 OOM 临界与 310P 基线" },
     ];
   }
   const hasMlaOrV4 = spec.layers.some(
@@ -597,7 +624,7 @@ export function diagnoseClockSupport(stack: Stack): ClockSupportDiagnosis | null
   }
   if (
     spec.engram?.enabled ||
-    spec.layers.some((l) => l.attention.v4 || l.attention.v41 || l.hyperConnection)
+    spec.layers.some((l) => l.attention.v4 || l.attention.v41 || l.hyperConnection || l.ihcStreams)
   ) {
     const names = archMissing.map((m) => m.label).join("、");
     return {
@@ -610,7 +637,12 @@ export function diagnoseClockSupport(stack: Stack): ClockSupportDiagnosis | null
       rulerModels,
     };
   }
-  if (spec.layers.some((l) => l.attention.qsa || l.attention.msa || l.attentionResidual)) {
+  if (
+    spec.layers.some(
+      (l) => l.attention.qsa || l.attention.msa || l.attention.compressedIndexer || l.attentionResidual,
+    ) ||
+    (spec.executionSchedule && spec.executionSchedule.cycles > 1)
+  ) {
     const names = archMissing.map((m) => m.label).join("、");
     return {
       summary: "缺少当前稀疏索引或跨层残差的执行成本",

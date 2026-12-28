@@ -129,7 +129,7 @@ export function DeploymentStage(props: Props) {
     const p = new URLSearchParams();
     p.set("catalog", "1");
     if (report.model.id === GLM52_CHALLENGE_ID) {
-      p.set("id", "glm-5.2");
+      p.set("id", "glm-5.4");
     } else if (!report.model.source.rawConfigJson && report.model.id !== "custom-hf-config") {
       p.set("id", report.model.id);
     }

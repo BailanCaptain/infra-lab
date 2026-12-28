@@ -64,18 +64,18 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(matchDeployPresetModelKey("deepseek-ai/DeepSeek-V4.1-Flash-1017")).toBe("deepseek-v4-1-flash");
   });
 
-  it("支持 qwen3-32b 与 qwen3-235b-a22b 紧凑编解码（<=1024 字符）及算账台无损往返", () => {
+  it("支持 qwen3-32b 与 qwen3-30b-a3b 紧凑编解码（<=1024 字符）及算账台无损往返，并兼容旧 wire key 重定向", () => {
     expect(DEPLOY_MODEL_DISPLAY_NAMES["qwen3-32b"]).toBe("Qwen3-32B");
-    expect(DEPLOY_MODEL_DISPLAY_NAMES["qwen3-235b-a22b"]).toBe("Qwen3-235B-A22B");
+    expect(DEPLOY_MODEL_DISPLAY_NAMES["qwen3-30b-a3b"]).toBe("Qwen3-30B-A3B");
 
-    for (const modelKey of ["qwen3-32b", "qwen3-235b-a22b"] as const) {
+    for (const modelKey of ["qwen3-32b", "qwen3-30b-a3b"] as const) {
       const payload: HardwareDeployOverlayPayload = {
         modelKey,
         cardId: "a3-die64g",
         tp: 8,
         pp: 2,
         dp: 1,
-        ep: modelKey === "qwen3-235b-a22b",
+        ep: modelKey === "qwen3-30b-a3b",
         totalRanks: 16,
         cardGiB: 64,
         u: 0.9,
@@ -103,7 +103,49 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     }
 
     expect(DEPLOY_MODEL_NAMES["qwen3-32b"]).toBe("Qwen3-32B");
-    expect(DEPLOY_MODEL_NAMES["qwen3-235b-a22b"]).toBe("Qwen3-235B-A22B");
+    expect(DEPLOY_MODEL_NAMES["qwen3-30b-a3b"]).toBe("Qwen3-30B-A3B");
+
+    // P2-08 & P2-09: Legacy v2 wire with redirected m/pid strips stale weightRevision, cliModelName, and displayName
+    const baseV2Encoded = encodeHardwareDeployOverlayV2({
+      v: 2,
+      mode: "single",
+      modelKey: "qwen3-30b-a3b",
+      modelDisplayName: "Qwen3-235B-A22B",
+      pool: {
+        cardId: "a3-die64g",
+        tp: 8,
+        pp: 2,
+        dp: 1,
+        pcp: 1,
+        dcp: 1,
+        ep: true,
+        totalRanks: 16,
+        instanceCount: 1,
+        cardGiB: 64,
+        u: 0.9,
+        weightGiB: 14.0,
+        kvGiB: 36.0,
+        runtimeGiB: 4.5,
+        oomStatus: "fits",
+      },
+      calc: {
+        presetId: "qwen3-235b-a22b",
+        weightRevision: "abc123def456",
+        cliModelName: "Qwen/Qwen3-235B-A22B",
+      },
+    });
+    const mutatedWireObj = JSON.parse(Buffer.from(baseV2Encoded, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+    mutatedWireObj.m = "qwen3-235b-a22b";
+    const legacyV2Wire = Buffer.from(JSON.stringify(mutatedWireObj), "utf8").toString("base64url");
+    const parsedLegacyV2 = parseHardwareDeployOverlayV2(legacyV2Wire);
+    expect(parsedLegacyV2?.modelKey).toBe("qwen3-30b-a3b");
+    expect(parsedLegacyV2?.modelDisplayName).toBeUndefined();
+    expect(parsedLegacyV2?.calc?.weightRevision).toBeUndefined();
+    expect(parsedLegacyV2?.calc?.cliModelName).toBeUndefined();
+    expect(buildCalculatorReturnToFromDeployAny(parsedLegacyV2!)).not.toContain("weightRev=");
   });
 
   it("computePpLayerRange 与 computeRankShardSummary 严格遵循余数层规则、KV 复制、MLA 潜向量、MoE EP 与双芯槽位", () => {
@@ -112,9 +154,9 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(computePpLayerRange(61, 2, 1)).toMatchObject({ startLayer: 31, endLayer: 60, layerCount: 30 });
     expect([0, 1, 2, 3].map((s) => computePpLayerRange(94, 4, s).layerCount)).toEqual([23, 24, 24, 23]);
 
-    // 2. Qwen3-235B-A22B (numKvHeads=4) 在 A3 双 Die (TP=8, PP=2, EP=true) -> KV 头复制 + 双 Die 映射 + EP 专家容量
-    const qwen235Payload: HardwareDeployOverlayPayload = {
-      modelKey: "qwen3-235b-a22b",
+    // 2. Qwen3-30B-A3B (numKvHeads=4, 128E, 48L) 在 A3 双 Die (TP=8, PP=2, EP=true) -> KV 头复制 + 双 Die 映射 + EP 专家容量
+    const qwen30Payload: HardwareDeployOverlayPayload = {
+      modelKey: "qwen3-30b-a3b",
       cardId: "a3-die64g",
       tp: 8,
       pp: 2,
@@ -128,18 +170,18 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       runtimeGiB: 5.1,
       oomStatus: "fits",
     };
-    const r3 = computeRankShardSummary(qwen235Payload, 3);
+    const r3 = computeRankShardSummary(qwen30Payload, 3);
     expect(r3.physicalSlotIndex).toBe(1);
     expect(r3.dieIndexInSlot).toBe(1);
     expect(r3.hardwareSlotLabel).toContain("双芯模组 npu1 · Die 1");
     expect(r3.hardwareSlotLabel).toContain("ACU2 · 设备预算 64 GiB");
     const reversedA3 = computeRankShardSummary(
-      { ...qwen235Payload, visibleDevices: Array.from({ length: 16 }, (_, i) => 15 - i) },
+      { ...qwen30Payload, visibleDevices: Array.from({ length: 16 }, (_, i) => 15 - i) },
       0,
     );
     expect(reversedA3.hardwareSlotLabel).toContain("npu7 · Die 1（ACU8 · 设备预算 64 GiB）");
     expect(r3.groupBadge).toBe("DP 副本 #0 · PP 段 #0 · TP 秩 #3");
-    expect(r3.ppSummary).toContain("第 0–46 层（共 47/94 层 + 输入词表 embed_tokens）");
+    expect(r3.ppSummary).toContain("第 0–23 层（共 24/48 层 + 输入词表 embed_tokens）");
     expect(r3.tpSummary).toContain("QKV / GateUp 按列切 1/8");
     expect(r3.tpSummary).toContain("O / Down 按行切 1/8");
     expect(r3.kvHeadReplicated).toBe(true);
@@ -213,10 +255,6 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       ["vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2", "qwen3-8b"],
       ["vllm serve /models/Qwen3-30B-A3B -tp 4 --enable-expert-parallel", "qwen3-30b-a3b"],
       ["vllm serve Qwen/Qwen3-32B -tp 4 --gpu-memory-utilization 0.9", "qwen3-32b"],
-      [
-        "vllm serve Qwen/Qwen3-235B-A22B -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
-        "qwen3-235b-a22b",
-      ],
       [
         "vllm serve deepseek-ai/DeepSeek-V3 -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
         "deepseek-v3-mla",
@@ -825,7 +863,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
         ?.modelKey,
     ).toBe("glm-5-3-flash");
 
-    const blockedOomCmd = `export ASCEND_RT_VISIBLE_DEVICES=0\nvllm serve Qwen/Qwen3-235B-A22B -tp 1 --gpu-memory-utilization 0.90`;
+    const blockedOomCmd = `export ASCEND_RT_VISIBLE_DEVICES=0\nvllm serve deepseek-ai/DeepSeek-V3 -tp 1 --gpu-memory-utilization 0.90`;
     const blockedHref = buildHardwareDeployHrefFromCommand(blockedOomCmd, {
       hardwareFamily: "A2",
       allowBlocked: true,
@@ -1049,8 +1087,8 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
         ep: true,
       },
       { modelKey: "glm-5-3-flash" as const, cardId: "950dt-128g" as const, tp: 4, pp: 1, dp: 2, ep: true },
-      { modelKey: "hybrid-kda-gqa" as const, cardId: "a2-64g" as const, tp: 2, pp: 1, dp: 1, ep: false },
-      { modelKey: "engram-conditional" as const, cardId: "a2-64g" as const, tp: 1, pp: 1, dp: 2, ep: false },
+      { modelKey: "deepseek-v3-mla" as const, cardId: "a2-64g" as const, tp: 2, pp: 1, dp: 1, ep: false },
+      { modelKey: "qwen3-32b" as const, cardId: "a2-64g" as const, tp: 2, pp: 1, dp: 2, ep: false },
     ]) {
       const totalRanks = sample.tp * sample.pp * sample.dp;
       const cardGiB = sample.cardId === "310p-24g" ? 24 : sample.cardId === "950dt-128g" ? 144 : 64;

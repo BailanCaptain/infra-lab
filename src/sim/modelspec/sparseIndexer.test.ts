@@ -1,18 +1,13 @@
 import { expect, it } from "vitest";
+import { getHistoricalModelslimFixture } from "../pareto/a3/calibrationFixtures";
 import type { AscendTargetVersion } from "../rules/types";
 import { indexerBytesPerTokenLayer } from "./analyze";
-import { getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { parseQuantModelDescription } from "./modelResolution";
-import { bindCheckpoint, checkpoints } from "./modelslim";
 import { globalKvLayout } from "./pdPayload";
 
-function weights(id: string, label: string) {
-  const m = getCatalogModel(id)!;
-  return bindCheckpoint(m, checkpoints(m).find((e) => e.label === label)!.revision);
-}
-function example(id: string, version: AscendTargetVersion, label = "W8A8C8", int8 = true) {
-  const m = weights(id, label);
+function example(id: "glm-5.2" | "glm-5.3", version: AscendTargetVersion, label = "W8A8C8", int8 = true) {
+  const m = getHistoricalModelslimFixture(id, { label });
   return evaluateDeployPlan({
     model: m.spec,
     version,
@@ -20,7 +15,7 @@ function example(id: string, version: AscendTargetVersion, label = "W8A8C8", int
     weightPrecision: "w8a8_dynamic",
     tpSize: 16,
     enableEp: true,
-    quantPrecisionMap: m.source.quantPrecisionMap,
+    quantPrecisionMap: m.quantPrecisionMap,
     ...(int8 ? { indexerKvDtype: "int8" as const } : {}),
     kvCacheDtype: "int8",
   });

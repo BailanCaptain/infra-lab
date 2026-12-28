@@ -183,11 +183,62 @@ export function computeRoofline(params: {
 
   // Decode HBM traffic per step:
   // - CSA2/DSA: main KV read drops to Math.min(decodeContextLen, indexTopk) + full-context lightweight indexer scan
-  // - KDA: full-attention paged KV + O(1) fixed recurrent state read/write per sequence (independent of decodeContextLen)
-  const mainKvTraffic = decodeBatchSize * effectiveDecodeContextLen * kvState.perTokenMainKvBytes;
-  const indexerTraffic = hasCsa2 ? decodeBatchSize * decodeContextLen * kvState.perTokenIndexerKvBytes : 0;
+  // - SWA / compressedIndexer (e.g. Hy4-flash): compute exact per-layer read windows & compressed index ratios
+  // - Looped models (e.g. GLM-5.4 executionSchedule): scale runtime pass traffic by totalSteps / numLayers
+  const hasPerLayerSwaOrCompressed = spec.layers.some(
+    (l) =>
+      (l.attention.slidingWindow !== undefined && !l.attention.v4 && !l.attention.v41) ||
+      l.attention.compressedIndexer !== undefined ||
+      l.attention.kvSharedFrom !== undefined,
+  );
+  const loopPassMultiplier =
+    spec.executionSchedule && spec.executionSchedule.cycles > 1 && spec.numLayers > 0
+      ? spec.executionSchedule.totalSteps / spec.numLayers
+      : 1;
+  let mainKvTraffic: number;
+  let indexerTraffic: number;
+  if (hasPerLayerSwaOrCompressed) {
+    let perTokWeightedMain = 0;
+    let perTokWeightedIdx = 0;
+    for (const l of spec.layers) {
+      const la = l.attention;
+      if (la.kind === "linear_kda") continue;
+      const srcA = la.kvSharedFrom !== undefined ? (spec.layers[la.kvSharedFrom]?.attention ?? la) : la;
+      const mainSlot =
+        srcA.kvLoraRank !== undefined
+          ? mlaSlotBytes(srcA, kvElemBytes) / safeDcp
+          : (2 * getPerRankKvHeadLayout(srcA, tpSize).localKvDim * kvElemBytes) / safeDcp;
+      const layerLen = la.slidingWindow
+        ? Math.min(decodeContextLen, la.slidingWindow)
+        : la.sparseTopK
+          ? Math.min(decodeContextLen, la.sparseTopK)
+          : decodeContextLen;
+      perTokWeightedMain += layerLen * mainSlot;
+      if (la.kind === "dsa" && la.reusedIndexFrom === undefined) {
+        if (la.compressedIndexer) {
+          perTokWeightedIdx +=
+            (decodeContextLen / la.compressedIndexer.ratio) *
+            la.compressedIndexer.dim *
+            (la.indexerKvElemBytes ?? 2);
+        } else {
+          const idxElem = la.indexerKvElemBytes ?? 2;
+          const idxDim = la.indexHeadDim ?? 128;
+          perTokWeightedIdx += (decodeContextLen / Math.max(1, la.indexKpool ?? 1)) * idxDim * idxElem;
+        }
+      }
+    }
+    const localLayerScale =
+      spec.numLayers > 0 ? kvState.localFullAttnLayerCount / Math.max(1, spec.layers.filter((l) => l.attention.kind !== "linear_kda").length) : 1;
+    mainKvTraffic = decodeBatchSize * perTokWeightedMain * localLayerScale;
+    indexerTraffic = decodeBatchSize * perTokWeightedIdx * localLayerScale;
+  } else {
+    mainKvTraffic = decodeBatchSize * effectiveDecodeContextLen * kvState.perTokenMainKvBytes;
+    indexerTraffic = hasCsa2 ? decodeBatchSize * decodeContextLen * kvState.perTokenIndexerKvBytes : 0;
+  }
   const linearStateTraffic = hasKda ? decodeBatchSize * kvState.perSeqFixedLinearStateBytes * 2 : 0; // read + write recurrent state S
-  const decodeKvTrafficBytesPerStep = Math.round(mainKvTraffic + indexerTraffic + linearStateTraffic);
+  const decodeKvTrafficBytesPerStep = Math.round(
+    (mainKvTraffic + indexerTraffic + linearStateTraffic) * loopPassMultiplier,
+  );
 
   // Batch-level per-rank HBM weight traffic in one Decode step:
   // For MoE, activeWeightBytesPerRank reflects a single global token's expected local experts,
@@ -208,6 +259,11 @@ export function computeRoofline(params: {
       const touchedFrac = 1 - (1 - Math.min(1, moe.topK / moe.numExperts)) ** globalTokens;
       decodeWeightTrafficBytesPerStep = Math.round(nonRoutedActiveBytes + residentRoutedBytes * touchedFrac);
     }
+  }
+  if (loopPassMultiplier > 1) {
+    const embedBytes = weightInfo.anatomy.embedLmHeadBytes;
+    const layerWeightTraffic = Math.max(0, decodeWeightTrafficBytesPerStep - embedBytes);
+    decodeWeightTrafficBytesPerStep = Math.round(embedBytes + layerWeightTraffic * loopPassMultiplier);
   }
 
   const prefillAchievedTflops = Math.min(

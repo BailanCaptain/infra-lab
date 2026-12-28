@@ -58,11 +58,33 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
     const r = m.routedHidden;
     linear("routed_down", "routed_expert_down_proj", "H × R", h, r, "routed_expert_down_proj");
     linear("routed_up", "routed_expert_up_proj", "R × H", r, h, "routed_expert_up_proj");
-    fixed("routed_norm", "routed_expert_norm", "R", r, 2, "norm");
+    if (m.routedNorm !== false) fixed("routed_norm", "routed_expert_norm", "R", r, 2, "norm");
   }
   if (a.separateGate)
     linear("g_proj", "g_proj", "H × n × d_v", h, (a.numHeads / tp) * (a.vHeadDim ?? a.headDim), "g_proj");
+  if (a.learnableSink) fixed("sink", "learnable_sink_param", "n_heads", a.numHeads / tp, 4, "attention");
+  if (a.ssmaxScaling) fixed("ssmax_scaling", "ssmax_scaling.{b,s}", "2 × n_heads", (2 * a.numHeads) / tp, 2);
+  if (a.postProjNorm) fixed("post_proj_norm", "self_attn.post_proj_norm", "H", h, 2, "norm");
+  if (layer.postMlpNorm) fixed("post_mlp_norm", "mlp.post_norm", "H", h, 2, "norm");
   if (layer.residualStreams) items.push(...residualMixers(layer.residualStreams, h));
+  if (layer.ihcStreams) {
+    const n = layer.ihcStreams;
+    const count = 2 * n * (n * h + 1) + 2;
+    for (const part of ["attn", "ffn"])
+      fixed(`hc_${part}`, `IHC · ${part}`, "2m × (mH + 1) + 2", count, 4, "norm");
+  }
+  if (layer.hyEngram) {
+    const { embedDim: eDim, streams: s } = layer.hyEngram;
+    linear("engram_wkv", "engram.key_projs + value_proj", "(m + 1) × H × D_e", eDim, (s + 1) * h, "engram.wkv");
+    fixed(
+      "engram_qk",
+      "engram.biases + norms + scales",
+      "(4m + 2) × H + D_e",
+      (4 * s + 2) * h + eDim,
+      2,
+      "norm",
+    );
+  }
   if (layer.hyperConnection) {
     const { streams, rank, ple } = layer.hyperConnection;
     const width = streams * h;
@@ -108,12 +130,23 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
     fixed("kda_decay", "dt_bias + A_log", "n × d + n", w + n, 4);
     fixed("kda_norm", "o_norm", "d", d, 2);
   }
-  if (a.kind === "dsa" && !a.v41 && !a.v4 && a.reusedIndexFrom === undefined) {
+  if (a.compressedIndexer) {
+    const { heads: n, dim: d, ratio } = a.compressedIndexer;
+    linear("dsa_indexer", "compressed_indexer.query_projection", "r_q × n_idx × d_idx", a.qLoraRank ?? h, n * d, "indexer");
+    fixed("index_weight", "compressed_indexer.token_key + head_weight", "H × (d_idx + n_idx)", h * (d + n), 2);
+    fixed("index_norm", "compressed_indexer.token_key_norm + key_norm", "2 × d_idx", 2 * d, 4);
+    fixed("index_pool_gate", "compressed_indexer.key_{gate,value}_proj", "2 × d_idx × d_idx", 2 * d * d, 4);
+    fixed("index_pool_ape", "compressed_indexer.intra_group_ape", "ratio × d_idx", ratio * d, 4);
+  } else if (a.kind === "dsa" && !a.v41 && !a.v4 && a.reusedIndexFrom === undefined) {
     const d = a.indexHeadDim ?? 128,
       n = a.indexNumHeads ?? 64;
     linear("dsa_indexer", "indexer.wq_b", "r_q × n_idx × d_idx", a.qLoraRank ?? h, n * d, "indexer");
     fixed("index_weight", "indexer.wk + weights_proj", "H × (d_idx + n_idx)", h * (d + n), 2);
     fixed("index_norm", "indexer.k_norm.weight + bias", "2 × d_idx", 2 * d, a.indexKpool ? 4 : 2);
+    if (a.ssmaxScaling) {
+      fixed("index_q_norm", "indexer.q_input_norm.{weight,bias}", "2 × H", 2 * h, 2, "norm");
+      fixed("index_ssmax", "indexer.ssmax_scaling.{b,s}", "2 × n_idx", 2 * n, 2);
+    }
     if (a.indexKpool) {
       fixed("index_pool_gate", "index_kpool_compress_gate", "H × d_idx", h * d, 2);
       fixed("index_pool_ape", "index_kpool_compress_ape", "k_pool × d_idx", a.indexKpool * d, 4);

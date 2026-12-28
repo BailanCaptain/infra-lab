@@ -50,14 +50,6 @@ export const MODEL_PRESETS: ModelPreset[] = [
       source: "https://huggingface.co/Qwen/Qwen3-32B（模型卡：32.8B 总参数，31.2B 非 embedding）",
     },
   },
-  {
-    ...snapshotFields("qwen3-235b-a22b"),
-    official: {
-      totalParams: 235e9,
-      activatedParams: 22e9,
-      source: "https://huggingface.co/Qwen/Qwen3-235B-A22B（模型卡：235B 总参数，22B 激活参数）",
-    },
-  },
 ];
 
 const cache = new Map<string, ModelSpec>();

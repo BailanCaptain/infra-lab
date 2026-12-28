@@ -120,9 +120,9 @@ export function groupedTensors(layer: LayerSpec, h: number, tp = 1) {
   return items;
 }
 
-/** Final residual contraction is learned on V4 only. The hash router's
+/** Final residual contraction is learned on V4 and HY4 IHC. The hash router's
  * int32 lookup buffer is a separate allocation, not a trainable tensor. */
 export function groupedHeadCount(layer: LayerSpec, h: number) {
-  const streams = layer.attention.v4?.streams;
+  const streams = layer.attention.v4?.streams ?? layer.ihcStreams;
   return streams ? streams * (streams * h + 1) + 1 : 0;
 }

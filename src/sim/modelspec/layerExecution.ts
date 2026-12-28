@@ -192,12 +192,19 @@ function resolveKvMode(a: AttentionSpec): { mode: KvMode; label: string } {
       label: a.linearVariant === "gdn" ? "GDN 固定递推状态" : "KDA 固定递推状态",
     };
   }
-  const localOnly = a.v4?.ratio === 0 || (a.isKvSource === false && a.kvSourceLayer === undefined);
+  const localOnly =
+    a.v4?.ratio === 0 ||
+    (a.isKvSource === false && a.kvSourceLayer === undefined) ||
+    (a.slidingWindow !== undefined && !a.v4 && !a.v41 && a.kvSharedFrom === undefined);
   if (localOnly) {
-    return { mode: "sliding_window", label: `滑窗 KV (${a.slidingWindow ?? 512} 槽)` };
+    return {
+      mode: "sliding_window",
+      label: `${a.kind === "mla" ? "MLA " : ""}滑窗 KV (${a.slidingWindow ?? 512} 槽)`,
+    };
   }
-  if (a.isKvSource === false && a.kvSourceLayer !== undefined) {
-    return { mode: "shared_kv", label: `跨层共享 L${a.kvSourceLayer} KV` };
+  if ((a.isKvSource === false && a.kvSourceLayer !== undefined) || a.kvSharedFrom !== undefined) {
+    const srcIdx = a.kvSourceLayer ?? a.kvSharedFrom!;
+    return { mode: "shared_kv", label: `跨层共享 L${srcIdx} KV` };
   }
   if (a.v4 && a.v4.ratio > 0) {
     return { mode: "compressed_kv", label: `压缩 KV (${a.v4.ratio}:1)` };
@@ -931,14 +938,16 @@ function mapOperatorToSteps(
       sliceFn = () => `复用 L${sourceIndex} 索引`;
     } else {
       unit = "cube";
-      const idxHeads = a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
-      const idxDim = a.indexHeadDim ?? a.qsa?.dim ?? a.msa?.dim ?? 128;
-      const kpool = Math.max(1, a.indexKpool ?? 1);
-      const idxSlotBytes = a.qsa
-        ? (a.qsa.dim * 2) / a.qsa.ratio
-        : a.msa
-          ? a.msa.dim * ctx.kvBytes
-          : (idxDim * (a.indexerKvElemBytes ?? 1)) / kpool;
+      const idxHeads = a.compressedIndexer?.heads ?? a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
+      const idxDim = a.compressedIndexer?.dim ?? a.indexHeadDim ?? a.qsa?.dim ?? a.msa?.dim ?? 128;
+      const kpool = Math.max(1, a.compressedIndexer?.ratio ?? a.indexKpool ?? 1);
+      const idxSlotBytes = a.compressedIndexer
+        ? (a.compressedIndexer.dim * (a.indexerKvElemBytes ?? 2)) / a.compressedIndexer.ratio
+        : a.qsa
+          ? (a.qsa.dim * 2) / a.qsa.ratio
+          : a.msa
+            ? a.msa.dim * ctx.kvBytes
+            : (idxDim * (a.indexerKvElemBytes ?? 1)) / kpool;
       const completePools = Math.floor(histLen / kpool);
       const tailTokens = histLen % kpool;
       const topKPools = kpool > 1 ? Math.ceil(topK / kpool) : topK;
@@ -1007,7 +1016,7 @@ function mapOperatorToSteps(
       localOut = fmtShape([T, localQHeads, dv]);
 
       if (ctx.kvMode === "shared_kv") {
-        const winHist = Math.min(histLen, winCap ?? 128);
+        const winHist = a.kvSharedFrom !== undefined && winCap === undefined ? 0 : Math.min(histLen, winCap ?? 128);
         kvTrafficBytes = Math.round(
           (effectiveHist * ctx.sharedSourceKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) *
             seqCount,
@@ -1402,13 +1411,26 @@ export function buildLayerExecution(
     a.v4 || a.v41
       ? a.headDim * kvBytes
       : kvMode === "sliding_window"
-        ? 2 * localKvHeads * a.headDim * kvBytes
+        ? a.kind === "mla" || a.kvLoraRank !== undefined
+          ? ((a.kvLoraRank ?? 512) + (a.qkRopeHeadDim ?? 64)) * kvBytes
+          : 2 * localKvHeads * a.headDim * kvBytes
         : 0;
 
   const sharedSourceKvPerTokPerRank =
-    kvMode === "shared_kv" && a.kvSourceLayer !== undefined
+    kvMode === "shared_kv"
       ? (() => {
-          const srcAttn = spec.layers[a.kvSourceLayer]?.attention;
+          const srcIdx = a.kvSourceLayer ?? a.kvSharedFrom;
+          if (srcIdx === undefined) return 0;
+          const srcAttn = spec.layers[srcIdx]?.attention;
+          if (a.kvSharedFrom !== undefined) {
+            const baseMain =
+              srcAttn && srcAttn.kvLoraRank !== undefined
+                ? ((srcAttn.kvLoraRank ?? 512) + (srcAttn.qkRopeHeadDim ?? 64)) * kvBytes
+                : srcAttn
+                  ? 2 * Math.max(1, srcAttn.numKvHeads) * Math.max(1, srcAttn.headDim) * kvBytes
+                  : ((a.kvLoraRank ?? 512) + (a.qkRopeHeadDim ?? 64)) * kvBytes;
+            return baseMain / effectiveDcp;
+          }
           const baseSrc = srcAttn
             ? kvBytesPerTokenLayer(srcAttn, kvBytes)
             : ((a.kvHeadDim ?? a.kvLoraRank ?? a.headDim) * kvBytes) / Math.max(1, a.kvCompressRatio ?? 1);

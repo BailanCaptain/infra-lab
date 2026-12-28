@@ -3,13 +3,9 @@ export type DeployOverlayModelKey =
   | "qwen3-8b"
   | "qwen3-30b-a3b"
   | "qwen3-32b"
-  | "qwen3-235b-a22b"
   | "deepseek-v3-mla"
   | "deepseek-v4-1-flash"
   | "glm-5-3-flash"
-  | "hybrid-kda-gqa"
-  | "csa2-sparse-mla"
-  | "engram-conditional"
   | "custom-dense"
   | "custom-moe"
   | "custom-mla"
@@ -24,8 +20,6 @@ const PRESET_SEGMENT_RULES: ReadonlyArray<{
   { key: "qwen3-0.6b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?0\.6b(?![0-9a-z])/ },
   { key: "qwen3-30b-a3b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?30b[-_.\s]?a3b(?![0-9a-z])/ },
   { key: "qwen3-30b-a3b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?30b(?![0-9a-z])/, shortOnly: true },
-  { key: "qwen3-235b-a22b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?235b[-_.\s]?a22b(?![0-9a-z])/ },
-  { key: "qwen3-235b-a22b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?235b(?![0-9a-z])/, shortOnly: true },
   { key: "qwen3-32b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?32b(?![0-9a-z])/ },
   { key: "qwen3-8b", match: /(?:^|[^a-z0-9])qwen3[-_.\s]?8b(?![0-9a-z])/ },
   {

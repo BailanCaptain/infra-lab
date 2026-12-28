@@ -1,4 +1,5 @@
 import { redactDiagnosticCredentialsFast } from "../shared/fastCredentialRedactor";
+import { glmLoopKeys, hyDflyScalarKeys, hyV4ScalarKeys, mistralLarge4ScalarKeys } from "./frontier2026";
 import { kimiIndexKeys, kimiKeys } from "./kimiK3";
 import { m3SparseKeys } from "./miniMaxM3";
 import {
@@ -16,6 +17,11 @@ type Json = Record<string, unknown>;
 
 const STRUCTURAL_SCALAR_KEYS = new Set<string>([
   ...kimiKeys,
+  ...glmLoopKeys,
+  ...mistralLarge4ScalarKeys,
+  ...hyV4ScalarKeys,
+  ...hyDflyScalarKeys,
+  "use_gated_attention",
   "dense_intermediate_size",
   "use_gemma_norm",
   "attention_output_gate",
@@ -191,7 +197,13 @@ const STRUCTURAL_INT_ARRAY_KEYS = new Set<string>([
   "attn_type_list",
   "ple_layer_ids",
   "engram_num_embeddings",
+  "engram_vocab_size",
   "dspark_target_layer_ids",
+  "dfly_target_index_layer",
+  "dfly_target_kv_layers",
+  "kv_source_layers",
+  "no_rope_layers",
+  "swa_pattern",
   "mlp_only_layers",
   "engram_layers",
   "engram_layer_ids",
@@ -377,11 +389,15 @@ function pickStructuralScope(scope: Json, isSafeArch: (x: unknown) => x is strin
         out[key] = null;
       } else if (Array.isArray(val)) {
         const rawInts = val.filter((x): x is number => Number.isSafeInteger(x));
-        const ints = (
-          key === "compress_ratios" || key === "attn_type_list" || key === "engram_num_embeddings"
-            ? rawInts
-            : Array.from(new Set(rawInts))
-        ).slice(0, 512);
+        const preserveOrder =
+          key === "compress_ratios" ||
+          key === "attn_type_list" ||
+          key === "engram_num_embeddings" ||
+          key === "engram_vocab_size" ||
+          key === "kv_source_layers" ||
+          key === "no_rope_layers" ||
+          key === "swa_pattern";
+        const ints = (preserveOrder ? rawInts : Array.from(new Set(rawInts))).slice(0, 512);
         if (ints.length > 0) out[key] = ints;
         else if (isTruthyFlag(val) && (key === "engram_layers" || key === "engram_layer_ids")) {
           out[key] = [1];
@@ -391,6 +407,19 @@ function pickStructuralScope(scope: Json, isSafeArch: (x: unknown) => x is strin
       } else if (isTruthyFlag(val) && (key === "engram_layers" || key === "engram_layer_ids")) {
         out[key] = [1];
       }
+    } else if (key === "engram_layer_head_vocab_sizes" && isPlainJsonObject(val)) {
+      const cleanMap: Json = {};
+      for (const [layerKey, perNgram] of Object.entries(val).slice(0, 64)) {
+        if (!/^\d{1,4}$/.test(layerKey) || !Array.isArray(perNgram)) continue;
+        const cleanNgrams: number[][] = [];
+        for (const heads of perNgram.slice(0, 16)) {
+          if (!Array.isArray(heads)) continue;
+          const cleanHeads = heads.filter((x): x is number => Number.isSafeInteger(x) && x >= 1).slice(0, 64);
+          if (cleanHeads.length > 0) cleanNgrams.push(cleanHeads);
+        }
+        if (cleanNgrams.length > 0) cleanMap[layerKey] = cleanNgrams;
+      }
+      if (Object.keys(cleanMap).length > 0) out[key] = cleanMap;
     } else if (key === "rope_scaling" || key === "rope_parameters") {
       if (val === null || isSafePrimitive(val)) {
         out[key] = val;
@@ -549,6 +578,16 @@ export function extractStructuralHfConfigWithSanitizer(
             if (Object.keys(cleanSub).length > 0) top[topDsparkKey] = cleanSub;
           }
         }
+        for (const dflyKey of hyDflyScalarKeys) {
+          const dv = root[dflyKey];
+          if (dv === null || isSafePrimitive(dv)) top[dflyKey] = dv;
+        }
+        for (const dflyArrKey of ["dfly_target_index_layer", "dfly_target_kv_layers"] as const) {
+          const dv = root[dflyArrKey];
+          if (Array.isArray(dv) && dv.length > 0 && dv.length <= 64 && dv.every((x) => Number.isSafeInteger(x))) {
+            top[dflyArrKey] = [...dv];
+          }
+        }
         top.text_config = pickStructuralScope(cfg, isSafeArch);
         return top;
       })();
@@ -574,6 +613,8 @@ export function extractStructuralHfConfigWithSanitizer(
     autoDefaultMaxPosition: s.autoDefaultMaxPosition ?? s.derivedMaxPosition ?? s.maxPosition,
     modelMaxLength: s.modelMaxLength ?? null,
     numMtpLayers: s.numMtpLayers,
+    executionSchedule: s.executionSchedule ?? null,
+    topLevelExtraParams: s.topLevelExtraParams ?? null,
     bundledDspark: s.bundledDspark ?? null,
     engram: s.engram ?? null,
     isMultimodalTextOnly: Boolean(s.isMultimodalTextOnly),

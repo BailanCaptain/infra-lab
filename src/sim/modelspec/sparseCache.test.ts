@@ -4,7 +4,7 @@ import { getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { globalKvLayout } from "./pdPayload";
 
-const model = getCatalogModel("glm-5.2")!;
+const model = getCatalogModel("glm-5.4")!;
 const a = model.spec.layers[0]!.attention;
 const plan = (card: "auto" | "int8") =>
   evaluateDeployPlan({

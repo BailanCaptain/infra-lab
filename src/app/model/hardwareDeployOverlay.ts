@@ -15,6 +15,7 @@ import {
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
 import { sanitizeCompactCustomModelJson } from "../../sim/modelspec/extractStructuralHfConfig";
+import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator";
 import { rankMemoryBudget } from "../../sim/modelspec/rankMemory";
@@ -132,13 +133,9 @@ export const DEPLOY_MODEL_DISPLAY_NAMES: Readonly<Record<DeployOverlayModelKey, 
   "qwen3-8b": "Qwen3-8B",
   "qwen3-30b-a3b": "Qwen3-30B-A3B",
   "qwen3-32b": "Qwen3-32B",
-  "qwen3-235b-a22b": "Qwen3-235B-A22B",
   "deepseek-v3-mla": "DeepSeek-V3 MLA 样例",
   "deepseek-v4-1-flash": "DeepSeek-V4.1-Flash",
   "glm-5-3-flash": "GLM-5.3-Flash",
-  "hybrid-kda-gqa": "KDA+GQA 混合样例",
-  "csa2-sparse-mla": "CSA2 稀疏注意力样例",
-  "engram-conditional": "Engram 条件记忆样例",
   "custom-dense": "自定义稠密模型",
   "custom-moe": "自定义 MoE 模型",
   "custom-mla": "自定义 MLA 模型",
@@ -150,14 +147,25 @@ const PRESET_MODEL_KEYS = new Set<DeployOverlayModelKey>([
   "qwen3-8b",
   "qwen3-30b-a3b",
   "qwen3-32b",
-  "qwen3-235b-a22b",
   "deepseek-v3-mla",
   "deepseek-v4-1-flash",
   "glm-5-3-flash",
-  "hybrid-kda-gqa",
-  "csa2-sparse-mla",
-  "engram-conditional",
 ]);
+
+const LEGACY_WIRE_MODEL_KEY_REDIRECTS: Readonly<Record<string, DeployOverlayModelKey>> = Object.freeze({
+  "qwen3-235b-a22b": "qwen3-30b-a3b",
+  "hybrid-kda-gqa": "glm-5-3-flash",
+  "csa2-sparse-mla": "glm-5-3-flash",
+  "engram-conditional": "deepseek-v4-1-flash",
+});
+
+function parseWireModelKey(raw: unknown): DeployOverlayModelKey | null {
+  if (typeof raw !== "string") return null;
+  if (Object.hasOwn(LEGACY_WIRE_MODEL_KEY_REDIRECTS, raw)) {
+    return LEGACY_WIRE_MODEL_KEY_REDIRECTS[raw]!;
+  }
+  return parseWireEnum(raw, ALLOWED_MODEL_KEYS);
+}
 
 const ALLOWED_MODEL_KEYS = new Set<DeployOverlayModelKey>(
   Object.keys(DEPLOY_MODEL_DISPLAY_NAMES) as DeployOverlayModelKey[],
@@ -463,7 +471,8 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
       if (typeof raw !== "string") return false;
       const s = raw.trim();
       if (!SAFE_PRESET_ID_RE.test(s)) return false;
-      out.presetId = s;
+      const redirected = resolveLegacyPresetRedirect(s, "workbench");
+      out.presetId = redirected ? redirected.targetId : s;
       return true;
     },
   },
@@ -880,7 +889,9 @@ export function parseHardwareDeployOverlay(
   const obj = decodeBase64UrlJsonObject(raw);
   if (!obj || obj.v !== 1) return null;
 
-  const modelKey = parseWireEnum(obj.m, ALLOWED_MODEL_KEYS);
+  const wireModelRedirected =
+    typeof obj.m === "string" && Object.hasOwn(LEGACY_WIRE_MODEL_KEY_REDIRECTS, obj.m);
+  const modelKey = parseWireModelKey(obj.m);
   if (!modelKey) return null;
 
   const pool = parseCorePoolWire(obj);
@@ -895,6 +906,11 @@ export function parseHardwareDeployOverlay(
     ...(pool.numRedundantExperts !== undefined ? { numRedundantExperts: pool.numRedundantExperts } : {}),
   };
   if (!decodeCalcWireFields(obj, calc, true)) return null;
+  const pidRedirected = typeof obj.pid === "string" && Boolean(resolveLegacyPresetRedirect(obj.pid, "workbench"));
+  if (wireModelRedirected || pidRedirected) {
+    delete calc.weightRevision;
+    delete calc.cliModelName;
+  }
   return buildLegacyOverlayFromPool(modelKey, pool, calc);
 }
 
@@ -1336,6 +1352,53 @@ function customTemplate(key: DeployOverlayModelKey, base: DeployOverlayModelKey)
   };
 }
 
+// Dedicated internal structural templates for custom hardware overlay fallbacks
+// (never registered in catalog.ts or EXTENDED_MODEL_PRESETS).
+const INTERNAL_CUSTOM_DENSE_CONFIG: Record<string, unknown> = {
+  model_type: "qwen3",
+  architectures: ["Qwen3ForCausalLM"],
+  hidden_size: 4096,
+  num_hidden_layers: 32,
+  num_attention_heads: 32,
+  num_key_value_heads: 8,
+  head_dim: 128,
+  intermediate_size: 14336,
+  vocab_size: 151936,
+  max_position_embeddings: 131072,
+  torch_dtype: "bfloat16",
+};
+
+const INTERNAL_CUSTOM_KDA_CONFIG: Record<string, unknown> = {
+  model_type: "kimi_linear",
+  architectures: ["KimiLinearForCausalLM"],
+  hidden_size: 4096,
+  num_hidden_layers: 32,
+  num_attention_heads: 32,
+  num_key_value_heads: 8,
+  head_dim: 128,
+  intermediate_size: 14336,
+  linear_kda: true,
+  linear_num_key_heads: 32,
+  linear_num_value_heads: 32,
+  linear_key_head_dim: 128,
+  linear_value_head_dim: 128,
+  linear_conv_kernel_dim: 4,
+  layer_types: ["linear_kda", "linear_kda", "linear_kda", "full_attention"],
+  vocab_size: 151936,
+  max_position_embeddings: 131072,
+  torch_dtype: "bfloat16",
+};
+
+function projectInternalTemplate(
+  key: DeployOverlayModelKey,
+  rawConfig: Record<string, unknown>,
+): DeployModelStructuralSpec {
+  return {
+    ...projectModelStructure(key, parseHfConfig(rawConfig, { id: key, name: DEPLOY_MODEL_DISPLAY_NAMES[key] })),
+    isCustomTemplate: true,
+  };
+}
+
 export const DEPLOY_MODEL_STRUCTURAL_SPECS: Readonly<
   Record<DeployOverlayModelKey, DeployModelStructuralSpec>
 > = {
@@ -1343,19 +1406,15 @@ export const DEPLOY_MODEL_STRUCTURAL_SPECS: Readonly<
   "qwen3-8b": projectPreset("qwen3-8b"),
   "qwen3-32b": projectPreset("qwen3-32b"),
   "qwen3-30b-a3b": projectPreset("qwen3-30b-a3b"),
-  "qwen3-235b-a22b": projectPreset("qwen3-235b-a22b"),
   "deepseek-v3-mla": projectPreset("deepseek-v3-mla"),
   "deepseek-v4-1-flash": projectPreset("deepseek-v4-1-flash"),
   "glm-5-3-flash": projectPreset("glm-5-3-flash"),
-  "hybrid-kda-gqa": projectPreset("hybrid-kda-gqa"),
-  "csa2-sparse-mla": projectPreset("csa2-sparse-mla"),
-  "engram-conditional": projectPreset("engram-conditional"),
   "custom-dense": {
-    ...customTemplate("custom-dense", "hybrid-kda-gqa"),
+    ...projectInternalTemplate("custom-dense", INTERNAL_CUSTOM_DENSE_CONFIG),
     hasKda: false,
     linearLayerMask: undefined,
   },
-  "custom-kda": customTemplate("custom-kda", "hybrid-kda-gqa"),
+  "custom-kda": projectInternalTemplate("custom-kda", INTERNAL_CUSTOM_KDA_CONFIG),
   "custom-moe": customTemplate("custom-moe", "qwen3-30b-a3b"),
   "custom-mla": customTemplate("custom-mla", "deepseek-v3-mla"),
 };
@@ -2638,21 +2697,36 @@ export function parseHardwareDeployOverlayV2(
   if (!obj || obj.v !== 2) return null;
 
   const mode = obj.md === "pd" ? "pd" : obj.md === "s" ? "single" : null;
-  const modelKey = parseWireEnum(obj.m, ALLOWED_MODEL_KEYS);
+  const wireModelRedirected =
+    typeof obj.m === "string" && Object.hasOwn(LEGACY_WIRE_MODEL_KEY_REDIRECTS, obj.m);
+  const modelKey = parseWireModelKey(obj.m);
   if (!mode || !modelKey) return null;
+
+  let calc: HardwareDeployCalculatorRoundTrip | undefined;
+  let pidRedirected = false;
+  if (obj.cc !== undefined) {
+    const parsedCalc = parseCalcRoundTripWire(obj.cc);
+    if (!parsedCalc) return null;
+    const rawCcPid =
+      obj.cc && typeof obj.cc === "object" && !Array.isArray(obj.cc)
+        ? (obj.cc as Record<string, unknown>).pid
+        : undefined;
+    pidRedirected = typeof rawCcPid === "string" && Boolean(resolveLegacyPresetRedirect(rawCcPid, "workbench"));
+    if (wireModelRedirected || pidRedirected) {
+      const { weightRevision: _wr, cliModelName: _mn, ...restCalc } = parsedCalc;
+      calc = Object.keys(restCalc).length > 0 ? restCalc : undefined;
+    } else {
+      calc = parsedCalc;
+    }
+  }
 
   let modelDisplayName: string | undefined;
   if (obj.dn !== undefined) {
     if (typeof obj.dn !== "string") return null;
-    const trimmed = obj.dn.trim().slice(0, 80);
-    if (trimmed) modelDisplayName = trimmed;
-  }
-
-  let calc: HardwareDeployCalculatorRoundTrip | undefined;
-  if (obj.cc !== undefined) {
-    const parsedCalc = parseCalcRoundTripWire(obj.cc);
-    if (!parsedCalc) return null;
-    calc = parsedCalc;
+    if (!wireModelRedirected && !pidRedirected) {
+      const trimmed = obj.dn.trim().slice(0, 80);
+      if (trimmed) modelDisplayName = trimmed;
+    }
   }
 
   if (mode === "single") {

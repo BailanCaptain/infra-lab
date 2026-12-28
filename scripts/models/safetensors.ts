@@ -8,6 +8,8 @@ import { COMMIT, type Pin, repoName } from "./registry";
 export type Source = Pick<Pin, "repo" | "revision"> & {
   /** ModelScope ModelSlim exports use a different manifest and separate cache. */
   layout?: "modelscope-modelslim" | "modelscope-dynamic";
+  /** Optional override for checkpoints using consolidated.safetensors.index.json. */
+  indexFile?: string | undefined;
 };
 export type TensorMeta = { dtype: string; shape: number[]; data_offsets: [number, number] };
 export type Header = Record<string, TensorMeta>;
@@ -36,9 +38,9 @@ const widths: Record<string, number> = {
 };
 function indexName(s: Source) {
   if (s.layout === "modelscope-dynamic") return "quant_model_weight_w8a8_dynamic.safetensors.index.json";
-  return s.layout === "modelscope-modelslim"
-    ? "quant_model_weights.safetensors.index.json"
-    : "model.safetensors.index.json";
+  if (s.layout === "modelscope-modelslim") return "quant_model_weights.safetensors.index.json";
+  if (s.indexFile && /^[a-zA-Z0-9._-]+\.safetensors\.index\.json$/.test(s.indexFile)) return s.indexFile;
+  return "model.safetensors.index.json";
 }
 function cachePrefix(s: Source) {
   return s.layout ? "modelscope-slim" : "hf";

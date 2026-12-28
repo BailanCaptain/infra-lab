@@ -44,7 +44,7 @@ All six modules share the unified **Porcelain (day)** and **Basalt (night)** opt
 | **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 203 source-pinned wiki entries, 685 verified vector diagrams, 39 cutaway plates, 1,016 causal edges, 8 interactive 2D sandboxes, and 16 inline scenes (`Ctrl+\` split-screen dock) |
 | **03 · Valley Inference Workshop** | `/#/journey` | Orthogonal HD-2D / 3D workshop mapping all 8 Acts (`Spine-40`) and every wiki entry to physical courtyards, live probe gauges, side-by-side experiments, and 4 system challenges |
 | **04 · Unified Two-Act Inference Workbench v4** | `/#/tools` | Act 01 Physical Deployment → Act 02 Live Runtime & Performance: per-rank HBM ledgers, P/D disaggregation, step-level scheduler replay, A3 public benchmark comparison, and multi-source offline telemetry reconciliation |
-| **05 · Model Structure Catalog & 3D Compute Stage** | `/#/model?catalog=1` · `/#/model` | Unified layer graphs across 43 catalog models (40 HF snapshots + 3 frontier demos), 2D architecture schematics, 3D tensor placement, and step-by-step forward playback (`Qwen3-8B`, `Qwen3-30B-A3B`, `GLM-5.3-Flash`) |
+| **05 · Model Structure Catalog & 3D Compute Stage** | `/#/model?catalog=1` · `/#/model` | Unified layer graphs across 18 curated catalog models (10 teaching/calibration rulers + 8 Q4 2026 open-source flagships, all verified HF snapshots), 2D architecture schematics, 3D tensor placement, and step-by-step forward playback (`Qwen3-8B`, `Qwen3-30B-A3B`, `GLM-5.3-Flash`) |
 | **06 · 5-Level Ascend Hardware Cutaway** | `/#/hardware` | Rack → Server → Module/Board → Package → Die internals (Cube/FixPipe matrix path vs. UB/Vector path) across Atlas A2 / A3 / 300I Duo / Ascend 950DT and NVIDIA DGX reference views |
 
 ### 01 · Source-Pinned Wiki, Constellation Graph & 2D/3D Labs
@@ -102,7 +102,7 @@ Built around strict **four-fact separation** (model architecture, quantized chec
 
 ### 04 · Model Structure Catalog, 3D Compute Stage & 5-Level Hardware Cutaway
 
-- **Model Catalog ([`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)) & 3D Stage ([`/#/model`](https://bailancaptain.github.io/infra-lab/#/model))**: Unified layer graphs across 43 catalog models (40 verified HuggingFace snapshots + 3 architectural demos) with 2D schematics, 3D tensor sharding, Rank attribution, and continuous forward playback for `Qwen3-8B`, `Qwen3-30B-A3B`, and `GLM-5.3-Flash`.
+- **Model Catalog ([`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)) & 3D Stage ([`/#/model`](https://bailancaptain.github.io/infra-lab/#/model))**: Unified layer graphs across 18 curated catalog models (10 teaching/calibration rulers + 8 Q4 2026 open-source flagship HF snapshots) with 2D schematics, 3D tensor sharding, Rank attribution, and continuous forward playback for `Qwen3-8B`, `Qwen3-30B-A3B`, and `GLM-5.3-Flash`.
 - **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT, and NVIDIA DGX H100/B200/GB200 references.
 
 <p align="center">
@@ -117,7 +117,7 @@ Built around strict **four-fact separation** (model architecture, quantized chec
 
 ## Zero-Clone AI Agent Integration (`@infra-lab/mcp` & Portable Skills)
 
-Use `infra-lab`'s source-pinned wiki and deterministic 43-model Ascend calculators directly inside **Claude Code**, **Codex CLI**, **Cursor**, or **Antigravity**—**without cloning this repository or installing React/Three.js/Playwright**.
+Use `infra-lab`'s source-pinned wiki and deterministic 18-model Ascend calculators directly inside **Claude Code**, **Codex CLI**, **Cursor**, or **Antigravity**—**without cloning this repository or installing React/Three.js/Playwright**.
 
 ### 1. Standalone Zero-Clone MCP Server (`npx -y @infra-lab/mcp`)
 
@@ -128,7 +128,7 @@ Zero runtime npm dependencies (`"dependencies": {}`), pre-bundled with the compo
 | `wiki_search` | Knowledge Base | Bilingual (EN/ZH) search across 203 entries, CLI flags, env vars, and error codes; returns ranked IDs, `asciiAliases`, `enSummary`, source paths, evidence levels, and verified releases |
 | `wiki_get_page` | Knowledge Base | Fetch full pre-composed Markdown by canonical or legacy ID, including pinned frontmatter (`repo@commit:path#Lstart-Lend`) and active 4-version slices where applicable |
 | `wiki_neighbors` | Knowledge Base | Return typed bidirectional knowledge-graph edges (`builds-on`, `variant-of`, `conflicts-with`, `alternative-to`) with rationale notes |
-| `ascend_plan_deploy` | Ascend Simulator | Deterministic 7-stage cold-start HBM, KV capacity, HCCL buffer, and Roofline planner across all 43 catalog presets or custom HF `config.json` (`a2-64g`, `a2-32g`, `a3-die64g`, `310p-24g`, `950dt-128g`) |
+| `ascend_plan_deploy` | Ascend Simulator | Deterministic 7-stage cold-start HBM, KV capacity, HCCL buffer, and Roofline planner across all 18 catalog presets or custom HF `config.json` (`a2-64g`, `a2-32g`, `a3-die64g`, `310p-24g`, `950dt-128g`) |
 | `ascend_lint_serve_cmd` | Ascend Simulator | Static linter for single-instance or P/D (`command` + `decodeCommand`) `vllm serve` commands; reports hard errors, silent rewrites, env classifications, and upstream source anchors |
 | `ascend_reconcile_startup_log` | Ascend Simulator | Reconcile real `vllm-ascend` startup logs against theoretical HBM budgets (weights, non-KV overhead, KV pool, ACLGraph capture, `1-u` reserve) with credential redaction and `targetRank` selection |
 | `ascend_evaluate_workbench` | Ascend Simulator | Exact `/#/tools` Inference Workbench engine for `mixed` / `pd` topologies: per-rank HBM ledger, 4-version `ascendSupport()` matrix for catalog presets (`null` for custom `config.json`), simulation eligibility, and `deployPackTar` export blockers |

@@ -79,7 +79,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 
 - **离线静态站 vs 本地增强模式**：
   - 静态构建（如 GitHub Pages）100% 离线运行，提供两级分片全文检索（`Ctrl+K` / `Cmd+K`，由 `src/content/wiki/tiered-index.ts` 产出 `tier0` 锚定轻索引 + 64 桶 FNV-1a 正文分片，在独立 `search.worker.ts` 后台线程执行零主线程阻塞检索）、概念速查、证据抽屉、全功能推理工作台与 2D/3D 交互场景（硬件 `.glb` 采用 Draco 压缩并通过 `src/app/three/gltfLoader.ts` 引用计数共享解码器）；共享检索引擎核心位于 `src/content/wiki/search-core.ts`（由 `retrieve.ts` 统一导出）。
-  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`：写接口要求同源 + `x-wiki-review: 1`，敏感本地接口 `raw` / `status` / `reviews` / `drops` / `evidence` 经 `checkLocalReader` 强制校验回环 `Host` 与非跨站 `Sec-Fetch-Site`/`Origin`，只读目录与正文快照 `/api/wiki/{health,pages}` 供本地前端读取；底层基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find`、仓内只读 MCP（`pnpm wiki:mcp`）以及零克隆零运行时依赖独立包 **`@infra-lab/mcp`**（`packages/mcp/`，`pnpm mcp:build` 打包预合成快照、64 桶分级检索索引、43 模型工作台引擎与便携技能安装器）复用同一检索与计算口径。
+  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`：写接口要求同源 + `x-wiki-review: 1`，敏感本地接口 `raw` / `status` / `reviews` / `drops` / `evidence` 经 `checkLocalReader` 强制校验回环 `Host` 与非跨站 `Sec-Fetch-Site`/`Origin`，只读目录与正文快照 `/api/wiki/{health,pages}` 供本地前端读取；底层基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find`、仓内只读 MCP（`pnpm wiki:mcp`）以及零克隆零运行时依赖独立包 **`@infra-lab/mcp`**（`packages/mcp/`，`pnpm mcp:build` 打包预合成快照、64 桶分级检索索引、18 模型工作台引擎与便携技能安装器）复用同一检索与计算口径。
 - **统一工程命令**：`scripts/lab.ts` 提供 `pnpm lab status`、`pnpm lab check`、`pnpm lab verify` 与 `pnpm lab build` 统一入口。
 
 ## 6. 历史课程章号兼容索引

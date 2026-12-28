@@ -105,7 +105,7 @@ it("checks dtype, contiguous byte intervals, shape and index membership offline"
 });
 it("reconciles every recorded layer and draft without network, and rejects stale or incomplete evidence", () => {
   const rows = readLedger();
-  expect(rows.length).toBeGreaterThanOrEqual(35);
+  expect(rows).toHaveLength(18);
   expect(verifyLedger(snapshots, rows)).toEqual([]);
   const row = rows.find((r) => r.id === pin.id)!;
   expect(() => verifyLedger(snapshots, [row, row])).toThrow("重复");
@@ -124,25 +124,19 @@ it("distinguishes quantized payload, tied aliases, integer buffers and learned t
   expect(get("deepseek-v3.2")).toMatchObject({ indexBytes: 1370793842752, payloadBytes: 689471107200 });
   expect(get("qwen3-0.6b").counts.alias).toBe(151936 * 1024);
   expect(get("deepseek-v3.2").counts.draft).toBe(11624027648);
-  expect(get("deepseek-v4-flash").fp4Elements).toBeGreaterThan(0);
   expect(get("deepseek-v4-1-flash")).toMatchObject({ table: 196613849600, counts: { draft: 14225362530 } });
-  expect(get("qwen3.8-flash-next")).toMatchObject({
-    table: 51200245760,
-    tableBytes: 102400491520,
-    counts: { buffer: 35, draft: 2607150848 },
-  });
+  expect(get("deepseek-v4-1-flash-1214")).toMatchObject({ table: 196613849600, counts: { draft: 14225362530 } });
+  expect(get("glm-5.4").counts.draft).toBe(9952920576);
+  expect(get("hy4").counts.draft).toBe(3291466561);
+  expect(get("hy4-flash").counts.draft).toBe(845686433);
+  expect(get("hy4-flash").table).toBeGreaterThan(0);
 });
 it("keeps packing overhead, rotary frequencies and head padding separate from learned elements", () => {
   const rows = readLedger();
-  for (const id of ["kimi-k3", "kimi-k3.1-pro"]) {
-    const row = rows.find((r) => r.id === id)!;
-    expect(row.counts.buffer).toBe(69 * 32);
-    expect(row.bytes.buffer).toBe(69 * 32 * 4);
-    expect(row.fp4Elements).toBe(92 * 896 * 3 * 3584 * 3072);
-  }
-  const k2 = rows.find((r) => r.id === "kimi-k2.6")!;
-  expect(k2.int4Elements).toBeGreaterThan(0);
-  expect(k2.counts.buffer).toBe(60 * 384 * 3 * 2);
+  const k31 = rows.find((r) => r.id === "kimi-k3.1-pro")!;
+  expect(k31.counts.buffer).toBe(69 * 32);
+  expect(k31.bytes.buffer).toBe(69 * 32 * 4);
+  expect(k31.fp4Elements).toBe(92 * 896 * 3 * 3584 * 3072);
   expect(rows.find((r) => r.id === "minimax-m3.1-flash")?.fp4Elements).toBe(57 * 128 * 3 * 6144 * 3072);
 });
 
@@ -159,15 +153,9 @@ it("rejects malformed packed data, missing scale tensors and an unknown KDA padd
   const packed = { dtype: "U8", shape: [4, 16], data_offsets: [0, 64] } satisfies TensorMeta;
   const scale = { dtype: "U8", shape: [4, 1], data_offsets: [64, 68] } satisfies TensorMeta;
   expect(() =>
-    header("kimi-k3", {
+    header("kimi-k3.1-pro", {
       [prefix + "weight_packed"]: packed,
       [prefix + "weight_scale"]: { ...scale, shape: [4, 2] },
-    }),
-  ).toThrow("scale");
-  expect(() =>
-    header("kimi-k2.6", {
-      [prefix + "weight_packed"]: { ...packed, dtype: "I32" },
-      [prefix + "weight_scale"]: { ...scale, shape: [4, 4], dtype: "BF16" },
     }),
   ).toThrow("scale");
   expect(() =>
@@ -177,7 +165,7 @@ it("rejects malformed packed data, missing scale tensors and an unknown KDA padd
     }),
   ).toThrow("scale");
   expect(() =>
-    header("kimi-k3", {
+    header("kimi-k3.1-pro", {
       "language_model.model.layers.0.self_attn.A_log": { dtype: "F32", shape: [127], data_offsets: [0, 508] },
     }),
   ).toThrow("头数");

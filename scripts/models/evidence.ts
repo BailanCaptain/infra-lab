@@ -11,15 +11,17 @@ type Bucket = "text" | "draft" | "scale" | "vision" | "buffer" | "alias";
 const scope = (k: string) => k.replace(/^(?:model\.)?(?:language_model\.(?:model\.)?)?/, "");
 function classify(key: string, l: number | null, depth: number, tied: boolean): Bucket {
   if (
-    /^(?:visual|vision|vision_tower|mm_projector|multi_modal_projector|patch_merge_mlp|aligner)\.|^image_(?:start|end|newline)$/.test(
+    /^(?:visual|vision|vision_tower|vision_encoder|vision_language_adapter|vit|merger|mm_projector|multi_modal_projector|patch_merge_mlp|patch_merger|pre_mm_projector_norm|aligner)(?:\.|$)|^image_(?:start|end|newline)$/.test(
       key,
     )
   )
     return "vision";
-  if (/\.(?:scale|weight_scale_inv|weight_scale)$/.test(key)) return "scale";
+  if (/\.(?:scale|weight_scale_inv|weight_scale|qscale_weight)$/.test(key)) return "scale";
   if (/\.weight_shape$|\.self_attn\.rotary_emb\.inv_freq$/.test(key)) return "buffer";
   if (
-    /\.tid2eid$|\.ple_embedding\.(?:layer_multipliers|ngram_heads_offsets|ngram_heads_vocab_sizes)$/.test(key)
+    /\.tid2eid$|\.engram_layer\.lookup_table$|\.ple_embedding\.(?:layer_multipliers|ngram_heads_offsets|ngram_heads_vocab_sizes)$/.test(
+      key,
+    )
   )
     return "buffer";
   if (tied && key === "lm_head.weight") return "alias";
@@ -27,7 +29,7 @@ function classify(key: string, l: number | null, depth: number, tied: boolean): 
     if (/\.(?:embed_tokens|shared_head\.head)\.weight$/.test(key)) return "alias";
     return "draft";
   }
-  return /^(?:mtp|dspark)\./.test(key) ? "draft" : "text";
+  return /^(?:mtp|mtp_dspark|dspark|dfly_layers)\./.test(key) ? "draft" : "text";
 }
 
 /** Derive independent reference counts from actual tensor shapes. Do not
@@ -169,7 +171,11 @@ export function summarizeHeaders(pin: Snapshot, scan: Scan) {
     byDtype.set(t.dtype, (byDtype.get(t.dtype) ?? 0) + stored);
     if (bucket === "text" && l !== null) {
       layerCounts[l] = layerCounts[l]! + n;
-      if (/\.(?:engram\.embed|ple_embedding\.ngram_embedding\.shard_\d+)\.weight$/.test(key)) {
+      if (
+        /\.(?:engram\.embed|engram_layer\.multi_head_embedding\.embedding|ple_embedding\.ngram_embedding\.shard_\d+)\.weight$/.test(
+          key,
+        )
+      ) {
         table += n;
         tableBytes += size;
       }

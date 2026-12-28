@@ -811,18 +811,28 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const bareBearerNewline = sanitizeDiagnosticText("log: Bearer\nTP_SIZE=4\nMAX_MODEL_LEN=8192").sanitized;
     expect(bareBearerNewline).toContain("TP_SIZE=4");
     expect(bareBearerNewline).toContain("MAX_MODEL_LEN=8192");
+    expect(parseCalculatorQueryParams(new URLSearchParams("preset=qwen3-235b-a22b")).presetId).toBe(
+      "qwen3-30b-a3b",
+    );
+    expect(parseCalculatorQueryParams(new URLSearchParams("preset=glm-5.2")).presetId).toBe(
+      "glm-5.2-w8a8-challenge",
+    );
+    // P2-10: Doctor legacy hint redirects before whitelist check
+    expect(parseDoctorQueryParams(new URLSearchParams("hint=qwen3-235b-a22b")).modelHint).toBe(
+      "qwen3-30b-a3b",
+    );
   });
 
-  it("Red-Team P1: qwen3-32b 与 qwen3-235b-a22b 在算账 URL、体检 hint/mid 与 AI 分析载荷白名单中无损往返", () => {
-    for (const presetId of ["qwen3-0.6b", "qwen3-32b", "qwen3-235b-a22b"] as const) {
+  it("Red-Team P1: qwen3-32b 与 glm-5-3-flash 在算账 URL、体检 hint/mid 与 AI 分析载荷白名单中无损往返，且旧 preset 触发安全重定向", () => {
+    for (const presetId of ["qwen3-0.6b", "qwen3-32b", "glm-5-3-flash"] as const) {
       const calcParams = buildCalculatorQueryParams({
         subMode: "static",
         presetId,
         cardId: "a2-64g",
-        tpSize: presetId === "qwen3-235b-a22b" ? 8 : presetId === "qwen3-32b" ? 2 : 1,
+        tpSize: presetId === "glm-5-3-flash" ? 8 : presetId === "qwen3-32b" ? 2 : 1,
         ppSize: 1,
         dpSize: 1,
-        enableEp: presetId === "qwen3-235b-a22b",
+        enableEp: presetId === "glm-5-3-flash",
       });
       expect(calcParams.get("preset")).toBe(presetId);
       const parsedCalc = parseCalculatorQueryParams(calcParams);

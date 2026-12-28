@@ -209,9 +209,9 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     });
     const initInstr = String((replies[0]?.result as { instructions?: string })?.instructions ?? "");
     expect(initInstr).toContain("ascend_evaluate_workbench");
-    expect(initInstr).toContain("43");
+    expect(initInstr).toContain("18");
 
-    // 2. tools/list: 7 read-only tools + all 43 catalog models in schema
+    // 2. tools/list: 7 read-only tools + all 18 catalog models in schema
     const tools = (
       replies[1]!.result as {
         tools: Array<{
@@ -232,10 +232,12 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     const deployModelEnum =
       tools.find((t) => t.name === "ascend_plan_deploy")?.inputSchema.properties.model?.oneOf?.[0]?.enum ??
       [];
-    expect(deployModelEnum.length).toBeGreaterThanOrEqual(43);
+    expect(deployModelEnum).toHaveLength(18);
     expect(deployModelEnum).toContain("qwen3.5-397b-a17b");
     expect(deployModelEnum).toContain("deepseek-v3.2");
-    expect(deployModelEnum).toContain("kimi-k3");
+    expect(deployModelEnum).toContain("kimi-k3.1-pro");
+    expect(deployModelEnum).toContain("glm-5.4");
+    expect(deployModelEnum).toContain("hy4-flash");
 
     const getResultContent = (idx: number) =>
       replies[idx]?.result as { isError: boolean; content: Array<{ type: string; text: string }> };

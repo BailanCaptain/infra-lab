@@ -4,7 +4,7 @@ Standalone, zero-clone, read-only **Model Context Protocol (MCP)** server for **
 
 - **Zero runtime npm dependencies** (`"dependencies": {}`), no Three.js / React / Playwright / Vite, no NPU or repository clone required.
 - **Pre-composed source-pinned Wiki** (`wiki_search`, `wiki_get_page`, `wiki_neighbors`) with tiered FNV-1a search shards and deterministic English metadata (`asciiAliases` & `enSummary`).
-- **43-Model Deterministic Ascend Calculators** (`ascend_plan_deploy`, `ascend_lint_serve_cmd`, `ascend_reconcile_startup_log`, `ascend_evaluate_workbench`) covering HBM ledgers, 4-version compatibility (`v0.30.0` / `v0.32.0rc` / `v0.34.0` / `main`), PD disaggregation, and export/CLI blockers.
+- **18-Model Deterministic Ascend Calculators** (`ascend_plan_deploy`, `ascend_lint_serve_cmd`, `ascend_reconcile_startup_log`, `ascend_evaluate_workbench`) covering HBM ledgers, 4-version compatibility (`v0.30.0` / `v0.32.0rc` / `v0.34.0` / `main`), PD disaggregation, and export/CLI blockers.
 - **Portable Agent Skills Installer** for Claude Code, Codex CLI, and Cursor.
 
 ## Quick Start
@@ -47,7 +47,7 @@ npx -y @infra-lab/mcp skills install --target cursor
 | `wiki_search` | Search source-pinned vLLM / vLLM-Ascend wiki entries (English or Chinese) with `asciiAliases` and `enSummary` |
 | `wiki_get_page` | Fetch full pre-composed Markdown with pinned `repo@commit:path#Lstart-Lend` sources + English metadata |
 | `wiki_neighbors` | Traverse typed bidirectional knowledge-graph edges (`builds-on`, `variant-of`, `conflicts-with`, `alternative-to`) |
-| `ascend_plan_deploy` | Deterministic 7-stage HBM, KV pool, HCCL, and Roofline planner across all 43 catalog models or custom HF `config.json` |
+| `ascend_plan_deploy` | Deterministic 7-stage HBM, KV pool, HCCL, and Roofline planner across all 18 catalog models or custom HF `config.json` |
 | `ascend_lint_serve_cmd` | Static `vllm serve` linter for single-instance and P/D commands (errors, silent rewrites, warnings, env classifications) |
 | `ascend_reconcile_startup_log` | Reconcile real Ascend startup logs against theoretical memory budgets with secret redaction |
 | `ascend_evaluate_workbench` | Full Inference Workbench evaluator: per-rank HBM ledger, 4-version `ascendSupport()` verdict, simulation eligibility, and CLI/export blockers |

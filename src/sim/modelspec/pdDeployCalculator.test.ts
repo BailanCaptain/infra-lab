@@ -316,7 +316,8 @@ describe("pdDeployCalculator: PD 分离双池算账与跨池联检", () => {
   it("getSmartPdStarterDefaults 为所有主力模型给出通过显存与 domain4CpPd 全检的合理起步配比", () => {
     const models = [
       "deepseek-v3-mla",
-      "qwen3-235b-a22b",
+      "qwen3.5-397b-a17b",
+      "qwen4-35b-a3b",
       "qwen3-32b",
       "qwen3-8b",
       "qwen3-30b-a3b",

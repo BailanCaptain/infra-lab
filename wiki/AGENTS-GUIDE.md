@@ -27,16 +27,16 @@ pnpm -s wiki:find --neighbors block-table # 这页和哪些页有关，每条边
 **③ MCP server**（给 MCP 客户端用，只读：不写文件、不调模型、不联网；支持**零克隆独立包** `npx -y @infra-lab/mcp` 与**仓内实时版** `pnpm wiki:mcp`）
 
 ```bash
-npx -y @infra-lab/mcp   # 零克隆独立包（0 运行时依赖，内置预合成快照、分片索引与 43 模型仿真引擎）
+npx -y @infra-lab/mcp   # 零克隆独立包（0 运行时依赖，内置预合成快照、分片索引与 18 模型仿真引擎）
 pnpm wiki:mcp           # 仓内实时版（stdio JSON-RPC，共 7 个只读工具：3 个知识库 + 4 个确定性昇腾仿真）
 ```
 
 - 知识库工具（3 个，支持中/英文查询，响应附带确定性 `asciiAliases` 与 `enSummary` 元数据）：`wiki_search` / `wiki_get_page` / `wiki_neighbors`
-- 确定性仿真工具（4 个零幻觉纯函数，与前端 `/#/tools` 推理工作台同源，动态派生全部 **43 款目录模型预设** + 自定义 HuggingFace `config.json`）：
-  - `ascend_plan_deploy`（7 级显存、KV 容量、HCCL 缓冲与 Roofline 算账，覆盖全部 43 款目录模型或自定义 `config.json`）
+- 确定性仿真工具（4 个零幻觉纯函数，与前端 `/#/tools` 推理工作台同源，动态派生全部 **18 款目录模型预设** + 自定义 HuggingFace `config.json`）：
+  - `ascend_plan_deploy`（7 级显存、KV 容量、HCCL 缓冲与 Roofline 算账，覆盖全部 18 款目录模型或自定义 `config.json`）
   - `ascend_evaluate_workbench`（完整推理工作台引擎：支持 `mixed` 混部与 `pd` 分离拓扑，输出逐 rank 权重/激活/KV/预留显存账本、`ascendSupport()` 四版本官方兼容矩阵、仿真准入判定以及 `deployPackTar` 导出阻塞项与脱敏 CLI 命令）
   - `ascend_lint_serve_cmd`（单机或 P/D 启动命令体检、静默改写与点分 `--additional-config.<key>` 检测，P/D 模式并附带逐端 `prefill` / `decode` 环境分类与生效改写明细）
-  - `ascend_reconcile_startup_log`（理论预算 vs 实机启动日志逐项对账，同样覆盖全部 43 款预设并自动脱敏凭据）
+  - `ascend_reconcile_startup_log`（理论预算 vs 实机启动日志逐项对账，同样覆盖全部 18 款预设并自动脱敏凭据）
 
 涉及报错与多卡排障调查时，请用 `wiki_search` / `wiki_get_page` 检索正式知识页（如 `inference-troubleshooting`、`cann-hccl`）并核对原始日志证据。
 

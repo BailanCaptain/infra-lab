@@ -140,18 +140,38 @@ export function computePerRankKvAndState(params: {
     numSpecTokens > 0 && isExplicitDsparkMethod(speculativeMethod) && spec.bundledDspark?.attention.v4
       ? spec.bundledDspark.numLayers
       : 0;
+  const dflyDraft =
+    numSpecTokens > 0 &&
+    isExplicitDsparkMethod(speculativeMethod) &&
+    spec.bundledDspark?.kind === "dfly" &&
+    rankLayers.at(-1)?.index === spec.numLayers - 1
+      ? spec.bundledDspark.numLayers
+      : 0;
   const draftLayers = rankLayers.at(-1)?.index === spec.numLayers - 1 ? globalMtp + v4Draft : 0;
   // Specialized layouts below handle their own draft owners. In an
-  // ordinary dense/MLA cache, an MTP decoder owns a full KV page too.
+  // ordinary dense/MLA cache, an MTP or bundled DFLY decoder owns KV pages on the last PP stage.
   const includeDraft =
     draftLayers &&
     !spec.layers[0]?.attention.v4 &&
     !spec.layers[0]?.attention.v41 &&
     !sharedStatePool(spec) &&
     !isGlmKpoolHybridSpec(spec);
-  const owners = includeDraft
-    ? [...rankLayers, ...Array.from({ length: draftLayers }, (_, i) => mtpWeights(spec, i).layer)]
-    : rankLayers;
+  const dflyDraftLayers =
+    dflyDraft > 0 && spec.bundledDspark
+      ? Array.from({ length: dflyDraft }, (_, i) => ({
+          index: spec.numLayers + i,
+          attention: spec.bundledDspark!.attention,
+          mlp: spec.bundledDspark!.mlp,
+        }))
+      : [];
+  const owners = [
+    ...(includeDraft
+      ? [...rankLayers, ...Array.from({ length: draftLayers }, (_, i) => mtpWeights(spec, i).layer)]
+      : rankLayers),
+    ...dflyDraftLayers,
+  ];
+  const ownerIndexSet = new Set(owners.map((l) => l.index));
+  const mirroredKvSources = new Set<number>();
   for (const layer of owners) {
     const a = layer.attention;
     if (a.v4) {
@@ -181,26 +201,42 @@ export function computePerRankKvAndState(params: {
       localFullAttnLayerCount += 1;
       localMlaLayerCount += 1;
       if (!primaryFullAttn) primaryFullAttn = a;
-      const latentFull = mlaSlotBytes(a, kvElemBytes);
-      if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
-      // MLA has 1 shared latent head: TP replicates it; only DCP > 1 shards along sequence axis
-      localMainKvSlot += latentFull;
-      perTokenMainKv += latentFull / safeDcp;
+      const skipMainKv =
+        a.kvSharedFrom !== undefined &&
+        (ownerIndexSet.has(a.kvSharedFrom) || mirroredKvSources.has(a.kvSharedFrom));
+      if (!skipMainKv) {
+        if (a.kvSharedFrom !== undefined) mirroredKvSources.add(a.kvSharedFrom);
+        const srcA = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
+        const latentFull = mlaSlotBytes(srcA, kvElemBytes);
+        if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
+        // MLA has 1 shared latent head: TP replicates it; only DCP > 1 shards along sequence axis
+        localMainKvSlot += latentFull;
+        perTokenMainKv += latentFull / safeDcp;
+      }
     } else if (a.kind === "dsa") {
       localFullAttnLayerCount += 1;
       localDsaLayerCount += 1;
       if (!primaryFullAttn) primaryFullAttn = a;
-      if (a.kvLoraRank !== undefined) {
+      const skipMainKv =
+        a.kvSharedFrom !== undefined &&
+        (ownerIndexSet.has(a.kvSharedFrom) || mirroredKvSources.has(a.kvSharedFrom));
+      if (!skipMainKv) {
+        if (a.kvSharedFrom !== undefined) mirroredKvSources.add(a.kvSharedFrom);
+        const srcA = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
+        if (srcA.kvLoraRank !== undefined) {
+          localMlaLayerCount += 1;
+          const latentFull = mlaSlotBytes(srcA, kvElemBytes);
+          if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
+          localMainKvSlot += latentFull;
+          perTokenMainKv += latentFull / safeDcp;
+        } else {
+          const { localKvDim } = getPerRankKvHeadLayout(srcA, tpSize);
+          const mainSlot = 2 * localKvDim * kvElemBytes;
+          localMainKvSlot += mainSlot;
+          perTokenMainKv += mainSlot / safeDcp;
+        }
+      } else if (a.kvLoraRank !== undefined) {
         localMlaLayerCount += 1;
-        const latentFull = mlaSlotBytes(a, kvElemBytes);
-        if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
-        localMainKvSlot += latentFull;
-        perTokenMainKv += latentFull / safeDcp;
-      } else {
-        const { localKvDim } = getPerRankKvHeadLayout(a, tpSize);
-        const mainSlot = 2 * localKvDim * kvElemBytes;
-        localMainKvSlot += mainSlot;
-        perTokenMainKv += mainSlot / safeDcp;
       }
       // sfa_cp.py: lightning indexer k_cache is replicated per rank (NOT divided by safeDcp)
       const idxBytes = indexerBytesPerTokenLayer(a);

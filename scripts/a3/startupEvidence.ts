@@ -1,10 +1,12 @@
-import { getCatalogModel } from "../../src/sim/modelspec/catalog";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
-import { bindCheckpoint } from "../../src/sim/modelspec/modelslim";
 import { startupPool } from "../../src/sim/modelspec/startupCapacity";
 import { checkStartupSettings } from "../../src/sim/modelspec/startupIdentity";
 import { loggedDeviceTotal, parseAscendStartupLog } from "../../src/sim/modelspec/startupLogParser";
 import { shiftStartupBlocks } from "../../src/sim/modelspec/startupTransfer";
+import {
+  CALIBRATION_CONFIGS,
+  getHistoricalModelslimFixture,
+} from "../../src/sim/pareto/a3/calibrationFixtures";
 import { profileEvidence } from "../../src/sim/pareto/a3/publishedReports";
 import { HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB } from "../../src/sim/rules/hcclAccounting";
 import { archive, checkPilot } from "./labReports";
@@ -51,12 +53,12 @@ const launches = [
 type Launch = (typeof launches)[number];
 
 export const studyRevision = "e97ca3547016645d3d38d6d770f81c6e13d332d8";
-const checkedModel = bindCheckpoint(getCatalogModel("glm-5.2")!, studyRevision);
+const checkedModel = getHistoricalModelslimFixture("glm-5.2", { revision: studyRevision });
 
 export function startupPlan(draft: 0 | 3, usage: number, cap = 96, mapped = false, length = 70000) {
   return evaluateDeployPlan({
-    model: mapped ? checkedModel.spec : "GLM-5.2",
-    ...(mapped ? { quantPrecisionMap: checkedModel.source.quantPrecisionMap } : {}),
+    model: mapped ? checkedModel.spec : CALIBRATION_CONFIGS["GLM-5.2"],
+    ...(mapped ? { quantPrecisionMap: checkedModel.quantPrecisionMap } : {}),
     maxCudagraphCaptureSize: cap,
     cardId: "a3-die64g",
     version: "v0.30.0",

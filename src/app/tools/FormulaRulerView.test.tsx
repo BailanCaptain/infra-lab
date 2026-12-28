@@ -536,8 +536,9 @@ describe("FormulaRulerView & targetMachineStore", () => {
     expect(nonKvHtml).not.toMatch(/权重 \d+\.\d+ GiB 超预算/);
 
     // P2-5: Hybrid KDA on A2 32G BF16 TP=1 u=0.82 (positive KV budget consumed entirely by fixed linear state)
+    const kdaRaw = deployCalculator.WAVE4_DEMO_PRESETS.find((p) => p.id === "hybrid-kda-gqa")!.config;
     const kdaStore = createTargetMachineStore(null);
-    kdaStore.setPreset("hybrid-kda-gqa");
+    expect(kdaStore.applyCustomConfig(JSON.stringify(kdaRaw)).ok).toBe(true);
     kdaStore.setCardId("a2-32g");
     kdaStore.setGpuMemoryUtilization(0.82);
     kdaStore.setMaxModelLen(4096);
@@ -616,8 +617,9 @@ describe("FormulaRulerView & targetMachineStore", () => {
     expect(pureKdaHtml).not.toContain("当前 GQA（32Q:16KV）");
 
     // 3) csa2-sparse-mla formula in KvTokenBytesLens includes the 130 B indexer alongside (512+64)*2B
+    const csa2Raw = deployCalculator.WAVE4_DEMO_PRESETS.find((p) => p.id === "csa2-sparse-mla")!.config;
     const csa2Store = createTargetMachineStore(null);
-    csa2Store.setPreset("csa2-sparse-mla");
+    expect(csa2Store.applyCustomConfig(JSON.stringify(csa2Raw)).ok).toBe(true);
     const csa2Html = renderToStaticMarkup(
       createElement(FormulaRulerView, { mode: "kv-token-bytes", store: csa2Store }),
     );
@@ -1014,8 +1016,9 @@ describe("FormulaRulerView & targetMachineStore", () => {
   });
 
   it("P1-2: multiplies hybrid KDA/GQA paged KV by full-attention layer count (8) rather than all 32 layers and separates linear state", () => {
+    const kdaRaw = deployCalculator.WAVE4_DEMO_PRESETS.find((p) => p.id === "hybrid-kda-gqa")!.config;
     const store = createTargetMachineStore(null);
-    store.setPreset("hybrid-kda-gqa");
+    expect(store.applyCustomConfig(JSON.stringify(kdaRaw)).ok).toBe(true);
     store.setTpSize(1);
     const html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "kv-token-bytes", store }));
     expect(html).toContain("4,096 B");

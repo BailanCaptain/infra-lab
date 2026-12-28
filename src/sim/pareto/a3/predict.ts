@@ -1,7 +1,7 @@
 import { getAscendCalcCard } from "../../modelspec/deployCards";
 import dense from "../../modelspec/presets/Qwen3-8B.config.json";
 import moe from "../../modelspec/presets/Qwen3-30B-A3B.config.json";
-import coder from "../../modelspec/presets/Qwen3-Coder-30B-A3B-Instruct.config.json";
+import coder from "./calibrationFixtures/Qwen3-Coder-30B-A3B-Instruct.config.json";
 import profile from "./profile.json";
 
 const card = getAscendCalcCard("a3-die64g");

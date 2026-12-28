@@ -14,12 +14,12 @@ import {
   resolveDoctorModelTraits,
   sanitizeCliModelName,
   sanitizeSpeculativeConfigRecord,
-  WAVE4_DEMO_PRESETS,
   type Wave3ModelGateResult,
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
 import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
 import { type CaptureSettings, captureSettings } from "../../sim/modelspec/graphCapture";
+import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
 import { MODEL_PRESETS } from "../../sim/modelspec/presets";
 import {
@@ -106,11 +106,10 @@ const ALLOWED_PRESETS = new Set<string>([
   "qwen3-8b",
   "qwen3-30b-a3b",
   "qwen3-32b",
-  "qwen3-235b-a22b",
   "deepseek-v4-1-flash",
   "glm-5-3-flash",
+  "glm-5.2-w8a8-challenge",
   ...MODEL_PRESETS.map((p) => p.id),
-  ...WAVE4_DEMO_PRESETS.map((d) => d.id),
   ...EXTENDED_MODEL_PRESETS.map((e) => e.id),
 ]);
 const ALLOWED_HARDWARE_FAMILIES = new Set<AscendFamily>(["A2", "A3", "310P", "A5"]);
@@ -129,7 +128,6 @@ const ALLOWED_DOCTOR_HINTS = new Set<DoctorModelHintKey>([
   "qwen3-8b",
   "qwen3-30b-a3b",
   "qwen3-32b",
-  "qwen3-235b-a22b",
   "deepseek-v4-1-flash",
   "glm-5-3-flash",
 ]);
@@ -299,7 +297,18 @@ const ALLOWED_CALC_SUBMODES = new Set<"static" | "script" | "reconcile">(["stati
 const CALCULATOR_QUERY_CODECS: readonly QueryFieldCodec<CalculatorQueryOverrides>[] = [
   queryEnumCodec("topology", "topology", ALLOWED_CALC_TOPOLOGIES, { writeOnly: "pd" }),
   queryEnumCodec("panel", "subMode", ALLOWED_CALC_SUBMODES, { trim: false, omitOnWrite: "static" }),
-  queryEnumCodec("preset", "presetId", ALLOWED_PRESETS),
+  {
+    queryKey: "preset",
+    parse(params, out) {
+      const raw = params.get("preset")?.trim();
+      if (!raw) return;
+      const redirected = resolveLegacyPresetRedirect(raw, "workbench")?.targetId ?? raw;
+      if (ALLOWED_PRESETS.has(redirected)) out.presetId = redirected;
+    },
+    write(input, next) {
+      if (input.presetId && ALLOWED_PRESETS.has(input.presetId)) next.set("preset", input.presetId);
+    },
+  },
   {
     queryKey: "modelName",
     parse(params, out) {
@@ -649,13 +658,25 @@ export function parseDoctorQueryParams(
   fullUrlLength?: number,
 ): DoctorQueryOverrides {
   const out = runQueryCodecsParse(DOCTOR_QUERY_CODECS, params);
+  if (!out.modelHint) {
+    const rawHint = params.get("hint")?.trim();
+    if (rawHint) {
+      const redirectedHint = resolveLegacyPresetRedirect(rawHint, "workbench")?.targetId;
+      if (redirectedHint && ALLOWED_DOCTOR_HINTS.has(redirectedHint as DoctorModelHintKey)) {
+        out.modelHint = redirectedHint as DoctorModelHintKey;
+      }
+    }
+  }
   const withinShareBudget =
     (fullUrlLength === undefined || fullUrlLength <= MAX_WORKBENCH_SHARE_URL_CHARS) &&
     params.toString().length <= MAX_WORKBENCH_SHARE_URL_CHARS;
   if (!withinShareBudget) return out;
 
   const rawMid = params.get("mid")?.trim();
-  if (rawMid && ALLOWED_PRESETS.has(rawMid)) out.sharedModelId = rawMid;
+  if (rawMid) {
+    const redirectedMid = resolveLegacyPresetRedirect(rawMid, "workbench")?.targetId ?? rawMid;
+    if (ALLOWED_PRESETS.has(redirectedMid)) out.sharedModelId = redirectedMid;
+  }
 
   const rawTraits = params.get("traits");
   if (rawTraits !== null) {

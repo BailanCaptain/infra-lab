@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
-import coder from "../../src/sim/modelspec/presets/Qwen3-Coder-30B-A3B-Instruct.config.json";
+import coder from "../../src/sim/pareto/a3/calibrationFixtures/Qwen3-Coder-30B-A3B-Instruct.config.json";
 import { type BenchmarkSeries, outputPerCard, validateBenchmarks } from "../../src/sim/pareto/a3/benchmarks";
 import { type A3Scenario, predictA3 } from "../../src/sim/pareto/a3/predict";
 import raw from "../../src/sim/pareto/a3/public.json";

@@ -16,8 +16,18 @@ export interface AttentionSpec {
   qkNormPerLayer?: boolean;
   /** Gated attention projects [Q, gate] and applies the gate before o_proj. */
   outputGate?: boolean;
-  /** Independent g_proj in Kimi K3, not a doubling of the query width. */
+  /** Independent g_proj in Kimi K3 / gated_mla linear_gate in HY4, not a doubling of query width. */
   separateGate?: boolean;
+  /** Non-CED cross-layer KV sharing (e.g. Mistral-Large-4 L39..71 sharing L35 KV; omits kv_a_proj/kv_a_norm). */
+  kvSharedFrom?: number;
+  /** Per-head learnable attention sink vector (HY4 / HY4-Flash, FP32 [numHeads]). */
+  learnableSink?: boolean;
+  /** Mistral-Large-4 ssmax_scaling.{b,s} + indexer q_input_norm/ssmax_scaling. */
+  ssmaxScaling?: boolean;
+  /** HY4-Flash compressed indexer (4:1 token-key pooling with gated key/value projections). */
+  compressedIndexer?: { heads: number; dim: number; ratio: number; topK: number };
+  /** HY4-Flash sandwich_norm post_proj_norm.weight [H] after o_proj. */
+  postProjNorm?: boolean;
   linearVariant?: "gdn" | "kda";
   msa?: { heads: number; dim: number; block: number; topK: number };
   qsa?: { heads: number; kvHeads: number; dim: number; ratio: number; budget: number; mrope: boolean };
@@ -119,6 +129,8 @@ export interface DsparkConfidenceHeadSpec {
 }
 
 export interface BundledDsparkSpec {
+  /** Draft architecture variant (default "dspark" = DeepSeek-V4/V4.1). */
+  kind?: "dspark" | "dfly" | "mistral_dspark";
   /** Hidden states concatenated for the single TP-sharded main_proj. */
   targetLayerIds?: readonly number[];
   /** 打包在主模型权重内的 DSpark 草稿层数（如 DeepSeek-V4.1-Flash 为 3，不计入主干 40 层） */
@@ -141,6 +153,10 @@ export interface BundledDsparkSpec {
   markovHead: DsparkMarkovHeadSpec;
   /** DSpark 置信头配置（驱动 MRV1/MRV2 动态验证预算） */
   confidenceHead: DsparkConfidenceHeadSpec;
+  /** HY4 / HY4-Flash DFLY hidden_correction SwiGLU adapter (5*H*H + 2*H). */
+  dflyHiddenCorrection?: boolean;
+  /** Mistral-Large-4 mtp_dspark autoregressive joint_proj output width (3 * markovRank). */
+  mistralJointHidden?: number;
   /** 是否由 config.json 显式字段声明（false 表示按 deepseek_v41 已知 3 层架构默认补全） */
   declaredInConfig: boolean;
   /** 证据等级 */
@@ -301,8 +317,10 @@ export type MlpSpec =
       sharedGate?: boolean;
       correctionBias?: boolean;
       routerFp32?: boolean;
-      /** Kimi K3 projects routed experts into a smaller hidden space. */
+      /** Kimi K3 / HY4-Flash projects routed experts into a smaller hidden space. */
       routedHidden?: number;
+      /** Kimi K3 carries routed_expert_norm [R]; HY4-Flash omits it in favor of combine_output_norm [H]. */
+      routedNorm?: boolean;
       normTopkProb: boolean;
       act: string;
     };
@@ -311,6 +329,12 @@ export interface LayerSpec {
   index: number;
   /** mHC residual streams on the main transformer layers only. */
   residualStreams?: number;
+  /** HY4 / HY4-Flash IHC residual streams (2*m*(m*H+1)+2 per attn/mlp + m*(m*H+1)+1 head). */
+  ihcStreams?: number;
+  /** HY4-Flash sandwich_norm post-MLP norm (post_fc2_norm / combine_output_norm [H]). */
+  postMlpNorm?: boolean;
+  /** HY4-Flash per-layer Engram projections & per-stream norms. */
+  hyEngram?: { embedDim: number; streams: number };
   attentionResidual?: { blockSize: number };
   hyperConnection?: {
     streams: number;
@@ -359,6 +383,18 @@ export interface ModelSpec {
   startupConfigErrors?: readonly ModelStartupConfigError[];
   /** 逐层描述，支持异构模型（不同层不同注意力/MLP 类型） */
   layers: LayerSpec[];
+  /** Physical-vs-runtime looped execution schedule (e.g. GLM-5.4: 26 + 28*2 + 24 = 106 steps over 78 physical layers). */
+  executionSchedule?: {
+    prelude: number;
+    loopLayers: number;
+    cycles: number;
+    coda: number;
+    swaWindow?: number;
+    totalSteps: number;
+    loopGateParams: number;
+  };
+  /** Top-level learned weights outside layers[] (e.g. GLM-5.4 loop_region_gate, Mistral-Large-4 lerope.alpha). */
+  topLevelExtraParams?: number;
   /** MTP / NextN 预测层数 */
   numMtpLayers: number;
   /** 一体打包在主模型权重内的 DSpark 草稿配置（如 DeepSeek-V4.1-Flash 3 层 DSpark） */

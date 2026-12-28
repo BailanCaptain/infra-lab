@@ -195,7 +195,7 @@ function setup(id: string) {
 }
 describe("from calculated plans to pull events", () => {
   it("keeps the last prompt token on D for recurrent states", () => {
-    const pd = setup("qwen3.5-35b-a3b");
+    const pd = setup("qwen3.5-397b-a17b");
     expect(pullBoundary(pd, 129)).toMatchObject({ truncated: true, prefillTokens: 128, decodePrefix: 128 });
     expect(pullBoundary(pd, 1)).toMatchObject({ truncated: false, prefillTokens: 1, decodePrefix: 0 });
     expect(pullBoundary(setup("qwen3-8b"), 129)).toMatchObject({

@@ -19,17 +19,20 @@ export const DEPLOY_MODEL_NAMES = {
   'qwen3-8b': 'Qwen3-8B',
   'qwen3-30b-a3b': 'Qwen3-30B-A3B',
   'qwen3-32b': 'Qwen3-32B',
-  'qwen3-235b-a22b': 'Qwen3-235B-A22B',
   'deepseek-v3-mla': 'DeepSeek-V3 MLA 样例',
   'deepseek-v4-1-flash': 'DeepSeek-V4.1-Flash',
   'glm-5-3-flash': 'GLM-5.3-Flash',
-  'hybrid-kda-gqa': 'KDA+GQA 混合样例',
-  'csa2-sparse-mla': 'CSA2 稀疏注意力样例',
-  'engram-conditional': 'Engram 条件记忆样例',
   'custom-dense': '自定义稠密模型',
   'custom-moe': '自定义 MoE 模型',
   'custom-mla': '自定义 MLA 模型',
   'custom-kda': '自定义线性注意力模型',
+};
+
+const LEGACY_WIRE_MODEL_MAP = {
+  'qwen3-235b-a22b': 'qwen3-30b-a3b',
+  'hybrid-kda-gqa': 'glm-5-3-flash',
+  'csa2-sparse-mla': 'glm-5-3-flash',
+  'engram-conditional': 'deepseek-v4-1-flash',
 };
 
 export const DEPLOY_MODEL_SPECS = {
@@ -37,13 +40,9 @@ export const DEPLOY_MODEL_SPECS = {
   'qwen3-8b': { L: 36, nH: 32, nKv: 8, moe: 0, fDense: 36, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'qwen3-32b': { L: 64, nH: 64, nKv: 8, moe: 0, fDense: 64, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'qwen3-30b-a3b': { L: 48, nH: 32, nKv: 4, moe: 1, fDense: 0, nExp: 128, topK: 8, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
-  'qwen3-235b-a22b': { L: 94, nH: 64, nKv: 4, moe: 1, fDense: 0, nExp: 128, topK: 8, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'deepseek-v3-mla': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'deepseek-v4-1-flash': { L: 40, nH: 64, nKv: 1, moe: 1, fDense: 0, nExp: 384, topK: 6, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, kvSrc: 4, kvDim: 512, csa2: 1, kda: 0, engram: 1, tie: 0, tpl: 0 },
   'glm-5-3-flash': { L: 45, nH: 64, nKv: 1, moe: 1, fDense: 3, nExp: 288, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 0, csa2: 1, kda: 1, engram: 0, tie: 0, tpl: 0 },
-  'hybrid-kda-gqa': { L: 32, nH: 32, nKv: 8, moe: 0, fDense: 32, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 1, engram: 0, tie: 0, tpl: 0 },
-  'csa2-sparse-mla': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 0, tie: 0, tpl: 0 },
-  'engram-conditional': { L: 36, nH: 32, nKv: 8, moe: 0, fDense: 36, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 1, tie: 0, tpl: 0 },
   'custom-dense': { L: 32, nH: 32, nKv: 8, moe: 0, fDense: 32, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
   'custom-moe': { L: 48, nH: 32, nKv: 4, moe: 1, fDense: 0, nExp: 128, topK: 8, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
   'custom-mla': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
@@ -707,7 +706,8 @@ export function parseDeployParam(raw) {
     const okInt = (n, lo, hi) => typeof n === 'number' && Number.isSafeInteger(n) && n >= lo && n <= hi;
     const okBoolFlag = (v) => v === 0 || v === 1 || typeof v === 'boolean';
     if (o.v === 1) {
-      const mName = DEPLOY_MODEL_NAMES[o.m];
+      const resolvedModelKey = typeof o.m === 'string' ? (LEGACY_WIRE_MODEL_MAP[o.m] || o.m) : '';
+      const mName = DEPLOY_MODEL_NAMES[resolvedModelKey];
       if (!mName) return null;
       if (o.bs !== undefined && !okInt(o.bs, 16, 1024)) return null;
       if (o.sm !== undefined && o.sm !== 'static' && o.sm !== 'reconcile') return null;
@@ -723,7 +723,7 @@ export function parseDeployParam(raw) {
       if (o.db !== undefined && !okInt(o.db, 1, 65536)) return null;
       if (o.dc !== undefined && !okInt(o.dc, 1, 1048576)) return null;
       if (o.vr !== undefined && o.vr !== 'v0.30.0' && o.vr !== 'v0.32.0rc' && o.vr !== 'v0.34.0' && o.vr !== 'main') return null;
-      const pool = parsePoolSlice(o, o.m, mName, 'single');
+      const pool = parsePoolSlice(o, resolvedModelKey, mName, 'single');
       if (!pool) return null;
       return {
         ...pool,
@@ -734,11 +734,13 @@ export function parseDeployParam(raw) {
     }
     if (o.v === 2) {
       const mode = o.md === 'pd' ? 'pd' : (o.md === 's' ? 'single' : null);
-      const baseName = DEPLOY_MODEL_NAMES[o.m];
+      const wireRedirected = typeof o.m === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_WIRE_MODEL_MAP, o.m);
+      const resolvedModelKey = typeof o.m === 'string' ? (LEGACY_WIRE_MODEL_MAP[o.m] || o.m) : '';
+      const baseName = DEPLOY_MODEL_NAMES[resolvedModelKey];
       if (!baseName || !mode) return null;
-      const modelName = (typeof o.dn === 'string' && o.dn.trim().length > 0 && o.dn.trim().length <= 96) ? o.dn.trim() : baseName;
+      const modelName = (!wireRedirected && typeof o.dn === 'string' && o.dn.trim().length > 0 && o.dn.trim().length <= 96) ? o.dn.trim() : baseName;
       if (mode === 'single') {
-        const pool = parsePoolSlice(o.pl, o.m, modelName, 'single');
+        const pool = parsePoolSlice(o.pl, resolvedModelKey, modelName, 'single');
         if (!pool) return null;
         return {
           ...pool,
@@ -747,8 +749,8 @@ export function parseDeployParam(raw) {
           connector: null, transferDirection: null, pdCrossBlocked: false, kvHeadMergeRatio: null, singleReqTransferMiB: null,
         };
       }
-      const prefill = parsePoolSlice(o.pf, o.m, modelName, 'prefill');
-      const decode = parsePoolSlice(o.dc, o.m, modelName, 'decode');
+      const prefill = parsePoolSlice(o.pf, resolvedModelKey, modelName, 'prefill');
+      const decode = parsePoolSlice(o.dc, resolvedModelKey, modelName, 'decode');
       if (!prefill || !decode) return null;
       const connector = o.cn !== undefined ? DEPLOY_WIRE_TO_CONNECTOR[o.cn] : 'MooncakeConnectorV1';
       if (!connector) return null;

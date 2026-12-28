@@ -1,12 +1,14 @@
 import { expect, it } from "vitest";
+import { CALIBRATION_CONFIGS } from "../pareto/a3/calibrationFixtures";
 import { analyzeKvPerToken, analyzeParams } from "./analyze";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { parseHfConfig } from "./parseHfConfig";
-import glm52 from "./presets/GLM-5.2.config.json";
-import glm53 from "./presets/GLM-5.3.config.json";
 import qwen from "./presets/Qwen3.5-397B-A17B.config.json";
 import type { ModelSpec } from "./types";
+
+const glm52 = CALIBRATION_CONFIGS["GLM-5.2"];
+const glm53 = CALIBRATION_CONFIGS["GLM-5.3"];
 
 const plan = (model: ModelSpec, ppSize = 1, k = 0) =>
   evaluateDeployPlan({

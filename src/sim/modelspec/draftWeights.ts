@@ -48,6 +48,29 @@ export function mtpWeights(spec: ModelSpec, offset: number, tp = 1) {
 }
 
 export function dsparkHeads(ds: BundledDsparkSpec, h: number, tp = 1) {
+  if (ds.kind === "dfly") {
+    // HY4 / HY4-Flash DFLY: final_norm [H] + confidence_head [H+1] + mtp_fusion (eh_proj [H,2H] + enorm + hnorm + gate)
+    // + optional hidden_correction (embed_norm + hidden_norm + gate [H,2H] + up [H,2H] + down [H,H]).
+    const normAndHeads = ds.hidden + (ds.hidden + 1) + 3 * ds.hidden + (ds.dflyHiddenCorrection ? 2 * ds.hidden : 0);
+    const out = ds.hidden / tp;
+    const projectionParams = 2 * h * out + (ds.dflyHiddenCorrection ? 5 * h * out : 0);
+    const projectionChannels = out * (ds.dflyHiddenCorrection ? 4 : 1);
+    return { normAndHeads, fp32Params: 0, projectionParams, projectionChannels };
+  }
+  if (ds.kind === "mistral_dspark") {
+    // Mistral-Large-4 mtp_dspark: final_norm [H] + target_norm [H] + mask_embedding [2,H] + target_projection [H, k*H]
+    // + autoregressive_head (embedding [V,r] + output [V,r] + joint_proj [3r, H+2r] + bias [3r]).
+    const targetCount = ds.targetLayerIds?.length ?? 5;
+    const r = ds.markovHead.rank;
+    const jointOut = ds.mistralJointHidden ?? 3 * r;
+    const markovParams =
+      (2 * ds.markovHead.vocabSize * r) / (ds.markovHead.replicatedAcrossTp ? 1 : tp) +
+      jointOut * (ds.hidden + 2 * r) +
+      jointOut;
+    const normAndHeads = 4 * ds.hidden + markovParams;
+    const out = ds.hidden / tp;
+    return { normAndHeads, fp32Params: 0, projectionParams: targetCount * h * out, projectionChannels: out };
+  }
   let normAndHeads = ds.hidden;
   const targetCount = ds.targetLayerIds?.length ?? 0;
   if (targetCount) normAndHeads += ds.hidden;

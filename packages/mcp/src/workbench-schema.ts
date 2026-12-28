@@ -42,7 +42,7 @@ export const DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES = {
       { type: "string", enum: [...CATALOG_PRESET_IDS] },
       { type: "object", additionalProperties: true },
     ],
-    description: `Built-in catalog preset ID (all ${CATALOG_PRESET_IDS.length} models, e.g. qwen3-8b, qwen3-30b-a3b, qwen3.5-397b-a17b, deepseek-v3.2, glm-5.2, kimi-k3) or a HuggingFace config.json object.`,
+    description: `Built-in catalog preset ID (all ${CATALOG_PRESET_IDS.length} models, e.g. qwen3-8b, qwen3-30b-a3b, qwen3.5-397b-a17b, deepseek-v3.2, glm-5.4, kimi-k3.1-pro) or a HuggingFace config.json object.`,
   },
   cardId: {
     type: "string",

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import deepseekV4FlashRaw from "../../modelspec/__fixtures__/deepseek-v4-flash.json";
 import { getCatalogModel } from "../../modelspec/catalog";
-import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
+import { evaluateDeployPlan, WAVE4_DEMO_PRESETS } from "../../modelspec/deployCalculator";
+import { parseHfConfig } from "../../modelspec/parseHfConfig";
 import { diagnoseClockSupport, unsupportedClock } from "./clockSupport";
 
 const base = {
@@ -38,7 +40,7 @@ describe("diagnoseClockSupport", () => {
   it("pinpoints exact unmodeled mechanisms per model instead of bundling unrelated features", () => {
     const engram = evaluateDeployPlan({
       ...base,
-      model: "engram-conditional",
+      model: WAVE4_DEMO_PRESETS.find((p) => p.id === "engram-conditional")!.config,
       tpSize: 2,
       dpSize: 2,
       weightPrecision: "bf16",
@@ -52,7 +54,7 @@ describe("diagnoseClockSupport", () => {
 
     const v4Flash = evaluateDeployPlan({
       ...base,
-      model: getCatalogModel("deepseek-v4-flash-0731")!.spec,
+      model: parseHfConfig(deepseekV4FlashRaw),
       tpSize: 16,
       dpSize: 1,
       enableEp: true,
@@ -119,6 +121,30 @@ describe("diagnoseClockSupport", () => {
     expect(msa.detail).toContain("128");
     expect(msa.detail).toContain("Top-16");
     expect(msa.detail).not.toContain("undefined");
+
+    const hy4 = evaluateDeployPlan({
+      ...base,
+      model: getCatalogModel("hy4")!.spec,
+      tpSize: 16,
+      dpSize: 1,
+      enableEp: true,
+      weightPrecision: "w4a8",
+    });
+    expect(diagnoseClockSupport(hy4)!.missingMechanisms.map((m) => m.id)).toEqual(["ihc_stream_mixer"]);
+
+    const hy4Flash = evaluateDeployPlan({
+      ...base,
+      model: getCatalogModel("hy4-flash")!.spec,
+      tpSize: 8,
+      dpSize: 1,
+      enableEp: true,
+      weightPrecision: "w8a8_dynamic",
+    });
+    expect(diagnoseClockSupport(hy4Flash)!.missingMechanisms.map((m) => m.id)).toEqual([
+      "engram_offload",
+      "ihc_stream_mixer",
+      "compressed_sparse_index",
+    ]);
   });
 
   it("offers actionable quick fixes for configuration blockers on supported architectures", () => {
@@ -141,21 +167,21 @@ describe("diagnoseClockSupport", () => {
     });
     expect(diagnoseClockSupport(specPlan)?.quickFixes.map((f) => f.kind)).toEqual(["disable_speculation"]);
 
-    const kimiTwoNode = evaluateDeployPlan({
+    const dsTwoNode = evaluateDeployPlan({
       ...base,
-      model: getCatalogModel("kimi-k2.6")!.spec,
+      model: getCatalogModel("deepseek-v3.2")!.spec,
       tpSize: 16,
       dpSize: 2,
       enableEp: true,
       weightPrecision: "w8a8_dynamic",
     });
-    const dKimi = diagnoseClockSupport(kimiTwoNode)!;
-    expect(dKimi.category).toBe("topology");
-    expect(dKimi.quickFixes.map((f) => f.kind)).toEqual(["single_node_w4a8"]);
+    const dDs = diagnoseClockSupport(dsTwoNode)!;
+    expect(dDs.category).toBe("topology");
+    expect(dDs.quickFixes.map((f) => f.kind)).toEqual(["single_node_w4a8"]);
 
     const huge = evaluateDeployPlan({
       ...base,
-      model: getCatalogModel("kimi-k3")!.spec,
+      model: getCatalogModel("kimi-k3.1-pro")!.spec,
       tpSize: 16,
       dpSize: 4,
       enableEp: true,

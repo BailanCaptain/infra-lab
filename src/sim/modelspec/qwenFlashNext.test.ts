@@ -5,7 +5,7 @@ import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
 import { qsaLayout } from "./hybridCache";
 import { parseHfConfig } from "./parseHfConfig";
-import raw from "./presets/Qwen3.8-Flash-Next.config.json";
+import raw from "./__fixtures__/qwen3.8-flash-next.json";
 import { pleRows } from "./qwenFlashNext";
 
 const spec = parseHfConfig(raw);

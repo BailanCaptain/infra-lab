@@ -164,10 +164,10 @@ export const HERO_CAPTURE_RECIPES: readonly HeroCaptureRecipeSpec[] = [
   },
   {
     id: "model-3d-forward",
-    title: "43-Model Catalog Unified Layer Map -> GLM-5.3-Flash 3D Forward",
+    title: "18-Model Catalog Unified Layer Map -> GLM-5.3-Flash 3D Forward",
     route: "/#/model?catalog=1&id=qwen3-30b-a3b",
     summary:
-      "43-model unified layer catalog for Qwen3-30B-A3B transitioning into live GLM-5.3-Flash (`/#/model?model=glm-5-3-flash`) 3D layer-by-layer forward playback.",
+      "18-model unified layer catalog for Qwen3-30B-A3B transitioning into live GLM-5.3-Flash (`/#/model?model=glm-5-3-flash`) 3D layer-by-layer forward playback.",
     defaultAnimTheme: "porcelain",
     supportsLiveThemeTransition: false,
     usesWebGl: true,

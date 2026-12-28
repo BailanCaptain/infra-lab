@@ -1,5 +1,6 @@
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
 import type { BenchmarkCorpus, BenchmarkSeries, MetricVector } from "../../src/sim/pareto/a3/benchmarks";
+import { resolveCalibrationModelInput } from "../../src/sim/pareto/a3/calibrationFixtures";
 import { sample } from "../../src/sim/pareto/a3/curve";
 import { limitsFromPlan, simulate } from "../../src/sim/pareto/a3/events";
 import { repeatFloor } from "../../src/sim/pareto/a3/forecast";
@@ -54,7 +55,7 @@ export function decodeTransfer(data: BenchmarkCorpus, proxies = true) {
   if (!train || held.points.length !== 2 || new Set(held.points.map((p) => p.repeat)).size !== 2)
     throw Error("复测批次不完整");
   const plan = evaluateDeployPlan({
-    model: s.model,
+    model: resolveCalibrationModelInput(s.model),
     cardId: "a3-die64g",
     version: planningVersion,
     weightPrecision: "bf16",

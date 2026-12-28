@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
+import { resolveCalibrationModelInput } from "../../src/sim/pareto/a3/calibrationFixtures";
 import type { SemanticOp } from "../../src/sim/pareto/a3/costBasis";
 import {
   a3DiagnosticIssue25514,
@@ -272,7 +273,7 @@ function simulateArm(enableEp: boolean, maxNumBatchedTokens: number) {
   const env = a3EpDirection25516.environment;
   const wl = a3EpDirection25516.workload;
   const plan = evaluateDeployPlan({
-    model: env.model,
+    model: resolveCalibrationModelInput(env.model),
     cardId: "a3-die64g",
     version: "v0.30.0",
     weightPrecision: "w8a8_dynamic",

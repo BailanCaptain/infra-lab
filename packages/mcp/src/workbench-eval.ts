@@ -4,7 +4,7 @@ import {
   runDeployToolEvidenceWithPlan,
   type ToolEvidenceMetricValue,
 } from "../../../server/tool-evidence";
-import { getCatalogModel, type Model } from "../../../src/sim/modelspec/catalog";
+import { describeModel, getCatalogModel, type Model } from "../../../src/sim/modelspec/catalog";
 import {
   type DeployPlanInput,
   type DeployPlanReport,
@@ -16,7 +16,14 @@ import {
 import { buildPdServeCliCommands, type PoolDeployInput } from "../../../src/sim/modelspec/pdDeployCalculator";
 import type { AscendSupport } from "../../../src/sim/modelspec/support";
 import type { ClockSupportDiagnosis } from "../../../src/sim/pareto/a3/clockSupport";
-import { GLM52_CHALLENGE_ID } from "../../../src/sim/pareto/a3/glm52ChallengePreset";
+import {
+  GLM52_CHALLENGE_ID,
+  GLM52_MODEL_SPEC,
+  GLM52_QUANT_HINT,
+  GLM52_QUANT_PRECISION_MAP,
+  GLM52_RAW_CONFIG,
+  GLM52_RAW_CONFIG_JSON,
+} from "../../../src/sim/pareto/a3/glm52ChallengePreset";
 import type {
   WorkbenchConfigOverrides,
   WorkbenchDeploymentInput,
@@ -135,90 +142,93 @@ export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
   const rawModel = rawArgs.model;
   if (typeof rawModel === "string") {
     const presetId = rawModel.trim();
-    if (CATALOG_PRESET_ID_SET.has(presetId)) {
-      if (LEGACY_TOOL_EVIDENCE_PRESET_IDS.has(presetId)) {
-        const res = runDeployToolEvidenceWithPlan(rawArgs);
-        return {
-          plan: res.plan,
-          evidence: {
-            summary: res.evidence.summary,
-            keyMetrics: { ...res.evidence.keyMetrics, modelId: presetId },
-          },
-        };
-      }
-      // Reuse exact server Zod bounds/strict validation via a valid legacy placeholder,
-      // then evaluate the actual catalog ModelSpec directly with speculativeConfig sanitized.
-      const checked = deployAnalysisInputSchema.parse({
-        kind: "deploy",
-        ...rawArgs,
-        model: "qwen3-8b",
-      });
-      const cat = getCatalogModel(presetId);
-      if (!cat) {
-        throw new Error("Unknown model preset; pass a catalog preset ID or HuggingFace config.json object.");
-      }
-      const { kind: _k, model: _m, cardId, speculativeConfig: rawSpecCfg, ...rest } = checked;
-      const sanitizedSpecCfg =
-        rawSpecCfg !== undefined ? sanitizeExtendedSpeculativeConfig(rawSpecCfg) : undefined;
-      const definedRest = Object.fromEntries(
-        Object.entries({
-          ...rest,
-          ...(sanitizedSpecCfg !== undefined ? { speculativeConfig: sanitizedSpecCfg } : {}),
-        }).filter(([, v]) => v !== undefined),
-      ) as Omit<DeployPlanInput, "model" | "cardId">;
-      const plan = evaluateDeployPlan({
-        ...definedRest,
-        cardId,
-        model: cat.source.spec,
-        cliModelName: cat.origin.repo ?? cat.name,
-        ...(cat.source.quantPrecisionMap ? { quantPrecisionMap: cat.source.quantPrecisionMap } : {}),
-      });
-      const weightsStage = plan.stages[2];
-      const q1 = plan.fourQuestions.q1Fit;
-      const q2 = plan.fourQuestions.q2Capacity;
-      const q3 = plan.fourQuestions.q3Roofline;
-      const q4 = plan.fourQuestions.q4Recommendation;
-      const keyMetrics: Record<string, ToolEvidenceMetricValue> = {
-        modelId: cat.id,
-        cardId: plan.card.id,
-        ruleVersion: plan.version,
-        tpSize: plan.inputSummary.tpSize,
-        ppSize: plan.inputSummary.ppSize,
-        dpSize: plan.inputSummary.dpSize,
-        effectiveWeightPrecision: plan.inputSummary.effectiveWeightPrecision,
-        q1Verdict: q1.verdict,
-        blockerCount: q1.blockers.length,
-        silentRewriteCount: q1.silentRewrites.length,
-        warningCount: q1.warnings.length,
-        oomStatus: q2.oomStatus,
-        headroomStatus: plan.headroomStatus,
-        totalHbmGiB: round2(plan.totalHbmBytes / GIB),
-        weightsPerRankGiB: round2(weightsStage.pointEstimateBytes / GIB),
-        kvPoolPointGiB: round2(q2.kvPoolPointBytes / GIB),
-        kvBytesPerTokenPerRank: Math.round(q2.kvBytesPerTokenPerRank),
-        kvMiBPerBlock: round2(q2.kvBytesPerBlock / MIB),
-        usableBlocksPoint: q2.usableBlocksPoint,
-        maxConcurrencyPoint: q2.maxConcurrencyPoint,
-        minCardsRecommended: q2.minCardsRecommended,
-        primaryBottleneck: q3.primaryBottleneck,
-        ridgePointFlopsPerByte: round2(q3.roofline.ridgePointFlopsPerByte),
-        prefillIntensityFlopsPerByte: round2(q3.roofline.prefillIntensityFlopsPerByte),
-        decodeLinearIntensityFlopsPerByte: round2(q3.roofline.decodeLinearIntensityFlopsPerByte),
-        recommendedTp: q4.recommendedTp,
-        recommendedPp: q4.recommendedPp,
-        recommendedPrecision: q4.recommendedPrecision,
-      };
-      const summary = [
-        `[Deterministic Deploy Plan] ${cat.name} (${cat.id}) @ ${plan.card.shortName} `,
-        `(TP=${plan.inputSummary.tpSize}, PP=${plan.inputSummary.ppSize}, DP=${plan.inputSummary.dpSize}, `,
-        `precision=${plan.inputSummary.effectiveWeightPrecision}, version=${plan.version}): `,
-        `Q1=${q1.verdict} (blockers=${q1.blockers.length}, rewrites=${q1.silentRewrites.length}, warnings=${q1.warnings.length}); `,
-        `Q2=${q2.oomStatus} (weights=${keyMetrics.weightsPerRankGiB} GiB/rank, kvPool=${keyMetrics.kvPoolPointGiB} GiB, `,
-        `blocks=${q2.usableBlocksPoint}, minCards=${q2.minCardsRecommended}); `,
-        `Q3 bottleneck=${q3.primaryBottleneck}. Static analytical estimate (non-hardware measurement).`,
-      ].join("");
-      return { evidence: { summary, keyMetrics }, plan };
+    if (!CATALOG_PRESET_ID_SET.has(presetId)) {
+      throw new Error(
+        `未知模型预设；请使用内置目录中的 ${CATALOG_PRESET_ID_SET.size} 款预设 ID 或传入合法 config.json 对象`,
+      );
     }
+    if (LEGACY_TOOL_EVIDENCE_PRESET_IDS.has(presetId)) {
+      const res = runDeployToolEvidenceWithPlan(rawArgs);
+      return {
+        plan: res.plan,
+        evidence: {
+          summary: res.evidence.summary,
+          keyMetrics: { ...res.evidence.keyMetrics, modelId: presetId },
+        },
+      };
+    }
+    // Reuse exact server Zod bounds/strict validation via a valid legacy placeholder,
+    // then evaluate the actual catalog ModelSpec directly with speculativeConfig sanitized.
+    const checked = deployAnalysisInputSchema.parse({
+      kind: "deploy",
+      ...rawArgs,
+      model: "qwen3-8b",
+    });
+    const cat = getCatalogModel(presetId);
+    if (!cat) {
+      throw new Error("Unknown model preset; pass a catalog preset ID or HuggingFace config.json object.");
+    }
+    const { kind: _k, model: _m, cardId, speculativeConfig: rawSpecCfg, ...rest } = checked;
+    const sanitizedSpecCfg =
+      rawSpecCfg !== undefined ? sanitizeExtendedSpeculativeConfig(rawSpecCfg) : undefined;
+    const definedRest = Object.fromEntries(
+      Object.entries({
+        ...rest,
+        ...(sanitizedSpecCfg !== undefined ? { speculativeConfig: sanitizedSpecCfg } : {}),
+      }).filter(([, v]) => v !== undefined),
+    ) as Omit<DeployPlanInput, "model" | "cardId">;
+    const plan = evaluateDeployPlan({
+      ...definedRest,
+      cardId,
+      model: cat.source.spec,
+      cliModelName: cat.origin.repo ?? cat.name,
+      ...(cat.source.quantPrecisionMap ? { quantPrecisionMap: cat.source.quantPrecisionMap } : {}),
+    });
+    const weightsStage = plan.stages[2];
+    const q1 = plan.fourQuestions.q1Fit;
+    const q2 = plan.fourQuestions.q2Capacity;
+    const q3 = plan.fourQuestions.q3Roofline;
+    const q4 = plan.fourQuestions.q4Recommendation;
+    const keyMetrics: Record<string, ToolEvidenceMetricValue> = {
+      modelId: cat.id,
+      cardId: plan.card.id,
+      ruleVersion: plan.version,
+      tpSize: plan.inputSummary.tpSize,
+      ppSize: plan.inputSummary.ppSize,
+      dpSize: plan.inputSummary.dpSize,
+      effectiveWeightPrecision: plan.inputSummary.effectiveWeightPrecision,
+      q1Verdict: q1.verdict,
+      blockerCount: q1.blockers.length,
+      silentRewriteCount: q1.silentRewrites.length,
+      warningCount: q1.warnings.length,
+      oomStatus: q2.oomStatus,
+      headroomStatus: plan.headroomStatus,
+      totalHbmGiB: round2(plan.totalHbmBytes / GIB),
+      weightsPerRankGiB: round2(weightsStage.pointEstimateBytes / GIB),
+      kvPoolPointGiB: round2(q2.kvPoolPointBytes / GIB),
+      kvBytesPerTokenPerRank: Math.round(q2.kvBytesPerTokenPerRank),
+      kvMiBPerBlock: round2(q2.kvBytesPerBlock / MIB),
+      usableBlocksPoint: q2.usableBlocksPoint,
+      maxConcurrencyPoint: q2.maxConcurrencyPoint,
+      minCardsRecommended: q2.minCardsRecommended,
+      primaryBottleneck: q3.primaryBottleneck,
+      ridgePointFlopsPerByte: round2(q3.roofline.ridgePointFlopsPerByte),
+      prefillIntensityFlopsPerByte: round2(q3.roofline.prefillIntensityFlopsPerByte),
+      decodeLinearIntensityFlopsPerByte: round2(q3.roofline.decodeLinearIntensityFlopsPerByte),
+      recommendedTp: q4.recommendedTp,
+      recommendedPp: q4.recommendedPp,
+      recommendedPrecision: q4.recommendedPrecision,
+    };
+    const summary = [
+      `[Deterministic Deploy Plan] ${cat.name} (${cat.id}) @ ${plan.card.shortName} `,
+      `(TP=${plan.inputSummary.tpSize}, PP=${plan.inputSummary.ppSize}, DP=${plan.inputSummary.dpSize}, `,
+      `precision=${plan.inputSummary.effectiveWeightPrecision}, version=${plan.version}): `,
+      `Q1=${q1.verdict} (blockers=${q1.blockers.length}, rewrites=${q1.silentRewrites.length}, warnings=${q1.warnings.length}); `,
+      `Q2=${q2.oomStatus} (weights=${keyMetrics.weightsPerRankGiB} GiB/rank, kvPool=${keyMetrics.kvPoolPointGiB} GiB, `,
+      `blocks=${q2.usableBlocksPoint}, minCards=${q2.minCardsRecommended}); `,
+      `Q3 bottleneck=${q3.primaryBottleneck}. Static analytical estimate (non-hardware measurement).`,
+    ].join("");
+    return { evidence: { summary, keyMetrics }, plan };
   }
   return runDeployToolEvidenceWithPlan(rawArgs);
 }
@@ -345,6 +355,28 @@ function formatSupportEntry(sup: AscendSupport) {
   };
 }
 
+const GLM52_SUPPORT_MODEL: Model = describeModel(
+  GLM52_CHALLENGE_ID,
+  {
+    tier: "preset",
+    spec: GLM52_MODEL_SPEC,
+    displayName: "GLM-5.2",
+    confidence: "exact-config",
+    presetId: GLM52_CHALLENGE_ID,
+    rawConfigJson: GLM52_RAW_CONFIG_JSON,
+    quantHint: GLM52_QUANT_HINT,
+    quantPrecisionMap: GLM52_QUANT_PRECISION_MAP,
+    needsWeightConfirmation: false,
+  },
+  {
+    kind: "snapshot",
+    repo: "zai-org/GLM-5.2",
+    revision: "cf457fa734ab149ffef225f80893eb38c6ff5cdc",
+    checked: "2026-12-12",
+  },
+  GLM52_RAW_CONFIG,
+);
+
 export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Record<string, unknown> {
   const checked = workbenchEvalInputSchema.parse(rawArgs);
   const engine = getWorkbenchEngine();
@@ -356,12 +388,12 @@ export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Reco
     const presetId = rawPresetId === GLM52_CHALLENGE_ALIAS_ID ? GLM52_CHALLENGE_ID : rawPresetId;
     if (!WORKBENCH_PRESET_ID_SET.has(presetId)) {
       throw new Error(
-        `Unknown model preset; pass one of the ${WORKBENCH_PRESET_ID_SET.size} built-in presets or a HuggingFace config.json object.`,
+        `Unknown model preset; pass one of the ${CATALOG_PRESET_ID_SET.size} catalog presets (or ${GLM52_CHALLENGE_ID}) or a HuggingFace config.json object.`,
       );
     }
     modelInput = { presetId };
     catalogModel =
-      getCatalogModel(presetId) ?? (presetId === GLM52_CHALLENGE_ID ? getCatalogModel("glm-5.2") : undefined);
+      getCatalogModel(presetId) ?? (presetId === GLM52_CHALLENGE_ID ? GLM52_SUPPORT_MODEL : undefined);
   } else {
     // Run custom HF config.json through tool-evidence's strict budget & credential sanitizer first.
     const { evidence } = runDeployToolEvidenceWithPlan({

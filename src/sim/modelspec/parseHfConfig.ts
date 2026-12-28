@@ -9,6 +9,7 @@
  *   https://huggingface.co/docs/transformers/model_doc/qwen3_moe
  */
 
+import { attachGlmLoop, attachHyV4, attachHyV4Flash, attachMistralLarge4 } from "./frontier2026";
 import { attachKimiK3, markKimiMetadata } from "./kimiK3";
 
 import { attachM3, m3TextConfig } from "./miniMaxM3";
@@ -56,13 +57,24 @@ const SUPPORTED_DENSE = new Set([
 const SUPPORTED_MOE = new Set([
   "minimax_m3_vl",
   "minimax_m2",
+  "minicpm5_moe",
   "qwen3_moe",
   "qwen3_vl_moe_text",
   "qwen2_moe",
   "mixtral",
 ]);
 
-const SUPPORTED_MLA = new Set(["deepseek_v2", "deepseek_v3", "deepseek_v4", "deepseek_v41", "glm4_moe_lite"]);
+const SUPPORTED_MLA = new Set([
+  "deepseek_v2",
+  "deepseek_v3",
+  "deepseek_v4",
+  "deepseek_v41",
+  "glm4_moe_lite",
+  "glm_loop_text",
+  "mistral_large4_text",
+  "hy_v4",
+  "hy_v4_flash",
+]);
 
 const SUPPORTED_KDA = new Set(["kimi_linear", "qwen3_next", "linear_kda", "kda", "bailing_moe_v3"]);
 
@@ -823,7 +835,9 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       numHeads,
       numKvHeads: numKvHeadsRaw,
       headDim: nonMlaHeadDim,
-      ...(bool(cfg, "attn_output_gate", used, usesGdn) ? { outputGate: true } : {}),
+      ...(bool(cfg, "attn_output_gate", used, usesGdn) || bool(cfg, "use_gated_attention", used, false)
+        ? { outputGate: true }
+        : {}),
       qkNorm,
       bias: attentionBias,
       ropeTheta,
@@ -1292,7 +1306,10 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       numSharedExperts,
       sharedIntermediate,
       ...(usesGdn && numSharedExperts > 0 ? { sharedGate: true } : {}),
-      ...(!v41Grouped && (cfg.topk_method === "noaux_tc" || (isGlm5NextArch && cfg.topk_method === undefined))
+      ...(!v41Grouped &&
+      (cfg.topk_method === "noaux_tc" ||
+        modelTypeLower === "minicpm5_moe" ||
+        (isGlm5NextArch && cfg.topk_method === undefined))
         ? { correctionBias: true }
         : {}),
       normTopkProb,
@@ -1353,7 +1370,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
 
   // Engram conditional memory parsing
   let engram: EngramSpec | undefined;
-  if (hasEngramFlag) {
+  if (hasEngramFlag && modelTypeLower !== "hy_v4_flash") {
     const ec =
       cfg.engram_config && typeof cfg.engram_config === "object" && !Array.isArray(cfg.engram_config)
         ? (cfg.engram_config as Json)
@@ -1576,7 +1593,14 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
   // indexer_types describes the tensors actually present, while the
   // upstream module constructor uses the explicit pattern or freq/offset.
   if (
-    ["glm_moe_dsa", "deepseek_v32", "deepseek_v3"].includes(modelTypeLower) &&
+    [
+      "glm_moe_dsa",
+      "glm_loop_text",
+      "mistral_large4_text",
+      "hy_v4",
+      "deepseek_v32",
+      "deepseek_v3",
+    ].includes(modelTypeLower) &&
     (cfg.index_topk_freq !== undefined ||
       cfg.index_topk_pattern != null ||
       cfg.indexer_types != null ||
@@ -1590,6 +1614,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       512,
     );
     used.add("index_topk_pattern");
+    used.add("indexer_types");
     const pattern = cfg.index_topk_pattern;
     const tags = cfg.indexer_types;
     if (
@@ -1602,10 +1627,16 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       throw Error("index_topk_pattern 必须从 F 开始，逐层声明 F 或 S");
     if (tags != null && (!Array.isArray(tags) || tags.length !== numLayers))
       throw Error("indexer_types 必须逐层声明");
+    const hasExplicitFreqOrPattern =
+      pattern != null || cfg.index_topk_freq !== undefined || cfg.index_skip_topk_offset !== undefined;
     let owner = -1;
     for (const l of layers) {
       const skip =
-        pattern != null ? pattern[l.index] === "S" : Math.max(l.index - offset + 1, 0) % freq !== 0;
+        pattern != null
+          ? pattern[l.index] === "S"
+          : !hasExplicitFreqOrPattern && tags != null
+            ? tags[l.index] === "shared"
+            : Math.max(l.index - offset + 1, 0) % freq !== 0;
       if (tags != null && tags[l.index] !== (skip ? "shared" : "full"))
         throw Error("indexer_types 与索引频率配置不一致，层号 " + l.index);
       if (skip) {
@@ -1614,7 +1645,28 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       } else owner = l.attention.kind === "dsa" ? l.index : -1;
     }
   }
-  const numMtpLayers =
+
+  let executionSchedule: ModelSpec["executionSchedule"];
+  let topLevelExtraParams: number | undefined;
+  let frontierBundledDspark: BundledDsparkSpec | undefined;
+  if (modelTypeLower === "glm_loop_text") {
+    const res = attachGlmLoop(cfg, layers, hidden, used);
+    executionSchedule = res.executionSchedule;
+    topLevelExtraParams = res.topLevelExtraParams;
+  } else if (modelTypeLower === "mistral_large4_text") {
+    const res = attachMistralLarge4(cfg, layers, hidden, vocab, used);
+    topLevelExtraParams = res.topLevelExtraParams;
+    frontierBundledDspark = res.bundledDspark;
+  } else if (modelTypeLower === "hy_v4") {
+    const res = attachHyV4(cfg, root, layers, hidden, vocab, used);
+    frontierBundledDspark = res.bundledDspark;
+  } else if (modelTypeLower === "hy_v4_flash") {
+    const res = attachHyV4Flash(cfg, root, layers, hidden, vocab, dtypeBytes, used);
+    if (res.engram) engram = res.engram;
+    frontierBundledDspark = res.bundledDspark;
+  }
+
+  const rawNumMtpLayers =
     isGlm5NextArch && cfg.num_nextn_predict_layers === undefined
       ? 1
       : assertBoundedInt(
@@ -1630,9 +1682,11 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           0,
           512,
         );
+  // MiniCPM-V-4.7 inherits mtp_num_hidden_layers=1 from Qwen3.5-35B-A3B in text_config but ships no mtp.* tensors.
+  const numMtpLayers = root.model_type === "minicpmv4_7" ? 0 : rawNumMtpLayers;
 
   // Bundled DSpark draft layer parsing (e.g. DeepSeek-V4.1-Flash 3-layer DSpark or explicit dspark_config / dspark_* keys)
-  let bundledDspark: BundledDsparkSpec | undefined;
+  let bundledDspark: BundledDsparkSpec | undefined = frontierBundledDspark;
   const isStandaloneDraftModel = SUPPORTED_DRAFT.has(modelTypeLower);
   const dsparkObj = extractBundledDsparkObject(cfg, root);
   const hasExplicitFlatDspark =
@@ -2018,6 +2072,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
 
   // 已知但不影响形状/参数量的字段，避免误报为未识别
   for (const k of [
+    "_name_or_path",
     "architectures",
     "auto_map", // model loader metadata only. Never used to resolve or execute code.
     "attention_dropout",
@@ -2700,6 +2755,8 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
     autoDefaultMaxPosition,
     ...(modelMaxLength !== undefined ? { modelMaxLength } : {}),
     layers,
+    ...(executionSchedule ? { executionSchedule } : {}),
+    ...(topLevelExtraParams ? { topLevelExtraParams } : {}),
     numMtpLayers,
     ...(bundledDspark ? { bundledDspark } : {}),
     ...(engram ? { engram } : {}),

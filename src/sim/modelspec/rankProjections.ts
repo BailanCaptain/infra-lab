@@ -67,8 +67,9 @@ export function rankProjections(layer: LayerSpec, H: number, tpSize: number, sta
     const localHeads = a.numHeads / tpSize;
     const qkHead = qkNope + qkRope;
 
-    normRouterParams += kvLora + (a.qLoraRank ? a.qLoraRank : 0);
-    activeNonQuantParams += kvLora + (a.qLoraRank ? a.qLoraRank : 0);
+    const ownsKv = a.kvSharedFrom === undefined;
+    normRouterParams += (ownsKv ? kvLora : 0) + (a.qLoraRank ? a.qLoraRank : 0);
+    activeNonQuantParams += (ownsKv ? kvLora : 0) + (a.qLoraRank ? a.qLoraRank : 0);
 
     // q_a_proj & kv_a_proj_with_mqa are replicated across TP; q_b_proj, kv_b_proj & o_proj are TP-sharded
     if (a.qLoraRank && a.qLoraRank > 0) {
@@ -87,12 +88,14 @@ export function rankProjections(layer: LayerSpec, H: number, tpSize: number, sta
         roles: ["q_proj", "qkv_proj"],
       });
     }
-    attnProjs.push(
-      {
+    if (ownsKv) {
+      attnProjs.push({
         params: H * (kvLora + qkRope),
         out: kvLora + qkRope,
         roles: ["kv_a_proj_with_mqa", "qkv_a_proj", "k_proj"],
-      },
+      });
+    }
+    attnProjs.push(
       {
         params: kvLora * localHeads * (qkNope + vDim),
         out: localHeads * (qkNope + vDim),

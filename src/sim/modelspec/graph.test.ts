@@ -104,7 +104,7 @@ it("counts each logical axis and preserves bounds without inventing KV history",
   expect(ds("self_attn.index")).toMatchObject({ upperBound: true, entries: 2048 });
 });
 
-it("Point 4(b) & 4(c): resolves GLM-5.3-Flash MTP L45 and DeepSeek-V4.1 DSpark draft layers without mutating backbone, and tags exact 20 VLM presets", () => {
+it("Point 4(b) & 4(c): resolves GLM-5.3-Flash MTP L45 and DeepSeek-V4.1 DSpark draft layers without mutating backbone, and tags exact 12 VLM presets", () => {
   const glm = getCatalogModel("glm-5-3-flash")!;
   expect(glm.spec.numLayers).toBe(45);
   expect(glm.spec.layers).toHaveLength(45);
@@ -162,7 +162,7 @@ it("Point 4(b) & 4(c): resolves GLM-5.3-Flash MTP L45 and DeepSeek-V4.1 DSpark d
   expect(dsDraft.isDraft).toBe(true);
   expect(dsDraft.draftKind).toBe("dspark");
 
-  // Exact 20 VLM catalog presets carry visionConfigOmitted === true
+  // Exact 12 VLM catalog presets carry visionConfigOmitted === true
   const vlmPresets = catalog.filter((m) => m.spec.visionConfigOmitted);
-  expect(vlmPresets).toHaveLength(20);
+  expect(vlmPresets).toHaveLength(12);
 });

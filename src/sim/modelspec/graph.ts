@@ -10,6 +10,8 @@ export function attentionName(a: AttentionSpec) {
   if (a.isKvSource === false && a.kvSourceLayer === undefined) return "SWA";
   if (a.v41) return a.isKvSource ? "CSA2 · 写入" : "CSA2 · 共享";
   if (a.kind === "dsa" && a.isKvSource !== undefined) return a.isKvSource ? "CSA · 写入" : "CSA · 共享";
+  if (a.kvSharedFrom !== undefined) return "DSA · 共享 KV";
+  if (a.kind === "mla" && a.slidingWindow !== undefined) return "MLA · SWA";
   return a.kind.toUpperCase();
 }
 
@@ -98,7 +100,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
   const adapterParams = draftAdapterParams(spec, resolved);
   const params = [...layerParams(layer, H), ...adapterParams];
   const grouped = a.v4 ?? a.v41;
-  const streams = layer.residualStreams ?? grouped?.streams ?? layer.hyperConnection?.streams;
+  const streams = layer.residualStreams ?? layer.ihcStreams ?? grouped?.streams ?? layer.hyperConnection?.streams;
   const residualShape = streams && streams > 1 ? shape("T", streams, H) : hidden;
   const merge =
     streams && streams > 1 ? `将 ${streams} 路残差合为 ${H} 维的子层输入，保留原始各路用于写回。` : null;
@@ -289,25 +291,28 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
     const localOnly = a.v4?.ratio === 0 || (a.isKvSource === false && a.kvSourceLayer === undefined);
     const sourceIndex = a.reusedIndexFrom ?? a.v41?.indexLayer;
     const reuseIndex = sourceIndex !== undefined && sourceIndex !== index;
+    const sharedKvSource = a.kvSharedFrom ?? (a.isKvSource === false ? a.kvSourceLayer : undefined);
     const cache = add(
       "self_attn.cache",
       "memory",
-      localOnly ? "滑窗 KV" : a.isKvSource === false ? "跨层 KV" : "KV Cache",
+      localOnly ? "滑窗 KV" : sharedKvSource !== undefined ? "跨层 KV" : "KV Cache",
       [kv],
       localOnly
         ? `最近 ${a.slidingWindow} 个位置`
-        : a.isKvSource === false
-          ? `来源 L${a.kvSourceLayer}`
+        : sharedKvSource !== undefined
+          ? `来源 L${sharedKvSource}`
           : "历史 + 当前",
       localOnly
         ? "本层只维护局部滑动窗口，不写入全局 KV。"
-        : a.isKvSource === false
-          ? `复用 L${a.kvSourceLayer} 的全局缓存，每层仍维护 ${a.slidingWindow} 个位置的局部滑窗。`
-          : a.v4
-            ? `按 ${a.v4.ratio}:1 压缩本层长历史，保留最近 ${a.slidingWindow} 个位置的完整滑窗。`
-            : a.v41
-              ? `本层按 ${a.kvCompressRatio}:1 写入全局 KV，同时保留局部滑窗。`
-              : "缓存保留给后续 token 读取。实际每个 Rank 的分片和精度由部署方案决定。",
+        : a.kvSharedFrom !== undefined
+          ? `直接复用 L${a.kvSharedFrom} 的潜向量 KV 缓存，本层省略 kv_a 压缩投影。`
+          : a.isKvSource === false
+            ? `复用 L${a.kvSourceLayer} 的全局缓存，每层仍维护 ${a.slidingWindow} 个位置的局部滑窗。`
+            : a.v4
+              ? `按 ${a.v4.ratio}:1 压缩本层长历史，保留最近 ${a.slidingWindow} 个位置的完整滑窗。`
+              : a.v41
+                ? `本层按 ${a.kvCompressRatio}:1 写入全局 KV，同时保留局部滑窗。`
+                : "缓存保留给后续 token 读取。实际每个 Rank 的分片和精度由部署方案决定。",
       "compressor",
       "compressor_gate",
       "compressor_norm",
@@ -365,6 +370,8 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
                 "index_compressor_ape",
                 "index_k",
                 "index_norm",
+                "index_q_norm",
+                "index_ssmax",
                 "index_pool_gate",
                 "index_pool_ape",
               ),
@@ -379,6 +386,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
       "查询可见的历史位置，按注意力权重汇聚 Value。表示数学依赖，不展开融合实现。",
       "kv_b_proj",
       "sink",
+      "ssmax_scaling",
     );
     if (a.outputGate || a.separateGate)
       value = add(
@@ -407,6 +415,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
     "o_a",
     "o_b",
     "kda_o",
+    "post_proj_norm",
   );
   const residual = add(
     "residual.attn",
@@ -450,7 +459,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
       shape("T", m.intermediate),
       "激活门分支并与上投影分支逐元素相乘。",
     );
-    ffn = add("mlp.down", "mlp", "Down 投影", [gate], hidden, "压回模型隐藏宽度。", "down");
+    ffn = add("mlp.down", "mlp", "Down 投影", [gate], hidden, "压回模型隐藏宽度。", "down", "post_mlp_norm");
   } else {
     const router = add(
       "mlp.router",
@@ -519,6 +528,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
       hidden,
       (m.routedHidden ? "恢复路由分支宽度" : "按路由权重合并专家输出") +
         (shared.length ? "，加上共享分支。" : "。"),
+      "post_mlp_norm",
     );
   }
   const totalInspectableLayers = spec.numLayers + getCatalogDraftLayerCount(spec);

@@ -5,11 +5,9 @@
  * Parity with `buildHardwareDeployHrefFromCommand` is verified 1:1 in `QuickSearch.test.tsx`.
  */
 
-export type QuickSearch3dPresetKey = "qwen3-235b-a22b" | "qwen3-32b" | "deepseek-v3-mla";
+export type QuickSearch3dPresetKey = "qwen3-32b" | "deepseek-v3-mla";
 
 export const QUICK_PRESET_3D_HREFS: Readonly<Record<QuickSearch3dPresetKey, string>> = {
-  "qwen3-235b-a22b":
-    "/hardware?vendor=ascend&model=atlas-800i-a3&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMjM1Yi1hMjJiIiwiYyI6ImEzLWRpZTY0ZyIsInRwIjo4LCJwcCI6MiwiZHAiOjEsImVwIjoxLCJyIjoxNiwiY2ciOjY0LCJ1IjowLjkyLCJ3IjoxNC4wNDUsImt2Ijo0MS41NDQsInJ0Ijo0LjgzLCJvb20iOiJoZWFkcm9vbV9yaXNrIiwiaHIiOjEsIm1uIjoiUXdlbi9Rd2VuMy0yMzVCLUEyMkIiLCJwciI6Inc4YThfZHluYW1pYyIsIm1sIjo0MDk2MCwidnIiOiJ2MC4zMC4wIn0",
   "qwen3-32b":
     "/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzJiIiwiYyI6ImEyLTY0ZyIsInRwIjoyLCJwcCI6MSwiZHAiOjEsImVwIjowLCJyIjoyLCJjZyI6NjQsInUiOjAuOTIsInciOjMwLjUxMywia3YiOjI1Ljk0LCJydCI6My45NjcsIm9vbSI6ImhlYWRyb29tX3Jpc2siLCJociI6MSwibW4iOiJRd2VuL1F3ZW4zLTMyQiIsInByIjoiYmYxNiIsIm1sIjo0MDk2MCwidnIiOiJ2MC4zMC4wIn0",
   "deepseek-v3-mla":

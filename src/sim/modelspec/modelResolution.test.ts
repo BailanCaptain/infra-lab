@@ -17,44 +17,52 @@ import { ascendSupport } from "./support";
 import { matrixRepos } from "./support/identity";
 
 describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
-  it("L1 扩展预设覆盖 Qwen / DeepSeek / GLM 常见模型并拒绝占位符、已下线旧模型与多模态路径", () => {
-    expect(EXTENDED_MODEL_PRESETS.length).toBeGreaterThanOrEqual(16);
+  it("L1 扩展预设覆盖 Qwen / DeepSeek / GLM / HY4 / Kimi / MiniMax 旗舰模型并拒绝占位符、已下线旧模型与未登记路径", () => {
+    expect(EXTENDED_MODEL_PRESETS.length).toBe(18);
 
-    expect(matchExtendedPresetId("Qwen/Qwen3-14B")).toBe("qwen3-14b");
+    expect(matchExtendedPresetId("Qwen/Qwen3-8B")).toBe("qwen3-8b");
     expect(matchExtendedPresetId("/data/weights/Qwen3-32B-W8A8")).toBe("qwen3-32b");
-    expect(matchExtendedPresetId("/models/Qwen3.5-27B/snapshots/abcdef1234")).toBe("qwen3.5-27b");
+    expect(matchExtendedPresetId("/models/Qwen4-35B-A3B/snapshots/abcdef1234")).toBe("qwen4-35b-a3b");
     expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V3")).toBe("deepseek-v3-mla");
-    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1")).toBe("deepseek-r1");
-    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V3.1")).toBe("deepseek-v3.1");
-    expect(resolveModelFromPreset("deepseek-r1").cliModelHint).toBe("deepseek-ai/DeepSeek-R1");
+    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V3.2")).toBe("deepseek-v3.2");
+    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V4.1-Flash-1214")).toBe("deepseek-v4-1-flash-1214");
+    expect(resolveModelFromPreset("deepseek-v3.2").cliModelHint).toBe("deepseek-ai/DeepSeek-V3.2");
     expect(matchExtendedPresetId("/srv/models/GLM-5.3-Flash")).toBe("glm-5-3-flash");
+    expect(matchExtendedPresetId("zai-org/GLM-5.4")).toBe("glm-5.4");
+    expect(matchExtendedPresetId("tencent/HY4")).toBe("hy4");
+    expect(matchExtendedPresetId("tencent/Hy4-flash")).toBe("hy4-flash");
     expect(matchExtendedPresetId("DeepseekV3ForCausalLM")).toBe("deepseek-v3-mla");
     expect(matchExtendedPresetId("DeepseekV41ForCausalLM")).toBe("deepseek-v4-1-flash");
     expect(matchExtendedPresetId("Glm5NextForConditionalGeneration")).toBe("glm-5-3-flash");
 
-    // Retired / removed legacy entries resolve to null (handled via L2 config.json or L3 skeleton)
+    // Excluded / retired entries resolve to null (handled via L2 config.json, L3 skeleton, or LEGACY_PRESET_REDIRECTS)
+    expect(matchExtendedPresetId("mistralai/Mistral-Large-4-1T-A52B")).toBeNull();
+    expect(matchExtendedPresetId("openbmb/MiniCPM5-15B-A2.5B")).toBeNull();
+    expect(matchExtendedPresetId("openbmb/MiniCPM-V-4.7-35B-A3B")).toBeNull();
+    expect(matchExtendedPresetId("Qwen/Qwen3-14B")).toBeNull();
+    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1")).toBeNull();
     expect(matchExtendedPresetId("/data/weights/Qwen2.5-72B-Instruct-W8A8")).toBeNull();
     expect(matchExtendedPresetId("/models/Qwen2.5-32B-Instruct/snapshots/abcdef1234")).toBeNull();
     expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1-Distill-Qwen-32B")).toBeNull();
     expect(matchExtendedPresetId("meta-llama/Llama-3.1-70B-Instruct")).toBeNull();
     expect(matchExtendedPresetId("meta-llama/Llama-3.1-8B-Instruct")).toBeNull();
 
-    // Reject placeholders, env vars, and multimodal VL/Omni models
+    // Reject placeholders, env vars, and unregistered multimodal VL/Omni models
     expect(matchExtendedPresetId("$MODEL_PATH")).toBeNull();
     expect(matchExtendedPresetId("<model-path>")).toBeNull();
     expect(matchExtendedPresetId("Qwen/Qwen2.5-VL-72B-Instruct")).toBeNull();
     expect(matchExtendedPresetId("Qwen/Qwen2.5-Omni-7B")).toBeNull();
     expect(matchExtendedPresetId("/internal/my-custom-ckpt-v2")).toBeNull();
 
-    const r27 = resolveModelFromPreset("qwen3.5-27b");
-    expect(r27.tier).toBe("preset");
-    expect(r27.confidence).toBe("matched-preset");
-    expect(r27.needsWeightConfirmation).toBe(false);
-    expect(analyzeParams(r27.spec).total / 1e9).toBeCloseTo(26.9, 0);
+    const rQwen4 = resolveModelFromPreset("qwen4-35b-a3b");
+    expect(rQwen4.tier).toBe("preset");
+    expect(rQwen4.confidence).toBe("matched-preset");
+    expect(rQwen4.needsWeightConfirmation).toBe(false);
+    expect(analyzeParams(rQwen4.spec).total / 1e9).toBeCloseTo(55.5, 0);
 
-    const r14 = tryResolveModelFromHint("Qwen/Qwen3-14B");
-    expect(r14?.presetId).toBe("qwen3-14b");
-    expect(r14?.spec.maxPosition).toBe(40960);
+    const r8 = tryResolveModelFromHint("Qwen/Qwen3-8B");
+    expect(r8?.presetId).toBe("qwen3-8b");
+    expect(r8?.spec.maxPosition).toBe(40960);
   });
 
   it("L2 解析 HF config.json 与可选 quant_model_description.json 混合精度提示", () => {
@@ -414,11 +422,13 @@ describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
     if (!unsupportedRes.ok) expect(unsupportedRes.error).toContain("解析失败");
   });
 
-  it("目录包含 43 个唯一模型，且 Qwen4-35B-A3B 在 main 分支 A3/950DT 标记为 experimental", () => {
-    expect(catalog).toHaveLength(43);
-    expect(new Set(catalog.map((m) => m.id)).size).toBe(43);
+  it("目录包含 18 个唯一模型，且 Qwen4-35B-A3B / Hy4 / Hy4-Flash 身份映射与支持度正确", () => {
+    expect(catalog).toHaveLength(18);
+    expect(new Set(catalog.map((m) => m.id)).size).toBe(18);
 
     expect(matrixRepos("Qwen4-35B-A3B (Experimental)")).toEqual(["Qwen/Qwen4-35B-A3B"]);
+    expect(matrixRepos("Hy4")).toEqual(["tencent/HY4"]);
+    expect(matrixRepos("Hy4-Flash")).toEqual(["tencent/Hy4-flash"]);
     expect(matrixRepos("Hy4-preview (Experimental)")).toEqual([]);
 
     const qwen4 = getCatalogModel("qwen4-35b-a3b")!;

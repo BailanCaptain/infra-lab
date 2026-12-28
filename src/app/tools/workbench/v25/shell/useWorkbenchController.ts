@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
+import { resolveLegacyPresetRedirect } from "../../../../../sim/modelspec/legacyRedirects";
 import { ensureModelslimLoaded, isModelslimLoaded } from "../../../../../sim/modelspec/modelslim";
 import { projectDeployment } from "../../../../../sim/modelspec/workbenchPlacement";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
@@ -356,8 +357,12 @@ export function useWorkbenchController(prefetchers: {
       const pUnresolved =
         !pMatched && isConcreteCliModelArg(pRes.audit.rawModelArg) ? pRes.audit.rawModelArg!.trim() : null;
       const dUnresolved = !dMatched && isConcreteCliModelArg(decodeModelArg) ? decodeModelArg!.trim() : null;
+      const redirectedPayloadModel = resolveLegacyPresetRedirect(payload.modelId, "workbench");
+      const candidatePayloadModelId = redirectedPayloadModel?.targetId ?? payload.modelId;
       const explicitPayloadModel =
-        payload.modelId && modelPresets.some((m) => m.id === payload.modelId) ? payload.modelId : null;
+        candidatePayloadModelId && modelPresets.some((m) => m.id === candidatePayloadModelId)
+          ? candidatePayloadModelId
+          : null;
 
       const extraHandoffBlockers: string[] = [];
       let handoffNotice: string | null = null;

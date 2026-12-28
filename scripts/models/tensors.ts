@@ -25,7 +25,9 @@ export async function verifyTensors(
     tensors = 0;
   for (const p of selected) {
     try {
-      const scan = await scanHeaders(p, opts.cache ?? ".tmp", opts.offline);
+      const indexFile =
+        typeof p.raw.transformers_weights === "string" ? p.raw.transformers_weights : undefined;
+      const scan = await scanHeaders({ ...p, ...(indexFile ? { indexFile } : {}) }, opts.cache ?? ".tmp", opts.offline);
       const result = summarizeHeaders(p, scan);
       checkEvidence(p, result);
       const old = rows.get(p.id);

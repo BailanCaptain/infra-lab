@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import deepseekV4FlashRaw from "./__fixtures__/deepseek-v4-flash.json";
 import { kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
 import { catalog, getCatalogModel } from "./catalog";
 import { ASCEND_CALC_CARDS, evaluateDeployPlan } from "./deployCalculator";
 import { buildLayerExecution, kvDtypeBytes, stepIndexForOp, weightPrecisionBytes } from "./layerExecution";
+import { parseHfConfig } from "./parseHfConfig";
 
 describe("layerExecution — deployment-aware single-layer execution model", () => {
   it("builds valid execution plans and DAG edges across every distinct layer family in the catalog", () => {
@@ -215,11 +217,11 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
   });
 
   it("avoids double-dividing V4/V4.1 compressed KV and accounts for SWA & shared-KV attention traffic", () => {
-    const v4Model = catalog.find((m) => m.spec.layers.some((l) => l.attention.v4?.ratio === 128))!;
-    const hcaLayer = v4Model.spec.layers.find((l) => l.attention.v4?.ratio === 128)!;
+    const v4Spec = parseHfConfig(deepseekV4FlashRaw);
+    const hcaLayer = v4Spec.layers.find((l) => l.attention.v4?.ratio === 128)!;
 
     // V4 128:1 compressed layer MUST NOT divide by 128 twice
-    const hcaPlan = buildLayerExecution(v4Model.spec, hcaLayer.index, {
+    const hcaPlan = buildLayerExecution(v4Spec, hcaLayer.index, {
       phase: "decode",
       prefillTokens: 512,
       decodeBatch: 1,
@@ -267,11 +269,11 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
     expect(swaAttn.kvTrafficBytes).toBeGreaterThan(0);
 
     // V4 hash router copy & zero score FLOPs
-    const hashLayer = v4Model.spec.layers.find(
+    const hashLayer = v4Spec.layers.find(
       (l) => Boolean(l.attention.v4?.hashVocab) && l.mlp.kind === "moe",
     );
     if (hashLayer) {
-      const hashPlan = buildLayerExecution(v4Model.spec, hashLayer.index, {
+      const hashPlan = buildLayerExecution(v4Spec, hashLayer.index, {
         phase: "decode",
         prefillTokens: 512,
         decodeBatch: 4,

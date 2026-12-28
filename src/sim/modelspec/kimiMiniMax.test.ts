@@ -25,10 +25,7 @@ const plan = (id: string, changes: Partial<DeployPlanInput> = {}) =>
     ...changes,
   });
 it.each([
-  ["kimi-k2.6", 1026408232448],
-  ["kimi-k3", 2779484476000],
   ["kimi-k3.1-pro", 2779663002208],
-  ["minimax-m3", 426174572928],
   ["minimax-m3.1-flash", 426186370176],
 ] as const)("round trips %s against the public weight shapes", (id, total) => {
   const model = spec(id);
@@ -66,10 +63,7 @@ it("overlays KDA states on MLA pages but reserves independent DSA index pages ac
     index = 128 * 2;
   const page = 128 * Math.ceil((12 * 128 ** 2 * 4 + 3 * 12 * 128 * 3 * 2) / (mla * 128));
   expect(page).toBe(768);
-  for (const [id, bytes] of [
-    ["kimi-k3", mla],
-    ["kimi-k3.1-pro", mla + index],
-  ] as const) {
+  for (const [id, bytes] of [["kimi-k3.1-pro", mla + index]] as const) {
     const q = plan(id).fourQuestions.q2Capacity;
     expect(q).toMatchObject({
       effectiveBlockSize: page,
@@ -140,10 +134,7 @@ it("distinguishes per-layer QK normalization in M2 from per-head M3 and retains 
     use_routing_bias: true,
   });
   expect(m.layers[0]?.attention.qkNormPerLayer).toBe(true);
-  for (const [id, sparse] of [
-    ["minimax-m3", 57],
-    ["minimax-m3.1-flash", 60],
-  ] as const) {
+  for (const [id, sparse] of [["minimax-m3.1-flash", 60]] as const) {
     const model = spec(id);
     expect(model.layers.filter((l) => l.mlp.kind === "dense")).toHaveLength(3);
     expect(model.layers.filter((l) => l.attention.msa)).toHaveLength(sparse);
@@ -159,6 +150,6 @@ it("distinguishes per-layer QK normalization in M2 from per-head M3 and retains 
       128 * (60 * 2 * 128 * 2 + sparse * 128 * 2),
     );
   }
-  expect(() => patch("minimax-m3", { moe_layer_freq: [1, 0] })).toThrow("moe_layer_freq");
+  expect(() => patch("minimax-m3.1-flash", { moe_layer_freq: [1, 0] })).toThrow("moe_layer_freq");
   expect(() => patch("minimax-m3.1-flash", { qk_norm_type: "per_layer" })).toThrow("归一化");
 });

@@ -236,9 +236,37 @@ export function ModelImportDrawer({
               </button>
             </>
           ) : (
-            <button type="button" onClick={onSettings}>
-              浏览模型库与量化配置 →
-            </button>
+            <>
+              {(
+                [
+                  ["qwen4-35b-a3b", "Qwen4-35B-A3B · QSA + PLE"],
+                  ["deepseek-v4-1-flash-1214", "DeepSeek-V4.1-Flash-1214 · CED + Engram"],
+                  ["glm-5.4", "GLM-5.4 · Looped DSA MoE"],
+                  ["kimi-k3.1-pro", "Kimi-K3.1-Pro · 2.8T KDA + DSA"],
+                  ["hy4", "HY4 · 770B IHC + Gated MLA"],
+                  ["hy4-flash", "Hy4-flash · 压缩索引 + Engram"],
+                  ["minimax-m3.1-flash", "MiniMax-M3.1-Flash · MSA 块稀疏"],
+                ] as const
+              ).map(([presetId, label]) => (
+                <button
+                  key={presetId}
+                  type="button"
+                  onClick={() => {
+                    onImport({
+                      model: { presetId },
+                      scriptText: formatDefaultScriptForPreset(presetId),
+                      overrides: { topology: "mixed" },
+                    });
+                    onClose();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <button type="button" onClick={onSettings}>
+                浏览全部模型与量化配置 →
+              </button>
+            </>
           )}
         </div>
       ) : editing ? (

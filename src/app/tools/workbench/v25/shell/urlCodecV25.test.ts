@@ -40,6 +40,55 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     expect(parsed.initialOverridesB).toBeNull();
   });
 
+  it("P1-01 / P2-08 / P2-10: blocks unregistered Hy4-preview CLI identity, strips Plan B weightRevision on redirect, and resolves Doctor mid", () => {
+    const modelPresets = listWorkbenchModelPresets();
+
+    // P1-01: Hy4-preview & Hy4-flash-preview must NEVER alias official hy4/hy4-flash or allow deployPackTar export
+    for (const previewModel of ["tencent/Hy4-preview", "tencent/Hy4-flash-preview"] as const) {
+      const cmd = `vllm serve ${previewModel} --tensor-parallel-size 16 --max-model-len 4096 --enable-expert-parallel`;
+      const sp = new URLSearchParams({
+        card: "a3-die64g",
+        version: "v0.34.0",
+        precision: "w8a8_dynamic",
+        cmd: encodeDoctorCommandParam(cmd),
+      });
+      const snap = resolveWorkbenchUrlSnapshot(sp, modelPresets);
+      expect(snap.parseError?.code).toBe("UNKNOWN_CLI_MODEL");
+      expect(snap.modelInput.presetId).not.toBe("hy4");
+      expect(snap.modelInput.presetId).not.toBe("hy4-flash");
+      expect(snap.overridesA.exportBlockReasons?.length ?? 0).toBeGreaterThan(0);
+    }
+
+    // P2-08: Legacy redirect strips weightRevision from BOTH Plan A and delta-expanded Plan B
+    const cfgB64 = Buffer.from(
+      JSON.stringify({ a: { weightRevision: "abc123", tpSize: 8 }, bd: { tpSize: 4 } }),
+      "utf8",
+    ).toString("base64url");
+    const abParsed = parseV25UrlParams(
+      new URLSearchParams({
+        preset: "qwen3-235b-a22b",
+        "wb.v": "25",
+        "wb.side": "B",
+        "wb.cfg": cfgB64,
+      }),
+    );
+    expect(abParsed.presetId).toBe("qwen3-30b-a3b");
+    expect(abParsed.weightRevision).toBeNull();
+    expect(abParsed.initialOverridesA.weightRevision).toBeUndefined();
+    expect(abParsed.initialOverridesB?.weightRevision).toBeUndefined();
+
+    // P2-10: Doctor ?hint=auto&mid=qwen3-235b-a22b resolves to redirected qwen3-30b-a3b instead of GLM-5.2
+    const docMidSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams({
+        hint: "auto",
+        mid: "qwen3-235b-a22b",
+        cmd: encodeDoctorCommandParam("vllm serve <model>"),
+      }),
+      modelPresets,
+    );
+    expect(docMidSnap.modelInput.presetId).toBe("qwen3-30b-a3b");
+  });
+
   it("preserves legacy ?stage=live (8192 fallback) and ?stage=live&topology=pd (2P1D)", () => {
     const liveMixed = parseV25UrlParams(new URLSearchParams("stage=live"));
     expect(liveMixed.stage).toBe("live");

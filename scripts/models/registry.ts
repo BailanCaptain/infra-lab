@@ -190,3 +190,84 @@ export function install(dir: string, previous: Snapshot[], candidates: Snapshot[
     unlinkSync(lock);
   }
 }
+
+/** Atomically remove snapshot IDs from manifest.json, configFiles.ts, and disk with rollback on error. */
+export function remove(dir: string, previous: Snapshot[], ids: readonly string[]) {
+  const drop = new Set(ids);
+  if (!drop.size) return;
+  const byId = new Map(previous.map((m) => [m.id, m]));
+  const removing: Snapshot[] = [];
+  for (const id of drop) {
+    const found = byId.get(id);
+    if (!found) throw new Error(`待删除模型不存在 · ${id}`);
+    removing.push(found);
+    byId.delete(id);
+  }
+  const pins = [...byId.values()].map(pinOf).sort((a, b) => a.id.localeCompare(b.id, "en"));
+  validateManifest(pins);
+  const writes = new Map<string, string>([
+    ["configFiles.ts", importFile(pins)],
+    ["manifest.json", JSON.stringify(pins, null, 2) + "\n"],
+  ]);
+  const lock = join(dir, ".models-sync.lock");
+  writeFileSync(lock, String(process.pid), { flag: "wx" });
+  const staged = new Map<string, string>();
+  const replaced = new Map<string, Buffer | null>();
+  const removed = new Map<string, Buffer>();
+  try {
+    if (JSON.stringify(loadRegistry(dir).map(pinOf)) !== JSON.stringify(previous.map(pinOf)))
+      throw new Error("预检后模型目录已更新，请重新执行");
+    for (const [name, content] of writes) {
+      const path = join(dir, name);
+      const tmp = path + "." + process.pid + ".tmp";
+      writeFileSync(tmp, content, { flag: "wx" });
+      staged.set(path, tmp);
+    }
+    for (const [path, tmp] of staged) {
+      const before = existsSync(path) ? readFileSync(path) : null;
+      renameSync(tmp, path);
+      replaced.set(path, before);
+    }
+    for (const snap of removing) {
+      const path = join(dir, filename(snap));
+      const data = readFileSync(path);
+      unlinkSync(path);
+      removed.set(path, data);
+    }
+    loadRegistry(dir);
+  } catch (error) {
+    const rollbackErrors: unknown[] = [];
+    for (const [path, data] of removed) {
+      try {
+        writeFileSync(path, data);
+      } catch (e) {
+        rollbackErrors.push(e);
+      }
+    }
+    for (const [path, before] of replaced) {
+      try {
+        if (before) writeFileSync(path, before);
+        else if (existsSync(path)) unlinkSync(path);
+      } catch (e) {
+        rollbackErrors.push(e);
+      }
+    }
+    if (rollbackErrors.length > 0) {
+      throw new AggregateError([error, ...rollbackErrors], "删除模型快照失败且部分回滚受阻");
+    }
+    throw error;
+  } finally {
+    for (const tmp of staged.values()) {
+      try {
+        if (existsSync(tmp)) unlinkSync(tmp);
+      } catch {
+        // Ignore stale temp cleanup failure
+      }
+    }
+    try {
+      if (existsSync(lock)) unlinkSync(lock);
+    } catch {
+      // Ignore lock cleanup failure
+    }
+  }
+}

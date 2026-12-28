@@ -5,8 +5,10 @@ import {
   WAVE4_DEMO_PRESETS,
 } from "../../sim/modelspec/deployCalculator";
 import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
+import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { getPresetSpec, MODEL_PRESETS } from "../../sim/modelspec/presets";
+import { findSnapshot } from "../../sim/modelspec/presets/snapshots";
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { evaluateCalculatorModelGate } from "./workbenchHandoff";
 
@@ -43,7 +45,7 @@ export const RULER_MODEL_PRESETS: readonly RulerPresetOption[] = [
           : p.name,
     group: "baseline" as const,
   })),
-  ...WAVE4_DEMO_PRESETS.map((d) => ({
+  ...WAVE4_DEMO_PRESETS.filter((d) => Boolean(findSnapshot(d.id))).map((d) => ({
     id: d.id,
     label: `${d.shortLabel}（架构样例）`,
     group: "wave4" as const,
@@ -264,10 +266,12 @@ function hydrateStateFromStorage(
         ? clampGpuUtil(obj.gpuMemoryUtilization)
         : DEFAULT_RULER_GPU_UTIL;
     const enableEp = Boolean(obj.enableEp);
+    const rawOverrideId = typeof obj.presetOverrideId === "string" ? obj.presetOverrideId.trim() : "";
+    const migratedOverrideId = rawOverrideId
+      ? (resolveLegacyPresetRedirect(rawOverrideId, "catalog")?.targetId ?? rawOverrideId)
+      : "";
     const presetOverrideId =
-      typeof obj.presetOverrideId === "string" && ALLOWED_PRESET_IDS.has(obj.presetOverrideId)
-        ? obj.presetOverrideId
-        : null;
+      migratedOverrideId && ALLOWED_PRESET_IDS.has(migratedOverrideId) ? migratedOverrideId : null;
 
     const persistedCustomJson =
       typeof obj.validatedCustomJsonText === "string" ? obj.validatedCustomJsonText : obj.customJsonText;

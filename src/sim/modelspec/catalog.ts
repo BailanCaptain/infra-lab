@@ -1,5 +1,4 @@
 import { analyzeParams } from "./analyze";
-import { WAVE4_DEMO_PRESETS } from "./deployCalculator";
 import { EXTENDED_MODEL_PRESETS, type ResolvedModelSource, resolveModelFromPreset } from "./modelResolution";
 import { findSnapshot } from "./presets/snapshots";
 
@@ -50,15 +49,13 @@ export const catalog: Model[] = EXTENDED_MODEL_PRESETS.map((item) => {
   const id = item.id;
   const source = resolveModelFromPreset(id);
   const snapshot = findSnapshot(id);
-  const raw = snapshot?.raw ?? item.rawConfig ?? WAVE4_DEMO_PRESETS.find((p) => p.id === id)?.config;
+  const raw = snapshot?.raw ?? item.rawConfig;
   const origin: ConfigOrigin = snapshot
     ? { kind: "snapshot", repo: snapshot.repo, revision: snapshot.revision, checked: snapshot.checked }
     : { kind: "example" };
   return describeModel(id, source, origin, raw);
 }).sort(
   (a, b) =>
-    Number(b.id === DEFAULT_MODEL_ID) - Number(a.id === DEFAULT_MODEL_ID) ||
-    Number(a.origin.kind === "example") - Number(b.origin.kind === "example") ||
-    b.params.total - a.params.total,
+    Number(b.id === DEFAULT_MODEL_ID) - Number(a.id === DEFAULT_MODEL_ID) || b.params.total - a.params.total,
 );
 export const getCatalogModel = (id: string) => catalog.find((m) => m.id === id);

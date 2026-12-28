@@ -1,5 +1,9 @@
 import { catalog, DEFAULT_MODEL_ID, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
 import {
+  formatLegacyPresetRedirectNotice,
+  resolveLegacyPresetRedirect,
+} from "../../sim/modelspec/legacyRedirects";
+import {
   type DeployPlanInput,
   type DeployPlanReport,
   evaluateDeployFit,
@@ -252,6 +256,7 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
   error: string;
 } {
   const rawId = params.get("id")?.trim() || params.get("preset")?.trim() || DEFAULT_MODEL_ID;
+  const redirect = resolveLegacyPresetRedirect(rawId, "catalog");
   const canonicalId =
     rawId === "qwen"
       ? DEFAULT_MODEL_ID
@@ -259,9 +264,14 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
         ? "deepseek-v3.2"
         : rawId === "glm"
           ? "glm-5-3-flash"
-          : rawId;
+          : (redirect?.targetId ?? rawId);
   const found = getCatalogModel(canonicalId);
-  if (found) return { model: found, error: "" };
+  if (found) {
+    return {
+      model: found,
+      error: redirect ? formatLegacyPresetRedirectNotice(redirect) : "",
+    };
+  }
   const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
   if (rawId.startsWith("local-")) {
     return {

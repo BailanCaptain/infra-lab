@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { getCatalogModel } from "../../modelspec/catalog";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
 import { bindCheckpoint, checkpoints } from "../../modelspec/modelslim";
+import { CALIBRATION_CONFIGS, getHistoricalModelslimFixture } from "./calibrationFixtures";
 import {
   priceLayers,
   pricingAssumptions,
@@ -98,7 +99,7 @@ it("rejects a single complete expert description used as if it covered all 512 e
 
 it("aggregates identical consumers of different DSA owners without charging them index work", () => {
   const g = evaluateDeployPlan({
-    model: "GLM-5.2",
+    model: CALIBRATION_CONFIGS["GLM-5.2"],
     version: "v0.30.0",
     cardId: "a3-die64g",
     weightPrecision: "w8a8_dynamic",
@@ -119,7 +120,17 @@ it("aggregates identical consumers of different DSA owners without charging them
 });
 
 it("keeps static attention, floating KV expansion and dynamic FFN distinct on GLM-5.2", () => {
-  const g = plan("glm-5.2", 0);
+  const fixture = getHistoricalModelslimFixture("glm-5.2", { label: "W8A8" });
+  const g = evaluateDeployPlan({
+    model: fixture.spec,
+    version: "v0.34.0",
+    cardId: "a3-die64g",
+    weightPrecision: "w8a8_dynamic",
+    tpSize: 4,
+    dpSize: 2,
+    enableEp: true,
+    quantPrecisionMap: fixture.quantPrecisionMap,
+  });
   const map = g.quantPrecisionMap!;
   expect(map.layers[0]!.modules.q_a_proj).toBe("W8A8");
   expect(unsupportedClock(g)).toBeUndefined();
@@ -171,7 +182,7 @@ it("keeps the 15 W8A8 attention projections visible when estimating a missing sm
 
 it("discloses the unbound static w8a8 BF16 MoE/shared-expert assumption without polluting basis or permitting bound static experts", () => {
   const unboundMoe = evaluateDeployPlan({
-    model: "Qwen3.6-35B-A3B",
+    model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
     version: "v0.34.0",
     cardId: "a3-die64g",
     weightPrecision: "w8a8",
@@ -193,7 +204,7 @@ it("discloses the unbound static w8a8 BF16 MoE/shared-expert assumption without 
 
   for (const clean of [
     evaluateDeployPlan({
-      model: "Qwen3.6-35B-A3B",
+      model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
       version: "v0.34.0",
       cardId: "a3-die64g",
       weightPrecision: "w8a8_dynamic",
@@ -262,7 +273,7 @@ it("separates weight, input/intermediate activation precision, activation, fusio
     allKernelsHit: false,
   });
 
-  const kimiW4 = priceLayers(build("Kimi-K3", "w4a8"));
+  const kimiW4 = priceLayers(build("Kimi-K3.1-Pro", "w4a8"));
   expect(kimiW4.find((g) => g.layer.mlp.kind === "dense")?.expert).toBeUndefined();
   const kimiExpert = kimiW4.find((g) => g.layer.mlp.kind === "moe")!.expert!;
   expect(kimiExpert).toEqual({
@@ -288,7 +299,7 @@ it("separates weight, input/intermediate activation precision, activation, fusio
     allKernelsHit: false,
   });
 
-  const minimaxW4 = priceLayers(build("MiniMax-M3", "w4a8"));
+  const minimaxW4 = priceLayers(build("MiniMax-M3.1-Flash", "w4a8"));
   expect(minimaxW4.find((g) => g.layer.mlp.kind === "moe")?.expert).toEqual({
     weightPrecision: "int4",
     inputActivationPrecision: "int8",
@@ -338,7 +349,17 @@ it("separates weight, input/intermediate activation precision, activation, fusio
     hasGmmKernelFamilyTable: false,
   });
 
-  const qwenBf16 = priceLayers(build("Qwen3.6-35B-A3B", "bf16"));
+  const qwenBf16 = priceLayers(
+    evaluateDeployPlan({
+      model: CALIBRATION_CONFIGS["Qwen3.6-35B-A3B"],
+      version: "v0.34.0",
+      cardId: "a3-die64g",
+      weightPrecision: "bf16",
+      tpSize: 16,
+      dpSize: 1,
+      enableEp: true,
+    }),
+  );
   expect(qwenBf16[0]?.expert).toEqual({
     weightPrecision: "bf16",
     inputActivationPrecision: "bf16",

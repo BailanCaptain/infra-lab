@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { CALIBRATION_CONFIGS } from "../pareto/a3/calibrationFixtures";
 import { buildCurrentPlanCliHint, type DeployPlanInput, evaluateDeployPlan } from "./deployCalculator";
 
 const run = (n: number, cap: number | undefined, override: Partial<DeployPlanInput> = {}) =>
   evaluateDeployPlan({
-    model: "GLM-5.2",
+    model: CALIBRATION_CONFIGS["GLM-5.2"],
     cardId: "a3-die64g",
     version: "v0.30.0",
     tpSize: 8,

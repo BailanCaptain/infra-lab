@@ -3,10 +3,10 @@ import { buildCurrentPlanCliHint, evaluateDeployPlan } from "./deployCalculator"
 
 describe("speculative decoding defaults", () => {
   for (const [model, method] of [
-    ["deepseek-v4-flash-0731", "dspark"],
+    ["deepseek-v4-1-flash-1214", "dspark"],
     ["deepseek-v4-1-flash-1017", "dspark"],
-    ["deepseek-v4-flash", "mtp"],
-    ["qwen3.5-27b", "mtp"],
+    ["glm-5.4", "mtp"],
+    ["qwen3.5-397b-a17b", "mtp"],
     ["glm-5-3-flash", "mtp"],
     ["qwen3-8b", "ngram"],
   ] as const) {

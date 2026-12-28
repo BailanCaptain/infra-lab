@@ -116,9 +116,11 @@ export function matchPresetFromScriptArg(
   const extendedMatch = matchExtendedPresetId(trimmed);
   if (extendedMatch && presetIds.has(extendedMatch)) return extendedMatch;
 
-  // Reject unregistered variant tokens (distill/vl/audio/omni/embedding/reranker/lite) before fuzzy substring matching
+  // Reject unregistered variant tokens (distill/vl/audio/omni/embedding/reranker/lite/preview/experimental) before fuzzy substring matching
   if (
-    /(?:^|[^a-z0-9])(?:distill|distilled|vl|audio|omni|embedding|reranker|lite)(?:$|[^a-z0-9])/.test(lower)
+    /(?:^|[^a-z0-9])(?:distill|distilled|vl|audio|omni|embedding|reranker|lite|preview|exp|experimental|alpha|beta|nightly)(?:$|[^a-z0-9])/.test(
+      lower,
+    )
   ) {
     return null;
   }

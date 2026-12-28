@@ -975,25 +975,6 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
 
   // 4. 预设模型名（与 hardwareDeployOverlay 共享严格边界匹配，拒绝 Distill / VL / V2 / V4 等混淆变体）
   const matchedPreset = matchDeployPresetModelKey(q, { allowShortMoeAlias: true });
-  if (matchedPreset === "qwen3-235b-a22b") {
-    const hw235 = getQuickPresetHardwareHref("qwen3-235b-a22b");
-    return [
-      makeActionItem(
-        "action:calc-qwen3-235b",
-        "tool",
-        "推理工作台：加载 Qwen3-235B-A22B 核算 TP/PP/EP 显存",
-        "94 层 128 专家 Top-8 MoE 旗舰在 Atlas A2/A3 上的切分与容量推演",
-        "/tools?preset=qwen3-235b-a22b&card=a3-die64g&precision=w8a8_dynamic&tp=8&pp=2&ep=1",
-      ),
-      makeActionItem(
-        "action:hw3d-qwen3-235b",
-        "3d",
-        "3D 硬件透视：查看 Qwen3-235B-A22B 在 Atlas A3 16-Die 分片",
-        "点选双芯模组任一 Die 查看 PP 层段、KV 头复制与 EP 路由专家分布",
-        hw235,
-      ),
-    ];
-  }
   if (matchedPreset === "qwen3-30b-a3b") {
     return [
       makeActionItem(

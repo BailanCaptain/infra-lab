@@ -51,7 +51,7 @@ vllm serve $MY_INTERNAL_MODEL \\
 
   it("单框粘贴 2 条 vllm serve 时自动按 kv_role 拆分（即使 Decode 在前、Prefill 在后）并继承共享 export", () => {
     const pasted = `
-export MODEL=/weights/Qwen3-235B-A22B-W8A8
+export MODEL=/weights/Qwen3.5-397B-A17B-W8A8
 export HCCL_BUFFSIZE=256
 
 # Decode 节点写在前
@@ -70,8 +70,8 @@ ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 vllm serve $MODE
     expect(bundle.detectedConnector).toBe("MooncakeConnectorV1");
     expect(bundle.prefill?.detectedRole).toBe("prefill");
     expect(bundle.decode?.detectedRole).toBe("decode");
-    expect(bundle.prefill?.matchedPresetId).toBe("qwen3-235b-a22b");
-    expect(bundle.decode?.matchedPresetId).toBe("qwen3-235b-a22b");
+    expect(bundle.prefill?.matchedPresetId).toBe("qwen3.5-397b-a17b");
+    expect(bundle.decode?.matchedPresetId).toBe("qwen3.5-397b-a17b");
     expect(bundle.prefill?.extractedParams.tpSize).toBe(8);
     expect(bundle.prefill?.extractedParams.suggestedCardId).toBe("a3-die64g");
     expect(bundle.decode?.extractedParams.tpSize).toBe(4);

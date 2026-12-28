@@ -90,21 +90,25 @@ export function layerParams(l: LayerSpec, hidden: number): ParamItem[] {
         active: true,
       });
     }
+    if (a.kvSharedFrom === undefined) {
+      items.push(
+        {
+          id: "kv_a_proj",
+          label: "kv_a_proj_with_mqa",
+          formula: "H × (d_c + d_rope)",
+          count: hidden * (kvLora + qkRope),
+          active: true,
+        },
+        {
+          id: "kv_a_norm",
+          label: "kv_a_layernorm",
+          formula: "d_c",
+          count: kvLora,
+          active: true,
+        },
+      );
+    }
     items.push(
-      {
-        id: "kv_a_proj",
-        label: "kv_a_proj_with_mqa",
-        formula: "H × (d_c + d_rope)",
-        count: hidden * (kvLora + qkRope),
-        active: true,
-      },
-      {
-        id: "kv_a_norm",
-        label: "kv_a_layernorm",
-        formula: "d_c",
-        count: kvLora,
-        active: true,
-      },
       {
         id: "kv_b_proj",
         label: "kv_b_proj",
@@ -348,14 +352,23 @@ export function analyzeParams(spec: ModelSpec): ParamBreakdown {
   if (hcHead)
     items.push({
       id: "hc_head",
-      label: "mHC 输出混合",
+      label: spec.layers[0]?.ihcStreams ? "IHC 输出混合" : "mHC 输出混合",
       formula: "m × (mH + 1) + 1",
       count: hcHead,
       active: true,
     });
-  const total = emb + layerTotal + engramTotal + norm + lmHead + hcHead;
-  const active = emb + layerActive + norm + lmHead + hcHead;
-  return { total, active, nonEmbedding: layerTotal + engramTotal + norm + hcHead, items, perLayer };
+  const topExtra = spec.topLevelExtraParams ?? 0;
+  if (topExtra)
+    items.push({
+      id: "top_level_extra",
+      label: spec.executionSchedule ? "loop_region_gate" : "top_level_params",
+      formula: spec.executionSchedule ? "2 × (cycles − 1) × (H + 1)" : "extra",
+      count: topExtra,
+      active: true,
+    });
+  const total = emb + layerTotal + engramTotal + norm + lmHead + hcHead + topExtra;
+  const active = emb + layerActive + norm + lmHead + hcHead + topExtra;
+  return { total, active, nonEmbedding: layerTotal + engramTotal + norm + hcHead + topExtra, items, perLayer };
 }
 
 /**
@@ -367,7 +380,7 @@ export function analyzeParams(spec: ModelSpec): ParamBreakdown {
  */
 export function indexerBytesPerTokenLayer(a: AttentionSpec): number {
   if (a.kind !== "dsa" || a.reusedIndexFrom !== undefined) return 0;
-  const idxDim = a.indexHeadDim ?? 128;
+  const idxDim = a.compressedIndexer?.dim ?? a.indexHeadDim ?? 128;
   const isFp8 = typeof a.indexerKvDtype === "string" && /(?:fp8|float8|e4m3)/i.test(a.indexerKvDtype);
   const isInt8 = typeof a.indexerKvDtype === "string" && /(?:int8|uint8|c8)/i.test(a.indexerKvDtype);
   const isQuant =
@@ -375,7 +388,7 @@ export function indexerBytesPerTokenLayer(a: AttentionSpec): number {
     isFp8 ||
     isInt8 ||
     (a.indexerKvElemBytes !== undefined && a.indexerKvElemBytes <= 1);
-  const kpool = Math.max(1, a.indexKpool ?? 1);
+  const kpool = Math.max(1, a.compressedIndexer?.ratio ?? a.indexKpool ?? 1);
   if (isQuant) {
     const scaleBytes = isFp8 ? 4 : 2;
     return (idxDim + scaleBytes) / kpool;
@@ -432,12 +445,14 @@ export function kvBytesPerTokenLayer(
     const idxStateBytes = a.kind === "dsa" ? Math.max(0, indexerBytesPerTokenLayer(a)) : 0;
     return (mainStateBytes + idxStateBytes) / ratio;
   }
-  if (a.kind === "mla") return mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes);
+  if (a.kind === "mla") return a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes);
   if (a.kind === "dsa") {
     const base =
-      a.kvLoraRank !== undefined
-        ? mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes)
-        : 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvDtypeBytes;
+      a.kvSharedFrom !== undefined
+        ? 0
+        : a.kvLoraRank !== undefined
+          ? mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes)
+          : 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvDtypeBytes;
     return base + Math.max(0, indexerBytesPerTokenLayer(a));
   }
   const index = a.qsa ? (a.qsa.dim * 2) / a.qsa.ratio : a.msa ? a.msa.dim * kvDtypeBytes : 0;
@@ -543,7 +558,10 @@ export function analyzeKvPerToken(
         index: l.index,
         kind: a.kind,
         bytes,
-        formula: `${mlaSlotFormula(a, kvDtypeBytes)}（潜向量单头，TP 复制）`,
+        formula:
+          a.kvSharedFrom !== undefined
+            ? `0 B/tok（复用 L${a.kvSharedFrom} 主 KV）`
+            : `${mlaSlotFormula(a, kvDtypeBytes)}（潜向量单头，TP 复制${a.slidingWindow ? ` · 滑窗 ${a.slidingWindow}` : ""}）`,
       });
     } else if (a.kind === "dsa") {
       dsaCount += 1;
@@ -566,6 +584,11 @@ export function analyzeKvPerToken(
           const kvWidth = a.kvHeadDim ?? a.kvLoraRank ?? 512;
           formula = `(${kvWidth} × ${kvDtypeBytes} B + 稀疏索引器 ${idxBytes} B)${ratio > 1 ? ` ÷ ${ratio} (CED ${ratio}:1 压缩)` : " (CED 1:1 来源层)"}`;
         }
+      } else if (a.kvSharedFrom !== undefined) {
+        formula =
+          a.reusedIndexFrom !== undefined
+            ? `0 B/tok（复用 L${a.kvSharedFrom} 主 KV + L${a.reusedIndexFrom} 索引）`
+            : `复用 L${a.kvSharedFrom} 主 KV + 稀疏索引器 ${idxBytes} B`;
       } else {
         const baseFormula =
           a.kvLoraRank !== undefined
@@ -574,7 +597,7 @@ export function analyzeKvPerToken(
         formula =
           a.reusedIndexFrom !== undefined
             ? `${baseFormula}（复用 L${a.reusedIndexFrom} 的索引位置）`
-            : `${baseFormula} + 稀疏索引器 ${idxBytes} B${(a.indexKpool ?? 1) > 1 ? `（KPool ${a.indexKpool}:1 压缩）` : ""}`;
+            : `${baseFormula} + 稀疏索引器 ${idxBytes} B${(a.indexKpool ?? 1) > 1 ? `（KPool ${a.indexKpool}:1 压缩）` : a.compressedIndexer ? `（${a.compressedIndexer.ratio}:1 压缩索引）` : ""}`;
       }
       perLayer.push({
         index: l.index,

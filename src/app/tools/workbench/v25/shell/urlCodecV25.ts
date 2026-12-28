@@ -9,6 +9,11 @@ import {
   getAscendCalcCard,
   normalizeAscendCalcCardAlias,
 } from "../../../../../sim/modelspec/deployCards";
+import {
+  formatLegacyPresetRedirectNotice,
+  type LegacyPresetRedirectMatch,
+  resolveLegacyPresetRedirect,
+} from "../../../../../sim/modelspec/legacyRedirects";
 import { WEIGHT_PRECISION_ID_SET, type WeightPrecision } from "../../../../../sim/modelspec/precisions";
 import {
   BOOLEAN_FIELD_KEYS,
@@ -1005,14 +1010,23 @@ function parseBoolParam(raw: string | null): boolean | null {
   return null;
 }
 
-function resolveExternalPresetId(params: URLSearchParams): string | null {
+function resolveExternalPresetSelection(params: URLSearchParams): {
+  readonly presetId: string | null;
+  readonly redirect: LegacyPresetRedirectMatch | null;
+} {
   const preset = params.get("preset")?.trim();
-  if (preset) return preset;
-  const legacyId = params.get("id")?.trim();
-  if (legacyId) return legacyId;
-  const hint = params.get("hint")?.trim();
-  if (hint && hint.toLowerCase() !== "auto") return hint;
-  return null;
+  const raw =
+    preset ||
+    params.get("id")?.trim() ||
+    (() => {
+      const hint = params.get("hint")?.trim();
+      return hint && hint.toLowerCase() !== "auto" ? hint : null;
+    })() ||
+    params.get("mid")?.trim() ||
+    null;
+  if (!raw) return { presetId: null, redirect: null };
+  const redirect = resolveLegacyPresetRedirect(raw, "workbench");
+  return redirect ? { presetId: redirect.targetId, redirect } : { presetId: raw, redirect: null };
 }
 
 const SAFE_CONNECTOR_RE = /^[A-Za-z0-9._-]{1,64}$/;
@@ -1565,11 +1579,27 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     }
   }
 
+  const externalPreset = resolveExternalPresetSelection(params);
+  if (externalPreset.redirect) {
+    // Discard potentially incompatible weightRev from BOTH Plan A and Plan B when a deleted legacy preset redirects.
+    if (weightRevision !== null || initialOverridesA.weightRevision !== undefined) {
+      weightRevision = null;
+      const { weightRevision: _droppedRev, ...restOverrides } = initialOverridesA;
+      initialOverridesA = restOverrides;
+    }
+    if (initialOverridesB && initialOverridesB.weightRevision !== undefined) {
+      const { weightRevision: _droppedRevB, ...restOverridesB } = initialOverridesB;
+      initialOverridesB = restOverridesB;
+    }
+    const redirectNotice = formatLegacyPresetRedirectNotice(externalPreset.redirect);
+    notice = notice ? `${redirectNotice} ${notice}` : redirectNotice;
+  }
+
   return {
     hasExplicitStage,
     isV25DeepLink,
     stage,
-    presetId: resolveExternalPresetId(params),
+    presetId: externalPreset.presetId,
     customModelJson,
     customModelDisplayName,
     side,

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { CALIBRATION_CONFIGS } from "../pareto/a3/calibrationFixtures";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { parseAscendStartupLog } from "./startupLogParser";
 
 function plan(tokens = 4096, v2 = false, dp = 2, n = 3) {
   return evaluateDeployPlan({
-    model: "GLM-5.2",
+    model: CALIBRATION_CONFIGS["GLM-5.2"],
     cardId: "a3-die64g",
     version: "v0.30.0",
     tpSize: 8,

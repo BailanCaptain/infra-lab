@@ -787,7 +787,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(Array.isArray(neighbors)).toBe(true);
     expect(neighbors.length).toBeGreaterThan(0);
 
-    // 4. ascend_plan_deploy on qwen3-32b and qwen3-235b-a22b
+    // 4. ascend_plan_deploy on qwen3-32b and qwen3.5-397b-a17b
     const plan32 = JSON.parse(
       callTool(804, "ascend_plan_deploy", {
         model: "qwen3-32b",
@@ -799,18 +799,18 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(plan32.keyMetrics.modelId).toBe("qwen3-32b");
     expect(plan32.stages).toHaveLength(7);
 
-    const plan235 = JSON.parse(
+    const plan397 = JSON.parse(
       callTool(805, "ascend_plan_deploy", {
-        model: "qwen3-235b-a22b",
+        model: "qwen3.5-397b-a17b",
         cardId: "a3-die64g",
         tpSize: 8,
         weightPrecision: "w8a8_dynamic",
         enableEp: true,
       }),
     );
-    expect(plan235.keyMetrics.modelId).toBe("qwen3-235b-a22b");
-    expect(plan235.stages).toHaveLength(7);
-    expect(plan235.blockers).toHaveLength(0);
+    expect(plan397.keyMetrics.modelId).toBe("qwen3.5-397b-a17b");
+    expect(plan397.stages).toHaveLength(7);
+    expect(plan397.blockers).toHaveLength(0);
 
     // 5. ascend_lint_serve_cmd on dotted --additional-config.runtime_config_hot_reload 1.0 & shared_engram
     const lintHotReload = JSON.parse(
@@ -862,9 +862,9 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(recon32.items).toHaveLength(6);
 
-    const recon235 = JSON.parse(
+    const recon397 = JSON.parse(
       callTool(810, "ascend_reconcile_startup_log", {
-        model: "qwen3-235b-a22b",
+        model: "qwen3.5-397b-a17b",
         cardId: "a3-die64g",
         tpSize: 8,
         weightPrecision: "w8a8_dynamic",
@@ -875,7 +875,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
         ].join("\n"),
       }),
     );
-    expect(recon235.items).toHaveLength(6);
+    expect(recon397.items).toHaveLength(6);
   });
 
   it("Track-A Red-Team 回归：P2-5 CLI 参数字面量、P2-10/11 limit 严格上限与校验、P2-12 legacyIds、P2-13 未知图 ID 报错、P2-14 协议版本协商、P3-16 完整配置命名空间标题", async () => {
@@ -1195,13 +1195,40 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       wiki(),
     );
     expect(retiredCall?.result).toMatchObject({ isError: true });
+
+    // P2-01: Deleted synthetic WAVE4 demo IDs must be rejected by both ascend_plan_deploy and ascend_reconcile_startup_log
+    for (const syntheticId of ["hybrid-kda-gqa", "csa2-sparse-mla", "engram-conditional"] as const) {
+      const deployRes = handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: `syn-deploy-${syntheticId}`,
+          method: "tools/call",
+          params: { name: "ascend_plan_deploy", arguments: { model: syntheticId, cardId: "a3-die64g" } },
+        },
+        wiki(),
+      );
+      expect(deployRes?.result).toMatchObject({ isError: true });
+      const reconcileRes = handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: `syn-recon-${syntheticId}`,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: { model: syntheticId, cardId: "a3-die64g", logText: "GPU KV cache size: 1000 tokens" },
+          },
+        },
+        wiki(),
+      );
+      expect(reconcileRes?.result).toMatchObject({ isError: true });
+    }
   });
 
-  it("Global 3: 43-model MCP parity, ascend_evaluate_workbench (mixed + pd + redaction), and English metadata", async () => {
+  it("Global 3: 18-model MCP parity, ascend_evaluate_workbench (mixed + pd + redaction), and English metadata", async () => {
     await preloadWorkbenchEngine();
-    expect(CATALOG_PRESET_IDS.length).toBeGreaterThanOrEqual(43);
+    expect(CATALOG_PRESET_IDS).toHaveLength(18);
 
-    // Every single one of the 43 catalog models is accepted by ascend_plan_deploy
+    // Every single one of the 18 catalog models is accepted by ascend_plan_deploy
     for (const presetId of CATALOG_PRESET_IDS) {
       const res = handleRpc(
         {
@@ -1442,7 +1469,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
         params: {
           name: "ascend_evaluate_workbench",
           arguments: {
-            model: "qwen3.5-27b",
+            model: "qwen3-32b",
             cardId: "a3-die64g",
             topology: "pd",
             version: "v0.34.0",

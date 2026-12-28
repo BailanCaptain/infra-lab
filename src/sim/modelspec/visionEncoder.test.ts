@@ -41,9 +41,9 @@ function sumAllHbmBuckets(a: WeightAnatomyBreakdown): number {
 }
 
 describe("Qwen3-VL & Multimodal ViT + EC-Cache EPD Ledger", () => {
-  it("extracts structured visionSpec from Qwen3-VL-8B, Qwen3-VL-30B-A3B, and all VLM presets while keeping visionConfigOmitted true", () => {
+  it("extracts structured visionSpec from Qwen3-VL-8B, Qwen4-35B-A3B, and all 12 VLM presets while keeping visionConfigOmitted true", () => {
     const qwen3Vl8b = resolveModelFromPreset("qwen3-vl-8b-instruct").spec;
-    const qwen3Vl30b = resolveModelFromPreset("qwen3-vl-30b-a3b-instruct").spec;
+    const qwen4 = resolveModelFromPreset("qwen4-35b-a3b").spec;
 
     expect(qwen3Vl8b.visionConfigOmitted).toBe(true);
     expect(qwen3Vl8b.visionSpec).toMatchObject({
@@ -60,20 +60,17 @@ describe("Qwen3-VL & Multimodal ViT + EC-Cache EPD Ledger", () => {
       deepstackVisualIndexes: [8, 16, 24],
     });
 
-    expect(qwen3Vl30b.visionConfigOmitted).toBe(true);
-    expect(qwen3Vl30b.visionSpec).toMatchObject({
-      modelType: "qwen3_vl_moe",
+    expect(qwen4.visionConfigOmitted).toBe(true);
+    expect(qwen4.visionSpec).toMatchObject({
       depth: 27,
       hiddenSize: 1152,
-      outHiddenSize: 2048,
       patchSize: 16,
       spatialMergeSize: 2,
-      deepstackVisualIndexes: [8, 16, 24],
     });
 
-    // All 20 VLM catalog entries still carry visionConfigOmitted and structured visionSpec
+    // All 12 VLM catalog entries still carry visionConfigOmitted and structured visionSpec
     const vlmEntries = catalog.filter((m) => m.spec.visionConfigOmitted);
-    expect(vlmEntries.length).toBe(20);
+    expect(vlmEntries.length).toBe(12);
     for (const m of vlmEntries) {
       expect(m.spec.visionSpec, `${m.id} should have structured visionSpec`).toBeDefined();
       expect(m.spec.visionSpec!.depth).toBeGreaterThan(0);

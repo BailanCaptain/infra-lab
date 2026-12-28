@@ -20,7 +20,6 @@ export type DoctorModelHintKey =
   | "qwen3-8b"
   | "qwen3-30b-a3b"
   | "qwen3-32b"
-  | "qwen3-235b-a22b"
   | "deepseek-v4-1-flash"
   | "glm-5-3-flash";
 

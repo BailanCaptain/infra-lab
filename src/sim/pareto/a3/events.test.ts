@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
-import flash from "../../modelspec/presets/DeepSeek-V4-Flash.config.json";
+import flash from "../../modelspec/__fixtures__/deepseek-v4-flash.json";
 import { type Batch, limitsFromPlan, type StepRecord, simulate, withSamples } from "./events";
 
 const config = { dp: 1, cards: 1, maxSeqs: 2, maxLength: 20, budget: 4, blockSize: 2, blocks: 12 };

@@ -381,26 +381,32 @@ export function stepClockToNeighbor(
  * Eliminates arbitrary 16-character mid-word ellipsis truncation; full revision lives in SettingsDrawer.
  */
 const REGISTERED_MODEL_SHORT_NAMES: readonly (readonly [RegExp, string])[] = [
+  [/glm[-\s]?5\.4/i, "GLM-5.4"],
   [/glm[-\s]?5\.2/i, "GLM-5.2"],
   [/glm[-\s]?5\.3[-\s]?flash/i, "GLM-5.3-Flash"],
   [/glm[-\s]?5/i, "GLM-5"],
+  [/deepseek[-\s]?v4\.1[-\s]?flash[-\s]?1214/i, "DS-V4.1-1214"],
+  [/deepseek[-\s]?v4\.1/i, "DeepSeek-V4.1"],
   [/deepseek[-\s]?v3\.2/i, "DeepSeek-V3.2"],
   [/deepseek[-\s]?v3/i, "DeepSeek-V3"],
   [/deepseek[-\s]?v4/i, "DeepSeek-V4"],
   [/deepseek[-\s]?r1/i, "DeepSeek-R1"],
+  [/qwen\s*4[-\s]?35b/i, "Qwen4-35B"],
   [/qwen\s*3\.5[-\s]?397b/i, "Qwen3.5-397B"],
-  [/qwen\s*3[-\s]?235b/i, "Qwen3-235B"],
   [/qwen\s*3[-\s]?32b/i, "Qwen3-32B"],
   [/qwen\s*3[-\s]?30b/i, "Qwen3-30B"],
-  [/qwen\s*3[-\s]?14b/i, "Qwen3-14B"],
   [/qwen\s*3[-\s]?8b/i, "Qwen3-8B"],
   [/qwen\s*3[-\s]?0\.6b/i, "Qwen3-0.6B"],
   [/qwen\s*2\.5[-\s]?72b/i, "Qwen2.5-72B"],
+  [/hy4[-\s]?flash/i, "Hy4-Flash"],
+  [/\bhy4\b/i, "HY4"],
+  [/kimi[-\s]?k3\.1/i, "Kimi-K3.1-Pro"],
+  [/kimi[-\s]?k2/i, "Kimi-K2"],
+  [/minimax[-\s]?m3\.1/i, "MiniMax-M3.1"],
+  [/minimax/i, "MiniMax"],
   [/llama[-\s]?3\.3[-\s]?70b/i, "Llama-3.3-70B"],
   [/llama[-\s]?3\.1[-\s]?70b/i, "Llama-3.1-70B"],
   [/llama[-\s]?3\.1[-\s]?8b/i, "Llama-3.1-8B"],
-  [/kimi[-\s]?k2/i, "Kimi-K2"],
-  [/minimax/i, "MiniMax"],
 ];
 
 export function formatShortModelBadge(displayName: string, precisionLabel: string): string {

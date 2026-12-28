@@ -48,7 +48,7 @@
 | **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 203 篇源码钉点词条、685 套矢量机制图、39 张剖面插画、1,016 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
 | **03 · 溪谷推理工坊** | `/#/journey` | HD-2D / 正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 203 篇知识节点映射到实体院落、装置读数与并排对照实验 |
 | **04 · 统一两幕推理工作台 v4** | `/#/tools` | 「01 物理部署 → 02 运行与性能」两幕工作台：逐 rank 显存账本、`Qwen3-VL` ViT + EC-Cache、PD 分离排布、步级调度回放、T4 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
-| **05 · 模型结构目录与 3D 舞台** | `/#/model?catalog=1` · `/#/model` | 43 款主流模型（40 份 HF 真实快照 + 3 组前沿异构标尺）统一层图目录、二维架构图、张量 3D 视图、Rank 物理定位，以及 `Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash` 逐层计算播放 |
+| **05 · 模型结构目录与 3D 舞台** | `/#/model?catalog=1` · `/#/model` | 18 款精选模型（10 款核心教学与标定标尺 + 8 款 2026 Q4 开源旗舰，全部来自 HF 真实快照）统一层图目录、二维架构图、张量 3D 视图、Rank 物理定位，以及 `Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash` 逐层计算播放 |
 | **06 · 昇腾 5 级物理硬件透视** | `/#/hardware` | 机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe 矩阵流 vs UB/Vector 向量流），支持 Atlas A2 / A3 / 300I Duo / 950DT 与工作台 3D 装机联动 |
 
 ### 01 · 源码钉点知识库、导览星图与 2D/3D 交互实验室
@@ -109,7 +109,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 ### 04 · 模型结构目录、3D 模型内部舞台与 5 级物理硬件透视
 
-- **独立模型结构目录（[`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)）与 3D 计算舞台（[`/#/model`](https://bailancaptain.github.io/infra-lab/#/model)）**：基于统一层图呈现 43 款主流模型（40 份 HF 真实快照 + 3 组前沿异构标尺）的真实层号、二维架构图、张量 3D 视图与 Rank 物理归属；独立 3D 逐层计算舞台支持 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `GLM-5.3-Flash` 连续前向播放。
+- **独立模型结构目录（[`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)）与 3D 计算舞台（[`/#/model`](https://bailancaptain.github.io/infra-lab/#/model)）**：基于统一层图呈现 18 款精选模型（10 款教学与标定标尺 + 8 款 2026 Q4 开源旗舰 HF 真实快照）的真实层号、二维架构图、张量 3D 视图与 Rank 物理归属；独立 3D 逐层计算舞台支持 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `GLM-5.3-Flash` 连续前向播放。
 - **昇腾 5 级物理硬件钻取透视（[`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware)）**：基于 Draco 压缩（`-91%` 体积）程序化三维模型，从 **机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe vs UB/Vector）** 五级钻取，涵盖 Atlas 800T A2、Atlas 800I A3、Atlas 800 (300I Duo)、昇腾 950DT 及 NVIDIA DGX H100/B200/GB200 对照。
 
 <p align="center">
@@ -124,7 +124,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 ## 零克隆 AI Agent 集成（`@infra-lab/mcp` 与便携技能）
 
-无需克隆本仓库，也无需安装 React、Three.js 或 Playwright，即可在 **Claude Code**、**Codex CLI**、**Cursor** 与 **Antigravity** 中直接调用 `infra-lab` 的 203 篇源码钉点知识库与 43 款模型确定性昇腾算账引擎。
+无需克隆本仓库，也无需安装 React、Three.js 或 Playwright，即可在 **Claude Code**、**Codex CLI**、**Cursor** 与 **Antigravity** 中直接调用 `infra-lab` 的 203 篇源码钉点知识库与 18 款模型确定性昇腾算账引擎。
 
 ### 1. 零克隆独立只读 MCP 服务（`npx -y @infra-lab/mcp`）
 
@@ -135,10 +135,10 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 | `wiki_search` | 知识检索 | 中/英文混合检索 203 篇词条、CLI 参数、环境变量与错误码，返回排序 ID、`asciiAliases`、`enSummary`、路径、证据等级与已核对版本 |
 | `wiki_get_page` | 知识检索 | 按规范 ID 或历史别名读取完整预合成 Markdown 词条（含 frontmatter `repo@commit:path#Lstart-Lend` 源码钉点及适用词条的活跃四版本切片） |
 | `wiki_neighbors` | 知识检索 | 返回词条双向有向因果邻接边（`builds-on` / `variant-of` / `conflicts-with` / `alternative-to`）及工程依据说明 |
-| `ascend_plan_deploy` | 昇腾仿真 | 7 级冷启动显存、KV 容量、HCCL 缓冲与 Roofline 算账，支持全量 43 款目录模型或自定义 HF `config.json`（覆盖 `a2-64g` / `a2-32g` / `a3-die64g` / `310p-24g` / `950dt-128g`） |
+| `ascend_plan_deploy` | 昇腾仿真 | 7 级冷启动显存、KV 容量、HCCL 缓冲与 Roofline 算账，支持全量 18 款目录模型或自定义 HF `config.json`（覆盖 `a2-64g` / `a2-32g` / `a3-die64g` / `310p-24g` / `950dt-128g`） |
 | `ascend_lint_serve_cmd` | 昇腾仿真 | 静态体检单机或 PD 分离（`command` + `decodeCommand`）`vllm serve` 启动脚本，检测硬错误、静默改写、环境变量分类与生效覆盖并附带源码锚点 |
 | `ascend_reconcile_startup_log` | 昇腾仿真 | 将实机 `vllm-ascend` 启动日志与理论显存预算逐项对账（权重、非 KV 开销、可用 KV、ACLGraph 录图与 `1-u` 预留），自动脱敏凭据并支持 `targetRank` |
-| `ascend_evaluate_workbench` | 昇腾仿真 | 运行与 `/#/tools` 推理工作台同源的完整评估器：支持 `mixed` / `pd` 拓扑，输出逐 rank 显存账本、43 款目录模型的 `ascendSupport()` 四版本官方兼容矩阵（自定义 `config.json` 返回 `null`）与 `deployPackTar` 导出阻塞项 |
+| `ascend_evaluate_workbench` | 昇腾仿真 | 运行与 `/#/tools` 推理工作台同源的完整评估器：支持 `mixed` / `pd` 拓扑，输出逐 rank 显存账本、18 款目录模型的 `ascendSupport()` 四版本官方兼容矩阵（自定义 `config.json` 返回 `null`）与 `deployPackTar` 导出阻塞项 |
 
 **Claude Code（CLI 一键注册或项目级 `.mcp.json`）**：
 
