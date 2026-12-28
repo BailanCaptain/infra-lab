@@ -375,6 +375,42 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
         `InferenceWorkbench Stage 01 static closure must not pull ${forbidden}`,
       ).toBeUndefined();
     }
+
+    // 11. Stage 1 Workshop (/#/journey) cold-start decoupling: never eagerly pulls sim-modelspec,
+    // wiki-snapshot, lazy RPG dialogue/HUD, probes, stageScripts, modals, docks, or 2D cinema films.
+    const journeyChunk = findChunkByPrefix(graph.files, "JourneyPage");
+    const journeyClosure = collectStaticClosure(graph, [journeyChunk]);
+    for (const forbidden of [
+      "sim-modelspec",
+      "wiki-snapshot",
+      "RpgDialogueHud",
+      "npcDialogue",
+      "ProbeHoverCard",
+      "stageScripts",
+      "WorldMapModal",
+      "GuildPavilionDrawer",
+      "Docks",
+      "Film",
+      "cinema",
+      "sky-cinema-1to4",
+      "sky-cinema-5to8",
+    ]) {
+      expect(
+        hasChunkWithPrefix(journeyClosure, forbidden),
+        `JourneyPage cold static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+
+    // 11b. Lazy Journey interaction chunks (RpgDialogueHud / ProbeHoverCard / Docks) must rely on
+    // the lightweight sim-demo-presets leaf and never pull the 800+ KiB sim-modelspec chunk.
+    for (const lazyPrefix of ["RpgDialogueHud", "ProbeHoverCard", "Docks"]) {
+      const lazyChunk = findChunkByPrefix(graph.files, lazyPrefix);
+      const lazyClosure = collectStaticClosure(graph, [lazyChunk]);
+      expect(
+        hasChunkWithPrefix(lazyClosure, "sim-modelspec"),
+        `${lazyPrefix} lazy static closure must not pull sim-modelspec`,
+      ).toBeUndefined();
+    }
   });
 
   it("sanitizeSvgForBuild covers every SVG in wiki/diagrams/ with preserved <text>/<tspan> whitespace and rejects forged placeholders", () => {

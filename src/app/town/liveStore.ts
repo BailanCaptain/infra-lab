@@ -1,3 +1,4 @@
+import { chapterAt } from "../../content/town/course";
 import type { ActId, HeroTelemetry } from "../../sim/town/districts";
 import { walkDistanceMetres } from "../../sim/town/signposts";
 import type { WaypointId } from "../../sim/town/waypoints";
@@ -5,6 +6,7 @@ import { east, type Point, parkLandings, south, type World } from "../../sim/tow
 import type { View } from "../../viz2d/town/camera";
 
 export const MAINLINE_ARRIVAL_METRES = 3.8;
+export type TownClockState = "boot" | "active" | "idle";
 
 export interface DiscreteHeroSnapshot {
   readonly act: ActId;
@@ -80,6 +82,7 @@ export interface TownLiveStore {
   getDiscrete(): DiscreteHeroSnapshot;
   getHeroCellKey(): string;
   getHzText(): string;
+  getClockState(): TownClockState;
   setTelemetry(next: HeroTelemetry, path?: readonly Point[]): void;
   setView(next: View | null): void;
   setFastTravelChapter(chapter: number | null): void;
@@ -103,6 +106,7 @@ export function createTownLiveStore(
   let mainTargetChapter = initialMainTarget;
   let heroCellKey = cellKeyFor(initialTelemetry.x, initialTelemetry.z);
   let hzText = "0.0";
+  let clockState: TownClockState = "boot";
 
   const computeDiscrete = (): DiscreteHeroSnapshot => ({
     act: telemetry.act,
@@ -144,13 +148,14 @@ export function createTownLiveStore(
     getDiscrete: () => discrete,
     getHeroCellKey: () => heroCellKey,
     getHzText: () => hzText,
+    getClockState: () => clockState,
 
     setTelemetry(next, path) {
       telemetry = next;
       if (path !== undefined) {
         heroPath = path.length === 0 && heroPath.length === 0 ? heroPath : path;
       }
-      if (next.walking && fastTravelChapter !== null) {
+      if (fastTravelChapter !== null && (next.walking || chapterAt(fastTravelChapter).act !== next.act)) {
         fastTravelChapter = null;
       }
       emit(telemetryListeners);
@@ -192,8 +197,11 @@ export function createTownLiveStore(
 
     setHz(hz) {
       const next = hz.toFixed(1);
-      if (next === hzText) return;
+      const nextClockState: TownClockState =
+        hz > 0.05 ? "active" : clockState === "active" ? "idle" : clockState;
+      if (next === hzText && nextClockState === clockState) return;
       hzText = next;
+      clockState = nextClockState;
       emit(hzListeners);
     },
 

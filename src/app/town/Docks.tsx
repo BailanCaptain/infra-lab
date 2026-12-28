@@ -16,7 +16,7 @@ import { signs, siteOf } from "../../content/town/catalogue";
 import { actAt, actCenterpieceChapter, acts, atTime, chapterAt, contrast } from "../../content/town/course";
 import { actNames, courtName } from "../../content/town/courts";
 import { experiment, lessonNames, lessons } from "../../content/town/lessons";
-import { stationForChapter } from "../../content/town/npcCatalog";
+import { anchorForChapter } from "../../content/town/npcAnchors";
 import { inspectReading } from "../../content/town/probes";
 import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import {
@@ -27,7 +27,7 @@ import {
 } from "../../sim/town/progression";
 import { LessonPanel } from "./LessonPanel";
 import { Article, Citations, IndexButton, Library, sourceFor, Transfer } from "./Library";
-import { type Guided, studies, type TourState } from "./tour";
+import { activeChapterFor, type Guided, studies, type TourState } from "./tour";
 
 export function WikiLink({ id, label }: { id: string; label: string }) {
   return (
@@ -53,7 +53,7 @@ function Contents({ tour, s }: Guided) {
           : `前往主线 #${String(unlockedCh).padStart(2, "0")} ${courtName(unlockedCh)}`}
         <ChevronRight size={14} />
       </button>
-      {s.seen.length > 0 && s.mode !== "main" && (
+      {s.seen.length > 0 && s.mode !== "main" && isChapterUnlocked(progression, s.chapter) && (
         <button type="button" className="town-link" onClick={tour.resume}>
           继续第 {s.chapter} 章　{courtName(s.chapter)}
           <ChevronRight size={14} />
@@ -101,7 +101,7 @@ function Contents({ tour, s }: Guided) {
                           if (stop.num === actCenterpieceChapter(a.act)) {
                             tour.playAct(a.act, { play: false });
                           } else {
-                            tour.openNpc(stationForChapter(stop.num).id, stop.num);
+                            tour.openNpc(anchorForChapter(stop.num).id, stop.num);
                           }
                         }}
                       >
@@ -245,8 +245,9 @@ function Evidence({ s, tour }: Guided) {
   );
 }
 function MainDetails({ s }: { s: TourState }) {
-  const stop = chapterAt(s.trial?.origin.chapter ?? s.chapter),
-    a = actAt(stop.act);
+  const stopNum = activeChapterFor(s);
+  const stop = chapterAt(stopNum);
+  const a = actAt(s.trial?.origin.act ?? stop.act);
   const phase = s.trial?.origin.phase ?? atTime(s.main.time, a.steps.length).phase;
   const step = a.steps[phase]!;
   const test = s.trial ? contrast(s.trial.test) : null;

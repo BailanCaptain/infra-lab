@@ -159,7 +159,7 @@ function Trace({ sample: exp, phase, p }: { sample: Sample; phase: number; p: nu
       const s = exp.sample;
       const time = phase === 1 ? Math.round(p * WINDOW_MS) : 500;
       const c = concurrencyAt(s.rows, time);
-      const request = s.rows[2]!;
+      const request = s.rows[2] ?? s.rows[0];
       return (
         <>
           <h3>
@@ -189,9 +189,13 @@ function Trace({ sample: exp, phase, p }: { sample: Sample; phase: number; p: nu
               ))}
             </tbody>
           </table>
-          <p>单位 ms。青绿达标，琥珀超时，灰色跨窗。请求 C 的逐词间隔为 {request.gaps.join("、")}。</p>
+          <p>
+            单位 ms。青绿达标，琥珀超时，灰色跨窗。
+            {request ? `请求 ${request.id} 的逐词间隔为 ${request.gaps.join("、")}。` : ""}
+          </p>
           <code>
-            P50 {s.p50 ?? "—"}　P95 {s.p95 ?? "—"}　TPOT(C) {value(request.tpot)} ms
+            P50 {s.p50 ?? "—"}　P95 {s.p95 ?? "—"}
+            {request ? `　TPOT(${request.id}) ${value(request.tpot)} ms` : ""}
           </code>
         </>
       );

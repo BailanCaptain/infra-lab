@@ -18,7 +18,7 @@ import { ensurePageEvidence, getPageEvidence, getReaderState, subscribeReader } 
 import type { EvidenceEntry } from "../../content/wiki/evidence-schema";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { Probe } from "../../viz2d/town/probe";
-import type { Guided, TourState } from "./tour";
+import { activeChapterFor, type Guided, type TourState } from "./tour";
 
 const kinds = Object.keys(signs) as Sign[];
 const destination = (id: string) => `?node=${encodeURIComponent(id)}`;
@@ -213,7 +213,7 @@ export function Article({ s, tour, compact = false }: Guided & { compact?: boole
 
 export function Transfer({ s }: { s: TourState }) {
   const lesson = s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
-  const site = s.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : s.chapter);
+  const site = s.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : activeChapterFor(s));
   const url = workshopLink(site, lesson);
   const p = new URLSearchParams(url.split("?")[1]);
   return (

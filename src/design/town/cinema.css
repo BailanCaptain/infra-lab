@@ -14,31 +14,6 @@
   color: var(--color-canvas);
   background: var(--color-ink-muted);
 }
-.town-levels button {
-  align-items: start;
-  border-top: 1px solid var(--color-line);
-  border-radius: 0;
-  padding: 16px 4px;
-  gap: 14px;
-}
-.town-levels button :is(span:first-child, svg) {
-  color: var(--color-ink-muted);
-  flex: none;
-  margin-top: 4px;
-}
-.town-levels span + span {
-  display: grid;
-  gap: 6px;
-  font: inherit;
-  flex: 1;
-}
-.town-levels span + span small {
-  margin: 0;
-  font-size: 13px;
-}
-.town-levels b {
-  font-size: 14px;
-}
 
 /* Integrated Workshop Theater Frame: floats naturally in the live WebGL valley park
    with generous breathing margin around it (never squashes the 3D scene). */
@@ -62,29 +37,26 @@
 .town[data-dock="left"] .town-film-wrap {
   padding-left: calc(var(--left, 340px) + 24px);
 }
+@media (max-width: 1280px) {
+  .town[data-dock="right"] .town-film-wrap,
+  .town[data-dock="left"] .town-film-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
 
 .town-film {
   pointer-events: auto;
-  width: min(920px, calc(100vw - 88px));
-  max-width: 920px;
+  width: min(960px, calc(100vw - 48px));
+  max-width: 960px;
   border-radius: 14px;
   overflow: hidden;
-  background: #faf6eb;
-  color: #173531;
-  border: 2px solid #b88a52;
+  background: var(--journal-cinema-bg);
+  color: var(--journal-cinema-ink);
+  border: 2px solid var(--journal-cinema-border);
   box-shadow:
-    0 22px 54px rgba(34, 26, 14, 0.28),
-    0 4px 14px rgba(34, 26, 14, 0.14),
-    inset 0 0 0 1px rgba(255, 250, 232, 0.78);
-}
-.town[data-theme="basalt"] .town-film {
-  background: #101b29;
-  color: #edf2ec;
-  border-color: #8f6e40;
-  box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.56),
-    0 4px 14px rgba(0, 0, 0, 0.32),
-    inset 0 0 0 1px rgba(255, 224, 152, 0.16);
+    var(--journal-shadow),
+    inset 0 0 0 1px var(--journal-highlight);
 }
 
 .town-film-head {
@@ -92,14 +64,9 @@
   align-items: center;
   gap: 10px;
   padding: 9px 14px;
-  background: linear-gradient(180deg, #f3ebd7 0%, #ede2c9 100%);
-  border-bottom: 1px solid rgba(138, 104, 58, 0.34);
-  color: #534632;
-}
-.town[data-theme="basalt"] .town-film-head {
-  background: linear-gradient(180deg, #1b2b3d 0%, #152333 100%);
-  border-bottom-color: rgba(212, 174, 106, 0.24);
-  color: #b7c6d2;
+  background: linear-gradient(180deg, var(--journal-cinema-head-top) 0%, var(--journal-cinema-head-bot) 100%);
+  border-bottom: 1px solid var(--journal-cinema-line);
+  color: var(--journal-cinema-muted);
 }
 .town-film-tag {
   white-space: nowrap;
@@ -107,13 +74,13 @@
   font-weight: 600;
   padding: 3px 9px;
   border-radius: 6px;
-  background: rgba(184, 138, 82, 0.16);
+  background: var(--journal-brass-soft);
   color: inherit;
 }
 .town-film select {
-  color: #173531;
-  background: #fffdf5;
-  border: 1px solid rgba(138, 104, 58, 0.42);
+  color: var(--journal-cinema-ink);
+  background: var(--journal-paper-card);
+  border: 1px solid var(--journal-cinema-line);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -121,27 +88,18 @@
   border-radius: 7px;
   cursor: pointer;
 }
-.town[data-theme="basalt"] .town-film select {
-  color: #eef3ed;
-  background: #101b29;
-  border-color: rgba(212, 174, 106, 0.36);
-}
 .town-film h2 {
   flex: 1;
   margin: 0;
-  color: #173531;
+  color: var(--journal-cinema-ink);
   font-size: 15px;
   line-height: 1.45;
   font-weight: 700;
   padding-left: 12px;
-  border-left: 1px solid rgba(138, 104, 58, 0.28);
+  border-left: 1px solid var(--journal-cinema-line);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.town[data-theme="basalt"] .town-film h2 {
-  color: #f4f6f0;
-  border-left-color: rgba(212, 174, 106, 0.24);
 }
 .town-film button {
   cursor: pointer;
@@ -179,12 +137,12 @@
 }
 .town-playlist {
   padding-right: 10px;
-  border-right: 1px solid rgba(138, 104, 58, 0.28);
+  border-right: 1px solid var(--journal-cinema-line);
   gap: 8px;
 }
 .town-playlist input {
   margin: 0;
-  accent-color: #9e5b1e;
+  accent-color: var(--journal-cinema-range);
 }
 .town-shots {
   border: none;
@@ -195,38 +153,29 @@
 }
 .town-film
   button:not(:disabled):not([aria-current="step"]):not([aria-pressed="true"]):is(:hover, :focus-visible) {
-  background: rgba(184, 138, 82, 0.2);
+  background: var(--journal-brass-soft);
 }
 .town-film button[aria-current="step"],
 .town-film button[aria-pressed="true"] {
-  background: #173531;
-  color: #faf8ec;
-  border-color: #173531;
-}
-.town[data-theme="basalt"] .town-film button[aria-current="step"],
-.town[data-theme="basalt"] .town-film button[aria-pressed="true"] {
-  background: #e5b769;
-  color: #101b29;
-  border-color: #e5b769;
+  background: var(--journal-cinema-accent);
+  color: var(--journal-cinema-accent-ink);
+  border-color: var(--journal-cinema-accent);
 }
 .town-film-close {
-  border-color: rgba(138, 104, 58, 0.34) !important;
+  border-color: var(--journal-cinema-line) !important;
 }
 
 .town-projector {
   position: relative;
   padding: 8px 12px 4px;
-  background: #faf8ec;
-}
-.town[data-theme="basalt"] .town-projector {
-  background: #101b29;
+  background: var(--journal-cinema-canvas);
 }
 .town-projector canvas {
   display: block;
   margin: 0 auto;
   width: 100%;
   height: auto;
-  aspect-ratio: 860 / 236;
+  aspect-ratio: 860 / 248;
 }
 .town-projector > span {
   position: absolute;
@@ -242,24 +191,17 @@
   display: grid;
   gap: 7px;
   padding: 8px 14px 10px;
-  background: linear-gradient(180deg, #f5eedb 0%, #ede3cc 100%);
-  border-top: 1px solid rgba(138, 104, 58, 0.3);
-}
-.town[data-theme="basalt"] .town-film-foot {
-  background: linear-gradient(180deg, #162434 0%, #111d2b 100%);
-  border-top-color: rgba(212, 174, 106, 0.22);
+  background: linear-gradient(180deg, var(--journal-cinema-foot-top) 0%, var(--journal-cinema-foot-bot) 100%);
+  border-top: 1px solid var(--journal-cinema-line);
 }
 .town-film-subtitle {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: #314742;
+  color: var(--journal-cinema-subtitle);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.town[data-theme="basalt"] .town-film-subtitle {
-  color: #cbd7df;
 }
 .town-film-controls {
   display: flex;
@@ -267,37 +209,27 @@
   gap: 8px;
 }
 .town-film-play {
-  background: #173531 !important;
-  color: #faf8ec !important;
+  background: var(--journal-cinema-accent) !important;
+  color: var(--journal-cinema-accent-ink) !important;
   min-width: 34px !important;
   height: 30px !important;
-}
-.town[data-theme="basalt"] .town-film-play {
-  background: #e5b769 !important;
-  color: #101b29 !important;
 }
 .town-film-controls input[type="range"] {
   flex: 1;
   min-width: 120px;
-  accent-color: #b46a22;
+  accent-color: var(--journal-cinema-range);
   cursor: pointer;
-}
-.town[data-theme="basalt"] .town-film-controls input[type="range"] {
-  accent-color: #e5b769;
 }
 .town-film-time {
   font: 600 12px var(--font-mono);
   white-space: nowrap;
-  color: #56635a;
-}
-.town[data-theme="basalt"] .town-film-time {
-  color: #9bb1c0;
+  color: var(--journal-cinema-time);
 }
 .town-film-pill {
   font-family: var(--font-sans) !important;
   font-size: 12px !important;
   padding: 0 10px !important;
-  border-color: rgba(138, 104, 58, 0.34) !important;
+  border-color: var(--journal-cinema-line) !important;
 }
 
 .town-duel-transport {
@@ -311,20 +243,12 @@
   gap: 7px;
   padding: 10px 16px;
   border-radius: 14px;
-  background: #faf6eb;
-  color: #173531;
-  border: 2px solid #b88a52;
+  background: var(--journal-cinema-bg);
+  color: var(--journal-cinema-ink);
+  border: 2px solid var(--journal-cinema-border);
   box-shadow:
-    0 18px 42px rgba(34, 26, 14, 0.26),
-    inset 0 0 0 1px rgba(255, 250, 232, 0.78);
-}
-.town[data-theme="basalt"] .town-duel-transport {
-  background: #101b29;
-  color: #edf2ec;
-  border-color: #8f6e40;
-  box-shadow:
-    0 20px 46px rgba(0, 0, 0, 0.54),
-    inset 0 0 0 1px rgba(255, 224, 152, 0.16);
+    var(--journal-shadow),
+    inset 0 0 0 1px var(--journal-highlight);
 }
 .town-duel-transport button {
   cursor: pointer;
@@ -333,7 +257,7 @@
   justify-content: center;
   gap: 5px;
   background: none;
-  border: 1px solid rgba(138, 104, 58, 0.34);
+  border: 1px solid var(--journal-cinema-line);
   color: inherit;
   height: 28px;
   padding: 0 10px;
@@ -341,12 +265,12 @@
   border-radius: 7px;
 }
 .town-duel-transport button:is(:hover, :focus-visible) {
-  background: rgba(184, 138, 82, 0.2);
+  background: var(--journal-brass-soft);
 }
 
 @media (max-width: 1600px) {
   .town-film {
-    width: min(920px, calc(100vw - 56px));
+    width: min(940px, calc(100vw - 40px));
   }
 }
 
@@ -448,7 +372,7 @@
   justify-content: center;
   gap: 5px;
   background: none;
-  border: 1px solid rgba(138, 104, 58, 0.34);
+  border: 1px solid var(--journal-cinema-line);
   color: inherit;
   height: 28px;
   padding: 0 9px;
@@ -461,15 +385,9 @@
 }
 .town-stage-transport .town-stage-beat-btn[aria-current="step"],
 .town-stage-transport button[aria-pressed="true"] {
-  background: #173531;
-  color: #faf8ec;
-  border-color: #173531;
-}
-.town[data-theme="basalt"] .town-stage-transport .town-stage-beat-btn[aria-current="step"],
-.town[data-theme="basalt"] .town-stage-transport button[aria-pressed="true"] {
-  background: #e5b769;
-  color: #101b29;
-  border-color: #e5b769;
+  background: var(--journal-cinema-accent);
+  color: var(--journal-cinema-accent-ink);
+  border-color: var(--journal-cinema-accent);
 }
 .town-stage-continuous {
   flex: none;
@@ -482,5 +400,5 @@
 }
 .town-stage-continuous input {
   margin: 0;
-  accent-color: #9e5b1e;
+  accent-color: var(--journal-cinema-range);
 }

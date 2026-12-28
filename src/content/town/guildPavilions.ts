@@ -46,7 +46,7 @@ export const GUILD_PAVILION_LORE: Record<GuildPavilionId, GuildPavilionLore> = {
   G2: {
     id: "G2",
     act: 2,
-    title: "镜湖星盘藏书亭",
+    title: "镜台观星藏书亭",
     districtName: actNames[1]!,
     keeperTitle: "司天光学行会",
     motto: "镜池穹顶之下汇集注意力变体、MLA、线性注意力与专家路由卷宗。",
@@ -62,10 +62,10 @@ export const GUILD_PAVILION_LORE: Record<GuildPavilionId, GuildPavilionLore> = {
   G4: {
     id: "G4",
     act: 4,
-    title: "上埠樱畔藏书亭",
+    title: "上埠双钟藏书亭",
     districtName: actNames[3]!,
     keeperTitle: "漕运流式行会",
-    motto: "早樱钟渡收纳预填充、投机解码、KV 量化与并发流式响应船谱。",
+    motto: "双钟水闸旁收纳预填充、投机解码、KV 量化与并发流式响应船谱。",
   },
   G5: {
     id: "G5",
@@ -78,15 +78,15 @@ export const GUILD_PAVILION_LORE: Record<GuildPavilionId, GuildPavilionLore> = {
   G6: {
     id: "G6",
     act: 6,
-    title: "东坡铜坊藏书亭",
+    title: "西湾铜坊藏书亭",
     districtName: actNames[5]!,
     keeperTitle: "达芬奇百炼铜坊",
-    motto: "赤铜水轮下归档昇腾 NPU 架构、算子流水、量化轧制与内核调优铜阀。",
+    motto: "西湾赤铜水轮下归档昇腾 NPU 架构、算子流水、量化轧制与内核调优铜阀。",
   },
   G7: {
     id: "G7",
     act: 7,
-    title: "环洲四岛藏书亭",
+    title: "环洲摆渡藏书亭",
     districtName: actNames[6]!,
     keeperTitle: "群岛摆渡海图阁",
     motto: "四岛连桥汇集集合通信、TP/PP/DP/EP 并行、EPLB 均衡与 PD 分离阀谱。",

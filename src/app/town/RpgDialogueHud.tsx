@@ -1,11 +1,23 @@
 import { ArrowUpRight, BookOpen, Check, Library, Microscope, Play, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link } from "react-router";
 import { siteAt } from "../../content/town/catalogue";
 import { actNames } from "../../content/town/courts";
+import { guildSlotForPage } from "../../content/town/guildPavilions";
 import { workshopLink } from "../../content/town/handoff";
 import { type Lesson, lessons } from "../../content/town/lessons";
-import { type NpcStationDef, toNpcVisualAnchor } from "../../content/town/npcCatalog";
+import { type NpcStationDef, toNpcVisualAnchor } from "../../content/town/npcAnchors";
+import { stationById } from "../../content/town/npcDialogue";
+import { getReaderState, subscribeReader } from "../../content/wiki";
+import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { ActId } from "../../sim/town/districts";
 import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { type GuildPavilionId, pavilionForAct } from "../../sim/town/pavilions";
@@ -26,7 +38,8 @@ import type { Tour } from "./tour";
 import "../../design/town-rpg.css";
 
 export interface RpgDialogueHudProps {
-  readonly station: NpcStationDef | null;
+  readonly station?: NpcStationDef | null;
+  readonly stationId?: string | null;
   readonly session?: RpgSessionState | null;
   readonly tour?: Tour;
   readonly enclaveCenter?: { readonly x: number; readonly z: number };
@@ -97,7 +110,8 @@ function computeAnchoredPlacement(
 }
 
 export function RpgDialogueHud({
-  station,
+  station: stationProp,
+  stationId,
   session: controlledSession,
   tour,
   enclaveCenter,
@@ -108,7 +122,16 @@ export function RpgDialogueHud({
   onCompleteChapters,
   onClose,
 }: RpgDialogueHudProps) {
+  const station = useMemo(
+    () => stationProp ?? (stationId ? (stationById(stationId) ?? null) : null),
+    [stationProp, stationId],
+  );
+  const { pages } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+  const pageTitleById = useMemo(() => new Map(pages.map((p) => [p.id, pageDisplayTitle(p)])), [pages]);
   const cardRef = useRef<HTMLElement>(null);
+  const cardHeightRef = useRef<number | undefined>(undefined);
+  const lastViewRef = useRef<View | null>(null);
+  const lastAnchorPosRef = useRef<string>("");
   const completedNotifiedRef = useRef<string | null>(null);
   const [internalSession, setInternalSession] = useState<RpgSessionState | null>(() =>
     station ? createRpgSession(station.id, station.mechanic) : null,
@@ -137,27 +160,31 @@ export function RpgDialogueHud({
     [activeSession, station],
   );
 
-  const dispatch = (input: RpgInput) => {
-    if (!station || !activeSession) return;
-    if (controlledSession && tour) {
-      const next = tour.stepRpg(input);
-      if (next) {
-        onInput?.(input, next);
-        if (next.solved && station.spineChapters.length > 0 && completedNotifiedRef.current !== station.id) {
-          completedNotifiedRef.current = station.id;
-          onCompleteChapters?.(station.spineChapters);
+  const dispatch = useCallback(
+    (input: RpgInput) => {
+      if (!station || !activeSession) return;
+      if (controlledSession && tour) {
+        const next = tour.stepRpg(input);
+        if (next) {
+          onInput?.(input, next);
         }
+        return;
       }
-      return;
-    }
-    const next = stepRpgStation(station.mechanic, activeSession, input);
-    setInternalSession(next.state);
-    onInput?.(input, next);
-    if (next.solved && station.spineChapters.length > 0 && completedNotifiedRef.current !== station.id) {
-      completedNotifiedRef.current = station.id;
-      onCompleteChapters?.(station.spineChapters);
-    }
-  };
+      const next = stepRpgStation(station.mechanic, activeSession, input);
+      setInternalSession(next.state);
+      onInput?.(input, next);
+      if (next.solved && station.spineChapters.length > 0 && completedNotifiedRef.current !== station.id) {
+        completedNotifiedRef.current = station.id;
+        onCompleteChapters?.(station.spineChapters);
+      }
+    },
+    [activeSession, controlledSession, onCompleteChapters, onInput, station, tour],
+  );
+
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!station || !activeSession) return;
@@ -171,7 +198,7 @@ export function RpgDialogueHud({
       if (e.code === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       const digit = /^Digit([1-9])$/.exec(e.code);
@@ -180,7 +207,7 @@ export function RpgDialogueHud({
         e.stopPropagation();
         const idx = Number(digit[1]) - 1;
         if (idx < count) {
-          dispatch({ type: "select", index: idx });
+          dispatchRef.current({ type: "select", index: idx });
         }
         return;
       }
@@ -199,30 +226,57 @@ export function RpgDialogueHud({
       if (e.code === "ArrowLeft") {
         e.preventDefault();
         e.stopPropagation();
-        dispatch({ type: "step", delta: -1 });
+        dispatchRef.current({ type: "step", delta: -1 });
       } else if (e.code === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
-        dispatch({ type: "step", delta: 1 });
+        dispatchRef.current({ type: "step", delta: 1 });
+      } else if (e.code === "KeyE") {
+        if (e.repeat) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        if (e.target instanceof HTMLButtonElement && e.target.classList.contains("town-rpg-opt")) {
+          const optIdx = Number(e.target.dataset.optIndex);
+          if (Number.isInteger(optIdx) && optIdx >= 0 && optIdx < count) {
+            e.preventDefault();
+            e.stopPropagation();
+            dispatchRef.current({ type: "select", index: optIdx });
+          }
+          return;
+        }
+        const isUnrelatedControl =
+          e.target instanceof HTMLAnchorElement || e.target instanceof HTMLButtonElement;
+        if (!isUnrelatedControl) {
+          e.preventDefault();
+          e.stopPropagation();
+          dispatchRef.current({ type: "confirm" });
+        }
       } else if (
-        (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") &&
+        (e.code === "Space" || e.code === "Enter") &&
         !(e.target instanceof HTMLAnchorElement || e.target instanceof HTMLButtonElement)
       ) {
         e.preventDefault();
         e.stopPropagation();
-        dispatch({ type: "confirm" });
+        dispatchRef.current({ type: "confirm" });
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  });
+  }, [station, activeSession]);
 
   useLayoutEffect(() => {
     if (!station || !tour) return;
-    const place = (v: View) => {
+    lastAnchorPosRef.current = "";
+    const applyPlacement = (v: View) => {
+      lastViewRef.current = v;
       const el = cardRef.current;
       if (!el) return;
-      const pos = computeAnchoredPlacement(station, v, el.offsetHeight || undefined, enclaveCenter);
+      const pos = computeAnchoredPlacement(station, v, cardHeightRef.current, enclaveCenter);
+      const nextKey = pos ? `${pos.x},${pos.y}` : "none";
+      if (nextKey === lastAnchorPosRef.current) return;
+      lastAnchorPosRef.current = nextKey;
       if (!pos) {
         delete el.dataset.anchored;
         el.style.removeProperty("--rpg-x");
@@ -233,7 +287,25 @@ export function RpgDialogueHud({
       el.style.setProperty("--rpg-x", `${pos.x}px`);
       el.style.setProperty("--rpg-y", `${pos.y}px`);
     };
-    return tour.attach(place);
+    const el = cardRef.current;
+    const ro =
+      el && typeof ResizeObserver === "function"
+        ? new ResizeObserver((entries) => {
+            const box = entries[0];
+            if (!box) return;
+            const nextH = Math.round(box.borderBoxSize?.[0]?.blockSize ?? box.contentRect.height);
+            if (nextH > 0 && nextH !== cardHeightRef.current) {
+              cardHeightRef.current = nextH;
+              if (lastViewRef.current) applyPlacement(lastViewRef.current);
+            }
+          })
+        : null;
+    if (el && ro) ro.observe(el);
+    const detach = tour.attach(applyPlacement);
+    return () => {
+      ro?.disconnect();
+      detach();
+    };
   }, [enclaveCenter, station, tour]);
 
   if (!station || !activeSession || !evalResult) return null;
@@ -300,6 +372,7 @@ export function RpgDialogueHud({
                 key={opt.id}
                 type="button"
                 className="town-rpg-opt"
+                data-opt-index={idx}
                 data-testid={`rpg-option-${idx + 1}`}
                 data-tone={selected ? evalResult.tone : undefined}
                 aria-pressed={selected}
@@ -330,24 +403,27 @@ export function RpgDialogueHud({
 
       {station.relatedWikiIds.length > 0 && (
         <nav className="town-rpg-related" aria-label="关联延伸馆藏">
-          {station.relatedWikiIds.slice(0, 3).map((wikiId) =>
-            onOpenPavilion ? (
+          {station.relatedWikiIds.map((wikiId) => {
+            const targetPavilionId = guildSlotForPage(wikiId)?.pavilionId ?? pavilionId;
+            const label = pageTitleById.get(wikiId) ?? wikiId;
+            return onOpenPavilion ? (
               <button
                 key={wikiId}
                 type="button"
                 className="town-rpg-chip"
-                onClick={() => onOpenPavilion(pavilionId, wikiId)}
+                title={label}
+                onClick={() => onOpenPavilion(targetPavilionId, wikiId)}
               >
                 <Library size={11} />
-                {wikiId}
+                {label}
               </button>
             ) : (
-              <Link key={wikiId} className="town-rpg-chip" to={`/wiki/${wikiId}`}>
+              <Link key={wikiId} className="town-rpg-chip" to={`/wiki/${wikiId}`} title={label}>
                 <Library size={11} />
-                {wikiId}
+                {label}
               </Link>
-            ),
-          )}
+            );
+          })}
         </nav>
       )}
 
@@ -389,7 +465,11 @@ export function RpgDialogueHud({
           </a>
         )}
         {onOpenPavilion && (
-          <button type="button" className="town-rpg-btn" onClick={() => onOpenPavilion(pavilionId)}>
+          <button
+            type="button"
+            className="town-rpg-btn"
+            onClick={() => onOpenPavilion(guildSlotForPage(station.primaryWikiId)?.pavilionId ?? pavilionId)}
+          >
             藏书亭
           </button>
         )}

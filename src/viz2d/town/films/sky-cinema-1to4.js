@@ -1,4 +1,4 @@
-import { beginStage, fontCn, fontMono, instrument } from "./cinema-art.js";
+import { beginStage, fmtMinus, fontCn, fontMono, instrument } from "./cinema-art.js";
 import {
   candidates as ACT3_CANDS,
   logits as ACT3_TEMP_LOGITS,
@@ -967,7 +967,11 @@ export function registerSkyCinema1To4(PJ) {
           ctx.fillStyle = P.ink;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText((val >= 0 ? "+" : "") + val.toFixed(1), curX + curW * 0.5, curY + curH * 0.5 + 0.5);
+          ctx.fillText(
+            fmtMinus((val >= 0 ? "+" : "") + val.toFixed(1)),
+            curX + curW * 0.5,
+            curY + curH * 0.5 + 0.5,
+          );
         }
         ctx.restore();
       }
@@ -1011,76 +1015,77 @@ export function registerSkyCinema1To4(PJ) {
     const funnelU = easeInOutCubic(subP(u, 0.64, 0.96));
 
     // 1. Left Card: Input Activation X [S × d_in]
-    instrument(ctx, 12, 12, 210, 190, P, {
+    instrument(ctx, 12, 12, 232, 190, P, {
       header: "输入激活 X",
-      headerRight: "[S × d_in]",
+      headerRight: "[S×d_in]",
       headerRightMono: true,
       accent: P.kv,
     });
 
-    const xLeft = 48;
+    const xLeft = 52;
     const xTop = 64;
-    const xCell = 24;
-    const xGap = 3;
-    const xW = 6 * xCell + 5 * xGap;
-    const xH = 3 * xCell + 2 * xGap;
-    drawMatrixBrackets(ctx, xLeft - 5, xTop - 5, xW + 10, xH + 10, P.kv, 1.8);
+    const xCellW = 29;
+    const xCellH = 24;
+    const xGap = 2;
+    const xW = 6 * xCellW + 5 * xGap;
+    const xH = 3 * xCellH + 2 * xGap;
+    drawMatrixBrackets(ctx, xLeft - 4, xTop - 5, xW + 8, xH + 10, P.kv, 1.8);
 
     for (let r = 0; r < 3; r++) {
       const isAct = r === activeR;
-      const ry = xTop + r * (xCell + xGap);
+      const ry = xTop + r * (xCellH + xGap);
       if (isAct) {
-        roundRectPath(ctx, xLeft - 3, ry - 2, xW + 6, xCell + 4, 4);
+        roundRectPath(ctx, xLeft - 2, ry - 2, xW + 4, xCellH + 4, 4);
         ctx.fillStyle = rgba(P.kv, 0.16);
         ctx.fill();
         ctx.strokeStyle = P.kv;
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
-      ctx.font = fontCn(10.5, isAct ? 800 : 600);
+      ctx.font = fontCn(12, isAct ? 800 : 600);
       ctx.fillStyle = isAct ? P.kvInk : P.muted;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      ctx.fillText(rowNames[r], xLeft - 9, ry + xCell * 0.5 + 0.5);
+      ctx.fillText(rowNames[r], xLeft - 7, ry + xCellH * 0.5 + 0.5);
 
       for (let k = 0; k < 6; k++) {
-        const cx = xLeft + k * (xCell + xGap);
+        const cx = xLeft + k * (xCellW + xGap);
         const val = ACT1_X[r][k];
-        roundRectPath(ctx, cx, ry, xCell, xCell, 3);
+        roundRectPath(ctx, cx, ry, xCellW, xCellH, 3);
         ctx.fillStyle = rgba(P.kv, (0.14 + Math.abs(val) * 0.4) * (isAct ? 1.2 : 0.55));
         ctx.fill();
         ctx.strokeStyle = isAct ? P.kv : P.line;
         ctx.lineWidth = isAct ? 1.1 : 0.7;
         ctx.stroke();
 
-        ctx.font = fontMono(8, 700);
+        ctx.font = fontMono(12, 700);
         ctx.fillStyle = isAct ? P.ink : P.muted;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(val.toFixed(1), cx + xCell * 0.5, ry + xCell * 0.5 + 0.5);
+        ctx.fillText(fmtMinus(val.toFixed(1)), cx + xCellW * 0.5, ry + xCellH * 0.5 + 0.5);
       }
     }
 
-    drawPill(ctx, 117, 180, `行 X[${activeR},:] 对齐权重列`, P, {
+    drawPill(ctx, 128, 180, `行 X[${activeR},:] 对齐权重列`, P, {
       mono: true,
-      size: 9.5,
-      h: 20,
+      size: 12,
+      h: 22,
       fill: P.kvSoft,
       stroke: rgba(P.kv, 0.6),
       color: P.kvInk,
     });
 
     // 2. Center Card: Weight Matrix W [d_in × d_out]
-    instrument(ctx, 304, 12, 174, 190, P, {
-      header: "权重矩阵 W",
-      headerRight: "[d_in × d_out]",
+    instrument(ctx, 294, 12, 198, 190, P, {
+      header: "权重 W",
+      headerRight: "[d_in×d_out]",
       headerRightMono: true,
       accent: P.weight,
     });
 
-    const wLeft = 330;
+    const wLeft = 326;
     const wTop = 44;
-    const wCellW = 28;
+    const wCellW = 32;
     const wCellH = 21;
     const wGap = 3;
     const wW = 4 * wCellW + 3 * wGap;
@@ -1108,52 +1113,52 @@ export function registerSkyCinema1To4(PJ) {
         ctx.lineWidth = isCol ? 1.2 : 0.7;
         ctx.stroke();
 
-        ctx.font = fontMono(8.2, 700);
+        ctx.font = fontMono(12, 700);
         ctx.fillStyle = isCol ? P.ink : P.muted;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(wv.toFixed(1), wx + wCellW * 0.5, wy + wCellH * 0.5 + 0.5);
+        ctx.fillText(fmtMinus(wv.toFixed(1)), wx + wCellW * 0.5, wy + wCellH * 0.5 + 0.5);
       }
     }
 
     // 3. Flying + 90° Clockwise Rotating Row Vector from X -> Flush Left of W Active Column
     const startCenterX = xLeft + xW * 0.5;
-    const startCenterY = xTop + activeR * (xCell + xGap) + xCell * 0.5;
+    const startCenterY = xTop + activeR * (xCellH + xGap) + xCellH * 0.5;
     // Rotate X in the empty slot between the two instruments. The four
     // weight columns remain legible throughout all six dot products.
-    const snapCenterX = 264;
+    const snapCenterX = 268;
     const snapCenterY = wTop + wH * 0.5;
     const flyCenterX = lerp(startCenterX, snapCenterX, rotU);
     const flyCenterY = lerp(startCenterY, snapCenterY, Math.min(rotU * 2, 1));
     const angle = rotU * (Math.PI * 0.5);
-    const cellPitch = lerp(xCell + xGap, wCellH + wGap, rotU);
+    const cellPitch = lerp(xCellW + xGap, wCellH + wGap, rotU);
     const flyAlpha = subP(u, 0, 0.08) * (1 - subP(u, 0.88, 1.0));
     ctx.save();
     ctx.strokeStyle = P.lineStrong;
     ctx.lineWidth = 1;
-    roundRectPath(ctx, snapCenterX - 17, wTop - 6, 34, wH + 12, 2);
+    roundRectPath(ctx, snapCenterX - 15, wTop - 6, 30, wH + 12, 2);
     ctx.fillStyle = P.sunken;
     ctx.fill();
     ctx.stroke();
     for (let contact = 0; contact < 6; contact++) {
       const pinY = wTop + contact * (wCellH + wGap) + wCellH * 0.5;
       ctx.fillStyle = P.lineStrong;
-      ctx.fillRect(snapCenterX - 14, pinY - 1, 28, 2);
+      ctx.fillRect(snapCenterX - 12, pinY - 1, 24, 2);
       ctx.strokeStyle = P.lineStrong;
       ctx.beginPath();
-      ctx.moveTo(snapCenterX + 17, pinY);
-      ctx.lineTo(303, pinY);
+      ctx.moveTo(snapCenterX + 15, pinY);
+      ctx.lineTo(293, pinY);
       ctx.stroke();
       if (hitU > 0 && hitU < 1) {
         ctx.fillStyle = P.kv;
-        ctx.fillRect(snapCenterX + 17 + 18 * hitU, pinY - 1.5, 4, 3);
+        ctx.fillRect(snapCenterX + 15 + 10 * hitU, pinY - 1.5, 4, 3);
       }
     }
-    ctx.font = fontMono(11, 800);
+    ctx.font = fontMono(12, 800);
     ctx.fillStyle = P.kvInk;
     ctx.textBaseline = "middle";
     ctx.textAlign = "center";
-    ctx.fillText("×", 292, 115);
+    ctx.fillText("×", 287, 115);
     ctx.restore();
 
     ctx.save();
@@ -1183,7 +1188,7 @@ export function registerSkyCinema1To4(PJ) {
       ctx.fillStyle = P.onSignal;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(fv.toFixed(1), 0, 0.5);
+      ctx.fillText(fmtMinus(fv.toFixed(1)), 0, 0.5);
       ctx.restore();
     }
     ctx.restore();
@@ -1309,7 +1314,11 @@ export function registerSkyCinema1To4(PJ) {
           ctx.fillStyle = isCurr ? P.accent : P.ink;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText((yv >= 0 ? "+" : "") + yv.toFixed(2), ycx + yCellW * 0.5, yry + yCellH * 0.5 + 0.5);
+          ctx.fillText(
+            fmtMinus((yv >= 0 ? "+" : "") + yv.toFixed(2)),
+            ycx + yCellW * 0.5,
+            yry + yCellH * 0.5 + 0.5,
+          );
         }
       }
     }
@@ -1330,14 +1339,21 @@ export function registerSkyCinema1To4(PJ) {
     }
 
     const liveVal = ACT1_Y[activeR][activeC];
-    drawPill(ctx, 723, 180, `Y[${activeR},${activeC}] = ${liveVal >= 0 ? "+" : ""}${liveVal.toFixed(2)}`, P, {
-      mono: true,
-      size: 10.5,
-      h: 21,
-      fill: P.tokenSoft,
-      stroke: P.token,
-      color: P.tokenInk,
-    });
+    drawPill(
+      ctx,
+      723,
+      180,
+      fmtMinus(`Y[${activeR},${activeC}] = ${liveVal >= 0 ? "+" : ""}${liveVal.toFixed(2)}`),
+      P,
+      {
+        mono: true,
+        size: 10.5,
+        h: 21,
+        fill: P.tokenSoft,
+        stroke: P.token,
+        color: P.tokenInk,
+      },
+    );
 
     // Bottom full-width tensor shape transformation bar
     drawPill(ctx, 430, 218, "张量形状变换：X [S × d_in] × W [d_in × d_out] → Y [S × d_out]", P, {
@@ -1551,7 +1567,7 @@ export function registerSkyCinema1To4(PJ) {
     ctx.fillText("当前 Query Q₄ (m=4 ·「猫」)", emitterX - 66, emitterY - 9);
     ctx.font = fontMono(10, 700);
     ctx.fillStyle = P.accent;
-    ctx.fillText("R(mθ)·q · R(nθ)·k = f(q, k, m-n)", emitterX - 66, emitterY + 11);
+    ctx.fillText("R(mθ)·q · R(nθ)·k = f(q, k, m − n)", emitterX - 66, emitterY + 11);
 
     // 4. Right Side: Q·Kᵀ Dot-Product Score & RoPE Invariance Card
     instrument(ctx, 648, 12, 200, 212, P, {
@@ -2184,7 +2200,7 @@ export function registerSkyCinema1To4(PJ) {
     }
 
     if (sliceU > 0.35) {
-      drawPill(ctx, 128, 86, "前 S-1 行跳过词表投影", P, {
+      drawPill(ctx, 128, 86, "前 S − 1 行跳过词表投影", P, {
         size: 9,
         h: 18,
         padX: 8,
@@ -2251,7 +2267,7 @@ export function registerSkyCinema1To4(PJ) {
       color: P.onSignal,
     });
 
-    drawPill(ctx, 128, 206, "省去前 S-1 行的冗余大词表投影计算", P, {
+    drawPill(ctx, 128, 206, "省去前 S − 1 行的冗余大词表投影计算", P, {
       size: 9.2,
       h: 19,
       padX: 8,

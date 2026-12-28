@@ -18,8 +18,8 @@ import {
 } from "./atlasMap";
 import { sites } from "./catalogue";
 
-describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正交 UV 锚点与 202 篇藏书亭检索)", () => {
-  it("bundles 1600x900 live 3D world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 202/202 wiki sites", () => {
+describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正交 UV 锚点与 203 篇藏书亭检索)", () => {
+  it("bundles 1600x900 live 3D world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 203/203 wiki sites", () => {
     const mapUrl = worldMapAssetUrl();
     expect(mapUrl).toBeTruthy();
     expect(mapUrl.includes("world-map-v2") || mapUrl.startsWith("data:image/webp")).toBe(true);
@@ -33,7 +33,7 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
 
     const totalGuildSites = GUILD_PAVILION_PINS.reduce((acc, g) => acc + g.counts.total, 0);
     expect(totalGuildSites).toBe(sites.length);
-    expect(totalGuildSites).toBeGreaterThanOrEqual(202);
+    expect(totalGuildSites).toBe(203);
 
     // 1:1 live 3D `3 · 2 · 3` Sequential S-Ribbon geography:
     // Top Row (W -> E): Act 1 -> Act 2 -> Act 3
@@ -129,7 +129,7 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
     }
   });
 
-  it("provides localized signpost arm labels and searches courts, piers, and 202 wiki nodes", () => {
+  it("provides localized signpost arm labels and searches courts, piers, and 203 wiki nodes", () => {
     const s1Arms = signpostArmsWithLabels("S1");
     expect(s1Arms).toHaveLength(3);
     expect(s1Arms[0]?.arrow).toBe("↙");
@@ -142,9 +142,13 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
     expect(paramHits.length).toBeGreaterThan(0);
 
     const paddedHashHits = searchAtlasNodes("#01", "all", pages);
-    expect(paddedHashHits.some((h) => h.chapter === 1)).toBe(true);
+    expect(paddedHashHits[0]?.chapter).toBe(1);
     const paddedPlainHits = searchAtlasNodes("01", "all", pages);
-    expect(paddedPlainHits.some((h) => h.chapter === 1)).toBe(true);
+    expect(paddedPlainHits[0]?.chapter).toBe(1);
+    // Exact numeric chapter queries must rank #08 / #29 / #32 strictly first
+    expect(searchAtlasNodes("8", "all", pages)[0]?.chapter).toBe(8);
+    expect(searchAtlasNodes("29", "all", pages)[0]?.chapter).toBe(29);
+    expect(searchAtlasNodes("32", "all", pages)[0]?.chapter).toBe(32);
 
     const wikiHits = searchAtlasNodes("mooncake-connector", "guilds", pages);
     expect(wikiHits.length).toBeGreaterThan(0);

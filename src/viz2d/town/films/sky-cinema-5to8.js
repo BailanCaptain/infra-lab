@@ -1588,7 +1588,7 @@ export function registerSkyCinema5To8(PJ) {
     const isPing = beatCycle < 1;
     const beatU = isPing ? beatCycle : beatCycle - 1;
 
-    // 上半区：L0A/L0B Ping-Pong 双缓冲三轨并行引擎 (y: 12..118)
+    // 上半区：L1 Ping-Pong 双缓冲三轨并行引擎 (y: 12..118)
     // 1) HBM -> MTE2 预取轨 (x: 14..186)
     instrument(ctx, 14, 12, 172, 104, pal, { r: 8, stroke: pal.comm, lw: 1.5 });
     drawText(ctx, "HBM → MTE2 预取轨", 100, 27, { size: 10, weight: 800, color: pal.comm, align: "center" });
@@ -1614,7 +1614,7 @@ export function registerSkyCinema5To8(PJ) {
     ctx.restore();
     drawText(ctx, "持续预取下一块 Tile", 100, 96, { size: 9, weight: 700, color: pal.comm, align: "center" });
 
-    // 2) L0A / L0B Ping-Pong 双缓冲 (x: 202..454)
+    // 2) L1 Ping-Pong 双缓冲 (x: 202..454)
     instrument(ctx, 202, 12, 252, 104, pal, { r: 8, stroke: pal.kv, lw: 1.35 });
     drawText(ctx, "L1 · Ping-Pong 双缓冲", 328, 25, {
       mono: true,
@@ -1632,23 +1632,23 @@ export function registerSkyCinema5To8(PJ) {
         lw: 1.4,
         r: 5,
       });
-      drawText(ctx, name, 222, y + 12, { mono: true, size: 9, weight: 800, color: pal.ink });
-      drawPill(ctx, isWrite ? `MTE2 写入 ${tileLbl}` : `MTE1 读出 ${tileLbl}`, 436, y + 12, {
+      drawText(ctx, name, 222, y + 12, { mono: true, size: 12, weight: 800, color: pal.ink });
+      drawPill(ctx, isWrite ? `写 ${tileLbl}` : `读 ${tileLbl}`, 436, y + 12, {
         align: "right",
         mono: true,
-        size: 8,
-        h: 14,
-        px: 5,
+        size: 12,
+        h: 17,
+        px: 6,
         fill: rgba(col, dark ? 0.3 : 0.16),
         stroke: col,
         color: col,
       });
       const barP = isWrite ? beatU : 1 - beatU;
-      drawBox(ctx, 222, y + 22, 212, 7, { fill: rgba(pal.sunken, 0.7), stroke: pal.line, r: 2.5 });
-      drawBox(ctx, 222, y + 22, Math.max(8, 212 * barP), 7, { fill: col, r: 2.5 });
+      drawBox(ctx, 222, y + 24, 212, 6, { fill: rgba(pal.sunken, 0.7), stroke: pal.line, r: 2.5 });
+      drawBox(ctx, 222, y + 24, Math.max(8, 212 * barP), 6, { fill: col, r: 2.5 });
     };
-    drawBank(36, "Buffer Ping (A)", isPing, "Tile N+1");
-    drawBank(76, "Buffer Pong (B)", !isPing, isPing ? "Tile N" : "Tile N+2");
+    drawBank(36, "Ping (A)", isPing, "Tile N+1");
+    drawBank(76, "Pong (B)", !isPing, isPing ? "Tile N" : "Tile N+2");
 
     // 交替写入与读取连线
     const writeY = isPing ? 53 : 93;
@@ -1707,7 +1707,7 @@ export function registerSkyCinema5To8(PJ) {
     }
     ctx.stroke();
     ctx.restore();
-    drawText(ctx, isPing ? "处理 Tile N-1" : "处理 Tile N", 755, 99, {
+    drawText(ctx, isPing ? "处理 Tile N − 1" : "处理 Tile N", 755, 99, {
       mono: true,
       size: 8.5,
       weight: 800,
@@ -1787,37 +1787,39 @@ export function registerSkyCinema5To8(PJ) {
     });
     const { baseOps, quantOps, baseUs, quantUs, matmulSpeedup, segmentSpeedup } = operatorTiming;
     function timeBar(label, y, duration, gemm) {
-      drawText(ctx, label, 552, y, { mono: true, size: 8.5, weight: 700, color: pal.ink });
-      const unit = 192 / baseUs;
+      drawText(ctx, label, 552, y, { mono: true, size: 12, weight: 700, color: pal.ink });
+      const barX = 594;
+      const unit = 182 / baseUs;
       const gemmWidth = gemm * unit;
       const other = duration - gemm;
-      drawBox(ctx, 590, y - 8, gemmWidth, 15, {
+      drawBox(ctx, barX, y - 9, gemmWidth, 18, {
         fill: rgba(pal.weight, dark ? 0.55 : 0.35),
         stroke: pal.weight,
         r: 2,
       });
-      drawText(ctx, `GEMM ${gemm.toFixed(2)}`, 590 + gemmWidth / 2, y, {
+      drawText(ctx, `GEMM ${gemm.toFixed(1)}`, barX + gemmWidth / 2, y + 0.5, {
         mono: true,
-        size: 8,
+        size: 12,
         weight: 800,
         color: pal.ink,
         align: "center",
       });
-      drawBox(ctx, 591 + gemmWidth, y - 8, other * unit - 1, 15, {
+      const otherW = other * unit - 1;
+      drawBox(ctx, barX + 1 + gemmWidth, y - 9, otherW, 18, {
         fill: rgba(pal.token, dark ? 0.35 : 0.22),
         stroke: pal.token,
         r: 2,
       });
-      drawText(ctx, other.toFixed(2), 590 + gemmWidth + (other * unit) / 2, y, {
+      drawText(ctx, other.toFixed(1), barX + 1 + gemmWidth + otherW / 2, y + 0.5, {
         mono: true,
-        size: 8,
+        size: 12,
         weight: 700,
         color: pal.ink,
         align: "center",
       });
-      drawText(ctx, duration.toFixed(2), 832, y, {
+      drawText(ctx, duration.toFixed(2), 836, y + 0.5, {
         mono: true,
-        size: 9,
+        size: 12,
         weight: 800,
         color: pal.ink,
         align: "right",
@@ -1869,7 +1871,7 @@ export function registerSkyCinema5To8(PJ) {
       label: "负载复测",
       caption: "固定两秒窗口，完成五条，首词在 500 毫秒内的只有四条。达标吞吐为每秒两条。",
       subtitle:
-        "启动检查之后，再独立回放楼下压测台的默认教学样本。A 到 F 都在窗内发出，E 的首词用时 540 毫秒，F 在窗外完成。计窗内完成的请求，吞吐 2.5 请求/秒，达标吞吐 2 请求/秒。样本用于说明统计口径，实际验收还需固定负载，预热并延长观测。",
+        "启动检查之后，再独立回放配套「流式压测」专题实验的默认教学样本。A 到 F 都在窗内发出，E 的首词用时 540 毫秒，F 在窗外完成。计窗内完成的请求，吞吐 2.5 请求/秒，达标吞吐 2 请求/秒。样本用于说明统计口径，实际验收还需固定负载，预热并延长观测。",
       draw: verification,
     },
   ]);

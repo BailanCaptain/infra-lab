@@ -15,6 +15,7 @@ import type { RegistryEntry } from "../wiki/schema";
 import { catalogue, matches, type Site, sites } from "./catalogue";
 import { actAt, chapterAt } from "./course";
 import { actNames, courtName } from "./courts";
+import { GUILD_PAVILION_LORE } from "./guildPavilions";
 import worldMapUrl from "./world-map-v2.webp";
 
 export const WORLD_MAP_WIDTH = 1600;
@@ -200,7 +201,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(1),
     pierId: "W1",
     guildId: "G1",
-    guildName: "北林字坊藏书亭",
+    guildName: GUILD_PAVILION_LORE.G1.title,
     guildUv: guildUvFor(1),
     chapters: [1, 2, 3, 4],
   },
@@ -216,7 +217,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(2),
     pierId: "W2",
     guildId: "G2",
-    guildName: "镜台观星藏书亭",
+    guildName: GUILD_PAVILION_LORE.G2.title,
     guildUv: guildUvFor(2),
     chapters: [5, 6, 7, 8, 9, 10],
   },
@@ -232,7 +233,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(3),
     pierId: "W3",
     guildId: "G3",
-    guildName: "翠竹水琴藏书亭",
+    guildName: GUILD_PAVILION_LORE.G3.title,
     guildUv: guildUvFor(3),
     chapters: [11, 12],
   },
@@ -248,7 +249,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(4),
     pierId: "W4",
     guildId: "G4",
-    guildName: "上埠双钟藏书亭",
+    guildName: GUILD_PAVILION_LORE.G4.title,
     guildUv: guildUvFor(4),
     chapters: [13, 14, 15, 16],
   },
@@ -264,7 +265,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(5),
     pierId: "W5",
     guildId: "G5",
-    guildName: "西岸中枢藏书亭",
+    guildName: GUILD_PAVILION_LORE.G5.title,
     guildUv: guildUvFor(5),
     chapters: [17, 18, 19, 20, 21, 22],
   },
@@ -280,7 +281,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(6),
     pierId: "W6",
     guildId: "G6",
-    guildName: "西湾铜坊藏书亭",
+    guildName: GUILD_PAVILION_LORE.G6.title,
     guildUv: guildUvFor(6),
     chapters: [23, 24, 25, 26, 27, 28, 29],
   },
@@ -296,7 +297,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(7),
     pierId: "W7",
     guildId: "G7",
-    guildName: "环洲摆渡藏书亭",
+    guildName: GUILD_PAVILION_LORE.G7.title,
     guildUv: guildUvFor(7),
     chapters: [30, 31, 32, 33, 34, 35],
   },
@@ -312,7 +313,7 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     polygonUv: enclavePolygonUvFor(8),
     pierId: "W8",
     guildId: "G8",
-    guildName: "南湾船坞藏书亭",
+    guildName: GUILD_PAVILION_LORE.G8.title,
     guildUv: guildUvFor(8),
     chapters: [36, 37, 38, 39, 40],
   },
@@ -525,12 +526,15 @@ export function searchAtlasNodes(
   if (filter === "all" || filter === "courts") {
     const numericMatch = q.match(/^#?0*(\d{1,2})$/);
     const exactChapter = numericMatch ? Number(numericMatch[1]) : null;
+    const exactCourtHits: AtlasSearchHit[] = [];
+    const fuzzyCourtHits: AtlasSearchHit[] = [];
     for (const c of COURTYARD_PINS) {
       const pad = String(c.chapter).padStart(2, "0");
       const tokens =
         `${pad} #${pad} ${c.chapter} #${c.chapter} 第${c.chapter}章 第${pad}章 ${c.pageId} ${c.courtTitle} ${c.chapterTitle} ${c.oneLineInsight} ${DISTRICT_ATLAS[c.act - 1]!.shortName} ${actNames[c.act - 1]}`.toLowerCase();
-      if (!q || (exactChapter !== null && c.chapter === exactChapter) || matches(q, tokens)) {
-        hits.push({
+      const isExact = exactChapter !== null && c.chapter === exactChapter;
+      if (!q || isExact || matches(q, tokens)) {
+        const hit: AtlasSearchHit = {
           id: `court-${c.chapter}`,
           kind: "court",
           act: c.act,
@@ -547,9 +551,12 @@ export function searchAtlasNodes(
             label: `#${c.chapter} ${c.courtTitle}`,
             point: c.worldPoint,
           },
-        });
+        };
+        if (isExact) exactCourtHits.push(hit);
+        else fuzzyCourtHits.push(hit);
       }
     }
+    hits.push(...exactCourtHits, ...fuzzyCourtHits);
   }
 
   if (filter === "all" || filter === "piers") {

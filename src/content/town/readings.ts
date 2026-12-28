@@ -209,8 +209,8 @@ function ab(s: Study) {
       ];
     case "dispatch":
       return [
-        row("请求", "X", b ? ["A"] : ["A", "B"]),
-        row("路由", "P", b ? ["A → E₀", "A → E₁"] : ["A → R0", "B → R1"]),
+        row("请求", "X", b ? ["x"] : ["A", "B"]),
+        row("路由", "P", b ? ["x → E₁", "x → E₃"] : ["A → R0", "B → R1"]),
         row("结果", "Y", b ? ["Σ wᵢEᵢ"] : ["Y₀", "Y₁"]),
       ];
     case "pd":
@@ -405,7 +405,7 @@ export function readings(s: Study): Row[] {
         ];
       if (i === 4)
         return [
-          row("专家", "W", ["E₀", "E₁"]),
+          row("专家", "W", ["E₁", "E₃"]),
           row("Pᵣ", "P", ["4 × .75", "8 × .25"]),
           row("合回", "Y", [5]),
         ];

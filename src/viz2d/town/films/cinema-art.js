@@ -87,13 +87,21 @@ export const night = {
   isDark: true,
 };
 
-export const fontCn = (size = 11, weight = 600) =>
+export const fontCn = (size = 12, weight = 600) =>
   weight +
   " " +
-  Math.max(8.6, size) +
+  Math.max(12, size) +
   'px "Noto Sans SC","Microsoft YaHei UI","PingFang SC","Microsoft YaHei",sans-serif';
-export const fontMono = (size = 10.5, weight = 600) =>
-  `${weight} ${Math.max(8.6, size)}px "JetBrains Mono","Cascadia Mono",Consolas,monospace`;
+export const fontMono = (size = 12, weight = 600) =>
+  `${weight} ${Math.max(12, size)}px "JetBrains Mono","Cascadia Mono",Consolas,monospace`;
+
+/**
+ * Format negative numbers with true mathematical minus U+2212 (`−`),
+ * preserving bracketed code indexing (`hidden_states[-1]`) and CLI flags (`--flag`).
+ */
+export function fmtMinus(value) {
+  return String(value).replace(/(^|[=\s(,])-(?=\d)/g, "$1\u2212");
+}
 
 let grid;
 export function beginStage(ctx, box, theme, palette) {
@@ -208,11 +216,11 @@ export function instrument(ctx, x, y, w, h, p, opts = {}) {
   }
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.font = fontCn(opts.headerSize || 11, 700);
+  ctx.font = fontCn(opts.headerSize || 12, 700);
   ctx.fillStyle = opts.headerColor || p.ink;
   ctx.fillText(opts.header, tx, y + hh * 0.5 + 0.5);
   if (opts.headerRight) {
-    ctx.font = opts.headerRightMono ? fontMono(10, 600) : fontCn(10, 600);
+    ctx.font = opts.headerRightMono ? fontMono(12, 600) : fontCn(12, 600);
     ctx.fillStyle = opts.headerRightColor || p.muted;
     ctx.textAlign = "right";
     ctx.fillText(opts.headerRight, x + w - 9, y + hh * 0.5 + 0.5);

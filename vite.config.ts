@@ -235,8 +235,13 @@ export default defineConfig({
               priority: 30,
             },
             {
+              name: "sim-demo-presets",
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/]demoPresets\.ts$/,
+              priority: 30,
+            },
+            {
               name: "sim-modelspec",
-              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?!(?:extractStructuralHfConfig|customConfigResolution)\.ts$)/,
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?!(?:extractStructuralHfConfig|customConfigResolution|demoPresets)\.ts$)/,
               priority: 26,
             },
             {

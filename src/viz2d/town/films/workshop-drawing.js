@@ -1,4 +1,4 @@
-import { beginStage, fontCn, fontMono, housing } from "./cinema-art.js";
+import { beginStage, fmtMinus, fontCn, fontMono, housing } from "./cinema-art.js";
 export const ramp = (p, from = 0, to = 1) => Math.min(1, Math.max(0, (p - from) / (to - from)));
 export const mix = (a, b, u) => a + (b - a) * u;
 export function ease(p, a, b) {
@@ -21,13 +21,13 @@ export class Drawing {
       ctx.restore();
     }
   }
-  text(value, x, y, size = 11, color = this.P.ink, align = "center", weight = 600, mono = false) {
+  text(value, x, y, size = 12, color = this.P.ink, align = "center", weight = 600, mono = false) {
     const c = this.c;
     c.font = mono ? fontMono(size, weight) : fontCn(size, weight);
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
-    c.fillText(value, x, y);
+    c.fillText(fmtMinus(value), x, y);
   }
   num(value, x, y, size = 12, color = this.P.ink, align = "center") {
     this.text(value, x, y, size, color, align, 700, true);
@@ -99,14 +99,14 @@ export class Drawing {
     );
   }
   head(x, w, label, value = "", color = this.P.tokenInk) {
-    this.text(label, x, 20, 11.8, this.P.ink, "left", 680);
+    this.text(label, x, 20, 12.2, this.P.ink, "left", 680);
     if (value !== "") this.num(value, x + w, 20, 12.4, color, "right");
   }
   body(x, y, w, h, fill) {
     housing(this.c, this.P, x, y, w, h, { fill, depth: Math.min(8, h * 0.108) });
   }
   label(value, x, y = 191, color = this.P.muted) {
-    this.text(value, x, y, 10.3, color, "center", 550);
+    this.text(value, x, y, 12, color, "center", 550);
   }
   // A continuously advancing strip of punched stock. Only two narrow
   // regions are clipped, so moving the tape never clips a ticket in flight.

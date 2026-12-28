@@ -1,3 +1,4 @@
+import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { chapterAt } from "./course";
 
 const names = [
@@ -42,19 +43,7 @@ const names = [
   "压测航标",
   "首错灯塔",
 ];
-export const actNames = [
-  "北林字坊",
-  "镜湖分水",
-  "浅滩水琴",
-  "上埠舟行",
-  "西岸六院",
-  "东岭铜坊",
-  "环洲渡口",
-  "南湾灯塔",
-];
+export const actNames: readonly string[] = ACT_ENCLAVES.map((e) => e.name);
 export function courtName(n: number) {
   return names[n - 1] ?? chapterAt(n).title;
-}
-export function stationTitle(n: number) {
-  return `${n} ${courtName(n)}`;
 }

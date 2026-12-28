@@ -8,7 +8,7 @@
 |---|---|---|
 | `/` · `/#/home` | `src/app/pages/HomePage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
 | `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `203` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、因果关系图谱、页内 2D/3D 交互场景、页边注、`WikiPanel` 证据/问答侧栏与一键源码勘误入口 |
-| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊（桌面端 `>= 1024px`）。八幕 40 章对应 31 步露天推演，含并排实验、四门专题和四个跨院挑战。全部 203 篇知识页均有实体位置 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊（桌面端 `>= 1024px`）。`3·2·3` 八幕聚落 40 章对应一幕一零切镜主动画 + 可选 2D 矢量画卷、并排对照、四门专题与 38 位原位像素 RPG 匠人互动；全部 203 篇知识页收纳于 8 座行会藏书亭 |
 | `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/workbench/InferenceWorkbench.tsx` | **统一两幕推理工作台（Inference Workbench）**：围绕选定模型、权重、软硬件与负载聚合「01 物理部署 · 02 运行与性能」两幕；含跨舞台因果高亮、`Qwen3-VL` ViT + EC-Cache 开关、`T4` 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` → `ModelCatalogExplorer.tsx` | 独立模型结构目录（`?catalog=1`）与 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`） |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部 Cube/FixPipe 与 UB/Vector 数据流） |
@@ -17,14 +17,13 @@
 
 ### 1.1 溪谷推理工坊
 
-正式入口 `/#/journey` 和仅开发可见的 `/#/dev/water-town` 挂载同一组件。用 `?chapter=18` 或 `?chapter=paged-attention` 定位主线，用 `?node=paged-attention` 打开实物读数和正文入口。另有 `?index`、`?act=5`、`?lesson=network`、`?game=4`。工坊内的站内搜索直接定位，其他页面可用 Shift + Enter 跳到同一位置。正文提供返回对应节点的链接。
+正式入口 `/#/journey` 和仅开发可见的 `/#/dev/water-town` 挂载同一组件。用 `?chapter=18` 或 `?chapter=paged-attention` 定位主线，用 `?node=paged-attention` 打开实物读数或藏书亭正文入口。另有 `?index`、`?act=5&step=2`、`?lesson=network`、`?map=1`、`?free=1`，以及保留历史兼容的 `?game=1..4`（直达 `#19/#20/#21/#35` 对应原位像素 RPG 匠人站）。工坊内的站内搜索直接定位，其他页面可用 Shift + Enter 跳到同一位置，正文提供返回对应节点的链接。
 
-- `src/sim/town/` 定义地形、通行网格、教学样本和仿真回放。应用层 `simulation.worker.ts` 调用调度与 PD 拉取引擎。消息携带协议版本和单调递增的请求号，只接收对应当前参数的结果。共享前缀按物理页计费。
-- `src/viz2d/town/` 从同一份状态构建正交三维场景和 L3 俯视图。`atlas.ts` 单遍缓存像素化瓦片供反照率与浮雕复用；`webgl.ts` 保持 `L0` 独显全规格（`2048²` 阴影、12-tap SSAO、16-tap 景深、`HalfFloat` HDR）并为 `L1/L2` 核显按档缩放阴影与景深；`stage.ts` 与 `mount.ts` 将瞬态 WebGL 槽位回收（`evict()`）与真实上下文丢失（`fallback(true)`）解耦，在用户再次交互或切回前台时自动恢复原档位 WebGL。
-- `src/content/town/` 把 40 个主院、116 台铭牌（`M1`–`M116`）、45 根参数阀和 2 座档案屏映射到全部 203 篇知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `src/content/wiki/toolDeeplinks.ts` 的工作台解析器校验。
-- `src/app/town/` 通过外部高频状态槽 `liveStore.ts`（`useSyncExternalStore` + 命令式 DOM 句柄更新）将每帧漫游/镜头/渡轮位置与根组件 React 状态解耦；HUD 去重后由顶栏 `SiteNav` 统一承担 `/#/journey` 昼夜切换，保留右下镜组与左下展开无截断的动态导览卡（临近主线站显示 `开启本站`，远离显示 `前往下一站`）。原工坊只保存到访幕号，首次进入时与 `infra-lab:visited-acts:v5` 合并至 `infra-lab:water-town:v1`。
-- `/#/journey?act=1&film=1&play=1` 从第一幕播放原版动画。打开动画时 `Film.tsx` 才加载 `viz2d/town/cinema.ts`，从原工坊复用两组 `sky-cinema` 矢量绘制器、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本。切换主题和关闭画面时释放绘制回调及尺寸监听。生产构建不导入旧工坊入口，也不复制旧工坊的公共素材。
-- 原课程和对照模块继续供一致性测试直接读取。场内控件与侧栏共用仿真回执，事件跳转使用回执中的时刻。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
+- `src/sim/town/` 定义 `3·2·3` 八幕聚落（`enclaves.ts`）、地形与通行网格（`world.ts`、`navigation.ts`）、渡轮航线（`waypoints.ts`）、38 位匠人微机关状态机（`rpgStation.ts`）、柴犬陪伴步态（`shibaCompanion.ts`）、顺序解锁状态（`progression.ts`）与教学样本（`samples.ts`、`demonstration.ts`）。早期独立的 4 关 Web Worker 仿真（`simulation.worker.ts`）与 `F` 键 `288×162` 追踪小窗已退役并收编为原位像素 RPG 互动。
+- `src/viz2d/town/` 从同一份状态构建正交三维场景和按需懒加载的 L3 俯视图。`atlas.ts` 单遍缓存像素化瓦片供反照率与浮雕复用；`webgl.ts` 保持 `L0` 独显全规格（`2048²` 阴影、12-tap SSAO、16-tap 景深、`HalfFloat` HDR）并为 `L1/L2` 核显按档缩放阴影与景深；`stage.ts` 与 `mount.ts` 将瞬态 WebGL 槽位回收（`evict()`）与真实上下文丢失（`fallback(true)`）解耦，在用户再次交互或切回前台时自动恢复原档位 WebGL。
+- `src/content/town/` 把 40 个主院、116 篇延伸专题（`M1`–`M116`）、45 枚铜轮参数阀和 2 座实测档案屏映射到全部 203 篇知识页并归档至 8 座分区行会藏书亭（`guildPavilions.ts`）。冷启动仅加载轻量的 `npcAnchors.ts`，完整 38 位匠人对话/微机关数据（`npcDialogue.ts`）与 `RpgDialogueHud.tsx` 按互动或真休眠预取按需载入；工作台移交（`handoff.ts`）通过零依赖叶模块 `src/sim/modelspec/demoPresets.ts` 解耦 `sim-modelspec` 大块。
+- `src/app/town/` 通过外部高频状态槽 `liveStore.ts`（`useSyncExternalStore` + GPU `translate3d` 命令式 DOM 句柄 + `boot/active/idle` 时钟态）将每帧漫游/镜头/渡轮位置与根组件 React 状态解耦，零强制回流（`ResizeObserver` 缓存卡片高度）；HUD 去重后由顶栏 `SiteNav` 统一承担 `/#/journey` 昼夜切换，保留右下镜组与左下展开无截断的动态导览卡（临近主线站显示 `开启本站`，远离显示 `前往下一站`）。进度持久化使用 `infra-lab:water-town:v2`（首次进入合并旧 `infra-lab:visited-acts:v5` 到访幕号，深链退出与重载时将出生章安全钳制在已解锁幕内）。
+- `/#/journey?act=1&film=1&play=1` 从第一幕展开同步 2D 矢量画卷。仅在展开画卷或对照图解时 `Film.tsx` 才懒加载 `viz2d/town/cinema.ts`，再按幕按需拆分加载 `sky-cinema-1to4.js` / `sky-cinema-5to8.js`、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本，所有字形强制 `>= 12 CSS px` 并统一数学负号 `−`。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
 
 ## 2. 技术栈与严格单向依赖边界
 

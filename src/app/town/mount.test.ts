@@ -253,13 +253,15 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     stage.dispose();
   });
 
-  it("skips acquireCanvasSlot completely when initial GPU tier is L3", () => {
+  it("skips acquireCanvasSlot completely when initial GPU tier is L3", async () => {
     fuseMocks.tier = "L3";
     const host = createStubHost();
     const stage = openTown(host, {} as ArtSource, () => {});
     expect(poolMocks.acquireCanvasSlot).not.toHaveBeenCalled();
     expect(backendMocks.webglCount).toBe(0);
-    expect(backendMocks.cpuCount).toBe(1);
+    await vi.waitFor(() => {
+      expect(backendMocks.cpuCount).toBe(1);
+    });
     stage.dispose();
   });
 
@@ -282,7 +284,7 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     stage.dispose();
   });
 
-  it("evicts cleanly during pending webglcontextlost so restored cannot bypass onAcquireSlot", () => {
+  it("evicts cleanly during pending webglcontextlost so restored cannot bypass onAcquireSlot", async () => {
     const host = createStubHost();
     const stage = openTown(host, {} as ArtSource, () => {});
     const slotArg = poolMocks.acquireCanvasSlot.mock.calls[0]![0] as { evict: () => void };
@@ -291,7 +293,9 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     // 1st real context loss -> gl cleared, temporary CPU shown, tier still L0, slot still held.
     firstCanvas.dispatchEvent(new Event("webglcontextlost"));
     expect(fuseMocks.losses).toBe(1);
-    expect(backendMocks.cpuCount).toBe(1);
+    await vi.waitFor(() => {
+      expect(backendMocks.cpuCount).toBe(1);
+    });
 
     // Pool evicts Town before webglcontextrestored arrives.
     slotArg.evict();
@@ -309,7 +313,7 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     stage.dispose();
   });
 
-  it("unfreezes frameClock when WebGL remount fails and falls back to permanent L3 CPU", () => {
+  it("unfreezes frameClock when WebGL remount fails and falls back to permanent L3 CPU", async () => {
     const host = createStubHost();
     const statuses: TownStatus[] = [];
     const stage = openTown(host, {} as ArtSource, (s) => statuses.push(s));
@@ -322,12 +326,18 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     backendMocks.allowWebglContext = false;
     expect(stage.restore()).toBe(false);
     expect(statuses.at(-1)?.tier).toBe("L3");
-    expect(backendMocks.cpuCount).toBe(1);
+    await vi.waitFor(() => {
+      expect(backendMocks.cpuCount).toBe(1);
+    });
     expect(poolMocks.releaseCanvasSlot).toHaveBeenCalledTimes(1);
-    expect(rafQueue.length).toBeGreaterThan(0);
+    await vi.waitFor(() => {
+      expect(rafQueue.length).toBeGreaterThan(0);
+    });
 
-    const frame = rafQueue.pop()!;
-    frame(16.7);
+    while (rafQueue.length > 0) {
+      const frame = rafQueue.pop()!;
+      frame(16.7);
+    }
     expect(backendMocks.cpuDraws).toBeGreaterThanOrEqual(1);
 
     stage.dispose();

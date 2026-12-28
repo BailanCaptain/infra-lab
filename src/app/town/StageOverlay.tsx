@@ -1,17 +1,25 @@
-import { BookOpen, Check, Lock, MessageSquare, Pause, Play, RotateCcw, X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
-import { signs, siteOf } from "../../content/town/catalogue";
+import {
+  BookOpen,
+  Check,
+  Film as FilmIcon,
+  Lock,
+  MessageSquare,
+  Pause,
+  Play,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { lazy, Suspense, useLayoutEffect, useRef } from "react";
 import { actCenterpieceChapter, acts, contrast, trialsAt } from "../../content/town/course";
 import { courtName } from "../../content/town/courts";
+import { GUILD_PAVILION_LORE } from "../../content/town/guildPavilions";
 import {
-  NPC_STATIONS,
-  type NpcStationDef,
+  anchorById,
+  NPC_ANCHORS,
+  type NpcAnchorMeta,
   resolveNpcWorldCoord,
-  stationById,
   toNpcVisualAnchor,
-} from "../../content/town/npcCatalog";
-import { inspectReading } from "../../content/town/probes";
-import { pageDisplayTitle } from "../../content/wiki/param-display";
+} from "../../content/town/npcAnchors";
 import type { ActId } from "../../sim/town/districts";
 import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { plotAt } from "../../sim/town/park";
@@ -22,8 +30,9 @@ import { type Distance, type View, zooms } from "../../viz2d/town/camera";
 import { npcScreenAnchor } from "../../viz2d/town/npcStations";
 import { guidePoint, towers } from "../../viz2d/town/probe";
 import { pavilionProjectedCenter, pavilionScreenAnchor } from "../../viz2d/town/villageProps";
-import { Citations, sourceFor } from "./Library";
+import { TownLazyBoundary } from "./TownLazyBoundary";
 import {
+  canToggleFilm,
   clockOf,
   duration,
   hasFilm,
@@ -34,6 +43,10 @@ import {
   type TourState,
   targetPoint,
 } from "./tour";
+
+const LazyProbeHoverCard = lazy(() =>
+  import("./ProbeHoverCard").then((m) => ({ default: m.ProbeHoverCard })),
+);
 
 export interface StageOverlayProps {
   readonly tour: Tour;
@@ -51,17 +64,17 @@ export interface StageOverlayProps {
 }
 
 const ACT_CN = ["第一幕", "第二幕", "第三幕", "第四幕", "第五幕", "第六幕", "第七幕", "第八幕"] as const;
-const NPC_PROXIMITY_METRES = 3.0;
+export const NPC_INTERACT_RADIUS_M = 2.8;
 
 export const BOOKHOUSE_BADGE_TITLES: Record<GuildPavilionId, string> = {
-  G1: "北林原木活字书阁",
-  G2: "镜湖琉璃星盘书房",
-  G3: "浅滩翠竹茶香书斋",
-  G4: "上埠双钟书船亭",
-  G5: "西岸暖砖钟楼书屋",
-  G6: "西湾铜轮齿轮档案馆",
-  G7: "环洲廊桥古籍阁",
-  G8: "南湾灯塔观星书塔",
+  G1: GUILD_PAVILION_LORE.G1.title,
+  G2: GUILD_PAVILION_LORE.G2.title,
+  G3: GUILD_PAVILION_LORE.G3.title,
+  G4: GUILD_PAVILION_LORE.G4.title,
+  G5: GUILD_PAVILION_LORE.G5.title,
+  G6: GUILD_PAVILION_LORE.G6.title,
+  G7: GUILD_PAVILION_LORE.G7.title,
+  G8: GUILD_PAVILION_LORE.G8.title,
 };
 
 interface ScreenRect {
@@ -163,15 +176,15 @@ const OVERVIEW_DISTRICT_ANCHORS: readonly {
 export function resolvePromptNpc(
   hoveredNpcId: string | null | undefined,
   heroPos: { readonly x: number; readonly z: number } | null | undefined,
-): NpcStationDef | null {
+): NpcAnchorMeta | null {
   if (hoveredNpcId) {
-    const hovered = stationById(hoveredNpcId);
+    const hovered = anchorById(hoveredNpcId);
     if (hovered) return hovered;
   }
   if (!heroPos) return null;
-  let best: NpcStationDef | null = null;
-  let bestDist = NPC_PROXIMITY_METRES;
-  for (const st of NPC_STATIONS) {
+  let best: NpcAnchorMeta | null = null;
+  let bestDist = NPC_INTERACT_RADIUS_M;
+  for (const st of NPC_ANCHORS) {
     const coord = resolveNpcWorldCoord(st);
     const d = Math.hypot(coord.x - heroPos.x, coord.z - heroPos.z);
     if (d <= bestDist) {
@@ -182,7 +195,16 @@ export function resolvePromptNpc(
   return best;
 }
 
-function formatNpcChapterTag(station: NpcStationDef): string {
+function isNpcWithinKeyRange(
+  npc: NpcAnchorMeta,
+  heroPos: { readonly x: number; readonly z: number } | null | undefined,
+): boolean {
+  if (!heroPos) return false;
+  const coord = resolveNpcWorldCoord(npc);
+  return Math.hypot(coord.x - heroPos.x, coord.z - heroPos.z) <= NPC_INTERACT_RADIUS_M;
+}
+
+function formatNpcChapterTag(station: NpcAnchorMeta): string {
   if (!station.spineChapters.length) return `0${station.act}幕`;
   return station.spineChapters.map((n) => `#${String(n).padStart(2, "0")}`).join("·");
 }
@@ -354,6 +376,19 @@ function DuelTransportBar({
         <span className="town-film-time">
           {clock.time.toFixed(1)}s / {max.toFixed(0)}s
         </span>
+        {canToggleFilm(s) && (
+          <button
+            type="button"
+            className="town-film-pill"
+            data-testid="duel-toggle-2d-btn"
+            aria-pressed={s.film}
+            title="展开同步 2D 对照原理图解"
+            onClick={tour.toggleFilm}
+          >
+            <FilmIcon size={14} />
+            2D 对照图解
+          </button>
+        )}
         <button
           type="button"
           className="town-film-pill"
@@ -401,7 +436,9 @@ export function StageOverlay({
   const ribbonPathRef = useRef<SVGPathElement>(null);
   const npcPromptRef = useRef<HTMLButtonElement>(null);
   const npcPromptLabelRef = useRef<HTMLSpanElement>(null);
+  const npcPromptKeyRef = useRef<HTMLSpanElement>(null);
   const activeNpcTargetRef = useRef<string | null>(null);
+  const lastPlaceKeyRef = useRef<string>("");
 
   const activeStudies = studies(s);
   const study = activeStudies[0];
@@ -412,7 +449,11 @@ export function StageOverlay({
     : -1;
 
   const initialPromptNpc = !s.activeNpcId ? resolvePromptNpc(hoveredNpcId, heroPosition) : null;
-  activeNpcTargetRef.current = initialPromptNpc?.id ?? null;
+  if (initialPromptNpc) {
+    activeNpcTargetRef.current = initialPromptNpc.id;
+  } else if (s.activeNpcId) {
+    activeNpcTargetRef.current = null;
+  }
 
   useLayoutEffect(() => {
     const hideDetailWorld = () => {
@@ -429,9 +470,21 @@ export function StageOverlay({
       hideOverviewWorld();
     };
 
+    lastPlaceKeyRef.current = "";
     const placeAll = (view: View) => {
       const { w, h } = view;
       if (w <= 0 || h <= 0) return;
+
+      const heroTelemetry = tour.stage?.getTelemetry();
+      const liveHeroPos = heroPosition ?? (heroTelemetry ? { x: heroTelemetry.x, z: heroTelemetry.z } : null);
+      const nearNpcFromTelemetry =
+        (heroTelemetry as { nearNpcId?: string | null } | undefined)?.nearNpcId ?? "";
+      const pinKey = pin
+        ? `${pin.kind}:${pin.chapter}:${pin.kind === "anchor" ? pin.index : ""}:${Math.round((tour.projection?.time ?? 0) * 10)}`
+        : "";
+      const dirtyKey = `${Math.round(view.x * 2)},${Math.round(view.y * 2)},${view.z.toFixed(4)},${w},${h}|${liveHeroPos ? `${Math.round(liveHeroPos.x * 20)},${Math.round(liveHeroPos.z * 20)}` : ""}|${hoveredNpcId ?? ""}|${nearNpcFromTelemetry}|${pinKey}|${showWorldBadges ? 1 : 0}|${cameraMode ?? ""}`;
+      if (dirtyKey === lastPlaceKeyRef.current) return;
+      lastPlaceKeyRef.current = dirtyKey;
 
       let probeRect: ScreenRect | null = null;
       if (pin && probeBox.current && tour.projection) {
@@ -514,7 +567,6 @@ export function StageOverlay({
       hideOverviewWorld();
       const pxPerMetre = view.z * UNIT;
       const subjectGuards: ScreenRect[] = [];
-      const heroTelemetry = tour.stage?.getTelemetry();
       if (heroTelemetry) {
         const hp = screenPoint(projected(heroTelemetry.worldPoint), view);
         subjectGuards.push({ x0: hp.x - 22, y0: hp.y - 54, x1: hp.x + 22, y1: hp.y + 8 });
@@ -555,15 +607,21 @@ export function StageOverlay({
         el.hidden = true;
       };
 
-      // Priority 0: Single nearest (<= 3.0m) or hovered NPC prompt (`#XX · 角色名 [E 互动]`)
-      const liveHeroPos = heroPosition ?? (heroTelemetry ? { x: heroTelemetry.x, z: heroTelemetry.z } : null);
-      const nearNpcFromTelemetry = (heroTelemetry as { nearNpcId?: string | null } | undefined)?.nearNpcId;
+      // Priority 0: Single nearest (<= 2.8m) or hovered NPC prompt (`#XX · 角色名 [E 互动 / 点击互动]`)
+      const nearestNpc = !s.activeNpcId ? resolvePromptNpc(nearNpcFromTelemetry || null, liveHeroPos) : null;
       const promptNpc = !s.activeNpcId
-        ? resolvePromptNpc(hoveredNpcId ?? nearNpcFromTelemetry ?? null, liveHeroPos)
+        ? resolvePromptNpc(hoveredNpcId ?? (nearNpcFromTelemetry || null), liveHeroPos)
         : null;
       if (promptNpc && npcPromptRef.current && npcPromptLabelRef.current) {
         activeNpcTargetRef.current = promptNpc.id;
         npcPromptLabelRef.current.textContent = `${formatNpcChapterTag(promptNpc)} · ${promptNpc.name}`;
+        if (npcPromptKeyRef.current) {
+          // Only show "E 互动" when pressing E would actually open THIS exact NPC (the nearest one in range).
+          const keyMatchesPrompt = nearNpcFromTelemetry
+            ? nearNpcFromTelemetry === promptNpc.id
+            : nearestNpc?.id === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos);
+          npcPromptKeyRef.current.textContent = keyMatchesPrompt ? "E 互动" : "点击互动";
+        }
         const anchor = npcScreenAnchor(toNpcVisualAnchor(promptNpc), view);
         if (anchor.visible) {
           tryPlace(npcPromptRef.current, anchor.x, anchor.y - 36, 98, 17);
@@ -601,13 +659,6 @@ export function StageOverlay({
     if (!showWorldBadges) hideAllWorld();
     return detach;
   }, [tour, s, pin, showWorldBadges, cameraMode, hoveredNpcId, heroPosition]);
-  const page = pin?.kind === "anchor" ? sourceFor(pin) : null;
-  const spot =
-    pin && page
-      ? { label: signs[siteOf(pin).kind], value: pageDisplayTitle(page), formula: page.summary }
-      : pin
-        ? inspectReading(pin, tour.projection?.time ?? 0, study)
-        : null;
   const sealChapter = pin ? `#${String(pin.chapter).padStart(2, "0")} ${courtName(pin.chapter)}` : "";
 
   return (
@@ -730,7 +781,11 @@ export function StageOverlay({
             <span ref={npcPromptLabelRef}>
               {initialPromptNpc ? `${formatNpcChapterTag(initialPromptNpc)} · ${initialPromptNpc.name}` : ""}
             </span>
-            <span className="town-npc-prompt-key">E 互动</span>
+            <span ref={npcPromptKeyRef} className="town-npc-prompt-key">
+              {initialPromptNpc && isNpcWithinKeyRange(initialPromptNpc, heroPosition)
+                ? "E 互动"
+                : "点击互动"}
+            </span>
           </button>
 
           {OVERVIEW_DISTRICT_ANCHORS.map((d, idx) => {
@@ -787,22 +842,19 @@ export function StageOverlay({
         <DuelTransportBar tour={tour} s={s} onHeightChange={onDuelBarHeightChange} />
       )}
 
-      {spot && pin && !s.trial && !s.pin && (
+      {pin && !s.trial && !s.pin && (
         <div ref={probeBox} className="town-note town-hover-plaque" data-edge="left" data-testid="probe">
-          <div className="town-reading">
-            <div className="town-plaque-seal">
-              <span className="town-plaque-badge">{sealChapter}</span>
-              <strong>{spot.label}</strong>
-            </div>
-            <b className="town-plaque-value">{spot.value}</b>
-            <span className="town-plaque-hint">点击展开手账 · 按住 Shift 速览公式</span>
-            {expanded && (
-              <div className="town-evidence">
-                {spot.formula}
-                <Citations id={siteOf(pin).id} mini />
-              </div>
-            )}
-          </div>
+          <TownLazyBoundary resetKey={`${pin.kind}:${pin.chapter}`}>
+            <Suspense fallback={null}>
+              <LazyProbeHoverCard
+                pin={pin}
+                sealChapter={sealChapter}
+                time={tour.projection?.time ?? 0}
+                study={study}
+                expanded={expanded}
+              />
+            </Suspense>
+          </TownLazyBoundary>
         </div>
       )}
     </div>
