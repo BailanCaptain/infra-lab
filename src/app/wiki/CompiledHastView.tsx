@@ -26,15 +26,11 @@ import { type CompiledNode, parseRepoRef, type RegistryEntry, rawSourceHref } fr
 import { EVIDENCE_LEVELS_INFO, EvidenceBadge } from "../../content/wiki/Term";
 import { WikiDiagram } from "../../content/wiki/WikiDiagram";
 import type { parseVllmServeCommand as ParseVllmServeCommandFn } from "../../sim/doctor/cliParser";
-import type { AscendFamily, RuleVersion } from "../../sim/rules";
+import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
 import type { buildHardwareDeployHrefFromCommand as BuildHardwareDeployHrefFn } from "../model/hardwareDeployOverlay";
 import { inferFenceHardwareFamily } from "./inferHardwareFamily";
 import { DiagramPageContext } from "./page-context";
-import {
-  hasPostV030AdditionalConfigSubkey,
-  isPostV030ParamPage,
-  loadParamVersionCatalog,
-} from "./paramVersion";
+import { loadParamVersionCatalog, resolveWikiFenceRuleVersion } from "./paramVersion";
 import { parseScene } from "./scene-ids";
 import {
   extractSingleVllmServeCandidate,
@@ -393,7 +389,7 @@ function buildDoctorTargetQuery(
   extra?: {
     readonly handoffSeq?: number;
     readonly hardwareFamily?: AscendFamily;
-    readonly version?: Extract<RuleVersion, "v0.30.0" | "main">;
+    readonly version?: AscendTargetVersion;
   },
 ): string {
   const params = new URLSearchParams();
@@ -413,27 +409,12 @@ function buildDoctorTargetQuery(
   return params.toString();
 }
 
-export function inferFenceRuleVersion(
-  commandText: string,
-  pageId: string,
-): Extract<RuleVersion, "v0.30.0" | "main"> {
+export function inferFenceRuleVersion(commandText: string, pageId: string): AscendTargetVersion {
   const page = pageId ? findByAlias(resolvePageId(pageId) ?? pageId) : undefined;
-  if (page && isPostV030ParamPage(page)) {
-    return "main";
-  }
-  if (hasPostV030AdditionalConfigSubkey(commandText)) {
-    return "main";
-  }
-  if (resolvedServeFenceTools) {
-    const parsed = resolvedServeFenceTools.parseVllmServeCommand(commandText);
-    if (
-      (parsed.couplingInput.mainOnlyAdditionalConfigKeys?.length ?? 0) > 0 ||
-      parsed.couplingInput.enableFusedMc2 === 3
-    ) {
-      return "main";
-    }
-  }
-  return "v0.30.0";
+  const parsed = resolvedServeFenceTools
+    ? resolvedServeFenceTools.parseVllmServeCommand(commandText)
+    : undefined;
+  return resolveWikiFenceRuleVersion(commandText, page, parsed?.couplingInput);
 }
 
 export async function sendFenceCommandToDoctor(commandText: string, pageId: string): Promise<string> {

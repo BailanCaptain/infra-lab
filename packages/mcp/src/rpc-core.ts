@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   doctorAnalysisInputSchema,
   redactSensitiveText,
-  runDeterministicToolEvidence,
+  runDeterministicToolEvidenceWithProvenance,
   sanitizeDiagnosticText,
   TOOL_EVIDENCE_LIMITS,
 } from "../../../server/tool-evidence";
@@ -20,7 +20,7 @@ import { evaluateWorkbenchMcpTool, resolveExtendedDeployPlan } from "./workbench
 import {
   CATALOG_PRESET_IDS,
   DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES,
-  RULE_VERSION_VALUES,
+  WIRE_RULE_VERSION_VALUES,
   WORKBENCH_INPUT_JSON_SCHEMA_PROPERTIES,
 } from "./workbench-schema";
 
@@ -142,7 +142,7 @@ export const TOOLS = [
         mode: { type: "string", enum: ["minimal", "full"] },
         hardwareFamily: { type: "string", enum: ["A2", "A3", "310P", "A5"] },
         decodeHardwareFamily: { type: "string", enum: ["A2", "A3", "310P", "A5"] },
-        version: { type: "string", enum: [...RULE_VERSION_VALUES] },
+        version: { type: "string", enum: [...WIRE_RULE_VERSION_VALUES] },
         crossNodeRoce: { type: "boolean", description: "Whether ranks span multiple nodes over RoCE." },
         modelId: {
           type: "string",
@@ -214,10 +214,11 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
     return assertSyncPayload(name, evaluateWorkbenchMcpTool(args));
   }
   if (name === "ascend_plan_deploy") {
-    const { evidence, plan } = resolveExtendedDeployPlan(args);
+    const { evidence, plan, versionProvenance } = resolveExtendedDeployPlan(args);
     return assertSyncPayload(name, {
       summary: evidence.summary,
       keyMetrics: evidence.keyMetrics,
+      versionProvenance,
       cliHint: redactSensitiveText(buildCurrentPlanCliHint(plan)),
       stages: plan.stages.map((s) => ({
         id: s.id,
@@ -249,7 +250,8 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
   }
   if (name === "ascend_lint_serve_cmd") {
     const checked = doctorAnalysisInputSchema.parse({ kind: "doctor", ...args });
-    const evidence = runDeterministicToolEvidence(checked);
+    const { evidence, versionProvenance } = runDeterministicToolEvidenceWithProvenance(checked);
+    const effectiveVersion = versionProvenance.effectiveVersion;
     const command = String(evidence.sanitizedInput.command ?? "");
     const decodeCommand =
       typeof evidence.sanitizedInput.decodeCommand === "string"
@@ -260,7 +262,7 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
     const resolvedTraits = resolveDoctorModelTraits(safeModelId, checked.modelTraitOverride);
     const opts = {
       hardwareFamily: checked.hardwareFamily ?? ("A2" as const),
-      version: checked.version ?? ("v0.30.0" as const),
+      version: effectiveVersion,
       ...(checked.crossNodeRoce !== undefined ? { crossNodeRoce: checked.crossNodeRoce } : {}),
       ...(resolvedTraits ? { modelTraitOverride: resolvedTraits } : {}),
     };
@@ -272,6 +274,7 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
       return assertSyncPayload(name, {
         summary: evidence.summary,
         keyMetrics: evidence.keyMetrics,
+        versionProvenance,
         findings: report.allFindings,
         crossInstanceFindings: report.crossInstanceFindings,
         prefill: {
@@ -288,6 +291,7 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
     return assertSyncPayload(name, {
       summary: evidence.summary,
       keyMetrics: evidence.keyMetrics,
+      versionProvenance,
       findings: report.findings,
       effectiveRewrites: report.effectiveRewrites,
       envVars: report.envClassifications,

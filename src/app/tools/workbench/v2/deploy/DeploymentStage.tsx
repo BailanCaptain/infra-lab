@@ -8,6 +8,11 @@ import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/trace/types";
 import { DUAL_DECODE, defaultDie, deploymentSnapshot, LARGE_EP } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { DeploymentPrescriptionV25 } from "@/sim/pareto/a3/workbenchV25Contracts";
+import {
+  formatVersionProvenanceNotice,
+  formatVersionProvenanceSource,
+  type VersionProvenance,
+} from "@/sim/rules/versionNormalization";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchDeployBridge";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
@@ -33,6 +38,7 @@ interface Props extends LoadProps {
   pdCmdMismatchWarning?: string | null;
   urlNotice?: string | null;
   onDismissUrlNotice?: () => void;
+  versionProvenance?: VersionProvenance | null;
   initialRank?: number | null;
   causalSegment?: HbmCausalSegment | null;
   onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
@@ -351,6 +357,24 @@ export function DeploymentStage(props: Props) {
                     : "未核验"}
           </span>
         )}
+        {props.versionProvenance &&
+          (props.versionProvenance.wasLegacyRedirect ||
+            props.versionProvenance.versionSource !== "default") && (
+            <span
+              className="wb2-check wb2-version-provenance"
+              data-testid="wb2-version-provenance-pill"
+              data-legacy-redirect={props.versionProvenance.wasLegacyRedirect ? "true" : undefined}
+              data-version-source={props.versionProvenance.versionSource}
+              title={
+                formatVersionProvenanceNotice(props.versionProvenance) ??
+                `版本来源：${formatVersionProvenanceSource(props.versionProvenance.versionSource)}（${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}）`
+              }
+            >
+              {props.versionProvenance.wasLegacyRedirect
+                ? `${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}`
+                : `${props.versionProvenance.effectiveVersion} · ${formatVersionProvenanceSource(props.versionProvenance.versionSource)}`}
+            </span>
+          )}
         {c.totalDeviceGiB !== undefined && (
           <span
             className="wb2-check"

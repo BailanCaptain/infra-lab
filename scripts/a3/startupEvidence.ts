@@ -9,7 +9,11 @@ import {
 } from "../../src/sim/pareto/a3/calibrationFixtures";
 import { profileEvidence } from "../../src/sim/pareto/a3/publishedReports";
 import { HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB } from "../../src/sim/rules/hcclAccounting";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
 import { archive, checkPilot } from "./labReports";
+
+const HISTORICAL_MEASURED_VERSION: MeasuredHistoricalVersion = "v0.30.0";
 
 function check(ok: unknown, where: string): asserts ok {
   if (!ok) throw Error("GLM-5.2 启动证据不符 · " + where);
@@ -61,7 +65,7 @@ export function startupPlan(draft: 0 | 3, usage: number, cap = 96, mapped = fals
     ...(mapped ? { quantPrecisionMap: checkedModel.quantPrecisionMap } : {}),
     maxCudagraphCaptureSize: cap,
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: resolveHistoricalReplayVersion(HISTORICAL_MEASURED_VERSION),
     weightPrecision: "w8a8_dynamic",
     tpSize: 8,
     dpSize: 2,

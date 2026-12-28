@@ -7,6 +7,7 @@ import { WEIGHT_PRECISION_IDS } from "../../../src/sim/modelspec/precisions";
 import { MODEL_PRESETS } from "../../../src/sim/modelspec/presets";
 import { GLM52_CHALLENGE_ID } from "../../../src/sim/pareto/a3/glm52ChallengePreset";
 import { CUDA_GRAPH_MODES, RULE_VERSIONS } from "../../../src/sim/rules/types";
+import { WIRE_RULE_VERSIONS } from "../../../src/sim/rules/versionNormalization";
 
 export const CATALOG_PRESET_IDS: readonly string[] = catalog.map((m) => m.id);
 export const CATALOG_PRESET_ID_SET = new Set<string>(CATALOG_PRESET_IDS);
@@ -29,6 +30,8 @@ export const WEIGHT_PRECISION_VALUES = WEIGHT_PRECISION_IDS;
 
 export const KV_CACHE_DTYPE_VALUES = ["auto", "int8", "mxfp8"] as const;
 export const RULE_VERSION_VALUES = RULE_VERSIONS;
+/** Broader wire-input schema accepting retired legacy versions (normalized to active execution version). */
+export const WIRE_RULE_VERSION_VALUES = WIRE_RULE_VERSIONS;
 export const CUDAGRAPH_MODE_VALUES = CUDA_GRAPH_MODES;
 export const PD_CONNECTOR_VALUES = [
   "MooncakeConnectorV1",
@@ -51,8 +54,8 @@ export const DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES = {
   },
   version: {
     type: "string",
-    enum: [...RULE_VERSION_VALUES],
-    description: "vLLM-Ascend rule baseline version.",
+    enum: [...WIRE_RULE_VERSION_VALUES],
+    description: "vLLM-Ascend rule baseline version (legacy v0.30.0/v0.32.0rc inputs normalize to active baseline).",
   },
   weightPrecision: { type: "string", enum: [...WEIGHT_PRECISION_VALUES] },
   kvCacheDtype: { type: "string", enum: [...KV_CACHE_DTYPE_VALUES] },
@@ -111,7 +114,7 @@ export const WORKBENCH_INPUT_JSON_SCHEMA_PROPERTIES = {
     enum: ["mixed", "pd"],
     description: "Deployment topology: colocated mixed serving or Prefill/Decode (pd) disaggregation.",
   },
-  version: { type: "string", enum: [...RULE_VERSION_VALUES] },
+  version: { type: "string", enum: [...WIRE_RULE_VERSION_VALUES] },
   weightPrecision: { type: "string", enum: [...WEIGHT_PRECISION_VALUES] },
   kvCacheDtype: { type: "string", enum: [...KV_CACHE_DTYPE_VALUES] },
   tpSize: { type: "integer", minimum: 1, maximum: 128 },
@@ -183,7 +186,7 @@ export const workbenchEvalInputSchema = z
     ]),
     cardId: z.enum(ASCEND_CARD_IDS),
     topology: z.enum(["mixed", "pd"]).optional(),
-    version: z.enum(RULE_VERSION_VALUES).optional(),
+    version: z.enum(WIRE_RULE_VERSION_VALUES).optional(),
     weightPrecision: z.enum(WEIGHT_PRECISION_VALUES).optional(),
     kvCacheDtype: z.enum(KV_CACHE_DTYPE_VALUES).optional(),
     tpSize: z.number().int().min(1).max(128).optional(),

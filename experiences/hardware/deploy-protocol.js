@@ -691,7 +691,37 @@ function parsePoolSlice(o, modelKey, modelName, role) {
   };
 }
 
-export function parseDeployParam(raw) {
+const WIRE_ASCEND_VERSIONS = new Set(['v0.30.0', 'v0.32.0rc', 'v0.34.0', 'main']);
+const LEGACY_WIRE_VERSION_REDIRECT = Object.freeze({ 'v0.30.0': 'v0.34.0', 'v0.32.0rc': 'v0.34.0' });
+
+/**
+ * Normalize compact hardware overlay `vr` field (mirrors `src/sim/rules/versionNormalization.ts`).
+ * Accepts all 4 wire versions (including legacy `v0.30.0` / `v0.32.0rc`) and exposes provenance.
+ */
+export function normalizeDeployWireVersion(raw, activeWindow = ['v0.30.0', 'v0.32.0rc', 'v0.34.0', 'main']) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!WIRE_ASCEND_VERSIONS.has(trimmed)) return null;
+  if (activeWindow.includes(trimmed)) {
+    return {
+      requestedVersion: trimmed,
+      effectiveVersion: trimmed,
+      versionSource: 'hardware-overlay',
+      wasLegacyRedirect: false,
+    };
+  }
+  const redirected = LEGACY_WIRE_VERSION_REDIRECT[trimmed];
+  if (!redirected) return null;
+  return {
+    requestedVersion: trimmed,
+    effectiveVersion: redirected,
+    versionSource: 'legacy-redirect',
+    wasLegacyRedirect: true,
+  };
+}
+
+export function parseDeployParam(raw, opts) {
+  const activeWindow = Array.isArray(opts?.activeWindow) ? opts.activeWindow : undefined;
   const trimmed = typeof raw === 'string' ? raw.trim() : '';
   if (!trimmed || trimmed.length > 4096 || !/^[A-Za-z0-9_-]+$/.test(trimmed) || trimmed.length % 4 === 1) return null;
   try {
@@ -722,12 +752,14 @@ export function parseDeployParam(raw) {
       if (o.pf !== undefined && !okInt(o.pf, 1, 1048576)) return null;
       if (o.db !== undefined && !okInt(o.db, 1, 65536)) return null;
       if (o.dc !== undefined && !okInt(o.dc, 1, 1048576)) return null;
-      if (o.vr !== undefined && o.vr !== 'v0.30.0' && o.vr !== 'v0.32.0rc' && o.vr !== 'v0.34.0' && o.vr !== 'main') return null;
+      const normalizedVersion = o.vr !== undefined ? normalizeDeployWireVersion(o.vr, activeWindow) : null;
+      if (o.vr !== undefined && !normalizedVersion) return null;
       const pool = parsePoolSlice(o, resolvedModelKey, mName, 'single');
       if (!pool) return null;
       return {
         ...pool,
         version: 1, mode: 'single',
+        ...(normalizedVersion ? { ruleVersion: normalizedVersion.effectiveVersion, versionProvenance: normalizedVersion } : {}),
         pool, prefill: null, decode: null,
         connector: null, transferDirection: null, pdCrossBlocked: false, kvHeadMergeRatio: null, singleReqTransferMiB: null,
       };
@@ -739,12 +771,18 @@ export function parseDeployParam(raw) {
       const baseName = DEPLOY_MODEL_NAMES[resolvedModelKey];
       if (!baseName || !mode) return null;
       const modelName = (!wireRedirected && typeof o.dn === 'string' && o.dn.trim().length > 0 && o.dn.trim().length <= 96) ? o.dn.trim() : baseName;
+      const rawV2Version = (o.cc && typeof o.cc === 'object' && !Array.isArray(o.cc) && o.cc.vr !== undefined)
+        ? o.cc.vr
+        : o.vr;
+      const normalizedV2Version = rawV2Version !== undefined ? normalizeDeployWireVersion(rawV2Version, activeWindow) : null;
+      if (rawV2Version !== undefined && !normalizedV2Version) return null;
       if (mode === 'single') {
         const pool = parsePoolSlice(o.pl, resolvedModelKey, modelName, 'single');
         if (!pool) return null;
         return {
           ...pool,
           version: 2, mode: 'single',
+          ...(normalizedV2Version ? { ruleVersion: normalizedV2Version.effectiveVersion, versionProvenance: normalizedV2Version } : {}),
           pool, prefill: null, decode: null,
           connector: null, transferDirection: null, pdCrossBlocked: false, kvHeadMergeRatio: null, singleReqTransferMiB: null,
         };
@@ -761,6 +799,7 @@ export function parseDeployParam(raw) {
       return {
         ...prefill,
         version: 2, mode: 'pd',
+        ...(normalizedV2Version ? { ruleVersion: normalizedV2Version.effectiveVersion, versionProvenance: normalizedV2Version } : {}),
         pool: null, prefill, decode,
         connector, transferDirection, pdCrossBlocked: Boolean(o.xb), kvHeadMergeRatio, singleReqTransferMiB,
       };

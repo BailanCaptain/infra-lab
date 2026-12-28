@@ -9,7 +9,12 @@ import { parseVersionSlice, renderVersionSliceMarkdown } from "../../src/content
 import { UNIFIED_ASCEND_CATALOG } from "../../src/sim/catalog/unifiedAscendCatalog";
 import { parsePage, type WikiPage } from "./pages";
 import { type Revision, splitHistory } from "./revisions";
-import { retiredWindowRegex } from "./versions";
+import {
+  activeWindowFactRegex,
+  retiredWindowRegex,
+  VERSION_REGISTRY,
+  type VersionRegistry,
+} from "./versions";
 import { digest } from "./workflow";
 
 export type SiblingWrite = {
@@ -82,7 +87,69 @@ export type PlannedFactDispositions = {
   outgoingLinks: WikiLinkRef[];
 };
 
-const RETIRED_WINDOW_RE = retiredWindowRegex();
+const ACTIVE_WINDOW_FACT_RE = activeWindowFactRegex();
+const MEASURED_EVIDENCE_GUARD_RE =
+  /\[M\d*\]|ascend-910b3-measured-baseline|\b910B3\b|实测基线|硬件实测|实机实测|真机实测|真机微基准|微基准|实测/i;
+
+function strictRetiredFactRegex(reg: VersionRegistry): RegExp {
+  const parts: string[] = [];
+  for (const entry of reg.retired) {
+    const raw = entry.versionPattern;
+    // Allow `v0.23` or `0.23.0`/`0.26.0rc`, but NEVER bare 2-segment decimals like `0.23` ("利用率 0.23 正常").
+    if (raw.startsWith("v?")) {
+      const bare = raw.slice(2);
+      const requirePatch = bare.replace(/\(\?:\\\.\\d\+\)\?/g, "\\.\\d+");
+      parts.push(`v${bare}`);
+      if (requirePatch !== bare) parts.push(requirePatch);
+    } else {
+      parts.push(raw);
+    }
+    for (const sha of entry.matchShas) {
+      const escaped = sha.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const tailLen = Math.max(0, 40 - sha.length);
+      parts.push(tailLen > 0 ? `${escaped}[0-9a-f]{0,${tailLen}}` : escaped);
+    }
+  }
+  return new RegExp(`(?<![A-Za-z0-9_])(?:${parts.join("|")})(?![A-Za-z0-9_]|\\.\\d)`, "i");
+}
+
+const STRICT_RETIRED_FACT_RE = strictRetiredFactRegex(VERSION_REGISTRY);
+
+/**
+ * 守卫 `retired-window` 出口（Co-Audit P1-02）：
+ * 1. 严禁丢弃任何实测证据（`[M]` / `910B3` / 实测基线 — 同时检查 `fact` 与 `context` 及文件路径）；
+ * 2. 事实文本本身必须明确提及已退市版本（禁止仅因混合版本标题含旧版或普通小数 `0.23` 就丢弃通用/现役事实）；
+ * 3. 若同一事实块同时涉及现役保留版本（如 `v0.34` / `v0.34+` / `v0.34.0` / `main`），必须改写保留现役命题，禁止整段走 `retired-window` 丢弃。
+ */
+export function assertRetiredWindowDroppable(
+  file: string,
+  pending: Pick<PendingFactUnit, "fact" | "context">,
+  reg: VersionRegistry = VERSION_REGISTRY,
+): void {
+  const retiredRe = reg === VERSION_REGISTRY ? STRICT_RETIRED_FACT_RE : strictRetiredFactRegex(reg);
+  const activeRe = reg === VERSION_REGISTRY ? ACTIVE_WINDOW_FACT_RE : activeWindowFactRegex(reg);
+  const retiredLabels = reg.retired.map((r) => r.ref.replace(/^releases\//, "")).join("/");
+
+  if (
+    MEASURED_EVIDENCE_GUARD_RE.test(pending.fact) ||
+    MEASURED_EVIDENCE_GUARD_RE.test(pending.context ?? "") ||
+    /ascend-910b3-measured-baseline/i.test(file)
+  ) {
+    throw new Error(
+      `旧页修订事实去向未闭合（${file}）：含硬件实测证据的事实严禁走 retired-window 丢弃：${pending.fact.slice(0, 80)}`,
+    );
+  }
+  if (!retiredRe.test(pending.fact)) {
+    throw new Error(
+      `旧页修订事实去向未闭合（${file}）：非退市版本窗口（${retiredLabels}）事实或仅标题含旧版的通用/现役事实不得走 retired-window 出口：${pending.fact.slice(0, 80)}`,
+    );
+  }
+  if (activeRe.test(pending.fact)) {
+    throw new Error(
+      `旧页修订事实去向未闭合（${file}）：同时提及现役保留版本与已退市版本的混合事实不得整段走 retired-window 丢弃，请改写保留现役命题：${pending.fact.slice(0, 80)}`,
+    );
+  }
+}
 
 const KNOWN_ENGINEERING_IDENTIFIERS: ReadonlySet<string> = (() => {
   const ids = new Set<string>([
@@ -987,14 +1054,7 @@ export function verifyFactDispositions(
     }
 
     if (preferred.outlet === "retired-window") {
-      const mentionsRetired =
-        RETIRED_WINDOW_RE.test(pending.fact) ||
-        (pending.context ? RETIRED_WINDOW_RE.test(pending.context) : false);
-      if (!mentionsRetired) {
-        throw new Error(
-          `旧页修订事实去向未闭合（${file}）：非退市版本窗口（v0.23/v0.26/v0.30.0rc2）事实不得走 retired-window 出口：${pending.fact.slice(0, 80)}`,
-        );
-      }
+      assertRetiredWindowDroppable(file, pending);
       resolved.set(pending.index, {
         pageId: plan.pageId,
         baseHash: plan.baseHash,

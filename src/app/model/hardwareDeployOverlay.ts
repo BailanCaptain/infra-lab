@@ -21,12 +21,11 @@ import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator"
 import { rankMemoryBudget } from "../../sim/modelspec/rankMemory";
 import type { SupportedPdConnector } from "../../sim/modelspec/scriptImporter";
 import type { ModelSpec } from "../../sim/modelspec/types";
+import type { AscendFamily, AscendTargetVersion, CudaGraphMode } from "../../sim/rules/types";
 import {
-  type AscendFamily,
-  type AscendTargetVersion,
-  type CudaGraphMode,
-  isAscendTargetVersion,
-} from "../../sim/rules/types";
+  normalizeAscendTargetVersionInput,
+  resolveActiveBaselineVersion,
+} from "../../sim/shared/doctorTraitContract";
 import {
   hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
@@ -633,8 +632,9 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
       if (c.version) w.vr = c.version;
     },
     decode: (raw, out) => {
-      if (!isAscendTargetVersion(raw)) return false;
-      out.version = raw;
+      const norm = normalizeAscendTargetVersionInput(raw, { source: "hardware-overlay" });
+      if (!norm.ok) return false;
+      out.version = norm.effectiveVersion;
       return true;
     },
   },
@@ -906,7 +906,8 @@ export function parseHardwareDeployOverlay(
     ...(pool.numRedundantExperts !== undefined ? { numRedundantExperts: pool.numRedundantExperts } : {}),
   };
   if (!decodeCalcWireFields(obj, calc, true)) return null;
-  const pidRedirected = typeof obj.pid === "string" && Boolean(resolveLegacyPresetRedirect(obj.pid, "workbench"));
+  const pidRedirected =
+    typeof obj.pid === "string" && Boolean(resolveLegacyPresetRedirect(obj.pid, "workbench"));
   if (wireModelRedirected || pidRedirected) {
     delete calc.weightRevision;
     delete calc.cliModelName;
@@ -1394,7 +1395,10 @@ function projectInternalTemplate(
   rawConfig: Record<string, unknown>,
 ): DeployModelStructuralSpec {
   return {
-    ...projectModelStructure(key, parseHfConfig(rawConfig, { id: key, name: DEPLOY_MODEL_DISPLAY_NAMES[key] })),
+    ...projectModelStructure(
+      key,
+      parseHfConfig(rawConfig, { id: key, name: DEPLOY_MODEL_DISPLAY_NAMES[key] }),
+    ),
     isCustomTemplate: true,
   };
 }
@@ -1954,7 +1958,13 @@ export function buildHardwareDeployHrefFromCommand(
   const rawSource = typeof commandOrParsed === "string" ? commandOrParsed : commandOrParsed.rawText;
   if (hasUnsupportedShellSyntaxOrMultiCommand(rawSource)) return null;
 
-  const version: AscendTargetVersion = options?.version ?? "v0.30.0";
+  const normalizedOptVersion =
+    options?.version !== undefined
+      ? normalizeAscendTargetVersionInput(options.version, { source: "hardware-overlay" })
+      : null;
+  const version: AscendTargetVersion = normalizedOptVersion?.ok
+    ? normalizedOptVersion.effectiveVersion
+    : resolveActiveBaselineVersion();
   const parsed =
     typeof commandOrParsed === "string"
       ? parseVllmServeCommand(commandOrParsed, { version })
@@ -2711,7 +2721,8 @@ export function parseHardwareDeployOverlayV2(
       obj.cc && typeof obj.cc === "object" && !Array.isArray(obj.cc)
         ? (obj.cc as Record<string, unknown>).pid
         : undefined;
-    pidRedirected = typeof rawCcPid === "string" && Boolean(resolveLegacyPresetRedirect(rawCcPid, "workbench"));
+    pidRedirected =
+      typeof rawCcPid === "string" && Boolean(resolveLegacyPresetRedirect(rawCcPid, "workbench"));
     if (wireModelRedirected || pidRedirected) {
       const { weightRevision: _wr, cliModelName: _mn, ...restCalc } = parsedCalc;
       calc = Object.keys(restCalc).length > 0 ? restCalc : undefined;

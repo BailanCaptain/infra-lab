@@ -40,7 +40,7 @@ export async function runWikiLineageApplyCli(
       return ch.result(2);
     }
 
-    const seedsArg = arg("--seeds", "wiki/seeds/params-removed.yaml") as string;
+    const seedsArg = arg("--seeds", "wiki/seeds/vllm-ascend.yaml") as string;
     const updates: { path: string; before: string; after: string }[] = [];
     for (const name of readdirSync(pagesDir).filter((n) => n.endsWith(".md"))) {
       const file = join(pagesDir, name);

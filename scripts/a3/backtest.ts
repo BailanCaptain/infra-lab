@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
-import coder from "../../src/sim/pareto/a3/calibrationFixtures/Qwen3-Coder-30B-A3B-Instruct.config.json";
 import { type BenchmarkSeries, outputPerCard, validateBenchmarks } from "../../src/sim/pareto/a3/benchmarks";
+import coder from "../../src/sim/pareto/a3/calibrationFixtures/Qwen3-Coder-30B-A3B-Instruct.config.json";
 import { type A3Scenario, predictA3 } from "../../src/sim/pareto/a3/predict";
 import raw from "../../src/sim/pareto/a3/public.json";
 import { evaluateColocatedPhysics } from "../../src/sim/pareto/latencyPhysics";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
+
+const HISTORICAL_MEASURED_VERSION: MeasuredHistoricalVersion = "v0.30.0";
 
 const data = validateBenchmarks(raw);
 const ids = {
@@ -61,7 +65,7 @@ function workbench(s: A3Scenario, matchRequest = false) {
   const plan = evaluateDeployPlan({
     model: coder,
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: resolveHistoricalReplayVersion(HISTORICAL_MEASURED_VERSION),
     weightPrecision: "w8a8_dynamic",
     tpSize: s.tp,
     enableEp: s.expertParallel,

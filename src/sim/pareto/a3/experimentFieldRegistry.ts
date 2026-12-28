@@ -7,7 +7,12 @@
 
 import { ASCEND_CALC_CARD_IDS, isAscendCalcCardId } from "../../modelspec/deployCards";
 import { isWeightPrecision, WEIGHT_PRECISION_IDS } from "../../modelspec/precisions";
-import { CUDA_GRAPH_MODES, RULE_VERSIONS } from "../../rules/types";
+import { CUDA_GRAPH_MODES, RULE_VERSIONS, type RuleVersion } from "../../rules/types";
+import {
+  normalizeVersionInput,
+  type VersionProvenance,
+  type VersionProvenanceSource,
+} from "../../rules/versionNormalization";
 
 export const EXPERIMENT_FORMAT = "infra-lab/workbench-v2@1" as const;
 
@@ -401,12 +406,42 @@ export const BOOLEAN_FIELD_KEYS: ReadonlySet<string> = new Set(
 );
 
 export type FieldSanitizeOutcome =
-  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: true; readonly value: unknown; readonly provenance?: VersionProvenance }
   | {
       readonly ok: false;
       readonly code: "INVALID_CONFIG_RECIPE" | "DEPLOYMENT_BOUNDS_EXCEEDED";
       readonly reason: string;
     };
+
+/** Shared pre-validation normalizer for the `version` override field with P0-A provenance. */
+export function sanitizeVersionFieldValue(
+  value: unknown,
+  opts?: {
+    readonly source?: Exclude<VersionProvenanceSource, "legacy-redirect">;
+    readonly activeWindow?: readonly string[];
+  },
+):
+  | { readonly ok: true; readonly value: RuleVersion; readonly provenance: VersionProvenance }
+  | { readonly ok: false; readonly code: "INVALID_CONFIG_RECIPE"; readonly reason: string } {
+  const res = normalizeVersionInput(value, {
+    allowRfork: true,
+    source: opts?.source ?? "url",
+    ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+  });
+  if (!res.ok) {
+    return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `参数 version 取值非法：${String(value)}。` };
+  }
+  return {
+    ok: true,
+    value: res.effectiveVersion,
+    provenance: {
+      requestedVersion: res.requestedVersion,
+      effectiveVersion: res.effectiveVersion,
+      versionSource: res.versionSource,
+      wasLegacyRedirect: res.wasLegacyRedirect,
+    },
+  };
+}
 
 /** Shared scalar validation helper derived directly from `EXPERIMENT_FIELD_DESCRIPTORS`. */
 export function sanitizeOverrideFieldValue(key: string, value: unknown): FieldSanitizeOutcome {
@@ -456,6 +491,9 @@ export function sanitizeOverrideFieldValue(key: string, value: unknown): FieldSa
       return isWeightPrecision(value)
         ? { ok: true, value }
         : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的权重精度：${String(value)}。` };
+    }
+    if (key === "version") {
+      return sanitizeVersionFieldValue(value);
     }
     if (desc.allowedValues && desc.allowedValues.includes(value as string | number)) {
       return { ok: true, value };

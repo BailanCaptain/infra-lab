@@ -82,6 +82,7 @@ export function InferenceWorkbench(): React.ReactElement {
               pdCmdMismatchWarning={wb.pdCmdMismatchWarning}
               urlNotice={wb.urlNotice}
               onDismissUrlNotice={() => wb.setUrlNotice(null)}
+              versionProvenance={wb.activeVersionProvenance}
               initialRank={wb.initialRank}
               causalSegment={wb.causalSegment}
               onCausalSegmentChange={wb.setCausalSegment}
@@ -185,6 +186,7 @@ export function InferenceWorkbench(): React.ReactElement {
             modelPresets={wb.modelPresets}
             selectedModelId={wb.modelInput.presetId ?? "custom-hf-config"}
             activeReport={wb.activeReport}
+            versionProvenance={wb.activeVersionProvenance}
             scriptText={wb.scriptText}
             rawTrafficCsv={wb.rawTrafficCsv}
             classifiedParams={wb.classifiedParams}

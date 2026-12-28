@@ -1,5 +1,22 @@
-import { describe, expect, it } from "vitest";
-import { classifyPin, extractPythonSymbols, rebasePinsInText } from "../wiki-rebase-pins";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  classifyPin,
+  clearPythonSymbolCache,
+  extractPythonSymbols,
+  extractPythonSymbolsForBlob,
+  loadExcludeManifest,
+  rebasePinsInText,
+  runWikiRebasePinsCli,
+} from "../wiki-rebase-pins";
+import { wikiFixture } from "./test-fixture";
+
+const fixtures: ReturnType<typeof wikiFixture>[] = [];
+afterEach(() => {
+  for (const f of fixtures.splice(0)) f.cleanup();
+  clearPythonSymbolCache();
+});
 
 const OLD_PY = [
   "DEFAULT_TIMEOUT: int = 60", // L1
@@ -231,5 +248,152 @@ describe("wiki-rebase-pins Python AST symbol-anchored rebaser", () => {
       status: "deleted",
       symbol: "add_tensor",
     });
+  });
+
+  it("memoizes extractPythonSymbolsForBlob and requires explicit --repo/--from-sha/--to-sha with --exclude immutability verification", () => {
+    const f = wikiFixture();
+    fixtures.push(f);
+    f.write("repo/vllm_ascend/demo.py", OLD_PY);
+    const oldSha = f.commit("old");
+    f.write("repo/vllm_ascend/demo.py", NEW_PY);
+    const newSha = f.commit("new");
+    const repoDir = join(f.root, "repo");
+
+    // Memoization test: repeated calls return identical cached symbol array reference
+    const first = extractPythonSymbolsForBlob(repoDir, oldSha, "vllm_ascend/demo.py");
+    const second = extractPythonSymbolsForBlob(repoDir, oldSha, "vllm_ascend/demo.py");
+    expect(second).toBe(first);
+
+    // Explicit flag enforcement
+    expect(
+      runWikiRebasePinsCli(["--report"], { root: f.root, repoRoots: { "vllm-ascend": repoDir } }).status,
+    ).toBe(1);
+    expect(
+      runWikiRebasePinsCli(["--repo", "vllm-ascend", "--from", oldSha, "--to", newSha], {
+        root: f.root,
+        repoRoots: { "vllm-ascend": repoDir },
+      }).status,
+    ).toBe(1);
+
+    // Write normal page, Exception C page, and protected measured diagram
+    const oldShort = oldSha.slice(0, 8);
+    const newShort = newSha.slice(0, 8);
+    const conceptRaw = `sources:\n  - vllm-ascend@${oldShort}:vllm_ascend/demo.py#L8-L10\n`;
+    const excCRaw = `sources:\n  - vllm-ascend@${oldShort}:vllm_ascend/demo.py#L8-L10\n`;
+    const diagRaw = `pins:\n  - source: vllm-ascend@${oldShort}:vllm_ascend/demo.py#L8-L10\n`;
+    f.write("wiki/concepts/normal.md", conceptRaw);
+    f.write("wiki/sources/ascend-910b3-measured-baseline.md", excCRaw);
+    f.write("wiki/diagrams/measured-910b3.yaml", diagRaw);
+    f.write(
+      "exclude.json",
+      JSON.stringify({
+        protectedFiles: ["wiki/diagrams/measured-910b3.yaml", "sources/ascend-910b3-measured-baseline.md"],
+      }),
+    );
+
+    expect(loadExcludeManifest(join(f.root, "exclude.json"))).toEqual([
+      "diagrams/measured-910b3.yaml",
+      "sources/ascend-910b3-measured-baseline.md",
+    ]);
+
+    const res = runWikiRebasePinsCli(
+      [
+        "--apply",
+        "--repo",
+        "vllm-ascend",
+        "--from-sha",
+        oldSha,
+        "--to-sha",
+        newSha,
+        "--exclude",
+        "exclude.json",
+        "--json",
+      ],
+      { root: f.root, repoRoots: { "vllm-ascend": repoDir } },
+    );
+    expect(res.status, res.stderr).toBe(0);
+    const parsed = JSON.parse(res.stdout) as {
+      excludedFiles: string[];
+      protectedVerifiedCount: number;
+      counts: Record<string, number>;
+    };
+    expect(parsed.excludedFiles).toEqual([
+      "diagrams/measured-910b3.yaml",
+      "sources/ascend-910b3-measured-baseline.md",
+    ]);
+    expect(parsed.protectedVerifiedCount).toBe(2);
+    expect(parsed.counts["moved-unique"]).toBe(1);
+
+    // Normal page rebased; Exception C & excluded measured diagram strictly untouched!
+    expect(readFileSync(join(f.root, "wiki/concepts/normal.md"), "utf8")).toContain(
+      `vllm-ascend@${newShort}:vllm_ascend/demo.py#L14-L16`,
+    );
+    expect(readFileSync(join(f.root, "wiki/sources/ascend-910b3-measured-baseline.md"), "utf8")).toBe(
+      excCRaw,
+    );
+    expect(readFileSync(join(f.root, "wiki/diagrams/measured-910b3.yaml"), "utf8")).toBe(diagRaw);
+
+    // Fail closed if --exclude references a non-existent path
+    f.write("bad-exclude.json", JSON.stringify(["sources/typo-file.md"]));
+    const badRes = runWikiRebasePinsCli(
+      [
+        "--report",
+        "--repo",
+        "vllm-ascend",
+        "--from-sha",
+        oldSha,
+        "--to-sha",
+        newSha,
+        "--exclude",
+        "bad-exclude.json",
+      ],
+      { root: f.root, repoRoots: { "vllm-ascend": repoDir } },
+    );
+    expect(badRes.status).toBe(1);
+    expect(badRes.stderr).toContain("typo-file.md");
+
+    // P1-02: --apply without --exclude, empty [], invalid [{}], unknown flags, and dot/slash/case alias bypasses
+    expect(
+      runWikiRebasePinsCli(["--apply", "--repo", "vllm-ascend", "--from-sha", oldSha, "--to-sha", newSha], {
+        root: f.root,
+        repoRoots: { "vllm-ascend": repoDir },
+      }).status,
+    ).toBe(1);
+    f.write("empty-exclude.json", "[]");
+    expect(() => loadExcludeManifest(join(f.root, "empty-exclude.json"))).toThrow(/不能为空/);
+    f.write("invalid-obj-exclude.json", "[{}]");
+    expect(() => loadExcludeManifest(join(f.root, "invalid-obj-exclude.json"))).toThrow(/缺少有效/);
+    expect(
+      runWikiRebasePinsCli(
+        ["--report", "--repo", "vllm-ascend", "--from-sha", oldSha, "--to-sha", newSha, "--bogus=1"],
+        { root: f.root, repoRoots: { "vllm-ascend": repoDir } },
+      ).status,
+    ).toBe(1);
+
+    // P1-02 + P1-04 + P3-02: alias normalization (`diagrams/./...`, uppercase SHA) + skip generated params/*.md
+    const paramRaw = [
+      `sources:`,
+      `  - vllm-ascend@${oldShort}:vllm_ascend/demo.py#L8-L10`,
+      `## 参数定义（自动生成）`,
+      `demo.py:8`,
+    ].join("\n");
+    f.write("wiki/params/generated-param.md", paramRaw);
+    f.write("alias-exclude.json", JSON.stringify(["diagrams/./measured-910b3.yaml"]));
+    const aliasRes = runWikiRebasePinsCli(
+      [
+        "--apply",
+        "--repo=vllm-ascend",
+        `--from-sha=${oldSha.toUpperCase()}`,
+        `--to-sha=${newSha.toUpperCase()}`,
+        "--exclude=alias-exclude.json",
+        "--json",
+      ],
+      { root: f.root, repoRoots: { "vllm-ascend": repoDir } },
+    );
+    expect(aliasRes.status, aliasRes.stderr).toBe(0);
+    const aliasParsed = JSON.parse(aliasRes.stdout) as { skippedGeneratedParams: string[] };
+    expect(aliasParsed.skippedGeneratedParams).toContain("params/generated-param.md");
+    expect(readFileSync(join(f.root, "wiki/params/generated-param.md"), "utf8")).toBe(paramRaw);
+    expect(readFileSync(join(f.root, "wiki/diagrams/measured-910b3.yaml"), "utf8")).toBe(diagRaw);
   });
 });

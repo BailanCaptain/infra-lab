@@ -12,6 +12,10 @@ import {
 } from "../../src/sim/pareto/a3/directionalProfiles";
 import { limitsFromPlan, simulate } from "../../src/sim/pareto/a3/events";
 import { operatorClock, type StepBill } from "../../src/sim/pareto/a3/operatorClock";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
+
+const HISTORICAL_MEASURED_VERSION: MeasuredHistoricalVersion = "v0.30.0";
 
 export const PREDECLARED_BATCH_BUDGETS = Object.freeze([4096, 8192, 16384, 32768] as const);
 
@@ -275,7 +279,7 @@ function simulateArm(enableEp: boolean, maxNumBatchedTokens: number) {
   const plan = evaluateDeployPlan({
     model: resolveCalibrationModelInput(env.model),
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: resolveHistoricalReplayVersion(HISTORICAL_MEASURED_VERSION),
     weightPrecision: "w8a8_dynamic",
     tpSize: env.tp,
     dpSize: env.dp,

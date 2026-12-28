@@ -2,6 +2,7 @@ import {
   deployAnalysisInputSchema,
   redactSensitiveText,
   runDeployToolEvidenceWithPlan,
+  runDeployToolEvidenceWithProvenance,
   type ToolEvidenceMetricValue,
 } from "../../../server/tool-evidence";
 import { describeModel, getCatalogModel, type Model } from "../../../src/sim/modelspec/catalog";
@@ -33,6 +34,10 @@ import type {
 } from "../../../src/sim/pareto/a3/workbenchTrace";
 import { isCredentialKey } from "../../../src/sim/shared/yamlRedactor";
 import { ASCEND_TARGET_VERSIONS, type AscendTargetVersion } from "../../../src/sim/rules/types";
+import {
+  normalizeVersionInput,
+  type VersionProvenance,
+} from "../../../src/sim/rules/versionNormalization";
 import {
   CATALOG_PRESET_ID_SET,
   GLM52_CHALLENGE_ALIAS_ID,
@@ -135,9 +140,13 @@ function sanitizeExtendedSpeculativeConfig(
   return sanitizeSpeculativeConfigRecord(clean) ?? clean;
 }
 
-export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
+export function resolveExtendedDeployPlan(
+  rawArgs: Record<string, unknown>,
+  opts?: { readonly activeWindow?: readonly string[] },
+): {
   evidence: { summary: string; keyMetrics: Record<string, ToolEvidenceMetricValue> };
   plan: DeployPlanReport;
+  versionProvenance: VersionProvenance;
 } {
   const rawModel = rawArgs.model;
   if (typeof rawModel === "string") {
@@ -148,13 +157,14 @@ export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
       );
     }
     if (LEGACY_TOOL_EVIDENCE_PRESET_IDS.has(presetId)) {
-      const res = runDeployToolEvidenceWithPlan(rawArgs);
+      const res = runDeployToolEvidenceWithProvenance(rawArgs, opts);
       return {
         plan: res.plan,
         evidence: {
           summary: res.evidence.summary,
           keyMetrics: { ...res.evidence.keyMetrics, modelId: presetId },
         },
+        versionProvenance: res.versionProvenance,
       };
     }
     // Reuse exact server Zod bounds/strict validation via a valid legacy placeholder,
@@ -168,12 +178,24 @@ export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
     if (!cat) {
       throw new Error("Unknown model preset; pass a catalog preset ID or HuggingFace config.json object.");
     }
-    const { kind: _k, model: _m, cardId, speculativeConfig: rawSpecCfg, ...rest } = checked;
+    const { kind: _k, model: _m, cardId, speculativeConfig: rawSpecCfg, version: rawVersion, ...rest } = checked;
+    const verNorm =
+      rawVersion !== undefined
+        ? normalizeVersionInput(rawVersion, {
+            allowRfork: true,
+            source: "mcp-wire",
+            ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+          })
+        : null;
+    if (verNorm && !verNorm.ok) {
+      throw new Error(`Unsupported rule version: ${rawVersion}`);
+    }
     const sanitizedSpecCfg =
       rawSpecCfg !== undefined ? sanitizeExtendedSpeculativeConfig(rawSpecCfg) : undefined;
     const definedRest = Object.fromEntries(
       Object.entries({
         ...rest,
+        ...(verNorm?.ok ? { version: verNorm.effectiveVersion } : {}),
         ...(sanitizedSpecCfg !== undefined ? { speculativeConfig: sanitizedSpecCfg } : {}),
       }).filter(([, v]) => v !== undefined),
     ) as Omit<DeployPlanInput, "model" | "cardId">;
@@ -184,6 +206,19 @@ export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
       cliModelName: cat.origin.repo ?? cat.name,
       ...(cat.source.quantPrecisionMap ? { quantPrecisionMap: cat.source.quantPrecisionMap } : {}),
     });
+    const versionProvenance: VersionProvenance = verNorm?.ok
+      ? {
+          requestedVersion: verNorm.requestedVersion,
+          effectiveVersion: verNorm.effectiveVersion,
+          versionSource: verNorm.versionSource,
+          wasLegacyRedirect: verNorm.wasLegacyRedirect,
+        }
+      : {
+          requestedVersion: plan.version,
+          effectiveVersion: plan.version,
+          versionSource: "default",
+          wasLegacyRedirect: false,
+        };
     const weightsStage = plan.stages[2];
     const q1 = plan.fourQuestions.q1Fit;
     const q2 = plan.fourQuestions.q2Capacity;
@@ -228,9 +263,9 @@ export function resolveExtendedDeployPlan(rawArgs: Record<string, unknown>): {
       `blocks=${q2.usableBlocksPoint}, minCards=${q2.minCardsRecommended}); `,
       `Q3 bottleneck=${q3.primaryBottleneck}. Static analytical estimate (non-hardware measurement).`,
     ].join("");
-    return { evidence: { summary, keyMetrics }, plan };
+    return { evidence: { summary, keyMetrics }, plan, versionProvenance };
   }
-  return runDeployToolEvidenceWithPlan(rawArgs);
+  return runDeployToolEvidenceWithProvenance(rawArgs, opts);
 }
 
 function summarizeRankLedger(
@@ -404,7 +439,10 @@ const GLM52_SUPPORT_MODEL: Model = describeModel(
   GLM52_RAW_CONFIG,
 );
 
-export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Record<string, unknown> {
+export function evaluateWorkbenchMcpTool(
+  rawArgs: Record<string, unknown>,
+  opts?: { readonly activeWindow?: readonly string[] },
+): Record<string, unknown> {
   const checked = workbenchEvalInputSchema.parse(rawArgs);
   const engine = getWorkbenchEngine();
 
@@ -430,10 +468,22 @@ export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Reco
     modelInput = { configJson: evidence.sanitizedInput.model as Record<string, unknown> };
   }
 
-  const { model: _m, includeVisionEncoder: rawIncludeVision, ...restOverrides } = checked;
+  const { model: _m, includeVisionEncoder: rawIncludeVision, version: rawVersion, ...restOverrides } = checked;
+  const verNorm =
+    rawVersion !== undefined
+      ? normalizeVersionInput(rawVersion, {
+          allowRfork: true,
+          source: "mcp-wire",
+          ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+        })
+      : null;
+  if (verNorm && !verNorm.ok) {
+    throw new Error(`Unsupported rule version: ${rawVersion}`);
+  }
   const overrides = Object.fromEntries(
     Object.entries({
       ...restOverrides,
+      ...(verNorm?.ok ? { version: verNorm.effectiveVersion } : {}),
       ...(rawIncludeVision === true ? { includeVisionEncoder: true } : {}),
     }).filter(([, v]) => v !== undefined),
   ) as WorkbenchConfigOverrides;
@@ -441,6 +491,19 @@ export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Reco
   const report = engine.evaluateWorkbenchDeployment({ model: modelInput, overrides });
   const cfg = report.effectiveConfig;
   const isPd = cfg.topology === "pd";
+  const versionProvenance: VersionProvenance = verNorm?.ok
+    ? {
+        requestedVersion: verNorm.requestedVersion,
+        effectiveVersion: verNorm.effectiveVersion,
+        versionSource: verNorm.versionSource,
+        wasLegacyRedirect: verNorm.wasLegacyRedirect,
+      }
+    : {
+        requestedVersion: cfg.version,
+        effectiveVersion: cfg.version,
+        versionSource: "default",
+        wasLegacyRedirect: false,
+      };
 
   // 4-version ascendSupport matrix (v0.30.0 / v0.32.0rc / v0.34.0 / main)
   const primaryPool = buildPoolForSupport(cfg, report.primaryPlan, false);
@@ -490,6 +553,7 @@ export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Reco
 
   return {
     effectiveVersion: cfg.version,
+    versionProvenance,
     model: {
       id: report.model.id,
       displayName: redactSensitiveText(report.model.displayName),

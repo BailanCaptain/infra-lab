@@ -391,7 +391,7 @@ describe("CompiledHastView direct HAST renderer", () => {
     // Calc fence untouched
     expect(html).toContain('class="wiki-calc"');
 
-    // main-only param examples infer version="main" and IPv6 addresses are redacted in share links
+    // Path-aware resolver: v0.34.0-supported post-v0.30 params infer "v0.34.0", true main-only keys infer "main"
     const { inferFenceRuleVersion } = await import("./CompiledHastView");
     const { sanitizeDiagnosticText } = await import("../tools/workbenchHandoff");
     expect(
@@ -399,9 +399,9 @@ describe("CompiledHastView direct HAST renderer", () => {
         'vllm serve /models/Qwen3-32B -tp 8 --additional-config \'{"quantized_all_reduce_config":{"enable":true}}\'',
         "quantized-all-reduce-config-3cc69e492011",
       ),
-    ).toBe("main");
-    // Even a plain vllm serve snippet without main-only flags on a post-v0.30/main-only param page infers "main"
-    for (const mainOnlyPageId of [
+    ).toBe("v0.34.0");
+    // Even a plain vllm serve snippet on a v0.34.0+ param page infers "v0.34.0" (not baseline v0.30.0 or forced main)
+    for (const v034PlusPageId of [
       "shared-engram-31bf0d820403",
       "quantized-all-reduce-config-3cc69e492011",
       "kv-pool-range-debug-83e8b165addd",
@@ -413,13 +413,37 @@ describe("CompiledHastView direct HAST renderer", () => {
       "expert-offload-config-5bf72137ecdd",
       "fp8-mode-cc9d1189e501",
     ]) {
-      expect(inferFenceRuleVersion("vllm serve Qwen/Qwen3-8B -tp 2", mainOnlyPageId), mainOnlyPageId).toBe(
-        "main",
+      expect(inferFenceRuleVersion("vllm serve Qwen/Qwen3-8B -tp 2", v034PlusPageId), v034PlusPageId).toBe(
+        "v0.34.0",
       );
     }
     expect(
       inferFenceRuleVersion(
         'vllm serve Qwen/Qwen3-8B --additional-config \'{"sparse_kv_offload_config":{"enabled":true,"store_port_base":8500}}\'',
+        "ascend-env-and-serve",
+      ),
+    ).toBe("v0.34.0");
+    expect(
+      inferFenceRuleVersion(
+        "vllm serve Qwen/Qwen3-8B --additional-config '{\"enable_fused_mc2\":3}'",
+        "ascend-env-and-serve",
+      ),
+    ).toBe("v0.34.0");
+    expect(
+      inferFenceRuleVersion(
+        'vllm serve Qwen/Qwen3-8B --additional-config \'{"kv_trace":{"enabled":true,"action":"log"}}\'',
+        "ascend-env-and-serve",
+      ),
+    ).toBe("v0.34.0");
+    expect(
+      inferFenceRuleVersion(
+        'vllm serve Qwen/Qwen3-8B --additional-config \'{"shared_engram":{"endpoints":["http://127.0.0.1:8080"]}}\'',
+        "shared-engram-31bf0d820403",
+      ),
+    ).toBe("main");
+    expect(
+      inferFenceRuleVersion(
+        "vllm serve Qwen/Qwen3-8B --additional-config '{\"npu_op_timeout_seconds\":120}'",
         "ascend-env-and-serve",
       ),
     ).toBe("main");

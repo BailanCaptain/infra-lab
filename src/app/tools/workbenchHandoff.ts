@@ -23,11 +23,14 @@ import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
 import { MODEL_PRESETS } from "../../sim/modelspec/presets";
 import {
+  ASCEND_TARGET_VERSIONS,
   type AscendFamily,
   type AscendTargetVersion,
   type CudaGraphMode,
   isAscendTargetVersion,
+  normalizeAscendTargetVersionInput,
   type RuleVersion,
+  type VersionProvenance,
 } from "../../sim/rules";
 import {
   measurePostNeutralizationLength,
@@ -113,7 +116,7 @@ const ALLOWED_PRESETS = new Set<string>([
   ...EXTENDED_MODEL_PRESETS.map((e) => e.id),
 ]);
 const ALLOWED_HARDWARE_FAMILIES = new Set<AscendFamily>(["A2", "A3", "310P", "A5"]);
-const ALLOWED_RULE_VERSIONS = new Set<AscendTargetVersion>(["v0.30.0", "v0.32.0rc", "v0.34.0", "main"]);
+const ALLOWED_RULE_VERSIONS = new Set<AscendTargetVersion>(ASCEND_TARGET_VERSIONS);
 const ALLOWED_UPGRADE_FROM_VERSIONS = new Set<LegacyUpgradeFromVersion>([
   "v0.23.0",
   "v0.26.0rc",
@@ -171,6 +174,7 @@ export interface CalculatorQueryOverrides extends CaptureSettings {
   decodeBatchSize?: number | undefined;
   decodeContextLen?: number | undefined;
   version?: AscendTargetVersion | undefined;
+  versionProvenance?: VersionProvenance<AscendTargetVersion> | undefined;
 }
 
 function parseStrictBoundedInt(
@@ -483,13 +487,44 @@ const CALCULATOR_QUERY_CODECS: readonly QueryFieldCodec<CalculatorQueryOverrides
     queryKey: "version",
     parse(params, out) {
       const v = params.get("version");
-      if (isAscendTargetVersion(v)) out.version = v;
+      if (v === null) return;
+      const norm = normalizeAscendTargetVersionInput(v, { source: "url" });
+      if (norm.ok) {
+        out.version = norm.effectiveVersion;
+        if (norm.wasLegacyRedirect) {
+          out.versionProvenance = {
+            requestedVersion: norm.requestedVersion,
+            effectiveVersion: norm.effectiveVersion,
+            versionSource: norm.versionSource,
+            wasLegacyRedirect: norm.wasLegacyRedirect,
+          };
+        }
+      }
     },
     write(input, next) {
       if (isAscendTargetVersion(input.version)) next.set("version", input.version);
     },
   },
 ];
+
+export function resolveCalculatorQueryVersionProvenance(
+  params: URLSearchParams,
+  activeWindow?: readonly string[],
+): VersionProvenance<AscendTargetVersion> | null {
+  const v = params.get("version");
+  if (v === null) return null;
+  const norm = normalizeAscendTargetVersionInput(v, {
+    source: "url",
+    ...(activeWindow ? { activeWindow } : {}),
+  });
+  if (!norm.ok) return null;
+  return {
+    requestedVersion: norm.requestedVersion,
+    effectiveVersion: norm.effectiveVersion,
+    versionSource: norm.versionSource,
+    wasLegacyRedirect: norm.wasLegacyRedirect,
+  };
+}
 
 export function parseCalculatorQueryParams(params: URLSearchParams): CalculatorQueryOverrides {
   return runQueryCodecsParse(CALCULATOR_QUERY_CODECS, params);
@@ -559,6 +594,7 @@ export interface DoctorQueryOverrides {
   hardwareFamily?: AscendFamily | undefined;
   decodeHardwareFamily?: AscendFamily | undefined;
   version?: AscendTargetVersion | undefined;
+  versionProvenance?: VersionProvenance<AscendTargetVersion> | undefined;
   fromVersion?: LegacyUpgradeFromVersion | undefined;
   modelHint?: DoctorModelHintKey | undefined;
   crossNodeRoce?: boolean | undefined;
@@ -639,11 +675,53 @@ const DOCTOR_QUERY_CODECS: readonly QueryFieldCodec<DoctorQueryOverrides>[] = [
   queryEnumCodec("dhw", "decodeHardwareFamily", ALLOWED_HARDWARE_FAMILIES, {
     shouldWrite: (input) => input.topology === "pd",
   }),
-  queryEnumCodec("ver", "version", ALLOWED_RULE_VERSIONS),
+  {
+    queryKey: "ver",
+    parse(params, out) {
+      const v = params.get("ver");
+      if (v === null) return;
+      const norm = normalizeAscendTargetVersionInput(v, { source: "url" });
+      if (norm.ok) {
+        out.version = norm.effectiveVersion;
+        if (norm.wasLegacyRedirect) {
+          out.versionProvenance = {
+            requestedVersion: norm.requestedVersion,
+            effectiveVersion: norm.effectiveVersion,
+            versionSource: norm.versionSource,
+            wasLegacyRedirect: norm.wasLegacyRedirect,
+          };
+        }
+      }
+    },
+    write(input, next) {
+      if (input.version !== undefined && ALLOWED_RULE_VERSIONS.has(input.version)) {
+        next.set("ver", input.version);
+      }
+    },
+  },
   queryEnumCodec("fromVer", "fromVersion", ALLOWED_UPGRADE_FROM_VERSIONS),
   queryEnumCodec("hint", "modelHint", ALLOWED_DOCTOR_HINTS),
   queryBoolCodec("roce", "crossNodeRoce", "tri", true),
 ];
+
+export function resolveDoctorQueryVersionProvenance(
+  params: URLSearchParams,
+  activeWindow?: readonly string[],
+): VersionProvenance<AscendTargetVersion> | null {
+  const v = params.get("ver");
+  if (v === null) return null;
+  const norm = normalizeAscendTargetVersionInput(v, {
+    source: "url",
+    ...(activeWindow ? { activeWindow } : {}),
+  });
+  if (!norm.ok) return null;
+  return {
+    requestedVersion: norm.requestedVersion,
+    effectiveVersion: norm.effectiveVersion,
+    versionSource: norm.versionSource,
+    wasLegacyRedirect: norm.wasLegacyRedirect,
+  };
+}
 
 export function decodeSafeDoctorCmdParam(raw: string | null): string | null {
   if (raw === null) return null;

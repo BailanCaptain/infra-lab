@@ -1617,6 +1617,14 @@ button.wb2-seg-label {
 .wb2-check::before {
   background: var(--wb-teal);
 }
+.wb2-check[data-legacy-redirect="true"] {
+  background: var(--wb-sand-soft);
+  border-color: var(--wb-sand-border);
+  color: var(--wb-sand-ink);
+}
+.wb2-check[data-legacy-redirect="true"]::before {
+  background: var(--wb-weight);
+}
 @media (max-height: 820px), (max-width: 1350px) {
   .wb2-tree {
     padding: 8px 10px;

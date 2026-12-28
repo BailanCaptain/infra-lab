@@ -48,7 +48,12 @@ import {
   type UnifiedAscendParamEntry,
 } from "../../src/sim/catalog/unifiedAscendCatalog";
 import { parseVllmServeCommand } from "../../src/sim/doctor/cliParser";
-import type { RuleVersion } from "../../src/sim/rules/types";
+import {
+  isCatalogEntryMainOnly,
+  isCatalogEntryV034Plus,
+  resolveParamRuleVersion,
+} from "../../src/sim/rules/paramVersionResolver";
+import type { AscendTargetVersion } from "../../src/sim/rules/types";
 import { DIAGRAM_DIR, diagramRefs } from "./diagrams";
 import { buildAllLockedEvidence, getPageEvidenceCached, publishedRawPathsAsync } from "./evidence";
 import { PAGE_DIRS } from "./pages";
@@ -97,24 +102,14 @@ const REGISTERED_INTERACTIVE_DIAGRAM_IDS = new Set([
 ]);
 
 const INTERNAL_SVG_REF_RE = /^url\(#[A-Za-z0-9_-]+\)$/;
-const POST_V030_SUMMARY_RE = /^(?:main\s*分支新增|v0\.3[2-9](?:\.\d+)?(?:rc)?\s*(?:起|与\s*main\s*新增))/i;
-const JSON_PROP_KEY_RE = /["']([a-zA-Z_][a-zA-Z0-9_.]*)["']\s*:/g;
-
-function isCatalogEntryPostV030(entry: UnifiedAscendParamEntry): boolean {
-  return (
-    entry.statusByVersion["v0.30.0"] !== "supported" &&
-    (entry.statusByVersion["v0.32.0rc"] === "supported" ||
-      entry.statusByVersion["v0.34.0"] === "supported" ||
-      entry.statusByVersion.main === "supported")
-  );
-}
 
 interface BuildServeFenceStamperTools {
   readonly parseVllmServeCommand: typeof parseVllmServeCommand;
   readonly buildHardwareDeployHrefFromCommand: typeof buildHardwareDeployHrefFromCommand;
   readonly getUnifiedParamByWikiParamId: (id: string) => UnifiedAscendParamEntry | null;
   readonly getUnifiedParamByAdditionalConfigPath: (path: string) => UnifiedAscendParamEntry | null;
-  readonly postV030AdditionalSubkeys: ReadonlySet<string>;
+  readonly postBaselineAdditionalSubkeys: ReadonlySet<string>;
+  readonly mainOnlyAdditionalSubkeys: ReadonlySet<string>;
 }
 
 let cachedServeStamperTools: BuildServeFenceStamperTools | undefined;
@@ -122,51 +117,37 @@ let cachedServeStamperTools: BuildServeFenceStamperTools | undefined;
 function getBuildServeFenceStamperTools(): BuildServeFenceStamperTools {
   if (!cachedServeStamperTools) {
     const supportedV030 = new Set<string>();
+    const supportedV034 = new Set<string>();
     const postV030 = new Set<string>();
+    const mainOnly = new Set<string>();
     for (const entry of UNIFIED_ASCEND_CATALOG) {
       if (entry.origin !== "additional_config" || !entry.additionalConfigPath) continue;
       const leaf = entry.additionalConfigPath.split(".").at(-1);
       if (!leaf) continue;
-      if (entry.statusByVersion["v0.30.0"] === "supported") supportedV030.add(leaf);
-      else if (isCatalogEntryPostV030(entry)) postV030.add(leaf);
+      const statusMap = entry.statusByVersion as Readonly<Record<string, string | undefined>>;
+      if (statusMap["v0.30.0"] === "supported") supportedV030.add(leaf);
+      else if (isCatalogEntryV034Plus(entry)) postV030.add(leaf);
+      if (statusMap["v0.34.0"] === "supported") supportedV034.add(leaf);
+      else if (isCatalogEntryMainOnly(entry)) mainOnly.add(leaf);
     }
-    const postV030AdditionalSubkeys = new Set<string>();
+    const postBaselineAdditionalSubkeys = new Set<string>();
     for (const leaf of postV030) {
-      if (!supportedV030.has(leaf)) postV030AdditionalSubkeys.add(leaf);
+      if (!supportedV030.has(leaf)) postBaselineAdditionalSubkeys.add(leaf);
+    }
+    const mainOnlyAdditionalSubkeys = new Set<string>();
+    for (const leaf of mainOnly) {
+      if (!supportedV034.has(leaf)) mainOnlyAdditionalSubkeys.add(leaf);
     }
     cachedServeStamperTools = {
       parseVllmServeCommand,
       buildHardwareDeployHrefFromCommand,
       getUnifiedParamByWikiParamId,
       getUnifiedParamByAdditionalConfigPath,
-      postV030AdditionalSubkeys,
+      postBaselineAdditionalSubkeys,
+      mainOnlyAdditionalSubkeys,
     };
   }
   return cachedServeStamperTools;
-}
-
-function hasBuildPostV030Subkey(commandText: string, tools: BuildServeFenceStamperTools): boolean {
-  JSON_PROP_KEY_RE.lastIndex = 0;
-  let match = JSON_PROP_KEY_RE.exec(commandText);
-  while (match !== null) {
-    const key = match[1]!;
-    const exact = tools.getUnifiedParamByAdditionalConfigPath(key);
-    if (exact) {
-      if (isCatalogEntryPostV030(exact)) return true;
-    } else if (tools.postV030AdditionalSubkeys.has(key)) {
-      return true;
-    }
-    match = JSON_PROP_KEY_RE.exec(commandText);
-  }
-  return false;
-}
-
-function isBuildPostV030Page(page: RegistryEntry, tools: BuildServeFenceStamperTools): boolean {
-  const entry = tools.getUnifiedParamByWikiParamId(page.id);
-  if (entry) return isCatalogEntryPostV030(entry);
-  if (page.verified.includes("main") && !page.verified.includes("releases/v0.30.0")) return true;
-  if (page.type === "param" && page.summary && POST_V030_SUMMARY_RE.test(page.summary.trim())) return true;
-  return false;
 }
 
 function inferBuildFenceRuleVersion(
@@ -174,17 +155,13 @@ function inferBuildFenceRuleVersion(
   page: RegistryEntry,
   parsed: ReturnType<typeof parseVllmServeCommand>,
   tools: BuildServeFenceStamperTools,
-): Extract<RuleVersion, "v0.30.0" | "main"> {
-  if (isBuildPostV030Page(page, tools) || hasBuildPostV030Subkey(commandText, tools)) {
-    return "main";
-  }
-  if (
-    (parsed.couplingInput.mainOnlyAdditionalConfigKeys?.length ?? 0) > 0 ||
-    parsed.couplingInput.enableFusedMc2 === 3
-  ) {
-    return "main";
-  }
-  return "v0.30.0";
+): AscendTargetVersion {
+  return resolveParamRuleVersion({
+    commandText,
+    page,
+    coupling: parsed.couplingInput,
+    catalog: tools,
+  }).version;
 }
 
 export interface WikiReaderPluginOptions {

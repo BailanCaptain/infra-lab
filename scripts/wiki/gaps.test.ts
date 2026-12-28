@@ -115,6 +115,7 @@ describe("findGaps", () => {
       "`RETRYABLE` `REJECTED` `REGISTERED` `RELEASED` `PREEMPTED` `COMPATIBILITY`",
       "`sources` `auto` `unknown` `apply` `break` `down` `free` `all` `full` `length` `model` `weights` `linear` `align`",
       "`vllm_omni` `Qwen3` `o_proj` `oproj` `process_weights_after_loading`",
+      "`uniform_decode` `DynamicQuant` `is_kv_consumer` `quant_config`",
     ].join(" ");
     const pages = ["a", "b", "c"].map((id) => mk(id, `${rep(genericNoise, 5)} ${rep("HCCS", 4)}`));
     expect(findGaps(pages).map((g) => g.term)).toEqual(["HCCS"]);

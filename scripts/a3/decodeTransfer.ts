@@ -5,10 +5,13 @@ import { sample } from "../../src/sim/pareto/a3/curve";
 import { limitsFromPlan, simulate } from "../../src/sim/pareto/a3/events";
 import { repeatFloor } from "../../src/sim/pareto/a3/forecast";
 import { operatorClock } from "../../src/sim/pareto/a3/operatorClock";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
 import { decodeJobs } from "./qwen35Lab";
 import { scoreRepeated } from "./repeatedLoads";
 
-const planningVersion = "v0.30.0";
+const HISTORICAL_MEASURED_VERSION: MeasuredHistoricalVersion = "v0.30.0";
+const planningVersion = resolveHistoricalReplayVersion(HISTORICAL_MEASURED_VERSION);
 const key = "qwen35-4b-vllm-rc2";
 function compatible(s: BenchmarkSeries) {
   const l = s.launch;

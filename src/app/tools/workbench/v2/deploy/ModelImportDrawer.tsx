@@ -35,6 +35,7 @@ export interface ModelSelection {
   model: WorkbenchModelInput;
   scriptText: string;
   overrides: WorkbenchConfigOverrides;
+  versionProvenance?: RestoredExperiment["versionProvenance"];
 }
 const command = "vllm serve ./model --tp 16 --enable-ep --max-model-len 71680 --dtype bfloat16";
 const example = JSON.stringify(

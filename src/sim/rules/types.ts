@@ -1,19 +1,24 @@
-export const RULE_VERSIONS = ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] as const;
+import {
+  ASCEND_TARGET_VERSIONS,
+  type AscendTargetVersion,
+  isAscendTargetVersion,
+  isMeasuredHistoricalVersion,
+  MEASURED_HISTORICAL_VERSIONS,
+  type MeasuredHistoricalVersion,
+  RULE_VERSIONS,
+  type RuleVersion,
+} from "../shared/doctorTraitContract";
 
-export type RuleVersion = (typeof RULE_VERSIONS)[number];
-
-export type AscendTargetVersion = Extract<RuleVersion, "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main">;
-
-export const ASCEND_TARGET_VERSIONS: readonly AscendTargetVersion[] = [
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-] as const;
-
-export function isAscendTargetVersion(value: unknown): value is AscendTargetVersion {
-  return value === "v0.30.0" || value === "v0.32.0rc" || value === "v0.34.0" || value === "main";
-}
+export {
+  ASCEND_TARGET_VERSIONS,
+  type AscendTargetVersion,
+  isAscendTargetVersion,
+  isMeasuredHistoricalVersion,
+  MEASURED_HISTORICAL_VERSIONS,
+  type MeasuredHistoricalVersion,
+  RULE_VERSIONS,
+  type RuleVersion,
+};
 
 export function isV032OrLater(version: RuleVersion): boolean {
   return version === "v0.32.0rc" || version === "v0.34.0" || version === "main";

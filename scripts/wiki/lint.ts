@@ -39,8 +39,10 @@ import { loadPages, PAGE_DIRS, type PageProblem, type WikiPage } from "./pages";
 import { PARAM_SECTION } from "./params/pages";
 import { readPageRaw, readRawSnapshot } from "./raw";
 import { configuredRefs, PRIMARY_REPO } from "./repo-roots";
+import { validateActiveSurfaceRetiredVersions } from "./retired-version-validator";
 import { splitHistory } from "./revisions";
 import { classifySource, supportsOfficialEvidence } from "./sources";
+import { loadVersionRegistry } from "./versions";
 
 /**
  * 只警告不阻塞的规则。两个调用方共用这一份：`pnpm wiki:lint` 与 ingest 收尾。
@@ -1188,5 +1190,11 @@ export function runLint(
   if (flags.terms) opts.requiredTerms = collectStepTerms();
   const logPath = join(wikiRoot, "log.md");
   const logProblems = existsSync(logPath) ? lintLog(readFileSync(logPath, "utf8")) : [];
-  return [...problems, ...lintPages(pages, opts), ...logProblems];
+  const versionsPath = join(wikiRoot, "versions.json");
+  const retiredProblems = existsSync(versionsPath)
+    ? validateActiveSurfaceRetiredVersions(wikiRoot, pages, diagrams, {
+        registry: loadVersionRegistry(versionsPath),
+      })
+    : [];
+  return [...problems, ...lintPages(pages, opts), ...retiredProblems, ...logProblems];
 }

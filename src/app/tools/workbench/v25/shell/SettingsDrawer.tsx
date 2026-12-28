@@ -27,7 +27,12 @@ import type {
   WorkbenchDeploymentReport,
 } from "../../../../../sim/pareto/a3/workbenchTrace";
 import { DEFAULT_V25_SLO, type Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
-import type { RuleVersion } from "../../../../../sim/rules/types";
+import { ASCEND_TARGET_VERSIONS, type RuleVersion } from "../../../../../sim/rules/types";
+import {
+  formatVersionProvenanceNotice,
+  formatVersionProvenanceSource,
+  type VersionProvenance,
+} from "../../../../../sim/rules/versionNormalization";
 import type { ClassifiedScriptParam } from "../../types";
 import {
   ASCEND_CALC_CARDS,
@@ -47,6 +52,7 @@ export interface SettingsDrawerProps {
   readonly modelPresets: readonly WorkbenchModelPresetOption[];
   readonly selectedModelId: string;
   readonly activeReport: WorkbenchDeploymentReport;
+  readonly versionProvenance?: VersionProvenance | null;
   readonly scriptText: string;
   readonly rawTrafficCsv: string;
   readonly classifiedParams: readonly ClassifiedScriptParam[];
@@ -117,6 +123,7 @@ export function SettingsDrawer({
   modelPresets,
   selectedModelId,
   activeReport,
+  versionProvenance = null,
   scriptText,
   rawTrafficCsv,
   classifiedParams,
@@ -599,12 +606,32 @@ export function SettingsDrawer({
                     value={cfg.version}
                     onChange={(e) => onPatchDraftB({ version: e.target.value as RuleVersion })}
                   >
-                    <option value="v0.30.0">v0.30.0</option>
-                    <option value="v0.32.0rc">v0.32.0rc</option>
-                    <option value="v0.34.0">v0.34.0</option>
-                    <option value="main">main</option>
+                    {ASCEND_TARGET_VERSIONS.map((ver) => (
+                      <option key={ver} value={ver}>
+                        {ver}
+                      </option>
+                    ))}
                   </select>
                 </label>
+
+                {versionProvenance &&
+                  (versionProvenance.wasLegacyRedirect || versionProvenance.versionSource !== "default") && (
+                    <div
+                      className="wb25-origin-disclosure wb25-mono"
+                      role="status"
+                      data-testid="wb25-version-provenance-banner"
+                      data-legacy-redirect={versionProvenance.wasLegacyRedirect ? "true" : undefined}
+                      data-version-source={versionProvenance.versionSource}
+                    >
+                      <span>
+                        版本来源：{formatVersionProvenanceSource(versionProvenance.versionSource)}（
+                        {versionProvenance.requestedVersion} → {versionProvenance.effectiveVersion}）
+                      </span>
+                      {formatVersionProvenanceNotice(versionProvenance) && (
+                        <span>{formatVersionProvenanceNotice(versionProvenance)}</span>
+                      )}
+                    </div>
+                  )}
 
                 {osVisibleHbmPreset !== null &&
                   (() => {

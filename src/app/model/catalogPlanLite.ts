@@ -1,9 +1,5 @@
 import { catalog, DEFAULT_MODEL_ID, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
 import {
-  formatLegacyPresetRedirectNotice,
-  resolveLegacyPresetRedirect,
-} from "../../sim/modelspec/legacyRedirects";
-import {
   type DeployPlanInput,
   type DeployPlanReport,
   evaluateDeployFit,
@@ -15,10 +11,15 @@ import {
   type AscendCalcCardId,
   getCardMaxRanksPerNode,
 } from "../../sim/modelspec/deployCards";
+import {
+  formatLegacyPresetRedirectNotice,
+  resolveLegacyPresetRedirect,
+} from "../../sim/modelspec/legacyRedirects";
 import type { PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
 import { WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
 import { ascendSupport } from "../../sim/modelspec/support";
 import { type AscendTargetVersion, type CudaGraphMode, isAscendTargetVersion } from "../../sim/rules/types";
+import { normalizeAscendTargetVersionInput } from "../../sim/shared/doctorTraitContract";
 import { sanitizeAnchor } from "./experienceFrameLite";
 
 const ALLOWED_CARD_IDS = ASCEND_CALC_CARD_ID_SET;
@@ -222,6 +223,9 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
   const rawCard = params.get("card")?.trim() as AscendCalcCardId | undefined;
   const rawPrecision = params.get("precision")?.trim() as WeightPrecision | undefined;
   const rawVersion = params.get("version")?.trim();
+  const normalizedVersion = rawVersion
+    ? normalizeAscendTargetVersionInput(rawVersion, { source: "url" })
+    : null;
   const rawNz = parsePositiveInt(params.get("nz"), 0, 2);
   const bs = parsePositiveInt(params.get("bs"), 16, 1024);
   const hcclBuff = parsePositiveInt(params.get("hcclBuff"), 1, 65_536);
@@ -236,7 +240,7 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
     ...starter,
     ...(rawCard && ALLOWED_CARD_IDS.has(rawCard) ? { cardId: rawCard } : {}),
     ...(rawPrecision && ALLOWED_PRECISIONS.has(rawPrecision) ? { weightPrecision: rawPrecision } : {}),
-    ...(rawVersion && isAscendTargetVersion(rawVersion) ? { version: rawVersion } : {}),
+    ...(normalizedVersion?.ok ? { version: normalizedVersion.effectiveVersion } : {}),
     ...(rawNz !== null ? { weightNzMode: rawNz as 0 | 1 | 2 } : {}),
     ...(bs !== null ? { blockSize: bs } : {}),
     ...(hcclBuff !== null ? { hcclBuffsizeMiB: hcclBuff } : {}),

@@ -10,13 +10,18 @@ import {
   DOCTOR_MODEL_TRAIT_BOUNDS,
   DOCTOR_MODEL_TRAIT_KEYS,
   type DoctorModelTraitOverride,
+  normalizeVersionInput,
+  type VersionProvenance,
+  WIRE_RULE_VERSIONS,
+  type WireRuleVersion,
 } from "../../sim/shared/doctorTraitContract";
 
 export type { DoctorModelTraitOverride };
 
 export const CHAT_HISTORY_KEY = "wiki-chat-history-v1";
 
-export type RuleVersionValue = "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main" | "rfork";
+/** Preserves all historical persisted wire versions so saved chat `analysis` payloads are NEVER silently dropped. */
+export type RuleVersionValue = WireRuleVersion;
 export type AscendFamilyValue = "A2" | "A3" | "310P" | "A5";
 export type CardIdValue = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g";
 export type WeightPrecisionValue =
@@ -196,7 +201,7 @@ export interface ChatHistory {
   sessionId?: string | undefined;
 }
 
-const VALID_RULE_VERSIONS = new Set<string>(["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"]);
+const VALID_RULE_VERSIONS = new Set<string>(WIRE_RULE_VERSIONS);
 const VALID_ASCEND_FAMILIES = new Set<string>(["A2", "A3", "310P", "A5"]);
 const VALID_CARD_IDS = new Set<string>(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]);
 const VALID_WEIGHT_PRECISIONS = new Set<string>([
@@ -539,6 +544,29 @@ export function parseChatAnalysisPayload(raw: unknown): ChatAnalysisPayload {
   if (raw.kind === "deploy") return parseDeployAnalysis(raw);
   if (raw.kind === "doctor") return parseDoctorAnalysis(raw);
   throw new Error(`Unsupported chat analysis kind: ${String(raw.kind)}`);
+}
+
+/**
+ * Resolve execution version & P0-A provenance for a persisted chat `analysis` payload
+ * WITHOUT mutating or discarding the stored historical record.
+ */
+export function resolveChatAnalysisExecutionVersion(
+  analysis: Pick<ChatAnalysisPayload, "version">,
+  activeWindow?: readonly string[],
+): VersionProvenance | null {
+  if (!analysis.version) return null;
+  const res = normalizeVersionInput(analysis.version, {
+    allowRfork: true,
+    source: "chat-history",
+    ...(activeWindow ? { activeWindow } : {}),
+  });
+  if (!res.ok) return null;
+  return {
+    requestedVersion: res.requestedVersion,
+    effectiveVersion: res.effectiveVersion,
+    versionSource: res.versionSource,
+    wasLegacyRedirect: res.wasLegacyRedirect,
+  };
 }
 
 export const chatAnalysisRuntimeSchema = {

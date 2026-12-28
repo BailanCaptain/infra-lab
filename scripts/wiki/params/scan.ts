@@ -20,7 +20,11 @@ function probePython312(cmd: string, prefixArgs: string[] = []): boolean {
   return !probe.error && probe.status === 0;
 }
 
-function resolvePythonCommand(explicit?: string): { cmd: string; prefixArgs: string[]; label: string } {
+export function resolvePythonCommand(explicit?: string): {
+  cmd: string;
+  prefixArgs: string[];
+  label: string;
+} {
   const chosen = explicit ?? process.env.WIKI_PYTHON;
   if (chosen) return { cmd: chosen, prefixArgs: [], label: chosen };
   if (!cachedDefaultPython) {

@@ -418,7 +418,10 @@ export function composePageWithVersionSlice(
   }
   const offset = baseSources.length;
   const effectiveSources = [...baseSources, ...slice.sources];
-  const effectiveVerified = [...new Set([...baseVerified, ...slice.verified])];
+  const isRforkPage = page.id === "rfork" || page.id.startsWith("rfork-");
+  const baseIsMainOnly = !isRforkPage && baseVerified.length > 0 && baseVerified.every((r) => r === "main");
+  const sliceVerifiedFiltered = baseIsMainOnly ? slice.verified.filter((r) => r === "main") : slice.verified;
+  const effectiveVerified = [...new Set([...baseVerified, ...sliceVerifiedFiltered])];
   const sliceMarkdown = renderVersionSliceMarkdown(slice, offset);
   if (!sliceMarkdown) {
     return {
@@ -459,5 +462,111 @@ export function composePageWithVersionSlice(
     sliceSourceCount: slice.sources.length,
     sliceMarkdown,
     hasSlice: true,
+  };
+}
+
+export interface PageVersionAvailability {
+  /** 是否在当前主基线（如 releases/v0.34.0）可用 */
+  readonly baselineAvailable: boolean;
+  /** 是否仅在 main 分支可用（未在基线发布分支验证可用） */
+  readonly mainOnly: boolean;
+  /** 过滤退市版本后的活跃已核验 ref 列表 */
+  readonly activeVerified: readonly string[];
+  /** 检测到的非现役/已退市 ref 列表（仅供校验器告警，不向上游透传） */
+  readonly retiredVerified: readonly string[];
+  /** 合成后的净现役 verified 列表（不含已退市 ref） */
+  readonly effectiveVerified: readonly string[];
+}
+
+/**
+ * 校验切片显式声明的 `versions`、`baseline` 与 `verified` 是否与现役 `activeWindow` 一致（允许显式例外列如 `rfork:main`）。
+ */
+export function validateSliceActiveWindow(
+  slice: Pick<VersionSlice, "baseline" | "versions" | "verified"> & { readonly pageId?: string },
+  activeWindow: readonly string[] = V2_VERSION_WINDOW,
+  exceptionColumnRefs: readonly string[] = [versionsData.exceptions.rfork.ref],
+  opts?: { readonly pageVerified?: readonly string[]; readonly baselineRef?: string },
+): string[] {
+  const activeSet = new Set(activeWindow);
+  const isRforkSlice = Boolean(
+    slice.pageId && (slice.pageId === "rfork" || slice.pageId.startsWith("rfork-")),
+  );
+  const allowedCols = new Set(isRforkSlice ? [...activeWindow, ...exceptionColumnRefs] : [...activeWindow]);
+  const issues: string[] = [];
+
+  if (!allowedCols.has(slice.baseline)) {
+    issues.push(`切片 baseline「${slice.baseline}」不在现役版本窗口（${activeWindow.join("、")}）中`);
+  }
+  const pageIsMainOnly = Boolean(
+    !isRforkSlice &&
+      opts?.pageVerified &&
+      opts.pageVerified.length > 0 &&
+      opts.pageVerified.every((ref) => ref === "main"),
+  );
+  if (
+    slice.baseline === "main" &&
+    !isRforkSlice &&
+    !pageIsMainOnly &&
+    activeWindow.some((v) => v !== "main")
+  ) {
+    issues.push(
+      `非 RFork / 非 main-only 切片不应使用 baseline: main（期望基线 ${opts?.baselineRef ?? activeWindow[0] ?? "releases/v0.34.0"}）`,
+    );
+  }
+  for (const ver of slice.versions) {
+    if (!allowedCols.has(ver)) {
+      issues.push(`切片 versions 包含非现役版本「${ver}」（现役窗口：${activeWindow.join("、")}）`);
+    }
+  }
+  const declaredActive = slice.versions.filter((v) => activeSet.has(v));
+  const expectedActive = activeWindow.filter((v) => slice.versions.includes(v));
+  const allowRforkColumnBypass = isRforkSlice && slice.versions.some((v) => exceptionColumnRefs.includes(v));
+  if (declaredActive.length !== activeWindow.length && !allowRforkColumnBypass) {
+    const missing = activeWindow.filter((v) => !slice.versions.includes(v));
+    if (missing.length > 0) {
+      issues.push(`切片 versions 缺少现役窗口列：${missing.join("、")}`);
+    }
+  } else if (declaredActive.join("|") !== expectedActive.join("|")) {
+    issues.push(`切片 versions 顺序偏离现役窗口（期望 ${activeWindow.join(" → ")}）`);
+  }
+  for (const ref of slice.verified) {
+    if (!activeSet.has(ref)) {
+      issues.push(`切片 verified 包含非现役版本「${ref}」`);
+    } else if (pageIsMainOnly && ref !== "main") {
+      issues.push(`main-only 页面切片 verified 不得重新注入非 main 版本「${ref}」`);
+    }
+  }
+  return issues;
+}
+
+/**
+ * 在不泄漏已退市 ref 的前提下，准确区分页面属于“基线可用”还是“仅 main 可用”。
+ * 同时防止陈旧切片把 `baseline` 静默重新注入到 `main`-only 页面。
+ */
+export function classifyPageVersionAvailability(
+  page: Pick<ComposablePageInput, "verified">,
+  slice?: Pick<VersionSlice, "verified" | "matrix" | "baseline"> | null,
+  activeWindow: readonly string[] = V2_VERSION_WINDOW,
+  baselineRef: string = DEFAULT_SLICE_BASELINE,
+): PageVersionAvailability {
+  const activeSet = new Set(activeWindow);
+  const baseVerified = page.verified ?? [];
+  const baseActive = baseVerified.filter((r) => activeSet.has(r));
+  const pageIsMainOnly = baseActive.length > 0 && baseActive.every((r) => r === "main");
+
+  const combinedRaw = [...new Set([...baseVerified, ...(slice?.verified ?? [])])];
+  const retiredVerified = combinedRaw.filter((r) => !activeSet.has(r));
+  const rawActive = combinedRaw.filter((r) => activeSet.has(r));
+  // 若页面本身明确仅标注 `verified: ["main"]`，禁止切片的 verified 并集静默把 baseline 注回。
+  const effectiveVerified = pageIsMainOnly ? rawActive.filter((r) => r === "main") : rawActive;
+  const baselineAvailable = effectiveVerified.includes(baselineRef);
+  const mainOnly = !baselineAvailable && effectiveVerified.includes("main");
+
+  return {
+    baselineAvailable,
+    mainOnly,
+    activeVerified: effectiveVerified,
+    retiredVerified,
+    effectiveVerified,
   };
 }

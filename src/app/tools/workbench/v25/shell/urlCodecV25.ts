@@ -22,6 +22,7 @@ import {
   INSTANCE_COUNT_FIELD_KEYS,
   KV_CACHE_DTYPES,
   sanitizeOverrideFieldValue,
+  sanitizeVersionFieldValue,
   URL_CFG_ALLOWED_KEYS,
 } from "../../../../../sim/pareto/a3/experimentFieldRegistry";
 import {
@@ -40,12 +41,12 @@ import {
   type Stage,
   type TimeRange,
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import { CUDA_GRAPH_MODES, type CudaGraphMode } from "../../../../../sim/rules/types";
 import {
-  CUDA_GRAPH_MODES,
-  type CudaGraphMode,
-  RULE_VERSIONS,
-  type RuleVersion,
-} from "../../../../../sim/rules/types";
+  formatVersionProvenanceNotice,
+  normalizeVersionInput,
+  type VersionProvenance,
+} from "../../../../../sim/rules/versionNormalization";
 import {
   hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
@@ -110,6 +111,8 @@ export interface ParsedV25UrlState {
   readonly opIndex: number | null;
   readonly initialOverridesA: WorkbenchConfigOverrides;
   readonly initialOverridesB: WorkbenchConfigOverrides | null;
+  readonly versionProvenanceA: VersionProvenance | null;
+  readonly versionProvenanceB: VersionProvenance | null;
   readonly workloadPreset: PerfWorkloadPresetV25 | null;
   readonly externalWorkload: ExternalWorkloadV25 | null;
   readonly runtimeLoad: CompactRuntimeLoadV25 | null;
@@ -279,8 +282,6 @@ const ALLOWED_CFG_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> =
   URL_CFG_ALLOWED_KEYS as ReadonlySet<keyof WorkbenchConfigOverrides>;
 
 const ALLOWED_EXTERNAL_CARDS: ReadonlySet<AscendCalcCardId> = ASCEND_CALC_CARD_ID_SET;
-
-const ALLOWED_EXTERNAL_VERSIONS: ReadonlySet<RuleVersion> = new Set(RULE_VERSIONS);
 
 const ALLOWED_EXTERNAL_PRECISIONS: ReadonlySet<WeightPrecision> = WEIGHT_PRECISION_ID_SET;
 
@@ -486,8 +487,13 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
 
 function sanitizeOverridesDetailed(
   raw: unknown,
+  opts?: { readonly activeWindow?: readonly string[] },
 ):
-  | { readonly ok: true; readonly value: WorkbenchConfigOverrides }
+  | {
+      readonly ok: true;
+      readonly value: WorkbenchConfigOverrides;
+      readonly versionProvenance: VersionProvenance | null;
+    }
   | { readonly ok: false; readonly error: ParsedV25UrlError } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return {
@@ -496,9 +502,22 @@ function sanitizeOverridesDetailed(
     };
   }
   const out: Record<string, unknown> = {};
+  let versionProvenance: VersionProvenance | null = null;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!ALLOWED_CFG_OVERRIDE_KEYS.has(k as keyof WorkbenchConfigOverrides)) continue;
     if (v === undefined) continue;
+    if (k === "version") {
+      const checkedVer = sanitizeVersionFieldValue(v, {
+        source: "url",
+        ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+      });
+      if (!checkedVer.ok) {
+        return { ok: false, error: { code: checkedVer.code, reason: checkedVer.reason } };
+      }
+      out.version = checkedVer.value;
+      versionProvenance = checkedVer.provenance;
+      continue;
+    }
     const checked = sanitizeOverrideField(k as keyof WorkbenchConfigOverrides, v);
     if (!checked.ok) {
       return { ok: false, error: { code: checked.code, reason: checked.reason } };
@@ -508,7 +527,7 @@ function sanitizeOverridesDetailed(
   const value = out as WorkbenchConfigOverrides;
   const boundsErr = validateDeploymentBounds(value);
   if (boundsErr) return { ok: false, error: boundsErr };
-  return { ok: true, value };
+  return { ok: true, value, versionProvenance };
 }
 
 export function sanitizeOverrides(raw: unknown): WorkbenchConfigOverrides | null {
@@ -709,11 +728,16 @@ function parseOptionalSloLimit(raw: unknown): number | null | undefined {
   return undefined;
 }
 
-function decodeCompactConfigRecipe(raw: string): {
+function decodeCompactConfigRecipe(
+  raw: string,
+  opts?: { readonly activeWindow?: readonly string[] },
+): {
   readonly ok: boolean;
   readonly error?: ParsedV25UrlError;
   readonly a?: WorkbenchConfigOverrides;
   readonly b?: WorkbenchConfigOverrides | null;
+  readonly versionProvenanceA?: VersionProvenance | null;
+  readonly versionProvenanceB?: VersionProvenance | null;
   readonly wl?: PerfWorkloadPresetV25;
   readonly externalWorkload?: ExternalWorkloadV25;
   readonly runtimeLoad?: CompactRuntimeLoadV25;
@@ -732,25 +756,41 @@ function decodeCompactConfigRecipe(raw: string): {
     }
     const obj = parsed as Record<string, unknown>;
     let a: WorkbenchConfigOverrides | undefined;
+    let versionProvenanceA: VersionProvenance | null = null;
     if (obj.a !== undefined) {
-      const checkedA = sanitizeOverridesDetailed(obj.a);
+      const checkedA = sanitizeOverridesDetailed(obj.a, opts);
       if (!checkedA.ok) return { ok: false, error: checkedA.error };
       a = checkedA.value;
+      versionProvenanceA = checkedA.versionProvenance;
     }
     let b: WorkbenchConfigOverrides | null | undefined;
+    let versionProvenanceB: VersionProvenance | null = null;
     if (obj.b !== undefined) {
-      const checkedB = sanitizeOverridesDetailed(obj.b);
+      const checkedB = sanitizeOverridesDetailed(obj.b, opts);
       if (!checkedB.ok) return { ok: false, error: checkedB.error };
       b = checkedB.value;
+      versionProvenanceB = checkedB.versionProvenance;
     } else if (obj.bd !== undefined) {
       if (!obj.bd || typeof obj.bd !== "object" || Array.isArray(obj.bd)) {
         return { ok: false };
       }
       const mergedB: Record<string, unknown> = { ...(a ?? {}) };
+      versionProvenanceB = versionProvenanceA;
       for (const [k, v] of Object.entries(obj.bd as Record<string, unknown>)) {
         if (!ALLOWED_CFG_OVERRIDE_KEYS.has(k as keyof WorkbenchConfigOverrides)) continue;
         if (v === null) {
           delete mergedB[k];
+          if (k === "version") versionProvenanceB = null;
+        } else if (k === "version") {
+          const checkedVer = sanitizeVersionFieldValue(v, {
+            source: "url",
+            ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+          });
+          if (!checkedVer.ok) {
+            return { ok: false, error: { code: checkedVer.code, reason: checkedVer.reason } };
+          }
+          mergedB.version = checkedVer.value;
+          versionProvenanceB = checkedVer.provenance;
         } else {
           const checkedField = sanitizeOverrideField(k as keyof WorkbenchConfigOverrides, v);
           if (!checkedField.ok) {
@@ -833,6 +873,8 @@ function decodeCompactConfigRecipe(raw: string): {
       ok: true,
       ...(a ? { a } : {}),
       ...(b !== undefined ? { b } : {}),
+      ...(versionProvenanceA ? { versionProvenanceA } : {}),
+      ...(versionProvenanceB ? { versionProvenanceB } : {}),
       ...(wl ? { wl } : {}),
       ...(externalWorkload ? { externalWorkload } : {}),
       ...(runtimeLoad ? { runtimeLoad } : {}),
@@ -1089,8 +1131,10 @@ function parseExternalWorkload(params: URLSearchParams): ExternalWorkloadV25 | n
 function parseExternalDeploymentOverrides(
   params: URLSearchParams,
   stage: Stage,
+  opts?: { readonly activeWindow?: readonly string[] },
 ): {
   readonly overrides: WorkbenchConfigOverrides;
+  readonly versionProvenance: VersionProvenance | null;
   readonly visibleHbmGiB: number | null;
   readonly weightRevision: string | null;
   readonly connector: string | null;
@@ -1100,6 +1144,7 @@ function parseExternalDeploymentOverrides(
   const out: Record<string, unknown> = {};
   let boundsError: ParsedV25UrlError | null = null;
   let notice: string | null = null;
+  let versionProvenance: VersionProvenance | null = null;
   const topoRaw = params.get("topology")?.trim().toLowerCase();
 
   const readBoundedDegree = (paramName: string, targetKey: keyof WorkbenchConfigOverrides) => {
@@ -1160,8 +1205,25 @@ function parseExternalDeploymentOverrides(
   }
 
   const verRaw = (params.get("version") ?? params.get("ver"))?.trim();
-  if (verRaw && ALLOWED_EXTERNAL_VERSIONS.has(verRaw as RuleVersion)) {
-    out.version = verRaw as RuleVersion;
+  if (verRaw) {
+    const verNorm = normalizeVersionInput(verRaw, {
+      allowRfork: true,
+      source: "url",
+      ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+    });
+    if (verNorm.ok) {
+      out.version = verNorm.effectiveVersion;
+      versionProvenance = {
+        requestedVersion: verNorm.requestedVersion,
+        effectiveVersion: verNorm.effectiveVersion,
+        versionSource: verNorm.versionSource,
+        wasLegacyRedirect: verNorm.wasLegacyRedirect,
+      };
+      const redirectMsg = formatVersionProvenanceNotice(versionProvenance);
+      if (redirectMsg) {
+        notice = notice ? `${notice} ${redirectMsg}` : redirectMsg;
+      }
+    }
   }
 
   const precisionRaw = params.get("precision")?.trim();
@@ -1404,7 +1466,15 @@ function parseExternalDeploymentOverrides(
 
   const overrides = out as WorkbenchConfigOverrides;
   const aggregateError = boundsError ?? validateDeploymentBounds(overrides);
-  return { overrides, visibleHbmGiB, weightRevision, connector, notice, error: aggregateError };
+  return {
+    overrides,
+    versionProvenance,
+    visibleHbmGiB,
+    weightRevision,
+    connector,
+    notice,
+    error: aggregateError,
+  };
 }
 
 /**
@@ -1413,7 +1483,10 @@ function parseExternalDeploymentOverrides(
  * Strictly fails closed (`parseError`) on unknown `wb.v`, invalid `wb.recipe`, corrupted `wb.cfg`,
  * excessive deployment bounds (P1-1), invalid `customModel`, or unrecoverable private import links.
  */
-export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
+export function parseV25UrlParams(
+  params: URLSearchParams,
+  opts?: { readonly activeWindow?: readonly string[] },
+): ParsedV25UrlState {
   const versionRaw = params.get("wb.v");
   const stageRaw = params.get("stage");
   const hasExplicitStage = stageRaw === "deploy" || stageRaw === "live" || stageRaw === "perf";
@@ -1498,6 +1571,8 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
   let initialOverridesB: WorkbenchConfigOverrides | null = golden?.overridesB
     ? { ...golden.overridesB }
     : null;
+  let versionProvenanceA: VersionProvenance | null = null;
+  let versionProvenanceB: VersionProvenance | null = null;
   let workloadPreset: PerfWorkloadPresetV25 | null = golden?.workloadPreset ?? null;
   let runtimeLoad: CompactRuntimeLoadV25 | null = null;
   let slo: Slo | null = null;
@@ -1513,7 +1588,7 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
 
   const cfgRaw = params.get("wb.cfg");
   if (cfgRaw !== null && cfgRaw.trim() !== "") {
-    const decoded = decodeCompactConfigRecipe(cfgRaw);
+    const decoded = decodeCompactConfigRecipe(cfgRaw, opts);
     if (!decoded.ok) {
       if (!parseError) {
         parseError = decoded.error ?? {
@@ -1524,6 +1599,20 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     } else {
       if (decoded.a) initialOverridesA = { ...initialOverridesA, ...decoded.a };
       if (decoded.b !== undefined) initialOverridesB = decoded.b ? { ...decoded.b } : null;
+      if (decoded.versionProvenanceA) versionProvenanceA = decoded.versionProvenanceA;
+      if (decoded.versionProvenanceB) versionProvenanceB = decoded.versionProvenanceB;
+      const redirectMsgs = [
+        versionProvenanceA
+          ? formatVersionProvenanceNotice(versionProvenanceA, versionProvenanceB ? "方案 A" : undefined)
+          : null,
+        versionProvenanceB && versionProvenanceB !== versionProvenanceA
+          ? formatVersionProvenanceNotice(versionProvenanceB, "方案 B")
+          : null,
+      ].filter((m): m is string => Boolean(m));
+      if (redirectMsgs.length > 0) {
+        const joined = redirectMsgs.join("；");
+        notice = notice ? `${notice} ${joined}` : joined;
+      }
       if (decoded.wl) workloadPreset = decoded.wl;
       if (decoded.externalWorkload) externalWorkload = decoded.externalWorkload;
       if (decoded.runtimeLoad) runtimeLoad = decoded.runtimeLoad;
@@ -1547,8 +1636,9 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
       }
     }
   } else if (!golden) {
-    const ext = parseExternalDeploymentOverrides(params, stage);
+    const ext = parseExternalDeploymentOverrides(params, stage, opts);
     initialOverridesA = ext.overrides;
+    versionProvenanceA = ext.versionProvenance;
     visibleHbmGiB = ext.visibleHbmGiB;
     weightRevision = ext.weightRevision;
     connector = ext.connector;
@@ -1557,7 +1647,7 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
       parseError = ext.error;
     }
   } else if (params.get("connector")?.trim() || params.get("wb.blockers")?.trim()) {
-    const ext = parseExternalDeploymentOverrides(params, stage);
+    const ext = parseExternalDeploymentOverrides(params, stage, opts);
     connector = ext.connector;
     if (ext.overrides.kvConnector) {
       initialOverridesA = { ...initialOverridesA, kvConnector: ext.overrides.kvConnector };
@@ -1621,6 +1711,8 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     opIndex: opParam !== null && opParam >= 0 ? opParam : null,
     initialOverridesA,
     initialOverridesB,
+    versionProvenanceA,
+    versionProvenanceB,
     workloadPreset,
     externalWorkload,
     runtimeLoad,

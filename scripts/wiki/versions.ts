@@ -62,6 +62,16 @@ export const versionRegistrySchema = z
             }),
           })
           .strict(),
+        "ascend-910b3-measured": z
+          .object({
+            ref: z.string().min(1),
+            label: z.string().min(1),
+            repos: z.record(z.string().min(1), sha40Schema),
+            protectedFiles: z.array(z.string().min(1)).optional(),
+            allowedShas: z.array(z.string().regex(/^[0-9a-f]{7,40}$/)).optional(),
+          })
+          .strict()
+          .optional(),
       })
       .strict(),
     retired: z.array(retiredVersionEntrySchema).min(1),
@@ -84,6 +94,18 @@ export const versionRegistrySchema = z
         });
       }
     }
+    reg.retired.forEach((entry, idx) => {
+      try {
+        // Validate each retired versionPattern compiles cleanly.
+        new RegExp(entry.versionPattern, "i");
+      } catch (err) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["retired", idx, "versionPattern"],
+          message: `retired[${idx}].versionPattern 正则无效：${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    });
   });
 
 export type VersionRegistry = z.infer<typeof versionRegistrySchema>;
@@ -136,6 +158,35 @@ export function retiredWindowRegex(reg: VersionRegistry = VERSION_REGISTRY): Reg
     }
   }
   return new RegExp(`\\b(?:${parts.join("|")})\\b`, "i");
+}
+
+/**
+ * 从 `wiki/versions.json` 的 `activeWindow` 派生现役版本标签与固定提交前缀正则，
+ * 供 `fact-disposition.ts` 在混合版本段落中防止 `retired-window` 误删现役版本事实。
+ */
+export function activeWindowFactRegex(reg: VersionRegistry = VERSION_REGISTRY): RegExp {
+  const parts: string[] = [];
+  for (const ref of reg.activeWindow) {
+    const entry = reg.versions[ref];
+    const short = (entry?.shortLabel ?? ref.replace(/^releases\//, "")).trim();
+    if (short) {
+      const esc = short.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      parts.push(esc);
+      // Also match abbreviated minor version shorthand (e.g. `v0.34`, `v0.34+` for `v0.34.0`)
+      const minorMatch = /^(v\d+\.\d+)\.\d+(?:rc\d*)?$/i.exec(short);
+      if (minorMatch?.[1]) {
+        const escMinor = minorMatch[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        parts.push(`${escMinor}(?:\\.\\d+)?(?:rc\\d*)?\\+?`);
+      }
+    }
+    if (entry) {
+      for (const sha of Object.values(entry.repos)) {
+        const prefix = sha.slice(0, 8);
+        parts.push(`${prefix}[0-9a-f]{0,32}`);
+      }
+    }
+  }
+  return new RegExp(`(?<![A-Za-z0-9_])(?:${parts.join("|")})(?![A-Za-z0-9_]|\\.\\d)`, "i");
 }
 
 export type Verdict = "same" | "moved" | "changed" | "gone";
