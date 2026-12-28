@@ -31,6 +31,11 @@ import type {
   TimeRange,
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import {
+  formatVersionProvenanceNotice,
+  normalizeAscendTargetVersionInput,
+  type VersionProvenance,
+} from "../../../../../sim/rules/versionNormalization";
+import {
   type DoctorHandoffPayload,
   preserveWikiBackParams,
   resolveToolsBackTarget,
@@ -147,6 +152,12 @@ export function useWorkbenchController(prefetchers: {
   const [overridesA, setOverridesA] = useState<WorkbenchConfigOverrides>(() => initialSnapshot.overridesA);
   const [overridesB, setOverridesB] = useState<WorkbenchConfigOverrides | null>(
     () => initialSnapshot.overridesB,
+  );
+  const [versionProvenanceA, setVersionProvenanceA] = useState<VersionProvenance | null>(
+    () => initialParsed.versionProvenanceA,
+  );
+  const [versionProvenanceB, setVersionProvenanceB] = useState<VersionProvenance | null>(
+    () => initialParsed.versionProvenanceB,
   );
   const [acceptTightBudgetRisk, setAcceptTightBudgetRisk] = useState<boolean>(
     () => initialParsed.acceptTightBudgetRisk,
@@ -406,12 +417,23 @@ export function useWorkbenchController(prefetchers: {
       );
 
       const isPd = payload.topology === "pd" || Boolean(cmd && dCmd);
+      const handoffVerNorm = payload.version
+        ? normalizeAscendTargetVersionInput(payload.version, { source: "command-inferred" })
+        : null;
+      const handoffVersionProvenance: VersionProvenance | null = handoffVerNorm?.ok
+        ? {
+            requestedVersion: handoffVerNorm.requestedVersion,
+            effectiveVersion: handoffVerNorm.effectiveVersion,
+            versionSource: handoffVerNorm.versionSource,
+            wasLegacyRedirect: handoffVerNorm.wasLegacyRedirect,
+          }
+        : null;
       const nextOverrides: WorkbenchConfigOverrides = {
         ...pRes.audit.extractedOverrides,
         topology: isPd ? "pd" : "mixed",
         ...(resolvedCard ? { cardId: resolvedCard } : {}),
         ...(payload.weightPrecision ? { weightPrecision: payload.weightPrecision } : {}),
-        ...(payload.version ? { version: payload.version } : {}),
+        ...(handoffVerNorm?.ok ? { version: handoffVerNorm.effectiveVersion } : {}),
         ...decodeOv,
         ...(handoffExportBlockers.length > 0 ? { exportBlockReasons: handoffExportBlockers } : {}),
       };
@@ -440,11 +462,20 @@ export function useWorkbenchController(prefetchers: {
       setScriptText(primaryScript);
       setOverridesA(nextOverrides);
       setOverridesB(null);
+      setVersionProvenanceA(handoffVersionProvenance);
+      setVersionProvenanceB(null);
       setAcceptTightBudgetRisk(false);
       setSide("A");
       setActiveRecipe(null);
       setPdCmdMismatchWarning(handoffMismatch ?? handoffExportBlockers[0] ?? null);
-      setUrlNotice(handoffNotice);
+      const handoffRedirectMsg = handoffVersionProvenance
+        ? formatVersionProvenanceNotice(handoffVersionProvenance)
+        : null;
+      setUrlNotice(
+        handoffNotice && handoffRedirectMsg
+          ? `${handoffNotice} ${handoffRedirectMsg}`
+          : (handoffNotice ?? handoffRedirectMsg),
+      );
       clearDrillState();
       setLayerLensTarget(null);
       setImportedAisBench(null);
@@ -869,6 +900,8 @@ export function useWorkbenchController(prefetchers: {
         }
         setOverridesA(snap.overridesA);
         setOverridesB(snap.overridesB);
+        setVersionProvenanceA(parsed.versionProvenanceA);
+        setVersionProvenanceB(parsed.versionProvenanceB);
         setPerfWorkloadPreset(parsed.workloadPreset ?? "sweep144");
         setPerfAxisKind(parsed.axisKind ?? (parsed.stage === "perf" ? "closed" : "trace"));
         if (parsed.axisX !== null) setSelectedSweepXValue(parsed.axisX);
@@ -924,6 +957,7 @@ export function useWorkbenchController(prefetchers: {
     customJobs,
     overridesA,
     overridesB,
+    versionProvenanceB,
     acceptTightBudgetRisk,
     reportA,
     activeReport,
@@ -948,6 +982,8 @@ export function useWorkbenchController(prefetchers: {
     setCustomJobs,
     setOverridesA,
     setOverridesB,
+    setVersionProvenanceA,
+    setVersionProvenanceB,
     setAcceptTightBudgetRisk,
     setActiveRecipe,
     setActivePrescriptionId,
@@ -993,6 +1029,8 @@ export function useWorkbenchController(prefetchers: {
     setConnectorNote(null);
     setOverridesA(DEPLOYMENT_DEFAULTS);
     setOverridesB(null);
+    setVersionProvenanceA(null);
+    setVersionProvenanceB(null);
     setSide("A");
     setActiveRecipe(null);
     setPdCmdMismatchWarning(null);
@@ -1019,7 +1057,7 @@ export function useWorkbenchController(prefetchers: {
   }, [searchParams, setSearchParams, clearDrillState, setPlaying]);
 
   const handleImportModelSelection = useCallback(
-    ({ model, scriptText: script, overrides, load, jobs }: ModelSelection) => {
+    ({ model, scriptText: script, overrides, load, jobs, versionProvenance }: ModelSelection) => {
       if (load) {
         setLoadDraft(load);
         setSlo(load.slo);
@@ -1036,6 +1074,8 @@ export function useWorkbenchController(prefetchers: {
       setLayerLensTarget(null);
       setAcceptTightBudgetRisk(false);
       setOverridesB(null);
+      setVersionProvenanceA(versionProvenance ?? null);
+      setVersionProvenanceB(null);
       setSide("A");
       setActivePrescriptionId(null);
       setModelInput(model);
@@ -1043,7 +1083,7 @@ export function useWorkbenchController(prefetchers: {
       setOverridesA(overrides);
       setActiveRecipe(null);
       setPdCmdMismatchWarning(overrides.exportBlockReasons?.[0] ?? null);
-      setUrlNotice(null);
+      setUrlNotice(versionProvenance ? formatVersionProvenanceNotice(versionProvenance) : null);
       setImportedAisBench(null);
       setMeasurement(null);
       const isSessionOnly = Boolean(model.configJson || jobs);
@@ -1189,6 +1229,8 @@ export function useWorkbenchController(prefetchers: {
       setScriptText("");
       setOverridesA({});
       setOverridesB(null);
+      setVersionProvenanceA(null);
+      setVersionProvenanceB(null);
       setAcceptTightBudgetRisk(false);
       setSide("A");
       setActiveRecipe(null);
@@ -1304,6 +1346,14 @@ export function useWorkbenchController(prefetchers: {
     [viewport.siteNavRawHeight, viewport.layoutSpec.siteNavTopGapHeight, viewport.layoutSpec.marginX],
   );
 
+  const rawActiveVersionProvenance =
+    effectiveSide === "B" && overridesB ? versionProvenanceB : versionProvenanceA;
+  const activeVersionProvenance =
+    rawActiveVersionProvenance &&
+    rawActiveVersionProvenance.effectiveVersion === activeReport.effectiveConfig.version
+      ? rawActiveVersionProvenance
+      : null;
+
   return {
     searchParams,
     initialParsed,
@@ -1324,6 +1374,9 @@ export function useWorkbenchController(prefetchers: {
     pdCmdMismatchWarning,
     urlNotice,
     setUrlNotice,
+    versionProvenanceA,
+    versionProvenanceB,
+    activeVersionProvenance,
     initialRank,
     highlightedKnobId,
     setHighlightedKnobId,

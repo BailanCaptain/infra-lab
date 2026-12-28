@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { ASCEND_CALC_CARD_IDS } from "../../modelspec/deployCards";
 import { WEIGHT_PRECISION_IDS } from "../../modelspec/precisions";
-import { CUDA_GRAPH_MODES, RULE_VERSIONS } from "../../rules/types";
+import { CUDA_GRAPH_MODES } from "../../rules/types";
+import {
+  normalizeVersionInput,
+  type VersionProvenance,
+  WIRE_RULE_VERSIONS,
+} from "../../rules/versionNormalization";
 import {
   ACTIVATION_DTYPES,
   EXPERIMENT_FIELD_LIMITS,
@@ -71,7 +76,8 @@ const experiment = z
     overrides: z
       .object({
         topology: z.enum(WORKBENCH_TOPOLOGIES),
-        version: z.enum(RULE_VERSIONS),
+        version: z.enum(WIRE_RULE_VERSIONS),
+        requestedVersion: z.enum(WIRE_RULE_VERSIONS).optional(),
         cardId: z.enum(ASCEND_CALC_CARD_IDS),
         weightPrecision: z.enum(WEIGHT_PRECISION_IDS),
         kvCacheDtype: z.enum(KV_CACHE_DTYPES),
@@ -170,6 +176,7 @@ export function saveExperiment(
   model: WorkbenchModelInput,
   load: RuntimeLoad,
   jobs?: WorkbenchDeploymentReport["jobs"],
+  provenance?: VersionProvenance | null,
 ) {
   const { allowTightBudgetConditional: _, ...rawOverrides } = report.effectiveConfig;
   const unmodeledParams =
@@ -183,8 +190,16 @@ export function saveExperiment(
       ...(unmodeledParams.length > 0 ? [`启动脚本包含未建模执行参数（${unmodeledParams.join("、")}）`] : []),
     ]),
   ).slice(0, 8);
+  const preserveRequestedVersion =
+    provenance &&
+    provenance.wasLegacyRedirect &&
+    provenance.effectiveVersion === rawOverrides.version &&
+    (WIRE_RULE_VERSIONS as readonly string[]).includes(provenance.requestedVersion)
+      ? (provenance.requestedVersion as (typeof WIRE_RULE_VERSIONS)[number])
+      : undefined;
   const overrides = {
     ...rawOverrides,
+    ...(preserveRequestedVersion ? { requestedVersion: preserveRequestedVersion } : {}),
     ...(mergedBlockers.length > 0 ? { exportBlockReasons: mergedBlockers } : {}),
   };
   const cleanModel = {
@@ -204,10 +219,34 @@ export function saveExperiment(
   return JSON.stringify(value, null, 2);
 }
 
-export function restoreExperiment(raw: unknown) {
+export function restoreExperiment(raw: unknown, opts?: { readonly activeWindow?: readonly string[] }) {
   const result = experiment.safeParse(raw);
   if (!result.success) throw Error(`实验配置无效 · ${result.error.issues[0]!.path.join(".")}`);
-  const { model, overrides: c, load, jobs } = result.data;
+  const { model, overrides: rawOverridesWithMeta, load, jobs } = result.data;
+  const { requestedVersion: savedRequestedVersion, ...rawOverrides } = rawOverridesWithMeta;
+  const versionInputForNorm = savedRequestedVersion ?? rawOverrides.version;
+  const verNorm = normalizeVersionInput(versionInputForNorm, {
+    allowRfork: true,
+    source: "experiment-import",
+    ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+  });
+  if (!verNorm.ok) throw Error(`实验配置无效 · overrides.version`);
+  const effectiveNorm =
+    savedRequestedVersion && rawOverrides.version !== savedRequestedVersion
+      ? normalizeVersionInput(rawOverrides.version, {
+          allowRfork: true,
+          source: "experiment-import",
+          ...(opts?.activeWindow ? { activeWindow: opts.activeWindow } : {}),
+        })
+      : verNorm;
+  if (!effectiveNorm.ok) throw Error(`实验配置无效 · overrides.version`);
+  const versionProvenance: VersionProvenance = {
+    requestedVersion: verNorm.requestedVersion,
+    effectiveVersion: effectiveNorm.effectiveVersion,
+    versionSource: verNorm.wasLegacyRedirect ? "legacy-redirect" : effectiveNorm.versionSource,
+    wasLegacyRedirect: verNorm.wasLegacyRedirect,
+  };
+  const c = { ...rawOverrides, version: effectiveNorm.effectiveVersion };
   const ranks = c.tpSize * c.dpSize * c.ppSize * c.pcpSize;
   const decode =
     (c.decodeTpSize ?? c.tpSize) *
@@ -235,6 +274,7 @@ export function restoreExperiment(raw: unknown) {
     overrides: normalizedOverrides,
     load,
     jobs: jobs as WorkbenchDeploymentReport["jobs"] | undefined,
+    versionProvenance,
   };
   evaluateWorkbenchDeployment(selection);
   return selection;

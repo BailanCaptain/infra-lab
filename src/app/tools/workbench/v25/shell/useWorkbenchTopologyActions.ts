@@ -25,6 +25,7 @@ import {
   type Stage,
   type TimeRange,
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import type { VersionProvenance } from "../../../../../sim/rules/versionNormalization";
 import type { ExperimentActions } from "../../v2/ExperimentMenu";
 import {
   buildCleanTopologySwitchOverrides,
@@ -84,6 +85,7 @@ export interface WorkbenchTopologyActionsInput {
   readonly customJobs: readonly Job[] | undefined;
   readonly overridesA: WorkbenchConfigOverrides;
   readonly overridesB: WorkbenchConfigOverrides | null;
+  readonly versionProvenanceB?: VersionProvenance | null;
   readonly acceptTightBudgetRisk: boolean;
   readonly reportA: WorkbenchDeploymentReport;
   readonly activeReport: WorkbenchDeploymentReport;
@@ -108,6 +110,8 @@ export interface WorkbenchTopologyActionsInput {
   readonly setCustomJobs: React.Dispatch<React.SetStateAction<readonly Job[] | undefined>>;
   readonly setOverridesA: React.Dispatch<React.SetStateAction<WorkbenchConfigOverrides>>;
   readonly setOverridesB: React.Dispatch<React.SetStateAction<WorkbenchConfigOverrides | null>>;
+  readonly setVersionProvenanceA?: React.Dispatch<React.SetStateAction<VersionProvenance | null>>;
+  readonly setVersionProvenanceB?: React.Dispatch<React.SetStateAction<VersionProvenance | null>>;
   readonly setAcceptTightBudgetRisk: React.Dispatch<React.SetStateAction<boolean>>;
   readonly setActiveRecipe: React.Dispatch<React.SetStateAction<string | null>>;
   readonly setActivePrescriptionId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -145,6 +149,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     customJobs,
     overridesA,
     overridesB,
+    versionProvenanceB,
     acceptTightBudgetRisk,
     reportA,
     activeReport,
@@ -169,6 +174,8 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     setCustomJobs,
     setOverridesA,
     setOverridesB,
+    setVersionProvenanceA,
+    setVersionProvenanceB,
     setAcceptTightBudgetRisk,
     setActiveRecipe,
     setActivePrescriptionId,
@@ -367,6 +374,8 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     }
     setOverridesA(promotedBaseline);
     setOverridesB(null);
+    setVersionProvenanceA?.(versionProvenanceB ?? null);
+    setVersionProvenanceB?.(null);
     setSide("A");
     setActiveRecipe(null);
     setActivePrescriptionId(null);
@@ -379,6 +388,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     );
   }, [
     overridesB,
+    versionProvenanceB,
     modelInput,
     revision,
     stage,
@@ -388,6 +398,8 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     setModelInput,
     setOverridesA,
     setOverridesB,
+    setVersionProvenanceA,
+    setVersionProvenanceB,
     setSide,
     setActiveRecipe,
     setActivePrescriptionId,

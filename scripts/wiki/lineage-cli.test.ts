@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { runWikiLineageCli } from "../wiki-lineage";
+import { runWikiLineageCli, selectLineageRepoName, sortLineageRefEntries } from "../wiki-lineage";
 import { buildParamPage } from "./params/pages";
 import { scanSources } from "./params/scan";
 import { wikiFixture } from "./test-fixture";
@@ -55,5 +55,98 @@ describe("wiki:lineage git errors", () => {
     });
     expect(absent.status, absent.stderr).toBe(0);
     expect(absent.stdout).toContain("| main | 无 |");
+  });
+
+  it("explicitly selects vllm-ascend over first key in multi-repo seeds and orders presence [baseline, ..., main]", () => {
+    expect(selectLineageRepoName({ vllm: {}, "vllm-ascend": {} })).toBe("vllm-ascend");
+    expect(() => selectLineageRepoName({ vllm: {}, other: {} })).toThrow(/vllm-ascend/);
+    expect(
+      sortLineageRefEntries(
+        [
+          ["main", "dddd"],
+          ["releases/v0.34.0", "cccc"],
+          ["releases/v0.30.0", "aaaa"],
+          ["releases/v0.32.0rc", "bbbb"],
+        ],
+        ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"],
+        "releases/v0.30.0",
+      ).map(([r]) => r),
+    ).toEqual(["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]);
+    expect(
+      sortLineageRefEntries(
+        [
+          ["main", "dddd"],
+          ["releases/v0.34.0", "cccc"],
+        ],
+        ["releases/v0.34.0", "main"],
+        "releases/v0.34.0",
+      ).map(([r]) => r),
+    ).toEqual(["releases/v0.34.0", "main"]);
+
+    const f = wikiFixture();
+    fixtures.push(f);
+    const source = "class ExampleConfig:\n    limit: int = 1\n";
+    f.write("repo/vllm_ascend/config.py", source);
+    const baseCommit = f.commit("baseline");
+    f.write("repo/vllm_ascend/config.py", `${source}    extra: int = 2\n`);
+    const mainCommit = f.commit("main");
+    f.git(["update-ref", "refs/remotes/origin/main", mainCommit]);
+    const entry = scanSources({ "vllm_ascend/config.py": source })[0]!;
+    f.write(
+      "wiki/params/limit.md",
+      buildParamPage({
+        repo: "vllm-ascend",
+        ref: "releases/v0.34.0",
+        commit: baseCommit,
+        entry,
+        date: "2026-12-28",
+        pageId: "limit",
+      }),
+    );
+    // Deliberately put `vllm` first and `main` before `releases/v0.34.0`
+    f.write(
+      "multi-seeds.yaml",
+      [
+        "repos:",
+        "  vllm:",
+        "    url: https://example.test/vllm",
+        "    path: nonexistent-vllm",
+        `    refs: {main: ${mainCommit}}`,
+        "  vllm-ascend:",
+        "    url: https://example.test/vllm-ascend",
+        "    path: repo",
+        `    refs: {main: ${mainCommit}, "releases/v0.34.0": ${baseCommit}}`,
+        "features: []",
+        "",
+      ].join("\n"),
+    );
+    const res = runWikiLineageCli(
+      ["limit", "--seeds", "multi-seeds.yaml", "--page", "wiki/params/limit.md", "--json"],
+      { root: f.root },
+    );
+    expect(res.status, res.stderr).toBe(0);
+    const json = JSON.parse(res.stdout) as {
+      presence: Array<{ ref: string; commit: string; files: number }>;
+    };
+    expect(json.presence.map((p) => p.ref)).toEqual(["releases/v0.34.0", "main"]);
+    expect(json.presence.map((p) => p.files)).toEqual([1, 1]);
+
+    // P3-03: vllm's `releases/v0.32.0` stays ordered before `main` even though activeWindow uses `releases/v0.32.0rc`
+    const vllmSorted = sortLineageRefEntries(
+      [
+        ["main", "dddd"],
+        ["releases/v0.34.0", "cccc"],
+        ["releases/v0.32.0", "bbbb"],
+        ["releases/v0.30.0", "aaaa"],
+      ],
+      ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"],
+      "releases/v0.30.0",
+    );
+    expect(vllmSorted.map(([ref]) => ref)).toEqual([
+      "releases/v0.30.0",
+      "releases/v0.32.0",
+      "releases/v0.34.0",
+      "main",
+    ]);
   });
 });

@@ -8,5 +8,5 @@ pins:
     symbols: [SparseKVOffloadConfig, topk_buffer_size, dram_size_per_dp_GB, use_fused_copy_sfa]
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L214-L290
     symbols: [plan_sparse_kv_offload_memory, limiting_factor, _split_host_device_kv_specs]
-  - source: vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1865-L1895
+  - source: vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1906
     symbols: [SparseKVOffloadConfig, store_port_base, use_fused_overlap]

@@ -21,6 +21,13 @@ import {
 } from "../src/sim/modelspec/deployCalculator";
 import { parseHfConfig, UnsupportedModelError } from "../src/sim/modelspec/parseHfConfig";
 import { MODEL_PRESETS } from "../src/sim/modelspec/presets";
+import type { RuleVersion } from "../src/sim/rules/types";
+import {
+  normalizeVersionInput,
+  resolveActiveBaselineVersion,
+  type VersionProvenance,
+  WIRE_RULE_VERSIONS,
+} from "../src/sim/rules/versionNormalization";
 import {
   DIAGNOSTIC_C0_C1_CONTROL_RE,
   DIAGNOSTIC_INVISIBLE_FORMAT_RE,
@@ -62,7 +69,11 @@ export const TOOL_EVIDENCE_LIMITS = {
 
 const SHA256_RE = /^[a-f0-9]{64}$/;
 
-const ruleVersionSchema = z.enum(["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"]);
+// Broader wire-input schema keeps retired legacy inputs (`v0.30.0` / `v0.32.0rc`) decodable
+// across Wave 3 cutover; normalized to active execution `RuleVersion` with a separate provenance envelope
+// WITHOUT mutating strict hashed `ToolEvidenceV1` receipts.
+export const wireRuleVersionSchema = z.enum(WIRE_RULE_VERSIONS);
+const ruleVersionSchema = wireRuleVersionSchema;
 const ascendFamilySchema = z.enum(["A2", "A3", "310P", "A5"]);
 const cardIdSchema = z.enum(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]);
 const weightPrecisionSchema = z.enum([
@@ -907,9 +918,48 @@ function checkRawDeployConfigBudget(model: Record<string, unknown>): void {
   }
 }
 
-function runDeployEvidenceCore(input: DeployAnalysisInput): {
+function resolveServerExecutionVersion(
+  rawVersion: string | undefined,
+  activeWindow?: readonly string[],
+): { readonly effectiveVersion: RuleVersion; readonly provenance: VersionProvenance } {
+  const baseline = resolveActiveBaselineVersion(activeWindow);
+  if (rawVersion === undefined) {
+    return {
+      effectiveVersion: baseline,
+      provenance: {
+        requestedVersion: baseline,
+        effectiveVersion: baseline,
+        versionSource: "default",
+        wasLegacyRedirect: false,
+      },
+    };
+  }
+  const norm = normalizeVersionInput(rawVersion, {
+    allowRfork: true,
+    source: "server-wire",
+    ...(activeWindow ? { activeWindow } : {}),
+  });
+  if (!norm.ok) {
+    throw new Error(`不支持的版本号：${rawVersion}`);
+  }
+  return {
+    effectiveVersion: norm.effectiveVersion,
+    provenance: {
+      requestedVersion: norm.requestedVersion,
+      effectiveVersion: norm.effectiveVersion,
+      versionSource: norm.versionSource,
+      wasLegacyRedirect: norm.wasLegacyRedirect,
+    },
+  };
+}
+
+function runDeployEvidenceCore(
+  input: DeployAnalysisInput,
+  opts?: { readonly activeWindow?: readonly string[] },
+): {
   evidence: ToolEvidenceV1;
   plan: DeployPlanReport;
+  versionProvenance: VersionProvenance;
 } {
   let resolvedModel: DeployPlanInput["model"];
   let sanitizedModel: string | Record<string, unknown>;
@@ -946,7 +996,15 @@ function runDeployEvidenceCore(input: DeployAnalysisInput): {
     }
   }
 
-  const { kind: _kind, model: _model, cardId, speculativeConfig: rawSpecCfg, ...rest } = input;
+  const {
+    kind: _kind,
+    model: _model,
+    cardId,
+    speculativeConfig: rawSpecCfg,
+    version: rawVersion,
+    ...rest
+  } = input;
+  const resolvedVer = resolveServerExecutionVersion(rawVersion, opts?.activeWindow);
   let sanitizedSpecCfg: Record<string, unknown> | undefined;
   if (rawSpecCfg !== undefined) {
     const cleanRawSpec = sanitizeConfigObject(
@@ -966,6 +1024,7 @@ function runDeployEvidenceCore(input: DeployAnalysisInput): {
   const definedRest = Object.fromEntries(
     Object.entries({
       ...rest,
+      version: resolvedVer.effectiveVersion,
       ...(sanitizedSpecCfg !== undefined ? { speculativeConfig: sanitizedSpecCfg } : {}),
     }).filter(([, v]) => v !== undefined),
   ) as Omit<DeployPlanInput, "model" | "cardId">;
@@ -1018,10 +1077,12 @@ function runDeployEvidenceCore(input: DeployAnalysisInput): {
 
   return {
     // cardId is part of the analyzed input, so it must be part of sanitizedInput / inputSha256.
+    // Preserve rawVersion in sanitizedInput so receipt hashing stays exact; expose normalized provenance separately.
     evidence: buildEvidence(
       "deploy",
       {
         ...rest,
+        ...(rawVersion !== undefined ? { version: rawVersion } : {}),
         cardId,
         ...(sanitizedSpecCfg !== undefined ? { speculativeConfig: sanitizedSpecCfg } : {}),
         model: sanitizedModel,
@@ -1030,6 +1091,7 @@ function runDeployEvidenceCore(input: DeployAnalysisInput): {
       keyMetrics,
     ),
     plan: report,
+    versionProvenance: resolvedVer.provenance,
   };
 }
 
@@ -1038,21 +1100,42 @@ function runDeployEvidence(input: DeployAnalysisInput): ToolEvidenceV1 {
 }
 
 /** Returns only redacted evidence plus the derived plan; the raw validated input is never handed back. */
-export function runDeployToolEvidenceWithPlan(rawInput: Record<string, unknown>): {
+export function runDeployToolEvidenceWithPlan(
+  rawInput: Record<string, unknown>,
+  opts?: { readonly activeWindow?: readonly string[] },
+): {
   evidence: ToolEvidenceV1;
   plan: DeployPlanReport;
 } {
   const checked = deployAnalysisInputSchema.parse({ kind: "deploy", ...rawInput });
-  return runDeployEvidenceCore(checked);
+  const { evidence, plan } = runDeployEvidenceCore(checked, opts);
+  return { evidence, plan };
 }
 
-function runDoctorEvidence(input: DoctorAnalysisInput): ToolEvidenceV1 {
+/** Returns redacted evidence, derived plan, and separate version provenance envelope (without mutating hashed receipt). */
+export function runDeployToolEvidenceWithProvenance(
+  rawInput: Record<string, unknown>,
+  opts?: { readonly activeWindow?: readonly string[] },
+): {
+  evidence: ToolEvidenceV1;
+  plan: DeployPlanReport;
+  versionProvenance: VersionProvenance;
+} {
+  const checked = deployAnalysisInputSchema.parse({ kind: "deploy", ...rawInput });
+  return runDeployEvidenceCore(checked, opts);
+}
+
+function runDoctorEvidenceCore(
+  input: DoctorAnalysisInput,
+  opts?: { readonly activeWindow?: readonly string[] },
+): { evidence: ToolEvidenceV1; versionProvenance: VersionProvenance } {
   const command = sanitizeTextPayload("启动命令", input.command, TOOL_EVIDENCE_LIMITS.maxCommandChars);
   const decodeCommand = input.decodeCommand
     ? sanitizeTextPayload("Decode 启动命令", input.decodeCommand, TOOL_EVIDENCE_LIMITS.maxCommandChars)
     : undefined;
   const hardwareFamily = input.hardwareFamily ?? "A2";
-  const version = input.version ?? "v0.30.0";
+  const resolvedVer = resolveServerExecutionVersion(input.version, opts?.activeWindow);
+  const version = resolvedVer.effectiveVersion;
   const mode = input.mode ?? "full";
   const safeModelId = input.modelId ? sanitizeTextPayload("模型标识", input.modelId, 120) : undefined;
   const resolvedTraits: DoctorModelTraitOverride | undefined = resolveDoctorModelTraits(
@@ -1123,22 +1206,44 @@ function runDoctorEvidence(input: DoctorAnalysisInput): ToolEvidenceV1 {
     summary = `[单实例配置体检确定性核算] 硬件=${report.hardwareFamily}（模式=${report.mode}, 规则=${report.version}）：阻塞=${report.hasBlockers ? "是" : "否"}（错误 ${report.errors.length} / 静默改写 ${report.silentRewrites.length} / 告警 ${report.warnings.length} / 生效改写 ${report.effectiveRewrites.length}），默认批上限 max_num_batched_tokens=${report.batchTokensResolution.finalMaxNumBatchedTokens}；命中规则：${topRules || "无"}。静态规则体检边界：仅基于命令与环境参数静态校验。`;
   }
 
-  return buildEvidence(
-    "doctor",
-    {
-      command,
-      ...(decodeCommand ? { decodeCommand } : {}),
-      mode,
-      hardwareFamily,
-      ...(input.decodeHardwareFamily ? { decodeHardwareFamily: input.decodeHardwareFamily } : {}),
-      version,
-      ...(input.crossNodeRoce !== undefined ? { crossNodeRoce: input.crossNodeRoce } : {}),
-      ...(safeModelId ? { modelId: safeModelId } : {}),
-      ...(resolvedTraits ? { modelTraitOverride: resolvedTraits } : {}),
-    },
-    summary,
-    keyMetrics,
-  );
+  return {
+    evidence: buildEvidence(
+      "doctor",
+      {
+        command,
+        ...(decodeCommand ? { decodeCommand } : {}),
+        mode,
+        hardwareFamily,
+        ...(input.decodeHardwareFamily ? { decodeHardwareFamily: input.decodeHardwareFamily } : {}),
+        version: input.version ?? version,
+        ...(input.crossNodeRoce !== undefined ? { crossNodeRoce: input.crossNodeRoce } : {}),
+        ...(safeModelId ? { modelId: safeModelId } : {}),
+        ...(resolvedTraits ? { modelTraitOverride: resolvedTraits } : {}),
+      },
+      summary,
+      keyMetrics,
+    ),
+    versionProvenance: resolvedVer.provenance,
+  };
+}
+
+function runDoctorEvidence(input: DoctorAnalysisInput): ToolEvidenceV1 {
+  return runDoctorEvidenceCore(input).evidence;
+}
+
+export function runDeterministicToolEvidenceWithProvenance(
+  analysis: ChatAnalysisInput,
+  opts?: { readonly activeWindow?: readonly string[] },
+): { evidence: ToolEvidenceV1; versionProvenance: VersionProvenance } {
+  const checked = chatAnalysisInputSchema.parse(analysis);
+  switch (checked.kind) {
+    case "deploy": {
+      const { evidence, versionProvenance } = runDeployEvidenceCore(checked, opts);
+      return { evidence, versionProvenance };
+    }
+    case "doctor":
+      return runDoctorEvidenceCore(checked, opts);
+  }
 }
 
 export function runDeterministicToolEvidence(analysis: ChatAnalysisInput): ToolEvidenceV1 {

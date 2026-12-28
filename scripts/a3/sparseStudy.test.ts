@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_CONFIGS } from "../../src/sim/pareto/a3/calibrationFixtures";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
+import { CALIBRATION_CONFIGS } from "../../src/sim/pareto/a3/calibrationFixtures";
 import { corpus } from "../../src/sim/pareto/a3/corpus";
 import type { Batch } from "../../src/sim/pareto/a3/events";
 import { operatorClock } from "../../src/sim/pareto/a3/operatorClock";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
 import { expectedPeak } from "./expertOccupancy";
 import { sparseTransfer } from "./profileTransfer";
 import { sparseShapeStudy, sparseStudyClock } from "./sparseStudy";
@@ -61,10 +63,11 @@ it("compares version-matched single-query curves to independent multi-query labe
 });
 
 it("only substitutes the SFA charge and keeps split decode, prefix and missing-shape controls intact", () => {
+  const historicalVersion: MeasuredHistoricalVersion = "v0.30.0";
   const stack = evaluateDeployPlan({
     model: CALIBRATION_CONFIGS["GLM-5.2"],
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: resolveHistoricalReplayVersion(historicalVersion),
     weightPrecision: "w8a8_dynamic",
     tpSize: 8,
     dpSize: 2,

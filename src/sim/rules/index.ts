@@ -35,8 +35,10 @@ import {
   type CouplingRule,
   DEFAULT_RULE_VERSION,
   isAscendTargetVersion,
+  isMeasuredHistoricalVersion,
   isV032OrLater,
   isV034OrMain,
+  MEASURED_HISTORICAL_VERSIONS,
   parseSourceRef,
   type RuleDomain,
   type RuleMatch,
@@ -87,6 +89,27 @@ export function evaluateCouplingRules(
   };
 }
 
+export {
+  formatVersionProvenanceNotice,
+  formatVersionProvenancePill,
+  formatVersionProvenanceSource,
+  isWireAscendTargetVersion,
+  isWireRuleVersion,
+  LEGACY_RETIRED_WIRE_VERSIONS,
+  type LegacyRetiredWireVersion,
+  type NormalizeVersionOptions,
+  type NormalizeVersionOutcome,
+  normalizeAscendTargetVersionInput,
+  normalizeVersionInput,
+  resolveActiveBaselineVersion,
+  resolveHistoricalReplayVersion,
+  type VersionProvenance,
+  type VersionProvenanceSource,
+  WIRE_ASCEND_TARGET_VERSIONS,
+  WIRE_RULE_VERSIONS,
+  type WireAscendTargetVersion,
+  type WireRuleVersion,
+} from "../shared/doctorTraitContract";
 export type { BatchTokensResolution } from "./domain2BatchTokens";
 export type {
   DeprecatedFallbackEnvSpec,
@@ -131,10 +154,12 @@ export {
   HCCL_SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE_MIB,
   isAscendTargetVersion,
   isFusedMc2SilentlyReset,
+  isMeasuredHistoricalVersion,
   isMegaMoeActive,
   isV032OrLater,
   isV034OrMain,
   KNOWN_READ_ENV_SPECS,
+  MEASURED_HISTORICAL_VERSIONS,
   parseSourceRef,
   RETIRED_ENV_SPECS,
   resolveDefaultBatchTokens,

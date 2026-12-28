@@ -1,20 +1,25 @@
 /**
- * pnpm wiki:rebase-pins [--report | --apply] [--repo <name>] [--from <ref|sha>] [--to <ref|sha>] [--json]
+ * pnpm wiki:rebase-pins [--report | --apply] --repo <name> --from-sha <sha> --to-sha <sha> [--exclude <manifest.json>] [--json]
  *
  * Python AST 符号锚定源码 pin 变基工具：
+ * - 复用 `scripts/wiki/params/scan.ts` 的 Python 3.12+ / `WIKI_PYTHON` 解析器；
+ * - 对 `(repoRoot, sha, filePath)` 及源码内容哈希记忆化缓存 AST 符号提取结果；
+ * - 强制要求显式传入 `--repo`、`--from-sha`、`--to-sha`，并支持 `--exclude <manifest.json>` 与 `--apply` 前后受保护文件 SHA-256 不可变性校验；
  * - `--report`（默认 dry-run）：将匹配 `repo@oldSha:path#Lstart-Lend` 的源码引用分类为
  *   `unchanged | moved-unique | changed-body | ambiguous | deleted`；
  * - `--apply`：仅原地更新 `unchanged` 与 `moved-unique` 的 commit 与行号范围，
- *   对 `changed-body`、`ambiguous`、`deleted` 绝不静默改写，留待人工复核。
+ *   对 `changed-body`、`ambiguous`、`deleted` 及受保护文件绝不静默改写。
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRepoRef } from "../src/content/wiki/schema";
 import { sourceLines } from "./wiki/audit";
-import { configuredRepoRoots, isGitRepoRoot, PRIMARY_REPO } from "./wiki/repo-roots";
-import { resolveVersionSha, VERSION_REGISTRY } from "./wiki/versions";
+import { type CliIo, type CliResult, createCliChannel, DEFAULT_CLI_IO } from "./wiki/cli-io";
+import { resolvePythonCommand } from "./wiki/params/scan";
+import { configuredRepoRoots, isGitRepoRoot } from "./wiki/repo-roots";
 
 export class PythonSyntaxError extends Error {
   constructor(message: string) {
@@ -104,50 +109,113 @@ walk_body(tree.body, "")
 print(json.dumps({"symbols": out}))
 `;
 
-let cachedPythonBin: string | null | undefined;
+type CachedAstResult =
+  | { readonly ok: true; readonly symbols: PythonSymbolSpan[] }
+  | { readonly ok: false; readonly syntaxError: string };
 
-export function detectPythonBinary(): string | null {
-  if (cachedPythonBin !== undefined) return cachedPythonBin;
-  const candidates = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
-  for (const bin of candidates) {
-    try {
-      const out = execFileSync(bin, ["--version"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      if (/Python 3\./i.test(out)) {
-        cachedPythonBin = bin;
-        return bin;
-      }
-    } catch {
-      /* try next candidate */
-    }
-  }
-  cachedPythonBin = null;
-  return null;
+const pythonSymbolsByContentHash = new Map<string, CachedAstResult>();
+const pythonSymbolsByRepoBlob = new Map<string, CachedAstResult>();
+const verifiedPython312Labels = new Set<string>();
+
+export function clearPythonSymbolCache(): void {
+  pythonSymbolsByContentHash.clear();
+  pythonSymbolsByRepoBlob.clear();
+  verifiedPython312Labels.clear();
 }
 
-export function extractPythonSymbols(source: string): PythonSymbolSpan[] {
-  const py = detectPythonBinary();
-  if (!py) {
-    throw new Error("未找到 Python 3 解释器，无法运行 Python AST 符号锚定解析");
+function ensurePython312(explicit?: string): ReturnType<typeof resolvePythonCommand> {
+  const resolved = resolvePythonCommand(explicit);
+  if (verifiedPython312Labels.has(resolved.label)) return resolved;
+  try {
+    execFileSync(
+      resolved.cmd,
+      [...resolved.prefixArgs, "-c", "import sys; assert sys.version_info >= (3, 12)"],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      },
+    );
+  } catch (err) {
+    throw new Error(
+      `需要 Python 3.12+（当前解析为 ${resolved.label}，可用 WIKI_PYTHON 指定 3.12+ 解释器）：${err instanceof Error ? err.message : String(err)}`,
+    );
   }
-  const stdout = execFileSync(py, ["-c", PY_AST_EXTRACT_SCRIPT], {
-    input: source,
-    encoding: "utf8",
-    maxBuffer: 1 << 24,
-    env: { ...process.env, PYTHONIOENCODING: "utf-8" },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  verifiedPython312Labels.add(resolved.label);
+  return resolved;
+}
+
+export function detectPythonBinary(explicit?: string): string | null {
+  try {
+    return ensurePython312(explicit).label;
+  } catch {
+    return null;
+  }
+}
+
+function runPythonAstExtract(source: string, explicitPython?: string): CachedAstResult {
+  const resolved = ensurePython312(explicitPython);
+  let stdout: string;
+  try {
+    stdout = execFileSync(resolved.cmd, [...resolved.prefixArgs, "-c", PY_AST_EXTRACT_SCRIPT], {
+      input: source,
+      encoding: "utf8",
+      maxBuffer: 1 << 24,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+  } catch (err) {
+    throw new Error(
+      `Python 3.12+ AST 符号解析失败（解释器 ${resolved.label}，可用 WIKI_PYTHON 指定）：${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
   const parsed = JSON.parse(stdout) as
     | { symbols: PythonSymbolSpan[] }
     | { syntaxError: string }
     | PythonSymbolSpan[];
-  if (Array.isArray(parsed)) return parsed;
-  if ("syntaxError" in parsed) {
-    throw new PythonSyntaxError(parsed.syntaxError);
+  if (Array.isArray(parsed)) return { ok: true, symbols: parsed };
+  if ("syntaxError" in parsed) return { ok: false, syntaxError: parsed.syntaxError };
+  return { ok: true, symbols: parsed.symbols };
+}
+
+export function extractPythonSymbols(source: string, explicitPython?: string): PythonSymbolSpan[] {
+  const key = `${explicitPython ?? process.env.WIKI_PYTHON ?? ""}\0${createHash("sha256").update(source, "utf8").digest("hex")}`;
+  let cached = pythonSymbolsByContentHash.get(key);
+  if (!cached) {
+    cached = runPythonAstExtract(source, explicitPython);
+    pythonSymbolsByContentHash.set(key, cached);
   }
-  return parsed.symbols;
+  if (!cached.ok) {
+    throw new PythonSyntaxError(cached.syntaxError);
+  }
+  return cached.symbols;
+}
+
+export function extractPythonSymbolsForBlob(
+  repoRoot: string,
+  sha: string,
+  filePath: string,
+  source?: string,
+  explicitPython?: string,
+): PythonSymbolSpan[] {
+  const blobKey = `${resolve(repoRoot)}\0${sha}\0${filePath}\0${explicitPython ?? process.env.WIKI_PYTHON ?? ""}`;
+  let cached = pythonSymbolsByRepoBlob.get(blobKey);
+  if (!cached) {
+    const content =
+      source ??
+      execFileSync("git", ["-C", repoRoot, "show", `${sha}:${filePath}`], {
+        encoding: "utf8",
+        maxBuffer: 1 << 27,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    cached = runPythonAstExtract(content, explicitPython);
+    pythonSymbolsByRepoBlob.set(blobKey, cached);
+  }
+  if (!cached.ok) {
+    throw new PythonSyntaxError(cached.syntaxError);
+  }
+  return cached.symbols;
 }
 
 const normLine = (line: string) => line.replace(/\s+$/, "");
@@ -399,7 +467,11 @@ export function classifyPin(
 
 const PIN_TOKEN_RE = /\b([a-z0-9][a-z0-9-]*@[0-9a-f]{7,40}:[^\s"'`)\]>#]+(?:#L\d+(?:-L\d+)?)?)/g;
 
-const sameCommitPrefix = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+const sameCommitPrefix = (a: string, b: string) => {
+  const la = a.toLowerCase();
+  const lb = b.toLowerCase();
+  return la.startsWith(lb) || lb.startsWith(la);
+};
 
 export interface RebaseTextOptions {
   repo: string;
@@ -407,6 +479,7 @@ export interface RebaseTextOptions {
   toSha: string;
   readBlob: (repo: string, sha: string, path: string) => string | null;
   extractSymbols?: (source: string) => PythonSymbolSpan[];
+  extractSymbolsForBlob?: (repo: string, sha: string, path: string, source: string) => PythonSymbolSpan[];
   apply?: boolean;
 }
 
@@ -424,13 +497,24 @@ export function rebasePinsInText(
     }
     const oldText = options.readBlob(parsed.repo, options.fromSha, parsed.path);
     const newText = options.readBlob(parsed.repo, options.toSha, parsed.path);
-    const decision = classifyPin(full, oldText, newText, options.extractSymbols);
+    const extractFn = options.extractSymbols
+      ? options.extractSymbols
+      : options.extractSymbolsForBlob
+        ? (source: string) =>
+            options.extractSymbolsForBlob!(
+              parsed.repo,
+              source === oldText ? options.fromSha : options.toSha,
+              parsed.path,
+              source,
+            )
+        : extractPythonSymbols;
+    const decision = classifyPin(full, oldText, newText, extractFn);
     decisions.push(decision);
 
     if (!options.apply) return full;
     if (decision.status !== "unchanged" && decision.status !== "moved-unique") return full;
 
-    const nextSha = options.toSha.slice(0, parsed.commit.length);
+    const nextSha = options.toSha.toLowerCase().slice(0, parsed.commit.length);
     const lineSuffix =
       parsed.lineStart === undefined
         ? ""
@@ -463,13 +547,90 @@ function collectWikiPinFiles(wikiRoot: string): string[] {
   return rels;
 }
 
-function resolveCommitArg(repo: string, raw: string): string {
-  if (/^[0-9a-f]{7,40}$/i.test(raw)) return raw;
-  if (repo === "vllm-ascend" || repo === "vllm") {
-    const sha = resolveVersionSha(repo, raw);
-    if (sha) return sha;
+const SHA_ARG_RE = /^[0-9a-f]{7,40}$/i;
+const BUILTIN_PROTECTED_FILES = ["sources/ascend-910b3-measured-baseline.md"] as const;
+
+const GENERATED_PARAM_SECTION_MARKER = "## 参数定义（自动生成）";
+
+function normalizeFsKey(absPath: string): string {
+  const real = existsSync(absPath) ? realpathSync(absPath) : resolve(absPath);
+  return process.platform === "win32" ? real.toLowerCase() : real;
+}
+
+export function normalizeProtectedWikiPath(raw: string): string {
+  const pre = raw
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/\/+/g, "/")
+    .replace(/^(?:\.\/)+/, "")
+    .replace(/^wiki\//, "");
+  if (!pre || pre.startsWith("/")) {
+    throw new Error(`--exclude 清单包含非法路径：${raw}`);
   }
-  throw new Error(`无法从 wiki/versions.json 解析 ${repo} 的版本「${raw}」（请传入有效 ref 或 commit SHA）`);
+  const normalized = posix.normalize(pre).replace(/^wiki\//, "");
+  if (
+    !normalized ||
+    normalized === "." ||
+    normalized.startsWith("/") ||
+    normalized.startsWith("../") ||
+    normalized.split("/").includes("..")
+  ) {
+    throw new Error(`--exclude 清单包含非法路径：${raw}`);
+  }
+  return normalized;
+}
+
+export function loadExcludeManifest(manifestPath: string): string[] {
+  const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as unknown;
+  const items: string[] = [];
+  const pushEntry = (entry: unknown) => {
+    if (typeof entry === "string") {
+      items.push(normalizeProtectedWikiPath(entry));
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      const candidate =
+        typeof obj.path === "string"
+          ? obj.path
+          : typeof obj.file === "string"
+            ? obj.file
+            : typeof obj.rel === "string"
+              ? obj.rel
+              : undefined;
+      if (!candidate) {
+        throw new Error(`--exclude 清单 ${manifestPath} 包含缺少有效 path/file/rel 字符串的条目`);
+      }
+      items.push(normalizeProtectedWikiPath(candidate));
+    } else {
+      throw new Error(`--exclude 清单 ${manifestPath} 包含非法条目类型：${typeof entry}`);
+    }
+  };
+  if (Array.isArray(raw)) {
+    for (const entry of raw) pushEntry(entry);
+  } else if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    const lists = [obj.protectedFiles, obj.exclude, obj.files, obj.protected];
+    let found = false;
+    for (const list of lists) {
+      if (Array.isArray(list)) {
+        found = true;
+        for (const entry of list) pushEntry(entry);
+      }
+    }
+    if (!found) {
+      throw new Error(`--exclude 清单 ${manifestPath} 缺少 protectedFiles / exclude / files 数组字段`);
+    }
+  } else {
+    throw new Error(`--exclude 清单 ${manifestPath} 必须是 JSON 数组或对象`);
+  }
+  const deduped = [...new Set(items)].sort();
+  if (deduped.length === 0) {
+    throw new Error(`--exclude 清单 ${manifestPath} 不能为空（必须显式声明至少一个受保护文件）`);
+  }
+  return deduped;
+}
+
+function sha256File(absPath: string): string {
+  return createHash("sha256").update(readFileSync(absPath)).digest("hex");
 }
 
 function readGitBlobFactory(repoRoots: Record<string, string>) {
@@ -497,128 +658,280 @@ function readGitBlobFactory(repoRoots: Record<string, string>) {
   };
 }
 
-function runCli(): void {
-  const argv = process.argv.slice(2);
-  if (argv.includes("--help") || argv.includes("-h")) {
-    console.log(
-      [
-        "Usage: pnpm wiki:rebase-pins [--report | --apply] [--repo <name>] [--from <ref|sha>] [--to <ref|sha>] [--json]",
-        "",
-        "Symbol-anchored Python AST source-pin rebaser for wiki/**/*.md and wiki/**/*.yaml.",
-        "  --report        Dry-run classification (default): unchanged | moved-unique | changed-body | ambiguous | deleted",
-        "  --apply         Rewrite only unchanged & moved-unique pins in place; flag changed-body/ambiguous/deleted for human review",
-        "  --repo <name>   Target repo in wiki/versions.json (default: vllm-ascend)",
-        "  --from <ref>    Source ref or SHA (default: wiki/versions.json baseline)",
-        "  --to <ref>      Target ref or SHA (default: main)",
-        "  --json          Emit machine-readable JSON summary",
-      ].join("\n"),
-    );
-    return;
-  }
-  const one = (flag: string) => {
-    const i = argv.indexOf(flag);
-    if (i < 0) return undefined;
-    const val = argv[i + 1];
-    if (!val || val.startsWith("--")) {
-      throw new Error(`参数 ${flag} 缺少取值`);
-    }
-    return val;
-  };
-  const report = argv.includes("--report");
-  const apply = argv.includes("--apply");
-  if (report && apply) {
-    throw new Error("不能同时传入 --report 与 --apply");
-  }
-  const jsonOut = argv.includes("--json");
-  const repo = one("--repo") ?? PRIMARY_REPO;
-  const fromRef = one("--from") ?? VERSION_REGISTRY.baseline;
-  const toRef = one("--to") ?? "main";
-  const fromSha = resolveCommitArg(repo, fromRef);
-  const toSha = resolveCommitArg(repo, toRef);
+export interface RunWikiRebasePinsOptions {
+  readonly root?: string;
+  readonly repoRoots?: Record<string, string>;
+  readonly io?: CliIo;
+  readonly extractSymbols?: (source: string) => PythonSymbolSpan[];
+}
 
-  const root = process.cwd();
-  const repoRoots = configuredRepoRoots(root);
-  const repoDir = repoRoots[repo];
-  if (!repoDir || !isGitRepoRoot(repoDir)) {
-    throw new Error(
-      `缺少本地源码仓库 ${repo}（请先运行 pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml）`,
-    );
-  }
-  for (const [label, sha] of [
-    [fromRef, fromSha],
-    [toRef, toSha],
-  ] as const) {
-    try {
-      execFileSync("git", ["-C", repoDir, "rev-parse", "--verify", `${sha}^{commit}`], {
-        stdio: ["ignore", "pipe", "pipe"],
+export function runWikiRebasePinsCli(
+  argv: readonly string[],
+  opts: RunWikiRebasePinsOptions = {},
+): CliResult {
+  const ch = createCliChannel(opts.io);
+  const root = resolve(opts.root ?? process.cwd());
+  try {
+    if (argv.includes("--help") || argv.includes("-h")) {
+      ch.stdout(
+        [
+          "Usage: pnpm wiki:rebase-pins [--report | --apply] --repo <name> --from-sha <sha> --to-sha <sha> [--exclude <manifest.json>] [--json]",
+          "",
+          "Symbol-anchored Python AST source-pin rebaser for wiki/**/*.md and wiki/**/*.yaml.",
+          "  --report            Dry-run classification (default): unchanged | moved-unique | changed-body | ambiguous | deleted",
+          "  --apply             Rewrite only unchanged & moved-unique pins in place; verifies protected-file immutability pre/post write",
+          "  --repo <name>       Required target repo name (e.g. vllm-ascend or vllm)",
+          "  --from-sha <sha>    Required source commit SHA (7-40 hex chars; no silent baseline default)",
+          "  --to-sha <sha>      Required target commit SHA (7-40 hex chars; no silent main default)",
+          "  --exclude <path>    JSON manifest of wiki-relative protected files to exclude (repeatable)",
+          "  --json              Emit machine-readable JSON summary",
+        ].join("\n"),
+      );
+      return ch.result(0);
+    }
+
+    // Strict CLI flag parser supporting both `--flag value` and `--flag=value` while rejecting unknown flags.
+    const KNOWN_VALUE_FLAGS = new Set(["--repo", "--from-sha", "--to-sha", "--exclude"]);
+    const KNOWN_BOOL_FLAGS = new Set([
+      "--report",
+      "--apply",
+      "--json",
+      "--include-generated-params",
+      "--help",
+      "-h",
+    ]);
+    const singleValues = new Map<string, string>();
+    const excludeArgs: string[] = [];
+    const boolFlags = new Set<string>();
+    for (let i = 0; i < argv.length; i++) {
+      const token = argv[i]!;
+      if (
+        token === "--from" ||
+        token === "--to" ||
+        token.startsWith("--from=") ||
+        token.startsWith("--to=")
+      ) {
+        throw new Error("请显式使用 --from-sha <sha> 与 --to-sha <sha>（已禁止隐式 --from/--to ref 变基）");
+      }
+      const eqIdx = token.indexOf("=");
+      if (eqIdx > 0 && token.startsWith("--")) {
+        const flag = token.slice(0, eqIdx);
+        const val = token.slice(eqIdx + 1);
+        if (!KNOWN_VALUE_FLAGS.has(flag)) {
+          throw new Error(`未知参数：${token}`);
+        }
+        if (!val) throw new Error(`参数 ${flag} 缺少取值`);
+        if (flag === "--exclude") excludeArgs.push(val);
+        else singleValues.set(flag, val);
+        continue;
+      }
+      if (KNOWN_BOOL_FLAGS.has(token)) {
+        boolFlags.add(token);
+        continue;
+      }
+      if (KNOWN_VALUE_FLAGS.has(token)) {
+        const val = argv[i + 1];
+        if (!val || val.startsWith("--")) {
+          throw new Error(`参数 ${token} 缺少取值`);
+        }
+        if (token === "--exclude") excludeArgs.push(val);
+        else singleValues.set(token, val);
+        i++;
+        continue;
+      }
+      throw new Error(`未知参数：${token}`);
+    }
+
+    const report = boolFlags.has("--report");
+    const apply = boolFlags.has("--apply");
+    const includeGeneratedParams = boolFlags.has("--include-generated-params");
+    if (report && apply) {
+      throw new Error("不能同时传入 --report 与 --apply");
+    }
+    const jsonOut = boolFlags.has("--json");
+    const repo = singleValues.get("--repo");
+    const fromShaRaw = singleValues.get("--from-sha");
+    const toShaRaw = singleValues.get("--to-sha");
+    if (!repo) throw new Error("必须显式传入 --repo <name>");
+    if (!fromShaRaw) throw new Error("必须显式传入 --from-sha <sha>");
+    if (!toShaRaw) throw new Error("必须显式传入 --to-sha <sha>");
+    if (!SHA_ARG_RE.test(fromShaRaw))
+      throw new Error(`--from-sha 必须为 7-40 位十六进制 commit SHA：${fromShaRaw}`);
+    if (!SHA_ARG_RE.test(toShaRaw))
+      throw new Error(`--to-sha 必须为 7-40 位十六进制 commit SHA：${toShaRaw}`);
+    if (apply && excludeArgs.length === 0) {
+      throw new Error("执行 --apply 必须显式传入至少一个非空 --exclude <manifest.json> 受保护文件清单");
+    }
+
+    const repoRoots = opts.repoRoots ?? configuredRepoRoots(root);
+    const repoDir = repoRoots[repo];
+    if (!repoDir || !isGitRepoRoot(repoDir)) {
+      throw new Error(
+        `缺少本地源码仓库 ${repo}（请先运行 pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml）`,
+      );
+    }
+    const resolveCanonicalSha = (label: string, sha: string): string => {
+      try {
+        return execFileSync("git", ["-C", repoDir, "rev-parse", "--verify", `${sha}^{commit}`], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+          .trim()
+          .toLowerCase();
+      } catch {
+        throw new Error(`仓库 ${repo} 中不存在提交 ${label}=${sha}`);
+      }
+    };
+    const fromSha = resolveCanonicalSha("--from-sha", fromShaRaw);
+    const toSha = resolveCanonicalSha("--to-sha", toShaRaw);
+
+    const wikiRoot = join(root, "wiki");
+    const excludedSet = new Set<string>();
+    const excludedRealKeys = new Set<string>();
+    const registerProtected = (rel: string, requireExists: boolean) => {
+      const targetAbs = join(wikiRoot, rel);
+      if (!existsSync(targetAbs)) {
+        if (requireExists) {
+          throw new Error(`--exclude 清单中的受保护文件不存在：wiki/${rel}`);
+        }
+        return;
+      }
+      excludedSet.add(rel);
+      excludedRealKeys.add(normalizeFsKey(targetAbs));
+    };
+    for (const manifestArg of excludeArgs) {
+      const manifestAbs = resolve(root, manifestArg);
+      for (const rel of loadExcludeManifest(manifestAbs)) {
+        registerProtected(rel, true);
+      }
+    }
+    for (const builtin of BUILTIN_PROTECTED_FILES) {
+      registerProtected(builtin, false);
+    }
+
+    const preProtectedHashes = new Map<string, string>();
+    for (const rel of excludedSet) {
+      const abs = join(wikiRoot, rel);
+      if (existsSync(abs)) {
+        preProtectedHashes.set(rel, sha256File(abs));
+      }
+    }
+
+    const readBlob = readGitBlobFactory(repoRoots);
+    const files = collectWikiPinFiles(wikiRoot);
+    const summaries: PinRebaseSummary[] = [];
+    const pendingWrites: Array<{ rel: string; abs: string; nextText: string }> = [];
+    const skippedGeneratedParams: string[] = [];
+
+    for (const rel of files) {
+      const abs = join(wikiRoot, rel);
+      if (excludedSet.has(rel) || excludedRealKeys.has(normalizeFsKey(abs))) continue;
+      const raw = readFileSync(abs, "utf8");
+      if (
+        !includeGeneratedParams &&
+        rel.startsWith("params/") &&
+        raw.includes(GENERATED_PARAM_SECTION_MARKER)
+      ) {
+        skippedGeneratedParams.push(rel);
+        continue;
+      }
+      const { nextText, decisions, rewrittenCount } = rebasePinsInText(raw, {
+        repo,
+        fromSha,
+        toSha,
+        readBlob,
+        extractSymbols: opts.extractSymbols,
+        extractSymbolsForBlob: (targetRepo, sha, path, source) => {
+          const targetDir = repoRoots[targetRepo];
+          if (!targetDir) return extractPythonSymbols(source);
+          return extractPythonSymbolsForBlob(targetDir, sha, path, source);
+        },
+        apply,
       });
-    } catch {
-      throw new Error(`仓库 ${repo} 中不存在提交 ${label}（${sha}）`);
+      if (decisions.length === 0) continue;
+      if (apply && nextText !== raw) {
+        pendingWrites.push({ rel, abs, nextText });
+      }
+      summaries.push({ file: rel, decisions, rewrittenCount });
     }
-  }
 
-  const readBlob = readGitBlobFactory(repoRoots);
-  const wikiRoot = join(root, "wiki");
-  const files = collectWikiPinFiles(wikiRoot);
-  const summaries: PinRebaseSummary[] = [];
+    if (apply) {
+      for (const write of pendingWrites) {
+        if (excludedSet.has(write.rel) || excludedRealKeys.has(normalizeFsKey(write.abs))) {
+          throw new Error(`受保护文件不可变校验失败：拒绝改写受保护文件 wiki/${write.rel}`);
+        }
+      }
+      for (const write of pendingWrites) {
+        writeFileSync(write.abs, write.nextText, "utf8");
+      }
+      for (const [rel, beforeHash] of preProtectedHashes) {
+        const abs = join(wikiRoot, rel);
+        if (!existsSync(abs) || sha256File(abs) !== beforeHash) {
+          throw new Error(`受保护文件写入后校验失败：wiki/${rel} 的内容哈希发生变化`);
+        }
+      }
+    }
 
-  for (const rel of files) {
-    const abs = join(wikiRoot, rel);
-    const raw = readFileSync(abs, "utf8");
-    const { nextText, decisions, rewrittenCount } = rebasePinsInText(raw, {
-      repo,
-      fromSha,
-      toSha,
-      readBlob,
-      apply,
-    });
-    if (decisions.length === 0) continue;
-    if (apply && nextText !== raw) writeFileSync(abs, nextText, "utf8");
-    summaries.push({ file: rel, decisions, rewrittenCount });
-  }
+    const allDecisions = summaries.flatMap((s) => s.decisions);
+    const counts: Record<RebaseStatus, number> = {
+      unchanged: 0,
+      "moved-unique": 0,
+      "changed-body": 0,
+      ambiguous: 0,
+      deleted: 0,
+    };
+    for (const d of allDecisions) counts[d.status] += 1;
 
-  const allDecisions = summaries.flatMap((s) => s.decisions);
-  const counts: Record<RebaseStatus, number> = {
-    unchanged: 0,
-    "moved-unique": 0,
-    "changed-body": 0,
-    ambiguous: 0,
-    deleted: 0,
-  };
-  for (const d of allDecisions) counts[d.status] += 1;
+    if (jsonOut) {
+      ch.stdout(
+        JSON.stringify(
+          {
+            mode: apply ? "apply" : "report",
+            repo,
+            fromSha,
+            toSha,
+            excludedFiles: [...excludedSet].sort(),
+            skippedGeneratedParams,
+            protectedVerifiedCount: preProtectedHashes.size,
+            counts,
+            files: summaries,
+          },
+          null,
+          2,
+        ),
+      );
+      return ch.result(0);
+    }
 
-  if (jsonOut) {
-    console.log(
-      JSON.stringify(
-        { mode: apply ? "apply" : "report", repo, fromRef, fromSha, toRef, toSha, counts, files: summaries },
-        null,
-        2,
-      ),
+    ch.stdout(
+      `wiki:rebase-pins (${apply ? "apply" : "report"}) ${repo}: ${fromSha.slice(0, 8)} -> ${toSha.slice(0, 8)} (excluded=${excludedSet.size}, skippedGeneratedParams=${skippedGeneratedParams.length})`,
     );
-    return;
-  }
-
-  console.log(
-    `wiki:rebase-pins (${apply ? "apply" : "report"}) ${repo}: ${fromRef} (${fromSha.slice(0, 8)}) -> ${toRef} (${toSha.slice(0, 8)})`,
-  );
-  console.log(
-    `  总计 ${allDecisions.length} 条 pin：unchanged=${counts.unchanged}, moved-unique=${counts["moved-unique"]}, changed-body=${counts["changed-body"]}, ambiguous=${counts.ambiguous}, deleted=${counts.deleted}`,
-  );
-  if (apply) {
-    const totalRewritten = summaries.reduce((n, s) => n + s.rewrittenCount, 0);
-    console.log(`  已原地变基 ${totalRewritten} 条（仅 unchanged 与 moved-unique）`);
-  }
-  const manual = summaries.flatMap((s) =>
-    s.decisions
-      .filter((d) => d.status === "changed-body" || d.status === "ambiguous" || d.status === "deleted")
-      .map((d) => `  [${d.status}] ${s.file}: ${d.pin} — ${d.reason}`),
-  );
-  if (manual.length) {
-    console.log(`\n需人工复核（${manual.length} 条，--apply 已跳过）：`);
-    for (const line of manual) console.log(line);
+    ch.stdout(
+      `  总计 ${allDecisions.length} 条 pin：unchanged=${counts.unchanged}, moved-unique=${counts["moved-unique"]}, changed-body=${counts["changed-body"]}, ambiguous=${counts.ambiguous}, deleted=${counts.deleted}`,
+    );
+    if (apply) {
+      const totalRewritten = summaries.reduce((n, s) => n + s.rewrittenCount, 0);
+      ch.stdout(
+        `  已原地变基 ${totalRewritten} 条（仅 unchanged 与 moved-unique；受保护文件 ${preProtectedHashes.size} 个写入前后 SHA-256 校验通过）`,
+      );
+    }
+    const manual = summaries.flatMap((s) =>
+      s.decisions
+        .filter((d) => d.status === "changed-body" || d.status === "ambiguous" || d.status === "deleted")
+        .map((d) => `  [${d.status}] ${s.file}: ${d.pin} — ${d.reason}`),
+    );
+    if (manual.length) {
+      ch.stdout(`\n需人工复核（${manual.length} 条，--apply 已跳过）：`);
+      for (const line of manual) ch.stdout(line);
+    }
+    return ch.result(0);
+  } catch (err) {
+    ch.stderr(err instanceof Error ? err.message : String(err));
+    return ch.result(1);
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runCli();
+  const res = runWikiRebasePinsCli(process.argv.slice(2), { root: process.cwd(), io: DEFAULT_CLI_IO });
+  if (res.status !== 0) process.exit(res.status);
 }

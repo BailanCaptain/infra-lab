@@ -7,6 +7,8 @@ import { type CurveStatistic, trialGrid } from "../../src/sim/pareto/a3/curve";
 import { type Clock, type Limits, limitsFromPlan, simulate } from "../../src/sim/pareto/a3/events";
 import { operatorClock } from "../../src/sim/pareto/a3/operatorClock";
 import { profileEvidence } from "../../src/sim/pareto/a3/publishedReports";
+import type { MeasuredHistoricalVersion } from "../../src/sim/rules/types";
+import { resolveHistoricalReplayVersion } from "../../src/sim/rules/versionNormalization";
 import { decodeTransfer, printDecodeTransfer } from "./decodeTransfer";
 import { peakRoute } from "./expertOccupancy";
 import { groupRepeated, scoreRepeated } from "./repeatedLoads";
@@ -15,6 +17,7 @@ import { type ShapePolicy, sparseShapeStudy, sparseStudyClock } from "./sparseSt
 import { earlier16k, projectedPools, startupPlan, studyRevision } from "./startupEvidence";
 
 const { pilot, eager } = profileEvidence;
+const HISTORICAL_PLANNER_VERSION: MeasuredHistoricalVersion = "v0.30.0";
 const series = (d: BenchmarkCorpus, id: string) => {
   const s = d.series.find((x) => x.id === id);
   if (!s) throw Error("缺少公开实验 " + id);
@@ -47,7 +50,7 @@ export function timingSetup(s: BenchmarkSeries, useProxies: boolean) {
     model: resolveCalibrationModelInput(s.model),
     cardId: "a3-die64g",
     // Earliest supported planner. The GLM source ran 0.24.0.
-    version: "v0.30.0",
+    version: resolveHistoricalReplayVersion(HISTORICAL_PLANNER_VERSION),
     weightPrecision: q ? "bf16" : "w8a8_dynamic",
     tpSize: shape.tp,
     dpSize: shape.dp,
@@ -367,7 +370,8 @@ function matrixStudy(data: BenchmarkCorpus, proxies: boolean) {
   return {
     conditions: {
       sourceVersion: control.core,
-      plannerVersion: "v0.30.0",
+      measuredVersion: HISTORICAL_PLANNER_VERSION,
+      plannerVersion: plan.version,
       prequeue: true,
       blockSize: limits.blockSize,
       blocksPerMaxSeq: q.blocksPerMaxSeq,
