@@ -7,5 +7,5 @@ pins:
     symbols: ['_DEFAULT_BUFFER_SIZE', '_MIN_DP_BUFFER_SIZE', 'SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE', '_DYNAMIC_EPLB_BUFFER_SIZE']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1249-L1289'
     symbols: ['get_hccl_config_for_pg_options', 'calculate_dp_buffer_size', 'get_default_buffer_config']
-  - source: 'vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L85'
+  - source: 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L85'
     symbols: ['GetMaxWindowSize', 'HCCL_BUFFSIZE']

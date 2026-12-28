@@ -30,17 +30,17 @@ texts:
   - { at: [452, 380], text: 没有, size: 13 }
   - { at: [856, 530], text: 回来问下一条, size: 13, anchor: end }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L510-L545
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L512-L547
     symbols: [_admission_budget, _find_admittable, _get_cold_start_request, _try_schedule_by_available_tokens]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L483-L498
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L485-L500
     symbols: [_COLD_START_MIN_SAMPLES]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L554-L612
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L556-L614
     symbols: [short_decode_token_threshold, low_available_tokens_threshold]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L315-L333
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L315-L333
     symbols: [peek_best_fit_request]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L220-L246
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L220-L246
     symbols: [_compute_one, _cached_predict_blocks]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L655-L665
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L657-L667
     symbols: [FINISHED_STOPPED, observe]
   - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L856-L864
     symbols: [skipped_waiting, token_budget]

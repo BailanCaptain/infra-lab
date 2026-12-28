@@ -33,9 +33,9 @@ order: 7
 sources:
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L170'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L240-L310'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L45'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1163-L1190'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L370-L395'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L45'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1313-L1340'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L350-L375'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L430-L450'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L379-L393'

@@ -33,7 +33,7 @@ notes: |
   - `hc_post_pre` 合并调用只减少 Python/控制面拆分，不代表所有分支融合成单个硬件 kernel；开启序列并行（SP）或流水线并行（PP）后，四流状态会在卡间切分或随段间交接传递。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L119-L330"
-  - "vllm-ascend@c09d3e20:csrc/torch_binding.cpp#L1527-L1680"
+  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L1737-L1890"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/model.py#L119-L330"
   - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L1527-L1680"
   - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/model.py#L119-L330"

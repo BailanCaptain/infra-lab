@@ -7,7 +7,7 @@ pins:
     symbols: ['engram_dead_mask', 'AscendNgramHashState', 'forward']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/embedding.py#L345-L405'
     symbols: ['exchange_engram_rows', 'tensor_model_parallel_all_gather', 'gather_engram_hashes', 'gather_dequantize_host_uva']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/parallel.py#L56-L95'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/parallel.py#L59-L98'
     symbols: ['gather_engram_hashes', 'exchange_engram_rows', 'all_to_all_single']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/layer.py#L14-L54'
     symbols: ['AscendEngram', 'wkv', 'fused_engram_gate', 'engram_gate']

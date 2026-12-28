@@ -40,5 +40,5 @@ texts:
   - { at: [24, 394], text: 注：多卡底层通信库名 hccl 由 NPUWorker 在建通信组时直接传入，平台负责交出通信器类路径, note: true }
 pins:
   - { source: 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L320', symbols: [resolve_current_platform_cls_qualname, _current_platform] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L108', symbols: [NPUPlatform] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L235-L254', symbols: [NPUPlatform] }
   - { source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1280-L1292', symbols: [init_distributed_environment] }

@@ -32,7 +32,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L65-L264'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/offloading_connector.py#L152-L330'
   - 'vllm@ced6857a:vllm/v1/kv_offload/cpu/spec.py#L94-L195'
-  - 'vllm@ced6857a:vllm/v1/kv_offload/base.py#L590-L610'
+  - 'vllm@62d4bc3c:vllm/v1/kv_offload/base.py#L779-L799'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/config.py#L75-L176'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1016-L1065'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1464-L1560'
@@ -40,7 +40,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1195-L1230'
   - 'https://github.com/vllm-project/vllm-ascend/pull/13389'
   - 'vllm@ced6857a:docs/features/kv_offloading_usage.md#L1-L85'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L1038-L1066'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L1078-L1106'
 verified:
   - releases/v0.30.0
 evidence: C

@@ -4,11 +4,11 @@ caption: >-
   推理排障四卡日志时间轴：按线性时间比例展示 Rank 3 在 12 ms 首发算子设备错误、牵连 Rank 0/1/2 在 40 ms 报执行期次生超时 EI0002（另注建链期 Socket 超时为 EI0006）的首错反查分流，并标出 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。
 size: [900, 312]
 pins:
-  - source: vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_kernel/utils/moe_distribute_base.h#L103-L107
+  - source: vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_kernel/utils/moe_distribute_base.h#L103-L107
     symbols: [notifyWaitTime, linkTimeOut, HCCL_EXEC_TIMEOUT]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L942-L951
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1259-L1268
     symbols: [VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS]
-  - source: vllm@ced6857a:vllm/v1/engine/utils.py#L262-L285
+  - source: vllm@62d4bc3c:vllm/v1/engine/utils.py#L361-L384
     symbols: [exitcode, finished_procs]
   - source: vllm@ced6857a:vllm/v1/engine/async_llm.py#L848-L860
     symbols: [abort, abort_requests_async]

@@ -32,7 +32,7 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，按池索引器（KPool）已放开预填充上下文并行（PCP），但解码上下文并行（DCP）依然拒绝。
   - 双机 `GLM-5.3-Flash` 的四合一压池、2051 清单槽位、`133K` 满长访存账本及 `132.1 MiB` 清单工作区详见[分册一](glm-5-3-flash-attention-and-dsa.md#lightning-indexer-与-kpool-压池如何从-133k-历史挑出-2051-个位置)。
 sources:
-  - "vllm@ced6857a:vllm/model_executor/models/deepseek_v2.py#L1134-L1234"
+  - "vllm@62d4bc3c:vllm/model_executor/models/deepseek_v2.py#L1138-L1238"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L820-L875"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L535"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/indexer_kpool.py#L510-L560"

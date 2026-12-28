@@ -34,7 +34,7 @@ notes: |
 sources:
   - "vllm@ced6857a:vllm/model_executor/models/qwen2.py#L323-L460"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125"
-  - "vllm-ascend@c09d3e20:csrc/torch_binding.cpp#L3246-L3271"
+  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3504-L3529"
   - "vllm@5df63a72:vllm/model_executor/models/qwen2.py#L324-L460"
   - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L3525-L3550"
   - "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L333-L465"

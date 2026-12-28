@@ -36,7 +36,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1615-L1640'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1482-L1554'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L389-L426'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L318'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L389'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L598'
 verified:
   - releases/v0.30.0

@@ -129,5 +129,5 @@ texts:
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L290-L375
     symbols: [_create_preempt_state, get_num_free_blocks]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L250-L295
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L250-L295
     symbols: [handle_preemptions, start_load_kv]

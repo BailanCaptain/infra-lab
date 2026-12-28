@@ -8,7 +8,7 @@ pins:
     symbols:
       - AscendGlm5NextDecoderLayer
       - AscendGlm5NextMoE
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L190-L235'
     symbols:
       - DeepSeekV2FusedQkvAProjLinear
       - kv_b_proj

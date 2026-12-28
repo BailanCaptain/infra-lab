@@ -41,7 +41,7 @@ chapters:
 order: 35
 sources:
   - 'https://arxiv.org/abs/2412.19437'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/large_scale_ep.md#L1-L30'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/large_scale_ep.md#L1-L30'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L279-L383'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L27-L426'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L211-L606'

@@ -4,7 +4,7 @@ caption: >-
   v0.30.0 起权重更新控制流与双后端数据面：首次传输前完成引擎握手；每轮先经 /pause?mode=wait（或同卡二级休眠 + 醒权重）排空在途生成，再执行 start_weight_update 守卫核验（未在更新且 weight_nz_mode=0）、按拓扑分派 hccl（v0.34.0+ 增 sparse_hccl）或 npu_ipc 装载、调用 finish_weight_update 收尾同步，最后 /resume 恢复推理主线；任何环节出错均禁止直接放行生成。
 size: [900, 520]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L363-L395'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L343-L375'
     symbols:
       - RlConfig
       - weight_nz_mode

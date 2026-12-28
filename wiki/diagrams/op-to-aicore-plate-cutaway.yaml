@@ -6,5 +6,5 @@ size: [860, 588]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102
     symbols: [forward_oot]
-  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108
+  - source: vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108
     symbols: [UB_USED]

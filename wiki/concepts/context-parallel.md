@@ -59,7 +59,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/kv_cache_coordinator.py#L492-L565'
   - 'raw:sha256-d05316afd5f863583efbb497ab7e97f2e4720e590792b0b2c6a475111ba97982.md#L1-L765'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L576-L829'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L98-L128'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L107-L137'
 verified:
   - releases/v0.30.0
 evidence: C

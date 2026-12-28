@@ -6,7 +6,7 @@ size: [900, 520]
 pins:
   - source: 'vllm@ced6857a:vllm/ir/op.py#L327-L366'
     symbols: [dispatch, supports_args]
-  - source: 'vllm@ced6857a:vllm/compilation/passes/ir/lowering_pass.py#L43-L69'
+  - source: 'vllm@62d4bc3c:vllm/compilation/passes/ir/lowering_pass.py#L41-L67'
     symbols: [fake_args, dispatch]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102'
     symbols: [forward_oot, npu_rms_norm]

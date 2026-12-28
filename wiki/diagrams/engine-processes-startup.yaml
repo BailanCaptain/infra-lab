@@ -29,5 +29,5 @@ pins:
     symbols: [NPUWorker, adapt_patch, init_ascend_config]
   - source: vllm@ced6857a:vllm/utils/system_utils.py#L125-L181
     symbols: [get_mp_context, VLLM_WORKER_MULTIPROC_METHOD]
-  - source: vllm@ced6857a:vllm/config/parallel.py#L962-L1011
+  - source: vllm@62d4bc3c:vllm/config/parallel.py#L1143-L1192
     symbols: [distributed_executor_backend, world_size_across_dp]

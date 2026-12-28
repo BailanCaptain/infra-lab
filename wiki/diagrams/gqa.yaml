@@ -123,5 +123,5 @@ texts:
   - { at: [487, 352], text: 2 组 K、V → 4 份输出, anchor: middle }
   - { at: [757, 352], text: 1 组 K、V → 4 份输出, anchor: middle }
 pins:
-  - source: vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L315-L338
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L339-L362
     symbols: [num_heads, num_kv_heads]

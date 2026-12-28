@@ -8,5 +8,5 @@ pins:
     symbols: [ColumnParallelLinear]
   - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1680
     symbols: [RowParallelLinear]
-  - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1765-L1782
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1840-L1857
     symbols: [tensor_model_parallel_all_reduce]

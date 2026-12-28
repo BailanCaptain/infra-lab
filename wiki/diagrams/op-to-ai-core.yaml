@@ -6,7 +6,7 @@ size: [900, 540]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102
     symbols: [forward_oot]
-  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/add_rms_norm_bias_torch_adpt.h#L21-L53
+  - source: vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/add_rms_norm_bias_torch_adpt.h#L21-L53
     symbols: [EXEC_NPU_CMD, aclnnAddRmsNormBias]
-  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L155
+  - source: vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L155
     symbols: [CopyIn, Compute, CopyOutY]

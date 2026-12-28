@@ -21,7 +21,7 @@ pins:
     symbols:
       - QuantizationBackendFamily
       - COMPATIBILITY
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L341-L350"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L568-L577"
     symbols:
       - QuantizationBackendFamily
       - STANDARD

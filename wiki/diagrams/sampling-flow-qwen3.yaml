@@ -7,7 +7,7 @@ pins:
     symbols: [apply_grammar_bitmask, _sample]
   - source: vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L65
     symbols: [random_sample, exponential_, argmax, AscendSampler, apply_penalties]
-  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L540-L555
+  - source: vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L682-L697
     symbols: [_get_output_rank]
-  - source: vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L117
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L121
     symbols: [check_stop, FINISHED_STOPPED, FINISHED_LENGTH_CAPPED]

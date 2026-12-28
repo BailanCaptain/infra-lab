@@ -4,11 +4,11 @@ caption: >-
   昇腾算子下发三档时序泳道与虚拟段跨流显存提前复用时序：上半部对比 TASK_QUEUE_ENABLE=0（关主机异步队列、主线程直发，定位行号另配 ASCEND_LAUNCH_BLOCKING=1）、=1（官方镜像默认一级异步队列，兼容 ACL Graph，偶留残余微泡）与 =2（二级均衡与唤醒优化，掩盖 CPU 耗时但抬高在途显存峰值，且 NPU 图捕获遇 2 会抛 RuntimeError）；下半部以计算流与通信流双轨时间轴对比传统静态块池等待通信链结清 vs expandable_segments:True 读完即提前归还复用虚拟段，并标注其与 max_split_size_mb、garbage_collection_threshold 及睡眠模式的互斥边界。
 size: [900, 568]
 pins:
-  - source: 'vllm-ascend@c09d3e20:Dockerfile#L55-L58'
+  - source: 'vllm-ascend@4fdaeb39:Dockerfile#L66-L69'
     symbols:
       - TASK_QUEUE_ENABLE
       - OMP_NUM_THREADS
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1481'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2053'
     symbols:
       - _set_pytorch_npu_alloc_env
       - _disable_expandable_segments

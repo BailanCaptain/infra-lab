@@ -37,5 +37,5 @@ pins:
     symbols: [run_busy_loop, _process_input_queue, _process_engine_step]
   - source: vllm@ced6857a:vllm/v1/engine/core.py#L2181-L2230
     symbols: [execute_dummy_batch, engines_running]
-  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L340-L365
+  - source: vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L430-L455
     symbols: [execute_model, sample_tokens, output_rank]

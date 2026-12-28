@@ -65,9 +65,9 @@ texts:
   - { at: [24, 262], text: ③ 同样 6 块空闲，两种接法；右边是下一步, strong: true }
   - { at: [24, 474], text: 一块 4 个位置；深色是已写的，淡色是本步要写的, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L238-L287
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L238-L287
     symbols: [reserve_margin_blocks, reserve_max_blocks, num_lookahead_tokens]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L510-L520
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L512-L522
     symbols: [get_num_free_blocks, block_size]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L315-L333
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L315-L333
     symbols: [peek_best_fit_request]

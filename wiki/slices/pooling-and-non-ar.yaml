@@ -31,10 +31,10 @@ notes: |
   ### 升级关注点
   - 四版本均保持 `CLSPool`/`MeanPool` 不支持分块预填充与 `is_encoder_decoder` 自动降级图模式的安全约束；升级至 `v0.34.0`/`main` 后无需调整 `--runner pooling` 或 `/generative_scoring` 请求协议。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_mask.py#L57-L70"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2624-L2638"
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1189-L1196"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1231-L1247"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1289-L1296"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1601-L1617"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_mask.py#L57-L70"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L1220-L1235"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1385-L1405"

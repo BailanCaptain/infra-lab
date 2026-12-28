@@ -31,18 +31,18 @@ order: 35
 sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L85'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_mtp.py#L80-L246'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/registry.py#L20-L62'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/registry.py#L20-L62'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L540-L585'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L815-L955'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L124'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/triton_utils.py#L13-L65'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/triton_utils.py#L11-L63'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L382'
   - 'vllm-ascend@c09d3e20:csrc/torch_binding_meta.cpp#L9-L55'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/register_custom_ops.py#L220-L235'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/register_custom_ops.py#L276-L291'
   - 'vllm@ced6857a:vllm/model_executor/models/utils.py#L47-L60'
-  - 'vllm@ced6857a:vllm/model_executor/custom_op.py#L330-L348'
+  - 'vllm@62d4bc3c:vllm/model_executor/custom_op.py#L326-L344'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/add_custom_aclnn_op.md#L1-L33'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/persistent_csrc_build_cache.md#L1-L35'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/persistent_csrc_build_cache.md#L1-L35'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/quantization.md#L1-L40'
 verified:
   - releases/v0.30.0

@@ -44,9 +44,9 @@ pins:
     symbols: [finish_requests]
   - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2555-L2600
     symbols: [_free_request, finished_req_ids]
-  - source: vllm@ced6857a:vllm/v1/engine/core.py#L740-L760
+  - source: vllm@62d4bc3c:vllm/v1/engine/core.py#L867-L887
     symbols: [aborts_queue]
-  - source: vllm@ced6857a:vllm/v1/engine/output_processor.py#L500-L565
+  - source: vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L602-L667
     symbols: [abort_requests]
   - source: vllm@ced6857a:vllm/v1/engine/output_processor.py#L735-L775
     symbols: [reqs_to_abort, _finish_request]

@@ -10,7 +10,7 @@ pins:
     symbols: [_DEFAULT_BUFFER_SIZE, _MIN_DP_BUFFER_SIZE]
   - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1249-L1288
     symbols: [get_hccl_config_for_pg_options, calculate_dp_buffer_size]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_distributed.py#L39-L76
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_distributed.py#L40-L77
     symbols: [_resolve_reuse_domain, _HCCL_PG_REGISTRY, make_hccl_pg_key]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L918-L928
     symbols: [redundancy_buffer, suggested_to_requested]

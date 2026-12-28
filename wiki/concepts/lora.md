@@ -50,16 +50,16 @@ sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/lora.md#L1-L78'
-  - 'vllm@ced6857a:docs/features/lora.md#L1-L240'
+  - 'vllm@62d4bc3c:docs/features/lora.md#L1-L240'
   - 'vllm@ced6857a:vllm/config/lora.py#L26-L120'
   - 'vllm@ced6857a:vllm/lora/layers/base_linear.py#L104-L162'
   - 'vllm@ced6857a:vllm/lora/model_manager.py#L305-L355'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L895-L915'
-  - 'vllm@ced6857a:vllm/lora/worker_manager.py#L243-L305'
+  - 'vllm@62d4bc3c:vllm/lora/worker_manager.py#L245-L307'
   - 'vllm@ced6857a:vllm/entrypoints/openai/models/serving.py#L282-L344'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/lora/punica_npu.py#L23-L105'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/punica_npu.py#L23-L105'
   - 'vllm-ascend@c09d3e20:vllm_ascend/lora/lora_ops.py#L334-L505'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L396-L406'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L437-L447'
 verified:
   - releases/v0.30.0
 evidence: C

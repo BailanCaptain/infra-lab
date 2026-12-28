@@ -59,7 +59,7 @@ sources:
   - 'vllm@ced6857a:vllm/sampling_params.py#L281-L359'
   - 'vllm@ced6857a:vllm/sampling_params.py#L487-L662'
   - 'vllm@ced6857a:vllm/sampling_params.py#L720-L1050'
-  - 'vllm@ced6857a:vllm/config/reasoning.py#L1-L125'
+  - 'vllm@62d4bc3c:vllm/config/reasoning.py#L1-L125'
   - 'vllm@ced6857a:vllm/v1/sample/thinking_budget_state.py#L1-L582'
   - 'vllm@ced6857a:vllm/v1/worker/gpu/sample/bad_words.py#L13-L65'
   - 'vllm@ced6857a:vllm/entrypoints/generate/beam_search/offline.py#L58-L195'

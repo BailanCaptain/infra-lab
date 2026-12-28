@@ -10,5 +10,5 @@ pins:
     symbols: [prepare_dyntra_lb_step, _run_lb_kv_prefetch, _refresh_blocked_waiting_requests]
   - source: vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L363-L420
     symbols: [_lb_pause_request, _preempt_request, DyntraLBScheduler]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L121-L200
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L121-L200
     symbols: [DyntraLBDPEngineCoreProc, _balance_load, calc_bubble, fill_running_from_waiting, find_best_swap]

@@ -32,7 +32,7 @@ notes: |
   - 在 `v0.32.0rc+` 上对 `FA3`（`AscendFABackend`）执行多 token Decode（如投机解码）时，因果掩码已自动切换为 `num_decode_tokens > num_decodes`，并显式声明支持批不变性；但 `PIECEWISE`（或 eager）图模式硬约束未改变。
   - 普通非 PA GQA 层在 `v0.32.0rc / v0.34.0 / main` 的 `MRV2`（`worker/v2/attn_utils.py`）中依然沿用单块共享显存的 `(H, 2H)` 页交错 `as_strided` 视图，排查 Decode 带宽税时仍须核对 `k/v_contiguous` 与 Profiler 设备时间线。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L317"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L388"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L60"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L310-L355"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L820-L858"

@@ -38,7 +38,7 @@ notes: |
   - 四版本均已收敛为三键 `--AIV / --SDMA / --PCIEDMA`，`--SDMA` 统一控制经 SDMA 走的设备间通信与主机搬运；若现场遗留旧版五键脚本（如 `--SDMA_H2D`），调用 `python -m tools.ai_qos` 会直接触发 `argparse` 报错。
   - `v0.34.0` 与 `main` 允许在非全特权容器下按需挂载 DSMI 库与设备权限运行，但仍须预先核验宿主机驱动是否放行容器内 QoS 写入。
 sources:
-  - "vllm-ascend@c09d3e20:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@4fdaeb39:tools/ai_qos.py#L322-L473"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"
   - "vllm-ascend@8b228fa5:tools/ai_qos.py#L322-L473"
   - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"

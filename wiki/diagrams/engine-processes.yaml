@@ -5,5 +5,5 @@ size: [1160, 588]
 pins:
   - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L140-L200
     symbols: [rpc_broadcast_mq, make_worker_process]
-  - source: vllm@ced6857a:vllm/v1/executor/uniproc_executor.py#L45-L65
+  - source: vllm@62d4bc3c:vllm/v1/executor/uniproc_executor.py#L45-L65
     symbols: [UniProcExecutor, WorkerWrapperBase]

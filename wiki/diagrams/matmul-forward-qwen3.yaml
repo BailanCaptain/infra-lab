@@ -23,7 +23,7 @@ texts:
   - { at: [644, 138], text: "稀疏 MoE（Qwen3-30B-A3B）", note: true, anchor: end }
   - { at: [556, 340], text: "按模型架构二选一", strong: true, anchor: middle }
 pins:
-  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L81-L116'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L81-L116'
     symbols: [Qwen2MLP, gate_up_proj, act_fn, down_proj]
   - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L250'
     symbols: [Qwen3DecoderLayer, post_attention_layernorm, mlp]
@@ -31,5 +31,5 @@ pins:
     symbols: [SiluAndMul, forward_native]
   - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L220'
     symbols: [Qwen3MoeSparseMoeBlock, FusedMoEFactory]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L328-L398'
     symbols: [AscendRowParallelLinear, reduce_results]

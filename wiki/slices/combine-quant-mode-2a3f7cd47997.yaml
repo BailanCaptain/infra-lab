@@ -25,7 +25,7 @@ notes: |
   ### 升级关注点
   - 四版本均仅在非融合 `MC2CommImpl` 路径读取本参数；仅当配置非零 `enable_fused_mc2`（`v0.30/32rc` 为 `1/2`，`v0.34+` 增至 `1/2/3`）且前向实际选中 `FusedMC2CommImpl` 时，本开关才会被直接绕过。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L588"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L691"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L612"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L288-L305"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L691"

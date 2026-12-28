@@ -39,7 +39,7 @@ notes: |
   - 双机 16 卡异构 GLM-5.3-Flash 的 19 个补丁装载主进程（另含 1 个 DP 协调器共 20 进程）清单、五处旧调度补丁与历史镜像实录已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L498-L521"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L942-L950"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1259-L1267"
   - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L99-L149"
   - "vllm@5df63a72:vllm/v1/engine/core.py#L657-L760"
   - "vllm@5df63a72:vllm/entrypoints/llm.py#L484-L625"

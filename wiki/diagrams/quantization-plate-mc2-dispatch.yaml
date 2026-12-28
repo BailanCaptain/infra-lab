@@ -8,7 +8,7 @@ pins:
     symbols: [CAPACITY_AND_EXPERT_DENSITY, FUSED_OR_CAPACITY, ALLGATHER, CAPACITY_AND_WORLD_SIZE]
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L297-L334
     symbols: [num_experts_per_device, mc2_tokens_capacity, FUSED_MC2, MC2]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/dataclass/moe_quant.py#L71-L99
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/dataclass/moe_quant.py#L71-L99
     symbols: [dispatch_with_quant, get_dst_type, get_scale_type]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L168-L195
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L174-L201
     symbols: [dispatch_with_quant, quant_mode, stage1_kwargs]

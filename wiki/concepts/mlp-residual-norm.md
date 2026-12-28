@@ -55,7 +55,7 @@ sources:
   - 'https://arxiv.org/abs/1910.07467'
   - 'https://arxiv.org/abs/2002.05202'
   - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L250'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L81-L120'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L81-L120'
   - 'vllm@ced6857a:vllm/model_executor/layers/layernorm.py#L37-L115'
   - 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L240'
   - 'vllm@ced6857a:vllm/model_executor/models/gpt2.py#L155-L250'

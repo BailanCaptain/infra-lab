@@ -38,7 +38,7 @@ sources:
   - 'https://docs.nvidia.com/megatron-core/developer-guide/latest/user-guide/features/context_parallel.html'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L739-L828'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1031-L1090'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1437-L1443'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2009-L2015'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/register_custom_ops.py#L56-L150'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/prepare_finalize.py#L351-L420'
   - 'vllm@ced6857a:vllm/config/parallel.py#L715-L742'

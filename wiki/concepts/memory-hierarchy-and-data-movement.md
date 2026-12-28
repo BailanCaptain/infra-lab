@@ -45,15 +45,15 @@ chapters:
 order: 105
 sources:
   - 'vllm@ced6857a:vllm/utils/platform_utils.py#L44-L57'
-  - 'vllm@ced6857a:vllm/model_executor/model_loader/utils.py#L186-L208'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L146-L150'
+  - 'vllm@62d4bc3c:vllm/model_executor/model_loader/utils.py#L239-L261'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L303-L307'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L875'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware.py#L16-L35'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware.py#L16-L35'
   - 'https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf'
   - 'https://www.hiascend.com/doc_center/source/zh/canncommercial/80RC2/developmentguide/opdevg/Ascendcopdevg/atlas_ascendc_10_0008.html'
   - 'https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/triton_utils.py#L13-L24'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/triton_utils.py#L11-L22'
 verified:
   - releases/v0.30.0
 evidence: C

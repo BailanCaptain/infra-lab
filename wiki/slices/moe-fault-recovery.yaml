@@ -24,7 +24,7 @@ notes: |
   - 在 `v0.30.0`、`v0.32.0rc` 或不含 `3ef0bcbe` 回迁的 `v0.34.0` 镜像中，跨机 MoE EP 集群仍须严格按「完整通信域即故障域」规划 $N+1$ 热备与整组重建。
   - 在 `main@d9945916`（或含 `3ef0bcbe` 回迁的 `v0.34.0`）开启 `--enable-fault-tolerance` 时，须配合 `--data-parallel-external-lb` 外置负载均衡，且确认非 Ascend 950 缩容场景与非 Atlas A2 冗余专家场景。
 sources:
-  - "vllm@ced6857a:vllm/engine/arg_utils.py#L1250-L1265"
+  - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L1384-L1399"
   - "vllm@65ada0c4:vllm/config/fault_tolerance.py#L13-L52"
   - "vllm@65ada0c4:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L235"

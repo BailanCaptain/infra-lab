@@ -31,10 +31,10 @@ notes: |
   ### 升级关注点
   - 四版本均保留「显式填写值不被 Gloo 自动回退覆盖」规则；若在 `v0.34.0+` 启用 `mode="static"`，不执行动态搬运，本键不生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L220-L250"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L600-L842"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189"
-  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L221-L251"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L600-L842"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L250"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L223-L253"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L600-L842"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"

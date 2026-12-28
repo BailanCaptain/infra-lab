@@ -50,13 +50,13 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L1365-L1495'
   - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2252-L2310'
   - 'vllm@ced6857a:vllm/config/cache.py#L60-L195'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L164-L175'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L194-L205'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L254-L350'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L405-L435'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L6314-L6406'
   - 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_interface.py#L122-L175'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L84-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L100'
 verified:
   - releases/v0.30.0

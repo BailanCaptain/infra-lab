@@ -9,7 +9,7 @@ pins:
       - LOCAL_KV_COMM_RESOURCE
       - MOE_DISPATCH_EXTRA_ARGS
       - MM_REDUCE_SCATTER_AI_CPU_INFERENCE
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L119-L120'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L120-L121'
     symbols:
       - need_extra_args
       - get_current_hardware_profile

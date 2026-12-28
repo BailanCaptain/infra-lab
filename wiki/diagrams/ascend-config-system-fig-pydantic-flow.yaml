@@ -31,7 +31,7 @@ pins:
       - check_and_update_config
       - _fix_incompatible_config
       - init_ascend_config
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1140'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1478'
     symbols:
       - recompute_scheduler_enable
       - kv_producer

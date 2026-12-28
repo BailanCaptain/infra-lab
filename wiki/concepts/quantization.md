@@ -57,20 +57,20 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L101-L349'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L140-L265'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/modelslim_config.py#L253-L771'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/registry.py#L20-L62'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/registry.py#L20-L62'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L26-L144'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L124-L297'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L502'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_static.py#L33-L145'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_static.py#L33-L145'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L343'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L162-L315'
-  - 'vllm@ced6857a:vllm/config/model.py#L1258-L1360'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L105-L120'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L1403-L1505'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L106-L121'
   - 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L167-L213'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1509-L1515'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1584-L1590'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L110'
 verified:
   - releases/v0.30.0

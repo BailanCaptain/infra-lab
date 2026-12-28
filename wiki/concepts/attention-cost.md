@@ -32,12 +32,12 @@ sources:
   - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L646-L685'
   - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L807-L845'
   - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1035'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L108-L124'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L102-L118'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L125-L147'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L373-L396'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L27-L52'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L26-L51'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L1-L25'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135'
   - >-
     raw:sha256-38a65b581627f888276a010e4a2ce44ee228f3afdc773f4eff0cc5c4e5465d29.md#L1-L716
 verified:

@@ -3,7 +3,7 @@ mode: native-svg
 size: [900, 364]
 caption: "One-Hot 等价矩阵乘（大量乘 0）与 O(1) 行号直查对比，以及 embed_tokens 与 lm_head 的反向分工"
 pins:
-  - source: vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L176-L220
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L182-L226
     symbols:
       - VocabParallelEmbedding
       - get_masked_input_and_mask

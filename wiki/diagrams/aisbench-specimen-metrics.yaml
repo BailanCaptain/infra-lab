@@ -7,5 +7,5 @@ pins:
     symbols: [calculate_metrics, ttfts, tpots, itls]
   - source: vllm@ced6857a:vllm/v1/metrics/stats.py#L431-L580
     symbols: [update_from_output, queued_time, prefill_time, decode_time, mean_time_per_output_token]
-  - source: vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L839
+  - source: vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L958
     symbols: [histogram_time_to_first_token, histogram_inter_token_latency, histogram_request_time_per_output_token]

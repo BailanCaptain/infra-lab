@@ -38,7 +38,7 @@ pins:
     symbols: [register, NPUPlatform]
   - source: vllm@ced6857a:vllm/v1/executor/abstract.py#L38-L92
     symbols: [Executor]
-  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L271-L315
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L324
     symbols: [Qwen3ForCausalLM]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L140
     symbols: [NPUWorker]

@@ -38,8 +38,8 @@ notes: |
   - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，若同时开启 `PCP > 1` 与 `enable_batch_sharded_sampling`，须显式设 `"enable_pcp_embedding_lmhead_weight_sharding": false`，否则会在配置校验期直接抛 `ValueError`。
   - `finegrained_tp_config` 的关闭默认值在 `v0.32.0rc+` 由 `0` 调整为 `1`（仍兼容旧脚本传 `0`），排查细粒度 TP 冲突时注意以 `> 1` 判断是否启用。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L582"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L686"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L101-L142"
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1334-L1425"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1652-L1658"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L606"

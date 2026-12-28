@@ -27,7 +27,7 @@ texts:
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L285
     symbols: [get_attn_backend_cls, AscendAttentionBackend]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L163-L195
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L154-L186
     symbols: [AscendMetadata]
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L527-L545
     symbols: [AscendAttentionBackendImpl]

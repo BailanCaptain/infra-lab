@@ -12,10 +12,10 @@ pins:
     symbols:
       - profile
       - TorchNPUProfilerWrapper
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/profiler/torch_npu_profiler.py#L25-L75'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/profiler/torch_npu_profiler.py#L25-L75'
     symbols:
       - TorchNPUProfilerWrapper
-  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L805-L905'
+  - source: 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L924-L1024'
     symbols:
       - histogram_time_to_first_token
       - histogram_inter_token_latency

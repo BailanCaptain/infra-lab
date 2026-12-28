@@ -6,5 +6,5 @@ size: [900, 450]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L775-L843
     symbols: [execute_model, irecv_tensor_dict, isend_tensor_dict, all_gather_group]
-  - source: vllm@ced6857a:vllm/distributed/parallel_state.py#L1095-L1324
+  - source: vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1115-L1344
     symbols: [isend_tensor_dict, irecv_tensor_dict, all_gather_group]

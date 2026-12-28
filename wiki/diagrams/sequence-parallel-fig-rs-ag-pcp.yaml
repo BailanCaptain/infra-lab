@@ -5,7 +5,7 @@ size: [900, 486]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L747-L780'
     symbols: ['enable_flashcomm1', 'enable_dense_sp', 'use_sequence_parallel_moe']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L816-L828'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L888-L900'
     symbols: ['prefill_context_parallel_size', 'enable_sp', 'max_num_batched_tokens']
   - source: 'vllm@ced6857a:vllm/config/vllm.py#L1877-L1898'
     symbols: ['enable_sp', 'pipeline_parallel_size', 'custom_ops']

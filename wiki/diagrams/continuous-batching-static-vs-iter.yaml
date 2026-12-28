@@ -6,7 +6,7 @@ size: [1160, 650]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L620'
     symbols: [step, schedule, execute_model, update_from_output]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
     symbols: [check_stop, eos_token_id, max_tokens]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1463'
     symbols: [_prepare_inputs, query_start_loc, total_num_scheduled_tokens]

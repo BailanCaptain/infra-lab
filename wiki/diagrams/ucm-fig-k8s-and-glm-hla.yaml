@@ -6,5 +6,5 @@ size: [900, 472]
 pins:
   - source: vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_mamba_config.py#L24-L41
     symbols: [_using_kv_store]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70
     symbols: [UCMConnectorV1, SupportsHMA]

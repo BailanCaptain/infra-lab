@@ -40,8 +40,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L240-L335'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L690-L700'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L20-L85'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L150-L245'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L285-L318'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L160-L255'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L295-L328'
   - 'vllm-ascend@c09d3e20:vllm_ascend/eplb/core/eplb_utils.py#L50-L162'
   - 'vllm-ascend@c09d3e20:vllm_ascend/eplb/eplb_updator.py#L30-L155'
   - 'vllm-ascend@c09d3e20:vllm_ascend/eplb/core/eplb_worker.py#L300-L410'
@@ -49,7 +49,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/eplb/adaptor/vllm_adaptor.py#L60-L170'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L165-L175'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L572-L585'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/wna16/w4a16.py#L175-L185'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/wna16/w4a16.py#L174-L184'
   - 'vllm@ced6857a:vllm/config/parallel.py#L58-L195'
   - 'vllm@ced6857a:vllm/config/parallel.py#L525-L565'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L12-L90'
@@ -59,8 +59,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L965-L1018'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/eplb.py#L7-L34'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/eplb.py#L26-L30'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L692-L728'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1190-L1214'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L692-L728'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1190-L1214'
 verified:
   - releases/v0.30.0
 evidence: C

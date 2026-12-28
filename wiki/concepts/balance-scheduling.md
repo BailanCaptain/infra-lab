@@ -27,21 +27,21 @@ chapters:
   - '12'
 order: 60
 sources:
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L85-L170'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L91-L176'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L412'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L840-L895'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L912-L967'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L20-L46'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1035-L1105'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L730-L740'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1625-L1675'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L120-L130'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L858-L875'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2005-L2020'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2566-L2581'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L2180-L2275'
   - 'vllm@ced6857a:vllm/config/parallel.py#L682-L695'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L26-L45'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L30-L49'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L176-L240'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L328-L355'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L332-L359'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -196,10 +196,10 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 
 | 核对内容 | `v0.30.0` 基线固定源码位置 |
 | --- | --- |
-| 开关解析、`balance_queue` 初始化、Gloo 互报、准入闸门与主循环钩子 | `vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L85-L170`、`#L392-L412`、`#L840-L895` [C1][C2][C3] |
+| 开关解析、`balance_queue` 初始化、Gloo 互报、准入闸门与主循环钩子 | `vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L91-L176`、`#L392-L412`、`#L840-L895` [C1][C2][C3] |
 | 引擎侧条件替换 `DPEngineCoreProc`（`DyntraLB` 优先） | `vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L20-L46` [C4] |
 | PD 混部限制、与 `DyntraLB` / `profiling_chunk_config` 互斥及配置解析 | `vllm_ascend/platform.py#L1035-L1105`、`vllm_ascend/ascend_config.py#L730-L740`、`#L1625-L1675` [C5][C6][C7] |
 | 上游请求上限、接纳循环、MoE 断言、主循环与 CPU Gloo 后端 | `vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L120-L130`、`#L858-L875`；`core.py#L2005-L2020`、`#L2180-L2275`；`parallel.py#L682-L695` [C8][C9][C10][C11][C12] |
-| 设计意图、拒绝「追平」与互报挂在引擎主循环而非调度器的依据 | `vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L26-L45`、`#L176-L240`、`#L328-L355` [S14][S15] |
+| 设计意图、拒绝「追平」与互报挂在引擎主循环而非调度器的依据 | `vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L30-L49`、`#L176-L240`、`#L328-L355` [S14][S15] |
 
 **推导与待核边界。** 单组时永不落闸、四组空置 `14` 名额与两 DP 组 `4 vs 3` 不落闸但步宽补齐至 `4,100` 为基于源码条件的静态推导 [D]；跨机 CPU Gloo 单次 `All-Gather` 实际微秒级开销、高负载下开启闸门对尾时延与吞吐的净收益，以及开启异步调度（async scheduling）时 `AsyncScheduler` 父类方法解析顺序（MRO）尚缺线上真机实测 [I]。

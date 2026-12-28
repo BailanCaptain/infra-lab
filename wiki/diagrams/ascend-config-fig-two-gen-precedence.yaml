@@ -12,5 +12,5 @@ pins:
     symbols: [VLLM_ASCEND_ENABLE_FLASHCOMM1]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1795-L1951'
     symbols: [init_ascend_config, _ASCEND_CONFIG, clear_enable_sp]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1137'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1475'
     symbols: [recompute_scheduler_enable, kv_producer]

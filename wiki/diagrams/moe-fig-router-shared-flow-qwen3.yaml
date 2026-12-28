@@ -6,7 +6,7 @@ size: [900, 536]
 pins:
   - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L215'
     symbols: ['Qwen3MoeSparseMoeBlock', 'FusedMoEFactory', 'renormalize']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L80-L95'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L86-L101'
     symbols: ['AscendFusedTopKRouter', 'scoring_func', 'renormalize']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130'
     symbols: ['AscendSharedExperts', 'PreparedSharedExpertExecution']

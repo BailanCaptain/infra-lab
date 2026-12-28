@@ -76,12 +76,12 @@ sources:
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L16'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L26-L111'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L297'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L341-L349'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L568-L576'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L340'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L54-L91'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w4a4/w4a4_mxfp4.py#L71-L114'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93'
 relations:
   - to: hardware-devices
     kind: builds-on

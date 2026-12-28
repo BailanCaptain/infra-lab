@@ -38,7 +38,7 @@ notes: |
   - 四个现役版本均支持 `--sse-keep-alive-interval`、请求级 `stream_interval`（与服务端配置取大）以及多停止串按最早结束位置截断，客户端无需为这些能力区分版本分支。
   - 双机 `GLM-5.3-Flash` 单前端接双 DP 组、MTP `1–4` 词确认推送与历史工具拆帧补丁，独立归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
 sources:
-  - "vllm@ced6857a:vllm/v1/engine/detokenizer.py#L310-L362"
+  - "vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L325-L377"
   - "vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690"
   - "vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L346-L377"
   - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L19-L55"

@@ -35,22 +35,22 @@ chapters:
   - '13'
 order: 35
 sources:
-  - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L91-L135'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L111-L155'
   - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1350-L1490'
   - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1525-L1620'
   - 'vllm@ced6857a:vllm/entrypoints/generate/base/serving.py#L238-L256'
   - 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L290-L315'
   - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L23-L56'
   - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L146-L176'
-  - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L254-L286'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L1074-L1085'
+  - 'vllm@62d4bc3c:vllm/v1/engine/coordinator.py#L260-L292'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L1388-L1399'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L2154-L2200'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2460-L2468'
-  - 'vllm@ced6857a:vllm/v1/pool/late_interaction.py#L15-L36'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L148-L165'
+  - 'vllm@62d4bc3c:vllm/v1/pool/late_interaction.py#L15-L36'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L174-L191'
   - 'vllm@ced6857a:vllm/config/parallel.py#L890-L905'
   - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2160-L2285'
-  - 'vllm@ced6857a:vllm/entrypoints/cli/serve.py#L78-L115'
+  - 'vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L80-L117'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1078-L1106'
 verified:
   - releases/v0.30.0
@@ -238,7 +238,7 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 
 | 职责 | `v0.30.0` 基线固定源码位置 |
 | --- | --- |
-| 客户端选类、快照替换与选组四步（在途兜底 + KV 斜坡） | `vllm@ced6857a:vllm/v1/engine/core_client.py#L91-L135`、`#L1350-L1490`、`#L1525-L1620` [C1][C2][C3] |
+| 客户端选类、快照替换与选组四步（在途兜底 + KV 斜坡） | `vllm@62d4bc3c:vllm/v1/engine/core_client.py#L111-L155`、`#L1350-L1490`、`#L1525-L1620` [C1][C2][C3] |
 | 请求头读取 `X-data-parallel-rank` 与越界校验 | `vllm/entrypoints/generate/base/serving.py#L238-L256`、`vllm/v1/engine/input_processor.py#L290-L315` [C4][C5] |
 | 协调器 `100 ms` 最小推送间隔、`50 ms` 聚合与 `5 s` 重推 | `vllm/v1/engine/coordinator.py#L23-L56`、`#L146-L176`、`#L254-L286` [C6][C7][C8] |
 | 引擎每步前后上报计数及 `kv_cache_usage`；`waiting` 含 `skipped_waiting` | `vllm/v1/engine/core.py#L1074-L1085`、`#L2154-L2200`、`vllm/v1/core/sched/scheduler.py#L2460-L2468` [C9][C10][C11] |

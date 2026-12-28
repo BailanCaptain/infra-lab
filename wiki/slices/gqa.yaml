@@ -39,8 +39,8 @@ notes: |
   - 异构混合模型 `GLM-5.3-Flash`（配置写 `64` 头却走稀疏 MLA 单潜向量槽与 KDA 定长状态、零层 GQA）的完整分析已独立归档至 [GLM-5.3-Flash 分册一：稀疏 MLA 与零维 NoPE](glm-5-3-flash-attention-and-dsa.md#稀疏-mla-与零维-nope潜向量压缩矩阵吸收与非-gqa-路线)。
 sources:
   - "vllm@ced6857a:vllm/model_executor/layers/linear.py#L995-L1065"
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L560-L575"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1019-L1043"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L576-L591"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1153-L1177"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1688-L1795"
   - "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1057-L1125"
   - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L575-L640"

@@ -34,7 +34,7 @@ pins:
       - sfa_dcp_force_tmajor_restore
       - enable_pcp_o_proj_weight_sharding
       - enable_pcp_embedding_lmhead_weight_sharding
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L100-L125'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L109-L134'
     symbols:
       - enable_pcp_embedding_lmhead_weight_sharding
       - get_pcp_group

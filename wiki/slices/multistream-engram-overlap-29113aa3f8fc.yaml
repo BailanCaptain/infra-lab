@@ -31,7 +31,7 @@ notes: |
   ### 升级关注点
   - 四版本下该键的默认值与图模式门控语义完全一致，无需调整开关取值；跨机型迁移时仍建议显式写出 `true` 或 `false`，避免 A5 与 A2/A3 的默认策略差异。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L570"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L673"
   - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1065-L1078"
   - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1425-L1445"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L593"

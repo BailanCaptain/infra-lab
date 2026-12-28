@@ -46,7 +46,7 @@ sources:
   - 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L323-L460'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L495-L555'
-  - 'vllm-ascend@c09d3e20:csrc/torch_binding.cpp#L3246-L3271'
+  - 'vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3504-L3529'
   - >-
     raw:sha256-9bd739efeca4cc7a543d79131d25b6675d1982cce907832e9b614c3e4f9262e7.md#L1-L594
 verified:

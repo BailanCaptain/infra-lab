@@ -6,7 +6,7 @@ size: [1160, 636]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L138-L259
     symbols: [AscendFp8BlockLinearMethod, resolve_block_scales, _supports_mx_regroup, unquantized_gemm]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L341-L349
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L568-L576
     symbols: [QuantizationBackendFamily, AscendFp8Config, AscendModelSlimConfig310]
   - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L340
     symbols: [_310P, COMPATIBILITY, FP8_OPTIMIZED]

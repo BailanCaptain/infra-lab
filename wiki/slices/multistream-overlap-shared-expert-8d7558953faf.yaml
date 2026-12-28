@@ -25,7 +25,7 @@ notes: |
   ### 升级关注点
   - 四版本均不允许同时启用 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`（除非 `v0.34.0+` 限幅 SwiGLU 先行将 `enable_fused_mc2` 降为 `0`）；PD 分离场景建议仅在未开融合 MC2 的 Decode 节点开启本项。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L575"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L599"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679"

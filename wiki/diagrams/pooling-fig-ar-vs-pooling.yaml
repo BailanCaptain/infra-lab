@@ -6,7 +6,7 @@ size: [900, 496]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2624-L2638
     symbols: [is_pooling_model, _pool, compute_logits]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1231-L1247
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1601-L1617
     symbols: [is_encoder_decoder, cudagraph_mode, PIECEWISE, VLLM_COMPILE]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1189-L1194
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1289-L1294
     symbols: [ENCODER_DECODER, num_actual_tokens, slots_to_cache]

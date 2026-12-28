@@ -11,10 +11,10 @@ pins:
       - devmm_svm
       - hisi_hdc
       - dcmi
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L94-L98"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L240-L244"
     symbols:
       - device_control_env_var
       - ASCEND_RT_VISIBLE_DEVICES
-  - source: "vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/verify_container.inc.md#L1-L16"
+  - source: "vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/verify_container.inc.md#L1-L16"
     symbols:
       - is_available

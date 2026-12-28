@@ -8,7 +8,7 @@ pins:
     symbols: [KVCacheSendingThread, KVCacheRecvingThread]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1638-L1705'
     symbols: [get_num_new_matched_tokens, update_state_after_alloc, build_connector_meta, request_finished_all_groups, get_finished, start_load_kv, wait_for_layer_load, save_kv_layer, wait_for_save]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L825-L865'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L826-L866'
     symbols: [start_load_kv, save_kv_layer, wait_for_save]
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2885-L3018'
     symbols: [request_finished_all_groups, update_connector_output]

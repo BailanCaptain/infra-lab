@@ -27,7 +27,7 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/quantization/methods/w8a8_dynamic.py#L55-L100'
   - 'vllm@0fc695fc:vllm/v1/structured_output/utils.py#L1-L80'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L90-L310'
-  - 'vllm-ascend@c09d3e20:csrc/torch_binding.cpp#L1434-L1590'
+  - 'vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L1644-L1800'
 verified:
   - releases/v0.30.0
 evidence: C

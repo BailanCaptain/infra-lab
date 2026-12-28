@@ -36,5 +36,5 @@ links:
 texts:
   - { at: [450, 278], text: 键值缓存 KV, anchor: middle, tone: kv }
 pins:
-  - source: vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/large_scale_ep.md#L458-L470
+  - source: vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/large_scale_ep.md#L458-L470
     symbols: [prefill, decode]

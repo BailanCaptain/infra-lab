@@ -8,5 +8,5 @@ pins:
     symbols: [group_size, float8_e4m3fn, weight_scale]
   - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w4a4/w4a4_mxfp4.py#L93-L114
     symbols: [float4_e2m1fn_x2, npu_dynamic_mx_quant]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L64-L103
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L64-L103
     symbols: [kv_cache_torch_dtype, v_cache_scale]

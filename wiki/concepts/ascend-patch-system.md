@@ -35,12 +35,12 @@ chapters:
 order: 90
 sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L55-L109'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L683-L689'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L760-L766'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L307-L320'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L124-L165'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L655-L675'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_distributed.py#L95-L145'
-  - 'vllm@ced6857a:vllm/plugins/__init__.py#L77-L95'
+  - 'vllm@62d4bc3c:vllm/plugins/__init__.py#L77-L95'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/patch.md#L1-L55'
   - >-
     raw:sha256-1f3467f2513e9cc3286abe050d640e58125672d8f76ff1949f3c248ef4196fb9.md#L1-L1773

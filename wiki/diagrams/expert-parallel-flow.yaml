@@ -20,7 +20,7 @@ pins:
       - FusedMoEParallelConfig
       - use_ep
       - ep_size
-  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L2209-L2228'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2779-L2798'
     symbols:
       - execute_dummy_batch
       - _has_global_unfinished_reqs

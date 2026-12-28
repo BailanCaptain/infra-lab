@@ -25,7 +25,7 @@ notes: |
   ### 升级关注点
   - 四版本均已移除旧环境变量 `VLLM_ASCEND_ENABLE_NZ`；使用含权重释放的 Sleep Mode（如 level=1 释放权重）或 RL 权重更新时，四版本均需设 `weight_nz_mode: 0`。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L643"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L418-L468"

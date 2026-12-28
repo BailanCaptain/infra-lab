@@ -64,13 +64,13 @@ sources:
     https://github.com/Ascend/pytorch/blob/8751b36d5d6959e499e6bf6530c1928060ced030/torch_npu/csrc/core/npu/NPUCachingAllocator.cpp
   - 'https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/920/maintenref/troubleshooting/docs/en/troubleshooting/error-codes/Driver-Errors/EL0004-Memory_Allocation_Failure.md'
   - 'vllm@ced6857a:vllm/config/cache.py#L103-L105'
-  - 'vllm@ced6857a:vllm/utils/mem_utils.py#L288-L307'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1464'
+  - 'vllm@62d4bc3c:vllm/utils/mem_utils.py#L303-L322'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2036'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L635'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L762-L778'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L950-L966'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4476-L4476'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_v2/patch_uva.py#L29-L55'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L375-L388'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L355-L368'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L3-L258
   - >-

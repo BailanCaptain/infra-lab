@@ -61,5 +61,5 @@ sketches:
       - { kind: text, at: [232, 164], text: q, strong: true, tone: token }
       - { kind: text, at: [168, 190], text: 70°, size: small, anchor: middle }
 pins:
-  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L150-L168
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L153-L171
     symbols: [q_norm, k_norm, rotary_emb]

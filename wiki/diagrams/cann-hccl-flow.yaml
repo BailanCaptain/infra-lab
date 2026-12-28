@@ -4,13 +4,13 @@ caption: >-
   昇腾 HCCL 通信底座全景蓝图（v0.30.0 主基线）：NPUWorker 启动期选定 hccl 后端，经 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与宿主机 Gloo 控制面，再由 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 算子展开路径（AIV/AI_CPU/HOST/CCU_SCHED）及 MC2 通算融合与 HIXL 传输，下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB 物理平面。
 size: [1160, 666]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1283-L1305'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1405-L1427'
     symbols: [_init_worker_distributed_environment, init_distributed_environment, ensure_model_parallel_initialized, init_ascend_model_parallel]
-  - source: 'vllm@ced6857a:vllm/distributed/device_communicators/base_device_communicator.py#L231-L290'
+  - source: 'vllm@62d4bc3c:vllm/distributed/device_communicators/base_device_communicator.py#L253-L312'
     symbols: [all_reduce, all_gather]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_utils.py#L63-L100'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_utils.py#L63-L100'
     symbols: [async_all_to_all]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L1250-L1273'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L1310-L1333'
     symbols: [HCCL_OP_EXPANSION_MODE, CCU_SCHED, npu_mm_reduce_scatter_base]
   - source: 'vllm-ascend@d9945916:vllm_ascend/platform.py#L638-L660'
     symbols: [npu_op_timeout_seconds, HCCL_EXEC_TIMEOUT, HCCL_EVENT_TIMEOUT]

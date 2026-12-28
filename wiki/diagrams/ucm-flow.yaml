@@ -48,7 +48,7 @@ pins:
   # 以下 pins 核包装层接口名；图中等待/回收语义来自 ucm 页来源 41–43 的外部实现。
   # https://github.com/ModelEngine-Group/unified-cache-management/blob/4b9acbc8dede919ae17b14c3a23903e89623d5e8/ucm/integration/vllm/ucm_connector.py#L2472-L2745
   # 同文件 L2804-L2883（结束）、L3029-L3198（逐层）。当前 pin 审计仅支持已登记的本地 repo 引用。
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L194-L218
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L194-L218
     symbols: [get_num_new_matched_tokens, update_state_after_alloc]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L100-L159
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L100-L159
     symbols: [start_load_kv, wait_for_layer_load, save_kv_layer, wait_for_save]

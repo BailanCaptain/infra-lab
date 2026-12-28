@@ -4,13 +4,13 @@ caption: >-
   三种机型的物理部件和逻辑设备如何对应。左侧从正面看 Atlas 800T A2，8 个模组对应 8 个逻辑设备。中间从背面看 Atlas 800I A3，每排 5 个风扇标出一个抽屉。上下两个 NPU 抽屉各有 4 个模组，合计 16 个逻辑设备。右侧从正面看 Atlas 800（3000），本例安装 4 张 300I Duo，共 8 个逻辑设备。三图由硬件页同一组教学模型分开渲染，缩放比例和展开距离各不相同。Rank 与设备号的对应还取决于可见设备列表和并行策略。
 size: [900, 645]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L187-L197
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L278-L288
     symbols: [DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD]
   - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L279-L320
     symbols: [_HARDWARE_PROFILES, A2, A3, _310P]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L736-L744
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L737-L745
     symbols: [card_id, chip_id]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L99
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L235-L245
     symbols: [NPUPlatform, ASCEND_RT_VISIBLE_DEVICES]
   - source: vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L27-L36
     symbols: [davinci0, davinci1]

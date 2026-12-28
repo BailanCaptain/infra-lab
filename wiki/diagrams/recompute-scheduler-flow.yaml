@@ -23,7 +23,7 @@ pins:
     symbols: [update_state_before_preempt, RecomputeReqInfo]
   - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L462-L470
     symbols: [_recomputed_reqs]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L1013-L1045
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1068-L1100
     symbols: [EngineCoreOutput]
   - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1000-L1195
     symbols: [reassign_instances]

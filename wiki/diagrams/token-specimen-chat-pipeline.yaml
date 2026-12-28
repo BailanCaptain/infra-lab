@@ -11,7 +11,7 @@ pins:
     symbols: [_validate_prompt_len, _validate_model_input, max_token_id]
   - source: 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L96-L180'
     symbols: [update, decode_next, FastIncrementalDetokenizer, include_stop_str_in_output]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
     symbols: [check_stop, eos_token_id, stop_token_ids]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1470'
     symbols: [_prepare_inputs, input_ids]

@@ -40,7 +40,7 @@ notes: |
 sources:
   - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2640"
   - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2688-L2750"
-  - "vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L996"
   - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2649-L2790"
   - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2840-L2900"

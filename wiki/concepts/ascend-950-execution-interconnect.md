@@ -39,7 +39,7 @@ sources:
   - >-
     https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/README.md
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L333-L381'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L116-L129'
 relations:
   - to: ascend-950-architecture
     kind: builds-on

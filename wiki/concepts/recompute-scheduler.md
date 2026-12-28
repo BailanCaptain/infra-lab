@@ -31,7 +31,7 @@ chapters:
 order: 50
 sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L75-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L1010-L1055'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1065-L1110'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1157'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1410'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L825-L845'

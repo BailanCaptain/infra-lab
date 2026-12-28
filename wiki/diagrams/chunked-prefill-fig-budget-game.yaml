@@ -10,11 +10,11 @@ pins:
       - max_num_scheduled_tokens
       - num_tokens_with_spec
       - long_prefill_token_threshold
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L231-L245'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L397-L411'
     symbols:
       - get_device_total_memory
       - NotImplementedError
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L816-L828'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L888-L900'
     symbols:
       - prefill_context_parallel_size
       - tp_pcp_size

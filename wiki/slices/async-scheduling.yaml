@@ -35,7 +35,7 @@ sources:
   - "vllm@ced6857a:vllm/config/scheduler.py#L190-L220"
   - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L42"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1085"
-  - "vllm@ced6857a:vllm/config/vllm.py#L602-L610"
+  - "vllm@62d4bc3c:vllm/config/vllm.py#L569-L577"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L884-L980"
   - "vllm@62d4bc3c:vllm/config/vllm.py#L558-L580"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1000-L1135"

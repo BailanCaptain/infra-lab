@@ -7,7 +7,7 @@ pins:
     symbols: [schedule, token_budget]
   - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1050-L1085
     symbols: [enable_chunked_prefill, num_computed_tokens]
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1545
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1899-L1924
     symbols: [_update_after_schedule, is_prefill_chunk]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1734
     symbols: [_build_attn_state, ChunkedPrefill]

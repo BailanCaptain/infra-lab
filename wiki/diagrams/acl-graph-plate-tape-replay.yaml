@@ -8,5 +8,5 @@ pins:
     symbols: [capture_model, npugraph_memory_bytes]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L250'
     symbols: [ACLGraphWrapper]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L290-L320'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L296-L326'
     symbols: [_updatable_graph_replay]

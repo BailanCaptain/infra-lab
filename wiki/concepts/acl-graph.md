@@ -33,9 +33,9 @@ sources:
   - 'vllm@ced6857a:docs/design/cuda_graphs_multimodal.md#L1-L315'
   - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L319'
   - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/breakable_aclgraph.py#L38-L90'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/updatable_graph.py#L101-L137'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/updatable_graph.py#L101-L137'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L664-L715'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L212-L224'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1512-L1547'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L460-L474'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L905-L955'
@@ -48,7 +48,7 @@ sources:
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505
   - >-
     raw:sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md#L1-L807
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L50-L60'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1313-L1354'
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L20'
 verified:

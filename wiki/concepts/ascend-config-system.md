@@ -25,21 +25,21 @@ chapters:
   - '07'
 order: 100
 sources:
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L1730-L1736'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2625-L2650'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1929-L1935'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2898-L2923'
   - 'vllm@ced6857a:vllm/config/vllm.py#L430-L569'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L562-L763'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1795-L1951'
   - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L38-L103'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L307-L540'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1146'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1484'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L140-L165'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1071-L1105'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L35-L55'
   - >-
     raw:sha256-e33d10f727ae241a4c63517340397bd46f2b5da6eed35c991c5eb541a6ca79a9.md#L1-L1264
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/release_notes.md#L1878-L1890'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/release_notes.md#L399-L405'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/release_notes.md#L2088-L2100'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/release_notes.md#L609-L615'
 verified:
   - releases/v0.30.0
 evidence: C

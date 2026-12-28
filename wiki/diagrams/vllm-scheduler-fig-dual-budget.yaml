@@ -17,6 +17,6 @@ pins:
     symbols:
       - _preempt_request
       - _update_after_schedule
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L880-L899'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L952-L971'
     symbols:
       - BalanceScheduler

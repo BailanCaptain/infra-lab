@@ -23,11 +23,11 @@ pins:
     symbols:
       - Qwen3ForCausalLM
       - Qwen3MoeForCausalLM
-  - source: "vllm@ced6857a:vllm/model_executor/models/registry.py#L773-L784"
+  - source: "vllm@62d4bc3c:vllm/model_executor/models/registry.py#L864-L875"
     symbols:
       - _VLLM_MODELS
       - _TEXT_GENERATION_MODELS
-  - source: "vllm@ced6857a:vllm/model_executor/models/registry.py#L1318-L1423"
+  - source: "vllm@62d4bc3c:vllm/model_executor/models/registry.py#L1446-L1551"
     symbols:
       - resolve_model_cls
       - _try_resolve_transformers

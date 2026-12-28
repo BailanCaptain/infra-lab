@@ -41,19 +41,19 @@ order: 10
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L120-L130'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L1093-L1098'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L146-L156'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1222-L1227'
   - 'vllm@ced6857a:vllm/config/model.py#L1420-L1455'
-  - 'vllm@ced6857a:vllm/config/model.py#L1530-L1551'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L1683-L1704'
   - 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1977-L2005'
   - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L470'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1045-L1060'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1110-L1125'
   - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1680'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1765-L1782'
-  - 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L122-L140'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1840-L1857'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L122-L140'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L107-L125'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L406-L469'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1437-L1445'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2009-L2017'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L703
   - >-

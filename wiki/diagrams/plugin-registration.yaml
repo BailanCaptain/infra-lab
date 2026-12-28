@@ -26,5 +26,5 @@ texts:
   - { at: [20, 402], text: 每个新启动的 Python 进程独立扫描；进程内防重标记不代表全部执行成功, note: true }
 pins:
   - { source: 'vllm-ascend@c09d3e20:setup.py#L506-L517', symbols: [entry_points] }
-  - { source: 'vllm@ced6857a:vllm/plugins/__init__.py#L36-L91', symbols: [load_plugins_by_group, load_general_plugins] }
+  - { source: 'vllm@62d4bc3c:vllm/plugins/__init__.py#L36-L91', symbols: [load_plugins_by_group, load_general_plugins] }
   - { source: 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L40', symbols: [register_model] }

@@ -44,13 +44,13 @@ chapters:
 order: 140
 sources:
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L1-L86'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos.py#L10-L55'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos.py#L131-L175'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos.py#L178-L267'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos.py#L270-L319'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos.py#L322-L473'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos/CMakeLists.txt#L1-L61'
-  - 'vllm-ascend@c09d3e20:tools/ai_qos/ai_qos.cpp#L23-L120'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L10-L55'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L131-L175'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L178-L267'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L270-L319'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L322-L473'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos/CMakeLists.txt#L1-L61'
+  - 'vllm-ascend@4fdaeb39:tools/ai_qos/ai_qos.cpp#L23-L120'
   - >-
     https://docs.vllm.ai/projects/ascend/en/v0.27.1rc1/user_guide/feature_guide/Ai_QoS_introduction_en.html
 verified:

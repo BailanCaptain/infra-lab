@@ -6,5 +6,5 @@ size: [900, 364]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1058-L1106
     symbols: [_pad_query_start_loc_for_fia, query_start_loc, num_tokens_padded, num_reqs_padded]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L231-L245
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L397-L411
     symbols: [get_device_total_memory, NotImplementedError]

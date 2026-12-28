@@ -38,7 +38,7 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.34.0+` 后，开启 MoE 序列并行（FlashComm1）时 `quantized_all_reduce_config` 会自动关闭，因为序列并行已用 Reduce-Scatter / All-Gather 替代普通 TP All-Reduce。
   - 历史双机 16 卡 `GLM-5.3-Flash`（`db701c1f + 0fc695fc`）的 TP8 134 次通信账、KDA/稀疏 MLA 切分细节、场景 M `4.20 GiB` 与 `TP4 / TP8 / TP16` 容量三档对比已归档至 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
 sources:
-  - "vllm@ced6857a:vllm/config/parallel.py#L120-L130"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L146-L156"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L406-L469"
   - "vllm@5df63a72:vllm/config/parallel.py#L139-L150"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/linear_op.py#L400-L450"

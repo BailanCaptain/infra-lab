@@ -5,5 +5,5 @@ size: [900, 536]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L110'
     symbols: ['_KVPP_SUPPORTED_CONNECTORS', 'KVPPConfig', 'from_vllm_config', 'validate']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L21-L55'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L55'
     symbols: ['KVPP_SCRATCH_BUFFER_COUNT', 'KVPPPhysicalCachePlan', 'get_num_blocks', 'build_layer_cache_bundles']

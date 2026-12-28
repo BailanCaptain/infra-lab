@@ -27,9 +27,9 @@ notes: |
   - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0+` 时，若配置中仍残留废弃的 `enable_mc2_hierarchy_comm: true`，须替换为 `mc2_comm_alg: "hierarchy"` 以免触发严格配置校验报错。
   - 历史 GLM-5.3-Flash 双机 16 卡（EP16 跨机第一档、内置单前端 + headless 与场景 M 113 倍载荷跃升）已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L426"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L467"
   - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435"
-  - "vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260"
+  - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521"
   - "vllm@5df63a72:vllm/config/parallel.py#L960-L970"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L410-L465"
   - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1450-L1525"

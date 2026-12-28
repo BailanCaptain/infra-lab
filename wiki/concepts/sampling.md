@@ -68,10 +68,10 @@ sources:
   - 'vllm@ced6857a:vllm/sampling_params.py#L480-L630'
   - 'vllm@ced6857a:vllm/config/model.py#L1693-L1755'
   - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/protocol.py#L230-L280'
-  - 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
   - 'vllm@ced6857a:vllm/v1/sample/logits_processor/builtin.py#L165-L370'
   - 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L96-L135'
-  - 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L540-L555'
+  - 'vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L682-L697'
   - 'vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L115'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2790-L2825'
 verified:

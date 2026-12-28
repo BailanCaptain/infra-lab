@@ -4,9 +4,9 @@ caption: >-
   STAIR 单层四步规划流水线（窗口压缩 → 双门滞回 → 风险与分阶段束搜索 1→17→64 上界至多 1,394 次展开 → 约束 LPT 与双指标裁决）及未在上游 --eplb-config 显式指定 communicator 回退 torch_gloo 时的 -1→1 自动收紧规则（仅 cross_node_transfer_limit 允许显式 0）。
 size: [900, 520]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L216-L260
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L261
     symbols: [load_window_bins, load_risk_quantile, relative_balance_threshold, absolute_balance_threshold, rank_transfer_limit, cross_node_transfer_limit, replica_search_num_stages, replica_search_radius, replica_search_beam_size, placement_search_backtrack_limit]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1129-L1255
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1129-L1255
     symbols: [plan_layer]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L250
     symbols: [resolve_ascend_eplb_communicator, unset_keys, preserved_keys]

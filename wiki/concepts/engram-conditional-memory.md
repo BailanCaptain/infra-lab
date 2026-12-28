@@ -35,14 +35,14 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engram_config.py#L19-L45'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L79-L107'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/hash_state.py#L31-L105'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/parallel.py#L22-L96'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/parallel.py#L25-L99'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/embedding.py#L51-L120'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/embedding.py#L345-L405'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L145-L185'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/layer.py#L14-L57'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/docs/engram.md#L1-L36'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/docs/engram.md#L1-L36'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L566-L690'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L960-L975'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1154-L1169'
 verified:
   - releases/v0.30.0
 evidence: C

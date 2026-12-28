@@ -28,14 +28,14 @@ order: 30
 sources:
   - 'https://arxiv.org/html/2405.04434v5'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/config/model.py#L1512-L1545'
-  - 'vllm@ced6857a:vllm/config/model.py#L1920-L1940'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L1665-L1698'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L2098-L2118'
   - 'vllm@ced6857a:vllm/model_executor/utils.py#L70-L143'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1360'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1498-L1524'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L3495-L3530'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L665-L676'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L796-L807'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L862-L943'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L140-L230'
 verified:

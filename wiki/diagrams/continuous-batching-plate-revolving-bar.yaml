@@ -6,7 +6,7 @@ size: [900, 617]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L577'
     symbols: [schedule, preempted_reqs, num_computed_tokens]
-  - source: 'vllm@ced6857a:vllm/v1/request.py#L364-L388'
+  - source: 'vllm@62d4bc3c:vllm/v1/request.py#L422-L446'
     symbols: [RequestStatus, WAITING, RUNNING, PREEMPTED]
   - source: 'vllm@ced6857a:vllm/config/scheduler.py#L26-L68'
     symbols: [SchedulerConfig, max_num_batched_tokens, max_num_seqs]

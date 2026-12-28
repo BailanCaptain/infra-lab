@@ -34,13 +34,13 @@ links:
 texts:
   - { at: [172, 244], text: 是 }
 pins:
-  - source: vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260
+  - source: vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521
     symbols: [data_parallel_external_lb, data_parallel_size_local]
-  - source: vllm@ced6857a:vllm/entrypoints/cli/serve.py#L80-L155
+  - source: vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L82-L157
     symbols: [is_external_lb, api_server_count, run_server]
   - source: vllm@ced6857a:vllm/config/parallel.py#L604-L612
     symbols: [local_engines_only]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L838
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L973
     symbols: [build_prefill_request, do_remote_decode]
   - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L943-L985
     symbols: [assign_instances, kv_transfer_params]

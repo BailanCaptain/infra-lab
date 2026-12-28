@@ -6,7 +6,7 @@ size: [900, 596]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L113-L170
     symbols: [AscendCompilationConfig, enable_npugraph_ex, enable_static_kernel, enable_super_kernel]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/graph_fusion_pass_manager.py#L27-L73
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/graph_fusion_pass_manager.py#L28-L74
     symbols: [GraphFusionPassManager, fuse_norm_quant, fuse_qknorm_rope, fuse_muls_add]
   - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1310-L1355
     symbols: [enable_npugraph_ex, enable_static_kernel, enable_super_kernel]

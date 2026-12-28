@@ -31,7 +31,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L1-L44'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L90-L148'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L96-L119'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_config.py#L120-L155'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L120-L155'
   - 'vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L52'
   - 'vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L40-L52'
 verified:

@@ -4,9 +4,9 @@ caption: >-
   左侧的 A2 与 A3 模组分别对应 1 个和 2 个逻辑设备。中央拆开一台 Atlas 800T A2，上层为 CPU 主板，下层为两排 NPU 模组。右侧从背面看一座装有 8 台 A2 的示例机柜。图中显存分区和线束用于解释连接关系，不能用来推断芯片内部布局或机柜可交付密度。
 size: [900, 650]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L187-L197
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L278-L288
     symbols: [DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L736-L744
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L737-L745
     symbols: [card_id, chip_id]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L99
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L235-L245
     symbols: [NPUPlatform, ASCEND_RT_VISIBLE_DEVICES]

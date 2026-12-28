@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认 `0.90` 与双门滞回公式不变，升级无需重调该阈值；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L218-L248"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L249"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L221-L251"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L249"

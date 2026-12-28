@@ -17,7 +17,7 @@ pins:
     symbols:
       - min_num_blocks
       - get_kv_cache_config_from_groups
-  - source: "vllm@ced6857a:vllm/model_executor/model_loader/__init__.py#L50-L66"
+  - source: "vllm@62d4bc3c:vllm/model_executor/model_loader/__init__.py#L50-L66"
     symbols:
       - DummyModelLoader
   - source: "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L369-L407"

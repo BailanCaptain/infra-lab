@@ -37,7 +37,7 @@ notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，可通过 `buckets.py` 的 `overrides` 机制按业务 SLO 定制 Prometheus 直方图分桶，无需修改源码；同时可利用 `vllm:prompt_tokens_cached_by_source` 区分本地与外部前缀缓存命中。
 sources:
-  - "vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L865"
+  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L984"
   - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L780-L960"
   - "vllm@5df63a72:vllm/v1/metrics/buckets.py#L206-L235"
   - "vllm@5df63a72:vllm/v1/metrics/perf.py#L90-L145"

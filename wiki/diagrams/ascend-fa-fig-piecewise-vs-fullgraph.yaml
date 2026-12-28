@@ -8,7 +8,7 @@ pins:
     symbols:
       - splitting_ops
       - set_splitting_ops_for_v1
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L50-L60'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66'
     symbols:
       - AscendFAImpl
       - enforce_eager

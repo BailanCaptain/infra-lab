@@ -34,7 +34,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/block_table.py#L29-L60'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/pcp_manager.py#L44-L70'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L20-L70'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L204-L239'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L214-L249'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L952-L1017'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1085'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1636-L1658'
@@ -43,7 +43,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/worker/gpu/input_batch.py#L19-L41'
   - 'vllm@ced6857a:vllm/v1/worker/gpu/states.py#L9-L51'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/model_runner_v2_eplb.md#L16-L90'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/release_notes.md#L9-L10'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/release_notes.md#L219-L220'
 verified:
   - releases/v0.30.0
 evidence: C

@@ -14,6 +14,6 @@ pins:
     symbols:
       - requires_piecewise_for_cudagraph
       - use_layerwise
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25'
     symbols:
       - use_layerwise

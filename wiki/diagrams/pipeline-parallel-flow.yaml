@@ -12,10 +12,10 @@ pins:
     symbols:
       - PPMissingLayer
       - make_layers
-  - source: 'vllm@ced6857a:vllm/sequence.py#L12-L55'
+  - source: 'vllm@62d4bc3c:vllm/sequence.py#L12-L55'
     symbols:
       - IntermediateTensors
-  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1067-L1324'
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1087-L1344'
     symbols:
       - send_tensor_dict
       - isend_tensor_dict

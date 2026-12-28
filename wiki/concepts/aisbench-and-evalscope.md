@@ -34,9 +34,9 @@ sources:
   - 'vllm@ced6857a:vllm/benchmarks/serve.py#L1642-L1755'
   - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L360-L435'
   - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L438-L475'
-  - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L540-L580'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L839'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L1133-L1175'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/stats.py#L598-L638'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L958'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L1284-L1326'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
 verified:
   - releases/v0.30.0

@@ -40,7 +40,7 @@ notes: |
   - `GLM-5.3-Flash` 双机 TP8 8 卡同步采样（`--seed 1024`）及 MTP `1+3` 候选验证账本已独立归档至 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L115"
-  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/sample/gumbel.py#L27-L170"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/gumbel.py#L27-L170"
   - "vllm-ascend@8b228fa5:vllm_ascend/sample/sampler.py#L18-L115"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L50-L74"
   - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L42-L100"

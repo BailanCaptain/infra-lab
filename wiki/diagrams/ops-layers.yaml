@@ -35,4 +35,4 @@ texts:
 pins:
   - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L95', symbols: [AscendRMSNorm] }
   - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/activation.py#L35-L55', symbols: [AscendSiluAndMul] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L290', symbols: [AscendRotaryEmbedding] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L308-L341', symbols: [AscendRotaryEmbedding] }

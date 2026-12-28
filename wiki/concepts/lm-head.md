@@ -32,7 +32,7 @@ chapters:
 order: 100
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L271-L320'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L329'
   - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L569-L629'
   - 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L58-L202'
   - 'vllm@ced6857a:vllm/platforms/interface.py#L1120-L1135'
@@ -44,7 +44,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650'
   - >-
     raw:sha256-7ce8d42352868661ff2d05ff5aca7b71feaa468f0ae4556e91a3b0af79dbddef.md#L1-L645
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L106-L122'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L115-L131'
 verified:
   - releases/v0.30.0
 evidence: C

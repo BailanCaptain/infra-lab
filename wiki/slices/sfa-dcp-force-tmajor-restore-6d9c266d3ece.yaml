@@ -31,7 +31,7 @@ notes: |
   ### 升级关注点
   - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，量化/打包 KV 场景下的纯 Decode 查询汇聚走 `_finish_dcp_packed_gather`，同样遵循 `sfa_dcp_force_tmajor_restore` 的视图与连续化切换逻辑。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L579"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L683"
   - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1676-L1683"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1943-L1955"
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L697-L708"

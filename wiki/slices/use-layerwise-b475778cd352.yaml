@@ -38,10 +38,10 @@ notes: |
   - 从 `v0.32.0rc` 升至 `v0.34.0+` 后，原 `kv_connector_extra_config["consumer_is_to_put"]` 已移除并会直接抛 `ValueError`，须替换为 `save_decode_cache`。
   - `v0.34.0+` 在独立 `LayerwiseKVPoolScheduler` 中硬性要求后端声明 `layerwise_data_plane in ("block_key", "gva")`，未登记这两种数据面的后端开启逐层模式会立即失败；同时 HiSparse 与 `use_layerwise=true` 互斥。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L100-L155"
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/__init__.py#L52-L73"
-  - "vllm@ced6857a:vllm/config/vllm.py#L1760-L1785"
+  - "vllm@62d4bc3c:vllm/config/vllm.py#L1897-L1922"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L118-L174"
   - "vllm@5df63a72:vllm/config/vllm.py#L1910-L1930"

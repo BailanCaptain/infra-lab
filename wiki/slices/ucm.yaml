@@ -33,7 +33,7 @@ notes: |
   - 双机 16 卡异构混合模型 `GLM-5.3-Flash` 接入 UCM（须手动开启前缀缓存以让 KDA 落齐 640 块、以及 UCM 新 HLA 混合路径补丁边界）的完整对照，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#跨实例共享缓存池kv-pool-分卡存档与-ucm-混合状态演进)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L90-L98"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L125-L135"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L288-L298"
   - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L135-L145"

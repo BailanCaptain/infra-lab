@@ -21,7 +21,7 @@ chapters:
   - '02'
 order: 5
 sources:
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L54-L80'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L59-L85'
   - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L450-L510'
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L638-L695'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L625'
@@ -29,7 +29,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2115-L2165'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2540'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L758'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L905'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L1024'
   - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L525-L555'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2270'
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806'

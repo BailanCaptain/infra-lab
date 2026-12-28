@@ -8,9 +8,9 @@ pins:
     symbols: [AttentionSpec, FullAttentionSpec, num_kv_heads, head_size, page_size_bytes]
   - source: vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L604-L670
     symbols: [get_kv_cache_spec, FullAttentionSpec]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L570-L587
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L586-L603
     symbols: [enable_c8_quant, is_c8_mxfp_kv_quant]
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1342-L1381
     symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_c8_mxfp.py#L181-L192
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_c8_mxfp.py#L185-L196
     symbols: [mxfp_cache_spec, MXFP8_GROUP_SIZE]

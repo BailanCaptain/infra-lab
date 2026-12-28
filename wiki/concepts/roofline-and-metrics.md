@@ -32,18 +32,18 @@ sources:
   - >-
     https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
   - 'vllm@ced6857a:docs/benchmarking/cli.md#L123-L161'
-  - 'vllm@ced6857a:docs/design/metrics.md#L48-L81'
+  - 'vllm@62d4bc3c:docs/design/metrics.md#L49-L82'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L113-L203'
   - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L455-L585'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L139-L161'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L1110-L1180'
-  - 'vllm@ced6857a:vllm/v1/metrics/buckets.py#L14-L115'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L153-L175'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L1261-L1331'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L15-L116'
   - 'vllm@ced6857a:vllm/v1/metrics/perf.py#L92-L148'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L446-L452'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L471-L477'
   - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L135'
   - 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L167-L213'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L232-L244'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L410'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292'
 verified:
   - releases/v0.30.0

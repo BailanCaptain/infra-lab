@@ -58,7 +58,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L254-L384'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Qwen3-Dense.md#L230-L355'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Qwen3-30B-A3B.md#L235-L285'
-  - 'vllm@ced6857a:docs/configuration/model_resolution.md#L1-L23'
+  - 'vllm@62d4bc3c:docs/configuration/model_resolution.md#L1-L23'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L873
   - >-

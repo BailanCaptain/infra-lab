@@ -5,5 +5,5 @@ size: [900, 532]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L408'
     symbols: ['balance_queue', 'max_num_running_reqs', '_select_waiting_queue_for_scheduling']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L30-L46'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L28-L44'
     symbols: ['_patch_dp_engine_core_proc', 'DyntraLBDPEngineCoreProc', 'BalanceDPEngineCoreProc']

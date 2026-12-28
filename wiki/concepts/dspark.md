@@ -37,7 +37,7 @@ sources:
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/csrc/engine/mtp_varlen.hpp'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/model_executor/layers/tilelang_ops/cuda/schedule_mtp_varlen.py'
   - 'vllm@ced6857a:vllm/model_executor/models/qwen3_dflash.py#L582-L653'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_dspark.py#L164-L230'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_dspark.py#L165-L231'
   - 'vllm@ced6857a:vllm/v1/worker/gpu/spec_decode/adaptive_verification.py#L252-L348'
   - 'vllm@ced6857a:vllm/config/speculative.py#L1447-L1525'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1294-L1318'

@@ -6,7 +6,7 @@ size: [900, 580]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L289-L342
     symbols: [HardwareProfile, MoECommPolicy, CAPACITY_AND_EXPERT_DENSITY, FUSED_OR_CAPACITY, ALLGATHER, CAPACITY_AND_WORLD_SIZE]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L87-L97
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L87-L97
     symbols: [use_cann_megamoe]
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L425
     symbols: [set_mc2_tokens_capacity, select_moe_comm_method, MoECommType, FUSED_MC2, MC2, ALLTOALL]

@@ -37,7 +37,7 @@ order: 20
 sources:
   - 'vllm-ascend@c09d3e20:setup.py#L506-L517'
   - 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L52-L110'
-  - 'vllm@ced6857a:vllm/plugins/__init__.py#L20-L91'
+  - 'vllm@62d4bc3c:vllm/plugins/__init__.py#L20-L91'
   - 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L280'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L112'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L214-L288'

@@ -18,7 +18,7 @@ pins:
     symbols:
       - capture_model
       - available_kv_cache_memory_bytes
-  - source: 'vllm@ced6857a:vllm/v1/engine/utils.py#L262-L285'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/utils.py#L361-L384'
     symbols:
       - exitcode
       - finished_procs

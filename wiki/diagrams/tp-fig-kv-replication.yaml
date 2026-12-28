@@ -5,11 +5,11 @@ size: [900, 444]
 pins:
   - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L470'
     symbols: ['ColumnParallelLinear']
-  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1045-L1060'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1110-L1125'
     symbols: ['num_kv_head_replicas', 'total_num_kv_heads']
   - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1780'
     symbols: ['RowParallelLinear', 'tensor_model_parallel_all_reduce']
-  - source: 'vllm@ced6857a:vllm/config/model.py#L1530-L1551'
+  - source: 'vllm@62d4bc3c:vllm/config/model.py#L1683-L1704'
     symbols: ['get_num_kv_heads', 'use_mla', 'total_num_kv_heads']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1010-L1030'
     symbols: ['kv_lora_rank', 'decode_context_parallel_size']

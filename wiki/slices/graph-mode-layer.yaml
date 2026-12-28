@@ -39,7 +39,7 @@ notes: |
   - 双机 16 卡 `GLM-5.3-Flash` 的 `FULL_DECODE_ONLY` 7 档宽度（`4..128`）、五条等宽投机回放判据与异构持久缓冲刷新已归档至 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1249-L1355"
-  - "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L225-L319"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L231-L325"
   - "vllm-ascend@c09d3e20:vllm_ascend/spec_decode/llm_base_proposer.py#L240-L260"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1404-L1510"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L1-L120"

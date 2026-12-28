@@ -32,7 +32,7 @@ notes: |
   - 四版本均保留 `extra="forbid"`、省略跟随与 `super <= static` 断言；但从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 后，普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 已改为保留三级编译开关，且移除了 `static <= npugraph_ex` 配置期断言。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170"
-  - "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L210-L252"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L216-L258"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L116-L173"
   - "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L170-L308"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169"

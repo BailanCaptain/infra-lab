@@ -52,15 +52,15 @@ sources:
   - >-
     https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
   - >-
-    vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347
+    vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L148-L381'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/device_config.py#L65-L77'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_config.py#L65-L77'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588'
   - >-
-    vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155
+    vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155
   - >-
     vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L279-L542
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L448-L540'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1067-L1159'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_utils.py#L310-L325'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292

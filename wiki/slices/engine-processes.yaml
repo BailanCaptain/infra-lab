@@ -38,7 +38,7 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，MRV2 成为默认运行器，继续遗留 `DYNAMIC_EPLB=true` 会收到忽略告警；升级至 `v0.34.0+` 后 `patch_multiproc_executor.py` 已移除，动态专家均衡须统一改用 `--enable-eplb`。
   - 历史双机 16 卡 GLM-5.3-Flash 的 20 角色进程与 19 进程补丁实录见 [GLM 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
 sources:
-  - "vllm@ced6857a:vllm/v1/engine/admission_control.py#L13-L52"
+  - "vllm@62d4bc3c:vllm/v1/engine/admission_control.py#L13-L52"
   - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L31-L74"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L984-L991"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_engine_core.py#L33-L75"

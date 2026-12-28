@@ -4,10 +4,10 @@ caption: >-
   NetLoader 启动期卡间点对点权重交接三阶段：阶段 ① 供方实例从磁盘加载模型分片并监听 LISTEN_PORT；阶段 ② 新实例建同形状空位，经 TCP 握手后建 2 进程临时 HCCL 组复制权重；阶段 ③ 双方各自持有独立显存副本继续推理或初始化（两级容错与量化三轨缓存详见后文全景图）。
 size: [900, 400]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L102-L175'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L102-L175'
     symbols:
       - ModelNetLoaderElastic
       - INT8_CACHE
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L741-L765'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L751-L775'
     symbols:
       - disk_fallback_loader_extra_config

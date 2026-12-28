@@ -13,11 +13,11 @@ pins:
     symbols: ['resolve_chat_template']
   - source: 'vllm@ced6857a:vllm/config/model.py#L2393-L2425'
     symbols: ['_get_and_verify_max_len', 'model_max_length']
-  - source: 'vllm@ced6857a:vllm/model_executor/model_loader/default_loader.py#L43-L60'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/model_loader/default_loader.py#L57-L74'
     symbols: ['DefaultModelLoader']
-  - source: 'vllm@ced6857a:vllm/model_executor/model_loader/weight_utils.py#L610-L637'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/model_loader/weight_utils.py#L620-L647'
     symbols: ['filter_duplicate_safetensors_files', 'weight_map']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L215'
     symbols: ['detect_quantization_method', 'maybe_auto_detect_quantization']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L27-L60'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L83-L116'
     symbols: ['AscendFp8Config', 'weight_block_size', 'NotImplementedError']

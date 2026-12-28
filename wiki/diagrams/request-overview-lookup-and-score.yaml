@@ -11,5 +11,5 @@ pins:
     symbols: ['LogitsProcessor', 'lm_head', 'logits']
   - source: 'vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304'
     symbols: ['sample', 'greedy_sample']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
     symbols: ['check_stop', 'max_tokens']

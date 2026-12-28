@@ -40,7 +40,7 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/config.py#L11-L136"
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/transfer_backend.py#L224-L269"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/transfer_backend.py#L227-L272"
   - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
   - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L74-L143"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"

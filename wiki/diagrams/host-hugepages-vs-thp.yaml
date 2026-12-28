@@ -12,7 +12,7 @@ pins:
     symbols:
       - TransferEngine
       - register_memory
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L32-L38'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/npu.py#L34-L40'
     symbols:
       - _madvise_hugepage
       - MADV_HUGEPAGE

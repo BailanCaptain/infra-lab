@@ -34,7 +34,7 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1705"
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1724-L1770"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L658-L725"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L709-L776"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1707"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1726-L1772"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L658-L725"

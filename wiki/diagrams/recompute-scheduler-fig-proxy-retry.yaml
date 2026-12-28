@@ -6,5 +6,5 @@ size: [1160, 560]
 pins:
   - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1000-L1195
     symbols: [reassign_instances]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L1018-L1035
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1073-L1090
     symbols: [recomputed_reqs]

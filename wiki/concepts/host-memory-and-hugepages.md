@@ -47,12 +47,12 @@ chapters:
   - '11'
 order: 115
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.2.md#L3487-L3503'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.2.md#L3635-L3651'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L540-L572'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1439-L1496'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1477-L1534'
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation.md#L49-L71'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L10-L27'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L68-L88'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L62-L82'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L145-L224'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1344-L1353'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Kimi-K3.md#L800-L822'
@@ -60,11 +60,11 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L314-L330'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L541-L572'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/utils/mooncake_transfer_engine.py#L16-L41'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L32-L38'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/npu.py#L34-L40'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L284-L335'
   - 'https://docs.docker.com/engine/containers/resource_constraints/'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1154-L1173'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2583-L2603'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2634-L2654'
 verified:
   - releases/v0.30.0
 evidence: S

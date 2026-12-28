@@ -33,7 +33,7 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，上游挂起等待队列已收紧为 `kv_holding_waiting`：仅已持有 KV 块（`_holds_kv_blocks()`）或异步加载 KV 的请求会绕过 `self.waiting` 优先调度，而尚未开算（`num_computed_tokens == 0`）的结构化输出语法等待请求会留在 `waiting` 三车道中。
   - 历史 `GLM-5.3-Flash` 双机 MTP 场景下的三步排队对照推演归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1557-L1575"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1726-L1744"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1085"
   - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L210"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1559-L1580"

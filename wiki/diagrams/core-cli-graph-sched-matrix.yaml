@@ -15,15 +15,15 @@ pins:
       - requires_piecewise_compilation
       - ProfilingChunkScheduler
       - BatchJobAwareScheduler
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L42-L59"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L48-L65"
     symbols:
       - AscendFAImpl
       - FULL_DECODE_ONLY
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1019-L1043"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1153-L1177"
     symbols:
       - _check_mooncake_c8_kv_cache_quant
       - MooncakeLayerwiseConnector
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2235-L2242"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2282-L2289"
     symbols:
       - decode_parallel_config
       - _decode_pp_size

@@ -32,7 +32,7 @@ notes: |
   - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，SFA-PCP 与 DSA-PCP 均经由 `ParallelOProjection.prepare_weight_load()` 统一捕获 `(RuntimeError, ValueError)` 并回退未切分权重，旧的 `sfa_cp.py` 手写检查逻辑已收口；`v0.34.0+` 中排查 SFA-PCP 分片状态请直接查看 `vllm_ascend/attention/sfa_v1.py`。
   - 旧 `enable_dsa_cp` 路径在四版本中均不读取本键，不要与 DSA-PCP 混淆。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L581"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L685"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L80-L108"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/dsa_cp.py#L2585-L2655"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1652-L1658"

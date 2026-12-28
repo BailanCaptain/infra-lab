@@ -37,7 +37,7 @@ notes: |
   ### 升级关注点
   - 存储层级物理规律（NVMe SSD → DDR DRAM → PCIe DMA → HBM → 共享 L2 → 核内 Scratchpad SRAM）不随软件版本变化；升级至 `v0.32.0rc+` 后，锁页内存直传与权重卸载路径在 `MRV2` 下保持一致。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L146-L150"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L303-L307"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L162-L166"
   - "vllm@5df63a72:vllm/model_executor/model_loader/utils.py#L230-L248"

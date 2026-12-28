@@ -12,7 +12,7 @@ pins:
     symbols:
       - handle_shutdown
       - shutdown_timeout
-  - source: 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
+  - source: 'vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
     symbols:
       - check_health
       - EngineDeadError

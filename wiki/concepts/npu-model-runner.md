@@ -40,11 +40,11 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3328-L3440'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4583-L4625'
   - 'vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L1215-L1340'
-  - 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L90-L140'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L90-L140'
   - 'vllm@ced6857a:vllm/sampling_params.py#L487-L539'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L730'
   - 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L345-L448'
-  - 'vllm@ced6857a:docs/design/model_runner_v2.md#L1-L206'
+  - 'vllm@62d4bc3c:docs/design/model_runner_v2.md#L1-L206'
   - 'raw:sha256-08b2629ad53c5d2df4de57ac7458ea4a818913d4a5f5922312985de50f6fed55.md#L1-L1241'
 verified:
   - releases/v0.30.0

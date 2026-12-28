@@ -45,5 +45,5 @@ pins:
     symbols: [check_and_update_config, maybe_auto_detect_quantization, init_ascend_config]
   - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1378
     symbols: [_setup_worker_and_scheduler, refresh_block_size, default_worker_cls]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1146
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1484
     symbols: [recompute_scheduler_enable]

@@ -46,10 +46,10 @@ sources:
   - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L252-L375'
   - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L610'
   - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1785'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L135-L170'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L142-L177'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L328-L398'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1074-L1089'
   - 'raw:sha256-c87e347a51bebb6d9c2b9098d897a35cb20dbaecf6c1139a65528fcf188bfde7.md#L1-L1150'
 verified:
   - releases/v0.30.0

@@ -5,7 +5,7 @@ size: [900, 440]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L620'
     symbols: ['step', 'schedule', 'execute_model']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L573'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L728'
     symbols: ['schedule', 'num_computed_tokens']
   - source: 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L485-L530'
     symbols: ['kv_cache', 'attn_metadata']

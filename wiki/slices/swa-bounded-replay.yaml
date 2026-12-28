@@ -32,7 +32,7 @@ notes: |
   - DeepInfer 快照 `774ce244` 的 `DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE`（`off`/`mask`/`compact`）与 `yoco_equiv.py` 等价性验证脚本仅适用于 DeepInfer 仓库，不能直接套用到 vLLM Ascend。
   - 需在 vLLM Ascend 上使用 DeepSeek-V4.1 解码器有界回放子批收拢（`DecoderReplayState`）时，请升级至 `v0.32.0rc` 及以上版本（MRV2）。
 sources:
-  - "vllm@ced6857a:vllm/v1/kv_cache_interface.py#L807-L815"
+  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L923"
   - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/cache_config.py#L35-L65"

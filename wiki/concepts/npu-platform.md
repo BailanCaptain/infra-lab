@@ -29,7 +29,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L289'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L307-L363'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L543'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L719-L796'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1036-L1113'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1020-L1354'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1827'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L383'

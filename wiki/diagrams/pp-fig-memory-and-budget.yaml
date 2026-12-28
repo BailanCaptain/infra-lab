@@ -6,7 +6,7 @@ size: [900, 440]
 pins:
   - source: vllm@ced6857a:vllm/model_executor/models/utils.py#L826-L887
     symbols: [PPMissingLayer, make_layers, get_pp_indices]
-  - source: vllm@ced6857a:vllm/model_executor/models/llama.py#L394-L518
+  - source: vllm@62d4bc3c:vllm/model_executor/models/llama.py#L394-L518
     symbols: [ParallelLMHead, PPMissingLayer, is_last_rank]
   - source: vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L6524-L6535
     symbols: [_dummy_sampler_run, is_last_rank, max_num_tokens]

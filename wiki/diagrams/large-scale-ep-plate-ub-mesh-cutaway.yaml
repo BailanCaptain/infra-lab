@@ -4,7 +4,7 @@ caption: >-
   昇腾超节点（CloudMatrix 384 / Atlas A3 SuperPoD）两级物理边界立体拆解：左侧超节点 Pod A 内部通过高基数 Unified Bus（UB / UB-Mesh）交换背板与宽幅高速通道直连 384 颗 910C（单卡单向 392 GB/s，单 die 196 GB/s），可将 EP320 整组完整留在域内实现零跨域流量；右侧跨 Pod 切面回落至 400 Gbps（50 GB/s）RoCEv2 Spine/Leaf 网络（带宽相差约 7.84×），构成跨 Pod 专家派发与 P↔D KV 传输的 B_cross-domain 瓶颈边界。
 size: [900, 672]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L426
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L467
     symbols: [select_moe_comm_method]
   - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435
     symbols: [should_skip_allreduce_across_dp_group]

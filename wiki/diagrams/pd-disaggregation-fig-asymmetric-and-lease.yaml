@@ -6,9 +6,9 @@ size: [1160, 504]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L40-L85
     symbols: [kv_transfer_config, is_kv_consumer, is_kv_producer, side_channel_port]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2235-L2243
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2282-L2290
     symbols: [_decode_tp_size, _decode_dp_size, _decode_pp_size]
   - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L250-L294
     symbols: [_kv_lease_duration, decoder_kv_blocks_ttl, remote_blocks_expiry_time]
-  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L470-L506
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L500-L536
     symbols: [scheduler_clock, _heartbeat_interval, _stop_heartbeat]

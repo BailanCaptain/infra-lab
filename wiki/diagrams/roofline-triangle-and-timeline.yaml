@@ -9,7 +9,7 @@ pins:
       - inter_token_latencies_iter
       - mean_time_per_output_token
       - e2e_latency
-  - source: "vllm@ced6857a:vllm/config/vllm.py#L446-L452"
+  - source: "vllm@62d4bc3c:vllm/config/vllm.py#L471-L477"
     symbols:
       - performance_mode
       - PerformanceMode

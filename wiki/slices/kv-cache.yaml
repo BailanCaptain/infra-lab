@@ -44,8 +44,8 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.32.0rc` 后默认已切 MRV2（`worker/v1/model_runner.py` 仅作回退保留），至 `v0.34.0+` 物理移除 `worker/v1/`，KV 规格组装与 `C8_MXFP` 分配约束全部收口至 `vllm_ascend/worker/v2/attn_utils.py`。
   - 异构混合模型 `GLM-5.3-Flash` 的 15 块历史绑定账与 `glm5next` 演进细则已独立归档至 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L108-L124"
-  - "vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L143-L173"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L102-L118"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L285-L315"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L235-L290"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L183-L212"
   - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L40-L52"

@@ -6,13 +6,13 @@ size: [1160, 606]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1351-L1405
     symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8, _reshape_and_cache, _forward_c8_decode, _forward_c8_chunked_prefill]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1481-L1550
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1609-L1678
     symbols: [_dequant_paged_kv_to_dense, valid_mask, _quantize_kv_to_int8]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1552-L1588
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1680-L1716
     symbols: [_forward_c8_decode, npu_fused_infer_attention_score, key_antiquant_scale]
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1698-L1735
     symbols: [PrefillNoCache, _dequant_paged_kv_to_dense]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1754-L1789
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1881-L1916
     symbols: [_reshape_and_cache, _nz_5d_view, npu_scatter_pa_kv_cache]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1020-L1043
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1154-L1177
     symbols: [_check_mooncake_c8_kv_cache_quant]

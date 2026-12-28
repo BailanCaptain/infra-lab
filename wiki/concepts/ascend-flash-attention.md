@@ -50,17 +50,17 @@ order: 65
 sources:
   - 'https://arxiv.org/abs/2205.14135'
   - 'https://arxiv.org/abs/2407.08608'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/flash_attention.md#L1-L160'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/flash_attention.md#L1-L160'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/graph_mode.md#L33-L46'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L1509'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L1789'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L735'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L144'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/_310p/attention/attention_v1.py#L120-L324'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/utils.py#L23-L76'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/rel_pos_attention.py#L27-L45'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/attention/attention_v1.py#L119-L323'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/utils.py#L23-L76'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rel_pos_attention.py#L27-L45'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5054-L5931'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L212-L224'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703
   - >-

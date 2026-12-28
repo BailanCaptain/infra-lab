@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保留 `selected[-1] = current` 强制保底规则，下调束宽且需保留副本数调整能力时，务必保持 `>= 2`。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L224-L258"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L474-L641"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L225-L259"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L474-L641"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L227-L261"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L474-L641"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L225-L259"

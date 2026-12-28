@@ -40,7 +40,7 @@ notes: |
 sources:
   - "vllm@ced6857a:vllm/renderers/hf.py#L753-L810"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680"
-  - "vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140"
   - "vllm@5df63a72:vllm/tokenizers/hf.py#L120-L150"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1193-L1215"
   - "vllm@62d4bc3c:vllm/tokenizers/hf.py#L120-L150"

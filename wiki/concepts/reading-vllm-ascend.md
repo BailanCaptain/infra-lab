@@ -36,7 +36,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1036-L1140'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L866-L955'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L56'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L285-L302'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L291-L308'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L95'
   - >-
     raw:sha256-a319a8e811d379832d7afc360f3115c6143c7cb0961012943e875d4c5e0da129.md#L1-L622

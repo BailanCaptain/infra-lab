@@ -39,8 +39,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L150-L220'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L100-L180'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L275-L310'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L1015-L1060'
-  - 'vllm@ced6857a:vllm/model_executor/layers/attention/kv_transfer_utils.py#L15-L60'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L1068-L1113'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/kv_transfer_utils.py#L15-L60'
 verified:
   - releases/v0.30.0
 evidence: C

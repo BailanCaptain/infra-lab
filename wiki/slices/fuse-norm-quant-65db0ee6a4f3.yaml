@@ -25,7 +25,7 @@ notes: |
   ### 升级关注点
   - 部署无偏置 RMSNorm（`beta=None`）且使用 W8A8 动态量化的模型时，升级至 `v0.32.0rc+` 可自动获得无偏置分支的归一化量化融合。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L125"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L133"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L128"
   - "vllm-ascend@8b228fa5:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L153-L255"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L132"

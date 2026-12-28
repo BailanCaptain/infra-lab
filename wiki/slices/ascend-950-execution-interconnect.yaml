@@ -33,7 +33,7 @@ notes: |
   - `v0.34.0` 与 `main` 新增 `MM_REDUCE_SCATTER_BF16` 与 `CANN_MEGAMOE_SHARED_EXPERT_FUSION`，但均不替代对慢卡迟到（`max(t_0, t_1)`）的优先排查。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L365-L372"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L116-L129"
   - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L390-L405"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
   - "vllm-ascend@8b228fa5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"

@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认 `0.75` 与协方差风险公式不变，升级无需重调该分位数；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L217-L244"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L310-L396"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L218-L245"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L310-L396"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L220-L247"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L310-L396"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L218-L245"

@@ -40,8 +40,8 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.34.0+` 后，取消/中止排队请求时 `remove_request` 会同步清空 `_peeked` 缓存，消除已删请求残留的边界隐患。
   - 异构五组缓存模型 `GLM-5.3-Flash` 的准入块长失准推演（`133,120` / `640` vs 实需 `1,523` 块）归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1517-L1555"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1058-L1066"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1686-L1724"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1409-L1417"
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1408"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1519-L1558"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1570"

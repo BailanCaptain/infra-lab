@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认 `4` 与分阶段副本搜索逻辑不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L222-L254"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L437-L641"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L223-L255"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L437-L641"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L225-L257"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L437-L641"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L223-L255"

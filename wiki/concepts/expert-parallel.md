@@ -40,7 +40,7 @@ sources:
   - 'vllm@ced6857a:vllm/config/parallel.py#L167-L207'
   - 'vllm@ced6857a:vllm/config/model.py#L1373-L1434'
   - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/config.py#L1212-L1259'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2210-L2226'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2780-L2796'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L342'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L425'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L574-L625'

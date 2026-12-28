@@ -6,7 +6,7 @@ size: [900, 480]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/force_eplb.py#L24-L144
     symbols: [_build_or_get_topk, build_force_eplb_topk, get_force_eplb_topk, _build_round_robin_topk]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/routed_experts.py#L670-L691
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/routed_experts.py#L535-L556
     symbols: [get_force_eplb_topk, enable_force_load_balance]
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L690-L696
     symbols: [enable_force_eplb, dynamic_eplb]

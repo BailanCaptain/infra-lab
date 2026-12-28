@@ -34,7 +34,7 @@ notes: |
   - 双机 A2 `GLM-5.3-Flash` 的四道代码门禁与假设 `3.75 GiB` 热缓冲推算见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L215-L290"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L228-L303"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1774"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1955"
   - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L250-L295"

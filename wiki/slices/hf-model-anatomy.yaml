@@ -45,7 +45,7 @@ sources:
   - "vllm@62d4bc3c:vllm/config/model.py#L1275-L1303"
   - "vllm@65ada0c4:vllm/config/model.py#L1340-L1367"
   - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L115"
-  - "vllm@ced6857a:vllm/model_executor/model_loader/weight_tying.py#L54-L90"
+  - "vllm@62d4bc3c:vllm/model_executor/model_loader/weight_tying.py#L54-L90"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

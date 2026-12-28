@@ -6,7 +6,7 @@ size: [860, 588]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L1-L130
     symbols: [ECMemcacheConnector, _get_recv_buffer_tokens]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L312-L321
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L312-L321
     symbols: [has_mm_input]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L436
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L436
     symbols: [forward_non_stream]

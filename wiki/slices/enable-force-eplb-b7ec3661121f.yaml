@@ -40,7 +40,7 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L696"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/force_eplb.py#L24-L144"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/routed_experts.py#L670-L691"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/routed_experts.py#L535-L556"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4267-L4269"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L604-L737"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L4579-L4581"

@@ -34,7 +34,7 @@ sources:
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/worker/cache_engine.py'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/csrc/engine/input_metadata/prepare_tensor_input_v4.cpp#L202-L359'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/yoco/yoco_equiv.py#L371-L393'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L807-L815'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L923'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635'
 relations:
@@ -186,5 +186,5 @@ file: swa-replay-flow
 
 - **论文与生产规则**：多层依赖、Encoder/Decoder 双回放路径及与 Zero SWA Caching 的区别见论文 §2.2 与 §3.2.2[S1]；`128 / 134` 窗口环与命中回退规则见部署说明[S2]。
 - **DeepInfer 参考实现（`774ce244`）**：环境变量默认与窗口覆盖校验见 `deepinfer/environ.py`[C3]；`YocoMetadataMixin`、`compact_yoco_boundary`、运行期环大小与 C++ 分块占位行裁剪见 `yoco.py`、`cache_engine.py`、`prepare_tensor_input_v4.cpp` 与 `yoco_equiv.py`[C4][C7]；L1/L2 等价性实验指南见 `examples/yoco/README.md`[S6]。
-- **vLLM 与 vLLM Ascend（`v0.30.0` 主基线）**：上游 `SlidingWindowSpec` 见 `vllm@ced6857a:vllm/v1/kv_cache_interface.py#L807-L815`[C10]；昇腾 DeepSeek-V4.1 `STATE_RING_ROWS = 32` 与 `make_swa_cache_spec` 见 `vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60`[C11]；通用 SWA `sparse_mode = 4` 配置见 `vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635`[C12]。
+- **vLLM 与 vLLM Ascend（`v0.30.0` 主基线）**：上游 `SlidingWindowSpec` 见 `vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L923`[C10]；昇腾 DeepSeek-V4.1 `STATE_RING_ROWS = 32` 与 `make_swa_cache_spec` 见 `vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60`[C11]；通用 SWA `sparse_mode = 4` 配置见 `vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635`[C12]。
 - **推导、示意与待核边界**：窗口 $W = 3$ 均值算例与 $L = 1{,}000$ 输入为教学假设设定[A]；可见起点公式 $\max(s, i - W + 1)$、第 `2` 层 `4` vs `6` 偏差与 `640 / 128 / 232` 三段切分为严格推导[D]；生产外部缓存服务的真实命中延迟与 L2 端到端质量评测尚无本站硬件实测结果[I]。

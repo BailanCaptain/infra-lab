@@ -77,7 +77,7 @@ sources:
     https://huggingface.co/api/models/zai-org/GLM-5.3-Flash/revision/690b705278a3a58e538fcb37c2ca8b5f9511213c
   - 'vllm@0fc695fc:vllm/model_executor/models/deepseek_mtp.py#L43-L60'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L171-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L183-L220'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L193-L230'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L1-L45'
   - 'vllm-ascend@db701c1f:vllm_ascend/models/__init__.py#L4-L25'
   - 'vllm-ascend@db701c1f:vllm_ascend/ops/kimi_kda.py#L390-L403'

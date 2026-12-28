@@ -46,9 +46,9 @@ pins:
     symbols: [max_num_running_reqs, peek_request]
   - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2317-L2330
     symbols: [_select_waiting_queue_for_scheduling, skipped_waiting]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L171-L183
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L171-L183
     symbols: [_select_schedulable_queue, _immediate_queue, _short_queue, _long_queue]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L237-L244
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L237-L244
     symbols: [peek_request, _pinned_queue]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L329-L335
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L329-L335
     symbols: [is_recovery_request, PREEMPTED]

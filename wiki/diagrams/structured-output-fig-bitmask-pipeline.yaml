@@ -7,7 +7,7 @@ pins:
   - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L70'
     symbols:
       - StructuredOutputManager
-  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L180-L200'
+  - source: 'vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L209-L229'
     symbols:
       - all_stop_token_ids
   - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L310-L345'

@@ -39,7 +39,7 @@ notes: |
   - 若基于 `v0.30.0` 及后续版本部署，请结合 [GLM-5.3-Flash 六卷专题分册](glm-5-3-flash-attention-and-dsa.md) 与对应版本启动日志重新核定显存与块数。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L170-L190"
-  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L190-L235"
   - "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L40"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L188-L320"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/mtp.py#L40-L80"

@@ -47,7 +47,7 @@ sources:
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L366-L420'
   - 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
   - 'vllm@ced6857a:docs/usage/reproducibility.md#L1-L41'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L80'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L80'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L296'
   - 'https://huggingface.co/docs/transformers/chat_templating'
 relations:

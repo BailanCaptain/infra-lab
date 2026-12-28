@@ -68,7 +68,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L499-L535'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L2013-L2185'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1146'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L880-L899'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L952-L971'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1320-L1355'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1627-L1669'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L698-L720'

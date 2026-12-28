@@ -6,5 +6,5 @@ size: [1160, 536]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2311-L2320
     symbols: [has_ec_transfer, get_ec_transfer, maybe_get_ec_connector_output, _execute_mm_encoder, make_empty_encoder_model_runner_output]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L431
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L431
     symbols: [forward_non_stream, fanout_encoder_primer, has_mm_input, maybe_prefill]

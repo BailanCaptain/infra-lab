@@ -42,7 +42,7 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1355"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1498-L1524"
   - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860"
-  - "vllm@ced6857a:vllm/config/model.py#L1512-L1545"
+  - "vllm@62d4bc3c:vllm/config/model.py#L1665-L1698"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/mla_v1.py#L1013-L1050"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/mla_v1.py#L1282-L1365"
   - "vllm@5df63a72:vllm/config/model.py#L1632-L1665"

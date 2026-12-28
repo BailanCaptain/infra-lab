@@ -38,12 +38,12 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L30-L38'
   - 'vllm@ced6857a:vllm/plugins/__init__.py#L18-L158'
   - 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L319'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L115-L122'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L145-L152'
   - 'vllm@ced6857a:vllm/entrypoints/pooling/pooling/io_processor.py#L48-L130'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L45-L90'
-  - 'vllm@ced6857a:docs/design/plugin_system.md#L1-L114'
-  - 'vllm@ced6857a:docs/design/io_processor_plugins.md#L1-L73'
-  - 'vllm@ced6857a:docs/design/endpoint_plugins.md#L1-L91'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L54-L99'
+  - 'vllm@62d4bc3c:docs/design/plugin_system.md#L1-L114'
+  - 'vllm@62d4bc3c:docs/design/io_processor_plugins.md#L1-L73'
+  - 'vllm@62d4bc3c:docs/design/endpoint_plugins.md#L1-L91'
   - 'https://docs.vllm.ai/projects/ascend/en/latest/index.html'
   - >-
     raw:sha256-740cd35fdf80517d86d351d6e08c577af0401bdeef6fcfd2063f979428492dce.md#L1-L392

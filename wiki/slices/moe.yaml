@@ -31,7 +31,7 @@ notes: |
   ### 升级关注点
   - 昇腾 MoE 在四版本窗口中统一以 `vllm_ascend/ops/fused_moe/router/`、`shared_experts.py` 与 `select_moe_comm_method` 演进；若查阅历史双机 `GLM-5.3-Flash`（288 选 8、固定镜像原生回退重复缩放与 TP8 共享专家 W8A8 融合算子），请直接参阅独立全案分册 [GLM-5.3-Flash mHC 与 MoE 分册](glm-5-3-flash-mhc-and-moe.md#42-层-moe-稀疏专家288-选-8-sigmoid-偏置路由与共享专家)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L79-L126"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130"
   - "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L320"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"

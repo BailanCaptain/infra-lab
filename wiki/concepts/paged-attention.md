@@ -40,7 +40,7 @@ chapters:
   - '02'
 sources:
   - 'https://arxiv.org/abs/2309.06180'
-  - 'vllm@ced6857a:docs/design/paged_attention.md#L1-L80'
+  - 'vllm@62d4bc3c:docs/design/paged_attention.md#L1-L80'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/ModelRunner_prepare_inputs.md#L45-L65'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L48'
   - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L175-L225'
@@ -51,13 +51,13 @@ sources:
   - 'vllm@ced6857a:vllm/config/cache.py#L71-L80'
   - 'vllm@ced6857a:vllm/platforms/interface.py#L609-L646'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L405-L427'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1370-L1375'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1768-L1773'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1446-L1554'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L152'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L897-L954'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1558-L1612'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L318'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1158-L1200'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1686-L1740'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L389'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1258-L1300'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L1077'
 verified:
   - releases/v0.30.0

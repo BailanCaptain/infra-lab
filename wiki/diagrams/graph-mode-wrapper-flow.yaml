@@ -25,7 +25,7 @@ links:
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L156-L250'
     symbols: [ACLGraphWrapper, ACLGraphEntry]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L275-L319'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L281-L325'
     symbols: [replay]
   - source: 'vllm@ced6857a:vllm/compilation/monitor.py#L85-L104'
     symbols: [validate_cudagraph_capturing_enabled]

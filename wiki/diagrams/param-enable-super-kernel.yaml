@@ -17,7 +17,7 @@ pins:
       - static_kernel_compile
       - super_kernel_optimize
       - super_kernel_optimize_options
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L210-L252'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L216-L258'
     symbols:
       - super_kernel_scope
       - super_kernel_optimize

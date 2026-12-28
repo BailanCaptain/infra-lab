@@ -34,9 +34,9 @@ texts:
   - { at: [856, 118], text: 否 }
   - { at: [450, 612], text: 虚线：计划到下一步开头才执行, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L401-L470
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L401-L470
     symbols: [run_balance_load, prepare_dyntra_lb_step, _has_global_unfinished_reqs, all_reduce]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L472-L517
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L472-L517
     symbols: [_do_lb_allgather, all_gather, _balance_load]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L249-L292
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L238-L281
     symbols: [_apply_load_balance_modifications]

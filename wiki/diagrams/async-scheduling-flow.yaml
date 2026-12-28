@@ -40,7 +40,7 @@ pins:
     symbols:
       - AsyncGPUModelRunnerOutput
       - async_output_copy_stream
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L285-L305'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L291-L311'
     symbols:
       - synchronize
       - replay

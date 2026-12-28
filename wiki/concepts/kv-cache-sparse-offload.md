@@ -32,10 +32,10 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_kv_offload.py#L55-L85'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_kv_offload.py#L510-L595'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_kv_offload.py#L865-L945'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L105-L150'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L215-L290'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1475-L1495'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/connector.py#L70-L95'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L118-L163'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L228-L303'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2171-L2191'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/connector.py#L70-L95'
 verified:
   - releases/v0.30.0
 evidence: C

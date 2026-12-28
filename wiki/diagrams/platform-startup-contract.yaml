@@ -27,6 +27,6 @@ texts:
   - { at: [30, 621], text: 就绪接客 → 接收请求 → 调度分批 → 送入各层完成矩阵与注意力计算 }
 pins:
   - { source: 'vllm@ced6857a:vllm/config/vllm.py#L1838-L1872', symbols: [check_and_update_config] }
-  - { source: 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L685-L705', symbols: [update_block_size_for_backend] }
+  - { source: 'vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L827-L847', symbols: [update_block_size_for_backend] }
   - { source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1375', symbols: [default_worker_cls, refresh_block_size] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L875-L895', symbols: [compile_or_warm_up_model] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1067-L1087', symbols: [compile_or_warm_up_model] }

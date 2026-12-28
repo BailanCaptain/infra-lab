@@ -5,7 +5,7 @@ size: [900, 524]
 pins:
   - source: 'vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L71'
     symbols: ['get_rope', 'rope_theta', 'rope_type', 'partial_rotary_factor']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L310'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L308-L361'
     symbols: ['AscendRotaryEmbedding', 'cos_sin_cache', 'is_neox_style']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L601-L645'
     symbols: ['AscendMRotaryEmbedding', 'mrope_section', 'triton_mrope']

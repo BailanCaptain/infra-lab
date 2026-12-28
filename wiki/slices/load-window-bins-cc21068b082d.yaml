@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认值 `64`、范围 `2..256` 及 `prepare_local_load_stats(load_samples)` 连续切片分箱实现；升级到 `v0.34.0+` 时若切为 `eplb_config.mode="static"`，动态 STAIR 规划器不会启动，`load_window_bins` 不生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L216-L242"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L243"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L219-L245"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L243"

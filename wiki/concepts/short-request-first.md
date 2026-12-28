@@ -24,16 +24,16 @@ order: 30
 sources:
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/short_request_first.md#L1-L107'
   - 'raw:sha256-cd6d5be072a4baf52bfbdc4376dee148bcc45394d401fb1a45e4e6823f58196f.md#L1-L653'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L37-L115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L148-L255'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L329-L384'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1557-L1575'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L37-L115'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L148-L255'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L329-L384'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1726-L1744'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1085'
   - 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L94-L106'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L215'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1498'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2310-L2330'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L85-L170'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L91-L176'
 verified:
   - releases/v0.30.0
 evidence: C

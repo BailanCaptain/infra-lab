@@ -46,14 +46,14 @@ chapters:
 order: 30
 sources:
   - 'vllm@ced6857a:vllm/config/parallel.py#L128-L1113'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L74-L114'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L104-L144'
   - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2160-L2315'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L935-L2285'
   - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L23-L265'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1266-L1435'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L884'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/pipeline_parallel.md#L434-L441'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L417-L424'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1077'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1278-L1282'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3909-L3985'

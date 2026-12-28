@@ -8,7 +8,7 @@ pins:
     symbols: [register_model, ModelRegistry]
   - source: vllm@ced6857a:vllm/model_executor/models/utils.py#L47-L60
     symbols: [WeightsMapper]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/registry.py#L20-L62
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/registry.py#L20-L62
     symbols: [register_scheme, get_scheme_class]
   - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L815-L955
     symbols: [REGISTERED_ASCEND_OPS, CustomOp, COMPATIBILITY_OP_IMPLEMENTATIONS]

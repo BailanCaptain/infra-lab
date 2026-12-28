@@ -5,9 +5,9 @@ size: [900, 660]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L620'
     symbols: ['step', 'execute_model']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L573'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L728'
     symbols: ['schedule', 'num_computed_tokens']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2633-L2646'
     symbols: ['logits_indices', 'compute_logits']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
     symbols: ['check_stop', 'max_tokens']

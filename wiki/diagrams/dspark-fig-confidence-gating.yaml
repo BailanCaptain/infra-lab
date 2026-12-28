@@ -6,7 +6,7 @@ size: [900, 500]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1294-L1320'
     symbols: ['DynamicSpecConfig', '_validate']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/dspark.py#L143-L175'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/dspark.py#L156-L188'
     symbols: ['DeepseekV41DSparkModel']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L58-L95'
     symbols: ['AscendDSparkSpeculator']

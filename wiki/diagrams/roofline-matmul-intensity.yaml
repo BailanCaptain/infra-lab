@@ -7,7 +7,7 @@ pins:
     symbols:
       - Qwen3Attention
       - qkv_proj
-  - source: "vllm@ced6857a:vllm/v1/metrics/perf.py#L92-L98"
+  - source: "vllm@62d4bc3c:vllm/v1/metrics/perf.py#L88-L94"
     symbols:
       - PerfStats
       - num_flops_per_gpu

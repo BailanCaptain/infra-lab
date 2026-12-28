@@ -17,15 +17,15 @@ sources:
   - https://github.com/vllm-project/vllm/issues/49238
   - https://github.com/vllm-project/vllm/pull/50047
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L277-L360'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L74-L105'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L455-L460'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L104-L135'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L483-L488'
   - 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/metrics.py#L56-L82'
   - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L499-L839'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2540'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/ms_service_metric.md#L1-L67'
   - 'vllm-ascend@c09d3e20:vllm_ascend/observability/provider.py#L1-L21'
   - 'vllm-ascend@c09d3e20:vllm_ascend/observability/config/base_metrics.yaml#L1-L45'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
 relations:
   - to: deepseek-serving-case
     kind: builds-on

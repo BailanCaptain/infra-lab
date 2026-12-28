@@ -27,9 +27,9 @@ chapters:
 order: 30
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L94-L220'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L100-L226'
   - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L565'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L271-L315'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L324'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L58-L165'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L457'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590'

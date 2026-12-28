@@ -54,13 +54,13 @@ sources:
   - >-
     https://docs.vllm.ai/projects/ascend/en/latest/user_guide/configuration/additional_config.html
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L352-L412'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L379-L386'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L359-L366'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615-L657'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L320'
   - >-
-    vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L136-L155
+    vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L136-L155
   - >-
-    vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L279-L295
+    vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L274-L290
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1445-L1475
 relations:

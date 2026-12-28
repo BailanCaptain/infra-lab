@@ -25,7 +25,7 @@ notes: |
   ### 升级关注点
   - 跨四版本升级无需调整 `enable_cpu_binding` 写法，但升级到容器编排环境时仍应检查 `ASCEND_RT_VISIBLE_DEVICES` 与 cgroup 核池是否一致。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L565"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L667"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L588"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L667"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1160-L1169"

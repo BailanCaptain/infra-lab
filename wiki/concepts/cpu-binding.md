@@ -40,12 +40,12 @@ chapters:
   - '08'
 order: 120
 sources:
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L960-L974'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1154-L1168'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L563-L568'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L886-L920'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1203-L1237'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L250-L356'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L14-L52'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L255-L625'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L14-L52'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L255-L625'
   - 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L639-L802'
   - 'vllm@ced6857a:vllm/config/parallel.py#L292-L315'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/cpu_binding.md#L1-L149'

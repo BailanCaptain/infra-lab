@@ -39,7 +39,7 @@ notes: |
   - 异构混合模型 GLM-5.3-Flash 的三条目缓存注册（主 MLA + 索引器 K 池 + 尾状态）、`33.6 / 370 MFLOP` 与 `2051` 位置上界归档于 [GLM-5.3-Flash 分册一](glm-5-3-flash-attention-and-dsa.md#133k-满长访存账与注意力后端三条目注册)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L290"
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L310"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L381"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L263-L360"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/utils.py#L300-L330"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L40-L85"

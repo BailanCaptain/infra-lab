@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认 `32` 与「设为 `0` 仍走首个可行选择并跳过来源不可行卡」的语义不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L225-L260"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L876-L1127"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L226-L261"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L876-L1127"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L228-L263"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L876-L1127"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L226-L261"

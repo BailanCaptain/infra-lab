@@ -27,13 +27,13 @@ chapters:
 order: 1
 sources:
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L620'
-  - 'vllm@ced6857a:vllm/v1/core/sched/output.py#L225-L245'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/output.py#L220-L240'
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L630-L710'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
   - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L402-L434'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L815-L855'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1260'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/profiler/torch_npu_profiler.py#L29-L74'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/profiler/torch_npu_profiler.py#L29-L74'
   - 'https://docs.vllm.ai/en/latest/configuration/optimization/'
   - 'https://docs.vllm.ai/projects/ascend/en/latest/developer_guide/performance_and_debug/service_profiling_guide.html'
 relations:

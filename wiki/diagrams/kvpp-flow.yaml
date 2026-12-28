@@ -47,21 +47,21 @@ texts:
   - { at: [118, 378], text: 没有 }
   - { at: [494, 404], text: 下一层 }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L70-L82
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L75-L87
     symbols: [from_vllm_config, enable_kvpp, prefill_context_parallel_size]
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L83-L110
     symbols: [validate, decode_context_parallel_size, enforce_eager, is_hybrid]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1658-L1664
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2450-L2456
     symbols: [kvpp_config]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L108-L125
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L139-L156
     symbols: [kvpp_group_ranks]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L143-L191
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L139-L187
     symbols: [map_kvpp_layers_to_owners, find_draft_layers]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L21-L46
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L46
     symbols: [KVPP_SCRATCH_BUFFER_COUNT, get_num_blocks]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L568
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L735-L745
     symbols: [_apply_kvpp_memory_budget]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/kvpp_cache.py#L30-L57
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/kvpp_cache.py#L30-L57
     symbols: [allocate_kvpp_cache]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L23-L64
     symbols: [layerwise_kv_cache_hook]
@@ -69,5 +69,5 @@ pins:
     symbols: [prepare_forward, num_computed_tokens_cpu]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L87-L114
     symbols: [schedule_forward, start_layer_prefetch, wait_for_layer]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L2517-L2522
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L2709-L2714
     symbols: [wait_for_layer]

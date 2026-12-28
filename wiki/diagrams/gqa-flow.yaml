@@ -10,7 +10,7 @@ pins:
     symbols: [num_kv_head_replicas]
   - source: vllm@0fc695fc:vllm/v1/kv_cache_interface.py#L183-L201
     symbols: [real_page_size_bytes]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L670-L710
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L730-L770
     symbols: [num_key_value_heads]
   - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1901-L1962
     symbols: [fused_qkv_a_proj, num_local_heads]

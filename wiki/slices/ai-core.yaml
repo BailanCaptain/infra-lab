@@ -32,7 +32,7 @@ notes: |
   - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 后，昇腾 950（`A5`）的 `HardwareProfile` 已补入 `RUNTIME_CUSTOM_OPS` 并新增 `MegamoeSharedExpertFusion`，共享专家与自定义算子选路行为与 `v0.30.0` 不同。
   - 历史双机 `GLM-5.3-Flash`（`db701c1f`）的 `moe_mlp.py` `MC2` 三路 `gmm1` 分派树与单卡 `Vector ↔ Cube` 接力归档于 [GLM-5.3-Flash 昇腾运行器与算子分册](glm-5-3-flash-ascend-runtime.md)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L144"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L144"
   - "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L325-L381"
   - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L144"
   - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L350-L410"

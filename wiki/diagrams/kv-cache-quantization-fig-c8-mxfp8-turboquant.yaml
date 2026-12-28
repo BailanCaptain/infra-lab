@@ -9,7 +9,7 @@ pins:
       - AscendC8MXFPAttentionBackend
       - get_supported_kernel_block_sizes
       - AscendC8MXFPMetadataBuilder
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L24-L60'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L24-L60'
     symbols:
       - _validate_turboquant_sfa
       - _validate_turboquant_dsa

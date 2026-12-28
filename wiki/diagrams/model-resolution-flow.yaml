@@ -6,7 +6,7 @@ size: [900, 580]
 pins:
   - source: vllm@ced6857a:vllm/transformers_utils/config.py#L757-L850
     symbols: [get_config]
-  - source: vllm@ced6857a:vllm/model_executor/models/registry.py#L1371-L1450
+  - source: vllm@62d4bc3c:vllm/model_executor/models/registry.py#L1499-L1578
     symbols: [resolve_model_cls]
   - source: vllm@ced6857a:vllm/tokenizers/registry.py#L308-L321
     symbols: [cached_tokenizer_from_config]

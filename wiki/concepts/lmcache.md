@@ -32,12 +32,12 @@ sources:
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L270-L345'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L275-L345'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L433-L515'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L655-L675'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L659-L679'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L1148-L1225'
   - 'vllm@ced6857a:vllm/config/vllm.py#L2020-L2045'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/factory.py#L125-L145'
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_mp_connector.py#L460-L515'
-  - 'vllm@ced6857a:examples/disaggregated/lmcache/kv_cache_sharing_lmcache_v1.py#L20-L45'
+  - 'vllm@62d4bc3c:examples/disaggregated/lmcache/kv_cache_sharing_lmcache_v1.py#L19-L44'
 verified:
   - releases/v0.30.0
 evidence: C

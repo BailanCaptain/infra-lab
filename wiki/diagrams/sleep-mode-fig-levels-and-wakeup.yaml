@@ -9,12 +9,12 @@ pins:
       - sleep
       - wake_up
       - weight_nz_mode
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device_allocator/sleep_mem_optimized.py#L140-L225'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device_allocator/sleep_mem_optimized.py#L140-L225'
     symbols:
       - _lifecycle_anchor_group
       - _ensure_lifecycle_anchor
       - release_lifecycle_anchor
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L363-L388'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L343-L368'
     symbols:
       - RlConfig
       - sleep_mode_extra_cleanup

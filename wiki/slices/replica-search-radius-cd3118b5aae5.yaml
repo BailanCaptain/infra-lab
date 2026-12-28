@@ -31,8 +31,8 @@ notes: |
   ### 升级关注点
   - 四版本均保持默认 `8` 与预算裁剪规则不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L223-L256"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L224-L257"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L226-L259"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L224-L257"

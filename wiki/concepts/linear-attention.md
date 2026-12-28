@@ -38,11 +38,11 @@ sources:
   - 'https://arxiv.org/html/2406.06484v3'
   - 'https://arxiv.org/html/2412.06464v3'
   - 'https://arxiv.org/html/2510.26692v1'
-  - 'vllm@ced6857a:vllm/model_executor/layers/lightning_attn.py#L653-L675'
-  - 'vllm@ced6857a:vllm/third_party/flash_linear_attention/ops/fused_recurrent.py#L122-L149'
-  - 'vllm@ced6857a:vllm/third_party/flash_linear_attention/ops/chunk.py#L23-L84'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/lightning_attn.py#L652-L674'
+  - 'vllm@62d4bc3c:vllm/third_party/flash_linear_attention/ops/fused_recurrent.py#L123-L150'
+  - 'vllm@62d4bc3c:vllm/third_party/flash_linear_attention/ops/chunk.py#L23-L84'
   - 'vllm@ced6857a:vllm/transformers_utils/configs/qwen3_next.py#L198-L218'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_next.py#L485-L502'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_next.py#L520-L537'
   - 'vllm@ced6857a:vllm/model_executor/layers/mamba/gdn/qwen_gdn_linear_attn.py#L127-L150'
   - 'vllm@ced6857a:vllm/model_executor/layers/mamba/mamba_utils.py#L98-L320'
   - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1063'
@@ -50,7 +50,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L706-L875'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/kda.py#L9-L99'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L190'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
 verified:
   - releases/v0.30.0
 evidence: C

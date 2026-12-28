@@ -6,7 +6,7 @@ size: [900, 744]
 pins:
   - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L105-L170
     symbols: [QKVParallelLinear, RowParallelLinear, q_norm, k_norm, rotary_emb, o_proj]
-  - source: vllm@ced6857a:vllm/model_executor/models/qwen2.py#L81-L115
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L81-L115
     symbols: [Qwen2MLP, MergedColumnParallelLinear, SiluAndMul, down_proj]
   - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1780
     symbols: [RowParallelLinear, reduce_results, tensor_model_parallel_all_reduce]

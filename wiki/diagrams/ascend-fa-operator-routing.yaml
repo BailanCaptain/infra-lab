@@ -8,9 +8,9 @@ pins:
     symbols: [get_attn_backend_cls, _validate_fa3_backend, AscendFABackend, AscendAttentionBackend]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1248-L1270'
     symbols: [forward_impl, using_paged_attention, forward_paged_attention, forward_fused_infer_attention]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1390-L1445'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1518-L1573'
     symbols: [_forward_c8_decode, _forward_c8_chunked_prefill, _forward_c8_fused_infer_attention]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L50-L60'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66'
     symbols: [AscendFAImpl, enforce_eager, FULL_DECODE_ONLY]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L317'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L388'
     symbols: [using_paged_attention, requires_contiguous_pa_kv_cache]

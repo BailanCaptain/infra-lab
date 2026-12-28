@@ -46,14 +46,14 @@ sources:
   - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L430-L584'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1240-L1255'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L905'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L1024'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1255'
   - 'https://docs.vllm.ai/en/latest/benchmarking/cli/'
   - 'https://docs.vllm.ai/en/latest/usage/metrics/'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/README.md'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806'
-  - 'vllm@ced6857a:vllm/benchmarks/serve.py#L1205-L1298'
+  - 'vllm@62d4bc3c:vllm/benchmarks/serve.py#L1238-L1331'
 relations:
   - to: request-journey
     kind: builds-on

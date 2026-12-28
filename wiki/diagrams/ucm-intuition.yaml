@@ -83,5 +83,5 @@ texts:
   - { at: [626, 306], text: ③ 取回, tone: kv }
   - { at: [848, 62], text: ④ 只算这一格, anchor: end, tone: token }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70
     symbols: [UCMConnectorV1]

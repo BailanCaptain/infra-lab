@@ -3,8 +3,8 @@ id: ai-qos-flow
 caption: 独立配置脚本在推理启动前运行；apply 写端点并打印交换机命令，unset 尝试恢复端点并打印 undo。两条分支都需要操作者在交换机完成配置，逐层前向执行时才由网络按规则服务流量。
 size: [860, 1064]
 pins:
-  - { source: 'vllm-ascend@c09d3e20:tools/ai_qos.py#L270-L319', symbols: [run_unset] }
-  - { source: 'vllm-ascend@c09d3e20:tools/ai_qos.py#L322-L473', symbols: [AiqosConfig, set_qos, apply, unset] }
+  - { source: 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L270-L319', symbols: [run_unset] }
+  - { source: 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L322-L473', symbols: [AiqosConfig, set_qos, apply, unset] }
 frames:
   - { at: [20, 138], size: [395, 665], label: apply · 应用配置 }
   - { at: [445, 138], size: [395, 665], label: unset · 恢复配置 }
