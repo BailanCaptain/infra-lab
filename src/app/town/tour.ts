@@ -1,42 +1,65 @@
 import type { Site } from "../../content/town/catalogue";
 import {
   actAt,
+  actCenterpieceChapter,
+  actDurationSec,
+  actPhaseAt,
+  actProgressAtTime,
+  actStepStartProgress,
   acts,
   atTime,
   type ComparisonClock,
   chapterAt,
   chapterStep,
   compare,
-  mainStudy,
   trialsAt,
 } from "../../content/town/course";
 import { experiment, type Lesson, lessonSites, lessons } from "../../content/town/lessons";
+import { stationById } from "../../content/town/npcCatalog";
 import { resolveLessonStageScript, resolveStageScript } from "../../content/town/stageScripts";
-import { type Study, shotSeconds, type Trial } from "../../sim/town/demonstration";
+import { fraction, type Study, shotSeconds, type Trial } from "../../sim/town/demonstration";
 import type { DistrictBannerSignal, HeroTelemetry } from "../../sim/town/districts";
+import { type EnclaveActId, enclaveForAct } from "../../sim/town/enclaves";
 import type { GuildPavilionId } from "../../sim/town/pavilions";
 import {
   completeChapter,
   INITIAL_PROGRESSION,
+  isActUnlocked,
   isChapterUnlocked,
   type ProgressionState,
   setFreeRoam as setFreeRoamState,
   unlockedActFor,
   unlockUpToChapter,
 } from "../../sim/town/progression";
+import {
+  createRpgSession,
+  evaluateRpgSession,
+  type RpgEvalResult,
+  type RpgInput,
+  type RpgSessionState,
+  stepRpgStation,
+} from "../../sim/town/rpgStation";
 import { defaults, type Inputs } from "../../sim/town/samples";
 import type { WaypointId } from "../../sim/town/waypoints";
 import { type Point, parkViews } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
 import type { FerryRidePose } from "../../viz2d/town/ferry";
+import type { NpcReactionMode } from "../../viz2d/town/npcStations";
 import { guidePoint, instrument, type Probe, probePoint } from "../../viz2d/town/probe";
 import type { TownGuide, TownStage } from "../../viz2d/town/stage";
 
 export type Dock = "contents" | "index" | "details" | "probe" | "experiment";
+export type TourStudy = Study & { readonly actProgress?: number };
 type Playback = { time: number; playing: boolean };
 type Bookmark = Pick<TourState, "film" | "paused"> & {
   restoreView: (() => void) | undefined;
 };
+
+export interface PlayActOptions {
+  readonly play?: boolean;
+  readonly film?: boolean;
+  readonly progress?: number;
+}
 
 export interface Guided {
   tour: Tour;
@@ -54,8 +77,11 @@ export type TourState = {
   panel: Dock | null;
   pin: Probe | null;
   hover: Probe | null;
+  activeNpcId: string | null;
+  rpg: RpgSessionState | null;
   seen: number[];
   progression: ProgressionState;
+  persistedProgression?: ProgressionState | null;
   lesson: Lesson;
   courses: Record<Lesson, Playback>;
   inputs: Inputs;
@@ -75,6 +101,8 @@ export function initial(): TourState {
     panel: null,
     pin: null,
     hover: null,
+    activeNpcId: null,
+    rpg: null,
     seen: [],
     progression: INITIAL_PROGRESSION,
     lesson: "request",
@@ -83,10 +111,16 @@ export function initial(): TourState {
   };
 }
 
-export function hasFilm(s: TourState) {
-  return s.trial
-    ? s.trial.test !== "paging" && s.trial.test !== "prefix"
-    : s.mode === "main" || s.mode === "lesson";
+export function canToggleFilm(s: TourState): boolean {
+  if (s.trial) return s.trial.test !== "paging" && s.trial.test !== "prefix";
+  return s.mode === "main";
+}
+
+export function hasFilm(s: TourState): boolean {
+  if (s.trial) return s.film && s.trial.test !== "paging" && s.trial.test !== "prefix";
+  if (s.mode === "lesson") return true;
+  if (s.mode === "main") return s.film;
+  return false;
 }
 
 export function clockOf(s: TourState): Playback {
@@ -106,20 +140,32 @@ function withClock(s: TourState, clock: Playback) {
 export function duration(s: TourState) {
   if (s.trial) return shotSeconds;
   const a = chapterAt(s.chapter).act;
-  return (s.mode === "lesson" ? lessons[s.lesson].phases.length : actAt(a).steps.length) * shotSeconds;
+  return s.mode === "lesson" ? lessons[s.lesson].phases.length * shotSeconds : actDurationSec(a);
 }
 
-function drawCourse(state: TourState, exp: ReturnType<typeof experiment>): Study {
+function drawCourse(state: TourState, exp: ReturnType<typeof experiment>): TourStudy {
   const chapter = lessonSites[state.lesson];
   const { phase, progress } = atTime(state.courses[state.lesson].time, exp.phases.length);
   const act = chapterAt(chapter).act;
   return { act, phase, chapter, progress, lesson: exp };
 }
 
-export function studies(state: TourState, exp?: ReturnType<typeof experiment>): Study[] {
+export function studies(state: TourState, exp?: ReturnType<typeof experiment>): TourStudy[] {
   if (state.mode === "lesson") return [drawCourse(state, exp ?? experiment(state.lesson, state.inputs))];
   if (state.trial) return compare(state.trial.origin, state.trial);
-  return state.mode === "walk" ? [] : [mainStudy(state.chapter, state.main.time)];
+  if (state.mode === "walk") return [];
+  const act = chapterAt(state.chapter).act;
+  const u = actProgressAtTime(act, state.main.time);
+  const { phase, localProgress } = actPhaseAt(act, u);
+  return [
+    {
+      act,
+      chapter: actCenterpieceChapter(act),
+      phase,
+      progress: localProgress,
+      actProgress: u,
+    },
+  ];
 }
 
 type Projection = { view: View; time: number; study: Study | undefined };
@@ -149,6 +195,21 @@ export class Tour implements TownGuide {
   onPickPier: ((id: WaypointId) => void) | undefined;
   onPickSignpost: ((id: string) => void) | undefined;
   onHoverSignpost: ((id: string | null) => void) | undefined;
+  onPickNpc: ((stationId: string) => void) | undefined;
+  onHoverNpc: ((stationId: string | null) => void) | undefined;
+  onInteractNearby: ((stationId: string) => void) | undefined;
+  activeNpcId = () => this.state.activeNpcId;
+  npcReaction = (stationId: string): NpcReactionMode | undefined => {
+    const s = this.state;
+    if (s.activeNpcId !== stationId || !s.rpg) return undefined;
+    const station = stationById(stationId);
+    if (!station) return undefined;
+    if (s.rpg.interactionCount === 0) return "active";
+    const res = evaluateRpgSession(station.mechanic, s.rpg);
+    if (res.npcPose === "celebrate") return "celebrate";
+    if (res.npcPose === "alarm") return "alarm";
+    return "active";
+  };
   onTelemetry: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
   onDistrictBanner: ((signal: DistrictBannerSignal) => void) | undefined;
   onFerryPose: ((pose: FerryRidePose | null) => void) | undefined;
@@ -157,7 +218,7 @@ export class Tour implements TownGuide {
   isPinned = () => !!this.state.pin;
   resolveStageScript = (study: Study) => {
     if (study.lesson) return resolveLessonStageScript(this.state.lesson, this.state.inputs, study.phase);
-    return resolveStageScript(study.act, study.phase);
+    return resolveStageScript(study.act, study.phase, study.branch?.test);
   };
   private anchors = new Set<(view: View) => void>();
   attach = (place: (view: View) => void) => {
@@ -232,47 +293,104 @@ export class Tour implements TownGuide {
     const p = parkViews[chapter] ?? instrument(chapter);
     this.stage?.select("focus", p);
   }
+  private aimActCenterpiece(act: number) {
+    const safeAct = Math.max(1, Math.min(8, Math.trunc(act))) as EnclaveActId;
+    const enclave = enclaveForAct(safeAct);
+    const [x0, z0, x1, z1] = enclave.plazaBounds;
+    if (this.stage?.frameEnclave) {
+      this.stage.frameEnclave({
+        center: enclave.cameraFocusPoint,
+        spanX: x1 - x0,
+        spanZ: z1 - z0,
+        bounds: enclave.plazaBounds,
+        elevation: enclave.elevation,
+      });
+    } else {
+      this.stage?.select("stroll", enclave.cameraFocusPoint);
+    }
+  }
   private focus() {
+    if (this.state.mode === "lesson") {
+      this.aim(lessonSites[this.state.lesson]);
+      return;
+    }
     const current = this.read()[0];
-    if (current) this.aim(current.chapter);
+    if (current) {
+      if (this.state.mode === "main" && !this.state.trial) {
+        this.aimActCenterpiece(current.act);
+      } else {
+        this.aim(current.chapter);
+      }
+    }
   }
   private applyChapterCompletion(chapter: number) {
     const prev = this.state.progression;
     if (!isChapterUnlocked(prev, chapter)) return;
     const wasCompleted = prev.completedChapters.includes(chapter);
     const { state: next, newlyUnlockedChapter } = completeChapter(prev, chapter);
-    if (next === prev) return;
+    const persisted = this.state.persistedProgression;
+    const nextPersisted =
+      persisted && isChapterUnlocked(persisted, chapter)
+        ? completeChapter(persisted, chapter).state
+        : persisted;
+    if (next === prev && nextPersisted === persisted) return;
     const act = chapterAt(chapter).act;
     const seen = this.state.seen.includes(act) ? this.state.seen : [...this.state.seen, act];
-    this.update({ progression: next, seen }, false);
+    this.update(
+      {
+        progression: next,
+        ...(persisted !== undefined ? { persistedProgression: nextPersisted } : {}),
+        seen,
+      },
+      false,
+    );
     this.stage?.setProgression?.(unlockedActFor(next), next.freeRoam);
     if (!wasCompleted) {
       this.onChapterUnlocked?.(chapter, newlyUnlockedChapter);
+    }
+  }
+  private applyFlagshipPlayCompletion(chapter: number) {
+    if (isChapterUnlocked(this.state.progression, chapter)) {
+      this.applyChapterCompletion(chapter);
+      return;
+    }
+    const unlocked = this.state.progression.unlockedChapter;
+    if (chapterAt(unlocked).act === chapterAt(chapter).act) {
+      this.applyChapterCompletion(unlocked);
     }
   }
   markChapterCompleted = (chapter: number) => {
     this.applyChapterCompletion(chapter);
   };
   setFreeRoam = (freeRoam: boolean) => {
-    const next = setFreeRoamState(this.state.progression, freeRoam);
-    if (next === this.state.progression) return;
-    this.update({ progression: next }, false);
+    const base = this.state.persistedProgression ?? this.state.progression;
+    const next = setFreeRoamState(base, freeRoam);
+    if (next === this.state.progression && !this.state.persistedProgression) return;
+    this.update({ progression: next, persistedProgression: null }, false);
     this.stage?.setProgression?.(unlockedActFor(next), next.freeRoam);
   };
   toggleFreeRoam = () => {
     this.setFreeRoam(!this.state.progression.freeRoam);
   };
   unlockForDeepLink = (chapter?: number) => {
+    const persisted = this.state.persistedProgression ?? this.state.progression;
     const base = chapter ? unlockUpToChapter(this.state.progression, chapter) : this.state.progression;
     const next = setFreeRoamState(base, true);
-    if (next === this.state.progression) return;
-    this.update({ progression: next }, false);
+    if (next === this.state.progression && this.state.persistedProgression === persisted) return;
+    this.update({ progression: next, persistedProgression: persisted }, false);
     this.stage?.setProgression?.(unlockedActFor(next), next.freeRoam);
+  };
+  exitDeepLinkScope = () => {
+    const persisted = this.state.persistedProgression;
+    if (!persisted) return;
+    this.update({ progression: persisted, persistedProgression: null }, false);
+    this.stage?.setProgression?.(unlockedActFor(persisted), persisted.freeRoam);
   };
   resetProgression = () => {
     this.update(
       {
         progression: INITIAL_PROGRESSION,
+        persistedProgression: null,
         chapter: 1,
         main: idle(),
         mode: "walk",
@@ -280,6 +398,8 @@ export class Tour implements TownGuide {
         panel: null,
         pin: null,
         hover: null,
+        activeNpcId: null,
+        rpg: null,
         trial: null,
         film: false,
       },
@@ -287,53 +407,153 @@ export class Tour implements TownGuide {
     );
     this.stage?.setProgression?.(unlockedActFor(INITIAL_PROGRESSION), INITIAL_PROGRESSION.freeRoam);
   };
-  roam = () => {
-    if (this.state.mode === "walk" && !this.state.panel && !this.state.trial) return;
-    this.update({ mode: "walk", paused: false, panel: null, pin: null, hover: null, trial: null }, false);
-  };
-  visit = (chapter: number, play = false, phase = chapterStep(chapter)) => {
-    this.begin(chapter, phase * shotSeconds, play);
-  };
-  private begin(chapter: number, time: number, playing: boolean) {
-    const act = chapterAt(chapter).act;
-    const seen = this.state.seen.includes(act) ? this.state.seen : [...this.state.seen, act];
+  openNpc = (stationId: string, requestedChapter?: number) => {
+    const station = stationById(stationId);
+    if (!station) return;
+    if (!isActUnlocked(this.state.progression, station.act)) {
+      this.onLockedBoundary?.(station.act);
+      return;
+    }
+    const rpg =
+      this.state.rpg?.stationId === station.id
+        ? this.state.rpg
+        : createRpgSession(station.id, station.mechanic);
+    const seen = this.state.seen.includes(station.act) ? this.state.seen : [...this.state.seen, station.act];
+    const chapter =
+      requestedChapter !== undefined && station.spineChapters.includes(requestedChapter)
+        ? requestedChapter
+        : station.primaryChapter;
+    // Zero aim() and zero Docks open: SafeInsets remain {0,0,0} -> 0.0px camera shift!
     this.update(
       {
-        mode: "main",
+        mode: "walk",
+        film: false,
         chapter,
         seen,
-        main: { time, playing },
+        activeNpcId: station.id,
+        rpg,
+        panel: null,
+        pin: null,
+        hover: null,
+        trial: null,
+        paused: false,
+      },
+      true,
+    );
+  };
+  stepRpg = (input: RpgInput): RpgEvalResult | null => {
+    const station = this.state.activeNpcId ? stationById(this.state.activeNpcId) : undefined;
+    if (!station || !this.state.rpg) return null;
+    const res = stepRpgStation(station.mechanic, this.state.rpg, input);
+    this.update({ rpg: res.state }, true);
+    if (res.solved) {
+      for (const ch of station.spineChapters) {
+        this.applyChapterCompletion(ch);
+      }
+    }
+    return res;
+  };
+  closeNpc = () => {
+    if (!this.state.activeNpcId && !this.state.rpg) return;
+    this.update({ activeNpcId: null, rpg: null }, true);
+  };
+  roam = () => {
+    if (this.state.mode === "walk" && !this.state.panel && !this.state.trial && !this.state.activeNpcId)
+      return;
+    this.update(
+      {
+        mode: "walk",
+        film: false,
         paused: false,
         panel: null,
         pin: null,
         hover: null,
+        activeNpcId: null,
+        rpg: null,
+        trial: null,
+      },
+      false,
+    );
+  };
+  visit = (chapter: number, play = false, phase?: number) => {
+    const act = chapterAt(chapter).act;
+    const stepsLen = actAt(act).steps.length;
+    const stepIndex =
+      phase !== undefined
+        ? Number.isInteger(phase) && phase >= 0 && phase < stepsLen
+          ? phase
+          : 0
+        : chapter === actCenterpieceChapter(act)
+          ? 0
+          : Math.max(0, chapterStep(chapter));
+    this.begin(chapter, stepIndex * shotSeconds, play);
+  };
+  private begin(chapter: number, time: number, playing: boolean, filmOverride?: boolean) {
+    const act = chapterAt(chapter).act;
+    if (!isActUnlocked(this.state.progression, act)) {
+      this.onLockedBoundary?.(act);
+      return;
+    }
+    const maxTime = actDurationSec(act);
+    const clampedTime = Math.min(maxTime, Math.max(0, Number.isFinite(time) ? time : 0));
+    const seen = this.state.seen.includes(act) ? this.state.seen : [...this.state.seen, act];
+    const nextFilm =
+      filmOverride !== undefined ? filmOverride : this.state.mode === "main" ? this.state.film : false;
+    this.update(
+      {
+        mode: "main",
+        film: nextFilm,
+        chapter,
+        seen,
+        main: { time: clampedTime, playing },
+        paused: false,
+        panel: null,
+        pin: null,
+        hover: null,
+        activeNpcId: null,
+        rpg: null,
         trial: null,
       },
       false,
     );
     if (playing) {
-      this.applyChapterCompletion(chapter);
+      this.applyFlagshipPlayCompletion(chapter);
     }
-    this.aim(chapter);
+    this.aimActCenterpiece(act);
   }
-  // The first chapter in an act need not be in its opening shot. Conversely
-  // two distinct shots can both belong to chapter 12. Keep the phase explicit.
   visitStep = (act: number, phase: number, play = false) => {
-    const steps = actAt(act).steps;
-    const index = steps[phase] ? phase : 0;
-    this.visit(steps[index]!.chapters[0]!, play, index);
+    const safeAct = Math.max(1, Math.min(8, Math.trunc(act)));
+    const steps = actAt(safeAct).steps;
+    const valid = Number.isInteger(phase) && phase >= 0 && phase < steps.length;
+    const index = valid ? phase : 0;
+    this.begin(actCenterpieceChapter(safeAct), index * shotSeconds, play);
   };
-  playAct = (act: number) => this.visitStep(act, 0, true);
+  playAct = (act: number, opts?: PlayActOptions) => {
+    const safeAct = Math.max(1, Math.min(8, Math.trunc(act)));
+    const u = fraction(opts?.progress ?? 0);
+    this.begin(actCenterpieceChapter(safeAct), u * actDurationSec(safeAct), opts?.play ?? true, opts?.film);
+  };
   toggleContinuous = () => this.update({ continuous: !this.state.continuous }, false);
   resume = () => {
-    this.update({ mode: "main", paused: false, panel: null, pin: null, hover: null, trial: null }, false);
+    this.update(
+      {
+        mode: "main",
+        paused: false,
+        panel: null,
+        pin: null,
+        hover: null,
+        activeNpcId: null,
+        rpg: null,
+        trial: null,
+      },
+      false,
+    );
     this.focus();
   };
   start = (continuous = false) => {
     const s = this.state;
     if (!s.seen.length) {
-      if (continuous) this.playAct(1);
-      else this.visit(1, true);
+      this.playAct(1, { play: true, film: false });
     } else {
       this.resume();
       if (!isPlaying(this.state)) this.toggle();
@@ -344,12 +564,29 @@ export class Tour implements TownGuide {
     if (act < 1 || act > 8 || this.state.seen.includes(act)) return;
     this.update({ seen: [...this.state.seen, act] }, false);
   };
+  setFilm = (film: boolean) => {
+    if (this.state.film === film) return;
+    this.update({ film });
+  };
   toggleFilm = () => {
-    if (hasFilm(this.state)) this.update({ film: !this.state.film });
+    if (canToggleFilm(this.state)) this.update({ film: !this.state.film });
   };
   fly = (site: Site) => {
     const pin = site.probe;
-    this.update({ mode: "walk", paused: false, panel: "probe", pin, trial: null, hover: null }, false);
+    this.update(
+      {
+        mode: "walk",
+        film: false,
+        paused: false,
+        panel: "probe",
+        pin,
+        activeNpcId: null,
+        rpg: null,
+        trial: null,
+        hover: null,
+      },
+      false,
+    );
     if (pin.kind === "anchor") this.stage?.select("focus", pin.position);
     else this.aim(pin.chapter);
   };
@@ -366,7 +603,7 @@ export class Tour implements TownGuide {
       return;
     }
     if (target) {
-      this.update({ panel: "probe", pin: target, hover: null }, false);
+      this.update({ panel: "probe", pin: target, hover: null, activeNpcId: null, rpg: null }, false);
       if (target.kind === "anchor") this.stage?.select("focus", target.position);
       else this.aim(target.chapter);
     } else if (s.panel || s.hover) this.close();
@@ -380,19 +617,31 @@ export class Tour implements TownGuide {
   };
   private switchPanel(panel: Dock | null) {
     const refocus = this.state.pin && this.state.mode !== "walk";
-    this.update({ panel, pin: null, hover: null }, !refocus);
+    this.update(
+      {
+        panel,
+        pin: null,
+        hover: null,
+        ...(panel ? { activeNpcId: null, rpg: null } : {}),
+      },
+      !refocus,
+    );
     if (refocus) this.focus();
   }
   close = () => this.switchPanel(null);
   escape = () => {
+    if (this.state.activeNpcId) {
+      this.closeNpc();
+      return;
+    }
     if (this.state.panel === "experiment" && this.state.mode === "lesson") {
       this.resume();
       return;
     }
     if (this.state.panel || this.state.hover) this.close();
     else if (this.state.trial) this.compare();
-    else if (this.state.film) this.toggleFilm();
     else if (this.state.mode === "lesson") this.resume();
+    else if (this.state.film) this.toggleFilm();
     else if (this.state.mode === "main") {
       this.roam();
       this.stage?.invalidate();
@@ -419,11 +668,18 @@ export class Tour implements TownGuide {
         pin: s.pin,
         restoreView: this.stage?.bookmark(),
       };
-    const origin =
-      s.trial?.origin ??
-      (s.pin
-        ? mainStudy(s.pin.chapter, chapterStep(s.pin.chapter) * shotSeconds)
-        : mainStudy(s.chapter, s.main.time));
+    const baseChapter = s.pin?.chapter ?? s.chapter;
+    const act = chapterAt(baseChapter).act;
+    const u = s.pin
+      ? actStepStartProgress(act, Math.max(1, chapterStep(s.pin.chapter) + 1))
+      : actProgressAtTime(act, s.main.time);
+    const { phase, localProgress } = actPhaseAt(act, u);
+    const origin: Study = s.trial?.origin ?? {
+      act,
+      chapter: actCenterpieceChapter(act),
+      phase,
+      progress: localProgress,
+    };
     const trial = {
       origin,
       test: test ?? trialsAt(origin.act, origin.phase)[0]!,
@@ -431,8 +687,14 @@ export class Tour implements TownGuide {
       playing: true,
       sync: s.trial?.sync ?? ("ms" as const),
     };
-    this.update({ trial, hover: null, pin: null, panel: null, paused: false }, false);
-    this.focus();
+    this.update(
+      { trial, hover: null, pin: null, panel: null, activeNpcId: null, rpg: null, paused: false },
+      true,
+    );
+    const pair = compare(trial.origin, trial);
+    if (pair[0] && (s.mode === "walk" || chapterAt(pair[0].chapter).act !== act)) {
+      this.aim(pair[0].chapter);
+    }
   };
   align = () => {
     const trial = this.state.trial;
@@ -441,7 +703,18 @@ export class Tour implements TownGuide {
   dispose = () => {};
   openLesson = (lesson: Lesson) => {
     this.update(
-      { lesson, mode: "lesson", trial: null, panel: "experiment", pin: null, hover: null, paused: false },
+      {
+        lesson,
+        mode: "lesson",
+        film: false,
+        trial: null,
+        panel: "experiment",
+        pin: null,
+        hover: null,
+        activeNpcId: null,
+        rpg: null,
+        paused: false,
+      },
       false,
     );
     this.focus();
@@ -462,17 +735,13 @@ export class Tour implements TownGuide {
     if (playing && c.time >= duration(s)) this.seek(0);
     this.update({ ...withClock(this.state, { time: clockOf(this.state).time, playing }), paused: !playing });
     if (playing && this.state.mode === "main" && !this.state.trial) {
-      this.applyChapterCompletion(this.state.chapter);
+      this.applyFlagshipPlayCompletion(this.state.chapter);
     }
   };
   private clockAt(time: number, playing: boolean) {
+    // 1 Act = 1 Continuous Flagship Timeline: zero chapter switches and zero aim() cuts!
     const s = this.state;
-    const c = { time, playing };
-    const chapter = s.mode === "main" && !s.trial ? mainStudy(s.chapter, time).chapter : s.chapter;
-    this.state = { ...s, ...withClock(s, c), chapter };
-    if (playing && chapter !== s.chapter) this.applyChapterCompletion(chapter);
-    // A pinned instrument holds the camera while the clock visits other sites.
-    if (chapter !== s.chapter && !s.pin) this.aim(chapter);
+    this.state = { ...s, ...withClock(s, { time, playing }) };
   }
   seek = (time: number) => {
     this.clockAt(Math.min(duration(this.state), Math.max(0, time)), false);
@@ -487,13 +756,16 @@ export class Tour implements TownGuide {
     if (time >= end && s.mode === "main" && s.continuous && !s.trial && !s.panel) {
       const next = acts[chapterAt(s.chapter).act];
       if (next) {
-        this.begin(next.steps[0]!.chapters[0]!, c.time + dt - end, true);
-        return true;
+        if (isActUnlocked(s.progression, next.act)) {
+          this.begin(actCenterpieceChapter(next.act), c.time + dt - end, true);
+          return true;
+        }
+        this.onLockedBoundary?.(next.act);
       }
     }
     this.clockAt(time, time < end);
     this.elapsed += dt;
-    if (this.elapsed >= 1 / 20 || time >= end || s.chapter !== this.state.chapter) {
+    if (this.elapsed >= 1 / 20 || time >= end) {
       this.publish();
       this.elapsed = 0;
     }

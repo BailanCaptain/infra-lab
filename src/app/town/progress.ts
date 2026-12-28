@@ -1,4 +1,4 @@
-import { actAt, chapterAt, chapterStep, mainStudy } from "../../content/town/course";
+import { actAt, chapterAt } from "../../content/town/course";
 import { lessonNames, lessons } from "../../content/town/lessons";
 import { shotSeconds } from "../../sim/town/demonstration";
 import { INITIAL_PROGRESSION, sanitizeProgression, unlockUpToChapter } from "../../sim/town/progression";
@@ -37,9 +37,7 @@ export function restore(): TourState {
   if (Number.isInteger(saved.chapter) && saved.chapter > 0 && saved.chapter <= 40) {
     state.chapter = saved.chapter;
     const act = actAt(chapterAt(state.chapter).act);
-    const t = time(saved.main, act.steps.length);
-    state.main.time =
-      mainStudy(state.chapter, t).chapter === state.chapter ? t : chapterStep(state.chapter) * shotSeconds;
+    state.main.time = time(saved.main, act.steps.length);
   }
   state.progression = saved.progression
     ? sanitizeProgression(saved.progression)
@@ -66,10 +64,10 @@ export function restore(): TourState {
 export function remember(tour: Tour) {
   // Never persist the playback flag, cursor, or transient panels.
   const save = () => {
-    const { seen, progression, main, chapter, courses, inputs } = tour.get();
+    const { seen, progression, persistedProgression, main, chapter, courses, inputs } = tour.get();
     const data = {
       seen,
-      progression,
+      progression: persistedProgression ?? progression,
       main: main.time,
       chapter,
       inputs,
@@ -95,10 +93,14 @@ export function remember(tour: Tour) {
       save();
     last = s;
   });
-  window.addEventListener("pagehide", save);
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", save);
+  }
   return () => {
     off();
-    window.removeEventListener("pagehide", save);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", save);
+    }
     save();
   };
 }

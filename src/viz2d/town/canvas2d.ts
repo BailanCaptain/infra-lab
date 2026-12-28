@@ -29,6 +29,7 @@ import { mapHydraulics } from "./mapHydraulics";
 import { joinery, rise } from "./mapJoinery";
 import { mapMill } from "./mapMill";
 import { comb, pins } from "./mechanisms";
+import { drawNpcStations2D, type NpcVisualAnchor } from "./npcStations";
 import { parkMap } from "./parkMap";
 import {
   bubbleSpace,
@@ -57,6 +58,9 @@ export type Frame = {
   activePavilionId?: string | null;
   nearPierId?: WaypointId | null;
   activeSignpostId?: string | null;
+  npcAnchors?: readonly NpcVisualAnchor[];
+  hoveredNpcId?: string | null;
+  activeNpcId?: string | null;
   ferryRide?: FerryRidePose | null;
   ferryRipples?: FerryRideController["activeRipples"];
 };
@@ -65,6 +69,7 @@ export interface Backend {
   resize: (w: number, h: number, dpr: number) => void;
   draw: (frame: Frame, twin?: Frame) => void;
   setTier?: (tier: "L0" | "L1" | "L2" | "L3") => void;
+  setNpcAnchors?: (anchors: readonly NpcVisualAnchor[]) => void;
   dispose: (lose?: boolean) => void;
 }
 // Low-tier map uses the same metre coordinates and path state. No GL resources.
@@ -268,6 +273,17 @@ export function canvas2d(art: ArtSource): Backend {
       const floor = p.z - p.y * rise;
       j.foot(p.x, floor - 0.061, id === "cat" ? 0.416 : 0.331, 0.132);
       sprite(id, p.x, floor);
+    }
+    if (frame.npcAnchors && frame.npcAnchors.length > 0) {
+      drawNpcStations2D(g, { companions: art.companions, workshops: art.workshops }, frame.npcAnchors, {
+        hero,
+        walkers: state.residents,
+        time: state.time,
+        reduced: frame.reduced,
+        suppressed: Boolean(study),
+        hoveredStationId: frame.hoveredNpcId ?? null,
+        activeStationId: frame.activeNpcId ?? null,
+      });
     }
     if (!study) {
       const player = state.residents[0]!;

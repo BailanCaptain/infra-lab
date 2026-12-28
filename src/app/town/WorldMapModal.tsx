@@ -29,6 +29,7 @@ import {
 import { signs, sites } from "../../content/town/catalogue";
 import { getReaderState, subscribeReader } from "../../content/wiki";
 import type { ActId, HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
+import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import {
   INITIAL_PROGRESSION,
   isActUnlocked,
@@ -136,6 +137,7 @@ export function WorldMapModal({
   );
   void liveCellKey;
   const searchRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AtlasFilter>("all");
   const [zoomed, setZoomed] = useState(false);
@@ -145,10 +147,21 @@ export function WorldMapModal({
 
   useEffect(() => {
     if (!open) return;
+    previousFocusRef.current =
+      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     setSelected(defaultSelectionForChapter(activeChapter));
+    let focusTimer: number | undefined;
     if (initialFocusSearch) {
-      window.setTimeout(() => searchRef.current?.focus(), 20);
+      focusTimer = window.setTimeout(() => searchRef.current?.focus(), 20);
     }
+    return () => {
+      if (focusTimer !== undefined) window.clearTimeout(focusTimer);
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) prev.focus();
+    };
   }, [activeChapter, initialFocusSearch, open]);
 
   const searchHits = useMemo(
@@ -372,6 +385,19 @@ export function WorldMapModal({
                 viewBox={`0 0 ${WORLD_MAP_WIDTH} ${WORLD_MAP_HEIGHT}`}
                 aria-hidden="true"
               >
+                <defs>
+                  <marker
+                    id="worldmap-spine-arrow"
+                    viewBox="0 0 10 10"
+                    refX="7.5"
+                    refY="5"
+                    markerWidth="6.5"
+                    markerHeight="6.5"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#f7c865" />
+                  </marker>
+                </defs>
                 {DISTRICT_ATLAS.map((d) => (
                   <polygon
                     key={d.act}
@@ -390,14 +416,63 @@ export function WorldMapModal({
                     d={line.d}
                     fill="none"
                     stroke="#fff3c4"
-                    strokeOpacity="0.62"
-                    strokeWidth="2.4"
+                    strokeOpacity="0.46"
+                    strokeWidth="2.1"
                     strokeDasharray="6 6"
                   />
                 ))}
+                <g className="town-worldmap-spine" data-testid="world-map-spine-ribbon">
+                  {ACT_ENCLAVES.slice(0, -1).map((fromEnclave, idx) => {
+                    const toEnclave = ACT_ENCLAVES[idx + 1]!;
+                    const p0 = worldToMapUv(fromEnclave.center[0], fromEnclave.center[1]);
+                    const p1 = worldToMapUv(toEnclave.center[0], toEnclave.center[1]);
+                    const x0 = p0.u * WORLD_MAP_WIDTH;
+                    const y0 = p0.v * WORLD_MAP_HEIGHT;
+                    const x1 = p1.u * WORLD_MAP_WIDTH;
+                    const y1 = p1.v * WORLD_MAP_HEIGHT;
+                    const dx = x1 - x0;
+                    const dy = y1 - y0;
+                    const len = Math.max(1, Math.hypot(dx, dy));
+                    const pad0 = Math.min(54, len * 0.22);
+                    const pad1 = Math.min(62, len * 0.25);
+                    const sx = Math.round(x0 + (dx / len) * pad0);
+                    const sy = Math.round(y0 + (dy / len) * pad0);
+                    const ex = Math.round(x1 - (dx / len) * pad1);
+                    const ey = Math.round(y1 - (dy / len) * pad1);
+                    return (
+                      <g key={`spine-${fromEnclave.act}-${toEnclave.act}`}>
+                        <line
+                          x1={sx}
+                          y1={sy}
+                          x2={ex}
+                          y2={ey}
+                          stroke="#22150b"
+                          strokeOpacity="0.52"
+                          strokeWidth="7"
+                          strokeLinecap="round"
+                        />
+                        <line
+                          x1={sx}
+                          y1={sy}
+                          x2={ex}
+                          y2={ey}
+                          stroke="#f7c865"
+                          strokeOpacity="0.95"
+                          strokeWidth="3.4"
+                          strokeDasharray="10 7"
+                          strokeLinecap="round"
+                          markerEnd="url(#worldmap-spine-arrow)"
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
               </svg>
 
               {DISTRICT_ATLAS.map((d) => {
+                const enclave = ACT_ENCLAVES[d.act - 1]!;
+                const enclaveUv = worldToMapUv(enclave.center[0], enclave.center[1]);
+                const labelTuple: readonly [number, number] = [enclaveUv.u, enclaveUv.v];
                 const actLocked = !isActUnlocked(progression, d.act);
                 const actCompleted = d.chapters.filter((ch) => isChapterCompleted(progression, ch)).length;
                 const isActive = (hoveredAct ?? selected.act) === d.act;
@@ -406,21 +481,22 @@ export function WorldMapModal({
                     key={`label-${d.act}`}
                     type="button"
                     className="town-worldmap-district-tag"
+                    data-testid={`world-map-enclave-${d.act}`}
                     data-locked={actLocked || undefined}
                     data-active={isActive || undefined}
                     style={{
-                      left: `${(d.labelUv[0] * 100).toFixed(2)}%`,
-                      top: `${(d.labelUv[1] * 100).toFixed(2)}%`,
+                      left: `${(labelTuple[0] * 100).toFixed(2)}%`,
+                      top: `${(labelTuple[1] * 100).toFixed(2)}%`,
                     }}
                     onMouseEnter={() => setHoveredAct(d.act)}
                     onMouseLeave={() => setHoveredAct(null)}
                     onClick={() => {
-                      setFocusUv(d.labelUv);
+                      setFocusUv(labelTuple);
                       choosePin(defaultSelectionForChapter(d.chapters[0]!));
                     }}
                   >
                     <span className="town-district-tag-title">
-                      {actLocked ? "☁️🔒 " : "✦ "}0{d.act} · {d.shortName}
+                      {actLocked ? "☁️🔒 " : "✦ "}0{d.act} · {enclave.name}
                       {!actLocked && (
                         <small className="town-district-progress">
                           {actCompleted}/{d.chapters.length}
@@ -432,7 +508,7 @@ export function WorldMapModal({
                 );
               })}
 
-              {(filter === "all" || filter === "courts") &&
+              {(filter === "courts" || (filter === "all" && (zoomed || matchedIds !== null))) &&
                 COURTYARD_PINS.map((c) => {
                   const pinId = `court-${c.chapter}`;
                   const isSelected = selected.id === pinId;
@@ -494,7 +570,7 @@ export function WorldMapModal({
                   );
                 })}
 
-              {(filter === "all" || filter === "piers") &&
+              {(filter === "piers" || (filter === "all" && (zoomed || matchedIds !== null))) &&
                 WAYPOINT_PINS.map((w) => {
                   const isSelected = selected.id === w.id;
                   const isMatch = matchedIds?.has(w.id) ?? false;
@@ -542,7 +618,7 @@ export function WorldMapModal({
                   );
                 })}
 
-              {(filter === "all" || filter === "guilds") &&
+              {(filter === "guilds" || (filter === "all" && (zoomed || matchedIds !== null))) &&
                 GUILD_PAVILION_PINS.map((guild) => {
                   const isSelected = selected.id === guild.id;
                   const focusAct = hoveredAct ?? selected.act;
@@ -592,14 +668,27 @@ export function WorldMapModal({
                   );
                 })}
 
-              <div
-                className="town-map-hero"
-                data-testid="world-map-hero-marker"
-                style={{ left: `${(heroUv.u * 100).toFixed(2)}%`, top: `${(heroUv.v * 100).toFixed(2)}%` }}
-              >
-                <Compass size={12} />
-                创客
-              </div>
+              {(() => {
+                const nearEnclave = ACT_ENCLAVES.some((enc) => {
+                  const eUv = worldToMapUv(enc.center[0], enc.center[1]);
+                  return Math.hypot(heroUv.u - eUv.u, heroUv.v - eUv.v) < 0.065;
+                });
+                return (
+                  <div
+                    className="town-map-hero"
+                    data-testid="world-map-hero-marker"
+                    data-near-enclave={nearEnclave || undefined}
+                    style={{
+                      left: `${(heroUv.u * 100).toFixed(2)}%`,
+                      top: `${(heroUv.v * 100).toFixed(2)}%`,
+                      ...(nearEnclave ? { transform: "translate(-50%, 12px)" } : {}),
+                    }}
+                  >
+                    <Compass size={12} />
+                    创客
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

@@ -259,7 +259,7 @@ export function inspect(p: Point, time: number, study?: Study, walkers?: readonl
     }
     return { chapter: 18, index: 0, position: primary[18]!, kind: "court" };
   }
-  if (x < -15 && y < 2) {
+  if (Math.abs(x - east(lock)) < 6.0 && Math.abs(y - south(lock)) < 7.5) {
     for (const [i, u] of lanes.entries())
       for (let j = 0; j < 3; j++) {
         const b = boat(i, j, time, study);
@@ -275,9 +275,9 @@ export function inspect(p: Point, time: number, study?: Study, walkers?: readonl
     )
       return { kind: "court", chapter: 17, index: 0, position: lock };
   }
-  if (x > 14)
-    for (const [index, x] of gateX.entries()) {
-      const position = projectAt(x, 1.26, gateZ);
+  if (Math.abs(x - east(primary[22]!)) < 4.8 && Math.abs(y - south(primary[22]!)) < 4.8)
+    for (const [index, gx] of gateX.entries()) {
+      const position = projectAt(gx, 1.26, gateZ);
       if (close(position, 0.74, 1.12)) return { chapter: 22, index, kind: "gate", position };
     }
   if (Math.abs(x - comb.x) < comb.width * 0.5 && y > -0.91 && y < -0.08) {

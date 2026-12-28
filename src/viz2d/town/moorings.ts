@@ -197,7 +197,8 @@ export function moorings(k: Kit) {
       const key = `${x.toFixed(2)}:${z.toFixed(2)}`;
       if (posts.has(key)) continue;
       posts.add(key);
-      const lamp = (i === 0 && x === a && b === 30.21) || (x < -8 && i === n) || (a > 0 && i === n && d > 38);
+      const lamp =
+        (i === 0 && x === a && b === 30.91) || (x < 19 && i === n) || (a > 0 && i === n && d > 37.5);
       const top = deck + (high || lamp ? 0.539 : 0.279);
       const h = top - sea + 1.63;
       k.box("trim", 0xb78658, x, top - h / 2, z, 0.16, h, 0.16);

@@ -1,9 +1,26 @@
-import { center, type Point, sin, UNIT, WORLD_H, WORLD_W } from "../../sim/town/world";
+import { center, cos, height, type Point, sin, UNIT, WORLD_H, WORLD_W } from "../../sim/town/world";
 
 export const MAX_VIEW_METRES = 128;
+export const ENCLAVE_STAY_RADIUS_METRES = 2.5;
+const DEFAULT_ENCLAVE_SPAN_X_METRES = 13.6;
+const DEFAULT_ENCLAVE_SPAN_Z_METRES = 9.6;
+// Full 8-Act `plazaBounds` envelope in metres (`enclaves.ts`: [-38.8..+39.1, -32.8..+31.4]) + 0.6m margin.
+const OVERVIEW_ENV_WEST_M = -39.4;
+const OVERVIEW_ENV_EAST_M = 39.7;
+const OVERVIEW_ENV_NORTH_PROJ_M = -32.8 * sin - 3.6 * cos;
+const OVERVIEW_ENV_SOUTH_PROJ_M = 31.4 * sin + 2.8 * cos;
 export const distances = ["overview", "neighborhood", "stroll", "focus"] as const;
 export type Distance = (typeof distances)[number];
 export type SafeInsets = { left?: number; right?: number; bottom?: number };
+export type EnclaveFrameTarget =
+  | Point
+  | {
+      readonly center: Point;
+      readonly spanX?: number;
+      readonly spanZ?: number;
+      readonly bounds?: readonly [x0: number, z0: number, x1: number, z1: number];
+      readonly elevation?: number;
+    };
 type NormalizedInsets = { left: number; right: number; bottom: number };
 
 export function zooms(w: number, h: number) {
@@ -120,9 +137,35 @@ export class Camera {
   }
   private bound(p: Point & { z: number }) {
     const half = this.w / (2 * p.z);
+    const halfH = this.h / (2 * p.z);
     const sea = clamp((WORLD_W / 2 - half) * 0.55, 0, 12 * UNIT);
     p.x = axis(p.x, half, WORLD_W + sea);
-    p.y = axis(p.y - ((1 - sin) * WORLD_H) / 2, this.h / 2 / p.z, WORLD_H * sin) + ((1 - sin) * WORLD_H) / 2;
+    p.y = axis(p.y - ((1 - sin) * WORLD_H) / 2, halfH, WORLD_H * sin) + ((1 - sin) * WORLD_H) / 2;
+
+    // Smoothly contain the full 8-Act envelope [-38.8..+39.1, -32.8..+31.4] as zoom approaches overview
+    // so off-center wheel zoom-out (e.g. from Act 8 at 1024x768) never clips Act 1 on the opposite flank.
+    if (this.w > 0 && this.h > 0 && p.z > 0) {
+      const stops = zooms(this.w, this.h);
+      if (p.z <= stops.overview * 1.24) {
+        const u = 1 - clamp((p.z - stops.overview * 1.02) / (stops.overview * 0.22), 0, 1);
+        const weight = u * u * (3 - 2 * u);
+        const envLeft = WORLD_W / 2 + OVERVIEW_ENV_WEST_M * UNIT;
+        const envRight = WORLD_W / 2 + OVERVIEW_ENV_EAST_M * UNIT;
+        const minCenterX = envRight - half;
+        const maxCenterX = envLeft + half;
+        const containedX =
+          minCenterX <= maxCenterX ? clamp(p.x, minCenterX, maxCenterX) : (envLeft + envRight) * 0.5;
+        p.x += (containedX - p.x) * weight;
+
+        const envTop = WORLD_H / 2 + OVERVIEW_ENV_NORTH_PROJ_M * UNIT;
+        const envBot = WORLD_H / 2 + OVERVIEW_ENV_SOUTH_PROJ_M * UNIT;
+        const minCenterY = envBot - halfH;
+        const maxCenterY = envTop + halfH;
+        const containedY =
+          minCenterY <= maxCenterY ? clamp(p.y, minCenterY, maxCenterY) : (envTop + envBot) * 0.5;
+        p.y += (containedY - p.y) * weight;
+      }
+    }
   }
   get view(): View {
     return {
@@ -157,6 +200,99 @@ export class Camera {
     };
     this.bound(this.target);
   }
+  /**
+   * Calm Zero-Cut Enclave Framing:
+   * Supports both symmetric `{ center, spanX, spanZ }` and exact asymmetric 4-edge
+   * `bounds: [x0, z0, x1, z1]` (with safe-inset compensation and automatic zoom-out
+   * beyond `stroll` when needed so 100% of the Enclave plaza & bookhouse fit unobstructed).
+   */
+  frameEnclave(
+    targetInput: EnclaveFrameTarget,
+    preferredMode: Exclude<Distance, "overview"> = "stroll",
+    stayRadiusMetres = ENCLAVE_STAY_RADIUS_METRES,
+  ): boolean {
+    const target: Point = "center" in targetInput ? targetInput.center : targetInput;
+    if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
+    this.following = false;
+    this.anchor = null;
+
+    const rawBounds = "center" in targetInput ? targetInput.bounds : undefined;
+    let boxLeft: number;
+    let boxRight: number;
+    let boxTop: number;
+    let boxBottom: number;
+
+    if (rawBounds) {
+      const [x0, z0, x1, z1] = rawBounds;
+      const elev =
+        ("center" in targetInput ? targetInput.elevation : undefined) ??
+        height(0.5 * (x0 + x1), 0.5 * (z0 + z1));
+      boxLeft = WORLD_W / 2 + (x0 - 0.5) * UNIT;
+      boxRight = WORLD_W / 2 + (x1 + 0.5) * UNIT;
+      boxTop = WORLD_H / 2 + (z0 * sin - (elev + 1.75) * cos) * UNIT;
+      boxBottom = WORLD_H / 2 + (z1 * sin - (elev - 0.35) * cos) * UNIT;
+    } else {
+      const spanX =
+        "center" in targetInput && targetInput.spanX !== undefined
+          ? targetInput.spanX
+          : DEFAULT_ENCLAVE_SPAN_X_METRES;
+      const spanZ =
+        "center" in targetInput && targetInput.spanZ !== undefined
+          ? targetInput.spanZ
+          : DEFAULT_ENCLAVE_SPAN_Z_METRES;
+      const halfW = Math.max(3.0, spanX * 0.5) * UNIT;
+      const halfH = Math.max(2.2, spanZ * 0.5 * sin) * UNIT;
+      boxLeft = target.x - halfW;
+      boxRight = target.x + halfW;
+      boxTop = target.y - halfH;
+      boxBottom = target.y + halfH;
+    }
+
+    if (this.w > 0 && this.h > 0) {
+      const stops = zooms(this.w, this.h);
+      const visW = Math.max(this.w * 0.35, this.w - this.insets.left - this.insets.right);
+      const visH = Math.max(this.h * 0.35, this.h - this.insets.bottom);
+
+      if (this.mode !== "overview") {
+        const current = this.logicalTarget();
+        const aimRef = rawBounds ? { x: 0.5 * (boxLeft + boxRight), y: 0.5 * (boxTop + boxBottom) } : target;
+        const distMetres = Math.hypot(current.x - aimRef.x, current.y - aimRef.y) / UNIT;
+        const viewLeft = this.target.x - this.w / (2 * this.target.z);
+        const viewTop = this.target.y - this.h / (2 * this.target.z);
+        const safeLeft = viewLeft + this.insets.left / this.target.z;
+        const safeRight = viewLeft + (this.w - this.insets.right) / this.target.z;
+        const safeTop = viewTop;
+        const safeBottom = viewTop + (this.h - this.insets.bottom) / this.target.z;
+        const tol = 0.25 * UNIT;
+        const fitsSafeViewport =
+          boxLeft >= safeLeft - tol &&
+          boxRight <= safeRight + tol &&
+          boxTop >= safeTop - tol &&
+          boxBottom <= safeBottom + tol;
+        const zoomValid = this.target.z >= stops.neighborhood * 0.78 && this.target.z <= stops.stroll * 1.08;
+        const maxStay = rawBounds ? Math.max(stayRadiusMetres, 4.2) : stayRadiusMetres;
+        if (distMetres <= maxStay && zoomValid && fitsSafeViewport) {
+          return false;
+        }
+      }
+
+      const boxW = Math.max(1, boxRight - boxLeft);
+      const boxH = Math.max(1, boxBottom - boxTop);
+      const maxFitZ = Math.min(visW / boxW, visH / boxH);
+      const desiredZ = stops[preferredMode];
+      const fitZ = clamp(Math.min(desiredZ, maxFitZ), stops.overview * 1.08, desiredZ);
+      const aimBase = rawBounds ? { x: 0.5 * (boxLeft + boxRight), y: 0.5 * (boxTop + boxBottom) } : target;
+      const off = this.insetOffset(fitZ);
+      this.target = { x: aimBase.x + off.x, y: aimBase.y + off.y, z: fitZ };
+      this.bound(this.target);
+      const resolvedMode = nearestMode(fitZ, stops);
+      this.mode = resolvedMode === "overview" ? "neighborhood" : resolvedMode;
+      return true;
+    }
+
+    this.select(preferredMode, target);
+    return true;
+  }
   aimTo(next: { x: number; y: number; z: number }) {
     this.following = false;
     this.anchor = null;
@@ -169,14 +305,18 @@ export class Camera {
   }
   wheel(pixel: Point, delta: number): void {
     this.following = false;
-    if (this.mode === "overview" && delta >= 0) return;
     const stops = zooms(this.w, this.h);
-    const z = clamp(this.target.z * Math.exp(-delta * 0.0017), stops.neighborhood, stops.focus * 1.35);
+    if (this.mode === "overview" && delta >= 0 && this.target.z <= stops.overview * 1.001) return;
+    const z = clamp(this.target.z * Math.exp(-delta * 0.0017), stops.overview, stops.focus * 1.35);
     const world = this.project(pixel);
-    this.anchor = { world, pixel };
-    this.target = { x: world.x - (pixel.x - this.w / 2) / z, y: world.y - (pixel.y - this.h / 2) / z, z };
+    const rawX = world.x - (pixel.x - this.w / 2) / z;
+    const rawY = world.y - (pixel.y - this.h / 2) / z;
+    this.target = { x: rawX, y: rawY, z };
     this.bound(this.target);
-    this.mode = nearestMode(z, stops);
+    // When overview envelope clamping shifts target off the cursor ray, release ray-anchor so tick() glides cleanly.
+    const clampedByEnvelope = Math.hypot(this.target.x - rawX, this.target.y - rawY) > 0.5;
+    this.anchor = clampedByEnvelope ? null : { world, pixel };
+    this.mode = z <= stops.overview * 1.06 ? "overview" : nearestMode(z, stops);
   }
   pan(dx: number, dy: number) {
     this.following = false;

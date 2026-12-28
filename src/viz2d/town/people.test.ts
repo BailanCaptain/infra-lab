@@ -161,7 +161,7 @@ it("75 Hz 实际移速下两人按真实行程换脚，每个支撑期接地点�
       [-0.8, 0.6],
       [0.8, -0.6],
     ] as const) {
-      const p = walker(point(16.5, 3.5));
+      const p = walker(point(18.4, 2.6));
       const distance = beatDistance(role);
       const plant = footPlant(role);
       plant(p);
@@ -171,13 +171,13 @@ it("75 Hz 实际移速下两人按真实行程换脚，每个支撑期接地点�
         move(w, p, 1 / 75, dx, dy, role === "maker" ? walkSpeed : 57);
         const sole = plant(p);
         const dir = gait(role, p);
-        const progress = (sole.x - 16.5) * dx + (sole.z - 3.5) * dy;
+        const progress = (sole.x - 18.4) * dx + (sole.z - 2.6) * dy;
         if (sole.landed) {
           const side = p.face === "left" || p.face === "right";
           const offset = side ? 0 : (steps % 2 ? 1 : -1) * bootOffset;
           const travel = ((steps * 2 + (side ? 1 : plantBeats * 0.5)) * distance) / UNIT;
-          expect(sole.x).toBeCloseTo(16.5 + dx * travel + offset, 7);
-          expect(sole.z).toBeCloseTo(3.5 + dy * travel, 7);
+          expect(sole.x).toBeCloseTo(18.4 + dx * travel + offset, 7);
+          expect(sole.z).toBeCloseTo(2.6 + dy * travel, 7);
           steps++;
           last = progress;
         }

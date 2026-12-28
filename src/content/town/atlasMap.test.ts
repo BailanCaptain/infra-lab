@@ -6,6 +6,8 @@ import {
   FERRY_SVG_PATHS,
   GUILD_PAVILION_PINS,
   mapUvToWorld,
+  SEQUENTIAL_SPINE_SVG_PATH,
+  SEQUENTIAL_SPINE_UV_POINTS,
   searchAtlasNodes,
   signpostArmsWithLabels,
   WAYPOINT_PINS,
@@ -33,16 +35,42 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
     expect(totalGuildSites).toBe(sites.length);
     expect(totalGuildSites).toBeGreaterThanOrEqual(202);
 
-    // 1:1 live 3D geography: Act 4 sits on the west river channel, Act 5 in central terrace, Act 8 on south bay
-    const act4 = DISTRICT_ATLAS[3]!;
-    const act5 = DISTRICT_ATLAS[4]!;
-    const act8 = DISTRICT_ATLAS[7]!;
-    expect(act4.labelUv[0]).toBeGreaterThan(0.14);
-    expect(act4.labelUv[0]).toBeLessThan(0.34);
-    expect(act5.labelUv[0]).toBeGreaterThan(0.4);
-    expect(act5.labelUv[0]).toBeLessThan(0.58);
-    expect(act8.labelUv[1]).toBeGreaterThan(0.72);
-    expect(act8.labelUv[1]).toBeLessThan(0.92);
+    // 1:1 live 3D `3 · 2 · 3` Sequential S-Ribbon geography:
+    // Top Row (W -> E): Act 1 -> Act 2 -> Act 3
+    // Middle Valley (Right -> Center-West): Act 4 -> Act 5
+    // Bottom Harbor (W -> E): Act 6 -> Act 7 -> Act 8
+    const [act1, act2, act3, act4, act5, act6, act7, act8] = DISTRICT_ATLAS as unknown as [
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+      (typeof DISTRICT_ATLAS)[number],
+    ];
+    expect(act1.labelUv[0]).toBeLessThan(act2.labelUv[0]);
+    expect(act2.labelUv[0]).toBeLessThan(act3.labelUv[0]);
+    expect(act1.labelUv[1]).toBeLessThan(0.32);
+    expect(act2.labelUv[1]).toBeLessThan(0.32);
+    expect(act3.labelUv[1]).toBeLessThan(0.32);
+
+    expect(act4.labelUv[0]).toBeGreaterThan(act5.labelUv[0]);
+    expect(act4.labelUv[1]).toBeGreaterThan(0.3);
+    expect(act4.labelUv[1]).toBeLessThan(0.62);
+    expect(act5.labelUv[1]).toBeGreaterThan(0.34);
+    expect(act5.labelUv[1]).toBeLessThan(0.64);
+
+    expect(act6.labelUv[0]).toBeLessThan(act7.labelUv[0]);
+    expect(act7.labelUv[0]).toBeLessThan(act8.labelUv[0]);
+    expect(act6.labelUv[1]).toBeGreaterThan(0.66);
+    expect(act7.labelUv[1]).toBeGreaterThan(0.66);
+    expect(act8.labelUv[1]).toBeGreaterThan(0.66);
+    expect(act6.shortName).toBe("铜坊锻台");
+
+    expect(SEQUENTIAL_SPINE_UV_POINTS).toHaveLength(8);
+    expect(SEQUENTIAL_SPINE_SVG_PATH.startsWith("M ")).toBe(true);
+    expect(SEQUENTIAL_SPINE_SVG_PATH.includes(" Q ")).toBe(true);
   });
 
   it("projects all 40 courtyards, 9 piers, and 8 bookhouses 1:1 onto live 3D overview UV with zero clipping", () => {

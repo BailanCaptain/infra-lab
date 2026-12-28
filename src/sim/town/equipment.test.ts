@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { align, pageRefs, type Study, type Trial } from "./demonstration";
+import { align, pageRefs, poolState, referenceCount, type Study, type Trial } from "./demonstration";
 import {
   actOf,
   bellAt,
@@ -171,14 +171,32 @@ describe("投影、追踪窗与实景共用时钟", () => {
     expect(pressureAt(undefined, 1, 4)).toMatchObject({ ttft: 540, state: "late" });
     expect(pressureAt(undefined, 1, 5)).toMatchObject({ state: "outside" });
   });
-  it("前缀共享阶段与 P/D 渡船对齐遵循统一时钟", () => {
+  it("前缀共享阶段、第五幕收束拍与 P/D 渡船对齐遵循统一时钟", () => {
     expect(pageRefs(scene(18, 0.6, 1), 1)).toBe(2);
     expect(pageRefs(scene(18, 0.2, 1), 1)).toBe(1);
+    const beat3 = scene(18, 0.96, 3);
+    expect(poolState(beat3).reduce((a, b) => a + b, 0)).toBe(13);
+    expect(referenceCount(beat3)).toBe(2);
+    expect(pageRefs(beat3, 1)).toBe(2);
+    expect(pageRefs(beat3, 4)).toBe(2);
+    expect(pageRefs(beat3, 3)).toBe(1);
+    expect(pageRefs(beat3, 0)).toBe(0);
     expect(ferryPresent(ab(35, "pd", 0.5, 0))).toBe(false);
     expect(ferryPresent(ab(35, "pd", 0.5, 1))).toBe(true);
     expect(berthAt(ab(35, "pd", 0.5, 0), 0.5)).toBe(0);
   });
-  it("课堂冷启动的显存账在第八幕两阶段独立计算", () => {
+  it("第六幕主线首拍单缓冲串行、次拍切换乒乓双缓冲，第八幕首拍 R3 熄灯后复航点亮", () => {
+    // Act 6 mainline Beat 1 (phase=0, t=0.25*18=4.5): tile 0 is in lane 1 [3,5], lane 0 tile 1 [6,9] has NOT started
+    const act6Beat1 = scene(28, 0.25, 0);
+    expect(craneAt(act6Beat1, act6Beat1.progress, 1, 0)).toBeCloseTo(0.75);
+    expect(craneAt(act6Beat1, act6Beat1.progress, 0, 1)).toBe(0);
+    // Act 6 mainline Beat 2 (phase=1, t=0.333*12=4.0): lane 1 tile 0 [3,5] overlaps with lane 0 prefetching tile 1 [3,6]
+    const act6Beat2 = scene(28, 1 / 3, 1);
+    expect(craneAt(act6Beat2, act6Beat2.progress, 1, 0)).toBeCloseTo(0.5);
+    expect(craneAt(act6Beat2, act6Beat2.progress, 0, 1)).toBeCloseTo(1 / 3);
+
+    // Act 8 mainline Beat 1 (u=0.10 -> phase=0, progress=0.4): Rank 3 already dark from OOM
+    expect([0, 1, 2, 3].filter((i) => darkTower(scene(40, 0.4, 0), i))).toEqual([3]);
     expect([0, 1, 2, 3].filter((i) => darkTower(scene(40, 0.5, 1), i))).toEqual([3]);
     expect([0, 1, 2, 3].filter((i) => darkTower(scene(38, 0.5, 2), i))).toEqual([]);
     expect(reservoir(scene(40, 0.5, 1)).utilization).toBe(0.92);

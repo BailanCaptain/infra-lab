@@ -1,14 +1,20 @@
 import companionsURL from "../../content/town/companions.webp";
 import flora from "../../content/town/foliage.webp";
 import groundURL from "../../content/town/ground.webp";
-import shangrilaURL from "../../content/town/shangrila.webp";
 import materials from "../../content/town/surfaces.webp";
 import techURL from "../../content/town/tech.webp";
 import workshopsURL from "../../content/town/workshops.webp";
 import { getTheme, subscribeTheme } from "../../design/theme";
 import type { Point } from "../../sim/town/world";
 import type { ArtSource } from "../../viz2d/town/atlas";
-import { mountStage, type TownGuide, type TownStage, type TownStatus } from "../../viz2d/town/stage";
+import type { NpcVisualAnchor } from "../../viz2d/town/npcStations";
+import {
+  mountStage,
+  type StageOptions,
+  type TownGuide,
+  type TownStage,
+  type TownStatus,
+} from "../../viz2d/town/stage";
 import {
   acquireCanvasSlot,
   clearFrozenSnapshot,
@@ -22,6 +28,7 @@ export interface OpenTownOptions {
   initialSpawn?: Point;
   initialUnlockedAct?: number;
   initialFreeRoam?: boolean;
+  npcAnchors?: readonly NpcVisualAnchor[];
 }
 
 let sequence = 0;
@@ -33,16 +40,15 @@ async function decode(url: string) {
 }
 
 export async function loadTownArt(): Promise<ArtSource> {
-  const [surfaces, foliage, ground, companions, tech, workshops, shangrila] = await Promise.all([
+  const [surfaces, foliage, ground, companions, tech, workshops] = await Promise.all([
     decode(materials),
     decode(flora),
     decode(groundURL),
     decode(companionsURL),
     decode(techURL),
     decode(workshopsURL),
-    decode(shangrilaURL),
   ]);
-  return { surfaces, foliage, ground, companions, tech, workshops, shangrila };
+  return { surfaces, foliage, ground, companions, tech, workshops };
 }
 
 export function openTown(
@@ -82,13 +88,14 @@ export function openTown(
     if (tier !== "L3") {
       acquireSlot();
     }
-    stage = mountStage(host, art, {
+    const stageOptions: StageOptions & { npcAnchors?: readonly NpcVisualAnchor[] } = {
       tier,
       ...(guide ? { guide } : {}),
       ...(opts?.visitedActs ? { visitedActs: opts.visitedActs } : {}),
       ...(opts?.initialSpawn ? { initialSpawn: opts.initialSpawn } : {}),
       ...(opts?.initialUnlockedAct !== undefined ? { initialUnlockedAct: opts.initialUnlockedAct } : {}),
       ...(opts?.initialFreeRoam !== undefined ? { initialFreeRoam: opts.initialFreeRoam } : {}),
+      ...(opts?.npcAnchors ? { npcAnchors: opts.npcAnchors } : {}),
       recommendedDpr,
       night: getTheme() === "basalt",
       onFrame: fuse.recordFrame,
@@ -97,7 +104,8 @@ export function openTown(
       onAcquireSlot: acquireSlot,
       onReleaseSlot: releaseSlot,
       onTouchSlot: touchSlot,
-    });
+    };
+    stage = mountStage(host, art, stageOptions);
     const unsubscribe = subscribeTheme(() => stage?.setNight(getTheme() === "basalt"));
     return {
       ...stage,

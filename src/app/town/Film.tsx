@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clapperboard,
   Columns2,
+  Film as FilmIcon,
   ListFilter,
   ListRestart,
   Pause,
@@ -11,11 +12,46 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { actAt, acts, atTime, chapterAt, contrast, trialsAt } from "../../content/town/course";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { ACT_FLAGSHIPS } from "../../content/town/actFlagships";
+import {
+  actAt,
+  actPhaseAt,
+  actPrimaryTrials,
+  actProgressAtTime,
+  acts,
+  atTime,
+  chapterAt,
+  contrast,
+  trialsAt,
+} from "../../content/town/course";
 import { experiment, lessons } from "../../content/town/lessons";
 import { shotSeconds } from "../../sim/town/demonstration";
-import { clockOf, duration, type Guided, isPlaying } from "./tour";
+import type { ActId } from "../../sim/town/districts";
+import { isActUnlocked } from "../../sim/town/progression";
+import { formatMathMinus } from "../../sim/town/rpgStation";
+import { clockOf, duration, type Guided, hasFilm, isPlaying } from "./tour";
+
+const BEAT_NUMS = ["①", "②", "③"] as const;
+
+function useReportBarHeight(ref: RefObject<HTMLElement | null>, onHeightChange?: (heightPx: number) => void) {
+  useLayoutEffect(() => {
+    if (!onHeightChange) return;
+    const el = ref.current;
+    if (!el) {
+      onHeightChange(0);
+      return;
+    }
+    const report = () => onHeightChange(el.offsetHeight);
+    report();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(report) : null;
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      onHeightChange(0);
+    };
+  }, [onHeightChange, ref]);
+}
 
 function FilmPlayhead({ tour, s, label }: Guided & { label: string }) {
   const resume = useRef(false);
@@ -49,25 +85,181 @@ function FilmPlayhead({ tour, s, label }: Guided & { label: string }) {
   );
 }
 
-export function Film({ tour, s, night }: Guided & { night: boolean }) {
+function StageTransportBar({
+  tour,
+  s,
+  onHeightChange,
+}: Guided & { onHeightChange?: ((heightPx: number) => void) | undefined }) {
+  const barRef = useRef<HTMLElement>(null);
+  useReportBarHeight(barRef, onHeightChange);
+  const actId = chapterAt(s.chapter).act as ActId;
+  const script = ACT_FLAGSHIPS[actId];
+  const clock = clockOf(s);
+  const max = duration(s);
+  const u = actProgressAtTime(actId, clock.time);
+  const { beatIndex } = actPhaseAt(actId, u);
+  const beat = script.beats[beatIndex];
+  const running = isPlaying(s);
+  const atEnd = clock.time >= max - 0.01;
+  const canCompare = actPrimaryTrials(actId).length > 0;
+
+  return (
+    <section
+      ref={barRef}
+      className="town-stage-transport"
+      aria-label={`第 ${actId} 幕主装置推演控制`}
+      data-testid="stage-transport-bar"
+    >
+      <div className="town-stage-transport-top">
+        <select
+          aria-label="选择动画幕"
+          value={actId}
+          onChange={(e) => {
+            const nextAct = Number(e.currentTarget.value);
+            if (!isActUnlocked(s.progression, nextAct)) {
+              tour.onLockedBoundary?.(nextAct);
+              return;
+            }
+            tour.playAct(nextAct, { play: true, film: false });
+          }}
+        >
+          {acts.map((item) => {
+            const unlocked = isActUnlocked(s.progression, item.act);
+            return (
+              <option key={item.act} value={item.act} disabled={!unlocked}>
+                第 {item.act} 幕 · {item.shortName}
+                {unlocked ? "" : "（待解锁）"}
+              </option>
+            );
+          })}
+        </select>
+        <span className="town-stage-transport-tag">第 {actId} 幕 · 唯一主动画</span>
+        <fieldset className="town-stage-beats" aria-label="三拍戏剧节拍">
+          {script.beats.map((b, idx) => (
+            <button
+              key={b.chip}
+              type="button"
+              className="town-stage-beat-btn"
+              data-beat={b.kind}
+              aria-current={beatIndex === idx ? "step" : undefined}
+              onClick={() => tour.seek(b.range[0] * max)}
+            >
+              {BEAT_NUMS[idx]} {b.chip}
+            </button>
+          ))}
+        </fieldset>
+        <p className="town-stage-transport-story" title={beat.story}>
+          {formatMathMinus(beat.story)}
+        </p>
+        <code className="town-stage-transport-kpi" data-tone={beat.kpi.tone}>
+          {formatMathMinus(beat.kpi.value)}
+        </code>
+      </div>
+
+      <div className="town-film-controls">
+        <button
+          type="button"
+          className="town-film-play"
+          aria-label={running ? "暂停" : atEnd ? "重播" : "播放"}
+          title="播放 / 暂停 · P"
+          onClick={tour.toggle}
+        >
+          {running ? <Pause size={15} /> : atEnd ? <RotateCcw size={15} /> : <Play size={15} />}
+        </button>
+        <FilmPlayhead tour={tour} s={s} label="动画播放进度" />
+        <span className="town-film-time">
+          {clock.time.toFixed(1)}s / {max.toFixed(0)}s
+        </span>
+        <label className="town-stage-continuous" title="本幕播放结束后自动顺流进入下一幕">
+          <input type="checkbox" checked={s.continuous} onChange={tour.toggleContinuous} />
+          连播
+        </label>
+        <button
+          type="button"
+          className="town-film-pill"
+          data-testid="toggle-2d-film-btn"
+          aria-pressed={s.film}
+          title="展开同步 2D 矢量原理画卷"
+          onClick={tour.toggleFilm}
+        >
+          <FilmIcon size={14} />
+          2D 原理画卷
+        </button>
+        {canCompare && (
+          <button
+            type="button"
+            className="town-film-pill"
+            title="同屏对比新旧机制 · C"
+            onClick={() => tour.compare()}
+          >
+            <Columns2 size={14} />
+            对照 C
+          </button>
+        )}
+        <button
+          type="button"
+          className="town-film-pill"
+          aria-pressed={s.panel === "details"}
+          onClick={() => tour.panel("details")}
+        >
+          <BookOpen size={14} />
+          详解
+        </button>
+        <button
+          type="button"
+          className="town-film-close"
+          aria-label="收起动画"
+          title="结束主动画，继续漫游 · Esc"
+          onClick={tour.roam}
+        >
+          <X size={15} />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function FilmProjector({
+  tour,
+  s,
+  night,
+  onHeightChange,
+}: Guided & { night: boolean; onHeightChange?: ((heightPx: number) => void) | undefined }) {
+  const filmRef = useRef<HTMLElement>(null);
+  useReportBarHeight(filmRef, onHeightChange);
   const screen = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, retry] = useState(0);
-  const a = actAt(chapterAt(s.trial?.origin.chapter ?? s.chapter).act);
+  const actId = chapterAt(s.trial?.origin.chapter ?? s.chapter).act as ActId;
+  const a = actAt(actId);
+  const script = ACT_FLAGSHIPS[actId];
   const course = s.mode === "lesson" ? lessons[s.lesson] : null;
   const lessonData = s.mode === "lesson" ? experiment(s.lesson, s.inputs) : null;
   const phases = lessonData?.phases ?? a.steps;
   const clock = clockOf(s);
   const max = duration(s);
-  const { phase } = atTime(clock.time, phases.length);
+  const u = actProgressAtTime(actId, clock.time);
+  const { phase: actSubPhase, beatIndex } = actPhaseAt(actId, u);
+  const phase = course ? atTime(clock.time, phases.length).phase : actSubPhase;
   const currentStep = phases[phase]!;
+  const beat = script.beats[beatIndex];
   const title = s.trial ? contrast(s.trial.test).title : currentStep.title;
-  const subtitle = s.trial ? contrast(s.trial.test).caption : currentStep.subtitle;
-  const label = s.trial ? "同屏对照图解" : "工坊机制动画";
+  const subtitle = s.trial
+    ? contrast(s.trial.test).caption
+    : course
+      ? currentStep.subtitle
+      : `${BEAT_NUMS[beatIndex]} ${beat.chip} · ${formatMathMinus(beat.story)}`;
+  const label = s.trial ? "同屏对照图解" : "2D 原理画卷";
   const running = isPlaying(s);
   const atEnd = clock.time >= max - 0.01;
-  const canBackAct = !course && !s.trial && phase === 0 && a.act > 1;
-  const canForwardAct = !course && !s.trial && phase === phases.length - 1 && a.act < 8;
+  const canBackAct =
+    !course && !s.trial && phase === 0 && a.act > 1 && isActUnlocked(s.progression, a.act - 1);
+  const canForwardAct =
+    !course &&
+    !s.trial &&
+    phase === phases.length - 1 &&
+    a.act < 8 &&
+    isActUnlocked(s.progression, a.act + 1);
   const canCompare = !course && !s.trial && trialsAt(a.act, phase).length > 0;
 
   function stepBy(delta: number) {
@@ -77,7 +269,11 @@ export function Film({ tour, s, night }: Guided & { night: boolean }) {
       return;
     }
     const next = actAt(a.act + delta);
-    tour.visitStep(next.act, delta > 0 ? 0 : next.steps.length - 1, running);
+    tour.playAct(next.act, {
+      play: running,
+      film: true,
+      progress: delta > 0 ? 0 : (next.steps.length - 1) / next.steps.length,
+    });
   }
 
   useLayoutEffect(() => {
@@ -110,7 +306,7 @@ export function Film({ tour, s, night }: Guided & { night: boolean }) {
 
   return (
     <div className="town-film-wrap" data-testid="workshop-theater">
-      <section className="town-film" aria-label={label}>
+      <section ref={filmRef} className="town-film" aria-label={label}>
         <header className="town-film-head">
           <Clapperboard size={16} />
           {course || s.trial ? (
@@ -119,19 +315,34 @@ export function Film({ tour, s, night }: Guided & { night: boolean }) {
             <select
               aria-label="选择动画幕"
               value={a.act}
-              onChange={(e) => tour.playAct(Number(e.currentTarget.value))}
+              onChange={(e) => {
+                const nextAct = Number(e.currentTarget.value);
+                if (!isActUnlocked(s.progression, nextAct)) {
+                  tour.onLockedBoundary?.(nextAct);
+                  return;
+                }
+                tour.playAct(nextAct, { play: true, film: true });
+              }}
             >
-              {acts.map((item) => (
-                <option key={item.act} value={item.act}>
-                  第 {item.act} 幕 · {item.shortName}
-                </option>
-              ))}
+              {acts.map((item) => {
+                const unlocked = isActUnlocked(s.progression, item.act);
+                return (
+                  <option key={item.act} value={item.act} disabled={!unlocked}>
+                    第 {item.act} 幕 · {item.shortName}
+                    {unlocked ? "" : "（待解锁）"}
+                  </option>
+                );
+              })}
             </select>
           )}
           <h2>{title}</h2>
           {!course && !s.trial && (
             <div className="town-playlist">
-              <button type="button" onClick={() => tour.playAct(1)} title="从第一幕第一步开始">
+              <button
+                type="button"
+                onClick={() => tour.playAct(1, { play: true, film: true })}
+                title="从第一幕开头重新播放"
+              >
                 <ListRestart size={14} /> 从头
               </button>
               <label title="本幕播放结束后自动进入下一幕">
@@ -155,6 +366,18 @@ export function Film({ tour, s, night }: Guided & { night: boolean }) {
                 </button>
               ))}
             </fieldset>
+          )}
+          {!course && !s.trial && (
+            <button
+              type="button"
+              className="town-film-pill"
+              data-testid="collapse-2d-film-btn"
+              title="收起 2D 画卷，继续观看 3D 主装置动画"
+              onClick={tour.toggleFilm}
+            >
+              <FilmIcon size={13} />
+              仅看 3D
+            </button>
           )}
           <button
             type="button"
@@ -254,4 +477,19 @@ export function Film({ tour, s, night }: Guided & { night: boolean }) {
       </section>
     </div>
   );
+}
+
+export function Film({
+  tour,
+  s,
+  night,
+  onHeightChange,
+}: Guided & { night: boolean; onHeightChange?: ((heightPx: number) => void) | undefined }) {
+  if (hasFilm(s)) {
+    return <FilmProjector tour={tour} s={s} night={night} onHeightChange={onHeightChange} />;
+  }
+  if (s.mode === "main" && !s.trial) {
+    return <StageTransportBar tour={tour} s={s} onHeightChange={onHeightChange} />;
+  }
+  return null;
 }

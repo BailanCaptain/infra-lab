@@ -2,11 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   HalfFloatType,
   type InstancedMesh,
+  type Mesh,
   type Object3D,
   type OrthographicCamera,
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
+import { NPC_STATIONS } from "../src/content/town/npcCatalog";
 import { courts } from "../src/content/town/westBank";
 import { clearSegment, slide } from "../src/sim/town/navigation";
 import { plots } from "../src/sim/town/park";
@@ -428,12 +430,12 @@ test("跟随镜头停稳后，静止指针下的格子同步更新，微移仍�
   await page.goto(town);
   await expect(page.locator(cpuCanvas)).toBeVisible();
   await page.keyboard.press("3");
-  await page.mouse.move(720, 478);
+  await page.mouse.move(720, 473);
   await expect.poll(() => pending(page)).toBe(1);
   await expect.poll(() => pending(page), { timeout: 8800, intervals: [200, 500] }).toBe(0);
-  await page.mouse.move(721, 479);
+  await page.mouse.move(721, 474);
   expect(await pending(page)).toBe(0);
-  await page.mouse.move(760, 478);
+  await page.mouse.move(760, 473);
   expect(await pending(page)).toBe(1);
 });
 
@@ -441,60 +443,67 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
   await monitor(page);
   await tier(page, "L3");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(town);
+  await page.goto(`${town}?chapter=20`);
   await expect(page.locator(cpuCanvas)).toHaveAttribute("width", "1440");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Digit2");
   await expect.poll(() => pending(page)).toBe(0);
+  const fromPx = { x: 720, y: 428 };
+  const toPx = { x: 608, y: 585 };
   const sample = () =>
-    page.locator(cpuCanvas).evaluate((node: HTMLCanvasElement) => {
-      const ctx = node.getContext("2d")!;
-      const { data } = ctx.getImageData(0, 0, node.width, node.height);
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 64) sum += data[i]! + data[i + 1]! + data[i + 2]!;
-      // The overhead locator has a deep blue rim and a gold inner outline.
-      function player(x: number, y: number) {
-        const crop = ctx.getImageData(x - 25, y - 25, 50, 50).data;
-        let blue = 0,
-          gold = 0;
-        for (let i = 0; i < crop.length; i += 4) {
-          if (crop[i] === 54 && crop[i + 1] === 97 && crop[i + 2] === 144) blue++;
-          if (crop[i] === 255 && crop[i + 1] === 222 && crop[i + 2] === 136) gold++;
+    page.locator(cpuCanvas).evaluate(
+      (node: HTMLCanvasElement, { from, to }) => {
+        const ctx = node.getContext("2d")!;
+        const { data } = ctx.getImageData(0, 0, node.width, node.height);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 64) sum += data[i]! + data[i + 1]! + data[i + 2]!;
+        // The overhead locator has a deep blue rim and a gold inner outline.
+        function player(x: number, y: number) {
+          const crop = ctx.getImageData(x - 28, y - 28, 56, 56).data;
+          let blue = 0,
+            gold = 0;
+          for (let i = 0; i < crop.length; i += 4) {
+            if (crop[i] === 54 && crop[i + 1] === 97 && crop[i + 2] === 144) blue++;
+            if (crop[i] === 255 && crop[i + 1] === 222 && crop[i + 2] === 136) gold++;
+          }
+          return blue > 105 && gold > 210;
         }
-        return blue > 105 && gold > 210;
-      }
-      const deck = ctx.getImageData(502, 470, 12, 12).data;
-      let luminous = 0;
-      for (let i = 0; i < deck.length; i += 4)
-        if (deck[i + 1]! > 209 && (deck[i + 2]! > 218 || deck[i]! > 236)) luminous++;
-      return {
-        mean: sum / ((data.length / 64) * 3),
-        from: player(531, 580),
-        to: player(530, 395),
-        luminous,
-      };
-    });
+        const deck = ctx.getImageData(602, 539, 12, 12).data;
+        let luminous = 0;
+        for (let i = 0; i < deck.length; i += 4)
+          if (deck[i + 1]! > 209 && (deck[i + 2]! > 218 || deck[i]! > 236)) luminous++;
+        return {
+          mean: sum / ((data.length / 64) * 3),
+          from: player(from.x, from.y),
+          to: player(to.x, to.y),
+          luminous,
+        };
+      },
+      { from: fromPx, to: toPx },
+    );
   const before = await sample();
   expect(before.mean).toBeGreaterThan(60);
   expect(before.from).toBe(true);
   expect(before.to).toBe(false);
   expect(before.luminous).toBe(0);
-  await page.locator(cpuCanvas).click({ position: { x: 530, y: 395 } });
+  await page.locator(cpuCanvas).click({ position: toPx });
   await expect.poll(async () => (await sample()).to).toBe(true);
   await expect.poll(() => pending(page)).toBe(0);
   expect((await sample()).to).toBe(true);
   // Sample in the input task itself. Reduced motion would retire a spurious
   // wake-up on the next frame, before a separate Playwright poll could see it.
-  const afterClick = await page.locator(cpuCanvas).evaluate((canvas) => {
+  const afterClick = await page.locator(cpuCanvas).evaluate((canvas, to) => {
     const box = canvas.getBoundingClientRect();
     canvas.dispatchEvent(
       new PointerEvent("pointermove", {
         bubbles: true,
         pointerType: "mouse",
-        clientX: box.left + 530.1,
-        clientY: box.top + 395.1,
+        clientX: box.left + to.x + 0.1,
+        clientY: box.top + to.y + 0.1,
       }),
     );
     return window.townPending();
-  });
+  }, toPx);
   expect(afterClick).toMatchObject({ frames: 0, timers: 0 });
   expect((await sample()).from).toBe(false);
   await page.keyboard.press("1");
@@ -1371,4 +1380,243 @@ test.describe("单源几何", () => {
       }
     }
   });
+});
+
+test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑、无建筑器械穿模且零旧随从重复体", async ({
+  page,
+}) => {
+  await page.route("**/town/webgl.ts*", async (route) => {
+    const res = await route.fetch();
+    const hook = "renderer.setScissorTest(false);";
+    const body = (await res.text()).replace(
+      hook,
+      hook +
+        `
+      if (!window.townNpcAudit?.busy) {
+        window.townNpcAudit = {
+          renderer,
+          background,
+          cam,
+          frame,
+          kit,
+          draw: (f) => panel(f, 0, f.view.w, 0, f.view.h),
+        };
+      }`,
+    );
+    await route.fulfill({ response: res, body });
+  });
+
+  await page.goto("/#/journey?free=1");
+  await page.waitForFunction(() => {
+    const audit = (window as unknown as { townNpcAudit?: { kit: Kit } }).townNpcAudit;
+    if (!audit) return false;
+    const dynGroup = audit.kit.solid.children.find((c) => c.type === "Group" && c.children.length >= 30);
+    return Boolean(dynGroup);
+  });
+
+  const expectedDynamicCount = NPC_STATIONS.filter((s) => !s.existingBody).length;
+  const report = await page.evaluate(
+    ({ halfFloat, scale, origin, sin, cos, units }) => {
+      type NpcAuditWindow = Window & {
+        townNpcAudit: {
+          busy?: boolean;
+          renderer: WebGLRenderer;
+          background: WebGLRenderTarget;
+          cam: OrthographicCamera;
+          frame: Frame;
+          kit: Kit & { cutPaper: Set<unknown> };
+          draw: (f: Frame) => void;
+        };
+      };
+      const probe = (window as unknown as NpcAuditWindow).townNpcAudit;
+      const { renderer, background, cam, frame, kit } = probe;
+      probe.busy = true;
+      renderer.shadowMap.autoUpdate = true;
+
+      // Park hero & patrol scholar away from all 8 Enclaves, and sample during active idle-recipe time (t=2.9s)
+      Object.assign(frame.state.residents[0]!, { x: 800, y: 1120, walking: false, path: [] });
+      Object.assign(frame.state.residents[1]!, { x: 820, y: 1120, walking: false, path: [] });
+      frame.state.time = 2.9;
+
+      const dynGroup = kit.solid.children.find((c) => c.type === "Group" && c.children.length >= 30)!;
+      const npcMeshes = dynGroup.children.filter((c) => "isMesh" in c) as Mesh[];
+      const seatMeshes = kit.solid.children.filter(
+        (c): c is Mesh => "isMesh" in c && Boolean((c as Mesh).geometry?.name?.startsWith("seat:")),
+      );
+      const shibaMesh =
+        kit.solid.children.find(
+          (c): c is Mesh => "isMesh" in c && (c as Mesh).geometry?.name === "npc:shiba_xiao_chai",
+        ) ?? null;
+
+      const w = 160;
+      const h = 224;
+      renderer.setSize(w, h, false);
+      background.setSize(w, h);
+      const isHalf = background.texture.type === halfFloat;
+      // IEEE 754 binary16 -> float32 -> sRGB 0..255
+      const halfToSrgb255 = (bits: number) => {
+        const e = (bits >> 10) & 0x1f;
+        const m = bits & 0x3ff;
+        const sign = bits & 0x8000 ? -1 : 1;
+        let lin = 0;
+        if (e === 0) lin = sign * 2 ** -14 * (m / 1024);
+        else if (e < 31) lin = sign * 2 ** (e - 15) * (1 + m / 1024);
+        if (lin <= 0) return 0;
+        const srgb = lin <= 0.0031308 ? 12.92 * lin : 1.055 * lin ** (1 / 2.4) - 0.055;
+        return Math.min(255, Math.max(0, Math.round(srgb * 255)));
+      };
+
+      const readMask = (mesh: Mesh, clearDepth: boolean) => {
+        renderer.setRenderTarget(background);
+        renderer.setClearColor(0, 0);
+        renderer.clear(true, clearDepth, false);
+        renderer.render(mesh, cam);
+        const buf = isHalf ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+        renderer.readRenderTargetPixels(background, 0, 0, w, h, buf);
+        return buf;
+      };
+
+      const targets: {
+        label: string;
+        mesh: Mesh;
+        baseline: number;
+        minFullPx: number;
+        minVisRatio: number;
+        minPorcelainLuma: number;
+        minBasaltLuma: number;
+      }[] = [
+        ...npcMeshes.map((mesh, idx) => ({
+          label: `npc#${idx}`,
+          mesh,
+          baseline: 28,
+          minFullPx: 3500,
+          minVisRatio: 0.93,
+          minPorcelainLuma: 48,
+          minBasaltLuma: 30,
+        })),
+        ...seatMeshes.map((mesh) => ({
+          label: mesh.geometry.name,
+          mesh,
+          baseline: 88,
+          minFullPx: 2200,
+          minVisRatio: 0.55,
+          minPorcelainLuma: 46,
+          minBasaltLuma: 28,
+        })),
+        ...(shibaMesh
+          ? [
+              {
+                label: "npc:shiba_xiao_chai",
+                mesh: shibaMesh,
+                baseline: 36,
+                minFullPx: 900,
+                minVisRatio: 0.55,
+                minPorcelainLuma: 48,
+                minBasaltLuma: 28,
+              },
+            ]
+          : []),
+      ];
+
+      const failures: string[] = [];
+      const rotationViolations: string[] = [];
+      let dayNightAlphaDiff = 0;
+
+      for (const target of targets) {
+        const { mesh, label, baseline } = target;
+        const wx = mesh.position.x;
+        const wy = mesh.position.y;
+        const wz = mesh.position.z;
+        const view: View = {
+          w,
+          h,
+          z: scale / units,
+          x: 3100 + wx * units - (w * 0.5 * units) / scale,
+          y: origin + (wz * sin - wy * cos - (h - baseline) / scale) * units,
+        };
+
+        let dayAlpha: Uint8Array | null = null;
+        for (const night of [false, true]) {
+          probe.draw({ ...frame, reduced: false, view, night, study: undefined });
+          if (Math.abs(mesh.rotation.z) > 1e-9) {
+            rotationViolations.push(`${label} rotZ=${mesh.rotation.z}`);
+          }
+          const accepted = readMask(mesh, false);
+          const unoccluded = readMask(mesh, true);
+          const alphaMask = new Uint8Array(w * h);
+
+          let fullPx = 0;
+          let visPx = 0;
+          let lumaSum = 0;
+          let pitchBlackPx = 0;
+
+          for (let i = 0; i < w * h; i++) {
+            const aFull = unoccluded[i * 4 + 3]!;
+            if (!aFull) continue;
+            alphaMask[i] = 1;
+            fullPx++;
+            const aVis = accepted[i * 4 + 3]!;
+            if (!aVis) continue;
+            visPx++;
+            const r = isHalf ? halfToSrgb255(accepted[i * 4]!) : accepted[i * 4]!;
+            const g = isHalf ? halfToSrgb255(accepted[i * 4 + 1]!) : accepted[i * 4 + 1]!;
+            const b = isHalf ? halfToSrgb255(accepted[i * 4 + 2]!) : accepted[i * 4 + 2]!;
+            const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            lumaSum += luma;
+            if (Math.max(r, g, b) < 16) pitchBlackPx++;
+          }
+
+          if (!dayAlpha) {
+            dayAlpha = alphaMask;
+          } else {
+            for (let i = 0; i < w * h; i++) {
+              if (dayAlpha[i] !== alphaMask[i]) dayNightAlphaDiff++;
+            }
+          }
+
+          const visRatio = fullPx > 0 ? visPx / fullPx : 0;
+          const meanLuma = visPx > 0 ? lumaSum / visPx : 0;
+          const deadRatio = visPx > 0 ? pitchBlackPx / visPx : 1;
+          const minMean = night ? target.minBasaltLuma : target.minPorcelainLuma;
+
+          if (
+            fullPx < target.minFullPx ||
+            visRatio < target.minVisRatio ||
+            meanLuma < minMean ||
+            deadRatio > 0.01
+          ) {
+            failures.push(
+              `${label}@(${wx.toFixed(2)},${wz.toFixed(2)}) ${night ? "basalt" : "porcelain"}: full=${fullPx} visRatio=${visRatio.toFixed(3)} meanLuma=${meanLuma.toFixed(1)} deadRatio=${deadRatio.toFixed(3)}`,
+            );
+          }
+        }
+      }
+
+      return {
+        cutPaperSize: kit.cutPaper.size,
+        dynamicMeshCount: npcMeshes.length,
+        seatMeshCount: seatMeshes.length,
+        hasShiba: Boolean(shibaMesh),
+        rotationViolations,
+        dayNightAlphaDiff,
+        failures,
+      };
+    },
+    {
+      halfFloat: HalfFloatType,
+      scale: 2560 / 16.65,
+      origin: point(0, 0).y,
+      sin,
+      cos,
+      units: UNIT,
+    },
+  );
+
+  expect(report.cutPaperSize).toBe(0);
+  expect(report.dynamicMeshCount).toBe(expectedDynamicCount);
+  expect(report.seatMeshCount).toBe(10);
+  expect(report.hasShiba).toBe(true);
+  expect(report.rotationViolations).toEqual([]);
+  expect(report.dayNightAlphaDiff).toBe(0);
+  expect(report.failures).toEqual([]);
 });

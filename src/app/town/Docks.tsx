@@ -13,10 +13,12 @@ import {
 import { useState } from "react";
 import { Link } from "react-router";
 import { signs, siteOf } from "../../content/town/catalogue";
-import { actAt, acts, atTime, chapterAt, contrast } from "../../content/town/course";
+import { actAt, actCenterpieceChapter, acts, atTime, chapterAt, contrast } from "../../content/town/course";
 import { actNames, courtName } from "../../content/town/courts";
 import { experiment, lessonNames, lessons } from "../../content/town/lessons";
+import { stationForChapter } from "../../content/town/npcCatalog";
 import { inspectReading } from "../../content/town/probes";
+import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import {
   isActUnlocked,
   isChapterCompleted,
@@ -70,7 +72,7 @@ function Contents({ tour, s }: Guided) {
                 onClick={() => setExpanded(expanded === a.act ? 0 : a.act)}
               >
                 <span>0{a.act}</span>
-                {actNames[a.act - 1]}
+                {ACT_ENCLAVES[a.act - 1]?.name ?? actNames[a.act - 1]}
                 <small>{actLocked ? "☁️🔒 待解锁" : a.shortName}</small>
                 {actLocked ? <Lock size={13} /> : s.seen.includes(a.act) && <Check size={14} />}
                 <ChevronRight size={16} />
@@ -96,7 +98,11 @@ function Contents({ tour, s }: Guided) {
                             tour.onLockedBoundary?.(a.act);
                             return;
                           }
-                          tour.visit(stop.num);
+                          if (stop.num === actCenterpieceChapter(a.act)) {
+                            tour.playAct(a.act, { play: false });
+                          } else {
+                            tour.openNpc(stationForChapter(stop.num).id, stop.num);
+                          }
                         }}
                       >
                         <span>{String(stop.num).padStart(2, "0")}</span>

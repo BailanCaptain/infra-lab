@@ -1,15 +1,20 @@
 import { type ActId, districtAt, type HeroTelemetry } from "../../sim/town/districts";
-import { plots, roads, shore } from "../../sim/town/park";
+import { ACT_ENCLAVES, ENCLAVE_BRIDGES } from "../../sim/town/enclaves";
+import { bank, plots, roads, shore } from "../../sim/town/park";
+import { GUILD_PAVILIONS } from "../../sim/town/pavilions";
 import { WAYPOINTS } from "../../sim/town/waypoints";
 import { quays } from "../../sim/town/wharf";
 import {
   at,
   COLS,
+  cos,
   east,
+  height,
   index,
   type Point,
   point,
   ROWS,
+  sin,
   south,
   UNIT,
   WORLD_H,
@@ -78,6 +83,11 @@ function worldToBake(x: number, z: number): [number, number] {
   return [(x + WORLD_M_W * 0.5) * BAKE_PX_PER_M, (z + WORLD_M_H * 0.5) * BAKE_PX_PER_M];
 }
 
+export function invalidateMinimapCache(): void {
+  proceduralDay = null;
+  proceduralNight = null;
+}
+
 export function bakeMinimapTerrain(world: World | null | undefined, night: boolean): HTMLCanvasElement {
   if (world) {
     const slot = bakedCache.get(world) ?? {};
@@ -112,6 +122,8 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
       const x = px / BAKE_PX_PER_M - WORLD_M_W * 0.5;
       if (z >= shore(x)) {
         g.fillStyle = night ? "#112b3c" : "#276f81";
+      } else if (!world && bank(x, z) < 0) {
+        g.fillStyle = night ? "#195368" : "#2e968e";
       } else {
         g.fillStyle = palette[districtAt(x, z)];
       }
@@ -119,7 +131,7 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
     }
   }
 
-  // Exact water and bridge grid from World when mounted.
+  // Exact water and bridge grid from World when mounted, or Enclave bridges fallback.
   if (world) {
     for (let row = 0; row < ROWS; row += 2) {
       for (let col = 0; col < COLS; col += 2) {
@@ -131,6 +143,30 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
         g.fillRect(Math.floor(bx), Math.floor(by), 2, 2);
       }
     }
+  } else {
+    g.fillStyle = night ? "#8c6a46" : "#d6a86e";
+    for (const br of ENCLAVE_BRIDGES) {
+      const [bx, by] = worldToBake(br.x - br.span * 0.5, br.z - 1.1);
+      g.fillRect(
+        Math.round(bx),
+        Math.round(by),
+        Math.max(4, Math.round(br.span * BAKE_PX_PER_M)),
+        Math.max(3, Math.round(2.2 * BAKE_PX_PER_M)),
+      );
+    }
+  }
+
+  // 8 Single-Glance `3 · 2 · 3` Act Enclave courtyards.
+  for (const enc of ACT_ENCLAVES) {
+    const [x0, z0, x1, z1] = enc.plazaBounds;
+    const [ex, ey] = worldToBake(x0, z0);
+    const ew = Math.max(6, Math.round((x1 - x0) * BAKE_PX_PER_M));
+    const eh = Math.max(6, Math.round((z1 - z0) * BAKE_PX_PER_M));
+    g.fillStyle = night ? "rgba(46, 56, 70, 0.72)" : "rgba(227, 213, 180, 0.72)";
+    g.fillRect(Math.round(ex), Math.round(ey), ew, eh);
+    g.strokeStyle = night ? "#667892" : "#b89f6d";
+    g.lineWidth = 1;
+    g.strokeRect(Math.round(ex) + 0.5, Math.round(ey) + 0.5, ew - 1, eh - 1);
   }
 
   // Sand trails & main footpaths.
@@ -148,22 +184,26 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
     g.stroke();
   }
 
-  // Central West Bank decks and southern harbor quays.
+  // Sequential 01 -> 08 dotted S-Ribbon guide across Enclaves & Bridges.
+  g.save();
+  g.setLineDash([3, 3]);
+  g.strokeStyle = night ? "rgba(255, 207, 112, 0.58)" : "rgba(192, 86, 36, 0.52)";
+  g.lineWidth = 1.6;
+  g.beginPath();
+  ACT_ENCLAVES.forEach((enc, idx) => {
+    const [ex, ey] = worldToBake(enc.center[0], enc.center[1]);
+    if (idx === 0) g.moveTo(ex, ey);
+    else g.lineTo(ex, ey);
+    if (enc.bridgeToNext) {
+      const [bx, by] = worldToBake(enc.bridgeToNext.x, enc.bridgeToNext.z);
+      g.lineTo(bx, by);
+    }
+  });
+  g.stroke();
+  g.restore();
+
+  // Southern harbor quays & ferry landings.
   g.fillStyle = night ? "#5b4835" : "#c69760";
-  const [dx0, dz0] = worldToBake(0, -2.5);
-  g.fillRect(
-    Math.round(dx0),
-    Math.round(dz0),
-    Math.round(8.5 * BAKE_PX_PER_M),
-    Math.round(8.5 * BAKE_PX_PER_M),
-  );
-  const [cx0, cz0] = worldToBake(-9.1, 4.1);
-  g.fillRect(
-    Math.round(cx0),
-    Math.round(cz0),
-    Math.round(7.2 * BAKE_PX_PER_M),
-    Math.round(5.2 * BAKE_PX_PER_M),
-  );
   for (const [a, b, c, d] of quays) {
     const [qx, qy] = worldToBake(a, b);
     g.fillRect(
@@ -171,6 +211,18 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
       Math.round(qy),
       Math.max(2, Math.round((c - a) * BAKE_PX_PER_M)),
       Math.max(2, Math.round((d - b) * BAKE_PX_PER_M)),
+    );
+  }
+
+  // 8 Guild Bookhouse footprints.
+  g.fillStyle = night ? "#9e6b3b" : "#c96a3b";
+  for (const pav of GUILD_PAVILIONS) {
+    const [gx, gy] = worldToBake(pav.x - pav.width * 0.5, pav.z - pav.depth * 0.5);
+    g.fillRect(
+      Math.round(gx),
+      Math.round(gy),
+      Math.max(3, Math.round(pav.width * BAKE_PX_PER_M)),
+      Math.max(3, Math.round(pav.depth * BAKE_PX_PER_M)),
     );
   }
 
@@ -186,6 +238,76 @@ function renderBaseCanvas(world: World | null, night: boolean): HTMLCanvasElemen
     );
   }
   return canvas;
+}
+
+function projectedYToGroundZ(x: number, targetProjZ: number): number {
+  const f = (z: number) => z * sin - height(x, z) * cos - targetProjZ;
+  const zMin = -48;
+  const zMax = 48;
+  const steps = 48;
+  const dz = (zMax - zMin) / steps;
+  const approxZ = targetProjZ / sin;
+  let bestLo = zMin;
+  let bestHi = zMax;
+  let bestDist = Infinity;
+  let prevZ = zMin;
+  let prevF = f(prevZ);
+  for (let i = 1; i <= steps; i++) {
+    const curZ = zMin + i * dz;
+    const curF = f(curZ);
+    if ((prevF <= 0 && curF >= 0) || (prevF >= 0 && curF <= 0)) {
+      const midDist = Math.abs(0.5 * (prevZ + curZ) - approxZ);
+      if (midDist < bestDist) {
+        bestDist = midDist;
+        bestLo = prevZ;
+        bestHi = curZ;
+      }
+    }
+    prevZ = curZ;
+    prevF = curF;
+  }
+  if (!Number.isFinite(bestDist)) {
+    return Math.max(zMin, Math.min(zMax, approxZ));
+  }
+  let lo = bestLo;
+  let hi = bestHi;
+  let fLo = f(lo);
+  for (let i = 0; i < 20; i++) {
+    const mid = 0.5 * (lo + hi);
+    const fMid = f(mid);
+    if (Math.abs(fMid) < 1e-5) return mid;
+    if ((fLo <= 0 && fMid <= 0) || (fLo >= 0 && fMid >= 0)) {
+      lo = mid;
+      fLo = fMid;
+    } else {
+      hi = mid;
+    }
+  }
+  return 0.5 * (lo + hi);
+}
+
+/**
+ * Invert the 53° orthographic screen-plane camera `View` (`projZ = z * sin - height(x, z) * cos`)
+ * back into true ground-plane metres `(centerX, centerZ, spanXMetres, spanZMetres)` for top-down radar drawing.
+ */
+export function resolveMinimapViewportGroundBox(view: View): {
+  centerX: number;
+  centerZ: number;
+  spanXMetres: number;
+  spanZMetres: number;
+} {
+  const safeZ = Math.max(1e-6, view.z);
+  const centerX = east({ x: view.x + view.w / (2 * safeZ), y: view.y });
+  const projTop = south({ x: view.x, y: view.y });
+  const projBot = south({ x: view.x, y: view.y + view.h / safeZ });
+  const zTop = projectedYToGroundZ(centerX, projTop);
+  const zBot = projectedYToGroundZ(centerX, projBot);
+  return {
+    centerX,
+    centerZ: 0.5 * (zTop + zBot),
+    spanXMetres: view.w / (safeZ * UNIT),
+    spanZMetres: Math.max(0.5, zBot - zTop),
+  };
 }
 
 export function radarPixelToWorld(
@@ -255,14 +377,13 @@ export function createMinimapRadar(canvas: HTMLCanvasElement, world?: World | nu
       h,
     );
 
-    // Subtle camera frame when user pans away from hero.
+    // Subtle camera frame when user pans away from hero (inverted from 53° projected space to ground z).
     if (view && view.z > 0) {
-      const viewCenterX = east({ x: view.x + view.w / (2 * view.z), y: view.y + view.h / (2 * view.z) });
-      const viewCenterZ = south({ x: view.x + view.w / (2 * view.z), y: view.y + view.h / (2 * view.z) });
-      if (Math.hypot(viewCenterX - telemetry.x, viewCenterZ - telemetry.z) > 1.8) {
-        const spanW = (view.w / (view.z * UNIT) / RADAR_SPAN_X_M) * w;
-        const spanH = (view.h / (view.z * UNIT) / RADAR_SPAN_Z_M) * h;
-        const [fx, fy] = worldToRadar(viewCenterX, viewCenterZ, telemetry.x, telemetry.z, w, h);
+      const groundBox = resolveMinimapViewportGroundBox(view);
+      if (Math.hypot(groundBox.centerX - telemetry.x, groundBox.centerZ - telemetry.z) > 1.8) {
+        const spanW = (groundBox.spanXMetres / RADAR_SPAN_X_M) * w;
+        const spanH = (groundBox.spanZMetres / RADAR_SPAN_Z_M) * h;
+        const [fx, fy] = worldToRadar(groundBox.centerX, groundBox.centerZ, telemetry.x, telemetry.z, w, h);
         g.strokeStyle = night ? "#e6e8ec66" : "#11131555";
         g.lineWidth = 1;
         g.strokeRect(
@@ -304,6 +425,9 @@ export function createMinimapRadar(canvas: HTMLCanvasElement, world?: World | nu
         g.fillRect(px - 1, py - 1, 3, 3);
       } else if (poi.kind === "game") {
         g.fillStyle = "#c07a10";
+        g.fillRect(px - 2, py - 2, 5, 5);
+      } else if (poi.kind === "guild") {
+        g.fillStyle = night ? "#f5c26b" : "#b85c24";
         g.fillRect(px - 2, py - 2, 5, 5);
       } else {
         g.fillStyle = poi.active ? "#e04f26" : poi.visited ? "#0b877d" : night ? "#cbd3df" : "#fcfbf9";

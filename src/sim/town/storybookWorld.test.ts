@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { preparePatrol } from "./community";
 import { districtAt } from "./districts";
+import { enclaveForAct } from "./enclaves";
 import {
   creekStones,
   groveTrees,
@@ -39,17 +40,22 @@ import {
 import { FERRY_ROUTES, sampleFerrySpline, WAYPOINTS } from "./waypoints";
 import { dinghies, quays } from "./wharf";
 import {
+  bridgeFootprint,
+  cos,
   crossings,
   deck,
   east,
   grove,
   headwater,
   makeWorld,
+  meadowHeight,
   parkLandings,
   point,
   rimStones,
+  sin,
   south,
   spawn,
+  supportHeight,
   TILE,
   walkable,
   wet,
@@ -181,14 +187,33 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
       ...groveTrees.map(([x, z]) => ({ x, z })),
       ...grove.trunks.map((t) => ({ x: t.x, z: t.z })),
     ];
-    expect(VALLEY_VEGETABLE_GARDENS.length).toBeGreaterThanOrEqual(5);
-    expect(VALLEY_VEGETABLE_GARDENS.length).toBeLessThanOrEqual(6);
+    expect(VALLEY_VEGETABLE_GARDENS).toHaveLength(8);
+    expect(new Set(VALLEY_VEGETABLE_GARDENS.map((g) => g.act)).size).toBe(8);
     for (const g of VALLEY_VEGETABLE_GARDENS) {
       expect(g.yaw, `${g.id} aligned yaw=0 (P2-05)`).toBe(0);
       expect(districtAt(g.x, g.z), g.id).toBe(g.act);
       expect(wet(g.x, g.z), `${g.id} dry`).toBe(false);
       expect(pathDistance(g.x, g.z), `${g.id} path clear`).toBeGreaterThan(1.8);
       expect(nearPlot(g.x, g.z, 1.2), `${g.id} plot clear`).toBe(false);
+      const env = auditEnvelopeClearance({
+        id: g.id,
+        x: g.x,
+        z: g.z,
+        w: g.w,
+        d: g.d,
+        projectedH: 0.9,
+      });
+      expect(env.violations, `${g.id} envelope`).toEqual([]);
+      expect(
+        Math.abs(g.x - enclaveForAct(g.act).center[0]),
+        `${g.id} within standard stroll viewport |dx|<=10.5m`,
+      ).toBeLessThanOrEqual(10.5);
+      const e = enclaveForAct(g.act);
+      const gProjDy =
+        g.z * sin - meadowHeight(g.x, g.z) * cos - (e.center[1] * sin - (e.elevation + 0.72) * cos);
+      expect(Math.abs(gProjDy), `${g.id} within 1920x1080 stroll projected |dy|<=6.6m`).toBeLessThanOrEqual(
+        6.6,
+      );
       for (const pav of GUILD_PAVILIONS) {
         expect(Math.hypot(g.x - pav.x, g.z - pav.z), `${g.id} vs ${pav.id}`).toBeGreaterThan(3.0);
       }
@@ -231,6 +256,18 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
     };
     expect(VALLEY_ANGLER_SPOTS).toHaveLength(6);
     for (const a of VALLEY_ANGLER_SPOTS) {
+      expect(
+        Math.abs(a.bankX - enclaveForAct(a.act).center[0]),
+        `${a.id} within standard stroll viewport |dx|<=10.5m`,
+      ).toBeLessThanOrEqual(10.5);
+      const ae = enclaveForAct(a.act);
+      const aProjDy =
+        a.bankZ * sin -
+        meadowHeight(a.bankX, a.bankZ) * cos -
+        (ae.center[1] * sin - (ae.elevation + 0.72) * cos);
+      expect(Math.abs(aProjDy), `${a.id} within 1920x1080 stroll projected |dy|<=6.6m`).toBeLessThanOrEqual(
+        6.6,
+      );
       expect(wet(a.bankX, a.bankZ), `${a.id} bank dry`).toBe(false);
       expect(distToWet(a.bankX, a.bankZ), `${a.id} bank >= 0.55m inland`).toBeGreaterThanOrEqual(0.55);
       expect(Math.abs(a.waterX - a.bankX), `${a.id} horizontal rod reach`).toBeGreaterThanOrEqual(1.45);
@@ -271,12 +308,32 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
     expect(VALLEY_FISH_SCHOOLS.length).toBeGreaterThanOrEqual(14);
     expect(VALLEY_FISH_SCHOOLS.length).toBeLessThanOrEqual(16);
     for (const f of VALLEY_FISH_SCHOOLS) {
+      const fe = enclaveForAct(f.act);
+      expect(
+        Math.abs(f.x - fe.center[0]),
+        `${f.id} within standard stroll viewport |dx|<=10.5m`,
+      ).toBeLessThanOrEqual(10.5);
+      const fProjDy =
+        f.z * sin - supportHeight(f.x, f.z) * cos - (fe.center[1] * sin - (fe.elevation + 0.72) * cos);
+      expect(Math.abs(fProjDy), `${f.id} within 1920x1080 stroll projected |dy|<=6.6m`).toBeLessThanOrEqual(
+        6.6,
+      );
       expect(wet(f.x, f.z), `${f.id} center wet`).toBe(true);
+      expect(bridgeFootprint(f.x, f.z), `${f.id} center clear of bridge deck`).toBe(false);
+      expect(
+        minCrossingGap(f.x, f.z),
+        `${f.id} center >= 2.2m from all bridge rectangle edges`,
+      ).toBeGreaterThanOrEqual(2.2);
       for (let i = 0; i < 16; i++) {
         const ang = (i / 16) * Math.PI * 2;
         const fx = f.x + Math.cos(ang) * f.rx;
         const fz = f.z + Math.sin(ang) * f.rz;
         expect(wet(fx, fz), `${f.id} pt#${i} wet`).toBe(true);
+        expect(bridgeFootprint(fx, fz), `${f.id} pt#${i} clear of bridge deck`).toBe(false);
+        expect(
+          minCrossingGap(fx, fz),
+          `${f.id} pt#${i} >= 2.2m from all bridge rectangle edges`,
+        ).toBeGreaterThanOrEqual(2.2);
         if (!inner(fx, fz)) {
           expect(bank(fx, fz), `${f.id} pt#${i} deep channel`).toBeLessThanOrEqual(-0.36);
         }
@@ -287,6 +344,16 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
     expect(VALLEY_WATERFOWL.length).toBeGreaterThanOrEqual(6);
     expect(VALLEY_WATERFOWL.length).toBeLessThanOrEqual(8);
     for (const d of VALLEY_WATERFOWL) {
+      const de = enclaveForAct(d.act);
+      expect(
+        Math.abs(d.x - de.center[0]),
+        `${d.id} within standard stroll viewport |dx|<=10.5m`,
+      ).toBeLessThanOrEqual(10.5);
+      const dProjDy =
+        d.z * sin - supportHeight(d.x, d.z) * cos - (de.center[1] * sin - (de.elevation + 0.72) * cos);
+      expect(Math.abs(dProjDy), `${d.id} within 1920x1080 stroll projected |dy|<=6.6m`).toBeLessThanOrEqual(
+        6.6,
+      );
       for (const [ox, oz] of [
         [0, 0],
         [d.rx, 0],
@@ -390,7 +457,7 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
     }
 
     expect(STORYBOOK_LANDMARKS.filter((l) => l.hasChimneySmoke).length).toBeGreaterThanOrEqual(3);
-    expect(STORYBOOK_BUTTERFLIES.length).toBeGreaterThanOrEqual(8);
+    expect(STORYBOOK_BUTTERFLIES.length).toBeGreaterThanOrEqual(18);
     expect(STORYBOOK_COVE_LILIES.length).toBeGreaterThanOrEqual(6);
   });
 });

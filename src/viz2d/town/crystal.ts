@@ -1,5 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { blockAt, pageRefs } from "../../sim/town/demonstration";
+import { sockets } from "../../sim/town/world";
 import type { Kit } from "./scene";
 
 const hues = {
@@ -60,6 +62,16 @@ export function crystalMaker(k: Kit) {
     core.onBeforeCompile(s, renderer);
     s.fragmentShader = `#define EXPOSED\n${s.fragmentShader}`;
   };
+  // Depth-free (`k.effects` -> `k.air`, `depthWrite: false`) dual gold shared-prefix rings:
+  // hidden at rest (0.0px Porcelain/Basalt FBO depth impact) and blooming whenever `pageRefs(study, id) >= 2`.
+  const sharedRingMat = new T.MeshBasicMaterial({
+    color: 0xffdf72,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+    depthTest: true,
+  });
+  k.effects.add(sharedRingMat);
   return (x: number, y: number, z: number, tone: keyof typeof hues, size: number, parent?: T.Object3D) => {
     const p = k.pivot(x, y, z, parent);
     p.rotation.y = 0.691;
@@ -69,6 +81,28 @@ export function crystalMaker(k: Kit) {
     const shape = submerged ? k.blocks : cut;
     k.add(shape, submerged ? core : exposed, inside, 0, 0, 0, 0.919, 0.919, 0.919, 0, 0, 0, p);
     k.add(shape, shell, outside, 0, 0, 0, 1, 1, 1, 0, 0, 0, p);
+
+    if (!parent && submerged) {
+      const socketIdx = sockets.findIndex((s) => Math.abs(s.x - x) < 0.02 && Math.abs(s.z - z) < 0.02);
+      if (socketIdx >= 0) {
+        const blockId = blockAt[socketIdx]!;
+        const dualHalo = k.pivot(x, y + 0.25, z);
+        dualHalo.scale.setScalar(0.0001);
+        k.add(k.ring, sharedRingMat, 0xffd257, 0, 0, 0, 0.62, 0.62, 0.85, -Math.PI / 2, 0, 0, dualHalo);
+        k.add(k.ring, sharedRingMat, 0xfff1a8, 0, 0.055, 0, 0.78, 0.78, 0.75, -Math.PI / 2, 0, 0, dualHalo);
+        k.motion.push(({ state, study, reduced }) => {
+          const refs = study?.act === 5 ? pageRefs(study, blockId) : 1;
+          if (refs >= 2) {
+            const pulse = reduced ? 1 : 1 + 0.055 * Math.sin(state.time * 4.2 + socketIdx);
+            dualHalo.position.set(x, p.position.y + 0.24, z);
+            dualHalo.rotation.y = reduced ? 0 : state.time * 1.35;
+            dualHalo.scale.setScalar(pulse);
+          } else {
+            dualHalo.scale.setScalar(0.0001);
+          }
+        });
+      }
+    }
     return p;
   };
 }

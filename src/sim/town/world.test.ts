@@ -400,7 +400,7 @@ describe("西岸步道", () => {
     expect(south(p)).toBeGreaterThan(3.14);
     const a = walker(spawn);
     a.path = route(w, a, visits[1]!);
-    for (let i = 0; i < 300 && a.path.length; i++) {
+    for (let i = 0; i < 2200 && a.path.length; i++) {
       move(w, a, 0.02);
       expect(walkable(w, ...cell(a))).toBe(true);
     }

@@ -1,12 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
 import { mainSite } from "../../content/town/catalogue";
-import { acts } from "../../content/town/course";
+import {
+  ACT_CENTERPIECE_CHAPTERS,
+  actCenterpieceChapter,
+  actDurationSec,
+  acts,
+} from "../../content/town/course";
+import { stationForChapter } from "../../content/town/npcCatalog";
 import { shotSeconds } from "../../sim/town/demonstration";
+import type { ActId } from "../../sim/town/districts";
 import { INITIAL_PROGRESSION } from "../../sim/town/progression";
-import { progressKey, restore } from "./progress";
-import { duration, isPlaying, Tour } from "./tour";
+import type { TownStage } from "../../viz2d/town/stage";
+import { progressKey, remember, restore } from "./progress";
+import { duration, hasFilm, isPlaying, Tour } from "./tour";
 
-describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
+function attachStageSpy(tour: Tour) {
+  const select = vi.fn();
+  const frameEnclave = vi.fn();
+  const invalidate = vi.fn();
+  const pause = vi.fn();
+  const setProgression = vi.fn();
+  const bookmark = vi.fn(() => vi.fn());
+  tour.stage = {
+    select,
+    frameEnclave,
+    invalidate,
+    pause,
+    setProgression,
+    bookmark,
+  } as unknown as TownStage;
+  return { select, frameEnclave, invalidate, pause, setProgression };
+}
+
+describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG 互动状态机", () => {
   it("新访客默认出生在 #01，循序点亮章节并支持老手自由探索开关", () => {
     const tour = new Tour();
     expect(tour.get().chapter).toBe(1);
@@ -19,13 +45,11 @@ describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
     const onUnlock = vi.fn();
     tour.onChapterUnlocked = onUnlock;
 
-    // Cannot skip ahead before unlocking #01
     tour.markChapterCompleted(3);
     expect(tour.get().progression.unlockedChapter).toBe(1);
     expect(onUnlock).not.toHaveBeenCalled();
 
-    // Inspecting/pinning a journal card (fly/probe) or locating without playback (visit(1, false))
-    // must NOT auto-complete #01 (P1-11)
+    // Inspecting/pinning or locating without playback must NOT auto-complete #01
     tour.fly(mainSite(1));
     tour.probe(mainSite(1).probe, true);
     tour.visit(1, false);
@@ -39,30 +63,28 @@ describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
     expect(tour.get().progression.completedChapters).toEqual([1]);
     expect(onUnlock).toHaveBeenCalledWith(1, 2);
 
-    // Repeating #01 is idempotent and does not re-fire toast
     tour.markChapterCompleted(1);
     expect(onUnlock).toHaveBeenCalledTimes(1);
 
-    // Toggle Free-Roam on & off preserves earned progress
     tour.toggleFreeRoam();
     expect(tour.get().progression.freeRoam).toBe(true);
     tour.toggleFreeRoam();
     expect(tour.get().progression.freeRoam).toBe(false);
     expect(tour.get().progression.unlockedChapter).toBe(2);
 
-    // Deep link unlocks freeRoam without losing completedChapters
     tour.unlockForDeepLink(18);
     expect(tour.get().progression.freeRoam).toBe(true);
     expect(tour.get().progression.unlockedChapter).toBe(18);
 
-    // resetProgression cleanly returns to #01 Headwaters in sequential mode
-    tour.visit(18, true);
+    tour.playAct(5);
     tour.resetProgression();
     expect(tour.get().chapter).toBe(1);
     expect(tour.get().mode).toBe("walk");
     expect(tour.get().main).toEqual({ time: 0, playing: false });
     expect(tour.get().panel).toBeNull();
     expect(tour.get().pin).toBeNull();
+    expect(tour.get().activeNpcId).toBeNull();
+    expect(tour.get().rpg).toBeNull();
     expect(tour.get().progression).toEqual(INITIAL_PROGRESSION);
   });
 
@@ -93,44 +115,188 @@ describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
     }
   });
 
-  it("逐步直达 31 个镜头，按幕首步骤选院，无效步回到本幕开头", () => {
+  it("单幕唯一主动画锁定整座聚落全貌（frameEnclave）：默认 3D 舞台（hasFilm=false），播放与拖动全程零切镜", () => {
     const tour = new Tour();
+    const { select, frameEnclave } = attachStageSpy(tour);
+
+    // Sequential mode blocks locked Acts (Act 3) and fires onLockedBoundary
+    const onLocked = vi.fn();
+    tour.onLockedBoundary = onLocked;
+    tour.playAct(3, { play: true });
+    expect(onLocked).toHaveBeenCalledWith(3);
+    expect(tour.get().mode).toBe("walk");
+    expect(frameEnclave).not.toHaveBeenCalled();
+
+    // Free-roam allows traversing all 8 Acts, framing each Enclave plaza once with 4-edge bounds
+    tour.setFreeRoam(true);
     for (const a of acts) {
-      for (const [phase, step] of a.steps.entries()) {
-        tour.visitStep(a.act, phase);
-        expect(tour.read()[0]).toMatchObject({ act: a.act, phase, chapter: step.chapters[0], progress: 0 });
-        expect(isPlaying(tour.get())).toBe(false);
+      const actId = a.act as ActId;
+      select.mockClear();
+      frameEnclave.mockClear();
+      tour.playAct(actId, { play: true });
+      // Initial entry frames the Act's full Enclave plaza ONCE (with 4-edge plazaBounds)
+      expect(frameEnclave).toHaveBeenCalledTimes(1);
+      expect(frameEnclave.mock.calls[0]?.[0]?.bounds).toHaveLength(4);
+      expect(select).not.toHaveBeenCalled();
+      expect(hasFilm(tour.get())).toBe(false);
+
+      frameEnclave.mockClear();
+      const total = actDurationSec(actId);
+      let prevU = -1;
+      for (let t = 0; t < total; t += 0.25) {
+        tour.advance(0.25);
+        const study = tour.read()[0]!;
+        expect(study.act).toBe(actId);
+        expect(study.chapter).toBe(ACT_CENTERPIECE_CHAPTERS[actId]);
+        expect(study.actProgress).toBeGreaterThanOrEqual(prevU);
+        prevU = study.actProgress ?? 0;
       }
-      for (const phase of [-1, 1.5, Number.NaN, a.steps.length]) {
-        tour.visitStep(a.act, phase);
-        expect(tour.get().chapter).toBe(a.steps[0]!.chapters[0]);
-        expect(tour.get().main.time).toBe(0);
-      }
+      // Scrubbing & seeking inside the Act MUST NOT trigger any camera cut!
+      tour.seek(total * 0.5);
+      tour.seek(total * 0.15);
+      expect(frameEnclave).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+
+      // [2D 原理画卷] toggle switches hasFilm cleanly without camera cuts
+      tour.toggleFilm();
+      expect(hasFilm(tour.get())).toBe(true);
+      tour.toggleFilm();
+      expect(hasFilm(tour.get())).toBe(false);
+      expect(frameEnclave).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
     }
   });
 
-  it("连播模式贯通八幕 31 步推演，跨幕保留剩余时间，放完停在末帧", () => {
+  it("连播模式在循序主线下遇到未解锁幕自动驻留提示，自由探索下贯通八幕仅移镜 8 次", () => {
+    const seqTour = new Tour();
+    const onLocked = vi.fn();
+    seqTour.onLockedBoundary = onLocked;
+    attachStageSpy(seqTour);
+    seqTour.start(true);
+    seqTour.advance(actDurationSec(1) + 0.1);
+    expect(onLocked).toHaveBeenCalledWith(2);
+    expect(seqTour.get().chapter).toBe(actCenterpieceChapter(1));
+    expect(isPlaying(seqTour.get())).toBe(false);
+
     const tour = new Tour();
+    const { select, frameEnclave } = attachStageSpy(tour);
+    tour.setFreeRoam(true);
     tour.start(true);
-    const shown: string[] = [];
+    expect(frameEnclave).toHaveBeenCalledTimes(1);
+    expect(select).not.toHaveBeenCalled();
+
+    const shownActs: number[] = [];
     let elapsed = 0;
     while (elapsed < 165 && isPlaying(tour.get())) {
-      const { act, phase } = tour.read()[0]!;
-      const key = `${act}.${phase}`;
-      if (key !== shown.at(-1)) shown.push(key);
+      const { act, chapter } = tour.read()[0]!;
+      expect(chapter).toBe(actCenterpieceChapter(act));
+      if (act !== shownActs.at(-1)) shownActs.push(act);
       tour.advance(0.087);
       elapsed += 0.087;
     }
-    expect(shown).toEqual(acts.flatMap((a) => a.steps.map((_, i) => `${a.act}.${i}`)));
+    expect(shownActs).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    // 1 initial camera framing for Act 1 + 7 cross-Act transitions = 8 total enclave framings across 161.2s!
+    expect(frameEnclave).toHaveBeenCalledTimes(8);
+    expect(select).not.toHaveBeenCalled();
     expect(elapsed).toBeGreaterThanOrEqual(31 * shotSeconds);
     expect(elapsed).toBeLessThan(31 * shotSeconds + 0.087);
     expect(tour.get().seen).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(tour.get().main).toEqual({ time: 4 * shotSeconds, playing: false });
+    expect(tour.get().main).toEqual({ time: actDurationSec(8), playing: false });
     expect(tour.advance(0.05)).toBe(false);
   });
 
-  it("单幕、推演、对照、专题、钉住与详解各自保留停点", () => {
+  it("像素 RPG 匠人互动全程零切镜、零侧栏弹开，悟透后自动点亮对应章节", () => {
     const tour = new Tour();
+    const { select } = attachStageSpy(tour);
+
+    tour.openNpc("npc-a1-courier");
+    expect(tour.get().activeNpcId).toBe("npc-a1-courier");
+    expect(tour.get().mode).toBe("walk");
+    expect(tour.get().panel).toBeNull();
+    expect(hasFilm(tour.get())).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+
+    // Selecting wrong option gives diegetic alarm reaction without completing #01
+    expect(tour.npcReaction("npc-a1-courier")).toBe("active");
+    const miss = tour.stepRpg({ type: "select", index: 0 });
+    expect(miss?.solved).toBe(false);
+    expect(tour.npcReaction("npc-a1-courier")).toBe("alarm");
+    expect(tour.get().progression.completedChapters).toEqual([]);
+
+    // Selecting right option solves station, celebrates in 3D, & unlocks #02 with 0 camera cuts
+    const hit = tour.stepRpg({ type: "select", index: 1 });
+    expect(hit?.solved).toBe(true);
+    expect(tour.npcReaction("npc-a1-courier")).toBe("celebrate");
+    expect(tour.get().progression.completedChapters).toEqual([1]);
+    expect(tour.get().progression.unlockedChapter).toBe(2);
+    expect(select).not.toHaveBeenCalled();
+
+    // Escape closes RPG card in place without touching camera
+    tour.escape();
+    expect(tour.get().activeNpcId).toBeNull();
+    expect(tour.get().rpg).toBeNull();
+    expect(tour.activeNpcId()).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+
+    // Multi-chapter NPC preserves requested chapter & drives live 3D npcReaction states
+    const act2MultiNpc = stationForChapter(5);
+    expect(act2MultiNpc.spineChapters.length).toBeGreaterThan(1);
+    tour.unlockForDeepLink(6);
+    tour.openNpc(act2MultiNpc.id, 5);
+    expect(tour.get().chapter).toBe(5);
+    expect(tour.activeNpcId()).toBe(act2MultiNpc.id);
+    expect(tour.npcReaction(act2MultiNpc.id)).toBe("active");
+    tour.stepRpg({ type: "select", index: 1 });
+    expect(tour.npcReaction(act2MultiNpc.id)).toBe("celebrate");
+    tour.closeNpc();
+  });
+
+  it("专题模式清除继承的 film=true，Escape 不卡死，且深链解锁不污染存档中的循序模式", () => {
+    const store = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+      },
+    });
+    try {
+      const tour = new Tour();
+      const disposeRemember = remember(tour);
+      tour.unlockForDeepLink(18);
+      expect(tour.get().progression.freeRoam).toBe(true);
+      // Saved localStorage keeps the user's original freeRoam=false sequential progression
+      tour.playAct(5, { play: true, film: true });
+      const saved = JSON.parse(store.get(progressKey) ?? "{}");
+      expect(saved.progression?.freeRoam).toBe(false);
+
+      // Navigating from ?film=1 into lesson mode clears film=false so Escape cleanly exits lesson
+      tour.openLesson("network");
+      expect(tour.get().film).toBe(false);
+      tour.close(); // closes experiment drawer
+      tour.escape(); // must resume main mode instead of getting trapped on film
+      expect(tour.get().mode).toBe("main");
+
+      // Completing a legitimately unlocked chapter (#01) during deep-link session preserves it on exitDeepLinkScope
+      tour.markChapterCompleted(1);
+      tour.exitDeepLinkScope();
+      expect(tour.get().persistedProgression).toBeNull();
+      expect(tour.get().progression.freeRoam).toBe(false);
+      expect(tour.get().progression.unlockedChapter).toBe(2);
+      expect(tour.get().progression.completedChapters).toEqual([1]);
+      disposeRemember();
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: prevStorage,
+      });
+    }
+  });
+
+  it("单幕、对照、专题、钉住与详解各自保留停点", () => {
+    const tour = new Tour();
+    tour.setFreeRoam(true);
     tour.playAct(3);
     const end = duration(tour.get());
     const finish = () => {
@@ -157,6 +323,7 @@ describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
     expect(tour.get().pin?.chapter).toBe(11);
     tour.close();
     tour.openLesson("hardware");
+    expect(hasFilm(tour.get())).toBe(true);
     tour.toggle();
     finish();
     tour.resume();

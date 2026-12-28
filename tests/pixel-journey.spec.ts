@@ -1,8 +1,19 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { acts, chapterStep, chapters, contrast, trialsAt } from "../src/content/town/course";
+import {
+  actCenterpieceChapter,
+  actDurationSec,
+  acts,
+  chapterStep,
+  chapters,
+  contrast,
+  trialsAt,
+} from "../src/content/town/course";
 import { lessonNames, lessons } from "../src/content/town/lessons";
+import { stationForChapter, stationForGameAlias } from "../src/content/town/npcCatalog";
 import { shotSeconds } from "../src/sim/town/demonstration";
-import { zooms } from "../src/viz2d/town/camera";
+import { enclaveForAct } from "../src/sim/town/enclaves";
+import { actOf } from "../src/sim/town/equipment";
+import { Camera } from "../src/viz2d/town/camera";
 import { experts, instrument, mills } from "../src/viz2d/town/probe";
 
 test.use({
@@ -36,6 +47,22 @@ const button = (page: Page, name: string | RegExp) =>
 const slider = (page: Page, name = "动画播放进度") => page.getByRole("slider", { name, exact: true });
 const status = (page: Page) => page.locator(".town-time");
 const expectIdleSleep = (page: Page) => expect(status(page)).toHaveAttribute("data-hz", "0.0");
+
+function enclaveCameraTarget(rect: { width: number; height: number }, act: number, bottomInset = 0) {
+  const enclave = enclaveForAct(act as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8);
+  const [x0, z0, x1, z1] = enclave.plazaBounds;
+  const cam = new Camera();
+  cam.resize(rect.width, rect.height);
+  cam.frameEnclave({
+    center: enclave.cameraFocusPoint,
+    spanX: x1 - x0,
+    spanZ: z1 - z0,
+    bounds: enclave.plazaBounds,
+    elevation: enclave.elevation,
+  });
+  if (bottomInset > 0) cam.setSafeInsets({ bottom: bottomInset });
+  return cam.target;
+}
 
 async function open(page: Page, query = "", l3 = false) {
   if (l3) await page.addInitScript(() => sessionStorage.setItem("infra-lab-gpu-tier", "L3"));
@@ -200,16 +227,23 @@ test("首屏图集加载失败可以原址重试，不挂半成品画布", async
   await expect(page.locator(world)).toHaveCount(0);
   await page.unroute("**/*companions*.webp*");
   await button(page, "重试").click();
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible({ timeout: 30000 });
+  await page.getByTestId("toggle-2d-film-btn").click();
   await expect(page.getByTestId("workshop-theater")).toBeVisible({ timeout: 30000 });
-  await expect(page.locator(".town-film h2")).toHaveText(acts[1]!.steps[chapterStep(5)]!.title);
+  await expect(page.locator(".town-film h2")).toHaveText(acts[1]!.steps[0]!.title);
   await expect(page.locator(world)).toHaveCount(1);
 });
 
-test("40 章顺读导览逐项对应 31 步画卷，含第 3 幕重访采样与第 7 幕独立时钟", async ({ page }) => {
-  test.setTimeout(90000);
+test("40 章顺读导览映射 8 幕主动画 + 32 站原地像素 RPG 互动，且 8 幕连续时间轴完整覆盖 31 步画卷", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
   await open(page, "?free=1", true);
   let count = 0;
+  let centerpieceStops = 0;
+  let npcStops = 0;
   for (const act of acts) {
+    const centerpiece = actCenterpieceChapter(act.act);
     for (const stop of act.stops) {
       await button(page, "导览").click();
       await expect(page.locator(".town-act").first()).toBeVisible();
@@ -221,17 +255,25 @@ test("40 章顺读导览逐项对应 31 步画卷，含第 3 幕重访采样与�
           .click();
       }
       await visit.click();
-      const n = chapterStep(stop.num);
-      await expect(page.getByLabel("选择动画幕")).toHaveValue(String(act.act));
-      await expect(page.locator(".town-film h2")).toHaveText(act.steps[n]!.title);
-      expect(Number(await slider(page).inputValue())).toBeCloseTo(n * shotSeconds, 3);
-      await button(page, "收起动画").click();
+      if (stop.num === centerpiece) {
+        await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
+        await expect(page.getByLabel("选择动画幕")).toHaveValue(String(act.act));
+        expect(Number(await slider(page).inputValue())).toBeCloseTo(0, 3);
+        await button(page, "收起动画").click();
+        centerpieceStops++;
+      } else {
+        const npcHud = page.getByTestId("rpg-dialogue-hud");
+        await expect(npcHud).toBeVisible();
+        await expect(npcHud).toHaveAttribute("data-station", stationForChapter(stop.num).id);
+        await button(page, "结束交谈").click();
+        await expect(npcHud).toHaveCount(0);
+        npcStops++;
+      }
     }
-    await open(page, `?act=${act.act}`, true);
+    await open(page, `?act=${act.act}&film=1`, true);
     for (const [i, step] of act.steps.entries()) {
       await setRange(slider(page), (i + 0.35) * shotSeconds);
       await expect(page.locator(".town-film h2")).toHaveText(step.title);
-      await expect(page.locator(".town-film-subtitle")).toHaveText(step.subtitle);
       await expect(page.locator('.town-shots button[aria-current="step"]')).toHaveText(
         String(i + 1).padStart(2, "0"),
       );
@@ -239,51 +281,61 @@ test("40 章顺读导览逐项对应 31 步画卷，含第 3 幕重访采样与�
     }
     await button(page, "收起动画").click();
   }
+  expect(centerpieceStops).toBe(8);
+  expect(npcStops).toBe(32);
   expect(count).toBe(31);
   expect(chapters.length).toBe(40);
 });
 
-test("L3 实机工坊装置随推演运动，原位回拨像素完全复原", async ({ page }) => {
-  await open(page, "?chapter=6", true);
-  const sample = async (chapter: number, p: number, ram = false) => {
-    await setRange(slider(page), (chapterStep(chapter) + p) * shotSeconds);
+test("L3 实机工坊装置随单幕连续推演运动，原位回拨像素完全复原", async ({ page }) => {
+  let currentAct = 0;
+  const sample = async (chapter: number, u: number, ram = false) => {
+    const act = actOf(chapter);
+    await setRange(slider(page), u * actDurationSec(act));
+    const rect = (await page.locator(world).boundingBox())!;
+    const barHeight = (await page.getByTestId("stage-transport-bar").boundingBox())?.height ?? 0;
+    const camTarget = enclaveCameraTarget(rect, act, barHeight);
+    const target = instrument(chapter);
     return page.locator(world).evaluate(
-      async (node: HTMLCanvasElement, { n, ram }) => {
+      async (node: HTMLCanvasElement, { n, ram, target, camTarget, cssW }) => {
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
-        const scale = node.width / 16.65;
-        // Account for bottom Workshop Theater safe inset (~304px) shifting focus upward
-        const safeCy = Math.floor((node.height - 304) / 2);
+        const dpr = node.width / cssW;
+        const zoom = camTarget.z * dpr;
+        const scale = zoom * 50;
+        const safeCx = node.width / 2 + (target.x - camTarget.x) * zoom;
+        const safeCy = node.height / 2 + (target.y - camTarget.y) * zoom;
         const x = n === 15 ? -0.85 : n === 28 ? (ram ? -0.8 : 0.85) : 0;
         const crop = document.createElement("canvas");
-        crop.width = 1.26 * scale;
-        crop.height = 1.35 * scale;
+        crop.width = Math.round(1.4 * scale);
+        crop.height = Math.round(1.5 * scale);
         const ctx = crop.getContext("2d", { willReadFrequently: true })!;
-        ctx.drawImage(
-          node,
-          -Math.floor(node.width / 2 + (x - 0.63) * scale),
-          -Math.floor(safeCy - 1.34 * scale),
-        );
+        ctx.drawImage(node, -Math.floor(safeCx + (x - 0.7) * scale), -Math.floor(safeCy - 0.85 * scale));
         return crop.toDataURL();
       },
-      { n: chapter, ram },
+      { n: chapter, ram, target, camTarget, cssW: rect.width },
     );
   };
   for (const [n, progress] of [
-    [6, 0.128],
+    [2, 0.24],
     [3, 0.29],
     [5, 0.58],
+    [6, 0.128],
     [11, 0.88],
     [12, 0.44],
-    [15, 0.028],
-    [24, 0.49],
-    [27, 0.128],
-    [28, 0.33],
+    [15, 0.055],
+    [27, 0.3],
+    [28, 1 / 3],
+    [30, 0.35],
     [35, 0.49],
-    [36, 0.61],
   ] as const) {
-    if (n !== 6) await open(page, `?chapter=${n}`, true);
+    const act = actOf(n);
+    if (act !== currentAct) {
+      await open(page, `?act=${act}`, true);
+      await expectIdleSleep(page);
+      currentAct = act;
+    }
     const before = await sample(n, 0);
     expect(await sample(n, progress), String(n)).not.toBe(before);
     if (n === 28) {
@@ -296,7 +348,9 @@ test("L3 实机工坊装置随推演运动，原位回拨像素完全复原", as
   }
 });
 
-test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、选幕连播与直链步骤定位", async ({ page }) => {
+test("3D 优先单幕主动画 + 按需载入 2D 原理画卷，支持播放暂停、拖动回拨、选幕连播与直链定位", async ({
+  page,
+}) => {
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
   await open(page);
@@ -304,11 +358,18 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
     requests.filter((url) => /\/(?:sky-cinema|cinema)(?:-[\w.-]+)?\.(?:[jt]s)$/.test(new URL(url).pathname));
   expect(filmScripts()).toEqual([]);
 
+  // 3D-first stage mode: opens compact StageTransportBar with ZERO 2D cinema chunk fetch!
   await page.getByTestId("play-nearby-film-btn").click();
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
+  expect(filmScripts()).toEqual([]);
+  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
+
+  // Expanding [2D 原理画卷] loads cinema vectors on demand and hides .town-lens (0 overlap)
+  await page.getByTestId("toggle-2d-film-btn").click();
   const screen = page.locator(".town-film canvas[data-ready]");
   await expect(screen).toBeVisible();
   expect(filmScripts().length).toBeGreaterThan(0);
-  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
+  await expect(page.locator(".town-lens")).toBeHidden();
 
   // Drag pauses while held and resumes on release
   const dragged = await drag(page, 0.22);
@@ -331,9 +392,12 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
   await expect.poll(async () => (await filmFrame(page)).color).not.toBe(first.color);
   await page.getByTestId("theme-toggle").click();
 
-  // Select act, continuous playlist across act boundary, reset from start
+  // Select act (locked before Free-Roam unlock), continuous playlist across act boundary, reset from start, collapse back to 3D
   const actSelect = page.getByRole("combobox", { name: "选择动画幕" });
   const playlist = page.getByRole("checkbox", { name: "连播" });
+  await expect(actSelect.locator('option[value="3"]')).toBeDisabled();
+  await page.getByTestId("hud-free-roam-toggle").click();
+  await expect(actSelect.locator('option[value="3"]')).toBeEnabled();
   await actSelect.selectOption("3");
   await expect(actSelect).toHaveValue("3");
   if (!(await playlist.isChecked())) await playlist.check();
@@ -345,15 +409,18 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
   await page.keyboard.press("p");
   await button(page, /从头/).click();
   await expect(actSelect).toHaveValue("1");
-  await button(page, "收起动画").click();
+  await page.getByTestId("collapse-2d-film-btn").click();
   await expect(screen).toHaveCount(0);
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
+  await button(page, "收起动画").click();
+  await expect(page.getByTestId("stage-transport-bar")).toHaveCount(0);
 
-  // Direct URL deep links for act/step reuse & explicit chapter
+  // Direct URL deep links for act/step reuse & explicit chapter with film=1
   for (const step of [2, 3]) {
-    await open(page, `?act=3&step=${step}`);
+    await open(page, `?act=3&step=${step}&film=1`);
     await expect(page.locator(".town-film h2")).toHaveText(acts[2]!.steps[step - 1]!.title);
   }
-  await open(page, "?act=5&chapter=22");
+  await open(page, "?act=5&chapter=22&film=1");
   await expect(page.locator(".town-film h2")).toHaveText(acts[4]!.steps[2]!.title);
   await open(page, "?act=6&step=99");
   await expect(slider(page)).toHaveValue("0");
@@ -361,7 +428,7 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
 
 test("原画抽帧覆盖 31 步、16 段专题与 12 组对照图，专题调参实时重绘", async ({ page }) => {
   test.setTimeout(120000);
-  await open(page, "?act=1", true);
+  await open(page, "?act=1&film=1", true);
   const pairs = new Set<number>();
   let main = 0,
     topics = 0;
@@ -385,7 +452,7 @@ test("原画抽帧覆盖 31 步、16 段专题与 12 组对照图，专题调参
     expect((await filmFrame(page)).color, title).not.toBe(start.color);
   };
   for (const a of acts) {
-    await open(page, `?act=${a.act}`, true);
+    await open(page, `?act=${a.act}&film=1`, true);
     await expect(page.locator(".town-film h2")).toHaveText(a.steps[0]!.title);
     for (const [i, step] of a.steps.entries()) {
       await check(i, step.title, true);
@@ -420,7 +487,7 @@ test("原画抽帧覆盖 31 步、16 段专题与 12 组对照图，专题调参
 
 test("2K 与奇数宽双视口复用同一 WebGL 上下文零重建 FBO，毫秒/词序对齐且保留下拉快捷键", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
-  await open(page, "?chapter=20");
+  await open(page, "?act=5&film=1");
   await visibility(page);
   await setRange(slider(page), 17.45);
   await page.keyboard.press("c");
@@ -539,17 +606,20 @@ test("零 Resize 悬浮胡桃木羊皮手账：100ms 悬停铜章浮签、Shift 
   page,
 }) => {
   await open(page, "?chapter=18");
-  // Close theater so #18 crystal pool is centered cleanly at the viewport middle
+  // Close stage bar so SafeInsets return to {0,0,0} with Act 5 Enclave centered
   await button(page, "收起动画").click();
-  await expect(page.getByTestId("workshop-theater")).toHaveCount(0);
+  await expect(page.getByTestId("stage-transport-bar")).toHaveCount(0);
+  await expectIdleSleep(page);
   const beforeSize = await page.locator(world).evaluate((c: HTMLCanvasElement) => ({
     w: c.width,
     h: c.height,
   }));
   const rect = (await page.locator(world).boundingBox())!;
+  const camTarget = enclaveCameraTarget(rect, 5, 0);
+  const crystal = instrument(18);
   const tip = page.getByTestId("probe");
-  const x = rect.x + rect.width * 0.5;
-  const y = rect.y + rect.height * 0.5;
+  const x = rect.x + rect.width * 0.5 + (crystal.x - camTarget.x) * camTarget.z;
+  const y = rect.y + rect.height * 0.5 + (crystal.y - camTarget.y) * camTarget.z;
 
   // Measure real 100ms hover dwell before showing the walnut-brass plaque
   await page.evaluate(() => {
@@ -619,18 +689,20 @@ test("零 Resize 悬浮胡桃木羊皮手账：100ms 悬停铜章浮签、Shift 
 
 for (const l3 of [false, true]) {
   test(`${l3 ? "L3 俯视图" : "三维 WebGL2"}精确探查六专家出口与双铜轮读数`, async ({ page }) => {
-    await open(page, "?chapter=10", l3);
+    await open(page, "?act=2", l3);
     if (!l3) await expect(page.locator(world)).toHaveAttribute("data-backend", "webgl2");
     const hoverTargets = async (chapter: number, sites: typeof experts, labels: string[]) => {
-      await setRange(slider(page), shotSeconds * (chapter === 10 ? 2.7 : 0.58));
+      const act = actOf(chapter);
+      await setRange(slider(page), (chapterStep(chapter) + (chapter === 10 ? 0.7 : 0.58)) * shotSeconds);
+      await expectIdleSleep(page);
       const rect = (await page.locator(world).boundingBox())!;
-      const zoom = zooms(rect.width, rect.height).focus;
-      // Camera centers the instrument inside the safe area above the 304px bottom theater
-      const cx = rect.x + rect.width * 0.5;
-      const cy = rect.y + (rect.height - 304) * 0.5;
-      const origin = instrument(chapter);
+      const barHeight = (await page.getByTestId("stage-transport-bar").boundingBox())?.height ?? 0;
+      const camTarget = enclaveCameraTarget(rect, act, barHeight);
       for (const [index, q] of sites.entries()) {
-        await page.mouse.move(cx + (q.x - origin.x) * zoom, cy + (q.y - origin.y) * zoom);
+        await page.mouse.move(
+          rect.x + rect.width * 0.5 + (q.x - camTarget.x) * camTarget.z,
+          rect.y + rect.height * 0.5 + (q.y - camTarget.y) * camTarget.z,
+        );
         const card = page.getByTestId("probe");
         await expect(card).toContainText(labels[index]!);
         if (chapter === 10) {
@@ -639,12 +711,12 @@ for (const l3 of [false, true]) {
       }
     };
     await hoverTargets(10, experts, ["专家 E1", "专家 E2", "专家 E3", "专家 E4", "专家 E5", "专家 E6"]);
-    await open(page, "?chapter=25", l3);
+    await open(page, "?act=6", l3);
     await hoverTargets(25, mills, ["100 GFLOP · 完成", "400 GFLOP · 等计算"]);
   });
 }
 
-test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软拦截、M 手绘全图零 404 与自由探索切换", async ({
+test("方案 A 循序主线与原地像素 RPG：出生 #01 源流、匠人互动点亮解锁、跨幕软拦截、M 3·2·3 全图与 ?game=1..4 直链", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -670,16 +742,24 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(page.getByRole("button", { name: /闯关|街机/ })).toHaveCount(0);
   await expect(page.locator(".town-arcade-cabinet")).toHaveCount(0);
 
-  // 2. Activating mainline #01 lights it up, unlocks #02, and shows warm gold-plaque toast
+  // 2. Activating mainline #01 opens in-place RpgDialogueHud (0 cuts); solving option 2 lights #01 & unlocks #02
   await guideBtn.click();
-  await expect(page.getByTestId("workshop-theater")).toBeVisible();
+  const rpgHud = page.getByTestId("rpg-dialogue-hud");
+  await expect(rpgHud).toBeVisible();
+  await expect(rpgHud).toHaveAttribute("data-station", "npc-a1-courier");
+  await rpgHud.getByTestId("rpg-option-1").click();
+  await expect(rpgHud.getByTestId("rpg-solved-badge")).toHaveCount(0);
+  await expect(hudRoam).toContainText("循序主线 (0/40)");
+  await rpgHud.getByTestId("rpg-option-2").click();
+  await expect(rpgHud.getByTestId("rpg-solved-badge")).toBeVisible();
   const unlockToast = page.getByTestId("chapter-unlock-toast");
   await expect(unlockToast).toBeVisible();
   await expect(unlockToast).toContainText("已点亮 #01 源流递信台");
   await expect(unlockToast).toContainText("下一站解锁：#02");
   await expect(hudRoam).toContainText("循序主线 (1/40)");
-  await button(page, "收起动画").click();
-  await expect(guideBtn).toContainText("前往下一站 #02");
+  await button(page, "结束交谈").click();
+  await expect(rpgHud).toHaveCount(0);
+  await expect(guideBtn).toContainText(/前往下一站 #02|开启本站 #02/);
 
   // 3. Clicking a locked Act 2 chapter in Docks triggers soft boundary prompt with auto-guide CTA
   await button(page, "导览").click();
@@ -693,12 +773,13 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(page.getByTestId("locked-auto-guide")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // 4. WorldMapModal loads bundled world-map-v2 image (naturalWidth > 0), shows cloud-lock, toggles Free-Roam
+  // 4. WorldMapModal loads bundled world-map-v2 image (naturalWidth > 0), shows 3·2·3 01->08 spine, toggles Free-Roam
   await page.locator(".town-lens button", { hasText: /地图/ }).click();
   const mapModal = page.getByTestId("world-map-modal");
   await expect(mapModal).toBeVisible();
   await expect(mapModal).not.toContainText("游乐场");
   await expect(mapModal).not.toContainText("/12★");
+  await expect(mapModal.getByTestId("world-map-spine-ribbon")).toBeVisible();
   await expect(mapModal.locator(".town-worldmap-district-tag")).toHaveCount(8);
   expect(await mapModal.locator('.town-map-pin[data-kind="court"]').count()).toBeLessThan(12);
   const imgMeta = await mapModal
@@ -731,7 +812,14 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(hudRoam).toContainText("自由探索");
   await expect(page.getByTestId("town-minimap")).toContainText("08 南湾灯塔");
 
-  // 5. Court #40 deep link enters Act 8 normally and opens formal wiki page inference-troubleshooting
+  // 5. Legacy ?game=1..4 deep links map cleanly to resident NPC RPG stations (0 arcade files)
+  for (const gameId of [1, 2, 3, 4] as const) {
+    const expected = stationForGameAlias(gameId)!;
+    await open(page, `?game=${gameId}`, true);
+    await expect(page.getByTestId("rpg-dialogue-hud")).toHaveAttribute("data-station", expected.id);
+  }
+
+  // 6. Court #40 deep link enters Act 8 normally and opens formal wiki page inference-troubleshooting
   await open(page, "?node=inference-troubleshooting", true);
   const probeDock = page.locator(".town-dock");
   await expect(probeDock).toBeVisible();
@@ -742,7 +830,9 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(page.locator("main")).toContainText(/推理排障|最后正常点/);
 });
 
-test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({ page }) => {
+test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({
+  page,
+}) => {
   test.setTimeout(90000);
   await open(page, "?free=1");
   // 5-control .town-lens bar: 1 鸟瞰 -> 2 漫游 -> 3 驻足 -> 回到创客
@@ -762,15 +852,18 @@ test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图�
     "true",
   );
 
-  // Continuous wheel zoom-out across 20 steps floors at 35.5m single-act view (keeping 2 漫游 active & never hijacking WorldMapModal)
+  // Continuous wheel zoom-out across 25 steps smoothly reaches full-park 128m overview (01..08 badges + 01->08 ribbon, never hijacking WorldMapModal)
   const rect = (await page.locator(world).boundingBox())!;
   await page.mouse.move(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
-  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 180);
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 180);
   await expect(page.getByTestId("world-map-modal")).toHaveCount(0);
-  await expect(page.locator(".town-lens button", { hasText: /漫游/ })).toHaveAttribute(
+  await expect(page.locator(".town-lens button", { hasText: /鸟瞰/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+  await expect(page.getByTestId("overview-flow-ribbon")).toBeVisible();
+  await expect(page.getByTestId("overview-district-badge-1")).toBeVisible();
+  await expect(page.getByTestId("overview-district-badge-8")).toBeVisible();
   // Explicit 1 鸟瞰 button enters 128m full panorama with 8-Act overview plaques
   await page.locator(".town-lens button", { hasText: /鸟瞰/ }).click();
   await expect(page.locator(".town-lens button", { hasText: /鸟瞰/ })).toHaveAttribute(
@@ -863,7 +956,7 @@ test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图�
 
 test("旧访幕持久化、localStorage 异常容错、L3 降级与右上播放键同步", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("infra-lab:visited-acts:v5", "[2,2,8,9,0,null]"));
-  await open(page, "?chapter=20", true);
+  await open(page, "?chapter=18", true);
   await setRange(slider(page), 16.63);
   await button(page, "收起动画").click();
   await button(page, "导览").click();
@@ -876,7 +969,7 @@ test("旧访幕持久化、localStorage 异常容错、L3 降级与右上播放�
   await page.reload();
   await expect(page.getByTestId("pixel-journey-host")).toHaveAttribute("data-ready", "true");
   await button(page, "导览").click();
-  await button(page, /继续第 20 章/).click();
+  await button(page, /继续第 18 章/).click();
   await expect(slider(page)).toHaveValue("16.63");
   await button(page, "收起动画").click();
   await button(page, "导览").click();
@@ -916,7 +1009,7 @@ test("存储不可用时仍可寻址，L3 Canvas2D 稳定降级", async ({ page 
     };
   });
   await open(page, "?chapter=18", true);
-  await expect(page.getByTestId("workshop-theater")).toBeVisible();
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
   await button(page, "收起动画").click();
   await page.keyboard.press("1");
   await page.keyboard.press("p");

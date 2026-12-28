@@ -1,6 +1,7 @@
+import { ENCLAVE_BRIDGES, enclaveForAct } from "./enclaves";
 import { actOf } from "./equipment";
 import type { WaypointId } from "./waypoints";
-import { bridges, crossings, east, type Point, parkLandings, point, south } from "./world";
+import { bridges, crossings, east, type Point, parkLandings, south } from "./world";
 
 export type ActId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
@@ -13,6 +14,7 @@ export interface HeroTelemetry {
   act: ActId;
   nearPierId: WaypointId | null;
   nearSignpostId: string | null;
+  nearNpcId?: string | null;
 }
 
 export type WaypointTargetKind = "court" | "pier" | "guild" | "point";
@@ -35,52 +37,43 @@ export interface DistrictBannerSignal {
 
 export const ACT_IDS: readonly ActId[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// Valley gateway passages connecting the inner West Bank basin (Act 5) to outer terraces.
-const GATEWAYS: readonly [x: number, z: number][] = [
-  [-14.54, -16.0],
-  [6.68, -16.0],
-  [21.6, 5.91],
-  [5.22, 20.0],
+// Inter-Act bridge & valley threshold gateways derived directly from ENCLAVE_BRIDGES (B1..B7)
+// plus the 3 dry trail boundary crossings so district banners fire right at inter-Act bridges.
+export const GATEWAYS: readonly [x: number, z: number][] = [
+  ...ENCLAVE_BRIDGES.map((b): [number, number] => [b.x, b.z]),
+  [29.1, -15.5], // Act 3 -> Act 4 East-Upper to East-Mid trail threshold
+  [22.5, 5.6], // Act 4 -> Act 5 East Brook valley threshold
+  [-32.56, 20.8], // Act 5 -> Act 6 SW Copper Foundry gate threshold
 ];
 
 /**
- * Pure spatial classification of any (x, z) metre coordinate into Acts 1..8.
- * Boundaries follow the actual river gorges, ridges, inner-to-outer passages,
- * and coastal bridges in park.ts so all 40 courtyards match actOf(1..40).
+ * Pure spatial classification of any (x, z) metre coordinate into Sequential Acts 1..8
+ * following the locked `3 · 2 · 3` S-Ribbon, with east-west thresholds aligned 1:1 on B1/B2/B6/B7:
+ * - Top Row (z < -16.0): 1 (x < -11.0 [B1]) -> 2 (-11.0 <= x < 18.8 [B2]) -> 3 (x >= 18.8, z < -15.5)
+ * - Middle Row (z in [-16.0, 20.8]): 4 (Right Bank x > 22.5) -> 5 (Center-West Sacred Basin x <= 22.5)
+ * - Bottom Row (z > 20.8): 6 (x < -15.8 [B6]) -> 7 (-15.8 <= x < 15.2 [B7]) -> 8 (x >= 15.2)
  */
 export function districtAt(x: number, z: number): ActId {
-  // Act 5: Central inner valley basin (#17-#22, Stone Arch Bridge & Cat Cafe)
-  if (x >= -22.5 && x <= 22.5 && z >= -16.5 && z <= 20.5) {
-    return 5;
+  // 1. North Horizontal Row (3 Acts: 1 -[B1]-> 2 -[B2]-> 3)
+  if (z < -15.5 && x >= 18.8) {
+    return 3;
+  }
+  if (z < -16.0) {
+    return x < -11.0 ? 1 : 2;
   }
 
-  // Act 8: South Tidal Bay, Harbor Quays & Four Breakwater Lighthouses (#36-#40)
-  // Separated from Act 4 at rope bridge (-20.02, 27.51) and from Act 7 at quay pass (31.47, 26.09).
-  if ((z > 20.5 && x >= -20.02 && x <= 31.47) || (z > 28.5 && x > -24 && x <= 36.5)) {
+  // 2. South Horizontal Row (3 Acts: 6 -[B6]-> 7 -[B7]-> 8)
+  if (z > 20.8) {
+    if (x < -15.8) return 6;
+    if (x < 15.2) return 7;
     return 8;
   }
 
-  // North Highlands & Upper Terraces (Acts 1, 2, 3)
-  // North Creek valley divides Act 1 (west bank x < -25.2 north of z=-26, sloping SE past W1/gate-a1) from Act 2.
-  if (z < -16.5) {
-    const northCreekBorderX = z < -26.0 ? -25.2 : -21.8;
-    if (x < northCreekBorderX) return 1;
-    if (x <= 11.2) return 2;
-    // Act 3 (#11-#12) sits on the NE bamboo shoal above z=-18.5 / west of x=25.5;
-    // east of x=25.5 below z=-19.5 belongs to Act 6 (#25 at 40.55, -17.03).
-    if (x < 25.5 || z < -19.5) return 3;
+  // 3. Middle Vertical Descent (2 Acts: 4 Right Bank -> 5 Center-West Basin)
+  if (x > 22.5) {
+    return 4;
   }
-
-  // Act 4: West Gorge Rafts & Twin Bells (#13-#16)
-  if (x < -22.5) {
-    return z < -19.0 ? 1 : 4;
-  }
-
-  // East Slope & Delta (Acts 6 & 7)
-  if (z < 0.5) {
-    return 6;
-  }
-  return 7;
+  return 5;
 }
 
 export function districtAtPoint(p: Point): ActId {
@@ -90,7 +83,6 @@ export function districtAtPoint(p: Point): ActId {
 export function distanceToDistrictThreshold(x: number, z: number): number {
   let nearest = Infinity;
   for (const b of crossings) {
-    // Inner central bridges inside Act 5 do not cross district borders.
     if (bridges.includes(b as (typeof bridges)[number])) continue;
     const d = Math.hypot(x - b.x, z - b.z);
     if (d < nearest) nearest = d;
@@ -118,7 +110,7 @@ export class DistrictTracker {
   private candidateDwell = 0;
   private pairCooldowns = new Map<string, number>();
 
-  constructor(initialAct: ActId = 5, preVisited: readonly number[] = []) {
+  constructor(initialAct: ActId = 1, preVisited: readonly number[] = []) {
     this.current = initialAct;
     for (const id of preVisited) {
       if (id >= 1 && id <= 8) this.visited.add(id as ActId);
@@ -167,7 +159,6 @@ export class DistrictTracker {
       return null;
     }
 
-    // Hold previous district while standing inside the +-1.8m bridge/gateway buffer.
     if (distanceToDistrictThreshold(x, z) < BRIDGE_HYSTERESIS_M) {
       return null;
     }
@@ -204,6 +195,6 @@ export class DistrictTracker {
 }
 
 export function defaultChapterLanding(chapter: number): Point {
-  const act = actOf(chapter);
-  return parkLandings[chapter] ?? point(0, act === 5 ? 0 : -10);
+  const act = actOf(chapter) as ActId;
+  return parkLandings[chapter] ?? enclaveForAct(act).arrivalLanding;
 }

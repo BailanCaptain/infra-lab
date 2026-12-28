@@ -9,7 +9,22 @@ import { registerSkyCinema5To8 } from "../../viz2d/town/films/sky-cinema-5to8.js
 import { comparisonFor } from "../../viz2d/town/films/workshop-comparison.js";
 import { defaults as filmDefaults } from "../../viz2d/town/films/workshop-sample.js";
 import { PRIMARY_READING_STOPS } from "../wiki/reading-paths";
-import { acts, chapterStep, chapters, compare, comparisons, mainStudy, steps } from "./course";
+import {
+  ACT_CENTERPIECE_CHAPTERS,
+  actCenterpieceChapter,
+  actDurationSec,
+  actPhaseAt,
+  actPrimaryTrials,
+  actStepStartProgress,
+  acts,
+  chapterStep,
+  chapters,
+  compare,
+  comparisons,
+  flagshipStudyAt,
+  mainStudy,
+  steps,
+} from "./course";
 import { experiment, lessonNames, lessons } from "./lessons";
 
 const dataOnly = (object: unknown) => JSON.parse(JSON.stringify(object));
@@ -115,4 +130,37 @@ it("按时间在第六词分离，按词序重合且相差 61 ms", () => {
       expect(mechanismTime(s)).toBeCloseTo(token * 0.48, 8);
     }
   }
+});
+
+describe("1 Act = 1 Flagship Animation 单幕连续时间轴契约", () => {
+  it("八幕各有唯一主装置锚点，0..100% 播放全程锁定主装置章号零切镜，且无缝映射 SkyCinema 相位", () => {
+    expect(Object.keys(ACT_CENTERPIECE_CHAPTERS)).toHaveLength(8);
+    const expectedCounts = [3, 3, 3, 4, 4, 4, 6, 4];
+
+    for (let act = 1; act <= 8; act++) {
+      const centerCh = actCenterpieceChapter(act);
+      const actStops = acts[act - 1]!.stops.map((s) => s.num);
+      expect(actStops).toContain(centerCh);
+
+      const dur = actDurationSec(act);
+      expect(dur).toBeCloseTo(expectedCounts[act - 1]! * shotSeconds, 6);
+      expect(actPrimaryTrials(act).length).toBeGreaterThan(0);
+
+      for (const u of [0, 0.15, 0.34, 0.5, 0.68, 0.85, 1]) {
+        const mapped = actPhaseAt(act, u);
+        expect(mapped.phase).toBeGreaterThanOrEqual(0);
+        expect(mapped.phase).toBeLessThan(expectedCounts[act - 1]!);
+        expect(mapped.localProgress).toBeGreaterThanOrEqual(0);
+        expect(mapped.localProgress).toBeLessThanOrEqual(1);
+
+        const study = flagshipStudyAt(act, u * dur);
+        expect(study.act).toBe(act);
+        expect(study.chapter).toBe(centerCh);
+      }
+
+      expect(actStepStartProgress(act, 1)).toBe(0);
+      expect(actStepStartProgress(act, 2)).toBeCloseTo(1 / expectedCounts[act - 1]!, 6);
+      expect(actStepStartProgress(act, 99)).toBe(0);
+    }
+  });
 });

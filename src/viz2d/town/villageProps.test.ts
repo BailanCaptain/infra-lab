@@ -8,7 +8,6 @@ import { cos, east, height, meadowHeight, point, sin, south, UNIT } from "../../
 import type { palette } from "./atlas";
 import { uniforms } from "./lighting";
 import { Kit } from "./scene";
-import { getShangrilaArt } from "./shangrilaArt";
 import { buildShangrilaReliefGeometry, SHANGRILA_RELIEF_KIND } from "./shangrilaRelief";
 import { SHANGRILA_ATLAS, type ShangrilaSpriteId } from "./shangrilaTexels";
 import { pickSignpostAt } from "./signposts";
@@ -71,7 +70,7 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     expect(UNIT).toBe(50);
   });
 
-  it("可在无 DOM/WebGL 上下文中以纯 3D HD-2D 构件安全挂载 8 书屋、9 渡口、路牌、9 院门与 8 幕院墙", () => {
+  it("可在无 DOM/WebGL 上下文中以纯 3D HD-2D 构件安全挂载 8 书屋、9 渡口、路牌、院门与 8 幕院墙", () => {
     const fakeArt = {
       get: () => null,
       dispose: () => {},
@@ -80,16 +79,16 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     const handle = mountVillageProps(kit, { includeSettlement: true });
     expect(handle.pavilions).toHaveLength(8);
     expect(handle.pierCount).toBe(9);
-    expect(handle.signpostCount).toBeGreaterThanOrEqual(12);
+    expect(handle.signpostCount).toBeGreaterThanOrEqual(8);
     expect(handle.gateCount).toBe(COURTYARD_GATES.length);
-    // Zero 2D flat building/prop texture sheets mounted into the 3D WebGL scene
+    // Zero 2D flat building/prop cutout texture sheets mounted into the 3D WebGL scene
     expect(kit.textures).toHaveLength(0);
     expect(kit.cutPaper.size).toBe(0);
     expect(kit.lamps.length).toBeGreaterThanOrEqual(24);
     kit.dispose();
   });
 
-  it("传入 shangrilaImage 时通过共享 ShangrilaArt 单纹理单 lit 材质挂载 8 书屋、花篱与路牌", () => {
+  it("即使传入 shangrilaImage 仍坚持 100% 纯 3D Kit 几何渲染（cutPaper.size === 0，零 2D 贴图感）", () => {
     const fakeArt = {
       get: () => null,
       dispose: () => {},
@@ -97,39 +96,28 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     const mockShangrila = { width: 16, height: 16 } as unknown as HTMLCanvasElement;
     const kit = new Kit(fakeArt, uniforms());
 
-    const artA = getShangrilaArt(kit, mockShangrila);
-    const artB = getShangrilaArt(kit, mockShangrila);
-    expect(artA).toBe(artB);
-
+    let readyCalled = false;
     const handle = mountVillageProps(kit, {
       includeSettlement: true,
       shangrilaImage: mockShangrila,
+      onTextureReady: () => {
+        readyCalled = true;
+      },
     });
+    expect(readyCalled).toBe(true);
     expect(handle.pavilions).toHaveLength(8);
     expect(handle.pierCount).toBe(9);
-    expect(handle.signpostCount).toBeGreaterThanOrEqual(12);
+    expect(handle.signpostCount).toBeGreaterThanOrEqual(8);
     expect(handle.gateCount).toBe(COURTYARD_GATES.length);
-    expect(kit.textures).toHaveLength(1);
-    expect(kit.cutPaper.size).toBe(1);
+    expect(kit.textures).toHaveLength(0);
+    expect(kit.cutPaper.size).toBe(0);
     expect(kit.lamps.length).toBeGreaterThanOrEqual(24);
-
-    // Animated card supports dynamic frame + flipX UV updates + waterContact
-    const anim = artA.card("butterfly_gold_open", 0, 1, 0, { width: 0.6, pass: "effect" });
-    const uvAttr = anim.meshGeometry.getAttribute("uv");
-    const uBefore = uvAttr.getX(0);
-    anim.setFrame("butterfly_gold_fold", true);
-    expect(uvAttr.getX(0)).not.toBe(uBefore);
-
-    // Water contact shadow mounts cleanly for boats & waterfowl
-    artA.card("tour_boat_horizontal", 2, 0, 2, {
-      width: 2.8,
-      waterContact: { rx: 1.4, rz: 0.58, alpha: 0.56 },
-    });
+    expect(kit.shadowTop).toBeGreaterThanOrEqual(4.5);
 
     kit.dispose();
   });
 
-  it("全部 54 个 Banana3 精灵三维深度浮雕网格在 53° 正交投影下零变形且 Y>=0", () => {
+  it("保留底层浮雕数学几何模块在 53° 正交投影下零变形且 Y>=0 的单元回归", () => {
     const ids = Object.keys(SHANGRILA_ATLAS.frames) as ShangrilaSpriteId[];
     expect(ids).toHaveLength(54);
 

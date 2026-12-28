@@ -9,6 +9,11 @@ import { copses, watershed } from "./landscape";
 import { faceNormal, labColor, uniforms } from "./lighting";
 import { machines } from "./machines";
 import { motes } from "./motes";
+import {
+  createDynamicNpcStationRig,
+  type NpcStationsRuntimeHooks,
+  type NpcVisualAnchor,
+} from "./npcStations";
 import { park } from "./park";
 import { people } from "./people";
 import { Kit, shadowFloor, sunOffset } from "./scene";
@@ -217,6 +222,8 @@ export interface WebglOptions {
   tier?: WebglTier;
   resolveStageScript?: StageScriptResolver;
   onAtlasReady?: () => void;
+  npcAnchors?: readonly NpcVisualAnchor[];
+  npcHooks?: NpcStationsRuntimeHooks;
 }
 
 export function webgl(
@@ -268,6 +275,14 @@ export function webgl(
     ...(options?.onAtlasReady ? { onAtlasReady: options.onAtlasReady } : {}),
   });
   mountFerrySkiff(kit);
+  const npcRig = createDynamicNpcStationRig(
+    kit,
+    { companions: source.companions, workshops: source.workshops },
+    options?.npcHooks,
+  );
+  if (options?.npcAnchors && options.npcAnchors.length > 0) {
+    npcRig.setAnchors(options.npcAnchors);
+  }
   const haloDepth = motes(kit, cam.far - cam.near);
   kit.finish();
   const fitShadow = sunWindow(sun, kit.shadowTop);
@@ -430,7 +445,11 @@ export function webgl(
         sun.shadow.map = null;
       }
     },
+    setNpcAnchors(anchors) {
+      npcRig.setAnchors(anchors);
+    },
     dispose(lose = true) {
+      npcRig.dispose();
       water.dispose();
       kit.dispose();
       sun.shadow.dispose();

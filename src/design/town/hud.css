@@ -96,6 +96,13 @@
   bottom: 18px;
   right: 20px;
   z-index: 26;
+  transition: bottom 150ms ease;
+}
+.town[data-stage-bar="compact"] .town-lens {
+  bottom: 98px;
+}
+.town[data-film-open="true"] .town-lens {
+  display: none;
 }
 .town-lens > svg {
   margin: 0 6px;

@@ -40,11 +40,15 @@ import type { Kit } from "./scene";
 import { lantern, outcrop } from "./terrain";
 import { workshops } from "./texels";
 
+// Only physical archive dossier stands (A1, A2) occupy lawn ground; the 161 M/V
+// catalog entries live inside Guild Bookhouses without scarring enclave lawns.
+const visibleStandMarkers = sceneryMarkers.filter((m) => m.kind === "archive_board");
+
 // Soft contact on the meadow around the feet of the props. Bake it at
 // mesh vertices so even a long reading walk adds no draws or texture taps.
 function footings() {
   const pads: { x: number; z: number; width: number; depth: number; round?: boolean }[] = [
-    ...sceneryMarkers,
+    ...visibleStandMarkers,
     ...stops,
     ...trees.map((t) => ({ ...t, width: 0.53, depth: 0.48 })),
     ...ridges.map((t) => ({ ...t, width: t.w * 0.83, depth: t.d * 0.83 })),
@@ -204,9 +208,8 @@ export function copses(k: Kit) {
   }
   const patch = tuft();
   const saplings = seeded(291);
-  // A valve extends over a metre above its socket. Its visible top can
-  // overlap a sapling well outside the socket's horizontal footprint.
-  const signs = sceneryMarkers.map(({ kind, x, z, width }) => {
+  // Only physical archive boards stand in the open meadow and trim nearby canopy branches.
+  const signs = visibleStandMarkers.map(({ kind, x, z, width }) => {
     const bottom = z * sin - meadowHeight(x, z) * cos + 0.11;
     return { x, width, bottom, top: bottom - workshops.frames[kind].height };
   });

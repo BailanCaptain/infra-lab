@@ -103,12 +103,16 @@ export function bellAt(p: number, s?: Study) {
 }
 const serial = pipeline(false),
   parallel = pipeline(true);
+function isSerialPipeline(s: Study | undefined) {
+  if (s?.branch?.test === "buffer") return s.branch.side === 0;
+  return Boolean(s && s.act === 6 && !s.lesson && s.phase === 0);
+}
 export function stageUnits(s: Study | undefined, p: number, overlap: boolean) {
   const end = (overlap ? parallel : serial)[2]![2]!.end;
   return s?.branch?.test === "buffer" ? Math.min(end, s.branch.ms) : p * end;
 }
 export function craneAt(s: Study | undefined, p: number, lane: number, block: number) {
-  const windows = s?.branch?.test === "buffer" && s.branch.side === 0 ? serial : parallel;
+  const windows = isSerialPipeline(s) ? serial : parallel;
   const { start, end } = windows[lane]![block]!;
   const t = stageUnits(s, p, windows === parallel);
   return fraction((t - start) / (end - start));
@@ -120,7 +124,7 @@ export function hoistAt(s: Study | undefined, p: number) {
     const sample = s.lesson.sample;
     return fraction((p * sample.lowerBoundMs) / sample.transferMs);
   }
-  const serialMode = s?.branch?.test === "buffer" && !s.branch.side;
+  const serialMode = isSerialPipeline(s);
   const units = stageUnits(s, p, !serialMode);
   const block = Math.min(2, Math.floor(units / (serialMode ? 6 : 3)));
   const u = craneAt(s, p, 0, block);
@@ -186,10 +190,7 @@ export function reservoir(s: Study | undefined) {
   return s && s.phase < 2 ? startup : retry;
 }
 export function darkTower(s: Study | undefined, rank: number) {
-  return (
-    s?.act === 8 &&
-    !!(s.branch?.test === "startup" || s.phase === 1) &&
-    !reservoir(s).fits[rank] &&
-    s.progress >= 0.24
-  );
+  if (s?.act !== 8 || reservoir(s).fits[rank]) return false;
+  if (s.branch?.test === "startup") return s.progress >= 0.24;
+  return (s.phase === 0 && s.progress >= 0.12) || s.phase === 1;
 }

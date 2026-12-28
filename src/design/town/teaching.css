@@ -1360,6 +1360,10 @@
 
 /* 1-Key Bird's-Eye Overview: 8 Clickable Walnut-Brass District Plaques */
 .town-overview-district {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
   pointer-events: auto;
   display: inline-flex;
   flex-direction: column;
@@ -1367,8 +1371,8 @@
   gap: 3px;
   padding: 7px 14px;
   border-radius: 10px;
-  border: 1.5px solid rgba(226, 178, 100, 0.88);
-  background: linear-gradient(180deg, rgba(64, 41, 23, 0.95) 0%, rgba(36, 22, 12, 0.97) 100%);
+  border: 1.5px solid rgba(226, 178, 100, 0.92);
+  background: linear-gradient(180deg, #402917 0%, #24160c 100%);
   color: #fff5e2;
   font-family: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -1474,4 +1478,81 @@
   box-shadow:
     0 6px 18px rgba(0, 0, 0, 0.58),
     inset 0 1px 0 rgba(255, 228, 178, 0.22);
+}
+
+/* Anti-Clutter Single-Glance Enclave Stage Plaques, Overview 01->08 Flow Ribbon & Single NPC Prompt */
+.town-overview-ribbon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.town-overview-ribbon-halo {
+  fill: none;
+  stroke: rgba(26, 17, 9, 0.42);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+.town-overview-ribbon-path {
+  fill: none;
+  stroke: #f6cb6d;
+  stroke-width: 2.8;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+}
+.town-scene-seal--centerpiece {
+  gap: 7px;
+  padding: 4px 12px 4px 7px;
+  border-color: #f0be63;
+  background: linear-gradient(180deg, #3c2616 0%, #24160c 100%);
+}
+.town-scene-seal-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f4c162 0%, #dd9431 100%);
+  color: #241409;
+  font: 800 12px / 1.15 var(--font-sans);
+}
+.town-scene-seal--centerpiece[data-locked="true"] .town-scene-seal-cta {
+  background: rgba(190, 152, 96, 0.25);
+  color: #dec9a8;
+}
+.town-npc-prompt {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 31px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--journal-brass);
+  background: color-mix(in srgb, var(--journal-paper-card) 97%, transparent);
+  color: var(--journal-ink);
+  box-shadow: var(--journal-shadow);
+  font: 700 12.5px / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.town-npc-prompt:hover,
+.town-npc-prompt:focus-visible {
+  border-color: #e09f3e;
+  background: var(--journal-paper);
+}
+.town-npc-prompt-key {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--journal-walnut);
+  color: var(--journal-walnut-ink);
+  font: 700 12px / 1.1 var(--font-mono);
 }

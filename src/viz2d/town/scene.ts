@@ -19,27 +19,28 @@ type Batch = {
 // Orthographic screen-plane bounds in metres, including the tallest moving
 // part, its shadow and the marker above it. Shared corridors stay independent.
 const bounds = {
-  17: [-21.8, -7.9, -13, 0.9],
-  18: [1, -3.6, 8.8, 4.1],
-  19: [2.3, -0.6, 8.9, 5.3],
-  20: [-9.9, -7.1, -1.4, 0.9],
-  21: [-22.7, 1.5, -13.4, 12.2],
-  22: [13.1, 6.6, 20.8, 13.1],
-  blossom: [-12.6, 0.9, -6.1, 8.3],
-  cafe: [-7.9, 1.72, -4.16, 5.4],
-  brook: [7.1, -2.8, 20.7, 12.2],
-  canal: [-16.2, -0.2, 2.7, 3.3],
-  docks: [-11, 22, 32, 35],
-  west: [-33, -23, -11, 22],
-  middle: [-14, -23, 14, 22],
-  east: [11, -23, 33, 22],
+  17: [-23.5, -9.5, -12.0, 2.5],
+  18: [-0.5, -4.5, 10.2, 5.5],
+  19: [1.0, -1.8, 10.5, 6.8],
+  20: [-11.5, -8.5, 0.5, 2.2],
+  21: [-24.0, 0.5, -12.0, 13.5],
+  22: [11.5, 5.0, 22.5, 14.5],
+  blossom: [-14.0, 0.0, -4.5, 9.8],
+  cafe: [-8.2, 2.4, -3.4, 6.2],
+  brook: [5.5, -4.0, 22.5, 13.5],
+  canal: [-18.0, -1.5, 4.0, 4.5],
+  docks: [-45, 18, 46, 39],
+  west: [-25, -13, -10.5, 16],
+  middle: [-14, -13, 14, 16],
+  east: [10.5, -13, 25, 16],
 } as const;
 const ranges = new Map(
   plots.map(({ n, x, y, z }) => {
     const line = z * sin - y * cos;
-    // The suspended transfer line belongs to the press, including the
-    // far landing on the opposite bank of the millrace.
-    return [n, [x - 5.7, line - (n === 28 ? 8 : 6), x + (n === 28 ? 10 : 6.5), line + 5] as const];
+    // Include tall lighthouses (#40) and Act 6's suspended MTE aerial transfer line (#27->#28->#29).
+    const spanX = n === 28 ? 11.5 : n === 40 ? 9.5 : 7.5;
+    const topPad = n === 28 || n === 40 ? 9.5 : 7.0;
+    return [n, [x - spanX, line - topPad, x + spanX, line + 6.5] as const];
   }),
 );
 type Zone = Annex | keyof typeof bounds;
@@ -147,9 +148,16 @@ export class Kit {
   readonly textures: T.Texture[] = [];
   readonly lamps: T.PointLight[] = [];
   private illumination: ReturnType<typeof lanternGrid> | undefined;
+  private disposers: (() => void)[] = [];
   private paints = new Map<string, T.MeshLambertMaterial>();
   private tmp = new T.Object3D();
   private out = new T.Matrix4();
+  onDispose(fn: () => void) {
+    this.disposers.push(fn);
+  }
+  getLampTexture(): T.DataTexture | undefined {
+    return this.illumination?.map;
+  }
   constructor(
     private art: ReturnType<typeof palette>,
     readonly env: Sun,
@@ -383,6 +391,8 @@ export class Kit {
         mesh.dispose();
         resources.add(mesh.geometry);
         resources.add(mesh.material as T.Material);
+        const map = (mesh.material as { map?: T.Texture | null }).map;
+        if (map) resources.add(map);
         if (mesh.customDepthMaterial) resources.add(mesh.customDepthMaterial);
       }
       zone.rig.clear();
@@ -391,6 +401,8 @@ export class Kit {
     this.zones.clear();
     for (const draw of this.draws) draw.mesh.dispose();
     this.draws.length = 0;
+    for (const fn of this.disposers) fn();
+    this.disposers.length = 0;
     for (const m of resources) m.dispose();
     this.art.dispose();
 

@@ -6,19 +6,14 @@ import type { Site } from "./catalogue";
 import type { Lesson } from "./lessons";
 
 function example(id: string) {
-  const preset = id.startsWith("glm-")
-    ? "glm-5-3-flash"
-    : id.startsWith("deepseek-")
-      ? "deepseek-v4-1-flash"
-      : id === "mla"
-        ? "deepseek-v3-mla"
-        : id === "linear-attention"
-          ? "hybrid-kda-gqa"
-          : id === "sparse-attention"
-            ? "csa2-sparse-mla"
-            : id === "engram-conditional-memory"
-              ? "engram-conditional"
-              : null;
+  const preset =
+    id.startsWith("glm-") || id === "linear-attention" || id === "sparse-attention"
+      ? "glm-5-3-flash"
+      : id.startsWith("deepseek-") || id === "engram-conditional-memory"
+        ? "deepseek-v4-1-flash"
+        : id === "mla"
+          ? "deepseek-v3-mla"
+          : null;
   return WAVE4_DEMO_PRESETS.find((p) => p.id === preset);
 }
 

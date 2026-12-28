@@ -26,11 +26,11 @@ describe("viz2d navigation controllers (ferry, signposts, minimap projection)", 
   it("completes bell-pavilion iris transition for cross-watershed fast travel", () => {
     const controller = new FerryRideController();
     const onArrive = vi.fn();
-    const startPose = controller.start("W1", "W6", { onArrive });
+    const startPose = controller.start("W1", "W4", { onArrive });
     expect(startPose?.mode).toBe("bell");
     expect(controller.tick(0.24)?.irisAlpha).toBeGreaterThan(0.5);
     expect(controller.tick(0.4)).toBeNull();
-    expect(onArrive).toHaveBeenCalledWith(expect.objectContaining({ id: "W6" }));
+    expect(onArrive).toHaveBeenCalledWith(expect.objectContaining({ id: "W4" }));
   });
 
   it("projects and hit-tests crossroads wooden signposts and minimap radar clicks", () => {

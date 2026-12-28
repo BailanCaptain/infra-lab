@@ -1,3 +1,4 @@
+import { enclaveForChapter } from "./enclaves";
 import {
   type Bounds,
   creekStones,
@@ -30,7 +31,7 @@ export const point = (x: number, z: number) => ({ x: WORLD_W / 2 + x * UNIT, y: 
 export const east = (p: Point) => (p.x - WORLD_W / 2) / UNIT;
 export const south = (p: Point) => (p.y - WORLD_H / 2) / UNIT;
 export const center = point(0, 0),
-  spawn = point(-3.5, 3.5);
+  spawn = point(-33.0, -23.5);
 export const viewpoints = {
   17: point(-17.5, -2.22),
   18: point(4.37, 1.3),
@@ -42,13 +43,13 @@ export const viewpoints = {
   cafe: point(-5.6, 5.34),
 };
 export type Court = 17 | 18 | 19 | 20 | 21 | 22;
-// Camera targets are often over water. Walkers need dry viewing points.
+// All 6 Act 5 chapter landings co-locate around the central Crystal Pool & Blossom Terrace plaza.
 export const landings: Record<Court, Point> = {
-  17: point(-14.7, -1.3),
+  17: point(-1.9, -1.5),
   18: point(3.5, -1.3),
   19: point(4.9, 5.3),
   20: point(-2.1, -1.7),
-  21: point(-14.5, 6.7),
+  21: point(-1.3, 6.5),
   22: point(12.9, 13.5),
 };
 export const parkLandings: Record<number, Point> = {
@@ -57,7 +58,9 @@ export const parkLandings: Record<number, Point> = {
 };
 export const parkViews: Record<number, Point> = {
   ...viewpoints,
-  ...Object.fromEntries(plots.map((p) => [p.n, point(p.x, p.z * sin - (p.y + 0.77) * cos)])),
+  ...Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => [i + 1, enclaveForChapter(i + 1).cameraFocusPoint]),
+  ),
 };
 export const destinations = { ...parkLandings, bridge: point(-3.7, 1.1), cafe: point(-4.5, 6.5) };
 export const sideSockets = [0.405, 1.23].map((z) => ({ x: 7.27, z, scale: 0.74 }));
@@ -628,13 +631,18 @@ export function steppingStones() {
       for (let j = -1; j <= 1; j++) {
         const a = x + dx * i + j * dz * 1.09 + (r() - 0.5) * 0.136 + 0.169 * Math.sin(0.51 * i),
           b = z + dz * i - j * dx * 1.09 + (r() - 0.5) * 0.135 + 0.067 * Math.sin(j * 4.1 + i * 1.57);
-        if (wet(a, b) || deck(a, b) || bridgeFootprint(a, b)) continue;
+        const onInnerBridge = bridges.some((br) => onSpan(br, a, b) && lateral(br, a, b) <= br.width / 2);
+        if (wet(a, b) || deck(a, b) || onInnerBridge) continue;
+        const w = 0.337 + r() * 0.161,
+          d = 0.266 + r() * 0.119,
+          angle = r() * 0.44 - 0.22 - (z < 0 ? 0.265 : 0);
+        if (bridgeFootprint(a, b)) continue;
         stones.push({
           x: a,
           z: b,
-          w: 0.337 + r() * 0.161,
-          d: 0.266 + r() * 0.119,
-          angle: r() * 0.44 - 0.22 - (z < 0 ? 0.265 : 0),
+          w,
+          d,
+          angle,
           tint: (i + j + 1) % 3,
         });
       }

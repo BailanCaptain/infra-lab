@@ -6,8 +6,15 @@ import { drawComparison } from "./films/workshop-comparison.js";
 import { hardwareScenes, networkScenes, requestScenes } from "./films/workshop-devices.js";
 import { Drawing, type FilmTheme, type FrameBox } from "./films/workshop-drawing.js";
 
+interface FilmPhaseMeta {
+  readonly title?: string;
+  readonly label?: string;
+  readonly caption?: string;
+  readonly subtitle?: string;
+}
+
 interface Film {
-  phases: readonly unknown[];
+  phases: readonly FilmPhaseMeta[];
   render(
     ctx: CanvasRenderingContext2D,
     box: FrameBox,
@@ -16,6 +23,18 @@ interface Film {
     seconds: number,
     theme: FilmTheme,
   ): void;
+}
+
+export type UnifiedCinemaStudy = Study & {
+  /** Optional unified single-Act normalized timeline progress `u ∈ [0, 1]`. */
+  readonly actProgress?: number;
+};
+
+export interface ResolvedCinemaShot {
+  readonly phase: number;
+  readonly progress: number;
+  readonly seconds: number;
+  readonly phaseCount: number;
 }
 
 function loadFilms() {
@@ -32,6 +51,46 @@ const lessons = {
   network: networkScenes,
   benchmark: benchmarkScenes,
 };
+
+export function actCinemaPhaseCount(act: number): number {
+  return films[act]?.phases.length ?? 1;
+}
+
+export function actCinemaPhases(act: number): readonly FilmPhaseMeta[] {
+  return films[act]?.phases ?? [];
+}
+
+/**
+ * Map a unified single-Act flagship timeline progress `u ∈ [0, 1]` onto `SkyCinema[act]`'s
+ * internal vector diagrams (`[3,3,3,4,4,4,6,4]`) along one continuous zero-cut playhead.
+ */
+export function resolveActCinemaShot(act: number, u: number): ResolvedCinemaShot {
+  const phaseCount = actCinemaPhaseCount(act);
+  const clampedU = Number.isFinite(u) ? Math.min(1, Math.max(0, u)) : 0;
+  const scaled = clampedU * phaseCount;
+  const phase = Math.min(
+    phaseCount - 1,
+    Math.max(0, Math.floor(scaled >= phaseCount ? phaseCount - 1 : scaled)),
+  );
+  const progress = clampedU >= 1 ? 1 : Math.min(1, Math.max(0, scaled - phase));
+  const seconds = (phase + progress) * shotSeconds;
+  return { phase, progress, seconds, phaseCount };
+}
+
+function resolveStudyShot(study: UnifiedCinemaStudy): ResolvedCinemaShot {
+  if (typeof study.actProgress === "number") {
+    return resolveActCinemaShot(study.act, study.actProgress);
+  }
+  const phaseCount = actCinemaPhaseCount(study.act);
+  const phase = Math.min(phaseCount - 1, Math.max(0, Math.trunc(study.phase)));
+  const progress = Number.isFinite(study.progress) ? Math.min(1, Math.max(0, study.progress)) : 0;
+  return {
+    phase,
+    progress,
+    seconds: (phase + progress) * shotSeconds,
+    phaseCount,
+  };
+}
 
 // A cut can introduce dozens of CJK labels in different monospace fallbacks.
 // Rehearse the outgoing caption and the next shot under an empty clip. Measure
@@ -91,7 +150,11 @@ function prepareLabels(ctx: CanvasRenderingContext2D, frame: FrameBox, theme: Fi
 
 // Rerender the original vectors at the output resolution. The playhead is the
 // town's deterministic study, never the ambient water / particle clock.
-export function mountFilm(canvas: HTMLCanvasElement, theme: FilmTheme, select: () => Study | undefined) {
+export function mountFilm(
+  canvas: HTMLCanvasElement,
+  theme: FilmTheme,
+  select: () => UnifiedCinemaStudy | undefined,
+) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("无法创建绘图画布");
   const drawing = new Drawing();
@@ -107,38 +170,47 @@ export function mountFilm(canvas: HTMLCanvasElement, theme: FilmTheme, select: (
     const size = font.indexOf("px ");
     return size < 0 ? font : font.slice(0, size + 3) + mono;
   }
+  // The dimmed experts in the old film shrink with the aperture. Enforce
+  // the type floor after the local transform on BOTH measureText and fillText
+  // so pill boxes never underestimate the >= 12px rendered glyph width.
+  let pixelsPerCss = 1;
+  function normalizeLabel(value: string): string {
+    return String(value).replace(/(^|[=\s[(,])-(?=\d)/g, "$1−");
+  }
+  function effectiveFont(font: string, label: string): string {
+    const size = /([\d.]+)px/.exec(font);
+    const { a, b } = ctx!.getTransform();
+    const minimum = (12.1 * pixelsPerCss) / Math.hypot(a, b);
+    const grow = size && Number(size[1]) < minimum && Number.isFinite(minimum);
+    return captionFont(grow ? font.replace(size[0], `${Math.ceil(minimum * 100) / 100}px`) : font, label);
+  }
   const measure = ctx.measureText;
   ctx.measureText = (value) => {
+    const label = normalizeLabel(value);
     const previous = ctx.font;
-    const next = captionFont(previous, value);
-    if (next === previous) return measure.call(ctx, value);
+    const next = effectiveFont(previous, label);
+    if (next === previous) return measure.call(ctx, label);
     ctx.font = next;
-    const metrics = measure.call(ctx, value);
+    const metrics = measure.call(ctx, label);
     ctx.font = previous;
     return metrics;
   };
-  // The dimmed experts in the old film shrink with the aperture. Enforce
-  // the type floor after the local transform, on this surface alone.
   const text = ctx.fillText;
-  let pixelsPerCss = 1;
   ctx.fillText = (value, x, y, maxWidth) => {
-    const label = String(value).replace(/(^|[=\s[(,])-(?=\d)/g, "$1−");
+    const label = normalizeLabel(value);
     const font = ctx.font;
-    const size = /([\d.]+)px/.exec(font);
-    const { a, b } = ctx.getTransform();
-    const minimum = (12.1 * pixelsPerCss) / Math.hypot(a, b);
-    const grow = size && Number(size[1]) < minimum && Number.isFinite(minimum);
-    const face = captionFont(
-      grow ? font.replace(size[0], `${Math.ceil(minimum * 100) / 100}px`) : font,
-      label,
-    );
+    const face = effectiveFont(font, label);
     if (face !== font) ctx.font = face;
     if (!labels.record(label)) text.call(ctx, label, x, y, maxWidth);
     if (face !== font) ctx.font = font;
   };
-  function draw(study?: Study) {
+  function draw(study?: UnifiedCinemaStudy) {
     if (!study || !frame.w || !ctx) return;
-    const { act, phase, progress, lesson, branch } = study;
+    const { act, lesson, branch } = study;
+    const resolved = !branch && !lesson ? resolveStudyShot(study) : null;
+    const phase = resolved ? resolved.phase : study.phase;
+    const progress = resolved ? resolved.progress : study.progress;
+    const normalizedStudy: Study = resolved ? { ...study, phase, progress } : study;
     if (
       last &&
       last.act === act &&
@@ -154,12 +226,12 @@ export function mountFilm(canvas: HTMLCanvasElement, theme: FilmTheme, select: (
     } else if (lesson) {
       drawing.render(ctx, frame, theme, undefined, lessons[lesson.key][phase]!, progress, lesson.sample);
     } else {
-      films[act]!.render(ctx, frame, phase, progress, (phase + progress) * shotSeconds, theme);
+      films[act]!.render(ctx, frame, phase, progress, resolved!.seconds, theme);
       if (last?.act === act && last.phase === phase && progress > last.progress && progress >= 0.03) {
-        labels.advance(study);
+        labels.advance(normalizedStudy);
       }
     }
-    last = study;
+    last = normalizedStudy;
   }
   function resize() {
     // Use a real backing store even on a 1x monitor. Never magnify a bitmap.

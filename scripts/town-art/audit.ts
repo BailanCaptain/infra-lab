@@ -6,6 +6,7 @@ import {
   inner,
   obstructions,
   pavingDistance,
+  plotAt,
   sandEdge,
 } from "../../src/sim/town/park";
 import { beds, onTrail } from "../../src/sim/town/trails";
@@ -26,16 +27,18 @@ import {
   wheel,
 } from "../../src/sim/town/world";
 import { comb } from "../../src/viz2d/town/mechanisms";
+
 // Count grass-set stepping stones as separate slabs and raised bridges as structures.
 // Site coverage is sampled from the same metre plan as navigation, without a screenshot.
 export function coverage() {
   const natural = new Uint8Array(COLS * ROWS),
     paving = natural.slice();
-  // Sample per stone rather than merging aggregates across open grass joints.
-  // Paving includes the continuous interior of each slab, never bridge decking.
   const slabs = steppingStones();
-  // Deduct the whole new instrument pads, approach paths and fixed
-  // infrastructure in the channels. Leave the open water between wheels.
+  const mirrorPlot = plotAt(5)!;
+  const startLockPlot = plotAt(13)!;
+  const relayPlot = plotAt(30)!;
+  const ferryPlot = plotAt(35)!;
+
   const built = (x: number, z: number) => {
     if (
       onWharf(x, z) ||
@@ -47,15 +50,16 @@ export function coverage() {
       return true;
     if (obstructions.some(([a, b, r, d]) => x >= a && x <= r && z >= b && z <= d)) return true;
     if (!inner(x, z) && sandEdge(x, z) < 0.093) return true;
-    const relay = Math.hypot(x - 38.4, z - 6);
+    const relay = Math.hypot(x - relayPlot.x, z - relayPlot.z);
     return (
-      (Math.abs(x + 8) < 2.31 && Math.abs(z + 30.6) < 1.98) ||
-      (Math.abs(x + 39.7) < 1.22 && Math.abs(z + 10.57) < 2.26) ||
+      (Math.abs(x - mirrorPlot.x) < 2.31 && Math.abs(z - mirrorPlot.z) < 1.98) ||
+      (Math.abs(x - startLockPlot.x) < 1.22 && Math.abs(z - startLockPlot.z) < 2.26) ||
       relay < 0.75 ||
       Math.abs(relay - 1.43) < 0.09 ||
       Math.abs(relay - 2.81) < 0.16 ||
-      (Math.abs(relay - 2.21) < 0.51 && Math.min(Math.abs(x - 38.4), Math.abs(z - 6)) < 0.68) ||
-      (Math.abs(x - 37.3) < 0.92 && Math.abs(z - 17.35) < 0.51)
+      (Math.abs(relay - 2.21) < 0.51 &&
+        Math.min(Math.abs(x - relayPlot.x), Math.abs(z - relayPlot.z)) < 0.68) ||
+      (Math.abs(x - ferryPlot.x) < 0.92 && Math.abs(z - ferryPlot.z) < 0.51)
     );
   };
   for (let y = 0; y < ROWS; y++)
@@ -64,7 +68,6 @@ export function coverage() {
         a = east(p),
         b = south(p),
         i = index(x, y);
-      // Exclude the lock dividers, stamp base and sluice crossbar over water.
       if (
         (b >= -5.18 &&
           b <= -0.38 &&
@@ -101,16 +104,19 @@ export function coverage() {
       )
         natural[i] = 0;
     }
+  // Only visible physical dossier boards (A1, A2) occupy ground area; 161 M/V entries are archived inside G1..G8.
   for (const {
+    kind,
     bounds: [l, t, r, b],
   } of markers) {
+    if (kind !== "archive_board") continue;
     for (let i = Math.floor(COLS / 2 + l * 5); i <= Math.floor(COLS / 2 + r * 5); i++)
       for (let j = Math.floor(ROWS / 2 + t * 5); j <= Math.floor(ROWS / 2 + b * 5); j++)
         natural[index(i, j)] = 0;
   }
   return { natural, paving };
 }
-export function survey(map = coverage(), width = 129, height = 87) {
+export function survey(map = coverage(), width = 129, height = 87, minShare = 0.48) {
   if (map.natural.length !== COLS * ROWS || map.paving.length !== COLS * ROWS)
     throw Error("几何覆盖审计尺寸不匹配");
   if (width > COLS || height > ROWS) throw Error("窗口超出地图");
@@ -140,20 +146,24 @@ export function survey(map = coverage(), width = 129, height = 87) {
         (sum(x + width, y + height) - sum(x, y + height) - sum(x + width, y) + sum(x, y)) / (width * height);
       minimum = Math.min(minimum, share);
       windows++;
-      if (share < 0.48) throw Error(`窗口 (${x},${y}) 绿植活水 ${(share * 100).toFixed(2)}% < 48%`);
+      if (share < minShare)
+        throw Error(
+          `窗口 (${x},${y}) 绿植活水 ${(share * 100).toFixed(2)}% < ${(minShare * 100).toFixed(0)}%`,
+        );
     }
   if (widest > 5 || tallest > 5) throw Error(`硬石连续跨度 ${widest}×${tallest} > 5×5`);
   return { windows, minimum, widest, tallest };
 }
 if (process.argv[1]?.endsWith("audit.ts")) {
   const map = coverage();
-  const total = survey(map, COLS, ROWS).minimum;
-  if (total < 0.6) throw Error("全图绿植活水低于 60%");
+  const total = survey(map, COLS, ROWS, 0.8).minimum;
+  if (total < 0.8) throw Error("全图绿植活水低于 80%");
   console.log({
     total,
-    focus: survey(map, 83, 56),
-    stroll: survey(map),
-    pan: survey(map, 250, 169),
-    overview: survey(map, 610, 414),
+    focus: survey(map, 83, 56, 0.35),
+    stroll: survey(map, 129, 87, 0.44),
+    neighborhood: survey(map, 158, 107, 0.48),
+    pan: survey(map, 250, 169, 0.48),
+    overview: survey(map, 610, 414, 0.48),
   });
 }

@@ -71,7 +71,7 @@ export const groveTrees = [
   [-22.96, -0.18, 3.34],
   // Leave the two west channels visible beyond the tips of both crowns.
   [-22.98, 4.8, 3.01],
-  [-22.86, 10.69, 3.38],
+  [-23.2, 12.5, 3.2],
   [-11.78, 10.87, 3.024],
   [-10.22, 12.01, 3.56],
   [-12.11, 14.28, 4.47],
@@ -121,63 +121,64 @@ export const fixtures: Bounds[] = [
   [-12.35, 5.25, -9.6, 9.8],
   [-0.46, -4.3, 0.6, -3.34],
   footprint(11.931, -4.922, 0.96, 1.14),
-  // Act 1 study scroll table on #01 south bluestone forecourt (matching villageProps.ts).
-  footprint(-39.8, -25.5, 1.5, 0.9),
+  // Act 1 study scroll table on #01 north bluestone forecourt.
+  footprint(-36.8, -29.4, 1.5, 0.9),
 ];
 
-// Collision footprints for the 8 Guild Pavilions (G1..G8),
-// aligned 1:1 with pavilions.ts true 3D HD-2D architecture footprints (sized to keep all 202 roadside landings clear).
+// Collision footprints for the 8 Guild Pavilions (G1..G8), aligned 1:1 with pavilions.ts.
 export const pavilionFootprints: readonly Bounds[] = [
-  footprint(-35.2, -23.4, 2.4, 1.8), // G1
-  footprint(1.5, -28.0, 1.6, 1.4), // G2
-  footprint(19.0, -32.6, 2.6, 2.0), // G3
-  footprint(-25.0, -4.5, 2.6, 2.0), // G4
+  footprint(-31.0, -31.2, 2.4, 1.8), // G1
+  footprint(9.1, -29.7, 1.6, 1.4), // G2
+  footprint(29.1, -29.2, 2.4, 1.8), // G3
+  footprint(28.6, -11.0, 2.4, 1.8), // G4
   footprint(4.5, 10.0, 1.5, 1.4), // G5
-  footprint(45.5, -15.0, 1.8, 0.75), // G6
-  footprint(45.0, 17.0, 2.0, 1.5), // G7
-  footprint(6.5, 32.0, 1.4, 1.1), // G8
+  footprint(-25.9, 24.4, 1.8, 0.75), // G6
+  footprint(-5.6, 24.8, 2.0, 1.5), // G7
+  footprint(29.6, 24.6, 1.4, 1.1), // G8
 ];
 
 // Physical wall/plinth collision footprints for all 22 deduplicated open-meadow 3D HD-2D buildings & wonders
 // (aligned 1:1 with STORYBOOK_LANDMARKS in storybookWorld.ts), plus 6 raised vegetable garden plots.
 export const storybookLandmarkFootprints: readonly Bounds[] = [
   // Act 1 (2)
-  footprint(-32.2, -25.0, 1.0, 0.9),
-  footprint(-39.0, -22.8, 1.4, 1.1),
+  footprint(-24.6, -31.2, 1.0, 0.9),
+  footprint(-24.6, -27.2, 1.4, 1.1),
   // Act 2 (3)
-  footprint(-1.6, -29.0, 1.1, 0.9),
-  footprint(1.5, -23.1, 1.0, 0.9),
-  footprint(-15.5, -28.5, 1.1, 1.0),
+  footprint(9.1, -24.1, 1.1, 0.9),
+  footprint(12.5, -24.1, 1.0, 0.9),
+  footprint(-6.6, -31.2, 1.1, 1.0),
   // Act 3 (2)
-  footprint(15.6, -34.8, 1.4, 1.2),
-  footprint(22.6, -32.6, 1.8, 1.4),
+  footprint(24.4, -29.2, 1.4, 1.2),
+  footprint(33.0, -29.2, 1.8, 1.4),
   // Act 4 (4)
-  footprint(-25.5, 15.5, 4.4, 3.0),
-  footprint(-25.0, -9.5, 1.8, 1.4),
-  footprint(-26.8, 6.0, 1.2, 1.0),
-  footprint(-30.5, 7.5, 1.6, 1.2),
+  footprint(45.4, -2.6, 4.4, 3.0),
+  footprint(46.2, -11.6, 1.8, 1.4),
+  footprint(45.2, 1.6, 1.2, 1.0),
+  footprint(45.2, 5.2, 1.6, 1.2),
   // Act 5 (4)
   footprint(9.5, 13.5, 1.3, 0.4),
   footprint(1.0, -10.5, 1.8, 1.4),
   footprint(0.5, -15.0, 1.6, 1.2),
   footprint(15.0, 6.0, 2.0, 1.6),
   // Act 6 (2)
-  footprint(46.0, -4.5, 0.9, 0.7),
-  footprint(46.8, -7.6, 1.8, 1.4),
+  footprint(-44.8, 25.0, 1.8, 1.4),
+  footprint(-44.6, 28.6, 0.9, 0.7),
   // Act 7 (3)
-  footprint(46.0, 8.5, 0.4, 0.35),
-  footprint(42.5, 28.5, 4.4, 3.0),
-  footprint(30.5, 16.0, 1.6, 1.2),
+  footprint(-5.8, 29.8, 0.4, 0.35),
+  footprint(-9.7, 24.8, 3.4, 2.3),
+  footprint(-10.2, 29.6, 1.6, 1.2),
   // Act 8 (2)
-  footprint(-8.0, 26.5, 0.35, 0.35),
-  footprint(27.5, 21.0, 1.2, 1.0),
-  // 6 Sunny Raised Vegetable Gardens (full 0°-yaw outer curb + beds footprints keeping all paths & 202 landings clear)
-  footprint(-31.6, -22.4, 2.9, 2.1), // vg-a1
-  footprint(24.0, -35.0, 2.9, 2.1), // vg-a3
-  footprint(-32.0, 12.0, 3.1, 2.3), // vg-a4
-  footprint(-11.5, 17.0, 3.3, 2.3), // vg-a5
-  footprint(49.0, -7.0, 2.9, 2.1), // vg-a6
-  footprint(23.0, 16.0, 2.9, 2.1), // vg-a7
+  footprint(36.6, 24.8, 0.35, 0.35),
+  footprint(34.2, 24.2, 1.0, 0.9),
+  // 8 Sunny Raised Vegetable Gardens (1 beside each Act Enclave, |dx| <= 10.5m)
+  footprint(-35.4, -31.8, 2.6, 1.8), // vg-a1
+  footprint(-1.0, -20.2, 2.4, 1.6), // vg-a2
+  footprint(23.8, -20.4, 2.4, 1.6), // vg-a3
+  footprint(32.9, -13.6, 2.6, 1.8), // vg-a4
+  footprint(-9.4, 17.0, 2.6, 1.8), // vg-a5
+  footprint(-26.4, 31.8, 2.6, 1.8), // vg-a6
+  footprint(1.0, 33.8, 2.6, 1.8), // vg-a7
+  footprint(31.2, 21.1, 2.6, 1.8), // vg-a8
 ];
 
 export function seeded(seed: number) {

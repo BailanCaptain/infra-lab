@@ -170,14 +170,14 @@ function makePavilion(
  * Each sits inside its own Act's clustered courtyard, passing full-envelope clearance checks.
  */
 export const GUILD_PAVILIONS: readonly GuildPavilionNode[] = [
-  makePavilion("G1", 1, -35.2, -23.4, -35.2, -21.3, 2, 3.2, 2.6),
-  makePavilion("G2", 2, 1.5, -28.0, 1.5, -25.9, 5, 2.6, 2.2),
-  makePavilion("G3", 3, 19.0, -32.6, 19.0, -30.2, 11, 3.2, 2.6),
-  makePavilion("G4", 4, -25.0, -4.5, -25.0, -2.2, 15, 3.2, 2.6),
+  makePavilion("G1", 1, -31.0, -31.2, -31.1, -29.1, 2, 3.2, 2.6),
+  makePavilion("G2", 2, 9.1, -29.7, 9.1, -27.9, 5, 2.6, 2.2),
+  makePavilion("G3", 3, 29.1, -29.2, 29.1, -27.1, 11, 3.2, 2.6),
+  makePavilion("G4", 4, 28.6, -11.0, 28.5, -9.1, 15, 3.2, 2.6),
   makePavilion("G5", 5, 4.5, 10.0, 4.5, 11.9, 18),
-  makePavilion("G6", 6, 45.5, -15.0, 45.5, -12.6, 28),
-  makePavilion("G7", 7, 45.0, 17.0, 44.7, 18.7, 35),
-  makePavilion("G8", 8, 6.5, 32.0, 8.5, 32.1, 37),
+  makePavilion("G6", 6, -25.9, 24.4, -25.9, 26.3, 28, 3.2, 2.6),
+  makePavilion("G7", 7, -5.6, 24.8, -5.7, 26.7, 35, 3.2, 2.6),
+  makePavilion("G8", 8, 29.6, 24.6, 29.7, 26.7, 37, 3.2, 2.4),
 ];
 
 const PAVILION_BY_ID = new Map<GuildPavilionId, GuildPavilionNode>(GUILD_PAVILIONS.map((p) => [p.id, p]));
@@ -275,16 +275,16 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
       [9.2, 12.2],
     ],
   },
-  // Outer 7 Biome Village Corridors
+  // Outer 7 Sequential `3 · 2 · 3` Enclave Village Corridors
   {
     id: "vc-act1-cedar-walk",
     act: 1,
     style: "boardwalk",
     points: [
-      [-39.8, -28.0],
-      [-35.8, -28.5],
-      [-33.8, -26.8],
-      [-29.8, -26.8],
+      [-38.6, -22.0],
+      [-36.8, -24.0],
+      [-33.0, -23.5],
+      [-29.2, -24.0],
     ],
   },
   {
@@ -292,10 +292,9 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 1,
     style: "flagstone",
     points: [
-      [-25.2, -21.0],
-      [-29.4, -20.8],
-      [-32.0, -21.6],
-      [-37.0, -21.2],
+      [-31.0, -29.2],
+      [-33.0, -23.5],
+      [-29.8, -21.6],
     ],
   },
   {
@@ -303,10 +302,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 2,
     style: "flagstone",
     points: [
-      [-14.2, -30.8],
-      [-14.1, -27.4],
-      [-11.7, -23.5],
-      [-2.8, -22.6],
+      [-5.6, -25.4],
+      [-1.0, -24.4],
+      [3.2, -24.8],
+      [8.4, -28.0],
     ],
   },
   {
@@ -314,9 +313,8 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 2,
     style: "flagstone",
     points: [
-      [-15.2, -21.4],
-      [-16.8, -24.0],
-      [-18.0, -26.3],
+      [8.4, -28.0],
+      [11.6, -33.0],
     ],
   },
   {
@@ -324,9 +322,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 3,
     style: "flagstone",
     points: [
-      [15.8, -22.0],
-      [19.2, -21.2],
-      [23.1, -21.3],
+      [26.8, -22.2],
+      [29.1, -22.2],
+      [31.4, -22.2],
+      [36.0, -20.8],
     ],
   },
   {
@@ -334,9 +333,9 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 3,
     style: "flagstone",
     points: [
-      [15.0, -32.1],
-      [18.6, -32.0],
-      [22.6, -34.2],
+      [29.1, -27.2],
+      [29.1, -22.2],
+      [29.1, -18.5],
     ],
   },
   {
@@ -344,10 +343,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 4,
     style: "boardwalk",
     points: [
-      [-34.8, -14.8],
-      [-35.2, -9.8],
-      [-32.2, -3.2],
-      [-32.4, 4.6],
+      [28.6, -9.1],
+      [31.6, -5.0],
+      [35.4, -2.0],
+      [36.0, 1.8],
     ],
   },
   {
@@ -355,9 +354,9 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 4,
     style: "boardwalk",
     points: [
-      [-28.0, -12.6],
-      [-31.6, -13.6],
-      [-34.2, -14.6],
+      [28.0, -4.4],
+      [28.0, -0.2],
+      [28.0, 3.2],
     ],
   },
   {
@@ -365,9 +364,9 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 4,
     style: "boardwalk",
     points: [
-      [-27.5, 11.8],
-      [-30.2, 11.9],
-      [-32.0, 12.0],
+      [41.8, -11.8],
+      [41.8, -2.0],
+      [41.8, 5.4],
     ],
   },
   {
@@ -375,10 +374,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 6,
     style: "copper_paver",
     points: [
-      [26.6, -12.6],
-      [31.2, -11.4],
-      [39.8, -13.8],
-      [43.8, -14.3],
+      [-33.8, 26.6],
+      [-30.0, 26.6],
+      [-26.2, 26.3],
+      [-22.2, 26.6],
     ],
   },
   {
@@ -386,10 +385,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 6,
     style: "copper_paver",
     points: [
-      [45.5, -12.6],
-      [45.0, -8.5],
-      [46.0, -5.4],
-      [48.2, -6.8],
+      [-35.8, 29.4],
+      [-33.8, 30.6],
+      [-29.4, 30.6],
+      [-25.6, 30.6],
     ],
   },
   {
@@ -397,10 +396,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 7,
     style: "boardwalk",
     points: [
-      [25.4, 5.8],
-      [30.9, 5.8],
-      [32.9, 11.6],
-      [33.1, 17.6],
+      [-5.8, 26.7],
+      [-1.8, 27.4],
+      [1.6, 27.4],
+      [4.6, 27.2],
     ],
   },
   {
@@ -408,9 +407,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 7,
     style: "boardwalk",
     points: [
-      [45.0, 14.9],
-      [45.6, 12.0],
-      [46.0, 9.5],
+      [-1.8, 27.4],
+      [-1.8, 31.8],
+      [1.6, 31.4],
+      [4.6, 29.2],
     ],
   },
   {
@@ -418,11 +418,11 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 8,
     style: "harbor_cobble",
     points: [
-      [-12.3, 28.4],
-      [-3.7, 29.4],
-      [1.1, 30.1],
-      [11.8, 29.6],
-      [23.5, 30.4],
+      [20.8, 29.0],
+      [24.6, 29.3],
+      [28.0, 26.4],
+      [31.6, 26.4],
+      [35.8, 30.2],
     ],
   },
   {
@@ -430,9 +430,10 @@ export const VILLAGE_CORRIDORS: readonly VillageCorridor[] = [
     act: 8,
     style: "harbor_cobble",
     points: [
-      [1.85, 29.64],
-      [4.2, 29.8],
-      [6.5, 29.9],
+      [24.6, 29.3],
+      [23.0, 31.8],
+      [35.8, 30.2],
+      [35.86, 34.5],
     ],
   },
 ];
@@ -455,43 +456,42 @@ function makeFence(
  * every segment stays strictly on dry meadow and clear of all courtyard machine pads (nearPlot 0.85m).
  */
 export const VILLAGE_FENCE_RUNS: readonly VillageFenceRun[] = [
-  // Act 1 · 北林活字源流坊 (timber_moss, 7 runs: enclosed west->south->east courtyard + north rim terrace; interior stub removed)
-  makeFence("vf-a1-west-n", 1, "cedar_rail", [-42.5, -27.4], [-42.5, -24.8], true, true),
-  makeFence("vf-a1-west-s", 1, "cedar_rail", [-42.5, -24.8], [-42.5, -20.1], true, true),
-  makeFence("vf-a1-south-w", 1, "cedar_rail", [-42.5, -20.1], [-37.0, -20.1], true, true),
-  makeFence("vf-a1-south-m", 1, "cedar_rail", [-37.0, -20.1], [-31.0, -20.1], true, true),
-  makeFence("vf-a1-south-e", 1, "cedar_rail", [-31.0, -20.1], [-25.4, -20.1], true, true),
-  makeFence("vf-a1-east-s", 1, "cedar_rail", [-25.4, -20.1], [-25.4, -22.2], true, true),
-  makeFence("vf-a1-north-rim", 1, "cedar_rail", [-37.8, -37.8], [-33.4, -37.8], true, true),
+  // Act 1 · 北林字坊 (timber_moss, 7 runs)
+  makeFence("vf-a1-north-w", 1, "cedar_rail", [-32.8, -33.2], [-26.0, -33.2], true, true),
+  makeFence("vf-a1-north-e", 1, "cedar_rail", [-26.0, -33.2], [-22.6, -33.2], true, true),
+  makeFence("vf-a1-east-n", 1, "cedar_rail", [-22.6, -33.2], [-22.6, -29.0], true, true),
+  makeFence("vf-a1-east-s", 1, "cedar_rail", [-22.6, -29.0], [-22.6, -25.8], true, true),
+  makeFence("vf-a1-sw-w", 1, "cedar_rail", [-36.8, -22.2], [-36.8, -19.0], true, true),
+  makeFence("vf-a1-sw-s", 1, "cedar_rail", [-36.8, -19.0], [-32.2, -19.0], true, true),
+  makeFence("vf-a1-se-s", 1, "cedar_rail", [-27.8, -19.0], [-24.4, -19.0], true, true),
 
-  // Act 2 · 镜湖星盘分水岭 (limestone_rose, 8 runs: >= 9m creek/forest buffer east of Act 1 + open observatory terrace)
-  makeFence("vf-a2-west-n", 2, "stone_wall", [-17.0, -32.2], [-17.0, -26.0], true, true),
-  makeFence("vf-a2-west-s", 2, "stone_wall", [-17.0, -26.0], [-17.0, -21.2], true, true),
-  makeFence("vf-a2-south-w", 2, "stone_wall", [-17.0, -21.2], [-12.6, -21.2], true, true),
-  makeFence("vf-a2-obs-e", 2, "stone_wall", [3.6, -29.6], [3.6, -25.4], true, true),
-  makeFence("vf-a2-obs-s", 2, "stone_wall", [3.6, -25.4], [3.6, -23.0], true, true),
-  makeFence("vf-a2-obs-s1", 2, "stone_wall", [0.4, -20.2], [5.8, -20.2], true, true),
-  makeFence("vf-a2-obs-s2", 2, "stone_wall", [0.4, -20.2], [0.4, -22.4], true, true),
-  makeFence("vf-a2-south-e", 2, "stone_wall", [-12.6, -21.2], [-10.0, -21.2], true, true),
+  // Act 2 · 镜台观星 (limestone_rose, 7 runs)
+  makeFence("vf-a2-west-n", 2, "stone_wall", [-8.4, -29.4], [-8.4, -25.0], true, true),
+  makeFence("vf-a2-west-s", 2, "stone_wall", [-8.4, -25.0], [-8.4, -19.6], true, true),
+  makeFence("vf-a2-south-w", 2, "stone_wall", [-8.4, -19.6], [-3.6, -19.6], true, true),
+  makeFence("vf-a2-obs-s1", 2, "stone_wall", [6.6, -21.4], [10.4, -21.4], true, true),
+  makeFence("vf-a2-obs-s2", 2, "stone_wall", [10.4, -21.4], [14.0, -21.4], true, true),
+  makeFence("vf-a2-obs-e", 2, "stone_wall", [14.0, -25.8], [14.0, -21.4], true, true),
+  makeFence("vf-a2-g2-n", 2, "stone_wall", [7.2, -31.8], [10.4, -31.8], true, true),
 
-  // Act 3 · 浅滩词表水琴湾 (bamboo_lantern, 7 runs: closed bamboo sanctuary rectangle around G3 with open south door)
-  makeFence("vf-a3-north-w", 3, "cedar_rail", [12.0, -36.8], [16.8, -36.8], true, true),
-  makeFence("vf-a3-north-e", 3, "cedar_rail", [16.8, -36.8], [20.8, -36.8], true, true),
-  makeFence("vf-a3-west", 3, "cedar_rail", [12.0, -36.8], [12.0, -31.2], true, true),
-  makeFence("vf-a3-mid-s", 3, "cedar_rail", [12.0, -31.2], [16.2, -31.2], true, true),
-  makeFence("vf-a3-east-n", 3, "cedar_rail", [20.8, -36.8], [20.8, -33.6], true, true),
-  makeFence("vf-a3-shoal-w", 3, "cedar_rail", [14.2, -20.4], [18.0, -20.4], true, true),
-  makeFence("vf-a3-shoal-s", 3, "cedar_rail", [18.0, -20.4], [21.6, -20.4], true, true),
+  // Act 3 · 翠竹水琴 (bamboo_lantern, 7 runs)
+  makeFence("vf-a3-north-w", 3, "cedar_rail", [22.8, -31.6], [28.0, -31.6], true, true),
+  makeFence("vf-a3-north-e", 3, "cedar_rail", [28.0, -31.6], [35.4, -31.6], true, true),
+  makeFence("vf-a3-west", 3, "cedar_rail", [22.8, -31.6], [22.8, -27.2], true, true),
+  makeFence("vf-a3-mid-s", 3, "cedar_rail", [22.8, -27.2], [25.6, -27.2], true, true),
+  makeFence("vf-a3-east-n", 3, "cedar_rail", [35.4, -31.6], [35.4, -27.2], true, true),
+  makeFence("vf-a3-shoal-w", 3, "cedar_rail", [21.6, -18.8], [26.4, -18.8], true, true),
+  makeFence("vf-a3-shoal-e", 3, "cedar_rail", [31.2, -20.4], [34.2, -20.4], true, true),
 
-  // Act 4 · 上埠双钟流式渡 (wharf_rope, 8 runs: 8m cliff buffer south of Act 1 + closed sawmill courtyard)
-  makeFence("vf-a4-north-w", 4, "cedar_rail", [-36.6, -12.8], [-31.0, -12.8], true, true),
-  makeFence("vf-a4-north-e", 4, "cedar_rail", [-31.0, -12.8], [-23.4, -12.8], true, true),
-  makeFence("vf-a4-east-n", 4, "cedar_rail", [-23.4, -12.8], [-23.4, -6.4], true, true),
-  makeFence("vf-a4-east-m", 4, "cedar_rail", [-23.4, -6.4], [-23.4, -1.8], false, true),
-  makeFence("vf-a4-cabin-n", 4, "cedar_rail", [-34.6, 9.4], [-24.4, 9.4], true, true),
-  makeFence("vf-a4-cabin-w", 4, "cedar_rail", [-34.6, 9.4], [-34.6, 15.8], true, true),
-  makeFence("vf-a4-cabin-s", 4, "cedar_rail", [-34.6, 15.8], [-24.4, 15.8], true, true),
-  makeFence("vf-a4-cabin-e", 4, "cedar_rail", [-24.4, 9.4], [-24.4, 15.8], true, true),
+  // Act 4 · 上埠双钟 (wharf_rope, 8 runs)
+  makeFence("vf-a4-g4-n", 4, "cedar_rail", [26.4, -13.2], [31.2, -13.2], true, true),
+  makeFence("vf-a4-g4-w", 4, "cedar_rail", [26.4, -13.2], [26.4, -9.4], true, true),
+  makeFence("vf-a4-g4-e", 4, "cedar_rail", [31.2, -13.2], [31.2, -9.6], false, true),
+  makeFence("vf-a4-cabin-n", 4, "cedar_rail", [43.2, -13.0], [48.2, -13.0], true, true),
+  makeFence("vf-a4-cabin-e1", 4, "cedar_rail", [48.2, -13.0], [48.2, -5.0], true, true),
+  makeFence("vf-a4-cabin-e2", 4, "cedar_rail", [48.2, -5.0], [48.2, 2.0], true, true),
+  makeFence("vf-a4-cabin-e3", 4, "cedar_rail", [48.2, 2.0], [48.2, 6.8], true, true),
+  makeFence("vf-a4-cabin-s", 4, "cedar_rail", [43.2, 6.8], [48.2, 6.8], true, true),
 
   // Act 5 · 西岸晶格六院 (brick_holly, 11 runs: iconic north red-brick wall z=-5.2 + closed east/guild/south corners)
   makeFence("vf-a5-north-w", 5, "stone_wall", [-13.8, -5.2], [-8.2, -5.2], true, true),
@@ -504,38 +504,38 @@ export const VILLAGE_FENCE_RUNS: readonly VillageFenceRun[] = [
   makeFence("vf-a5-guild-s", 5, "stone_wall", [2.6, 15.6], [12.4, 15.6], true, true),
   makeFence("vf-a5-south-meadow", 5, "stone_wall", [-14.2, 14.8], [-7.2, 14.8], true, true),
   makeFence("vf-a5-south-w", 5, "stone_wall", [-14.2, 14.8], [-14.2, 19.2], true, true),
-  makeFence("vf-a5-south-bot", 5, "stone_wall", [-14.2, 19.2], [-7.8, 19.2], true, true),
+  makeFence("vf-a5-south-bot", 5, "stone_wall", [-14.2, 19.2], [-7.2, 19.2], true, true),
 
-  // Act 6 · 东坡达芬奇铜坊 (copper_brick, 7 runs: closed east-slope copper compound)
-  makeFence("vf-a6-guild-n", 6, "forge_curb", [43.6, -17.6], [48.2, -17.6], true, false),
-  makeFence("vf-a6-forge-e1", 6, "forge_curb", [48.2, -17.6], [48.2, -13.0], true, true),
-  makeFence("vf-a6-mid-s", 6, "forge_curb", [45.6, -13.0], [48.2, -13.0], true, true),
-  makeFence("vf-a6-mid-e", 6, "forge_curb", [47.4, -10.4], [47.4, -2.0], true, true),
-  makeFence("vf-a6-south-e", 6, "forge_curb", [44.4, -2.0], [47.4, -2.0], true, true),
-  makeFence("vf-a6-west-n", 6, "forge_curb", [24.2, -10.6], [27.4, -10.6], true, true),
-  makeFence("vf-a6-west-s", 6, "forge_curb", [23.6, -4.4], [26.8, -4.4], true, true),
+  // Act 6 · 铜坊锻台 (copper_brick, 7 runs)
+  makeFence("vf-a6-guild-n1", 6, "forge_curb", [-28.0, 22.0], [-24.6, 22.0], true, false),
+  makeFence("vf-a6-guild-n2", 6, "forge_curb", [-24.6, 22.0], [-21.4, 22.0], true, true),
+  makeFence("vf-a6-guild-s", 6, "forge_curb", [-22.8, 32.8], [-19.4, 32.8], true, true),
+  makeFence("vf-a6-sm-n", 6, "forge_curb", [-47.2, 23.0], [-42.6, 23.0], true, true),
+  makeFence("vf-a6-sm-w1", 6, "forge_curb", [-47.2, 23.0], [-47.2, 26.8], true, true),
+  makeFence("vf-a6-sm-w2", 6, "forge_curb", [-47.2, 26.8], [-47.2, 30.6], true, true),
+  makeFence("vf-a6-sm-s", 6, "forge_curb", [-47.2, 30.6], [-42.6, 30.6], true, true),
 
-  // Act 7 · 环洲多卡摆渡埠 (willow_reed, 7 runs: closed delta courtyard corners)
-  makeFence("vf-a7-guild-w", 7, "harbor_bollard", [41.8, 17.6], [41.8, 19.8], true, true),
-  makeFence("vf-a7-guild-s", 7, "harbor_bollard", [41.8, 19.8], [48.2, 19.8], true, true),
-  makeFence("vf-a7-guild-e", 7, "harbor_bollard", [48.2, 14.4], [48.2, 19.8], true, true),
-  makeFence("vf-a7-delta-s", 7, "harbor_bollard", [39.6, 25.8], [45.6, 25.8], true, true),
-  makeFence("vf-a7-delta-e", 7, "harbor_bollard", [45.6, 25.8], [45.6, 30.8], true, true),
-  makeFence("vf-a7-west-n", 7, "harbor_bollard", [25.8, 8.6], [30.4, 8.6], true, true),
-  makeFence("vf-a7-west-s", 7, "harbor_bollard", [26.0, 14.4], [30.4, 14.4], true, true),
+  // Act 7 · 环洲摆渡 (willow_reed, 7 runs)
+  makeFence("vf-a7-guild-n1", 7, "harbor_bollard", [-12.0, 22.8], [-7.8, 22.8], true, true),
+  makeFence("vf-a7-guild-n2", 7, "harbor_bollard", [-7.8, 22.8], [-4.0, 22.8], true, true),
+  makeFence("vf-a7-guild-w", 7, "harbor_bollard", [-12.0, 22.8], [-12.0, 26.2], true, true),
+  makeFence("vf-a7-delta-w", 7, "harbor_bollard", [-12.0, 28.8], [-12.0, 31.2], true, true),
+  makeFence("vf-a7-delta-s1", 7, "harbor_bollard", [-12.0, 31.2], [-7.8, 31.2], true, true),
+  makeFence("vf-a7-delta-s2", 7, "harbor_bollard", [-7.8, 31.2], [-4.0, 31.2], true, true),
+  makeFence("vf-a7-north-rim", 7, "harbor_bollard", [-3.2, 22.6], [0.8, 22.6], true, true),
 
-  // Act 8 · 南湾潮汐首错灯塔 (harbor_stone, 6 runs: closed harbor promenade corners)
-  makeFence("vf-a8-west-n", 8, "harbor_bollard", [-14.2, 23.2], [-8.8, 23.2], true, true),
-  makeFence("vf-a8-mid-n", 8, "harbor_bollard", [-2.4, 23.8], [3.4, 23.8], true, true),
-  makeFence("vf-a8-mid-prom", 8, "harbor_bollard", [-1.4, 30.8], [4.0, 30.8], true, true),
-  makeFence("vf-a8-guild-w", 8, "harbor_bollard", [4.0, 30.8], [4.0, 33.8], true, true),
-  makeFence("vf-a8-guild-s", 8, "harbor_bollard", [4.0, 33.8], [9.6, 33.8], true, true),
-  makeFence("vf-a8-east-prom", 8, "harbor_bollard", [22.8, 23.4], [27.6, 23.4], true, false),
+  // Act 8 · 南湾灯塔 (harbor_stone, 6 runs)
+  makeFence("vf-a8-g8-n1", 8, "harbor_bollard", [28.4, 22.8], [31.6, 22.8], true, true),
+  makeFence("vf-a8-g8-n2", 8, "harbor_bollard", [31.6, 22.8], [35.0, 22.8], true, true),
+  makeFence("vf-a8-g8-n3", 8, "harbor_bollard", [35.0, 22.8], [38.2, 22.8], true, true),
+  makeFence("vf-a8-g8-e", 8, "harbor_bollard", [38.2, 22.8], [38.2, 25.4], true, true),
+  makeFence("vf-a8-head-n", 8, "harbor_bollard", [18.8, 30.8], [21.6, 30.8], true, false),
+  makeFence("vf-a8-head-w", 8, "harbor_bollard", [18.8, 28.8], [18.8, 30.8], true, true),
 ];
 
 /**
- * 9 timber-and-stone welcoming courtyard arch gates spanning outer main road entrances to Acts 1..8.
- * All 9 gates sit at frontal yaw = 0 matching their front-facing orthographic arch sprites,
+ * 8 timber-and-stone welcoming courtyard arch gates spanning outer main N-S road entrances to Acts 1..8.
+ * All 8 gates sit at frontal yaw = 0 matching their front-facing orthographic arch sprites,
  * with left/right piers at x ± span * 0.44 and a clear N-S passage through (x, z - 0.9) -> (x, z + 0.9).
  */
 export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
@@ -543,8 +543,8 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
     id: "gate-a1",
     act: 1,
     label: "第一幕 · 北林字坊",
-    x: -23.1,
-    z: -19.58,
+    x: -29.8,
+    z: -18.4,
     yaw: 0,
     span: 3.0,
     theme: "timber_moss",
@@ -552,9 +552,9 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
   {
     id: "gate-a2",
     act: 2,
-    label: "第二幕 · 镜湖星盘",
-    x: -15.19,
-    z: -21.39,
+    label: "第二幕 · 镜台观星",
+    x: 3.2,
+    z: -18.2,
     yaw: 0,
     span: 3.0,
     theme: "limestone_rose",
@@ -562,9 +562,9 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
   {
     id: "gate-a3",
     act: 3,
-    label: "第三幕 · 浅滩水琴",
-    x: 24.03,
-    z: -18.88,
+    label: "第三幕 · 翠竹水琴",
+    x: 29.1,
+    z: -18.0,
     yaw: 0,
     span: 3.0,
     theme: "bamboo_lantern",
@@ -573,26 +573,16 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
     id: "gate-a4",
     act: 4,
     label: "第四幕 · 上埠双钟",
-    x: -28.55,
-    z: 9.52,
+    x: 28.0,
+    z: 3.2,
     yaw: 0,
     span: 3.0,
     theme: "wharf_rope",
   },
   {
-    id: "gate-a5-north",
-    act: 5,
-    label: "第五幕 · 西岸晶格",
-    x: -14.46,
-    z: -12.63,
-    yaw: 0,
-    span: 3.0,
-    theme: "brick_holly",
-  },
-  {
     id: "gate-a5-east",
     act: 5,
-    label: "第五幕 · 东溪牌坊",
+    label: "第五幕 · 西岸晶格",
     x: 6.45,
     z: -5.2,
     yaw: 0,
@@ -602,9 +592,9 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
   {
     id: "gate-a6",
     act: 6,
-    label: "第六幕 · 东坡铜坊",
-    x: 27.27,
-    z: -3.08,
+    label: "第六幕 · 铜坊锻台",
+    x: -32.56,
+    z: 21.2,
     yaw: 0,
     span: 3.0,
     theme: "copper_brick",
@@ -613,8 +603,8 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
     id: "gate-a7",
     act: 7,
     label: "第七幕 · 环洲摆渡",
-    x: 26.73,
-    z: 3.44,
+    x: 1.6,
+    z: 21.8,
     yaw: 0,
     span: 3.0,
     theme: "willow_reed",
@@ -623,8 +613,8 @@ export const COURTYARD_GATES: readonly CourtyardGateNode[] = [
     id: "gate-a8",
     act: 8,
     label: "第八幕 · 南湾灯塔",
-    x: 0.3,
-    z: 27.96,
+    x: 27.5,
+    z: 21.0,
     yaw: 0,
     span: 3.0,
     theme: "harbor_stone",

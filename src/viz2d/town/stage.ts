@@ -28,11 +28,17 @@ import {
 } from "../../sim/town/world";
 import type { StageScriptResolver } from "./actors/stageActors";
 import type { ArtSource } from "./atlas";
-import { Camera, type Distance, type SafeInsets } from "./camera";
+import { Camera, type Distance, type EnclaveFrameTarget, type SafeInsets } from "./camera";
 import { type Backend, canvas2d } from "./canvas2d";
 import { frameClock } from "./clock";
 import { FerryRideController, type FerryRidePose } from "./ferry";
-import { emoteAt } from "./poses";
+import {
+  type NpcReactionMode,
+  type NpcVisualAnchor,
+  nearestNpcStation,
+  pickNpcStationAt,
+} from "./npcStations";
+import { emoteAt, stations } from "./poses";
 import { hostAt, inspect, type Probe } from "./probe";
 import { pickSignpostAt } from "./signposts";
 import { pickFerryPierAt, pickGuildPavilionAt } from "./villageProps";
@@ -60,6 +66,11 @@ export interface TownGuide {
   onPickPier?: ((id: WaypointId) => void) | undefined;
   onPickSignpost?: ((id: string) => void) | undefined;
   onHoverSignpost?: ((id: string | null) => void) | undefined;
+  onPickNpc?: ((stationId: string) => void) | undefined;
+  onHoverNpc?: ((stationId: string | null) => void) | undefined;
+  onInteractNearby?: ((stationId: string) => void) | undefined;
+  activeNpcId?: (() => string | null) | undefined;
+  npcReaction?: ((stationId: string) => NpcReactionMode | undefined) | undefined;
   onTelemetry?: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
   onDistrictBanner?: ((signal: DistrictBannerSignal) => void) | undefined;
   onFerryPose?: ((pose: FerryRidePose | null) => void) | undefined;
@@ -67,6 +78,7 @@ export interface TownGuide {
 }
 export interface StageOptions {
   guide?: TownGuide;
+  npcAnchors?: readonly NpcVisualAnchor[];
   visitedActs?: readonly number[];
   initialSpawn?: Point;
   initialUnlockedAct?: number;
@@ -102,6 +114,38 @@ export function resolveSelectTarget(
 }
 const movement = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
+export type StageKeyDisposition =
+  | "ignore"
+  | "world_map"
+  | "toggle_pause"
+  | "zoom_overview"
+  | "zoom_stroll"
+  | "zoom_focus"
+  | "interact_nearby"
+  | "move"
+  | "space_pan";
+
+export function classifyStageKey(input: {
+  code: string;
+  key: string;
+  repeat: boolean;
+  isButtonTarget: boolean;
+  activeNpcOpen: boolean;
+  studyActive: boolean;
+}): StageKeyDisposition {
+  const { code, key, repeat, isButtonTarget, activeNpcOpen, studyActive } = input;
+  if (code === "KeyM") return repeat ? "ignore" : "world_map";
+  if (activeNpcOpen) return "ignore";
+  if (code === "KeyP") return "toggle_pause";
+  if (key === "1") return "zoom_overview";
+  if (key === "2") return "zoom_stroll";
+  if (key === "3") return "zoom_focus";
+  if (code === "KeyE") return repeat ? "ignore" : "interact_nearby";
+  if (movement.has(code)) return "move";
+  if (code === "Space" && !studyActive && !isButtonTarget) return "space_pan";
+  return "ignore";
+}
+
 export function mountStage(host: HTMLElement, source: ArtSource, options: StageOptions) {
   const world = makeWorld(),
     state = community(),
@@ -118,10 +162,20 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   const ferry = new FerryRideController();
   const districtTracker = new DistrictTracker(districtAtPoint(hero), options.visitedActs ?? []);
+  let npcAnchors: readonly NpcVisualAnchor[] = options.npcAnchors ?? [];
   let cursor: Point | undefined;
   let hostChapter: number | undefined;
   let hovered: ReturnType<typeof emoteAt> = null;
   let hoveredSignpostId: string | null = null;
+  let hoveredNpcId: string | null = null;
+  function resolveStationNpcId(station: NonNullable<ReturnType<typeof emoteAt>>): string {
+    const matched = npcAnchors.find(
+      (a) =>
+        a.sprite === station ||
+        (station === "gramophone" && (a.sprite === "cat" || a.sprite === "gramophone")),
+    );
+    return matched?.stationId ?? station;
+  }
   let maxUnlockedAct = options.initialUnlockedAct ?? 8;
   let freeRoam = options.initialFreeRoam ?? true;
   let lastLockNotifyMs = -Infinity;
@@ -143,6 +197,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     act: districtTracker.act,
     nearPierId: nearestWaypoint(east(hero), south(hero))?.id ?? null,
     nearSignpostId: nearestSignpost(east(hero), south(hero))?.id ?? null,
+    nearNpcId: nearestNpcStation(east(hero), south(hero), npcAnchors, 2.8)?.stationId ?? null,
   };
   function syncTelemetry(force = false) {
     const hx = east(hero),
@@ -150,6 +205,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const act = districtAt(hx, hz);
     const nearPierId = nearestWaypoint(hx, hz)?.id ?? null;
     const nearSignpostId = nearestSignpost(hx, hz)?.id ?? null;
+    const nearNpcId = nearestNpcStation(hx, hz, npcAnchors, 2.8)?.stationId ?? null;
     const moved = Math.hypot(hx - lastTelemetry.x, hz - lastTelemetry.z) >= 0.06;
     if (
       !force &&
@@ -159,6 +215,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       act === lastTelemetry.act &&
       nearPierId === lastTelemetry.nearPierId &&
       nearSignpostId === lastTelemetry.nearSignpostId &&
+      nearNpcId === lastTelemetry.nearNpcId &&
       hero.path.length === lastPathLen
     ) {
       return;
@@ -173,6 +230,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       act,
       nearPierId,
       nearSignpostId,
+      nearNpcId,
     };
     guide?.onTelemetry?.(lastTelemetry, hero.path);
   }
@@ -187,6 +245,9 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     reduced: motion.matches,
     nearPierId: lastTelemetry.nearPierId,
     activeSignpostId: hoveredSignpostId ?? lastTelemetry.nearSignpostId,
+    npcAnchors,
+    hoveredNpcId,
+    activeNpcId: guide?.activeNpcId?.() ?? null,
     ferryRide: ferry.pose(),
     ferryRipples: ferry.activeRipples,
   });
@@ -219,12 +280,18 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const pav = hit ? pickGuildPavilionAt(hit) : null;
     const pier = hit ? pickFerryPierAt(hit) : null;
     const post = hit ? pickSignpostAt(hit) : null;
+    const npcHit = hit ? pickNpcStationAt(hit, npcAnchors, state.residents) : null;
     const nextSign = post?.id ?? null;
     if (nextSign !== hoveredSignpostId) {
       hoveredSignpostId = nextSign;
       guide?.onHoverSignpost?.(nextSign);
     }
-    const interactiveProp = !!(pav || pier || post);
+    const nextNpc = npcHit?.stationId ?? (station ? resolveStationNpcId(station) : null);
+    if (nextNpc !== hoveredNpcId) {
+      hoveredNpcId = nextNpc;
+      guide?.onHoverNpc?.(nextNpc);
+    }
+    const interactiveProp = !!(pav || pier || post || npcHit);
     const probeHit =
       hit && !split && !interactiveProp && !station && !attendant
         ? inspect(hit, sceneTime, currentStudy, state.residents)
@@ -332,9 +399,36 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }, 100);
   }
   const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+  function hasPendingCameraGlide() {
+    return (
+      Math.abs(camera.target.z - camera.z) > 0.0001 ||
+      Math.hypot(camera.target.x - camera.x, camera.target.y - camera.y) > 0.02
+    );
+  }
   function tick(dt: number) {
-    const x = ferry.active ? 0 : held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
-      y = ferry.active ? 0 : held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp");
+    if (paused) {
+      const { x: cx, y: cy, z: zoom } = camera;
+      if (motion.matches) camera.finish();
+      const moving = camera.tick(dt);
+      if (cursor) {
+        const changed = camera.x !== cx || camera.y !== cy || camera.z !== zoom;
+        if (changed) setCursor(cursor);
+      }
+      draw();
+      if (!moving) {
+        clock.pause(true);
+        return false;
+      }
+      return "settling" as const;
+    }
+    const npcDialogOpen = Boolean(guide?.activeNpcId?.());
+    if (npcDialogOpen) {
+      if (keys.size) resetKeys();
+      hero.path = [];
+      hero.walking = false;
+    }
+    const x = ferry.active || npcDialogOpen ? 0 : held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
+      y = ferry.active || npcDialogOpen ? 0 : held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp");
     const playing = guide?.advance(dt);
     const wasRiding = ferry.active;
     if (wasRiding) {
@@ -411,8 +505,16 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   );
   function invalidate() {
     if (evicted || disposed) return;
-    if (paused) draw();
-    else clock.wake();
+    if (paused) {
+      if (!motion.matches && hasPendingCameraGlide()) {
+        clock.pause(false);
+        clock.wake();
+      } else {
+        draw();
+      }
+    } else {
+      clock.wake();
+    }
   }
   function attachWebGL(existingCanvas?: HTMLCanvasElement): boolean {
     if (disposed || tier === "L3") return false;
@@ -427,6 +529,12 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     let mounting = true;
     const nextGl = webgl(source, canvas, context, {
       tier,
+      npcAnchors,
+      npcHooks: {
+        hoveredStationId: () => hoveredNpcId,
+        ...(guide?.activeNpcId ? { activeStationId: guide.activeNpcId } : {}),
+        ...(guide?.npcReaction ? { reactionFor: guide.npcReaction } : {}),
+      },
       ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
       onAtlasReady: () => {
         if (!mounting && gl && !evicted && !disposed) invalidate();
@@ -544,9 +652,23 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const { aim, track } = resolveSelectTarget(mode, hero, targetPoint);
     tracking = track;
     camera.select(mode, aim);
-    if (paused || motion.matches) camera.finish();
+    if (motion.matches) camera.finish();
     report();
     invalidate();
+  }
+  function frameEnclave(
+    targetPoint: EnclaveFrameTarget,
+    preferredMode: Exclude<Distance, "overview"> = "stroll",
+  ): boolean {
+    ensureActive();
+    explore();
+    setCursor();
+    tracking = false;
+    const moved = camera.frameEnclave(targetPoint, preferredMode);
+    if (motion.matches) camera.finish();
+    report();
+    invalidate();
+    return moved;
   }
   function resetKeys() {
     explore();
@@ -557,7 +679,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   function pause(value: boolean) {
     paused = value;
     resetKeys();
-    if (value) camera.finish();
+    if (value && motion.matches) camera.finish();
     clock.pause(value);
     report();
   }
@@ -631,7 +753,24 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       skipFerry();
       return;
     }
-    if (e.code === "KeyP") {
+    const activeNpcOpen = Boolean(guide?.activeNpcId?.());
+    const studyActive = (guide?.read().length ?? 0) > 0 || Boolean(split);
+    const action = classifyStageKey({
+      code: e.code,
+      key: e.key,
+      repeat: e.repeat,
+      isButtonTarget: e.target instanceof HTMLButtonElement,
+      activeNpcOpen,
+      studyActive,
+    });
+    if (activeNpcOpen && keys.size) resetKeys();
+    if (action === "ignore") return;
+    if (action === "world_map") {
+      e.preventDefault();
+      guide?.toggleWorldMap?.();
+      return;
+    }
+    if (action === "toggle_pause") {
       e.preventDefault();
       ensureActive();
       if (!e.repeat) {
@@ -640,41 +779,50 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
       return;
     }
-    if (e.key === "1") {
+    if (action === "zoom_overview") {
       e.preventDefault();
       guide?.roam();
       select("overview");
       return;
     }
-    if (e.code === "KeyM" && !e.repeat) {
-      e.preventDefault();
-      guide?.toggleWorldMap?.();
-      return;
-    }
-    if (e.key === "2") {
+    if (action === "zoom_stroll") {
       e.preventDefault();
       guide?.roam();
       select("stroll");
       return;
     }
-    if (e.key === "3") {
+    if (action === "zoom_focus") {
       e.preventDefault();
       guide?.roam();
       select("focus", hero);
       return;
     }
-    if (e.code === "KeyE" && !e.repeat && lastTelemetry.nearPierId) {
-      e.preventDefault();
-      guide?.interactPier?.();
+    if (action === "interact_nearby") {
+      if (lastTelemetry.nearNpcId && guide?.onInteractNearby) {
+        e.preventDefault();
+        resetKeys();
+        hero.path = [];
+        hero.walking = false;
+        guide.onInteractNearby(lastTelemetry.nearNpcId);
+        return;
+      }
+      if (lastTelemetry.nearPierId) {
+        e.preventDefault();
+        resetKeys();
+        hero.path = [];
+        hero.walking = false;
+        guide?.interactPier?.();
+        return;
+      }
       return;
     }
-    if (movement.has(e.code) || (e.code === "Space" && !(e.target instanceof HTMLButtonElement))) {
+    if (action === "move" || action === "space_pan") {
       e.preventDefault();
       ensureActive();
       if (ferry.active) return;
-      if (movement.has(e.code)) guide?.roam();
+      if (action === "move") guide?.roam();
       if (paused) return;
-      if (movement.has(e.code)) tracking = true;
+      if (action === "move") tracking = true;
       keys.add(e.code);
       setCursor();
       clock.wake();
@@ -731,6 +879,42 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         guide.onPickSignpost(post.id);
         return;
       }
+      const npcHit = pickNpcStationAt(proj, npcAnchors, state.residents);
+      if (npcHit) {
+        explore();
+        resetKeys();
+        hero.path = [];
+        hero.walking = false;
+        if (guide.onPickNpc) {
+          guide.onPickNpc(npcHit.stationId);
+        } else {
+          guide.probe(
+            inspect(proj, sceneTime, currentStudy, state.residents) ?? {
+              kind: "court",
+              chapter: npcHit.chapter,
+              index: 0,
+              position: proj,
+            },
+            true,
+          );
+        }
+        return;
+      }
+      const stationHit = emoteAt(proj, state.residents);
+      if (stationHit) {
+        explore();
+        resetKeys();
+        hero.path = [];
+        hero.walking = false;
+        if (guide.onPickNpc) {
+          guide.onPickNpc(resolveStationNpcId(stationHit));
+        } else {
+          const z = stations[stationHit].zone;
+          const ch = typeof z === "number" ? z : 21;
+          guide.probe({ kind: "court", chapter: ch, index: 0, position: proj }, true);
+        }
+        return;
+      }
       const target = inspect(proj, sceneTime, currentStudy, state.residents);
       explore();
       guide.probe(target, true);
@@ -782,7 +966,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     explore();
     tracking = false;
     camera.wheel(p, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? camera.h : 1));
-    if (paused || motion.matches) camera.finish();
+    if (motion.matches) camera.finish();
     setCursor(p);
     report();
     invalidate();
@@ -888,17 +1072,24 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         tracking = follow;
         camera.aimTo({ x, y, z: (z * camera.w) / previousWidth });
         camera.mode = mode;
-        if (paused || motion.matches) camera.finish();
+        if (motion.matches) camera.finish();
         report();
         invalidate();
       };
     },
     setSafeInsets(insets: SafeInsets) {
       if (!camera.setSafeInsets(insets)) return;
-      if (paused || motion.matches) camera.finish();
+      if (motion.matches) camera.finish();
       invalidate();
     },
     select,
+    frameEnclave,
+    setNpcAnchors(next: readonly NpcVisualAnchor[]) {
+      npcAnchors = next;
+      gl?.setNpcAnchors?.(next);
+      syncTelemetry(true);
+      invalidate();
+    },
     walkTo,
     teleportHero,
     startFerry,

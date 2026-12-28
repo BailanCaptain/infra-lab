@@ -124,6 +124,10 @@ describe("stagecraft deterministic 3-beat solver (sim layer)", () => {
     expect(resolved.vessels.every((v) => !v.coupled)).toBe(true);
     expect(resolved.particles.some((pt) => pt.kind === "ripple")).toBe(true);
     expect(resolved.sharedCrystals.map((c) => c.blockId)).toEqual([...arrivals]);
+    expect(resolved.sharedCrystals[0]?.refCount).toBe(2);
+    expect(resolved.sharedCrystals[1]?.refCount).toBe(2);
+    expect(resolved.sharedCrystals[2]?.refCount).toBe(1);
+    expect(resolved.sharedCrystals[0]?.dualRingGlow).toBeGreaterThan(0.9);
     expect(resolved.artisans[0]?.pose).toBe("celebrate");
   });
 

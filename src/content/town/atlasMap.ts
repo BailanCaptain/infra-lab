@@ -1,4 +1,5 @@
 import { type ActId, districtAt, type WaypointTarget } from "../../sim/town/districts";
+import { ACT_ENCLAVES, enclaveForAct } from "../../sim/town/enclaves";
 import { waterLine } from "../../sim/town/park";
 import { pavilionForAct } from "../../sim/town/pavilions";
 import { type CompassDir, SIGNPOSTS, signpostById } from "../../sim/town/signposts";
@@ -134,22 +135,69 @@ function guildUvFor(act: ActId): readonly [number, number] {
   return projectTuple(pav.x, pav.z);
 }
 
+function enclaveLabelUvFor(act: ActId): readonly [number, number] {
+  const enc = enclaveForAct(act);
+  return projectTuple(enc.center[0], enc.plazaBounds[1] - 1.2);
+}
+
+function enclavePolygonUvFor(act: ActId): readonly (readonly [number, number])[] {
+  const [x0, z0, x1, z1] = enclaveForAct(act).plazaBounds;
+  const padX = 2.6;
+  const padZ = 2.2;
+  return [
+    projectTuple(x0 - padX, z0 - padZ),
+    projectTuple(x1 + padX, z0 - padZ),
+    projectTuple(x1 + padX, z1 + padZ),
+    projectTuple(x0 - padX, z1 + padZ),
+  ];
+}
+
+/**
+ * 1:1 orthographic UV anchors for the 8 sequential `3 · 2 · 3` Act Enclave centers (`01 -> 08`).
+ */
+export const SEQUENTIAL_SPINE_UV_POINTS: readonly (readonly [u: number, v: number])[] = ACT_ENCLAVES.map(
+  (enc) => projectTuple(enc.center[0], enc.center[1]),
+);
+
+/**
+ * Smooth SVG path in `WORLD_MAP_WIDTH × WORLD_MAP_HEIGHT` (`1600×900`) coordinates tracing the
+ * `1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8` S-Ribbon through every Enclave center and connecting bridge (`B1..B7`).
+ */
+export const SEQUENTIAL_SPINE_SVG_PATH: string = (() => {
+  const knots: Array<readonly [number, number]> = [];
+  for (const enc of ACT_ENCLAVES) {
+    knots.push(projectTuple(enc.center[0], enc.center[1]));
+    if (enc.bridgeToNext) {
+      knots.push(projectTuple(enc.bridgeToNext.x, enc.bridgeToNext.z));
+    }
+  }
+  const px = (uv: readonly [number, number]) =>
+    `${(uv[0] * WORLD_MAP_WIDTH).toFixed(1)} ${(uv[1] * WORLD_MAP_HEIGHT).toFixed(1)}`;
+  if (knots.length === 0) return "";
+  const cmds: string[] = [`M ${px(knots[0]!)}`];
+  for (let i = 1; i < knots.length - 1; i++) {
+    const cur = knots[i]!;
+    const next = knots[i + 1]!;
+    const mid: readonly [number, number] = [(cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5];
+    cmds.push(`Q ${px(cur)} ${px(mid)}`);
+  }
+  if (knots.length > 1) {
+    cmds.push(`L ${px(knots[knots.length - 1]!)}`);
+  }
+  return cmds.join(" ");
+})();
+
 export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
   {
     act: 1,
-    shortName: actNames[0]!,
+    shortName: enclaveForAct(1).name,
     rpgTitle: "第一幕 · 北林活字源流坊",
     englishKicker: "ACT I · TOKENIZATION & EMBEDDING",
     subtitle: actAt(1).shortName,
     elevationLabel: "海拔 +2.8m",
     biomeFlavor: "雪松飞瀑 · 水车原木锯坊",
-    labelUv: [0.225, 0.082],
-    polygonUv: [
-      [0.155, 0.07],
-      [0.305, 0.07],
-      [0.305, 0.265],
-      [0.155, 0.265],
-    ],
+    labelUv: enclaveLabelUvFor(1),
+    polygonUv: enclavePolygonUvFor(1),
     pierId: "W1",
     guildId: "G1",
     guildName: "北林字坊藏书亭",
@@ -158,40 +206,30 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
   },
   {
     act: 2,
-    shortName: actNames[1]!,
-    rpgTitle: "第二幕 · 镜湖星盘分水岭",
+    shortName: enclaveForAct(2).name,
+    rpgTitle: "第二幕 · 镜台观星分水岭",
     englishKicker: "ACT II · ATTENTION & MOE",
     subtitle: actAt(2).shortName,
-    elevationLabel: "海拔 +1.9m",
+    elevationLabel: "海拔 +2.4m",
     biomeFlavor: "双穹日晷亭 · 镜池汀步分水",
-    labelUv: [0.47, 0.075],
-    polygonUv: [
-      [0.355, 0.06],
-      [0.575, 0.06],
-      [0.575, 0.27],
-      [0.355, 0.27],
-    ],
+    labelUv: enclaveLabelUvFor(2),
+    polygonUv: enclavePolygonUvFor(2),
     pierId: "W2",
     guildId: "G2",
-    guildName: "镜湖星盘藏书亭",
+    guildName: "镜台观星藏书亭",
     guildUv: guildUvFor(2),
     chapters: [5, 6, 7, 8, 9, 10],
   },
   {
     act: 3,
-    shortName: actNames[2]!,
-    rpgTitle: "第三幕 · 浅滩词表水琴湾",
+    shortName: enclaveForAct(3).name,
+    rpgTitle: "第三幕 · 翠竹词表水琴湾",
     englishKicker: "ACT III · PROJECTION & SAMPLING",
     subtitle: actAt(3).shortName,
-    elevationLabel: "海拔 +1.4m",
+    elevationLabel: "海拔 +1.9m",
     biomeFlavor: "翠竹石阶 · 提灯叠瀑水琴",
-    labelUv: [0.735, 0.095],
-    polygonUv: [
-      [0.59, 0.06],
-      [0.82, 0.06],
-      [0.82, 0.28],
-      [0.59, 0.28],
-    ],
+    labelUv: enclaveLabelUvFor(3),
+    polygonUv: enclavePolygonUvFor(3),
     pierId: "W3",
     guildId: "G3",
     guildName: "翠竹水琴藏书亭",
@@ -200,40 +238,30 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
   },
   {
     act: 4,
-    shortName: actNames[3]!,
+    shortName: enclaveForAct(4).name,
     rpgTitle: "第四幕 · 上埠双钟流式渡",
     englishKicker: "ACT IV · PREFILL & STREAMING",
     subtitle: actAt(4).shortName,
-    elevationLabel: "海拔 +0.7m",
+    elevationLabel: "海拔 +0.8m",
     biomeFlavor: "双石拱桥 · 双木水闸飞瀑",
-    labelUv: [0.235, 0.335],
-    polygonUv: [
-      [0.145, 0.32],
-      [0.34, 0.32],
-      [0.34, 0.62],
-      [0.145, 0.62],
-    ],
+    labelUv: enclaveLabelUvFor(4),
+    polygonUv: enclavePolygonUvFor(4),
     pierId: "W4",
     guildId: "G4",
-    guildName: "上埠双闸藏书亭",
+    guildName: "上埠双钟藏书亭",
     guildUv: guildUvFor(4),
     chapters: [13, 14, 15, 16],
   },
   {
     act: 5,
-    shortName: actNames[4]!,
-    rpgTitle: "第五幕 · 西岸晶格六院",
+    shortName: enclaveForAct(5).name,
+    rpgTitle: "第五幕 · 西岸晶格中枢院",
     englishKicker: "ACT V · PAGED KV & SCHEDULING",
     subtitle: actAt(5).shortName,
     elevationLabel: "海拔 0.0m",
     biomeFlavor: "粉樱花树 · 橘猫露台与荷池晶格",
-    labelUv: [0.49, 0.415],
-    polygonUv: [
-      [0.355, 0.36],
-      [0.645, 0.36],
-      [0.645, 0.71],
-      [0.355, 0.71],
-    ],
+    labelUv: enclaveLabelUvFor(5),
+    polygonUv: enclavePolygonUvFor(5),
     pierId: "W5",
     guildId: "G5",
     guildName: "西岸中枢藏书亭",
@@ -242,61 +270,46 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
   },
   {
     act: 6,
-    shortName: actNames[5]!,
-    rpgTitle: "第六幕 · 东坡达芬奇铜坊",
+    shortName: enclaveForAct(6).name,
+    rpgTitle: "第六幕 · 西湾达芬奇铜坊",
     englishKicker: "ACT VI · ASCEND & AI CORE",
     subtitle: actAt(6).shortName,
     elevationLabel: "海拔 −1.4m",
     biomeFlavor: "巨型双水轮 · 铜砖锻台与货栈",
-    labelUv: [0.79, 0.305],
-    polygonUv: [
-      [0.67, 0.29],
-      [0.93, 0.29],
-      [0.93, 0.535],
-      [0.67, 0.535],
-    ],
+    labelUv: enclaveLabelUvFor(6),
+    polygonUv: enclavePolygonUvFor(6),
     pierId: "W6",
     guildId: "G6",
-    guildName: "东坡铜坊藏书亭",
+    guildName: "西湾铜坊藏书亭",
     guildUv: guildUvFor(6),
     chapters: [23, 24, 25, 26, 27, 28, 29],
   },
   {
     act: 7,
-    shortName: actNames[6]!,
+    shortName: enclaveForAct(7).name,
     rpgTitle: "第七幕 · 环洲多卡摆渡埠",
     englishKicker: "ACT VII · COLLECTIVES & PARALLELISM",
     subtitle: actAt(7).shortName,
     elevationLabel: "海拔 −1.9m",
     biomeFlavor: "四岛连桥环洲 · 跨溪双舟渡口",
-    labelUv: [0.805, 0.555],
-    polygonUv: [
-      [0.67, 0.545],
-      [0.94, 0.545],
-      [0.94, 0.785],
-      [0.67, 0.785],
-    ],
+    labelUv: enclaveLabelUvFor(7),
+    polygonUv: enclavePolygonUvFor(7),
     pierId: "W7",
     guildId: "G7",
-    guildName: "环洲四岛藏书亭",
+    guildName: "环洲摆渡藏书亭",
     guildUv: guildUvFor(7),
     chapters: [30, 31, 32, 33, 34, 35],
   },
   {
     act: 8,
-    shortName: actNames[7]!,
+    shortName: enclaveForAct(8).name,
     rpgTitle: "第八幕 · 南湾潮汐首错灯塔",
     englishKicker: "ACT VIII · COLD BOOT & TROUBLESHOOTING",
     subtitle: actAt(8).shortName,
     elevationLabel: "海拔 −2.5m",
     biomeFlavor: "月牙潮汐港 · 防波石堤四灯塔",
-    labelUv: [0.545, 0.775],
-    polygonUv: [
-      [0.34, 0.76],
-      [0.76, 0.76],
-      [0.76, 0.95],
-      [0.34, 0.95],
-    ],
+    labelUv: enclaveLabelUvFor(8),
+    polygonUv: enclavePolygonUvFor(8),
     pierId: "W8",
     guildId: "G8",
     guildName: "南湾船坞藏书亭",
@@ -352,15 +365,15 @@ export interface WaypointPin {
 }
 
 const WAYPOINT_META: Record<WaypointId, { name: string; hint: string }> = {
-  W1: { name: "北林源流钟渡", hint: "第一幕锯坊溪畔 · 顺流直通上埠与西岸" },
-  W2: { name: "镜湖星盘埠", hint: "第二幕东石桥畔 · 顺流直抵西岸总渡" },
-  W3: { name: "浅滩水琴埠", hint: "第三幕竹林溪弯 · 顺流直达东坡铜坊" },
-  W4: { name: "上埠双钟渡", hint: "第四幕双石桥与双水闸下潭 · 连接北林与西岸" },
+  W1: { name: "北林源流钟渡", hint: "第一幕锯坊溪畔 · 顺流衔接镜台与西湾水系" },
+  W2: { name: "镜湖星盘埠", hint: "第二幕观星石桥畔 · 顺流直抵西岸总渡" },
+  W3: { name: "浅滩水琴埠", hint: "第三幕翠竹溪弯 · 顺流直达上埠双钟渡" },
+  W4: { name: "上埠双钟渡", hint: "第四幕东岸双水闸下潭 · 衔接翠竹水琴与西岸中枢" },
   W5: { name: "西岸青石总渡", hint: "第五幕全园中枢 · 橘猫咖啡露台木栈渡口" },
-  W6: { name: "东坡铜坊驿", hint: "第六幕水轮渠桥 · 衔接浅滩与环洲四岛" },
-  W7: { name: "环洲摆渡埠", hint: "第七幕南岛双舟码头 · PD 跨溪枢纽" },
-  W8: { name: "南湾潮汐码头", hint: "第八幕月牙沙滩西栈桥 · 海湾航线总站" },
-  W8b: { name: "首错灯塔栈桥", hint: "第八幕防波石堤栈桥 · 直抵四座灯塔" },
+  W6: { name: "西湾铜坊驿", hint: "第六幕铜坊锻台渠桥 · 衔接西岸中枢与环洲渡口" },
+  W7: { name: "环洲摆渡埠", hint: "第七幕南洲双舟码头 · 多卡跨溪通信枢纽" },
+  W8: { name: "南湾潮汐码头", hint: "第八幕月牙港主栈桥 · 海湾航线总站" },
+  W8b: { name: "首错灯塔栈桥", hint: "第八幕防波石堤栈桥 · 直抵南湾灯塔群" },
 };
 
 export const WAYPOINT_PINS: readonly WaypointPin[] = WAYPOINTS.map((node) => ({
@@ -515,7 +528,7 @@ export function searchAtlasNodes(
     for (const c of COURTYARD_PINS) {
       const pad = String(c.chapter).padStart(2, "0");
       const tokens =
-        `${pad} #${pad} ${c.chapter} #${c.chapter} 第${c.chapter}章 第${pad}章 ${c.pageId} ${c.courtTitle} ${c.chapterTitle} ${c.oneLineInsight} ${actNames[c.act - 1]}`.toLowerCase();
+        `${pad} #${pad} ${c.chapter} #${c.chapter} 第${c.chapter}章 第${pad}章 ${c.pageId} ${c.courtTitle} ${c.chapterTitle} ${c.oneLineInsight} ${DISTRICT_ATLAS[c.act - 1]!.shortName} ${actNames[c.act - 1]}`.toLowerCase();
       if (!q || (exactChapter !== null && c.chapter === exactChapter) || matches(q, tokens)) {
         hits.push({
           id: `court-${c.chapter}`,
@@ -541,7 +554,8 @@ export function searchAtlasNodes(
 
   if (filter === "all" || filter === "piers") {
     for (const w of WAYPOINT_PINS) {
-      const tokens = `${w.id} ${w.name} ${w.hint} ${actNames[w.act - 1]} 渡口 驿站 快传`.toLowerCase();
+      const tokens =
+        `${w.id} ${w.name} ${w.hint} ${DISTRICT_ATLAS[w.act - 1]!.shortName} ${actNames[w.act - 1]} 渡口 驿站 快传`.toLowerCase();
       if (!q || matches(q, tokens)) {
         hits.push({
           id: w.id,

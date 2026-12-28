@@ -7,6 +7,7 @@ import {
   type Trial,
   trials,
 } from "../../sim/town/demonstration";
+import type { ActId } from "../../sim/town/districts";
 import course from "./courseData.json" with { type: "json" };
 
 export const acts = course.acts;
@@ -19,6 +20,87 @@ export const comparisons = course.comparisons;
 export const steps = acts.flatMap((a) => a.steps);
 export const chapterAt = (n: number) => chapters[n - 1]!;
 export const actAt = (n: number) => acts[n - 1]!;
+
+/**
+ * 1 Act = 1 Flagship Contraption Show: each Act anchors its single in-world
+ * flagship animation on one centerpiece apparatus inside that Act's Enclave.
+ */
+export const ACT_CENTERPIECE_CHAPTERS: Readonly<Record<ActId, number>> = {
+  1: 2,
+  2: 5,
+  3: 12,
+  4: 13,
+  5: 18,
+  6: 28,
+  7: 30,
+  8: 37,
+};
+
+function clampActId(act: number): ActId {
+  return Math.max(1, Math.min(8, Math.trunc(act))) as ActId;
+}
+
+export function actCenterpieceChapter(act: number): number {
+  return ACT_CENTERPIECE_CHAPTERS[clampActId(act)];
+}
+
+export function actCinemaPhaseCount(act: number): number {
+  return actAt(clampActId(act)).steps.length;
+}
+
+export function actDurationSec(act: number): number {
+  return actCinemaPhaseCount(act) * shotSeconds;
+}
+
+export function actBeatSplit(act: number): readonly [number, number] {
+  return actCinemaPhaseCount(act) === 4 ? [0.25, 0.75] : [1 / 3, 2 / 3];
+}
+
+export function actProgressAtTime(act: number, timeSec: number): number {
+  const total = actDurationSec(act);
+  return total > 0 ? fraction(timeSec / total) : 0;
+}
+
+export function actPhaseAt(
+  act: number,
+  u: number,
+): { readonly phase: number; readonly localProgress: number; readonly beatIndex: 0 | 1 | 2 } {
+  const count = actCinemaPhaseCount(act);
+  const [b1, b2] = actBeatSplit(act);
+  const clamped = fraction(u);
+  const scaled = clamped * count;
+  const phase = Math.min(count - 1, Math.max(0, Math.floor(scaled)));
+  const localProgress = phase === count - 1 && clamped >= 1 ? 1 : fraction(scaled - phase);
+  const beatIndex: 0 | 1 | 2 = clamped < b1 - 1e-6 ? 0 : clamped < b2 - 1e-6 ? 1 : 2;
+  return { phase, localProgress, beatIndex };
+}
+
+export function actStepStartProgress(act: number, stepOneBased: number): number {
+  const count = actCinemaPhaseCount(act);
+  if (!Number.isFinite(stepOneBased) || stepOneBased < 1 || stepOneBased > count) return 0;
+  return (Math.trunc(stepOneBased) - 1) / count;
+}
+
+export function flagshipStudyAt(act: number, timeSec: number): Study {
+  const safeAct = clampActId(act);
+  const u = actProgressAtTime(safeAct, timeSec);
+  const { phase, localProgress } = actPhaseAt(safeAct, u);
+  return {
+    act: safeAct,
+    chapter: actCenterpieceChapter(safeAct),
+    phase,
+    progress: localProgress,
+  };
+}
+
+export function actPrimaryTrials(act: number): readonly Trial[] {
+  const safeAct = clampActId(act);
+  const seen = new Set<Trial>();
+  for (let i = 0; i < actCinemaPhaseCount(safeAct); i++) {
+    for (const t of trialsAt(safeAct, i)) seen.add(t);
+  }
+  return [...seen];
+}
 export function chapterStep(chapter: number) {
   const stop = chapterAt(chapter);
   return actAt(stop.act).steps.findIndex((step) => step.chapters.includes(chapter));

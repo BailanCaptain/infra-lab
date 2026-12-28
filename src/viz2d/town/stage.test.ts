@@ -1,5 +1,6 @@
+import * as T from "three";
 import { describe, expect, it, vi } from "vitest";
-import { posts, workPost } from "../../sim/town/community";
+import { community, posts, workPost } from "../../sim/town/community";
 import {
   center,
   cos,
@@ -18,12 +19,23 @@ import {
   WORLD_W,
   wheel,
 } from "../../sim/town/world";
-import { Camera, distances, MAX_VIEW_METRES, zooms } from "./camera";
+import type { palette } from "./atlas";
+import { Camera, distances, ENCLAVE_STAY_RADIUS_METRES, MAX_VIEW_METRES, zooms } from "./camera";
 import { frameClock } from "./clock";
 import { controls, operatorFrame, operatorHeight } from "./controls";
+import { uniforms } from "./lighting";
+import { resolveMinimapViewportGroundBox } from "./minimap";
+import {
+  createDynamicNpcStationRig,
+  type NpcReactionMode,
+  type NpcVisualAnchor,
+  nearestNpcStation,
+  pickNpcStationAt,
+} from "./npcStations";
 import { bubbleSpace, emoteAt, emoteState, type Station, stationAt, stations } from "./poses";
 import { hosts, inspect, instrument, landmarks, towers } from "./probe";
-import { isActBlocked, resolveSelectTarget } from "./stage";
+import { Kit } from "./scene";
+import { classifyStageKey, isActBlocked, resolveSelectTarget } from "./stage";
 import {
   CHAR_TEXELS_PER_METRE,
   companions,
@@ -87,22 +99,18 @@ describe("南区三维正交投影", () => {
       expect(camera.project(px).x).toBeCloseTo(p.x, 8);
       expect(camera.project(px).y).toBeCloseTo(p.y, 8);
     }
-    // Wheel zoom-out clamps at neighborhood (~35.5m single-act view) so 01..40 badges never vanish;
-    // explicit select("overview") reaches 128m full panorama, and wheel zoom-in returns smoothly.
+    // Full-range wheel zoom-out smoothly reaches ~128m overview panorama (so 01..08 badges appear),
+    // and wheel zoom-in smoothly returns up to 1.35x focus.
     camera.select("stroll");
     camera.finish();
     camera.wheel(px, 240);
     expect(camera.target.z).toBeLessThan(stops.stroll);
-    expect(camera.target.z).toBeGreaterThanOrEqual(stops.neighborhood - 1e-6);
+    expect(camera.target.z).toBeGreaterThanOrEqual(stops.overview - 1e-6);
     camera.wheel(px, 4000);
-    expect(camera.target.z).toBeCloseTo(stops.neighborhood, 6);
-    expect(camera.mode).toBe("neighborhood");
-    camera.select("overview");
-    camera.finish();
     expect(camera.target.z).toBeCloseTo(stops.overview, 6);
     expect(camera.mode).toBe("overview");
     camera.wheel(px, -180);
-    expect(camera.target.z).toBeGreaterThanOrEqual(stops.neighborhood - 1e-6);
+    expect(camera.target.z).toBeGreaterThan(stops.overview);
     camera.wheel(px, -6000);
     expect(camera.target.z).toBeCloseTo(stops.focus * 1.35, 6);
     expect(camera.mode).toBe("focus");
@@ -111,6 +119,48 @@ describe("南区三维正交投影", () => {
     camera.pan(WORLD_W, WORLD_H);
     expect(camera.view.x).toBeCloseTo(0);
     expect(camera.view.y).toBeCloseTo(((1 - sin) * WORLD_H) / 2);
+  });
+
+  it("frameEnclave 仅在完整容纳本幕广场且偏移 <= 2.5m 时原地静止，focus 裁边或跨幕时平滑退回 stroll", () => {
+    const camera = new Camera();
+    camera.resize(1440, 900);
+    const act5Center = point(1.0, 2.5 * sin);
+    camera.select("stroll", act5Center);
+    camera.finish();
+
+    // Within 2.5m stay-in-place radius at stroll zoom with full plaza contained -> 0px camera move!
+    const nearby = point(1.0 + (ENCLAVE_STAY_RADIUS_METRES - 0.5), 2.5 * sin);
+    expect(camera.frameEnclave({ center: nearby, spanX: 13.6, spanZ: 9.6 })).toBe(false);
+    expect(camera.target.x).toBe(act5Center.x);
+    expect(camera.target.y).toBe(act5Center.y);
+
+    // Zoomed tightly into focus where half the Enclave plaza would be clipped -> smoothly steps back to stroll!
+    camera.select("focus", act5Center);
+    camera.finish();
+    expect(camera.frameEnclave({ center: act5Center, spanX: 13.6, spanZ: 9.6 })).toBe(true);
+    expect(camera.mode).toBe("stroll");
+
+    // Distant Act 1 enclave -> glides smoothly once without snapping current camera.x synchronously
+    camera.finish();
+    const act1Center = point(-33.0, -26.0 * sin);
+    expect(camera.frameEnclave(act1Center)).toBe(true);
+    expect(camera.target.x).toBeCloseTo(act1Center.x, 2);
+    expect(camera.x).toBeCloseTo(act5Center.x, 2);
+
+    const anchors: readonly NpcVisualAnchor[] = [
+      {
+        stationId: "npc-a1-carver",
+        act: 1,
+        chapter: 2,
+        x: -31.1,
+        z: -25.4,
+        sprite: "carver",
+        emote: "book",
+      },
+    ];
+    expect(nearestNpcStation(-31.5, -24.8, anchors, 2.8)?.stationId).toBe("npc-a1-carver");
+    const feetY = -25.4 * sin - height(-31.1, -25.4) * cos;
+    expect(pickNpcStationAt(point(-31.1, feetY - 0.5), anchors)?.stationId).toBe("npc-a1-carver");
   });
 
   it("setSafeInsets 零 resize 平移悬浮留白取景中心，并在 overview 鸟瞰档自动衰减偏移", () => {
@@ -406,4 +456,163 @@ it("GPU 档位分级保持 L0 满血画质不变，并为 L1/L2 集显缩放阴�
   expect(tierProfile("L0")).toEqual({ shadowSize: 2048, bokehTaps: 16, softDivisor: 0 });
   expect(tierProfile("L1")).toEqual({ shadowSize: 1024, bokehTaps: 8, softDivisor: 0 });
   expect(tierProfile("L2")).toEqual({ shadowSize: 1024, bokehTaps: 0, softDivisor: 4 });
+});
+
+it("frameEnclave 兼容 Point 与 { center, spanX, spanZ } 两种入参，绝不产生 NaN 视口且半径内零切镜", () => {
+  const camera = new Camera();
+  camera.resize(1440, 900);
+  const enclaveFocus = projected(parkLandings[1]!);
+  expect(camera.frameEnclave({ center: enclaveFocus, spanX: 13.0, spanZ: 9.6 })).toBe(true);
+  camera.finish();
+  expect(Number.isFinite(camera.view.x)).toBe(true);
+  expect(Number.isFinite(camera.view.y)).toBe(true);
+  expect(camera.x).toBeCloseTo(enclaveFocus.x, 1);
+  // Second call within 2.5m stay radius & contained plaza keeps camera 100% stationary (zero-cut)
+  expect(
+    camera.frameEnclave({
+      center: { x: enclaveFocus.x + 75, y: enclaveFocus.y - 50 },
+      spanX: 13.0,
+      spanZ: 9.6,
+    }),
+  ).toBe(false);
+});
+
+it("小地图相机视口框逆解 53° 正交投影与台阶高程，消除南湾 z=27m 处的 ~5.4m 纵向偏移", () => {
+  const camera = new Camera();
+  camera.resize(1440, 900);
+  const harborGround = point(29.5, 27.0);
+  camera.select("stroll", projected(harborGround));
+  camera.finish();
+
+  const box = resolveMinimapViewportGroundBox(camera.view);
+  expect(box.centerX).toBeCloseTo(29.5, 2);
+  expect(box.centerZ).toBeCloseTo(27.0, 1);
+  const projectedHeightM = camera.view.h / (camera.view.z * UNIT);
+  expect(box.spanZMetres).toBeCloseTo(projectedHeightM / sin, 1);
+});
+
+it("世界热键仅允许 KeyE 触发邻近 NPC 互动（Space 绝不抢断主动画），且 RPG 对话打开时屏蔽 1/2/3 与 WASD 串键", () => {
+  const base = { repeat: false, isButtonTarget: false, activeNpcOpen: false, studyActive: false };
+  expect(classifyStageKey({ ...base, code: "KeyE", key: "e" })).toBe("interact_nearby");
+  // Space never triggers nearby NPC interaction; in walk mode it pans, during active animation it yields to play/pause
+  expect(classifyStageKey({ ...base, code: "Space", key: " " })).toBe("space_pan");
+  expect(classifyStageKey({ ...base, code: "Space", key: " ", studyActive: true })).toBe("ignore");
+
+  // When an in-place RPG dialogue card is open, 1/2/3 zoom & WASD/Arrow movement keys never leak to stage
+  for (const [code, key] of [
+    ["Digit1", "1"],
+    ["Digit2", "2"],
+    ["Digit3", "3"],
+    ["KeyW", "w"],
+    ["KeyA", "a"],
+    ["KeyS", "s"],
+    ["KeyD", "d"],
+    ["ArrowLeft", "ArrowLeft"],
+    ["ArrowRight", "ArrowRight"],
+    ["KeyE", "e"],
+    ["Space", " "],
+  ] as const) {
+    expect(classifyStageKey({ ...base, code, key, activeNpcOpen: true }), code).toBe("ignore");
+  }
+  expect(classifyStageKey({ ...base, code: "KeyM", key: "m", activeNpcOpen: true })).toBe("world_map");
+});
+
+it("1024×768 从东端第 8 幕滚轮缩到底进入 overview 时自动收敛视野，完整容纳 [-38.8, +39.1] 八幕包络无左缘裁切", () => {
+  const camera = new Camera();
+  camera.resize(1024, 768);
+  camera.select("stroll", projected(point(35.2, 28.8)));
+  camera.finish();
+
+  // Wheel zoom all the way out from the easternmost Act 8 corner
+  camera.wheel({ x: 960, y: 680 }, 5000);
+  for (let i = 0; i < 90; i++) camera.tick(0.016);
+  camera.finish();
+
+  expect(camera.mode).toBe("overview");
+  const leftMetres = east({ x: camera.view.x, y: 0 });
+  const rightMetres = east({ x: camera.view.x + camera.view.w / camera.view.z, y: 0 });
+  expect(leftMetres).toBeLessThanOrEqual(-38.8);
+  expect(rightMetres).toBeGreaterThanOrEqual(39.1);
+});
+
+it("frameEnclave 支持非对称四边 bounds + safeInsets 自动微退视距，确保 G2/G7 等边缘书屋 100% 落入无遮挡安全视口", () => {
+  const camera = new Camera();
+  camera.resize(1024, 768);
+  camera.setSafeInsets({ right: 340, bottom: 236 });
+  const act2Focus = projected(point(-1.0, -26.0));
+  const act2Bounds = [-7.8, -32.2, 10.8, -21.2] as const;
+
+  expect(camera.frameEnclave({ center: act2Focus, bounds: act2Bounds, elevation: 2.35 })).toBe(true);
+  camera.finish();
+
+  const v = camera.view;
+  const safeLeftM = east({ x: v.x, y: 0 });
+  const safeRightM = east({ x: v.x + (1024 - 340) / v.z, y: 0 });
+  expect(safeLeftM).toBeLessThanOrEqual(-7.8);
+  expect(safeRightM).toBeGreaterThanOrEqual(10.8);
+  // Calling again when already contained inside safe viewport produces 0px camera cut
+  expect(camera.frameEnclave({ center: act2Focus, bounds: act2Bounds, elevation: 2.35 })).toBe(false);
+});
+
+it("existingBody: true 的驻场角色（#20 调速工与橘猫）在答题反馈时点亮脚下无深度反应光环并放大气泡弹跳", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  let reaction: NpcReactionMode | undefined;
+  const rig = createDynamicNpcStationRig(
+    kit,
+    { companions: {} as HTMLImageElement, workshops: {} as HTMLImageElement },
+    {
+      activeStationId: () => (reaction ? "npc-a5-cat" : null),
+      reactionFor: () => reaction,
+    },
+  );
+  rig.setAnchors([
+    {
+      stationId: "npc-a5-cat",
+      act: 5,
+      chapter: 18,
+      x: -5.18,
+      z: 5.73,
+      sprite: "cat",
+      emote: "music",
+      existingBody: true,
+    },
+  ]);
+  kit.finish();
+  const state = community();
+  const camera = new Camera();
+  camera.resize(1440, 900);
+  const airGroup = kit.air.children.find((c): c is T.Group => c instanceof T.Group)!;
+  const ringMesh = airGroup.children.find(
+    (c): c is T.Mesh => c instanceof T.Mesh && c.geometry === kit.ring,
+  )!;
+  try {
+    expect((ringMesh.material as T.Material).depthWrite).toBe(false);
+    kit.update({
+      state,
+      view: camera.view,
+      night: false,
+      lightweight: false,
+      focus: false,
+      reduced: false,
+      hovered: null,
+    });
+    expect(ringMesh.visible).toBe(false);
+
+    reaction = "celebrate";
+    state.time = 1.2;
+    kit.update({
+      state,
+      view: camera.view,
+      night: false,
+      lightweight: false,
+      focus: false,
+      reduced: false,
+      hovered: null,
+    });
+    expect(ringMesh.visible).toBe(true);
+    expect((ringMesh.material as T.MeshBasicMaterial).color.getHex()).toBe(0x5ef2c2);
+  } finally {
+    rig.dispose();
+    kit.dispose();
+  }
 });

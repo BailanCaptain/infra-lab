@@ -1,7 +1,7 @@
 import { posts } from "./community";
 import type { ActId } from "./districts";
 import { type Bounds, creekStones, fixtures, groveTrees, ledges, shelves } from "./fixtures";
-import { attendants, bank, inner, land, plots, ridges, trees } from "./park";
+import { attendants, bank, inner, land, plots, ridges, trees, waterLine } from "./park";
 import type { WaypointId } from "./waypoints";
 import {
   cos,
@@ -82,6 +82,34 @@ export interface AnglerSpot {
   bankZ: number;
   waterX: number;
   waterZ: number;
+}
+
+export type SeatFacing = "south" | "east" | "west";
+export type SeatActivity = "tea" | "read" | "angler";
+export type SeatFurnitureKind =
+  | "cafe_deck_chair"
+  | "patio_bench"
+  | "timber_bench"
+  | "pergola_bench"
+  | "pier_stool";
+
+export interface SeatAnchor {
+  readonly id: string;
+  readonly act: ActId;
+  readonly kind: SeatFurnitureKind;
+  readonly activity: SeatActivity;
+  readonly facing: SeatFacing;
+  readonly hipX: number;
+  readonly hipY: number;
+  readonly hipZ: number;
+  readonly footY: number;
+  readonly kneeForwardM: number;
+  readonly yaw: number;
+  readonly backrestZ?: number;
+  /** True when viz2d should render a 3D timber reading bench beneath hipX/hipY/hipZ; false when 3D chair/stool already exists. */
+  readonly needsBenchMesh: boolean;
+  /** Linked VALLEY_ANGLER_SPOTS id for the 6 pier fishing stools. */
+  readonly anglerSpotId?: string;
 }
 
 export interface FishSchool {
@@ -172,106 +200,204 @@ function landmark(
  * Zero same-kind clutter within any single Act; preserves South Bay islands & all 9 pier zones 100%.
  */
 export const STORYBOOK_LANDMARKS: readonly StorybookLandmark[] = [
-  // Act 1 · 北林活字源流坊 (2 — open #01 south vista for study_scroll_table; bench >= 4.5m from #01)
-  landmark("sb-a1-pine", 1, "alpine_pine", -32.2, -25.0, { w: 1.8, d: 1.6 }),
-  landmark("sb-a1-bench", 1, "carpenter_bench", -39.0, -22.8),
+  // Act 1 · 北林字坊 (2 — open #01 vista; bench >= 4.5m from #01 landing)
+  landmark("sb-a1-pine", 1, "alpine_pine", -24.6, -31.2, { w: 1.8, d: 1.6 }),
+  landmark("sb-a1-bench", 1, "carpenter_bench", -24.6, -27.2, { w: 2.0, d: 1.6 }),
 
-  // Act 2 · 镜湖星盘分水岭 (3 — laterally separated from G2 (1.5,-28.0) with zero 53-deg front occlusion)
-  landmark("sb-a2-dome", 2, "observatory_dome", -1.6, -29.0, { w: 2.3, d: 1.9 }),
-  landmark("sb-a2-fountain", 2, "astrolabe_fountain", 1.5, -23.1, { w: 1.8, d: 1.5 }),
-  landmark("sb-a2-pine", 2, "alpine_pine", -15.5, -28.5, { w: 2.0, d: 1.6 }),
+  // Act 2 · 镜台观星 (3 — >= 4.8m clear of G2 (9.1,-29.7) with zero 53-deg occlusion)
+  landmark("sb-a2-dome", 2, "observatory_dome", 9.1, -24.1, { w: 2.3, d: 1.9 }),
+  landmark("sb-a2-fountain", 2, "astrolabe_fountain", 12.5, -24.1, { w: 1.8, d: 1.5 }),
+  landmark("sb-a2-pine", 2, "alpine_pine", -6.6, -31.2, { w: 1.8, d: 1.6 }),
 
-  // Act 3 · 浅滩词表水琴湾 (2 — compact bamboo terrace flanking G3)
-  landmark("sb-a3-bamboo-1", 3, "bamboo_lantern", 15.6, -34.8),
-  landmark("sb-a3-pergola", 3, "flower_pergola", 22.6, -32.6),
+  // Act 3 · 翠竹水琴 (2 — compact bamboo terrace flanking G3)
+  landmark("sb-a3-bamboo-1", 3, "bamboo_lantern", 24.4, -29.2, { w: 2.0, d: 1.6 }),
+  landmark("sb-a3-pergola", 3, "flower_pergola", 33.0, -29.2, { w: 2.0, d: 1.6 }),
 
-  // Act 4 · 上埠双钟流式渡 (4 — pulled cleanly south of Act 1 waterfall cliff)
-  landmark("sb-a4-cabin-1", 4, "sawmill_cabin", -25.5, 15.5, { w: 4.6, d: 3.2, h: 3.8 }),
-  landmark("sb-a4-bench", 4, "carpenter_bench", -25.0, -9.5),
-  landmark("sb-a4-pine", 4, "alpine_pine", -26.8, 6.0),
-  landmark("sb-a4-pergola", 4, "flower_pergola", -30.5, 7.5),
+  // Act 4 · 上埠双钟 (4 — sunny east-bank sawmill & riverside wonders)
+  landmark("sb-a4-cabin-1", 4, "sawmill_cabin", 45.4, -2.6, { w: 4.6, d: 3.2, h: 3.8 }),
+  landmark("sb-a4-bench", 4, "carpenter_bench", 46.2, -11.6, { w: 2.0, d: 1.6 }),
+  landmark("sb-a4-pine", 4, "alpine_pine", 45.2, 1.6, { w: 1.8, d: 1.6 }),
+  landmark("sb-a4-pergola", 4, "flower_pergola", 45.2, 5.2, { w: 2.0, d: 1.6 }),
 
-  // Act 5 · 西岸晶格六院 (4 — deduplicated single cafe cottage + airy plaza wonders)
+  // Act 5 · 西岸晶格六院 (4 — sacred central basin untouched)
   landmark("sb-a5-cafe-south", 5, "cafe_cottage", 9.5, 13.5, { w: 4.6, d: 3.2, h: 3.8 }),
   landmark("sb-a5-fountain", 5, "astrolabe_fountain", 1.0, -10.5),
   landmark("sb-a5-cart", 5, "tea_book_cart", 0.5, -15.0),
   landmark("sb-a5-pergola", 5, "flower_pergola", 15.0, 6.0, { w: 2.4, d: 2.0 }),
 
-  // Act 6 · 东坡达芬奇铜坊 (2 — deduplicated single smithy + road-clear anvil)
-  landmark("sb-a6-smithy", 6, "foundry_smithy", 46.0, -4.5),
-  landmark("sb-a6-anvil-1", 6, "smithy_anvil", 46.8, -7.6),
+  // Act 6 · 铜坊锻台 (2 — southwest copper headland smithy + anvil)
+  landmark("sb-a6-smithy", 6, "foundry_smithy", -44.8, 25.0, { w: 4.6, d: 3.2, h: 3.8 }),
+  landmark("sb-a6-anvil-1", 6, "smithy_anvil", -44.6, 28.6, { w: 2.0, d: 1.6 }),
 
-  // Act 7 · 环洲多卡摆渡埠 (3 — preserves delta island pavilion & coastal headland boathouse)
-  landmark("sb-a7-pav-1", 7, "island_pavilion", 46.0, 8.5),
-  landmark("sb-a7-boathouse", 7, "harbor_boathouse", 42.5, 28.5),
-  landmark("sb-a7-cart", 7, "tea_book_cart", 30.5, 16.0),
+  // Act 7 · 环洲摆渡 (3 — south-center delta island pavilion, boathouse & tea cart)
+  landmark("sb-a7-pav-1", 7, "island_pavilion", -5.8, 29.8, { w: 3.2, d: 2.6 }),
+  landmark("sb-a7-boathouse", 7, "harbor_boathouse", -9.7, 24.8, { w: 3.6, d: 2.5, h: 3.8 }),
+  landmark("sb-a7-cart", 7, "tea_book_cart", -10.2, 29.6),
 
-  // Act 8 · 南湾潮汐首错灯塔 (2 — preserves South Bay harbor & breakwater headland)
-  landmark("sb-a8-scope", 8, "harbor_telescope", -8.0, 26.5),
-  landmark("sb-a8-pine", 8, "alpine_pine", 27.5, 21.0, { w: 2.0, d: 1.8 }),
+  // Act 8 · 南湾灯塔 (2 — southeast harbor telescope & headland pine)
+  landmark("sb-a8-scope", 8, "harbor_telescope", 36.6, 24.8, { w: 1.8, d: 1.6 }),
+  landmark("sb-a8-pine", 8, "alpine_pine", 34.2, 24.2, { w: 1.6, d: 1.4 }),
 ];
 
 /**
- * 6 sunny pastoral vegetable garden patches on flat, dry meadows
- * (pathDistance > 1.8m, >= 2.2m from all tree trunks, >= 1.25m incl. farmer from all fence runs).
+ * 8 sunny pastoral vegetable garden patches (1 visible right beside each Act 1..8 Enclave)
+ * passing full-envelope clearance, pathDistance > 1.8m, >= 2.2m from all tree trunks, >= 1.25m incl. farmer from all fence runs.
  */
 export const VALLEY_VEGETABLE_GARDENS: readonly VegetableGardenPatch[] = [
-  { id: "vg-a1", act: 1, x: -31.6, z: -22.4, w: 3.2, d: 2.4, yaw: 0, hasFarmer: true },
-  { id: "vg-a3", act: 3, x: 24.0, z: -35.0, w: 3.2, d: 2.4, yaw: 0, hasFarmer: true },
-  { id: "vg-a4", act: 4, x: -32.0, z: 12.0, w: 3.4, d: 2.6, yaw: 0, hasFarmer: true },
-  { id: "vg-a5", act: 5, x: -11.5, z: 17.0, w: 3.6, d: 2.6, yaw: 0, hasFarmer: true },
-  { id: "vg-a6", act: 6, x: 49.0, z: -7.0, w: 3.2, d: 2.4, yaw: 0, hasFarmer: true },
-  { id: "vg-a7", act: 7, x: 23.0, z: 16.0, w: 3.2, d: 2.4, yaw: 0, hasFarmer: true },
+  { id: "vg-a1", act: 1, x: -35.4, z: -31.8, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
+  { id: "vg-a2", act: 2, x: -1.0, z: -20.2, w: 2.6, d: 1.8, yaw: 0, hasFarmer: true },
+  { id: "vg-a3", act: 3, x: 23.8, z: -20.4, w: 2.6, d: 1.8, yaw: 0, hasFarmer: true },
+  { id: "vg-a4", act: 4, x: 32.9, z: -13.6, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
+  { id: "vg-a5", act: 5, x: 0.7, z: 9.0, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
+  { id: "vg-a6", act: 6, x: -26.4, z: 31.8, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
+  { id: "vg-a7", act: 7, x: 1.0, z: 33.8, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
+  { id: "vg-a8", act: 8, x: 31.2, z: 21.1, w: 2.8, d: 2.0, yaw: 0, hasFarmer: true },
 ];
 
 /**
- * 6 serene creekside, lakeside & harbor angler spots: dry shore seat >= 0.55m inland,
- * horizontal rod extension |waterX - bankX| >= 1.45m over bridge-free open water (>= 2.2m from all crossings).
+ * 6 serene creekside, lakeside & harbor angler spots within |dx| <= 10.5m of their Act Enclave centers:
+ * dry shore seat >= 0.55m inland, horizontal rod extension |waterX - bankX| >= 1.45m over bridge-free open water (>= 2.2m from all crossings).
  */
 export const VALLEY_ANGLER_SPOTS: readonly AnglerSpot[] = [
-  { id: "ang-a1", act: 1, bankX: -46.0, bankZ: -31.0, waterX: -43.7, waterZ: -30.4 },
-  { id: "ang-a2", act: 2, bankX: -3.6, bankZ: -32.6, waterX: -5.9, waterZ: -33.4 },
-  { id: "ang-a4", act: 4, bankX: -42.4, bankZ: 1.0, waterX: -40.1, waterZ: 1.8 },
+  { id: "ang-a1", act: 1, bankX: -40.2, bankZ: -21.2, waterX: -42.8, waterZ: -21.2 },
+  { id: "ang-a2", act: 2, bankX: -8.8, bankZ: -29.2, waterX: -11.0, waterZ: -29.2 },
+  { id: "ang-a3", act: 3, bankX: 35.8, bankZ: -17.6, waterX: 38.5, waterZ: -17.6 },
+  { id: "ang-a4", act: 4, bankX: 35.8, bankZ: -9.4, waterX: 38.2, waterZ: -8.6 },
   { id: "ang-a5", act: 5, bankX: 8.0, bankZ: 7.5, waterX: 10.2, waterZ: 8.7 },
-  { id: "ang-a7", act: 7, bankX: 45.2, bankZ: 33.2, waterX: 47.5, waterZ: 33.6 },
-  { id: "ang-a8", act: 8, bankX: 19.0, bankZ: 30.0, waterX: 16.7, waterZ: 30.6 },
+  { id: "ang-a6", act: 6, bankX: -35.8, bankZ: 22.2, waterX: -38.4, waterZ: 22.2 },
+];
+
+function makeAnglerSeatAnchor(spot: AnglerSpot): SeatAnchor {
+  const by = meadowHeight(spot.bankX, spot.bankZ);
+  const wy = waterLine(spot.waterX, spot.waterZ);
+  const pierDeckY = Math.max(by + 0.06, wy + 0.26);
+  const yaw = Math.atan2(spot.waterX - spot.bankX, spot.waterZ - spot.bankZ);
+  return {
+    id: `seat-${spot.id}`,
+    act: spot.act,
+    kind: "pier_stool",
+    activity: "angler",
+    facing: spot.waterX >= spot.bankX ? "east" : "west",
+    hipX: spot.bankX + 0.2 * Math.sin(yaw),
+    hipY: pierDeckY + 0.28,
+    hipZ: spot.bankZ + 0.2 * Math.cos(yaw),
+    footY: pierDeckY,
+    kneeForwardM: 0.18,
+    yaw,
+    needsBenchMesh: false,
+    anglerSpotId: spot.id,
+  };
+}
+
+/**
+ * 10 Exact 3D Seat Anchors (`4` Cozy South-Facing Seated Tea/Reading Spots + `6` Waterside Pier Fishing Stools)
+ * derived directly from real 3D furniture surfaces (`|hipY - seatTopY| < 1e-5m`, L-bent knee projection `+0.18m`).
+ */
+export const VALLEY_SEAT_ANCHORS: readonly SeatAnchor[] = [
+  // ① Act 5 Orange Cat Cafe deck chair (terraces.ts:261 west chair `(-6.39 - 0.819, 7.53)`, deck `0.42`, h `0.404` + plank `0.043` = `0.867`)
+  {
+    id: "seat-a5-cafe-tea",
+    act: 5,
+    kind: "cafe_deck_chair",
+    activity: "tea",
+    facing: "south",
+    hipX: -7.209,
+    hipY: 0.867,
+    hipZ: 7.53,
+    footY: 0.42,
+    kneeForwardM: 0.18,
+    yaw: 0,
+    backrestZ: 7.53 - 0.519 * 0.46,
+    needsBenchMesh: false,
+  },
+  // ② Act 5 `sb-a5-cafe-south` sunny east-front patio reading bench (`(12.2, 13.8)`, seat height `0.38m` above meadow)
+  {
+    id: "seat-a5-patio-read",
+    act: 5,
+    kind: "patio_bench",
+    activity: "read",
+    facing: "south",
+    hipX: 12.2,
+    hipY: meadowHeight(12.2, 13.8) + 0.38,
+    hipZ: 13.8,
+    footY: meadowHeight(12.2, 13.8),
+    kneeForwardM: 0.18,
+    yaw: 0,
+    backrestZ: 13.8 - 0.21,
+    needsBenchMesh: true,
+  },
+  // ③ Act 1 north meadow timber reading bench beside `G1` scroll table (`(-27.8, -30.2)`, seat height `0.38m` above meadow)
+  {
+    id: "seat-a1-bench-read",
+    act: 1,
+    kind: "timber_bench",
+    activity: "read",
+    facing: "south",
+    hipX: -27.8,
+    hipY: meadowHeight(-27.8, -30.2) + 0.38,
+    hipZ: -30.2,
+    footY: meadowHeight(-27.8, -30.2),
+    kneeForwardM: 0.18,
+    yaw: 0,
+    backrestZ: -30.2 - 0.21,
+    needsBenchMesh: true,
+  },
+  // ④ Act 3 sunny courtyard timber tea bench in front of `sb-a3-pergola` (`(33.25, -27.0)`, unobstructed 53-deg sightline, `+0.38m` seat rise)
+  {
+    id: "seat-a3-pergola-tea",
+    act: 3,
+    kind: "timber_bench",
+    activity: "tea",
+    facing: "south",
+    hipX: 33.25,
+    hipY: meadowHeight(33.25, -27.0) + 0.38,
+    hipZ: -27.0,
+    footY: meadowHeight(33.25, -27.0),
+    kneeForwardM: 0.18,
+    yaw: 0,
+    backrestZ: -27.0 - 0.21,
+    needsBenchMesh: true,
+  },
+  // ⑤..⑩ 6 Waterside Pier Fishing Stools (`hipY = pierDeckY + 0.28`, local z `+0.20` toward water)
+  ...VALLEY_ANGLER_SPOTS.map(makeAnglerSeatAnchor),
 ];
 
 /**
- * 15 swimming koi & creek-trout fish schools strictly within deep wet() water ellipses (bank <= -0.36, >= 0.48m from rocks).
+ * 16 swimming koi & creek-trout fish schools (2 per Act Enclave) strictly within open sunlit wet() water reaches
+ * >= 2.2m clear of all bridge decks (bank <= -0.36, >= 0.48m from rocks, 0 bridgeFootprint overlap).
  */
 export const VALLEY_FISH_SCHOOLS: readonly FishSchool[] = [
   {
     id: "fish-a1-1",
     act: 1,
-    x: -43.5,
-    z: -31.0,
-    rx: 0.75,
+    x: -42.4,
+    z: -29.3,
+    rx: 0.65,
     rz: 0.55,
     count: 5,
-    palette: "trout",
-    speed: 0.55,
+    palette: "koi",
+    speed: 0.52,
     phase: 0.2,
   },
   {
     id: "fish-a1-2",
     act: 1,
-    x: -23.5,
-    z: -26.0,
-    rx: 0.75,
+    x: -42.4,
+    z: -21.4,
+    rx: 0.65,
     rz: 0.55,
-    count: 4,
-    palette: "koi",
+    count: 5,
+    palette: "trout",
     speed: 0.48,
     phase: 1.4,
   },
   {
     id: "fish-a2-1",
     act: 2,
-    x: -8.5,
-    z: -31.0,
-    rx: 1.25,
-    rz: 0.9,
+    x: -0.8,
+    z: -26.8,
+    rx: 0.65,
+    rz: 0.55,
     count: 6,
     palette: "koi",
     speed: 0.44,
@@ -280,10 +406,10 @@ export const VALLEY_FISH_SCHOOLS: readonly FishSchool[] = [
   {
     id: "fish-a2-2",
     act: 2,
-    x: 4.0,
-    z: -33.5,
-    rx: 1.15,
-    rz: 0.85,
+    x: -10.8,
+    z: -29.3,
+    rx: 0.55,
+    rz: 0.48,
     count: 5,
     palette: "trout",
     speed: 0.52,
@@ -292,9 +418,9 @@ export const VALLEY_FISH_SCHOOLS: readonly FishSchool[] = [
   {
     id: "fish-a3-1",
     act: 3,
-    x: 23.65,
-    z: -26.0,
-    rx: 0.75,
+    x: 38.4,
+    z: -20.8,
+    rx: 0.65,
     rz: 0.55,
     count: 5,
     palette: "koi",
@@ -304,118 +430,130 @@ export const VALLEY_FISH_SCHOOLS: readonly FishSchool[] = [
   {
     id: "fish-a3-2",
     act: 3,
-    x: 31.5,
-    z: -31.0,
-    rx: 1.2,
-    rz: 0.9,
+    x: 37.6,
+    z: -29.5,
+    rx: 0.65,
+    rz: 0.55,
     count: 5,
     palette: "trout",
-    speed: 0.58,
+    speed: 0.56,
     phase: 4.1,
   },
   {
     id: "fish-a4-1",
     act: 4,
-    x: -46.0,
-    z: 6.5,
-    rx: 0.75,
-    rz: 0.55,
+    x: 34.1,
+    z: -5.2,
+    rx: 0.62,
+    rz: 0.52,
     count: 6,
-    palette: "trout",
-    speed: 0.54,
+    palette: "koi",
+    speed: 0.48,
     phase: 1.7,
   },
   {
     id: "fish-a4-2",
     act: 4,
-    x: -41.0,
-    z: 31.5,
-    rx: 1.3,
-    rz: 0.95,
+    x: 38.3,
+    z: -4.5,
+    rx: 0.65,
+    rz: 0.55,
     count: 5,
-    palette: "koi",
-    speed: 0.42,
+    palette: "trout",
+    speed: 0.54,
     phase: 5.0,
   },
   {
     id: "fish-a5-1",
     act: 5,
-    x: -18.5,
-    z: 1.5,
-    rx: 0.55,
-    rz: 0.45,
+    x: -8.0,
+    z: 1.4,
+    rx: 0.95,
+    rz: 0.65,
     count: 6,
     palette: "koi",
-    speed: 0.45,
+    speed: 0.48,
     phase: 0.5,
   },
   {
     id: "fish-a5-2",
     act: 5,
-    x: -6.0,
-    z: 1.5,
-    rx: 1.15,
-    rz: 0.75,
+    x: 1.2,
+    z: 1.7,
+    rx: 0.6,
+    rz: 0.48,
     count: 6,
     palette: "koi",
-    speed: 0.5,
+    speed: 0.44,
     phase: 2.6,
-  },
-  {
-    id: "fish-a5-3",
-    act: 5,
-    x: 16.5,
-    z: 14.0,
-    rx: 1.2,
-    rz: 0.85,
-    count: 6,
-    palette: "koi",
-    speed: 0.43,
-    phase: 3.9,
   },
   {
     id: "fish-a6-1",
     act: 6,
-    x: 36.5,
-    z: -3.5,
-    rx: 0.75,
+    x: -16.3,
+    z: 31.4,
+    rx: 0.65,
     rz: 0.55,
     count: 5,
-    palette: "trout",
-    speed: 0.56,
+    palette: "koi",
+    speed: 0.52,
     phase: 1.1,
+  },
+  {
+    id: "fish-a6-2",
+    act: 6,
+    x: -17.4,
+    z: 23.2,
+    rx: 0.55,
+    rz: 0.48,
+    count: 5,
+    palette: "trout",
+    speed: 0.5,
+    phase: 3.7,
   },
   {
     id: "fish-a7-1",
     act: 7,
-    x: 36.5,
-    z: 19.0,
-    rx: 1.2,
-    rz: 0.9,
+    x: 8.7,
+    z: 23.3,
+    rx: 0.65,
+    rz: 0.55,
     count: 6,
     palette: "koi",
     speed: 0.47,
     phase: 2.9,
   },
   {
+    id: "fish-a7-2",
+    act: 7,
+    x: 7.7,
+    z: 31.6,
+    rx: 0.65,
+    rz: 0.55,
+    count: 5,
+    palette: "trout",
+    speed: 0.51,
+    phase: 0.6,
+  },
+  {
     id: "fish-a8-1",
     act: 8,
-    x: -6.0,
-    z: 34.0,
-    rx: 1.3,
-    rz: 0.95,
+    x: 29.7,
+    z: 31.0,
+    rx: 0.62,
+    rz: 0.52,
     count: 6,
-    palette: "trout",
-    speed: 0.5,
+    palette: "koi",
+    speed: 0.45,
     phase: 4.5,
   },
   {
     id: "fish-a8-2",
     act: 8,
-    x: 16.5,
-    z: 31.5,
-    rx: 1.25,
-    rz: 0.9,
+    x: 23.5,
+    z: 34.5,
+    rx: 0.75,
+    rz: 0.6,
     count: 6,
     palette: "koi",
     speed: 0.44,
@@ -424,53 +562,52 @@ export const VALLEY_FISH_SCHOOLS: readonly FishSchool[] = [
 ];
 
 /**
- * 8 calm-water duck flocks floating and gliding smoothly inside wet() waters,
- * including Act 1 left creek and Act 5 central canal for rich same-frame vitality.
+ * 8 mother-and-duckling families (1 per Act Enclave) paddling visibly right beside each Enclave's bridge or creek cove.
  */
 export const VALLEY_WATERFOWL: readonly WaterfowlFlock[] = [
-  { id: "duck-a1", act: 1, x: -38.5, z: -36.0, rx: 1.0, rz: 0.75, count: 3, speed: 0.28, phase: 0.4 },
-  { id: "duck-a1-creek", act: 1, x: -45.5, z: -28.0, rx: 0.8, rz: 0.65, count: 2, speed: 0.24, phase: 1.1 },
-  { id: "duck-a2", act: 2, x: -8.5, z: -26.0, rx: 1.1, rz: 0.8, count: 3, speed: 0.24, phase: 1.9 },
-  { id: "duck-a3", act: 3, x: 34.0, z: -33.5, rx: 1.1, rz: 0.8, count: 3, speed: 0.26, phase: 3.1 },
-  { id: "duck-a4", act: 4, x: -43.5, z: 29.0, rx: 1.2, rz: 0.85, count: 4, speed: 0.22, phase: 4.6 },
-  { id: "duck-a5", act: 5, x: -4.4, z: 1.5, rx: 0.8, rz: 0.55, count: 3, speed: 0.25, phase: 2.3 },
-  { id: "duck-a7", act: 7, x: 39.0, z: 6.5, rx: 1.1, rz: 0.8, count: 3, speed: 0.27, phase: 0.9 },
-  { id: "duck-a8", act: 8, x: -13.5, z: 34.0, rx: 1.2, rz: 0.9, count: 4, speed: 0.23, phase: 5.2 },
+  { id: "duck-a1", act: 1, x: -42.8, z: -28.2, rx: 0.62, rz: 0.48, count: 3, speed: 0.26, phase: 0.4 },
+  { id: "duck-a2", act: 2, x: -0.8, z: -29.6, rx: 0.65, rz: 0.5, count: 3, speed: 0.24, phase: 1.9 },
+  { id: "duck-a3", act: 3, x: 38.4, z: -19.2, rx: 0.68, rz: 0.52, count: 3, speed: 0.26, phase: 3.1 },
+  { id: "duck-a4", act: 4, x: 38.4, z: 1.0, rx: 0.68, rz: 0.52, count: 4, speed: 0.22, phase: 4.6 },
+  { id: "duck-a5", act: 5, x: -4.8, z: 1.5, rx: 0.72, rz: 0.52, count: 3, speed: 0.25, phase: 2.3 },
+  { id: "duck-a6", act: 6, x: -15.8, z: 28.8, rx: 0.65, rz: 0.5, count: 3, speed: 0.27, phase: 0.9 },
+  { id: "duck-a7", act: 7, x: 8.6, z: 29.0, rx: 0.72, rz: 0.55, count: 4, speed: 0.23, phase: 5.2 },
+  { id: "duck-a8", act: 8, x: 27.6, z: 31.2, rx: 0.62, rz: 0.48, count: 3, speed: 0.24, phase: 1.5 },
 ];
 
 /**
- * 9 warm-lantern wooden canopy tour boats moored in open wet() water cleanly outside every wooden jetty
- * (AABB gap >= 0.55m against all 9 piers; 0% pier overlap, all 4 hull corners wet() & deck() === 0).
+ * 9 warm-lantern wooden canopy tour boats moored in sheltered deep-water coves cleanly outside every pier
+ * (AABB gap >= 0.45m against all 9 piers, >= 1.8m clear of all non-incident ferry splines).
  */
 export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
   {
     id: "boat-W1",
     pierId: "W1",
     act: 1,
-    x: -21.0,
-    z: -23.75,
-    yaw: 0.67,
+    x: -45.0,
+    z: -29.2,
+    yaw: 0.0,
     canopyColor: 0xc84b38,
-    spriteOrientation: "diagonal",
+    spriteOrientation: "horizontal",
     flipX: true,
   },
   {
     id: "boat-W2",
     pierId: "W2",
     act: 2,
-    x: -8.5,
-    z: -25.2,
-    yaw: 1.67,
+    x: 4.0,
+    z: -35.8,
+    yaw: 0.0,
     canopyColor: 0x2e7d8b,
-    spriteOrientation: "diagonal",
+    spriteOrientation: "horizontal",
   },
   {
     id: "boat-W3",
     pierId: "W3",
     act: 3,
-    x: 10.6,
-    z: -29.55,
-    yaw: 0.43,
+    x: 41.0,
+    z: -17.6,
+    yaw: 0.0,
     canopyColor: 0x3b8c5e,
     spriteOrientation: "diagonal",
     flipX: true,
@@ -479,9 +616,9 @@ export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
     id: "boat-W4",
     pierId: "W4",
     act: 4,
-    x: -38.05,
-    z: 4.05,
-    yaw: 0.29,
+    x: 41.0,
+    z: -8.4,
+    yaw: 0.0,
     canopyColor: 0xc84b38,
     spriteOrientation: "horizontal",
   },
@@ -499,9 +636,9 @@ export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
     id: "boat-W6",
     pierId: "W6",
     act: 6,
-    x: 36.85,
-    z: -3.8,
-    yaw: 1.32,
+    x: -41.8,
+    z: 34.4,
+    yaw: 0.0,
     canopyColor: 0xb56b2e,
     spriteOrientation: "diagonal",
     flipX: true,
@@ -510,18 +647,18 @@ export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
     id: "boat-W7",
     pierId: "W7",
     act: 7,
-    x: 34.25,
-    z: 23.0,
-    yaw: 1.99,
+    x: -7.8,
+    z: 36.4,
+    yaw: 0.0,
     canopyColor: 0x2e7d8b,
-    spriteOrientation: "diagonal",
+    spriteOrientation: "horizontal",
   },
   {
     id: "boat-W8",
     pierId: "W8",
     act: 8,
-    x: -6.1,
-    z: 37.35,
+    x: 17.2,
+    z: 39.6,
     yaw: 0.0,
     canopyColor: 0xc84b38,
     spriteOrientation: "horizontal",
@@ -531,8 +668,8 @@ export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
     id: "boat-W8b",
     pierId: "W8b",
     act: 8,
-    x: 28.52,
-    z: 39.29,
+    x: 41.6,
+    z: 39.6,
     yaw: 2.36,
     canopyColor: 0x3b6e9c,
     spriteOrientation: "horizontal",
@@ -540,16 +677,26 @@ export const MOORED_TOUR_BOATS: readonly MooredTourBoat[] = [
 ];
 
 export const STORYBOOK_BUTTERFLIES: readonly ButterflyAnchor[] = [
-  { id: "bf-1", act: 5, x: -9.8, z: 3.4, radius: 1.4, color: 0xffe478, speed: 1.15, phase: 0.2 },
-  { id: "bf-2", act: 5, x: -1.4, z: 6.8, radius: 1.2, color: 0xffb8d0, speed: 1.32, phase: 1.7 },
-  { id: "bf-3", act: 5, x: 7.4, z: -2.4, radius: 1.5, color: 0x8ef2ff, speed: 1.08, phase: 3.1 },
-  { id: "bf-4", act: 5, x: 11.4, z: 5.4, radius: 1.3, color: 0xffe478, speed: 1.24, phase: 4.5 },
-  { id: "bf-5", act: 5, x: 2.2, z: 7.4, radius: 1.1, color: 0xffc694, speed: 1.4, phase: 5.2 },
-  { id: "bf-6", act: 1, x: -34.2, z: -26.5, radius: 1.6, color: 0xffe478, speed: 1.1, phase: 0.9 },
-  { id: "bf-7", act: 2, x: -2.2, z: -27.4, radius: 1.5, color: 0x8ef2ff, speed: 1.18, phase: 2.3 },
-  { id: "bf-8", act: 3, x: 14.5, z: -20.8, radius: 1.3, color: 0xffb8d0, speed: 1.28, phase: 3.8 },
-  { id: "bf-9", act: 4, x: -34.0, z: -12.2, radius: 1.5, color: 0xffb8d0, speed: 1.14, phase: 1.1 },
-  { id: "bf-10", act: 7, x: 30.2, z: 8.6, radius: 1.4, color: 0x8ef2ff, speed: 1.22, phase: 4.0 },
+  { id: "bf-1", act: 1, x: -34.8, z: -31.2, radius: 1.4, color: 0xffe478, speed: 1.15, phase: 0.2 },
+  { id: "bf-2", act: 1, x: -31.6, z: -24.8, radius: 1.3, color: 0xffb8d0, speed: 1.24, phase: 1.8 },
+  { id: "bf-3", act: 2, x: -1.0, z: -19.9, radius: 1.3, color: 0x8ef2ff, speed: 1.18, phase: 2.3 },
+  { id: "bf-4", act: 2, x: 1.8, z: -25.2, radius: 1.3, color: 0xffe478, speed: 1.28, phase: 0.7 },
+  { id: "bf-5", act: 3, x: 23.8, z: -20.1, radius: 1.3, color: 0xffb8d0, speed: 1.26, phase: 3.8 },
+  { id: "bf-6", act: 3, x: 29.2, z: -23.2, radius: 1.4, color: 0x8ef2ff, speed: 1.14, phase: 1.2 },
+  { id: "bf-7", act: 4, x: 32.6, z: -12.8, radius: 1.4, color: 0xffb8d0, speed: 1.18, phase: 1.1 },
+  { id: "bf-8", act: 4, x: 29.4, z: -4.2, radius: 1.3, color: 0xffe478, speed: 1.22, phase: 4.1 },
+  { id: "bf-9", act: 5, x: -6.2, z: 5.8, radius: 1.4, color: 0xffe478, speed: 1.15, phase: 0.4 },
+  { id: "bf-10", act: 5, x: -1.4, z: 6.8, radius: 1.2, color: 0xffb8d0, speed: 1.32, phase: 1.7 },
+  { id: "bf-11", act: 5, x: 7.4, z: -2.4, radius: 1.5, color: 0x8ef2ff, speed: 1.08, phase: 3.1 },
+  { id: "bf-12", act: 5, x: -9.2, z: 16.6, radius: 1.3, color: 0xffc694, speed: 1.3, phase: 5.2 },
+  { id: "bf-13", act: 6, x: -26.4, z: 31.4, radius: 1.4, color: 0xffe478, speed: 1.2, phase: 0.9 },
+  { id: "bf-14", act: 6, x: -28.4, z: 26.2, radius: 1.3, color: 0xffc694, speed: 1.26, phase: 2.7 },
+  { id: "bf-15", act: 6, x: -23.2, z: 26.2, radius: 1.2, color: 0x8ef2ff, speed: 1.16, phase: 4.4 },
+  { id: "bf-16", act: 7, x: 1.0, z: 33.4, radius: 1.4, color: 0xffe478, speed: 1.22, phase: 1.5 },
+  { id: "bf-17", act: 7, x: 0.4, z: 27.0, radius: 1.3, color: 0x8ef2ff, speed: 1.18, phase: 4.0 },
+  { id: "bf-18", act: 7, x: 4.8, z: 26.8, radius: 1.2, color: 0xffb8d0, speed: 1.3, phase: 2.9 },
+  { id: "bf-19", act: 8, x: 31.2, z: 21.4, radius: 1.3, color: 0xffe478, speed: 1.24, phase: 0.6 },
+  { id: "bf-20", act: 8, x: 26.8, z: 26.8, radius: 1.4, color: 0x8ef2ff, speed: 1.16, phase: 3.5 },
 ];
 
 export const STORYBOOK_COVE_LILIES: readonly (readonly [x: number, z: number, size: number])[] = [

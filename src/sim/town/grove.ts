@@ -91,7 +91,7 @@ export function surveyGrove({
   for (const side of [-1, 1])
     for (let row = 0; row < 3; row++)
       for (let z = -6.7; z < 23; z += 2.1 + f() * 2.18) {
-        if (side < 0 && Math.abs(z - 1.55) < 1.62) continue;
+        if (side < 0 && (Math.abs(z - 1.55) < 1.62 || Math.abs(z - 8.18) < 1.95)) continue;
         tree(side * (23.53 + 2.58 * row + f() * 0.94), z, 3.21 + f() * 1.68);
       }
   for (let x = -23; x < 23; x += 2.16 + f() * 1.36) {
@@ -159,7 +159,7 @@ export function surveyGrove({
       lockStream.contains(x, z, 0.09) ||
       lotusStream.contains(x, z, 0.08) ||
       (Math.abs(x + 14.34) < 0.82 && z > -5.45 && z < 9.6) ||
-      (x < -4.4 && x > -14.5 && Math.abs(z - 3.46) < 0.77) ||
+      (x < -4.4 && x > -24.5 && Math.abs(z - 3.46) < 0.92) ||
       (x > 11.8 && x < 20.1 && Math.abs(z - 2.26 - (x - 11.9) * 0.36) < 0.79) ||
       (z >= 5 && z <= 16.8 && Math.abs(x - 20.13) < 0.81) ||
       (x > 4.3 && x < 14.1 && Math.abs(z - 10.23 - (x - 4.56) * 0.31) < 0.81) ||

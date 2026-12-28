@@ -57,34 +57,34 @@ describe("waypoints (溪流渡口小船与森林钟亭驿站)", () => {
     if (w5ToW8.mode === "boat") {
       expect(w5ToW8.hops).toBe(1);
       expect(w5ToW8.knots[0]).toEqual([-10.5, 1.55]);
-      expect(w5ToW8.knots.at(-1)).toEqual([-7.03, 33.36]);
+      expect(w5ToW8.knots.at(-1)).toEqual([20.37, 34.06]);
       expect(w5ToW8.durationSec).toBeGreaterThan(3.5);
     }
 
-    // 2-hop river continuation along East Stream: W3 -> W6 -> W7
-    const w3ToW7 = resolveFerryTravel("W3", "W7");
-    expect(w3ToW7.mode).toBe("boat");
-    if (w3ToW7.mode === "boat") {
-      expect(w3ToW7.hops).toBe(2);
-      expect(w3ToW7.knots.length).toBeGreaterThanOrEqual(8);
+    // 2-hop river continuation along North-to-East Stream: W2 -> W3 -> W4
+    const w2ToW4 = resolveFerryTravel("W2", "W4");
+    expect(w2ToW4.mode).toBe("boat");
+    if (w2ToW4.mode === "boat") {
+      expect(w2ToW4.hops).toBe(2);
+      expect(w2ToW4.knots.length).toBeGreaterThanOrEqual(7);
     }
 
-    // Cross-watershed jump: Northwoods W1 -> East Copper Foundry W6
-    const w1ToW6 = resolveFerryTravel("W1", "W6");
-    expect(w1ToW6.mode).toBe("bell");
-    expect(w1ToW6.durationSec).toBeLessThan(0.6);
+    // Cross-watershed jump: Northwoods W1 -> East Bamboo W3
+    const w1ToW3 = resolveFerryTravel("W1", "W3");
+    expect(w1ToW3.mode).toBe("bell");
+    expect(w1ToW3.durationSec).toBeLessThan(0.6);
 
     expect(
       connectedFerryRoutes("W5")
         .map((r) => r.to)
         .sort(),
-    ).toEqual(["W1", "W2", "W4", "W8"]);
+    ).toEqual(["W1", "W6", "W8"]);
 
-    // Verify W5 -> W1 and W2 -> W5 never clip through #17 lock crossbeams or #20 waterwheel axle!
+    // Verify W5 <-> W1 and W6 -> W5 never clip through #17 lock crossbeams or #20 waterwheel axle!
     for (const [a, b] of [
       ["W5", "W1"],
       ["W1", "W5"],
-      ["W2", "W5"],
+      ["W6", "W5"],
     ] as const) {
       const trip = resolveFerryTravel(a, b);
       expect(trip.mode).toBe("boat");

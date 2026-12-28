@@ -85,7 +85,8 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
       ...basic,
       label: `Rank ${i} · ${status}`,
       value: `录图需要 ${r.graph[i]} GiB · 余 ${r.margin.toFixed(2)} GiB`,
-      formula: "录图能否完成取决于所需空间是否超出 60.96 × (1 − u)。本幕用 EI0002 说明执行超时。",
+      formula:
+        "录图可用余量 = F − u × T（净卡 F = T = 60.96 GiB 假设下即 60.96 × (1 − u)）。本幕用 EI0002 说明等待首错死卡引发的次生超时。",
     };
   }
   if (hit.kind === "buoy") {
@@ -119,9 +120,9 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
       ...basic,
       label: `沉降晶格 · P#${id}`,
       value: `${refs ? "已分配" : "空闲"} · ref = ${refs}`,
-      fact: "块地址由块表提供。每块容纳 128 个词元的 KV，最后一块可以没有写满。",
+      fact: "4×4 实景池展示 20 槽教学账本的前 16 个物理帧（末段 4 空槽在池外）；每块存 128 词 KV，最后一块可未写满。",
       formula:
-        "logical = ⌊position / block_size⌋　offset = position mod block_size　physical = block_table[logical]。计数归零后才可回收此块。",
+        "logical = ⌊position / block_size⌋　offset = position mod block_size　physical = block_table[logical]。公共前缀块 ref = 2，归零后才可回收。",
     };
   }
   if (hit.kind === "boat") {
@@ -156,10 +157,10 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
       fact: [
         "已接纳的请求参与当前迭代。",
         "预算或容量不足时，请求在这里等待。",
-        "容量不足可能触发抢占。释放物理块后，后续需要重算。",
+        "容量不足触发抢占释放物理块；v0.30.0 默认路径一旦本步发生抢占，按重算恢复且当步跳过接纳新 Waiting 请求。",
       ][i]!,
       formula:
-        "scheduled_tokens ≤ token_budget，running ≤ max_num_seqs。闸门开度表示放行节奏，抢占数以调度事件为准。",
+        "scheduled_tokens ≤ token_budget，running ≤ max_num_seqs。本步无抢占时余量再纳 Waiting，抢占数以调度事件为准。",
     };
   if (n === 19) {
     return {
@@ -194,7 +195,7 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
     return {
       ...basic,
       value: `${r.visible} GiB · u = ${r.utilization} · 余 ${r.margin.toFixed(2)} GiB`,
-      formula: `KV = 60.96 × u − 5.2 − 28 − 13.4 = ${r.kv.toFixed(2)} GiB。石层由下到上是运行时、权重、激活。浮标上方保留 60.96 × (1 − u) 用于录图。`,
+      formula: `KV = 60.96 × u − 5.2 − 28 − 13.4 = ${r.kv.toFixed(2)} GiB。石层由下到上是运行时、权重、激活；录图可用余量 = F − u × T（净卡 F = T = 60.96 GiB 下为 60.96 × (1 − u)）。`,
     };
   }
   return basic;

@@ -32,19 +32,33 @@
   overflow: hidden;
 }
 
-.town-minimap-photo {
+.town-minimap-art-layer {
   position: absolute;
-  max-width: none;
-  display: block;
   pointer-events: none;
-  image-rendering: auto;
   transition:
     left 140ms ease-out,
     top 140ms ease-out;
 }
 
+.town-minimap-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+.town-minimap-spine {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .town-minimap-shell[data-night="true"] .town-minimap-photo {
-  filter: brightness(0.76) saturate(0.88) contrast(1.06) hue-rotate(8deg);
+  filter: brightness(0.72) saturate(0.86) contrast(1.08) hue-rotate(10deg);
 }
 
 .town-minimap-vector {
@@ -441,10 +455,10 @@
   stroke: rgba(201, 127, 29, 0.72);
 }
 
-/* Two-Line Carved Walnut District Plaques (V5.1 1:1 Hi-Fi) */
+/* Two-Line Carved Walnut District Plaques (V5.1 1:1 Hi-Fi — shifted cleanly above Enclave arrival so hero marker never overlaps) */
 .town-worldmap-district-tag {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -106%);
   display: inline-flex;
   flex-direction: column;
   align-items: center;

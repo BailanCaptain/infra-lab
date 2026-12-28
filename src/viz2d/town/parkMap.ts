@@ -182,7 +182,7 @@ export function parkMap(
       g.stroke(sea);
       g.restore();
     }
-    if (x1 > 50 && z1 > 5) {
+    if (z1 > 4) {
       g.save();
       g.lineWidth = 0.32;
       g.strokeStyle = "#ffefb4";

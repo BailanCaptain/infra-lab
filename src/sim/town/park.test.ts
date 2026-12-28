@@ -42,8 +42,8 @@ describe("四阶溪谷", () => {
     const p = plots.find((v) => v.n === 10)!;
     expect(bank(...p.landing)).toBeGreaterThan(0.45);
     for (const [x, z] of [
-      [9.9, -28.5],
-      [8.29, -26.91],
+      [p.x + 1.35, p.z],
+      [p.x, p.z - 1.35],
       [p.x - 1.39, p.z],
       [p.x, p.z + 1.39],
     ] as const) {
@@ -61,11 +61,11 @@ describe("四阶溪谷", () => {
   });
   it("支流追随河床弯向，两路山溪与外海的波向不再被西岸边界截断", () => {
     for (const [x, z, dx, dz] of [
-      [-26, 1.55, 1, 0],
-      [-33, -33, 1, 0.18],
-      [37.26, 17.2, -0.1, 1],
-      [-19.66, -17, 0, 1],
-      [-5, 39, -0.16, -0.48],
+      [-31.0, 1.55, 1, 0],
+      [4.0, -35.8, 1, 0],
+      [38.6, -2.0, 0, 1],
+      [-42.8, -20.0, 0, 1],
+      [25.0, 39.0, -0.16, -0.48],
     ] as const) {
       expect(bank(x, z)).toBeLessThan(0);
       const d = streamDirection(x, z, { x: 0, z: 0 });
@@ -74,9 +74,9 @@ describe("四阶溪谷", () => {
   });
   it("船坞与灯塔栈桥的侧栏、低坎全封闭，木板上可走至两只帆船的缆桩", () => {
     for (const [x, z] of [
-      [-4.3, 32.1],
-      [-8.1, 35.1],
-      [24.7, 37.5],
+      [23.1, 32.5],
+      [20.3, 35.7],
+      [35.9, 35.5],
     ] as const) {
       expect(onWharf(x, z)).toBe(true);
       expect(height(x, z)).toBeCloseTo(land(x, z) + plankRise);
@@ -100,13 +100,13 @@ describe("四阶溪谷", () => {
     }
   });
   it("主院驻足画面不堆叠十几根展柱，沿路分布的展台底座必须平整", () => {
-    // Count in screen space at 16:9, including a small margin above the
-    // site header. A raised bank can otherwise hide a second row of posts.
+    // Count physical visible stands in screen space at 16:9; M/V nodes are archived inside G1..G8 bookhouses.
     const width = 16.65;
     for (let n = 1; n <= 40; n++) {
       const view = parkViews[n]!;
       const signs = markers.filter(
-        ({ x, z }) =>
+        ({ kind, x, z }) =>
+          kind === "archive_board" &&
           Math.abs(x - east(view)) < width / 2 &&
           Math.abs(z * sin - (meadowHeight(x, z) + 0.5) * cos - south(view)) < (width * 9) / 32,
       );
@@ -120,12 +120,11 @@ describe("四阶溪谷", () => {
         }
     }
   });
-  it("岛上阀座可徒步抵达，沉入地面的铜管沿途不架空或越过岸线", () => {
-    const island = markers.filter(({ x, z }) => x > 51 && z > 4);
-    expect(island).toHaveLength(10);
-    for (const m of island) {
-      expect(conduits.some((run) => run.some(([x, z]) => m.x === x && m.z === z))).toBe(true);
-      checkRoute(parkLandings[35]!, point(...m.landing));
+  it("可见实测档案屏可由所属主院徒步抵达，沉入地面的铜管沿途不架空或越过岸线", () => {
+    const dossiers = markers.filter(({ kind }) => kind === "archive_board");
+    expect(dossiers).toHaveLength(2);
+    for (const m of dossiers) {
+      checkRoute(parkLandings[m.chapter]!, point(...m.landing));
     }
     for (const run of conduits) {
       const y = land(...run[0]!);

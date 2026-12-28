@@ -69,15 +69,15 @@ function makeNode(
  * aligned directly with walkable trail nodes in park.ts and wharves in wharf.ts.
  */
 export const WAYPOINTS: readonly WaypointNode[] = [
-  makeNode("W1", 1, -25.2, -24.0, -24.0, -26.2, "west", 3),
-  makeNode("W2", 2, -3.85, -22.1, -8.2, -20.7, "central", 8),
-  makeNode("W3", 3, 13.25, -23.25, 13.0, -28.0, "east", 11),
-  makeNode("W4", 4, -32.1, -3.01, -36.0, 1.55, "west", 15),
+  makeNode("W1", 1, -40.2, -22.0, -42.8, -22.0, "west", 3),
+  makeNode("W2", 2, 11.6, -33.0, 11.6, -35.8, "east", 8),
+  makeNode("W3", 3, 35.2, -20.8, 38.6, -20.8, "east", 11),
+  makeNode("W4", 4, 35.4, 2.4, 38.6, 2.4, "east", 15),
   makeNode("W5", 5, -10.5, 3.2, -10.5, 1.55, "central", 18),
-  makeNode("W6", 6, 31.0, -8.25, 36.1, -6.3, "east", 28),
-  makeNode("W7", 7, 33.1, 18.9, 35.0, 22.54, "east", 35),
-  makeNode("W8", 8, -4.4, 31.2, -7.03, 33.36, "bay", 37),
-  makeNode("W8b", 8, 24.66, 34.8, 27.12, 36.69, "bay", 40),
+  makeNode("W6", 6, -35.8, 30.8, -38.4, 30.8, "west", 28),
+  makeNode("W7", 7, -1.8, 31.8, -1.8, 38.2, "bay", 35),
+  makeNode("W8", 8, 23.0, 31.8, 20.37, 34.06, "bay", 37),
+  makeNode("W8b", 8, 35.86, 35.5, 38.32, 36.39, "bay", 40),
 ];
 
 const WAYPOINT_BY_ID = new Map<WaypointId, WaypointNode>(WAYPOINTS.map((w) => [w.id, w]));
@@ -90,7 +90,7 @@ export function primaryWaypointForAct(act: ActId): WaypointNode {
   return WAYPOINTS.find((w) => w.act === act)!;
 }
 
-// Forward scenic riverboat spline segments strictly along wet() river channels & coastal bay.
+// Forward scenic riverboat spline segments strictly along deep wet() river channels & coastal bay.
 const BASE_FERRY_SEGMENTS: readonly {
   from: WaypointId;
   to: WaypointId;
@@ -99,82 +99,60 @@ const BASE_FERRY_SEGMENTS: readonly {
 }[] = [
   {
     from: "W1",
-    to: "W4",
-    knots: [
-      [-24.0, -26.2],
-      [-26.0, -29.8],
-      [-29.2, -32.45],
-      [-35.0, -33.5],
-      [-38.5, -35.5],
-      [-40.5, -35.8],
-      [-43.5, -31.5],
-      [-46.2, -26.8],
-      [-45.8, -21.3],
-      [-41.0, -16.2],
-      [-39.7, -11.5],
-      [-39.2, -3.0],
-      [-36.0, 1.55],
-    ],
-    durationSec: 4.3,
-  },
-  {
-    from: "W1",
     to: "W5",
     knots: [
-      [-24.0, -26.2],
-      [-26.0, -29.8],
-      [-29.2, -32.45],
-      [-35.0, -33.5],
-      [-38.5, -35.5],
-      [-40.5, -35.8],
-      [-43.5, -31.5],
-      [-46.2, -26.8],
-      [-45.8, -21.3],
-      [-41.0, -16.2],
-      [-39.7, -11.5],
-      [-39.2, -3.0],
-      [-36.0, 1.55],
-      [-28.0, 1.55],
-      [-20.5, 1.58],
-      [-14.35, 1.58],
-      [-10.5, 1.55],
-    ],
-    durationSec: 4.4,
-  },
-  {
-    from: "W4",
-    to: "W5",
-    knots: [
-      [-36.0, 1.55],
-      [-30.0, 1.55],
+      [-42.8, -22.0],
+      [-42.8, -14.0],
+      [-38.4, -4.0],
+      [-38.4, 0.95],
+      [-37.8, 1.55],
+      [-31.0, 1.55],
       [-24.0, 1.55],
       [-17.5, 1.58],
       [-14.35, 1.58],
       [-10.5, 1.55],
     ],
-    durationSec: 3.7,
+    durationSec: 4.3,
   },
   {
-    from: "W2",
-    to: "W5",
+    from: "W5",
+    to: "W6",
     knots: [
-      [-8.2, -20.7],
-      [-8.8, -17.0],
-      [-8.5, -14.0],
-      [-7.65, -11.5],
-      [-7.38, -10.0],
-      [-7.68, -9.0],
-      [-8.18, -8.1],
-      [-7.65, -6.5],
-      [-6.65, -5.0],
-      [-6.1, -3.5],
-      [-6.05, -2.0],
-      [-5.95, -0.4],
-      [-5.95, 1.45],
-      [-8.2, 1.55],
       [-10.5, 1.55],
+      [-14.35, 1.58],
+      [-17.5, 1.58],
+      [-24.0, 1.55],
+      [-31.0, 1.55],
+      [-37.8, 1.55],
+      [-38.4, 2.2],
+      [-38.4, 15.0],
+      [-38.4, 30.8],
     ],
-    durationSec: 3.9,
+    durationSec: 4.2,
+  },
+  {
+    from: "W6",
+    to: "W7",
+    knots: [
+      [-38.4, 30.8],
+      [-37.0, 35.6],
+      [-26.0, 38.8],
+      [-12.0, 39.2],
+      [-1.8, 38.2],
+    ],
+    durationSec: 4.1,
+  },
+  {
+    from: "W7",
+    to: "W8",
+    knots: [
+      [-1.8, 38.2],
+      [4.5, 39.5],
+      [11.5, 39.0],
+      [16.8, 36.8],
+      [20.37, 34.06],
+    ],
+    durationSec: 3.7,
   },
   {
     from: "W5",
@@ -207,65 +185,62 @@ const BASE_FERRY_SEGMENTS: readonly {
       [-20.05, 16.4],
       [-20.8, 17.8],
       [-20.55, 20.0],
-      [-19.6, 25.0],
-      [-20.1, 29.2],
-      [-16.5, 33.5],
-      [-7.03, 33.36],
+      [-15.8, 24.5],
+      [-15.8, 29.0],
+      [-14.5, 38.4],
+      [-3.0, 41.4],
+      [10.0, 40.4],
+      [20.37, 34.06],
     ],
-    durationSec: 4.4,
+    durationSec: 4.5,
   },
   {
-    from: "W3",
-    to: "W6",
+    from: "W2",
+    to: "W3",
     knots: [
-      [13.0, -28.0],
-      [15.2, -27.9],
-      [19.5, -27.0],
-      [23.7, -26.62],
-      [29.3, -26.8],
-      [35.7, -21.6],
-      [36.4, -17.5],
-      [35.9, -11.6],
-      [36.1, -6.3],
-    ],
-    durationSec: 4.1,
-  },
-  {
-    from: "W6",
-    to: "W7",
-    knots: [
-      [36.1, -6.3],
-      [37.45, -1.0],
-      [38.4, 6.0],
-      [38.0, 11.9],
-      [37.3, 17.35],
-      [35.0, 22.54],
+      [11.6, -35.8],
+      [25.0, -35.6],
+      [36.2, -35.0],
+      [38.6, -32.2],
+      [38.6, -20.8],
     ],
     durationSec: 3.9,
   },
   {
-    from: "W7",
+    from: "W3",
+    to: "W4",
+    knots: [
+      [38.6, -20.8],
+      [38.6, -13.0],
+      [38.6, -5.5],
+      [38.6, 2.4],
+    ],
+    durationSec: 3.7,
+  },
+  {
+    from: "W4",
     to: "W8b",
     knots: [
-      [35.0, 22.54],
-      [31.5, 25.8],
-      [29.2, 33.4],
-      [27.12, 36.69],
+      [38.6, 2.4],
+      [38.6, 10.0],
+      [38.6, 16.5],
+      [43.6, 26.8],
+      [44.0, 34.8],
+      [38.32, 36.39],
     ],
-    durationSec: 3.6,
+    durationSec: 4.2,
   },
   {
     from: "W8",
     to: "W8b",
     knots: [
-      [-7.03, 33.36],
-      [-2.0, 38.5],
-      [6.0, 41.2],
-      [15.5, 38.8],
-      [22.5, 37.2],
-      [27.12, 36.69],
+      [20.37, 34.06],
+      [24.5, 38.6],
+      [30.0, 39.4],
+      [35.0, 38.6],
+      [38.32, 36.39],
     ],
-    durationSec: 4.1,
+    durationSec: 3.8,
   },
 ];
 
@@ -306,7 +281,6 @@ export function resolveFerryTravel(fromId: WaypointId | null, toId: WaypointId):
       durationSec: direct.durationSec,
     };
   }
-  // Check 2-hop river continuation along the same channel (e.g. W3 -> W6 -> W7).
   for (const leg1 of FERRY_ROUTES) {
     if (leg1.from !== fromId) continue;
     const leg2 = FERRY_ROUTES.find((r) => r.from === leg1.to && r.to === toId);
@@ -329,7 +303,6 @@ export function sampleFerrySpline(
   progress: number,
 ): { x: number; z: number; yaw: number; speedFactor: number } {
   const clamped = Math.max(0, Math.min(1, progress));
-  // Smooth ease-in-out cruise curve so boat gently casts off and docks.
   const eased = clamped * clamped * (3 - 2 * clamped);
   const speedFactor = 6 * clamped * (1 - clamped);
   const n = knots.length;

@@ -471,14 +471,15 @@ function evalPagedAllocation(
         });
       }
       const leadProgress = p >= b2End ? (0.35 + settledT * 0.65 + i * 0.11) % 1 : flight;
+      const isSharedPrefix = p >= b2End && i < 2;
       sharedCrystals.push({
         blockId: targetBlock,
         socketIndex,
         x: socket.x,
         y: socket.y,
         z: socket.z,
-        refCount: 1,
-        dualRingGlow: 0,
+        refCount: isSharedPrefix ? 2 : 1,
+        dualRingGlow: isSharedPrefix ? easeOutCubic(Math.min(1, settledT * 2.2)) : 0,
         leadProgress,
         leadOrigin: LOOM_ORIGIN,
       });
@@ -1059,7 +1060,11 @@ export function evaluateStage(
   options?: EvaluateStageOptions,
 ): StageFrameState {
   const reduced = options?.reducedMotion ?? false;
-  const rawProgress = fraction(study.progress);
+  const unifiedActProgress =
+    !study.branch && !study.lesson
+      ? (study as Study & { readonly actProgress?: number }).actProgress
+      : undefined;
+  const rawProgress = fraction(unifiedActProgress ?? study.progress);
   const b1 = script.beats[0];
   const b2 = script.beats[1];
   const b3 = script.beats[2];

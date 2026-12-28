@@ -1,11 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { resolveNpcWorldCoord, stationById } from "../../content/town/npcCatalog";
 import type { HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { INITIAL_PROGRESSION, type ProgressionState } from "../../sim/town/progression";
 import { parkLandings, spawn } from "../../sim/town/world";
 import { DistrictBanner } from "./DistrictBanner";
 import { FerryOverlay } from "./FerryOverlay";
+import { Film } from "./Film";
 import { MinimapHud } from "./MinimapHud";
 import { SignpostBubble } from "./SignpostBubble";
 import { BOOKHOUSE_BADGE_TITLES, StageOverlay } from "./StageOverlay";
@@ -39,8 +41,8 @@ const freeProgression: ProgressionState = {
   freeRoam: true,
 };
 
-describe("五层大世界导航与方案 A 循序进度 React 组件集", () => {
-  it("renders MinimapHud with physical district label and World Map triggers", () => {
+describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠场景 HUD 组件集", () => {
+  it("renders MinimapHud with live 1:1 baked valley miniature, 01->08 spine overlay, and 3·2·3 Enclave label", () => {
     const html = renderToStaticMarkup(
       createElement(MinimapHud, {
         telemetry: sampleTelemetry,
@@ -52,12 +54,14 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
       }),
     );
     expect(html).toContain('data-testid="town-minimap"');
-    expect(html).toContain("05 西岸六院");
+    expect(html).toContain("town-minimap-photo");
+    expect(html).toContain("town-minimap-spine");
+    expect(html).toContain("world-map-v2");
+    expect(html).toContain("05 西岸晶格");
     expect(html).toContain("展开手绘园区大地图");
-    expect(html).not.toContain("town-minimap-map-btn");
   });
 
-  it("renders WorldMapModal with bundled world-map-v2, Plan A cloud-lock, Free-Roam toggle, and zero games", () => {
+  it("renders WorldMapModal with 3·2·3 01->08 directional spine SVG, 1.0x Enclave decluttering, and zero games", () => {
     const lockedHtml = renderToStaticMarkup(
       createElement(WorldMapModal, {
         open: true,
@@ -75,15 +79,19 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     );
     expect(lockedHtml).toContain('data-testid="world-map-modal"');
     expect(lockedHtml).toContain("world-map-v2");
-    expect(lockedHtml).toContain("06 · 东岭铜坊");
+    expect(lockedHtml).toContain('data-testid="world-map-spine-ribbon"');
+    expect(lockedHtml).toContain("worldmap-spine-arrow");
+    expect(lockedHtml).toContain("01 · 北林字坊");
+    expect(lockedHtml).toContain("06 · 铜坊锻台");
+    expect(lockedHtml).toContain("08 · 南湾灯塔");
     expect(lockedHtml).toContain("循序主线 (0/40)");
     expect(lockedHtml).toContain("待解锁");
     expect(lockedHtml).toContain("开启自由探索解锁");
     expect(lockedHtml).not.toContain("游乐场");
     expect(lockedHtml).not.toContain("/12★");
-    // Progressive disclosure: default "all" view does not dump all 40 expanded courtyard pins at once
-    const lockedCourtPinCount = (lockedHtml.match(/data-kind="court"/g) ?? []).length;
-    expect(lockedCourtPinCount).toBeLessThan(12);
+    // 1.0x overview decluttering: only the 8 Enclave medallions appear on the map canvas until zoomed/filtered/searched
+    expect((lockedHtml.match(/data-testid="world-map-enclave-/g) ?? []).length).toBe(8);
+    expect((lockedHtml.match(/data-kind="court"/g) ?? []).length).toBe(0);
 
     const freeHtml = renderToStaticMarkup(
       createElement(WorldMapModal, {
@@ -103,8 +111,6 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(freeHtml).toContain("自由探索");
     expect(freeHtml).toContain("驿站快传");
     expect(freeHtml).toContain("创客");
-    // Completed Act 1 chapters outside focused Act 5 collapse into compact emerald seal dots
-    expect(freeHtml).toContain("town-map-dot");
   });
 
   it("renders FerryOverlay proximity prompt, cloud-locked routes in sequential mode, and open routes in free-roam", () => {
@@ -120,7 +126,6 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
       }),
     );
     expect(promptHtml).toContain("溪谷游船埠");
-    expect(promptHtml).toContain("西岸青石总渡");
     expect(promptHtml).toContain("点击木船或按 E 登船顺流观景");
 
     const lockedMenuHtml = renderToStaticMarkup(
@@ -150,26 +155,6 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
       }),
     );
     expect(freeMenuHtml).toContain("乘船直航");
-    expect(freeMenuHtml).toContain("南湾潮汐码头");
-
-    // W3 -> W6 is 1-hop direct boat, W3 -> W7 is 2-hop connecting boat (乘船联航, NOT 驿钟快传),
-    // and cross-watershed piers (e.g. W1/W5) remain 驿钟快传.
-    const eastMenuHtml = renderToStaticMarkup(
-      createElement(FerryOverlay, {
-        telemetry: sampleTelemetry,
-        openPierId: "W3",
-        ridingRoute: null,
-        progression: freeProgression,
-        onOpenPier: vi.fn(),
-        onDepart: vi.fn(),
-        onSkipRide: vi.fn(),
-        onOpenWorldMap: vi.fn(),
-      }),
-    );
-    expect(eastMenuHtml).toContain("乘船直航 · 东坡铜坊驿");
-    expect(eastMenuHtml).toContain("乘船联航 · 环洲摆渡埠");
-    expect(eastMenuHtml).not.toContain("驿钟快传 · 环洲摆渡埠");
-    expect(eastMenuHtml).toContain("驿钟快传 · 北林源流钟渡");
   });
 
   it("renders SignpostBubble only on explicit pin/hover, top-docked WaypointIndicator, and RPG DistrictBanner", () => {
@@ -198,10 +183,7 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
         onClose: vi.fn(),
       }),
     );
-    // Pinned signpostId takes precedence over transient hoveredSignpostId
     expect(signpostHtml).toContain('data-testid="signpost-bubble-S1"');
-    expect(signpostHtml).toContain("西岸六院岔路木牌");
-    expect(signpostHtml).toContain("排班船闸");
 
     const indicatorHtml = renderToStaticMarkup(
       createElement(WaypointIndicator, {
@@ -215,7 +197,6 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(indicatorHtml).toContain('data-testid="waypoint-indicator"');
     expect(indicatorHtml).toContain("top:18px");
     expect(indicatorHtml).toContain("#28 冲压锻台");
-    expect(indicatorHtml).toContain("快传");
 
     const bannerHtml = renderToStaticMarkup(
       createElement(DistrictBanner, {
@@ -223,11 +204,10 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
         visitedActs: [5, 6],
       }),
     );
-    expect(bannerHtml).toContain("第六幕 · 东坡达芬奇铜坊");
     expect(bannerHtml).toContain("✦ 新聚落发现");
   });
 
-  it("renders V5 in-world chapter badges (01..40), 8 bookhouse plaques, and courtyard gate signs in walk mode", () => {
+  it("renders anti-clutter StageOverlay (8 centerpiece plaques + 8 bookhouses + 01->08 ribbon + single NPC prompt) and 3D/2D Film switch", () => {
     const tour = new Tour({
       ...initial(),
       progression: { unlockedChapter: 2, completedChapters: [1], freeRoam: false },
@@ -239,38 +219,81 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
         expanded: false,
       }),
     );
-    expect(walkHtml).toContain('data-testid="world-chapter-badge-1"');
-    expect(walkHtml).toContain('data-act="1"');
-    expect(walkHtml).toContain("一幕 · 01");
-    expect(walkHtml).toContain('data-completed="true"');
-    expect(walkHtml).toContain('data-testid="world-chapter-badge-2"');
-    expect(walkHtml).toContain('data-main-target="true"');
-    expect(walkHtml).toContain("源流递信台");
-    expect(walkHtml).toContain('data-testid="world-pavilion-badge-G1"');
-    expect(walkHtml).toContain('data-testid="world-boat-badge-W1"');
+    // Only 8 centerpiece plaques + 8 bookhouses + 8 overview medallions (zero 40-chapter label soup!)
+    expect((walkHtml.match(/data-testid="world-centerpiece-badge-/g) ?? []).length).toBe(8);
+    expect((walkHtml.match(/data-testid="world-pavilion-badge-G/g) ?? []).length).toBe(8);
+    expect(walkHtml).not.toContain("world-chapter-badge-");
+    expect(walkHtml).toContain('data-testid="overview-flow-ribbon"');
     expect(walkHtml).toContain('data-testid="overview-district-badge-1"');
+    expect(walkHtml).toContain("播放本幕动画");
     expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G1);
-    expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G5);
-    expect(walkHtml).toContain("第一幕 · 北林字坊");
-    expect(walkHtml).toContain('data-locked="true"');
+    expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G6);
+    expect(BOOKHOUSE_BADGE_TITLES.G6).toBe("西湾铜轮齿轮档案馆");
 
-    const suppressedHtml = renderToStaticMarkup(
+    // Proximity (<= 3.0m) expands ONLY the single nearest NPC interaction prompt
+    const carver = stationById("npc-a1-carver")!;
+    const carverCoord = resolveNpcWorldCoord(carver);
+    const nearNpcHtml = renderToStaticMarkup(
       createElement(StageOverlay, {
         tour,
         s: tour.get(),
         expanded: false,
-        suppressed: true,
+        heroPosition: { x: carverCoord.x + 1.2, z: carverCoord.z + 0.8 },
       }),
     );
-    expect(suppressedHtml).not.toContain("town-world-labels");
+    expect(nearNpcHtml).toContain('data-testid="world-npc-prompt"');
+    expect(nearNpcHtml).toContain("#02 · 墨叔");
+    expect(nearNpcHtml).toContain("E 互动");
 
-    const filmHtml = renderToStaticMarkup(
+    // Opening an in-place RPG dialogue card suppresses background centerpiece/bookhouse plaques
+    tour.openNpc("npc-a1-courier");
+    const rpgOpenOverlayHtml = renderToStaticMarkup(
       createElement(StageOverlay, {
         tour,
-        s: { ...tour.get(), mode: "main" },
+        s: tour.get(),
         expanded: false,
       }),
     );
-    expect(filmHtml).not.toContain("town-world-labels");
+    expect(rpgOpenOverlayHtml).not.toContain("town-world-labels");
+
+    // 3D-first Single-Act Stage Transport Bar vs optional synced 2D Film Reel
+    // In sequential mode (Act 1 unlocked), locked Act 5 playAct is blocked and select option is disabled
+    tour.playAct(5, { play: true, film: false });
+    expect(tour.get().mode).toBe("walk");
+    tour.playAct(1, { play: true, film: false });
+    const seqBarHtml = renderToStaticMarkup(
+      createElement(Film, {
+        tour,
+        s: tour.get(),
+        night: false,
+      }),
+    );
+    expect(seqBarHtml).toContain("（待解锁）");
+    expect(seqBarHtml).toContain('disabled=""');
+
+    tour.setFreeRoam(true);
+    tour.playAct(5, { play: true, film: false });
+    const barHtml = renderToStaticMarkup(
+      createElement(Film, {
+        tour,
+        s: tour.get(),
+        night: false,
+      }),
+    );
+    expect(barHtml).toContain('data-testid="stage-transport-bar"');
+    expect(barHtml).toContain("第 5 幕 · 唯一主动画");
+    expect(barHtml).toContain('data-testid="toggle-2d-film-btn"');
+    expect(barHtml).not.toContain('data-testid="workshop-theater"');
+
+    tour.toggleFilm();
+    const reelHtml = renderToStaticMarkup(
+      createElement(Film, {
+        tour,
+        s: tour.get(),
+        night: true,
+      }),
+    );
+    expect(reelHtml).toContain('data-testid="workshop-theater"');
+    expect(reelHtml).toContain('data-testid="collapse-2d-film-btn"');
   });
 });

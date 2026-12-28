@@ -118,13 +118,21 @@ export function align(test: Trial, sync: Sync, progress: number): [Branch, Branc
   return [read(a, 0), read(b, 1)];
 }
 
+const beat3SharedPool = [1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14, 15] as const;
+
 export function referenceCount(s: Study) {
-  return s.branch?.test === "prefix" && s.branch.side === 0 ? 1 : s.progress >= 0.5 ? 2 : 1;
+  if (s.branch?.test === "prefix") return s.branch.side === 0 ? 1 : s.progress >= 0.5 ? 2 : 1;
+  if (s.act === 5 && s.phase >= 3 && !s.branch) return 2;
+  return s.progress >= 0.5 ? 2 : 1;
 }
 export function pageRefs(s: Study | undefined, id: number) {
   if (!s || s.act !== 5) return 1;
   if (!poolState(s)[id]) return 0;
-  return s.phase === 1 && (id === 1 || id === 4) ? referenceCount(s) : 1;
+  if (id === 1 || id === 4) {
+    if (s.phase === 1 || s.branch?.test === "prefix") return referenceCount(s);
+    if (s.phase >= 3 && !s.branch) return 2;
+  }
+  return 1;
 }
 // One iteration boundary releases B. D enters on the next admission
 // check, after the block and token budgets have both been re-evaluated.
@@ -138,13 +146,22 @@ export function iterationTime(_s: Study): number | undefined {
 export function poolState(s: Study) {
   const cells = new Uint8Array(16);
   const p = s.progress;
+  if (s.branch?.test === "paging") {
+    for (const id of fragments) cells[id] = 1;
+    const count = s.branch.side * s.branch.token;
+    for (let i = 0; i < count; i++) cells[arrivals[i]!] = 1;
+    return cells;
+  }
+  if (s.branch?.test === "prefix") {
+    cells[0] = cells[4] = cells[1] = cells[3] = 1;
+    if (p >= 0.5 && referenceCount(s) === 1) cells[6] = cells[7] = 1;
+    if (p >= 0.69) cells[addresses[3]] = 1;
+    return cells;
+  }
   switch (s.phase) {
     case 0: {
       for (const id of fragments) cells[id] = 1;
-      const count =
-        s.branch?.test === "paging"
-          ? s.branch.side * s.branch.token
-          : Math.min(arrivals.length, Math.floor(p * 8));
+      const count = Math.min(arrivals.length, Math.floor(p * 8));
       for (let i = 0; i < count; i++) cells[arrivals[i]!] = 1;
       break;
     }
@@ -159,7 +176,11 @@ export function poolState(s: Study) {
       if (p > 0.66) cells[13] = 1;
       break;
     default:
-      cells.fill(1, 0, Math.min(16, 2 + 2 * Math.floor(p * 8)));
+      if (!s.branch && !s.lesson) {
+        for (const id of beat3SharedPool) cells[id] = 1;
+      } else {
+        cells.fill(1, 0, Math.min(16, 2 + 2 * Math.floor(p * 8)));
+      }
   }
   return cells;
 }

@@ -79,49 +79,62 @@ export function workshopArt(k: Kit, sheet: HTMLImageElement) {
     k.add(shape, mode === "icon" ? speech : paper, 0xffffff, x, y, z, scale, scale, scale, 0, 0, 0, parent);
   }
   const contact = contacts(k);
-  for (const [n, role, icon, x, z] of attendants)
-    k.zone(n, () => {
-      const y = land(x, z) + 0.002;
-      const body = k.pivot(x, y, z);
-      place(role, 0, 0, 0, 1, body);
-      if (role === "watchkeeper" || role === "ferryman") {
-        // Positions in the source cel, measured from the foot anchor.
-        const high = role === "watchkeeper";
-        const hand = attachment(role, workshops.frames[role].rect[2] / 2 + (high ? -25 : 18), high ? 42 : 16);
-        const lamp = new T.PointLight(high ? 0xffb659 : 0x47ecec, 0, 1.51, 1.33);
-        lamp.position.set(x + hand.x, y + hand.y + 0.195, z + hand.z + 0.105);
-        lamp.userData.carried = true;
-        k.lamps.push(lamp);
-      }
-      contact()(x, z);
-      const mark = k.pivot(x, y, z);
-      place(icon, 0, 0, 0, 1, mark, "icon");
-      const roleH = workshops.frames[role].height;
-      k.motion.push(({ state, study, reduced, hostChapter }) => {
-        // Integer-pixel-stepped ~2.5 Hz 16-bit breathing idle micro-motion.
-        const breath = reduced ? 0 : Math.round(0.5 + 0.5 * Math.sin(state.time * 2.5 * Math.PI + n * 1.3));
-        body.scale.set(1, 1 + (breath * 1.1) / (roleH * CHAR_TEXELS_PER_METRE), 1);
+  // In the full town scene (`people()` has already registered `k.cutouts.size > 0`), all 8 outer
+  // artisans are embodied by `createDynamicNpcStationRig` (`NPC_STATIONS`), so skipping this legacy
+  // loop eliminates duplicate twin bodies and keeps `k.cutPaper.size === 0` across the live town
+  // while preserving standalone `workshopArt(kit, ...)` relief-registration unit tests.
+  if (k.cutouts.size === 0) {
+    for (const [n, role, icon, x, z] of attendants)
+      k.zone(n, () => {
+        const y = land(x, z) + 0.002;
+        const body = k.pivot(x, y, z);
+        place(role, 0, 0, 0, 1, body);
+        if (role === "watchkeeper" || role === "ferryman") {
+          const high = role === "watchkeeper";
+          const hand = attachment(
+            role,
+            workshops.frames[role].rect[2] / 2 + (high ? -25 : 18),
+            high ? 42 : 16,
+          );
+          const lamp = new T.PointLight(high ? 0xffb659 : 0x47ecec, 0, 1.51, 1.33);
+          lamp.position.set(x + hand.x, y + hand.y + 0.195, z + hand.z + 0.105);
+          lamp.userData.carried = true;
+          k.lamps.push(lamp);
+        }
+        contact()(x, z);
+        const mark = k.pivot(x, y, z);
+        place(icon, 0, 0, 0, 1, mark, "icon");
+        const roleH = workshops.frames[role].height;
+        k.motion.push(({ state, study, reduced, hostChapter }) => {
+          const breath =
+            reduced || state.time <= 0
+              ? 0
+              : Math.round(0.5 + 0.5 * Math.sin((state.time * 2 * Math.PI) / 3.4 + n * 1.3));
+          body.scale.set(1, 1 + (breath * 1.1) / (roleH * CHAR_TEXELS_PER_METRE), 1);
 
-        if (study) {
-          mark.scale.setScalar(0.0001);
-          return;
-        }
-        const hero = state.residents[0]!;
-        const dist = Math.hypot(east(hero) - x, south(hero) - z);
-        const showBubble = dist < 2.8 || hostChapter === n;
-        if (!showBubble) {
-          mark.scale.setScalar(0.0001);
-          return;
-        }
-        const d = roleH + 0.08 + (reduced ? 0 : 0.025 * Math.sin(x + state.time * 2.46));
-        mark.position.set(x, y + cos * d, z - sin * d);
-        const badge = workshops.frames[icon];
-        const space = bubbleSpace(state.residents, x, z * sin - y * cos - d, badge.width, badge.height);
-        const prox = hostChapter === n ? 1 : T.MathUtils.smoothstep(2.8 - dist, 0, 0.75);
-        const scale = hostChapter === n ? 1.16 : 1.06;
-        mark.scale.setScalar(Math.max(0.0001, space * scale * prox));
+          if (study) {
+            mark.scale.setScalar(0.0001);
+            return;
+          }
+          const hero = state.residents[0]!;
+          const dist = Math.hypot(east(hero) - x, south(hero) - z);
+          const showBubble = dist < 2.8 || hostChapter === n;
+          if (!showBubble) {
+            mark.scale.setScalar(0.0001);
+            return;
+          }
+          const d = roleH + 0.08 + (reduced ? 0 : 0.025 * Math.sin(x + state.time * 2.46));
+          mark.position.set(x, y + cos * d, z - sin * d);
+          const badge = workshops.frames[icon];
+          const space = bubbleSpace(state.residents, x, z * sin - y * cos - d, badge.width, badge.height);
+          const prox = hostChapter === n ? 1 : T.MathUtils.smoothstep(2.8 - dist, 0, 0.75);
+          const scale = hostChapter === n ? 1.16 : 1.06;
+          mark.scale.setScalar(Math.max(0.0001, space * scale * prox));
+        });
       });
-    });
+  } else {
+    k.cutPaper.delete(paper);
+  }
   return place;
 }
 export type Place = ReturnType<typeof workshopArt>;

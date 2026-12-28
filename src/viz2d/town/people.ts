@@ -91,7 +91,11 @@ function bubble(k: Kit, map: T.Texture, head: T.Object3D, role: Station) {
       Math.hypot(east(hero) - head.position.x, south(hero) - head.position.z),
       role === "gramophone" ? Math.hypot(east(hero) - objects.cat.x, south(hero) - objects.cat.z) : Infinity,
     );
-    const cafeFocus = role === "gramophone" && focus && distance < 3.4;
+    const viewCenterX = east(view) + view.w / (2 * view.z * UNIT);
+    const viewCenterY = south(view) + view.h / (2 * view.z * UNIT);
+    const catScreenY = objects.cat.z * sin - objects.cat.y * cos;
+    const nearCafeView = Math.hypot(viewCenterX - objects.cat.x, viewCenterY - catScreenY) < 9.5;
+    const cafeFocus = role === "gramophone" && focus && (distance < 3.4 || nearCafeView);
     const active = hovered === role || distance < 2.8 || cafeFocus;
     const mode = emoteState(distance, hovered === role, cafeFocus);
     if (!active && mode === "idle") {
@@ -272,7 +276,13 @@ function footfall(
   };
 }
 
+const kitCompanionsByKit = new WeakMap<Kit, HTMLImageElement>();
+export function getKitCompanionsSheet(k: Kit): HTMLImageElement | undefined {
+  return kitCompanionsByKit.get(k);
+}
+
 export function people(k: Kit, sheet: HTMLImageElement) {
+  kitCompanionsByKit.set(k, sheet);
   const contact = contacts(k);
   const map = new T.Texture(sheet);
   map.colorSpace = T.SRGBColorSpace;
@@ -313,10 +323,11 @@ export function people(k: Kit, sheet: HTMLImageElement) {
     s.fragmentShader = `varying vec2 vCardPos;uniform float dusk;\n${s.fragmentShader.replace(
       "#include <opaque_fragment>",
       `
-     // Integrate 16-bit sprites into golden-hour sunset light: bottom 15% foot ground AO + warm peach-amber rim.
-     float footAO=mix(.56,1.,smoothstep(0.,.17,vCardPos.y));
+     // Integrate 16-bit sprites into golden-hour sunset light: bottom 15% foot ground AO + warm peach-amber rim + non-black floor (>= 24/255 sRGB).
+     float footAO=mix(.60,1.,smoothstep(0.,.17,vCardPos.y));
      float rim=smoothstep(.48,.96,vCardPos.y)*(1.-smoothstep(-.44,.38,vCardPos.x))*(1.-dusk*.82);
-     outgoingLight=(outgoingLight*.96+diffuseColor.rgb*.055)*footAO+diffuseColor.rgb*vec3(.46,.28,.12)*rim;
+     vec3 skyBounce=diffuseColor.rgb*mix(vec3(.16,.14,.12),vec3(.13,.16,.22),dusk);
+     outgoingLight=(outgoingLight*.96+skyBounce)*footAO+diffuseColor.rgb*vec3(.46,.28,.12)*rim;
      vec2 local=(vec2(vMapUv.x,1.-vMapUv.y)*vec2(textureSize(map,0))-vec2(${x}.,${y}.))/vec2(${w}.,${h}.);
      if(local.x>=0. && local.x<.35+.84*(local.y-.425) && local.y>.425 && local.y<.605){
        float circuit=smoothstep(.085,.43,diffuseColor.g-diffuseColor.r);
@@ -326,6 +337,7 @@ export function people(k: Kit, sheet: HTMLImageElement) {
      // The compiler reserves pure white for single-texel catchlights.
      float spec=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
      outgoingLight+=vec3(.65*smoothstep(.935,.998,spec));
+     outgoingLight=max(outgoingLight,mix(vec3(.018,.015,.016),vec3(.014,.016,.024),dusk));
      #include <opaque_fragment>
      gl_FragColor.a=1.; // reserve the uninked tag for the painted silhouette
      `,
@@ -479,7 +491,7 @@ export function people(k: Kit, sheet: HTMLImageElement) {
       const marker = role === "maker" ? k.pivot(0, 0, 0) : null;
       if (marker)
         k.add(new T.OctahedronGeometry(0.064), k.glow, 0xffda79, 0, 0, 0, 1, 1.45, 0.85, 0, 0, 0, marker);
-      const npcPitch = role === "operator" ? Math.cos(incline - (14 * Math.PI) / 180) : 1;
+      let lastBreathStep = 0;
       k.motion.push((frame) => {
         const { state, reduced } = frame;
         const p = state.residents[i]!,
@@ -495,15 +507,21 @@ export function people(k: Kit, sheet: HTMLImageElement) {
           : role === "maker" || role === "scholar"
             ? supportHeight(x, z)
             : height(x, z);
-        // Integer-pixel-stepped ~2.5 Hz 16-bit breathing idle micro-motion for stationary NPCs.
+        // Pixel-pure 3.4s 1px upper-body-only breathing: legs/boots stay frozen (0 scale.y stretch!).
         const stationary = role !== "maker" && role !== "scholar";
         const breathStep =
-          stationary && !reduced && state.time > 0
-            ? Math.round(0.5 + 0.5 * Math.sin(state.time * 2.5 * Math.PI + i * 1.7))
+          stationary && role !== "operator" && !reduced && state.time > 0
+            ? Math.round(0.5 + 0.5 * Math.sin((state.time * 2 * Math.PI) / 3.4 + i * 2.09))
             : 0;
         root.position.set(x, deckY, z);
-        if (stationary) {
-          root.scale.y = (frames[id].height + (breathStep * 1.1) / CHAR_TEXELS_PER_METRE) / npcPitch;
+        if (stationary && role !== "operator" && breathStep !== lastBreathStep) {
+          lastBreathStep = breathStep;
+          const dy = breathStep / (frames[id].height * CHAR_TEXELS_PER_METRE);
+          for (let j = 0; j < pos.count; j++) {
+            const by = base.getY(j);
+            pos.setY(j, by >= 0.42 ? by + dy : by);
+          }
+          pos.needsUpdate = true;
         }
         if (footprint) {
           if (aboard) {
@@ -563,17 +581,22 @@ export function people(k: Kit, sheet: HTMLImageElement) {
   for (const x of [-0.836, 9.208])
     k.zone(x > 0 ? "brook" : "middle", () => {
       const { root, show } = card("raised");
-      k.motion.push(({ state }) => {
-        const phase = state.time * 2.73 + x;
-        const up = Math.sin(phase * 4) > 0;
+      k.motion.push(({ state, reduced }) => {
+        // Flap 3 crisp beats (0.85s) -> glide smoothly with wings open (1.55s); zero Z-rotation subpixel shimmer.
+        const cycleT = reduced ? 0 : (state.time + (x > 0 ? 1.15 : 0)) % 2.4;
+        const flapping = !reduced && cycleT < 0.85;
+        const up = flapping ? Math.sin((cycleT / 0.85) * Math.PI * 6) > 0 : true;
         show(up ? "raised" : "wings", x > 0);
         const offset = 0.286;
+        const bob = reduced
+          ? 0
+          : Math.round(Math.sin((state.time * 2 * Math.PI) / 2.4 + x) * 2) / CHAR_TEXELS_PER_METRE;
         root.position.set(
           x,
-          1.02 + 0.093 * Math.sin(phase) - offset * Math.cos(incline),
+          1.02 + bob - offset * Math.cos(incline),
           (x > 0 ? -0.696 : -1.346) + offset * Math.sin(incline),
         );
-        root.rotation.z = 0.052 * Math.cos(phase);
+        root.rotation.z = 0;
       });
     });
   const cursor = k.pivot(0, 0, 0);
