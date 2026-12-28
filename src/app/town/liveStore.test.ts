@@ -80,11 +80,16 @@ describe("TownLiveStore (窄订阅外部状态与 0.5m 步距缓存)", () => {
 
     store.setHz(0.02);
     expect(onHz).toHaveBeenCalledTimes(0);
+    expect(store.getClockState()).toBe("boot");
     store.setHz(59.94);
     expect(onHz).toHaveBeenCalledTimes(1);
     expect(store.getHzText()).toBe("59.9");
+    expect(store.getClockState()).toBe("active");
     store.setHz(59.91);
     expect(onHz).toHaveBeenCalledTimes(1);
+    store.setHz(0);
+    expect(store.getHzText()).toBe("0.0");
+    expect(store.getClockState()).toBe("idle");
   });
 
   it("computes nearestChapterAt, isNearChapterLanding, and caches 0.5m quantized walk distances", () => {
@@ -111,7 +116,13 @@ describe("TownLiveStore (窄订阅外部状态与 0.5m 步距缓存)", () => {
 
     // Ferry departure clears fastTravelChapter, and arrival telemetry (walking=false) reflects #18.
     store.setFastTravelChapter(null);
-    store.setTelemetry(makeTelemetry(east(ch18), south(ch18), { walking: false, act: 4 }), []);
+    store.setTelemetry(makeTelemetry(east(ch18), south(ch18), { walking: false, act: 5 }), []);
+    expect(store.getDiscrete().nearbyChapter).toBe(18);
+
+    // Non-walking cross-act teleport atomically clears stale fastTravelChapter override
+    store.setFastTravelChapter(1);
+    expect(store.getDiscrete().nearbyChapter).toBe(1);
+    store.setTelemetry(makeTelemetry(east(ch18), south(ch18), { walking: false, act: 5 }), []);
     expect(store.getDiscrete().nearbyChapter).toBe(18);
   });
 });

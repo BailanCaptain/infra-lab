@@ -57,11 +57,33 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     expect(tour.get().progression.unlockedChapter).toBe(1);
     expect(onUnlock).not.toHaveBeenCalled();
 
-    // Starting playback via toggle() completes #01 and unlocks #02
+    // Starting playback on an unlocked chapter (#01) via toggle() completes #01 and unlocks #02
     tour.toggle();
     expect(tour.get().progression.unlockedChapter).toBe(2);
     expect(tour.get().progression.completedChapters).toEqual([1]);
     expect(onUnlock).toHaveBeenCalledWith(1, 2);
+
+    // P1-2 regression: playAct on a locked centerpiece chapter + repeated toggle() must NOT cheese earlier chapters
+    const act1Cheese = new Tour();
+    act1Cheese.playAct(1, { play: true });
+    expect(act1Cheese.get().progression.completedChapters).toEqual([]);
+    expect(act1Cheese.get().progression.unlockedChapter).toBe(1);
+
+    const act6Tour = new Tour({
+      ...tour.get(),
+      progression: {
+        unlockedChapter: 23,
+        completedChapters: Array.from({ length: 22 }, (_, i) => i + 1),
+        freeRoam: false,
+      },
+    });
+    act6Tour.playAct(6, { play: true });
+    for (let i = 0; i < 6; i++) {
+      act6Tour.toggle();
+      act6Tour.toggle();
+    }
+    expect(act6Tour.get().progression.unlockedChapter).toBe(23);
+    expect(act6Tour.get().progression.completedChapters).toHaveLength(22);
 
     tour.markChapterCompleted(1);
     expect(onUnlock).toHaveBeenCalledTimes(1);
@@ -267,9 +289,34 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
       tour.unlockForDeepLink(18);
       expect(tour.get().progression.freeRoam).toBe(true);
       // Saved localStorage keeps the user's original freeRoam=false sequential progression
+      // AND clamps saved resume chapter to unlocked acts so reload never spawns behind locked barriers
       tour.playAct(5, { play: true, film: true });
       const saved = JSON.parse(store.get(progressKey) ?? "{}");
       expect(saved.progression?.freeRoam).toBe(false);
+      expect(saved.chapter).toBe(1);
+
+      // P3-4: restore() safely guards primitive/array JSON and clamps out-of-range locked chapters
+      store.set(progressKey, JSON.stringify("corrupted"));
+      expect(restore().chapter).toBe(1);
+      store.set(
+        progressKey,
+        JSON.stringify({
+          chapter: 37,
+          main: 4.5,
+          progression: { unlockedChapter: 2, completedChapters: [1], freeRoam: false },
+        }),
+      );
+      const clampedRestored = restore();
+      expect(clampedRestored.chapter).toBe(2);
+      expect(clampedRestored.main.time).toBe(0);
+
+      // P1-3: roam compare() accepts nearbyChapter override instead of using stale s.chapter
+      const roamCompare = new Tour();
+      roamCompare.setFreeRoam(true);
+      roamCompare.compare(undefined, 20);
+      expect(roamCompare.get().trial?.origin.act).toBe(5);
+      expect(roamCompare.get().trial?.test).toBe("long");
+      roamCompare.compare();
 
       // Navigating from ?film=1 into lesson mode clears film=false so Escape cleanly exits lesson
       tour.openLesson("network");

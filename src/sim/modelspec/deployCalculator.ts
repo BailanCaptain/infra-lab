@@ -4,6 +4,12 @@
  */
 
 export {
+  WAVE4_DEMO_PRESET_DEFAULTS,
+  type Wave4DemoPrecision,
+  type Wave4DemoPresetDefaults,
+  type Wave4DemoPresetId,
+} from "./demoPresets";
+export {
   clearEvaluateDeployPlanFastCache,
   type DeployFit,
   evaluateDeployFit,

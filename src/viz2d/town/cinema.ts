@@ -1,9 +1,4 @@
 import { type Study, shotSeconds } from "../../sim/town/demonstration";
-import { registerSkyCinema1To4 } from "./films/sky-cinema-1to4.js";
-import { registerSkyCinema5To8 } from "./films/sky-cinema-5to8.js";
-import { benchmarkScenes } from "./films/workshop-benchmark.js";
-import { drawComparison } from "./films/workshop-comparison.js";
-import { hardwareScenes, networkScenes, requestScenes } from "./films/workshop-devices.js";
 import { Drawing, type FilmTheme, type FrameBox } from "./films/workshop-drawing.js";
 
 interface FilmPhaseMeta {
@@ -25,6 +20,17 @@ interface Film {
   ): void;
 }
 
+type LessonKey = "request" | "hardware" | "network" | "benchmark";
+type LessonSceneFn = (d: Drawing, p: number, data: unknown) => void;
+type ComparisonDrawFn = (
+  ctx: CanvasRenderingContext2D,
+  box: FrameBox,
+  theme: FilmTheme,
+  palette: undefined,
+  act: number,
+  phase: number,
+) => void;
+
 export type UnifiedCinemaStudy = Study & {
   /** Optional unified single-Act normalized timeline progress `u ∈ [0, 1]`. */
   readonly actProgress?: number;
@@ -37,27 +43,100 @@ export interface ResolvedCinemaShot {
   readonly phaseCount: number;
 }
 
-function loadFilms() {
-  const registry: Record<string, Record<number, Film>> = {};
-  registerSkyCinema1To4(registry);
-  registerSkyCinema5To8(registry);
-  return { ...registry.SkyCinema1To4, ...registry.SkyCinema5To8 };
+const ACT_PHASE_COUNTS: readonly number[] = [3, 3, 3, 4, 4, 4, 6, 4];
+
+const loadedFilms: Record<number, Film> = {};
+let loading1To4: Promise<void> | null = null;
+let loading5To8: Promise<void> | null = null;
+let comparisonDraw: ComparisonDrawFn | null = null;
+let loadingComparison: Promise<void> | null = null;
+const loadedLessons: Partial<Record<LessonKey, readonly LessonSceneFn[]>> = {};
+let loadingDevices: Promise<void> | null = null;
+let loadingBenchmark: Promise<void> | null = null;
+
+function ensureActFilm(act: number): Promise<void> | null {
+  if (loadedFilms[act]) return null;
+  if (act <= 4) {
+    if (!loading1To4) {
+      loading1To4 = import("./films/sky-cinema-1to4.js")
+        .then(({ registerSkyCinema1To4 }) => {
+          const registry: Record<string, Record<number, Film>> = {};
+          registerSkyCinema1To4(registry);
+          Object.assign(loadedFilms, registry.SkyCinema1To4);
+        })
+        .catch((err) => {
+          loading1To4 = null;
+          throw err;
+        });
+    }
+    return loading1To4;
+  }
+  if (!loading5To8) {
+    loading5To8 = import("./films/sky-cinema-5to8.js")
+      .then(({ registerSkyCinema5To8 }) => {
+        const registry: Record<string, Record<number, Film>> = {};
+        registerSkyCinema5To8(registry);
+        Object.assign(loadedFilms, registry.SkyCinema5To8);
+      })
+      .catch((err) => {
+        loading5To8 = null;
+        throw err;
+      });
+  }
+  return loading5To8;
 }
 
-const films = loadFilms();
-const lessons = {
-  request: requestScenes,
-  hardware: hardwareScenes,
-  network: networkScenes,
-  benchmark: benchmarkScenes,
-};
+function ensureComparison(): Promise<void> | null {
+  if (comparisonDraw) return null;
+  if (!loadingComparison) {
+    loadingComparison = import("./films/workshop-comparison.js")
+      .then(({ drawComparison }) => {
+        comparisonDraw = drawComparison as ComparisonDrawFn;
+      })
+      .catch((err) => {
+        loadingComparison = null;
+        throw err;
+      });
+  }
+  return loadingComparison;
+}
+
+function ensureLesson(key: LessonKey): Promise<void> | null {
+  if (loadedLessons[key]) return null;
+  if (key === "benchmark") {
+    if (!loadingBenchmark) {
+      loadingBenchmark = import("./films/workshop-benchmark.js")
+        .then(({ benchmarkScenes }) => {
+          loadedLessons.benchmark = benchmarkScenes as readonly LessonSceneFn[];
+        })
+        .catch((err) => {
+          loadingBenchmark = null;
+          throw err;
+        });
+    }
+    return loadingBenchmark;
+  }
+  if (!loadingDevices) {
+    loadingDevices = import("./films/workshop-devices.js")
+      .then(({ hardwareScenes, networkScenes, requestScenes }) => {
+        loadedLessons.request = requestScenes as readonly LessonSceneFn[];
+        loadedLessons.hardware = hardwareScenes as readonly LessonSceneFn[];
+        loadedLessons.network = networkScenes as readonly LessonSceneFn[];
+      })
+      .catch((err) => {
+        loadingDevices = null;
+        throw err;
+      });
+  }
+  return loadingDevices;
+}
 
 export function actCinemaPhaseCount(act: number): number {
-  return films[act]?.phases.length ?? 1;
+  return loadedFilms[act]?.phases.length ?? ACT_PHASE_COUNTS[act - 1] ?? 1;
 }
 
 export function actCinemaPhases(act: number): readonly FilmPhaseMeta[] {
-  return films[act]?.phases ?? [];
+  return loadedFilms[act]?.phases ?? [];
 }
 
 /**
@@ -124,7 +203,8 @@ function prepareLabels(ctx: CanvasRenderingContext2D, frame: FrameBox, theme: Fi
       return true;
     },
     advance({ act, phase, progress }: Study) {
-      const film = films[act]!;
+      const film = loadedFilms[act];
+      if (!film) return;
       if (current !== film || step !== phase) {
         current = film;
         step = phase;
@@ -150,10 +230,15 @@ function prepareLabels(ctx: CanvasRenderingContext2D, frame: FrameBox, theme: Fi
 
 // Rerender the original vectors at the output resolution. The playhead is the
 // town's deterministic study, never the ambient water / particle clock.
+export interface MountFilmHooks {
+  readonly onState?: (state: "loading" | "ready" | "error") => void;
+}
+
 export function mountFilm(
   canvas: HTMLCanvasElement,
   theme: FilmTheme,
   select: () => UnifiedCinemaStudy | undefined,
+  hooks?: MountFilmHooks,
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("无法创建绘图画布");
@@ -161,6 +246,7 @@ export function mountFilm(
   const frame = { x: 0, y: 0, w: 0, h: 0 };
   const labels = prepareLabels(ctx, frame, theme);
   let last: Study | undefined;
+  let disposed = false;
   // Numeric chips in the original films also contain Chinese. Use the
   // site's explicit CJK fallbacks instead of paying for a system-wide
   // glyph search on the first cut. Measure and paint with the same face.
@@ -170,12 +256,11 @@ export function mountFilm(
     const size = font.indexOf("px ");
     return size < 0 ? font : font.slice(0, size + 3) + mono;
   }
-  // The dimmed experts in the old film shrink with the aperture. Enforce
-  // the type floor after the local transform on BOTH measureText and fillText
-  // so pill boxes never underestimate the >= 12px rendered glyph width.
+  // Enforce the >= 12 CSS px legibility floor after the local transform on BOTH
+  // measureText and fillText so pill boxes never underestimate glyph width.
   let pixelsPerCss = 1;
   function normalizeLabel(value: string): string {
-    return String(value).replace(/(^|[=\s[(,])-(?=\d)/g, "$1−");
+    return String(value).replace(/(^|[=\s(,])-(?=\d)/g, "$1\u2212");
   }
   function effectiveFont(font: string, label: string): string {
     const size = /([\d.]+)px/.exec(font);
@@ -204,8 +289,34 @@ export function mountFilm(
     if (!labels.record(label)) text.call(ctx, label, x, y, maxWidth);
     if (face !== font) ctx.font = font;
   };
+  let pendingPromise: Promise<void> | null = null;
+  let reportedState: "loading" | "ready" | "error" | null = null;
+  const emitState = (next: "loading" | "ready" | "error") => {
+    if (disposed || reportedState === next) return;
+    reportedState = next;
+    hooks?.onState?.(next);
+  };
+  const redrawLater = (pending: Promise<void>) => {
+    if (pendingPromise === pending) return;
+    pendingPromise = pending;
+    emitState("loading");
+    void pending.then(
+      () => {
+        if (disposed) return;
+        if (pendingPromise === pending) pendingPromise = null;
+        last = undefined;
+        draw(select());
+      },
+      (error) => {
+        if (disposed) return;
+        if (pendingPromise === pending) pendingPromise = null;
+        console.error(error);
+        emitState("error");
+      },
+    );
+  };
   function draw(study?: UnifiedCinemaStudy) {
-    if (!study || !frame.w || !ctx) return;
+    if (disposed || !study || !frame.w || !ctx) return;
     const { act, lesson, branch } = study;
     const resolved = !branch && !lesson ? resolveStudyShot(study) : null;
     const phase = resolved ? resolved.phase : study.phase;
@@ -220,16 +331,37 @@ export function mountFilm(
       (branch || last.progress === progress)
     )
       return;
-    ctx.clearRect(0, 0, frame.w, frame.h);
     if (branch) {
-      drawComparison(ctx, frame, theme, undefined, act, phase);
+      const pending = ensureComparison();
+      if (pending) {
+        redrawLater(pending);
+        return;
+      }
+      ctx.clearRect(0, 0, frame.w, frame.h);
+      comparisonDraw!(ctx, frame, theme, undefined, act, phase);
+      emitState("ready");
     } else if (lesson) {
-      drawing.render(ctx, frame, theme, undefined, lessons[lesson.key][phase]!, progress, lesson.sample);
+      const key = lesson.key as LessonKey;
+      const pending = ensureLesson(key);
+      if (pending) {
+        redrawLater(pending);
+        return;
+      }
+      ctx.clearRect(0, 0, frame.w, frame.h);
+      drawing.render(ctx, frame, theme, undefined, loadedLessons[key]![phase]!, progress, lesson.sample);
+      emitState("ready");
     } else {
-      films[act]!.render(ctx, frame, phase, progress, resolved!.seconds, theme);
+      const pending = ensureActFilm(act);
+      if (pending) {
+        redrawLater(pending);
+        return;
+      }
+      ctx.clearRect(0, 0, frame.w, frame.h);
+      loadedFilms[act]!.render(ctx, frame, phase, progress, resolved!.seconds, theme);
       if (last?.act === act && last.phase === phase && progress > last.progress && progress >= 0.03) {
         labels.advance(normalizedStudy);
       }
+      emitState("ready");
     }
     last = normalizedStudy;
   }
@@ -251,6 +383,7 @@ export function mountFilm(
   return {
     draw,
     dispose() {
+      disposed = true;
       observer.disconnect();
       ctx.fillText = text;
       ctx.measureText = measure;

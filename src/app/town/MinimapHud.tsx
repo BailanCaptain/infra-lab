@@ -47,14 +47,15 @@ function computeRadarLayout(x: number, z: number, waypoint: WaypointTarget | nul
   const halfSpan = 0.5 / MINIMAP_ZOOM;
   const centerU = clamp(heroUv.u, halfSpan, 1 - halfSpan);
   const centerV = clamp(heroUv.v, halfSpan, 1 - halfSpan);
-  const imgLeftPct = (0.5 - centerU * MINIMAP_ZOOM) * 100;
-  const imgTopPct = (0.5 - centerV * MINIMAP_ZOOM) * 100;
+  // translate3d(%) is relative to the art layer's own MINIMAP_ZOOM× dimensions.
+  const imgTxPct = (halfSpan - centerU) * 100;
+  const imgTyPct = (halfSpan - centerV) * 100;
   const heroPctX = clamp((0.5 + (heroUv.u - centerU) * MINIMAP_ZOOM) * 100, 6, 94);
   const heroPctY = clamp((0.5 + (heroUv.v - centerV) * MINIMAP_ZOOM) * 100, 8, 92);
   const wpUv = waypoint ? worldToMapUv(east(waypoint.point), south(waypoint.point)) : null;
   const wpPctX = wpUv ? clamp((0.5 + (wpUv.u - centerU) * MINIMAP_ZOOM) * 100, 6, 94) : null;
   const wpPctY = wpUv ? clamp((0.5 + (wpUv.v - centerV) * MINIMAP_ZOOM) * 100, 8, 92) : null;
-  return { centerU, centerV, imgLeftPct, imgTopPct, heroPctX, heroPctY, wpPctX, wpPctY };
+  return { centerU, centerV, imgTxPct, imgTyPct, heroPctX, heroPctY, wpPctX, wpPctY };
 }
 
 export function MinimapHud({
@@ -69,11 +70,14 @@ export function MinimapHud({
   onSetWaypoint,
   onWalkTo,
 }: MinimapHudProps) {
+  const radarRef = useRef<HTMLButtonElement>(null);
+  const radarSizeRef = useRef({ w: 216, h: 122 });
   const stageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLSpanElement>(null);
   const wpRef = useRef<HTMLSpanElement>(null);
   const lineRef = useRef<SVGLineElement>(null);
   const camBoxRef = useRef<SVGRectElement>(null);
+  const lastTransformKeyRef = useRef("");
 
   const liveAct = useSyncExternalStore(
     liveStore ? liveStore.subscribeDiscrete : NOOP_SUBSCRIBE,
@@ -95,21 +99,29 @@ export function MinimapHud({
   const initialLayout = computeRadarLayout(pos.x, pos.z, waypoint);
 
   useLayoutEffect(() => {
+    lastTransformKeyRef.current = "";
     const syncDom = () => {
       const p = overridePosition ?? liveStore?.getTelemetry() ?? telemetry;
       if (!p) return;
       const layout = computeRadarLayout(p.x, p.z, waypoint);
+      const { w, h } = radarSizeRef.current;
+      const heroX = (layout.heroPctX / 100) * w;
+      const heroY = (layout.heroPctY / 100) * h;
+      const wpX = layout.wpPctX !== null ? (layout.wpPctX / 100) * w : null;
+      const wpY = layout.wpPctY !== null ? (layout.wpPctY / 100) * h : null;
+      const v = liveStore ? liveStore.getView() : view;
+      const key = `${layout.imgTxPct.toFixed(2)},${layout.imgTyPct.toFixed(2)}|${heroX.toFixed(1)},${heroY.toFixed(1)}|${wpX?.toFixed(1) ?? ""},${wpY?.toFixed(1) ?? ""}|${v ? `${Math.round(v.x)},${Math.round(v.y)},${v.z.toFixed(3)}` : ""}`;
+      if (key === lastTransformKeyRef.current) return;
+      lastTransformKeyRef.current = key;
+
       if (stageRef.current) {
-        stageRef.current.style.left = `${layout.imgLeftPct.toFixed(2)}%`;
-        stageRef.current.style.top = `${layout.imgTopPct.toFixed(2)}%`;
+        stageRef.current.style.transform = `translate3d(${layout.imgTxPct.toFixed(3)}%, ${layout.imgTyPct.toFixed(3)}%, 0)`;
       }
       if (heroRef.current) {
-        heroRef.current.style.left = `${layout.heroPctX.toFixed(2)}%`;
-        heroRef.current.style.top = `${layout.heroPctY.toFixed(2)}%`;
+        heroRef.current.style.transform = `translate3d(${heroX.toFixed(1)}px, ${heroY.toFixed(1)}px, 0) translate(-50%, -50%)`;
       }
-      if (wpRef.current && layout.wpPctX !== null && layout.wpPctY !== null) {
-        wpRef.current.style.left = `${layout.wpPctX.toFixed(2)}%`;
-        wpRef.current.style.top = `${layout.wpPctY.toFixed(2)}%`;
+      if (wpRef.current && wpX !== null && wpY !== null) {
+        wpRef.current.style.transform = `translate3d(${wpX.toFixed(1)}px, ${wpY.toFixed(1)}px, 0) translate(-50%, -50%)`;
       }
       if (lineRef.current && layout.wpPctX !== null && layout.wpPctY !== null) {
         lineRef.current.setAttribute("x1", layout.heroPctX.toFixed(2));
@@ -118,7 +130,6 @@ export function MinimapHud({
         lineRef.current.setAttribute("y2", layout.wpPctY.toFixed(2));
       }
       if (camBoxRef.current) {
-        const v = liveStore ? liveStore.getView() : view;
         if (v && v.z > 0) {
           // Both Camera.view and world-map-v2.webp live in the exact same 53° orthographic plane
           const projX = east({ x: v.x + v.w / (2 * v.z), y: v.y + v.h / (2 * v.z) });
@@ -142,11 +153,28 @@ export function MinimapHud({
         }
       }
     };
+    const radarEl = radarRef.current;
+    const ro =
+      radarEl && typeof ResizeObserver === "function"
+        ? new ResizeObserver((entries) => {
+            const box = entries[0]?.contentRect;
+            if (!box || box.width <= 0 || box.height <= 0) return;
+            radarSizeRef.current = { w: box.width, h: box.height };
+            lastTransformKeyRef.current = "";
+            syncDom();
+          })
+        : null;
+    if (radarEl && ro) ro.observe(radarEl);
     syncDom();
-    if (!liveStore) return;
+    if (!liveStore) {
+      return () => {
+        ro?.disconnect();
+      };
+    }
     const offT = liveStore.subscribeTelemetry(syncDom);
     const offV = liveStore.subscribeView(syncDom);
     return () => {
+      ro?.disconnect();
       offT();
       offV();
     };
@@ -191,6 +219,7 @@ export function MinimapHud({
       onFocus={onPrefetchWorldMap}
     >
       <button
+        ref={radarRef}
         type="button"
         className="town-minimap-radar"
         aria-label="展开手绘园区大地图（快捷键 M，右键打点设路标）"
@@ -213,11 +242,17 @@ export function MinimapHud({
           style={{
             width: `${MINIMAP_ZOOM * 100}%`,
             height: `${MINIMAP_ZOOM * 100}%`,
-            left: `${initialLayout.imgLeftPct.toFixed(2)}%`,
-            top: `${initialLayout.imgTopPct.toFixed(2)}%`,
+            transform: `translate3d(${initialLayout.imgTxPct.toFixed(3)}%, ${initialLayout.imgTyPct.toFixed(3)}%, 0)`,
           }}
         >
-          <img className="town-minimap-photo" src={worldMapAssetUrl()} alt="" draggable={false} />
+          <img
+            className="town-minimap-photo"
+            src={worldMapAssetUrl()}
+            alt=""
+            draggable={false}
+            decoding="async"
+            fetchPriority="low"
+          />
           <svg
             className="town-minimap-spine"
             viewBox={`0 0 ${WORLD_MAP_WIDTH} ${WORLD_MAP_HEIGHT}`}
@@ -277,25 +312,9 @@ export function MinimapHud({
           </svg>
         )}
         {initialLayout.wpPctX !== null && initialLayout.wpPctY !== null && (
-          <span
-            ref={wpRef}
-            className="town-minimap-waypoint"
-            aria-hidden="true"
-            style={{
-              left: `${initialLayout.wpPctX.toFixed(2)}%`,
-              top: `${initialLayout.wpPctY.toFixed(2)}%`,
-            }}
-          />
+          <span ref={wpRef} className="town-minimap-waypoint" aria-hidden="true" />
         )}
-        <span
-          ref={heroRef}
-          className="town-minimap-hero"
-          aria-hidden="true"
-          style={{
-            left: `${initialLayout.heroPctX.toFixed(2)}%`,
-            top: `${initialLayout.heroPctY.toFixed(2)}%`,
-          }}
-        />
+        <span ref={heroRef} className="town-minimap-hero" aria-hidden="true" />
         <span className="town-minimap-compass" aria-hidden="true">
           N
         </span>

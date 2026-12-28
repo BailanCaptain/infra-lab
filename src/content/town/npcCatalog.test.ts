@@ -13,6 +13,7 @@ import { chapters } from "./course";
 import { ALL_GUILD_SLOTS } from "./guildPavilions";
 import {
   DEFAULT_ENCLAVE_CENTERS,
+  NPC_ANCHORS,
   NPC_STATIONS,
   resolveNpcStandCoord,
   resolveNpcWorldCoord,
@@ -121,6 +122,30 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     expect(stationById("npc-a7-ferryman")?.takeaway).toContain("通知 P 端回收");
     expect(stationById("npc-a8-harbormaster")?.takeaway).toContain("F − u × T");
     expect(JSON.stringify(NPC_STATIONS)).not.toContain("满园通关");
+
+    // Stage-1 factual guardrails & npcAnchors <-> npcDialogue 1:1 parity
+    expect(JSON.stringify(stationById("npc-a3-sampler")?.mechanic)).toContain("94.3%");
+    expect(JSON.stringify(stationById("npc-a3-sampler")?.mechanic)).not.toContain("99.4%");
+    expect(stationById("npc-a8-buoy")?.greeting).toContain("2050ms");
+    expect(JSON.stringify(stationById("npc-a8-buoy")?.mechanic)).toContain("2050ms");
+    expect(stationById("npc-a6-aicore")?.takeaway).toContain("292.44μs");
+    expect(stationById("npc-a4-streamer")?.greeting).toContain("\uFFFD");
+    expect(stationById("npc-a4-streamer")?.greeting).toContain("猫");
+    expect(JSON.stringify(stationById("npc-a8-quartermaster")?.mechanic)).toContain("全园藏书亭");
+    expect(NPC_ANCHORS).toHaveLength(NPC_STATIONS.length);
+    for (let i = 0; i < NPC_STATIONS.length; i++) {
+      const a = NPC_ANCHORS[i]!;
+      const st = NPC_STATIONS[i]!;
+      expect(a.id).toBe(st.id);
+      expect(a.act).toBe(st.act);
+      expect(a.primaryChapter).toBe(st.primaryChapter);
+      expect(a.spineChapters).toEqual(st.spineChapters);
+      expect(a.offsetFromEnclave).toEqual(st.offsetFromEnclave);
+      expect(a.standOffset).toEqual(st.standOffset);
+      expect(a.sprite).toBe(st.sprite);
+      expect(a.variant).toBe(st.variant);
+      expect(Boolean(a.existingBody)).toBe(Boolean(st.existingBody));
+    }
 
     // ?game=1..4 clean URL alias targets
     expect([1, 2, 3, 4].map((g) => stationForGameAlias(g)?.primaryChapter)).toEqual([19, 20, 21, 35]);

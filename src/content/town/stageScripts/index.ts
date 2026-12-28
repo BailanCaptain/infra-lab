@@ -1,9 +1,9 @@
 import { shotSeconds, type Trial } from "../../../sim/town/demonstration";
 import type { Inputs } from "../../../sim/town/samples";
 import { allFlagshipStageScripts, resolveActFlagshipScript } from "../actFlagships";
-import { actAt } from "../course";
+import { chapterAt } from "../course";
 import { experiment, type Lesson, lessonSites } from "../lessons";
-import { act5WestBankScripts } from "./act5WestBank";
+import { ACT5_BRANCH_SCRIPTS } from "./act5WestBank";
 import type { ArtisanId, StepStageScript } from "./types";
 
 export {
@@ -11,7 +11,7 @@ export {
   allFlagshipStageScripts,
   resolveActFlagshipScript,
 } from "../actFlagships";
-export { act5WestBankScripts } from "./act5WestBank";
+export { ACT5_BRANCH_SCRIPTS } from "./act5WestBank";
 export * from "./types";
 
 const ACT_ARTISANS: Record<number, ArtisanId> = {
@@ -31,8 +31,9 @@ const ACT_ARTISANS: Record<number, ArtisanId> = {
  * of internal SkyCinema sub-phase index.
  */
 export function resolveStageScript(act: number, _phase = 0, branchTest?: Trial): StepStageScript {
-  if (act === 5 && branchTest === "prefix") return act5WestBankScripts[1];
-  if (act === 5 && branchTest === "long") return act5WestBankScripts[3];
+  if (act === 5 && (branchTest === "prefix" || branchTest === "long")) {
+    return ACT5_BRANCH_SCRIPTS[branchTest];
+  }
   return resolveActFlagshipScript(act);
 }
 
@@ -41,7 +42,7 @@ export function resolveLessonStageScript(lessonKey: Lesson, inputs: Inputs, phas
   const safePhase = Math.max(0, Math.min(exp.phases.length - 1, phase));
   const current = exp.phases[safePhase]!;
   const chapter = lessonSites[lessonKey];
-  const actNum = actAt(1) ? (chapter <= 16 ? 4 : chapter <= 29 ? 6 : chapter <= 35 ? 7 : 8) : 4;
+  const actNum = chapterAt(chapter).act;
   const artisan = ACT_ARTISANS[actNum] ?? "timekeeper";
   const [kpiLabel, kpiVal, kpiUnit] = exp.metric;
 

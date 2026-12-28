@@ -8,8 +8,8 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
+import { actAt } from "../src/content/town/course";
 import { NPC_STATIONS } from "../src/content/town/npcCatalog";
-import { courts } from "../src/content/town/westBank";
 import { clearSegment, slide } from "../src/sim/town/navigation";
 import { plots } from "../src/sim/town/park";
 import { GUILD_PAVILIONS } from "../src/sim/town/pavilions";
@@ -1001,7 +1001,8 @@ test("六院定位命中对应章节，离屏分区冻结，两个行走角色�
     [5, 5, 5, 5],
     [5, 5, 5, 5],
   ]);
-  for (const { id } of courts) {
+  for (const { num } of actAt(5).stops) {
+    const id = num as 17 | 18 | 19 | 20 | 21 | 22;
     await page.evaluate((target) => window.townStage.select("focus", target), viewpoints[id]!);
     await page.waitForFunction((target) => {
       const { view: v } = window.townProbe.frame;
@@ -1232,7 +1233,7 @@ test.describe("原生 2560×1440 实机", () => {
   });
 });
 
-test("2K 驻足逐座核验 8 座行会亭与 25 座故事地标纯 3D 实景，无旧 2D 纸片锚点与退役图集请求", async ({
+test("2K 驻足逐座核验 8 座行会亭与 22 座故事地标纯 3D 实景，无旧 2D 纸片锚点与退役图集请求", async ({
   page,
 }) => {
   const retiredAssets: string[] = [];

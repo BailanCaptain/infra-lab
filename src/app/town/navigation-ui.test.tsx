@@ -228,7 +228,7 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     expect(walkHtml).toContain("播放本幕动画");
     expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G1);
     expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G6);
-    expect(BOOKHOUSE_BADGE_TITLES.G6).toBe("西湾铜轮齿轮档案馆");
+    expect(BOOKHOUSE_BADGE_TITLES.G6).toBe("西湾铜坊藏书亭");
 
     // Proximity (<= 3.0m) expands ONLY the single nearest NPC interaction prompt
     const carver = stationById("npc-a1-carver")!;
@@ -244,6 +244,34 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     expect(nearNpcHtml).toContain('data-testid="world-npc-prompt"');
     expect(nearNpcHtml).toContain("#02 · 墨叔");
     expect(nearNpcHtml).toContain("E 互动");
+
+    // Hovering an NPC beyond 2.8m labels it "点击互动" instead of misleading "E 互动"
+    const farHoverHtml = renderToStaticMarkup(
+      createElement(StageOverlay, {
+        tour,
+        s: tour.get(),
+        expanded: false,
+        hoveredNpcId: carver.id,
+        heroPosition: { x: carverCoord.x + 8.0, z: carverCoord.z + 8.0 },
+      }),
+    );
+    expect(farHoverHtml).toContain('data-testid="world-npc-prompt"');
+    expect(farHoverHtml).toContain("点击互动");
+    expect(farHoverHtml).not.toContain("E 互动");
+
+    // DuelTransportBar exposes [2D 对照图解] button for non-paging/prefix trials (P1-3)
+    const duelTour = new Tour();
+    duelTour.setFreeRoam(true);
+    duelTour.compare("long", 20);
+    const duelHtml = renderToStaticMarkup(
+      createElement(StageOverlay, {
+        tour: duelTour,
+        s: duelTour.get(),
+        expanded: false,
+      }),
+    );
+    expect(duelHtml).toContain('data-testid="duel-toggle-2d-btn"');
+    expect(duelHtml).toContain("2D 对照图解");
 
     // Opening an in-place RPG dialogue card suppresses background centerpiece/bookhouse plaques
     tour.openNpc("npc-a1-courier");

@@ -30,7 +30,7 @@ import { shotSeconds } from "../../sim/town/demonstration";
 import type { ActId } from "../../sim/town/districts";
 import { isActUnlocked } from "../../sim/town/progression";
 import { formatMathMinus } from "../../sim/town/rpgStation";
-import { clockOf, duration, type Guided, hasFilm, isPlaying } from "./tour";
+import { canToggleFilm, clockOf, duration, type Guided, hasFilm, isPlaying } from "./tour";
 
 const BEAT_NUMS = ["①", "②", "③"] as const;
 
@@ -285,10 +285,13 @@ function FilmProjector({
     void import("../../viz2d/town/cinema")
       .then(({ mountFilm }) => {
         if (closed) return;
-        const film = mountFilm(canvas, night ? "basalt" : "porcelain", tour.filmStudy);
+        const film = mountFilm(canvas, night ? "basalt" : "porcelain", tour.filmStudy, {
+          onState: (next) => {
+            if (!closed) setReady(next);
+          },
+        });
         tour.onFilm = film.draw;
         dispose = film.dispose;
-        setReady("ready");
         tour.stage?.invalidate();
       })
       .catch((error) => {
@@ -367,12 +370,12 @@ function FilmProjector({
               ))}
             </fieldset>
           )}
-          {!course && !s.trial && (
+          {!course && canToggleFilm(s) && (
             <button
               type="button"
               className="town-film-pill"
               data-testid="collapse-2d-film-btn"
-              title="收起 2D 画卷，继续观看 3D 主装置动画"
+              title="收起 2D 画卷，继续观看 3D 实景舞台"
               onClick={tour.toggleFilm}
             >
               <FilmIcon size={13} />

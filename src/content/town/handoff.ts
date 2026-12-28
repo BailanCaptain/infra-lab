@@ -1,4 +1,4 @@
-import { WAVE4_DEMO_PRESETS } from "../../sim/modelspec/deployCalculator";
+import { WAVE4_DEMO_PRESET_DEFAULTS } from "../../sim/modelspec/demoPresets";
 import { retry, startup } from "../../sim/town/examples";
 import type { Inputs } from "../../sim/town/samples";
 import { resolveToolDeepLink } from "../wiki/toolDeeplinks";
@@ -14,7 +14,7 @@ function example(id: string) {
         : id === "mla"
           ? "deepseek-v3-mla"
           : null;
-  return WAVE4_DEMO_PRESETS.find((p) => p.id === preset);
+  return WAVE4_DEMO_PRESET_DEFAULTS.find((p) => p.id === preset);
 }
 
 // Never forward arbitrary search params or a command. Only fields accepted by
@@ -23,12 +23,14 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
   const { canonicalId } = resolveToolDeepLink(site.id);
   const n = site.chapter;
   const demo = lesson ? undefined : example(canonicalId);
+  const multimodal =
+    !lesson && (canonicalId === "multimodal-inference" || canonicalId === "multimodal-encoder-cache");
   const pd =
     n === 35 || canonicalId === "glm-5-3-flash-pd-and-offload" || canonicalId === "deepseek-serving-case";
   const moe = n === 34 || n === 10;
   const cfg = new URLSearchParams({
     fromPage: canonicalId,
-    preset: moe ? "qwen3-30b-a3b" : "qwen3-8b",
+    preset: multimodal ? "qwen3-vl-8b-instruct" : moe ? "qwen3-30b-a3b" : "qwen3-8b",
     card: "a2-64g",
     precision: moe ? "w8a8_dynamic" : "bf16",
     bs: "128",
@@ -46,6 +48,9 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
     set("load.output", output);
     set("load.concurrency", concurrency);
   }
+  if (multimodal) {
+    set("vit", 1);
+  }
   if (demo) {
     cfg.set("preset", demo.id);
     cfg.set("precision", demo.recommendedPrecision);
@@ -58,7 +63,12 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
   }
   if (pd) {
     cfg.set("topology", "pd");
-    cfg.set("connector", "MooncakeLayerwiseConnector");
+    // MooncakeConnectorV1 for the connector reference page; pd-disaggregation (#35) & GLM PD keep
+    // MooncakeLayerwiseConnector to preserve the V25 workbench URL contract (urlCodecV25.test.ts).
+    cfg.set(
+      "connector",
+      canonicalId === "mooncake-connector" ? "MooncakeConnectorV1" : "MooncakeLayerwiseConnector",
+    );
     set("pCount", 1);
     set("dCount", 1);
   }

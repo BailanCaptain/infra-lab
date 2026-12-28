@@ -138,6 +138,7 @@ export function WorldMapModal({
   void liveCellKey;
   const searchRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AtlasFilter>("all");
   const [zoomed, setZoomed] = useState(false);
@@ -155,6 +156,8 @@ export function WorldMapModal({
     let focusTimer: number | undefined;
     if (initialFocusSearch) {
       focusTimer = window.setTimeout(() => searchRef.current?.focus(), 20);
+    } else {
+      focusTimer = window.setTimeout(() => dialogRef.current?.focus(), 20);
     }
     return () => {
       if (focusTimer !== undefined) window.clearTimeout(focusTimer);
@@ -255,14 +258,11 @@ export function WorldMapModal({
       aria-modal="true"
       aria-label="溪谷科技园八大聚落手绘全景地图"
       data-testid="world-map-modal"
-      onClick={(e) => {
+      onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
     >
-      <div className="town-worldmap-dialog">
+      <div ref={dialogRef} tabIndex={-1} className="town-worldmap-dialog">
         <header className="town-worldmap-header">
           <div className="town-worldmap-title">
             <h2>溪谷科技园 · 全园八幕 1:1 实景总览</h2>
