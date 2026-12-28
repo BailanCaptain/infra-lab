@@ -118,7 +118,13 @@ export function crystalMaker(k: Kit) {
         k.add(k.ring, sharedRingMat, 0xfff1a8, 0, 0.055, 0, 0.78, 0.78, 0.75, -Math.PI / 2, 0, 0, dualHalo);
         k.motion.push(({ state, study, reduced, propPatch, ambientTime }) => {
           const refs = study?.act === 5 ? pageRefsFromPool(study, blockId, getPool(study)) : 1;
-          const patchLit = !study && Boolean(propPatch?.crystalsLit?.includes(blockId));
+          const patchLit =
+            !study &&
+            Boolean(
+              propPatch &&
+                (propPatch.act === undefined || propPatch.act === 5) &&
+                propPatch.crystalsLit?.includes(blockId),
+            );
           if (refs >= 2 || patchLit) {
             const animT = ambientTime ?? state.time;
             const pulse = reduced ? 1 : 1 + 0.055 * Math.sin(animT * 4.2 + socketIdx);

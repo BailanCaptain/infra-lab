@@ -35,6 +35,7 @@ import {
   evaluateRpgSession,
   type RpgEvalResult,
   type RpgInput,
+  type RpgPropPatch,
   type RpgSessionState,
   stepRpgStation,
 } from "../../sim/town/rpgStation";
@@ -232,6 +233,14 @@ export class Tour implements TownGuide {
     if (res.npcPose === "alarm") return "alarm";
     return "active";
   };
+  activePropPatch = (): RpgPropPatch | undefined => {
+    const s = this.state;
+    if (!s.activeNpcId || !s.rpg || s.rpg.interactionCount === 0) return undefined;
+    const station = getLoadedNpcStation(s.activeNpcId);
+    if (!station) return undefined;
+    const patch = evaluateRpgSession(station.mechanic, s.rpg).propPatch;
+    return { act: station.act, ...patch };
+  };
   onTelemetry: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
   onDistrictBanner: ((signal: DistrictBannerSignal) => void) | undefined;
   onFerryPose: ((pose: FerryRidePose | null) => void) | undefined;
@@ -243,6 +252,7 @@ export class Tour implements TownGuide {
     resolveLessonStageScript: (lessonKey: Lesson, inputs: Inputs, phase: number) => StepStageScript;
   } | null = null;
   private loadingStageScripts = false;
+  private awaitingStageScripts = false;
   private loadingNpcDialogue = false;
   private ensureStageScripts() {
     if (this.stageScriptsApi || this.loadingStageScripts) return;
@@ -251,10 +261,12 @@ export class Tour implements TownGuide {
       (mod) => {
         this.stageScriptsApi = mod;
         this.loadingStageScripts = false;
+        this.awaitingStageScripts = false;
         this.stage?.invalidate();
       },
       () => {
         this.loadingStageScripts = false;
+        this.awaitingStageScripts = false;
       },
     );
   }
@@ -272,11 +284,16 @@ export class Tour implements TownGuide {
       },
       () => {
         this.loadingNpcDialogue = false;
+        const activeId = this.state.activeNpcId;
+        if (activeId && !this.state.rpg && !getLoadedNpcStation(activeId)) {
+          this.closeNpc();
+        }
       },
     );
   }
   resolveStageScript = (study: Study): StepStageScript | undefined => {
     if (!this.stageScriptsApi) {
+      this.awaitingStageScripts = true;
       this.ensureStageScripts();
       return undefined;
     }
@@ -745,6 +762,12 @@ export class Tour implements TownGuide {
       before.restoreView?.();
       return;
     }
+    const baseChapter = s.pin?.chapter ?? chapterOverride ?? s.chapter;
+    const act = chapterAt(baseChapter).act;
+    if (!isActUnlocked(s.progression, act)) {
+      this.onLockedBoundary?.(act);
+      return;
+    }
     if (!s.trial)
       this.beforeDuel = {
         film: s.film,
@@ -753,8 +776,6 @@ export class Tour implements TownGuide {
         pin: s.pin,
         restoreView: this.stage?.bookmark(),
       };
-    const baseChapter = s.pin?.chapter ?? chapterOverride ?? s.chapter;
-    const act = chapterAt(baseChapter).act;
     const u = s.pin
       ? actStepStartProgress(act, Math.max(1, chapterStep(s.pin.chapter) + 1))
       : chapterOverride !== undefined && s.mode === "walk"
@@ -780,7 +801,7 @@ export class Tour implements TownGuide {
       true,
     );
     const pair = compare(trial.origin, trial);
-    if (pair[0] && (s.mode === "walk" || chapterAt(pair[0].chapter).act !== act)) {
+    if (pair[0] && (s.mode === "walk" || pair[0].chapter !== origin.chapter)) {
       this.aim(pair[0].chapter);
     }
   };
@@ -840,6 +861,7 @@ export class Tour implements TownGuide {
     const s = this.state;
     const c = clockOf(s);
     if ((s.mode === "walk" && !s.trial) || s.paused || s.panel === "details" || !c.playing) return false;
+    if (this.awaitingStageScripts && this.loadingStageScripts && !this.stageScriptsApi) return true;
     const end = duration(s);
     const time = Math.min(c.time + dt, end);
     if (time >= end && s.mode === "main" && s.continuous && !s.trial && !s.panel) {

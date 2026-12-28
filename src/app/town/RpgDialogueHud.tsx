@@ -32,6 +32,7 @@ import {
   type RpgSessionState,
   stepRpgStation,
 } from "../../sim/town/rpgStation";
+import type { ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import type { View } from "../../viz2d/town/camera";
 import { npcScreenAnchor } from "../../viz2d/town/npcStations";
 import type { Tour } from "./tour";
@@ -92,8 +93,9 @@ function computeAnchoredPlacement(
   view: View,
   measuredHeight?: number,
   enclaveCenter?: { x: number; z: number },
+  shiba?: ShibaCompanionFrame | null,
 ) {
-  const anchor = npcScreenAnchor(toNpcVisualAnchor(station, enclaveCenter), view);
+  const anchor = npcScreenAnchor(toNpcVisualAnchor(station, enclaveCenter), view, shiba);
   if (!anchor.visible || view.w < 640 || view.h < 480) return null;
   const cardW = Math.min(472, view.w - 32);
   const estH = Math.min(view.h - 140, Math.max(320, measuredHeight ?? 360));
@@ -163,7 +165,7 @@ export function RpgDialogueHud({
   const dispatch = useCallback(
     (input: RpgInput) => {
       if (!station || !activeSession) return;
-      if (controlledSession && tour) {
+      if (tour && (controlledSession || tour.get().activeNpcId === station.id)) {
         const next = tour.stepRpg(input);
         if (next) {
           onInput?.(input, next);
@@ -273,7 +275,13 @@ export function RpgDialogueHud({
       lastViewRef.current = v;
       const el = cardRef.current;
       if (!el) return;
-      const pos = computeAnchoredPlacement(station, v, cardHeightRef.current, enclaveCenter);
+      const pos = computeAnchoredPlacement(
+        station,
+        v,
+        cardHeightRef.current,
+        enclaveCenter,
+        tour.stage?.getShibaPose?.() ?? null,
+      );
       const nextKey = pos ? `${pos.x},${pos.y}` : "none";
       if (nextKey === lastAnchorPosRef.current) return;
       lastAnchorPosRef.current = nextKey;

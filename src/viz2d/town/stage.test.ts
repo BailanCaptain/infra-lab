@@ -673,6 +673,24 @@ it("P1-1 & P2-6: overview zoom+pan converges cleanly to false (idle sleep) and s
   const zWide = camera.z;
   camera.resize(1024, 768);
   expect(camera.z).toBeLessThan(zWide);
+
+  // Bookmark round-trip preserves activeEnclave so subsequent film-bar setSafeInsets still refits cleanly
+  camera.resize(1440, 900);
+  camera.setSafeInsets({ left: 0, right: 0, bottom: 0 });
+  camera.frameEnclave(enclaveTarget);
+  camera.finish();
+  const savedEnclave = camera.getActiveEnclave();
+  expect(savedEnclave).not.toBeNull();
+  const { x: bx, y: by } = camera.logicalTarget();
+  const bz = camera.target.z;
+  camera.select("focus", projected(point(-15, 0)));
+  expect(camera.getActiveEnclave()).toBeNull();
+  camera.aimTo({ x: bx, y: by, z: bz }, savedEnclave);
+  camera.finish();
+  const zAfterRestore = camera.z;
+  expect(camera.setSafeInsets({ bottom: 280 })).toBe(true);
+  camera.finish();
+  expect(camera.z).toBeLessThan(zAfterRestore);
 });
 
 it("P1-4 & P2-11 & P3-5: explicit Act 5 stationId binding, station-owned lamp cleanup on setAnchors([]), and samples.measure edge guards", () => {

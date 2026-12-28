@@ -45,6 +45,7 @@ import {
   type NpcVisualAnchor,
   nearestNpcStation,
   pickNpcStationAt,
+  resolveLiveAnchorCoord,
 } from "./npcStations";
 import { emoteAt, type Station, stations } from "./poses";
 import { hostAt, inspect, type Probe } from "./probe";
@@ -101,6 +102,7 @@ export interface StageOptions {
   onAcquireSlot?: () => void;
   onReleaseSlot?: () => void;
   onTouchSlot?: () => void;
+  onFallbackError?: (error: unknown) => void;
 }
 export const NPC_INTERACT_RADIUS_M = 3.0;
 
@@ -692,6 +694,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         if (disposed || token !== fallbackToken) return;
         console.warn("[town] Canvas2D fallback module failed to load:", err);
         report();
+        options.onFallbackError?.(err);
       });
   }
   function evict() {
@@ -771,6 +774,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       present(gl!);
       cpu?.dispose();
       cpu = undefined;
+      clock.hide(document.hidden);
+      report();
       invalidate();
     } catch {
       fallback(true);
@@ -980,9 +985,16 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       return;
     }
     if (action === "interact_nearby") {
-      // Unify KeyE with StageOverlay.resolvePromptNpc: hovered NPC badge wins directly,
-      // falling back to nearest walkable NPC within NPC_INTERACT_RADIUS_M (P2-8).
-      const interactNpcId = hoveredNpcId ?? lastTelemetry.nearNpcId ?? null;
+      // Unify KeyE with StageOverlay prompt range: hovered NPC wins only when within
+      // NPC_INTERACT_RADIUS_M, otherwise fall back to nearest NPC in range.
+      const hoveredAnchor = hoveredNpcId ? npcAnchors.find((n) => n.stationId === hoveredNpcId) : undefined;
+      const hoveredInRange =
+        hoveredAnchor !== undefined &&
+        (() => {
+          const pos = resolveLiveAnchorCoord(hoveredAnchor, liveShiba);
+          return Math.hypot(east(hero) - pos.x, south(hero) - pos.z) <= NPC_INTERACT_RADIUS_M;
+        })();
+      const interactNpcId = hoveredInRange ? hoveredNpcId : (lastTelemetry.nearNpcId ?? null);
       if (interactNpcId && guide?.onInteractNearby) {
         e.preventDefault();
         resetKeys();
@@ -1211,8 +1223,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
           if (!document.hidden && host.isConnected) remountWebGL();
           return;
         }
-        clock.hide(document.hidden);
-        if (!document.hidden && paused) draw();
+        clock.hide(document.hidden || !active);
+        if (!document.hidden && paused && active) draw();
       },
       { signal },
     );
@@ -1239,7 +1251,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       },
       { signal },
     );
-    clock.hide(document.hidden);
+    clock.hide(document.hidden || !active);
     clock.reduce(motion.matches);
     syncTelemetry(true);
     report();
@@ -1257,13 +1269,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       const { mode, target } = camera;
       const { x, y } = camera.logicalTarget();
       const { z } = target;
+      const savedEnclave = camera.getActiveEnclave();
       const previousWidth = camera.w,
         follow = tracking;
       return () => {
         explore();
         setCursor();
         tracking = follow;
-        camera.aimTo({ x, y, z: (z * camera.w) / previousWidth });
+        camera.aimTo({ x, y, z: (z * camera.w) / previousWidth }, savedEnclave);
         camera.mode = mode;
         if (motion.matches) camera.finish();
         report();

@@ -273,6 +273,51 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     tour.closeNpc();
   });
 
+  it("TownGuide.activePropPatch 在 RPG 交互后输出带幕号的世界道具补丁并在关闭后清空 (P2-7)", () => {
+    const tour = new Tour();
+    tour.setFreeRoam(true);
+    attachStageSpy(tour);
+
+    expect(tour.activePropPatch()).toBeUndefined();
+
+    tour.openNpc("npc-a5-operator");
+    expect(tour.activePropPatch()).toBeUndefined();
+    tour.stepRpg({ type: "select", index: 2 });
+    expect(tour.activePropPatch()).toEqual({ act: 5, valveIndex: 2 });
+
+    tour.openNpc("npc-a5-patcher");
+    expect(tour.activePropPatch()).toBeUndefined();
+    tour.stepRpg({ type: "select", index: 1 });
+    expect(tour.activePropPatch()).toMatchObject({ act: 5, activePin: 1, crystalsLit: [4, 1, 3] });
+
+    tour.openNpc("npc-a5-shiba");
+    expect(tour.activePropPatch()).toBeUndefined();
+    tour.stepRpg({ type: "confirm" });
+    expect(tour.activePropPatch()).toEqual({ act: 5, purrHearts: 1 });
+
+    tour.closeNpc();
+    expect(tour.activePropPatch()).toBeUndefined();
+  });
+
+  it("compare() 遵守循序幕解锁边界且 Act 5 Step 2 前缀对照直指 #21 莲池舞台", () => {
+    const seqTour = new Tour();
+    const onLocked = vi.fn();
+    seqTour.onLockedBoundary = onLocked;
+    attachStageSpy(seqTour);
+    seqTour.compare(undefined, 19);
+    expect(onLocked).toHaveBeenCalledWith(5);
+    expect(seqTour.get().trial).toBeNull();
+
+    const freeTour = new Tour();
+    const { select } = attachStageSpy(freeTour);
+    freeTour.setFreeRoam(true);
+    freeTour.visitStep(5, 1, false);
+    select.mockClear();
+    freeTour.compare();
+    expect(freeTour.get().trial?.test).toBe("prefix");
+    expect(select).toHaveBeenCalledWith("focus", expect.any(Object));
+  });
+
   it("专题模式清除继承的 film=true，Escape 不卡死，且深链解锁不污染存档中的循序模式", () => {
     const store = new Map<string, string>();
     const prevStorage = globalThis.localStorage;

@@ -86,6 +86,9 @@ export class Camera {
     preferredMode: Exclude<Distance, "overview">;
     stayRadiusMetres: number;
   } | null = null;
+  getActiveEnclave() {
+    return this.activeEnclave ? { ...this.activeEnclave } : null;
+  }
   private logicalTargetInternal(): Point {
     const off = this.insetOffset(this.target.z);
     return { x: this.target.x - off.x, y: this.target.y - off.y };
@@ -319,9 +322,16 @@ export class Camera {
     this.select(preferredMode, target);
     return true;
   }
-  aimTo(next: { x: number; y: number; z: number }) {
+  aimTo(
+    next: { x: number; y: number; z: number },
+    activeEnclave: {
+      targetInput: EnclaveFrameTarget;
+      preferredMode: Exclude<Distance, "overview">;
+      stayRadiusMetres: number;
+    } | null = null,
+  ) {
     this.following = false;
-    this.activeEnclave = null;
+    this.activeEnclave = activeEnclave ? { ...activeEnclave } : null;
     this.anchor = null;
     const stops = zooms(this.w, this.h);
     const z = clamp(next.z, stops.overview, stops.focus * 1.38);

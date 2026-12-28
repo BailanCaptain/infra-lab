@@ -147,6 +147,7 @@ export class Kit {
   private nextBucket = 0;
   private overviewTick = 0;
   private lastUpdateTime = -1;
+  private lastPropPatchKey = "";
   private regionBounds = new Map<string, [number, number, number, number]>();
   private draws: ReturnType<typeof sharedDraw>[] = [];
   private frameStack: (T.Matrix4 | null)[] = [];
@@ -496,7 +497,11 @@ export class Kit {
     this.env.stampT.value = frame.state.time;
     this.env.dusk.value = Number(frame.night);
     const cells = this.env.cells.value;
-    if (!frame.study && frame.propPatch?.crystalsLit) {
+    if (
+      !frame.study &&
+      frame.propPatch?.crystalsLit &&
+      (frame.propPatch.act === undefined || frame.propPatch.act === 5)
+    ) {
       const lit = frame.propPatch.crystalsLit;
       for (let i = 0; i < 16; i++) cells[i] = lit.includes(blockAt[i]!) ? 1.45 : 0.2;
     } else {
@@ -517,7 +522,13 @@ export class Kit {
     // primed Overview zones instead of flushing all buckets at once. Stroll/Neighborhood/Focus/Study
     // always update at full 60Hz.
     const overviewMode = !frame.study && !frame.ferryRide && v.z * UNIT < 22;
-    const stagger = overviewMode && dt >= 0;
+    const p = frame.propPatch;
+    const propPatchKey = p
+      ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
+      : "";
+    const propPatchChanged = propPatchKey !== this.lastPropPatchKey;
+    if (propPatchChanged) this.lastPropPatchKey = propPatchKey;
+    const stagger = overviewMode && dt >= 0 && !propPatchChanged;
     const activeBucket = stagger && dt > 0 ? this.overviewTick++ % 10 : -1;
     for (const zone of this.zones.values()) {
       const { id, rig, motion, batches } = zone;

@@ -956,7 +956,7 @@ test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹
 
 test("旧访幕持久化、localStorage 异常容错、L3 降级与右上播放键同步", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("infra-lab:visited-acts:v5", "[2,2,8,9,0,null]"));
-  await open(page, "?chapter=18", true);
+  await open(page, "?chapter=18&free=1", true);
   await setRange(slider(page), 16.63);
   await button(page, "收起动画").click();
   await button(page, "导览").click();

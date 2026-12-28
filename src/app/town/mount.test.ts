@@ -342,4 +342,21 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
 
     stage.dispose();
   });
+
+  it("unhides frameClock when webglcontextrestored fires before async Canvas2D fallback resolves", () => {
+    const host = createStubHost();
+    const stage = openTown(host, {} as ArtSource, () => {});
+    const canvas = host.children[0] as unknown as EventTarget;
+
+    // Context loss starts async Canvas2D fallback and hides the clock.
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    rafQueue.length = 0;
+
+    // Synchronous context restoration before Canvas2D loads must unhide the clock and schedule rAF!
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(backendMocks.webglCount).toBe(2);
+    expect(rafQueue.length).toBeGreaterThan(0);
+
+    stage.dispose();
+  });
 });

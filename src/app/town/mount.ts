@@ -29,6 +29,7 @@ export interface OpenTownOptions {
   initialUnlockedAct?: number;
   initialFreeRoam?: boolean;
   npcAnchors?: readonly NpcVisualAnchor[];
+  onFallbackError?: (error: unknown) => void;
 }
 
 let sequence = 0;
@@ -96,6 +97,7 @@ export function openTown(
       ...(opts?.initialUnlockedAct !== undefined ? { initialUnlockedAct: opts.initialUnlockedAct } : {}),
       ...(opts?.initialFreeRoam !== undefined ? { initialFreeRoam: opts.initialFreeRoam } : {}),
       ...(opts?.npcAnchors ? { npcAnchors: opts.npcAnchors } : {}),
+      ...(opts?.onFallbackError ? { onFallbackError: opts.onFallbackError } : {}),
       recommendedDpr,
       night: getTheme() === "basalt",
       onFrame: fuse.recordFrame,

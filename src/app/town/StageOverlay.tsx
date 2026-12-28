@@ -25,10 +25,12 @@ import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { plotAt } from "../../sim/town/park";
 import { GUILD_PAVILIONS, type GuildPavilionId, type GuildPavilionNode } from "../../sim/town/pavilions";
 import { isActUnlocked, isChapterCompleted } from "../../sim/town/progression";
+import type { ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import { cos, height, type Point, point, pool, projected, sin, UNIT } from "../../sim/town/world";
 import { type Distance, type View, zooms } from "../../viz2d/town/camera";
-import { npcScreenAnchor } from "../../viz2d/town/npcStations";
+import { npcScreenAnchor, SHIBA_STATION_ID } from "../../viz2d/town/npcStations";
 import { guidePoint, towers } from "../../viz2d/town/probe";
+import { NPC_INTERACT_RADIUS_M } from "../../viz2d/town/stage";
 import { pavilionProjectedCenter, pavilionScreenAnchor } from "../../viz2d/town/villageProps";
 import { TownLazyBoundary } from "./TownLazyBoundary";
 import {
@@ -64,7 +66,8 @@ export interface StageOverlayProps {
 }
 
 const ACT_CN = ["第一幕", "第二幕", "第三幕", "第四幕", "第五幕", "第六幕", "第七幕", "第八幕"] as const;
-export const NPC_INTERACT_RADIUS_M = 2.8;
+
+export { NPC_INTERACT_RADIUS_M };
 
 export const BOOKHOUSE_BADGE_TITLES: Record<GuildPavilionId, string> = {
   G1: GUILD_PAVILION_LORE.G1.title,
@@ -173,9 +176,20 @@ const OVERVIEW_DISTRICT_ANCHORS: readonly {
   };
 });
 
+function resolveNpcPromptCoord(
+  npc: NpcAnchorMeta,
+  shiba?: ShibaCompanionFrame | null,
+): { readonly x: number; readonly z: number } {
+  if (npc.id === SHIBA_STATION_ID && shiba) {
+    return { x: shiba.x, z: shiba.z };
+  }
+  return resolveNpcWorldCoord(npc);
+}
+
 export function resolvePromptNpc(
   hoveredNpcId: string | null | undefined,
   heroPos: { readonly x: number; readonly z: number } | null | undefined,
+  shiba?: ShibaCompanionFrame | null,
 ): NpcAnchorMeta | null {
   if (hoveredNpcId) {
     const hovered = anchorById(hoveredNpcId);
@@ -185,7 +199,7 @@ export function resolvePromptNpc(
   let best: NpcAnchorMeta | null = null;
   let bestDist = NPC_INTERACT_RADIUS_M;
   for (const st of NPC_ANCHORS) {
-    const coord = resolveNpcWorldCoord(st);
+    const coord = resolveNpcPromptCoord(st, shiba);
     const d = Math.hypot(coord.x - heroPos.x, coord.z - heroPos.z);
     if (d <= bestDist) {
       bestDist = d;
@@ -198,9 +212,10 @@ export function resolvePromptNpc(
 function isNpcWithinKeyRange(
   npc: NpcAnchorMeta,
   heroPos: { readonly x: number; readonly z: number } | null | undefined,
+  shiba?: ShibaCompanionFrame | null,
 ): boolean {
   if (!heroPos) return false;
-  const coord = resolveNpcWorldCoord(npc);
+  const coord = resolveNpcPromptCoord(npc, shiba);
   return Math.hypot(coord.x - heroPos.x, coord.z - heroPos.z) <= NPC_INTERACT_RADIUS_M;
 }
 
@@ -448,7 +463,8 @@ export function StageOverlay({
     ? (acts.find((a) => a.stops.some((st) => st.num === s.progression.unlockedChapter))?.act ?? 1)
     : -1;
 
-  const initialPromptNpc = !s.activeNpcId ? resolvePromptNpc(hoveredNpcId, heroPosition) : null;
+  const initialShiba = tour.stage?.getShibaPose?.() ?? null;
+  const initialPromptNpc = !s.activeNpcId ? resolvePromptNpc(hoveredNpcId, heroPosition, initialShiba) : null;
   if (initialPromptNpc) {
     activeNpcTargetRef.current = initialPromptNpc.id;
   } else if (s.activeNpcId) {
@@ -476,13 +492,21 @@ export function StageOverlay({
       if (w <= 0 || h <= 0) return;
 
       const heroTelemetry = tour.stage?.getTelemetry();
+      const liveShiba = tour.stage?.getShibaPose?.() ?? null;
       const liveHeroPos = heroPosition ?? (heroTelemetry ? { x: heroTelemetry.x, z: heroTelemetry.z } : null);
       const nearNpcFromTelemetry =
         (heroTelemetry as { nearNpcId?: string | null } | undefined)?.nearNpcId ?? "";
+      const shibaKey =
+        liveShiba &&
+        (hoveredNpcId === SHIBA_STATION_ID ||
+          nearNpcFromTelemetry === SHIBA_STATION_ID ||
+          activeNpcTargetRef.current === SHIBA_STATION_ID)
+          ? `${Math.round(liveShiba.x * 20)},${Math.round(liveShiba.z * 20)}`
+          : "";
       const pinKey = pin
         ? `${pin.kind}:${pin.chapter}:${pin.kind === "anchor" ? pin.index : ""}:${Math.round((tour.projection?.time ?? 0) * 10)}`
         : "";
-      const dirtyKey = `${Math.round(view.x * 2)},${Math.round(view.y * 2)},${view.z.toFixed(4)},${w},${h}|${liveHeroPos ? `${Math.round(liveHeroPos.x * 20)},${Math.round(liveHeroPos.z * 20)}` : ""}|${hoveredNpcId ?? ""}|${nearNpcFromTelemetry}|${pinKey}|${showWorldBadges ? 1 : 0}|${cameraMode ?? ""}`;
+      const dirtyKey = `${Math.round(view.x * 2)},${Math.round(view.y * 2)},${view.z.toFixed(4)},${w},${h}|${liveHeroPos ? `${Math.round(liveHeroPos.x * 20)},${Math.round(liveHeroPos.z * 20)}` : ""}|${hoveredNpcId ?? ""}|${nearNpcFromTelemetry}|${shibaKey}|${pinKey}|${showWorldBadges ? 1 : 0}|${cameraMode ?? ""}`;
       if (dirtyKey === lastPlaceKeyRef.current) return;
       lastPlaceKeyRef.current = dirtyKey;
 
@@ -607,22 +631,29 @@ export function StageOverlay({
         el.hidden = true;
       };
 
-      // Priority 0: Single nearest (<= 2.8m) or hovered NPC prompt (`#XX · 角色名 [E 互动 / 点击互动]`)
-      const nearestNpc = !s.activeNpcId ? resolvePromptNpc(nearNpcFromTelemetry || null, liveHeroPos) : null;
+      // Priority 0: Single nearest (<= 3.0m) or hovered NPC prompt (`#XX · 角色名 [E 互动 / 点击互动]`)
+      const nearestNpc = !s.activeNpcId
+        ? resolvePromptNpc(nearNpcFromTelemetry || null, liveHeroPos, liveShiba)
+        : null;
       const promptNpc = !s.activeNpcId
-        ? resolvePromptNpc(hoveredNpcId ?? (nearNpcFromTelemetry || null), liveHeroPos)
+        ? resolvePromptNpc(hoveredNpcId ?? (nearNpcFromTelemetry || null), liveHeroPos, liveShiba)
         : null;
       if (promptNpc && npcPromptRef.current && npcPromptLabelRef.current) {
         activeNpcTargetRef.current = promptNpc.id;
         npcPromptLabelRef.current.textContent = `${formatNpcChapterTag(promptNpc)} · ${promptNpc.name}`;
         if (npcPromptKeyRef.current) {
-          // Only show "E 互动" when pressing E would actually open THIS exact NPC (the nearest one in range).
-          const keyMatchesPrompt = nearNpcFromTelemetry
-            ? nearNpcFromTelemetry === promptNpc.id
-            : nearestNpc?.id === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos);
+          // Only show "E 互动" when pressing E would actually open THIS exact NPC
+          // (hovered within interact radius, or the single nearest NPC in range).
+          const hoveredMatchInRange =
+            hoveredNpcId === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos, liveShiba);
+          const keyMatchesPrompt =
+            hoveredMatchInRange ||
+            (nearNpcFromTelemetry
+              ? nearNpcFromTelemetry === promptNpc.id
+              : nearestNpc?.id === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos, liveShiba));
           npcPromptKeyRef.current.textContent = keyMatchesPrompt ? "E 互动" : "点击互动";
         }
-        const anchor = npcScreenAnchor(toNpcVisualAnchor(promptNpc), view);
+        const anchor = npcScreenAnchor(toNpcVisualAnchor(promptNpc), view, liveShiba);
         if (anchor.visible) {
           tryPlace(npcPromptRef.current, anchor.x, anchor.y - 36, 98, 17);
         } else {
@@ -782,7 +813,7 @@ export function StageOverlay({
               {initialPromptNpc ? `${formatNpcChapterTag(initialPromptNpc)} · ${initialPromptNpc.name}` : ""}
             </span>
             <span ref={npcPromptKeyRef} className="town-npc-prompt-key">
-              {initialPromptNpc && isNpcWithinKeyRange(initialPromptNpc, heroPosition)
+              {initialPromptNpc && isNpcWithinKeyRange(initialPromptNpc, heroPosition, initialShiba)
                 ? "E 互动"
                 : "点击互动"}
             </span>

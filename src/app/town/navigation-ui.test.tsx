@@ -4,13 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveNpcWorldCoord, stationById } from "../../content/town/npcCatalog";
 import type { HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { INITIAL_PROGRESSION, type ProgressionState } from "../../sim/town/progression";
+import { evaluateShibaCompanion } from "../../sim/town/shibaCompanion";
 import { parkLandings, spawn } from "../../sim/town/world";
+import { NPC_INTERACT_RADIUS_M as STAGE_NPC_RADIUS } from "../../viz2d/town/stage";
 import { DistrictBanner } from "./DistrictBanner";
 import { FerryOverlay } from "./FerryOverlay";
 import { Film } from "./Film";
 import { MinimapHud } from "./MinimapHud";
 import { SignpostBubble } from "./SignpostBubble";
-import { BOOKHOUSE_BADGE_TITLES, StageOverlay } from "./StageOverlay";
+import {
+  BOOKHOUSE_BADGE_TITLES,
+  NPC_INTERACT_RADIUS_M,
+  resolvePromptNpc,
+  StageOverlay,
+} from "./StageOverlay";
 import { initial, Tour } from "./tour";
 import { WaypointIndicator } from "./WaypointIndicator";
 import { WorldMapModal } from "./WorldMapModal";
@@ -245,7 +252,12 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     expect(nearNpcHtml).toContain("#02 · 墨叔");
     expect(nearNpcHtml).toContain("E 互动");
 
-    // Hovering an NPC beyond 2.8m labels it "点击互动" instead of misleading "E 互动"
+    // Hovering an NPC beyond 3.0m labels it "点击互动" instead of misleading "E 互动"
+    expect(NPC_INTERACT_RADIUS_M).toBe(STAGE_NPC_RADIUS);
+    expect(NPC_INTERACT_RADIUS_M).toBe(3.0);
+    // Live roaming Shiba pose overrides static spawn coords in prompt resolution
+    const liveShibaPose = { ...evaluateShibaCompanion(1.5, 0, 0), x: 12.5, z: -6.2 };
+    expect(resolvePromptNpc(null, { x: 13.8, z: -6.2 }, liveShibaPose)?.id).toBe("npc-a5-shiba");
     const farHoverHtml = renderToStaticMarkup(
       createElement(StageOverlay, {
         tour,

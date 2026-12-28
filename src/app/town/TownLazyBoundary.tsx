@@ -4,6 +4,7 @@ interface TownLazyBoundaryProps {
   readonly children: ReactNode;
   readonly fallback?: ReactNode;
   readonly resetKey?: string | number | null | undefined;
+  readonly onError?: () => void;
 }
 
 interface TownLazyBoundaryState {
@@ -24,6 +25,7 @@ export class TownLazyBoundary extends Component<TownLazyBoundaryProps, TownLazyB
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[town-lazy-boundary]", error, info.componentStack);
+    this.props.onError?.();
   }
 
   override componentDidUpdate(prevProps: TownLazyBoundaryProps) {

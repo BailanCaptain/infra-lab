@@ -98,7 +98,11 @@ function mill(k: Kit) {
   });
   k.motion.push(({ state, study, ambientTime, propPatch }) => {
     const t = study?.act === 5 ? state.time : (ambientTime ?? state.time);
-    const boost = !study && propPatch?.valveIndex !== undefined ? 0.65 + propPatch.valveIndex * 0.38 : 1;
+    const act5Valve =
+      !study && propPatch && (propPatch.act === undefined || propPatch.act === 5)
+        ? propPatch.valveIndex
+        : undefined;
+    const boost = act5Valve !== undefined ? 0.65 + act5Valve * 0.38 : 1;
     shaft.rotation.x = t * rate * boost;
   });
   // Centre the plinth on the two bearings. Keep the shoulders of both
@@ -121,7 +125,12 @@ function mill(k: Kit) {
     k.cyl("brass", 0xb88949, 0, length * 0.5, 0, 0.044, length, 0.044, 0, 0, 0, lever);
     k.orb("brass", 0xe7a04c, 0, length, 0, 0.108, 0.112, 0.108, 0, 0, 0, lever);
     k.motion.push(({ state, study, propPatch }) => {
-      if (!study && propPatch?.valveIndex !== undefined) {
+      if (
+        !study &&
+        propPatch &&
+        (propPatch.act === undefined || propPatch.act === 5) &&
+        propPatch.valveIndex !== undefined
+      ) {
         lever.rotation.z = angle + (propPatch.valveIndex - 1) * 0.34;
         return;
       }
@@ -308,7 +317,7 @@ function crystals(k: Kit, crystal: Crystal) {
     k.motion.push(({ state, study, propPatch, ambientTime }) => {
       let fall = 0;
       let size = state.crystals[i] ? 1 : 0;
-      if (!study && propPatch?.crystalsLit) {
+      if (!study && propPatch?.crystalsLit && (propPatch.act === undefined || propPatch.act === 5)) {
         const blockId = blockAt[i]!;
         const isLit = propPatch.crystalsLit.includes(blockId);
         const animT = ambientTime ?? state.time;

@@ -103,8 +103,11 @@ function createPrefetch(loader: () => Promise<unknown>) {
 const prefetchWorldMap = createPrefetch(() => import("./WorldMapModal"));
 const prefetchPavilion = createPrefetch(() => import("./GuildPavilionDrawer"));
 const prefetchDocks = createPrefetch(() => import("./Docks"));
-const prefetchFilm = createPrefetch(() => import("./Film"));
+const prefetchFilm = createPrefetch(() =>
+  Promise.all([import("./Film"), import("../../content/town/stageScripts")]),
+);
 const prefetchRpgDialogue = createPrefetch(() => import("./RpgDialogueHud"));
+const prefetchStageScripts = createPrefetch(() => import("../../content/town/stageScripts"));
 
 const NPC_VISUAL_ANCHORS = NPC_ANCHORS.map((st) =>
   toNpcVisualAnchor(st, undefined, st.id === "npc-a5-operator" || st.id === "npc-a5-cat"),
@@ -551,7 +554,16 @@ function TownScene({ retry }: { retry: () => void }) {
         tour.playAct(1, { play: playNow, film: true, progress: 0 });
       } else {
         setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
-        if (params.get("free") !== "1") tour.exitDeepLinkScope();
+        if (params.get("free") !== "1") {
+          tour.exitDeepLinkScope();
+          const restoredSnap = tour.get();
+          const currentAct = stage.current?.getTelemetry().act;
+          if (currentAct !== undefined && !isActUnlocked(restoredSnap.progression, currentAct)) {
+            const safePt = parkLandings[restoredSnap.chapter] ?? parkLandings[1] ?? spawn;
+            liveStore.setFastTravelChapter(null);
+            stage.current?.teleportHero(safePt, { cameraMode: "stroll", suppressBanner: true });
+          }
+        }
         if (filmParam === "0") tour.setFilm(false);
         tour.roam();
       }
@@ -573,7 +585,7 @@ function TownScene({ retry }: { retry: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [frameActEnclaveOnce, key, ready, search, tour]);
+  }, [frameActEnclaveOnce, key, liveStore, ready, search, tour]);
 
   // Enforce strict mutual exclusivity between right-side GuildPavilionDrawer and Docks / stage / C-duel / RPG HUD.
   useEffect(() => {
@@ -764,9 +776,13 @@ function TownScene({ retry }: { retry: () => void }) {
           prefetchPavilion();
           prefetchDocks();
           prefetchRpgDialogue();
+          prefetchStageScripts();
         });
       };
-      if (liveStore.getClockState() === "idle") {
+      if (
+        liveStore.getClockState() === "idle" ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
         schedule();
         return;
       }
@@ -858,6 +874,12 @@ function TownScene({ retry }: { retry: () => void }) {
                   initialUnlockedAct: 8,
                   initialFreeRoam: true,
                   npcAnchors: NPC_VISUAL_ANCHORS,
+                  onFallbackError: () => {
+                    if (!closed) {
+                      setError(true);
+                      setReady(false);
+                    }
+                  },
                 }
               : {
                   visitedActs: snap.seen,
@@ -865,6 +887,12 @@ function TownScene({ retry }: { retry: () => void }) {
                   initialUnlockedAct: unlockedActFor(snap.progression),
                   initialFreeRoam: snap.progression.freeRoam,
                   npcAnchors: NPC_VISUAL_ANCHORS,
+                  onFallbackError: () => {
+                    if (!closed) {
+                      setError(true);
+                      setReady(false);
+                    }
+                  },
                 },
           );
           liveStore.setView(stage.current.getView());
@@ -1095,7 +1123,7 @@ function TownScene({ retry }: { retry: () => void }) {
           />
         )}
         {!error && hasActiveNpc && !worldMap.open && !pavilionDrawer.open && (
-          <TownLazyBoundary resetKey={s.activeNpcId}>
+          <TownLazyBoundary resetKey={s.activeNpcId} onError={tour.closeNpc}>
             <Suspense fallback={null}>
               <LazyRpgDialogueHud
                 stationId={s.activeNpcId}

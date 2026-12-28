@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type BufferAttribute,
   HalfFloatType,
   type InstancedMesh,
   type Mesh,
@@ -13,7 +14,7 @@ import { NPC_STATIONS } from "../src/content/town/npcCatalog";
 import { clearSegment, slide } from "../src/sim/town/navigation";
 import { plots } from "../src/sim/town/park";
 import { GUILD_PAVILIONS } from "../src/sim/town/pavilions";
-import { STORYBOOK_LANDMARKS } from "../src/sim/town/storybookWorld";
+import { STORYBOOK_LANDMARKS, VALLEY_SEAT_ANCHORS } from "../src/sim/town/storybookWorld";
 import {
   center,
   cos,
@@ -1031,25 +1032,33 @@ test("六院定位命中对应章节，离屏分区冻结，两个行走角色�
         if (present) shared++;
         return present;
       }).length;
-      const lock = kit.solid.children.find(
-        (o) => "geometry" in o && (o as InstancedMesh).geometry.name === "lockkeeper",
+      const operator = kit.solid.children.find(
+        (o) => "geometry" in o && (o as InstancedMesh).geometry.name === "operator",
       ) as InstancedMesh;
-      const before = lock.instanceMatrix.version;
+      const posAttr = operator.geometry.getAttribute("position") as BufferAttribute;
+      const before = posAttr.version;
+      const savedTime = frame.state.time;
+      frame.state.time = savedTime + 0.25;
+      kit.update(frame);
+      const updates = posAttr.version - before;
+      frame.state.time = savedTime;
       kit.update(frame);
       return {
         visible,
         shared,
         districts: [...districts],
-        lock: lock.visible,
-        updates: lock.instanceMatrix.version - before,
+        operatorVisible: operator.visible,
+        updates,
       };
     }, id);
     expect(stats.visible).toBeGreaterThan(2);
     expect(stats.shared).toBeGreaterThan(0);
     if (id === 17 || id === 22) {
       expect(stats.districts).not.toContain(id === 17 ? 22 : 17);
-      expect(stats.lock).toBe(id === 17);
-      expect(stats.updates).toBe(Number(id === 17));
+    }
+    if (id === 20 || id === 22) {
+      expect(stats.operatorVisible).toBe(id === 20);
+      expect(stats.updates).toBe(Number(id === 20));
     }
   }
   await page.evaluate((target) => window.townStage.select("focus", target), destinations.cafe);
@@ -1062,7 +1071,8 @@ test("六院定位命中对应章节，离屏分区冻结，两个行走角色�
       .filter((o) => o.visible && "geometry" in o)
       .map((o) => (o as InstancedMesh).geometry.name);
   });
-  expect(all).toEqual(expect.arrayContaining(["gramophone", "cat", "gramophone:music"]));
+  expect(all).toEqual(expect.arrayContaining(["gramophone", "cat"]));
+  expect(all).not.toContain("gramophone:music");
   expect(all).not.toContain("reader");
 });
 test.describe("原生 2560×1440 实机", () => {
@@ -1135,7 +1145,7 @@ test.describe("原生 2560×1440 实机", () => {
   test("三个像素气泡在悬停时高亮，移开后还原", async ({ page }) => {
     const box = await page.locator(glCanvas).boundingBox();
     const scale = box!.width / (24.2 * UNIT);
-    for (const role of ["operator", "researcher", "gramophone"] as const) {
+    for (const role of ["operator", "researcher", "cat"] as const) {
       const anchor = stationAt(role);
       const feet = point(anchor.x, anchor.z * sin - anchor.y * cos);
       const x = box!.x + box!.width / 2 + (feet.x - center.x) * scale;
@@ -1168,20 +1178,12 @@ test.describe("原生 2560×1440 实机", () => {
       };
       const idle = await capture();
       const visible = await whitePixels(idle);
-      await move(x, head + 25);
+      await move(x, head + (role === "cat" ? 14 : 25));
       const active = await capture();
       expect(active.equals(idle)).toBe(false);
       expect(await whitePixels(active), role).toBeGreaterThan(Math.max(450, visible * 1.2));
       await move(1, 1);
       expect((await capture()).equals(idle)).toBe(true);
-      if (role === "gramophone") {
-        const cat = stationAt("cat");
-        await move(
-          box!.width / 2 + cat.x * UNIT * scale,
-          box!.y + box!.height / 2 + (cat.z * sin - cat.y * cos - 0.21) * UNIT * scale,
-        );
-        expect(await whitePixels(await capture())).toBeGreaterThan(Math.max(450, visible * 1.2));
-      }
     }
   });
   test("熄灭边缘晶块降低独立池壁及河床取样亮度，复亮后恢复", async ({ page }) => {
@@ -1411,13 +1413,24 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
   await page.waitForFunction(() => {
     const audit = (window as unknown as { townNpcAudit?: { kit: Kit } }).townNpcAudit;
     if (!audit) return false;
-    const dynGroup = audit.kit.solid.children.find((c) => c.type === "Group" && c.children.length >= 30);
-    return Boolean(dynGroup);
+    const bodyMesh = audit.kit.solid.children
+      .filter((c) => c.type === "Group")
+      .flatMap((g) => g.children)
+      .find(
+        (c) => "isInstancedMesh" in c && (c as InstancedMesh).geometry?.name === "npc:paperdoll-instanced",
+      ) as InstancedMesh | undefined;
+    return Boolean(bodyMesh && bodyMesh.count >= 30);
   });
 
   const expectedDynamicCount = NPC_STATIONS.filter((s) => !s.existingBody).length;
+  const seatTargets = VALLEY_SEAT_ANCHORS.map((s) => ({
+    label: `seat:${s.id}`,
+    wx: s.hipX,
+    wy: s.hipY,
+    wz: s.hipZ,
+  }));
   const report = await page.evaluate(
-    ({ halfFloat, scale, origin, sin, cos, units }) => {
+    ({ halfFloat, scale, origin, sin, cos, units, seats }) => {
       type NpcAuditWindow = Window & {
         townNpcAudit: {
           busy?: boolean;
@@ -1438,12 +1451,19 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
       Object.assign(frame.state.residents[0]!, { x: 800, y: 1120, walking: false, path: [] });
       Object.assign(frame.state.residents[1]!, { x: 820, y: 1120, walking: false, path: [] });
       frame.state.time = 2.9;
+      const sampleFrame = { ...frame, ambientTime: 2.9, shiba: undefined, reduced: false, study: undefined };
+      probe.draw(sampleFrame);
 
-      const dynGroup = kit.solid.children.find((c) => c.type === "Group" && c.children.length >= 30)!;
-      const npcMeshes = dynGroup.children.filter((c) => "isMesh" in c) as Mesh[];
-      const seatMeshes = kit.solid.children.filter(
-        (c): c is Mesh => "isMesh" in c && Boolean((c as Mesh).geometry?.name?.startsWith("seat:")),
-      );
+      const bodyMesh = kit.solid.children
+        .filter((c) => c.type === "Group")
+        .flatMap((g) => g.children)
+        .find(
+          (c) => "isInstancedMesh" in c && (c as InstancedMesh).geometry?.name === "npc:paperdoll-instanced",
+        ) as InstancedMesh;
+      const seatMesh =
+        (kit.solid.children.find(
+          (c): c is Mesh => "isMesh" in c && (c as Mesh).geometry?.name === "seats:merged_atlas",
+        ) as Mesh | undefined) ?? null;
       const shibaMesh =
         kit.solid.children.find(
           (c): c is Mesh => "isMesh" in c && (c as Mesh).geometry?.name === "npc:shiba_xiao_chai",
@@ -1477,38 +1497,63 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
         return buf;
       };
 
-      const targets: {
+      const rotationViolations: string[] = [];
+      const instArr = bodyMesh.instanceMatrix.array as Float32Array;
+      const npcTargets: {
         label: string;
         mesh: Mesh;
+        wx: number;
+        wy: number;
+        wz: number;
         baseline: number;
         minFullPx: number;
         minVisRatio: number;
         minPorcelainLuma: number;
         minBasaltLuma: number;
-      }[] = [
-        ...npcMeshes.map((mesh, idx) => ({
+      }[] = [];
+      for (let idx = 0; idx < bodyMesh.count; idx++) {
+        const off = idx * 16;
+        if (Math.abs(instArr[off + 1]!) > 1e-6 || Math.abs(instArr[off + 4]!) > 1e-6) {
+          rotationViolations.push(`npc#${idx} m01=${instArr[off + 1]} m10=${instArr[off + 4]}`);
+        }
+        npcTargets.push({
           label: `npc#${idx}`,
-          mesh,
+          mesh: bodyMesh,
+          wx: instArr[off + 12]!,
+          wy: instArr[off + 13]!,
+          wz: instArr[off + 14]!,
           baseline: 28,
           minFullPx: 3500,
           minVisRatio: 0.93,
           minPorcelainLuma: 48,
           minBasaltLuma: 30,
-        })),
-        ...seatMeshes.map((mesh) => ({
-          label: mesh.geometry.name,
-          mesh,
-          baseline: 88,
-          minFullPx: 2200,
-          minVisRatio: 0.55,
-          minPorcelainLuma: 46,
-          minBasaltLuma: 28,
-        })),
+        });
+      }
+
+      const targets = [
+        ...npcTargets,
+        ...(seatMesh
+          ? seats.map((s) => ({
+              label: s.label,
+              mesh: seatMesh,
+              wx: s.wx,
+              wy: s.wy,
+              wz: s.wz,
+              baseline: 88,
+              minFullPx: 2200,
+              minVisRatio: 0.55,
+              minPorcelainLuma: 46,
+              minBasaltLuma: 28,
+            }))
+          : []),
         ...(shibaMesh
           ? [
               {
                 label: "npc:shiba_xiao_chai",
                 mesh: shibaMesh,
+                wx: shibaMesh.position.x,
+                wy: shibaMesh.position.y,
+                wz: shibaMesh.position.z,
                 baseline: 36,
                 minFullPx: 900,
                 minVisRatio: 0.55,
@@ -1520,14 +1565,10 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
       ];
 
       const failures: string[] = [];
-      const rotationViolations: string[] = [];
       let dayNightAlphaDiff = 0;
 
       for (const target of targets) {
-        const { mesh, label, baseline } = target;
-        const wx = mesh.position.x;
-        const wy = mesh.position.y;
-        const wz = mesh.position.z;
+        const { mesh, label, baseline, wx, wy, wz } = target;
         const view: View = {
           w,
           h,
@@ -1538,7 +1579,7 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
 
         let dayAlpha: Uint8Array | null = null;
         for (const night of [false, true]) {
-          probe.draw({ ...frame, reduced: false, view, night, study: undefined });
+          probe.draw({ ...sampleFrame, view, night });
           if (Math.abs(mesh.rotation.z) > 1e-9) {
             rotationViolations.push(`${label} rotZ=${mesh.rotation.z}`);
           }
@@ -1595,8 +1636,8 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
 
       return {
         cutPaperSize: kit.cutPaper.size,
-        dynamicMeshCount: npcMeshes.length,
-        seatMeshCount: seatMeshes.length,
+        dynamicMeshCount: bodyMesh.count,
+        seatMeshCount: seatMesh ? seats.length : 0,
         hasShiba: Boolean(shibaMesh),
         rotationViolations,
         dayNightAlphaDiff,
@@ -1610,6 +1651,7 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
       sin,
       cos,
       units: UNIT,
+      seats: seatTargets,
     },
   );
 

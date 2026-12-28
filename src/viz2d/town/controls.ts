@@ -34,8 +34,8 @@ export const controls = palms.map(([u, v], i) => {
     length,
     angle,
     stroke,
-    displacement(t: number) {
-      const a = stroke(t);
+    displacement(t: number, overrideDelta?: number) {
+      const a = overrideDelta ?? stroke(t);
       return { x: dx * (Math.cos(a) - 1) - dy * Math.sin(a), y: dy * (Math.cos(a) - 1) + dx * Math.sin(a) };
     },
   };

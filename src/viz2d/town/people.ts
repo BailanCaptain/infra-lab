@@ -508,6 +508,7 @@ export function people(k: Kit, sheet: HTMLImageElement, options?: PeopleOptions)
         k.add(new T.OctahedronGeometry(0.064), k.glow, 0xffda79, 0, 0, 0, 1, 1.45, 0.85, 0, 0, 0, marker);
       let lastBreathStep = 0;
       let lastOperatorTime = Number.NaN;
+      let lastOperatorValve: number | undefined;
       k.motion.push((frame) => {
         const { state, reduced } = frame;
         const p = state.residents[i]!,
@@ -547,17 +548,25 @@ export function people(k: Kit, sheet: HTMLImageElement, options?: PeopleOptions)
             support(p, id, footprint.update(frame));
           }
         }
+        const act5Valve =
+          !frame.study && frame.propPatch && (frame.propPatch.act === undefined || frame.propPatch.act === 5)
+            ? frame.propPatch.valveIndex
+            : undefined;
         if (
           role === "operator" &&
-          (Number.isNaN(lastOperatorTime) || Math.abs(state.time - lastOperatorTime) > 1e-4)
+          (Number.isNaN(lastOperatorTime) ||
+            Math.abs(state.time - lastOperatorTime) > 1e-4 ||
+            act5Valve !== lastOperatorValve)
         ) {
           lastOperatorTime = state.time;
+          lastOperatorValve = act5Valve;
           // Bend only the outstretched forearms. Inverse-transform each
           // knob's world-space displacement into the tilted card.
           const first = controls[0]!,
             second = controls[1]!;
-          const upper = first.displacement(state.time),
-            lower = second.displacement(state.time);
+          const overrideDelta = act5Valve !== undefined ? (act5Valve - 1) * 0.34 : undefined;
+          const upper = first.displacement(state.time, overrideDelta),
+            lower = second.displacement(state.time, overrideDelta);
           for (let j = 0; j < pos.count; j++) {
             const a = base.getX(j),
               b = base.getY(j);
