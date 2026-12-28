@@ -1,3 +1,4 @@
+import { GIB } from "../../modelspec/deployCalculator";
 import { normalizeAscendCalcCardAlias } from "../../modelspec/deployCards";
 import { normalizeWeightPrecisionAlias } from "../../modelspec/precisions";
 import { diffAisBenchReports, importTelemetryFile } from "./aisBenchImport";
@@ -16,10 +17,22 @@ import type { PoolRole } from "./workbenchContracts";
 import { loadValue } from "./workbenchRuntime";
 import type { RuntimeLoad } from "./workbenchSnapshots";
 import type { WorkbenchDeploymentReport } from "./workbenchTrace";
-import { fnv1a64Hex } from "./workbenchV2Deployment";
+import {
+  computeModelIdentityKey,
+  computeWorkloadIdentityKey,
+  fnv1a64Hex,
+} from "./workbenchV2Deployment";
 
 export interface RoleDeploymentFingerprint {
   readonly role: PoolRole;
+  readonly cardId?: string;
+  readonly totalDeviceGiB?: number;
+  readonly totalDeviceBytes?: number;
+  readonly weightPrecision?: string;
+  readonly kvCacheDtype?: string;
+  readonly cudagraphMode?: string;
+  readonly weightNzMode?: number;
+  readonly weightRevision?: string | null;
   readonly instanceCount: number;
   readonly nodesPerInstance: number;
   readonly tpSize: number;
@@ -42,15 +55,20 @@ export interface RoleDeploymentFingerprint {
 
 export interface DeploymentFingerprintPayload {
   readonly topology: string;
+  readonly modelIdentityKey?: string;
   readonly cardId?: string;
   readonly version?: string;
   readonly totalDeviceGiB?: number;
+  readonly totalDeviceBytes?: number;
   readonly weightRevision?: string | null;
   readonly workloadSummary?: string;
+  readonly workloadIdentityKey?: string;
   readonly weightPrecision: string;
   readonly kvCacheDtype: string;
   readonly cudagraphMode: string;
   readonly weightNzMode: number;
+  readonly payloadGiBps?: number | null;
+  readonly kvConnector?: string | null;
   readonly pdGatewayPolicy: string | null;
   readonly pdGatewayApiReplicas: number | null;
   readonly includeVisionEncoder?: boolean;
@@ -99,6 +117,26 @@ function formatRoleSummary(r: RoleDeploymentFingerprint): string {
   return `${label} ${r.instanceCount}×${scope} ${par}`;
 }
 
+function formatHbmPair(
+  bytesA: number | undefined,
+  bytesB: number | undefined,
+  gibA: number | undefined,
+  gibB: number | undefined,
+): [string, string] | null {
+  if (bytesA !== undefined && bytesB !== undefined) {
+    if (bytesA === bytesB) return null;
+    const ga = bytesA / GIB;
+    const gb = bytesB / GIB;
+    const digits = ga.toFixed(2) === gb.toFixed(2) ? 4 : 2;
+    return [ga.toFixed(digits), gb.toFixed(digits)];
+  }
+  if (gibA !== undefined && gibB !== undefined && Math.abs(gibA - gibB) > 1e-6) {
+    const digits = gibA.toFixed(2) === gibB.toFixed(2) ? 4 : 2;
+    return [gibA.toFixed(digits), gibB.toFixed(digits)];
+  }
+  return null;
+}
+
 function describeDeploymentMismatch(a: Context, b: Context): string {
   const pa = a.deploymentParams;
   const pb = b.deploymentParams;
@@ -107,6 +145,12 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
   }
   const diffA: string[] = [];
   const diffB: string[] = [];
+
+  if (pa.modelIdentityKey && pb.modelIdentityKey && pa.modelIdentityKey !== pb.modelIdentityKey) {
+    diffA.push(`模型结构 ${pa.modelIdentityKey}`);
+    diffB.push(`模型结构 ${pb.modelIdentityKey}`);
+  }
+  const topHbmDiff = formatHbmPair(pa.totalDeviceBytes, pb.totalDeviceBytes, pa.totalDeviceGiB, pb.totalDeviceGiB);
 
   const roleKeys = Array.from(new Set([...pa.roles.map((r) => r.role), ...pb.roles.map((r) => r.role)]));
   for (const roleKey of roleKeys) {
@@ -126,51 +170,104 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
       ra.ppSize !== rb.ppSize ||
       ra.pcpSize !== rb.pcpSize ||
       ra.dcpSize !== rb.dcpSize;
+    const label = roleKey === "prefill" ? "Prefill" : roleKey === "decode" ? "Decode" : "混部";
     if (shapeDiff) {
       diffA.push(formatRoleSummary(ra));
       diffB.push(formatRoleSummary(rb));
-    } else {
-      const label = roleKey === "prefill" ? "Prefill" : roleKey === "decode" ? "Decode" : "混部";
-      if (ra.maxModelLen !== rb.maxModelLen) {
-        diffA.push(`${label} max_model_len=${ra.maxModelLen}`);
-        diffB.push(`${label} max_model_len=${rb.maxModelLen}`);
-      }
-      if (ra.maxNumBatchedTokens !== rb.maxNumBatchedTokens) {
-        diffA.push(`${label} max_num_batched_tokens=${ra.maxNumBatchedTokens}`);
-        diffB.push(`${label} max_num_batched_tokens=${rb.maxNumBatchedTokens}`);
-      }
-      if (ra.maxNumSeqs !== rb.maxNumSeqs) {
-        diffA.push(`${label} max_num_seqs=${ra.maxNumSeqs}`);
-        diffB.push(`${label} max_num_seqs=${rb.maxNumSeqs}`);
-      }
-      if (ra.blockSizeTokens !== rb.blockSizeTokens) {
-        diffA.push(`${label} block_size=${ra.blockSizeTokens}`);
-        diffB.push(`${label} block_size=${rb.blockSizeTokens}`);
-      }
-      if (ra.gpuMemoryUtilization !== rb.gpuMemoryUtilization) {
-        diffA.push(`${label} gpu_memory_utilization=${ra.gpuMemoryUtilization}`);
-        diffB.push(`${label} gpu_memory_utilization=${rb.gpuMemoryUtilization}`);
-      }
-      if (
-        ra.enableEplb !== rb.enableEplb ||
-        ra.eplbRedundantExperts !== rb.eplbRedundantExperts ||
-        ra.dynamicEplb !== rb.dynamicEplb
-      ) {
-        diffA.push(
-          `${label} EPLB=${ra.enableEplb ? `on+${ra.eplbRedundantExperts}${ra.dynamicEplb ? "(dyn)" : ""}` : "off"}`,
-        );
-        diffB.push(
-          `${label} EPLB=${rb.enableEplb ? `on+${rb.eplbRedundantExperts}${rb.dynamicEplb ? "(dyn)" : ""}` : "off"}`,
-        );
-      }
-      if (ra.numSpecTokens !== rb.numSpecTokens) {
-        diffA.push(`${label} num_speculative_tokens=${ra.numSpecTokens}`);
-        diffB.push(`${label} num_speculative_tokens=${rb.numSpecTokens}`);
-      }
-      if (ra.allowLongMaxModelLen !== rb.allowLongMaxModelLen) {
-        diffA.push(`${label} allow_long_max_model_len=${ra.allowLongMaxModelLen}`);
-        diffB.push(`${label} allow_long_max_model_len=${rb.allowLongMaxModelLen}`);
-      }
+    }
+    if (ra.maxModelLen !== rb.maxModelLen) {
+      diffA.push(`${label} max_model_len=${ra.maxModelLen}`);
+      diffB.push(`${label} max_model_len=${rb.maxModelLen}`);
+    }
+    if (ra.maxNumBatchedTokens !== rb.maxNumBatchedTokens) {
+      diffA.push(`${label} max_num_batched_tokens=${ra.maxNumBatchedTokens}`);
+      diffB.push(`${label} max_num_batched_tokens=${rb.maxNumBatchedTokens}`);
+    }
+    if (ra.maxNumSeqs !== rb.maxNumSeqs) {
+      diffA.push(`${label} max_num_seqs=${ra.maxNumSeqs}`);
+      diffB.push(`${label} max_num_seqs=${rb.maxNumSeqs}`);
+    }
+    if (ra.blockSizeTokens !== rb.blockSizeTokens) {
+      diffA.push(`${label} block_size=${ra.blockSizeTokens}`);
+      diffB.push(`${label} block_size=${rb.blockSizeTokens}`);
+    }
+    if (ra.gpuMemoryUtilization !== rb.gpuMemoryUtilization) {
+      diffA.push(`${label} gpu_memory_utilization=${ra.gpuMemoryUtilization}`);
+      diffB.push(`${label} gpu_memory_utilization=${rb.gpuMemoryUtilization}`);
+    }
+    if (
+      ra.enableEplb !== rb.enableEplb ||
+      ra.eplbRedundantExperts !== rb.eplbRedundantExperts ||
+      ra.dynamicEplb !== rb.dynamicEplb
+    ) {
+      diffA.push(
+        `${label} EPLB=${ra.enableEplb ? `on+${ra.eplbRedundantExperts}${ra.dynamicEplb ? "(dyn)" : ""}` : "off"}`,
+      );
+      diffB.push(
+        `${label} EPLB=${rb.enableEplb ? `on+${rb.eplbRedundantExperts}${rb.dynamicEplb ? "(dyn)" : ""}` : "off"}`,
+      );
+    }
+    if (ra.numSpecTokens !== rb.numSpecTokens) {
+      diffA.push(`${label} num_speculative_tokens=${ra.numSpecTokens}`);
+      diffB.push(`${label} num_speculative_tokens=${rb.numSpecTokens}`);
+    }
+    if (ra.allowLongMaxModelLen !== rb.allowLongMaxModelLen) {
+      diffA.push(`${label} allow_long_max_model_len=${ra.allowLongMaxModelLen}`);
+      diffB.push(`${label} allow_long_max_model_len=${rb.allowLongMaxModelLen}`);
+    }
+    if (ra.cardId && rb.cardId && ra.cardId !== rb.cardId && (roleKey === "decode" || pa.cardId === pb.cardId)) {
+      diffA.push(`${label} 硬件 ${ra.cardId}`);
+      diffB.push(`${label} 硬件 ${rb.cardId}`);
+    }
+    const roleHbmDiff = formatHbmPair(ra.totalDeviceBytes, rb.totalDeviceBytes, ra.totalDeviceGiB, rb.totalDeviceGiB);
+    if (roleHbmDiff && (roleKey === "decode" || topHbmDiff === null)) {
+      diffA.push(`${label} 显存 ${roleHbmDiff[0]} GiB`);
+      diffB.push(`${label} 显存 ${roleHbmDiff[1]} GiB`);
+    }
+    if (
+      ra.weightPrecision &&
+      rb.weightPrecision &&
+      ra.weightPrecision !== rb.weightPrecision &&
+      (roleKey === "decode" || pa.weightPrecision === pb.weightPrecision)
+    ) {
+      diffA.push(`${label} 权重 ${ra.weightPrecision}`);
+      diffB.push(`${label} 权重 ${rb.weightPrecision}`);
+    }
+    if (
+      ra.kvCacheDtype &&
+      rb.kvCacheDtype &&
+      ra.kvCacheDtype !== rb.kvCacheDtype &&
+      (roleKey === "decode" || pa.kvCacheDtype === pb.kvCacheDtype)
+    ) {
+      diffA.push(`${label} KV ${ra.kvCacheDtype}`);
+      diffB.push(`${label} KV ${rb.kvCacheDtype}`);
+    }
+    if (
+      ra.cudagraphMode &&
+      rb.cudagraphMode &&
+      ra.cudagraphMode !== rb.cudagraphMode &&
+      (roleKey === "decode" || pa.cudagraphMode === pb.cudagraphMode)
+    ) {
+      diffA.push(`${label} cudagraph_mode=${ra.cudagraphMode}`);
+      diffB.push(`${label} cudagraph_mode=${rb.cudagraphMode}`);
+    }
+    if (
+      ra.weightNzMode !== undefined &&
+      rb.weightNzMode !== undefined &&
+      ra.weightNzMode !== rb.weightNzMode &&
+      (roleKey === "decode" || pa.weightNzMode === pb.weightNzMode)
+    ) {
+      diffA.push(`${label} weight_nz_mode=${ra.weightNzMode}`);
+      diffB.push(`${label} weight_nz_mode=${rb.weightNzMode}`);
+    }
+    if (
+      ra.weightRevision !== undefined &&
+      rb.weightRevision !== undefined &&
+      (ra.weightRevision ?? null) !== (rb.weightRevision ?? null) &&
+      (roleKey === "decode" || (pa.weightRevision ?? null) === (pb.weightRevision ?? null))
+    ) {
+      diffA.push(`${label} 权重版本 ${ra.weightRevision ?? "默认"}`);
+      diffB.push(`${label} 权重版本 ${rb.weightRevision ?? "默认"}`);
     }
   }
   if (pa.cardId && pb.cardId && pa.cardId !== pb.cardId) {
@@ -181,13 +278,9 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
     diffA.push(`版本 ${pa.version}`);
     diffB.push(`版本 ${pb.version}`);
   }
-  if (
-    pa.totalDeviceGiB !== undefined &&
-    pb.totalDeviceGiB !== undefined &&
-    Math.abs(pa.totalDeviceGiB - pb.totalDeviceGiB) > 1e-2
-  ) {
-    diffA.push(`显存 ${pa.totalDeviceGiB} GiB`);
-    diffB.push(`显存 ${pb.totalDeviceGiB} GiB`);
+  if (topHbmDiff) {
+    diffA.push(`显存 ${topHbmDiff[0]} GiB`);
+    diffB.push(`显存 ${topHbmDiff[1]} GiB`);
   }
   if ((pa.weightRevision ?? null) !== (pb.weightRevision ?? null)) {
     diffA.push(`权重版本 ${pa.weightRevision ?? "默认"}`);
@@ -196,6 +289,13 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
   if (pa.workloadSummary && pb.workloadSummary && pa.workloadSummary !== pb.workloadSummary) {
     diffA.push(`负载长度 ${pa.workloadSummary}`);
     diffB.push(`负载长度 ${pb.workloadSummary}`);
+  } else if (
+    pa.workloadIdentityKey &&
+    pb.workloadIdentityKey &&
+    pa.workloadIdentityKey !== pb.workloadIdentityKey
+  ) {
+    diffA.push(`请求序列 ${pa.workloadIdentityKey}`);
+    diffB.push(`请求序列 ${pb.workloadIdentityKey}`);
   }
   if (pa.weightPrecision !== pb.weightPrecision) {
     diffA.push(`权重 ${pa.weightPrecision}`);
@@ -212,6 +312,18 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
   if (pa.weightNzMode !== pb.weightNzMode) {
     diffA.push(`weight_nz_mode=${pa.weightNzMode}`);
     diffB.push(`weight_nz_mode=${pb.weightNzMode}`);
+  }
+  if (
+    pa.payloadGiBps !== undefined &&
+    pb.payloadGiBps !== undefined &&
+    pa.payloadGiBps !== pb.payloadGiBps
+  ) {
+    diffA.push(`KV 传输带宽 ${pa.payloadGiBps ?? "—"} GiB/s`);
+    diffB.push(`KV 传输带宽 ${pb.payloadGiBps ?? "—"} GiB/s`);
+  }
+  if (pa.kvConnector !== undefined && pb.kvConnector !== undefined && pa.kvConnector !== pb.kvConnector) {
+    diffA.push(`KV 连接器 ${pa.kvConnector ?? "—"}`);
+    diffB.push(`KV 连接器 ${pb.kvConnector ?? "—"}`);
   }
   if (pa.pdGatewayPolicy !== pb.pdGatewayPolicy) {
     diffA.push(`网关 ${pa.pdGatewayPolicy ?? "legacy-greedy"}`);
@@ -234,7 +346,12 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
 export function buildMeasurementContext(
   report: WorkbenchDeploymentReport,
   load: RuntimeLoad,
-  jobsOverride?: readonly { readonly input: number; readonly output: number }[],
+  jobsOverride?: readonly {
+    readonly input: number;
+    readonly output: number;
+    readonly arrivalMs?: number;
+    readonly cachedTokens?: number;
+  }[],
 ): Context {
   const c = report.effectiveConfig;
   const roles: RoleDeploymentFingerprint[] = report.roles.map((r) => {
@@ -247,10 +364,32 @@ export function buildMeasurementContext(
     const eplbRedundantExperts = enableEplb
       ? (c.numRedundantExperts ?? c.eplbRedundantExperts ?? s.numRedundantExperts ?? 0)
       : 0;
-    const numSpecTokens = c.numSpecTokens ?? s.numSpecTokens ?? 0;
+    const numSpecTokens =
+      s.numSpecTokens ??
+      (r.role === "decode"
+        ? (c.decodeNumSpecTokens ?? c.numSpecTokens ?? 0)
+        : r.role === "prefill"
+          ? 0
+          : (c.numSpecTokens ?? 0));
     const allowLongMaxModelLen = Boolean(c.allowLongMaxModelLen || s.allowLongMaxModelLen);
+    const roleCudagraphMode =
+      r.role === "decode"
+        ? c.decodeEnforceEager || s.enforceEager
+          ? "NONE"
+          : (s.cudagraphMode ?? c.decodeCudagraphMode ?? c.cudagraphMode)
+        : c.enforceEager || s.enforceEager
+          ? "NONE"
+          : (s.cudagraphMode ?? c.cudagraphMode);
     return {
       role: r.role,
+      cardId: r.plan.card.id,
+      totalDeviceGiB: Number((r.plan.totalHbmBytes / GIB).toFixed(2)),
+      totalDeviceBytes: Math.round(r.plan.totalHbmBytes),
+      weightPrecision: s.weightPrecision,
+      kvCacheDtype: s.kvCacheDtype,
+      cudagraphMode: roleCudagraphMode,
+      weightNzMode: s.weightNzMode,
+      weightRevision: r.plan.quantPrecisionMap ? (c.weightRevision ?? report.model.weightRevision ?? null) : null,
       instanceCount: r.instanceCount,
       nodesPerInstance: r.nodesPerInstance,
       tpSize: r.tpSize,
@@ -286,17 +425,27 @@ export function buildMeasurementContext(
     effectiveJobs.length > 0
       ? `${effectiveJobs.length}req:in${minIn}-${maxIn}/out${minOut}-${maxOut}`
       : "0req";
+  // Open-loop arrivals are regenerated from load.qps/seed by the sweep scheduler;
+  // omit synthetic Gamma arrivalMs so Act 01 and Act 02 share the exact same key.
+  const workloadIdentityKey = computeWorkloadIdentityKey(effectiveJobs, {
+    includeArrivalMs: load.kind !== "open",
+  });
   const payload: DeploymentFingerprintPayload = {
     topology: c.topology,
+    modelIdentityKey: computeModelIdentityKey(report.model),
     cardId: c.cardId,
     version: c.version,
     totalDeviceGiB: Number(report.hardware.hbmGiB.toFixed(2)),
+    totalDeviceBytes: Math.round(report.primaryPlan.totalHbmBytes),
     weightRevision: c.weightRevision ?? report.model.weightRevision ?? null,
     workloadSummary,
+    workloadIdentityKey,
     weightPrecision: c.weightPrecision,
     kvCacheDtype: c.kvCacheDtype,
     cudagraphMode: c.enforceEager ? "NONE" : c.cudagraphMode,
     weightNzMode: c.weightNzMode,
+    payloadGiBps: c.topology === "pd" ? Number(c.payloadGiBps.toFixed(6)) : null,
+    kvConnector: c.topology === "pd" ? (c.kvConnector ?? "MooncakeConnectorV1") : null,
     pdGatewayPolicy: c.topology === "pd" ? (c.pdGatewayPolicy ?? "legacy-greedy") : null,
     pdGatewayApiReplicas: c.topology === "pd" ? Math.max(1, Math.floor(c.pdGatewayApiReplicas ?? 1)) : null,
     ...(c.includeVisionEncoder && report.model.spec.visionSpec ? { includeVisionEncoder: true } : {}),
@@ -523,6 +672,120 @@ function checkMetadataDeploymentParams(
     (r) => r.allowLongMaxModelLen,
   );
 
+  const rawCard = meta.card_id ?? meta.cardId ?? meta.hardware;
+  if (typeof rawCard === "string" && rawCard.trim()) {
+    const normalizedCard = normalizeAscendCalcCardAlias(rawCard) ?? rawCard.trim().toLowerCase();
+    const roleCards = roles
+      .map((r) => r.cardId ?? params.cardId)
+      .filter((v): v is string => typeof v === "string" && v.length > 0);
+    if (roleCards.length > 0) {
+      const matches = (r: RoleDeploymentFingerprint) => {
+        const card = r.cardId ?? params.cardId;
+        return typeof card === "string" && card.toLowerCase() === normalizedCard;
+      };
+      constraints.push({ label: "card_id", declared: rawCard.trim(), matches });
+      if (!roles.some(matches)) {
+        hadFieldMismatch = true;
+        issues.push(`硬件卡型 ${rawCard} 与当前部署（${Array.from(new Set(roleCards)).join("/")}）不同`);
+      }
+    }
+  }
+
+  const rawDeviceGiB = finiteNumber(meta.total_device_gib ?? meta.totalDeviceGiB ?? meta.hbm_gib);
+  if (rawDeviceGiB !== null) {
+    const roleGiB = (r: RoleDeploymentFingerprint): number | undefined =>
+      r.totalDeviceBytes !== undefined
+        ? r.totalDeviceBytes / GIB
+        : (r.totalDeviceGiB ??
+          (params.totalDeviceBytes !== undefined ? params.totalDeviceBytes / GIB : params.totalDeviceGiB));
+    const available = roles.map(roleGiB).filter((v): v is number => v !== undefined);
+    if (available.length > 0) {
+      const matches = (r: RoleDeploymentFingerprint) => {
+        const actual = roleGiB(r);
+        return actual !== undefined && Math.abs(actual - rawDeviceGiB) <= 0.05;
+      };
+      constraints.push({ label: "total_device_gib", declared: String(rawDeviceGiB), matches });
+      if (!roles.some(matches)) {
+        hadFieldMismatch = true;
+        const actualText = Array.from(new Set(available.map((v) => `${Number(v.toFixed(2))} GiB`))).join("/");
+        issues.push(`可见显存 ${rawDeviceGiB} GiB 与当前部署（${actualText}）不同`);
+      }
+    }
+  }
+
+  const rawWeightRev = meta.weight_revision ?? meta.weightRevision;
+  if (typeof rawWeightRev === "string" && rawWeightRev.trim()) {
+    const declaredRev = rawWeightRev.trim();
+    const roleRevs = roles
+      .map((r) => (r.weightRevision !== undefined ? r.weightRevision : (params.weightRevision ?? null)))
+      .filter((v): v is string => typeof v === "string" && v.length > 0);
+    if (roleRevs.length > 0) {
+      const matches = (r: RoleDeploymentFingerprint) => {
+        const rev = r.weightRevision !== undefined ? r.weightRevision : (params.weightRevision ?? null);
+        return rev === declaredRev;
+      };
+      constraints.push({ label: "weight_revision", declared: declaredRev, matches });
+      if (!roles.some(matches)) {
+        hadFieldMismatch = true;
+        issues.push(`权重版本 ${rawWeightRev} 与当前部署（${Array.from(new Set(roleRevs)).join("/")}）不同`);
+      }
+    }
+  }
+
+  const rawPrecision = meta.precision ?? meta.weight_precision ?? meta.weightPrecision;
+  if (typeof rawPrecision === "string" && rawPrecision.trim()) {
+    const norm = normalizeWeightPrecisionAlias(rawPrecision) ?? rawPrecision.trim().toLowerCase();
+    const matches = (r: RoleDeploymentFingerprint) =>
+      (r.weightPrecision ?? params.weightPrecision).toLowerCase() === norm;
+    constraints.push({ label: "weight_precision", declared: rawPrecision.trim(), matches });
+    if (!roles.some(matches)) {
+      hadFieldMismatch = true;
+      const actual = Array.from(new Set(roles.map((r) => r.weightPrecision ?? params.weightPrecision))).join(
+        "/",
+      );
+      issues.push(`权重精度 ${rawPrecision} 与当前部署（${actual}）不同`);
+    }
+  }
+
+  const rawKvDtype = meta.kv_cache_dtype ?? meta.kvCacheDtype;
+  if (typeof rawKvDtype === "string" && rawKvDtype.trim()) {
+    const norm = rawKvDtype.trim().toLowerCase();
+    const matches = (r: RoleDeploymentFingerprint) =>
+      (r.kvCacheDtype ?? params.kvCacheDtype).toLowerCase() === norm;
+    constraints.push({ label: "kv_cache_dtype", declared: rawKvDtype.trim(), matches });
+    if (!roles.some(matches)) {
+      hadFieldMismatch = true;
+      const actual = Array.from(new Set(roles.map((r) => r.kvCacheDtype ?? params.kvCacheDtype))).join("/");
+      issues.push(`KV 缓存类型 ${rawKvDtype} 与当前部署（${actual}）不同`);
+    }
+  }
+
+  const rawCudagraph = meta.cudagraph_mode ?? meta.cudagraphMode;
+  if (typeof rawCudagraph === "string" && rawCudagraph.trim()) {
+    const norm = rawCudagraph.trim().toUpperCase();
+    const matches = (r: RoleDeploymentFingerprint) =>
+      (r.cudagraphMode ?? params.cudagraphMode).toUpperCase() === norm;
+    constraints.push({ label: "cudagraph_mode", declared: rawCudagraph.trim(), matches });
+    if (!roles.some(matches)) {
+      hadFieldMismatch = true;
+      const actual = Array.from(new Set(roles.map((r) => r.cudagraphMode ?? params.cudagraphMode))).join("/");
+      issues.push(`cudagraph_mode ${rawCudagraph} 与当前部署（${actual}）不同`);
+    }
+  }
+
+  const rawNz = finiteNumber(meta.weight_nz_mode ?? meta.weightNzMode);
+  if (rawNz !== null) {
+    const matches = (r: RoleDeploymentFingerprint) => (r.weightNzMode ?? params.weightNzMode) === rawNz;
+    constraints.push({ label: "weight_nz_mode", declared: String(rawNz), matches });
+    if (!roles.some(matches)) {
+      hadFieldMismatch = true;
+      const actual = Array.from(new Set(roles.map((r) => String(r.weightNzMode ?? params.weightNzMode)))).join(
+        "/",
+      );
+      issues.push(`weight_nz_mode ${rawNz} 与当前部署（${actual}）不同`);
+    }
+  }
+
   // Holistic per-role match: all declared role-level constraints must hold on the SAME role instance.
   if (
     !hadFieldMismatch &&
@@ -533,63 +796,11 @@ function checkMetadataDeploymentParams(
     issues.push(`部署参数组合（${summary}）无法整体匹配当前任一角色实例`);
   }
 
-  const rawCard = meta.card_id ?? meta.cardId ?? meta.hardware;
-  if (typeof rawCard === "string" && rawCard.trim() && params.cardId) {
-    const normalizedCard = normalizeAscendCalcCardAlias(rawCard) ?? rawCard.trim().toLowerCase();
-    if (normalizedCard !== params.cardId.toLowerCase()) {
-      issues.push(`硬件卡型 ${rawCard} 与当前部署（${params.cardId}）不同`);
-    }
-  }
-
   const rawVersion = meta.vllm_ascend_version ?? meta.version;
   if (typeof rawVersion === "string" && rawVersion.trim() && params.version) {
     if (rawVersion.trim().toLowerCase() !== params.version.toLowerCase()) {
       issues.push(`vLLM-Ascend 版本 ${rawVersion} 与当前部署（${params.version}）不同`);
     }
-  }
-
-  const rawDeviceGiB = finiteNumber(meta.total_device_gib ?? meta.totalDeviceGiB ?? meta.hbm_gib);
-  if (
-    rawDeviceGiB !== null &&
-    params.totalDeviceGiB !== undefined &&
-    Math.abs(rawDeviceGiB - params.totalDeviceGiB) > 0.05
-  ) {
-    issues.push(`可见显存 ${rawDeviceGiB} GiB 与当前部署（${params.totalDeviceGiB} GiB）不同`);
-  }
-
-  const rawWeightRev = meta.weight_revision ?? meta.weightRevision;
-  if (typeof rawWeightRev === "string" && rawWeightRev.trim() && params.weightRevision) {
-    if (rawWeightRev.trim() !== params.weightRevision) {
-      issues.push(`权重版本 ${rawWeightRev} 与当前部署（${params.weightRevision}）不同`);
-    }
-  }
-
-  const rawPrecision = meta.precision ?? meta.weight_precision ?? meta.weightPrecision;
-  if (typeof rawPrecision === "string" && rawPrecision.trim()) {
-    const norm = normalizeWeightPrecisionAlias(rawPrecision) ?? rawPrecision.trim().toLowerCase();
-    if (norm !== params.weightPrecision.toLowerCase()) {
-      issues.push(`权重精度 ${rawPrecision} 与当前部署（${params.weightPrecision}）不同`);
-    }
-  }
-
-  const rawKvDtype = meta.kv_cache_dtype ?? meta.kvCacheDtype;
-  if (typeof rawKvDtype === "string" && rawKvDtype.trim()) {
-    const norm = rawKvDtype.trim().toLowerCase();
-    if (norm !== params.kvCacheDtype.toLowerCase()) {
-      issues.push(`KV 缓存类型 ${rawKvDtype} 与当前部署（${params.kvCacheDtype}）不同`);
-    }
-  }
-
-  const rawCudagraph = meta.cudagraph_mode ?? meta.cudagraphMode;
-  if (typeof rawCudagraph === "string" && rawCudagraph.trim()) {
-    if (rawCudagraph.trim().toUpperCase() !== params.cudagraphMode.toUpperCase()) {
-      issues.push(`cudagraph_mode ${rawCudagraph} 与当前部署（${params.cudagraphMode}）不同`);
-    }
-  }
-
-  const rawNz = finiteNumber(meta.weight_nz_mode ?? meta.weightNzMode);
-  if (rawNz !== null && rawNz !== params.weightNzMode) {
-    issues.push(`weight_nz_mode ${rawNz} 与当前部署（${params.weightNzMode}）不同`);
   }
 
   const rawGateway = meta.gateway_policy ?? meta.pd_gateway_policy ?? meta.pdGatewayPolicy;

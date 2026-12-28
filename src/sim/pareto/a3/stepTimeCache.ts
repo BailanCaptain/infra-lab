@@ -3,7 +3,11 @@ import { type Execution, snapshotExecution } from "./clockSupport";
 import type { Batch, Clock, StepTime } from "./events";
 import { kernelRevision } from "./kernels";
 import { operatorClock, type StepBill } from "./operatorClock";
-import { fnv1a64Hex } from "./workbenchV2Deployment";
+import {
+  computeCanonicalQuantMapHash,
+  computeCanonicalSpecHash,
+  fnv1a64Hex,
+} from "./workbenchV2Deployment";
 
 export const DEFAULT_STEP_TIME_CACHE_MAX_BYTES = 48 * 1024 * 1024; // 48 MiB (§4.4)
 export const DEFAULT_STEP_TIME_CACHE_MAX_ENTRIES = 250_000;
@@ -78,10 +82,8 @@ export function computePlanClockScopeKey(
 ): string {
   const exec = snapshotExecution(execution);
   const s = plan.inputSummary;
-  const qm = plan.quantPrecisionMap;
-  const quantSig = qm
-    ? `${qm.modelQuantType}:${qm.mappedLayerCount}:${qm.mappedModuleCount}:${qm.floatModuleCount}:${qm.summary}`
-    : "no-qm";
+  const specHash = computeCanonicalSpecHash(plan.spec);
+  const quantSig = computeCanonicalQuantMapHash(plan.quantPrecisionMap);
   const graphSig = plan.graphCapture
     ? `${plan.graphCapture.error ?? ""}:${plan.graphCapture.sharedTokenLimit ?? ""}:${plan.graphCapture.decodeTokens.join(",")}:${plan.graphCapture.mixedTokens.join(",")}`
     : "no-gc";
@@ -91,24 +93,21 @@ export function computePlanClockScopeKey(
     c: calibrationId,
     e: serializeExecutionScope(exec),
     card: plan.card.id,
-    model: [
-      plan.spec.modelType,
-      plan.spec.numLayers,
-      plan.spec.hidden,
-      plan.spec.vocab,
-      plan.spec.maxPosition,
-      plan.spec.layers.length,
-    ],
+    model: specHash,
     qm: quantSig,
     nodes: plan.placement.nodes,
     perNode: plan.placement.perNode,
+    cards: plan.placement.cards,
     s: [
       s.weightPrecision,
+      s.effectiveWeightPrecision,
       s.activationDtype ?? "auto",
       s.kvCacheDtype,
       s.weightNzMode,
+      s.effectiveBlockSize,
       s.tpSize,
       s.dpSize,
+      s.dpLocalSize ?? null,
       s.ppSize,
       s.pcpSize,
       s.dcpSize,
@@ -118,6 +117,8 @@ export function computePlanClockScopeKey(
       s.numRedundantExperts ?? 0,
       s.numSpecTokens ?? 0,
       s.cudagraphMode,
+      s.enforceEager ? 1 : 0,
+      s.enableMlapo ? 1 : 0,
       s.maxCudagraphCaptureSize ?? null,
       s.mc2TokensCapacity ?? null,
       s.useV2ModelRunner ?? null,

@@ -12,8 +12,83 @@ export function chartScale(values: readonly (number | null)[], height: number, s
     y: (v: number) => height * (1 - v / max),
   };
 }
-export function chartSlots(count: number, width: number) {
-  return Array.from({ length: count }, (_, i) => (count === 1 ? width / 2 : (width * i) / (count - 1)));
+export type SlotAxisScale = "linear" | "log2";
+
+export function chartSlots(count: number, width: number): number[];
+export function chartSlots(values: readonly number[], width: number): number[];
+export function chartSlots(countOrValues: number | readonly number[], width: number): number[] {
+  if (typeof countOrValues === "number") {
+    return Array.from({ length: countOrValues }, (_, i) =>
+      countOrValues === 1 ? width / 2 : (width * i) / (countOrValues - 1),
+    );
+  }
+  return chartValueSlots(countOrValues, width).xs;
+}
+
+/**
+ * Place numeric sweep load points proportionally along the X axis.
+ * Uses a log2 axis when all values are positive and span >= 8x (e.g.
+ * concurrency 1..64 or QPS 0.5..16) so every 2x load doubling occupies equal
+ * horizontal distance without cramping low-load points or distorting knee slopes;
+ * uses linear proportional spacing otherwise.
+ */
+export function chartValueSlots(
+  values: readonly number[],
+  width: number,
+): { readonly xs: number[]; readonly scale: SlotAxisScale } {
+  const n = values.length;
+  if (n === 0) return { xs: [], scale: "linear" };
+  if (n === 1) return { xs: [width / 2], scale: "linear" };
+  if (!values.every((v) => Number.isFinite(v))) {
+    return {
+      xs: Array.from({ length: n }, (_, i) => (width * i) / (n - 1)),
+      scale: "linear",
+    };
+  }
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (max <= min) {
+    return {
+      xs: Array.from({ length: n }, (_, i) => (width * i) / (n - 1)),
+      scale: "linear",
+    };
+  }
+  const useLog2 = min > 0 && max / min >= 8;
+  const mapped = useLog2 ? values.map((v) => Math.log2(v)) : values;
+  const lo = Math.min(...mapped);
+  const hi = Math.max(...mapped);
+  const span = hi - lo || 1;
+  return {
+    xs: mapped.map((v) => (width * (v - lo)) / span),
+    scale: useLog2 ? "log2" : "linear",
+  };
+}
+
+/** Partition [minX, maxX] into non-overlapping Voronoi hit regions for centered buttons. */
+export function slotHitRegions(
+  xs: readonly number[],
+  minX: number,
+  maxX: number,
+): { readonly center: number; readonly width: number }[] {
+  const n = xs.length;
+  if (n === 0) return [];
+  const lo = Math.min(minX, maxX);
+  const hi = Math.max(minX, maxX);
+  if (n === 1) {
+    return [{ center: (lo + hi) / 2, width: Math.max(0, hi - lo) }];
+  }
+  const order = xs.map((x, idx) => ({ x, idx })).sort((a, b) => a.x - b.x || a.idx - b.idx);
+  const out = new Array<{ readonly center: number; readonly width: number }>(n);
+  for (let k = 0; k < n; k++) {
+    const cur = order[k]!;
+    const left = k === 0 ? lo : Math.max(lo, Math.min(hi, (order[k - 1]!.x + cur.x) / 2));
+    const right = k === n - 1 ? hi : Math.max(left, Math.min(hi, (cur.x + order[k + 1]!.x) / 2));
+    out[cur.idx] = {
+      center: (left + right) / 2,
+      width: Math.max(0, right - left),
+    };
+  }
+  return out;
 }
 export function metricPath(
   xs: readonly number[],

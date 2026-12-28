@@ -17,6 +17,7 @@ import {
   type RuntimeLoad,
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import {
+  checkResolvedDeploymentDimensions,
   evaluateWorkbenchDeployment,
   type WorkbenchConfigOverrides,
   type WorkbenchDeploymentReport,
@@ -43,25 +44,38 @@ const variables = {
 type Variable = keyof typeof variables;
 type Config = WorkbenchDeploymentReport["effectiveConfig"];
 const ratio = (p: number, d: number) => `${p}P + ${d}D`;
-function choices(c: Config, v: Variable) {
-  const maxRanksPerNode = getCardMaxRanksPerNode(c.cardId);
-  const pWorld = c.tpSize * c.dpSize * c.ppSize * c.pcpSize;
-  const pLocalLimit =
-    c.dpLocalSize && c.dpLocalSize > 0
-      ? Math.min(maxRanksPerNode, c.tpSize * c.ppSize * c.pcpSize * Math.min(c.dpSize, c.dpLocalSize))
-      : maxRanksPerNode;
-  const pNodes = Math.max(1, Math.ceil(pWorld / Math.max(1, pLocalLimit)));
+function effectivePoolNodes(
+  tp: number,
+  dp: number,
+  pp: number,
+  pcp: number,
+  dpLocal: number | undefined,
+  maxRanksPerNode: number,
+) {
+  const world = tp * dp * pp * pcp;
+  const validDpLocal =
+    dpLocal !== undefined &&
+    Number.isSafeInteger(dpLocal) &&
+    dpLocal >= 1 &&
+    dpLocal <= dp &&
+    dp % dpLocal === 0 &&
+    dpLocal * tp * pp * pcp <= maxRanksPerNode
+      ? dpLocal
+      : undefined;
+  const localLimit = validDpLocal ? validDpLocal * tp * pp * pcp : maxRanksPerNode;
+  return Math.max(1, Math.ceil(world / Math.max(1, localLimit)));
+}
+
+export function analysisChoices(c: Config, v: Variable) {
+  const pMaxRanksPerNode = getCardMaxRanksPerNode(c.cardId);
+  const dMaxRanksPerNode = getCardMaxRanksPerNode(c.decodeCardId ?? c.cardId);
+  const pNodes = effectivePoolNodes(c.tpSize, c.dpSize, c.ppSize, c.pcpSize, c.dpLocalSize, pMaxRanksPerNode);
   const dTp = c.decodeTpSize ?? c.tpSize;
   const dDp = c.decodeDpSize ?? c.dpSize;
   const dPp = c.decodePpSize ?? c.ppSize;
   const dPcp = c.decodePcpSize ?? c.pcpSize;
-  const dWorld = dTp * dDp * dPp * dPcp;
   const dLocalDp = c.decodeDpLocalSize ?? c.dpLocalSize;
-  const dLocalLimit =
-    dLocalDp && dLocalDp > 0
-      ? Math.min(maxRanksPerNode, dTp * dPp * dPcp * Math.min(dDp, dLocalDp))
-      : maxRanksPerNode;
-  const dNodes = Math.max(1, Math.ceil(dWorld / Math.max(1, dLocalLimit)));
+  const dNodes = effectivePoolNodes(dTp, dDp, dPp, dPcp, dLocalDp, dMaxRanksPerNode);
   const totalNodes = c.prefillInstances * pNodes + c.decodeInstances * dNodes;
 
   switch (v) {
@@ -76,7 +90,10 @@ function choices(c: Config, v: Variable) {
         const remNodes = totalNodes - p * pNodes;
         if (remNodes % dNodes === 0) {
           const d = remNodes / dNodes;
-          if (d >= 1) {
+          if (
+            d >= 1 &&
+            checkResolvedDeploymentDimensions({ ...c, prefillInstances: p, decodeInstances: d }) === null
+          ) {
             pairs.push({
               name: ratio(p, d),
               patch: { prefillInstances: p, decodeInstances: d },
@@ -100,7 +117,7 @@ function choices(c: Config, v: Variable) {
         .map((dp) => {
           const tp = world / dp;
           const ranksPerDpReplica = Math.max(1, tp * c.ppSize * c.pcpSize);
-          const maxLocalDp = Math.max(1, Math.floor(maxRanksPerNode / ranksPerDpReplica));
+          const maxLocalDp = Math.max(1, Math.floor(pMaxRanksPerNode / ranksPerDpReplica));
           const dpLocalSize = Math.min(dp, maxLocalDp);
           return {
             name: `TP${tp} · DP${dp}`,
@@ -185,24 +202,28 @@ export function AnalysisStage(props: Props) {
   const ab = mode === "ab";
   const plan = useMemo(() => preset(scenario, input), [scenario, input]);
   const c = plan.config;
-  const nameA = describe(c, variable);
-  const options = choices(c, variable).filter((o) => o.name !== nameA);
+  const hasRatioAlternatives =
+    analysisChoices(c, "ratio").filter((o) => o.name !== describe(c, "ratio")).length > 0;
+  const effectiveVariable: Variable =
+    variable === "ratio" && !hasRatioAlternatives ? "budget" : variable;
+  const nameA = describe(c, effectiveVariable);
+  const options = analysisChoices(c, effectiveVariable).filter((o) => o.name !== nameA);
   const primary =
-    variable === "budget"
+    effectiveVariable === "budget"
       ? c.maxNumBatchedTokens === 4096
         ? "8,192 tok"
         : "4,096 tok"
-      : variable === "ratio"
+      : effectiveVariable === "ratio"
         ? ratio(c.prefillInstances - 1, c.decodeInstances + 1)
-        : variable === "slots"
+        : effectiveVariable === "slots"
           ? "16 槽"
-          : variable === "memory"
+          : effectiveVariable === "memory"
             ? "0.95"
             : null;
   const option = options.find((o) => o.name === (choice ?? primary)) ?? options[0];
   const patch: WorkbenchConfigOverrides = option?.patch ?? {};
   const base = { ...plan, config: { ...c, load }, side: "A" as const };
-  const selectionKey = JSON.stringify([scenario, variable, choice]);
+  const selectionKey = JSON.stringify([scenario, effectiveVariable, choice]);
   const candidate = {
     ...base,
     consent: plan.consent || consentKey === selectionKey,
@@ -237,7 +258,7 @@ export function AnalysisStage(props: Props) {
         ? "长短混合"
         : "固定总资源: 4 台 A3 (32 卡) · 短问答"
     : "当前实验";
-  const key = [scenario, variable, option?.name, load.kind, ab, candidate.consent].join(":");
+  const key = [scenario, effectiveVariable, option?.name, load.kind, ab, candidate.consent].join(":");
   const current = loadValue(load);
   const choose = (x: number) => setLoad({ ...load, [load.kind === "closed" ? "concurrency" : "qps"]: x });
   const canReuse =
@@ -282,7 +303,7 @@ export function AnalysisStage(props: Props) {
           )}
           <select
             aria-label="对比变量"
-            value={variable}
+            value={effectiveVariable}
             onChange={(e) => {
               select(e.target.value as Variable);
               setChoice(null);
@@ -294,7 +315,7 @@ export function AnalysisStage(props: Props) {
                 value={k}
                 disabled={
                   (!pd && ["ratio", "slots", "gateway"].includes(k)) ||
-                  (k === "ratio" && c.prefillInstances + c.decodeInstances <= 2) ||
+                  (k === "ratio" && !hasRatioAlternatives) ||
                   (k === "parallel" && c.tpSize * c.dpSize < 2)
                 }
               >
@@ -320,7 +341,7 @@ export function AnalysisStage(props: Props) {
       data-testid="wb5-analysis"
       data-mode={ab ? "ab" : "report"}
       data-case={scenario}
-      data-variable={variable}
+      data-variable={effectiveVariable}
       data-x={current}
     >
       <PairedSweeps
@@ -335,7 +356,7 @@ export function AnalysisStage(props: Props) {
           scenario,
           load,
           choose,
-          variable,
+          variable: effectiveVariable,
           summary,
           showMeasured,
           props,

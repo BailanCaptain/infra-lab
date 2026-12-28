@@ -311,19 +311,44 @@ function buildPoolForSupport(
   plan: DeployPlanReport,
   decode: boolean,
 ): PoolDeployInput {
+  const s = plan.inputSummary;
+  const poolCudagraphMode = decode
+    ? cfg.decodeEnforceEager || s.enforceEager
+      ? "NONE"
+      : (s.cudagraphMode ?? cfg.decodeCudagraphMode ?? cfg.cudagraphMode)
+    : cfg.enforceEager || s.enforceEager
+      ? "NONE"
+      : (s.cudagraphMode ?? cfg.cudagraphMode);
+  const poolEnforceEager = Boolean(
+    (decode ? cfg.decodeEnforceEager : cfg.enforceEager) || s.enforceEager || poolCudagraphMode === "NONE",
+  );
+  const poolNumSpecTokens = decode
+    ? cfg.decodeNumSpecTokens === 0
+      ? undefined
+      : (s.numSpecTokens ?? cfg.decodeNumSpecTokens ?? cfg.numSpecTokens)
+    : cfg.topology === "pd"
+      ? undefined
+      : (s.numSpecTokens ?? cfg.numSpecTokens);
+  const poolTotalDeviceGiB = decode ? (cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB) : cfg.totalDeviceGiB;
   return {
-    cardId: cfg.cardId,
-    instanceCount: decode ? cfg.decodeInstances : cfg.topology === "pd" ? cfg.prefillInstances : cfg.instanceCount,
-    weightPrecision: cfg.weightPrecision,
-    kvCacheDtype: cfg.kvCacheDtype,
-    tpSize: decode ? (cfg.decodeTpSize ?? cfg.tpSize) : cfg.tpSize,
-    ppSize: decode ? (cfg.decodePpSize ?? cfg.ppSize) : cfg.ppSize,
-    dpSize: decode ? (cfg.decodeDpSize ?? cfg.dpSize) : cfg.dpSize,
-    pcpSize: decode ? (cfg.decodePcpSize ?? cfg.pcpSize) : cfg.pcpSize,
-    dcpSize: decode ? (cfg.decodeDcpSize ?? cfg.dcpSize) : cfg.dcpSize,
-    enableEp: plan.inputSummary.enableEp,
-    ...(plan.inputSummary.enableEp && cfg.enableEplb ? { enableEplb: true } : {}),
-    ...(plan.inputSummary.enableEp && cfg.dynamicEplb ? { dynamicEplb: true } : {}),
+    cardId: plan.card.id,
+    instanceCount: decode
+      ? cfg.decodeInstances
+      : cfg.topology === "pd"
+        ? cfg.prefillInstances
+        : cfg.instanceCount,
+    weightPrecision: s.weightPrecision,
+    kvCacheDtype: s.kvCacheDtype,
+    tpSize: s.tpSize,
+    ppSize: s.ppSize,
+    dpSize: s.dpSize,
+    ...(s.dpLocalSize !== undefined ? { dpLocalSize: s.dpLocalSize } : {}),
+    pcpSize: s.pcpSize,
+    dcpSize: s.dcpSize,
+    enableEp: s.enableEp,
+    ...(s.enableEp && cfg.enableEplb ? { enableEplb: true } : {}),
+    ...(s.enableEp && cfg.dynamicEplb ? { dynamicEplb: true } : {}),
+    ...(poolTotalDeviceGiB !== undefined ? { totalDeviceGiB: poolTotalDeviceGiB } : {}),
     gpuMemoryUtilization: decode
       ? (cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization)
       : cfg.gpuMemoryUtilization,
@@ -332,9 +357,11 @@ function buildPoolForSupport(
       ? (cfg.decodeMaxNumBatchedTokens ?? cfg.maxNumBatchedTokens)
       : cfg.maxNumBatchedTokens,
     maxNumSeqs: decode ? (cfg.decodeMaxNumSeqs ?? cfg.maxNumSeqs) : cfg.maxNumSeqs,
-    cudagraphMode: cfg.cudagraphMode,
-    enforceEager: Boolean(cfg.enforceEager || cfg.cudagraphMode === "NONE"),
-    ...(cfg.numSpecTokens !== undefined ? { numSpecTokens: cfg.numSpecTokens } : {}),
+    cudagraphMode: poolCudagraphMode,
+    enforceEager: poolEnforceEager,
+    ...(poolNumSpecTokens !== undefined && poolNumSpecTokens > 0
+      ? { numSpecTokens: poolNumSpecTokens }
+      : {}),
   };
 }
 
@@ -493,10 +520,26 @@ export function evaluateWorkbenchMcpTool(rawArgs: Record<string, unknown>): Reco
             prefillInstances: cfg.prefillInstances,
             decodeInstances: cfg.decodeInstances,
             kvConnector: cfg.kvConnector ?? "MooncakeConnectorV1",
+            decodeCardId: report.decodePlan?.card.id ?? cfg.decodeCardId ?? cfg.cardId,
+            decodeWeightPrecision:
+              report.decodePlan?.inputSummary.weightPrecision ??
+              cfg.decodeWeightPrecision ??
+              cfg.weightPrecision,
+            ...(cfg.decodeTotalDeviceGiB !== undefined && report.decodePlan
+              ? { decodeTotalDeviceGiB: round2(report.decodePlan.totalHbmBytes / GIB) }
+              : {}),
             decodeTpSize: cfg.decodeTpSize ?? cfg.tpSize,
             decodeDpSize: cfg.decodeDpSize ?? cfg.dpSize,
+            ...(report.decodePlan?.inputSummary.dpLocalSize !== undefined
+              ? { decodeDpLocalSize: report.decodePlan.inputSummary.dpLocalSize }
+              : {}),
             decodePpSize: cfg.decodePpSize ?? cfg.ppSize,
             decodeEnableEp: report.decodePlan?.inputSummary.enableEp ?? false,
+            decodeCudagraphMode: decodePool?.cudagraphMode ?? cfg.decodeCudagraphMode ?? cfg.cudagraphMode,
+            decodeEnforceEager: decodePool?.enforceEager ?? Boolean(cfg.decodeEnforceEager),
+            ...(decodePool?.numSpecTokens !== undefined
+              ? { decodeNumSpecTokens: decodePool.numSpecTokens }
+              : {}),
           }
         : { instanceCount: cfg.instanceCount }),
     },

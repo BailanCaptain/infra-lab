@@ -4,6 +4,7 @@ import type { PdDeployPlanReport } from "../../modelspec/pdDeployCalculator";
 import { pullBoundary } from "../../modelspec/pdPayload";
 import { rankLocation } from "../../modelspec/placement";
 import { rankMemoryBudget } from "../../modelspec/rankMemory";
+import type { ModelSpec, QuantPrecisionMap } from "../../modelspec/types";
 import { unsupportedClock } from "./clockSupport";
 import type { Job } from "./events";
 import { kernelRevision } from "./kernels";
@@ -36,19 +37,117 @@ export function fnv1a64Hex(input: string): string {
   return hash.toString(16).padStart(16, "0");
 }
 
-export function computeModelIdentityKey(model: ResolvedWorkbenchModel): string {
-  const quantSig = model.quantPrecisionMap
-    ? `${model.quantPrecisionMap.modelQuantType}:${model.quantPrecisionMap.mappedModuleCount}:${model.quantPrecisionMap.floatModuleCount}`
-    : "no-quant-map";
-  const specSig = `${model.id}|${model.spec.numLayers}|${model.spec.hidden}|${model.spec.vocab}|${model.spec.maxPosition}|${quantSig}`;
-  return `${model.id}:${fnv1a64Hex(specSig)}`;
+function stableStringify(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "boolean" || typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? JSON.stringify(Object.is(value, -0) ? 0 : value) : "null";
+  }
+  if (Array.isArray(value)) {
+    const items = new Array<string>(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const el = value[i];
+      items[i] = el === undefined ? "null" : stableStringify(el);
+    }
+    return `[${items.join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const rec = value as Record<string, unknown>;
+    const keys = Object.keys(rec).sort();
+    const parts: string[] = [];
+    for (const k of keys) {
+      const v = rec[k];
+      if (v === undefined) continue;
+      parts.push(`${JSON.stringify(k)}:${stableStringify(v)}`);
+    }
+    return `{${parts.join(",")}}`;
+  }
+  return "null";
 }
 
-export function computeWorkloadIdentityKey(jobs: readonly Job[]): string {
+/**
+ * Canonical structural hash of a ModelSpec covering all per-layer attention/MLP
+ * dimensions, loop schedules, bundled draft specs, Engram/PLE tables, and vision specs.
+ * Independent of JSON object key order and cosmetic display metadata.
+ */
+export function computeCanonicalSpecHash(spec: ModelSpec): string {
+  const canonical = {
+    modelType: spec.modelType,
+    architectures: spec.architectures,
+    hidden: spec.hidden,
+    numLayers: spec.numLayers,
+    numAttentionHeads: spec.numAttentionHeads ?? null,
+    vocab: spec.vocab,
+    tieWordEmbeddings: spec.tieWordEmbeddings,
+    rmsNormEps: spec.rmsNormEps,
+    dtype: spec.dtype,
+    bytesPerParam: spec.bytesPerParam,
+    maxPosition: spec.maxPosition,
+    derivedMaxPosition: spec.derivedMaxPosition ?? null,
+    autoDefaultMaxPosition: spec.autoDefaultMaxPosition ?? null,
+    modelMaxLength: spec.modelMaxLength ?? null,
+    hasRopeScaling: Boolean(spec.hasRopeScaling),
+    layers: spec.layers,
+    executionSchedule: spec.executionSchedule ?? null,
+    topLevelExtraParams: spec.topLevelExtraParams ?? null,
+    numMtpLayers: spec.numMtpLayers,
+    bundledDspark: spec.bundledDspark ?? null,
+    engram: spec.engram ?? null,
+    isMultimodalTextOnly: Boolean(spec.isMultimodalTextOnly),
+    visionConfigOmitted: Boolean(spec.visionConfigOmitted),
+    visionSpec: spec.visionSpec ?? null,
+  };
+  return `spec:${fnv1a64Hex(stableStringify(canonical))}`;
+}
+
+/**
+ * Canonical structural hash of a QuantPrecisionMap covering topLevel roles,
+ * per-layer module precision assignments, expert layouts/counts, sparseIndexer,
+ * conditionalTables, groupSize, and rotation. Key-order independent.
+ */
+export function computeCanonicalQuantMapHash(qm?: QuantPrecisionMap): string {
+  if (!qm) return "no-qm";
+  const canonical = {
+    modelQuantType: qm.modelQuantType ?? null,
+    groupSize: qm.groupSize ?? null,
+    rotation: qm.rotation ?? null,
+    topLevel: qm.topLevel,
+    sparseIndexer: qm.sparseIndexer ?? null,
+    conditionalTables: qm.conditionalTables ?? null,
+    layers: qm.layers,
+    mappedLayerCount: qm.mappedLayerCount,
+    mappedModuleCount: qm.mappedModuleCount,
+    floatModuleCount: qm.floatModuleCount,
+    quantizedModuleCount: qm.quantizedModuleCount,
+    floatFallbackLayers: [...qm.floatFallbackLayers].sort((a, b) => a - b),
+    fullyFloatLayers: [...qm.fullyFloatLayers].sort((a, b) => a - b),
+    quantTokens: [...qm.quantTokens].sort(),
+  };
+  return `qm:${fnv1a64Hex(stableStringify(canonical))}`;
+}
+
+export function computeModelIdentityKey(model: ResolvedWorkbenchModel): string {
+  const specHash = computeCanonicalSpecHash(model.spec);
+  const quantHash = computeCanonicalQuantMapHash(model.quantPrecisionMap);
+  return `${model.id}:${fnv1a64Hex(`${model.id}|${specHash}|${quantHash}`)}`;
+}
+
+export function computeWorkloadIdentityKey(
+  jobs: readonly {
+    readonly input: number;
+    readonly output: number;
+    readonly arrivalMs?: number;
+    readonly cachedTokens?: number;
+  }[],
+  options?: { readonly includeArrivalMs?: boolean },
+): string {
+  const includeArrivalMs = options?.includeArrivalMs ?? true;
   const parts = new Array<string>(jobs.length);
   for (let i = 0; i < jobs.length; i++) {
     const j = jobs[i]!;
-    parts[i] = `${j.arrivalMs},${j.input},${j.output},${j.cachedTokens ?? 0}`;
+    parts[i] = includeArrivalMs
+      ? `${j.arrivalMs ?? 0},${j.input},${j.output},${j.cachedTokens ?? 0}`
+      : `${j.input},${j.output},${j.cachedTokens ?? 0}`;
   }
   return `jobs${jobs.length}:${fnv1a64Hex(parts.join(";"))}`;
 }

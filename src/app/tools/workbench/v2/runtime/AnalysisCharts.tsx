@@ -3,9 +3,10 @@ import type { SweepPointSummary } from "@/sim/pareto/a3/workbenchV25Contracts";
 import {
   annotationBands,
   chartScale,
-  chartSlots,
+  chartValueSlots,
   metricPath,
   placeAnnotations,
+  slotHitRegions,
 } from "@/viz2d/workbench/v2/performanceGeometry";
 import { fmt, percent } from "./AnalysisReport";
 import type { Sweep } from "./AnalysisStage";
@@ -68,7 +69,9 @@ function Plot({
     };
   };
   const full = scales(0);
-  const xs = chartSlots(slots.length, w - 32).map((v) => v + 16);
+  const slotted = chartValueSlots(slots, Math.max(1, w - 32));
+  const xs = slotted.xs.map((v) => v + 16);
+  const hits = slotHitRegions(xs, 0, w);
   const cur = slots.indexOf(x),
     at = xs[cur]!;
   const labels = rows.flatMap((r, i) => {
@@ -114,6 +117,7 @@ function Plot({
       data-testid={`wb5-${name}`}
       data-ready={slots.filter((x) => left.points[x] && (!right || right.points[x])).length}
       data-axis={load.kind}
+      data-x-scale={slotted.scale}
       data-x={x}
     >
       <b>
@@ -214,50 +218,68 @@ function Plot({
             ))}
           </g>
         </svg>
-        {slots.map((v, i) => (
-          <button
-            type="button"
-            key={v}
-            aria-label={`${name} · ${load.kind === "closed" ? "C" : "QPS"}=${v}`}
-            aria-pressed={x === v}
-            data-point={v}
-            style={{
-              left: `${(100 * (l + xs[i]!)) / view}%`,
-              width: `${(100 * Math.min((w - 32) / Math.max(1, slots.length - 1), 2 * (view - l - xs[i]!))) / view}%`,
-            }}
-            title={rows.map((r) => `${r.side} · ${r.key} ${fmt(r.values[i] ?? null, 3)}`).join("\n")}
-            onClick={() => choose(v)}
-          />
-        ))}
+        {slots.map((v, i) => {
+          const hit = hits[i]!;
+          return (
+            <button
+              type="button"
+              key={v}
+              aria-label={`${name} · ${load.kind === "closed" ? "C" : "QPS"}=${v}`}
+              aria-pressed={x === v}
+              data-point={v}
+              style={{
+                left: `${(100 * (l + hit.center)) / view}%`,
+                width: `${(100 * hit.width) / view}%`,
+              }}
+              title={rows.map((r) => `${r.side} · ${r.key} ${fmt(r.values[i] ?? null, 3)}`).join("\n")}
+              onClick={() => choose(v)}
+            />
+          );
+        })}
       </div>
     </div>
   );
 }
-function tradeoff(a: ReplaySource, b: ReplaySource) {
+export function summarizeTradeoff(a: ReplaySource, b: ReplaySource) {
   const l = a.report,
     r = b.report;
-  const cost = (["TTFT", "TPOT", "ITL", "E2EL"] as const).map((key) => ({
-    key,
-    tail: percent(l.sampleRows[key].cells.P99.value, r.sampleRows[key].cells.P99.value) ?? 0,
-    p95: percent(l.sampleRows[key].cells.P95.value, r.sampleRows[key].cells.P95.value) ?? 0,
-  }));
-  const tail = cost.find((c) => c.tail > 0);
-  const gain = cost.find((c) => c.p95 < 0);
+  const cost = (["TTFT", "TPOT", "ITL", "E2EL"] as const).map((key) => {
+    const l99 = l.sampleRows[key].cells.P99.value;
+    const r99 = r.sampleRows[key].cells.P99.value;
+    return {
+      key,
+      l99,
+      r99,
+      tail: percent(l99, r99),
+      p95: percent(l.sampleRows[key].cells.P95.value, r.sampleRows[key].cells.P95.value),
+      missingTail: l99 === null || r99 === null,
+      zeroBaseRise: l99 === 0 && r99 !== null && r99 > 0,
+    };
+  });
+  const tail = cost.find((c) => c.tail !== null && c.tail > 0);
+  const zeroRise = cost.find((c) => c.zeroBaseRise);
+  const validTails = cost.filter((c) => !c.missingTail);
+  const missingTails = cost.filter((c) => c.missingTail);
+  const gain = cost.find((c) => c.p95 !== null && c.p95 < 0);
   const throughput = percent(
     l.totals.OutputTokenThroughput.scalar.value,
     r.totals.OutputTokenThroughput.scalar.value,
   );
   const heading = gain
-    ? `${gain.key} P95 降低 ${fmt(-gain.p95)}%`
-    : throughput && throughput > 0
+    ? `${gain.key} P95 降低 ${fmt(-gain.p95!)}%`
+    : throughput !== null && throughput > 0
       ? `吞吐提高 ${fmt(throughput)}%`
       : "请核对各项 SLO";
-  return (
-    heading +
-    (tail
-      ? `，${tail.key} P99 上升 ${fmt(tail.tail)}%。请核对退化请求与长文档占比。`
-      : "。当前样本的时延 P99 未见上升。")
-  );
+  const tailNote = tail
+    ? `，${tail.key} P99 上升 ${fmt(tail.tail!)}%。请核对退化请求与长文档占比。`
+    : zeroRise
+      ? `，${zeroRise.key} P99 由 0 ms 升至 ${fmt(zeroRise.r99!)} ms。请核对退化请求与长文档占比。`
+      : validTails.length === 0
+        ? "。当前样本缺少 P99 尾时延数据，无法判定尾时延变化。"
+        : missingTails.length > 0
+          ? `。已采集指标（${validTails.map((c) => c.key).join("/")}）的 P99 未见上升，但 ${missingTails.map((c) => c.key).join("/")} 缺少 P99 数据，请补充核对。`
+          : "。当前样本的时延 P99 未见上升。";
+  return heading + tailNote;
 }
 export function AnalysisCharts({
   a,
@@ -266,6 +288,7 @@ export function AnalysisCharts({
   nameB,
   ...props
 }: ChartProps & { a: ReplaySource; b: ReplaySource | null; nameA: string; nameB: string }) {
+  const xScale = chartValueSlots(props.left.slots, 100).scale;
   return (
     <section className="wb5-charts">
       <div className="wb5-legend">
@@ -275,13 +298,14 @@ export function AnalysisCharts({
         <span>··· ITL</span>
         <span>
           {props.load.kind === "closed" ? "并发 C" : "QPS"}={+props.left.x.toFixed(3)}
+          {xScale === "log2" ? "（log₂ 刻度）" : ""}
         </span>
       </div>
       {plans.map((p) => (
         <Plot key={p.name} {...props} {...p} />
       ))}
       <div className="wb5-advice" data-testid="wb5-tradeoff">
-        {b ? `工程取舍　${tradeoff(a, b)}` : "点击曲线上的负载点，联动查看对应的全程压测报告。"}
+        {b ? `工程取舍　${summarizeTradeoff(a, b)}` : "点击曲线上的负载点，联动查看对应的全程压测报告。"}
       </div>
     </section>
   );

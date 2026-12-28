@@ -17,74 +17,12 @@ import {
   buildLayerExecution,
   type ComputePhase,
   kvDtypeBytes,
+  resolveLayerOpWeightBytes,
   stepIndexForOp,
   weightPrecisionBytes,
 } from "../../sim/modelspec/layerExecution";
-import type { QuantLayerPrecisionEntry, QuantModuleRole } from "../../sim/modelspec/types";
 import { LayerComputeStage, type LayerComputeStageHandle } from "./LayerComputeStage";
 import { motionAt, stageAt } from "./layerFlow";
-
-const OP_KEY_QUANT_ROLES: Readonly<Record<string, readonly QuantModuleRole[]>> = {
-  engram: ["engram.wkv", "ple.key_proj", "ple.value_proj"],
-  "linear_attn.qkv": ["linear_qkvz_proj", "qkv_proj", "q_proj"],
-  "linear_attn.gate": ["linear_ba_proj", "linear_gate_proj", "f_a_proj", "g_a_proj", "g_proj"],
-  "self_attn.q_a": ["q_a_proj", "qkv_a_proj"],
-  "self_attn.q": ["q_b_proj", "q_proj", "qkv_proj"],
-  "self_attn.kv": ["kv_a_proj_with_mqa", "k_proj", "v_proj", "qkv_proj"],
-  "self_attn.cache": ["compressor.wkv", "compressor.wgate"],
-  "self_attn.index": ["indexer", "indexer.compressor.wkv", "indexer.compressor.wgate"],
-  "self_attn.attend": ["kv_b_proj"],
-  "self_attn.gate": ["g_proj"],
-  "attn.o_proj": ["o_proj", "o_a_proj", "o_b_proj"],
-  "mlp.up": ["mlp.gate_up_proj", "mlp.gate_proj", "mlp.up_proj"],
-  "mlp.down": ["mlp.down_proj"],
-  "mlp.routed_down": ["routed_expert_down_proj"],
-  "mlp.routed_up": ["routed_expert_up_proj"],
-  "mlp.shared": ["shared_experts", "shared_experts.gate_proj", "shared_experts.down_proj"],
-};
-
-function resolveWeightedPrecisionBytes(
-  counts: Readonly<Record<string, number>> | undefined,
-  total: number | undefined,
-): number | undefined {
-  if (!counts || !total || total <= 0) return undefined;
-  let weighted = 0;
-  let sum = 0;
-  for (const [tok, cnt] of Object.entries(counts)) {
-    if (cnt > 0) {
-      weighted += cnt * weightPrecisionBytes(tok);
-      sum += cnt;
-    }
-  }
-  return sum > 0 ? weighted / sum : undefined;
-}
-
-function resolveLayerOpWeightBytes(
-  entry: QuantLayerPrecisionEntry | undefined,
-  opKey: string,
-): number | undefined {
-  if (!entry) return undefined;
-  if (opKey === "mlp.experts") {
-    const weighted = resolveWeightedPrecisionBytes(entry.expertPrecisionCounts, entry.expertTotalCount);
-    if (weighted !== undefined) return weighted;
-    const tok = entry.modules.experts;
-    return tok ? weightPrecisionBytes(tok) : undefined;
-  }
-  if (opKey === "mlp.shared") {
-    const weighted = resolveWeightedPrecisionBytes(
-      entry.sharedExpertPrecisionCounts,
-      entry.sharedExpertTotalCount,
-    );
-    if (weighted !== undefined) return weighted;
-  }
-  const roles = OP_KEY_QUANT_ROLES[opKey];
-  if (!roles) return undefined;
-  for (const role of roles) {
-    const tok = entry.modules[role];
-    if (tok) return weightPrecisionBytes(tok);
-  }
-  return undefined;
-}
 
 export const ModelScene = lazy(() => import("./ModelScene"));
 
@@ -131,7 +69,7 @@ export function Walkthrough({
     plan?.inputSummary.effectiveWeightPrecision ?? plan?.inputSummary.weightPrecision ?? "";
   const weightBytes = plan ? weightPrecisionBytes(effectivePrec) : spec.bytesPerParam || 2;
   const staticNoMoe = Boolean(plan && /MoE.*(?:FP16|BF16)/i.test(effectivePrec));
-  const expertWeightBytes = plan ? (staticNoMoe ? spec.bytesPerParam || 2 : weightBytes) : weightBytes;
+  const expertWeightBytes = plan ? (staticNoMoe ? 2 : weightBytes) : weightBytes;
   const kvBytes = plan ? kvDtypeBytes(plan.inputSummary.kvCacheDtype) : 2;
   const quantLayerEntry = plan?.quantPrecisionMap?.layers[graph.index];
   const moduleWeightBytes = useMemo(

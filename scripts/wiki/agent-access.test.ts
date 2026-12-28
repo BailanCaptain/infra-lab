@@ -1582,9 +1582,115 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
           }>;
         }
       | undefined;
-    const wbTool = listResult?.tools.find((t) => t.name === "ascend_evaluate_workbench");
+    const wbTool = listResult?.tools.find((t) => t.name === "ascend_evaluate_workbench") as
+      | {
+          name: string;
+          inputSchema: {
+            additionalProperties?: boolean;
+            properties: { model: { oneOf: Array<{ enum?: string[] }> } };
+          };
+        }
+      | undefined;
     const wbModelEnum = wbTool?.inputSchema.properties.model.oneOf[0]?.enum ?? [];
     expect(wbModelEnum).toContain("glm-5.2-w8a8-challenge");
     expect(wbModelEnum).toContain("glm-5.2-challenge");
+    expect(wbTool?.inputSchema.additionalProperties).toBe(false);
+
+    // (10) Asymmetric PD Decode pool fields pass .strict(), unknown keys still fail, and ascendSupportByVersion uses Decode's actual card/precision
+    const asymPdRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2017,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            topology: "pd",
+            cardId: "a3-die64g",
+            weightPrecision: "bf16",
+            tpSize: 2,
+            prefillInstances: 1,
+            decodeInstances: 1,
+            decodeCardId: "a2-64g",
+            decodeWeightPrecision: "w8a8",
+            decodeTotalDeviceGiB: 60,
+            decodeTpSize: 2,
+            decodeDpSize: 1,
+            decodeDpLocalSize: 1,
+            decodeCudagraphMode: "NONE",
+            decodeEnforceEager: true,
+            decodeNumSpecTokens: 2,
+          },
+        },
+      },
+      wiki,
+    );
+    expect(asymPdRes?.result).toMatchObject({ isError: false });
+    const asymPdJson = JSON.parse(
+      (asymPdRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    expect(asymPdJson.effectiveConfig).toMatchObject({
+      cardId: "a3-die64g",
+      weightPrecision: "bf16",
+      decodeCardId: "a2-64g",
+      decodeWeightPrecision: "w8a8",
+      decodeTotalDeviceGiB: 60,
+      decodeDpLocalSize: 1,
+      decodeCudagraphMode: "NONE",
+      decodeEnforceEager: true,
+      decodeNumSpecTokens: 2,
+    });
+    expect(asymPdJson.ascendSupportByVersion["v0.34.0"].primary.hardware).toBe("A3");
+    expect(asymPdJson.ascendSupportByVersion["v0.34.0"].decode.hardware).toBe("A2");
+    expect(asymPdJson.perRankHbmLedger.decodeStageBreakdownGiB.totalHbmGiB).toBe(60);
+
+    // Invalid decodeDpLocalSize (3 does not divide 4) is NOT echoed as effective; oversized decodeTotalDeviceGiB echoes effective ledger HBM
+    const normRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2019,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            topology: "pd",
+            cardId: "a3-die64g",
+            tpSize: 2,
+            decodeTpSize: 2,
+            decodeDpSize: 4,
+            decodeDpLocalSize: 3,
+            decodeTotalDeviceGiB: 100,
+          },
+        },
+      },
+      wiki,
+    );
+    const normJson = JSON.parse(
+      (normRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    expect(normJson.effectiveConfig.decodeDpLocalSize).toBeUndefined();
+    expect(normJson.effectiveConfig.decodeTotalDeviceGiB).toBe(
+      normJson.perRankHbmLedger.decodeStageBreakdownGiB.totalHbmGiB,
+    );
+
+    const bogusKeyRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2018,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            cardId: "a3-die64g",
+            decodeBogusUnknownField: 123,
+          },
+        },
+      },
+      wiki,
+    );
+    expect(bogusKeyRes?.result).toMatchObject({ isError: true });
   }, 30_000);
 });

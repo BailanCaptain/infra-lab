@@ -1,4 +1,9 @@
-import { buildLayerExecution } from "../../modelspec/layerExecution";
+import {
+  buildLayerExecution,
+  kvDtypeBytes,
+  resolveLayerOpWeightBytes,
+  weightPrecisionBytes,
+} from "../../modelspec/layerExecution";
 import type { CompiledLayerSlice, CompiledStepOperation } from "./stepLayerClock";
 import type { RankBinding } from "./workbenchContracts";
 import { expertDispatch } from "./workbenchExpertDispatch";
@@ -52,7 +57,7 @@ function cardGroups(bindings: readonly RankBinding[]) {
 export function operatorFacts(src: WorkbenchPlayableSource, lane: RuntimeLane, slice: CompiledLayerSlice) {
   const step = lane.step;
   if (!step) throw new Error("当前无运行批次");
-  const { model, roles, rankBindings, effectiveConfig: c } = src.deployment;
+  const { model, roles, rankBindings } = src.deployment;
   const role = roles.find((r) => r.role === lane.ld.role)!;
   const { spec } = model,
     layer = spec.layers[slice.layerIndex]!,
@@ -60,7 +65,17 @@ export function operatorFacts(src: WorkbenchPlayableSource, lane: RuntimeLane, s
   const tokens = step.scheduledTokens;
   const bindings = rankBindings.filter((b) => b.instanceId === lane.name);
   const byCard = cardGroups(bindings);
-  const ep = role.enableEp ? role.plan.inputSummary.epWorldSize : 1;
+  const summary = role.plan.inputSummary;
+  const ep = role.enableEp ? summary.epWorldSize : 1;
+  const effectivePrec = summary.effectiveWeightPrecision || summary.weightPrecision;
+  const weightBytes = weightPrecisionBytes(effectivePrec);
+  const staticNoMoe = /MoE.*(?:FP16|BF16)/i.test(effectivePrec);
+  const expertWeightBytes = staticNoMoe ? 2 : weightBytes;
+  const quantLayerEntry = role.plan.quantPrecisionMap?.layers[slice.layerIndex];
+  const moduleWeightBytes = quantLayerEntry
+    ? (opKey: string) => resolveLayerOpWeightBytes(quantLayerEntry, opKey)
+    : undefined;
+  const kvBytes = kvDtypeBytes(summary.kvCacheDtype);
   const plan = buildLayerExecution(spec, slice.layerIndex, {
     phase: step.members.every((m) => m.phase === "decode") ? "decode" : "prefill",
     prefillTokens: tokens,
@@ -70,9 +85,13 @@ export function operatorFacts(src: WorkbenchPlayableSource, lane: RuntimeLane, s
     ep,
     dp: role.dpSize,
     pp: role.ppSize,
-    pcp: role.plan.inputSummary.pcpSize,
-    weightBytes: ["bf16", "fp16"].includes(c.weightPrecision) ? 2 : c.weightPrecision === "w4a8" ? 0.5 : 1,
-    kvBytes: c.kvCacheDtype === "auto" ? 2 : 1,
+    pcp: summary.pcpSize,
+    dcp: summary.dcpSize,
+    enableSharedExpertDp: Boolean(summary.enableSharedExpertDp),
+    weightBytes,
+    expertWeightBytes,
+    moduleWeightBytes,
+    kvBytes,
   });
   const projection = plan.steps.find((o) => !o.isCommStep && o.opId.endsWith("attn.o_proj"));
   const a = layer.attention;

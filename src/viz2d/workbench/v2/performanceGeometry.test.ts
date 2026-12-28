@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
-import { annotationBands, chartScale, chartSlots, metricPath, placeAnnotations } from "./performanceGeometry";
+import {
+  annotationBands,
+  chartScale,
+  chartSlots,
+  chartValueSlots,
+  metricPath,
+  placeAnnotations,
+  slotHitRegions,
+} from "./performanceGeometry";
 
 it("uses independent axes with coincident zeros and independent SLO headroom", () => {
   const a = chartScale([386.4, 410], 160),
@@ -47,4 +55,59 @@ it("splits dense labels above and below the plot without crossing the axes", () 
     for (const box of b) expect(box.x >= 0 && box.x + box.width <= 440).toBe(true);
     expect(b[2]!.x - b[0]!.x).toBeGreaterThan(100);
   }
+});
+
+it("places non-uniform concurrency/QPS grids proportionally on a log2 scale with non-overlapping Voronoi hit targets", () => {
+  const closed = chartValueSlots([1, 4, 8, 16, 24, 32, 64], 360);
+  expect(closed.scale).toBe("log2");
+  expect(closed.xs[0]).toBeCloseTo(0, 6);
+  expect(closed.xs[1]).toBeCloseTo(120, 6); // 1 -> 4 = 2 doublings
+  expect(closed.xs[2]).toBeCloseTo(180, 6); // 4 -> 8 = 1 doubling
+  expect(closed.xs[3]).toBeCloseTo(240, 6); // 8 -> 16 = 1 doubling
+  expect(closed.xs[4]).toBeGreaterThan(240); // 24 strictly between 16 and 32
+  expect(closed.xs[4]).toBeLessThan(300);
+  expect(closed.xs[5]).toBeCloseTo(300, 6); // 16 -> 32 = 1 doubling
+  expect(closed.xs[6]).toBeCloseTo(360, 6); // 32 -> 64 = 1 doubling
+  // Equal-index distortion is eliminated: 16->24->32 sums to 1 doubling, not 2 equal intervals
+  expect(closed.xs[5]! - closed.xs[3]!).toBeCloseTo(closed.xs[6]! - closed.xs[5]!, 6);
+
+  const open = chartValueSlots([0.5, 1, 2, 4, 8, 12, 16], 360);
+  expect(open.scale).toBe("log2");
+  expect(open.xs[1]! - open.xs[0]!).toBeCloseTo(72, 6);
+  expect(open.xs[2]! - open.xs[1]!).toBeCloseTo(72, 6);
+
+  const linear = chartValueSlots([10, 20, 30, 40], 300);
+  expect(linear.scale).toBe("linear");
+  expect(linear.xs).toEqual([0, 100, 200, 300]);
+
+  // Voronoi hit regions partition [0, 392] with zero overlap and zero gap
+  const shifted = closed.xs.map((x) => x + 16);
+  const hits = slotHitRegions(shifted, 0, 392);
+  expect(hits).toHaveLength(shifted.length);
+  let cursor = 0;
+  for (let i = 0; i < hits.length; i++) {
+    const left = hits[i]!.center - hits[i]!.width / 2;
+    const right = hits[i]!.center + hits[i]!.width / 2;
+    expect(left).toBeCloseTo(cursor, 6);
+    expect(shifted[i]!).toBeGreaterThanOrEqual(left);
+    expect(shifted[i]!).toBeLessThanOrEqual(right);
+    cursor = right;
+  }
+  expect(cursor).toBeCloseTo(392, 6);
+
+  // Non-monotonic xs & ultra-narrow ranges never overlap or exceed bounds
+  const nonMono = slotHitRegions([0, 120, 80], 0, 120);
+  expect(nonMono[0]!.center - nonMono[0]!.width / 2).toBeCloseTo(0, 6);
+  expect(nonMono[2]!.center - nonMono[2]!.width / 2).toBeCloseTo(40, 6);
+  expect(nonMono[2]!.center + nonMono[2]!.width / 2).toBeCloseTo(100, 6);
+  expect(nonMono[1]!.center - nonMono[1]!.width / 2).toBeCloseTo(100, 6);
+  expect(nonMono[1]!.center + nonMono[1]!.width / 2).toBeCloseTo(120, 6);
+
+  const narrow = slotHitRegions([0, 0.5, 1, 1.5, 2], 0, 2);
+  let narrowCursor = 0;
+  for (const r of narrow) {
+    expect(r.center - r.width / 2).toBeCloseTo(narrowCursor, 6);
+    narrowCursor = r.center + r.width / 2;
+  }
+  expect(narrowCursor).toBeCloseTo(2, 6);
 });

@@ -5,6 +5,7 @@
 
 export {
   buildMemoryCells64,
+  checkResolvedDeploymentDimensions,
   checkWorkbenchDeploymentBounds,
   clearWorkbenchDeploymentCache,
   evaluateWorkbenchDeployment,

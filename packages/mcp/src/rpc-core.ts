@@ -192,6 +192,7 @@ export const TOOLS = [
       type: "object",
       properties: WORKBENCH_INPUT_JSON_SCHEMA_PROPERTIES,
       required: ["model", "cardId"],
+      additionalProperties: false,
     },
   },
 ];

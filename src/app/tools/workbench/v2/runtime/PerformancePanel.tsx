@@ -8,7 +8,12 @@ import { type RuntimeFactSnapshot, runtimeFacts } from "@/sim/pareto/a3/workbenc
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchPlayableSource } from "@/sim/pareto/a3/workbenchV2Query";
 import type { SweepPointSummary } from "@/sim/pareto/a3/workbenchV25Contracts";
-import { chartScale, chartSlots, metricPath } from "@/viz2d/workbench/v2/performanceGeometry";
+import {
+  chartScale,
+  chartValueSlots,
+  metricPath,
+  slotHitRegions,
+} from "@/viz2d/workbench/v2/performanceGeometry";
 import { type PlaybackClockStore, usePlaybackClock } from "../../playbackClockStore";
 import { usePlotBounds } from "./usePlotBounds";
 import type { useRuntimeSweep } from "./useRuntimeSweep";
@@ -166,7 +171,9 @@ const Plot = memo(function Plot({
     right = dual ? 38 : 16,
     h = Math.max(1, height - 33),
     w = width - left - right;
-  const xs = chartSlots(slots.length, w - 20).map((v) => v + 10);
+  const slotted = chartValueSlots(slots, Math.max(1, w - 20));
+  const xs = slotted.xs.map((v) => v + 10);
+  const hits = slotHitRegions(xs, 0, w);
   const current = slots.indexOf(x);
   const series = lines.map((l) => ({ ...l, values: slots.map((s) => points[s]?.summary[l.key] ?? null) }));
   const primary = chartScale(
@@ -178,7 +185,7 @@ const Plot = memo(function Plot({
     series.filter((l) => l.right).flatMap((l) => l.values),
     h,
   );
-  const leftSide = current >= (slots.length - 1) * 0.55;
+  const leftSide = xs[current]! >= w * 0.55;
   const valueX = xs[current]! + (leftSide ? -9 : 9);
   const ticks = (v: number) => fmt(v, v % 1 === 0 ? 0 : v < 0.1 ? 3 : v < 1 ? 2 : 1);
   const labels: number[] = [];
@@ -191,6 +198,7 @@ const Plot = memo(function Plot({
       className="wb2-plot"
       data-testid={`wb2-plot-${name}`}
       data-x={x}
+      data-x-scale={slotted.scale}
       data-ready={slots.filter((s) => points[s]).length}
     >
       <svg
@@ -341,20 +349,23 @@ const Plot = memo(function Plot({
           <span>{knee.detail}</span>
         </div>
       )}
-      {slots.map((s, i) => (
-        <button
-          key={s}
-          type="button"
-          data-load={s}
-          aria-label={`${name} · ${load.kind === "closed" ? "并发" : "QPS"} ${s}`}
-          aria-pressed={s === x}
-          style={{
-            left: `${((left + xs[i]!) / width) * 100}%`,
-            width: `${((w - 20) / Math.max(slots.length - 1, 1) / width) * 100}%`,
-          }}
-          onClick={() => choose(s)}
-        />
-      ))}
+      {slots.map((s, i) => {
+        const hit = hits[i]!;
+        return (
+          <button
+            key={s}
+            type="button"
+            data-load={s}
+            aria-label={`${name} · ${load.kind === "closed" ? "并发" : "QPS"} ${s}`}
+            aria-pressed={s === x}
+            style={{
+              left: `${((left + hit.center) / width) * 100}%`,
+              width: `${(hit.width / width) * 100}%`,
+            }}
+            onClick={() => choose(s)}
+          />
+        );
+      })}
     </div>
   );
 });
@@ -423,7 +434,8 @@ export const PerformancePanel = memo(function PerformancePanel({
   const sloTtft = report.slo?.ttftMs ?? null;
   const attribution = useMemo(() => (src ? summarizeRunTtftAttribution(src, sloTtft) : null), [src, sloTtft]);
   const totals = report.totals;
-  const axis = plot.load.kind === "closed" ? "并发度 C" : "到达率 QPS";
+  const xScale = chartValueSlots(plot.slots, 100).scale;
+  const axis = `${plot.load.kind === "closed" ? "并发度 C" : "到达率 QPS"}${xScale === "log2" ? "（log₂ 刻度）" : ""}`;
   const loadLabel = plot.load.kind === "closed" ? `并发 C=${plot.x}` : `${plot.x} QPS`;
   const goodputVal = totals.Goodput.scalar.value;
   const rpsVal = totals.RequestThroughput.scalar.value;
