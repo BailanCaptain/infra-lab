@@ -2769,7 +2769,11 @@ function evaluateFinegrainedTpAndOffloadRules(
     } else if (context.pdRole === "decode" && selectedKvConn !== "AscendStoreConnector") {
       kvppProblems.push("Mooncake Decode-only 节点必须关闭 KVPP");
     }
-    if (context.graphMode === "FULL_DECODE_ONLY" || context.graphMode === "FULL_AND_PIECEWISE") {
+    if (
+      context.graphMode === "FULL" ||
+      context.graphMode === "FULL_DECODE_ONLY" ||
+      context.graphMode === "FULL_AND_PIECEWISE"
+    ) {
       kvppProblems.push(`图模式 ${context.graphMode} 不受支持（仅支持 Eager NONE 或严格 PIECEWISE）`);
     }
     if (!isMlaModel) {

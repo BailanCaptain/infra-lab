@@ -376,14 +376,15 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   }
 
   const ov = input?.overrides ?? {};
-  const hasExplicitWeightRev = ov.weightRevision !== undefined;
-  const rawWeightRev = hasExplicitWeightRev ? ov.weightRevision : input?.model?.weightRevision;
+  const hasExplicitWeightRev = ov.weightRevision !== undefined || input?.model?.weightRevision !== undefined;
+  const rawWeightRev = ov.weightRevision !== undefined ? ov.weightRevision : input?.model?.weightRevision;
   const requestedWeightRev =
     typeof rawWeightRev === "string" && rawWeightRev.trim().length > 0 ? rawWeightRev.trim() : undefined;
-  const model = resolveWorkbenchModel(
+  const resolvedBaseModel = resolveWorkbenchModel(
     input?.model,
-    hasExplicitWeightRev ? (requestedWeightRev ?? null) : requestedWeightRev,
+    hasExplicitWeightRev ? (requestedWeightRev ?? null) : undefined,
   );
+  let model = resolvedBaseModel;
   const rawScript =
     input?.scriptText !== undefined ? input.scriptText : model.isChallengePreset ? GLM52_BASELINE_SCRIPT : "";
   const scriptAudit = rawScript && rawScript.trim().length > 0 ? parseWorkbenchScript(rawScript) : null;
@@ -459,10 +460,47 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   const decodeInstances = Math.max(1, ov.decodeInstances ?? sc.decodeInstances ?? 1);
   const payloadGiBps = ov.payloadGiBps ?? sc.payloadGiBps ?? 20;
   const shortRequestFirst = ov.shortRequestFirst ?? sc.shortRequestFirst;
-  const effectiveWeightRev = model.weightRevision ?? requestedWeightRev;
+  const rawDecodeWeightPrecision = ov.decodeWeightPrecision ?? sc.decodeWeightPrecision;
+  const effectiveDecodePrecForCheckpoint =
+    topology === "pd" ? (rawDecodeWeightPrecision ?? weightPrecision) : weightPrecision;
+  const checkpointPrecisionApplicable = Boolean(
+    resolvedBaseModel.quantPrecisionMap &&
+      (!resolvedBaseModel.quantHint?.suggestedPrecision ||
+        (resolvedBaseModel.quantHint.suggestedPrecision === weightPrecision &&
+          resolvedBaseModel.quantHint.suggestedPrecision === effectiveDecodePrecForCheckpoint)),
+  );
+  const explicitCheckpointPrecisionMismatch = Boolean(
+    requestedWeightRev &&
+      resolvedBaseModel.weightRevision === requestedWeightRev &&
+      !checkpointPrecisionApplicable,
+  );
+  if (resolvedBaseModel.quantPrecisionMap && !checkpointPrecisionApplicable) {
+    const { quantPrecisionMap: _dropSourceMap, ...cleanSource } = resolvedBaseModel.source;
+    const {
+      quantPrecisionMap: _dropModelMap,
+      weightRevision: _dropWeightRev,
+      ...restModel
+    } = resolvedBaseModel;
+    model = Object.freeze({
+      ...restModel,
+      source: Object.freeze({ ...cleanSource, needsWeightConfirmation: true }),
+      quantSource: "uniform-estimate" as const,
+    });
+  }
+  const effectiveWeightRev = checkpointPrecisionApplicable
+    ? (model.weightRevision ?? requestedWeightRev)
+    : requestedWeightRev;
   const mergedExportBlockReasons = Array.from(
     new Set(
-      [...(sc.exportBlockReasons ?? []), ...(ov.exportBlockReasons ?? [])]
+      [
+        ...(sc.exportBlockReasons ?? []),
+        ...(ov.exportBlockReasons ?? []),
+        ...(explicitCheckpointPrecisionMismatch
+          ? [
+              `指定的 ModelSlim 权重检查点 ${requestedWeightRev!.slice(0, 12)} 精度为 ${resolvedBaseModel.quantHint?.suggestedPrecision ?? "已核验量化"}，与当前配置的精度（${weightPrecision}${effectiveDecodePrecForCheckpoint !== weightPrecision ? ` / Decode ${effectiveDecodePrecForCheckpoint}` : ""}）不兼容`,
+            ]
+          : []),
+      ]
         .map((s) => s.trim())
         .filter((s) => s.length > 0),
     ),
@@ -529,11 +567,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     throw new WorkbenchDeploymentBoundsError(resolvedBoundsErr);
   }
 
-  const activeQuantMap =
-    model.quantPrecisionMap &&
-    (!model.quantHint?.suggestedPrecision || model.quantHint.suggestedPrecision === weightPrecision)
-      ? model.quantPrecisionMap
-      : undefined;
+  const activeQuantMap = checkpointPrecisionApplicable ? resolvedBaseModel.quantPrecisionMap : undefined;
 
   const decodeEnableEp = model.isMoe && (effectiveConfig.decodeEnableEp ?? enableEp);
   const resolvedNumRedundantExperts =
@@ -807,7 +841,13 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
         "vLLM-Ascend 显存预算建模上限为 0.99（须保留至少 1% 预算外空间给驱动/ACLGraph），容量算账与导出脚本已统一使用 0.99。",
     });
   }
-  if (effectiveWeightRev && model.weightRevision !== effectiveWeightRev) {
+  if (explicitCheckpointPrecisionMismatch) {
+    findings.push({
+      severity: "error",
+      title: `指定的 ModelSlim 权重检查点 ${requestedWeightRev!.slice(0, 12)} 与当前权重精度不兼容`,
+      message: `检查点 ${requestedWeightRev!.slice(0, 12)} 为 ${resolvedBaseModel.quantHint?.suggestedPrecision ?? "固定量化"} 权重，无法按 ${weightPrecision}${effectiveDecodePrecForCheckpoint !== weightPrecision ? ` / Decode ${effectiveDecodePrecForCheckpoint}` : ""} 部署或导出；请对齐权重精度或清空 weightRevision 改按均匀量化估算。`,
+    });
+  } else if (effectiveWeightRev && model.weightRevision !== effectiveWeightRev) {
     findings.push({
       severity: "warning",
       title: isModelslimLoaded()
@@ -880,7 +920,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     const badMaxLen = primaryInsufficient ? maxModelLen : (effectiveConfig.decodeMaxModelLen ?? maxModelLen);
     const poolTag = pdPlan ? (primaryInsufficient ? "P 池" : "D 池") : "";
     blockerHeadline = `无法启动：${poolTag ? `${poolTag}` : ""}单条 ${badMaxLen.toLocaleString("en-US")} 上下文需 ${badQ2.blocksPerMaxSeq} 个 KV 块，当前每 DP 通道仅剩 ${badQ2.usableBlocksPoint} 块。`;
-  } else if (planBlocked) {
+  } else if (planBlocked || explicitCheckpointPrecisionMismatch) {
     canBoot = false;
     blockerKind = "boot-config";
     const errTitles = findings.filter((f) => f.severity === "error").map((f) => f.title);
@@ -988,106 +1028,135 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
         patch: Object.freeze(lenPatch),
       });
     } else {
-      const currentDecodeTp = effectiveConfig.decodeTpSize ?? tpSize;
-      const nextTp = Math.min(16, tpSize * 2);
-      const nextDecodeTp = Math.min(16, currentDecodeTp * 2);
-      const canGrowTp = decodeOnly
-        ? nextDecodeTp > currentDecodeTp
-        : bothInsufficient
-          ? nextTp > tpSize && nextDecodeTp > currentDecodeTp
-          : nextTp > tpSize;
-      const primaryUnquant =
-        effectiveConfig.weightPrecision === "bf16" || effectiveConfig.weightPrecision === "fp16";
-      const decodeEffPrec = effectiveConfig.decodeWeightPrecision ?? effectiveConfig.weightPrecision;
-      const decodeUnquant = decodeEffPrec === "bf16" || decodeEffPrec === "fp16";
-      const canQuantize = decodeOnly
-        ? decodeUnquant
-        : bothInsufficient
-          ? primaryUnquant || decodeUnquant
-          : primaryUnquant;
-      if (canGrowTp) {
-        const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
-          ? { decodeTpSize: nextDecodeTp }
-          : bothInsufficient
-            ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
-            : { tpSize: nextTp };
-        recommendedAction = Object.freeze({
-          kind: "adjust-parallelism",
-          label: decodeOnly
-            ? `上调 Decode TP 至 ${nextDecodeTp} 扩容 KV 池`
-            : `上调 TP 至 ${nextTp} 扩容 KV 池`,
-          rationale: `当前${decodeOnly ? " Decode " : ""}单通道仅剩 ${badQ2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`,
-          patch: Object.freeze(tpPatch),
-        });
-      } else if (canQuantize) {
-        const w8Patch: Partial<WorkbenchConfigOverrides> = decodeOnly
-          ? { decodeWeightPrecision: "w8a8_dynamic" }
-          : effectiveConfig.topology === "pd" && bothInsufficient
-            ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: "w8a8_dynamic" }
-            : { weightPrecision: "w8a8_dynamic" };
-        recommendedAction = Object.freeze({
+      const buildPerPoolRepair = (
+        pFail: boolean,
+        dFail: boolean,
+        kvMode: boolean,
+      ): WorkbenchRecommendedAction => {
+        const dOnly = !pFail && dFail;
+        const currentDecodeTp = effectiveConfig.decodeTpSize ?? tpSize;
+        const nextTp = Math.min(16, tpSize * 2);
+        const nextDecodeTp = Math.min(16, currentDecodeTp * 2);
+        const canGrowPrimary = nextTp > tpSize;
+        const canGrowDecode = nextDecodeTp > currentDecodeTp;
+        const primaryUnquant =
+          effectiveConfig.weightPrecision === "bf16" || effectiveConfig.weightPrecision === "fp16";
+        const decodeEffPrec = effectiveConfig.decodeWeightPrecision ?? effectiveConfig.weightPrecision;
+        const decodeUnquant = decodeEffPrec === "bf16" || decodeEffPrec === "fp16";
+        const pPatch: Partial<WorkbenchConfigOverrides> | null = !pFail
+          ? {}
+          : canGrowPrimary
+            ? { tpSize: nextTp }
+            : primaryUnquant
+              ? effectiveConfig.topology === "pd" &&
+                effectiveConfig.decodeWeightPrecision === undefined &&
+                !decodeUnquant
+                ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: decodeEffPrec }
+                : { weightPrecision: "w8a8_dynamic" }
+              : null;
+        const dPatch: Partial<WorkbenchConfigOverrides> | null = !dFail
+          ? {}
+          : canGrowDecode
+            ? { decodeTpSize: nextDecodeTp }
+            : decodeUnquant
+              ? { decodeWeightPrecision: "w8a8_dynamic" }
+              : null;
+        if (pPatch !== null && dPatch !== null) {
+          const patch = Object.freeze({ ...pPatch, ...dPatch });
+          const allTp = (!pFail || canGrowPrimary) && (!dFail || canGrowDecode);
+          const kvSuffix = kvMode ? " 扩容 KV 池" : "";
+          const label = allTp
+            ? dOnly
+              ? `上调 Decode TP 至 ${nextDecodeTp}${kvSuffix}`
+              : `上调 TP 至 ${nextTp}${kvSuffix}`
+            : dOnly
+              ? "Decode 切为 W8A8"
+              : !dFail || (!canGrowPrimary && !canGrowDecode)
+                ? "切为 W8A8"
+                : canGrowPrimary
+                  ? `上调 TP 至 ${nextTp} · Decode 切为 W8A8`
+                  : `Prefill 切为 W8A8 · Decode TP 升至 ${nextDecodeTp}`;
+          const rationale = allTp
+            ? kvMode
+              ? `当前${dOnly ? " Decode " : ""}单通道仅剩 ${badQ2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`
+              : `${dOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`
+            : kvMode
+              ? `当前${dOnly ? " Decode " : ""}单机 TP 已受限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，按池切换为 W8A8 量化或扩容并行度可释放常驻权重显存。`
+              : `${dOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，按池切换为 W8A8 量化或上调未满并行度可降低单芯权重占用。`;
+          return Object.freeze({
+            kind: allTp ? "adjust-parallelism" : "resolve-blocker",
+            label,
+            rationale,
+            patch,
+          });
+        }
+        return Object.freeze({
           kind: "resolve-blocker",
-          label: decodeOnly ? "Decode 切为 W8A8" : "切为 W8A8",
-          rationale: `当前${decodeOnly ? " Decode " : ""}单机 TP 已达 16 上限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，切换为 W8A8 量化可释放常驻权重显存。`,
-          patch: Object.freeze(w8Patch),
+          label: kvMode ? "扩容跨机分片或下调上下文" : "扩容跨机分片或精简配置",
+          rationale: kvMode
+            ? `当前${dOnly ? " Decode " : ""}单机 TP 已达 16 上限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，请启用跨机 EP/PP 分片或精简请求上下文。`
+            : `${dOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值仍超出预算，请启用跨机 EP/PP 分片或降低批次与上下文上限。`,
         });
-      } else {
-        recommendedAction = Object.freeze({
-          kind: "resolve-blocker",
-          label: "扩容跨机分片或下调上下文",
-          rationale: `当前${decodeOnly ? " Decode " : ""}单机 TP 已达 16 上限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，请启用跨机 EP/PP 分片或精简请求上下文。`,
-        });
-      }
+      };
+      recommendedAction = buildPerPoolRepair(primaryInsufficient, Boolean(decodeInsufficient), true);
     }
   } else if (primaryOverBudget || decodeOverBudget) {
-    const decodeOnly = !primaryOverBudget && decodeOverBudget;
-    const bothOverBudget = primaryOverBudget && decodeOverBudget;
+    const dOnly = !primaryOverBudget && decodeOverBudget;
     const currentDecodeTp = effectiveConfig.decodeTpSize ?? tpSize;
     const nextTp = Math.min(16, tpSize * 2);
     const nextDecodeTp = Math.min(16, currentDecodeTp * 2);
-    const canGrowTp = decodeOnly
-      ? nextDecodeTp > currentDecodeTp
-      : bothOverBudget
-        ? nextTp > tpSize && nextDecodeTp > currentDecodeTp
-        : nextTp > tpSize;
+    const canGrowPrimary = nextTp > tpSize;
+    const canGrowDecode = nextDecodeTp > currentDecodeTp;
     const primaryUnquant =
       effectiveConfig.weightPrecision === "bf16" || effectiveConfig.weightPrecision === "fp16";
     const decodeEffPrec = effectiveConfig.decodeWeightPrecision ?? effectiveConfig.weightPrecision;
     const decodeUnquant = decodeEffPrec === "bf16" || decodeEffPrec === "fp16";
-    const canQuantize = decodeOnly
-      ? decodeUnquant
-      : bothOverBudget
-        ? primaryUnquant || decodeUnquant
-        : primaryUnquant;
-    if (canGrowTp) {
-      const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+    const pPatch: Partial<WorkbenchConfigOverrides> | null = !primaryOverBudget
+      ? {}
+      : canGrowPrimary
+        ? { tpSize: nextTp }
+        : primaryUnquant
+          ? effectiveConfig.topology === "pd" &&
+            effectiveConfig.decodeWeightPrecision === undefined &&
+            !decodeUnquant
+            ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: decodeEffPrec }
+            : { weightPrecision: "w8a8_dynamic" }
+          : null;
+    const dPatch: Partial<WorkbenchConfigOverrides> | null = !decodeOverBudget
+      ? {}
+      : canGrowDecode
         ? { decodeTpSize: nextDecodeTp }
-        : bothOverBudget
-          ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
-          : { tpSize: nextTp };
+        : decodeUnquant
+          ? { decodeWeightPrecision: "w8a8_dynamic" }
+          : null;
+    if (pPatch !== null && dPatch !== null) {
+      const patch = Object.freeze({ ...pPatch, ...dPatch });
+      const allTp = (!primaryOverBudget || canGrowPrimary) && (!decodeOverBudget || canGrowDecode);
+      const label = allTp
+        ? dOnly
+          ? `上调 Decode TP 至 ${nextDecodeTp}`
+          : `上调 TP 至 ${nextTp}`
+        : dOnly
+          ? "Decode 切为 W8A8"
+          : !decodeOverBudget || (!canGrowPrimary && !canGrowDecode)
+            ? "切为 W8A8"
+            : canGrowPrimary
+              ? `上调 TP 至 ${nextTp} · Decode 切为 W8A8`
+              : `Prefill 切为 W8A8 · Decode TP 升至 ${nextDecodeTp}`;
+      const rationale = allTp
+        ? `${dOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`
+        : `${dOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，按池切换为 W8A8 量化或上调未满并行度可降低单芯权重占用。`;
       recommendedAction = Object.freeze({
-        kind: "adjust-parallelism",
-        label: decodeOnly ? `上调 Decode TP 至 ${nextDecodeTp}` : `上调 TP 至 ${nextTp}`,
-        rationale: `${decodeOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`,
-        patch: Object.freeze(tpPatch),
-      });
-    } else if (canQuantize) {
-      const w8Patch: Partial<WorkbenchConfigOverrides> = decodeOnly
-        ? { decodeWeightPrecision: "w8a8_dynamic" }
-        : effectiveConfig.topology === "pd" && bothOverBudget
-          ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: "w8a8_dynamic" }
-          : { weightPrecision: "w8a8_dynamic" };
-      recommendedAction = Object.freeze({
-        kind: "resolve-blocker",
-        label: decodeOnly ? "Decode 切为 W8A8" : "切为 W8A8",
-        rationale: `${decodeOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值超出预算，切换为 W8A8 量化可减半权重占用。`,
-        patch: Object.freeze(w8Patch),
+        kind: allTp ? "adjust-parallelism" : "resolve-blocker",
+        label,
+        rationale,
+        patch,
       });
     } else {
       recommendedAction = Object.freeze({
         kind: "resolve-blocker",
         label: "扩容跨机分片或精简配置",
-        rationale: `${decodeOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值仍超出预算，请启用跨机 EP/PP 分片或降低批次与上下文上限。`,
+        rationale: `${dOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值仍超出预算，请启用跨机 EP/PP 分片或降低批次与上下文上限。`,
       });
     }
   } else {

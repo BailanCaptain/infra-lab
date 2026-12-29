@@ -544,7 +544,26 @@ export function evaluateWorkbenchMcpTool(
 
   const cliCommands: { mixed?: string; prefill?: string; decode?: string } = {};
   if (report.pdPlan) {
-    const pdCmds = buildPdServeCliCommands(report.pdPlan);
+    const pRole = report.roles.find((r) => r.role === "prefill");
+    const dRole = report.roles.find((r) => r.role === "decode");
+    const pS = report.pdPlan.prefillPlan.inputSummary;
+    const dS = report.pdPlan.decodePlan.inputSummary;
+    const extraConfig = {
+      prefill: { dp_size: pS.dpSize, tp_size: pS.tpSize },
+      decode: { dp_size: dS.dpSize, tp_size: dS.tpSize },
+    };
+    const pTransfer = JSON.stringify({
+      kv_connector: report.pdPlan.connector,
+      kv_role: "kv_producer",
+      kv_port: 30000,
+      kv_connector_extra_config: extraConfig,
+    });
+    const dTransfer = JSON.stringify({
+      kv_connector: report.pdPlan.connector,
+      kv_role: "kv_consumer",
+      kv_port: 31000,
+      kv_connector_extra_config: extraConfig,
+    });
     const excludeVisionBudget =
       (Boolean(report.model.spec.visionSpec) && !cfg.includeVisionEncoder) ||
       report.primaryPlan.visionEncoderLedger?.includedInBudget === false;
@@ -552,8 +571,27 @@ export function evaluateWorkbenchMcpTool(
       excludeVisionBudget && !cmd.includes("--limit-mm-per-prompt")
         ? `${cmd} --limit-mm-per-prompt '{"image":0,"video":0}'`
         : cmd;
-    cliCommands.prefill = redactSensitiveText(appendExcludeMm(pdCmds.prefillCommand));
-    cliCommands.decode = redactSensitiveText(appendExcludeMm(pdCmds.decodeCommand));
+    if (pRole && dRole) {
+      try {
+        const pBase = engine.buildRoleServeCommand(report, pRole);
+        const dBase = engine.buildRoleServeCommand(report, dRole);
+        cliCommands.prefill = redactSensitiveText(
+          appendExcludeMm(`${pBase} --port 8100 --kv-transfer-config '${pTransfer}'`),
+        );
+        cliCommands.decode = redactSensitiveText(
+          appendExcludeMm(`${dBase} --port 8200 --kv-transfer-config '${dTransfer}'`),
+        );
+      } catch (err) {
+        exportBlockers.push(redactSensitiveText(err instanceof Error ? err.message : String(err)));
+        const pdCmds = buildPdServeCliCommands(report.pdPlan);
+        cliCommands.prefill = redactSensitiveText(appendExcludeMm(pdCmds.prefillCommand));
+        cliCommands.decode = redactSensitiveText(appendExcludeMm(pdCmds.decodeCommand));
+      }
+    } else {
+      const pdCmds = buildPdServeCliCommands(report.pdPlan);
+      cliCommands.prefill = redactSensitiveText(appendExcludeMm(pdCmds.prefillCommand));
+      cliCommands.decode = redactSensitiveText(appendExcludeMm(pdCmds.decodeCommand));
+    }
   } else if (report.roles[0]) {
     try {
       cliCommands.mixed = redactSensitiveText(engine.buildRoleServeCommand(report, report.roles[0]));

@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { runSingleConfigDoctor } from "../../../sim/doctor/configDoctor";
+import { evaluateKnobRecipe } from "../../../sim/knobs/knobConflictEngine";
+import { DEFAULT_SANDBOX_CONTEXT } from "../../../sim/knobs/types";
 import { buildRoleServeCommand, deployPackTar } from "../../../sim/pareto/a3/deployPackTar";
 import {
   buildPoolPatch,
@@ -9,6 +12,7 @@ import {
 } from "../../../sim/pareto/a3/pdPoolConfig";
 import { DEPLOYMENT_DEFAULTS, defaultRuntimeLoad } from "../../../sim/pareto/a3/workbenchSnapshots";
 import { evaluateWorkbenchDeployment } from "../../../sim/pareto/a3/workbenchTrace";
+import { computeSweepConfigKey } from "../../../sim/pareto/a3/workloadSweepEngine";
 import { buildChartExportContext } from "../../../viz2d/workbench/v2/export/chartRegistry";
 import { resolveExportRooflineDataset } from "../../../viz2d/workbench/v2/export/exportRooflineData";
 import { resolveExportSweepDataset } from "../../../viz2d/workbench/v2/export/exportSweepData";
@@ -487,5 +491,132 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
       },
     });
     expect(legacyHtml).toContain("&quot;requestedVersion&quot;: &quot;v0.32.0rc&quot;");
+  });
+
+  it("closes cross-branch integration seams (#1-#8: checkpoint precision, spec subfolder/context-kv, PD repair, hetero HBM key, MX_FP8, FULL KVPP, GLM unbind)", () => {
+    // #8: Explicit empty weightRevision unbinds GLM-5.2 to uniform-estimate
+    const unboundGlm = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5.2-w8a8-challenge", weightRevision: "" },
+      overrides: { cardId: "a3-die64g", tpSize: 16, maxModelLen: 8192 },
+    });
+    expect(unboundGlm.model.quantSource).toBe("uniform-estimate");
+    expect(unboundGlm.model.weightRevision).toBeUndefined();
+
+    // #1: Explicit GLM-5.2 W8A8 checkpoint revision + incompatible explicit W4A8 precision blocks boot & export
+    const mismatchedGlm = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5.2-w8a8-challenge" },
+      overrides: {
+        cardId: "a3-die64g",
+        tpSize: 16,
+        maxModelLen: 8192,
+        weightRevision: "e97ca3547016645d3d38d6d770f81c6e13d332d8",
+        weightPrecision: "w4a8",
+      },
+    });
+    expect(mismatchedGlm.model.quantSource).toBe("uniform-estimate");
+    expect(mismatchedGlm.model.weightRevision).toBeUndefined();
+    expect(mismatchedGlm.canBoot).toBe(false);
+    expect(() => deployPackTar(mismatchedGlm)).toThrow();
+
+    // #2: Speculative subfolder+model conflict & prefill_context_kv_only on eagle3 rejected in Doctor & Workbench
+    const specSubfolderConflict = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","num_speculative_tokens":3,"model":"Draft-Eagle3","subfolder":"eagle3"}'`,
+      { mode: "full", version: "main", hardwareFamily: "A3" },
+    );
+    expect(specSubfolderConflict.hasBlockers).toBe(true);
+    const specContextKvConflict = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","num_speculative_tokens":3,"model":"Draft-Eagle3","prefill_context_kv_only":true}'`,
+      { mode: "full", version: "main", hardwareFamily: "A3" },
+    );
+    expect(specContextKvConflict.hasBlockers).toBe(true);
+    const specWbBlocked = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        version: "main",
+        cardId: "a3-die64g",
+        tpSize: 2,
+        speculativeConfig: {
+          method: "eagle3",
+          num_speculative_tokens: 3,
+          model: "Draft-Eagle3",
+          subfolder: "eagle3",
+        },
+      },
+    });
+    expect(specWbBlocked.canBoot).toBe(false);
+    expect(() => deployPackTar(specWbBlocked)).toThrow();
+
+    // #4: Asymmetric PD OOM repair preserves already-quantized W4A8 Decode while quantizing BF16 TP16 Prefill
+    const asymPdOom = evaluateWorkbenchDeployment({
+      model: { presetId: "deepseek-v3-mla" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        tpSize: 16,
+        decodeTpSize: 4,
+        weightPrecision: "bf16",
+        decodeWeightPrecision: "w4a8",
+      },
+    });
+    expect(asymPdOom.canBoot).toBe(false);
+    expect(asymPdOom.recommendedAction.patch).toEqual({
+      weightPrecision: "w8a8_dynamic",
+      decodeTpSize: 8,
+    });
+    const repairedAsymPd = evaluateWorkbenchDeployment({
+      model: { presetId: "deepseek-v3-mla" },
+      overrides: {
+        ...asymPdOom.effectiveConfig,
+        ...asymPdOom.recommendedAction.patch,
+      },
+    });
+    expect(repairedAsymPd.effectiveConfig.decodeWeightPrecision).toBe("w4a8");
+    expect(repairedAsymPd.canBoot).toBe(true);
+
+    // #5: Heterogeneous PD sweep config key distinguishes omitted vs explicit 60 GiB Decode HBM
+    const heteroDefaultDecodeHbm = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a2-64g",
+        totalDeviceGiB: 60,
+        tpSize: 2,
+        decodeCardId: "950pr-128g",
+        decodeTpSize: 1,
+      },
+    });
+    const heteroExplicitDecodeHbm = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a2-64g",
+        totalDeviceGiB: 60,
+        tpSize: 2,
+        decodeCardId: "950pr-128g",
+        decodeTotalDeviceGiB: 60,
+        decodeTpSize: 1,
+      },
+    });
+    expect(computeSweepConfigKey(heteroDefaultDecodeHbm)).not.toBe(
+      computeSweepConfigKey(heteroExplicitDecodeHbm),
+    );
+
+    // #6: MX_FP8 underscore alias blocked on non-A5 in Doctor
+    const mxFp8Underscore = runSingleConfigDoctor(
+      "vllm serve Qwen/Qwen3-8B-MX_FP8 -tp 2 --quantization ascend",
+      {
+        mode: "full",
+        version: "v0.34.0",
+        hardwareFamily: "A3",
+      },
+    );
+    expect(mxFp8Underscore.hasBlockers).toBe(true);
+
+    // #7: FULL graphMode triggers KVPP blocker in knobConflictEngine
+    const kvppFullGraph = evaluateKnobRecipe(
+      { ...DEFAULT_SANDBOX_CONTEXT, graphMode: "FULL" },
+      { cfg_enable_kvpp: true },
+    );
+    expect(kvppFullGraph.findings.some((f) => f.id === "rule-kvpp-constraints-blocker")).toBe(true);
   });
 });

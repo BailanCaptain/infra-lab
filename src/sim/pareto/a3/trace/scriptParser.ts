@@ -1461,12 +1461,15 @@ export function resolveWorkbenchModel(
   weightRevisionOverride?: string | null,
 ): ResolvedWorkbenchModel {
   const rawWeightRev = weightRevisionOverride !== undefined ? weightRevisionOverride : input?.weightRevision;
+  const explicitlyUnbound =
+    rawWeightRev === null || (typeof rawWeightRev === "string" && rawWeightRev.trim().length === 0);
   const requestedWeightRev =
     typeof rawWeightRev === "string" && rawWeightRev.trim().length > 0 ? rawWeightRev.trim() : undefined;
   if (!input || (!input.configJson && (!input.presetId || input.presetId === GLM52_CHALLENGE_ID))) {
     const displayName = input?.displayName ?? "GLM-5.2";
     const canonicalRev = GLM52_CHALLENGE_SOURCE_META.revision;
-    const revMatchesFixed = !requestedWeightRev || requestedWeightRev === canonicalRev;
+    const revMatchesFixed =
+      !explicitlyUnbound && (!requestedWeightRev || requestedWeightRev === canonicalRev);
     const source: ResolvedModelSource = {
       tier: "hf-config-json",
       spec: GLM52_MODEL_SPEC,
@@ -1535,7 +1538,7 @@ export function resolveWorkbenchModel(
   let catModel =
     getCatalogModel(presetId) ?? catalog.find((m) => m.id.toLowerCase() === presetId.toLowerCase());
   let boundRevision: string | undefined;
-  if (catModel && requestedWeightRev && isModelslimLoaded()) {
+  if (!explicitlyUnbound && catModel && requestedWeightRev && isModelslimLoaded()) {
     try {
       catModel = bindCheckpoint(catModel, requestedWeightRev);
       boundRevision = requestedWeightRev;
@@ -1543,11 +1546,17 @@ export function resolveWorkbenchModel(
       // Unknown or mismatched revision gracefully falls back to base catalog model.
     }
   }
-  const source = catModel ? catModel.source : resolveModelFromPreset(presetId);
+  const baseSource = catModel ? catModel.source : resolveModelFromPreset(presetId);
+  const { quantPrecisionMap: baseQuantMap, ...baseSourceWithoutMap } = baseSource;
+  const source: ResolvedModelSource = explicitlyUnbound
+    ? baseSourceWithoutMap
+    : baseQuantMap
+      ? { ...baseSourceWithoutMap, quantPrecisionMap: baseQuantMap }
+      : baseSourceWithoutMap;
   const displayName = input.displayName ?? catModel?.name ?? source.displayName;
-  const quantSource = boundRevision
-    ? ("verified-checkpoint" as const)
-    : source.quantPrecisionMap
+  const quantSource = explicitlyUnbound
+    ? ("uniform-estimate" as const)
+    : boundRevision || source.quantPrecisionMap
       ? ("verified-checkpoint" as const)
       : ("uniform-estimate" as const);
   return Object.freeze({

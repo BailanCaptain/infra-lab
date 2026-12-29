@@ -2037,10 +2037,16 @@ describe("Active Ascend schema and wire compatibility", () => {
     ).toBe(true);
     expect(
       runSingleConfigDoctor(
-        `vllm serve /models/DeepSeek-V3 -sc '{"method":"mtp","num_speculative_tokens":2,"subfolder":"mtp","draft_enable_eplb":true,"prefill_context_kv_only":true}'`,
+        `vllm serve /models/DeepSeek-V3 -sc '{"method":"mtp","num_speculative_tokens":2,"subfolder":"mtp","draft_enable_eplb":true,"prefill_context_kv_only":false}'`,
         { mode: "full", hardwareFamily: "A3", version: "main" },
       ).errors,
     ).toEqual([]);
+    expect(
+      runSingleConfigDoctor(
+        `vllm serve /models/DeepSeek-V3 -sc '{"method":"mtp","num_speculative_tokens":2,"prefill_context_kv_only":true}'`,
+        { mode: "full", hardwareFamily: "A3", version: "main" },
+      ).hasBlockers,
+    ).toBe(true);
     expect(
       runSingleConfigDoctor(
         `vllm serve /models/DeepSeek-V3 -sc '{"method":"mtp","num_speculative_tokens":2,"subfolder":"mtp"}'`,

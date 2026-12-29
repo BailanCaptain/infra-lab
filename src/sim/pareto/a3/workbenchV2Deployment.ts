@@ -216,7 +216,9 @@ export function computeEffectiveInputKey(
     ...(cfg.weightRevision !== undefined ? { weightRevision: cfg.weightRevision } : {}),
   };
 
-  const effDecodeTotalDeviceGiB = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+  const effDecodeCardId = cfg.decodeCardId ?? cfg.cardId;
+  const inheritedDecodeTotalDeviceGiB = effDecodeCardId === cfg.cardId ? cfg.totalDeviceGiB : undefined;
+  const effDecodeTotalDeviceGiB = cfg.decodeTotalDeviceGiB ?? inheritedDecodeTotalDeviceGiB;
   const effDecodeCudagraphMode = cfg.decodeEnforceEager
     ? "NONE"
     : (cfg.decodeCudagraphMode ?? cfg.cudagraphMode);
@@ -264,7 +266,8 @@ export function computeEffectiveInputKey(
           ...(cfg.decodeWeightPrecision && cfg.decodeWeightPrecision !== cfg.weightPrecision
             ? { decodeWeightPrecision: cfg.decodeWeightPrecision }
             : {}),
-          ...(effDecodeTotalDeviceGiB !== undefined && effDecodeTotalDeviceGiB !== cfg.totalDeviceGiB
+          ...(effDecodeTotalDeviceGiB !== undefined &&
+          effDecodeTotalDeviceGiB !== inheritedDecodeTotalDeviceGiB
             ? { decodeTotalDeviceGiB: Number(effDecodeTotalDeviceGiB.toFixed(6)) }
             : {}),
           ...(effDecodeCudagraphMode !== cfg.cudagraphMode

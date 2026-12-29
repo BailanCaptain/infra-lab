@@ -1831,10 +1831,14 @@ export function validateSpeculativeConfigSemantics(
   if (
     Object.hasOwn(specConfig, "subfolder") &&
     specConfig.subfolder !== undefined &&
-    specConfig.subfolder !== null &&
-    (typeof specConfig.subfolder !== "string" || specConfig.subfolder.trim().length === 0)
+    specConfig.subfolder !== null
   ) {
-    return `ValidationError: --speculative-config.subfolder 必须为非空字符串或 null（收到 ${JSON.stringify(specConfig.subfolder)}）。`;
+    if (typeof specConfig.subfolder !== "string" || specConfig.subfolder.trim().length === 0) {
+      return `ValidationError: --speculative-config.subfolder 必须为非空字符串或 null（收到 ${JSON.stringify(specConfig.subfolder)}）。`;
+    }
+    if (specConfig.model !== undefined && specConfig.model !== null) {
+      return "ValueError: speculative_config.subfolder is a subfolder of the target model, so it cannot be combined with model（vllm/config/speculative.py#L1480-L1486）。";
+    }
   }
   if (
     Object.hasOwn(specConfig, "draft_lm_head_quantization") &&
@@ -1931,7 +1935,9 @@ export function validateSpeculativeConfigSemantics(
       return `ValidationError: --speculative-config.num_speculative_tokens 必须为 >= 1 的整数（收到 ${JSON.stringify(specConfig.num_speculative_tokens)}）。`;
     }
   } else if (effMethod !== "suffix") {
-    const hasDraftModel = typeof specConfig.model === "string" && specConfig.model.trim().length > 0;
+    const hasDraftModel =
+      (typeof specConfig.model === "string" && specConfig.model.trim().length > 0) ||
+      (typeof specConfig.subfolder === "string" && specConfig.subfolder.trim().length > 0);
     const requiresExplicitTokens =
       effMethod === "ngram" ||
       effMethod === "ngram_gpu" ||
@@ -2095,6 +2101,16 @@ export function validateSpeculativeConfigSemantics(
         return `ValueError: draft_lm_head_quantization is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1394-L1403）。`;
       }
     }
+    if (parsePydanticSpecBool(specConfig.prefill_context_kv_only) === true) {
+      const supportsProjectsContextKv =
+        effMethod === "dflash" ||
+        effMethod === "custom_class" ||
+        ((specConfig.method === undefined || specConfig.method === null) &&
+          (draftLeafStr.includes("dflash") || draftLeafStr.includes("xpress")));
+      if (!supportsProjectsContextKv) {
+        return `ValueError: prefill_context_kv_only is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1536-L1541）。`;
+      }
+    }
   }
   if (
     parsePydanticSpecBool(specConfig.enable_adaptive_verification) === true &&
@@ -2189,6 +2205,7 @@ export function validateSpeculativeConfigSemantics(
   } else if (
     specTokens !== undefined &&
     (specConfig.model === undefined || specConfig.model === null) &&
+    (specConfig.subfolder === undefined || specConfig.subfolder === null) &&
     effMethod !== "mtp" &&
     effMethod !== "dspark" &&
     effMethod !== "suffix" &&
@@ -2487,13 +2504,13 @@ export function inferModelHints(modelPath: string | null): InferredModelHints {
   }
 
   // Weight quantization, MXFP4/MXFP8/HiF8 microblock & C8 naming hints
-  if (/(?:^|[-_/])(w4a4[-_]?mxfp4?|mxfp4)(?:$|[-_/])/.test(s)) {
+  if (/(?:^|[-_/])(w4a4[-_]?mx[-_]?fp4?|mx[-_]?fp4)(?:$|[-_/])/.test(s)) {
     hints.quantMethod = "ascend";
     hints.quantScheme = "W4A4_MXFP4";
-  } else if (/(?:^|[-_/])w4a8[-_]?mxfp[48]?(?:$|[-_/])/.test(s)) {
+  } else if (/(?:^|[-_/])w4a8[-_]?mx[-_]?fp[48]?(?:$|[-_/])/.test(s)) {
     hints.quantMethod = "ascend";
     hints.quantScheme = "W4A8_MXFP";
-  } else if (/(?:^|[-_/])(w8a8[-_]?mxfp8?|mxfp8)(?:$|[-_/])/.test(s)) {
+  } else if (/(?:^|[-_/])(w8a8[-_]?mx[-_]?fp8?|mx[-_]?fp8)(?:$|[-_/])/.test(s)) {
     hints.quantMethod = "ascend";
     hints.quantScheme = "W8A8_MXFP8";
   } else if (/(?:^|[-_/])(hif8|hifloat8)(?:$|[-_/])/.test(s)) {

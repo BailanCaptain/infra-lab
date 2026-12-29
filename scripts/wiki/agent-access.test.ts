@@ -1363,6 +1363,58 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(pdJson.cliAndExport.cliCommands.prefill).toContain("kv_producer");
     expect(pdJson.cliAndExport.cliCommands.decode).toContain("kv_consumer");
 
+    // Asymmetric P/D weight precisions emit distinct role weight paths & unbinding GLM-5.2 via empty weightRevision
+    const asymPdMcpRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 20031,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            topology: "pd",
+            cardId: "950dt-128g",
+            tpSize: 1,
+            decodeTpSize: 1,
+            weightPrecision: "w8a8_dynamic",
+            decodeWeightPrecision: "w4a8",
+            maxModelLen: 8192,
+          },
+        },
+      },
+      wiki,
+    );
+    const asymPdRolePathJson = JSON.parse(
+      (asymPdMcpRes?.result as { content?: { text: string }[] })?.content?.[0]?.text ?? "{}",
+    );
+    expect(asymPdRolePathJson.cliAndExport.cliCommands.prefill).toContain("/mnt/weight/prefill-model");
+    expect(asymPdRolePathJson.cliAndExport.cliCommands.decode).toContain("/mnt/weight/decode-model");
+
+    const glmUnbindRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 20032,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "glm-5.2-challenge",
+            cardId: "a3-die64g",
+            tpSize: 16,
+            maxModelLen: 8192,
+            weightRevision: "",
+          },
+        },
+      },
+      wiki,
+    );
+    const glmUnbindJson = JSON.parse(
+      (glmUnbindRes?.result as { content?: { text: string }[] })?.content?.[0]?.text ?? "{}",
+    );
+    expect(glmUnbindJson.model.quantSource).toBe("uniform-estimate");
+    expect(glmUnbindJson.model.weightRevision).toBeNull();
+
     // Custom HF config.json secret redaction in ascend_evaluate_workbench
     const rawSecret = "hf_secretWorkbenchToken1234567890";
     const customWbRes = handleRpc(

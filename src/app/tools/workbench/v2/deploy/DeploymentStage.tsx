@@ -839,28 +839,43 @@ export function DeploymentStage(props: Props) {
                     const pFailing = pOom !== "fits" && pOom !== "tight_budget_oom_risk";
                     const dFailing = Boolean(dOom && dOom !== "fits" && dOom !== "tight_budget_oom_risk");
                     const decodeOnlyFailing = pd && !pFailing && dFailing;
-                    const targetPrec = decodeOnlyFailing
-                      ? (c.decodeWeightPrecision ?? c.weightPrecision)
-                      : c.weightPrecision;
+                    const pUnquant = c.weightPrecision === "bf16" || c.weightPrecision === "fp16";
+                    const dPrec = c.decodeWeightPrecision ?? c.weightPrecision;
+                    const dUnquant = dPrec === "bf16" || dPrec === "fp16";
                     const recAlreadyW8 =
                       report.recommendedAction.patch?.weightPrecision === "w8a8_dynamic" ||
                       report.recommendedAction.patch?.decodeWeightPrecision === "w8a8_dynamic";
-                    if (recAlreadyW8 || (targetPrec !== "bf16" && targetPrec !== "fp16")) return null;
-                    const w8Patch = decodeOnlyFailing
+                    if (recAlreadyW8) return null;
+                    if (decodeOnlyFailing ? !dUnquant : pd && dFailing ? !pUnquant && !dUnquant : !pUnquant) {
+                      return null;
+                    }
+                    const w8Patch: Partial<typeof c> = decodeOnlyFailing
                       ? { decodeWeightPrecision: "w8a8_dynamic" as const }
                       : pd && dFailing
                         ? {
-                            weightPrecision: "w8a8_dynamic" as const,
-                            decodeWeightPrecision: "w8a8_dynamic" as const,
+                            ...(pUnquant ? { weightPrecision: "w8a8_dynamic" as const } : {}),
+                            ...(dUnquant
+                              ? { decodeWeightPrecision: "w8a8_dynamic" as const }
+                              : c.decodeWeightPrecision === undefined
+                                ? { decodeWeightPrecision: dPrec }
+                                : {}),
                           }
-                        : { weightPrecision: "w8a8_dynamic" as const };
+                        : pd && c.decodeWeightPrecision === undefined && !dUnquant
+                          ? { weightPrecision: "w8a8_dynamic" as const, decodeWeightPrecision: dPrec }
+                          : { weightPrecision: "w8a8_dynamic" as const };
+                    const w8LabelPrefix =
+                      decodeOnlyFailing || (pd && dFailing && !pUnquant && dUnquant)
+                        ? "Decode "
+                        : pd && pUnquant && (!dFailing || !dUnquant) && c.decodeWeightPrecision !== undefined
+                          ? "Prefill "
+                          : "";
                     return (
                       <button
                         type="button"
                         data-testid={report.recommendedAction.patch ? "wb2-repair-w8a8" : "wb2-repair"}
                         onClick={() => onPatch(w8Patch)}
                       >
-                        预览修复 · {decodeOnlyFailing ? "Decode " : ""}切为 W8A8
+                        预览修复 · {w8LabelPrefix}切为 W8A8
                       </button>
                     );
                   })()}
