@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1672, height: 941 } });
 async function menu(page: Page, idx: number) {
   await page.locator(".wb5-menu>button").click();
   const items = page.getByRole("menuitem");
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(6);
   await items.nth(idx).click();
 }
 async function save(page: Page, idx: number) {
