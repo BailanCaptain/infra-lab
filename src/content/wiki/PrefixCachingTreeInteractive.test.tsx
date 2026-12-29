@@ -73,6 +73,11 @@ describe("PrefixCachingTreeInteractive — 256→257 块边界悬崖与 Agent �
     expect(at257.justCrossedCliff).toBe(true);
     expect(at257.cliffDropFromPrev).toBe(127);
     expect(at257.blocks.map((b) => b.status)).toEqual(["hit", "hit", "partial-tail"]);
+
+    const at512 = computeBoundaryCliffState(512, 128);
+    expect(at512.forcedFullBlockRecompute).toBe(true);
+    expect(at512.takeaway).not.toContain("513");
+    expect(at512.takeaway).toContain("256 → 257");
   });
 
   it("Experiment 1：block_size=16/64 对照口径精确计算且显式标记昇腾静默重置提示", () => {
@@ -204,6 +209,7 @@ describe("PrefixCachingTreeInteractive — 256→257 块边界悬崖与 Agent �
     expect(treeT4Html).toContain('data-testid="pc-tree-autoplay"');
     expect(treeT4Html).toContain('data-testid="pc-capacity-slider"');
     expect(treeT4Html).toContain("free_block_queue");
+    expect(treeT4Html).toContain("可借容量 8 块");
     expect(treeT4Html).toContain("B3a");
     expect(treeT4Html).toContain(">B0</text>");
     expect(treeT4Html).toContain("996/1024 tok");

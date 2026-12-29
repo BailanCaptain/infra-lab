@@ -132,7 +132,11 @@ export function computeBoundaryCliffState(
   if (forcedFullBlockRecompute) {
     takeawayBadge = `撞上整块悬崖 · 退回重算 ${recomputeTokens} 词`;
     takeawayTone = "danger";
-    takeaway = `${promptTokens} 词虽全部在缓存里，但末词必须重算使上限落到 ${maxHitLimit}；向下对齐 ${blockSize} 块界后最后 1 整块（B${cachedFullBlocks - 1}）无法复用，被迫重算 ${recomputeTokens} 词。只需把总长加 1 到 ${promptTokens + 1} 词即可观察骤降！`;
+    const nextHint =
+      promptTokens < PC_BOUNDARY_MAX_TOKENS
+        ? `只需把总长加 1 到 ${promptTokens + 1} 词即可观察骤降！`
+        : `已达滑块上限 ${PC_BOUNDARY_MAX_TOKENS} 词，可切回 256 → 257 或 384 → 385 词观察多 1 词后的重算骤降！`;
+    takeaway = `${promptTokens} 词虽全部在缓存里，但末词必须重算使上限落到 ${maxHitLimit}；向下对齐 ${blockSize} 块界后最后 1 整块（B${cachedFullBlocks - 1}）无法复用，被迫重算 ${recomputeTokens} 词。${nextHint}`;
   } else if (justCrossedCliff) {
     takeawayBadge = `跨过块界骤降 · 重算 ${blockSize} → 1 词`;
     takeawayTone = "accent";
@@ -316,8 +320,9 @@ export function simulateAgentPrefixTree(
   const capacityTokens = capacityBlocks * 128;
 
   // --- Engine A: vLLM V1 BlockPool (block_size = 128) ---
+  // 物理块 0 保留为 BlockPool.null_block，此处可借容量块编号 1..capacityBlocks 与 Radix 等容对照
   const pool: SimPhysBlock[] = Array.from({ length: capacityBlocks }, (_, i) => ({
-    physId: i,
+    physId: i + 1,
     hashKey: null,
     refCnt: 0,
   }));
@@ -1356,7 +1361,7 @@ function AgentTreeSvg({ sim }: AgentTreeSvgProps) {
         fontFamily="var(--font-mono)"
         fill="var(--color-kv-ink)"
       >
-        {`池容量 ${sim.capacityBlocks} 块 (${sim.capacityTokens} tok)`}
+        {`可借容量 ${sim.capacityBlocks} 块 (${sim.capacityTokens} tok)`}
       </text>
       <line x1="14" y1="29" x2="846" y2="29" stroke="var(--color-line)" strokeWidth="1" />
       <line x1="430" y1="33" x2="430" y2="332" stroke="var(--color-line)" strokeWidth="1" />
@@ -1888,7 +1893,7 @@ export function PrefixCachingTreeInteractive({
                 </button>
               ))}
               <label htmlFor={capSliderId} className="wiki-edu-slider-chip">
-                <span className="mono">{`容量 ${capacityBlocks} 块`}</span>
+                <span className="mono">{`可借容量 ${capacityBlocks} 块`}</span>
                 <input
                   id={capSliderId}
                   type="range"
@@ -1939,7 +1944,7 @@ export function PrefixCachingTreeInteractive({
       <style>{`
         .pc-desktop-svg { display: block; width: 100%; max-width: 900px; height: auto; }
         .pc-mobile-stack { display: none; }
-        @container reader-main (max-width: 560px) {
+        @container reader-main (max-width: 820px) {
           .pc-desktop-svg { display: none; }
           .pc-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
         }

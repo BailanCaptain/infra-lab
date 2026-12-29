@@ -6,9 +6,13 @@ legacyAnchors:
   pcp-与-eplb-如何在-mrv2-中边界清晰地集成: PCP 与 EPLB 如何配合？
   特性门控旧变量冲突与跨版升级核对: 特性门控与配置排查
   执行器架构: 为什么把请求状态与本步输入分开
+  为什么需要从-mrv1-演进到-mrv2: 为什么把请求状态与本步输入分开
+  四版本演进从-v0300-可选v0320rc-默认到-v0340-彻底统一: 启动配方与日志核验
+  v0300-按需开启-vs-main-彻底统一: 启动配方与日志核验
   怎么开与如何核验: 启动配方与日志核验
   常见误解: 特性门控与配置排查
   生产边界与防坑速查表: 特性门控与配置排查
+  源码位置: 对照源码
 summary: >-
   Model Runner V2 把长期保存的请求记录和每步变化的输入分开。请求有固定行号，设备按本步索引收集所需数据，注意力、采样和并行逻辑各自维护对应状态。
 aliases:
@@ -20,6 +24,7 @@ aliases:
   - AscendPCPManager
   - AscendEPLBController
   - AscendInputBatch
+  - VLLM_USE_V2_MODEL_RUNNER
 chapters:
   - '03'
 order: 42
@@ -84,7 +89,7 @@ file: mrv2-fig-v1-vs-v2
 | `AscendInputBuffers` | 编号、位置与长度的设备存储 | 刷新有效区，`AscendInputBatch` 引用本步切片 |
 | `ExecuteModelState` | 仅跨越一次前向与采样 | 保存隐藏向量和批次，采样取走后清空 |
 
-历史词表使用 `StagedWriteTensor` 分批写入。未要求稠密设备表时可借统一虚拟寻址（UVA）访问主机存储。可寻址不等于访问免费。KV 数据另有物理池，全注意力和滑动窗口共池需通过 `can_share_full_and_sliding_kv_cache` 的规格检查，KV 传输还要满足 2 MiB 基址对齐。
+历史词表使用 `StagedWriteTensor` 分批写入。未要求稠密设备表时可借统一虚拟寻址（UVA，设备直读锁页主机内存）访问主机存储。可寻址不等于访问免费。KV 数据另有物理池，全注意力和滑动窗口共池需通过 `can_share_full_and_sliding_kv_cache` 的规格检查，KV 传输还要满足 2 MiB 基址对齐。
 
 ## 常驻设备缓冲与异步调度怎样配合？
 
@@ -107,7 +112,7 @@ file: mrv2-fig-pcp-eplb
 ```
 
 1. **PCP 维护局部与全局行序。** `pcp_manager.py` 中的 `AscendPCPManager` 切分批次，`AscendPCPAttentionContext.for_attention_group` 提供各注意力组的视图，`set_speculator` 关联草拟器。末段采样前恢复隐藏向量，非末段接收采样结果时也沿用全局批。
-2. **EPLB 维护专家布局。** `AscendEPLBController` 根据阶段选择要记录的负载。动态模式异步均衡，静态模式从 `expert_placement_path` 读取布局。开关是 `--enable-eplb`。
+2. **EPLB 维护专家布局。** `AscendEPLBController` 根据阶段选择要记录的负载（动态模式经全组一致性协商选用 HIXL 直连或回退 Gloo 异步搬运，静态模式从 `expert_placement_path` 加载快照，详见 [EPLB 一轮循环与静态放置](eplb.md#一轮循环怎么走数算搬)）。开关是 `--enable-eplb`。
 
 ## 启动配方与日志核验
 
@@ -122,7 +127,7 @@ vllm serve /path/to/Qwen3-30B-A3B \
   --additional-config '{"eplb_config":{"load_collection_phase":"decode"}}'
 ```
 
-核对启动日志中的并行规模、EPLB 参数警告及服务就绪信息。若要定位运行器，直接检查 `_make_model_runner` 与 `prepare_inputs` 调用栈。旧脚本遗留的运行器代际变量取值为 1 会告警多余，其他值会报错，应移除。
+核对启动日志中的并行规模、EPLB 参数警告及服务就绪信息。若要定位运行器，直接检查 `_make_model_runner` 与 `prepare_inputs` 调用栈。若旧脚本仍传入环境变量 `VLLM_USE_V2_MODEL_RUNNER`，取值为 `1` 会打印多余告警，设为其他值会直接触发 `ValueError`，升级后应直接删除该变量。
 
 ## 特性门控与配置排查
 

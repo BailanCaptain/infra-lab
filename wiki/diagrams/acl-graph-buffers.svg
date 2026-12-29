@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="固定基址上的两轮写入示意。第一轮按索引收集两条请求，下一轮只需一条。虚线区域不属于本轮有效数据，图回放后只取有效输出。" font-family="var(--font-sans)">
-<title>ACL Graph 固定基址缓冲：两轮共用 4×3 块表（6 格 vs 3 格活跃写入）与固定输出地址</title>
-<desc>固定基址上的两轮写入示意。第一轮按索引收集两条请求，下一轮只需一条。虚线区域不属于本轮有效数据，图回放后只取有效输出。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="固定基址上的两轮写入示意。第 k 轮写入两条请求，第 k+1 轮缩容为一条时，MRV2 gather_block_tables 按 _num_dirty_rows 清零退出行 R1，行 2 与行 3 及输出尾部保留原位复用，图回放后只取有效输出。" font-family="var(--font-sans)">
+<title>ACL Graph 固定基址缓冲：两轮共用 4×3 块表（活跃行覆写、退出脏行清零）与固定输出地址</title>
+<desc>固定基址上的两轮写入示意。第 k 轮写入两条请求，第 k+1 轮缩容为一条时，MRV2 gather_block_tables 按 _num_dirty_rows 清零退出行 R1，行 2 与行 3 及输出尾部保留原位复用，图回放后只取有效输出。</desc>
 <defs>
   <marker id="ab-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
@@ -13,13 +13,13 @@
   </marker>
 </defs>
 
-<text x="18" y="31" font-size="16" font-weight="700" fill="#17211f">ACL Graph 固定地址约定：两轮共用同一基址 4×3 块表，仅覆写活跃行并回放固定输出地址</text>
+<text x="18" y="31" font-size="16" font-weight="700" fill="#17211f">ACL Graph 固定地址约定：两轮共用基址 4×3 块表，活跃行覆写、退出脏行清零并回放固定输出</text>
 
 <!-- Step k Band (Left-Center: Active 2 Rows = 6 Cells) -->
 <rect x="14" y="46" width="582" height="202" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
 <circle cx="36" cy="69" r="11" fill="#087f73"/>
 <text x="36" y="73.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
-<text x="54" y="74" font-size="14.5" font-weight="700" fill="#17211f">第 k 轮：活跃 2 行（覆写 6 格）· 同一块表基址 0x1000_8000</text>
+<text x="54" y="74" font-size="14.5" font-weight="700" fill="#17211f">第 k 轮：活跃 2 行（写入 6 格，_num_dirty_rows=2）· 基址 0x1000_8000</text>
 
 <rect x="26" y="90" width="176" height="144" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
 <text x="114" y="113" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">第 k 轮准备输入</text>
@@ -61,28 +61,28 @@
 <rect x="14" y="260" width="582" height="202" rx="10" fill="#fbfaf6" stroke="#c78300" stroke-width="1.3"/>
 <circle cx="36" cy="283" r="11" fill="#c78300"/>
 <text x="36" y="287.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
-<text x="54" y="288" font-size="14.5" font-weight="700" fill="#17211f">第 k+1 轮：活跃 1 行（仅覆写 3 格）· 仍写同一基址 0x1000_8000</text>
+<text x="54" y="288" font-size="14.5" font-weight="700" fill="#17211f">第 k+1 轮：活跃 1 行（写行 0，清零脏行 1）· 同一基址 0x1000_8000</text>
 
 <rect x="26" y="304" width="176" height="144" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
 <text x="114" y="327" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">第 k+1 轮准备输入</text>
 <text x="114" y="350" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">num_reqs = 1</text>
 <text x="114" y="374" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">R0: [4, 6, 1]</text>
-<text x="114" y="400" text-anchor="middle" font-size="12" fill="#936300">收集本轮有效行</text>
-<text x="114" y="423" text-anchor="middle" font-size="12" fill="#4d5652">无需重写整块缓冲</text>
+<text x="114" y="400" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">dirty 2→1 清零 R1</text>
+<text x="114" y="423" text-anchor="middle" font-size="12" fill="#4d5652">未脏行与尾列原位复用</text>
 
 <line x1="202" y1="376" x2="220" y2="376" stroke="#c78300" stroke-width="1.7" marker-end="url(#ab-amber)"/>
 
 <rect x="222" y="304" width="360" height="144" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
 <text x="402" y="324" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">block_table @ 0x1000_8000 [4×3]</text>
-<!-- 4x3 Grid for Step k+1: Row 0 colored (3 cells); Rows 1..3 dashed -->
+<!-- 4x3 Grid for Step k+1: Row 0 colored (3 cells); Row 1 zeroed by _num_dirty_rows; Rows 2..3 dashed -->
 <g stroke-width="1.2" font-family="var(--font-mono)" font-size="12" font-weight="700" text-anchor="middle">
   <rect x="236" y="332" width="38" height="24" rx="3" fill="#fde598" stroke="#c78300"/><text x="255" y="348.5" fill="#936300">4</text>
   <rect x="278" y="332" width="38" height="24" rx="3" fill="#fde598" stroke="#c78300"/><text x="297" y="348.5" fill="#936300">6</text>
   <rect x="320" y="332" width="38" height="24" rx="3" fill="#fde598" stroke="#c78300"/><text x="339" y="348.5" fill="#936300">1</text>
 
-  <rect x="236" y="360" width="38" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/><text x="255" y="376.5" fill="#66716d">2</text>
-  <rect x="278" y="360" width="38" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/><text x="297" y="376.5" fill="#66716d">5</text>
-  <rect x="320" y="360" width="38" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/><text x="339" y="376.5" fill="#66716d">8</text>
+  <rect x="236" y="360" width="38" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-dasharray="4 3"/><text x="255" y="376.5" fill="#8f3229">0</text>
+  <rect x="278" y="360" width="38" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-dasharray="4 3"/><text x="297" y="376.5" fill="#8f3229">0</text>
+  <rect x="320" y="360" width="38" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-dasharray="4 3"/><text x="339" y="376.5" fill="#8f3229">0</text>
 
   <rect x="236" y="388" width="38" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/><text x="255" y="404.5" fill="#66716d">·</text>
   <rect x="278" y="388" width="38" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/><text x="297" y="404.5" fill="#66716d">·</text>
@@ -94,9 +94,9 @@
 </g>
 <g font-size="12" text-anchor="start">
   <text x="370" y="348.5" font-weight="700" fill="#936300">行 0 · 本轮写入（共 3 格）</text>
-  <text x="370" y="376.5" fill="#66716d">行 1 · 未覆写（留旧值）</text>
-  <text x="370" y="404.5" fill="#66716d">行 2 · 虚线保留未覆写</text>
-  <text x="370" y="432.5" fill="#66716d">行 3 · 虚线保留未覆写</text>
+  <text x="370" y="376.5" font-weight="700" fill="#8f3229">行 1 · _num_dirty_rows 清零</text>
+  <text x="370" y="404.5" fill="#66716d">行 2 · 未写脏保留复用</text>
+  <text x="370" y="432.5" fill="#66716d">行 3 · 未写脏保留复用</text>
 </g>
 
 <!-- Right Column: Captured Graph & Fixed Output Address -->
@@ -129,5 +129,5 @@
 
 <!-- Bottom Invariant Strip -->
 <rect x="14" y="472" width="872" height="36" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
-<text x="450" y="495" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">核心约定：基址与图档宽度固定；每轮只把当前活跃内容写进有效区（DEBUG 仅查 data_ptr 地址一致，不查内容新旧）</text>
+<text x="450" y="495" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">核心约定：基址与图档固定；gather_block_tables 清零退出脏行，未脏行与输出尾部原位复用（DEBUG 仅查 data_ptr）</text>
 </svg>

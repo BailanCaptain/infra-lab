@@ -121,8 +121,6 @@ vllm serve Qwen/Qwen3-8B --max-num-seqs 64 \
 
 Lambdas defer class lookup until construction, after module initialization.
 
-约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
-
 ## 版本谱系
 
 范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.xlite_graph_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。

@@ -8,5 +8,5 @@ pins:
     symbols: [BlockPool]
   - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L774-L844
     symbols: [touch, free_blocks]
-  - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L349
-    symbols: [allocate_slots]
+  - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L455
+    symbols: [get_computed_blocks, allocate_slots]

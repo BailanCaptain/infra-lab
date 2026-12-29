@@ -58,6 +58,8 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L692-L728'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1190-L1214'
   - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L46-L58'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L166-L187'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L422-L429'
 verified: [releases/v0.34.0]
 evidence: C
 relations:
@@ -173,7 +175,7 @@ $$S_{\text{rank}} = \frac{4 + 2}{2} = 3\text{ 个位置/卡}, \qquad \text{Imbal
 **router 输出的是逻辑专家编号（`E0` 到 `E3`），NPU 显存里按连续编号存放物理槽位（$\text{物理号} = \text{本卡槽位} + \text{卡号} \times \text{每卡槽位数}$）。派发时先选物理副本，再定位它在哪张卡。**
 
 - **按行选副本**。MRV2 先生成 1024 行的 `expert_replica_routing_table`。对逻辑专家 `e`，表中第 `r` 行选择的副本下标为 `(r + EP rank + e) % 副本数`。运行时取 `r = token 行号 % 1024`。
-- **按物理号找卡**。查表得到物理号后，用 `物理号 // 每卡槽位数` 找卡，用 `物理号 % 每卡槽位数` 找到卡内位置。
+- **按物理号找卡与 `expert_map` 分工**。两张表各司其职：`expert_replica_routing_table` 把逻辑专家映射到当前存放它的物理槽位号，每次权重重排后就地刷新；查到物理号后，用 `物理号 // 每卡槽位数` 找卡、用 `物理号 % 每卡槽位数` 定位卡内槽位。而每张卡持有的 `expert_map` 描述的是**全局物理专家号 → 本卡局部槽位号**（不在本卡时填 `-1`）：在昇腾通算融合 **MC2** 派发路径中，`TokenDispatcherWithMC2` 要求传入 `expert_map` 以确定 `moe_expert_num` 并把已映射物理号的 `topk_ids` 交给融合算子；在 **AllGather** 派发路径中则直接用 `expert_map[topk_ids] != -1` 过滤本卡归属权重。只要各卡持有的物理槽位布局不变，逻辑专家换位仅需更新权重并刷新 `expert_replica_routing_table`，不必每轮重建 `expert_map`。
 
 下图沿用上节的 `2` 卡 × `3` 槽摆法（卡 0 放 `E0/E1/E2`，卡 1 放 `E0/E1/E3`，副本按物理号升序排列），跟踪卡 1 上两个 token 的查表与发包路径：
 
@@ -309,5 +311,5 @@ EP 决定初始分布，EPLB 默认关闭。训练期的均衡偏置在推理时
 - `StairConfig`、`EplbConfig` 和 `enable_force_eplb` 的告警与路由替换见 [C1][C2][C10]。上游窗口默认值、EP 依赖与自动补足槽位见 [C14][C15][C12]。
 - MRV2 控制器与静态加载入口见 [C3]，平台校验见 [C20]。HIXL 协商和 STAIR 默认值见 [C4][C5]。
 - 副本表生成、刷新、快照导出和分层提交分别见 [C6][C7][C8][C9]。快照更新判据与强制均衡的测量边界见 [S11]。W4A16 的支持标记见 [C13]。
-- **MRV2 的副本选择与 STAIR 拓扑决胜**：副本周期表查询见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py`[C21][C22]； STAIR 策略每节点迁移限额及 `cross_node_migrations` / `same_node_remote_migrations` 拓扑平局决胜见 `distributed/eplb/policy/stair.py`[C23][C24]（`main` 延续该逻辑）。
+- **MRV2 的副本选择、`expert_map` 派发与 STAIR 拓扑决胜**：副本周期表查询见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py`[C21][C22]；MC2 派发路径校验 `expert_map` 并据其长度计算 `moe_expert_num`、AllGather 路径用 `expert_map[topk_ids] != -1` 过滤本卡归属专家见 `ops/fused_moe/token_dispatcher.py`[C26][C27]；STAIR 策略每节点迁移限额及 `cross_node_migrations` / `same_node_remote_migrations` 拓扑平局决胜见 `distributed/eplb/policy/stair.py`[C23][C24]（`main` 延续该逻辑）。
 - **官方文档与实测/推导边界**：不建议开启工况（`< 1,024` / `> 8` / `< 128`）、Atlas A2 禁冗余专家与量化矩阵见 `expert_parallelism_load_balancer.md` 前段 [S16]，`main` 的 W4A8 MXFP 和分块 FP8 变动见 [S25]，MRV2 参数表见中段[S17]，`>= 10 Gbps`、`/dev/shm` 与监控日志关键字见末段[S18]。`Qwen3-30B-A3B` 在 `EP=4 → EP=8` 路由权重减半（`14.27 → 7.52 GiB`，单专家约 `9.00 MiB`）采自 `Ascend 910B3` 真机快照[M19]；2 卡 4 专家峰均比（`1.6 → 1.0 / 1.4 → 1.2`）、4 层 `70 MiB` 示意显存及 A3/950 `EP=8` 下 `8` 冗余专家多占 `432 MiB`/卡均为基于代码公式的静态推导[D]。待核：线上真实业务流量下不同 `stair_config` 参数及动/静模式对端到端 P99 TPOT 尾时延的实机压测对照[I]。

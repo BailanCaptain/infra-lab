@@ -80,6 +80,7 @@ contradicts: []
 updated: '2026-12-28'
 legacyAnchors:
   怎么开: 选卡启动与硬件门禁报错排查
+  v0300-四族昇腾硬件从-soc-识别到-hardwareprofile: v0340-四族昇腾硬件从-soc-识别到-hardwareprofile
   会报什么错: 选卡启动与硬件门禁报错排查
   开销和什么时候别开: 选卡启动与硬件门禁报错排查
   开箱硬件选卡启动配方与故障门禁: 选卡启动与硬件门禁报错排查

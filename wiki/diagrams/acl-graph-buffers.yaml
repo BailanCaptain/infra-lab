@@ -1,9 +1,11 @@
 mode: native-svg
 id: acl-graph-buffers
 caption: >-
-  固定基址上的两轮写入示意。第一轮按索引收集两条请求，下一轮只需一条。虚线区域不属于本轮有效数据，图回放后只取有效输出。
+  固定基址上的两轮写入示意。第 k 轮写入两条请求，第 k+1 轮缩容为一条时，MRV2 gather_block_tables 按 _num_dirty_rows 清零退出行 R1，行 2 与行 3 及输出尾部保留原位复用，图回放后只取有效输出。
 size: [900, 520]
 pins:
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/block_table.py#L186-L304'
+    symbols: [gather_block_tables, _num_dirty_rows, _gather_block_tables_kernel]
   - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1665-L1695'
     symbols: [gather_block_tables, compute_slot_mappings]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L57-L256'

@@ -50,7 +50,7 @@
   <text x="757" y="80" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">NPU 槽位核 + 公共底稿</text>
   <text x="757" y="104" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">compute_slot_mappings</text>
   <text x="757" y="128" text-anchor="middle" font-size="13.5" fill="#4d5652">按组和请求计算写入地址</text>
-  <text x="757" y="150" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">末尾一路处理补齐位置</text>
+  <text x="757" y="150" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">末尾 +1 路写 PAD_ID = -1</text>
 
   <line x1="16" y1="186" x2="884" y2="186" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 

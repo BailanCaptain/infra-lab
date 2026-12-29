@@ -61,7 +61,7 @@
   <text x="348" y="243" font-size="12" font-family="var(--font-mono)" fill="#065f56">40 Decode (Prefill 后半截断)</text>
   <rect x="200" y="248" width="14" height="12" rx="2" fill="#4c65b6"/>
   <rect x="214" y="248" width="126" height="12" rx="2" fill="#9a4b86" fill-opacity="0.35" stroke="#9a4b86" stroke-width="1"/>
-  <text x="348" y="259" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">仅 4 源层 + 34 借读 + 2 局域</text>
+  <text x="348" y="259" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">4 源层 + 36 非源层（全 40 层 128 滑窗）</text>
   <text x="742" y="242" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">0.36 GiB</text>
   <text x="742" y="260" font-size="12" fill="#065f56">省 50.4×</text>
 
@@ -73,7 +73,7 @@
   <text x="481" y="295" font-size="12" font-family="var(--font-mono)" fill="#936300">78 主干 + 5 DFLY 草稿</text>
   <rect x="200" y="300" width="273" height="12" rx="2" fill="#087f73"/>
   <rect x="473" y="300" width="18" height="12" rx="2" fill="#0b877d" fill-opacity="0.45" stroke="#087f73" stroke-width="1"/>
-  <text x="499" y="311" font-size="12" font-family="var(--font-mono)" fill="#065f56">78 + 5 草稿步</text>
+  <text x="499" y="311" font-size="12" font-family="var(--font-mono)" fill="#065f56">78 主干 (投机+5 DFLY)</text>
   <rect x="200" y="316" width="273" height="12" rx="2" fill="#4c65b6"/>
   <text x="481" y="327" font-size="12" font-family="var(--font-mono)" fill="#3a4f93">78 MLA (21 索引 · 无投机)</text>
   <text x="742" y="310" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">11.63 GiB</text>
@@ -87,7 +87,7 @@
   <text x="355" y="363" font-size="12" font-family="var(--font-mono)" fill="#936300">42 主干 + 5 DFLY + 4 Engram</text>
   <rect x="200" y="368" width="147" height="12" rx="2" fill="#087f73"/>
   <rect x="347" y="368" width="18" height="12" rx="2" fill="#0b877d" fill-opacity="0.45" stroke="#087f73" stroke-width="1"/>
-  <text x="373" y="379" font-size="12" font-family="var(--font-mono)" fill="#065f56">42 + 5 草稿步</text>
+  <text x="373" y="379" font-size="12" font-family="var(--font-mono)" fill="#065f56">42 主干 (投机+5 DFLY)</text>
   <rect x="200" y="384" width="42" height="12" rx="2" fill="#4c65b6"/>
   <rect x="242" y="384" width="105" height="12" rx="2" fill="#9a4b86" fill-opacity="0.35" stroke="#9a4b86" stroke-width="1"/>
   <text x="355" y="395" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">12 全局 DSA + 30 滑窗(512)</text>
@@ -102,7 +102,7 @@
   <text x="348" y="431" font-size="12" font-family="var(--font-mono)" fill="#936300">40 主干 + 1 MTP + 1 PLE 主机表</text>
   <rect x="200" y="436" width="140" height="12" rx="2" fill="#087f73"/>
   <rect x="340" y="436" width="4" height="12" rx="1" fill="#0b877d" fill-opacity="0.45" stroke="#087f73" stroke-width="1"/>
-  <text x="352" y="447" font-size="12" font-family="var(--font-mono)" fill="#065f56">40 + 1 MTP 步</text>
+  <text x="352" y="447" font-size="12" font-family="var(--font-mono)" fill="#065f56">40 主干 (投机+1 MTP)</text>
   <rect x="200" y="452" width="35" height="12" rx="2" fill="#4c65b6"/>
   <rect x="235" y="452" width="105" height="12" rx="2" fill="#9a4b86" fill-opacity="0.35" stroke="#9a4b86" stroke-width="1"/>
   <text x="348" y="463" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">10 QSA + 30 定长 GDN</text>

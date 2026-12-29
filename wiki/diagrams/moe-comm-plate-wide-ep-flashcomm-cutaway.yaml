@@ -1,7 +1,7 @@
 mode: native-svg
 id: moe-comm-plate-wide-ep-flashcomm-cutaway
 caption: >-
-  Wide-EP 多卡专家路由与多通道通信域立体剖面：小批 Decode 汇聚进中心 MC2 / MegaMoe 融合核（仅 MegaMoe 分支走对称内存），超限与 LoRA 常规经外环 AllToAll 直通（950DT 非融合且 EP ≤ top_k 例外走 AllGather）；侧挂 WeightSwitchMixin 共享池实现零拷贝权重视图切换。
+  Wide-EP 多卡专家路由与多通道通信域立体剖面：满足融合条件时优先进中心 FusedMC2 / MegaMoe 核（仅 MegaMoe 分支走对称内存），普通小批在容量内走 MC2；未走融合且超出容量上限时，A3 与 A5（950DT，`EP > top_k`）及 LoRA 经外环 AllToAll 直通，Atlas A2 与 A5（`EP ≤ top_k`）回落 AllGather；侧挂 WeightSwitchMixin 共享池实现零拷贝权重视图切换。
 size: [900, 660]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L27-L466

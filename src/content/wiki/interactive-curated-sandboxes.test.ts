@@ -378,7 +378,7 @@ describe("精选 9 套交互式 2D 沙盘：深度事实核验、重做回归与
     }
   });
 
-  it("8. CpInterleaveSlotsInteractive：v0.34.0 SFA 粒度放宽、普通 MLA 整除 tp×pcp、PD/KV 池整块覆写与零裸 #hex", () => {
+  it("8. CpInterleaveSlotsInteractive：对齐 validate_dcp_kv_interleave（标准 SFA 告警改写回整块、PD 不等抛 ValueError、仅 Kimi FP8+Mooncake 放宽）与零裸 #hex", () => {
     const pos8 = [0, 1, 2, 3, 4, 5, 6, 7];
     expect(_compute_dcp_slot_mapping).toBe(computeDcpSlotMapping);
     expect(computeDcpSlotMapping(pos8, 2, 1, 0)).toEqual([0, -1, 1, -1, 2, -1, 3, -1]);
@@ -387,17 +387,44 @@ describe("精选 9 套交互式 2D 沙盘：深度事实核验、重做回归与
     expect(() => computeDcpSlotMapping([0, 1], 2, 3, 0, undefined, 16)).toThrow(/整除/);
     expect(computePrefillHeadTailPairs(2).map((g) => g.causalPairs)).toEqual([18, 18]);
 
-    // v0.34.0 修复 1：SFA 复制索引默认放宽粒度（1 / 4 / 16 均原生生效），仅开启 PD/KV 池整块传输时覆写为 16
+    // 对齐 4fdaeb39:platform.py#L1858-L1948 validate_dcp_kv_interleave()：
+    // 1) 标准 SFA (DCP > 1) 传入 != block_size 会打印告警并强制改写回 block_size=16
     const sfaDefaultGran1 = computeCpInterleaveState(4, 2, 2, 1, "sfa-sparse", 0, false);
-    expect(sfaDefaultGran1.effectiveInterleaveSize).toBe(1);
-    expect(sfaDefaultGran1.wholeBlockOverrodeInterleave).toBe(false);
+    expect(sfaDefaultGran1.effectiveInterleaveSize).toBe(16);
+    expect(sfaDefaultGran1.sfaOverrodeInterleave).toBe(true);
+    expect(sfaDefaultGran1.interleaveValidationError).toBe(false);
     expect(sfaDefaultGran1.replicatedIndexerBytesPerCard).toBe(64);
 
-    const sfaPdOverride = computeCpInterleaveState(4, 2, 2, 1, "sfa-sparse", 0, true);
-    expect(sfaPdOverride.effectiveInterleaveSize).toBe(16);
-    expect(sfaPdOverride.wholeBlockOverrodeInterleave).toBe(true);
+    // 2) 配置 kv_transfer_config (PD/KV 池) 且非 Kimi FP8+Mooncake 时，显式传入 != block_size 抛 ValueError 且不建立生效槽位映射
+    const sfaPdMismatch = computeCpInterleaveState(4, 2, 2, 1, "sfa-sparse", 0, true);
+    expect(sfaPdMismatch.interleaveValidationError).toBe(true);
+    expect(sfaPdMismatch.wholeBlockOverrodeInterleave).toBe(true);
+    expect(sfaPdMismatch.effectiveInterleaveSize).toBeNull();
+    expect(sfaPdMismatch.rankRows).toEqual([]);
+    expect(sfaPdMismatch.positionOwners).toEqual([]);
+    expect(sfaPdMismatch.takeawayTone).toBe("danger");
+    expect(sfaPdMismatch.takeaway).toContain("ValueError");
 
-    // v0.34.0 修复 2：PCP > 1 时 parallel.py#L558-L571 统一要求 dcp ∈ {1, pcp, tp × pcp}
+    // 3) 仅 _uses_kimi_fp8_mooncake 混合内核路径允许子块粒度（整除 16 且为 kernel_block_size=4 倍数），
+    //    且 kimi_k31 启用分片索引器（64 / DCP = 16 B，合计 256 + 16 = 272 B）
+    const kimiGran4 = computeCpInterleaveState(4, 2, 2, 4, "kimi-fp8-mooncake", 0, true);
+    expect(kimiGran4.hybridKernelInterleaveActive).toBe(true);
+    expect(kimiGran4.effectiveInterleaveSize).toBe(4);
+    expect(kimiGran4.interleaveValidationError).toBe(false);
+    expect(kimiGran4.isShardedIndexer).toBe(true);
+    expect(kimiGran4.replicatedIndexerBytesPerCard).toBe(0);
+    expect(kimiGran4.shardedIndexerBytesPerCard).toBe(16);
+    expect(kimiGran4.indexerBytesPerCard).toBe(16);
+    expect(kimiGran4.totalPerTokLayerBytes).toBe(272);
+
+    const kimiGran1Err = computeCpInterleaveState(4, 2, 2, 1, "kimi-fp8-mooncake", 0, true);
+    expect(kimiGran1Err.interleaveValidationError).toBe(true);
+    expect(kimiGran1Err.effectiveInterleaveSize).toBeNull();
+    expect(kimiGran1Err.rankRows).toEqual([]);
+    expect(kimiGran1Err.positionOwners).toEqual([]);
+    expect(kimiGran1Err.takeawayTone).toBe("danger");
+
+    // 4) PCP > 1 时 parallel.py#L635-L649 统一要求 dcp ∈ {1, pcp, tp × pcp}
     const illegalTp4Pcp2Dcp4 = computeCpInterleaveState(4, 2, 4, 1, "mla-gqa");
     expect(illegalTp4Pcp2Dcp4.isTopologyValid).toBe(false);
     expect(illegalTp4Pcp2Dcp4.upstreamValidDcpSizes).toEqual([1, 2, 8]);
@@ -419,6 +446,7 @@ describe("精选 9 套交互式 2D 沙盘：深度事实核验、重做回归与
     );
     expect([...cpSrc.matchAll(/#[0-9a-fA-F]{3,8}\b/g)]).toEqual([]);
     expect(cpSrc).toContain("platform.py#L2448-L2487");
+    expect(cpSrc).toContain("platform.py#L1858-L1948");
     expect(cpSrc).not.toContain("<marker");
 
     for (const pid of CP_PRESET_IDS) {
@@ -434,6 +462,20 @@ describe("精选 9 套交互式 2D 沙盘：深度事实核验、重做回归与
         expect(html).toContain('data-topology-valid="true"');
         expect(html).not.toContain("cp-param-drawer");
         expect(html.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
+        if (pid === "kimi-fp8-mooncake-dcp4") {
+          expect(html).toContain('data-whole-block="true"');
+          expect(html).toContain('data-sharded-indexer="true"');
+          expect(html).toContain("16 B / 词·层");
+          if (gran === 1) {
+            expect(html).toContain('data-interleave="rejected"');
+            expect(html).toContain('data-interleave-error="true"');
+            expect(html).toContain("cp-rejected-banner");
+            expect(html).not.toContain("生效粒度=1");
+          } else {
+            expect(html).toContain(`data-interleave="${gran}"`);
+            expect(html).toContain('data-interleave-error="false"');
+          }
+        }
       }
     }
   });

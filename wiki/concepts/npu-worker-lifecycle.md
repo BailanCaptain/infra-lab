@@ -13,6 +13,8 @@ legacyAnchors:
   ⑤-initialize_from_config一次切出物理缓存池清零元数据置池外: 拆解冷启动六步权重分形转换与预热
   ⑥-compile_or_warm_up_model7-类预热机制与-aclgraph-录图收尾: ⑥-jit-预热与-acl-graph-录图收尾
   ⑥-7-类预热机制与-aclgraph-录图收尾: ⑥-jit-预热与-acl-graph-录图收尾
+  ⑥-7-类预热机制与-acl-graph-录图收尾: ⑥-jit-预热与-acl-graph-录图收尾
+  拆解-v0300-冷启动六步权重分形转换与-7-类预热: 拆解冷启动六步权重分形转换与预热
   硬件变体与跨架构边界npuworker310-与双机全案对照: 冷启动步骤在不同硬件与混合状态模型中怎样变化
   怎么开: 可复制的启动配方与冷启动日志核验
 origin: gap

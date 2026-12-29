@@ -22,6 +22,10 @@ matrix:
     cells:
       releases/v0.34.0: "重叠已明确关闭时跳过 `before_gmm2_evt` 记录 [C7]"
       main: "仍由 `maybe_record_event()` 判断，配置未初始化时保留记录 [C8]"
+  - aspect: W8A8/W4A8 融合激活本卡宽度门控
+    cells:
+      releases/v0.34.0: "按量化方案直接选择 `A8_INT_FUSED` 拆分路径，无额外本卡 `gate_up` 宽度对齐校验 [C9]"
+      main: "新增 `_supports_a8_int_fused_activation()`：非 SiTU 的 W8A8/W4A8 要求本卡 `gate_up` 输出宽度 `>= 128` 且 `% 64 == 0`（满足 CANN `dequant_swiglu_quant` DSK tiling），大 TP 把本卡宽度切到 `64` 或 `160` 等不合规值时记录 `info_once` 并回退 `LINEAR_WRAPPER` [C10][C11]"
 sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679'
   - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L694'
@@ -31,3 +35,6 @@ sources:
   - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1205-L1210'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79'
   - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1312-L1370'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L68-L75'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L1326-L1370'

@@ -42,16 +42,22 @@ export const CP_GQA_STRICT_KV_HEADS = 4;
 export const CP_INTERLEAVE_SIZES = [1, 4, 16] as const;
 export type CpInterleaveSize = (typeof CP_INTERLEAVE_SIZES)[number];
 
-export const CP_ATTN_MODES = ["mla-gqa", "gqa-strict", "sfa-sparse"] as const;
+export const CP_ATTN_MODES = ["mla-gqa", "gqa-strict", "sfa-sparse", "kimi-fp8-mooncake"] as const;
 export type CpAttnMode = (typeof CP_ATTN_MODES)[number];
 
-export const CP_PRESET_IDS = ["standard-dcp2", "trap-tp2-pcp2-dcp4", "sfa-replicated-dcp4"] as const;
+export const CP_PRESET_IDS = [
+  "standard-dcp2",
+  "trap-tp2-pcp2-dcp4",
+  "sfa-replicated-dcp4",
+  "kimi-fp8-mooncake-dcp4",
+] as const;
 export type CpPresetId = (typeof CP_PRESET_IDS)[number];
 
 export type CpSandboxMode = "sandbox" | "svg";
 
 export const CP_MAX_WINDOW_START = 56;
 export const CP_REAL_PHYSICAL_BLOCK_SIZE = 16;
+export const CP_KIMI_KERNEL_BLOCK_SIZE = 4;
 export const CP_MAIN_KV_BYTES_PER_TOK_LAYER = 1024;
 export const CP_INDEXER_BYTES_PER_TOK_LAYER = 64;
 
@@ -62,6 +68,7 @@ interface CpScenarioPreset {
   readonly pcpSize: CpPcpSize;
   readonly dcpSize: CpDcpSize;
   readonly attnMode: CpAttnMode;
+  readonly defaultWholeBlock?: boolean;
 }
 
 const CP_PRESETS: Record<CpPresetId, CpScenarioPreset> = {
@@ -88,6 +95,15 @@ const CP_PRESETS: Record<CpPresetId, CpScenarioPreset> = {
     pcpSize: 2,
     dcpSize: 4,
     attnMode: "sfa-sparse",
+  },
+  "kimi-fp8-mooncake-dcp4": {
+    id: "kimi-fp8-mooncake-dcp4",
+    label: "Kimi FP8+Mooncake",
+    tpSize: 2,
+    pcpSize: 2,
+    dcpSize: 4,
+    attnMode: "kimi-fp8-mooncake",
+    defaultWholeBlock: true,
   },
 };
 
@@ -169,9 +185,13 @@ export interface CpInterleaveComputedState {
   readonly windowStart: number;
   readonly visiblePositions: readonly number[];
   readonly requestedInterleaveSize: CpInterleaveSize;
-  readonly effectiveInterleaveSize: CpInterleaveSize;
-  readonly interleaveSize: CpInterleaveSize;
+  readonly effectiveInterleaveSize: CpInterleaveSize | null;
+  readonly interleaveSize: CpInterleaveSize | null;
   readonly wholeBlockOverrodeInterleave: boolean;
+  readonly sfaOverrodeInterleave: boolean;
+  readonly interleaveValidationError: boolean;
+  readonly hybridKernelInterleaveActive: boolean;
+  readonly isShardedIndexer: boolean;
   readonly totalDevices: number;
   readonly validDcpSizes: readonly CpDcpSize[];
   readonly upstreamValidDcpSizes: readonly number[];
@@ -188,6 +208,8 @@ export interface CpInterleaveComputedState {
   readonly panel2BadgeTone: "is-good" | "is-warn";
   readonly mainKvBytesPerCard: number;
   readonly replicatedIndexerBytesPerCard: number;
+  readonly shardedIndexerBytesPerCard: number;
+  readonly indexerBytesPerCard: number;
   readonly totalPerTokLayerBytes: number;
   readonly takeawayBadge: string;
   readonly takeawayTone: EduBadgeTone;
@@ -218,15 +240,16 @@ export function computeCpInterleaveState(
   const visiblePositions = Array.from({ length: 8 }, (_, idx) => safeWindowStart + idx);
   const totalDevices = tpSize * pcpSize;
 
-  // 对齐 v0.34.0 platform.py#L2448-L2487 与 vllm/config/parallel.py#L635-L649：
+  // 对齐 v0.34.0 platform.py#L1858-L1948, L2448-L2487 与 vllm/config/parallel.py#L635-L649：
   // - 通用前置规则（parallel.py）：PCP > 1 时一律要求 d ∈ {1, pcp, tp × pcp}；
   // - 普通 MLA：d 须整除 tp × pcp（PCP > 1 时受上述 {1, pcp, tp × pcp} 约束，例如 TP=4, PCP=2 禁止 DCP=4）；
-  // - SFA 复制索引：允许 d ∈ {1, pcp, tp × pcp}；
+  // - SFA 复制索引（含 Kimi FP8+Mooncake）：允许 d ∈ {1, pcp, tp × pcp}；
   // - 标准 GQA (32Q:4KV)：d > 1 要求 tp > 4、d <= floor(tp/4)、(Q/KV) % d == 0，且 PCP > 1 时 pcp == d（v0.34.0 Ascend 侧 _validate_target_dcp_config 仅放行 MLA/SFA）。
+  const isSparseSfa = attnMode === "sfa-sparse" || attnMode === "kimi-fp8-mooncake";
   const isDcpAllowedUpstream = (d: number): boolean => {
     if (d === 1) return true;
     if (pcpSize > 1 && d !== pcpSize && d !== totalDevices) return false;
-    if (attnMode === "sfa-sparse") {
+    if (isSparseSfa) {
       return d === pcpSize || d === totalDevices;
     }
     if (attnMode === "gqa-strict") {
@@ -249,26 +272,55 @@ export function computeCpInterleaveState(
   const isTopologyValid = validDcpSizes.includes(dcpSize);
   const dcpGroupsCount = isTopologyValid ? totalDevices / dcpSize : 0;
 
-  // v0.34.0 稀疏复制索引路径放宽粒度（整除块大小即可）；仅当开启 PD 分离 / KV 池整块传输时须强制 granularity = block_size(16)
-  const effectiveInterleaveSize: CpInterleaveSize =
-    requireWholeBlockTransfer && dcpSize > 1 ? 16 : interleaveSize;
-  const wholeBlockOverrodeInterleave = requireWholeBlockTransfer && dcpSize > 1 && interleaveSize !== 16;
+  // 严格对齐 4fdaeb39:vllm_ascend/platform.py#L1858-L1948 validate_dcp_kv_interleave()：
+  // 1) 仅 _uses_kimi_fp8_mooncake（KimiK31 + fp8 + Mooncake kv_transfer_config）走 hybrid_kernel_interleave，
+  //    允许子块粒度（须同时整除 manager block_size 且为 kernel_block_size 的正整数倍，否则抛 ValueError）；
+  // 2) 配置 kv_transfer_config（PD/KV 池）且非 hybrid_kernel_interleave 时，显式 interleave != block_size 直接抛 ValueError；
+  // 3) 标准 SFA 且 DCP > 1 且非 hybrid_kernel_interleave 时，interleave != block_size 打印告警并强制改写为 block_size。
+  const hybridKernelInterleaveActive =
+    attnMode === "kimi-fp8-mooncake" &&
+    requireWholeBlockTransfer &&
+    dcpSize > 1 &&
+    CP_REAL_PHYSICAL_BLOCK_SIZE % interleaveSize === 0;
+  const kimiKernelMultipleError =
+    hybridKernelInterleaveActive && interleaveSize % CP_KIMI_KERNEL_BLOCK_SIZE !== 0;
+  const pdExplicitMismatchError =
+    requireWholeBlockTransfer && dcpSize > 1 && !hybridKernelInterleaveActive && interleaveSize !== 16;
+  const interleaveValidationError = kimiKernelMultipleError || pdExplicitMismatchError;
+  const sfaOverrodeInterleave =
+    isSparseSfa &&
+    dcpSize > 1 &&
+    !requireWholeBlockTransfer &&
+    !hybridKernelInterleaveActive &&
+    interleaveSize !== 16;
+  const wholeBlockOverrodeInterleave = pdExplicitMismatchError;
+  const effectiveInterleaveSize: CpInterleaveSize | null = interleaveValidationError
+    ? null
+    : sfaOverrodeInterleave
+      ? 16
+      : interleaveSize;
 
-  const positionOwners = visiblePositions.map((pos) => Math.floor(pos / effectiveInterleaveSize) % dcpSize);
+  const positionOwners =
+    effectiveInterleaveSize === null
+      ? []
+      : visiblePositions.map((pos) => Math.floor(pos / effectiveInterleaveSize) % dcpSize);
 
-  const rankRows: CpRankSlotRow[] = Array.from({ length: dcpSize }, (_, dcpRank) => {
-    const slotMapping = computeDcpSlotMapping(
-      visiblePositions,
-      dcpSize,
-      effectiveInterleaveSize,
-      dcpRank,
-      undefined,
-      CP_REAL_PHYSICAL_BLOCK_SIZE,
-    );
-    const ownedPositions = visiblePositions.filter((_, idx) => slotMapping[idx] !== -1);
-    const skippedCount = slotMapping.filter((s) => s === -1).length;
-    return { dcpRank, slotMapping, ownedPositions, skippedCount };
-  });
+  const rankRows: CpRankSlotRow[] =
+    effectiveInterleaveSize === null
+      ? []
+      : Array.from({ length: dcpSize }, (_, dcpRank) => {
+          const slotMapping = computeDcpSlotMapping(
+            visiblePositions,
+            dcpSize,
+            effectiveInterleaveSize,
+            dcpRank,
+            undefined,
+            CP_REAL_PHYSICAL_BLOCK_SIZE,
+          );
+          const ownedPositions = visiblePositions.filter((_, idx) => slotMapping[idx] !== -1);
+          const skippedCount = slotMapping.filter((s) => s === -1).length;
+          return { dcpRank, slotMapping, ownedPositions, skippedCount };
+        });
 
   const prefillZigzag = computePrefillHeadTailPairs(pcpSize);
   const virtualBlockSlots = CP_REAL_PHYSICAL_BLOCK_SIZE * dcpSize;
@@ -278,9 +330,16 @@ export function computeCpInterleaveState(
   const panel2BadgeText = pcpSize === 1 ? "PCP=1 新旧等值" : `防重乘省去 +${phantomSlots} 幽灵槽`;
   const panel2BadgeTone: "is-good" | "is-warn" = pcpSize === 1 ? "is-good" : "is-warn";
 
+  // 索引器显存策略与交错粒度校验独立（vllm-ascend@4fdaeb39）：
+  // - 标准 SFA（如 DeepSeek）：enable_sfa_dcp_sharded_indexer=False，64 B 索引器按 DCP 副本数每卡整份保留；
+  // - Kimi（kimi_linear / kimi_k31）：utils.py#L297-L307 启用 sharded indexer，indexer.py#L520-L534 令
+  //   indexer_replicas=1，索引器与 MLA 主 KV 同样随 DCP 分片（64 / dcpSize B/词·层）。
+  const isShardedIndexer = attnMode === "kimi-fp8-mooncake";
   const mainKvBytesPerCard = CP_MAIN_KV_BYTES_PER_TOK_LAYER / dcpSize;
   const replicatedIndexerBytesPerCard = attnMode === "sfa-sparse" ? CP_INDEXER_BYTES_PER_TOK_LAYER : 0;
-  const totalPerTokLayerBytes = mainKvBytesPerCard + replicatedIndexerBytesPerCard;
+  const shardedIndexerBytesPerCard = isShardedIndexer ? CP_INDEXER_BYTES_PER_TOK_LAYER / dcpSize : 0;
+  const indexerBytesPerCard = replicatedIndexerBytesPerCard + shardedIndexerBytesPerCard;
+  const totalPerTokLayerBytes = mainKvBytesPerCard + indexerBytesPerCard;
   const windowLabel = `p${safeWindowStart}..p${safeWindowStart + 7}`;
 
   let takeawayBadge: string;
@@ -291,14 +350,30 @@ export function computeCpInterleaveState(
     takeawayBadge = `非法拓扑 · 允许 DCP ∈ {${upstreamValidDcpSizes.join(", ")}}`;
     takeawayTone = "danger";
     takeaway = `当前 TP=${tpSize}、PCP=${pcpSize}、${attnMode} 下不支持 DCP=${dcpSize}（上游合规取值 {${upstreamValidDcpSizes.join(", ")}}）。`;
-  } else if (wholeBlockOverrodeInterleave) {
-    takeawayBadge = `PD / KV 池强制整块 · 请求 ${interleaveSize} → 生效 16`;
+  } else if (kimiKernelMultipleError) {
+    takeawayBadge = `Kimi 混合路径启动报错 · ValueError`;
+    takeawayTone = "danger";
+    takeaway = `Kimi FP8 + Mooncake 混合路径要求粒度整除 manager block_size=16 且为 kernel_block_size=${CP_KIMI_KERNEL_BLOCK_SIZE} 的正整数倍；当前粒度 ${interleaveSize} 启动即抛 ValueError，不建立生效槽位映射（改选 4 或 16 可通过）。`;
+  } else if (pdExplicitMismatchError) {
+    takeawayBadge = `PD / KV 池启动报错 · ValueError`;
+    takeawayTone = "danger";
+    takeaway = `配置 kv_transfer_config（PD 分离 / KV 池）且非 Kimi FP8+Mooncake 路径时，显式传入粒度 ${interleaveSize} ≠ block_size(16) 启动即抛 ValueError，不建立生效槽位映射（须设为 16 或省略由平台自动解析）。`;
+  } else if (sfaOverrodeInterleave) {
+    takeawayBadge = `SFA 告警改写 · 请求 ${interleaveSize} → 强制 16`;
     takeawayTone = "warn";
-    takeaway = `开启 PD 分离 / KV 池整块传输后，轮换粒度强制对齐 block_size=16（滑动窗口可看到 p15→p16 换卡）；主 KV 缩至 ${mainKvBytesPerCard} B${attnMode === "sfa-sparse" ? "，64 B 索引器逐卡复制" : ""}。`;
-  } else if (attnMode === "sfa-sparse") {
-    takeawayBadge = `SFA 稀疏复制索引 · 生效粒度 ${effectiveInterleaveSize}`;
+    takeaway = `validate_dcp_kv_interleave 在标准 SFA（DCP=${dcpSize} > 1）下不允许子块交错：打印告警并将粒度 ${interleaveSize} 强制改写回 block_size=16（仅 Kimi FP8 + Mooncake 混合内核路径放宽）；主 KV 缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+  } else if (hybridKernelInterleaveActive) {
+    takeawayBadge = `Kimi FP8+Mooncake 混合放宽 · 粒度 ${effectiveInterleaveSize}`;
     takeawayTone = "accent";
-    takeaway = `v0.34.0 SFA 复制索引路径放宽粒度（1 / 4 / 16 均可用，不再强制 16）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+    takeaway = `命中 _uses_kimi_fp8_mooncake 窄特例：粒度 ${effectiveInterleaveSize} 同时整除 manager block_size=16 且为 kernel_block_size=${CP_KIMI_KERNEL_BLOCK_SIZE} 倍数，放行子块交错；kimi_k31 启用分片索引器，主 KV 缩至 ${mainKvBytesPerCard} B、索引器随 DCP=${dcpSize} 缩至 ${shardedIndexerBytesPerCard} B（合计 ${totalPerTokLayerBytes} B）。`;
+  } else if (isShardedIndexer) {
+    takeawayBadge = `Kimi 分片索引 · 整块粒度 ${effectiveInterleaveSize}`;
+    takeawayTone = "accent";
+    takeaway = `Kimi（kimi_k31）开启 DCP=${dcpSize} 时主 KV（${mainKvBytesPerCard} B）与索引器（${shardedIndexerBytesPerCard} B）均随 DCP 分片，合计 ${totalPerTokLayerBytes} B / 词·层；未开启 Mooncake 传输时按普通 SFA 整块粒度 16 处理。`;
+  } else if (isSparseSfa) {
+    takeawayBadge = `SFA 稀疏复制索引 · 整块粒度 ${effectiveInterleaveSize}`;
+    takeawayTone = "accent";
+    takeaway = `标准 SFA 开启 DCP=${dcpSize} 匹配整块粒度 block_size=16（无告警改写）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
   } else if (isOverMultiplyTrapActive) {
     takeawayBadge = `防重乘 · 16×${dcpSize}=${virtualBlockSlots} 槽`;
     takeawayTone = "accent";
@@ -313,9 +388,10 @@ export function computeCpInterleaveState(
     takeaway = `逻辑位置按粒度 ${effectiveInterleaveSize} 交错落进 ${dcpSize} 张卡的本地槽（非本卡填 −1 跳过写入），教学口径主 KV 缩至 ${mainKvBytesPerCard} B / 词·层。`;
   }
 
-  const kpi =
-    attnMode === "sfa-sparse"
-      ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 索引 64B`
+  const kpi = isShardedIndexer
+    ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 分片索引 ${shardedIndexerBytesPerCard}B = ${totalPerTokLayerBytes}B`
+    : isSparseSfa
+      ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 复制索引 ${replicatedIndexerBytesPerCard}B`
       : `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B`;
 
   return {
@@ -330,6 +406,10 @@ export function computeCpInterleaveState(
     effectiveInterleaveSize,
     interleaveSize: effectiveInterleaveSize,
     wholeBlockOverrodeInterleave,
+    sfaOverrodeInterleave,
+    interleaveValidationError,
+    hybridKernelInterleaveActive,
+    isShardedIndexer,
     totalDevices,
     validDcpSizes,
     upstreamValidDcpSizes,
@@ -346,6 +426,8 @@ export function computeCpInterleaveState(
     panel2BadgeTone,
     mainKvBytesPerCard,
     replicatedIndexerBytesPerCard,
+    shardedIndexerBytesPerCard,
+    indexerBytesPerCard,
     totalPerTokLayerBytes,
     takeawayBadge,
     takeawayTone,
@@ -391,13 +473,15 @@ export function CpInterleaveSlotsInteractive({
   initialMode = "sandbox",
   initialPreset = "standard-dcp2",
   initialInterleaveSize = 1,
-  initialRequireWholeBlock = false,
+  initialRequireWholeBlock,
   initialWindowStart = 0,
 }: CpInterleaveSlotsInteractiveProps) {
   const [mode, setMode] = useState<CpSandboxMode>(initialMode);
   const [presetId, setPresetId] = useState<CpPresetId>(initialPreset);
   const [interleaveSize, setInterleaveSize] = useState<CpInterleaveSize>(initialInterleaveSize);
-  const [requireWholeBlock, setRequireWholeBlock] = useState<boolean>(initialRequireWholeBlock);
+  const [requireWholeBlock, setRequireWholeBlock] = useState<boolean>(
+    initialRequireWholeBlock ?? Boolean(CP_PRESETS[initialPreset].defaultWholeBlock),
+  );
   const [windowStart, setWindowStart] = useState<number>(initialWindowStart);
 
   const preset = CP_PRESETS[presetId];
@@ -416,11 +500,12 @@ export function CpInterleaveSlotsInteractive({
   );
 
   const posSliderId = useId();
-  const svgHeight = 82 + state.rankRows.length * 40;
+  const svgHeight = state.interleaveValidationError ? 156 : 82 + state.rankRows.length * 40;
   const maxBarScale = Math.max(128, state.legacyOverMultipliedSlots);
   const virtualBlockPct = Math.round((state.virtualBlockSlots / maxBarScale) * 100);
   const phantomPct = Math.round((state.phantomSlots / maxBarScale) * 100);
   const mainKvPct = Math.round((state.mainKvBytesPerCard / CP_MAIN_KV_BYTES_PER_TOK_LAYER) * 100);
+  const indexerPct = Math.round((state.indexerBytesPerCard / CP_INDEXER_BYTES_PER_TOK_LAYER) * 100);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -458,10 +543,13 @@ export function CpInterleaveSlotsInteractive({
         "data-dcp": preset.dcpSize,
         "data-pcp": preset.pcpSize,
         "data-tp": preset.tpSize,
-        "data-interleave": state.effectiveInterleaveSize,
+        "data-interleave": state.effectiveInterleaveSize === null ? "rejected" : state.effectiveInterleaveSize,
         "data-requested-interleave": interleaveSize,
         "data-attn-mode": preset.attnMode,
         "data-whole-block": String(requireWholeBlock),
+        "data-interleave-error": String(state.interleaveValidationError),
+        "data-sfa-override": String(state.sfaOverrodeInterleave),
+        "data-sharded-indexer": String(state.isShardedIndexer),
         "data-window-start": state.windowStart,
         "data-topology-valid": String(state.isTopologyValid),
       }}
@@ -481,6 +569,7 @@ export function CpInterleaveSlotsInteractive({
                   onClick={() => {
                     setMode("sandbox");
                     setPresetId(pid);
+                    setRequireWholeBlock(Boolean(CP_PRESETS[pid].defaultWholeBlock));
                   }}
                 >
                   {CP_PRESETS[pid].label}
@@ -549,7 +638,7 @@ export function CpInterleaveSlotsInteractive({
       takeawayTone={state.takeawayTone}
       takeaway={state.takeaway}
       kpi={state.kpi}
-      detailsSummary="查看 v0.34.0 源码落槽公式、SFA 粒度放宽与三套独立下标说明"
+      detailsSummary="查看 v0.34.0 源码落槽公式、validate_dcp_kv_interleave 粒度约束与三套独立下标说明"
       detailsContent={
         <>
           <strong>v0.34.0 源码核验</strong>：<code>_compute_slot_mappings_kernel</code>（
@@ -562,17 +651,26 @@ export function CpInterleaveSlotsInteractive({
           <code>vllm/config/parallel.py#L635-L649</code> 与 <code>vllm_ascend/platform.py#L2448-L2487</code>{" "}
           中，当 <code>PCP &gt; 1</code> 时一律要求 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如{" "}
           <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>
-          ）；<code>PCP = 1</code> 时普通 MLA 允许整除 <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许{" "}
-          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code> 且已放宽粒度为整除块大小即可（PD 分离 / KV
-          池整块传输场景才强制 <code>gran = block_size</code>）。此外 <code>tp_rank</code>、
-          <code>dcp_rank</code> 与物理卡号为三套独立下标。
+          ）；粒度校验见 <code>vllm_ascend/platform.py#L1858-L1948</code>（
+          <code>validate_dcp_kv_interleave</code>）：标准 SFA 开启 <code>DCP &gt; 1</code> 若{" "}
+          <code>interleave != block_size</code> 会打印告警并强制改写回 <code>block_size</code>；配置{" "}
+          <code>kv_transfer_config</code>（PD 分离 / KV 池）且显式传不等值会直接抛{" "}
+          <code>ValueError</code>；仅 <code>_uses_kimi_fp8_mooncake</code>（KimiK31 + fp8 +
+          MooncakeConnectorV2/MooncakePullConnector）混合内核路径放宽为整除管理器{" "}
+          <code>block_size</code> 且为 <code>kernel_block_size</code> 正整数倍的子块粒度。索引器显存策略独立于交错粒度校验：在{" "}
+          <code>vllm_ascend/utils.py#L297-L307</code>、<code>attention/indexer.py#L520-L534</code> 与{" "}
+          <code>core/kv_cache_interface.py#L360-L367</code> 中，标准 SFA 复制索引器（每卡整份保留{" "}
+          <code>64 B</code>），而 <code>kimi_linear</code> / <code>kimi_k31</code> 启用{" "}
+          <code>enable_sfa_dcp_sharded_indexer</code> 令 <code>indexer_replicas = 1</code>，索引器与主 KV
+          同样随 DCP 分片（<code>64 ÷ DCP</code>）。此外{" "}
+          <code>tp_rank</code>、<code>dcp_rank</code> 与物理卡号为三套独立下标。
         </>
       }
     >
       <style>{`
-        .cp-desktop-svg { display: block; width: 100%; max-width: 900px; height: auto; }
+        .cp-desktop-svg { display: block; width: 100%; max-width: 860px; height: auto; }
         .cp-mobile-stack { display: none; }
-        @container reader-main (max-width: 820px) {
+        @container reader-main (max-width: 888px) {
           .cp-desktop-svg { display: none; }
           .cp-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
         }
@@ -585,142 +683,229 @@ export function CpInterleaveSlotsInteractive({
           width="860"
           height={svgHeight}
           role="img"
-          aria-label={`逻辑位置 p${state.windowStart} 至 p${state.windowStart + 7} 在 DCP=${state.dcpSize}、生效粒度=${state.effectiveInterleaveSize} 下的落槽映射`}
+          aria-label={
+            state.interleaveValidationError
+              ? `TP=${state.tpSize} PCP=${state.pcpSize} DCP=${state.dcpSize} 请求粒度=${state.requestedInterleaveSize} 启动校验抛 ValueError，无生效槽位映射`
+              : `逻辑位置 p${state.windowStart} 至 p${state.windowStart + 7} 在 DCP=${state.dcpSize}、生效粒度=${state.effectiveInterleaveSize} 下的落槽映射`
+          }
         >
-          <text x="16" y="20" fontSize="13" fontWeight="700" fill="var(--color-ink)">
-            {`① 历史落槽（TP=${state.tpSize} · PCP=${state.pcpSize} · DCP=${state.dcpSize} · 生效粒度=${state.effectiveInterleaveSize}${
-              state.wholeBlockOverrodeInterleave ? " · PD/KV池强制整块" : ""
-            }）`}
+          <text
+            x="16"
+            y="20"
+            fontSize="13"
+            fontWeight="700"
+            fill={state.interleaveValidationError ? "var(--color-danger)" : "var(--color-ink)"}
+          >
+            {state.interleaveValidationError
+              ? `① 启动校验被拒（TP=${state.tpSize} · PCP=${state.pcpSize} · DCP=${state.dcpSize} · 请求粒度=${state.requestedInterleaveSize} → 抛 ValueError）`
+              : `① 历史落槽（TP=${state.tpSize} · PCP=${state.pcpSize} · DCP=${state.dcpSize} · 生效粒度=${state.effectiveInterleaveSize}${
+                  state.sfaOverrodeInterleave
+                    ? " · SFA 告警改写回整块"
+                    : state.hybridKernelInterleaveActive
+                      ? " · Kimi 混合路径放宽"
+                      : ""
+                }）`}
           </text>
           <text x="844" y="20" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-kv)">
             {state.pcpSize === 2 ? "Prefill 查询：头尾配对各半 (18对)" : "Prefill 查询：单组共算 (36对)"}
           </text>
 
-          <text x="16" y="52" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-            位置归属
-          </text>
-          {state.visiblePositions.map((pos, idx) => {
-            const owner = state.positionOwners[idx]!;
-            const swatch = RANK_SWATCHES[owner % RANK_SWATCHES.length]!;
-            const cellX = 112 + idx * 91;
-            return (
-              <g key={pos}>
-                <rect
-                  x={cellX}
-                  y="32"
-                  width="82"
-                  height="28"
-                  rx="5"
-                  fill={swatch.bg}
-                  stroke={swatch.border}
-                  strokeWidth="1.4"
-                />
-                <text
-                  x={cellX + 41}
-                  y="51"
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="var(--color-ink)"
-                >
-                  {`p${pos}→R${owner}`}
-                </text>
-              </g>
-            );
-          })}
+          {state.interleaveValidationError ? (
+            <g data-testid="cp-rejected-banner">
+              <rect
+                x="16"
+                y="34"
+                width="828"
+                height="108"
+                rx="8"
+                fill="var(--color-accent-soft)"
+                stroke="var(--color-danger)"
+                strokeWidth="1.6"
+                strokeDasharray="6 3"
+              />
+              <text
+                x="430"
+                y="72"
+                textAnchor="middle"
+                fontSize="13.5"
+                fontWeight="700"
+                fill="var(--color-danger)"
+              >
+                validate_dcp_kv_interleave 在启动期直接抛 ValueError，不会建立生效槽位映射
+              </text>
+              <text x="430" y="102" textAnchor="middle" fontSize="12.5" fill="var(--color-ink)">
+                {preset.attnMode === "kimi-fp8-mooncake"
+                  ? `当前请求粒度 ${state.requestedInterleaveSize} 不是 kernel_block_size=${CP_KIMI_KERNEL_BLOCK_SIZE} 的正整数倍（合规可选 4 或 16）`
+                  : `配置 kv_transfer_config（PD / KV 池）且非 Kimi 混合路径时，显式粒度 ${state.requestedInterleaveSize} ≠ block_size(16) 被直接拒绝`}
+              </text>
+              <text x="430" y="126" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+                源码位置：vllm_ascend/platform.py#L1915-L1937 · 切换至合规粒度后恢复落槽预览
+              </text>
+            </g>
+          ) : (
+            <>
+              <text x="16" y="52" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
+                位置归属
+              </text>
+              {state.visiblePositions.map((pos, idx) => {
+                const owner = state.positionOwners[idx]!;
+                const swatch = RANK_SWATCHES[owner % RANK_SWATCHES.length]!;
+                const cellX = 112 + idx * 91;
+                return (
+                  <g key={pos}>
+                    <rect
+                      x={cellX}
+                      y="32"
+                      width="82"
+                      height="28"
+                      rx="5"
+                      fill={swatch.bg}
+                      stroke={swatch.border}
+                      strokeWidth="1.4"
+                    />
+                    <text
+                      x={cellX + 41}
+                      y="51"
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="700"
+                      fill="var(--color-ink)"
+                    >
+                      {`p${pos}→R${owner}`}
+                    </text>
+                  </g>
+                );
+              })}
 
-          <line x1="16" y1="68" x2="844" y2="68" stroke="var(--color-line)" strokeWidth="1" />
+              <line x1="16" y1="68" x2="844" y2="68" stroke="var(--color-line)" strokeWidth="1" />
 
-          {state.rankRows.map((row, rIdx) => {
-            const rowY = 78 + rIdx * 40;
-            const swatch = RANK_SWATCHES[rIdx % RANK_SWATCHES.length]!;
-            return (
-              <g key={row.dcpRank}>
-                <text x="16" y={rowY + 20} fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-                  {`DCP R${row.dcpRank}`}
-                </text>
-                {row.slotMapping.map((slotVal, pIdx) => {
-                  const pos = state.visiblePositions[pIdx]!;
-                  const cellX = 112 + pIdx * 91;
-                  const isLocal = slotVal !== -1;
-                  return (
-                    <g key={pos}>
-                      <rect
-                        x={cellX}
-                        y={rowY}
-                        width="82"
-                        height="30"
-                        rx="5"
-                        fill={isLocal ? swatch.bg : "var(--color-surface-sunken)"}
-                        stroke={isLocal ? swatch.border : "var(--color-line)"}
-                        strokeWidth={isLocal ? "1.4" : "1.1"}
-                        strokeDasharray={isLocal ? undefined : "3 2"}
-                      />
-                      <text
-                        x={cellX + 41}
-                        y={rowY + 20}
-                        textAnchor="middle"
-                        fontSize="12"
-                        fontWeight={isLocal ? "700" : "500"}
-                        fill="var(--color-ink)"
-                      >
-                        {isLocal ? `槽 ${slotVal}` : "−1 跳过"}
-                      </text>
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })}
+              {state.rankRows.map((row, rIdx) => {
+                const rowY = 78 + rIdx * 40;
+                const swatch = RANK_SWATCHES[rIdx % RANK_SWATCHES.length]!;
+                return (
+                  <g key={row.dcpRank}>
+                    <text x="16" y={rowY + 20} fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
+                      {`DCP R${row.dcpRank}`}
+                    </text>
+                    {row.slotMapping.map((slotVal, pIdx) => {
+                      const pos = state.visiblePositions[pIdx]!;
+                      const cellX = 112 + pIdx * 91;
+                      const isLocal = slotVal !== -1;
+                      return (
+                        <g key={pos}>
+                          <rect
+                            x={cellX}
+                            y={rowY}
+                            width="82"
+                            height="30"
+                            rx="5"
+                            fill={isLocal ? swatch.bg : "var(--color-surface-sunken)"}
+                            stroke={isLocal ? swatch.border : "var(--color-line)"}
+                            strokeWidth={isLocal ? "1.4" : "1.1"}
+                            strokeDasharray={isLocal ? undefined : "3 2"}
+                          />
+                          <text
+                            x={cellX + 41}
+                            y={rowY + 20}
+                            textAnchor="middle"
+                            fontSize="12"
+                            fontWeight={isLocal ? "700" : "500"}
+                            fill="var(--color-ink)"
+                          >
+                            {isLocal ? `槽 ${slotVal}` : "−1 跳过"}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+            </>
+          )}
         </svg>
 
         <div className="cp-mobile-stack">
-          <div
-            className="wiki-edu-note-card"
-            style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}
-          >
-            {state.visiblePositions.map((pos, idx) => {
-              const owner = state.positionOwners[idx]!;
-              const swatch = RANK_SWATCHES[owner % RANK_SWATCHES.length]!;
-              return (
-                <div
-                  key={pos}
-                  style={{
-                    padding: "4px 6px",
-                    borderRadius: "6px",
-                    background: swatch.bg,
-                    border: `1px solid ${swatch.border}`,
-                    textAlign: "center",
-                    fontSize: "12px",
-                    fontWeight: 700,
-                    color: "var(--color-ink)",
-                  }}
-                >
-                  {`p${pos}→R${owner}`}
-                </div>
-              );
-            })}
-          </div>
-          {state.rankRows.map((row, rIdx) => {
-            const swatch = RANK_SWATCHES[rIdx % RANK_SWATCHES.length]!;
-            const mappedPairs = state.visiblePositions
-              .map((pos, pIdx) => {
-                const slotVal = row.slotMapping[pIdx]!;
-                return slotVal === -1 ? null : `p${pos}→槽${slotVal}`;
-              })
-              .filter((item): item is string => item !== null);
-            return (
+          {state.interleaveValidationError ? (
+            <div
+              className="wiki-edu-note-card is-oom"
+              style={{ borderLeft: "4px solid var(--color-danger)", minWidth: 0 }}
+            >
+              <strong>{`启动校验被拒（请求粒度 ${state.requestedInterleaveSize} → 抛 ValueError）`}</strong>：
+              {preset.attnMode === "kimi-fp8-mooncake"
+                ? `Kimi FP8+Mooncake 要求粒度整除 16 且为 ${CP_KIMI_KERNEL_BLOCK_SIZE} 的倍数（4 或 16），启动即中断，无生效槽位映射。`
+                : "非 Kimi 路径配置 kv_transfer_config 时显式传非整块粒度启动即抛 ValueError，无生效槽位映射。"}
+            </div>
+          ) : (
+            <>
               <div
-                key={row.dcpRank}
                 className="wiki-edu-note-card"
-                style={{ borderLeft: `4px solid ${swatch.border}`, minWidth: 0 }}
+                style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "6px" }}
               >
-                <strong>{`DCP R${row.dcpRank}`}</strong>：
-                {mappedPairs.length > 0 ? mappedPairs.join(" · ") : "本窗口全 −1 跳过"}
+                {state.visiblePositions.map((pos, idx) => {
+                  const owner = state.positionOwners[idx]!;
+                  const swatch = RANK_SWATCHES[owner % RANK_SWATCHES.length]!;
+                  return (
+                    <div
+                      key={pos}
+                      style={{
+                        padding: "4px 6px",
+                        borderRadius: "6px",
+                        background: swatch.bg,
+                        border: `1px solid ${swatch.border}`,
+                        textAlign: "center",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      {`p${pos}→R${owner}`}
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+              {state.rankRows.map((row, rIdx) => {
+                const swatch = RANK_SWATCHES[rIdx % RANK_SWATCHES.length]!;
+                const mappedPairs = state.visiblePositions
+                  .map((pos, pIdx) => {
+                    const slotVal = row.slotMapping[pIdx]!;
+                    return slotVal === -1 ? null : `p${pos}→槽${slotVal}`;
+                  })
+                  .filter((item): item is string => item !== null);
+                return (
+                  <div
+                    key={row.dcpRank}
+                    className="wiki-edu-note-card"
+                    style={{ borderLeft: `4px solid ${swatch.border}`, minWidth: 0 }}
+                  >
+                    <strong>{`DCP R${row.dcpRank}`}</strong>：
+                    {mappedPairs.length > 0 ? mappedPairs.join(" · ") : "本窗口全 −1 跳过"}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </div>
+
+        {state.interleaveValidationError && (
+          <button
+            type="button"
+            className="wiki-edu-fix-btn"
+            data-testid="cp-apply-valid-interleave"
+            style={{
+              background: "var(--color-accent)",
+              borderColor: "var(--color-accent)",
+              color: "var(--color-ink-inverse)",
+            }}
+            onClick={() => {
+              setMode("sandbox");
+              setInterleaveSize(preset.attnMode === "kimi-fp8-mooncake" ? 4 : 16);
+            }}
+          >
+            {preset.attnMode === "kimi-fp8-mooncake"
+              ? `一键改用合规子块粒度 ${CP_KIMI_KERNEL_BLOCK_SIZE}（Kimi 混合路径）`
+              : "一键改用合规整块粒度 16（block_size）"}
+          </button>
+        )}
 
         <div className="wiki-edu-dual-grid">
           <div className="wiki-edu-panel">
@@ -838,25 +1023,44 @@ export function CpInterleaveSlotsInteractive({
             <div className="wiki-edu-lane-box">
               <div className="wiki-edu-lane-label">
                 <span>
-                  {state.attnMode === "sfa-sparse" ? "SFA 索引副本（每卡整份保留）" : "索引副本（标准层无）"}
+                  {state.isShardedIndexer
+                    ? `Kimi 索引（÷ DCP=${state.dcpSize} 分片）`
+                    : state.replicatedIndexerBytesPerCard > 0
+                      ? "SFA 索引副本（每卡整份保留）"
+                      : "索引副本（标准层无）"}
                 </span>
-                <strong>{state.attnMode === "sfa-sparse" ? "64 B / 词·层" : "0 B"}</strong>
+                <strong>
+                  {state.indexerBytesPerCard > 0 ? `${state.indexerBytesPerCard} B / 词·层` : "0 B"}
+                </strong>
               </div>
               <div
                 style={{
                   display: "flex",
                   height: "18px",
                   borderRadius: "5px",
-                  background:
-                    state.attnMode === "sfa-sparse"
-                      ? "var(--color-weight-soft)"
-                      : "var(--color-surface-sunken)",
+                  background: "var(--color-surface-sunken)",
                   border:
-                    state.attnMode === "sfa-sparse"
-                      ? "1.3px solid var(--color-weight)"
-                      : "1.1px dashed var(--color-line)",
+                    state.indexerBytesPerCard > 0 ? "1px solid var(--color-line)" : "1.1px dashed var(--color-line)",
+                  overflow: "hidden",
                 }}
-              />
+              >
+                {state.indexerBytesPerCard > 0 && (
+                  <div
+                    data-testid="cp-indexer-bar"
+                    style={{
+                      width: `${indexerPct}%`,
+                      background: state.isShardedIndexer
+                        ? "var(--color-token-soft)"
+                        : "var(--color-weight-soft)",
+                      border: state.isShardedIndexer
+                        ? "1.4px solid var(--color-token)"
+                        : "1.3px solid var(--color-weight)",
+                      borderRadius: "5px",
+                      transition: "width 0.25s ease",
+                    }}
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>

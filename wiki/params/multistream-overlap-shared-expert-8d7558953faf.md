@@ -61,7 +61,7 @@ rawSources:
 | 图模式兼容 | Eager 与 ACLGraph 全图均支持 | 运行期靠自定义算子与 `wait_stream` 汇合，不要求禁用整图捕获 |
 | 通信方式兼容 | `AllToAll`、`MC2`、`AllGather` | 与非融合 MC2 配合收益最直观 |
 | 拆分一致性自检 | `validate_consistency()` | 权重加载后自动用随机张量做 `torch.allclose` 校验整体与拆分路径，不通过抛 `ValueError` |
-| 支持的量化路径 | `A8_INT_FUSED`（INT8 融合路径）、`A8_MXFP_FUSED`（MXFP8 融合路径）、`W8A8_MXFP_LINEAR`（W8A8 MXFP 线性路径）、`LINEAR_WRAPPER`（通用线性包装回退） | 开启 LoRA 时自动退回通用线性包装路径以保留适配器 |
+| 支持的量化路径 | `A8_INT_FUSED`（INT8 融合路径）、`A8_MXFP_FUSED`（MXFP8 融合路径）、`W8A8_MXFP_LINEAR`（W8A8 MXFP 线性路径）、`LINEAR_WRAPPER`（通用线性包装回退） | 开启 LoRA 时自动退回通用线性包装路径以保留适配器；`main` 另为非 SiTU 的 W8A8/W4A8 增加 `_supports_a8_int_fused_activation()` 门控，要求本卡 `gate_up` 输出宽度 `>= 128` 且 `% 64 == 0`（不满足如 `TP` 切分后落到 `64` 或 `160` 时打印一次日志并回退 `LINEAR_WRAPPER`） |
 | 互斥 1（告警后关闭） | `enable_fused_mc2 == 1`（含 `2/3` 归一后在互斥检查时仍为 `1` 的情况） | 自动将本参数改回 `False` 并打印 warning 告警，不中断启动；若限幅 SwiGLU 先把 `enable_fused_mc2` 降为 `0`，则保留本参数 |
 | 互斥 2（启动报错） | `mix_placement == True`（路由与共享专家混合放置） | 混合放置已把共享专家并入路由调度，同开即抛 `ValueError` |
 | 事件记录 | `maybe_record_event()` | 关闭重叠时主流跳过无谓的 `before_gmm2_evt` 事件记录 |

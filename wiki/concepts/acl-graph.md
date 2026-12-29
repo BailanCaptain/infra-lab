@@ -57,6 +57,7 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L697'
   - 'vllm@62d4bc3c:vllm/compilation/breakable_cudagraph.py#L53-L126'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L105-L149'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/block_table.py#L186-L304'
 verified: [releases/v0.34.0, main]
 evidence: C
 relations:
@@ -142,7 +143,7 @@ file: acl-graph-buffers
 
 于是每轮回放固定成三步：
 
-1. **准备当前数据**：模型运行器把本轮有效的 token 编号、位置、已算长度和 [block table](block-table.md)（记录 KV 存放在哪些物理块的表）写入捕获期锁定的固定缓冲。提交块表时只覆写当前活跃 `num_reqs` 行，非活跃行保留旧值、不在复制范围内——如图中共享的 `4×3` 块表缓冲（基址 `0x1000_8000`）与输出缓冲（基址 `0x2000_0000`），第 $k$ 轮活跃 2 条请求时仅覆写前 2 行共 6 格（`R0: [7, 3, 9]`、`R1: [2, 5, 8]`），第 $k+1$ 轮降至 1 条请求时只覆写第 0 行 3 格（`R0: [4, 6, 1]`），第 1 行保留上轮旧值。准备和写入输入归外部运行器负责，不归图包装器管。
+1. **准备当前数据**：模型运行器把本轮有效的 token 编号、位置、已算长度和 [block table](block-table.md)（记录 KV 存放在哪些物理块的表）写入捕获期锁定的固定缓冲。MRV2 通过 `BlockTables.gather_block_tables` 收集共享块表缓冲，并用 `_num_dirty_rows` 追踪上轮写脏的行数：当批次缩容时，内核不仅覆写当前活跃 `num_reqs` 行，还会把上次写脏但本轮已退出的非活跃行清零为 `0`，防止注意力或 Mamba 算子顺着已释放的旧块号误写——如图中共享的 `4×3` 块表缓冲（基址 `0x1000_8000`）与输出缓冲（基址 `0x2000_0000`），第 $k$ 轮活跃 2 条请求写入前 2 行（`R0: [7, 3, 9]`、`R1: [2, 5, 8]`，`_num_dirty_rows = 2`），第 $k+1$ 轮降至 1 条请求时，内核覆写第 0 行（`R0: [4, 6, 1]`）并将退出的第 1 行清零为 `[0, 0, 0]`（`_num_dirty_rows = 1`），而行 2–3、活跃行未用尾列及固定输出缓冲尾部未覆写区域则保持原位复用。准备和写入输入归外部运行器负责，不归图包装器管。
 2. **提交一次**：包装器按本轮**批次描述符**（宽度、是否整齐 decode、是否带低秩适配器 LoRA 等）查缓存条目——命中就整串回放，未命中仅在启动捕获窗口内现录一张。
 3. **取有效结果**：回放结束后结果落在固定输出缓冲中，运行器只切片取走本轮有效行。
 
@@ -305,6 +306,6 @@ grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serv
 
 图管理器、预算与真机记录分开核对。
 
-- **上游视觉图、宽度派生、后端定界与显存计量（`vllm@62d4bc3c`）**：视觉图四项字段与非正预算/负项数校验见 `compilation.py` [C1][C2]，装箱实现与设计母文见 `encoder_cudagraph.py` 与 `cuda_graphs_multimodal.md` [S8]；投机解码 `1 + k` 与 `sequence_parallel` 对齐见 `vllm.py` [C3]，全后端最低 `AttentionCGSupport` 定界见 `backend.py` [C4]；捕获前后空闲显存差计算见 `worker/gpu/model_runner.py` [C5]，正式参数名 `--kv-cache-memory-bytes` 见 `arg_utils.py`。
+- **上游视觉图、宽度派生、后端定界与显存计量（`vllm@62d4bc3c`）**：视觉图四项字段与非正预算/负项数校验见 `compilation.py` [C1][C2]，装箱实现与设计母文见 `encoder_cudagraph.py` 与 `cuda_graphs_multimodal.md` [S8]；投机解码 `1 + k` 与 `sequence_parallel` 对齐见 `vllm.py` [C3]，全后端最低 `AttentionCGSupport` 定界见 `backend.py` [C4]；捕获前后空闲显存差计算见 `worker/gpu/model_runner.py` [C5]，MRV2 块表收集与 `_num_dirty_rows` 清零退出脏行见 `worker/gpu/block_table.py` [C32]，正式参数名 `--kv-cache-memory-bytes` 见 `arg_utils.py`。
 - 常规与可更新图见 [C9][C11]。主模型图管理器与可断图包装见 [C10][C26]，可断图开关与 FX 分段见 [C27][C24]。默认上限和录图后预算建议见 [C14][C16]。310P 启动示例见 [S25]。
 - **实测与推导边界**：`Ascend 910B3` 真机 `Qwen3-0.6B` `u = 0.90` OOM、`Qwen3-8B` `TP = 1..8` 与 `Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 图显存逆向增长、关图与 `DEBUG` 热路径税见实测基线 [M20][M21]（扩 TP/EP 图显存增量尚缺逐算子分配快照闭合分摊 [I]）；6 任务格数账与视觉 `A/B/C` 装箱数为教学示意设定 [A] 与推算 [D]。

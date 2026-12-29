@@ -12,6 +12,7 @@ legacyAnchors:
   双机-16-卡混合部署建了哪些组如何折算容量: 标准单机对照qwen3-8b-与-qwen3-30b-a3b-建哪些组
   配置值怎样折算成容量参考: 标准单机对照qwen3-8b-与-qwen3-30b-a3b-建哪些组
   怎么开与开销边界: 常用部署配方复制即跑
+  配方二w8a8-动态量化-moe-开启融合-mc2-并上调-hccl_buffsize: 配方二atlas-a3-上-w8a8-动态量化-moe-开启融合-mc2-并上调-hccl_buffsize
 summary: >-
   HCCL 是昇腾的集合通信库。它为跨卡交换预留显存，这部分空间越大，留给请求历史的空间就越少。
 aliases:

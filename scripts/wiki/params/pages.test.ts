@@ -16,6 +16,7 @@ it("builds a valid stable page id for a mixed-case configuration key", () => {
   });
   expect(text).toContain("title: dram_size_per_dp_GB");
   expect(paramId(entry!)).toMatch(/^dram-size-per-dp-gb-[a-f0-9]{12}$/);
+  expect(protectedParamSection(text)).not.toContain("约束线索");
 });
 
 it("refreshes generated facts while preserving authored explanation and distinguishes nested same-name fields", () => {

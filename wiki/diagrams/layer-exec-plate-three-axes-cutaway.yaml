@@ -6,5 +6,5 @@ size: [900, 680]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L148-L240
     symbols: [get_layer_tuples, group_cache_specs]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L260
-    symbols: [CacheOwner, Qwen4KVCacheLayout, build_qwen4_kv_cache_layout]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L319
+    symbols: [CacheOwner, Qwen4KVCacheLayout, build_qwen4_kv_cache_layout, SlabRegion]

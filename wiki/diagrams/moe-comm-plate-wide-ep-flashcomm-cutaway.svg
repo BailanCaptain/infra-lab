@@ -18,9 +18,9 @@
   <circle cx="665" cy="305" r="2.5" fill="#4c65b6"/>
 
   <!-- 底部引线 -->
-  <line x1="322" y1="538" x2="322" y2="395" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="322" cy="395" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="322" cy="395" r="2.5" fill="#087f73"/>
+  <line x1="322" y1="538" x2="322" y2="388" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="322" cy="388" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="322" cy="388" r="2.5" fill="#087f73"/>
 
   <line x1="472" y1="538" x2="472" y2="418" stroke="#c78300" stroke-width="1.6"/>
   <circle cx="472" cy="418" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
@@ -60,7 +60,8 @@
     <circle cx="24" cy="560" r="3.2" fill="#087f73"/>
     <text x="40" y="565" font-size="14.5" font-weight="700" fill="#17211f">外环 AllToAll 大批点对点直通总线</text>
     <text x="40" y="590" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">AlltoAllCommImpl</tspan> 仅发目标专家卡，免全量复制</text>
-    <text x="40" y="614" font-size="13" fill="#065f56">超限/LoRA 切入（950DT 非融合 EP ≤ top_k 走 AllGather）</text>
+    <text x="40" y="612" font-size="13" fill="#065f56">未走融合且超限：A3 / A5(EP &gt; top_k) 与 LoRA 切入</text>
+    <text x="40" y="633" font-size="13" fill="#065f56">Atlas A2 与 A5(EP ≤ top_k) 超限时回落 AllGather</text>
   </g>
 
   <g id="callout-state-machine">

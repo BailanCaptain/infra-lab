@@ -47,7 +47,7 @@ rawSources:
 
 `gdn_internal_prefill_checkpoints` 是在 `--additional-config` 顶层提供的可选布尔开关（默认 `false`）。在 `v0.34.0`（`4fdaeb39` + `vllm@62d4bc3c`）中，`--mamba-cache-mode` 已废弃无效，`mamba_cache_mode` 改为直接跟随默认开启的 `--enable-prefix-caching` 自动取 `"align"`，无需手动传 `--mamba-cache-mode align`。
 
-**当前 `main` 的两个提交存在接口差异**。上游把 `num_prefill_checkpoint_blocks` 移到了缓存管理器的参数中，昇腾侧仍从 `MambaSpec` 检查该字段。开启本键且通过层能力和边界策略检查后，初始化会抛出 `ValueError`。使用 KV 传输或遇到无前瞻哈希的 EAGLE 丢块策略时，代码会先告警并回退，走不到这项检查。
+**当前 `main` 的两个提交存在接口差异**。上游把 `num_prefill_checkpoint_blocks` 移到了缓存管理器的参数中，昇腾侧仍从 `MambaSpec` 检查该字段。开启本键且通过层能力和边界策略检查后，初始化会抛出 `ValueError`。注意 `_supports_checkpoint_boundary_policy` 在两版的短路行为不同：`v0.34.0` 在配置 KV 传输或无前瞻哈希的旧式 EAGLE 丢块时都会先告警并回退；而 `main`（`d9945916`）在判断完 `kv_transfer_config is not None` 之后立即执行 `if not vllm_version_is("0.34.0"): return True`，因此只有 `kv_transfer_config` 会在到达 `MambaSpec` 校验前提前告警回退，旧式 EAGLE 丢块分支在 `main` 上会被跳过并继续触发 `ValueError`。
 
 在 `v0.34.0` 上开启后须分清两件不同的运行时动作：
 
@@ -70,7 +70,7 @@ vllm serve /models/Qwen3-Next-80B-A3B \
 | 必需运行条件 | `mamba_cache_mode == "align"`（`v0.34.0` 由默认前缀缓存自动驱动）、`dtype == bfloat16`、`PCP == 1`、未开 `use_ubatching` | 任一条件不满足时 `initialize_gdn_checkpoints` 直接提前返回，保持原切分回退策略 |
 | 必需模型头维 | `head_k_dim == 128` 且 `head_v_dim == 128` | 非 `128 × 128` 头维的线性注意力层自动跳过，不虚报导出能力 |
 | 上游 vLLM 依赖 | `MambaSpec` 须包含 `num_prefill_checkpoint_blocks`（vLLM PR #60050） | 配套 `v0.34.0`（`vllm@62d4bc3c`）满足；当前 `main`（`vllm@65ada0c4`）已将该字段迁离 `MambaSpec`，通过层能力与边界策略检查后会抛 `ValueError` |
-| 边界回退场景 | 启用 `kv_transfer_config`（P/D 分离）或无前瞻哈希的旧式 EAGLE 丢块（早期 EAGLE 投机因不提前算块哈希会在验证失败后丢弃缓存块） | 打印单次警告并回退常规 Prefill 调度，避免跨实例或投机边界不一致 |
+| 边界回退场景 | `v0.34.0`：启用 `kv_transfer_config`（P/D 分离）或无前瞻哈希的旧式 EAGLE 丢块；`main`：仅 `kv_transfer_config`（`not vllm_version_is("0.34.0")` 在检查 EAGLE 丢块前短路返回 `True`） | 命中的分支打印单次警告并回退常规 Prefill 调度；`main` 上未配 `kv_transfer_config` 的旧式 EAGLE 不会提前回退，而是继续进入 `MambaSpec` 校验抛 `ValueError` |
 
 ## 64-token 检查点导出与生效门槛
 
@@ -108,8 +108,6 @@ vllm serve /models/Qwen3-Next-80B-A3B \
 字段注释：
 
 This switches the prefill recurrence; keep opt-in until cold/cache-hit numerical equivalence and performance are qualified on supported NPUs.
-
-约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
 
 ## 版本谱系
 

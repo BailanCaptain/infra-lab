@@ -32,7 +32,11 @@ describe("AclGraphModeInteractive 预算口径、来源分层与标尺交互", (
 
     const qwen8bExtrapolated = computeAclGraphSandboxState("FULL_AND_PIECEWISE", 0.89, "qwen3-8b");
     expect(qwen8bExtrapolated.basisTag).toBe("教学估算");
-    expect(qwen8bExtrapolated.steadyBasisTag).toBe("实测");
+    expect(qwen8bExtrapolated.steadyBasisTag).toBe("u=0.85实测");
+
+    const qwen8bHighU = computeAclGraphSandboxState("FULL_AND_PIECEWISE", 0.97, "qwen3-8b");
+    expect(qwen8bHighU.basisTag).toBe("教学估算");
+    expect(qwen8bHighU.steadyBasisTag).toBe("u=0.85实测");
 
     for (const estMode of ["PIECEWISE", "FULL_DECODE_ONLY"] as const) {
       const st = computeAclGraphSandboxState(estMode, 0.85, "qwen3-8b");
@@ -55,6 +59,7 @@ describe("AclGraphModeInteractive 预算口径、来源分层与标尺交互", (
 
     const oom = computeAclGraphSandboxState("FULL_AND_PIECEWISE", 0.9, "qwen3-0.6b-oom");
     expect(oom.basisTag).toBe("实测");
+    expect(oom.steadyBasisTag).toBe("u=0.82实测");
     expect(oom.startupBaseGiB).toBe(0.39);
     expect(oom.budgetGiB).toBe(54.86);
     expect(oom.nonKvFixedGiB).toBe(1.39);
