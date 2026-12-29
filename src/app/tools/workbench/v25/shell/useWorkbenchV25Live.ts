@@ -88,7 +88,11 @@ export function useWorkbenchV25Live({
       ? "B"
       : "A",
   );
-  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveError, setLiveError] = useState<string | null>(() =>
+    !disabled && !reportA.canSimulateLive && !(overridesB && reportB?.canSimulateLive)
+      ? (reportA.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。")
+      : null,
+  );
   const compiledClockCacheRef = useRef<Map<string, CompiledStepClock | null>>(new Map());
   const inFlightClockKeysRef = useRef<Set<string>>(new Set());
   const [clockRevision, setClockRevision] = useState<number>(0);
@@ -108,7 +112,7 @@ export function useWorkbenchV25Live({
             .ensureStepClockCompiled(runId, lane, stepIndex, { prefetchAdjacent: true })
             .then((clock) => {
               inFlightClockKeysRef.current.delete(key);
-              if (client.isDisposed()) return;
+              if (client.isDisposed() || clock === null) return;
               cache.set(key, clock);
               setClockRevision((r) => r + 1);
             })
@@ -129,6 +133,9 @@ export function useWorkbenchV25Live({
     });
     return () => {
       unsub();
+      openSeqRef.current++;
+      loadedKeyRef.current = null;
+      inFlightClockKeysRef.current.clear();
       client.dispose();
       if (clientRef.current === client) {
         clientRef.current = null;
@@ -235,11 +242,12 @@ export function useWorkbenchV25Live({
         openSeqRef.current++;
         loadedKeyRef.current = null;
         setSession(null);
-        setLiveError(reportA.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。");
       }
+      setLiveError(reportA.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。");
       return;
     }
-    if (loadedKeyRef.current === desiredKey && session !== null) return;
+    const activeClientSession = clientRef.current?.getSession() ?? null;
+    if (loadedKeyRef.current === desiredKey && session !== null && activeClientSession !== null) return;
     void openOrSyncLiveSession();
   }, [
     disabled,

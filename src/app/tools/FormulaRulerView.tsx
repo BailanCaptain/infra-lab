@@ -17,7 +17,7 @@ import {
   useState,
 } from "react";
 import { type FormulaRulerMode, KNOWN_WIKI_TOOLS, type WikiToolSpec } from "../../content/wiki/toolFence";
-import { fmtBytes } from "../../sim/modelspec/analyze";
+import { fmtBytes, packedScaleBytes } from "../../sim/modelspec/analyze";
 import {
   ASCEND_CALC_CARDS,
   type AscendCalcCardId,
@@ -336,11 +336,12 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
   const extraSlotBytes = isPureLinearAttn
     ? 0
     : Math.round(q2.kvBytesPerTokenPerRank - perLayerPerTokBytes * localFullAttnLayers);
+  const mlaScaleBytes = wave4Arch.mla ? packedScaleBytes(attn, kvElemBytes, inputSummary.kvCacheDtype) : 0;
   const layerFormula = isPureLinearAttn
     ? "KDA 线性层按 token 分页 KV = 0 B（改为每并发序列定长递推状态）"
     : wave4Arch.mla
       ? kvElemBytes < 2
-        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B${wave4Arch.csa2 ? ` + 索引 ${csa2IdxBytes}B` : ""}`
+        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B${mlaScaleBytes > 0 ? ` + 缩放 ${mlaScaleBytes}B` : ""}${wave4Arch.csa2 ? ` + 索引 ${csa2IdxBytes}B` : ""}`
         : wave4Arch.csa2
           ? `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B + 索引 ${csa2IdxBytes}B`
           : `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B`
@@ -606,14 +607,16 @@ function MlaCompressionLens({
 
   if (wave4Arch.hasMla && wave4Arch.mla) {
     const m = wave4Arch.mla;
+    const attn = getPrimaryAttn(spec);
     const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, true);
+    const mlaScaleBytes = packedScaleBytes(attn, kvElemBytes, inputSummary.kvCacheDtype);
     return (
       <div data-testid="lens-mla-compression" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={METRIC_GRID_STYLE}>
           <RulerMetricCard
             testId="metric-mla-equiv-mha"
             tone="weight"
-            label={`同头数展开 MHA 单层（${getPrimaryAttn(spec).numHeads} 头）`}
+            label={`同头数展开 MHA 单层（${attn.numHeads} 头）`}
             value={`${m.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B`}
             sub={`${fmtKiB(m.equivalentMhaBytesPerTokenPerLayer)} / tok / 层（2×n_q×d_v×${kvElemBytes}B）`}
           />
@@ -624,7 +627,7 @@ function MlaCompressionLens({
             value={`${m.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B`}
             sub={
               kvElemBytes < 2
-                ? `d_c=${m.kvLoraRank}×${kvElemBytes}B + d_R=${m.qkRopeHeadDim}×2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
+                ? `d_c=${m.kvLoraRank}×${kvElemBytes}B + d_R=${m.qkRopeHeadDim}×2B${mlaScaleBytes > 0 ? ` + 缩放 ${mlaScaleBytes}B` : ""} = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
                 : `(d_c=${m.kvLoraRank} + d_R=${m.qkRopeHeadDim}) × 2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
             }
           />

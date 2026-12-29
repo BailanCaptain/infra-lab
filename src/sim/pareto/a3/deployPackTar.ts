@@ -427,6 +427,26 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
   }
   const c = report.effectiveConfig as ExtendedEffectiveConfig;
   assertSupportedEffectiveConfig(c);
+  if (c.kvCacheDtype === "mxfp4") {
+    throw Error(
+      "部署包导出受阻：MXFP4 KV 缓存当前仅作 A5 analytical 容量试算，尚未核验对应可执行 KV 算子与启动参数，已阻止生成可执行部署包。",
+    );
+  }
+  if (c.kvCacheDtype === "hif8") {
+    for (const role of report.roles) {
+      const arch = role.plan.wave4Arch;
+      const summary = role.plan.inputSummary;
+      const pcp = summary.pcpSize ?? 1;
+      const dcp = summary.dcpSize ?? 1;
+      const isQuantizedModelSlim =
+        summary.weightPrecision.startsWith("w") || isNativeFloat(summary.weightPrecision);
+      if (!(arch.hasMla && arch.hasCsa2) || pcp > 1 || dcp > 1 || !isQuantizedModelSlim) {
+        throw Error(
+          "部署包导出受阻：--kv-cache-dtype hif8 (HiF8 C8) 仅支持稀疏 MLA 模型配合 ModelSlim 逐张量尺度（--quantization ascend）且要求 PCP=1、DCP=1；当前配置仅作 analytical 容量试算，已阻止生成可执行部署包。",
+        );
+      }
+    }
+  }
   const pd = c.topology === "pd";
   const files = new Map<string, string>(),
     env: Record<string, unknown> = {},

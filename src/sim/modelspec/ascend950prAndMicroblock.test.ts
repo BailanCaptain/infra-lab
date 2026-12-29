@@ -4,8 +4,10 @@ import { computeSupernodeEnvelope, evaluateDeployPlan, GIB, SUPERNODE_CARDS } fr
 import { getAscendCalcCard, normalizeAscendCalcCardAlias } from "./deployCards";
 import { residentCapacity } from "./kvAdmission";
 import { kvDtypeBytes, weightPrecisionBytes } from "./layerExecution";
+import { parseQuantModelDescription } from "./modelResolution";
 import { globalKvLayout } from "./pdPayload";
 import { getWeightPrecisionSpec, inferWeightPrecisionFromPath, MICROBLOCK_GROUP_SIZE } from "./precisions";
+import { importSingleDeployScript } from "./scriptImporter";
 import { ascendSupport } from "./support";
 
 const cardId = "950pr-128g";
@@ -82,6 +84,18 @@ describe("Ascend 950 PR / DT", () => {
       guide: undefined,
       matching: [],
     });
+  });
+  it("preserves explicit 950PR SKU in script importer instead of defaulting to 950DT", () => {
+    for (const cmd of [
+      "vllm serve /950PR/GLM-5.3-Flash",
+      "vllm serve /950PR/GLM-5.3-Flash --kv-cache-dtype hif8",
+    ]) {
+      const imported = importSingleDeployScript(cmd);
+      expect(imported.extractedParams.suggestedCardId).toBe("950pr-128g");
+    }
+    expect(importSingleDeployScript("vllm serve /950DT/GLM-5.3-Flash").extractedParams.suggestedCardId).toBe(
+      "950dt-128g",
+    );
   });
 });
 
@@ -162,6 +176,44 @@ describe("native weight and KV accounting", () => {
     expect(kvDtypeBytes("int8")).toBe(1);
     expect(kvDtypeBytes("mxfp8", true)).toBe(2);
   });
+  it.each([
+    ["W4A4_MXFP4", "mxfp4", 524_288, 17 / 32],
+    ["W4A8_MXFP", "mxfp4", 524_288, 17 / 32],
+    ["W8A8_MXFP8", "mxfp8", 524_288, 33 / 32],
+    ["W8A8_HIF8", "hif8", 0, 1],
+  ] as const)(
+    "normalizes ModelSlim %s across description parsing, weight scales, and layer execution",
+    (token, expectedPrecision, expectedScaleBytes, expectedElemBytes) => {
+      const quantDesc = parseQuantModelDescription(
+        JSON.stringify({
+          "model.layers.0.self_attn.q_proj.weight": token,
+        }),
+      )!;
+      expect(quantDesc.suggestedPrecision).toBe(expectedPrecision);
+      expect(weightPrecisionBytes(token)).toBe(expectedElemBytes);
+
+      const compoundPlan = evaluateDeployPlan({
+        ...base,
+        weightPrecision: "bf16",
+        quantPrecisionMap: quantDesc.precisionMap!,
+      });
+      const canonicalDesc = parseQuantModelDescription(
+        JSON.stringify({
+          "model.layers.0.self_attn.q_proj.weight": expectedPrecision.toUpperCase(),
+        }),
+      )!;
+      const canonicalPlan = evaluateDeployPlan({
+        ...base,
+        weightPrecision: "bf16",
+        quantPrecisionMap: canonicalDesc.precisionMap!,
+      });
+      expect(compoundPlan.weightAnatomy.quantScaleBytes).toBe(expectedScaleBytes);
+      expect(compoundPlan.stages[2].pointEstimateBytes).toBe(canonicalPlan.stages[2].pointEstimateBytes);
+      expect(compoundPlan.roofline.decodeWeightTrafficBytesPerStep).toBe(
+        canonicalPlan.roofline.decodeWeightTrafficBytesPerStep,
+      );
+    },
+  );
 });
 describe("supernode comparison", () => {
   it("uses symmetric one-way ceilings without adding shared ports", () => {

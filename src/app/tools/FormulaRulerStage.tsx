@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { FormulaRulerMode } from "../../content/wiki/toolFence";
-import { fmtBytes } from "../../sim/modelspec/analyze";
+import { fmtBytes, packedScaleBytes } from "../../sim/modelspec/analyze";
 import {
   type AscendCalcCardId,
   type DeployPlanReport,
@@ -288,9 +288,10 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
     const extraSlotBytes = isPureLinear
       ? 0
       : Math.round(q2.kvBytesPerTokenPerRank - perLayer * localFullAttnLayers);
+    const mlaScaleBytes = wave4Arch.mla ? packedScaleBytes(attn, kvElemBytes, inputSummary.kvCacheDtype) : 0;
     const mlaPerLayerExpr = wave4Arch.mla
       ? kvElemBytes < 2
-        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B`
+        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B${mlaScaleBytes > 0 ? ` + 缩放 ${mlaScaleBytes}B` : ""}`
         : `(${wave4Arch.mla.kvLoraRank}+${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B`
       : "";
     equation = isPureLinear ? (
@@ -425,12 +426,13 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
               : `相比同头宽 MHA，当前把单 token KV 压缩了 ${ratio.toFixed(1)}×；在 TP ≤ ${nKv} 之前，KV 头都能均分到各卡。`;
   } else if (mode === "mla-compression") {
     const mla = wave4Arch.mla;
+    const mlaScaleBytes = mla ? packedScaleBytes(attn, kvElemBytes, inputSummary.kvCacheDtype) : 0;
     equation = mla ? (
       <>
         <span>MLA 单层 = </span>
         <Tok tone="kv">
           {kvElemBytes < 2
-            ? `d_c=${mla.kvLoraRank}×${kvElemBytes}B + d_R=${mla.qkRopeHeadDim}×2B`
+            ? `d_c=${mla.kvLoraRank}×${kvElemBytes}B + d_R=${mla.qkRopeHeadDim}×2B${mlaScaleBytes > 0 ? ` + 缩放 ${mlaScaleBytes}B` : ""}`
             : `(d_c=${mla.kvLoraRank} + d_R=${mla.qkRopeHeadDim}) × 2B`}
         </Tok>
         <span className="fr-op"> = </span>

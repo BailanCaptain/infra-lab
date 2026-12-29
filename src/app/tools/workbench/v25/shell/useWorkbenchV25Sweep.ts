@@ -73,6 +73,9 @@ interface UseWorkbenchV25SweepArgs {
   readonly liveSourceA: WorkbenchPlayableSource | null;
   readonly liveSourceB: WorkbenchPlayableSource | null;
   readonly importedAisBench: AisBenchImportResult | null;
+  readonly canSimulateTraceA?: boolean | undefined;
+  readonly canSimulateTraceB?: boolean | undefined;
+  readonly traceError?: string | null | undefined;
 }
 
 interface SweepPointEntry {
@@ -167,8 +170,17 @@ export function useWorkbenchV25Sweep({
   liveSourceA,
   liveSourceB,
   importedAisBench,
+  canSimulateTraceA = true,
+  canSimulateTraceB = true,
+  traceError = null,
 }: UseWorkbenchV25SweepArgs) {
   const sweepClientRef = useRef<WorkbenchSweepClient | null>(null);
+  const mountedRef = useRef<boolean>(true);
+  const ownedPointCountsRef = useRef<Map<string, number>>(new Map());
+  const inFlightHydrateRef = useRef<Map<string, Promise<WorkbenchPlayableSource | null>>>(new Map());
+  const inFlightIsolatedRef = useRef<Map<string, Promise<WorkbenchPlayableSource | null>>>(new Map());
+  const pinnedPointRef = useRef<{ A: string | null; B: string | null }>({ A: null, B: null });
+
   const getSweepClient = useCallback((): WorkbenchSweepClient => {
     if (!sweepClientRef.current || sweepClientRef.current.isDisposed()) {
       sweepClientRef.current = acquireSharedSweepClient();
@@ -176,10 +188,34 @@ export function useWorkbenchV25Sweep({
     return sweepClientRef.current;
   }, []);
 
+  const recordAcquiredPoint = useCallback((pointId: string) => {
+    ownedPointCountsRef.current.set(pointId, (ownedPointCountsRef.current.get(pointId) ?? 0) + 1);
+  }, []);
+
+  const releaseOwnedPoint = useCallback((client: WorkbenchSweepClient, pointId: string) => {
+    const cur = ownedPointCountsRef.current.get(pointId) ?? 0;
+    if (cur <= 0) return;
+    if (cur === 1) ownedPointCountsRef.current.delete(pointId);
+    else ownedPointCountsRef.current.set(pointId, cur - 1);
+    client.releasePoint(pointId);
+  }, []);
+
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (sweepClientRef.current) {
-        releaseSharedSweepClient(sweepClientRef.current);
+      mountedRef.current = false;
+      const client = sweepClientRef.current;
+      if (client) {
+        for (const [pointId, count] of ownedPointCountsRef.current.entries()) {
+          for (let i = 0; i < count; i++) {
+            client.releasePoint(pointId);
+          }
+        }
+        ownedPointCountsRef.current.clear();
+        pinnedPointRef.current = { A: null, B: null };
+        inFlightHydrateRef.current.clear();
+        inFlightIsolatedRef.current.clear();
+        releaseSharedSweepClient(client);
         sweepClientRef.current = null;
       }
     };
@@ -477,40 +513,68 @@ export function useWorkbenchV25Sweep({
     activeEntryB,
   ]);
 
-  // Track pinned point IDs per side so switching load points releases stale heavy ledgers (P2-08)
-  const pinnedPointRef = useRef<{ A: string | null; B: string | null }>({ A: null, B: null });
-
+  // Track pinned point IDs per side so switching load points or unmounting releases heavy ledgers (P2-08)
   const hydrateEntry = useCallback(
     async (entry: SweepPointEntry): Promise<WorkbenchPlayableSource | null> => {
       if (entry.point.evidence.kind !== "sim") return null;
       const existing = hydratedByPointId[entry.point.id];
       if (existing) return existing;
-      try {
-        const client = getSweepClient();
-        const hydrated: HydratedSweepBundle = await client.hydratePoint(
-          entry.jobId,
-          entry.revision,
-          entry.point.id,
-        );
-        const src = createPlayableSourceFromSummary(
-          hydrated.summary,
-          hydrated.bundle,
-          makeSweepClockResolver(hydrated.ledgerKey),
-        );
-        const sideKey = entry.point.side;
-        const prevPinned = pinnedPointRef.current[sideKey];
-        if (prevPinned && prevPinned !== entry.point.id) {
-          client.releasePoint(prevPinned);
+      const pending = inFlightHydrateRef.current.get(entry.point.id);
+      if (pending) return pending;
+
+      const task = (async (): Promise<WorkbenchPlayableSource | null> => {
+        try {
+          const client = getSweepClient();
+          const hydrated: HydratedSweepBundle = await client.hydratePoint(
+            entry.jobId,
+            entry.revision,
+            entry.point.id,
+          );
+          recordAcquiredPoint(entry.point.id);
+          if (!mountedRef.current) {
+            releaseOwnedPoint(client, entry.point.id);
+            return null;
+          }
+          const src = createPlayableSourceFromSummary(
+            hydrated.summary,
+            hydrated.bundle,
+            makeSweepClockResolver(hydrated.ledgerKey),
+          );
+          const sideKey = entry.point.side;
+          const prevPinned = pinnedPointRef.current[sideKey];
+          if (prevPinned === entry.point.id) {
+            releaseOwnedPoint(client, entry.point.id);
+          } else {
+            if (prevPinned) {
+              releaseOwnedPoint(client, prevPinned);
+            }
+            pinnedPointRef.current[sideKey] = entry.point.id;
+          }
+          setHydratedByPointId((prev) => {
+            const next: Record<string, WorkbenchPlayableSource> = {
+              ...prev,
+              [entry.point.id]: prev[entry.point.id] ?? src,
+            };
+            if (prevPinned && prevPinned !== entry.point.id) {
+              delete next[prevPinned];
+            }
+            return next;
+          });
+          return src;
+        } catch (error) {
+          if (mountedRef.current) {
+            setFailure(error instanceof Error ? error.message : "无法重建负载点");
+          }
+          return null;
+        } finally {
+          inFlightHydrateRef.current.delete(entry.point.id);
         }
-        pinnedPointRef.current[sideKey] = entry.point.id;
-        setHydratedByPointId((prev) => (prev[entry.point.id] ? prev : { ...prev, [entry.point.id]: src }));
-        return src;
-      } catch (error) {
-        setFailure(error instanceof Error ? error.message : "无法重建负载点");
-        return null;
-      }
+      })();
+
+      inFlightHydrateRef.current.set(entry.point.id, task);
+      return task;
     },
-    [hydratedByPointId, getSweepClient, makeSweepClockResolver],
+    [hydratedByPointId, getSweepClient, makeSweepClockResolver, recordAcquiredPoint, releaseOwnedPoint],
   );
 
   useEffect(() => {
@@ -598,11 +662,15 @@ export function useWorkbenchV25Sweep({
     if (activeSide === "B") {
       if (!overridesB) return false;
       if (reportB !== null) return false;
-      if (perfAxisKind === "trace") return liveSourceB === null;
+      if (perfAxisKind === "trace") {
+        return canSimulateTraceB && !traceError && liveSourceB === null;
+      }
       return isSweeping || (activeEntryB !== null && activeEntryB.point.evidence.kind === "sim");
     }
     if (reportA !== null) return false;
-    if (perfAxisKind === "trace") return liveSourceA === null;
+    if (perfAxisKind === "trace") {
+      return canSimulateTraceA && !traceError && liveSourceA === null;
+    }
     return isSweeping || (activeEntryA !== null && activeEntryA.point.evidence.kind === "sim");
   }, [
     importedAisBench,
@@ -611,6 +679,9 @@ export function useWorkbenchV25Sweep({
     reportA,
     reportB,
     perfAxisKind,
+    canSimulateTraceA,
+    canSimulateTraceB,
+    traceError,
     liveSourceA,
     liveSourceB,
     isSweeping,
@@ -665,6 +736,8 @@ export function useWorkbenchV25Sweep({
         });
         return cached;
       }
+      const pendingIso = inFlightIsolatedRef.current.get(cacheKey);
+      if (pendingIso) return pendingIso;
       const lc = source.requests.find((r) => r.id === reqId);
       if (!lc) {
         setIsolatedStatus({
@@ -684,46 +757,59 @@ export function useWorkbenchV25Sweep({
         perfAxisKind,
       );
       const targetJob = parentJobs[reqId];
-      try {
-        const res = await client.runIsolatedSingleRequest({
-          experimentId,
-          side,
-          deployment: {
-            model: modelInput,
-            scriptText,
-            overrides: sideOverrides,
-          },
-          jobs: parentJobs,
-          sourceRunId: source.identity.runId,
-          sourceReqId: reqId,
-          ...(targetJob?.sourceKey ? { sourceKey: targetJob.sourceKey } : {}),
-          seed: 42,
-          slo,
-          acceptTightBudgetRisk,
-        });
-        const isoSource = createPlayableSourceFromSummary(
-          res.hydrated.summary,
-          res.hydrated.bundle,
-          makeSweepClockResolver(res.hydrated.ledgerKey),
-        );
-        setIsolatedCache((prev) => ({ ...prev, [cacheKey]: isoSource }));
-        setIsolatedStatus({
-          kind: "ready",
-          parentRunId: source.identity.runId,
-          reqId,
-          pointId: res.point.id,
-          runId: res.point.runId,
-        });
-        return isoSource;
-      } catch (err) {
-        const code =
-          err instanceof Error && "code" in err && typeof (err as { code?: unknown }).code === "string"
-            ? ((err as { code: string }).code ?? "INTERNAL_ERROR")
-            : "INTERNAL_ERROR";
-        const message = err instanceof Error ? err.message : "单请求独占重跑失败";
-        setIsolatedStatus({ kind: "error", code, message });
-        return null;
-      }
+      const task = (async (): Promise<WorkbenchPlayableSource | null> => {
+        try {
+          const res = await client.runIsolatedSingleRequest({
+            experimentId,
+            side,
+            deployment: {
+              model: modelInput,
+              scriptText,
+              overrides: sideOverrides,
+            },
+            jobs: parentJobs,
+            sourceRunId: source.identity.runId,
+            sourceReqId: reqId,
+            ...(targetJob?.sourceKey ? { sourceKey: targetJob.sourceKey } : {}),
+            seed: 42,
+            slo,
+            acceptTightBudgetRisk,
+          });
+          recordAcquiredPoint(res.point.id);
+          if (!mountedRef.current) {
+            releaseOwnedPoint(client, res.point.id);
+            return null;
+          }
+          const isoSource = createPlayableSourceFromSummary(
+            res.hydrated.summary,
+            res.hydrated.bundle,
+            makeSweepClockResolver(res.hydrated.ledgerKey),
+          );
+          setIsolatedCache((prev) => ({ ...prev, [cacheKey]: isoSource }));
+          setIsolatedStatus({
+            kind: "ready",
+            parentRunId: source.identity.runId,
+            reqId,
+            pointId: res.point.id,
+            runId: res.point.runId,
+          });
+          return isoSource;
+        } catch (err) {
+          if (mountedRef.current) {
+            const code =
+              err instanceof Error && "code" in err && typeof (err as { code?: unknown }).code === "string"
+                ? ((err as { code: string }).code ?? "INTERNAL_ERROR")
+                : "INTERNAL_ERROR";
+            const message = err instanceof Error ? err.message : "单请求独占重跑失败";
+            setIsolatedStatus({ kind: "error", code, message });
+          }
+          return null;
+        } finally {
+          inFlightIsolatedRef.current.delete(cacheKey);
+        }
+      })();
+      inFlightIsolatedRef.current.set(cacheKey, task);
+      return task;
     },
     [
       isolatedCache,
@@ -738,6 +824,8 @@ export function useWorkbenchV25Sweep({
       slo,
       acceptTightBudgetRisk,
       makeSweepClockResolver,
+      recordAcquiredPoint,
+      releaseOwnedPoint,
     ],
   );
 

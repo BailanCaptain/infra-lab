@@ -209,8 +209,8 @@ export function useWorkbenchController(prefetchers: {
       const dCmd = payload.decodeCommandText?.trim();
       if (!cmd && !dCmd) return;
 
-      const resolvedCard = payload.cardId ?? hardwareFamilyToCardId(payload.hardwareFamily);
-      const decodeCard = hardwareFamilyToCardId(payload.decodeHardwareFamily);
+      const resolvedCard = payload.cardId ?? hardwareFamilyToCardId(payload.hardwareFamily, cmd || dCmd);
+      const decodeCard = hardwareFamilyToCardId(payload.decodeHardwareFamily, dCmd);
       if (decodeCard && resolvedCard && decodeCard !== resolvedCard) {
         setRestoreState({
           kind: "unrecoverable",
@@ -598,7 +598,9 @@ export function useWorkbenchController(prefetchers: {
       const targetOverridesB =
         next.baseline !== undefined ? null : next.overridesB !== undefined ? next.overridesB : overridesB;
       const targetWorkloadPreset = next.workloadPreset ?? perfWorkloadPreset;
-      const targetAxisKind = next.axisKind ?? anchor.axisKind;
+      const isPerf = targetStage === "perf" || (targetStage === "live" && targetPanel === "perf");
+      const detailed = isPerf || (targetStage === "live" && targetPanel === "timeline");
+      const targetAxisKind = next.axisKind ?? anchor.axisKind ?? (isPerf ? "closed" : "trace");
       const targetAxisX = next.axisX === undefined ? anchor.axisX : next.axisX;
       const targetExternalWorkload =
         next.externalWorkload !== undefined ? next.externalWorkload : externalWorkload;
@@ -609,8 +611,6 @@ export function useWorkbenchController(prefetchers: {
           ? next.sessionOnlyImport
           : Boolean(sessionOnlyImport || targetModel.configJson || importedAisBench || measurement);
       const point = next.point;
-      const isPerf = targetStage === "perf" || (targetStage === "live" && targetPanel === "perf");
-      const detailed = isPerf || (targetStage === "live" && targetPanel === "timeline");
       const serialized = serializeV25UrlParams({
         stage: isPerf ? "perf" : targetStage,
         side: targetSide,

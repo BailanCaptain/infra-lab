@@ -7,6 +7,7 @@ import {
   type KvCacheDtype,
   MXFP4_BYTES_PER_ELEM,
   MXFP8_BYTES_PER_ELEM,
+  matchNativeFloatToken,
 } from "./precisions";
 import type {
   AttentionSpec,
@@ -176,9 +177,10 @@ export function weightPrecisionBytes(precision: string): number {
     return 2;
   }
   if (head === "fp32" || head === "float32") return 4;
-  if (head.includes("mxfp8")) return MXFP8_BYTES_PER_ELEM;
-  if (head.includes("mxfp4")) return MXFP4_BYTES_PER_ELEM;
-  if (head.includes("hif8")) return HIF8_BYTES_PER_ELEM;
+  const nativeMatch = matchNativeFloatToken(head);
+  if (nativeMatch === "mxfp8") return MXFP8_BYTES_PER_ELEM;
+  if (nativeMatch === "mxfp4") return MXFP4_BYTES_PER_ELEM;
+  if (nativeMatch === "hif8") return HIF8_BYTES_PER_ELEM;
   if (head.includes("w4") || head.includes("fp4") || head.includes("int4")) return 0.5;
   if (head.includes("w8") || head.includes("fp8") || head.includes("int8")) return 1;
   return 2;

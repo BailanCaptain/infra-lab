@@ -13,6 +13,7 @@ import {
   isNativeFloat,
   MICROBLOCK_GROUP_SIZE,
   MXFP8_BYTES_PER_ELEM,
+  matchNativeFloatToken,
   type NativeFloat,
 } from "../precisions";
 import { rankProjections } from "../rankProjections";
@@ -162,6 +163,8 @@ export function resolveTokenQuantProfile(
       groupSize,
     };
   }
+  const nativeMatch = matchNativeFloatToken(upper);
+  if (nativeMatch) return nativeProfile(nativeMatch);
   if (upper.startsWith("W4")) {
     return {
       kind: "w4",
@@ -172,8 +175,6 @@ export function resolveTokenQuantProfile(
       groupSize,
     };
   }
-  const native = upper.toLowerCase();
-  if (isNativeFloat(native)) return nativeProfile(native);
   if (upper.startsWith("FP8")) {
     if (card.family === "A5") return nativeProfile("mxfp8");
     return {

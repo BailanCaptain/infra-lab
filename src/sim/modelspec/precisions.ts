@@ -18,6 +18,29 @@ export function isNativeFloat(value: unknown): value is NativeFloat {
   return value === "hif8" || value === "mxfp8" || value === "mxfp4";
 }
 
+/**
+ * Match standalone or compound ModelSlim micro-block / HiF8 precision tokens
+ * (e.g. `MXFP4`, `W4A4_MXFP4`, `W4A8_MXFP`, `MXFP8`, `MX-FP8`, `W8A8_MXFP8`, `HIF8`, `W8A8_HIF8`)
+ * before generic `W4*` / `W8*` classification.
+ */
+export function matchNativeFloatToken(raw: string): NativeFloat | undefined {
+  const lower = raw.trim().toLowerCase();
+  if (!lower) return undefined;
+  if (isNativeFloat(lower)) return lower;
+  if (lower.includes("hif8")) return "hif8";
+  if (lower.includes("mxfp4") || (lower.startsWith("w4") && /(?:^|[-_])mxfp(?:$|[-_])/.test(lower))) {
+    return "mxfp4";
+  }
+  if (
+    lower.includes("mxfp8") ||
+    lower.includes("mx-fp8") ||
+    (lower.startsWith("w8") && /(?:^|[-_])mxfp(?:$|[-_])/.test(lower))
+  ) {
+    return "mxfp8";
+  }
+  return undefined;
+}
+
 export function kvDtypeBytes(dtype: string, hasMla = false): number {
   const k = dtype.toLowerCase();
   if (k === "int8" || k === "fp8") return 1;

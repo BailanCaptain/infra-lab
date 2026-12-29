@@ -1,25 +1,36 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { beforeAll, describe, expect, it } from "vitest";
+import { parseAisBenchJson } from "@/sim/pareto/a3/aisBenchImport";
 import { buildAisBenchReport, clientSamplesFromPlayableSource } from "@/sim/pareto/a3/aisBenchMetrics";
 import { ensureKernelsLoaded } from "@/sim/pareto/a3/kernels";
 import { reverseLocate } from "@/sim/pareto/a3/metricEvidence";
-import { runWorkbenchSimulationSync } from "@/sim/pareto/a3/workbenchTrace";
+import { evaluateWorkbenchDeployment, runWorkbenchSimulationSync } from "@/sim/pareto/a3/workbenchTrace";
 import { getOrBuildWorkbenchV2Ledger } from "@/sim/pareto/a3/workbenchV2Ledger";
 import { createPlayableSourceFromLedger } from "@/sim/pareto/a3/workbenchV2Query";
 import { DEFAULT_V25_SLO } from "@/sim/pareto/a3/workbenchV25Contracts";
-import { InferenceWorkbench } from "../../InferenceWorkbench";
+import { GLM52_CHALLENGE_ID, InferenceWorkbench } from "../../InferenceWorkbench";
 import {
   parseV25UrlParams,
   serializeV25UrlParams,
   workbenchSessionParams,
 } from "../../v25/shell/urlCodecV25";
 import { resolveWorkbenchUrlSnapshot } from "../../v25/shell/urlSnapshotResolver";
-import { listWorkbenchModelPresets } from "../../workbenchDeployBridge";
+import {
+  useWorkbenchController,
+  type WorkbenchControllerResult,
+} from "../../v25/shell/useWorkbenchController";
+import { useWorkbenchV25Live } from "../../v25/shell/useWorkbenchV25Live";
+import { useWorkbenchV25Sweep } from "../../v25/shell/useWorkbenchV25Sweep";
+import { GLM52_SYNTHETIC_TRACE_CSV, listWorkbenchModelPresets } from "../../workbenchDeployBridge";
+import { acquireSharedSweepClient, releaseSharedSweepClient } from "../../worker/workbenchSweepClient";
 import { contributorFocus, primarySample } from "./MetricEvidence";
 import { restoreTimeline } from "./RequestTimeline";
+import { RuntimeEvidence } from "./RuntimeEvidence";
 
 function render(params: URLSearchParams) {
   return renderToStaticMarkup(
@@ -147,5 +158,460 @@ describe("Act 02 runtime entry points", () => {
         expect(content, name).not.toContain(symbol);
       }
     }
+  });
+
+  it("reports blocked fixed-trace performance links immediately instead of staying pending", () => {
+    const html = render(new URLSearchParams("stage=perf&wb.axis=t&maxLen=70000"));
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain("正在生成 A 基线 侧 AISBench 报表");
+  });
+});
+
+function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
+  class MiniNode {
+    readonly nodeType: number;
+    readonly nodeName: string;
+    readonly tagName: string;
+    readonly ownerDocument: MiniNode | null;
+    parentNode: MiniNode | null = null;
+    childNodes: MiniNode[] = [];
+    attributes = new Map<string, string>();
+    listeners = new Map<string, Array<{ fn: (e: unknown) => void; capture: boolean }>>();
+    style: Record<string, string> = {};
+    dataset: Record<string, string> = {};
+    value = "";
+    selected = false;
+    defaultSelected = false;
+    _text = "";
+    documentElement: MiniNode | null = null;
+    body: MiniNode | null = null;
+    activeElement: MiniNode | null = null;
+    defaultView: unknown = null;
+    isConnected = true;
+    constructor(nodeType: number, name: string, ownerDoc: MiniNode | null) {
+      this.nodeType = nodeType;
+      this.nodeName = name.toUpperCase();
+      this.tagName = name.toUpperCase();
+      this.ownerDocument = ownerDoc;
+    }
+    get options(): MiniNode[] {
+      return this.childNodes.filter((c) => c.tagName === "OPTION");
+    }
+    get namespaceURI() {
+      return "http://www.w3.org/1999/xhtml";
+    }
+    get firstChild(): MiniNode | null {
+      return this.childNodes[0] ?? null;
+    }
+    get lastChild(): MiniNode | null {
+      return this.childNodes[this.childNodes.length - 1] ?? null;
+    }
+    get nextSibling(): MiniNode | null {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null;
+    }
+    get textContent(): string {
+      if (this.nodeType === 3 || this.nodeType === 8) return this._text;
+      return this.childNodes.length > 0 ? this.childNodes.map((c) => c.textContent).join("") : this._text;
+    }
+    set textContent(v: string) {
+      this._text = String(v ?? "");
+      this.childNodes = [];
+    }
+    get nodeValue() {
+      return this._text;
+    }
+    set nodeValue(v: string) {
+      this._text = String(v ?? "");
+    }
+    setAttribute(name: string, val: string) {
+      this.attributes.set(name, String(val));
+    }
+    getAttribute(name: string): string | null {
+      return this.attributes.get(name) ?? null;
+    }
+    removeAttribute(name: string) {
+      this.attributes.delete(name);
+    }
+    querySelector() {
+      return null;
+    }
+    querySelectorAll() {
+      return [];
+    }
+    getBoundingClientRect() {
+      return { x: 0, y: 0, top: 0, left: 0, width: 1280, height: 600, right: 1280, bottom: 600 };
+    }
+    getContext() {
+      return null;
+    }
+    appendChild(child: MiniNode) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      this.childNodes.push(child);
+      return child;
+    }
+    insertBefore(child: MiniNode, ref: MiniNode | null) {
+      if (!ref) return this.appendChild(child);
+      if (child.parentNode) child.parentNode.removeChild(child);
+      const idx = this.childNodes.indexOf(ref);
+      child.parentNode = this;
+      if (idx >= 0) this.childNodes.splice(idx, 0, child);
+      else this.childNodes.push(child);
+      return child;
+    }
+    removeChild(child: MiniNode) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) {
+        this.childNodes.splice(idx, 1);
+        child.parentNode = null;
+      }
+      return child;
+    }
+    focus() {}
+    addEventListener(type: string, fn: (e: unknown) => void, opts?: boolean | { capture?: boolean }) {
+      const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+      const list = this.listeners.get(type) ?? [];
+      list.push({ fn, capture });
+      this.listeners.set(type, list);
+    }
+    removeEventListener(type: string, fn: (e: unknown) => void, opts?: boolean | { capture?: boolean }) {
+      const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+      const list = this.listeners.get(type);
+      if (!list) return;
+      this.listeners.set(
+        type,
+        list.filter((item) => item.fn !== fn || item.capture !== capture),
+      );
+    }
+    click() {
+      const path: MiniNode[] = [];
+      for (let cur: MiniNode | null = this; cur; cur = cur.parentNode) path.push(cur);
+      let stopped = false;
+      const ev = {
+        type: "click",
+        target: this,
+        srcElement: this,
+        currentTarget: this as MiniNode,
+        bubbles: true,
+        cancelable: true,
+        defaultPrevented: false,
+        button: 0,
+        buttons: 1,
+        detail: 1,
+        isTrusted: true,
+        timeStamp: Date.now(),
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+        stopPropagation() {
+          stopped = true;
+        },
+        stopImmediatePropagation() {
+          stopped = true;
+        },
+      };
+      for (let i = path.length - 1; i >= 0 && !stopped; i--) {
+        const node = path[i]!;
+        ev.currentTarget = node;
+        for (const item of node.listeners.get("click") ?? []) {
+          if (item.capture) item.fn(ev);
+        }
+      }
+      for (let i = 0; i < path.length && !stopped; i++) {
+        const node = path[i]!;
+        ev.currentTarget = node;
+        for (const item of node.listeners.get("click") ?? []) {
+          if (!item.capture) item.fn(ev);
+        }
+      }
+    }
+    findByTestId(id: string): MiniNode | null {
+      if (this.attributes.get("data-testid") === id) return this;
+      for (const child of this.childNodes) {
+        const hit = child.findByTestId(id);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    createElement(tag: string) {
+      return new MiniNode(1, tag, this);
+    }
+    createElementNS(_ns: string, tag: string) {
+      return new MiniNode(1, tag, this);
+    }
+    createTextNode(text: string) {
+      const n = new MiniNode(3, "#text", this);
+      n._text = text;
+      return n;
+    }
+    createComment(text: string) {
+      const n = new MiniNode(8, "#comment", this);
+      n._text = text;
+      return n;
+    }
+  }
+
+  const fakeDoc = new MiniNode(9, "#document", null);
+  fakeDoc.documentElement = fakeDoc.createElement("html");
+  fakeDoc.body = fakeDoc.createElement("body");
+  const container = fakeDoc.createElement("div");
+  fakeDoc.body.appendChild(container);
+  const fakeWin = {
+    document: fakeDoc,
+    innerWidth: 1440,
+    innerHeight: 900,
+    location: { hash: "", search: "" },
+    history: { state: null },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    HTMLIFrameElement: class {},
+    HTMLElement: MiniNode,
+    Element: MiniNode,
+    Node: MiniNode,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  fakeDoc.defaultView = fakeWin;
+
+  const g = globalThis as {
+    document?: unknown;
+    window?: unknown;
+    HTMLElement?: unknown;
+    Element?: unknown;
+    MutationObserver?: unknown;
+    IS_REACT_ACT_ENVIRONMENT?: boolean | undefined;
+  };
+  const prev = {
+    doc: g.document,
+    win: g.window,
+    htmlEl: g.HTMLElement,
+    el: g.Element,
+    mo: g.MutationObserver,
+    act: g.IS_REACT_ACT_ENVIRONMENT,
+  };
+  g.document = fakeDoc;
+  g.window = fakeWin;
+  g.HTMLElement = MiniNode;
+  g.Element = MiniNode;
+  g.MutationObserver =
+    g.MutationObserver ??
+    class {
+      observe() {}
+      disconnect() {}
+    };
+  g.IS_REACT_ACT_ENVIRONMENT = true;
+
+  return fn(container).finally(() => {
+    g.document = prev.doc;
+    g.window = prev.win;
+    g.HTMLElement = prev.htmlEl;
+    g.Element = prev.el;
+    g.MutationObserver = prev.mo;
+    g.IS_REACT_ACT_ENVIRONMENT = prev.act;
+  });
+}
+
+const NOOP_PREFETCHERS = {
+  loadDeploymentStage: async () => null,
+  loadRuntimeStage: async () => null,
+  loadSettingsDrawer: async () => null,
+};
+
+async function flushAsyncTicks(count = 6) {
+  for (let i = 0; i < count; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  }
+}
+
+describe("Act 02 interactive lifecycle & worker safety", () => {
+  beforeAll(async () => {
+    await ensureKernelsLoaded();
+  });
+
+  it("keeps interactive timeline blockers recoverable (F4), preserves closed axis on bare perf SLO edit (F9), and renders imported AISBench Side B without Draft B (F6)", async () => {
+    await withMiniDom(async (container) => {
+      let wb!: WorkbenchControllerResult;
+      function Harness({ showEvidence }: { showEvidence: boolean }) {
+        wb = useWorkbenchController(NOOP_PREFETCHERS);
+        return showEvidence ? <RuntimeEvidence wb={wb} onDeploy={() => {}} /> : null;
+      }
+
+      // F4: interactive edit in S2 timeline creating blocked B must NOT trigger unrecoverable state
+      const root1 = createRoot(container as Element);
+      try {
+        await act(async () => {
+          root1.render(
+            <MemoryRouter initialEntries={["/tools?wb.recipe=s2"]}>
+              <Harness showEvidence />
+            </MemoryRouter>,
+          );
+        });
+        await flushAsyncTicks();
+        expect(wb.restoreState.kind).toBe("ready");
+        expect(wb.activeReport.canSimulateLive).toBe(true);
+
+        await act(async () => {
+          wb.handlePatchDraftB({ maxModelLen: 70000 });
+        });
+        await flushAsyncTicks();
+        expect(wb.revision).toBeGreaterThan(1);
+        expect(wb.activeReport.canSimulateLive).toBe(false);
+        expect(wb.restoreState.kind).toBe("ready");
+        expect((container as { textContent: string }).textContent).toContain("撤销 B");
+
+        await act(async () => {
+          wb.handleRevertB();
+        });
+        await flushAsyncTicks();
+        expect(wb.hasSideB).toBe(false);
+        expect(wb.activeReport.canSimulateLive).toBe(true);
+      } finally {
+        await act(async () => root1.unmount());
+      }
+
+      // F9 + F6: bare ?stage=perf SLO edit preserves closed axis; imported AISBench Side B renders without Draft B
+      const root2 = createRoot(container as Element);
+      try {
+        await act(async () => {
+          root2.render(
+            <MemoryRouter initialEntries={["/tools?stage=perf&wb.side=B"]}>
+              <Harness showEvidence />
+            </MemoryRouter>,
+          );
+        });
+        await flushAsyncTicks(2);
+        expect(wb.anchor.axisKind).toBeNull();
+        await act(async () => {
+          wb.syncUrl({ stage: wb.stage, slo: { ...wb.slo, ttftMs: 1800 }, recipe: null }, "replace");
+        });
+        expect(wb.anchor.axisKind).toBe("closed");
+
+        const imported = parseAisBenchJson(
+          '{"details":[{"sentMs":0,"firstMs":10,"endMs":20,"outputTokens":2}]}',
+          { slo: wb.slo, sourceKey: "import.json" },
+        );
+        expect(imported.importedReport.sampleRows.TTFT.cells.Avg.value).toBeNull();
+        expect(imported.derivedReport?.sampleRows.TTFT.cells.Avg.value).toBe(10);
+        await act(async () => {
+          wb.handleImportAisBench(imported);
+        });
+        await flushAsyncTicks(2);
+        expect(wb.hasSideB).toBe(false);
+        expect((container as { textContent: string }).textContent).toContain("未采集");
+        const sideBBtn = (
+          container as { findByTestId: (id: string) => { click: () => void } | null }
+        ).findByTestId("wb25-ais-side-B");
+        expect(sideBBtn).not.toBeNull();
+        await act(async () => {
+          sideBBtn!.click();
+        });
+        await flushAsyncTicks(1);
+        expect((container as { textContent: string }).textContent).toContain("10.00");
+      } finally {
+        await act(async () => root2.unmount());
+      }
+    });
+  });
+
+  it("reconnects live worker after temporary disable (F7) and releases hydrated sweep point refs on unmount (F8)", async () => {
+    await withMiniDom(async (container) => {
+      const modelInput = { presetId: GLM52_CHALLENGE_ID } as const;
+      const overridesA = { maxModelLen: 8192 } as const;
+      const reportA = evaluateWorkbenchDeployment({
+        model: modelInput,
+        scriptText: "",
+        overrides: overridesA,
+      });
+
+      // F7: disable -> re-enable must reopen session so previously uncached steps compile into 78 layers
+      let liveState!: ReturnType<typeof useWorkbenchV25Live>;
+      function LiveHarness({ disabled }: { disabled: boolean }) {
+        liveState = useWorkbenchV25Live({
+          side: "A",
+          revision: 1,
+          modelInput,
+          scriptText: "",
+          customJobs: undefined,
+          overridesA,
+          overridesB: null,
+          reportA,
+          reportB: null,
+          disabled,
+        });
+        return null;
+      }
+      const liveRoot = createRoot(container as Element);
+      try {
+        await act(async () => liveRoot.render(<LiveHarness disabled={false} />));
+        await flushAsyncTicks();
+        expect(liveState.liveSourceA).not.toBeNull();
+
+        await act(async () => liveRoot.render(<LiveHarness disabled />));
+        await act(async () => liveRoot.render(<LiveHarness disabled={false} />));
+        await flushAsyncTicks();
+        expect(liveState.liveSourceA).not.toBeNull();
+
+        const lane = liveState.liveSourceA!.bundle.lanes[0]!.lane;
+        expect(liveState.liveSourceA!.resolveCompiledClock(lane, 110)).toBeNull();
+        expect(liveState.liveSourceA!.resolveCompiledClock(lane, 140)).toBeNull();
+        await flushAsyncTicks();
+        expect(liveState.liveSourceA!.resolveCompiledClock(lane, 110)?.layers.length).toBe(78);
+        expect(liveState.liveSourceA!.resolveCompiledClock(lane, 140)?.layers.length).toBe(78);
+      } finally {
+        await act(async () => liveRoot.unmount());
+      }
+
+      // F8: repeated mount -> hydrate -> unmount leaves 0 leaked point references on the shared sweep pool
+      const observer = acquireSharedSweepClient();
+      try {
+        let sweepState!: ReturnType<typeof useWorkbenchV25Sweep>;
+        function SweepHarness() {
+          sweepState = useWorkbenchV25Sweep({
+            activeSide: "A",
+            experimentId: "exp-f8-refcount",
+            revision: 1,
+            modelInput,
+            scriptText: "",
+            rawTrafficCsv: GLM52_SYNTHETIC_TRACE_CSV,
+            customJobs: undefined,
+            overridesA,
+            overridesB: null,
+            acceptTightBudgetRisk: false,
+            conditionalA: false,
+            conditionalB: false,
+            slo: DEFAULT_V25_SLO,
+            perfAxisKind: "closed",
+            perfWorkloadPreset: "trace36",
+            initialAxisX: 24,
+            liveSourceA: null,
+            liveSourceB: null,
+            importedAisBench: null,
+          });
+          return null;
+        }
+
+        for (let cycle = 0; cycle < 2; cycle++) {
+          const sweepRoot = createRoot(container as Element);
+          let hydratedPointId = "";
+          try {
+            await act(async () => sweepRoot.render(<SweepHarness />));
+            for (let attempt = 0; attempt < 40 && !sweepState.activeSourceA; attempt++) {
+              await flushAsyncTicks(2);
+            }
+            expect(sweepState.activeSourceA).not.toBeNull();
+            hydratedPointId = sweepState.activeLoadPoint!.id;
+            expect(observer.getHydrateRefCount(hydratedPointId)).toBe(1);
+          } finally {
+            await act(async () => sweepRoot.unmount());
+          }
+          expect(observer.getHydrateRefCount(hydratedPointId)).toBe(0);
+        }
+      } finally {
+        releaseSharedSweepClient(observer);
+      }
+    });
   });
 });

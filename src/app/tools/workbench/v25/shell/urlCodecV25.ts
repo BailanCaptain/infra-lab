@@ -4,7 +4,11 @@ import {
   type KvCacheDtype,
   sanitizeSpeculativeConfigRecord,
 } from "../../../../../sim/modelspec/deployCalculator";
-import { getAscendCalcCard, normalizeAscendCalcCardAlias } from "../../../../../sim/modelspec/deployCards";
+import {
+  getAscendCalcCard,
+  inferExplicitA5CardFromText,
+  normalizeAscendCalcCardAlias,
+} from "../../../../../sim/modelspec/deployCards";
 import {
   formatLegacyPresetRedirectNotice,
   type LegacyPresetRedirectMatch,
@@ -1186,8 +1190,16 @@ function parseExternalDeploymentOverrides(
     out.topology = "mixed";
   }
 
-  const card =
-    normalizeAscendCalcCardAlias(params.get("card")) ?? normalizeAscendCalcCardAlias(params.get("hw"));
+  const explicitCard = normalizeAscendCalcCardAlias(params.get("card"));
+  const hwRaw = params.get("hw");
+  const hwCard = normalizeAscendCalcCardAlias(hwRaw);
+  const cmdExplicitA5 =
+    !explicitCard && (!hwRaw || hwRaw.trim().toLowerCase() === "a5")
+      ? (inferExplicitA5CardFromText(params.get("cmd")) ??
+        inferExplicitA5CardFromText(params.get("pcmd")) ??
+        inferExplicitA5CardFromText(params.get("dcmd")))
+      : undefined;
+  const card = explicitCard ?? cmdExplicitA5 ?? hwCard;
   if (card) out.cardId = card;
 
   const verRaw = (params.get("version") ?? params.get("ver"))?.trim();
@@ -1540,7 +1552,9 @@ export function parseV25UrlParams(
   const axisKind = parseAxisKind(params.get("wb.axis")) ?? golden?.axisKind ?? null;
   const axisX = parseFiniteNumber(params.get("wb.x")) ?? golden?.axisX ?? null;
 
-  const reqParam = parseSafeInt(params.get("wb.req"));
+  const rawReqText = params.get("wb.req")?.trim().toLowerCase() ?? null;
+  const explicitClearedReq = rawReqText === "none" || rawReqText === "all";
+  const reqParam = explicitClearedReq ? null : parseSafeInt(params.get("wb.req"));
   const clockParam = parseFiniteNumber(params.get("wb.t"));
   const stepParam = parseSafeInt(params.get("wb.step"));
   const intervalParam = parseSafeInt(params.get("wb.interval"));
@@ -1698,7 +1712,11 @@ export function parseV25UrlParams(
     expId: params.get("wb.exp"),
     pointId,
     runId,
-    reqId: reqParam !== null && reqParam >= 0 ? reqParam : (golden?.defaultFocusReqId ?? null),
+    reqId: explicitClearedReq
+      ? null
+      : reqParam !== null && reqParam >= 0
+        ? reqParam
+        : (golden?.defaultFocusReqId ?? null),
     clockMs: clockParam !== null && clockParam >= 0 ? clockParam : (golden?.defaultClockMs ?? null),
     eventId: params.get("wb.event"),
     stepIndex: stepParam !== null && stepParam >= 0 ? stepParam : null,
@@ -1764,7 +1782,11 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
     (input.overridesA?.exportBlockReasons && input.overridesA.exportBlockReasons.length > 0) ||
       (input.overridesB?.exportBlockReasons && input.overridesB.exportBlockReasons.length > 0),
   );
-  if (input.recipe && isGoldenRecipeId(input.recipe) && !hasExportBlockers) {
+  const activeGolden =
+    input.recipe && isGoldenRecipeId(input.recipe) && !hasExportBlockers
+      ? GOLDEN_RECIPE_CONFIGS_V25[input.recipe]
+      : null;
+  if (activeGolden && input.recipe) {
     params.set("wb.recipe", input.recipe);
   } else if (
     input.overridesA ||
@@ -1802,7 +1824,11 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
   params.set("wb.align", input.align);
 
   if (input.focus) {
-    if (input.focus.reqId !== null) params.set("wb.req", input.focus.reqId.toString());
+    if (input.focus.reqId !== null) {
+      params.set("wb.req", input.focus.reqId.toString());
+    } else if (activeGolden && activeGolden.defaultFocusReqId !== null) {
+      params.set("wb.req", "none");
+    }
     if (Number.isFinite(input.focus.clockMs)) params.set("wb.t", input.focus.clockMs.toString());
     if (input.focus.eventId) params.set("wb.event", input.focus.eventId);
     if (input.focus.stepIndex !== null) params.set("wb.step", input.focus.stepIndex.toString());

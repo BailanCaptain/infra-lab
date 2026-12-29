@@ -187,7 +187,6 @@ export function createDeployHud(ctx){
    return;
   }
 
-  const targetInfo=MODELS[plan.targetModel];
   if(ctx.level!=='cluster'&&ctx.currentModel!==plan.targetModel){
    left.append(makeBadge('硬件对比'));
    const sum=document.createElement('span');
@@ -196,7 +195,7 @@ export function createDeployHud(ctx){
    mid.append(sum);
    const btn=document.createElement('button');
    btn.type='button';btn.className='deploy-action-btn';btn.dataset.testid='deploy-restore-model';
-   btn.textContent=`切回 ${targetInfo.short}`;
+   btn.textContent=`切回 ${skuLabel(plan)}`;
    btn.onclick=async()=>{
     if(ctx.level!==2)ctx.level=2;
     await ctx.loadModel(plan.targetModel);

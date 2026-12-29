@@ -1446,4 +1446,33 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     );
     expect(bands[1]?.[0]).toBe(0);
   });
+
+  it("preserves explicit 950PR over generic A5 family and aligns MXFP4/MXFP8/HiF8 command-to-3D precision with Workbench", () => {
+    const prHref = buildHardwareDeployHrefFromCommand(
+      "vllm serve /950PR/GLM-5.3-Flash -tp 4 --enable-expert-parallel",
+      { hardwareFamily: "A5", allowBlocked: true },
+    );
+    expect(prHref).not.toBeNull();
+    const prDecoded = parseHardwareDeployOverlay(new URLSearchParams(prHref!.split("?")[1]).get("deploy"));
+    expect(prDecoded).toMatchObject({
+      cardId: "950pr-128g",
+      cardGiB: 119.21,
+    });
+
+    for (const [repo, expectedPrecision] of [
+      ["Qwen/Qwen3-8B-MXFP4", "mxfp4"],
+      ["Eco-Tech/Qwen3-8B-w4a4-mxfp4", "mxfp4"],
+      ["Qwen/Qwen3-8B-MXFP8", "fp8_block"],
+      ["Qwen/Qwen3-8B-MX-FP8", "mxfp8"],
+      ["Qwen/Qwen3-8B-HiF8", "hif8"],
+    ] as const) {
+      const href = buildHardwareDeployHrefFromCommand(`vllm serve ${repo} --quantization ascend`, {
+        cardId: "950pr-128g",
+        allowBlocked: true,
+      });
+      expect(href, repo).not.toBeNull();
+      const decoded = parseHardwareDeployOverlay(new URLSearchParams(href!.split("?")[1]).get("deploy"));
+      expect(decoded?.calc?.weightPrecision, repo).toBe(expectedPrecision);
+    }
+  });
 });
