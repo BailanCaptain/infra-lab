@@ -1,54 +1,44 @@
 pageId: roofline-and-metrics
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-27"
+updated: "2026-12-28"
 summary: >-
-  V1 引擎的核心时延直方图（TTFT / ITL / 单请求 TPOT）与 MFU 估算接口在四版本间保持稳定；主要演进集中在 v0.32.0rc 起上游 buckets.py 新增 overrides 自定义分桶覆写、loggers.py 新增 vllm:prompt_tokens_cached_by_source，以及 v0.34.0+ 进一步把 performance_mode == "interactivity" 联动到更多调度与编译路径。
+  v0.34.0 与 main 沿用相同的时延指标和每卡算力估算。比较尾延迟时，先对齐分桶边界、缓存来源和实际批预算。
 matrix:
-  - aspect: TTFT / ITL / 单请求 TPOT 指标名
+  - aspect: "TTFT / ITL / 单请求 TPOT 指标名"
     cells:
-      releases/v0.30.0: "`vllm:time_to_first_token_seconds`、`vllm:inter_token_latency_seconds`、`vllm:request_time_per_output_token_seconds`；单请求 TPOT 取 `decode_time / (num_generation_tokens - 1)` [C1]"
-      releases/v0.32.0rc: "延续三项 V1 指标名与单请求分母口径 [C2]"
-      releases/v0.34.0: "延续三项 V1 指标名与单请求分母口径 [C5]"
-      main: "延续三项 V1 指标名与单请求分母口径 [C8]"
-  - aspect: 直方图分桶（Buckets）与前缀缓存细分计数
+      releases/v0.34.0: "TTFT、ITL 和单请求 TPOT 分开记录。多词输出的 TPOT 为 `decode_time / (num_generation_tokens - 1)` [C1][C2]"
+      main: "三项直方图名称和扣除首词的分母不变 [C3][C4]"
+  - aspect: "直方图分桶（Buckets）与前缀缓存细分计数"
     cells:
-      releases/v0.30.0: "`vllm/v1/metrics/buckets.py` 按桶族集中管理默认分桶；仅导出 `vllm:prompt_tokens_cached`"
-      releases/v0.32.0rc: "`histogram_buckets(..., overrides=...)` 支持按桶族覆写自定义 P99 分桶，并新增 `vllm:prompt_tokens_cached_by_source` [C2][C3]"
-      releases/v0.34.0: "延续自定义分桶覆写与按来源缓存计数 [C5][C6]"
-      main: "延续自定义分桶覆写与按来源缓存计数 [C8][C9]"
-  - aspect: MFU 算力与显存带宽估算
+      releases/v0.34.0: "`overrides` 按桶族替换边界，`vllm:prompt_tokens_cached_by_source` 区分缓存来源 [C2][C5]"
+      main: "保留按来源计数和自定义桶 [C4][C6]"
+  - aspect: "MFU 算力与显存带宽估算"
     cells:
-      releases/v0.30.0: "`--enable-mfu-metrics` 通过 `PerfStats` / `PerfMetricsProm` 输出 `TF/s/device`、`GB/s/device` 与三项 `estimated_*_per_gpu_total` 计数器"
-      releases/v0.32.0rc: "延续相同开关、日志字段与 Prometheus 估算计数器 [C4]"
-      releases/v0.34.0: "延续相同开关与估算计数器 [C7]"
-      main: "延续相同开关与估算计数器 [C10]"
+      releases/v0.34.0: "`--enable-mfu-metrics` 输出每卡 TF/s、GB/s 及计算量和读写量累计值 [C7]"
+      main: "沿用三项 `estimated_*_per_gpu_total` 计数器 [C8]"
   - aspect: "`--performance-mode` 与昇腾默认批预算"
     cells:
-      releases/v0.30.0: "`interactivity` 加密录制 `1..32` 档图、`throughput` 将批预算与最大并发翻倍；昇腾初始化前总显存查询守卫使在线默认批预算回落 `2048`"
-      releases/v0.32.0rc: "延续三档性能模式与昇腾默认批预算边界"
-      releases/v0.34.0: "将 `performance_mode == \"interactivity\"` 进一步接入更多调度与编译判断分支"
-      main: "同 `v0.34.0`，延续三档模式与扩展联动"
+      releases/v0.34.0: "`interactivity` 在上限内逐档捕获到 32，`throughput` 只翻倍未指定的默认预算 [C9][C10]"
+      main: "小批捕获与默认预算的处理相同 [C11][C12]"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，可通过 `buckets.py` 的 `overrides` 机制按业务 SLO 定制 Prometheus 直方图分桶，无需修改源码；同时可利用 `vllm:prompt_tokens_cached_by_source` 区分本地与外部前缀缓存命中。
+  - 昇腾初始化前查询总显存会抛 `NotImplementedError` [C13][C14]。在线服务回落档的起始预算是 2048，比较吞吐时记录最终生效值。
 sources:
-  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L984"
-  - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L780-L960"
-  - "vllm@5df63a72:vllm/v1/metrics/buckets.py#L206-L235"
-  - "vllm@5df63a72:vllm/v1/metrics/perf.py#L90-L145"
-  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L780-L960"
-  - "vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L206-L235"
-  - "vllm@62d4bc3c:vllm/v1/metrics/perf.py#L89-L145"
-  - "vllm@65ada0c4:vllm/v1/metrics/loggers.py#L794-L975"
-  - "vllm@65ada0c4:vllm/v1/metrics/buckets.py#L206-L235"
-  - "vllm@65ada0c4:vllm/v1/metrics/perf.py#L89-L145"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm@62d4bc3c:vllm/v1/metrics/stats.py#L609-L621"
+  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L781-L960"
+  - "vllm@65ada0c4:vllm/v1/metrics/stats.py#L626-L639"
+  - "vllm@65ada0c4:vllm/v1/metrics/loggers.py#L795-L975"
+  - "vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L206-L240"
+  - "vllm@65ada0c4:vllm/v1/metrics/buckets.py#L206-L240"
+  - "vllm@62d4bc3c:vllm/v1/metrics/perf.py#L1710-L1800"
+  - "vllm@65ada0c4:vllm/v1/metrics/perf.py#L1710-L1802"
+  - "vllm@62d4bc3c:vllm/config/vllm.py#L2470-L2483"
+  - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2990-L3245"
+  - "vllm@65ada0c4:vllm/config/vllm.py#L2658-L2670"
+  - "vllm@65ada0c4:vllm/engine/arg_utils.py#L2980-L3235"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L410"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L435-L447"
+verified: [releases/v0.34.0, main]

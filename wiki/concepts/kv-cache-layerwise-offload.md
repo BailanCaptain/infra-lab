@@ -31,18 +31,22 @@ chapters:
   - '11'
   - '18'
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md#L1-L138'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L1-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L350-L430'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L120-L240'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L3120-L3310'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L150-L220'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L100-L180'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L275-L310'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L1068-L1113'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md#L69-L133'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L24-L224'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L409-L537'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L206-L288'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1778-L1899'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L100-L154'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L230-L303'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L275-L316'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/worker.py#L1155-L1212'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/kv_transfer_utils.py#L15-L60'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L342-L370'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L28-L327'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L321-L362'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/base.py#L1-L38'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/hisparse/layout.py#L150-L179'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: kv-cache-cpu-offload
@@ -64,7 +68,7 @@ relations:
     kind: alternative-to
     note: 逐层卸载面向 Prefill 阶段按整层与计算流水重叠（并可用共享槽省显存）；稀疏卸载面向 Decode 阶段把主历史常驻主机、每步仅搬热缓冲缺失行，二者常在 P/D 两侧配合部署
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: direct
 ---
 
@@ -78,7 +82,7 @@ origin: direct
 - **与 [KV cache CPU offload](kv-cache-cpu-offload.md) 的关系**：两者都把 KV 放到显存外复用以省重算，但本页走的是外部共享存储连接器 `AscendStoreConnector`（支持 **Memcache** 高速共享内存后端与 **Mooncake** 分布式缓存后端），并按层拆成流水线与计算重叠。
 - **与点对点 `MooncakeLayerwiseConnector` 的区别**：点对点版本用于 [PD 分离](pd-disaggregation.md)里 P 节点每算完一层直接推给 D 节点，不经过外部池；本页讲的是推理实例与外部 KV 池之间的逐层存取。
 
-用一个 4 层模型比较搬运时间。假设请求的开头已在外部池，本步续算新 token。下例把写回也串行等待，便于看清能重叠多少时间。实际 `v0.30.0` 非逐层路径允许后台写回，不能把整段写回时间都算作前向等待。
+用一个 4 层模型比较搬运时间。假设请求的开头已在外部池，本步续算新 token。下例把写回也串行等待，便于看清能重叠多少时间。实际 `v0.34.0` 非逐层路径允许后台写回，不能把整段写回时间都算作前向等待。
 
 - **整趟搬**：先把 4 层历史全部搬进显存，才开算第 0 层；4 层都算完，再把 4 层新 KV 一起存出。搬入和存出期间计算核都在干等。
 - **逐层搬**：只等第 0 层历史到齐就开算。算第 0 层时，第 1 层历史已在路上；算第 1 层时，第 0 层新缓存同步存出、第 2 层历史同步搬入——只在首尾各暴露一层等待。
@@ -96,7 +100,7 @@ file: kv-cache-layerwise-offload-overlap
 - **每层增加一个同步点。** 第 $L$ 层历史未到齐就不能开算第 $L$ 层；一旦单层搬运慢于单层计算，等待就会从头尾蔓延到每一层。
 - **传输拆碎后固定开销上升。** 一次大搬运拆成几十次按层搬运，每层都有任务发起与事件同步成本。
 - **命中外部池时统一按层重搬。** 开启逐层后，只要外部池命中该前缀，即便本地显存里仍留有部分块，也统一从第 `0` 块起按层重新加载（适配后文的共享槽轮换）。
-- **图模式受限。** `Memcache` 共享槽 Prefill 路径在官方指南中明确要求开启 `--enforce-eager`（关闭 [ACL Graph](acl-graph.md) 静态图回放）。
+- **图模式受限。** `AscendStoreConnector` 启用 `use_layerwise` 后，若要回放 [ACL Graph](acl-graph.md)，按指南选择 `PIECEWISE`（分段图），给逐层传输留出执行边界。
 - **搬运与计算同抢带宽。** 重叠前提是外部链路与 HBM 带宽尚有余量；在 Atlas A3 集群上还可配合 [AI QoS](ai-qos.md) 对不同流量做优先级隔离。
 
 ## 能省多少时间？用示意数算一遍
@@ -113,7 +117,7 @@ $$T_{\text{layerwise}} = t_{\text{load},0} + L \cdot t_{\text{comp}} + t_{\text{
 层数越多，头尾两层等待占比越小（32 层同参数下整趟 `224 ms` vs 逐层 `100 ms`）。但有两个硬前提必须盯紧：
 
 1. **搬入速度必须跟得上计算。** 若单层搬入拉长到 `4 ms` 而单层计算仍是 `3 ms`，算第 $L$ 层时只能搬完第 $L+1$ 层的 `3/4`，从第 `1` 层起每层都要多等 `1 ms`，4 层总耗时升至 $4 + 4 \times 3 + 3 \times 1 + 2 = \mathbf{21\text{ ms}}$（仍快于整趟 `36 ms`，但等待散到了每一层）。
-2. **必须提前发起预取。** 参数 `layerwise_prefetch_layers` 在代码里表示「第 0 层一次发起的层数（含本层）」。设为 `1` 等于走到本层才发起加载，完全无法隐藏搬入（4 层退化为 $4 \times (2 + 3) + 2 = \mathbf{22\text{ ms}}$）；至少设为 **`2`** 才是「算本层、搬下一层」。`v0.30.0` 下 Memcache 路径自动取 $\min(\text{槽数}, 8)$，非全局虚拟地址（GVA）路径默认 `2`。
+2. **必须提前发起预取。** 参数 `layerwise_prefetch_layers` 在代码里表示「第 0 层一次发起的层数（含本层）」。设为 `1` 等于走到本层才发起加载，完全无法隐藏搬入（4 层退化为 $4 \times (2 + 3) + 2 = \mathbf{22\text{ ms}}$）；至少设为 **`2`** 才是「算本层、搬下一层」。`v0.34.0` 下 Memcache 路径自动取 $\min(\text{槽数}, 8)$，非全局虚拟地址（GVA）路径默认 `2`。
 
 ## 一层要搬多少，有多少时间可以遮？
 
@@ -128,7 +132,7 @@ $$t_{\text{load,layer}} = \frac{4{,}096 \times 4\text{ KiB}}{16\text{ GiB/s}} = 
 | 本步新算 `512` token 的单层计算时间 | $512 \div 16{,}384 \div 32$ | **约 0.98 ms** | 刚好遮住 |
 | 本步新算 `128` token 的单层计算时间 | $128 \div 16{,}384 \div 32$ | **约 0.24 ms** | 每层多等约 `0.73 ms` |
 
-落到 `v0.30.0` 主基线模型 **`Qwen3-8B`**（36 层 GQA［分组查询注意力］，8 KV 头、头宽 128，BF16［16 位脑浮点］）：单卡 `TP=1`（张量并行）时每位置单层正好也是 $2 \times 8 \times 128 \times 2\text{ B} = \mathbf{4\text{ KiB}}$，`4,096` 前缀单层正好搬 **`16 MiB`**（`TP=4` 每卡单层降至 **`4 MiB`**），且 36 层规格完全一致，天然契合下文共享槽轮换。结论很直观：**「长前缀 + 大段新输入」最适合逐层搬；「长前缀 + 极短追问」时单层计算过短，几乎遮不住搬入。**
+落到 `v0.34.0` 主基线模型 **`Qwen3-8B`**（36 层 GQA［分组查询注意力］，8 KV 头、头宽 128，BF16［16 位脑浮点］）：单卡 `TP=1`（张量并行）时每位置单层正好也是 $2 \times 8 \times 128 \times 2\text{ B} = \mathbf{4\text{ KiB}}$，`4,096` 前缀单层正好搬 **`16 MiB`**（`TP=4` 每卡单层降至 **`4 MiB`**），且 36 层规格完全一致，天然契合下文共享槽轮换。结论很直观：**「长前缀 + 大段新输入」最适合逐层搬；「长前缀 + 极短追问」时单层计算过短，几乎遮不住搬入。**
 
 ## 一层的缓存什么时候搬，什么时候能用，什么时候能覆盖？
 
@@ -142,6 +146,8 @@ file: kv-cache-layerwise-offload-fig-pipeline-sync
 
 - **搬入方向**：步前调度侧先借好本地块；走到第 `0` 层入口时一次性提交前 `layerwise_prefetch_layers` 层搬入任务，之后每走一层补发一层。提前提交的后续层共用「当前层注意力开算事件」作为预取门，确保搬运跟着 NPU 实际进度走；第 $L$ 层开算前必须等待第 $L$ 层搬入事件完成（按 `10 s` 间隔循环检查并在后台线程出错时抛出异常）。
 - **存出方向**：第 $L$ 层写完新 KV 后在计算流记一个 NPU Event，再把存出任务交给后台发送线程；发送线程等该事件完成后再读显存写出。末层退出时先排空后台 PUT 队列再等末层事件；注意末层若本身没有存出任务，该事件会直接置位，不能单凭它推断前序层全部写完。
+
+排查一次搬入时，先看 `ascend_store/layerwise/pool_worker.py` 何时提交，再看 `planes/` 里实际使用的路径。Memcache 通过全局虚拟地址（GVA）定位数据，Mooncake 按块键查找。`block_key_offload` 还处理卸载快照。HiSparse 的传输布局在同级 `ascend_store/hisparse/` 中单独定义。
 
 ## 和整趟搬、CPU offload 比：搬什么、按多大搬、什么时候能用
 
@@ -175,7 +181,9 @@ $$\text{显存占比} = \frac{1P + 2P}{8P} = \frac{3}{8} = 37.5\%$$
 - **换层覆写前必须等存出完成。** 例如 `L1` 用完 `S0` 后，`L3` 搬入 `S0` 前必须等待 `L1` 存出完成信号。
 - **共享槽越少，最大预取深度越窄。** 默认预取深度不超过槽数且封顶 `8`。
 - **每步都要重搬、重存。** 槽里内容下一层一来就被覆盖，因此开启共享槽后每步都得从外部池重搬参与轮换各层的全部历史，并把本步新写位置存回外部池（含 Decode 单 token 写入）。
-- **规格必须一致且拒绝非注意力状态。** 布局按每层缓存规格分桶，同槽各层字节规格须完全一致；一旦开启槽复用且模型含线性注意力递推状态，构造直接抛出 `NotImplementedError`。此外，窗口已被丢弃而未保存的历史无法靠加速搬运凭空找回，须走 [SWA 有界回放](swa-bounded-replay.md)。
+- **按模型规则挑选可复用状态。** 规划器按块跨度分桶。以 Qwen4Exp 为例，主 K/V、压缩索引和符合条件的 GDN 递推状态可以复用，原始索引和草稿缓存仍独占。递推状态要求 `mamba_cache_mode=align` 且预填充检查点块数为零。窗口已丢弃又未保存的历史仍须走 [SWA 有界回放](swa-bounded-replay.md)。
+
+共享槽还要看模型和后端能否配对。`deepseek_v4` 有自己的复用规则，实际复用时走 Memcache。`glm5_next_text` 和 `glm_moe_dsa` 两种布局还允许用 Mooncake 按块键卸载。仅看到模型有复用规则，不能推断所有后端都能共用槽。
 
 ## 同一块 P 端缓冲还要给 D 读，什么时候才能换层？
 
@@ -190,12 +198,12 @@ $$\text{显存占比} = \frac{1P + 2P}{8P} = \frac{3}{8} = 37.5\%$$
 
 ## 配置约束与排错核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **`layerwise_prefetch_layers` 语义差一层** | 代码定义是第 `0` 层一次发起的层数（含本层）；设为 `1` 等于不提前预取 | 设 `1` 失去流水重叠；至少设为 `2`（Memcache 默认 `min(槽数, 8)`，非 GVA 默认 `2`） |
-| **共享槽与图模式 / 混合递推态冲突** | `Memcache` 共享槽 Prefill 指南要求 `--enforce-eager`；构造期禁止非 attention 递推状态共用共享槽 | 含线性递推态开共享槽抛 `NotImplementedError`；开启共享槽须加 `--enforce-eager` |
+| **共享槽与图模式** | Memcache 共享槽要求顶层角色为 `kv_producer`。启用图执行时选择 `PIECEWISE` | 先检查后端与角色，再按模型规则核对递推状态。复用不合规的 Mamba 状态会抛 `NotImplementedError` |
 | **共享槽参数合法性与规格对齐** | `layerwise_num_shared_buffers` / `layerwise_prefetch_layers` 须为正整数（禁传布尔值），同槽各层字节规格须完全一致 | 越界/布尔值抛 `ValueError`/`TypeError`；不同缓存规格按桶分槽，不可混算 |
-| **Mooncake 逐层池并行边界** | `v0.30.0` 支持 `TP` / `PP`（流水线并行，每 PP 阶段须覆盖全部缓存组）与混合递推态，但拒绝 `PCP > 1`（预填充上下文并行）、`DCP > 1`（解码上下文并行）与 P/D 不等 TP | 触发 `validate_runtime` 报 `ValueError`；需用互斥 `PCP`/`DCP` 请升至 `v0.34.0+` |
+| **Mooncake 逐层池并行边界** | 读写端须匹配 TP、PP、PCP、DCP 及 PP 切层，每阶段覆盖全部缓存组。预填充上下文并行 PCP 和解码上下文并行 DCP 只能选一个放大 | DCP 禁用 KVPP，要求全部组可分片且 `put_step >= DCP`。`validate_dcp_groups` 拒绝滑窗组与 `align` 模式的 Mamba 组，还会检查可缓存组内块长统一、各组块长为最小值的整数倍 |
 | **大页与锁页内存前置配置** | Memcache / MemFabric 逐层池依赖宿主机连续内存、锁页配额与 `HugeTLB` 大页（须按本机 `Hugepagesize` 换算，勿盲抄示例页数） | 内存注册失败或启动报错；详见[宿主机静态大页与锁页注册三要素](host-memory-and-hugepages.md#mooncake--ascend-store-的锁页内存注册三要素) |
 | **与稀疏 D 端联合部署约束** | P 侧共享槽 + D 侧稀疏卸载走 `SfaRemoteD2HConnector`，要求 `TP_P >= TP_D` 且能整除 | 不满足 TP 整除或未组合 `AscendMultiConnector` 会破坏双栅栏或启动报错 |
 
@@ -203,12 +211,12 @@ $$\text{显存占比} = \frac{1P + 2P}{8P} = \frac{3}{8} = 37.5\%$$
 
 ### 怎么开与核验要点
 
-先部署外部 KV 池后端（配置与网络预检见 [KV Pool](kv-pool.md#怎么开) 与 [CANN 与 HCCL](cann-hccl.md#启动多机前先检查哪一层网络)），再通过 `--kv-transfer-config` 开启逐层与共享槽（共享槽 Prefill 按官方指南配合 `--enforce-eager`）[S1][S2]：
+先部署外部 KV 池后端（配置与网络预检见 [KV Pool](kv-pool.md#怎么开) 与 [CANN 与 HCCL](cann-hccl.md#启动多机前先检查哪一层网络)），再通过 `--kv-transfer-config` 开启逐层与共享槽（若启用图执行则选择 `PIECEWISE`）：
 
 ```bash
 --kv-transfer-config '{
   "kv_connector": "AscendStoreConnector",
-  "kv_role": "kv_both",
+  "kv_role": "kv_producer",
   "kv_connector_extra_config": {
     "backend": "memcache",
     "use_layerwise": true,
@@ -222,6 +230,6 @@ $$\text{显存占比} = \frac{1P + 2P}{8P} = \frac{3}{8} = 37.5\%$$
 ### 源码位置
 
 - **官方指南与调优文档**：Layerwise Prefill + 共享槽与稀疏 Decode 组合指南见 `layerwise_and_sparse_kv_cache_offloading.md`[S1]；Mooncake 逐层池适配与优化见 `mooncake_layerwise_adaptation_and_optimization.md`[S2]。
-- **连接器入口、共享槽布局与三流调度（`v0.30.0`）**：`AscendStoreConnector` 的 `wait_for_layer_load` / `save_kv_layer` / `wait_for_save` 入口见 `ascend_store_connector.py`[C3]；共享槽分桶校验、默认预取数与非 attention 状态拦截见 `layerwise_cache_layout.py`[C4]；循环等待、异常抛出与末层 PUT 队列排空见 `pool_worker.py`[C5]；上游注意力层逐层装饰器钩子见 `kv_transfer_utils.py`[C10]。
-- **Mooncake 逐层协议与联合部署双栅栏**：Mooncake block-key 逐层后端的 TP/PP 与运行时约束见 `mooncake_layerwise.py`[C6]；组合连接器按 RD2H / P2P 保护先于外部池复用的调度顺序见 `ascend_multi_connector.py`[C7]，RD2H 物理槽读写完成等待见 `sfa_pd_rd2h/worker.py`[C8][C9]。
+- **连接器入口、共享槽布局与三流调度（`v0.34.0`）**：`AscendStoreConnector` 的 `wait_for_layer_load` / `save_kv_layer` / `wait_for_save` 入口见 `ascend_store_connector.py`[C3]；预取配置见[C4][C13]，复用规则、后端与状态校验见 `cache_planner.py`[C12]；循环等待、异常抛出与末层 PUT 队列排空见 `pool_worker.py`[C5]；逐层数据面与 HiSparse 布局见[C14][C15]。上游注意力层逐层装饰器钩子见 `kv_transfer_utils.py`[C10]。
+- **Mooncake 逐层协议与联合部署双栅栏**：Mooncake block-key 逐层后端的 TP/PP 与运行时约束见 `mooncake_layerwise.py`[C6] 与后端校验[C11]；组合连接器按 RD2H / P2P 保护先于外部池复用的调度顺序见 `ascend_multi_connector.py`[C7]，RD2H 物理槽读写完成等待见 `sfa_pd_rd2h/worker.py`[C8][C9]。
 - **推导与待核边界**：4 层流水线 `28 ms → 16 ms`、`4 ms > 3 ms` 得 `21 ms`、`prefetch = 1` 得 `22 ms`、`Qwen3-8B` `4,096` 前缀单层 `16 MiB`（`TP=4` 为 `4 MiB`）与 8 层 2 槽占比 `37.5%` 均为公式严格推导[D]；`2 ms / 3 ms / 16 GiB/s / 16,384 token/s` 为教学设定[A]。待核：外部池到 NPU 的真实有效带宽及不同并发下逐层搬入能否稳定被单层计算遮住，需在目标集群结合日志等待耗时实测[I]。

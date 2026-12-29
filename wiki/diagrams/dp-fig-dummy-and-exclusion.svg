@@ -60,7 +60,7 @@
 <text x="26" y="136">每组各持一整份模型权重</text><text x="26" y="252">前向不跨 DP 组做集合通信</text>
 <text x="26" y="368">不跑占位批、互不等待</text><text x="26" y="451">执行侧等价多个独立实例</text>
 <text x="326" y="136">汇总队列计数（间隔 ≥100ms）</text><text x="326" y="252">假词输出丢弃，替对侧算专家</text>
-<text x="326" y="368">按 <tspan font-family="var(--font-mono)">dp_sync_interval</tspan> 核停机</text><text x="326" y="451">v0.30.0 默认第 1 步及每 16 步核对</text>
+<text x="326" y="368">按 <tspan font-family="var(--font-mono)">dp_sync_interval</tspan> 核停机</text><text x="326" y="451">v0.34.0 默认第 1 步及每 16 步核对</text>
 </g>
 <g font-size="13.5" fill="#8f3229">
 <text x="626" y="113">跨节点 RoCE 部署 MoE 模型</text><text x="626" y="136">同时开启流水线与数据并行</text>

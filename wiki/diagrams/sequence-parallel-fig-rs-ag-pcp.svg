@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 486" width="900" height="486" role="img" aria-label="序列并行 All-Reduce 拆分与 Ascend v0.30.0/main 约束总览图" font-family="var(--font-sans)">
-  <title>序列并行：All-Reduce 拆成 Reduce-Scatter 与 All-Gather 及 Ascend v0.30.0/main 边界</title>
-  <desc>上半展示 TP 边界 All-Reduce 拆分为 Reduce-Scatter、本卡 T/N 行 RMSNorm/残差与 All-Gather 的张量形状流转及等价 Ring 通信量；下半展示 Ascend v0.30.0 与 main 四项核心边界：SP+PP 自动追加 +rms_norm、SP+PCP 批长向上补齐、v0.30.0 移除 1000 token 门槛，以及共享专家仅在 enable_shared_expert_dp 开启时每卡复制（与 SP 解耦）。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 486" width="900" height="486" role="img" aria-label="序列并行 All-Reduce 拆分与 Ascend v0.34.0/main 约束总览图" font-family="var(--font-sans)">
+  <title>序列并行：All-Reduce 拆成 Reduce-Scatter 与 All-Gather 及 Ascend v0.34.0/main 边界</title>
+  <desc>对比每卡形状与环形通信发送量，分别核对稠密和 MoE 序列并行、共享专家与量化归约。</desc>
   <defs>
     <marker id="sp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
@@ -56,7 +56,7 @@
 
   <text x="26" y="179" font-size="13.5" fill="#17211f">理想环发送量：<tspan font-family="var(--font-mono)" font-weight="700" fill="#7a3a6a">归约分片 + 收集 = 2(N-1)/N × M = All-Reduce</tspan>；省分片区激活与重复算，多 1 次调用与补齐</text>
 
-  <text x="14" y="226" font-size="16" font-weight="700" fill="#17211f">二、vllm-ascend 关键工程边界与版本演进（v0.30.0 → v0.34.0 / main）</text>
+  <text x="14" y="226" font-size="16" font-weight="700" fill="#17211f">二、昇腾序列并行的启用条件与批宽对齐</text>
   <line x1="12" y1="238" x2="888" y2="238" stroke="#b8bcb5" stroke-width="1.4"/>
 
   <g stroke-width="1.5">
@@ -67,16 +67,16 @@
   </g>
 
   <g font-size="15" font-weight="700">
-    <text x="26" y="278" fill="#3a4f93">1. 序列并行 + 流水线 (PP &gt; 1)：加 +rms_norm</text>
+    <text x="26" y="278" fill="#3a4f93">1. 序列并行与流水线分段</text>
     <text x="472" y="278" fill="#936300">2. 序列 + 上下文并行 (PCP &gt; 1)：补齐批长</text>
-    <text x="26" y="394" fill="#065f56">3. v0.30.0 移除 1000 词门槛与旧封装</text>
+    <text x="26" y="394" fill="#065f56">3. 硬件与模型类型检查</text>
     <text x="472" y="394" fill="#8f3229">4. 共享专家复制与量化归约冲突</text>
   </g>
 
   <g font-size="13.5" fill="#4d5652">
-    <text x="26" y="305">v0.30.0 图改写 <tspan font-family="var(--font-mono)" fill="#3a4f93">PassConfig.enable_sp</tspan> 遇 <tspan font-family="var(--font-mono)" fill="#3a4f93">PP &gt; 1</tspan> 时，</text>
-    <text x="26" y="327">若未显式写 <tspan font-family="var(--font-mono)" fill="#8f3229">-rms_norm</tspan>，自动追加 <tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">+rms_norm</tspan> 避追踪报错；</text>
-    <text x="26" y="346"><tspan font-weight="700" fill="#17211f">v0.32.0rc+</tspan> 上游已移除 <tspan font-family="var(--font-mono)">PassConfig.enable_sp</tspan></text>
+    <text x="26" y="305">MoE 开启 EP 且 TP &gt; 1，可跨流水线段</text>
+    <text x="26" y="327">Qwen3.5 稠密分支要求 PP = 1</text>
+    <text x="26" y="346">MRV2 按 enable_sp() 选择段间拼接方式</text>
 
     <text x="472" y="305"><tspan font-family="var(--font-mono)" fill="#936300">PCP &gt; 1</tspan> 且 <tspan font-family="var(--font-mono)" fill="#936300">enable_sp()</tspan> 为真时，若批长不能整除，</text>
     <text x="472" y="327"><tspan font-family="var(--font-mono)" font-weight="700" fill="#936300">max_num_batched_tokens</tspan> 自动向上取整至</text>
@@ -84,10 +84,10 @@
 
     <text x="26" y="421"><tspan font-family="var(--font-mono)" fill="#065f56">enable_sp()</tspan> 收敛为 <tspan font-family="var(--font-mono)" fill="#065f56">use_sequence_parallel_moe</tspan></text>
     <text x="26" y="443"><tspan font-family="var(--font-mono)" fill="#065f56">or enable_dense_sp</tspan>（覆盖 Qwen3.5 稠密族）；</text>
-    <text x="26" y="463">移除旧 <tspan font-family="var(--font-mono)">SequenceRowParallelOp</tspan> 与稠密 1000 门槛</text>
+    <text x="26" y="463">稠密分支先查 STANDARD_WORKER_PATCHES</text>
 
     <text x="472" y="421">仅 <tspan font-family="var(--font-mono)" fill="#8f3229">enable_shared_expert_dp</tspan> 触发<tspan font-weight="700" fill="#8f3229">共享专家整份复制</tspan></text>
     <text x="472" y="443">（单纯开 SP 不复制权重，默认仍按 TP 切分）；</text>
-    <text x="472" y="463"><tspan font-weight="700" fill="#17211f">v0.34.0+</tspan> 与量化归约冲突时告警关闭量化归约</text>
+    <text x="472" y="463">MoE SP 生效时告警关闭量化归约</text>
   </g>
 </svg>

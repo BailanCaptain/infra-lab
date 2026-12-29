@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 475" width="900" height="475" role="img" aria-label="五级存储容量带宽与延迟数量级对照图" font-family="var(--font-sans)">
-  <title>五级存储容量、带宽与访问延迟数量级对照图</title>
+  <title>五级存储的容量、带宽与访问时延</title>
   <desc>AscendDeviceType, determine_available_memory</desc>
 
   <!-- Column headers -->

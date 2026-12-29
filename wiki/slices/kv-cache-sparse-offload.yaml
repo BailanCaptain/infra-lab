@@ -1,47 +1,37 @@
 pageId: kv-cache-sparse-offload
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 与 v0.32.0rc 均以融合 LIM（热槽管理）+ Copy-SFA（融合拷入稀疏注意力，topk_buffer_size 默认 -1、dram_size_per_dp_GB 默认 110）与三路木桶规划为默认路径，严格限定 Atlas A3、D 端角色且禁止与 PreemptOffloadConnector 同开；v0.34.0 与 main 进一步新增 store_port_base=8500 隔离同机多服务端口并引入 request_identity 模块。
+  v0.34.0 与 main 的稀疏卸载都按 DP 组分配主机池，默认使用 Copy-SFA。HiSparse 另有独立连接器。
 matrix:
-  - aspect: 核心默认参数与端口隔离
+  - aspect: 配置与端口
     cells:
-      releases/v0.30.0: "`topk_buffer_size = -1`（自动 `(1 + 草稿数) × 2048`）、`dram_size_per_dp_GB = 110`、`use_fused_overlap = False` [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`，维持 `-1` / `110` / `False` 默认值 [C3]"
-      releases/v0.34.0: "延续 `-1` / `110` 默认值，新增 `store_port_base = 8500`（按 `base + dp_index` 隔离同机多服务端口）[C4]"
-      main: "同 `v0.34.0`，保留 `store_port_base = 8500` 与范围校验 [C6]"
-  - aspect: 默认 Decode 路径、热槽与执行位置
+      releases/v0.34.0: "热槽默认 -1，每组主机预算 110 GiB，端口基址 8500。与 PreemptOffloadConnector 互斥 [C1]"
+      main: "保留相同默认值、端口范围及互斥检查 [C2]"
+  - aspect: 热槽与请求标识
     cells:
-      releases/v0.30.0: "默认走 NPU 融合 LIM（`npu_fused_lightning_indexer_manage`）+ Copy-SFA（`npu_fused_scatter_copy_sparse_flash_attention`），按 `2 × copy_sfa_pool_capacity` 分配双缓冲热槽（自动加 `COPY_SFA_TAIL_BLOCKS = 2`，`S=16, K=0, b=128` 约 `91.125 MiB/层` 为非融合 `40.50 MiB/层` 的 `2.25×`）[C2]"
-      releases/v0.32.0rc: "延续 NPU 融合 LIM + Copy-SFA 默认路径、双缓冲热槽与 2 个自动尾块；仅关闭融合或启 `use_fused_overlap` 时走 CPU 侧 LRU 回退"
-      releases/v0.34.0: "延续 NPU 融合 LIM + Copy-SFA（`91.125 MiB/层` 口径）与 2 尾块；新增 `request_identity.py` 规范化跨步请求标识 [C5]"
-      main: "同 `v0.34.0` [C7]"
-  - aspect: 容量规划与硬拦截边界
+      releases/v0.34.0: "Copy-SFA 按请求分配两份池，追加两块。跨步沿用请求编号"
+      main: "仍按请求而非草稿行数分池，移除请求状态才解除编号绑定 [C3][C5]"
+  - aspect: 容量与硬件
     cells:
-      releases/v0.30.0: "`plan_sparse_kv_offload_memory` 三路木桶（`npu`/`dram`/`workload`）取最小；启动拦 `950` 与 `PreemptOffloadConnector`，管理器仅放行 Atlas A3 [C1][C2]"
-      releases/v0.32.0rc: "延续三路木桶规划、仅 A3 放行与 `PreemptOffloadConnector` 互斥拦截 [C3]"
-      releases/v0.34.0: "延续三路木桶规划（`manager.py#L252`）、仅 A3 放行（`#L2181`）与互斥拦截 [C5]"
-      main: "同 `v0.34.0` [C7]"
+      releases/v0.34.0: "设备、主机、工作负载三项取最小，仅放行 A3"
+      main: "仍检查 A3，三项上限中最小的一项决定容量 [C4]"
+  - aspect: HiSparse
+    cells:
+      releases/v0.34.0: "复用上游调度器，工作端检查主机池"
+      main: "仍由 AscendHiSparseConnectorWorker 接管工作端 [C6]"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 且同机部署多套共享网络命名空间的稀疏卸载服务时，可通过 `store_port_base`（默认 `8500`）显式错开端口基址。
-  - 开启 DSpark 投机解码联合稀疏卸载时须使用 Model Runner V2（MRV2，第二代模型执行器，`v0.34.0+` 已全面切换）。
-  - 双机 A2 `GLM-5.3-Flash` 的四道代码门禁与假设 `3.75 GiB` 热缓冲推算见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
+  - 同机多服务要错开各自的共享存储端口区间。核算热槽时，只有 Copy-SFA 追加两个尾块。
+  - 双机 A2 的四项限制和假设热缓冲推算见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L228-L303"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1774"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1955"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L250-L295"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1865-L1955"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2175-L2188"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1950'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1976'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L118-L163'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L233-L303'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/request_identity.py#L3-L55'
+  - 'vllm-ascend@d9945916:vllm_ascend/hisparse/connector.py#L3-L20'
+verified: [releases/v0.34.0, main]

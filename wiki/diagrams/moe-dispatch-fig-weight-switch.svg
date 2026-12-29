@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" width="900" height="460" role="img" aria-label="WeightSwitchMixin 运行期权重分片、跨层共享内存池与 tensor.set_ 零拷贝指针切换几何图" font-family="var(--font-sans)">
   <title>WeightSwitchMixin 运行期权重动态重切分几何机理：各卡平时仅在 HBM 常驻 1/4 本地分片（W₀..W₃）；计算前异步 all_gather_async 把四片拼进跨层共享的单一 full_pools 缓冲；进入上下文通过 attr.set_() 零拷贝改指全量缓冲，退出 finally 立即切回本地分片。</title>
-  <desc>关联源码符号：WeightSwitchMixin, weight_switch_gather_specs, weight_switch_repeat_specs, supports_weight_switch, split_tensor_for_parallel, all_gather_weight, wait_weight_all_gather, switch_weight, all_gather_async, OProjWeightSwitchMixin, _all_gather_o_proj_full_weight, _use_full_o_proj_weights</desc>
+  <desc>WeightSwitchMixin, ParallelOProjection, all_gather_weights, use_full_weights, wait_for_weights</desc>
   <defs>
     <marker id="ws-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>

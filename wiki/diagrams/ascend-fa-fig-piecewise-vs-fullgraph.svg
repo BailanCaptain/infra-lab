@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="融合注意力 FIA 全图捕获 vs 训推一致 FA3 全图报错与分段捕获对比图" font-family="var(--font-sans)">
-  <title>为什么开启训推一致 FA3 必须配分段图 PIECEWISE：Transformer 层计算图捕获边界对照</title>
+  <title>训推一致 FA3 如何在分段图中执行</title>
   <desc>结合 splitting_ops、set_splitting_ops_for_v1、AscendFAImpl、FULL_DECODE_ONLY、register_task、full_graph_fia_v2，逐层对比默认融合注意力 FIA 全图捕获、训推一致 FA3 配纯解码整图因主机侧算分块抛 ValueError，以及 FA3 配分段图借切点将注意力留图外、前后子图照常录图的执行结构。</desc>
   <defs>
     <marker id="fap-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -87,5 +87,5 @@
   <text x="805" y="361" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">前馈 MLP/MoE</text>
 
   <rect x="16" y="400" width="868" height="44" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="450" y="427" text-anchor="middle" font-size="12.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">v0.30.0 FA3 刚性门槛：</tspan>靠强化学习配置 <tspan font-family="var(--font-mono)">rl_config</tspan> 双开关启用 · 限 A2/A3 密集注意力 块长 128 · 禁潜/稀疏/滑窗/FP8</text>
+  <text x="450" y="427" text-anchor="middle" font-size="12.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">训推一致 FA3 条件：</tspan>靠强化学习配置 <tspan font-family="var(--font-mono)">rl_config</tspan> 双开关启用 · 限 A2/A3 密集注意力 块长 128 · 禁潜/稀疏/滑窗/FP8</text>
 </svg>

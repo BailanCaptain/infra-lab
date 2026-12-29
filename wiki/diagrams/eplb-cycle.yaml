@@ -1,6 +1,6 @@
 layout: figure
 id: eplb-cycle
-caption: EPLB 的一轮循环（数为示意）：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，这一步结束时等传完，换掉两张表、把权重写进位置；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。
+caption: MRV2 动态 EPLB 的一轮重排示例：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，传输完成后逐层提交权重与映射；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。
 size: [900, 540]
 frames:
   - { label: 卡 0 · 合计 16, at: [24, 64], size: [196, 150] }
@@ -76,10 +76,15 @@ links:
   - { from: [749, 392], to: [616, 426], tone: comm }
 texts:
   - { at: [24, 30], text: ① 数：窗口 1 各专家接了多少对, strong: true }
-  - { at: [484, 30], text: ② 算：后台排新摆法, strong: true }
+  - { at: [484, 30], text: ② STAIR 规划新布局, strong: true }
   - { at: [484, 300], text: ③ 搬：传权重，传完再换表, strong: true }
   - { at: [24, 300], text: ④ 再数：流量变了, strong: true }
   - { at: [24, 244], text: 最忙 16 ÷ 平均 10 = 1.6, note: true }
   - { at: [484, 244], text: E1 与 E2 对调, note: true }
-  - { at: [484, 514], text: 步末等传完，换表并写入权重, note: true }
+  - { at: [484, 514], text: 传完后逐层提交权重与映射, note: true }
   - { at: [24, 514], text: 最忙 14 ÷ 平均 10 = 1.4，回到 ① 再调, note: true }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L36-L185'
+    symbols: [AscendEPLBController]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L761-L839'
+    symbols: [_commit_ascend_maps_for_layer]

@@ -1,7 +1,7 @@
 mode: native-svg
 id: ascend-fa-hbm-vs-tiling
 caption: >-
-  以 Qwen3-8B（32 个查询头、8 个键值头、head_dim=128、序列长 N=32768、BF16）对比单层注意力的 HBM 流量：朴素实现必须把 64 GiB 的 [32, 32768, 32768] 分数矩阵 S 与权重矩阵 P 反复读写 HBM（是 Q 本体的 256 倍）；FlashAttention 在片上缓冲内流式归约，HBM 零 N×N 落盘。
+  Qwen3-8B 的 32 个查询头各处理 32768 个位置时，单张 BF16 分数表就有 64 GiB。片上分块只保留局部结果，省去整表反复读写。
 size: [900, 500]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1401-L1411

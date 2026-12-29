@@ -1,6 +1,7 @@
 layout: figure
 id: kv-pool-intuition
-caption: 两台使用兼容权重、缓存布局与身份的推理实例接着同一个外部 KV 池。① 请求 A 在实例 1 上算完开头三段，经 KV connector 写进池，每段按内容指纹登记。② 请求 B 落在实例 2，开头与 A 相同，本地显存里一段也没有，connector 去池里查，得知前三段都在。③ 把这三段搬回实例 2 的显存。④ B 只算自己不同的尾巴。实例数、段数都是示意。
+caption: >-
+  两个兼容实例共用一个池。A 写入三段，B 在本地没有副本，从池里搬回这三段，只计算不同的尾部。段数为示意。
 size: [900, 330]
 frames:
   - { label: 实例 1, at: [20, 60], size: [220, 240] }
@@ -58,12 +59,12 @@ texts:
   - { at: [676, 96], text: 请求 B, strong: true }
   - { at: [130, 286], text: A 先到：全部自己算, anchor: middle, note: true }
   - { at: [864, 96], text: ④ 只算这一段, anchor: end }
-  - { at: [285, 118], text: ① 写进池, anchor: middle }
+  - { at: [285, 118], text: ① 写入池, anchor: middle }
   - { at: [615, 252], text: ② 查询, anchor: middle }
   - { at: [615, 118], text: ③ 搬回, anchor: middle }
   - { at: [450, 290], text: 主机内存 / SSD / 别的节点, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L596-L670
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L254-L329
     symbols: [get_num_new_matched_tokens]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L3281-L3310
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1731-L1749
     symbols: [wait_for_save]

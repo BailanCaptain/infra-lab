@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" width="900" height="645" role="img" aria-label="现代大规模推理集群机房立体解剖图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" width="900" height="645" role="img" aria-label="现代大规模推理集群机房物理空间解剖：左侧 42U 算力机柜承载多台 AI 服务器与机顶 ToR 交换机，中央经物理隔离的 Rail Leaf / Spine RDMA 参数网与前端业务网向外互联，右侧对接并行条带存储（如 Lustre / 3FS）、单网关 NAS 与冷源对象存储" font-family="var(--font-sans)">
   <title>现代大规模推理集群机房立体解剖图</title>
   <desc>NPUCommunicator, AscendStoreConnector</desc>
 

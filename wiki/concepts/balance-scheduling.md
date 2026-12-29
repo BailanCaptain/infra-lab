@@ -10,7 +10,7 @@ legacyAnchors:
   常见误解: 配置约束与互斥边界核对
   生产边界与防坑速查表: 配置约束与互斥边界核对
 summary: >-
-  Balance Scheduling 是 vllm-ascend 给多 DP 组 MoE 混部部署加的一道全局准入闸门：每步末尾各组经 CPU Gloo All-Gather 互报在算条数，只要任一组顶到上限，下一步全体暂停接纳排队请求。本文基于 v0.30.0 主基线拆解防滚雪球原理、主循环挂载防死锁原因、只数条数的步宽盲区，以及自 v0.33.0/v0.34.0 起的弃用演进。
+  Balance Scheduling 是 vllm-ascend 给多 DP 组 MoE 混部部署加的一道全局准入闸门：每步末尾各组经 CPU Gloo All-Gather 互报在算条数，只要任一组顶到上限，下一步全体暂停接纳排队请求。该功能已弃用，开启时会告警，闸门仍然生效。
 aliases:
   - Balance Scheduling
   - 均衡调度
@@ -28,22 +28,22 @@ chapters:
 order: 60
 sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L91-L176'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L412'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L439-L465'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L912-L967'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L20-L46'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1035-L1105'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L730-L740'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1625-L1675'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L120-L130'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L858-L875'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L20-L44'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1385-L1455'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1786-L1864'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1834-L1860'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L127-L145'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1092-L1117'
   - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2566-L2581'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2180-L2275'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L682-L695'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2744-L2846'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L825-L839'
   - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L30-L49'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L176-L240'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L181-L244'
   - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L332-L359'
-verified:
-  - releases/v0.30.0
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/dp_utils.py#L181-L225"
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: data-parallel
@@ -61,11 +61,8 @@ relations:
   - to: recompute-scheduler
     kind: conflicts-with
     note: Balance Scheduling 仅支持 PD 混部，RecomputeScheduler 仅允许在 PD 分离解码节点启用，部署形态互斥
-  - to: profiling-chunk-config
-    kind: conflicts-with
-    note: v0.30.0 主基线下与动态分块流水线（profiling_chunk_config）互斥，同开会在配置校验时抛 ValueError
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-28'
 origin: gap
 ---
 
@@ -146,24 +143,24 @@ file: balance-scheduling-fig-gate-vs-width
 **只有一个 DP 组时它什么也不做；稠密（dense）模型不会触发跨组引擎进程因此静默不生效；即使生效，它也只数请求条数，看不见每条请求有多长、步宽被拉宽了多少。**
 
 - **只有单个 DP 组（`DP = 1`）。** 没有其他组可互报，交换步骤不执行，计数表始终保持初值 `0`；上限至少为 `1`，`0` 永远触不到上限，开关打开与关闭表现完全一致。
-- **稠密模型（dense，无 MoE 专家层）。** 稠密模型的各 DP 组之间无需每步同步专家，上游把每组按独立引擎拉起，不会实例化 `DPEngineCoreProc`。在 `v0.30.0` 主基线中，平台仅在开关开启时条件替换 `DPEngineCoreProc` 为 `BalanceDPEngineCoreProc`，因此稠密模型即使开启也不会启动报错，而是静默不生效。
+- **稠密模型（dense，无 MoE 专家层）。** 稠密模型的各 DP 组之间无需每步同步专家，上游把每组按独立引擎拉起，不会实例化 `DPEngineCoreProc`。在 `v0.34.0` 主基线中，平台仅在开关开启时条件替换 `DPEngineCoreProc` 为 `BalanceDPEngineCoreProc`，因此稠密模型即使开启也不会启动报错，而是静默不生效。
 - **只数条数的步宽盲区。** 两组都只跑几条请求，单步计算量仍可能天差地别：提示词长度、[前缀缓存](prefix-caching.md)命中率、已积累 KV 历史长度、投机草稿接受数与专家路由分布，计数表里全都没有。
 
 用一组通用两 DP 组示意数字看清这个盲区（每组并发上限 `max_num_seqs = 32`）：此刻 `DP0` 有 `4` 条在解码（`4` 个 token）且排队里刚到一条 `4,096` token 的长提示词请求，`DP1` 有 `3` 条在解码（`3` 个 token）。
 
 $$\max(4,\, 3) = 4 < 32 \quad \Longrightarrow \quad \text{闸门不落，DP0 照常接纳长预填充}$$
 
-因为 `4` 离上限 `32` 很远，闸门不会落下；在 Atlas A2 `ALLGATHER` 路线或图模式等触发步宽对齐的条件下，`DP0` 接纳该请求后本步宽度飙升至 $4 + 4{,}096 = 4{,}100$ token，而 `DP1` 只有 `3` 个真实 token，却被迫按跨组对齐规则强行补齐到 `4,100` token，同时双双退出录好的计算图（graph mode）、退回逐算子执行（eager；若在 A3 上未命中补齐条件且走逐算子 eager `ALLTOALL`，两组的步宽仍可保持不等，但快组依旧要在通信屏障等慢组）。这是按 token 宽度产生的对齐与拖尾浪费，只数请求条数的 Balance Scheduling 管不到它。若失衡主要来自长上下文导致的 KV 显存压力，PD 分离解码端可改用按 KV 块数衡量的 [DyntraLB](dyntra-lb.md)（两者互斥）。
+`4` 小于上限 `32`，闸门继续放行。`DP0` 接纳长请求后，本步要算 $4 + 4{,}096 = 4{,}100$ 个 token，`DP1` 只算 `3` 个。若能回放同一张图，MRV2 会按最大宽度选档，两组都补到该档位。若走常规 eager 路径，同步器保留各组的宽度，具体算子再按通信需要补齐。即使没有补齐，快组也要等慢组进入集合通信。只数请求条数的闸门看不到这段等待。若失衡主要来自长上下文导致的 KV 显存压力，PD 分离解码端可改用按 KV 块数衡量的 [DyntraLB](dyntra-lb.md)（两者互斥）。
 
 > **延伸对照（双机 16 卡历史混合部署）**：固定双机 `2×Atlas 800 A2`（`TP8 / DP2 / EP16`）下 `GLM-5.3-Flash` 配方默认关闭本特性，以及假设开启后在上限 `32`、场景 M（`12` vs `7`）下不落闸与步宽对齐的对照推演，统一归档于 [GLM-5.3-Flash 分册四：双机 TP8/DP2/EP16 组网、通信开销与并行耦合](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
 
 ## 配置约束与互斥边界核对
 
-| 场景 / 常见配置项 | `v0.30.0` 主基线行为与限制 | 工程处置与核验要点 |
+| 场景 / 常见配置项 | `v0.34.0` 主基线行为与限制 | 工程处置与核验要点 |
 | --- | --- | --- |
-| **沿用旧环境变量 `VLLM_ASCEND_BALANCE_SCHEDULING=1`** | 该环境变量在 `v0.30.0` 及后续版本已彻底删除，配了服务照常启动但闸门静默不开启 | 统一写入 `--additional-config '{"scheduler_config": {"enable_balance_scheduling": true}}'`（顶层键虽兼容但会打弃用告警） |
+| **沿用旧环境变量 `VLLM_ASCEND_BALANCE_SCHEDULING=1`** | 该环境变量在 `v0.34.0` 及后续版本已彻底删除，配了服务照常启动但闸门静默不开启 | 统一写入 `--additional-config '{"scheduler_config": {"enable_balance_scheduling": true}}'`（顶层键虽兼容但会打弃用告警） |
 | **在 PD 分离的 P 或 D 节点开启** | 启动直接抛 `ValueError: enable_balance_scheduling only supports PD-mixed mode` | 仅限 PD 混部（预填充与解码同实例混跑，即未配 `kv_transfer_config` 或 `kv_role='kv_both'`）；PD 分离 D 节点请改用 [DyntraLB](dyntra-lb.md) |
-| **与 `DyntraLB` 或 `profiling_chunk_config` 同开** | 启动配置校验直接抛 `ValueError` 互斥报错；引擎补丁层 `DyntraLB` 优先 | 三者择一启用；升级至 `v0.34.0+` 后 `profiling_chunk_config` 已移除 |
+| **与 `DyntraLB` 同开** | 两种调度策略互斥，启动抛 `ValueError` | 混部与解码分离部署分别选用相应策略 |
 | **显式指定自定义 `scheduler_cls` 或稠密模型开启** | `BalanceDPEngineCoreProc` 步末仍会调用 `scheduler.balance_gather()`：若自定义 `scheduler_cls` 未实现该方法会直接抛 `AttributeError`（不会静默绕过）；稠密模型与 `DP=1` 则静默不生效 | 开启均衡调度时勿同时覆盖不兼容的 `scheduler_cls`；核对启动日志确认生效 |
 | **升级至 `v0.34.0` / `main` 的弃用提醒** | 自 `v0.33.0` 起开启会打印 `warning_once` 弃用告警（计划未来移除，当前仍生效） | 评估回归默认调度器或配合外部路由网关 / PD 分离 `DyntraLB` 替代 |
 
@@ -171,7 +168,7 @@ $$\max(4,\, 3) = 4 < 32 \quad \Longrightarrow \quad \text{闸门不落，DP0 照
 
 ### 怎么开
 
-- **推荐配置**：在 `--additional-config` 下写 `'{"scheduler_config": {"enable_balance_scheduling": true}}'`（默认 `false`；顶层键仍可解析但打弃用告警，两处同写时以 `scheduler_config` 为准）：
+- **复核既有配置**：在 `--additional-config` 下写 `'{"scheduler_config": {"enable_balance_scheduling": true}}'`（默认 `false`；顶层键仍可解析但打弃用告警，两处同写时以 `scheduler_config` 为准）：
 
 ```bash
 vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --enable-expert-parallel \
@@ -184,7 +181,7 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 
 - PD 分离角色：`ValueError: enable_balance_scheduling only supports PD-mixed mode (kv_role='kv_both' or no kv_transfer_config), and is not supported in PD-disaggregated mode (kv_role='kv_producer'/'kv_consumer').`。
 - 与 `DyntraLB` 同开：`ValueError: DyntraLB cannot be used with enable_balance_scheduling.`。
-- 与 `profiling_chunk_config` 同开：`ValueError: profiling_chunk_config and balance scheduling (enable_balance_scheduling) cannot be enabled at the same time. Please disable one of them.`。
+- 若旧脚本还保留 `profiling_chunk_config`，先按[动态分块迁移说明](dynamic-chunked-pp.md)删除该键。`v0.34.0` 已移除 CPP，未知字段会触发 `ValidationError`。
 
 ### 开销和什么时候别开
 
@@ -194,12 +191,13 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 
 ### 源码位置
 
-| 核对内容 | `v0.30.0` 基线固定源码位置 |
+| 核对内容 | `v0.34.0` 基线固定源码位置 |
 | --- | --- |
-| 开关解析、`balance_queue` 初始化、Gloo 互报、准入闸门与主循环钩子 | `vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L91-L176`、`#L392-L412`、`#L840-L895` [C1][C2][C3] |
-| 引擎侧条件替换 `DPEngineCoreProc`（`DyntraLB` 优先） | `vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L20-L46` [C4] |
-| PD 混部限制、与 `DyntraLB` / `profiling_chunk_config` 互斥及配置解析 | `vllm_ascend/platform.py#L1035-L1105`、`vllm_ascend/ascend_config.py#L730-L740`、`#L1625-L1675` [C5][C6][C7] |
-| 上游请求上限、接纳循环、MoE 断言、主循环与 CPU Gloo 后端 | `vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L120-L130`、`#L858-L875`；`core.py#L2005-L2020`、`#L2180-L2275`；`parallel.py#L682-L695` [C8][C9][C10][C11][C12] |
-| 设计意图、拒绝「追平」与互报挂在引擎主循环而非调度器的依据 | `vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L30-L49`、`#L176-L240`、`#L328-L355` [S14][S15] |
+| `balance_queue` 初始化、Gloo 互报、准入与主循环 | `patch_balance_schedule.py` [C1][C2][C3] |
+| 条件替换 `DPEngineCoreProc` | `patch_engine_core.py` [C4] |
+| 混部限制、与 DyntraLB 互斥及弃用告警 | `platform.py` 和 `ascend_config.py` [C5][C6][C7] |
+| 上游请求上限、接纳循环、MoE 断言、主循环与 CPU Gloo 后端 | `scheduler.py`、`core.py` 与 `parallel.py` [C8][C9][C10][C11][C12] |
+| MRV2 图回放与常规 eager 的步宽处理 | `sync_cudagraph_and_dp_padding` [C16] |
+| 设计意图、拒绝「追平」与互报挂在引擎主循环而非调度器的依据 | `balance_schedule_refactor.md` [S13][S14][S15] |
 
-**推导与待核边界。** 单组时永不落闸、四组空置 `14` 名额与两 DP 组 `4 vs 3` 不落闸但步宽补齐至 `4,100` 为基于源码条件的静态推导 [D]；跨机 CPU Gloo 单次 `All-Gather` 实际微秒级开销、高负载下开启闸门对尾时延与吞吐的净收益，以及开启异步调度（async scheduling）时 `AsyncScheduler` 父类方法解析顺序（MRO）尚缺线上真机实测 [I]。
+**推导与待核边界。** 单组时永不落闸、四组空置 `14` 名额与两 DP 组 `4 vs 3` 不落闸、实际步宽却相差 `4,097` 个 token 为基于源码条件的静态推导 [D]；跨机 CPU Gloo 单次 `All-Gather` 实际微秒级开销、高负载下开启闸门对尾时延与吞吐的净收益，以及开启异步调度（async scheduling）时 `AsyncScheduler` 父类方法解析顺序（MRO）尚缺线上真机实测 [I]。

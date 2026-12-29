@@ -38,8 +38,9 @@ sources:
     https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
   - >-
     https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/README.md
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L333-L381'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L571'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L116-L129'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/graph_fusion_pass_manager.py#L71-L79'
 relations:
   - to: ascend-950-architecture
     kind: builds-on
@@ -55,11 +56,10 @@ relations:
     note: >-
       950 的远端访存与内存池分析建立在本地设备内存、远端可访问数据和实际复制的区别上；硬件可访问远端池，不代表数据已经驻留本卡或增加了本轮本地 KV
       容量
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: I
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 在 Atlas A2 / A3 上跑多卡大模型解码时，细碎算子唤醒易生下发气泡，集合通信借用 AI Vector 核会挤占向量算力，机内高速总线 HCCS 与跨机以太网 RDMA 协议 RoCE 也彼此分立。要分清昇腾 950（框架代号 `A5`）的芯片内硬件调度器 STARS 2.0、独立通信处理单元 CCU 与统一总线 Unified Bus 2.0（`UB 2.0`）究竟省掉了哪一段开销、又有哪些等待连硬件卸载也省不掉，最清晰的入口是顺着两张卡合并一次部分结果的全程走一遍（想在三维封装里对照 IO Die 出口与 Unified Bus 路径，可打开[昇腾 950DT 芯片互联 3D 视图](#/hardware?model=ascend-950dt&level=4)或切至[Unified Bus 互联流向演示](#/hardware?model=ascend-950dt&level=4&flow=interconnect)）。
@@ -119,7 +119,9 @@ file: ascend-950-remote-access
 
 如果这次通信要经过以太网交换机，**UBoE（Unified Bus over Ethernet，以太网承载 UB）**让 UB 相关通信功能承载在以太网上。它描述互联的承载方式，URMA 描述怎样提交访问，二者可以出现在同一条数据路径中。950 的以太端口和部分 UB Link 复用底层物理资源；把某个端口用于以太网，会减少相应的 UB Link 能力。因此评估带宽时，应按实际端口配置分别核算，不能把两种用途的峰值直接相加。
 
-把芯片内的 STARS 2.0 + CCU 调度卸载、UB 2.0 两条远端访问路径（URMA 与 UB Memory）、片内转发/端口复用及 `v0.30.0` A5 框架通信能力钩子合到一张拓扑图里，方便后面做关键路径排查时对照：
+把芯片内的 STARS 2.0 + CCU 调度卸载、UB 2.0 两条远端访问路径（URMA 与 UB Memory）、片内转发/端口复用及 `v0.34.0` A5 框架通信能力钩子合到一张拓扑图里，方便后面做关键路径排查时对照：
+
+A5 的 `LOCAL_KV_COMM_RESOURCE` 控制本地 KV 通信资源，`MOE_DISPATCH_EXTRA_ARGS` 影响专家派发参数。`MM_REDUCE_SCATTER_AI_CPU_INFERENCE`、`MM_REDUCE_SCATTER_BF16` 与 `CANN_MEGAMOE_SHARED_EXPERT_FUSION` 分别描述可用的融合能力。图编译还会检查序列并行和 `GRAPH_MM_REDUCE_SCATTER_FUSION`，两者都满足才加入矩阵乘与 Reduce-Scatter 融合步骤。
 
 ```wiki-diagram
 file: ascend-950-execution-interconnect-fig-stars-ub-fabric
@@ -188,19 +190,19 @@ file: ascend-950-fig-offload-timeline
 
 ## 通信卸载与互联排查边界核对
 
-| 场景 / 常见坑点 | 真实硬件与软件边界（`v0.30.0` 主基线） | 排查与应对动作 |
+| 场景 / 常见坑点 | 真实硬件与软件边界（`v0.34.0` 主基线） | 排查与应对动作 |
 | --- | --- | --- |
 | **通信卸载后总耗时降幅远小于预期** | 慢卡迟到占主导（`max(t_0, t_1)` 未降），CCU 只压缩 `t_coord` | 统一跨卡时基先对齐就绪时刻，再优先均衡负载（如热点专家 / 长短批混编） |
 | **本卡计算与显存空闲，但出口通信延迟飙升** | 除本卡同步等待外，IO Die 的 `UB On-Chip Switch` 也可能正在替其他节点片内直转（不经本卡 AI Die/DRAM） | 切勿仅凭出口延迟单独倒推转发流量；须结合超节点拓扑、交换端口计数器与相邻节点流量交叉核验 |
 | **评估带宽时把 `UB`、`UBoE` 与 `PCIe` 峰值直接累加** | `18` 个物理端口中有 `2` 个与 UBoE 复用、`4` 个与 PCIe 5.0 复用 | 按目标整机实际端口切分表单独核算每类链路可用带宽 |
 | **混淆 URMA 的 `RTP` 与 `CTP` 传输语义** | 白皮书表 1-1 与 §4.6.1 区分 **RTP**（Reliable Transport，可靠传输）与 **CTP**（Compact Transport，精简传输），两者可靠性保证不同 | 按所选传输服务核对故障恢复与重传保证，严禁混套语义 |
-| **误以为 `v0.30.0` 已在 A5 上默认开启图级 MM+ReduceScatter 融合** | `v0.30.0` A5 档案含 `LOCAL_KV_COMM_RESOURCE`、`MOE_DISPATCH_EXTRA_ARGS` 与 `MM_REDUCE_SCATTER_AI_CPU_INFERENCE`，图级 `GRAPH_MM_REDUCE_SCATTER_FUSION` 自 `v0.32.0rc` 起加入 | 按版本核对 `hardware_profile.py` 与 `graph_fusion_pass_manager.py` |
+| **仅凭 A5 型号判断图融合已生效** | `enable_sp(config)` 和图融合能力同时满足才注册 `MatmulReduceScatterFusionPass` | 先检查编译图，再查设备时间线上的通信等待 |
 
 ## 对照源码
 
 ### 怎么开
 
-本页为白皮书硬件机制解读[S1]，不提供通用「打开 STARS/CCU」命令；须按实际框架与 CANN 组合核对通信实现、提交接口与设备执行 trace。DeepInfer 固定 README 的 Ascend 构建入口使用 `DEEPINFER_ACCELERATOR=ascend`（前提 CANN 9.2），此入口选择平台，不能单独证明某次集合通信命中 CCU[S2]。在 `vllm-ascend` `v0.30.0` 中，A5 `HardwareProfile` 通过 `LOCAL_KV_COMM_RESOURCE`、`MOE_DISPATCH_EXTRA_ARGS`（由 `token_dispatcher.py` 消费）与 `MM_REDUCE_SCATTER_AI_CPU_INFERENCE` 暴露通信资源与融合钩子[C3][C4]。
+本页为白皮书硬件机制解读[S1]，不提供通用「打开 STARS/CCU」命令；须按实际框架与 CANN 组合核对通信实现、提交接口与设备执行 trace。DeepInfer 固定 README 的 Ascend 构建入口使用 `DEEPINFER_ACCELERATOR=ascend`（前提 CANN 9.2），此入口选择平台，不能单独证明某次集合通信命中 CCU[S2]。在 `vllm-ascend` `v0.34.0` 中，A5 `HardwareProfile` 通过 `LOCAL_KV_COMM_RESOURCE`、`MOE_DISPATCH_EXTRA_ARGS`（由 `token_dispatcher.py` 消费）与 `MM_REDUCE_SCATTER_AI_CPU_INFERENCE` 暴露通信资源与融合钩子[C3][C4]。
 
 ### 源码位置
 
@@ -215,6 +217,6 @@ file: ascend-950-fig-offload-timeline
 | CCUM/Mission、CCUA、MemorySlice、Reduce Unit 与 URMA 调用 | 同白皮书 §4.6.4，PDF 32–33 页，图 4-14 |
 | 端口转发、超节点、内存/存储池及两种以太接入 | 同白皮书 §4.6.5、§4.7，PDF 34、36–39 页，图 4-15、4-17 至 4-21；单 IO Die 内 `9×x4` 端口可直转，不进 AI Die / DRAM |
 | DeepInfer 支持范围、异步调度说明、构建前提 | 来源 2：固定提交 README 的 Supported features / hardware / Prerequisites / Build from source[S2] |
-| `v0.30.0`（`c09d3e20`）A5 通信资源与 MoE 派发钩子 | `hardware_profile.py#L333-L381` 与 `ops/fused_moe/token_dispatcher.py#L115-L128`[C3][C4] |
+| `v0.34.0` A5 通信资源、MoE 派发与图融合 | `hardware_profile.py`、`token_dispatcher.py` 和 `graph_fusion_pass_manager.py` [C3][C4][C5] |
 
 **待核：** 尚无本项目在 950 上的驱动、固件、CANN、框架和通信库组合实测，也未核清各软件版本实际选择 CCU/URMA/UB Memory 的分支、默认值及回退[I]。两卡数值沿用教学算例[A]，时间线为依赖演算[D]，不代表白皮书实测数据。

@@ -1,10 +1,12 @@
 mode: native-svg
 id: recompute-scheduler-fig-proxy-retry
 caption: >-
-  RecomputeScheduler 退回 P 节点的完整回路与帧数扣减机制：原 D1 还块并发出带 stop_reason="recomputed" 的空结束帧；代理累积已发文本与原问题重拼，按 max_tokens - chunks + retry_count 抵消空结束帧并重投新 P2/D2，左栏标出角色空帧、投机多词帧与直连 D 误判等边界。
+  流式示例中，代理收到两帧回答和一帧 recomputed 空结束帧。重试一次补回一帧额度，原上限 10 变为 8。帧数和 token 数不一致时会产生偏差。
 size: [1160, 560]
 pins:
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1000-L1195
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1144-L1175
     symbols: [reassign_instances]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1073-L1090
-    symbols: [recomputed_reqs]
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1309-L1343
+    symbols: [completion_tokens, retry_count]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1075-L1099
+    symbols: [recomputed_reqs, EngineCoreOutput]

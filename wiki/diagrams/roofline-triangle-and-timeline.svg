@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="推理请求时序拆解与性能三角" font-family="var(--font-sans)">
-  <title>推理请求时序拆解（TTFT / ITL / TPOT）与性能三角</title>
+  <title>TTFT、ITL、TPOT 的计时边界与批量效应</title>
   <desc>单请求 Waiting、Prefill（time_to_first_tokens_iter）、Decode（inter_token_latencies_iter、mean_time_per_output_token）与 e2e_latency，及 performance_mode（PerformanceMode）批大小 B 权衡。</desc>
   <defs>
     <marker id="rt-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0,1.5 L8.5,5 L0,8.5z" fill="#c78300"/></marker>

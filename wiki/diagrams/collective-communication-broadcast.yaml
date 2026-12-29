@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-broadcast
-caption: Broadcast：根卡 0 的整份数据复制给组里每张卡。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那份，不用发。
+caption: Broadcast：根卡 0 保留原数据，其余三卡各收到一份完整副本。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那份，不用发。
 size: [880, 482]
 frames:
   - { label: 发之前：只有根卡 0 有数据，其余卡只有空的接收位置, at: [8, 30], size: [864, 90] }
-  - { label: 根卡 0 把整份 4 块发给其余每张卡, at: [8, 158], size: [864, 188] }
+  - { label: 每张接收卡都拿到根卡的全部 4 块, at: [8, 158], size: [864, 188] }
   - { label: '发之后：每张卡都是 [1, 2, 3, 4]', at: [8, 384], size: [864, 90] }
 grids:
   # 发之前：只有根卡 0 有数
@@ -69,3 +69,6 @@ links:
   - { from: [821, 218], to: [821, 276], tone: comm }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L845-L859'
+    symbols: [broadcast]

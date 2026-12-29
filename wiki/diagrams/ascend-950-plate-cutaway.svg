@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 684" width="860" height="684" role="img" aria-label="昇腾 950 芯片两路关键数据通路立体拆解剖面图：矩阵输入经 L1 与 L0A/L0B 送入 CUBE 并在 L0C 产出后直通向量侧 UB 与 VECTOR；非连续张量则由 NDDMA 从全局内存直接多维重排进向量侧 UB" font-family="var(--font-sans)">
-  <title>昇腾 950 片上两路关键通路立体剖面：其一为矩阵乘与向量融合路径（数据经 L1 → L0A/L0B 进入 CUBE 产出至 L0C，再经片上直通送进 UB 与 VECTOR，省去中间写回 GM 的逻辑往返）；其二为非连续切片路径（由多维搬运引擎 NDDMA 直接从全局内存重排搬入向量侧 UB）。</title>
+  <title>950 的矩阵向量交接与低比特数据通路</title>
   <desc>关联源码符号：HardwareCapability, QuantizationBackendFamily, process_weights_after_loading</desc>
 
   <image href="./wiki-illustrations/ascend-950-die-cutaway.webp" x="98" y="128" width="663" height="435" preserveAspectRatio="xMidYMid meet"/>

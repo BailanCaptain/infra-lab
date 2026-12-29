@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450" role="img" aria-label="校准曲线与两条请求的动态块长预测" font-family="var(--font-sans)">
-  <title>同一步内目标耗时相同，历史越长，理想块长越短</title>
-  <desc>关联源码符号：fit_chunk, nnls, quadratic_chunk_a, ProfilingChunkScheduler, ProfilingChunkAsyncScheduler</desc>
+  <title>历史算法示意：两条请求怎样分配 token 预算</title>
+  <desc>现行调度由 SchedulerConfig 和原生 token_budget 控制。</desc>
   <defs>
     <marker id="cppc-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -8,7 +8,7 @@
   </defs>
 
   <!-- SECTION 1: Calibration Lifecycle -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、开机试跑后，在线校准的两项工作都完成才停计时（v0.30.0 默认设置）</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、历史 CPP 的试跑与在线校准（v0.34.0 已移除）</text>
   <line x1="14" y1="36" x2="886" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
 
   <g stroke-width="1.5">

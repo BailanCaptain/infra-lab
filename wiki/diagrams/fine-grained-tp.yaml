@@ -1,9 +1,9 @@
 layout: figure
 id: fine-grained-tp
-caption: 数为示意。词表缩成 8 行、每个词 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。
+caption: 把词表缩成 8 行，每行 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。
 size: [900, 720]
 frames:
-  - { at: [20, 60], size: [860, 245], label: 卡 0 · 请求 A }
+  - { at: [20, 60], size: [860, 245], label: 卡 0 · 为请求 A 查表 }
   - { at: [20, 410], size: [860, 245], label: 卡 1 · 请求 B }
 nodes:
   - { at: [250, 355], r: 26, text: AG }
@@ -90,5 +90,5 @@ texts:
   - { at: [710, 355], text: 归约分片 Reduce-Scatter, tone: comm, anchor: end }
   - { at: [450, 700], text: 收集的是整数编号，归约的是向量, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L306-L425
-    symbols: [_forward_with_token_exchange, all_gather_into_tensor, reduce_scatter_tensor]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L339-L420'
+    symbols: [_forward_with_token_exchange, all_gather, reduce_scatter]

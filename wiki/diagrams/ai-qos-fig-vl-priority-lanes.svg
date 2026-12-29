@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 528" width="900" height="528" role="img" aria-label="AI QoS 四时隙 FIFO 与严格优先级对比及 v0.30.0 端点标签到交换机 VL 映射连线图" font-family="var(--font-sans)">
-  <title>AI QoS：四时隙严格优先级排队效果 与 v0.30.0 端点标签 → 交换机 VL 重映射连线</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 528" width="900" height="528" role="img" aria-label="AI QoS 四时隙 FIFO 与严格优先级对比及 v0.34.0 端点标签到交换机 VL 映射连线图" font-family="var(--font-sans)">
+  <title>AI QoS 排队次序与交换机虚拟通道映射</title>
   <desc>关联源码符号：AiqosConfig, aiqos_table, masterid_table, MASTER_ID_SDMA, MASTER_ID_PCIEDMA, _create_parser, run_unset, set_qos</desc>
   <defs>
     <marker id="qos-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -49,8 +49,8 @@
   <!-- Horizontal divider -->
   <line x1="14" y1="172" x2="886" y2="172" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
-  <!-- Zone 2: Channel -> Tag -> Switch VL Wiring (v0.30.0 3-key left + Two-step workflow right) -->
-  <text x="16" y="200" font-size="16" font-weight="700" fill="#17211f">② 端点打标 → UB 交换机重映射连线（v0.30.0 三键通道）与两步运维配套</text>
+  <!-- Zone 2: Channel -> Tag -> Switch VL Wiring (v0.34.0 3-key left + Two-step workflow right) -->
+  <text x="16" y="200" font-size="16" font-weight="700" fill="#17211f">② 端点打标 → UB 交换机重映射连线（v0.34.0 三键通道）与两步运维配套</text>
 
   <!-- Column headers left -->
   <text x="16" y="226" font-size="13.5" font-weight="700" fill="#4d5652">步骤 1：端点写固定源标签</text>

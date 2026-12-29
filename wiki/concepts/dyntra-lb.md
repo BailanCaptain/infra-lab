@@ -29,22 +29,21 @@ chapters:
   - '12'
 order: 70
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dyntra_lb.md#L1-L163'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L41-L120'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L140-L248'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L363-L420'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L123-L321'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L324-L517'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L28-L43'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1395'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1579-L1635'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L1315-L1330'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2260-L2285'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L750-L770'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/dyntra_lb.md#L1-L163'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L45-L405'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L121-L517'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L22-L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1426-L1454'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2374-L2395'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1748-L1846'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2557-L2579'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2828-L2849'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L901-L918'
   - 'raw:sha256-3e07f4028502f4e2131e207ceedc843577a113f5e4d515cc6d16c782b6c39398.md#L1-L1125'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1795-L1845'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L1038-L1203'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L169-L174'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: kv-cache
@@ -71,11 +70,11 @@ relations:
   - to: eplb
     kind: alternative-to
     note: DyntraLB 在 dispatch 前按各组 KV 块数暂停/换人以压平注意力等待；EPLB 在 combine 前按热点重排专家以压平专家等待，两者管相邻两段
-  - to: profiling-chunk-config
-    kind: conflicts-with
-    note: v0.30.0 下 DyntraLB 的启动检查禁止与 profiling_chunk_config 同开
+  - to: dynamic-chunked-pp
+    kind: alternative-to
+    note: 对照预填充分块与解码负载均衡，两者分别调节输入批量和各组运行队列
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -88,7 +87,7 @@ rawSources:
 
 两组卡各处理一条请求，第一条只写了 100 个 token，第二条已经写了 16,384 个。下一步都只生成一个 token，为什么一组会等另一组？DyntraLB（Dynamic Intra-Decoder Data-Parallel Load Balancing）比较的是解码节点各组需要读取的历史长度。
 
-先把几个前置概念对齐。[PD 分离](pd-disaggregation.md)把一条请求的 Prefill（预填充，处理输入提示词并建立缓存，可分块进行）和 Decode（解码，逐词续写输出）拆给两组机器：专做 Decode 的机器叫 **D 节点**，新请求带着 P 节点算好的 KV cache 过来。[DP](data-parallel.md) 把这个 D 实例划成多组，每组有自己的[调度器](vllm-scheduler.md)和两条队列：`running` 放正在算的请求，`waiting` 放已到达但尚未进入计算的请求。KV cache 按固定大小的物理块管理（见[缓存按块存放](kv-cache.md#缓存按块存放一个位置的-kv-写进哪一格)），序列越长占用的块越多。
+先把几个前置概念对齐。[PD 分离](pd-disaggregation.md)把一条请求的 Prefill（预填充，处理输入提示词并建立缓存，可分块进行）和 Decode（解码，逐词续写输出）拆给两组机器：专做 Decode 的机器叫 **D 节点**，新请求带着 P 节点算好的 KV cache 过来。[DP](data-parallel.md) 把这个 D 实例划成多组，每组有自己的[调度器](vllm-scheduler.md)和几条队列：`running` 放正在算的请求，`waiting` 放已到达但尚未进入计算的请求。KV cache 按固定大小的物理块管理（见[缓存按块存放](kv-cache.md#缓存按块存放一个位置的-kv-写进哪一格)），序列越长占用的块越多。
 
 看一个教学示意场景（每组最多同时跑 `4` 条，采用普通全注意力与等长历史块）。某一步结束时，DP0 正在跑 1 条很长的对话（按 `128` 块计）加 3 条 `1` 块的短问答；DP1 在跑 4 条 `1` 块的短问答，`waiting` 里还有 1 条已从 P 拉好 KV、按 `64` 块计的长请求。按请求条数看两组都是 `4` 条，但历史负载估计却是 DP0 的 `131` 块对 DP1 的 `4` 块。DyntraLB 让两组做一次 **All-Gather**（全收集集合通信：每组交出自己的数据，结束后每组拿到全体汇总），各自算出一致的计划：DP1 暂停 1 条 `1` 块的短问答，把 `64` 块长请求换进来；DP0 本步冻结，不再接新请求：
 
@@ -150,7 +149,7 @@ $$\text{bubble} = L_{\max} - \bar{L}$$
 
 ### 何时值得暂停一条请求
 
-**第 4 步用写死的线性公式估计单步耗时：`20000 + 19.2 × 最重组块数`，用 `总 running 条数 ÷ 估计耗时` 作为吞吐分数；只有停掉某条后估计吞吐上升（源码另含同分时优先撤回本轮刚补进来的项的逻辑，但 `v0.30.0` 生产路径未给 `lb_newly_added` 赋值，实际仅按严格上升生效），才真正执行暂停。**
+第 4 步按 `20000 + 19.2 × 最重组块数` 估计单步耗时，用运行请求总数除以耗时估计吞吐。暂停后分数更高就采纳。若分数相同，规划器优先撤回本轮刚补进来的请求，补位时写入的 `newly_added` 标记正是为此准备的。
 
 两个常数没有物理单位，是代码里写死的启发式参数。代入换人后的状态（两组共 `8` 条，$L_{\max} = 131$），按每 $10^6$ 时间单位完成条数核算，停掉 DP0 任一条都会拉低吞吐估计：
 
@@ -178,7 +177,9 @@ file: dyntra-lb-flow
 2. **All-Gather 互报**：每组把长度固定为 `2 × max_num_seqs + 2` 的 `int32` 向量广播汇总。前段依次填 `running` 各请求块数、候选各请求块数（不足补 `0`），倒数第二格写 `running` 条数作为分界，最后一格写本组是否见过超长新请求的标志。开头示例（上限 `4`）中 DP1 发出 `[1, 1, 1, 1, 64, 0, 0, 0, 4, 0]`。
 3. **各自同跑规划**：所有组拿到完全相同的矩阵、运行同一份确定性算法，天然得出一致的本地计划 `{"out_blk", "in_blk", "freeze"}`，无需中心主控下令。
 
-下一步调度开头先执行计划：拿 `out_blk` 在 `running` 中按块数匹配并暂停（同块数请求按队列先后顺序命中）；随后在 `waiting` 准入循环中加一道闸门——计划生效时只放行 `in_blk` 点到的候选（若 `freeze = True` 则全部暂缓）。即便被计划点名，请求仍须通过 token 预算、并发上限、KV 块分配、LoRA（低秩适配器）与异步输出校验才能在当步真正执行。计划每步重算且仅用一次；每波请求的首步无上步计划，照常调度。
+下一步调度开头先执行计划：拿 `out_blk` 在 `running` 中按块数匹配并暂停（同块数请求按队列先后顺序命中）；随后在持块等待队列 `kv_holding_waiting` 和普通 `waiting` 的准入循环中加一道闸门——计划生效时只放行 `in_blk` 点到的候选（若 `freeze = True` 则全部暂缓）。即便被计划点名，请求仍须通过 token 预算、并发上限、KV 块分配、LoRA（低秩适配器）与异步输出校验才能在当步真正执行。计划每步重算且仅用一次；每波请求的首步无上步计划，照常调度。
+
+调度器先看持块等待队列，再看普通等待队列。入选后若有同步 KV 加载，就通过 `has_sync_kv_loads` 告知执行端。多模态请求还要安排编码输入，重复输入单独记账。
 
 ## 暂停、抢占、预取：三种状态怎么分
 
@@ -186,7 +187,7 @@ file: dyntra-lb-flow
 
 | 机制 | 操作对象与粒度 | KV 块去向 | 恢复或进入候选条件 |
 | --- | --- | --- | --- |
-| **DyntraLB 暂停** | 一整条 `running` 请求，逐步决定 | **一块不还**，已算进度完整保留 | 排回 `waiting` 队首并列入候选；后续步骤计划点名或 DyntraLB 停用时直接续算，**免重算** |
+| **DyntraLB 暂停** | 一整条 `running` 请求，逐步决定 | **一块不还**，已算进度完整保留 | 排回 `kv_holding_waiting` 队首并列入候选；后续步骤计划点名或 DyntraLB 停用时直接续算，**免重算** |
 | **真正抢占** | `running` 队尾（或按优先级）请求 | 全部收回，已算进度清零 | 排回 `waiting` 队首，重借块后从头重算（见[池子不够时](vllm-kv-block-allocation.md#池子不够时宁可抢占也不借一半)）；若开启重算调度则走[重算调度器](recompute-scheduler.md) |
 | **候选预取** | `waiting` 中未开跑的新请求 | 需异步加载时先在本组借块、从 P 拉 KV | 异步拉取完成，或无需异步加载且未缺块、未超名额时进入候选，等待计划点名 |
 
@@ -207,11 +208,11 @@ file: dyntra-lb-fig-watermark-routing
 - **门槛单位是「块」，不是 token**：在昇腾默认 `block_size = 128` 下，`700` 块对应 `89,600` token（需至少 `701` 块触发）；而对于单块很大的模型，例如每块 `2,048` token、上下文上限 `262,144` token 时，满长也只有 `128` 块（仅约红线的 `18.3%`），默认 `dynamic` 永不激活，必须调低 `long_req_block_threshold` 或改用 `static`。
 - **超长请求只触发评估，不保证必暂停**：激活后是否换人或暂停仍完全取决于失衡度与吞吐公式判断。
 
-启动检查包含五道硬门禁（不满足直接抛 `ValueError`），外加一道不报错的静默前提：
+启动检查包含四道硬门禁（不满足直接抛 `ValueError`），外加一道不报错的静默前提：
 
 1. **必须是 PD 分离的 D 节点**：须配置 `--kv-transfer-config` 且 `kv_role == "kv_consumer"`；PD 混部与 P 节点均报错。
 2. **DP 组数大于 `1`**：`data_parallel_size > 1`。
-3. **与不兼容调度器互斥**：`v0.30.0` 同时禁止与 `enable_balance_scheduling` 及 `profiling_chunk_config` 同开（更高版本演进见文末版本差异）。
+3. **调度器互斥**。关闭 `enable_balance_scheduling`。启用 DyntraLB 时平台还会自动关闭滑窗有界回放。`profiling_chunk_config` 已在 v0.34.0 移除，预填充分块见[动态分块](dynamic-chunked-pp.md)。
 4. **单机部署前提**：官方要求该 D 实例的所有 DP 组位于同一台物理机。注意代码中的 `nnodes_within_dp > 1` 仅拦截「单个 DP 组跨多机」，若两台机各放一整组 DP，该公式算得 `1` 不会报错，但仍超出官方支持范围。
 5. **不报错的暗门——模型必须是 MoE**：上游仅在「开 DP 且为 MoE」时构造 `DPEngineCoreProc`。稠密模型（如 `Qwen3-8B`）每个 DP rank 按独立引擎运行，配置校验全过、服务正常启动，但 DyntraLB 钩子**一次也不会被调用**；源码注释列出的验证模型为 `Qwen3-30B` 与 `Qwen3.5-35B` 等 MoE 架构。
 
@@ -234,14 +235,14 @@ file: dyntra-lb-fig-watermark-routing
 
 服务成功启动后还要确认实际使用的引擎进程。稠密模型不构造 `DPEngineCoreProc`，这条均衡路径不会触发。
 
-| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与工程处置 |
+| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与工程处置 |
 | --- | --- | --- |
 | **启动报未知键错误** | `dyntra_lb_config` **只认嵌套在 `scheduler_config` 内**，没有顶层兼容降级路径；顶层写同名键会被 `AscendConfig` 拒收 | 严格写成 `--additional-config '{"scheduler_config":{"dyntra_lb_config":{"enabled":true}}}'` |
 | **服务正常启动却从未触发均衡** | ① 模型是稠密模型（非 MoE 不建 `DPEngineCoreProc`）；② 处于默认 `dynamic` 模式但无请求超 `700` 块，或未满 `start_step=250`；③ 块长很大导致上下文上限 `<= 700` 块 | 先核对是否为 MoE；排障阶段设 `mode="static"`、`start_step=0`、`enable_diagnostics=true` 短跑验证，压测前关掉诊断 |
-| **启动直接抛 `ValueError`** | 违反五道检查之一：非 `kv_consumer`（混部或 P 节点）、`DP <= 1`、单 DP 组跨机（`nnodes_within_dp > 1`）、或同开 `enable_balance_scheduling` / `profiling_chunk_config` | 仅在单机多 DP 的 D 节点开启，并关闭互斥调度开关 |
+| **启动直接抛 `ValueError`** | 违反四道检查之一：非 `kv_consumer`（混部或 P 节点）、`DP <= 1`、单 DP 组跨机（`nnodes_within_dp > 1`）、或同开 `enable_balance_scheduling` | 仅在单机多 DP 的 D 节点开启，并关闭互斥调度开关 |
 | **短问答尾延迟毛刺明显变长** | `bubble_threshold` 设得过小导致频繁暂停、换人，打乱同组 **FIFO**（先进先出排队）顺序 | 适当调大 `bubble_threshold`，并确认业务确实以「D 端吞吐优先于单请求顺序」为目标 |
 | **跨机两台各放 1 个 DP 组没报错但行为异常** | `nnodes_within_dp` 仅拦单组跨机，拦不住多组分多机，已超出官方单机解码实例支持范围 | 保持单个 D 实例的所有 DP 组在同一物理机内 |
-| **与 `recompute_scheduler_enable` 同开担心互相覆盖** | 二者专门组合为 4 个联合调度器类，不会像其他调度器那样静默覆写 | 可安全同开；开启异步调度时自动切至 `AsyncDyntraLBRecomputeScheduler` |
+| **与 `recompute_scheduler_enable` 同开担心互相覆盖** | 按重算和异步两项选择四种调度器之一，不会像其他调度器那样静默覆写 | 可安全同开；开启异步调度时自动切至 `AsyncDyntraLBRecomputeScheduler` |
 
 ## 对照源码
 
@@ -256,12 +257,12 @@ vllm serve /path/to/moe-model \
   --additional-config '{"scheduler_config":{"dyntra_lb_config":{"enabled":true}}}'
 ```
 
-- **配置默认值与嵌套约束**：`DyntraLBConfig` 全部默认值（`enabled=false`、`mode="dynamic"`、`start_step=250`、`end_step=-1`、`bubble_threshold=5.0`、`long_req_block_threshold=700`、`dynamic_max_step=256`、`enable_diagnostics=false`）、范围校验与仅认 `scheduler_config` 嵌套写法见 `ascend_config.py`[C10]。
-- **调度器与引擎进程替换**：无重算调度时选 `DyntraLBScheduler` / `AsyncDyntraLBScheduler`，同开重算调度时选 `DyntraLBRecomputeScheduler` / `AsyncDyntraLBRecomputeScheduler`[C9]；引擎启动补丁将 `DPEngineCoreProc` 替换为 `DyntraLBDPEngineCoreProc`[C7]，而上游仅对 MoE 构造 `DPEngineCoreProc`[C11]。
+- **配置默认值与嵌套约束**：`DyntraLBConfig` 全部默认值（`enabled=false`、`mode="dynamic"`、`start_step=250`、`end_step=-1`、`bubble_threshold=5.0`、`long_req_block_threshold=700`、`dynamic_max_step=256`、`enable_diagnostics=false`）、范围校验与仅认 `scheduler_config` 嵌套写法见 `ascend_config.py`[C7]。
+- **调度器与引擎进程替换**：无重算调度时选 `DyntraLBScheduler` / `AsyncDyntraLBScheduler`，同开重算调度时选 `DyntraLBRecomputeScheduler` / `AsyncDyntraLBRecomputeScheduler`[C6]；引擎启动补丁将 `DPEngineCoreProc` 替换为 `DyntraLBDPEngineCoreProc`[C4]，而上游仅对 MoE 构造 `DPEngineCoreProc`[C8]。
 
 ### 源码位置与口径边界
 
-- **块数估计、预取、落地与暂停**：单请求估计块数、候选预取上限、计划落地、准入闸门、`_lb_pause_request` 保留 KV 块与 `_preempt_request` 移出暂停集均位于 `dyntra_lb_scheduler.py`[C2][C3][C4]（上游抢占路径见 `scheduler.py`）。
-- **四步规划、启发式吞吐与集合通信**：`_balance_load`、`calc_bubble`、`STEP_LATENCY_FIXED_OVERHEAD = 20000`、`STEP_LATENCY_PER_BLOCK = 19.2`、定长 `int32` 缓冲区、`run_balance_load`（挂于 `_has_global_unfinished_reqs` 后，不受 `dp_sync_interval=16` 限制[C12]）与 `_do_lb_allgather` 均位于 `patch_dyntra_lb_core.py`[C5][C6]。
-- **五道启动校验与节点口径**：`NPUPlatform` 五道 `ValueError` 校验见 `platform.py`[C8]，`nnodes_within_dp` 公式见上游 `parallel.py`[C13]，离线参考快照见[S14]。
+- **块数估计、预取、落地与暂停**：单请求估计块数、候选预取上限、计划落地、准入闸门、`_lb_pause_request` 保留 KV 块与 `_preempt_request` 移出暂停集均位于 `dyntra_lb_scheduler.py`[C2]（上游抢占路径见 `scheduler.py`）。
+- **四步规划、启发式吞吐与集合通信**：`_balance_load`、`calc_bubble`、`STEP_LATENCY_FIXED_OVERHEAD = 20000`、`STEP_LATENCY_PER_BLOCK = 19.2`、定长 `int32` 缓冲区、`run_balance_load`（挂于 `_has_global_unfinished_reqs` 后，不受 `dp_sync_interval=16` 限制[C9]）与 `_do_lb_allgather` 均位于 `patch_dyntra_lb_core.py`[C3]。
+- **四道启动校验与节点口径**：`NPUPlatform` 四道 `ValueError` 校验见 `platform.py`[C5]，`nnodes_within_dp` 公式见上游 `parallel.py`[C10]，离线参考快照见[S11]。滑窗回放降级见[C12]，同步加载与编码输入见[C13]，同步间隔默认值见[C14]。
 - **口径与待核项**：`4` 条并发 / `131` vs `4` 块与 `block=2,048` 门槛示例为教学设定[A]；失衡度 `63.5 → 32` 块、三档启发式吞吐 `355.3 / 328.8 / 311.2` 及「两组分两台算得 `nnodes_within_dp=1`」均由源码公式静态推出[D]；暂停不释放显存、`lb_newly_added` 生产路径未赋值致第一轮筛选为空属于源码推理[I]。待核：写死常数 `20000` 与 `19.2` 缺乏跨模型标定数据；与 EPLB、投机解码及异步调度组合的端到端尾延迟影响须按目标机型实测。

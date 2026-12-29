@@ -1,6 +1,7 @@
 layout: figure
 id: pd-disaggregation-intuition
-caption: 未分块、未开投机解码的直观对照。上面是默认混部：生成中的请求 A、B 每步各算 1 个位置，新来一条 4 个 token 的提示词后，这一步变成 1 + 1 + 4 = 6 个位置，A、B 要等它一起算完。下面是 PD 分离：P 实例把提示词算成历史 KV cache 传给 D 实例继续逐步生成，D 的 decode 步不再被长提示词插入打断。长提示词可分块，开启投机时可一次处理多个候选；框只示意角色分工，不代表固定卡数。
+caption: >-
+  混部时，不分块且关闭投机解码，两个生成位置加上新提示词的四个位置，共算六个位置。拆池后，P 处理提示词，D 继续生成。新请求要等自己的 KV 块传完才能在 D 上接着算。
 size: [900, 470]
 frames:
   - { at: [20, 50], size: [860, 150], label: 混部（默认）：同一实例同时处理 prefill 与 decode }
@@ -13,7 +14,7 @@ items:
   - { at: [475, 70], size: [190, 110], text: 同一步一起算, sub: 1 + 1 + 4 = 6 个位置, tone: weight }
   - { at: [710, 98], size: [150, 54], text: 各自的下一个 token, tone: token }
   - { at: [40, 280], size: [150, 52], text: 新请求的提示词, sub: 示意 4 个 token, tone: token }
-  - { at: [220, 280], size: [150, 52], text: prefill, sub: 一次把整段算完, tone: weight }
+  - { at: [220, 280], size: [150, 52], text: prefill, sub: 本例一次算完, tone: weight }
   - { at: [130, 360], size: [200, 52], text: 历史 KV cache, sub: 算完的键值块准备跨实例传输, tone: kv }
   - { at: [530, 360], size: [170, 52], text: 写入 D 自己的 KV 块池, tone: kv }
   - { at: [530, 280], size: [170, 52], text: decode, sub: 一步一个 token, tone: weight }
@@ -31,4 +32,9 @@ links:
 texts:
   - { at: [450, 18], text: 同一条请求的两个阶段：放在同一实例混着跑，还是拆给 P / D 两类实例, anchor: middle, strong: true }
   - { at: [450, 376], text: 跨实例传输 KV, anchor: middle, tone: comm }
-  - { at: [450, 458], text: 拆开以后多出一次 KV 传输交接：D 拿到键值块之前，这条请求需等待传输完成, anchor: middle, note: true }
+  - { at: [450, 458], text: 拆开后，新请求在 D 等待 KV 到齐，已就绪的请求可以继续生成, anchor: middle, note: true }
+pins:
+  - source: vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L55
+    symbols: [Mooncake]
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1574-L1594
+    symbols: [WAITING_FOR_REMOTE_KVS]

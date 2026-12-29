@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 236" width="900" height="236" role="img" aria-label="细粒度 TP 中 attention 输出投影 o_proj 先 All-to-All 交换特征段再 Reduce-Scatter 送回的几何流图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 236" width="900" height="236" role="img" aria-label="attention 输出投影（o_proj）在细粒度 TP 下的特征段交换流水（2 卡、D = 4 示意）：每张卡只存对应特征段的权重行，入口先用 All-to-All 只交换各自所需的一半特征段（卡 0 收 [a1,a2] 与 [b1,b2]，卡 1 收 [a3,a4] 与 [b3,b4]），本卡算完全组 token 的部分和后，再由 Reduce-Scatter 相加并送回各请求所属卡" font-family="var(--font-sans)">
   <title>attention 输出投影（o_proj）：先 All-to-All 交换特征段，再 Reduce-Scatter 送回（2 卡 · D = 4 示意）</title>
   <desc>关联源码符号：OProjRowParallelOp, _create_or_get_group</desc>
   <defs>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="v0.30.0 主基线的非逐层同步池路径。图中沿池有额外命中、本地分配成功的分支往下走；查询命中只是计划，失败报告仍受单组/多组限制。发送队列写回等待点在不同版本的演进见文末版本差异。">
-  <title>v0.30.0 主基线的非逐层同步池路径。图中沿池有额外命中、本地分配成功的分支往下走；查询命中只是计划，失败报告仍受单组/多组限制。发送队列写回等待点在不同版本的演进见文末版本差异。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="非逐层同步加载示例。命中后先借块再加载。常规发送在下一步复用块前等上一批完成，主机镜像组在本步排空队列。多组失败按请求报告。">
+  <title>非逐层同步加载示例。命中后先借块再加载。常规发送在下一步复用块前等上一批完成，主机镜像组在本步排空队列。多组失败按请求报告。</title>
   <defs><marker id="kv-pool-specimen-flow-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
   <rect x="20" y="35" width="550" height="180" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="23" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">主线第 2 站：调度与分配</text>
@@ -25,13 +25,13 @@
   <text x="295" y="457" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">记录 NPU 事件，把可保存的段交给发送线程</text>
   <text x="295" y="476" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">后台写回前先等计算事件</text>
   <rect x="45" y="520" width="500" height="52" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
-  <text x="295" y="542" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">块复用前，只等相关请求写回</text>
-  <text x="295" y="561" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">v0.30.0 按 released_req_ids 等待</text>
+  <text x="295" y="542" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">下一步复用前，等上一批写回</text>
+  <text x="295" y="561" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">主机镜像组在本步排空队列</text>
   <rect x="610" y="260" width="270" height="88" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
   <text x="745" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">加载失败另行处理</text>
-  <text x="745" y="319" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">单组上报无效块；多组只记错</text>
+  <text x="745" y="319" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">单组报无效块，多组报失败请求</text>
   <text x="610" y="375" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">查到不代表已经搬到</text>
-  <text x="610" y="400" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">多组不能保证按默认报错策略终止</text>
+  <text x="610" y="400" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">多组按请求号定位失败</text>
   <text x="610" y="425" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">混合模型禁止重算失败策略</text>
   <text x="30" y="625" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">未命中与分配不足回到调度决策；异步、逐层模式走各自的加载与等待分支。</text>
 </svg>

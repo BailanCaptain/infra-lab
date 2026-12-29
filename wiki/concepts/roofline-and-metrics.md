@@ -31,22 +31,24 @@ sources:
   - 'https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf'
   - >-
     https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
-  - 'vllm@ced6857a:docs/benchmarking/cli.md#L123-L161'
+  - 'vllm@62d4bc3c:docs/benchmarking/cli.md#L173-L261'
   - 'vllm@62d4bc3c:docs/design/metrics.md#L49-L82'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L113-L203'
-  - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L455-L585'
-  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L153-L175'
-  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L1261-L1331'
-  - 'vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L15-L116'
-  - 'vllm@ced6857a:vllm/v1/metrics/perf.py#L92-L148'
-  - 'vllm@62d4bc3c:vllm/config/vllm.py#L471-L477'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L135'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L167-L213'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L108-L203'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/stats.py#L474-L643'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L112-L175'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L1168-L1331'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L206-L240'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/perf.py#L1710-L1800'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L2467-L2486'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L65-L143'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L171-L217'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L410'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2990-L3245'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L473-L966'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: request-journey
@@ -65,7 +67,7 @@ relations:
     kind: builds-on
     note: 复用 Qwen3-8B 与 Qwen3-30B-A3B 的总参数、激活参数与每 token KV 静态规模
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 拆开昇腾芯片与存储层级之前（若需对照具体模型参数与权重体积账，可随时参阅[模型目录](hf-model-anatomy.md)与[量化](quantization.md)），本页先立住衡量推理快慢的定量尺，回答三个决定调优方向的问题：
@@ -82,7 +84,7 @@ file: roofline-plate-millstone-straw-hopper
 
 ## 推理性能三角：TTFT、TPOT / ITL 与系统吞吐为什么互相拉扯
 
-线上推理服务同时面对两类诉求：屏幕前的用户关心“等多久出第一个字、后面吐字卡不卡”，平台方关心“一张昇腾卡一秒能产出多少词”（以及在满足时延目标前提下的达标吞吐 **Goodput**）。在 `v0.30.0` 主基线中，服务端统计（`vllm/v1/metrics/stats.py`）与压测客户端（`vllm bench serve`）围绕请求生命周期定义了五项核心指标：
+线上推理服务同时面对两类诉求：屏幕前的用户关心“等多久出第一个字、后面吐字卡不卡”，平台方关心“一张昇腾卡一秒能产出多少词”（以及在满足时延目标前提下的达标吞吐 **Goodput**）。在 `v0.34.0` 主基线中，服务端统计（`vllm/v1/metrics/stats.py`）与压测客户端（`vllm bench serve`）围绕请求生命周期定义了五项核心指标：
 
 ```wiki-diagram
 file: roofline-triangle-and-timeline
@@ -109,7 +111,7 @@ $$\text{Throughput}_{\text{gen}}(B) \approx \frac{B}{T_{\text{step}}(B)}$$
 若开启投机解码（如 MTP 单步每请求平均接受 $\bar{a} > 1$ 词），分子应推广为单步实际接受总词数 $\sum \text{tokens}_{\text{accepted}} / T_{\text{step}}(B)$。
 
 - **小批量区间**：$B$ 从 `1` 升到 `8` 或 `16` 时，同一份权重读入一次同时服务 $B$ 条请求，$T_{\text{step}}(B)$ 仅微增，生成吞吐近线性跃升。
-- **跨过硬件拐点继续堆高**：计算单元填满后 $T_{\text{step}}(B)$ 随 $B$ 同步拉长，吞吐触顶拉平，盲目加批只会恶化 `TTFT` 与 `TPOT`（`--performance-mode interactivity` 在 `1..32` 小批加密录图压低延迟，`throughput` 只将未显式设置的 `max_num_batched_tokens` 和 `max_num_seqs` 默认值翻倍喂饱高并发；注意昇腾初始化前受 `get_device_total_memory` 守卫影响，未显式传参时在线 `vllm serve` 默认 `max_num_batched_tokens` 回落为 `2048`，高吞吐压测前应显式调大）。
+- **跨过硬件拐点继续堆高**：计算单元填满后 $T_{\text{step}}(B)$ 随 $B$ 同步拉长，吞吐触顶拉平，盲目加批只会恶化 `TTFT` 与 `TPOT`（`--performance-mode interactivity` 在 `1..32` 小批加密录图压低延迟，`throughput` 只将未显式设置的 `max_num_batched_tokens` 和 `max_num_seqs` 默认值翻倍喂饱高并发；注意昇腾初始化前受 `get_device_total_memory` 守卫影响，未显式传参时在线 `vllm serve` `balanced` 的初始批预算取 `2048`，还受上下文长度和分块配置约束，高吞吐压测前应显式调大）。
 
 ## 算术强度与 Roofline 屋顶：一条折线分清带宽墙与算力墙
 
@@ -139,14 +141,14 @@ file: roofline-matmul-intensity
 | **小批 Decode（BF16，$M=16$）** | $[16, 4096] \times [4096, 4096]$ | `536.87 MFLOPs` | `32.25 MiB`（16 行共享 1 次权重） | **`15.88 FLOP/B`** | 沿斜坡爬升，吞吐随 $M$ 近线性放大 |
 | **Prefill / 大批（BF16，$M=512$）** | $[512, 4096] \times [4096, 4096]$ | `17.18 GFLOPs` | `40.00 MiB`（权重 `32M` + 激活 `8M`） | **`409.60 FLOP/B`** | 越过脊点，登上 **Cube 算力平顶** |
 
-把四个工况点画进对数 Roofline 屋顶图（左上折线采用 $\pi_{\text{peak}} = 320\text{ TFLOP/s}$、$\beta_{\text{HBM}} = 1.6\text{ TB/s}$、脊点 $200\text{ FLOP/B}$ 教学示意标尺），并在右栏对照单卡 `Ascend 910B3` 在 `M = 2048, K = N = 4096` 大批算力墙区间的微基准实测：
+把四个工况点画进对数 Roofline 屋顶图（左上折线采用 $\pi_{\text{peak}} = 320\text{ TFLOP/s}$、$\beta_{\text{HBM}} = 1.6\text{ TB/s}$、脊点 $200\text{ FLOP/B}$ 教学示意标尺），并在右栏对照[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)中的单卡记录 在 `M = 2048, K = N = 4096` 大批算力墙区间的微基准实测：
 
 ```wiki-diagram
 file: roofline-ceiling-and-shift
 ```
 
 1. **单请求 Decode 发挥不出 `0.5%` 峰值，Prefill 直抵屋顶**：$M = 1$（BF16）时 $I \approx 1.00\text{ FLOP/B}$；在 `1.6 TB/s` 示意带宽下最高仅 `1.6 TFLOP/s`（不足 `320 TFLOP/s` 屋顶的 `0.5%`），而 `512` 行 Prefill 达 `409.6 FLOP/B` 直登平顶。
-2. **`W8A8` 双重增益、脊点不变假象与卡型前提**：昇腾 ModelSlim `W8A8`（[量化选路](quantization.md)）既把权重压半令工作点右移约 `2×`，又借 INT8/FP8 Cube 指令把算力屋顶抬高约 `2×`（`320 TFLOP/s → 640 TOP/s`）。注意脊点横坐标同步从 `200 FLOP/B` 右移至 `400 OP/B` 并非“更难到算力墙”——因为工作点强度也近似翻倍，真正对应的临界行数 $M_{\text{ridge}}$ 几乎不变（在 `Qwen3-8B` $4096 \times 4096$ 投影上仅因 2 字节 BF16 输出写回从 `M=222` 微移至 `M=235`）。**务必注意卡型前提**：原生分块 FP8 权重仅在昇腾 `950` 上重定量为 `1 B` **MXFP8**（见[低精度格式](low-precision-formats.md)），在 `Atlas A2 / A3` 上（`v0.30.0`）加载后会静默反量化回 `2 B` BF16，此时无省带宽效果，需采用 ModelSlim `W8A8`（INT8）。
+2. **`W8A8` 双重增益、脊点不变假象与卡型前提**：昇腾 ModelSlim `W8A8`（[量化选路](quantization.md)）既把权重压半令工作点右移约 `2×`，又借 INT8/FP8 Cube 指令把算力屋顶抬高约 `2×`（`320 TFLOP/s → 640 TOP/s`）。注意脊点横坐标同步从 `200 FLOP/B` 右移至 `400 OP/B` 并非“更难到算力墙”——因为工作点强度也近似翻倍，真正对应的临界行数 $M_{\text{ridge}}$ 几乎不变（在 `Qwen3-8B` $4096 \times 4096$ 投影上仅因 2 字节 BF16 输出写回从 `M=222` 微移至 `M=235`）。**选卡时先核对权重格式**。昇腾 950 默认把分块 FP8 重定量为 MXFP8，也能按原生分块计算。A2/A3 加载这种检查点会抛出 `NotImplementedError`。这两类卡可改用 ModelSlim `W8A8`（INT8），详见[低精度格式](low-precision-formats.md)。
 3. **高带宽硬件左移脊点**：据[昇腾 950 架构白皮书](ascend-950-architecture.md#pr-与-dt-的规格怎样读才不串成一款产品)（高配档仅 Cube BF16 峰值，不可跨档混配），`950PR`（`432 TFLOPS ÷ 1.6 TB/s`）BF16 脊点为 **`270 FLOP/B`**；推理强化型 `950DT`（`486 TFLOPS ÷ 4.0 TB/s`）将 BF16 脊点**左移至 `121.5 FLOP/B`**，Decode 斜坡整体抬高 `2.5` 倍。
 4. **真机微基准实证——核内提速与段级端到端耗时必须分账**：单卡 `Ascend 910B3`（`M = 2048, K = N = 4096`，Stream-47 活跃 Steps 2–4 均值；注：本站暂无 `910B3` 端到端整机 MFU/MBU 实测记录）中，`MIX_AIC / 20+20` 表示 CANN 混合调度了 20 个矩阵核心（AIC）与配套向量核心（AIV）协同完成反量化与矩阵乘。实测必须同时核对**算子执行时间总和（Duration 之和）**与**同流端到端跨度（`t_end,last − t_start,first`，含核间 `Wait Time` 调度等待）**：
 
@@ -173,7 +175,9 @@ file: roofline-specimen-dilution
 
 ## 指标采集与压测核验闭环
 
-在 `v0.30.0` 主基线上开启 `--enable-mfu-metrics`（MFU 即 Model FLOPs Utilization），按三步即可拉通服务端算力/带宽估算与客户端时延直方图：
+若业务要求首词在 300 ms 内到达，先检查直方图在 0.3 秒附近的桶边界。`histogram_buckets` 可通过 `overrides` 按指标族替换边界。两轮压测还要对照 `vllm:prompt_tokens_cached_by_source`，分清本地和外部缓存命中。命中率变化也会缩短首词等待。
+
+开启 `--enable-mfu-metrics`（MFU 即 Model FLOPs Utilization），用下面三步对照服务端估算和客户端时延。
 
 1. **启动服务并打开每卡算力/流量统计**：
 
@@ -211,8 +215,7 @@ curl -s http://127.0.0.1:8000/metrics | grep -E \
 
 ### 源码位置
 
-- **四版本演进对照**：`v0.30.0`、`v0.32.0rc`、`v0.34.0` 与 `main` 四个窗口内的时延直方图名、`buckets.py` 自定义分桶覆写 `overrides`、`vllm:prompt_tokens_cached_by_source` 与 `PerfStats` 演进详见**上方版本切片**。
 - **Roofline 模型、硬件规格与 `910B3` 真机微基准**：UC Berkeley Roofline 原始报告定义算术强度与双屋顶上界 [S1]；昇腾 `950PR`（`432 TFLOPS` / `1.6 TB/s`）与 `950DT`（`486 TFLOPS` / `4 TB/s`）仅 Cube BF16 峰值及显存带宽见官方白皮书 [S2]；单卡 `Ascend 910B3` `M=2048, K=N=4096` 的 AddRmsNorm / `MatMulV3` vs DynamicQuant / `QuantBatchMatmulV3` 实测耗时与三层提速衰减见真机 Profiler 快照 [M16]。
-- **指标口径与官方压测指南**：`vllm bench serve` 对 `TTFT` / `ITL` / `TPOT` 定义及投机多词打包算例（`40 ms` vs `20 ms/token`）[S3]；单输出词请求记录 `0` 及双端差异说明 [S4]；昇腾 `v0.30.0` `Qwen/Qwen3-8B` 基准测试流程 [S5]。
-- **V1 引擎统计、分桶与性能模式（`v0.30.0`）**：`IterationStats` 计算首字时延、流式间隔与扣除首词的 `TPOT` [C6]；`LoggingStatLogger` 仅计本地实算 `computed` [C7]，`PrometheusStatLogger` 累加全量计数器与延迟直方图 [C8]；集中式分桶表 `buckets.py` [C9]、`PerfStats` 估算每卡 FLOPs 与读写字节 [C10]、`--performance-mode` 控制小批录图与吞吐翻倍预算 [C11]，以及昇腾初始化前总显存查询守卫 [C15]。
+- **指标口径与官方压测指南**：`vllm bench serve` 对 `TTFT` / `ITL` / `TPOT` 定义及投机多词打包算例（`40 ms` vs `20 ms/token`）[S3]；单输出词请求记录 `0` 及双端差异说明 [S4]；昇腾 `v0.34.0` `Qwen/Qwen3-8B` 基准测试流程 [S5]。
+- **V1 引擎统计、分桶与性能模式（`v0.34.0`）**：`IterationStats` 计算首字时延、流式间隔与扣除首词的 `TPOT` [C6]；`LoggingStatLogger` 仅计本地实算 `computed` [C7]，`PrometheusStatLogger` 累加全量计数器与延迟直方图 [C8][C18]；集中式分桶表 `buckets.py` [C9]、`PerfStats` 估算每卡 FLOPs 与读写字节 [C10]、`--performance-mode` 控制小批录图与吞吐翻倍预算 [C11][C17]，以及昇腾初始化前总显存查询守卫 [C15]。分块 FP8 的硬件检查和模式条件见 [C19]。
 - **模型结构参数与推导边界**：`Qwen3-8B` 线性层（`4096 × 4096`）[C12]、`Qwen3-30B-A3B` 稀疏专家块（`128` 选 `8`）[C13] 与昇腾 `W8A8` 动态量化 1 字节权重存储 [C14]；算术强度 $I(M)$、GQA 约 `4 FLOP/B`、`72.0 GiB` 长文 KV 读取与 MoE 每专家约 `2.3` 行均由张量形状严格推导 [D]；理想单次 HBM 读写及 `320 TFLOP/s ÷ 1.6 TB/s = 200 FLOP/B` 主图折线为教学示意标尺 [A]；非共享 KV 无法随并发 $B$ 摊薄、跨档规格不可混配与端到端 910B3 MFU/MBU 暂无真机记录为工程归纳与实测边界 [I]。

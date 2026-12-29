@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="采用稠密模型和固定每步耗时的示意。左：一组卡放一份模型，每步最多排 4 条请求；8 条同时到来，只能算 4 条，另外 4 条排队。右：DP2 把整份模型复制到第二组卡上，请求分给两组，各排各的，8 条都在算。每条请求每步仍只长出 1 个 token；多出来的是同时在算的条数，代价是多一组卡、多一份权重。实际时延和吞吐另受批次及资源争用影响，MoE 跨组专家分工另见后图。">
-  <title>采用稠密模型和固定每步耗时的示意。左：一组卡放一份模型，每步最多排 4 条请求；8 条同时到来，只能算 4 条，另外 4 条排队。右：DP2 把整份模型复制到第二组卡上，请求分给两组，各排各的，8 条都在算。每条请求每步仍只长出 1 个 token；多出来的是同时在算的条数，代价是多一组卡、多一份权重。实际时延和吞吐另受批次及资源争用影响，MoE 跨组专家分工另见后图。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="假设稠密模型的每一步耗时相同。左：一组卡放一份模型，每步最多排 4 条请求；8 条同时到来，只能算 4 条，另外 4 条排队。右：DP2 把整份模型复制到第二组卡上，请求分给两组，各排各的，8 条都在算。每条请求每步仍只长出 1 个 token；多出来的是同时在算的条数，代价是多一组卡、多一份权重。实际时延和吞吐另受批次及资源争用影响，MoE 跨组专家分工另见后图。">
+  <title>假设稠密模型的每一步耗时相同。左：一组卡放一份模型，每步最多排 4 条请求；8 条同时到来，只能算 4 条，另外 4 条排队。右：DP2 把整份模型复制到第二组卡上，请求分给两组，各排各的，8 条都在算。每条请求每步仍只长出 1 个 token；多出来的是同时在算的条数，代价是多一组卡、多一份权重。实际时延和吞吐另受批次及资源争用影响，MoE 跨组专家分工另见后图。</title>
   <defs></defs>
   <rect x="20" y="60" width="280" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">不开数据并行 DP · 一份模型</text>
+  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">DP1 · 一份完整模型</text>
   <rect x="340" y="60" width="260" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="356" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">数据并行 DP2 · 组 0 · 第 1 份模型</text>
   <rect x="620" y="60" width="260" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>

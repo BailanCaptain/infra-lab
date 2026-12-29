@@ -1,6 +1,7 @@
 layout: figure
 id: ascend-950-device-handoff
-caption: 逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。
+caption: >-
+  展开卡 0 的一段前向任务。灰色虚线表示依赖，紫色实线表示数据。CCU 按预置程序组织搬运、求和与同步，仍须等远端数据到达。
 size: [880, 650]
 frames:
   - { at: [24, 76], size: [578, 486], label: 卡 0：设备执行 }
@@ -38,4 +39,4 @@ texts:
   - { at: [608, 391], text: 远端数据, anchor: middle, size: 13 }
   - { at: [326, 481], text: 搬运、求和与等待按程序分步执行, anchor: middle, size: 13 }
   - { at: [489, 535], text: 完成条件, anchor: end, size: 13 }
-  - { at: [182, 586], text: 取得完整和后, anchor: end, size: 13 }
+  - { at: [182, 586], text: 完整和就绪后, anchor: end, size: 13 }

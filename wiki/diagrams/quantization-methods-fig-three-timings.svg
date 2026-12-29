@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 428" width="900" height="428" role="img" aria-label="量化生命周期三阶段时序与算法、工具、格式、加载器四层解耦图" font-family="var(--font-sans)">
-  <title>量化三段时机（离线制包 → 加载期 → 前向期）与四层解耦对照</title>
+  <title>量化在离线、加载和前向三个阶段分别做什么</title>
   <desc>结合 QuantSpec、QuantKey、QuantizationConfigArgs 与 resolve_block_scales、maybe_trans_nz，区分部署前离线校准制包、加载期 online 权重转换/NZ 排布、以及每次前向动态激活量化三个独立阶段，并解耦算法、工具链、产物格式与加载器。</desc>
   <defs>
     <marker id="qmt-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -77,5 +77,5 @@
   <!-- 3 Concrete pitfall strip -->
   <rect x="16" y="348" width="868" height="68" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
   <text x="30" y="374" font-size="13" fill="#17211f"><tspan font-weight="700" fill="#8f3229">高频辨认例：</tspan>① <tspan font-family="var(--font-mono)" font-weight="700">FP8_DYNAMIC</tspan> 离线最近舍入无需校准，而 SmoothQuant+GPTQ 仍产出 <tspan font-family="var(--font-mono)">compressed-tensors</tspan>；</text>
-  <text x="30" y="400" font-size="13" fill="#4d5652">② <tspan font-family="var(--font-mono)" font-weight="700">AutoRound</tspan> 选 AutoAWQ 格式 ≠ 执行 AWQ；③ 通用量化包 <tspan font-family="var(--font-mono)" font-weight="700">GGUF</tspan> 在 v0.30.0+ 由独立插件承载（限 GPU）。</text>
+  <text x="30" y="400" font-size="13" fill="#4d5652">② <tspan font-family="var(--font-mono)" font-weight="700">AutoRound</tspan> 选 AutoAWQ 格式 ≠ 执行 AWQ；③ 通用量化包 <tspan font-family="var(--font-mono)" font-weight="700">GGUF</tspan> 由独立插件承载（限 GPU）。</text>
 </svg>

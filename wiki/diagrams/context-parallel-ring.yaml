@@ -1,11 +1,11 @@
 layout: figure
 id: context-parallel-ring
 size: [880, 650]
-caption: 两卡 Ring Attention 示意。Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。
+caption: 两卡 Ring Attention 只传 K/V，Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。
 frames:
   - { at: [20, 70], size: [380, 160], label: '第 1 轮 · 卡 0 读取本地 A' }
   - { at: [480, 70], size: [380, 160], label: '第 1 轮 · 卡 1 读取本地 B' }
-  - { at: [20, 390], size: [380, 160], label: '第 2 轮 · 卡 0 收到 B' }
+  - { at: [20, 390], size: [380, 160], label: '第 2 轮 · 卡 0 收到远端 B' }
   - { at: [480, 390], size: [380, 160], label: '第 2 轮 · 卡 1 收到 A' }
 items:
   - { at: [60, 90], size: [300, 44], text: 'Q：0、1、6、7', tone: token }
@@ -51,3 +51,6 @@ texts:
   - { at: [440, 353], text: '发送副本、接收远端块；累计状态留在 Q 所在卡', anchor: middle, note: true }
   - { at: [440, 585], text: 'Q₇：先读 A 得到局部累计，再读 B 更新分母与分子', anchor: middle, strong: true }
   - { at: [440, 620], text: '不能把各块已经归一化的输出直接相加；下一节逐数计算', anchor: middle, note: true }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L848-L868'
+    symbols: [merge_prefill_chunks, npu_attention_update]

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="HCCL buffer 逐通信域五条分派、四元组注册表去重流向与 KV 预算记账规则图" font-family="var(--font-sans)">
-  <title>HCCL buffer：五条分派、四元组去重流向与 KV 预算记账</title>
-  <desc>三段式架构图：第一段以统一 MiB 比例条展示逐通信域分派（v0.30.0/v0.32.0rc 五分支含默认 200 MiB［world/tp/ep/edp 及 v0.32.0rc+ 新增 etp］、dynamic_eplb 100 MiB、dp 下限 50 MiB、sleep_lifecycle_anchor 1 MiB、名含 mc2 返回 None 改读环境变量 HCCL_BUFFSIZE；v0.34.0+/main 移除 dynamic_eplb 特判回落 200 MiB 收口为四分支）；第二段画出逻辑组经 _HCCL_PG_REGISTRY 四元组键映射到 shared/mc2/eplb 三条复用域的流向，并标注实机 hccl_config 含 group_name 跨组名复用待核边界；第三段展示建组前快照至非 torch 增量扣减 KV 预算流水线，以及 DispatchFFNCombine 窗口校验与 HCCL_BUFFSIZE_EP 零读取排雷。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="HCCL buffer 逐通信域四条分派、四元组注册表去重流向与 KV 预算记账规则图" font-family="var(--font-sans)">
+  <title>HCCL buffer：四条分派、四元组去重流向与 KV 预算记账</title>
+  <desc>默认 200 MiB。注册表分别判断 shared、mc2 与 eplb 的复用范围。启动时从显存预算扣除非 torch 增量。</desc>
   <defs>
     <marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4c65b6"/>
@@ -20,12 +20,12 @@
   </defs>
 
   <!-- Band 1: 5-branch dispatch proportional scale -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、逐通信域配置分派（<tspan font-family="var(--font-mono)">get_hccl_config_for_pg_options</tspan>，v0.30.0 → v0.34.0+）</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、按通信组选择缓冲大小（四个分支）</text>
   <line x1="16" y1="38" x2="884" y2="38" stroke="#d8d8cf" stroke-width="1.4"/>
 
   <g font-size="13.5" font-weight="700">
     <text x="16" y="72" fill="#3a4f93">默认组（world / tp / ep / edp…）</text>
-    <text x="16" y="110" fill="#7a3a6a">动态专家均衡组（eplb）</text>
+    <text x="16" y="110" fill="#7a3a6a">默认组示例（etp / kvpp）</text>
     <text x="16" y="148" fill="#065f56">数据并行元数据组（dp）</text>
     <text x="16" y="186" fill="#66716d">睡眠锚点（sleep_lifecycle）</text>
     <text x="16" y="224" fill="#936300">通算融合组（名含 mc2）</text>
@@ -34,7 +34,7 @@
   <!-- Bars anchored at x=254; 200 MiB = 300 px (1.5 px/MiB) -->
   <g stroke-width="1.4">
     <rect x="254" y="52" width="300" height="28" rx="5" fill="#e8edff" stroke="#4c65b6"/>
-    <rect x="254" y="90" width="150" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="254" y="90" width="300" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86"/>
     <rect x="254" y="128" width="75" height="28" rx="5" fill="#ddf4ef" stroke="#087f73"/>
     <rect x="254" y="166" width="12" height="28" rx="3" fill="#ece9df" stroke="#8a928f"/>
     <rect x="254" y="204" width="340" height="28" rx="5" fill="#fff4cf" stroke="#c78300" stroke-dasharray="6 4"/>
@@ -42,15 +42,15 @@
 
   <g font-size="13" font-weight="700" font-family="var(--font-mono)">
     <text x="266" y="71" fill="#3a4f93">200 MiB（_DEFAULT_BUFFER_SIZE）</text>
-    <text x="266" y="109" fill="#7a3a6a">100 MiB</text>
+    <text x="266" y="109" fill="#7a3a6a">200 MiB</text>
     <text x="266" y="147" fill="#065f56">50 MiB</text>
-    <text x="274" y="185" fill="#4d5652">1 MiB（示意宽 · v0.30.0+）</text>
+    <text x="274" y="185" fill="#4d5652">1 MiB（示意宽）</text>
     <text x="266" y="223" fill="#936300">None → 读环境变量 HCCL_BUFFSIZE</text>
   </g>
 
   <g font-size="12.5" fill="#4d5652">
-    <text x="566" y="71">未特判组一律落此（v0.32.0rc+ 增 etp）</text>
-    <text x="416" y="109">v0.30/32 为 dynamic_eplb 100M；v0.34+/main 删特判回落 200M</text>
+    <text x="566" y="71">未特判组取默认值</text>
+    <text x="566" y="109">与上行共用默认规则</text>
     <text x="342" y="147"><tspan font-family="var(--font-mono)">max(⌈(dp+1)×4/1024²⌉, 50)</tspan>；默认走 CPU 通信库 Gloo</text>
     <text x="488" y="185">按需建组，不代表每次启动必占 1 MiB</text>
     <text x="606" y="223">防逐组覆盖与算子窗口划分错位</text>
@@ -69,7 +69,7 @@
   <text x="122" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">MC2 逻辑组（名含 mc2）</text>
 
   <rect x="16" y="402" width="212" height="40" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="122" y="427" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">动态均衡组（名含 eplb）</text>
+  <text x="122" y="427" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">组名含 eplb 时单独隔离</text>
 
   <!-- Arrows left -> center registry -->
   <path d="M 228 320 L 280 344" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#arr-k)"/>

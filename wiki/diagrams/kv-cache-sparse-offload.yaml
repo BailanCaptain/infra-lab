@@ -1,11 +1,12 @@
 layout: figure
 id: kv-cache-sparse-offload
-caption: 一层里的 8 个位置全在主机内存，设备上只有 4 个热槽。这一步选中 2、5、6：2 和 6 还在槽里直接用，只有 5 要从主机搬回来，装进本步没被选中、又最久没用的那个槽（原来放 0）。
+caption: >-
+  一层共 8 行历史，设备留 4 个热槽。选中 2、5、6 时，2 和 6 已命中。只需把 5 从主机搬回，替换本步没选中且最久没用的 0。
 size: [900, 396]
 frames:
   - {label: "① 上一步之后", at: [12, 44], size: [284, 318]}
   - {label: "② 这一步选中 2、5、6", at: [308, 44], size: [284, 318]}
-  - {label: "③ 只搬缺的那一行", at: [604, 44], size: [284, 318]}
+  - {label: "③ 只搬缺失的第 5 号行", at: [604, 44], size: [284, 318]}
 grids:
   - at: [34, 104]
     rows: 1
@@ -103,7 +104,7 @@ texts:
   - {at: [626, 280], text: 只搬 1 行：5 顶掉 0, size: 12, tone: comm}
   - {at: [626, 302], text: 0 这一步没被选中，最久没用, size: 12, note: true}
 pins:
-  - source: vllm-ascend@baa023ad:vllm_ascend/attention/sfa_kv_offload.py#L1001-L1156
-    symbols: [onload_topk_kv, _resident_views]
-  - source: vllm-ascend@baa023ad:csrc/torch_binding.cpp#L2266-L2400
-    symbols: [process_one_lru_resident_row]
+  - source: vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/layerwise_and_sparse_kv_cache_offloading.md#L172-L194
+    symbols: [LRU]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L681-L830
+    symbols: [_lim_select, _copy_sfa_attention]

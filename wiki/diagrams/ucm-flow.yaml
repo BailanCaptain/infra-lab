@@ -1,6 +1,7 @@
 layout: figure
 id: ucm-flow
-caption: 主线调度与模型执行中的 UCM。上半保留 vLLM 接口的未定与异步分支，当前普通 UCM 默认同步调度。下半示意普通逐层加载；普通整块则在前向入口等加载、在收尾提交保存。收尾返回不代表普通路径的全部保存完成，请求结束或抢占时还要保护源块。混合 HLA 路径另有收尾等待，见正文。
+caption: >-
+  UCM 在调度阶段报告额外命中，执行阶段搬入并保存。上方保留接口允许的异步等待分支，下方示意普通逐层加载。提交保存后仍要保护源块。
 size: [900, 746]
 frames:
   - { label: 排队时 · 调度器, at: [20, 40], size: [600, 270] }
@@ -8,7 +9,7 @@ frames:
   - { label: UCM 外部包, at: [650, 40], size: [230, 676] }
 items:
   - { at: [40, 72], size: [260, 56], text: 数本地命中, sub: 本地前缀缓存查本机显存, tone: kv }
-  - { at: [40, 160], size: [260, 56], text: 问 UCM 还能再供几个, sub: 只问还没开始算的请求, tone: control }
+  - { at: [40, 160], size: [260, 56], text: 询问 UCM 额外命中数, sub: 只问还没开始算的请求, tone: control }
   - { at: [340, 160], size: [260, 56], text: 接口允许暂不回答, sub: 这一步跳过，下一步再问, tone: control, style: faded }
   - { at: [40, 240], size: [260, 56], text: 借块，生成搬运映射, sub: 已算 = 本地 + 外部可供, tone: kv }
   - { at: [340, 240], size: [260, 56], text: 请求级异步分支, sub: 普通整块需显式开启, tone: control, style: faded }
@@ -45,10 +46,7 @@ texts:
   - { at: [765, 570], text: 提交 ≠ 保存完成, anchor: middle, tone: control }
   - { at: [765, 604], text: 设备事件只约束读源时机, anchor: middle, note: true }
 pins:
-  # 以下 pins 核包装层接口名；图中等待/回收语义来自 ucm 页来源 41–43 的外部实现。
-  # https://github.com/ModelEngine-Group/unified-cache-management/blob/4b9acbc8dede919ae17b14c3a23903e89623d5e8/ucm/integration/vllm/ucm_connector.py#L2472-L2745
-  # 同文件 L2804-L2883（结束）、L3029-L3198（逐层）。当前 pin 审计仅支持已登记的本地 repo 引用。
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L194-L218
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L194-L220
     symbols: [get_num_new_matched_tokens, update_state_after_alloc]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L100-L159
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L100-L160
     symbols: [start_load_kv, wait_for_layer_load, save_kv_layer, wait_for_save]

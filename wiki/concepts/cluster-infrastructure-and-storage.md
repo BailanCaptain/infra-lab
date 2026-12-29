@@ -39,12 +39,12 @@ chapters:
 order: 135
 sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/npu_communicator.py#L47-L61'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L73-L103'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L130'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L73-L380'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L185'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/__init__.py#L18-L20'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L435-L463'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L620'
-  - 'vllm-ascend@c09d3e20:examples/external_online_dp/README.md#L1-L41'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L642-L775'
+  - 'vllm-ascend@4fdaeb39:examples/external_online_dp/README.md#L1-L87'
   - 'https://zhuanlan.zhihu.com/p/2095560295930508953'
   - 'https://e.huawei.com/cn/documents/products/computing/b0b253c4d5da4e05ba80a39e3dc65fd2'
   - 'https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclenvref_07_0005.html'
@@ -52,9 +52,8 @@ sources:
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/large_scale_ep.md#L11-L89'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L935-L950'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1462'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-950dt.inc.md#L34-L48'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/installation.md#L310-L405'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: hardware-devices
@@ -67,7 +66,7 @@ relations:
     kind: builds-on
     note: 承接 CANN/HCCL 的机内与跨机通信语义，本页向下补齐 RoCEv2 无损以太网、Rail-Optimized Leaf-Spine 与物理机房布线底座
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-28'
 ---
 
 单台 8 卡 Atlas A2 或 16 逻辑卡 Atlas A3 放进生产机房后，真正决定千卡推理集群稳不稳、扩容快不快的，不只是单卡算力，而是三套机房物理底座：机柜供电散热与超节点边界、物理隔离的多平面交换网络，以及抗得住百节点同时读几百 GB 权重的分布式存储体系。很多团队在单机把 `vllm serve` 跑得很顺，一上几十台节点就撞上“一扩容全集群卡死十几分钟”“跨机专家并行尾延迟飙升”或“突发 API 流量把远程直接内存访问（RDMA）通信拖垮”——根源几乎都藏在这三套物理底座里。
@@ -100,15 +99,15 @@ file: cluster-infra-fig-three-planes-rail
 
 单台服务器内 8 张卡之间走 **HCCS / NVLink**（芯片间高速互联总线），超节点进一步经 **灵衢统一总线（UB）/ NVLink Switch** 跨越单机箱把数十到数百张卡拉进同一个高带宽域。
 
-**为什么高频张量并行（TP）必须锁在 Scale-up 域内？** 看一组真实的 `Ascend 910B3`（A2 代际）四卡机内 HCCS 微基准就明白了：在 `TP = 4` 下单次矩阵乘 `MatMulV3` 仅耗时 **`70.57 µs`**，可紧随其后的机内 HCCS 归约 hcom_allReduce_（`16 MiB` 输出张量，环网传输 `25.17 MB`，实测带宽 `17.63 ~ 17.93 GB/s`）就要花掉 **`522.66 ~ 525.10 µs`**，且算通重叠为 `0.0 µs`（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。连机内直连都已由通信主导，一旦把逐层同步的 TP 跨到普通以太网或长跳数交换网，延迟会被进一步放大。
+**为什么高频张量并行（TP）必须锁在 Scale-up 域内？** 看一组真实的 `Ascend 910B3`（A2 代际）四卡机内 HCCS 微基准就明白了：在 `TP = 4` 下单次矩阵乘 `MatMulV3` 仅耗时 **`70.57 µs`**，可紧随其后的机内 HCCS 归约 hcom_allReduce_（`16 MiB` 输出张量，环网传输 `25.17 MB`，实测带宽 `17.63 ~ 17.93 GB/s`）就要花掉 **`522.66 ~ 525.10 µs`**，且算通重叠为 `0.0 µs`（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）。连机内直连都已由通信主导，一旦把逐层同步的 TP 跨到普通以太网或长跳数交换网，延迟会被进一步放大。
 
 ### 2. Scale-out 参数面（RoCEv2 + Rail-Optimized Clos）与昇腾代际差异
 
 跨节点执行 **MoE 专家并行（EP）**、**流水线并行（PP）** 或 **PD 分离**（Prefill 预填充与 Decode 解码拆池部署）的 KV 传输，走的是独立参数面 **RDMA**（远程直接内存访问）高速网（参见 [CANN 与 HCCL](cann-hccl.md)）。在昇腾集群上，不同硬件族的跨机形态与硬边界必须分清：
 
-- **Atlas A2（`0..7`）**：机内走 HCCS，跨机走 200GE / 400GE **RoCEv2** 直出光口。**关键拓扑红线**：在 `v0.30.0` 下，跨机经 RoCE 部署 MoE 模型时**不能同时开启 `PP > 1` 与 `DP > 1`**（底层 `MoeDistributeDispatch` 通信路径尚不支持该组合拓扑），跨机 RoCE MoE 务必固定 `PP = 1` 或 `DP = 1`。
+- **Atlas A2（`0..7`）**：机内走 HCCS，跨机走 200GE / 400GE **RoCEv2** 直出光口。**关键拓扑红线**：在 `v0.34.0` 下，跨机经 RoCE 部署 MoE 模型时**不能同时开启 `PP > 1` 与 `DP > 1`**（底层 `MoeDistributeDispatch` 通信路径尚不支持该组合拓扑），跨机 RoCE MoE 务必固定 `PP = 1` 或 `DP = 1`。
 - **Atlas A3（`0..15` 双裸片超节点）**：单节点露出 16 个逻辑设备（8 颗物理双裸片 NPU），同超节点内机内与跨机均走 **HCCS / 灵衢 UB** 高速互联（用 `hccn_tool -i <0..15> -vnic -g` 查虚拟网卡 IP、`-hccs_ping -g sdid <对端SDID>` 测跨机 HCCS 连通，并用 `npu-smi info -t spod-info -i <0..7> -c <0|1>` 逐物理卡核对双裸片 `superpodid` 与 `SDID`；纯超节点 HCCS 组网下未接线的 RoCE 端口显示 `DOWN` 属正常）。
-- **Atlas 950DT（A5 系列镜像）**：`v0.30.0` 官方容器启动模板除常规 `/dev/davinci*`、`/usr/local/dcmi` 与 `npu-smi` 外，还显式挂载 `/usr/local/Ascend/driver/tools/hccn_tool` 供跨机链路诊断；自 `v0.34.0+` 起，950DT 迁移为 UB 网络预检命令 `urma_admin show` 与 `urma_ping`（见 [CANN 与 HCCL](cann-hccl.md#开箱环境核验启动配方与建链排障)）。
+- **Atlas 950DT（A5 系列镜像）**：用 UB 网络预检命令 `urma_admin show` 与 `urma_ping`（见 [CANN 与 HCCL](cann-hccl.md#开箱环境核验启动配方与建链排障)）。
 
 在 RoCEv2 参数面交换网上，有两项必须配齐的底层设计：
 
@@ -154,7 +153,9 @@ $$t_{\text{NAS-64}} = \frac{140\text{ GB} \times 64}{10\text{ GB/s}} = 896\text{
 file: cluster-infra-fig-storage-scaling
 ```
 
-还要记住一个实机事实：**读完磁盘权重只是冷启动的第一段。** 根据 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，即便权重已在本地高速盘，冷启动仍须支付多项不可忽略的非 I/O 时间开销（以下三项采自不同独立子实验，不可直接串联相加为单次冷启动拆解）：① 独立八进程导入实验测得预编译 `.pyc` 字节码可将导入耗时从 **`24.311 s` 压到 `12.598 s`**（省 `11.713 s`）；② 独立首次懒加载微基准测得权重转分形排布 `npu_format_cast(NZ)` 耗时 **`7.1618 s`**（二次仅 `0.0007 s`）；③ `Qwen3-8B`（`weight_nz_mode=0`）完整冷初始化耗时达 **`95.83 s`**（对比 [Sleep Mode](sleep-mode.md) 唤醒 `2.482 s` 快 `38.61×`）。规划集群 `startupProbe` 时，务必把「并发读盘耗时 + 导入与格式转换 + ACL Graph 录图」加总计算。
+跨节点部署时，`MooncakeConnectorV2` 负责在预填充与解码实例之间传 KV，`AscendStoreConnector` 则把外置缓存池接到引擎上。后者也能嵌入多连接器配置。两者传输的数据和 NetLoader、RFork 加载的模型权重不同。
+
+还要记住一个实机事实：**读完磁盘权重只是冷启动的第一段。** 根据 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)，即便权重已在本地高速盘，冷启动仍须支付多项不可忽略的非 I/O 时间开销（以下三项采自不同独立子实验，不可直接串联相加为单次冷启动拆解）：① 独立八进程导入实验测得预编译 `.pyc` 字节码可将导入耗时从 **`24.311 s` 压到 `12.598 s`**（省 `11.713 s`）；② 独立首次懒加载微基准测得权重转分形排布 `npu_format_cast(NZ)` 耗时 **`7.1618 s`**（二次仅 `0.0007 s`）；③ `Qwen3-8B`（`weight_nz_mode=0`）完整冷初始化耗时达 **`95.83 s`**（对比 [Sleep Mode](sleep-mode.md) 唤醒 `2.482 s` 快 `38.61×`）。规划集群 `startupProbe` 时，务必把「并发读盘耗时 + 导入与格式转换 + ACL Graph 录图」加总计算。
 
 ## 把冷启动压到秒级：权重分发、拓扑调度与跨机预检
 
@@ -198,7 +199,7 @@ for i in {0..15}; do hccn_tool -i $i -hccs_ping -g sdid <PEER_SDID>; done
 
 | 常见误判 / 生产坑点 | 事实与物理边界 | 工程处置要点 |
 | --- | --- | --- |
-| **跨机 RoCE 跑 MoE 时同时开启 `PP > 1` 与 `DP > 1`** | `v0.30.0` 下 `MoeDistributeDispatch` 通信路径不支持跨机 RoCE 同时叠开 PP 与 DP 的组合拓扑 | 跨机 RoCE 部署 MoE 务必固定 `PP = 1` 或 `DP = 1`，或移入 A3 超节点域评估 |
+| **跨机 RoCE 跑 MoE 时同时开启 `PP > 1` 与 `DP > 1`** | `v0.34.0` 下 `MoeDistributeDispatch` 通信路径不支持跨机 RoCE 同时叠开 PP 与 DP 的组合拓扑 | 跨机 RoCE 部署 MoE 务必固定 `PP = 1` 或 `DP = 1`，或移入 A3 超节点域评估 |
 | **“单机测 NAS 读权重只要 14 秒，上线 64 台机器也差不多”** | 单机独占网关出口带宽；64 机并发冷启动均分出口并放大元数据锁竞争，纯 I/O 下界暴涨至 `~896 s`（15 分钟），叠加 `.pyc`/NZ/录图极易触发 `startupProbe` 雪崩重启 | 冷源存 OBS/S3，热启动改并行文件系统（Lustre/3FS）或本地 NVMe 预热，弹性扩容叠用 NetLoader / RFork |
 | **“把以太网换成 400G 交换机就能直接跑 RoCEv2 无损集合通信”** | 带宽大不等于零丢包；RDMA 微突发丢包触发 Go-Back-N 重传拉爆尾延迟，单开 PFC 不调 ECN 会诱发暂停风暴死锁 | 在网卡与交换机端协同配无损优先级队列、ECN/DCQCN 主动降速、PFC 兜底与死锁检测恢复，并与业务/存储面物理隔离 |
 | **把高频 TP 跨出 Scale-up 域，或业务网与参数面共用网卡** | `910B3` 机内 `TP=4` HCCS 归约单次已达 `522.66~525.10 µs`（`0.0 µs` 重叠）；跨普通以太网切 TP 或混跑业务流量会成倍拖慢每层同步 | 高频 TP 锁在单机 HCCS / 超节点 UB 域内；业务 API、存储 I/O 与参数面 RDMA 三平面物理隔离 |
@@ -209,9 +210,9 @@ for i in {0..15}; do hccn_tool -i $i -hccs_ping -g sdid <PEER_SDID>; done
 
 ### 源码位置
 
-本节汇总 `vllm-ascend@c09d3e20`（`v0.30.0` 主基线）中承接参数面通信、PD 分离传输、外置 KV 存储池与跨实例权重快载的源码入口、官方多机约束及真机数据（四版本演进对比见上方版本切片）：
+排查跨机瓶颈时，先按传输对象找到相应的入口。
 
-- **参数面与 PD / KV 池连接器**：`NPUCommunicator` 经 HCCL 承接机内与跨机通信域 [C1]；PD 分离跨节点高速 KV 传输模块化基类 `MooncakeBaseConnector` 位于 `kv_p2p/mooncake/connector.py` [C2]；外置 KV 存储池连接器 `AscendStoreConnector` 位于 `kv_pool/ascend_store/ascend_store_connector.py` [C3]。
+- **参数面与 PD / KV 池连接器**：`NPUCommunicator` 经 HCCL 承接机内与跨机通信域 [C1]；PD 分离跨节点高速 KV 传输的 `MooncakeBaseConnector` 与 `MooncakeConnectorV2` 位于 `kv_p2p/mooncake/connector.py` [C2]；外置 KV 存储池连接器 `AscendStoreConnector` 位于 `kv_pool/ascend_store/ascend_store_connector.py` [C3]。
 - **跨实例热权重旁路与多机编排**：NetLoader 注册与网络热加载入口见 `netloader/__init__.py` 与 `netloader.py` [C4][C5]；RFork 零拷贝加载入口见 `rfork_loader.py` [C6]；多机外部 DP 协同示例见 `examples/external_online_dp/README.md` [C7]。
-- **官方多机约束与预检文档**：跨机 RoCE MoE 禁同开 PP 与 DP（`MoeDistributeDispatch` 限制）见 `pipeline_parallel.md` [S11]；Atlas A2（HCCS+RDMA，`0..7`）与 A3（跨机 HCCS，`0..15`、`vnic`、`spod-info`、`hccs_ping`）物理层要求与 `hccn_tool` 预检见 `large_scale_ep.md` [S12]；Atlas 950DT 容器显式挂载 `/usr/local/Ascend/driver/tools/hccn_tool` 见 `atlas-950dt.inc.md` [S15]；DeepSeek 3FS 计算存储分离实践 [S8]、Atlas 800T A2 `8×200GE` RoCE 直出规格 [S9] 与 CANN HCCL 参数面网卡隔离参考 [S10]。
+- **官方多机约束与预检文档**：跨机 RoCE MoE 禁同开 PP 与 DP（`MoeDistributeDispatch` 限制）见 `pipeline_parallel.md` [S11]；Atlas A2（HCCS+RDMA，`0..7`）与 A3（跨机 HCCS，`0..15`、`vnic`、`spod-info`、`hccs_ping`）物理层要求与 `hccn_tool` 预检见 `large_scale_ep.md` [S12]；Atlas 950DT 的 UB 预检见 `installation.md` [S15]；DeepSeek 3FS 计算存储分离实践 [S8]、Atlas 800T A2 `8×200GE` RoCE 直出规格 [S9] 与 CANN HCCL 参数面网卡隔离参考 [S10]。
 - **真机实测与推导边界**：`Ascend 910B3` 四卡机内 HCCS `TP=4` 微基准（`MatMulV3 70.57 µs`、HCCS 归约 `hcom_allReduce_` `522.66~525.10 µs`、边样本 `17.63~17.93 GB/s`、`0.0 µs` 重叠）见实测基线 [M13]；独立八进程 `.pyc` 导入实验（`24.311s → 12.598s`）、独立首次 `npu_format_cast(NZ)` 微基准（`7.1618s`）与 `Qwen3-8B`（`weight_nz_mode=0`）完整冷启动（`95.83s` vs 唤醒 `2.482s`）见实测基线 [M14]；64 节点 `140 GB` 模型权重体积与 `10 GB/s` NAS 为教学示意设定 [A]，对应 `896 s` 惊群耗时为纯 I/O 下界静态推演 [D]。

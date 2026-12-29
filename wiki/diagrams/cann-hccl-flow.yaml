@@ -1,7 +1,7 @@
 mode: native-svg
 id: cann-hccl-flow
 caption: >-
-  昇腾 HCCL 通信底座全景蓝图（v0.30.0 主基线）：NPUWorker 启动期选定 hccl 后端，经 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与宿主机 Gloo 控制面，再由 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 算子展开路径（AIV/AI_CPU/HOST/CCU_SCHED）及 MC2 通算融合与 HIXL 传输，下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB 物理平面。
+  昇腾 HCCL 通信底座全景蓝图（v0.34.0 主基线）：NPUWorker 启动期选定 hccl 后端，经 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与宿主机 Gloo 控制面，再由 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 算子展开路径（AIV/AI_CPU/HOST/CCU_SCHED）及 MC2 通算融合与 HIXL 传输，下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB 物理平面。
 size: [1160, 666]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1405-L1427'
@@ -14,3 +14,5 @@ pins:
     symbols: [HCCL_OP_EXPANSION_MODE, CCU_SCHED, npu_mm_reduce_scatter_base]
   - source: 'vllm-ascend@d9945916:vllm_ascend/platform.py#L638-L660'
     symbols: [npu_op_timeout_seconds, HCCL_EXEC_TIMEOUT, HCCL_EVENT_TIMEOUT]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L220-L236'
+    symbols: [pp_broadcast, create_hccl_pg_options]

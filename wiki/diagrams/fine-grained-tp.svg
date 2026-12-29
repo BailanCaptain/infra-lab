@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 720" width="900" height="720" role="img" aria-label="数为示意。词表缩成 8 行、每个词 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。">
-  <title>数为示意。词表缩成 8 行、每个词 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 720" width="900" height="720" role="img" aria-label="把词表缩成 8 行，每行 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。">
+  <title>把词表缩成 8 行，每行 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。</title>
   <defs><marker id="fine-grained-tp-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="fine-grained-tp-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
   <rect x="20" y="60" width="860" height="245" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 请求 A</text>
+  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 为请求 A 查表</text>
   <rect x="20" y="410" width="860" height="245" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="398" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 1 · 请求 B</text>
   <path d="M170 165 L225 340" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>

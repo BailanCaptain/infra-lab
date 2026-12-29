@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 606" width="1160" height="606" role="img" aria-label="INT8 C8 键值缓存写入量化与三路读取架构总览：上区展示 BF16 新 k/v 逐通道量化并按槽写入 5D NZ 分页 INT8 缓存池；下区展示预填充无历史直通浮点、预填充接历史收拢展开、解码融合算子直读分页 INT8 三条读路" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>INT8 C8 键值缓存写入量化与分路读取总览（v0.30.0）</title>
-  <desc>展示 vllm-ascend v0.30.0 中单实例 BF16 输入下 INT8 C8 静态缓存量化的完整读写数据流（_quantize_kv_to_int8、npu_scatter_pa_kv_cache、_nz_5d_view、PrefillNoCache、_dequant_paged_kv_to_dense、_forward_c8_decode 与 npu_fused_infer_attention_score）。</desc>
+  <title>普通 GQA 的 INT8 C8 写入与分路读取</title>
+  <desc>展示 vllm-ascend v0.34.0 中单实例 BF16 输入下 INT8 C8 静态缓存量化的完整读写数据流（_quantize_kv_to_int8、npu_scatter_pa_kv_cache、_nz_5d_view、PrefillNoCache、_dequant_paged_kv_to_dense、_forward_c8_decode 与 npu_fused_infer_attention_score）。</desc>
   <defs>
     <marker id="kvq-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title & Two-Row Legend Bar -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">INT8 C8 键值缓存写入量化与分路读取架构（v0.30.0 主基线）</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">INT8 C8 键值缓存写入量化与分路读取架构（v0.34.0 主基线）</text>
   <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">主通路：单实例 BF16 输入 INT8 C8 · 写入压窄 + 三路读回</text>
 
   <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>

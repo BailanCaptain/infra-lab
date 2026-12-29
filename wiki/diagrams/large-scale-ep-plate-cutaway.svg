@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 676" width="860" height="676" role="img" aria-label="大规模专家并行（Large-Scale EP）多机立体拆解剖面图：顶层外置 DP PROXY 向独立服务端点 DP 0 至 DP 3 分发请求，底层多机 NPU 卡通过跨机 WIDE EP 互联平面合组同一套稀疏路由专家域并按选路策略执行跨机通信" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 676" width="860" height="676" role="img" aria-label="大规模专家并行（Wide-EP）双层物理拓扑拆解：上层由外部路由代理 DP PROXY 将独立用户请求分发至各自独立的 DP 0–DP 3 服务端点；下层在进入 MoE 层时，所有节点上的 NPU 卡通过跨机 WIDE EP 高速网络合组唯一专家池，按硬件与本步负载选路完成专家数据交换" font-family="var(--font-sans)">
   <title>大规模专家并行（Wide-EP）双层物理拓扑拆解：上层由外部路由代理 DP PROXY 将独立用户请求分发至各自独立的 DP 0–DP 3 服务端点；下层在进入 MoE 层时，所有节点上的 NPU 卡通过跨机 WIDE EP 高速网络合组唯一专家池，按硬件与本步负载选路完成专家数据交换。</title>
   <desc>关联源码符号：select_moe_comm_method</desc>
 

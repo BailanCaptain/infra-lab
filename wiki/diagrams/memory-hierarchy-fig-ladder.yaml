@@ -1,10 +1,10 @@
 mode: native-svg
 id: memory-hierarchy-fig-ladder
 caption: >-
-  五级存储的容量、带宽（对数比例）与访问延迟数量级对照：从本地/共享 NVMe SSD 到主机 DDR DRAM、片旁 3D 堆叠 HBM、片上共享 L2 Cache 与核内 Scratchpad SRAM，容量逐级缩小约 3–6 个数量级，带宽却逐级放大，形成容量–带宽–延迟物理权衡。
+  从 NVMe、主机 DRAM 到 HBM、共享 L2 和核内 SRAM，数据越靠近计算单元，可容纳的工作集通常越小。图中用对数刻度比较容量和带宽。
 size: [900, 475]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware.py#L16-L35
     symbols: [AscendDeviceType]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L787
     symbols: [determine_available_memory]

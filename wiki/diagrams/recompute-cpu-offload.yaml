@@ -1,6 +1,7 @@
 layout: figure
 id: recompute-cpu-offload
-caption: v0.30.0 主基线的两条恢复路径（示意：一块 4 个位置，重算路线无可复用缓存）。上面调度器可先把 A 的块号重分给 C，但 worker 必须在清零或写入 C 的数据前，把 A 的 3 块拷到主机；A 排上时分 3 个空块并搬回，完成通知处理后才能继续调度。下面主机存不下整条，3 块还掉，D 发退回标记，代理交给 P 重算问题与已生成内容；细粒度 TP > 1 保存失败直接中止分支见调度器页。
+caption: >-
+  一块放 4 个位置，A 已算 9 个位置。能保存时，先把 3 块拷到主机再让 C 覆写，A 重新排入后搬回新块。若主机装不下，普通路径由代理交给 P 重算。
 size: [900, 500]
 frames:
   - {at: [12, 40], size: [256, 440], label: "① 抢占那一刻"}
@@ -110,7 +111,7 @@ grids:
       - {at: [0, 1], text: 算, style: solid}
       - {at: [0, 2], text: 算, style: solid}
 items:
-  - {at: [26, 356], size: [228, 64], text: 问连接器：存得走吗？, sub: 主机块够存下整条才答「能」, style: plain}
+  - {at: [26, 356], size: [228, 64], text: 问连接器：存得走吗？, sub: 主机能存整条才接受, style: plain}
 links:
   - {from: [254, 388], to: [292, 160], via: [[274, 388], [274, 160]], tone: comm}
   - {from: [254, 388], to: [292, 416], via: [[274, 388], [274, 416]], tone: danger}
@@ -127,7 +128,7 @@ texts:
   - {at: [306, 458], text: 3 块还给池子，A 交回预填充, tone: danger}
   - {at: [612, 458], text: 预填充重算这 9 位，再交解码, tone: token}
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L290-L375
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L293-L374
     symbols: [_create_preempt_state, get_num_free_blocks]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L250-L295
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L252-L291
     symbols: [handle_preemptions, start_load_kv]

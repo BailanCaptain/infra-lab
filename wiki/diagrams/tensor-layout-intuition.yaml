@@ -1,6 +1,7 @@
 layout: figure
 id: tensor-layout-intuition
-caption: 同一矩阵的分块重排（2×2 小块为教学示意）。左侧是逻辑行列，右侧每行是连续存下的一个小块；块间先向下再向右，块内逐行。5 的逻辑坐标不变，存储位置从第 5 项变成第 3 项。
+caption: >-
+  用 2×2 小块演示 4×4 矩阵的重排。左侧按逻辑行列读，右侧每行是一个连续块。元素 5 始终在第 2 行第 1 列，存储次序从第 5 项变成第 3 项。
 size: [900, 360]
 grids:
   - at: [85, 68]
@@ -50,11 +51,11 @@ grids:
       - {at: [3, 2], text: "15"}
       - {at: [3, 3], text: "16"}
 texts:
-  - {at: [85, 40], text: 逻辑矩阵：通用行存 ND, strong: true}
-  - {at: [575, 40], text: 分形排布 NZ：每行存一个块, strong: true}
-  - {at: [352, 90], text: 块间：大 N, strong: true}
+  - {at: [85, 40], text: ND · 逐行连续存放, strong: true}
+  - {at: [575, 40], text: NZ · 每行画出一个块, strong: true}
+  - {at: [352, 90], text: 块间按大 N 遍历, strong: true}
   - {at: [352, 122], text: 左上 → 左下 →}
   - {at: [352, 154], text: 右上 → 右下}
-  - {at: [352, 206], text: 块内：小 z, strong: true}
+  - {at: [352, 206], text: 块内按小 z 遍历, strong: true}
   - {at: [352, 238], text: 每块内部逐行存}
-  - {at: [450, 313], text: "数值 5 的存储位置：第 5 项 → 第 3 项", anchor: middle}
+  - {at: [450, 313], text: "元素 5 的存储位置从第 5 项变为第 3 项", anchor: middle}

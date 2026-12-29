@@ -1,20 +1,24 @@
 mode: native-svg
 id: kv-cache-quantization-fig-c8-mxfp8-turboquant
 caption: >-
-  v0.30.0 昇腾四条 KV cache 量化路径的页对齐与压缩几何（INT8 C8 32 倍数页、MXFP8 C8 强制 512 核块页、FA 量化仅压 MLA 潜向量保 RoPE、TurboQuant 4-bit 打包双路），以及下方 PD 分离两端格式不一致时的连接器拦截与按层跳过机制。
+  图中选取 INT8 C8、MXFP8 C8、FA 量化和 TurboQuant 四例。MXFP8 传输须带上两份尺度。另有 950 稀疏 MLA 的 HiF8 路径，需逐张量配方并关闭 PCP/DCP。
 size: [900, 540]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_c8_mxfp.py#L380-L410'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_c8_mxfp.py#L384-L414'
     symbols:
       - AscendC8MXFPAttentionBackend
       - get_supported_kernel_block_sizes
       - AscendC8MXFPMetadataBuilder
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L24-L60'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L108'
     symbols:
       - _validate_turboquant_sfa
       - _validate_turboquant_dsa
       - TURBOQUANT_CACHE_DTYPE
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L701-L718'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L978-L1020'
     symbols:
       - kv_cache_dtype_skip_layers
       - gqa_layer_ids
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_c8_mxfp.py#L872-L889
+    symbols: [uses_ascend_store_memcache, MooncakeConnectorV1]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/hif8_c8.py#L17-L70
+    symbols: [QK_HIF8_PER_TENSOR]

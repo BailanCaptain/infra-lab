@@ -30,22 +30,21 @@ chapters:
 order: 40
 sources:
   - 'https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/910/commlib/hcclug/docs/en/user_guide/hccl_env/HCCL_BUFFSIZE.md'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L130-L145'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L73-L77'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1241-L1289'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_distributed.py#L31-L170'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L128-L142'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L78-L81'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1316-L1363'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_distributed.py#L32-L174'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/_hccl_pg_registry.py#L60-L135'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L87-L115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L461-L470'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L625'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L121-L146'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L610-L618'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L822'
   - 'vllm@62d4bc3c:vllm/utils/mem_utils.py#L300-L335'
   - 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L85'
   - 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L285-L295'
   - 'raw:sha256-97e6c7fb6e76903d70deec459437f24b4f1a2befdd32030314f387b98bfcba1e.md#L1-L719'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/release_notes.md#L608-L615'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1077'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: collective-communication
@@ -58,7 +57,7 @@ relations:
     kind: builds-on
     note: 理解权重以外的设备内存开销
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -75,7 +74,7 @@ rawSources:
 
 假设 8 张卡一起做一次求和，又分成两组各做一次求和。程序里出现了三个**通信组**，每个组都有自己的成员列表和组内编号。[集合通信](collective-communication.md)在指定组内进行。那要为这三组预留三份同样大的中转缓冲区吗？
 
-估算它的显存成本时，不能拿应用层的逻辑组数直接乘上 `200 M`。真实占用取决于两件事：**每个组拿到什么逐组配置值**，以及**底层通信域有没有被注册表复用**。下面这张全景图按「建组拦截五分支分派 → 四元组注册表去重 → 底层通信域常驻 HBM」串起全链路，并对照它带来的双向显存拉扯。
+估算它的显存成本时，不能拿应用层的逻辑组数直接乘上 `200 M`。真实占用取决于两件事：**每个组拿到什么逐组配置值**，以及**底层通信域有没有被注册表复用**。下面这张全景图按「建组拦截四分支分派 → 四元组注册表去重 → 底层通信域常驻 HBM」串起全链路，并对照它带来的双向显存拉扯。
 
 ```wiki-diagram
 file: hccl-buffer
@@ -98,7 +97,7 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 
 ### Ascend 910B3 真机实测 `non_torch` 跳变观测
 
-在 `Ascend 910B3`（`CANN 9.1.0`、`v0.30.0`、`HCCL_BUFFSIZE` 保持默认未覆盖）真机实测中，从单卡无跨卡通信切到多卡并行后，启动日志里的 `non_torch` 显存出现清晰跳变（完整环境与拓扑说明见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
+在 `Ascend 910B3`（`CANN 9.1.0`、历史测量、`HCCL_BUFFSIZE` 保持默认未覆盖）真机实测中，从单卡无跨卡通信切到多卡并行后，启动日志里的 `non_torch` 显存出现清晰跳变（完整环境与拓扑说明见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）：
 
 | 模型与实测并行拓扑 | 启动态 `non_torch` 实测 | 对照含义与计量边界 |
 | --- | ---: | --- |
@@ -116,13 +115,12 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 
 `vllm-ascend` 通过补丁（`GroupCoordinatorPatch`）整体接管了上游的设备通信组创建入口：每建一个逻辑组，先按组名查出逐组缓冲大小、构造传给底层 HCCL 的 `Options`（通信选项），再过一道进程级复用注册表（`_HCCL_PG_REGISTRY`）。
 
-在 `v0.30.0` 主基线中，分派函数共走五条分支（`1 M = 1024² B`）：
+在 `v0.34.0` 主基线中，分派函数共走四条分支（`1 M = 1024² B`）：
 
 - **组名含 `mc2`**：返回 `None`——仍构造带组名的 `Options`，但刻意**不写逐组 `hccl_buffer_size` 字段**，把控制权让给环境变量 `HCCL_BUFFSIZE`；
 - **`sleep_lifecycle_anchor`**（睡眠模式生命周期锚点组）：配 **`1 M`**（仅定义组名对应值，未启用睡眠模式时不会创建）；
 - **`dp`**（数据并行元数据组）：按公式 $\max(\lceil (\text{dp\_size} + 1) \times 4 / 1024^2 \rceil,\; 50)$ 取下限 **`50 M`**；
-- **`dynamic_eplb`**（动态专家负载均衡组）：配 **`100 M`**（注意 `v0.34.0` 与 `main` 已移除该专用组与常量，分派收口为四分支，详见上方版本切片）；
-- **其余所有未特判组**（含 `world`、`tp`、`ep`、`pp / dcp / pcp`［流水线并行、解码/预填充上下文并行］，以及走 `hccl` 后端的 `edp`［Engram `DP × PCP` 扩展组］与 `v0.32.0rc+` 新增的 `etp`［专家张量并行组］）：一律落入默认 **`200 M`**。
+- **其余所有未特判组**（含 `world`、`tp`、`ep`、`pp / dcp / pcp`［流水线并行、解码/预填充上下文并行］，以及走 `hccl` 后端的 `edp`［Engram `DP × PCP` 扩展组］与 `etp`［专家张量并行组］）：一律落入默认 **`200 M`**。
 
 建组注册表随后用四元组拼出复用键；键完全相同时只把引用计数加 1，直接返回既有句柄，不新建底层通信域：
 
@@ -134,7 +132,7 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 file: hccl-buffer-fig-domain-ledger
 ```
 
-上图展示了 `v0.30.0` / `v0.32.0rc` 五条分派规则的比例对照（含 `dynamic_eplb = 100 M`），以及 `v0.34.0` 与 `main` 移除 `dynamic_eplb` 专用组与常量后回落默认 `200 M`、收口为四分支的演进；最新逐版变化以文末「对照源码 · [版本差异](#版本差异)」为准。
+原先为动态专家均衡单设的 `100 MiB` 缓冲已移除。估算时先按四个分支查每个组的配置，再核对哪些组实际复用了同一底层通信域。
 
 ### DP 组为什么只留 50 M？
 
@@ -147,11 +145,11 @@ $$B_{\text{dp}} = \max\!\left(\left\lceil \frac{(\text{dp\_size} + 1) \times 4}{
 | 按公式换算 | $\lceil (2 + 1) \times 4\text{ B} \div 1{,}048{,}576\text{ B} \rceil$ | **1 M** |
 | 与源码下限取大 | $\max(1\text{ M},\; 50\text{ M})$ | **50 M** |
 
-`50 M` 只是公式下限，绝不代表每步真的在传 50 M 元数据。DP 组间常规状态同步只传几个 `int32` 标记，且 dp_allreduce_on_npu 选项在 `v0.30.0` 之前就已移除，常规元数据同步直接走宿主机 CPU 的 **Gloo**（CPU 通信后端）通道；NPU 侧 DP HCCL 组仍按上述公式保底 `50 M`。
+`50 M` 只是公式下限，绝不代表每步真的在传 50 M 元数据。DP 组间常规状态同步只传几个 `int32` 标记，常规元数据同步直接走宿主机 CPU 的 **Gloo**（CPU 通信后端）通道；NPU 侧 DP HCCL 组仍按上述公式保底 `50 M`。
 
 ### 标准单机对照：`Qwen3-8B` 与 `Qwen3-30B-A3B` 建哪些组
 
-把五条分派规则落到 `v0.30.0` 两款标准模型的常见单机部署上（以下为按源码分派规则推导的机制对照），可以清楚区分哪些组真正跨卡、哪些只是单卡占位：
+把四条分派规则落到 `v0.34.0` 两款标准模型的常见单机部署上（以下为按源码分派规则推导的机制对照），可以清楚区分哪些组真正跨卡、哪些只是单卡占位：
 
 | 标准单机部署拓扑（按机制推导） | 真正跨卡的逻辑组与配置值 | 单成员组（仅含本卡）与说明 |
 | --- | --- | --- |
@@ -164,7 +162,7 @@ $$B_{\text{dp}} = \max\!\left(\left\lceil \frac{(\text{dp\_size} + 1) \times 4}{
 
 `mc2` 分支刻意不写逐组 `hccl_buffer_size` 字段，是因为融合 **MC2** 算子在底层直接读取环境变量 `HCCL_BUFFSIZE` 划分片间通信窗口（可切至[片间互联数据流 3D 视角](#/hardware?level=4&flow=interconnect)观察跨卡搬运通路）；如果外层再给该组硬塞不同的逐组值，会导致通信域缓冲与算子内部切窗错位。
 
-以开启 `enable_fused_mc2=1` 时的 `DispatchFFNCombine` 算子为例（该算子接受 `FP16/BF16` 激活输入并搭配 `INT8` 量化权重——在 dispatch 阶段对激活做动态量化——同时要求配套量化 scale/bias；在 `v0.30.0` 主基线上该路由分支适用于 Atlas A3 的 `EP ≤ 32` 场景，Atlas A2 的 `enable_fused_mc2=1` 融合路由自 `v0.34.0+` 起开放）：它在算 tiling 时调用 `GetMaxWindowSize()` 读取 `HCCL_BUFFSIZE`（未设默认 `200 M`），按 token 数 $m$、隐藏维 $k$、每 token 选专家数 `topK` 算出三份 `int8` 数据再加 `10 MiB` 固定余量与窗口比对（注意：报错日志文案写 `+ 3MB`，源码实际按 `+ 10 MiB` 判定）：
+以开启 `enable_fused_mc2=1` 时的 `DispatchFFNCombine` 算子为例（该算子接受 `FP16/BF16` 激活输入并搭配 `INT8` 量化权重——在 dispatch 阶段对激活做动态量化——同时要求配套量化 scale/bias；Atlas A2 和 A3 均支持 `EP ≤ 32` 的这条融合路径）：它在算 tiling 时调用 `GetMaxWindowSize()` 读取 `HCCL_BUFFSIZE`（未设默认 `200 M`），按 token 数 $m$、隐藏维 $k$、每 token 选专家数 `topK` 算出三份 `int8` 数据再加 `10 MiB` 固定余量与窗口比对（注意：报错日志文案写 `+ 3MB`，源码实际按 `+ 10 MiB` 判定）：
 
 $$(m \times k \times \text{topK} \times 1\text{ B}) \times 3 + 10\text{ MiB} \le \text{HCCL\_BUFFSIZE}$$
 
@@ -188,7 +186,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 配方二：Atlas A3 上 W8A8 动态量化 MoE 开启融合 MC2 并上调 `HCCL_BUFFSIZE`
 
-`DispatchFFNCombine` 融合算子接受 `FP16/BF16` 激活输入并搭配 W8A8 动态量化 `INT8` 权重及配套 scale/bias（纯 BF16 权重不走该路径或触发量化 scale/bias 断言失败）。**硬件与版本边界**：在 `v0.30.0` 主基线上，路由层仅在 **Atlas A3（`EP ≤ 32`）** 上将 `enable_fused_mc2=1` 导流至 `DispatchFFNCombine`（在 `v0.30.0` Atlas A2 上，4 卡 `EP=4 < 16` 会回落 `ALLGATHER`，无法进入 `DispatchFFNCombine`；Atlas A2 的 `enable_fused_mc2=1, EP ≤ 32` 支持自 `v0.34.0+` 起落地）。开启 `enable_fused_mc2=1` 且批量较大触发 `HCCL_BUFFSIZE is too SMALL` 时，按上述窗口公式先算出单域需求，再在启动命令前导出 `HCCL_BUFFSIZE`（下例以 Atlas A3 8 卡 `EP=8 ≤ 32` 设 `512` 为例，对应 MC2 单域双向 `1 GiB` 预算，上线前须实测核对剩余 KV 池）：
+`DispatchFFNCombine` 融合算子接受 `FP16/BF16` 激活输入并搭配 W8A8 动态量化 `INT8` 权重及配套 scale/bias（纯 BF16 权重不走该路径或触发量化 scale/bias 断言失败）。**硬件与版本边界**：Atlas A2 和 A3 在多卡 EP 且未开 LoRA 时优先检查融合路径，档位 `1` 要求 `EP ≤ 32`。开启 `enable_fused_mc2=1` 且批量较大触发 `HCCL_BUFFSIZE is too SMALL` 时，按上述窗口公式先算出单域需求，再在启动命令前导出 `HCCL_BUFFSIZE`（下例以 Atlas A3 8 卡 `EP=8 ≤ 32` 设 `512` 为例，对应 MC2 单域双向 `1 GiB` 预算，上线前须实测核对剩余 KV 池）：
 
 ```bash
 HCCL_BUFFSIZE=512 vllm serve /models/Qwen3-30B-A3B-w8a8 \
@@ -208,23 +206,22 @@ HCCL_BUFFSIZE=512 vllm serve /models/Qwen3-30B-A3B-w8a8 \
 
 ## 建组失败和缓冲不足怎样区分
 
-| 现象或配置 | 触发条件（`v0.30.0` 主基线） | 处理方式 |
+| 现象或配置 | 触发条件（`v0.34.0` 主基线） | 处理方式 |
 | --- | --- | --- |
 | **融合 MC2 报 `HCCL_BUFFSIZE is too SMALL`** | `enable_fused_mc2=1` 下 `DispatchFFNCombine` 满足 $(m \times k \times \text{topK}) \times 3 + 10\text{ MiB} > \text{HCCL\_BUFFSIZE}$ | tiling 直接失败退出（注意日志写 `+ 3MB`、实际按 `+ 10 MiB` 判定）；调大 `HCCL_BUFFSIZE` 并重估剩余 KV |
 | **盲目把 `HCCL_BUFFSIZE` 调极大** | CANN 按收发各一份为采用环境值的通信域分配双向预算（如 `1024` 对应单域 `2 GiB` 预算） | 大幅推高 `non_torch` 增量、挤压 KV 池甚至在录图或运行期 OOM；仅按窗口公式需求适度上调 |
 | **启动时报空闲显存不足却怪 HCCL 建组** | `Free memory on device ... is less than desired GPU memory utilization` 检查发生在分布式建组**之前** | 说明启动前卡上已有残留进程或系统占用；先清理残留进程，再查 profiling 的 `non_torch` 增量 |
 | **误用 `HCCL_BUFFSIZE_EP` 覆盖 EP 缓冲** | 全仓代码不读取 `HCCL_BUFFSIZE_EP`；常规 `ep` 组已被逐组 `Options` 固定 `200 M` | 环境变量静默失效；调整 MC2 窗口统一使用 `HCCL_BUFFSIZE` |
 | **`HCCL_BUFFSIZE` 越界或非正整数** | `DispatchFFNCombine` 解析超 `uint16` 时打 warning 回落默认 `200 M`；CANN 要求 `>= 1` 正整数 | 统一导出纯正整数字符串（如 `200` / `512` / `1024`），且在所有 Worker 启动前生效 |
-| **误以为还能配 dp_allreduce_on_npu** | 该选项已在 `v0.30.0` 之前移除，DP 常规同步走宿主机 CPU `gloo` | 不要在 `--additional-config` 中保留废弃字段；NPU DP 组仍按公式保底 `50 M` |
-| **升级 `v0.34.0` / `main` 后 EPLB 组变化** | `v0.30.0` / `v0.32.0rc` 含 `dynamic_eplb = 100 M`；当前 `v0.34.0` 与 `main` 已移除 `dynamic_eplb` 专用组与常量，收口为四分支 | 监控脚本或非 torch 基线估算升级后须同步刷新口径（见文末「对照源码 · [版本差异](#版本差异)」） |
+| **误以为还能配 dp_allreduce_on_npu** | 该选项已移除，DP 常规同步走宿主机 CPU `gloo` | 不要在 `--additional-config` 中保留废弃字段；NPU DP 组仍按公式保底 `50 M` |
+| **多算 EPLB 开销** | 组复用仍区分 `eplb` 域，但没有单独的 100 MiB 分支 | 以实际创建且未复用的通信域计费 |
 
 ## 对照源码
 
 ### 源码位置
 
-- **版本演进汇总**：`v0.30.0` 至 `main` 四版分派分支、`_ETP` 新增与 `dynamic_eplb` 移除对照见上方版本切片。
-- **CANN 规范、官方文档与变更记录**：`HCCL_BUFFSIZE` 合法范围、默认 `200`、收发双份与逐域优先级见 CANN 文档[S1]；`vllm-ascend` 调优说明见[S2]；离线核验底稿见[S13]；dp_allreduce_on_npu 在 `v0.30.0` 前移除记录见发行说明[S14]。
-- **逐组常量与五分支分派（`v0.30.0`）**：`_DEFAULT_BUFFER_SIZE = 200`、`_MIN_DP_BUFFER_SIZE = 50`、`SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE = 1`、`_DYNAMIC_EPLB_BUFFER_SIZE = 100` 及 `create_hccl_pg_options`、`get_hccl_config_for_pg_options`、`calculate_dp_buffer_size` 在 `utils.py`[C3][C4]。
+- **CANN 规范、官方文档与变更记录**：`HCCL_BUFFSIZE` 合法范围、默认 `200`、收发双份与逐域优先级见 CANN 文档[S1]；`vllm-ascend` 调优说明见[S2]；离线核验底稿见[S13]；dp_allreduce_on_npu 移除记录见发行说明[S14]。
+- **逐组常量与四分支分派（`v0.34.0`）**：`_DEFAULT_BUFFER_SIZE = 200`、`_MIN_DP_BUFFER_SIZE = 50`、`SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE = 1` 及 `create_hccl_pg_options`、`get_hccl_config_for_pg_options`、`calculate_dp_buffer_size` 在 `utils.py`[C3][C4]。
 - **建组补丁、复用注册表与扩展组**：`_HCCL_PG_REGISTRY`、`_resolve_reuse_domain` 与 `GroupCoordinatorPatch._init_device_groups` 在 `patch_distributed.py`[C5]；四元组键 `make_hccl_pg_key` 与 `HcclPgRegistry` 在 `_hccl_pg_registry.py`[C6]；`edp` 与 `kvpp` 扩展组初始化在 `parallel_state.py`[C7]。
 - **显存摸底顺序与 MC2 窗口校验**：启动前 `init_snapshot` 空闲检查在 `worker.py`[C8]；`determine_available_memory` 与上游 `memory_profiling`（`non_torch_increase` 自 `before_create` 起算）在 `worker.py` 与 `mem_utils.py`[C9][C10]；`DispatchFFNCombine` 的 `GetMaxWindowSize` 解析与 `+ 10 MiB` tiling 判据（报错文案打印 `+ 3MB`）在 `dispatch_ffn_combine_tiling.cpp`[C11][C12][!]。
 - **真机实测与待核边界**：`Ascend 910B3` 多拓扑 `non_torch` 跳变观测采自真机启动日志快照[M15]；`dp_size = 2` 代入公式得 `max(1, 50) = 50 M` 及两款 `Qwen3` 拓扑组列表为按源码规则推出的教学算例[A][D]；不同 `HCCL_BUFFSIZE` 档位（如 `100 / 200 / 512 / 1024 MiB`）扫参对比、单成员组真实设备占用及跨不同 `group_name` 复用的实机底层行为，暂无本站 `Ascend 910B3` 真机日志核实[I]。

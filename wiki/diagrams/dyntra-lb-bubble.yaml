@@ -1,5 +1,10 @@
 mode: native-svg
 id: dyntra-lb-bubble
 caption: >-
-  一个 MoE 层分阶段执行中的两处跨组同步等待（示意刻度，每格代表一段示意时间）：dispatch 前各 DP 组独立读取本组 KV 算注意力，DP0（估计 131 块）比 DP1（估计 4 块）更晚到齐，产生第一处等待并由 DyntraLB 按 KV 块数换人/暂停压平；combine 前热门专家集中在 DP1，DP0 提前算完等待交回结果，产生第二处等待并由 EPLB 按专家 token 热度重排压平。实际耗时不由 KV 块数直接换算，通信与计算也可能重叠。
+  示意 DP0 有 131 块，DP1 有 4 块。注意力先算完的一组要等另一组分发，专家先算完的一组还要等结果合并。DyntraLB 调整前一种等待，EPLB 调整后一种。方格表示时间，块数只能估计负载。
 size: [900, 384]
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L45-L58
+    symbols: [get_dyntra_lb_request_block_num]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L123-L152
+    symbols: [calc_bubble]

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" width="900" height="650" role="img" aria-label="从昇腾模组到整机和机柜的设备映射图" font-family="var(--font-sans)">
-  <title>从昇腾模组到整机和机柜的设备映射图</title>
+  <title>从模组和服务器推算可见设备数</title>
   <desc>左侧比较 A2 和 A3 的封装示意，中央是打开的 Atlas 800T A2，右侧是机柜后部。 DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD, card_id, chip_id, NPUPlatform, ASCEND_RT_VISIBLE_DEVICES</desc>
 
   <image href="./wiki-illustrations/ascend-four-hardware-cutaway.webp" x="111" y="135" width="678" height="369" preserveAspectRatio="xMidYMid meet"/>

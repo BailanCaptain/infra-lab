@@ -1,6 +1,6 @@
 layout: figure
 id: kvpp-flow
-caption: v0.30.0 主基线上 KVPP 的代码走向。上两排在启动时走一次：开关打开、组大小大于 1 才做检查；随后建组、分常驻层、按常驻与草稿层及 2 个暂存区算有效缓存块数，再换回逻辑字节报给引擎，分配时另有 2 MiB 对齐余量。下排按 MLA 路径示意：本批没有历史、试跑或测显存时不广播；否则开头先发第 0 层，在首次访问缓存前等本层到位，随即发下一层。SFA 融合路径在融合预处理前等待。
+caption: v0.34.0 的 MRV2 如何分配和预取 KV 缓存。上两排在启动时走一次：开关打开、组大小大于 1 才做检查；随后建组、分常驻层、按常驻与草稿层及 2 个暂存区算有效缓存块数，再换回逻辑字节报给引擎，分配时另有 2 MiB 对齐余量。下排按 MLA 路径示意：本批没有历史、试跑或测显存时不广播；否则开头先发第 0 层，在首次访问缓存前等本层到位，随即发下一层。SFA 融合路径在融合预处理前等待。
 size: [900, 495]
 dividers:
   - { from: [24, 262], to: [876, 262], sides: [启动时走一次, 每步前向都走] }
@@ -16,7 +16,7 @@ items:
   - { at: [534, 180], size: [170, 60], text: 报给引擎, sub: 块数 × 逻辑每块字节, tone: control, style: plain }
   - { at: [364, 180], size: [150, 60], text: 分配缓存, sub: 别人的层指向暂存区, tone: kv, style: plain }
   - { at: [194, 180], size: [150, 60], text: 挂等待点, sub: 每个注意力层, tone: control, style: plain }
-  - { at: [24, 290], size: [170, 60], text: 本批有历史吗, sub: 已算 token 数 > 0, tone: control, style: plain }
+  - { at: [24, 290], size: [170, 60], text: 全组有历史吗, sub: 已算 token 数 > 0, tone: control, style: plain }
   - { at: [24, 392], size: [190, 50], text: 整步不广播, sub: 新预填充、试跑、测显存, tone: ink, style: faded }
   - { at: [244, 290], size: [140, 60], text: 发第 0 层, sub: 单独的传输流, tone: comm, style: plain }
   - { at: [424, 290], size: [120, 60], text: 算投影, sub: Q 与新 KV, tone: token, style: plain }
@@ -47,27 +47,31 @@ texts:
   - { at: [118, 378], text: 没有 }
   - { at: [494, 404], text: 下一层 }
 pins:
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L75-L87
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L75-L87'
     symbols: [from_vllm_config, enable_kvpp, prefill_context_parallel_size]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L83-L110
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L88-L118'
     symbols: [validate, decode_context_parallel_size, enforce_eager, is_hybrid]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2450-L2456
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2450-L2456'
     symbols: [kvpp_config]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L139-L156
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L139-L156'
     symbols: [kvpp_group_ranks]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L139-L187
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L139-L187'
     symbols: [map_kvpp_layers_to_owners, find_draft_layers]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L46
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L46'
     symbols: [KVPP_SCRATCH_BUFFER_COUNT, get_num_blocks]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L735-L745
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L735-L745'
     symbols: [_apply_kvpp_memory_budget]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/kvpp_cache.py#L30-L57
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/kvpp_cache.py#L30-L57'
     symbols: [allocate_kvpp_cache]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L23-L64
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/kvpp.py#L40-L82'
     symbols: [layerwise_kv_cache_hook]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2530-L2536
-    symbols: [prepare_forward, num_computed_tokens_cpu]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L87-L114
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_states/default.py#L533-L547'
+    symbols: [prepare_forward, num_computed_tokens_np]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/kvpp.py#L108-L139'
     symbols: [schedule_forward, start_layer_prefetch, wait_for_layer]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L2709-L2714
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L2709-L2714'
     symbols: [wait_for_layer]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_states/default.py#L533-L551'
+    symbols: [kvpp_runtime, prepare_forward]
+  - source: 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1683-L1698'
+    symbols: [min_num_blocks]

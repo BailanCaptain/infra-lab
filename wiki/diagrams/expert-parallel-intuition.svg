@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="4 卡 EP 专家并行示意：E0 到 E7 整份分卡常驻，token 我按 top-2 派发到卡 1 的 E3 和卡 2 的 E4 计算后收回加权合并" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="用 4 张卡示意 EP（ep_size=4，E0–E7 每卡常驻 2 个完整专家，c = ⌊e ÷ 2⌋）：卡 0 上的 token「我」（hidden 向量 h）经 router 打分选出 top-2 专家——卡 1 的 E3（w=0.5）与卡 2 的 E4（w=0.5），经 token_dispatch 跨卡派发各自计算，再经 token_combine 送回卡 0 按权重相加；灰色虚线专家本轮未选中，全部专家权重始终留在原卡不动" font-family="var(--font-sans)">
 <title>EP 专家并行直觉：4 张卡常驻完整专家 E0–E7 与单 token top-2 跨卡派发收回</title>
 <desc>展示 4 张卡（ep_size=4）各常驻 2 个完整路由专家 E(2c)、E(2c+1)：卡 0 上的 token「我」由 router 选中卡 1 的 E3（权重 0.5）与卡 2 的 E4（权重 0.5），经 token_dispatch 发送隐藏向量计算，再由 token_combine 送回卡 0 加权求和。</desc>
 <defs>

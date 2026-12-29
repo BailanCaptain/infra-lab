@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="860" height="360" role="img" aria-label="同一块 UB 的使用周期示意。三个画面表示不同时刻，不是三块不同缓冲。搬运段与 Vector 分别取得、使用、释放同一缓冲标识；后一轮覆盖必须遵守这个次序，数值正确还要求地址和计算本身正确。">
-  <title>同一块 UB 的使用周期示意。三个画面表示不同时刻，不是三块不同缓冲。搬运段与 Vector 分别取得、使用、释放同一缓冲标识；后一轮覆盖必须遵守这个次序，数值正确还要求地址和计算本身正确。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="860" height="360" role="img" aria-label="三个时刻共用一块 UB。搬运和 Vector 按顺序取得、使用和释放同一个缓冲标识，下一轮才能覆盖旧数据。">
+  <title>三个时刻共用一块 UB。搬运和 Vector 按顺序取得、使用和释放同一个缓冲标识，下一轮才能覆盖旧数据。</title>
   <defs><marker id="ascend-950-buffer-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
   <rect x="20" y="80" width="240" height="205" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="68" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">1 · 搬运段取得使用权</text>
@@ -46,5 +46,5 @@
   <text x="45" y="261" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">搬运完成后释放</text>
   <text x="335" y="261" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">使用完成后释放</text>
   <text x="625" y="261" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">不能提前覆盖旧块</text>
-  <text x="20" y="330" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)">省的是同步组织的复杂度；依赖等待仍在，能否重叠另看缓冲与实现。</text>
+  <text x="20" y="330" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)">Buffer ID 简化同步。下一轮仍要等待旧数据用完。</text>
 </svg>

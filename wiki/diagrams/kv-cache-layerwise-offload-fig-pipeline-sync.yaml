@@ -1,12 +1,16 @@
 mode: native-svg
 id: kv-cache-layerwise-offload-fig-pipeline-sync
 caption: >-
-  Layerwise KV offload 三流并跑、搬慢于算反例与物理槽 S0 复用双栅栏（v0.30.0 / main）：顶栏明确 prefetch ≥ 2 仅为重叠前提（4 ms 搬入对 3 ms 计算仍每层暴露 1 ms 等待）并限定末层空 PUT 队列会直接置位事件；底栏以 S0（L1→L3 共用）物理槽位条直接连线 AscendStore 存出与 RD2H/P2P 远端读取两道完成事件栅栏。
+  示意每层搬入 4 ms、计算 3 ms，即使预取也会在后续层各等 1 ms。L3 要复用 L1 的 S0 槽，必须等外部池存出和远端读取都完成。
 size: [900, 594]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L158-L192
-    symbols: [_parse_int_config, build_layerwise_cache_layout]
-  - source: vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295
-    symbols: [_parse_int_config, LayerwiseCacheConfig]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L309-L360
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L206-L288
+    symbols: [LayerwiseCacheConfig, _parse_int_config]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L91-L145
+    symbols: [LayerwiseCachePlanner]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L409-L473
     symbols: [handle_preemptions, start_load_kv, wait_for_layer_load]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1818-L1899
+    symbols: [raise_if_failed, save_kv_layer]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L230-L270
+    symbols: [wait_for_layer_reuse]

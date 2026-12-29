@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-scatter
-caption: Scatter：根卡 0 把数据切成 4 块，第 k 块发给卡 k。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是根卡自己留下的第 0 块，不用发。
+caption: Scatter：根卡 0 把输入切成 4 块，自己留一块，其余各卡分得一块。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是根卡自己留下的第 0 块，不用发。
 size: [880, 482]
 frames:
   - { label: 发之前：只有根卡 0 有数据，其余卡只有空的接收位置, at: [8, 30], size: [864, 90] }
-  - { label: 根卡 0 把第 k 块发给卡 k, at: [8, 158], size: [864, 188] }
+  - { label: 根卡 0 按目标卡号分发各块, at: [8, 158], size: [864, 188] }
   - { label: 发之后：卡 k 只拿到第 k 块, at: [8, 384], size: [864, 90] }
 grids:
   # 发之前：只有根卡 0 有数
@@ -49,3 +49,6 @@ links:
   - { from: [821, 218], to: [821, 276], tone: comm }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1389-L1413'
+    symbols: [send, recv]

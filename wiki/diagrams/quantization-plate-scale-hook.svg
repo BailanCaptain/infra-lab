@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 452" width="900" height="452" role="img" aria-label="W8A8 量化数轴映射与高精边界图：对比连续 BF16 2B 浮点轴、共用缩放尺 s=0.1、离散 INT8 1B 整数格、+127 超界硬截断与矩阵乘 INT32 累加高精度边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>W8A8 量化数轴映射与高精边界</title>
+  <title>W8A8 如何舍入、截断和还原</title>
   <desc>上方展示连续 BF16 数值（-0.18、0.26、1.04 与超界值 13.0）经共用缩放系数 s = 0.1 除以 s 并四舍五入映射到 -128..127 的 INT8 整数格（13.0 算得 130 被硬截断至 +127）；下方展示 W8A8 动态量化矩阵乘仅在输入激活与权重两侧压至 8 位，累加器（INT32）、缩放系数与输出残差仍保高精度。关联源码符号：weight, weight_scale, weight_offset, npu_dynamic_quant, pertoken_scale, npu_quant_matmul, output_dtype</desc>
   <defs>
     <marker id="qp-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">

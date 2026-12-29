@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" width="880" height="560" role="img" aria-label="数据路径示意，复用 AI Core 页的小矩阵。绿色表示输入或计算结果，黄色表示权重。矩阵结果从 L0C 交给 UB，不经过一次中间 GM 写回再读入；输入搬入、数据就绪等待和最终输出仍存在。图省略另一侧 Vector 与其他可选路径，不表示真实最小指令尺寸。">
-  <title>数据路径示意，复用 AI Core 页的小矩阵。绿色表示输入或计算结果，黄色表示权重。矩阵结果从 L0C 交给 UB，不经过一次中间 GM 写回再读入；输入搬入、数据就绪等待和最终输出仍存在。图省略另一侧 Vector 与其他可选路径，不表示真实最小指令尺寸。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" width="880" height="560" role="img" aria-label="沿用 AI Core 的小矩阵。绿格是输入或结果，黄格是权重。L0C 直达 UB 省去了一次中间写回和读入，输入搬运、就绪等待和最终输出仍然存在。">
+  <title>沿用 AI Core 的小矩阵。绿格是输入或结果，黄格是权重。L0C 直达 UB 省去了一次中间写回和读入，输入搬运、就绪等待和最终输出仍然存在。</title>
   <defs><marker id="ascend-950-cv-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
   <rect x="20" y="70" width="200" height="170" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">全局主存 GM：输入与权重</text>
@@ -76,7 +76,7 @@
   <text x="737.5" y="398" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">负数变为零</text>
   <text x="20" y="26" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">逐层前向：同一块数据怎样从矩阵侧交给向量侧</text>
   <text x="533" y="264" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">CV 片上交接：省去中间 GM 写回与读入</text>
-  <text x="20" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">[5,−5] 没有因换通路而改变</text>
+  <text x="20" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">两条路径都得到 [5,−5]</text>
   <text x="20" y="326" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">Vector 仍要等待结果就绪</text>
   <text x="20" y="352" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">最终结果仍需按用途保存</text>
   <text x="300" y="466" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">保存最终输出</text>

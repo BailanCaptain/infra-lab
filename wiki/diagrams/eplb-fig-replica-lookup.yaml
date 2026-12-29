@@ -1,10 +1,9 @@
 mode: native-svg
 id: eplb-fig-replica-lookup
-caption: >-
-  专家并行负载均衡（EPLB）物理槽位与两张翻译表（expert_map / log2phy）走读（2 卡 × 3 物理槽，4 专家 + 2 副本，对应纯专家并行即张量并行度为 1 的就近选本地副本分支）：卡 1 上词元 A 选中 E2，查卡 1 映射表得物理 2（2 // 3 = 0, 2 % 3 = 2）跨卡派发往卡 0 第 2 格；词元 B 选中热门 E0，查卡 1 映射表得物理 3（3 // 3 = 1, 3 % 3 = 0）直接命中卡 1 本卡第 0 格副本，零跨卡通信。
+caption: "两卡各有三个槽位。按物理号升序列副本，卡 1 第 0 行的 E0 命中物理 3，而 E2 只有物理 2，必须跨卡派发。"
 size: [900, 520]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/eplb/core/eplb_utils.py#L51-L115'
-    symbols: [generate_global_placement, init_eplb_config]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/eplb/core/eplb_utils.py#L136-L162'
-    symbols: [generate_log2phy_map]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/tensor_ops.py#L8-L58'
+    symbols: [build_expert_replica_routing_table, replica_indices]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/eplb.py#L34-L55'
+    symbols: [routing_row, routing_index]

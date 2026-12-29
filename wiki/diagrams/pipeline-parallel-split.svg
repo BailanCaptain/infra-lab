@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="8 层模型在 4 张卡上的 TP 层内纵向切 4 片（16 次集合归约）与 PP 层间横向切 4 段（3 次点对点交接）对比" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="同一个 8 层稠密模型放到 4 张卡上的两种下刀方式对比（假设所画隐藏层矩阵均可均分；真实模型另有入口/出口、复制矩阵或专家分片）：左栏 TP=4 在每一层内部纵向切 4 片，4 张卡同时算，每层经 Attention 与 MLP 各归约 1 次、8 层共 16 次多卡集合归约；右栏 PP=4 在层间横向切 4 段，每卡持完整的 2 层及对应层 KV Cache（首末段另含 embed_tokens 与 norm/lm_head），全程仅 3 次相邻段点对点交接中间状态，但单批同一时刻仅 1 张卡计算" font-family="var(--font-sans)">
 <title>TP 层内切分 vs PP 层间分段：8 层模型在 4 张卡上的权重、KV 与通信账本</title>
 <desc>对比 8 层稠密模型放到 4 张卡上的两种并行切法：左栏 TP=4 每层切 4 片，4 卡同算，8 层共 16 次 All-Reduce；右栏 PP=4 按层切 4 段（每段完整 2 层，首段含 embed_tokens，末段含 norm/lm_head），仅在 3 个段间分界点对点交接中间状态。</desc>
 <defs>

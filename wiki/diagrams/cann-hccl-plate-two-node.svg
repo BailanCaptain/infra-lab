@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 632" width="900" height="632" role="img" aria-label="双机 16 卡昇腾节点与互联立体拆解剖面图：展示 NODE 0 与 NODE 1 各 8 张 NPU、机内黄铜 HCCS 高速总线、梅紫 RoCE 网卡端口与中央以太交换机 SWITCH，对照机内 TP8、跨机 EP16 MC2/AllGather 张量域与主机 CPU gloo 控制同步分工" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 632" width="900" height="632" role="img" aria-label="双机 16 卡昇腾节点与物理互联立体拆解：NODE 0 与 NODE 1 内各有 8 张 NPU 经板内黄铜 HCCS 高速总线互联，承载机内高频 TP8 归约；两机通过梅紫 RoCE 设备网口与中央 SWITCH 交换机连通，承载跨机 EP16 MC2 派发/收回及 AllGather 路径下的 DP HCCL 张量通信（每步 DP 宽度与图模式对齐默认走主机 CPU gloo 控制通道）" font-family="var(--font-sans)">
   <title>双机 16 卡昇腾节点与物理互联立体拆解：NODE 0 与 NODE 1 内各有 8 张 NPU 经板内黄铜 HCCS 高速总线互联，承载机内高频 TP8 归约；两机通过梅紫 RoCE 设备网口与中央 SWITCH 交换机连通，承载跨机 EP16 MC2 派发/收回及 AllGather 路径下的 DP HCCL 张量通信（每步 DP 宽度与图模式对齐默认走主机 CPU gloo 控制通道）。</title>
   <desc>关联源码符号：_init_worker_distributed_environment, init_distributed_environment, ensure_model_parallel_initialized, init_ascend_model_parallel, init_model_parallel_group</desc>
 

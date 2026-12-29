@@ -1,6 +1,6 @@
 layout: figure
 id: tensor-parallel-pair-calc
-caption: 一对矩阵 φ(x·W₁)·W₂ 在两张卡上怎么算（数为示意，φ 取 ReLU：负数变 0）。W₁ 按列切，每卡算出 2 个真值；激活逐个数计算，本卡就能做；W₂ 按行切，每卡拿的正好是自己那 2 个数对应的行，算出形状完整的部分和（浅色）；最后一次 All-Reduce 相加，两张卡都得到单卡结果 [10, 4]。
+caption: 两张卡先列切、再行切，计算 φ(x·W₁)·W₂（数为示意，φ 取 ReLU：负数变 0）。W₁ 按列切，每卡算出 2 个真值；激活逐个数计算，本卡就能做；W₂ 按行切，每卡拿的正好是自己那 2 个数对应的行，算出形状完整的部分和（浅色）；最后一次 All-Reduce 相加，两张卡都得到单卡结果 [10, 4]。
 size: [880, 330]
 grids:
   # ---- 卡 0
@@ -158,10 +158,15 @@ links:
   - { from: [750, 155], to: [778, 155], tone: comm }
 texts:
   - { at: [182, 50], text: W₁ 的列片, size: 12.5, note: true, anchor: middle }
-  - { at: [282, 50], text: 列切结果, size: 12.5, note: true, anchor: middle }
+  - { at: [282, 50], text: 本地列片结果, size: 12.5, note: true, anchor: middle }
   - { at: [390, 50], text: ReLU 激活后, size: 12.5, note: true, anchor: middle }
   - { at: [480, 50], text: W₂ 的行片, size: 12.5, note: true, anchor: middle }
   - { at: [580, 50], text: 部分和, size: 12.5, note: true, anchor: middle }
 brackets:
   - { from: 60, to: 612, y: 282, label: 这三步只用本卡的数，不通信 }
   - { from: 650, to: 846, y: 282, label: 整对矩阵只通信这一次 }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L439-L480'
+    symbols: [ColumnParallelLinear]
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1745'
+    symbols: [RowParallelLinear]

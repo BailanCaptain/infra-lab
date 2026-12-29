@@ -1,11 +1,12 @@
 layout: figure
 id: kv-cache-cpu-offload
-caption: KV cache CPU offload 在主机内存里多存一份：显存里 A 的页被让给 C 以后，主机那份还在；B 用到同一段开头时，先在显存分好空页，再把主机那份搬回来，不用重算
+caption: >-
+  A 的显存页让给 C 后，主机仍有一份副本。B 命中相同前缀时先借空页，再把副本搬回，省去重算。
 size: [900, 360]
 frames:
   - {at: [12, 44], size: [284, 300], label: "① A 算完开头：复制一份到主机"}
   - {at: [308, 44], size: [284, 300], label: "② 显存紧张：A 的页让给 C"}
-  - {at: [604, 44], size: [284, 300], label: "③ B 用同一开头：从主机搬回"}
+  - {at: [604, 44], size: [284, 300], label: "③ B 命中前缀：从主机搬回"}
 grids:
   - at: [62, 106]
     rows: 1
@@ -87,7 +88,7 @@ texts:
   - {at: [880, 214], text: 搬回空页, anchor: end, tone: comm}
   - {at: [880, 236], text: 不用重算, anchor: end, note: true}
 pins:
-  - source: vllm@0fc695fc:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L721-L806
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L2145-L2175
     symbols: [prepare_store]
-  - source: vllm-ascend@db701c1f:vllm_ascend/kv_offload/cpu_npu.py#L180-L261
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L156-L200
     symbols: [swap_blocks_batch]

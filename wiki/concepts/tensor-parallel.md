@@ -43,23 +43,24 @@ sources:
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
   - 'vllm@62d4bc3c:vllm/config/parallel.py#L146-L156'
   - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1222-L1227'
-  - 'vllm@ced6857a:vllm/config/model.py#L1420-L1455'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L1565-L1608'
   - 'vllm@62d4bc3c:vllm/config/model.py#L1683-L1704'
-  - 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1977-L2005'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L470'
+  - 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L2085-L2116'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L439-L480'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1110-L1125'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1680'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1745'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1840-L1857'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L122-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L107-L125'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L406-L469'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L112-L138'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L453-L505'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2009-L2017'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L703
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L174-L200'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L845-L901'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -78,7 +79,7 @@ relations:
     kind: builds-on
     note: All-Reduce 求和与 All-Gather 拼接决定分片怎样合并
 contradicts: []
-updated: '2026-12-06'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -200,7 +201,7 @@ file: tp-fig-kv-replication
 
 - **分组查询注意力（[GQA](gqa.md#张量并行时kv-头不够分就要复制)）的整除与 KV 头触底复制**：GQA 要求总查询头数被 `TP` 整除（`n_q % TP == 0`），且 KV 头数须满足分段整除约束——当 `TP <= n_kv` 时要求 `n_kv % TP == 0`，KV 头按卡等分、每卡缓存同步缩小；当 `TP > n_kv` 时要求 `TP % n_kv == 0`，每张卡保底驻留 `1` 个完整 KV 头、每 `num_kv_head_replicas = TP // n_kv` 张卡复制同一份 KV。此后继续放大 TP，单卡 [KV cache](kv-cache.md)（注意力历史键值缓存）容量不再减半，全组总 KV 占用反而倍增。
 - **多头潜在注意力（[MLA](mla.md)）的共享潜向量逐卡复制**：MLA 把所有头共用的历史压成低维潜向量（例如 `kv_lora_rank = 512`，配置口径记为 `num_kv_heads = 1`）。虽然头展开矩阵与输出投影依然按 TP 切分，但本卡每个查询头都要读取完整的潜向量；因此在未开启解码上下文并行（[DCP](context-parallel.md)，沿序列维度切分历史）时，组内每张卡都保存一整份 `512` 维潜向量，TP 不会压低单卡 MLA 主缓存。
-- **线性注意力（[KDA / GDN](linear-attention.md)，核增量注意力 / 门控增量网络）与 MoE 共享专家**：线性注意力的固定形状递归状态与短卷积通道跟着注意力头一起按 TP 切分，每卡只保存与更新自己那几个头的状态，但低秩门控的第一段输入投影通常保持每卡复制。在 [MoE（混合专家）](moe.md)层中，路由专家一般交由[专家并行（EP）](expert-parallel.md)按整位专家分布到各卡，而所有 token 必经的共享专家默认仍沿用 TP 的「先列切、后行切」分片（在 `v0.30.0` 中共享专家切分与[序列并行（SP）](sequence-parallel.md)解耦，仅在开启共享专家数据并行复制开关时才改为逐卡复制）。
+- **线性注意力（[KDA / GDN](linear-attention.md)，核增量注意力 / 门控增量网络）与 MoE 共享专家**：线性注意力的固定形状递归状态与短卷积通道跟着注意力头一起按 TP 切分，每卡只保存与更新自己那几个头的状态，但低秩门控的第一段输入投影通常保持每卡复制。在 [MoE（混合专家）](moe.md)层中，路由专家一般交由[专家并行（EP）](expert-parallel.md)按整位专家分布到各卡，而所有 token 必经的共享专家默认仍沿用 TP 的「先列切、后行切」分片（在 `v0.34.0` 中共享专家切分与[序列并行（SP）](sequence-parallel.md)解耦，仅在开启共享专家数据并行复制开关时才改为逐卡复制）。 共享专家还可以单独指定 TP 组。列切分派若命中 `qrep_active`，则优先走 `DCPGroupColumnParallelOp`。
 
 ## 切开以后要付的代价
 
@@ -235,7 +236,7 @@ TP 分的是**同一次矩阵计算**；[DP（data parallel，数据并行）](d
 
 ## 落到标准部署：Qwen3-8B 的 TP=2 与 Qwen3-30B-A3B 的 KV 复制拐点
 
-把前面的通用规律落到 `v0.30.0` 标准稠密标尺 **`Qwen3-8B`**（`36` 层、隐藏宽度 `H = 4096`、`32` 个查询头、`8` 个 KV 头、每头 `128` 维、SwiGLU 中间宽度 `I = 12288`、`BF16` 精度）的 **`TP=2`** 两卡部署上。每一层完全对称，固定触发 **`2` 次** `All-Reduce`：
+把前面的通用规律落到 `v0.34.0` 标准稠密标尺 **`Qwen3-8B`**（`36` 层、隐藏宽度 `H = 4096`、`32` 个查询头、`8` 个 KV 头、每头 `128` 维、SwiGLU 中间宽度 `I = 12288`、`BF16` 精度）的 **`TP=2`** 两卡部署上。每一层完全对称，固定触发 **`2` 次** `All-Reduce`：
 
 ```wiki-diagram
 file: tensor-parallel-forward-qwen3
@@ -264,7 +265,7 @@ summary: 调节 TP 并行度、权重精度与卡型，实时查看单卡分片�
 
 ### Ascend 910B3 实测：Qwen3-8B 从 TP=1 扩到 TP=8 为何出现负扩展？
 
-纸面推演容易让人误以为“只要还留在单机 HCCS 高速总线内、也没触到 KV 复制拐点，加卡做 TP 就会越跑越快”。但在单卡与八卡 `Ascend 910B3`（`vllm-ascend v0.30.0`、`CANN 9.1.0`，完整真机数据与采集边界见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，固定显存占比 `u = 0.85`、`max_model_len = 32768` 将 `Qwen3-8B` 从 `TP=1` 一路扩到 `TP=8` 时，虽然总 KV 容量放大了 **`10.9×`**（`264k → 2.87M tokens`），服务态的 **`16` 并发总吞吐**与**单并发每输出词平均耗时（TPOT，Time Per Output Token）**却双双单调劣化：
+纸面推演容易让人误以为“只要还留在单机 HCCS 高速总线内、也没触到 KV 复制拐点，加卡做 TP 就会越跑越快”。但在单卡与八卡 `Ascend 910B3`（历史测试环境为 `CANN 9.1.0`，完整真机数据与采集边界见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，固定显存占比 `u = 0.85`、`max_model_len = 32768` 将 `Qwen3-8B` 从 `TP=1` 一路扩到 `TP=8` 时，虽然总 KV 容量放大了 **`10.9×`**（`264k → 2.87M tokens`），服务态的 **`16` 并发总吞吐**与**单并发每输出词平均耗时（TPOT，Time Per Output Token）**却双双单调劣化：
 
 ```wiki-diagram
 file: tp-fig-910b3-negative-scaling
@@ -323,7 +324,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
 ```
 
-- **为什么这样配**：`--gpu-memory-utilization 0.85 / 0.88` 避开 `v0.30.0` 默认 `0.92` 在录图期触发显存耗尽的风险；`FULL_DECODE_ONLY` 兼顾 Decode 整图加速与 `npugraph_ex` 兼容；`Qwen3-30B-A3B` 停在 `TP=4` 刚好让每张卡分到 `1` 个完整 KV 头、零跨卡复制。
+- **为什么这样配**：`--gpu-memory-utilization 0.85 / 0.88` 避开 历史测量中 `0.92` 在录图期触发显存耗尽的风险；`FULL_DECODE_ONLY` 兼顾 Decode 整图加速与 `npugraph_ex` 兼容；`Qwen3-30B-A3B` 停在 `TP=4` 刚好让每张卡分到 `1` 个完整 KV 头、零跨卡复制。
 
 ### 会报什么错
 
@@ -337,7 +338,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 在单机或多机配置 TP 之前，先逐项核对下表边界（历史双机 `16` 卡 `GLM-5.3-Flash` 的 `TP8` 134 次通信、场景 M `4.20 GiB` 与 `TP4 / TP8 / TP16` 三档容量对比详见 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)）：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **头数与上下文并行整除** | 注意力总头数须整除 `TP`（`n_q % TP == 0`）；GQA 须满足 `TP <= n_kv => n_kv % TP == 0` 或 `TP > n_kv => TP % n_kv == 0`；开启上下文并行时 `PCP=1` 须 `TP % DCP == 0`、`PCP>1` 须 `DCP ∈ {1, PCP, TP×PCP}`；下界 `ge=1` | 启动期直接抛 `ValueError`；`0` 或负数不表示自动选卡 |
 | **`TP > n_kv` 与 MLA 复制不缩减 KV** | GQA 当 `TP > n_kv` 时每卡保底 `1` 个 KV 头并跨卡复制（如 `Qwen3-30B-A3B` 在 `TP=8`）；MLA 未开 `DCP` 时潜向量每卡完整复制 | 扩 TP 无法继续压缩单卡 KV 单价；需改用 DP、KV 量化或上下文并行 |
@@ -351,9 +352,9 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 源码位置
 
-本页正文以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进差异见上方版本切片。**读源码存储形状时先核对转置**：正文按数学方向 $Y = X \cdot W$（$W$ 写作 `[输入维, 输出维]`）讲解，列切沿输出维、行切沿输入维；PyTorch / vLLM 中线性层权重按转置 `[输出维, 输入维]` 存储，因此 `ColumnParallelLinear` 切第 `0` 维、`RowParallelLinear` 切第 `1` 维，数学切分方向与正文完全一致。
+**读源码存储形状时先核对转置**：正文按数学方向 $Y = X \cdot W$（$W$ 写作 `[输入维, 输出维]`）讲解，列切沿输出维、行切沿输入维；PyTorch / vLLM 中线性层权重按转置 `[输出维, 输入维]` 存储，因此 `ColumnParallelLinear` 切第 `0` 维、`RowParallelLinear` 切第 `1` 维，数学切分方向与正文完全一致。
 
 - **模型配置与标尺维度**：`Qwen3-8B`（`36` 层、`32` Q 头、`8` KV 头、`I=12288`）与 `Qwen3-30B-A3B`（`48` 层、`32` Q 头、`4` KV 头）取自官方 `config.json` [S1][S2]。
-- **上游 TP 建组、默认成对参数、头复制与词表出口（`vllm@ced6857a`）**：参数与 CLI 见 `parallel.py` 与 `arg_utils.py` [C3][C4]；头数整除与 `get_num_kv_heads`（含 `use_mla=True -> 1`）见 `model.py` [C5][C6]；TP 通信组初始化见 `parallel_state.py` [C7]；`ColumnParallelLinear`（及 `QKVParallelLinear` / `MergedColumnParallelLinear`）默认 `gather_output=False`、GQA `num_kv_head_replicas` 复制、`RowParallelLinear` 默认 `input_is_parallel=True` / `reduce_results=True` 与 `tensor_model_parallel_all_reduce` 见 `linear.py` [C8][C9][C10][C11]；词表出口 `LogitsProcessor._gather_logits` 默认沿词表维 All-Gather 见 `logits_processor.py` [C12]。
-- **昇腾权重排布、算子分派与实测基线（`vllm-ascend@c09d3e20`）**：`process_weights_after_loading` 经 `maybe_trans_nz` 按条件将线性层权重转为 `FRACTAL_NZ` 见 `ops/linear.py` [C13]；`get_parallel_op` 依次检查细粒度并行或专用融合算子，未命中回落标准 TP 组，且共享专家切分与序列并行解耦（仅 `shared_expert_dp_enabled()` 时逐卡复制）见 `ops/linear_op.py` [C14]；SP 对 `tp_size > 1` 与 MoE EP 校验见 `platform.py` [C15]；`Ascend 910B3` 上 `MatMulV3`（`256.61 µs`）、`Qwen3-8B` `TP=1→2→4→8` 负扩展实测日志、非连续 KV 视图及 `TP=4` HCCS 独立微基准摘录见归档快照（详见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）[M16][M17]。
+- **上游 TP 建组、默认成对参数、头复制与词表出口（`vllm@62d4bc3c`）**：参数与 CLI 见 `parallel.py` 与 `arg_utils.py` [C3][C4]；头数整除与 `get_num_kv_heads`（含 `use_mla=True -> 1`）见 `model.py` [C5][C6]；TP 通信组初始化见 `parallel_state.py` [C7]；`ColumnParallelLinear`（及 `QKVParallelLinear` / `MergedColumnParallelLinear`）默认 `gather_output=False`、GQA `num_kv_head_replicas` 复制、`RowParallelLinear` 默认 `input_is_parallel=True` / `reduce_results=True` 与 `tensor_model_parallel_all_reduce` 见 `linear.py` [C8][C9][C10][C11]；词表出口 `LogitsProcessor._gather_logits` 默认沿词表维 All-Gather 见 `logits_processor.py` [C12]。
+- **昇腾权重排布、算子分派与实测基线（`vllm-ascend@4fdaeb39`）**：`process_weights_after_loading` 经 `maybe_trans_nz` 按条件将线性层权重转为 `FRACTAL_NZ` 见 `ops/linear.py` [C13]；`get_parallel_op` 依次检查细粒度并行或专用融合算子，未命中回落标准 TP 组，且共享专家切分与序列并行解耦（仅 `shared_expert_dp_enabled()` 时逐卡复制）见 `ops/linear_op.py` [C14]；SP 对 `tp_size > 1` 与 MoE EP 校验见 `platform.py` [C15]；`Ascend 910B3` 上 `MatMulV3`（`256.61 µs`）、`Qwen3-8B` `TP=1→2→4→8` 负扩展实测日志、非连续 KV 视图及 `TP=4` HCCS 独立微基准摘录见归档快照（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）[M16][M17]。 Kimi 专用 `o_proj` 融合有 BF16、组大小与形状限制 [C18]。MoE 序列并行生效时会告警并关闭量化归约 [C19]。
 - **推导与待核边界**：开篇 `x=[1,2]`、`40` 层、`H=1024`、`4` 头与 `8` 词表算例为教学示意设定 [A]；单层 `2` 次归约、`Qwen3-8B` `72` 次归约与 `Payload = T × H × bytes` 载荷账由矩阵维度推导 [D]；910B3 线上 `FULL` 图内是否触发整池连续化（`56.77 → 77.09 ms` 外推）与线上服务态通信重叠占比属待设备时间线验证的条件假设 [I]。待核：`Qwen3-8B` 910B3 线上 `FULL` 图回放设备 kernel 时间线与 `c > 16` 高并发正收益交叉点。

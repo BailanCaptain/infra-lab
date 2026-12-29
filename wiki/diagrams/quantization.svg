@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="四个数值按缩放系数 s=0.1 对称量化为 INT8 再还原的舍入误差与 127 截断误差对照" font-family="var(--font-sans)">
-<title>对称 INT8 量化算例（s = 0.1）：舍入误差与上限 127 截断误差对照</title>
+<title>对称 INT8 量化与反量化的四步算例</title>
 <desc>展示 0.26、1.04、-0.18、13 四个原始值经 q = clamp(round(x/0.1), -128, 127) 变为 3、10、-2、127，再乘回 0.1 还原为 0.3、1.0、-0.2、12.7；前三列误差在半格 0.05 内，13 触发上限截断产生 -0.3 误差。</desc>
 <defs>
   <marker id="qt-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

@@ -48,25 +48,29 @@ chapters:
 order: 115
 sources:
   - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.2.md#L3635-L3651'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L540-L572'
-  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1477-L1534'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation.md#L49-L71'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L10-L27'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L581-L613'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L1465-L1520'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/installation.md#L54-L76'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L14-L21'
   - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L62-L82'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L145-L224'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1344-L1353'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Kimi-K3.md#L800-L822'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.2.md#L149-L173'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L314-L330'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L541-L572'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/utils/mooncake_transfer_engine.py#L16-L41'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L144-L222'
+  - 'vllm-ascend@4fdaeb39:recipes/overlays/deepseek-ai/DeepSeek-V4-Flash.yaml#L37-L50'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Kimi-K3.md#L704-L725'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.2.md#L120-L133'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L863-L913'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/utils/mooncake_transfer_engine.py#L86-L189'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/npu.py#L34-L40'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L284-L335'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/npu.py#L298-L399'
   - 'https://docs.docker.com/engine/containers/resource_constraints/'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1154-L1173'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L704-L724'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2634-L2654'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3.8-Flash-Next.md#L1916-L1940'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3.5-397B-A17B.md#L128-L142'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L73'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L40-L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/npu.py#L158-L192'
+verified: [releases/v0.34.0]
 evidence: S
 relations:
   - to: memory-hierarchy-and-data-movement
@@ -85,7 +89,7 @@ relations:
     kind: builds-on
     note: 多进程 Worker 的共享内存广播队列依赖 /dev/shm，并与 fork 写时复制共享匿名页分属不同机制
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 操作系统按固定大小的单元管理内存，每个单元叫一**页**。同样一段 `1 GiB` 的缓存，按 `4 KiB` 分要管 262,144 页，按 `2 MiB` 分只要管 512 页。数据量没变，处理器要记住的地址映射却少了许多。
@@ -118,15 +122,17 @@ $$N_{4\text{KiB}} = \frac{1\text{ GiB}}{4\text{ KiB}} = 262,144\text{ 页}, \qqu
 | --- | --- | --- | --- |
 | **超大外置 MemCache 池（如 GLM5.2 食谱）** | 预填充/解码每台宿主机启动 MemCache 前执行 `sysctl -w vm.nr_hugepages=200000` 并读回核验 | 默认 `Hugepagesize = 2048 kB`（`2 MiB`）时，$200,000 \times 2\text{ MiB} = 390.625\text{ GiB}$ | `vm.nr_hugepages` 操作内核默认大页尺寸；若物理内存已被碎片占满，实分页数会小于目标值，须读回确认等于 `200000` |
 | **Yuanrong（远戎）Remote H2D** | `dscli` 开启 `--enable_huge_tlb true`，检查各 **NUMA**（见 [CPU 绑核](cpu-binding.md)）节点的 `2 MiB` 空闲大页 | 按 `/sys/devices/system/node/node*/hugepages/hugepages-2048kB/` 逐节点核对 `nr_hugepages` 与 `free_hugepages` | 走 RoCE 直传需网络链路可达；走片间高速互联 **HCCS** 时客户端须显式设 `DS_RH2D_LINK_TYPE=HCCS` |
-| **950PR / 950DT 池化清理 vs `1 GiB` 预留** | 常规 Ascend Store 配方先将 NUMA `node0..3` 的 `1048576kB` 与 `2048kB` `nr_hugepages` 清零；仅当 MemCache DRAM 初始化卡住且内核报 `alloc_contig_range ... PFNs busy` 时改测预留 `1 GiB` 页（`Qwen3.8-Flash-Next` 排障指南于 `v0.32.0rc+` 新增） | 例如 `node0..7` 每节点预留 `32` 个 `1 GiB` 页：$8 \times 32 \times 1\text{ GiB} = 256\text{ GiB}$ | 未启用 HugeTLB 的引擎若被残留静态大页占走数百 GiB，反而会让普通进程因可用 RAM 枯竭触发 `OOMKilled`；而需要连续大块却报 `PFNs busy` 时，启动早期按 NUMA 预留 `1 GiB` 页才能根治 |
+| **950PR / 950DT 池化清理 vs `1 GiB` 预留** | 常规 Ascend Store 配方先将 NUMA `node0..3` 的 `1048576kB` 与 `2048kB` `nr_hugepages` 清零；仅当 MemCache DRAM 初始化卡住且内核报 `alloc_contig_range ... PFNs busy` 时改测预留 `1 GiB` 页（`Qwen3.8-Flash-Next` 排障示例） | 例如 `node0..7` 每节点预留 `32` 个 `1 GiB` 页：$8 \times 32 \times 1\text{ GiB} = 256\text{ GiB}$ | 未启用 HugeTLB 的引擎若被残留静态大页占走数百 GiB，反而会让普通进程因可用 RAM 枯竭触发 `OOMKilled`；而需要连续大块却报 `PFNs busy` 时，启动早期按 NUMA 预留 `1 GiB` 页后再复测 |
 
 ### Mooncake / Ascend Store 的锁页内存注册三要素
 
-在 [Mooncake 连接器](mooncake-connector.md) 与 [Ascend Store 缓存池](kv-pool.md) 的 `v0.30.0` 主基线中，`MooncakeBackend.register_buffer()` 按传输引擎配置走三条分支（注意区分 [Engram 主机卸载注册](engram-conditional-memory.md#host-dram-卸载机内共享与-npu-并行组etp--edp)：Engram 同机共享表 `SharedUvaBuffer` 调用 **CANN** `aclrtHostRegisterV2` 锁定 **POSIX** 共享内存并映射 **UVA**，私有表 `HostUvaBuffer` 调用 `aclrtMallocHost`，跨机共享结合 **HIXL** 走已注册锁页暂存缓冲，不经 Mooncake `TransferEngine`）：
+[Ascend Store 缓存池](kv-pool.md) 的 `MooncakeBackend.register_buffer()` 接收 `list[BufferDescriptor]`。只要列表中有 `MemoryLocation.HOST`，就抛出 `ValueError`。设备缓冲才继续按传输引擎分流。
+
+[Engram 主机卸载注册](engram-conditional-memory.md#host-dram-卸载机内共享与-npu-并行组etp--edp)：Engram 同机共享表 `SharedUvaBuffer` 调用 **CANN** `aclrtHostRegisterV2` 锁定 **POSIX** 共享内存并映射 **UVA**，私有表 `HostUvaBuffer` 调用 `aclrtMallocHost`，跨机共享结合 **HIXL** 走已注册锁页暂存缓冲，不经 Mooncake `TransferEngine`。跨机时，每个读取方在表所属进程中占一份锁页暂存区，还需在本地 HBM 留出接收空间。
 
 - **全局传输引擎（默认 `global_te.register_buffer()`）**：底层调用 `TransferEngine.register_memory(ptr, size)` 完成锁页注册，返回非零直接抛出 `RuntimeError: Mooncake memory registration failed.`。
-- **独立存储引擎（`store.register_buffer()`）**：返回非零仅打印错误日志而不抛异常。
-- **Atlas A3 统一内存直传（开启 `ASCEND_ENABLE_USE_FABRIC_MEM` 且未开独立引擎）**：仅限 Atlas 800I/T A3 统一内存寻址直传，跳过此处显式注册。
+- **独立引擎或 `_prefetch_conf.use_dict_setup`（`store.register_buffer()`）**：返回非零仅打印错误日志而不抛异常。
+- **Atlas A3 统一内存直传（开启 `ASCEND_ENABLE_USE_FABRIC_MEM` 且未走上述存储注册分支）**：仅限 Atlas 800I/T A3 统一内存寻址直传，跳过此处显式注册。
 
 代码默认 `protocol="ascend"`、`global_segment_size = 1 GiB`、`local_buffer_size = 1 GiB`（环境变量 `MOONCAKE_GLOBAL_SEGMENT_SIZE` 优先，部署要求显式按 **`1 GiB` 对齐**）。同时区分两条 Worker 侧缓存注册路径对 **`2 MiB` 地址边界**的处理差异：
 
@@ -160,7 +166,7 @@ HugeTLB 是“硬预留专用池”——未用部分普通进程不可借用，
 GNU C 库默认自带的 **`ptmalloc`** 在多线程高频申请与释放张量元数据时易在 Arena 互斥锁上争用，且小对象阻碍堆顶收缩导致主机 **RSS** 随压测时长持续膨胀。昇腾调优体系通过 **`LD_PRELOAD`** 将用户态分配器替换为带**线程本地缓存**的高并发分配器：
 
 1. **`TCMalloc`（通用调优指南主推）**：小对象优先从线程本地空闲链表取，缺货时再从中央空闲链表批量补充，底层按连续页段（span）管理。安装 `libgoogle-perftools4` 后用 `dpkg -L libgoogle-perftools4` 核对 SONAME 路径（Debian/Ubuntu `aarch64` 通常为 `libtcmalloc.so.4`，无后缀 `.so` 符号链接仅在安装 `-dev` 包后存在；路径写空会被动态加载器静默忽略），通过 `export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}/usr/lib/aarch64-linux-gnu/libtcmalloc.so.4"` 注入，并用 `ldd "$(which python)"` 确认挂载生效。
-2. **`jemalloc`** 按大小分级管理对象，用线程缓存减少频繁分配的开销。是否预加载取决于模型和硬件。在 `v0.30.0` 的 `DeepSeek-V4.1-Flash` 中当存在 `/usr/lib/aarch64-linux-gnu/libjemalloc.so.2` 时被条件注入；**但 `Kimi-K3` 部署指南在 `v0.30.0` 即明确禁止在 Atlas 800I A3 上预加载 `jemalloc` 并要求 `unset LD_PRELOAD`，后续版本进一步明确 Atlas 800I A3 与 950DT 均不支持在该场景预加载 `jemalloc`**（在 `aarch64` `64 KiB` 页内核或特定 CANN 驱动内存钩子组合下易触发异常或退化），跨卡型迁移脚本务必逐项核对。
+2. **`jemalloc`** 用线程缓存减少频繁分配的开销。`DeepSeek-V4-Flash` 的部署配置通过 `LD_PRELOAD` 注入 `libjemalloc.so.2`。`Kimi-K3` 在 Atlas 800I A3 和 950DT 上均不支持预加载它，启动前按指南执行 `unset LD_PRELOAD`。跨模型复用脚本时先检查这项环境变量。
 
 ## 容器 `--shm-size`（`/dev/shm`）、`memlock` 与宿主机内核稳态四件套
 
@@ -169,7 +175,7 @@ GNU C 库默认自带的 **`ptmalloc`** 在多线程高频申请与释放张量�
 | 容器参数 | 控制哪块资源 | 设小了会出什么现象 | 典型生产推荐值 |
 | --- | --- | --- | --- |
 | **`--shm-size`** | 容器内 `/dev/shm`（`tmpfs` POSIX 共享内存）容量上限 | Docker 默认仅 **`64 MiB`**，写满直接触发 `Bus error`（`SIGBUS`）或 `No space left on device` | 单卡最小 `1g`；常规多卡 TP/EP 设 `16g`；大池配方按需设 `64g–500g` |
-| **`--ulimit memlock=-1:-1`** | 进程允许锁定在物理内存中的字节上限（`RLIMIT_MEMLOCK`） | 锁页分配或 RDMA 注册额度耗尽，报 **`aclrtMallocHostWithCfg error 207001`**（`Qwen3.5-397B` 教程于 `v0.32.0rc+` 新增该错误提示）或 `Mooncake memory registration failed.` | 大规模 KV 卸载、跨机 RDMA 或长上下文部署放开为 `-1:-1` |
+| **`--ulimit memlock=-1:-1`** | 进程允许锁定在物理内存中的字节上限（`RLIMIT_MEMLOCK`） | 锁页分配或 RDMA 注册额度耗尽，报 **`aclrtMallocHostWithCfg error 207001`**（`Qwen3.5-397B` 教程给出了这一报错）或 `Mooncake memory registration failed.` | 大规模 KV 卸载、跨机 RDMA 或长上下文部署放开为 `-1:-1` |
 | **宿主机交换区策略（`vm.swappiness=0`）** | 控制内核把匿名页换出到 Swap 的倾向（默认常为 `60`） | 需注意现代 Linux 内核中 `vm.swappiness=0` 只是将匿名页换出压到最低、紧急内存耗尽时仍可能触发换出，并非彻底禁用 Swap | 若需彻底零 Swap 抖动，须同时确认宿主机已 `swapoff -a`（`free -h` 中 `Swap: 0B`） |
 
 在宿主机操作系统层（须以宿主机 `root` 执行），消除 CPU 降频唤醒与跨节点访存毛刺的**内核稳态四件套**如下：
@@ -186,24 +192,23 @@ sysctl kernel.sched_migration_cost_ns 2>/dev/null || cat /sys/kernel/debug/sched
 
 ## 主机侧内存与锁页排障核对
 
-| 故障现象 | 真实根因与边界条件（`v0.30.0` 主基线） | 首取证据与处置动作 |
+| 故障现象 | 真实根因与边界条件（`v0.34.0` 主基线） | 首取证据与处置动作 |
 | --- | --- | --- |
 | **容器报 `Bus error` 或 `No space left on device`** | Docker 默认 `--shm-size` 仅 `64 MiB`，被多进程广播队列或共享缓冲写满 | 查 `df -h /dev/shm`，单卡至少 `1g`、多卡常规 `16g`、大池按配方上调至 `64g–500g` |
-| **报 `aclrtMallocHostWithCfg error 207001`** | 容器 `RLIMIT_MEMLOCK` 配额不足或物理可用内存耗尽，与 `--shm-size` 无关（`v0.32.0rc+` `Qwen3.5-397B` 指南明确列示） | 查容器内 `ulimit -l`，启动容器加 `--ulimit memlock=-1:-1` 并留足宿主机非大页 RAM |
+| **报 `aclrtMallocHostWithCfg error 207001`** | 容器 `RLIMIT_MEMLOCK` 配额不足或物理可用内存耗尽，仅增大 `--shm-size` 无法解除锁页限制（ `Qwen3.5-397B` 指南明确列示） | 查容器内 `ulimit -l`，启动容器加 `--ulimit memlock=-1:-1` 并留足宿主机非大页 RAM |
 | **报 `Tensor start addr ... is not aligned to 2 MiB.` 或 `Mooncake memory registration failed.`** | 普通 Mooncake P/D 混合无 Mamba 路径严格校验 `2 MiB` 起点；`global_te` 锁页失败直接抛错，独立 `store` 仅记 error 日志 | 同时检查异常栈与错误日志；核实 `global_segment_size` 按 `1 GiB` 对齐、`memlock` 放开与 `2 MiB` 边界 |
 | **普通服务莫名 `OOMKilled` 但 `free` 显示已用极高** | 宿主机残留数百 GiB `vm.nr_hugepages` 静态大页，普通进程无法借用 | 查 `grep -i huge /proc/meminfo`（含 `HugePages_Rsvd`）；未用 HugeTLB 池化组件时将各 NUMA 节点 `nr_hugepages` 清零 |
-| **MemCache 初始化卡死且 `dmesg` 刷 `PFNs busy`** | 宿主机内存碎片化，无法拼出连续物理大块（`v0.32.0rc+` `Qwen3.8-Flash-Next` 排障指南新增） | 启动早期按 NUMA 节点预留 `1 GiB` 静态大页（`1048576kB/nr_hugepages`）并核对 `free_hugepages` |
-| **在 Atlas A3 / 950DT 迁移脚本后启动异常或退化** | 在禁配机型上 `LD_PRELOAD` 注入 `libjemalloc.so.2`（`Kimi-K3` `v0.30.0` 禁 A3，`v0.32.0rc+` 明确扩展至 A3 + `950DT`） | 检查 `env` 与 `ldd "$(which python)"`，执行 `unset LD_PRELOAD` 或改用 `TCMalloc` |
+| **MemCache 初始化卡死且 `dmesg` 刷 `PFNs busy`** | 宿主机内存碎片化，无法拼出连续物理大块（`Qwen3.8-Flash-Next` 排障指南） | 启动早期按 NUMA 节点预留 `1 GiB` 静态大页（`1048576kB/nr_hugepages`）并核对 `free_hugepages` |
+| **在 Atlas A3 / 950DT 迁移脚本后启动异常或退化** | 在禁配机型上 `LD_PRELOAD` 注入 `libjemalloc.so.2`（`Kimi-K3` 在 A3 和 950DT 均禁用） | 检查 `env` 与 `ldd "$(which python)"`，执行 `unset LD_PRELOAD` 或改用 `TCMalloc` |
 
 ## 对照源码
 
 ### 怎么开
 
 - **宿主机 HugeTLB 静态大页**：`GLM5.2` MemCache 食谱在 P/D 宿主机执行 `sysctl -w vm.nr_hugepages=200000` 并读回校验[S1]；远戎（Yuanrong）Remote H2D 通过 `dscli ... --enable_huge_tlb true` 启用并核对 `/proc/meminfo` 与各 NUMA 节点 `2048kB` 余量[S3]；`950PR/950DT` 标准 Ascend Store 默认先清空 `node0..3` 残留的 `1048576kB` 与 `2048kB` 大页[S2]。设备侧视图见 `npu-smi info` 的 `Hugepages-Usage(page)` 说明[S4]。
-- **容器 `/dev/shm`、锁页额度与用户态分配器**：基础调优容器示例传 `--shm-size=1g`，`GLM5.2` 大池容器传 `500g`（Docker 资源约束语义见官方文档[S16]）。通用调优文档主推安装 `libgoogle-perftools4` 配置 `TCMalloc` 并用 `ldd "$(which python)"` 校验[S6]；`DeepSeek-V4.1-Flash` 在 `v0.30.0` 条件注入 `libjemalloc.so.2`，而 `Kimi-K3` 明确禁止 `Atlas 800I A3` 预加载 `jemalloc` 并要求 `unset LD_PRELOAD`[S9]。
-- **宿主机内核稳态四件套与锁页注册入口**：宿主机 `root` 执行 `scaling_governor=performance`、`vm.swappiness=0`、`kernel.numa_balancing=0`，并按内核版本核查 `sched_migration_cost_ns`[S7]。代码侧由 `MooncakeBackend.register_buffer()` 与 `MooncakeStoreConfig`（默认 `1 GiB` 段大小）调用 `TransferEngine.register_memory()`[C11][C13]；混合缓存 `2 MiB` 边界在 Ascend Store 由 `pool_worker._align_kv_ptrs` 向下取整[C17]，在普通 Mooncake P/D 由 `_get_registered_kv_tensor_buffers_hybrid` 严格校验并抛错[C18]；Engram 共享表 `SharedUvaBuffer` 依次调用 `_madvise_hugepage(MADV_HUGEPAGE)`、`aclrtHostRegisterV2` 与 `aclrtHostGetDevicePointer`[C15]。
+- **容器 `/dev/shm`、锁页额度与用户态分配器**：基础调优容器示例传 `--shm-size=1g` [S5]，`GLM5.2` 大池容器传 `500g` [S10]（Docker 资源约束语义见官方文档[S16]）。通用调优文档主推安装 `libgoogle-perftools4` 配置 `TCMalloc` 并用 `ldd "$(which python)"` 校验[S6]；`DeepSeek-V4-Flash` 的覆盖配置 [C8] 注入 `libjemalloc.so.2`，而 `Kimi-K3` 明确禁止 `Atlas 800I A3` 和 `950DT` 预加载 `jemalloc` 并要求 `unset LD_PRELOAD`[S9]。
+- **宿主机内核稳态四件套与锁页注册入口**：宿主机 `root` 执行 `scaling_governor=performance`、`vm.swappiness=0`、`kernel.numa_balancing=0`，并按内核版本核查 `sched_migration_cost_ns`[S7]。`MooncakeStoreConfig` 的全局段默认 `1 GiB` [C12][C22]。`MooncakeBackend.register_buffer()` 按配置选择 Store 或传输引擎的注册接口 [C11][C13]；混合缓存 `2 MiB` 边界在 Ascend Store 由 `pool_worker._align_kv_ptrs` 向下取整[C17]，在普通 Mooncake P/D 由 `_get_registered_kv_tensor_buffers_hybrid` 严格校验并抛错[C18]；Engram 共享表 `SharedUvaBuffer` 依次调用 `_madvise_hugepage(MADV_HUGEPAGE)`、`aclrtHostRegisterV2` 与 `aclrtHostGetDevicePointer`[C14][C15]，私有表由 `HostUvaBuffer` 调用 `aclrtMallocHost` [C23]。1 GiB 大页、`207001` 和跨机 HIXL 暂存分别见 [S19][S20][S21]。
 
 ### 源码位置
 
-- **池化大页、容器配额与内核调优文档（来源 1–10、16）**：`GLM5.2` 的 `vm.nr_hugepages=200000` 与 `--shm-size=500g` 见来源 1、10；`Ascend Store` 大页清零与远戎 `--enable_huge_tlb` 见来源 2、3；`npu-smi` 表列见来源 4；容器挂载、`TCMalloc` 与内核四件套见来源 5–7；`DeepSeek-V4.1-Flash` 与 `Kimi-K3` 的 `jemalloc` 启用/禁配边界见来源 8、9；Docker 容器内存与 `/dev/shm` 约束见来源 16。
-- **锁页注册、2 MiB 对齐与 THP 提示代码锚点（来源 11–15、17–18）**：`MooncakeBackend.register_buffer`、`MooncakeStoreConfig` 与 `GlobalTE -> TransferEngine.register_memory` 见来源 11–13；`pool_worker._align_kv_ptrs` 与 `mooncake_connector._get_registered_kv_tensor_buffers_hybrid` 见来源 17–18；Engram `_madvise_hugepage` 与 `SharedUvaBuffer` 见来源 14–15。文中 `1 GiB` 页表项倍数与 `390.625 GiB / 256 GiB` 容量由页大小直接推算[D]；Mooncake 二进制内部选页细节不在本仓源码树内，须结合现场 `/proc/<pid>/smaps` 核验[I]。
+上面的注册流程可从 `MooncakeBackend.register_buffer` [C11] 和 `SharedUvaBuffer` [C15] 两处分别跟读。`1 GiB` 大页的页表项倍数及 `390.625 GiB / 256 GiB` 容量由页大小直接推算 [D]。要确认 Mooncake 实际用了多大的页，读取现场进程的 `/proc/<pid>/smaps`，核对目标映射的页大小和大页占用 [I]。

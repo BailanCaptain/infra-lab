@@ -1,16 +1,17 @@
 mode: native-svg
 id: moe-fault-recovery-eplb-mask
 size: [900, 540]
-caption: >-
-  MoE 容错续跑与 EPLB dead_ranks_mask 槽位重配示意（教学示意：8 卡 × 16 物理槽 = 128 槽，112 逻辑专家 + 16 冗余副本）：Rank 7 故障后，超时探活与失效掩码（0=健康、1=失效）隔离失联卡、调用 mark_dead_expert_slots_inplace 标死 16 槽为 -1，再经 redistribute_expert_placement 从存活 7 卡借出冗余槽覆盖缺失逻辑专家实现 112/112 降级续跑；底部划清只读专家权重重装与 KV HBM UCE 不可纠正错误的恢复边界。
+caption: "仅 main 接入 NPU 容错哨兵，v0.34.0 的昇腾 Worker 拒绝启动容错。示意中 8 卡各 16 槽，故障后 7 卡刚好装下 112 个逻辑专家。"
 pins:
-  - source: vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L659
+  - source: 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L659'
     symbols: [apply_fault_tolerance_comm_settings, HCCL_EXEC_TIMEOUT, HCCL_EVENT_TIMEOUT]
-  - source: vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103'
     symbols: [enable_fault_tolerance, npu_op_timeout_seconds]
-  - source: vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L113-L266
+  - source: 'vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L104-L266'
     symbols: [WorkerSentinel]
-  - source: vllm@65ada0c4:vllm/config/fault_tolerance.py#L13-L52
+  - source: 'vllm@65ada0c4:vllm/config/fault_tolerance.py#L13-L52'
     symbols: [FaultToleranceConfig, request_failure_policy]
-  - source: vllm@65ada0c4:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140
+  - source: 'vllm@65ada0c4:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140'
     symbols: [mark_dead_expert_slots_inplace, redistribute_expert_placement]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L235'
+    symbols: [enable_fault_tolerance, NotImplementedError]

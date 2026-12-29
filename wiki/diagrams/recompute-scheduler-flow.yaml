@@ -1,6 +1,7 @@
 layout: figure
 id: recompute-scheduler-flow
-caption: v0.30.0 主基线的退回分支发生在第2站，名单到第6站才转成 recomputed 输出；代理随后从入口重投 P/D。该请求本轮不再参与前向；保存分支只登记任务，实际保存和恢复由连接器执行，细粒度 TP>1 保存失败时直接中止。
+caption: >-
+  第 2 站决定退回，名单到第 6 站才变成 recomputed 结束帧。代理从入口重新提交。这条请求不参与本轮前向。若连接器接受保存，换出与恢复由连接器执行。
 size: [880, 370]
 items:
   - { at: [24, 55], size: [220, 62], text: 第2站：续块失败并选请求, sub: 询问连接器是否接受保存, tone: control }
@@ -17,13 +18,11 @@ links:
   - { from: [550, 248], to: [636, 248], tone: comm }
 texts:
   - { at: [24, 26], text: 调度的分支与输出的时刻不同，退回不经过本轮前向, size: 14, strong: true }
-  - { at: [24, 332], text: 范围：v0.30.0 普通回 P 分支；细粒度 TP > 1 保存失败直接中止见正文, size: 13.5 }
+  - { at: [24, 332], text: 图示普通退回路径。图模式专用细粒度 TP 保存失败时直接中止。, size: 13.5 }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L105-L180
-    symbols: [update_state_before_preempt, RecomputeReqInfo]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L462-L470
-    symbols: [_recomputed_reqs]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L128-L203
+    symbols: [update_state_before_preempt, RecomputeReqInfo, _recomputed_reqs]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L1068-L1100
     symbols: [EngineCoreOutput]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1000-L1195
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1144-L1175
     symbols: [reassign_instances]

@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-all-gather
-caption: All-Gather：每张卡把自己那块发给其余每张卡，各卡按卡号拼齐。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是本卡自己的那块，不用发。
+caption: All-Gather：各卡交换自己的分块，按组内秩拼出同一个完整张量。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是本卡自己的那块，不用发。
 size: [880, 482]
 frames:
   - { label: 发之前：卡 k 只有第 k 块, at: [8, 30], size: [864, 90] }
-  - { label: 每张卡把自己那块发给其余每张卡, at: [8, 158], size: [864, 188] }
+  - { label: 每张卡向其余三张卡发送本地分块, at: [8, 158], size: [864, 188] }
   - { label: '发之后：每张卡都是 [1, 2, 3, 4]', at: [8, 384], size: [864, 90] }
 grids:
   # 发之前：卡 k 只有第 k 块
@@ -72,3 +72,6 @@ links:
   - { from: [821, 218], to: [821, 276], tone: control, dashed: true }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L730-L826'
+    symbols: [all_gather]

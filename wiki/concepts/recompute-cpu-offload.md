@@ -10,7 +10,7 @@ legacyAnchors:
   1p1d-改造预算核算每卡-127-个主机块与混合状态边界: 混合状态与多缓存组边界
   1p1d-预算与混合状态推演每卡-127-个可用主机块与尾部槽位: 混合状态与多缓存组边界
 summary: >-
-  Recompute CPU Offload（v0.30.0 起连接器名为 PreemptOffloadConnector）与 RecomputeScheduler 配合工作在 PD 分离 D 节点：续块失败抢占请求前，把该请求全部 KV 块同步拷往宿主机锁页 DRAM 暂存，排回来时同步搬回显存免重算恢复；主机装不下时按普通路径退回 P 重算（细粒度 TP>1 例外中止）。
+  D 端抢占请求时，PreemptOffloadConnector 先把有效 KV 块同步保存到主机。请求排回来后搬回新块，省去重新预填充的开销。
 aliases:
   - Recompute CPU Offload
   - Preempt Offload
@@ -30,25 +30,24 @@ chapters:
   - '11'
   - '12'
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/preempt_offload_connector.md#L1-L269'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L70-L120'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L280-L375'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L440-L545'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L73-L140'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L325-L451'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L615-L630'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L21-L65'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L401-L421'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L120-L135'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/preempt_offload_connector.md#L1-L295'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L115'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L68-L375'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L442-L677'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L73-L452'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L795-L814'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L380-L421'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L35-L99'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L155-L161'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1912-L1927'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L163-L200'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L585-L600'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L157-L170'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L1053-L1070'
   - 'https://github.com/vllm-project/vllm-ascend/pull/16510'
   - 'https://github.com/vllm-project/vllm-ascend/issues/10820'
   - 'raw:sha256-26389ffc630503f01c6fc277dd6907472e173d67a567586c2d95ac9da48d27d5.md#L1-L1079'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/recompute_scheduler.py#L128-L179'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L736-L740'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: recompute-scheduler
@@ -70,7 +69,7 @@ relations:
     kind: alternative-to
     note: 池按内容指纹存前缀段，谁的开头对上谁能取；换出只存被抢占的这一条，只有它恢复时取回
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -85,7 +84,7 @@ rawSources:
 
 预填和解码分开部署后，解码端（D）可能在生成途中用完显存块。若把让出显存的请求先存到主机内存，等有空位再搬回，就能继续生成，省去整段历史重算。
 
-`PreemptOffloadConnector`（实现类 `PreemptOffloadConnectorV1`）负责这两次同步搬运。若主机放不下，[RecomputeScheduler](recompute-scheduler.md) 在普通路径把请求退回预填端（P）。细粒度 TP 实际分片大于 `1` 时，保存失败会中止该请求。
+`PreemptOffloadConnector`（实现类 `PreemptOffloadConnectorV1`）负责这两次同步搬运。若主机放不下，[RecomputeScheduler](recompute-scheduler.md) 在普通路径把请求退回预填端（P）。细粒度 TP 必须走图执行时，保存失败会中止该请求。
 
 它本质上是**用宿主机内存与两趟同步拷贝停顿换取免重算**：启动时预先划出锁页内存，换出（**D2H**，设备显存到宿主机内存）和换回（**H2D**，宿主机内存到设备显存）各搬一趟，且两趟都是同步的——搬完之前，该卡这一步里的其他在线请求也得跟着停等。
 
@@ -102,7 +101,7 @@ file: recompute-cpu-offload
 ```
 
 - **上方（换出换回）**：调度器把 A 的 `3` 个显存块号还回池子并登记换出；池子可以立刻把块号分给新请求 C，但 worker 必须赶在清零或覆写 C 之前先把 A 的旧内容同步拷到主机。之后 A 排回来时，调度器分给它 `3` 个新空块（块号不必与原先相同），本步先同步搬回，下一步 A 从第 `10` 个位置直接续算并释放主机块。
-- **下方（退回 P 重算）**：主机存不下整条、未配本连接器或请求尚无已算位置时，D 释放 `3` 块并发出 `recomputed` 标记，由代理退回 P 整段重算再重新交接（细粒度 TP `> 1` 时直接中止）。
+- **下方（退回 P 重算）**：主机存不下整条、未配本连接器或请求尚无已算位置时，D 释放 `3` 块并发出 `recomputed` 标记，由代理退回 P 整段重算再重新交接（图模式专用细粒度 TP 下直接中止）。
 
 ## 为什么需要它，又要付什么？
 
@@ -139,9 +138,11 @@ file: recompute-specimen-swap
 单块字节等于该块号在所有缓存张量里占用的空间之和：
 
 - **通用示意口径**（每位置 `32` 层共 `128 KiB`、块长 `4`）：每块 `512 KiB`，A 的 `3` 块共 `1.5 MiB`（存、取各搬 `1.5 MiB`）。
-- **`v0.30.0` 标准模型 `Qwen3-8B`**（`36` 层 GQA、`8` 个 KV 头、头宽 `128`、BF16 每数 `2 B`，默认块长 `128`）：每位置 `144 KiB`，单卡 `TP=1` 一块为 **`18 MiB`**，`TP=4` 每卡一块为 **`4.5 MiB`**。一条生成到 `4,096` 位置（`32` 块）的请求被抢占时，`TP=4` 每卡同步拷出 `144 MiB`，排回来再同步拷回 `144 MiB`。
+- **`v0.34.0` 标准模型 `Qwen3-8B`**（`36` 层 GQA、`8` 个 KV 头、头宽 `128`、BF16 每数 `2 B`，默认块长 `128`）：每位置 `144 KiB`，单卡 `TP=1` 一块为 **`18 MiB`**，`TP=4` 每卡一块为 **`4.5 MiB`**。一条生成到 `4,096` 位置（`32` 块）的请求被抢占时，`TP=4` 每卡同步拷出 `144 MiB`，排回来再同步拷回 `144 MiB`。
 
-**`v0.30.0` 宿主机内存预算按三级优先级解析：**
+MRV2 在处理新块清零之前调用 `handle_preemptions`。若启用了上下文并行，先按 `resolve_dcp_kv_block_size` 求每组逻辑跨度，再计算已覆盖的块数。环形缓存仍只保存一个私有块。
+
+**`v0.34.0` 宿主机内存预算按三级优先级解析：**
 
 1. **`cpu_bytes_to_use_per_rank`（推荐，最高优先级）**：直接指定每张卡在主机侧预留的字节数。
 2. **`cpu_bytes_to_use`（整实例总预算）**：按模型并行实例内卡数 `world_size = TP × PP × PCP`（张量并行 × 流水线并行 × 预填充上下文并行，**不含 DP 数据并行**）平分。
@@ -213,20 +214,20 @@ file: recompute-cpu-offload-fig-cost-comparison
 
 先确认 `RecomputeScheduler` 会调用 `update_state_before_preempt`，否则即使分配了锁页内存也用不上。`cpu_bytes_to_use` 按 `parallel_config.world_size`（`TP × PP × PCP`）平分，不含 DP。若已算好每卡容量，可直接指定 `cpu_bytes_to_use_per_rank`。
 
-| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与工程处置 |
+| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与工程处置 |
 | --- | --- | --- |
-| **启动报找不到旧连接器名** | `v0.30.0` 起已更名为 `PreemptOffloadConnector`（实现类 `PreemptOffloadConnectorV1`），旧名 `RecomputeCPUOffloadConnector` 已退役 | 将 `--kv-transfer-config` 中的连接器名改为 `PreemptOffloadConnector` |
+| **启动报找不到旧连接器名** | 配置名是 `PreemptOffloadConnector`，实现类名 `PreemptOffloadConnectorV1` 没有单独注册为别名，旧名 `RecomputeCPUOffloadConnector` 已退役 | 将 `--kv-transfer-config` 中的连接器名改为 `PreemptOffloadConnector` |
 | **宿主机内存瞬间翻倍甚至触发系统 OOM Killer** | 两个字节参数都不写时，默认 `offload_host_memory_ratio = 1`，每个 worker 在主机锁出与整张卡显存 KV 池等大的锁页张量（且多 DP 组不共享） | 显式设置 `cpu_bytes_to_use_per_rank` 或调小 `offload_host_memory_ratio`，并按本机 worker 总数核算宿主机物理内存与 `memlock` 限额 |
-| **启动断言失败（PCP 或 DCP 大于 1）** | `v0.30.0` 在 `manager.py` 构造期硬断言 `dcp_world_size == 1 and pcp_world_size == 1` | `v0.30.0` 下关闭上下文并行，或升级至 `v0.32.0rc+` 解除该限制 |
+| **开了上下文并行后块数对不上** | DCP 按缓存组解析逻辑块跨度。PCP 增加工作进程数，单进程本地跨度不乘 PCP，因此主机协调器传 `pcp_world_size=1` | 用各组的实际跨度核算保存块数，再按实例卡数分摊主机字节预算 |
 | **设了字节预算但把 `offload_host_memory_ratio` 写 0 仍报错** | 校验先检查 `ratio` 必须为正有限数，即使已配置更高优先级的字节参数也不能用 `0` 或负数“关闭比例” | 省略 `offload_host_memory_ratio` 或保持正数，勿填 `0` |
 | **启动报与 Sparse KV offload 冲突** | `AscendConfig` 显式禁止 `PreemptOffloadConnector` 与稀疏 KV 卸载同开 | 按场景二选一：要扩大有效池选稀疏卸载，要保抢占免重算选本连接器 |
-| **Qwen3.5 开异步调度出现异常** | 官方指南注明 `v0.30.0` 周期下 Qwen3.5 搭配异步调度尚未完全验证支持 | 对受影响模型临时关闭异步调度，并对照同一 request ID 追踪保存与 `finished_recving` 日志 |
+| **Qwen3.5 开异步调度出现异常** | 官方指南注明 `v0.34.0` 周期下 Qwen3.5 搭配异步调度尚未完全验证支持 | 对受影响模型临时关闭异步调度，并对照同一 request ID 追踪保存与 `finished_recving` 日志 |
 
 ## 对照源码
 
 ### 怎么开与验证入口
 
-仅在 D 节点配置。下例两端均为 TP1、DP1，请按实际拓扑替换。`MultiConnector`（昇腾注册为 `AscendMultiConnector`）组合 PD 传输和抢占卸载，并启用 `recompute_scheduler_enable`[S1][C10]。
+仅在 D 节点配置。下例两端均为 TP1、DP1，请按实际拓扑替换。`MultiConnector`（昇腾注册为 `AscendMultiConnector`）组合 PD 传输和抢占卸载，并启用 `recompute_scheduler_enable`[S1][C8]。
 
 ```bash
 --additional-config '{"scheduler_config":{"recompute_scheduler_enable":true}}' \
@@ -244,7 +245,7 @@ file: recompute-cpu-offload-fig-cost-comparison
 
 ### 源码位置与口径边界
 
-- **入口、预算优先级与校验（`v0.30.0`）**：`PreemptOffloadConnectorV1`、三级预算解析与 `enable_offload_prefix_caching` 校验见 `preempt_offload_connector.py`[C2]；注册入口与稀疏卸载互斥见 `kv_transfer/__init__.py`[C11] 与 `ascend_config.py`[C12]；更名与设计背景见 PR `#16510` 与 RFC `#10820`[S15][S16]；离线快照见[S17]。
-- **调度侧管理、块数与混合状态**：`DCP=1 / PCP=1` 断言、主机块数公式、全有或全无、环形单私有块、Mamba 尾块、跨卡集齐与卷积偏移均位于 `preempt_offload/manager.py`[C3][C4][C5]；上游 `null_block` 与 `world_size` 定义见 `block_pool.py`[C13] 与 `parallel.py`[C14]。
-- **worker 侧同步搬运与执行器钩子**：锁页张量分配、`handle_preemptions`、`start_load_kv`、逐块同步 `_submit_transfer` 与卷积校正位于 `preempt_offload/worker.py`[C6][C7]；`ModelRunner` 调用点见 `model_runner_v1.py` 与 `v2/model_runner.py`[C8]；多连接器恢复优先见 `ascend_multi_connector.py`[C9]。
+- **入口、预算优先级与校验（`v0.34.0`）**：`PreemptOffloadConnectorV1`、三级预算解析与 `enable_offload_prefix_caching` 校验见 `preempt_offload_connector.py`[C2]；注册入口与稀疏卸载互斥见 `kv_transfer/__init__.py`[C9] 与 `ascend_config.py`[C10]；更名与设计背景见 PR `#16510` 与 RFC `#10820`[S13][S14]；离线快照见[S15]。
+- **调度侧管理、块数与混合状态**：上下文并行的本地跨度、主机块数公式、全有或全无、环形单私有块、Mamba 尾块、跨卡集齐与卷积偏移均位于 `preempt_offload/manager.py`[C3][C4][C17]。保存失败分流见[C16]；上游 `null_block` 与 `world_size` 定义见 `block_pool.py`[C11] 与 `parallel.py`[C12]。
+- **worker 侧同步搬运与执行器钩子**：锁页张量分配、`handle_preemptions`、`start_load_kv`、逐块同步 `_submit_transfer` 与卷积校正位于 `preempt_offload/worker.py`[C5]；MRV2 调用点见 `worker/v2/model_runner.py`[C6]；多连接器恢复优先见 `ascend_multi_connector.py`[C7]。
 - **口径与待核项**：`4` 位/块、`16 GiB/s` / `16,384` 位/s 及 `5` 行卷积窗口为教学设定[A]；`Qwen3-8B` 单块 `18 MiB`（`TP=4` 每卡 `4.5 MiB`、`4K` 搬 `144 MiB`）、`16,383` 可借块与 `4 GiB/s` 持平带宽由源码和模型公式静态推出[D]；同一步内其他请求同步停等由 `event.synchronize()` 推理得出[I]。待核：逐块同步 `copy_` 在不同 NPU 机型上的实测有效 PCIe 带宽与异构混合模型端到端恢复精度须实机验证。

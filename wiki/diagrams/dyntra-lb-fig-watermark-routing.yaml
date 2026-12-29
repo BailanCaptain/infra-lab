@@ -1,14 +1,16 @@
 mode: native-svg
 id: dyntra-lb-fig-watermark-routing
 caption: >-
-  DyntraLB 在 PD 分离 D 节点（MoE + DP>1）上的 KV 水位均衡闭环：步末先做候选预取与全组 All-Gather 交换块数向量，各组同步跑同一套四步规划器并只做本地暂停或接纳（不搬请求、暂停不还 KV 块），以及 v0.30.0 / main 的触发门槛与约束边界。
+  MoE 解码端的各 DP 组交换块数，本地执行相同规划。暂停请求保留 KV，下一步优先从持块队列挑选。动态模式的长请求阈值按块计算。
 size: [900, 572]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1579-L1635
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1748-L1785
     symbols: [DyntraLBConfig, bubble_threshold, long_req_block_threshold, dynamic_max_step]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L140-L245
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L151-L238
     symbols: [prepare_dyntra_lb_step, _run_lb_kv_prefetch, _refresh_blocked_waiting_requests]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/core/dyntra_lb_scheduler.py#L363-L420
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L352-L405
     symbols: [_lb_pause_request, _preempt_request, DyntraLBScheduler]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L121-L200
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L121-L240
     symbols: [DyntraLBDPEngineCoreProc, _balance_load, calc_bubble, fill_running_from_waiting, find_best_swap]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1798-L1842
+    symbols: [_downgrade_swa_bounded_replay]

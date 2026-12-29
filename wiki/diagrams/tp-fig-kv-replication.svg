@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-label="TP 成对切分省中间通信与 GQA/MLA KV 状态复制边界对比图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-label="TP 成对切分与 KV 状态触底复制对比：上半部展示先列切、本地非线性激活或头计算、再行切接末尾一次 All-Reduce 为何省去中间通信；下半部对比两类 KV 不再随 TP 缩小的边界——GQA 在 TP 大于 KV 头数时按 num_kv_head_replicas 跨卡复制（数为示意），以及 MLA 共享潜向量在未开启 DCP 时逐卡保留完整副本" font-family="var(--font-sans)">
   <title>TP 成对切分与 KV 状态触底复制对比。</title>
   <desc>上半部展示 ColumnParallelLinear 到本地激活或头计算再到 RowParallelLinear 与末尾一次 All-Reduce；下半部对比 GQA 在 TP 大于 KV 头数时的副本复制与 MLA 共享潜向量逐卡复制。</desc>
   <defs>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="EPLB 的一轮循环（数为示意）：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，这一步结束时等传完，换掉两张表、把权重写进位置；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。">
-  <title>EPLB 的一轮循环（数为示意）：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，这一步结束时等传完，换掉两张表、把权重写进位置；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="MRV2 动态 EPLB 的一轮重排示例：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，传输完成后逐层提交权重与映射；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。">
+  <title>MRV2 动态 EPLB 的一轮重排示例：两张卡、四个专家，「对」是 token–expert 配对的个数。① 窗口 1 里卡 0 的 E0、E1 各接 8 对，合计 16，卡 1 只有 4；② 后台算出把 E1 和 E2 对调，计划两边各 10；③ 一层一层传权重，收到的先放进接收区，传输完成后逐层提交权重与映射；④ 下一个窗口流量变了，E0 涨到 12 对，卡 0 又到 14，于是进入下一轮。虚线框是还没落地的计划或正在传的权重；每个专家接了几对写在专家块里，每张卡的合计写在卡名旁，负载条只表示长短。</title>
   <defs><marker id="eplb-cycle-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="eplb-cycle-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
   <rect x="24" y="64" width="196" height="150" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="40" y="52" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 合计 16</text>
@@ -88,11 +88,11 @@
   <text x="379" y="368" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E3</text>
   <text x="379" y="387" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">2 对</text>
   <text x="24" y="30" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">① 数：窗口 1 各专家接了多少对</text>
-  <text x="484" y="30" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">② 算：后台排新摆法</text>
+  <text x="484" y="30" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">② STAIR 规划新布局</text>
   <text x="484" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">③ 搬：传权重，传完再换表</text>
   <text x="24" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">④ 再数：流量变了</text>
   <text x="24" y="244" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">最忙 16 ÷ 平均 10 = 1.6</text>
   <text x="484" y="244" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">E1 与 E2 对调</text>
-  <text x="484" y="514" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">步末等传完，换表并写入权重</text>
+  <text x="484" y="514" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">传完后逐层提交权重与映射</text>
   <text x="24" y="514" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">最忙 14 ÷ 平均 10 = 1.4，回到 ① 再调</text>
 </svg>

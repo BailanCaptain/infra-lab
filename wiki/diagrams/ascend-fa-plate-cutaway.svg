@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 625" width="900" height="625" role="img" aria-label="FlashAttention 片上分块与在线 Softmax 立体拆解直觉图：左侧显存 HBM 流式读取 Q 与 K/V 分块，取消 N×N 显存落盘，片上缓冲执行在线 Softmax 重标定，右侧显存仅写回 O 分块">
-  <title>FlashAttention 片上分块与在线 Softmax 立体拆解直觉：左侧显存流式读取 Q/K/V 分块，不写回 N×N 中间矩阵，在片上缓冲内完成在线 Softmax 动态重标定并写回右侧显存的 O 分块。</title>
+  <title>FlashAttention 如何在片上更新分数与输出</title>
   <desc>关联源码符号：npu_fused_infer_attention_score, query, key_cache, value_cache, block_table, attn_output</desc>
 
   <image href="./wiki-illustrations/flash-attention-sram-cutaway.webp" x="55" y="120" width="790" height="382" preserveAspectRatio="xMidYMid meet"/>

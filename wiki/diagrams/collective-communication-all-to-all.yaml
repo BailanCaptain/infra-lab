@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-all-to-all
-caption: All-to-All：卡 i 的第 j 块发给卡 j，放进对方的第 i 块，不求和。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是本卡留给自己的那块，不用发。
+caption: All-to-All：卡 i 的第 j 块发给卡 j，落在接收卡的第 i 个位置，只换位置，不做归约。中间一格每列是一张收数据的卡，紫色箭头是经过通信送来的块，灰色虚线是本卡留给自己的那块，不用发。
 size: [880, 482]
 frames:
   - { label: 发之前：每张卡各有 4 块，第 j 块是要给卡 j 的, at: [8, 30], size: [864, 90] }
-  - { label: 卡 i 的第 j 块发给卡 j，放进它的第 i 块, at: [8, 158], size: [864, 188] }
+  - { label: 卡 j 按发送卡的编号排列收到的分块, at: [8, 158], size: [864, 188] }
   - { label: 发之后：卡 j 收齐每张卡发给它的那块, at: [8, 384], size: [864, 90] }
 grids:
   # 发之前
@@ -72,3 +72,6 @@ links:
   - { from: [821, 218], to: [821, 276], tone: control, dashed: true }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_utils.py#L63-L100'
+    symbols: [async_all_to_all]

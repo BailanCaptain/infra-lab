@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="v0.30.0 W8A8_MIX 组合式双方法架构与 is_kv_consumer Prefill/Decode 分流图">
-  <title>v0.30.0 W8A8_MIX（w8a8_pdmix.py）组合架构与 PD 角色分派：统一按静态路径加载全套缓冲区并补建 weight_scale_fp32，前向依 kv_transfer_config.is_kv_consumer 分流——Prefill/混部走动态逐 token 量化保精度，Decode/kv_both 走静态省算子开销（仅注册 linear，已移除 moe）。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="v0.34.0 W8A8_MIX 组合式双方法架构与 is_kv_consumer Prefill/Decode 分流图">
+  <title>W8A8_MIX 怎样按 KV 消费角色选择计算方式</title>
   <desc>关联源码符号：W8A8_MIX, AscendW8A8PDMixLinearMethod, _static_method, _dynamic_method, is_kv_consumer, weight_scale_fp32, process_weights_after_loading, quant_bias, deq_scale, weight_scale</desc>
   <defs>
     <marker id="pd-arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -16,7 +16,7 @@
   <!-- 顶部开放标题与注册边界提示（无顶栏黑条、无整图底框、无外层列框） -->
   <g font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
     <text x="16" y="30" font-size="15.5" font-weight="700" fill="#17211f">预填充/解码（PD）分离混合方案 (W8A8_MIX)</text>
-    <text x="884" y="30" text-anchor="end" font-size="14" font-weight="700" fill="#8f3229">v0.30.0 仅注册普通线性层 (W8A8_MIX) · 勿写 W8A8_PDMIX</text>
+    <text x="884" y="30" text-anchor="end" font-size="14" font-weight="700" fill="#8f3229">v0.34.0 仅注册普通线性层 (W8A8_MIX) · 勿写 W8A8_PDMIX</text>
   </g>
 
   <!-- 第 1 站：加载期统一建参 -->
@@ -93,6 +93,6 @@
   <line x1="16" y1="354" x2="884" y2="354" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 5"/>
   <g font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
     <text x="16" y="382" font-size="14" fill="#4d5652">通信重叠复用：预量化入口同样按节点角色委托对应子方法构造输入，</text>
-    <text x="16" y="408" font-size="14" fill="#4d5652">保证共享专家与通信重叠直接复用已量化激活，不重复量化（v0.30.0 已移除专家层注册）。</text>
+    <text x="16" y="408" font-size="14" fill="#4d5652">保证共享专家与通信重叠直接复用已量化激活，不重复量化（仅限普通线性层）。</text>
   </g>
 </svg>

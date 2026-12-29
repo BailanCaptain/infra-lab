@@ -18,7 +18,6 @@ aliases:
   - wide-EP
   - 分层通信
   - enable_mc2_hierarchy_comm
-  - mc2_comm_alg
   - should_skip_allreduce_across_dp_group
   - Distributed DP Server
   - 分布式 DP server
@@ -33,22 +32,26 @@ chapters:
   - '14'
 order: 20
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/large_scale_ep.md#L1-L473'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/large_scale_ep.md#L1-L473'
   - 'vllm@62d4bc3c:docs/serving/data_parallel_deployment.md#L75-L110'
   - 'vllm@62d4bc3c:docs/serving/expert_parallel_deployment.md#L279-L304'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L600-L615'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L724-L754'
   - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521'
   - 'vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L82-L157'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L467'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2180-L2200'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L326-L466'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1452-L1520'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2220-L2247'
   - 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L421-L451'
-  - 'vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L985'
+  - 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L1126'
   - 'raw:sha256-d990647916dbe31b7c0c53a1b86e440803a723eba04c54600568020a9bb4461d.md#L1-L924'
   - 'https://arxiv.org/abs/2506.12708'
   - 'https://arxiv.org/abs/2503.20377'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L710-L715'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1086-L1112'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1442-L1451'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L1067-L1087'
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1325-L1328"
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: collective-communication
@@ -64,7 +67,7 @@ relations:
     kind: builds-on
     note: 理解专家放置和 Dispatch/Combine 派发组合
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -182,7 +185,9 @@ $$\text{handshake\_port} = \text{kv\_port} + \text{dp\_rank} \times (\text{TP} \
 
 ## 在昇腾上，组要多大才走得上 MC2？
 
-**在 Atlas A2 上进入 MC2 须同时满足三道门槛：每卡路由专家数 $\le 24$、EP 组 $\ge 16$ 张卡、本步最大 token 数不超过动态容量上限；单台 A2 仅 8 张卡，因此 A2 跑 MC2 至少需要两台机器。Atlas A3 无前两条规模限制。**
+Atlas A2 先检查 `use_cann_megamoe()`，再检查融合档 `1` 且 `EP ≤ 32`。命中任一条件就走 `FUSED_MC2`。
+
+**排除融合后，进入普通 MC2 须同时满足三道门槛：每卡路由专家数 $\le 24$、EP 组 $\ge 16$ 张卡、本步最大 token 数不超过动态容量上限；单台 A2 仅 8 张卡，因此 A2 跑 MC2 至少需要两台机器。Atlas A3 无前两条规模限制。**
 
 把两条部署期规模门槛代入标准 MoE 模型 **`Qwen3-30B-A3B`**（每层 128 个路由专家、每 token 选 8 个）与上节 256 专家示例，差距立刻显露：
 
@@ -195,14 +200,16 @@ $$\text{handshake\_port} = \text{kv\_port} + \text{dp\_rank} \times (\text{TP} \
 
 **物理链路与跨机加速手段。** 多机组成同一个 EP 组要求所有服务器位于同一局域网且 NPU 全互通：Atlas A2 机内走 **HCCS**、跨机走 **RDMA / RoCE**（用 `hccn_tool -i <0..7> -ping -g address` 预检）；Atlas A3 超节点机内机外均走 HCCS（用 `npu-smi info -t spod-info -i <0..7> -c <0|1>` 查双裸片 `superpodid`/`sdid`，用 `hccn_tool -i <0..15> -hccs_ping -g sdid <对端SDID>` 测跨机 HCCS，纯超节点组网下未接线 RoCE 口显示 `DOWN` 属正常；可直接切至[片间互联数据流 3D 视角](#/hardware?level=4&flow=interconnect)与[8 卡整机主板 3D 拓扑](#/hardware?level=2)观察机内互联与跨机网口布局）。面对大集群跨机尾时延，昇腾提供两类核心优化：
 
-- **A2 机内汇聚分层通信（`mc2_comm_alg = "hierarchy"`）**：不再让本机 8 张卡各自向远端发起零散跨机小包，而是先经机内 HCCS 汇聚同目标节点的 token，单跳跨机后再在目标机内二次分发。因分层通信要求各 rank 每步 token 数一致（`global_bs = 0`），它与“decode 跳过每步 DP 同步”互斥。
-- **A3 / 昇腾下一代推理芯片 Ascend 950DT 微块通算融合（`FUSED_MC2` / `CANN MegaMoe`）**：把 `dispatch → 专家分组矩阵乘 → combine` 切分成细粒度微块流水重叠，让网络搬运与计算并行推进。
+`v0.34.0` 已移除 `enable_mc2_hierarchy_comm`。在 `--additional-config` 中改用 `mc2_comm_alg`，可填 `""`（默认）、`"fullmesh"`、`"hierarchy"` 或 `"fullmesh_v2"`。后两项须有硬件支持。支持第二版全连接的设备会把 `"fullmesh"` 转成算子参数 `"fullmesh_v1"`。
+
+- **A2 机内汇聚分层通信（`mc2_comm_alg = "hierarchy"`）**：不再让本机 8 张卡各自向远端发起零散跨机小包，而是先经机内 HCCS 汇聚同目标节点的 token，单跳跨机后再在目标机内二次分发。因分层通信要求各 rank 每步 token 数一致（`global_bs = 0`），它与“decode 跳过每步 DP 同步”互斥。 分层模式至多支持 512 个专家，不能同时开启融合 MC2。
+- **A2 / A3 / Ascend 950DT 微块通算融合（`FUSED_MC2` / `CANN MegaMoe`）**：把 `dispatch → 专家分组矩阵乘 → combine` 切分成细粒度微块流水重叠，让网络搬运与计算并行推进。
 
 ```wiki-diagram
 file: large-scale-ep-fig-hierarchy-comm
 ```
 
-在 `v0.30.0` 主基线中，硬件画像驱动的 `select_moe_comm_method` 统一负责跨机选路（开启 **LoRA**［低秩微调适配器］叠加 EP 时强制走 `ALLTOALL`）；decode 侧若想跳过每步跨 DP 元数据同步（`should_skip_allreduce_across_dp_group`），必须同时满足：MoE 的 `kv_consumer` 角色、关闭分层通信与 `MegaMoe`、decode 最大批命中 `MC2 / FUSED_MC2`，并且满足「prefill 最大批也走 MC2 且图模式不分 P/D」或「开启 `recompute_scheduler_enable`」（`v0.34.0+` 进一步排除 `qkv_iproj_tensor_parallel_size > 1` 与图依赖细粒度 TP）。
+在 `v0.34.0` 主基线中，硬件画像驱动的 `select_moe_comm_method` 统一负责跨机选路（开启 **LoRA**［低秩微调适配器］叠加 EP 时强制走 `ALLTOALL`）；decode 侧若想跳过每步跨 DP 元数据同步（`should_skip_allreduce_across_dp_group`），必须同时满足：MoE 的 `kv_consumer` 角色、关闭分层通信与 `MegaMoe`、decode 最大批命中 `MC2 / FUSED_MC2`，并且满足「prefill 最大批也走 MC2 且图模式不分 P/D」或「开启 `recompute_scheduler_enable`」。若 `qkv_iproj_tensor_parallel_size > 1`，或目标模型的 `finegrained_tp_config.requires_graph()` 为真，则仍须同步。
 
 关于双机 16 卡混合模型作为跨机第一档（EP16、每卡 18 专家跨过 A2 MC2 门槛，但仍用单前端 + `headless` 内置分派且未做 PD 分离）以及场景 M 113 倍载荷跃升的完整对照，已归档至独立全案分册：[GLM-5.3-Flash 并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
 
@@ -238,13 +245,13 @@ $$B_{\text{cross-domain}} = 2 \cdot N_{\text{tok}} \cdot k \cdot p_{\text{cross}
 
 分别确认 `--enable-expert-parallel`、外置 DP 负载均衡参数、路由代理和 P/D 拓扑。只开启专家并行不会自动配置外部路由。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **稠密模型或 `DP <= 1` 强开外置 DP LB** | `data_parallel_external_lb` 要求 `DP > 1` 且仅支持 MoE；指定 `--data-parallel-rank` 时 `data_parallel_size_local` 只能为 `1` 或省略 | 启动抛 `ValueError`；稠密模型直接起互不相干的独立 vLLM 实例 |
 | **混用多种 DP 分派模式** | 同时传入 `external_lb`、`hybrid_lb` 或 `multi-port` 中的两项以上 | 启动抛 `ValueError: Cannot use more than one data parallel load balancing mode.` |
-| **照抄旧文档废弃键或无效环境变量** | `v0.30.0+` `additional_config` 默认严格校验拒绝未知键（如旧文档中的 `enable_weight_nz_layout`、`enable_prefill_optimizations`）；`VLLM_ASCEND_EXTERNAL_DP_LB_ENABLED` 全仓无读取 | 严格模式直接启动报错，无效环境变量静默失效；以 `v0.30.0` 现役字段与 `examples/external_online_dp` 模板为准 |
+| **照抄旧文档废弃键或无效环境变量** | `v0.34.0` `additional_config` 默认严格校验拒绝未知键（如旧文档中的 `enable_weight_nz_layout`、`enable_prefill_optimizations`）；`VLLM_ASCEND_EXTERNAL_DP_LB_ENABLED` 全仓无读取 | 严格模式直接启动报错，无效环境变量静默失效；以 `v0.34.0` 现役字段与 `examples/external_online_dp` 模板为准 |
 | **只靠环境变量传 DP 参数误当外置分派** | 仅设 `VLLM_DP_SIZE` / `VLLM_DP_RANK` 而不传 `--data-parallel-rank` 命令行参数 | 仅在 `DP=1` 时触发回退读取，不等同完整外置 HTTP 分派；生产务必显式传 CLI 参数 |
-| **分层通信与跳过 DP 同步冲突** | `mc2_comm_alg="hierarchy"`（`v0.30.0` 弃用旧键 `enable_mc2_hierarchy_comm`，`v0.34.0+` 已移除）要求各 rank 等宽 `global_bs=0` | `should_skip_allreduce_across_dp_group` 强制返回 `False`，每步继续做 DP 同步 |
+| **分层通信与跳过 DP 同步冲突** | `mc2_comm_alg="hierarchy"` 要求各 rank 等宽 `global_bs=0` | `should_skip_allreduce_across_dp_group` 强制返回 `False`，每步继续做 DP 同步 |
 | **示例 proxy 参数与 JSON 尾逗号坑** | `load_balance_proxy_server_example.py` 仅接受逐个列出的 hosts/ports（无 `*-num`/`*-inc` 参数）；`--kv-transfer-config` 严格 JSON 拒尾逗号 | 启动报参数解析错或配置校验库 `pydantic` 报 `json_invalid`；核对严格 JSON 与完整端点列表 |
 
 ## 对照源码
@@ -264,5 +271,5 @@ $$B_{\text{cross-domain}} = 2 \cdot N_{\text{tok}} \cdot k \cdot p_{\text{cross}
 ### 源码位置
 
 - **官方部署指南**：8 台 A3 4P4D 示例、物理全互通前提与 3.5k/1.1k 负载条件见 `large_scale_ep.md`[S1]；上游内置前端瓶颈、hybrid 与外置分派设计及 P/D 分后端建议见上游文档[S2][S3]；离线核验快照见[S12]。
-- **外置分派、选路与跳过同步（`v0.30.0`）**：`local_engines_only`、稠密模型拦截与四种分派启动分支在 `parallel.py`、`arg_utils.py` 与 `serve.py`[C4][C5][C6]；硬件画像驱动的 `select_moe_comm_method` 在 `ascend_forward_context.py`[C7]；`should_skip_allreduce_across_dp_group`（含 `hierarchy` / `MegaMoe` / `recompute` 守卫）在 `utils.py`[C8]。
+- **外置分派、选路与跳过同步（`v0.34.0`）**：`local_engines_only`、稠密模型拦截与四种分派启动分支在 `parallel.py`、`arg_utils.py` 与 `serve.py`[C4][C5][C6]；硬件画像驱动的 `select_moe_comm_method` 在 `ascend_forward_context.py`[C7]；`should_skip_allreduce_across_dp_group`（含 `hierarchy` / `MegaMoe` / `recompute` 守卫）在 `utils.py`[C8]。 `mc2_comm_alg` 的枚举、校验与传给算子的值分别见 [C15][C16][C17]。上游弹性 EP 要求启用 EPLB，允许外置分派，拒绝混合模式 [C18]。昇腾平台会拒绝弹性 EP 与 EPLB 的组合 [C19]。
 - **超节点拓扑与推演待核边界**：CloudMatrix 384（384 颗双 die 910C、单卡 `392 GB/s`［单 die `196 GB/s`］UB 与单卡 `400 Gbps`［单 die `200 Gbps`］RDMA、EP320）与 UB-Mesh 分层局域拓扑见公开架构论文[S13][S14]；`60 GiB` 专家摊薄表、$1 - 0.95^R$ 拖离概率、$32.0 / 16.0 / 4.8\text{ MiB}$ 跨域流量账与示例代理估分对比为教学设定与公式推算[A][D]；跨机真实流量占比、分层通信收益、热点专家峰均比及官方示例 D 侧（`256` token / `28` 并发）是否实际命中跳过 DP 同步，仍缺现场 HCCL / 网卡 trace 与启动日志实测[I]。

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 548" width="900" height="548" role="img" aria-label="低比特位域与块缩放对比" font-family="var(--font-sans)">
-<title>单元素位域与微缩放分组对比</title>
+<title>从单元素位域到微缩放分组</title>
 <desc>group_size, float8_e4m3fn, weight_scale, float4_e2m1fn_x2, npu_dynamic_mx_quant, kv_cache_torch_dtype, v_cache_scale</desc>
 <text x="14" y="28" font-size="16" font-weight="700" fill="#17211f">单元素位域解剖：指数 E 管数量级范围，尾数 M 管同区间分辨率</text>
 <line x1="14" y1="38" x2="886" y2="38" stroke="#b8bcb5" stroke-width="1.4"/>

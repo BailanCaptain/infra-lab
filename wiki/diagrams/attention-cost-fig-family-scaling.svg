@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="五类注意力 Decode 逻辑读取增长曲线与 Qwen3 单请求 BF16 缓存容量增长曲线图" font-family="var(--font-sans)">
-  <title>注意力增长曲线（MHA/GQA/MLA/稀疏/线性）与 Qwen3 单请求 BF16 容量对照（0 → 32K）</title>
+  <title>历史长度怎样改变单步读取量和缓存容量</title>
   <desc>关联 FullAttentionSpec、MLAAttentionSpec、MambaSpec、AscendSFABackend：左侧笛卡尔曲线对比五类注意力 Decode 单步读取随历史长度 n 的增长阶（含稀疏主读在 K_top 处封顶与索引器线性反超）；右侧按真实比例对比 0 到 32K 上下文下 MHA、Qwen3-8B（4.50 GiB）、Qwen3-30B-A3B（3.00 GiB）、同 36 层 MLA（1.27 GiB）与线性固定状态 O(1) 的单请求缓存容量。</desc>
 
   <!-- Titles & Vertical Divider -->

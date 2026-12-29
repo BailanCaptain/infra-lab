@@ -10,7 +10,7 @@ legacyAnchors:
 summary: >-
   TP 组里 MLA 的 KV cache 每张卡各存一份一样的；KVPP 把各层分给不同的卡长期保存，每卡另留 2
   个暂存区，算到某层时由常驻卡提前一层整层广播。对照 GQA（如 Qwen3-8B）为何无需 KVPP，讲清分法、容量账、广播与等待，以及
-  v0.30.0 非混合 MLA 支持边界。
+  v0.34.0 非混合 MLA 支持边界。
 aliases:
   - KVPP
   - KV Pipeline Parallelism
@@ -36,23 +36,23 @@ chapters:
 order: 60
 sources:
   - 'https://z.ai/blog/scaling-pain'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/kvpp.md#L1-L234'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/kvpp.md#L1-L64'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L110'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kvpp.md#L1-L235'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/kvpp.md#L1-L66'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43-L118'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L139-L156'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L21-L211'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L1162'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L207'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L735-L1239'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/kvpp_cache.py#L13-L57'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kvpp.py#L9-L36'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L16-L114'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_states/default.py#L211-L228'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/kvpp.py#L16-L139'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_states/default.py#L533-L551'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L2709-L2714'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L2010-L2017'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2758-L2766'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L880-L902'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L266-L304'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L2317-L2334'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1683-L1698'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L802-L823'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L585-L627'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L326-L360'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: kv-cache
@@ -80,7 +80,7 @@ relations:
     kind: conflicts-with
     note: 仅针对 CP 中的 DCP：DCP 将同层历史按位置分存，KVPP 按层常驻并广播；当前实现明确禁止两者同开。此限制不适用于满足条件的 PCP。
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-28'
 origin: gap
 ---
 
@@ -88,7 +88,7 @@ origin: gap
 
 在多卡 [张量并行（TP）](tensor-parallel.md) 下，标准分组查询注意力 **[GQA](gqa.md)**（如 8 个 KV 头的 `Qwen3-8B`）可以把不同 KV 头均分给不同卡，每张卡存的内容互不重复；但 **[MLA（多头潜在注意力）](mla.md)** 把所有注意力头的键值历史压成了**唯一一条共用的低秩潜向量**，没法再按头切分，结果 `TP=8` 时组内 8 张卡被迫把一模一样的 [KV cache（键值缓存）](kv-cache.md#kv-cache-是什么) 各自完整存了一遍。
 
-**KVPP（KV Pipeline Parallelism，KV 按层流水常驻）是 `vllm-ascend`（自 `v0.30.0` 起合入正式主基线）专门用来消除 MLA 组内 KV 重复副本的特性：模型的计算分工保持原样不动，但每一层的 KV cache 只交给组内某一张“常驻卡”长期保存，其余卡仅预留 2 个临时暂存区；前向算到某一层前，由该层常驻卡提前一层把整层历史广播（[Broadcast](collective-communication.md#broadcast)）给同组其他卡，算完立即把暂存区腾给后续层复用。**
+**KVPP（KV Pipeline Parallelism，KV 按层流水常驻）是 `vllm-ascend`专门用来消除 MLA 组内 KV 重复副本的特性：模型的计算分工保持原样不动，但每一层的 KV cache 只交给组内某一张“常驻卡”长期保存，其余卡仅预留 2 个临时暂存区；前向算到某一层前，由该层常驻卡提前一层把整层历史广播（[Broadcast](collective-communication.md#broadcast)）给同组其他卡，算完立即把暂存区腾给后续层复用。**
 
 用一个 8 层 MLA 模型跑在 `TP=4` 四张卡上的小算例就能一眼看懂：不开 KVPP 时，4 张卡各存满 8 层相同历史（共存 4 遍）；开启 KVPP 后，卡 0 只常驻第 0、1 层，卡 1 常驻第 2、3 层，卡 2 常驻第 4、5 层，卡 3 常驻第 6、7 层，每张卡外加 2 个轮流接数据的暂存区：
 
@@ -104,11 +104,11 @@ file: kvpp
 
 接着上面的例子算一下（示意数）：每张卡给 KV cache 留 `48 MiB`。KV cache 按块存放，一块装固定个数的位置（见 [KV cache 按块存放](kv-cache.md#缓存按块存放一个位置的-kv-写进哪一格)）；一个块号要在 8 层上各占一格，假设每层每块 `1 MiB`，一个块号就是 `8 MiB`，每张卡只能分出 `48 ÷ 8 = 6` 块。4 张卡一共拿出了 `192 MiB`，装的却只是同样的 `6` 块历史。块用完以后，调度器只能少接请求，或者把正在跑的请求挤出去、以后再重算。
 
-不是所有 attention 都会这样复制。标准 GQA 有多个 KV 头，只要满足整除约束（`TP <= n_kv` 时 `n_kv % TP == 0`），TP 就把不同 KV 头分给不同卡、零重复：例如稠密模型 `Qwen3-8B` 有 8 个 KV 头，`TP ≤ 8`（且整除 8）时零重复；混合专家（MoE）模型 `Qwen3-30B-A3B` 有 4 个 KV 头，`TP=4` 时同样零重复，只有 `TP > n_kv` 且 `TP % n_kv == 0`（如 `TP=8`）时才按 `TP // n_kv` 复制（见 [GQA 页](gqa.md#张量并行时kv-头不够分就要复制)），都不属于 KVPP 的目标对象。而 MLA 只有 1 条共用的潜向量，TP 开到几就复制几份，因此 `v0.30.0` 将 KVPP 的适用模型限定为非混合 MLA 与稀疏快速注意力（**SFA**，通过索引器只读最相关的 `top-k` 历史块）模型。不过 MLA 也不是非走 KVPP 不可：下表里的解码上下文并行（**DCP**）是把同一层 MLA 历史按序列位置分存到各卡的另一条路，所以 KVPP 和 DCP 不能同开。
+不是所有 attention 都会这样复制。标准 GQA 有多个 KV 头，只要满足整除约束（`TP <= n_kv` 时 `n_kv % TP == 0`），TP 就把不同 KV 头分给不同卡、零重复：例如稠密模型 `Qwen3-8B` 有 8 个 KV 头，`TP ≤ 8`（且整除 8）时零重复；混合专家（MoE）模型 `Qwen3-30B-A3B` 有 4 个 KV 头，`TP=4` 时同样零重复，只有 `TP > n_kv` 且 `TP % n_kv == 0`（如 `TP=8`）时才按 `TP // n_kv` 复制（见 [GQA 页](gqa.md#张量并行时kv-头不够分就要复制)），都不属于 KVPP 的目标对象。而 MLA 只有 1 条共用的潜向量，TP 开到几就复制几份，因此 `v0.34.0` 将 KVPP 的适用模型限定为非混合 MLA 与稀疏快速注意力（**SFA**，通过索引器只读最相关的 `top-k` 历史块）模型。不过 MLA 也不是非走 KVPP 不可：下表里的解码上下文并行（**DCP**）是把同一层 MLA 历史按序列位置分存到各卡的另一条路，所以 KVPP 和 DCP 不能同开。
 
 **代价是通信，而且是整层的通信。** 常驻卡每次发的是这一层已经分配出去的全部块，不管这一步真正在跑的请求用了其中几块。能装的块多了几倍，每层要搬的字节就跟着多几倍，这是同一件事的两面，具体数在「历史怎样到位」一节演算。
 
-还要考虑暂存、等待与执行模式：每张卡要多留 2 个暂存区的显存；每层计算前可能要等广播到位；在 `v0.30.0` 主基线上，执行模式只接受 `eager`（算子逐个下发）或 `PIECEWISE` 分段图模式，不支持 `FULL` 全图回放（见 [ACL Graph](acl-graph.md)）。所以它换来的是容量，不是速度：官方在非混合 SFA 模型上测到能装的 token 多了五六倍，同时长输入的首 token 时间（TTFT）变长、prefill 吞吐下降，数字和测试条件见文末「对照源码」。
+还要考虑暂存、等待与执行模式：每张卡要多留 2 个暂存区的显存；每层计算前可能要等广播到位；在 `v0.34.0` 主基线上，执行模式只接受 `eager`（算子逐个下发）或 `PIECEWISE` 分段图模式，不支持 `FULL` 全图回放（见 [ACL Graph](acl-graph.md)）。所以它换来的是容量，不是速度：官方在非混合 SFA 模型上测到能装的 token 多了五六倍，同时长输入的首 token 时间（TTFT）变长、prefill 吞吐下降，数字和测试条件见文末「对照源码」。
 
 KVPP 和几种名字相近的做法，改的东西不同：
 
@@ -129,7 +129,7 @@ KVPP 和几种名字相近的做法，改的东西不同：
 
 1. **按层号排好，连续地分。** 8 层分给 4 张卡，每张 2 层：卡 0 拿第 0、1 层，卡 1 拿第 2、3 层，依此类推。除不尽时，余数由排在前面的卡各多拿一层：10 层分给 4 张卡是 `10 ÷ 4 = 2` 余 `2`，卡 0、1 各拿 3 层，卡 2、3 各拿 2 层。开了 PP 时，每一段只分自己那段里的层。
 2. **一层要一起存的几份缓存捆在一起，归同一张卡。** 除了主 KV cache，有的模型每层还有索引器缓存、量化用的缩放系数，它们跟着这一层走，在显存里连着放，代码里叫这一层的缓存包（`bundle`）。广播也是整个缓存包一起发。
-3. **投机解码草稿层（如多词预测 MTP、DSpark、轻量草稿头投机解码 EAGLE3）不参与划分。** 草稿层先猜后面几个 token，再交给主模型验证（见 [投机解码](speculative-decoding.md)）；`v0.30.0` 通过加载器显式登记草稿层归属，要求草稿层不能与主模型共享 KV cache，并在需要它的 PP 段上每卡完整留一份。
+3. **投机解码草稿层（如多词预测 MTP、DSpark、轻量草稿头投机解码 EAGLE3）不参与划分。** 草稿层先猜后面几个 token，再交给主模型验证（见 [投机解码](speculative-decoding.md)）；MRV2 通过 `register_kvpp_draft_layers`显式登记草稿层归属，要求草稿层不能与主模型共享 KV cache，并在需要它的 PP 段上每卡完整留一份。
 
 暂存区固定是 `2` 个，和组里有几张卡无关：一个装正在算的这一层，一个接提前发来的下一层，按层的顺序轮流用。每个暂存区按参与划分的层里最大的那一层缓存包开，草稿层不计入。
 
@@ -151,7 +151,7 @@ $$\text{BytesPerBlock}_{\max} = \left(\left\lceil \frac{L}{N} \right\rceil + 2\r
 
 **调度器那一侧的逻辑规格不变。** 每张卡算出块数后，把它乘回「不开 KVPP 时一个块号要占的字节」报给引擎。所以引擎和调度器看到的仍是原来那套块规格、块号和块表（见 [KV cache 规格](kv-cache-spec.md)），只是块数从 `6` 变成了 `12`；[前缀缓存](prefix-caching.md)和[块分配](vllm-kv-block-allocation.md)沿用这些逻辑块。调度器眼里每张卡放着 `12 × 8 MiB = 96 MiB` 的历史，本例每卡有效缓存张量合计 `48 MiB`，差的那部分靠广播从别的卡借。DCP 则不同，它真的把同一层的历史按位置分开存，每张卡上只有一部分位置。
 
-有效张量之外还有分配开销：`v0.30.0` 为每段缓冲额外申请 `2 MiB` 对齐余量，再从中截出按 `2 MiB` 对齐的视图；上例每卡两个常驻层、两个暂存区共四次申请，额外预留 `8 MiB`。完整高带宽显存（HBM）占用仍需结合底层分配器管理成本按实际分配记录核算。
+有效张量之外还有分配开销：`v0.34.0` 为每段缓冲额外申请 `2 MiB` 对齐余量，再从中截出按 `2 MiB` 对齐的视图；上例每卡两个常驻层、两个暂存区共四次申请，额外预留 `8 MiB`。完整高带宽显存（HBM）占用仍需结合底层分配器管理成本按实际分配记录核算。
 
 ## 算到某一层时，历史怎样到位？
 
@@ -184,18 +184,18 @@ file: kvpp-fig-layer-residency
 
 **通信组只在一个数据并行（DP）请求执行组、一个 PP 段之内（组大小为 `TP × PCP`），不跨 DP 或 PP；与 DCP 严格互斥，且限定非混合 MLA/SFA 模型。** 组内广播依托机内高速互联（8 卡服务器与卡间互联拓扑可结合[硬件 3D 主机视图](#/hardware?level=2)对照）。
 
-先认清几个相关词：**PCP**（预填充上下文并行）把一条长 prompt 的位置分给几组卡一起算 prefill，**DCP**（解码上下文并行）把 decode 历史按位置分到多张卡，两者见 [上下文并行](context-parallel.md)；**Model Runner V2**（第二代执行器 MRV2）是新版前向执行器，见 [NPU model runner](npu-model-runner.md)；**PD 分离**把预填充和解码拆到两套实例并用连接器交接历史。`v0.30.0` 主基线的组合边界如下（后续版本新增的 `MooncakePushConnector` 与 Mooncake 逐层池化协同见文末[版本差异](#版本差异)）：
+先认清几个相关词：**PCP**（预填充上下文并行）把一条长 prompt 的位置分给几组卡一起算 prefill，**DCP**（解码上下文并行）把 decode 历史按位置分到多张卡，两者见 [上下文并行](context-parallel.md)；**Model Runner V2**（第二代执行器 MRV2）是新版前向执行器，见 [NPU model runner](npu-model-runner.md)；**PD 分离**把预填充和解码拆到两套实例并用连接器交接历史。`v0.34.0` 主基线的组合边界如下。
 
-| 一起开的是 | 能不能 | `v0.30.0` 主基线条件 |
+| 一起开的是 | 能不能 | `v0.34.0` 主基线条件 |
 |---|---|---|
 | [PP（流水线并行）](pipeline-parallel.md) | 能 | 每一段只把本段层分给段内卡，各段各建一组、各自广播，组不跨段（PP 端到端输出一致性留意见 [PP 页](pipeline-parallel.md)） |
 | [DP（数据并行）](data-parallel.md) | 能 | 每个 DP 请求执行组分别建组，不跨 DP |
-| PCP（预填充上下文并行） | 能 | 组大小为 `size = TP × PCP`（单开 `PCP > 1` 而 `DCP = 1` 时 MLA 仍在 `TP × PCP` 域内逐卡复制常驻 KV，KVPP 正好跨该复制域去重）；`PCP > 1` 须配第二代执行器 MRV2 |
+| PCP（预填充上下文并行） | 能 | 组大小为 `size = TP × PCP`（单开 `PCP > 1` 而 `DCP = 1` 时 MLA 仍在 `TP × PCP` 域内逐卡复制常驻 KV，KVPP 正好跨该复制域去重） |
 | DCP（解码上下文并行） | 不能 | 启动直接报错（`KVPP and DCP cannot be enabled at the same time.`） |
 | 图模式 | 仅 `eager` 或 `PIECEWISE` | 不支持 `FULL` 全图模式（含 `FULL_DECODE_ONLY`） |
 | 投机解码（MTP / DSpark / EAGLE3） | 仅固定步数 `K` | 草稿层不参与划分、每卡整份留存，且不可与主模型共享 KV cache；不支持动态 `K` |
-| [PD 分离](pd-disaggregation.md) | 能（支持 `MultiConnector`） | `v0.30.0` 使用 `MooncakeConnectorV2`；只在预填充实例（`kv_producer`）开，解码实例（`kv_consumer`）必须关 |
-| [外部 KV 池](kv-pool.md) | 能（支持 `MultiConnector`） | 使用 `AscendStoreConnector`（Memcache 后端配 `kv_producer` 或 `kv_both`，整块加载 `load_async=true`）；每卡只存常驻层与本卡草稿缓存 |
+| [PD 分离](pd-disaggregation.md) | 能（支持 `MultiConnector`） | `MooncakeConnectorV2` 和 `MooncakePushConnector` 都支持；只在预填充实例（`kv_producer`）开，解码实例（`kv_consumer`）必须关 |
+| [外部 KV 池](kv-pool.md) | 能（支持 `MultiConnector`） | 使用 `AscendStoreConnector`（Memcache 后端配 `kv_producer` 或 `kv_both`，整块加载 `load_async=true`）；Mooncake 逐层池化可搭配 PCP，但不能同时启用 PCP 与 DCP，也不能叠加多卡 DCP 和 KVPP |
 | [CPU offload](kv-cache-cpu-offload.md) 等其他连接器 | 启动检查拒绝 | 不在 `_KVPP_SUPPORTED_CONNECTORS` 白名单内，启动直接抛 `ValueError` |
 
 接外部 KV 池与 PD 分离时还有两条关键机制：
@@ -225,11 +225,11 @@ KVPP 只改变各层历史的常驻位置，不增加卡数，也不改变 TP、
 
 先确认 `DCP` 没有超过 `1`，否则启动校验会拒绝这组配置。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **混合注意力模型或非 MLA 模型误开** | 仅支持非混合 MLA / SFA 且全模型单一 `FullAttentionSpec` + 统一 `block_size` | 启动直接抛 `ValueError: KVPP currently supports only non-hybrid MLA models.`；GQA（如 `Qwen3-8B`）与混合架构（如 GLM 稀疏 MLA + KDA）不可开启 |
 | **图模式误配 `FULL` 或 `FULL_DECODE_ONLY`** | 仅放行 `--enforce-eager` 或 `cudagraph_mode = PIECEWISE` | 开全图模式启动抛 `ValueError: KVPP supports eager execution or PIECEWISE only.`；上线须显式配 `PIECEWISE` 或 `--enforce-eager` |
-| **PD 分离解码端误开或连接器越界** | 白名单仅 `MooncakeConnectorV2`、`AscendStoreConnector`（`v0.34.0+` 增 `MooncakePushConnector`），均支持 `MultiConnector`；其中 `MooncakeConnectorV2`（及 `v0.34.0+` `MooncakePushConnector`）在解码端（`kv_consumer`）必须关闭 | 越界连接器或在 Mooncake 解码端开 KVPP 直接抛 `ValueError`；`CPU offload` 等其他连接器不可混开 |
+| **PD 分离解码端误开或连接器越界** | 白名单为 `MooncakeConnectorV2`、`MooncakePushConnector` 和 `AscendStoreConnector`，可用 `MultiConnector` 组合。两个 Mooncake 点对点连接器在解码端（`kv_consumer`）必须关闭 | 越界连接器或在 Mooncake 解码端开 KVPP 直接抛 `ValueError`；`CPU offload` 等其他连接器不可混开 |
 | **与 DCP 同开或草稿层共享主模型 KV** | `decode_context_parallel_size != 1` 严格互斥；投机解码仅限固定 `K` 且草稿层不可共享目标层 KV | 启动分别抛 `KVPP and DCP cannot be enabled at the same time.` 或 `KVPP does not support draft layers sharing target KV caches.` |
 | **短 PP 段容量反降与空载大广播** | 每卡单块占 `⌈L/N⌉ + 2` 份（如 `2` 层 `4` 卡占 `3` 份反超不开的 `2` 份）；有历史时整层全发已分配块 | 拆较短 PP 段须逐段重算块数；低并发长池化时需评估整层广播对 TTFT 的影响 |
 | **外部 Memcache 池化漏配异步加载** | `AscendStoreConnector` 的 `load_async` 默认 `false`，配合 Memcache + KVPP 须显式设 `load_async: true` 与 `discard_partial_chunks: true` | 漏配会导致同步阻塞或尾部块不对齐；与 PD 同机部署时须为不同服务预留不重叠握手端口 |
@@ -257,9 +257,8 @@ vllm serve <非混合 MLA/SFA 模型路径> \
 
 ### 源码位置
 
-以下编号与页首 `v0.30.0` 基线 `sources` 一一对应（跨版本演进索引见上方版本差异切片）：
 
-- **配置校验与建组**：`KVPPConfig`、白名单 `_KVPP_SUPPORTED_CONNECTORS` 与 `validate` 见 `ascend_config.py:38-110`；按 DP 执行组与 PP 段建 `kvpp` 通信组见 `parallel_state.py:108-125` [C5]。
-- **层划分、预算与显存对齐分配**：`KVPP_SCRATCH_BUFFER_COUNT = 2`、`register_kvpp_draft_layers`、`map_kvpp_layers_to_owners` 与 `create_kvpp_cache_allocation_plan` 见 `core/kv_cache_placement.py:21-211`；物理块数乘回逻辑字节与全局取最小块数见 `worker.py:558-1162` [C7] 与上游 `kv_cache_utils.py:2758-2766` [C14]；`2 MiB` 对齐连续分配与双暂存区按 `% 2` 轮换见 `worker/kvpp_cache.py:13-57` [C8]。
-- **独立流广播、提前一层调度与连接器过滤**：`BroadcastKVPPTransport.prefetch` 见 `distributed/kvpp.py:9-36` [C9]；单线程预取执行器 `KVPPScheduler`、有历史判定与 `mla_v1 / sfa_v1` 等待点见 `worker/v2/kvpp.py:16-114` [C10]、`v2/model_states/default.py:211-228` [C11] 与 `attention/{mla_v1,sfa_v1}.py` [C12][C13]；外部 KV 池与 Mooncake 仅登记常驻层见 `pool_worker.py:880-902` [C15] 与 `base_worker.py:266-304` [C16]。
+- **配置校验与建组**：`KVPPConfig`、白名单 `_KVPP_SUPPORTED_CONNECTORS` 与 `validate` 见 `ascend_config.py` [C4]；按 DP 执行组与 PP 段建 `kvpp` 通信组见 `parallel_state.py` [C5]。
+- **层划分、预算与显存对齐分配**：`KVPP_SCRATCH_BUFFER_COUNT = 2`、`register_kvpp_draft_layers`、`map_kvpp_layers_to_owners` 与 `create_kvpp_cache_allocation_plan` 见 `core/kv_cache_placement.py` [C6]；物理块数乘回逻辑字节与全局取最小块数见 `worker.py` [C7] 与上游 `kv_cache_planning.py` [C14]；`2 MiB` 对齐连续分配与双暂存区按 `% 2` 轮换见 `worker/kvpp_cache.py` [C8]。
+- **独立流广播、提前一层调度与连接器过滤**：`BroadcastKVPPTransport.prefetch` 见 `distributed/kvpp.py` [C9]；单线程预取执行器 `KVPPScheduler`、有历史判定与 `mla_v1 / sfa_v1` 等待点见 `worker/v2/kvpp.py` [C10]、`v2/model_states/default.py` [C11] 与 `attention/{mla_v1,sfa_v1}.py` [C12][C13]；外部 KV 池与 Mooncake 仅登记常驻层见 `pool_worker.py` [C15] 与 `base_worker.py` [C16]。 Mooncake 逐层池化限制见 [C17]。
 - **教学设定、推导与待核项**：8 层 4 卡 `48 MiB` 预算与短 PP `2` 层 `4` 卡反例属教学设定 [A]；`6 → 12` 块（`2×`）、`2.7× / 1.3×`、`24 → 16` 块、单层 `12 MiB` 与每步接收 `72 MiB` 由源码预算与广播规则直接推出 [D]；`Qwen3-8B / 30B-A3B` GQA 无需 KVPP 由其 KV 头数与 `TP` 切分规则推出 [D]。待核：不同硬件卡间互联带宽下整层广播的实际遮挡比例与暴露等待时长需现场 profiling trace 实测 [I]。

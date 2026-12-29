@@ -1,47 +1,38 @@
 pageId: kv-cache-layerwise-offload
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 在 ascend_store 根目录提供 Memcache 共享槽（GVA，全局虚拟地址）与 Mooncake 按块键两条逐层路径；v0.32.0rc 起将逐层池实现拆入独立子包 ascend_store/layerwise/；v0.34.0 与 main 进一步拆出 planes/{gva,block_key,block_key_offload} 与 hisparse，并在 Mooncake 逐层路径放开互斥 PCP/DCP（预填充/解码上下文并行）与 validate_dcp_groups 校验。
+  v0.34.0 和 main 都把逐层传输与 HiSparse 布局分开。Mooncake 允许单独使用 PCP 或 DCP，main 由各模型的复用策略声明支持哪些后端。
 matrix:
-  - aspect: 代码组织与子包解耦
+  - aspect: 代码入口
     cells:
-      releases/v0.30.0: "逐层布局与调度位于 `ascend_store/` 根目录（`layerwise_cache_layout.py`、`pool_worker.py` 等）[C1]"
-      releases/v0.32.0rc: "拆出独立子包 `ascend_store/layerwise/`，将布局、调度与 worker 与整趟路径解耦 [C3]"
-      releases/v0.34.0: "在 `ascend_store/layerwise/` 下细化 `planes/`（`gva`、`block_key`、`block_key_offload`）与 `hisparse/` [C4]"
-      main: "同 `v0.34.0`，延续 `layerwise/planes/` 与 `hisparse/` 架构 [C6]"
-  - aspect: Mooncake 逐层后端的并行与混合模型支持
+      releases/v0.34.0: "逐层工作端调用 `planes`，HiSparse 单列传输布局 [C1]"
+      main: "沿用分开的工作端和布局入口 [C2][C9]"
+  - aspect: Mooncake 并行
     cells:
-      releases/v0.30.0: "支持 TP/PP（要求每 PP 阶段覆盖全部缓存组）与混合递推状态，拒绝 `PCP > 1` / `DCP > 1` 与 P/D 不等 TP [C2]"
-      releases/v0.32.0rc: "延续 TP/PP 与混合组支持，仍拒绝 `PCP > 1` / `DCP > 1`"
-      releases/v0.34.0: "放开互斥的 `PCP > 1` 或 `DCP > 1`（禁止 PCP+DCP 同开），新增 `validate_dcp_groups` 拒绝 SWA（滑动窗口注意力）与 `mamba_cache_mode == \"align\"` 的 Mamba 混合模型 [C5]"
-      main: "同 `v0.34.0`，延续互斥 PCP/DCP 与 `validate_dcp_groups` 校验 [C7]"
-  - aspect: 共享槽预取深度与异常等待机制
+      releases/v0.34.0: "PCP、DCP 互斥。DCP 排除滑窗和对齐递推组"
+      main: "继续检查分片、块长整除和 `put_step`，两种上下文并行仍互斥 [C3][C4]"
+  - aspect: 共享槽与预取
     cells:
-      releases/v0.30.0: "Memcache 共享槽默认预取 `min(槽数, 8)`（非 GVA 默认 `2`）；按 10 s 间隔循环等待并抛出后台异常，末层先排空 PUT 队列再等事件 [C1]"
-      releases/v0.32.0rc: "延续 `min(槽数, 8)` 预取、循环等待与异常抛出机制 [C3]"
-      releases/v0.34.0: "延续共享槽双完成栅栏与异常等待；共享槽仍要求 eager 且拒绝非 attention 递推态"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "部署示例见 [S5]。预取默认最多 8 层，等待时每 10 秒检查接收线程 [C10]"
+      main: "保留逐层等待与预取 [C7][C8]。按模型策略检查后端，递推状态仍受对齐与检查点限制 [C11]"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，源码排查共享槽与逐层 worker 需转向 `vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/` 子包。
-  - 需要对 Mooncake 逐层池叠加 `PCP > 1` 或 `DCP > 1` 时，需升级至 `v0.34.0` 或 `main`，并确保不与 `SWA` 或 `mamba_cache_mode == "align"` 的 Mamba 模型同时启用。
-  - 双机 `GLM-5.3-Flash` 12 层稀疏 MLA（`69.7 MiB/层`、`836.7 MiB/卡`）与 34 层 KDA 的异构节拍推演见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
+  - 共用槽在覆盖前必须等存出和远端读取都完成。启用图执行时按指南使用分段图 [S6]。
+  - DCP 的限制针对 Mooncake 分片，不能据此排除 Memcache 允许复用的 GDN 状态。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L120-L240"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L150-L220"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L80-L185"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L65-L88'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L65-L90'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L341-L369'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L118-L155'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md#L69-L127'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md#L69-L135'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1795-L1805'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L225-L242'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/hisparse/layout.py#L150-L179'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L1818-L1828'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L302-L327'
+verified: [releases/v0.34.0, main]

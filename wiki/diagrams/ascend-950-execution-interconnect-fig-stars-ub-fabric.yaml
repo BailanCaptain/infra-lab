@@ -1,10 +1,10 @@
 mode: native-svg
 id: ascend-950-execution-interconnect-fig-stars-ub-fabric
 caption: >-
-  昇腾 950 芯片内 STARS 2.0 + CCU 卸载到 IO Die（UB On-Chip Switch 9×x4 片内直转）及 Unified Bus 2.0（URMA 异步搬运 vs UB Memory 直接访存）数据流，以及下方精确 18 格物理端口复用分布（72 路 HiLink 中 2 端口与 UBoE 复用、4 端口与 PCIe 5.0 复用，带宽严禁直接相加）与 v0.30.0 A5 通信能力钩子。
+  STARS 和 CCU 组织任务与通信。沿 IO Die 看 URMA 和 UB Memory 两条访问路径，复用同一端口时不能把两路带宽相加。A5 的能力声明还需用执行轨迹核实。
 size: [900, 504]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L365-L372'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L526-L559'
     symbols:
       - LOCAL_KV_COMM_RESOURCE
       - MOE_DISPATCH_EXTRA_ARGS
@@ -13,3 +13,5 @@ pins:
     symbols:
       - need_extra_args
       - get_current_hardware_profile
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/graph_fusion_pass_manager.py#L75-L79
+    symbols: [enable_sp, MatmulReduceScatterFusionPass]

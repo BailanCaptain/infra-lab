@@ -1,9 +1,9 @@
 layout: figure
 id: context-parallel-merge
 size: [860, 785]
-caption: 同一个查询、同一个通道：两块内容按 2∶6 混合。除以总权重 8，把两块的占比变成 ¼ 和 ¾，得到一份输出 25。
+caption: 对同一查询的一个通道，两块历史的权重之比为 2∶6。除以总权重 8，把两块的占比变成 ¼ 和 ¾，得到一份输出 25。
 frames:
-  - {at: [25, 65], size: [810, 155], label: "① 两块历史，各带来内容与权重"}
+  - {at: [25, 65], size: [810, 155], label: "① 两块历史各自算出局部结果与权重"}
   - {at: [25, 270], size: [810, 195], label: "② 先乘权重再相加：得到的 200 还是中间量"}
   - {at: [25, 520], size: [810, 205], label: "③ 除以全部权重：把 8 个权重单位归成一份"}
 items:
@@ -42,3 +42,6 @@ texts:
   - {at: [520, 663], text: "¾ × 30 = 22.5", anchor: middle, tone: weight}
   - {at: [430, 703], text: "完整输出：200 ÷ 8 = 2.5 + 22.5 = 25", anchor: middle, strong: true}
   - {at: [430, 761], text: "B 的权重是 A 的 3 倍，所以输出 25 更靠近 B 的 30", anchor: middle, note: true}
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L848-L868'
+    symbols: [merge_prefill_chunks, npu_attention_update]

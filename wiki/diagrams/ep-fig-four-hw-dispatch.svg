@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" width="900" height="580" role="img" aria-label="v0.30.0 MoE 通信选路决策树与四族硬件策略图" font-family="var(--font-sans)">
-  <title>v0.30.0 MoE 通信选路决策树（select_moe_comm_method）</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" width="900" height="580" role="img" aria-label="v0.34.0 MoE 通信选路决策树与四族硬件策略图" font-family="var(--font-sans)">
+  <title>v0.34.0 MoE 通信选路决策树（select_moe_comm_method）</title>
   <desc>HardwareProfile, MoECommPolicy, set_mc2_tokens_capacity, select_moe_comm_method, MoECommType</desc>
   <defs>
     <marker id="ep-hw-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -7,7 +7,7 @@
     </marker>
   </defs>
 
-  <text x="14" y="28" font-size="16" font-weight="700" fill="#17211f">v0.30.0 混合专家 MoE 通信选路决策树（select_moe_comm_method）</text>
+  <text x="14" y="28" font-size="16" font-weight="700" fill="#17211f">v0.34.0 混合专家 MoE 通信选路决策树（select_moe_comm_method）</text>
   <line x1="12" y1="40" x2="888" y2="40" stroke="#b8bcb5" stroke-width="1.5"/>
 
   <g stroke-width="1.5">
@@ -56,8 +56,8 @@
   </g>
 
   <g font-size="14" font-weight="700" fill="#17211f">
-    <text x="312" y="202">专家/卡 ≤ 24 且 EP ≥ 16 且 词数 ≤ 容量门槛 → <tspan fill="#065f56">通算融合 MC2</tspan></text>
-    <text x="312" y="290">超级专家算子或(<tspan font-family="var(--font-mono)" font-size="13">enable_fused_mc2=1</tspan> 且 EP≤32) → <tspan fill="#936300">全融合 FUSED_MC2</tspan></text>
+    <text x="312" y="202">先判全融合（同 A3）；否则专家/卡 ≤24、EP ≥16、容内 → MC2</text>
+    <text x="312" y="290">MegaMoE 或融合档 1 且 EP≤32 → FUSED_MC2</text>
     <text x="312" y="378" fill="#8f3229">310P 独立兼容栈（NPUWorker310）→ 恒定返回全收集 ALLGATHER</text>
     <text x="312" y="466">超级专家算子就绪 → <tspan fill="#3a4f93">全融合 FUSED_MC2</tspan>；容内且多卡 → <tspan fill="#065f56">通算融合 MC2</tspan></text>
   </g>
@@ -66,7 +66,7 @@
     <text x="312" y="232">任一不满足（如单机 EP8 不满 16 卡，或长输入超门槛）→ <tspan font-weight="700" fill="#7a3a6a">全收集 ALLGATHER</tspan></text>
     <text x="312" y="320">未走全融合时：词数 ≤ 门槛 → <tspan font-weight="700" fill="#065f56">通算融合 MC2</tspan>；超门槛回退 → <tspan font-weight="700" fill="#7a3a6a">点对点 ALLTOALL</tspan></text>
     <text x="312" y="408">不计算动态容量门槛，也不进入通算融合 MC2 / 全融合 FUSED_MC2 分发算子</text>
-    <text x="312" y="496">超门槛时：总卡数 ≤ top_k → <tspan font-weight="700" fill="#7a3a6a">全收集 ALLGATHER</tspan>，否则 → <tspan font-weight="700" fill="#7a3a6a">点对点 ALLTOALL</tspan></text>
+    <text x="312" y="496">超门槛时：EP ≤ top_k → <tspan font-weight="700" fill="#7a3a6a">全收集 ALLGATHER</tspan>，否则 → <tspan font-weight="700" fill="#7a3a6a">点对点 ALLTOALL</tspan></text>
     <text x="24" y="552" fill="#17211f">动态门槛 <tspan font-family="var(--font-mono)" font-size="12.5" font-weight="700">mc2_tokens_capacity = min(ceil(max_tokens / TP), per_rank_limit) × TP</tspan>（按张量并行 TP 取整）</text>
   </g>
 </svg>

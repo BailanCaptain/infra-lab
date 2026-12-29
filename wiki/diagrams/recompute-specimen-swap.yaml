@@ -1,11 +1,14 @@
 mode: native-svg
 id: recompute-specimen-swap
-caption: "两卡张量并行时，先完成 A 的换出再让 C 覆写对应设备块。恢复 A 需要两边的数据都就绪。"
+caption: >-
+  两卡分别在覆写前保存 A，调度器收齐完成报告后才允许恢复。示意主机池 16,384 块扣除一个空块，余 16,383 块，放不下两条各占 8,192 块的请求。
 size: [900, 594]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L115
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L83
     symbols: [PreemptOffloadConnectorV1, _resolve_offload_capacity, offload_host_memory_ratio, cpu_bytes_to_use_per_rank]
-  - source: vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L95-L140
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L102-L149
     symbols: [dcp_world_size, pcp_world_size, _get_group_is_sliding_window]
-  - source: vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L315-L335
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L312-L348
     symbols: [resolve_dcp_kv_block_size]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L252-L291
+    symbols: [handle_preemptions, start_load_kv]

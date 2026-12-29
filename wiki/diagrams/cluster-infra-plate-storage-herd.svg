@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 665" width="900" height="665" role="img" aria-label="单出口NAS惊群堵车对比并行存储与实例快载破冰图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 665" width="900" height="665" role="img" aria-label="大规模集群并发加载权重破冰对照图：左侧数十个推理节点同时挤向单出口 NAS 网关引发「惊群效应」导致冷启动拖成十几分钟；右侧通过多节点并行条带存储（Lustre / 3FS）提供多车道并发吐出，并在弹性扩容时叠加 NetLoader / RFork 实例间高速直传旁路" font-family="var(--font-sans)">
   <title>单出口 NAS 惊群效应 vs 并行条带存储与实例间快载</title>
   <desc>register_netloader, load_model</desc>
 

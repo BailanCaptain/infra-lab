@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 672" width="900" height="672" role="img" aria-label="昇腾超节点 CloudMatrix 384 与 UB-Mesh 两级物理边界立体拆解剖面图：左侧展示超节点 Pod A 内高基数 UB 交换背板、宽幅 UB-Mesh 总线与高密 910C 计算刀片组成的 392 GB/s 域内高速平面，右侧展示 400 Gbps 跨 Pod RoCEv2 Spine/Leaf 瓶颈切面与对端超节点 Pod B" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 672" width="900" height="672" role="img" aria-label="昇腾超节点（CloudMatrix 384 / Atlas A3 SuperPoD）两级物理边界立体拆解：左侧超节点 Pod A 内部通过高基数 Unified Bus（UB / UB-Mesh）交换背板与宽幅高速通道直连 384 颗 910C（单卡单向 392 GB/s，单 die 196 GB/s），可将 EP320 整组完整留在域内实现零跨域流量；右侧跨 Pod 切面回落至 400 Gbps（50 GB/s）RoCEv2 Spine/Leaf 网络（带宽相差约 7.84×），构成跨 Pod 专家派发与 P↔D KV 传输的 B_cross-domain 瓶颈边界" font-family="var(--font-sans)">
   <title>昇腾超节点（CloudMatrix 384 / Atlas A3 SuperPoD）两级物理边界立体拆解：左侧超节点 Pod A 内部通过高基数 Unified Bus（UB / UB-Mesh）交换背板与宽幅高速通道直连 384 颗 910C（单卡单向 392 GB/s，单 die 196 GB/s），可将 EP320 整组完整留在域内实现零跨域流量；右侧跨 Pod 切面回落至 400 Gbps（50 GB/s）RoCEv2 Spine/Leaf 网络（带宽相差约 7.84×），构成跨 Pod 专家派发与 P↔D KV 传输的 B_cross-domain 瓶颈边界。</title>
   <desc>关联源码符号：select_moe_comm_method, should_skip_allreduce_across_dp_group</desc>
 

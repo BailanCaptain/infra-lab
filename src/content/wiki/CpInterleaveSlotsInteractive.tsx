@@ -92,9 +92,9 @@ const CP_PRESETS: Record<CpPresetId, CpScenarioPreset> = {
 };
 
 /**
- * 对应 vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py 中的 _compute_dcp_slot_mapping：
- * 逻辑位置 pos 按 floor(pos / interleave) % dcp_world_size 决定归属 DCP rank；
- * 归属本 rank 的位置写入本地物理块偏移，非本 rank 位置统一写入 -1 哨兵跳过写入。
+ * 对应 vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py 中的 _compute_slot_mappings_kernel：
+ * 逻辑位置 pos 按 virtual_block_offsets // CP_INTERLEAVE % CP_SIZE == cp_rank 决定归属 DCP rank；
+ * 归属本 rank 的位置写入本地物理块偏移，非本 rank 位置统一写入 PAD_ID（-1）哨兵跳过写入。
  */
 export function computeDcpSlotMapping(
   positions: readonly number[],
@@ -180,7 +180,7 @@ export interface CpInterleaveComputedState {
   readonly positionOwners: readonly number[];
   readonly rankRows: readonly CpRankSlotRow[];
   readonly prefillZigzag: readonly CpPrefillZigzagGroup[];
-  readonly v030VirtualBlockSlots: number;
+  readonly virtualBlockSlots: number;
   readonly legacyOverMultipliedSlots: number;
   readonly phantomSlots: number;
   readonly isOverMultiplyTrapActive: boolean;
@@ -218,11 +218,11 @@ export function computeCpInterleaveState(
   const visiblePositions = Array.from({ length: 8 }, (_, idx) => safeWindowStart + idx);
   const totalDevices = tpSize * pcpSize;
 
-  // 对齐 v0.30.0 platform.py#L1650-L1712 与 parallel.py#L558-L571：
+  // 对齐 v0.34.0 platform.py#L2448-L2487 与 vllm/config/parallel.py#L635-L649：
   // - 通用前置规则（parallel.py）：PCP > 1 时一律要求 d ∈ {1, pcp, tp × pcp}；
   // - 普通 MLA：d 须整除 tp × pcp（PCP > 1 时受上述 {1, pcp, tp × pcp} 约束，例如 TP=4, PCP=2 禁止 DCP=4）；
   // - SFA 复制索引：允许 d ∈ {1, pcp, tp × pcp}；
-  // - 标准 GQA (32Q:4KV)：d > 1 要求 tp > 4、d <= floor(tp/4)、(Q/KV) % d == 0，且 PCP > 1 时 pcp == d。
+  // - 标准 GQA (32Q:4KV)：d > 1 要求 tp > 4、d <= floor(tp/4)、(Q/KV) % d == 0，且 PCP > 1 时 pcp == d（v0.34.0 Ascend 侧 _validate_target_dcp_config 仅放行 MLA/SFA）。
   const isDcpAllowedUpstream = (d: number): boolean => {
     if (d === 1) return true;
     if (pcpSize > 1 && d !== pcpSize && d !== totalDevices) return false;
@@ -249,7 +249,7 @@ export function computeCpInterleaveState(
   const isTopologyValid = validDcpSizes.includes(dcpSize);
   const dcpGroupsCount = isTopologyValid ? totalDevices / dcpSize : 0;
 
-  // v0.30.0 稀疏复制索引路径已放宽粒度（整除块大小即可）；仅当开启 PD 分离 / KV 池整块传输时须强制 granularity = block_size(16)
+  // v0.34.0 稀疏复制索引路径放宽粒度（整除块大小即可）；仅当开启 PD 分离 / KV 池整块传输时须强制 granularity = block_size(16)
   const effectiveInterleaveSize: CpInterleaveSize =
     requireWholeBlockTransfer && dcpSize > 1 ? 16 : interleaveSize;
   const wholeBlockOverrodeInterleave = requireWholeBlockTransfer && dcpSize > 1 && interleaveSize !== 16;
@@ -271,9 +271,9 @@ export function computeCpInterleaveState(
   });
 
   const prefillZigzag = computePrefillHeadTailPairs(pcpSize);
-  const v030VirtualBlockSlots = CP_REAL_PHYSICAL_BLOCK_SIZE * dcpSize;
+  const virtualBlockSlots = CP_REAL_PHYSICAL_BLOCK_SIZE * dcpSize;
   const legacyOverMultipliedSlots = CP_REAL_PHYSICAL_BLOCK_SIZE * pcpSize * dcpSize;
-  const phantomSlots = legacyOverMultipliedSlots - v030VirtualBlockSlots;
+  const phantomSlots = legacyOverMultipliedSlots - virtualBlockSlots;
   const isOverMultiplyTrapActive = pcpSize > 1 && dcpSize > 1;
   const panel2BadgeText = pcpSize === 1 ? "PCP=1 新旧等值" : `防重乘省去 +${phantomSlots} 幽灵槽`;
   const panel2BadgeTone: "is-good" | "is-warn" = pcpSize === 1 ? "is-good" : "is-warn";
@@ -298,15 +298,15 @@ export function computeCpInterleaveState(
   } else if (attnMode === "sfa-sparse") {
     takeawayBadge = `SFA 稀疏复制索引 · 生效粒度 ${effectiveInterleaveSize}`;
     takeawayTone = "accent";
-    takeaway = `v0.30.0 SFA 复制索引路径放宽粒度（1 / 4 / 16 均可用，不再强制 16）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+    takeaway = `v0.34.0 SFA 复制索引路径放宽粒度（1 / 4 / 16 均可用，不再强制 16）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
   } else if (isOverMultiplyTrapActive) {
-    takeawayBadge = `防重乘 · 16×${dcpSize}=${v030VirtualBlockSlots} 槽`;
+    takeawayBadge = `防重乘 · 16×${dcpSize}=${virtualBlockSlots} 槽`;
     takeawayTone = "accent";
     const dcpScopeDesc =
       dcpSize === totalDevices
         ? `已复用全部 TP(${tpSize})×PCP(${pcpSize})=${totalDevices} 张卡`
         : `在 TP(${tpSize})×PCP(${pcpSize})=${totalDevices} 张卡中按每组 ${dcpSize} 卡划出 ${dcpGroupsCount} 个缓存组`;
-    takeaway = `DCP=${dcpSize} ${dcpScopeDesc}，虚拟块恒为 ${v030VirtualBlockSlots} 槽，绝不再乘 PCP 多出 +${phantomSlots} 幽灵槽。`;
+    takeaway = `DCP=${dcpSize} ${dcpScopeDesc}，虚拟块恒为 ${virtualBlockSlots} 槽，绝不再乘 PCP 多出 +${phantomSlots} 幽灵槽。`;
   } else {
     takeawayBadge = `DCP=${dcpSize} · 粒度 ${effectiveInterleaveSize}（${windowLabel}）`;
     takeawayTone = "default";
@@ -315,8 +315,8 @@ export function computeCpInterleaveState(
 
   const kpi =
     attnMode === "sfa-sparse"
-      ? `虚拟块 ${v030VirtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 索引 64B`
-      : `虚拟块 ${v030VirtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B`;
+      ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 索引 64B`
+      : `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B`;
 
   return {
     dcpSize,
@@ -338,7 +338,7 @@ export function computeCpInterleaveState(
     positionOwners,
     rankRows,
     prefillZigzag,
-    v030VirtualBlockSlots,
+    virtualBlockSlots,
     legacyOverMultipliedSlots,
     phantomSlots,
     isOverMultiplyTrapActive,
@@ -418,7 +418,7 @@ export function CpInterleaveSlotsInteractive({
   const posSliderId = useId();
   const svgHeight = 82 + state.rankRows.length * 40;
   const maxBarScale = Math.max(128, state.legacyOverMultipliedSlots);
-  const v030Pct = Math.round((state.v030VirtualBlockSlots / maxBarScale) * 100);
+  const virtualBlockPct = Math.round((state.virtualBlockSlots / maxBarScale) * 100);
   const phantomPct = Math.round((state.phantomSlots / maxBarScale) * 100);
   const mainKvPct = Math.round((state.mainKvBytesPerCard / CP_MAIN_KV_BYTES_PER_TOK_LAYER) * 100);
 
@@ -549,19 +549,21 @@ export function CpInterleaveSlotsInteractive({
       takeawayTone={state.takeawayTone}
       takeaway={state.takeaway}
       kpi={state.kpi}
-      detailsSummary="查看 v0.30.0 源码落槽公式、SFA 粒度放宽与三套独立下标说明"
+      detailsSummary="查看 v0.34.0 源码落槽公式、SFA 粒度放宽与三套独立下标说明"
       detailsContent={
         <>
-          <strong>v0.30.0 源码核验</strong>：<code>_compute_dcp_slot_mapping</code>（
-          <code>vllm_ascend/worker/block_table.py#L268-L275</code>）按{" "}
-          <code>floor(pos / interleave) % dcp_world_size</code> 判定持有卡，非本卡填 <code>-1</code>{" "}
-          跳过；虚拟块固定为 <code>physical_block_size × dcp_world_size = {state.v030VirtualBlockSlots}</code>
-          ， 不再沿用早期 <code>block_size × PCP × DCP = {state.legacyOverMultipliedSlots}</code>。在{" "}
-          <code>parallel.py#L558-L571</code> 与 <code>platform.py#L1650-L1712</code> 中，当{" "}
-          <code>PCP &gt; 1</code> 时一律要求 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如{" "}
-          <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>）；<code>PCP = 1</code> 时普通 MLA 允许整除{" "}
-          <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>{" "}
-          且已放宽粒度为整除块大小即可（早期非复制索引稀疏路径与 PD 分离 / KV 池整块传输场景才强制{" "}
+          <strong>v0.34.0 源码核验</strong>：<code>_compute_slot_mappings_kernel</code>（
+          <code>vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L76-L117</code>，由{" "}
+          <code>AscendBlockTables.compute_slot_mappings</code> 调用）按{" "}
+          <code>virtual_block_offsets // CP_INTERLEAVE % CP_SIZE == cp_rank</code> 判定持有卡，非本卡填{" "}
+          <code>PAD_ID (-1)</code> 跳过，并通过 <code>group_dcp_sharded</code> 仅对主 KV 组按位置分片；虚拟块固定为{" "}
+          <code>kv_block_size × CP_SIZE = {state.virtualBlockSlots}</code>，不再沿用早期{" "}
+          <code>block_size × PCP × DCP = {state.legacyOverMultipliedSlots}</code>。在{" "}
+          <code>vllm/config/parallel.py#L635-L649</code> 与{" "}
+          <code>vllm_ascend/platform.py#L2448-L2487</code> 中，当 <code>PCP &gt; 1</code> 时一律要求{" "}
+          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如 <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>
+          ）；<code>PCP = 1</code> 时普通 MLA 允许整除 <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许{" "}
+          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code> 且已放宽粒度为整除块大小即可（PD 分离 / KV 池整块传输场景才强制{" "}
           <code>gran = block_size</code>）。此外 <code>tp_rank</code>、<code>dcp_rank</code>{" "}
           与物理卡号为三套独立下标。
         </>
@@ -731,8 +733,8 @@ export function CpInterleaveSlotsInteractive({
 
             <div className="wiki-edu-lane-box">
               <div className="wiki-edu-lane-label">
-                <span>{`✓ v0.30.0 新公式：16 × DCP(${state.dcpSize})`}</span>
-                <strong>{`${state.v030VirtualBlockSlots} 槽`}</strong>
+                <span>{`✓ v0.34.0 现行公式：16 × DCP(${state.dcpSize})`}</span>
+                <strong>{`${state.virtualBlockSlots} 槽`}</strong>
               </div>
               <div
                 style={{
@@ -744,9 +746,9 @@ export function CpInterleaveSlotsInteractive({
                 }}
               >
                 <div
-                  data-testid="cp-v030-bar"
+                  data-testid="cp-virtual-block-bar"
                   style={{
-                    width: `${v030Pct}%`,
+                    width: `${virtualBlockPct}%`,
                     background: "var(--color-token-soft)",
                     border: "1.5px solid var(--color-token)",
                     borderRadius: "6px",
@@ -763,7 +765,7 @@ export function CpInterleaveSlotsInteractive({
                   style={{ color: state.phantomSlots > 0 ? "var(--color-danger)" : "var(--color-ink)" }}
                 >
                   {state.phantomSlots > 0
-                    ? `${state.v030VirtualBlockSlots} + ${state.phantomSlots} 幽灵槽 = ${state.legacyOverMultipliedSlots} 槽`
+                    ? `${state.virtualBlockSlots} + ${state.phantomSlots} 幽灵槽 = ${state.legacyOverMultipliedSlots} 槽`
                     : `${state.legacyOverMultipliedSlots} 槽`}
                 </strong>
               </div>
@@ -779,7 +781,7 @@ export function CpInterleaveSlotsInteractive({
               >
                 <div
                   style={{
-                    width: `${v030Pct}%`,
+                    width: `${virtualBlockPct}%`,
                     background: "var(--color-surface)",
                     border: "1px solid var(--color-line)",
                     borderRadius: "5px",

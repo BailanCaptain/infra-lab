@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 680" width="880" height="680" role="img" aria-label="Ulysses 的位置/头布局交换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。">
-  <title>Ulysses 的位置/头布局交换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 680" width="880" height="680" role="img" aria-label="Ulysses 在按位置切分和按头切分之间转换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。">
+  <title>Ulysses 在按位置切分和按头切分之间转换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。</title>
   <defs><marker id="context-parallel-ulysses-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
   <rect x="20" y="70" width="840" height="120" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">① Q/K/V 投影后：每卡 4 个位置 × 全部 4 头</text>
   <rect x="20" y="290" width="840" height="120" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="36" y="278" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">② 点对点全交换 All-to-All 后：每卡全部 8 个位置 × 2 头</text>
+  <text x="36" y="278" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">② 全交换 All-to-All 后：每卡全部 8 个位置 × 2 头</text>
   <rect x="20" y="510" width="840" height="120" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="498" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">③ 注意力后反向全交换：输出恢复位置分片</text>
   <path d="M840 190 L840 290" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#context-parallel-ulysses-ah-comm)"/>

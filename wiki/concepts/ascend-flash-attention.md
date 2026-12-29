@@ -10,11 +10,11 @@ legacyAnchors:
   常用单命令启动配方复制即跑: 算子路由配置与启动报错核对
   常见报错与拦截速查: 算子路由配置与启动报错核对
   生产边界与防坑速查表: 算子路由配置与启动报错核对
-  常见误解: 昇腾注意力算子族与-v0300-选路fia--pa--早期拆算子与-fa3-各管哪一段
+  常见误解: 昇腾注意力算子族与-v0340-选路fia--pa--早期拆算子与-fa3-各管哪一段
   关键耦合红线为什么开启-fa3-必须配-piecewise-图模式: 关键耦合边界为什么开启-fa3-必须配-piecewise-图模式
   四数两分块手算对账1-2--4-1-怎样在半途修正标尺: 四数两分块手算1-2--4-1-怎样在半途修正标尺
 summary: >-
-  从 Qwen3-8B 32K 注意力中间矩阵开销出发，拆解片上分块（Tiling）与在线 Softmax 动态重标定怎样做到零近似且免把 N×N 分数表写回设备显存，再厘清 v0.30.0 昇腾算子族（FIA、PA、早期 PFA/IFA 与训推一致 FA3）的选路条件、PIECEWISE 图模式边界与页交错 KV 拷贝开销。
+  从 Qwen3-8B 32K 注意力中间矩阵开销出发，拆解片上分块（Tiling）与在线 Softmax 动态重标定怎样做到零近似且免把 N×N 分数表写回设备显存，再厘清 v0.34.0 昇腾算子族（FIA、PA、早期 PFA/IFA 与训推一致 FA3）的选路条件、PIECEWISE 图模式边界与页交错 KV 拷贝开销。
 aliases:
   - FlashAttention
   - Flash Attention
@@ -51,22 +51,21 @@ sources:
   - 'https://arxiv.org/abs/2205.14135'
   - 'https://arxiv.org/abs/2407.08608'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/flash_attention.md#L1-L160'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/graph_mode.md#L33-L46'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L1509'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L1789'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L735'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L144'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L32-L45'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L413-L2296'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L103-L1916'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L868'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L11-L153'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/attention/attention_v1.py#L119-L323'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/utils.py#L23-L76'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rel_pos_attention.py#L27-L45'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5054-L5931'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L738-L770'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L751
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: attention-qkv
@@ -82,7 +81,7 @@ relations:
     kind: builds-on
     note: 理解 HBM 与核内片上 SRAM 之间数量级的带宽与延迟落差，才能看清不落盘写回中间分数矩阵的物理动因
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 沿[请求全景](request-overview.md)进入逐层前向时，每一层算完 $Q, K, V$ 投影与 **RoPE** 旋转，紧接着就要计算[注意力](attention-qkv.md) $\text{Softmax}(QK^\top / \sqrt{d})\,V$。公式只有短短一行，可如果照着字面顺序拆成三个独立算子、逐步把中间矩阵写回设备显存，一条 `32K` 长上下文请求连第 `1` 层都过不去。
@@ -143,43 +142,47 @@ file: ascend-fa-online-softmax-flow
 
 同一条代数恒等式同样支撑着分布式长序列并行：单卡让 $K/V$ 分块沿**时间**流过片上缓冲是 FlashAttention；把超长序列的 $K/V$ 分块拆到**多张 NPU 卡**各算局部输出与对数指数和（$\text{LSE} = m + \ln l$），经跨卡集合通信汇聚各卡分块结果后，再调 `torch_npu.npu_attention_update`（`merge_prefill_chunks`）完成重标定合并，就是[上下文并行（PCP / DCP）](context-parallel.md)。
 
-## 昇腾注意力算子族与 v0.30.0 选路：FIA / PA / 早期拆算子与 FA3 各管哪一段？
+## 昇腾注意力算子族与 v0.34.0 选路：FIA / PA / 早期拆算子与 FA3 各管哪一段？
 
-不要把昇腾推理记成早年的“Prefill 调 `PromptFlashAttention`、Decode 调 `IncreFlashAttention` 或一律调 `_npu_paged_attention`”。下图铺开了 `v0.30.0` `NPUPlatform` 的真实选路树（后端类分层另见[注意力后端](attention-backend-family.md)）：
+不要把昇腾推理记成早年的“Prefill 调 `PromptFlashAttention`、Decode 调 `IncreFlashAttention` 或一律调 `_npu_paged_attention`”。下图铺开了 `v0.34.0` `NPUPlatform` 的真实选路树（后端类分层另见[注意力后端](attention-backend-family.md)）：
 
 ```wiki-diagram
 file: ascend-fa-operator-routing
 ```
 
-| 算子族成员与 `torch_npu` 入口 | 在 `v0.30.0` 中的真实角色 | KV 读取形态与支持阶段 | 命中条件与硬件范围 |
+| 算子族成员与 `torch_npu` 入口 | 在 `v0.34.0` 中的真实角色 | KV 读取形态与支持阶段 | 命中条件与硬件范围 |
 | --- | --- | --- | --- |
 | **统一推理主力 `FIA`**（`npu_fused_infer_attention_score` / `_v2`） | `A2 / A3 / 950DT` 默认后端 `AscendAttentionBackend` 的**全阶段默认主力** | `input_layout="TND"`（`[Total_tokens, Num_heads, Head_dim]` 紧致变长拼接）；无缓存直读稠密 `K/V`，其余凭 `block_table` 直读分页 [KV cache](kv-cache.md)[^c8-fia] | 统包 `PrefillNoCache / PrefillCacheHit / ChunkedPrefill / SpecDecoding` 与常规 `DecodeOnly`；带 `sinks` 切 `_v2`；支持 `full_graph_fia` 整图捕获（混合批开 `VLLM_BATCH_INVARIANT` 或 `950DT` 时拆两次 `FIA`） |
 | **分页解码算子 `PA`**（`torch_npu._npu_paged_attention`） | 特定纯解码档位或大头模型的条件分流 | 按 `block_table` 与 `context_lens` 读连续分页 `key/value_cache` | 须同时满足 `DecodeOnly`、无滑窗、无投机、`A2/A3`（**`950DT` 关闭 `PAGED_ATTENTION`**），且 `head_size == 512`（如 `Gemma4`）或 `FULL_DECODE_ONLY` 下批宽命中 `pa_shape_list`（默认 `[]`） |
-| **训推一致后端 `FA3`**（`flash_attn_npu_v3.flash_attn_with_kvcache`） | 面向强化学习（**RL**，如 `veRL`）对齐训练侧归约顺序的 `AscendFABackend`（`beta`） | 固定块长 `128` 与 `page_table`；混合批拆解码与预填充两段调用 | 仅 **Atlas A2 / A3** 密集 MHA/GQA（`FP16/BF16`），未开 `PCP`、已装 `flash_attn_npu` 且显式开 `rl_config` 双开关；**仅支持 `PIECEWISE` 分段图或 Eager** |
+| **训推一致后端 `FA3`**（`flash_attn_npu_v3.flash_attn_with_kvcache`） | 面向强化学习（**RL**，如 `veRL`）对齐训练侧归约顺序的 `AscendFABackend`（`beta`） | 固定块长 `128` 与 `page_table`；混合批拆解码与预填充两段调用 | 仅 **Atlas A2 / A3** 密集 MHA/GQA（`FP16/BF16`），未开 `PCP`、已装 `flash_attn_npu_v3` 且显式开 `rl_config` 双开关；**仅支持 `PIECEWISE` 分段图或 Eager** |
 | **`310P` 兼容算子组** | `Atlas 300I DUO (310P)` 专用 `AscendAttentionBackend310` | Prefill 走 `_npu_flash_attention(_v3)`，Decode 走 `_npu_paged_attention`，混合批走 `_splitfuse(_v2)` | `COMPATIBILITY` 族（`310P`，仅 `FP16 / W8A8-310P`）自动接管 |
-| **早期拆算子 `PFA / IFA`** | 早年未统一分页前的旧接口 | 在 `vllm-ascend` 旧版路径中多以定长连续张量（如 `BNSD = [Batch, Num_heads, Seq_len, Head_dim]`）接入（注：CANN 底层 `IncreFlashAttentionV3/V4` 虽已扩展 `block_table` 入参，但 `v0.30.0` 框架已统一收口到 `FIA`） | `npu_incre_flash_attention` 在 `v0.30.0` 已**零生产调用**；`npu_prompt_flash_attention` 仅残留于多模态视觉 `rel_pos_attention.py`；`head_size == 512` Prefill 回退 `npu_fusion_attention` |
+| **早期拆算子 `PFA / IFA`** | 早年未统一分页前的旧接口 | 在 `vllm-ascend` 旧版路径中多以定长连续张量（如 `BNSD = [Batch, Num_heads, Seq_len, Head_dim]`）接入（注：CANN 底层 `IncreFlashAttentionV3/V4` 虽已扩展 `block_table` 入参，但 `v0.34.0` 框架已统一收口到 `FIA`） | `npu_incre_flash_attention` 在 `v0.34.0` 已**零生产调用**；`npu_prompt_flash_attention` 仅残留于多模态视觉 `rel_pos_attention.py`；`head_size == 512` Prefill 回退 `npu_fusion_attention` |
 
-[^c8-fia]: **ModelSlim 静态 `C8` 下的 `FIA` 排布**：开启静态 `INT8` KV 量化时，`AscendAttentionBackend` 走 `_forward_c8_decode / _forward_c8_chunked_prefill / _forward_c8_fused_infer_attention`，将量化 KV 按 5D `FRACTAL_NZ` 写入分页池，纯解码步按 `BNSD` 直读给 `FIA`（详见 [KV cache 量化](kv-cache-quantization.md)）。多头潜注意力 MLA 与稀疏 SFA 走独立后端（见 [GLM-5.3-Flash 注意力分册](glm-5-3-flash-attention-and-dsa.md)）。
+[^c8-fia]: **ModelSlim 静态 `C8` 下的 `FIA` 排布**：开启静态 `INT8` KV 量化时，`AscendC8AttentionBackendImpl` 走 `_forward_c8_decode / _forward_c8_chunked_prefill / _forward_c8_fused_infer_attention`，将量化 KV 按 5D `FRACTAL_NZ` 写入分页池，纯解码步按 `BNSD` 直读给 `FIA`（详见 [KV cache 量化](kv-cache-quantization.md)）。多头潜注意力 MLA 与稀疏 SFA 走独立后端（见 [GLM-5.3-Flash 注意力分册](glm-5-3-flash-attention-and-dsa.md)）。
+
+草稿层还可能经 `_validate_flash_attn_backend` 进入 CANN 的 `fa_v1`。另一路 `_validate_flash_attn_npu_3` 按硬件、模型和依赖选择 `flash_attention_v3`，例如 A5 上符合条件的 Step5。两条路径和下面的训推一致后端分别判断。
 
 ### 关键耦合边界：为什么开启 FA3 必须配 PIECEWISE 图模式？
 
-注意区分同名术语：开源论文 FlashAttention-3 主打 Hopper GPU 异步流水与 `FP8`；昇腾 `vllm-ascend v0.30.0` 中的 **`FA3`（`beta`）不支持 `FP8` 注意力**，专用于 [RL 训推一致](vllm-ascend-for-rl.md)对齐浮点累加顺序（相比默认 `FIA` 可能出现性能回落），日常纯推理服务保持默认 `FIA` 即可：
+注意区分同名术语：开源论文 FlashAttention-3 主打 Hopper GPU 异步流水与 `FP8`；昇腾 `vllm-ascend v0.34.0` 中的训推一致后端 **`FA3`（`beta`）不支持 `FP8` 注意力**，专用于 [RL 训推一致](vllm-ascend-for-rl.md)对齐浮点累加顺序（相比默认 `FIA` 可能出现性能回落），日常纯推理服务保持默认 `FIA` 即可：
 
 ```wiki-diagram
 file: ascend-fa-fig-piecewise-vs-fullgraph
 ```
 
-启用 `FA3` 必须同时满足三条刚性条件：① **看 `rl_config` 而非 `--attention-backend`**（`NPUPlatform` 会把手工传入的 `attention_config.backend` 重置为 `None`，必须设 `rl_config.enabled: true` + `enable_training_consistency: true` 且未开 `PCP`）；② **仅限 `A2/A3` 密集 MHA/GQA**（`FP16/BF16`、块长 `128`，指南已验证 `Qwen3-8B` 和 `Qwen3-30B-A3B`。MLA/SFA、滑窗 `sliding_window`、ALiBi、Softcapping、`FP8` 均不支持，核内不支持 RoPE 时自动退回核外 PyTorch RoPE）；③ **必配 `PIECEWISE` 分段图（或 `enforce_eager`）**——因 `flash_attn_with_kvcache` 在 **Host CPU** 计算分块并对序列长度做 `.npu()` 搬运求最大值，未注册 [ACLGraph](acl-graph.md) 整图任务，且 `AscendFABackend` 复用了 `AttentionCGSupport.ALWAYS` 元数据构建器不会自动降级图模式：配 `FULL_DECODE_ONLY` 会在初始化当场抛 `ValueError`，而保留默认 `FULL_AND_PIECEWISE` 等含全图路径的模式则会在运行期录图阶段捕获失败。
+启用训推一致 `FA3` 必须同时满足三条刚性条件：① **看 `rl_config` 而非 `--attention-backend`**（`NPUPlatform` 会把手工传入的 `attention_config.backend` 重置为 `None`，必须设 `rl_config.enabled: true` + `enable_training_consistency: true` 且未开 `PCP`）；② **仅限 `A2/A3` 密集 MHA/GQA**（`FP16/BF16`、块长 `128`，指南已验证 `Qwen3-8B` 和 `Qwen3-30B-A3B`。MLA/SFA、滑窗 `sliding_window`、ALiBi、Softcapping、`FP8` 均不支持，核内不支持 RoPE 时自动退回核外 PyTorch RoPE）；③ **必配 `PIECEWISE` 分段图（或 `enforce_eager`）**——因 `flash_attn_with_kvcache` 在 **Host CPU** 计算分块并对序列长度做 `.npu()` 搬运求最大值，未注册 [ACLGraph](acl-graph.md) 整图任务，且 `AscendFABackend` 复用了 `AttentionCGSupport.ALWAYS` 元数据构建器不会自动降级图模式：配 `FULL_DECODE_ONLY` 会在初始化当场抛 `ValueError`，而保留默认 `FULL_AND_PIECEWISE` 等含全图路径的模式则会在运行期录图阶段捕获失败。
+
+`AscendFABackend` 声明支持批不变性。混合批拆开执行时，预填充始终用因果掩码。解码段只在 `num_decode_tokens > num_decodes` 时启用掩码，避免同一请求的前一个词看到后面的候选词。
 
 ## 实测劣化剖析：页交错 KV 布局为何在 FIA 内部触发整池连续化？
 
-传入了 `block_table`，`FIA` 就只会搬运当前请求实际命中的那几个物理块吗？在 `Ascend 910B3`（`CANN 9.1.0` + `v0.30.0`，详见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）的普通 GQA **Eager Decode** 真机采集里，答案恰恰相反——**页交错非连续 KV 视图与 `FIA` 内部前置连续化相撞，触发了按整卡总块数线性膨胀的整池拷贝开销**：
+传入了 `block_table`，`FIA` 就只会搬运当前请求实际命中的那几个物理块吗？在 `Ascend 910B3`（历史环境 `CANN 9.1.0`，详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）的普通 GQA **Eager Decode** 真机采集里，答案恰恰相反——**页交错非连续 KV 视图与 `FIA` 内部前置连续化相撞，触发了按整卡总块数线性膨胀的整池拷贝开销**：
 
 ```wiki-diagram
 file: afa-fig-kv-interleaved-contiguous-tax
 ```
 
-1. **分配端页交错步长 `(H, 2H)` 令 `K / V` 视图跨页非连续**：普通 GQA 层在 `NPUModelRunner` 中分配单块共享显存，再用 `torch.as_strided` 将 `[2, num_blocks, block_size, kv_heads, head_dim]` 前两维步长设为 `(H, 2H)`（$H = \text{block\_size} \times \text{kv\_heads} \times \text{head\_dim}$），物理上每页 $K$ 紧挨同页 $V$。单独切出 `kv_cache[0]` 或 `kv_cache[1]` 时跨页不连续（线上 `Qwen3-8B` DEBUG 日志：`shape=(2, 2064, 128, 8, 128)`、`stride=(131072, 262144, 1024, 128, 1)`、`k/v_contiguous=False`；`v0.32.0rc+` MRV2 仍延续该视图）。
+1. **分配端页交错步长 `(H, 2H)` 令 `K / V` 视图跨页非连续**：实测中的普通 GQA 层分配单块共享显存，再用 `torch.as_strided` 将 `[2, num_blocks, block_size, kv_heads, head_dim]` 前两维步长设为 `(H, 2H)`（$H = \text{block\_size} \times \text{kv\_heads} \times \text{head\_dim}$），物理上每页 $K$ 紧挨同页 $V$。单独切出 `kv_cache[0]` 或 `kv_cache[1]` 时跨页不连续（线上 `Qwen3-8B` DEBUG 日志：`shape=(2, 2064, 128, 8, 128)`、`stride=(131072, 262144, 1024, 128, 1)`、`k/v_contiguous=False`）。MRV2 的组合缓存仍可形成这种视图。第二个步长取每个内核块的实际字节跨度除以元素字节数，只有紧密排列时才等于 `2H`。
 2. **执行端 `FIA` 内部触发 `2×` 整池大 `Slice`**：虽然 Python 层仅在 `block_table is None` 时显式调 `.contiguous()`，但两份 Eager Profiler 轨迹证实有块表的 Decode 在 `aclnnInnerFusedInferAttentionScore` 内部调用了 `aclnnContiguous_SliceAiCore_Slice`（`ScatterPaKvCache → 大 Slice → 大 Slice → FIA`，`aiv_mte2_ratio 0.985~0.993`、`aiv_vec_ratio = 0`），无视实际命中块数把整池复制一遍（无块表首步 Prefill 未触发）：
 
 | 910B3 Eager 实测对照（1 步 Prefill + 2 步 Decode） | `Qwen3-8B`（36 层，`u=0.75`，`1,678` 块） | 2 层裁剪 MoE（`u=0.60`，dummy 权重，`66,139` 块） |
@@ -218,7 +221,7 @@ vllm serve Qwen/Qwen3-8B \
 | 校验位置 | 触发条件 | 抛出的异常或日志行为 |
 | --- | --- | --- |
 | `NPUPlatform` 配置检查 | 手工传入 `--attention-backend`（如 `FLASH_ATTN`） | 打印接管日志并将 `att_config.backend` 重置为 `None`（切 `FA3` 必须走 `rl_config`） |
-| `_validate_fa3_backend` | 未同时开启 `rl_config.enabled` 与 `enable_training_consistency`。开启 `PCP` 时另走后端表，绕过此项校验 | 打印日志不启用 `FA3`，回退默认 `AscendAttentionBackend` |
+| `_validate_fa3_backend` | 未同时开启 `rl_config.enabled` 与 `enable_training_consistency`。开启 `PCP` 时另走后端表，绕过此项校验 | 打印日志不启用 `FA3`，继续检查其他后端 |
 | `_validate_fa3_backend` | 开启训推一致但模型属于 MLA 或稀疏注意力 | `ValueError: FA3 backend does not support MLA and SFA.` |
 | `_validate_fa3_backend` | 未安装 `flash_attn_npu_v3` 或缺少 `flash_attn_with_kvcache` | 抛出 `ValueError` 提示安装或核对 `flash_attn_npu_v3` 版本 |
 | `AscendFAImpl.__init__` | 模型含滑动窗口（`sliding_window is not None`） | `ValueError: AscendFAImpl does not support sliding window attention...` |
@@ -229,9 +232,7 @@ vllm serve Qwen/Qwen3-8B \
 
 ### 源码位置
 
-本节汇总 `v0.30.0` 主基线（`vllm-ascend@c09d3e20`）中对应片上分块原理、算子路由、图模式边界与 `Ascend 910B3` 非连续 KV 拷贝开销的锚点（`v0.30.0` 到 `main` 的 `fa_v1`、`FA3` 批不变与动态因果掩码及 `MRV1 → MRV2` 统一演进见上方版本切片）：
-
 - **算法原论文与官方特性指南**：FlashAttention 片上分块与 Online Softmax 复杂度推导见 Dao 等原论文[S1]；Hopper GPU 上的 FlashAttention-3 设计对照见 Shah 等论文[S2]；昇腾 `FA3` 训推一致定位、`PIECEWISE` 启动示例、不支持滑窗 / ALiBi / Softcapping / `FP8` 与 Host 侧 tiling 限制见 `flash_attention.md`[S3]；`ACLGraph`、`FULL_DECODE_ONLY` 与 `PIECEWISE` 编译运行差异见 `graph_mode.md`[S4]。单层 `Qwen3-8B` 在 $N=32768$ 下 `64 GiB` 分数表与四数两分块重标定数值由张量形状及 Softmax 定义直接算出[D]。
-- **平台后端选择与 `FA3` 校验门禁（`v0.30.0`）**：`NPUPlatform.get_attn_backend_cls` 对 `FA3`、标准后端、`310P` 与 `PCP` 表的路由、重置手工 `att_config.backend = None`、`PIECEWISE` `splitting_ops` 及 `_validate_fa3_backend` 双开关校验均位于 `platform.py`[C5]。
-- **`FIA`、`PA`、`FA3` 与兼容硬件实现（`v0.30.0`）**：`full_graph_fia` / `_v2` / `full_graph_pa` 全图捕获、`_get_fia_params`、`forward_paged_attention`、`forward_impl` 分流、C8 静态量化与 `get_kv_cache_shape` 位于 `attention_v1.py`[C6]；`using_paged_attention`、`requires_contiguous_pa_kv_cache` 与 `merge_prefill_chunks` 调用 `npu_attention_update` 见 `attention/utils.py`[C7]；`AscendFABackend` 与 `AscendFAImpl`（块长 `128`、拒滑窗与 `FULL_DECODE_ONLY`、混合批拆两段）见 `fa3_v1.py`[C8]；`310P` 兼容栈见 `_310p/attention/attention_v1.py`[C9]，`head_size == 512` 回退 `npu_fusion_attention` 见 `device/utils.py`[C10]，多模态视觉残留 `npu_prompt_flash_attention` 见 `rel_pos_attention.py`[C11]。
-- **910B3 非连续页交错 KV 实测与源码锚点**：线上 `shape=(2, 2064, 128, 8, 128)` / `k/v_contiguous=False`、Eager 三步轨迹中 `Qwen3-8B`（`46.16 ms/步`，2 步 `144` 次占 3 步总算子 `62.220%`；3 步 `108` 次 `FIA 2.356 ms`）与 2 层裁剪 MoE（单次 `13.67 ms`，占 `95.990%`）实测归档见 `sources` 第 14 项[M14]；`Qwen3-8B` `TP=1` `c=1→c=16` 线上 `TPOT` 与吞吐实测见第 15 项[M15]；`strided_attention_cache_layers` 与 `torch.as_strided` `(H, 2H)` 视图位于 `model_runner_v1.py`[C12]，仅 `block_table is None` 显式 `.contiguous()` 位于 `device_op.py`[C13]。线上 `FULL` 图是否重放整池复制、批内整池拷贝摊销、按 Eager 速率外推的 `56.77 ms` 以及 `FA3` 与 `PA` 相对 `FIA` 的端到端性能落差目前均暂无本站 `Ascend 910B3` 真机实测，属待核边界[I]。
+- **平台后端选择与 `FA3` 校验门禁（`v0.34.0`）**：`NPUPlatform.get_attn_backend_cls` 对 `FA3`、标准后端、`310P` 与 `PCP` 表的路由、重置手工 `att_config.backend = None`、`PIECEWISE` `splitting_ops` 及 `_validate_fa3_backend` 双开关校验均位于 `platform.py`[C5]。
+- **`FIA`、`PA`、`FA3` 与兼容硬件实现（`v0.34.0`）**：`full_graph_fia` / `_v2` / `full_graph_pa` 全图捕获、`_get_fia_params`、`forward_paged_attention`、`forward_impl` 分流、C8 静态量化与 `get_kv_cache_shape` 位于 `attention_v1.py`[C6]；`using_paged_attention`、`requires_contiguous_pa_kv_cache` 与 `merge_prefill_chunks` 调用 `npu_attention_update` 见 `attention/utils.py`[C7]；`AscendFABackend` 与 `AscendFAImpl`（块长 `128`、拒滑窗与 `FULL_DECODE_ONLY`、混合批拆两段）见 `fa3_v1.py`[C8]；`310P` 兼容栈见 `_310p/attention/attention_v1.py`[C9]，`head_size == 512` 回退 `npu_fusion_attention` 见 `device/utils.py`[C10]，多模态视觉残留 `npu_prompt_flash_attention` 见 `rel_pos_attention.py`[C11]。
+- **910B3 非连续页交错 KV 实测与源码锚点**：线上 `shape=(2, 2064, 128, 8, 128)` / `k/v_contiguous=False`、Eager 三步轨迹中 `Qwen3-8B`（`46.16 ms/步`，2 步 `144` 次占 3 步总算子 `62.220%`；3 步 `108` 次 `FIA 2.356 ms`）与 2 层裁剪 MoE（单次 `13.67 ms`，占 `95.990%`）实测归档见 `sources` 第 14 项[M14]；`Qwen3-8B` `TP=1` `c=1→c=16` 线上 `TPOT` 与吞吐实测见第 15 项[M15]；MRV2 的 `_reshape_combined_attention_kv_cache` 和 `torch.as_strided` 见 `worker/v2/attn_utils.py`[C12]，仅 `block_table is None` 显式 `.contiguous()` 位于 `device_op.py`[C13]。线上 `FULL` 图是否重放整池复制、批内整池拷贝摊销、按 Eager 速率外推的 `56.77 ms` 以及 `FA3` 与 `PA` 相对 `FIA` 的端到端性能落差目前均暂无本站 `Ascend 910B3` 真机实测，属待核边界[I]。

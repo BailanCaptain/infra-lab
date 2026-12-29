@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" font-family="var(--font-sans)" font-size="13.5" role="img" aria-label="朴素注意力与 FlashAttention 访存对比图">
-  <title>Qwen3-8B 单层注意力访存对比：朴素 64 GiB 落盘 vs FlashAttention 片上流式归约</title>
+  <title>同一层注意力的整表读写与片上分块</title>
   <desc>关联符号：query, key, value, kv_cache</desc>
   <defs>
     <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">

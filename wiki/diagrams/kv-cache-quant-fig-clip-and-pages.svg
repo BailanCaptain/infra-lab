@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 412" width="900" height="412" role="img" aria-label="INT8 C8 写入舍入与截断数轴及 4 页 BF16 与 INT8 同比例占用条图" font-family="var(--font-sans)">
-  <title>INT8 C8 写入误差数轴（s=0.0125）与四页分页占用同比例对比</title>
+  <title>INT8 C8 的舍入、截断与整页分配</title>
   <desc>基于 block_size、key_cache、value_cache、_forward_c8_chunked_prefill：上半部数轴可视化 1.0→80、1.006→80（舍入差 0.006）与 1.7→127 截断（1.5875，差 0.1125）；下半部同比例条展示 100 位置（4 页×32 槽含 28 空槽）在 BF16 64 KiB 与 INT8 32 KiB 下的减半关系。</desc>
   <defs>
     <marker id="kcp-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">

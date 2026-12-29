@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 384" width="900" height="384" role="img" aria-label="双卡通信卸载同比例关键路径甘特图：协调省 0.6 ms 但 3.0 ms 参与者迟到空等仍在" font-family="var(--font-sans)">
-  <title>通信卸载关键路径甘特图：为什么卸载后下一段仍然晚（6.4 ms → 5.8 ms）</title>
+  <title>通信卸载后，慢卡怎样决定下一段的起点</title>
   <desc>关联 LOCAL_KV_COMM_RESOURCE 与 MM_REDUCE_SCATTER_AI_CPU_INFERENCE，按统一时间标尺（0..7 ms）画出原路径与协调卸载后的双卡时间线：卡 0 在 2 ms 就绪、卡 1 在 5 ms 就绪，卸载将剩余协调从 0.8 ms 缩至 0.2 ms，下一段提前 0.6 ms，但卡 0 的 3.0 ms 等待迟到者空等不变。</desc>
 
   <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">关键路径同比例甘特图（教学示意）：卸载只缩协调段，消不掉参与者迟到等待</text>

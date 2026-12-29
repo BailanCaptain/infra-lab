@@ -1,45 +1,34 @@
 pageId: lmcache
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-28"
 summary: >-
-  四版本窗口内 vllm-ascend 均不再注册仓内 LMCacheAscendConnector 薄包装，统一改由外部 LMCache-Ascend 插件包自注册；上游 vLLM 的 LMCacheConnectorV1 持续演进，v0.30.0 起具备逐层分段图捕获（piecewise）约束与 bind_connector_metadata，v0.34.0 起补齐投机解码前瞻（lookahead）块哈希支持，main 暂不向外部 LMCache 转发 shutdown() 以规避 libzmq 跨线程退出崩溃。
+  v0.34.0 与 main 都通过外部插件接入昇腾。上游 main 明确关闭前瞻哈希支持，并为 LMCacheConnectorV1 增加空的关闭方法。
 matrix:
-  - aspect: 昇腾仓内注册与部署文档
+  - aspect: 插件入口
     cells:
-      releases/v0.30.0: "已移除仓内 `LMCacheAscendConnector` 注册与薄包装模块，部署文档指引改用 `LMCache-Ascend` 插件文档 [C1]"
-      releases/v0.32.0rc: "延续移除仓内注册，由外部插件包自注册 [C2]"
-      releases/v0.34.0: "延续外部插件包自注册；部署指南移除错误的 `ASCEND_VISIBLE_DEVICES` 示例 [C4]"
-      main: "同 `v0.34.0`"
-  - aspect: 上游 `LMCacheConnectorV1` 生命周期与图模式
+      releases/v0.34.0: "昇腾不注册旧名，使用 LMCache-Ascend 插件提供的入口 [S1]"
+      main: "仍按插件文档配置 [S2]"
+  - aspect: 逐层与缓存访问
     cells:
-      releases/v0.30.0: "`use_native` 双路切换（默认 `False` 走外部包）；逐层模式经 `requires_piecewise_for_cudagraph` 强制 piecewise 录图；支持 `bind_connector_metadata` 适配延迟加载 [C3]"
-      releases/v0.32.0rc: "延续 `use_native`、逐层 piecewise 与 `bind_connector_metadata`，并修复无前向步骤时的保存收尾"
-      releases/v0.34.0: "延续上述能力，并支持投机解码 lookahead 块哈希与外部连接器显存注册声明 [C5]"
-      main: "新增 `shutdown()` 空实现兜底——暂不向外部 LMCache 转发关闭以规避 `libzmq` 跨线程关闭导致的进程中止 [C6]"
-  - aspect: 混合缓存管理器（HMA）声明
+      releases/v0.34.0: "逐层捕获要求分段图，张量注册和元数据绑定按引擎能力转发。继承的前瞻哈希支持为 false"
+      main: "保留逐层限制与绑定，显式返回 false 禁用前瞻块哈希 [C3]"
+  - aspect: 生命周期
     cells:
-      releases/v0.30.0: "未继承 `SupportsHMA`，与需要多缓存组 HMA 的异构模型互斥"
-      releases/v0.32.0rc: "未继承 `SupportsHMA`"
-      releases/v0.34.0: "未继承 `SupportsHMA`"
-      main: "未继承 `SupportsHMA`"
+      releases/v0.34.0: "连接器绑定本步元数据并兼容旧引擎的逐层状态重置"
+      main: "`shutdown()` 不转发给外部引擎，规避 libzmq 跨线程关闭导致的进程中止 [C4]"
+  - aspect: 混合缓存管理
+    cells:
+      releases/v0.34.0: "未声明 SupportsHMA，显式强制开启会报错"
+      main: "类仍只继承 KVConnectorBase_V1 [C3]"
 notes: |
   ### 升级关注点
-  - 升级到 `v0.30.0+` 后，启动参数继续写历史名称 `LMCacheAscendConnector` 会报找不到连接器；务必安装与当前 `vllm` / `vllm-ascend` 版本配套的 `LMCache-Ascend` 插件包并改用其注册入口。
-  - 异构混合模型（如 `GLM-5.3-Flash` 五组状态）接入外部缓存池的完整对照，见 [KV Pool](kv-pool.md) 与 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#跨实例共享缓存池kv-pool-分卡存档与-ucm-混合状态演进)。
+  - 升级时要同时验证冷启动、缓存命中和退出。`main` 的空关闭方法不能证明外部服务已停止。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L165"
-  - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L72-L148"
-  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L72"
-  - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L145"
-  - "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L258-L275"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L56-L75'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L56-L75'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L151'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L268-L273'
+verified: [releases/v0.34.0, main]

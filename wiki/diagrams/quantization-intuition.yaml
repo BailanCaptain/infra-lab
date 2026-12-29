@@ -1,6 +1,7 @@
 layout: figure
 id: quantization-intuition
-caption: 图示本页普通动态 W8A8 Linear 的 BF16 输入路径：权重在离线阶段按输出通道压成 INT8，每个通道留下一个缩放系数；前向把输入激活按行（一行是一个 token）压成 INT8，每行留下一个缩放系数。整数乘加只吃两份 INT8，结果先是整数；缩放系数不进整数乘加，最后乘回来，输出恢复成 BF16。这是逻辑步骤，提前量化和融合可以改变实际算子调用次数。
+caption: >-
+  动态 W8A8 线性层按输出通道存权重尺度，前向按输入行取得激活尺度。整数点积完成后再乘回两份尺度，输出 BF16。预量化和融合会改变实际调用次数。
 size: [880, 440]
 frames:
   - { at: [84, 46], size: [464, 158], label: 离线做一次：权重压成 INT8 }
@@ -40,7 +41,7 @@ texts:
   - { at: [444, 192], text: 细条是每个输出通道的系数, size: 13, note: true, anchor: middle }
   - { at: [166, 340], text: "BF16：一行是一个 token", size: 13, anchor: middle }
   - { at: [444, 340], text: "INT8：右边细条是每行的系数", size: 13, anchor: middle }
-  - { at: [444, 360], text: 同一份权重，每次配新的激活系数, size: 13, note: true, anchor: middle }
+  - { at: [444, 360], text: 权重不变，激活尺度按行更新, size: 13, note: true, anchor: middle }
   - { at: [724, 152], text: 缩放系数不进整数乘加, size: 13, note: true, anchor: middle }
   - { at: [818, 264], text: 输出 BF16, size: 13, strong: true, anchor: middle }
 pins:

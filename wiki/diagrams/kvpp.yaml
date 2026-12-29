@@ -1,9 +1,9 @@
 layout: figure
 id: kvpp
-caption: 示意：一个 8 层的模型用 TP 分到 4 张卡。上排左边是不开 KVPP，每张卡都存全部 8 层的历史，内容一样；右边是开 KVPP，第 0、1 层只由卡 0 长期保存，第 2、3 层归卡 1，依此类推，每张卡另留 2 个暂存区。下排是新 token 往下算的顺序：每到一层，先由这一层的常驻卡把历史广播给另外 3 张卡，然后 4 张卡照旧各算自己那一份。
+caption: 假设一个 8 层 MLA 模型按 TP 分到 4 张卡。上排左边是不开 KVPP，每张卡都存全部 8 层的历史，内容一样；右边是开 KVPP，第 0、1 层只由卡 0 长期保存，第 2、3 层归卡 1，依此类推，每张卡另留 2 个暂存区。下排是新 token 往下算的顺序：每到一层，先由这一层的常驻卡把历史广播给另外 3 张卡，然后 4 张卡照旧各算自己那一份。
 size: [900, 470]
 texts:
-  - { at: [24, 26], text: "不开 KVPP：4 张卡各存一整份", strong: true }
+  - { at: [24, 26], text: "关闭 KVPP：每卡常驻 8 层", strong: true }
   - { at: [470, 26], text: "开 KVPP：每层只由一张卡常驻", strong: true }
   - { at: [30, 53], text: 层号, note: true }
   - { at: [476, 53], text: 层号, note: true }
@@ -82,3 +82,6 @@ links:
   - { from: [538, 354], to: [560, 354], tone: token }
   - { from: [644, 354], to: [666, 354], tone: token }
   - { from: [750, 354], to: [772, 354], tone: token }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L21-L207'
+    symbols: [KVPP_SCRATCH_BUFFER_COUNT, map_kvpp_layers_to_owners]

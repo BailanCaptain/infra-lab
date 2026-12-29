@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="主机 cgroup v2 内存压力阈值标尺、NPU HBM 报错分流与可访问地址辨析图" font-family="var(--font-sans)">
-  <title>主机 cgroup v2 阈值标尺与 NPU HBM 报错排障分流</title>
+  <title>容器内存压力与设备显存不足如何区分</title>
   <desc>关联源码：init_snapshot, gpu_memory_utilization, requested_memory, get_device_total_memory, mem_get_info, _disable_expandable_segments, weight_nz_mode</desc>
   <defs>
     <marker id="dmo-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

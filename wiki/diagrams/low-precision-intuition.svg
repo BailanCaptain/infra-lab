@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="低精度 FP4 量化与 scale 缩放直觉：0.3、1.2、2.8 除以 0.5 后舍入到 E2M1 格 0.5、2、6 并配对保存 scale，读回得 0.25、1.00、3.00，右侧对照离群值拉粗尺子" font-family="var(--font-sans)">
-<title>低精度格式直觉：4 位编码载荷 + 同组缩放尺（scale）与离群值塌缩效应</title>
+<title>同一把尺度下的 FP4 编码与读回</title>
 <desc>左侧四步展示原值 [0.3, 1.2, 2.8] 除以 scale=0.5 得 [0.6, 2.4, 5.6]，落入 E2M1 非均匀离散格 [0.5, 2, 6] 并与 scale=0.5 成套存储，乘回得 [0.25, 1.00, 3.00]；右侧解释载荷与尺子不可拆及离群值 24 迫使 scale=4 引发的小数塌缩。</desc>
 <defs>
   <marker id="lpi-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

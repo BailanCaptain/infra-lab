@@ -1,9 +1,9 @@
 layout: figure
 id: dp-request-routing-flow
-caption: 虚线是负载计数回传路径，实线是请求下发路径。① 各组引擎核心（EngineCore）在每步前后把排队、在算条数与键值缓存占用率报给数据并行（DP）协调器，数值没变就不报；② 协调器按默认最小间隔 100 ms 轮询推送（并含约 50 ms 聚合等待）；③ 前端服务进程收到后替换整张快照表（但保留本地在途计数兜底）；④ 前端打分选组，经进程间队列送往目标引擎输入队列，引擎在下一圈开头才收进排队队列。
+caption: "普通新请求沿实线下发，组内负载沿虚线回传。流式续传命中在途记录时复用原引擎，跳过打分。"
 size: [900, 470]
 frames:
-  - { at: [20, 60], size: [250, 330], label: 前端 · 接口服务进程, inside: true }
+  - { at: [20, 60], size: [250, 330], label: 前端 · API 服务进程, inside: true }
   - { at: [600, 60], size: [282, 150], label: DP0 · 引擎核心进程, inside: true }
   - { at: [600, 240], size: [282, 150], label: DP1 · 引擎核心进程, inside: true }
 items:
@@ -34,3 +34,8 @@ badges:
 texts:
   - { at: [450, 26], text: 负载快照如何从各组引擎回传到前端, anchor: middle, strong: true }
   - { at: [742, 192], text: 算完本步才把新请求收进排队队列, anchor: middle, note: true }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980'
+    symbols: [get_core_engine_for_request, streaming_reqs]
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2718-L2770'
+    symbols: [_maybe_publish_request_counts]

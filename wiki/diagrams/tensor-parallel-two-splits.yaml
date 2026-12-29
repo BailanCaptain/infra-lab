@@ -1,6 +1,6 @@
 layout: figure
 id: tensor-parallel-two-splits
-caption: 同一个 x·W₁ 交给两张卡（数为示意）。上：按列切，每张卡算出 4 个数里的 2 个，都已是真值，按卡号拼起来即可。下：按行切，每张卡只配 x 里对应的那个数，算出 4 个数，形状齐全，但每个数只加了一半（浅色是部分和），必须对应位置相加。虚线格是这张卡没有或用不到的数。两种切法最后都得到 [5, 1, 3, −2]。
+caption: 用两张卡计算同一个 x·W₁（数为示意）。上：按列切，每张卡算出 4 个数里的 2 个，都已是真值，按卡号拼起来即可。下：按行切，每张卡只配 x 里对应的那个数，算出 4 个数，形状齐全，但每个数只加了一半（浅色是部分和），必须对应位置相加。虚线格是这张卡没有或用不到的数。两种切法最后都得到 [5, 1, 3, −2]。
 size: [880, 520]
 grids:
   # ---- 按列切
@@ -185,9 +185,14 @@ nodes:
   - { at: [141, 383], r: 10, text: × }
   - { at: [141, 463], r: 10, text: × }
 texts:
-  - { at: [20, 26], text: 按列切：两张卡都拿完整的 x，各拿 W₁ 的两列, size: 14, strong: true }
+  - { at: [20, 26], text: 按列切：复制 x，每张卡拿 W₁ 的两列, size: 14, strong: true }
   - { at: [188, 52], text: W₁ 的两列, size: 12.5, note: true, anchor: middle }
   - { at: [408, 52], text: 本卡算出, size: 12.5, note: true, anchor: middle }
   - { at: [20, 318], text: 按行切：各拿 W₁ 的一行，只配 x 里对应的那个数, size: 14, strong: true }
   - { at: [222, 350], text: W₁ 的一行, size: 12.5, note: true, anchor: middle }
   - { at: [408, 350], text: 本卡算出, size: 12.5, note: true, anchor: middle }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L439-L480'
+    symbols: [ColumnParallelLinear]
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1745'
+    symbols: [RowParallelLinear]

@@ -1,10 +1,10 @@
 layout: figure
 id: large-scale-ep-flow
-caption: 左：多 rank 示例取 DP 大于 1。启动时给出自己的 DP rank 编号，进入外置负载均衡模式，只管本机这一个 rank；在这些条件下稠密模型报错。MoE 服务仍要到 DP 主节点握手，和全组一起走每层 MoE；前端数量取默认值 1。右：vllm-ascend 示例 proxy 处理一条请求的先后；KV 由连接器在 P、D 之间直接传，proxy 只转交传输参数。
+caption: 左侧以多组 DP 部署为例。启动时给出自己的 DP rank 编号，进入外置负载均衡模式，只管本机这一个 rank；在这些条件下稠密模型报错。MoE 服务仍要到 DP 主节点握手，和全组一起走每层 MoE；前端数量取默认值 1。右：vllm-ascend 示例 proxy 处理一条请求的先后；KV 由连接器在 P、D 之间直接传，proxy 只转交传输参数。
 size: [900, 624]
 frames:
   - { at: [18, 44], size: [416, 564], label: 启动：一个 vllm serve 进程成为一个 rank }
-  - { at: [466, 44], size: [416, 564], label: 一条请求：proxy 先挑 P，再挑 D }
+  - { at: [466, 44], size: [416, 564], label: 请求路由：代理先选 P，再选 D }
 items:
   - { at: [38, 72], size: [376, 58], text: 数据并行 DP>1，指定本机编号, sub: 同时给主节点地址与通信端口, style: plain }
   - { at: [38, 164], size: [250, 58], text: 模型是混合专家 (MoE) 吗？, sub: 外置分派只对 MoE 开放, tone: control }
@@ -34,13 +34,13 @@ links:
 texts:
   - { at: [172, 244], text: 是 }
 pins:
-  - source: vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521
+  - source: 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521'
     symbols: [data_parallel_external_lb, data_parallel_size_local]
-  - source: vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L82-L157
+  - source: 'vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L82-L157'
     symbols: [is_external_lb, api_server_count, run_server]
-  - source: vllm@ced6857a:vllm/config/parallel.py#L604-L612
+  - source: 'vllm@62d4bc3c:vllm/config/parallel.py#L728-L751'
     symbols: [local_engines_only]
-  - source: vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L973
+  - source: 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L973'
     symbols: [build_prefill_request, do_remote_decode]
-  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L943-L985
+  - source: 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1081-L1126'
     symbols: [assign_instances, kv_transfer_params]

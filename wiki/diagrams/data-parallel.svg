@@ -83,7 +83,7 @@
 <rect x="14" y="436" width="872" height="72" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
 <text x="450" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">同一步跨组同步契约：按条件前置对齐 + 每层 MoE 派发(dispatch)/收回(combine)</text>
 <text x="450" y="483" text-anchor="middle" font-size="12" fill="#17211f">满足补齐条件时先全归约(All-Reduce)协商宽度与图模式；MoE 层按兼容次序参与通信（不要求物理同刻进出）</text>
-<text x="450" y="500" text-anchor="middle" font-size="12" fill="#4d5652">周期检查全局停机共识（v0.30.0 默认每 16 步且首步即查）；跨机网络 RoCE 部署 MoE 严禁流水线 PP&gt;1 与 DP&gt;1 同开</text>
+<text x="450" y="500" text-anchor="middle" font-size="12" fill="#4d5652">周期检查全局停机共识（v0.34.0 默认每 16 步且首步即查）；跨机网络 RoCE 部署 MoE 严禁流水线 PP&gt;1 与 DP&gt;1 同开</text>
 
 <!-- Bottom Invariant Strip -->
 <rect x="14" y="516" width="872" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>

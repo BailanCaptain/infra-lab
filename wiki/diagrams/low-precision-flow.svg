@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 486" width="880" height="486" role="img" aria-label="低精度问题四层取证路线：位域切分、离散舍入、点积传递与尺度错配突刺" font-family="var(--font-sans)">
-<title>低精度问题四层取证路线：位域错读、正常舍入与尺度错配排查</title>
+<title>低精度偏差从哪一层开始</title>
 <desc>依次对比 00111100 的 E4M3/E5M2 解码差异、E2M1 正常舍入、点积 4.70 到 5.25 传递，以及缓存换入错配 scale=4 放大为 (2, 8, 24) 的突刺</desc>
 <g stroke-width="1.4">
 <rect x="16" y="64" width="848" height="88" rx="9" fill="#f3f2ea" stroke="#c5c6bc"/>

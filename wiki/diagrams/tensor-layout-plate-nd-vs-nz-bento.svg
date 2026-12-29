@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="ND 行优先与 FRACTAL_NZ 分形块内存布局纯矢量对比图：沿用正文 4×4 矩阵（1..16）与 2×2 分块算例，左侧 ND 按自然行平铺，抓取第 1 列分块需在全部 4 行之间跨步跳读；右侧 FRACTAL_NZ 按块间大 N、块内小 z 连续聚拢同色元素，单次突发传输即可整块搬入 Cube，底部展示非整除边角补 0 区与 weight_nz_mode 选路" font-family="var(--font-sans)">
-  <title>行优先跨 4 行跳读（ND）vs 分形块连续突发搬运（FRACTAL_NZ）：4×4 矩阵与非整除补零边角对照</title>
+  <title>从 ND 跨行取数到 NZ 连续读块</title>
   <desc>关联源码符号：_should_trans_nz, maybe_trans_nz, ACL_FORMAT_FRACTAL_NZ, weight_nz_mode, WeightLayoutPolicy, FORCE_NZ</desc>
 
   <defs>

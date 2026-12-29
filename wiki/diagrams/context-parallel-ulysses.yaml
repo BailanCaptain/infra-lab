@@ -1,10 +1,10 @@
 layout: figure
 id: context-parallel-ulysses
 size: [880, 680]
-caption: Ulysses 的位置/头布局交换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。
+caption: Ulysses 在按位置切分和按头切分之间转换。每个格表示“4 个位置 × 1 个头”的数据块，行标签是位置范围，列标签是头编号。实色是本卡持有，虚线是本卡没有；从位置分工换成头分工，attention 后再恢复位置分工。
 frames:
   - { at: [20, 70], size: [840, 120], label: '① Q/K/V 投影后：每卡 4 个位置 × 全部 4 头' }
-  - { at: [20, 290], size: [840, 120], label: '② 点对点全交换 All-to-All 后：每卡全部 8 个位置 × 2 头' }
+  - { at: [20, 290], size: [840, 120], label: '② 全交换 All-to-All 后：每卡全部 8 个位置 × 2 头' }
   - { at: [20, 510], size: [840, 120], label: '③ 注意力后反向全交换：输出恢复位置分片' }
 grids:
   - at: [125, 108]
@@ -66,3 +66,6 @@ texts:
 links:
   - { from: [840, 190], to: [840, 290], tone: comm }
   - { from: [840, 410], to: [840, 510], tone: comm }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_utils.py#L63-L100'
+    symbols: [async_all_to_all]

@@ -46,5 +46,5 @@
   <rect x="798" y="178" width="74" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="835" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">停波</text>
 
-  <text x="26" y="244" font-size="12" fill="#17211f">刻度与补齐：v0.30.0 由 _has_global_unfinished_reqs 在首步及每 dp_sync_interval=16 步调 sync_dp_state；按 max_tokens_across_dp 条件补齐。</text>
+  <text x="26" y="244" font-size="12" fill="#17211f">首步及每 16 步检查停波。常规图回放按最大宽度选档，退回 eager 时保留各组宽度。</text>
 </svg>

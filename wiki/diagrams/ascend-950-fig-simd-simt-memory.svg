@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-label="昇腾 950 Vector SIMD 与 SIMT 通道对照及 UMA 内存与 L2 512B 扇区层次图" font-family="var(--font-sans)">
-  <title>昇腾 950：SIMD vs SIMT 向量模式 与 UMA → L2 512 B 扇区 → 核内 SRAM 层次</title>
+  <title>昇腾 950 的 SIMD、SIMT 与存储访问</title>
   <desc>基于 HardwareProfile（FP8_OPTIMIZED、DYNAMIC_MX_QUANT_FUSION），左侧用几何通道对比 SIMD 锁步向量运算与 SIMT 离散索引分支线程；右侧绘制 2×AI Die + 2×IO Die 的 UMA 封装、L2 512 B 缓存行（4×128 B sector）与核内 L1/L0/UB SRAM 的层级界限。</desc>
   <defs>
     <marker id="a95m-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

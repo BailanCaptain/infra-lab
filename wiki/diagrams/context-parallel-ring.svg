@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="两卡 Ring Attention 示意。Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。">
-  <title>两卡 Ring Attention 示意。Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="两卡 Ring Attention 只传 K/V，Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。">
+  <title>两卡 Ring Attention 只传 K/V，Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。</title>
   <defs><marker id="context-parallel-ring-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker><marker id="context-parallel-ring-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
   <rect x="20" y="70" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 1 轮 · 卡 0 读取本地 A</text>
   <rect x="480" y="70" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="496" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 1 轮 · 卡 1 读取本地 B</text>
   <rect x="20" y="390" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="36" y="378" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 2 轮 · 卡 0 收到 B</text>
+  <text x="36" y="378" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 2 轮 · 卡 0 收到远端 B</text>
   <rect x="480" y="390" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="496" y="378" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 2 轮 · 卡 1 收到 A</text>
   <path d="M210 265 L670 265" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#context-parallel-ring-ah-kv)"/>
