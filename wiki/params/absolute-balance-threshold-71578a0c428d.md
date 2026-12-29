@@ -11,22 +11,21 @@ aliases:
   - STAIR absolute balance threshold
 origin: seed
 evidence: C
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么绝对门槛与相对门槛怎么配合
   为什么存在: 为什么仅有相对门槛还不够
   开了的代价: 调高调低的边界与策略生效前提
   调高调低的边界与放到-glm-双机: 调高调低的边界与策略生效前提
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L219'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L218-L248'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L468'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L220'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L248'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 relations:
@@ -49,7 +48,7 @@ relations:
 
 它是 [stair_config](stair-config-cca9e594a052.md) 下的绝对滞回门槛（`float`，合法范围 `0 < 值 ≤ 1`）。均衡度定义为 [EPLB 峰均比](../concepts/eplb.md#怎么算数配对比峰均换位置)的倒数：先在压缩后的每个时间段算「最忙卡负载 ÷ 各卡平均负载」，按样本步数加权平均后再取倒数（完全均匀为 `1`，越不均越小）。默认 `0.90` 约合平均峰均比 `1.11`，即最忙卡负载比各卡均值高出约 11% 时触发本门槛。
 
-全零负载窗口会先直接跳过；非零且已有上次提交参考值的层，本键与盯相对退化的 [relative_balance_threshold](relative-balance-threshold-bcbc40e7dc87.md) 构成逻辑「或」，任一道门满足即放行规划。一般负载保持默认 `0.90` 即可，仅当先天偏斜层持续低于 `0.90` 导致每轮重复跑无用规划时才适度下调。该键在 [Model Runner V2（MRv2）](../concepts/model-runner-v2.md) 动态 STAIR 模式下生效（`v0.34.0+` 若切到 `mode="static"` 静态模式则不实例化 STAIR）。
+全零负载窗口会先直接跳过；非零且已有上次提交参考值的层，本键与盯相对退化的 [relative_balance_threshold](relative-balance-threshold-bcbc40e7dc87.md) 构成逻辑「或」，任一道门满足即放行规划。一般负载保持默认 `0.90` 即可，仅当先天偏斜层持续低于 `0.90` 导致每轮重复跑无用规划时才适度下调。该键在 [Model Runner V2（MRv2）](../concepts/model-runner-v2.md) 动态 STAIR 模式下生效（若切到 `mode="static"` 静态模式则不实例化 STAIR）。
 
 ## 事实表
 
@@ -86,23 +85,21 @@ file: param-stair-dual-gate-hysteresis
 - **门控放行不等于实际搬运**：
   - **指标打平 vs 物理摆法相同**：候选筛选只要求预测平均峰均比与加权 p95 峰均比（升序按样本步数累计达到 95% 位置的分段值）均不退化（`<=` 现状，即允许指标打平的候选参与排序），再按最小平均峰均比与迁移数平局键选优；只有最终胜出方案的**物理专家排布与现状不同**时，才实际拷贝权重。
   - **窗口分段对均衡度的非单调影响**：均衡度基于至多 [load_window_bins](load-window-bins-cc21068b082d.md) 段计算，压缩段数并不保证单调推高均衡度——即便最忙卡在各步之间交替轮换，压箱后均衡度仍可能反向下降。例如两张卡四步负载依次为 `(100, 0)`、`(1, 2)`、`(100, 0)`、`(1, 2)`（最忙卡在卡 0 与卡 1 间轮换）：原 4 段各段峰均比为 `2, 4/3, 2, 4/3`、均峰均比 `5/3`（均衡度 `0.600`）；压成 2 段后每段均为 `(50.5, 1)`，峰均比升至 `101/51.5 ≈ 1.961`（均衡度跌至 `≈ 0.510`），反而更容易触发绝对门槛。
-- **策略生效前提**：只有实际选中动态 STAIR（MRv2 下开启 `--enable-eplb`、`policy == "stair"`，且 `v0.34.0+` 未设为 `mode="static"`）时，两道门才会参与规划（启用条件见 [stair_config](stair-config-cca9e594a052.md)）。
+- **策略生效前提**：只有实际选中动态 STAIR（MRv2 下开启 `--enable-eplb`、`policy == "stair"`，且未设为 `mode="static"`）时，两道门才会参与规划（启用条件见 [stair_config](stair-config-cca9e594a052.md)）。
 
 ## 对照源码
 
-- **字段、门控与裁决核对（`v0.30.0` 基线）**：`StairConfig.absolute_balance_threshold` 声明与 `(0, 1]` 范围校验见 `ascend_config.py#L219, #L218-L248` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；`placement_imbalance` 加权 mean 与最近秩 p95 见 `stair.py#L348-L377` [C3]，`gated_layer_imbalance` 按全零跳过 → 无锚点/`NaN` 放行 → 绝对或相对门控执行见 `stair.py#L398-L435` [C4][!]，`plan_layer` 非退化筛选与平局排序见 `stair.py#L1183-L1218` [C5]。
+- **字段、门控与裁决核对（`v0.34.0` 基线）**：`StairConfig.absolute_balance_threshold` 声明与 `(0, 1]` 范围校验见 `ascend_config.py#L220, #L219-L248` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；`placement_imbalance` 加权 mean 与最近秩 p95 见 `stair.py#L348-L377` [C3]，`gated_layer_imbalance` 按全零跳过 → 无锚点/`NaN` 放行 → 绝对或相对门控执行见 `stair.py#L398-L435` [C4][!]，`plan_layer` 非退化筛选与平局排序见 `stair.py#L1183-L1218` [C5]。
 - **公式推导核对**：默认 $1 / 0.90 \approx 1.11$ 峰均比换算、上次 `0.85` 在 `(0.8075, 0.85]` 停滞且跌至 `≤ 0.8075` 才开相对门、写 `1` 使非零负载层恒触发、$1/R \le \text{balance} \le 1$ 数学下界以及最忙卡轮换反例 `(100,0),(1,2),(100,0),(1,2)`（4 段 `0.600` → 2 段 `0.510`）均为公式推导 [D]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L468` 列出默认 `0.90`、范围 `(0, 1]`，并建议一般负载保持默认 [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 列出默认 `0.90`、范围 `(0, 1]`，并建议一般负载保持默认 [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `absolute_balance_threshold` 取值下的实际重排频率与端到端吞吐实测对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.absolute_balance_threshold` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.absolute_balance_threshold` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -116,8 +113,8 @@ file: param-stair-dual-gate-hysteresis
 | 所属类 | `StairConfig` |
 | 类型 | `float` |
 | 默认表达式 | `0.9` |
-| 定义 | `vllm_ascend/ascend_config.py:219` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:220` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

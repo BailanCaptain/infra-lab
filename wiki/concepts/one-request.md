@@ -76,8 +76,7 @@ relations:
   - to: kv-cache-spec
     kind: builds-on
     note: '640 个 token 一块、5 个缓存组、每块号 8,355,840 B 的规格来源在那一页'
-verified:
-  - releases/v0.30.0
+verified: []
 evidence: C
 contradicts: []
 updated: '2026-12-03'
@@ -92,7 +91,7 @@ rawSources:
 
 在[敲下回车之后](request-journey.md)里，你已经看过一条在线聊天请求怎样在单卡服务中穿过 `API Server`、排班队列、分页显存池与流式回传。现在我们把镜头放大到旗舰双机全案：你向一套部署在两台服务器、16 个 NPU 上的 GLM-5.3-Flash 服务发了一句话。这句话被切成 4 个 token：token 是分词器（把文字切成小段的程序）得到的处理单位，用整数编号表示，一个 token 不一定正好是一个字。4 是本页为演示取的长度，真实请求还会加上对话格式，说明见[示例请求 R1](#示例请求-r1-与官方双机部署)。首批文字回到屏幕上，随后一段一段地流出来，直到回答结束。这段时间里，16 个 NPU 各自算了什么形状的张量，互相传递哪些数据，最后又怎样把占用的高带宽显存（HBM）还回去？本页跟着这一条请求走一遍，你也可以随时打开[A2 单机 3D 拆解图](#/hardware?level=2)查看每台机器里 8 个模组的布局。NPU 是昇腾（华为的 AI 芯片及配套软件）的 AI 计算芯片；这套部署用的 Atlas 800 A2 上一张卡就是一个 NPU，下文说「卡」和「NPU」指同一个东西。
 
-先分清两个角色。**模型**负责算：GLM-5.3-Flash 每次读入一串 token，算出下一个 token 最可能是什么，结构见[认识 GLM-5.3-Flash](glm-5-3-flash.md)。**推理引擎**负责组织：vLLM 是开源的推理框架，负责接收请求、决定每一步算谁、管理已经算过的历史；vllm-ascend 是 vLLM 的昇腾插件，负责把这些决定变成 NPU 上的计算。本页严格沿用例外 B 双机历史绑定案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`），各模块的深层原理与社区四版本演进分别展开在全案的六个专册中（[注意力与索引](glm-5-3-flash-attention-and-dsa.md)、[四流残差与专家](glm-5-3-flash-mhc-and-moe.md)、[双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md)、[并行通信](glm-5-3-flash-parallel-comm.md)、[PD 与卸载](glm-5-3-flash-pd-and-offload.md)、[昇腾运行时](glm-5-3-flash-ascend-runtime.md)）。
+先分清两个角色。**模型**负责算：GLM-5.3-Flash 每次读入一串 token，算出下一个 token 最可能是什么，结构见[认识 GLM-5.3-Flash](glm-5-3-flash.md)。**推理引擎**负责组织：vLLM 是开源的推理框架，负责接收请求、决定每一步算谁、管理已经算过的历史；vllm-ascend 是 vLLM 的昇腾插件，负责把这些决定变成 NPU 上的计算。本页严格沿用例外 B 双机历史绑定案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`），要了解各模块的原理，以及升级到 `v0.34.0` 或 `main` 时需复核的细节，可查阅六个专册（[注意力与索引](glm-5-3-flash-attention-and-dsa.md)、[四流残差与专家](glm-5-3-flash-mhc-and-moe.md)、[双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md)、[并行通信](glm-5-3-flash-parallel-comm.md)、[PD 与卸载](glm-5-3-flash-pd-and-offload.md)、[昇腾运行时](glm-5-3-flash-ascend-runtime.md)）。
 
 追踪请求时，还需要区分一次外部服务调用和引擎内部的子请求。如果一次调用要求多个生成结果（例如一次让模型并列写 `n` 份草稿），前端入口会为每个子请求分别发放独立编号与采样配置，再逐个送进引擎。因此，一次 HTTP 调用可能拆成多条引擎子请求，排查排队和显存占用时不能仅凭外部 HTTP 次数直接估算引擎请求数。
 
@@ -621,7 +620,7 @@ MTP 每步增加 3 遍草拟，收益取决于候选接受数；本页 218 次�
 
 ### 源码位置
 
-**实现细节。** `index_share_for_mtp_iteration=true` 要求草稿模型暴露 `set_skip_topk` 才能复用索引；`db701c1f` 的 GLM 草稿层无此接口，proposer 经 `hasattr` 检查后让三遍都跑完整索引器。进入草稿层时，`positions == 0` 的嵌入会被清零（按 token 位置而非 batch 行号判断），R1 取末行生候选不受影响。稀疏 MLA 形状表里的压缩投影、query 展开和输出投影分别对应 `fused_qkv_a_proj`、`q_b_proj`、`o_proj`，压缩 query 记作 `q_c`，压缩历史记作 `kv`。完整四版本演进（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）见上方版本切片矩阵。
+**实现细节。** `index_share_for_mtp_iteration=true` 要求草稿模型暴露 `set_skip_topk` 才能复用索引；`db701c1f` 的 GLM 草稿层无此接口，proposer 经 `hasattr` 检查后让三遍都跑完整索引器。进入草稿层时，`positions == 0` 的嵌入会被清零（按 token 位置而非 batch 行号判断），R1 取末行生候选不受影响。稀疏 MLA 形状表里的压缩投影、query 展开和输出投影分别对应 `fused_qkv_a_proj`、`q_b_proj`、`o_proj`，压缩 query 记作 `q_c`，压缩历史记作 `kv`。上表对照 `v0.34.0` 与 `main` 两个现役版本，供升级时查阅。
 
 | 站 | 想核对的事 | 阅读位置 |
 |---|---|---|

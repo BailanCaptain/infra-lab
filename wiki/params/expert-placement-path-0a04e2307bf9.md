@@ -5,7 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起在 additional_config.eplb_config 下新增的专家摆放快照路径（str | None，默认 None，须以 .json 结尾）；在 mode="dynamic" 下自动原子导出全局峰均比最低的最优摆放，在 mode="static" 下作为必填输入快照驱动静态落位。
+  additional_config.eplb_config 下的专家摆放快照路径（str | None，默认 None，须以 .json 结尾）；在 mode="dynamic" 下仅在实测峰均比刷新最低值时原子导出已提交的摆放，在 mode="static" 下作为必填输入快照驱动静态落位。
 aliases:
   - eplb_config.expert_placement_path
   - EplbConfig.expert_placement_path
@@ -21,27 +21,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 路径合法性由 validate_expert_placement_path 在平台层与 EplbConfig 校验器双重核验
-verified:
-  - releases/v0.30.0
-updated: '2026-12-06'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 导出与导入双语义及快照结构
   开了的代价: 生产边界与防坑速查表
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L298
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L279-L309'
-  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1386-L1404'
-  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L85-L190'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L190-L207
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L50
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L154-L166
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L228-L240
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L299'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L280-L309'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1315-L1332'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L85-L200'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L190-L206'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L43'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L153-L164'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L227-L237'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
@@ -50,7 +44,7 @@ rawSources:
 
 `eplb_config.expert_placement_path` 指定全局 Rank 0 宿主机上的 **EPLB 专家摆放快照 `.json` 文件路径**，用来打通“动态跑流量找最优摆放 → 线上静态零迁移复用”的闭环。
 
-它是自 `v0.34.0` 起新增的 `additional_config.eplb_config` 子键（默认 `None`，`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。它的读写方向由同级的 [`eplb_config.mode`](mode-11ac6282423a.md) 决定：
+它是 `additional_config.eplb_config` 子键（默认 `None`）。它的读写方向由同级的 [`eplb_config.mode`](mode-11ac6282423a.md) 决定：
 
 ```bash
 # 阶段一（校准导出，Atlas A3 / 950 示例；Atlas A2 须将 num_redundant_experts 设为 0）
@@ -83,7 +77,6 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | `mode="static"` 行为 | 必填输入路径；全局 Rank 0 读取并沿 PP/EP 组广播 | 校验 `version: 1`、EP 规模、逻辑/冗余专家数与全模型 MoE 层数后直接按物理槽位加载权重 |
 | 多机多节点定位 | 仅全局 Rank 0 的宿主机读/写该文件 | 其余 Rank 不直接访问本地磁盘，导入阶段由 Rank 0 经 CPU 通信组广播快照内容 |
 | 流水线与投机支持 | 支持 `pipeline_parallel_size > 1`（按 PP 阶段切层）与启用 EPLB 的 MoE 草稿 | 导出与导入均可包含可选 `draft` 分区 |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | `v0.30.0`（及 `v0.32.0rc` MRv1 回退）传此键报错，`v0.32.0rc` 默认 MRv2 下对不支持键告警并过滤忽略（旧版使用独立 `expert_map_path` / `expert_map_record_path`） |
 
 ## 导出与导入双语义及快照结构
 
@@ -103,14 +96,11 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | 运行期报错 | 在多机集群中把静态快照只放在非 Rank 0 节点、`static` 模式下 Rank 0 无法读取快照或 `dynamic` 导出时 Rank 0 父目录不可写，或在 Atlas A2 上直接导入含非零 `num_redundant_experts` 的 A3/950 快照 | 仅全局 Rank 0 访问磁盘：`static` 需可读快照、`dynamic` 需可写父目录；权限/路径错误或 A2 冗余专家拓扑不合法都会导致加载或导出失败 | `static` 确保快照在全局 Rank 0 可读（或挂共享存储），`dynamic` 确保全局 Rank 0 父目录可写；Atlas A2 固定 `num_redundant_experts=0` 且只导入匹配快照 |
 | 启动期硬拦截 | 路径不以 `.json` 结尾、仅写 `".json"`、指向已存在目录，或传入非字符串 | `validate_expert_placement_path` 在平台层与 `EplbConfig` 双重抛 `ValueError` | 传入完整 `.json` 文件路径（例如 `/data/eplb/placement.json`） |
 | 启动期硬拦截 | 配了 `expert_placement_path` 但未传 `--enable-eplb`，或设为 `mode="static"` 却漏传本路径 | 平台层直接抛 `ValueError` | 始终与 `--enable-eplb` 配套使用；静态模式下必填本路径 |
-| 版本迁移踩坑 | 沿用 `v0.30.0` 旧脚本里的 `expert_map_path` / `expert_map_record_path` 升到 `v0.34.0+` | 平台层把旧键按不支持字段过滤并告警，不会执行预期的导出或静态导入 | 升级至 `v0.34.0+` 后改用 `mode` + `expert_placement_path` |
 
 ## 对照源码
 
-- **路径校验与字段定义**：`validate_expert_placement_path` 与 `EplbConfig.expert_placement_path: str | None = None` 见 `ascend_config.py#L279-L309` [C1][C2]。
-- **平台层门禁**：`expert_placement_path` 依赖 `--enable-eplb`、静态模式必填与弹性 EP 冲突检查见 `platform.py#L1386-L1404` [C3]。
-- **Worker 动态导出挂钩与静态广播加载**：`enable_placement_export` 与 `read_static_placement_snapshot` / `slice_static_role_rows` 见 `worker/v2/eplb.py#L85-L190` [C4]。
-- **官方文档**：`additional_config.md#L190-L207` [S5] 与 `expert_parallelism_load_balancer.md#L40-L50, #L154-L166, #L228-L240`（含 Atlas A2 `num_redundant_experts=0` 约束与导出/导入规则）[S6][S7][S8]。
+- `validate_expert_placement_path` 检查路径，`EplbConfig` 要求静态模式填写快照 [C1][C2]。平台检查 EPLB、弹性 EP 与加载格式 [C3]。
+- Worker 在动态模式下注册导出，在静态加载时读取快照并按角色切片 [C4]。字段契约、A2 限制、静态广播与严格改善才导出分别见 [S5][S6][S7][S8]。
 - **待核**：尚缺本工作区多机集群实测动态导出快照后再静态导入的端到端延迟收益对照 [D][!]。
 
 ## 参数定义（自动生成）
@@ -123,8 +113,8 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | 所属类 | `EplbConfig` |
 | 类型 | `str \| None` |
 | 默认表达式 | `None` |
-| 定义 | `vllm_ascend/ascend_config.py:298` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:299` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -141,11 +131,9 @@ elif self.mode == 'static':
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `EplbConfig.expert_placement_path` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `EplbConfig.expert_placement_path` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| main | 有 | `d9945916` |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 无 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

@@ -74,7 +74,7 @@
 
   <rect x="718" y="246" width="166" height="62" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="801" y="270" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">4. TP All-Reduce</text>
-  <text x="801" y="293" text-anchor="middle" font-size="13.5" fill="#4d5652">累加隐藏维 [T, H]</text>
+  <text x="801" y="293" text-anchor="middle" font-size="13.5" fill="#4d5652">逐元素求和 [T, H]</text>
 
   <!-- Track B: LM Head -->
   <text x="16" y="354" font-size="14" font-weight="700" fill="#3a4f93">lm_head</text>
@@ -102,14 +102,14 @@
 
   <!-- Band 3: Priority Gate, Mutex & Static Buffer Cap -->
   <rect x="16" y="422" width="276" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="154" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">生效门优先级</text>
+  <text x="154" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">默认开启，先检查复制条件</text>
   <text x="154" y="470" text-anchor="middle" font-size="13.5" fill="#17211f">disable_tp=True 先走复制</text>
-  <text x="154" y="492" text-anchor="middle" font-size="13" fill="#4d5652">否则 PCP&gt;1（v0.30–32rc 须 V2）</text>
+  <text x="154" y="492" text-anchor="middle" font-size="13" fill="#4d5652">PCP&gt;1 且匹配 embed_tokens 或 head</text>
 
   <rect x="312" y="422" width="276" height="84" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="450" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">硬互斥（须显式关本键）</text>
+  <text x="450" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">冲突时关闭词表分片</text>
   <text x="450" y="470" text-anchor="middle" font-size="13.5" fill="#17211f">同模块细粒度 TP 抛错</text>
-  <text x="450" y="492" text-anchor="middle" font-size="12.5" fill="#8f3229">v0.32.0rc+ 拒 batch_sharded_sampling</text>
+  <text x="450" y="492" text-anchor="middle" font-size="12.5" fill="#8f3229">PCP&gt;1 时与批次分片采样互斥</text>
 
   <rect x="608" y="422" width="276" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
   <text x="746" y="446" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">静态交换缓冲上限</text>

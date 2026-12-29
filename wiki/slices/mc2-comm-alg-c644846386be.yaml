@@ -1,0 +1,34 @@
+pageId: mc2-comm-alg-c644846386be
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版算法枚举与分层互斥条件一致，main 的 MC2 容错缩容流程另有限制。
+matrix:
+  - aspect: 算法名称
+    cells:
+      releases/v0.34.0: "只接受空串、`fullmesh`、`hierarchy` 和 `fullmesh_v2`，最后一项限 A3。 [C1][S2]"
+      main: "只接受空串、`fullmesh`、`hierarchy` 和 `fullmesh_v2`，最后一项限 A3。 [C3][S4]"
+  - aspect: 算子实参
+    cells:
+      releases/v0.34.0: "在 A3 上，`fullmesh` 传入分发与合并算子时改为 `fullmesh_v1`。 [C5][C6][C7]"
+      main: "在 A3 上，`fullmesh` 传入分发与合并算子时改为 `fullmesh_v1`。 [C8][C9][C10]"
+  - aspect: 分层限制
+    cells:
+      releases/v0.34.0: "需要分层能力、总专家数不超过 512 且融合 MC2 关闭。 [C11]"
+      main: "保留硬件、512 个专家上限和融合互斥检查，普通 MC2 容错缩容还会拒绝 `hierarchy`。 [C12][C13]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L712'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L62'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L726'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L61'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1442-L1451'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L183-L251'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L310-L352'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1468-L1477'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/token_dispatcher.py#L196-L215'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/token_dispatcher.py#L334-L353'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1086-L1112'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1112-L1138'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L204-L218'

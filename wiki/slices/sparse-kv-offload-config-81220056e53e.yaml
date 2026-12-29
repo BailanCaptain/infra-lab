@@ -1,0 +1,31 @@
+pageId: sparse-kv-offload-config-81220056e53e
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版使用相同的六个输入键与 A3 管理器，main 调整了 Mooncake 选择卸载路径时的配置读取时机。
+matrix:
+  - aspect: 配置入口
+    cells:
+      releases/v0.34.0: "父字段为 `Any`，开启后检查模型、容量和消费端。 [C1][C2]"
+      main: "父字段为 `Any`，开启后检查模型、容量和消费端。 [C3][C4]"
+  - aspect: Mooncake 选择
+    cells:
+      releases/v0.34.0: "从 `init_ascend_config` 返回的共享配置取卸载对象。 [C5]"
+      main: "直接从附加配置构造卸载对象，避免选择连接器时提前初始化共享配置。 [C6]"
+  - aspect: 部署要求
+    cells:
+      releases/v0.34.0: "管理器只放行 A3。Mooncake 路径要求关闭重叠算子。 [C7][S8]"
+      main: "管理器只放行 A3。Mooncake 路径要求关闭重叠算子。 [C9][S10]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L747'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1911-L1950'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L765'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1937-L1976'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L58-L63'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L58-L67'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2173-L2187'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/mooncake_sfa_v2.md#L115-L124'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2176-L2190'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/mooncake_sfa_v2.md#L115-L124'

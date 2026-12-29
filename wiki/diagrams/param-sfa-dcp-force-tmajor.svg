@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" width="900" height="488" role="img" aria-label="SFA-DCP 解码 query All-Gather 后的 head-major 转 t-major 视图与连续化分叉示意，以及四类绕过门槛" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" width="900" height="488" role="img" aria-label="SFA-DCP 解码 query All-Gather 后的 head-major 转 t-major 视图与连续化分叉示意，以及四类路径边界门槛" font-family="var(--font-sans)">
   <title>sfa_dcp_force_tmajor_restore：head-major 转 t-major 视图 vs 连续化拷贝及四类绕过</title>
-  <desc>Tensor layout transition from head-major [4, 2, 3] stride [6, 3, 1] via permute to strided t-major [2, 4, 3] stride [3, 6, 1] (default false, zero-copy) vs contiguous() deep copy of 24 elements (true when non-contiguous; no copy for T=1), followed by four bypass conditions.</desc>
+  <desc>Tensor layout transition from head-major [4, 2, 3] stride [6, 3, 1] via permute to strided t-major [2, 4, 3] stride [3, 6, 1] (default false, zero-copy) vs contiguous() deep copy of 24 elements (true when non-contiguous; no copy for T=1), followed by three bypass conditions and one local layout restoration.</desc>
   <defs>
     <marker id="sd-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -59,7 +59,7 @@
   <line x1="16" y1="242" x2="884" y2="242" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
 
   <!-- Band 2: Four Path Boundary Conditions -->
-  <text x="16" y="268" font-size="16" font-weight="700" fill="#17211f">② 路径边界：①–③ 不进恢复分支（写 true 无效）· ④ 跳过跨卡收集但仍过本键恢复</text>
+  <text x="16" y="268" font-size="16" font-weight="700" fill="#17211f">② 路径边界：①–③ 不读取本键（写 true 无效）· ④ 跳过跨卡收集但仍过本键恢复</text>
 
   <rect x="16" y="284" width="206" height="96" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="119" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">1. 未进 SFA-DCP 类</text>
@@ -67,14 +67,14 @@
   <text x="119" y="356" text-anchor="middle" font-size="13.5" fill="#66716d">kpool 稀疏模型被排除</text>
 
   <rect x="236" y="284" width="206" height="96" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="339" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">2. 批次含 prefill</text>
-  <text x="339" y="332" text-anchor="middle" font-size="13.5" fill="#17211f">_has_prefill 提前 return</text>
-  <text x="339" y="356" text-anchor="middle" font-size="13.5" fill="#66716d">走 KV-gather（写死连续）</text>
+  <text x="339" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">2. 汇聚 KV 的批次</text>
+  <text x="339" y="332" text-anchor="middle" font-size="13.5" fill="#17211f">已有 KV 汇聚块表</text>
+  <text x="339" y="356" text-anchor="middle" font-size="13.5" fill="#66716d">查询留在本地</text>
 
   <rect x="456" y="284" width="206" height="96" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="559" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">3. v0.30 有效 DSA-CP</text>
-  <text x="559" y="332" text-anchor="middle" font-size="12" fill="#17211f">MRv1+PCP=1+SP MoE+索引</text>
-  <text x="559" y="356" text-anchor="middle" font-size="12.5" fill="#66716d">dim=0 跳过（main 已移除）</text>
+  <text x="559" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">3. TurboQuant</text>
+  <text x="559" y="332" text-anchor="middle" font-size="12" fill="#17211f">独立的注意力路径</text>
+  <text x="559" y="356" text-anchor="middle" font-size="12.5" fill="#66716d">解码使用默认恢复参数</text>
 
   <rect x="676" y="284" width="208" height="96" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
   <text x="780" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">4. PCP+DCP 特殊路径</text>
@@ -83,6 +83,6 @@
 
   <!-- Band 3: Version & Main Quantized Packed Gather Note -->
   <rect x="16" y="398" width="868" height="74" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="32" y="423" font-size="14.5" font-weight="700" fill="#065f56">版本与读取细节：v0.30.0 / v0.32.0rc / v0.34.0 / main 四版均保留此开关</text>
-  <text x="32" y="450" font-size="12" fill="#17211f">v0.34.0 / main 量化 KV（int8/fp8）改走 _finish_dcp_packed_gather，仍传 keep_view=not 本开关；无在线重捕获</text>
+  <text x="32" y="423" font-size="14.5" font-weight="700" fill="#065f56">普通查询按最后一维拆分，量化路径直接使用完整查询</text>
+  <text x="32" y="450" font-size="12" fill="#17211f">两条路径都经 _finish_dcp_packed_gather 恢复布局。int8 / FP8 量化适配层仍可能按需生成连续存储。</text>
 </svg>

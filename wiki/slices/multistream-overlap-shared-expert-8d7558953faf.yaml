@@ -1,41 +1,33 @@
 pageId: multistream-overlap-shared-expert-8d7558953faf
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  multistream_overlap_shared_expert 在四版本中保持默认 False 及与 enable_fused_mc2 / mix_placement 的互斥规则；v0.32.0rc 起引入 maybe_record_event() 避免关闭重叠时的无效事件记录，v0.34.0 / main 在 A5（MXFP）与 A3（INT8）启用 enable_fused_mc2=3 时由 MegaMoE 接管共享专家融合（限幅 SwiGLU 先降级回 0 时保留多流重叠）。
+  两版都先检查逐层 SwiGLU 限幅，再处理融合 MC2 与共享专家重叠的互斥。排查时应关注降级发生在哪一步。
 matrix:
-  - aspect: 字段定义与互斥规则
+  - aspect: 字段与默认值
     cells:
-      releases/v0.30.0: "`AscendConfig.multistream_overlap_shared_expert: bool = False`（`#L575`）；互斥融合 MC2（告警后关闭）与 `mix_placement`（报错）"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L599`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L679`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L694`）"
-  - aspect: 事件记录与共享专家路线演进
+      releases/v0.34.0: "默认 `False` [C1]"
+      main: "仍默认 `False` [C2]"
+  - aspect: 互斥顺序
     cells:
-      releases/v0.30.0: "`AscendSharedExperts` + `RoutedMoEMilestones`，关闭时仍触发主流 `record_event()`"
-      releases/v0.32.0rc: "新增 `maybe_record_event()`，关闭重叠时跳过主流 `before_gmm2_evt` 记录 [C3]"
-      releases/v0.34.0: "延续 `maybe_record_event()`；A5（MXFP）与 A3（INT8）传 `enable_fused_mc2=3` 时由 MegaMoE 融合接管共享专家；若命中限幅 SwiGLU 先把 `enable_fused_mc2` 降为 `0`（先于互斥校验），则保留本参数 [C8]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 四版本均不允许同时启用 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`（除非 `v0.34.0+` 限幅 SwiGLU 先行将 `enable_fused_mc2` 降为 `0`）；PD 分离场景建议仅在未开融合 MC2 的 Decode 节点开启本项。
+      releases/v0.34.0: "限幅先将融合 MC2 降为 `0` 时保留重叠，否则融合值为 `1` 时关闭重叠 [C3]"
+      main: "处理顺序相同，后续 MegaMoE 兼容性降级不会恢复重叠 [C4]"
+  - aspect: 混合放置
+    cells:
+      releases/v0.34.0: "与 `mix_placement` 同开报错 [C5]"
+      main: "仍抛出 `ValueError` [C6]"
+  - aspect: 按需记录事件
+    cells:
+      releases/v0.34.0: "重叠已明确关闭时跳过 `before_gmm2_evt` 记录 [C7]"
+      main: "仍由 `maybe_record_event()` 判断，配置未初始化时保留记录 [C8]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L599"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L694"
-  - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L921-L944"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L939-L950"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L679'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L694'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L919-L935'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L937-L953'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1179-L1184'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1205-L1210'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79'

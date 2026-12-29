@@ -1,36 +1,25 @@
 pageId: kvpp-config-0445bd352140
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  kvpp_config 在四版本中保持冻结派生对象、_NON_USER_INPUT_KEYS 静默剔除及 eager/PIECEWISE + 非混合 MLA + DCP=1 校验；v0.34.0 与 main 在连接器白名单中新增 MooncakePushConnector（同样拒绝 kv_consumer）。
+  两版都从 enable_kvpp 派生冻结对象。手写 kvpp_config 不会覆盖实际的 TP × PCP。
 matrix:
-  - aspect: 字段位置与工厂剥离
+  - aspect: 字段与工厂
     cells:
-      releases/v0.30.0: "`AscendConfig.kvpp_config`（`#L633`），由 `enable_kvpp` 与 `TP×PCP` 派生，手写被剥离 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L662`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L748`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L766`）"
-  - aspect: 支持的 KV 连接器白名单
+      releases/v0.34.0: "工厂剔除手写的 `kvpp_config` 并注入派生值 [C1][C2]"
+      main: "仍为仅限关键字传入的内部字段，用户输入会被过滤 [C3][C4]"
+  - aspect: 启用与连接器
     cells:
-      releases/v0.30.0: "`MooncakeConnectorV2`（拒 `kv_consumer`）、`AscendStoreConnector`、`MultiConnector`"
-      releases/v0.32.0rc: "同 `v0.30.0`（`#L41`）"
-      releases/v0.34.0: "新增 `MooncakePushConnector`（同样拒 `kv_consumer`，`#L43, #L105`）[C3]"
-      main: "同 `v0.34.0`（`#L42, #L105`）"
-notes: |
-  ### 升级关注点
-  - 四版本均禁止手写 `kvpp_config`；若 PD 分离 P 节点使用 `MooncakePushConnector` 并希望搭配 KVPP，需升级至 `v0.34.0+`。
+      releases/v0.34.0: "启用后按 TP × PCP 派生大小。支持两种 Mooncake 与 AscendStore，MultiConnector 逐项校验 [C5][C6]"
+      main: "仍要求 MultiConnector 列表非空，MooncakeConnectorV2 与 MooncakePushConnector 都拒绝 `kv_consumer` [C7][C8]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L110"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L41-L115"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43-L118"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L42-L118"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L748'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2048-L2127'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L766'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2074-L2153'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L69-L117'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L42'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L68-L116'

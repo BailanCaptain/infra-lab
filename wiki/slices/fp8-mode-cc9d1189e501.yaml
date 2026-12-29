@@ -1,39 +1,21 @@
 pageId: fp8-mode-cc9d1189e501
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  v0.30.0 与 v0.32.0rc 无 `fp8_mode` 开关，原生分块 FP8 在 950 走单一 MXFP8 重排、在 A2/A3 甚至静默反量化回 BF16；v0.34.0 起新增 `fp8_mode`（`"mxfp8"` / `"native"`）并在 A2/A3 上以 `_require_fp8_weight_matmul` 明确拒载，main 保持一致。
+  两版均默认把分块 FP8 权重转为 MXFP8。选择 native 前要核对块大小和专家并行配置。
 matrix:
-  - aspect: 字段定义与默认值
+  - aspect: 默认布局
     cells:
-      releases/v0.30.0: "无此字段（标准环境拒收未知键）[C1]"
-      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）[C2]"
-      releases/v0.34.0: "`AscendConfig.fp8_mode: Literal['mxfp8', 'native'] = 'mxfp8'` (`#L730`) [C3]"
-      main: "同 `v0.34.0`（行号移至 `#L744`）[C5]"
-  - aspect: 原生分块 FP8 在 A2/A3 与 950 的执行策略
+      releases/v0.34.0: "`fp8_mode` 可取 `mxfp8` 或 `native`，默认 `mxfp8` [C1]"
+      main: "`fp8_mode` 可取 `mxfp8` 或 `native`，默认 `mxfp8` [C2]"
+  - aspect: 原生执行
     cells:
-      releases/v0.30.0: "无硬件硬拒载，A2/A3 上会将分块 FP8 静默反量化回 BF16 占用双倍权重显存（`fp8_block.py#L178-L245`）[C7]"
-      releases/v0.32.0rc: "延续 `v0.30.0` 单一路径，尚未拆分 `\"native\"` 路线"
-      releases/v0.34.0: "`_require_fp8_weight_matmul` 在 A2/A3 上直接抛 `NotImplementedError`；950 支持默认 `\"mxfp8\"` 与显式 `\"native\"`（限 `128×128` 块、禁 `--enable-eplb` 与 `enable_fused_mc2`）[C4]"
-      main: "同 `v0.34.0`，保持相同硬件门禁与 `\"native\"` 三项硬校验 [C6]"
-notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` / `v0.32.0rc` 升级到 `v0.34.0` 及以上版本后，Atlas A2/A3 不再静默反量化原生分块 FP8，必须改用 BF16 或 ModelSlim / `llm-compressor` 量化权重。
+      releases/v0.34.0: "硬件须支持 FP8 权重矩阵乘。原生模式要求 `128×128` 块、关闭 EPLB，MoE 层还需关闭融合 MC2 [C3]"
+      main: "硬件须支持 FP8 权重矩阵乘。原生模式要求 `128×128` 块、关闭 EPLB，MoE 层还需关闭融合 MC2 [C4]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L730"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L744"
-  - "vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
-  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L730'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L744'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
+  - 'vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'

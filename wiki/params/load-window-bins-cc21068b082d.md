@@ -11,21 +11,20 @@ aliases:
   - STAIR load window bins
 origin: seed
 evidence: C
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么分段压缩怎么切
   为什么存在: 为什么先压缩压缩后什么不变什么会变
   开了的代价: 调大调小的反直觉边界与调参前提
   调大调小的反直觉边界与放到-glm-双机: 调大调小的反直觉边界与调参前提
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L216'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L216-L242'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L217'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L242'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 relations:
@@ -94,19 +93,17 @@ file: param-load-window-bins-compression
 
 ## 对照源码
 
-- **字段、压缩与统计实现（`v0.30.0` 基线）**：`StairConfig.load_window_bins` 声明与 `2..256` 校验见 `ascend_config.py#L216-L242` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C5]；边界向下取整、局部加和分箱、全窗口压缩与加权矩见 `stair.py#L279-L330` [C3]，加权均值与最近秩 p95 峰均比（零负载段按 1 处理）见 `stair.py#L348-L377` [C4]。
+- **字段、压缩与统计实现（`v0.34.0` 基线）**：`StairConfig.load_window_bins` 声明与 `2..256` 校验见 `ascend_config.py#L217-L242` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C5]；边界向下取整、局部加和分箱、全窗口压缩与加权矩见 `stair.py#L279-L330` [C3]，加权均值与最近秩 p95 峰均比（零负载段按 1 处理）见 `stair.py#L348-L377` [C4]。
 - **推导与推断边界**：五步方差归零、四步均衡度反向下降、段数减少不消除原始窗口扫描开销均由公式推导 [D]；协方差稳定性与实际耗时依赖样本形态为统计推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认值 `64` 与范围 `2–256` [S6]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 记录默认值 `64` 与范围 `2–256` [S6]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `load_window_bins` 取值下的实际规划耗时、协方差估计稳定性与端到端吞吐对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.load_window_bins` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.load_window_bins` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -120,8 +117,8 @@ file: param-load-window-bins-compression
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `64` |
-| 定义 | `vllm_ascend/ascend_config.py:216` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:217` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

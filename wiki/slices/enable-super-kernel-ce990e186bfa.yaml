@@ -1,48 +1,37 @@
 pageId: enable-super-kernel-ce990e186bfa
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  enable_super_kernel 在四版本中保持非可空 bool 字段、省略跟随 enable_static_kernel、super <= static 断言与 ACL Graph 双点注入；v0.34.0 / main 取消了普通 PIECEWISE / FULL_AND_PIECEWISE 的静默清零、移除 static <= npugraph_ex 配置期断言，并将编译缓存哈希方法 compute_hash 重构为 compile_factors。
+  两版均要求先启用静态核。普通分段图保留设置，Breakable 在每段捕获结束后提交优化。
 matrix:
-  - aspect: 字段定义、省略跟随与配置期断言
+  - aspect: 普通分段图
     cells:
-      releases/v0.30.0: "`AscendCompilationConfig.enable_super_kernel: bool = False`，省略跟随 `static`，显式 `null` 拒收，强制 `super <= static <= npugraph_ex` [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L116-L173`）[C3]"
-      releases/v0.34.0: "保留省略跟随与 `super <= static` 断言，**移除 `static <= npugraph_ex` 配置期断言**（`ascend_config.py#L129-L169`）[C5]"
-      main: "同 `v0.34.0`（`ascend_config.py#L129-L169`）[C8]"
-  - aspect: 图模式保留边界与双点注入
+      releases/v0.34.0: "支持 NPUGRAPH_EX 的设备保留三个开关的配置值 [C1][C3]"
+      main: "PIECEWISE 与 FULL_AND_PIECEWISE 仍按段编译 [C2][C4]"
+  - aspect: 可断图
     cells:
-      releases/v0.30.0: "`compiler_interface.py` 写 `super_kernel_optimize=True`，`acl_graph.py` 框入 `super_kernel_scope` [C2]；仅 `FULL` / `FULL_DECODE_ONLY` 保留，分段图静默清零"
-      releases/v0.32.0rc: "同 `v0.30.0`，分段图仍静默清零"
-      releases/v0.34.0: "延续编译期（`enable_npugraph_ex=True` 时）与捕获期双点注入，且**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留本开关**（仅 `NONE` 或非 `NPUGRAPH_EX` 硬件关闭；可断图或 `ex=False` 时跳过编译期钩子、改由预热期编静态核并在捕获期执行合并，`platform.py#L1707-L1752`）[C6]"
-      main: "同 `v0.34.0`（`platform.py#L1778-L1823`）[C9]"
-  - aspect: 缓存哈希因子接口
+      releases/v0.34.0: "跳过模型编译，关闭 enable_npugraph_ex [C5]"
+      main: "仍在配置派生时关闭图编译后端 [C6]"
+  - aspect: 模型编译缓存
     cells:
-      releases/v0.30.0: "`AscendCompiler.compute_hash` 纳入三级开关与 `torch_npu_version`"
-      releases/v0.32.0rc: "同 `v0.30.0`，走 `compute_hash`（`compiler_interface.py#L291-L305`）[C4]"
-      releases/v0.34.0: "重构为 `AscendCompiler.compile_factors` 返回因子字典，仍纳入三级开关 [C7]"
-      main: "同 `v0.34.0`，走 `compile_factors` [C10]"
-notes: |
-  ### 升级关注点
-  - 四版本均保留 `extra="forbid"`、省略跟随与 `super <= static` 断言；但从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 后，普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 已改为保留三级编译开关，且移除了 `static <= npugraph_ex` 配置期断言。
+      releases/v0.34.0: "compile_factors 包含 torch_npu 版本和三个开关 [C7]"
+      main: "沿用相同因子 [C8]"
+  - aspect: 超级核生效点
+    cells:
+      releases/v0.34.0: "模型编译写入优化选项，可断图在每段结束时优化 [C9][C10]"
+      main: "同样区分编译选项与分段提交 [C11][C12]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L216-L258"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L116-L173"
-  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L170-L308"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L43-L265"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
-  - "vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L43-L265"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L130-L170'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1752'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1777-L1823'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L251-L262'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L251-L262'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L144-L149'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_v2_static_kernel.py#L65-L82'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L144-L149'
+  - 'vllm-ascend@d9945916:vllm_ascend/patch/worker/patch_v2_static_kernel.py#L65-L82'

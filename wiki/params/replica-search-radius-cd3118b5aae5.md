@@ -21,21 +21,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 该参数必须嵌在 additional_config.eplb_config.stair_config 中，依赖 AscendConfig 的分层解析机制
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么每段试哪些预算值
   为什么存在: 为什么要在贪心附近试探与示意走读
   开了的代价: 半径增减的代价与零冗余边界
   半径增减的代价边界与放到-glm-双机: 半径增减的代价与零冗余边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L223'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L223-L256'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1157-L1166'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L224'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L260'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1157-L1166'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L93'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L277-L288'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L534-L641'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -43,7 +43,7 @@ rawSources:
 
 给热门专家分冗余副本时，**STAIR**（[Model Runner V2（MRv2）](../concepts/model-runner-v2.md) 默认的动态 [EPLB（专家并行负载均衡）](../concepts/eplb.md) 规划算法）在每一组专家上都要先决定**「本组拿几个额外位置」**：规划器先看贪心规则会分给本组几个，再由 `replica_search_radius` 控制向少拿、多拿两侧各多试几种可能（超出可行范围的值直接裁掉）。
 
-它是 [stair_config](stair-config-cca9e594a052.md) 下的整数参数，默认 `8`（每个状态在一组上至多试 $2 \times 8 + 1 = 17$ 个取值），合法范围 `0–32`。常规十几槽以内的冗余规模保持默认 `8` 即可覆盖大部分合法选择；设为 `0` 时只试贪心给的那一个数——不会关闭整个 EPLB，目标只剩纯贪心方案（从现状朝它增量挪动途中的中间步仍保留为候选）。完整搜索走法见 [replica_search_num_stages](replica-search-num-stages-e4b10925ff97.md#副本数搜索完整走法与手算例子)（启用前提见 [stair_config](stair-config-cca9e594a052.md)）。
+它是 [stair_config](stair-config-cca9e594a052.md) 下的整数参数，默认 `8`（每个状态在一组上至多试 $2 \times 8 + 1 = 17$ 个取值），合法范围 `0–32`。常规十几槽以内的冗余规模保持默认 `8` 即可覆盖大部分合法选择；设为 `0` 时只试贪心给的那一个数——不会关闭整个 EPLB，目标只剩纯贪心方案（从现状朝它增量挪动途中的中间步仍保留为候选）。完整搜索走法见 [replica_search_num_stages](replica-search-num-stages-e4b10925ff97.md#副本数搜索完整走法与手算例子)。若选用 `mode="static"`，控制器直接加载快照，跳过整个搜索过程。
 
 ## 事实表
 
@@ -55,7 +55,7 @@ rawSources:
 | 合法取值 | 整数 `0–32`（拒绝布尔值，越界抛 `ValueError`） | `0` 合法，表示不向两侧试探，仅保留贪心中心预算 |
 | 合法预算区间 | 下限 `= max(0, 待分位置数 - 后续各组可容纳数)`；上限 `= min(待分位置数, 本组可容纳数)` | 保证本段无论取何值，后续各组都能把剩余冗余位分完；越界一侧直接裁剪 |
 | 设为 `0` 的效果 | 目标只剩纯贪心一个；从现状挪向它的中间步仍进入候选并按束宽截断 | 阶段数不再带来额外目标，但不关闭 EPLB 物理重排 |
-| 半径超过待分位置数 | 合法区间至多含 `待分位置数 + 1` 个整数，再大半径不增加有效展开候选 | 冗余位少的部署中默认 `8` 已覆盖全部合法取值，继续调大只徒增距离循环检查 |
+| 半径超过待分位置数 | 合法区间至多含 `待分位置数 + 1` 个整数，再大半径不增加有效展开候选 | 待分位置不超过 `8` 时，默认半径已覆盖全部合法取值，继续调大只徒增距离循环检查 |
 
 ## 为什么要在贪心附近试探，与示意走读
 
@@ -83,9 +83,8 @@ file: param-stair-replica-search-tree
 
 ## 对照源码
 
-- **字段、裁剪与展开实现（`v0.30.0` 基线）**：`StairConfig.replica_search_radius` 声明与 `0..32` 校验见 `ascend_config.py#L223-L256` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C5]；`_candidate_group_budgets` 遍历 `0..radius` 并按合法区间过滤、`_expand_replica_search_stage` 仅对有效预算展开见 `stair.py#L465-L533` [C3][!]，`plan_layer` 传入 `budget_radius` 见 `stair.py#L1157-L1166` [C4]。
-- **推导核对**：写 `0` 只剩贪心目标、半径超过待分位置数不增有效候选、大半径配小束宽徒增打分以及零冗余仅试 `0` 均为静态推导 [D]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认 `8` 与范围 `0–32` [S6]。
+- `StairConfig` 将半径默认设为 `8`，拒绝布尔值并限制在 `0..32` [C1][C2]。官方参数表列出相同的范围 [S6]。
+- `plan_layer` 把半径交给增量搜索 [C4]。从 `_candidate_group_budgets` 的距离循环到 `_expand_replica_search_stage` 的可行区间过滤见 [C3]，候选截断与增量移动见 [C7]。半径为零、预算封顶与零冗余的结果由这些分支推得 [D]。静态模式跳过策略创建 [C5]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `replica_search_radius` 下的规划耗时与峰均比改善实测对照。
 
 ## 参数定义（自动生成）
@@ -98,8 +97,8 @@ file: param-stair-replica-search-tree
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `8` |
-| 定义 | `vllm_ascend/ascend_config.py:223` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:224` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -114,11 +113,9 @@ if not 0 <= self.replica_search_radius <= 32:
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_radius` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_radius` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

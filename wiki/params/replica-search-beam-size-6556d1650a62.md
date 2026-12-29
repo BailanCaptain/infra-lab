@@ -21,22 +21,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 该参数嵌套在 AscendConfig 的 EPLB 子配置中，依赖分层解析与校验机制
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么束宽在三处起作用
   为什么存在: 为什么用粗分数截断并强制保留份数不变
   开了的代价: 调大调小的代价、写 1 陷阱与零冗余边界
   调大调小的代价写-1-陷阱与放到-glm-双机: 调大调小的代价、写 1 陷阱与零冗余边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L224'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L224-L258'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L474-L533'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L587-L641'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1157-L1189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L225'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L225-L258'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L474-L533'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L587-L641'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1157-L1189'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -91,9 +90,9 @@ file: param-stair-replica-search-tree
 
 ## 对照源码
 
-- **字段、三处截断与「份数不变」兜底（`v0.30.0` 基线）**：`StairConfig.replica_search_beam_size` 声明与 `1..128` 校验见 `ascend_config.py#L224-L258` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；阶段展开去重与截断见 `stair.py#L474-L533` [C3]，目标截断与增量候选覆写 `selected[-1] = current` 强制保留当前份数见 `stair.py#L587-L641` [C4][!]，候选循环与跳过失败摆放见 `stair.py#L1157-L1189` [C5]。
+- **字段、三处截断与「份数不变」兜底（`v0.34.0` 基线）**：`StairConfig.replica_search_beam_size` 声明与 `1..128` 校验见 `ascend_config.py#L225-L258` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；阶段展开去重与截断见 `stair.py#L474-L533` [C3]，目标截断与增量候选覆写 `selected[-1] = current` 强制保留当前份数见 `stair.py#L587-L641` [C4][!]，候选循环与跳过失败摆放见 `stair.py#L1157-L1189` [C5]。
 - **推导与推断边界**：写 `1` 锁死副本数、指数增长截断与零冗余退化为单候选均为静态推导 [D]；带约束摆放相对副本数搜索更重及束宽与耗时无固定倍数关系为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 列出默认 `64` 与范围 `1–128` [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 列出默认 `64` 与范围 `1–128` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无副本数搜索与带约束 LPT 摆放两端的真实耗时占比，以及不同束宽下的均衡度实测对照。
 
 ## 参数定义（自动生成）
@@ -106,8 +105,8 @@ file: param-stair-replica-search-tree
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `64` |
-| 定义 | `vllm_ascend/ascend_config.py:224` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:225` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -122,11 +121,9 @@ if not 1 <= self.replica_search_beam_size <= 128:
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_beam_size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_beam_size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

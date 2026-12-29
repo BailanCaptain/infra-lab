@@ -1,36 +1,23 @@
 pageId: size-40a1c2ca47b8
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  KVPPConfig.size 在四版本窗口中完全稳定：默认 1（关闭），开启 enable_kvpp 后统一按 TP × PCP 自动派生且对象冻结，owner_rank 统一按 pcp_rank × TP + tp_rank 切分，每卡固定留 2 层 scratch 缓冲。
+  两版的 KVPPConfig.size 都由 TP 与 PCP 派生。每卡容量还要扣除两块公用暂存缓冲。
 matrix:
-  - aspect: 字段定义与派生公式
+  - aspect: 组大小
     cells:
-      releases/v0.30.0: "`KVPPConfig.size: int = 1`（`ascend_config.py#L68`），开启 `enable_kvpp` 时派生 `TP × PCP` [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L71`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L73`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L72`）"
-  - aspect: 归属计算与校验门槛
+      releases/v0.34.0: "关闭时为 `1`，开启后取 `TP × PCP`，要求 DCP 为 `1` [C1]"
+      main: "关闭时为 `1`，开启后取 `TP × PCP`，要求 DCP 为 `1` [C2]"
+  - aspect: 层归属与容量
     cells:
-      releases/v0.30.0: "`divmod(层数, size)` + `owner = pcp_rank × TP + tp_rank`；eager / `PIECEWISE` + `DCP=1` + 非混合 MLA"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "同 `v0.30.0`，且连接器白名单新增 `MooncakePushConnector` [C3]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 跨四版本升级 `KVPPConfig.size` 的容量估算公式（`L / (ceil(L / size) + 2)`）与分层归属规则保持完全一致。
+      releases/v0.34.0: "按层索引连续分段，前几个 rank 接收余数层，另留两块暂存缓冲 [C3][C4]"
+      main: "按层索引连续分段，前几个 rank 接收余数层，另留两块暂存缓冲 [C5][C6]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L64-L109"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L68-L115"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L70-L118"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L69-L118"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L69-L117'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L68-L116'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L19-L46'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L155-L187'
+  - 'vllm-ascend@d9945916:vllm_ascend/core/kv_cache_placement.py#L32-L59'
+  - 'vllm-ascend@d9945916:vllm_ascend/core/kv_cache_placement.py#L168-L200'

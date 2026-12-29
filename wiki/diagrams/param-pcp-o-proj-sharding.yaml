@@ -1,20 +1,30 @@
 mode: native-svg
 id: param-pcp-o-proj-sharding
 caption: >-
-  enable_pcp_o_proj_weight_sharding（v0.30.0/main 默认 True，覆盖 SFA-PCP o_proj 与 DSA-PCP wo_a/wo_b）：加载期沿输入维按 PCP 组直接缩片至 1/pcp_size；前向按阶段分叉——prefill 临时 All-Gather 拼齐完整权重进 o_proj_full_pools 后回切，decode 用本地分片算部分和并做 PCP All-Reduce（不替代 TP All-Reduce）。
+  enable_pcp_o_proj_weight_sharding 默认开启，覆盖 SFA-PCP 的 o_proj 与 DSA-PCP 的 wo_a、wo_b。图以复制输入的 Decode 为例，展示常驻分片如何通过 PCP All-Reduce 合并部分和。分片解码需要全局元数据且无预填充时，改用 All-Gather 与 Reduce-Scatter 交换 token。
 size: [900, 546]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L685'
-    symbols:
-      - enable_pcp_o_proj_weight_sharding
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L80-L108'
-    symbols:
-      - enable_pcp_o_proj_weight_sharding
-      - WeightSwitchConfig
-      - WeightLoadPartition
-      - prepare_layer_for_parallel_weight_load
-  - source: 'vllm-ascend@d9945916:vllm_ascend/attention/sfa_v1.py#L1054-L1069'
-    symbols:
-      - ParallelOProjection
-      - o_proj_full_pools
-      - enable_pcp_o_proj_weight_sharding
+    symbols: [enable_pcp_o_proj_weight_sharding]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L1020-L1043'
+    symbols: [enable_pcp_o_proj_weight_sharding, ParallelOProjection, o_proj_full_pools, WeightSwitchConfig, prepare_weight_load]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/dsa_cp.py#L535-L557'
+    symbols: [ParallelOProjection, wo_a, wo_b, prepare_weight_load]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/weight_switch/o_proj.py#L80-L116'
+    symbols: [WeightLoadPartition, from_nested_groups, prepare_layer_for_parallel_weight_load]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/weight_switch/o_proj.py#L172-L222'
+    symbols: [exchange_tokens, all_gather_weight, use_full_weights]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/weight_switch/o_proj.py#L262-L331'
+    symbols: [all_gather_into_tensor, reduce_scatter_tensor, all_reduce]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L699'
+    symbols: [enable_pcp_o_proj_weight_sharding]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/attention/sfa_v1.py#L1054-L1077'
+    symbols: [enable_pcp_o_proj_weight_sharding, ParallelOProjection, o_proj_full_pools, WeightSwitchConfig, prepare_weight_load]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/attention/context_parallel/dsa_cp.py#L535-L557'
+    symbols: [ParallelOProjection, wo_a, wo_b, prepare_weight_load]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/weight_switch/o_proj.py#L80-L116'
+    symbols: [WeightLoadPartition, from_nested_groups, prepare_layer_for_parallel_weight_load]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/weight_switch/o_proj.py#L172-L222'
+    symbols: [exchange_tokens, all_gather_weight, use_full_weights]
+  - source: 'vllm-ascend@d9945916:vllm_ascend/weight_switch/o_proj.py#L262-L331'
+    symbols: [all_gather_into_tensor, reduce_scatter_tensor, all_reduce]

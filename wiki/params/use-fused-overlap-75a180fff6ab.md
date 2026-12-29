@@ -18,10 +18,9 @@ legacyAnchors:
 chapters:
   - '11'
 origin: seed
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
-updated: '2026-12-27'
+updated: '2026-12-29'
 relations:
   - to: kv-cache-sparse-offload
     kind: builds-on
@@ -33,20 +32,23 @@ relations:
     kind: builds-on
     note: 融合重叠路径面向稀疏注意力（SFA）的 TopK≤2048 token 级解码选择，与普通全注意力后端无关
 sources:
-  - >-
-    vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L1695
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1771'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_kv_offload.py#L510-L550'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_kv_offload.py#L1600-L1620'
-  - >-
-    vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L500-L565
-  - >-
-    vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L658-L726
-  - >-
-    vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1477-L1492
-  - >-
-    https://docs.vllm.ai/projects/ascend/en/latest/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.html
-  - 'https://github.com/vllm-project/vllm-ascend/pull/14957'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L1880'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1864-L1950'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L510-L550'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L1658-L1722'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L866-L950'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L709-L779'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2173-L2187'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md#L162-L190'
+  - 'vllm-ascend@4fdaeb39:csrc/attention/fused_scatter_copy_sparse_flash_attention/README.md#L29-L36'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L606-L613'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L816-L826'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1214-L1242'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1426-L1457'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L1522-L1582'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L1166-L1224'
+  - 'vllm-ascend@4fdaeb39:csrc/attention/fused_sparse_attention_overlap/README.md#L184-L191'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2111-L2132'
 rawSources:
   - >-
     raw/sha256-1a21571011dc2c27f03bfdbdc8f176aede00683bea89eba8fb984adc97bc1c50.md
@@ -136,7 +138,7 @@ vllm serve /models/DeepSeek-V3.2 \
 | 配置路径与默认 | `additional_config["sparse_kv_offload_config"]["use_fused_overlap"]`（`bool = False`） | 须配合 `enabled: true` 才会替换注意力后端；嵌套内拼错键名直接报错 |
 | 与 Copy-SFA 的关系 | 只读属性 `use_fused_copy_sfa = enabled and not use_fused_overlap` | 开启本开关会自动切离默认的 Copy-SFA 路径 |
 | 角色与硬件限制 | 默认要求 PD 分离 Decode 侧（`is_kv_consumer`）；管理器仅放行 **Atlas A3** | 漏配 Decode 侧 consumer 且未开 `keep_device_kv_cache` 会触发启动断言；配置层先拒 950，管理器再限死 A3（窄于原生算子文档范围） |
-| decode / prefill 分工 | 仅接管 decode（`_execute_fused_overlap_offload_decode`），prefill 交回父类 SFA | 混部排障开启 `keep_device_kv_cache: true` 时仍会分配设备主 KV；`v0.30.0`/`v0.32.0rc` 叠加 [DSpark](../concepts/dspark.md) 须开 Model Runner V2 |
+| decode / prefill 分工 | 仅接管 decode（`_execute_fused_overlap_offload_decode`），prefill 交回父类 SFA | 混部排障开启 `keep_device_kv_cache: true` 时仍会分配设备主 KV，无法节省这部分显存 |
 | 报错文案陷阱 | 内部两处报错仍写 `kv_offload_decode_config.use_fused_overlap=true` | 源码中并不存在 `kv_offload_decode_config`，排查该报错时实际应改 `sparse_kv_offload_config` |
 | 算子与捕获门槛 | BF16 主 KV、单 TopK head、`TopK <= 2048`、选择状态须在图捕获前分配 | 图捕获期间触发选择状态重分配会直接报错 |
 
@@ -165,14 +167,15 @@ file: param-use-fused-overlap-pipeline
   - `mapped membership allocation requires kv_offload_decode_config.use_fused_overlap=true`
   - `get_fused_overlap_cpu_kv_inputs requires kv_offload_decode_config.use_fused_overlap=true`
   除这两条字符串本身外，全仓并不存在 `kv_offload_decode_config` 配置块——真正该写的是 `sparse_kv_offload_config`。此外，membership map 行容量必须为正，零或负容量会被分配入口直接拒绝。
-- **选择缓存容量、图捕获时机与产品范围区分**：Python 执行路径要求单个 TopK head，并检查所需块数不超过热缓存容量。原生算子 README 限定 token 级选择、TopK 最大 `2048`，并要求状态行与映射行按规定对齐。选择状态必须在图捕获前按足够容量分配，捕获期间触发重分配会直接报错。注意把**原生算子文档的产品/精度范围**与**服务侧门槛**分开核对：配置层先拒 `950PR&950DT`，随后管理器硬性要求 `AscendDeviceType.A3` 且主 KV 须为 BF16。`v0.30.0` 与 `v0.32.0rc` 叠加 [DSpark](../concepts/dspark.md) 投机解码时还会校验开启 Model Runner V2（`v0.34.0+` 已统一为 V2，同时在同配置块内新增 `store_port_base=8500` 以隔离多服务 MemFabric 端口，详见文末四版本演进对照）。
+- **选择缓存容量、图捕获时机与产品范围区分**：Python 执行路径要求单个 TopK head，并检查所需块数不超过热缓存容量。原生算子 README 限定 token 级选择、TopK 最大 `2048`，并要求状态行与映射行按规定对齐。选择状态必须在图捕获前按足够容量分配，捕获期间触发重分配会直接报错。注意把**原生算子文档的产品/精度范围**与**服务侧门槛**分开核对：配置层先拒 `950PR&950DT`，随后管理器硬性要求 `AscendDeviceType.A3` 且主 KV 须为 BF16。同一主机上运行多个服务时，还需用同级的 [`store_port_base`](store-port-base-3f61bb2f7c15.md) 分配互不重叠的端口段，默认从 `8500` 起。
 - **角色校验、混批回退与 `keep_device_kv_cache`**：默认 `keep_device_kv_cache=false` 仅允许在 PD 分离 Decode 侧（`is_kv_consumer`）启动，未配 consumer 会直接触发启动断言。混批（如混部排障下的 chunked prefill）时只有 Decode 走融合路径，Prefill 交回父类 `super()._execute_sparse_flash_attention_process` 并检查 `_check_device_kv_cache_exist()`。混部排障显式开启 `keep_device_kv_cache: true` 虽然能过校验，但仍会分配完整设备主 KV。
 - **启用与对比顺序**：实际评估时，先通过 Atlas A3 硬件、稀疏模型与 PD 分离 Decode 侧角色校验，随后在相同命中率与批量负载下对照 Copy-SFA 与 `use_fused_overlap` 两条 Decode 路径（参考[官方指南](https://docs.vllm.ai/projects/ascend/en/latest/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.html)；本页无固定部署下的时延、搬运字节与显存峰值实测）。
 
 ## 对照源码
 
-- **配置声明、二选一属性与前置校验**：`v0.30.0` 基线 `SparseKVOffloadConfig` 定义、`use_fused_copy_sfa` 只读属性、950 拒绝、Decode consumer 校验及 DSpark 的 V2 runner 校验见 `ascend_config.py#L1684-L1771` [C1][C2]。
-- **Decode 分叉、常驻资源与报错文案**：`sfa_kv_offload.py#L510-L550, #L1600-L1620` 负责读取配置与 Decode 融合重叠分发 [C3][C4]；`sparse_kv_offload_manager.py#L500-L565` 建立双流、计划张量与 rank 0 预热 [C5]，`#L658-L726` 包含两处仍写 `kv_offload_decode_config` 的报错字符串 [C6]，`#L1477-L1492` 限制设备类型为 `AscendDeviceType.A3` [C7]；官方文档与引入记录见 [S8] 与 PR #14957 [S9]。
+- `SparseKVOffloadConfig` 声明开关和 `use_fused_copy_sfa` 属性，检查模型与消费端角色 [C1][C2]。顶层未知键的处理见 [C17]。服务指南见 [S8]，Copy-SFA 的首次填充和稳态路径见 [S9]。
+- `sfa_kv_offload.py` 读取配置 [C3]，按 Decode 与 Prefill 分派 [C4]。融合路径核对缓存容量 [C14]，捕获期间禁止重分配 [C15]，原生算子的 TopK 与对齐约束见 [S16]。
+- `SparseKVOffloadManager` 检查 A3 和 BF16 [C7][C11]，分配双流与计划张量、预热首卡线程池 [C5][C10]。写回与计划流的条件见 [C12][C13]，两处报错里的 `kv_offload_decode_config` 见 [C6]。
 - **待核**：缺固定部署下开启与关闭 `use_fused_overlap` 的 decode 时延、实际 H2D 搬运字节与显存峰值实机对照 [D][!]。
 
 ## 参数定义（自动生成）
@@ -185,8 +188,8 @@ file: param-use-fused-overlap-pipeline
 | 所属类 | `SparseKVOffloadConfig` |
 | 类型 | `bool` |
 | 默认表达式 | `False` |
-| 定义 | `vllm_ascend/ascend_config.py:1695` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:1880` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -196,11 +199,9 @@ file: param-use-fused-overlap-pipeline
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `SparseKVOffloadConfig.use_fused_overlap` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `SparseKVOffloadConfig.use_fused_overlap` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

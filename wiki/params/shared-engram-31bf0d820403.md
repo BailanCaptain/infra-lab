@@ -5,9 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起新增的跨实例共享主机 Engram 词表池配置（SharedEngramConfig），支持 Atlas A3（MemFabric BM
-  共享主机内存）与 Atlas A2 / A5（HIXL RDMA / UB 按需拉取选中行）两类后端，折入
-  backend、endpoint、capacity 等六个子键。
+  shared_engram 让多个 DeepSeek V4.1 实例共用一份主机词表。A3 映射共享内存，A2 和 A5 按需读取选中的行。默认不连接外部词表池。
 aliases:
   - SharedEngramConfig
   - additional_config.shared_engram
@@ -28,35 +26,43 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 对应 SharedEngramConfig 子配置类并开启 extra="forbid"，六个子键按后端分支做严格组合校验
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 六个子键说明与两套后端路径
   开了的代价: 代价与互斥边界
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L683
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L455-L507'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L828-L848'
-  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/model.py#L1265-L1296'
-  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/engram/parallel.py#L25-L31'
-  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/engram/shared_rdma.py#L28-L55'
-  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L2431-L2445'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/shared_engram.md#L34-L96
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L40-L72
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L668'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L455-L489'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L810-L828'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2432-L2445'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L1263-L1297'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/parallel.py#L27-L33'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/shared_rdma.py#L27-L51'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/shared_engram.md#L32-L90'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L3-L27'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L39-L80'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L455-L505'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
-`shared_engram` 让独立的持有进程（Owner，`python -m vllm_ascend.shared_engram`）在主机内存中只加载一次 [Engram 条件记忆](../concepts/engram-conditional-memory.md)大词表，供多个 `vllm serve` 消费者实例共享读取。同机或多实例部署 DeepSeek-V4.1 等超大规模 Engram 模型时，不必每个实例都各自驻留上百 GiB 主机词表，也省去重复冷启动读盘时间。
+先用 `python -m vllm_ascend.shared_engram` 启动持有[Engram 条件记忆](../concepts/engram-conditional-memory.md)词表的独立进程（Owner）。等它输出 `POOL_READY`，再让消费者连接。Owner 需要在所有消费者运行期间保持在线。
 
-它是自 `v0.34.0` 起新增的 `--additional-config` 顶层字典配置（对应 `SharedEngramConfig`，默认 `None` 即关闭；`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。等待 Owner 输出 `POOL_READY` 后，消费者通过 `--engram-config` 开启主机内存卸载（`cpu_offload`）与本地数据并行共享（`dp_shared_memory`），并在 `--additional-config` 中填入 `shared_engram` 连接词表池：
+## 事实表
+
+| 项 | 值 | 意味着什么 |
+| --- | --- | --- |
+| 配置入口 | `additional_config["shared_engram"]`，默认 `None` | `releases/v0.34.0` 启用时必填 `backend` 和单个 `endpoint` |
+| 支持后端 | `"a3"`（MemFabric BM 共享页）与 `"a2"` / `"a5"`（HIXL RDMA / 灵衢 UB 远端取行） | 字面量受 `Literal["a2", "a3", "a5"]` 限制，未知子键直接触发 `extra="forbid"` 报错 |
+| 模型与并行条件 | `engram_config.cpu_offload=True`、DeepSeek V4.1、`TP ∈ {1,2,4,8}`、`DCP = 1` 且关闭弹性 EP 和 `embedding_across_dp` | 未开主机卸载或违反昇腾 Engram 并行约束时，启动校验阶段直接抛 `ValueError` |
+| A3 专属前提 | 禁止 `--load-format dummy` 与休眠模式 `enable_sleep_mode`，禁传非默认 A2/A5 专属子键 | A3 走 MemFabric BM 内存映射，传入非默认的 `capacity` 或 `listen_port` 会直接报错 |
+| A2 / A5 专属前提 | `dp_shared_memory=true` 且**节点本地** Engram 组 `get_engram_dp_size() > 1`、`--shutdown-timeout > 0`、惰性 safetensors 加载 | 跨节点全局 DP 大于 `1` 不能独自证明本地组达标；`--shutdown-timeout <= 0` 或本地组不达标均抛 `ValueError` |
+
+以下示例使用基线的单地址写法。控制端口要与传输服务端口分开，A5 使用 UB 时还需按设备提供通信资源描述。
 
 ```bash
 # Atlas A3（MemFabric BM 共享内存池）消费者示例
@@ -73,45 +79,36 @@ vllm serve /models/DeepSeek-V4.1-Flash \
   --additional-config '{"shared_engram":{"backend":"a5","endpoint":"10.0.0.8:29500","capacity":65536}}'
 ```
 
-## 事实表
-
-| 项 | 值 | 意味着什么 |
-| --- | --- | --- |
-| 配置入口 | `--additional-config '{"shared_engram": {...}}'` | 默认 `None`（走各实例本地 Engram 加载），开启时必填 `backend` 与地址：`v0.34.0` 为单地址 `endpoint: str`，`main` 升级为主字段 `endpoints: list[str]`（保留 `endpoint` 兼容，两者同时填写抛 `ValueError`） |
-| 支持后端 | `"a3"`（MemFabric BM 共享页）与 `"a2"` / `"a5"`（HIXL RDMA / 灵衢 UB 远端取行） | 字面量受 `Literal["a2", "a3", "a5"]` 限制，未知子键直接触发 `extra="forbid"` 报错 |
-| 必填模型与并行条件 | `engram_config.cpu_offload=True`、DeepSeek V4.1、`TP ∈ {1,2,4,8}`、`DCP = 1` 且未开弹性 EP（`enable_elastic_ep`） | 未开主机卸载或违反昇腾 Engram 并行约束时，启动校验阶段直接抛 `ValueError` |
-| A3 专属前提 | 禁止 `--load-format dummy` 与休眠模式 `enable_sleep_mode`，禁传非默认 A2/A5 专属子键 | A3 走 MemFabric BM 内存映射，传入自定义 `capacity` 或 `listen_port` 会直接报错 |
-| A2 / A5 专属前提 | `dp_shared_memory=true` 且**节点本地** Engram 组 `get_engram_dp_size() > 1`、`--shutdown-timeout > 0`、惰性 safetensors 加载 | 跨节点全局 DP 大于 `1` 不能独自证明本地组达标；`--shutdown-timeout <= 0` 或本地组不达标均抛 `ValueError` |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | 标准 `v0.30.0` 与 `v0.32.0rc` 传此键会在启动校验阶段因未知字段报错 |
+**迁移到 `main`。** 主字段变为 `endpoints: list[str]`。上例的 `"endpoint":"10.0.0.8:29500"` 仍可原样使用，校验器会把字符串包装为单元素列表。只有同时传入两种键名才会触发二者互斥的 `ValueError`。地址本身仍须合法，列表不能为空或包含重复项。
 
 ## 六个子键说明与两套后端路径
 
-`SharedEngramConfig` 将原本分散的客户端连接与接收缓冲参数统一折入 `shared_engram` 字典内，不再单独暴露顶层裸键。六个子键的精确类型、默认值与校验边界如下：
+下表对应 `releases/v0.34.0` 的 `SharedEngramConfig`。未知子键会被拒绝。
 
 | 子键路径 | 类型 | 默认值 | 校验范围与后端归属 |
 | --- | --- | --- | --- |
 | `shared_engram.backend` | `Literal["a2", "a3", "a5"]` | 必填 | 选择底层共享传输栈：`"a3"` 走 MemFabric BM；`"a2"` 与 `"a5"` 走 HIXL RDMA / UB |
-| `shared_engram.endpoint` / `endpoints` | `v0.34.0`: `endpoint: str`；`main`: `endpoints: list[str]`（兼容 `endpoint: str`） | 必填（`main` 中二选一，同时传入抛 `ValueError`） | Owner 控制面地址，每项必须符合 `host:port`（`1 <= port <= 65535`）且 `endpoints` 非空去重 |
+| `shared_engram.endpoint` | `str` | 必填 | Owner 控制地址，格式为 `host:port`，端口范围 1–65535 |
 | `shared_engram.capacity` | `int` | `65536` | 单次查找选中行数的启动期下限，配置范围 `[1, 262144]`；仅 `"a2"` / `"a5"` 允许修改 |
 | `shared_engram.library_path` | `str \| None` | `None` | HIXL 原生适配动态库路径覆盖；仅 `"a2"` / `"a5"` 可设，`"a3"` 显式设非空报错 |
-| `shared_engram.listen_port` | `int \| None` | `None` | 消费者本地 HIXL 监听端口，范围 `[1, 65535]`，与 `local_comm_res` 严格互斥；仅 `"a2"` / `"a5"` |
-| `shared_engram.local_comm_res` | `str \| None` | `None` | 消费者本地通信资源描述符，与 `listen_port` 严格互斥；仅 `"a2"` / `"a5"` |
+| `shared_engram.listen_port` | `int \| None` | `None` | 消费者本地 HIXL 监听端口，范围 `[1, 65535]`，与 `local_comm_res` 互斥；仅 `"a2"` / `"a5"` |
+| `shared_engram.local_comm_res` | `str \| None` | `None` | 消费者本地通信资源描述符，与 `listen_port` 互斥；仅 `"a2"` / `"a5"` |
 
-两套后端在运行时的职责边界截然不同：
-- **`backend: "a3"`（直接映射共享页）**：依托 Atlas A3 的 MemFabric BM（Big Memory 共享内存池），Owner 装载主机词表后，消费者一次性完成全局虚拟地址到本地虚拟地址（`gva_to_va(..., LOCAL_DEVICE)`）的地址解析，随后直接读取并反量化词表，无每步暂存拷贝。该路径不支持 `--load-format dummy` 或 `--enable-sleep-mode`，且传入任何非默认的 `capacity`、`library_path`、`listen_port` 或 `local_comm_res` 都会报错 `A3 does not accept A2/A5 shared Engram options`。
-- **`backend: "a2"` / `"a5"`（HIXL 远端取行）**：依托高速互联库 HIXL（RDMA 或灵衢 UB）按需拉取本步命中的稀疏行。即使词表驻留主机内存（DRAM），Owner 也需占一张 NPU 服务 HIXL 传输（主机大页与锁页内存注册前提见[主机内存与大页](../concepts/host-memory-and-hugepages.md)）。消费者须同时开启 `engram_config.cpu_offload=True`、`dp_shared_memory=True`（当 `DP > 1` 或 `PCP > 1` 时配置层会自动补开 `dp_shared_memory=True`），且**节点本地** Engram `DP × PCP` 组 `get_engram_dp_size() > 1`；任一不满足即抛 `shared_engram requires Engram cpu_offload and local DP sharing enabled`（跨机全局 DP 大于 `1` 若单机本地组仅为 `1` 仍会失败）。此外须保持惰性（lazy）safetensors 加载，并显式设 `--shutdown-timeout > 0`（未设环境变量时默认补 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS=120`）以在停机时归还读取租约。
+**A3 直接映射。** MemFabric BM 将共享页映射到设备可读的地址。消费者只需做一次 `gva_to_va` 地址解析，随后直接查表、反量化，无需逐步暂存或再次解析地址。`capacity` 等四个后端选项只接受默认值。
+
+**A2 / A5 按行读取。** Owner 用一张 NPU 提供 HIXL 服务。它按请求把命中行收集到[主机锁页缓冲](../concepts/host-memory-and-hugepages.md)，消费者读入设备显存后反量化。启用主机卸载且 DP 或 PCP 大于 1 时，配置会自动补开 `dp_shared_memory`，仍须核实本地共享组人数。加载格式限 `auto` 或 `safetensors`，加载策略留空或选 `lazy`。
 
 ## 代价与互斥边界
 
-- **外部 Owner 进程与租约依赖**：消费者不再持有完整词表，Owner 不可达或 HIXL/BM 链路中断会导致启动或推理失败。异常断连时 Owner 为安全起见会保留未确认归还的暂存区，暂不支持消费者崩溃后的自动回收或 Owner 无感主备切换。回退本地模式需移除 `shared_engram` 重启消费者。
-- **启动期容量预算、持有端锁页暂存与 `262144` 上限**：在 `"a2"` / `"a5"` 路径下，缓冲区大小在**启动建连时一次性确定**，并非运行期按每步动态扩容。消费者先取 `max_tokens = max(max_num_batched_tokens, max_cudagraph_capture_size)` 乘单层每 TP 分片最大头数得 `required`，随后按 `max(65536, capacity, required)` 算出协商行数，若超过 `MAX_ROWS = 262144` 则启动直接抛 `ValueError`。通过校验后，消费者每卡分配对应行数的常驻高带宽显存（HBM）接收缓冲，Owner 也为每个连接的 reader 分配同容量的主机锁页暂存区（见[主机内存与大页](../concepts/host-memory-and-hugepages.md)）。运行期若单层查找超出协商容量则本地报错且不自动拆分。
-- **版本迁移边界**：`v0.30.0` 与 `v0.32.0rc` 虽已支持本地 Engram 与 `multistream_engram_overlap`，但尚无 `shared_engram`；把 `v0.34.0+` 的共享池脚本搬回旧版本会在构造 `AscendConfig` 时因未知字段直接报错。
+**按行预算容量。** 启动时先取批词元预算与图捕获上限的较大值，再乘单层每个 TP 分片的最大头数。各层头数须能被 TP 整除。将结果、`capacity` 与 65536 三者取最大值，超过 262144 行则启动失败。例如每步最多 8192 个词元，每片最多 12 个头，默认配置就需要 98304 行。每个读取方都要预留对应的设备接收区，Owner 也要为它预留同等行数的锁页暂存区。两层合读超限可改为分层读，单层超限会在本地报错。
+
+**先停消费者，再停 Owner。** A2 / A5 要留出时间归还读取租约。若环境中没有设置 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS`，配置会补为 120 秒，仍需显式设置正的 `--shutdown-timeout`。异常断连时 Owner 会保留无法确认释放的租约，无法自动回收或透明切换。回到实例本地加载时，移除 `shared_engram` 并重启消费者。
 
 ## 对照源码
 
-- **配置子类、六子键与跨配置校验**：`main` 字段定义与 `SharedEngramConfig`（含 `endpoints` 与旧单地址 `endpoint` 兼容互斥）见 `ascend_config.py#L455-L507, #L683` [C1][C2]；A2/A5 的 `--shutdown-timeout > 0` 与默认 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS=120` 校验、A3 的 `cpu_offload` 与禁 `dummy`/休眠校验、以及 `DP/PCP > 1` 自动补开 `dp_shared_memory` 见 `ascend_config.py#L828-L848` [C3]；平台层 `DeepseekV41ForCausalLM`、`TP∈{1,2,4,8}`、`DCP=1` 与禁用弹性 EP 校验见 `platform.py#L2431-L2445` [C7]。
-- **模型挂载、本地组判据与启动期容量协商**：`deepseek_v41/model.py#L1265-L1296` 检查 `cpu_offload`、本地 `dp_shared_memory`、惰性 safetensors 加载并计算启动期协商容量 [C4]；本地 Engram 组判据 `get_engram_dp_size() > 1` 见 `engram/parallel.py#L25-L31` [C5]；`MAX_ROWS = 262144` 与 `capacity_for_batch` 见 `engram/shared_rdma.py#L28-L55` [C6]；官方 A3 与 A2/A5 指南见 `shared_engram.md#L34-L96` 与 `shared_engram_rdma.md#L40-L72` [S8][S9]。
-- **待核**：尚无多实例并发挂载下 A3 MemFabric BM 与 A5 HIXL UB 的跨机读延迟与带宽利用率实测对比 [D][!]。
+- 顶层可选字段 [C1] 与单地址、容量、端口和 A3 默认值校验 [C2]。关闭时限、主机卸载和共享内存派生见 [C3]，模型与并行条件见 [C4]。
+- `model.py` 按本地共享条件建立读取方 [C5][C6]。`capacity_for_batch` 给出行数公式和上限 [C7]，98304 行为示例推导 [D]。
+- 官方指南说明 BM 映射与租约 [S8]、HIXL 读取和合批 [S9]、连接与退出条件 [S10]。`main` 的地址别名转换与列表校验见 [C11]。
 
 ## 参数定义（自动生成）
 
@@ -123,8 +120,8 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 所属类 | `AscendConfig` |
 | 类型 | `SharedEngramConfig \| None` |
 | 默认表达式 | `None` |
-| 定义 | `vllm_ascend/ascend_config.py:683` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:668` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -149,11 +146,9 @@ if self.shared_engram is not None and self.shared_engram.backend == 'a3':
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.shared_engram` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+仅核对 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.shared_engram` 字段。实际生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 无 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

@@ -1,40 +1,49 @@
 pageId: rfork-troubleshooting
 baseline: main
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  RFork 排错页遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 已具备五门清单拒绝点、快慢归还重试、双门回退安全拦截与示例协调器 /remove_seed 活跃租约 409 draining 语义，但缺必填会话配置抛 ValueError 触发回退；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 引入 RForkConfigurationError 硬中止、将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止并将运行期排除名单迁至 weight_state.py；main 在此基础上于 d9945916 新增 MLA W_UV/W_UK_T 稠密化处理。
+  v0.34.0 和 main 都要按失败阶段查日志。先区分配置中止、未命中和传输失败，再按接口解释状态码。若错误涉及 MLA 投影权重，还要核对两端是否都做了稠密化处理。
 matrix:
-  - aspect: 配置硬中止与协调器租约容错
+  - aspect: "中止还是回退"
     cells:
-      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError` 落入回退元组；已具备协议版本 `1` 校验、快慢归还重试与示例协调器 `/remove_seed` 活跃租约 `409 draining`（心跳超时触发 GC 排空，`/get_seed` 无源回 `404`），但强依赖 `LEASE_TTL_SEC` [C1][C2][S5]"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致；仅将细粒度 TP 分片判定收口为 `size > 1`，消除单卡配对键误判 [C3]"
-      releases/v0.34.0: "新增 `RForkConfigurationError` 配置硬中止；`LEASE_TTL_SEC` 改为可选兼容旧协调器；新增未知配置键告警、错 `seed_key` 元数据回 HTTP 404 与 Engram 多卡协调中止（`_RForkLoadAborted`）"
-      main: "与 `v0.34.0` 一致，另于 `d9945916` 增补 MLA `W_UV`/`W_UK_T` 稠密化处理 [C7]"
-  - aspect: 运行期排除名单与容器冲突报错位置
+      releases/v0.34.0: "缺必填配置会抛 `RForkConfigurationError` 并中止。无可用源记为 `local`，可恢复的传输异常才记为 `fallback` [C1][C2]"
+      main: "回退仍以清理成功为前提。若遇 `_RForkLoadAborted`，检查各卡对草稿权重复用的判断是否一致 [C3][C4][S5]"
+  - aspect: "如何解释 `404`"
     cells:
-      releases/v0.30.0: "`_RUNTIME_ONLY_TENSOR_NAMES` 与张量枚举留在 `rfork/tensor_layout.py` 内部"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "`_RUNTIME_ONLY_TENSOR_NAMES`（3 项）与容器同名冲突检测迁至共享 `weight_state.py` [C4]"
-      main: "与 `v0.34.0` 一致"
+      releases/v0.34.0: "`/get_seed` 返回 `404` 表示未命中，源实例的元数据接口返回 `404` 则要查 `seed_key` [C6][C7]"
+      main: "归还时收到 `404` 只说明租约已不存在，无法证明按时归还。撤销登记还要看是否已确认接口支持 [C8][C9]"
+  - aspect: "工作区与张量 ID 冲突"
+    cells:
+      releases/v0.34.0: "`weight_state.py` 排除 `topk_indices_buffer` 和两项 RoPE 派生缓存。不同容器项若产生同一 ID，枚举会报错 [C10][C11]"
+      main: "排除名单相同。遇到 `conflicting tensor IDs` 时，从两轮枚举后的 ID 唯一性检查回查容器路径 [C12][C13]"
+  - aspect: "MLA 存储布局"
+    cells:
+      releases/v0.34.0: "遇到 `gapped or overlapping storage` 时，按报错中的形状和步长检查字节范围 [C14]"
+      main: "处理后布局路径会先整理 `W_UV`、`W_UK_T`。若仍报错，核对出错张量名以及是否经过这一步 [C15][C16]"
 notes: |
-  ### 早期旧版与历史归档边界
-  - `v0.30.0` 之前的早期 6 文件架构无独立会话状态机、无五门清单与 NPU 格式校验、也无 `400` / `404` 归还状态分类，排错日志格式与当前四版本窗口完全不同。
+  ### 早期实现与现役版本的边界
+  - 早期 6 文件架构没有独立会话状态机和五门清单校验，也不区分归还时的 `400` 与 `404`。排查旧日志请查当时的实现，旧实例须与 `v0.34.0` 和 `main` 分池。
   - 双机 16 卡 GLM-5.3-Flash 的 32 套会话/租约与 `rank 0` / `rank 8` 默认 `INFO` 盲区推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L714-L760"
-  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L311-L320"
-  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/session.py#L75-L81"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L878-L902"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L903-L927"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L133-L140"
   - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/planner_client.py#L137-L155"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/seed_server.py#L182-L191"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/planner_client.py#L228-L236"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/planner_client.py#L320-L328"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L311-L317"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L27-L34"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/weight_state.py#L311-L317"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/weight_state.py#L488-L502"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L88-L110"
   - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L845-L849"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

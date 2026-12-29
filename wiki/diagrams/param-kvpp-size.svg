@@ -4,7 +4,7 @@
 
   <!-- Band 1: 10-layer TP=2, PCP=2 ownership grid -->
   <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 示意：10 层非混合 MLA（无 MTP，TP=2 × PCP=2 ⇒ size=4）连续分段与 2 块 Scratch</text>
-  <text x="16" y="46" font-size="13.5" fill="#66716d">divmod(10, 4) = (2, 2)：前 2 个 rank 多拿 1 层；v0.30.0–main 用 kvpp_rank = pcp_rank × TP + tp_rank 防 PCP 撞号</text>
+  <text x="16" y="46" font-size="13.5" fill="#66716d">divmod(10, 4) = (2, 2)：前 2 个 rank 多拿 1 层；用 kvpp_rank = pcp_rank × TP + tp_rank 防 PCP 撞号</text>
 
   <!-- Column headers -->
   <text x="26" y="76" font-size="13.5" font-weight="700" fill="#17211f">卡号与组内编号</text>

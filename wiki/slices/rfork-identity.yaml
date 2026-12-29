@@ -1,51 +1,44 @@
 pageId: rfork-identity
 baseline: main
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  RFork 身份匹配遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 已具备配置指纹 + 张量结构摘要 + 分片角色的三层 seed_key 体系；v0.32.0rc 将细粒度 TP 的 sharded_dp_rank 判定收口为 size > 1；v0.34.0 与 main 在身份配对逻辑上保持一致，新增指纹歧义键严格拒检、可读身份请求头开关，并沿用共享 weight_state.py 枚举内核生成结构摘要。
+  v0.34.0 与 main 使用同一套配对规则。模型名相同还不够，配置指纹、张量结构摘要、分片位置和主模型或草稿角色也要匹配。
 matrix:
-  - aspect: "`seed_key` 三层构成与草稿字段名"
+  - aspect: "配对键内容"
     cells:
-      releases/v0.30.0: "配置指纹 + 张量结构摘要 + TP/PP/EP/`sharded_dp_rank` + `is_draft_model` [C1][S6]"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "保持三层结构；结构摘要基于与 NetLoader/BigTensorLoader 共用的 `weight_state.py` 规范 BFS 枚举内核生成 [C4]"
-      main: "与 `v0.34.0` 完全一致，官方指南同步阐明匹配规则 [S5]"
-  - aspect: "`sharded_dp_rank` 跨数据并行分片判定"
+      releases/v0.34.0: "`seed_key` 包含模型地址、部署策略名、配置指纹、结构摘要、TP/PP/EP 与 DP 分片编号以及 `is_draft_model` [C1]"
+      main: "沿用相同字段。只要部署策略名不同，即使张量同形也会分池 [C2][S3]"
+  - aspect: "何时计入 DP 编号"
     cells:
-      releases/v0.30.0: "细粒度 TP 仍按 `size > 0` 判断，或 MoE 且 `data_parallel_size > 1` [C1]"
-      releases/v0.32.0rc: "PR `#20111` 收口为非布尔整数 `size > 1`（本版 `rfork/` 下唯一代码变更）[C2]"
-      releases/v0.34.0: "延续 `size > 1` 判定（或 `is_moe_model is not False` 且 `data_parallel_size > 1`）"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 指纹规范化严格校验
+      releases/v0.34.0: "任一细粒度 TP 规模是大于 1 的非布尔整数，或 `data_parallel_size > 1` 且 `is_moe_model is not False` 时计入 [C4]"
+      main: "条件相同。多路 DP 下无法确认是否为 MoE 时，保守地按 DP 编号分池 [C5]"
+  - aspect: "指纹中的歧义键"
     cells:
-      releases/v0.30.0: "支持键排序、集合定序与循环引用检测，尚未拦截不同键字符串化冲突"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "新增歧义键检查：不同键转字符串同名（如 `1` 与 `\"1\"`）直接抛 `ValueError` [C3]"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 协调器可读身份请求头
+      releases/v0.34.0: "字典键转成字符串后若重名，如 `1` 和 `\"1\"`，直接抛 `ValueError` [C6]"
+      main: "同样拒绝歧义键，避免插入顺序影响指纹 [C7]"
+  - aspect: "协调器可读请求头"
     cells:
-      releases/v0.30.0: "仅发 `SEED_KEY`，无可读身份头开关"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "新增 `rfork_model_identity_headers`（默认关），开启后附带 ASCII 编码的 `MODEL_URL`、`DEPLOY_STRATEGY`、`IS_DRAFT`"
-      main: "与 `v0.34.0` 完全一致"
+      releases/v0.34.0: "`rfork_model_identity_headers` 默认关闭。开启时，模型地址和策略名须为 ASCII [C8][C9]"
+      main: "开启后在请求中附带 `MODEL_URL`、`DEPLOY_STRATEGY`、`IS_DRAFT`，保留 `SEED_KEY` [C10][C11]"
 notes: |
-  ### 早期旧版与历史归档边界
-  - `v0.30.0` 之前的早期旧版（含固定 GLM 历史镜像 `db701c1f`）采用明文拼接旧键（带 `is_draft_worker`、无配置指纹与结构摘要），与 `v0.30.0+` / `main` 互不兼容，切勿混池。
-  - 双机 16 卡 GLM-5.3-Flash 的 32 把钥匙与两本账推演已归档至[分册六：双机 16 卡 RFork 推演](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)；全专题四版本总表见[总览](rfork.md#版本差异)。
+  ### 早期实现与现役版本的边界
+  - 早期旧版及固定 GLM 历史镜像 `db701c1f` 用 `is_draft_worker` 拼接明文键，缺少配置指纹和结构摘要。严禁与现役 `v0.34.0` 或 `main` 混池互通。
+  - 双机 16 卡 GLM-5.3-Flash 的 32 把钥匙与两本账推演已归档至[分册六：双机 16 卡 RFork 推演](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)；双版本对照见 [RFork 总览](rfork.md#版本差异)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/identity.py#L219-L339"
-  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/identity.py#L54-L75"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/tensor_layout.py#L66-L86"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/identity.py#L306-L349"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/identity.py#L335-L349"
   - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L242-L315"
-  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/identity.py#L283-L303"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/identity.py#L267-L303"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/identity.py#L57-L70"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/identity.py#L57-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/config.py#L101-L123"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/config.py#L135-L145"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/planner_client.py#L121-L129"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/planner_client.py#L143-L149"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

@@ -1,0 +1,33 @@
+pageId: enable-shared-expert-dp-e8a35741ca23
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版都按 EP 和物理 TP 确定复制开关，再按输入是否已做序列切分选择通信步骤。
+matrix:
+  - aspect: 生效值
+    cells:
+      releases/v0.34.0: "默认关闭，开启还需要 EP 和 TP 大于 1。 [C1][C2]"
+      main: "默认关闭，开启还需要 EP 和 TP 大于 1。 [C3][C4]"
+  - aspect: 共享前向
+    cells:
+      releases/v0.34.0: "权重复制与序列并行独立。有序列分片就直接计算，否则先分行再收集。 [C5][S6]"
+      main: "权重复制与序列并行独立。有序列分片就直接计算，否则先分行再收集。 [C7][S8]"
+  - aspect: 互斥检查
+    cells:
+      releases/v0.34.0: "细粒度共享切分检查原始输入，要求关闭复制。 [C9][S10]"
+      main: "细粒度共享切分检查原始输入，要求关闭复制。 [C11][S12]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L755'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L839-L874'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L773'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L857-L892'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L810-L861'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L55'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L818-L869'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L54'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1536-L1557'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/Fine_grained_TP.md#L331-L337'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1562-L1583'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/Fine_grained_TP.md#L331-L337'

@@ -1,30 +1,22 @@
 mode: native-svg
 id: param-enable-super-kernel
 caption: >-
-  enable_super_kernel 的三级联动与双生效点：省略键在四版本均由 before validator 跟随 enable_static_kernel（显式 null 被拒）；须通过 HardwareCapability.NPUGRAPH_EX 与 super <= static 断言（v0.30.0/v0.32.0rc 另断言 static <= npugraph_ex 且仅 FULL / FULL_DECODE_ONLY 保留，v0.34.0/main 改为普通分段图保留，仅 NONE 或不支持硬件全关闭，可断图跳过模型编译、置 enable_npugraph_ex=False 并在图预热期编译静态核），随后在 npugraph_ex 编译期（开启时）与 ACL Graph 捕获期注入优化。
+  超级核依赖静态核，省略时跟随静态核开关。普通分段图保留两项设置。可断图关闭 NPUGraphEx，在预热时准备静态核，每段成功捕获后提交超级核优化。
 size: [900, 600]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170'
-    symbols:
-      - AscendCompilationConfig
-      - enable_npugraph_ex
-      - enable_static_kernel
-      - enable_super_kernel
-      - _default_super_kernel_to_static_kernel
-      - HardwareCapability
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L149-L160'
-    symbols:
-      - static_kernel_compile
-      - super_kernel_optimize
-      - super_kernel_optimize_options
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L216-L258'
-    symbols:
-      - super_kernel_scope
-      - super_kernel_optimize
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752'
-    symbols:
-      - _setup_compile_backend
-  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169'
-    symbols:
-      - AscendCompilationConfig
-      - enable_super_kernel
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L121-L170
+    symbols: [AscendCompilationConfig, enable_npugraph_ex, enable_static_kernel, enable_super_kernel, _default_super_kernel_to_static_kernel, HardwareCapability]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1752
+    symbols: [requires_piecewise_compilation, enable_super_kernel]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077
+    symbols: [is_breakable_cudagraph_enabled, enable_npugraph_ex]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L123-L149
+    symbols: [static_kernel_compile, super_kernel_optimize, super_kernel_optimize_options]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L251-L262
+    symbols: [compile_factors, enable_super_kernel]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L70-L88
+    symbols: [prepare_static_kernels, super_kernel_optimize]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L214-L258
+    symbols: [super_kernel_scope, super_kernel_optimize]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_v2_static_kernel.py#L65-L82
+    symbols: [_wrap_end_segment, super_kernel_optimize]

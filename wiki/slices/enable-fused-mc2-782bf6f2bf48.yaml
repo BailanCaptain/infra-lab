@@ -1,39 +1,25 @@
 pageId: enable-fused-mc2-782bf6f2bf48
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  enable_fused_mc2 在 v0.30.0 与 v0.32.0rc 支持 0/1/2 三档（旧环境变量均已退役）；v0.34.0 与 main 新增档位 3（MegaMoE 共享专家融合，支持 Atlas A5 MXFP 与 Atlas A3 INT8 非 Latent-MoE），并将 _MEGA_MOE_SUPPORTED 改为实例字段 self._megamoe_supported。
+  两版都接受 0 到 3。排查档位 3 时应同时检查共享专家标志、硬件能力和模型结构。
 matrix:
-  - aspect: 合法整数档位
+  - aspect: 整数输入
     cells:
-      releases/v0.30.0: "`0 / 1 / 2`（`2` 归一为 `1` 并探测 `cann_ops_transformer`；传 `3` 或越界整数落入 `derive_and_validate` 抛 `AssertionError`，`ascend_config.py#L841`）[C1][C2]"
-      releases/v0.32.0rc: "同 `v0.30.0`，仅允许 `0 / 1 / 2`（`ascend_config.py#L633`，越界同样触发 `AssertionError`）[C3]"
-      releases/v0.34.0: "扩展为 `0 / 1 / 2 / 3`，`=3` 派生 `megamoe_shared_expert_fusion=True`（支持 Atlas A5 MXFP 与 Atlas A3 INT8），越界改为输入校验抛 `ValueError` [C4]"
-      main: "同 `v0.34.0`（`ascend_config.py#L729`），支持 `0 / 1 / 2 / 3` [C6]"
-  - aspect: MegaMoE 支持标记载体
+      releases/v0.34.0: "2 和 3 归一为 1，只有 3 请求融合共享专家 [C1]"
+      main: "沿用相同归一与缺包告警 [C2]"
+  - aspect: 限幅回退
     cells:
-      releases/v0.30.0: "模块级全局变量 `_MEGA_MOE_SUPPORTED`"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "改为实例字段 `self._megamoe_supported`，遇限幅 SwiGLU 先清 `enable_fused_mc2=0`（保留 `multistream_overlap_shared_expert`），但先执行 `_validate_megamoe_shared_expert_fusion` 后再清零派生标志 [C5]"
-      main: "同 `v0.34.0`（`ascend_config.py#L939-L954, #L1056, #L1087-L1090`）[C7]"
-notes: |
-  ### 升级关注点
-  - 档位 `3` 仅自 `v0.34.0` 起引入（支持 Atlas A5 MXFP 与 Atlas A3 INT8）；在 `v0.30.0` 或 `v0.32.0rc` 传 `3` 会在 `derive_and_validate` 触发 `AssertionError`（而非 `ValueError`）。
+      releases/v0.34.0: "先关闭融合再检查多流，档位 3 仍执行硬件和模型校验 [C3][C4][C5]"
+      main: "仍先校验再清理派生标志 [C6][C7][C8]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L605-L672"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L839-L855"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L633-L702"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L715-L798"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L921-L944"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L729-L815"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L939-L1090"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L781-L800'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L799-L818'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L909-L935'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1038-L1072'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1144'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L927-L953'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1056-L1090'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1140-L1170'

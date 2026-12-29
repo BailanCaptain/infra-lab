@@ -1,0 +1,31 @@
+pageId: ascend-warmup-config-67c96ed9ab5c
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版均只用 NZ 子键安排加载期预热，内核编译另读 JIT 配置。
+matrix:
+  - aspect: 开关
+    cells:
+      releases/v0.34.0: "两项默认关闭。文档仍写提前编译，但实现已将内核键标为无操作。 [C1][C2][S3]"
+      main: "两项默认关闭。文档仍写提前编译，但实现已将内核键标为无操作。 [C4][C5][S6]"
+  - aspect: NZ 预热
+    cells:
+      releases/v0.34.0: "加载前启动线程，退出时在 finally 中等待。 [C7]"
+      main: "加载前启动线程，退出时在 finally 中等待。 [C8]"
+  - aspect: JIT 编译
+    cells:
+      releases/v0.34.0: "由 `kernel_config.enable_jit_warmup` 和注册表决定。 [C9]"
+      main: "由 `kernel_config.enable_jit_warmup` 和注册表决定。 [C10]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L735'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L264-L277'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L181-L188'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L753'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L263-L276'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L181-L188'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L367-L399'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L374-L406'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_executor/warmup/kernel_warmup.py#L198-L238'
+  - 'vllm-ascend@d9945916:vllm_ascend/model_executor/warmup/kernel_warmup.py#L198-L238'

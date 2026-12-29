@@ -24,22 +24,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 作为 additional_config 顶层布尔键由 AscendConfig 解析，显式传值优先于硬件默认策略
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 辅助流重叠机制与图模式边界
   开了的代价: 代价与互斥边界
 sources:
-  - >-
-    vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L570
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L567-L575'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1065-L1078'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1243-L1265'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1425-L1450'
-  - >-
-    vllm-ascend@d9945916:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L365-L390
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L673'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L670-L677'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L1366-L1379'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L1754-L1798'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L1810-L1851'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L367-L383'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/engram/model_state.py#L332-L345'
+  - 'vllm@62d4bc3c:vllm/config/compilation.py#L131-L145'
 rawSources:
   - >-
     raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
@@ -87,8 +86,9 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 ## 对照源码
 
-- **配置定义与动态默认**：`v0.30.0` 基线 `AscendConfig.multistream_engram_overlap` 及其 `DeviceAdaptorFamily.FP8_OPTIMIZED` 动态默认工厂见 `ascend_config.py#L567-L575` [C1][C2]。
-- **模型初始化、事件同步与图模式门控**：`deepseek_v41/model.py#L1065-L1078` 读取配置存入 `_engram_overlap_enabled` [C3]；`#L1243-L1265` 与 `#L1425-L1450` 实现辅助流 `ExternalEvent` 同步及 `cg_mode in (NONE, FULL)` 门控 [C4][C5]；`main` 官方教程的 P/D 分离建议见 `d9945916:DeepSeek-V4.1-Flash.md#L365-L390` [S6]；跨机型默认差异排查提示由 `default_factory` 分支静态推导 [D]。
+- **动态默认**：`multistream_engram_overlap` 由硬件家族决定默认值 [C1][C2]。跨机型对比时固定相同取值，可排除默认策略的影响 [D]。
+- **模型与图模式**：模型初始化时保存开关 [C3]，`engram/model_state.py` 转发输入 [C7]。`FULL` 图的事件与单步 `cg_mode` 门控见 [C4][C5]，组合图模式的 Decode 与混合步取值见上游 `CUDAGraphMode` [C8]。
+- **部署示例**：DeepSeek-V4.1-Flash 教程在 Prefill 端关闭重叠，Decode 端沿用 950DT 默认值 [S6]。
 - **待核**：本工作区无 Atlas A5 / A3 实机环境，尚缺不同批大小下 `FULL` 图开闭该开关的端到端 TPOT（单 token 生成时延）与流间等待时间实测数据 [!]。
 
 ## 参数定义（自动生成）
@@ -101,8 +101,8 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 所属类 | `AscendConfig` |
 | 类型 | `bool` |
 | 默认表达式 | `dataclasses.field(default_factory=lambda: get_current_hardware_profile().device_adaptor_family == DeviceAdaptorFamily.FP8_OPTIMIZED)` |
-| 定义 | `vllm_ascend/ascend_config.py:570` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:673` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -116,7 +116,5 @@ Prepare Engram hashes, lookups and DP/TP exchanges on an auxiliary stream; FULL 
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

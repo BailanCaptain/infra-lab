@@ -1,19 +1,20 @@
 mode: native-svg
 id: param-use-layerwise
 caption: >-
-  use_layerwise 四处同名键消歧图与开启后的三类分叉：AscendStoreConnector 主入口位于 --kv-transfer-config 的 kv_connector_extra_config（非 additional_config），默认 false；开启后改从块 0 查命中、关调度侧 load_async 标志、路由至 block_key/gva 数据面，并强制把含整图的 cudagraph_mode 改写为 PIECEWISE。
+  use_layerwise 四处同名键消歧图与开启后的三类分叉：AscendStoreConnector 主入口位于 --kv-transfer-config 的 kv_connector_extra_config（非 additional_config），默认 false；开启后按数据面选择查询起点、关闭调度侧整批异步加载、路由至 block_key/gva 数据面，并强制把含整图的 cudagraph_mode 改写为 PIECEWISE。
 size: [900, 504]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L100-L155'
-    symbols:
-      - requires_piecewise_for_cudagraph
-      - use_layerwise
-      - layerwise_data_plane
-      - validate_layerwise_topology
-  - source: 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L64-L185'
-    symbols:
-      - requires_piecewise_for_cudagraph
-      - use_layerwise
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25'
-    symbols:
-      - use_layerwise
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L215'
+    symbols: [requires_piecewise_for_cudagraph, use_layerwise, layerwise_data_plane]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L40-L74'
+    symbols: [layerwise_data_plane, load_async, use_block_key_layerwise]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L284-L329'
+    symbols: [skip_tokens, _lookup_block_key_contiguous]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L321-L367'
+    symbols: [pcp_size, dcp_size, enable_kvpp]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20-L25'
+    symbols: [YuanrongConfig, use_layerwise]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/sfa_pd_rd2h/connector.py#L69-L77'
+    symbols: [use_layerwise]
+  - source: 'vllm@62d4bc3c:vllm/config/vllm.py#L1889-L1918'
+    symbols: [requires_piecewise_for_cudagraph, PIECEWISE, enforce_eager]

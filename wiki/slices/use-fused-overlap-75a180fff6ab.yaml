@@ -1,50 +1,29 @@
 pageId: use-fused-overlap-75a180fff6ab
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  四版本均将 `use_fused_overlap` 置于 `SparseKVOffloadConfig`（默认 `False`）并通过 `use_fused_copy_sfa` 只读属性与 Copy-SFA 二选一，且均限定 Atlas A3 并保留两处 `kv_offload_decode_config` 报错文案；主要演进在 v0.34.0 起新增 `store_port_base=8500` 端口隔离字段并因统一至 MRv2 而移除旧的 DSpark Runner 校验。
+  两版都默认使用 Copy-SFA。开启融合重叠只改变卸载后的 Decode 路径，Prefill 仍需设备 KV。
 matrix:
-  - aspect: 字段位置与同块扩展
+  - aspect: 配置入口
     cells:
-      releases/v0.30.0: "`SparseKVOffloadConfig.use_fused_overlap: bool = False` (`ascend_config.py:1695`) [C1]"
-      releases/v0.32.0rc: "`SparseKVOffloadConfig.use_fused_overlap: bool = False` (`ascend_config.py:1697`)"
-      releases/v0.34.0: "`ascend_config.py:1880`；同块新增 `store_port_base: int = 8500`（校验合法 TCP 端口）用于多服务 MemFabric 端口隔离 [C7]"
-      main: "同 `v0.34.0` (`ascend_config.py:1906`)"
-  - aspect: 与 Copy-SFA 关系及 DSpark 校验
+      releases/v0.34.0: "`sparse_kv_offload_config.use_fused_overlap` 默认 `False`，仅开启卸载后才切换实现 [C1]"
+      main: "`sparse_kv_offload_config.use_fused_overlap` 默认 `False`，仅开启卸载后才切换实现 [C2]"
+  - aspect: 混批分工
     cells:
-      releases/v0.30.0: "`@property use_fused_copy_sfa = enabled and not use_fused_overlap`；叠加 DSpark 时校验 `use_v2_model_runner`"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "保持 `use_fused_copy_sfa` 二选一属性；因旧版 Runner 移除，不再单独校验 `use_v2_model_runner`"
-      main: "同 `v0.34.0`"
-  - aspect: 硬件门槛与报错文案陷阱
+      releases/v0.34.0: "Decode 走融合重叠，Prefill 检查设备缓存后交给父类 [C3]"
+      main: "Decode 走融合重叠，Prefill 检查设备缓存后交给父类 [C4]"
+  - aspect: 设备与报错
     cells:
-      releases/v0.30.0: "配置层拒 950，管理器限 `AscendDeviceType.A3` (`#L1484`)；两处报错仍写 `kv_offload_decode_config.use_fused_overlap=true` (`#L661/#L722`) [C3]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`#L661/#L722/#L1484`）"
-      releases/v0.34.0: "延续拒 950、限 A3 (`#L2180`) 与两处 `kv_offload_decode_config` 报错文案 (`#L712/#L773`)"
-      main: "同 `v0.34.0` (`#L712/#L773/#L2180`)"
-notes: |
-  ### 升级关注点
-  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，同一主机部署多套 Sparse KV Offload 实例可通过同配置块下的 `store_port_base`（默认 `8500`）隔离 MemFabric 端口，避免端口冲突。
-  - 四版本中 `sparse_kv_offload_manager.py` 的两条错误文案均仍沿用不存在的 `kv_offload_decode_config` 块名，排障时实际须配置 `sparse_kv_offload_config`。
+      releases/v0.34.0: "管理器只接受 A3。两处报错误写 `kv_offload_decode_config`，实际配置块是 `sparse_kv_offload_config` [C5][C6]"
+      main: "管理器只接受 A3。两处报错误写 `kv_offload_decode_config`，实际配置块是 `sparse_kv_offload_config` [C7][C8]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1705"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1724-L1770"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L709-L776"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1707"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1726-L1772"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L658-L725"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1896"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1911-L1955"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1890-L1978"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1864-L1916'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1890-L1942'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_kv_offload.py#L1679-L1722'
+  - 'vllm-ascend@d9945916:vllm_ascend/attention/sfa_kv_offload.py#L1679-L1722'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L709-L779'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2174-L2186'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L712-L782'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2177-L2189'

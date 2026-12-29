@@ -5,14 +5,11 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.32.0rc 起新增的 Runtime Guard 在线控制面启动覆盖字典（additional_config.runtime_config），在进程启动时叠加到默认配置并覆写
-  runtime_config.json，统一管理异常检测器、水位线 dump、动态日志级别、指标粒度与事故报告；配套路径键 runtime_config_path 一并折入本页。
+  runtime_config 决定 Runtime Guard 启动时写入 JSON 的初始内容，包括检测器、转储、日志和指标设置。配套参数 runtime_config_path 单独指定文件位置。
 aliases:
   - RuntimeConfig
   - Runtime Guard 配置
   - additional_config.runtime_config
-  - runtime_config_path
-  - additional_config.runtime_config_path
   - runtime_config.json
 relations:
   - to: msprobe-accuracy-debug
@@ -23,32 +20,30 @@ relations:
     note: >-
       由 init_ascend_config 在构造 AscendConfig 前从 additional_config 剥离并解析为
       RuntimeConfig 实例
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 关联路径键与六大配置分区
   开了的代价: 代价与互斥边界
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L725
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L722-L725'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2079-L2086'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2157-L2160'
-  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/__init__.py#L65-L115'
-  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L510-L695'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/configuration/runtime_config.md#L1-L46
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/runtime_guard.md#L11-L58
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L711'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L708-L711'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2053-L2065'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2088-L2132'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L70-L115'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L589-L695'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/runtime_config.md#L1-L46'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/runtime_guard.md#L11-L58'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L705-L744'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/dist.py#L189-L207'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
-启动服务时，`runtime_config` 会把传入的子字典覆盖到内置默认值上，并由每个推理引擎核心（`EngineCore`）的主工作进程（Leader Worker）写出运行期可读的 `runtime_config.json` 文件。线上偶发乱码、数值溢出（NaN）、长尾毛刺或需要临时打开 `DEBUG` 日志时，传统做法必须改参数重启整组 `vllm serve` 实例；自 `v0.32.0rc` 起引入的 **Runtime Guard** 在线控制面用这份落盘文件统一管理异常检测器、按波次水位线触发的张量转储（dump）、动态日志级别与服务指标粒度（`v0.30.0` 基线尚无此字段）。
+启动服务时，`runtime_config` 会把传入的子字典覆盖到内置默认值上，并由每个推理引擎核心（`EngineCore`）的主工作进程（Leader Worker）写出运行期可读的 `runtime_config.json` 文件。遇到偶发乱码、数值溢出或长尾延迟时，如果启动时已打开[热重载](runtime-config-hot-reload-9c9ab794933a.md)，就可以通过这份文件临时调高日志级别或触发张量转储。
 
 它位于 `--additional-config` 顶层（默认 `None`），仅在服务拉起阶段做一次初始覆盖：
 
@@ -69,16 +64,15 @@ vllm serve /models/Qwen3-30B-A3B \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"runtime_config": {...}}'` | 传入非字典（如列表、字符串或布尔值）在启动期直接抛 `ValueError` |
-| 关联路径键 | `runtime_config_path: str \| None = None`（已折入本页） | 省略时默认落盘到 `<cwd>/runtime/config/runtime_config.json` |
+| 配置入口 | `--additional-config '{"runtime_config": {...}}'` | 除 `null` 外，传入非字典（如列表、字符串或布尔值）在启动期直接抛 `ValueError` |
+| 关联路径键 | [`runtime_config_path`](runtime-config-path-e23e596c2a2e.md)（默认 `None`） | 省略时默认落盘到 `<cwd>/runtime/config/runtime_config.json` |
 | 启动覆写语义 | `内置默认 <- runtime_config 覆盖层`，并**覆写**已有 JSON 文件 | 启动前手工改过磁盘 JSON 但未写进 `runtime_config` 的内容会在拉起时被刷掉 |
 | 运行时对象类型 | `AscendConfig.runtime_config` 存放解析后的 `RuntimeConfig` 实例 | 可选检测器、转储与热轮询默认关闭（无热路径检测开销），但启动时仍会执行日志与指标级别初始化 |
 | 在线修改前提 | 须同时设 `runtime_config_hot_reload: true` | 默认 `false` 下仅启动时合并一次，运行期改磁盘 JSON 不会生效 |
-| 版本可用性 | `v0.32.0rc` 起引入（`v0.34.0` 与 `main` 延续） | 标准 `v0.30.0`（未装 `vllm_omni`）传此键会在启动校验阶段因未知字段报错 |
 
 ## 关联路径键与六大配置分区
 
-`build_runtime_config_from_additional` 会在构造 `AscendConfig` 前一并提取启动期路径种子与覆盖层字典，相关顶层附加键统一在本页说明：
+`build_runtime_config_from_additional` 分别读取文件路径和配置内容。文件放在哪里由配套参数 `runtime_config_path` 决定。以下表格先列出两组路径设置，再列出 `runtime_config` 内的六个 JSON 分区。
 
 | 附加配置键 / JSON 分区 | 类型与默认值 | 职责与关键约束 |
 | --- | --- | --- |
@@ -97,8 +91,8 @@ vllm serve /models/Qwen3-30B-A3B \
 
 ## 对照源码
 
-- **顶层字段、启动剥离与引导落盘**：`main` 字段定义见 `ascend_config.py#L722-L725` [C1][C2]，`init_ascend_config` 剥离并注入 `RuntimeConfig` 实例见 `ascend_config.py#L2079-L2086, #L2157-L2160` [C3][C4]；`build_runtime_config_from_additional` 与 `RuntimeConfig._bootstrap` 持久化覆写逻辑见 `observability/runtime_config/__init__.py#L65-L115` 与 `config.py#L510-L695` [C5][C6]。
-- **官方文档对照**：`runtime_config.md#L1-L46`（JSON 结构、启动覆写契约与水位线 dump 规程）[S7] 与 `runtime_guard.md#L11-L58`（检测器默认关闭、热路径门控及运维用法）[S8] 与源码实现一致 [D]。
+- `AscendConfig` 分开声明路径、热重载与配置对象 [C1][C2]。工厂先解析输入，再过滤原始键并注入实例 [C3][C4][C5]。
+- `RuntimeConfig` 将覆盖层合并到默认值，Worker 主进程负责持久化 [C6][C9][C10]。JSON 分区、启动覆写和手动转储操作见 [S7][S8]。
 - **待核**：本工作区未挂载 NPU 实机，尚无开启各在线检测器与连续 dump 时的单步延迟增量实测 [!]。
 
 ## 参数定义（自动生成）
@@ -111,8 +105,8 @@ vllm serve /models/Qwen3-30B-A3B \
 | 所属类 | `AscendConfig` |
 | 类型 | `Any` |
 | 默认表达式 | `None` |
-| 定义 | `vllm_ascend/ascend_config.py:725` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:711` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -122,11 +116,9 @@ Runtime object constructed in init_ascend_config (not from additional_config dic
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.runtime_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.runtime_config` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

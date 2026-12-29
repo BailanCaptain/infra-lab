@@ -21,22 +21,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 该参数依赖 AscendConfig 的分层解析机制，必须放在 eplb_config.stair_config 下，并受校验与未知键规则约束
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么相对门槛怎么触发
   为什么存在: 为什么需要相对锚点与绝对门槛如何配合
   开了的代价: 调高调低的代价与逐层触发边界
   调高调低的代价与放到-glm-双机: 调高调低的代价与逐层触发边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L218'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L218-L248'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L468'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L219'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L248'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L348-L377'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -100,19 +99,17 @@ file: param-stair-dual-gate-hysteresis
 
 ## 对照源码
 
-- **字段、门控与公式核对（`v0.30.0` 基线）**：`StairConfig.relative_balance_threshold` 声明与 `(0, 1]` 校验见 `ascend_config.py#L218-L248` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；`placement_imbalance` 见 `stair.py#L348-L377` [C3]，`gated_layer_imbalance` 见 `stair.py#L398-L435` [C4]，`plan_layer` 非退化筛选见 `stair.py#L1183-L1218` [C5][!]。
+- **字段、门控与公式核对（`v0.34.0` 基线）**：`StairConfig.relative_balance_threshold` 声明与 `(0, 1]` 校验见 `ascend_config.py#L219-L248` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；`placement_imbalance` 见 `stair.py#L348-L377` [C3]，`gated_layer_imbalance` 见 `stair.py#L398-L435` [C4]，`plan_layer` 非退化筛选见 `stair.py#L1183-L1218` [C5][!]。
 - **推导与推断边界**：`1 ÷ 0.95 ≈ 1.053` 倍换算、取 `1.0` 时失效及始终低于绝对下限时相对门槛不起阻拦作用均为公式推导 [D]；单层独立锚点动机与预测偏乐观导致次轮再触发为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L468` 写明默认 `0.95`、范围 `(0, 1]`，并指出 STAIR 仅在滞回门槛触发时重排 [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 写明默认 `0.95`、范围 `(0, 1]`，并指出 STAIR 仅在滞回门槛触发时重排 [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `relative_balance_threshold` 取值下的实际重排频次与端到端时延对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.relative_balance_threshold` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.relative_balance_threshold` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -126,8 +123,8 @@ file: param-stair-dual-gate-hysteresis
 | 所属类 | `StairConfig` |
 | 类型 | `float` |
 | 默认表达式 | `0.95` |
-| 定义 | `vllm_ascend/ascend_config.py:218` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:219` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

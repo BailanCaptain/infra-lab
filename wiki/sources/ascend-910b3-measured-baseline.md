@@ -65,8 +65,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/engine/core.py#L2210-L2225'
   - 'vllm-ascend@8d6180e2:vllm_ascend/worker/v2/attn_utils.py#L2214-L2234'
   - 'vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L836'
-verified:
-  - releases/v0.30.0
+verified: []
 evidence: M
 rawSources:
   - >-
@@ -87,9 +86,9 @@ relations:
   - to: sleep-mode
     kind: builds-on
     note: 提供 level 1/2 休眠唤醒耗时、显存净残留与 weight_nz_mode 唤醒守卫报错标本
-  - to: v030-release-baseline
+  - to: v034-release-baseline
     kind: builds-on
-    note: 提供 v0.30.0 正式版在 Ascend 910B3 上的真机显存基数、配置守卫报错标本与运行期劣化实证
+    note: 保留 Ascend 910B3 在历史 v0.30.0 上的显存基数、配置守卫报错标本与运行期劣化实证，供升级至 v0.34.0 时对照
   - to: inference-benchmarking
     kind: builds-on
     note: 提供单卡 /v1/chat/completions 与八卡 /v1/completions 的 TTFT、TPOT、吞吐实测数据与对比口径边界
@@ -106,9 +105,12 @@ contradicts: []
 updated: '2026-11-23'
 ---
 
+> **显式例外 C（历史硬件实测归档）**
+> 本页记录 `Ascend 910B3` 在 `v0.30.0`（`vllm-ascend@c09d3e20` + `vllm@ced6857a`）上的实测结果。Stage 4 完成 `v0.34.0` 与 `main` 的真机复测前，原始数据和来源按采集时的版本原样保留，供追溯硬件与软件环境。请勿将这些数值直接用于 `v0.34.0` 的现役基线结论。
+
 ## 硬件与软件基线指纹
 
-本档案汇总单卡与八卡昇腾 NPU `Ascend 910B3`（A2 代际，配套软件栈 CANN 9.1.0、集合通信库 HCCL）在 `vLLM 0.30.0`（`ced6857a`）+ `vllm-ascend 0.30.0`（`c09d3e20`，见 [v0.30.0 正式版升级与避坑清单](../concepts/v030-release-baseline.md)）下的真机采集记录；文中历史 `main@8d6180e2` 快照仅作 V2 源码路径对照，未做同机重测。性能剖析器（Profiler）CSV、压测 JSON、启动显存日志与故障栈均摘录固化在本页绑定的只读 `raw` 快照文件内，该绑定快照本身已通过 SHA-256 校验（未另附各原始采集文件的独立哈希清单）。
+本档案汇总单卡与八卡昇腾 NPU `Ascend 910B3`（A2 代际，配套软件栈 CANN 9.1.0、集合通信库 HCCL）在 `vLLM 0.30.0`（`ced6857a`）+ `vllm-ascend 0.30.0`（`c09d3e20`）下的真机采集记录。现行版本的升级注意事项见 [`v0.34.0` 正式版升级与避坑清单](../concepts/v034-release-baseline.md)。文中历史 `main@8d6180e2` 快照仅作 V2 源码路径对照，未做同机重测。性能剖析器（Profiler）CSV、压测 JSON、启动显存日志与故障栈均摘录固化在本页绑定的只读 `raw` 快照文件内，该绑定快照本身已通过 SHA-256 校验（未另附各原始采集文件的独立哈希清单）。
 
 | 维度 | 实测指纹 | 阅读各页时的计量边界 |
 |---|---|---|

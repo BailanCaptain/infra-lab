@@ -1,51 +1,61 @@
 pageId: concurrent-requests
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  主线四版本（v0.30.0 → main）在多请求并发与跨 DP 协同上完成四项演进：前端选组评分由纯 waiting×4+running 升级为含在途下限、KV 压力加权与同分旋转扫描；跨 DP 宽度补齐在 v0.30.0 移除 allow_dp_padding 参数并在 v0.32.0rc–v0.34.0 全面迁入 MRV2；全局空闲结束共识由固定 32 步改为可配 --dp-sync-interval（默认 16 步）；GLM MTP 亦由强制 eager 升级为草稿图捕获与 MRV2 投机执行。
+  v0.34.0 和 main 采用相同的前端选组评分与跨 DP 结束检查。复盘一次混合步时，先看请求被派到哪组，再看 Model Runner V2 是否需要跨组同步，最后核对各组何时共同确认空闲。
 matrix:
-  - aspect: 前端 DP 选组评分规则
+  - aspect: "前端如何选择 DP 组"
     cells:
-      releases/v0.30.0: "基础分取「前端进程数 × 本前端在途数」与 `waiting + running` 较大值，KV 使用率过半后加重 `waiting` 惩罚，同分旋转扫描起点 [C1]"
-      releases/v0.32.0rc: "延续含在途下限、KV 压力惩罚与同分旋转扫描的选组算法"
-      releases/v0.34.0: "延续同一负载均衡评分模型，兼容多前端并发派发与请求头定向"
-      main: "同 `v0.30.0` 起的新版选组算法（`DPLBAsyncMPClient.get_core_engine_for_request`）[C6]"
-  - aspect: Model Runner 与跨 DP 宽度/图模式对齐
+      releases/v0.34.0: "自动选组取 `max(前端数 × 本前端在途数, waiting + running)` 为基础分。KV 使用率超过一半时按排队数加罚，优先选低分组 [C1]"
+      main: "加罚项仍为 `waiting × 6 × max(0, KV 使用率 − 0.5)`。每次自动选组后轮换扫描起点，减少同分时的偏向 [C2]"
+  - aspect: "跨 DP 宽度和图模式"
     cells:
-      releases/v0.30.0: "默认 MRV1；`_sync_metadata_across_dp` 移除 `allow_dp_padding`，只要图模式非 `NONE`、正在草拟、选 `MC2`/`AllGather`/`FUSED_MC2` 或细粒度 TP > 1 即统一宽度 [C2]"
-      releases/v0.32.0rc: "默认切入 MRV2（`worker/v2/aclgraph_utils.py` 承接跨 DP 宽度同步与图回放）；原 MRV1 迁入 `worker/v1/` 供回退 [C4]"
-      releases/v0.34.0: "物理移除 `worker/v1/`，全链路收敛至 MRV2 统一宽度对齐与 `set_mc2_tokens_capacity` 初始化 [C5]"
-      main: "纯 MRV2 架构，延续统一跨 DP 宽度同步与硬件分族 MoE 选路"
-  - aspect: 全局空闲结束共识周期
+      releases/v0.34.0: "Model Runner V2 仅在允许跳过跨 DP 归约且 LMHead 无需同步时跳过元数据协调。细粒度并行若要求图对齐，切入 eager 会报错 [C3][C4][C5]"
+      main: "沿用同一条件。若细粒度投影或 MLP 并行要求各组通过图对齐，某一步落到 eager 会触发错误 [C6][C7][C8]"
+  - aspect: "何时确认全局空闲"
     cells:
-      releases/v0.30.0: "由例外 B 固定每 32 步（末条结束后最多空跑 31 步）改为可配 `--dp-sync-interval`（默认 `16`，首步及每间隔步检查）"
-      releases/v0.32.0rc: "延续 `--dp-sync-interval` 默认 `16` 步检查（`DPEngineCoreProc`）[C3]"
-      releases/v0.34.0: "延续 `--dp-sync-interval=16`（各 DP rank 须保持一致）"
-      main: "同 `v0.34.0`，维持可配 `--dp-sync-interval`（默认 `16`）"
-  - aspect: GLM MTP 草稿图与 MoE 通信切换
+      releases/v0.34.0: "各 DP rank 的 `--dp-sync-interval` 必须一致，默认 16。首步及间隔的整数倍步检查全局状态 [C9][C10]"
+      main: "检查时点相同。默认间隔下，最后一条请求完成后至多再等 15 步才到下一次检查 [C11][C12]"
+  - aspect: "草稿缓存与图捕获"
     cells:
-      releases/v0.30.0: "`AscendMultiKVCacheGroupMTPProposer` 放开 GLM 草稿图捕获；A2 仍按专家密度与 `mc2_tokens_capacity` 在 `MC2` / `AllGather` 间切换"
-      releases/v0.32.0rc: "MRV2 投机目录迁入 `worker/v2/spec_decode/`；延续 `mc2_tokens_capacity` 初始化与草稿图支持"
-      releases/v0.34.0: "`worker/v2/model_runner.py` 统一初始化 MC2 容量门槛，适配 `_Glm5NextCacheLayout` 独立 `draft_groups` [C5]"
-      main: "同 `v0.34.0`，纯 MRV2 统一执行草稿验证与跨 DP MoE 通信"
+      releases/v0.34.0: "GLM 草稿层独立分组。MTP 的投机解码基类可合并捕获解码草稿步，显式 `enforce_eager` 会关闭图模式 [C13][C14][C15][C16]"
+      main: "仍将 `draft_groups` 单列。判断多步草拟是否走图时，先查草稿配置与实际捕获记录 [C17][C18][C19][C20]"
+  - aspect: "MoE 通信选择"
+    cells:
+      releases/v0.34.0: "运行器初始化 MC2 容量。在按容量和专家密度选路的分支中，先检查能否走 `FUSED_MC2` [C21][C22]"
+      main: "同一分支中，若未选融合路径且 token 数已知，每卡专家数 ≤ 24、EP 规模 ≥ 16 且 token 数不超容量时选 `MC2`，否则选 `AllGather` [C23][C24]"
 notes: |
-  ### 例外 B 算例与四版本升级边界
+  ### 例外 B 历史算例与双版本升级边界
   - 正文场景 M（`48 + 6,000 = 6,048` 混合步拖宽 `DP1`、`128` 门槛切换 `AllGather`、每卡 `6.09 GiB` 逻辑张量量级与 `2,167` 块抢占重入预检）与变体 M′（每 32 步检查、最多多跑 31 步）均严格钉住例外 B 历史案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`）。
-  - 升级至 `v0.30.0+` 后，前端选组不再是静态 `waiting × 4 + running`，空闲尾步上限默认减半至 `15` 步（`--dp-sync-interval 16`），且 `v0.32.0rc+` 默认走 MRV2，排障与压测对照请联动 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md) 与 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md)。
+  - 对照 `v0.34.0` 和 `main` 时，先查前端在途数、KV 压力和 `--dp-sync-interval`，再按实际捕获形状核算通信门槛。参见 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md) 与 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md)。
 sources:
-  - "vllm@ced6857a:vllm/v1/engine/core_client.py#L1546-L1596"
-  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L883"
-  - "vllm@5df63a72:vllm/v1/engine/core.py#L2405-L2425"
-  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L155-L185"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L325-L345"
-  - "vllm@c410543d:vllm/v1/engine/core_client.py#L1821-L1860"
+  - "vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1818-L1879"
+  - "vllm@65ada0c4:vllm/v1/engine/core_client.py#L1821-L1882"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L690-L692"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L816-L827"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L957-L965"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L714-L716"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L883-L891"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1024-L1032"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L171-L172"
+  - "vllm@62d4bc3c:vllm/v1/engine/core.py#L2834-L2845"
+  - "vllm@65ada0c4:vllm/config/parallel.py#L274-L275"
+  - "vllm@65ada0c4:vllm/v1/engine/core.py#L2855-L2866"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L206-L211"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/mtp/speculator.py#L25-L29"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/target_dependent_ar/speculator.py#L215-L218"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/target_dependent_ar/speculator.py#L430-L443"
+  - "vllm-ascend@d9945916:vllm_ascend/models/glm5next/cache_config.py#L208-L213"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/mtp/speculator.py#L25-L29"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/target_dependent_ar/speculator.py#L215-L218"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/target_dependent_ar/speculator.py#L436-L449"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L337-L338"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L326-L351"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L345-L346"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L326-L351"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

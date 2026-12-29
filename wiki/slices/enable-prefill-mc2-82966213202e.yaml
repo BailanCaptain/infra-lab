@@ -1,0 +1,31 @@
+pageId: enable-prefill-mc2-82966213202e
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版均用该键切换容量计算依据，普通 MC2 的每卡上限和设备选择规则一致。
+matrix:
+  - aspect: 容量开关
+    cells:
+      releases/v0.34.0: "默认关闭，开启或使用 CANN MegaMoE 时采用调度器预算。 [C1][C2]"
+      main: "默认关闭，开启或使用 CANN MegaMoE 时采用调度器预算。 [C3][C4]"
+  - aspect: 每卡限制
+    cells:
+      releases/v0.34.0: "普通 MC2 每卡最多 512，推荐调度预算不超过 `TP × 512`。 [C5][S6]"
+      main: "普通 MC2 每卡最多 512，推荐调度预算不超过 `TP × 512`。 [C7][S8]"
+  - aspect: 入口判断
+    cells:
+      releases/v0.34.0: "稠密模型跳过选择，未开 EP 或组内仅一卡时走 AllGather，多卡 EP 配 LoRA 时走 AllToAll。 [C9]"
+      main: "稠密模型跳过选择，未开 EP 或组内仅一卡时走 AllGather，多卡 EP 配 LoRA 时走 AllToAll。 [C10]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L678'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L240-L303'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L693'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L240-L303'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L37-L39'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L63'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L37-L39'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L62'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L464'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L414-L464'

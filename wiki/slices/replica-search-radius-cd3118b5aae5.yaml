@@ -1,48 +1,27 @@
 pageId: replica-search-radius-cd3118b5aae5
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  replica_search_radius 的默认值 8、0–32 校验、由近到远预算枚举与可行区间裁剪在四版本间保持完全一致；仅 v0.34.0 与 main 新增 mode="static" 静态模式（不实例化 STAIR）且 stair.py 行号下移 16 行。
+  两版的默认半径都是 8。静态摆放不搜索副本预算，动态 STAIR 才会使用这个值。
 matrix:
-  - aspect: 字段声明与范围校验
+  - aspect: 默认值与范围
     cells:
-      releases/v0.30.0: "`StairConfig.replica_search_radius: int = 8`（`L223`），合法 `0..32`，拒布尔值 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`L226`）"
-      releases/v0.34.0: "同 `v0.30.0`（`L224`）"
-      main: "同 `v0.34.0`（`L223`）"
-  - aspect: 预算枚举与区间裁剪
+      releases/v0.34.0: "整数 `0..32`，默认 `8`，拒绝布尔值 [C1]"
+      main: "整数 `0..32`，默认 `8`，拒绝布尔值 [C2]"
+  - aspect: 可行预算
     cells:
-      releases/v0.30.0: "`_candidate_group_budgets` 遍历 `0..radius` 按可行区间过滤，`_expand_replica_search_stage` 仅对有效预算展开（`stair.py#L465-L533`）[C2]"
-      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
-      releases/v0.34.0: "算法完全一致（行号顺移至 `stair.py#L481-L549`）[C6]"
-      main: "同 `v0.34.0`"
-  - aspect: 运行时生效边界
+      releases/v0.34.0: "按距离从贪心中心向外枚举，越界即滤掉。半径为零时只试中心 [C3]"
+      main: "按距离从贪心中心向外枚举，越界即滤掉。半径为零时只试中心 [C4]"
+  - aspect: 策略创建
     cells:
-      releases/v0.30.0: "MRv2 动态 STAIR 消费；MRv1 下写 `stair_config` 抛 `ValueError`"
-      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
-      releases/v0.34.0: "移除 MRv1；仅 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不消费本键 [C7]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 四版本均保持默认 `8` 与预算裁剪规则不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
+      releases/v0.34.0: "静态模式将策略置空，动态 EPLB 用选定策略规划 [C5]"
+      main: "仅在非静态模式且开启 EPLB 时创建策略 [C6]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L224-L257"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L226-L259"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L224-L257"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L481-L549"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L223-L256"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L481-L549"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L223-L256'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L222-L255'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L487-L555'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L93'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L65-L92'

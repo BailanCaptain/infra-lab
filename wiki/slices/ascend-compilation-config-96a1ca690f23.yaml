@@ -1,0 +1,33 @@
+pageId: ascend-compilation-config-96a1ca690f23
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版均有六个布尔子键，Breakable 跳过模型编译时单独关闭 NPUGraphEx。
+matrix:
+  - aspect: 默认行为
+    cells:
+      releases/v0.34.0: "六项中静态核默认关闭，超级核省略时跟随静态核。 [C1][C2]"
+      main: "六项中静态核默认关闭，超级核省略时跟随静态核。 [C3][C4]"
+  - aspect: 图模式
+    cells:
+      releases/v0.34.0: "Breakable 关闭 NPUGraphEx，保留预热编译路径。 [C5][S6]"
+      main: "Breakable 关闭 NPUGraphEx，保留预热编译路径。 [C7][S8]"
+  - aspect: 局部融合
+    cells:
+      releases/v0.34.0: "三个融合键默认打开，注册时还会检查设备能力。 [C9][S10]"
+      main: "三个融合键默认打开，注册时还会检查设备能力。 [C11][S12]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L733'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L120-L170'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L751'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L119-L169'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L222-L224'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1095'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/graph_mode.md#L222-L224'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/graph_fusion_pass_manager.py#L40-L79'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L177-L179'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/graph_fusion_pass_manager.py#L40-L79'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L177-L179'

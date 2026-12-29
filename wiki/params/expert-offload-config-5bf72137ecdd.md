@@ -5,7 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起新增的单卡 MoE 专家权重卸载配置（ExpertOffloadConfig），折入
+  单卡 MoE 专家权重卸载配置（ExpertOffloadConfig），折入
   enabled、num_device_experts、protected_positions 与 suffix_experts 四个子键，支持 Ascend 950（A5）单卡无损精确专家卸载与可选的有损 DSpark 专家池路由。
 aliases:
   - ExpertOffloadConfig
@@ -29,21 +29,19 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 对应只读冻结子配置类 ExpertOffloadConfig，由 validate_expert_offload_config 在初始化阶段执行全量组合校验
-verified:
-  - releases/v0.30.0
-updated: '2026-12-06'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 四个子键与两档工作模式
   开了的代价: 生产边界与防坑速查表
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L767
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L508-L525'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L823-L828'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L14-L142'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L78-L120
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L749'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L492-L507'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L803-L811'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L14-L142'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L79-L120'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1992-L2002'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
@@ -52,7 +50,7 @@ rawSources:
 
 `expert_offload_config` 用于**在单张 Ascend 950（A5）卡上运行总权重超出单卡显存的稀疏 [MoE（混合专家）](../concepts/moe.md)模型**：它只在 NPU 显存中保留固定数量（`num_device_experts`）的常驻专家槽位，把其余路由专家权重留在主机内存（CPU DRAM），前向计算时按需把本次选中的专家搬进设备槽位执行。
 
-它是自 `v0.34.0` 起新增的 `--additional-config` 顶层只读子配置（对应 `ExpertOffloadConfig`，默认 `enabled=false`；`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。不配置后两个路由字段时，它提供**无损精确卸载**（计算结果与全专家驻留一致）；同时配置 `protected_positions` 与 `suffix_experts` 时，会进一步启用面向 [DSpark](../concepts/dspark.md) 投机验证的**有损专家池路由**以收紧每步需搬运的专家集合。
+它是 `--additional-config` 顶层只读子配置（对应 `ExpertOffloadConfig`，默认 `enabled=false`）。不配置后两个路由字段时，它提供**无损精确卸载**（计算结果与全专家驻留一致）；同时配置 `protected_positions` 与 `suffix_experts` 时，会进一步启用面向 [DSpark](../concepts/dspark.md) 投机验证的**有损专家池路由**以收紧每步需搬运的专家集合。
 
 ```bash
 # 模式一：单卡无损精确 MoE 专家卸载（Ascend 950，须配合 --enforce-eager 或 mode=0 + FULL_DECODE_ONLY）
@@ -81,7 +79,6 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 图模式限制 | `--enforce-eager`，或 `compilation_config.mode=NONE` 且 `cudagraph_mode ∈ {NONE, FULL_DECODE_ONLY}` | 禁用编译图、`PIECEWISE` 及混合图模式；支持均匀验证批次的 `FULL_DECODE_ONLY` 回放 |
 | 槽位容量约束 | 开启时必填 `num_device_experts > 0`，且逐层满足 `top_k <= num_device_experts < num_experts` | 槽位数小于单 token 路由 `top_k` 或不小于总专家数时，建层校验直接抛 `ValueError` |
 | 投机解码白名单 | 仅允许检查点原生 DeepSeek V4 DSpark 或 GLM-5.3-Flash MTP，且须 `enforce_eager=true`、关闭自适应验证 | 不支持外挂草稿权重路径、图模式草稿或开启 `enable_adaptive_verification` |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | 标准 `v0.30.0` 与 `v0.32.0rc` 传此键会在配置解析阶段触发 `extra="forbid"` 报错 |
 
 ## 四个子键与两档工作模式
 
@@ -111,9 +108,8 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 ## 对照源码
 
-- **配置类定义与字段校验**：`AscendConfig.expert_offload_config` 字段与只读 `ExpertOffloadConfig`（`enabled=True` 时校验 `num_device_experts` 必填）见 `ascend_config.py#L508-L525, #L767` [C1][C2]；在 `derive_and_validate` 入口首行调用 `validate_expert_offload_config` 见 `ascend_config.py#L823-L828` [C3]。
-- **全量前置条件与逐层槽位校验**：`validate_expert_offload_layer`（`top_k <= num_device_experts < num_experts`）与 `validate_expert_offload_config`（硬件 `FP8_OPTIMIZED` 门禁、单卡并行门禁、图模式门禁、投机白名单、冲突开关清单与 `protected_positions` / `suffix_experts` 区间校验）见 `expert_offload_config.py#L14-L142` [C4]。
-- **官方参数说明**：单卡卸载适用条件与 P2E2 专家池行为见 `additional_config.md#L78-L120` [S5]。
+- `ExpertOffloadConfig` 的四个字段及启用时的必填项见 [C1][C2]。工厂明确拒绝旧键 `dspark_expert_pool` [C6]，`derive_and_validate` 调用总校验 [C3]。
+- `validate_expert_offload_layer` 检查 `top_k <= num_device_experts < num_experts`。同文件的 `validate_expert_offload_config` 检查单卡硬件、编译、投机方式、路由键配对与取值区间 [C4]。官方指南给出专家池路由示例 [S5]。
 - **待核**：尚缺本工作区 Ascend 950 真机上不同 `num_device_experts` 与 P2E2 参数组合的实测吞吐与评测精度数据 [D][!]。
 
 ## 参数定义（自动生成）
@@ -126,8 +122,8 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 所属类 | `AscendConfig` |
 | 类型 | `ExpertOffloadConfig` |
 | 默认表达式 | `dataclasses.field(default_factory=ExpertOffloadConfig)` |
-| 定义 | `vllm_ascend/ascend_config.py:767` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:749` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -137,11 +133,9 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.expert_offload_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.expert_offload_config` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| main | 有 | `d9945916` |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 无 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

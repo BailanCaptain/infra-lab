@@ -18,10 +18,9 @@ aliases:
 chapters:
   - '11'
 origin: seed
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
-updated: '2026-12-27'
+updated: '2026-12-29'
 relations:
   - to: kvpp-config-0445bd352140
     kind: builds-on
@@ -39,14 +38,16 @@ relations:
     kind: builds-on
     note: 各卡按常驻层加 2 层暂存缓冲核算每块物理字节与逻辑块上限
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L68'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L64-L109'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L19-L46'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L155-L190'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L108-L122'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1133-L1160'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/kvpp_cache.py#L30-L55'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1659-L1662'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L73'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L69-L117'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L19-L46'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_placement.py#L155-L187'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L139-L152'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1210-L1236'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/kvpp_cache.py#L30-L57'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2451-L2453'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2045-L2112'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -69,7 +70,7 @@ rawSources:
 | 派生计算公式 | `enable_kvpp` 为假时 `1`；为真时 `TP × PCP` | 单卡 `TP=1, PCP=1` 即使开启 `enable_kvpp`，派生 `size` 仍为 `1` |
 | 层归属规则 | `divmod(非 MTP 层索引数, size)` 连续切段；`owner = pcp_rank × TP + tp_rank` | 余数层分给前 `remainder` 张卡，全组可用块数受拿层最多的卡限制；MTP 层每卡各留一份 |
 | 容量放大天花板 | 每卡固定另留 `2` 层暂存缓冲，理想放大比 $\dfrac{L}{\lceil L / \text{size} \rceil + 2} \le \dfrac{L}{3}$ | `size` 是除数而非显存放大倍数；60 层模型卡数再多放大比也跨不过 `20×` |
-| 模型与运行前提 | `size > 1` 时要求非混合 MLA、`DCP = 1`、`--enforce-eager` 或 `PIECEWISE` | 四版本窗口（`v0.30.0` 至 `main`）均保持同一派生与分层规则 |
+| 模型与运行前提 | `size > 1` 时要求非混合 MLA、`DCP = 1`、`--enforce-eager` 或 `PIECEWISE` | 单连接器或 `MultiConnector` 的各子项限 `MooncakeConnectorV2`、`MooncakePushConnector` 或 `AscendStoreConnector`，前两者的纯消费节点须关闭 KVPP |
 
 ## 建组、分层归属和显存放大上限怎么算？
 
@@ -115,9 +116,8 @@ file: param-kvpp-size
 
 ## 对照源码
 
-- **字段声明与派生规则**：`c09d3e20:ascend_config.py#L64-L109` [C1][C2]。
-- **每块物理字节与分层归属**：`c09d3e20:core/kv_cache_placement.py#L19-L46, #L155-L190` [C3][C4]（`KVPP_SCRATCH_BUFFER_COUNT = 2`，等大层简化放大比 $L / (\lceil L / \text{size} \rceil + 2)$ 与上限 $L / 3$ 为静态推导 [D]）。
-- **建组、分配与平台校验**：`c09d3e20:distributed/parallel_state.py#L108-L122` [C5]、`worker/worker.py#L1133-L1160` [C6]、`worker/kvpp_cache.py#L30-L55` [C7] 与 `platform.py#L1659-L1662` [C8]；全局块数由最小卡容量决定为结合 `get_num_blocks` 语义推断 [I]。
+- `KVPPConfig.size` 的默认值、并行度派生与连接器限制见 [C1][C2][C10]，工厂过滤手写配置见 [C9]，平台仅在 `size > 1` 时校验 [C8]。
+- `parallel_state.py` 展平 PCP 与 TP 维度建组 [C5]，Worker 计算组内编号 [C6]。按层索引分段见 [C4]，按常驻层与两块暂存缓冲分配并计算块数见 [C7][C3]。等大层的容量上限由此推得 [D]。
 - **待核**：本工作区无 NPU 实机，尚缺具体模型开启 KVPP 后的每卡容量与端到端时延实测对照 [!]。
 
 ## 参数定义（自动生成）
@@ -129,8 +129,8 @@ file: param-kvpp-size
 | 字段身份（不代表用户输入入口） | `KVPPConfig.size` |
 | 类型 | `int` |
 | 默认表达式 | `1` |
-| 定义 | `vllm_ascend/ascend_config.py:68` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:73` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -140,11 +140,9 @@ file: param-kvpp-size
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `KVPPConfig.size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `KVPPConfig.size` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有（内部派生字段） | `c09d3e20` |
-| releases/v0.32.0rc | 有（内部派生字段） | `8b228fa5` |
-| releases/v0.34.0 | 有（内部派生字段） | `4fdaeb39` |
-| main | 有（内部派生字段） | `d9945916` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
