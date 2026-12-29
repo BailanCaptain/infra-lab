@@ -1902,8 +1902,8 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
   });
 
   it("Round-14 regressions: main SpeculativeConfig fields, CLI hyphen keys, 3-int batch schedule, specTokens/specConfig sync", () => {
-    // R14-P1-1: main MRV2 EAGLE-3 with disable_lookahead_block_hashes: true passes Doctor, Calculator, and strict 3D handoff
-    const eagleMainCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","model":"Qwen/Qwen3-8B-Eagle3","num_speculative_tokens":3,"disable_lookahead_block_hashes":true}'`;
+    // R14-P1-1: main MRV2 EAGLE-3 with main-only draft_enable_eplb: false passes Doctor, Calculator, and strict 3D handoff on main (rejected on v0.34.0), while disable_lookahead_block_hashes: true passes on v0.34.0 (rejected on main @ vllm@65ada0c4)
+    const eagleMainCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","model":"Qwen/Qwen3-8B-Eagle3","num_speculative_tokens":3,"draft_enable_eplb":false}'`;
     const eagleMainDoc = runSingleConfigDoctor(eagleMainCmd, {
       mode: "full",
       hardwareFamily: "A2",
@@ -1921,7 +1921,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         method: "eagle3",
         model: "Qwen/Qwen3-8B-Eagle3",
         num_speculative_tokens: 3,
-        disable_lookahead_block_hashes: true,
+        draft_enable_eplb: false,
       },
     });
     expect(eagleMainPlan.fourQuestions.q1Fit.verdict).not.toBe("blocked");
@@ -1931,8 +1931,15 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         version: "main",
       }),
     ).not.toBeNull();
-    // The same EAGLE-3 field is supported on the release baseline.
-    const eagleV034Doc = runSingleConfigDoctor(eagleMainCmd, {
+    expect(
+      runSingleConfigDoctor(eagleMainCmd, {
+        mode: "full",
+        hardwareFamily: "A2",
+        version: "v0.34.0",
+      }).hasBlockers,
+    ).toBe(true);
+    const eagleV034Cmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","model":"Qwen/Qwen3-8B-Eagle3","num_speculative_tokens":3,"disable_lookahead_block_hashes":true}'`;
+    const eagleV034Doc = runSingleConfigDoctor(eagleV034Cmd, {
       mode: "full",
       hardwareFamily: "A2",
       version: "v0.34.0",
@@ -2213,7 +2220,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     ).not.toBeNull();
 
     // R15-P2-1: buildHardwareDeployHrefFromCommand parity between raw command string and default-parsed ParsedVllmServeCommand under version="main"
-    const eagleMainParityCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","model":"Qwen/Qwen3-8B-Eagle3","num_speculative_tokens":3,"disable_lookahead_block_hashes":true}'`;
+    const eagleMainParityCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"eagle3","model":"Qwen/Qwen3-8B-Eagle3","num_speculative_tokens":3,"draft_enable_eplb":false}'`;
     const mainStrHref = buildHardwareDeployHrefFromCommand(eagleMainParityCmd, {
       cardId: "a2-64g",
       version: "main",

@@ -26,9 +26,17 @@ export function ridgeLabels(
   const fullPitch = Math.max(...items.map((i, k) => (i.width + (items[k - 1]?.width ?? 0)) / 2)) + 3;
   const available = (bounds.right - bounds.left - fullPitch) / Math.max(1, last.card - first.card);
   const spread = single ? 0 : Math.max(0, Math.min(available, fullPitch, pitch * 2.3) - pitch);
-  const ordered = items
-    .map((i) => ({ ...i, x: i.x + (i.card - mid) * spread }))
-    .sort((a, b) => b.priority - a.priority);
+  const expanded = items.map((i) => ({ ...i, x: i.x + (i.card - mid) * spread }));
+  let dx = 0;
+  if (!single && expanded.length > 0) {
+    const minLeft = Math.min(...expanded.map((i) => i.x - i.width / 2));
+    const maxRight = Math.max(...expanded.map((i) => i.x + i.width / 2));
+    if (maxRight - minLeft <= bounds.right - bounds.left) {
+      if (maxRight > bounds.right) dx = bounds.right - maxRight;
+      else if (minLeft < bounds.left) dx = bounds.left - minLeft;
+    }
+  }
+  const ordered = expanded.map((i) => ({ ...i, x: i.x + dx })).sort((a, b) => b.priority - a.priority);
   const hits = (i: RidgeLabel, x: number, y: number) =>
     placedObstacles.some(
       (b) =>
@@ -39,8 +47,11 @@ export function ridgeLabels(
     );
   let dy = 0;
   for (const i of ordered) {
-    if (i.priority === 0) break;
+    if (i.y + dy - i.height < bounds.top) {
+      dy = Math.max(dy, bounds.top + i.height - i.y);
+    }
     for (const b of placedObstacles) {
+      if (!i.priority && b.top > bounds.top + 4) continue;
       if (
         i.x + i.width / 2 + 2 > b.left &&
         i.x - i.width / 2 - 2 < b.right &&

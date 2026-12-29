@@ -435,7 +435,7 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     cliFlag: "--disable-cascade-attn",
     isNoArgBoolCliFlag: true,
     valueType: "bool",
-    statusByVersion: { "v0.34.0": "deprecated", main: "absent" },
+    statusByVersion: { "v0.34.0": "supported", main: "absent" },
     defaultVal: false,
     wikiPageId: "paged-attention",
     summaryZh: "禁用级联注意力（v0.34.0 已弃用，main 已移除）。",

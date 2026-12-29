@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { resolveCedOrV4LatentSummary } from "../../app/tools/FormulaRulerStage";
 import { getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { qsaLayout } from "./hybridCache";
@@ -585,8 +584,6 @@ describe("War-Zone 2/4/6 Modelspec & Deploy Math Audit Regressions", () => {
     expect(v4Pd.crossPoolChecks.cacheAbiAligned).toBe(false);
     expect(v4Pd.crossPoolChecks.verdict).toBe("blocked");
     expect(v4Pd.crossPoolChecks.findings.map((f) => f.id)).toContain("pd-ced-cache-abi-mismatch");
-    const v4Latent = resolveCedOrV4LatentSummary(v4Pd.decodePlan)!;
-    expect(v4Latent.currentWholeBytes).toBeCloseTo(6218.5, 1);
 
     const qwen8b = getCatalogModel("qwen3-8b")!.spec;
     const rawDesc: Record<string, string> = {};

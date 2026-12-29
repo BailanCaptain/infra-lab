@@ -64,7 +64,7 @@ test("1. 三座精选 2D 交互沙盘（Roofline / ACLGraph / Context Parallel�
   await expect(aclBox).toHaveAttribute("data-mode", "sandbox");
   await assertNoHorizontalOverflow(page, "acl-graph@1440");
 
-  // (c) context-parallel-fig-interleave-slots on /#/wiki/context-parallel (SFA relaxed gran + PD whole-block)
+  // (c) context-parallel-fig-interleave-slots on /#/wiki/context-parallel (SFA override -> PD ValueError -> Kimi sub-block)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/wiki/context-parallel");
   const cpBox = page.locator(
@@ -73,9 +73,13 @@ test("1. 三座精选 2D 交互沙盘（Roofline / ACLGraph / Context Parallel�
   await expect(cpBox).toHaveAttribute("data-mode", "sandbox");
   await cpBox.scrollIntoViewIfNeeded();
   await cpBox.getByTestId("cp-preset-sfa-replicated-dcp4").click();
-  await expect(cpBox).toHaveAttribute("data-interleave", "1");
-  await cpBox.getByTestId("cp-toggle-whole-block").click();
   await expect(cpBox).toHaveAttribute("data-interleave", "16");
+  await expect(cpBox).toHaveAttribute("data-sfa-override", "true");
+  await cpBox.getByTestId("cp-toggle-whole-block").click();
+  await expect(cpBox).toHaveAttribute("data-interleave", "rejected");
+  await cpBox.getByTestId("cp-preset-kimi-fp8-mooncake-dcp4").click();
+  await cpBox.getByTestId("cp-interleave-4").click();
+  await expect(cpBox).toHaveAttribute("data-interleave", "4");
   await cpBox.getByTestId("diagram-mode-svg").click();
   await expect(cpBox).toHaveAttribute("data-mode", "svg");
   await cpBox.getByTestId("diagram-mode-sandbox").click();

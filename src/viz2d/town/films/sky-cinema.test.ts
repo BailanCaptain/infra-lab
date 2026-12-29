@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { registerSkyCinema1To4 } from "./sky-cinema-1to4.js";
-import { registerSkyCinema5To8 } from "./sky-cinema-5to8.js";
+import { registerSkyCinema1To4 } from "../films/sky-cinema-1to4.js";
+import { registerSkyCinema5To8 } from "../films/sky-cinema-5to8.js";
 
 class MockPath2D {
   rect() {}

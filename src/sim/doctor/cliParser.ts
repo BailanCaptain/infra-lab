@@ -1819,12 +1819,22 @@ export function validateSpeculativeConfigSemantics(
     "use_heterogeneous_vocab",
     "parallel_drafting",
     "enable_adaptive_verification",
+    "draft_enable_eplb",
+    "prefill_context_kv_only",
   ] as const) {
     if (Object.hasOwn(specConfig, boolKey) && specConfig[boolKey] !== undefined) {
       if (parsePydanticSpecBool(specConfig[boolKey]) === undefined) {
         return `ValidationError: --speculative-config.${boolKey} 必须为布尔值（收到 ${JSON.stringify(specConfig[boolKey])}）。`;
       }
     }
+  }
+  if (
+    Object.hasOwn(specConfig, "subfolder") &&
+    specConfig.subfolder !== undefined &&
+    specConfig.subfolder !== null &&
+    (typeof specConfig.subfolder !== "string" || specConfig.subfolder.trim().length === 0)
+  ) {
+    return `ValidationError: --speculative-config.subfolder 必须为非空字符串或 null（收到 ${JSON.stringify(specConfig.subfolder)}）。`;
   }
   if (
     Object.hasOwn(specConfig, "draft_lm_head_quantization") &&

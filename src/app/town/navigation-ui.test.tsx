@@ -5,12 +5,13 @@ import { resolveNpcWorldCoord, stationById } from "../../content/town/npcCatalog
 import type { HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { INITIAL_PROGRESSION, type ProgressionState } from "../../sim/town/progression";
 import { evaluateShibaCompanion } from "../../sim/town/shibaCompanion";
-import { parkLandings, spawn } from "../../sim/town/world";
+import { east, parkLandings, point, projected, south, spawn, UNIT } from "../../sim/town/world";
+import { Camera } from "../../viz2d/town/camera";
 import { NPC_INTERACT_RADIUS_M as STAGE_NPC_RADIUS } from "../../viz2d/town/stage";
 import { DistrictBanner } from "./DistrictBanner";
 import { FerryOverlay } from "./FerryOverlay";
 import { Film } from "./Film";
-import { MinimapHud } from "./MinimapHud";
+import { computeMinimapCameraBox, MinimapHud, minimapClientToWorld } from "./MinimapHud";
 import { SignpostBubble } from "./SignpostBubble";
 import {
   BOOKHOUSE_BADGE_TITLES,
@@ -335,5 +336,24 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     );
     expect(reelHtml).toContain('data-testid="workshop-theater"');
     expect(reelHtml).toContain('data-testid="collapse-2d-film-btn"');
+  });
+
+  it("projects minimap radar clicks and aligns computeMinimapCameraBox onto the 53° orthographic plane", () => {
+    const worldPt = minimapClientToWorld(0.5, 0.5, -3.5, 3.5);
+    expect(east(worldPt)).toBeCloseTo(-3.5, 1);
+    expect(south(worldPt)).toBeCloseTo(3.5, 1);
+
+    const camera = new Camera();
+    camera.resize(1440, 900);
+    const harborGround = point(29.5, 27.0);
+    camera.select("stroll", projected(harborGround));
+    camera.finish();
+
+    const box = computeMinimapCameraBox(camera.view, 0, 0);
+    expect(box).not.toBeNull();
+    expect(box!.centerX).toBeCloseTo(29.5, 1);
+    expect(box!.spanXMetres).toBeCloseTo(camera.view.w / (camera.view.z * UNIT), 2);
+    expect(box!.spanProjYMetres).toBeCloseTo(camera.view.h / (camera.view.z * UNIT), 2);
+    expect(computeMinimapCameraBox(camera.view, 29.5, 27.0)).toBeNull();
   });
 });

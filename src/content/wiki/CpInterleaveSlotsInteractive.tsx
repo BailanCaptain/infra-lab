@@ -543,7 +543,8 @@ export function CpInterleaveSlotsInteractive({
         "data-dcp": preset.dcpSize,
         "data-pcp": preset.pcpSize,
         "data-tp": preset.tpSize,
-        "data-interleave": state.effectiveInterleaveSize === null ? "rejected" : state.effectiveInterleaveSize,
+        "data-interleave":
+          state.effectiveInterleaveSize === null ? "rejected" : state.effectiveInterleaveSize,
         "data-requested-interleave": interleaveSize,
         "data-attn-mode": preset.attnMode,
         "data-whole-block": String(requireWholeBlock),
@@ -654,16 +655,16 @@ export function CpInterleaveSlotsInteractive({
           ）；粒度校验见 <code>vllm_ascend/platform.py#L1858-L1948</code>（
           <code>validate_dcp_kv_interleave</code>）：标准 SFA 开启 <code>DCP &gt; 1</code> 若{" "}
           <code>interleave != block_size</code> 会打印告警并强制改写回 <code>block_size</code>；配置{" "}
-          <code>kv_transfer_config</code>（PD 分离 / KV 池）且显式传不等值会直接抛{" "}
-          <code>ValueError</code>；仅 <code>_uses_kimi_fp8_mooncake</code>（KimiK31 + fp8 +
-          MooncakeConnectorV2/MooncakePullConnector）混合内核路径放宽为整除管理器{" "}
-          <code>block_size</code> 且为 <code>kernel_block_size</code> 正整数倍的子块粒度。索引器显存策略独立于交错粒度校验：在{" "}
+          <code>kv_transfer_config</code>（PD 分离 / KV 池）且显式传不等值会直接抛 <code>ValueError</code>；仅{" "}
+          <code>_uses_kimi_fp8_mooncake</code>（KimiK31 + fp8 +
+          MooncakeConnectorV2/MooncakePullConnector）混合内核路径放宽为整除管理器 <code>block_size</code> 且为{" "}
+          <code>kernel_block_size</code> 正整数倍的子块粒度。索引器显存策略独立于交错粒度校验：在{" "}
           <code>vllm_ascend/utils.py#L297-L307</code>、<code>attention/indexer.py#L520-L534</code> 与{" "}
           <code>core/kv_cache_interface.py#L360-L367</code> 中，标准 SFA 复制索引器（每卡整份保留{" "}
           <code>64 B</code>），而 <code>kimi_linear</code> / <code>kimi_k31</code> 启用{" "}
           <code>enable_sfa_dcp_sharded_indexer</code> 令 <code>indexer_replicas = 1</code>，索引器与主 KV
-          同样随 DCP 分片（<code>64 ÷ DCP</code>）。此外{" "}
-          <code>tp_rank</code>、<code>dcp_rank</code> 与物理卡号为三套独立下标。
+          同样随 DCP 分片（<code>64 ÷ DCP</code>）。此外 <code>tp_rank</code>、<code>dcp_rank</code>{" "}
+          与物理卡号为三套独立下标。
         </>
       }
     >
@@ -1040,7 +1041,9 @@ export function CpInterleaveSlotsInteractive({
                   borderRadius: "5px",
                   background: "var(--color-surface-sunken)",
                   border:
-                    state.indexerBytesPerCard > 0 ? "1px solid var(--color-line)" : "1.1px dashed var(--color-line)",
+                    state.indexerBytesPerCard > 0
+                      ? "1px solid var(--color-line)"
+                      : "1.1px dashed var(--color-line)",
                   overflow: "hidden",
                 }}
               >

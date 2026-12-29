@@ -1,5 +1,4 @@
 import { getCardMaxRanksPerNode } from "../../../../sim/modelspec/deployCards";
-import { pdRequestShape } from "../../../../sim/modelspec/pdPayload";
 import { buildMeasurementContext, type Measurement } from "../../../../sim/pareto/a3/aisBenchReconcile";
 import { loadSlots, loadValue } from "../../../../sim/pareto/a3/workbenchRuntime";
 import type { RuntimeLoad } from "../../../../sim/pareto/a3/workbenchSnapshots";
@@ -131,14 +130,9 @@ function evaluateAnalyticalSeries(
   const decodeCardsPerNode = getCardMaxRanksPerNode(
     report.effectiveConfig.decodeCardId ?? report.effectiveConfig.cardId,
   );
-  const isHeteroNodeWidth =
-    report.effectiveConfig.topology === "pd" &&
-    Boolean(report.pdPlan) &&
-    prefillCardsPerNode !== decodeCardsPerNode;
-  const totalPhysicalCards = Math.max(1, report.hardware.totalPhysicalCards);
   const points: ExportSweepPoint[] = slots.map((x) => {
     const concurrency = Math.max(1, Math.round(x));
-    let m =
+    const m =
       report.effectiveConfig.topology === "pd" && report.pdPlan
         ? evaluateDisaggregatedPdPhysics({
             pdReport: report.pdPlan,
@@ -146,8 +140,8 @@ function evaluateAnalyticalSeries(
             inputLen,
             outputLen,
             cardsPerNode: prefillCardsPerNode,
-            ...(isHeteroNodeWidth ? { decodeCardsPerNode } : {}),
-          } as Parameters<typeof evaluateDisaggregatedPdPhysics>[0])
+            decodeCardsPerNode,
+          })
         : evaluateColocatedPhysics({
             plan: report.primaryPlan,
             replicaCount: Math.max(1, report.effectiveConfig.instanceCount),
@@ -156,43 +150,6 @@ function evaluateAnalyticalSeries(
             outputLen,
             cardsPerNode: prefillCardsPerNode,
           });
-    if (isHeteroNodeWidth && report.pdPlan) {
-      const mDecode = evaluateDisaggregatedPdPhysics({
-        pdReport: report.pdPlan,
-        concurrency,
-        inputLen,
-        outputLen,
-        cardsPerNode: decodeCardsPerNode,
-      });
-      if (Math.abs(m.estimatedTpotMs - mDecode.estimatedTpotMs) > 1e-6) {
-        const req = pdRequestShape(report.pdPlan, inputLen, outputLen);
-        const firstStepDelta = req.firstOnDecode ? mDecode.estimatedTpotMs - m.estimatedTpotMs : 0;
-        const estimatedTpotMs = mDecode.estimatedTpotMs;
-        const estimatedTtftMs = Math.max(0.01, Math.round((m.estimatedTtftMs + firstStepDelta) * 100) / 100);
-        const effConc = Math.max(
-          0,
-          Math.min(concurrency, m.maxSupportedConcurrency, mDecode.maxSupportedConcurrency),
-        );
-        const newCycleReqPerSec =
-          (effConc * 1000) / Math.max(0.001, estimatedTtftMs + (outputLen - 1) * estimatedTpotMs);
-        const estimatedThroughputTokPerSec =
-          Math.round(
-            Math.min(
-              m.estimatedThroughputTokPerSec,
-              mDecode.estimatedThroughputTokPerSec,
-              outputLen * newCycleReqPerSec,
-            ) * 100,
-          ) / 100;
-        m = {
-          ...m,
-          maxSupportedConcurrency: Math.min(m.maxSupportedConcurrency, mDecode.maxSupportedConcurrency),
-          estimatedTtftMs,
-          estimatedTpotMs,
-          estimatedThroughputTokPerSec,
-          throughputPerCardTokPerSec: estimatedThroughputTokPerSec / totalPhysicalCards,
-        };
-      }
-    }
     const feasible =
       report.canBoot && m.maxSupportedConcurrency > 0 && concurrency <= m.maxSupportedConcurrency;
     const estE2elMs = m.estimatedTtftMs + Math.max(0, outputLen - 1) * m.estimatedTpotMs;

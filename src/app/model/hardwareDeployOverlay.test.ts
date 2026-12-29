@@ -1462,7 +1462,8 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     for (const [repo, expectedPrecision] of [
       ["Qwen/Qwen3-8B-MXFP4", "mxfp4"],
       ["Eco-Tech/Qwen3-8B-w4a4-mxfp4", "mxfp4"],
-      ["Qwen/Qwen3-8B-MXFP8", "fp8_block"],
+      ["Qwen/Qwen3-8B-FP8", "fp8_block"],
+      ["Qwen/Qwen3-8B-MXFP8", "mxfp8"],
       ["Qwen/Qwen3-8B-MX-FP8", "mxfp8"],
       ["Qwen/Qwen3-8B-HiF8", "hif8"],
     ] as const) {

@@ -41,7 +41,7 @@ const ORACLE_ROWS = [
   {
     id: "size-40a1c2ca47b8",
     file: "params/size-40a1c2ca47b8.md",
-    sha256: "68a6d8fbf055c2fc3f9865be59d2edb444d9a2169fe9aa00a306e453f0b4f959",
+    sha256: "2a79f40d9e9f0f10f9d927de6a03fe0985179764af48a8792227d66de2977200",
     expectedDisplay: "KVPPConfig.size",
   },
   {
@@ -53,7 +53,7 @@ const ORACLE_ROWS = [
   {
     id: "absolute-balance-threshold-71578a0c428d",
     file: "params/absolute-balance-threshold-71578a0c428d.md",
-    sha256: "98b0891788a833bdaa04e843cf8a24d4d28cc3c77c1121007b5b6ce1d6c9776c",
+    sha256: "f21f37dbafe355b4522038db86e28e39268b1eefdf9a640a94d25bd179606ccc",
     expectedDisplay: "stair_config.absolute_balance_threshold",
   },
   {

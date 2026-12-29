@@ -4,6 +4,7 @@ import {
   DEFAULT_RULE_VERSION,
   isV034OrMain,
   isVersionSupported,
+  type MutationValue,
   type RuleMatch,
   type RuleVersion,
   VERIFIED_COMMITS,
@@ -621,7 +622,7 @@ export const domain4Rules: readonly CouplingRule[] = [
       const decodeQueryLen = 1 + (input.numSpecTokens ?? 0);
       const maxStep = Math.min(input.maxNumBatchedTokens ?? 2048, (input.maxNumSeqs ?? 256) * decodeQueryLen);
       if (captureBound >= maxStep) return null;
-      const effectiveMutation: Partial<CouplingCheckInput> = {
+      const effectiveMutation: Readonly<Record<string, MutationValue>> = {
         ...(oproj > 1 ? { oprojTensorParallelSize: 1 } : {}),
         ...(mlp > 1 ? { mlpTensorParallelSize: 1 } : {}),
       };

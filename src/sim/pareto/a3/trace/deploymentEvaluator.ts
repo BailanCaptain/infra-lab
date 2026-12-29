@@ -988,38 +988,108 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
         patch: Object.freeze(lenPatch),
       });
     } else {
+      const currentDecodeTp = effectiveConfig.decodeTpSize ?? tpSize;
       const nextTp = Math.min(16, tpSize * 2);
-      const nextDecodeTp = Math.min(16, (effectiveConfig.decodeTpSize ?? tpSize) * 2);
-      const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
-        ? { decodeTpSize: nextDecodeTp }
+      const nextDecodeTp = Math.min(16, currentDecodeTp * 2);
+      const canGrowTp = decodeOnly
+        ? nextDecodeTp > currentDecodeTp
         : bothInsufficient
-          ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
-          : { tpSize: nextTp };
-      recommendedAction = Object.freeze({
-        kind: "adjust-parallelism",
-        label: decodeOnly
-          ? `上调 Decode TP 至 ${nextDecodeTp} 扩容 KV 池`
-          : `上调 TP 至 ${nextTp} 扩容 KV 池`,
-        rationale: `当前${decodeOnly ? " Decode " : ""}单通道仅剩 ${badQ2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`,
-        patch: Object.freeze(tpPatch),
-      });
+          ? nextTp > tpSize && nextDecodeTp > currentDecodeTp
+          : nextTp > tpSize;
+      const primaryUnquant =
+        effectiveConfig.weightPrecision === "bf16" || effectiveConfig.weightPrecision === "fp16";
+      const decodeEffPrec = effectiveConfig.decodeWeightPrecision ?? effectiveConfig.weightPrecision;
+      const decodeUnquant = decodeEffPrec === "bf16" || decodeEffPrec === "fp16";
+      const canQuantize = decodeOnly
+        ? decodeUnquant
+        : bothInsufficient
+          ? primaryUnquant || decodeUnquant
+          : primaryUnquant;
+      if (canGrowTp) {
+        const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+          ? { decodeTpSize: nextDecodeTp }
+          : bothInsufficient
+            ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
+            : { tpSize: nextTp };
+        recommendedAction = Object.freeze({
+          kind: "adjust-parallelism",
+          label: decodeOnly
+            ? `上调 Decode TP 至 ${nextDecodeTp} 扩容 KV 池`
+            : `上调 TP 至 ${nextTp} 扩容 KV 池`,
+          rationale: `当前${decodeOnly ? " Decode " : ""}单通道仅剩 ${badQ2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`,
+          patch: Object.freeze(tpPatch),
+        });
+      } else if (canQuantize) {
+        const w8Patch: Partial<WorkbenchConfigOverrides> = decodeOnly
+          ? { decodeWeightPrecision: "w8a8_dynamic" }
+          : effectiveConfig.topology === "pd" && bothInsufficient
+            ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: "w8a8_dynamic" }
+            : { weightPrecision: "w8a8_dynamic" };
+        recommendedAction = Object.freeze({
+          kind: "resolve-blocker",
+          label: decodeOnly ? "Decode 切为 W8A8" : "切为 W8A8",
+          rationale: `当前${decodeOnly ? " Decode " : ""}单机 TP 已达 16 上限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，切换为 W8A8 量化可释放常驻权重显存。`,
+          patch: Object.freeze(w8Patch),
+        });
+      } else {
+        recommendedAction = Object.freeze({
+          kind: "resolve-blocker",
+          label: "扩容跨机分片或下调上下文",
+          rationale: `当前${decodeOnly ? " Decode " : ""}单机 TP 已达 16 上限且仅剩 ${badQ2.usableBlocksPoint} 块 KV，请启用跨机 EP/PP 分片或精简请求上下文。`,
+        });
+      }
     }
   } else if (primaryOverBudget || decodeOverBudget) {
     const decodeOnly = !primaryOverBudget && decodeOverBudget;
     const bothOverBudget = primaryOverBudget && decodeOverBudget;
+    const currentDecodeTp = effectiveConfig.decodeTpSize ?? tpSize;
     const nextTp = Math.min(16, tpSize * 2);
-    const nextDecodeTp = Math.min(16, (effectiveConfig.decodeTpSize ?? tpSize) * 2);
-    const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
-      ? { decodeTpSize: nextDecodeTp }
+    const nextDecodeTp = Math.min(16, currentDecodeTp * 2);
+    const canGrowTp = decodeOnly
+      ? nextDecodeTp > currentDecodeTp
       : bothOverBudget
-        ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
-        : { tpSize: nextTp };
-    recommendedAction = Object.freeze({
-      kind: "adjust-parallelism",
-      label: decodeOnly ? `上调 Decode TP 至 ${nextDecodeTp}` : `上调 TP 至 ${nextTp}`,
-      rationale: `${decodeOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`,
-      patch: Object.freeze(tpPatch),
-    });
+        ? nextTp > tpSize && nextDecodeTp > currentDecodeTp
+        : nextTp > tpSize;
+    const primaryUnquant =
+      effectiveConfig.weightPrecision === "bf16" || effectiveConfig.weightPrecision === "fp16";
+    const decodeEffPrec = effectiveConfig.decodeWeightPrecision ?? effectiveConfig.weightPrecision;
+    const decodeUnquant = decodeEffPrec === "bf16" || decodeEffPrec === "fp16";
+    const canQuantize = decodeOnly
+      ? decodeUnquant
+      : bothOverBudget
+        ? primaryUnquant || decodeUnquant
+        : primaryUnquant;
+    if (canGrowTp) {
+      const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+        ? { decodeTpSize: nextDecodeTp }
+        : bothOverBudget
+          ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
+          : { tpSize: nextTp };
+      recommendedAction = Object.freeze({
+        kind: "adjust-parallelism",
+        label: decodeOnly ? `上调 Decode TP 至 ${nextDecodeTp}` : `上调 TP 至 ${nextTp}`,
+        rationale: `${decodeOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`,
+        patch: Object.freeze(tpPatch),
+      });
+    } else if (canQuantize) {
+      const w8Patch: Partial<WorkbenchConfigOverrides> = decodeOnly
+        ? { decodeWeightPrecision: "w8a8_dynamic" }
+        : effectiveConfig.topology === "pd" && bothOverBudget
+          ? { weightPrecision: "w8a8_dynamic", decodeWeightPrecision: "w8a8_dynamic" }
+          : { weightPrecision: "w8a8_dynamic" };
+      recommendedAction = Object.freeze({
+        kind: "resolve-blocker",
+        label: decodeOnly ? "Decode 切为 W8A8" : "切为 W8A8",
+        rationale: `${decodeOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值超出预算，切换为 W8A8 量化可减半权重占用。`,
+        patch: Object.freeze(w8Patch),
+      });
+    } else {
+      recommendedAction = Object.freeze({
+        kind: "resolve-blocker",
+        label: "扩容跨机分片或精简配置",
+        rationale: `${decodeOnly ? "Decode " : ""}单机 TP 已达 16 上限且单 Die 常驻权重与激活峰值仍超出预算，请启用跨机 EP/PP 分片或降低批次与上下文上限。`,
+      });
+    }
   } else {
     recommendedAction = Object.freeze({
       kind: "resolve-blocker",

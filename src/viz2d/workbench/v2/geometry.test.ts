@@ -59,3 +59,26 @@ it("ridgeLabels does not mutate caller obstacles across repeated frames", () => 
   expect(second).toEqual(first);
   expect(first.size).toBe(2);
 });
+
+it("ridgeLabels keeps all 8 monotone card labels when off-center spread or top card grazes host header", () => {
+  const bounds = { left: 0, right: 340, top: 205, bottom: 390 };
+  const obstacles = [{ left: 80, right: 260, top: 185, bottom: 205 }];
+  const items = Array.from({ length: 8 }, (_, card) => ({
+    card,
+    x: 155 + card * 22,
+    y: 266 - card * 6.75,
+    width: card === 2 ? 44 : 18,
+    height: 16,
+    priority: card === 2 ? 2 : 0,
+  }));
+  const placed = ridgeLabels(items, obstacles, bounds, false);
+  expect(placed.size).toBe(8);
+  const ys = Array.from({ length: 8 }, (_, c) => placed.get(c)!.y);
+  expect(ys).toEqual([...ys].sort((a, b) => b - a));
+  for (const item of items) {
+    const pt = placed.get(item.card)!;
+    expect(pt.x - item.width / 2).toBeGreaterThanOrEqual(bounds.left);
+    expect(pt.x + item.width / 2).toBeLessThanOrEqual(bounds.right);
+    expect(pt.y - item.height).toBeGreaterThanOrEqual(bounds.top);
+  }
+});

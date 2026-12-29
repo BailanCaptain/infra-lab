@@ -842,7 +842,10 @@ export function DeploymentStage(props: Props) {
                     const targetPrec = decodeOnlyFailing
                       ? (c.decodeWeightPrecision ?? c.weightPrecision)
                       : c.weightPrecision;
-                    if (targetPrec !== "bf16") return null;
+                    const recAlreadyW8 =
+                      report.recommendedAction.patch?.weightPrecision === "w8a8_dynamic" ||
+                      report.recommendedAction.patch?.decodeWeightPrecision === "w8a8_dynamic";
+                    if (recAlreadyW8 || (targetPrec !== "bf16" && targetPrec !== "fp16")) return null;
                     const w8Patch = decodeOnlyFailing
                       ? { decodeWeightPrecision: "w8a8_dynamic" as const }
                       : pd && dFailing
@@ -925,7 +928,8 @@ export function DeploymentStage(props: Props) {
                         </>
                       )}
                     </span>
-                  ) : (
+                  ) : null}
+                  {!activeCausalSegment || calibrated || props.needsConsent || !canRun ? (
                     <span className="wb2-check">
                       {calibrated
                         ? "跨机 EP32 静态估算 · AISBench 对账将保留 A 侧 EP32 并在 B 侧提供双 EP16 对照"
@@ -935,7 +939,7 @@ export function DeploymentStage(props: Props) {
                             ? `静态预检通过 · Roofline: Prefill ${roofline.prefillRegime === "compute-bound" ? "算力受限" : "访存受限"} / Decode ${roofline.decodeLinearRegime === "compute-bound" ? "算力受限" : "访存受限"}`
                             : (report.blockerHeadline ?? "当前模型仅支持静态估算")}
                     </span>
-                  )}
+                  ) : null}
                   {warningFindings.length > 0 && (
                     <span
                       className="wb2-check"

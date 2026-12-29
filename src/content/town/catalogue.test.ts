@@ -12,7 +12,7 @@ import { buildToc, CURATED_PAGE_IDS } from "../wiki/toc";
 import { catalogue, matches, siteAt, siteOf, sites } from "./catalogue";
 import { chapterAt } from "./course";
 import { guildSlotForPage } from "./guildPavilions";
-import { experiment } from "./lessons";
+import { lessons } from "./lessons";
 import { inspectReading } from "./probes";
 
 const { pages } = registrySchema.parse(registryJson);
@@ -96,20 +96,20 @@ describe("八幕知识索引", () => {
     expect(tower3.value).toContain("4.88 GiB");
 
     // Lesson buoy probe at progress=0 must follow live lesson progress instead of ambient districtPhase(8, time)
-    const benchLesson = experiment("benchmark", defaults);
+    const benchSample = lessons.benchmark.calculate(defaults.benchmark);
     const buoyStart = inspectReading({ kind: "buoy", chapter: 39, index: 0, position: instrument(39) }, 3.5, {
       act: 8,
       chapter: 39,
       phase: 0,
       progress: 0,
-      lesson: { key: "benchmark", sample: benchLesson.sample },
+      lesson: { key: "benchmark", sample: benchSample },
     });
     const buoyLate = inspectReading({ kind: "buoy", chapter: 39, index: 0, position: instrument(39) }, 3.5, {
       act: 8,
       chapter: 39,
       phase: 0,
       progress: 0.95,
-      lesson: { key: "benchmark", sample: benchLesson.sample },
+      lesson: { key: "benchmark", sample: benchSample },
     });
     expect(buoyStart.value).toContain("等待首词");
     expect(buoyLate.value).toContain("首词");

@@ -607,7 +607,8 @@ export function evaluateWorkbenchMcpTool(
               report.decodePlan?.inputSummary.weightPrecision ??
               cfg.decodeWeightPrecision ??
               cfg.weightPrecision,
-            ...(cfg.decodeTotalDeviceGiB !== undefined && report.decodePlan
+            ...((cfg.decodeTotalDeviceGiB !== undefined || checked.decodeTotalDeviceGiB !== undefined) &&
+            report.decodePlan
               ? { decodeTotalDeviceGiB: round2(report.decodePlan.totalHbmBytes / GIB) }
               : {}),
             decodeTpSize: cfg.decodeTpSize ?? cfg.tpSize,

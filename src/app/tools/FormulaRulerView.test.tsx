@@ -10,10 +10,11 @@ import {
 } from "../../content/wiki/toolFence";
 import * as deployCalculator from "../../sim/modelspec/deployCalculator";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
+import { resolveModelFromHfConfigJsonFast } from "../../sim/modelspec/modelResolution";
 import { requireSnapshot } from "../../sim/modelspec/presets/snapshots";
 import { DiagramPageContext } from "../wiki/page-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
-import { FormulaEquationStrip } from "./FormulaRulerStage";
+import { FormulaEquationStrip, resolveCedOrV4LatentSummary } from "./FormulaRulerStage";
 import { createFormulaRulerFileLoader, FormulaRulerView, nextCustomDrawerOpen } from "./FormulaRulerView";
 import {
   CUSTOM_INFERENCE_BADGE_TEXT,
@@ -1182,5 +1183,26 @@ describe("FormulaRulerView & targetMachineStore", () => {
     expect(v41GqaHtml).toContain("2,885 B/tok");
     expect(v41GqaHtml).not.toContain("80.00 KiB");
     expect(v41GqaHtml).not.toContain('data-testid="gqa-kv-replication-alert"');
+
+    // 4. DeepSeek-V4 logical latent summary across A3 decode pool (6,218.5 B/tok)
+    const v4RawText = readFileSync(
+      join(process.cwd(), "src/sim/modelspec/__fixtures__/deepseek-v4-flash.json"),
+      "utf8",
+    );
+    const v4Res = resolveModelFromHfConfigJsonFast(v4RawText);
+    if (!v4Res.ok) throw new Error(v4Res.error);
+    const v4DecodePlan = evaluateDeployPlan({
+      model: v4Res.resolved.spec,
+      cardId: "a3-die64g",
+      weightPrecision: "w4a8",
+      tpSize: 8,
+      enableEp: true,
+      maxModelLen: 8192,
+      maxNumBatchedTokens: 2048,
+      maxNumSeqs: 64,
+      cudagraphMode: "PIECEWISE",
+    });
+    const v4Latent = resolveCedOrV4LatentSummary(v4DecodePlan)!;
+    expect(v4Latent.currentWholeBytes).toBeCloseTo(6218.5, 1);
   });
 });

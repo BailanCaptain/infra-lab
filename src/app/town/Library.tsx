@@ -189,7 +189,7 @@ export function Article({
   tour,
   compact = false,
   learningIntent,
-}: Guided & { compact?: boolean; learningIntent?: LabLearningIntentV1 | null }) {
+}: Guided & { compact?: boolean; learningIntent?: LabLearningIntentV1 | null | undefined }) {
   const pin = s.pin!;
   const site = siteOf(pin);
   const page = sourceFor(pin);
@@ -233,7 +233,7 @@ export function Transfer({
 }: {
   s?: TourState;
   site?: Site;
-  learningIntent?: LabLearningIntentV1 | null;
+  learningIntent?: LabLearningIntentV1 | null | undefined;
 }) {
   const lesson = s && s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
   const site =

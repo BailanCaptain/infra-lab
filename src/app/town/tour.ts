@@ -847,7 +847,7 @@ export class Tour implements TownGuide {
       this.stage?.invalidate();
     }
   };
-  private beforeDuel?: Bookmark & Pick<TourState, "panel" | "pin">;
+  private beforeDuel?: (Bookmark & Pick<TourState, "panel" | "pin">) | undefined;
   compare = (test?: Trial, chapterOverride?: number) => {
     const s = this.state;
     if (s.mode === "lesson") return;

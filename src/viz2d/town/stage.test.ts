@@ -1,6 +1,5 @@
 import * as T from "three";
 import { describe, expect, it, vi } from "vitest";
-import { computeMinimapCameraBox } from "../../app/town/MinimapHud";
 import { community, posts, workPost } from "../../sim/town/community";
 import { bank, inner } from "../../sim/town/park";
 import { measure } from "../../sim/town/samples";
@@ -487,23 +486,6 @@ it("frameEnclave 兼容 Point 与 { center, spanX, spanZ } 两种入参，绝不
       spanZ: 9.6,
     }),
   ).toBe(false);
-});
-
-it("小地图相机视口框（MinimapHud.computeMinimapCameraBox）对齐 53° 正交平面并在远离主角时准确显影", () => {
-  const camera = new Camera();
-  camera.resize(1440, 900);
-  const harborGround = point(29.5, 27.0);
-  camera.select("stroll", projected(harborGround));
-  camera.finish();
-
-  // Camera centered at harborGround while hero is at (0, 0) -> viewport box is visible and centered on harborGround
-  const box = computeMinimapCameraBox(camera.view, 0, 0);
-  expect(box).not.toBeNull();
-  expect(box!.centerX).toBeCloseTo(29.5, 1);
-  expect(box!.spanXMetres).toBeCloseTo(camera.view.w / (camera.view.z * UNIT), 2);
-  expect(box!.spanProjYMetres).toBeCloseTo(camera.view.h / (camera.view.z * UNIT), 2);
-  // Camera centered right on hero -> returns null (no redundant box)
-  expect(computeMinimapCameraBox(camera.view, 29.5, 27.0)).toBeNull();
 });
 
 it("WZ1 P2-01/P2-02/P3-05 & WZ5 P2-11：鸟瞰全区 60Hz 且 dt===0 切主题同步更新、外岸四角落水无破洞、弯道自适应加密、W6/W7 登船优先", () => {

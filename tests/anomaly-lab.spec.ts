@@ -41,7 +41,7 @@ test("910B3 archive, local summary and Workshop handoff", async ({ page }, testI
   await dialog.getByRole("button", { name: /TP4/ }).click();
   await dialog.getByRole("link", { name: "前往工坊" }).click();
   await expect(page).toHaveURL(/journey\?node=tensor-parallel/);
-  await expect(page.getByRole("status").filter({ hasText: "工作台 · tensor-parallel" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /工作台异常档案.*#31/ })).toBeVisible();
 });
 
 test("opens the anchored article and its Workshop node", async ({ page }) => {

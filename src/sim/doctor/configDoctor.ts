@@ -1040,10 +1040,10 @@ export function runSingleConfigDoctor(
         effectiveInput.multistreamOverlapSharedExpert = false;
       }
       if (m.ruleId === "d4-finegrained-tp-capture-bound-downgrade" && m.effectiveMutation) {
-        if (m.effectiveMutation.oprojTensorParallelSize !== undefined) {
+        if (typeof m.effectiveMutation.oprojTensorParallelSize === "number") {
           effectiveInput.oprojTensorParallelSize = m.effectiveMutation.oprojTensorParallelSize;
         }
-        if (m.effectiveMutation.mlpTensorParallelSize !== undefined) {
+        if (typeof m.effectiveMutation.mlpTensorParallelSize === "number") {
           effectiveInput.mlpTensorParallelSize = m.effectiveMutation.mlpTensorParallelSize;
         }
       }

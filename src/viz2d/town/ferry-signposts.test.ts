@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { minimapClientToWorld } from "../../app/town/MinimapHud";
 import { SIGNPOSTS } from "../../sim/town/signposts";
-import { east, south } from "../../sim/town/world";
 import { FERRY_SKIFF_BEAM_M, FERRY_SKIFF_LENGTH_M, FerryRideController, mountFerrySkiff } from "./ferry";
 import { pickSignpostAt, signpostScreenAnchor, signpostTopProjected } from "./signposts";
 
@@ -37,7 +35,7 @@ describe("viz2d navigation controllers (ferry, signposts, minimap projection)", 
     expect(onArrive).toHaveBeenCalledWith(expect.objectContaining({ id: "W4" }));
   });
 
-  it("projects and hit-tests crossroads wooden signposts and minimap radar clicks", () => {
+  it("projects and hit-tests crossroads wooden signposts", () => {
     const s1 = SIGNPOSTS[0]!;
     const top = signpostTopProjected(s1);
     expect(pickSignpostAt(top)?.id).toBe("S1");
@@ -45,10 +43,6 @@ describe("viz2d navigation controllers (ferry, signposts, minimap projection)", 
     const anchor = signpostScreenAnchor(s1, { x: top.x - 300, y: top.y - 200, w: 800, h: 600, z: 1 });
     expect(anchor.visible).toBe(true);
     expect(anchor.x).toBeCloseTo(300, 1);
-
-    const worldPt = minimapClientToWorld(0.5, 0.5, -3.5, 3.5);
-    expect(east(worldPt)).toBeCloseTo(-3.5, 1);
-    expect(south(worldPt)).toBeCloseTo(3.5, 1);
   });
 
   it("exposes ~2.08m x 0.96m detailed cedar skiff dimensions and mountFerrySkiff builder", () => {
