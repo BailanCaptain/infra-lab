@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="Agent 多轮前缀树到 HBM 物理 KV 块池的映射剖面图：左上平台为共享前缀根干与分叉尾块，紫色指针管道零拷贝指向右下 HBM 钴蓝物理块抽屉与陶红 0 号空块，底前部为双向空闲 LRU 队列轨" font-family="var(--font-sans)">
+  <title>多轮前缀树、引用计数指针与 HBM 物理块池立体剖面</title>
+  <desc>关联源码符号：BlockPool, touch, free_blocks, allocate_slots</desc>
+
+  <image href="./wiki-illustrations/block-alloc-radix-hbm-cutaway.webp" x="180" y="126" width="540" height="417" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 顶部引线（左到右与三栏对应） -->
+  <path d="M 278 114 V 150 H 352 V 176" fill="none" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="352" cy="176" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="352" cy="176" r="2.5" fill="#087f73"/>
+
+  <line x1="468" y1="114" x2="468" y2="232" stroke="#9a4b86" stroke-width="1.6"/>
+  <circle cx="468" cy="232" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="468" cy="232" r="2.5" fill="#9a4b86"/>
+
+  <line x1="636" y1="114" x2="636" y2="356" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="636" cy="356" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="636" cy="356" r="2.5" fill="#4c65b6"/>
+
+  <!-- 底部引线 -->
+  <line x1="382" y1="554" x2="382" y2="392" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="382" cy="392" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="382" cy="392" r="2.5" fill="#c78300"/>
+
+  <line x1="496" y1="554" x2="496" y2="452" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="496" cy="452" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="496" cy="452" r="2.5" fill="#4c65b6"/>
+
+  <!-- 顶部三栏直标 -->
+  <g id="callout-prefix-tree">
+    <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="22" cy="26" r="3.2" fill="#087f73"/>
+    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">多轮前缀树（共享根干与分叉）</text>
+    <text x="38" y="55" font-size="13" fill="#4d5652">青色满块承载系统提示与工具定义</text>
+    <text x="38" y="78" font-size="13" fill="#4d5652">琥珀叶块代表各请求独有的新分叉</text>
+    <text x="38" y="101" font-size="13" fill="#065f56">块哈希串联前块指纹，写满即登记</text>
+  </g>
+
+  <g id="callout-ref-pointer">
+    <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="314" cy="26" r="3.2" fill="#9a4b86"/>
+    <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">零拷贝映射与引用计数</text>
+    <text x="330" y="55" font-size="13" fill="#4d5652">命中满块仅调 <tspan font-family="var(--font-mono)" font-weight="700">touch</tspan> 使 <tspan font-family="var(--font-mono)" font-weight="700">ref_cnt + 1</tspan></text>
+    <text x="330" y="78" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">allocate_slots</tspan> 先原子核验总缺口</text>
+    <text x="330" y="101" font-size="13" fill="#7a3a6a">只改 CPU 块号表，不搬设备显存</text>
+  </g>
+
+  <g id="callout-hbm-bank">
+    <circle cx="606" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="606" cy="26" r="3.2" fill="#4c65b6"/>
+    <text x="622" y="31" font-size="14.5" font-weight="700" fill="#17211f">HBM 物理块池与 0 号空块</text>
+    <text x="622" y="55" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">BlockPool</tspan> 启动切定物理抽屉阵列</text>
+    <text x="622" y="78" font-size="13" fill="#4d5652">后排陶红立柱为 <tspan font-family="var(--font-mono)" font-weight="700">null_block</tspan> 占位</text>
+    <text x="622" y="101" font-size="13" fill="#3a4f93">全实例各缓存组共用同一块池</text>
+  </g>
+
+  <!-- 底部两栏直标 -->
+  <g id="callout-lru-head">
+    <circle cx="24" cy="576" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="24" cy="576" r="3.2" fill="#c78300"/>
+    <text x="40" y="581" font-size="14.5" font-weight="700" fill="#17211f">空闲队头：无哈希块优先回收</text>
+    <text x="40" y="606" font-size="13" fill="#4d5652">未写满尾块或关缓存块归还时插回队头优先借出</text>
+    <text x="40" y="630" font-size="13" fill="#4d5652">归还只改队列与计数，不擦除旧显存数据</text>
+  </g>
+
+  <g id="callout-lru-tail">
+    <circle cx="464" cy="576" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="464" cy="576" r="3.2" fill="#4c65b6"/>
+    <text x="480" y="581" font-size="14.5" font-weight="700" fill="#17211f">空闲队尾：带哈希缓存块延后驱逐</text>
+    <text x="480" y="606" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">free_blocks</tspan> 倒序归还，越靠前的前缀越晚入队尾</text>
+    <text x="480" y="630" font-size="13" fill="#3a4f93">未被覆写前新请求仍可从空闲队列命中复用</text>
+  </g>
+</svg>

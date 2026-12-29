@@ -1,0 +1,12 @@
+mode: native-svg
+id: layerwise-plate-double-buffer-cutaway
+caption: >-
+  逐层 KV 卸载与共享槽双缓冲流水立体剖面：外部池沿上轨预取下一层历史进双共享槽，NPU 边算当前层边将前一层经双完成栅栏写回外部池或推送至远端 D 侧。
+size: [900, 650]
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L409-L537
+    symbols: [wait_for_layer_load, save_kv_layer, wait_for_save]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L75-L275
+    symbols: [LayerwiseCacheConfig, _NUM_SHARED_BUFFERS, _PREFETCH_LAYERS]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L230-L303
+    symbols: [AscendMultiConnector]

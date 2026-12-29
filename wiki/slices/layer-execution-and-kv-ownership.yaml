@@ -1,0 +1,47 @@
+pageId: layer-execution-and-kv-ownership
+baseline: releases/v0.34.0
+versions:
+  - releases/v0.34.0
+  - main
+verified:
+  - releases/v0.34.0
+  - main
+updated: '2026-12-29'
+summary: >-
+  v0.34.0 已在昇腾落地 DeepSeek-V4.1 的四源槽位转置与 Qwen4-Exp 的混合别名内存池；main 进一步将两类模型接入原生
+  KVCacheGroup 块表分组，并在上游 vLLM 补入 Hy4-flash 与压缩索引 / DFLY 规格校验。
+matrix:
+  - aspect: DeepSeek-V4.1 跨层 KV 槽位规划
+    cells:
+      releases/v0.34.0: >-
+        `get_layer_tuples` 按 4 个 `long_kv_cache` 源层打包索引与 SWA 别名，`group_cache_specs`
+        产出 `UniformTypeKVCacheSpecs` [C1]
+      main: >-
+        拆分 `_group_layer_specs` 并新增 `group_layer_configs`，复用同一四源物理槽位拓扑接入原生
+        `KVCacheGroup` [C2]
+  - aspect: Qwen4-Exp 混合别名布局（GDN + QSA + PLE）
+    cells:
+      releases/v0.34.0: >-
+        `build_qwen4_kv_cache_layout` 按 `QSA_MAIN / GDN / QSA_RAW / QSA_COMPRESSED / PLE`
+        排布共享槽位，PLE 保留独立无填充 bank [C3]
+      main: >-
+        切至 `get_group_layer_layouts` 与 `kv_cache_compat` 兼容层，沿用同一 5 角色槽位别名与页对齐不变式
+        [C4]
+  - aspect: HY4 / Hy4-flash 上游主干与 DFLY 草稿
+    cells:
+      releases/v0.34.0: >-
+        上游 vLLM 含 `hy_v4`（4 流 IHC + `gated_mla` + 共享索引 + MTP）[C5]；`hy_v4_flash` 尚未合入，昇腾均无原生适配
+      main: >-
+        上游 vLLM 新增 `hy_v4_flash`（4 层 Engram、30 滑窗 + 12 稀疏全局层、`HYV4FlashDFlySpeculatorConfig`
+        校验 `target_kv_layers` 须为稀疏层）[C6][C7]；昇腾原生适配待核
+notes: >-
+  GLM-5.4（`glm_loop_text`）的 `78` 物理层与 `106` 循环执行步结构核验自公开 `config.json` 与仓内单真源解析器，两版本上游
+  vLLM 与 vLLM-Ascend 均尚未收录 `glm_loop` 运行器，循环轮次间的 KV 复用或分槽策略须以上游实装为准。
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L148-L240'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/cache_config.py#L197-L260'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L260'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/qwen4_exp/cache_config.py#L171-L240'
+  - 'vllm@62d4bc3c:vllm/models/hy_v4/nvidia/model.py#L88-L275'
+  - 'vllm@65ada0c4:vllm/models/hy_v4_flash/dfly_config.py#L12-L58'
+  - 'vllm@65ada0c4:vllm/models/hy_v4_flash/nvidia/model.py#L45-L158'

@@ -76,6 +76,10 @@ origin: direct
 
 默认从外部共享缓存池（[KV Pool](kv-pool.md)）加载命中前缀时，计算卡必须等全模型几十层的 [KV cache](kv-cache.md)（键值缓存）整趟搬进设备显存后才能开算第 0 层，算完后按整批提交后台写回。Layerwise KV offload（逐层 KV 卸载）把这趟搬运从「整趟前向搬一次」拆成「每层搬一次」：当提前发起下一层加载（预取）且链路带宽足够时，NPU 计算第 $L$ 层的同时就能从外部池搬入第 $L+1$ 层的历史，并把第 $L-1$ 层刚算出的新 KV 存回外部池，让搬运与计算重叠执行。
 
+```wiki-diagram
+file: layerwise-plate-double-buffer-cutaway
+```
+
 先对齐三个前置概念：
 
 - **每一层都有独立 KV cache**：大模型由几十个[Transformer 层](layers-and-hidden.md#hidden-是什么一层又在做什么)顺序串接，第 $L$ 层的注意力只读写第 $L$ 层自己的历史 K、V。

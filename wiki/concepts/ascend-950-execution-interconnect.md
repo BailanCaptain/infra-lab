@@ -179,6 +179,12 @@ file: ascend-950-fig-offload-timeline
 
 ## 跨代多卡互联对照：从 Atlas A2 双层网络到昇腾 950 统一总线
 
+先在一张剖面里把昇腾 950 面向 Prefill 的 `950PR`（`128 GB` HiBL）、面向 Decode 的 `950DT`（`144 GB` 四栈高带宽 HiZQ）与中间的 `Unified Bus 2.0` 超节点片上交换、CCU 硬件卸载核并排看清：
+
+```wiki-diagram
+file: ascend-950-plate-pr-dt-ub-supernode
+```
+
 在多卡推理（如 `Qwen3-30B-A3B` 的跨卡 TP / **EP** 专家并行与 **DP** 数据并行，或历史 [GLM-5.3-Flash 双机部署算例](glm-5-3-flash-two-node.md#部署前提)的 `2×A2×8` 拓扑）中，**Atlas A2 呈典型的两层互联分工**：单机内 8 卡走机内 `HCCS` 做注意力高频 `TP All-Reduce`，跨机则走 `RoCE` 网卡完成 `EP` 跨机交换。
 
 对照 A2 双层网络向昇腾 950（`A5`）统一总线超节点迁移时的异同：

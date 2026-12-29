@@ -85,6 +85,10 @@ updated: '2026-12-28'
 
 同一个混合专家模型（MoE），处理一条短请求和同时处理一批长提示词时，可能走不同的通信路径。进入 MoE 层前，`select_moe_comm_method` 会结合芯片、专家并行（EP）规模、配置和本步 token 数选择分发方式。
 
+```wiki-diagram
+file: moe-comm-plate-wide-ep-flashcomm-cutaway
+```
+
 ## 先用 4 张卡看懂：MoE 通信在发什么、为什么会选不同的路
 
 先把两个基本词立住（概念详见[专家并行（EP）](expert-parallel.md#ep-怎么做4-个-token-走一遍)）：**路由专家（routed experts）**指一整层里所有可供门控网络（router）挑选的专家全集；**共享专家（shared expert）**则不参与挑选，每个 token 都会经过它。

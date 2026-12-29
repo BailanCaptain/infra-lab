@@ -134,6 +134,12 @@ $$N_{\text{ref}} = 2 + 2 = 4, \qquad N_{\text{used}} = 2 + 2 - 1 = 3\text{ 块},
 
 ## 引用计数什么时候大于 1：共享、登记与驱逐
 
+把多轮 Agent 对话的分叉前缀树、引用计数指针与 HBM 物理抽屉池放到同一张立体剖面上，就能一眼看清共享满块为何只加 `ref_cnt` 不拷显存，以及释放后的块如何按是否带哈希分头进入空闲 LRU 队列：
+
+```wiki-diagram
+file: block-alloc-plate-radix-hbm-cutaway
+```
+
 开启自动前缀缓存（[Prefix Caching](prefix-caching.md)，`v0.34.0` 下生成式混合模型亦默认支持）后，`FreeKVCacheBlockQueue` 双向链表按四条规则完成共享与 LRU 驱逐：
 
 ```wiki-diagram
