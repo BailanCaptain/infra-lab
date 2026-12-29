@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 546" width="900" height="546" role="img" aria-label="Prefix Caching 256 到 257 边界悬崖与 Agent 多轮前缀树 vLLM APC 对比 SGLang Radix 驱逐图" font-family="var(--font-sans)">
+  <title>Prefix Caching 256→257 块边界悬崖与 Agent 多轮前缀树（vLLM APC vs SGLang Radix）</title>
+  <desc>上半区展示昇腾 block_size=128 叠加末词重算铁律 num_tokens-1 时，256 token 全重复被迫重算整块 128 token，而 257 token 整块命中 256 token 仅重算 1 个末词；下半区在相同 8 块（1,024 token）显存池容量下对比三支路多轮 Agent 会话，展示 vLLM 固定分块链式哈希倒序 LRU 与 SGLang 压缩基数树在 200 词处劈分及叶节点优先淘汰的物理差异。</desc>
+  <defs>
+    <marker id="ag-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="ag-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ag-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title Header -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Prefix Caching 边界悬崖与 Agent 多轮前缀树：256→257 重算骤降 · APC vs Radix</text>
+  <text x="16" y="48" font-size="13" fill="#4d5652">上：昇腾 128 块长遇上末词重算上限（N−1）引发 128→1 骤降；下：同容量 1,024 tok 下三支路工具调用的复用与驱逐</text>
+  <line x1="16" y1="60" x2="884" y2="60" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ========== ZONE 1: 256 -> 257 BOUNDARY CLIFF ========== -->
+  <circle cx="28" cy="80" r="11" fill="#087f73"/>
+  <text x="28" y="84.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="48" y="85" font-size="14.5" font-weight="700" fill="#17211f">满缓存下 256 词 vs 257 词边界实验（昇腾 block_size = 128 · max_hit = N − 1）</text>
+
+  <!-- Row A: 256 tokens -->
+  <text x="16" y="119" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">256 tok</text>
+  <text x="16" y="138" font-size="12" fill="#4d5652">上限 255</text>
+
+  <rect x="116" y="99" width="234" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="233" y="119" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">B0 [0..127] · 命中复用</text>
+  <text x="233" y="137" text-anchor="middle" font-size="12" fill="#065f56">128 词跳过 Prefill (18 MiB)</text>
+
+  <line x1="350" y1="122" x2="372" y2="122" stroke="#087f73" stroke-width="1.8" marker-end="url(#ag-arr-t)"/>
+
+  <rect x="376" y="99" width="234" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="493" y="119" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">B1 [128..255] · 整块退回重算</text>
+  <text x="493" y="137" text-anchor="middle" font-size="12" fill="#8f3229">255 &lt; 256 → 无法整块对齐</text>
+
+  <rect x="652" y="102" width="232" height="40" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="768" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">命中 50.0% · 重算 128 词</text>
+
+  <!-- Row B: 257 tokens -->
+  <text x="16" y="180" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">257 tok</text>
+  <text x="16" y="199" font-size="12" fill="#065f56">上限 256</text>
+
+  <rect x="116" y="160" width="234" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="233" y="180" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">B0 [0..127] · 命中复用</text>
+  <text x="233" y="198" text-anchor="middle" font-size="12" fill="#065f56">128 词跳过 Prefill</text>
+
+  <line x1="350" y1="183" x2="372" y2="183" stroke="#087f73" stroke-width="1.8" marker-end="url(#ag-arr-t)"/>
+
+  <rect x="376" y="160" width="234" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="493" y="180" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">B1 [128..255] · 对齐命中!</text>
+  <text x="493" y="198" text-anchor="middle" font-size="12" fill="#065f56">上限 256 落块界 (共 36 MiB)</text>
+
+  <rect x="615" y="160" width="30" height="46" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="630" y="188" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">+1</text>
+
+  <rect x="652" y="163" width="232" height="40" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="768" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">命中 99.6% · 仅算 1 词</text>
+
+  <text x="16" y="227" font-size="12.5" fill="#4d5652">Qwen3-8B 单块 18 MiB（144 KiB/tok）：仅多 1 词便跨过 floor((N−1)/128) 门槛，重算量骤降 128 → 1（−127 词）</text>
+
+  <!-- Section Divider -->
+  <line x1="16" y1="242" x2="884" y2="242" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="6 4"/>
+
+  <!-- ========== ZONE 2: AGENT MULTI-TURN PREFIX TREE ========== -->
+  <circle cx="28" cy="264" r="11" fill="#4c65b6"/>
+  <text x="28" y="268.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="48" y="269" font-size="14.5" font-weight="700" fill="#17211f">Agent 多轮分叉前缀树（共享 Sys+Tools = 200 tok · Turn 4 满池对照 · 容量 8 块 = 1,024 tok）</text>
+
+  <!-- Center Vertical Divider -->
+  <line x1="450" y1="282" x2="450" y2="534" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ===== LEFT COLUMN: vLLM V1 APC ===== -->
+  <text x="16" y="298" font-size="13.5" font-weight="700" fill="#3a4f93">A. vLLM APC（block_size=128 哈希链 + 倒序 LRU）</text>
+
+  <!-- Root B0 -->
+  <rect x="130" y="310" width="192" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="226" y="326" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">B0 [0..127] · Sys 前半</text>
+  <text x="226" y="343" text-anchor="middle" font-size="12" fill="#065f56">128 词 · 三支路共享</text>
+
+  <!-- Orthogonal branch connectors (y=348 -> bus y=358 -> drops to y=370) -->
+  <path d="M 226 348 L 226 358 M 82 358 L 370 358 M 82 358 L 82 368 M 226 358 L 226 368 M 370 358 L 370 368" fill="none" stroke="#4c65b6" stroke-width="1.4"/>
+
+  <!-- Branch A (APC) -->
+  <rect x="16" y="370" width="132" height="40" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="82" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">B1a·B2a (256)</text>
+  <text x="82" y="403" text-anchor="middle" font-size="12" fill="#4d5652">含 72 词重复</text>
+
+  <rect x="16" y="416" width="132" height="40" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="82" y="433" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">B3a 已驱逐!</text>
+  <text x="82" y="449" text-anchor="middle" font-size="12" fill="#8f3229">Turn 4 队头弹出</text>
+
+  <!-- Branch B (APC) -->
+  <rect x="160" y="370" width="132" height="40" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="226" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">B1b·B2b (256)</text>
+  <text x="226" y="403" text-anchor="middle" font-size="12" fill="#4d5652">含 72 词重复</text>
+
+  <rect x="160" y="416" width="132" height="40" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="226" y="440" text-anchor="middle" font-size="12" fill="#4d5652">尾 8 词无哈希</text>
+
+  <!-- Branch C (APC) -->
+  <rect x="304" y="370" width="132" height="40" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="370" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">B1c·B2c (256)</text>
+  <text x="370" y="403" text-anchor="middle" font-size="12" fill="#936300">新算 332 词</text>
+
+  <rect x="304" y="416" width="132" height="40" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="370" y="440" text-anchor="middle" font-size="12" fill="#4d5652">尾 76 词无哈希</text>
+
+  <!-- Free Queue Strip -->
+  <text x="16" y="476" font-size="12.5" font-weight="700" fill="#4d5652">free_block_queue（队头先逐 ← → 队尾保命）</text>
+  <rect x="16" y="484" width="96" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="64" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空尾块·先逐</text>
+  <rect x="118" y="484" width="98" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="167" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2a·B1a</text>
+  <rect x="222" y="484" width="98" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="271" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2b·B1b</text>
+  <rect x="326" y="484" width="110" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="381" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">B0 留最久</text>
+  <text x="16" y="531" font-size="12" fill="#8f3229">块界切裂 200 词根 → 三支路重复存 72 词，8 块满池提前逐 B3a</text>
+
+  <!-- ===== RIGHT COLUMN: SGLang RadixAttention ===== -->
+  <text x="464" y="298" font-size="13.5" font-weight="700" fill="#7a3a6a">B. SGLang Radix（200 词精准劈分 + 叶优先 LRU）</text>
+
+  <!-- Root Split Node -->
+  <rect x="556" y="310" width="236" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="674" y="326" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">Sys+Tools [0..199] · 200 tok</text>
+  <text x="674" y="343" text-anchor="middle" font-size="12" fill="#065f56">精准劈分 · 三支路完整共享</text>
+
+  <!-- Orthogonal branch connectors -->
+  <path d="M 674 348 L 674 358 M 530 358 L 818 358 M 530 358 L 530 368 M 674 358 L 674 368 M 818 358 L 818 368" fill="none" stroke="#9a4b86" stroke-width="1.4"/>
+
+  <!-- Branch A (Radix) -->
+  <rect x="464" y="370" width="132" height="40" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="530" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">A1 查日志 (184)</text>
+  <text x="530" y="403" text-anchor="middle" font-size="12" fill="#4d5652">内节点受保护</text>
+
+  <line x1="530" y1="410" x2="530" y2="416" stroke="#9a4b86" stroke-width="1.4"/>
+
+  <rect x="464" y="416" width="132" height="40" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="530" y="433" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">A2 修补 (160)</text>
+  <text x="530" y="449" text-anchor="middle" font-size="12" fill="#065f56">存活 · 叶 Turn 2</text>
+
+  <!-- Branch B (Radix) -->
+  <rect x="608" y="370" width="132" height="40" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="674" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">B1 跑单测 (192)</text>
+  <text x="674" y="403" text-anchor="middle" font-size="12" fill="#4d5652">叶节点 · Turn 3</text>
+
+  <!-- Branch C (Radix) -->
+  <rect x="752" y="370" width="132" height="40" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="818" y="387" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">C1 审 PR (260)</text>
+  <text x="818" y="403" text-anchor="middle" font-size="12" fill="#936300">新叶 · 仅算 260</text>
+
+  <!-- Radix Capacity Bar -->
+  <text x="464" y="476" font-size="12.5" font-weight="700" fill="#4d5652">Radix 显存账本：996 / 1,024 tok（Turn 4 零驱逐）</text>
+  <rect x="464" y="484" width="420" height="28" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+  <rect x="464" y="484" width="82" height="28" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="505" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">S:200</text>
+  <rect x="546" y="484" width="141" height="28" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="616.5" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">A1+A2:344</text>
+  <rect x="687" y="484" width="79" height="28" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="726.5" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B1:192</text>
+  <rect x="766" y="484" width="106" height="28" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="819" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">C1:260</text>
+  <text x="464" y="531" font-size="12" fill="#065f56">满池仅逐最旧无锁叶节点，内节点 A1 与根 S 永不提前断链</text>
+</svg>

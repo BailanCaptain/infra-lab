@@ -10,6 +10,7 @@ import {
   CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
   MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
   MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
+  PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256,
   preloadInteractiveDiagram,
   ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256,
   registeredInteractiveDiagramIds,
@@ -159,7 +160,7 @@ afterAll(() => {
   }
 });
 
-const CURATED_EIGHT = [
+const CURATED_NINE = [
   {
     id: "chunked-prefill-fig-budget-game",
     sha: CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256,
@@ -208,6 +209,12 @@ const CURATED_EIGHT = [
     stageAspectRatio: "860 / 242",
     controlTestId: "cp-pos-slider",
   },
+  {
+    id: "prefix-caching-fig-agent-tree",
+    sha: PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256,
+    stageAspectRatio: "860 / 322",
+    controlTestId: "pc-prompt-slider",
+  },
 ] as const;
 
 const STATIC_DIAGRAMS = [
@@ -238,14 +245,14 @@ const STATIC_DIAGRAMS = [
   "dp-fig-dummy-and-exclusion",
 ] as const;
 
-describe("精选 8 套交互式 React 2D 注册表、SHA-256 锁定与 25 张回退静态图门禁", () => {
-  it("sha256Hex 与 Web Crypto 完全一致，且注册表严格收敛为 8 个精选 ID", async () => {
+describe("精选 9 套交互式 React 2D 注册表、SHA-256 锁定与 25 张回退静态图门禁", () => {
+  it("sha256Hex 与 Web Crypto 完全一致，且注册表严格收敛为 9 个精选 ID", async () => {
     for (const sample of ["", "a", "a".repeat(64), "普通动态 W8A8 Linear 🔍"]) {
       const digestBuf = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(sample));
       const expected = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, "0")).join("");
       expect(sha256Hex(sample)).toBe(expected);
     }
-    expect(registeredInteractiveDiagramIds()).toEqual(CURATED_EIGHT.map((item) => item.id));
+    expect(registeredInteractiveDiagramIds()).toEqual(CURATED_NINE.map((item) => item.id));
   });
 
   it("拒绝未知图 ID、非 kebab-case 与 Object.prototype 同名属性，且滑块键盘透传规则正确", () => {
@@ -274,7 +281,7 @@ describe("精选 8 套交互式 React 2D 注册表、SHA-256 锁定与 25 张回
     );
     expect(registrySrc).not.toMatch(/^\s*import\s[^;\n]*Interactive['"]/m);
     const dynamicImports = [...registrySrc.matchAll(/import\("\.\/[A-Za-z0-9]+Interactive"\)/g)];
-    expect(dynamicImports).toHaveLength(CURATED_EIGHT.length);
+    expect(dynamicImports).toHaveLength(CURATED_NINE.length);
 
     const hashesSrc = readFileSync(
       resolve(process.cwd(), "src", "content", "wiki", "interactive-diagram-hashes.ts"),
@@ -283,8 +290,8 @@ describe("精选 8 套交互式 React 2D 注册表、SHA-256 锁定与 25 张回
     expect([...hashesSrc.matchAll(/#[0-9a-fA-F]{3,8}\b/g)]).toEqual([]);
   });
 
-  it("未预热态全部 8 座精选图同步校验 LF 指纹并命中零 CLS 原图占位壳（含 safeSvg + 精确 aspectRatio + 禁用工具栏）", () => {
-    for (const item of CURATED_EIGHT) {
+  it("未预热态全部 9 座精选图同步校验 LF 指纹并命中零 CLS 原图占位壳（含 safeSvg + 精确 aspectRatio + 禁用工具栏）", () => {
+    for (const item of CURATED_NINE) {
       const rawDisk = readFileSync(resolve(process.cwd(), "wiki", "diagrams", `${item.id}.svg`), "utf8");
       const lfSvg = rawDisk.replace(/\r\n/g, "\n");
       const crlfSvg = lfSvg.replace(/\n/g, "\r\n");
@@ -338,10 +345,10 @@ describe("精选 8 套交互式 React 2D 注册表、SHA-256 锁定与 25 张回
     }
   });
 
-  it("preloadInteractiveDiagram 预热后全部 8 座精选图完整渲染真实交互沙盘 DOM，且离线回退壳保留静态原图", async () => {
+  it("preloadInteractiveDiagram 预热后全部 9 座精选图完整渲染真实交互沙盘 DOM，且离线回退壳保留静态原图", async () => {
     await Promise.all(registeredInteractiveDiagramIds().map(preloadInteractiveDiagram));
 
-    for (const item of CURATED_EIGHT) {
+    for (const item of CURATED_NINE) {
       const rawDisk = readFileSync(resolve(process.cwd(), "wiki", "diagrams", `${item.id}.svg`), "utf8");
       const lfSvg = rawDisk.replace(/\r\n/g, "\n");
       const crlfSvg = lfSvg.replace(/\n/g, "\r\n");

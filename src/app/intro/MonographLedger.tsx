@@ -96,6 +96,7 @@ const INTERACTIVE_DIAGRAM_HOST_BY_ID: Readonly<Record<string, string>> = {
   "context-parallel-fig-interleave-slots": "context-parallel",
   "mem-prof-fig-qwen3-waterfall": "kv-cache-memory-profiling",
   "moe-router-calc-qwen3": "moe",
+  "prefix-caching-fig-agent-tree": "prefix-caching",
   "roofline-matmul-intensity": "roofline-and-metrics",
   "speculative-decoding": "speculative-decoding",
   "token-bpe": "token",
