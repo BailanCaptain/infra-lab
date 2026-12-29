@@ -19,14 +19,39 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import csv
+import ipaddress
 import json
+import math
+import re
 import statistics
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+MIN_WHOLE_POOL_SLICE_ELEMENTS = 65536
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _should_bypass_proxy(url: str) -> bool:
+    """Bypass ambient HTTP_PROXY/HTTPS_PROXY for loopback and RFC1918 local benchmark endpoints."""
+    host = (urllib.parse.urlparse(url).hostname or "").strip().lower()
+    if not host or host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return bool(ip.is_loopback or ip.is_private or ip.is_link_local)
+    except ValueError:
+        return False
+
+
+def _urlopen(req: urllib.request.Request, timeout_s: float) -> Any:
+    if _should_bypass_proxy(req.full_url):
+        return _NO_PROXY_OPENER.open(req, timeout=timeout_s)
+    return urllib.request.urlopen(req, timeout=timeout_s)
 
 # Deterministic ~262-token synthetic prompt matching the v0.30.0 8-card benchmark input distribution.
 # Repeated structured sentences avoid tokenizer edge cases while hitting ~262 tokens on Qwen3.
@@ -104,17 +129,31 @@ def _send_single_streaming_request(
     completion_tokens = 0
     sample_text_parts: List[str] = []
     error_msg: Optional[str] = None
+    saw_done = False
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        with _urlopen(req, timeout_s=timeout_s) as resp:
             for raw_line in resp:
                 line = raw_line.decode("utf-8", errors="replace").strip()
-                if not line.startswith("data:"):
+                if not line:
                     continue
-                body = line[len("data:") :].strip()
+                if line.startswith("data:"):
+                    body = line[len("data:") :].strip()
+                elif line.startswith("{"):
+                    body = line
+                else:
+                    continue
                 if body == "[DONE]":
+                    saw_done = True
                     break
                 obj = json.loads(body)
+                err_obj = obj.get("error")
+                if err_obj is not None and err_obj != "" and err_obj is not False:
+                    if isinstance(err_obj, dict):
+                        error_msg = str(err_obj.get("message") or json.dumps(err_obj, ensure_ascii=False))
+                    else:
+                        error_msg = str(err_obj)
+                    break
                 usage = obj.get("usage")
                 if isinstance(usage, dict):
                     prompt_tokens = int(usage.get("prompt_tokens") or prompt_tokens)
@@ -122,6 +161,10 @@ def _send_single_streaming_request(
                 choices = obj.get("choices") or []
                 if choices:
                     c0 = choices[0]
+                    finish_reason = c0.get("finish_reason")
+                    if finish_reason in ("error", "abort"):
+                        error_msg = f"SSE stream aborted with finish_reason={finish_reason}"
+                        break
                     piece = (c0.get("delta") or {}).get("content") if endpoint_mode == "chat" else c0.get("text")
                     if piece:
                         now = time.perf_counter()
@@ -138,6 +181,11 @@ def _send_single_streaming_request(
 
     t_end = time.perf_counter()
     effective_out = completion_tokens if completion_tokens > 0 else chunks
+    if error_msg is None and not saw_done:
+        error_msg = "SSE stream ended without [DONE] sentinel"
+    if error_msg is None and effective_out < max_tokens:
+        error_msg = f"Truncated completion: received {effective_out} tokens, expected >= {max_tokens}"
+
     ttft_ms = ((first_token_ts - t0) * 1000.0) if first_token_ts is not None else 0.0
     e2e_ms = (t_end - t0) * 1000.0
     tpot_ms = (
@@ -148,7 +196,7 @@ def _send_single_streaming_request(
 
     return {
         "req_id": req_id,
-        "ok": error_msg is None and effective_out > 0,
+        "ok": error_msg is None and saw_done and effective_out >= max_tokens,
         "error": error_msg,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": effective_out,
@@ -182,6 +230,7 @@ def cmd_serve_bench(args: argparse.Namespace) -> int:
         "endpoint": endpoint,
         "prompt_target_tokens": args.prompt_tokens,
         "output_tokens": args.output_tokens,
+        "unique_prefix": bool(args.unique_prefix),
         "concurrencies": {},
     }
 
@@ -246,6 +295,18 @@ def cmd_serve_bench(args: argparse.Namespace) -> int:
     return 1 if failed_total > 0 else 0
 
 
+def _parse_primary_input_elements(input_shapes: str) -> Optional[int]:
+    """Compute element volume of the primary (first) input tensor from Ascend `Input Shapes`."""
+    cleaned = (input_shapes or "").strip().strip('"').strip("'")
+    if not cleaned or cleaned.upper() in ("N/A", "NONE", "-"):
+        return None
+    primary = cleaned.split(";", 1)[0].strip()
+    dims = [int(d) for d in re.findall(r"\d+", primary)]
+    if not dims:
+        return None
+    return int(math.prod(dims))
+
+
 def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
     """Parse Ascend profiler op_statistic.csv & kernel_details.csv for KV Slice vs FIA evidence."""
     op_stats_files = sorted(prof_dir.rglob("op_statistic.csv"))
@@ -283,25 +344,32 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
                 name = (row.get("Name") or "").strip()
                 if "aclnnContiguous_Slice" in name or name == "aclnnContiguous_SliceAiCore_Slice":
                     dur = float(row.get("Duration(us)") or 0.0)
+                    in_shapes = (row.get("Input Shapes") or "").strip()
+                    in_elems = _parse_primary_input_elements(in_shapes)
+                    is_whole_pool = dur >= 100.0 and (
+                        in_elems is None or in_elems >= MIN_WHOLE_POOL_SLICE_ELEMENTS
+                    )
                     big_slice_kernels.append(
                         {
                             "name": name,
                             "duration_us": dur,
-                            "input_shapes": (row.get("Input Shapes") or "").strip(),
+                            "input_shapes": in_shapes,
+                            "input_elements": in_elems,
                             "output_shapes": (row.get("Output Shapes") or "").strip(),
                             "aiv_mte2_ratio": float(row.get("aiv_mte2_ratio") or 0.0),
+                            "whole_pool_candidate": is_whole_pool,
                         }
                     )
 
     big_slice_total_us = sum(k["duration_us"] for k in big_slice_kernels)
     big_slice_pct = (big_slice_total_us / total_device_us * 100.0) if total_device_us > 0 else 0.0
-    whole_pool_detected = any(k["duration_us"] >= 100.0 for k in big_slice_kernels)
+    whole_pool_detected = any(bool(k["whole_pool_candidate"]) for k in big_slice_kernels)
 
     return {
         "schema": "infra-lab.ascend-910b3.kv-slice-profile.v1",
         "profiler_dir": str(prof_dir),
-        "op_statistic_files": [str(p.relative_to(prof_dir)) for p in op_stats_files],
-        "kernel_details_files": [str(p.relative_to(prof_dir)) for p in kernel_files],
+        "op_statistic_files": [p.relative_to(prof_dir).as_posix() for p in op_stats_files],
+        "kernel_details_files": [p.relative_to(prof_dir).as_posix() for p in kernel_files],
         "total_device_time_us": round(total_device_us, 3),
         "slice_op_count": slice_op_count,
         "slice_op_total_us": round(slice_op_total_us, 3),
@@ -317,9 +385,37 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
     }
 
 
+def parse_pd_transfer_logs(d_text: str, p_text: str) -> Dict[str, Any]:
+    """Extract MooncakeConnectorV1 and MooncakeLayerwiseConnector KV transfer timings (ms)."""
+    combined = d_text + "\n" + p_text
+    v1_matches = [
+        float(m)
+        for m in re.findall(r"KV cache transfer for request [^ ]+ took ([0-9.]+) ms", combined)
+    ]
+    lw_matches = [
+        float(m)
+        for m in re.findall(r"Layer\d+ KV cache transfer task .* took ([0-9.]+) ms", combined)
+    ]
+    all_ms = v1_matches if v1_matches else lw_matches
+    connector_kind = "v1" if v1_matches else ("layerwise" if lw_matches else "none")
+    fallback_warnings = len(re.findall(r"Dest buffer device_id", combined))
+    p_running_samples = [int(x) for x in re.findall(r"Running:\s*(\d+)\s*reqs", p_text)]
+
+    return {
+        "connector_log_kind": connector_kind,
+        "transfer_samples": len(all_ms),
+        "transfer_median_ms": round(statistics.median(all_ms), 3) if all_ms else None,
+        "transfer_mean_ms": round(statistics.mean(all_ms), 3) if all_ms else None,
+        "transfer_max_ms": round(max(all_ms), 3) if all_ms else None,
+        "dest_buffer_fallback_warnings": fallback_warnings,
+        "p_pool_running_samples": len(p_running_samples),
+        "p_pool_zero_running_samples": sum(1 for x in p_running_samples if x == 0),
+    }
+
+
 def _http_post_empty(url: str, timeout_s: float = 60.0) -> int:
     req = urllib.request.Request(url, data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+    with _urlopen(req, timeout_s=timeout_s) as resp:
         return int(resp.status)
 
 
@@ -328,24 +424,51 @@ def cmd_profile_server(args: argparse.Namespace) -> int:
     base_url = f"http://{args.host}:{args.port}"
     prompt = build_deterministic_prompt(args.prompt_tokens)
     # Warmup first so graph replay / caches are steady-state.
-    _send_single_streaming_request(
+    warmup_rec = _send_single_streaming_request(
         f"{base_url}/v1/completions", args.model, prompt, 8, -1, "completions", args.timeout
     )
-    _http_post_empty(f"{base_url}/start_profile", timeout_s=args.timeout)
-    rec = _send_single_streaming_request(
-        f"{base_url}/v1/completions", args.model, prompt, args.decode_steps, 0, "completions", args.timeout
-    )
-    _http_post_empty(f"{base_url}/stop_profile", timeout_s=args.timeout)
+    if not warmup_rec["ok"]:
+        print(f"ERROR: Profiler warmup request failed: {warmup_rec['error']}", file=sys.stderr)
+        return 1
 
-    # Give profiler export thread a brief moment to flush CSVs.
-    time.sleep(args.flush_wait_s)
+    _http_post_empty(f"{base_url}/start_profile", timeout_s=args.timeout)
+    try:
+        rec = _send_single_streaming_request(
+            f"{base_url}/v1/completions", args.model, prompt, args.decode_steps, 0, "completions", args.timeout
+        )
+    finally:
+        _http_post_empty(f"{base_url}/stop_profile", timeout_s=args.timeout)
+
+    # Poll until profiler export flushes both op_statistic.csv and kernel_details.csv.
+    deadline = time.monotonic() + max(float(args.flush_wait_s), 15.0)
+    time.sleep(min(float(args.flush_wait_s), 1.0))
+    while time.monotonic() < deadline:
+        if list(args.prof_dir.rglob("op_statistic.csv")) and list(args.prof_dir.rglob("kernel_details.csv")):
+            break
+        time.sleep(0.5)
+
     summary = parse_slice_profiler_dir(args.prof_dir)
     summary["mode_label"] = args.mode_label
     summary["captured_request"] = rec
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2, ensure_ascii=False))
-    return 0 if rec["ok"] else 1
+    has_artifacts = (
+        bool(rec.get("ok"))
+        and len(summary["op_statistic_files"]) > 0
+        and len(summary["kernel_details_files"]) > 0
+        and int(summary["fia_op_count"]) > 0
+    )
+    return 0 if has_artifacts else 1
+
+
+def cmd_parse_pd_logs(args: argparse.Namespace) -> int:
+    d_text = args.d_log.read_text(encoding="utf-8", errors="replace") if args.d_log.is_file() else ""
+    p_text = args.p_log.read_text(encoding="utf-8", errors="replace") if args.p_log.is_file() else ""
+    summary = parse_pd_transfer_logs(d_text, p_text)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0
 
 
 def cmd_parse_slice_csv(args: argparse.Namespace) -> int:
@@ -503,6 +626,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse.add_argument("--prof-dir", type=Path, required=True)
     p_parse.add_argument("--output", type=Path, required=True)
     p_parse.set_defaults(func=cmd_parse_slice_csv)
+
+    p_pd = sub.add_parser("parse-pd-logs")
+    p_pd.add_argument("--d-log", type=Path, required=True)
+    p_pd.add_argument("--p-log", type=Path, required=True)
+    p_pd.add_argument("--output", type=Path, required=True)
+    p_pd.set_defaults(func=cmd_parse_pd_logs)
 
     p_ai = sub.add_parser("micro-aicore")
     p_ai.add_argument("--m", type=int, default=2048)

@@ -3,9 +3,15 @@
 
 from __future__ import annotations
 
+import gzip
+import http.server
+import io
 import json
+import os
 import sys
+import tarfile
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -80,13 +86,64 @@ def _make_env_fp(topology: str, card_count: int, vcpus: int, numa: int, vllm_sha
     }
 
 
-def _make_bench(case_id: str, c1_ttft: float, c1_tpot: float, c16_tok_s: float) -> dict:
+def _make_bench(
+    case_id: str,
+    c1_ttft: float,
+    c1_tpot: float,
+    c16_tok_s: float,
+    unique_prefix: bool = False,
+) -> dict:
     return {
         "schema": "infra-lab.ascend-910b3.serve-bench.v1",
         "case_id": case_id,
+        "unique_prefix": unique_prefix,
         "concurrencies": {
-            "c=1": {"concurrency": 1, "completed": 5, "failed": 0, "mean_ttft_ms": c1_ttft, "mean_tpot_ms": c1_tpot, "output_tok_per_s": round(1000.0 / c1_tpot, 2)},
-            "c=16": {"concurrency": 16, "completed": 16, "failed": 0, "mean_ttft_ms": c1_ttft * 2.1, "mean_tpot_ms": c1_tpot * 1.04, "output_tok_per_s": c16_tok_s},
+            "c=1": {
+                "concurrency": 1,
+                "completed": 5,
+                "failed": 0,
+                "mean_ttft_ms": c1_ttft,
+                "mean_tpot_ms": c1_tpot,
+                "output_tok_per_s": round(1000.0 / c1_tpot, 2),
+            },
+            "c=4": {
+                "concurrency": 4,
+                "completed": 5,
+                "failed": 0,
+                "mean_ttft_ms": round(c1_ttft * 1.35, 2),
+                "mean_tpot_ms": round(c1_tpot * 1.02, 2),
+                "output_tok_per_s": round(c16_tok_s * 0.42, 2),
+            },
+            "c=16": {
+                "concurrency": 16,
+                "completed": 16,
+                "failed": 0,
+                "mean_ttft_ms": round(c1_ttft * 2.1, 2),
+                "mean_tpot_ms": round(c1_tpot * 1.04, 2),
+                "output_tok_per_s": c16_tok_s,
+            },
+        },
+    }
+
+
+def _make_kv_slice_summary(mode_label: str, slice_count: int, slice_us: float, slice_pct: float, whole_pool: bool) -> dict:
+    return {
+        "schema": "infra-lab.ascend-910b3.kv-slice-profile.v1",
+        "mode_label": mode_label,
+        "op_statistic_files": ["worker0_ascend_pt/ASCEND_PROFILER_OUTPUT/op_statistic.csv"],
+        "kernel_details_files": ["worker0_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"],
+        "aclnn_contiguous_slice_kernel_count": slice_count,
+        "aclnn_contiguous_slice_total_us": slice_us,
+        "aclnn_contiguous_slice_ratio_pct": slice_pct,
+        "fia_op_count": 108,
+        "fia_op_total_us": 2355.6 if whole_pool else 2410.0,
+        "whole_pool_kv_slice_detected": whole_pool,
+        "captured_request": {
+            "req_id": 0,
+            "ok": True,
+            "error": None,
+            "prompt_tokens": 262,
+            "completion_tokens": 4,
         },
     }
 
@@ -122,21 +179,27 @@ def build_synthetic_bundle(root: Path, vllm_sha: str | None = None, ascend_sha: 
 
     _write_json(
         r1 / "04_full_graph_kv_slice" / "eager_u075" / "kv_slice_summary.json",
-        {"mode_label": "eager_u075", "aclnn_contiguous_slice_kernel_count": 144, "aclnn_contiguous_slice_total_us": 92310.6, "aclnn_contiguous_slice_ratio_pct": 62.22, "fia_op_total_us": 2355.6, "whole_pool_kv_slice_detected": True},
+        _make_kv_slice_summary("eager_u075", 144, 92310.6, 62.22, True),
     )
     _write_json(
         r1 / "04_full_graph_kv_slice" / "full_u075" / "kv_slice_summary.json",
-        {"mode_label": "full_u075", "aclnn_contiguous_slice_kernel_count": 0, "aclnn_contiguous_slice_total_us": 0.0, "aclnn_contiguous_slice_ratio_pct": 0.0, "fia_op_total_us": 2410.0, "whole_pool_kv_slice_detected": False},
+        _make_kv_slice_summary("full_u075", 0, 0.0, 0.0, False),
     )
 
     # --- 8-card synthetic artifacts ---
     r8 = root / "8card"
     _write_json(r8 / "00_env" / "env_fingerprint.json", _make_env_fp("8card", 8, 192, 8, v_sha, a_sha))
     _write_json(r8 / "01_tp4_hccl_allreduce" / "rank0" / "communication.json", {"step": {"collective": {"hcom_allReduce_": {"Elapse Time(ms)": 0.52}}}})
-    for tp, tpot, tps in (("tp1_info", 75.0, 204.0), ("tp2_info", 64.0, 238.0), ("tp4_info", 55.0, 275.0), ("tp8_info", 49.0, 305.0)):
+    for tp, tpot, tps in (
+        ("tp1_info", 75.0, 204.0),
+        ("tp2_info", 64.0, 238.0),
+        ("tp4_info", 55.0, 275.0),
+        ("tp8_info", 49.0, 305.0),
+        ("tp8_debug", 54.5, 274.0),
+    ):
         _write_json(r8 / "02_qwen3_8b_tp_scaling" / tp / "summary.json", _make_bench(tp, 120.0, tpot, tps))
     for topo, tpot, tps in (("tp4_ep4_u088", 74.0, 192.0), ("dp2_tp4_ep8_u088", 88.0, 210.0)):
-        _write_json(r8 / "03_qwen3_30b_colocated" / topo / "summary.json", _make_bench(topo, 310.0, tpot, tps))
+        _write_json(r8 / "03_qwen3_30b_colocated" / topo / "summary.json", _make_bench(topo, 310.0, tpot, tpot * 2.5))
     for arm, ttft, tpot, tps in (
         ("arm_a_colocated_graph", 320.0, 76.0, 185.0),
         ("arm_b_colocated_eager", 410.0, 245.0, 58.0),
@@ -145,7 +208,7 @@ def build_synthetic_bundle(root: Path, vllm_sha: str | None = None, ascend_sha: 
         ("arm_e_4p4d_graph_layerwise", 435.0, 79.5, 179.0),
     ):
         arm_dir = r8 / "04_pd_4p4d_controlled_ab" / arm
-        _write_json(arm_dir / "summary.json", _make_bench(arm, ttft, tpot, tps))
+        _write_json(arm_dir / "summary.json", _make_bench(arm, ttft, tpot, tps, unique_prefix=True))
         if "4p4d" in arm:
             _write_json(arm_dir / "pd_transfer_stats.json", {"transfer_samples": 20, "transfer_median_ms": 14.2, "dest_buffer_fallback_warnings": 0})
 
@@ -239,6 +302,257 @@ class TestBenchKit(unittest.TestCase):
             self.assertFalse(report["confounders"]["full_graph_kv_slice_resolved"])
             self.assertTrue(any("does not match releases/v0.34.0" in e for e in report["errors"]))
             self.assertTrue(any("full_u075/kv_slice_summary.json" in e for e in report["errors"]))
+
+    def test_strict_expected_refs_and_40char_sha_guards(self) -> None:
+        v_valid = ae.EXPECTED_REFS["releases/v0.34.0"]["vllm"]
+        a_valid = ae.EXPECTED_REFS["releases/v0.34.0"]["vllm-ascend"]
+
+        # Unknown ref must NOT return all_matched=True (P3-01).
+        unknown = ce.verify_sha_against_ref(v_valid, a_valid, "v0.34.0")
+        self.assertFalse(unknown["all_matched"])
+        self.assertEqual(unknown["vllm_status"], "unknown_expected_ref")
+
+        # Fabricated 40-char SHA sharing 8-char prefix must fail.
+        spoof_40 = v_valid[:8] + ("0" * 32)
+        self.assertFalse(ce.verify_sha_against_ref(spoof_40, a_valid, "releases/v0.34.0")["all_matched"])
+        # Short prefix SHA must fail strict 40-char check.
+        self.assertFalse(ce.verify_sha_against_ref(v_valid[:8], a_valid, "releases/v0.34.0")["all_matched"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "ref_bundle"
+            build_synthetic_bundle(bundle, vllm_sha=v_valid[:8])
+            rep_short = ae.validate_bundle(bundle, expected_ref="releases/v0.34.0", suite_mode="both")
+            self.assertFalse(rep_short["passed"])
+            self.assertTrue(any("full 40-char lowercase hex SHA" in e for e in rep_short["errors"]))
+
+            build_synthetic_bundle(bundle)
+            rep_unknown = ae.validate_bundle(bundle, expected_ref="bogus/ref", suite_mode="both")
+            self.assertFalse(rep_unknown["passed"])
+            self.assertTrue(any("Unknown expected_ref" in e for e in rep_unknown["errors"]))
+
+    def test_cann_toolkit_home_priority_and_cannlab_shm_device_traps(self) -> None:
+        multi_cann = (
+            "ACTIVE_ASCEND_TOOLKIT_HOME=/home/developer/Ascend/cann-9.3.0\n"
+            "=== /home/developer/Ascend/cann-9.1.0/aarch64-linux/ascend_toolkit_install.info ===\n"
+            "package_name=Ascend-cann-toolkit\nversion=9.1.0\ninnerversion=V100R001C11\n"
+            "path=/home/developer/Ascend/cann-9.1.0\n"
+            "=== /home/developer/Ascend/cann-9.3.0/aarch64-linux/ascend_toolkit_install.info ===\n"
+            "package_name=Ascend-cann-toolkit\nversion=9.3.0\ninnerversion=V100R001C20\n"
+            "path=/home/developer/Ascend/cann-9.3.0\n"
+        )
+        parsed_93 = ce.parse_cann_version(multi_cann)
+        self.assertEqual(parsed_93["version"], "9.3.0")
+        # Explicit $ASCEND_TOOLKIT_HOME override takes precedence over version ordering.
+        parsed_91 = ce.parse_cann_version(multi_cann, ascend_toolkit_home="/home/developer/Ascend/cann-9.1.0")
+        self.assertEqual(parsed_91["version"], "9.1.0")
+
+        df_shm_64m = (
+            "Filesystem     1024-blocks  Used Available Capacity Mounted on\n"
+            "shm                  65536     4     65532       1% /dev/shm\n"
+        )
+        shm_kib = ce.parse_dev_shm_kib(df_shm_64m)
+        self.assertEqual(shm_kib, 65536)
+        traps = ce.audit_v034_env_traps(
+            {"ASCEND_VISIBLE_DEVICES": "2,3,4,5,6,7,0,1", "VLLM_TORCH_PROFILER_DIR": "/tmp/p"},
+            dev_shm_kib=shm_kib,
+            packages={"vllm": {"git_sha_short": "62d4bc3c", "provenance_warning": "repo/dist mismatch"}},
+        )
+        trap_vars = {t["var"] for t in traps}
+        self.assertIn("/dev/shm", trap_vars)
+        self.assertIn("ASCEND_VISIBLE_DEVICES", trap_vars)
+        self.assertIn("VLLM_TORCH_PROFILER_DIR", trap_vars)
+        self.assertIn("provenance:vllm", trap_vars)
+
+    def test_confounder_negative_guards_and_shape_volume_filter(self) -> None:
+        # P3-04: Small tensor slice with anomalous >= 100 us duration must NOT trigger whole_pool_kv_slice_detected.
+        with tempfile.TemporaryDirectory() as tmp:
+            pdir = Path(tmp) / "small_slice_prof"
+            pdir.mkdir(parents=True)
+            (pdir / "op_statistic.csv").write_text(
+                "Device_id,OP Type,Core Type,Count,Total Time(us),Ratio(%)\n"
+                "0,Slice,AI_VECTOR_CORE,2,250.0,10.0\n"
+                "0,FusedInferAttentionScore,MIX_AIC,48,2250.0,90.0\n",
+                encoding="utf-8",
+            )
+            (pdir / "kernel_details.csv").write_text(
+                "Name,Duration(us),Input Shapes,Output Shapes,aiv_mte2_ratio\n"
+                "aclnnContiguous_SliceAiCore_Slice,250.0,\"16,8;2;2\",\"8,8\",0.12\n",
+                encoding="utf-8",
+            )
+            small_res = bc.parse_slice_profiler_dir(pdir)
+            self.assertEqual(small_res["aclnn_contiguous_slice_kernel_count"], 1)
+            self.assertFalse(small_res["whole_pool_kv_slice_detected"])
+
+        # P1-03 Confounder #1: empty profiler files, captured_request.ok=False, or fia_op_count=0 must fail.
+        for mutate_fn in (
+            lambda d: d.update({"op_statistic_files": [], "kernel_details_files": []}),
+            lambda d: d.update({"captured_request": {"ok": False, "error": "HTTP 404 /start_profile"}}),
+            lambda d: d.update({"fia_op_count": 0}),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                bundle = Path(tmp) / "c1_bad"
+                build_synthetic_bundle(bundle)
+                p = bundle / "1card" / "04_full_graph_kv_slice" / "full_u075" / "kv_slice_summary.json"
+                payload = json.loads(p.read_text(encoding="utf-8"))
+                mutate_fn(payload)
+                _write_json(p, payload)
+                rep = ae.validate_bundle(bundle, suite_mode="both")
+                self.assertFalse(rep["passed"])
+                self.assertFalse(rep["confounders"]["full_graph_kv_slice_resolved"])
+
+        # P1-03 Confounder #2: 0 transfer samples or null transfer_median_ms on Arm E must fail.
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "c2_bad"
+            build_synthetic_bundle(bundle)
+            _write_json(
+                bundle / "8card" / "04_pd_4p4d_controlled_ab" / "arm_e_4p4d_graph_layerwise" / "pd_transfer_stats.json",
+                {"transfer_samples": 0, "transfer_median_ms": None, "dest_buffer_fallback_warnings": 0},
+            )
+            rep = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(rep["passed"])
+            self.assertFalse(rep["confounders"]["pd_4p4d_graph_vs_eager_resolved"])
+
+        # P1-03 Arm E MooncakeLayerwiseConnector log parser.
+        lw_stats = bc.parse_pd_transfer_logs(
+            "",
+            "DEBUG 12-29 12:00:01 [mooncake_layerwise_connector.py:570] "
+            "Layer0 KV cache transfer task 128KB to remote_session_id [127.0.0.1:30100] took 0.420 ms.\n"
+            "DEBUG 12-29 12:00:01 [mooncake_layerwise_connector.py:570] "
+            "Layer47 KV cache transfer task 128KB to remote_session_id [127.0.0.1:30100] took 0.580 ms.\n",
+        )
+        self.assertEqual(lw_stats["connector_log_kind"], "layerwise")
+        self.assertEqual(lw_stats["transfer_samples"], 2)
+        self.assertAlmostEqual(lw_stats["transfer_median_ms"], 0.5, places=3)
+
+    def test_stale_summary_c4_failure_tp8_debug_unique_prefix_and_secret_redaction(self) -> None:
+        # P2-06: startup_ok=false rejects stale summary.json; intermediate c=4 failure rejects bundle.
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "stale_bundle"
+            build_synthetic_bundle(bundle)
+            _write_json(
+                bundle / "1card" / "03_aclgraph_matrix" / "full" / "startup_status.json",
+                {"case_id": "qwen3_8b_full", "startup_ok": False, "oom_detected": True},
+            )
+            rep_stale = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(rep_stale["passed"])
+            self.assertTrue(any("startup_ok=false" in e for e in rep_stale["errors"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "c4_fail_bundle"
+            build_synthetic_bundle(bundle)
+            s_path = bundle / "8card" / "02_qwen3_8b_tp_scaling" / "tp8_debug" / "summary.json"
+            s_data = json.loads(s_path.read_text(encoding="utf-8"))
+            s_data["concurrencies"]["c=4"]["failed"] = 2
+            _write_json(s_path, s_data)
+            rep_c4 = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(rep_c4["passed"])
+            self.assertTrue(any("tp8_debug c=4: has 2 failed requests" in e for e in rep_c4["errors"]))
+
+        # P3-03: inconsistent unique_prefix across 4P4D controlled arms must fail.
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "prefix_mismatch"
+            build_synthetic_bundle(bundle)
+            a_path = bundle / "8card" / "04_pd_4p4d_controlled_ab" / "arm_a_colocated_graph" / "summary.json"
+            a_data = json.loads(a_path.read_text(encoding="utf-8"))
+            a_data["unique_prefix"] = False
+            _write_json(a_path, a_data)
+            rep_up = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(rep_up["passed"])
+            self.assertFalse(rep_up["confounders"]["pd_4p4d_graph_vs_eager_resolved"])
+
+        # P2-04: unredacted credentials fail direct validate_bundle and are scrubbed before tarball creation in main().
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "secret_bundle"
+            build_synthetic_bundle(bundle)
+            env_file = bundle / "1card" / "00_env" / "raw_env" / "env_vars.txt"
+            env_file.parent.mkdir(parents=True, exist_ok=True)
+            env_file.write_text(
+                "ASCEND_RT_VISIBLE_DEVICES=0\n"
+                "VLLM_API_KEY=sk-live-top-secret-12345\n"
+                "RAY_REDIS_PASSWORD=super-secret-redis-pw\n"
+                "VLLM_MAX_TOKENS=4096\n"
+                "TOKENIZERS_PARALLELISM=false\n",
+                encoding="utf-8",
+            )
+            direct_rep = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(direct_rep["passed"])
+            self.assertTrue(any("unredacted credential" in e for e in direct_rep["errors"]))
+
+            tar_out = Path(tmp) / "clean.tar.gz"
+            rc = ae.main([str(bundle), "--suite", "both", "--tarball", str(tar_out)])
+            self.assertEqual(rc, 0)
+            scrubbed = env_file.read_text(encoding="utf-8")
+            self.assertIn("VLLM_API_KEY=<REDACTED>", scrubbed)
+            self.assertIn("RAY_REDIS_PASSWORD=<REDACTED>", scrubbed)
+            self.assertIn("VLLM_MAX_TOKENS=4096", scrubbed)
+            self.assertIn("TOKENIZERS_PARALLELISM=false", scrubbed)
+            with gzip.open(tar_out, "rb") as gz, tarfile.open(fileobj=io.BytesIO(gz.read()), mode="r:") as tf:
+                archived_env = tf.extractfile("1card/00_env/raw_env/env_vars.txt").read().decode("utf-8")  # type: ignore[union-attr]
+            self.assertNotIn("sk-live-top-secret-12345", archived_env)
+            self.assertNotIn("super-secret-redis-pw", archived_env)
+
+    def test_bench_client_sse_error_truncation_done_and_proxy_bypass(self) -> None:
+        class _MockSseHandler(http.server.BaseHTTPRequestHandler):
+            mode = "ok"
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_POST(self) -> None:  # noqa: N802
+                _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                if self.mode == "ok":
+                    for tok in ("A", "B", "C", "D"):
+                        self.wfile.write(f'data: {{"choices":[{{"text":"{tok}"}}]}}\n\n'.encode("utf-8"))
+                    self.wfile.write(b'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4}}\n\n')
+                    self.wfile.write(b"data: [DONE]\n\n")
+                elif self.mode == "mid_error":
+                    self.wfile.write(b'data: {"choices":[{"text":"A"}]}\n\n')
+                    self.wfile.write(b'data: {"error":{"message":"backend EngineCore crashed"}}\n\n')
+                    self.wfile.write(b"data: [DONE]\n\n")
+                elif self.mode == "no_done":
+                    for tok in ("A", "B", "C", "D"):
+                        self.wfile.write(f'data: {{"choices":[{{"text":"{tok}"}}]}}\n\n'.encode("utf-8"))
+                elif self.mode == "truncated":
+                    self.wfile.write(b'data: {"choices":[{"text":"A"}]}\n\n')
+                    self.wfile.write(b'data: {"choices":[{"text":"B"}],"usage":{"prompt_tokens":12,"completion_tokens":2}}\n\n')
+                    self.wfile.write(b"data: [DONE]\n\n")
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockSseHandler)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        old_http_proxy = os.environ.get("HTTP_PROXY")
+        os.environ["HTTP_PROXY"] = "http://127.0.0.1:1"
+        try:
+            url = f"http://127.0.0.1:{port}/v1/completions"
+            _MockSseHandler.mode = "ok"
+            r_ok = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 1, "completions", 5.0)
+            self.assertTrue(r_ok["ok"], r_ok)
+
+            _MockSseHandler.mode = "mid_error"
+            r_err = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 2, "completions", 5.0)
+            self.assertFalse(r_err["ok"])
+            self.assertIn("backend EngineCore crashed", r_err["error"] or "")
+
+            _MockSseHandler.mode = "no_done"
+            r_nodone = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 3, "completions", 5.0)
+            self.assertFalse(r_nodone["ok"])
+            self.assertIn("[DONE]", r_nodone["error"] or "")
+
+            _MockSseHandler.mode = "truncated"
+            r_trunc = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 4, "completions", 5.0)
+            self.assertFalse(r_trunc["ok"])
+            self.assertIn("Truncated completion", r_trunc["error"] or "")
+        finally:
+            if old_http_proxy is None:
+                os.environ.pop("HTTP_PROXY", None)
+            else:
+                os.environ["HTTP_PROXY"] = old_http_proxy
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

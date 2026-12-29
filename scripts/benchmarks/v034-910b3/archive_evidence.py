@@ -22,10 +22,77 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import sys
 import tarfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+SENSITIVE_ENV_NAME_RE = re.compile(
+    r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL)",
+    re.IGNORECASE,
+)
+NON_SECRET_TOKEN_ENV_RE = re.compile(
+    r"^(?:TOKENIZERS_PARALLELISM|.*_(?:MAX|MIN|NUM|PROMPT|OUTPUT|BATCHED)_TOKENS)$",
+    re.IGNORECASE,
+)
+BEARER_VALUE_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s\"']+")
+
+
+def _is_sensitive_env_name(name: str) -> bool:
+    clean = name.strip()
+    if not clean or NON_SECRET_TOKEN_ENV_RE.fullmatch(clean):
+        return False
+    return bool(SENSITIVE_ENV_NAME_RE.search(clean))
+
+
+def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
+    """Redact sensitive KEY=VALUE lines and Bearer tokens from captured env dumps."""
+    redacted_vars: List[str] = []
+    out_lines: List[str] = []
+    had_trailing_nl = text.endswith("\n")
+    for raw_line in text.splitlines():
+        m = re.match(r"^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)=(.*)$", raw_line)
+        if m:
+            prefix, var_name, raw_val = m.group(1), m.group(2), m.group(3)
+            if _is_sensitive_env_name(var_name):
+                if raw_val.strip() not in ("", "<REDACTED>"):
+                    redacted_vars.append(var_name)
+                out_lines.append(f"{prefix}{var_name}=<REDACTED>")
+                continue
+            cleaned_val, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_val)
+            if n_sub > 0:
+                redacted_vars.append(var_name)
+            out_lines.append(f"{prefix}{var_name}={cleaned_val}")
+        else:
+            cleaned_line, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_line)
+            if n_sub > 0:
+                redacted_vars.append("BEARER_TOKEN")
+            out_lines.append(cleaned_line)
+    joined = "\n".join(out_lines)
+    if had_trailing_nl and joined:
+        joined += "\n"
+    return joined, redacted_vars
+
+
+def sanitize_bundle_env_files(bundle_dir: Path) -> List[str]:
+    """Redact any unredacted credentials in env_vars*.txt inside bundle_dir before hashing/archiving."""
+    if not bundle_dir.exists():
+        return []
+    hits: List[str] = []
+    for path in sorted(bundle_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        if not (path.name.startswith("env_vars") and path.name.endswith(".txt")):
+            continue
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        cleaned, redacted = redact_env_vars_text(raw)
+        if cleaned != raw:
+            path.write_text(cleaned, encoding="utf-8")
+        if redacted:
+            rel = path.relative_to(bundle_dir).as_posix()
+            hits.extend(f"{rel}:{v}" for v in redacted)
+    return hits
 
 EXPECTED_REFS: Dict[str, Dict[str, str]] = {
     "releases/v0.34.0": {
@@ -227,18 +294,25 @@ def _validate_env_fingerprint(
 
     pkgs = fp.get("packages") or {}
     for req_pkg in ("torch", "torch_npu", "triton_ascend", "vllm", "vllm_ascend"):
-        if not (pkgs.get(req_pkg) or {}).get("version"):
+        pkg_obj = pkgs.get(req_pkg) or {}
+        if not pkg_obj.get("version"):
             errors.append(f"{label}: env_fingerprint missing packages.{req_pkg}.version")
+        if pkg_obj.get("provenance_warning"):
+            warnings.append(f"{label}: {pkg_obj['provenance_warning']}")
 
+    if expected_ref not in EXPECTED_REFS:
+        errors.append(
+            f"{label}: unknown expected_ref '{expected_ref}' (must be one of {sorted(EXPECTED_REFS.keys())})"
+        )
     expected_pins = EXPECTED_REFS.get(expected_ref, {})
     for pkg_key, repo_key in (("vllm", "vllm"), ("vllm_ascend", "vllm-ascend")):
-        actual_sha = (pkgs.get(pkg_key) or {}).get("git_sha")
-        target_sha = expected_pins.get(repo_key)
+        actual_sha = ((pkgs.get(pkg_key) or {}).get("git_sha") or "").strip().lower()
+        target_sha = (expected_pins.get(repo_key) or "").strip().lower()
         if not actual_sha:
             errors.append(f"{label}: missing git_sha for {pkg_key}")
-        elif target_sha and not (
-            actual_sha.lower() == target_sha.lower() or target_sha.lower().startswith(actual_sha.lower())
-        ):
+        elif not re.fullmatch(r"[0-9a-f]{40}", actual_sha):
+            errors.append(f"{label}: {pkg_key} git_sha='{actual_sha}' must be a full 40-char lowercase hex SHA")
+        elif target_sha and actual_sha != target_sha:
             errors.append(
                 f"{label}: {pkg_key} git_sha={actual_sha[:8]} does not match {expected_ref} pin {target_sha[:8]}"
             )
@@ -248,6 +322,7 @@ def _validate_env_fingerprint(
         if trap.get("severity") == "error":
             warnings.append(f"{label}: env trap {trap.get('var')}={trap.get('value')} ({trap.get('reason')})")
 
+    host_info = fp.get("host") or {}
     summary.update(
         {
             "cann_version": cann_ver,
@@ -256,6 +331,7 @@ def _validate_env_fingerprint(
             "os_visible_gib": visible_gib,
             "vcpus": cpu.get("vcpus"),
             "numa_nodes": cpu.get("numa_nodes"),
+            "dev_shm_kib": host_info.get("dev_shm_kib"),
             "vllm_sha": (pkgs.get("vllm") or {}).get("git_sha_short"),
             "vllm_ascend_sha": (pkgs.get("vllm_ascend") or {}).get("git_sha_short"),
         }
@@ -263,24 +339,89 @@ def _validate_env_fingerprint(
     return errors, warnings, summary
 
 
-def _validate_bench_summary(path: Path, label: str, required_cs: Tuple[str, ...] = ("c=1", "c=16")) -> Tuple[List[str], Optional[Dict[str, Any]]]:
+def _validate_bench_summary(
+    path: Path, label: str, required_cs: Tuple[str, ...] = ("c=1", "c=16")
+) -> Tuple[List[str], Optional[Dict[str, Any]]]:
+    errs: List[str] = []
+    status_path = path.parent / "startup_status.json"
+    if status_path.is_file():
+        st = _load_json_if_exists(status_path)
+        if st is None:
+            errs.append(f"{label}: malformed startup_status.json")
+        elif st.get("startup_ok") is False:
+            errs.append(f"{label}: startup_status.json reports startup_ok=false (stale summary rejected)")
+
     data = _load_json_if_exists(path)
     if data is None:
-        return [f"{label}: missing {path.name}"], None
-    concs = data.get("concurrencies") or {}
-    errs: List[str] = []
-    for c_key in required_cs:
-        entry = concs.get(c_key)
+        errs.append(f"{label}: missing {path.name}")
+        return errs, None
+
+    concs = data.get("concurrencies")
+    if not isinstance(concs, dict) or not concs:
+        errs.append(f"{label}: missing or empty concurrencies object")
+        return errs, None
+
+    for req_c in required_cs:
+        if not isinstance(concs.get(req_c), dict):
+            errs.append(f"{label}: missing concurrency {req_c}")
+
+    for c_key, entry in sorted(concs.items()):
         if not isinstance(entry, dict):
-            errs.append(f"{label}: missing concurrency {c_key}")
+            errs.append(f"{label}: invalid concurrency entry {c_key}")
             continue
         if int(entry.get("failed") or 0) > 0:
             errs.append(f"{label} {c_key}: has {entry['failed']} failed requests")
+        if int(entry.get("completed") or 0) <= 0:
+            errs.append(f"{label} {c_key}: completed must be > 0")
         for metric in ("mean_ttft_ms", "mean_tpot_ms", "output_tok_per_s"):
             val = entry.get(metric)
-            if not isinstance(val, (int, float)) or val <= 0:
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
                 errs.append(f"{label} {c_key}: invalid {metric}={val}")
     return errs, data
+
+
+def _validate_kv_slice_summary(
+    case_dir: Path, mode_name: str
+) -> Tuple[List[str], Optional[Dict[str, Any]]]:
+    label = f"1card/04_full_graph_kv_slice/{mode_name}"
+    errs: List[str] = []
+    status_path = case_dir / "startup_status.json"
+    if status_path.is_file():
+        st = _load_json_if_exists(status_path)
+        if st is None:
+            errs.append(f"{label}: malformed startup_status.json")
+        elif st.get("startup_ok") is False:
+            errs.append(f"{label}: startup_status.json reports startup_ok=false")
+
+    item = _load_json_if_exists(case_dir / "kv_slice_summary.json")
+    if item is None:
+        errs.append(f"1card: missing 04_full_graph_kv_slice/{mode_name}/kv_slice_summary.json")
+        return errs, None
+
+    captured = item.get("captured_request")
+    if not isinstance(captured, dict) or captured.get("ok") is not True:
+        errs.append(f"{label}: captured_request.ok must be True")
+
+    op_files = item.get("op_statistic_files")
+    if not isinstance(op_files, list) or len(op_files) == 0:
+        errs.append(f"{label}: op_statistic_files must be non-empty")
+
+    kernel_files = item.get("kernel_details_files")
+    if not isinstance(kernel_files, list) or len(kernel_files) == 0:
+        errs.append(f"{label}: kernel_details_files must be non-empty")
+
+    fia_cnt = item.get("fia_op_count")
+    if isinstance(fia_cnt, bool) or not isinstance(fia_cnt, (int, float)) or fia_cnt <= 0:
+        errs.append(f"{label}: fia_op_count must be > 0 (got {fia_cnt})")
+
+    if not isinstance(item.get("whole_pool_kv_slice_detected"), bool):
+        errs.append(f"{label}: missing boolean whole_pool_kv_slice_detected")
+    if isinstance(item.get("aclnn_contiguous_slice_kernel_count"), bool) or not isinstance(
+        item.get("aclnn_contiguous_slice_kernel_count"), int
+    ):
+        errs.append(f"{label}: missing integer aclnn_contiguous_slice_kernel_count")
+
+    return errs, item
 
 
 def validate_bundle(
@@ -306,6 +447,23 @@ def validate_bundle(
             "pd_4p4d_graph_vs_eager_resolved": False,
         },
     }
+
+    if expected_ref not in EXPECTED_REFS:
+        errors.append(
+            f"Unknown expected_ref '{expected_ref}' (must be one of {sorted(EXPECTED_REFS.keys())})"
+        )
+
+    if bundle_dir.exists():
+        for env_file in sorted(bundle_dir.rglob("*")):
+            if not env_file.is_file():
+                continue
+            if env_file.name.startswith("env_vars") and env_file.name.endswith(".txt"):
+                _, unredacted = redact_env_vars_text(env_file.read_text(encoding="utf-8", errors="replace"))
+                if unredacted:
+                    rel_env = env_file.relative_to(bundle_dir).as_posix()
+                    errors.append(
+                        f"security: unredacted credential variable(s) {sorted(set(unredacted))} in {rel_env}"
+                    )
 
     if not check_1c and not check_8c:
         errors.append("No 1-card or 8-card suite artifacts discovered in bundle directory")
@@ -355,15 +513,17 @@ def validate_bundle(
             extracted["1card"]["aclgraph_matrix"] = acl_matrix
 
             # 04 Confounder #1: FULL graph KV slice device timeline
-            eager_slice = _load_json_if_exists(root_1c / "04_full_graph_kv_slice" / "eager_u075" / "kv_slice_summary.json")
-            full_slice = _load_json_if_exists(root_1c / "04_full_graph_kv_slice" / "full_u075" / "kv_slice_summary.json")
-            if eager_slice is None:
-                errors.append("1card: missing 04_full_graph_kv_slice/eager_u075/kv_slice_summary.json")
-            if full_slice is None:
-                errors.append("1card: missing 04_full_graph_kv_slice/full_u075/kv_slice_summary.json")
+            e_eager_s, eager_slice = _validate_kv_slice_summary(
+                root_1c / "04_full_graph_kv_slice" / "eager_u075", "eager_u075"
+            )
+            e_full_s, full_slice = _validate_kv_slice_summary(
+                root_1c / "04_full_graph_kv_slice" / "full_u075", "full_u075"
+            )
+            errors.extend(e_eager_s)
+            errors.extend(e_full_s)
             if eager_slice is not None and full_slice is not None:
                 extracted["1card"]["kv_slice_ab"] = {"eager_u075": eager_slice, "full_u075": full_slice}
-                if "whole_pool_kv_slice_detected" in full_slice and "aclnn_contiguous_slice_kernel_count" in full_slice:
+                if not e_eager_s and not e_full_s:
                     extracted["confounders"]["full_graph_kv_slice_resolved"] = True
 
     # --- 8-Card validation ---
@@ -384,9 +544,9 @@ def validate_bundle(
             if not comm_jsons:
                 errors.append("8card: missing 01_tp4_hccl_allreduce/**/communication.json")
 
-            # 02 Qwen3-8B TP scaling
+            # 02 Qwen3-8B TP scaling (including tp8_debug VLLM_LOGGING_LEVEL=DEBUG overhead probe)
             tp_scaling: Dict[str, Any] = {}
-            for tp in ("tp1_info", "tp2_info", "tp4_info", "tp8_info"):
+            for tp in ("tp1_info", "tp2_info", "tp4_info", "tp8_info", "tp8_debug"):
                 errs, data = _validate_bench_summary(
                     root_8c / "02_qwen3_8b_tp_scaling" / tp / "summary.json",
                     f"8card/02_qwen3_8b_tp_scaling/{tp}",
@@ -411,6 +571,7 @@ def validate_bundle(
             # 04 Confounder #2: Controlled 4P4D Graph vs Eager A/B + Mooncake V1/Layerwise
             pd_arms: Dict[str, Any] = {}
             arms_ok = True
+            unique_prefix_flags: Dict[str, bool] = {}
             for arm in REQUIRED_4P4D_ARMS:
                 arm_dir = root_8c / "04_pd_4p4d_controlled_ab" / arm
                 errs, data = _validate_bench_summary(arm_dir / "summary.json", f"8card/04_pd_4p4d_controlled_ab/{arm}")
@@ -418,6 +579,14 @@ def validate_bundle(
                 if errs or data is None:
                     arms_ok = False
                     continue
+                if "unique_prefix" in data:
+                    up_val = bool(data["unique_prefix"])
+                    unique_prefix_flags[arm] = up_val
+                    if not up_val:
+                        errors.append(
+                            f"8card/04_pd_4p4d_controlled_ab/{arm}: unique_prefix must be True across all 5 controlled arms"
+                        )
+                        arms_ok = False
                 arm_entry: Dict[str, Any] = {"concurrencies": data["concurrencies"]}
                 if "4p4d" in arm:
                     tstats = _load_json_if_exists(arm_dir / "pd_transfer_stats.json")
@@ -426,7 +595,27 @@ def validate_bundle(
                         arms_ok = False
                     else:
                         arm_entry["pd_transfer_stats"] = tstats
+                        t_samples = tstats.get("transfer_samples")
+                        t_median = tstats.get("transfer_median_ms")
+                        if (
+                            isinstance(t_samples, bool)
+                            or not isinstance(t_samples, int)
+                            or t_samples <= 0
+                            or isinstance(t_median, bool)
+                            or not isinstance(t_median, (int, float))
+                            or t_median <= 0
+                        ):
+                            errors.append(
+                                f"8card/04_pd_4p4d_controlled_ab/{arm}: pd_transfer_stats requires transfer_samples > 0 "
+                                f"and positive transfer_median_ms (got samples={t_samples}, median={t_median})"
+                            )
+                            arms_ok = False
                 pd_arms[arm] = arm_entry
+            if len(set(unique_prefix_flags.values())) > 1:
+                errors.append(
+                    f"8card/04_pd_4p4d_controlled_ab: inconsistent unique_prefix settings across arms: {unique_prefix_flags}"
+                )
+                arms_ok = False
             extracted["8card"]["pd_4p4d_ab"] = pd_arms
             if arms_ok and len(pd_arms) == len(REQUIRED_4P4D_ARMS):
                 extracted["confounders"]["pd_4p4d_graph_vs_eager_resolved"] = True
@@ -575,6 +764,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if ok else 1
 
+    sanitize_bundle_env_files(args.bundle_dir)
     manifest = build_manifest(args.bundle_dir, timestamp_utc=args.deterministic_timestamp)
     report = validate_bundle(args.bundle_dir, expected_ref=args.expected_ref, suite_mode=args.suite)
     summary_md = render_evidence_summary_md(manifest, report)

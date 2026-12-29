@@ -22,9 +22,9 @@ pnpm dev
 
 ### 1. 修改或新增知识库页面（`wiki/concepts/*.md` / `wiki/params/*.md` / `wiki/sources/*.md`）
 - **外部贡献者 5 分钟快速通道**：首次提 PR 请先读 **[docs/CONTRIBUTE-WIKI.md](docs/CONTRIBUTE-WIKI.md)**——只需标准 Markdown + 至少 1 条一手来源 + `pnpm wiki:build && pnpm lab check`，无需维护双版本切片 YAML 或 Drop 回执。
-- 完整写作与视觉规范见 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md) 与 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)；全站活跃双版本窗口、例外基线与退市版本统一登记于 `wiki/versions.json`，升级上游源码 pin 可运行 `pnpm wiki:rebase-pins --report`。
+- 完整写作与视觉规范见 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md) 与 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)；全站活跃双版本窗口、例外基线与退市版本统一登记于 `wiki/versions.json`，升级上游源码 pin 可运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha <old> --to-sha <new> --report`。
 - **版本基线与事实保真**：
-  - 212 篇正式页（156 篇概念与特性页、54 篇参数页、2 篇来源基线）采用双版本窗口。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。请分别注明各版本的默认值和模型算例的适用条件。
+  - 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线）采用双版本窗口。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。请分别注明各版本的默认值和模型算例的适用条件。
   - 引用 RFork、GLM-5.3-Flash 或 910B3 实测时，遵循写作标准中的例外 A、B、C，保留原始来源与核验范围。
   - 所有 `[C#]/[S#]/[M#]` 等机器证据角标和源码行号统一放在文末默认折叠的 `## 对照源码` 小节内（参数页允许在 `## 事实表` 保留紧凑标识），正文保持自然语言交代成立条件。
   - 修改参数页 `wiki/params/*.md` 时，不要手工编辑 `## 参数定义（自动生成）` 与 `## 版本谱系` 自动生成区块。
@@ -67,7 +67,7 @@ pnpm build                 # 生产构建
 如果改动涉及前端页面、推理工作台或 3D 交互，请先完成 `pnpm build`，再运行跨平台 Playwright 预览验收（Windows / macOS / Linux 通用）：
 
 ```bash
-pnpm test:e2e:preview tests/preview-smoke.spec.ts tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/workbench-v2-deployment.spec.ts tests/model-structure.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts
+pnpm test:e2e:preview tests/preview-smoke.spec.ts tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/workbench-v2-deployment.spec.ts tests/workbench-v2-navigation.spec.ts tests/workbench-v2-experiment.spec.ts tests/anomaly-lab.spec.ts tests/pixel-journey.spec.ts tests/interactive-sandboxes.spec.ts tests/wiki-plates-and-params.spec.ts tests/model-structure.spec.ts tests/hardware-loading.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
 ```
 
 代码格式使用 Biome 统一检查，可直接运行 `pnpm format` 自动格式化。安全漏洞请勿直接提公开 Issue，参见 [SECURITY.md](SECURITY.md)。

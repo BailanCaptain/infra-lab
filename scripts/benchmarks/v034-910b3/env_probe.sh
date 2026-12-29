@@ -79,24 +79,36 @@ lscpu > "${RAW_DIR}/lscpu.txt" 2>&1 || true
 numactl --hardware > "${RAW_DIR}/numactl.txt" 2>&1 || true
 free -h > "${RAW_DIR}/free.txt" 2>&1 || true
 df -h > "${RAW_DIR}/df.txt" 2>&1 || true
+df -Pk /dev/shm > "${RAW_DIR}/dev_shm_df.txt" 2>&1 || true
 cat /proc/meminfo > "${RAW_DIR}/meminfo.txt" 2>&1 || true
 
-# 2. CANN toolkit version metadata
+# 2. CANN toolkit version metadata (prioritizing active $ASCEND_TOOLKIT_HOME)
 {
+  echo "ACTIVE_ASCEND_TOOLKIT_HOME=${ASCEND_TOOLKIT_HOME:-}"
+  if [[ -n "${ASCEND_TOOLKIT_HOME:-}" && -d "${ASCEND_TOOLKIT_HOME}" ]]; then
+    find -L "${ASCEND_TOOLKIT_HOME}" -maxdepth 3 \( -name 'ascend_toolkit_install.info' -o -name 'version.cfg' \) 2>/dev/null | while read -r af; do
+      echo "=== ACTIVE_TOOLKIT: ${af} ==="
+      cat "${af}"
+    done
+  fi
   for info_file in \
-    "${DEFAULT_CANN_HOME}/ascend-toolkit/latest/aarch64-linux/ascend_toolkit_install.info" \
-    "${DEFAULT_CANN_HOME}/cann-9.1.0/aarch64-linux/ascend_toolkit_install.info" \
-    "${DEFAULT_CANN_HOME}/ascend-toolkit/latest/version.cfg" \
+    "/usr/local/Ascend/cann/aarch64-linux/ascend_toolkit_install.info" \
+    "/usr/local/Ascend/cann/version.cfg" \
     "/usr/local/Ascend/ascend-toolkit/latest/aarch64-linux/ascend_toolkit_install.info" \
-    "/usr/local/Ascend/ascend-toolkit/latest/version.cfg"; do
+    "/usr/local/Ascend/ascend-toolkit/latest/version.cfg" \
+    "${DEFAULT_CANN_HOME}/ascend-toolkit/latest/aarch64-linux/ascend_toolkit_install.info" \
+    "${DEFAULT_CANN_HOME}/ascend-toolkit/latest/version.cfg"; do
     if [[ -f "${info_file}" ]]; then
       echo "=== ${info_file} ==="
       cat "${info_file}"
     fi
   done
-  find "${DEFAULT_CANN_HOME}" /usr/local/Ascend -maxdepth 4 -name 'ascend_toolkit_install.info' 2>/dev/null | while read -r f; do
-    echo "=== DISCOVERED: ${f} ==="
-    cat "${f}"
+  for search_root in "${DEFAULT_CANN_HOME}" /home/developer/Ascend /usr/local/Ascend /mnt/workspace; do
+    [[ -d "${search_root}" ]] || continue
+    find -L "${search_root}" -maxdepth 4 \( -name 'ascend_toolkit_install.info' -o -name 'version.cfg' \) 2>/dev/null | sort -V -r | while read -r f; do
+      echo "=== DISCOVERED: ${f} ==="
+      cat "${f}"
+    done
   done
 } > "${RAW_DIR}/cann_version.txt" 2>&1 || true
 
@@ -117,11 +129,13 @@ if command -v hccn_tool >/dev/null 2>&1; then
   } > "${RAW_DIR}/hccn_network.txt" 2>&1 || true
 fi
 
-# 5. Active Ascend / vLLM environment variables (filtered to avoid leaking secrets)
-env | grep -E '^(ASCEND_|HCCL_|VLLM_|TORCH_|TASK_QUEUE_|CPU_AFFINITY|OMP_|GLOO_|TP_SOCKET_|MOONCAKE_|RAY_|PYTORCH_)' | sort > "${RAW_DIR}/env_vars.txt" || true
+# 5. Active Ascend / vLLM environment variables (redacting KEY/TOKEN/SECRET/PASSWORD/PASSWD/AUTH/CREDENTIAL)
+PY_BIN="$(resolve_python_bin)"
+{
+  env | grep -E '^(ASCEND_|BENCH_INITIAL_ASCEND_|HCCL_|VLLM_|TORCH_|TASK_QUEUE_|CPU_AFFINITY|OMP_|GLOO_|TP_SOCKET_|MOONCAKE_|RAY_|PYTORCH_|TMPDIR|NO_PROXY|no_proxy)' | sort || true
+} | "${PY_BIN}" -c 'import sys; sys.path.insert(0, sys.argv[1]); import collect_env as ce; sys.stdout.write(ce.redact_env_vars_text(sys.stdin.read())[0])' "${SCRIPT_DIR}" > "${RAW_DIR}/env_vars.txt"
 
 # 6. Structured Python runtime + git SHA + acl.rt.get_mem_info probe
-PY_BIN="$(resolve_python_bin)"
 COLLECT_ARGS=(
   "${SCRIPT_DIR}/collect_env.py"
   --raw-dir "${RAW_DIR}"

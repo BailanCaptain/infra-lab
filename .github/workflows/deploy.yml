@@ -42,6 +42,7 @@ jobs:
             wiki-repos-v2-${{ runner.os }}-${{ github.repository }}-
             wiki-repos-${{ runner.os }}-
       - run: pnpm lab verify
+      - run: pnpm test:integration
       - run: pnpm wiki:svg-geometry
       - run: pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml
       - run: pnpm wiki:audit
@@ -51,7 +52,7 @@ jobs:
         run: pnpm exec vitest run --project wiki-integration scripts/check-worker-bundles.test.ts scripts/check-chunk-closures.test.ts
         env:
           CHECK_BUILT_BUNDLES: "1"
-      - run: npx playwright test tests/preview-smoke.spec.ts tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/workbench-v2-deployment.spec.ts tests/workbench-v2-navigation.spec.ts tests/model-structure.spec.ts tests/hardware-loading.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
+      - run: npx playwright test tests/preview-smoke.spec.ts tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/workbench-v2-deployment.spec.ts tests/workbench-v2-navigation.spec.ts tests/workbench-v2-experiment.spec.ts tests/anomaly-lab.spec.ts tests/pixel-journey.spec.ts tests/interactive-sandboxes.spec.ts tests/wiki-plates-and-params.spec.ts tests/model-structure.spec.ts tests/hardware-loading.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
         env:
           PLAYWRIGHT_PREVIEW: "1"
       - uses: actions/upload-pages-artifact@v3

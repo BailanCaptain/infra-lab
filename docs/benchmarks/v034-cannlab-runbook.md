@@ -17,7 +17,7 @@
 
 ### 1.2 必须攻克的两项 `v0.30.0` `[I]` 混杂项
 
-1. **混杂项 #1（1-Card `04_full_graph_kv_slice`）**：`v0.30.0` 仅采集了 `EAGER` 下的 `aclnnContiguous_SliceAiCore_Slice` 整池 KV 复制耗时（占设备算子时间 `62.220%`），线上 `FULL` 图下是否仍触发整池复制属于条件外推 `[I]`。`run_1card_suite.sh` 通过 `VLLM_TORCH_PROFILER_DIR` + `/start_profile` → Decode → `/stop_profile` 在同 `u=0.75` 与 `u=0.85` 下直接采集 `EAGER` vs `FULL` / `FULL_AND_PIECEWISE` 设备时间线，自动输出 `kv_slice_summary.json`。
+1. **混杂项 #1（1-Card `04_full_graph_kv_slice`）**：`v0.30.0` 仅采集了 `EAGER` 下的 `aclnnContiguous_SliceAiCore_Slice` 整池 KV 复制耗时（占设备算子时间 `62.220%`），线上 `FULL` 图下是否仍触发整池复制属于条件外推 `[I]`。`run_1card_suite.sh` 通过 `--profiler-config '{"profiler":"torch","torch_profiler_dir":"...","torch_profiler_with_stack":false}'`（替代 `v0.34.0` 已移除的 `VLLM_TORCH_PROFILER_DIR`）+ `/start_profile` → Decode → `/stop_profile` 在同 `u=0.75` 与 `u=0.85` 下直接采集 `EAGER` vs `FULL` / `FULL_AND_PIECEWISE` 设备时间线，自动输出 `kv_slice_summary.json` 并校验 `op_statistic.csv` / `kernel_details.csv` 非空与 `fia_op_count > 0`。
 2. **混杂项 #2（8-Card `04_pd_4p4d_controlled_ab`）**：`v0.30.0` 的 `4P4D` 同时改变了 PD 拆池、`--enforce-eager`、`max_model_len=16384`、`--no-enable-prefix-caching` 与 `u=0.88→0.85`，导致无法拆分纯 Eager 与纯 PD 各自份额 `[I]`。`run_8card_suite.sh` 固定全部控制变量（`u=0.85`、`max_model_len=16384`、`--no-enable-prefix-caching`、统一 `262→128` tok），串联 5 组严格单变量对照：
    - **Arm A**：4 卡混部 `TP4+EP4` + `FULL_DECODE_ONLY`（Graph 基线）
    - **Arm B**：4 卡混部 `TP4+EP4` + `--enforce-eager`（隔离**纯 Eager 惩罚**）
@@ -36,7 +36,16 @@
 | **1-Card Suite** | `1 × Ascend 910B3`（64 GB HBM / `60.96 GiB` OS 可见） | `16 vCPUs` (`2 Sockets / 2 NUMA`)，`~122 GiB` RAM | **35 ~ 50 分钟** | **4 ~ 8 GB**（含 `torch_npu.profiler` Trace） |
 | **8-Card Suite** | `8 × Ascend 910B3`（单机八卡 A2） | `192 vCPUs` `TaishanV110` `aarch64` (`8 Sockets / 8 NUMA`, `2400 MHz` 禁睿频)，`1.4 TiB` RAM | **65 ~ 95 分钟** | **12 ~ 20 GB**（含 `TP4` HCCL + 5 组 `4P4D` 日志） |
 
-> 确保 `/mnt/workspace` 剩余可用空间 **≥ 30 GB**（不含模型权重本身），且 `/dev/shm` **≥ 32 GB**（8 卡 CANNLab 默认 `64G`）。
+> 确保 `/mnt/workspace` 剩余可用空间 **≥ 30 GB**（不含模型权重本身）。注意：部分 CANNLab 容器默认将 `/dev/shm` 限制为 **`64M`（`65536 KiB`）** 并注入乱序的宿主设备变量 `ASCEND_VISIBLE_DEVICES=2,3,4,5,6,7,0,1`——`common.sh` 已内置自适应防护（检测到 `/dev/shm < 1 GiB` 时自动将 `TMPDIR` 重定向至 `/mnt/workspace/.tmp` 或可写的 `/etc/devenv` 大容量 tmpfs，在 `env_fingerprint.json` 中记录 `host.dev_shm_kib`，并清空继承的 `ASCEND_VISIBLE_DEVICES` 统一改用确定性 `ASCEND_RT_VISIBLE_DEVICES`）；若自建 Docker 容器，仍建议显式加 `--shm-size=64g`。
+
+### 2.1.1 `releases/v0.34.0` 容器软件栈要求（对齐上游 `vllm-ascend@4fdaeb39`）
+
+| 组件 | `v0.34.0` 推荐/官方目标版本 | 脚本自动探测与挂载行为 |
+|---|---|---|
+| **CANN + ATB (`nnal`)** | **`CANN 9.3.0`**（兼容探测 `9.1.x+`） | 按 `$ASCEND_TOOLKIT_HOME` → `/usr/local/Ascend/cann` → `/usr/local/Ascend/ascend-toolkit/latest` → `/home/developer/Ascend/cann-*` / `/mnt/workspace/cann*`（按版本号倒序优先新版）自动 `source set_env.sh` 及 `nnal/atb/set_env.sh` |
+| **Python / `torch_npu`** | **Python `3.12`**（兼容 `3.10+`），`torch_npu==2.13.0.post1` | 自动激活 `VENV_DIR`（默认 `/mnt/workspace/venv`）并在 `env_fingerprint.json` 校验版本与 40 位精确 Git SHA |
+| **Mooncake 传输引擎** | `mooncake-transfer-engine-npu===0.3.14.post1` | `common.sh` 自动将 `site-packages/mooncake*` 动态库目录追加至 `LD_LIBRARY_PATH`；Arm E 通过 `VLLM_LOGGING_CONFIG_PATH` 仅将 `vllm_ascend.distributed.kv_transfer` 提至 `DEBUG`（保持根 `vllm` 为 `INFO` 零全局性能污染）以采集 `Layer* KV cache transfer task ... took * ms` |
+| **回环代理绕过与进程组回收** | `NO_PROXY=127.0.0.1,localhost,::1,${HOST_IP}` + `setsid` | `curl --noproxy '*' --max-time 3`、`bench_client.py` `ProxyHandler({})` 直连本机；所有 `vllm serve` 与 PD 代理（轮询 `/healthcheck`）均以独立进程组启动，退出/OOM 后按 `-PGID` 整组回收并轮询 `npu-smi` HBM 释放 |
 
 ### 2.2 上传脚本套件到 CANNLab
 
