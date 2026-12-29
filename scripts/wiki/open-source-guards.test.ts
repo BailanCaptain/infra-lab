@@ -939,8 +939,8 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       expect(text, `${rel} must not prescribe bare 'wiki:rebase-pins --report'`).not.toContain(
         "pnpm wiki:rebase-pins --report",
       );
-      expect(text, `${rel} must include runnable --repo/--from-sha/--to-sha rebase example`).toContain(
-        "pnpm wiki:rebase-pins --repo vllm-ascend --from-sha",
+      expect(text, `${rel} must include runnable --repo/--from-sha/--to-sha rebase example`).toMatch(
+        /pnpm wiki:rebase-pins --repo vllm-ascend --from-sha [0-9a-f]{7,40} --to-sha [0-9a-f]{7,40} --report/,
       );
     }
 

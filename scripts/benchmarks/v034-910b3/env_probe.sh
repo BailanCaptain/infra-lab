@@ -103,7 +103,14 @@ cat /proc/meminfo > "${RAW_DIR}/meminfo.txt" 2>&1 || true
       cat "${info_file}"
     fi
   done
-  for search_root in "${DEFAULT_CANN_HOME}" /home/developer/Ascend /usr/local/Ascend /mnt/workspace; do
+  local_cann_roots=("${DEFAULT_CANN_HOME}" /home/developer/Ascend /usr/local/Ascend)
+  while IFS= read -r ws_cann; do
+    [[ -n "${ws_cann}" ]] && local_cann_roots+=("${ws_cann}")
+  done < <(
+    compgen -G "/mnt/workspace/cann*" 2>/dev/null || true
+    compgen -G "/mnt/workspace/Ascend*" 2>/dev/null || true
+  )
+  for search_root in "${local_cann_roots[@]}"; do
     [[ -d "${search_root}" ]] || continue
     find -L "${search_root}" -maxdepth 4 \( -name 'ascend_toolkit_install.info' -o -name 'version.cfg' \) 2>/dev/null | sort -V -r | while read -r f; do
       echo "=== DISCOVERED: ${f} ==="

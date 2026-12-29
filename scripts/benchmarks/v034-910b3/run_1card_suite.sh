@@ -31,10 +31,10 @@ cleanup() {
   if [[ -n "${ACTIVE_SERVER_PID}" ]]; then
     stop_pid_gracefully "${ACTIVE_SERVER_PID}"
     ACTIVE_SERVER_PID=""
-    wait_for_npu_hbm_release "${DEVICE_ID}" || true
+    wait_for_npu_hbm_release "${DEVICE_ID}"
   fi
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup || true' EXIT INT TERM
 
 usage() {
   cat <<'EOF'
@@ -146,10 +146,10 @@ run_serve_case() {
     fi
     printf '{"case_id":"%s","startup_ok":false,"oom_detected":%s}\n' "${case_id}" "${oom_hit}" > "${status_file}"
     cleanup
-    if [[ "${ALLOW_OOM_PROBE:-0}" == "1" ]]; then
+    if [[ "${ALLOW_OOM_PROBE:-0}" == "1" && "${oom_hit}" == "true" ]]; then
       return 0
     fi
-    log_err "Server startup failed for ${case_id} (ready_rc=${ready_rc})"
+    log_err "Server startup failed for ${case_id} (ready_rc=${ready_rc}, oom_detected=${oom_hit})"
     return "${ready_rc}"
   fi
 

@@ -104,7 +104,7 @@ The unified Ascend catalog covers 235 parameters. The Workbench is built around 
 ### 04 · Model Structure Catalog, 3D Compute Stage & 5-Level Hardware Cutaway
 
 - **Model Catalog ([`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)) & 3D Stage ([`/#/model`](https://bailancaptain.github.io/infra-lab/#/model))**: Unified layer graphs across 18 curated catalog models (10 teaching/calibration rulers + 8 Q4 2026 open-source flagship HF snapshots) with 2D schematics, 3D tensor sharding, Rank attribution, and continuous forward playback for `Qwen3-8B`, `Qwen3-30B-A3B`, and `GLM-5.3-Flash`.
-- **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT / 950PR, and NVIDIA DGX H100/B200/GB200 references.
+- **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT (with 950PR analytical deployment overlay), and NVIDIA DGX H100/B200/GB200 references.
 
 <p align="center">
   <img src="docs/assets/preview-model.webp" alt="Model Structure Catalog: Qwen3-30B-A3B isometric tensor layout and 128-expert MoE placement" width="100%" />
@@ -220,7 +220,7 @@ pnpm test:integration        # Wiki, standalone MCP, and build integration tests
 pnpm wiki:gaps --check       # Unresolved concept reference check
 pnpm wiki:svg-geometry       # Headless Chromium SVG geometry verification
 pnpm test:e2e:preview tests/preview-smoke.spec.ts   # Cross-platform dist/ preview smoke E2E
-pnpm media:readme --dry-run                         # Preview 2x Retina dual-theme (Porcelain / Basalt) README capture plan
+pnpm media:readme --dry-run                         # Preview 2x Retina README showcase capture plan (pass --preset hero for dual-theme suite)
 ```
 
 ---

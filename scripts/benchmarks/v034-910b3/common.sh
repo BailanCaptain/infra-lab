@@ -26,9 +26,10 @@ configure_loopback_no_proxy() {
   local extra_host="${1:-${HOST_IP:-}}"
   local raw="127.0.0.1,localhost,::1${extra_host:+,${extra_host}}${NO_PROXY:+,${NO_PROXY}}${no_proxy:+,${no_proxy}}"
   local dedup=""
+  local items=()
+  IFS=',' read -r -a items <<<"${raw}"
   local item
-  local IFS=','
-  for item in ${raw}; do
+  for item in "${items[@]}"; do
     [[ -z "${item}" ]] && continue
     case ",${dedup}," in
       *",${item},"*) ;;
@@ -77,17 +78,17 @@ append_mooncake_ld_library_path() {
   [[ -z "${py_bin}" ]] && return 0
   local mc_dirs=""
   mc_dirs="$("${py_bin}" - <<'PYEOF' 2>/dev/null || true
-import os, site, sys
+import site, sys
 from pathlib import Path
 
 roots = []
-for fn in (getattr(site, "getsitepackages", None), getattr(site, "getusersitepackages", None)):
-    if callable(fn):
-        res = fn()
-        roots.extend([res] if isinstance(res, str) else list(res))
 for p in sys.path:
     if p and ("site-packages" in p or "dist-packages" in p):
         roots.append(p)
+if getattr(site, "ENABLE_USER_SITE", False) and callable(getattr(site, "getusersitepackages", None)):
+    u = site.getusersitepackages()
+    if isinstance(u, str) and u not in roots:
+        roots.append(u)
 
 found = []
 seen = set()
@@ -106,15 +107,17 @@ print(":".join(found))
 PYEOF
 )"
   if [[ -n "${mc_dirs}" ]]; then
+    local merged=""
     local d
     local IFS=':'
-    for d in ${mc_dirs}; do
+    for d in ${mc_dirs} ${LD_LIBRARY_PATH:-}; do
       [[ -z "${d}" ]] && continue
-      case ":${LD_LIBRARY_PATH:-}:" in
+      case ":${merged}:" in
         *":${d}:"*) ;;
-        *) export LD_LIBRARY_PATH="${d}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
+        *) merged="${merged:+${merged}:}${d}" ;;
       esac
     done
+    export LD_LIBRARY_PATH="${merged}"
     log_info "Added Mooncake library path(s) to LD_LIBRARY_PATH: ${mc_dirs}"
   fi
 }
@@ -151,7 +154,18 @@ activate_ascend_env() {
   if (( ${#glob_matches[@]} > 0 )); then
     while IFS= read -r sorted_env; do
       [[ -n "${sorted_env}" ]] && set_env_candidates+=("${sorted_env}")
-    done < <(printf '%s\n' "${glob_matches[@]}" | awk '!seen[$0]++' | sort -V -r)
+    done < <(
+      printf '%s\n' "${glob_matches[@]}" \
+        | awk '!seen[$0]++ {
+            ver = "0";
+            if (match($0, /cann-[0-9A-Za-z._-]+/)) {
+              ver = substr($0, RSTART + 5, RLENGTH - 5);
+            }
+            printf "%s\t%s\n", ver, $0;
+          }' \
+        | sort -t $'\t' -k1,1Vr \
+        | cut -f2-
+    )
   fi
 
   local candidate
@@ -357,26 +371,22 @@ wait_for_npu_hbm_release() {
 
   local py_bin
   py_bin="$(resolve_python_bin)"
-  local start_ts
-  start_ts="$(date +%s)"
-  while true; do
-    local smi_out=""
-    smi_out="$(npu-smi info 2>/dev/null || true)"
-    if [[ -z "${smi_out}" ]]; then
-      return 0
-    fi
-    local check_out=""
-    if check_out="$("${py_bin}" - "${BENCH_KIT_DIR}" "${target_devs}" "${max_idle_mb}" <<'PYEOF' <<<"${smi_out}"
+  local py_prog='
 import sys
 sys.path.insert(0, sys.argv[1])
 import collect_env as ce
 
 target_raw = sys.argv[2].strip()
 max_mb = int(sys.argv[3])
-smi = ce.parse_npu_smi_info(sys.stdin.read())
+raw_text = sys.stdin.read()
+if not raw_text.strip():
+    print("npu-smi returned empty output")
+    sys.exit(1)
+smi = ce.parse_npu_smi_info(raw_text)
 cards = smi.get("cards") or []
 if not cards:
-    sys.exit(0)
+    print("npu-smi output contained 0 parseable NPU cards")
+    sys.exit(1)
 
 if target_raw and len(cards) > 1:
     wanted = {int(x) for x in target_raw.split(",") if x.strip().isdigit()}
@@ -385,14 +395,24 @@ if target_raw and len(cards) > 1:
 else:
     selected = cards
 
-busy = [f"npu{c['npu_id']}={c['hbm_used_mb']}MB" for c in selected if int(c["hbm_used_mb"]) > max_mb]
+busy = ["npu%d=%dMB" % (int(c["npu_id"]), int(c["hbm_used_mb"])) for c in selected if int(c["hbm_used_mb"]) > max_mb]
 if busy:
     print(", ".join(busy))
     sys.exit(1)
 sys.exit(0)
-PYEOF
-)"; then
+'
+  local start_ts
+  start_ts="$(date +%s)"
+  while true; do
+    local smi_out=""
+    local smi_rc=0
+    smi_out="$(npu-smi info 2>/dev/null)" || smi_rc=$?
+    local check_out=""
+    if [[ "${smi_rc}" -eq 0 && -n "${smi_out}" ]] && check_out="$("${py_bin}" -c "${py_prog}" "${BENCH_KIT_DIR}" "${target_devs}" "${max_idle_mb}" <<<"${smi_out}")"; then
       return 0
+    fi
+    if [[ -z "${check_out}" && "${smi_rc}" -ne 0 ]]; then
+      check_out="npu-smi exited with ${smi_rc}"
     fi
     if (( $(date +%s) - start_ts >= timeout_s )); then
       log_err "Timed out after ${timeout_s}s waiting for NPU HBM release (<= ${max_idle_mb} MB): ${check_out}"

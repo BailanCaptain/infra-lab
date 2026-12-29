@@ -47,10 +47,10 @@ cleanup() {
   done
   ACTIVE_PIDS=()
   if [[ "${had_pids}" == "1" ]]; then
-    wait_for_npu_hbm_release "0,1,2,3,4,5,6,7" || true
+    wait_for_npu_hbm_release "0,1,2,3,4,5,6,7"
   fi
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup || true' EXIT INT TERM
 
 usage() {
   cat <<'EOF'
@@ -305,14 +305,20 @@ extract_pd_transfer_stats() {
   local d_log="$1"
   local p_log="$2"
   local out_json="$3"
+  local connector_name="${4:-}"
   if [[ "${DRY_RUN}" == "1" ]]; then
     return 0
   fi
-  # Parse MooncakeConnectorV1 (`KV cache transfer for request ...`) and
+  local extra_args=()
+  if [[ -n "${connector_name}" ]]; then
+    extra_args+=(--connector "${connector_name}")
+  fi
+  # Parse MooncakeConnectorV1 (`KV cache transfer for request ...`) or
   # MooncakeLayerwiseConnector (`Layer\d+ KV cache transfer task .* took ([0-9.]+) ms`) logs.
   "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" parse-pd-logs \
     --d-log "${d_log}" \
     --p-log "${p_log}" \
+    "${extra_args[@]}" \
     --output "${out_json}"
 }
 
@@ -457,11 +463,16 @@ run_pd_4p4d_arm() {
 
   extract_startup_reconcile "${p_log}" "${arm_dir}/p_startup_reconcile.log"
   extract_startup_reconcile "${d_log}" "${arm_dir}/d_startup_reconcile.log"
-  extract_pd_transfer_stats "${d_log}" "${p_log}" "${arm_dir}/pd_transfer_stats.json"
+  local stats_rc=0
+  extract_pd_transfer_stats "${d_log}" "${p_log}" "${arm_dir}/pd_transfer_stats.json" "${connector_name}" || stats_rc=$?
   cleanup
   if [[ "${bench_rc}" -ne 0 ]]; then
     log_err "4P4D benchmark returned non-zero (${bench_rc}) for ${arm_id}"
     return "${bench_rc}"
+  fi
+  if [[ "${stats_rc}" -ne 0 ]]; then
+    log_err "4P4D KV transfer log extraction failed (${stats_rc}) for ${arm_id}"
+    return "${stats_rc}"
   fi
 }
 

@@ -4,9 +4,10 @@
  *
  * Usage (after `pnpm build`):
  *   pnpm media:readme --dry-run [--json]
- *   pnpm media:readme --only hero-dual-theme-city --theme both
- *   pnpm media:readme [--stills-only] [--anim-only] [--mp4] [--theme both|porcelain|basalt]
- *                     [--only <id[,id...]>] [--port 4179] [--out-dir docs/assets] [--base-url <url>]
+ *   pnpm media:readme --preset hero --only hero-dual-theme-city --theme both
+ *   pnpm media:readme [--preset legacy|readme|hero] [--stills-only] [--anim-only] [--mp4]
+ *                     [--theme both|porcelain|basalt] [--only <id[,id...]>] [--port 4179]
+ *                     [--out-dir docs/assets] [--base-url <url>]
  *
  * Set `FFMPEG_BIN` when a full FFmpeg build with `libwebp` + `libwebp_anim` encoders is installed
  * outside default `PATH`.

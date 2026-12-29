@@ -126,7 +126,7 @@ def _send_single_streaming_request(
     itl_ms: List[float] = []
     chunks = 0
     prompt_tokens = 0
-    completion_tokens = 0
+    usage_completion_tokens: Optional[int] = None
     sample_text_parts: List[str] = []
     error_msg: Optional[str] = None
     saw_done = False
@@ -156,8 +156,10 @@ def _send_single_streaming_request(
                     break
                 usage = obj.get("usage")
                 if isinstance(usage, dict):
-                    prompt_tokens = int(usage.get("prompt_tokens") or prompt_tokens)
-                    completion_tokens = int(usage.get("completion_tokens") or completion_tokens)
+                    if usage.get("prompt_tokens") is not None:
+                        prompt_tokens = int(usage["prompt_tokens"])
+                    if usage.get("completion_tokens") is not None:
+                        usage_completion_tokens = int(usage["completion_tokens"])
                 choices = obj.get("choices") or []
                 if choices:
                     c0 = choices[0]
@@ -180,9 +182,11 @@ def _send_single_streaming_request(
         error_msg = str(exc)
 
     t_end = time.perf_counter()
-    effective_out = completion_tokens if completion_tokens > 0 else chunks
+    effective_out = usage_completion_tokens if usage_completion_tokens is not None else chunks
     if error_msg is None and not saw_done:
         error_msg = "SSE stream ended without [DONE] sentinel"
+    if error_msg is None and (chunks <= 0 or first_token_ts is None):
+        error_msg = "SSE stream completed without any observed token content chunks"
     if error_msg is None and effective_out < max_tokens:
         error_msg = f"Truncated completion: received {effective_out} tokens, expected >= {max_tokens}"
 
@@ -196,7 +200,7 @@ def _send_single_streaming_request(
 
     return {
         "req_id": req_id,
-        "ok": error_msg is None and saw_done and effective_out >= max_tokens,
+        "ok": error_msg is None and saw_done and chunks > 0 and first_token_ts is not None and effective_out >= max_tokens,
         "error": error_msg,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": effective_out,
@@ -320,9 +324,11 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
     fia_op_ratio_pct = 0.0
     total_device_us = 0.0
 
+    op_stat_row_count = 0
     for op_csv in op_stats_files:
         with op_csv.open("r", encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
+                op_stat_row_count += 1
                 op_type = (row.get("OP Type") or row.get("Op Type") or "").strip()
                 dur = float(row.get("Total Time(us)") or 0.0)
                 cnt = int(float(row.get("Count") or 0))
@@ -337,10 +343,12 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
                     fia_op_total_us += dur
                     fia_op_ratio_pct = max(fia_op_ratio_pct, ratio)
 
+    kernel_row_count = 0
     big_slice_kernels: List[Dict[str, Any]] = []
     for k_csv in kernel_files:
         with k_csv.open("r", encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
+                kernel_row_count += 1
                 name = (row.get("Name") or "").strip()
                 if "aclnnContiguous_Slice" in name or name == "aclnnContiguous_SliceAiCore_Slice":
                     dur = float(row.get("Duration(us)") or 0.0)
@@ -370,6 +378,8 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
         "profiler_dir": str(prof_dir),
         "op_statistic_files": [p.relative_to(prof_dir).as_posix() for p in op_stats_files],
         "kernel_details_files": [p.relative_to(prof_dir).as_posix() for p in kernel_files],
+        "op_statistic_row_count": op_stat_row_count,
+        "kernel_details_row_count": kernel_row_count,
         "total_device_time_us": round(total_device_us, 3),
         "slice_op_count": slice_op_count,
         "slice_op_total_us": round(slice_op_total_us, 3),
@@ -385,8 +395,12 @@ def parse_slice_profiler_dir(prof_dir: Path) -> Dict[str, Any]:
     }
 
 
-def parse_pd_transfer_logs(d_text: str, p_text: str) -> Dict[str, Any]:
-    """Extract MooncakeConnectorV1 and MooncakeLayerwiseConnector KV transfer timings (ms)."""
+def parse_pd_transfer_logs(
+    d_text: str,
+    p_text: str,
+    expected_connector: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Extract MooncakeConnectorV1 or MooncakeLayerwiseConnector KV transfer timings (ms)."""
     combined = d_text + "\n" + p_text
     v1_matches = [
         float(m)
@@ -396,13 +410,38 @@ def parse_pd_transfer_logs(d_text: str, p_text: str) -> Dict[str, Any]:
         float(m)
         for m in re.findall(r"Layer\d+ KV cache transfer task .* took ([0-9.]+) ms", combined)
     ]
-    all_ms = v1_matches if v1_matches else lw_matches
-    connector_kind = "v1" if v1_matches else ("layerwise" if lw_matches else "none")
+    if expected_connector == "MooncakeConnectorV1":
+        all_ms = v1_matches
+        connector_kind = "v1" if v1_matches else "none"
+        transfer_unit: Optional[str] = "per_request_ms"
+    elif expected_connector == "MooncakeLayerwiseConnector":
+        all_ms = lw_matches
+        connector_kind = "layerwise" if lw_matches else "none"
+        transfer_unit = "per_layer_task_ms"
+    elif v1_matches and not lw_matches:
+        all_ms = v1_matches
+        connector_kind = "v1"
+        transfer_unit = "per_request_ms"
+    elif lw_matches and not v1_matches:
+        all_ms = lw_matches
+        connector_kind = "layerwise"
+        transfer_unit = "per_layer_task_ms"
+    elif v1_matches and lw_matches:
+        all_ms = []
+        connector_kind = "ambiguous_mixed"
+        transfer_unit = None
+    else:
+        all_ms = []
+        connector_kind = "none"
+        transfer_unit = None
+
     fallback_warnings = len(re.findall(r"Dest buffer device_id", combined))
     p_running_samples = [int(x) for x in re.findall(r"Running:\s*(\d+)\s*reqs", p_text)]
 
     return {
+        "expected_connector": expected_connector,
         "connector_log_kind": connector_kind,
+        "transfer_unit": transfer_unit,
         "transfer_samples": len(all_ms),
         "transfer_median_ms": round(statistics.median(all_ms), 3) if all_ms else None,
         "transfer_mean_ms": round(statistics.mean(all_ms), 3) if all_ms else None,
@@ -439,15 +478,16 @@ def cmd_profile_server(args: argparse.Namespace) -> int:
     finally:
         _http_post_empty(f"{base_url}/stop_profile", timeout_s=args.timeout)
 
-    # Poll until profiler export flushes both op_statistic.csv and kernel_details.csv.
+    # Poll until profiler export flushes complete, non-empty op_statistic.csv & kernel_details.csv data rows.
     deadline = time.monotonic() + max(float(args.flush_wait_s), 15.0)
     time.sleep(min(float(args.flush_wait_s), 1.0))
+    summary = parse_slice_profiler_dir(args.prof_dir)
     while time.monotonic() < deadline:
-        if list(args.prof_dir.rglob("op_statistic.csv")) and list(args.prof_dir.rglob("kernel_details.csv")):
+        if summary["op_statistic_row_count"] > 0 and summary["kernel_details_row_count"] > 0:
             break
         time.sleep(0.5)
+        summary = parse_slice_profiler_dir(args.prof_dir)
 
-    summary = parse_slice_profiler_dir(args.prof_dir)
     summary["mode_label"] = args.mode_label
     summary["captured_request"] = rec
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -457,6 +497,8 @@ def cmd_profile_server(args: argparse.Namespace) -> int:
         bool(rec.get("ok"))
         and len(summary["op_statistic_files"]) > 0
         and len(summary["kernel_details_files"]) > 0
+        and int(summary["op_statistic_row_count"]) > 0
+        and int(summary["kernel_details_row_count"]) > 0
         and int(summary["fia_op_count"]) > 0
     )
     return 0 if has_artifacts else 1
@@ -465,10 +507,10 @@ def cmd_profile_server(args: argparse.Namespace) -> int:
 def cmd_parse_pd_logs(args: argparse.Namespace) -> int:
     d_text = args.d_log.read_text(encoding="utf-8", errors="replace") if args.d_log.is_file() else ""
     p_text = args.p_log.read_text(encoding="utf-8", errors="replace") if args.p_log.is_file() else ""
-    summary = parse_pd_transfer_logs(d_text, p_text)
+    summary = parse_pd_transfer_logs(d_text, p_text, expected_connector=args.connector)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return 0
+    return 0 if int(summary["transfer_samples"]) > 0 else 1
 
 
 def cmd_parse_slice_csv(args: argparse.Namespace) -> int:
@@ -630,6 +672,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pd = sub.add_parser("parse-pd-logs")
     p_pd.add_argument("--d-log", type=Path, required=True)
     p_pd.add_argument("--p-log", type=Path, required=True)
+    p_pd.add_argument("--connector", default=None)
     p_pd.add_argument("--output", type=Path, required=True)
     p_pd.set_defaults(func=cmd_parse_pd_logs)
 

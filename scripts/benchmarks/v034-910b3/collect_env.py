@@ -44,7 +44,8 @@ NON_SECRET_TOKEN_ENV_RE = re.compile(
     r"^(?:TOKENIZERS_PARALLELISM|.*_(?:MAX|MIN|NUM|PROMPT|OUTPUT|BATCHED)_TOKENS)$",
     re.IGNORECASE,
 )
-BEARER_VALUE_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s\"']+")
+BEARER_VALUE_RE = re.compile(r"(?i)\b(Bearer\s+)(?!<REDACTED>(?:$|[\s\"',;]))(?![\s\"'])[^\s\"']+")
+URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@\"']*:)(?!<REDACTED>@)([^@\s/\"']+)(@)")
 
 
 def is_sensitive_env_name(name: str) -> bool:
@@ -54,8 +55,14 @@ def is_sensitive_env_name(name: str) -> bool:
     return bool(SENSITIVE_ENV_NAME_RE.search(clean))
 
 
+def _redact_inline_credentials(value: str) -> Tuple[str, int]:
+    cleaned, n1 = BEARER_VALUE_RE.subn(r"\1<REDACTED>", value)
+    cleaned, n2 = URL_USERINFO_RE.subn(r"\1<REDACTED>\3", cleaned)
+    return cleaned, (n1 + n2)
+
+
 def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
-    """Redact sensitive KEY=VALUE lines and Bearer tokens from captured env dumps."""
+    """Redact sensitive KEY=VALUE lines, URL userinfo passwords, and Bearer tokens idempotently."""
     redacted_vars: List[str] = []
     out_lines: List[str] = []
     had_trailing_nl = text.endswith("\n")
@@ -68,14 +75,14 @@ def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
                     redacted_vars.append(var_name)
                 out_lines.append(f"{prefix}{var_name}=<REDACTED>")
                 continue
-            cleaned_val, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_val)
+            cleaned_val, n_sub = _redact_inline_credentials(raw_val)
             if n_sub > 0:
                 redacted_vars.append(var_name)
             out_lines.append(f"{prefix}{var_name}={cleaned_val}")
         else:
-            cleaned_line, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_line)
+            cleaned_line, n_sub = _redact_inline_credentials(raw_line)
             if n_sub > 0:
-                redacted_vars.append("BEARER_TOKEN")
+                redacted_vars.append("INLINE_CREDENTIAL")
             out_lines.append(cleaned_line)
     joined = "\n".join(out_lines)
     if had_trailing_nl and joined:
@@ -138,6 +145,15 @@ def parse_cann_version(
         header_file = re.sub(r"^(?:ACTIVE_TOOLKIT|DISCOVERED):\s*", "", label).strip()
         parsed = _parse_single_cann_block(body, header_path=header_file or None)
         if not parsed.get("version"):
+            continue
+        is_recognizable_cann = bool(
+            is_active_tag
+            or re.search(r"ascend|cann|toolkit", (parsed.get("package_name") or ""), re.IGNORECASE)
+            or re.search(r"ascend|cann|toolkit", (parsed.get("path") or ""), re.IGNORECASE)
+            or re.search(r"ascend|cann|toolkit", header_file, re.IGNORECASE)
+            or re.search(r"runtime_running_version|compiler_running_version|ascend_toolkit", body, re.IGNORECASE)
+        )
+        if not is_recognizable_cann:
             continue
         cand_path = (parsed.get("path") or "").rstrip("/")
         matches_home = False
@@ -334,9 +350,10 @@ def inspect_python_package(pkg_names: List[str], explicit_repo: Optional[Path] =
 
     repo_sha = get_git_sha(explicit_repo)
     dist_sha = direct_commit or get_git_sha(pkg_dir)
-    sha = repo_sha or dist_sha
+    provenance_conflict = False
     provenance_warning: Optional[str] = None
     if explicit_repo is not None and repo_sha and dist_sha and repo_sha.lower() != dist_sha.lower():
+        provenance_conflict = True
         provenance_warning = (
             f"Explicit repo {explicit_repo} HEAD ({repo_sha[:8]}) contradicts installed package "
             f"{matched_name or pkg_names[0]} commit ({dist_sha[:8]})."
@@ -347,6 +364,7 @@ def inspect_python_package(pkg_names: List[str], explicit_repo: Optional[Path] =
             pkg_resolved = pkg_dir.resolve()
             if exp_resolved != pkg_resolved and exp_resolved not in pkg_resolved.parents:
                 if version and re.match(r"^0\.(?:30|31|32|33)\b", version):
+                    provenance_conflict = True
                     provenance_warning = (
                         f"Explicit repo {explicit_repo} ({repo_sha[:8]}) differs from installed "
                         f"{matched_name or pkg_names[0]} version {version} at {pkg_dir}."
@@ -354,6 +372,8 @@ def inspect_python_package(pkg_names: List[str], explicit_repo: Optional[Path] =
         except OSError:
             pass
 
+    # Prefer verified installed-package commit when it disagrees with an unrelated --*-repo path.
+    sha = dist_sha if (provenance_conflict and dist_sha) else (repo_sha or dist_sha)
     result: Dict[str, Any] = {
         "package": matched_name or pkg_names[0],
         "version": version,
@@ -363,6 +383,9 @@ def inspect_python_package(pkg_names: List[str], explicit_repo: Optional[Path] =
     }
     if dist_sha and repo_sha and dist_sha.lower() != repo_sha.lower():
         result["installed_git_sha"] = dist_sha
+        result["explicit_repo_git_sha"] = repo_sha
+    if provenance_conflict:
+        result["provenance_conflict"] = True
     if provenance_warning:
         result["provenance_warning"] = provenance_warning
     return result

@@ -92,37 +92,48 @@ def _make_bench(
     c1_tpot: float,
     c16_tok_s: float,
     unique_prefix: bool = False,
+    include_c32: bool = False,
 ) -> dict:
+    concs = {
+        "c=1": {
+            "concurrency": 1,
+            "completed": 5,
+            "failed": 0,
+            "mean_ttft_ms": c1_ttft,
+            "mean_tpot_ms": c1_tpot,
+            "output_tok_per_s": round(1000.0 / c1_tpot, 2),
+        },
+        "c=4": {
+            "concurrency": 4,
+            "completed": 5,
+            "failed": 0,
+            "mean_ttft_ms": round(c1_ttft * 1.35, 2),
+            "mean_tpot_ms": round(c1_tpot * 1.02, 2),
+            "output_tok_per_s": round(c16_tok_s * 0.42, 2),
+        },
+        "c=16": {
+            "concurrency": 16,
+            "completed": 16,
+            "failed": 0,
+            "mean_ttft_ms": round(c1_ttft * 2.1, 2),
+            "mean_tpot_ms": round(c1_tpot * 1.04, 2),
+            "output_tok_per_s": c16_tok_s,
+        },
+    }
+    if include_c32:
+        concs["c=32"] = {
+            "concurrency": 32,
+            "completed": 32,
+            "failed": 0,
+            "mean_ttft_ms": round(c1_ttft * 3.0, 2),
+            "mean_tpot_ms": round(c1_tpot * 1.15, 2),
+            "output_tok_per_s": round(c16_tok_s * 1.35, 2),
+        }
     return {
         "schema": "infra-lab.ascend-910b3.serve-bench.v1",
         "case_id": case_id,
         "unique_prefix": unique_prefix,
-        "concurrencies": {
-            "c=1": {
-                "concurrency": 1,
-                "completed": 5,
-                "failed": 0,
-                "mean_ttft_ms": c1_ttft,
-                "mean_tpot_ms": c1_tpot,
-                "output_tok_per_s": round(1000.0 / c1_tpot, 2),
-            },
-            "c=4": {
-                "concurrency": 4,
-                "completed": 5,
-                "failed": 0,
-                "mean_ttft_ms": round(c1_ttft * 1.35, 2),
-                "mean_tpot_ms": round(c1_tpot * 1.02, 2),
-                "output_tok_per_s": round(c16_tok_s * 0.42, 2),
-            },
-            "c=16": {
-                "concurrency": 16,
-                "completed": 16,
-                "failed": 0,
-                "mean_ttft_ms": round(c1_ttft * 2.1, 2),
-                "mean_tpot_ms": round(c1_tpot * 1.04, 2),
-                "output_tok_per_s": c16_tok_s,
-            },
-        },
+        "concurrencies": concs,
     }
 
 
@@ -132,6 +143,8 @@ def _make_kv_slice_summary(mode_label: str, slice_count: int, slice_us: float, s
         "mode_label": mode_label,
         "op_statistic_files": ["worker0_ascend_pt/ASCEND_PROFILER_OUTPUT/op_statistic.csv"],
         "kernel_details_files": ["worker0_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"],
+        "op_statistic_row_count": 12,
+        "kernel_details_row_count": 260,
         "aclnn_contiguous_slice_kernel_count": slice_count,
         "aclnn_contiguous_slice_total_us": slice_us,
         "aclnn_contiguous_slice_ratio_pct": slice_pct,
@@ -199,7 +212,10 @@ def build_synthetic_bundle(root: Path, vllm_sha: str | None = None, ascend_sha: 
     ):
         _write_json(r8 / "02_qwen3_8b_tp_scaling" / tp / "summary.json", _make_bench(tp, 120.0, tpot, tps))
     for topo, tpot, tps in (("tp4_ep4_u088", 74.0, 192.0), ("dp2_tp4_ep8_u088", 88.0, 210.0)):
-        _write_json(r8 / "03_qwen3_30b_colocated" / topo / "summary.json", _make_bench(topo, 310.0, tpot, tpot * 2.5))
+        _write_json(
+            r8 / "03_qwen3_30b_colocated" / topo / "summary.json",
+            _make_bench(topo, 310.0, tpot, tps, include_c32=(topo == "dp2_tp4_ep8_u088")),
+        )
     for arm, ttft, tpot, tps in (
         ("arm_a_colocated_graph", 320.0, 76.0, 185.0),
         ("arm_b_colocated_eager", 410.0, 245.0, 58.0),
@@ -210,7 +226,17 @@ def build_synthetic_bundle(root: Path, vllm_sha: str | None = None, ascend_sha: 
         arm_dir = r8 / "04_pd_4p4d_controlled_ab" / arm
         _write_json(arm_dir / "summary.json", _make_bench(arm, ttft, tpot, tps, unique_prefix=True))
         if "4p4d" in arm:
-            _write_json(arm_dir / "pd_transfer_stats.json", {"transfer_samples": 20, "transfer_median_ms": 14.2, "dest_buffer_fallback_warnings": 0})
+            is_lw = "layerwise" in arm
+            _write_json(
+                arm_dir / "pd_transfer_stats.json",
+                {
+                    "connector_log_kind": "layerwise" if is_lw else "v1",
+                    "transfer_unit": "per_layer_task_ms" if is_lw else "per_request_ms",
+                    "transfer_samples": 960 if is_lw else 20,
+                    "transfer_median_ms": 0.48 if is_lw else 14.2,
+                    "dest_buffer_fallback_warnings": 0,
+                },
+            )
 
 
 class TestBenchKit(unittest.TestCase):
@@ -412,17 +438,40 @@ class TestBenchKit(unittest.TestCase):
             self.assertFalse(rep["passed"])
             self.assertFalse(rep["confounders"]["pd_4p4d_graph_vs_eager_resolved"])
 
-        # P1-03 Arm E MooncakeLayerwiseConnector log parser.
+        # P1-03 Arm E MooncakeLayerwiseConnector log parser & connector mismatch rejection.
         lw_stats = bc.parse_pd_transfer_logs(
             "",
             "DEBUG 12-29 12:00:01 [mooncake_layerwise_connector.py:570] "
             "Layer0 KV cache transfer task 128KB to remote_session_id [127.0.0.1:30100] took 0.420 ms.\n"
             "DEBUG 12-29 12:00:01 [mooncake_layerwise_connector.py:570] "
             "Layer47 KV cache transfer task 128KB to remote_session_id [127.0.0.1:30100] took 0.580 ms.\n",
+            expected_connector="MooncakeLayerwiseConnector",
         )
         self.assertEqual(lw_stats["connector_log_kind"], "layerwise")
+        self.assertEqual(lw_stats["transfer_unit"], "per_layer_task_ms")
         self.assertEqual(lw_stats["transfer_samples"], 2)
         self.assertAlmostEqual(lw_stats["transfer_median_ms"], 0.5, places=3)
+
+        # V1 logs fed to expected MooncakeLayerwiseConnector must yield 0 samples.
+        wrong_conn = bc.parse_pd_transfer_logs(
+            "KV cache transfer for request cmpl-1 took 14.2 ms\n",
+            "",
+            expected_connector="MooncakeLayerwiseConnector",
+        )
+        self.assertEqual(wrong_conn["transfer_samples"], 0)
+        self.assertEqual(wrong_conn["connector_log_kind"], "none")
+
+        # Arm E with connector_log_kind='v1' must be rejected during archival.
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "c2_wrong_kind"
+            build_synthetic_bundle(bundle)
+            _write_json(
+                bundle / "8card" / "04_pd_4p4d_controlled_ab" / "arm_e_4p4d_graph_layerwise" / "pd_transfer_stats.json",
+                {"connector_log_kind": "v1", "transfer_samples": 10, "transfer_median_ms": 15.0},
+            )
+            rep_wk = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertFalse(rep_wk["passed"])
+            self.assertFalse(rep_wk["confounders"]["pd_4p4d_graph_vs_eager_resolved"])
 
     def test_stale_summary_c4_failure_tp8_debug_unique_prefix_and_secret_redaction(self) -> None:
         # P2-06: startup_ok=false rejects stale summary.json; intermediate c=4 failure rejects bundle.
@@ -470,6 +519,8 @@ class TestBenchKit(unittest.TestCase):
                 "ASCEND_RT_VISIBLE_DEVICES=0\n"
                 "VLLM_API_KEY=sk-live-top-secret-12345\n"
                 "RAY_REDIS_PASSWORD=super-secret-redis-pw\n"
+                "RAY_ADDRESS=redis://:embedded-url-pass@10.0.0.1:6379\n"
+                "VLLM_HEADERS=Authorization: Bearer sk-bearer-tok-999\n"
                 "VLLM_MAX_TOKENS=4096\n"
                 "TOKENIZERS_PARALLELISM=false\n",
                 encoding="utf-8",
@@ -481,15 +532,22 @@ class TestBenchKit(unittest.TestCase):
             tar_out = Path(tmp) / "clean.tar.gz"
             rc = ae.main([str(bundle), "--suite", "both", "--tarball", str(tar_out)])
             self.assertEqual(rc, 0)
+            # Re-running validate_bundle on already-redacted Bearer & URL userinfo must pass idempotently!
+            second_rep = ae.validate_bundle(bundle, suite_mode="both")
+            self.assertTrue(second_rep["passed"], second_rep["errors"])
             scrubbed = env_file.read_text(encoding="utf-8")
             self.assertIn("VLLM_API_KEY=<REDACTED>", scrubbed)
             self.assertIn("RAY_REDIS_PASSWORD=<REDACTED>", scrubbed)
+            self.assertIn("RAY_ADDRESS=redis://:<REDACTED>@10.0.0.1:6379", scrubbed)
+            self.assertIn("Bearer <REDACTED>", scrubbed)
             self.assertIn("VLLM_MAX_TOKENS=4096", scrubbed)
             self.assertIn("TOKENIZERS_PARALLELISM=false", scrubbed)
             with gzip.open(tar_out, "rb") as gz, tarfile.open(fileobj=io.BytesIO(gz.read()), mode="r:") as tf:
                 archived_env = tf.extractfile("1card/00_env/raw_env/env_vars.txt").read().decode("utf-8")  # type: ignore[union-attr]
             self.assertNotIn("sk-live-top-secret-12345", archived_env)
             self.assertNotIn("super-secret-redis-pw", archived_env)
+            self.assertNotIn("embedded-url-pass", archived_env)
+            self.assertNotIn("sk-bearer-tok-999", archived_env)
 
     def test_bench_client_sse_error_truncation_done_and_proxy_bypass(self) -> None:
         class _MockSseHandler(http.server.BaseHTTPRequestHandler):
@@ -519,6 +577,9 @@ class TestBenchKit(unittest.TestCase):
                     self.wfile.write(b'data: {"choices":[{"text":"A"}]}\n\n')
                     self.wfile.write(b'data: {"choices":[{"text":"B"}],"usage":{"prompt_tokens":12,"completion_tokens":2}}\n\n')
                     self.wfile.write(b"data: [DONE]\n\n")
+                elif self.mode == "usage_only_no_content":
+                    self.wfile.write(b'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4}}\n\n')
+                    self.wfile.write(b"data: [DONE]\n\n")
 
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockSseHandler)
         port = srv.server_address[1]
@@ -546,6 +607,11 @@ class TestBenchKit(unittest.TestCase):
             r_trunc = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 4, "completions", 5.0)
             self.assertFalse(r_trunc["ok"])
             self.assertIn("Truncated completion", r_trunc["error"] or "")
+
+            _MockSseHandler.mode = "usage_only_no_content"
+            r_nocontent = bc._send_single_streaming_request(url, "Qwen3-8B", "hi", 4, 5, "completions", 5.0)
+            self.assertFalse(r_nocontent["ok"])
+            self.assertIn("without any observed token content", r_nocontent["error"] or "")
         finally:
             if old_http_proxy is None:
                 os.environ.pop("HTTP_PROXY", None)

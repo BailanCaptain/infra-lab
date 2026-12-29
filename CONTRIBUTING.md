@@ -22,7 +22,7 @@ pnpm dev
 
 ### 1. 修改或新增知识库页面（`wiki/concepts/*.md` / `wiki/params/*.md` / `wiki/sources/*.md`）
 - **外部贡献者 5 分钟快速通道**：首次提 PR 请先读 **[docs/CONTRIBUTE-WIKI.md](docs/CONTRIBUTE-WIKI.md)**——只需标准 Markdown + 至少 1 条一手来源 + `pnpm wiki:build && pnpm lab check`，无需维护双版本切片 YAML 或 Drop 回执。
-- 完整写作与视觉规范见 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md) 与 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)；全站活跃双版本窗口、例外基线与退市版本统一登记于 `wiki/versions.json`，升级上游源码 pin 可运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha <old> --to-sha <new> --report`。
+- 完整写作与视觉规范见 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md) 与 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)；全站活跃双版本窗口、例外基线与退市版本统一登记于 `wiki/versions.json`，升级上游源码 pin 可运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha 4fdaeb39 --to-sha d9945916 --report`。
 - **版本基线与事实保真**：
   - 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线）采用双版本窗口。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。请分别注明各版本的默认值和模型算例的适用条件。
   - 引用 RFork、GLM-5.3-Flash 或 910B3 实测时，遵循写作标准中的例外 A、B、C，保留原始来源与核验范围。

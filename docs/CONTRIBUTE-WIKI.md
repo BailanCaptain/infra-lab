@@ -81,6 +81,6 @@ sources:
   - "vllm@65ada0c4:vllm/renderers/online_derenderer.py#L125-L175"
 ```
 
-2. **AST 符号锚定源码 pin 变基**：升级基线 commit 时运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha <old> --to-sha <new> --report` 预演分类（`unchanged | moved-unique | changed-body | ambiguous | deleted`），确认后配合 `--exclude <manifest.json>` 受保护文件清单执行 `--apply`，仅自动重写无争议位移，保留 `changed-body` / `ambiguous` / `deleted` 供人工复核。
+2. **AST 符号锚定源码 pin 变基**：升级基线 commit 时运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha 4fdaeb39 --to-sha d9945916 --report` 预演分类（`unchanged | moved-unique | changed-body | ambiguous | deleted`），确认后配合 `--exclude <manifest.json>` 受保护文件清单执行 `--apply`，仅自动重写无争议位移，保留 `changed-body` / `ambiguous` / `deleted` 供人工复核。
 3. **原生矢量图门禁**：新增 `wiki/diagrams/<id>.{svg,yaml}`（`mode: "native-svg"`）须使用全站暖纸矿物色板（见 [DESIGN.md](DESIGN.md)）、字号 `>= 12px`，并通过 `pnpm wiki:diagrams --check` 与 `pnpm wiki:svg-geometry` 无越界、零碰撞几何检查。
 4. **完整写作与交互标准**：查阅 [wiki-writing-standard.md](wiki-writing-standard.md)。

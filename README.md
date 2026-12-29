@@ -111,7 +111,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 ### 04 · 模型结构目录、3D 模型内部舞台与 5 级物理硬件透视
 
 - **独立模型结构目录（[`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)）与 3D 计算舞台（[`/#/model`](https://bailancaptain.github.io/infra-lab/#/model)）**：基于统一层图呈现 18 款精选模型（10 款教学与标定标尺 + 8 款 2026 Q4 开源旗舰 HF 真实快照）的真实层号、二维架构图、张量 3D 视图与 Rank 物理归属；独立 3D 逐层计算舞台支持 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `GLM-5.3-Flash` 连续前向播放。
-- **昇腾 5 级物理硬件钻取透视（[`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware)）**：基于 Draco 压缩（`-91%` 体积）程序化三维模型，从 **机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe vs UB/Vector）** 五级钻取，涵盖 Atlas 800T A2、Atlas 800I A3、Atlas 800 (300I Duo)、昇腾 950DT / 950PR 及 NVIDIA DGX H100/B200/GB200 对照。
+- **昇腾 5 级物理硬件钻取透视（[`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware)）**：基于 Draco 压缩（`-91%` 体积）程序化三维模型，从 **机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe vs UB/Vector）** 五级钻取，涵盖 Atlas 800T A2、Atlas 800I A3、Atlas 800 (300I Duo)、昇腾 950DT（含 950PR 工作台部署分析映射）及 NVIDIA DGX H100/B200/GB200 对照。
 
 <p align="center">
   <img src="docs/assets/preview-model.webp" alt="模型结构目录：Qwen3-30B-A3B 三维等轴结构与 MoE 128 专家物理放置" width="100%" />
@@ -291,7 +291,7 @@ pnpm wiki:gaps --check      # 扫描概念引用缺口
 pnpm build                  # 生产构建（输出至 dist/）
 pnpm wiki:svg-geometry      # Chromium 真实渲染矢量图几何校验（需先安装 Chromium 与中文字体）
 pnpm test:e2e:preview tests/preview-smoke.spec.ts  # 跨平台基于 dist/ 预览服务的快速端到端冒烟验收
-pnpm media:readme --dry-run                        # 预览 2x Retina 双主题（Porcelain / Basalt）展示媒体录制计划
+pnpm media:readme --dry-run                        # 预览 2x Retina README 展示媒体录制计划（加 --preset hero 预览双主题套图）
 ```
 
 <details>

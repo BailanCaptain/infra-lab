@@ -17,7 +17,7 @@
 
 ### 1.2 必须攻克的两项 `v0.30.0` `[I]` 混杂项
 
-1. **混杂项 #1（1-Card `04_full_graph_kv_slice`）**：`v0.30.0` 仅采集了 `EAGER` 下的 `aclnnContiguous_SliceAiCore_Slice` 整池 KV 复制耗时（占设备算子时间 `62.220%`），线上 `FULL` 图下是否仍触发整池复制属于条件外推 `[I]`。`run_1card_suite.sh` 通过 `--profiler-config '{"profiler":"torch","torch_profiler_dir":"...","torch_profiler_with_stack":false}'`（替代 `v0.34.0` 已移除的 `VLLM_TORCH_PROFILER_DIR`）+ `/start_profile` → Decode → `/stop_profile` 在同 `u=0.75` 与 `u=0.85` 下直接采集 `EAGER` vs `FULL` / `FULL_AND_PIECEWISE` 设备时间线，自动输出 `kv_slice_summary.json` 并校验 `op_statistic.csv` / `kernel_details.csv` 非空与 `fia_op_count > 0`。
+1. **混杂项 #1（1-Card `04_full_graph_kv_slice`）**：`v0.30.0` 仅采集了 `EAGER` 下的 `aclnnContiguous_SliceAiCore_Slice` 整池 KV 复制耗时（占设备算子时间 `62.220%`），线上 `FULL` 图下是否仍触发整池复制属于条件外推 `[I]`。`run_1card_suite.sh` 通过 `--profiler-config '{"profiler":"torch","torch_profiler_dir":"...","torch_profiler_with_stack":false}'`（替代 `v0.34.0` 已移除的 `VLLM_TORCH_PROFILER_DIR`）+ `/start_profile` → Decode → `/stop_profile` 在同 `u=0.75` 下直接采集 `EAGER` vs `FULL` 对照（并附加采集线上 `u=0.85` `FULL_AND_PIECEWISE` 设备时间线），自动输出 `kv_slice_summary.json` 并校验 `op_statistic.csv` / `kernel_details.csv` 非空数据行与 `fia_op_count > 0`。
 2. **混杂项 #2（8-Card `04_pd_4p4d_controlled_ab`）**：`v0.30.0` 的 `4P4D` 同时改变了 PD 拆池、`--enforce-eager`、`max_model_len=16384`、`--no-enable-prefix-caching` 与 `u=0.88→0.85`，导致无法拆分纯 Eager 与纯 PD 各自份额 `[I]`。`run_8card_suite.sh` 固定全部控制变量（`u=0.85`、`max_model_len=16384`、`--no-enable-prefix-caching`、统一 `262→128` tok），串联 5 组严格单变量对照：
    - **Arm A**：4 卡混部 `TP4+EP4` + `FULL_DECODE_ONLY`（Graph 基线）
    - **Arm B**：4 卡混部 `TP4+EP4` + `--enforce-eager`（隔离**纯 Eager 惩罚**）

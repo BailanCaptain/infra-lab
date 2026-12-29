@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,5 +214,53 @@ describe("v0.34.0 Ascend 910B3 bench-kit", () => {
     expect(commonSh).toContain("unset ASCEND_VISIBLE_DEVICES");
     expect(runbook).toContain("--profiler-config");
     expect(runbook).not.toMatch(/通过\s+`VLLM_TORCH_PROFILER_DIR`/);
+
+    // Live Bash execution test for wait_for_npu_hbm_release (stubbed npu-smi) & NO_PROXY=* safe splitting
+    const gitBashCandidates = ["C:\\Program Files\\Git\\bin\\bash.exe", "/bin/bash", "/usr/bin/bash"];
+    const bashBin = gitBashCandidates.find((p) => existsSync(p));
+    if (bashBin) {
+      const stubDir = mkdtempSync(join(tmpdir(), "v034-npusmi-stub-"));
+      tempDirs.push(stubDir);
+      const stubScript = join(stubDir, "npu-smi");
+      writeFileSync(
+        stubScript,
+        `${[
+          "#!/usr/bin/env bash",
+          "cat <<'EOF'",
+          "+------------------------------------------------------------------------------------------------+",
+          "| npu-smi 25.5.0                   Version: 25.5.0                                               |",
+          "+---------------------------+---------------+----------------------------------------------------+",
+          "| 0     910B3               | OK            | 88.0        33                0    / 0             |",
+          "| 0                         | 0000:00:00.0  | 0           0    / 0          3427 / 65536         |",
+          "+===========================+===============+====================================================+",
+          "EOF",
+        ].join("\n")}\n`,
+        "utf8",
+      );
+      chmodSync(stubScript, 0o755);
+
+      const py = resolvePythonBin();
+      const bashSuiteDir = SUITE_DIR.replace(/\\/g, "/").replace(
+        /^([A-Za-z]):/,
+        (_, d: string) => `/${d.toLowerCase()}`,
+      );
+      const bashStubDir = stubDir
+        .replace(/\\/g, "/")
+        .replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`);
+      const bashOut = execFileSync(
+        bashBin,
+        [
+          "-c",
+          `export PATH="${bashStubDir}:$PATH"; export PYTHON_BIN=${JSON.stringify(py)}; ` +
+            `source "${bashSuiteDir}/common.sh"; ` +
+            `NO_PROXY='*' no_proxy='' configure_loopback_no_proxy '10.0.0.8'; ` +
+            `printf 'NO_PROXY=%s\\n' "$NO_PROXY"; ` +
+            `wait_for_npu_hbm_release 0 8192 2 && echo HBM_IDLE_OK`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(bashOut).toContain("NO_PROXY=127.0.0.1,localhost,::1,10.0.0.8,*");
+      expect(bashOut).toContain("HBM_IDLE_OK");
+    }
   });
 });

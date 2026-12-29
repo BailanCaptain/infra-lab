@@ -22,6 +22,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import re
 import sys
 import tarfile
@@ -36,7 +37,8 @@ NON_SECRET_TOKEN_ENV_RE = re.compile(
     r"^(?:TOKENIZERS_PARALLELISM|.*_(?:MAX|MIN|NUM|PROMPT|OUTPUT|BATCHED)_TOKENS)$",
     re.IGNORECASE,
 )
-BEARER_VALUE_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s\"']+")
+BEARER_VALUE_RE = re.compile(r"(?i)\b(Bearer\s+)(?!<REDACTED>(?:$|[\s\"',;]))(?![\s\"'])[^\s\"']+")
+URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@\"']*:)(?!<REDACTED>@)([^@\s/\"']+)(@)")
 
 
 def _is_sensitive_env_name(name: str) -> bool:
@@ -46,8 +48,14 @@ def _is_sensitive_env_name(name: str) -> bool:
     return bool(SENSITIVE_ENV_NAME_RE.search(clean))
 
 
+def _redact_inline_credentials(value: str) -> Tuple[str, int]:
+    cleaned, n1 = BEARER_VALUE_RE.subn(r"\1<REDACTED>", value)
+    cleaned, n2 = URL_USERINFO_RE.subn(r"\1<REDACTED>\3", cleaned)
+    return cleaned, (n1 + n2)
+
+
 def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
-    """Redact sensitive KEY=VALUE lines and Bearer tokens from captured env dumps."""
+    """Redact sensitive KEY=VALUE lines, URL userinfo passwords, and Bearer tokens idempotently."""
     redacted_vars: List[str] = []
     out_lines: List[str] = []
     had_trailing_nl = text.endswith("\n")
@@ -60,14 +68,14 @@ def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
                     redacted_vars.append(var_name)
                 out_lines.append(f"{prefix}{var_name}=<REDACTED>")
                 continue
-            cleaned_val, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_val)
+            cleaned_val, n_sub = _redact_inline_credentials(raw_val)
             if n_sub > 0:
                 redacted_vars.append(var_name)
             out_lines.append(f"{prefix}{var_name}={cleaned_val}")
         else:
-            cleaned_line, n_sub = BEARER_VALUE_RE.subn(r"\1<REDACTED>", raw_line)
+            cleaned_line, n_sub = _redact_inline_credentials(raw_line)
             if n_sub > 0:
-                redacted_vars.append("BEARER_TOKEN")
+                redacted_vars.append("INLINE_CREDENTIAL")
             out_lines.append(cleaned_line)
     joined = "\n".join(out_lines)
     if had_trailing_nl and joined:
@@ -75,13 +83,23 @@ def redact_env_vars_text(text: str) -> Tuple[str, List[str]]:
     return joined, redacted_vars
 
 
+def _find_symlinks(bundle_dir: Path) -> List[str]:
+    if not bundle_dir.exists():
+        return []
+    bad: List[str] = []
+    for path in sorted(bundle_dir.rglob("*")):
+        if path.is_symlink():
+            bad.append(path.relative_to(bundle_dir).as_posix())
+    return bad
+
+
 def sanitize_bundle_env_files(bundle_dir: Path) -> List[str]:
-    """Redact any unredacted credentials in env_vars*.txt inside bundle_dir before hashing/archiving."""
+    """Redact any unredacted credentials in regular env_vars*.txt files inside bundle_dir."""
     if not bundle_dir.exists():
         return []
     hits: List[str] = []
     for path in sorted(bundle_dir.rglob("*")):
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             continue
         if not (path.name.startswith("env_vars") and path.name.endswith(".txt")):
             continue
@@ -155,7 +173,7 @@ def build_manifest(
     """Scan all raw files under bundle_dir and build deterministic manifest.sha256.json."""
     entries: List[Dict[str, Any]] = []
     for path in sorted(bundle_dir.rglob("*")):
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             continue
         rel = path.relative_to(bundle_dir).as_posix()
         if rel in GENERATED_OUTPUT_FILES or rel.endswith(".tar.gz"):
@@ -197,7 +215,7 @@ def verify_manifest(bundle_dir: Path, manifest_path: Optional[Path] = None) -> T
 
     for rel, entry in sorted(expected_map.items()):
         target = bundle_dir / Path(rel)
-        if not target.is_file():
+        if target.is_symlink() or not target.is_file():
             missing.append(rel)
             continue
         actual_sha = sha256_file(target)
@@ -297,7 +315,9 @@ def _validate_env_fingerprint(
         pkg_obj = pkgs.get(req_pkg) or {}
         if not pkg_obj.get("version"):
             errors.append(f"{label}: env_fingerprint missing packages.{req_pkg}.version")
-        if pkg_obj.get("provenance_warning"):
+        if pkg_obj.get("provenance_conflict"):
+            errors.append(f"{label}: {req_pkg} provenance_conflict ({pkg_obj.get('provenance_warning')})")
+        elif pkg_obj.get("provenance_warning"):
             warnings.append(f"{label}: {pkg_obj['provenance_warning']}")
 
     if expected_ref not in EXPECTED_REFS:
@@ -340,7 +360,7 @@ def _validate_env_fingerprint(
 
 
 def _validate_bench_summary(
-    path: Path, label: str, required_cs: Tuple[str, ...] = ("c=1", "c=16")
+    path: Path, label: str, required_cs: Tuple[str, ...] = ("c=1", "c=4", "c=16")
 ) -> Tuple[List[str], Optional[Dict[str, Any]]]:
     errs: List[str] = []
     status_path = path.parent / "startup_status.json"
@@ -369,13 +389,22 @@ def _validate_bench_summary(
         if not isinstance(entry, dict):
             errs.append(f"{label}: invalid concurrency entry {c_key}")
             continue
-        if int(entry.get("failed") or 0) > 0:
-            errs.append(f"{label} {c_key}: has {entry['failed']} failed requests")
-        if int(entry.get("completed") or 0) <= 0:
-            errs.append(f"{label} {c_key}: completed must be > 0")
+        failed_val = entry.get("failed")
+        if isinstance(failed_val, bool) or not isinstance(failed_val, int):
+            errs.append(f"{label} {c_key}: missing or non-integer failed={failed_val}")
+        elif failed_val != 0:
+            errs.append(f"{label} {c_key}: has {failed_val} failed requests")
+        completed_val = entry.get("completed")
+        if isinstance(completed_val, bool) or not isinstance(completed_val, int) or completed_val <= 0:
+            errs.append(f"{label} {c_key}: completed must be a positive integer (got {completed_val})")
         for metric in ("mean_ttft_ms", "mean_tpot_ms", "output_tok_per_s"):
             val = entry.get(metric)
-            if isinstance(val, bool) or not isinstance(val, (int, float)) or val <= 0:
+            if (
+                isinstance(val, bool)
+                or not isinstance(val, (int, float))
+                or not math.isfinite(float(val))
+                or val <= 0
+            ):
                 errs.append(f"{label} {c_key}: invalid {metric}={val}")
     return errs, data
 
@@ -398,6 +427,9 @@ def _validate_kv_slice_summary(
         errs.append(f"1card: missing 04_full_graph_kv_slice/{mode_name}/kv_slice_summary.json")
         return errs, None
 
+    if item.get("mode_label") != mode_name:
+        errs.append(f"{label}: mode_label={item.get('mode_label')} does not match {mode_name}")
+
     captured = item.get("captured_request")
     if not isinstance(captured, dict) or captured.get("ok") is not True:
         errs.append(f"{label}: captured_request.ok must be True")
@@ -409,6 +441,18 @@ def _validate_kv_slice_summary(
     kernel_files = item.get("kernel_details_files")
     if not isinstance(kernel_files, list) or len(kernel_files) == 0:
         errs.append(f"{label}: kernel_details_files must be non-empty")
+
+    for row_key in ("op_statistic_row_count", "kernel_details_row_count"):
+        row_cnt = item.get(row_key)
+        if isinstance(row_cnt, bool) or not isinstance(row_cnt, int) or row_cnt <= 0:
+            errs.append(f"{label}: {row_key} must be a positive integer (got {row_cnt})")
+
+    prof_dir = case_dir / "torch_profiler"
+    if prof_dir.exists() and isinstance(op_files, list) and isinstance(kernel_files, list):
+        for rel_csv in [*op_files, *kernel_files]:
+            csv_path = prof_dir / Path(str(rel_csv))
+            if not csv_path.is_file() or csv_path.stat().st_size == 0:
+                errs.append(f"{label}: referenced profiler CSV missing or empty ({rel_csv})")
 
     fia_cnt = item.get("fia_op_count")
     if isinstance(fia_cnt, bool) or not isinstance(fia_cnt, (int, float)) or fia_cnt <= 0:
@@ -454,8 +498,11 @@ def validate_bundle(
         )
 
     if bundle_dir.exists():
+        symlinks = _find_symlinks(bundle_dir)
+        if symlinks:
+            errors.append(f"security: symlinked files are forbidden inside evidence bundle: {symlinks}")
         for env_file in sorted(bundle_dir.rglob("*")):
-            if not env_file.is_file():
+            if env_file.is_symlink() or not env_file.is_file():
                 continue
             if env_file.name.startswith("env_vars") and env_file.name.endswith(".txt"):
                 _, unredacted = redact_env_vars_text(env_file.read_text(encoding="utf-8", errors="replace"))
@@ -497,6 +544,12 @@ def validate_bundle(
                 if st is None:
                     errors.append(f"1card: missing 02_mem_oom_cliff/{probe}/startup_status.json")
                 else:
+                    if not isinstance(st.get("startup_ok"), bool):
+                        errors.append(f"1card/02_mem_oom_cliff/{probe}: missing boolean startup_ok")
+                    elif st.get("startup_ok") is False and st.get("oom_detected") is not True:
+                        errors.append(
+                            f"1card/02_mem_oom_cliff/{probe}: startup failed without oom_detected=true (non-OOM failure)"
+                        )
                     cliff_results[probe] = st
             extracted["1card"]["oom_cliff"] = cliff_results
 
@@ -521,9 +574,18 @@ def validate_bundle(
             )
             errors.extend(e_eager_s)
             errors.extend(e_full_s)
+            u085_dir = root_1c / "04_full_graph_kv_slice" / "full_and_piecewise_u085"
+            e_u085_s: List[str] = []
+            u085_slice: Optional[Dict[str, Any]] = None
+            if u085_dir.exists():
+                e_u085_s, u085_slice = _validate_kv_slice_summary(u085_dir, "full_and_piecewise_u085")
+                errors.extend(e_u085_s)
             if eager_slice is not None and full_slice is not None:
-                extracted["1card"]["kv_slice_ab"] = {"eager_u075": eager_slice, "full_u075": full_slice}
-                if not e_eager_s and not e_full_s:
+                kv_ab_map: Dict[str, Any] = {"eager_u075": eager_slice, "full_u075": full_slice}
+                if u085_slice is not None:
+                    kv_ab_map["full_and_piecewise_u085"] = u085_slice
+                extracted["1card"]["kv_slice_ab"] = kv_ab_map
+                if not e_eager_s and not e_full_s and not e_u085_s:
                     extracted["confounders"]["full_graph_kv_slice_resolved"] = True
 
     # --- 8-Card validation ---
@@ -558,10 +620,14 @@ def validate_bundle(
 
             # 03 Qwen3-30B-A3B colocated
             moe_coloc: Dict[str, Any] = {}
-            for topo in ("tp4_ep4_u088", "dp2_tp4_ep8_u088"):
+            for topo, req_cs in (
+                ("tp4_ep4_u088", ("c=1", "c=4", "c=16")),
+                ("dp2_tp4_ep8_u088", ("c=1", "c=4", "c=16", "c=32")),
+            ):
                 errs, data = _validate_bench_summary(
                     root_8c / "03_qwen3_30b_colocated" / topo / "summary.json",
                     f"8card/03_qwen3_30b_colocated/{topo}",
+                    required_cs=req_cs,
                 )
                 errors.extend(errs)
                 if data:
@@ -571,7 +637,6 @@ def validate_bundle(
             # 04 Confounder #2: Controlled 4P4D Graph vs Eager A/B + Mooncake V1/Layerwise
             pd_arms: Dict[str, Any] = {}
             arms_ok = True
-            unique_prefix_flags: Dict[str, bool] = {}
             for arm in REQUIRED_4P4D_ARMS:
                 arm_dir = root_8c / "04_pd_4p4d_controlled_ab" / arm
                 errs, data = _validate_bench_summary(arm_dir / "summary.json", f"8card/04_pd_4p4d_controlled_ab/{arm}")
@@ -579,14 +644,11 @@ def validate_bundle(
                 if errs or data is None:
                     arms_ok = False
                     continue
-                if "unique_prefix" in data:
-                    up_val = bool(data["unique_prefix"])
-                    unique_prefix_flags[arm] = up_val
-                    if not up_val:
-                        errors.append(
-                            f"8card/04_pd_4p4d_controlled_ab/{arm}: unique_prefix must be True across all 5 controlled arms"
-                        )
-                        arms_ok = False
+                if data.get("unique_prefix") is not True:
+                    errors.append(
+                        f"8card/04_pd_4p4d_controlled_ab/{arm}: unique_prefix must be boolean True across all 5 controlled arms"
+                    )
+                    arms_ok = False
                 arm_entry: Dict[str, Any] = {"concurrencies": data["concurrencies"]}
                 if "4p4d" in arm:
                     tstats = _load_json_if_exists(arm_dir / "pd_transfer_stats.json")
@@ -597,12 +659,20 @@ def validate_bundle(
                         arm_entry["pd_transfer_stats"] = tstats
                         t_samples = tstats.get("transfer_samples")
                         t_median = tstats.get("transfer_median_ms")
+                        expected_kind = "layerwise" if "layerwise" in arm else "v1"
+                        actual_kind = tstats.get("connector_log_kind")
+                        if actual_kind != expected_kind:
+                            errors.append(
+                                f"8card/04_pd_4p4d_controlled_ab/{arm}: expected connector_log_kind='{expected_kind}', got '{actual_kind}'"
+                            )
+                            arms_ok = False
                         if (
                             isinstance(t_samples, bool)
                             or not isinstance(t_samples, int)
                             or t_samples <= 0
                             or isinstance(t_median, bool)
                             or not isinstance(t_median, (int, float))
+                            or not math.isfinite(float(t_median))
                             or t_median <= 0
                         ):
                             errors.append(
@@ -611,11 +681,6 @@ def validate_bundle(
                             )
                             arms_ok = False
                 pd_arms[arm] = arm_entry
-            if len(set(unique_prefix_flags.values())) > 1:
-                errors.append(
-                    f"8card/04_pd_4p4d_controlled_ab: inconsistent unique_prefix settings across arms: {unique_prefix_flags}"
-                )
-                arms_ok = False
             extracted["8card"]["pd_4p4d_ab"] = pd_arms
             if arms_ok and len(pd_arms) == len(REQUIRED_4P4D_ARMS):
                 extracted["confounders"]["pd_4p4d_graph_vs_eager_resolved"] = True
@@ -705,7 +770,7 @@ def render_evidence_summary_md(manifest: Dict[str, Any], report: Dict[str, Any])
                 "",
                 "## 4. Confounder #2 Resolution: Controlled `4P4D` Graph vs Eager & Mooncake Connector A/B",
                 "",
-                "| Arm | `c=1` TTFT / TPOT (ms) | `c=16` TTFT / TPOT (ms) | `c=16` Output (tok/s) | KV Transfer Median (ms) | Fallback Warnings |",
+                "| Arm | `c=1` TTFT / TPOT (ms) | `c=16` TTFT / TPOT (ms) | `c=16` Output (tok/s) | KV Transfer Median & Granularity | Fallback Warnings |",
                 "|---|---:|---:|---:|---:|---:|",
             ]
         )
@@ -713,10 +778,17 @@ def render_evidence_summary_md(manifest: Dict[str, Any], report: Dict[str, Any])
             c1 = (item.get("concurrencies") or {}).get("c=1") or {}
             c16 = (item.get("concurrencies") or {}).get("c=16") or {}
             ts = item.get("pd_transfer_stats") or {}
+            t_med = ts.get("transfer_median_ms")
+            t_unit = ts.get("transfer_unit") or ("per_layer_task_ms" if "layerwise" in arm else "per_request_ms")
+            t_disp = (
+                f"{t_med} ms ({'layer-task' if t_unit == 'per_layer_task_ms' else 'req'})"
+                if t_med is not None
+                else "—"
+            )
             lines.append(
                 f"| `{arm}` | {c1.get('mean_ttft_ms', '—')} / {c1.get('mean_tpot_ms', '—')} | "
                 f"{c16.get('mean_ttft_ms', '—')} / {c16.get('mean_tpot_ms', '—')} | "
-                f"{c16.get('output_tok_per_s', '—')} | {ts.get('transfer_median_ms', '—')} | "
+                f"{c16.get('output_tok_per_s', '—')} | {t_disp} | "
                 f"{ts.get('dest_buffer_fallback_warnings', '—')} |"
             )
 
@@ -731,7 +803,7 @@ def write_deterministic_tarball(bundle_dir: Path, tarball_path: Path) -> str:
     with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w") as tar:
             for path in sorted(bundle_dir.rglob("*")):
-                if not path.is_file():
+                if path.is_symlink() or not path.is_file():
                     continue
                 rel = path.relative_to(bundle_dir).as_posix()
                 if rel.endswith(".tar.gz"):
