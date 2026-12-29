@@ -940,7 +940,9 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     );
     expect(focusedSourceHtml).toContain('data-reference-nodes-visible="true"');
     expect(focusedSourceHtml).toContain('data-testid="constellation-node-ascend-910b3-measured-baseline"');
-    expect(focusedSourceHtml).toContain("提供 Qwen3-8B 单卡至八卡 TP 扩展与 HCCS AllReduce 微基准实测数据");
+    expect(focusedSourceHtml).toContain(
+      "提供同机 Qwen3-8B 单卡至八卡 TP=1..8 负扩展与 TP=4 HCCL AllReduce 微基准实测数据",
+    );
   });
 
   it("#32-3: 星图拖拽期间滚轮缩放与窗口尺寸变化使用实时 cameraStateRef 并重置拖拽原点，绝不回跳", () => {

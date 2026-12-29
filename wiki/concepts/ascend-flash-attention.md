@@ -14,6 +14,7 @@ legacyAnchors:
   昇腾注意力算子族与-v0300-选路fia--pa--早期拆算子与-fa3-各管哪一段: 昇腾注意力算子族与-v0340-选路fia--pa--早期拆算子与-fa3-各管哪一段
   关键耦合红线为什么开启-fa3-必须配-piecewise-图模式: 关键耦合边界为什么开启-fa3-必须配-piecewise-图模式
   四数两分块手算对账1-2--4-1-怎样在半途修正标尺: 四数两分块手算1-2--4-1-怎样在半途修正标尺
+  实测劣化剖析页交错-kv-布局为何在-fia-内部触发整池连续化: 真机剖析页交错-kv-视图与-cann-930-图模式零连续化闭环
 summary: >-
   从 Qwen3-8B 32K 注意力中间矩阵开销出发，拆解片上分块（Tiling）与在线 Softmax 动态重标定怎样做到零近似且免把 N×N 分数表写回设备显存，再厘清 v0.34.0 昇腾算子族（FIA、PA、早期 PFA/IFA 与训推一致 FA3）的选路条件、PIECEWISE 图模式边界与页交错 KV 拷贝开销。
 aliases:
@@ -63,9 +64,9 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L738-L770'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366'
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L983-L1162
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L751
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L495-L981
 verified: [releases/v0.34.0]
 evidence: C
 relations:
@@ -175,27 +176,26 @@ file: ascend-fa-fig-piecewise-vs-fullgraph
 
 `AscendFABackend` 声明支持批不变性。混合批拆开执行时，预填充始终用因果掩码。解码段只在 `num_decode_tokens > num_decodes` 时启用掩码，避免同一请求的前一个词看到后面的候选词。
 
-## 实测劣化剖析：页交错 KV 布局为何在 FIA 内部触发整池连续化？
+## 真机剖析：页交错 KV 视图与 CANN 9.3.0 图模式零连续化闭环
 
-传入了 `block_table`，`FIA` 就只会搬运当前请求实际命中的那几个物理块吗？在 `Ascend 910B3`（历史环境 `CANN 9.1.0`，详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）的普通 GQA **Eager Decode** 真机采集里，答案恰恰相反——**页交错非连续 KV 视图与 `FIA` 内部前置连续化相撞，触发了按整卡总块数线性膨胀的整池拷贝开销**：
+普通 GQA 层的 K 与 V 在物理显存里按页交错排布，跨页并不连续——那 `FIA` 会不会为了拼出连续内存而把整张 KV 池复制一遍？早期 `CANN 9.1.0` 历史快照在 Eager Decode 下确实观测到过每步 `46.16 ms`（占设备算子时间 `62.22%`）的整池 `aclnnContiguous_SliceAiCore_Slice` 复制；而在现役 **`releases/v0.34.0`（`CANN 9.3.0`）** 的 `Ascend 910B3` 真机三档设备时间线实测（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）中，这一历史混杂项已获彻底闭环：
 
 ```wiki-diagram
 file: afa-fig-kv-interleaved-contiguous-tax
 ```
 
-1. **分配端页交错步长 `(H, 2H)` 令 `K / V` 视图跨页非连续**：实测中的普通 GQA 层分配单块共享显存，再用 `torch.as_strided` 将 `[2, num_blocks, block_size, kv_heads, head_dim]` 前两维步长设为 `(H, 2H)`（$H = \text{block\_size} \times \text{kv\_heads} \times \text{head\_dim}$），物理上每页 $K$ 紧挨同页 $V$。单独切出 `kv_cache[0]` 或 `kv_cache[1]` 时跨页不连续（线上 `Qwen3-8B` DEBUG 日志：`shape=(2, 2064, 128, 8, 128)`、`stride=(131072, 262144, 1024, 128, 1)`、`k/v_contiguous=False`）。MRV2 的组合缓存仍可形成这种视图。第二个步长取每个内核块的实际字节跨度除以元素字节数，只有紧密排列时才等于 `2H`。
-2. **执行端 `FIA` 内部触发 `2×` 整池大 `Slice`**：虽然 Python 层仅在 `block_table is None` 时显式调 `.contiguous()`，但两份 Eager Profiler 轨迹证实有块表的 Decode 在 `aclnnInnerFusedInferAttentionScore` 内部调用了 `aclnnContiguous_SliceAiCore_Slice`（`ScatterPaKvCache → 大 Slice → 大 Slice → FIA`，`aiv_mte2_ratio 0.985~0.993`、`aiv_vec_ratio = 0`），无视实际命中块数把整池复制一遍（无块表首步 Prefill 未触发）：
+1. **分配端页交错步长 `(H, 2H)` 令 `K / V` 视图跨页非连续**：在 Model Runner V2 中，未强制独立分页连续布局的普通 GQA 层仍分配单块共享物理缓存，经 `_reshape_combined_attention_kv_cache` 用 `torch.as_strided` 将 `[2, num_blocks, block_size, kv_heads, head_dim]` 前两维步长设为 `(H, kernel_stride)`（紧密排列时即 `(H, 2H)`，$H = \text{block\_size} \times \text{kv\_heads} \times \text{head\_dim}$），物理上每页 $K$ 紧挨同页 $V$，单独取出 `k_cache` 或 `v_cache` 时跨页非连续（`k_contiguous=False`）。
+2. **`CANN 9.3.0` 已消除整池 KV `Slice`，且 `FULL` / `FULL_AND_PIECEWISE` 图下 `aclnnContiguous_Slice = 0`（`0.0%`）**：对单卡 `Qwen3-8B` 直接采集 `eager_u075`、`full_u075` 与 `full_and_piecewise_u085` 三档 MindStudio PyTorch Profiler 时间线（`04_full_graph_kv_slice`），实测对账如下：
 
-| 910B3 Eager 实测对照（1 步 Prefill + 2 步 Decode） | `Qwen3-8B`（36 层，`u=0.75`，`1,678` 块） | 2 层裁剪 MoE（`u=0.60`，dummy 权重，`66,139` 块） |
-| --- | --- | --- |
-| 整池大 `Slice` 触发次数与单次耗时 | `144 / 144` 次（每 Decode 步 `72` 次），`593.60 ~ 691.48 µs` | `8 / 8` 次（每 Decode 步 `4` 次），**`13.45 ~ 13.67 ms`** |
-| 每 Decode 步大 `Slice` 合计耗时与最低读写量 | **`46.16 ms / 步`**，最低读写 **`58.992 GiB`**（`1.372 TB/s`） | **`54.23 / 54.28 ms / 步`**，最低读写 **`64.589 GiB`**（`1.278 TB/s`） |
-| `FIA` 真实计算核（3 步合计） vs 大 `Slice` | `108` 次 `FIA` 核仅 **`2.356 ms`**（占父算子 `2.5%`）；大 `Slice` 占 `97.5%` | `6` 次 `FIA` 核仅 **`0.145 ms`**（父算子 `108.648 ms` 中大 `Slice` 占 `108.503 ms`） |
-| 整池大 `Slice` 占 `op_statistic` 全部设备算子时间 | **`62.220%`**（全部 `290` 次 `Slice` 占 `62.463%`） | **`95.990%`**（总共 `18` 次 `Slice`，单视图 `8.074 GiB` 为 `8B` 的 `19.71×`，在其余维度不变时，整池视图大小随块数线性增加） |
+| 910B3 `CANN 9.3.0` 三档设备剖析（`Qwen3-8B`） | `eager_u075`（`--enforce-eager`） | `full_u075`（`FULL`） | `full_and_piecewise_u085` |
+| --- | --- | --- | --- |
+| 整池 KV `Slice` 检出（`whole_pool_kv_slice_detected`） | **`false`（`0` 次）** | **`false`（`0` 次）** | **`false`（`0` 次）** |
+| `aclnnContiguous_SliceAiCore_Slice` 次数 / 耗时 / 占比 | **`72` 次 / `190.68 µs` / `0.304%`**（仅 `24×48×128` QKV 小切分） | **`0` 次 / `0.0 µs` / `0.0%`** | **`0` 次 / `0.0 µs` / `0.0%`** |
+| 全部 `Slice` 算子次数 / 耗时 / 占比 | `110` 次 / `272.08 µs` / `0.434%` | `2` 次 / `5.22 µs` / `0.012%` | `2` 次 / `5.36 µs` / `0.011%` |
+| `FIA` 真实计算核次数 / 耗时 / 占比 | `144` 次 / `4,355.72 µs` / `6.954%`（总设备时 `62.64 ms`） | `108` 次 / `2,444.90 µs` / `5.436%`（总设备时 `44.98 ms`） | `144` 次 / `3,703.38 µs` / `7.945%`（总设备时 `46.61 ms`） |
+| 探针请求 TTFT / TPOT（`ms`） | `320.58 / 94.33` | **`108.37 / 25.04`** | **`153.58 / 24.04`** |
 
-右列约 `96%` 来自两层裁剪模型和占位权重，不能直接外推到完整 `48` 层模型。线上池名义容量为 `264,192` 格，即使活跃位置很少，若拷贝整池，仍按池大小付费。
-
-严格区分**已实测事实**与**待线上设备时间线验证的条件假设**：线上 `Qwen3-8B` `TP=1`（`u=0.85`、`2,064` 块 `36.28 GiB`）实测运行在 `FULL` 整图下，`c=1 → c=16` 时 `TPOT` 仅从 `78.54` 微增至 `80.77 ms`（增加 `2.23 ms`，即 `+2.84%`）、吞吐升 `15.3×` 至 `195.28 tok/s`。**若** `FULL` 整图重放同等整池连续化（按 `1.372 TB/s` 条件外推 `2,064` 块约 `56.77 ms/步`，相当于 `78.54 ms` 的 `72.3%`，且 `TP=1→8` 权重省出显存回填 KV 池至 `49.27 GiB` 时条件外推升至 `77.09 ms`，与 [TP 负扩展剖析](tensor-parallel.md#ascend-910b3-实测qwen3-8b-从-tp1-扩到-tp8-为何出现负扩展)趋势吻合），因当前缺少同配置 `FULL` 回放的设备 kernel 时间线，线上 `FULL` 图内是否实际重放整池拷贝仍属**待验证条件假设**，不可当作既成定论。
+同机五档服务态压测（`Qwen3-8B`、`u=0.85`、`408 → 128` tok、`c=16`）进一步印证：三档时间线均未再检出整池 KV 复制后，输出吞吐从 `Eager` 的 **`118.49 tok/s`**（`TPOT = 132.46 ms`）经分段图 `PIECEWISE` **`313.10 tok/s`**（`2.64×`）跃升至整图 `FULL` **`570.32 tok/s`**（`TPOT = 26.36 ms`，**`4.81×`**；`FULL_AND_PIECEWISE + npugraph_ex` 为 `565.07 tok/s`）。这 `4.81×` 提速主要指向 `ACLGraph` 整图重放压减了 `2.4 GHz` 禁睿频 ARM 主机的逐算子下发空隙，同时也排除了 [TP=1→8 负扩展](tensor-parallel.md#ascend-910b3-实测qwen3-8b-从-tp1-扩到-tp8-为何出现负扩展)中的整池 `Slice` 混杂候选。
 
 ## 算子路由配置与启动报错核对
 
@@ -236,4 +236,4 @@ vllm serve Qwen/Qwen3-8B \
 - **算法原论文与官方特性指南**：FlashAttention 片上分块与 Online Softmax 复杂度推导见 Dao 等原论文[S1]；Hopper GPU 上的 FlashAttention-3 设计对照见 Shah 等论文[S2]；昇腾 `FA3` 训推一致定位、`PIECEWISE` 启动示例、不支持滑窗 / ALiBi / Softcapping / `FP8` 与 Host 侧 tiling 限制见 `flash_attention.md`[S3]；`ACLGraph`、`FULL_DECODE_ONLY` 与 `PIECEWISE` 编译运行差异见 `graph_mode.md`[S4]。单层 `Qwen3-8B` 在 $N=32768$ 下 `64 GiB` 分数表与四数两分块重标定数值由张量形状及 Softmax 定义直接算出[D]。
 - **平台后端选择与 `FA3` 校验门禁（`v0.34.0`）**：`NPUPlatform.get_attn_backend_cls` 对 `FA3`、标准后端、`310P` 与 `PCP` 表的路由、重置手工 `att_config.backend = None`、`PIECEWISE` `splitting_ops` 及 `_validate_fa3_backend` 双开关校验均位于 `platform.py`[C5]。
 - **`FIA`、`PA`、`FA3` 与兼容硬件实现（`v0.34.0`）**：`full_graph_fia` / `_v2` / `full_graph_pa` 全图捕获、`_get_fia_params`、`forward_paged_attention`、`forward_impl` 分流、C8 静态量化与 `get_kv_cache_shape` 位于 `attention_v1.py`[C6]；`using_paged_attention`、`requires_contiguous_pa_kv_cache` 与 `merge_prefill_chunks` 调用 `npu_attention_update` 见 `attention/utils.py`[C7]；`AscendFABackend` 与 `AscendFAImpl`（块长 `128`、拒滑窗与 `FULL_DECODE_ONLY`、混合批拆两段）见 `fa3_v1.py`[C8]；`310P` 兼容栈见 `_310p/attention/attention_v1.py`[C9]，`head_size == 512` 回退 `npu_fusion_attention` 见 `device/utils.py`[C10]，多模态视觉残留 `npu_prompt_flash_attention` 见 `rel_pos_attention.py`[C11]。
-- **910B3 非连续页交错 KV 实测与源码锚点**：线上 `shape=(2, 2064, 128, 8, 128)` / `k/v_contiguous=False`、Eager 三步轨迹中 `Qwen3-8B`（`46.16 ms/步`，2 步 `144` 次占 3 步总算子 `62.220%`；3 步 `108` 次 `FIA 2.356 ms`）与 2 层裁剪 MoE（单次 `13.67 ms`，占 `95.990%`）实测归档见 `sources` 第 14 项[M14]；`Qwen3-8B` `TP=1` `c=1→c=16` 线上 `TPOT` 与吞吐实测见第 15 项[M15]；MRV2 的 `_reshape_combined_attention_kv_cache` 和 `torch.as_strided` 见 `worker/v2/attn_utils.py`[C12]，仅 `block_table is None` 显式 `.contiguous()` 位于 `device_op.py`[C13]。线上 `FULL` 图是否重放整池复制、批内整池拷贝摊销、按 Eager 速率外推的 `56.77 ms` 以及 `FA3` 与 `PA` 相对 `FIA` 的端到端性能落差目前均暂无本站 `Ascend 910B3` 真机实测，属待核边界[I]。
+- **910B3 页交错 KV 视图与 `CANN 9.3.0` 图模式零连续化实测**：`04_full_graph_kv_slice` 三档设备时间线（`eager_u075` 仅 `72` 次小激活 `aclnnContiguous_Slice` `190.68 µs` / `0.304%`，`full_u075` 与 `full_and_piecewise_u085` 均精确 `0` 次 / `0.0%`，三档 `whole_pool_kv_slice_detected = false`）见 `sources` 第 14 项[M14]；单卡 `Qwen3-8B` 五档 ACLGraph 吞吐矩阵（`Eager` `118.49` → `PIECEWISE` `313.10` → `FULL` `570.32 tok/s`）见第 15 项[M15]；MRV2 的 `_reshape_combined_attention_kv_cache` 和 `torch.as_strided` 见 `worker/v2/attn_utils.py`[C12]，仅 `block_table is None` 显式 `.contiguous()` 位于 `device_op.py`[C13]。`FA3` 与独立 `PA` 相对 `FIA` 的端到端性能落差目前暂无本站 `Ascend 910B3` 真机实测，属待核边界[I]。

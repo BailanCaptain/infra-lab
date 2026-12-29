@@ -63,7 +63,7 @@ sources:
   - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L82-L536'
   - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L88-L296'
   - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L31-L174'
-  - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390'
+  - 'raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1610-L2156'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1788-L2130'
   - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L3449-L3471'
   - 'vllm@62d4bc3c:examples/disaggregated/disaggregated_serving/disagg_proxy_multiturn.py#L166-L183'
@@ -238,24 +238,26 @@ D 接收完毕后停止心跳，P 收齐完成通知后释放源块。若 D 失�
 
 ## 真机实测：Ascend 910B3 上短输入 PD 首词放大与 Eager 组合劣化
 
-以下是[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)的历史记录，本次未用 v0.34.0 复测。单机八卡使用 `CANN 9.1.0`、`MooncakeConnectorV1` + **ADXL**［Ascend Direct Transfer Library 的 `AscendDirectTransport` 直连传输后端］，先以 `Qwen3-0.6B` `1P1D` 跑通闭环，再用统一压测脚本（均匀 `262`-token 输入 / `128`-token 输出）实测了稠密 `Qwen3-8B`（`2P+2D`）与稀疏 MoE `Qwen3-30B-A3B`（`4P+4D`），并与同机混部基线对照：
+在单机八卡 `Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`、`mooncake-transfer-engine-npu 0.3.14.post1`，详见[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，我们对 48 层稀疏 MoE `Qwen3-30B-A3B` 锁死全部控制变量（`u=0.85`、`max_model_len=16384`、`--no-enable-prefix-caching`、`--unique-prefix` 均值 `~414` 输入 / `128` 输出 token），跑通五臂单变量受控实验，并与同机八卡 `DP2+TP4+EP8` 混部基线对照：
 
 ```wiki-diagram
 file: pd-fig-910b3-short-prompt-and-eager-trap
 ```
 
-| 配置（`Ascend 910B3`，均匀 `262`-tok 输入 / `128`-tok 输出） | `c=1` TTFT / TPOT（`ms`） | `c=16` TTFT / TPOT（`ms`） | `c=16` 总吞吐（`tok/s`） | 关键对照变化 |
-| --- | ---: | ---: | ---: | --- |
-| `Qwen3-8B` · `TP=2` 混部 Graph（`u=0.85`） | `125.84` / `87.12` | `467.10` / `89.94` | `171.13` | 混部基线（4 卡 `TP=4` 为 `167.30 tok/s`） |
-| `Qwen3-8B` · `2P+2D`（双端 `--enforce-eager`） | **`763.42`** / **`150.59`** | `2,343.86` / `160.15` | `88.53` | `c=1` 较 `TP=2` TTFT **`6.07×`**、TPOT **`1.729×`**；吞吐较 4 卡 `TP=4` 降 `47.08%`（较 `TP=2` 降 `48.27%`） |
-| `Qwen3-30B-A3B` · `TP=4+EP=4` 混部 Graph（`u=0.88`） | `331.10` / `77.90` | `591.19` / `84.40` | `179.70` | 四卡基线（8 卡 `DP2+TP4+EP8` 为 `149.45 tok/s`） |
-| `Qwen3-30B-A3B` · `4P+4D`（双端 `--enforce-eager`） | **`728.07`** / **`307.83`** | `3,064.87` / `325.09` | `45.59` | `c=1` 较 `TP4+EP4` TTFT **`2.20×`**、TPOT **`3.952×`**；吞吐较 8 卡 `EP8` 降 `69.50%` |
+| 实验臂（`Ascend 910B3` `v0.34.0`，`Qwen3-30B-A3B`） | 卡数与图模式 | 连接器与代理方向 | `c=1` TTFT / TPOT（`ms`） | `c=16` TTFT / TPOT（`ms`） | `c=16` 总吞吐（`tok/s`） | KV 跨池传输实测（`0` 回退告警） |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| **Arm A**：四卡混部 Graph | `4` 卡 `FULL_DECODE_ONLY` | 单实例混部 | `358.62` / `36.13` | `880.07` / `37.23` | **`359.82`** | 无跨池传输 |
+| **Arm B**：四卡混部 Eager | `4` 卡 `--enforce-eager` | 单实例混部 | `328.98` / **`295.48`** | `1,266.55` / `317.07` | **`48.59`** | 纯 Eager 使吞吐暴跌 **`-86.5%`** |
+| **Arm C**：`4P4D` Graph V1 | `8` 卡 `FULL_DECODE_ONLY` | `MooncakeConnectorV1`（P-first） | `431.27` / **`35.96`** | `1,166.54` / **`36.77`** | **`330.34`** | `100` 条逐 rank 记录中位数 **`11.44 ms`** |
+| **Arm D**：`4P4D` Eager V1 | `8` 卡 `--enforce-eager` | `MooncakeConnectorV1`（P-first） | **`756.85`** / **`313.51`** | `3,216.81` / **`446.52`** | `33.68` | `100` 条逐 rank 记录中位数 `11.49 ms` |
+| **Arm E**：`4P4D` Layerwise | `8` 卡 `FULL_DECODE_ONLY` | `MooncakeLayerwiseConnector`（D-first） | `500.00` / `36.83` | `1,550.50` / **`34.59`** | **`306.24`** | `2,496` 条逐层任务中位数 **`0.412 ms`** |
+| **参考**：八卡 `DP2` 混部（`u=0.88`） | `8` 卡 `FULL_DECODE_ONLY` | `DP2+TP4+EP8`（开前缀缓存，`408` tok） | `540.28` / `41.70` | `569.42` / `39.79` | `358.08`（**`c=32`：`528.81`**） | 整机混部产能参考（非同参数对照） |
 
-这组真机对照给出三条工程判据：
+这组五臂受控实验闭环了早期多参数混杂问题，给出三条工程判据：
 
-1. **短输入无长短混部尖刺时，P 池空转与两跳开销反成瓶颈**：运行期采样中 P 池全部处于 `Running: 0`（8B `8/8`、30B `7/7`），半数 NPU 无法分担漫长解码；`30B c=1` 最慢 rank 传输仅 `16.64 ms`（`8B` 为 `216` 段 / `27 MiB/rank`、`207.49 / 346.74 ms`），却伴随两跳代理与大量 `Dest buffer device_id >= endpoint count ... falling back` 回退日志（8B `4,991` 行、30B `19,941` 行），令 TTFT 净增 `+396.97 ms`。
-2. **持续 127 步劣化落在 D 端无图执行链**：`30B c=1` 后 127 步累计多出 **`29.20 s`**（单次 KV 移交无法解释持续 127 步），48 层 MoE 每层细粒度算子链失去 `ACLGraph`（昇腾静态计算图回放）后在 `2.4 GHz` ARM Host 暴露更多发射与同步开销。
-3. **诚实归因边界（非单变量 A/B）**：`2P2D` / `4P4D` 同时改变了拆池拓扑、`--enforce-eager`、关闭前缀缓存与 `max_model_len=16,384`（30B `u: 0.88→0.85`），纯 PD 与纯 Eager 各自占比仍待补齐同拓扑单变量实验拆分。
+1. **同拓扑关闭图模式造成 `89.8%` 吞吐损失（`9.81×` 倍差）**：仅在四卡混部内关掉静态图（Arm A → Arm B），`c=1` `TPOT` 就从 `36.13 ms` 暴涨至 `295.48 ms`（`8.18×`），`c=16` 吞吐从 `359.82` 跌至 `48.59 tok/s`（`-86.5%`）；一旦在 `4P4D` 双端开启 `FULL_DECODE_ONLY`（Arm D → Arm C），`4P4D` 吞吐立刻从 `33.68` 跃升 **`9.81×`** 至 **`330.34 tok/s`**，D 端 `TPOT`（`36.77 ms`）与四卡混部 Graph（`37.23 ms`）持平（劣化特征与 48 层 MoE 在禁睿频 ARM 核上逐算子派发一致）。
+2. **ADXL 整批拉取 vs 逐层推送均达毫秒/亚毫秒级，且历史端点回退告警全清零**：在 `CANN 9.3.0` + `mooncake 0.3.14.post1` 下，三组 `4P4D` 的 `dest_buffer_fallback_warnings` 均为 **`0`**；`MooncakeConnectorV1` 的 `100` 条逐 rank ADXL 拉取记录（`25` 请求含预热 × `TP4`）中位数为 **`11.44 ms`**，而 `MooncakeLayerwiseConnector`（D-first）`2,496` 条逐层异步推送任务中位数仅 **`0.412 ms`**，把 `c=16` `TPOT` 压到五臂最低的 **`34.59 ms`**。
+3. **短提示词均匀负载下的 4P 池低占空比线索**：在 `~414` 词短输入配 `128` 词输出下，3 次并发档间 `/metrics` 离散采样中有 `2` 次观测到 4P 池 `Running: 0`（Eager 态 12 次均为 `0`），提示短提示词下 P 池算力占空比偏低（另作整机参考，同机八卡 `DP2+TP4+EP8` 混部在 `u=0.88`、开前缀缓存、`c=32` 下达 `528.81 tok/s`）。拆池正向吞吐收益须建立在长上下文重 Prefill 或非对称 P:D 配比（如 `2P6D`）之上。
 
 > **双机 16 卡异构混合模型专项对照**：双机 Atlas 800 A2 上的 `GLM-5.3-Flash` 五组混合状态交接、旧版 V1 full 组压缩比偏差（`2,000` token `4 → 1` 块），以及两台 A2 硬拆 1P1D 导致 EP16 退回 EP8、KV 块腰斩至 `1,577` 块并失去 MC2 快路径的全套推导，已独立归档至 [GLM-5.3-Flash 分册五：双机硬拆 1P1D 与 Mooncake 五组状态交接明细](glm-5-3-flash-pd-and-offload.md#双机硬拆-1p1d-与-mooncake-五组状态交接账)。想把 PD 交接放回端到端服务链路，可继续阅读 [DeepSeek 生产案例](deepseek-serving-case.md)。
 
@@ -298,7 +300,7 @@ python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
 | **`recompute_scheduler_enable` 角色误配** | 仅允许在 PD 分离的 D 节点（`kv_consumer`）启用 | 误配到 P 节点（`kv_producer`）会告警并静默覆写回 `False`；在 PD 混部或其他角色开启则直接抛 `ValueError` |
 | **`kv_both` 误配给 Mooncake V1 / V2** | V1 平台校验拒绝双角色，含 `MultiConnector` 子项；V2 在调度与 worker 均强制单一角色 | V2 实机复现 `ValueError: Mooncake worker requires exactly one KV transfer role, got 'kv_both'`；P/D 必须分设 `kv_producer`/`kv_consumer` |
 | **握手端口与随机端口段碰撞** | 昇腾传输在 `[20000, 20000 + 每机卡数 × 1000)` 随机占端口，同机双实例 `kv_port` 须错开 | 8 卡机 `kv_port` 建议 `>= 28000`，避免 ZMQ（轻量消息队列）`ZMQError: Address already in use` |
-| **短输入小集群硬拆 + 关图模式** | 无长短混合尖刺且叠加 `--enforce-eager`、关前缀缓存时，半数 NPU 锁定 P 池空转 | 910B3 实测吞吐较同卡数混部基线降 `47.1%–69.5%`、48 层 MoE TPOT 达 `3.952×`；小集群短输入优先混部 + Graph |
+| **短输入小集群硬拆 + 关图模式** | 均匀短提示词下 4P 池采样 `2/3` 空闲；若误加 `--enforce-eager`，48 层 MoE 主机派发开销会主导全局 | 910B3 五臂实测 `4P4D` Graph `330.34` vs Eager `33.68 tok/s`（差 `9.81×`），且短输入下低于 8 卡混部 `528.81 tok/s`；双端必开 ACLGraph，短输入优先混部或缩减 P:D 配比 |
 | **D 端抢占与 P 端押块超时** | V1 抢占不自动重拉旧 P 块；D 失联时 P 源块押至 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）且不可被 P 抢占 | 长解码高并发需配 [RecomputeScheduler](recompute-scheduler.md) 或评估 D2RH 或 V2 心跳租约 |
 | **NIXL 跨轮复用与 Mooncake 混用** | NIXL 动态租约（`30s/5s/20s`）与双向设备复用为上游 CUDA 路径，且路由层须保证下轮前缀一致 | 勿将 NIXL 参数或 480 s D 留块 TTL 直接套用到昇腾 Mooncake V1 |
 
@@ -316,7 +318,7 @@ $t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \g
 
 ### 源码位置
 
-- **官方设计与 910B3 真机实测快照**：PD 分离动机、拉取/逐层推送架构见设计文档[S1]；`Ascend 910B3` 历史 8B `2P2D` / 30B `4P4D` 压测明细及实机报错标本 `err1`（`2 % 4 != 0`）与 `err2`（`V2 + kv_both`）见实测快照[M15][M16]。
+- **官方设计与 910B3 真机实测快照**：PD 分离动机、拉取/逐层推送架构见设计文档[S1]；`Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`）五臂受控 `4P4D` 压测明细（Graph V1 `330.34` / ADXL `11.44 ms` vs Layerwise `306.24` / `0.412 ms/层` vs Eager `33.68 tok/s`）及实机配置校验报错标本 `err1`（`2 % 4 != 0`）与 `err2`（`V2 + kv_both`）见实测快照[M15][M16]。
 - **昇腾交接**。注册、V1 超时与读取见[C2][C3][C4]，截断、延迟释放和 D 端 PP 限制见[C5]。V2 角色、传输回报、分组裁剪和心跳租约见[C6][C7]。TP、角色、PCP 与量化校验见[C8][C9]。代理发起和转交见[C10]，V1 超时配置见[S19]。MRV2 的 E 端分流与编码返回见版本表和 [EPD 分离](epd-disaggregation.md#对照源码)。
 - **上游调度与 NIXL**。请求挂起见[C11]。租约、跨轮保留、重算阈值、代次与读前检查见[C12][C13][C14]，心跳续约见[C17]。代理查路记录的时限见[C18]。
-- **推导与待核边界**：`P#7→D#3`、`P#12→D#5` 块号示例、二维交互机制图与 NIXL `5s / 15s` 续约节点为教学设定与公式推导[A][D]。待核：同拓扑同缓存条件下的「混部 Eager」与「PD Graph」单变量对照格尚待补测，以精确拆分 `4P4D + Eager` 中纯 PD 与纯 Eager 各自占比[I]。
+- **推导与待核边界**：`P#7→D#3`、`P#12→D#5` 块号示例、二维交互机制图与 NIXL `5s / 15s` 续约节点为教学设定与公式推导[A][D]；长上下文（如 `8K–32K` 提示词）及非对称 `2P6D` 配比下的整机吞吐反超拐点待后续扩展实测[I]。

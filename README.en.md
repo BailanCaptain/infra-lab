@@ -26,7 +26,7 @@
 
 When shipping LLM inference on **vLLM** and **Huawei Ascend NPUs (`vllm-ascend`)**, production bottlenecks rarely come from textbook theory—they come from three concrete failure modes:
 
-- **HBM accounting drift**: Why did the worker see only `60.96 GiB` on a nominal `64 GiB` Ascend 910B3 in the [hardware tests](wiki/sources/ascend-910b3-measured-baseline.md)? Why does `gpu_memory_utilization = 0.92` allocate the KV pool without error, then trigger `EZ9999` OOM during `ACLGraph` capture?
+- **HBM accounting drift**: Why did the worker see only `60.96 GiB` on a nominal `64 GiB` Ascend 910B3 in the [hardware tests](wiki/sources/ascend-910b3-measured-baseline.md)? Why is `ACLGraph` captured after KV pool allocation—relying on `(1 - u)` headroom or pinning `--kv-cache-memory-bytes` (logged as `--kv-cache-memory=<bytes>` by `worker.py`) to fit strictly inside the requested budget?
 - **Multi-card root-cause ambiguity**: When an 8-card service floods `HCCL EI0002` timeouts, is the fabric broken—or did a single rank OOM or stall an operator first and drag the collective group down? When should an 8-card, 16-Die, or 32-Die `2× Atlas A3` cluster switch to Prefill/Decode disaggregation?
 - **Docs vs. upstream code**: CLI flags, `additional_config`, and environment variables get silently rewritten or deprecated across releases (`v0.34.0` → `main`).
 
@@ -59,7 +59,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 ```
 
 - **The active 2-version window** covers the `releases/v0.34.0` baseline (`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`) and rolling `main` (`vllm-ascend@d9945916` + `vllm@65ada0c4`). Model Runner V2 (MRV2) runs unconditionally from `v0.34.0` onward. The wiki uses `wiki/versions.json`, sparse delta slices, and AST pin rebasing via `pnpm wiki:rebase-pins`. Open `WikiPanel` to check pinned lines or report an error.
-- **Legacy URLs and Workbench inputs** redirect to `v0.34.0` with a notice identifying the original version. The baseline guide uses ID `v034-release-baseline`. See the [provenance rules](docs/wiki-writing-standard.md) for RFork, GLM-5.3-Flash and historical 910B3 measurements.
+- **Legacy URLs and Workbench inputs** redirect to `v0.34.0` with a notice identifying the original version. The baseline guide uses ID `v034-release-baseline`. See the [provenance rules](docs/wiki-writing-standard.md) for RFork, GLM-5.3-Flash, and verified 910B3 `v0.34.0` (`CANN 9.3.0`) hardware measurements.
 - **692 Verified Vector Diagrams + 45 Cutaway Plates + 9 2D Sandboxes + 16 Inline Scenes**: Every SVG passes dual-theme (Porcelain + Basalt) Chromium pixel-contrast and geometry checks (zero overlap, zero clipping, `>= 12px` legibility). Core pages cover the Q4 2026 three-axis architecture ledger ([`layer-execution-and-kv-ownership`](wiki/concepts/layer-execution-and-kv-ownership.md)), HBM/TP rulers, 6-mode `FormulaRuler`, 9 SHA-256-locked 2D sandboxes (including the Prefix Caching `256 → 257` block cliff & Agent multi-turn `APC vs Radix` tree sandbox), and 16 `wiki-scene`s (9 WebGL 3D + 7 precision 2D DOM/SVG, dockable split-screen via `Ctrl+\` / `⌘\`).
 - **Interactive Constellation Graph ([`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph))**: Switch between the full galaxy, the 8-Act `Spine-40` backbone (111 internal `builds-on` edges with zero inversions), and parameter impact views for 54 parameter pages and 8 related topics across Porcelain (day) and Basalt (night) themes.
 

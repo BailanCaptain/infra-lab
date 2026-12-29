@@ -72,9 +72,9 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_uva.py#L30-L56'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L355-L368'
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L3-L258
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1-L370
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1077
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019
 verified: [releases/v0.34.0]
 evidence: C
 relations:
@@ -91,7 +91,7 @@ relations:
     kind: builds-on
     note: 物理 KV 缓存池占满权重与激活峰值之外的剩余显存预算
 contradicts: []
-updated: '2026-12-28'
+updated: '2026-12-30'
 origin: direct
 ---
 
@@ -153,20 +153,20 @@ file: device-memory-specimen-host-vs-hbm
 
 ### Ascend 910B3 真机显存核对：60.96 GiB 可见基数、`non_torch` 跳变与 DEBUG 日志开销
 
-落到 `Ascend 910B3` 真机（历史记录，详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）时，有三项实测事实直接决定容量核算与线上延迟测量是否准确（下表 `rank 0` 启动记录中，前四行 `Qwen3-8B` 采自 `DEBUG` 启动日志，后两行 `Qwen3-30B-A3B` 采自 `INFO` 启动日志）：
+落到 `Ascend 910B3` 真机（`releases/v0.34.0`、`CANN 9.3.0`，详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）时，有三项实测事实直接决定容量核算与线上延迟测量是否准确（下表 `rank 0` 启动记录全部采自同机 `INFO` 干净态启动对账）：
 
-| 模型与并行拓扑 | OS 可见总显存 / 启动空闲 | `u`（请求预算） | 权重 / 卡 | 激活峰值 | `non_torch` | 可用 KV / 卡 | 图显存 |
+| 模型与并行拓扑 | OS 可见总显存 / `rank 0` 启动空闲 | `u`（请求预算） | 权重 / 卡 | 激活峰值 | `non_torch` | 可用 KV / 卡 | 图显存 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `Qwen3-8B` · `TP=1` | `60.96` / `60.57 GiB` | `0.85`（`51.81 GiB`） | `15.29 GiB` | `0.20 GiB` | **`0.03 GiB`** | `36.29 GiB` | `2.59 GiB` |
-| `Qwen3-8B` · `TP=2` | `60.96` / `60.58 GiB` | `0.85`（`51.81 GiB`） | `7.66 GiB` | `0.20 GiB` | **`0.43 GiB`** | `43.52 GiB` | `2.93 GiB` |
-| `Qwen3-8B` · `TP=4` | `60.96` / `60.58 GiB` | `0.85`（`51.81 GiB`） | `3.84 GiB` | `0.18 GiB` | **`0.44 GiB`** | `47.35 GiB` | `3.10 GiB` |
-| `Qwen3-8B` · `TP=8` | `60.96` / `60.58 GiB` | `0.85`（`51.81 GiB`） | `1.94 GiB` | `0.17 GiB` | **`0.44 GiB`** | `49.27 GiB` | `3.21 GiB` |
-| `Qwen3-30B-A3B` · `TP=4+EP=4` | `60.96` / `60.58 GiB` | `0.88`（`53.64 GiB`） | `14.27 GiB` | `0.20 GiB` | **`0.45 GiB`** | `38.73 GiB` | `2.30 GiB` |
-| `Qwen3-30B-A3B` · `DP=2+TP=4+EP=8` | `60.96` / `60.58 GiB` | `0.88`（`53.64 GiB`） | `7.52 GiB` | `0.37 GiB` | **`0.55 GiB`** | `45.21 GiB` | `2.64 GiB` |
+| `Qwen3-8B` · `TP=1` | `60.96` / `60.54 GiB` | `0.85`（`51.81 GiB`） | `15.29 GiB` | `1.25 GiB` | **`0.04 GiB`** | `35.24 GiB` | `0.60 GiB` |
+| `Qwen3-8B` · `TP=2` | `60.96` / `60.54 GiB` | `0.85`（`51.81 GiB`） | `7.66 GiB` | `1.25 GiB` | **`0.44 GiB`** | `42.47 GiB` | `0.58 GiB` |
+| `Qwen3-8B` · `TP=4` | `60.96` / `60.54 GiB` | `0.85`（`51.81 GiB`） | `3.84 GiB` | `1.25 GiB` | **`0.44 GiB`** | `46.28 GiB` | `0.53 GiB` |
+| `Qwen3-8B` · `TP=8` | `60.96` / `60.54 GiB` | `0.85`（`51.81 GiB`） | `1.94 GiB` | `1.25 GiB` | **`0.44 GiB`** | `48.19 GiB` | `0.52 GiB` |
+| `Qwen3-30B-A3B` · `TP=4+EP=4` | `60.96` / `60.54 GiB` | `0.88`（`53.64 GiB`） | `14.27 GiB` | `1.24 GiB` | **`0.46 GiB`** | `37.68 GiB` | `0.48 GiB` |
+| `Qwen3-30B-A3B` · `DP=2+TP=4+EP=8` | `60.96` / `60.54 GiB` | `0.88`（`53.64 GiB`） | `7.52 GiB` | `1.24 GiB` | **`0.56 GiB`** | `44.32–44.33 GiB` | `0.54 GiB` |
 
-1. **`60.96 GiB` OS 可见基数 vs 标称 `64.00 GiB`**：`npu-smi` 标称单卡 `65,536 MB`（`64.00 GiB`）、空载板级占用 `3,426 ~ 3,453 MB`；而 `acl.rt.get_mem_info` 暴露给操作系统的总显存固定为 **`60.96 GiB`**。自动预算 `requested_memory = total_memory × u` 乘的是 **`60.96 GiB`**（`u = 0.85` 即 `51.81 GiB`），相差的 **`3.04 GiB`** 已在底层预留中扣在 `total_memory` 之外，手工核算切勿二次扣减。
-2. **`non_torch` 从 `TP=1` 的 `0.03 GiB` 跳变到 `TP≥2` 的 `0.43 ~ 0.55 GiB`，且不可二次扣减**：启动快照 `init_snapshot`（`before_create`）拍在分布式建组与加载之前，扩至 `TP≥2` 或叠加 `EP/DP` 后，建组到 `profile_run()` 结束间的通信域资源与运行时缓冲均落入 `non_torch_increase`（已由自动 KV 预算扣过，容量规划不可重复扣减）。
-3. **`VLLM_LOGGING_LEVEL=DEBUG` 每步读取分配器计数并打印日志**：`NPUWorker.execute_model()` 每步调用 `log_memory_stats()`，默认 `INFO` 级别直接返回；开启 `DEBUG` 后每步读 `torch.npu.memory_reserved()` 与 `torch.npu.memory_allocated()`。这两个分配器计数与通过 `mem_get_info` 查询设备余量不同。打印日志（压测中 `Qwen3-8B` `TP=8` 打印 `3,312` 行），与 `ACLGraph` 地址检查同时开启的一次样本中， `TP=8` `c=1` 的 `TTFT` 从 `139.07 ms` 升至 **`193.98 ms`（`+54.91 ms` / `+39.48%`）**。这个样本没有分别测出两项操作各占多少。
+1. **`60.96 GiB` OS 可见基数 vs 标称 `64.00 GiB`**：`npu-smi` 标称单卡 `65,536 MB`（`64.00 GiB`）、空载板级占用 `3,468 ~ 3,481 MB`；而 `acl.rt.get_mem_info` 暴露给操作系统的总显存固定为 **`60.96 GiB`**。自动预算 `requested_memory = total_memory × u` 乘的是 **`60.96 GiB`**（`u = 0.85` 即 `51.81 GiB`），相差的 **`3.04 GiB`** 已在底层预留中扣在 `total_memory` 之外，手工核算切勿二次扣减。
+2. **`non_torch` 从 `TP=1` 的 `0.04 GiB` 跳变到 `TP≥2` 的 `0.44 ~ 0.56 GiB`，且不可二次扣减**：启动快照 `init_snapshot`（`before_create`）拍在分布式建组与加载之前，扩至 `TP≥2` 或叠加 `EP/DP` 后，建组到 `profile_run()` 结束间的通信域资源与运行时缓冲均落入 `non_torch_increase`（已由自动 KV 预算扣过，容量规划不可重复扣减）。
+3. **`VLLM_LOGGING_LEVEL=DEBUG` 每步读取分配器计数并打印日志**：`NPUWorker.execute_model()` 每步调用 `log_memory_stats()`，默认 `INFO` 级别直接返回；开启 `DEBUG` 后每步读 `torch.npu.memory_reserved()` 与 `torch.npu.memory_allocated()` 并叠加 `ACLGraph` 输入指针校验。同机受控对照下，`Qwen3-8B` `TP=8` 开启 `DEBUG` 后 `c=1` 的 `TTFT` 从 `113.31 ms` 升至 **`131.70 ms`（`+16.2%`）**，`c=16` 的 `TPOT` 从 `30.64 ms` 升至 **`34.47 ms`（`+12.5%`）**，总吞吐从 `474.28` 降至 **`425.46 tok/s`（`-10.3%`）**。
 
 ### 远端可访问不等于已驻留本卡 HBM
 
@@ -244,8 +244,8 @@ PYTORCH_NPU_ALLOC_CONF=expandable_segments:True vllm serve /models/Qwen3-8B \
 | 边界项 | 触发条件与精确约束（`v0.34.0` 主基线） | 表现与工程处置 |
 | --- | --- | --- |
 | **标称 `64.00 GiB` vs OS 可见 `60.96 GiB`** | `acl.rt.get_mem_info` 已扣除 `3.04 GiB` 底层系统预留，`total × u` 乘的是 `60.96 GiB` | 手工核算切勿从 `60.96 GiB` 二次扣预留，勿拿十进制 `64 GB` 减日志 `GiB` 权重 |
-| **`non_torch` 跨卡跳变** | 910B3 历史实测中 `TP=1` 约 `0.03 GiB`，扩至 `TP≥2 / EP / DP` 升至 `0.43 ~ 0.55 GiB` | 已由 `determine_available_memory` 自动扣除，规划时勿重复扣减 |
-| **`VLLM_LOGGING_LEVEL=DEBUG` 热路径损耗** | `execute_model()` 每步读分配器计数并打日志，叠加图地址检查（`910B3` `TP=8` `TTFT +39.48%`） | 生产与压测保持 `INFO` 级别 |
+| **`non_torch` 跨卡跳变** | 910B3 `v0.34.0` 实测中 `TP=1` 为 `0.04 GiB`，扩至 `TP≥2 / EP / DP` 升至 `0.44 ~ 0.56 GiB` | 已由 `determine_available_memory` 自动扣除，规划时勿重复扣减 |
+| **`VLLM_LOGGING_LEVEL=DEBUG` 热路径损耗** | `execute_model()` 每步读分配器计数并打日志，叠加图地址检查（`910B3` `TP=8` `c=1 TTFT +16.2%`、`c=16` 吞吐 `-10.3%`） | 生产与压测保持 `INFO` 级别 |
 | **`PYTORCH_NPU_ALLOC_CONF` 的最终值与预期不符** | 核对 `True / False` 大小写、冲突键和睡眠模式。RL 初始化移除设置后，平台仍可能重新注入 | 按启动顺序检查最终进程环境，再确认分配器实际采用的设置 |
 | **UVA 双门禁与远端池归属** | 需 `pinned_mem_register:True` 且避开 `triton-ascend 3.2.1 / 3.2.2`；锁页区与 MemFabric 物理不在本卡 HBM | 不计入本卡 HBM 容量，跨总线访问按 PCIe / 互联带宽评估 |
 
@@ -256,4 +256,4 @@ PYTORCH_NPU_ALLOC_CONF=expandable_segments:True vllm serve /models/Qwen3-8B \
 - **CANN 运行时与容器主机内存文档**：`aclrtGetMemInfo` 返回设备空闲与总字节（不支持 HBM 时转查 DDR）[S1]；`aclrtHostRegister` 映射主机地址给设备访问 [S2]；`MemFabric` 跨机内存映射实践 [S3]；CANN 9.2.0 驱动错误码 `EL0004`（`Memory_Allocation_Failure`）[S8]；Linux cgroup v2、Docker 退出码 137 / `docker kill` 与 Kubernetes 内存约束见 [S4][S5][S6]。
 - **`torch_npu` 缓存分配器配置**：`PYTORCH_NPU_ALLOC_CONF` 键解析、大小写敏感及 `expandable_segments` 与 `max_split_size_mb` / `garbage_collection_threshold` 冲突拒启固定在 `torch_npu 8751b36d` [C7]。
 - **`v0.34.0` 基线显存预算、试跑与平台注入**：`CacheConfig.gpu_memory_utilization` 及其默认值解析[C9]；上游 `mem_utils.py` 按 `after_profile - before_create` 计算 `non_torch_increase` [C10]；`NPUPlatform._set_pytorch_npu_alloc_env` 注入逻辑 [C11] 与强化学习模式主动清理 `_disable_expandable_segments` [C16]；`NPUWorker.determine_available_memory`（含 `torch_peak_increase` 图捕获前覆写与显式预算分支）、`DEBUG` 每步 `log_memory_stats` 及上游 MRV2 的 `Model loading took` 日志见 [C12][C13][C14]；`patch/worker/patch_uva.py` 的 `is_uva_available()` 校验 `pinned_mem_register:True` 与 `triton-ascend` 版本见 [C15]。
-- **真机实测、推导与待核边界**：`Ascend 910B3` 真机 `60.96 GiB` OS 可见基数（与标称 `64.00 GiB` 差 `3.04 GiB`）、`TP=1..8` / MoE `non_torch` 跳变（`0.03 → 0.43 ~ 0.55 GiB`）与 `DEBUG` 热路径 `TTFT` 对照见 [M17][M18]；单卡 `64 GiB` `Qwen3-8B`（`15.26 GiB` 权重、`2.74 GiB` 试跑、`40.88 GiB / 2,324` 可用块）为标准教学示意与公式推导算例 [D][A]。**待核边界**：`3.04 GiB` 底层预留在驱动、固件与页表间的子项占比无独立运行时计数器；两份 CANN 官方接口文档分别适用 `9.0.0-beta.1` 和 `9.1.0`，不构成已验证组合，`MemFabric` 现行支持仍须按部署版本核对 [I]。
+- **真机实测、推导与待核边界**：`Ascend 910B3`（`v0.34.0` / `CANN 9.3.0`）真机 `60.96 GiB` OS 可见基数（与标称 `64.00 GiB` 差 `3.04 GiB`）、`TP=1..8` / MoE `non_torch` 跳变（`0.04 → 0.44 ~ 0.56 GiB`）、图私有池收敛（`0.48 ~ 0.60 GiB`）与 `DEBUG` 热路径 `TP=8` 受控对照见 [M17][M18]；单卡 `64 GiB` `Qwen3-8B`（`15.26 GiB` 权重、`2.74 GiB` 试跑、`40.88 GiB / 2,324` 可用块）为标准教学示意与公式推导算例 [D][A]。**待核边界**：`3.04 GiB` 底层预留在驱动、固件与页表间的子项占比无独立运行时计数器；两份 CANN 官方接口文档分别适用 `9.0.0-beta.1` 和 `9.1.0`，不构成已验证组合，`MemFabric` 现行支持仍须按部署版本核对 [I]。

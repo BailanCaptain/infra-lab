@@ -55,9 +55,9 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L453-L505'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2009-L2017'
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L703
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L437
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L1610
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L174-L200'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L845-L901'
 verified: [releases/v0.34.0]
@@ -83,7 +83,7 @@ updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
-    raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md
+    raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md
 ---
 
 ## 一张卡算不动一层时怎么办
@@ -265,27 +265,26 @@ summary: 调节 TP 并行度、权重精度与卡型，实时查看单卡分片�
 
 ### Ascend 910B3 实测：Qwen3-8B 从 TP=1 扩到 TP=8 为何出现负扩展？
 
-纸面推演容易让人误以为“只要还留在单机 HCCS 高速总线内、也没触到 KV 复制拐点，加卡做 TP 就会越跑越快”。但在单卡与八卡 `Ascend 910B3`（历史测试环境为 `CANN 9.1.0`，完整真机数据与采集边界见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，固定显存占比 `u = 0.85`、`max_model_len = 32768` 将 `Qwen3-8B` 从 `TP=1` 一路扩到 `TP=8` 时，虽然总 KV 容量放大了 **`10.9×`**（`264k → 2.87M tokens`），服务态的 **`16` 并发总吞吐**与**单并发每输出词平均耗时（TPOT，Time Per Output Token）**却双双单调劣化：
+纸面推演容易让人误以为“只要还留在单机 HCCS 高速总线内、也没触到 KV 复制拐点，加卡做 TP 就会越跑越快”。但在同一台八卡 `Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`，统一 `/v1/completions` `408 → 128` tok，完整记录见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，固定显存占比 `u = 0.85`、`max_model_len = 32768`、`FULL_AND_PIECEWISE` 将 `Qwen3-8B` 从 `TP=1` 一路扩到 `TP=8` 时，虽然总 KV 容量放大了 **`10.94×`**（`256.5k → 2.81M tokens`），服务态的 **`16` 并发总吞吐**与**单并发每输出词平均耗时（TPOT）**却双双单调劣化：
 
 ```wiki-diagram
 file: tp-fig-910b3-negative-scaling
 ```
 
-下表给出四档真机实测对账（每卡可见显存 `60.96 GiB`，`u=0.85` 预算 `51.81 GiB`；压测延迟与吞吐采自 `INFO` 干净态，启动显存对账与图捕获耗时采自绑定快照 `DEBUG` 启动日志；末列带 `*` 为基于逐算子即时执行模式 Eager 实测搬运率 `1.372 TB/s` 的条件外推，非整图捕获 `FULL` 模式已抓算子实测）：
+下表给出同机五档真机实测对账（每卡可见显存 `60.96 GiB`，`u=0.85` 预算 `51.81 GiB`；前四行为 `INFO` 干净态，末行为 `TP=8` 开启 `VLLM_LOGGING_LEVEL=DEBUG` 热路径对照）：
 
-| `Qwen3-8B` 档位（`u=0.85`） | 权重 / 卡 | 每卡可用 KV | 总 KV 容量 (`tokens`) | 图显存 (快照录图耗时) | `c=1` TPOT (`ms`) | `c=16` TPOT (`ms`) | `c=16` 总吞吐 (`tok/s`) | 条件推断整池复制 (`ms`)* |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`TP=1`** | `15.29 GiB` | `36.29 GiB`（池 `36.28 GiB`） | `264,192` | `2.59 GiB` (`28s`) | **`78.54`** | `80.77` | **`195.28`** | `56.77*` |
-| **`TP=2`** | `7.66 GiB` | `43.52 GiB` | `633,728` | `2.93 GiB` (`40s`) | **`87.12`** | `89.94` | `171.13` | `68.09*` |
-| **`TP=4`** | `3.84 GiB` | `47.35 GiB` | `1,379,200` | `3.10 GiB` (`40s`) | **`90.57`** | `92.34` | `167.30` | `74.09*` |
-| **`TP=8`** | `1.94 GiB` | `49.27 GiB` | `2,869,888` | `3.21 GiB` (`43s`) | **`94.42`** | `95.73` | **`160.38`** | `77.09*` |
+| `Qwen3-8B` 档位（`u=0.85`） | 权重 / 卡 | `non_torch` / 卡 | 每卡可用 KV（总容量 `tokens`） | 图显存 (录图耗时) | `c=1` TTFT / TPOT (`ms`) | `c=16` TPOT (`ms`) | `c=16` 总吞吐 (`tok/s`) |
+|---|---:|---:|---:|---|---:|---:|---:|
+| **`TP=1`（`INFO`）** | `15.29 GiB` | `0.04 GiB` | `35.24 GiB`（`256,512`） | `0.60 GiB` (`25s`) | `103.55` / **`25.12`** | `27.02` | **`550.37`** |
+| **`TP=2`（`INFO`）** | `7.66 GiB` | `0.44 GiB` | `42.47 GiB`（`618,368`） | `0.58 GiB` (`41–42s`) | `90.47` / **`26.96`** | `29.06` | `514.62` |
+| **`TP=4`（`INFO`）** | `3.84 GiB` | `0.44 GiB` | `46.28 GiB`（`1,347,968`） | `0.53 GiB` (`43–44s`) | `97.39` / **`28.00`** | `29.26` | `508.22` |
+| **`TP=8`（`INFO`）** | `1.94 GiB` | `0.44 GiB` | `48.19 GiB`（`2,806,912`） | `0.52 GiB` (`46s`) | `113.31` / **`32.74`** | `30.64` | **`474.28`** |
+| **`TP=8`（`DEBUG`）** | `1.94 GiB` | `0.44 GiB` | `48.18–48.19 GiB`（`2,806,912`） | `0.52 GiB` (`43s`) | **`131.70`** / `33.14` | `34.47` | `425.46` |
 
-对照独立微基准与源码路径，目前有两项核心**候选机制**与上述单调劣化吻合（线上服务态的通信重叠度、整池复制是否重放以及各项时延精确分摊，均仍待同配置线上设备时间线实测闭环）：
+由于本次在 `v0.34.0` + `CANN 9.3.0` 上已直接抓到 `FULL_AND_PIECEWISE` 设备时间线并证实 **`aclnnContiguous_Slice = 0`（`0.0%`，未检出整池 KV 复制，见[FlashAttention 页](ascend-flash-attention.md#真机剖析页交错-kv-视图与-cann-930-图模式零连续化闭环)）**，同时单卡与多卡全部统一为同机同接口同分布（`408 → 128` tok），两项历史混杂候选均已剥离，负扩展的核心机制落在两处：
 
-1. **多卡 TP 同步与通信开销（独立 `TP=4` 微基准已测得未重叠归约税，线上重叠与占比待实测）。** 在独立 `TP=4` 昇腾集合通信库 **HCCL**（Huawei Collective Communication Library）微基准中（`M=2048, K=4096→1024, N=4096`，`BF16` 输出 `[2048, 4096] = 16 MiB`），单个矩阵乘算子 `MatMulV3` 相比单卡仅从 `256.61 µs` 降至 `70.57 µs`（省约 **`186 µs`**），紧随其后的 `hcom_allReduce_` 耗时 **`522.66 ~ 525.10 µs`**，通信重叠在该微基准中测得为 **`0.0 µs`**（确认走机内 `HCCS`，按累计链路 transit 时长折算的单链均速 `17.71 ~ 17.74 GB/s`［按算子墙钟 `525.10 µs` 折算逻辑流转约 `47.93 GB/s`］，单次流转 `25.17 MB`，详细拆解见[集合通信页](collective-communication.md#ascend-910b3-真机标尺tp4-hccs-all-reduce-微基准与理论峰值落差)）。回到 `Qwen3-8B` 36 层主干源码，启用多卡 TP 时每批固定存在 **`36 × 2 = 72` 个**行并行归约位置（每层 `o_proj` 与 `down_proj` 各 1 处）。需严守两项口径：第一，`0.0 µs` 重叠仅在独立 `16 MiB` 微基准中测得，线上服务态的通信重叠与归约占比尚待设备轨迹核实；第二，单并发 Decode（`c=1`）单次归约载荷仅 `8 KiB`（`c=16` 为 `128 KiB`），既不能把 `16 MiB` 微基准的 `525.1 µs` 直接乘 `72` 算进单 token 账本，也不能给批内每个请求各算一遍 `72` 次。
-2. **固定 `u=0.85` 下每卡本地 KV 池反增与整池连续化嫌疑（强条件假设）。** 单卡权重从 `15.29 GiB` 压到 `1.94 GiB` 后，自动显存预算把释放的空间全数回填进 KV 池：尽管每卡本地 KV 头从 `8` 减到 `1`，每卡物理块数却从 `2,064` 激增至 `22,421`，实测令**每卡本地 K+V 池容量反从 `36.28 GiB` 涨至 `49.27 GiB`**（`+35.8%`，同时静态计算图捕获的图显存也随单层视图扩大从 `2.59` 涨至 `3.21 GiB`，见[显存预算页](kv-cache-memory-profiling.md#ascend-910b3-真机启动对账6096-gib-实测基数图显存逆向增长与-u090-捕获期-oom)）。普通 GQA 层默认采用页交错非连续布局（见[FlashAttention 页](ascend-flash-attention.md#实测劣化剖析页交错-kv-布局为何在-fia-内部触发整池连续化)）；线上日志确认单请求 Decode 走整图捕获 `FULL` 图（融合推理注意力算子 `npu_fused_infer_attention_score.out`）。**若** `FULL` 图内重放同等整池连续化且保持 Eager 实测搬运率（`1.372 TB/s`），条件外推复制耗时将从 **`56.77 ms` 爬升至 `77.09 ms`**，与实测 `TPOT` 曲线呈同向单调上行、增幅量级相近（`+15.88 ms` vs `+20.32 ms`）。但必须明确：**线上 `FULL` 图是否发生整池复制、以及它在 `78.54 → 94.42 ms` 中占多大份额，目前均属待线上设备时间线验证的条件假设，而非已抓 `FULL` 算子实测。**
-
-阅读跨机实测时还需严守两条边界：第一，**单卡与八卡的首词延迟（TTFT，Time To First Token，客户端实测请求发出至收到首词的耗时）口径不同，不可当成单变量 A/B**——单卡 `TP=1` 跑 `/v1/chat/completions`（`24 ~ 40` prompt tokens，取中位数，`c=1` `73.24 ms`），八卡 `TP=2/4/8` 跑 `/v1/completions`（平均 `262` prompt tokens，取均值，`c=1` `125.84 / 124.14 / 139.07 ms`，且八卡内部也不单调）；跨机对比应锚定稳态 128 步 `TPOT` 与 `c=16` 吞吐，八卡内部 `TP=2 → 4 → 8` 则严格同脚本同输入。第二，**TP 正收益边界取决于“节省的计算与权重访问时间 > 新增未重叠通信、同步与布局税”**：本次在 `c ≤ 16` 均未测出正收益交叉点，但“单卡装得下”本身不能推出所有超高并发或大上下文（必须靠 `2.87M` token 池避免抢占重算）负载也必然劣化。
+1. **每步 `72` 处 `RowParallelLinear` 归约同步开销超过分片计算节省。** 在独立 `TP=4` 昇腾集合通信库 **HCCL** 微基准中（`M=2048, K=4096→1024, N=4096`，`BF16` 输出 `[2048, 4096] = 16 MiB`），单个矩阵乘算子 `MatMulV3` 相比单卡仅从 `256.43 µs` 降至 `70.50 µs`（省约 **`186 µs`**），紧随其后的 `hcom_allReduce_` 在两个采样步分别耗时 `2,674.26 µs` 与 **`864.88 µs`**，与前后计算核起止时间戳重叠为 **`0.0 µs`**（详细拆解见[集合通信页](collective-communication.md#ascend-910b3-真机标尺tp4-hccs-all-reduce-微基准与理论峰值落差)）。回到 `Qwen3-8B` 36 层主干源码，多卡 TP 每步固定穿过 **`36 × 2 = 72` 个**行并行归约点（每层 `o_proj` 与 `down_proj` 各 1 处；注意单并发 `c=1` 单次归约载荷仅 `8 KiB`、`c=16` 为 `128 KiB`，不可将 `16 MiB` 微基准的 `864.88 µs` 直接乘 `72` 套进单 token 账本）。当单卡已能装下权重且 `c ≤ 16` 尚未触及单卡 `256.5k` KV 容量上限时，虽然 `TP=2` 将 `c=1` 的 `408`-tok 预填充 `TTFT` 短暂压低至 `90.47 ms`（`TP=4/8` 回升至 `97.39 / 113.31 ms`），但 128 步解码的跨卡同步等待使 `TPOT` 与整机吞吐全程单调回落。
+2. **多卡 HCCL 缓冲区跳变与 `DEBUG` 热路径税。** 从 `TP=1` 切到 `TP=2/4/8` 时，HCCL 通信域初始化使 `non_torch` 从 `0.04 GiB` 跳变至 **`0.44 GiB`/卡**（而 `CANN 9.3.0` 图显存收敛于 `0.60 → 0.52 GiB`，见[显存预算页](kv-cache-memory-profiling.md)）；若误留 `VLLM_LOGGING_LEVEL=DEBUG`，每步显存统计查询与图输入 `data_ptr()` 校验会进一步令 `TP=8` 的 `c=1` `TTFT` 增加 **`+16.2%`**、`c=16` 吞吐再降 **`-10.3%`**。因此，**单卡装得下时应优先多起 `TP=1` 独立副本横向扩容，仅在超长上下文或超高并发必须突破单卡 `256.5k` KV 词位时才扩 TP。**
 
 ## 形状相同为什么数值还不完整
 
@@ -343,7 +342,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | **头数与上下文并行整除** | 注意力总头数须整除 `TP`（`n_q % TP == 0`）；GQA 须满足 `TP <= n_kv => n_kv % TP == 0` 或 `TP > n_kv => TP % n_kv == 0`；开启上下文并行时 `PCP=1` 须 `TP % DCP == 0`、`PCP>1` 须 `DCP ∈ {1, PCP, TP×PCP}`；下界 `ge=1` | 启动期直接抛 `ValueError`；`0` 或负数不表示自动选卡 |
 | **`TP > n_kv` 与 MLA 复制不缩减 KV** | GQA 当 `TP > n_kv` 时每卡保底 `1` 个 KV 头并跨卡复制（如 `Qwen3-30B-A3B` 在 `TP=8`）；MLA 未开 `DCP` 时潜向量每卡完整复制 | 扩 TP 无法继续压缩单卡 KV 单价；需改用 DP、KV 量化或上下文并行 |
 | **权重分形转换与运行时副本余量** | 昇腾 `process_weights_after_loading` 会把线性层权重转为 `FRACTAL_NZ` 分形排布（`maybe_trans_nz`），部分模型首次前向还会创建常驻缓冲 | 仅按“静态权重 ÷ TP”估算易在加载转换或首次前向触发 **OOM**（显存溢出），须留出显存余量 |
-| **单机装得下却盲目放大 TP** | `Ascend 910B3` 上 `Qwen3-8B`（`u=0.85`、`c=16`）由 TP1 扩至 TP8，吞吐从 `195.28` 降到 `160.38 tok/s`，降幅 `17.9%`。通信等待和 KV 布局都是待验证的原因 | 单机装得下且并发不高时优先最小可用 TP，扩卡前在目标并发实测吞吐与 TPOT |
+| **单机装得下却盲目放大 TP** | `Ascend 910B3` 同机 `Qwen3-8B`（`u=0.85`、`c=16`、图内 KV Slice 已归零）由 TP1 扩至 TP8，吞吐从 `550.37` 降到 `474.28 tok/s`（`-13.8%`），`c=1` TPOT 从 `25.12` 升至 `32.74 ms` | 单机装得下且未触 KV 容量墙时优先最小可用 TP（多副本横向扩容），扩卡前在目标并发实测吞吐与 TPOT |
 | **跨机器拉大 TP 组** | TP 每层触发 `2` 次同步集合归约，跨机走 RoCE 会把每层等待拖长到跨机链路 | 尽量把 TP 留在单机 HCCS 内部；模型装不下时优先用机内 TP + 跨机 PP / EP |
 | **叠加序列并行（SP）与细粒度 TP** | 昇腾开启序列并行要求 `tp_size > 1` 且 MoE 须开 EP（`patch_parallel_config.py` 允许 `DP = 1`）；细粒度 TP 沿 DP 维另建组并替换普通 TP | 违反约束会在启动检查抛 `AssertionError` / `ValueError`，或在大 TP 小 DP 下导致权重反涨 |
 | **行并行偏置重复计入** | 行并行各卡输出部分和，完整偏置 `bias` 只能加一次；`reduce_results=False`、`bias=True` 且 `skip_bias_add=False` 会直接报错 | 保持默认 `reduce_results=True` 或由外层统一处理偏置 |
@@ -356,5 +355,5 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 - **模型配置与标尺维度**：`Qwen3-8B`（`36` 层、`32` Q 头、`8` KV 头、`I=12288`）与 `Qwen3-30B-A3B`（`48` 层、`32` Q 头、`4` KV 头）取自官方 `config.json` [S1][S2]。
 - **上游 TP 建组、默认成对参数、头复制与词表出口（`vllm@62d4bc3c`）**：参数与 CLI 见 `parallel.py` 与 `arg_utils.py` [C3][C4]；头数整除与 `get_num_kv_heads`（含 `use_mla=True -> 1`）见 `model.py` [C5][C6]；TP 通信组初始化见 `parallel_state.py` [C7]；`ColumnParallelLinear`（及 `QKVParallelLinear` / `MergedColumnParallelLinear`）默认 `gather_output=False`、GQA `num_kv_head_replicas` 复制、`RowParallelLinear` 默认 `input_is_parallel=True` / `reduce_results=True` 与 `tensor_model_parallel_all_reduce` 见 `linear.py` [C8][C9][C10][C11]；词表出口 `LogitsProcessor._gather_logits` 默认沿词表维 All-Gather 见 `logits_processor.py` [C12]。
-- **昇腾权重排布、算子分派与实测基线（`vllm-ascend@4fdaeb39`）**：`process_weights_after_loading` 经 `maybe_trans_nz` 按条件将线性层权重转为 `FRACTAL_NZ` 见 `ops/linear.py` [C13]；`get_parallel_op` 依次检查细粒度并行或专用融合算子，未命中回落标准 TP 组，且共享专家切分与序列并行解耦（仅 `shared_expert_dp_enabled()` 时逐卡复制）见 `ops/linear_op.py` [C14]；SP 对 `tp_size > 1` 与 MoE EP 校验见 `platform.py` [C15]；`Ascend 910B3` 上 `MatMulV3`（`256.61 µs`）、`Qwen3-8B` `TP=1→2→4→8` 负扩展实测日志、非连续 KV 视图及 `TP=4` HCCS 独立微基准摘录见归档快照（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）[M16][M17]。 Kimi 专用 `o_proj` 融合有 BF16、组大小与形状限制 [C18]。MoE 序列并行生效时会告警并关闭量化归约 [C19]。
-- **推导与待核边界**：开篇 `x=[1,2]`、`40` 层、`H=1024`、`4` 头与 `8` 词表算例为教学示意设定 [A]；单层 `2` 次归约、`Qwen3-8B` `72` 次归约与 `Payload = T × H × bytes` 载荷账由矩阵维度推导 [D]；910B3 线上 `FULL` 图内是否触发整池连续化（`56.77 → 77.09 ms` 外推）与线上服务态通信重叠占比属待设备时间线验证的条件假设 [I]。待核：`Qwen3-8B` 910B3 线上 `FULL` 图回放设备 kernel 时间线与 `c > 16` 高并发正收益交叉点。
+- **昇腾权重排布、算子分派与实测基线（`vllm-ascend@4fdaeb39`）**：`process_weights_after_loading` 经 `maybe_trans_nz` 按条件将线性层权重转为 `FRACTAL_NZ` 见 `ops/linear.py` [C13]；`get_parallel_op` 依次检查细粒度并行或专用融合算子，未命中回落标准 TP 组，且共享专家切分与序列并行解耦（仅 `shared_expert_dp_enabled()` 时逐卡复制）见 `ops/linear_op.py` [C14]；SP 对 `tp_size > 1` 与 MoE EP 校验见 `platform.py` [C15]；`Ascend 910B3`（`CANN 9.3.0`）上 `MatMulV3`（`256.43 µs`）、`TP=4` HCCL 微基准（分片 `70.50 µs` vs 稳态 `hcom_allReduce_` `864.88 µs`）及同机 `Qwen3-8B` `TP=1→2→4→8` 负扩展与 `DEBUG` 对照实测见归档快照（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）[M16][M17]。Kimi 专用 `o_proj` 融合有 BF16、组大小与形状限制 [C18]。MoE 序列并行生效时会告警并关闭量化归约 [C19]。
+- **推导与待核边界**：开篇 `x=[1,2]`、`40` 层、`H=1024`、`4` 头与 `8` 词表算例为教学示意设定 [A]；单层 `2` 次归约、`Qwen3-8B` `72` 次归约与 `Payload = T × H × bytes` 载荷账由矩阵维度推导 [D]；待核：`Qwen3-8B` 在 `c > 16` 超长上下文打满单卡 `256.5k` KV 池后的高并发 TP 正收益交叉点 [I]。

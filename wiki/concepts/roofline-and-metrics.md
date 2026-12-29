@@ -44,7 +44,7 @@ sources:
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L171-L217'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L410'
-  - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292'
+  - 'raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L415'
   - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2990-L3245'
   - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L473-L966'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
@@ -152,12 +152,12 @@ file: roofline-ceiling-and-shift
 3. **高带宽硬件左移脊点**：据[昇腾 950 架构白皮书](ascend-950-architecture.md#pr-与-dt-的规格怎样读才不串成一款产品)（高配档仅 Cube BF16 峰值，不可跨档混配），`950PR`（`432 TFLOPS ÷ 1.6 TB/s`）BF16 脊点为 **`270 FLOP/B`**；推理强化型 `950DT`（`486 TFLOPS ÷ 4.0 TB/s`）将 BF16 脊点**左移至 `121.5 FLOP/B`**，Decode 斜坡整体抬高 `2.5` 倍。
 4. **真机微基准实证——核内提速与段级端到端耗时必须分账**：单卡 `Ascend 910B3`（`M = 2048, K = N = 4096`，Stream-47 活跃 Steps 2–4 均值；注：本站暂无 `910B3` 端到端整机 MFU/MBU 实测记录）中，`MIX_AIC / 20+20` 表示 CANN 混合调度了 20 个矩阵核心（AIC）与配套向量核心（AIV）协同完成反量化与矩阵乘。实测必须同时核对**算子执行时间总和（Duration 之和）**与**同流端到端跨度（`t_end,last − t_start,first`，含核间 `Wait Time` 调度等待）**：
 
-| 精度路径与算子链路（`910B3`，`M=2048, K=N=4096`） | 单算子执行 Duration 均值（Steps 2–4） | 算子 Duration 之和 | 同流端到端跨度（含核间 `Wait Time`） | 硬件核心占用特征 |
+| 精度路径与算子链路（`910B3` `CANN 9.3.0`，`M=2048, K=N=4096`） | 单算子执行 Duration 均值（Steps 2–4） | 算子 Duration 之和 | 同流端到端跨度（含核间 `Wait Time`） | 硬件核心占用特征 |
 | --- | --- | --- | --- | --- |
-| **BF16 基准链路**（AddRmsNorm + `MatMulV3`） | `63.58 µs`（`63.04~64.00`）+ `256.61 µs`（`256.12~257.10`） | **`320.19 µs`**（基准 `1.000×`） | **`388.26 µs`**（`376.44~395.08`，核间等待 `55.55~75.96 µs`） | AddRmsNorm：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 74.3%~75.2%`）；`MatMulV3`：`AI_CORE / 20`（`cube 96.82%~97.01%`） |
-| **W8A8 动态链路**（AddRmsNorm + DynamicQuant + `QuantBatchMatmulV3`） | `65.04 µs`（`64.74~65.26`）+ `31.79 µs`（`31.28~32.80`）+ `195.61 µs`（`193.56~197.34`） | **`292.45 µs`**（纯矩阵乘 **`1.312×`** → 含 DynamicQuant **`1.128×`** → 三算子之和 **`1.095×`**） | **`457.90 µs`**（`453.10~461.18`，**`0.848×`**，核间等待合计 `160.58~168.21 µs`） | DynamicQuant：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 78.0%~81.6%`）；`QuantBatchMatmulV3`：`MIX_AIC / 20+20`（`cube 91.17%~92.85%`） |
+| **BF16 基准链路**（AddRmsNorm + `MatMulV3`） | `65.85 µs`（`65.12~66.64`）+ `256.43 µs`（`255.54~257.68`） | **`322.29 µs`**（基准 `1.000×`） | **`386.73 µs`**（`320.68~431.24`，核间等待 `0.13~107.11 µs`） | AddRmsNorm：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 74.9%~76.4%`）；`MatMulV3`：`AI_CORE / 20`（`cube 96.93%~97.33%`） |
+| **W8A8 动态链路**（AddRmsNorm + DynamicQuant + `QuantBatchMatmulV3`） | `68.20 µs`（`67.46~69.02`）+ `31.23 µs`（`30.88~31.42`）+ `193.95 µs`（`193.72~194.12`） | **`293.39 µs`**（纯矩阵乘 **`1.322×`** → 含 DynamicQuant **`1.139×`** → 三算子之和 **`1.099×`**） | **`491.92 µs`**（`457.36~537.94`，**`0.786×`**，矩阵乘前等待 `131.33~190.62 µs`） | DynamicQuant：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 79.4%~80.2%`）；`QuantBatchMatmulV3`：`MIX_AIC / 20+20`（`cube 92.06%~92.34%`） |
 
-这组对照给出两条硬结论：① 即使只看算子纯执行时长（Duration 之和），独立下发的 `DynamicQuant`（`31.79 µs`，包含 AIV 向量量化计算与一次额外 HBM 读写往返）已把纯矩阵乘的 `1.312×` 提速收窄至 `1.128×`，再计入前后 `AddRmsNorm` 仅剩 **`1.095×`**；② 在未用图模式消解算子间调度等待的 Eager 单流回放中，W8A8 链路多出 1 次算子切分，核间 `Wait Time`（仅 `QuantBatchMatmulV3` 启动前即达 `127.95~135.97 µs`）直接把 Stream-47 实际端到端跨度反推到 `457.90 µs`（相对 BF16 `388.26 µs` 仅 **`0.848×`**）——**在算力墙附近抬高屋顶时，必须把前置归一化与动态量化融进同一片上流水，并配合图模式（ACLGraph）收紧核间下发间隙**。
+这组对照给出两条硬结论：① 即使只看算子纯执行时长（Duration 之和），独立下发的 `DynamicQuant`（`31.23 µs`，包含 AIV 向量量化计算与一次额外 HBM 读写往返）已把纯矩阵乘的 `1.322×` 提速收窄至 `1.139×`，再计入前序 `AddRmsNorm` 仅剩 **`1.099×`**；② 在未用图模式消解算子间调度等待的 Eager 单流回放中，W8A8 链路多出 1 次算子切分，核间 `Wait Time`（仅 `QuantBatchMatmulV3` 启动前即达 `131.33~190.62 µs`）直接把 Stream-47 实际端到端跨度反推到 `491.92 µs`（相对 BF16 `386.73 µs` 仅 **`0.786×`**）——**在算力墙附近抬高屋顶时，必须把前置归一化与动态量化融进同一片上流水，并配合图模式（ACLGraph）收紧核间下发间隙**。
 
 ## 从单算子放到整座模型：长上下文 KV Cache、稀疏 MoE 与立项初筛
 

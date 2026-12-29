@@ -1745,7 +1745,8 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
           label: "稳健安全超高 u = 0.85",
           valueMono: "KV 5.22 GiB · 余 9.14 GiB",
           readoutMono: "✓ 9.14 ≥ 6.00 GiB · 4/4 卡顺利完成录图起服 (KV 少 4.27 GiB)",
-          insight: "调低 u（或减小编译图档位）为录图留足空间，起服后仍须用真实并发复测 KV 容量！",
+          insight:
+            "调低 u（或按 v0.34.0 启动日志建议改用 --kv-cache-memory-bytes 预留图显存）留足录图空间，起服后仍须用真实并发复测 KV 容量！",
           tone: "success",
           sweetSpot: true,
         },

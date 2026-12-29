@@ -4,11 +4,11 @@ import type { LabLearningIntentV1 } from "./labLearningIntent";
 export const measuredSource = "ascend-910b3-measured-baseline";
 export const measuredContext = {
   device: "Ascend 910B3",
-  version: "v0.30.0",
-  cann: "9.1.0",
-  ascend: "c09d3e20",
-  vllm: "ced6857a",
-  benchmark: "docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md",
+  version: "v0.34.0",
+  cann: "9.3.0",
+  ascend: "4fdaeb39",
+  vllm: "62d4bc3c",
+  benchmark: "docs/benchmarks/2026-12-30-ascend-910b3-v034-measured-evidence.md",
 } as const;
 
 export interface AnomalyCase {
@@ -30,16 +30,17 @@ export const anomalyCases = [
   {
     provenance: "M",
     title: "TP4 AllReduce 通信气泡",
-    context: "四卡 HCCL 微基准 · 16 MiB 输出 · 机内 HCCS",
-    scope: "同一次采样 · 按执行顺序",
+    context: "四卡 HCCL 微基准 · 16 MiB 输出 · 机内 HCCS（CANN 9.3.0）",
+    scope: "Active Step 3 采样 · 与前后计算核零时间戳重叠",
     kernels: [
-      { name: "MatMulV3", count: 1, totalUs: 70.66, role: "weight" },
-      { name: "hcom_allReduce_", count: 1, totalUs: 525.1, role: "comm" },
-      { name: "AddRmsNorm", count: 1, totalUs: 71.14, role: "weight" },
+      { name: "MatMulV3", count: 1, totalUs: 70.56, role: "weight" },
+      { name: "hcom_allReduce_", count: 1, totalUs: 864.88, role: "comm" },
+      { name: "AddRmsNorm", count: 1, totalUs: 73.62, role: "weight" },
     ],
     observation:
-      "切分使 MatMulV3 均值从 256.61 降至 70.57 µs。紧随其后的 AllReduce 耗时 522.66–525.10 µs，算通重叠为 0.0 µs，归约开销超过了矩阵乘节省的约 186 µs。",
-    boundary: "这里测的是机内微基准。线上 Decode 的张量大小、通信占比与实际重叠需另采时间线验证。",
+      "切分使 MatMulV3 均值从单卡 256.43 降至 70.50 µs（节省约 186 µs）。紧随其后的 16 MiB AllReduce 在 Active Step 2/3 分别耗时 2,674.26 µs 与 864.88 µs，与前后计算核重叠为 0.0 µs；同机 Qwen3-8B 在图内 KV Slice 归零后 TP=1→8 仍从 550.37 单调降至 474.28 tok/s。",
+    boundary:
+      "此处为 M=2048 的 16 MiB 独立微基准。服务态小批量 Decode 单次通信载荷更小，结合源码每步 72 次 RowParallelLinear 归约点，指向单卡已装下时跨卡同步大于分片计算节省。",
     intent: {
       version: 1,
       caseId: "tp4-allreduce",
@@ -52,16 +53,17 @@ export const anomalyCases = [
   },
   {
     provenance: "M",
-    title: "144 次 Slice 与 KV 布局",
-    context: "Qwen3-8B · Eager 轨迹 · u=0.75 · 1,678 块",
-    scope: "整池大 Slice 与 FIA 核 · 各自累计",
+    title: "72 次 Slice 与图模式归零",
+    context: "Qwen3-8B · Eager vs FULL 图剖析 · u=0.75 / 0.85（CANN 9.3.0）",
+    scope: "eager_u075 设备侧累计（FULL 图下 Contiguous_Slice 归零）",
     kernels: [
-      { name: "aclnnContiguous_SliceAiCore_Slice", count: 144, totalUs: 92310.6, role: "kv" },
-      { name: "FIA", count: 108, totalUs: 2356, role: "weight" },
+      { name: "aclnnContiguous_SliceAiCore_Slice", count: 72, totalUs: 190.68, role: "kv" },
+      { name: "FIA", count: 144, totalUs: 4355.72, role: "weight" },
     ],
     observation:
-      "K、V 按页交错，单独取出后跨页不连续。两个 Decode 步各触发 36 层 × 2 次整池复制，合计 92.3106 ms，占设备算子总时间 62.220%。全部 290 次 Slice 则占 62.463%。",
-    boundary: "FIA 指实际注意力核。线上 u=0.85 的 FULL 图缺少设备时间线，图内是否重放同等整池复制仍待验证。",
+      "v0.34.0 + CANN 9.3.0 三档时间线均未检出早期历史快照 46.16 ms/步的整池 KV Slice（whole_pool_kv_slice_detected=false）。Eager 下仅剩 72 次 24×48×128 小激活 Slice（190.68 µs，占 0.304%），而 FULL 与 FULL_AND_PIECEWISE 图下 aclnnContiguous_Slice 精确归零（0 次 / 0.0%），c=16 吞吐由 118.49 跃升至 FULL 570.32 tok/s（4.81×）。",
+    boundary:
+      "FIA 对应 FusedInferAttentionScore。整池 Slice 未再出现后，FULL 相对 Eager 的 4.81× 吞吐差距主要指向 ACLGraph 整图重放压减了主机逐算子下发空隙。",
     intent: {
       version: 1,
       caseId: "kv-layout-slice",
@@ -74,18 +76,21 @@ export const anomalyCases = [
   },
   {
     provenance: "M",
-    title: "4P4D 拆池与 Eager 混杂",
-    context: "Qwen3-30B-A3B · 输入 262 / 输出 128 tokens · c=1",
-    scope: "服务端到端 TPOT · 无逐核拆分",
+    title: "4P4D 五臂受控与 Eager 灾难",
+    context: "Qwen3-30B-A3B · 统一 u=0.85 · 无前缀缓存 · ~414→128 tok · c=16",
+    scope: "五臂单变量受控 c=16 TPOT · 剥离图模式开关与跨池传输",
     kernels: [],
     tpot: [
-      { name: "四卡混部 Graph", ms: 77.9 },
-      { name: "八卡 4P4D Eager", ms: 307.83 },
+      { name: "四卡混部 Graph", ms: 37.23 },
+      { name: "四卡混部 Eager", ms: 317.07 },
+      { name: "八卡 4P4D Graph V1", ms: 36.77 },
+      { name: "八卡 4P4D Eager V1", ms: 446.52 },
+      { name: "八卡 4P4D Layerwise", ms: 34.59 },
     ],
     observation:
-      "P 池 7 次离散采样均为 Running: 0。最慢 rank 一次 ADXL 读取仅 16.64 ms，无法解释 D 端后续 127 步每步多出的 229.93 ms。TPOT 升至原来的 3.952 倍。",
+      "同拓扑 4P4D 开启静态图（Arm C 330.34 tok/s）较 Eager（Arm D 33.68 tok/s）快 9.81×（关闭图模式损失 89.8% 吞吐；四卡混部 359.82→48.59 tok/s 亦损失 86.5%）。Graph 态下 Mooncake V1 100 条逐 rank ADXL 传输记录中位数 11.44 ms，Layerwise 2,496 条逐层推送中位数 0.412 ms（TPOT 34.59 ms，0 回退告警）。",
     boundary:
-      "P 池采样只代表瞬时状态。拆池同时启用双端 Eager、关闭前缀缓存、设 max_model_len=16384 并将 u 从 0.88 调至 0.85。D 端 MoE 逐层提交与跨卡同步是候选原因，需固定拓扑做单变量对照。",
+      "五臂严格锁死 u=0.85、max_model_len=16384 与无前缀缓存。在 ~414 词短输入下 P 池离散采样 2/3 次出现 Running: 0；另作参考，同机八卡 DP2+TP4+EP8 混部（u=0.88、开前缀缓存、c=32）总吞吐达 528.81 tok/s。",
     intent: {
       version: 1,
       caseId: "4p4d-eager",

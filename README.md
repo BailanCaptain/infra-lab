@@ -30,7 +30,7 @@
 
 做大模型推理工程（尤其是面向 **vLLM** 与 **昇腾 NPU / vLLM-Ascend**）时，真正卡住进度的往往不是概念本身，而是下面三类具体问题：
 
-- **显存账算不清**：在[历史实测](wiki/sources/ascend-910b3-measured-baseline.md)中，标称 `64 GiB` 的昇腾 910B3，为什么进程可见总显存只有 `60.96 GiB`？为什么 `gpu_memory_utilization = 0.92` 建完 KV 池没有报错，却在 `ACLGraph` 录图阶段触发 `EZ9999` OOM？
+- **显存账算不清**：在 [910B3 真机实测](wiki/sources/ascend-910b3-measured-baseline.md)中，标称 `64 GiB` 的昇腾 910B3，为什么进程可见总显存只有 `60.96 GiB`？为什么先按 `gpu_memory_utilization` 划定 KV 池、随后再跑 `ACLGraph` 录图会越过请求水位，甚至在图显存偏大时直接触发录图 OOM？
 - **多卡报错分不清主次**：8 卡推理满屏刷 `HCCL EI0002` 通信超时，究竟是网络故障，还是某一张卡先一步 OOM 或算子挂死拖垮了整个集合通信组？单机 8 卡、16-Die 与 32-Die `2× Atlas A3` 什么时候该切 PD 分离？
 - **文档与源码对不上**：CLI 参数、`additional_config` 与环境变量跨版本静默改写或废弃，看二手总结永远差一层真相。
 

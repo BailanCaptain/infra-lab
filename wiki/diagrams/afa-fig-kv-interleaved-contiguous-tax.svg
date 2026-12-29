@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 640" width="860" height="640" role="img" aria-label="普通分组注意力页交错缓存非连续布局触发融合注意力内部整池拷贝与批内摊销剖析图" font-family="var(--font-sans)">
-  <title>Ascend 910B3 普通分组注意力页交错缓存非连续拷贝税与批内摊销剖析。</title>
-  <desc>展示单块共享显存按 (H, 2H) 步长交错排布 K/V 页使独立视图跨页非连续，在即时解码的融合注意力内部触发每层 2 次整池 Slice 搬运，以及固定单卡下批内摊销效应。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 640" width="860" height="640" role="img" aria-label="Ascend 910B3 普通分组注意力页交错 KV 视图、CANN 9.3.0 图模式零连续化拷贝与单卡吞吐跃升剖析图" font-family="var(--font-sans)">
+  <title>Ascend 910B3 普通分组注意力页交错 KV 视图与 CANN 9.3.0 图模式零连续化闭环剖析</title>
+  <desc>上半部展示单块共享显存按页步长交错排布 K/V 页使独立视图跨页非连续；中部对照 CANN 9.3.0 下 Eager（72 次小激活 Contiguous_Slice 190.68 us，0.304%）与 FULL / FULL_AND_PIECEWISE 图（aclnnContiguous_Slice = 0 次，0.0%）；底部展示 Qwen3-8B 单卡 c=16 吞吐从 Eager 118.49 经 PIECEWISE 313.10 跃升至 FULL 570.32 tok/s（4.81x）。</desc>
   <defs>
     <marker id="afa-arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/>
@@ -46,11 +46,11 @@
   <text x="14" y="138" font-size="13.5" font-weight="700" fill="#8f3229">单取 K 或 V 视图时：页间步长 = 2H（跳过相邻对侧页），导致跨页非连续</text>
 
   <rect x="14" y="150" width="832" height="32" rx="6" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1.2"/>
-  <text x="24" y="171" font-size="13" font-family="var(--font-mono)" fill="#17211f">线上实测: shape=(2,2064,128,8,128) stride=(131072,262144,1024,128,1) <tspan fill="#8f3229" font-weight="700">K/V 均非连续</tspan></text>
+  <text x="24" y="171" font-size="13" font-family="var(--font-mono)" fill="#17211f">MRV2 视图: _reshape_combined_attention_kv_cache(as_strided) → <tspan fill="#8f3229" font-weight="700">k_contiguous=False</tspan></text>
 
   <line x1="14" y1="196" x2="846" y2="196" stroke="#b8bcb5" stroke-width="1.3"/>
 
-  <text x="14" y="220" font-size="15.5" font-weight="700" fill="#17211f">B. 即时解码实测链：融合注意力 FIA 内部触发 2× 整池连续化（无视块表命中数）</text>
+  <text x="14" y="220" font-size="15.5" font-weight="700" fill="#17211f">B. CANN 9.3.0 设备时间线实测：整池 KV Slice 归零，FULL 图零连续化拷贝</text>
 
   <rect x="14" y="236" width="174" height="66" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="101" y="263" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">分页写入算子</text>
@@ -58,51 +58,51 @@
 
   <path d="M 188 269 L 208 269" fill="none" stroke="#66716d" stroke-width="2" marker-end="url(#afa-arr-gray)"/>
 
-  <rect x="212" y="232" width="634" height="74" rx="9" fill="#fffaf7" stroke="#b54237" stroke-width="1.3" stroke-dasharray="6 4"/>
-  <rect x="222" y="240" width="356" height="58" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
-  <text x="400" y="264" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">2× 整池连续化拷贝（Slice 设备核）</text>
-  <text x="400" y="286" text-anchor="middle" font-size="12.5" fill="#8f3229">每层整池复制 · 搬入占比 99%、向量计算 0%</text>
+  <rect x="212" y="232" width="634" height="74" rx="9" fill="#f3fbf8" stroke="#087f73" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <rect x="222" y="240" width="356" height="58" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="400" y="264" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">CANN 9.3.0 FIA 原生消费页步长视图</text>
+  <text x="400" y="286" text-anchor="middle" font-size="12.5" fill="#065f56">整池 KV 复制 = 0 次 · FULL 图 Contiguous_Slice = 0</text>
 
-  <path d="M 578 269 L 598 269" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#afa-arr-red)"/>
+  <path d="M 578 269 L 598 269" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#afa-arr-teal)"/>
 
   <rect x="602" y="240" width="234" height="58" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="719" y="264" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">融合注意力计算核（FIA）</text>
   <text x="719" y="286" text-anchor="middle" font-size="12.5" fill="#065f56">按块表 block_table 算真实注意力</text>
 
-  <text x="14" y="326" font-size="13" fill="#66716d">算子归属：100% 大拷贝落在 FIA 内部前置连续化 <tspan font-family="var(--font-mono)" fill="#17211f">aclnnContiguous</tspan>（首步预填充未触发）</text>
+  <text x="14" y="326" font-size="13" fill="#66716d">混杂项 #1 闭环：对比 CANN 9.1.0 历史快照（Eager 整池拷贝占 62.22%），CANN 9.3.0 三档 <tspan font-family="var(--font-mono)" fill="#17211f">whole_pool_kv_slice=false</tspan></text>
 
-  <rect x="14" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.4"/>
-  <text x="28" y="362" font-size="14" font-weight="700" fill="#17211f">Qwen3-8B 实测（3 步窗口 · 36 层，u=0.75，1,678 块）</text>
-  <rect x="28" y="374" width="380" height="24" rx="4" fill="#b54237"/>
-  <text x="38" y="391" font-size="13" font-weight="700" fill="#ffffff">大拷贝 92.31 ms（2 Decode 步 144 次 · 46.16 ms/步）</text>
-  <rect x="28" y="405" width="10" height="20" rx="3" fill="#087f73"/>
-  <text x="46" y="420" font-size="13" font-weight="700" fill="#065f56">FIA 核 2.36 ms（3 步 108 次 · 相差 39.18×，占 2.5%）</text>
-  <text x="28" y="442" font-size="12.5" fill="#66716d">大拷贝占总算子 62.22%（含小切片 62.46%）· 58.99 GiB/步</text>
+  <rect x="14" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="28" y="362" font-size="14" font-weight="700" fill="#17211f">Eager 剖析（eager_u075 · 设备总时 62.64 ms）</text>
+  <rect x="28" y="374" width="380" height="24" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="38" y="391" font-size="12.5" font-weight="700" fill="#936300">72 次小激活 Contiguous_Slice = 190.68 µs (0.304%)</text>
+  <rect x="28" y="405" width="26" height="20" rx="3" fill="#087f73"/>
+  <text x="62" y="420" font-size="13" font-weight="700" fill="#065f56">144 次 FIA 核 4.36 ms (6.95%) · 整池拷贝 0 次</text>
+  <text x="28" y="442" font-size="12.5" fill="#66716d">仅 24×48×128 QKV 切分小视图 · 探针 TPOT 94.33 ms</text>
 
-  <rect x="438" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <text x="452" y="362" font-size="14" font-weight="700" fill="#17211f">2 层裁剪混合专家实测（显存比 0.60，66,139 块）</text>
-  <rect x="452" y="374" width="380" height="24" rx="4" fill="#b54237"/>
-  <text x="462" y="391" font-size="13" font-weight="700" fill="#ffffff">大拷贝占总算子时 95.99%（单次达 13.67 ms）</text>
-  <rect x="452" y="405" width="16" height="20" rx="3" fill="#c78300"/>
-  <text x="476" y="420" font-size="13" font-weight="700" fill="#936300">其余算子 4.01%（含小切片；FIA 核 0.145 ms）</text>
-  <text x="452" y="442" font-size="12.5" fill="#66716d">全部拷贝占 96.01% → 搬运量随总物理块数线性增长</text>
+  <rect x="438" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
+  <text x="452" y="362" font-size="14" font-weight="700" fill="#17211f">图模式剖析（full_u075 &amp; full_and_piecewise_u085）</text>
+  <rect x="452" y="374" width="380" height="24" rx="4" fill="#087f73"/>
+  <text x="462" y="391" font-size="12.5" font-weight="700" fill="#ffffff">aclnnContiguous_Slice = 0 次 · 0.0 µs (0.0%)</text>
+  <rect x="452" y="405" width="30" height="20" rx="3" fill="#4c65b6"/>
+  <text x="490" y="420" font-size="13" font-weight="700" fill="#3a4f93">FULL FIA 2.44 ms (5.44%) · FULL+PW 3.70 ms</text>
+  <text x="452" y="442" font-size="12.5" fill="#66716d">仅余 2 次元数据小 Slice (~5.3 µs) · 探针 TPOT 24.04 ms</text>
 
   <line x1="14" y1="466" x2="846" y2="466" stroke="#b8bcb5" stroke-width="1.3"/>
 
-  <text x="14" y="490" font-size="15.5" font-weight="700" fill="#17211f">C. 批内摊销：单卡 TP=1 从并发 1 升至 16，单词时延 TPOT 仅 +2.84% 而吞吐 15.3×</text>
+  <text x="14" y="490" font-size="15.5" font-weight="700" fill="#17211f">C. 单卡 Qwen3-8B 五档图模式吞吐跃升（u=0.85 · 408→128 tok · c=16）</text>
 
   <rect x="14" y="504" width="334" height="86" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="28" y="528" font-size="14" font-weight="700" fill="#8f3229">并发 c=1（Qwen3-8B 单卡线上）</text>
-  <text x="28" y="553" font-size="13" fill="#17211f">单请求独扛整步权重读取与批级固定开销</text>
-  <text x="28" y="578" font-size="13.5" font-weight="700" fill="#8f3229">单词时延 78.54 ms · 吞吐 12.73 词/秒</text>
+  <text x="28" y="528" font-size="14" font-weight="700" fill="#8f3229">Eager vs PIECEWISE（分段图）</text>
+  <text x="28" y="553" font-size="13" fill="#17211f">Eager：118.49 tok/s（TPOT 132.46 ms）</text>
+  <text x="28" y="578" font-size="13.5" font-weight="700" fill="#936300">PIECEWISE：313.10 tok/s（2.64× · 48.91 ms）</text>
 
   <path d="M 354 549 L 406 549" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#afa-arr-teal)"/>
-  <text x="380" y="537" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">16× 并发</text>
+  <text x="380" y="537" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">4.81×</text>
 
   <rect x="414" y="504" width="432" height="86" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="428" y="528" font-size="14" font-weight="700" fill="#065f56">并发 c=16（批内均摊读权重与候选整池准备*）</text>
-  <text x="428" y="553" font-size="13" fill="#17211f">同批共享步级固定开销（若整图重放拷贝亦均摊*）</text>
-  <text x="428" y="578" font-size="13.5" font-weight="700" fill="#065f56">单词时延 80.77 ms (+2.84%) · 吞吐 195.28 词/秒 (15.3×)</text>
+  <text x="428" y="528" font-size="14" font-weight="700" fill="#065f56">全图捕获 FULL / FULL+PW / Breakable</text>
+  <text x="428" y="553" font-size="13" fill="#17211f">FULL 整图：570.32 tok/s（TPOT 26.36 ms）</text>
+  <text x="428" y="578" font-size="13" font-weight="700" fill="#065f56">FULL+PW (+npugraph_ex)：565.07 · Breakable：564.70</text>
 
-  <text x="14" y="616" font-size="12.5" fill="#66716d">证据边界：即时解码轨迹已坐实整池拷贝；线上整图 FULL 具非连续视图，是否重放拷贝与 56.77 ms 属待证假设（*）。</text>
+  <text x="14" y="616" font-size="12.5" fill="#66716d">实测结论：CANN 9.3.0 下整池 KV 复制已归零，4.81× 提速来自 ACLGraph 整图重放彻底消除 2.4 GHz ARM 主机逐算子派发瓶颈。</text>
 </svg>

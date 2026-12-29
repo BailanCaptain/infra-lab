@@ -81,7 +81,7 @@ pnpm wiki:mcp           # 仓内实时版（stdio JSON-RPC，共 7 个只读工�
 - `verified` 仅列出逐条核过的版本。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。`v0.34.0` 起无条件使用 Model Runner V2（MRV2）。
   **没列出的版本 = 没人对过，不等于在那个版本上不成立。**
 - RFork（例外 A）按下方专题入口核查。GLM-5.3-Flash 绑定算例（例外 B）沿用 `vllm-ascend@db701c1f` / `vllm@0fc695fc`。
-- 例外 C（`ascend-910b3-measured`）的[来源页](sources/ascend-910b3-measured-baseline.md)保持 `verified: []`。转述 910B3 实测数字或图表时需注明原测试版本，Stage 4 复测前不能将它们归入活跃版本。详见[写作标准](../docs/wiki-writing-standard.md)。
+- [Ascend 910B3 真机实测来源页](sources/ascend-910b3-measured-baseline.md)（原例外 C 已在 Stage 4 退役）现已对齐 `releases/v0.34.0`（`CANN 9.3.0`、`verified: [releases/v0.34.0]`）。转述 910B3 实测数字时须连同采集拓扑、图模式与软件栈条件一并交代，详见[写作标准](../docs/wiki-writing-standard.md)。
 - 查询基线指南用 `v034-release-baseline`，退役的 `profiling-chunk-config` 会转到 `dynamic-chunked-pp`。旧 URL 和工作台输入自动转到 `v0.34.0` 并提示原版本（P0-A）。查版本差异时先读差异表及其对使用者的影响。
 - `--neighbors` 给出的每条边都带理由，回答里说明几页之间的关系时照它写，不要自己编。
 

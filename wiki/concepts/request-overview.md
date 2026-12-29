@@ -48,7 +48,7 @@ verified: [releases/v0.34.0, main]
 evidence: C
 relations: []
 contradicts: []
-updated: "2026-12-29"
+updated: "2026-12-30"
 ---
 
 ## 全景鸟瞰：一句文字从进门到上屏，在整套推理系统里穿过哪三层
@@ -181,7 +181,7 @@ file: request-overview-fig-transformer-blueprint
 | **⑤ Post-RMSNorm + 前馈网络 + 残差** | **Dense SwiGLU**：`4096 → 12288 → 4096`，单词全量激活 `8.19B` | **Sparse MoE**：Router `128` 选 `8`，单专家 `2048 → 768 → 2048`（总参 `30.53B`，单词激活 `3.35B`） | [MLP 与归一化](mlp-residual-norm.md) · [MoE](moe.md) · [专家并行](expert-parallel.md) |
 | **⑥ Final Norm + `lm_head` / ⑦ 采样判停** | 仅取末行 `[1, 4096]` → `logits [1, 151936]` → 采样选号与判停 | 仅取末行 `[1, 2048]` → `logits [1, 151936]` → 采样选号与判停 | [lm_head](lm-head.md) · [sampling](sampling.md) |
 
-在 `Ascend 910B3`（`u = 0.85`）单卡历史实测中，`Qwen3-8B` 实测权重占 `15.29 GiB`、可用 KV 池 `36.29 GiB`（见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)；单层逐站耗时分布暂无本站 `910B3` 实测）。
+在 `Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`、`u = 0.85`）单卡实测中，`Qwen3-8B` 实测权重占 `15.29 GiB`、可用 KV 池 `35.24 GiB`（见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)；单层逐站耗时分布暂无本站 `910B3` 实测）。
 
 ## 接下来怎么读：按四幕主线从单层积木走到生产全案
 

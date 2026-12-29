@@ -66,7 +66,7 @@ pnpm wiki:build && pnpm lab check
 
 - **例外 A** 的 RFork 专题跟随 `main@d9945916`，保留核验快照 `9228f19e`。
 - **例外 B** 的 GLM-5.3-Flash 绑定算例沿用 `vllm-ascend@db701c1f` 与 `vllm@0fc695fc`。
-- **例外 C（`ascend-910b3-measured`）** 覆盖 [910B3 实测来源页](../wiki/sources/ascend-910b3-measured-baseline.md)及引用其实测数据的图表。保留 `v0.30.0` 真机数据与原始出处，来源页保持 `verified: []`。Stage 4 重新测量前，不得将这些数字标为任一活跃版本的实测结果。
+- **Ascend 910B3 真机实测并轨（原例外 C 已退役）**：[910B3 实测来源页](../wiki/sources/ascend-910b3-measured-baseline.md)及 6 张配套实测图表已完成 `releases/v0.34.0`（`CANN 9.3.0`、`vllm-ascend@4fdaeb39`、`vllm@62d4bc3c`）同机复测并纳入现役版本校验（`verified: [releases/v0.34.0]`），不再享有退市版本豁免。
 
 1. **稀疏增量版本切片（`wiki/slices/<id>.yaml`）** 每行以 `baseline` 记录基线行为，只有 `main` 发生变化时才写 `deltas`。省略的列自动继承前值。以下片段以流式后处理为例，角标按切片内的来源顺序编号。
 

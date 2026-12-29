@@ -77,7 +77,7 @@ relations:
     kind: alternative-to
     note: 只存到本机主机内存、只给本实例用，没有共享存储这一层
 contradicts: []
-updated: '2026-12-28'
+updated: '2026-12-30'
 origin: direct
 ---
 
@@ -105,7 +105,7 @@ file: ucm-intuition
 | `64K` | `181,864 ms` | `144,444 ms` | **`69,718 ms`** | `64–66 ms` |
 | `128K` | `268,016 ms` | `267,680 ms` | **`105,083 ms`** | `65–66 ms` |
 
-数据直观印证两点：第一，收益几乎全部落在 **TTFT** 上，三档 **TPOT** 基本持平；第二，多 DP 组下只开显存 prefix caching 在 `128K` 时几乎无改善（请求未必落回原 DP 组），而 UCM 放进共享存储让所有兼容组都能命中（注：该组数据出自官方 8 机报告，该例 `max-model-len=202,752`。本站的[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)是另一组历史记录，表中数据来自上游，未在本次版本迁移中复测）。
+数据直观印证两点：第一，收益几乎全部落在 **TTFT** 上，三档 **TPOT** 基本持平；第二，多 DP 组下只开显存 prefix caching 在 `128K` 时几乎无改善（请求未必落回原 DP 组），而 UCM 放进共享存储让所有兼容组都能命中（注：该组数据出自上游官方 8 机报告，该例 `max-model-len=202,752`；本站的[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)聚焦 `v0.34.0` 单机八卡套件，未重跑该 8 机长上下文集群用例）。
 
 ## 一条请求怎样经过 UCM：先问后搬，边算边存
 

@@ -187,12 +187,8 @@ export function resolveToolDeepLink(
   const cleanAnchor = normalizeAnchor(opts?.anchor);
   const verified = entry.verified ?? [];
   const version = wikiTargetVersion(canonicalId, verified);
-  // A uses upstream main. B and C retain their own historical evidence pins.
-  const pinnedCase =
-    canonicalId === "glm-5-3-flash-baseline" ||
-    canonicalId === "ascend-910b3-measured-baseline" ||
-    verified.includes("glm-5-3-flash") ||
-    verified.includes("ascend-910b3-measured");
+  // Exception A uses upstream main; Exception B retains its historical GLM evidence pins.
+  const pinnedCase = canonicalId === "glm-5-3-flash-baseline" || verified.includes("glm-5-3-flash");
   const isBaselineVerified =
     verified.includes(BASELINE_VERIFIED_TAG) ||
     verified.includes("main") ||

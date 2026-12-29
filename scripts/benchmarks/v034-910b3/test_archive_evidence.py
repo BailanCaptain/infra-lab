@@ -620,6 +620,162 @@ class TestBenchKit(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_targeted_kv_transfer_logging_hook_survives_apply_ascend_log_level(self) -> None:
+        import subprocess
+
+        sh_path = Path(__file__).resolve().parent / "run_8card_suite.sh"
+        sh_text = sh_path.read_text(encoding="utf-8")
+        json_block = sh_text.split("<<'JSONEOF'\n", 1)[1].split("\nJSONEOF", 1)[0]
+        sc_block = sh_text.split("<<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            hook_dir = td / "py_hooks"
+            pkg_dir = td / "fake_pkgs"
+            mlc_dir = pkg_dir / "vllm_ascend" / "distributed" / "kv_transfer" / "kv_p2p"
+            hook_dir.mkdir(parents=True)
+            mlc_dir.mkdir(parents=True)
+
+            for p in (
+                pkg_dir / "vllm_ascend",
+                pkg_dir / "vllm_ascend" / "distributed",
+                pkg_dir / "vllm_ascend" / "distributed" / "kv_transfer",
+                mlc_dir,
+            ):
+                (p / "__init__.py").write_text("", encoding="utf-8")
+
+            (pkg_dir / "vllm_ascend" / "logger.py").write_text(
+                "import logging\n"
+                "def apply_ascend_log_level(level='INFO', debug_modules=None, module_levels=None):\n"
+                "    lvl = getattr(logging, level.upper(), logging.INFO)\n"
+                "    logging.root.setLevel(lvl)\n"
+                "    root_lg = logging.getLogger('vllm_ascend')\n"
+                "    root_lg.setLevel(lvl)\n"
+                "    vllm_lg = logging.getLogger('vllm')\n"
+                "    vllm_lg.setLevel(lvl)\n"
+                "    for name in list(logging.Logger.manager.loggerDict):\n"
+                "        if name.startswith('vllm_ascend.') or name.startswith('vllm.'):\n"
+                "            logging.getLogger(name).setLevel(lvl)\n"
+                "    overrides = {m: 'DEBUG' for m in (debug_modules or ())}\n"
+                "    for k, v in (module_levels or {}).items():\n"
+                "        overrides[k] = v\n"
+                "    for prefix, lv_name in overrides.items():\n"
+                "        lv = getattr(logging, str(lv_name).upper(), logging.INFO)\n"
+                "        logging.getLogger(prefix).setLevel(lv)\n"
+                "        for name in list(logging.Logger.manager.loggerDict):\n"
+                "            if name.startswith(prefix + '.'):\n"
+                "                logging.getLogger(name).setLevel(lv)\n",
+                encoding="utf-8",
+            )
+            (mlc_dir / "mooncake_layerwise_connector.py").write_text(
+                "import logging\n"
+                "logger = logging.getLogger('vllm')\n",
+                encoding="utf-8",
+            )
+            (td / "kv_transfer_logging.json").write_text(json_block + "\n", encoding="utf-8")
+            (hook_dir / "sitecustomize.py").write_text(sc_block + "\n", encoding="utf-8")
+            driver = td / "driver.py"
+            driver.write_text(
+                "import json, logging, logging.config, os\n"
+                "with open(os.environ['VLLM_LOGGING_CONFIG_PATH'], encoding='utf-8') as f:\n"
+                "    logging.config.dictConfig(json.load(f))\n"
+                "from vllm_ascend.logger import apply_ascend_log_level\n"
+                "import vllm_ascend.distributed.kv_transfer.kv_p2p.mooncake_layerwise_connector as mlc\n"
+                "apply_ascend_log_level('INFO', [], {})\n"
+                "apply_ascend_log_level('INFO', [], {})\n"
+                "mlc.logger.debug('Layer%d KV cache transfer task %dKB to remote_session_id [%s] took %.3f ms.', 7, 256, '127.0.0.1:15277', 0.412)\n"
+                "logging.getLogger('vllm_ascend.worker').debug('SHOULD_NOT_LEAK_WORKER_DEBUG')\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["VLLM_LOGGING_CONFIG_PATH"] = str(td / "kv_transfer_logging.json")
+            env["PYTHONPATH"] = os.pathsep.join([str(hook_dir), str(pkg_dir)])
+            proc = subprocess.run(
+                [sys.executable, str(driver)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, combined)
+            self.assertIn(
+                "Layer7 KV cache transfer task 256KB to remote_session_id [127.0.0.1:15277] took 0.412 ms.",
+                combined,
+            )
+            self.assertNotIn("SHOULD_NOT_LEAK_WORKER_DEBUG", combined)
+
+    def test_pd_4p4d_arms_filter_rejects_typos_and_trims_whitespace(self) -> None:
+        import shutil
+        import subprocess
+
+        candidates = [
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            shutil.which("bash"),
+        ]
+        bash_bin = None
+        for cand in candidates:
+            if not cand or not Path(cand).exists():
+                continue
+            if os.name == "nt" and "system32" in str(cand).lower():
+                continue
+            probe = subprocess.run(
+                [cand, "-c", "echo ok"],
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            if probe.returncode == 0 and "ok" in (probe.stdout or ""):
+                bash_bin = cand
+                break
+        if not bash_bin:
+            self.skipTest("POSIX bash not available")
+        sh_path = Path(__file__).resolve().parent / "run_8card_suite.sh"
+        sh_arg = sh_path.as_posix()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base_cmd = [
+                bash_bin,
+                sh_arg,
+                "--dry-run",
+                "--cases",
+                "04_pd_4p4d_controlled_ab",
+                "--output-dir",
+                (Path(tmp) / "out").as_posix(),
+            ]
+
+            bad_env = dict(os.environ, PD_4P4D_ARMS="arm_e_typo")
+            bad = subprocess.run(
+                base_cmd,
+                env=bad_env,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("Unknown PD_4P4D_ARMS entry 'arm_e_typo'", bad.stderr or "")
+
+            spaced_env = dict(
+                os.environ,
+                PD_4P4D_ARMS=" arm_c_4p4d_graph_v1 , arm_e_4p4d_graph_layerwise ",
+            )
+            ok = subprocess.run(
+                base_cmd,
+                env=spaced_env,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            out = (ok.stdout or "") + "\n" + (ok.stderr or "")
+            self.assertEqual(ok.returncode, 0, out)
+            self.assertIn("arm_c_4p4d_graph_v1", out)
+            self.assertIn("arm_e_4p4d_graph_layerwise", out)
+            self.assertNotIn("--case-id arm_a_colocated_graph", out)
+
 
 if __name__ == "__main__":
     unittest.main()

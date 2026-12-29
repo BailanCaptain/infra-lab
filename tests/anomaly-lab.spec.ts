@@ -12,7 +12,7 @@ test("910B3 archive, local summary and Workshop handoff", async ({ page }, testI
   await trigger.click();
   await expect(dialog.getByText("hcom_allReduce_")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("tp4.png") });
-  await dialog.getByRole("button", { name: /144 次 Slice/ }).click();
+  await dialog.getByRole("button", { name: /72 次 Slice/ }).click();
   await expect(dialog.getByText("aclnnContiguous_SliceAiCore_Slice")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -20,7 +20,7 @@ test("910B3 archive, local summary and Workshop handoff", async ({ page }, testI
   await page.setViewportSize({ width: 1440, height: 900 });
   await trigger.click();
   await dialog.getByRole("button", { name: /4P4D/ }).click();
-  await expect(dialog.getByText("307.83")).toBeVisible();
+  await expect(dialog.getByText("446.52")).toBeVisible();
   await dialog.screenshot({ path: testInfo.outputPath("pd.png") });
   const file = dialog.locator("input[type=file]");
   await file.setInputFiles({ name: "raw.json", mimeType: "application/json", buffer: Buffer.alloc(5242881) });
@@ -48,7 +48,7 @@ test("opens the anchored article and its Workshop node", async ({ page }) => {
   await page.goto("/#/tools");
   await page.getByRole("button", { name: "异常档案" }).click();
   const dialog = page.getByRole("dialog", { name: "异常档案" });
-  await dialog.getByRole("button", { name: /144 次 Slice/ }).click();
+  await dialog.getByRole("button", { name: /72 次 Slice/ }).click();
   await dialog.getByRole("link", { name: "性能分析" }).click();
   await expect(page.locator('[id="怎样验证瓶颈判断"]')).toBeInViewport();
   await page.getByTestId("article-open-journey").click();

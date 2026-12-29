@@ -290,4 +290,59 @@ describe("Wave 1A schema, active-surface retired validator, slices & fact-dispos
     );
     expect(sliceIssues.some((m) => m.includes("main-only"))).toBe(true);
   });
+
+  it("enforces zero Exception C bypass on live VERSION_REGISTRY across baseline page and all 6 formerly-protected diagrams", () => {
+    const staleBaselinePage = mkPage(
+      "sources/ascend-910b3-measured-baseline.md",
+      "ascend-910b3-measured-baseline",
+      "Ascend 910B3 在 v0.30.0 上实测。",
+      ["vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1-L5", "vllm@ced6857a:vllm/config/cache.py#L1-L5"],
+      ["releases/v0.34.0"],
+    );
+    const pageProblems = validateRetiredSurfacePages([staleBaselinePage]);
+    expect(pageProblems.some((p) => p.message.includes("c09d3e20"))).toBe(true);
+    expect(pageProblems.some((p) => p.message.includes("ced6857a"))).toBe(true);
+    expect(pageProblems.some((p) => p.message.includes("v0.30.0"))).toBe(true);
+
+    const retiredExceptionCDiagramIds = [
+      "acl-graph-fig-910b3-u090-oom-and-tp-growth",
+      "afa-fig-kv-interleaved-contiguous-tax",
+      "ep-fig-910b3-moe-vs-dense-and-ep8",
+      "pd-fig-910b3-short-prompt-and-eager-trap",
+      "tp-fig-910b3-negative-scaling",
+      "roofline-ceiling-and-shift",
+    ];
+    for (const id of retiredExceptionCDiagramIds) {
+      const diagrams = new Map<string, LoadedDiagram>([
+        [
+          id,
+          {
+            id,
+            specFile: `diagrams/${id}.yaml`,
+            svgFile: `diagrams/${id}.svg`,
+            spec: {
+              mode: "native-svg",
+              id,
+              caption: "Ascend 910B3 v0.30.0 实测",
+              size: [860, 580],
+              pins: [
+                {
+                  source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1-L5",
+                  symbols: ["capture_model"],
+                },
+                {
+                  source: "vllm@ced6857a:vllm/config/cache.py#L1-L5",
+                  symbols: ["CacheConfig"],
+                },
+              ],
+            } as unknown as LoadedDiagram["spec"],
+          },
+        ],
+      ]);
+      const diagProblems = validateRetiredSurfaceDiagrams(diagrams);
+      expect(diagProblems.some((p) => p.message.includes("c09d3e20"))).toBe(true);
+      expect(diagProblems.some((p) => p.message.includes("ced6857a"))).toBe(true);
+      expect(diagProblems.some((p) => p.message.includes("v0.30.0"))).toBe(true);
+    }
+  });
 });

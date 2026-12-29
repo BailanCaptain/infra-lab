@@ -9,6 +9,7 @@ legacyAnchors:
   等宽验证怎样命中整图并刷新固定缓冲: 标准主干走读：Qwen3-8B 的默认图捕获预算与回放
   常见误解: 常见失效录图-oom-与启动报错排查
   生产边界与防坑速查表: 常见失效录图-oom-与启动报错排查
+  ascend-910b3-真机实测捕获期-oom-与-dense--moe-扩并行图显存逆向增长: ascend-910b3-真机实测图池显存收敛录图后越界与多卡-non_torch-跳变
 aliases:
   - ACLGraph
   - ACL 图
@@ -43,9 +44,9 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/encoder_acl_graph.py#L315-L435'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/xlite/xlite_worker.py#L25-L39'
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L1610
   - >-
-    raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505
+    raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1795-L2156
   - >-
     raw:sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md#L1-L807
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66'
@@ -66,7 +67,7 @@ relations:
     note: ACL Graph 是通用图模式（graph mode）在昇腾 NPU 上的捕获与回放实现，对照分派规则先看该页
   - to: kv-cache-memory-profiling
     kind: builds-on
-    note: capture_model 录图显存由 1−u 预算外余量支付，910B3 u=0.90 捕获期 OOM 明细见该页
+    note: capture_model 录图显存由 1−u 预算外余量支付，910B3 图池显存与 --kv-cache-memory 对账见该页
   - to: npu-model-runner
     kind: builds-on
     note: 决定本轮用不用图、把数据写进固定缓冲的是它
@@ -88,7 +89,7 @@ rawSources:
   - >-
     raw/sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md
   - >-
-    raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md
+    raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md
 ---
 
 小批量逐词生成时，一步计算可能很快，下一条指令却还没到。假设一次前向有几百个算子，主机 CPU 每次只提交一个，设备在相邻算子之间就可能反复等待。
@@ -225,29 +226,29 @@ V2 主模型走 `ModelAclGraphManager.run_fullgraph` 时，更新流先等待当
 - **单后端模式与视觉图默认项**：全 36 层共用 `AscendAttentionBackend`，默认落到 `FULL_AND_PIECEWISE`（纯 decode 整图、混合批分段图），分段同样可用 `npugraph_ex` 图融合。每步历史长度增长靠上图侧流事件同步原地刷新已录任务参数，无需重录图。开启视觉图需在 `compilation_config` 配置 `cudagraph_mm_encoder: true`（默认 `false`），配套 `encoder_cudagraph_token_budgets`（默认空列表，自动倍增并补最大预算）、`encoder_cudagraph_max_vision_items_per_batch`（默认 `0` 自动推断）与 `encoder_cudagraph_max_frames_per_batch`（默认 `None`，显式 `0` 不代表禁视频）；Ascend 平台会自动重置上游 `mm_encoder_attn_backend`，切勿照搬 CUDA 示例的 `FLASH_ATTN` / `FLASHINFER`。
 - **异构混合模型边界**：当模型混合多路残差、线性注意力与稀疏 MLA（如双机 16 卡 `GLM-5.3-Flash`）时，后端仅支持等宽批次且不走通用侧流刷新入口，完整 7 档 `FULL_DECODE_ONLY` 捕获、历史回放前同步与未实现视觉图协议边界见 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
 
-### Ascend 910B3 真机实测：捕获期 OOM 与 Dense / MoE 扩并行图显存逆向增长
+### Ascend 910B3 真机实测：图池显存收敛、录图后越界与多卡 `non_torch` 跳变
 
-在单卡与八卡 `Ascend 910B3` 的历史真机实测（独立于本页源码基线，完整记录见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）中，`capture_model()` 的 $(1 - u)$ 余量边界、扩 TP/EP 后的图显存变化以及 `DEBUG` 热路径税都有清晰量化标本：
+在同机单卡与八卡 `Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`，完整记录见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）真机实测中，五档图模式的吞吐梯度、`capture_model()` 的预算越界对账、多卡 `non_torch` 跳变以及 `DEBUG` 热路径税都有精确量化记录：
 
 ```wiki-diagram
 file: acl-graph-fig-910b3-u090-oom-and-tp-growth
 ```
 
-1. **`u = 0.90` 通过试跑与分段图，却在 `FULL` 第 `1/35` 档触发 FIA 捕获期 OOM**：`Ascend 910B3` 物理标称 `64.00 GiB`，但 `acl.rt.get_mem_info` 可见总容量为 **`60.96 GiB`**（`3.04 GiB` 底层预留，预算 `total × u` 以 `60.96 GiB` 为基数）。在 `Qwen3-0.6B`（`max_model_len = 4096`，`FULL_AND_PIECEWISE` 35 档）下，设 `u = 0.90` 时 `profile_run()` 划出 **`53.47 GiB`** KV cache（`500,480 tokens`、`122.19×` 并发）并顺利录完 35 档 `PIECEWISE` 分段图；进入 `FULL` 第 `1/35` 档时，FIA 在 `device_op.py` 申请 **`1.98 GiB`** 临时工作区，而设备仅剩 **`1.71 GiB`** 空闲显存（`allocated = 54.62 GiB`、`reserved = 58.75 GiB`），当场 OOM。将 $u$ 调至 **`0.82`**（KV `48.59 GiB`、`454,912 tokens`、`111.06×`）留足余量后，全档捕获在 **`21 s`** 内以 **`3.90 GiB`** 图显存通过。
-2. **Dense 扩 TP、MoE 扩 EP：单卡权重变薄，图显存差值反而双向递增**：固定 $u$ 扩大并行度时（`Qwen3-8B` 设 `u = 0.85`、`max_model_len = 32768`，`Qwen3-30B-A3B` 设 `u = 0.88`，以下启动显存核对与录图耗时均采自绑定快照 `DEBUG` 启动日志 `rank 0`），真机实测明细呈现出同一规律：
+1. **`CANN 9.3.0` + MRV2 共享图池使图显存大幅收敛至 `0.36–0.60 GiB`/卡，而“先划 KV、后录图”的分配顺序不变**：`Ascend 910B3` 物理标称 `64.00 GiB`，但 `acl.rt.get_mem_info` 可见总容量为 **`60.96 GiB`**（`3.04 GiB` 驱动预留，预算 `total × u` 以 `60.96 GiB` 为基数）。相比早期 `CANN 9.1.0` 历史快照（`Qwen3-0.6B` 在 `u = 0.82` 多档图占 `3.90 GiB`、在 `u = 0.90` 时因余量不足触发 FIA 录图 OOM），升级至 `CANN 9.3.0` 与 `ModelAclGraphManager` 后，`Qwen3-0.6B`（`max_model_len = 32768`）捕获 `FULL_AND_PIECEWISE` 恒占 **`0.45 GiB`**（`21–23 s`，`FULL_DECODE_ONLY` 为 **`0.36 GiB`**），在 `u = 0.82 / 0.85 / 0.90 / 0.92` 全档零 OOM 通过。同时 `worker.py:1099-1144` 启动对账证实：因 `determine_available_memory()` 先把非图预算划给 KV 池（如 `u = 0.92` 请求 `56.08 GiB` 时已划 `53.67 GiB` KV、`502,400 tokens`，热身后 `reserved 55.31 GiB`），`capture_model()` 在其后执行，日志在计算贴合请求预算的建议值时额外扣除了 `0.45 GiB` 图显存与 `150 MiB` 安全缓冲（字面打印 `--kv-cache-memory=56984454758` 即 `53.07 GiB`，正式 CLI 开关为 `--kv-cache-memory-bytes 56984454758`）。
+2. **Dense 扩 TP、MoE 扩 EP：图显存保持收敛，跨卡 HCCL 使 `non_torch` 跳增**：在同一台 910B3 主机上固定 `u` 扩大并行度时（`Qwen3-8B` 设 `u = 0.85`、`max_model_len = 32768`，`Qwen3-30B-A3B` 设 `u = 0.88`，均采自 `INFO` 干净态启动对账），实测明细如下：
 
-| 模型与并行拓扑（910B3 真机） | 单卡权重 | 每卡可用 KV | 每层本地 K+V 视图 | 捕获前后空闲差值（快照录图耗时） |
+| 模型与并行拓扑（910B3 `v0.34.0` 实测） | 单卡权重 | `non_torch` / 卡 | 每卡可用 KV（总词位） | NPU 图显存（录图耗时） |
 | --- | ---: | ---: | ---: | ---: |
-| `Qwen3-8B` · `TP = 1`（`u = 0.85`） | `15.29 GiB` | `36.29 GiB` | `1.008 GiB` | **`2.59 GiB`**（`28 s`） |
-| `Qwen3-8B` · `TP = 2`（`u = 0.85`） | `7.66 GiB` | `43.52 GiB` | `1.209 GiB` | **`2.93 GiB`**（`40 s`） |
-| `Qwen3-8B` · `TP = 4`（`u = 0.85`） | `3.84 GiB` | `47.35 GiB` | `1.315 GiB` | **`3.10 GiB`**（`40 s`） |
-| `Qwen3-8B` · `TP = 8`（`u = 0.85`） | `1.94 GiB` | `49.27 GiB` | `1.368 GiB` | **`3.21 GiB`**（`43 s`） |
-| `Qwen3-30B-A3B` · `TP4+EP4`（`u = 0.88`） | `14.27 GiB` | `38.73 GiB` | — | **`2.30 GiB`**（`67 s`） |
-| `Qwen3-30B-A3B` · `DP2+TP4+EP8`（`u = 0.88`） | `7.52 GiB` | `45.21 GiB` | — | **`2.64 GiB`**（`83 s`） |
+| `Qwen3-8B` · `TP = 1`（`u = 0.85`） | `15.29 GiB` | `0.04 GiB` | `35.24 GiB`（`256,512`） | **`0.60 GiB`**（`25 s`） |
+| `Qwen3-8B` · `TP = 2`（`u = 0.85`） | `7.66 GiB` | **`0.44 GiB`** | `42.47 GiB`（`618,368`） | **`0.58 GiB`**（`41 s`） |
+| `Qwen3-8B` · `TP = 4`（`u = 0.85`） | `3.84 GiB` | **`0.44 GiB`** | `46.28 GiB`（`1,347,968`） | **`0.53 GiB`**（`43 s`） |
+| `Qwen3-8B` · `TP = 8`（`u = 0.85`） | `1.94 GiB` | **`0.44 GiB`** | `48.19 GiB`（`2,806,912`） | **`0.52 GiB`**（`46 s`） |
+| `Qwen3-30B-A3B` · `TP4+EP4`（`u = 0.88`） | `14.27 GiB` | **`0.46 GiB`** | `37.68 GiB`（`1,646,208`） | **`0.48 GiB`**（`28 s`） |
+| `Qwen3-30B-A3B` · `DP2+TP4+EP8`（`u = 0.88`） | `7.52 GiB` | **`0.56 GiB`** | `44.32–44.33 GiB`（`3,873,024`） | **`0.54 GiB`**（`35 s`） |
 
-日志里的「NPU graph memory」按捕获前后设备空闲显存差算出。固定 $u$ 扩并行时，权重变薄省出的空间主要划回本地 KV 池（同时 `non_torch` 占用也由 `TP=1` 的 `0.03 GiB` 升至 `TP=2/4/8` 的 `0.43–0.44 GiB`，权重节省并非 100% 转为 KV），使 `Qwen3-8B` 每层本地 K+V 视图由 `1.008 GiB` 扩至 `1.368 GiB`，`Qwen3-30B-A3B` 单卡 KV 池由 `38.73 GiB` 扩至 `45.21 GiB`；更大 KV 视图对应的多档图资源、多 rank 集合通信图对象与缓存分配器保留量叠加，使 `Qwen3-8B` 图差值上升 **`+0.62 GiB`**（`2.59 → 3.21 GiB`），`Qwen3-30B-A3B` 上升 **`+0.34 GiB`**（`2.30 → 2.64 GiB`；因缺逐算子分配快照，暂不归因于 FIA 工作区或单一算子）。
+在 `CANN 9.3.0` 共享图池下，尽管 `Qwen3-8B` 单卡可用 KV 池从 `35.24 GiB` 扩至 `48.19 GiB`，图显存不再随 KV 视图膨胀，反而随单卡分片变薄从 **`0.60 GiB` 微降至 `0.52 GiB`**；真正吃掉额外预算的是跨卡集合通信组初始化——HCCL 通信缓冲使 `non_torch` 从单卡 `0.04 GiB` 跳增至 **`0.44–0.56 GiB`/卡**。
 
-3. **关图与误留 `DEBUG` 的线上代价**：在 `2.4 GHz` 禁睿频 **ARM** Host 上，`Qwen3-30B-A3B` 从四卡混部 `ACLGraph` 切至双端 `--enforce-eager` 的八卡 **4P4D**（同时改变拆池拓扑、图模式与预算，纯 eager 份额待单变量拆解），`c = 1` 词间时延（TPOT）由 `77.90 ms` 升至 `307.83 ms`（`3.952×`）；`Qwen3-8B`（`TP=2` Graph 对 `2P2D` Eager）由 `87.12 ms` 升至 `150.59 ms`（`1.729×`）。即便开着图模式，误留 `VLLM_LOGGING_LEVEL=DEBUG` 也会因每步 `data_ptr()` 遍历与分配器日志抬高 Host 时延（`Qwen3-8B` `TP = 8` `c = 1` 单样本下 `TTFT` 由 `139.07 ms` 升至 `193.98 ms`，`+39.48%`）。
+3. **五档图模式加速梯度与误留 `DEBUG` 的线上代价**：在 `2.4 GHz` 禁睿频 **ARM** Host 上，单卡 `Qwen3-8B`（`408 → 128` tok，`c = 16`）从 `--enforce-eager`（`118.49 tok/s` / `132.46 ms` TPOT）切到 `PIECEWISE` 升至 `313.10 tok/s`（`2.64×`），切到 `FULL` 跃升至 **`570.32 tok/s`**（`26.36 ms` TPOT，**`4.81×`**；`FULL_AND_PIECEWISE + npugraph_ex` 为 `565.07 tok/s`，`breakable_aclgraph` 为 `564.70 tok/s`）。在 48 层 MoE `Qwen3-30B-A3B` 五臂受控实验中，仅关闭静态图（Arm A → Arm B）就使四卡混部 `c=16` 吞吐从 **`359.82` 暴跌至 `48.59 tok/s`**（`4P4D` Graph `330.34` → Eager `33.68 tok/s`，快 **`9.81×`**）。即便开着图模式，误留 `VLLM_LOGGING_LEVEL=DEBUG` 也会因每步 `data_ptr()` 遍历与分配器查询使 `Qwen3-8B TP = 8` 的 `c = 1` `TTFT` 由 `113.31 ms` 升至 **`131.70 ms`（`+16.2%`）**、`c = 16` 吞吐由 `474.28` 降至 **`425.46 tok/s`（`-10.3%`）**。
 
 ## 常见场景的 ACL Graph 配置配方（复制即跑）
 
@@ -292,7 +293,7 @@ grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serv
 | --- | --- | --- |
 | **分段编译未见融合** | 普通分段保留配置，可断图关闭外部 FX 后端 | 先核对实际图模式和可断图标志，再看各段是否匹配融合规则 |
 | **静默失效 · 开启 `cudagraph_mm_encoder: true` 后视觉未进图** | 视觉编码器有独立捕获入口。模型缺视觉图协议或 `Qwen3-VL` 开启多模态裁剪也会退出；NPU 不支持非空 `capture axes` | 先核编码器捕获开关，再查视觉图管理器初始化日志（`budgets`、`max_batch_size`、`max_frames_per_batch`） |
-| **运行期/热路径 · 误留 `VLLM_LOGGING_LEVEL=DEBUG` 导致时延暴涨或断言失败** | `ACLGraphWrapper` 每步回放前遍历位置参数 `Tensor` 校验 `data_ptr()`，910B3 实测单样本 TTFT 抬升 `+39.48%`；地址变动直接触发断言 | 生产与压测切回 `INFO`；若触发地址断言，检查外部是否更换了固定输入缓冲 |
+| **运行期/热路径 · 误留 `VLLM_LOGGING_LEVEL=DEBUG` 导致时延暴涨或断言失败** | `ACLGraphWrapper` 每步回放前遍历位置参数 `Tensor` 校验 `data_ptr()` 且 `worker.py` 查询显存统计，910B3 `TP=8` 实测 `c=1` TTFT 抬升 `+16.2%`、`c=16` 吞吐降 `-10.3%`；地址变动直接触发断言 | 生产与压测切回 `INFO`；若触发地址断言，检查外部是否更换了固定输入缓冲 |
 | **录图期炸雷 · 试跑与分段图全过，`FULL` 首档 FIA 报 `NPU out of memory`** | 录图显存吃 $F - u \times T$ 余量（910B3 可见 `60.96 GiB` 而非 `64 GiB`），`u` 过高致余量不足 FIA 工作区申请，且中途抛异常不会打印建议字节数 | 下调 `u`（如 `0.90 → 0.82`）或缩减捕获档位；录图通过后按正式 CLI 参数 `--kv-cache-memory-bytes` 固化（日志误印 `--kv-cache-memory=`） |
 | **录图期炸雷 · `TASK_QUEUE_ENABLE=2` 或 `207008` / `Alloc sq cq fail`** | `torch_npu` 不支持 `TASK_QUEUE_ENABLE=2` 下 NPU 录图（抛 `RuntimeError`）；设备流资源耗尽或旧 HDK 触发 `207008` / `Alloc sq cq fail` | 切回 `TASK_QUEUE_ENABLE=1`（或 `0`）；减少 `cudagraph_capture_sizes`、切 `FULL_DECODE_ONLY` 并升级 HDK `25.5.1+` |
 | **启动期硬拦截 · `FA3` 配 `FULL_DECODE_ONLY` 或 `PCP` 配 `FULL`** | 非 eager 下 `FA3` 与 `FULL_DECODE_ONLY` 互斥抛 `ValueError`；`PCP > 1` 暂不支持 `FULL`；非正视觉预算或项数大于最小预算抛配置异常 | 用 `FA3` 改默认 FIA、`PIECEWISE` 或 `--enforce-eager`；开 `PCP` 避开 `FULL` |
@@ -308,4 +309,4 @@ grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serv
 
 - **上游视觉图、宽度派生、后端定界与显存计量（`vllm@62d4bc3c`）**：视觉图四项字段与非正预算/负项数校验见 `compilation.py` [C1][C2]，装箱实现与设计母文见 `encoder_cudagraph.py` 与 `cuda_graphs_multimodal.md` [S8]；投机解码 `1 + k` 与 `sequence_parallel` 对齐见 `vllm.py` [C3]，全后端最低 `AttentionCGSupport` 定界见 `backend.py` [C4]；捕获前后空闲显存差计算见 `worker/gpu/model_runner.py` [C5]，MRV2 块表收集与 `_num_dirty_rows` 清零退出脏行见 `worker/gpu/block_table.py` [C32]，正式参数名 `--kv-cache-memory-bytes` 见 `arg_utils.py`。
 - 常规与可更新图见 [C9][C11]。主模型图管理器与可断图包装见 [C10][C26]，可断图开关与 FX 分段见 [C27][C24]。默认上限和录图后预算建议见 [C14][C16]。310P 启动示例见 [S25]。
-- **实测与推导边界**：`Ascend 910B3` 真机 `Qwen3-0.6B` `u = 0.90` OOM、`Qwen3-8B` `TP = 1..8` 与 `Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 图显存逆向增长、关图与 `DEBUG` 热路径税见实测基线 [M20][M21]（扩 TP/EP 图显存增量尚缺逐算子分配快照闭合分摊 [I]）；6 任务格数账与视觉 `A/B/C` 装箱数为教学示意设定 [A] 与推算 [D]。
+- **实测与推导边界**：`Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`）真机 `Qwen3-0.6B` `u = 0.82..0.92` 图池收敛（`0.36–0.45 GiB`）与录图后越界对账、五档图模式加速矩阵（`FULL` `570.32` vs `Eager` `118.49 tok/s`）、`Qwen3-8B` `TP = 1..8` 与 `Qwen3-30B-A3B` 图显存 / `non_torch` 对账、五臂 `4P4D` Eager 惩罚及 `DEBUG` 热路径税见实测基线 [M20][M21]；6 任务格数账与视觉 `A/B/C` 装箱数为教学示意设定 [A] 与推算 [D]。

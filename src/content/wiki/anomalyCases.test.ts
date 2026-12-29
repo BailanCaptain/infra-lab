@@ -21,16 +21,17 @@ describe("910B3 evidence", () => {
     expect(pageHref(id)).toBe(`#/wiki/${id}`);
     return readFileSync(`wiki/${entry!.file}`, "utf8");
   };
-  it("keeps historical pins separate from reading targets", () => {
+  it("binds verified v0.34.0 910B3 measured pins to active reading targets", () => {
     expect(anomalyCases).toHaveLength(3);
     expect(measuredContext).toMatchObject({
-      version: "v0.30.0",
-      ascend: "c09d3e20",
-      vllm: "ced6857a",
+      version: "v0.34.0",
+      cann: "9.3.0",
+      ascend: "4fdaeb39",
+      vllm: "62d4bc3c",
       device: "Ascend 910B3",
     });
     const source = page(measuredSource);
-    expect(source).toContain("verified: []");
+    expect(source).toContain("releases/v0.34.0");
     const benchmark = readFileSync(measuredContext.benchmark, "utf8");
     for (const item of anomalyCases) {
       expect(item.provenance).toBe("M");
@@ -49,29 +50,30 @@ describe("910B3 evidence", () => {
       expect(parseLearningIntent(workshopLink(intent).state.labLearningIntent)).toEqual(intent);
     }
   });
-  it("retains measured denominators and confounders", () => {
+  it("retains measured denominators and resolved v0.34.0 confounder boundaries", () => {
     const [tp, kv, pd] = anomalyCases;
     expect(tp!.kernels.map((k) => [k.name, k.totalUs])).toEqual([
-      ["MatMulV3", 70.66],
-      ["hcom_allReduce_", 525.1],
-      ["AddRmsNorm", 71.14],
+      ["MatMulV3", 70.56],
+      ["hcom_allReduce_", 864.88],
+      ["AddRmsNorm", 73.62],
     ]);
     expect(tp!.observation).toContain("0.0 µs");
     expect(kv!.kernels.map((k) => [k.name, k.count, k.totalUs])).toEqual([
-      ["aclnnContiguous_SliceAiCore_Slice", 144, 92310.6],
-      ["FIA", 108, 2356],
+      ["aclnnContiguous_SliceAiCore_Slice", 72, 190.68],
+      ["FIA", 144, 4355.72],
     ]);
-    expect(kv!.observation).toContain("两个 Decode 步");
-    expect(kv!.boundary).toMatch(/FULL.*待验证/);
+    expect(kv!.observation).toContain("whole_pool_kv_slice_detected=false");
+    expect(kv!.observation).toContain("570.32 tok/s");
     expect(pd!.kernels).toEqual([]);
-    expect(pd!.tpot?.map((r) => r.ms)).toEqual([77.9, 307.83]);
-    expect(pd!.observation).toContain("16.64 ms");
-    expect(pd!.boundary).toMatch(/Eager.*前缀缓存.*16384.*0.88.*0.85/);
+    expect(pd!.tpot?.map((r) => r.ms)).toEqual([37.23, 317.07, 36.77, 446.52, 34.59]);
+    expect(pd!.observation).toContain("11.44 ms");
+    expect(pd!.observation).toContain("0.412 ms");
+    expect(pd!.boundary).toMatch(/u=0\.85.*16384.*528\.81/);
   });
   it("never promotes a matching local name to measured evidence", () => {
     const item = localAnomaly({
       version: 1,
-      topKernels: [{ name: "hcom_allReduce_", count: 1, totalUs: 525.1 }],
+      topKernels: [{ name: "hcom_allReduce_", count: 1, totalUs: 864.88 }],
       omittedKernels: 0,
     });
     expect(item.provenance).toBe("local");

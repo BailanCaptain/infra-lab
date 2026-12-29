@@ -45,24 +45,6 @@
         "vllm-ascend": "db701c1fd31de40ab028628ee2580ae68c7fd3c0",
         "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665"
       }
-    },
-    "ascend-910b3-measured": {
-      "ref": "ascend-910b3-measured",
-      "label": "Ascend 910B3 实测历史基线",
-      "repos": {
-        "vllm-ascend": "c09d3e20b9c45c80b34ae3781440d90904a44023",
-        "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
-      },
-      "protectedFiles": [
-        "sources/ascend-910b3-measured-baseline.md",
-        "diagrams/acl-graph-fig-910b3-u090-oom-and-tp-growth.yaml",
-        "diagrams/afa-fig-kv-interleaved-contiguous-tax.yaml",
-        "diagrams/ep-fig-910b3-moe-vs-dense-and-ep8.yaml",
-        "diagrams/pd-fig-910b3-short-prompt-and-eager-trap.yaml",
-        "diagrams/tp-fig-910b3-negative-scaling.yaml",
-        "diagrams/roofline-ceiling-and-shift.yaml"
-      ],
-      "allowedShas": ["c09d3e20", "ced6857a", "8d6180e2"]
     }
   },
   "retired": [

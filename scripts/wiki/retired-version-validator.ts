@@ -93,12 +93,11 @@ function buildRetiredMatchers(reg: VersionRegistry): {
 }
 
 function buildExceptionCAllowedShaPrefixes(reg: VersionRegistry): ReadonlySet<string> {
-  const out = new Set<string>(DEFAULT_EXCEPTION_C_ALLOWED_SHAS);
   const excC = reg.exceptions["ascend-910b3-measured"];
-  if (excC) {
-    for (const sha of Object.values(excC.repos)) out.add(sha.slice(0, 8).toLowerCase());
-    for (const sha of excC.allowedShas ?? []) out.add(sha.slice(0, 8).toLowerCase());
-  }
+  if (!excC) return new Set<string>();
+  const out = new Set<string>(DEFAULT_EXCEPTION_C_ALLOWED_SHAS);
+  for (const sha of Object.values(excC.repos)) out.add(sha.slice(0, 8).toLowerCase());
+  for (const sha of excC.allowedShas ?? []) out.add(sha.slice(0, 8).toLowerCase());
   return out;
 }
 
@@ -170,9 +169,12 @@ export interface RetiredSurfaceValidationOptions {
 }
 
 function buildExceptionCSet(reg: VersionRegistry, extra?: readonly string[]): Set<string> {
-  const out = new Set<string>(DEFAULT_EXCEPTION_C_FILES);
+  const out = new Set<string>();
   const excC = reg.exceptions["ascend-910b3-measured"];
-  for (const f of excC?.protectedFiles ?? []) out.add(normalizeRel(f));
+  if (excC) {
+    for (const f of DEFAULT_EXCEPTION_C_FILES) out.add(f);
+    for (const f of excC.protectedFiles ?? []) out.add(normalizeRel(f));
+  }
   for (const f of extra ?? []) out.add(normalizeRel(f));
   return out;
 }

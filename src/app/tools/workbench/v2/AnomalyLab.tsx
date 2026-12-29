@@ -103,7 +103,7 @@ export default function AnomalyLab({ onClose }: { onClose: () => void }) {
       </div>
       <div className="al-grid">
         <aside>
-          <h3>910B3 · 历史实测</h3>
+          <h3>910B3 · 真机实测</h3>
           {[...anomalyCases, ...(local ? [local] : [])].map((c, i) => (
             <button
               key={c.intent.caseId ?? "local"}
@@ -173,7 +173,7 @@ export default function AnomalyLab({ onClose }: { onClose: () => void }) {
           </dl>
           {measured && (
             <p className="al-source">
-              历史采集，尚未在 v0.34.0 或 main 复测。
+              CANNLab 同机真机采集，已对齐 releases/v0.34.0（CANN 9.3.0）正式基线。
               <br />
               {context.benchmark}
             </p>

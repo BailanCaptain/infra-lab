@@ -268,16 +268,28 @@ import logging
 import sys
 
 TARGET = "vllm_ascend.distributed.kv_transfer.kv_p2p.mooncake_layerwise_connector"
+PARENT = "vllm_ascend.distributed.kv_transfer"
+LOGGER_MOD = "vllm_ascend.logger"
+
+
+def _force_kv_debug() -> None:
+    for name in ("vllm_ascend", PARENT, TARGET):
+        lg = logging.getLogger(name)
+        if name in (PARENT, TARGET):
+            lg.setLevel(logging.DEBUG)
+        for h in lg.handlers:
+            if h.level > logging.DEBUG:
+                h.setLevel(logging.DEBUG)
 
 
 class _KvTransferLoggerHook(importlib.abc.MetaPathFinder):
     def __init__(self) -> None:
-        self._active = False
+        self._active = set()
 
     def find_spec(self, fullname, path, target=None):
-        if fullname != TARGET or self._active:
+        if fullname not in (TARGET, LOGGER_MOD) or fullname in self._active:
             return None
-        self._active = True
+        self._active.add(fullname)
         try:
             for finder in sys.meta_path:
                 if finder is self or not hasattr(finder, "find_spec"):
@@ -285,16 +297,44 @@ class _KvTransferLoggerHook(importlib.abc.MetaPathFinder):
                 spec = finder.find_spec(fullname, path, target)
                 if spec is not None and spec.loader is not None:
                     orig_exec = spec.loader.exec_module
+                    if fullname == TARGET:
+                        def _exec_target(module, _orig=orig_exec):
+                            _orig(module)
+                            lg = logging.getLogger(TARGET)
+                            lg.setLevel(logging.DEBUG)
+                            module.logger = lg
+                            _force_kv_debug()
 
-                    def _exec(module):
-                        orig_exec(module)
-                        module.logger = logging.getLogger(TARGET)
+                        spec.loader.exec_module = _exec_target
+                    else:
+                        def _exec_logger(module, _orig=orig_exec):
+                            _orig(module)
+                            orig_apply = getattr(module, "apply_ascend_log_level", None)
+                            if callable(orig_apply):
+                                def _wrapped_apply(
+                                    level="INFO",
+                                    debug_modules=None,
+                                    module_levels=None,
+                                    _fn=orig_apply,
+                                ):
+                                    dbg = list(debug_modules or ())
+                                    if TARGET not in dbg:
+                                        dbg.append(TARGET)
+                                    res = _fn(
+                                        level=level,
+                                        debug_modules=dbg,
+                                        module_levels=module_levels,
+                                    )
+                                    _force_kv_debug()
+                                    return res
 
-                    spec.loader.exec_module = _exec
+                                module.apply_ascend_log_level = _wrapped_apply
+
+                        spec.loader.exec_module = _exec_logger
                     return spec
             return None
         finally:
-            self._active = False
+            self._active.discard(fullname)
 
 
 sys.meta_path.insert(0, _KvTransferLoggerHook())
@@ -545,35 +585,96 @@ if should_run_case "03_qwen3_30b_colocated"; then
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
 fi
 
+VALID_PD_4P4D_ARMS=(
+  "arm_a_colocated_graph"
+  "arm_b_colocated_eager"
+  "arm_c_4p4d_graph_v1"
+  "arm_d_4p4d_eager_v1"
+  "arm_e_4p4d_graph_layerwise"
+)
+NORMALIZED_PD_4P4D_ARMS=""
+
+validate_pd_4p4d_arms() {
+  if [[ -z "${PD_4P4D_ARMS:-}" ]]; then
+    return 0
+  fi
+  local raw_items=()
+  local item trimmed valid matched=0
+  IFS=',' read -r -a raw_items <<< "${PD_4P4D_ARMS}"
+  for item in "${raw_items[@]}"; do
+    trimmed="${item#"${item%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    if [[ -z "${trimmed}" ]]; then
+      continue
+    fi
+    local is_known=0
+    for valid in "${VALID_PD_4P4D_ARMS[@]}"; do
+      if [[ "${trimmed}" == "${valid}" ]]; then
+        is_known=1
+        break
+      fi
+    done
+    if [[ "${is_known}" -ne 1 ]]; then
+      echo "ERROR: Unknown PD_4P4D_ARMS entry '${trimmed}'. Allowed values: ${VALID_PD_4P4D_ARMS[*]}" >&2
+      exit 2
+    fi
+    NORMALIZED_PD_4P4D_ARMS+="${NORMALIZED_PD_4P4D_ARMS:+,}${trimmed}"
+    matched=$((matched + 1))
+  done
+  if [[ "${matched}" -eq 0 ]]; then
+    echo "ERROR: PD_4P4D_ARMS was set but contained zero valid arm IDs." >&2
+    exit 2
+  fi
+}
+
+should_run_pd_arm() {
+  local arm="$1"
+  if [[ -z "${NORMALIZED_PD_4P4D_ARMS}" ]]; then
+    return 0
+  fi
+  [[ ",${NORMALIZED_PD_4P4D_ARMS}," == *",${arm},"* ]]
+}
+
 # 04: Controlled 4P4D Graph vs Eager A/B + Mooncake V1 vs Layerwise (resolves v0.30.0 [I] confounder #2!)
 if should_run_case "04_pd_4p4d_controlled_ab"; then
+  validate_pd_4p4d_arms
   log_info "Case 04: Controlled 4P4D Graph vs Eager A/B (u=0.85, max_model_len=16384, no-prefix-cache across ALL 5 arms)"
 
   # Arm A: 4-card Colocated Graph baseline (same u=0.85, max_model_len=16384, no-prefix-cache, unique-prefix)
-  BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_a_colocated_graph" "arm_a_colocated_graph" \
-    "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
-    --tensor-parallel-size 4 --enable-expert-parallel \
-    --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \
-    --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
+  if should_run_pd_arm "arm_a_colocated_graph"; then
+    BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_a_colocated_graph" "arm_a_colocated_graph" \
+      "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
+      --tensor-parallel-size 4 --enable-expert-parallel \
+      --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \
+      --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
+  fi
 
   # Arm B: 4-card Colocated Eager (isolates PURE Eager penalty on 48-layer MoE, same unique-prefix)
-  BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_b_colocated_eager" "arm_b_colocated_eager" \
-    "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
-    --tensor-parallel-size 4 --enable-expert-parallel \
-    --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \
-    --enforce-eager
+  if should_run_pd_arm "arm_b_colocated_eager"; then
+    BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_b_colocated_eager" "arm_b_colocated_eager" \
+      "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
+      --tensor-parallel-size 4 --enable-expert-parallel \
+      --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \
+      --enforce-eager
+  fi
 
   # Arm C: 4P4D PURE Graph-mode with MooncakeConnectorV1 (isolates PURE PD penalty in Graph mode!)
-  run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_c_4p4d_graph_v1" \
-    "arm_c_4p4d_graph_v1" "MooncakeConnectorV1" "${PROXY_V1_SCRIPT}" "graph" 262
+  if should_run_pd_arm "arm_c_4p4d_graph_v1"; then
+    run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_c_4p4d_graph_v1" \
+      "arm_c_4p4d_graph_v1" "MooncakeConnectorV1" "${PROXY_V1_SCRIPT}" "graph" 262
+  fi
 
   # Arm D: 4P4D Eager-mode with MooncakeConnectorV1 (direct v0.30.0 replication arm)
-  run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_d_4p4d_eager_v1" \
-    "arm_d_4p4d_eager_v1" "MooncakeConnectorV1" "${PROXY_V1_SCRIPT}" "eager" 262
+  if should_run_pd_arm "arm_d_4p4d_eager_v1"; then
+    run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_d_4p4d_eager_v1" \
+      "arm_d_4p4d_eager_v1" "MooncakeConnectorV1" "${PROXY_V1_SCRIPT}" "eager" 262
+  fi
 
   # Arm E: 4P4D Graph-mode with MooncakeLayerwiseConnector + D-first layerwise proxy (KV transfer overlap A/B)
-  run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_e_4p4d_graph_layerwise" \
-    "arm_e_4p4d_graph_layerwise" "MooncakeLayerwiseConnector" "${PROXY_LW_SCRIPT}" "graph" 262
+  if should_run_pd_arm "arm_e_4p4d_graph_layerwise"; then
+    run_pd_4p4d_arm "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_e_4p4d_graph_layerwise" \
+      "arm_e_4p4d_graph_layerwise" "MooncakeLayerwiseConnector" "${PROXY_LW_SCRIPT}" "graph" 262
+  fi
 fi
 
 log_info "=== 8-Card Suite Complete -> ${OUTPUT_DIR} ==="

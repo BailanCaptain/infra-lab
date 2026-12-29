@@ -1,17 +1,18 @@
 mode: native-svg
 id: afa-fig-kv-interleaved-contiguous-tax
-caption: Ascend 910B3 普通 GQA 页交错 KV 非连续拷贝税与批内摊销剖析：上半部展示单块共享显存 [2, num_blocks, block_size, kv_heads, head_dim] 采用 (H, 2H) 页交错步长导致 kv_cache[0]/kv_cache[1] 跨页非连续；中部在同一 3 步（1 Prefill + 2 Decode）Eager 采样窗口内对照 FIA 内部整池 aclnnContiguous_SliceAiCore_Slice 开销（Qwen3-8B 2 步 Decode 共 144 次 = 92.31 ms［46.16 ms/步，读写 58.99 GiB/步］，大 Slice 占总算子时 62.22%［全部 Slice 为 62.46%］vs 3 步 108 次 FIA 核 2.36 ms，二者相差 39.18×；2 层裁剪 MoE 单次 13.67 ms，大 Slice 占总算子时 95.99%［全部 Slice 为 96.01%］）；底部展示固定 TP=1 下 c=1→c=16 的 TPOT 仅增 +2.84% 而吞吐跃升 15.3 倍，并明确线上 FULL 图重放整池复制与批内整池拷贝均摊均属待线上设备时间线验证的条件假设。
+caption: >-
+  Ascend 910B3（releases/v0.34.0，CANN 9.3.0）普通 GQA 页交错 KV 视图与三档图模式 Profiler 闭环剖析：上半部展示单块共享物理块缓存 [2, num_blocks, block_size, kv_heads, head_dim] 通过 _reshape_combined_attention_kv_cache（as_strided）拆出跨页非连续 K/V 视图；中部以 04_full_graph_kv_slice 三档真机设备时间线证实 CANN 9.3.0 已彻底消除早期 CANN 9.1.0 历史快照的整池 KV Slice（三档 whole_pool_kv_slice_detected 均为 false），Eager 下仅余 72 次小激活 aclnnContiguous_Slice（190.68 µs，占设备时间 0.304%），而 FULL 与 FULL_AND_PIECEWISE 图下 aclnnContiguous_Slice 精确归零（0 次 / 0.0%）；底部展示单卡 Qwen3-8B（u=0.85，408→128 tok）在 c=16 下从 Eager 118.49 tok/s 经 PIECEWISE 313.10 tok/s 跃升至 FULL 570.32 tok/s（4.81×）。
 size: [860, 640]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L118'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L103-L115'
     symbols: ['get_kv_cache_shape']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5054-L5076'
-    symbols: ['strided_attention_cache_layers', 'requires_contiguous_pa_kv_cache']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5884-L5931'
-    symbols: ['as_strided', 'is_contiguous']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L823-L873'
-    symbols: ['_get_kv_cache_view', '_get_fia_params', 'DecodeOnly']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L212-L224'
-    symbols: ['npu_fused_infer_attention_score', 'contiguous']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L660-L715'
-    symbols: ['register_task', '_npu_fused_infer_attention_score_get_max_workspace']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L376-L395'
+    symbols: ['requires_contiguous_pa_kv_cache']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L738-L770'
+    symbols: ['_reshape_combined_attention_kv_cache', 'as_strided']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L884-L905'
+    symbols: ['_get_kv_cache_view', '_get_fia_params']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L316-L345'
+    symbols: ['npu_fused_infer_attention_score']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L667-L735'
+    symbols: ['full_graph_fia', '_npu_fused_infer_attention_score_get_max_workspace']

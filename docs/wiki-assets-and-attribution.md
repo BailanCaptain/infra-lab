@@ -18,7 +18,7 @@
 | 首页城市与硬件 3D 资产 | 首页服务器城市模型、硬件 5 级钻取探索 `.glb` 资产与 Draco 解码器 | `public/models/`、`assets/city/`（贴图与建模说明）、`public/experiences/`（MIT）；`public/draco/` 遵循 `public/draco/LICENSE`（**Apache-2.0**） |
 | 论文与官方模型材料 | 正文引用公开论文、官方文档与模型结构配置（`Qwen3-8B`、`Qwen3-30B-A3B`、`GLM-5.3-Flash`、`DeepSeek-V4.1-Flash`），固定出处记录在 `sources` | 仅引用机制、公式与公开配置数值，未打包分发任何模型权重 |
 | `vLLM` / `vLLM-Ascend` 源码摘录与快照 | 固定 `commit/path#L起-L止` 的源码证据与不可变 `raw` 摘录 | `wiki/raw/sha256-*.md`；严格保留上游 **Apache-2.0** 许可与版权归属 |
-| Ascend 910B3 实机量测基线 | 本项目在 `1×` 与 `8× Ascend 910B3`（`CANN 9.1.0`、`vllm-ascend 0.30.0`）环境采集的一手脱敏基线数据 | `wiki/sources/ascend-910b3-measured-baseline.md` 与 `docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md` |
+| Ascend 910B3 实机量测基线 | 本项目在同机 `1×` 与 `8× Ascend 910B3`（`CANN 9.3.0`、`releases/v0.34.0` `vllm-ascend@4fdaeb39` / `vllm@62d4bc3c`）环境采集的一手真机基线数据及早期历史对照档案 | `wiki/sources/ascend-910b3-measured-baseline.md`、`docs/benchmarks/2026-12-30-ascend-910b3-v034-measured-evidence.md`（及历史归档 `docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md`） |
 
 ## 新资料入库规范
 

@@ -149,7 +149,7 @@ describe("wiki/versions.json single version registry", () => {
         expect(retired.test(sha), sha).toBe(false);
       }
     }
-    expect(VERSION_REGISTRY.exceptions["ascend-910b3-measured"]).toBeDefined();
+    expect(VERSION_REGISTRY.exceptions["ascend-910b3-measured"]).toBeUndefined();
     for (const { ref, versionPattern } of SIMULATED_WAVE3_REGISTRY.retired) {
       expect(VERSION_REGISTRY.retired).toContainEqual(expect.objectContaining({ ref, versionPattern }));
     }

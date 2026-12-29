@@ -728,10 +728,12 @@ def render_evidence_summary_md(manifest: Dict[str, Any], report: Dict[str, Any])
 
     acl = ex.get("1card", {}).get("aclgraph_matrix") or {}
     if acl:
+        first_mode_c1 = next(iter(acl.values()), {}).get("c=1") or {}
+        measured_prompt_tok = first_mode_c1.get("mean_prompt_tokens") or 262
         lines.extend(
             [
                 "",
-                "## 2. 1-Card ACLGraph Matrix (`Qwen3-8B`, `u=0.85`, `262 -> 128` tok)",
+                f"## 2. 1-Card ACLGraph Matrix (`Qwen3-8B`, `u=0.85`, `{measured_prompt_tok} -> 128` tok)",
                 "",
                 "| Mode | `c=1` TTFT / TPOT (ms) | `c=16` TTFT / TPOT (ms) | `c=16` Output Throughput (tok/s) |",
                 "|---|---:|---:|---:|",

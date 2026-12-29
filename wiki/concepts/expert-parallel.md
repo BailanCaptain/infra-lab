@@ -17,6 +17,7 @@ legacyAnchors:
   开销账与什么时候别扩-ep: 运行开销与什么时候别扩-ep
   常见误解: 多卡-ep-边界与常见误区核对
   生产边界与防坑速查表: 多卡-ep-边界与常见误区核对
+  真机实测ascend-910b3-上-moe-反超稠密与扩至-ep8-的负扩展: 真机实测ascend-910b3-上-30b-moe-四卡效率与扩至-ep8-的并发拐点
 summary: >-
   专家并行把一层的专家分放到多张卡上。每张卡少存了一部分权重，但词元选中的专家可能在别处，需要跨卡传送数据。
 aliases:
@@ -46,7 +47,7 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L678-L938'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L246-L356'
   - 'vllm@62d4bc3c:docs/serving/expert_parallel_deployment.md#L1-L297'
-  - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L800-L1077'
+  - 'raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1145'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L309'
 verified: [releases/v0.34.0]
@@ -65,13 +66,15 @@ relations:
     kind: builds-on
     note: EP 横跨多个 DP 执行组，决定两组对齐宽度与空闲组陪跑约束
 contradicts: []
-updated: '2026-12-28'
+updated: '2026-12-30'
 origin: gap
 rawSources:
   - >-
     raw/sha256-02a364c2235bec48cffc95e2cb4d78f82da867df5a0a842feb9e3d20b299510d.md
   - >-
     raw/sha256-42d0164832cbf07480425f6a5b9d053931b2662be6108fdf1cc7a0c53767dc63.md
+  - >-
+    raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md
 ---
 
 一层有 8 个专家，每张卡只能放 2 个。假如输入在第 0 张卡，选中的两个专家却都在别处，计算要去哪里做，结果又回到哪里？
@@ -299,26 +302,26 @@ title: 随文活体算例标尺 · MoE 专家切分与 Dispatch+Combine 通信
 summary: 对照路由专家总数与 top-k 激活率、EP 开启 vs 关闭的单卡专家驻留形态，以及昇腾 MC2/AllGather 选路与派发收回通信量。
 ```
 
-### 真机实测：Ascend 910B3 上 MoE 反超稠密与扩至 EP=8 的负扩展
+### 真机实测：Ascend 910B3 上 30B MoE 四卡效率与扩至 EP=8 的并发拐点
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、历史测量、`INFO` 干净态）下，以统一脚本（平均 `262` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时：
+在单机八卡 `Ascend 910B3`（`releases/v0.34.0`、`CANN 9.3.0`、`INFO` 干净态）下，以同机统一脚本（`/v1/completions` 平均 `408` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDQuMzMsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjMyNzY4fQ)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时：
 
 ```wiki-diagram
 file: ep-fig-910b3-moe-vs-dense-and-ep8
 ```
 
-| 实测拓扑（`Ascend 910B3`，BF16，统一 `262`-tok 输入 / `128`-tok 输出，显存利用率上限 `u=0.85 / 0.88`） | 权重 / 卡 | 可用 KV / 卡（总容量） | 图显存 / 卡 | `c=1` TTFT / TPOT (`ms`) | `c=16` 总吞吐 (`tok/s`) | 单卡效率 (`tok/s/卡`) |
+| 实测拓扑（`Ascend 910B3`，`v0.34.0` / `CANN 9.3.0`，BF16，统一 `408 → 128` tok） | 权重 / 卡 | 可用 KV / 卡（总容量） | 图显存 / 卡 | `c=1` TTFT / TPOT (`ms`) | `c=16` 总吞吐 (`tok/s`) | 单卡效率 (`tok/s/卡`) |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| `Qwen3-8B` 稠密 · `TP=4`（`u=0.85`） | `3.84 GiB` | `47.35 GiB`（`1,379,200` tokens） | `3.10 GiB` | `124.14` / `90.57` | `167.30` | `41.83` |
-| `Qwen3-30B-A3B` · `TP=4+EP=4`（`u=0.88`） | `14.27 GiB`（`14.2652`） | `38.73 GiB`（`1,692,032` tokens） | `2.30 GiB` | `331.10` / **`77.90`** | **`179.70`** | **`44.93`** |
-| `Qwen3-30B-A3B` · `DP=2+TP=4+EP=8`（`u=0.88`） | **`7.52 GiB`**（`7.5152`） | `45.21 GiB`（`3,950,336` tokens，双 DP） | `2.64 GiB` | `445.66` / `96.36` | `149.45`（`-16.83%`） | `18.68`（`-58.4%`） |
+| `Qwen3-8B` 稠密 · `TP=4`（`u=0.85`，`FULL_AND_PIECEWISE`） | `3.84 GiB` | `46.28 GiB`（`1,347,968` tokens） | `0.53 GiB` | `97.39` / **`28.00`** | **`508.22`** | **`127.06`** |
+| `Qwen3-30B-A3B` · `TP=4+EP=4`（`u=0.88`，`FULL_DECODE_ONLY`） | `14.27 GiB`（`14.2652`） | `37.68 GiB`（`1,646,208` tokens） | `0.48 GiB` | `334.56` / **`35.06`** | **`399.39`** | **`99.85`** |
+| `Qwen3-30B-A3B` · `DP=2+TP=4+EP=8`（`u=0.88`，`FULL_DECODE_ONLY`） | **`7.52 GiB`**（`7.5152`） | `44.32–44.33 GiB`（`3,873,024` tokens，双 DP） | `0.54 GiB` | `540.28` / `41.70` | `358.08`（`-10.3%`；**`c=32` 达 `528.81`**） | `44.76`（**`c=32` 达 `66.10`**） |
 
-1. **为什么 30.5B 总参的 MoE 在同四卡下反超 8B 稠密？** `Qwen3-30B-A3B` 每次前向仅激活 `128` 个路由专家中的 `8` 个（激活参数约 `3.3B`，远低于稠密 `8.2B`）；此外四卡加载 `14.27 GiB` 权重后每卡剩余本地 KV 池为 `38.73 GiB`（小于 `Qwen3-8B TP=4` 的 `47.35 GiB`，静态图显存亦仅 `2.30 GiB` 对比 `3.10 GiB`）。实测 `TP=4+EP=4` 的 `c=1 TPOT` 比 `8B TP=4` 快 `12.67 ms`，`c=16` 总吞吐高出 `+7.4%`（`179.70` vs `167.30 tok/s`）。
-2. **扩至八卡 `DP=2+TP=4+EP=8` 的显存收益精确兑现，但形成单一 8 卡故障域。** `Qwen3-30B-A3B` 全部 `48` 层 × `128` 个路由专家的 BF16 权重严格等于 `54.000 GiB`；从 `EP=4` 扩到 `EP=8` 后，每卡常驻专家由 `32` 个精确减半至 `16` 个，**路由专家权重**从 `13.500 GiB` 精确减半至 `6.750 GiB`，叠加恒定的非专家权重 `0.7652 GiB/卡` 后单卡总权重由 `14.2652` 降至 `7.5152 GiB`（实降 **`47.32%`**，图显存 `2.64 GiB`），双 DP 引擎合计将 KV 容量扩至 `3,950,336 tokens`（每 DP `1,975,168 tokens`）。**注意拓扑边界**：此时每个 DP 组仅持有 `64/128` 个路由专家，**绝不是独立的完整模型副本**——两组经跨组 EP 锁在同一个 **8 卡单故障域**内，任一卡故障都会拖垮全部 8 卡（对比启 2 组独立 `TP4+EP4` 实例可天然故障隔离）：
+1. **为什么 `30.5B` 总参的 MoE 在同四卡下能紧咬 `8B` 稠密延迟？** 单卡装不下的 `Qwen3-30B-A3B`（整模 `BF16` `56.87 GiB`）每次前向仅激活 `128` 个路由专家中的 `8` 个（激活参数约 `3.3B`，低于稠密 `8.2B`，但层数从 `36` 层增至 `48` 层且含路由分组开销）。在 `CANN 9.3.0` 消除早期历史快照中的整池 KV `Slice` 混杂项后，四卡 `TP=4+EP=4` 以 **`3.73×` 总参数量**跑出 `c=1 TPOT = 35.06 ms`、`c=16` 总吞吐 **`399.39 tok/s`**（`99.85 tok/s/卡`），达到四卡稠密 `Qwen3-8B TP=4`（`508.22 tok/s` / `28.00 ms`）吞吐的 `78.6%`，并因 GQA KV 头更少（4 头切至每卡 1 头）在每卡 `37.68 GiB` KV 池内反比 `8B`（`46.28 GiB`）多容纳 `+22.1%` 词位（`1,646,208` vs `1,347,968`）。
+2. **扩至八卡 `DP=2+TP=4+EP=8` 的显存收益精确兑现，但形成单一 8 卡故障域。** `Qwen3-30B-A3B` 全部 `48` 层 × `128` 个路由专家的 BF16 权重严格等于 `54.000 GiB`；从 `EP=4` 扩到 `EP=8` 后，每卡常驻专家由 `32` 个精确减半至 `16` 个，**路由专家权重**从 `13.500 GiB` 精确减半至 `6.750 GiB`，叠加恒定的非专家权重 `0.7652 GiB/卡` 后单卡总权重由 `14.2652` 降至 `7.5152 GiB`（实降 **`47.32%`**，图显存仅 `0.54 GiB`），双 DP 引擎合计将 KV 容量扩至 **`3,873,024 tokens`**（每 DP `1,936,512 tokens`，较四卡提升 **`2.35×`**）。**注意拓扑边界**：此时每个 DP 组仅持有 `64/128` 个路由专家，**绝不是独立的完整模型副本**——两组经跨组 EP 锁在同一个 **8 卡单故障域**内，任一卡故障都会拖垮全部 8 卡（对比启 2 组独立 `TP4+EP4` 实例可天然故障隔离）：
 
 $$W_{\text{EP8, card}} = \frac{48 \times 128 \times 3 \times 2048 \times 768 \times 2\text{ B}}{8} + 0.7652\text{ GiB} = 6.750\text{ GiB} + 0.7652\text{ GiB} = 7.5152\text{ GiB}$$
 
-3. **为何容量翻倍后，在 `c≤16` 下吞吐与延迟却双双劣化？** 运行采样首先排除了“请求全打进单组”的猜测（`c=1` 分布 `1/0`、`c=4` 为 `2/2`、`c=16` 为 `8/8`，零抢占）。性能回落与四项因素相关：① 在 历史实测的 Atlas A2 策略 `CAPACITY_AND_EXPERT_DENSITY`（无 LoRA、未启用融合）下，进入 `MC2` 要求 `ep_world_size >= 16`，故 `EP=4` 与 `EP=8` 均选中 `ALLGATHER`，且 `dp_size > 1` 仅在八卡双 DP 组触发每层跨 DP `all_gather + reduce_scatter`；② `c=1` 单请求落在 `DP0` 时，空闲 `DP1` 仍须跑 `execute_dummy_batch` 陪跑（与跨 DP 通信、机内高速互联 HCCS 及非统一内存访问 NUMA 绑核回退共同构成 `+18.46 ms` 候选因素，尚缺逐步轨迹拆分各自份额）；③ `c=16` 均分双 DP 后每组仅 `8` 个并发，批度减半且双池隔离使 `c=16` 日志记录的前缀缓存命中率由单引擎 `25.5%` 变为双引擎 `16.3%` / `17.8%`，宿主机绑核亦回退全局分片（`global-slice`）；④ 本次最高压测至 `c=16`，`c=32` 仅是恢复每 DP `16` 请求的第一个对照起点，高并发反超拐点仍待实测。
+3. **为何 `c≤16` 吞吐暂降 `-10.3%`，而推至八卡 `c=32` 达 `528.81 tok/s`？** ① 在 `v0.34.0` Atlas A2 策略 `CAPACITY_AND_EXPERT_DENSITY`（无 LoRA、未启用融合）下，进入 `MC2` 要求 `ep_world_size >= 16`，故 `EP=4` 与 `EP=8` 均选中 `ALLGATHER`，且 `dp_size > 1` 仅在八卡双 DP 组触发每层跨 DP `all_gather + reduce_scatter`；② `c=1` 单请求落在 `DP0` 时，空闲 `DP1` 仍须跑 `execute_dummy_batch` 陪跑（与跨 DP 通信、机内高速互联 HCCS 及容器内 `global-slice` 绑核回退共同构成 `+6.64 ms` `TPOT` 增量）；③ `c=16` 均分双 DP 后每组仅 `8` 个并发，批度减半使总吞吐暂由 `399.39` 降至 `358.08 tok/s`（`-10.3%`）；④ 将八卡总并发推升至 **`c=32`**（恢复每个 DP 组与四卡 `c=16` 相同的 `16` 并发）后，整机吞吐升至 **`528.81 tok/s`**（较四卡 `c=16` 高 **`+32.4%`**，`TPOT = 49.40 ms`，单卡效率 `66.10 tok/s/卡`；四卡同 `c=32` 本次未单列采集）。
 
 ## 昇腾 MoE 通信选路：MC2、AllGather 与四族硬件策略
 
@@ -365,7 +368,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
   --gpu-memory-utilization 0.88
 ```
 
-2. **单机八卡（`DP=2, TP=4, EP=8`）**：用于换取 `3.95M` 长上下文 KV 池或高并发场景（注意 8 卡同属单一故障域）：
+2. **单机八卡（`DP=2, TP=4, EP=8`）**：用于换取 `3.87M` 长上下文 KV 池或 `c≥32` 高并发场景（注意 8 卡同属单一故障域）：
 
 ```bash
 vllm serve Qwen/Qwen3-30B-A3B \
@@ -391,7 +394,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 运行开销与什么时候别扩 EP
 
-EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩阵乘效率，代价是每层跨卡派发/收回通信、重排缓冲、热点专家拖慢同步屏障、`DP > 1` 下的空闲组陪跑，以及跨组耦合带来的**更大单故障域**。对于四卡已装下的模型（如 `Qwen3-30B-A3B`），在 910B3 真机实测中扩至八卡 `DP=2+TP=4+EP=8` 虽把路由专家权重减半并解锁 `3.95M` KV 容量，但在 `c≤16` 下因未达 A2 `MC2` 门槛触发跨 DP `ALLGATHER + ReduceScatter`、低并发批度稀释与双池前缀隔离，总吞吐反由 `179.70` 跌至 `149.45 tok/s`（单卡效率暴跌 `58.4%`）。在确认四卡 KV 容量见底或稳定并发显著高于 `c=16` 之前，基于单套 `TP=4+EP=4` 实测吞吐与故障域隔离架构外推（非双实例并发实测），优先采用 **2 套独立 `TP=4+EP=4` 副本**配合外层网关负载均衡，比拉成单一 `DP=2+TP=4+EP=8` 故障域更稳更快。
+EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩阵乘效率，代价是每层跨卡派发/收回通信、重排缓冲、热点专家拖慢同步屏障、`DP > 1` 下的空闲组陪跑，以及跨组耦合带来的**更大单故障域**。对于四卡已装下的模型（如 `Qwen3-30B-A3B`），在 910B3 `v0.34.0` 真机实测中扩至八卡 `DP=2+TP=4+EP=8` 把路由专家权重减半并解锁 `3.87M` KV 容量：当并发 `c≤16` 时因未达 A2 `MC2` 门槛触发跨 DP `ALLGATHER + ReduceScatter` 与双 DP 批度稀释，总吞吐暂由 `399.39` 降至 `358.08 tok/s`（`-10.3%`）；推升至 `c=32`（每 DP 满载 16 并发）后总吞吐达 **`528.81 tok/s`**（`+32.4%`，单卡效率 `66.10` 对四卡 `99.85 tok/s/卡`）。若四卡 `1.65M` KV 容量已够用，基于单套 `TP=4+EP=4` 实测吞吐与故障域隔离架构外推（非双实例同机并发实测），优先采用 **2 套独立 `TP=4+EP=4` 副本**配合外层网关负载均衡，比拉成单一 `DP=2+TP=4+EP=8` 故障域更省跨组通信且天然故障隔离。
 
 ## 多卡 EP 边界与常见误区核对
 
@@ -403,7 +406,7 @@ EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩
 | **把 `DP=2+TP=4+EP=8` 里的单个 DP 组当成完整模型副本** | 错。跨组 EP 下每个 DP 组仅持全模型一半路由专家（`64/128`），两组锁在同一个 **8 卡单故障域**里且空闲组每步须陪跑，不能像独立副本那样单组容灾 | 追求吞吐翻倍与故障隔离且四卡已装下时，优先部署 2 套独立 `TP4+EP4` 实例而非拉成单 `EP8` 域 |
 | **以为开 EP 就会自动负载均衡，或以为开 MC2 就是开 EPLB** | EP 只决定专家静态归属，MC2 只决定通信搬运方式，**EPLB**（专家并行负载均衡）才按热度重排或增配副本；默认均关闭 | 查日志 `Dynamic EPLB is ...` 与 `The number of redundant experts is ...` 确认真实状态 |
 | **以为 EP 需要额外准备一批卡，或会和 TP 把路由专家越切越碎** | EP 复用同一批卡：开启后 `ep_size` 由 `DP × TP` 拍平得出（无独立 `--ep-size` 参数），路由专家内部 `tp_size = 1` 完整计算，仅共享专家继续走机内 TP | 只在 `--enable-expert-parallel` 关闭时，专家矩阵才会按 `DP × TP` 展平切片 |
-| **以为在 Atlas A2 上把四卡扩到八卡 `EP=8` 就能进 `MC2` 或吞吐必涨** | A2 无 LoRA 下进 `MC2` 须 `EP ≥ 16` 且每卡专家 $\le 24$；`EP=8` 仍走 `ALLGATHER` 且 `DP=2` 触发跨 DP 同步与低并发批度稀释（910B3 `c=16` 反从 `179.70` 跌至 `149.45 tok/s`） | 确认四卡 KV 容量见底或稳定并发显著高于 `c=16` 再扩八卡双 DP；单机 `EP=8` 勿按 `MC2` 预期 |
+| **以为在 Atlas A2 上把四卡扩到八卡 `EP=8` 就能进 `MC2` 或低并发吞吐必涨** | A2 无 LoRA 下进 `MC2` 须 `EP ≥ 16` 且每卡专家 $\le 24$；`EP=8` 仍走 `ALLGATHER` 且 `DP=2` 触发跨 DP 同步与低并发批度稀释（910B3 `c=16` 由 `399.39` 暂降至 `358.08 tok/s`，八卡 `c=32` 恢复每 DP 16 并发后升至 `528.81 tok/s`） | 确认四卡 KV 容量见底或业务并发足以喂饱双 DP 池再扩八卡；单机 `EP=8` 勿按 `MC2` 预期 |
 | **以为一有预填充就会退回 `AllGather`，或以为只要开 EP 就必走 `MC2`** | 选路按硬件策略与动态容量 `mc2_tokens_capacity` 判定：短提示词仍在门槛内仍走 `MC2`；310P 恒走 `ALLGATHER`；挂载 `LoRA + EP` 强制走 `ALLTOALL` | 核对芯片族与启动期计算出的 `mc2_tokens_capacity`，不把单机/历史数值当成全站常数 |
 | **看到配置里出现 GPU 后端名（DeepEP / FlashInfer）误以为 NPU 在跑 GPU 核** | 上游 `--all2all-backend`（如 `deepep_low_latency` / `flashinfer_nvlink_*`）面向 GPU/NVLink 环境；昇腾 `v0.34.0` 按 `HardwareProfile` 走原生 `MC2 / FUSED_MC2 / ALLGATHER / ALLTOALL` | 勿直接照抄上游 GPU EP 教程的 `--all2all-backend` 参数到昇腾环境 |
 
@@ -415,5 +418,5 @@ EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩
 
 - **上游 `vllm` 开关、校验、并行配置与陪跑**：`enable_expert_parallel` 与 `all2all_backend` 见 `vllm/config/parallel.py` [C1]；非 MoE 校验见 `vllm/config/model.py` [C2]；`FusedMoEParallelConfig` 见 `fused_moe/config.py` [C3]；跨 DP 空闲组 `execute_dummy_batch` 陪跑见 `vllm/v1/engine/core.py` [C4]；上游 EP 部署指南见 `expert_parallel_deployment.md` [S9]。
 - **昇腾 `vllm-ascend` 四族选路、配置与派发收回**：`HardwareProfile.moe_comm_policy` 四族策略见 `hardware_profile.py` [C5]；`set_mc2_tokens_capacity` 与 `select_moe_comm_method` 见 `ascend_forward_context.py` [C6]；`enable_fused_mc2` / `multistream_overlap_shared_expert` 配置校验见 `ascend_config.py` [C7]；MC2 派发收回与 `expert_map` 校验见 `token_dispatcher.py` [C8]。 共享专家融合限制见 [C11]，动静态 EPLB 配置见 [C12]。
-- **真机实测与推导/示意口径**：`Ascend 910B3` 下 `Qwen3-8B TP=4`（`47.35 GiB` KV、`3.10 GiB` 图显存）与 `Qwen3-30B-A3B` `TP4+EP4`（`14.27 GiB` 权重、`38.73 GiB` KV、`2.30 GiB` 图、`77.90 ms` TPOT、`179.70 tok/s`）对比 `DP2+TP4+EP8`（`7.52 GiB` 权重、`45.21 GiB` KV、`2.64 GiB` 图、`96.36 ms` TPOT、`149.45 tok/s`）见实测快照 [M10]；`60 GiB / 15 GiB`、`512 KiB / 20 MiB` 与 `Qwen3-30B-A3B` 权重折算由形状与精度静态推算 [D]；`4` 卡 `8` 专家手算、6 格等待时间轴与双机 16 卡 `EP16` 三维动画（`18` 专家/卡、`top-8`、权重和 `2.5`）为教学示意设定 [A]。
-- **待核项**：`Qwen3-30B-A3B` 在 `Ascend 910B3` 上 `EP=8` 于 `c≥32` 高并发下反超四卡 `EP=4` 的真实吞吐交叉点、逐卡热点峰均比及 HCCL 实际字节轨迹尚待高并发实测补齐 [I]。
+- **真机实测与推导/示意口径**：`Ascend 910B3`（`v0.34.0` / `CANN 9.3.0`）下 `Qwen3-8B TP=4`（`46.28 GiB` KV、`0.53 GiB` 图显存、`28.00 ms` TPOT、`508.22 tok/s`）与 `Qwen3-30B-A3B` `TP4+EP4`（`14.27 GiB` 权重、`37.68 GiB` KV、`0.48 GiB` 图、`35.06 ms` TPOT、`399.39 tok/s`）对比 `DP2+TP4+EP8`（`7.52 GiB` 权重、`44.33 GiB` KV、`0.54 GiB` 图、`41.70 ms` TPOT、`c=16` `358.08 tok/s` 及 `c=32` `528.81 tok/s`）见实测快照 [M10]；`60 GiB / 15 GiB`、`512 KiB / 20 MiB` 与 `Qwen3-30B-A3B` 权重折算由形状与精度静态推算 [D]；`4` 卡 `8` 专家手算、6 格等待时间轴与双机 16 卡 `EP16` 三维动画（`18` 专家/卡、`top-8`、权重和 `2.5`）为教学示意设定 [A]。
+- **待核项**：`Qwen3-30B-A3B` 在 `Ascend 910B3` 上双实例独立 `2 × (TP4+EP4)` 同机并发压测对照、逐卡热点峰均比及跨 DP `ALLGATHER` 逐层 HCCL 实际字节轨迹尚待专项采集补齐 [I]。

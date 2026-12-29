@@ -2,7 +2,9 @@
 
 本手册面向 **Stage 4 真机复测执行人员**，用于在 GitCode CANNLab（`https://gitcode.com/org/cann/cannlab/environment`）上以**完全可复现、带 SHA-256 证据链**的方式完成 `Ascend 910B3`（单卡 + 八卡 A2）在 `releases/v0.34.0` 正式版上的全量复测，关闭 `v0.30.0` 历史基线中遗留的两项 `[I]` 混杂项，并最终退役 `wiki/versions.json` 中的 **显式例外 C（`ascend-910b3-measured`）**。
 
-> **重要提醒**：本工具包位于 [scripts/benchmarks/v034-910b3/](../../scripts/benchmarks/v034-910b3/)，所有脚本均支持 `--dry-run` 预演模式。上云开卡前可先在本地跑单测，上卡后先跑 `--dry-run` 确认权重路径与端口无冲突再启动正式压测。
+> **Stage 4 执行完成归档（2026-12-30）**：本手册所定义的 1-Card + 8-Card 复测套件已在 CANNLab 八卡 `Ascend 910B3` 实例 `A2_edtdo`（`CANN 9.3.0 V100R001C13B116`、`HDK 25.5.0`、`torch_npu 2.13.0.post1`、`vllm@62d4bc3c`、`vllm-ascend@4fdaeb39`）上全量跑通并通过 SHA-256 完整性校核（`1card` `58d29834...`、`8card` `c91a2fff...`、`combined` `ce1b087b...`，合计 `1,053` 个文件），两项历史 `[I]` 混杂项全部升级为 `[M]`，**显式例外 C（`ascend-910b3-measured`）已正式退役**。完整实测账本见 [docs/benchmarks/2026-12-30-ascend-910b3-v034-measured-evidence.md](2026-12-30-ascend-910b3-v034-measured-evidence.md)，不可变原始摘录见 [wiki/raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md](../../wiki/raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md)，知识库基线页见 [wiki/sources/ascend-910b3-measured-baseline.md](../../wiki/sources/ascend-910b3-measured-baseline.md)。
+
+> **重要提醒**：本工具包位于 [scripts/benchmarks/v034-910b3/](../../scripts/benchmarks/v034-910b3/)，所有脚本均支持 `--dry-run` 预演模式（`run_8card_suite.sh` 还支持 `PD_4P4D_ARMS=arm_e_4p4d_graph_layerwise bash run_8card_suite.sh --cases 04_pd_4p4d_controlled_ab ...` 按需单臂重跑，并对未知臂名做非零退出校验）。上云开卡前可先在本地跑单测，上卡后先跑 `--dry-run` 确认权重路径与端口无冲突再启动正式压测。
 
 ---
 
@@ -18,7 +20,7 @@
 ### 1.2 必须攻克的两项 `v0.30.0` `[I]` 混杂项
 
 1. **混杂项 #1（1-Card `04_full_graph_kv_slice`）**：`v0.30.0` 仅采集了 `EAGER` 下的 `aclnnContiguous_SliceAiCore_Slice` 整池 KV 复制耗时（占设备算子时间 `62.220%`），线上 `FULL` 图下是否仍触发整池复制属于条件外推 `[I]`。`run_1card_suite.sh` 通过 `--profiler-config '{"profiler":"torch","torch_profiler_dir":"...","torch_profiler_with_stack":false}'`（替代 `v0.34.0` 已移除的 `VLLM_TORCH_PROFILER_DIR`）+ `/start_profile` → Decode → `/stop_profile` 在同 `u=0.75` 下直接采集 `EAGER` vs `FULL` 对照（并附加采集线上 `u=0.85` `FULL_AND_PIECEWISE` 设备时间线），自动输出 `kv_slice_summary.json` 并校验 `op_statistic.csv` / `kernel_details.csv` 非空数据行与 `fia_op_count > 0`。
-2. **混杂项 #2（8-Card `04_pd_4p4d_controlled_ab`）**：`v0.30.0` 的 `4P4D` 同时改变了 PD 拆池、`--enforce-eager`、`max_model_len=16384`、`--no-enable-prefix-caching` 与 `u=0.88→0.85`，导致无法拆分纯 Eager 与纯 PD 各自份额 `[I]`。`run_8card_suite.sh` 固定全部控制变量（`u=0.85`、`max_model_len=16384`、`--no-enable-prefix-caching`、统一 `262→128` tok），串联 5 组严格单变量对照：
+2. **混杂项 #2（8-Card `04_pd_4p4d_controlled_ab`）**：`v0.30.0` 的 `4P4D` 同时改变了 PD 拆池、`--enforce-eager`、`max_model_len=16384`、`--no-enable-prefix-caching` 与 `u=0.88→0.85`，导致无法拆分纯 Eager 与纯 PD 各自份额 `[I]`。`run_8card_suite.sh` 固定全部控制变量（`u=0.85`、`max_model_len=16384`、`--no-enable-prefix-caching`、脚本提示词目标参数 `262`——经 `Qwen3` 分词后普通工况实测 `408` 输入词、五臂带 `--unique-prefix` 实测 `414–415.4` 输入词 → `128` 输出词），串联 5 组严格单变量对照：
    - **Arm A**：4 卡混部 `TP4+EP4` + `FULL_DECODE_ONLY`（Graph 基线）
    - **Arm B**：4 卡混部 `TP4+EP4` + `--enforce-eager`（隔离**纯 Eager 惩罚**）
    - **Arm C**：8 卡 `4P4D` + `FULL_DECODE_ONLY` + `MooncakeConnectorV1` + P-first 代理（隔离**纯 Graph 态 PD 惩罚**）
@@ -44,7 +46,7 @@
 |---|---|---|
 | **CANN + ATB (`nnal`)** | **`CANN 9.3.0`**（兼容探测 `9.1.x+`） | 按 `$ASCEND_TOOLKIT_HOME` → `/usr/local/Ascend/cann` → `/usr/local/Ascend/ascend-toolkit/latest` → `/home/developer/Ascend/cann-*` / `/mnt/workspace/cann*`（按版本号倒序优先新版）自动 `source set_env.sh` 及 `nnal/atb/set_env.sh` |
 | **Python / `torch_npu`** | **Python `3.12`**（兼容 `3.10+`），`torch_npu==2.13.0.post1` | 自动激活 `VENV_DIR`（默认 `/mnt/workspace/venv`）并在 `env_fingerprint.json` 校验版本与 40 位精确 Git SHA |
-| **Mooncake 传输引擎** | `mooncake-transfer-engine-npu===0.3.14.post1` | `common.sh` 自动将 `site-packages/mooncake*` 动态库目录追加至 `LD_LIBRARY_PATH`；Arm E 通过 `VLLM_LOGGING_CONFIG_PATH` 仅将 `vllm_ascend.distributed.kv_transfer` 提至 `DEBUG`（保持根 `vllm` 为 `INFO` 零全局性能污染）以采集 `Layer* KV cache transfer task ... took * ms` |
+| **Mooncake 传输引擎** | `mooncake-transfer-engine-npu===0.3.14.post1` | `common.sh` 自动将 `site-packages/mooncake*` 动态库目录追加至 `LD_LIBRARY_PATH`；Arm E 通过 `VLLM_LOGGING_CONFIG_PATH` + `sitecustomize.py`（拦截 `VllmWorker` 初始化期的 `vllm_ascend.logger.apply_ascend_log_level()` 重置）仅将 `vllm_ascend.distributed.kv_transfer` 保持为 `DEBUG`（根 `vllm` 仍为 `INFO` 零全局性能污染），稳定采集 `Layer* KV cache transfer task ... took * ms` |
 | **回环代理绕过与进程组回收** | `NO_PROXY=127.0.0.1,localhost,::1,${HOST_IP}` + `setsid` | `curl --noproxy '*' --max-time 3`、`bench_client.py` `ProxyHandler({})` 直连本机；所有 `vllm serve` 与 PD 代理（轮询 `/healthcheck`）均以独立进程组启动，退出/OOM 后按 `-PGID` 整组回收并轮询 `npu-smi` HBM 释放 |
 
 ### 2.2 上传脚本套件到 CANNLab
@@ -197,6 +199,12 @@ python3 archive_evidence.py /mnt/workspace/v034_bundle/8card \
   --suite 8card \
   --expected-ref releases/v0.34.0 \
   --tarball /mnt/workspace/v034_910b3_8card_bundle.tar.gz
+
+# 同实例合并校验与整包归档（1card/ + 8card/ 同位于 /mnt/workspace/v034_bundle 下）
+python3 archive_evidence.py /mnt/workspace/v034_bundle \
+  --suite both \
+  --expected-ref releases/v0.34.0 \
+  --tarball /mnt/workspace/v034_910b3_combined_bundle.tar.gz
 ```
 
 产出文件说明：
@@ -254,7 +262,7 @@ python scripts/benchmarks/v034-910b3/archive_evidence.py ./stage4_verified \
      - 将 `sources` 中的 `vllm-ascend@c09d3e20` / `vllm@ced6857a` 全部升级为 `vllm-ascend@4fdaeb39` / `vllm@62d4bc3c` 并绑定新的 `raw/sha256-*.md` 行段；
      - 将 `verified` 设为 `[releases/v0.34.0]`（若同步测了 `main` 则 `[releases/v0.34.0, main]`）；
      - 将两项已实测解决的 `[I]` 混杂项结论升级为 `[M]`。
-   - 按新实测数据逐一刷新原受例外 C 保护的 6 张 YAML 图表（见 `wiki/versions.json` `exceptions.ascend-910b3-measured.protectedFiles`）：
+   - 按新实测数据逐一刷新历史曾受例外 C 保护（现已随例外 C 一并退役）的 6 张 YAML 图表：
      - `wiki/diagrams/acl-graph-fig-910b3-u090-oom-and-tp-growth.yaml`
      - `wiki/diagrams/afa-fig-kv-interleaved-contiguous-tax.yaml`
      - `wiki/diagrams/ep-fig-910b3-moe-vs-dense-and-ep8.yaml`

@@ -74,7 +74,7 @@ verified:
   - releases/v0.34.0
 evidence: C
 contradicts: []
-updated: '2026-12-29'
+updated: '2026-12-30'
 origin: gap
 rawSources:
   - >-
@@ -132,7 +132,7 @@ file: vllm-ascend-overview-fig-two-repo-map
 
 ## 标准 Qwen3-8B 请求走一遍：每个环节谁在干活
 
-以 Atlas A2 上的 **Qwen3-8B** 为例，沿五个站点跟踪一条请求。下面按 `v0.34.0` 的代码解释分工。文中引用的[Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)来自另一套历史环境（CANN 9.1.0、torch 2.10.0），只用于说明观测方法。
+以 Atlas A2 上的 **Qwen3-8B** 为例，沿五个站点跟踪一条请求。下面按 `v0.34.0` 的代码解释分工；同版本的算子时间线、显存水位与多卡吞吐核对见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)（`releases/v0.34.0`、`CANN 9.3.0`、`torch 2.13.0`）。
 
 | 推理环节 | 上游 `vLLM` 负责什么 | `vllm-ascend` 接管什么 |
 |---|---|---|

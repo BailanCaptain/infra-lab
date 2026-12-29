@@ -59,7 +59,7 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1467'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L63'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L51-L93'
-  - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505'
+  - 'raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L493'
 verified: [releases/v0.34.0, main]
 evidence: C
 relations:
@@ -82,7 +82,7 @@ relations:
     kind: builds-on
     note: 检查权重回写前的暂停与分形排布约束
 contradicts: []
-updated: '2026-12-29'
+updated: '2026-12-30'
 ---
 
 换了镜像，服务在加载权重前退出，先看第一条异常。参数校验失败就查脚本，报不支持的权重格式就查芯片，录图才耗尽显存就查剩余空间。把这三种情况分开，能省掉很多无效的降并发试验。
@@ -101,7 +101,7 @@ file: v034-mig-fig-fp8-memory-hardware
 
 图中 910B3 的可见总量为 60.96 GiB。未指定水位时，`gpu_memory_utilization` 字段为 `None`，由 `resolved_gpu_memory_utilization` 求值。常规昇腾路径取 0.92，可扩展 KV 池才取 1.0。把水位从 0.90 提到 0.92，名义预算外空间从 6.10 降到 4.88 GiB。再扣掉初始占用，两档约剩 5.71 和 4.49 GiB。
 
-[910B3 历史实测](../sources/ascend-910b3-measured-baseline.md)中，Qwen3-0.6B 在 0.90 捕获 `FULL_AND_PIECEWISE` 图时耗尽显存，降到 0.82 后录图占 3.90 GiB 并通过。这个记录说明要为录图留空间，目标镜像的安全水位仍要用相同图档位复测。
+[910B3 `v0.34.0` 真机实测](../sources/ascend-910b3-measured-baseline.md)中，`CANN 9.3.0` 与 MRV2 共享图池已将 `Qwen3-0.6B` 的 `FULL_AND_PIECEWISE` 图显存从早期 `CANN 9.1.0` 的 `3.90 GiB`（曾在 `0.90` 录图 OOM、`0.82` 通过）收敛至 `0.45 GiB`（`FULL_DECODE_ONLY` `0.36 GiB`），使 `0.82..0.92` 四档全部零 OOM 通过；因录图仍晚于切分 KV 池，启动日志按扣除图显存加 `150 MiB` 安全余量给出低 `0.59–0.60 GiB` 的建议值，混部或超大档位图部署仍需核对 `1 - u` 余量或通过正式 CLI 参数 `--kv-cache-memory-bytes` 固化。
 
 ## 版本切换时的启动与回退条件
 

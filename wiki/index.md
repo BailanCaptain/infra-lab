@@ -220,14 +220,14 @@
 - [xlite_graph_config](params/xlite-graph-config-cd5386561912.md) — xlite_graph_config 让支持的模型按批次词元数选择 Xlite 执行，超过预留容量就回到原生前向。
 
 ## 来源（source）
-- [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md) — 归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.1.0、vllm-ascend 0.30.0 正式版 c09d3e20）实测快照、算子与通信剖析、显存对账及六类劣化证据；历史 main 快照（8d6180e2）仅作局部源码对照。 `10 15`
+- [Ascend 910B3 真机实测与性能归因基线（v0.34.0）](sources/ascend-910b3-measured-baseline.md) — 归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.3.0、vllm-ascend 0.34.0 正式版 4fdaeb39、vllm 62d4bc3c）同机真机实测快照、算子与集合通信剖析、启动显存七级对账及两项历史混杂项闭环证据。 `10 15`
 - [GLM-5.3-Flash：模型配置与官方双机来源基线](sources/glm-5-3-flash-baseline.md) — 固定 GLM 主线的模型配置、双机教程、控制流与执行侧提交，区分配置、源码推导、量化假设和镜像证据；最终安装产物与权重配套仍待核实，尚未实机部署。
 
 ## 按章节
 
 ### 10 引擎架构与插件机制
 - [API server 入口：一个 HTTP 请求怎样变成引擎里的请求](concepts/api-server-entry.md)
-- [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md)
+- [Ascend 910B3 真机实测与性能归因基线（v0.34.0）](sources/ascend-910b3-measured-baseline.md)
 - [引擎有哪几个进程：API server、EngineCore 与 Worker](concepts/engine-processes.md)
 - [EngineCore：vLLM 里一圈一圈推着请求往前走的循环](concepts/vllm-engine-core.md)
 - [vLLM V1 的形状：请求、调度计划和执行结果怎样在组件之间循环](concepts/vllm-v1-shape.md)
@@ -275,7 +275,7 @@
 - [一张卡坏了，MoE 为什么还能继续服务？](concepts/moe-fault-recovery.md)
 
 ### 15 并行 III：SP / CP / PCP / DCP
-- [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md)
+- [Ascend 910B3 真机实测与性能归因基线（v0.34.0）](sources/ascend-910b3-measured-baseline.md)
 - [上下文并行（CP）：怎样分位置，又怎样算完整 attention](concepts/context-parallel.md)
 - [enable_pcp_o_proj_weight_sharding](params/enable-pcp-o-proj-weight-sharding-8528cf5af9c6.md)
 - [序列并行（SP）：让局部激活按 token 分片](concepts/sequence-parallel.md)

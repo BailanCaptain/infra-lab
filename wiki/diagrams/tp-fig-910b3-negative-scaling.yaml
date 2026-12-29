@@ -1,17 +1,18 @@
 mode: native-svg
 id: tp-fig-910b3-negative-scaling
-caption: Ascend 910B3 上 Qwen3-8B（u=0.85）TP=1→2→4→8 负扩展实测与候选机制对照：左侧展示 KV 总容量从 264k 扩至 2.87M tokens 时 c=16 吞吐（195.28→160.38 tok/s）与 c=1 TPOT（78.54→94.42 ms）的单调劣化及整池复制条件外推曲线；右侧列出两项待线上设备时间线验证的候选机制——独立 TP=4 微基准（16 MiB 输出）中 MatMulV3 仅省 ~186 µs 却引入 525.1 µs 未重叠 HCCS AllReduce（0 µs 重叠仅在该独立微基准测得，多卡 TP 源码存在每批 72 个归约位置，线上通信重叠与分项占比仍待实测），叠加固定 u=0.85 下每卡本地 K+V 池反从 36.28 涨至 49.27 GiB（若线上 FULL 图重放同等整池连续化且保持 Eager 搬运率，则条件外推 56.77→77.09 ms，属强条件假设而非已抓 FULL kernel 实测），并标明单卡与八卡 TTFT 口径差异。
+caption: >-
+  Ascend 910B3（releases/v0.34.0，CANN 9.3.0）同机 Qwen3-8B（u=0.85，统一 /v1/completions 408→128 tok）TP=1→2→4→8 单调负扩展实测与通信归因：左侧展示 KV 总容量从 256.5k 扩至 2.81M tokens（10.94×）时，在 FULL_AND_PIECEWISE 图内 aclnnContiguous_Slice 已实测归零的前提下，INFO 干净态 c=16 吞吐仍单调下降（550.37→514.62→508.22→474.28 tok/s，-13.8%）且 c=1 TPOT 单调上升（25.12→26.96→28.00→32.74 ms，+30.3%，c=1 TTFT 为 103.55→90.47→97.39→113.31 ms）；右侧展示 TP=4 微基准中分片 MatMulV3 仅省约 186 µs（256.4→70.5 µs）而 16 MiB hcom_allReduce_ 在 Active Step 2/3 耗时 2,674.26 / 864.88 µs（0 µs 时间戳重叠），结合源码每步 72 处 RowParallelLinear 同步归约解释单卡装得下时的负扩展，并量化 TP=8 开启 DEBUG 日志带来的 c=1 TTFT +16.2%（131.70 ms）与 c=16 吞吐 -10.3%（425.46 tok/s）热路径税。
 size: [860, 624]
 pins:
-  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L105-L125'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L110-L125'
     symbols: ['o_proj', 'RowParallelLinear']
-  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L90-L110'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L93-L108'
     symbols: ['down_proj', 'RowParallelLinear']
-  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1765-L1782'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1840-L1860'
     symbols: ['tensor_model_parallel_all_reduce']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L599-L635'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L825-L845'
     symbols: ['available_kv_cache_memory_bytes', 'requested_memory', 'non_kv_cache_memory']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5884-L5931'
-    symbols: ['as_strided', 'is_contiguous']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L275-L319'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L950-L968'
+    symbols: ['log_memory_stats']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L281-L309'
     symbols: ['_updatable_graph_replay', 'synchronize']

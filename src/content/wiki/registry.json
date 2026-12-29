@@ -81,7 +81,8 @@
         "放到-glm-双机只给整齐的-decode-步录-7-张图": "标准主干走读：Qwen3-8B 的默认图捕获预算与回放",
         "等宽验证怎样命中整图并刷新固定缓冲": "标准主干走读：Qwen3-8B 的默认图捕获预算与回放",
         "常见误解": "常见失效录图-oom-与启动报错排查",
-        "生产边界与防坑速查表": "常见失效录图-oom-与启动报错排查"
+        "生产边界与防坑速查表": "常见失效录图-oom-与启动报错排查",
+        "ascend-910b3-真机实测捕获期-oom-与-dense--moe-扩并行图显存逆向增长": "ascend-910b3-真机实测图池显存收敛录图后越界与多卡-non_torch-跳变"
       },
       "title": "ACL Graph：捕获、批形状与重复执行",
       "type": "feature",
@@ -123,8 +124,8 @@
         "vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1665-L1695",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/encoder_acl_graph.py#L315-L435",
         "vllm-ascend@4fdaeb39:vllm_ascend/xlite/xlite_worker.py#L25-L39",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L1610",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1795-L2156",
         "raw:sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md#L1-L807",
         "vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1664-L1753",
@@ -157,7 +158,7 @@
       "rawSources": [
         "raw/sha256-56cb0ca4a4c911b962f03499423230ad3fa94bad9672e8915edc8bf0fed3f3a7.md",
         "raw/sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md",
-        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md"
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -168,7 +169,7 @@
         {
           "to": "kv-cache-memory-profiling",
           "kind": "builds-on",
-          "note": "capture_model 录图显存由 1−u 预算外余量支付，910B3 u=0.90 捕获期 OOM 明细见该页"
+          "note": "capture_model 录图显存由 1−u 预算外余量支付，910B3 图池显存与 --kv-cache-memory 对账见该页"
         },
         {
           "to": "npu-model-runner",
@@ -219,7 +220,7 @@
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 FULL_AND_PIECEWISE 录图显存随 TP 增长、u=0.90 捕获期 OOM 与 Eager 劣化实测"
+          "note": "提供 CANN 9.3.0 五档 ACLGraph 性能矩阵、图池显存收敛（0.36~0.60 GiB）与录图后预算越界对账"
         },
         {
           "from": "ascend-compilation-config-96a1ca690f23",
@@ -825,10 +826,17 @@
     },
     {
       "id": "ascend-910b3-measured-baseline",
-      "title": "Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）",
+      "legacyAnchors": {
+        "六类实测劣化的物理与源码根因": "五类实测现象的物理与源码根因",
+        "2-4p4d--2p2d-叠加-eager-等配置下-moe-decode-持续步延迟劣化-3952": "2-五臂-4p4d-受控实验剥离-eager-主机派发开销与纯-pd-跨池边界",
+        "3-均匀-262-token-负载下-2p2d8b与-4p4d30b首-token-放大-607--220": "3-均匀短提示词下-4p4d-预填充池空转与-v1--layerwise-跨池传输对比",
+        "4-qwen3-30b-a3b-扩至-dp2tp4ep8-在-c16-出现负扩展": "4-qwen3-30b-a3b-扩至-dp2tp4ep8-在-c16-负扩展与-c32-反超",
+        "5-debug-日志热路径开销与三类启动配置陷阱": "5-debug-日志热路径开销cann-930-图池显存收敛与启动配置守卫"
+      },
+      "title": "Ascend 910B3 真机实测与性能归因基线（v0.34.0）",
       "type": "source",
       "origin": "drop",
-      "summary": "归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.1.0、vllm-ascend 0.30.0 正式版 c09d3e20）实测快照、算子与通信剖析、显存对账及六类劣化证据；历史 main 快照（8d6180e2）仅作局部源码对照。",
+      "summary": "归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.3.0、vllm-ascend 0.34.0 正式版 4fdaeb39、vllm 62d4bc3c）同机真机实测快照、算子与集合通信剖析、启动显存七级对账及两项历史混杂项闭环证据。",
       "aliases": [
         "Ascend 910B3 实测基线",
         "910B3 真机实测",
@@ -848,68 +856,75 @@
       "order": 5,
       "prerequisites": [],
       "sources": [
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L3-L258",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1077",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1462",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1464-L2441",
-        "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L118",
-        "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L571-L586",
-        "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L660-L715",
-        "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L823-L873",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5054-L5076",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L5884-L5931",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L279-L286",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L599-L635",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L762-L778",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L905-L928",
-        "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L373-L386",
-        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L879-L884",
-        "vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L212-L224",
-        "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L282-L291",
-        "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L297-L315",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L156-L184",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/prepare_finalize.py#L453-L465",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/prepare_finalize.py#L552-L569",
-        "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L275-L319",
-        "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L110-L120",
-        "vllm-ascend@c09d3e20:vllm_ascend/model_executor/warmup/nz_warmup.py#L30-L81",
-        "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/safety.py#L9-L18",
-        "vllm-ascend@8d6180e2:vllm_ascend/worker/v2/model_runner.py#L322-L353",
-        "vllm-ascend@8d6180e2:vllm_ascend/worker/v2/attn_utils.py#L856-L888",
-        "vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L6888-L6932",
-        "vllm@ced6857a:vllm/v1/engine/core.py#L2210-L2225",
-        "vllm-ascend@8d6180e2:vllm_ascend/worker/v2/attn_utils.py#L2214-L2234",
-        "vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L836"
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1-L370",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L437",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L1162",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L2021-L2156",
+        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1786",
+        "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L103-L115",
+        "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L596-L605",
+        "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L667-L735",
+        "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L884-L905",
+        "vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L376-L395",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L738-L770",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L2075-L2096",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L764-L782",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/aclgraph_utils.py#L93-L115",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L457-L465",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L840",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L950-L968",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1097-L1148",
+        "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L281-L309",
+        "vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L316-L335",
+        "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L426-L439",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L326-L360",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L150-L176",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/prepare_finalize.py#L496-L525",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/prepare_finalize.py#L631-L648",
+        "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L98-L133",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1060-L1083",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L565-L576",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L336-L345",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L954-L974",
+        "vllm-ascend@4fdaeb39:vllm_ascend/model_executor/warmup/nz_warmup.py#L31-L55",
+        "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/safety.py#L9-L21",
+        "vllm-ascend@4fdaeb39:vllm_ascend/logger.py#L101-L154",
+        "vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L970",
+        "vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_layerwise_server_example.py#L595-L615",
+        "vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1140-L1221",
+        "vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L1166-L1176",
+        "vllm@62d4bc3c:vllm/v1/engine/core.py#L2780-L2792",
+        "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1840-L1860"
       ],
-      "verified": [],
+      "verified": [
+        "releases/v0.34.0"
+      ],
       "evidence": "M",
       "rawSources": [
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md",
         "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md"
       ],
       "relations": [
         {
           "to": "tensor-parallel",
           "kind": "builds-on",
-          "note": "提供 Qwen3-8B 单卡至八卡 TP 扩展与 HCCS AllReduce 微基准实测数据"
+          "note": "提供同机 Qwen3-8B 单卡至八卡 TP=1..8 负扩展与 TP=4 HCCL AllReduce 微基准实测数据"
         },
         {
           "to": "acl-graph",
           "kind": "builds-on",
-          "note": "提供 FULL_AND_PIECEWISE 录图显存随 TP 增长、u=0.90 捕获期 OOM 与 Eager 劣化实测"
+          "note": "提供 CANN 9.3.0 五档 ACLGraph 性能矩阵、图池显存收敛（0.36~0.60 GiB）与录图后预算越界对账"
         },
         {
           "to": "expert-parallel",
           "kind": "builds-on",
-          "note": "提供 Qwen3-30B-A3B 四卡 TP4+EP4 与八卡 DP2+TP4+EP8 的真权重分片和吞吐对照"
+          "note": "提供 Qwen3-30B-A3B 四卡 TP4+EP4 与八卡 DP2+TP4+EP8 的真权重分片和 c=16/c=32 吞吐拐点实测"
         },
         {
           "to": "pd-disaggregation",
           "kind": "builds-on",
-          "note": "提供 MooncakeConnectorV1 ADXL 同机 1P1D/2P2D/4P4D 闭环与短输入劣化实测"
+          "note": "提供五臂受控 4P4D 实验，定量剥离 Eager 主机派发税与 Mooncake V1/Layerwise 跨池传输开销"
         },
         {
           "to": "sleep-mode",
@@ -919,32 +934,32 @@
         {
           "to": "v034-release-baseline",
           "kind": "builds-on",
-          "note": "保留 Ascend 910B3 在历史 v0.30.0 上的显存基数、配置守卫报错标本与运行期劣化实证，供升级至 v0.34.0 时对照"
+          "note": "提供 releases/v0.34.0（CANN 9.3.0）在 Ascend 910B3 上的真机显存基数、图池改善与两项历史混杂项闭环实证"
         },
         {
           "to": "inference-benchmarking",
           "kind": "builds-on",
-          "note": "提供单卡 /v1/chat/completions 与八卡 /v1/completions 的 TTFT、TPOT、吞吐实测数据与对比口径边界"
+          "note": "提供同机统一 /v1/completions 口径下 TTFT、TPOT、吞吐实测数据与五臂单变量对照范式"
         },
         {
           "to": "inference-performance-analysis",
           "kind": "builds-on",
-          "note": "提供 AI Core / Vector Core 算子微观 Profiler 占比、整池 KV Slice 热点剖析与 DEBUG 热路径开销实测"
+          "note": "提供 AI Core / Vector Core 算子微观 Profiler 占比、Eager vs FULL 图 KV Slice 对账与 DEBUG 热路径税实测"
         },
         {
           "to": "cpu-binding",
           "kind": "builds-on",
-          "note": "提供 192 vCPUs 八 NUMA 宿主机指纹，以及 DP=2+TP=4+EP=8 下绑核回退 global-slice 的实机观测"
+          "note": "提供 192 vCPUs 八 NUMA 宿主机指纹，以及容器内绑核回退 global-slice 的实机观测"
         },
         {
           "to": "kv-cache-memory-profiling",
           "kind": "builds-on",
-          "note": "提供 npu-smi 65,536 MB 与 acl.rt.get_mem_info 60.96 GiB 显存基数差额，以及多拓扑可用 KV 容量与录图期 OOM 实测"
+          "note": "提供 npu-smi 65,536 MB 与 acl.rt.get_mem_info 60.96 GiB 显存基数差额，以及多拓扑可用 KV 容量与 --kv-cache-memory-bytes 对账"
         }
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-11-23",
+      "updated": "2026-12-30",
       "file": "sources/ascend-910b3-measured-baseline.md",
       "backlinks": []
     },
@@ -1680,7 +1695,8 @@
         "常见误解": "昇腾注意力算子族与-v0340-选路fia--pa--早期拆算子与-fa3-各管哪一段",
         "昇腾注意力算子族与-v0300-选路fia--pa--早期拆算子与-fa3-各管哪一段": "昇腾注意力算子族与-v0340-选路fia--pa--早期拆算子与-fa3-各管哪一段",
         "关键耦合红线为什么开启-fa3-必须配-piecewise-图模式": "关键耦合边界为什么开启-fa3-必须配-piecewise-图模式",
-        "四数两分块手算对账1-2--4-1-怎样在半途修正标尺": "四数两分块手算1-2--4-1-怎样在半途修正标尺"
+        "四数两分块手算对账1-2--4-1-怎样在半途修正标尺": "四数两分块手算1-2--4-1-怎样在半途修正标尺",
+        "实测劣化剖析页交错-kv-布局为何在-fia-内部触发整池连续化": "真机剖析页交错-kv-视图与-cann-930-图模式零连续化闭环"
       },
       "title": "FlashAttention 与昇腾注意力算子族：片上 Tiling、Online Softmax 与 FA / FIA / PA / FA3 选路",
       "type": "concept",
@@ -1735,8 +1751,8 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/ops/rel_pos_attention.py#L27-L45",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L738-L770",
         "vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L751",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L983-L1162",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L495-L981",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L462-L506",
         "vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L388",
         "vllm-ascend@d9945916:vllm_ascend/platform.py#L499-L543",
@@ -5148,7 +5164,7 @@
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 192 vCPUs 八 NUMA 宿主机指纹，以及 DP=2+TP=4+EP=8 下绑核回退 global-slice 的实机观测"
+          "note": "提供 192 vCPUs 八 NUMA 宿主机指纹，以及容器内绑核回退 global-slice 的实机观测"
         },
         {
           "from": "ascend-runtime-and-tuning",
@@ -5323,7 +5339,7 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1316-L1520",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L815-L839",
         "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L417-L424",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1077",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1235-L2019",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1397-L1404",
         "vllm@62d4bc3c:vllm/v1/worker/gpu/dp_utils.py#L49-L229",
         "vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980",
@@ -5349,7 +5365,8 @@
       "rawSources": [
         "raw/sha256-6301828dd37d1286329eea1c26e42e604f1d126e743d346e00820b0fdb7dc175.md",
         "raw/sha256-9766ffa0dff16ec93855d88a4128e0016c8db8916074129633b4953322437448.md",
-        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md"
+        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md",
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -5380,7 +5397,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-28",
+      "updated": "2026-12-30",
       "file": "concepts/data-parallel.md",
       "backlinks": [
         {
@@ -5857,8 +5874,8 @@
         "vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L436-L445",
         "vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_uva.py#L30-L56",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L355-L368",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L3-L258",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1077",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1-L370",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019",
         "vllm@62d4bc3c:vllm/config/cache.py#L186-L501",
         "vllm@65ada0c4:vllm/config/cache.py#L186-L492",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2036",
@@ -5901,7 +5918,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-28",
+      "updated": "2026-12-30",
       "file": "concepts/device-memory.md",
       "backlinks": [
         {
@@ -8356,7 +8373,8 @@
         "会报什么错": "常见报错与回退识别",
         "开销账与什么时候别扩-ep": "运行开销与什么时候别扩-ep",
         "常见误解": "多卡-ep-边界与常见误区核对",
-        "生产边界与防坑速查表": "多卡-ep-边界与常见误区核对"
+        "生产边界与防坑速查表": "多卡-ep-边界与常见误区核对",
+        "真机实测ascend-910b3-上-moe-反超稠密与扩至-ep8-的负扩展": "真机实测ascend-910b3-上-30b-moe-四卡效率与扩至-ep8-的并发拐点"
       },
       "title": "Expert parallel：16 张卡怎样分专家、发 token、收结果",
       "type": "feature",
@@ -8392,7 +8410,7 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L678-L938",
         "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L246-L356",
         "vllm@62d4bc3c:docs/serving/expert_parallel_deployment.md#L1-L297",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L800-L1077",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1145",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L309",
         "vllm@62d4bc3c:vllm/config/parallel.py#L167-L235",
@@ -8410,7 +8428,8 @@
       "evidence": "C",
       "rawSources": [
         "raw/sha256-02a364c2235bec48cffc95e2cb4d78f82da867df5a0a842feb9e3d20b299510d.md",
-        "raw/sha256-42d0164832cbf07480425f6a5b9d053931b2662be6108fdf1cc7a0c53767dc63.md"
+        "raw/sha256-42d0164832cbf07480425f6a5b9d053931b2662be6108fdf1cc7a0c53767dc63.md",
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -8436,13 +8455,13 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-28",
+      "updated": "2026-12-30",
       "file": "concepts/expert-parallel.md",
       "backlinks": [
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 Qwen3-30B-A3B 四卡 TP4+EP4 与八卡 DP2+TP4+EP8 的真权重分片和吞吐对照"
+          "note": "提供 Qwen3-30B-A3B 四卡 TP4+EP4 与八卡 DP2+TP4+EP8 的真权重分片和 c=16/c=32 吞吐拐点实测"
         },
         {
           "from": "combine-quant-mode-2a3f7cd47997",
@@ -11412,7 +11431,7 @@
         "https://docs.vllm.ai/en/latest/benchmarking/cli/",
         "https://docs.vllm.ai/en/latest/usage/metrics/",
         "https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/README.md",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L1610",
         "vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L892-L924",
         "vllm@62d4bc3c:vllm/benchmarks/serve.py#L1238-L1331",
         "vllm@62d4bc3c:vllm/config/observability.py#L72-L82",
@@ -11462,7 +11481,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/inference-benchmarking.md",
       "backlinks": [
         {
@@ -11473,7 +11492,7 @@
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供单卡 /v1/chat/completions 与八卡 /v1/completions 的 TTFT、TPOT、吞吐实测数据与对比口径边界"
+          "note": "提供同机统一 /v1/completions 口径下 TTFT、TPOT、吞吐实测数据与五臂单变量对照范式"
         },
         {
           "from": "deepseek-serving-case",
@@ -11609,7 +11628,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/inference-capacity-and-reliability.md",
       "backlinks": [
         {
@@ -11826,6 +11845,7 @@
         "vllm@62d4bc3c:vllm/v1/core/kv_cache_metrics.py#L16-L96",
         "vllm@62d4bc3c:vllm/config/observability.py#L22-L86",
         "vllm@62d4bc3c:vllm/entrypoints/llm.py#L911-L919",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L1162",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1369",
         "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1387-L1427",
         "vllm@62d4bc3c:vllm/config/observability.py#L65-L85",
@@ -11865,13 +11885,13 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/inference-performance-analysis.md",
       "backlinks": [
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 AI Core / Vector Core 算子微观 Profiler 占比、整池 KV Slice 热点剖析与 DEBUG 热路径开销实测"
+          "note": "提供 AI Core / Vector Core 算子微观 Profiler 占比、Eager vs FULL 图 KV Slice 对账与 DEBUG 热路径税实测"
         },
         {
           "from": "cpu-binding",
@@ -11942,9 +11962,9 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L268-L670",
         "vllm@62d4bc3c:docs/configuration/optimization.md#L87-L109",
         "vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L1-L240",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1462",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L437",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2156",
+        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1786",
         "vllm@62d4bc3c:vllm/v1/worker/utils.py#L985-L1003",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L858",
         "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L768-L882",
@@ -11996,7 +12016,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/inference-performance-troubleshooting.md",
       "backlinks": []
     },
@@ -12773,7 +12793,8 @@
         "生产边界与防坑速查表": "从启动失败的位置找原因",
         "常见误解": "试跑结束后还有哪些显存开销",
         "怎么开自动比例显式字节与日志对账命令": "如何选择自动比例与固定字节数",
-        "放到-v0300-标准部署qwen3-8b-单卡与-qwen3-30b-a3b-四卡怎么算": "放到-v0340-标准部署qwen3-8b-单卡与-qwen3-30b-a3b-四卡怎么算"
+        "放到-v0300-标准部署qwen3-8b-单卡与-qwen3-30b-a3b-四卡怎么算": "放到-v0340-标准部署qwen3-8b-单卡与-qwen3-30b-a3b-四卡怎么算",
+        "ascend-910b3-真机启动对账6096-gib-实测基数图显存逆向增长与-u090-捕获期-oom": "ascend-910b3-真机启动对账6096-gib-实测基数cann-930-图池收敛与录图后越界"
       },
       "title": "KV cache 显存预算：启动时怎样一项项扣出来",
       "type": "concept",
@@ -12822,9 +12843,9 @@
         "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1565-L1701",
         "vllm@62d4bc3c:docs/configuration/conserving_memory.md#L87-L194",
         "https://github.com/vllm-project/vllm/issues/56830",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L3-L258",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1077",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1-L370",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L981",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L2019",
         "vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1070-L1120",
         "vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L399-L446",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L533-L920",
@@ -12844,7 +12865,8 @@
         "raw/sha256-33dba601f999712c1a51ec9bd5b263c1cb45ff47b831f0e31ecff03e8120e6e3.md",
         "raw/sha256-56af680207818f343bdc2d4b2dd36d4c1663bd196134b8a93711cb7d6ec2217f.md",
         "raw/sha256-a1026f7df3575e077953d95909c1d1d1639fcad49299256f5fcb3069614b9e26.md",
-        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md"
+        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md",
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -12875,18 +12897,18 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/kv-cache-memory-profiling.md",
       "backlinks": [
         {
           "from": "acl-graph",
           "kind": "enables",
-          "note": "capture_model 录图显存由 1−u 预算外余量支付，910B3 u=0.90 捕获期 OOM 明细见该页"
+          "note": "capture_model 录图显存由 1−u 预算外余量支付，910B3 图池显存与 --kv-cache-memory 对账见该页"
         },
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 npu-smi 65,536 MB 与 acl.rt.get_mem_info 60.96 GiB 显存基数差额，以及多拓扑可用 KV 容量与录图期 OOM 实测"
+          "note": "提供 npu-smi 65,536 MB 与 acl.rt.get_mem_info 60.96 GiB 显存基数差额，以及多拓扑可用 KV 容量与 --kv-cache-memory-bytes 对账"
         },
         {
           "from": "core-cli-params",
@@ -16569,7 +16591,7 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L425-L735",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L529-L865",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/utils/utils.py#L21-L495",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L2021-L2156",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L170-L304",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L23-L50",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/heartbeat.py#L14-L23",
@@ -16577,6 +16599,7 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1509-L1536",
         "vllm@62d4bc3c:vllm/config/kv_transfer.py#L98-L106",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L487-L520",
+        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L2130",
         "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L23-L40",
         "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L425-L489",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L170-L260",
@@ -16590,7 +16613,8 @@
       "evidence": "C",
       "rawSources": [
         "raw/sha256-59cd517fa0e9762eac01116769938c0da8cc0eb60e87fc7698f37102c916de46.md",
-        "raw/sha256-8ce4d437165176e09d85b4648b3d2c958a56064f74dc11da7304eeff8c0bcb48.md"
+        "raw/sha256-8ce4d437165176e09d85b4648b3d2c958a56064f74dc11da7304eeff8c0bcb48.md",
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -16626,7 +16650,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-28",
+      "updated": "2026-12-30",
       "file": "concepts/mooncake-connector.md",
       "backlinks": [
         {
@@ -18688,7 +18712,7 @@
         "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L82-L536",
         "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L88-L296",
         "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L31-L174",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1610-L2156",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1788-L2130",
         "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L3449-L3471",
         "vllm@62d4bc3c:examples/disaggregated/disaggregated_serving/disagg_proxy_multiturn.py#L166-L183",
@@ -18762,7 +18786,7 @@
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 MooncakeConnectorV1 ADXL 同机 1P1D/2P2D/4P4D 闭环与短输入劣化实测"
+          "note": "提供五臂受控 4P4D 实验，定量剥离 Eager 主机派发税与 Mooncake V1/Layerwise 跨池传输开销"
         },
         {
           "from": "core-cli-params",
@@ -21486,7 +21510,7 @@
       "relations": [],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/request-overview.md",
       "backlinks": [
         {
@@ -22919,7 +22943,7 @@
         "vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L171-L217",
         "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L410",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L415",
         "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2990-L3245",
         "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L473-L966",
         "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80",
@@ -25468,8 +25492,8 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L112-L138",
         "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L453-L505",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2009-L2017",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L703",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L437",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L1164-L1610",
         "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L174-L200",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L845-L901",
         "vllm@62d4bc3c:vllm/config/parallel.py#L146-L156",
@@ -25487,7 +25511,7 @@
       ],
       "evidence": "C",
       "rawSources": [
-        "raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md"
+        "raw/sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md"
       ],
       "relations": [
         {
@@ -25524,7 +25548,7 @@
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "提供 Qwen3-8B 单卡至八卡 TP 扩展与 HCCS AllReduce 微基准实测数据"
+          "note": "提供同机 Qwen3-8B 单卡至八卡 TP=1..8 负扩展与 TP=4 HCCL AllReduce 微基准实测数据"
         },
         {
           "from": "data-parallel",
@@ -25908,7 +25932,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-28",
+      "updated": "2026-12-30",
       "file": "concepts/ucm.md",
       "backlinks": [
         {
@@ -26209,7 +26233,7 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1467",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L63",
         "vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L51-L93",
-        "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1466-L1505",
+        "raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L439-L493",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L676-L695",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1269-L1325",
         "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L700-L720",
@@ -26260,13 +26284,13 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/v034-release-baseline.md",
       "backlinks": [
         {
           "from": "ascend-910b3-measured-baseline",
           "kind": "enables",
-          "note": "保留 Ascend 910B3 在历史 v0.30.0 上的显存基数、配置守卫报错标本与运行期劣化实证，供升级至 v0.34.0 时对照"
+          "note": "提供 releases/v0.34.0（CANN 9.3.0）在 Ascend 910B3 上的真机显存基数、图池改善与两项历史混杂项闭环实证"
         },
         {
           "from": "enable-mlapo-e6204d2b22cd",
@@ -26508,7 +26532,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-29",
+      "updated": "2026-12-30",
       "file": "concepts/vllm-ascend-overview.md",
       "backlinks": [
         {

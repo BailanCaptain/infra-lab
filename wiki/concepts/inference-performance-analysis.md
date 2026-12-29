@@ -65,6 +65,7 @@ sources:
   - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_metrics.py#L16-L96'
   - 'vllm@62d4bc3c:vllm/config/observability.py#L22-L86'
   - 'vllm@62d4bc3c:vllm/entrypoints/llm.py#L911-L919'
+  - 'raw:sha256-f9dd0cd3c05d7586a93c583fda6be0f61af4b44a93d76ba84dbeb47c5c6fa3ce.md#L372-L1162'
 relations:
   - to: roofline-and-metrics
     kind: builds-on
@@ -85,7 +86,7 @@ verified:
   - releases/v0.34.0
 evidence: I
 contradicts: []
-updated: '2026-12-29'
+updated: '2026-12-30'
 ---
 
 流式回答中间停了 `240 ms`。这段时间，计算卡在做矩阵乘、搬运数据，还是等别的卡？如果计算卡早已结束这一轮，下一步就该去查前端和网络。
@@ -155,10 +156,10 @@ file: inference-analysis-critical-path
 
 注意这里两个反直觉的教训：第一，**不能把 `6 ms + 5 ms = 11 ms` 简单相加**，因为 `3–6 ms` 它们是在并行重叠干活；第二，如果你辛辛苦苦把矩阵计算从 `6 ms` 压到 `4 ms`，通信依然 `8 ms` 才结束，下一段开工时间纹丝不动。相反，如果通信必须等矩阵算完才能发车，整条路径就会变成串行。
 
-这套“算子流量 + 关键路径重叠”视角，能直接照出真实真机上的隐蔽坑点。取自[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)的同一组历史 Profiler 快照里，就有两个极具教学价值的真实标本：
+这套“算子流量 + 关键路径重叠”视角，能直接照出真实真机上的隐蔽坑点。对照[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)的新旧两代 Profiler 快照，可以看到两个极具教学价值的真实标本：
 
-- **切卡反而变慢的通信反噬**：单卡执行 `M=2048, K=4096, N=4096` 的 BF16 `MatMulV3` 耗时 **`256.61 µs`**，此时片上矩阵算力利用率 `aic_mac_ratio` 高达 `95.4%`、HBM 搬运流水线 `aic_mte2_ratio` 达 `82.4%`，算和搬高度重叠。切到四卡张量并行（`TP=4`）后，单卡矩阵计算确实缩到 **`70.57 µs`**（省了约 `186 µs`），可紧随其后的串行跨卡归约 `hcom_allReduce_` 吃掉了 **`522.66 ~ 525.10 µs`**（零重叠，串行总长 **`593.23 ~ 595.67 µs`**），关键路径反而拉长了一倍多。
-- **被整池拷贝吞掉的 Decode 时间**：在同机 `Qwen3-8B`（36 层）Eager 3 步采样（1 步 Prefill + 2 步 Decode）中，非连续共享 KV 视图在每个 Decode 步触发 `72` 次整池切片搬运 `aclnnContiguous_SliceAiCore_Slice`（每步耗掉 **`46.16 ms`**，2 个 Decode 步共 `144` 次、`92.31 ms`，占 3 步设备算子总耗时的 **`62.220%`**）；而真正算注意力的 `FusedInferAttentionScore` 在 3 步中累计跑了 `108` 次（`36 × 3`），总计却只有 **`2.356 ms`**。不翻时间线和算子明细，很容易白费力气去折腾注意力算子。需要说明的是，线上 `FULL` 静态图模式下的设备 kernel 剖析时间线，以及 `torch_npu.profiler`、`msprof`、`msserviceprofiler` 各自开启时的额外开销占比，目前均暂无本站 `Ascend 910B3` 真机实测数据。
+- **切卡反而变慢的通信反噬**：在 `releases/v0.34.0`（`CANN 9.3.0`）实测中，单卡执行 `M=2048, K=4096, N=4096` 的 BF16 `MatMulV3` 耗时 **`256.43 µs`**，片上矩阵利用率 `cube_utilization` 均值达 `97.16%`（`aic_mac_ratio` `95.1%~95.7%`、`aic_mte2_ratio` `80.0%~80.3%` 双缓冲高度重叠）。切到四卡张量并行（`TP=4`）后，单卡矩阵计算确实缩到 **`70.50 µs`**（省了约 `186 µs`），可紧随其后的 `16 MiB` 跨卡归约 `hcom_allReduce_` 在两个采样步分别耗掉 **`2,674.26 µs` 与 `864.88 µs`**（与前后计算核起止时间戳 **`0.0 µs` 重叠**），关键路径反而拉长了数倍。
+- **从早期整池拷贝到 `CANN 9.3.0` 图模式归零的对照**：在早期 `CANN 9.1.0` 历史快照的 `Qwen3-8B`（36 层）Eager 3 步采样中，非连续共享 KV 视图曾在每个 Decode 步触发 `72` 次整池切片搬运 `aclnnContiguous_SliceAiCore_Slice`（每步 **`46.16 ms`**，占 3 步设备总时 **`62.220%`**），而 `FusedInferAttentionScore` 3 步合计仅 `2.356 ms`；升级至现役 **`v0.34.0` + `CANN 9.3.0`** 后，单卡三档设备时间线（`04_full_graph_kv_slice`）实测证实整池拷贝已未再出现（`whole_pool_kv_slice_detected = false`）：`Eager` 下仅余 `72` 次小张量 QKV 切分 `aclnnContiguous_Slice`（累计 **`190.68 µs` / `0.304%`**），切入 **`FULL`** 与 **`FULL_AND_PIECEWISE`** 静态图后 **`aclnnContiguous_Slice` 精确归零（`0` 次 / `0.0%`）**，`FIA` 耗时 `2.445 ~ 3.703 ms`，证明翻看设备时间线能一锤定音区分“算子慢”“拷贝慢”与“主机下发空隙”。需要说明的是，`torch_npu.profiler`、`msprof`、`msserviceprofiler` 各自开启时的采集开销占比，目前仍暂无本站独立拆测数据。
 
 多卡排查还有一条铁规矩：**rank** 是分布式进程编号，同一步跨越多个 rank 时，如果某一张卡迟到，其他所有早到的卡在时间线上都会显示出一段很长的“通信耗时”——那其实是在原地干等迟到者！先比对各卡进入通信前的本地负载与就绪时刻；只有确认全员同时到达后交换依然慢，再去查网络拓扑与链路。跨机比对前务必先校时，时钟误差大于待测差异时只比本机时长与因果先后。
 
@@ -356,7 +357,7 @@ vllm serve Qwen/Qwen3-8B \
 
 MRV2 的设备时间线、服务端指标与历史实测各有自己的时钟。对照前先按请求、步号和 rank 对齐。
 
-- **Roofline 模型、服务剖析文档与 910B3 真机快照**：Roofline 算力/带宽上限模型见 Berkeley Lab 原作者说明[S1]；昇腾服务剖析与 `msserviceprofiler` 流程见官方剖析指南[S2]；Prometheus / OTLP 指标接口与默认抓取模板见官方指标文档[S3]、直方图聚合实践[S4]与多进程目录规范[S5]；`Ascend 910B3` 单卡 `MatMulV3`（`256.61 µs`，`aic_mac_ratio 95.4%`、`aic_mte2_ratio 82.4%`）、`TP=4` 串行 `hcom_allReduce_`（`522.66 ~ 525.10 µs`）及 `Qwen3-8B` Eager 3 步采样整池 `aclnnContiguous_SliceAiCore_Slice`（每 Decode 步 `72` 次、`46.16 ms`，2 步共 `144` 次、`92.31 ms`，占 3 步设备算子总耗时 `62.220%`）与 `FusedInferAttentionScore`（3 步共 `108` 次、`2.356 ms`）取自本地固化实测快照[M6]。
+- **Roofline 模型、服务剖析文档与 910B3 真机快照**：Roofline 算力/带宽上限模型见 Berkeley Lab 原作者说明[S1]；昇腾服务剖析与 `msserviceprofiler` 流程见官方剖析指南[S2]；Prometheus / OTLP 指标接口与默认抓取模板见官方指标文档[S3]、直方图聚合实践[S4]与多进程目录规范[S5]；`Ascend 910B3` 在 `v0.34.0` + `CANN 9.3.0` 下的单卡 `MatMulV3`（`256.43 µs`，`cube_utilization 97.16%`）、`TP=4` `MatMulV3`（`70.50 µs`）加零重叠 `hcom_allReduce_`（`2,674.26 / 864.88 µs`）以及 `04_full_graph_kv_slice` 三档设备时间线（`Eager` `72` 次小切分 `190.68 µs`，`FULL` 与 `FULL_AND_PIECEWISE` 下 `aclnnContiguous_Slice = 0`）见现役实测快照[M17]，早期 `CANN 9.1.0` Eager 整池拷贝历史教学标本（每步 `46.16 ms` / `62.220%`）见历史归档快照[M6]。
 - **批次队列与昇腾剖析器（`v0.34.0`）**：`EngineCore.step_with_batch_queue` 异步批次队列提前返回路径见 `core.py`[C7]；昇腾 `NPUWorker.profile` 惰性初始化与 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`AiCMetrics.PipeUtilization`，将 `torch_profiler_with_stack` 映射为 `with_modules` 而 `with_stack` 显式置 `False`，并与 `msmonitor_use_daemon` 互斥校验）见 `worker.py`[C8] 与 `torch_npu_profiler.py`[C9]；`/start_profile` / `/stop_profile` 端点条件注册见 `api_router.py`[C10]。
 - **日志开关、监控直方图、KV 块生命周期与离线快照**：日志与统计环境变量定义见 `envs.py`[C11] 与 `logger.py`[C12]；Prometheus 指标记录与标签定义见 `loggers.py`[C13]；被抽中 KV 块的 `BlockMetricsState`（`deque(maxlen=4)`、淘汰时发布 `Lifetime / Idle / ReuseGaps`）与 `KVCacheMetricsCollector` 实现见 `kv_cache_metrics.py`[C14]；KV 抽样率 `(0, 1]` 与 OTLP 配置校验见 `observability.py`[C15]；离线 `LLM.get_metrics()` 快照入口见 `llm.py`[C16]。
-- **口径与待核边界**：文中 `4096×4096` 矩阵、教学芯片 `100 TFLOP/s` 与 `1 TB/s`、`0–6 ms / 3–8 ms` 重叠、Rank 0/1 `450/600/620 ms`、Counter `100→140` 与 KV 块 `0→2→5→9 s` 为教学假设[A]，对应算术强度、时间下界与生命周期时长为静态推导[D]；四象限归因流程与可证伪实验表为本站教学编排，且线上 `FULL` 静态图设备 kernel 时间线与 `torch_npu.profiler`/`msprof`/`msserviceprofiler` 自身采集开销占比目前暂无本站 `Ascend 910B3` 真机实测[I]。
+- **口径与待核边界**：文中 `4096×4096` 矩阵、教学芯片 `100 TFLOP/s` 与 `1 TB/s`、`0–6 ms / 3–8 ms` 重叠、Rank 0/1 `450/600/620 ms`、Counter `100→140` 与 KV 块 `0→2→5→9 s` 为教学假设[A]，对应算术强度、时间下界与生命周期时长为静态推导[D]；四象限归因流程与可证伪实验表为本站教学编排，且 `torch_npu.profiler`/`msprof`/`msserviceprofiler` 自身采集开销占比目前暂无本站 `Ascend 910B3` 独立拆测[I]。
