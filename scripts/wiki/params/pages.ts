@@ -223,10 +223,14 @@ export function buildParamPage(
     "字段注释：",
     "",
     cell(p.comment) || "源码未提供字段注释。",
-    "",
-    "约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：",
-    "",
-    ...p.constraints.flatMap((constraint) => ["````python", constraint, "````", ""]),
+    ...(p.constraints.length > 0
+      ? [
+          "",
+          "约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：",
+          "",
+          ...p.constraints.flatMap((constraint) => ["````python", constraint, "````", ""]),
+        ]
+      : []),
   ]
     .join("\n")
     .trimEnd();

@@ -129,5 +129,3 @@ file: param-stair-dual-gate-hysteresis
 字段注释：
 
 源码未提供字段注释。
-
-约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：

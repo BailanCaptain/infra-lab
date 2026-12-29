@@ -430,7 +430,7 @@ export function ChunkedPrefillInteractive({
             viewBox="0 0 840 246"
             width="840"
             height="246"
-            style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+            style={{ width: "100%", maxWidth: "840px", height: "auto", display: "block" }}
             role="img"
             aria-label={`Chunked Prefill 双轨图：预算 ${plan.budget}，老用户 ${decodeConcurrency} 人（占 ${plan.decodeSlotsPerStep} 槽），切 ${plan.chunkCount} 步`}
           >

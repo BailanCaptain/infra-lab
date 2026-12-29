@@ -4,6 +4,8 @@ title: 高阶采样、惩罚项、Beam Search 与 Logprobs：vLLM V1 采样流�
 type: concept
 origin: direct
 legacyAnchors:
+  samplerforward-为什么严格区分不可保序与可保序: 同一排分数先加偏置还是先罚重复
+  昇腾-npu-采样快慢路径剖析v0300: 昇腾-npu-采样快慢路径剖析
   常见误解: 采样参数校验与快路径核对
   生产边界与防坑速查表: 采样参数校验与快路径核对
 summary: >-

@@ -31,6 +31,7 @@ legacyAnchors:
   为什么存在: 一轮规划怎么走，何时搬运权重？
   开了的代价: 搜索开销、通信器回退收紧与零冗余边界
   代价通信器回退陷阱与放到-glm-双机: 搜索开销、通信器回退收紧与零冗余边界
+  一轮规划怎么走与-mrv1--mrv2-边界: 一轮规划怎么走，何时搬运权重？
 sources:
   - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L298'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L185-L261'
@@ -154,8 +155,6 @@ file: param-stair-config-pipeline
 字段注释：
 
 源码未提供字段注释。
-
-约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
 
 ## 版本谱系
 

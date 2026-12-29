@@ -11,11 +11,13 @@ matrix:
   - aspect: "Chat 首词与服务端计时"
     baseline: "跳过纯角色帧。响应携带服务端计时时单列 `server_ttft` [C3][C4]"
     deltas:
-      main: "两种计时继续分开记录 [C5][C6]"
+      main: "延续跳过纯角色帧与 `server_ttft` 独立计时，并补充非 200 响应的 `status_code` 记录，支撑 `vllm bench serve` 预热阶段按请求注入 `cache_salt` 并在遇到 `400/422` 时自动剥离重试 [C5][C6][C7][C8]"
 sources:
   - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L45'
   - 'vllm-ascend@d9945916:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L45'
   - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L514'
   - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L104-L130'
-  - 'vllm@65ada0c4:vllm/benchmarks/lib/endpoint_request_func.py#L404-L520'
+  - 'vllm@65ada0c4:vllm/benchmarks/lib/endpoint_request_func.py#L404-L525'
   - 'vllm@65ada0c4:vllm/benchmarks/lib/endpoint_request_func.py#L108-L134'
+  - 'vllm@65ada0c4:vllm/benchmarks/serve.py#L76-L92'
+  - 'vllm@65ada0c4:vllm/benchmarks/serve.py#L984-L1006'

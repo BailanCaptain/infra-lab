@@ -62,6 +62,7 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L107-L137'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L58-L115'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L287-L307'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1858-L1948'
 verified: [releases/v0.34.0]
 evidence: C
 relations:
@@ -310,7 +311,7 @@ file: context-parallel-fig-interleave-slots
 
 **为什么不能再额外乘一次 PCP？因为 `v0.34.0` 的 `dcp_world_size` 可能已经包含 PCP 维度。** 例如稀疏复制索引路径允许 `TP = 2`、`PCP = 2`、`DCP = 4`（总卡数 $2 \times 2 = 4$，DCP 复用全部 4 张设备）。假设每个本地物理块装 `16` 个位置（示意），虚拟块就是 $16 \times 4 = 64$ 个位置；若误套旧式「本地块大小 × PCP × DCP」公式，再乘一次 `PCP = 2` 算出 `128` 就重复计数了。究竟哪些 rank 属于同一个缓存组，必须读对应版本的建组与块表代码。
 
-轮换粒度（`cp_kv_cache_interleave_size`）必须能整除本地块大小，也可以直接设为一整块。需要整块传输 KV 的场景（如 [PD 分离](pd-disaggregation.md)和 KV 池）须设为整块大小；`v0.34.0` 稀疏复制索引路径则放宽为整除块大小即可。
+轮换粒度（`cp_kv_cache_interleave_size`）在普通 MLA 下须整除本地块大小，也可以直接设为一整块；但在 `v0.34.0` 与 `main` 的 `validate_dcp_kv_interleave` 中，**标准稀疏快速注意力（SFA）开启 `DCP > 1` 时若粒度不等于 `block_size`，平台会打印告警并强制改写回 `block_size`**；若同时配置了 [PD 分离](pd-disaggregation.md)或 KV 池（`kv_transfer_config` 非空）且显式传入不等于 `block_size` 的粒度，启动校验会直接抛出 `ValueError` 拒绝启动（省略该参数时才允许自动解析为最终块大小）。只有在窄特例 `KimiK31ForConditionalGeneration` + `cache_dtype="fp8"` + `MooncakeConnectorV2 / MooncakePullConnector`（`_uses_kimi_fp8_mooncake`）的混合内核路径下，才允许粒度小于管理器 `block_size`（且仍须同时整除 `block_size` 并为 `kernel_block_size` 的正整数倍）。
 
 ## 复用 TP 的卡，为什么还要建通信组？
 
@@ -320,14 +321,13 @@ DCP 借的是 TP 或 PCP 已有的卡，参与的总卡数不变，但仍然要�
 
 ## 常见场景的 CP 启动配方（复制即跑）
 
-下面以 MRV2 运行长上下文 MLA / SFA 模型，演示 PCP 与 DCP 的组合。
+下面以 MRV2 运行长上下文 MLA / SFA 模型，演示 PCP 与 DCP 的组合（省略 `--cp-kv-cache-interleave-size` 交由平台按架构与最终 `block_size` 自动对齐；普通非 PD 的 MLA 才可按需显式设为 `1` 等整除块大小的值，标准 SFA 开 `DCP > 1` 传入不等于 `block_size` 的粒度会被告警并强制改写回 `block_size`，配置 `kv_transfer_config` 的 PD/KV 池显式传不等值则会直接抛 `ValueError`）：
 
 ```bash
 vllm serve <MLA/SFA 模型路径> \
   --tensor-parallel-size 4 \
   --prefill-context-parallel-size 2 \
   --decode-context-parallel-size 8 \
-  --cp-kv-cache-interleave-size 1 \
   --compilation-config '{"cudagraph_mode": "FULL_DECODE_ONLY"}'
 ```
 
@@ -340,7 +340,7 @@ vllm serve <MLA/SFA 模型路径> \
 | **`PCP > 1` 功能限制** | MRV2 拒编解码模型、LoRA、`FULL` 和白名单外的投机方法 | 先用 eager 验证，再按模型选择图模式 |
 | **DCP 组大小** | GQA / MQA 限 1，SFA 复制索引路径限 `PCP` 或 `TP × PCP` | 先核对模型架构，再核对分组大小 |
 | **PCP 权重切分与 SP** | 词表和输出投影默认开启 PCP 权重切分，避免与同模块细粒度 TP 同开 | SP 与 PCP 同开会向上对齐批宽，按对齐后的值核算显存 |
-| **虚拟块防重乘与轮换粒度对齐** | 虚拟块固定按 `physical_block_size × dcp_world_size` 计算，不可再乘 PCP；`cp_kv_cache_interleave_size` 须整除块大小（PD 分离 / KV 池整块传输须等于块大小） | 照抄旧公式会多算幽灵槽位；未对齐整块传输会触发断言或就地改写告警 |
+| **虚拟块防重乘与轮换粒度对齐** | 虚拟块固定按 `physical_block_size × dcp_world_size` 计算，不可再乘 PCP；普通 MLA 下 `cp_kv_cache_interleave_size` 须整除块大小；标准 SFA 开 `DCP > 1` 若不等于 `block_size` 会告警并强制改写为 `block_size`；配置 `kv_transfer_config`（PD 分离 / KV 池）且显式传入 `!= block_size` 会抛 `ValueError`；仅 `_uses_kimi_fp8_mooncake` 混合内核路径放宽为整除管理器 `block_size` 且为 `kernel_block_size` 正整数倍的子块粒度 | 照抄旧公式会多算幽灵槽位；标准 SFA 传入 `1` 会被告警改回整块，PD / KV 池显式传不等值会启动报错（建议设为最终 `block_size` 或直接省略由平台自动解析） |
 | **异构混合模型与 KPool 索引器边界** | KPool 支持 PCP，拒绝 DCP；开启前缀缓存的混合多组缓存协调器要求 `PCP = DCP = 1`；`kimi_linear` 和 `kimi_k31` 的未压缩索引器可按 MLA 的 token 归属分片 | 启动抛 `NotImplementedError` 或 `AssertionError`；GLM-5.3-Flash 稀疏 MLA + KDA 三道门槛明细见[分册四](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp) |
 | **与 `KVPP` 互斥及短序列反效果** | `decode_context_parallel_size > 1` 与 `enable_kvpp` 严格互斥；短序列/小批次的补齐、交换与合并固定开销高于收益 | 同开 KVPP 启动直接抛 `ValueError`；短请求场景保持 `PCP = DCP = 1` |
 
@@ -350,6 +350,6 @@ vllm serve <MLA/SFA 模型路径> \
 
 
 - **通用算法与官方设计/实测**：通用 CP 与 SP/TP 组合见 Megatron Core 说明 [S1]；Ring Attention、Ulysses 与层次组合分别见原论文与 Megatron Bridge 文档 [S2][S3][S4]；昇腾 PCP/DCP 阶段路径取舍（未采用 Ring）见设计文档 [S5]；现行 `v0.34.0` 兼容矩阵、PCP `o_proj`/词表权重切分与拓扑约束见用户指南 [S6]；文中 DeepSeek-R1-W8A8 64 卡 Atlas A3 128K 输入历史实测（TTFT `73.2 s → 46.0 s`、TPOT `82 ms → 83 ms`）取自昇腾早期官方指南离线归档快照 [S16]。
-- **核心开关、校验、权重切分与耦合**：`--prefill-context-parallel-size`、`--decode-context-parallel-size` 与 `--cp-kv-cache-interleave-size`（默认均为 `1`，单 DP 设备数 `PP × TP × PCP`）见上游 `parallel.py` [C13] 与建组 `parallel_state.py` [C14]；GQA/SFA 组大小与 `KVPPConfig` 互斥调用见 `platform.py` [C7]（投机解码草稿模型的独立 DCP 上限校验另见 [Ascend 平台校验](npu-platform.md)）；`AscendPCPManager` 头尾切分、轮询与 `validate_config`（抛 `NotImplementedError` 拒编解码 / LoRA / `FULL` 全图与非白名单投机）见 `v2/pcp_manager.py` [C8]；`enable_pcp_o_proj_weight_sharding` / `enable_pcp_embedding_lmhead_weight_sharding` / `sfa_dcp_force_tmajor_restore` 默认值、以及 `SP + PCP` 批宽对齐见 `ascend_config.py` [C17]；词表与 `lm_head` `TP × PCP` 切分及 `finegrained_tp_config` 互斥校验见 `vocab_parallel_embedding.py` [C18]。
+- **核心开关、校验、权重切分与耦合**：`--prefill-context-parallel-size`、`--decode-context-parallel-size` 与 `--cp-kv-cache-interleave-size`（默认均为 `1`，单 DP 设备数 `PP × TP × PCP`）见上游 `parallel.py` [C13] 与建组 `parallel_state.py` [C14]；GQA/SFA 组大小与 `KVPPConfig` 互斥调用见 `platform.py` [C7]（投机解码草稿模型的独立 DCP 上限校验另见 [Ascend 平台校验](npu-platform.md)），`validate_dcp_kv_interleave` 与 `_uses_kimi_fp8_mooncake` 粒度校验（标准 SFA 告警改写回 `block_size`、PD/KV 池显式不等抛 `ValueError`、仅 Kimi-K31 FP8 + Mooncake 混合内核路径放宽）见 `platform.py` [C21]；`AscendPCPManager` 头尾切分、轮询与 `validate_config`（抛 `NotImplementedError` 拒编解码 / LoRA / `FULL` 全图与非白名单投机）见 `v2/pcp_manager.py` [C8]；`enable_pcp_o_proj_weight_sharding` / `enable_pcp_embedding_lmhead_weight_sharding` / `sfa_dcp_force_tmajor_restore` 默认值、以及 `SP + PCP` 批宽对齐见 `ascend_config.py` [C17]；词表与 `lm_head` `TP × PCP` 切分及 `finegrained_tp_config` 互斥校验见 `vocab_parallel_embedding.py` [C18]。
 - **交错块表、局部 `(O, LSE)` 合并与拦截边界**：虚拟块 `physical_block_size × dcp_world_size` 与槽位交错映射见 `worker/v2/block_table.py` 和槽位内核 [C9][C19]；开关判定见 `attention/utils.py` [C10]；`_merge_dcp_attention_output` 与 `dcp_a2a_fused` 合并见 `common_cp.py` [C11]；Kimi 索引器的分片判定见 [C20]，KPool 索引器拦截见 `indexer_kpool.py` [C12]；混合多组前缀缓存协调器断言 `dcp_world_size == 1` 与 `pcp_world_size == 1` 见 `kv_cache_coordinator.py` [C15]。
 - **教学设定、推导与待核边界**：长度 8 序列、两卡 `10/26` vs `18/18`、四卡 `3/7/11/15` vs `9/9/9/9`、以及 `Q₇` 局部输出 `10/30` 与权重 `2/6 → 25` 属教学设定与代数推导 [A][D]；`TP=2, PCP=2, DCP=4` 虚拟块 `64` 槽由源码公式直接推出。待核：不同序列长度下 GQA/MLA 局部 `(O, LSE)` 合并与 Ring 重叠收益的同硬件实测对照尚缺现场 trace [I]。

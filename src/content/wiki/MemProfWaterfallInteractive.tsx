@@ -477,7 +477,7 @@ export function MemProfWaterfallInteractive({
             viewBox="0 0 860 278"
             width="860"
             height="278"
-            style={{ width: "100%", minWidth: "860px", height: "auto", display: "block" }}
+            style={{ width: "100%", maxWidth: "860px", height: "auto", display: "block" }}
             role="img"
             aria-label={`64 GiB 显存扣减瀑布（TP=${state.tpSize}, u=${state.utilization.toFixed(2)}）`}
           >

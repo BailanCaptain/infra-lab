@@ -8,6 +8,7 @@ legacyAnchors:
   怎么开与开销边界: 常用启动配方与调用核验
   常见误解: 采样阈值步内同步与双调用状态边界
   生产边界与防坑速查表: 采样阈值步内同步与双调用状态边界
+  源码位置: 对照源码
 summary: >-
   每张卡的 NPUModelRunner 把调度计划翻译成输入，跑完前向后留住隐藏向量。第二次调用按索引挑出需要预测的行，计算词表分数并把采样结果交回引擎。
 aliases:
@@ -198,7 +199,7 @@ file: npu-model-runner-fig-v2-gather
 vllm serve /path/to/Qwen3-8B --tensor-parallel-size 1 --max-model-len 4096
 ```
 
-用同一条短提示词生成两步，先核对首轮提示词长度和第二轮单词输入，再用 `--enforce-eager` 对照图回放。无需选择运行器代际。旧脚本若仍传入已移除的代际变量，值为 `1` 会告警多余，其他值触发 `ValueError`。
+用同一条短提示词生成两步，先核对首轮提示词长度和第二轮单词输入，再用 `--enforce-eager` 对照图回放。无需选择运行器代际。旧脚本若仍传入环境变量 `VLLM_USE_V2_MODEL_RUNNER`，值为 `1` 会打印多余告警，其他值直接触发 `ValueError`，应从启动脚本中移除。
 
 ## 采样阈值、步内同步与双调用状态边界
 

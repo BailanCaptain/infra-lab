@@ -9,6 +9,8 @@ legacyAnchors:
   有多种缓存组时一步输入怎样配齐: 多缓存组异构模型的输入扩展
   常见误解: 重排阈值补齐断言与拷贝边界排查
   生产边界与防坑速查表: 重排阈值补齐断言与拷贝边界排查
+  怎么开与开销边界: 重排阈值补齐断言与拷贝边界排查
+  源码位置: 对照源码
 summary: >-
   调度器每步只给「哪些请求、各算几个 token、新借了哪些块」；Worker 里的 model runner 把这些 token 首尾紧排成一维序列，逐个配上词表编号、请求内位置与 KV 写入槽位，再按请求记下边界、长度与选行并组装注意力元数据。批次行号、位置、槽位是三套不同的编号。
 aliases:
@@ -51,6 +53,7 @@ sources:
   - 'raw:sha256-e4f12a5796104845dfab8da750fe0d133bc33ed94c5605efb19d30b92df51244.md#L1-L1129'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_states/default.py#L489-L513'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_states/default.py#L654-L675'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L13-L55'
 verified: [releases/v0.34.0, main]
 evidence: C
 relations:
@@ -197,15 +200,11 @@ A/C 的长度是 `[6, 3]`，本步是 `[1, 3]`。开分块预填充时命中第�
 
 ### 位置怎样找到缓存写入处
 
-`prepare_attn` 按行映射收集块表，`AscendBlockTables.compute_slot_mappings` 按缓存组和请求启动二维网格，第二维多留一路处理尾部。普通单组未开上下文并行时，商查块号、余数给偏移。换到解码上下文并行（DCP）时要再看交错粒度和本卡归属，不能把全局位置直接当作本地偏移。
+`prepare_attn` 按行映射收集块表，`AscendBlockTables.compute_slot_mappings` 按 `(num_groups, num_reqs + 1)` 启动二维 Triton 网格：前 `num_reqs` 路按请求计算真实写入槽位，末尾多留的那一路（`batch_idx == num_reqs`）专门把 `actual_num_tokens..max_num_tokens` 之间的尾部补齐槽位统一写成 `PAD_ID = -1`，防止后续写 KV 时误写进真实缓存块。普通单组未开上下文并行时，商查块号、余数给偏移。换到解码上下文并行（DCP）时要再看交错粒度和本卡归属，不能把全局位置直接当作本地偏移。
 
 ### 注意力元数据：一份底稿，按缓存组换上各自的块表和槽位
 
 每个缓存组内按后端完整类名、缓存规格与头数归拢层。前面的 36 层能共享同组元数据。混合模型要逐组核对块表、槽位与构造器，详见[注意力后端](attention-backend-family.md#runner-怎样把层归拢成组)。
-
-```wiki-diagram
-file: prepare-inputs-flow-fig-h2d-packing
-```
 
 ### 哪几行送去输出头
 
@@ -213,7 +212,13 @@ file: prepare-inputs-flow-fig-h2d-packing
 
 ### 补齐的行不是新请求
 
-主机先计算真实前缀和，再按图描述符处理融合推理注意力（FIA）的尾部。等宽且匹配图形状时，每条补齐请求沿用同一查询宽度。混批走虚拟请求分支时，假设 A/C 四个位置补到八个，边界从 `[0, 1, 4]` 变为 `[0, 1, 4, 8]`。若直接改成 `[0, 1, 8]`，C 就会多读四个位置。这也是边界缓冲预留 `max_num_reqs + 2` 格的原因。
+主机先计算真实前缀和，再按图描述符处理融合推理注意力（FIA）的尾部。下图把“增量提交块号 → 异步上传行映射 → 设备槽位核填 `PAD_ID = -1`”与 A/C 四个真实位置补齐到宽度 `6` 时三张表的标法连在一起：
+
+```wiki-diagram
+file: prepare-inputs-flow-fig-h2d-packing
+```
+
+等宽且匹配图形状时，每条补齐请求沿用同一查询宽度。混批走虚拟请求分支时，如上图把 A/C 四个位置补齐到宽度 `6`，边界从 `[0, 1, 4]` 变为 `[0, 1, 4, 6]`（补一条虚拟请求单独包住末尾两个填充位）。若直接改成 `[0, 1, 6]`，C 就会多读两个填充位置。这也是边界缓冲预留 `max_num_reqs + 2` 格的原因。
 
 ## 多缓存组异构模型的输入扩展
 
@@ -231,5 +236,5 @@ file: prepare-inputs-flow-fig-h2d-packing
 ## 对照源码
 
 - Worker 分流与主循环见 [C1][C2]。固定行与批次排序见 [C12][C13]。
-- 输入拼装见 `_prepare_inputs_impl` [C3][C4]。常驻缓冲的 `AscendInputBuffers` 和补齐函数 `_pad_query_start_loc_for_fia` 见来源 5–6。注意力形态与分组见 [C7][C10]，槽位与上下文切分见 [C8][C11]，默认模型的元数据入口见 `AscendModelState.prepare_attn`（来源 17–18）。
+- 输入拼装见 `_prepare_inputs_impl` [C3][C4]。常驻缓冲的 `AscendInputBuffers` 和补齐函数 `_pad_query_start_loc_for_fia` 见来源 5–6。注意力形态与分组见 [C7][C10]，槽位与 Triton `+1` 路 `PAD_ID = -1` 尾部填充见 [C8][C19]，上下文切分见 [C11]，默认模型的元数据入口见 `AscendModelState.prepare_attn`（来源 17–18）。
 - A/C 行宽 8、块长 4 是示意设定 [A]，槽位与选行由公式推得 [D]。实际拷贝重叠比例需在目标设备采样 [I]。

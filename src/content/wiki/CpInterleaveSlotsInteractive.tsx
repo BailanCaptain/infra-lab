@@ -42,16 +42,22 @@ export const CP_GQA_STRICT_KV_HEADS = 4;
 export const CP_INTERLEAVE_SIZES = [1, 4, 16] as const;
 export type CpInterleaveSize = (typeof CP_INTERLEAVE_SIZES)[number];
 
-export const CP_ATTN_MODES = ["mla-gqa", "gqa-strict", "sfa-sparse"] as const;
+export const CP_ATTN_MODES = ["mla-gqa", "gqa-strict", "sfa-sparse", "kimi-fp8-mooncake"] as const;
 export type CpAttnMode = (typeof CP_ATTN_MODES)[number];
 
-export const CP_PRESET_IDS = ["standard-dcp2", "trap-tp2-pcp2-dcp4", "sfa-replicated-dcp4"] as const;
+export const CP_PRESET_IDS = [
+  "standard-dcp2",
+  "trap-tp2-pcp2-dcp4",
+  "sfa-replicated-dcp4",
+  "kimi-fp8-mooncake-dcp4",
+] as const;
 export type CpPresetId = (typeof CP_PRESET_IDS)[number];
 
 export type CpSandboxMode = "sandbox" | "svg";
 
 export const CP_MAX_WINDOW_START = 56;
 export const CP_REAL_PHYSICAL_BLOCK_SIZE = 16;
+export const CP_KIMI_KERNEL_BLOCK_SIZE = 4;
 export const CP_MAIN_KV_BYTES_PER_TOK_LAYER = 1024;
 export const CP_INDEXER_BYTES_PER_TOK_LAYER = 64;
 
@@ -62,6 +68,7 @@ interface CpScenarioPreset {
   readonly pcpSize: CpPcpSize;
   readonly dcpSize: CpDcpSize;
   readonly attnMode: CpAttnMode;
+  readonly defaultWholeBlock?: boolean;
 }
 
 const CP_PRESETS: Record<CpPresetId, CpScenarioPreset> = {
@@ -88,6 +95,15 @@ const CP_PRESETS: Record<CpPresetId, CpScenarioPreset> = {
     pcpSize: 2,
     dcpSize: 4,
     attnMode: "sfa-sparse",
+  },
+  "kimi-fp8-mooncake-dcp4": {
+    id: "kimi-fp8-mooncake-dcp4",
+    label: "Kimi FP8+Mooncake",
+    tpSize: 2,
+    pcpSize: 2,
+    dcpSize: 4,
+    attnMode: "kimi-fp8-mooncake",
+    defaultWholeBlock: true,
   },
 };
 
@@ -172,6 +188,9 @@ export interface CpInterleaveComputedState {
   readonly effectiveInterleaveSize: CpInterleaveSize;
   readonly interleaveSize: CpInterleaveSize;
   readonly wholeBlockOverrodeInterleave: boolean;
+  readonly sfaOverrodeInterleave: boolean;
+  readonly interleaveValidationError: boolean;
+  readonly hybridKernelInterleaveActive: boolean;
   readonly totalDevices: number;
   readonly validDcpSizes: readonly CpDcpSize[];
   readonly upstreamValidDcpSizes: readonly number[];
@@ -218,15 +237,16 @@ export function computeCpInterleaveState(
   const visiblePositions = Array.from({ length: 8 }, (_, idx) => safeWindowStart + idx);
   const totalDevices = tpSize * pcpSize;
 
-  // 对齐 v0.34.0 platform.py#L2448-L2487 与 vllm/config/parallel.py#L635-L649：
+  // 对齐 v0.34.0 platform.py#L1858-L1948, L2448-L2487 与 vllm/config/parallel.py#L635-L649：
   // - 通用前置规则（parallel.py）：PCP > 1 时一律要求 d ∈ {1, pcp, tp × pcp}；
   // - 普通 MLA：d 须整除 tp × pcp（PCP > 1 时受上述 {1, pcp, tp × pcp} 约束，例如 TP=4, PCP=2 禁止 DCP=4）；
-  // - SFA 复制索引：允许 d ∈ {1, pcp, tp × pcp}；
+  // - SFA 复制索引（含 Kimi FP8+Mooncake）：允许 d ∈ {1, pcp, tp × pcp}；
   // - 标准 GQA (32Q:4KV)：d > 1 要求 tp > 4、d <= floor(tp/4)、(Q/KV) % d == 0，且 PCP > 1 时 pcp == d（v0.34.0 Ascend 侧 _validate_target_dcp_config 仅放行 MLA/SFA）。
+  const isSparseSfa = attnMode === "sfa-sparse" || attnMode === "kimi-fp8-mooncake";
   const isDcpAllowedUpstream = (d: number): boolean => {
     if (d === 1) return true;
     if (pcpSize > 1 && d !== pcpSize && d !== totalDevices) return false;
-    if (attnMode === "sfa-sparse") {
+    if (isSparseSfa) {
       return d === pcpSize || d === totalDevices;
     }
     if (attnMode === "gqa-strict") {
@@ -249,10 +269,30 @@ export function computeCpInterleaveState(
   const isTopologyValid = validDcpSizes.includes(dcpSize);
   const dcpGroupsCount = isTopologyValid ? totalDevices / dcpSize : 0;
 
-  // v0.34.0 稀疏复制索引路径放宽粒度（整除块大小即可）；仅当开启 PD 分离 / KV 池整块传输时须强制 granularity = block_size(16)
+  // 严格对齐 4fdaeb39:vllm_ascend/platform.py#L1858-L1948 validate_dcp_kv_interleave()：
+  // 1) 仅 _uses_kimi_fp8_mooncake（KimiK31 + fp8 + Mooncake kv_transfer_config）走 hybrid_kernel_interleave，
+  //    允许子块粒度（须同时整除 manager block_size 且为 kernel_block_size 的正整数倍，否则抛 ValueError）；
+  // 2) 配置 kv_transfer_config（PD/KV 池）且非 hybrid_kernel_interleave 时，显式 interleave != block_size 直接抛 ValueError；
+  // 3) 标准 SFA 且 DCP > 1 且非 hybrid_kernel_interleave 时，interleave != block_size 打印告警并强制改写为 block_size。
+  const hybridKernelInterleaveActive =
+    attnMode === "kimi-fp8-mooncake" &&
+    requireWholeBlockTransfer &&
+    dcpSize > 1 &&
+    CP_REAL_PHYSICAL_BLOCK_SIZE % interleaveSize === 0;
+  const kimiKernelMultipleError =
+    hybridKernelInterleaveActive && interleaveSize % CP_KIMI_KERNEL_BLOCK_SIZE !== 0;
+  const pdExplicitMismatchError =
+    requireWholeBlockTransfer && dcpSize > 1 && !hybridKernelInterleaveActive && interleaveSize !== 16;
+  const interleaveValidationError = kimiKernelMultipleError || pdExplicitMismatchError;
+  const sfaOverrodeInterleave =
+    isSparseSfa &&
+    dcpSize > 1 &&
+    !requireWholeBlockTransfer &&
+    !hybridKernelInterleaveActive &&
+    interleaveSize !== 16;
+  const wholeBlockOverrodeInterleave = pdExplicitMismatchError;
   const effectiveInterleaveSize: CpInterleaveSize =
-    requireWholeBlockTransfer && dcpSize > 1 ? 16 : interleaveSize;
-  const wholeBlockOverrodeInterleave = requireWholeBlockTransfer && dcpSize > 1 && interleaveSize !== 16;
+    sfaOverrodeInterleave || pdExplicitMismatchError ? 16 : interleaveSize;
 
   const positionOwners = visiblePositions.map((pos) => Math.floor(pos / effectiveInterleaveSize) % dcpSize);
 
@@ -279,7 +319,7 @@ export function computeCpInterleaveState(
   const panel2BadgeTone: "is-good" | "is-warn" = pcpSize === 1 ? "is-good" : "is-warn";
 
   const mainKvBytesPerCard = CP_MAIN_KV_BYTES_PER_TOK_LAYER / dcpSize;
-  const replicatedIndexerBytesPerCard = attnMode === "sfa-sparse" ? CP_INDEXER_BYTES_PER_TOK_LAYER : 0;
+  const replicatedIndexerBytesPerCard = isSparseSfa ? CP_INDEXER_BYTES_PER_TOK_LAYER : 0;
   const totalPerTokLayerBytes = mainKvBytesPerCard + replicatedIndexerBytesPerCard;
   const windowLabel = `p${safeWindowStart}..p${safeWindowStart + 7}`;
 
@@ -291,14 +331,26 @@ export function computeCpInterleaveState(
     takeawayBadge = `非法拓扑 · 允许 DCP ∈ {${upstreamValidDcpSizes.join(", ")}}`;
     takeawayTone = "danger";
     takeaway = `当前 TP=${tpSize}、PCP=${pcpSize}、${attnMode} 下不支持 DCP=${dcpSize}（上游合规取值 {${upstreamValidDcpSizes.join(", ")}}）。`;
-  } else if (wholeBlockOverrodeInterleave) {
-    takeawayBadge = `PD / KV 池强制整块 · 请求 ${interleaveSize} → 生效 16`;
+  } else if (kimiKernelMultipleError) {
+    takeawayBadge = `Kimi 混合路径启动报错 · ValueError`;
+    takeawayTone = "danger";
+    takeaway = `Kimi FP8 + Mooncake 混合路径要求粒度整除 manager block_size=16 且为 kernel_block_size=${CP_KIMI_KERNEL_BLOCK_SIZE} 的正整数倍；当前粒度 ${interleaveSize} 不满足，启动直接抛 ValueError（可改选 4 或 16）。`;
+  } else if (pdExplicitMismatchError) {
+    takeawayBadge = `PD / KV 池启动报错 · ValueError`;
+    takeawayTone = "danger";
+    takeaway = `配置 kv_transfer_config（PD 分离 / KV 池）且非 Kimi FP8+Mooncake 路径时，显式传入粒度 ${interleaveSize} ≠ block_size(16) 会直接抛 ValueError 中断启动（须设为 16 或省略由平台自动解析；下方暂按合规整块 16 预览）。`;
+  } else if (sfaOverrodeInterleave) {
+    takeawayBadge = `SFA 告警改写 · 请求 ${interleaveSize} → 强制 16`;
     takeawayTone = "warn";
-    takeaway = `开启 PD 分离 / KV 池整块传输后，轮换粒度强制对齐 block_size=16（滑动窗口可看到 p15→p16 换卡）；主 KV 缩至 ${mainKvBytesPerCard} B${attnMode === "sfa-sparse" ? "，64 B 索引器逐卡复制" : ""}。`;
-  } else if (attnMode === "sfa-sparse") {
-    takeawayBadge = `SFA 稀疏复制索引 · 生效粒度 ${effectiveInterleaveSize}`;
+    takeaway = `validate_dcp_kv_interleave 在标准 SFA（DCP=${dcpSize} > 1）下不允许子块交错：打印告警并将粒度 ${interleaveSize} 强制改写回 block_size=16（仅 Kimi FP8 + Mooncake 混合内核路径放宽）；主 KV 缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+  } else if (hybridKernelInterleaveActive) {
+    takeawayBadge = `Kimi FP8+Mooncake 混合放宽 · 粒度 ${effectiveInterleaveSize}`;
     takeawayTone = "accent";
-    takeaway = `v0.34.0 SFA 复制索引路径放宽粒度（1 / 4 / 16 均可用，不再强制 16）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+    takeaway = `命中 _uses_kimi_fp8_mooncake 窄特例：粒度 ${effectiveInterleaveSize} 同时整除 manager block_size=16 且为 kernel_block_size=${CP_KIMI_KERNEL_BLOCK_SIZE} 倍数，放行子块交错；主 KV 缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
+  } else if (isSparseSfa) {
+    takeawayBadge = `SFA 稀疏复制索引 · 整块粒度 ${effectiveInterleaveSize}`;
+    takeawayTone = "accent";
+    takeaway = `标准 SFA 开启 DCP=${dcpSize} 匹配整块粒度 block_size=16（无告警改写）；主 KV 按位置缩至 ${mainKvBytesPerCard} B，64 B 索引器每卡整份保留。`;
   } else if (isOverMultiplyTrapActive) {
     takeawayBadge = `防重乘 · 16×${dcpSize}=${virtualBlockSlots} 槽`;
     takeawayTone = "accent";
@@ -313,10 +365,9 @@ export function computeCpInterleaveState(
     takeaway = `逻辑位置按粒度 ${effectiveInterleaveSize} 交错落进 ${dcpSize} 张卡的本地槽（非本卡填 −1 跳过写入），教学口径主 KV 缩至 ${mainKvBytesPerCard} B / 词·层。`;
   }
 
-  const kpi =
-    attnMode === "sfa-sparse"
-      ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 索引 64B`
-      : `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B`;
+  const kpi = isSparseSfa
+    ? `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B + 索引 64B`
+    : `虚拟块 ${virtualBlockSlots} 槽 · 主KV ${mainKvBytesPerCard}B`;
 
   return {
     dcpSize,
@@ -330,6 +381,9 @@ export function computeCpInterleaveState(
     effectiveInterleaveSize,
     interleaveSize: effectiveInterleaveSize,
     wholeBlockOverrodeInterleave,
+    sfaOverrodeInterleave,
+    interleaveValidationError,
+    hybridKernelInterleaveActive,
     totalDevices,
     validDcpSizes,
     upstreamValidDcpSizes,
@@ -462,6 +516,8 @@ export function CpInterleaveSlotsInteractive({
         "data-requested-interleave": interleaveSize,
         "data-attn-mode": preset.attnMode,
         "data-whole-block": String(requireWholeBlock),
+        "data-interleave-error": String(state.interleaveValidationError),
+        "data-sfa-override": String(state.sfaOverrodeInterleave),
         "data-window-start": state.windowStart,
         "data-topology-valid": String(state.isTopologyValid),
       }}
@@ -481,6 +537,9 @@ export function CpInterleaveSlotsInteractive({
                   onClick={() => {
                     setMode("sandbox");
                     setPresetId(pid);
+                    if (CP_PRESETS[pid].defaultWholeBlock) {
+                      setRequireWholeBlock(true);
+                    }
                   }}
                 >
                   {CP_PRESETS[pid].label}
@@ -549,7 +608,7 @@ export function CpInterleaveSlotsInteractive({
       takeawayTone={state.takeawayTone}
       takeaway={state.takeaway}
       kpi={state.kpi}
-      detailsSummary="查看 v0.34.0 源码落槽公式、SFA 粒度放宽与三套独立下标说明"
+      detailsSummary="查看 v0.34.0 源码落槽公式、validate_dcp_kv_interleave 粒度约束与三套独立下标说明"
       detailsContent={
         <>
           <strong>v0.34.0 源码核验</strong>：<code>_compute_slot_mappings_kernel</code>（
@@ -562,10 +621,14 @@ export function CpInterleaveSlotsInteractive({
           <code>vllm/config/parallel.py#L635-L649</code> 与 <code>vllm_ascend/platform.py#L2448-L2487</code>{" "}
           中，当 <code>PCP &gt; 1</code> 时一律要求 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如{" "}
           <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>
-          ）；<code>PCP = 1</code> 时普通 MLA 允许整除 <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许{" "}
-          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code> 且已放宽粒度为整除块大小即可（PD 分离 / KV
-          池整块传输场景才强制 <code>gran = block_size</code>）。此外 <code>tp_rank</code>、
-          <code>dcp_rank</code> 与物理卡号为三套独立下标。
+          ）；粒度校验见 <code>vllm_ascend/platform.py#L1858-L1948</code>（
+          <code>validate_dcp_kv_interleave</code>）：标准 SFA 开启 <code>DCP &gt; 1</code> 若{" "}
+          <code>interleave != block_size</code> 会打印告警并强制改写回 <code>block_size</code>；配置{" "}
+          <code>kv_transfer_config</code>（PD 分离 / KV 池）且显式传不等值会直接抛{" "}
+          <code>ValueError</code>；仅 <code>_uses_kimi_fp8_mooncake</code>（KimiK31 + fp8 +
+          MooncakeConnectorV2/MooncakePullConnector）混合内核路径放宽为整除管理器{" "}
+          <code>block_size</code> 且为 <code>kernel_block_size</code> 正整数倍的子块粒度。此外{" "}
+          <code>tp_rank</code>、<code>dcp_rank</code> 与物理卡号为三套独立下标。
         </>
       }
     >
@@ -589,7 +652,13 @@ export function CpInterleaveSlotsInteractive({
         >
           <text x="16" y="20" fontSize="13" fontWeight="700" fill="var(--color-ink)">
             {`① 历史落槽（TP=${state.tpSize} · PCP=${state.pcpSize} · DCP=${state.dcpSize} · 生效粒度=${state.effectiveInterleaveSize}${
-              state.wholeBlockOverrodeInterleave ? " · PD/KV池强制整块" : ""
+              state.interleaveValidationError
+                ? " · 校验抛 ValueError"
+                : state.sfaOverrodeInterleave
+                  ? " · SFA 告警改写回整块"
+                  : state.hybridKernelInterleaveActive
+                    ? " · Kimi 混合路径放宽"
+                    : ""
             }）`}
           </text>
           <text x="844" y="20" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-kv)">
@@ -838,9 +907,11 @@ export function CpInterleaveSlotsInteractive({
             <div className="wiki-edu-lane-box">
               <div className="wiki-edu-lane-label">
                 <span>
-                  {state.attnMode === "sfa-sparse" ? "SFA 索引副本（每卡整份保留）" : "索引副本（标准层无）"}
+                  {state.replicatedIndexerBytesPerCard > 0
+                    ? "SFA 索引副本（每卡整份保留）"
+                    : "索引副本（标准层无）"}
                 </span>
-                <strong>{state.attnMode === "sfa-sparse" ? "64 B / 词·层" : "0 B"}</strong>
+                <strong>{state.replicatedIndexerBytesPerCard > 0 ? "64 B / 词·层" : "0 B"}</strong>
               </div>
               <div
                 style={{
@@ -848,11 +919,11 @@ export function CpInterleaveSlotsInteractive({
                   height: "18px",
                   borderRadius: "5px",
                   background:
-                    state.attnMode === "sfa-sparse"
+                    state.replicatedIndexerBytesPerCard > 0
                       ? "var(--color-weight-soft)"
                       : "var(--color-surface-sunken)",
                   border:
-                    state.attnMode === "sfa-sparse"
+                    state.replicatedIndexerBytesPerCard > 0
                       ? "1.3px solid var(--color-weight)"
                       : "1.1px dashed var(--color-line)",
                 }}

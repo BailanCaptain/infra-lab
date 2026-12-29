@@ -20,6 +20,7 @@ const MIN_UTILIZATION = 0.82;
 const MAX_UTILIZATION = 0.97;
 
 export type AclBasisTag = "实测" | "教学估算" | "无捕获";
+export type AclSteadyBasisTag = AclBasisTag | `u=${string}实测`;
 export type AclDemandBasisTag = "实测" | "实测稳态+估算尖峰" | "教学估算" | "无捕获";
 
 interface ModeDemandSpec {
@@ -27,6 +28,8 @@ interface ModeDemandSpec {
   readonly transientGiB: number;
   /** 仅当 (profileId, captureMode, utilization) 精确命中已归档 910B3 日志配置时才允许标“实测” */
   readonly measuredUtilizations?: readonly number[];
+  /** 稳态录图体积实际测得的 u 档位（非该 u 或 OOM 档位须显式注明来源基线） */
+  readonly steadyMeasuredAt?: number;
   readonly detail: string;
 }
 
@@ -69,6 +72,7 @@ const HARDWARE_PROFILES: Record<AclHardwareProfileId, HardwareProfileSpec> = {
         steadyGiB: 2.59,
         transientGiB: 0,
         measuredUtilizations: [0.85],
+        steadyMeasuredAt: 0.85,
         detail:
           "910B3 u=0.85 归档 DEBUG 启动日志 rank 0 实测（初始空闲 F=60.57/60.96 GiB）：权重 15.29 GiB、非 KV 15.52 GiB、KV 36.29 GiB，双池录图 2.59 GiB（28 s）；扩 TP=2/4/8 时反升至 2.93/3.10/3.21 GiB（40/40/43 s）。其余 u 档位为教学估算。",
       },
@@ -104,6 +108,7 @@ const HARDWARE_PROFILES: Record<AclHardwareProfileId, HardwareProfileSpec> = {
         steadyGiB: 3.9,
         transientGiB: 2.08,
         measuredUtilizations: [0.82, 0.9],
+        steadyMeasuredAt: 0.82,
         detail:
           "归档 910B3 实测（F=60.57/60.96 GiB）：u=0.90 划 KV 53.47 GiB 后，35 档分段图完 reserved 达 58.75 GiB、仅剩 1.71 GiB，FULL 第 1/35 档 FIA 申请 1.98 GiB 当场 OOM（缺口 −0.27 GiB）；降到 u=0.82（KV 48.59 GiB）后 21 s 稳态 3.90 GiB 通过。注：+2.08 GiB 瞬时尖峰及非 0.82/0.90 档位（如 u=0.89 安全上限）均为基于 −0.27 GiB 实测缺口的教学估算。",
       },
@@ -184,7 +189,7 @@ export interface AclGraphSandboxState {
   readonly transientOverheadGiB: number;
   readonly captureDemandGiB: number;
   readonly basisTag: AclBasisTag;
-  readonly steadyBasisTag: AclBasisTag;
+  readonly steadyBasisTag: AclSteadyBasisTag;
   readonly demandBasisTag: AclDemandBasisTag;
   readonly isCaptureOom: boolean;
   readonly marginGiB: number;
@@ -251,9 +256,17 @@ function computeAclGraphBudgetMetrics(
   const isCaptureOom = captureDemandGiB > headroomGiB;
   const isMeasuredPoint =
     demandSpec.measuredUtilizations?.some((u) => Math.abs(u - utilization) < 0.005) ?? false;
+  const isSteadyMeasuredAtCurrentU =
+    demandSpec.steadyMeasuredAt !== undefined && Math.abs(demandSpec.steadyMeasuredAt - utilization) < 0.005;
   const basisTag: AclBasisTag = captureMode === "NONE" ? "无捕获" : isMeasuredPoint ? "实测" : "教学估算";
-  const steadyBasisTag: AclBasisTag =
-    captureMode === "NONE" ? "无捕获" : demandSpec.measuredUtilizations ? "实测" : "教学估算";
+  const steadyBasisTag: AclSteadyBasisTag =
+    captureMode === "NONE"
+      ? "无捕获"
+      : demandSpec.steadyMeasuredAt !== undefined
+        ? isSteadyMeasuredAtCurrentU
+          ? "实测"
+          : `u=${demandSpec.steadyMeasuredAt.toFixed(2)}实测`
+        : "教学估算";
   const demandBasisTag: AclDemandBasisTag =
     captureMode === "NONE"
       ? "无捕获"
@@ -945,7 +958,7 @@ export function AclGraphModeInteractive({
             viewBox="0 0 840 272"
             width="840"
             height="272"
-            style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+            style={{ width: "100%", maxWidth: "840px", height: "auto", display: "block" }}
             role="img"
             aria-label={`ACLGraph ${state.profileTitle} ${state.modeLabel} 执行轨道与 910B3 显存水箱对照（u=${state.utilization.toFixed(2)}）`}
           >
@@ -1270,7 +1283,7 @@ export function AclGraphModeInteractive({
               {`余量 F−uT：${state.headroomGiB.toFixed(2)} GiB`}
             </text>
             <text x="662" y="102" fontSize="12" fontWeight="700" fill="var(--color-comm-ink)">
-              {`稳态图：${state.steadyGraphGiB.toFixed(2)}G（${state.steadyBasisTag}）`}
+              {`稳态：${state.steadyGraphGiB.toFixed(2)}G（${state.steadyBasisTag}）`}
             </text>
             <text
               x="662"

@@ -18,6 +18,10 @@ matrix:
     cells:
       releases/v0.34.0: "读取 `needs_kv_cache_zeroing` [C5]"
       main: "沿用缓存配置标志 [C6]"
+  - aspect: 部分尾块登记（`_cache_partial_tail_block`）
+    cells:
+      releases/v0.34.0: "标准等长路径（`block_size == hash_block_size`）仅登记满块；仅解耦哈希块长（`block_size != hash_block_size`）时，按 `num_prompt_tokens`（EAGLE）或 `num_prompt_tokens - 1` 向下对齐 `hash_block_size`，若末边界落在物理块内部（`% block_size != 0`），仅对该末提示边界调用 `cache_partial_block` 登记一次部分尾块（跳过同物理块内中间哈希边界）[C7]"
+      main: "仍以 `block_size != hash_block_size` 且 `boundary_tokens % block_size != 0` 为前提，改用 `get_reusable_prefix_length(..., num_hash_lookahead_tokens=..., alignment_tokens=hash_block_size)` 统一计算可复用尾边界（替代原先的 `use_eagle` 分支）后调用 `cache_partial_block` [C8]"
 sources:
   - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L798-L839'
   - 'vllm@65ada0c4:vllm/v1/core/block_pool.py#L798-L839'
@@ -25,3 +29,5 @@ sources:
   - 'vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_mamba_manager.py#L53-L98'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1318-L1334'
   - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1375-L1390'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L859-L903'
+  - 'vllm@65ada0c4:vllm/v1/core/single_type_kv_cache_manager.py#L974-L1015'

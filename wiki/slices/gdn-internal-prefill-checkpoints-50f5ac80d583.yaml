@@ -13,7 +13,7 @@ matrix:
   - aspect: 前缀与层能力
     cells:
       releases/v0.34.0: "启用前缀缓存时自动取 `align`。要求 BF16、PCP 为 1、头维均为 128 且无微批流水 [C3][C4]"
-      main: "从前缀缓存开关推导 `align`，层能力检查及 KV 传输冲突回退仍在接口检查之前 [C5][C6]"
+      main: "从前缀缓存开关推导 `align`；`_supports_checkpoint_boundary_policy` 在判断 `kv_transfer_config` 后因 `if not vllm_version_is(\"0.34.0\"): return True` 直接短路，不再拦截旧式 EAGLE 丢块，仅 `kv_transfer_config` 会在 `MambaSpec` 校验前告警回退 [C5][C6]"
   - aspect: 上游接口
     cells:
       releases/v0.34.0: "`MambaSpec` 含 `num_prefill_checkpoint_blocks`，通过校验后可注册导出器 [C7][C8]"
@@ -28,7 +28,7 @@ sources:
   - 'vllm@62d4bc3c:vllm/model_executor/models/config.py#L1091-L1103'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L24-L44'
   - 'vllm-ascend@d9945916:vllm_ascend/utils.py#L842-L846'
-  - 'vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L27-L47'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L15-L47'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L45-L54'
   - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1121-L1131'
   - 'vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L48-L54'

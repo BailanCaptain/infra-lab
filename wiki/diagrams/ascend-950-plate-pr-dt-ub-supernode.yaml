@@ -1,8 +1,10 @@
 mode: native-svg
 id: ascend-950-plate-pr-dt-ub-supernode
 caption: >-
-  昇腾 950PR（Prefill · 128 GB HiBL）与 950DT（Decode · 144 GB 四栈 HiZQ）经 Unified Bus 2.0 片上交换与 CCU 硬件通信卸载引擎组成超节点互联的立体对比剖面。
+  昇腾 950PR（Prefill · 128 GB HiBL，1.6 TB/s）与 950DT（Decode · 144 GB 四栈 HiZQ，4.0 TB/s）经 Unified Bus 2.0 片上交换（18 路 UB 端口）与 CCU 硬件通信卸载引擎组成超节点互联的立体对比剖面（物理存储容量、带宽与互联规格源自官方《昇腾 950 NPU 架构白皮书》；下方源码 pin 对应 vllm-ascend 硬件能力画像）。
 size: [900, 690]
+# 官方硬件规格出处（非代码仓文档）：
+# https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L571
     symbols: [HardwareProfile, HardwareCapability, CANN_MEGAMOE_MXFP, DYNAMIC_MX_QUANT_FUSION]

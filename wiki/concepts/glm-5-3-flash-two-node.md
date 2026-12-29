@@ -2,6 +2,8 @@
 id: glm-5-3-flash-two-node
 title: 我们的部署：两台机器 16 张卡上的 GLM-5.3-Flash
 type: feature
+legacyAnchors:
+  活跃食谱增量对照v0300-与-main-变了什么: 在-v0340-部署时怎样重算容量
 summary: 官方双机配置下 16 张卡各放了什么、启动时按什么顺序做完哪几件事、关键参数分别管住主线的哪一步，以及这套部署给后面各章留下的后果。
 aliases:
   - GLM 双机部署
