@@ -546,7 +546,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     summaryZh: "Runtime Guard 配置文件路径。",
     source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L708`,
-    valueType: "json",
+    valueType: "string",
     defaultVal: null,
     omitSchemaType: true,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,

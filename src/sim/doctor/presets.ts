@@ -121,9 +121,9 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \\
     kind: "single",
     mode: "full",
     health: "pitfall",
-    label: "排雷：PIECEWISE 清空三级融合 + 未量化 BF16 硬开 GQA C8",
+    label: "排雷：Eager (NONE) 清空三级融合 + 未量化 BF16 硬开 GQA C8",
     summary:
-      "PIECEWISE 模式会静默清空 npugraph_ex/static_kernel/super_kernel，同时在未量化 BF16 GQA 模型上开 --kv-cache-dtype int8 启动即抛 ValueError。",
+      "cudagraph_mode=NONE 模式会静默清空 npugraph_ex/static_kernel/super_kernel（v0.34.0+ 下 PIECEWISE 已保留该开关），同时在未量化 BF16 GQA 模型上开 --kv-cache-dtype int8 启动即抛 ValueError。",
     hardwareFamily: "A2",
     version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0,1
@@ -134,7 +134,7 @@ vllm serve /root/.cache/Qwen3-8B \\
     --gpu-memory-utilization 0.90 \\
     --max-model-len 16384 \\
     --max-num-batched-tokens 8192 \\
-    --compilation-config '{"cudagraph_mode":"PIECEWISE"}' \\
+    --compilation-config '{"cudagraph_mode":"NONE"}' \\
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true,"enable_super_kernel":true}}'`,
   },
 ];

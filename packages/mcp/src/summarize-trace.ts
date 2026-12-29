@@ -128,7 +128,7 @@ export async function summarizeTrace(stream: AsyncIterable<string>): Promise<str
     if (typeof dur === "string" && /^\d+(?:\.\d+)?$/.test(dur)) dur = Number(dur);
     if (
       typeof cat === "string" &&
-      /^(cpu_op|user_annotation|python_function|cuda_runtime|cuda_driver)$/i.test(cat)
+      /^(cpu_op|user_annotation|python_function|cuda_runtime|cuda_driver|ascendcl|cann)$/i.test(cat)
     )
       return;
     if (

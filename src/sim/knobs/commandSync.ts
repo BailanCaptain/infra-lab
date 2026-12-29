@@ -1325,9 +1325,11 @@ export function mergeKnobsIntoBaseCommand(
       }
       if (!baseKv.kv_role && typeof evalKv.kv_role === "string") {
         baseKv.kv_role = evalKv.kv_role;
+        kvChanged = true;
       }
       if (!baseKv.kv_connector && typeof evalKv.kv_connector === "string") {
         baseKv.kv_connector = evalKv.kv_connector;
+        kvChanged = true;
       }
     }
 

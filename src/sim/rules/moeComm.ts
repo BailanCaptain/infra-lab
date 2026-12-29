@@ -46,29 +46,64 @@ function isFusedMc2Requested(val: CouplingCheckInput["enableFusedMc2"], version:
   return val === 1 || val === 2;
 }
 
+const A5_DRAFT_MEGAMOE_ALLOWED_NORMALIZED = new Set([
+  "w4a4mxfp",
+  "w4a4mxfp4",
+  "mxfp4",
+  "w4a8mxfp",
+  "w4a8mxfp4",
+  "w4a8mxfp8",
+  "w8a8mxfp",
+  "w8a8mxfp8",
+  "mxfp8",
+]);
+
+function isA5DraftMegaMoeQuantAllowed(draftMoeQuantType: string | undefined): boolean {
+  if (!draftMoeQuantType) return false;
+  const normalized = draftMoeQuantType.toLowerCase().replace(/[_-\s]/g, "");
+  return A5_DRAFT_MEGAMOE_ALLOWED_NORMALIZED.has(normalized);
+}
+
+function isA2UnsupportedQuantForMegaMoe(input: CouplingCheckInput): boolean {
+  if (input.quantMethod === "fp8") return true;
+  const raw = `${input.quantScheme ?? ""} ${input.draftMoeQuantType ?? ""}`.toLowerCase();
+  return /mxfp|hif8|hifloat8/.test(raw);
+}
+
+function isMegaMoeModelAndConfigValid(input: CouplingCheckInput, epWorldSize: number): boolean {
+  if (input.isMegaMoeSupportedByConfig === false) return false;
+  if (input.isLoraEnabled) return false;
+  if (epWorldSize <= 1) return false;
+  if (input.numExperts !== undefined && input.numExperts % epWorldSize !== 0) return false;
+  if (input.numExpertsPerTok !== undefined && (input.numExpertsPerTok < 1 || input.numExpertsPerTok > 16)) {
+    return false;
+  }
+  const family = input.hardwareFamily ?? "A3";
+  if (family === "A2" && isA2UnsupportedQuantForMegaMoe(input)) return false;
+  return true;
+}
+
 export function isMegaMoeActive(input: CouplingCheckInput, version: RuleVersion): boolean {
   if (version === "rfork") {
     // rfork@3284850b:vllm_ascend/ascend_forward_context.py#L86 hardcodes use_cann_megamoe -> False
     return false;
   }
   const family = input.hardwareFamily ?? "A3";
-  if (family !== "A3" && family !== "A5") return false;
-  if (input.isLoraEnabled) return false;
+  if (family !== "A2" && family !== "A3" && family !== "A5") return false;
+  if (family === "A2" && input.enableFusedMc2 === 3) return false;
   if (!input.isMoe || !input.enableExpertParallel) return false;
   if (!isMegaMoeRequested(input.enableFusedMc2, version)) return false;
   if (input.isMegaMoeSupportedByModel === false) return false;
-  if (input.isMegaMoeSupportedByConfig === false) return false;
   if (input.cannOpsTransformerAvailable === false) return false;
 
   const tp = Math.max(1, input.tpSize ?? 1);
   const dp = Math.max(1, input.dpSize ?? 1);
   const pcp = Math.max(1, input.pcpSize ?? 1);
   const epWorldSize = tp * dp * pcp;
-  if (epWorldSize <= 1 || epWorldSize > 64) return false;
+  if (epWorldSize > 64 || !isMegaMoeModelAndConfigValid(input, epWorldSize)) return false;
 
-  if (family === "A5" && input.isDraftModel && input.draftMoeQuantType !== undefined) {
-    const supportedDraftQuants = new Set(["w8a8", "w8a8_dynamic", "w4a8_dynamic", "mxfp8"]);
-    if (!supportedDraftQuants.has(input.draftMoeQuantType)) return false;
+  if (family === "A5" && input.isDraftModel && !isA5DraftMegaMoeQuantAllowed(input.draftMoeQuantType)) {
+    return false;
   }
 
   return true;
@@ -76,10 +111,19 @@ export function isMegaMoeActive(input: CouplingCheckInput, version: RuleVersion)
 
 export function isFusedMc2SilentlyReset(input: CouplingCheckInput, version: RuleVersion): boolean {
   if (version === "rfork") return false;
+  const family = input.hardwareFamily ?? "A3";
+  if (family !== "A2" && family !== "A3" && family !== "A5") return false;
+  if (family === "A2" && input.enableFusedMc2 === 3) return false;
   if (!isMegaMoeRequested(input.enableFusedMc2, version)) return false;
   if (input.cannOpsTransformerAvailable === false) return false;
   if (input.isMegaMoeSupportedByModel === false) return false;
-  return input.isMegaMoeSupportedByConfig === false;
+  if (input.isMegaMoeSupportedByConfig === false) return true;
+  if (!input.isMoe || !input.enableExpertParallel) return false;
+  const tp = Math.max(1, input.tpSize ?? 1);
+  const dp = Math.max(1, input.dpSize ?? 1);
+  const pcp = Math.max(1, input.pcpSize ?? 1);
+  const epWorldSize = tp * dp * pcp;
+  return !isMegaMoeModelAndConfigValid(input, epWorldSize);
 }
 
 export function calculateMc2TokensCapacity(
@@ -87,21 +131,51 @@ export function calculateMc2TokensCapacity(
   version: RuleVersion = DEFAULT_RULE_VERSION,
 ): Mc2CapacityResult {
   const tp = Math.max(1, input.tpSize ?? 1);
+  const pcp = Math.max(1, input.pcpSize ?? 1);
+  const dcp = Math.max(1, input.dcpSize ?? 1);
   const maxBatched = input.maxNumBatchedTokens ?? 2048;
   const maxNumSeqs = input.maxNumSeqs ?? 256;
-  const uniformDecodeQueryLen = input.uniformDecodeQueryLen ?? 1;
+  const uniformDecodeQueryLen = input.uniformDecodeQueryLen ?? 1 + (input.numSpecTokens ?? 0);
 
   const useMegaMoe = isMegaMoeActive(input, version);
   const effectiveFusedMc2 =
     isFusedMc2Requested(input.enableFusedMc2, version) && !isFusedMc2SilentlyReset(input, version);
+  const cudagraphDisabledByMode = input.enforceEager === true || input.cudagraphMode === "NONE";
   const cudagraphCaptureEnabled =
-    input.cudagraphCaptureSizes === undefined ? true : input.cudagraphCaptureSizes.length > 0;
+    !cudagraphDisabledByMode &&
+    (input.cudagraphCaptureSizes === undefined ? true : input.cudagraphCaptureSizes.length > 0);
 
   let maxNumTokens: number;
   let usedDecodeRequestShapes = false;
 
-  if (input.enablePrefillMc2 || (useMegaMoe && !input.isDecodeOnlyNode)) {
-    maxNumTokens = maxBatched;
+  if (input.enablePrefillMc2 || useMegaMoe) {
+    if (isV034OrMain(version) && pcp > 1) {
+      let maxReplicatedQuery = 1 + (input.numSpecTokens ?? 0);
+      if (dcp > 1) {
+        maxReplicatedQuery = Math.max(maxReplicatedQuery, 3 * pcp - 1);
+      }
+      const replicatedTokens = Math.min(maxBatched, maxNumSeqs * maxReplicatedQuery);
+      const remainingTokens = maxBatched - replicatedTokens;
+      let profileTokens = Math.min(
+        maxBatched,
+        replicatedTokens + Math.ceil(remainingTokens / pcp) + 2 * maxNumSeqs,
+      );
+      if (
+        !cudagraphDisabledByMode &&
+        (input.cudagraphMode === "PIECEWISE" || input.cudagraphMode === "FULL_AND_PIECEWISE")
+      ) {
+        const prefillCaptureFloor =
+          input.maxPrefillCudagraphCaptureTokens ??
+          input.maxCudagraphCaptureSize ??
+          (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0
+            ? Math.max(...input.cudagraphCaptureSizes)
+            : 0);
+        profileTokens = Math.max(profileTokens, prefillCaptureFloor);
+      }
+      maxNumTokens = profileTokens;
+    } else {
+      maxNumTokens = maxBatched;
+    }
   } else if (
     isV034OrMain(version) &&
     cudagraphCaptureEnabled &&
@@ -123,7 +197,11 @@ export function calculateMc2TokensCapacity(
     maxNumTokens = Math.max(prefillCap, decodeFromShapes);
   } else if (cudagraphCaptureEnabled && input.maxCudagraphCaptureSize !== undefined) {
     maxNumTokens = input.maxCudagraphCaptureSize;
-  } else if (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0) {
+  } else if (
+    cudagraphCaptureEnabled &&
+    input.cudagraphCaptureSizes &&
+    input.cudagraphCaptureSizes.length > 0
+  ) {
     maxNumTokens = Math.max(...input.cudagraphCaptureSizes);
   } else {
     maxNumTokens = maxNumSeqs * uniformDecodeQueryLen;
@@ -141,7 +219,11 @@ export function calculateMc2TokensCapacity(
     let dispatchV2MaxTokens: number;
     if (cudagraphCaptureEnabled && input.maxCudagraphCaptureSize !== undefined) {
       dispatchV2MaxTokens = input.maxCudagraphCaptureSize;
-    } else if (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0) {
+    } else if (
+      cudagraphCaptureEnabled &&
+      input.cudagraphCaptureSizes &&
+      input.cudagraphCaptureSizes.length > 0
+    ) {
       dispatchV2MaxTokens = Math.max(...input.cudagraphCaptureSizes);
     } else {
       dispatchV2MaxTokens = maxNumSeqs * uniformDecodeQueryLen;
@@ -296,21 +378,45 @@ export function selectMoeCommMethod(
         sources: [`rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_forward_context.py#L332-L333`],
       };
     }
-    const expertsPerDevice = Math.floor(numExperts / epWorldSize);
-    const method: MoeCommMethod =
-      expertsPerDevice <= 24 && epWorldSize >= 16 && withinCapacity ? "MC2" : "ALLGATHER";
     const sources =
       version === "main"
         ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L437`,
+            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L437-L453`,
             `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_forward_context.py#L326-L351`,
           ]
         : version === "rfork"
           ? [`rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_forward_context.py#L322-L340`]
           : [
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L437`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L437-L453`,
               `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_forward_context.py#L326-L351`,
             ];
+    if (isV034OrMain(version)) {
+      if (isMegaMoeActive(input, version)) {
+        return {
+          version,
+          method: "FUSED_MC2",
+          reason: `A2 启用 MegaMoe (enable_fused_mc2=${input.enableFusedMc2}) 且 1 < ep=${epWorldSize} <= 64，选择 FUSED_MC2（单 rank 上限 16384）。`,
+          mc2TokensCapacity: capacity,
+          fusedMc2SilentlyReset: fusedReset,
+          usedWorldSizeAcrossDpBug: false,
+          sources,
+        };
+      }
+      if (effectiveFusedMc2 && epWorldSize <= 32) {
+        return {
+          version,
+          method: "FUSED_MC2",
+          reason: `A2 走 dispatch_ffn_combine (enable_fused_mc2=${input.enableFusedMc2}) 且 ep=${epWorldSize} <= 32，选择 FUSED_MC2（单 rank 上限 512）。`,
+          mc2TokensCapacity: capacity,
+          fusedMc2SilentlyReset: fusedReset,
+          usedWorldSizeAcrossDpBug: false,
+          sources,
+        };
+      }
+    }
+    const expertsPerDevice = Math.floor(numExperts / epWorldSize);
+    const method: MoeCommMethod =
+      expertsPerDevice <= 24 && epWorldSize >= 16 && withinCapacity ? "MC2" : "ALLGATHER";
     return {
       version,
       method,
@@ -376,19 +482,16 @@ export function selectMoeCommMethod(
     };
   }
 
-  // Ascend A5 / 950: only MegaMoe (`enable_fused_mc2 == 2` or `== 3` on main) satisfies `is_mega_moe_supported()`
-  const a5MegaAllowed =
+  // Ascend A5 / 950: selector returns FUSED_MC2 whenever enable_fused_mc2 in {2,3} has package + passes model/config checks
+  // (at EP <= 64 use_mega_moe=True invokes CANN MegaMoE; at EP > 64 selector still returns FUSED_MC2 and falls into FusedMC2CommImpl dispatch_ffn_combine)
+  const a5FusedSelected =
+    version !== "rfork" &&
     isMegaMoeRequested(input.enableFusedMc2, version) &&
-    !fusedReset &&
     input.cannOpsTransformerAvailable !== false &&
     input.isMegaMoeSupportedByModel !== false &&
-    input.isMegaMoeSupportedByConfig !== false &&
-    !(
-      input.isDraftModel &&
-      input.draftMoeQuantType !== undefined &&
-      !new Set(["w8a8", "w8a8_dynamic", "w4a8_dynamic", "mxfp8"]).has(input.draftMoeQuantType)
-    );
-  if (a5MegaAllowed && version !== "rfork") {
+    isMegaMoeModelAndConfigValid(input, epWorldSize) &&
+    !(input.isDraftModel && !isA5DraftMegaMoeQuantAllowed(input.draftMoeQuantType));
+  if (a5FusedSelected) {
     const sources =
       version === "main"
         ? [
@@ -402,7 +505,10 @@ export function selectMoeCommMethod(
     return {
       version,
       method: "FUSED_MC2",
-      reason: `A5/950 启用 MegaMoe (enable_fused_mc2=${input.enableFusedMc2}) 且满足模型/配置约束，选择 FUSED_MC2。`,
+      reason:
+        epWorldSize <= 64
+          ? `A5/950 启用 MegaMoe (enable_fused_mc2=${input.enableFusedMc2}) 且满足模型/配置约束，选择 FUSED_MC2。`
+          : `A5/950 启用融合 (enable_fused_mc2=${input.enableFusedMc2}) 且 ep=${epWorldSize} > 64，选路返回 FUSED_MC2（use_mega_moe=False，回落 dispatch_ffn_combine）。`,
       mc2TokensCapacity: capacity,
       fusedMc2SilentlyReset: fusedReset,
       usedWorldSizeAcrossDpBug: false,
@@ -412,7 +518,7 @@ export function selectMoeCommMethod(
 
   const effectiveWorld = isV034OrMain(version) ? epWorldSize : worldSizeAcrossDp;
   const usedWorldSizeAcrossDpBug = !isV034OrMain(version) && pp > 1;
-  const topK = input.numExpertsPerTok ?? 8;
+  const topK = input.numExpertsPerTok ?? 1;
 
   let method: MoeCommMethod;
   let reason: string;

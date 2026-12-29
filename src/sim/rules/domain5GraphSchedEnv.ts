@@ -187,6 +187,11 @@ export const KNOWN_READ_ENV_SPECS: Readonly<Record<string, KnownEnvSpec>> = {
     sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/envs.py#L681`],
     note: "由 vllm/envs.py 与 vllm_ascend/batch_invariant.py 读取，开启批不变确定性推理。",
   },
+  VLLM_USE_BREAKABLE_CUDAGRAPH: {
+    versions: ["v0.34.0", "main"],
+    sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1058-L1063`],
+    note: "开启 BreakableACLGraph 时，AscendConfig 自动关闭 enable_npugraph_ex 以便在图预热阶段编译静态算子。",
+  },
   VLLM_VERSION: {
     versions: ["v0.34.0", "main", "rfork"],
     sources: [
@@ -650,14 +655,14 @@ export const domain5Rules: readonly CouplingRule[] = [
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L138-L150`,
     ],
     description:
-      "在 ascend_compilation_config 中启用 enable_static_kernel 且未显式传入 enable_super_kernel（且未被 310P 或 NONE/PIECEWISE/FULL_AND_PIECEWISE 清零）时，_default_super_kernel_to_static_kernel 静默将 enable_super_kernel 置为 True。",
+      "在 ascend_compilation_config 中启用 enable_static_kernel 且未显式传入 enable_super_kernel（且未被 310P 或 CUDAGraphMode.NONE 清零）时，_default_super_kernel_to_static_kernel 静默将 enable_super_kernel 置为 True（PIECEWISE 与 FULL_AND_PIECEWISE 在 v0.34.0+ 同样保留该开关）。",
     rationale: "未显式指定时将 static_kernel 与 super_kernel 联动开启。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (input.enableStaticKernel !== true || input.enableSuperKernel !== undefined) return null;
       if (input.hardwareFamily === "310P") return null;
       const mode = input.cudagraphMode;
-      if (mode === "NONE" || mode === "PIECEWISE" || mode === "FULL_AND_PIECEWISE") return null;
+      if (mode === "NONE" || input.enforceEager === true) return null;
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -733,31 +738,25 @@ export const domain5Rules: readonly CouplingRule[] = [
   {
     id: "d5-solo-super-or-static-kernel-error",
     domain: "graph-sched-env",
-    title: "缺少前置依赖单独开启 super_kernel 或 static_kernel 会抛 AssertionError",
+    title: "未开启 enable_static_kernel=True 时单独开启 enable_super_kernel 会抛 AssertionError",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L168-L170`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/patch/worker/patch_v2_static_kernel.py#L30-L49`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L167-L169`,
     ],
     description:
-      "在 A2/A3/950 上，未开启 enable_static_kernel=True 时启用 enable_super_kernel，或未开启 enable_npugraph_ex=True 时启用 enable_static_kernel，会直接抛 AssertionError。",
-    rationale: "严格依赖链：npugraph_ex -> static_kernel -> super_kernel。",
+      "在 A2/A3/950 上，未开启 enable_static_kernel=True 时启用 enable_super_kernel 会直接抛 AssertionError（而 enable_static_kernel=True 配合 enable_npugraph_ex=False 在 v0.34.0+ 是受支持的独立图预热静态算子编译路径）。",
+    rationale:
+      "super_kernel 融合依赖 static_kernel 静态编译产物；static_kernel 本身可脱离 npugraph_ex 在图预热期独立编译。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (input.hardwareFamily === "310P") return null;
-      const npugraphEx = input.enableNpugraphEx ?? true;
       const staticKernel = input.enableStaticKernel ?? false;
       const superKernel = input.enableSuperKernel !== undefined ? input.enableSuperKernel : staticKernel;
-      const errors: string[] = [];
-      if (staticKernel && !npugraphEx) {
-        errors.push("启用 static_kernel 必须先开启 npugraph_ex");
-      }
-      if (superKernel && !staticKernel) {
-        errors.push("启用 super_kernel 必须先开启 static_kernel");
-      }
-      if (errors.length === 0) return null;
+      if (!superKernel || staticKernel) return null;
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -766,32 +765,34 @@ export const domain5Rules: readonly CouplingRule[] = [
         judgment: this.judgment,
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
-        message: `AssertionError: ${errors.join("；")}。`,
+        message: "AssertionError: 启用 super_kernel 必须先开启 static_kernel。",
+        remediation: '同时开启 "enable_static_kernel": true，或关闭 "enable_super_kernel": false。',
       };
     },
   },
   {
     id: "d5-graph-mode-resets-npugraph-ex",
     domain: "graph-sched-env",
-    title: "NONE / PIECEWISE / FULL_AND_PIECEWISE 会静默重置 npugraph_ex / static_kernel / super_kernel",
+    title: "CUDAGraphMode.NONE 重置全部图编译开关；BreakableACLGraph 仅静默关闭 enable_npugraph_ex",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main", "rfork"],
     sources: [
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1708-L1752`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1058-L1063`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1779-L1823`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L550-L586`,
       `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/compilation.py#L153-L167`,
     ],
     description:
-      "在 _setup_compile_backend 中，CUDAGraphMode.NONE、PIECEWISE 与 FULL_AND_PIECEWISE 会静默将 enable_npugraph_ex、enable_static_kernel（v0.34.0/main 含 enable_super_kernel）置为 False；仅 FULL 与 FULL_DECODE_ONLY 会保留。",
-    rationale: "npugraph_ex 整图下沉与分段切图（piecewise）不兼容。",
+      "v0.34.0 与 main 中，PIECEWISE 与 FULL_AND_PIECEWISE 保留 ascend_compilation_config 各开关；仅 CUDAGraphMode.NONE（Eager）将 enable_npugraph_ex / enable_static_kernel / enable_super_kernel 全部重置为 False，而开启 BreakableACLGraph 时仅将 enable_npugraph_ex 静默关闭为 False。",
+    rationale: "v0.34.0+ 支持分段图（PIECEWISE）下的 npugraph_ex 与静态算子预热编译。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (input.hardwareFamily === "310P") return null;
       const mode = input.cudagraphMode;
-      if (mode !== "NONE" && mode !== "PIECEWISE" && mode !== "FULL_AND_PIECEWISE") return null;
       if (version === "rfork") {
+        if (mode !== "NONE" && mode !== "PIECEWISE" && mode !== "FULL_AND_PIECEWISE") return null;
         if (!input.enableNpugraphEx && !input.enableStaticKernel) return null;
         return {
           ruleId: this.id,
@@ -811,35 +812,60 @@ export const domain5Rules: readonly CouplingRule[] = [
           },
         };
       }
-      const anyEnabled = Boolean(
-        input.enableNpugraphEx || input.enableStaticKernel || input.enableSuperKernel,
-      );
-      if (!anyEnabled) return null;
-      const versionSources =
-        version === "main"
-          ? [
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1779-L1823`,
-              `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/compilation.py#L153-L167`,
-            ]
-          : [
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1708-L1752`,
-              `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/compilation.py#L153-L167`,
-            ];
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: versionSources,
-        message: `cudagraph_mode=${mode} 会静默将 enable_npugraph_ex、enable_static_kernel 与 enable_super_kernel 重置为 False（仅 FULL 与 FULL_DECODE_ONLY 会保留）。`,
-        effectiveMutation: {
-          enableNpugraphEx: false,
-          enableStaticKernel: false,
-          enableSuperKernel: false,
-        },
-      };
+      const isNoneMode = mode === "NONE" || input.enforceEager === true;
+      if (isNoneMode) {
+        const anyEnabled = Boolean(
+          input.enableNpugraphEx || input.enableStaticKernel || input.enableSuperKernel,
+        );
+        if (!anyEnabled) return null;
+        const versionSources =
+          version === "main"
+            ? [
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1779-L1823`,
+                `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/compilation.py#L153-L167`,
+              ]
+            : [
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1708-L1752`,
+                `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/compilation.py#L153-L167`,
+              ];
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: versionSources,
+          message:
+            "cudagraph_mode=NONE（或 --enforce-eager）会静默将 enable_npugraph_ex、enable_static_kernel 与 enable_super_kernel 全部重置为 False（v0.34.0+ 下 PIECEWISE / FULL_AND_PIECEWISE / FULL / FULL_DECODE_ONLY 均会保留）。",
+          effectiveMutation: {
+            enableNpugraphEx: false,
+            enableStaticKernel: false,
+            enableSuperKernel: false,
+          },
+        };
+      }
+      if (input.breakableCudagraph === true && input.enableNpugraphEx !== false) {
+        const breakableSource =
+          version === "main"
+            ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1076-L1081`]
+            : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1058-L1063`];
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: breakableSource,
+          message:
+            "已启用 BreakableACLGraph（use_breakable_cudagraph / VLLM_USE_BREAKABLE_CUDAGRAPH）：AscendConfig 静默将 enable_npugraph_ex 置为 False（保留 enable_static_kernel / enable_super_kernel 用于图预热期编译）。",
+          effectiveMutation: {
+            enableNpugraphEx: false,
+          },
+        };
+      }
+      return null;
     },
   },
   {
@@ -865,6 +891,9 @@ export const domain5Rules: readonly CouplingRule[] = [
       if (input.batchJobSchedEnabled) conflicts.push("batch_job_sched_config");
       if (version === "rfork" && input.profilingChunkEnabled) conflicts.push("profiling_chunk_config");
       if (input.kvRole === "kv_consumer") conflicts.push("kv_role='kv_consumer'");
+      if (version !== "rfork" && input.schedulingPolicy !== undefined && input.schedulingPolicy !== "fcfs") {
+        conflicts.push(`scheduling_policy='${input.schedulingPolicy}'（要求 'fcfs'）`);
+      }
       if (conflicts.length === 0) return null;
       const sources =
         version === "main"
@@ -1564,6 +1593,193 @@ export const domain5Rules: readonly CouplingRule[] = [
         message: `ValueError: 已开启 --enable-sleep-mode，但当前生效 weight_nz_mode=${effectiveNzMode}（默认值为 1）；调用 wake_up() 时将触发 "FRACTAL_NZ mode is enabled... Please set weight_nz_mode=0 via --additional-config" 报错。`,
         remediation: `请追加 --additional-config '{"weight_nz_mode":0}'（或在 RL 场景启用 '{"rl_config":{"enabled":true}}' 自动关闭 NZ）。`,
       };
+    },
+  },
+  {
+    id: "d5-dyntra-lb-constraints",
+    domain: "graph-sched-env",
+    title: "dyntra_lb 要求 DP > 1、PD Decode 节点（kv_consumer）且与 enable_balance_scheduling 互斥",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1422-L1452`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1493-L1523`,
+    ],
+    description:
+      "开启 additional_config.dyntra_lb.enabled=True 时，NPUPlatform 强制校验未开启 enable_balance_scheduling、已配置 PD Decode 消费节点（kv_role='kv_consumer'）且 data_parallel_size > 1。",
+    rationale: "DyntraLB 动态负载均衡专为多 DP 分组下的 PD 分离 Decode 实例设计。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.dyntraLbEnabled !== true) return null;
+      const errors: string[] = [];
+      if (input.enableBalanceScheduling === true) {
+        errors.push("不能与 enable_balance_scheduling 同时启用");
+      }
+      if (
+        input.usageContext === "vllm_serve" ||
+        input.kvRole !== undefined ||
+        input.kvConnector !== undefined
+      ) {
+        if (!input.kvConnector || input.kvRole !== "kv_consumer") {
+          errors.push("仅支持已配置连接器的 PD 分离 Decode 节点（kv_role='kv_consumer'）");
+        }
+      }
+      if (input.usageContext === "vllm_serve" || input.dpSize !== undefined) {
+        const dp = input.dpSize ?? 1;
+        if (dp <= 1) {
+          errors.push(`要求 data_parallel_size > 1（当前 DP=${dp}）`);
+        }
+      }
+      if (errors.length === 0) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: ascendSourcesForVersion(this.sources, version),
+        message: `ValueError: DyntraLB 校验失败：${errors.join("；")}。`,
+        remediation:
+          "在 PD Decode 节点（kv_role='kv_consumer'）上设置 --data-parallel-size >= 2 并关闭 enable_balance_scheduling，或关闭 dyntra_lb。",
+      };
+    },
+  },
+  {
+    id: "d5-balance-scheduling-pd-disagg-error",
+    domain: "graph-sched-env",
+    title: "enable_balance_scheduling 不支持 PD 分离架构（禁止 kv_producer 与 kv_consumer）",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1386-L1401`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1457-L1472`,
+    ],
+    description:
+      "NPUPlatform 在启用 enable_balance_scheduling=True 且配置了非 kv_both 的 PD 分离实例（kv_producer 或 kv_consumer）时直接抛 ValueError。",
+    rationale: "均衡调度器依赖单实例内联合协调 Prefill 与 Decode token 预算，无法在 P/D 分离实例上运作。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.enableBalanceScheduling !== true) return null;
+      if (input.kvConnector === undefined && input.kvRole === undefined) return null;
+      if (input.kvRole === "kv_both") return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: ascendSourcesForVersion(this.sources, version),
+        message: `ValueError: enable_balance_scheduling 不支持 PD 分离实例（同时禁止 kv_producer 与 kv_consumer，当前 kv_role=${input.kvRole ?? "None"}）。`,
+        remediation: "在 PD 分离部署中关闭 enable_balance_scheduling。",
+      };
+    },
+  },
+  {
+    id: "d5-xlite-graph-constraints",
+    domain: "graph-sched-env",
+    title: "xlite_graph_config 禁止 PP > 1 与非模型型投机方法（如 ngram / suffix）",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1659-L1677`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1685-L1703`,
+    ],
+    description:
+      "开启 additional_config.xlite_graph_config.enabled=True 时，若 pipeline_parallel_size > 1 或启用了不在白名单内的投机采样方法（如 ngram、ngram_gpu、suffix），启动即抛 RuntimeError。",
+    rationale:
+      "Xlite 图下沉仅适配单阶段流水线与基于草稿头/草稿模型的投机解码（mtp / eagle3 / draft_model / dflash / dspark）。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.xliteEnabled !== true) return null;
+      const errors: string[] = [];
+      if ((input.ppSize ?? 1) > 1) {
+        errors.push(`不支持 pipeline_parallel_size > 1（当前 PP=${input.ppSize}）`);
+      }
+      const allowedSpecMethods = new Set([
+        "mtp",
+        "eagle",
+        "eagle3",
+        "extract_hidden_states",
+        "dflash",
+        "dspark",
+        "draft_model",
+      ]);
+      if (input.speculativeMethod !== undefined && !allowedSpecMethods.has(input.speculativeMethod)) {
+        errors.push(`不支持投机解码方法 '${input.speculativeMethod}'`);
+      }
+      if (errors.length === 0) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: ascendSourcesForVersion(this.sources, version),
+        message: `RuntimeError: xlite_graph_config 校验失败：${errors.join("；")}。`,
+        remediation:
+          "将 --pipeline-parallel-size 设为 1 并移除 ngram/suffix 投机配置，或关闭 xlite_graph_config.enabled。",
+      };
+    },
+  },
+  {
+    id: "d5-xlite-full-mode-forces-eager",
+    domain: "graph-sched-env",
+    title: "xlite_graph_config 开启 full_mode（或搭配 FULL_DECODE_ONLY）时静默将 cudagraph_mode 置为 NONE",
+    judgment: "silent-rewrite",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1568-L1585`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1639-L1656`,
+    ],
+    description:
+      "xlite_graph_config.full_mode=True 时由 Xlite 自行接管整图执行，NPUPlatform 静默将 compilation_config.cudagraph_mode 改写为 NONE 并置 enforce_eager=True；full_mode=False（仅接管 Decode）在原模式为 FULL_DECODE_ONLY 时同样会将混合与解码模式均降为 NONE。",
+    rationale: "避免 vLLM ACLGraph 与 Xlite 自有图捕获双重复合录制。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.xliteEnabled !== true) return null;
+      if (input.xliteFullMode === true) {
+        if (input.cudagraphMode === "NONE" && input.enforceEager === true) return null;
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: ascendSourcesForVersion(this.sources, version),
+          message:
+            "已开启 xlite_graph_config.full_mode=true：由 Xlite 接管全图执行，NPUPlatform 已静默将 compilation_config.cudagraph_mode 改写为 NONE 并置 enforce_eager=True。",
+          effectiveMutation: {
+            cudagraphMode: "NONE",
+            enforceEager: true,
+          },
+        };
+      }
+      if (input.cudagraphMode === "FULL_DECODE_ONLY") {
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: ascendSourcesForVersion(this.sources, version),
+          message:
+            "已开启 xlite_graph_config.enabled=true（full_mode=false 接管 Decode）且原 cudagraph_mode=FULL_DECODE_ONLY：NPUPlatform 清除 ACLGraph Decode 捕获后将 cudagraph_mode 静默改写为 NONE（enforce_eager=True）。",
+          effectiveMutation: {
+            cudagraphMode: "NONE",
+            enforceEager: true,
+          },
+        };
+      }
+      return null;
     },
   },
 ];

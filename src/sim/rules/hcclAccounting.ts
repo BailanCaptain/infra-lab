@@ -64,7 +64,13 @@ export interface HcclMemoryEstimate {
   activeMultiRankConfiguredMiB: number;
   /** Counterfactual lower bound when nested `hccl_config.group_name` differences are stripped. */
   conditionalReuseLowerBoundMiB: number;
+  /** Alias of `conditionalReuseLowerBoundMiB` explicitly distinguishing the conditional reuse floor from `totalConfiguredMiB`. */
+  conditionalReuseFloorMiB: number;
   nestedGroupNamePreventsCrossNameReuse: boolean;
+  /**
+   * Deduplicated HCCL buffer sum under the selected registry key mode (`preserveNestedGroupNameInKey`).
+   * Defaults to the cross-name reuse floor (`conditionalReuseFloorMiB`); use `totalConfiguredMiB` for the un-stripped Python PG total.
+   */
   totalMaterializedMiB: number;
   mc2GovernedByCannBuffsize: boolean;
   profileRunOverlap: ProfileRunOverlapInfo;
@@ -216,7 +222,7 @@ export function estimateHcclDomainMemory(
   const dp = Math.max(1, input.dpSize ?? 1);
   const pcp = Math.max(1, input.pcpSize ?? 1);
   const dcp = Math.max(1, input.dcpSize ?? 1);
-  const kvpp = Math.max(1, input.kvppSize ?? 1);
+  const kvpp = Math.max(1, input.kvppSize ?? (input.enableKvpp ? tp * pcp : 1));
   const worldSize = tp * pp * dp * pcp;
 
   const isMain = version === "main";
@@ -236,6 +242,7 @@ export function estimateHcclDomainMemory(
     ranks: readonly number[],
     source: string,
     notes: string,
+    deduplicatedInto?: string,
   ): void => {
     candidateGroups.push({
       groupName,
@@ -243,6 +250,7 @@ export function estimateHcclDomainMemory(
       reuseDomain: resolveReuseDomain(groupName),
       ranksSignature: formatRanksSignature(ranks),
       rankCount: ranks.length,
+      ...(deduplicatedInto !== undefined ? { deduplicatedInto } : {}),
       source,
       notes,
     });
@@ -311,24 +319,35 @@ export function estimateHcclDomainMemory(
 
   if (input.engramEnabled) {
     const etpSize = Math.max(1, input.etpSize ?? tp);
-    const etpRanks: number[] = [];
-    if (etpSize === tp) {
-      etpRanks.push(...tpRanks);
+    if (isV034OrMain(version) && etpSize === tp) {
+      pushGroup(
+        "etp",
+        null,
+        tpRanks,
+        `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L106`,
+        "Engram TP group (aliased directly to _TP when etp_size == tp_size; 0 additional HCCL PG)",
+        "tp",
+      );
     } else {
-      const limit = Math.min(etpSize, dp * tp);
-      for (let k = 0; k < limit; k += 1) {
-        const d = Math.floor(k / tp);
-        const t = k % tp;
-        etpRanks.push(rankAt(d, 0, 0, t));
+      const etpRanks: number[] = [];
+      if (etpSize === tp) {
+        etpRanks.push(...tpRanks);
+      } else {
+        const limit = Math.min(etpSize, dp * tp);
+        for (let k = 0; k < limit; k += 1) {
+          const d = Math.floor(k / tp);
+          const t = k % tp;
+          etpRanks.push(rankAt(d, 0, 0, t));
+        }
       }
+      const etpSource =
+        isV034OrMain(version) && etpSize !== tp
+          ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L108`
+          : `vllm@${vllmCommit}:vllm/distributed/parallel_state.py#${vllmLines.etp}`;
+      pushGroup("etp", HCCL_DEFAULT_BUFFER_SIZE_MIB, etpRanks, etpSource, "Engram TP group");
     }
-    const etpSource =
-      isV034OrMain(version) && etpSize !== tp
-        ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L108`
-        : `vllm@${vllmCommit}:vllm/distributed/parallel_state.py#${vllmLines.etp}`;
-    pushGroup("etp", HCCL_DEFAULT_BUFFER_SIZE_MIB, etpRanks, etpSource, "Engram TP group");
 
-    if (!input.engramDpSharedMemory) {
+    if (!input.engramDpSharedMemory && (!isV034OrMain(version) || dp * pcp > 1)) {
       const edpRanks: number[] = [];
       if (pcp > 1) {
         for (let d = 0; d < dp; d += 1) {
@@ -454,58 +473,120 @@ export function estimateHcclDomainMemory(
     );
   }
 
-  if (input.kvRole === "kv_producer" && (input.pdHeadRatio ?? 1) > 1) {
-    const subTp = Math.max(1, Math.floor(tp / (input.pdHeadRatio ?? 1)));
-    const pTp0Ranks = Array.from({ length: subTp }, (_, i) => i);
-    const pTpLine = version === "rfork" ? "L73" : "L182";
-    pushGroup(
-      "p_tp_0",
-      HCCL_DEFAULT_BUFFER_SIZE_MIB,
-      pTp0Ranks,
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${pTpLine}`,
-      "PD producer sub-TP group",
-    );
+  if (input.kvRole === "kv_producer") {
+    let pTp0Ranks: number[] | null = null;
+    if (
+      input.decodeTpSize !== undefined &&
+      input.decodeTpSize > 0 &&
+      tp > input.decodeTpSize &&
+      tp % input.decodeTpSize === 0
+    ) {
+      const decodeTp = input.decodeTpSize;
+      const pdTpRatio = Math.floor(tp / decodeTp);
+      const hKv = input.numKvHeads && input.numKvHeads > 0 ? input.numKvHeads : tp;
+      const numHeadReplica = tp >= hKv ? Math.floor(tp / hKv) : 1;
+      const pdHeadRatio = Math.floor(Math.min(tp, hKv) / Math.min(decodeTp, hKv));
+      if (pdHeadRatio > 1) {
+        if (numHeadReplica <= 1) {
+          pTp0Ranks = Array.from({ length: pdTpRatio }, (_, i) => i);
+        } else {
+          const remoteTpSize = Math.max(1, Math.floor(tp / pdTpRatio));
+          const alltoallGroupSize = Math.max(1, Math.floor(tp / numHeadReplica / remoteTpSize));
+          pTp0Ranks = Array.from({ length: alltoallGroupSize }, (_, i) => i * numHeadReplica);
+        }
+      }
+    } else if ((input.pdHeadRatio ?? 1) > 1) {
+      const subTp = Math.max(1, Math.min(tp, Math.floor(input.pdHeadRatio ?? 1)));
+      pTp0Ranks = Array.from({ length: subTp }, (_, i) => i);
+    }
+    if (pTp0Ranks && pTp0Ranks.length > 0) {
+      const pTpLine = version === "rfork" ? "L73" : "L182";
+      pushGroup(
+        "p_tp_0",
+        HCCL_DEFAULT_BUFFER_SIZE_MIB,
+        pTp0Ranks,
+        `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${pTpLine}`,
+        "PD producer sub-TP group",
+      );
+    }
   }
 
   // Fine-grained TP slices along DP axis: stage_ranks[0:group_size, 0] -> stride pcp * tp
+  // Upstream caches fine-grained TP process groups by `group_size` (`_group_cache`), so same-sized
+  // module TP fields reuse the first created PG without calling `init_model_parallel_group` again.
   const buildFineGrainedDpAxisRanks = (size: number): number[] => {
     const clamped = Math.max(1, Math.min(dp, size));
     return Array.from({ length: clamped }, (_, d) => rankAt(d, 0, 0, 0));
   };
 
-  const fgThreshold = isV034OrMain(version) ? 1 : 0;
-  if ((input.oprojTensorParallelSize ?? 0) > fgThreshold) {
-    const size = input.oprojTensorParallelSize ?? 1;
-    const otpLine = version === "rfork" ? "L127-L128" : "L229-L230";
-    pushGroup(
-      "otp",
-      HCCL_DEFAULT_BUFFER_SIZE_MIB,
-      buildFineGrainedDpAxisRanks(size),
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${otpLine}`,
-      "Fine-grained o_proj TP group (DP-axis slice)",
-    );
-  }
-  if ((input.mlpTensorParallelSize ?? 0) > fgThreshold) {
-    const size = input.mlpTensorParallelSize ?? 1;
-    const mlptpLine = version === "rfork" ? "L133-L134" : "L235-L236";
-    pushGroup(
-      "mlptp",
-      HCCL_DEFAULT_BUFFER_SIZE_MIB,
-      buildFineGrainedDpAxisRanks(size),
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${mlptpLine}`,
-      "Fine-grained MLP TP group (DP-axis slice)",
-    );
-  }
-
-  if (isV034OrMain(version) && (input.qkvIprojTensorParallelSize ?? 1) > 1) {
-    const size = input.qkvIprojTensorParallelSize ?? 1;
-    pushGroup(
-      "qkv_iproj_tp",
-      HCCL_DEFAULT_BUFFER_SIZE_MIB,
-      buildFineGrainedDpAxisRanks(size),
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L239-L240`,
-      "Main-only fine-grained QKV/iproj TP group (DP-axis slice)",
-    );
+  if (isV034OrMain(version)) {
+    const seenFineGrainedSizes = new Set<number>();
+    const fineGrainedSpecs: readonly [number | undefined, string, string, string][] = [
+      [input.oprojTensorParallelSize, "otp", "L229-L230", "Fine-grained o_proj TP group (DP-axis slice)"],
+      [
+        input.lmheadTensorParallelSize,
+        "lmheadtp",
+        "L231-L232",
+        "Fine-grained lm_head TP group (DP-axis slice)",
+      ],
+      [
+        input.embeddingTensorParallelSize,
+        "emtp",
+        "L233-L234",
+        "Fine-grained embedding TP group (DP-axis slice)",
+      ],
+      [input.mlpTensorParallelSize, "mlptp", "L235-L236", "Fine-grained MLP TP group (DP-axis slice)"],
+      [
+        input.sharedExpertTensorParallelSize,
+        "shared_expert_tp",
+        "L237-L238",
+        "Fine-grained shared-expert TP group (DP-axis slice)",
+      ],
+      [
+        input.qkvIprojTensorParallelSize,
+        "qkv_iproj_tp",
+        "L239-L240",
+        "Fine-grained QKV/iproj TP group (DP-axis slice)",
+      ],
+      [
+        input.gprojTensorParallelSize,
+        "gproj_tp",
+        "L241-L242",
+        "Fine-grained g_proj TP group (DP-axis slice)",
+      ],
+    ];
+    for (const [rawSize, groupName, lineRef, notes] of fineGrainedSpecs) {
+      const size = rawSize ?? 0;
+      if (size > 1 && !seenFineGrainedSizes.has(size)) {
+        seenFineGrainedSizes.add(size);
+        pushGroup(
+          groupName,
+          HCCL_DEFAULT_BUFFER_SIZE_MIB,
+          buildFineGrainedDpAxisRanks(size),
+          `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${lineRef}`,
+          notes,
+        );
+      }
+    }
+  } else {
+    if ((input.oprojTensorParallelSize ?? 0) > 0) {
+      pushGroup(
+        "otp",
+        HCCL_DEFAULT_BUFFER_SIZE_MIB,
+        buildFineGrainedDpAxisRanks(input.oprojTensorParallelSize ?? 1),
+        `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L127-L128`,
+        "Fine-grained o_proj TP group (DP-axis slice)",
+      );
+    }
+    if ((input.mlpTensorParallelSize ?? 0) > 0) {
+      pushGroup(
+        "mlptp",
+        HCCL_DEFAULT_BUFFER_SIZE_MIB,
+        buildFineGrainedDpAxisRanks(input.mlpTensorParallelSize ?? 1),
+        `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L133-L134`,
+        "Fine-grained MLP TP group (DP-axis slice)",
+      );
+    }
   }
 
   if (worldSize > 1 && input.sleepModeExtraCleanup && version !== "rfork") {
@@ -599,6 +680,7 @@ export function estimateHcclDomainMemory(
     totalConfiguredMiB,
     activeMultiRankConfiguredMiB,
     conditionalReuseLowerBoundMiB,
+    conditionalReuseFloorMiB: conditionalReuseLowerBoundMiB,
     nestedGroupNamePreventsCrossNameReuse: totalConfiguredMiB > conditionalReuseLowerBoundMiB,
     totalMaterializedMiB,
     mc2GovernedByCannBuffsize: true,

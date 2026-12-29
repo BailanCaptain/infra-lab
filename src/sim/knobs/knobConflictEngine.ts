@@ -591,6 +591,7 @@ function isInvalidGeneralNumericValue(spec: AscendKnobSpec, rawVal: string | num
 function isValidJsonKnobPayload(
   spec: Pick<AscendKnobSpec, "id">,
   raw: string | number | boolean | undefined,
+  version?: KnobSandboxContext["version"],
 ): boolean {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
@@ -613,7 +614,7 @@ function isValidJsonKnobPayload(
     for (const k of Object.keys(obj)) {
       if (!allowed.has(k)) return false;
     }
-    if ("quant_dtype" in obj && obj.quant_dtype !== null) {
+    if ("quant_dtype" in obj) {
       if (obj.quant_dtype !== "int8" && obj.quant_dtype !== "mxfp8") {
         return false;
       }
@@ -637,7 +638,7 @@ function isValidJsonKnobPayload(
         return false;
       }
     }
-    if ("min_numel" in obj) {
+    if ("min_numel" in obj && obj.min_numel !== null) {
       const mnBig = parsePydanticLaxBigIntWithBool(obj.min_numel);
       if (mnBig === undefined || mnBig < 1n) return false;
     }
@@ -648,6 +649,7 @@ function isValidJsonKnobPayload(
     const allowed = new Set([
       "backend",
       "endpoint",
+      ...(version === "v0.34.0" ? [] : ["endpoints"]),
       "capacity",
       "library_path",
       "listen_port",
@@ -657,15 +659,30 @@ function isValidJsonKnobPayload(
       if (!allowed.has(k)) return false;
     }
     if (obj.backend !== "a2" && obj.backend !== "a3" && obj.backend !== "a5") return false;
-    if (typeof obj.endpoint !== "string") return false;
-    const sepIdx = obj.endpoint.lastIndexOf(":");
-    if (sepIdx <= 0) return false;
-    const portRaw = obj.endpoint.slice(sepIdx + 1);
-    if (portRaw.length === 0) return false;
-    const normPort = normalizePythonUnicodeDigits(portRaw);
-    if (!/^\d+$/.test(normPort)) return false;
-    const portBig = BigInt(normPort);
-    if (portBig <= 0n || portBig >= 65536n) return false;
+    const isValidHostPort = (candidate: unknown): candidate is string => {
+      if (typeof candidate !== "string") return false;
+      const sepIdx = candidate.lastIndexOf(":");
+      if (sepIdx <= 0) return false;
+      const portRaw = candidate.slice(sepIdx + 1);
+      if (portRaw.length === 0) return false;
+      const normPort = normalizePythonUnicodeDigits(portRaw);
+      if (!/^\d+$/.test(normPort)) return false;
+      const portBig = BigInt(normPort);
+      return portBig > 0n && portBig < 65536n;
+    };
+    const hasEndpoint = "endpoint" in obj && obj.endpoint !== undefined;
+    const hasEndpoints = "endpoints" in obj && obj.endpoints !== undefined;
+    if (hasEndpoint === hasEndpoints) return false;
+    if (hasEndpoint) {
+      if (!isValidHostPort(obj.endpoint)) return false;
+    } else {
+      if (!Array.isArray(obj.endpoints) || obj.endpoints.length === 0) return false;
+      const seenEps = new Set<string>();
+      for (const ep of obj.endpoints) {
+        if (!isValidHostPort(ep) || seenEps.has(ep)) return false;
+        seenEps.add(ep);
+      }
+    }
 
     if (obj.backend === "a3") {
       if ("capacity" in obj) {
@@ -797,7 +814,7 @@ function isStrippedInCommandOutput(
       return true;
     }
   }
-  if (spec.valueType === "json" && !isValidJsonKnobPayload(spec, rawVal)) {
+  if (spec.valueType === "json" && !isValidJsonKnobPayload(spec, rawVal, version)) {
     return true;
   }
   return false;
@@ -818,12 +835,11 @@ function computeRequiredMc2BuffSizeMiB(
   fusedLevel: number,
 ): number {
   const maxBatchedTokens = parseHumanReadableIntLike(selections.cli_max_num_batched_tokens) ?? 2048;
-  const prefillActive =
-    parseBoolLike(selections.cfg_enable_prefill_mc2) === true ||
-    (fusedLevel === 2 && context.pdRole !== "decode");
+  const prefillActive = parseBoolLike(selections.cfg_enable_prefill_mc2) === true || fusedLevel >= 2;
   const batchTokens = prefillActive ? maxBatchedTokens : 256;
+  const localTokens = Math.ceil(batchTokens / Math.max(1, context.tpSize));
   const hiddenSize = context.modelKind === "mla_moe" || context.modelKind === "engram_moe" ? 7168 : 4096;
-  return Math.ceil((batchTokens * hiddenSize * 8 * 3) / (1024 * 1024)) + 10;
+  return Math.ceil((localTokens * hiddenSize * 8 * 3) / (1024 * 1024)) + 10;
 }
 
 function buildShellOutputs(
@@ -1516,7 +1532,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
     if (spec.valueType !== "json" || !Object.hasOwn(selections, spec.id)) continue;
     if (spec.statusByVersion[context.version] !== "supported") continue;
     const rawVal = selections[spec.id];
-    if (rawVal === undefined || isValidJsonKnobPayload(spec, rawVal)) continue;
+    if (rawVal === undefined || isValidJsonKnobPayload(spec, rawVal, context.version)) continue;
     const fallbackVal = spec.recommendedValues[0]?.value ?? "{}";
     findings.push({
       id: `rule-invalid-json-knob-${spec.id}`,
@@ -2034,9 +2050,11 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
       context.version,
     );
     const effectiveMethod: MoeCommMethod | null = moeResult.method;
-    const unsupportedHardware = context.soc === "310P" || context.soc === "A2";
-    const epTooLargeForA3Level1 = context.soc === "A3" && fusedLevel === 1 && epWorldSize > 32;
-    const epTooLargeForA3Level2 = context.soc === "A3" && fusedLevel === 2 && epWorldSize > 64;
+    const unsupportedHardware = context.soc === "310P" || (context.soc === "A2" && fusedLevel === 3);
+    const epTooLargeForLevel1 =
+      (context.soc === "A2" || context.soc === "A3") && fusedLevel === 1 && epWorldSize > 32;
+    const epTooLargeForLevel2 =
+      (context.soc === "A2" || context.soc === "A3") && fusedLevel === 2 && epWorldSize > 64;
 
     if (
       !isMoeModel ||
@@ -2044,20 +2062,20 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
       epWorldSize <= 1 ||
       context.loraEnabled ||
       unsupportedHardware ||
-      epTooLargeForA3Level1 ||
-      epTooLargeForA3Level2 ||
+      epTooLargeForLevel1 ||
+      epTooLargeForLevel2 ||
       effectiveMethod !== "FUSED_MC2"
     ) {
       const reasons: string[] = [];
       if (!isMoeModel) reasons.push("当前模型为 Dense（非 MoE）");
       if (!context.epEnabled || epWorldSize <= 1) reasons.push("未开启 EP（或 TP×DP=1）");
       if (context.loraEnabled) reasons.push("开启 LoRA 时强制回退 ALLTOALL");
-      if (unsupportedHardware) reasons.push(`${context.soc} 硬件档案不支持 FUSED_MC2`);
-      if (epTooLargeForA3Level1) {
-        reasons.push(`A3 下 enable_fused_mc2=1 要求 ep_world_size=${epWorldSize} <= 32`);
+      if (unsupportedHardware) reasons.push(`${context.soc} 硬件档案不支持 enable_fused_mc2=${fusedLevel}`);
+      if (epTooLargeForLevel1) {
+        reasons.push(`${context.soc} 下 enable_fused_mc2=1 要求 ep_world_size=${epWorldSize} <= 32`);
       }
-      if (epTooLargeForA3Level2) {
-        reasons.push(`A3 下 MegaMoe 要求 ep_world_size=${epWorldSize} <= 64`);
+      if (epTooLargeForLevel2) {
+        reasons.push(`${context.soc} 下 MegaMoe 要求 ep_world_size=${epWorldSize} <= 64`);
       }
       const isLoraBypass = context.loraEnabled && context.epEnabled && isMoeModel && epWorldSize > 1;
       recordSilentOverride(
@@ -2070,7 +2088,7 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         isMoeModel &&
         context.epEnabled &&
         !context.loraEnabled &&
-        context.soc === "A3" &&
+        (context.soc === "A2" || context.soc === "A3") &&
         fusedLevel === 1 &&
         epWorldSize > 32 &&
         epWorldSize <= 64;
@@ -2200,9 +2218,9 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
     epWorldSize > 1 &&
     epWorldSize <= 64 &&
     !context.loraEnabled &&
-    (context.soc === "A3" || context.soc === "A5");
+    ((context.soc === "A2" && fusedLevel === 2) || context.soc === "A3" || context.soc === "A5");
   const plainDispatchFfnCombineActive =
-    context.soc === "A3" &&
+    (context.soc === "A2" || context.soc === "A3") &&
     fusedLevel === 1 &&
     isMoeModel &&
     context.epEnabled &&
@@ -2737,7 +2755,18 @@ function evaluateFinegrainedTpAndOffloadRules(
   // enable_kvpp preconditions (active when kvpp_config.size = TP * PCP > 1)
   if (parseBoolLike(selections.cfg_enable_kvpp) === true && context.tpSize > 1) {
     const kvppProblems: string[] = [];
-    if (context.pdRole === "decode") {
+    const selectedKvConn = String(selections.cli_kv_transfer_connector ?? "").trim();
+    if (
+      selectedKvConn &&
+      selectedKvConn !== "MooncakeConnectorV2" &&
+      selectedKvConn !== "MooncakePushConnector" &&
+      selectedKvConn !== "AscendStoreConnector" &&
+      selectedKvConn !== "MultiConnector"
+    ) {
+      kvppProblems.push(
+        `连接器 ${selectedKvConn} 不受支持（仅支持 MooncakeConnectorV2 / MooncakePushConnector / AscendStoreConnector / MultiConnector）`,
+      );
+    } else if (context.pdRole === "decode" && selectedKvConn !== "AscendStoreConnector") {
       kvppProblems.push("Mooncake Decode-only 节点必须关闭 KVPP");
     }
     if (context.graphMode === "FULL_DECODE_ONLY" || context.graphMode === "FULL_AND_PIECEWISE") {
@@ -3287,7 +3316,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
   // 15g. shared_engram & quantized_all_reduce preconditions
   if (
     Object.hasOwn(selections, "cfg_shared_engram") &&
-    isValidJsonKnobPayload({ id: "cfg_shared_engram" }, selections.cfg_shared_engram)
+    isValidJsonKnobPayload({ id: "cfg_shared_engram" }, selections.cfg_shared_engram, context.version)
   ) {
     const obj = parseJsonObject(selections.cfg_shared_engram) ?? {};
     const backend = typeof obj.backend === "string" ? obj.backend : "";
@@ -3442,13 +3471,20 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
               nextSelections: { cfg_quantized_all_reduce_config: '{"enable":false,"min_numel":16777216}' },
             },
       });
-    } else if (qEnabled && ((context.soc !== "A2" && context.soc !== "A5") || context.tpSize > 8)) {
+    } else if (
+      qEnabled &&
+      ((context.soc !== "A2" && context.soc !== "A5") ||
+        context.tpSize > 8 ||
+        (qObj?.quant_dtype === "mxfp8" && context.soc !== "A5") ||
+        ((qObj?.quant_dtype === "mxfp8" || (qObj?.quant_dtype === undefined && context.soc === "A5")) &&
+          ![1, 2, 4, 8].includes(context.tpSize)))
+    ) {
       findings.push({
         id: "rule-quantized-ar-a2-tp8-blocker",
         severity: "blocker",
-        title: `quantized_all_reduce_config 仅支持 v0.34.0 / main Ascend A2 或 A5 且 TP<=8（当前 ${context.soc} / TP=${context.tpSize}）`,
+        title: `quantized_all_reduce_config 仅支持 Ascend A2/A5（int8 要求 TP<=8，mxfp8 仅限 A5 且 TP∈{1,2,4,8}；当前 ${context.soc} / TP=${context.tpSize}）`,
         detail:
-          "v0.34.0 / main ascend_config.py 放行 AscendDeviceType.A2（默认 int8）与 AscendDeviceType.A5（默认 mxfp8），且在 TP>8 或 A3/310P 时报错。",
+          "v0.34.0 / main ascend_config.py 放行 AscendDeviceType.A2（int8, TP<=8）与 AscendDeviceType.A5（默认 mxfp8 要求 TP∈{1,2,4,8}，int8 要求 TP<=8 且显式 min_numel），其他组合直接报错。",
         affectedKnobIds: ["cfg_quantized_all_reduce_config"],
         sources: [
           `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L339-L441`,

@@ -23,7 +23,6 @@ import {
   VALID_ASCEND_FUSION_KEYS,
   VALID_ASCEND_WARMUP_KEYS,
   VALID_BATCH_JOB_SCHED_KEYS,
-  VALID_DYNAMIC_SPEC_KEYS,
   VALID_DYNTRA_LB_KEYS,
   VALID_EPLB_KEYS_BY_TARGET,
   VALID_EXPERT_OFFLOAD_KEYS,
@@ -1562,12 +1561,13 @@ export function parseSpeculativePydanticInt(val: unknown): number | undefined {
   return parseSpeculativeIntValue(val);
 }
 
-const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
+const COMMON_SPECULATIVE_CONFIG_KEYS: readonly string[] = [
   "enforce_eager",
   "num_speculative_tokens",
   "model",
   "method",
   "draft_tensor_parallel_size",
+  "draft_decode_context_parallel_size",
   "tensor_parallel_size",
   "quantization",
   "moe_backend",
@@ -1578,7 +1578,6 @@ const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "code_revision",
   "index_share_for_mtp_iteration",
   "disable_padded_drafter_batch",
-  "disable_eagle_block_drop",
   "use_local_argmax_reduction",
   "use_heterogeneous_vocab",
   "prompt_lookup_max",
@@ -1596,7 +1595,6 @@ const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "enable_adaptive_verification",
   "draft_sample_method",
   "dspark_draft_topk",
-  "disable_lookahead_block_hashes",
   "draft_lm_head_quantization",
   "suffix_decoding_corpus_tokens",
   "xpress_topc",
@@ -1604,7 +1602,22 @@ const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "fly_window_size",
   "fly_entropy_threshold",
   "fly_entropy_top_k",
+];
+
+const V034_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  ...COMMON_SPECULATIVE_CONFIG_KEYS,
+  "disable_eagle_block_drop",
+  "disable_lookahead_block_hashes",
 ]);
+
+const MAIN_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  ...COMMON_SPECULATIVE_CONFIG_KEYS,
+  "subfolder",
+  "draft_enable_eplb",
+  "prefill_context_kv_only",
+]);
+
+const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = V034_SPECULATIVE_CONFIG_KEYS;
 
 export function normalizeSpeculativeConfigCliKeys(
   raw: Readonly<Record<string, unknown>>,
@@ -1699,12 +1712,14 @@ export function validateSpeculativeConfigSemantics(
   rawSpecConfig: Readonly<Record<string, unknown>>,
   opts?: {
     targetTpSize?: number | undefined;
+    targetDcpSize?: number | undefined;
     version?: RuleVersion | undefined;
     draftVocabSize?: number | undefined;
   },
 ): string | null {
   const specConfig = normalizeSpeculativeConfigCliKeys(rawSpecConfig);
-  const allowedKeys = ALLOWED_SPECULATIVE_CONFIG_KEYS;
+  const allowedKeys =
+    opts?.version === "main" ? MAIN_SPECULATIVE_CONFIG_KEYS : ALLOWED_SPECULATIVE_CONFIG_KEYS;
   const validMethods = VALID_SPECULATIVE_METHODS;
   const unknownSpecKeys = Object.keys(specConfig)
     .filter((k) => !allowedKeys.has(k))
@@ -1870,7 +1885,20 @@ export function validateSpeculativeConfigSemantics(
       return `ValidationError: --speculative-config.suffix_decoding_corpus_tokens 必须为非负整数（收到 ${JSON.stringify(specConfig.suffix_decoding_corpus_tokens)}）。`;
     }
   }
-  for (const optBoolKey of ["enforce_eager", "index_share_for_mtp_iteration"] as const) {
+  if (
+    Object.hasOwn(specConfig, "subfolder") &&
+    specConfig.subfolder !== undefined &&
+    specConfig.subfolder !== null &&
+    typeof specConfig.subfolder !== "string"
+  ) {
+    return `ValidationError: --speculative-config.subfolder 必须为字符串或 null（收到 ${JSON.stringify(specConfig.subfolder)}）。`;
+  }
+  for (const optBoolKey of [
+    "enforce_eager",
+    "index_share_for_mtp_iteration",
+    "draft_enable_eplb",
+    "prefill_context_kv_only",
+  ] as const) {
     if (
       Object.hasOwn(specConfig, optBoolKey) &&
       specConfig[optBoolKey] !== undefined &&
@@ -1908,6 +1936,7 @@ export function validateSpeculativeConfigSemantics(
     "prompt_lookup_min",
     "prompt_lookup_max",
     "draft_tensor_parallel_size",
+    "draft_decode_context_parallel_size",
     "max_model_len",
     "dspark_draft_topk",
   ] as const) {
@@ -1923,6 +1952,14 @@ export function validateSpeculativeConfigSemantics(
         parsed !== opts.targetTpSize
       ) {
         return `ValueError: --speculative-config.draft_tensor_parallel_size=${parsed} 仅允许为 1 或目标模型 TP=${opts.targetTpSize}。`;
+      }
+      if (
+        key === "draft_decode_context_parallel_size" &&
+        opts?.targetDcpSize !== undefined &&
+        parsed !== 1 &&
+        parsed !== opts.targetDcpSize
+      ) {
+        return `ValueError: --speculative-config.draft_decode_context_parallel_size=${parsed} 仅允许为 1 或目标模型 DCP=${opts.targetDcpSize}。`;
       }
       if (key === "dspark_draft_topk" && effMethod !== "dspark") {
         return "ValueError: --speculative-config.dspark_draft_topk 仅支持 method='dspark'。";
@@ -2163,9 +2200,6 @@ export function checkMrv2SpeculativeSupport(params: {
   const raw = rawMethod?.trim();
   const method = effectiveMethod.trim();
   if (!method) return null;
-  if (raw === "step3p5_mtp") {
-    return { unsupported: true, methodLabel: raw };
-  }
   const supportedMain = new Set([
     "ngram",
     "ngram_gpu",
@@ -2391,10 +2425,12 @@ function applyModelHintsFromSegment(seg: string, hints: InferredModelHints): boo
     hints.defaultModelDtype = "bfloat16";
     return true;
   }
-  if (/kimi[-_.]?k3/.test(seg)) {
-    hints.matchedPresetName = "Kimi-K3-LatentMoE";
+  if (/kimi[-_.]?k3(?:\.1)?/.test(seg)) {
+    hints.matchedPresetName = "Kimi-K3.1";
     hints.isMoe = true;
-    hints.modelType = "kimi_k3";
+    hints.useMla = true;
+    hints.hasKda = true;
+    hints.modelType = "kimi_k31";
     hints.hasRoutedExpertHiddenSize = true;
     hints.defaultModelDtype = "bfloat16";
     return true;
@@ -2440,8 +2476,20 @@ export function inferModelHints(modelPath: string | null): InferredModelHints {
     }
   }
 
-  // Weight quantization & C8 naming hints
-  if (/(?:^|[-_/])fp8(?:$|[-_/])/.test(s)) {
+  // Weight quantization, MXFP4/MXFP8/HiF8 microblock & C8 naming hints
+  if (/(?:^|[-_/])(w4a4[-_]?mxfp4?|mxfp4)(?:$|[-_/])/.test(s)) {
+    hints.quantMethod = "ascend";
+    hints.quantScheme = "W4A4_MXFP4";
+  } else if (/(?:^|[-_/])w4a8[-_]?mxfp[48]?(?:$|[-_/])/.test(s)) {
+    hints.quantMethod = "ascend";
+    hints.quantScheme = "W4A8_MXFP";
+  } else if (/(?:^|[-_/])(w8a8[-_]?mxfp8?|mxfp8)(?:$|[-_/])/.test(s)) {
+    hints.quantMethod = "ascend";
+    hints.quantScheme = "W8A8_MXFP8";
+  } else if (/(?:^|[-_/])(hif8|hifloat8)(?:$|[-_/])/.test(s)) {
+    hints.quantMethod = "ascend";
+    hints.quantScheme = "HIF8";
+  } else if (/(?:^|[-_/])fp8(?:$|[-_/])/.test(s)) {
     hints.quantMethod = "fp8";
     hints.hasWeightBlockSize = true;
     hints.activationScheme = "dynamic";
@@ -3714,7 +3762,9 @@ function validateAscendModelValidatorRanges(
       "lmhead_tensor_parallel_size",
       "embedding_tensor_parallel_size",
       "mlp_tensor_parallel_size",
+      "shared_expert_tensor_parallel_size",
       "qkv_iproj_tensor_parallel_size",
+      "gproj_tensor_parallel_size",
     ] as const) {
       const n = readPydanticLaxBigIntField(fgtp, k);
       if (n !== undefined && n < 0n) {
@@ -3974,6 +4024,14 @@ export function parseVllmServeCommand(
   let isLoraEnabled: boolean | undefined;
   let attentionBackend: string | undefined;
   let useSequenceParallelMoe: boolean | undefined;
+  let enableEplb: boolean | undefined;
+  let all2allBackend: string | undefined;
+  let schedulingPolicy: string | undefined;
+  let cliCudagraphCaptureSizes: number[] | undefined;
+  let cliMaxCudagraphCaptureSize: number | undefined;
+  let cliSpecMethod: string | undefined;
+  let cliSpecModel: string | undefined;
+  let cliSpecTokens: number | undefined;
   let enableDbo: boolean | undefined;
   let enableFaultTolerance: boolean | undefined;
   let ubatchSize: number | undefined;
@@ -4079,6 +4137,7 @@ export function parseVllmServeCommand(
         if (v !== undefined) dataParallelSizeLocal = parseIntegerFlag(flag, v, diagnostics, { min: 1 });
         break;
       }
+      case "-pcp":
       case "--pcp-size":
       case "--prefill-context-parallel-size": {
         const [v, ni] = readValue(flag, inlineVal, i);
@@ -4086,6 +4145,7 @@ export function parseVllmServeCommand(
         if (v !== undefined) pcpSize = parseIntegerFlag(flag, v, diagnostics, { min: 1 });
         break;
       }
+      case "-dcp":
       case "--dcp-size":
       case "--decode-context-parallel-size": {
         const [v, ni] = readValue(flag, inlineVal, i);
@@ -4093,6 +4153,7 @@ export function parseVllmServeCommand(
         if (v !== undefined) dcpSize = parseIntegerFlag(flag, v, diagnostics, { min: 1 });
         break;
       }
+      case "-ep":
       case "--enable-expert-parallel": {
         const b = readBoolStoreTrue(flag, inlineVal);
         if (b !== undefined) enableExpertParallel = b;
@@ -4100,6 +4161,14 @@ export function parseVllmServeCommand(
       }
       case "--no-enable-expert-parallel":
         enableExpertParallel = false;
+        break;
+      case "--enable-eplb": {
+        const b = readBoolStoreTrue(flag, inlineVal);
+        if (b !== undefined) enableEplb = b;
+        break;
+      }
+      case "--no-enable-eplb":
+        enableEplb = false;
         break;
       case "--max-model-len": {
         const [v, ni] = readValue(flag, inlineVal, i);
@@ -4256,6 +4325,118 @@ export function parseVllmServeCommand(
       case "--no-use-sequence-parallel-moe":
         useSequenceParallelMoe = false;
         break;
+      case "--all2all-backend": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) all2allBackend = v.trim().toLowerCase();
+        break;
+      }
+      case "--scheduling-policy": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) schedulingPolicy = v.trim().toLowerCase();
+        break;
+      }
+      case "--max-cudagraph-capture-size": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) {
+          cliMaxCudagraphCaptureSize = parseIntegerFlag(flag, v, diagnostics, { min: 0 });
+        }
+        break;
+      }
+      case "--cudagraph-capture-sizes": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) {
+          const trimmed = v.trim();
+          const parsedSizes: number[] = [];
+          let validSizes = true;
+          if (trimmed.startsWith("[")) {
+            try {
+              const arr = JSON.parse(trimmed) as unknown;
+              if (Array.isArray(arr)) {
+                for (const item of arr) {
+                  const n = parseNumberLike(item);
+                  if (n === undefined || !Number.isInteger(n) || n < 0) {
+                    validSizes = false;
+                    break;
+                  }
+                  parsedSizes.push(n);
+                }
+              } else {
+                validSizes = false;
+              }
+            } catch {
+              validSizes = false;
+            }
+          } else if (trimmed.includes(",")) {
+            for (const part of trimmed.split(",")) {
+              const p = part.trim();
+              if (!p) continue;
+              const n = parseIntegerFlag(flag, p, diagnostics, { min: 0 });
+              if (n === undefined) {
+                validSizes = false;
+                break;
+              }
+              parsedSizes.push(n);
+            }
+          } else {
+            const first = parseIntegerFlag(flag, trimmed, diagnostics, { min: 0 });
+            if (first === undefined) {
+              validSizes = false;
+            } else {
+              parsedSizes.push(first);
+              if (inlineVal === undefined) {
+                while (i + 1 < serveTokens.length) {
+                  const peek = serveTokens[i + 1] ?? "";
+                  if (peek.startsWith("-") || !/^\d+$/.test(peek.trim())) break;
+                  i += 1;
+                  const nextNum = parseIntegerFlag(flag, peek.trim(), diagnostics, { min: 0 });
+                  if (nextNum !== undefined) parsedSizes.push(nextNum);
+                }
+              }
+            }
+          }
+          if (!validSizes) {
+            diagnostics.push({
+              code: "parse-invalid-number",
+              severity: "error",
+              flag,
+              message: `参数 ${flag} 需要非负整数列表（如 '[1,2,4]'、'1,2,4' 或 '1 2 4'），收到 '${v}'。`,
+            });
+          } else {
+            cliCudagraphCaptureSizes = parsedSizes;
+          }
+        }
+        break;
+      }
+      case "--spec-method": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) cliSpecMethod = v.trim();
+        break;
+      }
+      case "--spec-model": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) cliSpecModel = v.trim();
+        break;
+      }
+      case "--spec-tokens": {
+        const [v, ni] = readValue(flag, inlineVal, i);
+        i = ni;
+        if (v !== undefined) {
+          cliSpecTokens = parseIntegerFlag(flag, v, diagnostics, { min: 1 });
+        }
+        break;
+      }
+      case "--disable-cascade-attn": {
+        if (version === "main") {
+          unknownFlags.push(flag);
+        }
+        break;
+      }
       case "--enable-dbo":
         enableDbo = inlineVal !== undefined ? (parseBoolLike(inlineVal) ?? true) : true;
         break;
@@ -4347,6 +4528,7 @@ export function parseVllmServeCommand(
         if (v !== undefined) kvTransferConfig = parseJsonObjectFlag(flag, v, diagnostics);
         break;
       }
+      case "-sc":
       case "--speculative-config": {
         const [v, ni] = readValue(flag, inlineVal, i);
         i = ni;
@@ -4524,6 +4706,21 @@ export function parseVllmServeCommand(
 
   if (attentionBackend !== undefined) couplingInput.attentionBackend = attentionBackend;
   if (useSequenceParallelMoe !== undefined) couplingInput.useSequenceParallelMoe = useSequenceParallelMoe;
+  if (enableEplb !== undefined) couplingInput.enableEplb = enableEplb;
+  if (all2allBackend !== undefined) {
+    couplingInput.all2allBackend = all2allBackend;
+    if (
+      couplingInput.enableExpertParallel === true &&
+      (couplingInput.dpSize ?? 1) > 1 &&
+      (all2allBackend === "deepep_low_latency" ||
+        all2allBackend === "nixl_ep" ||
+        (version === "main" && all2allBackend === "alltoall_batched"))
+    ) {
+      couplingInput.useBatchedDpMoe = true;
+    }
+  }
+  if (schedulingPolicy !== undefined) couplingInput.schedulingPolicy = schedulingPolicy;
+  if (enforceEager) couplingInput.enforceEager = true;
   if (useUbatching !== undefined) couplingInput.useUbatching = useUbatching;
   if (enableDbo !== undefined) couplingInput.enableDbo = enableDbo;
   if (ubatchSize !== undefined) couplingInput.ubatchSize = ubatchSize;
@@ -4615,13 +4812,22 @@ export function parseVllmServeCommand(
     }
   }
 
-  // Extract --compilation-config fields
+  // Extract --compilation-config & standalone cudagraph CLI flags
   if (enforceEager) {
     couplingInput.cudagraphMode = "NONE";
+  }
+  if (
+    Object.hasOwn(envVars, "VLLM_USE_BREAKABLE_CUDAGRAPH") &&
+    /^(?:1|true)$/i.test((envVars.VLLM_USE_BREAKABLE_CUDAGRAPH ?? "").trim())
+  ) {
+    couplingInput.breakableCudagraph = true;
   }
   if (compilationConfig) {
     const mode = normalizeCudaGraphMode(compilationConfig.cudagraph_mode);
     if (mode !== undefined) couplingInput.cudagraphMode = mode;
+    if (parseBoolLike(compilationConfig.use_breakable_cudagraph) === true) {
+      couplingInput.breakableCudagraph = true;
+    }
     if (Array.isArray(compilationConfig.cudagraph_capture_sizes)) {
       const sizes = compilationConfig.cudagraph_capture_sizes
         .map(parseNumberLike)
@@ -4655,6 +4861,12 @@ export function parseVllmServeCommand(
         message: `ValidationError: compilation_config.pass_config 需要 PassConfig JSON 对象（不允许传 null），收到 ${JSON.stringify(compilationConfig.pass_config)}。`,
       });
     }
+  }
+  if (cliCudagraphCaptureSizes !== undefined) {
+    couplingInput.cudagraphCaptureSizes = cliCudagraphCaptureSizes;
+  }
+  if (cliMaxCudagraphCaptureSize !== undefined) {
+    couplingInput.maxCudagraphCaptureSize = cliMaxCudagraphCaptureSize;
   }
 
   // Extract --additional-config fields
@@ -4730,7 +4942,6 @@ export function parseVllmServeCommand(
         ["ascend_warmup_config", VALID_ASCEND_WARMUP_KEYS],
         ["eplb_config", VALID_EPLB_KEYS_BY_TARGET[targetSchemaVersion]],
         ["rejection_sampler_config", VALID_REJECTION_SAMPLER_KEYS],
-        ["dynamic_spec_config", VALID_DYNAMIC_SPEC_KEYS],
         ["expert_offload_config", VALID_EXPERT_OFFLOAD_KEYS],
         ["kv_trace", VALID_KV_TRACE_KEYS],
       ] as const) {
@@ -5086,6 +5297,35 @@ export function parseVllmServeCommand(
     ) {
       couplingInput.xliteEnabled = true;
     }
+    if (isRecord(effectiveAdditional.xlite_graph_config)) {
+      const fullM = parseAscendBoolField(
+        effectiveAdditional.xlite_graph_config,
+        "full_mode",
+        "additional_config.xlite_graph_config.full_mode",
+        diagnostics,
+        isRfork,
+      );
+      if (fullM !== undefined) couplingInput.xliteFullMode = fullM;
+    }
+    if (!isRfork && typeof effectiveAdditional.fp8_mode === "string") {
+      couplingInput.fp8Mode = effectiveAdditional.fp8_mode;
+    }
+    if (!isRfork) {
+      const kvppEn = parseAscendBoolField(
+        effectiveAdditional,
+        "enable_kvpp",
+        "additional_config.enable_kvpp",
+        diagnostics,
+        false,
+      );
+      if (kvppEn !== undefined) {
+        couplingInput.enableKvpp = kvppEn;
+        if (kvppEn) {
+          couplingInput.kvppSize =
+            Math.max(1, couplingInput.tpSize ?? 1) * Math.max(1, couplingInput.pcpSize ?? 1);
+        }
+      }
+    }
     const qarc = effectiveAdditional.quantized_all_reduce_config;
     if (Object.hasOwn(effectiveAdditional, "quantized_all_reduce_config") && qarc !== undefined) {
       const qarcFieldDiags: Array<{ flag: string; message: string }> = [];
@@ -5096,6 +5336,9 @@ export function parseVllmServeCommand(
       } else {
         if (qarc.quant_dtype === "int8" || qarc.quant_dtype === "mxfp8") {
           couplingInput.quantizedAllReduceDtype = qarc.quant_dtype;
+        } else if (Object.hasOwn(qarc, "quant_dtype") && qarc.quant_dtype !== undefined) {
+          const msg = `ValidationError: additional_config.quantized_all_reduce_config.quant_dtype 仅接受 "int8" 或 "mxfp8"（不能传 ${JSON.stringify(qarc.quant_dtype)}）`;
+          couplingInput.quantizedAllReduceInvalidReason = msg;
         }
         const unknownQarKeys = Object.keys(qarc)
           .filter((k) => k !== "enable" && k !== "min_numel" && k !== "quant_dtype")
@@ -5123,12 +5366,12 @@ export function parseVllmServeCommand(
             });
           }
         }
-        if (qarc.min_numel !== undefined) {
+        if (qarc.min_numel !== undefined && qarc.min_numel !== null) {
           const minNumel = parsePydanticLaxInt(qarc.min_numel);
           if (minNumel !== undefined) {
             couplingInput.quantizedAllReduceMinNumel = minNumel;
           } else {
-            const msg = `ValidationError: additional_config.quantized_all_reduce_config.min_numel 必须为整数（收到 ${JSON.stringify(qarc.min_numel)}）`;
+            const msg = `ValidationError: additional_config.quantized_all_reduce_config.min_numel 必须为整数或 null（收到 ${JSON.stringify(qarc.min_numel)}）`;
             couplingInput.quantizedAllReduceInvalidReason = msg;
             qarcFieldDiags.push({
               flag: "additional_config.quantized_all_reduce_config.min_numel",
@@ -5182,6 +5425,68 @@ export function parseVllmServeCommand(
         false,
       );
       if (forceEplb !== undefined) couplingInput.enableForceEplb = forceEplb;
+      if (isRecord(effectiveAdditional.eplb_config)) {
+        const eplbV2 = effectiveAdditional.eplb_config;
+        if (typeof eplbV2.mode === "string") couplingInput.eplbMode = eplbV2.mode;
+        if (typeof eplbV2.expert_placement_path === "string") {
+          couplingInput.eplbExpertPlacementPath = eplbV2.expert_placement_path;
+        }
+        if (typeof eplbV2.load_collection_phase === "string") {
+          couplingInput.eplbLoadCollectionPhase = eplbV2.load_collection_phase;
+        }
+        const hasPlacementPath =
+          eplbV2.expert_placement_path !== undefined && eplbV2.expert_placement_path !== null;
+        const isValidJsonPlacementPath = (raw: unknown): boolean => {
+          if (typeof raw !== "string") return false;
+          const trimmed = raw.trim();
+          const base = trimmed.split(/[\\/]/).pop() ?? "";
+          return trimmed.endsWith(".json") && base.length > ".json".length;
+        };
+        if (hasPlacementPath && !isValidJsonPlacementPath(eplbV2.expert_placement_path)) {
+          diagnostics.push({
+            code: "parse-invalid-config-combo",
+            severity: "error",
+            flag: "additional_config.eplb_config.expert_placement_path",
+            message:
+              "ValueError: eplb_config.expert_placement_path 必须为非空且文件名不能仅为 '.json' 的 .json 文件路径。",
+            remediation:
+              "传入完整的 .json 文件路径（例如 '/data/eplb/placement.json'），或移除 expert_placement_path。",
+          });
+        }
+        if (eplbV2.mode === "static") {
+          if (couplingInput.enableEplb !== true) {
+            diagnostics.push({
+              code: "parse-invalid-config-combo",
+              severity: "error",
+              flag: "additional_config.eplb_config.mode",
+              message: "ValueError: additional_config.eplb_config.mode='static' 要求同时开启 --enable-eplb。",
+              remediation: "添加 --enable-eplb，或移除 eplb_config.mode='static'。",
+            });
+          } else if (!hasPlacementPath) {
+            diagnostics.push({
+              code: "parse-invalid-config-combo",
+              severity: "error",
+              flag: "additional_config.eplb_config.expert_placement_path",
+              message:
+                "ValueError: eplb_config.mode='static' 要求提供以 .json 结尾的非空 expert_placement_path 文件路径。",
+              remediation: "补充合法的 .json 静态专家排布表路径，或改用 mode='dynamic'。",
+            });
+          }
+        } else if (
+          couplingInput.enableEplb !== true &&
+          ((typeof eplbV2.load_collection_phase === "string" && eplbV2.load_collection_phase !== "all") ||
+            hasPlacementPath)
+        ) {
+          diagnostics.push({
+            code: "parse-invalid-config-combo",
+            severity: "error",
+            flag: "additional_config.eplb_config",
+            message:
+              "ValueError: 未开启 --enable-eplb 时设置 eplb_config.load_collection_phase（非默认 'all'）或 expert_placement_path 会在 NPUPlatform 校验时直接抛 ValueError。",
+            remediation: "显式添加 --enable-eplb，或从 additional_config 中移除 eplb_config。",
+          });
+        }
+      }
     }
     if (isRfork && isRecord(effectiveAdditional.eplb_config)) {
       const dynEplb = parseAscendBoolField(
@@ -5421,8 +5726,14 @@ export function parseVllmServeCommand(
       const lmhead = parseFgInt(effectiveAdditional.finegrained_tp_config.lmhead_tensor_parallel_size);
       if (lmhead !== undefined) couplingInput.lmheadTensorParallelSize = lmhead;
       if (isV034OrMain(version)) {
+        const sharedTp = parseFgInt(
+          effectiveAdditional.finegrained_tp_config.shared_expert_tensor_parallel_size,
+        );
+        if (sharedTp !== undefined) couplingInput.sharedExpertTensorParallelSize = sharedTp;
         const qkvIp = parseFgInt(effectiveAdditional.finegrained_tp_config.qkv_iproj_tensor_parallel_size);
         if (qkvIp !== undefined) couplingInput.qkvIprojTensorParallelSize = qkvIp;
+        const gprojTp = parseFgInt(effectiveAdditional.finegrained_tp_config.gproj_tensor_parallel_size);
+        if (gprojTp !== undefined) couplingInput.gprojTensorParallelSize = gprojTp;
       }
     } else if (
       Object.hasOwn(effectiveAdditional, "finegrained_tp_config") &&
@@ -5560,6 +5871,9 @@ export function parseVllmServeCommand(
       kvTransferConfig.kv_connector.trim().length > 0
     ) {
       couplingInput.kvConnector = kvTransferConfig.kv_connector.trim();
+      if (couplingInput.kvConnector === "PreemptOffloadConnector") {
+        couplingInput.hasPreemptOffloadConnector = true;
+      }
     }
     const role = normalizeKvRole(kvTransferConfig.kv_role);
     if (role !== undefined) couplingInput.kvRole = role;
@@ -5576,6 +5890,41 @@ export function parseVllmServeCommand(
           (c) => isRecord(c) && c.kv_connector === "PreemptOffloadConnector",
         );
         if (hasPreempt) couplingInput.hasPreemptOffloadConnector = true;
+        couplingInput.kvChildConnectors = extra.connectors.map((c) => {
+          if (!isRecord(c)) return { connector: String(c) };
+          const childConn =
+            typeof c.kv_connector === "string" && c.kv_connector.trim().length > 0
+              ? c.kv_connector.trim()
+              : "";
+          const childRole = normalizeKvRole(c.kv_role);
+          return {
+            connector: childConn,
+            ...(childRole !== undefined ? { role: childRole } : {}),
+          };
+        });
+      }
+    }
+  }
+
+  // Merge standalone --spec-method / --spec-model / --spec-tokens flags (`vllm/engine/arg_utils.py:2141-2154`)
+  if (cliSpecMethod !== undefined || cliSpecModel !== undefined || cliSpecTokens !== undefined) {
+    speculativeConfig ??= {};
+    for (const [cliVal, specKey, cliFlagName] of [
+      [cliSpecMethod, "method", "--spec-method"],
+      [cliSpecModel, "model", "--spec-model"],
+      [cliSpecTokens, "num_speculative_tokens", "--spec-tokens"],
+    ] as const) {
+      if (cliVal === undefined) continue;
+      if (Object.hasOwn(speculativeConfig, specKey) && speculativeConfig[specKey] !== undefined) {
+        diagnostics.push({
+          code: "parse-invalid-config-combo",
+          severity: "error",
+          flag: cliFlagName,
+          message: `ValueError: 不能同时指定 ${cliFlagName} 与 --speculative-config.${specKey}。`,
+          remediation: `只保留 ${cliFlagName} 或只在 --speculative-config JSON 中设置 '${specKey}'。`,
+        });
+      } else {
+        defineOwnRecordField(speculativeConfig, specKey, cliVal);
       }
     }
   }
@@ -5585,6 +5934,7 @@ export function parseVllmServeCommand(
     couplingInput.hasSpeculativeConfig = true;
     const specValidationErr = validateSpeculativeConfigSemantics(speculativeConfig, {
       targetTpSize: Math.max(1, couplingInput.tpSize ?? 1),
+      targetDcpSize: Math.max(1, couplingInput.dcpSize ?? 1),
       version,
       draftVocabSize: inferredHints.vocabSize,
     });
@@ -5599,7 +5949,10 @@ export function parseVllmServeCommand(
       });
     }
     const specTokens = resolveEffectiveSpeculativeTokens(speculativeConfig);
-    if (specTokens !== undefined && specTokens >= 1) couplingInput.numSpecTokens = specTokens;
+    if (specTokens !== undefined && specTokens >= 1) {
+      couplingInput.numSpecTokens = specTokens;
+      couplingInput.uniformDecodeQueryLen = 1 + specTokens;
+    }
     if (typeof speculativeConfig.method === "string") {
       couplingInput.rawSpeculativeMethod = speculativeConfig.method;
     }

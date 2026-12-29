@@ -335,23 +335,29 @@ export const domain4Rules: readonly CouplingRule[] = [
   {
     id: "d4-mooncake-tp-p-divisible-tp-d",
     domain: "cp-pd",
-    title: "MooncakeConnector 要求 TP_P % TP_D == 0",
+    title: "MooncakeConnector 及非 MLA KV 传输要求 TP_P % TP_D == 0",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main", "rfork"],
     sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L954-L958`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1234-L1235`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L3766-L3769`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4277`,
     ],
     description:
-      "MooncakeConnector 要求 prefill_tp_size % decode_tp_size == 0（Hybrid Mamba 显式断言，GQA 非复制 KV 拉取亦按 group_size = prefill_tp_size // decode_tp_size 假设）。",
-    rationale: "KV Cache 头切片拉取要求每个 Decode TP rank 整除映射到若干 Prefill TP rank。",
+      "MooncakeConnector 以及非 MLA 模型上的 AscendStoreConnector 均要求 prefill_tp_size % decode_tp_size == 0（AscendConfig 在非 MLA KV 传输初始化时直接断言 prefill_tp_size % decode_tp_size == 0）。",
+    rationale:
+      "KV Cache 头切片拉取与异构 sub-TP All-to-All 重排要求每个 Decode TP rank 整除映射到若干 Prefill TP rank。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
-      if (!isAnyMooncakeConnector(input.kvConnector)) return null;
+      const mooncake = isAnyMooncakeConnector(input.kvConnector);
+      const nonMlaAscendStore =
+        isV034OrMain(version) && input.kvConnector === "AscendStoreConnector" && !input.useMla;
+      if (!mooncake && !nonMlaAscendStore) return null;
       if (input.prefillTpSize === undefined || input.decodeTpSize === undefined) return null;
       if (input.prefillTpSize % input.decodeTpSize === 0) return null;
+      const label = nonMlaAscendStore ? "非 MLA 模型下 AscendStoreConnector" : `${input.kvConnector}`;
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -360,8 +366,44 @@ export const domain4Rules: readonly CouplingRule[] = [
         judgment: this.judgment,
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
-        message: `MooncakeConnector 要求 TP_P (${input.prefillTpSize}) % TP_D (${input.decodeTpSize}) == 0。`,
+        message: `AssertionError: ${label} 要求 TP_P (${input.prefillTpSize}) % TP_D (${input.decodeTpSize}) == 0。`,
         remediation: "将 TP_P 调整为 TP_D 的整数倍。",
+      };
+    },
+  },
+  {
+    id: "d4-mooncake-v1-kv-both-forbidden",
+    domain: "cp-pd",
+    title: "MooncakeConnectorV1 禁止使用 kv_role='kv_both'",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1523-L1535`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1594-L1606`,
+    ],
+    description:
+      "NPUPlatform 显式拦截 MooncakeConnector / MooncakeConnectorV1 配置 kv_role='kv_both'，启动期直接抛 ValueError。",
+    rationale: "MooncakeConnectorV1 仅实现分离式 P2P 发送（kv_producer）或接收（kv_consumer）握手。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (
+        (input.kvConnector !== "MooncakeConnector" && input.kvConnector !== "MooncakeConnectorV1") ||
+        input.kvRole !== "kv_both"
+      ) {
+        return null;
+      }
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `ValueError: ${input.kvConnector} 不支持 kv_role='kv_both'（仅支持 'kv_producer' 或 'kv_consumer'）。`,
+        remediation:
+          "将 kv_role 设为 'kv_producer'（P 节点）或 'kv_consumer'（D 节点），或改用支持池化双向读写的连接器。",
       };
     },
   },
@@ -464,32 +506,71 @@ export const domain4Rules: readonly CouplingRule[] = [
   {
     id: "d4-finegrained-tp-requires-recompute",
     domain: "cp-pd",
-    title: "finegrained_tp_config 要求开启 recompute_scheduler_enable=True",
+    title: "图模式 finegrained_tp_config 要求开启 recompute_scheduler_enable=True 与 PreemptOffloadConnector",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main", "rfork"],
     sources: [
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L902-L907`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1491-L1502`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1489-L1497`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L920-L925`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L164-L173`,
     ],
     description:
-      "开启 finegrained_tp_config（社区版本 oproj/mlp > 1；rfork 中 oproj/embedding > 0）且未启用 recompute_scheduler_enable=True 时，直接抛 AssertionError。",
-    rationale: "细粒度 TP 依赖重计算调度器维持 Decode 节点的纯解码步形态。",
+      "开启图模式 finegrained_tp_config（社区版本 oproj/mlp/shared_expert/gproj > 1 或 Kimi-K3.1 下 qkv_iproj > 1；rfork 中 oproj/embedding > 0）时，要求启用 recompute_scheduler_enable=True 且在 PD D 节点挂载 PreemptOffloadConnector。",
+    rationale:
+      "图模式细粒度 TP 依赖重计算调度器与抢占卸载连接器维持 Decode 节点的纯解码步形态，避免跨 DP 集合通信死锁。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       const oproj = input.oprojTensorParallelSize ?? 0;
       const mlp = input.mlpTensorParallelSize ?? 0;
       const embed = input.embeddingTensorParallelSize ?? 0;
-      const triggered = version === "rfork" ? oproj > 0 || embed > 0 : oproj > 1 || mlp > 1;
-      if (!triggered) return null;
-      if (input.recomputeSchedulerEnable) return null;
-      const versionSource =
+      const sharedTp = input.sharedExpertTensorParallelSize ?? 0;
+      const gprojTp = input.gprojTensorParallelSize ?? 0;
+      const qkvTp = input.qkvIprojTensorParallelSize ?? 0;
+      const kimiKdaQkv = qkvTp > 1 && input.modelType === "kimi_k31";
+      const triggered =
         version === "rfork"
-          ? [`rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L164-L173`]
-          : version === "main"
-            ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L920-L925`]
-            : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L902-L907`];
+          ? oproj > 0 || embed > 0
+          : oproj > 1 || mlp > 1 || sharedTp > 1 || gprojTp > 1 || kimiKdaQkv;
+      if (!triggered) return null;
+      if (version === "rfork") {
+        if (input.recomputeSchedulerEnable) return null;
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: [`rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L164-L173`],
+          message:
+            "AssertionError: finegrained_tp_config（oproj_tensor_parallel_size / embedding_tensor_parallel_size）要求 recompute_scheduler_enable=True。",
+          remediation: "在 D 节点上开启 recompute_scheduler_enable=True。",
+        };
+      }
+      const missing: string[] = [];
+      if (!input.recomputeSchedulerEnable) {
+        missing.push("recompute_scheduler_enable=True");
+      }
+      const checkPreempt =
+        input.usageContext === "vllm_serve" || input.hasPreemptOffloadConnector !== undefined;
+      if (checkPreempt && !input.hasPreemptOffloadConnector) {
+        missing.push("PreemptOffloadConnector（通过 MultiConnector 或 --kv-transfer-config 挂载）");
+      }
+      if (missing.length === 0) return null;
+      const versionSource =
+        version === "main"
+          ? [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L920-L925`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1560-L1568`,
+            ]
+          : [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L902-L907`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1491-L1502`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1489-L1497`,
+            ];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -498,11 +579,63 @@ export const domain4Rules: readonly CouplingRule[] = [
         judgment: this.judgment,
         evidenceLevel: this.evidenceLevel,
         sources: versionSource,
-        message:
-          version === "rfork"
-            ? "AssertionError: finegrained_tp_config（oproj_tensor_parallel_size / embedding_tensor_parallel_size）要求 recompute_scheduler_enable=True。"
-            : "AssertionError: finegrained_tp_config（oproj_tensor_parallel_size / mlp_tensor_parallel_size）要求 recompute_scheduler_enable=True。",
-        remediation: "在 D 节点上开启 recompute_scheduler_enable=True。",
+        message: `AssertionError: 图模式 finegrained_tp_config（oproj / mlp / shared_expert / gproj / Kimi qkv_iproj）要求同时开启 ${missing.join(" 与 ")}。`,
+        remediation:
+          "在 D 节点上开启 recompute_scheduler_enable=True 并通过 MultiConnector 挂载 PreemptOffloadConnector。",
+      };
+    },
+  },
+  {
+    id: "d4-finegrained-tp-capture-bound-downgrade",
+    domain: "cp-pd",
+    title: "图捕获上限小于单步最大 Decode token 数时静默回退 oproj/mlp 细粒度 TP 为 1",
+    judgment: "silent-rewrite",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1590-L1622`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1616-L1648`,
+    ],
+    description:
+      "当开启 oproj_tensor_parallel_size > 1 或 mlp_tensor_parallel_size > 1（且未启用 gproj / shared_expert / Kimi qkv_iproj）时，若显式指定的最大图捕获尺寸小于 min(max_num_batched_tokens, max_num_seqs * (1 + num_spec_tokens))，AscendConfig 打印告警并将二者静默重置为 1。",
+    rationale: "超出捕获上限的 step 会回退 Eager 执行并导致跨 DP HCCL 集合通信挂死。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      const oproj = input.oprojTensorParallelSize ?? 0;
+      const mlp = input.mlpTensorParallelSize ?? 0;
+      const sharedTp = input.sharedExpertTensorParallelSize ?? 0;
+      const gprojTp = input.gprojTensorParallelSize ?? 0;
+      const kimiKdaQkv = (input.qkvIprojTensorParallelSize ?? 0) > 1 && input.modelType === "kimi_k31";
+      if ((oproj <= 1 && mlp <= 1) || sharedTp > 1 || gprojTp > 1 || kimiKdaQkv) return null;
+      if ((input.tpSize ?? 1) > 1 || (input.pcpSize ?? 1) > 1) return null;
+      if (input.cudagraphMode === "NONE" || input.enforceEager === true) return null;
+      const hasKvConnector = input.usageContext === "vllm_serve" ? Boolean(input.kvConnector) : true;
+      const isKvConsumer = hasKvConnector && (input.kvRole === "kv_consumer" || input.kvRole === "kv_both");
+      if (!isKvConsumer) return null;
+      const captureBound =
+        input.maxCudagraphCaptureSize ??
+        (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0
+          ? Math.max(...input.cudagraphCaptureSizes)
+          : undefined);
+      if (captureBound === undefined) return null;
+      const decodeQueryLen = 1 + (input.numSpecTokens ?? 0);
+      const maxStep = Math.min(input.maxNumBatchedTokens ?? 2048, (input.maxNumSeqs ?? 256) * decodeQueryLen);
+      if (captureBound >= maxStep) return null;
+      const effectiveMutation: Partial<CouplingCheckInput> = {
+        ...(oproj > 1 ? { oprojTensorParallelSize: 1 } : {}),
+        ...(mlp > 1 ? { mlpTensorParallelSize: 1 } : {}),
+      };
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: "silent-rewrite",
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `最大图捕获尺寸 (${captureBound}) 小于最大可能 Decode 步长 (${maxStep} tokens)，AscendConfig 已告警并将 oproj_tensor_parallel_size 与 mlp_tensor_parallel_size 静默重置为 1。`,
+        effectiveMutation,
+        remediation: `将 max_cudagraph_capture_size 调高至 >= ${maxStep}（或降低 --max-num-seqs）。`,
       };
     },
   },
@@ -618,7 +751,16 @@ export const domain4Rules: readonly CouplingRule[] = [
       }
 
       const fgThreshold = isV034OrMain(version) ? 1 : 0;
+      const oprojTp = input.oprojTensorParallelSize ?? 0;
+      const mlpTp = input.mlpTensorParallelSize ?? 0;
       const qkvTp = isV034OrMain(version) ? (input.qkvIprojTensorParallelSize ?? 0) : 0;
+      const sharedTp = isV034OrMain(version) ? (input.sharedExpertTensorParallelSize ?? 0) : 0;
+      const gprojTp = isV034OrMain(version) ? (input.gprojTensorParallelSize ?? 0) : 0;
+
+      if (gprojTp > 1 && input.modelType !== undefined && input.modelType !== "kimi_k31") {
+        errors.push("ValueError: gproj_tensor_parallel_size > 1 仅支持 Kimi-K3.1 Pro（kimi_k31）");
+      }
+
       if (qkvTp > 1) {
         if ((input.tpSize ?? 1) !== 1 || (input.pcpSize ?? 1) !== 1 || (input.ppSize ?? 1) !== 1) {
           errors.push("ValueError: qkv_iproj_tensor_parallel_size > 1 要求 TP=1、PCP=1 且 PP=1");
@@ -631,23 +773,101 @@ export const domain4Rules: readonly CouplingRule[] = [
         if (
           input.modelType !== undefined &&
           input.modelType !== "glm5_next" &&
-          input.modelType !== "glm5_next_text"
+          input.modelType !== "glm5_next_text" &&
+          input.modelType !== "kimi_k31"
         ) {
-          errors.push("ValueError: qkv_iproj_tensor_parallel_size 当前仅支持 GLM-5.3-Flash（glm5_next）");
+          errors.push(
+            "ValueError: qkv_iproj_tensor_parallel_size 当前仅支持 GLM-5.3-Flash（glm5_next）与 Kimi-K3.1（kimi_k31）",
+          );
         }
-        if (input.linearNumHeads !== undefined && input.linearNumHeads % qkvTp !== 0) {
+        if (
+          (input.modelType === undefined ||
+            input.modelType === "glm5_next" ||
+            input.modelType === "glm5_next_text") &&
+          input.linearNumHeads !== undefined &&
+          input.linearNumHeads % qkvTp !== 0
+        ) {
           errors.push(
             `ValueError: qkv_iproj_tensor_parallel_size (${qkvTp}) 必须整除 KDA 线性注意力头数 (${input.linearNumHeads})`,
           );
         }
       }
 
+      const kimiProjectionTp = gprojTp > 1 || (qkvTp > 1 && input.modelType === "kimi_k31");
+      if (kimiProjectionTp || sharedTp > 1) {
+        if (
+          (input.tpSize ?? 1) !== 1 ||
+          (input.pcpSize ?? 1) !== 1 ||
+          (input.dcpSize ?? 1) !== 1 ||
+          (input.ppSize ?? 1) !== 1
+        ) {
+          errors.push(
+            "ValueError: 投影/共享专家细粒度 TP（gproj / shared_expert / Kimi qkv_iproj）要求 TP=PCP=DCP=PP=1",
+          );
+        }
+      }
+
+      if (sharedTp > 1) {
+        if (input.enableSharedExpertDp === true) {
+          errors.push(
+            "ValueError: shared_expert_tensor_parallel_size > 1 不能与 enable_shared_expert_dp=True 同时启用",
+          );
+        }
+        if (input.isLoraEnabled === true) {
+          errors.push("ValueError: shared_expert_tensor_parallel_size > 1 不支持 LoRA");
+        }
+      }
+
+      if (isV034OrMain(version) && (oprojTp > 1 || mlpTp > 1 || kimiProjectionTp || sharedTp > 1)) {
+        if (!(kimiProjectionTp || sharedTp > 1) && (input.tpSize ?? 1) > 1) {
+          errors.push(
+            `AssertionError: oproj_tensor_parallel_size / mlp_tensor_parallel_size 要求 tensor_parallel_size == 1（当前 TP=${input.tpSize}）`,
+          );
+        }
+        if (input.cudagraphMode === "NONE" || input.enforceEager === true) {
+          errors.push(
+            "AssertionError: 图模式细粒度 TP（oproj / mlp / shared_expert / gproj / Kimi qkv_iproj）仅支持图编译模式，不支持 Eager (NONE)",
+          );
+        }
+        const checkConsumerRole =
+          input.usageContext === "vllm_serve" ||
+          input.kvRole !== undefined ||
+          input.kvConnector !== undefined;
+        if (checkConsumerRole && !isKvConsumer) {
+          errors.push("AssertionError: 选定的图模式细粒度 TP 仅支持已配置连接器的 PD Decode 节点");
+        }
+        if (!(kimiProjectionTp || sharedTp > 1) && (input.pcpSize ?? 1) > 1) {
+          errors.push(
+            "AssertionError: oproj_tensor_parallel_size / mlp_tensor_parallel_size 不支持 prefill_context_parallel_size > 1",
+          );
+        }
+        if (kimiProjectionTp || sharedTp > 1) {
+          const captureBound =
+            input.maxCudagraphCaptureSize ??
+            (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0
+              ? Math.max(...input.cudagraphCaptureSizes)
+              : undefined);
+          const decodeQueryLen = 1 + (input.numSpecTokens ?? 0);
+          const maxStep = Math.min(
+            input.maxNumBatchedTokens ?? 2048,
+            (input.maxNumSeqs ?? 256) * decodeQueryLen,
+          );
+          if (captureBound !== undefined && captureBound < maxStep) {
+            errors.push(
+              `ValueError: 细粒度 TP 要求最大图捕获尺寸 (${captureBound}) 覆盖单步最大解码 token 数 (${maxStep})`,
+            );
+          }
+        }
+      }
+
       const activeModuleTpSizes = [
-        input.oprojTensorParallelSize ?? 0,
+        oprojTp,
         input.lmheadTensorParallelSize ?? 0,
         input.embeddingTensorParallelSize ?? 0,
-        input.mlpTensorParallelSize ?? 0,
+        mlpTp,
+        sharedTp,
         qkvTp,
+        gprojTp,
       ].filter((sz) => sz > fgThreshold);
 
       if (activeModuleTpSizes.length > 0) {
@@ -698,7 +918,7 @@ export const domain4Rules: readonly CouplingRule[] = [
           );
         }
       } else if (input.mc2CommAlg === "hierarchy") {
-        if (input.hardwareFamily === "310P" || input.hardwareFamily === "A5") {
+        if (input.hardwareFamily === "310P") {
           errors.push(
             `NotImplementedError: mc2_comm_alg='hierarchy' 不受当前硬件 ${input.hardwareFamily} 支持`,
           );
@@ -729,6 +949,93 @@ export const domain4Rules: readonly CouplingRule[] = [
         message: `${errors.join("；")}。`,
         remediation:
           "请按模型架构（MLA / MoE）与 PD 节点角色（kv_consumer）修正 --additional-config 中的互斥或前置项。",
+      };
+    },
+  },
+  {
+    id: "d4-kvpp-constraints",
+    domain: "cp-pd",
+    title: "KVPP（enable_kvpp=True，规模 TP×PCP>1）的 DCP、连接器、图模式与非混合 MLA 约束",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1955-L2025`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2451-L2454`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L2002-L2072`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2525-L2528`,
+    ],
+    description:
+      "KVPPConfig.from_vllm_config 派生 kvpp_size = tp_size * pcp_size；当 kvpp_size > 1 时，禁止 DCP != 1、仅允许 MooncakeConnectorV2 / MooncakePushConnector（仅 P 端）或 AscendStoreConnector、仅支持 Eager (NONE) 或 PIECEWISE，且仅限非混合（non-hybrid）MLA 模型。",
+    rationale:
+      "KV 层间并行切分要求非混合 MLA KV 布局，且不支持 FULL / FULL_DECODE_ONLY 整图捕获与 DCP 头交织。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      const tp = Math.max(1, input.tpSize ?? 1);
+      const pcp = Math.max(1, input.pcpSize ?? 1);
+      const effectiveKvppSize = input.enableKvpp === true ? tp * pcp : (input.kvppSize ?? 1);
+      if (effectiveKvppSize <= 1) return null;
+      const errors: string[] = [];
+      if ((input.dcpSize ?? 1) !== 1) {
+        errors.push(`KVPP 与 DCP 不能同时启用（当前 DCP=${input.dcpSize}）`);
+      }
+      if (input.kvConnector !== undefined) {
+        const supportedConnectors = new Set([
+          "MooncakeConnectorV2",
+          "MooncakePushConnector",
+          "AscendStoreConnector",
+        ]);
+        const checkSingleConnector = (conn: string, role: CouplingCheckInput["kvRole"]): void => {
+          if (!supportedConnectors.has(conn)) {
+            errors.push(
+              `KVPP 仅支持 MooncakeConnectorV2、MooncakePushConnector 或 AscendStoreConnector（以及包含这些子连接器的非空 MultiConnector；当前 '${conn}'）`,
+            );
+          } else if (
+            (conn === "MooncakeConnectorV2" || conn === "MooncakePushConnector") &&
+            role === "kv_consumer"
+          ) {
+            errors.push(`${conn} 在 Decode 节点（kv_consumer）上必须关闭 enable_kvpp`);
+          }
+        };
+        if (input.kvConnector === "MultiConnector") {
+          if (!input.kvChildConnectors || input.kvChildConnectors.length === 0) {
+            errors.push(
+              "KVPP 使用 MultiConnector 时必须在 kv_connector_extra_config.connectors 中提供非空子连接器列表",
+            );
+          } else {
+            for (const child of input.kvChildConnectors) {
+              checkSingleConnector(child.connector, child.role ?? input.kvRole);
+            }
+          }
+        } else {
+          checkSingleConnector(input.kvConnector, input.kvRole);
+        }
+      }
+      if (
+        input.enforceEager !== true &&
+        input.cudagraphMode !== undefined &&
+        input.cudagraphMode !== "NONE" &&
+        input.cudagraphMode !== "PIECEWISE"
+      ) {
+        errors.push(
+          `KVPP 仅支持 Eager (NONE) 或 PIECEWISE 编译模式（当前 cudagraph_mode=${input.cudagraphMode}）`,
+        );
+      }
+      if (input.useMla === false || input.hasKda === true) {
+        errors.push("KVPP 当前仅支持非混合（non-hybrid）MLA 模型");
+      }
+      if (errors.length === 0) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `ValueError: ${errors.join("；")}。`,
+        remediation:
+          "在非混合 MLA 模型上开启 enable_kvpp 时保持 DCP=1、使用 PIECEWISE 或 --enforce-eager，并在 MooncakeV2/Push 的 Decode 节点上关闭 enable_kvpp。",
       };
     },
   },

@@ -9,6 +9,22 @@ import {
   VERIFIED_COMMITS,
 } from "./types";
 
+const MOE_SP_COMPATIBLE_ALL2ALL_BACKENDS = new Set([
+  "allgather_reducescatter",
+  "deepep_high_throughput",
+  "deepep_low_latency",
+  "deepep_v2",
+  "flashinfer_nvlink_one_sided",
+  "mori_high_throughput",
+  "mori_low_latency",
+  "nixl_ep",
+]);
+
+export function doesAll2AllBackendSupportMoeSp(all2allBackend: string | undefined): boolean {
+  if (all2allBackend === undefined) return true;
+  return MOE_SP_COMPATIBLE_ALL2ALL_BACKENDS.has(all2allBackend);
+}
+
 function isAscendSpRequested(input: CouplingCheckInput, version: RuleVersion): boolean {
   if (version === "rfork") {
     return Boolean(input.enableFlashcomm1);
@@ -19,7 +35,13 @@ function isAscendSpRequested(input: CouplingCheckInput, version: RuleVersion): b
 function isFlashcomm1Supported(input: CouplingCheckInput): boolean {
   const tp = Math.max(1, input.tpSize ?? 1);
   const pp = Math.max(1, input.ppSize ?? 1);
-  const moeSp = Boolean(input.isMoe && input.enableExpertParallel && tp > 1);
+  const moeSp = Boolean(
+    input.isMoe &&
+      input.enableExpertParallel &&
+      tp > 1 &&
+      input.useSequenceParallelMoe !== false &&
+      doesAll2AllBackendSupportMoeSp(input.all2allBackend),
+  );
   const denseSp = Boolean(input.isQwen35Dense && tp > 1 && pp === 1);
   return moeSp || denseSp;
 }
@@ -282,6 +304,7 @@ export const domain1Rules: readonly CouplingRule[] = [
       const moeSpActive = Boolean(
         input.enableFlashcomm1 &&
           input.useSequenceParallelMoe !== false &&
+          doesAll2AllBackendSupportMoeSp(input.all2allBackend) &&
           input.isMoe &&
           input.enableExpertParallel &&
           tp > 1,
@@ -471,6 +494,7 @@ export const domain1Rules: readonly CouplingRule[] = [
         const moeSpSilentlyDisables = Boolean(
           input.enableFlashcomm1 &&
             input.useSequenceParallelMoe !== false &&
+            doesAll2AllBackendSupportMoeSp(input.all2allBackend) &&
             input.isMoe &&
             input.enableExpertParallel &&
             tp > 1,
@@ -627,6 +651,70 @@ export const domain1Rules: readonly CouplingRule[] = [
         };
       }
       return null;
+    },
+  },
+  {
+    id: "d1-force-eplb-destroys-accuracy",
+    domain: "parallelism-moe",
+    title: "enable_force_eplb=True 使用均匀伪造专家路由，仅限通信压测且会彻底破坏生成精度",
+    judgment: "warn",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L656-L660`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ops/fused_moe/moe_mlp.py#L220-L246`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L670-L674`,
+    ],
+    description:
+      "开启 additional_config.enable_force_eplb=True 会在 MoE 门控后用均匀随机/伪造专家索引覆盖真实 top-k 路由，专用于模拟理想均衡通信吞吐，在线服务开启会导致输出乱码。",
+    rationale: "伪造均匀专家派发绕过真实语义路由，非阻塞但必须在生产部署体检中显式告警。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.enableForceEplb !== true) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message:
+          "已开启 additional_config.enable_force_eplb=true：运行期会用均匀伪造路由覆盖真实门控 top-k 专家分配（仅限通信/负载均衡极限压测），会直接破坏模型输出精度。",
+        remediation:
+          "生产在线推理请移除 enable_force_eplb（或置为 false），改用 --enable-eplb 开启真实动态专家负载均衡。",
+      };
+    },
+  },
+  {
+    id: "d1-eplb-requires-expert-parallel",
+    domain: "parallelism-moe",
+    title: "--enable-eplb 必须同时开启 --enable-expert-parallel",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L512-L524`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1282-L1304`,
+    ],
+    description:
+      "开启 --enable-eplb 时，ParallelConfig 强制要求 enable_expert_parallel=True，否则启动直接抛 ValueError: EPLB must used in expert parallelism。",
+    rationale: "专家负载均衡重排与副本周期表建立在 EP 跨卡专家分布之上，未开启专家并行时无法构建 EPLB 拓扑。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.enableEplb !== true || input.enableExpertParallel === true) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message:
+          "ValueError: EPLB must used in expert parallelism（已开启 --enable-eplb 但未传 --enable-expert-parallel / -ep）。",
+        remediation: "同时添加 --enable-expert-parallel（或简写 -ep），或移除 --enable-eplb。",
+      };
     },
   },
 ];

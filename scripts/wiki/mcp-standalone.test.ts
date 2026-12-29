@@ -360,6 +360,8 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
         },
         { ph: "M", name: "private", dur: 100 },
         { ph: "X", cat: "cpu_op", name: "cpu", dur: 999 },
+        { ph: "X", cat: "AscendCL", name: "aclrtSynchronizeStream", dur: 888 },
+        { ph: "X", cat: "cann", name: "cann_host_dispatch", dur: 777 },
         { ph: "X", name: "Other", dur: "2.0" },
         { ph: "X", name: 'Op"中', dur: 2.5 },
       ],
@@ -445,12 +447,262 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
       "# launch script\nexport ASCEND_RT_VISIBLE_DEVICES=0,1\nvllm serve Qwen/Qwen3-8B \\\n  --tensor-parallel-size 2\n",
     );
     expect(singleWithExport.status, singleWithExport.stderr).toBe(0);
-    const multiCmd = cli(
+
+    // Multiline single/double-quoted JSON flags (--additional-config / --kv-transfer-config) succeed without false multi-command rejection
+    const multilineQuotedJson = cli(
       args,
-      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2\nvllm serve Qwen/Qwen3-32B --tensor-parallel-size 4\n",
+      [
+        "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --additional-config '{",
+        '  "ascend_compilation_config": {',
+        '    "enable_npugraph_ex": true,',
+        '    "enable_static_kernel": true',
+        "  }",
+        "}'",
+      ].join("\n"),
     );
-    expect(multiCmd.status).not.toBe(0);
-    expect(JSON.parse(multiCmd.stdout).error).toBeTruthy();
+    expect(multilineQuotedJson.status, multilineQuotedJson.stderr).toBe(0);
+    expect(JSON.parse(multilineQuotedJson.stdout).keyMetrics.hasBlockers).toBe(false);
+
+    // Shell redirections (>server.log 2>&1, &>server.log) succeed as a single command
+    const withRedirs = cli(args, "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 >server.log 2>&1");
+    expect(withRedirs.status, withRedirs.stderr).toBe(0);
+
+    // Unquoted multi-command operators (newline, &&, ||, ;, |, background &) and command substitutions ($(), ``) MUST be rejected
+    for (const badMulti of [
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2\nvllm serve Qwen/Qwen3-32B --tensor-parallel-size 4\n",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 && echo pwn",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 ; vllm serve Qwen/Qwen3-8B",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 || true",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 | cat",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 & vllm serve Qwen/Qwen3-8B",
+      'vllm serve Qwen/Qwen3-8B --served-model-name "$(vllm serve Qwen/Qwen3-32B)"',
+      'vllm serve Qwen/Qwen3-8B --served-model-name "`vllm serve Qwen/Qwen3-32B`"',
+    ]) {
+      const multiCmd = cli(args, badMulti);
+      expect(multiCmd.status).not.toBe(0);
+      expect(JSON.parse(multiCmd.stdout).error).toBeTruthy();
+    }
+  });
+
+  it("supports find & read CLI wrappers, prepack bundle integrity guard, C8_MXFP/non-A5 lint blockers, PD --limit-mm-per-prompt, and weightRevision binding", async () => {
+    // 1. Convenience CLI wrappers: `find <query>` and `read <id>`
+    const findJson = cli(["find", "PagedAttention", "--limit", "3", "--json"]);
+    expect(findJson.status, findJson.stderr).toBe(0);
+    const hits = JSON.parse(findJson.stdout) as Array<{ id: string }>;
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.length).toBeLessThanOrEqual(3);
+
+    const findHuman = cli(["find", "block-table", "--limit", "2"]);
+    expect(findHuman.status, findHuman.stderr).toBe(0);
+    expect(findHuman.stdout).toContain("block-table");
+
+    const readMd = cli(["read", "block-table"]);
+    expect(readMd.status, readMd.stderr).toBe(0);
+    expect(readMd.stdout).toContain("id: block-table");
+
+    const readJson = cli(["read", "block-table", "--json"]);
+    expect(readJson.status, readJson.stderr).toBe(0);
+    expect(JSON.parse(readJson.stdout).id).toBe("block-table");
+
+    const readMissing = cli(["read", "non-existent-wiki-page-xyz"]);
+    expect(readMissing.status).not.toBe(0);
+
+    // 2. Package description & prepack integrity verification (64 shards, versions.json, skills, matching revisions)
+    const mcpPkg = JSON.parse(readFileSync(join(REPO_ROOT, "packages", "mcp", "package.json"), "utf8")) as {
+      description: string;
+      scripts?: { prepack?: string };
+    };
+    expect(mcpPkg.description).toContain("18-model");
+    expect(mcpPkg.description).not.toContain("43-model");
+
+    const prepackScript = join(REPO_ROOT, "packages", "mcp", "scripts", "prepack.mjs");
+    const okVerify = spawnSync(
+      process.execPath,
+      [prepackScript, "--verify-only", "--dist-dir", sharedIsolatedDir],
+      { cwd: sharedIsolatedDir, encoding: "utf8" },
+    );
+    expect(okVerify.status, okVerify.stderr).toBe(0);
+
+    // Tampered copy: missing shard or mismatched revision fails prepack verification closed
+    const tamperedDir = mkdtempSync(join(tmpdir(), "infra-lab-mcp-tampered-"));
+    tempDirs.push(tamperedDir);
+    cpSync(sharedIsolatedDir, tamperedDir, { recursive: true });
+    rmSync(join(tamperedDir, "data", "search", "shards", "3f.json"));
+    const missingShardRes = spawnSync(
+      process.execPath,
+      [prepackScript, "--verify-only", "--dist-dir", tamperedDir],
+      { cwd: tamperedDir, encoding: "utf8" },
+    );
+    expect(missingShardRes.status).not.toBe(0);
+    expect(missingShardRes.stderr).toContain("3f.json");
+
+    cpSync(
+      join(sharedIsolatedDir, "data", "search", "shards", "3f.json"),
+      join(tamperedDir, "data", "search", "shards", "3f.json"),
+    );
+    const tier0Path = join(tamperedDir, "data", "search", "tier0.json");
+    const tier0Doc = JSON.parse(readFileSync(tier0Path, "utf8")) as { revision: string };
+    tier0Doc.revision = "deadbeef00";
+    writeFileSync(tier0Path, JSON.stringify(tier0Doc));
+    const mismatchRevRes = spawnSync(
+      process.execPath,
+      [prepackScript, "--verify-only", "--dist-dir", tamperedDir],
+      { cwd: tamperedDir, encoding: "utf8" },
+    );
+    expect(mismatchRevRes.status).not.toBe(0);
+    expect(mismatchRevRes.stderr).toMatch(/revision hash mismatch/i);
+
+    // 3. Standalone MCP RPC: C8_MXFP + PCP/DCP & non-A5 mxfp8/mxfp4 blockers, multimodal PD --limit-mm-per-prompt, and weightRevision checkpoint binding
+    const modelslimDoc = JSON.parse(
+      readFileSync(join(sharedIsolatedDir, "presets", "modelslim.json"), "utf8"),
+    ) as Array<{ model: string; revision: string }>;
+    const glmCheckpoints = modelslimDoc.filter((c) => c.model === "glm-5-3-flash");
+    const sampleCheckpoint = glmCheckpoints[1] ?? glmCheckpoints[0] ?? modelslimDoc[0]!;
+
+    const rpcReqs = [
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: {
+          name: "ascend_lint_serve_cmd",
+          arguments: {
+            command:
+              "vllm serve Qwen/Qwen3-32B --tensor-parallel-size 4 --prefill-context-parallel-size 2 --kv-cache-dtype mxfp8 --block-size 512",
+            hardwareFamily: "A5",
+            version: "v0.34.0",
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 102,
+        method: "tools/call",
+        params: {
+          name: "ascend_lint_serve_cmd",
+          arguments: {
+            command: "vllm serve /models/Qwen3-8B-MXFP4 --kv-cache-dtype mxfp8 --block-size 512",
+            hardwareFamily: "A3",
+            version: "v0.34.0",
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 103,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3.5-397b-a17b",
+            cardId: "a3-die64g",
+            topology: "pd",
+            version: "v0.34.0",
+            weightPrecision: "w8a8_dynamic",
+            tpSize: 8,
+            decodeTpSize: 8,
+            enableEp: true,
+            prefillInstances: 1,
+            decodeInstances: 1,
+            gpuMemoryUtilization: 0.9,
+            maxModelLen: 8192,
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 104,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: sampleCheckpoint.model,
+            weightRevision: sampleCheckpoint.revision,
+            cardId: "a3-die64g",
+            topology: "mixed",
+            version: "v0.34.0",
+            tpSize: 4,
+            enableEp: true,
+            gpuMemoryUtilization: 0.9,
+            maxModelLen: 8192,
+          },
+        },
+      }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 105,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: {
+              model_type: "qwen3",
+              hidden_size: 4096,
+              intermediate_size: 12288,
+              num_hidden_layers: 36,
+              num_attention_heads: 32,
+              num_key_value_heads: 8,
+              head_dim: 128,
+              vocab_size: 151936,
+              max_position_embeddings: 32768,
+              torch_dtype: "bfloat16",
+            },
+            weightRevision: "0000000000000000000000000000000000000000",
+            cardId: "a2-64g",
+            topology: "mixed",
+            version: "v0.34.0",
+            weightPrecision: "w8a8_dynamic",
+            tpSize: 1,
+          },
+        },
+      }),
+    ];
+    const { exitCode, replies } = await runIsolatedStdioRpc(sharedIsolatedCli, sharedIsolatedDir, rpcReqs);
+    expect(exitCode).toBe(0);
+
+    const parseReply = (idx: number) =>
+      JSON.parse((replies[idx]!.result as { content: Array<{ text: string }> }).content[0]!.text) as Record<
+        string,
+        unknown
+      >;
+
+    const c8CpReport = parseReply(0) as {
+      keyMetrics: { hasBlockers: boolean };
+      findings: Array<{ id: string }>;
+    };
+    expect(c8CpReport.keyMetrics.hasBlockers).toBe(true);
+    expect(c8CpReport.findings.some((f) => f.id === "d3-c8-mxfp-cp-pd-constraints")).toBe(true);
+
+    const nonA5Report = parseReply(1) as {
+      keyMetrics: { hasBlockers: boolean };
+      findings: Array<{ id: string }>;
+    };
+    expect(nonA5Report.keyMetrics.hasBlockers).toBe(true);
+    expect(nonA5Report.findings.some((f) => f.id === "d3-non-a5-microblock-format-unsupported")).toBe(true);
+
+    const mmPdReport = parseReply(2) as {
+      cliAndExport: { cliCommands: { prefill?: string; decode?: string } };
+    };
+    expect(mmPdReport.cliAndExport.cliCommands.prefill).toContain(
+      `--limit-mm-per-prompt '{"image":0,"video":0}'`,
+    );
+    expect(mmPdReport.cliAndExport.cliCommands.decode).toContain(
+      `--limit-mm-per-prompt '{"image":0,"video":0}'`,
+    );
+
+    const boundRevReport = parseReply(3) as {
+      model: { weightRevision: string | null; quantSource: string };
+    };
+    expect(boundRevReport.model.weightRevision).toBe(sampleCheckpoint.revision);
+    expect(boundRevReport.model.quantSource).not.toBe("uniform-estimate");
+
+    // Custom HF config.json + unbound weightRevision surfaces unbound-checkpoint warning and blocks deploy-pack export
+    const customUnboundRevReport = parseReply(4) as {
+      cliAndExport: { canExportDeployPack: boolean; exportBlockers: string[] };
+      findings: Array<{ title: string }>;
+    };
+    expect(customUnboundRevReport.cliAndExport.canExportDeployPack).toBe(false);
+    expect(customUnboundRevReport.findings.some((f) => f.title.includes("000000000000"))).toBe(true);
   });
 
   it("compares verified parameter and behavior slices without a checkout", () => {
