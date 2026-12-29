@@ -452,20 +452,71 @@ export class Tour implements TownGuide {
   markChapterCompleted = (chapter: number, allowUnlockedAct = false) => {
     this.applyChapterCompletion(chapter, allowUnlockedAct);
   };
+  private sanitizeLockedState(next: ProgressionState): { patch: Partial<TourState>; resetView: boolean } {
+    if (next.freeRoam) return { patch: {}, resetView: false };
+    const s = this.state;
+    const patch: Partial<TourState> = {};
+    const chapterLocked = !isChapterUnlocked(next, s.chapter);
+    const activeAct = chapterAt(s.chapter).act;
+    const trialLocked = Boolean(s.trial && !isActUnlocked(next, s.trial.origin.act));
+    const mainLocked = s.mode === "main" && !isActUnlocked(next, activeAct);
+    const lessonLocked = s.mode === "lesson" && !isActUnlocked(next, chapterAt(lessonSites[s.lesson]).act);
+    const npcAnchor = s.activeNpcId ? anchorById(s.activeNpcId) : undefined;
+    const npcLocked = Boolean(npcAnchor && !isActUnlocked(next, npcAnchor.act));
+    const pinLocked = Boolean(s.pin && !isActUnlocked(next, chapterAt(s.pin.chapter).act));
+    const hoverLocked = Boolean(s.hover && !isActUnlocked(next, chapterAt(s.hover.chapter).act));
+
+    if (chapterLocked) {
+      patch.chapter = next.unlockedChapter;
+      patch.main = idle();
+    }
+    if (trialLocked) {
+      patch.trial = null;
+      patch.film = false;
+      this.beforeDuel = undefined;
+    }
+    if (mainLocked || lessonLocked || chapterLocked) {
+      patch.mode = "walk";
+      patch.film = false;
+      patch.paused = false;
+    }
+    if (npcLocked) {
+      patch.activeNpcId = null;
+      patch.rpg = null;
+    }
+    if (pinLocked) {
+      patch.pin = null;
+      if (s.panel === "probe") patch.panel = null;
+    }
+    if (hoverLocked) {
+      patch.hover = null;
+    }
+    if (
+      (chapterLocked || trialLocked || mainLocked || lessonLocked) &&
+      (s.panel === "details" || s.panel === "experiment" || s.panel === "probe")
+    ) {
+      patch.panel = null;
+    }
+    return {
+      patch,
+      resetView: chapterLocked || trialLocked || mainLocked || lessonLocked || npcLocked,
+    };
+  }
   setFreeRoam = (freeRoam: boolean) => {
     const base = this.state.persistedProgression ?? this.state.progression;
     const next = setFreeRoamState(base, freeRoam);
     if (next === this.state.progression && !this.state.persistedProgression) return;
-    const needsClamp = !freeRoam && !isChapterUnlocked(next, this.state.chapter);
+    const { patch, resetView } = this.sanitizeLockedState(next);
     this.update(
       {
         progression: next,
         persistedProgression: null,
-        ...(needsClamp ? { chapter: next.unlockedChapter, main: idle() } : {}),
+        ...patch,
       },
       false,
     );
     this.stage?.setProgression?.(unlockedActFor(next), next.freeRoam);
+    if (resetView) this.stage?.select?.("stroll");
   };
   toggleFreeRoam = () => {
     this.setFreeRoam(!this.state.progression.freeRoam);
@@ -481,16 +532,17 @@ export class Tour implements TownGuide {
   exitDeepLinkScope = () => {
     const persisted = this.state.persistedProgression;
     if (!persisted) return;
-    const needsClamp = !isChapterUnlocked(persisted, this.state.chapter);
+    const { patch, resetView } = this.sanitizeLockedState(persisted);
     this.update(
       {
         progression: persisted,
         persistedProgression: null,
-        ...(needsClamp ? { chapter: persisted.unlockedChapter, main: idle() } : {}),
+        ...patch,
       },
       false,
     );
     this.stage?.setProgression?.(unlockedActFor(persisted), persisted.freeRoam);
+    if (resetView) this.stage?.select?.("stroll");
   };
   resetProgression = () => {
     this.update(
@@ -676,7 +728,10 @@ export class Tour implements TownGuide {
       ? idle()
       : {
           ...this.state.main,
-          time: Math.min(maxTime, Math.max(0, Number.isFinite(this.state.main.time) ? this.state.main.time : 0)),
+          time: Math.min(
+            maxTime,
+            Math.max(0, Number.isFinite(this.state.main.time) ? this.state.main.time : 0),
+          ),
         };
     this.update(
       {

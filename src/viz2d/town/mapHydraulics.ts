@@ -138,7 +138,8 @@ export function mapHydraulics(g: CanvasRenderingContext2D, j: Joinery, art: ArtS
     );
   }
   function pool({ study, state, propPatch }: Frame) {
-    const act5Patch = !study && propPatch && (propPatch.act === undefined || propPatch.act === 5) ? propPatch : undefined;
+    const act5Patch =
+      !study && propPatch && (propPatch.act === undefined || propPatch.act === 5) ? propPatch : undefined;
     for (const { x, z } of sideSockets) {
       const row = z - 0.568 * rise;
       plate(x, row, 0.495, 0.486, brass, 0.104);
@@ -167,8 +168,7 @@ export function mapHydraulics(g: CanvasRenderingContext2D, j: Joinery, art: ArtS
     }
     plate(6.6, 4.435, 1.641, 1.409);
     face(6.6, 4.435, 1.478, 1.247, "#67412f");
-    const activePinRow =
-      act5Patch?.activePin !== undefined ? act5Patch.activePin % addresses.length : -1;
+    const activePinRow = act5Patch?.loomRow ?? -1;
     for (let i = 0; i < addresses.length; i++) {
       const dest = connectedSocket(i, state.crystals, study);
       const z = 3.989 + i * 0.306;

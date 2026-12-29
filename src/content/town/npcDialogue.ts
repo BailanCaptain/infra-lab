@@ -816,6 +816,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           routeMono: "L#1 → P#1 · alloc new",
           readoutMono: "✕ 128..255 才归 L#1 (P#1)，且尾块还有 32 个空位",
           feedback: "再算算整除：2 × 128 = 256，第 300 号位置已经跨进第 3 块（L#2）啦！",
+          loomRow: 1,
           crystalsLit: [4, 1],
         },
         {
@@ -825,6 +826,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           readoutMono: "✓ 命中物理晶格 P#3 · 尾块尚余 31 槽 · 0 新块申请!",
           feedback: "神准织手！非连续物理页消除外部碎片，仅尾块未满处留有少量内部余槽。",
           target: true,
+          loomRow: 2,
           crystalsLit: [4, 1, 3],
         },
       ],

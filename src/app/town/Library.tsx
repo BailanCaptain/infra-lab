@@ -9,7 +9,16 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
-import { catalogue, mainSite, matches, type Sign, signs, type Site, siteOf, sites } from "../../content/town/catalogue";
+import {
+  catalogue,
+  mainSite,
+  matches,
+  type Sign,
+  type Site,
+  signs,
+  siteOf,
+  sites,
+} from "../../content/town/catalogue";
 import { courtName } from "../../content/town/courts";
 import { type WorkshopLinkOverrides, workshopLink } from "../../content/town/handoff";
 import { lessonSites } from "../../content/town/lessons";

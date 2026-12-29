@@ -860,4 +860,16 @@ it("P1-4 & P2-11 & P3-5: explicit Act 5 stationId binding, station-owned lamp cl
   expect(singleTok.rows).toHaveLength(30);
   expect(singleTok.rows[0]!.tpot).toBe(0);
   expect(singleTok.rows[26]!.id).toBe("R27");
+
+  // Unified KeyE priority: hovered NPC in range > active pier boarding prompt > near NPC
+  expect(
+    resolveInteractTarget({ hoveredNpcInRange: null, nearPierId: "W6", nearNpcId: "npc-a6-anatomy" }),
+  ).toEqual({ kind: "pier", id: "W6" });
+  expect(
+    resolveInteractTarget({
+      hoveredNpcInRange: "npc-a6-anatomy",
+      nearPierId: "W6",
+      nearNpcId: "npc-a6-anatomy",
+    }),
+  ).toEqual({ kind: "npc", id: "npc-a6-anatomy" });
 });

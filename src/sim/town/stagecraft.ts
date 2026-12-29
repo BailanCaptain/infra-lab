@@ -449,9 +449,7 @@ function evalPagedAllocation(
       const { socketIndex, socket } = socketByPhysicalId(blockId);
       emittedBlocks.add(blockId);
       const glowT =
-        p >= b2End
-          ? easeOutCubic(Math.min(1, settledT * 2.2))
-          : easeOutCubic(seg(study.progress, 0.5, 0.78));
+        p >= b2End ? easeOutCubic(Math.min(1, settledT * 2.2)) : easeOutCubic(seg(study.progress, 0.5, 0.78));
       sharedCrystals.push({
         blockId,
         socketIndex,
@@ -629,7 +627,6 @@ function evalPrefixSharing(
     );
   }
 
-  const stampGlow = easeOutCubic(u2);
   if (u2 > 0.05 && u2 < 0.85) {
     const r = seg(u2, 0.05, 0.85);
     particles.push({

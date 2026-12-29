@@ -265,12 +265,12 @@ function loom(k: Kit) {
         last = dest;
         next.line.dispose();
       }
-      const act5Pin =
+      const act5Row =
         !study && propPatch && (propPatch.act === undefined || propPatch.act === 5)
-          ? propPatch.activePin
+          ? propPatch.loomRow
           : undefined;
-      const pinHot = act5Pin !== undefined && row === act5Pin % addresses.length;
-      bead.scale.setScalar(pinHot ? 1.55 : act5Pin !== undefined ? 0.72 : 1);
+      const pinHot = act5Row !== undefined && row === act5Row;
+      bead.scale.setScalar(pinHot ? 1.55 : act5Row !== undefined ? 0.72 : 1);
       curve.getPointAt((state.time * (pinHot ? 0.85 : 0.43) + row * 0.219 + 0.113) % 1, bead.position);
     });
   }

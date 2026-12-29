@@ -497,7 +497,7 @@ export class Kit {
     // synchronize district lights & crystal emissives. Unchanged instances skip GPU upload via MATRIX_EPS.
     const p = frame.propPatch;
     const propPatchKey = p
-      ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
+      ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.loomRow ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
       : "";
     const propPatchChanged = propPatchKey !== this.lastPropPatchKey;
     if (propPatchChanged) this.lastPropPatchKey = propPatchKey;

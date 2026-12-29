@@ -35,6 +35,7 @@ export interface RpgPropPatch {
   readonly act?: ActId;
   readonly valveIndex?: number;
   readonly activePin?: number;
+  readonly loomRow?: number;
   readonly crystalsLit?: readonly number[];
   readonly highlightRank?: number;
   readonly purrHearts?: number;
@@ -66,6 +67,7 @@ export interface PinRoutingPort {
   readonly readoutMono: string;
   readonly feedback: string;
   readonly target?: boolean;
+  readonly loomRow?: number;
   readonly crystalsLit?: readonly number[];
 }
 
@@ -252,7 +254,13 @@ export function evaluateRpgSession(spec: RpgMechanicSpec, state: RpgSessionState
       const isHit = Boolean(pin.target);
       const hasTarget = spec.pins.some((p) => p.target);
       const tone: StageTone = !interacted ? "kv" : isHit ? "success" : hasTarget ? "danger" : "action";
-      const npcPose: ArtisanPose = !interacted ? "idle" : isHit ? "celebrate" : hasTarget ? "alarm" : "action";
+      const npcPose: ArtisanPose = !interacted
+        ? "idle"
+        : isHit
+          ? "celebrate"
+          : hasTarget
+            ? "alarm"
+            : "action";
       return {
         state,
         solved: state.solved,
@@ -264,6 +272,7 @@ export function evaluateRpgSession(spec: RpgMechanicSpec, state: RpgSessionState
         npcPose,
         propPatch: {
           activePin: idx,
+          ...(pin.loomRow !== undefined ? { loomRow: pin.loomRow } : {}),
           ...(pin.crystalsLit ? { crystalsLit: pin.crystalsLit } : {}),
         },
       };

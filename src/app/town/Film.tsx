@@ -448,11 +448,7 @@ function FilmProjector({
                 静态并排图解
               </span>
             ) : null}
-            <FilmPlayhead
-              tour={tour}
-              s={s}
-              label={s.trial ? "3D 同屏对照进度" : "动画播放进度"}
-            />
+            <FilmPlayhead tour={tour} s={s} label={s.trial ? "3D 同屏对照进度" : "动画播放进度"} />
             <span className="town-film-time">
               {clock.time.toFixed(1)}s / {max.toFixed(1)}s
             </span>

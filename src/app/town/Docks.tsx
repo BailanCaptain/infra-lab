@@ -141,11 +141,7 @@ function Contents({ tour, s }: Guided) {
     </>
   );
 }
-function Evidence({
-  s,
-  tour,
-  learningIntent,
-}: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
+function Evidence({ s, tour, learningIntent }: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
   const site = s.pin!;
   const chapter = chapterAt(site.chapter);
   const linkedPage = sourceFor(site);
@@ -305,11 +301,7 @@ const titles = {
   probe: "溪谷工坊手账",
   experiment: "专题实验课",
 };
-export function Docks({
-  tour,
-  s,
-  learningIntent,
-}: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
+export function Docks({ tour, s, learningIntent }: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
   if (!s.panel) return null;
   return (
     <aside className="town-dock" key={s.panel} aria-label={titles[s.panel]}>

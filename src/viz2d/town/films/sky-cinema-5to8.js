@@ -566,6 +566,7 @@ export function registerSkyCinema5To8(PJ) {
     const sharedHit0 = p >= 0.5;
     const sharedHit1 = p >= 0.5;
     const p5Allocated = p >= 0.69;
+    const allocNewP = easeInOutCubic(seg(p, 0.69, 0.92));
 
     // 1. 左侧：逻辑块与链式 block_hash 校验 (x: 14..304, y: 12..224)
     instrument(ctx, 14, 12, 290, 212, pal, { r: 9 });
@@ -863,7 +864,7 @@ export function registerSkyCinema5To8(PJ) {
       });
     }
     // Block Table → 新分配后缀物理块 P#5
-    if (allocNewP > 0.08) {
+    if (p5Allocated) {
       drawBezierGuide(ctx, [518, 182], [542, 182], [542, pCenters[5]], [564, pCenters[5]], pal.comm, {
         lw: 1.8,
         packetT: allocNewP < 0.98 ? allocNewP : (pktLoop + 0.25) % 1,

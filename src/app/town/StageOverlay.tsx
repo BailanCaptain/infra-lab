@@ -30,7 +30,7 @@ import { cos, height, type Point, point, pool, projected, sin, UNIT } from "../.
 import { type Distance, type View, zooms } from "../../viz2d/town/camera";
 import { npcScreenAnchor, SHIBA_STATION_ID } from "../../viz2d/town/npcStations";
 import { guidePoint, towers } from "../../viz2d/town/probe";
-import { NPC_INTERACT_RADIUS_M } from "../../viz2d/town/stage";
+import { NPC_INTERACT_RADIUS_M, resolveInteractTarget } from "../../viz2d/town/stage";
 import { pavilionProjectedCenter, pavilionScreenAnchor } from "../../viz2d/town/villageProps";
 import { TownLazyBoundary } from "./TownLazyBoundary";
 import {
@@ -496,6 +496,7 @@ export function StageOverlay({
       const liveHeroPos = heroPosition ?? (heroTelemetry ? { x: heroTelemetry.x, z: heroTelemetry.z } : null);
       const nearNpcFromTelemetry =
         (heroTelemetry as { nearNpcId?: string | null } | undefined)?.nearNpcId ?? "";
+      const nearPierFromTelemetry = heroTelemetry?.nearPierId ?? null;
       const shibaKey =
         liveShiba &&
         (hoveredNpcId === SHIBA_STATION_ID ||
@@ -506,7 +507,7 @@ export function StageOverlay({
       const pinKey = pin
         ? `${pin.kind}:${pin.chapter}:${pin.kind === "anchor" ? pin.index : ""}:${Math.round((tour.projection?.time ?? 0) * 10)}`
         : "";
-      const dirtyKey = `${Math.round(view.x * 2)},${Math.round(view.y * 2)},${view.z.toFixed(4)},${w},${h}|${liveHeroPos ? `${Math.round(liveHeroPos.x * 20)},${Math.round(liveHeroPos.z * 20)}` : ""}|${hoveredNpcId ?? ""}|${nearNpcFromTelemetry}|${shibaKey}|${pinKey}|${showWorldBadges ? 1 : 0}|${cameraMode ?? ""}`;
+      const dirtyKey = `${Math.round(view.x * 2)},${Math.round(view.y * 2)},${view.z.toFixed(4)},${w},${h}|${liveHeroPos ? `${Math.round(liveHeroPos.x * 20)},${Math.round(liveHeroPos.z * 20)}` : ""}|${hoveredNpcId ?? ""}|${nearNpcFromTelemetry}|${nearPierFromTelemetry ?? ""}|${shibaKey}|${pinKey}|${showWorldBadges ? 1 : 0}|${cameraMode ?? ""}`;
       if (dirtyKey === lastPlaceKeyRef.current) return;
       lastPlaceKeyRef.current = dirtyKey;
 
@@ -642,15 +643,21 @@ export function StageOverlay({
         activeNpcTargetRef.current = promptNpc.id;
         npcPromptLabelRef.current.textContent = `${formatNpcChapterTag(promptNpc)} · ${promptNpc.name}`;
         if (npcPromptKeyRef.current) {
-          // Only show "E 互动" when pressing E would actually open THIS exact NPC
-          // (hovered within interact radius, or the single nearest NPC in range).
-          const hoveredMatchInRange =
-            hoveredNpcId === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos, liveShiba);
-          const keyMatchesPrompt =
-            hoveredMatchInRange ||
-            (nearNpcFromTelemetry
-              ? nearNpcFromTelemetry === promptNpc.id
-              : nearestNpc?.id === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos, liveShiba));
+          // Mirror stage.ts KeyE resolution 1:1 so "E 互动" only appears when pressing E
+          // will actually open THIS NPC (and yields to active W6/W7 pier boarding prompts).
+          const hoveredInRangeId =
+            hoveredNpcId === promptNpc.id && isNpcWithinKeyRange(promptNpc, liveHeroPos, liveShiba)
+              ? promptNpc.id
+              : null;
+          const fallbackNearNpcId =
+            nearNpcFromTelemetry ||
+            (nearestNpc && isNpcWithinKeyRange(nearestNpc, liveHeroPos, liveShiba) ? nearestNpc.id : null);
+          const resolvedTarget = resolveInteractTarget({
+            hoveredNpcInRange: hoveredInRangeId,
+            nearPierId: nearPierFromTelemetry,
+            nearNpcId: fallbackNearNpcId,
+          });
+          const keyMatchesPrompt = resolvedTarget?.kind === "npc" && resolvedTarget.id === promptNpc.id;
           npcPromptKeyRef.current.textContent = keyMatchesPrompt ? "E 互动" : "点击互动";
         }
         const anchor = npcScreenAnchor(toNpcVisualAnchor(promptNpc), view, liveShiba);

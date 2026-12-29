@@ -287,8 +287,15 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
 
     tour.openNpc("npc-a5-patcher");
     expect(tour.activePropPatch()).toBeUndefined();
+    tour.stepRpg({ type: "select", index: 0 });
+    expect(tour.activePropPatch()).toMatchObject({ act: 5, activePin: 0, loomRow: 1, crystalsLit: [4, 1] });
     tour.stepRpg({ type: "select", index: 1 });
-    expect(tour.activePropPatch()).toMatchObject({ act: 5, activePin: 1, crystalsLit: [4, 1, 3] });
+    expect(tour.activePropPatch()).toMatchObject({
+      act: 5,
+      activePin: 1,
+      loomRow: 2,
+      crystalsLit: [4, 1, 3],
+    });
 
     tour.openNpc("npc-a5-shiba");
     expect(tour.activePropPatch()).toBeUndefined();
@@ -377,6 +384,29 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
       expect(tour.get().progression.freeRoam).toBe(false);
       expect(tour.get().progression.unlockedChapter).toBe(2);
       expect(tour.get().progression.completedChapters).toEqual([1]);
+
+      // Closing freeRoam while viewing a locked Act 5 trial / main / NPC / pin sanitizes all locked views cleanly
+      const lockTour = new Tour();
+      const { select: lockSelect } = attachStageSpy(lockTour);
+      lockTour.setFreeRoam(true);
+      lockTour.playAct(5, { play: true, film: true });
+      lockTour.compare();
+      expect(lockTour.get().trial?.origin.act).toBe(5);
+      lockSelect.mockClear();
+      lockTour.setFreeRoam(false);
+      expect(lockTour.get().trial).toBeNull();
+      expect(lockTour.get().mode).toBe("walk");
+      expect(lockTour.get().film).toBe(false);
+      expect(lockTour.get().chapter).toBe(1);
+      expect(lockSelect).toHaveBeenCalledWith("stroll");
+
+      lockTour.setFreeRoam(true);
+      lockTour.openNpc("npc-a5-patcher");
+      expect(lockTour.get().activeNpcId).toBe("npc-a5-patcher");
+      lockTour.setFreeRoam(false);
+      expect(lockTour.get().activeNpcId).toBeNull();
+      expect(lockTour.get().rpg).toBeNull();
+      expect(lockTour.get().chapter).toBe(1);
       disposeRemember();
     } finally {
       Object.defineProperty(globalThis, "localStorage", {

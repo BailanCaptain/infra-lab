@@ -104,8 +104,12 @@ export function GuildPavilionDrawer({
 
   const crossPavilionMatches = useMemo(() => {
     if (!query.trim() || visibleItems.length > 0 || !current) return [];
-    const hits: { pavilionId: GuildPavilionId; districtName: string; act: number; item: GuildCatalogueItem }[] =
-      [];
+    const hits: {
+      pavilionId: GuildPavilionId;
+      districtName: string;
+      act: number;
+      item: GuildCatalogueItem;
+    }[] = [];
     for (const cat of catalogues) {
       if (cat.pavilion.id === current.pavilion.id) continue;
       for (const item of filterGuildItems(cat, "all", query)) {

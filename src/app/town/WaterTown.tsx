@@ -48,7 +48,6 @@ import {
 import {
   type LabLearningIntentV1,
   parseLearningIntent,
-  storeLearningIntent,
   takeLearningIntent,
 } from "../../content/wiki/labLearningIntent";
 import { getTheme, subscribeTheme, toggleTheme } from "../../design/theme";
@@ -328,9 +327,6 @@ function TownScene({ retry }: { retry: () => void }) {
   useEffect(() => {
     const nodeParam = new URLSearchParams(search).get("node");
     const fromState = parseLearningIntent(state?.labLearningIntent);
-    if (fromState) {
-      storeLearningIntent(fromState);
-    }
     const intent = fromState ?? (nodeParam ? takeLearningIntent() : null);
     if (!intent || !nodeParam || intent.pageId !== nodeParam) {
       setActiveIntent(null);
@@ -825,9 +821,19 @@ function TownScene({ retry }: { retry: () => void }) {
   const handleToggleFreeRoam = useCallback(() => {
     setLockedNotice(null);
     const wasFree = tour.get().progression.freeRoam;
+    if (wasFree) {
+      // Cancel any in-progress ferry BEFORE checking hero act so a mid-river voyage
+      // bound for a newly locked district cannot keep sailing and land past barriers.
+      stage.current?.cancelFerry?.(true);
+    }
     tour.toggleFreeRoam();
     if (wasFree) {
       const nextSnap = tour.get();
+      setPavilionDrawer((prev) =>
+        prev.open && !isActUnlocked(nextSnap.progression, pavilionById(prev.pavilionId).act)
+          ? { ...prev, open: false }
+          : prev,
+      );
       const curAct = stage.current?.getTelemetry().act;
       if (curAct !== undefined && !isActUnlocked(nextSnap.progression, curAct)) {
         const safeCh = nextSnap.progression.unlockedChapter;

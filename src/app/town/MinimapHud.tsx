@@ -105,12 +105,7 @@ export function computeMinimapCameraBox(
  * Pure helper converting normalized radar click coordinates `[0..1, 0..1]` around `(heroX, heroZ)`
  * into a world `Point`, matching MinimapHud right-click / Alt+click waypoint placement.
  */
-export function minimapClientToWorld(
-  relX: number,
-  relY: number,
-  heroX: number,
-  heroZ: number,
-): Point {
+export function minimapClientToWorld(relX: number, relY: number, heroX: number, heroZ: number): Point {
   const { centerU, centerV } = computeRadarLayout(heroX, heroZ, null);
   const targetU = clamp(centerU + (relX - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
   const targetV = clamp(centerV + (relY - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);

@@ -77,12 +77,16 @@ export function inspectReading(
     active !== undefined &&
     !active.lesson &&
     (actAt(chapter.act).steps[active.phase]?.chapters.includes(n) ?? false);
+  const activeLessonMatchesChapter = active?.lesson !== undefined && active.chapter === n;
   const phase = activeStepMatchesChapter ? active.phase : chapterStep(n);
   const s: Study = {
     act: chapter.act,
     chapter: n,
     phase,
-    progress: activeStepMatchesChapter ? active.progress : districtPhase(chapter.act, time),
+    progress:
+      activeStepMatchesChapter || activeLessonMatchesChapter
+        ? active.progress
+        : districtPhase(chapter.act, time),
   };
   const step = actAt(chapter.act).steps[phase]!;
   const basic = {
