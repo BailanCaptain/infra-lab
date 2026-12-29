@@ -18,7 +18,7 @@ import {
   sanitizeSpeculativeConfigRecord,
   type WeightPrecision,
 } from "./deployCalculator";
-import type { AscendCalcCardId } from "./deployCards";
+import { type AscendCalcCardId, inferExplicitA5CardFromText } from "./deployCards";
 import { matchExtendedPresetId } from "./modelResolution";
 import { inferWeightPrecisionFromPath, isNativeFloat, normalizeWeightPrecisionAlias } from "./precisions";
 
@@ -159,6 +159,8 @@ function inferSuggestedCardId(parsed: ParsedVllmServeCommand): AscendCalcCardId 
   if (parsed.visibleDevices && parsed.visibleDevices.some((d) => d >= 8)) {
     return "a3-die64g";
   }
+  const explicitA5 = inferExplicitA5CardFromText(parsed.rawText);
+  if (explicitA5) return explicitA5;
   const ci = parsed.couplingInput;
   if (ci.enableFusedMc2 === 3 || isNativeFloat(ci.cacheDtype)) return "950dt-128g";
   if (ci.enableFusedMc2 === 2 || ci.mc2CommAlg === "fullmesh_v2") return "a3-die64g";

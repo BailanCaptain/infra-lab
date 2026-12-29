@@ -1,5 +1,6 @@
 import { catalog, getCatalogModel } from "../../../modelspec/catalog";
 import type { KvCacheDtype, WeightPrecision } from "../../../modelspec/deployCalculator";
+import { inferExplicitA5CardFromText } from "../../../modelspec/deployCards";
 import {
   type ResolvedModelSource,
   resolveModelFromHfConfigJsonFast,
@@ -1388,6 +1389,13 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
 
   const cleanedModelArg = rawModelArg?.replace(/[\\/]+$/, "") ?? "";
   const modelPathHint = cleanedModelArg ? (cleanedModelArg.split(/[\\/]/).pop() ?? cleanedModelArg) : "";
+  if (overrides.cardId === undefined) {
+    const explicitA5Card =
+      inferExplicitA5CardFromText(cleanedModelArg) ?? inferExplicitA5CardFromText(scriptText);
+    if (explicitA5Card) {
+      overrides.cardId = explicitA5Card;
+    }
+  }
   const precisionHint = inferPrecisionFromPath(modelPathHint || cleanedModelArg);
   if (precisionHint && overrides.weightPrecision === undefined) {
     overrides.weightPrecision = precisionHint;

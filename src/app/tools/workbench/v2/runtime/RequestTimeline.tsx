@@ -156,8 +156,8 @@ function Playback({
     rangeMs: range,
     eventId: anchor.eventId,
     intervalIndex: anchor.intervalIndex,
-    lane: lens?.lane ?? anchor.lane,
-    stepIndex: lens?.stepIndex ?? anchor.stepIndex,
+    lane: lens?.lane ?? (anchor.eventId ? anchor.lane : null),
+    stepIndex: lens?.stepIndex ?? (anchor.eventId ? anchor.stepIndex : null),
     rank: null,
     layer: lens?.layerIndex ?? null,
     opIndex: lens?.opIndex ?? null,
@@ -277,7 +277,47 @@ function Playback({
           }}
           onChangeFocusedInstanceId={setInstance}
           onChangeViewRangeMs={setRange}
-          onChangeLayerLensTarget={setLens}
+          onChangeLayerLensTarget={(nextLens) => {
+            setLens(nextLens);
+            if (nextLens) {
+              save({
+                pointId: point?.id ?? `live-${side}`,
+                runId,
+                reqId: nextLens.reqId ?? req,
+                clockMs: clock.getSnapshot().clockMs,
+                rangeMs: nextLens.parentRangeMs,
+                eventId: null,
+                intervalIndex: nextLens.intervalIndex,
+                lane: nextLens.lane,
+                stepIndex: nextLens.stepIndex,
+                rank: null,
+                layer: nextLens.layerIndex,
+                opIndex: nextLens.opIndex,
+              });
+            }
+          }}
+          onExitStepLens={(saved) => {
+            const nextClock = saved ? saved.clockMs : clock.getSnapshot().clockMs;
+            const nextRange = saved ? saved.viewRangeMs : range;
+            const nextReq = saved ? saved.focusedReqId : req;
+            setLens(null);
+            setRange(nextRange);
+            setReq(nextReq);
+            save({
+              pointId: point?.id ?? `live-${side}`,
+              runId,
+              reqId: nextReq,
+              clockMs: nextClock,
+              rangeMs: nextRange,
+              eventId: null,
+              intervalIndex: null,
+              lane: null,
+              stepIndex: null,
+              rank: null,
+              layer: null,
+              opIndex: null,
+            });
+          }}
           onSeekClock={clock.seek}
           onToggleGatewayPolicy={wb.handleToggleGatewayPolicy}
           onChangeMode={(next) => {

@@ -14,6 +14,7 @@ import {
   type WeightAnatomyBreakdown,
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
+import { inferExplicitA5CardFromText } from "../../sim/modelspec/deployCards";
 import { sanitizeCompactCustomModelJson } from "../../sim/modelspec/extractStructuralHfConfig";
 import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
@@ -1831,7 +1832,7 @@ const ALLOWED_RAW_DTYPES: ReadonlySet<string> = new Set([
 ]);
 
 const UNSUPPORTED_MODEL_QUANT_RE =
-  /(?:^|[-_./])(?:awq|gptq|gguf|bnb|bitsandbytes|exl2|aqlm|hqq|quanto|mxfp4|nvfp4|fp4|int4|4bit|w8a16|w4a16|w4a4|w8a8[_-]?pdmix)(?:$|[-_./])/i;
+  /(?:^|[-_./])(?:awq|gptq|gguf|bnb|bitsandbytes|exl2|aqlm|hqq|quanto|nvfp4|fp4|int4|4bit|w8a16|w4a16|w4a4(?![-_.]?mxfp4)|w8a8[_-]?pdmix)(?:$|[-_./])/i;
 
 const IMPLICIT_MODEL_QUANT_RE =
   /(?:^|[-_./])(?:fp8|mxfp8|hif8|mxfp4|int8|8bit|c8|w8a8(?:sc|c8|[_-]?dynamic|[_-]?mix|-310)?|w4a8|quant(?:ized)?)(?:$|[-_./])/i;
@@ -2016,11 +2017,16 @@ export function buildHardwareDeployHrefFromCommand(
   if (UNSUPPORTED_MODEL_QUANT_RE.test(modelLower)) return null;
   if (!rawQuant && IMPLICIT_MODEL_QUANT_RE.test(modelLower) && !options?.allowBlocked) return null;
 
+  const explicitA5Card = inferExplicitA5CardFromText(rawSource);
   let cardId: AscendCalcCardId | null = null;
   if (options?.cardId && ALLOWED_CARD_IDS.has(options.cardId)) {
     cardId = options.cardId;
+  } else if (options?.hardwareFamily === "A5" && explicitA5Card) {
+    cardId = explicitA5Card;
   } else if (options?.hardwareFamily && Object.hasOwn(FAMILY_DEFAULT_CARD_MAP, options.hardwareFamily)) {
     cardId = FAMILY_DEFAULT_CARD_MAP[options.hardwareFamily];
+  } else if (explicitA5Card) {
+    cardId = explicitA5Card;
   } else if (rawQuant === "w8a8sc") {
     cardId = "310p-24g";
   }
@@ -2058,7 +2064,7 @@ export function buildHardwareDeployHrefFromCommand(
   const specInfo = DEPLOY_MODEL_STRUCTURAL_SPECS[modelKey];
   if (!options?.allowBlocked && specInfo.numHeads % tp !== 0) return null;
 
-  const pathPrecision = inferWeightPrecisionFromPath(modelLower);
+  const pathPrecision = inferWeightPrecisionFromPath(modelLower, { isMoe: specInfo.isMoe });
   let weightPrecision: WeightPrecision;
   if (rawQuant) {
     if (isNativeFloat(rawQuant)) {
@@ -2076,13 +2082,14 @@ export function buildHardwareDeployHrefFromCommand(
     } else if (rawQuant === "ascend") {
       if (
         isNativeFloat(options?.weightPrecisionOverride) ||
+        options?.weightPrecisionOverride === "fp8_block" ||
         options?.weightPrecisionOverride === "w8a8" ||
         options?.weightPrecisionOverride === "w8a8_dynamic" ||
         options?.weightPrecisionOverride === "w4a8" ||
         options?.weightPrecisionOverride === "w8a8sc_310p"
       ) {
         weightPrecision = options.weightPrecisionOverride;
-      } else if (isNativeFloat(pathPrecision)) {
+      } else if (pathPrecision && pathPrecision !== "bf16" && pathPrecision !== "fp16") {
         weightPrecision = pathPrecision;
       } else if (/(?:^|[-_./])w4a8(?:$|[-_./])/.test(modelLower)) {
         weightPrecision = "w4a8";
@@ -2098,8 +2105,8 @@ export function buildHardwareDeployHrefFromCommand(
     weightPrecision = options.weightPrecisionOverride;
   } else if (options?.weightPrecisionOverride === "fp8_block") {
     weightPrecision = "fp8_block";
-  } else if (isNativeFloat(pathPrecision)) {
-    weightPrecision = pathPrecision;
+  } else if (pathPrecision && pathPrecision !== "bf16" && pathPrecision !== "fp16") {
+    weightPrecision = cardId === "310p-24g" ? "w8a8sc_310p" : pathPrecision;
   } else if (IMPLICIT_MODEL_QUANT_RE.test(modelLower)) {
     if (/(?:^|[-_./])w4a8(?:$|[-_./])/i.test(modelLower)) {
       weightPrecision = "w4a8";

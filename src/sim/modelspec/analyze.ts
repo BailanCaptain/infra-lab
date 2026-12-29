@@ -538,6 +538,7 @@ export function analyzeKvPerToken(
   spec: ModelSpec,
   kvDtypeBytes = spec.bytesPerParam,
   numSpecTokens = 0,
+  dtype?: KvCacheDtype,
 ): KvBreakdown {
   const perLayer: KvBreakdown["perLayer"] = [];
   const notes: string[] = [];
@@ -551,7 +552,7 @@ export function analyzeKvPerToken(
 
   for (const l of spec.layers) {
     const a = l.attention;
-    const bytes = kvBytesPerTokenLayer(a, kvDtypeBytes);
+    const bytes = kvBytesPerTokenLayer(a, kvDtypeBytes, undefined, dtype);
     fixedStatePerSeq += plePageBytes(l, spec.hidden, k) * (1 + k);
     if (a.qsa) {
       qsaCount++;
@@ -579,7 +580,7 @@ export function analyzeKvPerToken(
         formula:
           a.kvSharedFrom !== undefined
             ? `0 B/tok（复用 L${a.kvSharedFrom} 主 KV）`
-            : `${mlaSlotFormula(a, kvDtypeBytes)}（潜向量单头，TP 复制${a.slidingWindow ? ` · 滑窗 ${a.slidingWindow}` : ""}）`,
+            : `${mlaSlotFormula(a, kvDtypeBytes, dtype)}（潜向量单头，TP 复制${a.slidingWindow ? ` · 滑窗 ${a.slidingWindow}` : ""}）`,
       });
     } else if (a.kind === "dsa") {
       dsaCount += 1;
@@ -610,7 +611,7 @@ export function analyzeKvPerToken(
       } else {
         const baseFormula =
           a.kvLoraRank !== undefined
-            ? mlaSlotFormula(a, kvDtypeBytes)
+            ? mlaSlotFormula(a, kvDtypeBytes, dtype)
             : `2 × ${a.numKvHeads} × ${a.headDim} × ${kvDtypeBytes} B`;
         formula =
           a.reusedIndexFrom !== undefined

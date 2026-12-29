@@ -305,3 +305,21 @@ export function getCardMaxRanksPerNode(cardId: AscendCalcCardId): number {
 export function validDeviceTotal(cardId: AscendCalcCardId, value: number): boolean {
   return Number.isFinite(value) && value >= 1 / 2 ** 30 && value <= getAscendCalcCard(cardId).hbmGiB;
 }
+
+const EXPLICIT_950PR_RE = /(?:^|[^a-z0-9])950[-_]?pr(?:$|[^a-z0-9])/i;
+const EXPLICIT_950DT_RE = /(?:^|[^a-z0-9])950[-_]?dt(?:$|[^a-z0-9])/i;
+
+/**
+ * Detect an unambiguous explicit Ascend 950 SKU (`950PR` vs `950DT`) in a command line or checkpoint path.
+ * Returns `undefined` when neither or both appear so callers fall back to explicit card/family selection.
+ */
+export function inferExplicitA5CardFromText(
+  raw: string | null | undefined,
+): "950pr-128g" | "950dt-128g" | undefined {
+  if (!raw) return undefined;
+  const hasPr = EXPLICIT_950PR_RE.test(raw);
+  const hasDt = EXPLICIT_950DT_RE.test(raw);
+  if (hasPr && !hasDt) return "950pr-128g";
+  if (hasDt && !hasPr) return "950dt-128g";
+  return undefined;
+}

@@ -1066,4 +1066,46 @@ describe("FormulaRulerView & targetMachineStore", () => {
     expect(mlaStripHtml).toContain("640 B");
     expect(mlaStripHtml).not.toContain("(d_c=512 + d_R=64) × 2B");
   });
+
+  it("includes sparse C8 INT8 16B packed QSFA scales in DSA+MLA equations while keeping HiF8 scale-free", () => {
+    const dsaInt8Plan = evaluateDeployPlan({
+      model: "glm-5-3-flash",
+      cardId: "950pr-128g",
+      tpSize: 8,
+      kvCacheDtype: "int8",
+      skipRecommendation: true,
+    });
+    expect(dsaInt8Plan.wave4Arch.mla?.latentBytesPerTokenPerLayer).toBe(528);
+    for (const mode of ["kv-token-bytes", "mla-compression"] as const) {
+      const stripHtml = renderToStaticMarkup(
+        createElement(FormulaEquationStrip, { mode, plan: dsaInt8Plan }),
+      );
+      expect(stripHtml).toContain("d_c=512×1B + d_R=0×2B + 缩放 16B");
+    }
+
+    const store = createTargetMachineStore(null);
+    store.setPreset("glm-5-3-flash");
+    store.setCardId("950pr-128g");
+    store.setTpSize(8);
+    store.setKvCacheDtype("int8");
+    const kvViewHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "kv-token-bytes", store }),
+    );
+    expect(kvViewHtml).toContain("d_c=512×1B + d_R=0×2B + 缩放 16B + 索引 64B");
+    expect(kvViewHtml).toContain("592 B");
+
+    const mlaViewHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "mla-compression", store }),
+    );
+    expect(mlaViewHtml).toContain("d_c=512×1B + d_R=0×2B + 缩放 16B");
+    expect(mlaViewHtml).toContain("528 B");
+
+    store.setKvCacheDtype("hif8");
+    const hif8ViewHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "mla-compression", store }),
+    );
+    expect(hif8ViewHtml).toContain("d_c=512×1B + d_R=0×2B");
+    expect(hif8ViewHtml).not.toContain("缩放 16B");
+    expect(hif8ViewHtml).toContain("512 B");
+  });
 });

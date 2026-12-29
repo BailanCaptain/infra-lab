@@ -1134,5 +1134,60 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       new URLSearchParams(`preset=qwen3-8b&wb.blockers=${"x".repeat(4500)}`),
     );
     expect(oversizedBlockersParsed.initialOverridesA.exportBlockReasons?.length).toBeGreaterThan(0);
+
+    // Wave 3A F1: explicit 950PR command with generic hw=A5 resolves to 950pr-128g (unverified) unless card= overrides
+    const prCmd = encodeDoctorCommandParam("vllm serve /950PR/GLM-5.3-Flash -tp 4 --enable-expert-parallel");
+    const prSnap = resolveWorkbenchUrlSnapshot(new URLSearchParams(`cmd=${prCmd}&hw=A5`), presets);
+    expect(prSnap.parseError).toBeNull();
+    expect(prSnap.overridesA.cardId).toBe("950pr-128g");
+    const prEval = evaluateWorkbenchDeployment({
+      model: prSnap.modelInput,
+      scriptText: prSnap.scriptText,
+      overrides: prSnap.overridesA,
+    });
+    expect(prEval.ascendSupport?.primary?.state).toBe("unverified");
+
+    const explicitDtSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`cmd=${prCmd}&hw=A5&card=950dt-128g`),
+      presets,
+    );
+    expect(explicitDtSnap.overridesA.cardId).toBe("950dt-128g");
+
+    const dtCmd = encodeDoctorCommandParam("vllm serve /950DT/GLM-5.3-Flash -tp 4 --enable-expert-parallel");
+    const mixed950PdSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`topology=pd&pcmd=${prCmd}&dcmd=${dtCmd}&hw=A5&dhw=A5`),
+      presets,
+    );
+    expect(mixed950PdSnap.parseError?.code).toBe("UNSUPPORTED_DUAL_HARDWARE");
+
+    // Wave 3A F10: explicit cleared reqId (全部请求) round-trips under S2/S3/S4 golden recipes via wb.req=none
+    for (const recipe of ["s2", "s3", "s4"] as const) {
+      const clearedParams = serializeV25UrlParams({
+        stage: "live",
+        side: "A",
+        experimentId: "exp-clear-req",
+        axis: null,
+        pointId: "live-A",
+        runId: "run-1",
+        recipe,
+        align: "absolute",
+        focus: {
+          pointId: "live-A",
+          runId: "run-1",
+          reqId: null,
+          clockMs: 120,
+          rangeMs: [0, 1000],
+          eventId: null,
+          intervalIndex: null,
+          lane: null,
+          stepIndex: null,
+          rank: null,
+          layer: null,
+          opIndex: null,
+        },
+      });
+      expect(clearedParams.get("wb.req")).toBe("none");
+      expect(parseV25UrlParams(clearedParams).reqId).toBeNull();
+    }
   });
 });

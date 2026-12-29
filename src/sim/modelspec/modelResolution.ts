@@ -7,6 +7,7 @@ import { ExpertCoverage } from "./expertLayout";
 import { evaluateWave3ModelGate, WAVE4_DEMO_PRESETS, type WeightPrecision } from "./deployCalculator";
 import { extractStructuralHfConfigFast } from "./extractStructuralHfConfigFast";
 import { parseHfConfig } from "./parseHfConfig";
+import { matchNativeFloatToken, type NativeFloat } from "./precisions";
 import { getPresetSpec, MODEL_PRESETS } from "./presets";
 import { findSnapshot, snapshots } from "./presets/snapshots";
 import type {
@@ -628,9 +629,14 @@ export function parseQuantModelDescription(
   }
 
   let suggestedPrecision: WeightPrecision | undefined;
-  if (quantKinds.has("MXFP4")) suggestedPrecision = "mxfp4";
-  else if (quantKinds.has("HIF8")) suggestedPrecision = "hif8";
-  else if (quantKinds.has("MXFP8")) suggestedPrecision = "mxfp8";
+  const matchedNatives = new Set<NativeFloat>();
+  for (const k of quantKinds) {
+    const nf = matchNativeFloatToken(k);
+    if (nf) matchedNatives.add(nf);
+  }
+  if (matchedNatives.has("mxfp4")) suggestedPrecision = "mxfp4";
+  else if (matchedNatives.has("hif8")) suggestedPrecision = "hif8";
+  else if (matchedNatives.has("mxfp8")) suggestedPrecision = "mxfp8";
   else if ([...quantKinds].some((k) => k.includes("W4A8"))) {
     suggestedPrecision = "w4a8";
   } else if ([...quantKinds].some((k) => k.includes("W8A8SC"))) {

@@ -7,6 +7,7 @@ import {
 import { getCatalogModel } from "../../../../../sim/modelspec/catalog";
 import {
   type AscendCalcCardId,
+  inferExplicitA5CardFromText,
   normalizeAscendCalcCardAlias,
 } from "../../../../../sim/modelspec/deployCards";
 import { matchExtendedPresetId } from "../../../../../sim/modelspec/modelResolution";
@@ -57,8 +58,16 @@ export function utf8ByteLength(text: string): number {
   return typeof TextEncoder !== "undefined" ? new TextEncoder().encode(text).byteLength : text.length;
 }
 
-export function hardwareFamilyToCardId(hw?: string | null): AscendCalcCardId | undefined {
-  return normalizeAscendCalcCardAlias(hw);
+export function hardwareFamilyToCardId(
+  hw?: string | null,
+  commandText?: string | null,
+): AscendCalcCardId | undefined {
+  const base = normalizeAscendCalcCardAlias(hw);
+  if ((!hw || hw.trim().toLowerCase() === "a5") && (!base || base === "950dt-128g")) {
+    const explicitA5 = inferExplicitA5CardFromText(commandText);
+    if (explicitA5) return explicitA5;
+  }
+  return base;
 }
 
 function escapeRegExp(str: string): string {
@@ -87,7 +96,7 @@ export function matchPresetFromScriptArg(
   const leaf = lower.replace(/[\\/]+$/, "").replace(/^.*[/\\]/, "");
   const normalizedLeaf = leaf
     .replace(
-      /(?:[-_.](?:w[48]a(?:8|16)(?:sc|[-_]dynamic)?|fp8|bf16|fp16|int8|awq|gptq))+(?:[-_.]v\d+)?$/i,
+      /(?:[-_.](?:w8a8(?:c8)?[-_]?mxfp8|w4a4[-_]?mxfp4|w[48]a(?:8|16)(?:sc|[-_]dynamic)?|mxfp[48]|mx-fp8|hif8|fp8|bf16|fp16|int8|awq|gptq))+(?:[-_.]v\d+)?$/i,
       "",
     )
     .replace(/[._\s]+/g, "-");
@@ -389,8 +398,8 @@ export function resolveWorkbenchUrlSnapshot(
           reason: "URL 中的 P/D 启动命令参数（pcmd/dcmd）解码失败或包含非法字符。",
         };
       } else {
-        const hwCard = hardwareFamilyToCardId(params.get("hw"));
-        const dhwCard = hardwareFamilyToCardId(params.get("dhw"));
+        const hwCard = hardwareFamilyToCardId(params.get("hw"), pDecoded);
+        const dhwCard = hardwareFamilyToCardId(params.get("dhw"), dDecoded);
         if (dhwCard && hwCard && dhwCard !== hwCard) {
           parseError = {
             code: "UNSUPPORTED_DUAL_HARDWARE",
@@ -604,6 +613,12 @@ export function resolveWorkbenchUrlSnapshot(
   );
   const resolvedParsed: ParsedV25UrlState = shouldDropRecipe ? { ...parsed, recipe: null } : parsed;
 
+  const explicitCardParam = normalizeAscendCalcCardAlias(params.get("card"));
+  const refinedCmdCard =
+    !explicitCardParam && primaryCmdText
+      ? hardwareFamilyToCardId(params.get("hw"), primaryCmdText)
+      : undefined;
+
   const overridesA: WorkbenchConfigOverrides = isBareLanding
     ? parsed.stage === "deploy"
       ? DEPLOYMENT_DEFAULTS
@@ -613,6 +628,7 @@ export function resolveWorkbenchUrlSnapshot(
         ...(primaryAudit?.extractedOverrides ?? {}),
         ...extraOverrides,
         ...parsed.initialOverridesA,
+        ...(refinedCmdCard ? { cardId: refinedCmdCard } : {}),
         ...(inboundExportBlockers.length > 0 ? { exportBlockReasons: inboundExportBlockers } : {}),
       };
   const mergePlanBBlockers = (existing?: readonly string[]): readonly string[] =>

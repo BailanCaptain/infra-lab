@@ -34,8 +34,12 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
     navigateRuntime,
     setRestoreState,
   } = wb;
-  // A raw import may have no derived B report even when the deployment has two plans.
-  const side = importedAisBench && !importedAisBench.derivedReport ? "A" : effectiveSide;
+  // Track imported AISBench report selection independently of deployment Draft B availability.
+  const [importedSide, setImportedSide] = useState<Side>(() => anchor.side);
+  useEffect(() => {
+    if (!importedAisBench?.derivedReport) setImportedSide("A");
+  }, [importedAisBench]);
+  const side: Side = importedAisBench ? (importedAisBench.derivedReport ? importedSide : "A") : effectiveSide;
   const perf = wb.panel === "perf";
   const axis = anchor.axisKind ?? (perf ? "closed" : "trace");
   const [viewMode, setMode] = useState<PerformanceViewMode>(
@@ -73,11 +77,18 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
     liveSourceA: live.liveSourceA,
     liveSourceB: live.liveSourceB,
     importedAisBench,
+    canSimulateTraceA: reportA.canSimulateLive,
+    canSimulateTraceB: Boolean(overridesB && reportB?.canSimulateLive),
+    traceError: live.liveError,
   });
   const source = side === "B" ? sweep.activeSourceB : sweep.activeSourceA;
   const report = side === "B" ? sweep.reportB : sweep.reportA;
   const point = sweep.activeLoadPoint;
-  const error = sweep.failure ?? live.liveError;
+  const activeSideBlockedError =
+    !importedAisBench && axis === "trace" && !wb.activeReport.canSimulateLive
+      ? (wb.activeReport.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。")
+      : null;
+  const error = sweep.failure ?? live.liveError ?? activeSideBlockedError;
   const [reverse, setReverse] = useState<{ focus: Focus; metric: StatMetric } | null>(null);
   const highlight = useMemo(() => {
     if (!reverse || !report || reverse.focus.runId !== report.runId) return null;
@@ -85,26 +96,36 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
     return { metric: hit.metric, stats: hit.contributingStats };
   }, [report, reverse]);
 
+  const timelineBlockedReason =
+    !perf && !source
+      ? error ||
+        (point && point.evidence.kind !== "sim"
+          ? "reasons" in point.evidence && point.evidence.reasons.length > 0
+            ? point.evidence.reasons.join("；")
+            : "当前负载点无法逐步仿真。"
+          : axis !== "trace" && !sweep.isSweeping && !point
+            ? "无法按配方重建该负载点的逐事件运行现场。"
+            : null)
+      : null;
+  const isColdDeepLinkPointRestore =
+    revision <= 1 &&
+    (anchor.pointId !== null ||
+      anchor.runId !== null ||
+      ((anchor.axisKind === "closed" || anchor.axisKind === "open") && anchor.axisX !== null));
+
   useEffect(() => {
     if (perf) {
       if (returnTo.current?.isConnected) returnTo.current.focus();
       returnTo.current = null;
       return;
     }
-    if (source) return;
-    if (
-      error ||
-      (axis === "trace" && !wb.activeReport.canSimulateLive) ||
-      (point && point.evidence.kind !== "sim") ||
-      (axis !== "trace" && !sweep.isSweeping && !point)
-    ) {
-      setRestoreState({
-        kind: "unrecoverable",
-        code: point ? "POINT_NOT_SIMULATABLE" : "POINT_REBUILD_FAILED",
-        reason: error || wb.activeReport.blockerHeadline || "无法按配方重建该负载点的逐事件运行现场。",
-      });
-    }
-  }, [perf, error, source, point, axis, sweep.isSweeping, wb.activeReport, setRestoreState]);
+    if (source || !timelineBlockedReason || !isColdDeepLinkPointRestore) return;
+    setRestoreState({
+      kind: "unrecoverable",
+      code: point ? "POINT_NOT_SIMULATABLE" : "POINT_REBUILD_FAILED",
+      reason: timelineBlockedReason,
+    });
+  }, [perf, source, timelineBlockedReason, isColdDeepLinkPointRestore, point, setRestoreState]);
 
   function locate(ref: SampleRef, metric: StatMetric | WindowMetric, query: MetricQuery | null) {
     const b = sweep.reportB?.runId === ref.runId;
@@ -131,6 +152,10 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
     );
   }
   function changeSide(next: Side) {
+    if (importedAisBench) {
+      setImportedSide(importedAisBench.derivedReport ? next : "A");
+      return;
+    }
     navigateRuntime(
       wb.panel === "timeline" ? "timeline" : "perf",
       { side: next, axisKind: axis, axisX: sweep.selectedXValue },
@@ -260,6 +285,35 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
           origin={origin?.query ?? null}
           {...{ source, wb, onDeploy, sweep, plans, showReport }}
         />
+      ) : timelineBlockedReason ? (
+        <>
+          <RuntimeHeader wb={wb} pause={() => {}} onDeploy={onDeploy}>
+            <button
+              type="button"
+              className="wb2-plain"
+              onClick={() => wb.navigateRuntime(null, { recipe: null })}
+            >
+              返回运行总览
+            </button>
+          </RuntimeHeader>
+          <div className="wb2-summary wb2-live-tools" data-testid="wb2-timeline-blocked">
+            {plans}
+            <span role="alert">{timelineBlockedReason}</span>
+            <button
+              type="button"
+              className="wb2-plain"
+              onClick={() => {
+                wb.setSettingsInitialTab("model");
+                wb.setSettingsOpen(true);
+              }}
+            >
+              调整设置
+            </button>
+            <button type="button" className="wb2-plain" onClick={onDeploy}>
+              返回 01 物理部署
+            </button>
+          </div>
+        </>
       ) : (
         <RuntimeHeader wb={wb} pause={() => {}} onDeploy={onDeploy}>
           <span role="status">正在重建请求时间线…</span>

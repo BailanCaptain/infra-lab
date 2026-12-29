@@ -449,4 +449,56 @@ describe("Ascend scheduler and runner constraints", () => {
       ).toBeUndefined();
     }
   });
+
+  it("extracts explicit 950PR SKU in parseWorkbenchScript and blocks analytical-only KV formats in deployPackTar", () => {
+    const prAudit = parseWorkbenchScript("vllm serve /950PR/GLM-5.3-Flash -tp 4 --enable-expert-parallel");
+    expect(prAudit.extractedOverrides.cardId).toBe("950pr-128g");
+    const prReport = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5-3-flash" },
+      scriptText: "vllm serve /950PR/GLM-5.3-Flash -tp 4 --enable-expert-parallel",
+    });
+    expect(prReport.effectiveConfig.cardId).toBe("950pr-128g");
+    expect(prReport.ascendSupport?.primary?.state).toBe("unverified");
+
+    for (const kvCacheDtype of ["hif8", "mxfp4"] as const) {
+      const gqaAnalytical = evaluateWorkbenchDeployment({
+        model: { presetId: "qwen3-8b" },
+        scriptText: "vllm serve Qwen/Qwen3-8B --max-model-len 8192",
+        overrides: { cardId: "950pr-128g", weightPrecision: "bf16", kvCacheDtype, maxModelLen: 8192 },
+      });
+      expect(gqaAnalytical.canBoot).toBe(true);
+      expect(() => deployPackTar(gqaAnalytical)).toThrow(/部署包导出受阻/);
+    }
+
+    const validSparseHif8 = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5-3-flash" },
+      scriptText: "vllm serve zai-org/GLM-5.3-Flash -tp 4 --enable-expert-parallel --quantization ascend",
+      overrides: {
+        cardId: "950dt-128g",
+        weightPrecision: "w8a8_dynamic",
+        kvCacheDtype: "hif8",
+        tpSize: 4,
+        enableEp: true,
+        maxModelLen: 8192,
+      },
+    });
+    expect(validSparseHif8.canBoot).toBe(true);
+    const hif8Files = unpackTar(deployPackTar(validSparseHif8));
+    expect([...hif8Files.values()].join("\n")).toContain("--kv-cache-dtype hif8");
+
+    const blockedPcpHif8 = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5-3-flash" },
+      scriptText: "vllm serve zai-org/GLM-5.3-Flash -tp 4 --enable-expert-parallel --quantization ascend",
+      overrides: {
+        cardId: "950dt-128g",
+        weightPrecision: "w8a8_dynamic",
+        kvCacheDtype: "hif8",
+        tpSize: 4,
+        pcpSize: 2,
+        enableEp: true,
+        maxModelLen: 8192,
+      },
+    });
+    expect(() => deployPackTar(blockedPcpHif8)).toThrow(/部署包导出受阻/);
+  });
 });
