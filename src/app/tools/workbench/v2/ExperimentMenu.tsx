@@ -1,9 +1,13 @@
 import "../../../../design/workbench-v2-controls.css";
-import { ChartColumn, ChevronDown, FileInput, Package, Save, X } from "lucide-react";
+import { ChartColumn, ChevronDown, FileCode2, FileInput, ImageDown, Package, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchDeploymentReport, WorkbenchModelInput } from "@/sim/pareto/a3/workbenchTrace";
+import type { ExportSweepDataset } from "@/viz2d/workbench/v2/export/exportSweepData";
+import type { ChartExportTheme } from "@/viz2d/workbench/v2/export/monographTheme";
+import { ExportChartsPanel } from "./export/ExportChartsPanel";
+import { buildExportFilename } from "./export/rasterizeSvgToPng";
 
 export interface ExperimentActions {
   model: WorkbenchModelInput;
@@ -14,6 +18,22 @@ export interface ExperimentActions {
   measurement: Measurement | null;
   reconcile: (m: Measurement | null) => void;
   exportBlockedReason?: string | null;
+  /** Optional A/B baseline report for diff tables & dual-series export plots. */
+  baselineReport?: WorkbenchDeploymentReport | null;
+  /** Optional live simulated sweep dataset (falls back to analytical physics curves). */
+  sweepData?: ExportSweepDataset | null;
+  /** Optional explicit theme override (defaults to active page data-theme). */
+  theme?: ChartExportTheme;
+  /** Optional plugin payload bag consumed by registered ChartExportSerializer extensions. */
+  chartExtras?: Readonly<Record<string, unknown>>;
+}
+
+function resolveActiveTheme(explicit?: ChartExportTheme): ChartExportTheme {
+  if (explicit) return explicit;
+  if (typeof document !== "undefined" && document.documentElement.dataset.theme === "basalt") {
+    return "basalt";
+  }
+  return "porcelain";
 }
 
 function download(blob: Blob, name: string) {
@@ -30,14 +50,16 @@ export function ExperimentMenu({
   label,
   pause,
   live = false,
+  defaultPanel = null,
 }: {
   actions: ExperimentActions;
   label: string;
   pause?: () => void;
   live?: boolean;
+  defaultPanel?: "menu" | "import" | "charts" | "error" | null;
 }) {
   const { model, report, jobs, load, openModel, reconcile } = actions;
-  const [panel, show] = useState<"menu" | "import" | "error" | null>(null);
+  const [panel, show] = useState<"menu" | "import" | "charts" | "error" | null>(defaultPanel);
   const [error, fail] = useState(""),
     [checked, confirm] = useState(false),
     [beforeSnapshot, setBeforeSnapshot] = useState<{ name: string; text: string } | null>(null);
@@ -86,6 +108,32 @@ export function ExperimentMenu({
           "infra-lab-experiment.json",
         );
       }
+      show(null);
+    } catch (e) {
+      fail((e as Error).message);
+      show("error");
+    }
+  }
+  async function exportOfflineReport() {
+    try {
+      const { buildOfflineEngineeringReportHtml } = await import(
+        "@/viz2d/workbench/v2/export/offlineHtmlReport"
+      );
+      const html = buildOfflineEngineeringReportHtml({
+        report,
+        modelInput: model,
+        load,
+        jobs,
+        baselineReport: actions.baselineReport ?? null,
+        measurement: actions.measurement,
+        sweepData: actions.sweepData ?? null,
+        theme: resolveActiveTheme(actions.theme),
+        extras: actions.chartExtras,
+      });
+      download(
+        new Blob([html], { type: "text/html;charset=utf-8" }),
+        buildExportFilename("review-report", report.model.displayName, "html"),
+      );
       show(null);
     } catch (e) {
       fail((e as Error).message);
@@ -171,10 +219,32 @@ export function ExperimentMenu({
             <ChartColumn />
             导入真机遥测对账（AISBench · vLLM Bench · msServiceProfiler · Prometheus）
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="wb5-menu-export-charts"
+            onClick={() => show("charts")}
+          >
+            <ImageDown />
+            导出矢量图表 (.svg / 2× .png)
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="wb5-menu-export-html"
+            onClick={() => void exportOfflineReport()}
+          >
+            <FileCode2 />
+            导出工程评审报告 (.html)
+          </button>
         </div>
       ) : (
         panel && (
-          <div className="wb5-pop wb5-import" role="dialog" aria-label="实验文件">
+          <div
+            className={panel === "charts" ? "wb5-pop wb5-import wb5-export-pop" : "wb5-pop wb5-import"}
+            role="dialog"
+            aria-label={panel === "charts" ? "导出出版级矢量图表" : "实验文件"}
+          >
             <button
               type="button"
               aria-label="关闭浮层"
@@ -249,6 +319,13 @@ export function ExperimentMenu({
                   载入仓库真机样例
                 </button>
               </>
+            )}
+            {panel === "charts" && (
+              <ExportChartsPanel
+                actions={actions}
+                defaultTheme={resolveActiveTheme(actions.theme)}
+                onDone={() => show(null)}
+              />
             )}
             {error && <p role="alert">{error}</p>}
           </div>
