@@ -1,5 +1,5 @@
 import "@/design/supernode-cards.css";
-import { ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
+import { Activity, ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
@@ -24,6 +24,8 @@ import { HbmCapacityRuler } from "./HbmCapacityRuler";
 import type { ModelSelection } from "./ModelImportDrawer";
 import { ModelParallelTree } from "./ModelParallelTree";
 import { SupernodeAnalyticalCards } from "./SupernodeAnalyticalCards";
+
+const AnomalyLab = lazy(() => import("../AnomalyLab"));
 
 const loadModelImportDrawer = () =>
   import("./ModelImportDrawer").then((m) => ({ default: m.ModelImportDrawer }));
@@ -208,6 +210,7 @@ export function DeploymentStage(props: Props) {
             ? "静态估算 · 时钟未标定"
             : "运行受阻 · 需调整配置"
         : "进入运行与性能";
+  const [labOpen, setLabOpen] = useState(false);
   return (
     <section className="wb2" data-night={night} data-testid="wb2-deployment" aria-label="物理部署">
       <header className="wb2-bar" data-testid="wb25-workbench-bar">
@@ -225,7 +228,7 @@ export function DeploymentStage(props: Props) {
             </Link>
           )}
           <Box size={23} strokeWidth={1.45} />
-          infra-lab · 推理工作台
+          <span className="wb2-deploy-title">infra-lab · 推理工作台</span>
           <ExperimentMenu actions={props.experiment} label={pd ? "双池部署" : "单机混部"} />
           {props.conditional ? (
             <small data-testid="wb25-conditional-sim-badge">条件仿真</small>
@@ -242,6 +245,26 @@ export function DeploymentStage(props: Props) {
           </button>
         </nav>
         <div className="sn-actions">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="sn-trigger"
+            onClick={() => setLabOpen(true)}
+          >
+            <Activity size={15} />
+            异常档案
+          </button>
+          {labOpen && (
+            <Suspense
+              fallback={
+                <span className="wb2-sr" role="status">
+                  加载中…
+                </span>
+              }
+            >
+              <AnomalyLab onClose={() => setLabOpen(false)} />
+            </Suspense>
+          )}
           <SupernodeAnalyticalCards />
           <button
             type="button"

@@ -1,0 +1,207 @@
+.anomaly-lab {
+  margin: auto;
+  width: min(1020px, 94vw);
+  max-height: 92vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-floating);
+  font: 400 14px / 1.6 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-lab::backdrop {
+  background: color-mix(in srgb, var(--color-rail) 48%, transparent);
+}
+.al-top,
+.al-meta,
+.anomaly-lab footer,
+.al-launch,
+.anomaly-lab button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.al-top {
+  padding: 12px 24px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-line);
+}
+.al-top h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.anomaly-lab button {
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 8px;
+}
+.anomaly-lab button:hover,
+.anomaly-lab button[data-drag="true"] {
+  background: var(--color-surface-sunken);
+}
+.al-grid {
+  display: grid;
+  grid-template-columns: 266px minmax(0, 1fr);
+}
+.anomaly-lab aside {
+  background: var(--color-canvas);
+  padding: 24px 16px;
+  border-right: 1px solid var(--color-line);
+}
+.anomaly-lab aside h3,
+.anomaly-lab small,
+.anomaly-lab aside p,
+.anomaly-lab code,
+.al-meta,
+.al-source {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+.anomaly-lab aside h3 {
+  padding: 0 10px 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.anomaly-lab aside button {
+  width: 100%;
+  padding: 12px 10px;
+  margin-bottom: 6px;
+  font-weight: 550;
+  border: 1px solid transparent;
+}
+.anomaly-lab button span,
+.anomaly-lab code,
+.al-breakdown tbody {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.anomaly-lab aside button span {
+  color: var(--color-ink-muted);
+}
+.anomaly-lab aside button[aria-pressed="true"] {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-card);
+}
+.anomaly-lab aside .al-drop {
+  flex-direction: column;
+  margin: 24px 0 12px;
+  gap: 4px;
+  padding: 18px 0;
+  border: 1px dashed var(--color-line-strong);
+}
+.al-drop > * {
+  pointer-events: none;
+}
+.anomaly-lab code {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.anomaly-lab aside [role="alert"] {
+  margin-top: 12px;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+.anomaly-lab article {
+  padding: 24px 30px;
+  overflow-wrap: anywhere;
+}
+.al-meta strong {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--color-surface-sunken);
+}
+.al-meta strong[data-measured="true"] {
+  color: var(--color-comm-ink);
+  background: var(--color-comm-soft);
+}
+.anomaly-lab article h3 {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-top: 14px;
+}
+.anomaly-lab article p {
+  color: var(--color-ink-muted);
+}
+.al-breakdown {
+  margin: 18px 0 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+.al-breakdown table {
+  width: 100%;
+  text-align: right;
+}
+.al-breakdown :is(th, td) {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--color-line);
+  font-weight: 500;
+}
+.al-breakdown thead {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 12px;
+}
+.al-breakdown th:first-child {
+  text-align: left;
+  max-width: 280px;
+}
+.al-track {
+  width: 26%;
+}
+.al-track div {
+  height: 8px;
+  background: var(--color-surface-sunken);
+  border-radius: 4px;
+}
+.al-track i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-ink-muted);
+}
+.al-track [data-role="comm"] {
+  background: var(--color-comm);
+}
+.al-track [data-role="kv"] {
+  background: var(--color-kv);
+}
+.al-track [data-role="weight"] {
+  background: var(--color-weight);
+}
+.anomaly-lab dl {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 12px;
+  margin: 20px 0;
+}
+.anomaly-lab dt {
+  font-weight: 650;
+}
+.anomaly-lab footer {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+  gap: 16px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.anomaly-lab a:hover {
+  text-decoration: underline;
+}
+.al-launch {
+  margin-left: auto;
+  padding: 8px 14px;
+  background: var(--color-ink);
+  color: var(--color-ink-inverse);
+  border-radius: 8px;
+}
