@@ -86,6 +86,20 @@ export function resolveLimitingStageStats(pool) {
   return { ...worstState, limitingStageIdx: worstIdx, hasMultiplePp: true };
 }
 
+export function computePoolFleetCards(pool) {
+  const instCount = Math.max(1, pool?.instanceCount || 1);
+  const diesPerCard = pool?.targetModel === 'atlas-800i-a3' ? 2 : 1;
+  const ranksPerInstance = Math.max(1, pool?.totalRanks || 1);
+  const cardsPerInstance = Math.max(1, Math.ceil(ranksPerInstance / diesPerCard));
+  return {
+    instCount,
+    diesPerCard,
+    cardsPerInstance,
+    totalFleetDies: ranksPerInstance * instCount,
+    totalFleetCards: cardsPerInstance * instCount,
+  };
+}
+
 export function formatPoolTopoBrief(pool) {
   const parts = [`TP${pool.tp}`];
   if (pool.pp > 1) parts.push(`PP${pool.pp}`);
@@ -879,11 +893,8 @@ export function createDeployMacroController(ctx) {
       poolGroup.add(poolPlinth);
       plinthGroups.push(poolPlinth);
 
-      const instCount = Math.max(1, pool.instanceCount || 1);
+      const { instCount, diesPerCard, totalFleetDies, totalFleetCards } = computePoolFleetCards(pool);
       const totalPoolNodes = Math.max(1, pool.nodeCount * instCount);
-      const diesPerCard = pool.targetModel === 'atlas-800i-a3' ? 2 : 1;
-      const totalFleetDies = pool.totalRanks * instCount;
-      const totalFleetCards = Math.max(1, Math.round(totalFleetDies / diesPerCard));
       const {height, rackUnits} = templates[pool.targetModel].userData;
       const maxVisualStack = rackUnits >= 8 ? 2 : 4;
       const visualCount = Math.min(totalPoolNodes, maxVisualStack);

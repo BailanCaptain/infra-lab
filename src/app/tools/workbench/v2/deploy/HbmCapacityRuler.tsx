@@ -234,12 +234,13 @@ export function HbmCapacityRuler({
               style={{
                 left: x(c.budget),
                 width: x(c.budgetGap),
+                pointerEvents: "none",
                 backgroundColor: "transparent",
                 backgroundImage: `repeating-linear-gradient(135deg,transparent 0 5px,var(--wb-critical) 5px 6px),linear-gradient(to right, transparent ${x(Math.max(0, c.weight + c.runtime - c.budget))}px,var(--wb-critical-wash) 0)`,
               }}
             />
           )}
-          {oom && <i className="wb2-physical" style={{ left: x(c.hbm) }} />}
+          {oom && <i className="wb2-physical" style={{ left: x(c.hbm), pointerEvents: "none" }} />}
         </div>
         {labels.map((l) => {
           const y = l.row < 0 ? top : 21 * l.row;

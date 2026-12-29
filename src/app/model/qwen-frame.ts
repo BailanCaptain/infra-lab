@@ -131,11 +131,14 @@ export function resolveExperienceBackTarget(
     const calcReturnBase = buildCalculatorReturnToFromDeployAny(deployOverlay, params);
     const rank = params.get("rank");
     const validRank = rank && /^\d{1,4}$/.test(rank) ? rank : null;
+    const rawPool = params.get("pool")?.trim().toLowerCase();
+    const validPool = rawPool === "prefill" || rawPool === "decode" ? rawPool : null;
     const calcReturnTo = (() => {
-      if (!validRank) return calcReturnBase;
+      if (!validRank && !validPool) return calcReturnBase;
       const idx = calcReturnBase.indexOf("?");
       const next = new URLSearchParams(idx >= 0 ? calcReturnBase.slice(idx + 1) : "");
-      if (!next.has("rank")) next.set("rank", validRank);
+      if (validRank && !next.has("rank")) next.set("rank", validRank);
+      if (validPool) next.set("pool", validPool);
       return `/tools?${next.toString()}`;
     })();
     const studio = params.get("studio");
@@ -163,6 +166,7 @@ export function resolveExperienceBackTarget(
           if (custom) q.set("customModel", custom);
         }
         if (validRank) q.set("rank", validRank);
+        if (validPool) q.set("pool", validPool);
         return {
           to: `/tools?${q.toString()}`,
           label: "返回推理工作台",

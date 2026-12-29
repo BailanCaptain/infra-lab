@@ -91,6 +91,7 @@ export function InferenceWorkbench(): React.ReactElement {
             onDismissUrlNotice={() => wb.setUrlNotice(null)}
             versionProvenance={wb.activeVersionProvenance}
             initialRank={wb.initialRank}
+            initialPool={wb.initialPool}
             causalSegment={wb.causalSegment}
             onCausalSegmentChange={wb.setCausalSegment}
             experiment={wb.experiment}

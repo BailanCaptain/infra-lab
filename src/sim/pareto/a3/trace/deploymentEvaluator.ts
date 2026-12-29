@@ -136,7 +136,7 @@ export function chooseDefaultPlacement(
   cudagraphMode: CudaGraphMode,
   totalDeviceGiB?: number,
   includeVisionEncoder?: boolean,
-): { tpSize: number; dpSize: number; enableEp: boolean } {
+): { tpSize: number; dpSize: number; ppSize: number; enableEp: boolean } {
   const fullAttn = model.spec.layers.find((l) => l.attention.kind !== "linear_kda")?.attention;
   const maxPerNode = getCardMaxRanksPerNode(cardId);
   const tpCandidates = [1, 2, 4, 8, 16].filter(
@@ -150,51 +150,58 @@ export function chooseDefaultPlacement(
   // The operator replay clock is only calibrated on Atlas A3; decouple physical fit on other cards
   // so A2 / 310P / 950DT return immediately on the first physically fitting placement instead of OOM TP=1.
   const canClockReplayOnCard = cardId === "a3-die64g";
-  let bestPhysicalFit: { tpSize: number; dpSize: number; enableEp: boolean } | null = null;
+  const allowDp = model.isMoe || Boolean(model.spec.engram?.dpSharedMemory);
+  let bestPhysicalFit: { tpSize: number; dpSize: number; ppSize: number; enableEp: boolean } | null = null;
 
-  for (const world of [1, 2, 4, 8, 16, 32]) {
-    const tpsForWorld = tpCandidates.filter((tp) => tp <= world && world % tp === 0).sort((a, b) => b - a);
-    for (const tp of tpsForWorld) {
-      const dp = world / tp;
-      if (!model.isMoe && dp > 1) continue;
-      const epChoices = model.isMoe && world > 1 ? [true, false] : [false];
-      for (const ep of epChoices) {
-        const rep = evaluateDeployPlanFast({
-          model: model.spec,
-          cardId,
-          version,
-          weightPrecision: precision,
-          kvCacheDtype: "auto",
-          tpSize: tp,
-          dpSize: dp,
-          ppSize: 1,
-          pcpSize: 1,
-          dcpSize: 1,
-          enableEp: ep,
-          ...(totalDeviceGiB !== undefined ? { totalDeviceGiB } : {}),
-          ...(includeVisionEncoder ? { includeVisionEncoder: true } : {}),
-          gpuMemoryUtilization,
-          maxModelLen,
-          maxNumBatchedTokens,
-          maxNumSeqs,
-          cudagraphMode,
-          weightNzMode: 1,
-          quantPrecisionMap: quantMap,
-        });
-        if (
-          rep.fourQuestions.q1Fit.verdict !== "blocked" &&
-          rep.fourQuestions.q2Capacity.oomStatus === "fits"
-        ) {
-          const fit = { tpSize: tp, dpSize: dp, enableEp: ep };
-          if (!bestPhysicalFit) bestPhysicalFit = fit;
-          if (!canClockReplayOnCard || !unsupportedClock(rep)) {
-            return fit;
+  for (const world of [1, 2, 4, 8, 16, 32, 64, 128]) {
+    for (const pp of [1, 2, 4, 8]) {
+      if (pp > world || pp > model.spec.numLayers || world % pp !== 0) continue;
+      const perPpWorld = world / pp;
+      const tpsForWorld = tpCandidates
+        .filter((tp) => tp <= perPpWorld && perPpWorld % tp === 0)
+        .sort((a, b) => b - a);
+      for (const tp of tpsForWorld) {
+        const dp = perPpWorld / tp;
+        if ((!allowDp && dp > 1) || dp > 16) continue;
+        const epChoices = model.isMoe && tp * dp > 1 ? [true, false] : [false];
+        for (const ep of epChoices) {
+          const rep = evaluateDeployPlanFast({
+            model: model.spec,
+            cardId,
+            version,
+            weightPrecision: precision,
+            kvCacheDtype: "auto",
+            tpSize: tp,
+            dpSize: dp,
+            ppSize: pp,
+            pcpSize: 1,
+            dcpSize: 1,
+            enableEp: ep,
+            ...(totalDeviceGiB !== undefined ? { totalDeviceGiB } : {}),
+            ...(includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+            gpuMemoryUtilization,
+            maxModelLen,
+            maxNumBatchedTokens,
+            maxNumSeqs,
+            cudagraphMode,
+            weightNzMode: 1,
+            quantPrecisionMap: quantMap,
+          });
+          if (
+            rep.fourQuestions.q1Fit.verdict !== "blocked" &&
+            rep.fourQuestions.q2Capacity.oomStatus === "fits"
+          ) {
+            const fit = { tpSize: tp, dpSize: dp, ppSize: pp, enableEp: ep };
+            if (!bestPhysicalFit) bestPhysicalFit = fit;
+            if (!canClockReplayOnCard || !unsupportedClock(rep)) {
+              return fit;
+            }
           }
         }
       }
     }
   }
-  return bestPhysicalFit ?? { tpSize: tpCandidates[0] ?? 1, dpSize: 1, enableEp: false };
+  return bestPhysicalFit ?? { tpSize: tpCandidates[0] ?? 1, dpSize: 1, ppSize: 1, enableEp: false };
 }
 
 export function checkResolvedDeploymentDimensions(cfg: {
@@ -306,7 +313,7 @@ export function checkWorkbenchDeploymentBounds(input?: WorkbenchDeploymentInput)
       topology: ov.topology ?? sc.topology ?? "mixed",
       tpSize: ov.tpSize ?? sc.tpSize ?? autoPlacement!.tpSize,
       dpSize: ov.dpSize ?? sc.dpSize ?? autoPlacement?.dpSize ?? 1,
-      ppSize: ov.ppSize ?? sc.ppSize ?? 1,
+      ppSize: ov.ppSize ?? sc.ppSize ?? autoPlacement?.ppSize ?? 1,
       pcpSize: ov.pcpSize ?? sc.pcpSize ?? 1,
       decodeTpSize: ov.decodeTpSize ?? sc.decodeTpSize,
       decodeDpSize: ov.decodeDpSize ?? sc.decodeDpSize,
@@ -436,7 +443,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
 
   const tpSize = ov.tpSize ?? sc.tpSize ?? autoPlacement!.tpSize;
   const dpSize = ov.dpSize ?? sc.dpSize ?? autoPlacement?.dpSize ?? 1;
-  const ppSize = ov.ppSize ?? sc.ppSize ?? 1;
+  const ppSize = ov.ppSize ?? sc.ppSize ?? autoPlacement?.ppSize ?? 1;
   const pcpSize = ov.pcpSize ?? sc.pcpSize ?? 1;
   const dcpSize = ov.dcpSize ?? sc.dcpSize ?? 1;
   const rawEnableEp =
@@ -460,14 +467,22 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
         .filter((s) => s.length > 0),
     ),
   );
+  const decodeCardIdForHbm: AscendCalcCardId = ov.decodeCardId ?? sc.decodeCardId ?? cardId;
+  const rawDecodeTotalDeviceGiB = ov.decodeTotalDeviceGiB ?? sc.decodeTotalDeviceGiB;
+  const decodeTotalDeviceGiB =
+    rawDecodeTotalDeviceGiB !== undefined && validDeviceTotal(decodeCardIdForHbm, rawDecodeTotalDeviceGiB)
+      ? rawDecodeTotalDeviceGiB
+      : undefined;
   const {
     totalDeviceGiB: _omitScHbm,
+    decodeTotalDeviceGiB: _omitScDecodeHbm,
     weightRevision: _omitScRev,
     exportBlockReasons: _omitScBlockers,
     ...scClean
   } = sc;
   const {
     totalDeviceGiB: _omitOvHbm,
+    decodeTotalDeviceGiB: _omitOvDecodeHbm,
     weightRevision: _omitOvRev,
     exportBlockReasons: _omitOvBlockers,
     ...ovClean
@@ -492,6 +507,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     gpuMemoryUtilization,
     ...(decodeGpuMemoryUtilization !== undefined ? { decodeGpuMemoryUtilization } : {}),
     ...(totalDeviceGiB !== undefined ? { totalDeviceGiB } : {}),
+    ...(decodeTotalDeviceGiB !== undefined ? { decodeTotalDeviceGiB } : {}),
     ...(effectiveWeightRev !== undefined ? { weightRevision: effectiveWeightRev } : {}),
     ...(mergedExportBlockReasons.length > 0
       ? { exportBlockReasons: Object.freeze(mergedExportBlockReasons) }
@@ -553,7 +569,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
       ? (effectiveConfig.decodeWeightPrecision ?? weightPrecision)
       : weightPrecision;
     const poolTotalDeviceGiB = decode
-      ? (effectiveConfig.decodeTotalDeviceGiB ?? totalDeviceGiB)
+      ? (effectiveConfig.decodeTotalDeviceGiB ?? (poolCardId === cardId ? totalDeviceGiB : undefined))
       : totalDeviceGiB;
     const poolCudagraphMode = decode
       ? effectiveConfig.decodeEnforceEager
@@ -629,7 +645,11 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
       ...(poolSpecConfig ? { speculativeConfig: poolSpecConfig } : {}),
       ...(!decode && includeVisionEncoder ? { includeVisionEncoder: true } : {}),
       visibleDevices: decode
-        ? (effectiveConfig.decodeVisibleDevices ?? effectiveConfig.visibleDevices)
+        ? effectiveConfig.decodeVisibleDevices !== undefined
+          ? effectiveConfig.decodeVisibleDevices.length > 0
+            ? effectiveConfig.decodeVisibleDevices
+            : undefined
+          : effectiveConfig.visibleDevices
         : effectiveConfig.visibleDevices,
     };
   };

@@ -1,5 +1,5 @@
 import type { WeightPrecision } from "../../modelspec/deployCalculator";
-import { type AscendCalcCardId, getCardMaxRanksPerNode } from "../../modelspec/deployCards";
+import { type AscendCalcCardId, getCardMaxRanksPerNode, validDeviceTotal } from "../../modelspec/deployCards";
 import { evaluatePdDeployPlan } from "../../modelspec/pdDeployCalculator";
 import type { CudaGraphMode } from "../../rules/types";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "./trace/types";
@@ -128,10 +128,21 @@ export function buildPoolPatch(
   if (!isPd || role === "prefill") {
     const hasTotalDeviceGiBPatch = Object.hasOwn(patch, "totalDeviceGiB");
     const hasCudagraphPatch = Object.hasOwn(patch, "cudagraphMode") || Object.hasOwn(patch, "enforceEager");
+    const nextPrimaryCard = patch.cardId ?? cfg.cardId;
+    const clearIncompatiblePrimaryGiB =
+      !hasTotalDeviceGiBPatch &&
+      patch.cardId !== undefined &&
+      cfg.totalDeviceGiB !== undefined &&
+      !validDeviceTotal(nextPrimaryCard, cfg.totalDeviceGiB);
+    const decodeCardForPin = cfg.decodeCardId ?? cfg.cardId;
     const decodeNominalGiB = report.decodePlan?.card.hbmGiB ?? report.primaryPlan.card.hbmGiB;
-    const pinnedDecodeGiB =
+    const rawPinnedDecodeGiB =
       cfg.decodeTotalDeviceGiB ??
       (hasTotalDeviceGiBPatch ? (cfg.totalDeviceGiB ?? decodeNominalGiB) : undefined);
+    const pinnedDecodeGiB =
+      rawPinnedDecodeGiB !== undefined && validDeviceTotal(decodeCardForPin, rawPinnedDecodeGiB)
+        ? rawPinnedDecodeGiB
+        : undefined;
     const pinDecode: Partial<WorkbenchConfigOverrides> = isPd
       ? {
           decodeCardId: cfg.decodeCardId ?? cfg.cardId,
@@ -186,7 +197,11 @@ export function buildPoolPatch(
       ...(patch.gpuMemoryUtilization !== undefined
         ? { gpuMemoryUtilization: patch.gpuMemoryUtilization }
         : {}),
-      ...(hasTotalDeviceGiBPatch ? { totalDeviceGiB: patch.totalDeviceGiB } : {}),
+      ...(hasTotalDeviceGiBPatch
+        ? { totalDeviceGiB: patch.totalDeviceGiB }
+        : clearIncompatiblePrimaryGiB
+          ? { totalDeviceGiB: undefined }
+          : {}),
       ...(patch.cudagraphMode !== undefined ? { cudagraphMode: patch.cudagraphMode } : {}),
       ...(patch.enforceEager !== undefined ? { enforceEager: patch.enforceEager } : {}),
       ...(!isPd && patch.numSpecTokens !== undefined ? { numSpecTokens: patch.numSpecTokens } : {}),
@@ -194,16 +209,24 @@ export function buildPoolPatch(
   }
 
   const decodeNominalGiB = report.decodePlan?.card.hbmGiB ?? report.primaryPlan.card.hbmGiB;
+  const nextDecodeCard = patch.cardId ?? cfg.decodeCardId ?? cfg.cardId;
+  const clearIncompatibleDecodeGiB =
+    !Object.hasOwn(patch, "totalDeviceGiB") &&
+    patch.cardId !== undefined &&
+    cfg.decodeTotalDeviceGiB !== undefined &&
+    !validDeviceTotal(nextDecodeCard, cfg.decodeTotalDeviceGiB);
   const resolvedDecodeHbmPatch = Object.hasOwn(patch, "totalDeviceGiB")
     ? {
         decodeTotalDeviceGiB:
           patch.totalDeviceGiB === undefined
-            ? cfg.totalDeviceGiB !== undefined
+            ? cfg.totalDeviceGiB !== undefined && validDeviceTotal(nextDecodeCard, cfg.totalDeviceGiB)
               ? decodeNominalGiB
               : undefined
             : patch.totalDeviceGiB,
       }
-    : {};
+    : clearIncompatibleDecodeGiB
+      ? { decodeTotalDeviceGiB: undefined }
+      : {};
 
   return {
     ...(patch.cardId !== undefined ? { decodeCardId: patch.cardId } : {}),
@@ -231,14 +254,19 @@ export function buildPoolPatch(
   };
 }
 
-/** 1-click "从 Prefill 同步 →": aligns D hardware, precision, parallelism & maxLen with P while preserving Decode scheduler/u cadence. */
+/** 1-click "从 Prefill 同步 →": aligns D hardware, precision, visible HBM, parallelism & maxLen with P while preserving Decode scheduler/u cadence. */
 export function buildSyncDecodeFromPrefillPatch(
   report: WorkbenchDeploymentReport,
 ): Partial<WorkbenchConfigOverrides> {
   const cfg = report.effectiveConfig;
+  const syncedTotalDeviceGiB =
+    cfg.totalDeviceGiB !== undefined && validDeviceTotal(cfg.cardId, cfg.totalDeviceGiB)
+      ? cfg.totalDeviceGiB
+      : undefined;
   return {
     decodeCardId: cfg.cardId,
     decodeWeightPrecision: cfg.weightPrecision,
+    decodeTotalDeviceGiB: syncedTotalDeviceGiB,
     decodeTpSize: cfg.tpSize,
     decodeDpSize: cfg.dpSize,
     ...(cfg.dpLocalSize !== undefined ? { decodeDpLocalSize: cfg.dpLocalSize } : {}),
@@ -479,8 +507,16 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
 
   const decodeCardId = cfg.decodeCardId ?? cfg.cardId;
   const decodeWeightPrecision = cfg.decodeWeightPrecision ?? cfg.weightPrecision;
-  const decodeTotalDeviceGiB = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+  const rawDecodeTotalGiB =
+    cfg.decodeTotalDeviceGiB ?? (decodeCardId === cfg.cardId ? cfg.totalDeviceGiB : undefined);
+  const decodeTotalDeviceGiB =
+    rawDecodeTotalGiB !== undefined && validDeviceTotal(decodeCardId, rawDecodeTotalGiB)
+      ? rawDecodeTotalGiB
+      : undefined;
   const decodeRanksPerNode = getCardMaxRanksPerNode(decodeCardId);
+  const resolvedNumRedundantExperts = cfg.numRedundantExperts ?? cfg.eplbRedundantExperts;
+  const resolvedDynamicEplb = Boolean(cfg.dynamicEplb);
+  const resolvedEnableEplb = Boolean(cfg.enableEplb || resolvedDynamicEplb);
 
   const toPatch = (c: SmartXpydCandidate): Partial<WorkbenchConfigOverrides> => {
     const pDpLocal = resolveCrossNodeDpLocal(c.tpSize, c.ppSize, c.dpSize, ranksPerNode);
@@ -556,6 +592,15 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
           pcpSize: cfg.pcpSize,
           dcpSize: cfg.dcpSize,
           enableEp: cand.enableEp,
+          ...(cfg.enableMlapo !== undefined ? { enableMlapo: cfg.enableMlapo } : {}),
+          ...(cand.enableEp && cfg.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
+          ...(cand.enableEp && resolvedEnableEplb
+            ? {
+                enableEplb: true,
+                ...(resolvedDynamicEplb ? { dynamicEplb: true } : {}),
+                numRedundantExperts: resolvedNumRedundantExperts ?? 0,
+              }
+            : {}),
           ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
           gpuMemoryUtilization: cand.gpuMemoryUtilization,
           maxModelLen: targetMaxLen,
@@ -581,6 +626,15 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
           pcpSize: cfg.decodePcpSize ?? cfg.pcpSize,
           dcpSize: cfg.decodeDcpSize ?? cfg.dcpSize,
           enableEp: cand.decodeEnableEp,
+          ...(cfg.enableMlapo !== undefined ? { enableMlapo: cfg.enableMlapo } : {}),
+          ...(cand.decodeEnableEp && cfg.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
+          ...(cand.decodeEnableEp && resolvedEnableEplb
+            ? {
+                enableEplb: true,
+                ...(resolvedDynamicEplb ? { dynamicEplb: true } : {}),
+                numRedundantExperts: resolvedNumRedundantExperts ?? 0,
+              }
+            : {}),
           ...(decodeTotalDeviceGiB !== undefined ? { totalDeviceGiB: decodeTotalDeviceGiB } : {}),
           gpuMemoryUtilization: cand.decodeGpuMemoryUtilization,
           maxModelLen: decodeTargetMaxLen,

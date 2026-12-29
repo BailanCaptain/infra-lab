@@ -19,7 +19,10 @@ import type { PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
 import { KV_CACHE_DTYPES, type KvCacheDtype, WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
 import { ascendSupport } from "../../sim/modelspec/support";
 import { type AscendTargetVersion, type CudaGraphMode, isAscendTargetVersion } from "../../sim/rules/types";
-import { normalizeAscendTargetVersionInput } from "../../sim/shared/doctorTraitContract";
+import {
+  formatVersionProvenanceNotice,
+  normalizeAscendTargetVersionInput,
+} from "../../sim/shared/doctorTraitContract";
 import { sanitizeAnchor } from "./experienceFrameLite";
 
 const ALLOWED_CARD_IDS = ASCEND_CALC_CARD_ID_SET;
@@ -30,12 +33,12 @@ export const MAX_CATALOG_WORKBENCH_URL_CHARS = 3600;
 const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
 const UNSAFE_ANCHOR_RE = /[\r\n\0/\\]/;
 
-const CARD_TO_FALLBACK_3D_HARDWARE: Record<AscendCalcCardId, string> = {
-  "a3-die64g": "atlas-900-a3-superpod",
-  "a2-64g": "atlas-800i-a2",
-  "a2-32g": "atlas-800i-a2",
-  "310p-24g": "atlas-300i-duo",
-  "950dt-128g": "atlas-950-superpod",
+export const CARD_TO_FALLBACK_3D_HARDWARE: Record<AscendCalcCardId, string> = {
+  "a3-die64g": "atlas-800i-a3",
+  "a2-64g": "atlas-800t-a2",
+  "a2-32g": "atlas-800t-a2",
+  "310p-24g": "atlas-800-3000",
+  "950dt-128g": "ascend-950dt",
   "950pr-128g": "ascend-950dt",
 };
 
@@ -220,15 +223,31 @@ export function starterCatalogSettings(m: Model): CatalogDeploySettings {
   return first;
 }
 
+export function resolveCatalogVersionNotice(params: URLSearchParams): string | null {
+  const rawVersionRaw = params.get("version")?.trim();
+  if (!rawVersionRaw) return null;
+  const rawVersion = rawVersionRaw.replace(/^releases\//i, "");
+  const normalized = normalizeAscendTargetVersionInput(rawVersion, { source: "url" });
+  if (!normalized.ok) return null;
+  return formatVersionProvenanceNotice({
+    requestedVersion: rawVersionRaw,
+    effectiveVersion: normalized.effectiveVersion,
+    versionSource: normalized.versionSource,
+    wasLegacyRedirect: normalized.wasLegacyRedirect,
+  });
+}
+
 export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): DeployPlanReport {
   const starter = starterCatalogSettings(m);
   const rawCard = params.get("card")?.trim() as AscendCalcCardId | undefined;
   const kv = KV_CACHE_DTYPES.find((v) => v === params.get("kv"));
   const rawPrecision = params.get("precision")?.trim() as WeightPrecision | undefined;
-  const rawVersion = params.get("version")?.trim();
+  const rawVersionRaw = params.get("version")?.trim();
+  const rawVersion = rawVersionRaw ? rawVersionRaw.replace(/^releases\//i, "") : undefined;
   const normalizedVersion = rawVersion
     ? normalizeAscendTargetVersionInput(rawVersion, { source: "url" })
     : null;
+  const maxLen = parsePositiveInt(params.get("maxLen"), 32, 1_048_576);
   const rawNz = parsePositiveInt(params.get("nz"), 0, 2);
   const bs = parsePositiveInt(params.get("bs"), 16, 1024);
   const hcclBuff = parsePositiveInt(params.get("hcclBuff"), 1, 65_536);
@@ -254,6 +273,7 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
     ...(pp !== null ? { ppSize: pp } : {}),
     ...(dp !== null ? { dpSize: dp } : {}),
     ...(ep !== null ? { enableEp: ep } : {}),
+    ...(maxLen !== null ? { maxModelLen: maxLen } : {}),
     ...(vit !== null ? { includeVisionEncoder: vit } : {}),
   };
   return evaluateDeployPlan(toDeployInput(m, settings));
@@ -273,11 +293,19 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
         : rawId === "glm"
           ? "glm-5-3-flash"
           : (redirect?.targetId ?? rawId);
+  const rawVersionRaw = params.get("version")?.trim();
+  const rawVersion = rawVersionRaw ? rawVersionRaw.replace(/^releases\//i, "") : undefined;
+  const verNorm = rawVersion ? normalizeAscendTargetVersionInput(rawVersion, { source: "url" }) : null;
+  const versionNotice =
+    verNorm?.ok && verNorm.wasLegacyRedirect
+      ? `URL 指定的历史版本 ${rawVersionRaw} 已自动归一至当前基线 ${verNorm.effectiveVersion}。`
+      : "";
   const found = getCatalogModel(canonicalId);
   if (found) {
+    const modelNotice = redirect ? formatLegacyPresetRedirectNotice(redirect) : "";
     return {
       model: found,
-      error: redirect ? formatLegacyPresetRedirectNotice(redirect) : "",
+      error: [modelNotice, versionNotice].filter(Boolean).join(" "),
     };
   }
   const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
@@ -325,6 +353,44 @@ export function appendCatalogWorkbenchPlanParams(
   if (preservedPolicy === "round-robin-proxy" || preservedPolicy === "motor-kv-aware") {
     next.set("pdGatewayPolicy", preservedPolicy);
   }
+  const preservedU = preserveParams?.get("u")?.trim();
+  if (preservedU && /^\d+(?:\.\d+)?$/.test(preservedU)) {
+    const numU = Number(preservedU);
+    if (Number.isFinite(numU) && numU >= 0.1 && numU <= 1.0) next.set("u", preservedU);
+  }
+  const preservedHbm = preserveParams?.get("hbm")?.trim();
+  if (preservedHbm && /^\d+(?:\.\d+)?$/.test(preservedHbm)) {
+    const numHbm = Number(preservedHbm);
+    if (Number.isFinite(numHbm) && numHbm > 0 && numHbm <= 1024) next.set("hbm", preservedHbm);
+  }
+  const preservedPcp = parsePositiveInt(preserveParams?.get("pcp") ?? null, 1, 64);
+  if (preservedPcp !== null && preservedPcp > 1) next.set("pcp", String(preservedPcp));
+  const preservedDcp = parsePositiveInt(preserveParams?.get("dcp") ?? null, 1, 64);
+  if (preservedDcp !== null && preservedDcp > 1) next.set("dcp", String(preservedDcp));
+  const preservedTopo = preserveParams?.get("topology")?.trim().toLowerCase();
+  if (preservedTopo === "pd") {
+    next.set("topology", "pd");
+    const preservedPCount = parsePositiveInt(preserveParams?.get("pCount") ?? null, 1, 256);
+    if (preservedPCount !== null) next.set("pCount", String(preservedPCount));
+    const preservedDCount = parsePositiveInt(preserveParams?.get("dCount") ?? null, 1, 256);
+    if (preservedDCount !== null) next.set("dCount", String(preservedDCount));
+    const preservedConn = preserveParams?.get("connector")?.trim();
+    if (preservedConn && /^[A-Za-z0-9._-]{1,64}$/.test(preservedConn)) next.set("connector", preservedConn);
+    const preservedApiRep = parsePositiveInt(preserveParams?.get("pdGatewayApiReplicas") ?? null, 1, 256);
+    if (preservedApiRep !== null) next.set("pdGatewayApiReplicas", String(preservedApiRep));
+    const preservedBw = preserveParams?.get("payloadGiBps")?.trim();
+    if (preservedBw && /^\d+(?:\.\d+)?$/.test(preservedBw)) {
+      const numBw = Number(preservedBw);
+      if (Number.isFinite(numBw) && numBw > 0 && numBw <= 4096) next.set("payloadGiBps", preservedBw);
+    }
+    if (preserveParams) {
+      for (const [k, v] of preserveParams.entries()) {
+        if (k.startsWith("d.") && v.trim() !== "" && /^[A-Za-z0-9._-]{1,64}$/.test(v.trim())) {
+          next.set(k, v.trim());
+        }
+      }
+    }
+  }
   if (isAscendTargetVersion(plan.version)) {
     next.set("version", plan.version);
   }
@@ -353,6 +419,6 @@ export function buildCatalogHardwareFallbackHref(plan: DeployPlanReport, rank: n
   const s = plan.inputSummary;
   const totalRanks = Math.max(1, s.tpSize * s.ppSize * s.dpSize * s.pcpSize);
   const clampedRank = Math.max(0, Math.min(Math.trunc(rank), totalRanks - 1));
-  const hwModel = CARD_TO_FALLBACK_3D_HARDWARE[plan.card.id] ?? "atlas-900-a3-superpod";
+  const hwModel = CARD_TO_FALLBACK_3D_HARDWARE[plan.card.id] ?? "atlas-800i-a3";
   return `/hardware?vendor=ascend&model=${hwModel}&level=2&rank=${clampedRank}`;
 }

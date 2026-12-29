@@ -50,12 +50,34 @@ function formatParallelTuple(r: {
   readonly dpSize: number;
   readonly ppSize: number;
   readonly enableEp: boolean;
+  readonly plan?: {
+    readonly isMoe: boolean;
+    readonly inputSummary: {
+      readonly pcpSize: number;
+      readonly dcpSize: number;
+      readonly epWorldSize: number;
+    };
+  };
 }): string {
+  const s = r.plan?.inputSummary;
   const parts = [`TP${r.tpSize}`];
   if (r.dpSize > 1) parts.push(`DP${r.dpSize}`);
   if (r.ppSize > 1) parts.push(`PP${r.ppSize}`);
-  if (r.enableEp) parts.push(`EP${r.tpSize * r.dpSize}`);
+  if (s && s.pcpSize > 1) parts.push(`PCP${s.pcpSize}`);
+  if (s && s.dcpSize > 1) parts.push(`DCP${s.dcpSize}`);
+  if (r.enableEp && (r.plan ? r.plan.isMoe : true)) {
+    parts.push(`EP${s?.epWorldSize ?? r.tpSize * r.dpSize}`);
+  }
   return parts.join("·");
+}
+
+function formatWeightPrecisionShort(raw: string): string {
+  const upper = raw.toUpperCase();
+  if (upper === "W8A8_DYNAMIC") return "W8A8-Dyn";
+  if (upper === "W8A8") return "W8A8(静)";
+  if (upper === "FP8_BLOCK") return "FP8";
+  if (upper === "W8A8SC_310P") return "W8A8SC";
+  return upper;
 }
 
 export function formatTopologyBadge(report: WorkbenchDeploymentReport): string {
@@ -103,9 +125,11 @@ export function buildProvenanceMeta(
       : provenance === "simulated"
         ? "A3 离散事件调度与算子时钟推演（非真机采集）"
         : "物理显存与 Roofline 解析模型估算（analytical · 非真机实测）");
-  const pPrec = report.primaryPlan.inputSummary.weightPrecision.toUpperCase().replace("_DYNAMIC", "");
-  const dPrec = report.decodePlan?.inputSummary.weightPrecision.toUpperCase().replace("_DYNAMIC", "");
-  const isHeteroPrec = Boolean(c.topology === "pd" && dPrec && dPrec !== pPrec);
+  const pPrecRaw = report.primaryPlan.inputSummary.weightPrecision;
+  const dPrecRaw = report.decodePlan?.inputSummary.weightPrecision;
+  const pPrec = formatWeightPrecisionShort(pPrecRaw);
+  const dPrec = dPrecRaw ? formatWeightPrecisionShort(dPrecRaw) : undefined;
+  const isHeteroPrec = Boolean(c.topology === "pd" && dPrecRaw && dPrecRaw !== pPrecRaw);
   const precisionLabel = isHeteroPrec
     ? `P:${pPrec}/D:${dPrec} · KV:${c.kvCacheDtype.toUpperCase()}`
     : `${pPrec} / KV:${c.kvCacheDtype.toUpperCase()}`;
@@ -161,14 +185,14 @@ export function renderMonographPlateSvg(ctx: PlateFrameContext, spec: MonographP
   const badgeX = W - padX - badgeW;
 
   const wide = ctx.layout === "rfc-wide";
-  const colFracs = [0.18, 0.27, 0.3, 0.25] as const;
+  const colFracs = [0.17, 0.25, 0.28, 0.3] as const;
   const metaCols = [
     { k: "MODEL", v: truncateText(ctx.provenance.modelName, wide ? 24 : 16) },
     { k: "HARDWARE", v: truncateText(ctx.provenance.hardwareLabel, wide ? 36 : 24) },
-    { k: "TOPOLOGY", v: truncateText(ctx.provenance.topologyLabel, wide ? 42 : 28) },
+    { k: "TOPOLOGY", v: truncateText(ctx.provenance.topologyLabel, wide ? 44 : 28) },
     {
       k: "RUNTIME / PRECISION",
-      v: truncateText(`${ctx.provenance.versionLabel} · ${ctx.provenance.precisionLabel}`, wide ? 36 : 24),
+      v: truncateText(`${ctx.provenance.versionLabel} · ${ctx.provenance.precisionLabel}`, wide ? 44 : 30),
     },
   ] as const;
 
@@ -201,13 +225,13 @@ export function renderMonographPlateSvg(ctx: PlateFrameContext, spec: MonographP
     `<title>${escapeXml(spec.title)} — ${escapeXml(ctx.provenance.modelName)}</title>`,
     `<style>`,
     `  text { font-family: ${MONOGRAPH_SANS_FONT}; font-variant-numeric: tabular-nums; }`,
-    `  .mono-eyebrow { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 10px; font-weight: 600; letter-spacing: 0.09em; }`,
-    `  .mono-spec { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 11.5px; font-weight: 600; }`,
+    `  .mono-eyebrow { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; }`,
+    `  .mono-spec { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 12px; font-weight: 600; }`,
     `  .mono-val { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 12px; font-weight: 600; }`,
-    `  .mono-tick { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 11px; font-weight: 500; }`,
+    `  .mono-tick { font-family: ${MONOGRAPH_MONO_FONT}; font-size: 12px; font-weight: 500; }`,
     `  .plate-title { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; }`,
     `  .plate-sub { font-size: 12.5px; font-weight: 450; }`,
-    `  .foot-note { font-size: 11px; font-weight: 450; }`,
+    `  .foot-note { font-size: 12px; font-weight: 450; }`,
     `</style>`,
     defs,
     `<rect x="0" y="0" width="${W}" height="${H}" fill="${p.canvas}" />`,

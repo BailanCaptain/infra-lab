@@ -176,12 +176,22 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
         cell: { scope: "samples", metric, stat: "Avg" },
       });
   }
-  const showReport = (focus: Focus, metric: StatMetric) => {
-    if (!origin) {
+  const showReport = (focus: Focus, metric: StatMetric, returnToOrigin = false) => {
+    const keepOrigin =
+      returnToOrigin &&
+      origin !== null &&
+      reverse !== null &&
+      focus.reqId === reverse.focus.reqId &&
+      metric === reverse.metric;
+    if (!keepOrigin) {
       setReverse({ focus, metric });
       setMode("report");
     }
-    navigateRuntime("perf", { side: origin?.side ?? side, axisKind: axis, axisX: sweep.selectedXValue });
+    navigateRuntime("perf", {
+      side: keepOrigin && origin ? origin.side : side,
+      axisKind: axis,
+      axisX: sweep.selectedXValue,
+    });
     setOrigin(null);
   };
   const plans =
@@ -223,6 +233,14 @@ export function RuntimeEvidence({ wb, onDeploy }: { wb: WorkbenchControllerResul
               返回运行总览
             </button>
           </RuntimeHeader>
+          {wb.urlNotice && (
+            <div className="wb2-foot" data-warn="true" role="status" data-testid="wb2-url-notice-banner">
+              <span>{wb.urlNotice}</span>
+              <button type="button" onClick={() => wb.setUrlNotice(null)}>
+                知道了
+              </button>
+            </div>
+          )}
           <div className="wb2-summary wb2-live-tools">
             {plans}
             <select

@@ -1,5 +1,6 @@
 import { RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AscendInterconnectTier } from "@/sim/modelspec/deployCards";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { capacityVolumes, GIB } from "@/sim/modelspec/workbenchCapacity";
 import {
@@ -28,33 +29,73 @@ interface Props {
   onPatch?: (patch: WorkbenchConfigOverrides) => void;
 }
 
-function drawLeader(canvas: HTMLCanvasElement, end: Point) {
+interface CachedLeaderGeometry {
+  readonly start: Point;
+  readonly gutter: number;
+  readonly legend: {
+    readonly top: number;
+    readonly left: number;
+    readonly right: number;
+    readonly height: number;
+  } | null;
+  readonly drawerBottom: number | null;
+  readonly lineEl: SVGPathElement | null;
+  readonly tipEl: SVGCircleElement | null;
+}
+
+function measureLeaderGeometry(canvas: HTMLCanvasElement): CachedLeaderGeometry | null {
   const root = canvas.closest<HTMLElement>(".wb2-deploy");
   const marker = root?.querySelector("[data-selected-shard]");
-  if (!root || !marker) return;
-  const box = root.getBoundingClientRect(),
-    shard = marker.getBoundingClientRect();
+  if (!root || !marker) return null;
+  const box = root.getBoundingClientRect();
+  const shard = marker.getBoundingClientRect();
   const start = { x: shard.right - box.left, y: shard.top + shard.height / 2 - box.top };
-  const tip = root.querySelector("[data-leader-end]");
   const gutter =
     (root.querySelector(".wb2-tree")?.getBoundingClientRect().right ?? shard.right) - box.left + 10;
-  const legend = root.querySelector(".wb2-die-legend")?.getBoundingClientRect();
+  const legendRect = root.querySelector(".wb2-die-legend")?.getBoundingClientRect();
+  const legend = legendRect
+    ? {
+        top: legendRect.top - box.top,
+        left: legendRect.left - box.left,
+        right: legendRect.right - box.left,
+        height: legendRect.height,
+      }
+    : null;
+  const drawerRect = root.querySelector(".wb2-drawer")?.getBoundingClientRect();
+  const drawerBottom = drawerRect ? drawerRect.bottom - box.top : null;
+  return {
+    start,
+    gutter,
+    legend,
+    drawerBottom,
+    lineEl: root.querySelector<SVGPathElement>("[data-leader-line]"),
+    tipEl: root.querySelector<SVGCircleElement>("[data-leader-end]"),
+  };
+}
+
+function drawLeaderWithGeometry(geom: CachedLeaderGeometry | null, end: Point) {
+  if (!geom) return;
+  const { start, gutter, legend, drawerBottom, lineEl, tipEl } = geom;
   let path = leaderPath(start, end, gutter);
   if (legend) {
-    const top = legend.top - box.top;
-    const port = Math.max(legend.left - box.left + 14, Math.min(legend.right - box.left - 14, end.x));
+    const port = Math.max(legend.left + 14, Math.min(legend.right - 14, end.x));
     // Two separate connectors terminate on the left and top borders, never in the copy.
-    const left = legend.left - box.left;
-    const entry = { x: left, y: top + Math.min(legend.height / 2, 25) };
-    const drawer = root.querySelector(".wb2-drawer")?.getBoundingClientRect();
-    const startPath = drawer
-      ? `${leaderPath(start, { x: left - 12, y: drawer.bottom - box.top + 5 }, gutter)} V${entry.y} H${left}`
-      : leaderPath(start, entry, gutter);
-    path = `${startPath} M${port} ${top} V${top - 12} H${end.x} V${end.y}`;
+    const entry = { x: legend.left, y: legend.top + Math.min(legend.height / 2, 25) };
+    const startPath =
+      drawerBottom !== null
+        ? `${leaderPath(start, { x: legend.left - 12, y: drawerBottom + 5 }, gutter)} V${entry.y} H${legend.left}`
+        : leaderPath(start, entry, gutter);
+    path = `${startPath} M${port} ${legend.top} V${legend.top - 12} H${end.x} V${end.y}`;
   }
-  root.querySelector("[data-leader-line]")?.setAttribute("d", path);
-  tip?.setAttribute("cx", String(end.x));
-  tip?.setAttribute("cy", String(end.y));
+  lineEl?.setAttribute("d", path);
+  tipEl?.setAttribute("cx", String(end.x));
+  tipEl?.setAttribute("cy", String(end.y));
+}
+
+function intraNodeInterconnectName(tier: AscendInterconnectTier): string {
+  if (tier === "ub-mesh") return "Unified Bus 2.0";
+  if (tier === "pcie-duo") return "PCIe";
+  return "HCCS";
 }
 
 function Elevation({
@@ -102,27 +143,43 @@ function Elevation({
 export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSegment = null }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<DeploymentScene | null>(null);
+  const leaderGeomRef = useRef<CachedLeaderGeometry | null>(null);
   const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
   const latest = useRef({ plan, night, onPick, selected, causalSegment });
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (!node || mode === "fallback" || plan.hosts.length === 0 || !selected.key) return;
+    leaderGeomRef.current = measureLeaderGeometry(node);
+  }, [plan.hosts.length, selected.key, mode]);
   useEffect(() => {
     latest.current = { plan, night, onPick, selected, causalSegment };
     scene.current?.update(plan, night);
     scene.current?.select(selected.key);
     scene.current?.highlightSegment?.(causalSegment);
   }, [plan, night, onPick, selected, causalSegment]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = canvas.current!;
+    const root = node.closest<HTMLElement>(".wb2-deploy");
+    const refreshGeom = () => {
+      leaderGeomRef.current = measureLeaderGeometry(node);
+    };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(refreshGeom) : null;
+    if (ro && root) ro.observe(root);
     let stopped = false;
     async function start() {
-      if (!window.WebGL2RenderingContext || !node.getContext("webgl2", { alpha: true, antialias: true })) {
+      if (typeof window.WebGL2RenderingContext !== "function") {
         setMode("fallback");
         return;
       }
       const { mountDeploymentScene } = await import("../scene/mountDeploymentScene");
       if (stopped) return;
+      refreshGeom();
       const current = mountDeploymentScene(node, {
         onPick: (die) => latest.current.onPick(die),
-        onFrame: (p) => drawLeader(node, p),
+        onFrame: (p) => {
+          if (!leaderGeomRef.current) leaderGeomRef.current = measureLeaderGeometry(node);
+          drawLeaderWithGeometry(leaderGeomRef.current, p);
+        },
         onContext: (ok) => setMode(ok ? "webgl" : "fallback"),
       });
       scene.current = current;
@@ -139,6 +196,8 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
     });
     return () => {
       stopped = true;
+      ro?.disconnect();
+      leaderGeomRef.current = null;
       scene.current?.dispose();
       scene.current = null;
     };
@@ -328,15 +387,14 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
             {!single && (
               <>
                 <div className="wb2-interconnect">
-                  {cross
-                    ? `机内 HCCS + 跨机 RoCE ${ep}`
-                    : "机内 HCCS · " +
-                      (role.instanceCount > 1 ? `单机 ${instanceDies} 芯独立切分 ` : "") +
-                      "(TP" +
-                      role.tpSize +
-                      " / " +
-                      ep +
-                      ")"}
+                  {(() => {
+                    const busLabel = intraNodeInterconnectName(role.plan.card.interconnectTier);
+                    return cross
+                      ? `机内 ${busLabel} + 跨机 RoCE ${ep}`
+                      : `机内 ${busLabel} · ` +
+                          (role.instanceCount > 1 ? `单机 ${instanceDies} 芯独立切分 ` : "") +
+                          `(TP${role.tpSize} / ${ep})`;
+                  })()}
                 </div>
                 {pd && repDie && (
                   <div className={`wb2-pool-insight is-${role.role}`}>

@@ -15,7 +15,6 @@ import {
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
 import { inferExplicitA5CardFromText } from "../../sim/modelspec/deployCards";
-import { sanitizeCompactCustomModelJson } from "../../sim/modelspec/extractStructuralHfConfig";
 import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator";
@@ -38,6 +37,7 @@ import {
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../sim/shared/fastCredentialRedactor";
+import { sanitizeCompactCustomModelJsonFast as sanitizeCompactCustomModelJson } from "../tools/workbench/workbenchHandoffLite";
 import { type DeployOverlayModelKey, matchDeployPresetModelKey } from "./presetModelMatcher";
 
 export { type DeployOverlayModelKey, matchDeployPresetModelKey };
@@ -227,7 +227,9 @@ export interface HardwareDeployCalculatorRoundTrip {
   readonly dcp?: number | undefined;
   readonly enableSharedExpertDp?: boolean | undefined;
   readonly enableEplb?: boolean | undefined;
+  readonly dynamicEplb?: boolean | undefined;
   readonly numRedundantExperts?: number | undefined;
+  readonly enableMlapo?: boolean | undefined;
   readonly blockSize?: number | undefined;
   readonly numSpecTokens?: number | undefined;
   readonly speculativeConfig?: Readonly<Record<string, unknown>> | undefined;
@@ -242,6 +244,8 @@ export interface HardwareDeployCalculatorRoundTrip {
   readonly maxCudagraphCaptureSize?: number | undefined;
   readonly useV2ModelRunner?: boolean | undefined;
   readonly pdGatewayPolicy?: DeployOverlayPdGatewayPolicy | undefined;
+  readonly pdGatewayApiReplicas?: number | undefined;
+  readonly payloadGiBps?: number | undefined;
   readonly totalDeviceGiB?: number | undefined;
   readonly weightRevision?: string | undefined;
   readonly includeVisionEncoder?: boolean | undefined;
@@ -525,7 +529,20 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   wireIntCodec("dcp", "dcp", 1, 64, { omitIf: 1, poolScoped: true }),
   wireFlagCodec("sd", "enableSharedExpertDp", true),
   wireFlagCodec("eb", "enableEplb", true),
+  wireFlagCodec("de", "dynamicEplb"),
   wireIntCodec("re", "numRedundantExperts", 0, 4096, { encodeMin: 1, omitZero: true, poolScoped: true }),
+  {
+    wireKey: "mo",
+    encode: (c, w) => {
+      if (c.enableMlapo !== undefined) w.mo = c.enableMlapo ? 1 : 0;
+    },
+    decode: (raw, out) => {
+      const b = parseWireBool(raw);
+      if (b === null) return false;
+      out.enableMlapo = b;
+      return true;
+    },
+  },
   wireIntCodec("bs", "blockSize", 16, 1024),
   wireIntCodec("st", "numSpecTokens", 1, 64, { encodeMin: 1 }),
   {
@@ -568,6 +585,27 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
     },
   },
   wireEnumCodec("gp", "pdGatewayPolicy", ALLOWED_PD_GATEWAY_POLICIES),
+  wireIntCodec("gr", "pdGatewayApiReplicas", 1, 256, { omitIf: 1 }),
+  {
+    wireKey: "pb",
+    encode: (c, w) => {
+      if (
+        typeof c.payloadGiBps === "number" &&
+        Number.isFinite(c.payloadGiBps) &&
+        c.payloadGiBps > 0 &&
+        c.payloadGiBps <= 4096 &&
+        c.payloadGiBps !== 20
+      ) {
+        w.pb = Number(c.payloadGiBps.toFixed(3));
+      }
+    },
+    decode: (raw, out) => {
+      const n = parseBoundedFloat(raw, 0, 4096, 3, true);
+      if (n === null) return false;
+      out.payloadGiBps = n;
+      return true;
+    },
+  },
   {
     wireKey: "vg",
     poolScoped: true,
@@ -1134,6 +1172,28 @@ function assembleHardwareDeployHref(opts: {
     );
     if (safeCustom) next.set("customModel", safeCustom);
   }
+  const wbCfg = opts.preserveParams?.get("wb.cfg")?.trim();
+  if (wbCfg && wbCfg.length <= 3200 && opts.preserveParams?.get("wb.v") === "25") {
+    const studioQ = new URLSearchParams();
+    for (const k of [
+      "wb.v",
+      "wb.cfg",
+      "wb.side",
+      "wb.exp",
+      "wb.align",
+      "wb.consent",
+      "wb.surface",
+      "stage",
+      "preset",
+    ]) {
+      const val = opts.preserveParams.get(k);
+      if (val !== null && val !== "") studioQ.set(k, val);
+    }
+    const studioStr = studioQ.toString();
+    if (studioStr.length > 0 && studioStr.length <= 3800) {
+      next.set("studio", studioStr);
+    }
+  }
   copySafeWikiContext(next, opts.preserveParams);
   return `#/hardware?${next.toString()}`;
 }
@@ -1232,9 +1292,11 @@ export function buildCalculatorReturnToFromDeploy(
   next.set("ep", payload.ep ? "1" : "0");
   if (c?.enableSharedExpertDp) next.set("sharedExpertDp", "1");
   if (c?.enableEplb) next.set("eplb", "1");
+  if (c?.dynamicEplb) next.set("dynamic", "1");
   if (c?.numRedundantExperts !== undefined && c.numRedundantExperts > 0) {
     next.set("redundantExperts", String(c.numRedundantExperts));
   }
+  if (c?.enableMlapo !== undefined) next.set("mlapo", c.enableMlapo ? "1" : "0");
   next.set("u", formatUtilizationParam(payload.u));
   if (c?.autoMaxModelLen === "auto" || c?.autoMaxModelLen === "-1") next.set("maxLen", c.autoMaxModelLen);
   else if (c?.maxModelLen !== undefined) next.set("maxLen", String(c.maxModelLen));
@@ -1258,6 +1320,12 @@ export function buildCalculatorReturnToFromDeploy(
   }
   if (c?.includeVisionEncoder) next.set("vit", "1");
   if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
+  if (c?.pdGatewayApiReplicas !== undefined && c.pdGatewayApiReplicas > 1) {
+    next.set("pdGatewayApiReplicas", String(c.pdGatewayApiReplicas));
+  }
+  if (c?.payloadGiBps !== undefined && c.payloadGiBps > 0 && c.payloadGiBps !== 20) {
+    next.set("payloadGiBps", String(Number(c.payloadGiBps.toFixed(3))));
+  }
   const safeBlockers = sanitizeExportBlockReasons(c?.exportBlockReasons);
   if (safeBlockers && safeBlockers.length > 0) {
     let encodedBlockers = JSON.stringify(safeBlockers);
@@ -2506,7 +2574,15 @@ function buildCompactSafetyCalc(calc: HardwareDeployCalculatorRoundTrip): Hardwa
     ...(calc.cudagraphMode ? { cudagraphMode: calc.cudagraphMode } : {}),
     ...(calc.enforceEager ? { enforceEager: true } : {}),
     ...(calc.useV2ModelRunner !== undefined ? { useV2ModelRunner: calc.useV2ModelRunner } : {}),
+    ...(calc.dynamicEplb ? { dynamicEplb: true } : {}),
+    ...(calc.enableMlapo !== undefined ? { enableMlapo: calc.enableMlapo } : {}),
     ...(calc.pdGatewayPolicy ? { pdGatewayPolicy: calc.pdGatewayPolicy } : {}),
+    ...(calc.pdGatewayApiReplicas !== undefined && calc.pdGatewayApiReplicas > 1
+      ? { pdGatewayApiReplicas: calc.pdGatewayApiReplicas }
+      : {}),
+    ...(calc.payloadGiBps !== undefined && calc.payloadGiBps !== 20
+      ? { payloadGiBps: calc.payloadGiBps }
+      : {}),
     ...(calc.totalDeviceGiB !== undefined ? { totalDeviceGiB: calc.totalDeviceGiB } : {}),
     ...(calc.weightRevision ? { weightRevision: calc.weightRevision } : {}),
     ...(calc.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
@@ -2861,6 +2937,12 @@ export function poolSliceV2ToLegacyPayload(
   } = v2.calc ?? {};
   const mergedCalc: HardwareDeployCalculatorRoundTrip = {
     ...sharedCalc,
+    ...(slice.weightPrecision !== undefined ? { weightPrecision: slice.weightPrecision } : {}),
+    ...(slice.cudagraphMode !== undefined ? { cudagraphMode: slice.cudagraphMode } : {}),
+    ...(slice.enforceEager !== undefined ? { enforceEager: slice.enforceEager } : {}),
+    ...(slice.numSpecTokens !== undefined && slice.numSpecTokens > 0
+      ? { numSpecTokens: slice.numSpecTokens }
+      : {}),
     ...(slice.totalDeviceGiB !== undefined ? { totalDeviceGiB: slice.totalDeviceGiB } : {}),
     ...(slice.dpLocal !== undefined ? { dpLocal: slice.dpLocal } : {}),
     ...(slice.pcp > 1 ? { pcp: slice.pcp } : {}),

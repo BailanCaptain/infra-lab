@@ -52,16 +52,18 @@ describe("ExperimentMenu P1-6 Export UI & 2x PNG Rasterizer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders all 6 ExperimentMenu actions preserving indices 0..3 and appending vector chart + offline HTML exports", () => {
+  it("renders all 7 ExperimentMenu actions preserving indices 0..5 and appending copy-share-url", () => {
     const html = renderToStaticMarkup(
       <ExperimentMenu actions={makeActions()} label="双池部署" defaultPanel="menu" />,
     );
     const items = html.match(/role="menuitem"/g) ?? [];
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(7);
     expect(html).toContain('data-testid="wb5-menu-export-charts"');
     expect(html).toContain("导出矢量图表 (.svg / 2× .png)");
     expect(html).toContain('data-testid="wb5-menu-export-html"');
     expect(html).toContain("导出工程评审报告 (.html)");
+    expect(html).toContain('data-testid="wb5-menu-copy-share-url"');
+    expect(html).toContain("复制分享链接");
   });
 
   it("renders ExportChartsPanel with Porcelain/Basalt toggle, RFC/Blog layout, live SVG preview, and plugin charts", () => {

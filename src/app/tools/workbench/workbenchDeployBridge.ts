@@ -32,8 +32,8 @@ import {
   MAX_DEPLOY_OVERLAY_RANKS,
   parseHardwareDeployOverlayV2,
 } from "../../model/hardwareDeployOverlay";
-import { serializeCustomModelForShare } from "../workbenchHandoff";
 import type { ClassifiedScriptParam, WorkbenchTopologyMode } from "./types";
+import { serializeCustomModelForShareFast } from "./workbenchHandoffLite";
 
 export {
   ASCEND_CALC_CARDS,
@@ -161,6 +161,13 @@ export function extractCleanPdPoolOverrides(
   return {
     ...(overrides.prefillInstances !== undefined ? { prefillInstances: overrides.prefillInstances } : {}),
     ...(overrides.decodeInstances !== undefined ? { decodeInstances: overrides.decodeInstances } : {}),
+    ...(overrides.decodeCardId !== undefined ? { decodeCardId: overrides.decodeCardId } : {}),
+    ...(overrides.decodeWeightPrecision !== undefined
+      ? { decodeWeightPrecision: overrides.decodeWeightPrecision }
+      : {}),
+    ...(overrides.decodeTotalDeviceGiB !== undefined
+      ? { decodeTotalDeviceGiB: overrides.decodeTotalDeviceGiB }
+      : {}),
     ...(overrides.decodeTpSize !== undefined ? { decodeTpSize: overrides.decodeTpSize } : {}),
     ...(overrides.decodeDpSize !== undefined ? { decodeDpSize: overrides.decodeDpSize } : {}),
     ...(overrides.decodeDpLocalSize !== undefined ? { decodeDpLocalSize: overrides.decodeDpLocalSize } : {}),
@@ -179,6 +186,19 @@ export function extractCleanPdPoolOverrides(
       ? { decodeGpuMemoryUtilization: overrides.decodeGpuMemoryUtilization }
       : {}),
     ...(overrides.decodeMaxModelLen !== undefined ? { decodeMaxModelLen: overrides.decodeMaxModelLen } : {}),
+    ...(overrides.decodeCudagraphMode !== undefined
+      ? { decodeCudagraphMode: overrides.decodeCudagraphMode }
+      : {}),
+    ...(overrides.decodeEnforceEager !== undefined
+      ? { decodeEnforceEager: overrides.decodeEnforceEager }
+      : {}),
+    ...(overrides.decodeNumSpecTokens !== undefined
+      ? { decodeNumSpecTokens: overrides.decodeNumSpecTokens }
+      : {}),
+    ...(overrides.decodeSpeculativeConfig !== undefined
+      ? { decodeSpeculativeConfig: overrides.decodeSpeculativeConfig }
+      : {}),
+    ...(overrides.kvConnector !== undefined ? { kvConnector: overrides.kvConnector } : {}),
     ...(overrides.payloadGiBps !== undefined ? { payloadGiBps: overrides.payloadGiBps } : {}),
     ...(overrides.pdGatewayPolicy !== undefined ? { pdGatewayPolicy: overrides.pdGatewayPolicy } : {}),
     ...(overrides.pdGatewayApiReplicas !== undefined
@@ -198,6 +218,9 @@ export function buildCleanTopologySwitchOverrides(
     instanceCount,
     prefillInstances,
     decodeInstances,
+    decodeCardId: _dCard,
+    decodeWeightPrecision: _dPrec,
+    decodeTotalDeviceGiB: _dHbm,
     decodeTpSize: _dTp,
     decodeDpSize: _dDp,
     decodeDpLocalSize: _dDpLocal,
@@ -210,6 +233,10 @@ export function buildCleanTopologySwitchOverrides(
     decodeMaxNumSeqs: _dSeqs,
     decodeGpuMemoryUtilization: _dMem,
     decodeMaxModelLen: _dMaxLen,
+    decodeCudagraphMode: _dCg,
+    decodeEnforceEager: _dEager,
+    decodeNumSpecTokens: _dSpecTok,
+    decodeSpeculativeConfig: _dSpecCfg,
     payloadGiBps,
     kvConnector: _kvConn,
     pdGatewayPolicy,
@@ -352,7 +379,9 @@ export function buildNativeHardwareOverlayParams(
       ...(cfg.dpLocalSize !== undefined ? { dpLocal: cfg.dpLocalSize } : {}),
       ...(cfg.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
       ...(cfg.enableEplb ? { enableEplb: true } : {}),
+      ...(cfg.dynamicEplb ? { dynamicEplb: true } : {}),
       ...(cfg.numRedundantExperts ? { numRedundantExperts: cfg.numRedundantExperts } : {}),
+      ...(cfg.enableMlapo !== undefined ? { enableMlapo: cfg.enableMlapo } : {}),
       weightPrecision: cfg.weightPrecision,
       ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
       kvCacheDtype: cfg.kvCacheDtype,
@@ -370,6 +399,12 @@ export function buildNativeHardwareOverlayParams(
         ? { maxCudagraphCaptureSize: cfg.maxCudagraphCaptureSize }
         : {}),
       ...(cfg.pdGatewayPolicy ? { pdGatewayPolicy: cfg.pdGatewayPolicy } : {}),
+      ...(cfg.pdGatewayApiReplicas !== undefined && cfg.pdGatewayApiReplicas > 1
+        ? { pdGatewayApiReplicas: cfg.pdGatewayApiReplicas }
+        : {}),
+      ...(cfg.topology === "pd" && cfg.payloadGiBps !== undefined && cfg.payloadGiBps !== 20
+        ? { payloadGiBps: cfg.payloadGiBps }
+        : {}),
       ...(rawConnector ? { rawConnector } : {}),
       ...(uniqueBlockReasons && uniqueBlockReasons.length > 0
         ? { exportBlockReasons: uniqueBlockReasons }
@@ -400,7 +435,7 @@ export function buildNativeHardwareOverlayParams(
         });
 
     const compact = report.model.source.compactConfigJson
-      ? serializeCustomModelForShare(report.model.source.compactConfigJson)
+      ? serializeCustomModelForShareFast(report.model.source.compactConfigJson)
       : null;
     const link = buildHardwareDeployHrefV2(
       payload,

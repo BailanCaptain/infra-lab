@@ -1,4 +1,4 @@
-import { isNativeFloat } from "../../modelspec/precisions";
+import { getWeightPrecisionSpec, isNativeFloat } from "../../modelspec/precisions";
 import { EXPERIMENT_FIELD_BY_KEY } from "./experimentFieldRegistry";
 import type { RoleDeployment } from "./workbenchContracts";
 import type { WorkbenchDeploymentReport } from "./workbenchTrace";
@@ -215,6 +215,20 @@ interface RoleSerialization {
   readonly layout: MultiNodeLayout;
   readonly pcp: number;
   readonly nodes: number;
+  readonly defaultModelPath: string;
+}
+
+function hasDistinctRolePrecisions(report: WorkbenchDeploymentReport): boolean {
+  if (report.effectiveConfig.topology !== "pd") return false;
+  const pRole = report.roles.find((r) => r.role === "prefill");
+  const dRole = report.roles.find((r) => r.role === "decode");
+  if (!pRole || !dRole) return false;
+  return pRole.plan.inputSummary.weightPrecision !== dRole.plan.inputSummary.weightPrecision;
+}
+
+function defaultModelPathForRole(report: WorkbenchDeploymentReport, pool: RoleDeployment["role"]): string {
+  if (!hasDistinctRolePrecisions(report)) return "/mnt/weight/model";
+  return pool === "decode" ? "/mnt/weight/decode-model" : "/mnt/weight/prefill-model";
 }
 
 function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment): RoleSerialization {
@@ -316,8 +330,12 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
   }
 
   const roleWeightPrecision = summary.weightPrecision;
+  const cliQuantFlag =
+    getWeightPrecisionSpec(roleWeightPrecision)?.cliQuantizationFlag ??
+    (roleWeightPrecision.startsWith("w") || isNativeFloat(roleWeightPrecision) ? "ascend" : null);
+  const defaultModelPath = defaultModelPathForRole(report, pool);
   const config: Record<string, unknown> = {
-    model: "/mnt/weight/model",
+    model: defaultModelPath,
     served_model_name: "infra-lab",
     tensor_parallel_size: int(role.tpSize, 128),
     data_parallel_size: int(role.dpSize, 128),
@@ -326,9 +344,7 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     ...(role.enableEp ? { enable_expert_parallel: true } : {}),
     ...(enableEplb ? { enable_eplb: true, eplb_config: eplbConfig } : {}),
     ...(eager ? { enforce_eager: true } : { compilation_config: compilationConfig }),
-    ...(roleWeightPrecision.startsWith("w") || isNativeFloat(roleWeightPrecision)
-      ? { quantization: "ascend" }
-      : {}),
+    ...(cliQuantFlag ? { quantization: cliQuantFlag } : {}),
     ...(c.kvCacheDtype !== "auto" ? { kv_cache_dtype: c.kvCacheDtype } : {}),
     dtype: c.activationDtype === "float16" || roleWeightPrecision === "fp16" ? "float16" : "bfloat16",
     max_model_len: int(role.maxModelLen, 16777216),
@@ -376,16 +392,16 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
       return `${cli} ${String(v)}`;
     });
 
-  return { config, env: roleEnv, flags, layout, pcp, nodes };
+  return { config, env: roleEnv, flags, layout, pcp, nodes, defaultModelPath };
 }
 
 /** Build a clean single-role `vllm serve` command string for Doctor handoff. */
 export function buildRoleServeCommand(report: WorkbenchDeploymentReport, role: RoleDeployment): string {
-  const { env, flags } = serializeRole(report, role);
+  const { env, flags, defaultModelPath } = serializeRole(report, role);
   const envPrefix = Object.entries(env)
     .map(([k, v]) => `${k}=${v}`)
     .join(" ");
-  return `${envPrefix ? `${envPrefix} ` : ""}vllm serve /mnt/weight/model ${flags.join(" ")}`;
+  return `${envPrefix ? `${envPrefix} ` : ""}vllm serve ${defaultModelPath} ${flags.join(" ")}`;
 }
 
 /** Only typed, validated numbers and constants enter shell source. No raw
@@ -481,7 +497,7 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
     const { role: pool, instanceIds } = role;
     const key = pool === "mixed" ? "union" : pool;
     const prefix = pool === "mixed" ? "hybrid" : pool === "prefill" ? "p" : "d";
-    const { config, env: roleEnv, flags, layout, nodes } = serializeRole(report, role);
+    const { config, env: roleEnv, flags, layout, nodes, defaultModelPath } = serializeRole(report, role);
     if (layout.kind === "ray" || layout.kind === "dp-ray") hasRayCluster = true;
 
     deploy[`${prefix}_instances_num`] = int(role.instanceCount, 128);
@@ -586,7 +602,7 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
             "#!/bin/sh",
             "set -eu",
             ...exportLines,
-            `MODEL_PATH="\${MODEL_PATH:-/mnt/weight/model}"`,
+            `MODEL_PATH="\${MODEL_PATH:-${defaultModelPath}}"`,
             'case "$MODEL_PATH" in /*) ;; *) echo "Use an absolute model path" >&2; exit 2;; esac',
             `exec vllm serve "$MODEL_PATH" ${args.join(" ")}`,
             "",
@@ -612,12 +628,28 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
     json({ motor_deploy_config: deploy, motor_coordinator_config, ...engines }),
   );
   files.set("motor/env.json", json(env));
+  const prefillRole = report.roles.find((r) => r.role === "prefill") ?? report.roles[0];
+  const decodeRole = report.roles.find((r) => r.role === "decode");
+  const distinctRoleWeights = hasDistinctRolePrecisions(report);
   files.set(
     "verification/expected-capacity.json",
     json({
       topology: c.topology,
       precision: c.weightPrecision,
+      prefillPrecision: prefillRole?.plan.inputSummary.weightPrecision ?? c.weightPrecision,
+      ...(decodeRole ? { decodePrecision: decodeRole.plan.inputSummary.weightPrecision } : {}),
+      kvCacheDtype: c.kvCacheDtype,
+      ...(decodeRole ? { decodeKvQuant: decodeRole.plan.inputSummary.kvCacheDtype } : {}),
       ...(c.totalDeviceGiB !== undefined ? { totalDeviceGiB: c.totalDeviceGiB } : {}),
+      ...(c.decodeTotalDeviceGiB !== undefined ? { decodeTotalDeviceGiB: c.decodeTotalDeviceGiB } : {}),
+      ...(distinctRoleWeights
+        ? {
+            roleWeightPaths: {
+              prefill: "/mnt/weight/prefill-model",
+              decode: "/mnt/weight/decode-model",
+            },
+          }
+        : {}),
       ...(c.weightRevision !== undefined ? { weightRevision: c.weightRevision } : {}),
       instances: inventory,
       ranks: report.rankBindings.map(({ instanceId, rank, cardIndex, dieIndex, memory: m }) => ({

@@ -18,7 +18,6 @@ import {
   type RooflinePhase,
   type RooflineRegime,
   resolveRooflineCeiling,
-  rooflineCeilingAt,
 } from "../rooflineGeometry";
 import type { ProvenanceKind } from "./monographTheme";
 
@@ -190,8 +189,23 @@ export function resolveExportRooflineDataset(
     const safeBytes = Math.max(1, rawBytes);
     const safeFlops = step.flops;
     const arithmeticIntensity = safeFlops / safeBytes;
-    const ceilingTflops = Math.max(1e-6, rooflineCeilingAt(ceiling, arithmeticIntensity));
-    const eff = analyticalEfficiency(step, arithmeticIntensity, ceiling.ridgePointFlopPerByte);
+    const isUnquantizedStaticW8MoeExpert =
+      (ceiling.precisionId === "w8a8" || staticNoMoe) &&
+      ceiling.secondaryPeakTflops !== null &&
+      ceiling.secondaryRidgePointFlopPerByte !== null &&
+      (step.opId.includes("moe_experts") ||
+        step.opId.includes("routed_expert") ||
+        step.opId.includes("expert_gate_up") ||
+        step.opId.includes("expert_down"));
+    const opPeakTflops = isUnquantizedStaticW8MoeExpert ? ceiling.secondaryPeakTflops! : ceiling.peakTflops;
+    const opRidge = isUnquantizedStaticW8MoeExpert
+      ? ceiling.secondaryRidgePointFlopPerByte!
+      : ceiling.ridgePointFlopPerByte;
+    const ceilingTflops = Math.max(
+      1e-6,
+      Math.min(opPeakTflops, (Math.max(0, arithmeticIntensity) * ceiling.hbmBandwidthGBs) / 1000),
+    );
+    const eff = analyticalEfficiency(step, arithmeticIntensity, opRidge);
     const idealTflops = ceilingTflops * eff;
     const rawDurationMs = safeFlops / (idealTflops * 1e9);
     const durationMs = Math.max(1e-4, rawDurationMs);
@@ -199,9 +213,9 @@ export function resolveExportRooflineDataset(
     const achievedTflops = safeFlops / (durationMs * 1e9);
     const efficiencyPct = Math.max(0, Math.min(100, (100 * achievedTflops) / ceilingTflops));
     const regime: RooflineRegime =
-      arithmeticIntensity >= ceiling.ridgePointFlopPerByte * 1.15
+      arithmeticIntensity >= opRidge * 1.15
         ? "compute"
-        : arithmeticIntensity <= ceiling.ridgePointFlopPerByte * 0.85
+        : arithmeticIntensity <= opRidge * 0.85
           ? "memory"
           : "ridge";
     basisCounts[basis] += 1;

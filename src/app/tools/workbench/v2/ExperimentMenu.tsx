@@ -1,9 +1,21 @@
 import "../../../../design/workbench-v2-controls.css";
-import { ChartColumn, ChevronDown, FileCode2, FileInput, ImageDown, Package, Save, X } from "lucide-react";
+import {
+  ChartColumn,
+  Check,
+  ChevronDown,
+  FileCode2,
+  FileInput,
+  ImageDown,
+  Link2,
+  Package,
+  Save,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchDeploymentReport, WorkbenchModelInput } from "@/sim/pareto/a3/workbenchTrace";
+import type { VersionProvenance } from "@/sim/rules/versionNormalization";
 import type { ExportSweepDataset } from "@/viz2d/workbench/v2/export/exportSweepData";
 import type { ChartExportTheme } from "@/viz2d/workbench/v2/export/monographTheme";
 import { buildExportFilename } from "./export/rasterizeSvgToPng";
@@ -21,6 +33,8 @@ export interface ExperimentActions {
   measurement: Measurement | null;
   reconcile: (m: Measurement | null) => void;
   exportBlockedReason?: string | null;
+  /** Optional legacy version redirect provenance preserved when exporting experiment JSON. */
+  versionProvenance?: VersionProvenance | null;
   /** Optional A/B baseline report for diff tables & dual-series export plots. */
   baselineReport?: WorkbenchDeploymentReport | null;
   /** Optional live simulated sweep dataset (falls back to analytical physics curves). */
@@ -65,6 +79,7 @@ export function ExperimentMenu({
   const [panel, show] = useState<"menu" | "import" | "charts" | "error" | null>(defaultPanel);
   const [error, fail] = useState(""),
     [checked, confirm] = useState(false),
+    [copiedLink, setCopiedLink] = useState(false),
     [beforeSnapshot, setBeforeSnapshot] = useState<{ name: string; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null),
     serial = useRef(0),
@@ -107,13 +122,39 @@ export function ExperimentMenu({
       } else {
         const { saveExperiment } = await import("@/sim/pareto/a3/workbenchExperiment");
         download(
-          new Blob([saveExperiment(report, model, load, jobs)], { type: "application/json" }),
+          new Blob([saveExperiment(report, model, load, jobs, actions.versionProvenance)], {
+            type: "application/json",
+          }),
           "infra-lab-experiment.json",
         );
       }
       show(null);
     } catch (e) {
       fail((e as Error).message);
+      show("error");
+    }
+  }
+  async function copyShareUrl() {
+    if (typeof window === "undefined") return;
+    const href = window.location.href;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(href);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = href;
+        ta.setAttribute("readonly", "true");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      fail("无法访问剪贴板，请直接复制浏览器地址栏链接。");
       show("error");
     }
   }
@@ -239,6 +280,15 @@ export function ExperimentMenu({
           >
             <FileCode2 />
             导出工程评审报告 (.html)
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="wb5-menu-copy-share-url"
+            onClick={() => void copyShareUrl()}
+          >
+            {copiedLink ? <Check /> : <Link2 />}
+            {copiedLink ? "已复制当前分享链接" : "复制分享链接（含当前双池与参数配置）"}
           </button>
         </div>
       ) : (

@@ -297,33 +297,6 @@
   margin: auto;
   color: var(--color-ink-muted);
 }
-.wb2-overlay {
-  position: absolute;
-  max-height: 75vh;
-  overflow: auto;
-  width: min(940px, 81vw);
-  padding: 24px;
-  background: var(--color-surface-elevated);
-  border: 1px solid var(--wb-stroke);
-  border-radius: 8px;
-  color: var(--color-ink);
-}
-.wb2-overlay::backdrop {
-  background: var(--color-scrim, rgba(23, 25, 34, 0.19));
-}
-.wb2-overlay p,
-.wb2-overlay h3 {
-  margin-bottom: 1em;
-}
-.wb2-close {
-  position: absolute;
-  right: 12px;
-  top: 12px;
-}
-.wb2-overlay .wb2-metrics td,
-.wb2-overlay .wb2-metrics th {
-  padding: 8px;
-}
 .wb2-full-totals {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

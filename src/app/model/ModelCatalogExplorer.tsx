@@ -12,6 +12,7 @@ import {
   buildCatalogHardwareFallbackHref,
   resolveBuiltinCatalogModelFromParams,
   resolveCatalogDeployPlan,
+  resolveCatalogVersionNotice,
 } from "./catalogPlanLite";
 import { copyValidatedCatalogContextParams, resolveLiteExperienceBackTarget } from "./experienceFrameLite";
 import { type ModelFocus, ModelStructure } from "./ModelStructure";
@@ -107,6 +108,7 @@ export function ModelCatalogExplorer() {
   const [imported, setImported] = useState<Model[]>([]);
   const [notice, setNotice] = useState(() => (params.get("customModel")?.trim() ? "" : initial.error));
   const [oversizedNoticeDismissedFor, setOversizedNoticeDismissedFor] = useState<string | null>(null);
+  const [versionNoticeDismissedFor, setVersionNoticeDismissedFor] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [rankLocatorOpen, setRankLocatorOpen] = useState(false);
   const [selectedRank, setSelectedRank] = useState(() => parseRankParam(params.get("rank")));
@@ -136,10 +138,10 @@ export function ModelCatalogExplorer() {
   const needsFullCatalogPlan = hasCustomModelParam || !isCatalogModel || rankLocatorOpen;
 
   useEffect(() => {
-    if (!hasCustomModelParam && catalogPlanError) {
+    if (!needsFullCatalogPlan && catalogPlanError) {
       setCatalogPlanError(null);
     }
-  }, [hasCustomModelParam, catalogPlanError]);
+  }, [needsFullCatalogPlan, catalogPlanError]);
 
   useEffect(() => {
     if (!needsFullCatalogPlan || catalogPlanMod || catalogPlanError) return;
@@ -387,9 +389,12 @@ export function ModelCatalogExplorer() {
     [setSearchParams, totalCards],
   );
 
+  const rawVersionParam = params.get("version")?.trim() ?? "";
+  const versionRedirectNotice = useMemo(() => resolveCatalogVersionNotice(params), [params]);
   const activeNotice =
     catalogPlanError ||
     notice ||
+    (versionRedirectNotice && versionNoticeDismissedFor !== rawVersionParam ? versionRedirectNotice : "") ||
     (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff.notice ?? ""));
   const visionAvailable = Boolean(plan.visionEncoderAvailable && plan.visionEncoderLedger);
   const visionLedger = plan.visionEncoderLedger ?? null;
@@ -534,7 +539,9 @@ export function ModelCatalogExplorer() {
             onClick={() => {
               if (catalogPlanError) setCatalogPlanError(null);
               else if (notice) setNotice("");
-              else setOversizedNoticeDismissedFor(m.id);
+              else if (versionRedirectNotice && versionNoticeDismissedFor !== rawVersionParam) {
+                setVersionNoticeDismissedFor(rawVersionParam);
+              } else setOversizedNoticeDismissedFor(m.id);
             }}
           >
             <X />

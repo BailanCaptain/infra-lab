@@ -1,0 +1,354 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import { buildRoleServeCommand, deployPackTar } from "../../../sim/pareto/a3/deployPackTar";
+import {
+  buildPoolPatch,
+  buildSmartXpydPatch,
+  buildSyncDecodeFromPrefillPatch,
+} from "../../../sim/pareto/a3/pdPoolConfig";
+import { DEPLOYMENT_DEFAULTS, defaultRuntimeLoad } from "../../../sim/pareto/a3/workbenchSnapshots";
+import { evaluateWorkbenchDeployment } from "../../../sim/pareto/a3/workbenchTrace";
+import { buildChartExportContext } from "../../../viz2d/workbench/v2/export/chartRegistry";
+import { resolveExportRooflineDataset } from "../../../viz2d/workbench/v2/export/exportRooflineData";
+import { resolveExportSweepDataset } from "../../../viz2d/workbench/v2/export/exportSweepData";
+import { serializeHbmCompositionSvg } from "../../../viz2d/workbench/v2/export/hbmCompositionSvg";
+import { buildOfflineEngineeringReportHtml } from "../../../viz2d/workbench/v2/export/offlineHtmlReport";
+import {
+  resolveExportParetoDataset,
+  serializeParetoFrontierSvg,
+} from "../../../viz2d/workbench/v2/export/paretoSvg";
+import { buildParetoDataset } from "../../../viz2d/workbench/v2/paretoGeometry";
+import { encodeDoctorCommandParam } from "../quickDoctorLink";
+import { InferenceWorkbench } from "./InferenceWorkbench";
+import { resolveWorkbenchUrlSnapshot } from "./v25/shell/urlSnapshotResolver";
+import { listWorkbenchModelPresets } from "./workbenchDeployBridge";
+
+function extractTarTextMap(bytes: Uint8Array): Map<string, string> {
+  const dec = new TextDecoder();
+  const out = new Map<string, string>();
+  let offset = 0;
+  while (offset + 512 <= bytes.length) {
+    const header = bytes.subarray(offset, offset + 512);
+    if (header.every((b) => b === 0)) break;
+    const name = dec.decode(header.subarray(0, 100)).replace(/\0.*$/, "");
+    const sizeStr = dec.decode(header.subarray(124, 136)).replace(/\0.*$/, "").trim();
+    const size = Number.parseInt(sizeStr || "0", 8);
+    offset += 512;
+    if (name) {
+      out.set(name, dec.decode(bytes.subarray(offset, offset + size)));
+    }
+    offset += Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+function renderWorkbenchSsr(url: string): string {
+  return renderToStaticMarkup(
+    <MemoryRouter initialEntries={[url]}>
+      <InferenceWorkbench />
+    </MemoryRouter>,
+  );
+}
+
+describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01..P3-02)", () => {
+  const presets = listWorkbenchModelPresets();
+
+  it("P1-01: propagates live Roofline & Pareto extras (unit/SLO/refCard) into SVG and Offline HTML", () => {
+    const modelInput = { presetId: "qwen3-30b-a3b" } as const;
+    const report = evaluateWorkbenchDeployment({
+      model: modelInput,
+      overrides: {
+        ...DEPLOYMENT_DEFAULTS,
+        topology: "pd",
+        cardId: "a2-64g",
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        decodeCardId: "a2-64g",
+        decodeTpSize: 4,
+        decodeDpSize: 1,
+        decodeEnableEp: true,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+      },
+    });
+    const load = defaultRuntimeLoad("pd");
+    const liveRoofline = resolveExportRooflineDataset(report, load).dataset;
+    const livePareto = buildParetoDataset({
+      inputs: [
+        {
+          side: "A",
+          slotValue: 1,
+          slotLabel: "C=1",
+          summary: { outputTokPerSec: 120, tpotP95Ms: 18, ttftP95Ms: 220, goodputReqPerSec: 0.4 },
+          hardware: { chips: 8, dies: 8 },
+          canBoot: true,
+          sloMet: true,
+        },
+        {
+          side: "A",
+          slotValue: 8,
+          slotLabel: "C=8",
+          summary: { outputTokPerSec: 640, tpotP95Ms: 24, ttftP95Ms: 310, goodputReqPerSec: 1.8 },
+          hardware: { chips: 8, dies: 8 },
+          selected: true,
+          canBoot: true,
+          sloMet: true,
+        },
+        {
+          side: "A",
+          slotValue: 64,
+          slotLabel: "C=64",
+          summary: { outputTokPerSec: 1200, tpotP95Ms: 95, ttftP95Ms: 900, goodputReqPerSec: 0 },
+          hardware: { chips: 8, dies: 8 },
+          canBoot: true,
+          sloMet: false,
+        },
+        {
+          side: "A",
+          slotValue: 128,
+          slotLabel: "C=128",
+          summary: { outputTokPerSec: 1500, tpotP95Ms: 18, ttftP95Ms: 200, goodputReqPerSec: 2.0 },
+          hardware: { chips: 8, dies: 8 },
+          canBoot: false,
+          sloMet: true,
+        },
+      ],
+      sloTpotMs: 35,
+      unit: "die",
+    });
+    expect(livePareto.pointsA.find((p) => p.slotValue === 64)?.feasible).toBe(false);
+    expect(livePareto.pointsA.find((p) => p.slotValue === 128)?.feasible).toBe(false);
+    expect(livePareto.kneePoint?.slotValue).toBe(8);
+
+    const extras = {
+      rooflineDataset: liveRoofline,
+      referenceCardId: "a3-die64g",
+      paretoDataset: livePareto,
+      paretoUnit: "die",
+      paretoSloTpotMs: 35,
+    } as const;
+    const ctx = buildChartExportContext({ report, load, extras });
+    const sweep = resolveExportSweepDataset(report, load);
+    const paretoResolved = resolveExportParetoDataset(report, load, sweep, { extras });
+    expect(paretoResolved.dataset.unit).toBe("die");
+    expect(paretoResolved.dataset.sloTpotMs).toBe(35);
+    const paretoSvg = serializeParetoFrontierSvg(ctx, paretoResolved, sweep);
+    expect(paretoSvg).toContain("tok/s/Die");
+    expect(paretoSvg).toContain("35");
+
+    const html = buildOfflineEngineeringReportHtml({
+      modelInput,
+      report,
+      load,
+      extras,
+    });
+    expect(html).toContain("tok/s/Die");
+    expect(html).toContain("A3");
+  });
+
+  it("P1-02 & P1-03: standalone dcmd materializes CLI defaults and isolates Decode visible devices from Prefill", () => {
+    const pcmd = encodeDoctorCommandParam(
+      "ASCEND_RT_VISIBLE_DEVICES=0,1 vllm serve Qwen/Qwen3-30B-A3B -tp 2 --enable-expert-parallel --enforce-eager",
+    );
+    const dcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-30B-A3B");
+    const snap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A2`),
+      presets,
+    );
+    expect(snap.parseError).toBeNull();
+    expect(snap.overridesA.visibleDevices).toEqual([0, 1]);
+    expect(snap.overridesA.decodeVisibleDevices).toEqual([]);
+    expect(snap.overridesA.decodeTpSize).toBe(1);
+    expect(snap.overridesA.decodeEnableEp).toBe(false);
+    expect(snap.overridesA.decodeEnforceEager).toBe(false);
+
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: { ...snap.overridesA, version: "v0.34.0", maxModelLen: 8192 },
+    });
+    expect(report.canBoot).toBe(true);
+    const decodeRole = report.roles.find((r) => r.role === "decode")!;
+    const decodeCmd = buildRoleServeCommand(report, decodeRole);
+    expect(decodeCmd).not.toContain("ASCEND_RT_VISIBLE_DEVICES=0,1");
+    expect(decodeCmd).not.toContain("--enable-expert-parallel");
+    expect(decodeCmd).not.toContain("--enforce-eager");
+  });
+
+  it("P1-04 & P2-01 & P2-02: dual hardware & mixed-precision PD export TAR with fp8 CLI flag and per-role weight paths", () => {
+    const pcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2 --quantization ascend");
+    const dcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2 --quantization fp8");
+    const snap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A5`),
+      presets,
+    );
+    expect(snap.parseError).toBeNull();
+    expect(snap.overridesA.cardId).toBe("a2-64g");
+    expect(snap.overridesA.decodeCardId).toBe("950dt-128g");
+    expect(snap.overridesA.exportBlockReasons ?? []).toEqual([]);
+
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        version: "v0.34.0",
+        cardId: "950dt-128g",
+        weightPrecision: "bf16",
+        tpSize: 1,
+        dpSize: 1,
+        prefillInstances: 1,
+        decodeCardId: "950dt-128g",
+        decodeWeightPrecision: "fp8_block",
+        decodeTpSize: 1,
+        decodeDpSize: 1,
+        decodeInstances: 1,
+        decodeTotalDeviceGiB: 114,
+        maxModelLen: 8192,
+      },
+    });
+    expect(report.canBoot).toBe(true);
+    const files = extractTarTextMap(deployPackTar(report));
+    const prefillId = report.roles.find((r) => r.role === "prefill")!.instanceIds[0]!;
+    const decodeId = report.roles.find((r) => r.role === "decode")!.instanceIds[0]!;
+    expect(files.get(`launch/${decodeId}.sh`)).toContain("--quantization fp8");
+    expect(files.get(`launch/${decodeId}.sh`)).toContain("/mnt/weight/decode-model");
+    expect(files.get(`launch/${prefillId}.sh`)).toContain("/mnt/weight/prefill-model");
+
+    const cap = JSON.parse(files.get("verification/expected-capacity.json") ?? "{}");
+    expect(cap.prefillPrecision).toBe("bf16");
+    expect(cap.decodePrecision).toBe("fp8_block");
+    expect(cap.decodeTotalDeviceGiB).toBe(114);
+    expect(cap.roleWeightPaths).toEqual({
+      prefill: "/mnt/weight/prefill-model",
+      decode: "/mnt/weight/decode-model",
+    });
+  });
+
+  it("P2-03..P2-08, P2-18..P2-19, P3-01..P3-02, WZ2 P3-07: report, HBM SVG, sweep gate, pdPoolConfig, OOM banner, Roofline & >=12px", () => {
+    const heteroInput = { presetId: "qwen3-8b" } as const;
+    const heteroPd = evaluateWorkbenchDeployment({
+      model: heteroInput,
+      overrides: {
+        topology: "pd",
+        version: "v0.34.0",
+        cardId: "a2-64g",
+        weightPrecision: "w8a8",
+        tpSize: 2,
+        dpSize: 1,
+        blockSize: 128,
+        gpuMemoryUtilization: 0.9,
+        decodeCardId: "950pr-128g",
+        decodeWeightPrecision: "w8a8_dynamic",
+        decodeTpSize: 1,
+        decodeDpSize: 1,
+        decodeEnableEp: true,
+        decodeGpuMemoryUtilization: 0.5,
+        decodeTotalDeviceGiB: 114,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+      },
+    });
+    const load = defaultRuntimeLoad("pd");
+    const ctx = buildChartExportContext({ report: heteroPd, load });
+    const hbmSvg = serializeHbmCompositionSvg(ctx, heteroPd, load);
+    expect(hbmSvg).toContain("W8A8");
+    expect(hbmSvg).toContain("W8A8-Dyn");
+    expect(hbmSvg).not.toContain("×EP");
+    const tinySvgFonts = [...hbmSvg.matchAll(/font-size:\s*([0-9.]+)px/g)]
+      .map((m) => Number(m[1]))
+      .filter((px) => px < 12);
+    expect(tinySvgFonts).toEqual([]);
+
+    const html = buildOfflineEngineeringReportHtml({ modelInput: heteroInput, report: heteroPd, load });
+    const tinyHtmlFonts = [...html.matchAll(/font-size:\s*([0-9.]+)px/g)]
+      .map((m) => Number(m[1]))
+      .filter((px) => px < 12);
+    expect(tinyHtmlFonts).toEqual([]);
+    expect(html).toContain("Decode");
+    expect(html).toContain("950PR");
+
+    // P2-07: pdPoolConfig clears incompatible decodeTotalDeviceGiB when syncing or switching to 64G card
+    const synced = buildSyncDecodeFromPrefillPatch(heteroPd);
+    expect(synced.decodeCardId).toBe("a2-64g");
+    expect(synced.decodeTotalDeviceGiB).toBeUndefined();
+    const cardSwitched = buildPoolPatch(heteroPd, "decode", { cardId: "a2-64g" });
+    expect(cardSwitched.decodeTotalDeviceGiB).toBeUndefined();
+
+    // P2-04 & P2-06: !canBoot report forces sloMet=false in sweep & DeploymentStage shows failing pool u (12%)
+    const oomReport = evaluateWorkbenchDeployment({
+      model: heteroInput,
+      overrides: {
+        topology: "pd",
+        cardId: "a2-64g",
+        tpSize: 2,
+        gpuMemoryUtilization: 0.9,
+        decodeCardId: "a2-64g",
+        decodeTpSize: 1,
+        decodeGpuMemoryUtilization: 0.12,
+        maxModelLen: 8192,
+      },
+    });
+    expect(oomReport.canBoot).toBe(false);
+    const sweep = resolveExportSweepDataset(oomReport, load);
+    expect(sweep.primary.points.every((p) => p.sloMet === false && p.outputTokPerSec === null)).toBe(true);
+    const oomSsr = renderWorkbenchSsr(
+      "/tools?preset=qwen3-8b&topology=pd&card=a2-64g&tp=2&u=0.9&d.card=a2-64g&d.tp=1&d.u=0.12&maxLen=8192",
+    );
+    expect(oomSsr).toContain("12%");
+
+    // WZ2 P2-09 & P3-07: smart xPyD forwards EPLB and static w8a8 uses secondary BF16 ceiling for MoE experts
+    const moeReport = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-30b-a3b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        weightPrecision: "w8a8",
+        tpSize: 4,
+        dpSize: 2,
+        enableEp: true,
+        enableEplb: true,
+        dynamicEplb: true,
+        numRedundantExperts: 16,
+      },
+    });
+    expect(buildSmartXpydPatch(moeReport).topology).toBe("pd");
+    const { dataset: roofDs } = resolveExportRooflineDataset(moeReport, load);
+    expect(roofDs.ceiling.secondaryPeakTflops).toBeDefined();
+    expect(roofDs.points.some((p) => p.title.includes("专家") || p.id.includes("expert"))).toBe(true);
+
+    // P2-18: GLM-5.4 custom config keeps loop_prelude_layers & routed_expert_hidden_size in offline HTML snapshot
+    const glm54ModelInput = {
+      configJson: JSON.stringify({
+        model_type: "glm_moe_dsa",
+        num_hidden_layers: 78,
+        loop_prelude_layers: 4,
+        hidden_size: 6144,
+        intermediate_size: 12288,
+        routed_expert_hidden_size: 2048,
+        num_attention_heads: 64,
+        num_key_value_heads: 64,
+        vocab_size: 154880,
+        max_position_embeddings: 131072,
+        n_routed_experts: 256,
+        num_experts_per_tok: 8,
+        moe_intermediate_size: 2048,
+        kv_lora_rank: 512,
+        qk_rope_head_dim: 64,
+      }),
+    } as const;
+    const glm54Custom = evaluateWorkbenchDeployment({
+      model: glm54ModelInput,
+      overrides: { topology: "mixed", cardId: "a3-die64g", tpSize: 8, dpSize: 2, enableEp: true },
+    });
+    const glmHtml = buildOfflineEngineeringReportHtml({
+      modelInput: glm54ModelInput,
+      report: glm54Custom,
+      load: defaultRuntimeLoad("mixed"),
+    });
+    expect(glmHtml).toContain("loop_prelude_layers");
+    expect(glmHtml).toContain("routed_expert_hidden_size");
+  });
+});

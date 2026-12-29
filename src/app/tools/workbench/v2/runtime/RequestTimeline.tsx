@@ -59,7 +59,7 @@ type Props = {
   plans: ReactNode;
   origin: MetricQuery | null;
   onDeploy: () => void;
-  showReport: (focus: Focus, metric: StatMetric) => void;
+  showReport: (focus: Focus, metric: StatMetric, returnToOrigin?: boolean) => void;
 };
 export function RequestTimeline(props: Props) {
   const {
@@ -206,6 +206,14 @@ function Playback({
   return (
     <>
       {header}
+      {wb.urlNotice && (
+        <div className="wb2-foot" data-warn="true" role="status" data-testid="wb2-url-notice-banner">
+          <span>{wb.urlNotice}</span>
+          <button type="button" onClick={() => wb.setUrlNotice(null)}>
+            知道了
+          </button>
+        </div>
+      )}
       <div
         className="wb2-summary wb2-live-tools"
         data-testid="wb2-timeline"
@@ -246,7 +254,13 @@ function Playback({
           {metrics.focusedCurrentItlMs === null ? "TTFT" : "ITL"}{" "}
           {(metrics.focusedCurrentItlMs ?? metrics.focusedTtftMs)?.toFixed(2) ?? "—"} ms
         </button>
-        <button type="button" className="wb2-plain" onClick={() => showReport(focus, "TTFT")}>
+        <button
+          type="button"
+          className="wb2-plain"
+          onClick={() =>
+            showReport(focus, origin?.cell.scope === "samples" ? origin.cell.metric : "TTFT", Boolean(origin))
+          }
+        >
           {origin ? `← 返回 ${origin.cell.metric} ${origin.cell.stat}` : "查看性能证据"}
         </button>
       </div>

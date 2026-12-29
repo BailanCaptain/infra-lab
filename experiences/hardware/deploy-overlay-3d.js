@@ -144,7 +144,7 @@ const DEPLOY_SHARD_CSS=`
 .hw-root[data-theme="basalt"] .deploy-macro-tag b,.hw-root[data-theme="basalt"] .deploy-macro-badge b,.hw-root[data-theme="basalt"] .deploy-macro-corridor b,.hw-root[data-theme="basalt"] .deploy-macro-corridor small{color:#E6E8EC}
 .hw-root[data-theme="basalt"] .deploy-macro-tag span,.hw-root[data-theme="basalt"] .deploy-macro-badge span,.hw-root[data-theme="basalt"] .deploy-macro-corridor span,.hw-root[data-theme="basalt"] .deploy-macro-tag small{color:#9AA3B2}
 .hw-root[data-theme="basalt"] .deploy-macro-tag.is-warn{background:#2D2312;border-color:#F0B24A}
-.hw-root[data-theme="basalt"] .deploy-macro-corridor{border-top-color:var(--ch-comm,#BA7CE8)}
+.hw-root[data-theme="basalt"] .deploy-macro-corridor{border-top-color:var(--ch-comm,#CC7AFF)}
 `;
 
 function ensureCloneMat(mesh){
@@ -205,6 +205,9 @@ export function createDeployOverlay3D(ctx){
  let activeCalloutEl=null;
  let activeLeaderPath=null;
  let activeLeaderDot=null;
+ let lastCalloutHtml='';
+ let cachedCalloutW=210;
+ let cachedCalloutH=40;
 
  function ensureDeployShardStyles(){
   if(deployShardStyleEl?.isConnected)return;
@@ -625,6 +628,14 @@ export function createDeployOverlay3D(ctx){
   }
   const minTopFor=(x,hw,tagH)=>((bRight>bLeft&&x+hw+4>bLeft&&x-hw-4<bRight)?bSafeBase:16)+tagH;
 
+  // Read any uncached RoCE tag widths BEFORE mutating DOM styles in this frame (eliminating forced reflows).
+  for(const rx of ctx.deployRearExits){
+   if(rx.tagEl&&rx.cachedHalfW===undefined){
+    const measured=rx.tagEl.offsetWidth;
+    if(measured>0)rx.cachedHalfW=Math.max(54,measured*.5);
+   }
+  }
+
   // Adaptive projected-width engraved badges (shown ONLY on close-up when plate >= 38 CSS px)
   for(const item of ctx.deployColEntries){
    if(!item.active||!item.engravedEl)continue;
@@ -662,11 +673,21 @@ export function createDeployOverlay3D(ctx){
      activeLeaderDot.style.display='none';
     }else{
      const ax=(ndc.x*.5+.5)*w,ay=(-ndc.y*.5+.5)*h;
-     activeCalloutEl.innerHTML=`<b>${focusItem.calloutHead}</b><span>${focusItem.calloutSub}</span>`;
+     const nextHtml=`<b>${focusItem.calloutHead}</b><span>${focusItem.calloutSub}</span>`;
+     const htmlChanged=nextHtml!==lastCalloutHtml;
+     if(htmlChanged){
+      activeCalloutEl.innerHTML=nextHtml;
+      lastCalloutHtml=nextHtml;
+     }
      activeCalloutEl.classList.toggle('is-oom',Boolean(focusItem.isOom));
-     activeCalloutEl.style.display='';
-     const cw=activeCalloutEl.offsetWidth||210;
-     const ch=activeCalloutEl.offsetHeight||40;
+     const wasHidden=activeCalloutEl.style.display==='none';
+     if(wasHidden)activeCalloutEl.style.display='';
+     if(htmlChanged||wasHidden){
+      cachedCalloutW=activeCalloutEl.offsetWidth||210;
+      cachedCalloutH=activeCalloutEl.offsetHeight||40;
+     }
+     const cw=cachedCalloutW;
+     const ch=cachedCalloutH;
      const placeLeft=ax>w*.56&&(ax-cw-44)>14;
      activeCalloutEl.classList.toggle('is-left',placeLeft);
      const elbowX=placeLeft?Math.max(cw+16,ax-42):Math.min(w-cw-16,ax+42);
@@ -703,7 +724,11 @@ export function createDeployOverlay3D(ctx){
    }
    rx.tagEl.style.display='';
    const ax=(ndc.x*.5+.5)*w,ay=(-ndc.y*.5+.5)*h;
-   const halfW=Math.max(54,(rx.tagEl.offsetWidth||130)*.5);
+   if(rx.cachedHalfW===undefined){
+    const measured=rx.tagEl.offsetWidth;
+    if(measured>0)rx.cachedHalfW=Math.max(54,measured*.5);
+   }
+   const halfW=rx.cachedHalfW??65;
    const sideShift=ax<w*.5?-Math.min(72,halfW*.55):Math.min(72,halfW*.55);
    vis.push({item:{rank:0,tagEl:rx.tagEl,tickEl:rx.tickEl},ax,ay,tx:ax+sideShift,ty:Math.min(maxContentY-4,ay-14),halfW});
   }

@@ -99,8 +99,7 @@ export function createPlaybackClockStore(options: CreatePlaybackClockStoreOption
     rafId = 0;
     if (disposed || !snapshot.playing) return;
     if (typeof document !== "undefined" && document.hidden) {
-      lastTs = now;
-      rafId = requestAnimationFrame(tick);
+      lastTs = 0;
       return;
     }
     if (lastTs === 0) {
@@ -134,17 +133,46 @@ export function createPlaybackClockStore(options: CreatePlaybackClockStoreOption
 
   const startLoop = () => {
     if (disposed || rafId !== 0 || typeof requestAnimationFrame !== "function") return;
-    lastTs = typeof performance !== "undefined" ? performance.now() : 0;
+    if (typeof document !== "undefined" && document.hidden) {
+      lastTs = 0;
+      return;
+    }
+    lastTs = 0;
     rafId = requestAnimationFrame(tick);
   };
 
+  const handleVisibilityChange = () => {
+    if (disposed) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      stopLoop();
+    } else if (snapshot.playing) {
+      startLoop();
+    }
+  };
+  let visibilityBound = false;
+  const ensureVisibilityListener = () => {
+    if (visibilityBound || typeof document === "undefined") return;
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    visibilityBound = true;
+  };
+  const removeVisibilityListener = () => {
+    if (!visibilityBound || typeof document === "undefined") return;
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+    visibilityBound = false;
+  };
+
   const syncLoop = () => {
-    if (snapshot.playing && !disposed) startLoop();
-    else stopLoop();
+    if (snapshot.playing && !disposed) {
+      ensureVisibilityListener();
+      startLoop();
+    } else {
+      stopLoop();
+      removeVisibilityListener();
+    }
   };
 
   if (snapshot.playing) {
-    startLoop();
+    syncLoop();
   }
 
   return {
@@ -240,6 +268,7 @@ export function createPlaybackClockStore(options: CreatePlaybackClockStoreOption
     },
     stop() {
       stopLoop();
+      removeVisibilityListener();
       if (!disposed && snapshot.playing) {
         updateSnapshot({
           ...snapshot,
@@ -250,6 +279,7 @@ export function createPlaybackClockStore(options: CreatePlaybackClockStoreOption
     dispose() {
       disposed = true;
       stopLoop();
+      removeVisibilityListener();
       listeners.clear();
     },
   };

@@ -44,6 +44,7 @@ interface Props extends LoadProps {
   onDismissUrlNotice?: () => void;
   versionProvenance?: VersionProvenance | null;
   initialRank?: number | null;
+  initialPool?: "prefill" | "decode" | null;
   causalSegment?: HbmCausalSegment | null;
   onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
   experiment: ExperimentActions;
@@ -68,6 +69,26 @@ interface Props extends LoadProps {
   onAccept: () => void;
   onRevert: () => void;
   onPromote: () => void;
+}
+
+function pickDieForInitialTarget(
+  hosts: ReturnType<typeof deploymentSnapshot>["hosts"],
+  initialRank?: number | null,
+  initialPool?: "prefill" | "decode" | null,
+): string | null {
+  if (initialRank == null) return null;
+  if (initialPool) {
+    for (const h of hosts) {
+      if (h.role.role !== initialPool) continue;
+      const hit = h.dies.find((d) => d.rank === initialRank);
+      if (hit) return hit.key;
+    }
+  }
+  for (const h of hosts) {
+    const hit = h.dies.find((d) => d.rank === initialRank);
+    if (hit) return hit.key;
+  }
+  return null;
 }
 
 export function DeploymentStage(props: Props) {
@@ -100,25 +121,13 @@ export function DeploymentStage(props: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [pinnedSegment, props.onCausalSegmentChange]);
   const ResolvedModelImportDrawer = EagerModelImportDrawer ?? LazyModelImportDrawer;
-  const [key, select] = useState(() => {
-    if (props.initialRank != null) {
-      for (const h of plan.hosts) {
-        const hit = h.dies.find((d) => d.rank === props.initialRank);
-        if (hit) return hit.key;
-      }
-    }
-    return "";
-  });
+  const [key, select] = useState(
+    () => pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool) ?? "",
+  );
   useEffect(() => {
-    if (props.initialRank == null) return;
-    for (const h of plan.hosts) {
-      const hit = h.dies.find((d) => d.rank === props.initialRank);
-      if (hit) {
-        select(hit.key);
-        return;
-      }
-    }
-  }, [props.initialRank, plan.hosts]);
+    const matched = pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool);
+    if (matched) select(matched);
+  }, [props.initialRank, props.initialPool, plan.hosts]);
   const { drawer, open } = props;
   const c = plan.config;
   const pd = c.topology === "pd";
@@ -149,8 +158,43 @@ export function DeploymentStage(props: Props) {
     p.set("tp", String(c.tpSize));
     if (c.ppSize > 1) p.set("pp", String(c.ppSize));
     if (c.dpSize > 1) p.set("dp", String(c.dpSize));
-    if (c.enableEp) p.set("ep", "1");
+    if (c.pcpSize > 1) p.set("pcp", String(c.pcpSize));
+    if (c.dcpSize > 1) p.set("dcp", String(c.dcpSize));
+    p.set("ep", c.enableEp ? "1" : "0");
+    p.set("maxLen", String(c.maxModelLen));
+    p.set("u", String(Number(c.gpuMemoryUtilization.toFixed(4))));
+    if (c.totalDeviceGiB !== undefined) p.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
     if (c.includeVisionEncoder) p.set("vit", "1");
+    if (c.topology === "pd") {
+      p.set("topology", "pd");
+      p.set("pCount", String(c.prefillInstances));
+      p.set("dCount", String(c.decodeInstances));
+      if (c.decodeCardId) p.set("d.card", c.decodeCardId);
+      if (c.decodeWeightPrecision) p.set("d.precision", c.decodeWeightPrecision);
+      if (c.decodeTpSize !== undefined) p.set("d.tp", String(c.decodeTpSize));
+      if (c.decodeDpSize !== undefined) p.set("d.dp", String(c.decodeDpSize));
+      if (c.decodeDpLocalSize !== undefined) p.set("d.dpLocal", String(c.decodeDpLocalSize));
+      if (c.decodePpSize !== undefined) p.set("d.pp", String(c.decodePpSize));
+      if (c.decodePcpSize !== undefined) p.set("d.pcp", String(c.decodePcpSize));
+      if (c.decodeDcpSize !== undefined) p.set("d.dcp", String(c.decodeDcpSize));
+      if (c.decodeEnableEp !== undefined) p.set("d.ep", c.decodeEnableEp ? "1" : "0");
+      if (c.decodeMaxModelLen !== undefined) p.set("d.maxLen", String(c.decodeMaxModelLen));
+      if (c.decodeMaxNumBatchedTokens !== undefined)
+        p.set("d.batchTokens", String(c.decodeMaxNumBatchedTokens));
+      if (c.decodeMaxNumSeqs !== undefined) p.set("d.maxSeqs", String(c.decodeMaxNumSeqs));
+      if (c.decodeGpuMemoryUtilization !== undefined) {
+        p.set("d.u", String(Number(c.decodeGpuMemoryUtilization.toFixed(4))));
+      }
+      if (c.decodeTotalDeviceGiB !== undefined) {
+        p.set("d.hbm", String(Number(c.decodeTotalDeviceGiB.toFixed(4))));
+      }
+      if (c.decodeCudagraphMode) p.set("d.cudagraph", c.decodeCudagraphMode);
+      if (c.decodeEnforceEager !== undefined) p.set("d.eager", c.decodeEnforceEager ? "1" : "0");
+      if (c.kvConnector) p.set("connector", c.kvConnector);
+      if (c.pdGatewayPolicy) p.set("pdGatewayPolicy", c.pdGatewayPolicy);
+      if (c.pdGatewayApiReplicas !== undefined) p.set("pdGatewayApiReplicas", String(c.pdGatewayApiReplicas));
+      if (c.payloadGiBps !== undefined) p.set("payloadGiBps", String(c.payloadGiBps));
+    }
     p.set("version", c.version);
     return `/model?${p.toString()}`;
   }, [report.model.id, report.model.source.rawConfigJson, c]);
@@ -179,7 +223,30 @@ export function DeploymentStage(props: Props) {
         : "custom";
   const kv = report.kvCapacity;
   const count = new Set(plan.hosts.flatMap((h) => h.dies.map((d) => `${h.id}:${d.cardIndex}`))).size;
-  const card = host?.role.plan.card.name.split(" (")[0];
+  const pCardShort = report.primaryPlan.card.name.split(" (")[0] ?? report.primaryPlan.card.shortName;
+  const dCardShort = report.decodePlan?.card.name.split(" (")[0] ?? report.decodePlan?.card.shortName;
+  const isHeteroCluster = Boolean(
+    pd && report.decodePlan && report.decodePlan.card.id !== report.primaryPlan.card.id,
+  );
+  const card = isHeteroCluster
+    ? `P:${report.primaryPlan.card.shortName} + D:${report.decodePlan!.card.shortName}`
+    : (pCardShort ?? host?.role.plan.card.name.split(" (")[0]);
+  const cardFullTitle = isHeteroCluster ? `P:${pCardShort} + D:${dCardShort}` : (pCardShort ?? card ?? "");
+  const failingHost =
+    (selected && selected.capacity.budgetGap > 0 ? host : null) ??
+    plan.hosts.find((h) => defaultDie(h).capacity.budgetGap > 0) ??
+    host;
+  const failingDie =
+    failingHost && selected && failingHost.id === host?.id && selected.capacity.budgetGap > 0
+      ? selected
+      : failingHost
+        ? defaultDie(failingHost)
+        : selected;
+  const failingPoolUtilPct = failingDie
+    ? Math.round((failingDie.capacity.budget / Math.max(1, failingDie.capacity.hbm)) * 100)
+    : Math.round(c.gpuMemoryUtilization * 100);
+  const failingPoolLabel =
+    pd && failingHost ? (failingHost.role.role === "decode" ? "Decode 池 " : "Prefill 池 ") : "";
   const preview = props.hasDraft;
   const withDrawer = drawer && plan.hosts.length === 1;
   const activeFamily = report.primaryPlan.card.family;
@@ -295,10 +362,10 @@ export function DeploymentStage(props: Props) {
           type="button"
           ref={props.trigger}
           data-testid="wb25-open-settings"
-          title={`${card ?? ""} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
+          title={`${cardFullTitle} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
           onClick={onSettings}
         >
-          {card?.endsWith(" A3") ? (
+          {!isHeteroCluster && card?.endsWith(" A3") ? (
             <>
               <span className="wb2-long">{card.slice(0, -2)}</span>A3
             </>
@@ -713,9 +780,9 @@ export function DeploymentStage(props: Props) {
               ) : block ? (
                 <>
                   <strong title={report.blockerHeadline ?? ""}>
-                    {report.blockerKind === "boot-config"
+                    {report.blockerKind === "boot-config" || !failingDie || failingDie.capacity.budgetGap <= 0
                       ? report.blockerHeadline
-                      : `部署受阻 · 权重 ${(selected.capacity.weight / GIB).toFixed(2)} + 运行时 ${(selected.capacity.runtime / GIB).toFixed(2)} + 最低KV ${(selected.capacity.minimumKv / GIB).toFixed(2)} GiB > 预算 ${(selected.capacity.budget / GIB).toFixed(2)} GiB（${Math.round(c.gpuMemoryUtilization * 100)}% × ${(selected.capacity.hbm / GIB).toFixed(1)}G）`}
+                      : `部署受阻 · ${failingPoolLabel}权重 ${(failingDie.capacity.weight / GIB).toFixed(2)} + 运行时 ${(failingDie.capacity.runtime / GIB).toFixed(2)} + 最低KV ${(failingDie.capacity.minimumKv / GIB).toFixed(2)} GiB > 预算 ${(failingDie.capacity.budget / GIB).toFixed(2)} GiB（${failingPoolUtilPct}% × ${(failingDie.capacity.hbm / GIB).toFixed(1)}G）`}
                   </strong>
                   {report.recommendedAction.patch ? (
                     <button
