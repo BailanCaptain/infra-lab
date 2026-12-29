@@ -1,11 +1,23 @@
 import "../../../../../design/workbench-v2-operators.css";
+import "../../../../../design/workbench-v2-charts.css";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { AscendCalcCardId } from "@/sim/modelspec/deployCards";
 import { attentionName } from "@/sim/modelspec/graph";
 import type { CompiledStepClock } from "@/sim/pareto/a3/stepLayerClock";
 import { type OperatorFacts, operatorFacts } from "@/sim/pareto/a3/workbenchOperatorFacts";
 import type { RuntimeFactSnapshot, RuntimeLane } from "@/sim/pareto/a3/workbenchRuntime";
 import { barrierLabels } from "@/viz2d/workbench/v2/barrierGeometry";
+import {
+  buildLayerRooflineDataset,
+  buildRooflineSvgLayout,
+  ROOFLINE_BASIS_GLYPHS,
+  ROOFLINE_BASIS_ORDER,
+  ROOFLINE_REFERENCE_SKU_IDS,
+  type RooflinePhase,
+  resolveRooflineCeiling,
+  rooflineGlyphPath,
+} from "@/viz2d/workbench/v2/rooflineGeometry";
 import { HBM_CAUSAL_SEGMENT_META, HBM_CAUSAL_SEGMENTS, type HbmCausalSegment } from "../deploy/causalHover";
 import { MatrixLesson } from "./MatrixLesson";
 import { BarrierChart, LayerCost, ResourceTable } from "./OperatorTimings";
@@ -448,6 +460,11 @@ export function OperatorStage({
             <LayerCost facts={f} />
             {expanded ? <BarrierChart facts={f} /> : <ResourceTable facts={f} />}
           </div>
+          <LiveOperatorRooflineBand
+            facts={f}
+            activeOp={current}
+            onSelectBand={(band) => pickOp(Math.min(ops.length - 1, Math.max(0, band)), false)}
+          />
         </>
       ) : (
         <p className="wb2-pending">
@@ -910,5 +927,460 @@ function Interconnect({
         )}
       </p>
     </aside>
+  );
+}
+
+const SKU_OVERLAY_LABELS: Readonly<Record<AscendCalcCardId, string>> = {
+  "a2-64g": "910B3 (A2 64G)",
+  "a2-32g": "910B4 (A2 32G)",
+  "a3-die64g": "910C / A3 Die",
+  "310p-24g": "310P DUO",
+  "950dt-128g": "Ascend 950DT",
+  "950pr-128g": "Ascend 950PR",
+};
+
+const PHASE_LABELS: Readonly<Record<RooflinePhase, string>> = {
+  prefill: "Prefill 预填",
+  decode: "Decode 解码",
+  mixed: "混批 Chunked",
+};
+
+const REGIME_LABELS = {
+  compute: "Cube 算力受限",
+  memory: "HBM 访存受限",
+  ridge: "脊点过渡区",
+} as const;
+
+function fmtBytesCompact(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(2)} MB`;
+  if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(1)} KB`;
+  return `${Math.round(bytes)} B`;
+}
+
+function fmtFlopsCompact(flops: number): string {
+  if (flops >= 1e12) return `${(flops / 1e12).toFixed(2)} TFLOP`;
+  if (flops >= 1e9) return `${(flops / 1e9).toFixed(2)} GFLOP`;
+  if (flops >= 1e6) return `${(flops / 1e6).toFixed(1)} MFLOP`;
+  return `${Math.round(flops)} FLOP`;
+}
+
+function fmtCompactNum(v: number): string {
+  if (v >= 100) return v.toFixed(0);
+  if (v >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+
+function LiveOperatorRooflineBand({
+  facts: f,
+  activeOp,
+  onSelectBand,
+}: {
+  facts: OperatorFacts;
+  activeOp: number;
+  onSelectBand: (band: number) => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [svgSize, setSvgSize] = useState({ width: 620, height: 244 });
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [refSku, setRefSku] = useState<AscendCalcCardId | "">("");
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? 0;
+      const h = entry?.contentRect.height ?? 0;
+      if (w >= 240 && h >= 140) setSvgSize({ width: w, height: h });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const phase: RooflinePhase = useMemo(() => {
+    const members = f.step.members;
+    if (members.length === 0) return "decode";
+    if (members.every((m) => m.phase === "decode")) return "decode";
+    if (members.every((m) => m.phase !== "decode")) return "prefill";
+    return "mixed";
+  }, [f.step.members]);
+
+  const dataset = useMemo(() => {
+    const summary = f.role.plan.inputSummary;
+    const activePrec = summary.effectiveWeightPrecision || summary.weightPrecision;
+    const ceiling = resolveRooflineCeiling(f.role.plan.card, activePrec);
+    return buildLayerRooflineDataset({
+      slice: f.slice,
+      ceiling,
+      phase,
+      plan: f.plan,
+    });
+  }, [f.role.plan, f.slice, phase, f.plan]);
+
+  const layout = useMemo(
+    () =>
+      buildRooflineSvgLayout(dataset, {
+        width: svgSize.width,
+        height: svgSize.height,
+        referenceCardId: refSku || null,
+      }),
+    [dataset, svgSize.width, svgSize.height, refSku],
+  );
+
+  const selectedPoint = useMemo(() => {
+    if (hoveredId) {
+      const hit = dataset.points.find((p) => p.id === hoveredId);
+      if (hit) return hit;
+    }
+    if (pinnedId) {
+      const hit = dataset.points.find((p) => p.id === pinnedId);
+      if (hit) return hit;
+    }
+    const bandMatch = dataset.points
+      .filter((p) => p.bandIndex === activeOp)
+      .sort((a, b) => b.durationMs - a.durationMs)[0];
+    return bandMatch ?? [...dataset.points].sort((a, b) => b.durationMs - a.durationMs)[0] ?? null;
+  }, [dataset.points, hoveredId, pinnedId, activeOp]);
+
+  const { ceiling } = dataset;
+  const ridgeRightSide = layout.ridgeX > layout.plot.x + layout.plot.width - 135;
+  const ridgeTextX = ridgeRightSide ? layout.ridgeX - 6 : layout.ridgeX + 6;
+  const ridgeAnchor = ridgeRightSide ? "end" : "start";
+  const topRoofY =
+    layout.referenceRidgeY !== null ? Math.min(layout.ridgeY, layout.referenceRidgeY) : layout.ridgeY;
+  const ceilingLabelY = Math.max(layout.plot.y + 13, topRoofY - 7);
+
+  return (
+    <section
+      className="wb4-roofline-panel"
+      data-testid="wb4-roofline"
+      data-phase={phase}
+      data-sku={ceiling.cardId}
+      aria-label={`L${f.slice.layerIndex} 实时算子 Roofline 散点带`}
+    >
+      <div className="wb4-roofline-head">
+        <div className="wb4-roofline-title">
+          <h3>L{f.slice.layerIndex} 实时算子 Roofline 散点带</h3>
+          <span className="wb4-roofline-pill" data-phase={phase}>
+            {PHASE_LABELS[phase]} · {num(f.step.scheduledTokens)} tok
+          </span>
+          <span className="wb4-roofline-pill">
+            {ceiling.shortCardName} · {ceiling.precisionLabel} · 脊点{" "}
+            {fmtCompactNum(ceiling.ridgePointFlopPerByte)} FLOP/B
+          </span>
+          {ceiling.provenance === "analytical" && (
+            <span className="wb4-roofline-pill" data-analytical="true">
+              analytical
+            </span>
+          )}
+          {ceiling.microblockNote && <span className="wb4-roofline-pill">{ceiling.microblockNote}</span>}
+        </div>
+        <label className="wb4-roofline-controls">
+          参考 SKU 屋顶
+          <select
+            aria-label="叠加参考 NPU SKU 屋顶线"
+            value={refSku}
+            onChange={(e) => setRefSku(e.target.value as AscendCalcCardId | "")}
+          >
+            <option value="">不叠加</option>
+            {ROOFLINE_REFERENCE_SKU_IDS.filter((id) => id !== ceiling.cardId).map((id) => (
+              <option key={id} value={id}>
+                {SKU_OVERLAY_LABELS[id]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="wb4-roofline-body">
+        <div className="wb4-roofline-canvas-col">
+          <div className="wb4-roofline-svg-wrap" ref={wrapRef}>
+            <svg
+              viewBox={`0 0 ${layout.width} ${layout.height}`}
+              data-testid="wb4-roofline-svg"
+              role="img"
+              aria-label={`L${f.slice.layerIndex} 双对数 Roofline 图`}
+            >
+              {layout.yTicks.map((t) => (
+                <g key={`y-${t.value}`}>
+                  <line
+                    className="wb-rf-grid"
+                    x1={layout.plot.x}
+                    x2={layout.plot.x + layout.plot.width}
+                    y1={t.pos}
+                    y2={t.pos}
+                  />
+                  <text className="wb-rf-tick" x={layout.plot.x - 6} y={t.pos + 4} textAnchor="end">
+                    {t.label}
+                  </text>
+                </g>
+              ))}
+              {layout.xTicks.map((t) => (
+                <g key={`x-${t.value}`}>
+                  <line
+                    className="wb-rf-grid"
+                    x1={t.pos}
+                    x2={t.pos}
+                    y1={layout.plot.y}
+                    y2={layout.plot.y + layout.plot.height}
+                  />
+                  <text
+                    className="wb-rf-tick"
+                    x={t.pos}
+                    y={layout.plot.y + layout.plot.height + 15}
+                    textAnchor="middle"
+                  >
+                    {t.label}
+                  </text>
+                </g>
+              ))}
+              <path
+                className="wb-rf-axis"
+                fill="none"
+                d={`M${layout.plot.x} ${layout.plot.y}V${layout.plot.y + layout.plot.height}H${layout.plot.x + layout.plot.width}`}
+              />
+              <path className="wb-rf-ceiling-area" d={layout.ceilingAreaPath} />
+              {layout.secondaryCeilingPath && (
+                <path className="wb-rf-ceiling-secondary" fill="none" d={layout.secondaryCeilingPath} />
+              )}
+              {layout.referenceCeilingPath && (
+                <path className="wb-rf-ceiling-ref" fill="none" d={layout.referenceCeilingPath} />
+              )}
+              <path className="wb-rf-ceiling" fill="none" d={layout.ceilingPath} />
+              <line
+                className="wb-rf-ridge-line"
+                x1={layout.ridgeX}
+                x2={layout.ridgeX}
+                y1={layout.ridgeY}
+                y2={layout.plot.y + layout.plot.height}
+              />
+              <circle cx={layout.ridgeX} cy={layout.ridgeY} r="3.5" fill="var(--wb-weight)" />
+              <text
+                className="wb-rf-halo"
+                x={layout.plot.x + 8}
+                y={layout.plot.y + 14}
+                fill="var(--color-ink-muted)"
+              >
+                HBM {ceiling.hbmBandwidthGBs} GB/s
+              </text>
+              <text
+                className="wb-rf-halo"
+                x={layout.plot.x + layout.plot.width - 4}
+                y={ceilingLabelY}
+                textAnchor="end"
+                fill="var(--color-ink)"
+              >
+                {ceiling.precisionLabel} {ceiling.peakTflops} {ceiling.computeUnitLabel}
+              </text>
+              {layout.referenceCeiling && (
+                <text
+                  className="wb-rf-halo"
+                  x={layout.plot.x + layout.plot.width}
+                  y={15}
+                  textAnchor="end"
+                  fill="var(--wb-teal-ink)"
+                >
+                  ┄ 参考 {layout.referenceCeiling.shortCardName} · {layout.referenceCeiling.peakTflops}{" "}
+                  {layout.referenceCeiling.computeUnitLabel}
+                </text>
+              )}
+              <text
+                className="wb-rf-halo"
+                x={ridgeTextX}
+                y={layout.plot.y + layout.plot.height - 6}
+                textAnchor={ridgeAnchor}
+                fill="var(--wb-sand-strong)"
+              >
+                Ridge {fmtCompactNum(ceiling.ridgePointFlopPerByte)} FLOP/B
+              </text>
+              <text
+                className="wb-rf-tick"
+                x={layout.plot.x + layout.plot.width / 2}
+                y={layout.height - 4}
+                textAnchor="middle"
+              >
+                算术强度 I = FLOPs / HBM Bytes (FLOP/B · log₁₀)
+              </text>
+              <text className="wb-rf-tick" x={layout.plot.x} y={15} textAnchor="start">
+                ↑ {ceiling.computeUnitLabel} (log₁₀)
+              </text>
+              {layout.points.map(({ point, x, y, r, glyphPath }) => {
+                const isActive = selectedPoint?.id === point.id;
+                const isBandMatch = point.bandIndex === activeOp;
+                return (
+                  <g
+                    key={point.id}
+                    className="wb-rf-point"
+                    data-basis={point.basis}
+                    data-glyph={point.glyph}
+                    data-channel={point.channel}
+                    data-band-match={isBandMatch}
+                    data-active={isActive}
+                  >
+                    {isActive && (
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={r + 4}
+                        fill="none"
+                        stroke="var(--color-accent)"
+                        strokeWidth="1.6"
+                      />
+                    )}
+                    <path d={glyphPath} />
+                  </g>
+                );
+              })}
+            </svg>
+            {layout.points.map(({ point, x, y }) => {
+              const isActive = selectedPoint?.id === point.id;
+              return (
+                <button
+                  key={`hit-${point.id}`}
+                  type="button"
+                  className="wb4-rf-hit"
+                  data-testid={`wb4-rf-pt-${point.opIndex}`}
+                  data-basis={point.basis}
+                  data-glyph={point.glyph}
+                  data-channel={point.channel}
+                  data-active={isActive}
+                  aria-label={`${point.title} · ${ROOFLINE_BASIS_GLYPHS[point.basis].label} · AI ${fmtCompactNum(point.arithmeticIntensity)} FLOP/B · ${fmtCompactNum(point.achievedTflops)} ${ceiling.computeUnitLabel}`}
+                  style={{
+                    left: `${(100 * x) / layout.width}%`,
+                    top: `${(100 * y) / layout.height}%`,
+                  }}
+                  onMouseEnter={() => setHoveredId(point.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  onFocus={() => setHoveredId(point.id)}
+                  onBlur={() => setHoveredId(null)}
+                  onClick={() => {
+                    setPinnedId(point.id);
+                    onSelectBand(point.bandIndex);
+                  }}
+                />
+              );
+            })}
+          </div>
+          <div className="wb4-roofline-legend" data-testid="wb4-roofline-legend">
+            <span className="wb4-roofline-legend-group">
+              {ROOFLINE_BASIS_ORDER.map((b) => {
+                const spec = ROOFLINE_BASIS_GLYPHS[b];
+                return (
+                  <span key={b} className="wb4-roofline-legend-item" title={spec.description}>
+                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                      <path d={rooflineGlyphPath(spec.glyph, 6, 6, 4.1)} fill="var(--color-ink)" />
+                    </svg>
+                    {spec.shortLabel} <b>{dataset.basisCounts[b]}</b>
+                  </span>
+                );
+              })}
+            </span>
+            <span className="wb4-roofline-legend-group">
+              <span className="wb4-roofline-legend-item">
+                <i className="wb4-roofline-swatch" data-ch="cube" />
+                Cube 线性/专家
+              </span>
+              <span className="wb4-roofline-legend-item">
+                <i className="wb4-roofline-swatch" data-ch="attention" />
+                Attention / KV
+              </span>
+              <span className="wb4-roofline-legend-item">
+                <i className="wb4-roofline-swatch" data-ch="vector" />
+                Vector / 量化
+              </span>
+            </span>
+          </div>
+        </div>
+        <div className="wb4-roofline-side">
+          {selectedPoint && (
+            <div className="wb4-roofline-inspector" data-testid="wb4-roofline-inspector">
+              <div className="wb4-roofline-subhead">
+                <span>
+                  {selectedPoint.title} · {ROOFLINE_BASIS_GLYPHS[selectedPoint.basis].shortLabel}
+                </span>
+                <span className="wb4-roofline-regime" data-regime={selectedPoint.regime}>
+                  {REGIME_LABELS[selectedPoint.regime]}
+                </span>
+              </div>
+              <div className="wb4-roofline-metrics">
+                <div className="wb4-roofline-metric">
+                  <span>算术强度 I</span>
+                  <strong>{fmtCompactNum(selectedPoint.arithmeticIntensity)} FLOP/B</strong>
+                </div>
+                <div className="wb4-roofline-metric">
+                  <span>实得算力</span>
+                  <strong>
+                    {fmtCompactNum(selectedPoint.achievedTflops)} {ceiling.computeUnitLabel}
+                  </strong>
+                </div>
+                <div className="wb4-roofline-metric">
+                  <span>屋顶利用率</span>
+                  <strong>{selectedPoint.efficiencyPct.toFixed(1)}%</strong>
+                </div>
+                <div className="wb4-roofline-metric">
+                  <span>单层耗时</span>
+                  <strong>{ms(selectedPoint.durationMs)} ms</strong>
+                </div>
+                <div className="wb4-roofline-metric">
+                  <span>计算量</span>
+                  <strong>{fmtFlopsCompact(selectedPoint.flops)}</strong>
+                </div>
+                <div className="wb4-roofline-metric">
+                  <span>HBM 访存</span>
+                  <strong>{fmtBytesCompact(selectedPoint.hbmBytes)}</strong>
+                </div>
+              </div>
+              {selectedPoint.proxyReason && <p className="wb4-roofline-note">{selectedPoint.proxyReason}</p>}
+            </div>
+          )}
+          <div className="wb4-roofline-hccl" data-testid="wb4-roofline-hccl">
+            <div className="wb4-roofline-subhead">
+              <span>
+                HCCL 集合通信带宽带（{dataset.hcclBars.length} 项 · {ms(dataset.totalHcclMs)} ms）
+              </span>
+              <small>{ceiling.interconnectLabel}</small>
+            </div>
+            {dataset.hcclBars.length > 0 ? (
+              <div className="wb4-hccl-list">
+                {dataset.hcclBars.map((bar) => (
+                  <button
+                    key={bar.id}
+                    type="button"
+                    className="wb4-hccl-item"
+                    data-active={bar.bandIndex === activeOp}
+                    onClick={() => onSelectBand(bar.bandIndex)}
+                    title={bar.proxyReason ?? `${bar.title} · ${fmtBytesCompact(bar.payloadBytes)}`}
+                  >
+                    <span className="wb4-hccl-row">
+                      <span className="wb4-hccl-name">
+                        <span className="wb4-hccl-domain">{bar.domain}</span>
+                        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                          <path d={rooflineGlyphPath(bar.glyph, 6, 6, 4)} fill="var(--wb-comm)" />
+                        </svg>
+                        {bar.title}
+                      </span>
+                      <span className="wb4-hccl-val">
+                        {fmtCompactNum(bar.effectiveBandwidthGBs)} GB/s · {ms(bar.durationMs)} ms
+                      </span>
+                    </span>
+                    <span className="wb4-hccl-track" aria-hidden="true">
+                      <i className="wb4-hccl-fill" style={{ width: `${Math.max(2, bar.utilizationPct)}%` }} />
+                    </span>
+                    <span className="wb4-hccl-meta">
+                      <span>
+                        载荷 {fmtBytesCompact(bar.payloadBytes)} · {bar.participantRanks} Ranks
+                      </span>
+                      <span>链路占 {bar.utilizationPct.toFixed(1)}%</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="wb4-roofline-note">当前层无跨卡 HCCL 集合通信（TP1 / 本地执行）。</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

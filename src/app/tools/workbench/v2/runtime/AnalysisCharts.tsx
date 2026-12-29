@@ -1,5 +1,15 @@
+import "../../../../../design/workbench-v2-charts.css";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { SweepPointSummary } from "@/sim/pareto/a3/workbenchV25Contracts";
+import {
+  buildParetoDataset,
+  buildParetoSvgLayout,
+  PARETO_UNIT_ORDER,
+  PARETO_UNIT_SPECS,
+  type ParetoRawPointInput,
+  type ParetoThroughputUnit,
+} from "@/viz2d/workbench/v2/paretoGeometry";
 import {
   annotationBands,
   chartScale,
@@ -301,6 +311,7 @@ export function AnalysisCharts({
           {xScale === "log2" ? "（log₂ 刻度）" : ""}
         </span>
       </div>
+      <ParetoFrontierPanel a={a} b={b} nameA={nameA} nameB={nameB} {...props} />
       {plans.map((p) => (
         <Plot key={p.name} {...props} {...p} />
       ))}
@@ -308,5 +319,465 @@ export function AnalysisCharts({
         {b ? `工程取舍　${summarizeTradeoff(a, b)}` : "点击曲线上的负载点，联动查看对应的全程压测报告。"}
       </div>
     </section>
+  );
+}
+
+function fmtSigned(v: number, digits = 1): string {
+  const abs = Math.abs(v).toFixed(digits);
+  if (Math.abs(v) < 0.05) return `0.${"0".repeat(digits)}`;
+  return v > 0 ? `+${abs}` : `−${abs}`;
+}
+
+function ParetoFrontierPanel({
+  left,
+  right,
+  load,
+  choose,
+  a,
+  b,
+  nameA,
+  nameB,
+}: ChartProps & { a: ReplaySource; b: ReplaySource | null; nameA: string; nameB: string }) {
+  const hatchId = useId();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [svgSize, setSvgSize] = useState({ width: 520, height: 214 });
+  const [unit, setUnit] = useState<ParetoThroughputUnit>("chip");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? 0;
+      const h = entry?.contentRect.height ?? 0;
+      if (w >= 240 && h >= 140) setSvgSize({ width: w, height: h });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const baseSloMs = load.slo.tpotMs ?? 50;
+  const [sloOverride, setSloOverride] = useState<{ readonly base: number; readonly value: number } | null>(
+    null,
+  );
+  const sloOverrideMs = sloOverride && sloOverride.base === baseSloMs ? sloOverride.value : null;
+  const effectiveSloMs = sloOverrideMs ?? baseSloMs;
+
+  const hwA = useMemo(
+    () => ({
+      chips: Math.max(1, a.src.deployment.hardware.totalPhysicalCards),
+      dies: Math.max(1, a.src.deployment.hardware.totalRanks),
+    }),
+    [a.src.deployment.hardware.totalPhysicalCards, a.src.deployment.hardware.totalRanks],
+  );
+  const hwB = useMemo(
+    () =>
+      b
+        ? {
+            chips: Math.max(1, b.src.deployment.hardware.totalPhysicalCards),
+            dies: Math.max(1, b.src.deployment.hardware.totalRanks),
+          }
+        : hwA,
+    [b, hwA],
+  );
+
+  const dataset = useMemo(() => {
+    const inputs: ParetoRawPointInput[] = [];
+    const prefix = load.kind === "closed" ? "C=" : "QPS=";
+    for (const slot of left.slots) {
+      const slotLabel = `${prefix}${+slot.toFixed(3)}`;
+      const ptA = left.points[slot];
+      if (ptA) {
+        inputs.push({
+          side: "A",
+          slotValue: slot,
+          slotLabel,
+          summary: ptA.summary,
+          hardware: hwA,
+          selected: slot === left.x,
+        });
+      }
+      if (right && b) {
+        const ptB = right.points[slot];
+        if (ptB) {
+          inputs.push({
+            side: "B",
+            slotValue: slot,
+            slotLabel,
+            summary: ptB.summary,
+            hardware: hwB,
+            selected: slot === left.x,
+          });
+        }
+      }
+    }
+    return buildParetoDataset({ inputs, unit, sloTpotMs: effectiveSloMs });
+  }, [left.slots, left.points, left.x, right, b, load.kind, hwA, hwB, unit, effectiveSloMs]);
+
+  const sliderMaxMs = useMemo(() => {
+    const maxObserved = Math.max(effectiveSloMs, ...dataset.points.map((p) => p.tpotP95Ms));
+    return Math.max(150, Math.min(500, Math.ceil((maxObserved * 1.15) / 10) * 10));
+  }, [dataset.points, effectiveSloMs]);
+
+  const layout = useMemo(
+    () =>
+      buildParetoSvgLayout(dataset, {
+        width: svgSize.width,
+        height: svgSize.height,
+      }),
+    [dataset, svgSize.width, svgSize.height],
+  );
+
+  const hoveredPoint = useMemo(
+    () => (hoveredId ? (dataset.points.find((p) => p.id === hoveredId) ?? null) : null),
+    [dataset.points, hoveredId],
+  );
+
+  const disp = dataset.displacement;
+  const vectorTone =
+    disp?.sloTransition === "entered-feasible" || disp?.verdict === "dominates"
+      ? "good"
+      : disp?.sloTransition === "exited-feasible" || disp?.verdict === "regresses"
+        ? "warn"
+        : "tradeoff";
+
+  return (
+    <div
+      className="wb5-pareto"
+      data-testid="wb5-pareto"
+      data-unit={unit}
+      data-slo-ms={effectiveSloMs}
+      data-feasible-a={dataset.feasibleCountA}
+      data-feasible-b={dataset.feasibleCountB}
+    >
+      <div className="wb5-pareto-head">
+        <div className="wb5-pareto-title">
+          <b>SLO 约束离散 Pareto 前沿</b>
+          <span className="wb5-pareto-sub">
+            {dataset.unitSpec.shortLabel} vs 1000/TPOT P95 · {hwA.chips} 卡 / {hwA.dies} Die
+          </span>
+        </div>
+        <div className="wb5-pareto-controls">
+          <fieldset className="wb5-pareto-units" aria-label="吞吐归一化单位" data-testid="wb5-pareto-unit">
+            {PARETO_UNIT_ORDER.map((u) => (
+              <button
+                key={u}
+                type="button"
+                aria-pressed={unit === u}
+                data-unit-opt={u}
+                onClick={() => setUnit(u)}
+              >
+                {PARETO_UNIT_SPECS[u].shortLabel}
+              </button>
+            ))}
+          </fieldset>
+          <label className="wb5-pareto-slo-ctl" data-testid="wb5-pareto-slo">
+            <span>TPOT SLO</span>
+            <input
+              type="range"
+              aria-label="调整 TPOT SLO 门槛 (ms)"
+              min={15}
+              max={sliderMaxMs}
+              step={5}
+              value={Math.min(sliderMaxMs, Math.max(15, Math.round(effectiveSloMs)))}
+              onChange={(e) => setSloOverride({ base: baseSloMs, value: Number(e.target.value) })}
+            />
+            <strong>
+              ≤{Math.round(effectiveSloMs)}ms ({(1000 / Math.max(1, effectiveSloMs)).toFixed(1)} tok/s/u)
+            </strong>
+            {sloOverrideMs !== null && (
+              <button type="button" className="wb5-pareto-slo-reset" onClick={() => setSloOverride(null)}>
+                复位
+              </button>
+            )}
+          </label>
+        </div>
+      </div>
+
+      <div className="wb5-pareto-canvas" ref={canvasRef}>
+        <svg
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          data-testid="wb5-pareto-svg"
+          role="img"
+          aria-label={`SLO 约束离散 Pareto 前沿：横轴交互速度 tok/s/user，纵轴 ${dataset.unitSpec.axisLabel}`}
+        >
+          <defs>
+            <pattern
+              id={hatchId}
+              width="8"
+              height="8"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="8"
+                stroke="var(--wb-critical)"
+                strokeOpacity="0.22"
+                strokeWidth="2"
+              />
+            </pattern>
+          </defs>
+          {layout.infeasibleRect && (
+            <g data-testid="wb5-pareto-infeasible">
+              <rect
+                x={layout.infeasibleRect.x}
+                y={layout.infeasibleRect.y}
+                width={layout.infeasibleRect.width}
+                height={layout.infeasibleRect.height}
+                fill="var(--wb-critical-wash)"
+                fillOpacity="0.58"
+              />
+              <rect
+                x={layout.infeasibleRect.x}
+                y={layout.infeasibleRect.y}
+                width={layout.infeasibleRect.width}
+                height={layout.infeasibleRect.height}
+                fill={`url(#${hatchId})`}
+              />
+              {layout.infeasibleRect.width >= 88 && (
+                <text
+                  className="wb-pr-halo"
+                  x={layout.infeasibleRect.x + 8}
+                  y={layout.infeasibleRect.y + layout.infeasibleRect.height - 8}
+                  fill="var(--wb-critical-ink)"
+                >
+                  SLO 不达标区
+                </text>
+              )}
+            </g>
+          )}
+          {layout.yTicks.map((t) => (
+            <g key={`py-${t.value}`}>
+              <line
+                className="wb-pr-grid"
+                x1={layout.plot.x}
+                x2={layout.plot.x + layout.plot.width}
+                y1={t.pos}
+                y2={t.pos}
+              />
+              <text className="wb-pr-tick" x={layout.plot.x - 6} y={t.pos + 4} textAnchor="end">
+                {t.label}
+              </text>
+            </g>
+          ))}
+          {layout.xTicks.map((t) => (
+            <g key={`px-${t.value}`}>
+              <line
+                className="wb-pr-grid"
+                x1={t.pos}
+                x2={t.pos}
+                y1={layout.plot.y}
+                y2={layout.plot.y + layout.plot.height}
+              />
+              <text
+                className="wb-pr-tick"
+                x={t.pos}
+                y={layout.plot.y + layout.plot.height + 15}
+                textAnchor="middle"
+              >
+                {t.label}
+              </text>
+            </g>
+          ))}
+          <path
+            className="wb-pr-axis"
+            fill="none"
+            d={`M${layout.plot.x} ${layout.plot.y}V${layout.plot.y + layout.plot.height}H${layout.plot.x + layout.plot.width}`}
+          />
+          {layout.sloGateX !== null && (
+            <g data-testid="wb5-pareto-gate">
+              <line
+                className="wb-pr-slo-line"
+                x1={layout.sloGateX}
+                x2={layout.sloGateX}
+                y1={layout.plot.y}
+                y2={layout.plot.y + layout.plot.height}
+              />
+              <text
+                className="wb-pr-halo"
+                x={layout.plot.x + layout.plot.width}
+                y={14}
+                textAnchor="end"
+                fill="var(--wb-critical-ink)"
+              >
+                ┆ SLO ≥{(1000 / Math.max(1, effectiveSloMs)).toFixed(1)} tok/s/u
+              </text>
+            </g>
+          )}
+          {b && layout.combinedFrontierPath && (
+            <path className="wb-pr-hull-combined" d={layout.combinedFrontierPath} />
+          )}
+          {layout.frontierPathA && (
+            <path
+              className={b ? "wb-pr-hull-a" : "wb-pr-hull-single"}
+              data-testid="wb5-pareto-hull-a"
+              d={layout.frontierPathA}
+            />
+          )}
+          {b && layout.frontierPathB && (
+            <path className="wb-pr-hull-b" data-testid="wb5-pareto-hull-b" d={layout.frontierPathB} />
+          )}
+          {layout.vector && layout.vector.shaftPath && (
+            <g
+              className="wb-pr-vector"
+              data-testid="wb5-pareto-arrow"
+              data-verdict={layout.vector.displacement.verdict}
+              data-slo-transition={layout.vector.displacement.sloTransition}
+            >
+              <path className="wb-pr-vector-halo" d={layout.vector.shaftPath} />
+              <path className="wb-pr-vector-shaft" d={layout.vector.shaftPath} />
+              {layout.vector.headPath && <path className="wb-pr-vector-head" d={layout.vector.headPath} />}
+            </g>
+          )}
+          {layout.points.map(({ point, x, y }) => {
+            const color = point.side === "B" ? "var(--wb5-teal)" : "var(--wb-curve)";
+            const isFrontier = b ? point.onCombinedFrontier : point.onSideFrontier;
+            const r = point.selected ? 5.2 : isFrontier ? 4.4 : 3.4;
+            return (
+              <g
+                key={point.id}
+                className="wb-pr-dot"
+                data-feasible={point.feasible}
+                data-frontier={isFrontier}
+                data-selected={point.selected}
+              >
+                {point.selected && (
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={r + 3.4}
+                    fill="none"
+                    stroke="var(--color-accent)"
+                    strokeWidth="1.6"
+                  />
+                )}
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={r}
+                  fill={point.feasible ? color : "var(--wb-paper)"}
+                  fillOpacity={point.feasible ? (isFrontier || point.selected ? 1 : 0.72) : 0.95}
+                  stroke={point.selected ? "var(--wb-paper)" : color}
+                  strokeWidth={point.feasible ? 1.5 : 1.6}
+                  strokeDasharray={point.feasible ? undefined : "2.5 2"}
+                />
+                {b &&
+                  point.selected &&
+                  (() => {
+                    const vec = layout.vector;
+                    let lx = point.side === "A" ? x - 11 : x + 11;
+                    let ly = y - 8;
+                    let anchor: "start" | "end" | "middle" = point.side === "A" ? "end" : "start";
+                    if (vec && vec.lengthPx >= 4) {
+                      const ux = (vec.x2 - vec.x1) / vec.lengthPx;
+                      const uy = (vec.y2 - vec.y1) / vec.lengthPx;
+                      const dir = point.side === "A" ? -1 : 1;
+                      lx = x + dir * ux * 13;
+                      ly = y + dir * uy * 13 + 4;
+                      anchor = dir * ux >= 0.25 ? "start" : dir * ux <= -0.25 ? "end" : "middle";
+                    }
+                    lx = Math.max(layout.plot.x + 12, Math.min(layout.plot.x + layout.plot.width - 12, lx));
+                    ly = Math.max(layout.plot.y + 15, Math.min(layout.plot.y + layout.plot.height - 6, ly));
+                    return (
+                      <text className="wb-pr-halo" x={lx} y={ly} textAnchor={anchor} fill={color}>
+                        {point.side}
+                      </text>
+                    );
+                  })()}
+              </g>
+            );
+          })}
+          <text
+            className="wb-pr-tick"
+            x={layout.plot.x + layout.plot.width / 2}
+            y={layout.height - 4}
+            textAnchor="middle"
+          >
+            交互速度 X = 1000 / TPOT P95 (tok/s/user) →
+          </text>
+          <text className="wb-pr-tick" x={layout.plot.x} y={14} textAnchor="start">
+            ↑ {dataset.unitSpec.shortLabel}
+          </text>
+        </svg>
+        {layout.points.map(({ point, x, y }) => {
+          const isFrontier = b ? point.onCombinedFrontier : point.onSideFrontier;
+          return (
+            <button
+              key={`hit-${point.id}`}
+              type="button"
+              className="wb5-pr-hit"
+              data-testid={`wb5-pareto-pt-${point.id}`}
+              data-feasible={point.feasible}
+              data-frontier={isFrontier}
+              data-selected={point.selected}
+              aria-label={`${point.side} · ${point.slotLabel} · 交互 ${point.interactivityTokPerSecUser.toFixed(1)} tok/s/user · 吞吐 ${fmt(point.throughput, 1)} ${dataset.unitSpec.shortLabel}`}
+              style={{
+                left: `${(100 * x) / layout.width}%`,
+                top: `${(100 * y) / layout.height}%`,
+              }}
+              onMouseEnter={() => setHoveredId(point.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              onFocus={() => setHoveredId(point.id)}
+              onBlur={() => setHoveredId(null)}
+              onClick={() => choose(point.slotValue)}
+            />
+          );
+        })}
+      </div>
+
+      <div className="wb5-pareto-footer" data-testid="wb5-pareto-vector">
+        {hoveredPoint ? (
+          <div className="wb5-pareto-vector-strip">
+            <b>
+              {hoveredPoint.side === "A" ? (b ? `A (${nameA})` : "当前方案") : `B (${nameB})`} ·{" "}
+              {hoveredPoint.slotLabel}
+            </b>
+            <span>
+              交互 <b>{hoveredPoint.interactivityTokPerSecUser.toFixed(1)} tok/s/u</b> (TPOT{" "}
+              {hoveredPoint.tpotP95Ms.toFixed(1)} ms)
+            </span>
+            <span>
+              吞吐{" "}
+              <b>
+                {fmt(hoveredPoint.throughput, 1)} {dataset.unitSpec.shortLabel}
+              </b>
+            </span>
+            <span className="wb5-pareto-badge" data-tone={hoveredPoint.feasible ? "good" : "warn"}>
+              {hoveredPoint.feasible
+                ? hoveredPoint.onCombinedFrontier
+                  ? "SLO 达标 · Pareto 前沿"
+                  : "SLO 达标"
+                : "超出 TPOT SLO"}
+            </span>
+          </div>
+        ) : disp ? (
+          <div className="wb5-pareto-vector-strip">
+            <b>A → B ({disp.from.slotLabel})</b>
+            <span>
+              交互 {fmtSigned(disp.deltaInteractivity, 1)} tok/s/u
+              {disp.deltaInteractivityPct !== null ? ` (${fmtSigned(disp.deltaInteractivityPct, 1)}%)` : ""}
+            </span>
+            <span>
+              吞吐 {fmtSigned(disp.deltaThroughput, 1)} {dataset.unitSpec.shortLabel}
+              {disp.deltaThroughputPct !== null ? ` (${fmtSigned(disp.deltaThroughputPct, 1)}%)` : ""}
+            </span>
+            <span className="wb5-pareto-badge" data-tone={vectorTone}>
+              {disp.verdictLabel} · {disp.sloLabel}
+            </span>
+          </div>
+        ) : (
+          <div className="wb5-pareto-vector-strip">
+            <span>
+              可行点 {dataset.feasibleCountA}/{dataset.pointsA.length} · 离散前沿 {dataset.frontierA.length}{" "}
+              点
+            </span>
+            <span>悬停查看单点读数，点击切换对应负载槽；开启 A/B 对比可显示 A → B 位移矢量。</span>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
