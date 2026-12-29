@@ -453,15 +453,17 @@ export function MemProfWaterfallInteractive({
           <strong>七级扣减算式</strong>：
           <code>M_KV = M_total × u − (M_weights + ΔM_torch_peak + ΔM_non_torch)</code>，全组按{" "}
           <code>min(floor(M_KV / B_block))</code> 对齐并弹出 1 个永久空块。在 <code>64 GiB</code> A2
-          纸面标尺默认 <code>u=0.92</code> 下：<code>Qwen3-8B (BF16, TP=1)</code> 剩{" "}
-          <code>40.88 GiB → 2,325 块</code>（扣空块 <code>2,324</code> 块 = <code>297,472 tokens</code>）；
+          纸面标尺默认延迟解析 <code>resolved_gpu_memory_utilization = 0.92</code> 下：
+          <code>Qwen3-8B (BF16, TP=1)</code> 剩 <code>40.88 GiB → 2,325 块</code>（扣空块{" "}
+          <code>2,324</code> 块 = <code>297,472 tokens</code>）；
           <code>Qwen3-30B-A3B (W8A8, TP4+EP4)</code> 走 AllGather 试跑、非 Torch 增量按实测计入（注意{" "}
-          <code>v0.30.0</code> <code>hccl_config</code> 写入 <code>group_name</code> 时配置上限为{" "}
+          <code>v0.34.0</code> 下 <code>hccl_config</code> 写入 <code>group_name</code> 时配置上限仍为{" "}
           <code>1,250 MiB</code>，跨组名复用理论下界为 <code>450 MiB</code>），剩{" "}
-          <code>48.28 GiB → 16,479 块</code>。图中 <code>2.59 ~ 3.21 GiB</code> 图显存引自{" "}
-          <code>Ascend 910B3</code>（OS 可见总显存 <code>60.96 GiB</code>，固定 <code>u=0.85</code> 扩{" "}
-          <code>TP=1→8</code> 逆向递增）实测参考；
-          <code>150 MiB</code>（<code>worker.py:908-928</code> <code>redundancy_buffer</code>）是录图后打印{" "}
+          <code>48.28 GiB → 16,479 块</code>；若显式传入 <code>--kv-cache-memory-bytes</code>，
+          <code>v0.34.0</code> 同样会先经 <code>_scale_kv_cache_memory_for_multi_group</code> 做多组缩放。图中{" "}
+          <code>2.59 ~ 3.21 GiB</code> 图显存引自 <code>Ascend 910B3</code>（OS 可见总显存{" "}
+          <code>60.96 GiB</code>，固定 <code>u=0.85</code> 扩 <code>TP=1→8</code> 逆向递增）实测参考；
+          <code>150 MiB</code>（<code>worker.py:1111-1147</code> <code>redundancy_buffer</code>）是录图后打印{" "}
           <code>--kv-cache-memory</code> 建议值的安全裕度，低于该裕度属风险预警而非必然分配失败（小模型{" "}
           <code>Qwen3-0.6B</code> 在 <code>910B3 u=0.90</code> 下因仅剩 <code>1.71G</code> 申请{" "}
           <code>1.98G</code> 触发真机 OOM，降 <code>u=0.82</code> 通过）。

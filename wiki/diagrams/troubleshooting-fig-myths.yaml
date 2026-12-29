@@ -10,5 +10,5 @@ pins:
     symbols: [VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS]
   - source: vllm@62d4bc3c:vllm/v1/engine/utils.py#L361-L384
     symbols: [exitcode, finished_procs]
-  - source: vllm@ced6857a:vllm/v1/engine/async_llm.py#L848-L860
+  - source: vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L962-L973
     symbols: [abort, abort_requests_async]

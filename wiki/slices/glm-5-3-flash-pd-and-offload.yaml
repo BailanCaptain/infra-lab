@@ -1,51 +1,31 @@
 pageId: glm-5-3-flash-pd-and-offload
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
-summary: >-
-  GLM-5.3-Flash 的五组混合状态（12 层稀疏 MLA + 索引池 + 尾状态 + 34 层 KDA）在 v0.30.0 起随 MooncakeConnector / MooncakeLayerwiseConnector 逐步放开多组与混合递推传输，Sparse Offload 落定 Atlas A3 融合 Copy-SFA 路径，OffloadingConnector 改按缓存组页字节视图搬运；v0.32.0rc–main 延续 MooncakeConnectorV2 单角色硬校验（拒绝 kv_both）与独立 ascend_store/layerwise/ 数据面，但混合模型仍不支持稀疏卸载多组布局与 kv_load_failure_policy=recompute。
-matrix:
-  - aspect: Mooncake 点对点 PD 连接器与混合状态
-    cells:
-      releases/v0.30.0: "`MooncakeLayerwiseConnector` 放开 `PP > 1` 与混合递推状态；`MooncakeConnectorV2` 在初始化即拒绝 `kv_both`；双端仍要求 `prefill_tp % decode_tp == 0` [C1]"
-      releases/v0.32.0rc: "延续 `MooncakeConnector` / `MooncakeLayerwiseConnector` 混合递推支持与 `V2` 单角色守卫"
-      releases/v0.34.0: "延续多组混合交接路径，支持更细粒度地址注册与完成状态跟踪 [C7]"
-      main: "同 `v0.34.0`，持续由统一连接器注册表管理"
-  - aspect: 本机 CPU / Layerwise / Sparse 三级卸载边界
-    cells:
-      releases/v0.30.0: "`OffloadingConnector` 改用 `CPUOffloadingSpec` 按缓存组与页字节视图搬运；Sparse Offload 限定 Atlas A3 + D 端且拒多组混合缓存；`memcache` 共享槽拒 KDA [C3]"
-      releases/v0.32.0rc: "延续 CPU/Layerwise/Sparse 分流；Sparse Offload 默认融合 LIM + Copy-SFA（`topk_buffer_size=-1` 自动对齐）"
-      releases/v0.34.0: "延续硬件与单组限制，`ascend_store/layerwise/` 进一步解耦逐层数据面 [C9]"
-      main: "同 `v0.34.0`，Sparse Offload 维持 A3 与单缓存组门禁，新增 `store_port_base=8500`"
-  - aspect: 重算调度（RecomputeScheduler）与水位路由（DyntraLB）
-    cells:
-      releases/v0.30.0: "`recompute_scheduler_enable` 迁入 `scheduler_config` 并与 `DyntraLB` 组合成专用 4 类；混合模型仍禁 `kv_load_failure_policy=recompute`"
-      releases/v0.32.0rc: "延续 `RecomputeScheduler` + `PreemptOffloadConnector` 组合守卫与 `DyntraLB` 水位路由"
-      releases/v0.34.0: "移除 `profiling_chunk_config` 后减少调度器静默覆写源；延续 `DyntraLB` 与 `BalanceScheduling` 互斥"
-      main: "同 `v0.34.0`，开启 `recompute_scheduler_enable` 时自动关闭 SWA bounded replay"
-notes: |
-  ### 口径与实测边界
-  - 本文 `1P1D` 硬拆后退回 `EP8`（`38.72 GiB` / `1,577` 块）、V1 `2,000` token 误算 `4 块 → 1 块`、`R1` 搬运（每卡 `7.97 + 18.20 = 26.16 MiB/卡`，8 卡合计 `63.75 + 145.56 = 209.31 MiB`，不含尾状态）、逐层 `69.7 MiB/层` 与稀疏卸载 `3.75 GiB` 热缓冲均系源码静态推演，尚未在双机 A2 上端到端实跑。
-  - 官方文档矩阵标注开发分支实验性支持，不等同于历史绑定双机镜像 `db701c1f` 可直接跑通 PD 或各级卸载。
-sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L1-L140"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1030-L1165"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L1-L140"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1100-L1200"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L1-L140"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1200-L1320"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L1-L140"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1200-L1320"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
+updated: "2026-12-29"
+summary: 逐层共享先查复用规则，重算和水位调度另查回放是否被关闭。
+matrix:
+  - aspect: 逐层共享槽
+    cells:
+      releases/v0.34.0: GLM 文本模型允许 Memcache 或 Mooncake；复用递推状态须为 align 且预填充检查点块数为零 [C1]
+      main: 后端改由模型策略声明，沿用递推状态检查 [C2]
+  - aspect: 稀疏卸载
+    cells:
+      releases/v0.34.0: 共享存储起始端口为 8500，按 DP 组偏移 [C3]
+      main: 相同，独立服务须错开端口 [C4]
+  - aspect: 有界回放
+    cells:
+      releases/v0.34.0: 重算、DyntraLB 或均衡调度生效时关闭 SWA 回放 [C5]
+      main: 保留同样的降级逻辑 [C6]
+notes: 硬拆 1P1D 的 EP8 预算、R1 的 209.31 MiB 搬运量（不含尾状态）、每层 69.7 MiB 与热缓冲 3.75 GiB 都是历史布局推算，缺少双机 A2 端到端实测。
+sources:
+  - vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L302-L326
+  - vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L309-L333
+  - vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1879
+  - vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1905
+  - vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1814-L1842
+  - vllm-ascend@d9945916:vllm_ascend/platform.py#L1885-L1913

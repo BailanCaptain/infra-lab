@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="vLLM-Ascend RL 权重更新状态机与双后端控制数据面流程图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>v0.30.0 起权重更新控制流：暂停排空 → 开启守卫 → 双后端装载 → 同步收尾 → 恢复推理</title>
+  <title>v0.34.0 权重更新控制流：暂停排空 → 开启守卫 → 双后端装载 → 同步收尾 → 恢复推理</title>
   <desc>Three-tier state machine diagram: Control Plane (init_weight_transfer_engine -> POST /pause?mode=wait -> start_weight_update guard), Data Plane (update_weights via hccl/sparse_hccl vs npu_ipc -> finish_weight_update), and Resume (POST /resume back to vLLM inference mainline).</desc>
   <defs>
     <marker id="rlu-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -58,7 +58,7 @@
   <rect x="466" y="242" width="402" height="96" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
   <text x="667" y="267" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">同物理卡：进程间共享昇腾设备内存句柄</text>
   <text x="667" y="291" text-anchor="middle" font-size="12.5" fill="#17211f">发送端自动包办开启 → 传句柄装载 → 收尾</text>
-  <text x="667" y="315" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30.0 起已补齐批量打包装载与重载收尾</text>
+  <text x="667" y="315" text-anchor="middle" font-size="12.5" fill="#4d5652">支持批量打包装载与重载收尾</text>
 
   <path d="M 229 338 L 229 352 L 320 352" fill="none" stroke="#087f73" stroke-width="1.8"/>
   <path d="M 667 338 L 667 352 L 580 352" fill="none" stroke="#9a4b86" stroke-width="1.8"/>

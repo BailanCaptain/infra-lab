@@ -10,7 +10,7 @@
     <text x="176" y="45">0</text>
     <text x="354" y="45">15.3 GiB</text>
     <text x="554" y="45">可用 KV 缓存池（切块供并发与长上下文）</text>
-    <text x="786" y="45" font-weight="700" fill="#3a4f93">预算线 u (0.85/0.88)</text>
+    <text x="758" y="45" font-weight="700" fill="#3a4f93">预算线 u (0.85/0.88)</text>
     <text x="866" y="45" fill="#8f3229">60.96</text>
   </g>
 
@@ -84,7 +84,7 @@
   <rect x="16" y="430" width="280" height="112" rx="8" fill="#faeab8" stroke="#c78300" stroke-width="1.4"/>
   <text x="30" y="456" font-size="14" font-weight="700" fill="#936300">③ 动激活与采样峰值</text>
   <text x="30" y="481" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">--max-num-batched-tokens</text>
-  <text x="30" y="503" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">--max-num-seqs · enable_sp</text>
+  <text x="30" y="503" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">--max-num-seqs · SP</text>
   <text x="30" y="527" font-size="12.5" fill="#4d5652">决定试跑假输入宽，等量扣减 KV</text>
 
   <rect x="310" y="430" width="280" height="112" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>

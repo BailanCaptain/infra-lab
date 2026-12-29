@@ -28,23 +28,24 @@ chapters:
   - '08'
 order: 60
 sources:
-  - 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L50-L189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L590'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L75-L226'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L667'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/batch_invariant/matmul.py#L25-L177'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/batch_invariant/matmul.py#L179-L441'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/batch_invariant/softmax.py#L22-L38'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L974-L1020'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1280-L1290'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L87-L103'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L370-L396'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1058-L1114'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1405-L1410'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L609-L624'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L343-L375'
   - 'vllm@62d4bc3c:vllm/envs.py#L677-L684'
-  - 'vllm@ced6857a:vllm/model_executor/determinism/batch_invariant.py#L1055-L1170'
+  - 'vllm@62d4bc3c:vllm/model_executor/determinism/batch_invariant.py#L1387-L1524'
   - 'vllm-ascend@4fdaeb39:csrc/build_batch_invariant_ops.sh#L1-L55'
-  - 'vllm-ascend@c09d3e20:tests/e2e/pull_request/four_card/rlhf/consistency/test_batch_invariant_tp4.py#L28-L230'
+  - 'vllm-ascend@4fdaeb39:tests/e2e/pull_request/four_card/rlhf/consistency/batch_invariant/test_qwen.py#L1-L54'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L143'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/batch_invariance.md#L144-L233'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L144-L233'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2109-L2148'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -66,7 +67,7 @@ relations:
     kind: builds-on
     note: 批不变矩阵乘通过固定分块与 K 方向累加顺序消除批形状干扰，算子分块规划是理解其吞吐代价的基础。
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 origin: direct
 ---
 
@@ -76,7 +77,7 @@ origin: direct
 
 答案往往藏在**同批邻居**里。在线推理为了吃满芯片算力，引擎每一步都会把你的请求和同时在跑的几十条陌生请求拼成一张大矩阵一起算（见[并发请求](concurrent-requests.md)）；而你单独复现时，这批里只有它自己。对普通加速算子库来说，「算 1 行」和「算 300 行」是两套完全不同的活法——为了不让计算核心闲着，底层核函数会根据批大小动态切换**加法怎么分组**。只要分组一变，浮点舍入就会让词表打分（logits）的末位轻轻晃一下；一旦排第 1 和第 2 的两个候选词原本咬得很紧，这一下晃动就足以让它们互换名次，自回归生成从这一步起彻底分道扬镳。
 
-**批不变性（Batch Invariance）**解决的正是这件事：在输入、权重与采样条件不变的前提下，让同一条请求不论独自运行还是跟谁凑批，算出的数值和结果都不随批大小或批内顺序漂移。在 vLLM 与 `vllm-ascend`（`v0.30.0` 基线）中，通过设置环境变量 `VLLM_BATCH_INVARIANT=1`（或在强化学习配置里同时打开 `rl_config.enabled` 与 `rl_config.enable_batch_invariant`）开启。动手前先分清它适合做什么、不适合做什么：
+**批不变性（Batch Invariance）**解决的正是这件事：在输入、权重与采样条件不变的前提下，让同一条请求不论独自运行还是跟谁凑批，算出的数值和结果都不随批大小或批内顺序漂移。在 vLLM 与 `vllm-ascend`（`v0.34.0` 基线）中，通过设置环境变量 `VLLM_BATCH_INVARIANT=1`（或在强化学习配置里同时打开 `rl_config.enabled` 与 `rl_config.enable_batch_invariant`）开启。动手前先分清它适合做什么、不适合做什么：
 
 - **什么时候该开**：定位线上首次数值分歧（确认问题到底来自并发合批还是模型算错）、强化学习（RL）采样轨迹要求固定对数概率（logprob）对齐训练端，或做严格的同输入 A/B 精度回归。
 - **什么时候别常开**：追求极致吞吐的常规在线服务不要默认常开。为了把每一条加法链钉死，引擎会关闭一系列按批形状动态调优的融合加速核，还会要求手动关闭分块预填充与前缀缓存，吞吐和延迟都会付出实打实的代价；而且打开开关也不代表所有异构自定义模型都自动获得逐位一致保证。
@@ -125,7 +126,7 @@ $$N_K = \frac{512}{64} = 8\text{ 段}, \qquad B_{M=1} = \lceil 1 / 128 \rceil = 
 | $M = 1$ 行（单独重跑） | $\lceil 1 / 128 \rceil = 1$ 块 | 段 1 $\to$ 段 2 $\to \dots \to$ 段 8（**固定 8 步**） |
 | $M = 300$ 行（线上混批） | $\lceil 300 / 128 \rceil = 3$ 块 | 段 1 $\to$ 段 2 $\to \dots \to$ 段 8（**固定 8 步**） |
 
-在 `v0.30.0` 基线的 `vllm-ascend` 中，并不是只换掉一个矩阵乘核就大功告成，而是靠**「昇腾原生 AscendC 批不变库优先 + Triton 确定性核补位」双供应链**，把前向与通信链路里会随批形状飘移的归约入口一起锁住：
+在 `v0.34.0` 基线的 `vllm-ascend` 中，并不是只换掉一个矩阵乘核就大功告成，而是靠**「昇腾原生 AscendC 批不变库优先 + Triton 确定性核补位」双供应链**，把前向与通信链路里会随批形状飘移的归约入口一起锁住：
 
 | 环境里装了哪套库 | 实际接管哪些算子 |
 | --- | --- |
@@ -134,7 +135,7 @@ $$N_K = \frac{512}{64} = 8\text{ 段}, \qquad B_{M=1} = \lceil 1 / 128 \rceil = 
 | 只要 Triton 可用（与上两行叠加） | 无论 AscendC 在不在场，都会补位接管 `addmm` / `bmm` / `softmax`（按求最大、减、指数、求和、除五步表达） |
 | 两套库都不可用 | 启动时仅打一条告警并跳过整个批不变初始化——连通信确定性环境覆写也不会执行，不能误以为设了环境变量就自动生效 |
 
-这里有两处容易忽略的细节：第一，AscendC 在场时刻意**不**单独注册 `linear`，让线性层内部自然落到 AscendC 接管的 `matmul` 上；第二，当同一个批次里同时混进了新请求的预填充（prefill）和老请求的逐词解码（decode）时，标准注意力模块（`attention_v1`）会在无注意力汇聚槽（sink）、因果且非滑窗条件下，主动把这一批拆成「纯 prefill」和「纯 decode」两次独立的 FIA 调用，避免两类阶段混算改变注意力归约路径。多卡并行时（见[张量并行](tensor-parallel.md)），跨卡集合通信的累加顺序同样要锁死：进入初始化覆盖分支后，引擎会自动写入 `HCCL_DETERMINISTIC=strict`（昇腾跨卡集合通信严格确定性）与 `LCCL_DETERMINISTIC=1`（核内高速通信确定性），并在 `v0.30.0` 开启 `torch.use_deterministic_algorithms(True, warn_only=True)`（`v0.34.0` 起切至 `torch_npu.npu.set_deterministic_level(3)`，详见文末四版本切片）。对照上游 GPU 侧实现，Hopper / Blackwell 架构虽然通过 `cuBLAS` 工作区配置抑制 `split-K`，Ampere 架构仍需挂 Triton 矩阵乘，且同样要叠加替换 `softmax`、`mean`、`bmm` 并锁定英伟达集合通信库（NCCL）的树形归约算法——可见批不变从来不是改一个 `split-K` 开关就能搞定的单点配置。
+这里有两处容易忽略的细节：第一，AscendC 在场时刻意**不**单独注册 `linear`，让线性层内部自然落到 AscendC 接管的 `matmul` 上；第二，当同一个批次里同时混进了新请求的预填充（prefill）和老请求的逐词解码（decode）时，标准注意力模块（`attention_v1`）会在无注意力汇聚槽（sink）、因果且非滑窗条件下，主动把这一批拆成「纯 prefill」和「纯 decode」两次独立的 FIA 调用，避免两类阶段混算改变注意力归约路径。多卡并行时（见[张量并行](tensor-parallel.md)），跨卡集合通信的累加顺序同样要锁死：进入初始化覆盖分支后，引擎会自动写入 `HCCL_DETERMINISTIC=strict`（昇腾跨卡集合通信严格确定性）与 `LCCL_DETERMINISTIC=1`（核内高速通信确定性），调用 `torch_npu.npu.set_deterministic_level(3)`。要求 torch-npu 至少为 2.10.0.post7、CANN 至少为 9.2.0。此后不要再调用 `torch.use_deterministic_algorithms`。对照上游 GPU 侧实现，Hopper / Blackwell 架构虽然通过 `cuBLAS` 工作区配置抑制 `split-K`，Ampere 架构仍需挂 Triton 矩阵乘，且同样要叠加替换 `softmax`、`mean`、`bmm` 并锁定英伟达集合通信库（NCCL）的树形归约算法——可见批不变从来不是改一个 `split-K` 开关就能搞定的单点配置。
 
 ## 代价与调度前提：确定性是用什么换来的
 
@@ -142,8 +143,8 @@ $$N_K = \frac{512}{64} = 8\text{ 段}, \qquad B_{M=1} = \lceil 1 / 128 \rceil = 
 
 1. **总门禁关掉自定义融合算子库**：进程内首次调用 `enable_custom_op()` 检查到 `VLLM_BATCH_INVARIANT=1`（或芯片不支持 `RUNTIME_CUSTOM_OPS`）时，会把布尔结果永久缓存为 `False`，跳过 `vllm_ascend_C` 扩展库加载，凡受该门禁控制的自定义融合核全部回退到通用实现（见[算子与核函数](ops-and-kernels.md)与[昇腾运行时与调优](ascend-runtime-and-tuning.md)）。因此**环境变量必须在进程启动前就设好**，若进程提前触发过一次求值，中途修改变量也不会翻转缓存。
 2. **矩阵乘放弃按批形状动态调优**：固定 $K$ 方向分块顺序，小批无法拆 `split-K` 吃满空闲核，通用回退路径甚至连 $M$、$N$ 方向也不再按形状择优。
-3. **残差加与归一化被迫拆成两步**：融合算子 `npu_add_rms_norm` 无法保证批不变，会被拆成先做一次显式加法 `x + residual`、再调一次 `npu_rms_norm`，多出一轮中间张量读写（`v0.30.0` 在 AscendC 分支内替换，`v0.34.0` 起提到入口顶部无条件拆分）。
-4. **关闭权重分形加速排布与昇腾专用采样**：初始化分支强制将 `weight_nz_mode` 设为 `0`（关闭昇腾专属的 **Fractal_NZ** 分形块权重排布）；Top-k / Top-p 采样（`AscendTopKTopPSampler`）退回上游 PyTorch 通用路径以消除排序截断差异。
+3. **残差加与归一化被迫拆成两步**：融合算子 `npu_add_rms_norm` 无法保证批不变，会被拆成先做一次显式加法 `x + residual`、再调一次 `npu_rms_norm`，多出一轮中间张量读写。进入算子注册后先做这项替换，再按后端分派。
+4. **关闭权重分形排布并固定采样条件**。初始化把 `weight_nz_mode` 设为 `0`。随机采样另设 `seed`，否则即便前向完全一致，两次抽样也可能不同。注意力选择器还会避开不支持批不变性的后端。
 5. **三项高吞吐调度特性必须退出**：**分块预填充（chunked prefill）**、**自动前缀缓存（prefix caching）**与**显存不足引发的请求抢占（preemption）**都会破坏批不变性——尤其抢占最容易被忽视：一旦键值缓存（KV）显存打满，被驱逐的请求重新排回来时，会把之前已经逐词生成出来的 token 一并塞进 **prefill（P）** 路径重算，而 P 路径与原来 **decode（D）** 路径的注意力归约无法对齐，结果立刻分叉。
 
 最关键的是：**引擎不会自动帮你关掉分块预填充和前缀缓存**，也不会因为你没关就报错拦住你。必须手工加上 `--no-enable-chunked-prefill`、`--no-enable-prefix-caching` 并配套显式指定 `--block-size 128`，再通过收紧 `--max-num-seqs`、合理设置 `--max-model-len` / `max_tokens` 与调高 `--gpu-memory-utilization` 留足 KV 缓存余量，盯紧运行日志里的 KV 缓存使用率防止逼近 `100%` 触发抢占。修改启动参数前，建议把完整命令带入 [推理工作台](#/tools) 先做一次冲突与版本门槛校验。
@@ -160,7 +161,7 @@ file: batch-invariance-fig-dispatch-gaps
 2. **比 token ID 与每步返回的对数概率（logprob）**：例如仓内 4 卡张量并行（TP4）回归测试会把多条提示词分别按 `BS = 1` 单独跑和按 `BS = N` 混批跑，逐词核对 token ID 与已选词的对数概率；这比文本精细得多，但仍未核对完整词表打分或中间层张量。
 3. **比完整词表打分（logits）或指定中间张量**：只有在相同权重、输入、采样与软件版本下固定其余变量、只换同批伙伴并比对完整 logits 或中间张量，才能确认是否真正达到逐位一致（排查首次分歧的方法见[推理正确性排障](inference-correctness-troubleshooting.md#为什么只找第一次分歧)，伴随多卡报错时可对照[推理排障总纲](inference-troubleshooting.md)按报错特征定位根因）。
 
-即使开关已经生效，也要把**官方验证范围**和**自定义异构模型边界**分清楚：在 `v0.30.0` 指南（整体标注为 beta）中，已完成验证的模型涵盖 `Qwen/Qwen3-1.7B`、`Qwen/Qwen3-8B`、`Qwen/Qwen3-30B-A3B`、`Qwen/Qwen3-235B-A22B`（Atlas A2 / A3 / 950PR & 950DT 均验证通过）以及混合注意力模型 `Qwen/Qwen3.5-35B-A3B`（A2 / A3 通过，950 暂不支持）。一旦换到搭载专有线性注意力核、独立稀疏后端，或模型代码绕过 `enable_custom_op()` 直接调用自编译扩展的异构模型，只开 `VLLM_BATCH_INVARIANT=1` 仍会留下未覆盖层（例如双机 `GLM-5.3-Flash` 的 `34` 层 KDA 线性注意力、`11` 层稀疏 MLA 与 `mHC` 绕过门禁的完整边界分析已独立归档至 [GLM-5.3-Flash 分册六：双机批不变性边界](glm-5-3-flash-ascend-runtime.md#双机批不变性边界与-34-层-kda--mhc-覆盖缺口)）。
+即使开关已经生效，也要把**官方验证范围**和**自定义异构模型边界**分清楚：在 `v0.34.0` 指南（整体标注为 beta）中，已完成验证的模型涵盖 `Qwen/Qwen3-1.7B`、`Qwen/Qwen3-8B`、`Qwen/Qwen3-30B-A3B`、`Qwen/Qwen3-235B-A22B`（Atlas A2 / A3 / 950PR & 950DT 均验证通过）以及混合注意力模型 `Qwen/Qwen3.5-35B-A3B`（A2 / A3 通过，950 暂不支持）。一旦换到搭载专有线性注意力核、独立稀疏后端，或模型代码绕过 `enable_custom_op()` 直接调用自编译扩展的异构模型，只开 `VLLM_BATCH_INVARIANT=1` 仍会留下未覆盖层（例如双机 `GLM-5.3-Flash` 的 `34` 层 KDA 线性注意力、`11` 层稀疏 MLA 与 `mHC` 绕过门禁的完整边界分析已独立归档至 [GLM-5.3-Flash 分册六：双机批不变性边界](glm-5-3-flash-ascend-runtime.md#双机批不变性边界与-34-层-kda--mhc-覆盖缺口)）。
 
 ## 生效条件与复现排障核对
 
@@ -169,7 +170,7 @@ file: batch-invariance-fig-dispatch-gaps
 | 设了 `temperature = 0` 与固定 `seed`，以为必然 100% 复现 | `seed` 只固定采样随机数起点，管不住前向矩阵乘因批大小切换改变浮点加法顺序导致的 logits 漂移 | 做确定性回归或排障时开启 `VLLM_BATCH_INVARIANT=1` 并配套调度限制；非贪心采样还须固定每条请求独立种子与消费顺序 |
 | 设了 `VLLM_BATCH_INVARIANT=1` 但批不变没生效 | 预编译 wheel 未必自带 AscendC 批不变算子包；若 AscendC 与 Triton 两套库都缺失，`init_batch_invariance()` 只打告警就跳过，连通信确定性环境覆写也不执行 | 启动日志确认实际加载了 `batch_invariant_ops` 或 Triton 回退；按需用匹配版本源码执行 `csrc/build_batch_invariant_ops.sh`（传 `ascend910b` / `ascend910_93` / `ascend950`）补装 |
 | 开批不变后仍随并发度偶发分叉 | 分块预填充与前缀缓存不会自动关闭；或 KV 显存打满触发抢占，旧词回流到 prefill 路径重算打破 P/D 对齐 | 显式加 `--no-enable-chunked-prefill --no-enable-prefix-caching --block-size 128`，调低 `--max-num-seqs` 避免 KV 使用率触及 `100%` |
-| 开了批不变还想顺带开整图捕获或多模态录图 | 指南默认演示分段捕获；全图捕获 FIA 需要匹配批不变工作区查询入口，`v0.34.0+` 若检测到旧扩展包缺该入口会主动抛 `RuntimeError` 防底层工作区异常（`EZ1010`） | 优先使用分段捕获或升级匹配版本 `batch_invariant_ops`；多模态模型必要时额外关闭 `cudagraph_mm_encoder`，并用 [推理工作台](#/tools) 核对 |
+| 开了批不变还想顺带开整图捕获或多模态录图 | 指南默认演示分段捕获；全图捕获 FIA 需要匹配批不变工作区查询入口，`v0.34.0` 若检测到旧扩展包缺该入口会主动抛 `RuntimeError` 防底层工作区异常（`EZ1010`） | 优先使用分段捕获或升级匹配版本 `batch_invariant_ops`；多模态模型必要时额外关闭 `cudagraph_mm_encoder`，并用 [推理工作台](#/tools) 核对 |
 | 误以为批不变是 Flash Attention 3（FA3）的子功能 | 关系刚好相反：批不变不依赖 FA3，它是直接替换融合注意力入口；反而是 FA3 / FlashAttn 选路器会读取 `use_batch_invariant` 并主动避让 | 不要指望开关 FA3 来代替批不变；需按 [强化学习适配](vllm-ascend-for-rl.md) 或本页独立配置 |
 | 输出分叉直接归咎于「批形状浮点误差」 | 浮点分组变化确实能造成分叉，但输入模板漂移、权重错位或算子 Bug 同样会造成分叉 | 先按[推理正确性排障](inference-correctness-troubleshooting.md)做单条/混批对比定位首次分歧，确认输入与模板一致后再判断是否源自批形状 |
 
@@ -177,7 +178,7 @@ file: batch-invariance-fig-dispatch-gaps
 
 ### 怎么开与构建补装
 
-以 `v0.30.0` 官方已验证列表中的 `Qwen/Qwen3-8B` 为标准在线启动形式（须按硬件安装匹配的批不变算子包；命令行用于演示参数组合，非本机实测输出）[S14][S15]：
+以 `v0.34.0` 官方已验证列表中的 `Qwen/Qwen3-8B` 为标准在线启动形式（须按硬件安装匹配的批不变算子包；命令行用于演示参数组合，非本机实测输出）[S14][S15]：
 
 ```bash
 VLLM_BATCH_INVARIANT=1 vllm serve Qwen/Qwen3-8B \
@@ -191,9 +192,9 @@ VLLM_BATCH_INVARIANT=1 vllm serve Qwen/Qwen3-8B \
 
 ### 源码位置与核验说明
 
-- **四版本演进对账**：`releases/v0.30.0 | releases/v0.32.0rc | releases/v0.34.0 | main` 的平台后端避让、`set_deterministic_level(3)`、无条件前置拆分 `npu_add_rms_norm` 与批不变 FIA 图捕获工作区查询防 `EZ1010` 详见本节上方「版本差异」。
-- **初始化与双供应链注册**：Worker 在 `_init_worker_distributed_environment()` 建立通信域前调用 `init_batch_invariance()` [C7]；入口校验 AscendC `batch_invariant_ops` 或 Triton 至少一套可用后，依次执行 `override_envs_for_invariance()`（置 `weight_nz_mode = 0`、`HCCL_DETERMINISTIC=strict`、`LCCL_DETERMINISTIC=1` 与 `torch.use_deterministic_algorithms(True, warn_only=True)`）与 `enable_batch_invariant_mode()`（通过 `torch.library.Library("aten", "IMPL")` 挂接 NPU 派发核，并直接覆写 `torch_npu.npu_fused_infer_attention_score`、`torch_npu.npu_add_rms_norm`、`torch.sum` 与 `torch.Tensor.sum`，其中 `reduce_sum` 限制仅最后一维 `float16/float32/bfloat16` 走批不变核）[C1]。
-- **自定义核总门禁与采样回退**：`utils.py` 中的 `enable_custom_op()` 在进程首次求值时检查 `envs.VLLM_BATCH_INVARIANT` 或芯片缺少 `RUNTIME_CUSTOM_OPS` 并缓存 `False`，跳过 `vllm_ascend_C` 扩展导入 [C2]；`AscendTopKTopPSampler.forward_native()` 在开启批不变时直接退回上游 `super().forward_native(...)` [C8]。
+- **图捕获**。缺少批不变 FIA 工作区查询入口时，扩展检查会提前阻止不安全的捕获，详见版本表。
+- **初始化与双供应链注册**：Worker 在 `_init_worker_distributed_environment()` 建立通信域前调用 `init_batch_invariance()` [C7]；入口校验 AscendC `batch_invariant_ops` 或 Triton 至少一套可用后，依次执行 `override_envs_for_invariance()`（置 `weight_nz_mode = 0`、`HCCL_DETERMINISTIC=strict`、`LCCL_DETERMINISTIC=1` 与 `torch_npu.npu.set_deterministic_level(3)`）与 `enable_batch_invariant_mode()`（通过 `torch.library.Library("aten", "IMPL")` 挂接 NPU 派发核，并直接覆写 `torch_npu.npu_fused_infer_attention_score`、`torch_npu.npu_add_rms_norm`、`torch.sum` 与 `torch.Tensor.sum`，其中 `reduce_sum` 限制仅最后一维 `float16/float32/bfloat16` 走批不变核）[C1]。
+- **自定义核总门禁与采样条件**：`utils.py` 中的 `enable_custom_op()` 在进程首次求值时检查 `envs.VLLM_BATCH_INVARIANT` 或芯片缺少 `RUNTIME_CUSTOM_OPS` 并缓存 `False`，跳过 `vllm_ascend_C` 扩展导入 [C2]；`SamplingParams` 对未显式设种子的随机采样给出告警 [C8]。
 - **Triton 确定性回退核与 FIA 混批拆分**：`matmul_persistent` 固定 `BLOCK_M = 128, BLOCK_N = 128, BLOCK_K = 64` 并设 `allow_tf32 = False` 供 `mm / bmm / addmm / matmul` 复用 [C3]；`linear_persistent` 固定 `BLOCK_K = 256`（`float32` 为 `128`）并按核数划分 `M / N` [C4]；`softmax_batch_invariant` 拆分为 `amax`、减、指数、求和与除五步 [C5]；`attention_v1.py` 在 `VLLM_BATCH_INVARIANT` 开启且同时含 prefill 与 decode 时调用 `_forward_fia_chunked_prefill_split` 拆开计算 [C6]。
-- **上游 GPU 对照与 CI 测试口径**：上游 `vllm` 的 `determinism/batch_invariant.py` 对 Hopper/Blackwell 设 cuBLAS 工作区配置、对 Ampere/XPU 挂 Triton 核，并叠加注册 `softmax / mean / bmm` 与 NCCL `allreduce:tree` 等确定性环境项 [C11]；昇腾 CI 端到端测试 `test_batch_invariant_tp4.py` 使用 2 层随机权重 `Qwen3-30B-A3B` 对比 `BS = 1` 与 `BS = N` 的每步 token ID 与已选词 logprob [C13]。
+- **上游 GPU 对照与 CI 测试口径**：上游 `vllm` 的 `determinism/batch_invariant.py` 对 Hopper/Blackwell 设 cuBLAS 工作区配置、对 Ampere/XPU 挂 Triton 核，并叠加注册 `softmax / mean / bmm` 与 NCCL `allreduce:tree` 等确定性环境项 [C11]；昇腾 CI 端到端测试 `test_qwen.py` 对比 Qwen3 与 Qwen3.5 MoE 各自单条及成批运行时的 logprob [C13]。
 - **推导、示意与待核边界**：`float32` 三数舍入算例与 $K = 512$ 固定 8 段分块算例为原理示意与静态推导 [A][D]；官方指南仅定性提示批不变模式会带来性能代价，尚缺 `Qwen3-8B / Qwen3-30B-A3B` 在不同并发档位下开关前后的吞吐与尾延迟实测对比数据 [I]。

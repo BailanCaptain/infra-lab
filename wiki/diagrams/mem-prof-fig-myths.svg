@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 310" width="900" height="310" role="img" aria-label="昇腾 HBM 启动量测五步时间线与 64 GiB 显存预算尺图" font-family="var(--font-sans)">
-  <title>启动量测五步时间线 + 64 GiB 显存预算尺（默认 u = 0.92，v0.30.0 主基线）。</title>
+  <title>启动量测五步时间线 + 64 GiB 显存预算尺（默认 u = 0.92，v0.34.0 主基线）。</title>
   <desc>画出启动快照、建通信组与装权重、profile_run 试跑、切分 KV 池、capture_model 录图五阶段时间线及 64 GiB（58.88 GiB 预算内联合扣账 + 5.12 GiB 预算外余量）等比例预算尺，说明为何不二次单扣 HCCL 以及录图为何消耗预算外余量。</desc>
   <defs>
     <marker id="mpm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">

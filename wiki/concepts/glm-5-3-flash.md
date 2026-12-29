@@ -76,16 +76,20 @@ sources:
   - >-
     https://huggingface.co/api/models/zai-org/GLM-5.3-Flash/revision/690b705278a3a58e538fcb37c2ca8b5f9511213c
   - 'vllm@0fc695fc:vllm/model_executor/models/deepseek_mtp.py#L43-L60'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L171-L185'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L193-L230'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L1-L45'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L429-L461'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L193-L235'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.3-Flash.md#L9-L58'
   - 'vllm-ascend@db701c1f:vllm_ascend/models/__init__.py#L4-L25'
   - 'vllm-ascend@db701c1f:vllm_ascend/ops/kimi_kda.py#L390-L403'
   - 'vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L1065-L1104'
   - 'vllm-ascend@db701c1f:vllm_ascend/device/device_op.py#L719-L793'
   - 'vllm-ascend@db701c1f:csrc/torch_binding.cpp#L2848-L2860'
   - 'vllm-ascend@db701c1f:csrc/attention/sparse_flash_attention/sparse_flash_attention_torch_adpt.h#L93-L149'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L948-L952'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.3-Flash.md#L350-L358'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L680-L704'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L787-L825'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L396-L406'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L140-L155'
 relations:
   - to: token
     kind: builds-on
@@ -100,10 +104,10 @@ relations:
     kind: builds-on
     note: GLM 的 11 层稀疏 MLA 与第 45 层 MTP 沿用 MLA 的潜向量压缩与矩阵吸收原理，并在此基础上关闭 RoPE、前置 kpool 索引器
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 rawSources:
   - >-
     raw/sha256-a8adad8cb834fac4c89fe9f8175c501254f418b7a8fe8975ca54df642b753303.md
@@ -402,8 +406,12 @@ file: glm-5-3-flash-fig-param-budget
 
 顺着代码追一次真实请求时，抓住两条主线就够了：
 
-- **执行入口与结果交接**：`worker/worker.py` 驱动模型运行器准备本轮张量（例外 B 基线与 `v0.30.0` 默认走一代运行器 `worker/model_runner_v1.py`，`v0.32.0rc` 默认切换二代运行器 `worker/v2/model_runner.py` 并保留 `worker/v1/model_runner.py` 回退，`v0.34.0` 与 `main` 物理移除一代运行器 `worker/v1/`）。读返回结果时注意两道分流——开启异步调度时要等设备算完才取结果；开启流水线并行时非末段卡只把中间张量传给下一段而不产词；只有当 `execute_model` 返回空值时，普通 `step` 才会另调 `sample_tokens`。
-- **模型层、算子替换与配置早退**：模型代码（例外 B 基线为单文件 `models/glm5_next.py`，`v0.30.0+` 重构为模块化目录 `models/glm5next/`）串起四路残差、两类注意力与混合专家；稀疏 MLA 在 `ops/` 包装算子并绑定 `attention/` 后端，跨卡分片与自定义算子登记分别在 `distributed/` 与 `utils.py`。查看 `platform.py` 更新模型配置时，注意非 `npu` 设备或尚未传入 `model_config` 时的早退分支。
+- **执行入口与结果交接**：双机算例由历史镜像的 `NPUModelRunner` 准备本轮张量。读返回结果时注意两道分流——开启异步调度时要等设备算完才取结果；开启流水线并行时非末段卡只把中间张量传给下一段而不产词；只有当 `execute_model` 返回空值时，普通 `step` 才会另调 `sample_tokens`。
+- **模型层、算子替换与配置早退**：历史镜像的 `models/glm5_next.py` 串起四路残差、两类注意力与混合专家；稀疏 MLA 在 `ops/` 包装算子并绑定 `attention/` 后端，跨卡分片与自定义算子登记分别在 `distributed/` 与 `utils.py`。查看 `platform.py` 更新模型配置时，注意非 `npu` 设备或尚未传入 `model_config` 时的早退分支。
+
+**在 `v0.34.0` 跟踪同一次前向时**，从 `worker/worker.py` 进入二代模型运行器（MRV2）的 `execute_model`，再到 `models/glm5next/` 找各层。KDA 把 Q、K、V、b、fₐ、gₐ 六次输入投影合成一次矩阵乘法，后两份仍在各分片复制。稀疏 MLA 合并压缩投影，`kv_b_proj` 保持 BF16。这样改变的是算子调用与分片方式，四路残差和每个词元选 8 个专家的规则保持不变。
+
+核算显存还要单看 `draft_groups`。缓存规划器会把不属于 GLM 主缓存、压缩索引和尾状态的额外注意力规格单独分组，索引器精度也能单独配置。即使两次部署的权重相同，也要重新读取启动日志里的每块字节数和可用块数。本页的交互与双机预算沿用历史镜像。
 
 ### GLM-5.3-Flash 六卷专题分册与交互入口
 
@@ -432,8 +440,8 @@ file: glm-5-3-flash-fig-param-budget
 | 拿总参数乘 $8/288$ 算单 token 计算量，或混用 3133 亿与 320B | 路由专家占总参数 97.2%，但非专家全算层（89.2 亿）占激活参数一半以上；3133 亿/174 亿是主干，320B/18B 是含 MTP/视觉的模型卡口径 | 显存账看总参数与 EP 分摊，算力账看 174 亿激活参数，引用时写明口径 |
 | 按磁盘文件精度直接估算显存占用 | router、mHC 混合矩阵、KDA 短卷积与索引器位置偏置在文件里为 BF16，加载到卡上强制升为 FP32；索引器首跑还另建 54 MiB/卡 FP32 副本 | 显存必须按加载后精度加首跑副本核算，对照[权重精度表](#开销和什么时候别开) |
 | 认为 `num_key_value_heads=64` 代表存 64 份 K/V，或误开 RoPE | 11+1 层稀疏 MLA 仅存每 token 一条 512 维共享潜向量且关闭 RoPE；顺序信息靠 KDA 递推、压池偏置与因果掩码提供 | 勿按标准 MHA/GQA 公式估算 GLM KV 显存，详见[稀疏 MLA](#稀疏-mla先把历史压短再挑着读) |
-| 在历史绑定镜像 `db701c1f` 上跨版本移植 KDA 或打开 `PCP > 1` | `db701c1f` 的 KDA/MoE 算子替换挂在旧版本守卫下，且 KDA prefill 遇到 `prefill_context_parallel_size > 1` 直接报 `NotImplementedError` | 例外 B 绑定算例严格守 `db701c1f`；需 PCP 或新特性请切至 `v0.32.0rc+` 模块化食谱 |
-| 把 `db701c1f` 的 640 块长与 3,855 块算例直接套到 `v0.30.0+` 现网 | `v0.30.0+` 重构为 `models/glm5next/` 并改变缓存组、环形尾状态与 `SFA C8`/MRV2 规格，每块字节账已变 | 现网容量必须按对应版本的 `KVCacheSpec` 与冷启动 profile 实测重算 |
+| 在历史绑定镜像 `db701c1f` 上跨版本移植 KDA 或打开 `PCP > 1` | `db701c1f` 的 KDA/MoE 算子替换挂在旧版本守卫下，且 KDA prefill 遇到 `prefill_context_parallel_size > 1` 直接报 `NotImplementedError` | 例外 B 绑定算例严格守 `db701c1f`；需 PCP 或新特性请切至 `v0.34.0` 教程并核对 KDA 头数能否被 `TP × PCP` 整除 |
+| 将历史镜像的 640 块长与 3,855 块预算直接用于 `v0.34.0` | 环形尾状态、独立草稿组及可选的 SFA C8 会改变页布局 | 根据目标设备的 `KVCacheSpec` 与冷启动 profile 重算容量 |
 
 ## 对照源码
 
@@ -475,7 +483,7 @@ file: glm-5-3-flash-fig-param-budget
 
 ### 版本差异
 
-**社区 `v0.30.0` 起已将 GLM-5.3-Flash 重构为 `models/glm5next/` 模块化实现，并在 `v0.32.0rc` / `v0.34.0` / `main` 持续演进 KDA PCP、细粒度投影切分与独立草稿缓存组，但不改变本文固定模型配置和例外 B 镜像（`db701c1f` + `vllm@0fc695fc`）的 3D 与双机绑定算例。** 完整四版本（`releases/v0.30.0 | releases/v0.32.0rc | releases/v0.34.0 | main`）演进矩阵由伴生版本切片自动合成展示；以下归档本页例外 B 固定配置与口径证据：
+模型结构和双机推算固定在 `vllm-ascend@db701c1f` 与 `vllm@0fc695fc`。核对 `v0.34.0` 时，先从 Worker 进入 MRV2，再对照投影与草稿分组（来源 43–46）。
 
 - 模型形状取自 `zai-org/GLM-5.3-Flash` 在 revision `690b705278a3a58e538fcb37c2ca8b5f9511213c` 的 `config.json` [S1]，`moe_router_dtype=float32` 也在其中。[来源基线](../sources/glm-5-3-flash-baseline.md)同样以 `690b7052` 为当前配置钉点，并归档了原始抓取快照（来源 28）。
 - 模型卡标称总参数 320B、激活参数 18B [S2]。本页的 3133 亿、174 亿、3213 亿按配置里的形状逐项相乘得出 [D]；HF 固定快照的参数总数是 321323031390，约 3213 亿，不包含量化缩放数组（来源 31）。18B 对应「主干 173.77 亿 + MTP 3.86 亿 = 177.63 亿」是按数字反推的口径 [I]；换成主干加视觉编码器（173.77 + 5.64 = 179.41 亿）也约等于 18B。模型卡用的是哪种，待核：缺模型卡的口径说明。
@@ -498,7 +506,7 @@ file: glm-5-3-flash-fig-param-budget
 
 对外引用时注明范围：3133 亿 / 174 亿为主干，320B / 18B 为模型卡标称；后者的激活范围尚未确认。
 
-待核：取 4 条 residual 流、20 轮 Sinkhorn、3 层 KDA 配 1 层稀疏 MLA，以及前 3 层使用稠密 MLP 的具体权衡，缺 GLM 官方技术报告；router 选专家的偏置在训练中如何调整，缺官方训练说明。关于社区活跃食谱与绑定镜像的增量对照，另见[部署页增量对照节](glm-5-3-flash-two-node.md#活跃食谱增量对照v0300-与-main-变了什么)。
+待核：取 4 条 residual 流、20 轮 Sinkhorn、3 层 KDA 配 1 层稀疏 MLA，以及前 3 层使用稠密 MLP 的具体权衡，缺 GLM 官方技术报告；router 选专家的偏置在训练中如何调整，缺官方训练说明。关于社区活跃食谱与绑定镜像的增量对照，另见[部署页增量对照节](glm-5-3-flash-two-node.md#在-v0340-部署时怎样重算容量)。
 
 ### 源码位置
 
@@ -519,6 +527,6 @@ MTP 的量化描述启用旋转时，隐藏输入在 `hnorm` 前经过 `rot`。�
 | MTP 层的两路输入与单层结构、embedding 共享条件与 `lm_head` 复用 | `vllm_ascend/models/glm5_next_mtp.py`、`spec_decode/llm_base_proposer.py`（来源 18–19、24–25）[C18] |
 | 部署时逐层量化判断与 W8A8 动态量化 | `quantization/modelslim_config.py`、`quantization/methods/w8a8_dynamic.py`（来源 20–21）[C20] |
 | 稀疏 MLA 打包缓存直传、`TND`/`PA_BSND` 布局与 `aclnnSparseFlashAttention` | `indexer_kpool_mla_v1.py#L1065-L1104`、`device_op.py#L719-L793`、`torch_binding.cpp#L2848-L2860`、`sparse_flash_attention_torch_adpt.h`（来源 38–41）[C38][C41] |
-| `v0.30.0` 主基线 `models/glm5next/` 投影融合与官方教程入口 | `c09d3e20`：`kda.py#L171-L185`、`attention.py#L183-L220`、`GLM5.3-Flash.md`（来源 33–35、42） |
+| `v0.34.0` 投影融合、部署与精度 | `4fdaeb39` 的 `glm5next/kda.py`、`attention.py` 和 `GLM5.3-Flash.md`（来源 33–35、42） |
 
 补充核对：可见完整池数在 `ops/glm5_next_lightning_indexer.py#L244-L250`（来源 27）计算，仅描述该文件所示路径。草拟步骤的查询行数裁切在 `models/glm5_next.py#L1191-L1199`（来源 26）：非 FULL 路径取 `min(attn_metadata.num_actual_tokens, positions.shape[0])`，FULL 路径保留捕获时的固定形状。

@@ -37,18 +37,19 @@ chapters:
   - '08'
 order: 5
 sources:
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L625'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1515'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3328-L3410'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L498-L666'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L824'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1853-L1894'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L935-L955'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L647-L843'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L950-L970'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1255'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1366'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L268-L670'
   - 'vllm@62d4bc3c:docs/configuration/optimization.md#L87-L109'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L1-L240'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L1-L240'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1462'
+  - 'vllm@62d4bc3c:vllm/v1/worker/utils.py#L985-L1003'
 relations:
   - to: inference-performance-walkthrough
     kind: builds-on
@@ -72,10 +73,10 @@ relations:
     kind: builds-on
     note: 核对 MoE 专家落卡、热点偏斜与跨组陪跑对单步宽度的牵动
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 contradicts: []
-updated: '2026-12-06'
+updated: '2026-12-29'
 ---
 
 做性能优化，最怕还没看清时间花在哪就顺手改三个参数。真正有效的方法只有两步：先把最长的那段等待钉在时间轴上，再用一次只动一个变量的对照实验把收益与代价一起算清。
@@ -133,7 +134,7 @@ file: inference-performance-troubleshooting-fig-funnel
 
 **根因与蝴蝶效应**：每轮实际算多久，取决于同批塞进了多少 Prefill/Decode 有效词元、补齐后的批宽度，以及在跑请求已攒了多长历史上下文（注意力层需要把前文键值全读一遍，访存开销见[attention 成本](attention-cost.md)）。更隐蔽的是，**单步预算（`--max-num-batched-tokens`）一旦越过门槛会引发连锁反应**：批宽度拉大不仅增加算量，还可能把命中静态图的步骤推回逐算子执行，甚至改变 MoE 专家通信选路。
 
-**区分实验与调优边界**：固定输入与到达时间表，只调单步预算，确认调度日志里长提示词是否真被切成了更多步、单步耗时是否下降。开启 Chunked Prefill 时，上游优化文档给出的经典取舍是：**预算调小（如 `2048`）减少同轮预填充对解码的干扰，利好 `ITL`；预算调大让单步多算提示词，利好 `TTFT`**。但切忌生搬硬套：上游提到的“追求极高吞吐可试 `> 8192`”面向**大显存 GPU 跑较小模型**，不能直接当成多机昇腾 NPU 的推荐值（流水线并行动态分块另见 `v0.30.0` 的 [`profiling_chunk_config`](../params/profiling-chunk-config.md)，`v0.34.0+` 已移除）。同样，**量化**会改变位宽与算子路径，必须同步验收精度（见[量化总览](quantization.md)）；**投机解码**（如 **MTP 多词元预测**）是否提速取决于猜中率与验证开销，猜得越多不等于吐得越快（见[投机解码](speculative-decoding.md)）。
+**区分实验与调优边界**：固定输入与到达时间表，只调单步预算，确认调度日志里长提示词是否真被切成了更多步、单步耗时是否下降。开启 Chunked Prefill 时，上游优化文档给出的经典取舍是：**预算调小（如 `2048`）减少同轮预填充对解码的干扰，利好 `ITL`；预算调大让单步多算提示词，利好 `TTFT`**。但切忌生搬硬套：上游提到的“追求极高吞吐可试 `> 8192`”面向**大显存 GPU 跑较小模型**，不能直接当成多机昇腾 NPU 的推荐值（旧流水线配置见[动态分块流水迁移说明](dynamic-chunked-pp.md)）。同样，**量化**会改变位宽与算子路径，必须同步验收精度（见[量化总览](quantization.md)）；**投机解码**（如 **MTP 多词元预测**）是否提速取决于猜中率与验证开销，猜得越多不等于吐得越快（见[投机解码](speculative-decoding.md)）。
 
 **真机反直觉负扩展提醒**：没看时间线前别靠“多加卡”赌提速。在 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) 中，固定 `u = 0.85` 将 `Qwen3-8B` 从单卡（`TP=1`）扩到八卡（`TP=8`），单并发 `c = 1` 的 `TPOT` 反从 **`78.54 ms` 升至 `94.42 ms`**，`c = 16` 并发吞吐从 **`195.28` 降至 `160.38 tok/s`**（单卡本地 KV 容量变大叠加非连续整池切分候选与行并行 `AllReduce` 通信开销）；`Qwen3-30B-A3B` 在 `4P4D` 叠加 `--enforce-eager`、关前缀缓存及不同最大长度/显存比例下，`c = 1` 的 `TPOT` 较四卡混部图模式飙升至 **`3.952×`**（`77.90 → 307.83 ms`，多变量同时变化，不能单独归因于拆池本身）。
 
@@ -143,10 +144,10 @@ file: inference-performance-troubleshooting-fig-funnel
 
 **按顺序排查四个常见真凶**（时间线因果判定见[关键路径分析](inference-performance-analysis.md#时间线怎样告诉你应该先优化哪一段)与[昇腾运行时与调优](ascend-runtime-and-tuning.md)）：
 
-1. **主机喂活跟不上与 `DEBUG` 热路径拖累**：NPU 算完手头任务后，主机 Python 还在拼输入张量、等锁或逐条下发，芯片只能干等。对比主机输入准备（`_prepare_inputs`）完成时刻与设备开跑时刻即可坐实；首选对策是开启[异步调度](async-scheduling.md)并检查邻近进程抢 CPU。同时严查是否忘关 `VLLM_LOGGING_LEVEL=DEBUG`：`DEBUG` 级别会在热路径同时触发 `NPUWorker.execute_model` 每步调用 `log_memory_stats()`（读取 `memory_reserved` / `memory_allocated`）以及 `acl_graph.py` 逐张量 `data_ptr()` 指针校验，在 `910B3` `TP=8 c=1` 单样本对照中该组合路径将 `TTFT` 从 `139.07 ms` 拖到 `193.98 ms`（`+39.48%`，两处分支的独立占比尚未拆测）。
+1. **主机喂活跟不上与 `DEBUG` 热路径拖累**：NPU 算完手头任务后，主机 Python 还在拼输入张量、等锁或逐条下发，芯片只能干等。对比主机输入准备（`prepare_inputs`）完成时刻与设备开跑时刻即可坐实；首选对策是开启[异步调度](async-scheduling.md)并检查邻近进程抢 CPU。同时严查是否忘关 `VLLM_LOGGING_LEVEL=DEBUG`：`DEBUG` 级别会在热路径同时触发 `NPUWorker.execute_model` 每步调用 `log_memory_stats()`（读取 `memory_reserved` / `memory_allocated`）以及 `acl_graph.py` 逐张量 `data_ptr()` 指针校验，在 `910B3` `TP=8 c=1` 单样本对照中该组合路径将 `TTFT` 从 `139.07 ms` 拖到 `193.98 ms`（`+39.48%`，两处分支的独立占比尚未拆测）。
 2. **跨 NUMA 节点绕路**：多路服务器的 CPU 与内存分为多个 **NUMA** 分区，每张 NPU 只就近挂在一路总线上。若 Worker 进程漂移到远端 CPU 或内存落在跨路节点，输入整理和拷贝就会在时间线上拖出锯齿状微停顿。核对[CPU 绑核](cpu-binding.md)是否锁在亲和核并完成 `migratepages` 迁页——注意容器核数不足或缺少亲和拓扑时，绑核会打印警告并回退全局切片（`global-slice`），服务能启动不代表绑核生效。
-3. **静态图回退（Graph Fallback）与重编译**：昇腾 **ACLGraph** 把固定尺寸的算子序列提前录成静态图，解码时 CPU 一键回放即可抹平下发气泡（见[图模式分层](graph-mode-layer.md)、[ACLGraph](acl-graph.md) 与 [NPUGraph-ex](npugraph-ex.md)）。一旦批里混入未算完的 Prefill、批宽越过已录档位、多组并行里隔壁 DP 组退回逐算子（`eager`）拖低全员，或动态形状反复触发重编译，气泡立刻卷土重来。特别注意：**不能只数本步 token 数就断定是纯 Decode**——混合架构或上下文并行下，提示词尾块宽度可能恰好与投机解码批相同，因此 `v0.30.0` 判定 `uniform_decode` 时会先核验全部请求的提示词是否已算完，再经图分派与跨 DP 协调拍板。
-4. **真正在等设备前序依赖，或把冷启动耗时错当稳态卡顿**：若主机早在芯片空闲前就完成了入队，芯片却未开跑，请翻看时间线的跨流同步与集合通信依赖——此时折腾 CPU 绑核完全不对症。此外别把一次性冷启动抖动混进稳态排查：`910B3` 实测八进程无 `.pyc` 并发导入耗 `24.311s`（预编译后降至 `12.598s`），首次 `npu_format_cast(NZ)` 懒加载耗 `7.1618s`（二次仅 `0.0007s`），均只发生在启动或首步预热期。老脚本残留的 `weight_prefetch_config`、`multistream_overlap_gate`、`enable_async_exponential` 等退市键会在 `v0.30.0+` 触发严格拒收，动手前先过一遍[推理工作台](#/tools)与[v0.30 升级基线](v030-release-baseline.md)。
+3. **静态图回退（Graph Fallback）与重编译**：昇腾 **ACLGraph** 把固定尺寸的算子序列提前录成静态图，解码时 CPU 一键回放即可抹平下发气泡（见[图模式分层](graph-mode-layer.md)、[ACLGraph](acl-graph.md) 与 [NPUGraph-ex](npugraph-ex.md)）。一旦批里混入未算完的 Prefill、批宽越过已录档位、多组并行里隔壁 DP 组退回逐算子（`eager`）拖低全员，或动态形状反复触发重编译，气泡立刻卷土重来。特别注意：**不能只数本步 token 数就断定是纯 Decode**——混合架构或上下文并行下，提示词尾块宽度可能恰好与投机解码批相同，因此要同时核对 MRV2 的解码图资格、查询长度是否一致以及最后分派的图档位。
+4. **真正在等设备前序依赖，或把冷启动耗时错当稳态卡顿**：若主机早在芯片空闲前就完成了入队，芯片却未开跑，请翻看时间线的跨流同步与集合通信依赖——此时折腾 CPU 绑核完全不对症。此外别把一次性冷启动抖动混进稳态排查：`910B3` 实测八进程无 `.pyc` 并发导入耗 `24.311s`（预编译后降至 `12.598s`），首次 `npu_format_cast(NZ)` 懒加载耗 `7.1618s`（二次仅 `0.0007s`），均只发生在启动或首步预热期。老脚本残留的 `weight_prefetch_config`、`multistream_overlap_gate`、`enable_async_exponential` 等退市键会在 `v0.34.0+` 触发严格拒收，动手前先过一遍[推理工作台](#/tools)与[生产基线升级清单](v034-release-baseline.md)。
 
 ## 缓存紧张，暂停和重算越来越多
 
@@ -263,19 +264,21 @@ curl -N -s -w "\nTTFB=%{time_starttransfer}s TOTAL=%{time_total}s\n" \
 | **“把静态图关掉问题消失了，就拿这组数据报优化收益”** | `--enforce-eager` 只是定位实验手段，改变了原本的线上执行路径 | 定位结束后必须回到目标生产配置、关掉调试采集复测最终收益 |
 | **“开着 Profiler 或 `VLLM_LOGGING_LEVEL=DEBUG` 测优化前后对比”** | `DEBUG` 在热路径同时触发 `log_memory_stats()` 显存查询与 `acl_graph.py` 指针校验（910B3 `TP=8 c=1` 单样本 `TTFT` `+39.48%`），Profiler 也会扰动流水线 | 基准测速与短窗剖析严格分跑：先无采集测基线 → 开短窗定位 → 关采集复测 |
 | **“设了 `VLLM_TORCH_PROFILER_DIR` 或直打 PD 代理 `/start_profile` 却报 404”** | 上游已弃用 `VLLM_TORCH_PROFILER_DIR`，漏配 `--profiler-config` 不注册端点；PD 主代理不转发剖析命令 | 统一用 `--profiler-config` 启动；PD 分离下直连 P 与 D 各自端口并分目录保存 |
-| **“只改算子/预算，不管老脚本残留键和跨卡掉队”** | 退市键在 `v0.30.0+` 触发严格拒收；无报错多卡变慢常是单张掉队卡拖住全员 HCCL，而多卡通信超时报错往往另有更早崩溃的首错卡 | 升级扫雷走[推理工作台](#/tools)；无报错慢卡先比对各卡抵达屏障时刻与 DP/专家负载区分掉队偏斜与物理通信瓶颈，伴随报错退出时再转[推理排障总纲](inference-troubleshooting.md)按时间戳反查首错 Rank |
+| **“只改算子/预算，不管老脚本残留键和跨卡掉队”** | 退市键在 `v0.34.0+` 触发严格拒收；无报错多卡变慢常是单张掉队卡拖住全员 HCCL，而多卡通信超时报错往往另有更早崩溃的首错卡 | 升级扫雷走[推理工作台](#/tools)；无报错慢卡先比对各卡抵达屏障时刻与 DP/专家负载区分掉队偏斜与物理通信瓶颈，伴随报错退出时再转[推理排障总纲](inference-troubleshooting.md)按时间戳反查首错 Rank |
 | **“拿 GPU 文档的 `> 8192` 预算或单卡调优直套多机 NPU”** | 上游 `> 8192` 建议面向大显存 GPU 跑小模型；多卡 NPU 还受跨卡通信、静态图档位与整池显存约束 | 先用[推理工作台](#/tools)摸底显存，再在真实流量下逐档验收 `TTFT`、`ITL` 与 Goodput |
 | **“把冷启动耗时慢当成稳态吞吐瓶颈去调并发”** | 8 进程无 `.pyc` 导入（`24.311s`）与首次 `npu_format_cast(NZ)`（`7.1618s`）是一次性初始化开销，不发生在稳态 Decode 步 | 区分冷启动时间与热态稳态指标，压测前务必预热并丢弃首轮样本 |
+
+用 MS Service Profiler 时，按 `worker.v2.model_runner` 核对钩子。精查几步可在 `profile` 指定 `delay_iterations`、`max_iterations` 和 `profiler_kwargs`。如果开启 HiSparse，另记工作区开销和多组缩放后的 KV 预算，不能只比较命令行字节数。
 
 ## 对照源码
 
 ### 源码位置
 
-本页正文以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进差异见上方版本切片：
+对照同一个 MRV2 实例的调度、输入准备和设备执行记录。
 
 - **调度预算与缓存抢占**：`Scheduler.schedule` 按 `token_budget`（上限 `max_num_scheduled_tokens`）先排在跑解码、再用余量切分待算预填充[C1]；显存块告急时 `_preempt_request` 释放物理块与视觉编码缓存、将 `request.num_computed_tokens` 与 `num_output_placeholders` 清零、记入 `num_stale_output_tokens` 并递增 `request.num_preemptions`[C2]。
-- **图模式分派与跨 DP 协调**：昇腾侧 `_determine_batch_execution_and_padding` 在判定 `uniform_decode` 时对混合架构或上下文并行先核验全部提示词是否已算完（`num_computed_tokens >= num_prompt_tokens`，支持 PD 重算特例），再经图分派与 `_sync_metadata_across_dp` 对齐跨组图模式[C3]。
-- **Worker 运行器、KV 预算、`DEBUG` 显存日志与剖析入口**：`v0.30.0` 的 `NPUWorker.init_device` 依据 `use_v2_model_runner` 默认走 MRV1、可选切 MRV2；`determine_available_memory` 在显式传入 `kv_cache_memory_bytes` 时仍跑 `profile_run` 并套用卸载与 KVPP 预算（自动路径另叠加 `_scale_kv_cache_memory_for_multi_group`）[C4]；`NPUWorker.execute_model` 每步调用 `log_memory_stats()`，在 `DEBUG` 级别读取 `torch.npu.memory_reserved()` 与 `memory_allocated()`[C5]；`NPUWorker.profile` 首次触发时惰性构造 `TorchNPUProfilerWrapper`[C6]。
+- **图模式分派**。MRV2 在调整批状态后按 `decode_graph_eligible` 和查询长度重算 `get_uniform_decode_token_count` [C3]。
+- **Worker 运行器、KV 预算、`DEBUG` 显存日志与剖析入口**：`_make_model_runner` 构造 MRV2。`determine_available_memory` 先准备 HiSparse 工作区，手传 `kv_cache_memory_bytes` 仍跑 `profile_run`，显式与自动两条路径都经过多组缩放，再处理卸载和 KVPP 预算 [C4]；`NPUWorker.execute_model` 每步调用 `log_memory_stats()`，在 `DEBUG` 级别读取 `torch.npu.memory_reserved()` 与 `memory_allocated()`[C5]；`NPUWorker.profile` 首次触发时惰性构造 `TorchNPUProfilerWrapper`[C6]。
 - **NUMA 亲和绑核与回退**：`cpu_binding.py` 经 `lscpu -e=CPU,NODE` 解析核与节点映射，通过 `extend_numa` 扩池，缺少亲和拓扑时打印警告回退 `global-slice`，并在可用时执行 `migratepages` 迁页[C7]。
 - **官方调优与服务剖析规范**：开启 Chunked Prefill 时缩小 `max_num_batched_tokens`（如 `2048`）利好 `ITL`、放大预算利好 `TTFT`，以及面向大 GPU 较小模型的 `> 8192` 建议见上游优化文档[S8]；`service_profiling_guide.md` 规定 `--profiler-config` 替代已弃用的 `VLLM_TORCH_PROFILER_DIR`、关闭 `torch_profiler_with_stack`、PD 主代理不转发 `/start_profile` 以及 MS Service Profiler 采集解析流程[S9]。
 - **910B3 真机实测与教学推导边界**：`MatMulV3`（`256.61 µs`）微基准来自真机剖析摘录[M10]；`Qwen3-8B` `TP=1..8` 负扩展、`DEBUG` `TP=8 c=1` `TTFT` `+39.48%`（`139.07 → 193.98 ms`）及 `TP=4` `MatMulV3`（`70.57 µs`）与 `hcom_allReduce_`（`522.66~525.10 µs`）摘录见真机实测段[M11]；`Qwen3-30B-A3B` `TP4+EP4`（`179.70`）vs `DP2+TP4+EP8`（`149.45`）与 `4P4D`（`307.83 ms`），以及 8 进程 `.pyc` 导入（`24.311s → 12.598s`）与首次 `npu_format_cast(NZ)`（`7.1618s`）来自同份实测快照[M12]。正文排队 `800 + 50 + 10 = 860 ms` 为教学假设[A]，减半对比算式为该设定下的精确推导[D]，六阶段排障路径与四目标优化表为本站归纳的实验框架[I]，真实收益须在目标真机关掉剖析采集后复测确认。

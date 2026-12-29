@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 385" width="900" height="385" role="img" aria-label="精度推断与 ModelSlim vs 原生 fp8 开放式门禁图" font-family="var(--font-sans)">
-  <title>权重精度三级回退推断与昇腾 ModelSlim quant_model_description.json 及原生 FP8 逐块动态门禁检查。</title>
-  <desc>get_torch_dtype、get_safetensors_params_metadata（common_broadcastable_dtype）与 _get_and_verify_dtype / _resolve_auto_dtype 完成 dtype 至 float32 回退及自动降精度；昇腾侧 maybe_auto_detect_quantization 与 detect_quantization_method 优先检测 MODELSLIM_CONFIG_FILENAME，其次读取 quantization_config 并经 AscendFp8Config._verify_block_quantization 校验 weight_block_size 与 activation_scheme，不满足抛 NotImplementedError。</desc>
+  <title>上游先解析通用量化，插件补查 ModelSlim。分块 FP8 同时检查格式与矩阵核能力。</title>
+  <desc>上游先解析通用量化，插件补查 ModelSlim。分块 FP8 同时检查格式与矩阵核能力。</desc>
 
   <!-- Open Vertical Dashed Divider -->
   <line x1="408" y1="14" x2="408" y2="370" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -31,10 +31,10 @@
   <text x="424" y="30" font-size="16" font-weight="700" fill="#17211f">B. 昇腾量化识别与原生 FP8 门禁</text>
 
   <rect x="424" y="48" width="462" height="64" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="438" y="74" font-size="14.5" font-weight="700" fill="#087f73">第一优先级：存在 quant_model_description.json</text>
+  <text x="438" y="74" font-size="14.5" font-weight="700" fill="#087f73">补查文件： quant_model_description.json</text>
   <text x="438" y="99" font-size="12.5" fill="#4d5652">上游未选定量化（<tspan font-family="var(--font-mono)">quantization=None</tspan>）时自动识别为 <tspan font-family="var(--font-mono)" font-weight="700">"ascend"</tspan></text>
 
-  <text x="424" y="138" font-size="14" font-weight="700" fill="#4d5652">▼ 无该文件时 → 读 quantization_config</text>
+  <text x="424" y="138" font-size="14" font-weight="700" fill="#4d5652">上游先读 quantization_config</text>
 
   <rect x="424" y="154" width="172" height="88" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="510" y="180" text-anchor="middle" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#4c65b6">compressed-tensors</text>
@@ -51,8 +51,8 @@
   <rect x="608" y="182" width="278" height="94" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="620" y="204" font-size="14" font-weight="700" fill="#087f73">✓ 格式放行：逐块 + 动态激活</text>
   <text x="620" y="226" font-size="12.5" font-family="var(--font-mono)" fill="#17211f">weight_block_size + dynamic</text>
-  <text x="620" y="248" font-size="12.5" fill="#065f56">950：重定量 MXFP8（约 1 B/参）</text>
-  <text x="620" y="268" font-size="12.5" font-weight="700" fill="#b54237">A2/A3：静默反量化 BF16（2×显存）</text>
+  <text x="620" y="248" font-size="12.5" fill="#065f56">950：默认 MXFP8，可选原生块</text>
+  <text x="620" y="268" font-size="12.5" font-weight="700" fill="#b54237">A2/A3：缺少 FP8 矩阵核，拒载</text>
 
   <rect x="608" y="286" width="278" height="80" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <text x="620" y="310" font-size="14" font-weight="700" fill="#b54237">✗ 逐张量 / 逐通道 FP8</text>

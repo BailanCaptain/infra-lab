@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="DeepSeek E/P/D 与 3FS 生产拓扑及 vLLM-Ascend 三代昇腾硬件部署演进图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>DeepSeek 生产 E/P/D + 3FS 阶段分离架构 vs 昇腾 A2 / A3 / 950DT 跨代配方演进</title>
-  <desc>Geometric E/P/D + 3FS &amp; local SWA stage architecture compared against vLLM-Ascend A2, A3, and 950DT v0.30.0-to-main progression</desc>
+  <desc>上方展示 DeepSeek 生产分池与本地滑窗，下方对照 MRV2 在三代昇腾设备上的预填充和解码配置。</desc>
   <defs>
     <marker id="dsc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -71,8 +71,8 @@
 
   <line x1="14" y1="238" x2="886" y2="238" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
 
-  <!-- LOWER BAND: vLLM-Ascend Cross-Generation Matrix (v0.30.0 -> main) -->
-  <text x="14" y="266" font-size="15.5" font-weight="700" fill="#17211f">② 昇腾推理插件三代硬件配方演进（v0.30.0 → main 统一收敛二代模型运行器）</text>
+  <!-- Ascend deployment examples -->
+  <text x="14" y="266" font-size="15.5" font-weight="700" fill="#17211f">② 昇腾 v0.34.0 与 main 的二代模型运行器（MRV2）分离部署示例</text>
 
   <!-- Column headers -->
   <rect x="14" y="280" width="276" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
@@ -84,34 +84,34 @@
   <rect x="610" y="280" width="274" height="32" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="747" y="301" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">昇腾 950DT（原生新架构）</text>
 
-  <!-- v0.30.0 Row -->
+  <!-- Weights and topology -->
   <rect x="14" y="322" width="276" height="58" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
-  <text x="24" y="344" font-size="12.5" font-weight="700" fill="#8f3229">v0.30.0：8 位整数量化 + 一代运行器</text>
-  <text x="24" y="368" font-size="13" fill="#4d5652">P/D 各占 2 机；关闭逐层池访问</text>
+  <text x="24" y="344" font-size="12.5" font-weight="700" fill="#8f3229">W8A8 · 4 台服务器</text>
+  <text x="24" y="368" font-size="13" fill="#4d5652">P 端 DP4/TP4，D 端 DP8/TP2</text>
 
   <rect x="312" y="322" width="276" height="58" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
-  <text x="322" y="344" font-size="12.5" font-weight="700" fill="#065f56">v0.30.0：一代运行器 · 8 位整数量化</text>
-  <text x="322" y="368" font-size="13" fill="#4d5652">P 4 副本×4 卡 · D 8 副本×2 卡</text>
+  <text x="322" y="344" font-size="12.5" font-weight="700" fill="#065f56">W4A8 · 预填充启用有界回放</text>
+  <text x="322" y="368" font-size="13" fill="#4d5652">P 端 DP4/PCP4/TP1，D 端 DP16/TP1</text>
 
   <rect x="610" y="322" width="274" height="58" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
-  <text x="620" y="344" font-size="12.5" font-weight="700" fill="#7a3a6a">v0.30.0：二代运行器 + 微缩放浮点量化</text>
-  <text x="620" y="368" font-size="13" fill="#4d5652">8 副本单卡专家 · 紧凑打包缓存</text>
+  <text x="620" y="344" font-size="12.5" font-weight="700" fill="#7a3a6a">原生 MXFP 权重 · A5 打包缓存</text>
+  <text x="620" y="368" font-size="13" fill="#4d5652">P 和 D 各一台，均为 DP8/TP1/EP8</text>
 
-  <!-- Upgrade arrows v0.30.0 -> main -->
+  <!-- Configuration choices -->
   <path d="M 152 380 L 152 402" fill="none" stroke="#4d5652" stroke-width="1.6" marker-end="url(#dsc-arr-g)"/>
   <path d="M 450 380 L 450 402" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#dsc-arr-t)"/>
   <path d="M 747 380 L 747 402" fill="none" stroke="#4d5652" stroke-width="1.6" marker-end="url(#dsc-arr-g)"/>
 
-  <!-- main Row -->
+  <!-- Alternative configurations and pooling -->
   <rect x="14" y="406" width="276" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="24" y="430" font-size="12" font-weight="700" fill="#8f3229">v0.32.0rc–main：二代运行器·4 位权重量化</text>
-  <text x="24" y="454" font-size="13" fill="#4d5652">2 机分离部署；可选跨机缓存池</text>
+  <text x="24" y="430" font-size="12" font-weight="700" fill="#8f3229">改用 W4A8 · 2 台服务器</text>
+  <text x="24" y="454" font-size="13" fill="#4d5652">P 端 DP2/PCP4/TP1，D 端 DP8/TP1</text>
 
   <rect x="312" y="406" width="276" height="62" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="322" y="430" font-size="12" font-weight="700" fill="#065f56">v0.34.0–main：二代运行器·4 位权重量化</text>
-  <text x="322" y="454" font-size="13" fill="#065f56">P/D 各 16 副本单卡 · 有界回放</text>
+  <text x="322" y="430" font-size="12" font-weight="700" fill="#065f56">长输入压测可改用单卡预填充引擎</text>
+  <text x="322" y="454" font-size="13" fill="#065f56">P 端 DP16/PCP1/TP1，D 端不变</text>
 
   <rect x="610" y="406" width="274" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="620" y="430" font-size="12.5" font-weight="700" fill="#7a3a6a">v0.34.0–main：二代运行器 + 共享记忆</text>
-  <text x="620" y="454" font-size="13" fill="#7a3a6a">可选内存缓存池；勿外推至旧代卡</text>
+  <text x="620" y="430" font-size="12.5" font-weight="700" fill="#7a3a6a">可选 Memcache 缓存池</text>
+  <text x="620" y="454" font-size="13" fill="#7a3a6a">P 和 D 均关闭逐层池访问</text>
 </svg>

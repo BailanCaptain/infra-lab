@@ -16,16 +16,25 @@ sources:
   - https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/README.md
   - https://github.com/vllm-project/vllm/issues/49238
   - https://github.com/vllm-project/vllm/pull/50047
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L277-L360'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L306-L410'
   - 'vllm@62d4bc3c:vllm/config/scheduler.py#L104-L135'
   - 'vllm@62d4bc3c:vllm/config/vllm.py#L483-L488'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/metrics.py#L56-L82'
-  - 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L499-L839'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2540'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/ms_service_metric.md#L1-L67'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/observability/provider.py#L1-L21'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/observability/config/base_metrics.yaml#L1-L45'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/metrics.py#L56-L81'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L528-L958'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3143'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/ms_service_metric.md#L1-L122'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/ms_metrics/provider.py#L1-L21'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/ms_metrics/config/base_metrics.yaml#L1-L43'
   - 'vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/hif8_c8.py#L12-L26'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1543-L1554'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1146-L1151'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1387-L1393'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L234'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L537-L542'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_dtype_handlers.py#L77-L87'
 relations:
   - to: deepseek-serving-case
     kind: builds-on
@@ -46,10 +55,10 @@ relations:
     kind: builds-on
     note: 启动进程到设备可接单之间须依次走完初始化、权重加载、试跑与录图预热
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 contradicts: []
-updated: "2026-12-06"
+updated: '2026-12-29'
 ---
 
 每秒进来 12 条请求，三个实例各能处理 5 条。一个实例下线后，剩下两个每秒只能处理 10 条。两分钟就积压了 `(12 − 10) × 120 = 240` 条。第三个实例恢复后，还要多久才能清空积压？
@@ -98,9 +107,11 @@ $$L = \lambda W$$
 
 如果架构拆成了 **P/D 分离（Prefill 预填充 / Decode 逐词解码分离）**，还要按阶段拆开核定产能：**P 端**看未命中前缀缓存的新增输入词元量与历史长度，**D 端**看同时在跑的请求数、历史长度与输出长度。同样在 910B3 实测的 `2P2D` / `4P4D` 短输入场景下，由于短提示词瞬间算完，P 池常出现 `Running: 0` 空闲而 D 池持续满载——图片预处理、外置缓存存储与跨机网络各有瓶颈，某一环排起长队时，给所有池子按 1:1 平均加卡往往既贵又治标不治本。
 
+**换 KV 格式后要重测这个运行点。** `--kv-cache-dtype hif8` 用于 950PR/950DT 上的稀疏 MLA，要求 ModelSlim 的 `QK_HIF8_PER_TENSOR` 配方，PCP、DCP 都为 1，且不能叠加稀疏 KV 卸载。即使每卡能容纳更多缓存，也要用同一批长短请求复测首词、逐词延迟与达标吞吐。
+
 ## 按这个运行点，正常和容错各要几套
 
-沿用上表的测试配方：假设每套**同规格、彼此独立的完整推理实例**（例如 `v0.30.0` 主基线下的单卡 `Qwen3-8B` 或单机 4 卡 `Qwen3-30B-A3B`）都能稳稳接住 `5 条/秒`，入口流量均衡分发，共享存储与网络尚未触顶。当外部持续到达速率为 `12 条/秒` 时，分别计算平时所需套数与满足“任意掉一套仍能稳住（$N+1$ 即时热备）”的在线套数（$\lceil \cdot \rceil$ 表示向上取整，因为无法部署 `2.4` 套实例；`+ 1` 仅在各套独立且单点故障假设下成立，上线另须为突发峰值留余量）：
+沿用上表的测试配方：假设每套**同规格、彼此独立的完整推理实例**（例如 `v0.34.0` 主基线下的单卡 `Qwen3-8B` 或单机 4 卡 `Qwen3-30B-A3B`）都能稳稳接住 `5 条/秒`，入口流量均衡分发，共享存储与网络尚未触顶。当外部持续到达速率为 `12 条/秒` 时，分别计算平时所需套数与满足“任意掉一套仍能稳住（$N+1$ 即时热备）”的在线套数（$\lceil \cdot \rceil$ 表示向上取整，因为无法部署 `2.4` 套实例；`+ 1` 仅在各套独立且单点故障假设下成立，上线另须为突发峰值留余量）：
 
 $$N_{\text{normal}} = \lceil 12 \div 5 \rceil = 3\text{ 套}, \qquad N_{\text{HA}} = N_{\text{normal}} + 1 = 4\text{ 套}$$
 
@@ -135,7 +146,7 @@ $$Q_{\text{peak}} = (12 - 2 \times 5) \times 120 = 240\text{ 条}, \qquad T_{\te
 file: inference-capacity-fig-sla-knee-metrics
 ```
 
-当意外流量或单点故障真的把队列打穿时，**最危险的做法是“来者不拒、无限排队”**——因为排在队尾的请求还没轮到上 NPU 就已经在客户端超时，算力白白消耗在“没人要的过期请求”上，把整台机器的达标有效吞吐直接拖崩。工程上的救生阀叫**准入控制与过载卸荷（Admission Control & Load Shedding）**：在入口明确设限，超过承压边界就直接快速拒绝，保住已经在跑的请求达标。在 `vLLM v0.30.0` 中，与仅限制单个数据并行（DP）秩运行请求数的 `--max-num-seqs` 不同，引擎入口原生内置了两把**覆盖当前接口进程所路由全部 DP 秩**的可调准入闸门（默认均关闭，为 `None`；触发后均返回 **HTTP 503 服务暂不可用**，方便前置负载均衡或客户端 SDK 立刻改派到其他健康副本）：
+当意外流量或单点故障真的把队列打穿时，**最危险的做法是“来者不拒、无限排队”**——因为排在队尾的请求还没轮到上 NPU 就已经在客户端超时，算力白白消耗在“没人要的过期请求”上，把整台机器的达标有效吞吐直接拖崩。工程上的救生阀叫**准入控制与过载卸荷（Admission Control & Load Shedding）**：在入口明确设限，超过承压边界就直接快速拒绝，保住已经在跑的请求达标。在 `vLLM v0.34.0` 中，与仅限制单个数据并行（DP）秩运行请求数的 `--max-num-seqs` 不同，引擎入口原生内置了两把**覆盖当前接口进程所路由全部 DP 秩**的可调准入闸门（默认均关闭，为 `None`；触发后均返回 **HTTP 503 服务暂不可用**，方便前置负载均衡或客户端 SDK 立刻改派到其他健康副本）：
 
 - **`--max-num-queued-reqs`（最大在途请求数上限）**：卡住“等待中 + 运行中”未完成请求总数（单条多候选请求按候选数 `n` 计槽位），直接用 Little's Law 框死在途并发 $L$。例如一个接口进程负责 4 个 DP 秩、每秩最多跑 32 条、另留 16 条排队空间，可从 `4 × 32 + 16 = 144` 条起压测校准。
 - **`--max-num-queued-tokens`（预填充排队词元上限）**：专门保护首词时延（`TTFT`）的服务质量闸门，卡住所有仍在等待或执行预填充的提示词总词元数（按完整提示词长度保守估算，不扣减分块进度与前缀缓存命中，宁可早拒也不拖垮首响）。源码给出的推荐估算起点为 **`目标 TTFT（秒）× 聚合预填充吞吐（tok/s）`**，再按长短请求混合压测调整。
@@ -166,7 +177,7 @@ curl -i http://127.0.0.1:8000/health
 curl -s http://127.0.0.1:8000/metrics | grep -E "vllm:(num_requests_(running|waiting)|kv_cache_usage_perc|num_preemptions|time_to_first_token)"
 ```
 
-配合准入与扩缩容决策的，正是上方图②所示的**双通道监控哨兵**：vLLM 原生通过 `/metrics`（Prometheus 监控拉取接口）持续暴露运行中请求数（`vllm:num_requests_running`）、排队数（`vllm:num_requests_waiting` 与拆因指标 `vllm:num_requests_waiting_by_reason`——直接区分是算力槽位满导致的 `capacity` 等待，还是受 KV 传输/LoRA 配额阻滞的 `deferred` 等待）、KV 缓存占用率（`vllm:kv_cache_usage_perc`）、抢占计数与首词 `TTFT` / 词间间隔 `ITL` 分布；昇腾侧按需开启独立的 `ms_service_metric` 后，还会把前向执行与备数耗时分布以及 8 项 `engine:memory:*` 显存分项水位汇入同一个 `/metrics` 端点（演进差异与配置路径见页末[对照源码](#对照源码)）。
+检查 `vllm:admission_rejections` 的拒绝原因，再结合图中的两路监控：vLLM 原生通过 `/metrics`（Prometheus 监控拉取接口）持续暴露运行中请求数（`vllm:num_requests_running`）、排队数（`vllm:num_requests_waiting` 与拆因指标 `vllm:num_requests_waiting_by_reason`——直接区分是算力槽位满导致的 `capacity` 等待，还是受 KV 传输/LoRA 配额阻滞的 `deferred` 等待）、KV 缓存占用率（`vllm:kv_cache_usage_perc`）、抢占计数与首词 `TTFT` / 词间间隔 `ITL` 分布；昇腾侧按需开启独立的 `ms_service_metric` 后，还会把前向执行与备数耗时分布以及 8 项 `engine:memory:*` 显存分项水位汇入同一个 `/metrics` 端点。`observability/ms_metrics/` 下有 7 份指标配置，模型执行钩子指向 MRV2。`POST /set_metrics_level` 只在内存中切换指标级别。需要持久化时改用 `runtime_config.json`，两种方式选一种。否则文件热更新会覆盖接口设置。
 
 ## 扩容了，为什么队列暂时还没有下降
 
@@ -213,7 +224,7 @@ file: inference-capacity-fig-readiness-timeline
 
 发版升级时的**计划下线（优雅摘流，graceful draining）**与硬件掉电时的**突然故障**，现场手里能拿到的筹码完全不同，必须走两条不同的控制路径：
 
-- **计划下线**：旧实例还活着、显存里的历史状态完整可读。标准动作是先从网关摘除流量、停止接新单，再由容器编排发送 `SIGTERM` 进入宽限期让正在吐字的请求自己说完；若宽限期结束仍有长对话未完，再在确认接收方有余量且协议支持的前提下，把请求连同 KV 缓存安全交接出去。特别注意：**vLLM 默认的 `--shutdown-timeout` 为 `0` 秒**——不显式调大时，引擎核心收到信号会直接走 `abort` 模式，立即调用 `finish_requests` 中止全部在途请求；调大为正数后才进入 `drain` 模式（拒绝晚到的新请求、继续按常规步进算完在途请求，随各请求自然结束经 `_free_request` 逐条归还显存块，直至队列排空后以退出码 `0` 退出；宽限期满仍未退出才触发进程树强杀）。线上滚动发版务必配置足够的摘流宽限期并对齐容器退出钩子（详见[昇腾多实例集群部署与路由](cluster-serving.md)）。此外在 `v0.34.0+` 上启用 Atlas A2/A5 共享内存型 Engram（`shared_engram`）时，引擎会在启动校验阶段直接硬要求 `--shutdown-timeout > 0` 以回收读租约。DeepSeek 公开的 D 端下线策略就设置了 1 分钟宽限期，超时后再转发未完成请求及 KV 缓存。
+- **计划下线**：旧实例还活着、显存里的历史状态完整可读。标准动作是先从网关摘除流量、停止接新单，再由容器编排发送 `SIGTERM` 进入宽限期让正在吐字的请求自己说完；若宽限期结束仍有长对话未完，再在确认接收方有余量且协议支持的前提下，把请求连同 KV 缓存安全交接出去。特别注意：**vLLM 默认的 `--shutdown-timeout` 为 `0` 秒**——不显式调大时，引擎核心收到信号会直接走 `abort` 模式，立即调用 `finish_requests` 中止全部在途请求；调大为正数后才进入 `drain` 模式（拒绝晚到的新请求、继续按常规步进算完在途请求，随各请求自然结束经 `_free_request` 逐条归还显存块，直至队列排空后以退出码 `0` 退出；宽限期满仍未退出才触发进程树强杀）。线上滚动发版务必配置足够的摘流宽限期并对齐容器退出钩子（详见[昇腾多实例集群部署与路由](cluster-serving.md)）。gRPC 入口由 `_drain_and_stop` 按宽限期等待在途调用。启用 Atlas A2/A5 共享内存型 Engram（`shared_engram`）时，引擎会在启动校验阶段直接硬要求 `--shutdown-timeout > 0` 以回收读租约。DeepSeek 公开的 D 端下线策略就设置了 1 分钟宽限期，超时后再转发未完成请求及 KV 缓存。
 - **突然故障**：旧实例已失联，本地显存未必可读。此时引擎核心经死信消息或进程存活哨兵将前端标记为 `EngineDeadError`——`/health` 随即返回 `503`，非流式请求返回 `500`、流式请求推送错误帧并由 5 秒看门狗触发接口服务退出。负载均衡须按完整故障域整组隔离，再盘点异地缓存或持久化存储里还剩哪些可用状态，按协议决定断点接续、带退避限流的重算重试，还是直接向客户端返回失败。
 
 ```wiki-diagram
@@ -236,14 +247,16 @@ file: inference-recovery-flow
 
 ## 跨机专家通信域怎样划定可替换单元
 
-前面的容量与积压计算（`12 ÷ 5` 向上取 3 套、`240` 条积压 `80` 秒清空）适用于任意能独立接单的推理副本，例如 `v0.30.0` 基线下的单卡 `Qwen3-8B` 或单机 4 卡 `Qwen3-30B-A3B`。但一旦模型演进到跨机大规模 **MoE（混合专家）**并行，划定故障域就必须格外小心：
+前面的容量与积压计算（`12 ÷ 5` 向上取 3 套、`240` 条积压 `80` 秒清空）适用于任意能独立接单的推理副本，例如 `v0.34.0` 基线下的单卡 `Qwen3-8B` 或单机 4 卡 `Qwen3-30B-A3B`。但一旦模型演进到跨机大规模 **MoE（混合专家）**并行，划定故障域就必须格外小心：
 
 - **机内张量并行（TP）**把同一层矩阵切给机内多张卡同算；**数据并行（DP）**把不同请求分给多个执行组；**专家并行（EP）**则把全部路由专家打散存放在跨机多张卡的同一套集合通信域（昇腾侧经 **HCCL** 集合通信库同步）里。
 - 只要多个节点上的 DP 组必须合在一起才凑齐完整专家表，就**绝不能把其中一台机器或某一个 DP 组当成独立备用实例**。少掉任意一张卡，整个通信域都会停摆——规划容量时须把整套跨机通信域算作最小可替换单元（具体双机 16 卡混部切分示例可参阅[GLM-5.3-Flash 双机部署](glm-5-3-flash-two-node.md#部署前提)）。
 
 DeepSeek 的大 EP 生产实践同样印证了这条红线：同一实例内全部计算卡构成单一集合通信域，单卡故障即整套实例退出；其调度平台在故障重启时按剩余健康卡数重新编排 EP 规模，本质是**重组一套新实例**，而不是原通信组缺卡带伤续跑。只有在显式配置了 `kv_producer` / `kv_consumer` 角色入口并核实 [PD 分离](pd-disaggregation.md) 与[大规模 EP](large-scale-ep.md) 支持边界后，才能按 P、D 独立池分别规划热备与远端缓存恢复；未开启分离的混部多机实例一律按整套通信域计故障域。
 
-在最新的 `main` 开发分支中，vLLM 与 vLLM-Ascend 开始引入昇腾 NPU 容错恢复链路（`--enable-fault-tolerance` 配合 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md)，默认 60 秒、最小 1 秒）：它通过统一收紧设备算子超时与 HCCL 通信超时、关闭异步任务队列与 TP 异步中止，让瞬时故障可按策略选择中止或重算恢复，并在支持的机型上尝试 DP+EP 容错缩容而非全组挂死（注意 Ascend 950 / A5 尚不支持容错缩容，具体版本演进见下文[对照源码](#对照源码)）。在稳定版 `v0.30.0`–`v0.34.0` 上，仍应严格按“完整通信域即故障域”做好 $N+1$ 热备与重组预案。
+**`--enable-fault-tolerance` 不能替代基线的热备。** v0.34.0 上游已注册这个参数，但昇腾 Worker 初始化时拒绝 GPU sentinel 并抛 `NotImplementedError`。按完整通信域安排 $N+1$ 热备，演练摘流、重组和排队回落。
+
+`main` 接入 NPU 容错后，[`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md) 默认 60 秒、最小 1 秒。启动时会关闭任务队列，将 HCCL 执行和事件超时设为该值与该值加 1 秒。950 不支持容错缩容。支持的设备上也要演练 DP+EP 缩容并重测剩余吞吐。
 
 ## 如何判断容量已经恢复
 
@@ -255,17 +268,20 @@ DeepSeek 的大 EP 生产实践同样印证了这条红线：同一实例内全�
 | **“请求数和提示词数用同一公式设上限”** | 请求上限可用负责的 DP 秩数 × 每秩运行上限 + 等待条数估算。提示词上限可用目标 TTFT × 聚合预填吞吐估算 | 准入时检查已有的待预填词数，尚未计入新请求，单次接纳后可能超过阈值 |
 | **“空闲机器分下来或 `/health` 变绿，就等于加了容量”** | `/health` 只证明引擎核心进程存活；完整就绪还要经过建链、加载权重、显存试跑、`ACLGraph` 录图预热与路由接入，且新实例前缀缓存全冷 | 把新增产能的计入时刻严格对齐到“路由接入并完成代表请求”之后，而非容器分配或探针刚绿时刻 |
 | **“新实例重启完成，队列会立刻消失”** | 恢复时刻只是止住净增缺口，存量积压要靠“恢复后总能力 − 到达量”的净余量慢慢消化；净余量为零则永远不降 | 按 $Q_{\text{peak}}$ 与净消化速率预估清零窗口，必要时预配 $N+1$ 在线热备或临时限流泄压 |
-| **“滚动发版直接发 `SIGTERM` 就能优雅退出”** | `vLLM` 默认 `--shutdown-timeout=0` 会立即中止在途请求，直接截断正在吐字的流式回答（`v0.34.0+` A2/A5 `shared_engram` 甚至会直接启动报错） | 显式设置大于最大单次生成时长的 `--shutdown-timeout`，并与负载均衡摘流和容器宽限期对齐 |
+| **“滚动发版直接发 `SIGTERM` 就能优雅退出”** | `vLLM` 默认 `--shutdown-timeout=0` 会立即中止在途请求，直接截断正在吐字的流式回答（`v0.34.0` A2/A5 `shared_engram` 甚至会直接启动报错） | 显式设置大于最大单次生成时长的 `--shutdown-timeout`，并与负载均衡摘流和容器宽限期对齐 |
 | **“有共享 KV 或同 IP 重启，就能无缝续写”** | P 端同 IP 重启或休眠重注册会换代引擎标识与显存句柄，旧 D 拿旧句柄必败；流式中断后重算下文可能与前段矛盾 | 对端重启先安全清理旧态再重握手并用真实路由验收；客户端明定“整次重来”或“验证过的续传协议” |
 | **“多机大 EP 少一张卡，只损失一张卡吞吐”** | 稳定版中跨机专家并行共享单一集合通信域，单卡退出会导致整组停摆；`main` 容错链路亦不支持 A5 缩容且强关 `TASK_QUEUE_ENABLE` | 按完整集合通信域划定可替换单元与故障域，并用[推理工作台](#/tools)核定单单元显存水位 |
+
+上游 NIXL 拉取模式发现同地址的远端引擎标识变化后，会把旧引擎加入 `_invalid_remote_engines` 隔离集合，并让排队请求重新握手。已中断的请求仍要单独处理。`main` 还区分休眠前后的注册代次，排查时同步看租约是否过期。
 
 ## 对照源码
 
 ### 源码位置
 
-本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为主基线，四版本（`v0.30.0 / v0.32.0rc / v0.34.0 / main`）完整演进矩阵与跨版源码锚点见上方版本切片：
+以下锚点分别对应网关准入、引擎收尾与设备侧监控。
 
 - **准入控制、过载卸荷、健康检查与优雅摘流**：`AsyncLLM.check_admission` 实现 `max_num_queued_reqs`（抛 `QueueOverflowError`）与 `max_num_queued_tokens`（抛 `MaxQueuedTokensError`）两把准入闸门并返回 HTTP 503，同文件 `AsyncLLM.shutdown(timeout=...)` 将摘流超时透传给引擎核心 [C6]；两项准入上限在调度配置中默认均为 `None`，并明确说明接口服务侧跨全部 DP 秩计数及 `target_TTFT × aggregate_prefill_throughput` 估算口径 [C7]；`VllmConfig.shutdown_timeout` 默认值为 `0` [C8]；`Scheduler.finish_requests` 负责在结束、取消或中止时统一回收等待与运行中请求的 KV 块引用 [C11]（完整收尾调用链见[请求收尾](request-teardown.md#源码位置)）；`/health` 路由仅调用 `client.check_health()` 区分核心存活（200）或 `EngineDeadError`（503）[C15]。
-- **双通道可观测端点（`/metrics` 与 `ms_service_metric`）**：vLLM 通过 `attach_router` 挂载 Prometheus `/metrics` ASGI 端点 [C9]，暴露 `vllm:num_requests_running`、`vllm:num_requests_waiting`、`vllm:num_requests_waiting_by_reason`（区分 `capacity` 与 `deferred`）、`vllm:kv_cache_usage_perc` 及首词/词间延迟直方图 [C10]。昇腾侧 `ms_service_metric` 需单独安装（推理本身不强依赖）：启动前为每个实例配置独立 `PROMETHEUS_MULTIPROC_DIR` 并执行 `ms-service-metric on`（关闭用 `ms-service-metric off`）[S12]，由 `vllm_ascend` 注册的 `MetricProvider` [C13] 按 `base_metrics.yaml` 补充调度器、`execute_model` / `_prepare_inputs` 耗时与 8 项 `engine:memory:*` 显存分项 Gauge 汇入同一 `/metrics` 端点 [C14]。
-- **公开生产实践与跨重启证据**：DeepSeek 的分阶段扩缩容信号、1 分钟 D 端下线宽限期、`0.8` 缩容保护与大 EP 故障域重组策略取自 DeepInfer 固定部署问答的 `Autoscaling & fault tolerance` 节 [S1] 与 README 发布边界 [S3]（社区解读文章文字副本亦印证同一组规则，但不含实测统计图 [S2]）。对端重启风险的公开案例见 vLLM issue #49238（H200、vLLM v0.25.0/v0.25.1、NIXL 1.3.1 在 TP1 P 重启后 TP4 D 原生崩溃，说明单端 ready 不等于交接恢复，具体根因假说待各自环境核验）[S4]；对应修复 PR #50047 已于 2026-09-27 合并入上游后续分支（`v0.30.0` `ced6857a` 尚未包含），仅在 NIXL pull 模式识别同地址换引擎标识并在安全清理后为排队请求重新握手，且被强制中断的旧请求不自动续传 [S5]。
+- **双通道可观测端点（`/metrics` 与 `ms_service_metric`）**：vLLM 通过 `attach_router` 挂载 Prometheus `/metrics` ASGI 端点 [C9]，暴露 `vllm:num_requests_running`、`vllm:num_requests_waiting`、`vllm:num_requests_waiting_by_reason`（区分 `capacity` 与 `deferred`）、`vllm:kv_cache_usage_perc` 及首词/词间延迟直方图 [C10]。昇腾侧 `ms_service_metric` 需单独安装（推理本身不强依赖）：启动前为每个实例配置独立 `PROMETHEUS_MULTIPROC_DIR` 并执行 `ms-service-metric on`（关闭用 `ms-service-metric off`）[S12]，由 `vllm_ascend` 注册的 `MetricProvider` [C13] 按 `base_metrics.yaml` 补充调度器、`execute_model` / `prepare_inputs` 耗时与 8 项 `engine:memory:*` 显存分项 Gauge 汇入同一 `/metrics` 端点 [C14]。
+- 平台引入 HIF8 处理器 [C23][C24]。HIF8 校验见 [C16][C17][C18]。上游注册参数 [C19]，昇腾基线拒绝该模式 [C20]，开发分支设置通信超时并检查硬件限制 [C21][C22]。
+- **公开生产实践与跨重启证据**：DeepSeek 的分阶段扩缩容信号、1 分钟 D 端下线宽限期、`0.8` 缩容保护与大 EP 故障域重组策略取自 DeepInfer 固定部署问答的 `Autoscaling & fault tolerance` 节 [S1] 与 README 发布边界 [S3]（社区解读文章文字副本亦印证同一组规则，但不含实测统计图 [S2]）。对端重启风险的公开案例见 vLLM issue #49238（H200、vLLM v0.25.0/v0.25.1、NIXL 1.3.1 在 TP1 P 重启后 TP4 D 原生崩溃，说明单端 ready 不等于交接恢复，具体根因假说待各自环境核验）[S4]；对应修复 PR #50047 已于 2026-09-27 合并入上游后续分支，仅在 NIXL pull 模式识别同地址换引擎标识并在安全清理后为排队请求重新握手，且被强制中断的旧请求不自动续传 [S5]。
 - **教学设定、推导与现场待核边界**：文中逐档压测表、`12 条/秒` 到达、`5 条/秒` 单实例能力、`W = 4 s`、`120 秒` 就绪时间线与请求 `R` 前 `40` 词元流式重试案例均为教学假设 [A]；实例数 `3/4 套`、$L = 20$ 条并发、`240` 条峰值积压与 `80 秒` 理想清零时间为模型推导 [D]；就绪核对、三组对照与恢复演练收尾步骤属本站工程分析 [I]。**现场仍须实测**：目标负载与 SLO 下的真实拐点、冷启动与前缀缓存变冷耗时、客户端续传契约及实际镜像是否包含连接器修复。

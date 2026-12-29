@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 608" width="1160" height="608" role="img" aria-label="vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景：顶部图例区分上游通用逻辑、长寿命状态与昇腾扩展点；上区展示前端接口进程、引擎调度中枢与插件路由；下区展示单卡工作进程逻辑与显存状态" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.30.0 主基线）</title>
+  <title>vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.34.0 主基线）</title>
   <desc>展示通用推理引擎 vLLM 与昇腾硬件插件 vllm-ascend 在前端接口进程、引擎调度中枢与单卡工作进程中的分工与显存状态归属。</desc>
   <defs>
     <marker id="bp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -20,7 +20,7 @@
   </defs>
 
   <!-- Title & Two-Row Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.34.0 主基线）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">独立插件包 · 非复制改写 · 多进程各自加载</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -152,7 +152,7 @@
   <rect x="434" y="346" width="48" height="17" rx="4" fill="#c78300"/>
   <text x="458" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
   <text x="280" y="360" font-size="13.5" font-weight="700" fill="#936300">模型运行器</text>
-  <text x="280" y="381" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUModelRunner (V1/V2)</text>
+  <text x="280" y="381" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUModelRunner (MRV2)</text>
   <text x="280" y="402" font-size="12" fill="#4d5652">把排班翻成卡上张量并驱动前向</text>
 
   <rect x="508" y="340" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>

@@ -4,7 +4,7 @@ title: GLM-5.3-Flash 分册三：异构双池 KV 状态、稀疏读取与 MTP �
 type: concept
 origin: direct
 summary: >-
-  解剖双机 16 卡 GLM-5.3-Flash 将 34 层 KDA 线性状态、12 层稀疏 MLA 潜向量与 MTP 候选槽位装进同一个缓存池的完整账本：逐项核算按位置与按请求字节账、640→5×128 双尺度分块、A6 验稿回退闭环，以及 v0.30.0+ glm5next 规格演进。
+  沿双机 16 卡的一条请求追踪 KDA 状态、稀疏 MLA 历史和 MTP 候选如何借块、验稿与回退，再看环形尾状态和独立草稿组怎样改变显存预算。
 aliases:
   - GLM 双池状态与 MTP
   - GLM KV cache
@@ -28,14 +28,20 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L800-L855'
   - 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_mamba_config.py#L88-L160'
   - 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L664-L698'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L1-L44'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L90-L148'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L96-L119'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L120-L155'
-  - 'vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L52'
-  - 'vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L40-L52'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L40-L55'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L98-L163'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L51-L115'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L104-L140'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L396-L406'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/glm5next/cache_config.py#L396-L406'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kv_cache.py#L28-L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kv_cache.py#L187-L217'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_manager.py#L48-L92'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/mtp.py#L119-L133'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L140-L211'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L831-L848'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: kv-cache
@@ -105,7 +111,7 @@ relations:
     kind: builds-on
     note: 展开场景 M 尾状态 1,501 块瞬时脉冲、抢占重入 2,167 块预检与 MTP 验稿回退的完整推导
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-29'
 ---
 
 标准 GQA 模型只需在缓存池里逐位置追加 `K`、`V`；`GLM-5.3-Flash` 则把 `34` 层 KDA 线性状态、`12` 层稀疏 MLA 潜向量和 MTP 草稿层装进了同一个缓存池。本分册沿用双机 16 卡历史绑定案例（`TP8 / DP2 / EP16`，MTP 一次猜 `3` 个候选，控制流 `vllm@0fc695fc` + 执行侧 `vllm-ascend@db701c1f`，部署前提见[我们的部署](glm-5-3-flash-two-node.md#部署前提)，七站主线见[一条请求](one-request.md#第-2-站-调度4-个-token-的预算和-15-个块号)），集中算清按位置与按请求两本状态账、640→5×128 双尺度分块与验稿回退闭环。
@@ -192,7 +198,7 @@ file: block-table-flow
 
 按最大长度 `133,120` 与并发上限 `32` 行、`int32`（`4 B/格`）核算 `5` 张块表总容量：full 组每行 `208 × 5 = 1,040` 格（`4,160 B`）、尾状态组每行 `33,280` 格（`130 KiB`）、3 个 KDA 组各 `4` 格（`16 B`），`32` 行合计仅 **`4.19 MiB`**（NPU 与 CPU 各一份），但 R1 每步拷表约 `134 KiB` 中尾状态组独占 `97%`。
 
-**动态借还、尾状态脉冲与抢占重入代价。** 按 `3,855` 块（扣 `1` 个 `null_block` 余 `3,854` 块）算，记受上下文上限 `--max-model-len = 133,120` 截断的拟申请总位置数为 $S = \min(c + n + 3,\; 133{,}120)$（从而 full 组块数 $\lceil S / 640 \rceil$ 严格封顶于 `208` 块），单条完整 decode 步上界为 `208 + 12 + 4 = 224` 块（出现在 $c = 133{,}110, n = 4$；静态预留 `17` 条），按需借块供 `32` 条先扣 `512` 块状态后池级理论均摊 `66,840 token/条`（仍须逐条向上取整 `640` 核对）。运行中 full 组仅跨 `640` 边界才补借、KDA 组首步借齐后不再借（但 `db701c1f` 至 `v0.30.0` 的 `AscendMambaManager` 准入求和每组多报 `+1`、三组共 `+3` 块使抢占提前约 `3` 块，`main` 已修复），而尾状态组边借边还并在常规 decode 下按 $c \bmod 4$ 在 `3` 或 `4` 块间波动（$c \bmod 4 = 2$ 跨 `4` 块；临近满长上限被 $S \le 133{,}120$ 截断时如 $c = 133{,}115, n = 4$ 可回落至 `2` 块、总计 `222` 块）：
+**动态借还、尾状态脉冲与抢占重入代价。** 按 `3,855` 块（扣 `1` 个 `null_block` 余 `3,854` 块）算，记受上下文上限 `--max-model-len = 133,120` 截断的拟申请总位置数为 $S = \min(c + n + 3,\; 133{,}120)$（从而 full 组块数 $\lceil S / 640 \rceil$ 严格封顶于 `208` 块），单条完整 decode 步上界为 `208 + 12 + 4 = 224` 块（出现在 $c = 133{,}110, n = 4$；静态预留 `17` 条），按需借块供 `32` 条先扣 `512` 块状态后池级理论均摊 `66,840 token/条`（仍须逐条向上取整 `640` 核对）。运行中 full 组仅跨 `640` 边界才补借、KDA 组首步借齐后不再借（但 `db701c1f` 的 `AscendMambaManager` 准入求和每组多报 `+1`、三组共 `+3` 块使抢占提前约 `3` 块），而尾状态组边借边还并在常规 decode 下按 $c \bmod 4$ 在 `3` 或 `4` 块间波动（$c \bmod 4 = 2$ 跨 `4` 块；临近满长上限被 $S \le 133{,}120$ 截断时如 $c = 133{,}115, n = 4$ 可回落至 `2` 块、总计 `222` 块）：
 
 $$B_{\text{tail}}(c, n) = \left\lceil \frac{\min(c + n + 3,\; 133{,}120)}{4} \right\rceil - \left\lfloor \frac{\max(0,\; c - 3)}{4} \right\rfloor$$
 
@@ -249,7 +255,7 @@ file: streaming-output-fig-mtp-reasoning
 file: chunked-prefill-fig-glm-spike
 ```
 
-**短请求优先（SRF）与批作业感知调度器在混合模型上的偏差。** 历史镜像 `db701c1f` 尚未合入这两类调度器；按 `v0.30.0+` 规则在双机上静态推演：
+**短请求优先（SRF）与批作业感知调度器在混合模型上的偏差。** 历史镜像 `db701c1f` 没有这两类调度器。下面把 `v0.34.0` 的排序规则代入历史五组布局做反事实推演，保留原有块长和尾状态开销，以便单独观察排序影响。
 - **SRF 三步排队对照**：`12` 条 decode 占 `48` 格下，若 `20,000` 长提示词与 `4` token 短请求同时入队，**FCFS**（先来先服务）会让短请求等到第 `3` 步末才出首字；开启 SRF（默认门槛 `256`）后短请求在第 `1` 步即拿走 `4` 格出字（提前 `2` 步），而长文第 `1、2` 步各让出 `4` 格（算 `8,140`）仍在第 `3` 步算完（注意第 `1` 步仍是 `8,192` 大混合步，步数提前不等于只算 `4` 格的毫秒耗时）：
 
 ```wiki-diagram
@@ -272,21 +278,25 @@ $$n_{\text{kblk}} = \left\lceil \frac{561{,}152}{128 \times 512} \right\rceil = 
 file: kv-cache-quant-fig-glm-block-realign
 ```
 
+**实际部署 `v0.34.0` 时，先换掉尾状态的计费方式。** 每条请求持有一个私有环形块，容纳未压满的一组和待验证的草稿行，防止拒稿后覆盖仍需读取的历史。这个块不参与前缀复用。MTP 的 `glm5next_mtp_eh_norm` 合并拼接前的归一化，但不能用 MTP 层数直接推断 `draft_groups` 数量。缓存规划器先识别主 MLA、压缩索引与尾状态，再为剩余的草稿规格逐项建组，按页大小和层数另计。因此不能把历史预填充的 `2,038` 块尖峰当作现役需求。
+
+KDA 准入时，`AscendMambaManager` 优先读取本地计算进度。只有同时存在外部命中和本轮新增计算时，才为同步加载多计一块。本地续算不会因这条规则每组多报一块。打开 ReplaySSM 后，MRV2 在拒绝采样结束后提交已接受行的递推更新，避免把未接受的草稿当作历史。
+
 ## 生产边界与防坑速查表
 
 管理 `GLM-5.3-Flash` 的五组异构缓存池、尾状态脉冲与异步 MTP 调度时，重点核对以下六类防坑边界（多卡集合通信与 MC2 切换边界见[分册四](glm-5-3-flash-parallel-comm.md)，骨干与位掩码边界见[分册二](glm-5-3-flash-mhc-and-moe.md)）：
 
-| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.30.0+` 社区演进（`glm5next`） | 工程处置要点 |
+| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.34.0` 社区演进（`glm5next`） | 工程处置要点 |
 | --- | --- | --- | --- |
-| **逻辑块长自动对齐** | 仅按 `128` 整数倍向上取整至 `640`，无 `lcm` 对齐 | 按 `lcm(128, index_kpool * 16)` 对齐至 `640`；开启紧凑打包 **SFA C8**（稀疏融合注意力主缓存 8 位整数量化，`sfa_c8_packed`）时通过 `min(attn_block_size, c8_block_size)` 封顶压回 `640` 防跨块空洞 | 勿强行传入非 `128` 整数倍 `--block-size`，否则启动期直接报错 |
-| **主缓存精度与量化** | `IndexerKPoolMLACacheLayer` 主缓存写死 `bfloat16` | 支持 `SFA C8` 紧凑量化路径与大小两类物理页拆分 | 升级 `v0.30.0+` 后需按新 `glm5next/cache_config.py` 重新核计块数，不能直接沿用旧 `15` 块/页账 |
+| **逻辑块长自动对齐** | 仅按 `128` 整数倍向上取整至 `640`，无 `lcm` 对齐 | 按 `lcm(128, index_kpool * 16)` 向上对齐；开启紧凑打包 **SFA C8**（稀疏融合注意力主缓存 8 位整数量化，`sfa_c8_packed`）时通过 `min(attn_block_size, c8_block_size)` 封顶，结果取决于实际页规格 | 勿强行传入非 `128` 整数倍 `--block-size`，否则启动期直接报错 |
+| **主缓存精度与量化** | `IndexerKPoolMLACacheLayer` 主缓存写死 `bfloat16` | 支持 `SFA C8` 紧凑量化路径与大小两类物理页拆分 | 升级 `v0.34.0` 后需按新 `glm5next/cache_config.py` 重新核计块数，不能直接沿用历史首步 `15` 块的预算 |
 | **缓存角色顺序与校验报错** | 缺 `cache_config`、三类角色顺序与 `("kv", "indexer_state", "indexer")` 不符或 KDA 批大小不一致时直接报错 | `glm5next/cache_config.py` 缺主 MLA、压缩索引或 `indexer_tail` 规格、层号不匹配或主/索引逻辑块长不一致时抛 `ValueError` | 遇此类报错先查模型补丁与分组规格，单靠调大显存无法解决 |
 | **MTP 草稿缓存组演进** | 主干与 MTP 共享 `5` 组布局 | `v0.34.0` 与 `main` 在 `_Glm5NextCacheLayout` 中独立拆出 `draft_groups` | 升级 `v0.34.0+` 观察日志中的缓存组数与字节预算变化 |
 
 ## 对照源码
 
-本分册前文数值账本严格钉住例外 B 历史绑定案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f` + 模型配置 `690b7052` + 官方双机教程 `0576b647`），并对照 `v0.30.0`（`c09d3e20`）至 `v0.34.0`（当前钉点 `4fdaeb39`，归档核验锚点 `7f89bbb5`）/ `main`（当前钉点 `d9945916`，归档核验锚点 `9228f19e`）的 `glm5next` 演进：
+前文五组借块和回退算例固定在 `vllm@0fc695fc`、`vllm-ascend@db701c1f`、模型配置 `690b7052` 与教程 `0576b647`。以下分开核对历史与现役实现。
 
 - **历史案例基线（`db701c1f` / `0fc695fc`）**：模型配置与双机并行设定见官方文件[S1][S2]；块分配与进度回退见 `KVCacheManager` 与 `Scheduler`[C3]；稀疏 MLA 潜向量、`kpool` 与尾状态见 `indexer_kpool_mla.py`、`glm5_next.py` 与 `indexer_kpool_mla_v1.py`（主缓存写死 `bfloat16`，角色元组须匹配 `("kv", "indexer_state", "indexer")`）[C5][C10]；KDA 递推与短卷积多页状态见 `kimi_kda_state.py` 与 `kimi_kda.py`[C8]；`640` 块长取整与缓存分组见 `patch_mamba_config.py` 与 `patch_kv_cache_utils.py`[C11]。
-- **`v0.30.0+` 社区演进**：`v0.30.0`（`c09d3e20`）迁至 `vllm_ascend/models/glm5next/`，主历史与索引共块号、尾状态独立并分大小两类物理页[C13]，`patch_mamba_config.py` 引入 `lcm(128, index_kpool * 16)` 对齐与 `sfa_c8_packed` 的 `min(..., c8_block_size)` 封顶[C16]；`v0.34.0`（`4fdaeb39`，归档锚点 `7f89bbb5`）与 `main`（`d9945916`，归档锚点 `9228f19e`）在 `_Glm5NextCacheLayout` 中进一步拆出独立 `draft_groups`[C17]。
+- **现役实现**：`v0.34.0` 的组布局、物理页对齐、索引精度与逻辑块上限见来源 13–16。`get_glm5_next_pool_bytes_per_block` 单列草稿页开销（来源 17–18）。环形尾状态、准入判断与 MTP 归一化见来源 19–22。草稿组的归类与 MRV2 提交时机见来源 23–24。
 - **推导口径与待核项**：`13,056 B/tok`、`85.0 MiB` KDA 补齐页子账（及 `12` 块号 `95.625 MiB` 离散交点）、`52,224 B` 首步写入、`2,051` 单查询读取上限与 `222–224` 块满长占用（完整 decode 上界 `224` 块）均由模型配置与源码公式严格推出[D]（整块计费含大小两类槽位之和，权重 `21 GiB` 为部署预算假设[A]）。待核：历史 `db701c1f` 镜像最终安装的上游提交哈希、线上缓存组启动日志，以及 NPU 硬件实测的逐次 MTP 写入与 KDA 读写带宽轨迹仍待现场采集[I]。

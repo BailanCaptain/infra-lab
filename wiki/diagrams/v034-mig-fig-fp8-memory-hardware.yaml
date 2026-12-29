@@ -1,0 +1,25 @@
+mode: native-svg
+id: v034-mig-fig-fp8-memory-hardware
+caption: >-
+  v0.34.0 / main 上，A5 可按 fp8_mode 选择 MXFP8 或原生分块计算，A2/A3 加载同一份 FP8 权重会抛 NotImplementedError。另选 BF16 权重时，每个权重元素需 2 字节。下图按 910B3 实测可见容量 60.96 GiB 比较两档水位，并列出四类硬件能力。
+size: [900, 478]
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L37'
+    symbols:
+      - float8_e4m3fn
+      - weight_scale_inv
+      - MXFP8
+      - fp8_mode
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L40'
+    symbols:
+      - _require_fp8_weight_matmul
+      - NotImplementedError
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L477-L572'
+    symbols:
+      - HardwareProfile
+      - HardwareCapability
+      - RUNTIME_CUSTOM_OPS
+      - FP8_OPTIMIZED
+  - source: 'vllm@62d4bc3c:vllm/config/cache.py#L495-L501'
+    symbols:
+      - resolved_gpu_memory_utilization

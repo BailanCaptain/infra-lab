@@ -133,8 +133,8 @@
 
   <rect x="428" y="282" width="144" height="122" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="500" y="303" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">运行器拼卡上张量</text>
-  <text x="500" y="324" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">V1 / V2 Runner</text>
-  <text x="500" y="345" text-anchor="middle" font-size="12" fill="#4d5652">v0.30 V1 → 32rc V2</text>
+  <text x="500" y="324" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">MRV2 Runner</text>
+  <text x="500" y="345" text-anchor="middle" font-size="12" fill="#4d5652">worker/v2/</text>
   <text x="500" y="367" text-anchor="middle" font-size="12" fill="#17211f">词元 · 位置 · 块表</text>
   <text x="500" y="388" text-anchor="middle" font-size="12" fill="#065f56">核对设备与 dtype</text>
 

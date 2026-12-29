@@ -3,24 +3,24 @@ id: npu-worker-lifecycle
 title: NPUWorker 启动：一张卡按什么顺序准备好接请求
 type: feature
 legacyAnchors:
-  ①-构造函数-__init__进程内打补丁注算子与卡型门禁: 拆解-v0300-冷启动六步权重分形转换与-7-类预热
-  ②-init_device逻辑卡号偏移建组前快照与-npumodelrunner: 拆解-v0300-冷启动六步权重分形转换与-7-类预热
+  ①-构造函数-__init__进程内打补丁注算子与卡型门禁: 拆解冷启动六步权重分形转换与预热
+  ②-init_device逻辑卡号偏移建组前快照与-npumodelrunner: 拆解冷启动六步权重分形转换与预热
   ③-load_model分片读盘nd--nz-分形后处理与读取量算账: ③-权重分形转换与读盘量
   ③-权重分形后处理与读取量算账: ③-权重分形转换与读盘量
   常见误解: 为什么两张卡最终使用相同的块数
   生产边界与防坑速查表: 按冷启动阶段定位故障
-  ④-determine_available_memory-与-enginecore-全局最小块对齐: 拆解-v0300-冷启动六步权重分形转换与-7-类预热
-  ⑤-initialize_from_config一次切出物理缓存池清零元数据置池外: 拆解-v0300-冷启动六步权重分形转换与-7-类预热
-  ⑥-compile_or_warm_up_model7-类预热机制与-aclgraph-录图收尾: ⑥-7-类预热机制与-acl-graph-录图收尾
-  ⑥-7-类预热机制与-aclgraph-录图收尾: ⑥-7-类预热机制与-acl-graph-录图收尾
+  ④-determine_available_memory-与-enginecore-全局最小块对齐: 拆解冷启动六步权重分形转换与预热
+  ⑤-initialize_from_config一次切出物理缓存池清零元数据置池外: 拆解冷启动六步权重分形转换与预热
+  ⑥-compile_or_warm_up_model7-类预热机制与-aclgraph-录图收尾: ⑥-jit-预热与-acl-graph-录图收尾
+  ⑥-7-类预热机制与-aclgraph-录图收尾: ⑥-jit-预热与-acl-graph-录图收尾
   硬件变体与跨架构边界npuworker310-与双机全案对照: 冷启动步骤在不同硬件与混合状态模型中怎样变化
   怎么开: 可复制的启动配方与冷启动日志核验
 origin: gap
 summary: >-
-  拆解每张昇腾 NPU 上 NPUWorker 的六步冷启动流水线、两道跨卡栅栏、模型四要素解析、ND→FRACTAL_NZ 重排与 7 类预热、Sleep 唤醒守卫，并对照 910B3 真机耗时与录图 OOM 实测。
+  从绑卡、读权重到切出 KV 池和录图，沿 NPUWorker 的六步冷启动定位跨卡等待、显存不足和唤醒失败。
 aliases:
   - NPUWorker
-  - WorkerBase
+  - GPUWorker
   - Worker 生命周期
   - worker 启动
   - 启动时序
@@ -47,17 +47,17 @@ chapters:
   - '07'
 order: 110
 sources:
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L325'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L391-L665'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L992'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1185-L1305'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device_allocator/camem.py#L151-L226'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/_310p/worker_310p.py#L34-L208'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/model_executor/warmup/kernel_warmup.py#L1-L53'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L369-L434'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L254-L384'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Qwen3-Dense.md#L230-L355'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Qwen3-30B-A3B.md#L235-L285'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L186-L464'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L540-L949'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1023-L1196'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1262-L1427'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device_allocator/camem.py#L141-L246'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/worker_310p.py#L35-L194'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_executor/warmup/kernel_warmup.py#L16-L248'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L437-L514'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L273-L463'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3-Dense.md#L184-L323'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3-30B-A3B.md#L198-L248'
   - 'vllm@62d4bc3c:docs/configuration/model_resolution.md#L1-L23'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L873
@@ -67,8 +67,13 @@ sources:
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1506
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1558-L1760
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L367-L401'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L399-L446'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device_allocator/sleep_mode_backend.py#L35-L54'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L266-L277'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1565-L1701'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: hardware-devices
@@ -102,7 +107,7 @@ relations:
     kind: builds-on
     note: 第④步上报状态规格、第⑤步分配物理缓存张量时，每层每页的字节与形状由规格决定
 contradicts: []
-updated: '2026-12-06'
+updated: '2026-12-29'
 rawSources:
   - >-
     raw/sha256-2591dc384678a937fe68a029644482014f40962be3f0c3e3f16bc30685fc3704.md
@@ -114,7 +119,7 @@ rawSources:
 
 执行 `vllm serve` 后，直到终端出现 `Application startup complete.`，服务才准备好接收请求。如果日志停在这里之前，怎样分辨它还在等其他卡加入通信组、试跑前向计算，还是录制静态图？
 
-在这段冷启动窗口里，[Ascend 配置系统](ascend-config-system.md)已经定下参数单，[Patch 机制](ascend-patch-system.md)也接管了上游入口，平台类 [NPUPlatform](npu-platform.md) 会为每一张软件可见的昇腾 NPU 拉起一位驻场执行管家 **`NPUWorker`**（推理卡 `Atlas 300I DUO / 200I Pro` 对应专属子类 `NPUWorker310`；完整启动环境配置见[容器镜像、核心环境变量与 vllm serve](ascend-env-and-serve.md)）。下面基于全站默认的 `vLLM Ascend v0.30.0` 基线，结合 `Ascend 910B3` 上 `Qwen3-8B`、`Qwen3-30B-A3B` 与 `Qwen3-0.6B` 的真机实测，按真实执行顺序拆清一张卡从空进程到正式接客的全过程。
+在这段冷启动窗口里，[Ascend 配置系统](ascend-config-system.md)已经定下参数单，[Patch 机制](ascend-patch-system.md)也接管了上游入口，平台类 [NPUPlatform](npu-platform.md) 会为每一张软件可见的昇腾 NPU 拉起一位驻场执行管家 **`NPUWorker`**（推理卡 `Atlas 300I DUO / 200I Pro` 对应专属子类 `NPUWorker310`；完整启动环境配置见[容器镜像、核心环境变量与 vllm serve](ascend-env-and-serve.md)）。标准生成任务中，`NPUWorker` 继承上游 `GPUWorker`，直接构造 [MRV2](model-runner-v2.md) 的 `NPUModelRunner`。下面按启动顺序追踪调用，用[Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)中的历史数据说明耗时。
 
 ## 一张卡上的 Worker，启动时按什么顺序做准备？
 
@@ -181,17 +186,17 @@ file: model-resolution-flow
 - **`--model-impl auto` 的回退门槛很窄**：`auto` 优先命中原生注册表（含 `vllm-ascend` 注册的昇腾模型类）；只有原架构未登记且通过兼容检查时，才尝试回退到 `Transformers` 后端。一旦原生类已选中却在加载或算子阶段报错，`auto` 不会自动换后端兜底。
 - **加载格式与读盘策略存在明确互斥**：`--load-format` 默认 `auto` 按 `consolidated*.safetensors` → `*.safetensors` → `*.bin` 顺序探测（若目录内存在 `consolidated*.safetensors`，会路由至 Mistral 加载路径并查 `consolidated.safetensors.index.json`；索引文件缺失时将退回文件通配符扫描且不做缺片校验），显式传 `safetensors` 时禁止回落 `pt`。内置注册表涵盖常规（`auto`/`hf`/`safetensors`/`pt`/`mistral`）、加速变体（`npcache`/`fastsafetensors`/`instanttensor`，其中 `instanttensor` 仅限 CUDA）、专用/缓存（`tensorizer`/`sharded_state`/`runai_streamer*`/`modelexpress`/`ipc_cache`）与占位（`dummy`）；昇腾扩展加载器（如 [RFork](rfork-startup.md) 与 [NetLoader](netloader-guide.md)）经插件 `register_model_loader` 注册。`--safetensors-load-strategy` 缺省在网络/并行文件系统（NFS/Lustre）且整包不超主机可用内存 `90%` 时自动预读，否则走 `mmap`；若同时通过 `--model-loader-extra-config` 开启 `enable_multithread_load: true`，加载策略只能省略或设 `lazy`，混配 `prefetch`、`eager` 或 `torchao` 会直接报错。
 
-## 拆解 v0.30.0 冷启动六步、权重分形转换与 7 类预热
+## 拆解冷启动六步、权重分形转换与预热
 
 把多进程执行器（`mp`）下每一步的驱动方、核心动作与验收日志排成一张全景表（单卡 `uni` 只是把这六步放进 `EngineCore` 同进程内顺次调用）：
 
 | 阶段 | 驱动方与方法 | 核心动作 | 关键产物与日志里程碑 |
 | --- | --- | --- | --- |
 | **① 构造与补丁** | `WorkerProc` → `__init__` | 打 worker 层补丁、注册融合与昇腾自定义算子（A2/A3 另载加速库 ATB 扩展）、建本进程 `AscendConfig` 并校验安装包芯片代号（SoC）；若同开 `npugraph_ex` 与 `static_kernel`，另挂 `SIGTERM`/`SIGINT` 退出清理钩子 | 补丁与配置就绪；装错芯片包抛 `RuntimeError`，`COMPILE_CUSTOM_KERNELS=False` 打告警 |
-| **② 绑卡与建组** | `WorkerProc` → `init_device` | 计算本卡逻辑序号并绑卡清缓存，**建组前**拍显存快照验空闲 $\ge M_{\text{total}} \times u$（默认 $u=0.92$）；用 `"hccl"` 建 TP/PP/DP/EP/PCP/DCP/MC2 通信域，注线性注意力算子（FLA）、初始化工作区管理器并建模型运行器（MRV1 或 MRV2） | 设备句柄、通信组与运行器就绪；空闲不足当场抛 `ValueError` |
-| **③ 读盘与分形** | `WorkerProc` → `load_model` | 在显存计量上下文内建空参、分片读入 `safetensors` 并调用 `process_weights_after_loading` 完成 `ND → FRACTAL_NZ` 重排；若配了在线权重同步另建 `WeightTransferEngine` | 常驻权重与 `model_memory_usage`；日志打印 `Checkpoint size:` 与加载耗时（MRV1 报 `GB`，MRV2 报 `GiB`） |
-| **④ 试跑与对齐** | `EngineCore` → `determine_available_memory` | 按需套用启动计划，上报缓存规格并跑最大批 `profile_run()` 摸清图捕获前激活峰值（手传 `--kv-cache-memory-bytes` 仍照跑以完成首次编译）；`EngineCore` 预扣 `1` 空块验 `max_model_len`，再按整预算取全组最小块数 | `Available KV cache memory: ... GiB` 与全组对齐的 `KVCacheConfig` |
-| **⑤ 切物理池** | `EngineCore` → `initialize_from_config` | 按需登记 `"dspark"` + SFA 草稿层名并初始化 KV 传输连接器，按统一配置一次性切出本卡物理 KV 张量池，随后在睡眠池外建立回收块清零元数据 | 物理 KV 张量池就位（逻辑 `BlockPool` 与 0 号空块随后在 `EngineCore` 调度侧建立） |
+| **② 绑卡与建组** | `WorkerProc` → `init_device` | 计算本卡逻辑序号并绑卡清缓存，**建组前**拍显存快照验空闲 $\ge M_{\text{total}} \times u$（常规默认 $u=0.92$）；用 `"hccl"` 建 TP/PP/DP/EP/PCP/DCP/MC2 通信域，注线性注意力算子（FLA）、初始化工作区管理器并建模型运行器（MRV2） | 设备句柄、通信组与运行器就绪；空闲不足当场抛 `ValueError` |
+| **③ 读盘与分形** | `WorkerProc` → `load_model` | 在显存计量上下文内建空参、分片读入 `safetensors` 并调用 `process_weights_after_loading` 完成 `ND → FRACTAL_NZ` 重排；若配了在线权重同步另建 `WeightTransferEngine` | 常驻权重与 `model_memory_usage`；日志 `Model loading took` 以 GiB 报告显存 |
+| **④ 试跑与对齐** | `EngineCore` → `determine_available_memory` | 按需套用启动计划，上报缓存规格并跑最大批 `profile_run()` 摸清图捕获前激活峰值（手传 `--kv-cache-memory-bytes` 仍照跑以完成首次编译）；自动与显式预算都先按多组布局修正，`EngineCore` 再预扣 `1` 空块验 `max_model_len`，再按整预算取全组最小块数 | `Available KV cache memory: ... GiB` 与全组对齐的 `KVCacheConfig` |
+| **⑤ 切物理池** | `EngineCore` → `initialize_from_config` | 按需登记 `"dspark"` + SFA 草稿层名并初始化 KV 传输连接器，按统一配置一次性切出本卡物理 KV 张量池，需要清零时在睡眠池外建立回收块清零元数据 | 物理 KV 张量池就位（逻辑 `BlockPool` 与 0 号空块随后在 `EngineCore` 调度侧建立） |
 | **⑥ 预热与录图** | `EngineCore` → `compile_or_warm_up_model` | 按开关与硬件能力跑预热，非 Eager 下调 `capture_model()` 分桶录图；完整量测路径打印 `Actual usage:` 四项明细与 `150 MiB` 安全余量建议并按需落盘启动计划，最后跑 ATB 收尾预热、CPU 绑核并重置随机种子 | `Graph capturing finished`、`Actual usage:` 与 `init engine ... took` |
 
 贯穿这六步，有四条底层的工程机制直接决定排障成败：
@@ -201,14 +206,15 @@ file: model-resolution-flow
 
 $$N_{\text{blocks}} = \min_{r}\,\bigl\lfloor M_{\text{KV}}^{(r)} / B_r \bigr\rfloor$$
 
-- **Sleep / Wake-up 生命周期与 CaMemAllocator 池边界（第③⑤步与运行期）**：开启 `--enable-sleep-mode` 时，第③步把权重放进 `CaMemAllocator(tag="weights")`（单进程限单实例），第⑤步把物理 KV 池放进 `tag="kv_cache"`。注意 CaMemAllocator 初始化会硬断言 `PYTORCH_NPU_ALLOC_CONF` 不含 `expandable_segments:True`——单独传 `--enable-sleep-mode` 只会跳过框架自动注入，若用户外部导出了该变量，第③步就会直接抛 `AssertionError`（仅 `rl_config.enabled: true` 会自动剥离它）。回收块清零元数据 `_init_kv_zero_meta` 则故意放在睡眠池外，确保唤醒后结构指针不丢；在 `v0.30.0` 下，启用 MRV2，或 MRV1 叠加 Mamba 线性层与 `eagle3` 多步投机（`num_speculative_tokens > 1`）时均会建立它。休眠时，**`sleep(level=1)` 与 `sleep(level=2)` 都会解除映射并释放 `weights` 与 `kv_cache` 两个池的 NPU 物理 HBM**，仅将 `sleep_persistent` 与池外元数据留在卡上；二者差别在于主机备份策略：`level=1` 通过 `offload_tags=("weights",)` 把权重备份到主机锁页内存并直接丢弃 `kv_cache`，而 `level=2` 仅把 `model.named_buffers()` 拷贝到主机内存，同时丢弃权重与缓存池且不做全量权重备份。唤醒时还要盯紧一条反直觉守卫：**`v0.30.0` 的 `wake_up()` 只要检测到 `weight_nz_mode != 0` 就会抛 `ValueError: FRACTAL_NZ mode is enabled`**——哪怕运行默认不转 NZ 的纯 BF16 模型，也必须显式设 `weight_nz_mode: 0` 或启用 `rl_config.enabled: true`；同时开启睡眠模式会触发 [RFork](rfork.md) 安全守卫回退常规加载。`v0.34.0` 起已细化为仅在含权重的唤醒或丢弃时检验 NZ，纯 KV 唤醒不再报错（详见 [Sleep Mode](sleep-mode.md)）。
-- **MRV1 → MRV2 与基类演进**：`v0.30.0` 仍默认走一代运行器 MRV1（`VLLM_USE_V2_MODEL_RUNNER=1` 显式切 MRV2）；`v0.32.0rc` 起默认切至 MRV2 并用声明式 `JitWarmupRegistry` 替代 `early_kernel_warmup.py`；`v0.34.0` 与 `main` 物理移除 MRV1，并将 `NPUWorker` 基类由 `WorkerBase` 重构为继承上游 `GPUWorker`（完整四版本锚点与行号见文末版本切片）。
+- **睡眠时哪些数据能丢？** 开启 `--enable-sleep-mode` 后，`camem` 后端管理权重与 KV 存储。平台跳过可扩展段的自动注入；外部若已设 `expandable_segments:True`，应先移除，避免分配器断言。`needs_kv_cache_zeroing` 为真且运行器提供初始化方法时，`_init_kv_zero_meta` 在 KV 池外建立清零元数据，睡眠后仍可用。
+- **主机备份与唤醒**。`sleep(level=1)` 备份权重、运行时和图池，KV 内容可丢弃。`level=2` 额外标记更新会重写的参数，混合分配和非参数数据仍需备份。`wake_up()` 不传标签或包含 `weights` 时，以及 `discard` 涉及权重时，都要求 `weight_nz_mode=0`。单独 `wake_up(tags=["kv_cache"])` 不检查 NZ。安全边界见 [Sleep Mode](sleep-mode.md) 与 [RFork](rfork.md)。
+- **显存预算从哪里来？** 未传水位时，`resolved_gpu_memory_utilization` 在常规模式取 `0.92`，可扩展 KV 模式取 `1.0`。显式字节也要过 `_scale_kv_cache_memory_for_multi_group`。上游 `kv_cache_planning.py` 按各卡规格算出块数，再按最小块数重建富余卡配置。
 
 ### ③ 权重分形转换与读盘量
 
 权重从硬盘搬上 NPU 后，并不会总是维持原始多维数组排布（`ND`）直接计算——昇腾矩阵计算核（Cube）更偏好将矩阵切成固定大小的分形砖块 **`FRACTAL_NZ`** 存放（见[张量存储布局](tensor-layout.md)）。加载收尾时，`maybe_trans_nz`（底层调用 `torch_npu.npu_format_cast`）负责格式重排，由 `--additional-config` 中的 `weight_nz_mode` 控制范围（`FP32` 与 `meta` 张量永不转换，`310P` 由硬件画像 FORCE_NZ 强制全转）：
 
-- **`1`（`v0.30.0` 默认）**：仅转换 8 位整型（`INT8`）等量化权重，`BF16` 与 `FP16` 浮点权重保持 `ND`；
+- **`1`（`v0.34.0` 默认）**：仅转换 8 位整型（`INT8`）等量化权重，`BF16` 与 `FP16` 浮点权重保持 `ND`；
 - **`0`（关闭）**：完全不转 `NZ`（配置 `rl_config.enabled: true` 时自动覆写为 `0`）；
 - **`2`（全转）**：连 `BF16` / `FP16` 浮点权重也一并重排为 `NZ`（`Qwen3-30B-A3B` 官方教程显式传入 `{"weight_nz_mode": 2}`）。
 
@@ -222,27 +228,24 @@ $$N_{\text{blocks}} = \min_{r}\,\bigl\lfloor M_{\text{KV}}^{(r)} / B_r \bigr\rfl
 | **`Qwen3-30B-A3B` 四卡（`W8A8` 示意）** | `30.532B` 总参（`128` 路由专家），`TP4 + EP4`（每卡 `32` 专家） | 约 `30.0 GiB`（纯 1B 基尺 `28.44 GiB`） | 约 `7.8 GiB`/卡（纯均分基尺 `7.11 GiB`） | 含未量化浮点层与 `FP32` 缩放系数；`W8A8` 默认转 `NZ`，叠独立草稿包另扫 $S_{\text{draft}}$ |
 | **`Qwen3-30B-A3B` 四卡 / 八卡（`BF16` 实测）** | `TP4+EP4` vs `DP2+TP4+EP8` | `910B3` 真机 `BF16` 全量权重 | `14.27 GiB` → `7.52 GiB`/卡 | 扩至 `EP8` 后路由专家权重精确减半，单卡可用 KV 池由 `38.73` 增至 `45.21 GiB` |
 
-### ⑥ 7 类预热机制与 ACL Graph 录图收尾
+### ⑥ JIT 预热与 ACL Graph 录图收尾
 
-物理 KV 池切好以后，引擎进入最后一站：把算子编译、格式转换惰性初始化与静态图全部做完，确保第一条真实用户请求进来就能跑出稳态低延迟（底层异步下发流水与分配器见[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。把第③步读盘期可选开启的后台重叠线程也算在内，`v0.30.0` 冷启动链路共提供 **7 类按条件触发的预热机制**：
+读盘、编译和录图是三个不同的时间窗口。把首次分形转换放进读盘窗口能隐藏部分耗时；算子的即时编译（JIT）则要等到运行器收集完待编译的核与输入规格。底层下发过程见[昇腾运行时调优](ascend-runtime-and-tuning.md)。
 
 | 预热类别 | 触发位置与开关 | 干什么活与硬件门禁 |
 | --- | --- | --- |
 | **1. 早期 NZ 分形转换预热** | 第③步 `load_model` 开头；`enable_early_nz_warmup`（默认 `False`） | 后台线程构造 `256×256` `int8` 临时张量跑一次 `maybe_trans_nz` 并同步，把首次格式转换惰性开销藏进读盘期；返回前有限超时等待（超时只打告警） |
 | **2. 编译区间尺寸假前向** | 第⑥步开头；读取 `compile_sizes` 与 `compile_ranges` | 非 Eager 下剔除 `cudagraph_capture_sizes` 已覆盖档位、补齐区间右端点，从大到小跑 `_dummy_run(size)`；`enforce_eager` 下仅跑显式 `compile_sizes` |
-| **3. Triton 拒绝采样预热** | 第⑥步 `kernel_warmup`（开 `enable_early_kernel_warmup` 可提前至第③步后台线程） | `HAS_TRITON` 为真时预编译 `rejection_sampler_triton_warmup`（`310P` 无 Triton 跳过整组 4 项） |
-| **4. Triton 采样惩罚项预热** | 第⑥步 `kernel_warmup`（支持第③步后台线程重叠） | `HAS_TRITON` 为真时预编译 `penalties_triton_warmup`，防止带频率惩罚的首条请求卡顿 |
-| **5. Triton RMSNorm 预热** | 第⑥步 `kernel_warmup`（支持第③步后台线程重叠） | `HAS_TRITON` 为真时预编译 `triton_rms_warmup` 归一化算子 |
-| **6. Triton Indexer 预热** | 仅在第⑥步常规 `kernel_warmup` 执行（不在第③步早期线程名单内） | `HAS_TRITON` 为真时预编译稀疏注意力索引器 `indexer_triton_warmup` |
-| **7. ATB 矩阵乘收尾预热** | 第⑥步录图之后；硬件具备 `ATB_WARMUP` 能力位时自动执行 | 跑一次极小尺寸 `torch_npu._npu_matmul_add_fp32`，避免首条真实请求写缓存（`ReshapeAndCache`）时延抖动；`NPUWorker310` 覆写为空操作跳过 |
+| **3. 注册表预热** | 第⑥步 `kernel_warmup`，受 `kernel_config.enable_jit_warmup` 控制 | `JitWarmupRegistry` 收集 Ascend Triton 与 TileLang 核，补齐依赖缓存的索引器、DCP 和 DSpark 项，过滤不可用项后执行预热。空表会告警并推迟到运行时编译 |
+| **4. ATB 矩阵乘收尾预热** | 第⑥步录图之后；硬件具备 `ATB_WARMUP` 能力位时自动执行 | 跑一次极小尺寸 `torch_npu._npu_matmul_add_fp32`，避免首条真实请求写缓存（`ReshapeAndCache`）时延抖动；`NPUWorker310` 覆写为空操作跳过 |
 
-前 6 类预热跑完后，只要未开 `--enforce-eager` 且 `cudagraph_mode != NONE`，Worker 便调用 `model_runner.capture_model()` 逐档录制静态图。**录图吃的是切完 KV 池后剩余的预算外余量**（自动比例路径下即 $(1 - u) \times M_{\text{total}}$ 扣除建池前残留占用）。随后在完整量测路径打印 `Actual usage:` 四项实测值，并扣减 `150 MiB` 安全余量给出替换建议值（注意日志文案打印为 `--kv-cache-memory=...`，实际 CLI 参数名为 `--kv-cache-memory-bytes`），同时按需落盘启动计划。收尾三步依次为：执行 `_warm_up_atb()`、做 CPU 亲和绑核（`enable_cpu_binding` 默认 `True`；开启 `engram_config.cpu_offload` 时关闭跨 NUMA 迁页，见 [CPU 绑核](cpu-binding.md)）并调用 `set_random_seed` 重置随机状态。
+尺寸预热与注册表预热完成后，只要未开 `--enforce-eager` 且 `cudagraph_mode != NONE`，Worker 便调用 `model_runner.capture_model()` 逐档录制静态图。**录图吃的是切完 KV 池后剩余的预算外余量**（自动比例路径下即 $(1 - u) \times M_{\text{total}}$ 扣除建池前残留占用）。随后在完整量测路径打印 `Actual usage:` 四项实测值，并扣减 `150 MiB` 安全余量给出替换建议值（注意日志文案打印为 `--kv-cache-memory=...`，实际 CLI 参数名为 `--kv-cache-memory-bytes`），同时按需落盘启动计划。收尾三步依次为：执行 `_warm_up_atb()`、做 CPU 亲和绑核（`enable_cpu_binding` 默认 `True`；开启 `engram_config.cpu_offload` 时关闭跨 NUMA 迁页，见 [CPU 绑核](cpu-binding.md)）并调用 `set_random_seed` 重置随机状态。
 
 ### Ascend 910B3 真机冷启动耗时、录图显存与 Sleep 唤醒实测
 
-在单卡与八卡 `Ascend 910B3`（进程可见总显存 `60.96 GiB`，完整档案见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）上，冷启动每一段究竟花多少秒、录图到底吃多少显存，都可以直接对账：
+在单卡与八卡 `Ascend 910B3`（进程可见总显存 `60.96 GiB`，完整档案见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）上，冷启动每一段究竟花多少秒、录图到底吃多少显存，都可以直接对账：
 
-| 底层冷启动微基准与热唤醒对照（`910B3` · `v0.30.0`） | 实测耗时 / 显存 | 工程根因与调优启发 |
+| 底层冷启动微基准与热唤醒对照（`910B3` · 历史实测基线） | 实测耗时 / 显存 | 工程根因与调优启发 |
 | --- | --- | --- |
 | **8 进程并发 Python 导入（无 `.pyc` → 预编译 `.pyc`）** | `24.311 s` → **`12.598 s`** | 提前生成 `.pyc` 字节码直接省掉 **`11.713 s`** 多进程并发解析源码开销 |
 | **`set_device` + 首次 vs 二次 `npu_format_cast(NZ)`** | `1.9103 s` + **`7.1618 s`** vs **`0.0007 s`** | 首次 `FRACTAL_NZ` 触发一次性惰性初始化（源码注释经验约 `15–19 s`），后续每次仅 `0.7 ms` |
@@ -273,17 +276,17 @@ $$N_{\text{blocks}} = \min_{r}\,\bigl\lfloor M_{\text{KV}}^{(r)} / B_r \bigr\rfl
 
 | 受影响步骤 | `NPUWorker310` 专属行为 | 使用者必须遵守的边界 |
 | --- | --- | --- |
-| **② 选卡与运行器** | 共享主机内存（Root Complex，简称 RC）模式改用宿主机可用内存估算空间；设 `jit_compile=False` 并建 `NPUModelRunner310` / `NPUModelRunner310V2` | 与 A2/A3 的纯独立 HBM 查询路径不同 |
+| **② 选卡与运行器** | 共享主机内存（Root Complex，简称 RC）模式改用宿主机可用内存估算空间；设 `jit_compile=False` 并建 `NPUModelRunner310V2` | 与 A2/A3 的纯独立 HBM 查询路径不同 |
 | **③ 权重与精度** | 硬件画像设 FORCE_NZ，强制把二维及以上支持矩阵转 `FRACTAL_NZ` | 不支持 `BF16`，浮点模型必须显式传 `--dtype float16` |
-| **④ 显存折半** | RC 模式按 `(requested_memory - (vm.total - vm.available)) // 2`、独立卡按扣减 `non_kv` 与释放差额后 `// 2` 折半，打印 `(halved for workspace)`；兼容的 Mamba 多组复用共享槽位不额外缩放 | 强制给算子工作区留出一半空间，可用 KV 块数减半 |
-| **⑥ 预热与图限制** | 无 Triton 编译器且不支持 `npugraph_ex`；`kernel_warmup` 直接跳过 | 必须保持 `enable_npugraph_ex: false` |
+| **④ 显存折半** | RC 模式按 `(requested_memory - (vm.total - vm.available)) // 2`、独立卡按扣减 `non_kv` 后 `// 2` 折半，打印 `(halved for workspace)`；兼容的 Mamba 多组复用共享槽位不额外缩放 | 强制给算子工作区留出一半空间，可用 KV 块数减半 |
+| **⑥ 预热与图限制** | 无 Triton 编译器且不支持 `npugraph_ex`；`_warm_up_atb` 为空操作 | 必须保持 `enable_npugraph_ex: false` |
 | **⑥ ATB 预热** | `_warm_up_atb` 覆写为空操作并打印跳过日志（叠加能力位门禁双重兜底） | 自动跳过收尾矩阵乘预热 |
 
 如果是同时带有稀疏多头潜在注意力（MLA）、线性注意力（KDA）与多词预测（MTP）草稿头的跨机混合模型（例如历史双机 16 卡 `GLM-5.3-Flash` 的两遍逻辑遍历、128 + 8192 双档试跑与主草分治录图），完整冷启动实录已集中归档于 [GLM-5.3-Flash 分册六：冷启动接线、Patch 与三项显存扣减](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减) 及 [双机启动时发生了什么](glm-5-3-flash-two-node.md#启动时发生了什么)。
 
 ## 可复制的启动配方与冷启动日志核验
 
-冷启动六步没有总开关，每次拉起服务都会按序走完。下面给出两套可直接复制运行的 `v0.30.0` 启动命令（每栏仅一条 `vllm serve`，无行尾干扰注释）与一条里程碑日志核验命令。
+冷启动六步没有总开关，每次拉起服务都会按序走完。下面给出两套可直接复制运行的 `v0.34.0` 启动命令（每栏仅一条 `vllm serve`，无行尾干扰注释）与一条里程碑日志核验命令。
 
 **配方 A：Atlas A2/A3 四卡 `Qwen3-30B-A3B-W8A8`（加载期后台预热重叠 + 完整解码录图）**
 
@@ -300,10 +303,10 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --safetensors-load-strategy prefetch \
     --gpu-memory-utilization 0.88 \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
-    --additional-config '{"weight_nz_mode":2,"ascend_warmup_config":{"enable_early_nz_warmup":true,"enable_early_kernel_warmup":true}}'
+    --additional-config '{"weight_nz_mode":2,"ascend_warmup_config":{"enable_early_nz_warmup":true}}'
 ```
 
-- **为什么这样配**：该部署包含量化权重并设 `weight_nz_mode: 2`，打开 `enable_early_nz_warmup` 与 `enable_early_kernel_warmup` 可把首次 `FRACTAL_NZ` 懒初始化和前 3 项 Triton 核编译藏进读盘窗口；`u=0.88` 为切完 KV 后的录图留足约 `7.3 GiB` 预算外空间；`--safetensors-load-strategy prefetch` 预热主机页缓存（注意不要与 `enable_multithread_load: true` 同开）。
+- **为什么这样配**。`enable_early_nz_warmup` 让 MRV2 在加载权重期间启动 NZ 线程，返回前等待它结束。`enable_early_kernel_warmup` 仅为兼容旧 JSON 保留，不能提前编译 Triton。按历史 910B3 可见容量，`u=0.88` 对应约 `7.3 GiB` 预算外空间。`prefetch` 用来预读主机页缓存。
 
 **配方 B：单卡 `Qwen3-8B` 启用 Sleep Mode（避开 `expandable_segments` 与 NZ 唤醒报错）**
 
@@ -321,7 +324,7 @@ vllm serve /path/to/Qwen3-8B \
     --additional-config '{"weight_nz_mode":0}'
 ```
 
-- **为什么这样配**：CaMemAllocator 与 `expandable_segments:True` 不兼容，外部导出该选项会在第③步 `load_model` 直接触发 `AssertionError`，因此必须先 `unset PYTORCH_NPU_ALLOC_CONF`；`VLLM_SERVER_DEV_MODE=1` 用于挂载 `/sleep` 与 `/wake_up` 管理路由；在 `v0.30.0` 下，即使运行默认不转 NZ 的 `BF16` 模型也必须显式配置 `"weight_nz_mode": 0`（或开启 `rl_config.enabled: true`），否则调用 `wake_up()` 会触发 `FRACTAL_NZ mode is enabled` 异常；`u=0.80` 对应 910B3 实测验证过的稳态水位。
+- 先清理不兼容的分配器设置。示例用 `VLLM_SERVER_DEV_MODE=1` 开放管理路由，只在隔离测试环境使用。完整唤醒包含权重，哪怕模型是 BF16，也要把 `weight_nz_mode` 设为 `0`。`u=0.80` 来自历史实测。
 
 **配方 C：按冷启动顺序抽取四道日志里程碑**
 
@@ -341,31 +344,29 @@ file: worker-life-fig-myths
 
 - `--load-format dummy` 只加载随机占位权重，可以量测显存或压测，无法检验真实文件、张量名或精度。实际加载时，`FRACTAL_NZ` 重排还可能产生转换峰值。
 - 手工指定 `--kv-cache-memory-bytes` 仍须运行 `profile_run()` 完成首次编译。若数值超过空闲容量，第⑤步分配就会失败。自动规划也须给第⑥步录图留出预算外空间。
-- `FULL_DECODE_ONLY` 只回放纯解码步。混入预填或 DP 副本无法匹配时，整步退回逐算子执行（见 [ACL Graph](acl-graph.md)）。开启 `--enable-sleep-mode` 时，第③步权重与第⑤步缓存就已进入 CaMemAllocator 专用池。`v0.30.0` 下要关闭 `weight_nz_mode` 才能正常唤醒。
+- `FULL_DECODE_ONLY` 只回放纯解码步。混入预填或 DP 副本无法匹配时，整步退回逐算子执行（见 [ACL Graph](acl-graph.md)）。开启 `--enable-sleep-mode` 时，第③步权重与第⑤步缓存就已进入 CaMemAllocator 专用池。含权重的唤醒须关闭 NZ。
 
 ## 按冷启动阶段定位故障
 
-| 危害等级与症状 | 真实根因与边界条件（`v0.30.0` 主基线） | 首查证据与处置方式 |
+| 危害等级与症状 | 真实根因与边界条件（`v0.34.0` 主基线） | 首查证据与处置方式 |
 | --- | --- | --- |
 | **静默低效：纯 `BF16` 开 `enable_early_nz_warmup` 启动未提速** | 默认 `weight_nz_mode=1` 下 `BF16` 不转 `NZ`，后台线程白建 `256×256` `int8` 张量触发一次无收益惰性初始化 | 纯浮点模型保持 `enable_early_nz_warmup: false`；仅 `W8A8` 或 `weight_nz_mode=2` 时开启 |
-| **启动/唤醒炸雷：Sleep Mode 第③步报 `Expandable segments` 断言，或 `wake_up()` 抛 `FRACTAL_NZ mode is enabled`** | CaMemAllocator 拒绝 `PYTORCH_NPU_ALLOC_CONF` 含 `expandable_segments:True`（单开 `--enable-sleep-mode` 不自动清除用户外部导出值）；`v0.30.0` 只要 `weight_nz_mode != 0` 即在 `wake_up()` 抛 `ValueError`（即便是纯 `BF16`）；同时开 Sleep 会令 RFork 安全守卫回退常规加载 | 启动前 `unset PYTORCH_NPU_ALLOC_CONF`、配 `VLLM_SERVER_DEV_MODE=1` 与 `"weight_nz_mode": 0`（或启用 `rl_config.enabled: true`）；`v0.34.0+` 纯 KV 唤醒不再报错 |
+| **睡眠分配器断言或唤醒报 `FRACTAL_NZ mode is enabled`** | 外部开启了可扩展段，或唤醒标签包含权重且 NZ 模式非零 | 检查 `PYTORCH_NPU_ALLOC_CONF` 与标签。完整唤醒前设 `weight_nz_mode=0`，仅 KV 唤醒免检 |
 | **第①步启动拦截：抛 `RuntimeError` 或报未编自定义核告警** | `vllm-ascend` 安装包编译芯片代号（SoC）与真机不匹配，或 `COMPILE_CUSTOM_KERNELS=False` | 核对镜像芯片型号（910B/A3/310P）与 `check_ascend_device_type()` 报错，确保自定义算子核已编译 |
 | **第②步卡死或拦截：HCCL 干等、空闲不足或 `local_rank` 越界** | 卡死多因某张卡掉队导致栅栏 1 握手阻塞；`Free memory ... less than desired` 为同卡杂进程吃走超过 $1 - u$ 显存；另需核对多 DP 逻辑序号不超可见卡数 | 查 `npu-smi info` 清杂进程，核对 `ASCEND_RT_VISIBLE_DEVICES`、预分配设备列表与多卡网络连通 |
 | **第③步启动拦截：架构、加载格式或多线程策略报错** | 缺 `architectures` 或错用未注册 `--load-format`；开启 `enable_multithread_load: true` 时仅允许省略策略或 `lazy`，配 `prefetch`/`eager`/`torchao` 直接报错 | 核对 `config.json`、`--load-format` 与 `--safetensors-load-strategy`；容器用 `prefetch` 同步核查 cgroup 内存上限 |
 | **第④步启动拦截：报 `Error in memory profiling`** | 同卡其他进程在试跑窗口内释放了显存，导致试跑后空闲显存反大于等于启动快照，触发严格递减断言 | 独占设备或错峰拉起，详见[空闲显存变多为何失败](kv-cache-memory-profiling.md#空闲显存变多为什么量测反而失败) |
 | **第⑥步录图拦截：`capture_model()` OOM 或单档算子异常** | 预算外 $1 - u$ 余量不足承接静态图工作区（如 910B3 `Qwen3-0.6B` `u=0.90` 在 `FULL` `1/35` 处 OOM），或某档图捕获算子报错 | 先临时加 `--enforce-eager` 隔离算子问题；确认余量不足则调低 `--gpu-memory-utilization`（如 `0.82~0.88`）或收窄 `cudagraph_capture_sizes` |
-| **跨版本升级踩坑：升至 `v0.32.0rc / v0.34.0 / main` 找不到旧模块** | `v0.32.0rc+` 以 `JitWarmupRegistry` 替代并移除 `early_kernel_warmup.py`，`nz_warmup` 迁入 MRV2；`v0.34.0+` 移除 MRV1 且 `NPUWorker` 改继承 `GPUWorker` | 核对文末四版本矩阵，迁移至声明式 JIT 预热与 MRV2 路径 |
+| **首次请求仍触发核编译** | JIT 注册表可能为空或未开启预热 | 查看 `JIT kernel warmup` 日志，确认核类型和注册窗口 |
 
 ## 对照源码
 
 ### 源码位置
 
-跨 `v0.30.0` / `v0.32.0rc` / `v0.34.0` / `main` 四版本的方法行号、基类切换（`WorkerBase → GPUWorker`）、`JitWarmupRegistry` 重构与 `wake_up` 守卫演进见上方版本切片；本页主基线（`v0.30.0`：`vllm@ced6857a` + `vllm-ascend@c09d3e20`）的源码与证据索引如下：
+正文以 `vllm-ascend@4fdaeb39` 与 `vllm@62d4bc3c` 为准，和 `main` 的差异见版本切片。
 
-- **① 构造、`sleep`/`wake_up` 与退出清理**：`vllm_ascend/worker/worker.py#L123-L325` 含 `__init__`（补丁、算子、SoC 校验、`SIGTERM`/`SIGINT` 卸载静态核）、`sleep(level=1/2)`、`wake_up()` 的 `weight_nz_mode` 守卫与 `_check_nz_disabled()` [C1]。
-- **② 选卡建组与 ④ 显存试跑**：`worker.py#L391-L665` 含 `_init_device`（DP `local_rank` 偏移、建组前快照、空闲校验）、`init_device`（FLA 注册、工作区与 MRV1/MRV2 构造）与 `determine_available_memory`（启动计划、`kv_cache_memory_bytes` 仍跑 `profile_run()` 与严格递减断言）[C2]。
-- **③ 装权重与 ⑥ 预热录图**：`worker.py#L854-L992` 含 `load_model`（`CaMemAllocator(tag="weights")` 与 `WeightTransferEngine`）、`compile_or_warm_up_model`（尺寸假前向、`kernel_warmup`、`capture_model`、`Actual usage:` + `150 MiB` 建议、CPU 绑核与随机种子重置）及 `_warm_up_atb` [C3]。
-- **⑤ 切物理池、通信域与睡眠分配器**：`worker.py#L1185-L1305` 含 `initialize_from_config`（`"dspark"` 草稿层登记、`tag="kv_cache"` 切池与池外 `_init_kv_zero_meta`）及 `_init_worker_distributed_environment` [C4]；`vllm_ascend/device_allocator/camem.py#L151-L226` 含 `expandable_segments:True` 断言，以及 `sleep()` 对非 `sleep_persistent` 池全量解除 HBM 映射并按 `offload_tags` 决定主机备份的实现 [C5]。
-- **硬件变体、预热、分形转换与上游木桶对齐**：`NPUWorker310` 定制见 `vllm_ascend/_310p/worker_310p.py#L34-L208` [C6]；4 项 Triton 核预热入口见 `kernel_warmup.py#L1-L53` [C7]；`maybe_trans_nz` 与 `weight_nz_mode` 策略见 `utils.py#L369-L434` [C8]；`EngineCore._initialize_kv_caches` 跨卡广播与全局最小块数收口见 `vllm/v1/engine/core.py#L254-L384` [C9]。
+- `NPUWorker` 继承、构造、睡眠与含权重唤醒检查见[C1]。绑卡、建组前快照和两条预算路径见[C2]。MRV2 的 NZ 线程与权重加载见[C17]，上游计量见[C18]。
+- `initialize_from_config` 在池外建立清零元数据[C4]。睡眠后端[C19]把标签和可丢弃集合交给分配器[C5]。310P 的专用运行器和折半路径见[C6]。
+- 编译与录图[C3]、JIT 注册表[C7]、布局转换[C8]和兼容预热字段[C20]分别核对。EngineCore 发起规划[C9]，`get_kv_cache_configs` 在 `kv_cache_planning.py` 中对齐可用块数[C21]。
 - **官方文档与 `910B3` 真机实证**：`Qwen3-Dense` [S10]、`Qwen3-30B-A3B` [S11] 与上游模型解析指南 [S12]；`910B3` 上 `Qwen3-8B` `TP=1..8` 试跑与录图账本 [M13]、`Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 账本 [M14]、冷启动 vs Sleep 唤醒（`95.83 s` vs `2.482 s`）、`.pyc` / `npu_format_cast(NZ)` 微基准及 `Qwen3-0.6B` `u=0.90` 录图 OOM 对照 [M15]，以及单卡 `load_model 5.09 s` / `Triton 0.094 s` / `wake_up ValueError` 完整日志标本 [M16]。
 - **推导、假设与待核边界**：全局木桶收口公式 $N_{\text{blocks}} = \min_r \lfloor M_{\text{KV}}^{(r)} / B_r \rfloor$ 由上游整除对齐逻辑推出 [D]；标尺表中 `Qwen3-30B-A3B` `W8A8` 的 `30.0 GiB / 7.8 GiB` 与源码注释 `15–19 s` 属静态推导/经验标注口径 [A]；不同部署下 `Compile and warming up model for size` 的实际触发档位及非 EPLB 场景中 `enable_ep_weight_filter` 的开启收益须结合目标环境实测日志核实 [I]。

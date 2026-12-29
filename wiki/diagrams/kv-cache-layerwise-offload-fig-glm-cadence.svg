@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 326" width="900" height="326" role="img" aria-label="GLM 3 层 KDA 间隔 1 层 MLA 的逐层搬运节拍与两处快照卡点" font-family="var(--font-sans)">
   <title>GLM 3 层 KDA + 1 层 MLA 逐层搬运节拍与快照卡点</title>
-  <desc>GLM 45-layer interleaved cadence (3 KDA layers followed by 1 sparse MLA layer requiring 69.7 MiB at 105 blocks) and two blockers: missing KDA hooks in old snapshot and shared-slot rejection of recurrent states</desc>
+  <desc>历史布局的逐层搬运节奏、KDA 入口缺失，以及现役共享缓冲和分段校验。</desc>
   <defs>
     <marker id="lwg-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L9 5L0 8.5z" fill="#4c65b6"/>
@@ -51,13 +51,13 @@
   <text x="30" y="182" font-size="15" font-weight="700" fill="#8f3229">卡点 1：旧 GLM 快照 KDA 缺逐层入口</text>
   <text x="30" y="208" font-size="13.5" fill="#17211f">34 层 KDA 未调用 wait/save 入口</text>
   <text x="30" y="232" font-size="13.5" fill="#4d5652">逐层层号只在 save 时加 1 → MLA 计数错位</text>
-  <text x="30" y="256" font-size="13.5" fill="#4d5652">固定 main 虽补代码但算子表已无旧 KDA 替换</text>
+  <text x="30" y="256" font-size="13.5" fill="#4d5652">排查时按实际前向顺序核对每层的等待与存出</text>
   <text x="30" y="286" font-size="13.5" font-weight="700" fill="#8f3229">有文件代码 ≠ GLM 实际走通该路径</text>
 
   <rect x="460" y="156" width="424" height="156" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="474" y="182" font-size="15" font-weight="700" fill="#936300">卡点 2：v0.30.0 / main 仍有组合约束</text>
-  <text x="474" y="208" font-size="13.5" fill="#17211f">memcache 共享槽遇非 attention 态 → 报错拒启</text>
-  <text x="474" y="232" font-size="13.5" fill="#4d5652">v0.30.0 Mooncake 放开 PP/混合态，仍拒 PCP/DCP</text>
-  <text x="474" y="256" font-size="13.5" fill="#4d5652">main 放开互斥 PCP/DCP；全版本要求 P/D 同 TP</text>
+  <text x="474" y="182" font-size="15" font-weight="700" fill="#936300">卡点 2：v0.34.0 共享缓冲与分段检查</text>
+  <text x="474" y="208" font-size="13.5" fill="#17211f">复用递推状态须用 align，预填充检查点块数为 0</text>
+  <text x="474" y="232" font-size="13.5" fill="#4d5652">Mooncake 的 PP 各段都要覆盖每个缓存组</text>
+  <text x="474" y="256" font-size="13.5" fill="#4d5652">DCP 拒绝滑窗组与 align 递推状态组</text>
   <text x="474" y="286" font-size="13.5" font-weight="700" fill="#936300">12 层 MLA 全取约 836.7 MiB（KDA 另按 align 核）</text>
 </svg>

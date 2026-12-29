@@ -26,10 +26,16 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/quantization/modelslim_config.py#L632-L736'
   - 'vllm-ascend@db701c1f:vllm_ascend/quantization/methods/w8a8_dynamic.py#L55-L100'
   - 'vllm@0fc695fc:vllm/v1/structured_output/utils.py#L1-L80'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L90-L310'
-  - 'vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L1644-L1800'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L119-L212'
+  - 'vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3503-L3530'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1318-L1332'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_triton.py#L144-L152'
+  - 'vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L215-L224'
+  - 'vllm@62d4bc3c:vllm/v1/structured_output/backend_xgrammar.py#L193-L205'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L573-L594'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L516-L527'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: mlp-residual-norm
@@ -72,7 +78,7 @@ relations:
     kind: builds-on
     note: 承接单请求主线第 4 站，展开 mHC 四路残差、288 选 8 专家与 W8A8 量化逐层账本
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-29'
 ---
 
 标准稠密模型沿着单条残差流与普通 SwiGLU 穿过每一层；`GLM-5.3-Flash` 则在 `45` 层主干里叠加了四流残差（mHC）、限幅 SwiGLU、`288` 选 `8` 加共享专家的双支 MoE，以及按层混合精度量化（W8A8）与多词草稿验证（MTP）。本分册沿用例外 B 历史绑定案例（两台 8 卡 Atlas 800 A2、`TP8 / DP2 / EP16`、`vllm@0fc695fc` + `vllm-ascend@db701c1f`，部署前提见[我们的部署](glm-5-3-flash-two-node.md#部署前提)），集中核算词表、mHC、前馈、MoE、量化与结构化输出账本。
@@ -267,23 +273,25 @@ file: device-memory-fig-glm-twin-accounts
 file: structured-output-fig-mtp-bitmask-grid
 ```
 
-2. **昇腾 MRV1 整张 logits CPU 往返（`113.4 MiB/卡/步`）**：在历史镜像 `db701c1f` 与 `v0.30.0` 默认的 **MRV1**（Model Runner V1，旧代设备侧模型运行器；新一代称 **MRV2**）路径中，应用 bitmask 会把整张 logits（不是只搬受约束请求那几行）拷回 CPU 转 FP32 屏蔽非法词为 $-\infty$ 再拷回 NPU，且 `8` 张卡各搬一遍。满载 `32` 条 decode（`128 × 154880`）单步双向搬运量高达：
+2. **历史镜像的整张 logits 往返（`113.4 MiB/卡/步`）**：在 `db701c1f` 中，应用 bitmask 会把整张 logits（不是只搬受约束请求那几行）拷回 CPU 转 FP32 屏蔽非法词为 $-\infty$ 再拷回 NPU，且 `8` 张卡各搬一遍。满载 `32` 条 decode（`128 × 154880`）单步双向搬运量高达：
 
 $$V_{\text{roundtrip}} = \underbrace{128 \times 154{,}880 \times 2\text{ B}}_{\approx 37.8\text{ MiB (BF16)}} + \underbrace{128 \times 154{,}880 \times 4\text{ B}}_{\approx 75.6\text{ MiB (FP32)}} \approx 113.4\text{ MiB / 卡 / 步}$$
 
 3. **思考阶段与解析器配置**：GLM 模板在末尾自动追加 `<think>` 且不支持关闭思考。官方双机原命令未配 reasoning parser，导致从第 `1` 个输出 token 起就按 JSON schema 约束，模型写不出自由思考段；需加配 `--reasoning-parser glm45`（且不设 `include_reasoning=false`）才在思考段填全 `1` 放行。另注意旧 `glm47` 工具解析器对 `required` 函数调用走 XML 文本提取，能解析出工具调用不代表参数经过了严格 schema 约束。
-4. **异步整批采样等待与三结束符对齐**：双机默认开启异步调度，只要同批有一条受约束请求依赖上步未确认占位 token，EngineCore 虽仍提前派发本步前向，但会推迟**整批**填表与采样调用直到上步返回。同时，旧 `0fc695fc` 未把请求的额外停止符（`154827` `<|user|>`、`154829` `<|observation|>`）传给 XGrammar matcher，允许任意字符串的字段可能选出这两枚词而触发引擎提前截断未闭合 JSON（`v0.30.0+` 已改为全停止集透传）。
+4. **异步整批采样等待与三结束符对齐**：双机默认开启异步调度，只要同批有一条受约束请求依赖上步未确认占位 token，EngineCore 虽仍提前派发本步前向，但会推迟**整批**填表与采样调用直到上步返回。同时，旧 `0fc695fc` 未把请求的额外停止符（`154827` `<|user|>`、`154829` `<|observation|>`）传给 XGrammar matcher，允许任意字符串的字段可能选出这两枚词而触发引擎提前截断未闭合 JSON。
+
+**在 `v0.34.0` 上重新核算这一步。** 二代模型运行器（MRV2）拿到语法掩码且有待采样行时，在 NPU 上用 Triton 原地修改 logits。整张词表往返的 `113.4 MiB` 只属于历史镜像。现在仍要生成并传递掩码，也仍要等依赖的候选确认。上游将请求的完整停止集交给 XGrammar，解析器还要按模板区分思考内容和最终回答。
 
 ## 生产边界与防坑速查表
 
 排查 `GLM-5.3-Flash` 的四流残差、限幅前馈、W8A8 量化与结构化输出时，重点守住以下工程红线（统一物理块池与 MTP 验稿回退边界见[分册三](glm-5-3-flash-kv-and-mtp.md)）：
 
-| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.30.0+` 社区演进（`glm5next`） | 工程处置要点 |
+| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.34.0` 社区演进（`glm5next`） | 工程处置要点 |
 | --- | --- | --- | --- |
 | **误把 `16384` 当子层宽度或以为 mHC 需跨卡通信** | 四流仅在旁路拼为 `16384`；SP 关闭时每卡各存 `135 MiB` 完整参数、零集合通信 | `hc_post_pre` 合并上段写回与本段入口，C++ 新增 `npu_hc_pre_v3` | 开启 SP 或 PP 时四流会切分或跨段传递，不可套用零通信口径 |
 | **误以为 `swiglu_limit=10` 限制 MLP 输出在 `±10`** | 仅在 SiLU 前限 `gate <= 10`、`up in [-10, 10]`；稠密 MLP 限幅退回逐元素、共享专家走融合算子 | `Glm5NextMLP` 统一经 `SiluAndMulWithClamp` 执行限幅 | 中间乘积绝对值上限约 `100`，`down` 输出不受 `10` 限制 |
-| **混淆 W8A8 两版快照与双口径显存账** | `9e55cbc8`（`20.81 GiB`）MLA 浮点；`3121f187`（`20.58 GiB`）MLA 量化；均未含视觉塔与 `54 MiB` 索引器延迟副本 | 延续 `AscendModelSlimConfig` 逐层查表，KDA/视觉塔仍写死不量化 | 部署前务必核对 `quant_model_description.json` 哈希，严禁把 `20.58 GiB` 当全卡实占 |
-| **高并发结构化输出触发 V1 CPU 往返与思考段卡死** | MRV1 整张 logits 搬运 `113.4 MiB/卡/步`；缺 `--reasoning-parser glm45` 会锁死思考段；旧 XGrammar 漏传 `154827/154829` | `v0.30.0+` 透传全停止集；`v0.32.0rc+` 默认 MRV2 改用 NPU 原地 Triton bitmask 核 | 生产用结构化输出须配 `glm45` 解析器，高并发优先升至 MRV2 原地路径 |
+| **混淆 W8A8 两版快照与双口径显存账** | `9e55cbc8`（`20.81 GiB`）MLA 浮点；`3121f187`（`20.58 GiB`）MLA 量化；均未含视觉塔与 `54 MiB` 索引器延迟副本 | 延续 `AscendModelSlimConfig` 逐层查表，KDA 输出投影单独接收量化配置 | 部署前务必核对 `quant_model_description.json` 哈希，严禁把 `20.58 GiB` 当全卡实占 |
+| **结构化输出慢或思考段被约束** | 整张 logits 往返 `113.4 MiB/卡/步`；未配思考解析器时从首词受限，旧 XGrammar 漏传两个停止符 | MRV2 原地应用掩码，XGrammar 接收完整停止集 | 分开核对解析器、掩码等待和设备采样耗时 |
 
 ## 对照源码
 
@@ -291,5 +299,5 @@ $$V_{\text{roundtrip}} = \underbrace{128 \times 154{,}880 \times 2\text{ B}}_{\a
 
 - **mHC 四流残差、限幅 SwiGLU 与 MoE 路由**：前 `3` 层稠密 MLP 的 `SiluAndMulWithClamp(swiglu_limit=10)`、后 `42` 层 MoE `288` 选 `8` 与 `routed_scaling_factor = 2.5`、共享专家融合路径及 mHC `hc_attn_*`/`hc_ffn_*` 四流残差（`npu_hc_pre_v2` / `npu_hc_post`、末层无权重平均）见 `glm5_next.py`[C5][C6]；MTP 单流残差、共享 `lm_head` 与 `enorm/hnorm` 见 `glm5_next_mtp.py`[C7]；Sigmoid 偏置选人与原分数归一化缩放见 `experts_selector.py`[C8]。
 - **W8A8 混合精度与结构化输出**：`AscendModelSlimConfig` 逐层查表、融合模块分片一致性校验与 `VocabParallelEmbedding` 回退见 `modelslim_config.py`[C9]；`AscendW8A8DynamicLinearMethod` 与 `w13/w2` 布局转置见 `w8a8_dynamic.py`[C10]；上游位掩码工具与旧停止集边界见 `structured_output/utils.py`[C11]。
-- **`v0.30.0+` 社区演进**：`v0.30.0`（`c09d3e20`）起统一收拢至 `models/glm5next/model.py`（`Glm5NextMLP`、`Glm5NextMoE`、`Glm5NextDecoderLayer` 的 `hc_post_pre`）及 `csrc/torch_binding.cpp`（注册 `npu_hc_post`、`npu_hc_pre_v2`、`npu_hc_pre_v3`）[C12][C13]；四版本完整演进矩阵由外部切片合成呈现。
+- **`v0.34.0` 的执行路径**：`Glm5NextMLP` 与 `Glm5NextMoE` 见 [C12]，`npu_hc_post`、`npu_hc_pre_v2` 和 `npu_hc_pre_v3` 的注册见 [C13]。`hc_post_pre` 串联写回与下一次混合，不能据此推断只发射一个核。原地掩码、Triton 替换、停止集与 mHC 调用见来源 14–18。
 - **推导与待核边界**：`151.25 MiB` 词表分片、`135 MiB` mHC 权重、`4` FLOP/B 输出头算术强度、`96` vs `12,096` 次/B 复用对比、`17.72 GiB` 路由专家主体与 `113.4 MiB/卡/步` bitmask 往返量均由模型配置与源码规则静态推出[D]；`R1` 的 `4` token 与 Sinkhorn / MoE 6 选 2 演示数为教学设定[A]。待核：A2 实机上 mHC 1,800 轮 Sinkhorn 耗时、V1 bitmask 双向拷贝实测占比以及关闭自由思考段对任务精度的定量影响尚缺现场实测[I]。

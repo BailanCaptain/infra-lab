@@ -153,5 +153,5 @@
 
   <!-- Bottom Guardrail Strip -->
   <rect x="14" y="510" width="872" height="28" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
-  <text x="450" y="529" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">v0.30.0+ 支持跳过迁页（开启 Engram 主机内存卸载时自动关闭，保护锁页区）；绑核异常仅告警不拦启动</text>
+  <text x="450" y="529" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">v0.34.0 支持跳过迁页（开启 Engram 主机内存卸载时自动关闭，保护锁页区）；绑核异常仅告警不拦启动</text>
 </svg>

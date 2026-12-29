@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 374" width="900" height="374" role="img" aria-label="GLM 双机启用 Sparse KV offload 的五道门槛（四道代码硬拦与一项未验证清单）及假设显存收支比例条" font-family="var(--font-sans)">
   <title>GLM 双机五道门槛（四道代码硬拦 + 未验证清单）与假设放开后的定额热缓冲 vs 迁走主 KV 比例条</title>
-  <desc>Four hard code blockers plus unverified model list check for GLM-5.3-Flash 2xA2 deployment (v0.30.0/main default -1 resolves to 8192 hot slots vs legacy 4096; default 110 GiB/DP vs 128 GiB/DP example), and exact-scale 3.75 GiB vs 48.8 GiB memory bars</desc>
+  <desc>历史 A2 双机配置代入 v0.34.0 的卸载条件。三个草稿对应 8,192 个热槽，无法按 640 对齐。下方对照假设热缓冲和主缓存占用。</desc>
   <defs>
     <marker id="spg-arr-danger" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L9 5L0 8.5z" fill="#b54237"/>
@@ -10,7 +10,7 @@
   <!-- Section 1: 4 Hard Code Blockers + 1 Unverified Checklist Gate -->
   <circle cx="24" cy="24" r="12" fill="#b54237"/>
   <text x="24" y="28.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
-  <text x="44" y="30" font-size="16" font-weight="700" fill="#17211f">放到 GLM 双机（Atlas 800 A2）：即便换到 v0.30.0 / main，仍面临四道硬报错 + 一项未验证</text>
+  <text x="44" y="30" font-size="16" font-weight="700" fill="#17211f">把历史 A2 双机配置代入 v0.34.0 的稀疏卸载检查：四项代码约束与一项验证范围</text>
 
   <g stroke-width="1.4">
     <rect x="16" y="48" width="160" height="118" rx="7" fill="#fff0e9" stroke="#b54237"/>
@@ -38,13 +38,13 @@
     <text x="450" y="150" font-weight="700" fill="#936300">⚠ 非代码硬拦</text>
 
     <text x="627" y="73" font-weight="700" fill="#8f3229">关 4 · 缓存布局</text>
-    <text x="627" y="98" fill="#17211f">GLM 含 5 个组</text>
-    <text x="627" y="120" fill="#4d5652">要求单组同块长</text>
+    <text x="627" y="98" fill="#17211f">历史五组块长不同</text>
+    <text x="627" y="120" fill="#4d5652">须同块长、单主机组</text>
     <text x="627" y="150" font-weight="700" fill="#8f3229">✗ ValueError</text>
 
     <text x="804" y="73" font-weight="700" fill="#8f3229">关 5 · 热槽对齐</text>
     <text x="804" y="98" fill="#17211f">默认 -1→8,192 槽</text>
-    <text x="804" y="120" fill="#4d5652">旧 4096 均除不尽 640</text>
+    <text x="804" y="120" fill="#4d5652">8,192 不是 640 的倍数</text>
     <text x="804" y="150" font-weight="700" fill="#8f3229">✗ 最小需 2,560</text>
   </g>
 

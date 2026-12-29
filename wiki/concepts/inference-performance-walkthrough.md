@@ -26,13 +26,13 @@ chapters:
   - '08'
 order: 1
 sources:
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L620'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L819'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/output.py#L220-L240'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L630-L710'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
-  - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L402-L434'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L815-L855'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1260'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L758-L837'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L803'
+  - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L514'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L245-L278'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1369'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/profiler/torch_npu_profiler.py#L29-L74'
   - 'https://docs.vllm.ai/en/latest/configuration/optimization/'
   - 'https://docs.vllm.ai/projects/ascend/en/latest/developer_guide/performance_and_debug/service_profiling_guide.html'
@@ -53,10 +53,10 @@ relations:
     kind: builds-on
     note: 核对长请求为何进入某个执行组，并区分路由偏斜与跨组等待
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: I
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 ---
 
 ## 同一个问题，为什么人多时回答会卡住
@@ -256,13 +256,15 @@ file: inference-performance-walkthrough-fig-msprof-map
 | **边开着 Profiler 或 DEBUG 日志边测优化收益** | 剖析采集、细粒度日志和同步转储都会改写原本的时序与开销 | 基准测速与短窗定位剖析严格分跑：先无采集测基准，再开剖析查原因，关掉采集再验收 |
 | **多卡/多组部署下看到某组等通信很久，直接怪网络慢** | 另一组混入长 Prefill 拖宽全员，或某张卡前序计算迟到，早到卡的等待全算在通信时间里 | 先对齐各卡/各组设备侧抵达时间与同一步有效输入宽度，排除偏斜后再查链路 |
 
+两版均由 MRV2 准备每步输入。比较时间线时只把有效流式输出计入 Chat 客户端首词时间，纯 `role` 帧会被跳过。思考和工具片段能先于可见正文到达。
+
 ## 对照源码
 
 ### 怎么开
 
 本页的 A/B 对照核心变量是 `--max-num-batched-tokens`（分块预填充生效边界与默认策略见 [Chunked Prefill](chunked-prefill.md#昇腾启动配置与报错边界核对) 与官方文档[S9]）。手里只有默认日志时，按四步做最小取证：
 
-1. **留住一次真实停顿**：在压测或复现脚本里记录 `request_id`、原始 SSE 片段、单调时钟到达时刻与 `finish_reason`，严格区分含正文文本的片段与纯角色/心跳/尾部 `usage` 包（`v0.30.0` 上游压测客户端仅按非空 `choices` 推进计时[C5]）。
+1. **留住一次真实停顿**：在压测或复现脚本里记录 `request_id`、原始 SSE 片段、单调时钟到达时刻与 `finish_reason`，严格区分含正文文本的片段与纯角色/心跳/尾部 `usage` 包（Chat 压测端调用 `_choice_has_streamed_output`，跳过纯角色帧，但思考、工具增量也能推进计时[C5]）。
 2. **核对四处内部交接边界**（字段在引擎内部对象里，默认日志未必全打印，补日志须带显式批次关联号，切忌用时间接近猜同批）：
 
 | 源码交接点 | 关键关联字段 | 现场取证容易踩的坑 |
@@ -272,7 +274,7 @@ file: inference-performance-walkthrough-fig-msprof-map
 | Ascend `ModelRunner` 跨组同步与执行[C6] | rank、有效输入数、补齐后尺寸与跨 DP 同步后的 `cudagraph_mode` | 补齐空位和跨组模式降级会改变实际算子宽度 |
 | `OutputProcessor.process_outputs`[C4] | `request_id`、`new_token_ids` 与前端输出队列交接 | 引擎统计时间戳早于反分词与 SSE 发送，队列入队不等于客户端收到 |
 
-3. **设备执行仍有疑点时，才开短窗口 Profiler**：在 `v0.30.0` 下，给隔离环境启动命令传入 `--profiler-config '{"profiler": "torch", "torch_profiler_dir": "./prof_out"}'`（如 `vllm serve Qwen/Qwen3-8B`），Worker 在首次调用 `/start_profile` 时惰性初始化 `TorchNPUProfilerWrapper`[C7][C8]；通过 HTTP 端点圈住停顿前后几步，未配 profiler 时接口返回 404 属正常保护[S10]：
+3. **设备执行仍有疑点时，才开短窗口 Profiler**：给隔离环境启动命令传入 `--profiler-config '{"profiler": "torch", "torch_profiler_dir": "./prof_out"}'`（如 `vllm serve Qwen/Qwen3-8B`），Worker 在首次调用 `/start_profile` 时惰性初始化 `TorchNPUProfilerWrapper`[C7][C8]；通过 HTTP 端点圈住停顿前后几步，未配 profiler 时接口返回 404 属正常保护[S10]：
 
 ```bash
 curl -X POST http://127.0.0.1:8000/start_profile
@@ -284,5 +286,5 @@ curl -X POST http://127.0.0.1:8000/stop_profile
 
 ### 源码位置与口径说明
 
-- **核心链路锚点（`v0.30.0` 主基线）**：上述调度预算、`SchedulerOutput`、异步批次队列、前端输出交接、压测客户端非空 `choices` 计时、跨 DP 同步以及 `NPUWorker.profile` / `TorchNPUProfilerWrapper` 均锚定于 `vllm@ced6857a` 与 `vllm-ascend@c09d3e20`；四版本演进详见本节上方「版本差异」。
+- **设备执行**。两版均由 MRV2 执行。`NPUWorker.profile` 可用 `delay_iterations` 跳过预热、用 `max_iterations` 限定采集步数。先对齐批次和 rank，再与设备流比对。
 - **官方参考与教学示意边界**：正文中 D/N 的 `300/350/410/650/700 ms` 时刻、`1,200` / `400` 分块设定与 SLO 阈值均为教学示意[A]，差值与 TPOT 算式是在该设定下的精确推导[D]，三段取证与实验分流为本站诊断方法[I]；定量收益须在目标真机关闭调试采集后实测确认。

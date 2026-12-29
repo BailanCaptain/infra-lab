@@ -1,6 +1,7 @@
 mode: native-svg
 id: hf-fig-tie-and-untie
-caption: tie_word_embeddings 首尾词表共享省显存效应与 v0.30.0 maybe_untie_word_embeddings 防丢独立 lm_head 流程。
+caption: >-
+  tie_word_embeddings 首尾词表共享省显存效应与 v0.34.0 maybe_untie_word_embeddings 防丢独立 lm_head 流程。
 size: [900, 385]
 pins:
   - source: 'vllm@62d4bc3c:vllm/config/model.py#L1275-L1302'

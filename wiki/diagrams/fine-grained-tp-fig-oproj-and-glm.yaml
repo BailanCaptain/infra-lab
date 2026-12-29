@@ -8,5 +8,5 @@ pins:
     symbols: ['OProjRowParallelOp']
   - source: 'vllm-ascend@db701c1f:vllm_ascend/distributed/parallel_state.py#L110-L149'
     symbols: ['_create_or_get_group']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L840'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1475'
     symbols: ['finegrained_tp_config', 'oproj_tensor_parallel_size', 'mlp_tensor_parallel_size']

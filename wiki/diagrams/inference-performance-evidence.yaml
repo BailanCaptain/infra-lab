@@ -22,7 +22,7 @@ texts:
   - { at: [147, 232], text: 未安排, size: 14 }
   - { at: [447, 232], text: 已安排, size: 14 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L620
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L819
     symbols: [schedule]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L815-L855
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L245-L278
     symbols: [cudagraph_mode]

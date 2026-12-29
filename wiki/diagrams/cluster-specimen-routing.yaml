@@ -7,7 +7,7 @@ pins:
     symbols: [health, check_health, EngineDeadError]
   - source: vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/basic.py#L30-L51
     symbols: [get_server_load_metrics]
-  - source: vllm@ced6857a:vllm/entrypoints/launchers/launcher.py#L138-L163
+  - source: vllm@62d4bc3c:vllm/entrypoints/launchers/launcher.py#L262-L284
     symbols: [handle_shutdown, shutdown_timeout]
-  - source: vllm@ced6857a:vllm/config/kv_events.py#L11-L52
+  - source: vllm@62d4bc3c:vllm/config/kv_events.py#L11-L54
     symbols: [KVEventsConfig, enable_kv_cache_events]

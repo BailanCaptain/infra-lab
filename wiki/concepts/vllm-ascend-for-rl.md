@@ -20,7 +20,6 @@ aliases:
   - MindSpeed-RL
   - OpenRLHF
   - rollout
-  - rl_config
   - 权重同步
   - 训推协同
   - npu_ipc
@@ -33,27 +32,32 @@ chapters:
   - '08'
 order: 60
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rl.md#L1-L198'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rl.md#L199-L367'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/configuration/additional_config.md#L236-L299'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/rl.md#L1-L316'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/rl.md#L574-L928'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L289-L352'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L59'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L343-L375'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L247-L368'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L40'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/weight_transfer/hccl_engine.py#L105-L215'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/weight_transfer/npu_ipc_engine.py#L153-L295'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L246-L256'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1505'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1638-L1648'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/dev/rlhf/api_router.py#L29-L80'
-  - 'vllm@ced6857a:vllm/entrypoints/scale_out/factories.py#L65-L94'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L457-L472'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/hccl_engine.py#L73-L185'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/npu_ipc_engine.py#L134-L298'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L452-L471'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2053'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2271-L2295'
+  - 'vllm@62d4bc3c:vllm/entrypoints/rl/online/api_router.py#L29-L79'
+  - 'vllm@62d4bc3c:vllm/entrypoints/scale_out/factories.py#L87-L137'
   - 'vllm@62d4bc3c:vllm/config/model.py#L316-L326'
   - 'vllm@65ada0c4:docs/training/async_rl.md#L24-L36'
   - 'vllm@65ada0c4:docs/training/async_rl.md#L71-L91'
   - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L92-L100'
   - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L471-L487'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu_worker.py#L1623-L1791'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/sparse_hccl_engine.py#L97-L131'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L997-L1059'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/rl.md#L317-L336'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/rl.md#L566-L572'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: request-journey
@@ -75,7 +79,7 @@ relations:
     kind: builds-on
     note: 对照在线服务停流摘流与开发控制端点安全边界
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 origin: gap
 ---
 
@@ -100,7 +104,7 @@ file: vllm-ascend-for-rl-cycle
 为此，推理端提供了 **3 种暂停方式**（经 `POST /pause?mode=...` 触发）：
 - **`abort`（默认，立即中止）**：当场砍掉所有正在生成的请求并腾空调度队列，切换最快，代价是丢弃尚未写完的那批半截样本。
 - **`wait`（等待排空）**：不再接收新题，耐心地等已经在跑的请求自然写完最后一个词再暂停；代价是得等最慢那条长尾回答收尾。
-- **`keep`（原地冻结）**：把正在生成的请求和它已算好的 **KV cache**（键值缓存，模型为历史词元保存的注意力中间结果）原地冻在队列里，等恢复后接着往下写。**如果暂停期间换了新权重，千万别选 `keep`**——在 `v0.30.0` 中，接口里已弃用的 `clear_cache` 参数对 `keep` 实际不生效，旧缓存会被原样保留，恢复后模型会拿着旧权重算出的 KV 缓存去接新权重生成的后半句；即便在 `v0.34.0+` / `main` 等后续版本中 `keep` 默认清空并重算缓存，同一条轨迹的前半段词元仍由旧权重采样产出，依然会把两版策略缝进同一条样本。
+- **`keep`（原地冻结）** 保留请求，恢复后继续生成。换权重时选 `wait` 或 `abort`。即使清空并重算 KV cache，已采样的前半段仍来自旧权重，整条轨迹会混用两版策略。
 
 把三个容易混淆的生命周期动作放在一张表里区分：
 
@@ -125,7 +129,7 @@ file: vllm-ascend-for-rl-cycle
 
 $$\rho_t = \frac{\pi_{W_{\text{train}}}(a_t \mid s_t)}{\pi_{\text{rollout}}(a_t \mid s_t)}$$
 
-就算在 `v0.34.0+` / `main` 等新版本上游中，将 `keep` 设为默认清空旧缓存（`clear_cache=True`）并对前 `512` 词用 $W_1$ 重算 KV，同一条轨迹的前半段词元依然是由 $W_0$ 采样出来的；而在 `v0.30.0`（`clear_cache` 对 `keep` 不生效）或显式以 `clear_cache=False` 原地保留旧 KV 时，后半句更会拿新查询 $Q(W_1)$ 去读取旧权重算出的 $K(W_0), V(W_0)$，此时分母 $\pi_{\text{rollout}}$ 实际由不可复现的混合态分布产出，后续训练框架无论标成 $W_0$ 还是 $W_1$ 重算前向，都会引入系统性 off-policy 偏差。
+即使把 `keep` 设为默认清空旧缓存（`clear_cache=True`）并对前 `512` 词用 $W_1$ 重算 KV，同一条轨迹的前半段词元依然是由 $W_0$ 采样出来的；若显式以 `clear_cache=False` 原地保留旧 KV 时，后半句更会拿新查询 $Q(W_1)$ 去读取旧权重算出的 $K(W_0), V(W_0)$，此时分母 $\pi_{\text{rollout}}$ 实际由不可复现的混合态分布产出，后续训练框架无论标成 $W_0$ 还是 $W_1$ 重算前向，都会引入系统性 off-policy 偏差。
 
 因此异步 RL 的工程铁律只有一条：**允许集群中不同轨迹各自携带不同策略版本（由训练端按版本滞后步数做 off-policy 修正或丢弃过老样本），但绝不允许同一条轨迹跨版本混用旧 KV 与新权重。** 换权窗口内须采用 `wait` 或 `abort`（若需在途长样本换权后续算，必须连同已生成前缀重新用 $W_1$ 做一次 prefill），并在装载 $W_1$ 后同步清空前缀缓存，防止新请求误命中 $W_0$ 遗留的自动前缀块。
 
@@ -140,7 +144,7 @@ file: vllm-ascend-for-rl-fig-handover-guardrails
 ```
 
 两条硬件交接路径各有一套明确分工：
-- **模式 A · 同物理卡分时轮占（`sleep` + `npu_ipc`）**：同一张 NPU 的显存无法同时容纳训练和推理所需的张量时，两个阶段轮流使用显存。一轮生成结束后，让推理引擎执行[二级休眠](sleep-mode.md)（`level=2`），释放 KV 缓存并丢弃推理侧权重，把显存全让给训练端做前向反向传播；训练算完新权重后，推理端先只唤醒权重内存（`wake_up` 指定 `weights` 标签），再走 **NPU IPC**（进程间共享昇腾设备内存的句柄机制）把训练端张量句柄传给推理进程，由推理进程按物理设备标识重建张量并调用 `model.load_weights` 完成装载，随后再唤醒 KV 缓存（`kv_cache` 标签）并恢复调度。注意两件事：**后端名必须写 `npu_ipc`（不能照抄上游的 `ipc`）**；而且它仍要重建句柄、分片装载权重，不能误以为整轮更新是“零拷贝免开销”。此外，在 `v0.30.0` 基线中，引擎核心只有在确认**全部**休眠标签都已唤醒后才会恢复内部调度——双池二级深睡后单唤醒 `weights` 时调度器仍保持暂停，但一旦补唤最后一个休眠标签 `kv_cache`（或不带标签一键全唤醒），内部调度即自动放行（详见[睡眠模式](sleep-mode.md)）。工程上训练控制端必须在权重装载完毕、`kv_cache` 重建完成且放流前校验通过前由外部继续挡住新流量（若前置另行调用过 `/pause`，结束后再配套 `/resume`）。
+- **模式 A · 同物理卡分时轮占（`sleep` + `npu_ipc`）**：同一张 NPU 的显存无法同时容纳训练和推理所需的张量时，两个阶段轮流使用显存。一轮生成结束后，让推理引擎执行[二级休眠](sleep-mode.md)（`level=2`），释放 KV 缓存并丢弃推理侧权重，把显存全让给训练端做前向反向传播；训练算完新权重后，推理端先只唤醒权重内存（`wake_up` 指定 `weights` 标签），再走 **NPU IPC**（进程间共享昇腾设备内存的句柄机制）把训练端张量句柄传给推理进程，由推理进程按物理设备标识重建张量并调用 `model.load_weights` 完成装载，随后再唤醒 KV 缓存（`kv_cache` 标签）并恢复调度。注意两件事：**后端名必须写 `npu_ipc`（不能照抄上游的 `ipc`）**；而且它仍要重建句柄、分片装载权重，不能误以为整轮更新是“零拷贝免开销”。此外，在 `v0.34.0` 基线中，引擎核心只有在确认**全部**休眠标签都已唤醒后才会恢复内部调度——双池二级深睡后单唤醒 `weights` 时调度器仍保持暂停，但一旦补唤最后一个休眠标签 `kv_cache`（或不带标签一键全唤醒），内部调度即自动放行（详见[睡眠模式](sleep-mode.md)）。工程上训练控制端必须在权重装载完毕、`kv_cache` 重建完成且放流前校验通过前由外部继续挡住新流量（若前置另行调用过 `/pause`，结束后再配套 `/resume`）。
 - **模式 B · 跨物理卡常驻（`pause` + `hccl`）**：训练集群和推理集群各占独立物理卡，推理端无须为了训练而休眠，只需 `pause` 拦住新请求即可常驻显存。首次传输前，训练发送端与所有推理 Worker 共同建立一个独立的 HCCL 通信组；更新时发送端广播权重，推理端接收并原地装载。**通信组总规模 `world_size` 必须把发送端自己算进去**，且推理端在计算全局通信编号（rank）时会自动加上 **DP**（Data Parallel，数据并行复制组）的组偏移，防止不同 DP 组内相同的局部编号撞车。为了减少上千个参数逐个广播的通信握手次数，HCCL 与 NPU IPC 均支持 **packed 打包路径**——把多个小权重拼进连续缓冲区批量传输（缓冲大小与个数由发送端随更新信息下发）。
 
 用最小跨卡拓扑算一次通信组人数，避免配错 `world_size` 卡死握手（1 个训练发送端 + 2 个推理 Worker 的教学示意）：
@@ -153,9 +157,9 @@ $$\text{world\_size} = 1_{\text{trainer}} + N_{\text{workers}} = 1 + 2 = 3$$
 | 第 1 个推理接收 Worker | $0 + 1$ | **rank 1** |
 | 第 2 个推理接收 Worker | $1 + 1$ | **rank 2** |
 
-**为什么还要在启动时开启统一开关 `rl_config.enabled: true`？** 在昇腾 NPU 上，普通在线推理默认配置 `weight_nz_mode=1`（会把受支持的量化权重转换成昇腾专用的分形块排布 **FRACTAL_NZ**；普通 BF16 权重虽仍保持常规行主序 ND 排布，但 `v0.30.0` 的权重更新与唤醒守卫只检查配置项非零即直接拦截，详见[睡眠模式](sleep-mode.md)），并在显存分配器里开启可扩展内存段 `expandable_segments:True`。一旦进入 RL 频繁换权重和同卡休眠场景，这两项默认配置反而会闯祸：非零 `weight_nz_mode` 会触发更新/唤醒守卫报错（且转 NZ 权重原地重载存在精度错位风险），而 `expandable_segments` 与休眠模式的显存池回收互斥。
+**为什么还要在启动时开启统一开关 `rl_config.enabled: true`？** 在昇腾 NPU 上，普通在线推理默认配置 `weight_nz_mode=1`（会把受支持的量化权重转换成昇腾专用的分形块排布 **FRACTAL_NZ**；普通 BF16 权重虽仍保持常规行主序 ND 排布，但 `v0.34.0` 的权重更新与唤醒守卫只检查配置项非零即直接拦截，详见[睡眠模式](sleep-mode.md)），并在显存分配器里开启可扩展内存段 `expandable_segments:True`。一旦进入 RL 频繁换权重和同卡休眠场景，这两项默认配置反而会闯祸：非零 `weight_nz_mode` 会触发更新/唤醒守卫报错（且转 NZ 权重原地重载存在精度错位风险），而 `expandable_segments` 与休眠模式的显存池回收互斥。
 
-因此从 `v0.30.0` 起，只要配置 `--additional-config '{"rl_config": {"enabled": true}}'`，框架会自动落闸三道强制护栏，同时把三项高代价开关保持默认关闭（按需手动开启）：
+因此只要配置 `--additional-config '{"rl_config": {"enabled": true}}'`，框架会自动落闸三道强制护栏，同时把三项高代价开关保持默认关闭（按需手动开启）：
 1. **自动清零 `weight_nz_mode=0`**：强制把权重保持在常规稠密行主序排布（**ND 布局**），防止换权重精度出错（若开启更新时 `weight_nz_mode` 仍非零，Worker 会直接报错拒绝）。
 2. **尝试剥离 `expandable_segments`**：从环境变量 `PYTORCH_NPU_ALLOC_CONF` 中剔除 `expandable_segments:*`。**这里藏着一个极易踩中的初始化顺序细节**：如果启动命令**没有**同时加上 `--enable-sleep-mode`（且环境变量里未设置 `max_split_size_mb` 或 `garbage_collection_threshold` 等互斥键），平台在配置检查尾段仍会重新把 `expandable_segments:True` 补回去；只有同时开了 `--enable-sleep-mode`（或设了互斥键），它才会最终保持移除。
 3. **写入 `VLLM_SERVER_DEV_MODE="1"`**：自动开放 `/pause`、`/resume`、`/sleep`、`/wake_up` 及权重更新等控制端点（只应暴露在可信的内部训练网络，严禁面向公网）。
@@ -167,15 +171,15 @@ $$\text{world\_size} = 1_{\text{trainer}} + N_{\text{workers}} = 1 + 2 = 3$$
 普通对话服务只要把可读的中文或英文文本发给用户就行，但 RL 训练框架消费的是“能直接拿来算梯度的数值样本”。如果推理端只返文本、训练端再重新分词，常常会因为空格、换行或特殊控制符切分不一致导致词元序列错位。因此推理端按训练算法需要，提供五类额外信号与接口：
 
 - **生成与提示词对数概率（`logprobs` / `prompt_logprobs`）**：模型对每个词元概率取自然对数的值，用于 PPO/GRPO 计算重要性采样比值与 **KL 散度**（衡量新旧策略概率分布偏离程度的惩罚项；它反映模型生成时的置信度，本身不是回答对错的奖励分）。生成词元与提示词的对数概率分属两类字段，按需索取；注意 `prompt_logprobs` **不支持流式 completions**。
-- **MoE 专家路由记录（Router Replay，简称 R3）**：在 **MoE**（Mixture of Experts，混合专家模型，每个词元只挑少数几个专家前向计算，原理见[专家并行](expert-parallel.md)）里，微小的浮点累加差异就会让同一个词元在训练侧和推理侧落进不同专家。开启 `--enable-return-routed-experts` 后，非流式响应里的 `choices[].routed_experts` 会附带一段 **base64**（把二进制数据编成文本放进 JSON 的编码方式）编码的 NumPy 数组，解码后的三维形状为 `(num_tokens - 1, num_layers, num_experts_per_tok)`——之所以减 1，是因为最后一个刚采样出来的词元还没有再次送回模型做前向，自然没有专家路由记录。未开启捕获或请求在前向前被中止时该字段可为空；推理端只负责“录下来”，真正消费和重放由训练框架完成。在 `v0.30.0` 中该功能强制要求新一代运行器 **MRV2**（显式设 `VLLM_USE_V2_MODEL_RUNNER=1`；`v0.32.0rc+` 已默认切至 MRV2）。
-- **直传词元编号接口（`tokens-only` / Scale-out API）**：通过 `/inference/v1/generate` 直接收发原始 `token_ids`、`sampling_params` 以及概率与路由字段，彻底消灭“解分词→再分词”失真。纯编号服务传 `--tokens-only` 跳过分词器初始化；若要同时保留常规 OpenAI 文本接口，在 `v0.30.0` 及以上传 `--enable-scale-out`。
+- **MoE 专家路由记录（Router Replay，简称 R3）**：在 **MoE**（Mixture of Experts，混合专家模型，每个词元只挑少数几个专家前向计算，原理见[专家并行](expert-parallel.md)）里，微小的浮点累加差异就会让同一个词元在训练侧和推理侧落进不同专家。开启 `--enable-return-routed-experts` 后，非流式响应里的 `choices[].routed_experts` 会附带一段 **base64**（把二进制数据编成文本放进 JSON 的编码方式）编码的 NumPy 数组，解码后的三维形状为 `(num_tokens - 1, num_layers, num_experts_per_tok)`——之所以减 1，是因为最后一个刚采样出来的词元还没有再次送回模型做前向，自然没有专家路由记录。未开启捕获或请求在前向前被中止时该字段可为空；推理端只负责“录下来”，真正消费和重放由训练框架完成。两版都由 MRV2 承接，无需额外选择运行器。
+- **直传词元编号接口（`tokens-only` / Scale-out API）**：通过 `/inference/v1/generate` 直接收发原始 `token_ids`、`sampling_params` 以及概率与路由字段，彻底消灭“解分词→再分词”失真。纯编号服务传 `--tokens-only` 跳过分词器初始化；若要同时保留常规 OpenAI 文本接口，传入 `--enable-scale-out`。
 - **智能体工具交互与定向 DP 路由**：在**多步工具交互强化学习（Agentic RL）**中，模型生成工具调用后由外部环境执行并把结果拼回对话提交下一轮，推理端只需开启 `--enable-auto-tool-choice` 和与模型匹配的 `--tool-call-parser`。如果外部调度器想把多轮请求固定发给某个数据并行组，可通过请求头 `X-data-parallel-rank` 指定目标 DP 编号（前提是配合外部路由器、未启用内置 `vllm serve router` 或 `--dp-routing-config`，且编号在部署范围内；这控制的是“请求去哪组卡”，和 MoE 内部选专家是两个层面）。
 - **轨迹重放（Trace Replay）**：开启 `--enable-trace-replay` 后，请求可在 `sampling_params` 里传入预定序列 `trace_decode_token_ids`，推理端强制按这串词元一步步推进，同时用模型真实输出的 logits 分布算出每一步的 `logprobs`。它与 R3（记录专家编号）目的不同，也不代表模型自己采样时会生成这串文字，同样依赖 MRV2 与 `/inference/v1/generate`。
 
 | 训练信号 / 接口 | 推理端返回或执行什么 | 关键前提与限制 |
 | --- | --- | --- |
 | `logprobs` / `prompt_logprobs` | 生成或提示词词元的自然对数概率 | `prompt_logprobs` 不支持流式 completions；不是奖励评分 |
-| Router Replay（R3） | `(num_tokens - 1, num_layers, num_experts_per_tok)` 专家选择数组 | 仅非流式返回 base64 NumPy；`v0.30.0` 须设 `VLLM_USE_V2_MODEL_RUNNER=1` |
+| Router Replay（R3） | `(num_tokens - 1, num_layers, num_experts_per_tok)` 专家选择数组 | 仅非流式返回 base64 NumPy；由 MRV2 记录 |
 | `tokens-only` / Scale-out API | 经 `/inference/v1/generate` 直接收发 `token_ids` 与概率/路由 | 省去往返分词；专用模式用 `--tokens-only`，保留 OpenAI 路由用 `--enable-scale-out` |
 | Trace Replay | 按预定 `trace_decode_token_ids` 推进并记录真实分布 `logprobs` | 须同时启用 `--enable-trace-replay` 与 MRV2，并通过 `/inference/v1/generate` 调用 |
 
@@ -193,7 +197,7 @@ RL 训着训着最怕遇到**训推对数概率漂移（rollout-training logprob
 从 `v0.34.0` 起（延续至 `main`），`vllm-ascend` 还新增了 **`sparse_hccl`（稀疏权重更新）** 后端：当微调或稀疏更新只改动了少量参数时，训练端只按检查点参数名、完整形状与扁平索引广播被改动的局部元素，由推理端本地映射到 `TP / EP` 分片。但它有严格的适用前提：两端必须从完全相同的检查点起步；权重必须是未量化的普通 **ND 排布**（`weight_nz_mode=0`），专家放置固定（关闭动态负载均衡 EPLB），且不支持流水线并行 PP、FRACTAL_NZ、**融合计算通信算子 MC2** 专家权重列表、投机草稿模型和打包稀疏更新；通信组人数按 `1 + TP × DP` 计算（不再额外乘 `EP`），且训练端显存仍须放得下完整 BF16 模型。若稀疏更新中途失败，必须保持推理暂停并恢复共同基线或重启引擎，绝不能拿改了一半的模型继续生成。
 
 无论是标准的 `Qwen3-8B` / `Qwen3-30B-A3B`，还是更复杂的多机、量化与混合架构模型，接入 RL rollout 前都要逐项过四道关：
-1. **核对版本与传输后端匹配**：确认所有跨机 Worker 都能被外层框架同步暂停与唤醒；`v0.30.0` 注册了 `hccl` 与 `npu_ipc`，`v0.32.0rc` 补齐 `hccl` 训练端工厂，`v0.34.0+` 才提供 `sparse_hccl`（且不适用于量化模型）。
+1. **核对传输两端**。`hccl`、`npu_ipc`、`sparse_hccl` 都注册了推理后端和训练端工厂。稀疏更新只适用于未量化的 ND 权重，所有跨机 Worker 都要能同步暂停与恢复。
 2. **核对注意力后端与 `PCP` 条件**：确认模型不是 MLA / SFA 架构再开 `enable_training_consistency`；即便开启 PCP 绕过了启动期 FA3 校验，也不代表该架构已具备训推注意力一致能力。
 3. **核对混合层与自定义算子的批不变覆盖**：若模型含线性注意力或自定义融合算子，需按[批不变性](batch-invariance.md)逐层核实是否落在确定性替换范围内。
 4. **核对低精度量化元数据同步**：若在量化模型（如 W8A8）上做权重热更新，除主权重外，`scale / offset` 量化元数据及与训练框架的端到端同步均须单独实测验证。
@@ -202,24 +206,26 @@ RL 训着训着最怕遇到**训推对数概率漂移（rollout-training logprob
 
 ## 换权重后如何检查训练和推理是否一致
 
-上线 RL 训推协同前，推荐先在[推理工作台](#/tools)核对 `rl_config`、`weight_nz_mode`、`--enable-sleep-mode` 与 MRV2 版本冲突；若运行期遭遇 `FRACTAL_NZ` 拒检、HCCL 握手卡死或状态机报错，可对照[推理排障总纲](inference-troubleshooting.md)定位首错节点。下表汇总高频误解与生产红线：
+上线 RL 训推协同前，推荐先在[推理工作台](#/tools)核对 `rl_config`、`weight_nz_mode`、`--enable-sleep-mode` 与 MRV2 运行条件；若运行期遭遇 `FRACTAL_NZ` 拒检、HCCL 握手卡死或状态机报错，可对照[推理排障总纲](inference-troubleshooting.md)定位首错节点。下表汇总高频误解与生产红线：
 
 | 常见误解 / 生产踩坑 | 真实机制与硬边界 | 正确做法 |
 | --- | --- | --- |
 | “打开 `rl_config.enabled` 就自动开始训练并配好传输” | 它只把推理端切入 RL 护栏模式，不配置传输引擎也不隐式开启休眠；评分、反传与优化器仍在训练框架 | 显式传入 `--weight-transfer-config`（同卡另加 `--enable-sleep-mode` 与 `VLLM_WORKER_MULTIPROC_METHOD=spawn`） |
 | “`POST /pause` 之后就能把显存腾给训练” | `pause` 只拦截请求调度，不释放全部显存；跨卡训练通常只需暂停保护边界，同卡才需休眠 | 同卡轮占走 `sleep(level=2) → wake weights → 换权重 → wake kv_cache → resume` |
-| “选 `mode=keep` 最省事，不用等也不丢样本” | `keep` 冻结旧请求与旧 KV 缓存，换完新权重继续吐字会把新旧两版模型拼进同一条样本（且 `clear_cache` 对它无效） | 凡涉及权重更新，必须选 `mode=wait` 或 `mode=abort` |
+| “选 `mode=keep` 最省事，不用等也不丢样本” | `keep` 冻结旧请求，换完新权重继续吐字会把新旧两版模型拼进同一条样本（即使重算 KV 也一样） | 凡涉及权重更新，必须选 `mode=wait` 或 `mode=abort` |
 | “`sleep(level=2)` 唤醒后立刻放行流量” | 二级休眠已丢弃权重；单唤醒 `weights` 虽因 `kv_cache` 仍休眠而暂不恢复内部调度，但一旦补唤 `kv_cache`（或不带标签一键全唤醒）即放行调度，若未装完新权重会读到未初始化脏显存 | 先 `wake_up?tags=weights` 装完兼容新权重，再 `wake_up?tags=kv_cache` 并跑通贪心探针，外层控制器全程挡住外部新流量直至完成（另调过 `/pause` 时再补 `/resume`） |
 | “开了 `rl_config` 就一定关掉了 `expandable_segments`” | 若未开启 `--enable-sleep-mode` 且未设互斥分配器键，平台初始化尾段会重新补回 `expandable_segments:True` | 同卡休眠场景必须同时传入 `--enable-sleep-mode`，并在启动日志核实生效的 `PYTORCH_NPU_ALLOC_CONF` |
 | “同卡填 `ipc`、或在 `send_weights` 外手动套 `start/finish`” | Ascend 实际注册后端名为 `npu_ipc`（非上游 `ipc`）；且 `NPUIPCTrainerWeightTransferEngine.send_weights()` 已内置 `start → update → finish` | 后端写 `npu_ipc`；使用 trainer 工厂时仅在暂停后调一次 `send_weights()`，切勿外层重复调 `start` |
 | “HCCL 发完再去触发接收，或忽略接收线程异常” | HCCL 广播是双边阻塞集合通信，先等一侧结束会死锁；HTTP 接收线程结束不代表没抛错 | 训练发送与推理接收必须并发发起，并把 HTTP 接收线程中的异常回传主控制流程 |
 | “开了 FA3 或批不变就能保住任意模型零漂移” | FA3 对齐注意力（拒 MLA/SFA 且需无 PCP），批不变消合批抖动（需源码重编算子），两者互不包含；MoE 路由翻转还需 R3 | 按模型架构与算法需求独立开启，并在非流式响应中核对 `logprobs` 与 `routed_experts` |
 
+两版更新都由上游 Worker 维护状态。更新草稿模型时要明确更新目标，完成后核对各卡，再恢复调度。开发环境可用 Weight Checker 验证原权重能否完整传回。先用 `checksum` 保存各分片摘要，再通过传输路径恢复原权重，用 `compare` 对照摘要。`reset` 会清零参数，只能在隔离环境做这项测试。工具看不到存为缓冲区的权重，MoE 补齐也可能导致误报。Sampling Mask 记录候选集合，Trace Replay 提供指定词元轨迹，两者都不能修复混用权重造成的偏差。
+
 ## 对照源码
 
 ### 怎么开与更新状态机
 
-以下配置示例基于 **`v0.30.0` 主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`）**，以 `Qwen/Qwen3-8B` 演示参数结构（配置示意，未在设备实跑）。跨物理卡部署开启统一 RL 模式并指定 `hccl` 传输引擎：
+以下配置示例基于 **`v0.34.0` 主基线（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）**，以 `Qwen/Qwen3-8B` 演示参数结构（配置示意，未在设备实跑）。跨物理卡部署开启统一 RL 模式并指定 `hccl` 传输引擎：
 
 ```bash
 vllm serve Qwen/Qwen3-8B \
@@ -233,7 +239,7 @@ vllm serve Qwen/Qwen3-8B \
 file: vllm-ascend-for-rl-update
 ```
 
-使用 `NPUIPCTrainerWeightTransferEngine` 时，`trainer_init` 负责向 Worker 发送初始化信息，`send_weights` 内部自动包办一轮 `start → update → finish`，外层暂停后直接调用 `send_weights` 即可，勿重复调用 `start` 触发重入报错。若要验证 Trace Replay，在 `v0.30.0` 中设 `VLLM_USE_V2_MODEL_RUNNER=1` 并附加 `--enable-trace-replay` 与 `--enable-scale-out`（或 `--tokens-only`），向 `/inference/v1/generate` 发送包含 `trace_decode_token_ids` 的请求（编号须来自现场模型分词器）：
+使用 `NPUIPCTrainerWeightTransferEngine` 时，`trainer_init` 负责向 Worker 发送初始化信息，`send_weights` 内部自动包办一轮 `start → update → finish`，外层暂停后直接调用 `send_weights` 即可，勿重复调用 `start` 触发重入报错。若要验证 Trace Replay，附加 `--enable-trace-replay` 与 `--enable-scale-out`（或 `--tokens-only`），向 `/inference/v1/generate` 发送包含 `trace_decode_token_ids` 的请求（编号须来自现场模型分词器）：
 
 ```json
 {"request_id":"replay-01","token_ids":[151644,8948,198],"sampling_params":{"trace_decode_token_ids":[15,284,1026,374],"logprobs":1}}
@@ -241,17 +247,17 @@ file: vllm-ascend-for-rl-update
 
 ### 会报什么错
 
-以下均为 `vllm-ascend@c09d3e20` 源码中的原文报错字符串（对应异常定位可结合[推理排障总纲](inference-troubleshooting.md)）：
+遇到更新错误先暂停放流，按下表核对触发条件（另见[推理排障总纲](inference-troubleshooting.md)）。
 
-| 触发条件 | 源码报错原文 | 位置（`c09d3e20`） |
+| 触发条件 | 关键提示或检查项 | 源码位置 |
 | --- | --- | --- |
-| 未配传输引擎就初始化或更新 | `Weight transfer not configured. Please set weight_transfer_config to enable weight transfer.` | `worker/worker.py#L308-L309` |
-| 开启更新时 `weight_nz_mode` 仍非零 | `FRACTAL_NZ mode is enabled. This may cause model parameter precision issues in the RL scenarios. Please set weight_nz_mode=0 via --additional-config, or enable additional_config.rl_config (enabled: true) which disables NZ automatically.` | `worker/worker.py#L320-L325` |
-| 上一轮未 `finish` 又调 `start` | `start_weight_update called while a weight update is already active. Call finish_weight_update first.` | `worker/worker.py#L332-L334` |
-| 未 `start` 就调 `update_weights` | `start_weight_update must be called before update_weights.` | `worker/worker.py#L349` |
-| HCCL 接收前未建通信组 | `HCCL weight transfer not initialized. Call init_transfer_engine() first.` | `distributed/weight_transfer/hccl_engine.py#L187` |
-| 未开 PCP 且开训推一致时遇 MLA / SFA | `FA3 backend does not support MLA and SFA.` | `platform.py#L1493` |
-| `v0.30.0` 下在 MRV1 开 Router Replay | `routed-experts capture (--enable-return-routed-experts) is only supported by the V2 model runner; set VLLM_USE_V2_MODEL_RUNNER=1 or drop the flag.` | `platform.py#L1644-L1647` |
+| 未配传输引擎就初始化或更新 | `Weight transfer not configured. Please set weight_transfer_config to enable weight transfer.` | `vllm/v1/worker/gpu_worker.py#L1623-L1627` |
+| 开启更新时 `weight_nz_mode` 仍非零 | `FRACTAL_NZ mode is enabled. This may cause model parameter precision issues in the RL scenarios. Please set weight_nz_mode=0 via --additional-config, or enable additional_config.rl_config (enabled: true) which disables NZ automatically.` | `worker/worker.py#L457-L464` |
+| 上一轮未 `finish` 又调 `start` | `start_weight_update called while a weight update is already active. Call finish_weight_update first.` | `vllm/v1/worker/gpu_worker.py#L1684-L1685` |
+| 未 `start` 就调 `update_weights` | `start_weight_update must be called before update_weights.` | `vllm/v1/worker/gpu_worker.py#L1736` |
+| HCCL 接收前未建通信组 | `HCCL weight transfer not initialized. Call init_transfer_engine() first.` | `distributed/weight_transfer/hccl_engine.py#L146` |
+| 未开 PCP 且开训推一致时遇 MLA / SFA | `FA3 backend does not support MLA and SFA.` | `platform.py#L2280` |
+| 启用稀疏传输前 | 确认模型未量化且权重为 ND 布局 | `sparse_hccl_engine.py` [C21] |
 
 ### 开销与什么时候别开
 
@@ -260,6 +266,6 @@ file: vllm-ascend-for-rl-update
 ### 源码位置与核验边界
 
 - **官方指南与配置契约**：RL 总体分工、双部署模式、休眠顺序、权重传输与暂停接口见官方 RL 指南前半段 [S1]；对数概率、Router Replay 格式、确定性 rollout、tokens-only、工具调用与 DP 路由见后半段 [S2]；`rl_config` 默认值、强制护栏与旧配置迁移表见附加配置文档 [S3]；批不变源码重编与预编译 wheel 边界见批不变指南 [S4]。
-- **昇腾核心实现（`vllm-ascend@c09d3e20`）**：`RlConfig` 定义与 `apply()` 强制清零 `weight_nz_mode`、剥离 `expandable_segments`、写 `VLLM_SERVER_DEV_MODE` 见 `ascend_config.py` [C5]；`NPUWorker` 的 `sleep` / `wake_up` 额外清理判定、`_check_nz_disabled` 与四步更新状态机见 `worker/worker.py` [C6]；`hccl` / `npu_ipc` 后端与 `npu_ipc` trainer 工厂注册见 `weight_transfer/__init__.py` [C7]；HCCL `world_size` 与 `dp_rank` 偏移计算、普通/打包广播接收见 `hccl_engine.py` [C8]；NPU IPC 句柄接收装载与 `NPUIPCTrainerWeightTransferEngine` 生命周期见 `npu_ipc_engine.py` [C9]；无 PCP 条件触发 FA3 选路见 `platform.py#L246-L256` [C10]；`_set_pytorch_npu_alloc_env` 回补 `expandable_segments`、`_disable_expandable_segments` 与 `_validate_fa3_backend` 见 `platform.py#L1445-L1505` [C11]；Router Replay 要求 MRV2 校验见 `platform.py#L1638-L1648` [C12]。
-- **上游 vLLM 入口与异步 RL 版本契约**：`vllm@ced6857a` 的 `/pause`（`abort` / `wait` / `keep` 及已弃用参数）与 `/resume` 路由见 `entrypoints/serve/dev/rlhf/api_router.py` [C13]；`--tokens-only` / `--enable-scale-out` 注册 `/inference/v1/generate` 见 `entrypoints/scale_out/factories.py` [C14]；`enable_trace_replay` 配置字段见 `config/model.py` [C15]。`vllm@65ada0c4` 异步 RL 权重切换、策略版本滞后与 KV 缓存一致性边界见 `docs/training/async_rl.md` [S16][S17]；`vllm-ascend@d9945916` 对应 RL 指南暂停/休眠说明与最新 `NPUWorker` 权重更新守卫见 `docs/source/user_guide/feature_guide/rl.md` [S18] 与 `vllm_ascend/worker/worker.py` [C19]。
-- **核验与实测边界**：`world_size = 1 + 2 = 3` 为教学示意拓扑 [A]；本页配置片段与接口对照自固定 commit 源码与官方文档，尚缺真实昇腾 NPU 集群上的完整 RL 训推端到端耗时、换权重吞吐与显存水位实测曲线 [I]。跨 `v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本的引擎注册、上游状态机收口、稀疏更新与 `/pause` 路径迁移见本节上方「版本差异」四版本演进表。
+- **昇腾实现**。`RlConfig.apply()` 统一配置 [C5]。Weight Checker 的操作和局限见 [S23][S24]。上游 `gpu_worker.py` 的 `Worker` 管理初始化、更新、接收和完成四步 [C20]。`NPUWorker._start_weight_update` 在委托前检查 NZ，支持草稿权重，`finish_weight_update` 刷新循环门控偏置 [C6]。三个后端与训练端工厂见 [C7]，HCCL 组与接收见 [C8]，IPC 句柄与打包见 [C9]。FA3 选路、分配器与一致性检查见 [C10][C11][C12]。
+- **上游 vLLM 入口与异步 RL 版本契约**：`vllm@62d4bc3c` 的 `/pause`（`abort` / `wait` / `keep` 及已弃用参数）与 `/resume` 路由见 `entrypoints/rl/online/api_router.py` [C13]；`--tokens-only` / `--enable-scale-out` 注册 `/inference/v1/generate` 见 `entrypoints/scale_out/factories.py` [C14]；`enable_trace_replay` 配置字段见 `config/model.py` [C15]。`vllm@65ada0c4` 异步 RL 权重切换、策略版本滞后与 KV 缓存一致性边界见 `docs/training/async_rl.md` [S16][S17]；`vllm-ascend@d9945916` 对应 RL 指南暂停/休眠说明与最新 `NPUWorker` 权重更新守卫见 `docs/source/user_guide/feature_guide/rl.md` [S18] 与 `vllm_ascend/worker/worker.py` [C19]。
+- **核验与实测边界**：`world_size = 1 + 2 = 3` 为教学示意拓扑 [A]；本页配置片段与接口对照自固定 commit 源码与官方文档，尚缺真实昇腾 NPU 集群上的完整 RL 训推端到端耗时、换权重吞吐与显存水位实测曲线 [I]。开发分支差异见本节版本表。

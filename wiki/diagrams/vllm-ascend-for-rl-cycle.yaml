@@ -9,7 +9,7 @@ pins:
       - RlConfig
       - apply
       - weight_nz_mode
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/weight_transfer/__init__.py#L23-L40'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/__init__.py#L23-L50'
     symbols:
       - register_engine
       - HCCLWeightTransferEngine

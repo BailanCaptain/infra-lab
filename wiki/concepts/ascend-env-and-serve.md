@@ -6,9 +6,9 @@ origin: direct
 legacyAnchors:
   1-底层-cann-与-atb-环境脚本裸机必跑官方镜像已内置: 1-底层-cann-与加速库-atb-脚本裸机必跑官方镜像已内置
   2-框架入口与显存分配器实读变量vllmenvspy--platformpy: 2-框架入口与显存分配器实读变量
-  3-插件与通信仓内实读变量及-v0300-旧变量下线大坑: 3-插件与通信仓内实读变量及旧变量下线大坑
+  3-插件与通信仓内实读变量及-旧变量下线大坑: 3-插件与通信仓内实读变量及旧变量下线大坑
   4-无仓内读取点的底层变量与祖传脚本甄别诚实标-unknown: 4-无仓内读取点的底层变量与祖传脚本甄别
-  3-从单机扩到双机主从节点最小增补参数v0300: 3-从单机扩到双机主从节点最小增补参数
+  3-从单机扩到双机主从节点最小增补参数v0340: 3-从单机扩到双机主从节点最小增补参数
   第一步容器怎么挂设备驱动与缓存: 第一道关容器怎么挂设备驱动与缓存
   第二步环境变量四层体系谁真的在代码里被读取: 第二道关环境变量四层甄别谁在代码里真被读取
   第三步单机-vllm-serve-最小起服务清单与三步冒烟测试: 第三道关单机-vllm-serve-最小起服务与三步冒烟闭环
@@ -17,7 +17,7 @@ legacyAnchors:
   常见误解: 容器挂载与起服常见报错核对
   生产边界与防坑速查表: 容器挂载与起服常见报错核对
 summary: >-
-  按宿主机设备直通、环境变量四层甄别、最小起服务命令与三步冒烟的真实上线顺序，打通昇腾 A2/A3/310P/950DT 容器挂载、6 项退役旧开关排雷、910B3 显存余量与双机最小增补。
+  从宿主机选卡和容器挂载开始，辨认哪些环境变量仍然生效，再用三步请求验证单机服务。扩到双机前，先参考 910B3 历史实测留出录图余量。
 aliases:
   - vllm serve
   - 容器镜像
@@ -34,36 +34,37 @@ chapters:
   - '07'
 order: 20
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation/prebuilt_image.inc.md#L12-L26'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a2.inc.md#L25-L52'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L26-L55'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-200i-pro.inc.md#L27-L62'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-950dt.inc.md#L25-L49'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation/existing_cann_environment.inc.md#L35-L49'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L65'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/configuration/additional_config.md#L57-L150'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/installation/prebuilt_image.inc.md#L1-L30'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/atlas-a2.inc.md#L25-L52'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L26-L55'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/atlas-200i-pro.inc.md#L27-L60'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/atlas-950dt.inc.md#L25-L49'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/installation/existing_cann_environment.inc.md#L35-L50'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L65'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L65-L229'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L420-L424'
-  - 'vllm-ascend@c09d3e20:mkdocs.yml#L171-L181'
-  - 'vllm-ascend@c09d3e20:Dockerfile#L17-L68'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L93'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L30-L98'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L1481'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L120-L756'
+  - 'vllm-ascend@4fdaeb39:mkdocs.yml#L180-L195'
+  - 'vllm-ascend@4fdaeb39:Dockerfile#L17-L78'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L26-L106'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L31-L244'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L758-L2053'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L128-L857'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L803-L823'
   - 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L28-L82'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L1315-L1320'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/utils/utils.py#L109-L116'
-  - 'vllm@ced6857a:vllm/envs.py#L705-L932'
+  - 'vllm@62d4bc3c:vllm/envs.py#L767-L991'
   - 'vllm@62d4bc3c:vllm/entrypoints/serve/instrumentator/health.py#L20-L33'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1510'
-  - 'vllm@ced6857a:vllm/config/model.py#L2176-L2188'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L2367-L2378'
   - 'vllm@62d4bc3c:vllm/entrypoints/launchers/api_server/app_state.py#L49-L61'
   - 'vllm@62d4bc3c:vllm/entrypoints/openai/models/serving.py#L47-L77'
-  - 'vllm@ced6857a:vllm/config/cache.py#L102-L106'
-  - 'vllm@ced6857a:vllm/config/model.py#L214-L303'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L40-L60'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L185-L505'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L262-L345'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L42-L107'
+  - 'vllm-ascend@4fdaeb39:requirements.txt#L16-L41'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: ascend-model-onboarding
@@ -79,12 +80,12 @@ relations:
     kind: builds-on
     note: 理解敲下 vllm serve 后权重加载、显存摸底与 ACL Graph 录图的冷启动阶段耗时
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 ---
 
 镜像核对完了，权重目录也算清了（[新模型上线标准流程](ascend-model-onboarding.md)与[读懂 HF 模型目录](hf-model-anatomy.md)），可在昇腾服务器上真正敲下 `docker run` 和 `vllm serve` 时，最容易栽在临门一脚：进了容器却摸不到 NPU、多卡刚拉起就抛 `Bus error`、从老脚本抄来二十行 `export` 却有六项早已静默作废，或者切完 KV cache 后在录图阶段直接爆了显存。
 
-把一台装好驱动的昇腾主机拉成稳定对外响应的在线服务，按系统层次从底向上要依次打通**容器硬件直通、环境变量四层甄别、最小启动命令与真机余量、就绪冒烟与优雅停服**四道关。本页在全站默认 `v0.30.0` 基线下帮你把最小服务干净拉起并验通；跑通之后的完整并发调参、批预算 6 分支求值与 P/D 双实例联检，交由[昇腾 vllm serve 调参全景指南](core-cli-params.md)接力。
+把一台装好驱动的昇腾主机拉成稳定对外响应的在线服务，按系统层次从底向上要依次打通**容器硬件直通、环境变量四层甄别、最小启动命令与真机余量、就绪冒烟与优雅停服**四道关。本页在全站默认 `v0.34.0` 基线下帮你把最小服务干净拉起并验通；跑通之后的完整并发调参、批预算 6 分支求值与 P/D 双实例联检，交由[昇腾 vllm serve 调参全景指南](core-cli-params.md)接力。
 
 ## 上线四道关全景：从裸机板卡到对外响应谁管哪一环
 
@@ -101,7 +102,7 @@ updated: '2026-12-12'
 
 先立住最核心的物理边界：**容器里装的只是用户态软件栈，真正驱动芯片的内核驱动留在宿主机上。**
 
-官方预构建镜像 `quay.io/ascend/vllm-ascend` 按硬件族提供四个标签：`v0.30.0` 对应 Atlas A2，`-a3` 对应 Atlas A3，`-310p` 对应 Atlas 300I DUO / Atlas 200I Pro，`-a5` 对应 Atlas 950DT，每类标签均提供对应的 `-openeuler` 变体，默认工作目录为 `/workspace`。这些预构建镜像统一基于 `cann:9.2.1` 底座，已内置用户态工具包 CANN、对应硬件算子包、神经网络加速库 **NNAL**（内含大模型算子库 **ATB**）、`torch_npu`、`vllm` 与 `modelscope<1.38`（若在宿主机裸机自装，`v0.30.0` 版本策略页与 `Dockerfile` 锁定的主基线同样为 **CANN `9.2.1`**，配套 NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7` 与 `triton-ascend 3.6.0.post2`；注意上游 `mkdocs.yml` 站点文档宏 `release_cann_version` 在 `c09d3e20` 滞留 `"9.2.0"`，以 `versioning_policy.md` 与 `Dockerfile` 的 `9.2.1` 为准）。
+先在宿主机确认驱动、固件和 Ascend Docker Runtime。官方 `quay.io/ascend/vllm-ascend` 镜像内置用户态 CANN、算子包、NNAL、`torch_npu` 和 vLLM。基线 Dockerfile 使用 CANN `9.3.0`（快照 `20261128161700`）、`torch 2.13.0`、`torch-npu 2.13.0.post1`，常规构建依赖 `triton-ascend 3.6.0+dev20261202`。表中展示目标标签的拼法，拉取前核对仓库实际发布的版本与硬件后缀。
 
 但如果启动容器时不把宿主机的 NPU 设备节点和内核驱动动态库递进容器，容器里的框架就像握着方向盘却没接上底盘，连芯片都摸不到：
 
@@ -109,9 +110,9 @@ updated: '2026-12-12'
 file: env-serve-container-mounts
 ```
 
-对着上图看，`docker run` 的四组参数对应打通硬件与存储的四个接口，漏掉任意一组都会触发固定症状：
+图左列出手动直通时要检查的设备与库。装好 Ascend Docker Runtime 后，官方模板用 `ASCEND_VISIBLE_DEVICES` 选择设备，运行时负责挂载设备与驱动。下面按用途核对。
 
-| 参数组 | 必传挂载项与推荐值 | 物理作用与漏掉的后果 |
+| 参数组 | 挂载检查项与推荐值 | 物理作用与漏掉的后果 |
 | --- | --- | --- |
 | **1. 计算与管理设备（`--device`）** | `/dev/davinci0..N`、`/dev/davinci_manager`、`/dev/devmm_svm`、`/dev/hisi_hdc` | 把计算芯片、设备管理通道、共享虚拟内存与主机设备通信通道暴露进容器。漏挂任意通道，容器内无法打开 NPU 设备 |
 | **2. 宿主机驱动直通（`-v`）** | `/usr/local/Ascend/driver/lib64/`、`driver/version.info`、`/etc/ascend_install.info`、`/usr/local/dcmi`、`/usr/local/bin/npu-smi` | 让容器内 CANN 加载与宿主机内核完全同版本的 `libascend_hal.so` 并做版本校验。漏挂会导致 `torch.npu.is_available()` 返回 `False`，或找不到 `npu-smi` |
@@ -122,34 +123,23 @@ file: env-serve-container-mounts
 
 | 硬件型号 | 官方镜像标签（Ubuntu / openEuler） | 设备挂载与网络差异要点 |
 | --- | --- | --- |
-| **Atlas A2** | `v0.30.0` / `v0.30.0-openeuler` | 单物理卡对应 1 个 `/dev/davinciN`；配齐 `davinci_manager`、`devmm_svm`、`hisi_hdc` 与 `-p 8000:8000` |
-| **Atlas A3** | `v0.30.0-a3` / `v0.30.0-a3-openeuler` | **单张物理板卡封装两颗裸片**，对应一对设备节点（如 `davinci0` + `davinci1`，整机 8 卡共 `0..15`，详见[硬件设备](hardware-devices.md)），必须成对挂载 |
-| **Atlas 300I DUO** | `v0.30.0-310p` / `v0.30.0-310p-openeuler` | 容器设备与驱动挂载同 Atlas A2；起服阶段须改 `--dtype float16` 并关闭 `enable_npugraph_ex` |
-| **Atlas 200I Pro** | `v0.30.0-310p` / `v0.30.0-310p-openeuler` | 官方模板需加 `--privileged` 与 `--shm-size=10g`，除 `davinci0` / `davinci_manager` 外还需挂 `/dev/ascend_manager`、`/dev/user_config` 及宿主机 `/var/dmp_daemon`、`/var/slogd`、`/usr/local/sbin/npu-smi` 等库与配置；起服要求同 `310P` |
-| **Atlas 950DT** | `v0.30.0-a5` / `v0.30.0-a5-openeuler` | 官方模板省去 `/dev/devmm_svm`，额外挂载 `/usr/local/Ascend/driver/tools/hccn_tool`，并使用 `--net=host` |
+| **Atlas A2** | `v0.34.0` / `v0.34.0-openeuler` | 单物理卡对应 1 个 `/dev/davinciN`；运行时选卡 `ASCEND_VISIBLE_DEVICES=0`，映射 `-p 8000:8000` |
+| **Atlas A3** | `v0.34.0-a3` / `v0.34.0-a3-openeuler` | **单张物理板卡封装两颗裸片**，对应一对设备节点（如 `davinci0` + `davinci1`，整机 8 卡共 `0..15`，详见[硬件设备](hardware-devices.md)），必须成对挂载 |
+| **Atlas 300I DUO** | `v0.34.0-310p` / `v0.34.0-310p-openeuler` | 容器设备与驱动挂载同 Atlas A2；起服阶段须改 `--dtype float16` 并关闭 `enable_npugraph_ex` |
+| **Atlas 200I Pro** | `v0.34.0-310p` / `v0.34.0-310p-openeuler` | 官方模板使用 `--shm-size=10g`，用 `ASCEND_VISIBLE_DEVICES=0` 选卡后还需挂 `/dev/ascend_manager`、`/dev/user_config` 及宿主机 `/var/dmp_daemon`、`/var/slogd`、`/usr/local/sbin/npu-smi` 等库与配置；起服要求同 `310P` |
+| **Atlas 950DT** | `v0.34.0-a5` / `v0.34.0-a5-openeuler` | 官方模板省去 `/dev/devmm_svm`，额外挂载 `/usr/local/Ascend/driver/tools/hccn_tool`，并使用 `--net=host` |
 
-以 **Atlas A3** 挂载两张物理卡（成对挂入 `davinci0..3`，覆盖后文单卡清单 A 与四逻辑卡清单 B `TP=4`）并挂载本地缓存目录为例，标准启动容器与两步入站验活命令如下（仅跑单卡清单 A 时保留 `davinci0` + `davinci1` 即可）：
+例如 A3 上两张物理卡对应四颗裸片。下面把官方单卡示例的可见范围从 `0-1` 扩到 `0-3`，供后文 `TP=4` 使用。
 
 ```bash
-export IMAGE=quay.io/ascend/vllm-ascend:v0.30.0-a3
+export IMAGE=quay.io/ascend/vllm-ascend:v0.34.0-a3
 export MODEL_CACHE="${HOME}/.cache"
 mkdir -p "$MODEL_CACHE"
 
 docker run --rm -it \
     --name vllm-ascend-dev \
     --shm-size=16g \
-    --device /dev/davinci0 \
-    --device /dev/davinci1 \
-    --device /dev/davinci2 \
-    --device /dev/davinci3 \
-    --device /dev/davinci_manager \
-    --device /dev/devmm_svm \
-    --device /dev/hisi_hdc \
-    -v /usr/local/dcmi:/usr/local/dcmi \
-    -v /usr/local/bin/npu-smi:/usr/local/bin/npu-smi \
-    -v /usr/local/Ascend/driver/lib64/:/usr/local/Ascend/driver/lib64/ \
-    -v /usr/local/Ascend/driver/version.info:/usr/local/Ascend/driver/version.info \
-    -v /etc/ascend_install.info:/etc/ascend_install.info \
+    -e ASCEND_VISIBLE_DEVICES=0-3 \
     -v "$MODEL_CACHE:/root/.cache" \
     -p 8000:8000 \
     "$IMAGE" bash
@@ -164,7 +154,7 @@ python3 -c 'import torch, vllm, vllm_ascend; assert torch.npu.is_available(); pr
 
 ## 第二道关：环境变量四层甄别——谁在代码里真被读取？
 
-接手旧项目或参考网文时，常会看到 `vllm serve` 前面贴了二十多行 `export`。盲目照抄极易埋雷：有的镜像早已默认写好，有的在 `v0.30.0` 里已经被彻底移除、写了既不报错也不生效，还有的属于闭源通信库才可能读取的开关。
+接手旧项目或参考网文时，常会看到 `vllm serve` 前面贴了二十多行 `export`。盲目照抄极易埋雷：有的镜像早已默认写好，有的在 `v0.34.0` 里已经被彻底移除、写了既不报错也不生效，还有的属于闭源通信库才可能读取的开关。
 
 摆脱“玄学抄脚本”最稳妥的办法，是按**两仓代码里到底有没有真实读取点**，把所有变量切进四层来看：
 
@@ -172,7 +162,7 @@ python3 -c 'import torch, vllm, vllm_ascend; assert torch.npu.is_available(); pr
 | --- | --- | --- |
 | **1. 底层 CANN / ATB 脚本** | `ascend-toolkit/set_env.sh`、`nnal/atb/set_env.sh`；默认 `TASK_QUEUE_ENABLE=1`、`OMP_NUM_THREADS=1` | 官方镜像已固化；裸机或自建镜像漏 `source` 第二句即报缺 `libatb.so` |
 | **2. 框架入口与显存分配器** | `ASCEND_RT_VISIBLE_DEVICES`、`PYTORCH_NPU_ALLOC_CONF`、`VLLM_USE_MODELSCOPE`、`VLLM_WORKER_MULTIPROC_METHOD=spawn`、`VLLM_HOST_IP` / `VLLM_PORT` | `vllm/envs.py` 与 `platform.py` 实读；非睡眠模式自动追加 `expandable_segments:True`，`VLLM_PORT` 须纯整数 |
-| **3. 插件与通信仓内实读** | `vllm_ascend/envs.py` 14 项（`VLLM_VERSION` / `ASCEND_HOME_PATH` / `HCCL_SO_PATH` 等）、`HCCL_BUFFSIZE`、`HCCL_OP_EXPANSION_MODE` | 开源两仓 C++/Python 明确读点；注意 `6` 项已退役旧开关（`ENABLE_NZ` 等）在 `v0.30.0` 零读取，须改传 `--additional-config` |
+| **3. 插件与通信仓内实读** | `vllm_ascend/envs.py` 11 项（`VLLM_VERSION` / `ASCEND_HOME_PATH` / `HCCL_SO_PATH` 等）、`HCCL_BUFFSIZE`、`HCCL_OP_EXPANSION_MODE` | 开源两仓 C++/Python 明确读点；注意 `6` 项已退役旧开关（`ENABLE_NZ` 等）在 `v0.34.0` 零读取，须改传 `--additional-config` |
 | **4. 两仓零读取底层变量** | `HCCL_BUFFSIZE_EP`、`HCCL_SOCKET_IFNAME` 等 `45+` 项 | 开源两仓无读点，闭源 `libhccl.so` 可能底层消费；诚实标 `unknown`，单机最小起服不盲抄 |
 
 ### 1. 底层 CANN 与加速库 ATB 脚本（裸机必跑，官方镜像已内置）
@@ -195,17 +185,17 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 
 这一层由 `vllm` 与 `vllm-ascend` 的 Python 代码直接读取，管的是可见卡切分、显存分配策略、权重拉取、子进程派生和网络地址五件基本事：
 
-- **`ASCEND_RT_VISIBLE_DEVICES`**：昇腾平台上唯一被 `NPUPlatform` 和 CPU 绑核逻辑认可的可见卡变量。设置 `export ASCEND_RT_VISIBLE_DEVICES=2,3` 后，进程内的逻辑 `NPU 0, 1` 就对应宿主机设备 `2, 3`。千万别顺手写成 `CUDA_VISIBLE_DEVICES`，也别漏掉中间的 `RT_` 写成 `ASCEND_VISIBLE_DEVICES`——这两者框架都不会认。
+- **`ASCEND_RT_VISIBLE_DEVICES`** 负责进程选卡。若容器里可见设备 `0..3`，在里面设 `ASCEND_RT_VISIBLE_DEVICES=2,3`，进程会把这两张逻辑卡编号为 `0,1`。`ASCEND_VISIBLE_DEVICES` 在创建容器时生效，不能代替进程设置。
 - **`PYTORCH_NPU_ALLOC_CONF`**：控制 `torch_npu` 如何切分与复用片上高带宽显存（**HBM**）。平台初始化顺序有两步联动：第 5 步 `rl_config.apply()` 在开启强化学习模式（`rl_config.enabled=true`）时会先剥离所有的 `expandable_segments:*`（连同用户手写的 `expandable_segments:False` 也会一并删去）；到了第 10 步 `_set_pytorch_npu_alloc_env()`，只要未开睡眠模式（`--enable-sleep-mode`）、此时串中不存在 `expandable_segments:False`，且未配置互斥项 `max_split_size_mb` 或 `garbage_collection_threshold`，代码就会自动注入或回填 `expandable_segments:True` 以减少显存碎片。因此 RL 场景下不能靠手写 `expandable_segments:False` 保持剥离（会被第 5 步剥除后在第 10 步重新回填为 `True`），须配合 `--enable-sleep-mode` 或配置互斥项（如 `max_split_size_mb`）保持剥离生效（跨流提前复用与禁切大块细则见[PYTORCH_NPU_ALLOC_CONF 调优](ascend-runtime-and-tuning.md#pytorch_npu_alloc_conf跨流显存提前复用-vs-禁切大块)）。
 - **`VLLM_USE_MODELSCOPE=True`**：机器无法直连 HuggingFace 时，设为 `True` 即可改从魔搭社区（ModelScope）拉取权重，官方镜像已预装 `modelscope<1.38`。直接加载本地磁盘权重目录时不需要设置这一项。
 - **`VLLM_WORKER_MULTIPROC_METHOD=spawn`**：决定多进程执行器（`--distributed-executor-backend mp`）用“全新拉起（`spawn`）”还是“原地分叉（`fork`）”派生子进程。在线运行 `vllm serve` 且未手设该变量时，服务入口会自动注入 `"spawn"`；但在自写 Python 离线脚本里调用 `LLM(...)` 时默认仍为 `"fork"`，一旦父进程提前碰过 NPU 上下文再 `fork`，子进程极易死锁卡死，此时必须显式设为 `spawn`。
 - **`VLLM_HOST_IP` 与 `VLLM_PORT`**：多网卡环境下固定本机通信 IP 与内部起始端口。特别注意 `VLLM_PORT` 必须是纯整数：如果在 Kubernetes 里刚好建了同名 Service，集群会自动往容器注入形如 `tcp://10.x.x.x:8000` 的环境变量，导致启动时解析端口直接抛 `ValueError`。
 
-还有两条容易忽略的运行时细节：其一，`vllm-ascend` 平台模块在导入期会自动写入 `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`，并默认把 `VLLM_USE_BREAKABLE_CUDAGRAPH` 设为 `"0"`，防止上游对部分架构自动切入可打断图；其二，**生产与压测环境严禁留着 `VLLM_LOGGING_LEVEL=DEBUG`**。在 `Ascend 910B3` 八卡真机实测（`TP=8`、`c=1` 单样本）中，`DEBUG` 分支每步都会触发高频显存查询与图输入指针校验，直接把单请求首字时延 TTFT 从 `139.07 ms` 拖慢到 `193.98 ms`（劣化 **`+39.48%`**，见[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。
+还有两条容易忽略的运行时细节：其一，`vllm-ascend` 平台模块在导入期会自动写入 `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`，并默认把 `VLLM_USE_BREAKABLE_CUDAGRAPH` 设为 `"0"`，防止上游对部分架构自动切入可打断图；其二，**生产与压测环境严禁留着 `VLLM_LOGGING_LEVEL=DEBUG`**。在 `Ascend 910B3` 八卡真机实测（`TP=8`、`c=1` 单样本）中，`DEBUG` 分支每步都会触发高频显存查询与图输入指针校验，直接把单请求首字时延 TTFT 从 `139.07 ms` 拖慢到 `193.98 ms`（劣化 **`+39.48%`**，见[Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）。
 
 ### 3. 插件与通信仓内实读变量（及旧变量下线大坑）
 
-很多人以为昇腾插件里藏着几十个环境变量，其实 `v0.30.0` 的 `vllm_ascend/envs.py` 一共只保留了 **`14` 项**变量（**`8` 项编译期** + **`6` 项运行期**；后续演进见页末四版本对照）。编译期 `8` 项只在源码编译算子时用到，包括 `MAX_JOBS`、`SOC_VERSION`、`COMPILE_CUSTOM_KERNELS` 以及控制 CMake 批量拷贝路径的 `VLLM_ASCEND_ENABLE_BATCH_MEMCPY` 等；日常起服真正会碰到的运行期项主要是 `VLLM_VERSION`、`ASCEND_HOME_PATH` 与 `HCCL_SO_PATH`。其中 `VLLM_VERSION` 只有在你源码安装了非标准开发版 `vllm`、启动触发 `InvalidVersion` 时才需要手设 `0.30.0` 覆盖，官方带 `+empty` 后缀的版本号代码会自动剥离。
+插件的 `envs.py` 登记了 **11 项**。构建时常看 `MAX_JOBS`、`SOC_VERSION`、`COMPILE_CUSTOM_KERNELS` 和 `VLLM_ASCEND_ENABLE_BATCH_MEMCPY`，运行时再查 `ASCEND_HOME_PATH`、`HCCL_SO_PATH` 和版本识别用的 `VLLM_VERSION`。`_bool_env` 只接受 `0`、`1`，空白取默认，其他值抛 `ValueError`。`DYNAMIC_EPLB`、`VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 与 `VLLM_ASCEND_ROPE_UB_SIZE_KB` 都不在这张表中。
 
 多卡集合通信库 **HCCL**（详见[CANN 与 HCCL](cann-hccl.md)）在开源两仓代码里有明确读取点的运行期变量主要有三组：
 
@@ -213,16 +203,16 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 - **`HCCL_OP_EXPANSION_MODE`**：控制 HCCL 集合通信算子的芯片展开方式。不设置时默认走 AI CPU；在 Atlas A2/A3 上设为 `"AIV"` 时由底层 HCCL 展开到向量核以配合静态图捕获（`vllm-ascend` 也会为 `MiniMax-M2` 录图自动注入 `"AIV"`）；在 Atlas 950DT 上设为 `"CCU_SCHED"` 时，`device_op.py` 会显式读取该值并把通信模式切为 `"ccu"`。
 - **`HCCL_RDMA_TIMEOUT` 与 `HCCL_RDMA_RETRY_CNT`**：跨节点 KV 传输层在 Python 中直接读取这两项（默认 `20` 与 `7`）来换算传输超时上限，也可由 `ASCEND_TRANSFER_TIMEOUT` 直接覆写。
 
-> **升级 `v0.30.0` 最危险的静默暗坑：`6` 项旧环境变量已彻底退役。** 下表左列这六项在开源两仓里运行期读取次数全部为 **`0`**——继续在脚本里 `export` **既不报错也不生效**，所有对应开关都已收口到 `--additional-config`（完整机制见[Ascend 配置体系](ascend-config-system.md)）：
+旧脚本里的六项变量应改用 `--additional-config`。字段的生效条件见[Ascend 配置体系](ascend-config-system.md)。
 
-| 已退役旧环境变量（`0` 处运行期读取） | `v0.30.0` 唯一生效入口（`--additional-config`） | 默认值与行为要点 |
+| 已退役旧环境变量（`0` 处运行期读取） | `v0.34.0` 唯一生效入口（`--additional-config`） | 默认值与行为要点 |
 | --- | --- | --- |
 | `VLLM_ASCEND_ENABLE_NZ` | `weight_nz_mode` | 默认 `1`（仅量化权重转昇腾分块排布 **NZ**，见[张量存储布局](tensor-layout.md)）；`0` 关闭，`2` 浮点权重也尽量转 NZ |
-| `VLLM_ASCEND_ENABLE_MLAPO` | `enable_mlapo` | 默认 `True`（层间自适应并行优化） |
-| `VLLM_ASCEND_ENABLE_FUSED_MC2` | `enable_fused_mc2` | 默认 `0`（`1` 选 `dispatch_ffn_combine`，`2` 选 CANN MegaMoe） |
+| `VLLM_ASCEND_ENABLE_MLAPO` | `enable_mlapo` | 默认 `True`（MLA 投影融合优化） |
+| `VLLM_ASCEND_ENABLE_FUSED_MC2` | `enable_fused_mc2` | 默认 `0`（`1` 选 `dispatch_ffn_combine`，`2` 请求 MegaMoE，`3` 还融合共享专家，需额外检查硬件与算子包） |
 | `MSMONITOR_USE_DAEMON` | `msmonitor_use_daemon` | 默认 `False`（msmonitor 守护模式） |
 | `VLLM_ASCEND_FUSION_OP_TRANSPOSE_KV_CACHE_BY_BLOCK` | `enable_transpose_kv_cache_by_block` | 默认 `True`（按块转置 KV cache 融合算子） |
-| `VLLM_ASCEND_BALANCE_SCHEDULING` | `scheduler_config.enable_balance_scheduling` | 默认 `False`（均衡调度扩展） |
+| `VLLM_ASCEND_BALANCE_SCHEDULING` | `scheduler_config.enable_balance_scheduling` | 默认 `False`（已弃用，开启仍生效并告警） |
 
 举个线上最常踩空的例子：想关闭权重转 NZ 时，继续写 `export VLLM_ASCEND_ENABLE_NZ=0` 毫无作用，量化权重仍会按默认 `weight_nz_mode=1` 转换，必须改传 `--additional-config '{"weight_nz_mode": 0}'`。目前只有 **`VLLM_ASCEND_ENABLE_FLASHCOMM1`** 仍保留了 `os.getenv` 兼容回退，但新部署也建议统一迁入 `additional_config.enable_flashcomm1`。
 
@@ -244,9 +234,9 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 | `<model>` 与 `--served-model-name` | `/root/.cache/Qwen3-8B --served-model-name qwen3-8b` | 指定本地权重路径并给接口起短名；省略 `--served-model-name` 时服务端会把整串绝对路径当模型 ID，客户端发短名请求会直接收到 `404`（见[请求入口](api-server-entry.md)） |
 | `--tensor-parallel-size`（`-tp`） | 单卡 `1`；四卡 `4`（MoE 叠开 `--enable-expert-parallel`） | 指定 **TP**（张量并行）卡数；本地并行所需总卡数（`TP × PP × PCP`）须与 `ASCEND_RT_VISIBLE_DEVICES` 放出的逻辑卡数匹配；MoE 模型开启 **EP**（专家并行）时补 `--enable-expert-parallel` |
 | `--max-model-len` | 首轮传 `8192` 或 `16384` | 给单条请求的“输入 + 输出总 token”封顶；不传时默认取 `config.json` 原生上限（常见 `32768` 或 `40960`），显存较小卡容易在启动预检报错 |
-| `--gpu-memory-utilization` | 稠密显式传 `0.85`、MoE 传 `0.88`（`v0.30.0` 默认 `0.92`） | `Ascend 910B3` 进程可见显存基数为 `60.96 GiB`，默认 `0.92` 只留 `4.88 GiB` 预算外空间，极易在录图期 OOM（实测 `Qwen3-0.6B` 在 `u=0.90` 捕获失败、降至 `0.82` 成功）；显式降到 `0.85 / 0.88` 给图池和集合通信留足余量（见[KV 显存探测](kv-cache-memory-profiling.md)） |
+| `--gpu-memory-utilization` | 稠密显式传 `0.85`、MoE 传 `0.88`（字段默认 `None`，`resolved_gpu_memory_utilization` 在常规模式取 `0.92`，可扩展 KV 模式取 `1.0`） | `Ascend 910B3` 进程可见显存基数为 `60.96 GiB`，默认 `0.92` 只留 `4.88 GiB` 预算外空间，极易在录图期 OOM（实测 `Qwen3-0.6B` 在 `u=0.90` 捕获失败、降至 `0.82` 成功）；显式降到 `0.85 / 0.88` 给图池和集合通信留足余量（见[KV 显存探测](kv-cache-memory-profiling.md)） |
 | `--dtype` 与 `--quantization` | A2 / A3 / 950DT 浮点免传（默认 `auto`，对 Qwen3 自动解析为 `BF16`），ModelSlim 量化传 `--quantization ascend`；**`310P` 必传 `--dtype float16`** | `310P` 硬件不支持 `BF16`，跑浮点模型漏传 `--dtype float16` 会当场失败 |
-| `--compilation-config` 与 `--additional-config` | A2 / A3 显式传 `'{"cudagraph_mode":"FULL_DECODE_ONLY"}'`；**`310P` 必关 `enable_npugraph_ex`** | `v0.30.0` 默认 `FULL_AND_PIECEWISE` 会静默关闭 `npugraph_ex` 融合编译；显式传 `FULL_DECODE_ONLY` 兼顾整图回放与融合加速（见[ACL Graph](acl-graph.md)）；`310P` 不支持 `npugraph_ex`，还须收窄捕获尺寸或切 `PIECEWISE` |
+| `--compilation-config` 与 `--additional-config` | A2 / A3 显式传 `'{"cudagraph_mode":"FULL_DECODE_ONLY"}'`；**`310P` 必关 `enable_npugraph_ex`** | 分段编译保留 `npugraph_ex` 设置，图模式 `NONE` 会关闭融合；显式传 `FULL_DECODE_ONLY` 兼顾整图回放与融合加速（见[ACL Graph](acl-graph.md)）；`310P` 不支持 `npugraph_ex`，还须收窄捕获尺寸或切 `PIECEWISE` |
 
 ### 1. 三套最小单机启动清单（A2/A3 单卡、四卡 MoE 与 310P）
 
@@ -338,12 +328,12 @@ curl --fail http://localhost:8000/v1/chat/completions \
 | **裸机或自定义镜像报 `libatb.so: cannot open shared object file`** | 只跑了 `ascend-toolkit/set_env.sh`，漏跑 `nnal/atb/set_env.sh` | 按顺序 `source` 两份脚本，或直接换用官方预构建镜像 |
 | **K8s 启动抛 `ValueError: VLLM_PORT ... appears to be a URI`** | 集群同名 Service 自动向容器注入 `VLLM_PORT=tcp://...`，而上游只接受纯整数端口 | 改名 Service、关闭自动服务链接注入，或显式覆写整数 `VLLM_PORT` |
 | **导出 `VLLM_ASCEND_ENABLE_NZ=0` 等 `6` 项旧变量无报错但零效果** | 六项旧开关在开源两仓运行期读取均为 `0`，已收口至 `--additional-config` | 改传 `--additional-config '{"weight_nz_mode": 0}'` 等对应键，并用[推理工作台](#/tools)扫清旧脚本 |
-| **`v0.30.0` 默认起服捕获期 OOM 或 `npugraph_ex` 静默失效** | 默认 `u=0.92` 留给录图余量仅 `4.88 GiB`；默认 `FULL_AND_PIECEWISE` 静默关闭 `npugraph_ex` | 显式传 `--gpu-memory-utilization 0.85`（MoE `0.88`）与 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'` |
+| **捕获期 OOM** | 按历史 910B3 可见容量和常规水位估算，预算外仅余 `4.88 GiB` | 降低水位或缩小捕获尺寸，重新记录录图峰值 |
 | **`310P` 起服报错或录图失败** | `310P` 不支持 `BF16` 也不支持 `npugraph_ex` | 显式传 `--dtype float16`、收窄 `cudagraph_capture_sizes`（或切 `PIECEWISE`）并设 `enable_npugraph_ex: false` |
 | **`curl /v1/chat/completions` 返回 `404` 或 `503`** | 省略 `--served-model-name` 致注册名为完整路径（`404`），或引擎未就绪/崩溃（`503`） | 显式传 `--served-model-name`，依次用 `/health` 与 `/v1/models` 核对状态与模型 ID |
 | **直接 `kill -9` 杀服务后显存仍被占满** | 强杀跳过 `SIGINT` 优雅退出，残留僵尸子进程未释放 `/dev/davinci*` | 用 `npu-smi info` 查残留 PID 清理；日常停服始终用 `Ctrl+C` 或 `kill -2 <PID>` |
 
-上线前可用 [推理工作台](#/tools) 扫清 `v0.30.0` 已退役环境变量与卡型冲突；若遇到容器切卡失效或 `exit 137` 强杀，可继续对照 [推理排障总纲](inference-troubleshooting.md) 与 [设备内存](device-memory.md#进程突然退出先查哪三件事) 排查。
+上线前可用 [推理工作台](#/tools) 扫清 `v0.34.0` 已退役环境变量与卡型冲突；若遇到容器切卡失效或 `exit 137` 强杀，可继续对照 [推理排障总纲](inference-troubleshooting.md) 与 [设备内存](device-memory.md#进程突然退出先查哪三件事) 排查。
 
 ## 对照源码
 
@@ -351,8 +341,8 @@ curl --fail http://localhost:8000/v1/chat/completions \
 
 省略 `--served-model-name` 时，`get_served_model_name` 回退到启动时传入的模型名或路径。传入多个别名时，第一项是主名[C23]。API 服务会注册列表中的每个名字。排查基础模型的 `404` 时，先把请求里的 `model` 与 `/v1/models` 列出的 ID 逐字比对。注册和校验分别见来源 24 的 `base_model_paths` 和来源 25 的 `check_model`。
 
-本页正文以 `v0.30.0`（`vllm-ascend@c09d3e20` + `vllm@ced6857a`）为默认主基线，`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进差异见上方版本切片：
+正文以 `vllm-ascend@4fdaeb39` 与 `vllm@62d4bc3c` 为准，和 `main` 的差异见版本切片。
 
-- **官方镜像、五类卡型挂载、裸机脚本、发布基线与 `310P`/跨机约束**：四大硬件族镜像标签与 Ubuntu/openEuler 变体见 `prebuilt_image.inc.md`[S1]；Atlas A2、Atlas A3 双裸片成对挂载、Atlas 200I Pro 特权与附加节点及 Atlas 950DT `--net=host` + `hccn_tool` 模板见各自 quick-start 文档[S2][S3][S4][S5]；裸机依次执行 `ascend-toolkit/set_env.sh` 与 `nnal/atb/set_env.sh` 见 `existing_cann_environment.inc.md`[S6]；`310P` 必选 `--dtype float16`、限制捕获尺寸、关 `enable_npugraph_ex` 与 `kill -2` 优雅停服见 `qwen3-0.6b-310p.inc.md`[S7]；`6` 项已退役环境变量收口至 `--additional-config` 见 `additional_config.md`[S8]；跨机 RoCE MoE 禁止 `PP > 1` 与 `DP > 1` 同开见 `pipeline_parallel.md`[S9]；`v0.30.0` 配套 `Dockerfile` 锁定 CANN `9.2.1`，`mkdocs.yml` 锁定 NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7`、`triton-ascend 3.6.0.post2`（其宏 `release_cann_version` 滞留 `"9.2.0"`，以 `versioning_policy.md` 与 `Dockerfile` `9.2.1` 为准）见 `mkdocs.yml`[S10]。
-- **容器默认变量、插件 14 项表、分配器注入与 HCCL 读取点（`vllm-ascend@c09d3e20`）**：`Dockerfile` 固化 `cann:9.2.1`、`modelscope<1.38`、`TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`[C11]；`vllm_ascend/envs.py` 定义 `v0.30.0` 全部 `14` 项变量（`8` 编译期 + `6` 运行期）[C12]；`platform.py` 模块导入期设 `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`、`VLLM_USE_BREAKABLE_CUDAGRAPH=0` 与 `device_control_env_var = "ASCEND_RT_VISIBLE_DEVICES"`[C13]，`check_and_update_config()` 第 5 步初始化配置、第 10 步调用 `_set_pytorch_npu_alloc_env()` 在非睡眠模式注入 `expandable_segments:True`，并对 `FULL_AND_PIECEWISE` 关闭 `npugraph_ex`[C14]；`ascend_config.py` 包含 `AscendCompilationConfig`、第 5 步 `rl_config.apply()` 剥离逻辑、`weight_nz_mode`（默认 `1`）及 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 的 `os.getenv` 回退[C15]；`utils.py` 中 `vllm_version_is()` 读取 `VLLM_VERSION` 并剥离 `+empty`[C16]；MC2 C++ tiling 读取 `HCCL_BUFFSIZE`（默认 `200` MB）[C17]，`device_op.py` 读取 `HCCL_OP_EXPANSION_MODE` 切 `"ccu"`[C18]，`kv_transfer/utils/utils.py` 读取 `HCCL_RDMA_TIMEOUT`、`HCCL_RDMA_RETRY_CNT` 与 `ASCEND_TRANSFER_TIMEOUT`[C19]。
-- **上游框架变量、启动参数、健康探针与 910B3 真机证据（`vllm@ced6857a` + 实测快照）**：`vllm/envs.py` 定义 `VLLM_HOST_IP`、`VLLM_PORT`（防 K8s URI `ValueError`）、`VLLM_USE_MODELSCOPE` 与 `VLLM_WORKER_MULTIPROC_METHOD`[C20]；`config/cache.py` 与 `config/model.py` 定义 `gpu_memory_utilization`、`max_model_len` 与 `served_model_name`[C26][C27]；`health.py` 实现 `/health` 存活返回 `200`、`EngineDeadError` 返回 `503`[C21]，`chat_completion/api_router.py` 提供 `create_chat_completion` 端到端对话探针入口[C28]；`Ascend 910B3` `60.96 GiB` 显存基数、`u=0.85/0.88` 安全余量（`Qwen3-0.6B` `u=0.90` 捕获 OOM → `0.82` 成功）及 `VLLM_LOGGING_LEVEL=DEBUG` 单样本 `TTFT` `+39.48%`（`139.07 → 193.98 ms`）来自绑定实测快照[M22]。两仓零读取的 `45+` 项 `HCCL_*`/`ASCEND_*` 变量在无对应版本 CANN 官方手册佐证前保持 `unknown` 待核[I]。
+- **官方镜像、五类卡型挂载、裸机脚本、发布基线与 `310P`/跨机约束**：四大硬件族镜像标签与 Ubuntu/openEuler 变体见 `prebuilt_image.inc.md`[S1]；Atlas A2、Atlas A3 双裸片成对挂载、Atlas 200I Pro 附加节点及 Atlas 950DT `--net=host` + `hccn_tool` 模板见各自 quick-start 文档[S2][S3][S4][S5]；裸机依次执行 `ascend-toolkit/set_env.sh` 与 `nnal/atb/set_env.sh` 见 `existing_cann_environment.inc.md`[S6]；`310P` 必选 `--dtype float16`、限制捕获尺寸、关 `enable_npugraph_ex` 与 `kill -2` 优雅停服见 `qwen3-0.6b-310p.inc.md`[S7]；`6` 项已退役环境变量收口至 `--additional-config` 见 `additional_config.md`[S8]；跨机 RoCE MoE 禁止 `PP > 1` 与 `DP > 1` 同开见 `pipeline_parallel.md`[S9]。配套宏、镜像与依赖分别见[S10][C11][C29]。
+- `envs.py` 登记 11 项并校验布尔值[C12]。平台设置选卡变量与图模式，按睡眠配置处理分配器[C13][C14]。`weight_nz_mode` 与 FLASHCOMM1 兼容读取见[C15]，版本处理见[C16]。MC2、设备通信与 KV 传输分别读取缓冲大小、展开模式和超时设置[C17][C18][C19]。
+- **上游框架变量、启动参数、健康探针与 910B3 真机证据（`vllm@62d4bc3c` + 实测快照）**：`vllm/envs.py` 定义 `VLLM_HOST_IP`、`VLLM_PORT`（防 K8s URI `ValueError`）、`VLLM_USE_MODELSCOPE` 与 `VLLM_WORKER_MULTIPROC_METHOD`[C20]；`config/cache.py` 定义 `gpu_memory_utilization`[C26]，`config/model.py` 定义 `max_model_len` 与 `served_model_name`[C27]；`health.py` 实现 `/health` 存活返回 `200`、`EngineDeadError` 返回 `503`[C21]，`chat_completion/api_router.py` 提供 `create_chat_completion` 端到端对话探针入口[C28]；`Ascend 910B3` `60.96 GiB` 显存基数、`u=0.85/0.88` 安全余量（`Qwen3-0.6B` `u=0.90` 捕获 OOM → `0.82` 成功）及 `VLLM_LOGGING_LEVEL=DEBUG` 单样本 `TTFT` `+39.48%`（`139.07 → 193.98 ms`）来自绑定实测快照[M22]。两仓零读取的 `45+` 项 `HCCL_*`/`ASCEND_*` 变量在无对应版本 CANN 官方手册佐证前保持 `unknown` 待核[I]。

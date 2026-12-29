@@ -16,8 +16,13 @@ sources:
   - https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/engine/engine_type.py
   - https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/engine/llm_engine.py
   - https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/worker/cache_engine.py
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L65'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1606-L1626'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L7-L56'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1676-L1692'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L3122-L3129'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L153-L196'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L563'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L654'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L810-L828'
 relations:
   - { to: request-journey, kind: builds-on, note: 先理解单个在线引擎里一条请求从 API Server 进门、排班借块到流式回传的完整旅程 }
   - { to: pd-disaggregation, kind: builds-on, note: 继续查分开计算后怎样交接状态及连接器约束 }
@@ -27,13 +32,13 @@ relations:
   - { to: epd-disaggregation, kind: builds-on, note: 结合通用的多模态 E/P/D 三池解耦架构理解图片编码与 P/D 资源配比 }
   - { to: inference-benchmarking, kind: builds-on, note: P/D 分离的真实收益须在同资源与同到达负载下用 TTFT、TPOT 与 goodput 基准验证 }
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: I
 contradicts: []
 legacyAnchors:
   放到-glm-双机哪些经验可以带走: 共置推理与分阶段资源池怎样划故障边界
   生产边界与防坑速查表: 分池上线与昇腾缓存池接入核对
-updated: "2026-12-03"
+updated: '2026-12-29'
 ---
 
 如果把一台推理机器比作一条单轨铁路，用户上传几万字的带图说明书就像一列满载重货的慢车，而旁边正在逐字吐字的聊天对话则像准点发车的通勤快车——两条车挤在同一条轨道上，重货一进站，所有快车就得集体停下来等。
@@ -106,7 +111,7 @@ DeepSeek 的做法，是按性格把 E、P、D 拆成三套独立资源池：长
 
 1. **先找分页全局历史（公开生产架构）**：远文分页 `Block KV` 存在 3FS 里，任意一台空闲 P 实例命中前缀后，都能经网络读入本机[主机内存](host-memory-and-hugepages.md)，再搬进设备显存，不必绑死原机器。
 2. **再拉宿主持有的前半层滑窗（公开生产架构）**：前半编码栈（encoder）的 SWA 滑窗只留在原计算节点的主机内存里（单副本），后半解码栈（decoder）的 SWA 根本不进持久存储。追问换了台 P 实例、且原节点还保留着前半 SWA 时，新节点可走机间高速虚拟局域网（如 400G VLAN）把前半滑窗拉回来；拉回后，后半滑窗仍需为当前请求重新准备。
-3. **最后处理滑窗丢失的有界回放与昇腾差异**：只有前半 SWA 已被淘汰或原节点失联时，前半滑窗恢复才触发 [SWA bounded replay](swa-bounded-replay.md)（有界回放）——复用远文全局 `Block KV`，只取末尾一小段 token（窗口量级示例为 128 个位置，实际保留长度随回放配置而定）重算前半近似滑窗，再在交界处做边界压缩（`compact_yoco_boundary`）准备后半滑窗。这套机制依赖 CED 模型训练适配，不能套给普通模型。在 `vllm-ascend` 上，模型内后半回放由二代运行器的 `AscendDecoderReplayLayers` 执行，跨实例交接与外部缓存池接入则交给 Mooncake 或 Memcache 连接器（完整四版演进见文末版本对照），并未内置私有 3FS 编排。因此查“命中却慢”时，要分清卡在读 `Block KV`、跨机拉前半 `SWA`，还是触发了有界回放重算。
+3. **最后处理滑窗丢失的有界回放与昇腾差异**：只有前半 SWA 已被淘汰或原节点失联时，前半滑窗恢复才触发 [SWA bounded replay](swa-bounded-replay.md)（有界回放）——复用远文全局 `Block KV`，只取末尾一小段 token（窗口量级示例为 128 个位置，实际保留长度随回放配置而定）重算前半近似滑窗，再在交界处做边界压缩（`compact_yoco_boundary`）准备后半滑窗。这套机制依赖 CED 模型训练适配，不能套给普通模型。在 `vllm-ascend` 上，模型内后半回放由二代运行器的 `AscendDecoderReplayLayers` 执行，跨实例交接与外部缓存池接入则交给 Mooncake 或 Memcache 连接器，并未内置私有 3FS 编排。因此查“命中却慢”时，要分清卡在读 `Block KV`、跨机拉前半 `SWA`，还是触发了有界回放重算。
 
 更细一步，一次缓存读取其实藏着**三个截然不同的完成点**：① 查到可复用前缀（匹配完成）；② 数据从远端存储读进主机内存；③ 数据从主机内存搬进计算卡显存。DeepSeek 把前缀匹配提前到路由前完成，后两段尽量异步推进并尝试与逐层计算重叠。请记住一条铁律：**异步只表示允许同时干两件事，绝不保证轮到计算卡要数据时，数据已经按时送到。**
 
@@ -157,11 +162,17 @@ file: deepseek-serving-case-fig-ttft-timeline
 
 ## 共置推理与分阶段资源池怎样划故障边界
 
-把三种真实部署形态放到同一张图里并排对照，就能一眼分清“哪里是通用的关键路径排障框架，哪里是绑定具体模型与芯片互联的工程选择”：左侧上半是 DeepSeek 公开的 E/P/D + 3FS 分池方案，下半是 `vllm-ascend` 在三代昇腾硬件（8 卡 Atlas A2、16 逻辑卡超节点 Atlas A3、单卡大显存昇腾 950DT）上的演进食谱，旁侧可对照[本站 GLM-5.3-Flash 双机共置案例](glm-5-3-flash-two-node.md#部署前提)（两台 A2 共 16 卡共持 EP16 专家）：
+图上半部是 DeepSeek 公开的 E/P/D 与 3FS 分工，下半部是昇腾的分离部署示例。对照[双机共置的 GLM 案例](glm-5-3-flash-two-node.md#部署前提)时，先看两台机器之间传的是每层专家计算的中间结果，还是请求从 P 交给 D 时的缓存。
 
 ```wiki-diagram
 file: deepseek-serving-case-fig-topology-compare
 ```
+
+昇腾 `v0.34.0` 的三个示例都用二代模型运行器（MRV2）。A2 用 W4A8 时，P 端 `DP2/TP1/PCP4`，D 端 `DP8/TP1`，各占一台；换 W8A8 要四台。A3 的 W4A8 示例让 P 端四个引擎各用四个设备分摊长提示词（`DP4/PCP4/TP1`），D 端则开 `16` 个单卡引擎。950DT 使用原生 MXFP 权重，两端各 `DP8/TP1/EP8`。这些命令演示交接流程，官方建议生产编排结合 MindIE Motor。
+
+在 A3 的 P 端，MegaMoE 负责专家计算，SWA 有界回放减少需要重算的行。开启回放后，`PCP4` 从第 `21` 层收紧；若采用可选的 `DP16/PCP1/TP1` 压测方案，还要检查[第 20 层能否提前收紧](deepseek-v4-1-flash.md#少算的是什么仍然要算的是什么)。比较两次首字延迟时，要分别记录回放行数和交接时间。
+
+部署多套服务时，`shared_engram` 共享的是静态记忆表，Memcache 存的是可复用的请求前缀。两者都能减少重复存储，排查首字延迟时却要分别计时。950DT 上还应区分 `RUNTIME_CUSTOM_OPS` 与 `DSV41_PACKED_CACHE`，前者参与自定义算子的加载判断，后者决定[A5 缓存的每位置字节数](deepseek-v4-1-flash.md#一块历史到底存多少而不是40-层乘一遍)。
 
 真正可以原样带走的，是**关键路径拆解顺序**：只要遇到首字变慢或吞吐卡死，先定位请求停在排队、取缓存、跨阶段交接还是卡上执行，再核查那一段的工作量、混合状态是否就绪以及网络/显存带宽。如果要把共置双机 GLM 改造成 PD 分离，必须先核验线性注意力 `KDA` 定长状态与稀疏潜向量注意力 `Sparse MLA` 分页块在连接器里的混合交接支持（旧版基线下的长提示词漏传边界见 [PD 分离页混合状态交接说明](pd-disaggregation.md#钉住版本里长提示词交接时-full-组会少传块)）。
 
@@ -175,7 +186,7 @@ file: deepseek-serving-case-fig-topology-compare
 | “缓存命中率高，首字就一定快” | 命中日志只证明前缀匹配成功；数据经网络读回主机并换入计算卡仍需时间，且开算时刻受 $\max(t_{\text{排到引擎}}, t_{\text{缓存到卡}})$ 约束 | 串联同一请求的匹配、到主机、到卡与开算四个时刻，先区分存储网络慢还是主机换入排队 |
 | “每台机器请求数一样，负载就均匀” | P 侧耗时受新增长度与已有历史共同决定，D 侧受在算条数与 KV 总长度双重约束，E 侧看图片切块数，专家层还存在热点偏斜 | 分阶段按真实瓶颈指标监控，并将请求分流监控与 MoE 专家负载监控分开看板 |
 | “历史在共享存储里，运行中的回答就不会丢” | 3FS 只持久化全局分页 `Block KV`，前半 SWA 仅存原机主机内存单副本，在算进度与已吐未收输出都在节点运行态里 | 故障演练时分别核对已持久化前缀、在算状态恢复路径与客户端已接收切片 |
-| “昇腾接缓存池直接套用通用逐层卸载参数” | `DeepSeek-V4.1-Flash` 的 CED 跨层共享布局不支持逐层池访问；950DT 在 `v0.30.0` 基线仅验证 Memcache 池 | 使用 `MultiConnector` 组合 `MooncakeHybridConnector` 与 `AscendStoreConnector` 时，P 与 D 两端均保持 `use_layerwise=false` |
+| “昇腾接缓存池直接套用通用逐层卸载参数” | 950DT 示例用 `MultiConnector` 组合 `MooncakeConnectorV2` 和 `AscendStoreConnector`，前者负责 P→D 传输，后者访问 Memcache | P、D 两端的存储子连接器都设 `use_layerwise=false`，分别检查读取和交接耗时 |
 
 ## 对照源码
 
@@ -207,6 +218,6 @@ file: deepseek-serving-code-boundary
 | 离线请求与阶段基准样例 | `examples/offline_inference.py` [C5]、`examples/README.md` [S4] | 不包含完整在线入口、鉴权与服务治理 |
 | P/D 引擎角色与步进循环 | `deepinfer/engine/engine_type.py`（`EngineType`）[C6]、`deepinfer/engine/llm_engine.py`（`LLMEngine.step`）[C7] | 存在角色枚举不等于 E/P/D 在线服务已装配完毕 |
 | 设备内缓存布局与换入钩子 | `deepinfer/worker/cache_engine.py`（`CacheEngine`）[C8] | 不能仅凭文件名认定 3FS 存储服务与目录服务已开源 |
-| 昇腾 `v0.30.0` 基线食谱与池边界 | `vllm-ascend@c09d3e20` 官方 `DeepSeek-V4.1-Flash.md` 概述与 Memcache 池配置 [S9][S10] | 昇腾参考配置用 `MooncakeHybridConnector` + `AscendStoreConnector`，非 DeepInfer 内置 3FS 编排 |
+| 昇腾 `v0.34.0` 的硬件配方与池边界 | `DeepSeek-V4.1-Flash.md` 的硬件表、950DT 缓存池与 A3 压测选项 [S9][S10][S11]，回放入口 `make_decoder_replay` [C12]，硬件能力与共享表配置见来源 13–15 | 这些连接器和模型内的回放代码无法证明存在 DeepInfer 的私有 3FS 编排 |
 
 **来源与推导说明。** E/P/D 拆分、三层缓存归属、并行规模与四层 P 分流（上下文按 `<16K`、`16–64K`、`64–256K`、`≥256K` 分四档，单步由耗时拟合函数 `cost(q, c)` 反解预算，受 `32,768` 上限与 DP 组内 `All-Reduce MIN` 约束；D 同时均衡在算请求数与 KV 总长度）以固定部署问答为主要依据 [S3]，可与生产文章副本互证 [S1]（原网页存在访问限制，架构原图与线上统计图未随副本提供）；发布范围与硬件边界见 README [S2]，API 编解码由文档提及的独立项目 `deepseek-recipe` 承担（本页未审查其代码）。需留意生产文章与固定问答给出的 P 侧 EPLB 实测数字存在差异（前者记 EP2/DP2 为 `1.0320`、EP4/DP4 为 `1.0618`，后者记 `1.045` 与 `1.074`），因两者未给出统一批次与到达负载口径，本页仅采信二者共同确认的均衡机制，不拿这两组数承诺实测收益。正文中的 220/150/240 ms 与 80/200 ms 均为控制变量教学假设 [A]，对应总时长与差值为按依赖关系推导的结果 [D]，两条 1,000 token 请求与 A/B 卡对比例未代入未公开的拟合系数；现场排查分支与跨框架边界对比为本站工程分析 [I]。`8+64=72` 卡为计数推导，`64P+64D` 高效部署单元来自固定问答建议。

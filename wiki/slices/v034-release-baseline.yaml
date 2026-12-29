@@ -1,0 +1,29 @@
+pageId: v034-release-baseline
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
+matrix:
+  - aspect: "模型执行与专家放置"
+    baseline: "MRV2 执行模型，EPLB V2 通过上游开关启用，静态模式必须提供放置路径 [C1][C2]"
+    deltas:
+      main: "继续使用 MRV2 [C3]"
+  - aspect: "扩展配置"
+    baseline: "支持 `kv_trace`，共享 Engram 使用单个 `endpoint` [C4][C5]"
+    deltas:
+      main: "移除 `kv_trace`。`endpoints` 接受多个不同地址，兼容单个 `endpoint`，两者不能同传 [C6]"
+  - aspect: "故障处理"
+    baseline: "昇腾不支持上游 GPU sentinel [C7]"
+    deltas:
+      main: "NPU 算子超时默认 60 秒。启用容错时至少 1 秒，HCCL 事件超时再加 1 秒 [C8][C9][C10]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L676-L695'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1269-L1325'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L700-L720'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L664-L685'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L455-L470'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L455-L499'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L234'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L744-L750'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660'

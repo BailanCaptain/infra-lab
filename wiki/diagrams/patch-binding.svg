@@ -55,11 +55,11 @@
   <text x="496" y="118" font-size="14.5" font-weight="700" fill="#8f3229">✗ 只改源模块：消费方副本仍指旧函数</text>
 
   <rect x="496" y="132" width="176" height="44" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
-  <text x="584" y="152" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">源 kv_cache_utils</text>
+  <text x="584" y="152" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">模块 _ar_spec</text>
   <text x="584" y="170" text-anchor="middle" font-size="13.5" fill="#065f56">已改 → 昇腾新函数 ✓</text>
 
   <rect x="496" y="190" width="176" height="50" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.4"/>
-  <text x="584" y="211" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">消费方 engine.core</text>
+  <text x="584" y="211" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">_shared_ar_spec</text>
   <text x="584" y="231" text-anchor="middle" font-size="13.5" fill="#4d5652">早先 from ... import</text>
 
   <line x1="672" y1="215" x2="718" y2="215" stroke="#b54237" stroke-width="2" marker-end="url(#pb-arr-r)"/>
@@ -71,11 +71,11 @@
   <text x="496" y="296" font-size="14.5" font-weight="700" fill="#3a4f93">✓ 双处改写：源模块 + 消费方副本同步替换</text>
 
   <rect x="496" y="310" width="176" height="44" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="584" y="330" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">源 kv_cache_utils</text>
+  <text x="584" y="330" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">模块 _ar_spec</text>
   <text x="584" y="348" text-anchor="middle" font-size="13.5" fill="#4d5652">符号槽改写</text>
 
   <rect x="496" y="366" width="176" height="44" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="584" y="386" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">消费方 engine.core</text>
+  <text x="584" y="386" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">_shared_ar_spec</text>
   <text x="584" y="404" text-anchor="middle" font-size="13.5" fill="#4d5652">末尾同步覆写副本</text>
 
   <path d="M672 332 H696 V356 H718" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#pb-arr-t)"/>
@@ -85,5 +85,5 @@
   <text x="797" y="356" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">昇腾新实现</text>
   <text x="797" y="378" text-anchor="middle" font-size="13.5" fill="#4d5652">全路径一致命中</text>
 
-  <text x="496" y="428" font-size="13.5" fill="#4d5652">同理：权重后处理补丁也双改；已建子类父类不会自动变</text>
+  <text x="496" y="428" font-size="13.5" fill="#4d5652">310P 同步替换两处图管理器；既有子类不会自动换父类</text>
 </svg>

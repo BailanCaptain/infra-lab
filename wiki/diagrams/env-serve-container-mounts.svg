@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" font-family="var(--font-sans)" role="img" aria-label="昇腾容器挂载与双层卡号隔离解剖">
   <title>昇腾容器挂载与双层卡号隔离解剖：宿主机设备/驱动直通、A3 双裸片成对映射与容器内可见卡切分</title>
-  <desc>左侧展示宿主机通过 --device 挂载 /dev/davinci*、davinci_manager、devmm_svm、hisi_hdc（标注 A3 双 Die 需成对挂载两个 davinci 节点），通过 -v 挂载 driver、dcmi、npu-smi 与权重缓存，并调大 --shm-size；右侧展示官方 v0.30.0 镜像用户态栈、ASCEND_RT_VISIBLE_DEVICES 逻辑卡重映射以及进容器两步验活。</desc>
+  <desc>左侧展示宿主机通过 --device 挂载 /dev/davinci*、davinci_manager、devmm_svm、hisi_hdc（标注 A3 双 Die 需成对挂载两个 davinci 节点），通过 -v 挂载 driver、dcmi、npu-smi 与权重缓存，并调大 --shm-size；右侧展示官方 v0.34.0 镜像用户态栈、ASCEND_RT_VISIBLE_DEVICES 逻辑卡重映射以及进容器两步验活。</desc>
   <defs>
     <marker id="cm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4c65b6"/>
@@ -15,7 +15,7 @@
     <text x="44" y="30" font-size="16" font-weight="700" fill="#17211f">宿主机 · 驱动、设备节点与权重缓存</text>
 
     <rect x="12" y="46" width="404" height="162" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1.5"/>
-    <text x="26" y="72" font-size="15" font-weight="700" fill="#3a4f93">① 计算与管理设备（<tspan font-family="var(--font-mono)" font-size="14">--device</tspan> 隔离第一层）</text>
+    <text x="26" y="72" font-size="15" font-weight="700" fill="#3a4f93">① 手动直通设备（<tspan font-family="var(--font-mono)" font-size="14">--device</tspan> 隔离第一层）</text>
     <text x="26" y="98" font-family="var(--font-mono)" font-size="13.5" fill="#17211f">/dev/davinci0..N  ·  /dev/davinci_manager</text>
     <text x="26" y="122" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">/dev/devmm_svm    ·  /dev/hisi_hdc</text>
     <rect x="24" y="136" width="380" height="60" rx="7" fill="#fff4cf" stroke="#d8b882" stroke-width="1.2"/>
@@ -46,8 +46,8 @@
 
     <rect x="484" y="46" width="404" height="128" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
     <text x="498" y="72" font-size="15" font-weight="700" fill="#3a4f93">官方镜像 <tspan font-family="var(--font-mono)" font-size="13.5">quay.io/ascend/vllm-ascend</tspan></text>
-    <text x="498" y="99" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#4c65b6">v0.30.0 (A2) · -a3 · -310p · -a5</text>
-    <text x="498" y="125" font-size="13.5" fill="#17211f">内置工具链：CANN 9.2.1 + 加速库 NNAL + torch_npu</text>
+    <text x="498" y="99" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#4c65b6">v0.34.0 (A2) · -a3 · -310p · -a5</text>
+    <text x="498" y="125" font-size="13.5" fill="#17211f">内置工具链：CANN 9.3.0 + 加速库 NNAL + torch_npu</text>
     <text x="498" y="151" font-size="13.5" fill="#4d5652">默认工作目录 <tspan font-family="var(--font-mono)">/workspace</tspan>，调用左侧挂载的驱动库</text>
 
     <rect x="484" y="188" width="404" height="164" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
@@ -56,7 +56,7 @@
     <text x="498" y="268" font-size="13.5" fill="#17211f">把宿主机设备 <tspan font-family="var(--font-mono)" font-weight="600">2, 3</tspan> 重映射为进程内逻辑 <tspan font-family="var(--font-mono)" font-weight="600">NPU 0, 1</tspan></text>
     <rect x="496" y="282" width="380" height="58" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
     <text x="508" y="305" font-size="13.5" font-weight="700" fill="#b54237">✗ 严禁误写 CUDA_VISIBLE_DEVICES</text>
-    <text x="508" y="328" font-size="13.5" fill="#8f3229">✗ 严禁漏写 RT（ASCEND_VISIBLE_DEVICES 无效）</text>
+    <text x="508" y="328" font-size="13.5" fill="#8f3229">容器创建时用 ASCEND_VISIBLE_DEVICES</text>
 
     <rect x="484" y="366" width="404" height="122" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
     <text x="498" y="392" font-size="15" font-weight="700" fill="#065f56">进容器必跑两步验活门禁</text>

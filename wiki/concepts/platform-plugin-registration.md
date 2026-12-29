@@ -32,14 +32,14 @@ chapters:
   - '07'
 order: 50
 sources:
-  - 'vllm-ascend@c09d3e20:setup.py#L506-L517'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L52-L110'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L40'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L30-L38'
-  - 'vllm@ced6857a:vllm/plugins/__init__.py#L18-L158'
-  - 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L319'
+  - 'vllm-ascend@4fdaeb39:setup.py#L506-L517'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/__init__.py#L52-L118'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/__init__.py#L1-L149'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L30-L39'
+  - 'vllm@62d4bc3c:vllm/plugins/__init__.py#L18-L159'
+  - 'vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L325'
   - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L145-L152'
-  - 'vllm@ced6857a:vllm/entrypoints/pooling/pooling/io_processor.py#L48-L130'
+  - 'vllm@62d4bc3c:vllm/entrypoints/pooling/pooling/io_processor.py#L36-L130'
   - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L54-L99'
   - 'vllm@62d4bc3c:docs/design/plugin_system.md#L1-L114'
   - 'vllm@62d4bc3c:docs/design/io_processor_plugins.md#L1-L73'
@@ -48,7 +48,7 @@ sources:
   - >-
     raw:sha256-740cd35fdf80517d86d351d6e08c577af0401bdeef6fcfd2063f979428492dce.md#L1-L392
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: vllm-v1-shape
@@ -64,7 +64,7 @@ relations:
     kind: builds-on
     note: 平台插件只负责把硬件平台类路径交回框架，真正芯片规格、驱动与运行库就绪见硬件体系页
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 origin: gap
 rawSources:
   - >-
@@ -88,7 +88,7 @@ file: plugin-registration
 顺着图从左往右看，这张清单在**装包那一刻**就已经写进环境的安装信息里了。服务启动时，vLLM 按组名把名片读出来，核心工作立刻分成两条互不依赖的主线：
 
 - **第一条主线选硬件平台**：平台组（`vllm.platform_plugins`）里昇腾只留了一张名片。它回答的问题很简单——“这台机器应该由哪套硬件实现接管？”。它交给 vLLM 的甚至不是建好的平台对象，而只是一串**类路径文字**（指向昇腾的[平台实现](npu-platform.md) `NPUPlatform`），等框架最终拍板选中它以后再真正导入代码。
-- **第二条主线填功能花名册**：通用组（`vllm.general_plugins`）里的四个入口则会当场执行。它们分别把昇腾定制的键值缓存（KV，推理时保存历史词元中间状态的数据结构）跨实例搬运连接器、权重加载器、服务级性能采集配置，以及昇腾专属模型实现写进引擎内部对应的注册表里。在 `v0.30.0` 主基线中，昇腾包还额外留了第三张独立名片（`ms_service_metric.providers`），专门给外部监控系统拉取服务级指标，三组加起来正好六个入口。
+- **第二条主线填功能花名册**：通用组（`vllm.general_plugins`）里的四个入口则会当场执行。它们分别把昇腾定制的键值缓存（KV，推理时保存历史词元中间状态的数据结构）跨实例搬运连接器、权重加载器、服务级性能采集配置，以及昇腾专属模型实现写进引擎内部对应的注册表里。在 `v0.34.0` 主基线中，昇腾包还额外留了第三张独立名片（`ms_service_metric.providers`），专门给外部监控系统拉取服务级指标，三组加起来正好六个入口。
 
 这两条主线落在引擎里完全不同的位置：平台入口决定**当前进程唯一生效的那套硬件实现**，通用入口往**几张内部注册表里追加条目**，二者之间**没有规定谁先谁后**。另外要注意，名片跟着当前 Python 环境的安装目录走：在同一环境装好包，下一次新起的进程就能扫到；卸掉包，新进程就再也看不见它，但已经跑起来的旧进程内存不会因为你事后卸载就自动回滚。
 
@@ -155,11 +155,11 @@ $$N_{\text{tiles}} = \left(\frac{512}{256}\right) \times \left(\frac{512}{256}\r
 - **选哪一个插件**：启动参数 `--io-processor-plugin`（默认 `None`）优先级最高；未显式传入时再查模型 Hugging Face 配置中的同名字段。该插件同样必须通过 `VLLM_PLUGINS` 白名单（开启白名单时记得把 `ascend` 等必需入口一并保留）。
 - **在线与离线怎么调**：在线请求发往 `POST /pooling`（传 `model` 与插件自定义结构的 `data`，并非 `/v1/chat/completions`）；离线入口对已配置该插件的 `LLM` 对象调用 `llm.encode({"data": plugin_input}, pooling_task="plugin")`，引擎按 `max_num_seqs × 2` 的窗口分批投喂，并显式拒绝零输入。社区 TerraTorch 地理影像分割正是按这套“切片 → 分块推理 → 原位拼回”流程组织的示意案例（第三方仓库细节未纳入本站本地回归）。
 - **别和生成式多模态混为一谈**：前端媒体预处理、[独立渲染器（模板渲染与分词服务）](api-server-entry.md#模板和分词能否拆成一个独立的-cpu-服务)以及按哈希复用视觉编码器（ViT）特征的[多模态视觉编码与特征缓存](multimodal-encoder-cache.md)都服务于生成式对话请求；IO Processor 专用于池化模型的自定义拆包与合并。
-- **同步阻塞提醒**：尽管插件接口文档列有异步辅助方法，但在 `v0.30.0` 主基线的在线封装里，服务依然会**同步调用**插件的 `parse_data`、`pre_process` 与 `post_process`（前处理先同步生成子输入，再异步并发渲染）。如果在插件里做重型磁盘读取或耗时 CPU 算子，仍会直接卡住连接处理线程。
+- **同步阻塞提醒**：尽管插件接口文档列有异步辅助方法，但在 `v0.34.0` 主基线的在线封装里，服务依然会**同步调用**插件的 `parse_data`、`pre_process` 与 `post_process`（前处理先同步生成子输入，再异步并发渲染）。如果在插件里做重型磁盘读取或耗时 CPU 算子，仍会直接卡住连接处理线程。
 
 ### 五种上游插件组交给 vLLM 的东西不同
 
-除了昇腾额外为外部监控提供的 `ms_service_metric.providers`，上游 vLLM 在 `v0.30.0` 中一共定义了五种标准入口点组。它们都写在安装包元数据里，但**返回的东西、生效的进程范围以及默认放行策略**完全不同：
+除了昇腾额外为外部监控提供的 `ms_service_metric.providers`，上游 vLLM 在 `v0.34.0` 中一共定义了五种标准入口点组。它们都写在安装包元数据里，但**返回的东西、生效的进程范围以及默认放行策略**完全不同：
 
 | 上游插件组名 | 入口交回什么 | 落在哪类进程与默认放行策略 |
 |---|---|---|
@@ -184,26 +184,26 @@ file: plugin-registration-flow
 
 ### 三组六个入口分别接管了什么
 
-在 `v0.30.0` 主基线中，`vllm-ascend` 在安装包里一共声明了三组、六个扩展入口，各司其职：
+在 `v0.34.0` 主基线中，`vllm-ascend` 在安装包里一共声明了三组、六个扩展入口，各司其职： 如果日志显示平台探测失败，先看外部插件的 `warning`，再开 `debug` 查内置候选。模型执行使用 MRV2，`_ensure_global_patch` 直接调用 `adapt_patch`。
 
 | 入口名（所在组） | 调用后真正做了什么 | 谁在后面消费它 |
 |---|---|---|
 | `ascend`（平台组 `vllm.platform_plugins`） | 直接返回昇腾平台类路径文字 `vllm_ascend.platform.NPUPlatform` | 上游平台仲裁器，拍板选中后再导入并创建唯一平台对象 |
-| `ascend_kv_connector`（通用组） | 首行先打全局补丁，再登记 KV 缓存跨实例搬运连接器与权重传输引擎 | 开启预填充/解码分离（PD 分离）或权重传输时按配置挑选实现 |
-| `ascend_model_loader`（通用组） | 首行先打全局补丁，再登记两种昇腾专属权重加载器：[Netloader](netloader-guide.md) 与跨实例直传加载器 [RFork](rfork.md) | 命令行指定对应权重加载格式时创建加载器 |
+| `ascend_kv_connector`（通用组） | 首行先打全局补丁，再登记 KV 缓存与编码缓存传输连接器、权重传输引擎 | 开启预填充/解码分离（PD 分离）或权重传输时按配置挑选实现 |
+| `ascend_model_loader`（通用组） | 首行先打全局补丁，再登记三种昇腾专属权重加载器：[Netloader](netloader-guide.md)、大张量加载器 `bigtensorloader` 与跨实例直传加载器 [RFork](rfork.md) | 命令行指定对应权重加载格式时创建加载器 |
 | `ascend_service_profiling`（通用组） | 首行先打全局补丁，生成服务级性能采集配置 | 开启服务级性能剖析功能时读取采集配置 |
-| `ascend_model`（通用组） | **不打全局补丁**，只向模型注册表追加 `29` 条「架构名 → 昇腾实现类路径」懒映射 | 引擎按模型 `config.json` 里的架构名查找实现类时 |
-| `vllm-ascend`（指标组 `ms_service_metric.providers`） | 暴露昇腾服务指标提供者入口 | 外部可观测性/监控系统拉取服务级推理指标时 |
+| `ascend_model`（通用组） | **不打全局补丁**，只向模型注册表追加 `40` 条「架构名 → 昇腾实现类路径」懒映射 | 引擎按模型 `config.json` 里的架构名查找实现类时 |
+| `vllm-ascend`（指标组 `ms_service_metric.providers`） | 从 `observability.ms_metrics` 提供服务指标 | 外部可观测性/监控系统拉取服务级推理指标时 |
 
 ### 平台入口只交一个名字，不交类
 
 为什么平台入口 `ascend` 费尽周折只返回一个普通字符串，而不是直接 `import NPUPlatform` 把类交出去？答案藏在导入副作用里：昇腾平台模块文件顶部会引入昇腾工具模块，而工具模块在顶层直接执行了 `import torch_npu`（昇腾 PyTorch 底层适配库）。在未显式指定纯 CPU 目标时，vLLM 探测阶段要先逐个询问 5 个内置平台候选与所有外部插件——如果刚询问就被迫导入各家驱动库，哪怕最终没选中它，也会平白拖慢启动甚至在无卡环境触发底层库报错。
 
-只交回一串路径文字，就能把真正导入 `NPUPlatform` 与 `torch_npu` 的动作稳稳推迟到“最终拍板选中昇腾”之后。也要顺便分清另一层误区：**导入 `torch_npu` 本身并不等于已经初始化昇腾设备运行时**；真正容易在多进程分叉前过早拉起设备运行时的操作，是提前调用查显存等设备接口（`v0.30.0` 已在设备查询处设了初始化前守卫，详见[平台实现](npu-platform.md)）。
+只交回一串路径文字，就能把真正导入 `NPUPlatform` 与 `torch_npu` 的动作稳稳推迟到“最终拍板选中昇腾”之后。也要顺便分清另一层误区：**导入 `torch_npu` 本身并不等于已经初始化昇腾设备运行时**；真正容易在多进程分叉前过早拉起设备运行时的操作，是提前调用查显存等设备接口（`v0.34.0` 已在设备查询处设了初始化前守卫，详见[平台实现](npu-platform.md)）。
 
 ### 模型入口：只登记花名册，此时既不建层也不读权重
 
-`ascend_model` 做的事情非常克制：它只是把 `29` 条「架构名 → 昇腾实现类路径」的字符串记录写进 `ModelRegistry`（模型注册表），**此刻既不会创建哪怕一层神经网络，也不会去磁盘碰一下权重文件**。
+`ascend_model` 做的事情非常克制：它只是把 `40` 条「架构名 → 昇腾实现类路径」的字符串记录写进 `ModelRegistry`（模型注册表），**此刻既不会创建哪怕一层神经网络，也不会去磁盘碰一下权重文件**。
 
 像 `Qwen3-8B`（`Qwen3ForCausalLM`）和 `Qwen3-30B-A3B`（`Qwen3MoeForCausalLM`）这类标准解码器架构，上游 vLLM 已经原生内置，昇腾插件根本不需要重复抄写模型代码，而是靠 `NPUPlatform` 在执行期接管注意力与算子；只有上游尚未收录或需要昇腾专属结构与缓存排布的架构（如 Gemma4、Kimi-K3/KimiLinear、DeepSeek-V4、MiniMax-M3 及各类投机草稿头等），才由 `ascend_model` 登记或覆写到昇腾实现。因此排查模型上线问题时，务必把三步拆开看：
 
@@ -235,7 +235,7 @@ $$N_{\text{reg}} = 1_{\text{前端}} + 1_{\text{EngineCore}} + 4_{\text{Worker}}
 
 ## 插件发现、白名单与多进程加载排障核对
 
-改动 `VLLM_PLUGINS`、`VLLM_TARGET_DEVICE` 或跨版本升级前，建议先打开 [推理工作台](#/tools) 核对环境变量冲突与四版本行为变化；实际启动卡壳时，按下面这张分层排查表对号入座：
+改动 `VLLM_PLUGINS`、`VLLM_TARGET_DEVICE` 或跨版本升级前，建议先打开 [推理工作台](#/tools) 核对环境变量冲突与跨版本行为变化；实际启动卡壳时，按下面这张分层排查表对号入座：
 
 | 排障现象或生产场景 | 真实根因与代码门禁 | 首选处置方式 |
 |---|---|---|
@@ -252,8 +252,8 @@ $$N_{\text{reg}} = 1_{\text{前端}} + 1_{\text{EngineCore}} + 4_{\text{Worker}}
 
 ### 怎么开与关键代码链路
 
-- **昇腾三组六入口与实现细节**：`v0.30.0` 基线在 `setup.py` 的 `entry_points` 中声明 `vllm.platform_plugins`（`ascend`）、`vllm.general_plugins`（`ascend_kv_connector`、`ascend_model_loader`、`ascend_service_profiling`、`ascend_model`）与 `ms_service_metric.providers`（`vllm-ascend`）三组共六个入口 [C1]。`vllm_ascend/__init__.py` 中 `_ensure_global_patch()` 用 `_GLOBAL_PATCH_APPLIED` 做进程内幂等并调用 `adapt_patch(is_global_patch=True)`；`register()` 仅返回 `"vllm_ascend.platform.NPUPlatform"`；前三个通用入口首行均先补全局补丁再登记对应连接器、加载器（`Netloader` / `RFork`）与性能采集配置，唯独 `register_model()` 不补丁 [C2]，直接转调 `vllm_ascend/models/__init__.py` 向 `ModelRegistry` 写入 `29` 条架构字符串懒映射 [C3]。平台模块引入的 `vllm_ascend/utils.py` 在模块顶层 `import torch_npu` [C4]，由此推知平台入口“只交类名不交类”可将运行库导入推迟到平台仲裁落定之后 [D]。
-- **上游发现、白名单过滤、平台仲裁与五组插件契约**：`vllm/plugins/__init__.py` 定义五组插件常量；`load_plugins_by_group()` 通过 `importlib.metadata.entry_points` 扫描、`VLLM_PLUGINS` 按入口名精确过滤，并在 `plugin.load()` 外层捕获异常仅打印 `Failed to load plugin` 日志跳过；`load_general_plugins()` 先将模块级 `plugins_loaded` 置真再无 `try` 顺序执行各函数；`load_endpoint_plugins()` 默认拒绝未在 `VLLM_PLUGINS` 显式列出的路由插件，且校验 `required_tasks` 交集 [C5][S10][S12]。`vllm/platforms/__init__.py` 的 `resolve_current_platform_cls_qualname()` 在显式指定 `VLLM_TARGET_DEVICE="cpu"` 时直接返回 CPU 平台，常规场景下探测内置候选与外部插件（异常记 `debug` 日志）、唯一激活外部插件压过内置、多激活报 `RuntimeError`，由 `current_platform` 懒解析并缓存 [C6]。EngineCore 侧在 `EngineCore.__init__` 开头调用 `load_general_plugins()` [C7]。
+- **昇腾三组六入口与实现细节**：`v0.34.0` 基线在 `setup.py` 的 `entry_points` 中声明 `vllm.platform_plugins`（`ascend`）、`vllm.general_plugins`（`ascend_kv_connector`、`ascend_model_loader`、`ascend_service_profiling`、`ascend_model`）与 `ms_service_metric.providers`（`vllm-ascend`）三组共六个入口 [C1]。`vllm_ascend/__init__.py` 中 `_ensure_global_patch()` 用 `_GLOBAL_PATCH_APPLIED` 做进程内幂等并调用 `adapt_patch(is_global_patch=True)`；`register()` 仅返回 `"vllm_ascend.platform.NPUPlatform"`；前三个通用入口首行均先补全局补丁再登记对应连接器、加载器（`bigtensorloader` / `Netloader` / `RFork`）与性能采集配置，唯独 `register_model()` 不补丁 [C2]，直接转调 `vllm_ascend/models/__init__.py` 向 `ModelRegistry` 写入 `40` 条架构字符串懒映射 [C3]。平台模块引入的 `vllm_ascend/utils.py` 在模块顶层 `import torch_npu` [C4]，由此推知平台入口“只交类名不交类”可将运行库导入推迟到平台仲裁落定之后 [D]。
+- **上游发现、白名单过滤、平台仲裁与五组插件契约**：`vllm/plugins/__init__.py` 定义五组插件常量；`load_plugins_by_group()` 通过 `importlib.metadata.entry_points` 扫描、`VLLM_PLUGINS` 按入口名精确过滤，并在 `plugin.load()` 外层捕获异常仅打印 `Failed to load plugin` 日志跳过；`load_general_plugins()` 先将模块级 `plugins_loaded` 置真再无 `try` 顺序执行各函数；`load_endpoint_plugins()` 默认拒绝未在 `VLLM_PLUGINS` 显式列出的路由插件，且校验 `required_tasks` 交集 [C5][S10][S12]。`vllm/platforms/__init__.py` 的 `resolve_current_platform_cls_qualname()` 在显式指定 `VLLM_TARGET_DEVICE="cpu"` 时直接返回 CPU 平台，常规场景下探测内置候选与外部插件（内置探测异常记 `debug`，外部探测异常记 `warning`）、唯一激活外部插件压过内置、多激活报 `RuntimeError`，由 `current_platform` 懒解析并缓存 [C6]。EngineCore 侧在 `EngineCore.__init__` 开头调用 `load_general_plugins()` [C7]。
 - **IO Processor 与统计记录器入口**：`vllm/entrypoints/pooling/pooling/io_processor.py` 的 `PluginWithIOProcessorPlugins` 在线先同步调用插件 `parse_data` / `pre_process` 生成渲染参数，并在 `post_process_online` 兼容旧版 `output_to_response`（打印废弃告警）[C8][S11]；`vllm/v1/metrics/loggers.py` 的 `load_stat_logger_plugin_factories()` 校验每个统计插件必须是 `StatLoggerBase` 子类否则抛 `TypeError` [C9]。昇腾官方文档入口与离线快照供延伸导航对照 [S13][S14]。
 
 ### 推导假设与未核边界

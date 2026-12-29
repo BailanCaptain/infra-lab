@@ -6,5 +6,5 @@ size: [900, 432]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L79-L126'
     symbols: ['_compute_routing', 'e_score_correction_bias', '_native_grouped_topk', '_renormalize_topk_weights', 'routed_scaling_factor']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L92-L130'
     symbols: ['AscendSharedExperts', 'PreparedSharedExpertExecution', 'SubmittedSharedExpertGateUp']

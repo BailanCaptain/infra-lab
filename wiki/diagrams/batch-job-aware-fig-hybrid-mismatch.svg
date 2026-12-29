@@ -50,5 +50,5 @@
   <text x="624" y="296" font-size="13.5" fill="#4d5652">上游借块仍按各组真实块数硬检查</text>
   <text x="624" y="318" font-size="13.5" fill="#065f56">单组 Qwen3-8B (B=128) 无此偏差</text>
 
-  <text x="16" y="362" font-size="13.5" fill="#66716d">注：v0.30.0 / main 已按 is_prefix_cacheable 过滤私有尾状态组重算 GLM 的 B；组合实际效果仍待实跑核验</text>
+  <text x="16" y="362" font-size="13.5" fill="#66716d">v0.34.0 的尾状态改用私有环形块。上图只将排序规则代入历史五组布局，实际预算须按部署重算。</text>
 </svg>

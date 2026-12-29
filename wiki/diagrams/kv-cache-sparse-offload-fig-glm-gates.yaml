@@ -1,12 +1,18 @@
 mode: native-svg
 id: kv-cache-sparse-offload-fig-glm-gates
 caption: >-
-  GLM 双机（Atlas 800 A2）启用 Sparse KV offload 的五道门槛（四道代码硬拦：仅放行 A3、仅 PD D 端、仅单缓存组同块长、v0.30.0/main 默认热槽 -1 按 3 个 MTP 草稿解出 8,192 且旧默认 4,096 均除不尽 640 块长；以及一项非代码硬拦：未列入官方已验证清单，源码 index_topk 检查本身可通过）与假设放开后的定额热缓冲（3.75 GiB）对迁走主 KV（48.8 GiB，默认主机预算 110 GiB/DP 装得下，128 GiB/DP 为显式示例）显存收支比例。
+  GLM 双机（Atlas 800 A2）启用 Sparse KV offload 的五道门槛（四道代码硬拦：仅放行 A3、实际卸载限 PD 解码端、各组须同块长且仅一组驻主机、v0.34.0 默认热槽按 3 个 MTP 草稿得 8,192，无法按 640 块长对齐；以及一项非代码硬拦：未列入官方已验证清单，源码 index_topk 检查本身可通过）与假设放开后的定额热缓冲（3.75 GiB）对迁走主 KV（48.8 GiB，默认主机预算 110 GiB/DP 装得下，128 GiB/DP 为显式示例）显存收支比例。
 size: [900, 374]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2176-L2186
     symbols: [A3]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1908
     symbols: [SparseKVOffloadConfig, topk_buffer_size]
-  - source: vllm-ascend@8d6180e2:vllm_ascend/ascend_config.py#L1775-L1869
+  - source: vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1934
     symbols: [SparseKVOffloadConfig, topk_buffer_size, dram_size_per_dp_GB]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L616-L624
+    symbols: [_infer_group_block_sizes, block_sizes]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1567-L1579
+    symbols: [host_group_ids, store_on_host]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L852-L856
+    symbols: [topk_buffer_size, block_size]

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 880" width="1160" height="880" role="img" aria-label="昇腾五层运行时栈全景蓝图：顶部双行图例区分控制逻辑、常驻显存状态、昇腾运行时、多卡通信与互斥红线；中上展示容器内工作进程的算子下发逻辑、容器用户态主机分配器与设备显存分配器状态；中下展示容器设备透传栈与多卡通信及三层超时守卫；底部横切展示宿主机 root 内核参数与物理硬件基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾五层运行时栈全景蓝图（v0.30.0 主基线）</title>
+  <title>昇腾五层运行时栈全景蓝图（v0.34.0 主基线）</title>
   <desc>全景呈现 vLLM-Ascend Python 业务层之下的五层昇腾运行时架构与关键调优旋钮落点：容器内 NPUWorker 进程左侧为层 ③ Host 到 Device 算子下发与编译缓存（无状态控制逻辑，含 TASK_QUEUE_ENABLE、CPU_AFFINITY_CONF、ACL_OP_INIT_MODE 及图捕获/容错红线）与容器进程用户态主机分配器（LD_PRELOAD=libtcmalloc.so，容器内导出、不跨容器透传），右侧为层 ④ NPUCachingAllocator 常驻 HBM 显存池（expandable_segments 虚拟段跨流复用、KV 池及与 max_split_size_mb/睡眠/RL 互斥顺序）；中下左侧为层 ② 容器设备栈四件套与宿主机驱动 HAL 挂载（/dev/davinci*、davinci_manager、devmm_svm、hisi_hdc、libascend_hal.so 与 npu-smi info 四数体检），右侧为层 ⑤ 多卡 HCCL 通信展开、非 torch 常驻中转缓冲、QoS 与三层独立超时闹钟（libhccl.so 与多进程 RPC）；底部横切为层 ① 宿主机 OS 内核四项稳态调优（须宿主机 root 设置、跨容器共享）与物理昇腾计算互联基座。</desc>
   <defs>
     <marker id="rt5-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -21,7 +21,7 @@
 
   <!-- Title & Two-Row Semantic Legend Bar -->
   <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾五层运行时栈全景蓝图：控制逻辑、常驻状态与调优旋钮落点</text>
-  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">v0.30.0 主基线 · Python 业务层之下的五层架构与边界</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">v0.34.0 主基线 · Python 业务层之下的五层架构与边界</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
   <!-- Legend Row 1: Node Roles -->
@@ -211,7 +211,7 @@
   <rect x="1060" y="572" width="64" height="17" rx="4" fill="#b54237"/>
   <text x="1092" y="584.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">三层超时</text>
   <text x="608" y="586" font-size="13" font-weight="700" fill="#8f3229">独立计时的三套超时闹钟（防误杀与快速失败）</text>
-  <text x="608" y="607" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">RPC 300→3000s | CONNECT 120/1200s | EXEC 如 1836/1091/204s</text>
+  <text x="608" y="607" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">RPC 300→3000s | CONNECT 如 120s | EXEC 如 1836/1091s</text>
   <text x="608" y="628" font-size="12" fill="#4d5652">RPC&lt;1836s 抬升；main 容错按 npu_op_timeout_seconds 覆写 EXEC/EVENT</text>
 
   <!-- ==================== INTER-LAYER BRIDGE BAND 2 (y=654..710, height=56) ==================== -->

@@ -30,11 +30,19 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/ops/kimi_kda.py#L232-L475'
   - 'vllm-ascend@db701c1f:vllm_ascend/device/device_op.py#L719-L793'
   - 'vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L5039-L5083'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L140-L266'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L548'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L170-L244'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L429-L461'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L803-L824'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L613-L628'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/mtp.py#L166-L183'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L51-L115'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.3-Flash.md#L350-L358'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kv_cache.py#L132-L171'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L913-L932'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L825-L848'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/recoverssm_config.py#L13-L36'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: attention-qkv
@@ -71,7 +79,7 @@ relations:
     kind: builds-on
     note: 承接单请求主线第 4 站，展开 34 层 KDA 与 11 层稀疏 MLA 的逐头状态与 Lightning Indexer 选块细节
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-29'
 ---
 
 标准稠密或分组查询（GQA）模型每一层都按位置保存并通读全部历史 `K`、`V`；`GLM-5.3-Flash` 则把 `45` 层主干拆成 `34` 层线性递推注意力（KDA）与 `11` 层零维位置编码的稀疏潜注意力（稀疏 MLA），外加第 `45` 层同样走稀疏 MLA 的多词草稿层（MTP）。本分册沿用例外 B 历史绑定案例（两台 8 卡 Atlas 800 A2、`TP8 / DP2 / EP16`，控制流 `vllm@0fc695fc` + 执行侧 `vllm-ascend@db701c1f`，部署前提见[我们的部署](glm-5-3-flash-two-node.md#部署前提)），集中核算公式、访存上界、零维 NoPE 与后端三条目注册。
@@ -203,24 +211,30 @@ file: attention-backend-choice
 file: attention-backend-family-fig-layer-grouping
 ```
 
+**换到 `v0.34.0` 怎么读这张账？** KDA 把六路输入合成一次投影，启用预填充上下文并行（PCP）时按 `TP × PCP` 分头。稀疏索引器也会按行分摊工作，仍要求 NoPE，并拒绝解码上下文并行（DCP）。主缓存与压缩索引分开选精度。A3 可选 INT8 索引器，950DT 示例选 FP8，尾状态用每条请求私有的 FP32 环形缓冲。
+
+开启 ReplaySSM 时，KDA 验稿只记录紧凑更新，二代模型运行器（MRV2）等拒绝采样确定接受长度后再提交状态。这样被拒绝的草稿不会推进下一轮的递推起点。该路径要求启用投机、关闭随机舍入且 `PP = DCP = 1`；`PCP > 1` 时还要求本端为 KV 生产者。
+
+主干清单还会把 `2,051` 个逻辑名额补到 `2,176` 列。填充列不参与打分。核算工作区时要看实际分配宽度，启用草稿步间复用只能省掉重复选取，不能删掉历史 KV。
+
 ## 生产边界与防坑速查表
 
 在双机上落地 `GLM-5.3-Flash` 稀疏 MLA 与 KDA 混合注意力时，以下五类边界最容易踩坑（骨干 mHC/MoE 与 W8A8 量化边界见[分册二](glm-5-3-flash-mhc-and-moe.md)）：
 
-| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.30.0+` 社区演进（`glm5next`） | 工程处置要点 |
+| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.34.0` 社区演进（`glm5next`） | 工程处置要点 |
 | --- | --- | --- | --- |
 | **误把 `num_key_value_heads=64` 当 MHA/GQA 或把 `1` 当 MQA** | 稀疏 MLA 按 `1` 个 `512` 维潜向量槽记账并在 TP8 间整份复制；KDA 按头等分 `64` 头定长状态 | 同机制；迁入 `models/glm5next/attention.py` 与 `kda.py` | 估算单卡显存时，MLA 不可除以 `8`，KDA 不可按序列长度线性乘 |
 | **强行开启 RoPE 或设置非零 `qk_rope_head_dim`** | 主注意力与索引器缺参数直接报错；检查点无 RoPE 权重 | `Glm5NextKPoolIndexerBackend` 明确校验 `qk_rope_head_dim == 0` 否则拒启 | 严禁在 `--hf-overrides` 中为 GLM-5.3-Flash 强加 RoPE 维度或 YaRN 缩放 |
-| **整模型开启上下文并行（PCP / DCP）** | KDA prefill 遇 CP `> 1` 抛 `NotImplementedError`；稀疏 MLA 拒返回 **LSE**（Softmax 分母对数和，跨卡分段合并用） | `v0.30.0` 索引器同拒 PCP/DCP；`v0.34.0 / main` 索引器与 KDA 放开 PCP，但 **DCP 仍全线拒绝** | 开启 PCP 须核对目标版本是否同时放开 KDA 与索引器，DCP 暂不可直接套用 |
-| **主缓存精度与 `sparse_mode` 校验报错** | 主 MLA 写死 `BF16`（忽略 `--kv-cache-dtype`）；仅认 `sparse_mode=3`，角色须匹配三元组顺序 | `v0.30.0+` 主 MLA 支持 **SFA C8**（稀疏融合注意力主缓存 8 位整数量化；索引池仍 `BF16`、尾状态仍 `FP32`） | 升级后开启 C8 须重新核算页字节与块长，不可沿用旧 `BF16` 预算 |
-| **误把 `index_topk=2048` 当缓存裁剪上限或忽略 MTP 清单工作区** | 必须保留全部 `133K` 历史；主干+MTP 位置清单另占 `132.1 MiB/卡` | 延续全历史保留；`v0.30.0+` 支持通过 `index_share_for_mtp_iteration` 开启 MTP 步间复用 | 显存预算须单独留出位置清单工作区与 KDA `12` 块号整块开销 |
+| **整模型开启上下文并行（PCP / DCP）** | KDA prefill 遇 CP `> 1` 抛 `NotImplementedError`；稀疏 MLA 拒返回 **LSE**（Softmax 分母对数和，跨卡分段合并用） | `v0.34.0 / main` 索引器与 KDA 放开 PCP，但 **KPool 仍拒绝 DCP** | 开启 PCP 须核对目标版本是否同时放开 KDA 与索引器，DCP 暂不可直接套用 |
+| **主缓存精度与 `sparse_mode` 校验报错** | 主 MLA 写死 `BF16`（忽略 `--kv-cache-dtype`）；仅认 `sparse_mode=3`，角色须匹配三元组顺序 | `v0.34.0` 主 MLA 支持 **SFA C8**；索引器可独立选择 BF16、INT8 或 FP8，须匹配硬件 | 升级后开启 C8 须重新核算页字节与块长，不可沿用旧 `BF16` 预算 |
+| **误把 `index_topk=2048` 当缓存裁剪上限或忽略 MTP 清单工作区** | 必须保留全部 `133K` 历史；主干+MTP 位置清单另占 `132.1 MiB/卡` | 延续全历史保留；`v0.34.0` 支持通过 `index_share_for_mtp_iteration` 开启 MTP 步间复用 | 历史预算须单独留出清单与 KDA 的 `12` 块；现役版本按实际组数重算 |
 
 ## 对照源码
 
 本分册正文数值与执行链严格钉住例外 B 历史双机案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f` + 模型配置 `690b7052` + 官方双机教程 `0576b647`）[S1][S2]：
 
-- **层分流、稀疏 MLA 与三条目注册**：按层号区分 KDA 与稀疏 MLA、稀疏 MLA 构造（缩放 `qk_head_dim ** -0.5`、零维 NoPE 跳过旋转、`q_lora_rank=1536` 合并压缩）及主干位置清单缓冲见 `glm5_next.py`[C3]；MTP 第 `45` 层清单向上对齐至 `2176` 见 `glm5_next_mtp.py`[C6]；主缓存 `BF16` 写死与三份缓存角色顺序校验见 `indexer_kpool_mla.py`[C7]；Runner 按「后端类名 + 缓存规格」分组见 `model_runner_v1.py`[C14]。
+- **层分流、稀疏 MLA 与三条目注册**：按层号区分 KDA 与稀疏 MLA、稀疏 MLA 构造（缩放 `qk_head_dim ** -0.5`、零维 NoPE 跳过旋转、`q_lora_rank=1536` 合并压缩）及主干位置清单缓冲见 `glm5_next.py`[C3]；MTP 第 `45` 层清单向上对齐至 `2176` 见 `glm5_next_mtp.py`[C6]；主缓存 `BF16` 写死与三份缓存角色顺序校验见 `indexer_kpool_mla.py`[C7]；Runner 按「后端类名 + 缓存规格」分组见历史运行器[C14]。
 - **Lightning Indexer 与 SFA 内核**：kpool 压池与选位入口见 `glm5_next.py`、`glm5_next_lightning_indexer.py`（Triton vs PyTorch 分派）与 Triton 实现（仅完整池打分、展开并补尾、宽 `2051`、临时 `FP32` 分数行分块）[C9][C10]；推理稀疏重写（区别于单测 `_sparse_attention_pytorch`）与设备算子（`sparse_mode=3`、不返回 LSE）见 `indexer_kpool_mla_v1.py` 与 `device_op.py`[C8][C13]。
 - **34 层 KDA 状态与执行**：KDA 状态形状、核长与投机格数校验见 `kimi_kda_state.py`[C11]；GDN 后端上报、Prefill 分段 `chunk_kda_fwd` / 拒 PCP 与 Decode `recurrent_kda` 见 `kimi_kda.py`[C12]。
-- **`v0.30.0+` 社区演进**：`v0.30.0`（`c09d3e20`）拆入 `models/glm5next/` 子包并将 KDA 六个输入投影合为 `in_proj_qkvbfg_a`，`Glm5NextKPoolIndexerBackend` 负责零维 NoPE 索引与 `set_skip_topk` 步间复用[C15]；四版本完整演进矩阵由外部切片合成呈现。
+- **`v0.34.0`** 的融合投影见 `glm5next/attention.py` 与 `kda.py` [C15][C16]，NoPE 和 DCP 校验见 `indexer_kpool.py` [C17]。清单补齐、步间复用和索引精度依次见来源 18–21。环形状态、PCP 输入恢复与验稿提交条件见来源 22–25。
 - **推导与待核边界**：`33.6 / 370 MFLOP`、单查询 `22.0 / 89.4 MiB / 1.40 GiB`、`132.1 MiB` 清单工作区、`18.2 / 85.0 / 95.6 MiB` KDA 三口径与 `6,827` token（补齐页口径）/ `[7,041, 7,680]` token（`12` 块号离散口径）交点均由模型配置与源码公式静态推出[D]；`R1` 的 `4` token 提示词为教学设定[A]。待核：A2 实机上 SFA 与索引器的真实 HBM 流量、tiling 复用率、长上下文索引器耗时占比以及 AscendC 内部短卷积按 `num_accepted_tokens` 回退实现尚缺设备 trace 实测[I]。
