@@ -389,7 +389,7 @@ function DuelTransportBar({
           onChange={(e) => tour.seek(e.currentTarget.valueAsNumber)}
         />
         <span className="town-film-time">
-          {clock.time.toFixed(1)}s / {max.toFixed(0)}s
+          {clock.time.toFixed(1)}s / {max.toFixed(1)}s
         </span>
         {canToggleFilm(s) && (
           <button
@@ -397,7 +397,7 @@ function DuelTransportBar({
             className="town-film-pill"
             data-testid="duel-toggle-2d-btn"
             aria-pressed={s.film}
-            title="展开同步 2D 对照原理图解"
+            title="展开并排 2D 对照原理图解"
             onClick={tour.toggleFilm}
           >
             <FilmIcon size={14} />

@@ -371,7 +371,7 @@ export function readings(s: Study): Row[] {
         ];
       return [
         ...overlap(s, true),
-        row("910B3 实测", "Y", [
+        row("910B3 v0.30.0", "Y", [
           `${timing.matmulSpeedup.toFixed(2)}× GEMM`,
           `${timing.segmentSpeedup.toFixed(2)}× 全段`,
         ]),

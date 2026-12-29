@@ -248,7 +248,7 @@ function loom(k: Kit) {
     k.cyl("brass", brass, 0, 0.026, 0, 0.145, 0.066, 0.145, 0, 0, 0, jack);
     const bead = k.pivot(0, 0, 0, lead);
     k.orb(k.glow, 0xffffca, 0, 0, 0, 0.087, 0.087, 0.087, 0, 0, 0, bead);
-    k.motion.push(({ state, study }) => {
+    k.motion.push(({ state, study, propPatch }) => {
       const dest = connectedSocket(row, state.crystals, study);
       lead.scale.setScalar(dest ? 1 : 0.00001);
       leds.scale.copy(lead.scale);
@@ -265,7 +265,13 @@ function loom(k: Kit) {
         last = dest;
         next.line.dispose();
       }
-      curve.getPointAt((state.time * 0.43 + row * 0.219 + 0.113) % 1, bead.position);
+      const act5Pin =
+        !study && propPatch && (propPatch.act === undefined || propPatch.act === 5)
+          ? propPatch.activePin
+          : undefined;
+      const pinHot = act5Pin !== undefined && row === act5Pin % addresses.length;
+      bead.scale.setScalar(pinHot ? 1.55 : act5Pin !== undefined ? 0.72 : 1);
+      curve.getPointAt((state.time * (pinHot ? 0.85 : 0.43) + row * 0.219 + 0.113) % 1, bead.position);
     });
   }
   // Put the lamp on the cap next to the bridge. The gear above the

@@ -56,6 +56,14 @@ export function workshopLink(intent: LabLearningIntentV1) {
   };
 }
 
+export function wikiBackLink(pageId: string, intent?: LabLearningIntentV1 | null): string {
+  const base = `/wiki/${encodeURIComponent(pageId)}`;
+  if (!intent || intent.pageId !== pageId) return base;
+  const ver = `?ver=${encodeURIComponent(intent.targetVersion)}`;
+  const hash = intent.anchor ? `#${encodeURIComponent(intent.anchor)}` : "";
+  return `${base}${ver}${hash}`;
+}
+
 // Optional one-shot transfer for hosts without history state. Never persist trace data.
 type IntentStorage = Pick<Storage, "setItem" | "getItem" | "removeItem">;
 export function storeLearningIntent(intent: LabLearningIntentV1, storage?: IntentStorage) {

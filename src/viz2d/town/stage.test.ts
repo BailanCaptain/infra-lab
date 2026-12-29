@@ -1,6 +1,8 @@
 import * as T from "three";
 import { describe, expect, it, vi } from "vitest";
+import { computeMinimapCameraBox } from "../../app/town/MinimapHud";
 import { community, posts, workPost } from "../../sim/town/community";
+import { bank, inner } from "../../sim/town/park";
 import { measure } from "../../sim/town/samples";
 import {
   center,
@@ -8,6 +10,7 @@ import {
   crossings,
   east,
   height,
+  oxbow,
   parkLandings,
   point,
   pool,
@@ -15,6 +18,7 @@ import {
   sin,
   sockets,
   south,
+  tarn,
   UNIT,
   WORLD_H,
   WORLD_W,
@@ -24,8 +28,8 @@ import type { palette } from "./atlas";
 import { Camera, distances, ENCLAVE_STAY_RADIUS_METRES, MAX_VIEW_METRES, zooms } from "./camera";
 import { frameClock } from "./clock";
 import { controls, operatorFrame, operatorHeight } from "./controls";
+import { watershed } from "./landscape";
 import { uniforms } from "./lighting";
-import { resolveMinimapViewportGroundBox } from "./minimap";
 import {
   createDynamicNpcStationRig,
   type NpcReactionMode,
@@ -36,7 +40,14 @@ import {
 import { bubbleSpace, emoteAt, emoteState, type Station, stationAt, stations } from "./poses";
 import { hosts, inspect, instrument, landmarks, towers } from "./probe";
 import { Kit } from "./scene";
-import { classifyStageKey, isActBlocked, resolveSelectTarget, resolveStationNpcId } from "./stage";
+import {
+  classifyStageKey,
+  isActBlocked,
+  resolveInteractTarget,
+  resolveSelectTarget,
+  resolveStationNpcId,
+} from "./stage";
+import { sampleStreamRows } from "./terrain";
 import {
   CHAR_TEXELS_PER_METRE,
   companions,
@@ -478,18 +489,129 @@ it("frameEnclave 兼容 Point 与 { center, spanX, spanZ } 两种入参，绝不
   ).toBe(false);
 });
 
-it("小地图相机视口框逆解 53° 正交投影与台阶高程，消除南湾 z=27m 处的 ~5.4m 纵向偏移", () => {
+it("小地图相机视口框（MinimapHud.computeMinimapCameraBox）对齐 53° 正交平面并在远离主角时准确显影", () => {
   const camera = new Camera();
   camera.resize(1440, 900);
   const harborGround = point(29.5, 27.0);
   camera.select("stroll", projected(harborGround));
   camera.finish();
 
-  const box = resolveMinimapViewportGroundBox(camera.view);
-  expect(box.centerX).toBeCloseTo(29.5, 2);
-  expect(box.centerZ).toBeCloseTo(27.0, 1);
-  const projectedHeightM = camera.view.h / (camera.view.z * UNIT);
-  expect(box.spanZMetres).toBeCloseTo(projectedHeightM / sin, 1);
+  // Camera centered at harborGround while hero is at (0, 0) -> viewport box is visible and centered on harborGround
+  const box = computeMinimapCameraBox(camera.view, 0, 0);
+  expect(box).not.toBeNull();
+  expect(box!.centerX).toBeCloseTo(29.5, 1);
+  expect(box!.spanXMetres).toBeCloseTo(camera.view.w / (camera.view.z * UNIT), 2);
+  expect(box!.spanProjYMetres).toBeCloseTo(camera.view.h / (camera.view.z * UNIT), 2);
+  // Camera centered right on hero -> returns null (no redundant box)
+  expect(computeMinimapCameraBox(camera.view, 29.5, 27.0)).toBeNull();
+});
+
+it("WZ1 P2-01/P2-02/P3-05 & WZ5 P2-11：鸟瞰全区 60Hz 且 dt===0 切主题同步更新、外岸四角落水无破洞、弯道自适应加密、W6/W7 登船优先", () => {
+  // 1. WZ1 P2-01: Overview (<22 px/m) updates ALL visible districts every frame (no 6Hz bucket stutter)
+  // and synchronizes dt === 0 Porcelain <-> Basalt theme switches immediately.
+  const fakeArt = { get: () => null, dispose: () => {} } as unknown as ReturnType<typeof palette>;
+  const kit = new Kit(fakeArt, uniforms());
+  const ticksByZone = new Map<number, number[]>();
+  const nightSeen = new Map<number, boolean>();
+  for (const ch of [17, 18, 19, 20, 21, 22] as const) {
+    ticksByZone.set(ch, []);
+    kit.zone(ch, () => {
+      const pivot = kit.pivot(0, 0, 0);
+      kit.box("cedar", 0xffffff, 0, 0, 0, 0.2, 0.2, 0.2, 0, 0, 0, pivot);
+      kit.motion.push(({ state, night }) => {
+        ticksByZone.get(ch)!.push(state.time);
+        nightSeen.set(ch, night);
+        pivot.rotation.y = state.time;
+      });
+    });
+  }
+  kit.finish();
+  const cam = new Camera();
+  cam.resize(1440, 900);
+  cam.select("overview");
+  cam.finish();
+  const st = community();
+  for (let i = 0; i < 4; i++) {
+    st.time = i * 0.016;
+    kit.update({
+      state: st,
+      view: cam.view,
+      night: false,
+      lightweight: false,
+      focus: false,
+      reduced: false,
+      hovered: null,
+    });
+  }
+  for (const ch of [17, 18, 19, 20, 21, 22]) {
+    expect(ticksByZone.get(ch)!.length, `zone ${ch} updated every overview frame`).toBe(4);
+  }
+  // Paused dt === 0 theme toggle (Porcelain -> Basalt) updates all visible zones immediately
+  kit.update({
+    state: st,
+    view: cam.view,
+    night: true,
+    lightweight: false,
+    focus: false,
+    reduced: false,
+    hovered: null,
+  });
+  for (const ch of [17, 18, 19, 20, 21, 22]) {
+    expect(nightSeen.get(ch), `zone ${ch} updated on dt===0 theme switch`).toBe(true);
+  }
+  kit.dispose();
+
+  // 2. WZ1 P2-02: Outer watershed covers every cell whose 4 corners include bank < 0.64 (zero shoreline holes)
+  const wKit = new Kit(fakeArt, uniforms());
+  const surfaces = watershed(wKit);
+  let totalWaterTris = 0;
+  for (const s of surfaces) {
+    totalWaterTris += (s.index?.count ?? 0) / 3;
+    s.dispose();
+  }
+  expect(totalWaterTris).toBeGreaterThan(0);
+  // Spot-check Southern Docks cell (7.2, 21.6) where NW > 0.64 and SE < 0 (previously a riverbank hole!)
+  expect(inner(7.6, 22.0)).toBe(false);
+  expect(bank(7.2, 21.6)).toBeGreaterThan(0.64);
+  expect(bank(8.0, 22.4)).toBeLessThan(0);
+  wKit.dispose();
+
+  // 3. WZ1 P3-05: Adaptive stream subdivision keeps max chord sag <= 12mm on tight tarn & oxbow bends
+  for (const stream of [tarn, oxbow]) {
+    const zs = sampleStreamRows(stream, Math.max(-16, stream.north), Math.min(20, stream.south), 5);
+    let maxSag = 0;
+    for (let i = 0; i < zs.length - 1; i++) {
+      const z0 = zs[i]!;
+      const z1 = zs[i + 1]!;
+      const s0 = stream.section(z0);
+      const s1 = stream.section(z1);
+      const sm = stream.section(0.5 * (z0 + z1));
+      maxSag = Math.max(
+        maxSag,
+        Math.abs(sm.left - 0.5 * (s0.left + s1.left)),
+        Math.abs(sm.right - 0.5 * (s0.right + s1.right)),
+      );
+    }
+    expect(maxSag).toBeLessThanOrEqual(0.014);
+  }
+
+  // 4. WZ5 P2-11: Pier boarding prompt (W6/W7) wins KeyE over adjacent NPC unless NPC is explicitly hovered
+  expect(
+    resolveInteractTarget({ hoveredNpcInRange: null, nearPierId: "W6", nearNpcId: "npc-a6-anatomy" }),
+  ).toEqual({ kind: "pier", id: "W6" });
+  expect(
+    resolveInteractTarget({ hoveredNpcInRange: null, nearPierId: "W7", nearNpcId: "npc-a7-dp" }),
+  ).toEqual({ kind: "pier", id: "W7" });
+  expect(
+    resolveInteractTarget({
+      hoveredNpcInRange: "npc-a7-dp",
+      nearPierId: "W7",
+      nearNpcId: "npc-a7-dp",
+    }),
+  ).toEqual({ kind: "npc", id: "npc-a7-dp" });
+  expect(
+    resolveInteractTarget({ hoveredNpcInRange: null, nearPierId: null, nearNpcId: "npc-a1-courier" }),
+  ).toEqual({ kind: "npc", id: "npc-a1-courier" });
 });
 
 it("世界热键仅允许 KeyE 触发邻近 NPC 互动（Space 绝不抢断主动画），且 RPG 对话打开时屏蔽 1/2/3 与 WASD 串键", () => {

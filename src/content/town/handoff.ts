@@ -17,9 +17,20 @@ function example(id: string) {
   return WAVE4_DEMO_PRESET_DEFAULTS.find((p) => p.id === preset);
 }
 
+export interface WorkshopLinkOverrides {
+  readonly batchTokens?: number;
+  readonly u?: number;
+  readonly version?: "v0.34.0" | "main";
+  readonly preset?: string;
+}
+
 // Never forward arbitrary search params or a command. Only fields accepted by
 // the workbench's calculator and workload readers cross the route boundary.
-export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs }) {
+export function workshopLink(
+  site: Site,
+  lesson?: { key: Lesson; inputs: Inputs },
+  overrides?: WorkshopLinkOverrides,
+) {
   // The town catalogue already binds canonical IDs, even before the reader snapshot loads.
   const canonicalId = site.id;
   const n = site.chapter;
@@ -27,7 +38,9 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
   const multimodal =
     !lesson && (canonicalId === "multimodal-inference" || canonicalId === "multimodal-encoder-cache");
   const pd =
-    n === 35 || canonicalId === "glm-5-3-flash-pd-and-offload" || canonicalId === "deepseek-serving-case";
+    (n === 35 && canonicalId !== "netloader-guide") ||
+    canonicalId === "glm-5-3-flash-pd-and-offload" ||
+    canonicalId === "deepseek-serving-case";
   const moe = n === 34 || n === 10;
   const cfg = new URLSearchParams({
     fromPage: canonicalId,
@@ -87,7 +100,7 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
     switch (lesson.key) {
       case "benchmark":
         load(benchmark.input, benchmark.output, benchmark.limit);
-        set("load.qps", benchmark.rate);
+        if (!benchmark.closed) set("load.qps", benchmark.rate);
         break;
       case "hardware":
         set("maxLen", hardware.context);
@@ -100,6 +113,18 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
         load(request.input, 1, 1);
         break;
     }
+  }
+  if (overrides?.version) {
+    cfg.set("version", overrides.version);
+  }
+  if (overrides?.preset) {
+    cfg.set("preset", overrides.preset);
+  }
+  if (overrides?.batchTokens !== undefined) {
+    set("batchTokens", overrides.batchTokens);
+  }
+  if (overrides?.u !== undefined) {
+    set("u", overrides.u);
   }
   return `#/tools?${cfg}`;
 }

@@ -169,9 +169,21 @@ export function watershed(k: Kit) {
           waterPos[p3 + 2] = z;
           waterUv[p2] = Math.max(0, -b);
           waterUv[p2 + 1] = sea;
-          if (i === side || j === rows || inner(x + 10 / side, z + 10 / rows)) continue;
-          if (b > -0.94) meadow.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
-          if (b < 0.64) stream.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
+        }
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < side; i++) {
+          const x = west + i * (20 / side),
+            z = north + j * (20 / rows);
+          if (inner(x + 10 / side, z + 10 / rows)) continue;
+          const id = i + stride * j;
+          const b00 = ridgeUv[id * 2]!;
+          const b10 = ridgeUv[(id + 1) * 2]!;
+          const b01 = ridgeUv[(id + stride) * 2]!;
+          const b11 = ridgeUv[(id + stride + 1) * 2]!;
+          if (Math.max(b00, b10, b01, b11) > -0.94)
+            meadow.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
+          if (Math.min(b00, b10, b01, b11) < 0.64)
+            stream.push(id, id + stride, id + 1, id + stride, id + stride + 1, id + 1);
         }
       const sec = sectorOf(west, north);
       if (meadow.length) {

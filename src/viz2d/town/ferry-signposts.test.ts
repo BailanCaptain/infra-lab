@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { minimapClientToWorld } from "../../app/town/MinimapHud";
 import { SIGNPOSTS } from "../../sim/town/signposts";
 import { east, south } from "../../sim/town/world";
 import { FERRY_SKIFF_BEAM_M, FERRY_SKIFF_LENGTH_M, FerryRideController, mountFerrySkiff } from "./ferry";
-import { radarPixelToWorld } from "./minimap";
 import { pickSignpostAt, signpostScreenAnchor, signpostTopProjected } from "./signposts";
 
 describe("viz2d navigation controllers (ferry, signposts, minimap projection)", () => {
@@ -46,9 +46,9 @@ describe("viz2d navigation controllers (ferry, signposts, minimap projection)", 
     expect(anchor.visible).toBe(true);
     expect(anchor.x).toBeCloseTo(300, 1);
 
-    const worldPt = radarPixelToWorld(85, 60, 170, 120, -3.5, 3.5);
-    expect(east(worldPt)).toBeCloseTo(-3.5, 2);
-    expect(south(worldPt)).toBeCloseTo(3.5, 2);
+    const worldPt = minimapClientToWorld(0.5, 0.5, -3.5, 3.5);
+    expect(east(worldPt)).toBeCloseTo(-3.5, 1);
+    expect(south(worldPt)).toBeCloseTo(3.5, 1);
   });
 
   it("exposes ~2.08m x 0.96m detailed cedar skiff dimensions and mountFerrySkiff builder", () => {

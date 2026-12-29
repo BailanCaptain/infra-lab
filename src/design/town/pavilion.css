@@ -113,8 +113,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 8px 14px;
+  padding: 8px 24px 8px 14px;
   overflow-x: auto;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
   border-bottom: 1px solid var(--journal-brass-soft, var(--color-line));
   background: var(--journal-paper, var(--color-surface));
 }

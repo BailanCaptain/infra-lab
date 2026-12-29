@@ -95,11 +95,19 @@ describe("stageActors Three.js Kit rig & camera framing (viz2d layer)", () => {
         focus: true,
         hovered: null,
         reduced: false,
-        study: { act: 5, chapter: 18, phase: 0, progress: 0.78 },
+        study: { act: 5, chapter: 18, phase: 3, progress: 0.78 },
       });
     }
     expect(rig.latest()?.beatIndex).toBe(2);
-    expect(rig.latest()?.sharedCrystals).toHaveLength(7);
+    // 2 canonical shared prefix blocks (P#1, P#4 with ref=2) + 7 landed arrivals (ref=1) = 9
+    expect(rig.latest()?.sharedCrystals).toHaveLength(9);
+    expect(
+      rig
+        .latest()
+        ?.sharedCrystals.filter((c) => c.refCount === 2)
+        .map((c) => c.blockId)
+        .sort((a, b) => a - b),
+    ).toEqual([1, 4]);
 
     // Returning to roam hides all pooled actors and clears latest frame
     for (const fn of kit.motion) {

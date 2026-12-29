@@ -1,5 +1,13 @@
 import { posts } from "./community";
-import { addresses, arrivals, blockAt, fraction, type Study } from "./demonstration";
+import {
+  addresses,
+  arrivals,
+  blockAt,
+  fraction,
+  pageRefsFromPool,
+  poolState,
+  type Study,
+} from "./demonstration";
 import { attendants, plots } from "./park";
 import { cos, east, lotus, meadowHeight, type Point, point, pool, sin, sockets, south, wheel } from "./world";
 
@@ -365,6 +373,7 @@ function evalPagedAllocation(
   p: number,
   b1End: number,
   b2End: number,
+  study: Study,
 ): ArchetypeOutput {
   const vessels: VesselSegmentState[] = [];
   const plaques: PlaqueActorState[] = [];
@@ -372,6 +381,8 @@ function evalPagedAllocation(
   const particles: StageParticleState[] = [];
   const actorCoords = new Map<string, StageCoord>();
   const count = spec.requestBlocks;
+  const cells = poolState(study);
+  const emittedBlocks = new Set<number>();
   // Float squarely in the open upper-center pool water (z ≈ 0.74..1.24),
   // >1.25 m south of the north stone coping wall (z = -0.54) so nothing ever clips!
   const pitch = 0.56;
@@ -430,6 +441,31 @@ function evalPagedAllocation(
   const startY = pool.level + 0.17;
   const settledBoatY = pool.level + 0.03;
 
+  // Derive shared prefix seals (ref = 2 on canonical P#4 / P#1) directly from demonstration.ts
+  // so 3D stage actors, crystal halos, and probe readouts share one ground truth.
+  for (const [idx, blockId] of ([addresses[0], addresses[1]] as const).entries()) {
+    const liveRefs = pageRefsFromPool(study, blockId, cells);
+    if (liveRefs >= 2) {
+      const { socketIndex, socket } = socketByPhysicalId(blockId);
+      emittedBlocks.add(blockId);
+      const glowT =
+        p >= b2End
+          ? easeOutCubic(Math.min(1, settledT * 2.2))
+          : easeOutCubic(seg(study.progress, 0.5, 0.78));
+      sharedCrystals.push({
+        blockId,
+        socketIndex,
+        x: socket.x,
+        y: socket.y,
+        z: socket.z,
+        refCount: liveRefs,
+        dualRingGlow: Math.max(0.05, glowT),
+        leadProgress: (0.35 + settledT * 0.65 + idx * 0.17) % 1,
+        leadOrigin: LOOM_ORIGIN,
+      });
+    }
+  }
+
   for (let i = 0; i < count; i++) {
     const targetBlock = spec.physicalTargets[i] ?? arrivals[i] ?? i;
     const { socketIndex, socket } = socketByPhysicalId(targetBlock);
@@ -457,44 +493,47 @@ function evalPagedAllocation(
     });
 
     if (flight >= 0.82) {
-      const ripple = p < b2End ? seg(flight, 0.82, 1) : (settledT * 1.4 + i * 0.17) % 1;
-      if (ripple > 0 && ripple < 1) {
+      const liveRefs = pageRefsFromPool(study, targetBlock, cells);
+      if (liveRefs > 0 && !emittedBlocks.has(targetBlock)) {
+        emittedBlocks.add(targetBlock);
+        const ripple = p < b2End ? seg(flight, 0.82, 1) : (settledT * 1.4 + i * 0.17) % 1;
+        if (ripple > 0 && ripple < 1) {
+          particles.push({
+            id: `p0-ripple-${i}`,
+            kind: "ripple",
+            x: snapStageTexel(socket.x),
+            y: snapStageTexel(pool.level + 0.03),
+            z: snapStageTexel(socket.z),
+            scale: 0.68 + ripple * 0.88,
+            alpha: (1 - ripple * 0.75) * 0.92,
+            tint: 0x0b877d,
+          });
+        }
+        const leadProgress = p >= b2End ? (0.35 + settledT * 0.65 + i * 0.11) % 1 : flight;
+        sharedCrystals.push({
+          blockId: targetBlock,
+          socketIndex,
+          x: socket.x,
+          y: socket.y,
+          z: socket.z,
+          refCount: liveRefs,
+          dualRingGlow: liveRefs >= 2 ? easeOutCubic(Math.min(1, settledT * 2.2)) : 0,
+          leadProgress,
+          leadOrigin: LOOM_ORIGIN,
+        });
         particles.push({
-          id: `p0-ripple-${i}`,
-          kind: "ripple",
-          x: snapStageTexel(socket.x),
-          y: snapStageTexel(pool.level + 0.03),
-          z: snapStageTexel(socket.z),
-          scale: 0.68 + ripple * 0.88,
-          alpha: (1 - ripple * 0.75) * 0.92,
-          tint: 0x0b877d,
+          id: `p0-lead-${i}`,
+          kind: "leadPulse",
+          x: snapStageTexel(lerp(LOOM_ORIGIN.x, socket.x, leadProgress)),
+          y: snapStageTexel(
+            lerp(LOOM_ORIGIN.y, socket.y + 0.34, leadProgress) + Math.sin(leadProgress * Math.PI) * 0.42,
+          ),
+          z: snapStageTexel(lerp(LOOM_ORIGIN.z, socket.z, leadProgress)),
+          scale: 0.75,
+          alpha: 0.95,
+          tint: 0x3658d8,
         });
       }
-      const leadProgress = p >= b2End ? (0.35 + settledT * 0.65 + i * 0.11) % 1 : flight;
-      const isSharedPrefix = p >= b2End && i < 2;
-      sharedCrystals.push({
-        blockId: targetBlock,
-        socketIndex,
-        x: socket.x,
-        y: socket.y,
-        z: socket.z,
-        refCount: isSharedPrefix ? 2 : 1,
-        dualRingGlow: isSharedPrefix ? easeOutCubic(Math.min(1, settledT * 2.2)) : 0,
-        leadProgress,
-        leadOrigin: LOOM_ORIGIN,
-      });
-      particles.push({
-        id: `p0-lead-${i}`,
-        kind: "leadPulse",
-        x: snapStageTexel(lerp(LOOM_ORIGIN.x, socket.x, leadProgress)),
-        y: snapStageTexel(
-          lerp(LOOM_ORIGIN.y, socket.y + 0.34, leadProgress) + Math.sin(leadProgress * Math.PI) * 0.42,
-        ),
-        z: snapStageTexel(lerp(LOOM_ORIGIN.z, socket.z, leadProgress)),
-        scale: 0.75,
-        alpha: 0.95,
-        tint: 0x3658d8,
-      });
     }
   }
 
@@ -530,12 +569,14 @@ function evalPrefixSharing(
   p: number,
   b1End: number,
   b2End: number,
+  study: Study,
 ): ArchetypeOutput {
   const vessels: VesselSegmentState[] = [];
   const plaques: PlaqueActorState[] = [];
   const sharedCrystals: SharedCrystalState[] = [];
   const particles: StageParticleState[] = [];
   const actorCoords = new Map<string, StageCoord>();
+  const cells = poolState(study);
 
   const u1 = seg(p, 0, b1End);
   const u2 = seg(p, b1End, b2End);
@@ -603,35 +644,42 @@ function evalPrefixSharing(
     });
   }
 
-  const refCount = p >= b1End + 0.12 ? 2 : 1;
+  const sharedGlow = easeOutCubic(seg(study.progress, 0.5, 0.78));
+  let prefixRef = 1;
   for (const [idx, blockId] of spec.sharedBlocks.entries()) {
     const { socketIndex, socket } = socketByPhysicalId(blockId);
+    const liveRefs = pageRefsFromPool(study, blockId, cells);
+    if (liveRefs > prefixRef) prefixRef = liveRefs;
     sharedCrystals.push({
       blockId,
       socketIndex,
       x: socket.x,
       y: socket.y,
       z: socket.z,
-      refCount,
-      dualRingGlow: refCount === 2 ? stampGlow : 0,
+      refCount: liveRefs,
+      dualRingGlow: liveRefs >= 2 ? Math.max(0.05, sharedGlow) : 0,
       leadProgress: (p * 1.6 + idx * 0.25) % 1,
       leadOrigin: LOOM_ORIGIN,
     });
   }
-  if (p >= b2End) {
+  const refCount = prefixRef;
+  if (study.progress >= 0.69) {
     const suffixBlock = spec.suffixBlocks[1] ?? addresses[3];
     const { socketIndex, socket } = socketByPhysicalId(suffixBlock);
-    sharedCrystals.push({
-      blockId: suffixBlock,
-      socketIndex,
-      x: socket.x,
-      y: socket.y,
-      z: socket.z,
-      refCount: 1,
-      dualRingGlow: 0,
-      leadProgress: u3,
-      leadOrigin: LOOM_ORIGIN,
-    });
+    const suffixRefs = pageRefsFromPool(study, suffixBlock, cells);
+    if (suffixRefs > 0) {
+      sharedCrystals.push({
+        blockId: suffixBlock,
+        socketIndex,
+        x: socket.x,
+        y: socket.y,
+        z: socket.z,
+        refCount: suffixRefs,
+        dualRingGlow: 0,
+        leadProgress: u3,
+        leadOrigin: LOOM_ORIGIN,
+      });
+    }
   }
 
   plaques.push(
@@ -1089,10 +1137,10 @@ export function evaluateStage(
   let arch: ArchetypeOutput;
   switch (script.archetype.kind) {
     case "paged-allocation":
-      arch = evalPagedAllocation(script.archetype, effectiveProgress, b1End, b2End);
+      arch = evalPagedAllocation(script.archetype, effectiveProgress, b1End, b2End, study);
       break;
     case "prefix-sharing":
-      arch = evalPrefixSharing(script.archetype, effectiveProgress, b1End, b2End);
+      arch = evalPrefixSharing(script.archetype, effectiveProgress, b1End, b2End, study);
       break;
     case "continuous-batch":
       arch = evalContinuousBatch(script.archetype, effectiveProgress, b1End, b2End);

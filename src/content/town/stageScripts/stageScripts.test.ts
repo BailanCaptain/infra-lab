@@ -71,10 +71,22 @@ describe("1 Act = 1 Flagship Animation stageScripts registry", () => {
 
     const act5 = resolveStageScript(5);
     const act5Stall = evaluateStage({ act: 5, phase: 0, progress: 0.2, chapter: 18 }, act5);
-    const act5Paged = evaluateStage({ act: 5, phase: 0, progress: 0.85, chapter: 18 }, act5);
+    const act5Paged = evaluateStage(
+      { act: 5, phase: 3, progress: 0.4, chapter: 18, actProgress: 0.85 } as Parameters<
+        typeof evaluateStage
+      >[0],
+      act5,
+    );
     expect(act5Stall.vessels[0]?.coupled).toBe(true);
     expect(act5Paged.vessels[0]?.coupled).toBe(false);
-    expect(act5Paged.sharedCrystals).toHaveLength(7);
+    // 2 canonical shared prefix blocks (P#1, P#4 with refCount=2) + 7 landed arrivals (refCount=1) = 9
+    expect(act5Paged.sharedCrystals).toHaveLength(9);
+    expect(
+      act5Paged.sharedCrystals
+        .filter((c) => c.refCount === 2)
+        .map((c) => c.blockId)
+        .sort((a, b) => a - b),
+    ).toEqual([1, 4]);
 
     // Branch trial resolution matches prefix-sharing and chunked-prefill stage archetypes
     expect(resolveStageScript(5, 1, "prefix").archetype.kind).toBe("prefix-sharing");

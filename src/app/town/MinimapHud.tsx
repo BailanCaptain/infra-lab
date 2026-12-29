@@ -35,14 +35,14 @@ export interface MinimapHudProps {
   onWalkTo?: (point: Point) => void;
 }
 
-const MINIMAP_ZOOM = 3.2;
+export const MINIMAP_ZOOM = 3.2;
 const NOOP_SUBSCRIBE = () => () => {};
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function computeRadarLayout(x: number, z: number, waypoint: WaypointTarget | null) {
+export function computeRadarLayout(x: number, z: number, waypoint: WaypointTarget | null) {
   const heroUv = worldToMapUv(x, z);
   const halfSpan = 0.5 / MINIMAP_ZOOM;
   const centerU = clamp(heroUv.u, halfSpan, 1 - halfSpan);
@@ -56,6 +56,65 @@ function computeRadarLayout(x: number, z: number, waypoint: WaypointTarget | nul
   const wpPctX = wpUv ? clamp((0.5 + (wpUv.u - centerU) * MINIMAP_ZOOM) * 100, 6, 94) : null;
   const wpPctY = wpUv ? clamp((0.5 + (wpUv.v - centerV) * MINIMAP_ZOOM) * 100, 8, 92) : null;
   return { centerU, centerV, imgTxPct, imgTyPct, heroPctX, heroPctY, wpPctX, wpPctY };
+}
+
+/**
+ * Pure helper powering the live MinimapHud camera viewport box on the 53° orthographic
+ * world-map-v2.webp plane. Returns `null` when camera is centered near the hero (`<= 1.8m`).
+ */
+export function computeMinimapCameraBox(
+  v: View,
+  heroX: number,
+  heroZ: number,
+): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly centerX: number;
+  readonly centerProjY: number;
+  readonly spanXMetres: number;
+  readonly spanProjYMetres: number;
+} | null {
+  if (!v || v.z <= 0) return null;
+  const projX = east({ x: v.x + v.w / (2 * v.z), y: v.y + v.h / (2 * v.z) });
+  const projY = south({ x: v.x + v.w / (2 * v.z), y: v.y + v.h / (2 * v.z) });
+  const heroUv = worldToMapUv(heroX, heroZ);
+  const camU = 0.5 + projX / WORLD_MAP_SPAN_X;
+  const camV = 0.5 + projY / WORLD_MAP_SPAN_Y;
+  if (Math.hypot((camU - heroUv.u) * WORLD_MAP_SPAN_X, (camV - heroUv.v) * WORLD_MAP_SPAN_Y) <= 1.8) {
+    return null;
+  }
+  const spanXMetres = v.w / (v.z * UNIT);
+  const spanProjYMetres = v.h / (v.z * UNIT);
+  const boxW = (spanXMetres / WORLD_MAP_SPAN_X) * WORLD_MAP_WIDTH;
+  const boxH = (spanProjYMetres / WORLD_MAP_SPAN_Y) * WORLD_MAP_HEIGHT;
+  return {
+    x: camU * WORLD_MAP_WIDTH - boxW * 0.5,
+    y: camV * WORLD_MAP_HEIGHT - boxH * 0.5,
+    width: Math.max(24, boxW),
+    height: Math.max(16, boxH),
+    centerX: projX,
+    centerProjY: projY,
+    spanXMetres,
+    spanProjYMetres,
+  };
+}
+
+/**
+ * Pure helper converting normalized radar click coordinates `[0..1, 0..1]` around `(heroX, heroZ)`
+ * into a world `Point`, matching MinimapHud right-click / Alt+click waypoint placement.
+ */
+export function minimapClientToWorld(
+  relX: number,
+  relY: number,
+  heroX: number,
+  heroZ: number,
+): Point {
+  const { centerU, centerV } = computeRadarLayout(heroX, heroZ, null);
+  const targetU = clamp(centerU + (relX - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
+  const targetV = clamp(centerV + (relY - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
+  return mapUvToWorld(targetU, targetV);
 }
 
 export function MinimapHud({
@@ -130,24 +189,13 @@ export function MinimapHud({
         lineRef.current.setAttribute("y2", layout.wpPctY.toFixed(2));
       }
       if (camBoxRef.current) {
-        if (v && v.z > 0) {
-          // Both Camera.view and world-map-v2.webp live in the exact same 53° orthographic plane
-          const projX = east({ x: v.x + v.w / (2 * v.z), y: v.y + v.h / (2 * v.z) });
-          const projY = south({ x: v.x + v.w / (2 * v.z), y: v.y + v.h / (2 * v.z) });
-          const heroUv = worldToMapUv(p.x, p.z);
-          const camU = 0.5 + projX / WORLD_MAP_SPAN_X;
-          const camV = 0.5 + projY / WORLD_MAP_SPAN_Y;
-          if (Math.hypot((camU - heroUv.u) * WORLD_MAP_SPAN_X, (camV - heroUv.v) * WORLD_MAP_SPAN_Y) > 1.8) {
-            const boxW = (v.w / (v.z * UNIT) / WORLD_MAP_SPAN_X) * WORLD_MAP_WIDTH;
-            const boxH = (v.h / (v.z * UNIT) / WORLD_MAP_SPAN_Y) * WORLD_MAP_HEIGHT;
-            camBoxRef.current.setAttribute("x", (camU * WORLD_MAP_WIDTH - boxW * 0.5).toFixed(1));
-            camBoxRef.current.setAttribute("y", (camV * WORLD_MAP_HEIGHT - boxH * 0.5).toFixed(1));
-            camBoxRef.current.setAttribute("width", Math.max(24, boxW).toFixed(1));
-            camBoxRef.current.setAttribute("height", Math.max(16, boxH).toFixed(1));
-            camBoxRef.current.style.display = "block";
-          } else {
-            camBoxRef.current.style.display = "none";
-          }
+        const camBox = v ? computeMinimapCameraBox(v, p.x, p.z) : null;
+        if (camBox) {
+          camBoxRef.current.setAttribute("x", camBox.x.toFixed(1));
+          camBoxRef.current.setAttribute("y", camBox.y.toFixed(1));
+          camBoxRef.current.setAttribute("width", camBox.width.toFixed(1));
+          camBoxRef.current.setAttribute("height", camBox.height.toFixed(1));
+          camBoxRef.current.style.display = "block";
         } else {
           camBoxRef.current.style.display = "none";
         }
@@ -182,12 +230,9 @@ export function MinimapHud({
 
   function placeThumbPin(clientX: number, clientY: number, rect: DOMRect, walkNow: boolean) {
     const p = currentPos();
-    const { centerU, centerV } = computeRadarLayout(p.x, p.z, waypoint);
     const relX = (clientX - rect.left) / Math.max(1, rect.width);
     const relY = (clientY - rect.top) / Math.max(1, rect.height);
-    const targetU = clamp(centerU + (relX - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
-    const targetV = clamp(centerV + (relY - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
-    const targetPt = mapUvToWorld(targetU, targetV);
+    const targetPt = minimapClientToWorld(relX, relY, p.x, p.z);
     const tx = east(targetPt);
     const tz = south(targetPt);
     if (

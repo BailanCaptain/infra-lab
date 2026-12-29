@@ -2392,9 +2392,9 @@ export function registerSkyCinema1To4(PJ) {
   const temperatureTracks = new WeakMap();
   // Act 3 · Phase 1: Temperature 温度缩放与 Softmax 归一化
   function drawAct3Phase1(ctx, P, p) {
-    // Smooth automated sweep between T=0.20 and T=1.30
-    const hotU = 0.5 - 0.5 * Math.cos(p * Math.PI * 2);
-    const temp = Math.round(lerp(20, 130, hotU)) / 100;
+    // Monotonic sweep T = 0.20 → 1.30 matching sim/town/chain.ts temperature(s) exactly
+    const hotU = clamp(p, 0, 1);
+    const temp = 0.2 + 1.1 * hotU;
     const probs = computeTempSoftmax(ACT3_TEMP_LOGITS, temp);
     const curColor = mixHex(P.ice, P.accent, hotU);
 

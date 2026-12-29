@@ -164,19 +164,19 @@ export const ACT_FLAGSHIPS_1_TO_4: Readonly<Record<1 | 2 | 3 | 4, StepStageScrip
       {
         kind: "trigger",
         range: [B3_1, B3_2],
-        chip: "温控截尾",
+        chip: "温控塑形",
         story:
-          "拧动黄铜温控阀除以 T 重塑水柱高低，Top-p = 0.90 竹浮标横杆落下截断低概率长尾（保留 90.45%）！",
-        kpi: { label: "T 缩放 + Top-p", value: "Top-p 0.90 留前 3 管重归一化", tone: "action" },
+          "拧动黄铜温控阀将 T 从 0.20 连续调至 1.30，除以 T 重塑 Softmax 水柱高低：低温尖锐保确定，高温平坦增多样！",
+        kpi: { label: "温度缩放 T", value: "T: 0.20 → 1.30 · P(。) 94.3% → 39.2%", tone: "action" },
         cameraTargets: lockedCourt(3),
       },
       {
         kind: "resolve",
         range: [B3_2, 1],
-        chip: "拍板落词",
+        chip: "截尾落词",
         story:
-          "保留的三根水柱重归一化，水轮舀出普通标点词元「。」(#1773，非 EOS=151645，故第四幕可继续续写「你呢？」)！",
-        kpi: { label: "核采样输出", value: "抽中标点「。」#1773 · 送第四幕续写", tone: "success" },
+          "回到基准 T = 1.0，Top-p = 0.90 核截断仅保留前 3 根水柱（累计 90.45%），重归一化后抽中普通标点「。」(#1773，非 EOS=151645，故第四幕可继续续写「你呢？」)！",
+        kpi: { label: "Top-p 核采样", value: "Top-p 0.90 留 90.45% → 抽中「。」#1773", tone: "success" },
         cameraTargets: lockedCourt(3),
       },
     ],
@@ -192,7 +192,7 @@ export const ACT_FLAGSHIPS_1_TO_4: Readonly<Record<1 | 2 | 3 | 4, StepStageScrip
       {
         id: "act3-b2",
         anchor: { kind: "court", chapter: 12, offsetY: 0.8 },
-        text: "⚡ 温控 T 塑形 · Top-p=0.90 截尾",
+        text: "⚡ 温控 T: 0.20→1.30 重塑 Softmax",
         tone: "action",
         visibleRange: [1 / 3, 0.65],
         priority: 3,
@@ -200,7 +200,7 @@ export const ACT_FLAGSHIPS_1_TO_4: Readonly<Record<1 | 2 | 3 | 4, StepStageScrip
       {
         id: "act3-b3",
         anchor: { kind: "court", chapter: 12, offsetY: 0.8 },
-        text: "✓ 重归一化抽中标点「。」#1773",
+        text: "✓ Top-p=0.90 留 3 管 →「。」#1773",
         tone: "success",
         visibleRange: [2 / 3, 1],
         priority: 3,
@@ -208,8 +208,8 @@ export const ACT_FLAGSHIPS_1_TO_4: Readonly<Record<1 | 2 | 3 | 4, StepStageScrip
     ],
     artisans: [
       { role: "sampler", pose: "alarm", range: [0, 1 / 3], bubbleText: "! 只取末行省算力" },
-      { role: "sampler", pose: "action", range: [1 / 3, 2 / 3], bubbleText: "⚡ 调温截尾留三管!" },
-      { role: "sampler", pose: "celebrate", range: [2 / 3, 1], bubbleText: "✓ 抽中首词句号!" },
+      { role: "sampler", pose: "action", range: [1 / 3, 2 / 3], bubbleText: "⚡ 拧阀调温看分布!" },
+      { role: "sampler", pose: "celebrate", range: [2 / 3, 1], bubbleText: "✓ 截尾抽中首词句号!" },
     ],
     archetype: { kind: "generic-court", primaryChapter: 12, tokens: ["。#1773", "！", "呀"] },
   },
@@ -379,7 +379,7 @@ export const ACT_FLAGSHIPS_5_TO_8: Readonly<Record<5 | 6 | 7 | 8, StepStageScrip
         range: [B4_2, 1],
         chip: "流水满拍",
         story:
-          "双缓冲将三块流水压至 12 拍（理想 1.5× 重叠）；另 910B3 W8A8 量化实测 GEMM 快 1.312×，计入 Vector 归一化与动态量化后整段为 1.095×！",
+          "双缓冲将三块流水压至 12 拍（理想 1.5× 重叠）；另 910B3（v0.30.0 历史实测）W8A8 量化 GEMM 快 1.312×，计入 Vector 归一化与动态量化后整段为 1.095×！",
         kpi: { label: "重叠与阿姆达尔", value: "双缓冲 18→12 拍 (1.5×) · W8A8 全段 1.10×", tone: "success" },
         cameraTargets: lockedCourt(6),
       },

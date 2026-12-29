@@ -185,6 +185,8 @@ it("Overview 分帧仅在 v.z * UNIT < 22 时启用，近景档位保持 60Hz �
       expect(kit.env.stampT.value).toBeCloseTo(state.time, 6);
       expect(kit.env.t.value).toBeCloseTo(10 + state.time, 6);
     }
+    // WZ1 P2-01: Overview keeps full 60Hz updates for visible districts (no 10-bucket 6Hz stutter)
+    // and immediately propagates dt === 0 theme switches (Porcelain <-> Basalt).
     camera.select("overview", point(0, 0));
     camera.finish();
     calls = 0;
@@ -201,8 +203,19 @@ it("Overview 分帧仅在 v.z * UNIT < 22 时启用，近景档位保持 60Hz �
         hovered: null,
       });
     }
-    expect(calls).toBeLessThan(12);
-    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(calls).toBe(24);
+    calls = 0;
+    kit.update({
+      state,
+      ambientTime: 20 + 24 * (1 / 60),
+      view: camera.view,
+      night: true,
+      lightweight: false,
+      focus: false,
+      reduced: false,
+      hovered: null,
+    });
+    expect(calls).toBe(1);
 
     // Codex #11: lanternGrid disposes old immutable WebGL2 texture storage before resizing image width
     const lamp1 = new T.PointLight(0xffb659, 1, 2, 1.33);

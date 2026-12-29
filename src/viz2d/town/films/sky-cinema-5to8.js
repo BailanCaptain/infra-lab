@@ -559,12 +559,13 @@ export function registerSkyCinema5To8(PJ) {
   function drawAct5Phase1(ctx, pal, p, t) {
     const dark = pal.isDark;
     const reqBIn = easeOutCubic(seg(p, 0.04, 0.24));
-    const hashHitP = easeOutCubic(seg(p, 0.22, 0.56));
-    const allocNewP = easeInOutCubic(seg(p, 0.52, 0.86));
+    const hashHitP = easeOutCubic(seg(p, 0.2, 0.5));
     const pktLoop = (t * 0.68) % 1;
-    const sharedHit0 = hashHitP > 0.42;
-    const sharedHit1 = hashHitP > 0.55;
-    const p5Allocated = allocNewP > 0.72;
+    // Lock prefix-hit (ref: 1→2) to p >= 0.5 and suffix P#5 allocation to p >= 0.69
+    // so 2D cinema, demonstration.ts referenceCount/fillPoolState, 3D crystals, and probes match 1:1.
+    const sharedHit0 = p >= 0.5;
+    const sharedHit1 = p >= 0.5;
+    const p5Allocated = p >= 0.69;
 
     // 1. 左侧：逻辑块与链式 block_hash 校验 (x: 14..304, y: 12..224)
     instrument(ctx, 14, 12, 290, 212, pal, { r: 9 });
@@ -1780,7 +1781,7 @@ export function registerSkyCinema5To8(PJ) {
     // Operator sample from the knowledge base. Use the same time axis for
     // both bars, including the quantization step in the W8A8 measurement.
     instrument(ctx, 540, 124, 306, 102, pal, { r: 8 });
-    drawText(ctx, "910B3 算子实测 · 矩阵乘和其余耗时 (μs)", 552, 138, {
+    drawText(ctx, "910B3 历史实测 (v0.30.0) · 矩阵乘与其余耗时 (μs)", 552, 138, {
       size: 9.5,
       weight: 800,
       color: pal.ink,
@@ -2314,8 +2315,7 @@ export function registerSkyCinema5To8(PJ) {
   function drawAct8Phase2(ctx, pal, p, t) {
     const dark = pal.isDark;
     const lockP = easeInOutCubic(seg(p, 0.0, 0.34));
-    const dialP = easeInOutCubic(seg(p, 0.3, 0.78));
-    const readyP = seg(p, 0.76, 1.0);
+    const readyP = seg(p, 0.28, 1.0);
     const pulse = 0.5 + 0.5 * Math.sin(t * 5.5);
 
     // 左侧：日志时间戳溯源 + 四卡安全水位收敛 (x: 14..574, y: 12..224)
@@ -2348,14 +2348,14 @@ export function registerSkyCinema5To8(PJ) {
       color: pal.weight,
     });
 
-    // Recalculate from the exact two-digit setting on the dial so that a
-    // paused frame can be checked directly against each rank's graph size.
+    // Step 3 (Phase 2) starts directly on the remediated retry budget (u = 0.85, margin = 9.14 GiB)
+    // matching equipment.ts reservoir(study), readings.ts, and #37/#40 probes from p = 0.
     const cW = 124,
       cGap = 13,
       cStartX = 26,
       cY = 62,
       cH = 152;
-    const curVal = Math.round(100 * lerp(startup.utilization, retry.utilization, dialP)) / 100;
+    const curVal = retry.utilization;
     const margin = startup.visible * (1 - curVal);
     const healed = margin >= startup.graph[3];
 

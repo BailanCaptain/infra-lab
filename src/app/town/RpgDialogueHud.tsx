@@ -12,7 +12,7 @@ import { Link } from "react-router";
 import { siteAt } from "../../content/town/catalogue";
 import { actNames } from "../../content/town/courts";
 import { guildSlotForPage } from "../../content/town/guildPavilions";
-import { workshopLink } from "../../content/town/handoff";
+import { type WorkshopLinkOverrides, workshopLink } from "../../content/town/handoff";
 import { type Lesson, lessons } from "../../content/town/lessons";
 import { type NpcStationDef, toNpcVisualAnchor } from "../../content/town/npcAnchors";
 import { stationById } from "../../content/town/npcDialogue";
@@ -323,7 +323,25 @@ export function RpgDialogueHud({
     ? station.spineChapters.map((n) => `#${String(n).padStart(2, "0")}`).join("·")
     : `第${station.act}幕`;
   const primarySite = siteAt(station.primaryWikiId);
-  const toolsHref = primarySite ? workshopLink(primarySite) : null;
+  let rpgOverrides: WorkshopLinkOverrides | undefined;
+  if (station.mechanic.kind === "valve-tune" && activeSession.interactionCount > 0) {
+    const selectedStop = station.mechanic.stops[activeSession.selectedIndex];
+    if (station.id === "npc-a5-operator" && selectedStop) {
+      const batchTokens =
+        selectedStop.id === "chunk256"
+          ? 256
+          : selectedStop.id === "chunk1024"
+            ? 1024
+            : selectedStop.id === "chunk8k"
+              ? 16384
+              : undefined;
+      if (batchTokens !== undefined) rpgOverrides = { batchTokens };
+    } else if (station.id === "npc-a8-harbormaster" && selectedStop) {
+      const u = selectedStop.id === "u085" ? 0.85 : selectedStop.id === "u092" ? 0.92 : undefined;
+      if (u !== undefined) rpgOverrides = { u };
+    }
+  }
+  const toolsHref = primarySite ? workshopLink(primarySite, undefined, rpgOverrides) : null;
   const pavilionId = pavilionForAct(station.act).id;
 
   return (
@@ -476,7 +494,12 @@ export function RpgDialogueHud({
           <button
             type="button"
             className="town-rpg-btn"
-            onClick={() => onOpenPavilion(guildSlotForPage(station.primaryWikiId)?.pavilionId ?? pavilionId)}
+            onClick={() =>
+              onOpenPavilion(
+                guildSlotForPage(station.primaryWikiId)?.pavilionId ?? pavilionId,
+                station.primaryWikiId,
+              )
+            }
           >
             藏书亭
           </button>

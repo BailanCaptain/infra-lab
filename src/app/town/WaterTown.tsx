@@ -36,7 +36,7 @@ import {
   chapters,
 } from "../../content/town/course";
 import { courtName } from "../../content/town/courts";
-import { guildSlotForPage } from "../../content/town/guildPavilions";
+import { GUILD_PAVILION_LORE, guildSlotForPage } from "../../content/town/guildPavilions";
 import { lessonNames, lessonSites } from "../../content/town/lessons";
 import {
   anchorForChapter,
@@ -45,14 +45,28 @@ import {
   resolveNpcStandCoord,
   toNpcVisualAnchor,
 } from "../../content/town/npcAnchors";
-import { parseLearningIntent } from "../../content/wiki/labLearningIntent";
+import {
+  type LabLearningIntentV1,
+  parseLearningIntent,
+  storeLearningIntent,
+  takeLearningIntent,
+} from "../../content/wiki/labLearningIntent";
 import { getTheme, subscribeTheme, toggleTheme } from "../../design/theme";
 import type { ActId, HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { enclaveForAct } from "../../sim/town/enclaves";
 import { type GuildPavilionId, pavilionById, pavilionForAct } from "../../sim/town/pavilions";
 import { isActUnlocked, isChapterUnlocked, TOTAL_CHAPTERS, unlockedActFor } from "../../sim/town/progression";
 import type { WaypointId } from "../../sim/town/waypoints";
-import { east, type Point, parkLandings, parkViews, point, south, spawn } from "../../sim/town/world";
+import {
+  east,
+  instrumentViews,
+  type Point,
+  parkLandings,
+  parkViews,
+  point,
+  south,
+  spawn,
+} from "../../sim/town/world";
 import type { TownStage, TownStatus } from "../../viz2d/town/stage";
 import { pavilionProjectedCenter } from "../../viz2d/town/villageProps";
 import { DistrictBanner, type DistrictBannerEvent } from "./DistrictBanner";
@@ -109,6 +123,24 @@ const prefetchFilm = createPrefetch(() =>
 );
 const prefetchRpgDialogue = createPrefetch(() => import("./RpgDialogueHud"));
 const prefetchStageScripts = createPrefetch(() => import("../../content/town/stageScripts"));
+
+function isSaveDataEnabled(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return Boolean(conn?.saveData);
+}
+
+function describeLearningIntent(intent: LabLearningIntentV1): string {
+  const origin = intent.caseId ? "工作台异常档案" : "Wiki 工坊定位";
+  const slot = guildSlotForPage(intent.pageId);
+  const targetLabel = slot
+    ? slot.originKind === "court"
+      ? `#${String(slot.chapter).padStart(2, "0")} ${chapterAt(slot.chapter).shortTitle ?? courtName(slot.chapter)}`
+      : `${GUILD_PAVILION_LORE[slot.pavilionId].title} · #${String(slot.chapter).padStart(2, "0")} ${courtName(slot.chapter)}`
+    : intent.pageId;
+  const anchorPart = intent.anchor ? ` · 小节「${intent.anchor}」` : "";
+  return `${origin} · ${targetLabel}${anchorPart} · 版本 ${intent.targetVersion}`;
+}
 
 const NPC_VISUAL_ANCHORS = NPC_ANCHORS.map((st) =>
   toNpcVisualAnchor(st, undefined, st.id === "npc-a5-operator" || st.id === "npc-a5-cat"),
@@ -291,16 +323,22 @@ function TownScene({ retry }: { retry: () => void }) {
   const s = useSyncExternalStore(tour.subscribe, tour.get, tour.get);
   const activeSite = s.pin?.chapter ?? (s.mode === "lesson" ? lessonSites[s.lesson] : s.chapter);
   const { pathname, search, key, state } = useLocation();
+  const [activeIntent, setActiveIntent] = useState<LabLearningIntentV1 | null>(null);
   const [learningNotice, setLearningNotice] = useState("");
   useEffect(() => {
-    const intent = parseLearningIntent(state?.labLearningIntent);
-    if (!intent || intent.pageId !== new URLSearchParams(search).get("node")) {
+    const nodeParam = new URLSearchParams(search).get("node");
+    const fromState = parseLearningIntent(state?.labLearningIntent);
+    if (fromState) {
+      storeLearningIntent(fromState);
+    }
+    const intent = fromState ?? (nodeParam ? takeLearningIntent() : null);
+    if (!intent || !nodeParam || intent.pageId !== nodeParam) {
+      setActiveIntent(null);
       setLearningNotice("");
       return;
     }
-    setLearningNotice(
-      `${intent.caseId ? "工作台" : "工坊定位"} · ${intent.pageId} · 阅读版本 ${intent.targetVersion}`,
-    );
+    setActiveIntent(intent);
+    setLearningNotice(describeLearningIntent(intent));
     const timer = window.setTimeout(() => setLearningNotice(""), 4600);
     return () => window.clearTimeout(timer);
   }, [state, search]);
@@ -526,11 +564,22 @@ function TownScene({ retry }: { retry: () => void }) {
         tour.unlockForDeepLink(slot.chapter);
         tour.roam();
         const pav = pavilionById(slot.pavilionId);
+        liveStore.setFastTravelChapter(null);
+        stage.current?.teleportHero(pav.landing, { cameraMode: "focus", suppressBanner: true });
         stage.current?.select("focus", pavilionProjectedCenter(pav));
         setPavilionDrawer({ open: true, pavilionId: slot.pavilionId, pageId: slot.pageId });
       } else if (targetSite) {
         tour.unlockForDeepLink(targetSite.chapter);
         setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
+        const heroTarget =
+          targetSite.kind === "court"
+            ? (() => {
+                const stand = resolveNpcStandCoord(anchorForChapter(targetSite.chapter));
+                return point(stand.x, stand.z);
+              })()
+            : targetSite.landing;
+        liveStore.setFastTravelChapter(targetSite.chapter);
+        stage.current?.teleportHero(heroTarget, { cameraMode: "focus", suppressBanner: true });
         tour.fly(targetSite);
       } else if (chapter) {
         const actId = chapter.act as ActId;
@@ -762,7 +811,7 @@ function TownScene({ retry }: { retry: () => void }) {
         tour.roam();
         const focusPt =
           slot.originKind === "court"
-            ? parkViews[slot.chapter]
+            ? (instrumentViews[slot.chapter] ?? parkViews[slot.chapter])
             : pavilionProjectedCenter(pavilionById(slot.pavilionId));
         if (focusPt) stage.current?.select("focus", focusPt);
         setPavilionDrawer({ open: true, pavilionId: slot.pavilionId, pageId: slot.pageId });
@@ -773,13 +822,30 @@ function TownScene({ retry }: { retry: () => void }) {
     [tour],
   );
 
+  const handleToggleFreeRoam = useCallback(() => {
+    setLockedNotice(null);
+    const wasFree = tour.get().progression.freeRoam;
+    tour.toggleFreeRoam();
+    if (wasFree) {
+      const nextSnap = tour.get();
+      const curAct = stage.current?.getTelemetry().act;
+      if (curAct !== undefined && !isActUnlocked(nextSnap.progression, curAct)) {
+        const safeCh = nextSnap.progression.unlockedChapter;
+        const safePt = parkLandings[safeCh] ?? parkLandings[1] ?? spawn;
+        liveStore.setFastTravelChapter(null);
+        stage.current?.teleportHero(safePt, { cameraMode: "stroll", suppressBanner: true });
+      }
+    }
+  }, [liveStore, tour]);
+
   useLayoutEffect(() => {
     let closed = false;
     let idleId: number | null = null;
+    let rafId: number | null = null;
     let unsubIdlePrefetch: (() => void) | null = null;
     let prefetchScheduled = false;
     function armIdlePrefetch() {
-      if (closed || typeof window.requestIdleCallback !== "function") return;
+      if (closed || isSaveDataEnabled() || typeof window.requestIdleCallback !== "function") return;
       const schedule = () => {
         if (closed || prefetchScheduled) return;
         prefetchScheduled = true;
@@ -797,7 +863,10 @@ function TownScene({ retry }: { retry: () => void }) {
         liveStore.getClockState() === "idle" ||
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ) {
-        schedule();
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          if (!closed) schedule();
+        });
         return;
       }
       unsubIdlePrefetch = liveStore.subscribeHz(() => {
@@ -926,6 +995,10 @@ function TownScene({ retry }: { retry: () => void }) {
       closed = true;
       unsubIdlePrefetch?.();
       unsubIdlePrefetch = null;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       if (idleId !== null && typeof window.cancelIdleCallback === "function") {
         window.cancelIdleCallback(idleId);
         idleId = null;
@@ -1161,7 +1234,7 @@ function TownScene({ retry }: { retry: () => void }) {
                   setPavilionDrawer({ open: true, pavilionId, pageId: pageId ?? null });
                 }}
                 onCompleteChapters={(chs) => {
-                  for (const chNum of chs) tour.markChapterCompleted(chNum);
+                  for (const chNum of chs) tour.markChapterCompleted(chNum, true);
                 }}
                 onClose={tour.closeNpc}
               />
@@ -1202,7 +1275,7 @@ function TownScene({ retry }: { retry: () => void }) {
       {s.panel && (
         <TownLazyBoundary resetKey={s.panel}>
           <Suspense fallback={null}>
-            <LazyDocks s={s} tour={tour} />
+            <LazyDocks s={s} tour={tour} learningIntent={activeIntent} />
           </Suspense>
         </TownLazyBoundary>
       )}
@@ -1213,6 +1286,7 @@ function TownScene({ retry }: { retry: () => void }) {
               open={pavilionDrawer.open}
               pavilionId={pavilionDrawer.pavilionId}
               initialPageId={pavilionDrawer.pageId}
+              learningIntent={activeIntent}
               onSelectPavilion={(id) => {
                 setPavilionDrawer((p) => ({ ...p, pavilionId: id, pageId: null }));
                 stage.current?.select("focus", pavilionProjectedCenter(pavilionById(id)));
@@ -1265,10 +1339,7 @@ function TownScene({ retry }: { retry: () => void }) {
               onClose={() => setWorldMap((w) => ({ ...w, open: false }))}
               onFastTravel={handleFastTravel}
               onToggleWaypoint={setWaypoint}
-              onToggleFreeRoam={() => {
-                setLockedNotice(null);
-                tour.toggleFreeRoam();
-              }}
+              onToggleFreeRoam={handleToggleFreeRoam}
               onResetProgress={() => {
                 hasMovedRef.current = false;
                 spawnOriginRef.current = parkLandings[1]!;
@@ -1312,10 +1383,7 @@ function TownScene({ retry }: { retry: () => void }) {
               ? "已开启自由探索（全 8 幕畅行），点击切回循序主线模式"
               : "当前循序主线模式，点击一键解锁全 8 幕自由探索"
           }
-          onClick={() => {
-            setLockedNotice(null);
-            tour.toggleFreeRoam();
-          }}
+          onClick={handleToggleFreeRoam}
         >
           {s.progression.freeRoam ? <Unlock size={14} /> : <Compass size={14} />}
           <span>

@@ -381,15 +381,32 @@ function beacons(d: Device) {
     lamp.position.set(u, y + lensY + 0.19, z + lensZ + 0.277);
     lamp.userData.switched = true;
     k.lamps.push(lamp);
-    d.animate((p, s) => {
-      // Free roam previews the #40 first-fault tableau (3 lit amber towers + 1 dark smoking lead tower);
-      // active study runs remain 100% driven by darkTower(s, rank).
-      const down = s ? darkTower(s, rank) : rank === 3;
+    const forensicRing = d.joint(a, seat + 0.08, b);
+    forensicRing.scale.setScalar(0.0001);
+    k.add(k.ring, k.glow, rank === 3 ? coral : gold, 0, 0, 0, 1.64, 1.64, 1.2, pi / 2, 0, 0, forensicRing);
+    k.add(k.ring, k.glow, 0xfff0b2, 0, 0.06, 0, 1.38, 1.38, 0.9, pi / 2, 0, 0, forensicRing);
+    d.animate((p, s, f) => {
+      // Both free roam (s === undefined) and active study runs share darkTower(s, rank)
+      // so #40 Rank 3 outage matches probes.ts, equipment.ts, and L3 parkMap.ts 1:1.
+      const down = darkTower(s, rank);
+      const highlighted =
+        !s &&
+        Boolean(
+          f.propPatch &&
+            (f.propPatch.act === undefined || f.propPatch.act === 8) &&
+            f.propPatch.highlightRank === rank,
+        );
       lamp.visible = !down;
       lit.scale.setScalar(down ? 0.0001 : 1);
       out.scale.setScalar(down ? 1 : 0.0001);
       sweep.scale.setScalar(down ? 0.0001 : 1);
       sweep.rotation.y = 0.376 * (1.5 - rank) + 0.287 * Math.sin(p * tau + rank);
+      if (highlighted) {
+        const pulse = f.reduced ? 1 : 1 + 0.07 * Math.sin((f.ambientTime ?? f.state.time) * 4.5);
+        forensicRing.scale.setScalar(pulse);
+      } else {
+        forensicRing.scale.setScalar(0.0001);
+      }
     });
   }
 }

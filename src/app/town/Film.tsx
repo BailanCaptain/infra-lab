@@ -168,7 +168,7 @@ function StageTransportBar({
         </button>
         <FilmPlayhead tour={tour} s={s} label="动画播放进度" />
         <span className="town-film-time">
-          {clock.time.toFixed(1)}s / {max.toFixed(0)}s
+          {clock.time.toFixed(1)}s / {max.toFixed(1)}s
         </span>
         <label className="town-stage-continuous" title="本幕播放结束后自动顺流进入下一幕">
           <input type="checkbox" checked={s.continuous} onChange={tour.toggleContinuous} />
@@ -440,9 +440,21 @@ function FilmProjector({
                 </button>
               </>
             )}
-            <FilmPlayhead tour={tour} s={s} label="动画播放进度" />
+            {s.trial ? (
+              <span
+                className="town-film-tag"
+                title="上方为静态并排公式对照；滑块用于同步控制下方双 3D 视口进度"
+              >
+                静态并排图解
+              </span>
+            ) : null}
+            <FilmPlayhead
+              tour={tour}
+              s={s}
+              label={s.trial ? "3D 同屏对照进度" : "动画播放进度"}
+            />
             <span className="town-film-time">
-              {clock.time.toFixed(1)}s / {max.toFixed(0)}s
+              {clock.time.toFixed(1)}s / {max.toFixed(1)}s
             </span>
             {canCompare && (
               <button

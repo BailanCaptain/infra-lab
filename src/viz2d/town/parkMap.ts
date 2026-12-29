@@ -216,7 +216,7 @@ export function parkMap(
         circle(s.x + (s.type === "desk" ? 0.52 : 0), row - 0.18, 0.145, gold);
     }
   }
-  function devices({ view, study, state, hostChapter, night, npcAnchors }: Frame) {
+  function devices({ view, study, state, hostChapter, night, npcAnchors, propPatch }: Frame) {
     j.beginLighting(night);
     const scale = view.z * UNIT;
     for (const marker of markers) {
@@ -266,12 +266,25 @@ export function parkMap(
         j.plate(x, row, p.width, p.depth, patterns[n >= 36 ? 5 : n >= 23 && n <= 29 ? 4 : 2], 0.154);
       }
       if (n === 40) {
+        const forensicRank =
+          !focused && propPatch && (propPatch.act === undefined || propPatch.act === 8)
+            ? propPatch.highlightRank
+            : undefined;
         for (const [i, [a, b, rise, size]] of lookout.entries()) {
           const ground = floor(a, b) - (0.404 + rise) * tilt;
           j.foot(a, ground + 0.135, 0.84, 0.84, "#55594e");
           j.foot(a, ground, 0.83, 0.83, j.rock);
           j.foot(a, ground, 0.646, 0.646, j.brass);
           j.foot(a, ground, 0.612, 0.612, "#454e55");
+          if (forensicRank === i) {
+            g.save();
+            g.strokeStyle = i === 3 ? "#ef572a" : "#f9d378";
+            g.lineWidth = 0.14;
+            g.beginPath();
+            g.arc(a, ground, 1.02, 0, Math.PI * 2);
+            g.stroke();
+            g.restore();
+          }
           card(darkTower(focused, i) ? "outage" : "lighthouse", a, ground + 0.441, size);
         }
       } else instrument(n, x, onWater(n) || n === 16 ? wet(x, z) : row, focused, progress);

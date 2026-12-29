@@ -1,4 +1,4 @@
-import { referenceCount } from "../../sim/town/demonstration";
+import { blockAt, referenceCount } from "../../sim/town/demonstration";
 import { east, lotus, sideSockets, sin, sockets, south, UNIT } from "../../sim/town/world";
 import type { ArtSource } from "./atlas";
 import type { Frame } from "./canvas2d";
@@ -137,7 +137,8 @@ export function mapHydraulics(g: CanvasRenderingContext2D, j: Joinery, art: ArtS
       "#ff724b",
     );
   }
-  function pool({ study, state }: Frame) {
+  function pool({ study, state, propPatch }: Frame) {
+    const act5Patch = !study && propPatch && (propPatch.act === undefined || propPatch.act === 5) ? propPatch : undefined;
     for (const { x, z } of sideSockets) {
       const row = z - 0.568 * rise;
       plate(x, row, 0.495, 0.486, brass, 0.104);
@@ -145,24 +146,44 @@ export function mapHydraulics(g: CanvasRenderingContext2D, j: Joinery, art: ArtS
     }
     for (const [i, v] of sockets.entries()) {
       const row = v.z - v.y * rise;
-      if (state.crystals[i]) jewel(v.x, row, 0.491, shine[Number(v.gold)]!);
+      const blockId = blockAt[i]!;
+      const patchLit = Boolean(act5Patch?.crystalsLit?.includes(blockId));
+      if (state.crystals[i] || patchLit) jewel(v.x, row, 0.491, shine[Number(v.gold)]!);
       else foot(v.x, row, 0.224, 0.191, "#1d455484");
+      if (patchLit) {
+        g.save();
+        g.strokeStyle = "#ffdf72";
+        g.lineWidth = 0.08;
+        g.beginPath();
+        g.arc(v.x, row, 0.36, 0, tau);
+        g.stroke();
+        g.strokeStyle = "#fff1a8";
+        g.lineWidth = 0.045;
+        g.beginPath();
+        g.arc(v.x, row, 0.48, 0, tau);
+        g.stroke();
+        g.restore();
+      }
     }
     plate(6.6, 4.435, 1.641, 1.409);
     face(6.6, 4.435, 1.478, 1.247, "#67412f");
+    const activePinRow =
+      act5Patch?.activePin !== undefined ? act5Patch.activePin % addresses.length : -1;
     for (let i = 0; i < addresses.length; i++) {
       const dest = connectedSocket(i, state.crystals, study);
       const z = 3.989 + i * 0.306;
+      const pinHot = i === activePinRow;
       if (dest) {
-        g.strokeStyle = shine[Number(dest.gold)]!;
-        g.lineWidth = 0.039;
+        g.strokeStyle = pinHot ? "#ffdf72" : shine[Number(dest.gold)]!;
+        g.lineWidth = pinHot ? 0.068 : 0.039;
         g.beginPath();
         g.moveTo(dest.x, dest.z - dest.tip * rise);
         g.quadraticCurveTo(dest.x, 3.724, 6, z);
         g.stroke();
       }
-      face(6.594, z, 1.304, 0.047, brass);
-      for (let n = 0; n < 5; n++) boss(6 + n * 0.284, z, 0.069, dest ? brass : "#917054");
+      face(6.594, z, 1.304, pinHot ? 0.072 : 0.047, pinHot ? "#ffdf72" : brass);
+      for (let n = 0; n < 5; n++)
+        boss(6 + n * 0.284, z, 0.069, pinHot ? "#fff1a8" : dest ? brass : "#917054");
     }
   }
   return (frame: Frame, lit = false) => {

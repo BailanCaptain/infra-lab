@@ -250,8 +250,9 @@ export function evaluateRpgSession(spec: RpgMechanicSpec, state: RpgSessionState
     case "pin-routing": {
       const pin = spec.pins[idx]!;
       const isHit = Boolean(pin.target);
-      const tone: StageTone = !interacted ? "kv" : isHit || state.solved ? "success" : "action";
-      const npcPose: ArtisanPose = !interacted ? "idle" : isHit ? "celebrate" : "action";
+      const hasTarget = spec.pins.some((p) => p.target);
+      const tone: StageTone = !interacted ? "kv" : isHit ? "success" : hasTarget ? "danger" : "action";
+      const npcPose: ArtisanPose = !interacted ? "idle" : isHit ? "celebrate" : hasTarget ? "alarm" : "action";
       return {
         state,
         solved: state.solved,

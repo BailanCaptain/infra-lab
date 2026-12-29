@@ -18,6 +18,7 @@ import { actNames, courtName } from "../../content/town/courts";
 import { experiment, lessonNames, lessons } from "../../content/town/lessons";
 import { anchorForChapter } from "../../content/town/npcAnchors";
 import { inspectReading } from "../../content/town/probes";
+import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import {
   isActUnlocked,
@@ -140,11 +141,16 @@ function Contents({ tour, s }: Guided) {
     </>
   );
 }
-function Evidence({ s, tour }: Guided) {
+function Evidence({
+  s,
+  tour,
+  learningIntent,
+}: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
   const site = s.pin!;
   const chapter = chapterAt(site.chapter);
   const linkedPage = sourceFor(site);
   const wikiId = linkedPage?.id ?? siteOf(site).id;
+  const wikiTo = wikiBackLink(wikiId, learningIntent);
 
   if (site.kind === "anchor") {
     return (
@@ -155,7 +161,7 @@ function Evidence({ s, tour }: Guided) {
           </span>
           <span className="town-plaque-court">{signs[siteOf(site).kind]}</span>
         </div>
-        <Article tour={tour} s={s} compact />
+        <Article tour={tour} s={s} compact learningIntent={learningIntent} />
         <div className="town-evidence-actions">
           <button
             type="button"
@@ -165,7 +171,7 @@ function Evidence({ s, tour }: Guided) {
             <Play size={14} />
             原地看动画
           </button>
-          <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
+          <Link className="town-action town-action-ghost" to={wikiTo}>
             <BookOpen size={14} />
             完整词条
           </Link>
@@ -174,7 +180,7 @@ function Evidence({ s, tour }: Guided) {
     );
   }
 
-  const reading = inspectReading(site, tour.projection?.time ?? 0, studies(s)[0]);
+  const reading = inspectReading(site, tour.projection?.time ?? 0, studies(s)[0], linkedPage);
   const court = courtName(site.chapter);
   const mechanismTitle = chapter.shortTitle ?? chapter.title.split("：")[0] ?? chapter.title;
 
@@ -234,13 +240,13 @@ function Evidence({ s, tour }: Guided) {
           <Play size={14} />
           原地看动画
         </button>
-        <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
+        <Link className="town-action town-action-ghost" to={wikiTo}>
           <BookOpen size={14} />
           完整词条
         </Link>
       </div>
 
-      <Article s={s} tour={tour} compact />
+      <Article s={s} tour={tour} compact learningIntent={learningIntent} />
     </div>
   );
 }
@@ -299,7 +305,11 @@ const titles = {
   probe: "溪谷工坊手账",
   experiment: "专题实验课",
 };
-export function Docks({ tour, s }: Guided) {
+export function Docks({
+  tour,
+  s,
+  learningIntent,
+}: Guided & { learningIntent?: LabLearningIntentV1 | null }) {
   if (!s.panel) return null;
   return (
     <aside className="town-dock" key={s.panel} aria-label={titles[s.panel]}>
@@ -313,10 +323,10 @@ export function Docks({ tour, s }: Guided) {
       <div className="town-dock-body" key={s.pin?.kind === "anchor" ? s.pin.index : s.pin?.chapter}>
         {s.panel === "index" && <Library tour={tour} />}
         {s.panel === "contents" && <Contents s={s} tour={tour} />}
-        {s.panel === "probe" && s.pin && <Evidence s={s} tour={tour} />}
+        {s.panel === "probe" && s.pin && <Evidence s={s} tour={tour} learningIntent={learningIntent} />}
         {s.panel === "details" && (s.mode === "lesson" ? <LessonDetails s={s} /> : <MainDetails s={s} />)}
         {s.panel === "experiment" && <LessonPanel tour={tour} s={s} />}
-        {s.panel !== "contents" && s.panel !== "index" && <Transfer s={s} />}
+        {s.panel !== "contents" && s.panel !== "index" && <Transfer s={s} learningIntent={learningIntent} />}
       </div>
     </aside>
   );

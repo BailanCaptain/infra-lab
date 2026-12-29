@@ -22,6 +22,7 @@ import {
 import { faceNormal, field, type Sun, waterSteps } from "./lighting";
 import { stampCycle } from "./mechanisms";
 import { pi } from "./scene";
+import { sampleStreamRows } from "./terrain";
 import { TEXELS_PER_METRE } from "./texels";
 
 const FLOW_X = 160,
@@ -401,9 +402,12 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
     north = Math.max(-16, north);
     south = Math.min(20, south);
     const cols = 32;
+    const flatSamples = sampleStreamRows(course, north, south, 8);
+    const span = Math.max(1e-6, south - north);
+    const flatFractions = flatSamples.map((z) => (z - north) / span);
     for (const falling of [false, true]) {
       if (falling && base === undefined) break;
-      const rows = falling ? 12 : Math.max(2, Math.ceil((south - north) * 8));
+      const rows = falling ? 12 : flatSamples.length - 1;
       const surface = new T.PlaneGeometry(1, 1, cols, rows);
       const vertices = surface.getAttribute("position"),
         uv = surface.getAttribute("uv");
@@ -415,7 +419,7 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
             ? 0
             : 0.049 * Math.sin(u * 12.3) + 0.036 * Math.sin(u * 27.3 + 0.6) + 0.021 * Math.cos(u * 38));
         for (let row = 0; row <= rows; row++) {
-          const f = row / rows,
+          const f = falling ? row / rows : flatFractions[row]!,
             i = row * (cols + 1) + j;
           const z = falling ? lip + 0.228 * f + 0.032 * Math.sin(pi * f) : north + (lip - north) * f;
           const line = course.section(z);
