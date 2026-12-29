@@ -951,8 +951,16 @@ export function AclGraphModeInteractive({
         </>
       }
     >
+      <style>{`
+        .acl-desktop-svg { display: block; width: 100%; max-width: 840px; height: auto; }
+        .acl-mobile-stack { display: none; }
+        @container reader-main (max-width: 868px) {
+          .acl-desktop-svg { display: none; }
+          .acl-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
+        }
+      `}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0 }}>
-        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <div className="acl-desktop-svg">
           <svg
             ref={svgRef}
             viewBox="0 0 840 272"
@@ -1329,6 +1337,70 @@ export function AclGraphModeInteractive({
                   : `口径：${state.basisTag}（基底 0.39G）`}
             </text>
           </svg>
+        </div>
+
+        <div className="acl-mobile-stack" data-testid="acl-mobile-stack">
+          <div className="wiki-edu-dual-grid">
+            <div className="wiki-edu-panel">
+              <div className="wiki-edu-panel-head">
+                <span className="wiki-edu-panel-title">① 执行轨道（{state.modeLabel}）</span>
+                <span className="wiki-edu-badge is-good">{state.speedBadge}</span>
+              </div>
+              <div className="wiki-edu-metrics">
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">纯 Decode 步</span>
+                  <span className="wiki-edu-metric-val">{execPathShortLabel(state.decodePath)}</span>
+                </div>
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">混合 / Prefill 步</span>
+                  <span className="wiki-edu-metric-val">{execPathShortLabel(state.mixedPath)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className={`wiki-edu-panel${state.isCaptureOom ? " is-oom" : ""}`}>
+              <div className="wiki-edu-panel-head">
+                <span className="wiki-edu-panel-title">② 910B3 水箱（F=60.57 / T=60.96G）</span>
+                <span className={`wiki-edu-badge ${state.isCaptureOom ? "is-bad" : "is-good"}`}>
+                  {`u=${state.utilization.toFixed(2)}`}
+                </span>
+              </div>
+              <div className="wiki-edu-metrics">
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">余量 F−uT</span>
+                  <span className="wiki-edu-metric-val">{`${state.headroomGiB.toFixed(2)} GiB`}</span>
+                </div>
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">{`稳态图显存（${state.steadyBasisTag}）`}</span>
+                  <span className="wiki-edu-metric-val">{`${state.steadyGraphGiB.toFixed(2)} GiB`}</span>
+                </div>
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">瞬时估算</span>
+                  <span className="wiki-edu-metric-val">
+                    {state.transientOverheadGiB > 0
+                      ? `+${state.transientOverheadGiB.toFixed(2)} GiB`
+                      : "未叠加"}
+                  </span>
+                </div>
+                <div className="wiki-edu-metric-row">
+                  <span className="wiki-edu-metric-label">
+                    {state.isCaptureOom
+                      ? state.basisTag === "实测"
+                        ? "实测缺口"
+                        : "估算缺口"
+                      : state.demandBasisTag === "实测" || state.demandBasisTag === "无捕获"
+                        ? "富余"
+                        : "估算富余"}
+                  </span>
+                  <span className="wiki-edu-metric-val">
+                    {state.isCaptureOom
+                      ? `−${Math.abs(state.marginGiB).toFixed(2)} GiB`
+                      : `+${state.marginGiB.toFixed(2)} GiB`}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         {state.isCaptureOom && (

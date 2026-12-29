@@ -97,7 +97,7 @@ updated: '2026-12-29'
 | --- | --- | --- | --- |
 | **第一道关 · 容器直通** | 宿主机内核驱动 ↔ Docker 容器 | 四族镜像标签、`--device` 节点（A3 成对、200I Pro 附加节点）、驱动 `-v` 挂载、`--shm-size` 与权重缓存 | `npu-smi info` 正常且 `torch.npu.is_available()` 为 `True`；宿主机内存稳态见[宿主机内存与大页](host-memory-and-hugepages.md) |
 | **第二道关 · 环境变量** | Shell → CANN/ATB → `vllm` / `vllm-ascend` → HCCL | 裸机两份 `set_env.sh`、仓内实读变量、`6` 项已退役旧开关、底层 `unknown` 甄别与日志级别 | 清掉退役旧开关，关掉 `DEBUG` 热路径开销；深层下发与分配器调优见[运行时与下发调优](ascend-runtime-and-tuning.md) |
-| **第三道关 · 最小起服** | `vllm serve` CLI → `EngineCore` / `NPUWorker` | 模型路径与短名、并行卡数、`--max-model-len`、显存水位 `u`、精度/量化、`FULL_DECODE_ONLY` 与 `310P` 约束 | 避开录图期 OOM，核对图模式与融合开关（普通分段保留 `npugraph_ex`，仅图模式 `NONE` 或可断图会关闭）；完整调参见[调参全景指南](core-cli-params.md) |
+| **第三道关 · 最小起服** | `vllm serve` CLI → `EngineCore` / `NPUWorker` | 模型路径与短名、并行卡数、`--max-model-len`、显存水位 `u`、精度/量化、`FULL_DECODE_ONLY` 与 `310P` 约束 | 避开录图期 OOM，核对图模式与融合开关（普通分段保留 `npugraph_ex`，仅图模式 `NONE`、可断图或不支持硬件［如 `310P`］会关闭）；完整调参见[调参全景指南](core-cli-params.md) |
 | **第四道关 · 冒烟停服** | `API Server` HTTP 端口与信号回收 | 等完冷启动录图 → `/health` → `/v1/models` → `/v1/chat/completions` → `SIGINT` 优雅停服 | 首单吐出非空文本，停服后 `npu-smi` 显存归零；冷启动阶段耗时见[NPUWorker 启动](npu-worker-lifecycle.md) |
 
 ## 第一道关：容器怎么挂设备、驱动与缓存？

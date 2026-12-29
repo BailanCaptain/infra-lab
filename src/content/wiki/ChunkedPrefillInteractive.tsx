@@ -423,8 +423,16 @@ export function ChunkedPrefillInteractive({
         </>
       }
     >
+      <style>{`
+        .chunked-desktop-svg { display: block; width: 100%; max-width: 840px; height: auto; }
+        .chunked-mobile-stack { display: none; }
+        @container reader-main (max-width: 868px) {
+          .chunked-desktop-svg { display: none; }
+          .chunked-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
+        }
+      `}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 }}>
-        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <div className="chunked-desktop-svg">
           <svg
             ref={svgRef}
             viewBox="0 0 840 246"
@@ -740,6 +748,63 @@ export function ChunkedPrefillInteractive({
               </text>
             </g>
           </svg>
+        </div>
+
+        <div className="chunked-mobile-stack" data-testid="chunked-mobile-stack">
+          <div className="wiki-edu-panel">
+            <div className="wiki-edu-panel-head">
+              <span className="wiki-edu-panel-title">① 每步批预算槽位切分</span>
+              <span className="wiki-edu-badge is-mid">{`B=${plan.budget} · 共 ${plan.chunkCount} 步`}</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {plan.slices.map((s) => {
+                const decPct = Math.round((s.decodeTokens / plan.budget) * 100);
+                const prefPct = Math.round((s.prefillTokens / plan.budget) * 100);
+                return (
+                  <div key={s.stepIndex} className="wiki-edu-lane-box">
+                    <div className="wiki-edu-lane-label">
+                      <span>{`S${s.stepIndex}${s.emitsFirstToken ? " · 首字吐出" : ""}`}</span>
+                      <strong>{`Decode ${s.decodeTokens} + Prefill ${s.prefillTokens}（成本 ${s.stepCostUnits}）`}</strong>
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        height: "14px",
+                        borderRadius: "5px",
+                        background: "var(--color-surface-sunken)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {decPct > 0 && (
+                        <div
+                          style={{
+                            width: `${decPct}%`,
+                            background: "var(--color-token-soft)",
+                            borderRight: "1px solid var(--color-token)",
+                          }}
+                        />
+                      )}
+                      {prefPct > 0 && (
+                        <div
+                          style={{
+                            width: `${prefPct}%`,
+                            background:
+                              s.emitsFirstToken || isDecodeStalled
+                                ? "var(--color-accent-soft)"
+                                : "var(--color-kv-soft)",
+                            borderRight:
+                              s.emitsFirstToken || isDecodeStalled
+                                ? "1.5px solid var(--color-accent)"
+                                : "1px solid var(--color-kv)",
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="wiki-edu-dual-grid">

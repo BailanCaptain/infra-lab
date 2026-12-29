@@ -470,8 +470,16 @@ export function MemProfWaterfallInteractive({
         </>
       }
     >
+      <style>{`
+        .memprof-desktop-svg { display: block; width: 100%; max-width: 860px; height: auto; }
+        .memprof-mobile-stack { display: none; }
+        @container reader-main (max-width: 888px) {
+          .memprof-desktop-svg { display: none; }
+          .memprof-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
+        }
+      `}</style>
       <div style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 }}>
-        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <div className="memprof-desktop-svg">
           <svg
             ref={svgRef}
             viewBox="0 0 860 278"
@@ -960,6 +968,33 @@ export function MemProfWaterfallInteractive({
                     : `富余 +${state.recommendMarginGiB.toFixed(2)} GiB (+150MiB)`}
             </text>
           </svg>
+        </div>
+
+        <div className="memprof-mobile-stack" data-testid="memprof-mobile-stack">
+          <div className="wiki-edu-panel">
+            <div className="wiki-edu-panel-head">
+              <span className="wiki-edu-panel-title">① 64 GiB 显存扣减瀑布（窄栏流式视图）</span>
+              <span className="wiki-edu-badge is-mid">{`u=${state.utilization.toFixed(2)} (${state.budgetGiB.toFixed(2)}G)`}</span>
+            </div>
+            <div className="wiki-edu-metrics">
+              <div className="wiki-edu-metric-row">
+                <span className="wiki-edu-metric-label">预算内权重占用（TP={state.tpSize}）</span>
+                <span className="wiki-edu-metric-val">{`${state.weightsGiB.toFixed(2)} GiB`}</span>
+              </div>
+              <div className="wiki-edu-metric-row">
+                <span className="wiki-edu-metric-label">峰值激活 + 非 Torch / 通信池</span>
+                <span className="wiki-edu-metric-val">{`${(state.torchPeakGiB + state.nonTorchGiB).toFixed(2)} GiB`}</span>
+              </div>
+              <div className="wiki-edu-metric-row">
+                <span className="wiki-edu-metric-label">净余 KV 显存 → 扣 1 空块可用</span>
+                <span className="wiki-edu-metric-val">{`${state.kvPoolGiB.toFixed(2)} GiB → ${state.usableBlocks.toLocaleString()} 块`}</span>
+              </div>
+              <div className="wiki-edu-metric-row">
+                <span className="wiki-edu-metric-label">预算外留白 (1−u) vs 录图</span>
+                <span className="wiki-edu-metric-val">{`留 ${state.headroomGiB.toFixed(2)}G vs 图 ${state.graphGiB.toFixed(2)}G`}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="wiki-edu-dual-grid">

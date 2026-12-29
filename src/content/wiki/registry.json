@@ -611,7 +611,7 @@
         "vllm@65ada0c4:vllm/benchmarks/lib/endpoint_request_func.py#L404-L525",
         "vllm@65ada0c4:vllm/benchmarks/lib/endpoint_request_func.py#L108-L134",
         "vllm@65ada0c4:vllm/benchmarks/serve.py#L76-L92",
-        "vllm@65ada0c4:vllm/benchmarks/serve.py#L984-L1006"
+        "vllm@65ada0c4:vllm/benchmarks/serve.py#L984-L1007"
       ],
       "verified": [
         "releases/v0.34.0",
@@ -8105,7 +8105,8 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L692-L728",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1190-L1214",
         "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L46-L58",
-        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L166-L180",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L166-L187",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L422-L429",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L180-L310",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L36-L185",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1273-L1361",

@@ -181,7 +181,7 @@ file: prepare-inputs-code-flow-qwen3
 
 ### 先更新常驻请求行，再建立本步映射
 
-`NPUWorker._make_model_runner` 在纯多模态编码器服务中创建 `MMEncoderModelRunner`。普通生成从 `worker/v2/model_runner.py` 进入。`NPUModelRunner.execute_model` 复用上游 `GPUModelRunner` 的执行顺序，先清理结束请求、释放旧状态，再加入新请求、追加块号并通过 `apply_staged_writes` 提交。零 token 步仍可能有缓存传输任务。
+`NPUWorker._make_model_runner` 在纯多模态编码器服务中创建 `MMEncoderModelRunner`。普通生成从 `worker/v2/model_runner.py` 进入。`NPUModelRunner.execute_model` 复用上游 `GPUModelRunner` 的执行顺序，先清理结束请求、释放旧状态，再加入新请求、把本步新增块号攒进暂存区并通过 `apply_staged_writes` 一次性提交进设备块表。零 token 步仍可能有缓存传输任务。
 
 请求存活期间占用固定状态行。本步的 `InputBatch` 则按执行顺序组织。比如 A 仍在第 7 行，C 在第 2 行，若本步顺序为 A、C，`idx_mapping` 就是 `[7, 2]`。换序只换索引。昇腾子类 `AscendInputBatch` 引用 `AscendInputBuffers` 的本步切片，下步会改写这些缓冲，不能把切片当历史快照。
 
