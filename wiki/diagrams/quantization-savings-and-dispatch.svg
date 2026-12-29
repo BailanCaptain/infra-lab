@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 710" width="900" height="710" role="img" aria-label="v0.30.0 量化字节比例与硬件落点总览：上栏对比权重显存压缩与原生 fp8_block 跨芯片落点，下栏对比 MoE EP MC2 dispatch 在 quant_mode=2 下的单副本通信载荷减半。" font-family="var(--font-sans)">
-  <title>v0.30.0（c09d3e20）量化字节比例与硬件落点总览：上栏对比 Qwen3-8B 单层 o_proj（32 MiB 压至 16 MiB + 16 KiB ≈ 50.05%）、Qwen3-30B-A3B EP8 单卡单层 16 专家（144 MiB 压至 72.0 MiB + 320 KiB ≈ 0.43%，48 层 6.75 GiB → 3.375 GiB），以及原生 fp8_block 在 Ascend 950 重组 MXFP8（~51.6%）与在 Atlas A2/A3 静默展开回 BF16（100% 零节省）的反差；下栏对比 MoE EP MC2 dispatch 在 quant_mode=2 下单副本载荷（H=2048：4,096 B → 2,052 B ≈ 50.10%；H=4096：8,192 B → 4,100 B ≈ 50.05%，返程 combine 默认 quant_mode=0 仍传 BF16）。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 710" width="900" height="710" role="img" aria-label="v0.34.0 量化字节比例与硬件落点总览：上栏对比权重显存压缩与原生 fp8_block 跨芯片落点，下栏对比 MoE EP MC2 dispatch 在 quant_mode=2 下的单副本通信载荷减半。" font-family="var(--font-sans)">
+  <title>权重压缩、FP8 硬件条件与专家通信载荷</title>
   <desc>关联源码符号：get_weight, get_perchannel_param, weight_scale, weight_offset, w13_weight, w2_weight, w13_weight_scale_fp32, w2_weight_scale, process_weights_after_loading, resolve_block_scales, _mx_quantize, mxfp8_method, dispatch_with_quant, quant_mode, npu_moe_distribute_dispatch_v2, dynamic_scale, combine_quant_mode, W8A8MXFP</desc>
   <defs>
     <marker id="ah-comm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
@@ -11,7 +11,7 @@
   <g id="panel-weights">
     <circle cx="30" cy="28" r="12" fill="#c78300"/>
     <text x="30" y="33" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
-    <text x="50" y="34" font-size="16" font-weight="700" fill="#17211f">权重显存压缩比例与原生 FP8 硬件落点（v0.30.0）</text>
+    <text x="50" y="34" font-size="16" font-weight="700" fill="#17211f">权重显存压缩比例与原生 FP8 硬件落点（v0.34.0）</text>
 
     <!-- 组 1：Qwen3-8B 单层 o_proj -->
     <text x="20" y="64" font-size="14.5" font-weight="700" fill="#17211f">Qwen3-8B 单层输出投影 o_proj（4096 × 4096 = 16,777,216 元素）</text>
@@ -55,10 +55,10 @@
     <text x="496" y="302" font-size="13.5" font-weight="700" fill="#936300">~51.6%（1.031 B / 元素，重组微缩放）</text>
 
     <text x="36" y="337" font-size="14" font-weight="700" fill="#8f3229">Atlas A2/A3</text>
-    <rect x="140" y="318" width="340" height="26" rx="4" fill="#b54237" stroke="#17211f" stroke-width="1.2"/>
-    <text x="310" y="336" font-size="13.5" font-weight="700" fill="#ffffff" text-anchor="middle">v0.30.0 静默展开回 BF16（零节省！）</text>
-    <text x="496" y="336" font-size="13.5" font-weight="700" fill="#8f3229">100% 占满 · 310P 兼容后端不支持原生 FP8</text>
-    <text x="36" y="360" font-size="13.5" fill="#8f3229">v0.34.0+ / main 在 A2 / A3 改为启动直接报错拦截，请改选 ModelSlim INT8 W8A8</text>
+    <rect x="140" y="318" width="340" height="26" rx="4" fill="#fff0e9" stroke="#b54237" stroke-dasharray="4 4" stroke-width="1.2"/>
+    <text x="310" y="336" font-size="13.5" font-weight="700" fill="#b54237" text-anchor="middle">启动拒载 · NotImplementedError</text>
+    <text x="496" y="336" font-size="13.5" font-weight="700" fill="#8f3229">310P 兼容后端也不支持原生 FP8</text>
+    <text x="36" y="360" font-size="13.5" fill="#8f3229">A2 / A3 可换用 BF16 或 ModelSlim INT8 权重。950 还可选 native 直接使用 128×128 块。</text>
   </g>
 
   <line x1="20" y1="390" x2="880" y2="390" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 5"/>

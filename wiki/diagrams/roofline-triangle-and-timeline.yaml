@@ -1,9 +1,10 @@
 mode: native-svg
 id: roofline-triangle-and-timeline
-caption: 推理请求时序拆解（TTFT / ITL / TPOT）与批量大小驱动的性能三角博弈
+caption: >-
+  先从同一个请求的时间线区分首词等待、相邻输出间隔和平均每词耗时，再看批量增加如何同时影响延迟和系统吞吐。
 size: [900, 440]
 pins:
-  - source: "vllm@ced6857a:vllm/v1/metrics/stats.py#L455-L580"
+  - source: "vllm@62d4bc3c:vllm/v1/metrics/stats.py#L509-L638"
     symbols:
       - time_to_first_tokens_iter
       - inter_token_latencies_iter

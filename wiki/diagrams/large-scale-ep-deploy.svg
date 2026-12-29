@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 466" width="900" height="466" role="img" aria-label="vllm-ascend 官方示例（DeepSeek-R1，8 台 Atlas 800T A3，每台按 16 个可见逻辑设备计数）。P 一侧 4 台各自是一个 EP16，彼此不交换 token；D 一侧 4 台合成一个 EP64，每层 64 个 rank 一起交换。proxy 只挑服务、转交传输参数，KV cache 由连接器从 P 直接传到 D。">
-  <title>vllm-ascend 官方示例（DeepSeek-R1，8 台 Atlas 800T A3，每台按 16 个可见逻辑设备计数）。P 一侧 4 台各自是一个 EP16，彼此不交换 token；D 一侧 4 台合成一个 EP64，每层 64 个 rank 一起交换。proxy 只挑服务、转交传输参数，KV cache 由连接器从 P 直接传到 D。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 466" width="900" height="466" role="img" aria-label="大规模 EP 部署示意。四台 A3 分别运行 EP16 预填充实例，另四台组成 EP64 解码实例。代理转交参数，KV 在两端直接传输。">
+  <title>大规模 EP 部署示意。四台 A3 分别运行 EP16 预填充实例，另四台组成 EP64 解码实例。代理转交参数，KV 在两端直接传输。</title>
   <defs><marker id="large-scale-ep-deploy-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="large-scale-ep-deploy-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker></defs>
   <rect x="18" y="124" width="400" height="326" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="34" y="112" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">预填充 P 一侧：4 个互不相干的 EP16</text>
+  <text x="34" y="112" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">预填充 P 一侧：4 个独立的 EP16 实例</text>
   <rect x="482" y="124" width="400" height="326" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="498" y="112" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">解码 D 一侧：合起来一个 EP64</text>
   <g data-hardware="server">

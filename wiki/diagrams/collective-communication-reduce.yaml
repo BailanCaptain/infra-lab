@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-reduce
-caption: Reduce（SUM）：其余卡把整份数据发给根卡 0，根卡按位置相加。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。
+caption: Reduce（SUM）：四份输入按位置相加，只有根卡 0 得到完整的和。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。
 size: [880, 504]
 frames:
   - { label: 发之前：每张卡各有自己的 4 块数, at: [8, 30], size: [864, 90] }
-  - { label: 其余卡把整份 4 块都发给根卡 0，在卡 0 上按位置加起来, at: [8, 158], size: [864, 210] }
+  - { label: 根卡 0 将本地输入和收到的三份输入逐项相加, at: [8, 158], size: [864, 210] }
   - { label: '发之后：只有根卡 0 得到 [1111, 2222, 3333, 4444]', at: [8, 406], size: [864, 90] }
 grids:
   # 发之前
@@ -71,3 +71,6 @@ links:
   - { from: [749, 272], to: [749, 298], tone: comm }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/pyhccl.py#L105-L185'
+    symbols: [all_reduce, ReduceOp.SUM]

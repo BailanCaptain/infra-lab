@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 680" width="1040" height="680" role="img" aria-label="五大集合通信原语流量公式、并行策略映射与昇腾 HCCL 和 MC2 物理承载全景：上区展示 All-Reduce、Reduce-Scatter、All-Gather、All-to-All、Broadcast 与点对点在完整张量 S 口径下的单卡发送量标尺与并行映射；下区对比机内 HCCS 392 GB/s 理论聚合与跨机 200GE RoCE 25 GB/s 的十倍以上带宽悬崖及 MC2/ALLGATHER/PP/DP 承载路由" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.30.0）</title>
+  <title>五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.34.0）</title>
   <desc>通信原语与物理互联全景图：统一按完整张量 S 换算五大高频原语单卡发送量，区分物理承载域（机内 HCCS/UB vs 跨机 200GE RoCE 与 CPU Gloo）与 MoE 选路策略（明确标注 Atlas A2 上 EP≥16 的 MC2 横跨机内 HCCS 与跨机 RoCE，而 A3/超节点 UB 留在域内），并区分常规 MC2 分段协同与 FUSED_MC2 单算子融合。</desc>
   <defs>
     <marker id="cc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -16,7 +16,7 @@
   <rect x="0" y="0" width="1040" height="680" fill="#fbfaf6"/>
 
   <!-- Header -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">五大集合通信原语流量公式、并行映射与昇腾 HCCL / MC2 物理承载全景（v0.30.0）</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">五大集合通信原语流量公式、并行映射与昇腾 HCCL / MC2 物理承载全景（v0.34.0）</text>
   <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">统一完整张量 S 换算发送量 · 机内高速域 vs 跨机 RoCE 悬崖</text>
 
   <!-- Two-Row Semantic Legend -->
@@ -173,6 +173,6 @@
   <text x="818" y="568" font-size="12" fill="#17211f">• PP：段间异步点对点</text>
   <text x="818" y="587" font-size="12" fill="#4d5652">• DP 控制：Gloo All-Reduce</text>
   <text x="818" y="606" font-size="12" fill="#4d5652">  4 B MAX / 8 B SUM 状态</text>
-  <text x="818" y="625" font-size="12" fill="#4d5652">• v0.34+ cpu_all_reduce_</text>
+  <text x="818" y="625" font-size="12" fill="#4d5652">• CPU 归约设超时</text>
   <text x="818" y="644" font-size="12" fill="#936300">• 低频小载可安全跨机</text>
 </svg>

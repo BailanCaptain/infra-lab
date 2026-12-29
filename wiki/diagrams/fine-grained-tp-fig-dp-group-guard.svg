@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 564" width="900" height="564" role="img" aria-label="细粒度 TP 跨 DP 借卡拓扑、四模块通信流水与图捕获尺寸守卫决策图" font-family="var(--font-sans)">
-  <title>细粒度 TP：跨 DP 正交借卡拓扑、四模块通信流水与 v0.30.0/main 图尺寸死锁守卫</title>
-  <desc>左上画出 DP=4、TP=1 下四张卡携带不同请求 Req A–D 并沿水平跨 DP 方向临时合存一份模块权重 W[0..3/4] 的拓扑；右上画出 embedding、lm_head、dense MLP 与 o_proj 的三段式入口/计算/出口通信流水；下半画出六道硬前提经 max_cudagraph_capture_size 比较菱形闸门分岔至启用或静默清零/置 1 的决策流。</desc>
+  <title>细粒度 TP：跨 DP 正交借卡拓扑、四模块通信流水与 v0.34.0/main 图尺寸死锁守卫</title>
+  <desc>四个常用模块的分组与通信。下半部按最大解码步宽核对图容量。</desc>
   <defs>
     <marker id="fgtp-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/></marker>
     <marker id="fgtp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/></marker>
@@ -125,7 +125,7 @@
   <text x="826" y="284" font-size="12" text-anchor="middle" fill="#4d5652">归约送回原卡</text>
 
   <!-- Section 2 Header -->
-  <text x="12" y="330" font-size="16" font-weight="700" fill="#17211f">二、v0.30.0 → v0.34.0 / main：oproj 与 mlp 的生效前提与图捕获尺寸死锁守卫</text>
+  <text x="12" y="330" font-size="16" font-weight="700" fill="#17211f">二、输出投影与 MLP 的启用条件和图容量检查</text>
   <line x1="12" y1="340" x2="888" y2="340" stroke="#b8bcb5" stroke-width="1.3"/>
 
   <!-- Box 1: 6 Hard Preconditions -->
@@ -163,8 +163,8 @@
   <path d="M 561 480 L 634 480 L 634 504 L 656 504" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#fgtp-arr-red)"/>
   <text x="614" y="472" font-size="12" font-weight="700" text-anchor="middle" fill="#8f3229">不足 ✗</text>
   <rect x="662" y="448" width="226" height="102" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
-  <text x="676" y="471" font-size="13.5" font-weight="700" fill="#8f3229">告警并静默关闭（防死锁）</text>
+  <text x="676" y="471" font-size="13.5" font-weight="700" fill="#8f3229">图容量不足时按模块处理</text>
   <text x="676" y="492" font-size="12" fill="#4d5652">防超宽步退逐算子 eager 致失配：</text>
-  <text x="676" y="513" font-size="12" fill="#4d5652">• <tspan font-weight="700" fill="#8f3229">v0.30.0</tspan>：字段清零为 <tspan font-family="var(--font-mono)" font-weight="700" fill="#8f3229">0</tspan></text>
-  <text x="676" y="534" font-size="12" fill="#4d5652">• <tspan font-weight="700" fill="#8f3229">v0.32.0rc+</tspan>：置 <tspan font-family="var(--font-mono)" font-weight="700" fill="#8f3229">1</tspan>（v0.34.0+ 7 项）</text>
+  <text x="676" y="513" font-size="12" fill="#4d5652">• 输出投影 / MLP 重置为 1</text>
+  <text x="676" y="534" font-size="12" fill="#4d5652">• Kimi 投影或共享专家报错</text>
 </svg>

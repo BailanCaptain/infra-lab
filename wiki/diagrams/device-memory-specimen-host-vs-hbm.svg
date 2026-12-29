@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 618" width="1160" height="618" role="img" aria-label="主机内存与昇腾 HBM 七层显存架构及 910B3 双标尺蓝图：顶部双行图例区分显存角色与数据流向；上区展示 Host DRAM 与 NPU HBM 双账隔离、H2D 与 UVA 通道及 NPUCachingAllocator；下区以 1 GiB 等于 17 像素同比例对比 64 GiB 教学示意条与 Ascend 910B3 TP=4 60.96 GiB 真机实测七层切分" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>主机内存与昇腾 HBM 七层显存架构及 910B3 双标尺蓝图（v0.30.0 主基线）</title>
+  <title>主机内存与设备显存分账，单卡示意和 910B3 历史实测</title>
   <desc>T1 架构与同比例显存切分蓝图：上区对比主机 Host DRAM 与单卡 NPU HBM 双账及 NPUCachingAllocator（reserved vs allocated、expandable_segments）；下区同比例（1 GiB = 17 px）对照标称 64 GiB Qwen3-8B u=0.92 教学示意条与 Ascend 910B3 TP=4 u=0.85 真机实测条（3.04 GiB 底层预留、0.43~0.44 GiB non_torch、3.84 GiB 权重、0.18 GiB 激活、47.35 GiB KV 池、3.10 GiB ACLGraph 图显存）。</desc>
   <defs>
     <marker id="dm-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">主机内存与昇腾 HBM 七层显存架构及 910B3 双标尺蓝图（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">主机内存与昇腾 HBM 七层显存架构与 910B3 历史实测</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">双账隔离 · NPUCachingAllocator · 64 GiB 示意 vs 910B3 60.96 GiB 实测同比例切分</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -133,7 +133,7 @@
   </g>
 
   <!-- Scale Bar B: Measured Ascend 910B3 TP=4 Qwen3-8B (u=0.85) -->
-  <text x="36" y="488" font-size="13.5" font-weight="700" fill="#065f56">标尺 B · Ascend 910B3 真机实测（Qwen3-8B TP=4 · OS 可见 60.96 GiB · u = 0.85 → 预算 51.81 GiB）</text>
+  <text x="36" y="488" font-size="13.5" font-weight="700" fill="#065f56">标尺 B · 910B3 历史实测 · c09d3e20（Qwen3-8B TP=4 · OS 可见 60.96 GiB · u = 0.85 → 预算 51.81 GiB）</text>
   <text x="36" y="505" font-size="12" font-weight="700" fill="#4d5652">预留 3.04 GiB</text>
   <line x1="62" y1="508" x2="62" y2="516" stroke="#66716d" stroke-width="1.3"/>
 

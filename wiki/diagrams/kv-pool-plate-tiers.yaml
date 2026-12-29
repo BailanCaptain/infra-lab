@@ -1,12 +1,14 @@
 mode: native-svg
 id: kv-pool-plate-tiers
 caption: >-
-  KV Pool 多级存储立体拆解：请求先查本地 NPU HBM 的 prefix caching，未命中整段再经已登记显存通道从 HOST DRAM 与跨实例 SHARED KV POOL（含可选 SSD 扩展层）补齐；底部标注 AscendStore 显存直传规则以及 SSD 路径下的存储端暂存边界。
+  NPU 显存保存活跃块。外部池可以使用主机内存和 SSD，私有传输缓冲另计。上游 MooncakeStore 读 SSD 时按存储端暂存预算分批。
 size: [900, 672]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L175
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L158-L182
     symbols: [AscendStoreConnector, SupportsHMA]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L596-L670
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L254-L329
     symbols: [get_num_new_matched_tokens]
-  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/connector.py#L125-L170
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/connector.py#L130-L184
     symbols: [MooncakeStoreConnector]
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/worker.py#L265-L327
+    symbols: [DEFAULT_MOONCAKE_DISK_STAGING_BUFFER_BYTES]

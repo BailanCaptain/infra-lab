@@ -49,23 +49,24 @@ sources:
   - 'https://docs.pytorch.org/docs/2.14/distributed.html'
   - 'https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/82RC1alpha001/opdevg/ascendcbestP/CANN%E7%A4%BE%E5%8C%BA%E7%89%88%208.2.RC1.alpha001%20Ascend%20C%E6%9C%80%E4%BD%B3%E5%AE%9E%E8%B7%B5%2001.pdf'
   - 'https://e.huawei.com/cn/documents/products/computing/b0b253c4d5da4e05ba80a39e3dc65fd2'
-  - 'vllm@ced6857a:vllm/distributed/parallel_state.py#L721-L805'
-  - 'vllm@ced6857a:vllm/distributed/device_communicators/base_device_communicator.py#L173-L365'
+  - 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L730-L826'
+  - 'vllm@62d4bc3c:vllm/distributed/device_communicators/base_device_communicator.py#L196-L405'
   - 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1087-L1366'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L770-L815'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L940-L1009'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/npu_communicator.py#L30-L69'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/pyhccl.py#L105-L185'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_utils.py#L63-L100'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_distributed.py#L39-L175'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1241-L1289'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L194-L343'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L297-L413'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L574-L606'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/prepare_finalize.py#L452-L569'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_distributed.py#L40-L179'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1316-L1363'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L285-L521'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L326-L454'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L678-L800'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/prepare_finalize.py#L512-L648'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L220-L236'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1145'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -75,7 +76,7 @@ relations:
     kind: builds-on
     note: 承接逻辑 Device 与机内 HCCS/UB、跨机 RoCE 带宽边界，解释高频同步为何锁在机内通信域
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-28'
 rawSources:
   - 'raw/sha256-0cf9c30845c054dfd27aba2a44b05dac82bc0225367eb1ff61d8f59c959eec1e.md'
   - 'raw/sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md'
@@ -248,7 +249,7 @@ file: coll-comm-fig-hccs-vs-roce
 
 ### Ascend 910B3 真机标尺：TP=4 HCCS All-Reduce 微基准与理论峰值落差
 
-在单机 `Ascend 910B3`（`CANN 9.1.0` + `v0.30.0`，详见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）的 `TP=4` HCCL 微基准中，构造行并行矩阵乘 `[2048, 1024] × [4096, 1024]ᵀ`（`BF16` 输出 `[2048, 4096]`，单次逻辑载荷 $M = 16\text{ MiB}$）紧接 `hcom_allReduce_`：
+在单机 `Ascend 910B3`（`CANN 9.1.0`，历史测量，详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）的 `TP=4` HCCL 微基准中，构造行并行矩阵乘 `[2048, 1024] × [4096, 1024]ᵀ`（`BF16` 输出 `[2048, 4096]`，单次逻辑载荷 $M = 16\text{ MiB}$）紧接 `hcom_allReduce_`：
 
 | 910B3 `TP=4` 微基准观测项（`M=2048, N=4096`, `BF16`） | 实测读数 | 对应口径与物理含义 |
 | --- | --- | --- |
@@ -263,25 +264,25 @@ file: coll-comm-fig-hccs-vs-roce
 
 1. **不可拿 `392 GB/s` 标称峰值直接除载荷估时延**：单次 `16 MiB` 四卡 `All-Reduce` 受实际参与链路数、归约与启动开销制约，按累计链路时长折算的单链均速仅 `17.71 ~ 17.74 GB/s`、按算子墙钟折算的逻辑流转吞吐也仅约 `47.93 GB/s`（均远低于 7 链聚合理论峰值 `392 GB/s`，且单凭通信矩阵速率不能唯一反推 HCCL 内部选用的算法）。
 2. **微基准未重叠归约（`~524 µs`）已超过分片计算节省（`~186 µs`）**：在 `Qwen3-8B` 服务态（每步 `72` 处归约，`TP=1→8` 在 `c ≤ 16` 实测负扩展，`c=16` 吞吐从 `195.28` 降至 `160.38 tok/s`，见 [TP 负扩展剖析](tensor-parallel.md#ascend-910b3-实测qwen3-8b-从-tp1-扩到-tp8-为何出现负扩展)）中，线上重叠度与 KV 池尺寸份额待线上时间线进一步拆分；同时严守载荷口径——单 token Decode（`c=1`）每次归约仅 `[1, 4096] × 2 B = 8 KiB`（`c=16` 为 `128 KiB`），绝不可套乘 `16 MiB` 微基准的 `525.1 µs`（注：其余原语单算子带宽与跨机 RoCE trace 暂无本站 `910B3` 实测）。
-3. **A2 上 `EP=4/8` 走 `ALLGATHER` 路线，且跨 DP 通信受 `dp_size > 1` 门控**：`v0.30.0` A2 画像（无 LoRA）需 `ep_world_size >= 16` 才进 `MC2`，故 `910B3` 上 `Qwen3-30B-A3B` 的 4 卡 `TP4+EP4`（`DP=1`）与 8 卡 `DP2+TP4+EP8`（`DP=2`）均选 **`ALLGATHER` 路线**；但 `prepare_finalize.py` 的跨 DP `all_gather` 与 `reduce_scatter` 受 `if dp_size > 1:` 保护——**4 卡 `DP=1` 不执行跨 DP 通信也无空闲 DP 陪跑，仅 8 卡 `DP=2` 才触发**。
+3. **A2 上 `EP=4/8` 走 `ALLGATHER` 路线，且跨 DP 通信受 `dp_size > 1` 门控**：实测所用 A2 常规路径（无 LoRA、未启用融合）需 `ep_world_size >= 16` 才进 `MC2`，故 `910B3` 上 `Qwen3-30B-A3B` 的 4 卡 `TP4+EP4`（`DP=1`）与 8 卡 `DP2+TP4+EP8`（`DP=2`）均选 **`ALLGATHER` 路线**；但 `prepare_finalize.py` 的跨 DP `all_gather` 与 `reduce_scatter` 受 `if dp_size > 1:` 保护——**4 卡 `DP=1` 不执行跨 DP 通信也无空闲 DP 陪跑，仅 8 卡 `DP=2` 才触发**。
 
 ## MoE 通信路线：MC2 与 AllGather
 
 ### MC2
 
-**MC2（通算协同）不是第九种集合通信原语，也不是“仅限机内链路”的物理域**，而是把 MoE 的 **dispatch**（按选中专家派发加量化重排）、本地分组矩阵乘与 **combine**（收回加路由加权）组织成通算协同路径的昇腾实现（其前后仍可伴随 TP `All-Gather / All-Reduce`，不可简单等同于等长 `HcclAlltoAll`）。在 `v0.30.0` 下，`select_moe_comm_method` 按硬件画像在 **MC2**、**ALLGATHER**、**ALLTOALL** 与 **FUSED_MC2** 间自动选路，同时要分清常规 **MC2** 与单算子融合 **FUSED_MC2**：
+**MC2（通算协同）不是第九种集合通信原语，也不是“仅限机内链路”的物理域**，而是把 MoE 的 **dispatch**（按选中专家派发加量化重排）、本地分组矩阵乘与 **combine**（收回加路由加权）组织成通算协同路径的昇腾实现（其前后仍可伴随 TP `All-Gather / All-Reduce`，不可简单等同于等长 `HcclAlltoAll`）。在 `v0.34.0` 下，`select_moe_comm_method` 按硬件画像在 **MC2**、**ALLGATHER**、**ALLTOALL** 与 **FUSED_MC2** 间自动选路，同时要分清常规 **MC2** 与单算子融合 **FUSED_MC2**：
 
 - **常规 `MC2`（分段协同）路线**：满足专家密度、EP 规模与当前批宽门槛（如 A2 无 LoRA、每卡专家 $\le 24$、$\text{EP} \ge 16$ 且批宽 $\le$ 容量上限）时，依次由 `npu_moe_distribute_dispatch_v2` → 本地分组矩阵乘 → `npu_moe_distribute_combine_v2` 分段协同执行。在物理链路上，单机仅 8 卡的 Atlas 800T A2 满足 `EP ≥ 16` 时必然横跨机内 HCCS 与跨机 RoCE；而在 Atlas A3（单机 16 裸片 / 超节点 UB）或 950DT 上，同规模 `EP` 可完整留在高速 Scale-up 域内。
-- **`FUSED_MC2`（单算子融合）路线**：在支持硬件上（如 `v0.30.0` 的 A3 / 950DT，`v0.34.0+` 扩展至 A2），将派发、门控前馈矩阵乘与收回进一步揉进单一融合算子（`DispatchFFNCombine` 或 `CANN MegaMoe`）内做微块流水重叠。
+- **`FUSED_MC2`（单算子融合）路线**：A2 和 A3 先检查 MegaMoE 或融合档 `1` 且 `EP ≤ 32`，命中就优先选融合路径。`enable_fused_mc2` 的 `2` 档单独算共享专家，`3` 档在 A3 INT8 或 A5 MXFP 上可把共享专家也并入 MegaMoE。融合路径将派发、门控前馈矩阵乘与收回进一步揉进单一融合算子（`DispatchFFNCombine` 或 `CANN MegaMoe`）内做微块流水重叠。
 - **ALLGATHER 路线**：以 A2 无 LoRA 的常见回退为例。A2 带 LoRA 且启用多卡 EP 时可走 `ALLTOALL`，A3 和 A5 也有各自的选择逻辑。注意 **`MoECommType.ALLGATHER` 是整条路线名而非只调一次 `All-Gather`**——在非 EP 序列并行且 `dp_size > 1` 的这条准备与收尾路径中，它依次执行两次跨 DP `All-Gather`（收隐藏向量与路由分数）、一次跨 DP `Reduce-Scatter`，流量随各 DP 组对齐后的批宽而非热点路由偏斜变化。该路径本身不执行 TP `All-Reduce`，后续归约要另查（历史双机 `2×Atlas 800 A2` `218` 处通信边界归档于 [GLM-5.3-Flash 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#双机-16-卡通信域218-个同步边界与-hccl-缓冲账)）。
 
 ## 通信入口映射与分布式排查边界
 
-集合操作随模型并行切分自动调用、无独立总开关。`v0.30.0` 源码入口与 HCCL C API 映射如下[^async-inplace]：
+集合操作随模型并行切分自动调用、无独立总开关。`v0.34.0` 源码入口与 HCCL C API 映射如下[^async-inplace]：
 
 [^async-inplace]: **异步句柄与原位缓冲**。异步提交后，主机 CPU 可以继续派发任务。使用输出前，仍须等待 `handle` 完成并满足设备流依赖。`DeviceCommunicatorBase` 的 `all_reduce` 默认把结果写回输入张量。`PyHcclCommunicator` 支持另配输出缓冲，要求张量已在当前绑定设备上。
 
-| 本页原语 | HCCL 操作 / C API | `v0.30.0` 主基线源码入口 |
+| 本页原语 | HCCL 操作 / C API | `v0.34.0` 主基线源码入口 |
 | --- | --- | --- |
 | **All-Reduce** | `AllReduce / HcclAllReduce` | `GroupCoordinator.all_reduce` → `DeviceCommunicatorBase.all_reduce` → 原位 `dist.all_reduce` |
 | **All-Gather** | `AllGather / HcclAllGather` | `GroupCoordinator.all_gather` → `dist.all_gather_into_tensor`（MC2 finalize 用 `dist.all_gather`） |
@@ -289,7 +290,7 @@ file: coll-comm-fig-hccs-vs-roce
 | **All-to-All** | `AlltoAll / HcclAlltoAllV` | MoE 变长交换由 `moe_utils.async_all_to_all` 调 `dist.all_to_all_single` |
 | **Broadcast** | `Broadcast / HcclBroadcast` | 张量 `dist.broadcast`（`PyHcclCommunicator.broadcast` 亦提供独立包装） |
 
-建组期 HCCL 通信域会预留设备中转缓冲（占用 `non_torch` 显存挤压 KV 池），`GroupCoordinatorPatch` 经 `create_hccl_pg_options` 按组名设 `hccl_buffer_size`（`mc2` 组返回 `None` 改走 `HCCL_BUFFSIZE`），并由 `HcclPgRegistry` 在同一复用域内合并同成员同选项的底层通信组。跨机部署与排障时额外守住两条硬约束：
+建组期 HCCL 通信域会预留设备中转缓冲（占用 `non_torch` 显存挤压 KV 池），`GroupCoordinatorPatch` 经 `create_hccl_pg_options` 按组名设 `hccl_buffer_size`（`mc2` 组返回 `None` 改走 `HCCL_BUFFSIZE`），并由 `HcclPgRegistry` 在同一复用域内合并同成员同选项的底层通信组。MRV2 的段间广播组 `pp_broadcast` 也经同一入口申请缓冲。跨机部署与排障时额外守住两条硬约束：
 
 - **跨机 RoCE 下使用 `MoeDistributeDispatch` 时**，该算子不支持跨节点同时配置 `PP > 1` 和 `DP > 1`。启动时未必提前报错，运行中有通信挂起风险，需保持其中一项为 `1`。
 - **通信死等优先合看全组首错日志**：同组成员调用顺序不一致、张量长度失配或变长 `All-to-AllV` 的 `input / output_split_sizes` 逐对不吻合均会导致组内死等，排查时切勿只盯最后超时退出的单张卡。
@@ -297,14 +298,14 @@ file: coll-comm-fig-hccs-vs-roce
 | 后续通信专页 | 解决的核心问题 |
 | --- | --- |
 | [CANN 与 HCCL](cann-hccl.md) | Worker 多通信域初始化、`HCCL_OP_EXPANSION_MODE`、四步网络预检、AI QoS 与三层超时排障 |
-| [HCCL 缓冲](hccl-buffer.md) | `HCCL_BUFFSIZE` 五分支分配、`HcclPgRegistry` 去重与 MC2 通信窗口显存扣减 |
+| [HCCL 缓冲](hccl-buffer.md) | `HCCL_BUFFSIZE` 四分支分配、`HcclPgRegistry` 去重与 MC2 通信窗口显存扣减 |
 
 ## 对照源码
 
 ### 源码位置
 
 - **语义、文档与硬件峰值依据**：昇腾 HCCL 操作定义与 C API 见华为官方文档[S1]，PyTorch 分布式原语契约见官方文档[S2]；MC2 分块流水重叠与小块效率边界见 CANN 8.2《Ascend C 最佳实践》[S3]；A2 7 链聚合 `392 GB/s` HCCS 与 `200GE` RoCE 规格见华为技术白皮书[S4]。
-- **上游 vLLM 通信器、点对点与 DP 控制面（`v0.30.0`）**：`GroupCoordinator` 与 `DeviceCommunicatorBase` 的 `all_reduce / all_gather / reduce_scatter` 入口见 `parallel_state.py` 与 `base_device_communicator.py`[C5][C6]；PP 点对点字典收发（`isend_tensor_dict / irecv_tensor_dict`）与 DP CPU 控制面归约（`has_unfinished_dp` 用 `MAX`、`sync_dp_state` 用 `SUM`、`sync_kv_cache_memory_size` 用 `MIN`）见 `parallel_state.py` 与 `config/parallel.py`[C7][C8]。
-- **昇腾 `v0.30.0` 通信封装、组去重与 MoE 选路**：`NPUCommunicator`、`PyHcclCommunicator` 与 MoE 变长 `moe_utils.async_all_to_all` 见[C9][C10][C11]；`GroupCoordinatorPatch`、`create_hccl_pg_options` 与 `HcclPgRegistry` 去重逻辑见 `patch_distributed.py` 与 `utils.py`[C12][C13]；四族 `HardwareProfile`、`select_moe_comm_method`、`enable_prefill_mc2 / enable_fused_mc2` 及 `prepare_finalize.py` 中受 `dp_size > 1` 保护的跨 DP `all_gather / reduce_scatter` 见[C14][C15][C16][C17]。
-- **跨四版本演进（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）**：上游 `v0.32.0rc` 新增 `reduce_scatterv_into_output`、昇腾修复 A5 `ep_world_size` 排除 `PP` 因子、`v0.34.0` 起 `pp_broadcast` 显式接入 `create_hccl_pg_options`、`enable_fused_mc2` 扩展至 `{0, 1, 2, 3}` 以及上游 `sync_dp_state` 迁入带超时的 `cpu_all_reduce_` 的源码锚点详见上方版本切片。
+- **上游 vLLM 通信器、点对点与 DP 控制面（`v0.34.0`）**：`GroupCoordinator` 与 `DeviceCommunicatorBase` 的 `all_reduce / all_gather / reduce_scatter` 入口见 `parallel_state.py` 与 `base_device_communicator.py`[C5][C6]；PP 点对点字典收发（`isend_tensor_dict / irecv_tensor_dict`）与 DP CPU 控制面归约（`has_unfinished_dp` 用 `MAX`、`sync_dp_state` 用 `SUM`、`sync_kv_cache_memory_size` 用 `MIN`）见 `parallel_state.py` 与 `config/parallel.py`[C7][C8]。
+- **昇腾 `v0.34.0` 通信封装、组去重与 MoE 选路**：`NPUCommunicator`、`PyHcclCommunicator` 与 MoE 变长 `moe_utils.async_all_to_all` 见[C9][C10][C11]；`GroupCoordinatorPatch`、`create_hccl_pg_options` 与 `HcclPgRegistry` 去重逻辑见 `patch_distributed.py` 与 `utils.py`[C12][C13]；四族 `HardwareProfile`、`select_moe_comm_method`、`enable_prefill_mc2 / enable_fused_mc2` 及 `prepare_finalize.py` 中受 `dp_size > 1` 保护的跨 DP `all_gather / reduce_scatter` 见[C14][C15][C16][C17]。
+- `sync_dp_state` 把 CPU 归约超时交给 `cpu_distributed_timeout` [C8]。段间广播建组见 `worker/v2/model_runner.py` [C20]，融合硬件与潜维模型限制见 `ascend_config.py` [C21]。
 - **真机实测与推导口径**：`Ascend 910B3` `TP=4` HCCS `16 MiB` 微基准（`525.10 / 522.66 µs`、`0.0 µs` 重叠、单次 transit `25.17 MB`、累计 transit 折算单链均速 `17.71 ~ 17.74 GB/s`［按算子墙钟 `525.10 µs` 折算逻辑流转约 `47.93 GB/s`］、矩阵边样本 `17.63 ~ 17.93 GB/s`、单卡 `MatMulV3` `256.61 µs`、窗口内 2 次归约合计 `1,047.76 µs` 与 4 次 `MatMulV3` 累计 `283.18 µs`）与 `Qwen3-8B` `TP=1→8` 负扩展原始记录见 `rawSources`[M18][M19]；均衡 ring 公式与单口 `25 GB/s` 换算为静态推导[D]，分格图与二维交互机制图数值为教学示意[A]。待核：其余原语（`All-Gather` / `Reduce-Scatter` / `All-to-All` / `Broadcast` / `MC2`）的单算子实测带宽、线上服务态重叠度及跨机 RoCE 真实通信 trace 目前均暂无本站 `Ascend 910B3` 真机实测[I]。

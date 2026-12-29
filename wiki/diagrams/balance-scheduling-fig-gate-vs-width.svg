@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 532" width="900" height="532" role="img" aria-label="均衡调度双通道主循环防死锁、四组顶满落闸柱状图与两数据并行组步宽盲区对比">
   <title>Balance Scheduling：主循环互报防死锁、四组落闸机制与只数条数的步宽盲区</title>
-  <desc>上部用双通道流程图说明为何每步 CPU Gloo 全收集必须挂在引擎主循环 _has_global_unfinished_reqs 之后（确保不进调度器的空闲陪跑组也到场，避免死锁）；下部左侧用 4 组柱状图展示 [8,3,5,2] 顶到上限 8 时全组落闸冻结 14 个名额，右侧用条数视角与步宽视角对照两数据并行组（上限 32，当前 4 对 3 未落闸，但预填充将轻载组从 3 词强行补齐至 4,100 词退回逐算子执行）；底栏汇总 v0.30.0 主基线及后续版本的互斥与弃用边界。</desc>
+  <desc>空闲陪跑组也须参加 Gloo 互报。四组中有一组满额时，其余组的 14 个空位也不能接新请求。</desc>
   <defs>
     <marker id="bs-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />
@@ -14,8 +14,8 @@
   </defs>
 
   <!-- Header -->
-  <text x="16" y="26" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">均衡调度（Balance Scheduling）：主循环互报防死锁与“只数条数”的管辖边界</text>
-  <text x="16" y="46" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">互报挂在引擎主循环末尾确保空闲陪跑组必到场；下步准入只拦顶满上限，看不见提示词长短与步宽浪费</text>
+  <text x="16" y="23" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">均衡调度为什么按请求数限制准入？</text>
+  <text x="16" y="46" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">空闲组也参加每轮互报。下一步是否接纳新请求只看在算条数，提示词长短不会改变判断。</text>
   <line x1="16" y1="58" x2="884" y2="58" stroke="#d8d8cf" stroke-width="1" />
 
   <!-- ========== SECTION 1: 2-Lane EngineCore Loop Swimlane ========== -->
@@ -134,11 +134,11 @@
   <text x="460" y="440" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" fill="#17211f">DP1</text>
   <rect x="506" y="423" width="12" height="24" rx="2" fill="#087f73" />
   <rect x="520" y="423" width="318" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="5 3" />
-  <text x="679" y="440" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#8f3229">仅 3 词 → 被迫补齐至 4,100 词退回逐算子执行</text>
+  <text x="679" y="440" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" text-anchor="middle" fill="#8f3229">仅 3 词，仍须等另一组跑完 4,100 词</text>
 
   <text x="460" y="466" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">看不见长度与缓存压力 → 分离解码侧均衡须改用 DyntraLB</text>
 
-  <!-- ========== FOOTER STRIP: v0.30.0 / v0.34.0+ Boundary ========== -->
+  <!-- ========== FOOTER STRIP: v0.34.0 / main Boundary ========== -->
   <rect x="16" y="484" width="868" height="38" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" />
-  <text x="450" y="508" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#3a4f93">边界：仅预填充/解码混部 + 专家模型 + 多数据并行组 · 与按缓存均衡（DyntraLB）互斥 · 自 v0.33.0/v0.34.0 标记弃用</text>
+  <text x="450" y="508" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#3a4f93">仅适用多组 MoE 混部 · 与 DyntraLB 互斥 · 已弃用，开启仍生效</text>
 </svg>

@@ -2,7 +2,9 @@
 id: dynamic-chunked-pp
 title: 动态分块流水线：按预计耗时切 prefill 块
 type: feature
+legacyIds: ["profiling-chunk-config"]
 legacyAnchors:
+  收益有多少: 按耗时切流水线能快多少
   单步多请求时间账与预测失败三分支: 一步里两条请求会平分目标时间吗
   常见误解: 怎样判断分块有没有收益
   生产边界与防坑速查表: 启用动态分块前的约束
@@ -10,8 +12,7 @@ legacyAnchors:
   复杂异构实战对照glm-双机-pp1-限制与-pp2-推演: 细节曲线从哪来一步里几条请求怎样分时间
   混合注意力与双机推演pp1-限制与-pp2-块长区间: 细节曲线从哪来一步里几条请求怎样分时间
 summary: >-
-  开启流水线并行（PP）时，动态分块流水线（CPP）按「已算前缀长度与本块预计耗时」动态反推 prefill 分块大小，压平各块耗时差并减少后段空等气泡；以
-  Qwen3-8B / Qwen3-30B-A3B 全因果模型讲清二次曲线反解、开机试跑、在线校准及 v0.32.0rc 弃用至 v0.34.0/main 移除边界。
+  同样长的预填充块越往后越慢。用两段流水线算一遍，看看旧版动态分块怎样减少空等，以及移除后怎样按 token 预算排程。
 aliases:
   - 动态分块流水线并行
   - Dynamic Chunked PP
@@ -29,19 +30,12 @@ chapters:
   - '13'
 order: 50
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L1-L302'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L735'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1478-L1515'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1085'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1407'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L39-L205'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L206-L466'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L133-L1038'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_profiling_chunk.py#L53-L210'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L997-L1045'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1786-L1847'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1774-L1825'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L725-L865'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1340-L1390'
   - 'raw:sha256-34bb1b96919a8e72d3ee9650e12a85bb9a4d699c303d2dd6c98e2abc5307ded7.md#L1-L1202'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: attention-qkv
@@ -55,12 +49,12 @@ relations:
     note: 理解分段执行和流水线空闲气泡
   - to: pipeline-parallel
     kind: variant-of
-    note: 面向多段 PP 的动态等耗时切块变体，利用开机试跑与在线校准二次曲线反推每块长度，消除等长分块引发的流水线后段气泡
+    note: 旧版面向多段 PP 的等耗时切块变体，利用开机试跑与在线校准二次曲线反推每块长度，消除等长分块引发的流水线后段气泡
   - to: chunked-prefill
     kind: variant-of
-    note: 动态分块流水线是用于 PP 部署的 prefill 分块变体，在普通 token 预算约束内，按已算进度和预计耗时进一步缩小块大小
+    note: 历史 CPP 实现用于多段流水线的预填充分块，在普通 token 预算约束内，按已算进度和预计耗时进一步缩小块大小
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -69,9 +63,11 @@ rawSources:
     raw/sha256-34bb1b96919a8e72d3ee9650e12a85bb9a4d699c303d2dd6c98e2abc5307ded7.md
 ---
 
+> **升级前请删除旧配置。** `v0.34.0` 已移除 `profiling_chunk_config`、`ProfilingChunkScheduler`、`ProfilingChunkAsyncScheduler` 和 `ChunkSizePredictor`。在 `--additional-config` 的 `scheduler_config` 下保留这个键，即使设为关闭，也会触发 Pydantic 的 `extra="forbid"` 校验，启动时报 `ValidationError`。`main` 同样如此。
+
 ## 长提示词切块送进流水线，每块该切多大？
 
-将一条长提示词平均切成四块。第一块只需看自己，第四块还要看前三块的历史。即便每块的 token 数相同，后面的块也可能让下一段流水线等得更久。动态分块（Dynamic Chunked Pipeline Parallel，CPP）据此调整每一步的预填长度。
+将一条长提示词平均切成四块。第一块只需看自己，第四块还要看前三块的历史。即便每块的 token 数相同，后面的块也可能让下一段流水线等得更久。动态分块（Dynamic Chunked Pipeline Parallel，CPP）据此调整每一步的预填长度。下面用历史算法解释气泡，当前的分块预填充仍按 token 预算推进。
 
 它叠加在两项基础机制之上：[PP（Pipeline Parallel，流水线并行）](pipeline-parallel.md)把模型的层切分成多段放到不同卡上，一批 token 先在第 0 段算完前半层，再把中间隐藏状态交给第 1 段算后半层；[chunked prefill（分块预填充）](chunked-prefill.md)把一条长提示词切成多块分步算完，后一块接着前一块留下的 [KV cache](kv-cache.md)（键值缓存，保存历史注意力的显存池）继续往下算。两者叠加后，第 0 段算第 2 块时，第 1 段可以并行算第 1 块——但能否严丝合缝地接力，完全取决于相邻两块的耗时差。
 
@@ -119,11 +115,11 @@ CPP 只改变「这一步给这条提示词分多少个位置」这一个数字�
 | 第 3 块 | `5` 格 | $4 + 5 =$ **$9$** | $\max(9, 7) + 5 =$ **$14$** |
 | 第 4 块 | `7` 格 | $9 + 7 =$ **$16$** | $\max(16, 14) + 7 =$ **$23$** |
 
-固定切法下阶段 1 在 `0–1`、`2–4`、`7–9`、`14–16` 共空等 `7` 格；换成 `16` 块每块 `1` 格后，阶段 1 仅在 `0–1` 空等 `1` 格，第 `17` 格收尾，总时长缩减 `6 / 23 ≈ 26%`。这是理想上界：实际步数从 `4` 涨到 `16`，调度排班、段间交接与算子启动的固定开销也多付 `12` 次，加上块长凑整与段间速度差异，真实收益低于理想值（官方实测数字见[动态切块配置](../params/profiling-chunk-config.md#收益有多少)）。
+固定切法下阶段 1 在 `0–1`、`2–4`、`7–9`、`14–16` 共空等 `7` 格；换成 `16` 块每块 `1` 格后，阶段 1 仅在 `0–1` 空等 `1` 格，第 `17` 格收尾，总时长缩减 `6 / 23 ≈ 26%`。这是理想上界：实际步数从 `4` 涨到 `16`，调度排班、段间交接与算子启动的固定开销也多付 `12` 次，加上块长凑整与段间速度差异，实际节省多少要在目标部署上测量。
 
 ## 下一块切多大：从已经算了多少反推
 
-调度器先用开机试跑拟合出从零算 $n$ 个位置的耗时二次曲线 $f(n) = a n^2 + b n + c$（$a$ 管注意力平方项，$b$ 管投影与 MLP 线性项，$c$ 管固定开销）。把目标耗时 $\tau$ 定为满预算首块耗时 $\tau = f(\text{base}) - f(0)$，其中 `base` 为每步最大 token 上限（`--max-num-batched-tokens`）。已知已算历史 $L$，解 $f(L + x) - f(L) = \tau$ 即得一元二次方程：
+旧调度器先用开机试跑拟合出从零算 $n$ 个位置的耗时二次曲线 $f(n) = a n^2 + b n + c$（$a$ 管注意力平方项，$b$ 管投影与 MLP 线性项，$c$ 管固定开销）。把目标耗时 $\tau$ 定为满预算首块耗时 $\tau = f(\text{base}) - f(0)$，其中 `base` 为每步最大 token 上限（`--max-num-batched-tokens`）。已知已算历史 $L$，解 $f(L + x) - f(L) = \tau$ 即得一元二次方程：
 
 $$a x^2 + (2 a L + b) x = \tau$$
 
@@ -142,11 +138,11 @@ $$a x^2 + (2 a L + b) x = \tau$$
 file: dynamic-chunked-pp-specimen-bubble
 ```
 
-官方建议随上下文拉长同步放大 `base`（64k 输入推荐 `20480`，128k 输入推荐 `32768`，通常为固定最优块的 2–4 倍），否则后段正根很快跌破 `min_chunk`、被迫重新退回等长切块。
+历史指南曾建议随上下文拉长同步放大 `base`（64k 输入推荐 `20480`，128k 输入推荐 `32768`，通常为固定最优块的 2–4 倍），否则后段正根很快跌破 `min_chunk`、被迫重新退回等长切块。 这些数字只适用于旧预测器。
 
 ## 细节：曲线从哪来，一步里几条请求怎样分时间
 
-开机试跑和在线校准提供耗时曲线。预测器将同一个目标耗时与各请求不同的历史长度结合，调度器再检查本步还剩多少 token 可以排。
+以下按历史实现还原计时过程。开机试跑和在线校准提供耗时曲线。预测器将同一个目标耗时与各请求不同的历史长度结合，调度器再检查本步还剩多少 token 可以排。
 
 ```wiki-diagram
 file: dynamic-chunked-pp-specimen-budget
@@ -164,11 +160,11 @@ file: dynamic-chunked-pp-specimen-budget
 
 ### 一步里两条请求会平分目标时间吗
 
-`v0.30.0` 的 `schedule()` 在每步开始时取一次目标时间。预测器就绪后，只有满足 `0 < request.num_computed_tokens < request.num_prompt_tokens` 的请求才进入动态截块分支。每排入一条请求，会减少剩余的 **token 数**。传给下一次预测的 `target_time` 仍是原值。
+旧调度器的 `schedule()` 在每步开始时取一次目标时间。预测器就绪后，只有满足 `0 < request.num_computed_tokens < request.num_prompt_tokens` 的请求才进入动态截块分支。每排入一条请求，会减少剩余的 **token 数**。传给下一次预测的 `target_time` 仍是原值。
 
 沿用开机二次曲线示意，$a=1$，其余系数为零，$\tau=10{,}000$。暂不考虑最小块长和对齐。请求 A 已有 300 个位置，理想块长约为 16；请求 B 已有 100 个位置，代入相同的目标值，得到 $\sqrt{100^2+10{,}000}-100\approx41.42$。A 的 16 个位置对应增量 $316^2-300^2=9{,}856$，调度器不会把两者之差 144 当作 B 的目标时间。
 
-### 预测不出块长时看哪条日志？
+### 怎样读旧版预测失败日志？
 
 两条曲线都要解一元二次方程。二次项系数为零、判别式小于零，或算出的根不大于零时，预测器都返回 `None`。此时调度器先检查是否还在同步计时。
 
@@ -179,11 +175,9 @@ file: dynamic-chunked-pp-specimen-budget
 
 关闭计时后，只有传入的时间与目标耗时不同，预测失败才会触发 `break`，停止本轮循环。上面的 A、B 都用同一个已设定的目标耗时，A 的耗时不会让 B 触发这个分支。
 
-### 换掉的是整个调度器与版本生命周期
+### 当前调度器怎样决定块长
 
-开启 CPP 后，vLLM 原生[调度器](vllm-scheduler.md)会被整体替换为 `ProfilingChunkScheduler`（或 `v0.30.0` 在 **MRV2**［Model Runner V2，昇腾新一代模型运行器］异步调度下启用的 `ProfilingChunkAsyncScheduler`）。它要求 `PP > 1` 且必须同时开启 chunked prefill，官方定位在 **PD 分离**（预填充与解码拆池）的 P（Prefiller）节点上。
-
-**版本生命周期提醒：** CPP 在 `v0.30.0` 主基线完整可用；在 **`v0.32.0rc` 已进入日落弃用期**（启动打印社区特性变更提案 RFC #21304 弃用告警）；而在 **`v0.34.0` 与 `main` 中已随 PR #21310 整体移除**（完整四版对照见文末折叠核验区）。
+[vLLM 调度器](vllm-scheduler.md)从本步可排的 token 数出发。长预填充阈值为正时还会限制单条请求，启用自适应阈值则会考虑可用输入预算和候选请求数。这里没有拟合时间曲线的步骤。
 
 ## 怎样判断分块有没有收益
 
@@ -191,26 +185,18 @@ file: dynamic-chunked-pp-specimen-budget
 
 ## 启用动态分块前的约束
 
-`PP > 1` 才能启用。启动会替换调度器，并多做 `1 + 64` 次前向试算，可能增加几十秒开销。最终块长仍受 `--max-num-batched-tokens` 的剩余预算限制。
+下面的条件只用于复核历史实验。旧实现面向 PD 分离的预填充节点，会替换调度器，并额外执行一次热身和 64 次试算，冷启动可能多花几十秒。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 历史实验条件 | 原有约束 | 当时的表现与处理 |
 | --- | --- | --- |
 | **`PP == 1` 或未开 chunked prefill** | `pipeline_parallel_size <= 1` 时配置层直接拦截；chunked prefill 为文档硬前提 | `PP == 1` 启动抛 `ValueError`；单段部署无需也不支持 CPP |
 | **与其他调度器冲突或静默覆盖** | 与 `enable_balance_scheduling`、`DyntraLB`（动态流量负载均衡调度）互斥；与 `BatchJobAware`（批作业感知调度）或 `SLO_limits_for_dynamic_batch`（按服务等级目标限流）同开存在后写覆盖 | 互斥项抛 `ValueError`；`BatchJobAware` 在后静默覆盖 `scheduler_cls`，勿混开 |
-| **第一代运行器 MRV1 开启异步调度失败** | `v0.30.0` 仅支持二代运行器 MRV2 搭配 `ProfilingChunkAsyncScheduler`，拒绝 MRV1 + async | 启动阶段校验报错；需异步调度时切至 MRV2 |
 | **在线校准未走完直接压测** | `need_timing` 默认 `true`，关闭前每步做两次设备同步 | 同步会拉低吞吐。先用真实流量完成校准，确认 Worker 已停止计时再压测，或验证后关闭 `need_timing` |
 | **`base` 过小退回等长切块** | `--max-num-batched-tokens` 接近 `min_chunk`（默认 `4096`） | 后续分块正根迅速触底被 `min_chunk` 顶住，失去动态拉平效果；长文场景按 2–4 倍固定块调大 `base` |
-| **升级至 `v0.32.0rc` / `v0.34.0+` 破坏性变更** | `v0.32.0rc` 触发 RFC #21304 弃用告警；`v0.34.0` 与 `main` 彻底删除 `profiling_chunk_config` | 升级 `v0.34.0+` 前务必从 `additional_config` 删除该键，避免严格配置校验启动失败 |
 
 ## 对照源码
 
-### 怎么开与开销边界
-
-在 `v0.30.0` 中通过 `--additional-config '{"scheduler_config": {"profiling_chunk_config": {"enabled": true, "smooth_factor": 1.0, "min_chunk": 4096, "max_fit_chunk": 30}}}'` 开启，并配合 `--pipeline-parallel-size > 1` 与 `--enable-chunked-prefill`[S1][C3]。冷启动额外付出 `1 + 64` 次前向试跑[S1][C8]。在线校准期间每步做两次设备同步，直到 Worker 收到 `disable_profiling_timing` 标记[C6][C9]。
-
-### 源码位置
-
-- **官方指南与参数建议**：`base` 取固定最优块 2–4 倍（64k 配 `20480`、128k 配 `32768`）、约 `64` 次前向启动开销与 P 节点定位见 `dynamic_chunk_pipeline_parallel.md`[S1]；离线核验快照见[S11]。
-- **配置与调度器装配（`v0.30.0`）**：`ProfilingChunkConfig` 字段校验（`smooth_factor ∈ (0, 1]`、`min_chunk > 0`、`max_fit_chunk > 5`）、`PP > 1` 与负载均衡互斥及 `min_chunk` 截断在 `ascend_config.py`[C2][C3]；`ProfilingChunkScheduler` / `ProfilingChunkAsyncScheduler` 选类、MRV1+async 拦截与 `BatchJobAware` 后置覆盖在 `platform.py`[C4][C5]。
-- **拟合、试跑与时间预算**：`ChunkSizePredictor`（`fit_chunk` 非负最小二乘 `nnls` 与 `predict_chunk_size` 向上取整至 `max(page_size, 64)`——注意设计文档误写为向下取整，以代码为准）在 `profiling_chunk_predictor.py`[C6][C7][!]；`run_profiling_chunk_init`、`_build_rpc_kwargs`（`unique_reply_rank` 取最后一段首卡）与 `schedule()` 中 running 和 waiting 两段使用同一目标时间的逻辑在 `scheduler_profiling_chunk.py`[C8]；`EngineCore` 补丁与 worker 试跑入口在 `patch_profiling_chunk.py` 与 `worker.py`[C9][C10]。
+- `SchedulerConfig.from_additional_config` 将嵌套的未知键交给 Pydantic 严格校验 [C1]。平台还会选择 DyntraLB 等调度器，已没有 CPP 分支 [C2]。
+- `schedule()` 的步预算、自适应长预填充阈值和运行中请求的截断见 [C3]，等待队列使用同一阈值 [C4]。
+- 开机试跑、在线拟合与参数建议属于历史设计，参看归档快照 [S5]。
 - **推演与待核边界**：`400` 位置两段 `23 → 17` 格、`8` 位置 Q–K 组合与 $\tau = 10{,}000$ 多请求预算分配均为理想教学设定与推演[A][D]；目标硬件上各 PP 段真实速度差异、试跑计时能否代表整条流水线瓶颈及实际端到端加速比仍须真机实测确认[I]。

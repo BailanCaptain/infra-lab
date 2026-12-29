@@ -38,28 +38,29 @@ chapters:
   - '18'
 order: 20
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/features/pd_disaggregation_mooncake_single_node.md#L145-L392'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L1-L60'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L175-L245'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L811-L922'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1875-L2055'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2282-L2297'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L954-L974'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1154-L1178'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1410-L1436'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L235-L270'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L332-L344'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L730-L750'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L770-L875'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/utils/utils.py#L10-L110'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L28-L205'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/features/pd_disaggregation_mooncake_single_node.md#L132-L249'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md#L1-L60'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L81-L136'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L182-L264'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L738-L1082'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1908-L2291'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L954-L1178'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1891-L1947'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L345-L369'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L332-L527'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L425-L735'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L529-L865'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/utils/utils.py#L21-L495'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L174-L207'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L100-L102'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L214-L304'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L170-L304'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L23-L50'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/heartbeat.py#L14-L23'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L81-L119'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1509-L1536'
+  - 'vllm@62d4bc3c:vllm/config/kv_transfer.py#L98-L106'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L487-L520'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: pd-disaggregation
@@ -81,7 +82,7 @@ relations:
     kind: alternative-to
     note: 同一个连接器插口，池按内容指纹存取、不和某个对端配对
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -156,7 +157,7 @@ file: mooncake-connector-fig-reshard-and-selector
 
 - **V1 整批拉 vs Layerwise 逐层推**：V1 由 D 从多张 P 卡各读半块后在 D 本地重排；Layerwise 在 $r_{\text{head}} > 1$（或需要量化发送）时由 P 先交换重排再写出。
 - **[MLA](mla.md)（多头潜在注意力）**：潜向量在 TP 组内逐卡复制，无需跨 TP 拼头（但若开启 **CP**［上下文并行］/ **PP**［流水线并行］仍需跨对应 rank 读）。
-- **三条 `v0.30.0` 启动硬校验**：① 非 MLA 模型强制 `prefill_tp_size % decode_tp_size == 0` 且 D 端 `pp_size == 1`；② **`GQA`（分组查询注意力）+ `C8`（INT8 KV 量化）禁止配普通 `MooncakeConnector`**（P 侧 `bf16`［16 位脑浮点］裸拷给 D 侧 `int8` 会字节错读，须关 C8 或改用先量化再发送的 `MooncakeLayerwiseConnector`）；③ PD 分离或 KV 池同开 **DCP（解码上下文并行）> 1** 时，强制 `cp_kv_cache_interleave_size == block_size`。
+- **三条 `v0.34.0` 启动硬校验**：① 非 MLA 模型强制 `prefill_tp_size % decode_tp_size == 0` 且 D 端 `pp_size == 1`；② **`GQA`（分组查询注意力）+ `C8`（INT8 KV 量化）禁止配普通 `MooncakeConnector`**（P 侧 `bf16`［16 位脑浮点］裸拷给 D 侧 `int8` 会字节错读，须关 C8 或改用先量化再发送的 `MooncakeLayerwiseConnector`）；③ PD 分离或 KV 池同开 **DCP（解码上下文并行）> 1** 时，一般要求 `cp_kv_cache_interleave_size == block_size`。Kimi FP8 的混合布局允许更小的交错粒度，但它要整除管理块长，同时是内核块长的整数倍。
 
 ## 完成通知：块什么时候放，请求什么时候算？
 
@@ -190,30 +191,36 @@ Mooncake 既提供点对点传输引擎，也提供分布式存储 **Mooncake St
 
 ## V2 的“接收完成”，是否代表读成功？
 
+`MooncakeConnectorV2` 与 `MooncakePullConnector` 先进入 `MooncakeSFACompatibleConnector`。普通 V2 默认由 D 拉取，两端设 `use_layerwise=true` 可切到逐层推送。显式的 Pull 和 `MooncakePushConnector` 各自固定方向。推送时用逐层代理先让 D 借块，P 逐层写入，D 等全部 P rank 的完成信号，包括无数据可发的 rank。推送路径尚未实现拉取模式的逐请求失败上报。
+
+若用 V2 向 Atlas A3 的稀疏主机池交接，两端直接配置 V2，只有 D 开启稀疏卸载，并保持 `use_layerwise=false`、`use_fused_overlap=false`。主 KV 经有限的显存窗口转入主机池，索引和热槽直接读到设备。所有主机拷贝完成后才能解码。
+
 下图并排呈现三件事：顶栏是 `addr(b) = base + b × stride` 地址条带与连续段合并，中栏把 `MooncakeConnectorV2` 三条独立事件拆成三条泳道，底栏补充 D2RH 两跳解耦：
 
 ```wiki-diagram
 file: mooncake-connector-fig-addr-and-completion
 ```
 
-**完成读取尝试、通知 P 放块、D 判定能否开算，对应三个不同的时刻。** `v0.30.0` 起 V2（`MooncakePullConnector`）将 `finished_recving` 与 `failed_recving` 分离上报：D 调度侧汇合各卡结果后，**无论成败都发请求级释放通知让 P 回收源块**（若通知丢失，`v0.30.0` 沿用 `480 s` 超时兜底，`v0.34.0` / `main` 新增 `kv_lease_duration` 默认 `120 s` 动态心跳租约）；只有 `failed_recving` 为空时 D 才放行解码，否则按 `kv_load_failure_policy`（默认 `fail` 报错，允许时才重算）处置。
+**读完、允许 P 放块和 D 可以开算是三个判断。** V2 Pull 先按组裁掉投机预留块，滑窗组只保留必要尾段。D 汇合各卡的 `finished_recving` 后停发心跳并通知 P 释放该请求的源块。即使该请求同时出现在 `failed_recving` 中，也要通知 P。D 此时按 `kv_load_failure_policy` 处理失败，不能拿未读全的状态解码。
+
+若通知丢失，P 靠租约回收。`kv_lease_duration` 默认 120 秒，双方须设相同的整数且不小于 6。默认每 20 秒发一次心跳。若第 60 秒收到心跳，到期时刻从第 120 秒延到第 140 秒，因为续约窗口为 80 秒。已经过期的请求不会因迟到的心跳重新生效。
 
 ### V2 拉取粒度：`pull_transfer_mode="request"` vs `"batch"` 的队头屏障账
 
-在 `v0.30.0` 与 `v0.32.0rc` 中，V2 拉取线程按对端 P 引擎整批汇总 `READ` 传输并同步等待该批全部完成；从 `v0.34.0` 与 `main` 起，D 端可在 `kv_connector_extra_config` 中通过 `pull_transfer_mode` 切换 **`"request"`（默认，逐请求独立完成）** 与 **`"batch"`（按对端批次聚合等待）**。一旦同批混入一条超长提示词，`"batch"` 模式会在拉取收口制造明显的队头屏障（Head-of-Line Barrier）。设同一步有 `4` 条请求并行从同一 P 实例拉取 KV，单条传输耗时分别为 $t = (2,\; 3,\; 4,\; 40)\text{ ms}$（教学示意）：
+D 端可在 `kv_connector_extra_config` 中通过 `pull_transfer_mode` 切换 **`"request"`（默认，逐请求独立完成）** 与 **`"batch"`（按对端批次聚合等待）**。一旦同批混入一条超长提示词，`"batch"` 模式会在拉取收口制造明显的队头屏障（Head-of-Line Barrier）。设同一步有 `4` 条请求并行从同一 P 实例拉取 KV，单条传输耗时分别为 $t = (2,\; 3,\; 4,\; 40)\text{ ms}$（教学示意）：
 
 $$\bar{t}_{\text{request}} = \frac{2 + 3 + 4 + 40}{4} = 12.25\text{ ms}, \qquad \bar{t}_{\text{batch}} = \max_i t_i = 40\text{ ms}$$
 
 | 拉取模式（教学示意：同批 4 条传输耗时 `2 / 3 / 4 / 40 ms`） | 最短请求放行时刻 | 批内平均等待耗时 | 相对 `"request"` 放大倍数与短请求惩罚 |
 | --- | ---: | ---: | --- |
-| **`pull_transfer_mode = "request"`（`v0.34.0+` 默认）** | **`2 ms`** | **`12.25 ms`** | `1.00×`；短请求各自完成即放行解码，零队头阻塞 |
+| **`pull_transfer_mode = "request"`（`v0.34.0` 默认）** | **`2 ms`** | **`12.25 ms`** | `1.00×`；短请求不必等待整批结束，仍要等各卡完成 |
 | **`pull_transfer_mode = "batch"`** | **`40 ms`** | **`40.00 ms`** | **`3.27×`**；`2 ms` 短请求被迫多等 **`+38 ms`** 纯屏障空等 |
 
 长短提示词混跑场景务必保持默认的 `"request"` 模式；仅在长度高度齐整、且需压缩单边调用次数时才评估 `"batch"` 模式并对照真实 P99 TTFT。
 
 ## 真机实测：Ascend 910B3 上 ADXL 传输剖面与两份报错标本
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0`、`vllm-ascend 0.30.0`、`MooncakeConnectorV1` + ADXL `AscendDirectTransport`，均匀 `262`-tok 输入 / `128`-tok 输出）上，实测日志逐字节验证了地址段算式与报错校验（完整端到端压测见 [PD 分离真机实测](pd-disaggregation.md#真机实测ascend-910b3-上短输入-pd-首词放大与-eager-组合劣化) 与 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
+以下数字来自[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)，未在 v0.34.0 复测。在单机八卡 `Ascend 910B3`（`CANN 9.1.0`、`MooncakeConnectorV1` + ADXL `AscendDirectTransport`，均匀 `262`-tok 输入 / `128`-tok 输出）上，实测日志逐字节验证了地址段算式与报错校验（完整端到端压测见 [PD 分离真机实测](pd-disaggregation.md#真机实测ascend-910b3-上短输入-pd-首词放大与-eager-组合劣化)）：
 
 ```wiki-diagram
 file: pd-fig-910b3-short-prompt-and-eager-trap
@@ -231,7 +238,7 @@ file: pd-fig-910b3-short-prompt-and-eager-trap
 
 ## 开箱启动配方（单机 1P1D 示例）
 
-以下给出 `v0.30.0` 下在单机两张昇腾卡上起 `1P1D`（`Qwen3-8B`、`TP=1`、`MooncakeConnectorV1`）的最小复制即跑命令（注意此处为双卡最小可跑 `TP=1` 配方，上述 `262`-tok 示例单卡传输量为 `54 MiB/rank`，而非上节 `2P2D` `TP=2` 实测下的 `27 MiB/rank`）。P 与 D 须分配独立卡号、服务端口与握手基址 `kv_port`；长序列或高并发可按需调大 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（旧版曾名 `VLLM_MOONCAKE_CONNECTOR_TIMEOUT`），但调大后若 D 节点意外宕机，P 端孤立源块也会延迟更久才释放。
+以下给出 `v0.34.0` 下在单机两张昇腾卡上起 `1P1D`（`Qwen3-8B`、`TP=1`、`MooncakeConnectorV1`）的启动示例（注意此处为双卡最小可跑 `TP=1` 配方，上述 `262`-tok 示例单卡传输量为 `54 MiB/rank`，而非上节 `2P2D` `TP=2` 实测下的 `27 MiB/rank`）。P 与 D 须分配独立卡号、服务端口与握手基址 `kv_port`；长序列或高并发可按需调大 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（旧版曾名 `VLLM_MOONCAKE_CONNECTOR_TIMEOUT`），但调大后若 D 节点意外宕机，P 端孤立源块也会延迟更久才释放。
 
 **1. 启动 Prefill 实例（卡 0，`kv_role: kv_producer`）**
 
@@ -266,8 +273,8 @@ vllm serve /path/to/Qwen3-8B \
 ```
 
 - **为什么这样配**：同机两实例必须错开 `ASCEND_RT_VISIBLE_DEVICES`、`--port` 与 `kv_port`（`30000` vs `30100`）；`--gpu-memory-utilization 0.85` 留足录图与 ADXL 注册余量（`910B3` 实测 `0.90` 在录图期易 OOM）；`kv_role` 严禁写 `kv_both`。如需切其他连接器，将 `kv_connector` 替换为 `MooncakeConnectorV2` / `MooncakeLayerwiseConnector` / `MooncakeD2RHConnectorV1`，并按连接器协议匹配前端代理调用顺序：
-  - **P-first 连接器（`MooncakeConnectorV1` / `MooncakeConnectorV2` / `MooncakeD2RHConnectorV1`）**：由常规前端代理把请求先发 `13700`（P）再转 `13701`（D）；其中 **GQA 模型如 `Qwen3-8B` 切 `MooncakeConnectorV2` 时，必须在 P/D 双端一致导出 `export VLLM_KV_CACHE_LAYOUT=LBHNC` 或 `HND`** 以避开默认非连续视图报错，且单机多实例同样须显式错开 `kv_port`（省略时 V2 默认均落回 `14579`，不会随 `--port` 自动偏移；升级至 `v0.34.0+` 使用 V2 时另须在 P/D 两侧配一致的 `kv_lease_duration`）。
-  - **D-first 逐层连接器（`MooncakeLayerwiseConnector`）**：不能只改连接器名，也不走先发 `13700` 再转 `13701` 的常规代理；必须同步改用逐层代理 `load_balance_proxy_layerwise_server_example.py`，把请求先发 `13701`（D）预留块槽，再由 D 带 `do_remote_prefill=true` 触发 `13700`（P）逐层回推（代理机制与版本差异见文末「对照源码 · [版本差异](#版本差异)」与[PD 分离](pd-disaggregation.md)）。
+  - **P 先接收请求**。`MooncakeConnectorV1`、V2 默认拉取和 `MooncakeD2RHConnectorV1` 可使用常规代理，先发 `13700`（P）再转 `13701`（D）。多头 GQA 用 V2 时，两端核对 HND 块视图和连续性。单机多实例应显式错开 `kv_port`，默认 `14579` 不随服务端口偏移。
+  - **D-first 逐层连接器（`MooncakeLayerwiseConnector` 或 V2 Push）**：不能只改连接器名，也不走先发 `13700` 再转 `13701` 的常规代理；必须同步改用逐层代理 `load_balance_proxy_layerwise_server_example.py`，把请求先发 `13701`（D）预留块槽，再由 D 带 `do_remote_prefill=true` 触发 `13700`（P）逐层回推（交接顺序见[PD 分离](pd-disaggregation.md)）。
 
 ## 一次交接什么时候才算完成
 
@@ -277,22 +284,23 @@ vllm serve /path/to/Qwen3-8B \
 
 若模型带递推状态组，V1 也能处理。昇腾同时保留了混合连接器 `MooncakeHybridConnector`（面向同时衔接多种 KV/传输路径的兼容入口），改用它时须额外确认 P/D 两端 TP 相等；旧版迁移或双端版本混跑时也须确认两端的连接器类名与协议字段一致。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **非 MLA TP 整除与 D 端 `PP=1`** | 非 MLA 强检 `prefill_tp_size % decode_tp_size == 0`；V1/Hybrid 强检 D 端 `pp_size == 1` | 启动立即抛 Pydantic `ValidationError` 或 `AssertionError`（910B3 `err1` 实证） |
 | **`GQA + C8` 禁用普通 `MooncakeConnector`** | P 端 `bf16` 与 D 端 `int8` 裸拷会字节错读 | 启动抛 `ValueError`；关 C8 或改用先量化再发送的 `MooncakeLayerwiseConnector` |
-| **`kv_both` 配 V1 静默卡死 / 配 V2 报错** | V1 按字符串选线程导致永无完成上报；V2 强制单一角色 | 910B3 `err2` 实证 V2 抛 `ValueError`；P/D 严禁写 `kv_both` |
-| **GQA 切 `MooncakeConnectorV2` 漏配布局或端口** | GQA 模型配 V2 仅支持 `LBHNC` 或 `HND` 布局；省略 `kv_port` 时 V2 默认均落 `14579` 不随 `--port` 偏移 | 触发 KV 布局不兼容报错或同机端口冲突；P/D 双端须一致导出 `VLLM_KV_CACHE_LAYOUT=LBHNC`（或 `HND`）并显式错开 `kv_port` |
+| **V1 或 V2 使用 `kv_both`** | 平台检查 V1 及其多连接器子项，V2 工作端也要求角色唯一 | 启动报 `ValueError`。P 设 `kv_producer`，D 设 `kv_consumer`。历史 910B3 报错 `err2` 属于 V2 |
+| **V2 的 GQA 块视图或端口不匹配** | 多头按 HND 检查。每卡只有一个 KV 头且块内连续时，NHD 可按相同字节布局读取 | 先比较两端头数与块内布局，再核对各实例的 `kv_port` |
 | **单进程显存登记段数上限 `256`** | `MAX_HCCL_REGISTER_REGIONS = 256` | 碎片化 KV 超限启动抛 `RuntimeError`；须合并底层分配区间 |
-| **`DCP > 1` 交错块长必须对齐** | PD 分离或 KV 池同开 `DCP > 1` 时强检 `cp_kv_cache_interleave_size == block_size` | 不等启动直接触发 `AssertionError` |
-| **两道超时与 V2 心跳租约混淆** | 单次传输超时默认约 `33 s`（`ASCEND_TRANSFER_TIMEOUT`）；P 押块超时默认 `480 s`；`v0.34.0+` V2 新增 `120 s` 心跳租约且要求 P/D 一致 | 升级 `v0.34.0+` 须两端对齐 `kv_lease_duration`（`>= 6` 整数） |
+| **DCP 交错粒度不匹配** | 普通 PD 与池化路径要求交错粒度匹配块长。Kimi FP8 分支还会检查内核粒度 | 明确指定的非法组合会触发 `ValueError`，核对解析后的最终块长 |
+| **超时与心跳租约混淆** | 单次传输超时默认约 `33 s`，V1 源块保留默认 `480 s`，V2 Pull 初始租约默认 `120 s` | 分别查 `ASCEND_TRANSFER_TIMEOUT`、`VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT` 与双方的 `kv_lease_duration` |
 
 ## 对照源码
 
 ### 源码位置
 
-本节汇总 `v0.30.0` 主基线（`vllm-ascend@c09d3e20`）中对应连接器注册、双角色钩子、启动硬校验与真机传输剖面的入口（`v0.30.0` 到 `main` 的 V2 `MooncakeSFACompatibleConnector`、`MooncakePushConnector` 与 `120 s` 动态心跳租约演进见上方版本切片）：
+按数据方向排查时，先看注册表和角色，再对照读写入口与释放条件。
 
-- **官方设计、教程与 910B3 实测**：P/D 连接器设计与协议流见设计文档[S1]；单机 1P1D 启动配方与 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT` 说明见单机教程[S2]；逐层推送适配与优化说明见逐层指南[S3]；`Ascend 910B3` 上 `216` 段 / `27 MiB/rank` 读取剖面与 `err1` / `err2` 实机报错标本见实测快照[M17]。
-- **核心连接器、校验与超时（`v0.30.0`）**：注册表见 `kv_transfer/__init__.py`[C4]；V1 超时追踪、批量读取、混合截断与 D 端 `PP=1` 校验见 `mooncake_connector.py`[C5][C7]；TP 整除与 `GQA + C8` 拦截见 `ascend_config.py`[C9]；`DCP` 交错对齐见 `platform.py`[C11]；V2 路由、单角色守卫与 `failed_recving` 上报见 `mooncake/{connector,base_worker,pull_scheduler}.py`[C12]；V2 早期批级拉取见 `v0.30.0` `pull_worker.py`[C18]，`v0.34.0+` / `main` 的 `pull_transfer_mode="request"|"batch"` 独立逐请求拉取路径见 `main` `pull_worker.py`[C19][C20]；逐层推送入口与 `256` 段上限 / `33 s` 传输超时算式见 `mooncake_layerwise_connector.py` 与 `utils/utils.py`[C15][C16]。
+- **官方设计、教程与 910B3 实测**：P/D 连接器设计与协议流见设计文档[S1]；单机 1P1D 启动配方与 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT` 说明见单机教程[S2]；逐层推送适配与优化说明见逐层指南[S3]；`Ascend 910B3` 上 `216` 段 / `27 MiB/rank` 读取剖面与 `err1` / `err2` 实机报错标本见实测快照[M15]。
+- **连接器与启动检查**。注册见[C4]，逐层钩子见[C13]，V1 超时、完成通知、批量读取、交接截断与 PP 限制见[C5][C6][C7]。TP、C8、DCP 和 V1 角色校验见[C8][C9][C20]，默认端口见[C21]。
+- **V2 与逐层推送**。模式选择、角色检查及 GQA 视图见[C10][C11][C17]。分组裁剪、完成与失败及租约校验见[C12][C22]，拉取屏障见[C16]。心跳与延期释放见[C18][C19]。超时公式与登记上限见[C14]。V1 调度和执行钩子见本页的连接器架构图。
 - **推导与待核边界**：`5,448 / 1,192 KiB` 地址算式、`TP4 → TP2` `r_head = 2`、3 层流水线省 `1` 单位、`2/3/4/40 ms` 队头屏障账（`12.25 vs 40 ms`）及 `Qwen3-8B` `3 × 36 × 2 = 216` 段均为公式严格推导[D]，`64 KiB` / `1` 单位耗时为教学设定[A]；跨机 RoCE、Layerwise 逐层推加速比、V2 故障注入触发 `failed_recving → recompute` 与 D2RH 两跳在集群的实测时延拆解尚无本站 910B3 真机实测数据[I]。

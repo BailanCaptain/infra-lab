@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication
-caption: 两张卡分别持有 [1, 2] 和 [10, 20]。中间沿紫色箭头看 All-Reduce 怎样按位置求和，灰色虚线表示本卡的数据。下方对照两种操作，每张卡求和后得到 2 个数，直接拼接则得到 4 个数。
+caption: 两张卡的部分和分别为 [1, 2] 和 [10, 20]。中间沿紫色箭头看 All-Reduce 怎样按位置求和，灰色虚线表示本卡的数据。下方对照两种操作，每张卡求和后得到 2 个数，直接拼接则得到 4 个数。
 size: [600, 504]
 frames:
   - { label: 发之前：两张卡各有一份部分和, at: [8, 30], size: [584, 90] }
-  - { label: All-Reduce 求和时，每张卡把对方发来的数加到对应位置, at: [8, 158], size: [584, 210] }
+  - { label: All-Reduce 按位置相加，两张卡都得到完整的和, at: [8, 158], size: [584, 210] }
   - { label: 用最上方的两份输入分别做一次通信，每张卡会拿到什么？, at: [8, 406], size: [584, 90] }
 grids:
   # 发之前
@@ -50,3 +50,6 @@ links:
   - { from: [490, 272], to: [490, 298], tone: comm }
 texts:
   - { at: [592, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L730-L826'
+    symbols: [all_reduce, all_gather, reduce_scatter]

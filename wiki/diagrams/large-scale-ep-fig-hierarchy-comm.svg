@@ -71,7 +71,7 @@
 
   <!-- Left: 2-Node Flat vs Hierarchy Topology (x=12..456, y=234..404) -->
   <rect x="12" y="234" width="444" height="170" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="24" y="256" font-size="13.5" font-weight="700" fill="#7a3a6a">1. 扁平跨机 (M-1)/M 网状发包 vs A2 分层通信</text>
+  <text x="24" y="252" font-size="13.5" font-weight="700" fill="#7a3a6a">1. 扁平跨机 (M-1)/M 网状发包 vs A2 分层通信</text>
 
   <!-- Flat row -->
   <rect x="22" y="274" width="138" height="34" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
@@ -83,8 +83,8 @@
     <path d="M 160 291 L 266 291" marker-end="url(#lsep-arr-red)"/>
     <path d="M 160 300 L 266 300" marker-end="url(#lsep-arr-red)"/>
   </g>
-  <text x="216" y="271" font-size="12" text-anchor="middle" font-weight="700" fill="#8f3229">扁平跨机网络 RDMA</text>
-  <text x="446" y="296" font-size="12" font-weight="700" text-anchor="end" fill="#8f3229">8机7/8</text>
+  <text x="216" y="271" font-size="12" text-anchor="middle" font-weight="700" fill="#8f3229">扁平跨机 RDMA</text>
+  <text x="446" y="296" font-size="12" font-weight="700" text-anchor="end" fill="#8f3229">7/8</text>
 
   <!-- Hierarchy row -->
   <rect x="22" y="344" width="138" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
@@ -100,7 +100,7 @@
 
   <!-- Right: Escalation Probability Bar Chart + A2 MC2 3 Gates (x=468..888, y=234..404) -->
   <rect x="468" y="234" width="420" height="170" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="480" y="256" font-size="13.5" font-weight="700" fill="#3a4f93">2. 拖离 MC2 概率（1 - 0.95^R）与 A2 三门槛</text>
+  <text x="480" y="256" font-size="13.5" font-weight="700" fill="#3a4f93">2. 常规 MC2 的批宽与 A2 三个条件</text>
 
   <!-- Real proportional horizontal bars (max width 220px = 100%) -->
   <g font-size="12" font-family="var(--font-mono)">
@@ -129,7 +129,7 @@
     <rect x="732" y="346" width="144" height="26" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
     <text x="804" y="363" fill="#3a4f93">tokens ≤ cap</text>
   </g>
-  <text x="480" y="394" font-size="12" fill="#4d5652">v0.30+ 统一选路（微调 LoRA+EP 强走 All-to-All）</text>
+  <text x="480" y="394" font-size="12" fill="#4d5652">排除全融合后判断；多卡 EP + LoRA 走 All-to-All</text>
 
   <!-- Section 3: Bottom AND-Gate Strip (y=418..556) -->
   <rect x="12" y="418" width="876" height="138" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
@@ -144,15 +144,15 @@
   <g font-size="12" fill="#4d5652">
     <text x="34" y="474" font-weight="700" fill="#17211f">条件① 角色与互斥</text>
     <text x="34" y="492">MoE 解码节点，关分层通信</text>
-    <text x="34" y="507">关通算大算子（v0.34+ 排图细粒度）</text>
+    <text x="34" y="509">关闭 MegaMoE，检查细粒度 TP</text>
 
     <text x="280" y="474" font-weight="700" fill="#17211f">条件② 解码路径</text>
     <text x="280" y="492">解码最大批命中通算融合</text>
-    <text x="280" y="507" font-family="var(--font-mono)" fill="#065f56">MC2 / FUSED_MC2</text>
+    <text x="280" y="509" font-family="var(--font-mono)" fill="#065f56">MC2 / FUSED_MC2</text>
 
     <text x="486" y="474" font-weight="700" fill="#17211f">条件③ 触发放行分支</text>
     <text x="486" y="492">(预填充走 MC2 且图不分 P/D)</text>
-    <text x="486" y="507"><tspan font-weight="700" fill="#065f56">或</tspan> 开重算调度 <tspan font-family="var(--font-mono)" fill="#065f56">recompute</tspan></text>
+    <text x="486" y="509"><tspan font-weight="700" fill="#065f56">或</tspan> 开重算调度 <tspan font-family="var(--font-mono)" fill="#065f56">recompute</tspan></text>
   </g>
 
   <path d="M 684 483 L 706 483" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#lsep-arr-teal)"/>

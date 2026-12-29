@@ -53,21 +53,21 @@ sources:
     https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
   - >-
     vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L148-L381'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L196-L571'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_config.py#L65-L77'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L665'
   - >-
     vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155
   - >-
-    vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L279-L542
+    vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L274-L561
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1067-L1159'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_utils.py#L310-L325'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_utils.py#L336-L355'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L179-L239'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -89,7 +89,7 @@ relations:
     kind: builds-on
     note: 区分主机内存与设备侧 HBM（GM）的容量及带宽边界
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 沿着[算子与核函数](ops-and-kernels.md)往下看，[线性投影](matmul-and-weights.md)要做矩阵乘法，[残差连接](mlp-residual-norm.md)则要把对应元素相加。两种运算都要先把数据从[设备显存 HBM](device-memory.md)分块搬进片上缓冲。下面跟着一块数据，看它怎样经过计算单元。
@@ -161,18 +161,18 @@ file: aicore-specimen-pipeline
 file: aicore-specimen-compare
 ```
 
-以 `1024` 个 `FP32` 元素（`4096 B`）的示意中间块对照两代微架构与 `v0.30.0` `HardwareProfile` 契约：
+以 `1024` 个 `FP32` 元素（`4096 B`）的示意中间块对照两代微架构与 `v0.34.0` `HardwareProfile` 契约：
 
 | 对比维度 | 910B / Atlas A2 & A3（分离 `AIC + AIV`） | 昇腾 950 / A5（矩阵向量融合子系统） | 工程核对边界 |
 | --- | --- | --- | --- |
 | **子系统组织与片上缓冲** | `AIC` 与 `AIV` 独立取指；具体核数随产品型号档位变化 | 单子系统含 `1 Cube + 2 Vector`；白皮书标明 `L1 512 KB`、`L0A/L0B` 各 `64 KB`、`L0C 256 KB`、双 `UB` 各 `256 KB`（共 `512 KB`） | 开放核数按具体机型核对，见[硬件设备](hardware-devices.md)与[昇腾 950 架构](ascend-950-architecture.md) |
 | **Cube → Vector 中间交接** | `L0C → FixPipe → GM / L2 → MTE2 → UB`；`4096 B` 块产生 `8192 B` 逻辑 `GM` 读写 | `L0C → UB` 片上直通，省去 `8192 B` 核外逻辑往返 | 若原路径命中核外 `L2`，逻辑 `GM` 流量不等于外部 HBM 事务 |
 | **同步机制与原生低比特** | 显式流水事件标志同步；原生主力低比特为 `INT8 / W4A8` | 引入 `Buffer ID`（`get_buf / rel_buf`）按生命周期同步；Cube 原生新增 `FP8 / HiF8 / MXFP8 / MXFP4` | 低比特位域与块尺度核对见[低精度格式](low-precision-formats.md) |
-| **`v0.30.0` 框架档案选路** | `STANDARD` 族，开启 `RUNTIME_CUSTOM_OPS` 加载 `vllm_ascend_C` 自定义库（`310P` 归 `COMPATIBILITY` 亦开启） | `FP8_OPTIMIZED` 族；`v0.30.0` 暂关闭 `RUNTIME_CUSTOM_OPS` 改走 CANN 原生融合路径（`v0.34.0+` 已为 `A5` 补入，见文末「对照源码 · [版本差异](#版本差异)」） | 镜像编译目标代际与物理卡失配时在 `check_ascend_device_type` 抛 `RuntimeError: Current device type ... does not match the installed version's device type` |
+| **`v0.34.0` 框架档案选路** | `STANDARD` 族，开启 `RUNTIME_CUSTOM_OPS` 加载 `vllm_ascend_C` 自定义库（`310P` 归 `COMPATIBILITY` 亦开启） | `FP8_OPTIMIZED` 族；允许加载自定义算子库，`WeightFormat` 还列出 `FP8/HIF8/MXFP8/MXFP4` | 镜像编译目标代际与物理卡失配时在 `check_ascend_device_type` 抛 `RuntimeError: Current device type ... does not match the installed version's device type` |
 
 ## 落到标准部署：Qwen3-8B 在 Ascend 910B3 上的一层算子实测走读
 
-在单卡 **`Ascend 910B3`** 上追踪 **`Qwen3-8B`**（`36` 层稠密模型，$H = 4096$）一段 $M = 2048$ 词的 Prefill 激活 `[2048, 4096]`（`BF16`）穿过“层前归一化 → 线性投影矩阵乘”的真机微基准（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
+在单卡 **`Ascend 910B3`** 上追踪 **`Qwen3-8B`**（`36` 层稠密模型，$H = 4096$）一段 $M = 2048$ 词的 Prefill 激活 `[2048, 4096]`（`BF16`）穿过“层前归一化 → 线性投影矩阵乘”的真机微基准（详见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）：
 
 1. **层前融合残差与归一化（`40` 个 `AIV` 核主导）**：`AddRmsNorm`（CANN `aclnnAddRmsNorm` 算子）处理两份 `[2048, 4096]` 输入，逐通道缩放向量为 `[4096]`，平均耗时 **`63.58 µs`**，向量计算占比 `aiv_vec_ratio` 达 **`74.3% ~ 75.2%`**，`MTE2` 搬入占 `18.0% ~ 18.9%`、`MTE3` 写出占 `26.8% ~ 27.0%`（自研 Ascend C 向量归约流水的逐行实现可另见下文源码区的 `add_rms_norm_bias.h` 示例）。
 2. **`BF16` 线性投影矩阵乘（`20` 个 `AIC` 核 + `MTE1/MTE2` 高度重叠）**：以 `q_proj`、`o_proj` 这类方阵投影的形状为例，`MatMulV3`（`[2048, 4096] × [4096, 4096]^T`）平均耗时 **`256.61 µs`**，`cube_utilization` 达 **`96.82% ~ 97.01%`**；核内泳道 `aic_mac_ratio = 95.4%`、`aic_mte2_ratio = 82.4%`、`aic_mte1_ratio = 82.0%`、`FixPipe = 14.9%`——仅乘加与搬入相加即达 `177.8% > 100%`，说明乘加与数据搬运有重叠，单凭百分比还不能确定用了几组缓冲区。
@@ -202,6 +202,7 @@ AI Core 属于芯片物理资源，无独立 CLI 开关（量化与图模式兼�
 
 - **权重和激活在不同阶段转换**。加载动态 W8A8 权重时，普通线性层转置后仅在激活量化类型为 `int8` 时由 `maybe_trans_nz` 决定是否转换为 NZ 格式。专家层直接调用 `npu_format_cast` 转 NZ 并展平尺度。前向时，已有 `PreparedLinearInput` 就复用量化结果，否则先做 `torch_npu.npu_dynamic_quant`。随后 `torch_npu.npu_quant_matmul` 使用 INT32 累加，按尺度转换到 `output_dtype`，本例输出 BF16。
 - **自定义算子库 `vllm_ascend_C` 能力门控**：`enable_custom_op()` 通过 `HardwareProfile.supports(RUNTIME_CUSTOM_OPS)` 按硬件家族按需加载自定义 C++ 算子库。
+- **共享专家能否一起算**。A3 与 A5 均声明 `CANN_MEGAMOE_SHARED_EXPERT_FUSION`。在 CANN MegaMoE 路径上，`enable_fused_mc2=3` 才会尝试合并共享专家，`2` 仍单独计算。A3 使用 INT8 权重布局，A5 使用 MXFP 布局。
 
 | 相邻概念页 | 聚焦边界 |
 | --- | --- |
@@ -214,8 +215,7 @@ AI Core 属于芯片物理资源，无独立 CLI 开关（量化与图模式兼�
 
 ### 源码位置
 
-- **版本演进汇总**：`v0.30.0` 至 `main` 四版 `HardwareProfile`、`WeightFormat` 枚举、`A5` `RUNTIME_CUSTOM_OPS` 补入与 `MegamoeSharedExpertFusion` 演进见上方版本切片。
 - **官方文档与硬件架构依据**：CANN 8.0.RC2「基本架构」给出 Cube/Vector/Scalar 职责、耦合与分离架构、`AIC/AIV` 经 `GM` 交接及 `FixPipe` 写回 `GM` 或 `L1` 的路径（`aicore-handoff-walkthrough` 据此绘制）[S1]；昇腾官方「流水优化」给出 `CopyIn/Compute/CopyOut` 三段流水、队列同步与 `double buffer` 的片上空间边界[S2]；《昇腾 950 NPU 架构白皮书》给出 `1 Cube + 2 Vector` 子系统、`L1/L0/UB` 容量、`L0C → UB` 随路转换直通与 `Buffer ID` 同步机制[S3]。
-- **核内向量流水与硬件档案（`v0.30.0`）**：`add_rms_norm_bias.h` 逐行调用 `CopyIn`、`Compute`、`CopyOutY`，配合 `TQue`、`PipeBarrier` 与硬件事件实现片上搬运与同步[C4]；`hardware_profile.py` 与 `utils.py` 实现四族硬件档案与 `enable_custom_op()` 的 `RUNTIME_CUSTOM_OPS` 门控[C5][C7]；`device_config.py` 的 `check_ascend_device_type` 负责芯片代际不匹配 `RuntimeError` 校验[C6]。
-- **`W8A8` 线性层、专家分组乘与共享专家重叠（`v0.30.0`）**：`w8a8_dynamic.py` 实现稠密线性入口、`PreparedLinearInput`、加载后 `maybe_trans_nz` 以及专家侧直接 `npu_format_cast` 与 `apply_gmm1_act_quant` / `apply_gmm2`[C8][C9]；`shared_experts.py` 在辅助流复用 `PreparedLinearInput`[C10]；`moe_utils.py` 的 `cumsum_group_list` 校验 `group_list_type`[C11]。
+- **核内向量流水与硬件档案（`v0.34.0`）**：`add_rms_norm_bias.h` 逐行调用 `CopyIn`、`Compute`、`CopyOutY`，配合 `TQue`、`PipeBarrier` 与硬件事件实现片上搬运与同步[C4]；`hardware_profile.py` 与 `utils.py` 实现四族硬件档案与 `enable_custom_op()` 的 `RUNTIME_CUSTOM_OPS` 门控[C5][C7]；`device_config.py` 的 `check_ascend_device_type` 负责芯片代际不匹配 `RuntimeError` 校验[C6]。
+- **`W8A8` 线性层、专家分组乘与共享专家重叠（`v0.34.0`）**：`w8a8_dynamic.py` 实现稠密线性入口、`PreparedLinearInput`、加载后 `maybe_trans_nz` 以及专家侧直接 `npu_format_cast` 与 `apply_gmm1_act_quant` / `apply_gmm2`[C8][C9]；`shared_experts.py` 在辅助流复用线性层预处理结果 [C10]，输入类型 `PreparedLinearInput` 见 [C8]，`MegamoeSharedExpertFusion` 条件见 [C14]；`moe_utils.py` 的 `cumsum_group_list` 校验 `group_list_type`[C11]。
 - **910B3 真机实测、数值推导与待核项**：单卡 `Ascend 910B3` 上 `[2048, 4096] × [4096, 4096]^T` 的 AddRmsNorm、`MatMulV3`、DynamicQuant 与 `QuantBatchMatmulV3` 实测耗时与核内泳道占比取自真机微基准归档[M12]；Eager Decode `144` 次整池 Slice（`92.3106 ms`、`62.220%`）对 `108` 次 `FIA`（`2.356 ms`）剖析取自同一实测档案[M13]；三组加速比 `1.312×` / `1.128×` / `1.095×` 及 `32 B` / `8192 B` 逻辑流量由设定直接算出[D]；`x = [1, 2]` 算例及 `4` / `1024` 个 `FP32` 块为教学示意设定[A]；核内 SRAM 绝对带宽、核外 `L2` 命中率与多机 MoE 融合命中率暂无本站 `910B3` 真机实测[I]。

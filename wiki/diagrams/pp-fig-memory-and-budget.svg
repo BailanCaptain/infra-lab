@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="PP 显存峰值削减与大批预算机制图" font-family="var(--font-sans)">
-<title>PP&gt;1 非末段 PPMissingLayer 削峰放大批预算及 SP+PP 注入 +rms_norm 机制图</title>
-<desc>PPMissingLayer, make_layers, get_pp_indices, ParallelLMHead, is_last_rank, _dummy_sampler_run, enable_sp, custom_ops, profiling_chunk_config</desc>
+<title>流水线分段怎样影响显存峰值与单步预算</title>
+<desc>PPMissingLayer, make_layers, is_last_pp_rank, _dummy_sampler_run, enable_sp, SchedulerConfig</desc>
 <circle cx="28" cy="28" r="12" fill="#4c65b6"/>
 <text x="28" y="32.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
 <text x="48" y="34" font-size="16" font-weight="700" fill="#17211f">为什么 PP &gt; 1 能放开更大的 max_num_batched_tokens 预算？</text>
@@ -35,20 +35,20 @@
 <line x1="450" y1="238" x2="450" y2="426" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
 <circle cx="28" cy="254" r="12" fill="#087f73"/>
 <text x="28" y="258.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
-<text x="48" y="260" font-size="15.5" font-weight="700" fill="#17211f">预算承接：长上下文与动态分块流水线</text>
+<text x="48" y="260" font-size="15.5" font-weight="700" fill="#17211f">长上下文的分块预算</text>
 <rect x="16" y="278" width="406" height="66" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-<text x="28" y="304" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">↑ max_num_batched_tokens（单段余量扩大）</text>
-<text x="28" y="329" font-size="13" font-weight="700" fill="#087f73">→ 交棒动态分块流水线 CPP（首块推荐 2~4×）</text>
+<text x="28" y="304" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">按余量最小的一段核定单步预算</text>
+<text x="28" y="329" font-size="13" font-weight="700" fill="#087f73">max_num_batched_tokens 限制整批</text>
 <line x1="18" y1="358" x2="18" y2="422" stroke="#4c65b6" stroke-width="3"/>
-<text x="30" y="376" font-size="13" fill="#17211f">以该预算作二次耗时首块，反推等耗时薄块减气泡</text>
-<text x="30" y="408" font-size="12.5" fill="#66716d">边界：v0.30.0 / v0.32.0rc 限 PP&gt;1（v0.34.0+ 已移除）</text>
+<text x="30" y="376" font-size="13" fill="#17211f">长提示词分步预填充，多请求共享预算</text>
+<text x="30" y="408" font-size="12.5" fill="#66716d">v0.34.0 已移除动态分块 CPP 和旧配置</text>
 <circle cx="478" cy="254" r="12" fill="#c78300"/>
 <text x="478" y="258.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
-<text x="498" y="260" font-size="15" font-weight="700" fill="#17211f">序列并行 SP + PP &gt; 1 编译耦合</text>
+<text x="498" y="260" font-size="15" font-weight="700" fill="#17211f">流水线如何配合序列并行</text>
 <rect x="466" y="278" width="414" height="66" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-<text x="478" y="304" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#936300">v0.30.0: enable_sp &amp; PP&gt;1 → 注入 "+rms_norm"</text>
-<text x="478" y="329" font-size="13" fill="#17211f">防跨段残差追踪报错（显式传 "-rms_norm" 则告警）</text>
+<text x="478" y="304" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#936300">MRV2 按 enable_sp() 决定是否拼接</text>
+<text x="478" y="329" font-size="13" fill="#17211f">已经按行分片时，跨段传本卡的那一片</text>
 <line x1="468" y1="358" x2="468" y2="422" stroke="#b54237" stroke-width="3"/>
 <text x="480" y="376" font-size="12.5" font-weight="700" fill="#b54237">稠密序列并行限 PP=1；混合专家 MoE+EP 支持 PP&gt;1+SP</text>
-<text x="480" y="408" font-size="13" fill="#66716d">演进：v0.32.0rc+ 上游已移除 PassConfig.enable_sp</text>
+<text x="480" y="408" font-size="13" fill="#66716d">FlashComm1 与 MoE SP 同开时关闭量化归约</text>
 </svg>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="64节点并发读取140GB模型权重的耗时对比示意" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="四类存储与权重快载方案在「单节点 vs 64 节点并发冷启动」下的吞吐与读权重耗时公式示意（假设每节点需读取 140 GB 权重文件）：单网关 NAS 的共享出口带宽会被 64 节点平分导致线性恶化，而本地 NVMe、多节点并行条带存储（如 Lustre / 3FS）或 NetLoader / RFork 实例间直传可把并发加载稳在秒级到数十秒级" font-family="var(--font-sans)">
   <title>64 节点并发拉取 140 GB 权重的理想下界耗时对比（公式示意）</title>
   <desc>register_netloader, load_model</desc>
 

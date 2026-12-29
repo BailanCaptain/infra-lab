@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 648" width="1040" height="648" role="img" aria-label="MoE 专家并行分发、本地计算与聚合架构蓝图：展示 4 卡 8 路由专家的选中与未选中区分、跨卡 Dispatch 与 Combine 通信总线及热点卡瓶颈" font-family="var(--font-sans)">
-  <title>MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡示意 + v0.30.0 基线）</title>
+  <title>MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡示意 + v0.34.0 基线）</title>
   <desc>架构流转图：顶部双行节点与连线图例；主体以 4 张 NPU 虚线卡域呈现 8 个常驻路由专家（区分本次 top-2 选中、E3 热点与未选中灰框）、源 token 路由、跨卡 token_dispatch（7 份跨卡 + 1 份本卡直达）、各卡分组计算与负载不均（N0=1, N1=4, N2=2, N3=1）、token_combine 回源累加（7/8/15/14）。</desc>
   <defs>
     <marker id="epf-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title & Two-Row Semantic Legend -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡示意 + v0.30.0 基线）</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡示意 + v0.34.0 基线）</text>
   <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">示意规则：专家 Ek 算乘 k · 路由专家全池 E0–E7</text>
 
   <rect x="14" y="34" width="1012" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>

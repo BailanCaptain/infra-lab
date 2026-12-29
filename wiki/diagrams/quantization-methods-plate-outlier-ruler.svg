@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 642" width="900" height="642" role="img" aria-label="4-bit 对称量化刻度碰撞与分组细尺机制纯矢量图：以真实数值 [0.4, 0.8, 1.2, 14.0] 映射到 INT4 [-7..+7] 整数格为例，上半展示全局单尺 s=2.0 将 0.4 与 0.8 同时压进 0 号格发生碰撞且 2..6 格全空；下半展示分组细尺 s=1.2/7 将三个正常值精准区分到 [2, 5, 7] 三格并独立处理离群值 14.0" font-family="var(--font-sans)">
-  <title>真实数值演示 4-bit 离群值刻度碰撞：全局单尺 s=2.0 把 0.4 与 0.8 糊进同一格 vs 分组细尺 s=0.171 精准区分</title>
+  <title>离群值如何挤占 INT4 的有限刻度</title>
   <desc>关联源码符号：QuantSpec, QuantKey, QuantizationConfigArgs, AscendW8A8DynamicLinearMethod, get_perchannel_param, AscendW4A4MXFP4DynamicLinearMethod, get_pergroup_param, group_size</desc>
 
   <defs>

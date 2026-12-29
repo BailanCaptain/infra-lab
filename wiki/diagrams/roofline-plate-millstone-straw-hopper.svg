@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 633" width="900" height="633" role="img" aria-label="Roofline 带宽墙与算力墙机制纯矢量图：上半对比相同宽度 1.6 TB/s 显存通道下 M=1 解码仅算 1 行与 M=256 预填充/合批复用同一份权重算 256 行；下半为精确对数坐标 Roofline 图，纵轴为算力上界（0.32..320 TFLOP/s），横轴为浮点运算次数除以 HBM 读写字节（FLOP/B），标出 1.6 TB/s 斜坡、320 TFLOP/s 屋顶、拐点 I*=200 FLOP/B 及 M=1→16→256 精确对数工作点" font-family="var(--font-sans)">
-  <title>带宽不变，复用翻倍：同一条 1.6 TB/s HBM 通道下，扩大批行数 M 如何把运行点从带宽斜坡推上算力屋顶</title>
+  <title>合批如何在带宽不变时提高算术强度</title>
   <desc>关联源码符号：PerfMetricsProm, avg_tflops_per_gpu, avg_gbps_per_gpu, inter_token_latencies_iter, mean_time_per_output_token</desc>
 
   <defs>

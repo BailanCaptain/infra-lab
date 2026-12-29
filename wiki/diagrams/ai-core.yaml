@@ -1,15 +1,16 @@
 mode: native-svg
 id: ai-core
-caption: 昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图：上区串联核外 GM/L2、Host Tiling 双缓冲与分离式 AIC（L1→L0A/L0B→16×16×16 Cube→L0C→FixPipe）及 1:2 配比 AIV（UB↔Vector→MTE3）数据通路，并对比 910B 经核外 GM/L2 交接与昇腾 950 L0C→UB 片上直通；下区呈现 Ascend 910B3 真机微基准（BF16 320.19 µs vs W8A8 292.45 µs，MAC+MTE2 双流水利用率之和 177.8% 证明重叠）及 3 步 Eager（1 Prefill + 2 Decode）108 次 FIA 对比 2 Decode 144 次整池 Slice 占 62.22% 反面剖析。
+caption: >-
+  上图对照 910B 经 GM/L2 交接与 950 的 L0C→UB 直通。下图为昇腾 910B3 历史实测基线（c09d3e20），BF16 与 W8A8 全段分别为 320.19 µs 和 292.45 µs。三步 Eager 有 108 次 FIA，两步解码的 144 次整池 Slice 占算子时间 62.22%。
 size: [1040, 688]
 pins:
-  - source: 'vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347'
+  - source: 'vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347'
     symbols: ['CopyIn', 'Compute', 'CopyOutY', 'TQue', 'PipeBarrier']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L148-L381'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L196-L571'
     symbols: ['HardwareCapability', 'RUNTIME_CUSTOM_OPS', 'FP8_OPTIMIZED']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L665'
     symbols: ['enable_custom_op']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155'
     symbols: ['prepare_input_for_overlap', 'npu_dynamic_quant', 'npu_quant_matmul']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L448-L540'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1067-L1159'
     symbols: ['prepare_input_for_overlap']

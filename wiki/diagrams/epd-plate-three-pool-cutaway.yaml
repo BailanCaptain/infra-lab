@@ -1,12 +1,14 @@
 mode: native-svg
 id: epd-plate-three-pool-cutaway
 caption: >-
-  EPD 三池物理集群与双分流拆解：示例 PROXY 按 image_url / audio_url / input_audio 识别需预编码请求送入轻量 E POOL 跑完编码器并经 EC CACHE 桥交给 P POOL，纯文本（及示例代理未匹配的仅 video_url 请求）走下方直通旁路跳过 E POOL（免受编码排队阻塞，P 池内仍共享语言算力）；P POOL 运行语言 Prefill 期间配合 MooncakeLayerwise 经 KV STREAM 边算边逐层把 KV 推给 D POOL 持续吐字。
+  示例代理将 image_url、audio_url 和 input_audio 请求送往 E。纯文本和只含 video_url 的请求跳过 E，仍与多模态请求共享 P。图中 P 选择逐层推送 KV，D 收到后解码。
 size: [860, 588]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L1-L130
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L49-L149
     symbols: [ECMemcacheConnector, _get_recv_buffer_tokens]
   - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L312-L321
     symbols: [has_mm_input]
-  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L436
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L438
     symbols: [forward_non_stream]
+  - source: vllm@62d4bc3c:vllm/v1/worker/mm_encoder_model_runner.py#L155-L175
+    symbols: [execute_mm_encoder]

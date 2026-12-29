@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 590" width="860" height="590" role="img" aria-label="与正文时隙算例共用四份等长数据：三份状态先到、关键通信后到，出口刚空闲，四份都尚未发送。高优先级队列的通信先出，状态甲、乙、丙随后依次出；编号表示发送次序，每块占一个示意时隙，不表示真实耗时或中途抢占。">
-  <title>与正文时隙算例共用四份等长数据：三份状态先到、关键通信后到，出口刚空闲，四份都尚未发送。高优先级队列的通信先出，状态甲、乙、丙随后依次出；编号表示发送次序，每块占一个示意时隙，不表示真实耗时或中途抢占。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 590" width="860" height="590" role="img" aria-label="三份预取和一份关键通信都在等待空闲出口。每份占一个示意时隙，编号表示发送顺序。优先级只改变接下来的选择，不能中断已开始的传输。">
+  <title>三份预取和一份关键通信都在等待空闲出口。每份占一个示意时隙，编号表示发送顺序。优先级只改变接下来的选择，不能中断已开始的传输。</title>
   <defs><marker id="ai-qos-intuition-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="ai-qos-intuition-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker></defs>
   <rect x="20" y="40" width="820" height="125" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="36" y="28" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">流量从哪里来</text>
+  <text x="36" y="28" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">两类流量从哪里来</text>
   <rect x="20" y="215" width="820" height="170" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="203" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">交换机</text>
   <rect x="20" y="435" width="820" height="130" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
@@ -39,5 +39,5 @@
   <text x="225" y="120" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">计算等这份结果</text>
   <rect x="475" y="75" width="320" height="60" rx="8" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
   <text x="635" y="101" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">主机 → 卡 1 · 键值缓存 KV 预取</text>
-  <text x="635" y="120" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">提前搬入后面要用的历史状态</text>
+  <text x="635" y="120" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">提前搬入后续需要的 KV</text>
 </svg>

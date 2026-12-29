@@ -1,45 +1,55 @@
 pageId: quantization-methods
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-27"
+updated: "2026-12-28"
 summary: >-
-  四版本窗口内，静态 W8A8 与 W8A8_MIX 仅注册普通线性层、W8A8_DYNAMIC 覆盖线性层与 MoE 专家、以及 GGUF / bitsandbytes 由独立 OOT 插件承载均保持稳定；核心演进集中在 v0.32.0rc 为 W4A8_DYNAMIC 补齐 linear 注册并补充 PLE（逐层嵌入表 Per-Layer Embedding）INT8_SYM 配方文档，以及 v0.34.0 起非 950 硬件加载原生 FP8_BLOCK 改为直接抛 NotImplementedError、昇腾 950 新增 fp8_mode="native"，同时上游 QuantSpec 新增 _UNSET 哨兵与 hadamard_size 旋转参数。
+  v0.34.0 已有在线 Hadamard 旋转。main 允许底层方法融合输入旋转，未融合时仍单独计算。两版都按层类型和硬件选择量化方案。
 matrix:
-  - aspect: Ascend W8A8 / W8A8_MIX / W4A8_DYNAMIC 注册范围
-    baseline: "静态 `W8A8` 与 PD 混合 `W8A8_MIX` 仅注册 `linear`；`W8A8_DYNAMIC` 覆盖 `linear` 与 `moe`；`W4A8_DYNAMIC` 仅注册 `moe`"
-    deltas:
-      releases/v0.32.0rc: "`W4A8_DYNAMIC` 新增 `linear` 注册（`AscendW4A8DynamicLinearMethod`），同时覆盖 `moe` 与 `linear`；其余三项不变 [C2]"
-  - aspect: 原生分块 FP8_BLOCK 硬件分流
-    baseline: "昇腾 950（A5）重组为 `MXFP8`（`kv_b_proj` 或归约维非 32 倍数退回浮点）；Atlas A2/A3 静默反量化回 `model_dtype`（通常 `BF16`）走非量化矩阵乘"
-    deltas:
-      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()`，A2/A3 启动即抛 `NotImplementedError` 杜绝双倍显存静默展开；昇腾 950 新增 `fp8_mode: \"native\"` 原生 128×128 分块路径（须关动态专家并行负载均衡 EPLB，且在 MoE 路径 `is_moe=True` 下须关融合通信矩阵乘 `enable_fused_mc2`）[C4]"
-  - aspect: ModelSlim 官方配方与 PLE 扩展
-    baseline: "官方指南以 ModelSlim `26.0.0` 与 `Qwen3-MoE` 混合精度脚本（`ascendV1` + `quant_model_description.json`）为推荐制包入口"
-    deltas:
-      releases/v0.32.0rc: "指南新增 `Qwen3.8-Flash-Next` 的 PLE（逐层嵌入表）n-gram 表对称 `INT8_SYM` 分组量化配方（每 32 列一组、不支持宿主内存卸载）[S1]"
-  - aspect: 上游 online 加载时量化与 QuantSpec 接口
-    baseline: "支持 `linear`/`moe`/`ignore`/`targets`（`targets` 与 `linear`/`moe` 互斥）及 7 个简写预设，可与已量化包组合覆盖未量化层或激活格式"
-    deltas:
-      releases/v0.32.0rc: "`QUANT_KEY_NAMES` 新增 `nvfp4_per_token` 与 `int4_per_group_32`（面向 AMD MI300 系列 GPU 架构代号 `gfx942` 的加载期 MXFP4 转 INT4）[C3]"
-      releases/v0.34.0: "`QuantSpec` 引入 `_UNSET` 哨兵区分“未填激活”与显式 `activation: null`（请求不量化激活），并新增 `hadamard_size` 输入块 Hadamard 旋转以压平 MXFP4 离群值 [C5]"
-  - aspect: GGUF 与 bitsandbytes 外部插件承载
-    baseline: "两者均已迁出主仓库为独立 OOT 插件（`vllm-gguf-plugin`、`vllm-bnb-plugin`），按需安装后注册加载器与量化配置；面向 GPU 平台，不替代昇腾 `--quantization ascend`"
+  - aspect: "Ascend W8A8 / W8A8_MIX / W4A8_DYNAMIC 注册范围"
+    cells:
+      releases/v0.34.0: "静态 W8A8 与 MIX 限线性层，动态 W8A8 和 W4A8 覆盖线性层与专家 [C1][C2][C18][C19]"
+      main: "静态和 MIX 仍限线性层，动态方案保留双注册 [C3][C4][C20][C21]"
+  - aspect: "原生分块 FP8_BLOCK 硬件分流"
+    cells:
+      releases/v0.34.0: "A2/A3 拒载，950 默认重定量，原生模式限定 128×128 块并检查 EPLB 与融合 MC2 [C5]"
+      main: "硬件与原生模式限制相同 [C6]"
+  - aspect: "ModelSlim 官方配方与 PLE 扩展"
+    cells:
+      releases/v0.34.0: "ModelSlim 26.0.0 提供 Qwen3-MoE 示例。PLE 每 32 列一组，区分 INT8 与 MXFP8 [S7][C8]"
+      main: "仍按分片标记识别 PLE，拒绝混合格式 [C9]"
+  - aspect: "上游 online 加载时量化与 QuantSpec 接口"
+    cells:
+      releases/v0.34.0: "`QuantSpec` 用 `_UNSET` 区分缺省与空值。启用 Hadamard 后单独旋转输入 [C10][C11]"
+      main: "保留 `hadamard_size`，算子已融合时跳过外部旋转 [C12][C13]"
+  - aspect: "GGUF 与 bitsandbytes 外部插件承载"
+    cells:
+      releases/v0.34.0: "按需安装 `vllm-gguf-plugin` 或 `vllm-bnb-plugin` [S14][S15]"
+      main: "仍由外部插件承载 [S16][S17]"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，在不支持原生 FP8 矩阵乘的 Atlas A2/A3 上加载社区原生分块 `FP8_BLOCK` 模型不再静默反量化成 BF16，而是启动期直接抛 `NotImplementedError` 拦截；请改用 ModelSlim `INT8 W8A8` 量化包或原版 BF16 权重。
-  - 历史双机异构模型 `GLM-5.3-Flash`（`vllm-ascend@db701c1f`）的两份固定 `quant_model_description.json` 快照差异与离线配方不可反推边界，已独立归档至 [GLM 昇腾运行器与量化分册](glm-5-3-flash-ascend-runtime.md#双机-w8a8-逐层量化范围与-2058-vs-2081-gib-配方对照)。
+  - 比较在线 MXFP4 时记录旋转块宽和融合日志。历史离线配方见 [GLM 量化分册](glm-5-3-flash-ascend-runtime.md)。
 sources:
-  - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/quantization.md#L63-L124"
-  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w4a8/w4a8.py#L570-L585"
-  - "vllm@5df63a72:vllm/config/quantization.py#L36-L49"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
-  - "vllm@62d4bc3c:vllm/config/quantization.py#L94-L140"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L150"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w4a8/w4a8.py#L52-L618"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L70-L160"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w4a8/w4a8.py#L53-L625"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/quantization.md#L25-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/ple_quant.py#L3-L115"
+  - "vllm-ascend@d9945916:vllm_ascend/models/qwen4_exp/ple_quant.py#L3-L115"
+  - "vllm@62d4bc3c:vllm/config/quantization.py#L94-L171"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/quantization/input_hadamard.py#L129-L150"
+  - "vllm@65ada0c4:vllm/config/quantization.py#L98-L175"
+  - "vllm@65ada0c4:vllm/model_executor/layers/quantization/input_hadamard.py#L152-L174"
+  - "vllm@62d4bc3c:docs/features/quantization/gguf.md#L1-L40"
+  - "vllm@62d4bc3c:docs/features/quantization/bnb.md#L1-L35"
+  - "vllm@65ada0c4:docs/features/quantization/gguf.md#L1-L40"
+  - "vllm@65ada0c4:docs/features/quantization/bnb.md#L1-L35"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_static.py#L33-L40"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L45"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_static.py#L33-L40"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L45"
+verified: [releases/v0.34.0, main]

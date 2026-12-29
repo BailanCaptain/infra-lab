@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 609" width="900" height="609" role="img" aria-label="EPLB 专家并行热点副本分流负载均衡机制纯矢量图：上半展示静态 1:1 摆放时 8 个路由到热门专家 E0 的 token 全压在卡 0，导致其余三卡在 Combine 集合通信屏障前空等；下半展示 EPLB 在卡 3 冗余槽位部署只读副本 E0 撇并更新物理专家映射，假设本步 E0 恰好按 4+4 分流到卡 0 与卡 3，最大单卡负载由 8 降至 5（下降 37.5%），数学输出等价" font-family="var(--font-sans)">
   <title>EPLB 热门专家副本分流：静态 1:1 单卡过载 vs 只读副本分流（最大负载 8 → 5，下降 37.5%）</title>
-  <desc>关联源码符号：dynamic_eplb, load_collection_phase, stair_config, AscendEPLBController, resolve_ascend_eplb_communicator, AscendEplbState</desc>
+  <desc>EplbConfig, load_collection_phase, stair_config, AscendEPLBController, resolve_ascend_eplb_communicator</desc>
 
   <!-- Header -->
   <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">EPLB 负载均衡：给热门专家部署只读副本，削平单卡热点长尾</text>

@@ -1,10 +1,10 @@
 layout: figure
 id: collective-communication-gather
-caption: Gather：每张卡把自己那块发给根卡 0，根卡按卡号排好收齐。中间一格只有根卡 0 收数据，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；其余卡手里不变。
+caption: Gather：只有根卡 0 拼出完整张量，各块按来源卡号排列。中间一格只有根卡 0 收数据，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；其余卡手里不变。
 size: [880, 482]
 frames:
   - { label: 发之前：卡 k 只有第 k 块, at: [8, 30], size: [864, 90] }
-  - { label: 每张卡把自己那块发给根卡 0, at: [8, 158], size: [864, 188] }
+  - { label: 根卡 0 留下自己的块，再接收其余三块, at: [8, 158], size: [864, 188] }
   - { label: '发之后：只有根卡 0 收齐 [1, 2, 3, 4]', at: [8, 384], size: [864, 90] }
 grids:
   # 发之前：卡 k 只有第 k 块
@@ -46,3 +46,6 @@ links:
   - { from: [185, 218], to: [185, 276], tone: comm }
 texts:
   - { at: [872, 18], text: 数为示意, size: 12.5, note: true, anchor: end }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L830-L844'
+    symbols: [gather]

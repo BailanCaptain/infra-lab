@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 684" width="1040" height="684" role="img" aria-label="昇腾四族硬件识别分派与 HardwareProfile 能力矩阵全景：上区为编译期 SOC_VERSION 与运行期 get_soc_version 双校验锁卡、查表绑定不可变档案及契约 STATE；下区四路正交扇出至 Atlas A2、Atlas A3、Atlas 300I DUO（310P）与昇腾 950PR/950DT（A5）四列等高能力矩阵" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵全景（v0.30.0 主基线）</title>
+  <title>昇腾四族硬件、设备寻址与权重格式</title>
   <desc>硬件识别与能力矩阵图：展示 vllm-ascend 通过编译期 SOC_VERSION 与运行期 torch_npu.npu.get_soc_version() 双校验锁卡，按 AscendDeviceType（A2/A3/_310P/A5）绑定不可变 HardwareProfile 能力档案，正交分派至四族硬件的硅片到逻辑 Device 拓扑、精度与权重格式、显存与互联规格及部署边界。</desc>
   <defs>
     <marker id="hw-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -19,7 +19,7 @@
   <rect x="0" y="0" width="1040" height="684" fill="#fbfaf6"/>
 
   <!-- Header -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵（v0.30.0）</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵（v0.34.0）</text>
   <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">双校验锁卡 · 不可变能力档案 · 消除业务芯片名硬编码</text>
 
   <!-- Two-Row Semantic Legend -->
@@ -83,7 +83,7 @@
   <text x="780" y="144" font-size="13" font-weight="700" fill="#065f56">HardwareProfile 契约</text>
   <text x="780" y="163" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">supports(HardwareCapability)</text>
   <text x="780" y="183" font-size="12" fill="#4d5652">隔离业务层芯片名硬编码</text>
-  <text x="780" y="201" font-size="12" fill="#4d5652">v0.34+ 增 WeightFormat 枚举</text>
+  <text x="780" y="201" font-size="12" fill="#4d5652">WeightFormat 声明原生格式</text>
 
   <!-- BRIDGE BAND 1: 4-WAY ZERO-CROSSING ORTHOGONAL FAN-OUT FROM STEP 3 (y=216..298) -->
   <!-- Branch 1: A2 (x=546 -> 136) -->
@@ -122,7 +122,7 @@
   <rect x="22" y="412" width="228" height="84" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
   <text x="32" y="431" font-size="12.5" font-weight="700" fill="#065f56">精度与格式契约</text>
   <text x="32" y="451" font-size="12" fill="#17211f">✓ BF16 / FP16 / INT8 (W8A8)</text>
-  <text x="32" y="469" font-size="12" fill="#8f3229">FP8 分块权重反量化为 BF16</text>
+  <text x="32" y="469" font-size="12" fill="#8f3229">分块 FP8 权重启动时拒载</text>
   <text x="32" y="487" font-size="12" fill="#4d5652">CONFIGURABLE · 标准 Worker</text>
 
   <rect x="22" y="504" width="228" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
@@ -151,7 +151,7 @@
   <text x="288" y="431" font-size="12.5" font-weight="700" fill="#936300">精度与格式契约</text>
   <text x="288" y="451" font-size="12" fill="#17211f">✓ 继承 A2（BF16 / W8A8）</text>
   <text x="288" y="469" font-size="12" fill="#4d5652">开启 CANN_MEGAMOE 融合</text>
-  <text x="288" y="487" font-size="12" fill="#4d5652">镜像 :v0.30.0-a3 · 成对挂</text>
+  <text x="288" y="487" font-size="12" fill="#4d5652">镜像 :v0.34.0-a3 · 成对挂</text>
 
   <rect x="278" y="504" width="228" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
   <text x="288" y="523" font-size="12.5" font-weight="700" fill="#936300">显存规格与互联</text>
@@ -184,7 +184,7 @@
   <text x="544" y="523" font-size="12.5" font-weight="700" fill="#8f3229">形态与通信策略</text>
   <text x="544" y="543" font-size="12" fill="#17211f">PCIe 双芯标卡（2U 推理机）</text>
   <text x="544" y="561" font-size="12" fill="#4d5652">MoE 仅走 ALLGATHER 通信</text>
-  <text x="544" y="579" font-size="12" fill="#4d5652">镜像 :v0.30.0-310p（禁 triton）</text>
+  <text x="544" y="579" font-size="12" fill="#4d5652">镜像 :v0.34.0-310p（禁 triton）</text>
 
   <rect x="534" y="598" width="228" height="64" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
   <text x="544" y="617" font-size="12.5" font-weight="700" fill="#8f3229">Qwen3 标尺选卡</text>
@@ -205,7 +205,7 @@
   <text x="800" y="431" font-size="12.5" font-weight="700" fill="#3a4f93">精度与格式契约</text>
   <text x="800" y="451" font-size="12" fill="#17211f">✓ 原生 FP8 / MXFP8 / MXFP4</text>
   <text x="800" y="469" font-size="12" fill="#4d5652">支持 HiF8 与 FP8 注意力算子</text>
-  <text x="800" y="487" font-size="12" fill="#3a4f93">v0.34+ 补 WeightFormat 枚举</text>
+  <text x="800" y="487" font-size="12" fill="#3a4f93">支持加载自定义算子库</text>
 
   <rect x="790" y="504" width="228" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
   <text x="800" y="523" font-size="12.5" font-weight="700" fill="#3a4f93">显存规格与互联</text>

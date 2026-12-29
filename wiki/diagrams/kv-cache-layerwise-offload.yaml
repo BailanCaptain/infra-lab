@@ -1,6 +1,7 @@
 layout: figure
 id: kv-cache-layerwise-offload
-caption: 8 个缓存规格相同的层，每层的缓存占 P 字节（示意）。L0 独占一个槽；其余 7 层轮流用两个共享槽：S0 依次给 L1、L3、L5、L7，S1 依次给 L2、L4、L6。显存里的缓存主体从各层独占的 8P 降到 3P。代价是一个槽换给下一位之前，上一位必须已经存出完，所以 L3 的搬入要等 L1 存完。
+caption: >-
+  示意 8 层各占 P 字节。L0 独占，其余 7 层轮换两个共享槽，缓存主体从 8P 降到 3P。L1 存完才能让 L3 覆写 S0，若还有远端读者，也要等它读完。
 size: [900, 370]
 grids:
   - at: [190, 65]
@@ -45,8 +46,12 @@ texts:
   - {at: [35, 186], text: 共享 S0 · P, strong: true}
   - {at: [35, 276], text: 共享 S1 · P, strong: true}
   - {at: [370, 86], text: "横向箭头：同一个槽依次换给谁用"}
-  - {at: [370, 112], text: "显存主体：各层独占 8P → 这样排 3P", strong: true}
+  - {at: [370, 112], text: "缓存主体：独占 8P → 复用 3P", strong: true}
   - {at: [35, 340], text: "前提：这些层规格相同；换给下一位之前，上一位要存出完", note: true}
 pins:
-  - source: vllm-ascend@baa023ad:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L210-L294
-    symbols: [KVCacheSpec, AttentionSpec]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L91-L178
+    symbols: [LayerwiseCachePlanner, build]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L206-L268
+    symbols: [LayerwiseCacheConfig, num_shared_buffers]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/ascend_multi_connector.py#L230-L270
+    symbols: [wait_for_layer_reuse]

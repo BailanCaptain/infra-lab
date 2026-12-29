@@ -1,10 +1,16 @@
 mode: native-svg
 id: epd-fig-three-pool
 caption: >-
-  多模态 E / P / D 三池分离架构与代理双路径分流（disagg_epd_proxy.py + model_runner_v1.py）：多模态请求先经 E 池运行视觉编码（E 节点执行完 _execute_mm_encoder 即提前返回，仅需极小显存水位 --gpu-memory-utilization 0.01），通过 ECConnector 将编码缓存交给 P 池完成语言 Prefill，再经 MooncakeLayerwise 推送 KV 至 D 池解码；纯文本请求则彻底绕过 E 池直达 P/D。
+  示例代理先把匹配的多模态请求发给 E。仅编码模式下 MMEncoderModelRunner 执行编码后返回 EC 结果，P 取回嵌入并将语言 KV 交给 D。纯文本跳过 E。显存水位取自 1E + 1PD 示例。
 size: [1160, 536]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2311-L2320
-    symbols: [has_ec_transfer, get_ec_transfer, maybe_get_ec_connector_output, _execute_mm_encoder, make_empty_encoder_model_runner_output]
-  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L431
-    symbols: [forward_non_stream, fanout_encoder_primer, has_mm_input, maybe_prefill]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L692
+    symbols: [is_mm_encoder_only, MMEncoderModelRunner, NPUModelRunner]
+  - source: vllm@62d4bc3c:vllm/v1/worker/mm_encoder_model_runner.py#L155-L175
+    symbols: [execute_mm_encoder, make_empty_encoder_model_runner_output]
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L212-L321
+    symbols: [fanout_encoder_primer, has_mm_input, maybe_prefill]
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L438
+    symbols: [forward_non_stream]
+  - source: vllm-ascend@4fdaeb39:examples/disaggregated_encoder/disagg_1e1pd_example.sh#L86-L125
+    symbols: [ECExampleConnector]

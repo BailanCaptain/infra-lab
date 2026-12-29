@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260" role="img" aria-label="流水线并行两段双微批节拍泳道与单请求选型判据图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" width="900" height="260" role="img" aria-label="流水线并行（PP=2）两段双微批节拍泳道：展示 Stage 0 / Stage 1 处理微批 A 与 B 时同微批跨段串行 P2P 交接与气泡开销，以及异微批在拍 1–2 重叠填气泡提吞吐的选型判据" font-family="var(--font-sans)">
 <title>流水线并行（PP=2）两段双微批节拍泳道与气泡/重叠示意</title>
 <desc>展示 Stage 0 与 Stage 1 两段在拍 0..3 处理微批 A 与 B 的节拍泳道：同微批跨段串行并经 P2P 交接，异微批在拍 1..2 重叠填补气泡换吞吐，并附单请求 Decode 选型判据。</desc>
 <defs>

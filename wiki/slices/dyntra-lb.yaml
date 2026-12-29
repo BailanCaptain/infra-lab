@@ -1,46 +1,33 @@
 pageId: dyntra-lb
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-28"
 summary: >-
-  DyntraLB 的核心四步规划器、定长 int32 互报向量与仅限单机 MoE D 节点前提在四版本间保持稳定；演进集中在 v0.32.0rc 起等待队列改接上游 kv_holding_waiting 并自动降级关闭滑动窗口有界回放（SWA bounded replay），以及 v0.34.0 起移除 profiling_chunk_config 及其互斥校验。
+  v0.34.0 与 main 都在解码端按 KV 块数均衡负载。暂停请求保留块，平台会关闭滑窗有界回放。
 matrix:
-  - aspect: 配置位置与默认参数
+  - aspect: 嵌套配置
     cells:
-      releases/v0.30.0: "仅认 `scheduler_config.dyntra_lb_config` 嵌套写法，默认 `enabled=false`、`mode=\"dynamic\"`、`start_step=250`、`bubble_threshold=5.0`、`long_req_block_threshold=700`、`dynamic_max_step=256` [C1]"
-      releases/v0.32.0rc: "延续嵌套写法与 7 项默认参数"
-      releases/v0.34.0: "延续嵌套写法与 7 项默认参数"
-      main: "同 `v0.34.0`"
-  - aspect: 互斥检查与 SWA 联动
+      releases/v0.34.0: "`scheduler_config.dyntra_lb_config` 默认关闭，动态模式从第 250 步起评估，长请求阈值 700 块 [C1]"
+      main: "仍用动态模式，气泡阈值 5，活跃窗口 256 步 [C2]"
+  - aspect: 调度组合
     cells:
-      releases/v0.30.0: "互斥 `enable_balance_scheduling` 与 `profiling_chunk_config`；可与 `recompute_scheduler_enable` 组合为 4 个专用类 [C2]"
-      releases/v0.32.0rc: "延续上述互斥；新增 `_swa_bounded_replay_unsupported_mode`，开启 DyntraLB 时自动关闭 SWA bounded replay [C3]"
-      releases/v0.34.0: "移除 `profiling_chunk_config` 及对应互斥项；保留与 Balance Scheduling 互斥、Recompute 4 类组合与 SWA 自动关闭 [C5]"
-      main: "同 `v0.34.0` [C7]"
-  - aspect: 等待队列与调度器同步适配
+      releases/v0.34.0: "与均衡调度互斥，按异步和重算组合选类，禁用滑窗有界回放"
+      main: "保留相同的启动限制、调度器组合与自动降级 [C3][C4][C7]"
+  - aspect: 队列与加载
     cells:
-      releases/v0.30.0: "合并 `skipped_waiting` 与 `waiting` 准备候选并执行 KV 预取"
-      releases/v0.32.0rc: "等待队列改接上游 `kv_holding_waiting` 与 `waiting`，并适配延迟释放抢占守卫与 `uses_mrope` 传递 [C4]"
-      releases/v0.34.0: "延续 `kv_holding_waiting`，同步上游 `has_sync_kv_loads` 记账与多模态编码器输入处理 [C6]"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "暂停放入持块等待队列，同步加载和编码器输入分别记账"
+      main: "保留 `kv_holding_waiting` 和 `has_sync_kv_loads`，继续调度多模态输入 [C5][C6]"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 时，若模型开启了滑动窗口有界回放（SWA bounded replay），启用 DyntraLB 会自动将其降级关闭；自 `v0.34.0` 起 `profiling_chunk_config` 已整体移除。
-  - 双机 16 卡异构混合模型 `GLM-5.3-Flash` 在 640 块长下满长 208 块达不到默认 700 块唤醒线的完整推演，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#重算抢占与水位路由在双机混合模型下的约束)。
+  - 迁移后要检查滑窗回放的最终值，不能只看启动参数。长请求是否越线取决于块长，参见 [GLM 混合模型算例](glm-5-3-flash-pd-and-offload.md#重算抢占与水位路由在双机混合模型下的约束)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1579-L1635"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1568-L1612"
-  - "vllm-ascend@8b228fa5:vllm_ascend/core/dyntra_lb_scheduler.py#L70-L160"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1425-L1460"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L680-L715"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1425-L1460"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1748-L1785'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1774-L1811'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1497-L1526'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1867-L1918'
+  - 'vllm-ascend@d9945916:vllm_ascend/core/dyntra_lb_scheduler.py#L355-L388'
+  - 'vllm-ascend@d9945916:vllm_ascend/core/dyntra_lb_scheduler.py#L1056-L1101'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L2448-L2469'
+verified: [releases/v0.34.0, main]

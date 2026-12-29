@@ -1,7 +1,7 @@
 mode: native-svg
 id: ascend-fa-online-softmax-flow
 caption: >-
-  Online Softmax 两分块重标定演算（s = [1, 2] + [4, 1]，V = [10, 20] + [30, 40]）：第 2 块带来更大分数 m₂=4 时，只需将旧分母和 l₁ 与旧分子和 Õ₁ 同乘缩放因子 exp(2-4)=e⁻²，即可精确修正历史权重，且该代数同构直接支撑昇腾 PCP/DCP 的 npu_attention_update 跨块合并。
+  分数从 [1,2] 读到 [4,1]，最大值从 2 变成 4。把旧分子和分母同乘 exp(2−4)，再合入新块，就能在同一尺度上求加权平均。
 size: [900, 480]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L848-L868

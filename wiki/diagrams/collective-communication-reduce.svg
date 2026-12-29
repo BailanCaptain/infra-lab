@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 504" width="880" height="504" role="img" aria-label="Reduce（SUM）：其余卡把整份数据发给根卡 0，根卡按位置相加。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。">
-  <title>Reduce（SUM）：其余卡把整份数据发给根卡 0，根卡按位置相加。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 504" width="880" height="504" role="img" aria-label="Reduce（SUM）：四份输入按位置相加，只有根卡 0 得到完整的和。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。">
+  <title>Reduce（SUM）：四份输入按位置相加，只有根卡 0 得到完整的和。中间一格按块分组，每组是四张卡的同一块，紫色箭头是经过通信送来的块，灰色虚线是根卡自己的那块，不用发；四组各落进根卡 0 结果的一块。</title>
   <defs><marker id="collective-communication-reduce-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
   <rect x="8" y="30" width="864" height="90" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="24" y="18" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">发之前：每张卡各有自己的 4 块数</text>
   <rect x="8" y="158" width="864" height="210" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="24" y="146" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">其余卡把整份 4 块都发给根卡 0，在卡 0 上按位置加起来</text>
+  <text x="24" y="146" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">根卡 0 将本地输入和收到的三份输入逐项相加</text>
   <rect x="8" y="406" width="864" height="90" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="24" y="394" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">发之后：只有根卡 0 得到 [1111, 2222, 3333, 4444]</text>
   <path d="M56 218 C 56 245, 131 245, 131 272" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5"/>

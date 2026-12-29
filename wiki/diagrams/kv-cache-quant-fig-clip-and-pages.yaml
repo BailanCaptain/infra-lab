@@ -1,7 +1,7 @@
 mode: native-svg
 id: kv-cache-quant-fig-clip-and-pages
 caption: >-
-  INT8 C8 写入误差标尺与四页分页占用同比例对比：上半部在 INT8 [-128..127] 数轴上标出 s=0.0125 下 1.0 原样还原、1.006 舍入差 0.006 与 1.7 触顶截断至 127（1.5875，差 0.1125）；下半部按统一字节比例对比 100 位置（4 页 × 32 槽，末页 28 空槽）在 BF16（64 KiB）与 INT8（32 KiB）下的有效载荷与按页分配减半关系。
+  取尺度 0.0125 时，1.006 的舍入误差为 0.006，1.7 截断到 1.5875。下方用相同四页比较有效载荷与剩余空间。
 size: [900, 412]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1688-L1743'

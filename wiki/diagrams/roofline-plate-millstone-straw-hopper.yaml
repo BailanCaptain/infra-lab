@@ -1,7 +1,7 @@
 mode: native-svg
 id: roofline-plate-millstone-straw-hopper
 caption: >-
-  Roofline 带宽墙与算力墙机制图：合批不会把 HBM 显存带宽变宽，而是在同一条 1.6 TB/s 通道下把“搬一次完整权重”的开销摊给更多位置（M=1 → 16 → 256），把算术强度推过拐点 200 FLOP/B，从左坡访存受限推上右侧 320 TFLOP/s 算力屋顶。
+  带宽固定为 1.6 TB/s。把一次权重搬运摊到更多输入行后，算术强度随 M 从 1、16 增至 256 而提高，越过示意拐点 200 FLOP/B。
 size: [900, 633]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/metrics/perf.py#L1713-L1808'

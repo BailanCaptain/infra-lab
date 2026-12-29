@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="W 权重跨轮复用、A 激活本轮生成与 C KV 写后跨步读三轨量化生命周期及 scale 读取位置" font-family="var(--font-sans)">
-<title>W / A / C 三轨量化生命周期：[-2,3]÷0.5→[-4,6] 编码变换与各轨读取 scale 的位置</title>
+<title>权重、激活与缓存的编码时机和尺度</title>
 <desc>顶部展示 [-2,3] ÷ 0.5 → 编码 [-4,6] 配 scale=0.5 的数值变换；下方分三轨展示 W 权重跨轮复用、A 激活本轮生成即用、C KV cache 写后跨步读取，并标明各自读取 scale 的执行位置。</desc>
 <defs>
   <marker id="qm-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

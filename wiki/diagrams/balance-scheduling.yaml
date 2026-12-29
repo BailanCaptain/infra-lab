@@ -1,11 +1,11 @@
 layout: figure
 id: balance-scheduling
-caption: 数为示意。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。
+caption: 示例中每组最多同时计算 4 条请求。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。
 size: [900, 530]
 frames:
   - { at: [16, 78], size: [300, 175], label: DP0 · 数据并行组 0, inside: true }
   - { at: [16, 290], size: [300, 175], label: DP1 · 数据并行组 1, inside: true }
-  - { at: [594, 78], size: [290, 175], label: DP0 · 下一步, inside: true }
+  - { at: [594, 78], size: [290, 175], label: DP0 · 下一步暂停接纳, inside: true }
   - { at: [594, 290], size: [290, 175], label: DP1 · 下一步, inside: true }
 grids:
   # ---- ① 本步末尾各组手上的请求
@@ -123,3 +123,8 @@ texts:
   - { at: [626, 277], text: 同一步前向，专家层两组一起通信 }
   - { at: [450, 494], text: 请求不在组之间搬：DP1 的空位不接 DP0 排队的 E、F, anchor: middle, note: true }
   - { at: [450, 516], text: 最大值降到 3 后闸门抬起，各组再按本地规则接新请求, anchor: middle, note: true }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L439-L465'
+    symbols: [balance_queue, max_num_running_reqs]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L912-L967'
+    symbols: [balance_gather]

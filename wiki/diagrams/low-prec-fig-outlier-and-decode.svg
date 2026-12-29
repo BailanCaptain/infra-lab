@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 512" width="900" height="512" role="img" aria-label="FP4 E2M1 离群值拉粗尺子塌缩示意与同字节 00111100 的 E4M3/E5M2 双解码图" font-family="var(--font-sans)">
-  <title>FP4 E2M1 离群值塌缩数轴与 00111100 双格式位域解码</title>
+  <title>FP4 的非均匀刻度与 FP8 的两种解码</title>
   <desc>结合 AscendW4A4MXFP4DynamicLinearMethod（group_size、weight_scale）与 AscendW8A8MXFP8DynamicLinearMethod（float8_e4m3fn），上半部在数轴上对比 s=0.5 正常同组与混入离群值 24 迫使 s=4 时的刻度拉伸与小值塌缩；下半部将完全相同的 8 比特 00111100 按 E4M3 读作 1.5、按 E5M2 读作 1.0。</desc>
 
   <!-- Zone 1 Title -->

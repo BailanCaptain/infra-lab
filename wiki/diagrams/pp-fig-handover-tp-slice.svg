@@ -84,7 +84,7 @@
   <text x="756" y="254" text-anchor="middle" font-size="13" fill="#4d5652">跨段共传 2 数而非 4 数</text>
   <text x="756" y="274" text-anchor="middle" font-size="13" fill="#3a4f93">空值 None 仅随元数据传递</text>
 
-  <!-- Bottom Branch: SP ON (all_gather_group=None) + V1 vs V2 return -->
+  <!-- Bottom Branch: SP ON (all_gather_group=None) + MRV2 return -->
   <line x1="14" y1="326" x2="886" y2="326" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="5 4"/>
 
   <rect x="16" y="340" width="430" height="96" rx="9" fill="#fff4cf" fill-opacity="0.7" stroke="#c78300" stroke-width="1.4"/>
@@ -93,7 +93,7 @@
   <text x="30" y="418" font-size="13" fill="#4d5652">工作进程置 <tspan font-family="var(--font-mono)" font-weight="700" fill="#936300">all_gather_group = None</tspan> 跳过拼接</text>
 
   <rect x="462" y="340" width="422" height="96" rx="9" fill="#e8edff" fill-opacity="0.7" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="476" y="366" font-size="14" font-weight="700" fill="#3a4f93">非末段发完后返回什么（二代 V2 vs 一代 V1）</text>
-  <text x="476" y="392" font-size="12.5" fill="#17211f">• <tspan font-weight="700">二代运行器 V2</tspan>（v0.34.0+ 唯一）：发完直接返回 None</text>
-  <text x="476" y="418" font-size="12.5" fill="#17211f">• <tspan font-weight="700">一代运行器 V1</tspan>（v0.30.0 默认）：挂键值缓存 KV 连接器透传</text>
+  <text x="476" y="366" font-size="14" font-weight="700" fill="#3a4f93">非末段发完后如何交接？</text>
+  <text x="476" y="392" font-size="12.5" fill="#17211f">• MRV2 发起异步发送后直接返回 None</text>
+  <text x="476" y="418" font-size="12.5" fill="#17211f">• 下一步先等待上一轮的发送句柄完成</text>
 </svg>

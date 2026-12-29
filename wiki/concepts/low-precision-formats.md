@@ -5,7 +5,7 @@ type: concept
 origin: gap
 summary: >-
   从 FP32、FP16、BF16 与 INT8 出发，拆解 FP8、HiF8、NF4、MXFP8、MXFP4 与 NVFP4
-  的位域分配和块级缩放；区分权重文件精度、加载后 HBM 驻留格式与 Cube 实际计算类型，对照 vllm-ascend v0.30.0 下
+  的位域分配和块级缩放；区分权重文件精度、加载后 HBM 驻留格式与 Cube 实际计算类型，对照 vllm-ascend v0.34.0 下
   A2/A3、310P 与 Ascend 950 的四族选路边界。
 aliases:
   - FP32
@@ -72,16 +72,18 @@ sources:
   - 'https://arxiv.org/html/1905.12322v3'
   - 'https://arxiv.org/html/2209.05433v2'
   - 'https://arxiv.org/abs/2305.14314'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/quantization.md#L75-L123'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L16'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L26-L111'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L297'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/quantization.md#L75-L137'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L2-L16'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L193'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L665'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L568-L576'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L340'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L54-L91'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w4a4/w4a4_mxfp4.py#L71-L114'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L428-L571'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L57-L96'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w4a4/w4a4_mxfp4.py#L73-L118'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/hif8_c8.py#L17-L90'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1544-L1559'
 relations:
   - to: hardware-devices
     kind: builds-on
@@ -89,11 +91,10 @@ relations:
   - to: ai-core
     kind: builds-on
     note: 区分格式可存储、加载期可转换与 Cube/Vector 计算单元能直接原生执行
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 rawSources:
   - >-
     raw/sha256-8a13605a3f78792aa6388de030d5716f3f3b9a70111131c3c3983706b9876e1b.md
@@ -131,7 +132,7 @@ file: low-precision-intuition
 file: low-prec-specimen-bits
 ```
 
-拿区间 $[1, 2)$（指数固定 $n = 0$）验证分辨率：`FP16` 的 `10` 位尾数切成 $2^{10} = 1024$ 份（间距 $2^{-10} \approx 0.0009766$），`BF16` 的 `7` 位尾数仅切成 $2^7 = 128$ 份（间距 $2^{-7} = 0.0078125$）。此外，即便 `FP8` 自带指数位，单字节指数跨度依然有限，工程权重量化、分块 `fp8_block`（文件内权重按 `1 B` `float8_e4m3fn` 存储、每 `weight_block_size` 分块配一个 `float32` `weight_scale_inv`，在 `process_weights_after_loading` 还原尺度后释放 `weight_scale_inv`）、`MXFP8` 与 `C8-MXFP` 缓存**普遍仍须配套外部块级、通道级或逐 token `scale`**；并且同一 FP8 检查点可在 `ignored_layers` / `modules_to_not_convert`（如多模态 `visual.merger.*`）中保留未量化浮点层，不可假定整目录全层同一精度。
+拿区间 $[1, 2)$（指数固定 $n = 0$）验证分辨率：`FP16` 的 `10` 位尾数切成 $2^{10} = 1024$ 份（间距 $2^{-10} \approx 0.0009766$），`BF16` 的 `7` 位尾数仅切成 $2^7 = 128$ 份（间距 $2^{-7} = 0.0078125$）。此外，即便 `FP8` 自带指数位，单字节指数跨度依然有限，工程权重量化、分块 `fp8_block`（文件内权重按 `1 B` `float8_e4m3fn` 存储、每 `weight_block_size` 分块配一个 `float32` `weight_scale_inv`，默认重定量路径在 `process_weights_after_loading` 还原尺度后释放 `weight_scale_inv`）、`MXFP8` 与 `C8-MXFP` 缓存**普遍仍须配套外部块级、通道级或逐 token `scale`**；并且同一 FP8 检查点可在 `ignored_layers` / `modules_to_not_convert`（如多模态 `visual.merger.*`）中保留未量化浮点层，不可假定整目录全层同一精度。
 
 ## FP4 的误差怎样进入一次计算，离群值又怎样拉粗整把尺子
 
@@ -223,11 +224,13 @@ file: low-prec-specimen-matrix
 
 | 昇腾硬件家族 | 常规主力精度与量化路径 | 加载原生分块 `FP8` 检查点（`quant_method: "fp8"`）的实际行为 |
 | --- | --- | --- |
-| **Atlas A2 / A3**（910B / 910C，`STANDARD`） | 整模型支持 `BF16` 与 ModelSlim `INT8 W8A8`；CANN 矩阵乘支持 `FP16` | **`v0.30.0` 静默反量化回 `model_dtype`（通常 `BF16` `2 B/元素`，显存翻倍易 OOM）** 走 `unquantized_gemm`；`v0.34.0` 与 `main` 启动即抛 `NotImplementedError` 阻断 |
-| **Ascend 950**（A5，950PR / 950DT，设备适配族 `FP8_OPTIMIZED`，量化后端 `STANDARD`） | 原生支持 `BF16 / FP8 / HiF8 / MXFP8 / MXFP4` 及 Cube 回写转换 | 调 `resolve_block_scales` 先反量化回 `model_dtype`，再经 `_mx_quantize` **重定量**为 **`MXFP8`（`1.03125 B/元素`）** 走 `npu_quant_matmul`（引入二次量化误差，并非无损重打包）；被 MLA/SFA 吸收的 `kv_b_proj`、归约维 `in_features % 32 != 0` 的层及 `ignored_layers` 仍保留 `2 B` `model_dtype` |
+| **Atlas A2 / A3**（910B / 910C，`STANDARD`） | 整模型支持 `BF16` 与 ModelSlim `INT8 W8A8`；CANN 矩阵乘支持 `FP16` | 缺少 `WeightFormat.FP8`，原生分块 FP8 在启动时抛出 `NotImplementedError` |
+| **Ascend 950**（A5，950PR / 950DT，设备适配族 `FP8_OPTIMIZED`，量化后端 `STANDARD`） | 原生支持 `BF16 / FP8 / HiF8 / MXFP8 / MXFP4` 及 Cube 回写转换 | 默认 `fp8_mode="mxfp8"`，调 `resolve_block_scales` 先反量化回 `model_dtype`，再经 `_mx_quantize` **重定量**为 **`MXFP8`（`1.03125 B/元素`）** 走 `npu_quant_matmul`（引入二次量化误差，并非无损重打包）；被 MLA/SFA 吸收的 `kv_b_proj`、归约维 `in_features % 32 != 0` 的层及 `ignored_layers` 仍保留 `2 B` `model_dtype` |
 | **Atlas 300I DUO**（`310P`，`COMPATIBILITY`） | **仅支持 `FP16`（`--dtype float16`）与 ModelSlim `INT8`**；不支持 `BF16` | 仅注册 `AscendModelSlimConfig310`，**不注册 `AscendFp8Config`**，无原生 FP8 执行路径 |
 
-实测边界说明：单卡 `Ascend 910B3` 微基准（`M=2048, K=N=4096`，Stream-47 Steps 2–4，见[实测基线](../sources/ascend-910b3-measured-baseline.md)）测得 `BF16` 算子 Duration 之和 `320.19 µs` 对 `INT8 W8A8` 动态量化 `292.45 µs`（纯矩阵乘 `1.312×`，三算子之和 `1.095×`；若按同流端到端跨度计入 Eager 核间 `Wait Time`，则为 `388.26 µs` vs `457.90 µs` 即 `0.848×`，详见 [Roofline 与性能三角](roofline-and-metrics.md)）；各 `FP8 / MXFP8 / MXFP4 / C8-MXFP` 方案在 `910B3` 或 `Ascend 950` 上的端到端吞吐与评测分差暂无本站真机实测。
+若检查点的块是 `128×128`，可设 `fp8_mode="native"` 让 G-B 矩阵乘直接读原始 FP8 块和尺度，省去第二次舍入。动态 EPLB 必须关闭，MoE 另须设 `enable_fused_mc2=0`。被注意力吸收的 `kv_b_proj` 仍保留浮点。
+
+实测边界说明：单卡 `Ascend 910B3` 微基准（`M=2048, K=N=4096`，Stream-47 Steps 2–4，见[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）测得 `BF16` 算子 Duration 之和 `320.19 µs` 对 `INT8 W8A8` 动态量化 `292.45 µs`（纯矩阵乘 `1.312×`，三算子之和 `1.095×`；若按同流端到端跨度计入 Eager 核间 `Wait Time`，则为 `388.26 µs` vs `457.90 µs` 即 `0.848×`，详见 [Roofline 与性能三角](roofline-and-metrics.md)）；各 `FP8 / MXFP8 / MXFP4 / C8-MXFP` 方案在 `910B3` 或 `Ascend 950` 上的端到端吞吐与评测分差暂无本站真机实测。
 
 ## 检查点加载选路与报错边界
 
@@ -237,6 +240,8 @@ file: low-prec-specimen-matrix
 - **原生分块 FP8 目录**要同时声明 `weight_block_size` 和 `activation_scheme: "dynamic"`。已有块配置而激活非动态时，上游父类先抛 `ValueError`。缺少块配置时，昇腾的 `_verify_block_quantization()` 抛 `NotImplementedError`。需要重新导出匹配格式的权重[^c8-mxfp-note]。
 
 [^c8-mxfp-note]: **`C8-MXFP` KV 缓存独立计量**：`--kv-cache-dtype mxfp8` 仅面向 Ascend 950 上的标准全注意力，与权重 `fp8_block / W8A8_MXFP8` 独立配置；其 K 按每个 token 内的分组动态配 `E8M0`，V 依赖静态逐通道 `v_cache_scale`——若权重目录不含 MXFP8 KV 配方（`modelslim_config.py` 打印告警）或某通道全零，V 尺度回落为中性默认值 `127`。
+
+昇腾 950PR/950DT 的稀疏 MLA 可用 `--kv-cache-dtype hif8`。模型须带 ModelSlim `QK_HIF8_PER_TENSOR` 配方，PCP 和 DCP 都须为 1。吸收投影后的 Q 和潜在 KV 各用一把尺度，主缓存每个词元存 `kv_lora_rank` 字节。这里的 `uint8` 只是存放 HiF8 位串的容器，解码时要按 HiF8 解释。
 
 1. **Atlas A2 / A3 启动 ModelSlim `INT8 W8A8` 量化包**：
 
@@ -264,15 +269,14 @@ vllm serve /path/to/Qwen3-8B-w8a8 \
 ### 源码位置
 
 - **核验精度与回退**。单步误差在后续生成中可能相互抵消，也可能放大。保持模型版本、输入、并发和采样参数相同，同时保存精度结果、时延与吞吐、显存峰值、实际算子与回退日志。普通 FP8 和微缩放格式分别采集，未测峰值不能用权重大小代替。若质量越过验收线、触发不支持的算子或容量没有余量，退回已验证配置复测。
-- **四版本演进对照**：`v0.30.0`、`v0.32.0rc`、`v0.34.0` 与 `main` 四个窗口内的 A2/A3 原生 FP8 从静默反量化转为 `_require_fp8_weight_matmul()` 阻断、Ascend 950 新增 `fp8_mode: "native"` 双轨与 `310P` 兼容后端隔离详见**上方版本切片**。
 
-| 模块与文件（主基线 `v0.30.0 c09d3e20`） | 核对内容 |
+| 模块与文件（`v0.34.0`） | 核对内容 |
 | --- | --- |
-| `quantization/configs/fp8_config.py` L26–111 | `AscendFp8Config`：`weight_block_size`、`activation_scheme == "dynamic"` 与 `ignored_layers` 跳过逻辑 |
-| `quantization/methods/w8a8/fp8_block.py` L17–297 | `resolve_block_scales`、`is_950()` 经 `_mx_quantize` 重定量 `MXFP8`、`kv_b_proj` 与 `in_features % 32 != 0` 回退、A2/A3 `unquantized_gemm` |
-| `platform.py` L341–349 与 `device/hardware_profile.py` L281–342 | `STANDARD` 后端注册 `AscendFp8Config`；`_310P` 归入 `COMPATIBILITY` 仅注册 `AscendModelSlimConfig310`；`A5` 的 `device_adaptor_family` 为 `FP8_OPTIMIZED`，`quantization_backend_family` 仍为 `STANDARD` |
-| `quantization/methods/w8a8/w8a8_mxfp8.py` L54–91 与 `methods/w4a4/w4a4_mxfp4.py` L71–114 | `group_size = 32`、`float8_e4m3fn`、`float4_e2m1fn_x2` 两元素打包 `uint8` 与 `E8M0` `weight_scale` |
-| `quantization/methods/kv_cache/mxfp_c8.py` L51–103 与 `methods/w8a8/w8a8_pdmix.py` L36–93 | `C8-MXFP` 的 `E4M3` 缓存 + `E8M0` `v_cache_scale` 中性值 `127`；`W8A8_MIX` 在 `v0.30.0` 仅注册 `linear` |
+| `quantization/configs/fp8_config.py` | `AscendFp8Config`：`weight_block_size`、`activation_scheme == "dynamic"` 与 `ignored_layers` 跳过逻辑 |
+| `quantization/methods/w8a8/fp8_block.py` | `AscendFp8BlockLinearMethod` 重定量与 `AscendNativeFp8BlockLinearMethod` 原生分块矩阵乘 |
+| `platform.py` 与 `device/hardware_profile.py` | `STANDARD` 后端注册 `AscendFp8Config`；`_310P` 归入 `COMPATIBILITY` 仅注册 `AscendModelSlimConfig310`；`A5` 的 `device_adaptor_family` 为 `FP8_OPTIMIZED`，`quantization_backend_family` 仍为 `STANDARD` |
+| `quantization/methods/w8a8/w8a8_mxfp8.py` 与 `methods/w4a4/w4a4_mxfp4.py` | `group_size = 32`、`float8_e4m3fn`、`float4_e2m1fn_x2` 两元素打包 `uint8` 与 `E8M0` `weight_scale` |
+| `quantization/methods/kv_cache/mxfp_c8.py` 与 `methods/w8a8/w8a8_pdmix.py` | `C8-MXFP` 的 `E4M3` 缓存 + `E8M0` `v_cache_scale` 中性值 `127`；`W8A8_MIX` 在 `v0.34.0` 仅注册 `linear` |
 
 **来源与结论对应：**
 
@@ -280,7 +284,7 @@ vllm serve /path/to/Qwen3-8B-w8a8 \
 - `HiF8` 的 `Dot` 字段与可变指数/尾数分配见原论文 [S4]；Ascend 950 对 `HiF8`、`FP8`、`MXFP8`、`MXFP4` 及 Cube 回写数值转换的硬件说明见架构白皮书第 17–20 页 [S5]。
 - DeepSeek V4.1 主 KV、索引 K 与 SWA 窗口采用不同精度的动机及量化感知训练说明见技术报告 §2.4.4 [S6]；分页字节布局与尺度计算对照 DeepInfer 固定源码 [S7]。
 - CANN `aclnnMatmul` 对 `FP16`/`BF16`/`INT8` 的算子支持见官方文档 [S8]；`FP32`/`FP16`/`BF16`、`FP8`（`E4M3` `448` vs `E5M2` `57344`）与 `NF4` 定义分别见 BFLOAT16、FP8 与 QLoRA 原论文 [S9][S10][S11]。
-- `v0.30.0` 量化指南与 310P `--dtype float16` 启动示例见官方文档 [S12][S13]；`AscendFp8Config` 块尺度校验 [C14]、`fp8_block.py` 950 重组 `MXFP8` 及 `kv_b_proj`/`in_features % 32 != 0` 回退与 A2/A3 展开 `model_dtype` [C15]、`platform.py` 与 `hardware_profile.py` 的 `STANDARD` / `COMPATIBILITY`（`310P`） / `FP8_OPTIMIZED` 硬件后端隔离 [C16][C17]、`W8A8_MXFP8` 与 `W4A4_MXFP4` 32 元素组及 `uint8` 打包 [C18][C19]、`C8-MXFP` 缓存尺度 [C20] 与 `W8A8_MIX` 仅注册 `linear` [C21] 均对照 `v0.30.0` 源码。
-- $[1, 2)$ 间距、`00111100` 双格式解码、`MXFP8` `1.03125 B/elem`、`MXFP4` `0.53125 B/elem`（较 `BF16` 省 `73.4375%`），以及 `Qwen3-8B` 单层 `o_proj` 与 `Qwen3-30B-A3B` 48 层路由专家字节对比由格式定义与模型配置推导 [D]；点积向量与离群值 `24` 为教学示意假设 [A]。OCP MX v1.0、NVIDIA 文档与 DeepInfer `774ce244` 仅作通用规范与对照快照，四版本演进矩阵（`v0.30.0` 至 `main`）见上方版本切片。
+- `v0.34.0` 量化指南与 310P `--dtype float16` 启动示例见官方文档 [S12][S13]；`AscendFp8Config` 块尺度、硬件与原生模式校验 [C14]、`fp8_block.py` 950 重组 `MXFP8` 与原生分块两条实现 [C15]、`platform.py` 与 `hardware_profile.py` 的 `STANDARD` / `COMPATIBILITY`（`310P`） / `FP8_OPTIMIZED` 硬件后端隔离 [C16][C17]、`W8A8_MXFP8` 与 `W4A4_MXFP4` 32 元素组及 `uint8` 打包 [C18][C19]、`C8-MXFP` 缓存尺度 [C20] 与 `W8A8_MIX` 仅注册 `linear` [C21] 均见基线实现。HiF8 配方和缓存开关见 [C22][C23]。
+- $[1, 2)$ 间距、`00111100` 双格式解码、`MXFP8` `1.03125 B/elem`、`MXFP4` `0.53125 B/elem`（较 `BF16` 省 `73.4375%`），以及 `Qwen3-8B` 单层 `o_proj` 与 `Qwen3-30B-A3B` 48 层路由专家字节对比由格式定义与模型配置推导 [D]；点积向量与离群值 `24` 为教学示意假设 [A]。OCP MX v1.0、NVIDIA 文档与 DeepInfer `774ce244` 仅作通用规范与对照快照。
 
 **待核：** 910B/910C 底层全量指令级数值类型清单、各 FP8/FP4 变体的逐算子兼容矩阵，以及 `Qwen3-8B` / `Qwen3-30B-A3B` 在指定昇腾镜像上开启 `MXFP8` / `MXFP4` / `C8-MXFP` 后的实测吞吐、显存峰值与评测分差。

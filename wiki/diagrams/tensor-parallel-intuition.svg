@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="N 张卡成对张量并行切分：第一个矩阵按列切、本地逐元素激活、第二个矩阵按行切、末尾一次 All-Reduce 求和" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="N 张卡成对切分 MLP（Y = ∑ φ(X·W1_col)·W2_row）与 Attention 投影矩阵（中间本地计算换为逐头独立打分）：每卡持同一份输入 X [T, H]，先乘 ColumnParallelLinear 的竖向列片得到 [T, D/N]（数值完整、通道不全），在本卡直接完成通道内计算，再紧接乘 RowParallelLinear 对应的横向行片得到 [T, H] 部分和 P_r（形状完整、数值未齐），整对矩阵中间零通信，仅在末尾由 tensor_model_parallel_all_reduce 求和一次得到完整 Y" font-family="var(--font-sans)">
 <title>成对张量并行（TP）直觉：先列切、本地激活、再行切，末尾仅一次 All-Reduce</title>
 <desc>展示 N 张卡共用输入 X [T,H]，各取 W1 竖列片算出完整真值子列，经本地非线性激活 φ 后直乘 W2 对应横行片得部分和 Pr [T,H]，最后一次 All-Reduce 合并为完整输出 Y。</desc>
 <defs>

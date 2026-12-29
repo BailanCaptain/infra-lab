@@ -38,7 +38,7 @@
     <text x="36" y="31" font-size="15" font-weight="700" fill="#17211f">设备显存（HBM）本地层</text>
     <text x="36" y="56" font-size="13.5" fill="#4d5652">最快但容量最小，仅本实例可见</text>
     <text x="36" y="79" font-size="13.5" fill="#4d5652">调度先查本地前缀缓存</text>
-    <text x="36" y="102" font-size="13.5" fill="#3a4f93">取回的外部块仍占本地块表</text>
+    <text x="36" y="102" font-size="13.5" fill="#4c65b6">取回的外部块仍占本地块表</text>
   </g>
 
   <g id="callout-dram">
@@ -47,7 +47,7 @@
     <text x="332" y="31" font-size="15" font-weight="700" fill="#17211f">主机内存（DRAM）承载层</text>
     <text x="332" y="56" font-size="13.5" fill="#4d5652">承载本机贡献的池段或私有缓冲</text>
     <text x="332" y="79" font-size="13.5" fill="#4d5652">独立池仍须保留私有操作缓冲</text>
-    <text x="332" y="102" font-size="13.5" fill="#065f56">按计算卡累加，不随池外移归零</text>
+    <text x="332" y="102" font-size="13.5" fill="#087f73">按计算卡累加，不随池外移归零</text>
   </g>
 
   <g id="callout-pool">
@@ -56,7 +56,7 @@
     <text x="626" y="31" font-size="15" font-weight="700" fill="#17211f">跨实例共享缓存池</text>
     <text x="626" y="56" font-size="13.5" fill="#4d5652">多机同键共享，消除跨实例落空</text>
     <text x="626" y="79" font-size="13.5" fill="#4d5652">只认写满整段，全中仍留 1 位自算</text>
-    <text x="626" y="102" font-size="13.5" fill="#936300">支持 Mooncake / Memcache / Yuanrong</text>
+    <text x="626" y="102" font-size="13.5" fill="#4d5652">支持 Mooncake / Memcache / Yuanrong</text>
   </g>
 
   <!-- 底部开放式无边框矢量编号直标 -->
@@ -66,7 +66,7 @@
     <text x="44" y="585" font-size="15" font-weight="700" fill="#17211f">已登记显存区间直传（昇腾存储连接器）</text>
     <text x="44" y="611" font-size="14" fill="#4d5652">启动时登记缓存显存，查询只补「池连续命中 − 本地命中」整段</text>
     <text x="44" y="636" font-size="14" fill="#4d5652">单头压缩（MLA）跨卡同键存一份；按头切分按卡分存</text>
-    <text x="44" y="660" font-size="13.5" fill="#7a3a6a">代价：同步等待计入本步前向；换权重或改张量并行须清空</text>
+    <text x="44" y="660" font-size="13.5" fill="#9a4b86">代价：同步等待计入本步前向；换权重或改张量并行须清空</text>
   </g>
 
   <g id="callout-ssd">
@@ -74,7 +74,7 @@
     <circle cx="479" cy="580" r="3.2" fill="#b54237"/>
     <text x="496" y="585" font-size="15" font-weight="700" fill="#17211f">固态盘（SSD）扩展层与暂存预算边界</text>
     <text x="496" y="611" font-size="14" fill="#4d5652">固态盘扩充冷前缀容量，读取须经存储端主机暂存中转</text>
-    <text x="496" y="636" font-size="14" fill="#4d5652">上游 Mooncake 连接器按 1,280 MiB 分批校验</text>
-    <text x="496" y="660" font-size="13.5" fill="#8f3229">昇腾存储按全局卡号建子目录，多服务须分设根目录</text>
+    <text x="496" y="636" font-size="14" fill="#4d5652">上游默认暂存预算为 1,280 MiB</text>
+    <text x="496" y="660" font-size="13.5" fill="#b54237">昇腾存储按全局卡号建子目录，多服务须分设根目录</text>
   </g>
 </svg>

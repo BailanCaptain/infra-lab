@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" font-family="var(--font-sans)" font-size="13.5" role="img" aria-label="在线 Softmax 两分块重标定示意图">
-  <title>在线 Softmax 两分块重标定演算与跨卡归约同构</title>
+  <title>Online Softmax 遇到更大分数时如何更新累计值</title>
   <desc>关联符号：merge_prefill_chunks, npu_attention_update, out_list, lse_list</desc>
   <defs>
     <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">

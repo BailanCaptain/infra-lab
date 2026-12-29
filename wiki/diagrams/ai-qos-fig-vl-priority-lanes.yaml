@@ -1,7 +1,7 @@
 mode: native-svg
 id: ai-qos-fig-vl-priority-lanes
 caption: >-
-  AI QoS 四时隙排队对比与 v0.30.0 三键虚拟通道映射图：上半部以工具可实际区分的 PCIEDMA（高优 VL 3）与 SDMA（低优 VL 4，含后台 KV 预取）为例，按真实比例对比共享 FIFO（PCIEDMA 第 4 隙完成）与严格优先级 SP（PCIEDMA 提前至第 1 隙省 3 隙、末份 SDMA 顺延 1 隙、总时长仍 4 隙）；下半部画出 v0.30.0 主基线三键通道（AIV 标签 4→VL2、PCIEDMA 标签 5→VL3、SDMA 标签 6→VL4，cacheable/noncacheable 初始 VL 汇入同目标）、端点与交换机两步运维配套及三条运维红线。
+  四个时隙内，严格优先级让关键传输先完成，总工作量仍为四份。下方将 AIV、PCIEDMA 和 SDMA 的源标签映射到交换机 VL。AIV 配置受驱动限制，当前不生效。
 size: [900, 528]
 pins:
   - source: 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L322-L337'

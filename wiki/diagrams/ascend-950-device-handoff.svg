@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。">
-  <title>逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="展开卡 0 的一段前向任务。灰色虚线表示依赖，紫色实线表示数据。CCU 按预置程序组织搬运、求和与同步，仍须等远端数据到达。">
+  <title>展开卡 0 的一段前向任务。灰色虚线表示依赖，紫色实线表示数据。CCU 按预置程序组织搬运、求和与同步，仍须等远端数据到达。</title>
   <defs><marker id="ascend-950-device-handoff-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="ascend-950-device-handoff-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="ascend-950-device-handoff-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
   <rect x="24" y="76" width="578" height="486" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="40" y="64" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0：设备执行</text>
@@ -60,5 +60,5 @@
   <text x="608" y="391" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">远端数据</text>
   <text x="326" y="481" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">搬运、求和与等待按程序分步执行</text>
   <text x="489" y="535" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">完成条件</text>
-  <text x="182" y="586" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">取得完整和后</text>
+  <text x="182" y="586" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">完整和就绪后</text>
 </svg>

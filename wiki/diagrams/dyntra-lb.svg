@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="数为示意，格子里是按每条请求 token 数估计的 KV 块数，长条是这一组的负载估计，不是物理分配或实际读取量。假设示例候选 KV 已就绪且满足后续调度条件：本步末尾各组数自己的请求 → 互报成同一张表 → 下一步 DP1 停一条短的、换进 64 块那条，DP0 冻结不接新请求。">
-  <title>数为示意，格子里是按每条请求 token 数估计的 KV 块数，长条是这一组的负载估计，不是物理分配或实际读取量。假设示例候选 KV 已就绪且满足后续调度条件：本步末尾各组数自己的请求 → 互报成同一张表 → 下一步 DP1 停一条短的、换进 64 块那条，DP0 冻结不接新请求。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="示意 DP0 和 DP1 的负载估计为 131 块和 4 块。假设候选 KV 已就绪，下一步 DP1 暂停一条 1 块请求，接纳 64 块请求，负载升到 67 块。DP0 暂缓接入。块数由请求长度估计。">
+  <title>示意 DP0 和 DP1 的负载估计为 131 块和 4 块。假设候选 KV 已就绪，下一步 DP1 暂停一条 1 块请求，接纳 64 块请求，负载升到 67 块。DP0 暂缓接入。块数由请求长度估计。</title>
   <defs><marker id="dyntra-lb-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="dyntra-lb-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="dyntra-lb-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
   <rect x="16" y="78" width="300" height="200" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="32" y="102" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP0</text>
@@ -70,7 +70,7 @@
   <rect x="696" y="402" width="46" height="30" fill="var(--color-danger-soft, #fbe5e2)" fill-opacity="0.45"/>
   <text x="719" y="421.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#8f3229" text-anchor="middle">1</text>
   <rect x="696" y="402" width="46" height="30" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4"/>
-  <text x="719" y="454" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">暂停 · 缓存块留在本组</text>
+  <text x="719" y="454" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">暂停 · 保留本组缓存块</text>
   <rect x="350" y="150" width="210" height="56" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
   <text x="455" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">全收集 All-Gather 互报块数</text>
   <text x="455" y="193" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">每组交一串整数</text>

@@ -10,7 +10,7 @@ legacyAnchors:
   生产边界与防坑速查表: 权重排布开关与版本边界核对
 summary: >-
   ND 是 N-Dimension（通用行优先多维格式），NZ（FRACTAL_NZ）按块间大 N、块内小 z 的遍历形状命名；用同一张矩阵演示分块重排、补齐和地址变化，再区分
-  shape、stride、dtype、量化打包与设备格式，核对 v0.30.0 昇腾权重与 KV cache 的布局边界。
+  shape、stride、dtype、量化打包与设备格式，核对 v0.34.0 昇腾权重与 KV cache 的布局边界。
 aliases:
   - ND
   - NZ
@@ -53,16 +53,18 @@ sources:
   - 'https://docs.pytorch.org/docs/2.14/tensor_view.html'
   - >-
     https://docs.vllm.ai/projects/ascend/en/latest/user_guide/configuration/additional_config.html
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L352-L412'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L420-L513'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L359-L366'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615-L657'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L320'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729-L776'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L477-L514'
   - >-
     vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L136-L155
   - >-
     vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L274-L290
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1445-L1475
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/multimodal.py#L57-L81'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L975-L988'
 relations:
   - to: matmul-and-weights
     kind: builds-on
@@ -70,11 +72,10 @@ relations:
   - to: ai-core
     kind: builds-on
     note: Cube 与片上缓冲说明为什么矩阵算子需要适配数据排布
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: S
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 ## ND、NZ 是什么，名字从哪里来？
@@ -97,6 +98,10 @@ file: tensor-layout-plate-nd-vs-nz-bento
 ## 同一张矩阵怎样从 ND 变成 NZ？
 
 沿用首图 `4×4` 矩阵（四行 `1..4`、`5..8`、`9..12`、`13..16`，`ND` 线性顺序为 `1..16`）。按 `2×2` 小块切开后，外层先沿第 1 列块向下、再转第 2 列块，块内逐行读，`NZ` 顺序变为 **`(1,2,5,6) → (9,10,13,14) → (3,4,7,8) → (11,12,15,16)`**。原矩阵第 2 行第 1 列的 `5` 在 `ND` 中排第 5 个、在 `NZ` 中排第 3 个，但其逻辑坐标未变（而转置会交换行列逻辑坐标，两者并非同一操作）。
+
+```wiki-diagram
+file: tensor-layout-intuition
+```
 
 一般地，原矩阵 $M$ 行 $N$ 列、小块 $m_0 \times n_0$，补齐后有 $M_1$ 个块行、$N_1$ 个块列，零起始逻辑坐标 $(i, j)$ 映射为四维物理索引 **$(\lfloor j / n_0 \rfloor, \lfloor i / m_0 \rfloor, i \bmod m_0, j \bmod n_0)$**（即 `(N₁, M₁, m₀, n₀)`）。
 
@@ -127,7 +132,7 @@ $$M_{\text{pad}} = \lceil 17 \div 16 \rceil \times 16 = 32, \qquad N_{\text{pad}
 
 ## 权重模式 0、1、2，是在哪一步作决定？
 
-在 `v0.30.0` 主基线中，普通权重后处理统一由 `additional_config` 顶层整数字段 `weight_nz_mode`（`0 / 1 / 2`，默认 `1`）控制，旧版环境变量 `VLLM_ASCEND_ENABLE_NZ` 已退役不再读取。模式 `0` 的含义是“本入口不再调用 `NZ` 转换”（并不会把已是 `NZ` 的输入反向还原为 `ND`）：
+在 `v0.34.0` 主基线中，普通权重后处理统一由 `additional_config` 顶层整数字段 `weight_nz_mode`（`0 / 1 / 2`，默认 `1`）控制，旧版环境变量 `VLLM_ASCEND_ENABLE_NZ` 已退役不再读取。模式 `0` 的含义是“本入口不再调用 `NZ` 转换”（并不会把已是 `NZ` 的输入反向还原为 `ND`）：
 
 | `weight_nz_mode`（以 Atlas A2 普通策略为例） | 量化及其他支持类型（如 `INT8` 等非半精度/非 `FP32`） | `BF16` / `FP16` 权重 | `FP32`、`meta` 或末两维含 `1` 的张量 |
 | --- | --- | --- | --- |
@@ -143,6 +148,8 @@ file: tensor-layout-fig-nd-nz-cube
 
 ## 权重与 KV cache 布局边界及混合模型对照
 
+`maybe_trans_nz_with_scale` 先把权重和尺度一起转置。即使跳过 NZ，两者也保留转置后的视图。A5 的 `requires_2d_nz_linear_input=True` 另管输入形状。例如 GLM 视觉投影在模式 `2` 下使用未量化的 BF16 或 FP16 权重时，会将高维输入展成二维再算。
+
 普通线性层权重、MoE 专家层权重、KV cache 布局与 KV cache 量化走**四条独立分支**：
 
 1. **动态 W8A8 的两条路径**。普通线性层先做 `transpose(0, 1).contiguous()`，只有 `act_quant_type` 为 `int8` 时才调用 `maybe_trans_nz`，由 `weight_nz_mode` 决定是否转换。MoE 专家层为适配 `npu_grouped_matmul_swiglu_quant`，对 `w13_weight` 和 `w2_weight` 做 `transpose(1, 2).contiguous()` 后直接调用 `npu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)`。设为 `0` 也挡不住这条转换。
@@ -151,12 +158,12 @@ file: tensor-layout-fig-nd-nz-cube
 
 ## 权重排布开关与版本边界核对
 
-| 边界项 | 触发条件与精确约束（`v0.30.0` 主基线） | 表现与工程处置 |
+| 边界项 | 触发条件与精确约束（`v0.34.0` 主基线） | 表现与工程处置 |
 | --- | --- | --- |
-| **旧环境变量 `VLLM_ASCEND_ENABLE_NZ` 已退役** | `v0.30.0+` 不再读取该变量，改由 `additional_config` 顶层 `weight_nz_mode` 配置 | 改传 `--additional-config '{"weight_nz_mode": 1}'` |
+| **旧环境变量 `VLLM_ASCEND_ENABLE_NZ` 已退役** | `v0.34.0` 不再读取该变量，改由 `additional_config` 顶层 `weight_nz_mode` 配置 | 改传 `--additional-config '{"weight_nz_mode": 1}'` |
 | **配置层级或取值错误** | `weight_nz_mode` 放在 `additional_config` 顶层，与 `ascend_compilation_config` 平级 | 整数超出 `0 / 1 / 2` 时触发 `ValueError`，传 `null` 会先在整数类型校验处失败。层级放错时先查实际读到的配置 |
 | **`310P` 强制 `FORCE_NZ` 覆盖 `mode=0`** | `Atlas 300I DUO (310P)` 判定先于 `weight_nz_mode` | `310P` 上设 `weight_nz_mode = 0` 普通权重仍强制转 `FRACTAL_NZ` |
-| **睡眠模式热唤醒与首次懒加载耗时** | [睡眠模式](sleep-mode.md) `wake_up()` 存在 `FRACTAL_NZ` 守卫拦截；`910B3` 实测首次 `npu_format_cast(NZ)` 懒加载耗时 **`7.1618 s`**（二次仅 `0.0007 s`） | 需睡眠热唤醒时提前设 `weight_nz_mode = 0`；冷启动计时区分首次懒加载与稳态前向 |
+| **睡眠模式热唤醒与首次懒加载耗时** | [睡眠模式](sleep-mode.md) `wake_up()` 存在 `FRACTAL_NZ` 守卫拦截；[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)记录首次 `npu_format_cast(NZ)` 懒加载耗时 **`7.1618 s`**（二次仅 `0.0007 s`） | 需睡眠热唤醒时提前设 `weight_nz_mode = 0`；冷启动计时区分首次懒加载与稳态前向 |
 | **强化学习（RL）自动覆写为 `0`** | 开启 `rl_config.enabled = true` 时初始化主动告警并将 `weight_nz_mode` 置 `0`（见 [RL 权重更新](vllm-ascend-for-rl.md)） | 仍须留意不走普通入口的 W8A8 专家分支 |
 
 ## 对照源码
@@ -169,13 +176,11 @@ file: tensor-layout-fig-nd-nz-cube
 vllm serve Qwen/Qwen3-8B --additional-config '{"weight_nz_mode": 1}'
 ```
 
-模式 `2` 会把 `BF16` / `FP16` 半精度权重也纳入加载期转换，应在相同负载下实测对比启动耗时、峰值显存、稳态时延与数值精度；在 `Ascend 910B3` 真机冷启动实测中，首次 `npu_format_cast(NZ)` 懒加载耗时 `7.1618 s`、二次仅 `0.0007 s`[M12]。`v0.30.0` 开启 `rl_config.enabled` 后会自动将 `weight_nz_mode` 覆写为 `0`[C7]。
+模式 `2` 会把 `BF16` / `FP16` 半精度权重也纳入加载期转换，应在相同负载下实测对比启动耗时、峰值显存、稳态时延与数值精度；在 `Ascend 910B3` 真机冷启动实测中，首次 `npu_format_cast(NZ)` 懒加载耗时 `7.1618 s`、二次仅 `0.0007 s`[M12]。`v0.34.0` 开启 `rl_config.enabled` 后会自动将 `weight_nz_mode` 覆写为 `0`[C7]。
 
 ### 源码位置
 
-页首 `sources` 与正文结论逐条对应如下（四版本跨版演进矩阵与升级关注点由外部版本切片自动合成呈现）：
-
 - **官方文档与格式规范**：`ND` 的 N-Dimension 名称与硬件代际边界见 CANN 分形格式说明[S1]；`NZ` 的大 N、小 z 命名与分块维度顺序见 ATC 格式说明[S2]；`FP16/BF16`（`16×16`）与 `INT8`（`16×32`）对齐规则及四维输出见 ATB `TransdataOperation`[S3]；视图、`reshape` 与连续副本行为见 PyTorch Tensor Views[S4]；`weight_nz_mode` 默认 `1` 与独立字段 `enable_kv_nz` 见官方配置页[S5]。
-- **普通策略、强制硬件档案与配置校验（`v0.30.0`）**：`_should_trans_nz`、`maybe_trans_nz` 与 `maybe_trans_nz_with_scale` 位于 `utils.py`[C6]；`weight_nz_mode` 顶层字段、Pydantic `0/1/2` 范围校验与 `rl_config.enabled` 自动置 `0` 位于 `ascend_config.py`[C7][C8]；`310P` 的 `WeightLayoutPolicy.FORCE_NZ` 位于 `hardware_profile.py`[C9]。
-- **动态 `W8A8` 线性层与专家层后处理（`v0.30.0`）**：线性层加载后调用 `maybe_trans_nz` 与专家层直接调用 `npu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)` 均位于 `w8a8_dynamic.py`[C10][C11]。
+- **普通策略、强制硬件档案与配置校验（`v0.34.0`）**：`_should_trans_nz`、`maybe_trans_nz` 与 `maybe_trans_nz_with_scale` 位于 `utils.py`[C6]；`weight_nz_mode` 顶层字段、Pydantic `0/1/2` 范围校验与 `rl_config.enabled` 自动置 `0` 位于 `ascend_config.py`[C7][C8]；`310P` 的 `WeightLayoutPolicy.FORCE_NZ` 位于 `hardware_profile.py`[C9]，A5 二维投影条件与独立的 `enable_kv_nz` 检查见 [C13][C14]。
+- **动态 `W8A8` 线性层与专家层后处理（`v0.34.0`）**：线性层加载后调用 `maybe_trans_nz` 与专家层直接调用 `npu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)` 均位于 `w8a8_dynamic.py`[C10][C11]。
 - **真机实测与数值推导边界**：首次 `npu_format_cast(NZ)` `7.1618 s` 与二次 `0.0007 s` 懒加载耗时取自 910B3 真机冷启动归档[M12]；`2×2` 分块为教学假设[A]；坐标映射与 $17 \times 17 \to 32 \times 32$ 补齐字节量按格式规则推导[D]。待核：同负载下模式 `1` 与模式 `2` 的端到端稳态吞吐与显存峰值差异需真机对比补齐。

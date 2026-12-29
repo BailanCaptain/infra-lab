@@ -37,18 +37,19 @@ chapters:
   - '04'
 order: 10
 sources:
-  - 'vllm@ced6857a:vllm/config/parallel.py#L167-L207'
-  - 'vllm@ced6857a:vllm/config/model.py#L1373-L1434'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/config.py#L1212-L1259'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L167-L235'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L1518-L1587'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/config.py#L1235-L1284'
   - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2780-L2796'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L342'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L425'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L574-L625'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L227-L335'
-  - 'vllm@ced6857a:docs/serving/expert_parallel_deployment.md#L1-L238'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L428-L519'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L240-L466'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L678-L938'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L246-L356'
+  - 'vllm@62d4bc3c:docs/serving/expert_parallel_deployment.md#L1-L297'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L800-L1077'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1145'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L309'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: moe
@@ -64,7 +65,7 @@ relations:
     kind: builds-on
     note: EP 横跨多个 DP 执行组，决定两组对齐宽度与空闲组陪跑约束
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -245,7 +246,7 @@ $$y_{\text{MoE}} = \bigl(0.75 \times E_3(4) + 0.25 \times E_5(4)\bigr) + S(4) = 
 
 ## 双机 16 卡 EP16 三维走读：16 张卡怎样分专家与跨卡派发收回
 
-四张卡的例子已经说明了专家怎样接手一行输入。现在沿用 `dispatch → 本地专家计算 → combine` 流程，把选中的专家分散到两台机器上，看清哪几次传递必须跨机：本节三维算例固定采用**两台 `Atlas A2` 共 16 卡（`2×8`、`EP16`、MC2 通算融合）**——每层有 `288` 个路由专家（`E0–E287`）及 `1` 位由机内 TP8 合切的共享专家；每个 token 选 `top-8`，原始 sigmoid 分数归一化后再乘缩放系数得**组合权重和 `2.5`**（下节另算 `v0.30.0` 单机 4 卡 `Qwen3-30B-A3B` 的 `128` 路由专家、零共享部署）。
+四张卡的例子已经说明了专家怎样接手一行输入。现在沿用 `dispatch → 本地专家计算 → combine` 流程，把选中的专家分散到两台机器上，看清哪几次传递必须跨机：本节三维算例固定采用**两台 `Atlas A2` 共 16 卡（`2×8`、`EP16`、MC2 通算融合）**——每层有 `288` 个路由专家（`E0–E287`）及 `1` 位由机内 TP8 合切的共享专家；每个 token 选 `top-8`，原始 sigmoid 分数归一化后再乘缩放系数得**组合权重和 `2.5`**（下节另算 `v0.34.0` 单机 4 卡 `Qwen3-30B-A3B` 的 `128` 路由专家、零共享部署）。
 
 ### 16 张卡怎样分专家
 
@@ -270,7 +271,7 @@ parallel-mechanism:7
 
 ## 落到标准部署：Qwen3-30B-A3B 的 EP=4 专家分工
 
-把前面 4 卡 8 专家的示意放大到 `v0.30.0` 标准 MoE 标尺——单机四卡运行的 **`Qwen3-30B-A3B`**（`48` 层全 MoE、`hidden_size = 2048`、`128` 个路由专家、`top-8`、`moe_intermediate_size = 768`、**`0` 个共享专家**，采用 `TP=4 + EP=4, DP=1`；可在 [Atlas 800T A2 3D 主板与显存驻留视图（Qwen3-30B-A3B TP4+EP4）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoxLCJlcCI6MSwiciI6NCwiY2ciOjY0LCJ1IjowLjkyLCJ3IjoxNC4yMzYsImt2Ijo0Mi40OTUsInJ0Ijo0LjI1MSwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ) 直观查看四张卡的权重与 KV 缓存布局）。`128` 个路由专家按编号连续均分到 4 张卡：`rank 0` 持 `E0–E31`，`rank 1` 持 `E32–E63`，`rank 2` 持 `E64–E95`，`rank 3` 持 `E96–E127`（专家号 $e \div 32$ 向下取整即持有卡）。
+把前面 4 卡 8 专家的示意放大到 `v0.34.0` 标准 MoE 标尺——单机四卡运行的 **`Qwen3-30B-A3B`**（`48` 层全 MoE、`hidden_size = 2048`、`128` 个路由专家、`top-8`、`moe_intermediate_size = 768`、**`0` 个共享专家**，采用 `TP=4 + EP=4, DP=1`；可在 [Atlas 800T A2 3D 主板与显存驻留视图（Qwen3-30B-A3B TP4+EP4）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoxLCJlcCI6MSwiciI6NCwiY2ciOjY0LCJ1IjowLjkyLCJ3IjoxNC4yMzYsImt2Ijo0Mi40OTUsInJ0Ijo0LjI1MSwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ) 直观查看四张卡的权重与 KV 缓存布局）。`128` 个路由专家按编号连续均分到 4 张卡：`rank 0` 持 `E0–E31`，`rank 1` 持 `E32–E63`，`rank 2` 持 `E64–E95`，`rank 3` 持 `E96–E127`（专家号 $e \div 32$ 向下取整即持有卡）。
 
 下图以 `rank 0` 上单个 token 的 `top-8` 选中 `rank 0` 本地 `2` 个专家、`rank 1` 与 `rank 3` 各 `3` 个专家为示意——`rank 2` 不持有本次选中的任何目标专家，对该 token 承担 **0 份本地专家计算**。阅读时注意区分逻辑归属与底层通信路线：
 
@@ -288,7 +289,7 @@ file: expert-parallel-assign-qwen3
 | **3. 本地专家计算** | 每卡常驻 **`32` 个完整专家**，执行门控前馈 SwiGLU `2048 → 768 → 2048`（单个专家 `BF16` 占 `9 MiB`，`W8A8` 8 位整数量化占 `4.5 MiB`） | 卡内分组矩阵乘，无共享专家分支 |
 | **4. 结果归并 / 收尾** | 按 `top-8` 归一化权重加权求和，恢复本层输出 `[T, 2048]` | 按目的地派发：跨 `EP=4` 送回源卡相加；A2 `DP=1`（关 SP）：跳过 `DP > 1` 回切，经 `TP=4 All-Reduce` 合齐各卡贡献 |
 
-**容量直觉：** `Qwen3-30B-A3B` 全模型 `48` 层 × `128` 专家仅路由专家权重在 `BF16` 下就达 `54.0 GiB`（整模型 `56.87 GiB`），单张 32 GiB 卡装不下。经 `EP=4` 均分后，每卡每层只驻留 `32` 个完整专家：路由专家权重降为 `BF16` `13.5 GiB/卡`，在 `W8A8` 动态量化下仅 `6.75 GiB/卡`（整卡权重约 `7.40 GiB`，单卡明细核对见[显存预算](kv-cache-memory-profiling.md#放到-v0300-标准部署qwen3-8b-单卡与-qwen3-30b-a3b-四卡怎么算)）。
+**容量直觉：** `Qwen3-30B-A3B` 全模型 `48` 层 × `128` 专家仅路由专家权重在 `BF16` 下就达 `54.0 GiB`（整模型 `56.87 GiB`），单张 32 GiB 卡装不下。经 `EP=4` 均分后，每卡每层只驻留 `32` 个完整专家：路由专家权重降为 `BF16` `13.5 GiB/卡`，在 `W8A8` 动态量化下仅 `6.75 GiB/卡`（整卡权重约 `7.40 GiB`，单卡明细核对见[显存预算](kv-cache-memory-profiling.md)）。
 
 ```wiki-tool
 tool: formula-ruler
@@ -300,7 +301,7 @@ summary: 对照路由专家总数与 top-k 激活率、EP 开启 vs 关闭的单
 
 ### 真机实测：Ascend 910B3 上 MoE 反超稠密与扩至 EP=8 的负扩展
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`INFO` 干净态）下，以统一脚本（平均 `262` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时：
+在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、历史测量、`INFO` 干净态）下，以统一脚本（平均 `262` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时：
 
 ```wiki-diagram
 file: ep-fig-910b3-moe-vs-dense-and-ep8
@@ -317,7 +318,7 @@ file: ep-fig-910b3-moe-vs-dense-and-ep8
 
 $$W_{\text{EP8, card}} = \frac{48 \times 128 \times 3 \times 2048 \times 768 \times 2\text{ B}}{8} + 0.7652\text{ GiB} = 6.750\text{ GiB} + 0.7652\text{ GiB} = 7.5152\text{ GiB}$$
 
-3. **为何容量翻倍后，在 `c≤16` 下吞吐与延迟却双双劣化？** 运行采样首先排除了“请求全打进单组”的猜测（`c=1` 分布 `1/0`、`c=4` 为 `2/2`、`c=16` 为 `8/8`，零抢占）。性能回落与四项因素相关：① 在 `v0.30.0` Atlas A2 策略 `CAPACITY_AND_EXPERT_DENSITY`（无 LoRA）下，进入 `MC2` 要求 `ep_world_size >= 16`，故 `EP=4` 与 `EP=8` 均选中 `ALLGATHER`，且 `dp_size > 1` 仅在八卡双 DP 组触发每层跨 DP `all_gather + reduce_scatter`；② `c=1` 单请求落在 `DP0` 时，空闲 `DP1` 仍须跑 `execute_dummy_batch` 陪跑（与跨 DP 通信、机内高速互联 HCCS 及非统一内存访问 NUMA 绑核回退共同构成 `+18.46 ms` 候选因素，尚缺逐步轨迹拆分各自份额）；③ `c=16` 均分双 DP 后每组仅 `8` 个并发，批度减半且双池隔离使 `c=16` 日志记录的前缀缓存命中率由单引擎 `25.5%` 变为双引擎 `16.3%` / `17.8%`，宿主机绑核亦回退全局分片（`global-slice`）；④ 本次最高压测至 `c=16`，`c=32` 仅是恢复每 DP `16` 请求的第一个对照起点，高并发反超拐点仍待实测。
+3. **为何容量翻倍后，在 `c≤16` 下吞吐与延迟却双双劣化？** 运行采样首先排除了“请求全打进单组”的猜测（`c=1` 分布 `1/0`、`c=4` 为 `2/2`、`c=16` 为 `8/8`，零抢占）。性能回落与四项因素相关：① 在 历史实测的 Atlas A2 策略 `CAPACITY_AND_EXPERT_DENSITY`（无 LoRA、未启用融合）下，进入 `MC2` 要求 `ep_world_size >= 16`，故 `EP=4` 与 `EP=8` 均选中 `ALLGATHER`，且 `dp_size > 1` 仅在八卡双 DP 组触发每层跨 DP `all_gather + reduce_scatter`；② `c=1` 单请求落在 `DP0` 时，空闲 `DP1` 仍须跑 `execute_dummy_batch` 陪跑（与跨 DP 通信、机内高速互联 HCCS 及非统一内存访问 NUMA 绑核回退共同构成 `+18.46 ms` 候选因素，尚缺逐步轨迹拆分各自份额）；③ `c=16` 均分双 DP 后每组仅 `8` 个并发，批度减半且双池隔离使 `c=16` 日志记录的前缀缓存命中率由单引擎 `25.5%` 变为双引擎 `16.3%` / `17.8%`，宿主机绑核亦回退全局分片（`global-slice`）；④ 本次最高压测至 `c=16`，`c=32` 仅是恢复每 DP `16` 请求的第一个对照起点，高并发反超拐点仍待实测。
 
 ## 昇腾 MoE 通信选路：MC2、AllGather 与四族硬件策略
 
@@ -325,14 +326,14 @@ $$W_{\text{EP8, card}} = \frac{48 \times 128 \times 3 \times 2048 \times 768 \ti
 
 前面[两种搬法](#两种搬法按目的地发还是先全收齐)在昇腾 `vllm-ascend` 上有明确的路径名：**MC2** 是昇腾把派发、专家计算与收回流水协同的通算融合路径（按目的卡发送）；**AllGather** 是先收集两组完整输入、各卡本地筛出命中自己专家的行计算、再经归约分散切回的路径（注意该路径名不带连字符，而集合通信原语写作 **All-Gather**）。此外还有把派发、分组矩阵乘与收回进一步合一的全融合算子 **FUSED_MC2**（含昇腾超级专家算子 MegaMoE），以及通用点对点全交换 **ALLTOALL**。
 
-在 `v0.30.0` 中，`select_moe_comm_method` 按两步为当前前向自动选路：
+在 `v0.34.0` 中，`select_moe_comm_method` 按两步为当前前向自动选路：
 
 1. **两道全局前置门**：未开启 EP 或 `ep_world == 1` 直接返回 `ALLGATHER`；开启低秩微调 `LoRA + EP` 强制走 `ALLTOALL`（融合算子不支持挂载 LoRA 旁路）。
-2. **四族硬件策略与动态容量 `mc2_tokens_capacity`**：通过前置门后，按 `HardwareProfile.moe_comm_policy` 分派到四族芯片各自的选路器，并与启动时 `set_mc2_tokens_capacity` 算出的动态门槛比较（门槛由 `enable_prefill_mc2` / MegaMoE、最大计算图捕获档或 `max_num_reqs × uniform_decode_query_len` 按 `TP` 向上取整限幅得出；普通 MC2 每卡上限 `512`，MegaMoE 每卡上限 `16384`）：
-   - **Atlas A2（910B）**：走专家密度与容量判据——同时满足**每卡专家数 $\le 24$、EP 规模 $\ge 16$、两组对齐后的最大 token 数 $\le$ 动态容量门槛**才走 `MC2`，任一不满足（如单机 `EP=8` 不满 16 卡，或混入长提示词超门槛）统一回退 `ALLGATHER`。
+2. **四族硬件策略与动态容量 `mc2_tokens_capacity`**：通过前置门后，按 `HardwareProfile.moe_comm_policy` 分派到四族芯片各自的选路器，并与启动时 `set_mc2_tokens_capacity` 算出的动态门槛比较（门槛由 `enable_prefill_mc2` / MegaMoE、考虑 PCP 的调度宽度、过滤独立草稿图后的目标图档或 `max_num_reqs × uniform_decode_query_len` 按 `TP` 向上取整限幅得出；普通 MC2 每卡上限 `512`，MegaMoE 每卡上限 `16384`）：
+   - **Atlas A2（910B）**：先看 `use_cann_megamoe`，或 `enable_fused_mc2=1` 且 `EP ≤ 32`。满足其一就走 `FUSED_MC2`。其余情况再查密度与容量——同时满足**每卡专家数 $\le 24$、EP 规模 $\ge 16$、两组对齐后的最大 token 数 $\le$ 动态容量门槛**才走 `MC2`，任一不满足（如单机 `EP=8` 不满 16 卡，或混入长提示词超门槛）统一回退 `ALLGATHER`。
    - **Atlas A3（双裸片 Die）**：优先 `FUSED_MC2`（MegaMoE 激活，或 `enable_fused_mc2=1` 且 `EP ≤ 32`），其次容内走 `MC2`，超门槛回退 `ALLTOALL`。
    - **300I DUO（310P）**：独立兼容栈，恒走 `ALLGATHER`。
-   - **昇腾 950（A5）**：MegaMoE 就绪走 `FUSED_MC2`，容内且多卡走 `MC2`，超门槛按总卡数是否 $\le \text{top\_k}$ 在 `ALLGATHER` 与 `ALLTOALL` 之间切换。
+   - **昇腾 950（A5）**：MegaMoE 就绪走 `FUSED_MC2`，容内且多卡走 `MC2`，超门槛按扣除 PP 因子后的 EP 规模是否 $\le \text{top\_k}$ 在 `ALLGATHER` 与 `ALLTOALL` 之间切换。
 
 ```wiki-diagram
 file: ep-fig-four-hw-dispatch
@@ -375,7 +376,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 ```
 
 - **入口与派生规则**：`enable_expert_parallel` 是启动级布尔开关，默认 `False`（CLI 用 `--enable-expert-parallel` / `-ep`，关闭用 `--no-enable-expert-parallel`）。EP 规模由 `DP × TP`（开预填充上下文并行时再乘 `PCP`）自动派生，没有单独的 `--ep-size` 参数；启用后路由专家内部 `tp_size` 设为 `1`，机内 TP 通信组仍供注意力与共享专家使用。
-- **关联控制参数**：`expert_placement_strategy` 默认 `linear`（连续编号放置）；`enable_prefill_mc2` 默认 `False`；[`enable_fused_mc2`](../params/enable-fused-mc2-782bf6f2bf48.md) 默认 `0`（`v0.30.0` 支持 `0/1/2`，普通 MC2 由选路器自动命中，不要求置 `1`）；[`multistream_overlap_shared_expert`](../params/multistream-overlap-shared-expert-8d7558953faf.md) 默认 `False`（与 `enable_fused_mc2=1` 同开会告警并自动置回 `False`）；`enable_eplb` 与 `eplb_config.dynamic_eplb` 默认关闭、零冗余（`v0.34.0+` 起另可配 [`eplb_config.mode`](../params/mode-11ac6282423a.md)、[`eplb_config.expert_placement_path`](../params/expert-placement-path-0a04e2307bf9.md) 与单卡卸载 [`expert_offload_config`](../params/expert-offload-config-5bf72137ecdd.md)）。
+- **关联控制参数**：`expert_placement_strategy` 默认 `linear`（连续编号放置）；`enable_prefill_mc2` 默认 `False`；[`enable_fused_mc2`](../params/enable-fused-mc2-782bf6f2bf48.md) 默认 `0`（`v0.34.0` 支持 `0/1/2/3`，其中 `3` 融合共享专家，仅限 A3 INT8 或 A5 MXFP，拒绝潜维 MoE，普通 MC2 由选路器自动命中，不要求置 `1`）；[`multistream_overlap_shared_expert`](../params/multistream-overlap-shared-expert-8d7558953faf.md) 默认 `False`（与 `enable_fused_mc2=1` 同开会告警并自动置回 `False`）；`enable_eplb` 默认关闭、零冗余（可选动态或静态放置，见 [`eplb_config.mode`](../params/mode-11ac6282423a.md)、[`eplb_config.expert_placement_path`](../params/expert-placement-path-0a04e2307bf9.md) 与单卡卸载 [`expert_offload_config`](../params/expert-offload-config-5bf72137ecdd.md)）。
 - **参数校验与执行选择分开**：只有一张卡参与 MoE 时 `use_ep=False`；非 MoE 模型开启 EP 在更早的 `ModelConfig` 校验阶段即报错；平台层按 `HardwareProfile.default_worker_cls` 选 worker，MoE 硬件通信由 `select_moe_comm_method` 路由（未启用 FlashComm 时，`ascend_config.py` 仅将上游 `all2all_backend` 设为 `"flashinfer_all2allv"` 以关闭序列并行）。
 
 ### 常见报错与回退识别
@@ -404,15 +405,15 @@ EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩
 | **以为 EP 需要额外准备一批卡，或会和 TP 把路由专家越切越碎** | EP 复用同一批卡：开启后 `ep_size` 由 `DP × TP` 拍平得出（无独立 `--ep-size` 参数），路由专家内部 `tp_size = 1` 完整计算，仅共享专家继续走机内 TP | 只在 `--enable-expert-parallel` 关闭时，专家矩阵才会按 `DP × TP` 展平切片 |
 | **以为在 Atlas A2 上把四卡扩到八卡 `EP=8` 就能进 `MC2` 或吞吐必涨** | A2 无 LoRA 下进 `MC2` 须 `EP ≥ 16` 且每卡专家 $\le 24$；`EP=8` 仍走 `ALLGATHER` 且 `DP=2` 触发跨 DP 同步与低并发批度稀释（910B3 `c=16` 反从 `179.70` 跌至 `149.45 tok/s`） | 确认四卡 KV 容量见底或稳定并发显著高于 `c=16` 再扩八卡双 DP；单机 `EP=8` 勿按 `MC2` 预期 |
 | **以为一有预填充就会退回 `AllGather`，或以为只要开 EP 就必走 `MC2`** | 选路按硬件策略与动态容量 `mc2_tokens_capacity` 判定：短提示词仍在门槛内仍走 `MC2`；310P 恒走 `ALLGATHER`；挂载 `LoRA + EP` 强制走 `ALLTOALL` | 核对芯片族与启动期计算出的 `mc2_tokens_capacity`，不把单机/历史数值当成全站常数 |
-| **看到配置里出现 GPU 后端名（DeepEP / FlashInfer）误以为 NPU 在跑 GPU 核** | 上游 `--all2all-backend`（如 `deepep_low_latency` / `flashinfer_nvlink_*`）面向 GPU/NVLink 环境；昇腾 `v0.30.0` 按 `HardwareProfile` 走原生 `MC2 / FUSED_MC2 / ALLGATHER / ALLTOALL` | 勿直接照抄上游 GPU EP 教程的 `--all2all-backend` 参数到昇腾环境 |
+| **看到配置里出现 GPU 后端名（DeepEP / FlashInfer）误以为 NPU 在跑 GPU 核** | 上游 `--all2all-backend`（如 `deepep_low_latency` / `flashinfer_nvlink_*`）面向 GPU/NVLink 环境；昇腾 `v0.34.0` 按 `HardwareProfile` 走原生 `MC2 / FUSED_MC2 / ALLGATHER / ALLTOALL` | 勿直接照抄上游 GPU EP 教程的 `--all2all-backend` 参数到昇腾环境 |
 
 ## 对照源码
 
 ### 源码位置
 
-本节汇总 `v0.30.0` 主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）中对应 EP 开关校验、四族选路、派发收回与真机实测的源码入口（`v0.30.0` 到 `main` 的 `FUSED_MC2`、静态 EPLB、单卡专家卸载与上游 `all2all_backend` 默认值演进见上方版本切片）：
+上游定义并行组与默认后端，昇腾插件按硬件能力选择实际通信路径。
 
 - **上游 `vllm` 开关、校验、并行配置与陪跑**：`enable_expert_parallel` 与 `all2all_backend` 见 `vllm/config/parallel.py` [C1]；非 MoE 校验见 `vllm/config/model.py` [C2]；`FusedMoEParallelConfig` 见 `fused_moe/config.py` [C3]；跨 DP 空闲组 `execute_dummy_batch` 陪跑见 `vllm/v1/engine/core.py` [C4]；上游 EP 部署指南见 `expert_parallel_deployment.md` [S9]。
-- **昇腾 `vllm-ascend` 四族选路、配置与派发收回**：`HardwareProfile.moe_comm_policy` 四族策略见 `hardware_profile.py` [C5]；`set_mc2_tokens_capacity` 与 `select_moe_comm_method` 见 `ascend_forward_context.py` [C6]；`enable_fused_mc2` / `multistream_overlap_shared_expert` / EPLB 配置校验见 `ascend_config.py` [C7]；MC2 派发收回与 `expert_map` 校验见 `token_dispatcher.py` [C8]。
+- **昇腾 `vllm-ascend` 四族选路、配置与派发收回**：`HardwareProfile.moe_comm_policy` 四族策略见 `hardware_profile.py` [C5]；`set_mc2_tokens_capacity` 与 `select_moe_comm_method` 见 `ascend_forward_context.py` [C6]；`enable_fused_mc2` / `multistream_overlap_shared_expert` 配置校验见 `ascend_config.py` [C7]；MC2 派发收回与 `expert_map` 校验见 `token_dispatcher.py` [C8]。 共享专家融合限制见 [C11]，动静态 EPLB 配置见 [C12]。
 - **真机实测与推导/示意口径**：`Ascend 910B3` 下 `Qwen3-8B TP=4`（`47.35 GiB` KV、`3.10 GiB` 图显存）与 `Qwen3-30B-A3B` `TP4+EP4`（`14.27 GiB` 权重、`38.73 GiB` KV、`2.30 GiB` 图、`77.90 ms` TPOT、`179.70 tok/s`）对比 `DP2+TP4+EP8`（`7.52 GiB` 权重、`45.21 GiB` KV、`2.64 GiB` 图、`96.36 ms` TPOT、`149.45 tok/s`）见实测快照 [M10]；`60 GiB / 15 GiB`、`512 KiB / 20 MiB` 与 `Qwen3-30B-A3B` 权重折算由形状与精度静态推算 [D]；`4` 卡 `8` 专家手算、6 格等待时间轴与双机 16 卡 `EP16` 三维动画（`18` 专家/卡、`top-8`、权重和 `2.5`）为教学示意设定 [A]。
 - **待核项**：`Qwen3-30B-A3B` 在 `Ascend 910B3` 上 `EP=8` 于 `c≥32` 高并发下反超四卡 `EP=4` 的真实吞吐交叉点、逐卡热点峰均比及 HCCL 实际字节轨迹尚待高并发实测补齐 [I]。

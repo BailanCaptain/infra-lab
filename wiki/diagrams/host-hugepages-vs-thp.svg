@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="同一对齐 1 GiB 虚拟区映射到 262,144×4 KiB、512×2 MiB/1×1 GiB 静态大页与 THP 合并或回退分支" font-family="var(--font-sans)">
-<title>宿主机三种页映射：同一对齐 1 GiB 虚拟地址区间的物理页映射与 THP 合并/回退分支</title>
+<title>静态大页、透明大页与锁页注册的区别</title>
 <desc>上半展示同一对齐 1 GiB 虚拟区映射到 262,144×4 KiB（标明 262,144 为页数并另标首次触页假设）、512×2 MiB 或 1×1 GiB 静态大页，以及 THP 按策略合并 2 MiB 或条件不满足保留 4 KiB 小页的双分支；下半展示四道容器与主机内存门槛。</desc>
 <defs>
   <marker id="hp-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">

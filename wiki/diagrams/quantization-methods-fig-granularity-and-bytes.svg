@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 584" width="900" height="584" role="img" aria-label="量化缩放粒度坐标轴（权重按列分组与激活按行）及 256 个 INT4 权重同比例元数据字节账" font-family="var(--font-sans)">
-  <title>缩放粒度坐标轴（W 按列/分组 vs X 按行）与 INT4 分组元数据字节账</title>
+  <title>按张量、通道和分组量化的尺度开销</title>
   <desc>结合 AscendW8A8DynamicLinearMethod 与 AscendW4A4MXFP4DynamicLinearMethod（get_weight、get_perchannel_param、get_pergroup_param、group_size、weight_scale），可视化数学权重 W[in, out] 的 per-tensor、per-output-channel、per-group 及 checkpoint [out, in] 转置对照，并排对比激活 X[token, hidden] 的 per-token（按行），底部以同比例条形图核算 256 个 INT4 权重在 g=128 与 g=32 下的 FP16 scale 字节增量。</desc>
   <defs>
     <marker id="qmg-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">

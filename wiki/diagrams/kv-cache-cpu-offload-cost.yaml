@@ -1,5 +1,10 @@
 mode: native-svg
 id: kv-cache-cpu-offload-cost
 caption: >-
-  同一段 4,096 个位置前缀（32 层共 128 KiB/位置，总计 512 MiB，设单卡预填充重算速率 16,384 位置/s）的搬回耗时与重算耗时对标尺：有效主机→显存（H2D）带宽达 16 GiB/s 时搬回仅需 31.25 ms（比 250 ms 重算快 8 倍，净省 218.75 ms）；当有效带宽跌至盈亏平衡线 B_盈亏 = 128 KiB × 16,384/s = 2 GiB/s 时，搬回与重算同为 250 ms 持平。
+  示意前缀共 4,096 个位置，每位置 128 KiB。按每秒重算 16,384 个位置估算，重算需 250 ms。搬回 512 MiB 在 16 GiB/s 下只需 31.25 ms，在 2 GiB/s 下与重算持平。
 size: [900, 336]
+pins:
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1359-L1414
+    symbols: [get_num_new_matched_tokens]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L156-L200
+    symbols: [transfer_async, swap_blocks_batch]

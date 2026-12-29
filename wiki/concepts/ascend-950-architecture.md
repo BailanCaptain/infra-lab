@@ -38,11 +38,12 @@ chapters:
 order: 125
 sources:
   - https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L35-L215'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L333-L381'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L566'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L240'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L51-L65'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L41-L306'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L571'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L665'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L665'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L54-L69'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
 relations:
   - to: ai-core
     kind: builds-on
@@ -59,11 +60,10 @@ relations:
   - to: hardware-devices
     kind: builds-on
     note: 部署前确认完整产品型号，不把芯片、卡和服务器当成同一层
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: S
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 在 Atlas A2 / A3（昇腾 910B / 910C）的分离核路径上跑大模型算子时，矩阵核把结果写到全局内存，向量核再从同一地址读取。读写可能命中片上的 L2 缓存，并非每次都访问片外显存。这一代硬件还受非连续切片地址难算、流水同步标志繁琐与缺少原生 FP8（8 位浮点）矩阵算力的制约。要看清昇腾 950（框架代号 `A5`）围绕这四处瓶颈重做的核内直通通路、多维搬运引擎（NDDMA）、缓冲号牌同步（Buffer ID）与原生低精度单元究竟省掉了哪一段等待，最直观的入口是追踪一小块数据从进芯片到算完离开的全程；想先在三维芯片封装里俯瞰 `2×AI Die + 2×IO Die` 的空间布局，可直接打开[昇腾 950DT 芯片级 3D 架构](#/hardware?model=ascend-950dt&level=4)：
@@ -193,7 +193,11 @@ file: ascend-950-fig-simd-simt-memory
 
 把「磁盘权重是 FP8」「设备中权重是 FP8」「矩阵乘采用 FP8」「累加结果是 FP8」混在一起，会同时算错容量和误差。诊断时分别记录文件、加载后张量、算子输入、累加和输出类型；已有 A2/A3 文件兼容与实际计算的对照在格式页，本页不再复制。
 
-在 `vllm-ascend` `v0.30.0` 主基线源码中，昇腾 950 对应 `AscendDeviceType.A5` 硬件档案（`HardwareProfile`，框架按芯片代际集中登记硬件能力的配置类）。以全站标尺 **`Qwen3-8B`** 与 **`Qwen3-30B-A3B`** 为例：社区常见的分块 8 位浮点权重（`block-wise FP8`）在 `v0.30.0` 下若跑在 Atlas A2（`910B`）/ A3（`910C`）上，会被反量化回 **BF16**（16 位脑浮点）计算；而在 950（`A5`）上，`AscendFp8BlockLinearMethod` 会将其反量化后再经 `_mx_quantize` 重定量为原生 `MXFP8` 送入 Cube，按静态权重估算 `Qwen3-30B-A3B` 驻留维持在约 `30 GiB` 量级，单颗 `950DT`（`96 / 144 GB` 内存、`4 TB/s` 带宽）即可整模装下并启用 `FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION` 等能力（注：单卡 `EP=1` 时 MoE 仍走本地执行或 `ALLGATHER` 路由边界，跨卡 `MC2` 需满足多卡并行前提）。注意一处版本边界：`v0.30.0` 的 A5 档案尚未开启运行时自定义算子库（`RUNTIME_CUSTOM_OPS`，`enable_custom_op()` 返回关闭），直到 `v0.34.0` 起才将该能力补回 A5 档案（完整四版本演进见文末版本切片）。
+昇腾 950 对应 `AscendDeviceType.A5`。`HardwareProfile` 用 `native_weight_formats` 声明 FP8、HiF8、MXFP8 和 MXFP4，并标出 `requires_2d_nz_linear_input`、`FLASH_ATTN_NPU_3`、`INDEXER_QUANT_CACHE` 和 `CANN_MEGAMOE_SHARED_EXPERT_FUSION` 等条件。`RUNTIME_CUSTOM_OPS` 允许加载运行时自定义算子库，但开启批不变性时 `enable_custom_op()` 会关闭它。
+
+950 的 `WeightFormat.FP8` 使分块 FP8 权重可以在硬件上执行。默认的 `fp8_mode="mxfp8"` 把尺度粒度改成归约轴上每 32 个元素一组。`"native"` 直接按原有 `128×128` 分块计算，须关闭动态 EPLB，MoE 还要求 `enable_fused_mc2=0`。A2/A3 缺少这项硬件能力，加载时会抛出 `NotImplementedError`。
+
+以 `Qwen3-30B-A3B` 为例，若大部分权重按 MXFP8 驻留，静态权重约 `30 GiB`，低于单颗 `950DT` 的 `96 / 144 GB` 标称容量。实际部署还要给缓存、工作区和录图留空间。`FP8_ATTENTION`、`CANN_MEGAMOE_MXFP` 和 `DYNAMIC_MX_QUANT_FUSION` 各有适用条件。单卡 `EP=1` 时走本地执行或 `ALLGATHER` 路由，跨卡 `MC2` 需要多卡并行。
 
 下面用结构剖面图对照 910B 分离核绕行 GM 与 950 CV 融合子系统 L0C→UB 直通，并按同比例条展示 950PR/DT 内存带宽差距与软件档案演进：
 
@@ -253,23 +257,23 @@ file: ascend-950-observe
 把跑在 **Atlas A2（昇腾 910B）** 上的推理部署（例如标准 `Qwen3-8B` / `Qwen3-30B-A3B` 配方，以及历史 [GLM-5.3-Flash 双机 2×A2×8 算例](glm-5-3-flash-two-node.md#部署前提)）与昇腾 950（`A5`）并排对照，可迅速分清「哪些方法跨代通用、哪些硬件事实必须重查」：
 
 - **跨代通用的取证方法**：无论在 A2 还是 950 上，算子慢都要按「搬入 → 矩阵乘 → 核间交接 → 向量后处理 → 写回」拆段定位，严格区分逻辑搬运字节与经 L2 过滤后的真实 HBM 事务，并用串行参考对照重叠流水抓同步错位。
-- **严禁跨代混用的硬件路径**：910B 分离核没有 L0C→UB 直通、NDDMA、Buffer ID 与原生 `MXFP8 / MXFP4` 矩阵单元——因此 A2 上大量离线量化采用 `W8A8`（INT8）或反量化回 `BF16`（真实分块与流水见[算子到 AI Core](op-to-ai-core.md)）；迁到 950（`A5`）时，需围绕原生 `MXFP8`、CV 融合内核与目标 CANN 镜像重新建立精度与端到端吞吐基线。
+- **严禁跨代混用的硬件路径**：910B 分离核没有 L0C→UB 直通、NDDMA、Buffer ID 与原生 `MXFP8 / MXFP4` 矩阵单元——因此 A2 上大量离线量化采用 `W8A8`（INT8）或直接使用 `BF16` 权重（真实分块与流水见[算子到 AI Core](op-to-ai-core.md)）；迁到 950（`A5`）时，需围绕原生 `MXFP8`、CV 融合内核与目标 CANN 镜像重新建立精度与端到端吞吐基线。
 
 ## 规格解读与版本契约边界核对
 
-| 场景 / 高频误判 | 真实边界与代码约束（`v0.30.0` 主基线） | 核验与应对动作 |
+| 场景 / 高频误判 | 真实边界与代码约束（`v0.34.0` 主基线） | 核验与应对动作 |
 | --- | --- | --- |
 | **跨行混配 PR / DT 白皮书斜线档位** | 表格斜线只列出家族内多个档位，非自由笛卡尔组合 | 采购与容量核算前按完整产品型号查实开放核数、容量与带宽 |
 | **把 `Cube+Vector` 峰值或双向互联带宽当单向分母** | `Cube+Vector` 含向量算力；UBoE（`2` 端口）与 PCIe（`4` 端口）和 `Unified Bus` 复用 `18` 个物理端口 | 矩阵乘利用率用「仅 Cube 峰值」；带宽按实际端口分配核算，严禁相加 |
-| **在 950（A5）上开启 `block-wise FP8` 误以为全层皆 `MXFP8`** | 注意力吸收矩阵（如 `kv_b_proj`）与归约维不整除 `32` 的线性层仍回退 `model_dtype`（BF16） | 按层检查权重日志与 `process_weights_after_loading` 告警，勿把整模当全 `1 B` |
-| **在 `v0.30.0` A5 上排查运行时自定义算子未生效** | `v0.30.0` A5 `HardwareProfile` 未含 `RUNTIME_CUSTOM_OPS`，`enable_custom_op()` 返回 `False` | 核对目标版本的 `hardware_profile.py`；需要该能力须升级至 `v0.34.0+` |
+| **在 950（A5）上开启 `block-wise FP8` 误以为全层皆 `MXFP8`** | 注意力吸收矩阵（如 `kv_b_proj`）与默认重定量时归约维不是 `32` 倍数的线性层仍回退 `model_dtype`（BF16） | 按层检查权重日志与 `process_weights_after_loading` 告警，勿把整模当全 `1 B` |
+| **A5 自定义算子未生效** | 档案含 `RUNTIME_CUSTOM_OPS`，但 `VLLM_BATCH_INVARIANT` 会使 `enable_custom_op()` 返回 `False` | 查批不变性设置、扩展加载日志和实际调用轨迹 |
 | **看到 AI Core 利用率低便断定硬件空转** | 图片解码（DVPP）或通用控制（AI CPU）阻塞同样会让计算核干等 | 沿「收图 → 解码 → 预处理 → 编码器/前向」分段打 trace 定位真正卡点 |
 
 ## 对照源码
 
 ### 怎么开
 
-本页硬件机制依据官方架构白皮书[S1]，不提供通用环境变量。CV、NDDMA、SIMD/SIMT 和 Buffer ID 由目标代际算子与编译路径决定；Buffer ID 的 `get_buf` / `rel_buf` 在白皮书图 4-8 中仅作取得和释放示意，不能直接当作任意 CANN 版本可复制的 API 配方。软件侧 `v0.30.0` 通过 `HardwareProfile` 为 `AscendDeviceType.A5` 集中声明 `FP8_OPTIMIZED`、`FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION` 等能力[C3]，并经 `AscendFp8BlockLinearMethod` 与 `AscendW8A8MXFP8DynamicLinearMethod` 接入原生 `MXFP8` 线性层[C5][C6]。
+本页硬件机制依据官方架构白皮书[S1]，不提供通用环境变量。CV、NDDMA、SIMD/SIMT 和 Buffer ID 由目标代际算子与编译路径决定；Buffer ID 的 `get_buf` / `rel_buf` 在白皮书图 4-8 中仅作取得和释放示意，不能直接当作任意 CANN 版本可复制的 API 配方。软件侧 `v0.34.0` 通过 `HardwareProfile` 为 `AscendDeviceType.A5` 集中声明 `FP8_OPTIMIZED`、`FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION` 等能力[C3]，并经 `AscendFp8BlockLinearMethod` 与 `AscendW8A8MXFP8DynamicLinearMethod` 接入原生 `MXFP8` 线性层[C5][C6]。
 
 ### 源码位置
 
@@ -278,5 +282,5 @@ file: ascend-950-observe
   - 第 17 页图 4-1 与第 25 页表 4-2：一个 Cube、两个 Vector 及 L1/L0/UB 容量（两个 `256 KB` UB 合计 `512 KB`）。
   - 第 17–24 页 §4.1.1–4.1.6、图 4-6 至 4-8：低精度、L0C→UB 随路转换、SIMD/SIMT 与 VF、L1↔UB 及矩阵结果内部交接、NDDMA 最多五维 `GM → UB` 与 `128 B` 读取、Buffer ID 取得/释放示例。
   - 第 24–29 页 §4.2、§4.3、§4.5：AI CPU 职责、L2 `512 B` 行 / `4×128 B` 扇区与 CMO、DVPP `JPEGD/VPC/JPEGE` 分工。
-- **`v0.30.0`（`c09d3e20`）A5 硬件档案与原生 FP8/MXFP8 路径**：`HardwareCapability` 枚举定义见 `hardware_profile.py`[C2]；A5 档案声明见同文件[C3]；`enable_custom_op()` 查询 `RUNTIME_CUSTOM_OPS` 见 `utils.py`[C4]；`AscendFp8BlockLinearMethod` 在 `is_950()` 下经 `_mx_quantize` 重定量为 `MXFP8` 见 `fp8_block.py`[C5]，`W8A8_MXFP8` 注册见 `w8a8_mxfp8.py`[C6]。
+- **`v0.34.0`（`4fdaeb39`）A5 硬件档案与原生 FP8/MXFP8 路径**：`HardwareCapability` 枚举定义见 `hardware_profile.py`[C2]；A5 档案声明见同文件[C3]；`enable_custom_op()` 查询 `RUNTIME_CUSTOM_OPS` 见 `utils.py`[C4]；`AscendFp8BlockLinearMethod` 的重定量与 `AscendNativeFp8BlockLinearMethod` 的原生分块实现 见 `fp8_block.py`[C5]，`W8A8_MXFP8` 注册见 `w8a8_mxfp8.py`[C6]，模式选择和硬件检查见 [C7]。
 - **口径与待核**：首图复用 AI Core 页微型算例，`1,024` 个 FP32 元素、二维数组和 `12 → 9 μs` 均为教学设定[A]；`8,192 B` 与源/目标偏移由此推导[D]。待核：具体 950 产品型号的驱动/CANN 配套、各算子实际命中的 CV/NDDMA/Buffer ID/SIMD-SIMT 路径与实机端到端收益须由目标镜像实测补齐[I]。

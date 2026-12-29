@@ -1,6 +1,7 @@
 layout: figure
 id: dyntra-lb
-caption: 数为示意，格子里是按每条请求 token 数估计的 KV 块数，长条是这一组的负载估计，不是物理分配或实际读取量。假设示例候选 KV 已就绪且满足后续调度条件：本步末尾各组数自己的请求 → 互报成同一张表 → 下一步 DP1 停一条短的、换进 64 块那条，DP0 冻结不接新请求。
+caption: >-
+  示意 DP0 和 DP1 的负载估计为 131 块和 4 块。假设候选 KV 已就绪，下一步 DP1 暂停一条 1 块请求，接纳 64 块请求，负载升到 67 块。DP0 暂缓接入。块数由请求长度估计。
 size: [900, 560]
 frames:
   - { at: [16, 78], size: [300, 200], label: DP0, inside: true }
@@ -95,7 +96,7 @@ grids:
     cell: [46, 30]
     tone: danger
     style: faded
-    label: 暂停 · 缓存块留在本组
+    label: 暂停 · 保留本组缓存块
     cells:
       - { at: [0, 0], text: '1' }
 bars:
@@ -120,3 +121,10 @@ texts:
   - { at: [739, 58], text: ③ 下一步：组内换人, anchor: middle, strong: true }
   - { at: [450, 526], text: 请求不跨组搬：暂停的那条仍在 DP1, anchor: middle, note: true }
   - { at: [450, 548], text: '两组合计 [131, 4] → [131, 67]', anchor: middle, note: true }
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L45-L58
+    symbols: [get_dyntra_lb_request_block_num]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_dyntra_lb_core.py#L164-L201
+    symbols: [find_best_swap]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/core/dyntra_lb_scheduler.py#L370-L385
+    symbols: [kv_holding_waiting]

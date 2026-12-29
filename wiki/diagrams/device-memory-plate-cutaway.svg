@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 594" width="860" height="594" role="img" aria-label="主机内存与 NPU 设备显存双账本立体拆解剖面图：左侧主机 CPU 与 HOST DRAM 承载文件缓冲与 Python 进程内存，中间经 PCIe DMA 总线搬运分片，右侧 NPU 卡内 AI CORE 片上高速缓冲与 HBM 显存按权重、KV 池与运行工作区分层常驻" font-family="var(--font-sans)">
-  <title>主机内存与 NPU 显存物理隔离及跨总线搬运拆解：主机侧 CPU 与 HOST DRAM 负责读取磁盘权重文件并受容器 cgroup 内存上限约束；张量经 PCIe DMA 搬入设备侧后，常驻 NPU HBM（划分为权重、KV 缓存池与临时工作区）并就近喂给 AI CORE 片上缓冲，两本内存账独立核算、互不替代。</title>
+  <title>权重从主机 DRAM 搬入设备 HBM</title>
   <desc>关联源码符号：init_device, determine_available_memory</desc>
 
   <image href="./wiki-illustrations/device-memory-cutaway.webp" x="98" y="132" width="663" height="316" preserveAspectRatio="xMidYMid meet"/>

@@ -1,12 +1,14 @@
 mode: native-svg
 id: kv-cache-sparse-offload-fig-a3-three-bucket
 caption: >-
-  Atlas A3 D 节点 Sparse KV offload 的三路木桶容量规划与默认 NPU 融合 Copy-SFA 双缓冲热槽结构（v0.30.0 / main）：总块数由 NPU、每层先扣 6 MiB（3×2 MiB）对齐后的主机内存 DRAM 与工作负载三路上限取最小值；默认融合路径在 NPU 算子内完成命中/LRU/补搬，热槽按 2×(S+2)×[2048(1+K)+2b] 分配（S=16, K=0, b=128 时 91.125 MiB/层，为非融合 40.50 MiB/层的 2.25×）。
+  Atlas A3 解码侧取设备、主机与工作负载三项块数上限中的最小值。示意并发 16、无草稿、块长 128、单槽 576 个 BF16 元素。Copy-SFA 两份池均追加尾块，每层 91.125 MiB。重叠路径按 16 个查询行分配，每层 36 MiB。
 size: [900, 464]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772
-    symbols: [SparseKVOffloadConfig, topk_buffer_size, dram_size_per_dp_GB, use_fused_copy_sfa]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1920
+    symbols: [SparseKVOffloadConfig, topk_buffer_size, dram_size_per_dp_GB, use_fused_copy_sfa, store_port_base]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L227-L303
     symbols: [plan_sparse_kv_offload_memory, limiting_factor, _split_host_device_kv_specs]
-  - source: vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1906
-    symbols: [SparseKVOffloadConfig, store_port_base, use_fused_overlap]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L118-L160
+    symbols: [copy_sfa_pool_capacity, COPY_SFA_TAIL_BLOCKS]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/copy_sfa_topk_slots.py#L15-L20
+    symbols: [COPY_SFA_POOL_PADDING_ROWS]

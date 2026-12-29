@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="大模型推理五级存储层级立体拆解图" font-family="var(--font-sans)">
-  <title>大模型推理五级存储层级立体拆解图</title>
+  <title>一块权重从磁盘到计算核心的路径</title>
   <desc>is_pin_memory_available, load_model, AscendDeviceType</desc>
 
   <image href="./wiki-illustrations/memory-hierarchy-cutaway.webp" x="131" y="165" width="638" height="278" preserveAspectRatio="xMidYMid meet"/>

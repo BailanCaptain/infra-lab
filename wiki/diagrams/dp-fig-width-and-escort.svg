@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 612" width="900" height="612" role="img" aria-label="MoE 数据并行两轨宽度对齐、图模式取保守值、空闲组 dummy 陪跑与停波节拍机制图" font-family="var(--font-sans)">
-  <title>MoE 数据并行四重同步机制：前向前两行整数表 CPU gloo All-Reduce 统一取最大宽度与最保守图模式；MoE 层空闲组执行 execute_dummy_batch 陪跑（假输入自身输出丢弃，替忙组算的真实专家结果送回）；步数周期用 sync_dp_state 核对停波共识。</title>
-  <desc>关联源码符号：_sync_metadata_across_dp, should_skip_allreduce_across_dp_group, execute_dummy_batch, _dummy_run, sync_dp_state, dp_sync_interval, START_DP_WAVE</desc>
+  <title>MoE 数据并行的前向协商、空闲组陪跑和周期停波检查</title>
+  <desc>sync_cudagraph_and_dp_padding, should_skip_allreduce_across_dp_group, requires_lmhead_dp_sync, execute_dummy_batch, sync_dp_state</desc>
   <defs>
     <marker id="dpwe-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Section 1 Header -->
-  <text x="14" y="26" font-size="16" font-weight="700" fill="#17211f">一、前向前宽度与图模式对齐：主机 CPU 通道(gloo) 两行整数表全归约（以 2 组为例）</text>
+  <text x="14" y="26" font-size="16" font-weight="700" fill="#17211f">一、MRV2 前向协商：CPU 全归约的七行状态表（仅展示前两行）</text>
   <line x1="12" y1="36" x2="888" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
 
   <!-- Column 1: Local tables (Lane 0 & Lane 1) -->
@@ -74,23 +74,23 @@
   <rect x="454" y="146" width="102" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="505" y="167" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">min = Eager</text>
 
-  <text x="316" y="204" font-size="13.5" fill="#17211f">• <tspan font-weight="700" fill="#065f56">宽度取 max</tspan>：供补齐与 MoE 选路</text>
+  <text x="316" y="204" font-size="13.5" fill="#17211f">• 图回放按最大宽度重新选档</text>
   <text x="308" y="226" font-size="12" fill="#17211f">• <tspan font-weight="700" fill="#8f3229">图模式取 min</tspan>：任一组退 Eager 全组退</text>
 
   <!-- Arrow to Column 3 -->
   <path d="M 568 158 L 594 158" fill="none" stroke="#4d5652" stroke-width="1.8" marker-end="url(#dpwe-ink)"/>
 
   <!-- Column 3: Padding & Skip criteria -->
-  <text x="602" y="58" font-size="14.5" font-weight="700" fill="#3a4f93">③ 补齐触发与跳过门控（v0.30.0）</text>
+  <text x="602" y="58" font-size="14.5" font-weight="700" fill="#3a4f93">③ MRV2 的步宽与同步条件</text>
   <rect x="602" y="68" width="286" height="90" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <text x="614" y="90" font-size="14" font-weight="700" fill="#936300">一代运行器 V1 命中任一 → 补齐到 3</text>
-  <text x="614" y="114" font-size="13" fill="#4d5652">图回放 / 投机草拟 / 全收集·通算融合 MC2</text>
-  <text x="614" y="136" font-size="13" fill="#4d5652">全融合 MC2 / 跨 DP 细粒度张量并行 TP &gt; 1</text>
+  <text x="614" y="90" font-size="14" font-weight="700" fill="#936300">本例退回 eager，保留 [3, 1]</text>
+  <text x="614" y="114" font-size="13" fill="#4d5652">若两组都能回放，则按 3 选档</text>
+  <text x="614" y="136" font-size="13" fill="#4d5652">实际补齐宽度取决于命中的图档</text>
 
   <rect x="602" y="166" width="286" height="82" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="614" y="188" font-size="14" font-weight="700" fill="#3a4f93">何时可跳过本次全归约？</text>
   <text x="614" y="211" font-size="13.5" fill="#17211f">• 稠密模型：直跳（独立副本 0 同步）</text>
-  <text x="614" y="233" font-size="13" fill="#17211f">• MoE：仅分离解码端满足融合 MC2 跳过</text>
+  <text x="614" y="233" font-size="13" fill="#17211f">• MoE：解码端还需通过投影与通信检查</text>
 
   <!-- Section 2 Header -->
   <text x="14" y="284" font-size="16" font-weight="700" fill="#17211f">二、混合专家 MoE 空闲组陪跑数据流：为什么假输入输出丢弃，却绝不能停步？</text>
@@ -142,6 +142,6 @@
   <!-- Section 3: Cadence & Wave footer strip -->
   <rect x="14" y="526" width="874" height="78" rx="8" fill="#f7e7f2" fill-opacity="0.45" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="28" y="550" font-size="14" font-weight="700" fill="#7a3a6a">三、周期停机共识（sync_dp_state 两元素求和：各组是否有活 0/1 标志 + 运维暂停计数）与波次唤醒</text>
-  <text x="28" y="574" font-size="13" fill="#17211f">• <tspan font-weight="700" fill="#065f56">v0.30.0 / main</tspan>：第 1 步必查 + 每 <tspan font-family="var(--font-mono)" font-weight="700">dp_sync_interval=16</tspan> 步查（尾跑 ≤15 步，可配步距）</text>
+  <text x="28" y="574" font-size="13" fill="#17211f">• <tspan font-weight="700" fill="#065f56">v0.34.0 / main</tspan>：第 1 步必查 + 每 <tspan font-family="var(--font-mono)" font-weight="700">dp_sync_interval=16</tspan> 步查（尾跑 ≤15 步，可配步距）</text>
   <text x="28" y="595" font-size="13" fill="#17211f">• 自然空闲停波由新请求触发 <tspan font-family="var(--font-mono)" font-weight="700">START_DP_WAVE</tspan> 唤醒；运维暂停须显式 <tspan font-family="var(--font-mono)" font-weight="700">resume_scheduler</tspan></text>
 </svg>

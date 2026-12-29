@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 426" width="900" height="426" role="img" aria-label="910B 分离架构四步走读：y = ReLU(xW) 在核外全局显存 GM 与矩阵核 AIC、向量核 AIV 间的落点与交接" font-family="var(--font-sans)">
-<title>910B 分离架构四步走读：y = ReLU(xW) 数据落点与跨核显存交接</title>
+<title>910B 上矩阵乘结果怎样交给向量核</title>
 <desc>依据 CANN 8.0.RC2 基本架构：输入 [1, 2] 与权重 [[1, -1], [2, -2]] 在矩阵核 AIC 算出 [5, -5] 写回全局显存 GM 中间缓冲，再入向量核 AIV 统一缓冲 UB 经 ReLU 得 [5, 0]</desc>
 <g stroke-width="1.4">
 <rect x="16" y="60" width="868" height="98" rx="9" fill="#f3f2ea" stroke="#c5c6bc"/>

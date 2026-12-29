@@ -1,16 +1,16 @@
 mode: native-svg
 id: kv-cache-quantization
 caption: >-
-  v0.30.0（c09d3e20）中单实例、BF16 输入下普通 8 位整型缓存（INT8 C8）的写入量化与三路读取架构：上区展示新 k、v 经 _quantize_kv_to_int8 压缩并经 npu_scatter_pa_kv_cache 按槽写入 5D NZ 分页 INT8 池；下区展示预填充无历史直通浮点、预填充接历史经 _dequant_paged_kv_to_dense 收拢展开、解码经 _forward_c8_decode 直读分页 INT8 并汇入融合推理注意力。
+  单实例以 BF16 输入，按静态尺度把 K/V 写进 INT8 缓存。纯解码可直接读取分页数据，预填充接历史则要按块表收拢并展开临时副本。
 size: [1160, 606]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1351-L1405
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1475-L1533
     symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8, _reshape_and_cache, _forward_c8_decode, _forward_c8_chunked_prefill]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1609-L1678
     symbols: [_dequant_paged_kv_to_dense, valid_mask, _quantize_kv_to_int8]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1680-L1716
     symbols: [_forward_c8_decode, npu_fused_infer_attention_score, key_antiquant_scale]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1698-L1735
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1826-L1862
     symbols: [PrefillNoCache, _dequant_paged_kv_to_dense]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1881-L1916
     symbols: [_reshape_and_cache, _nz_5d_view, npu_scatter_pa_kv_cache]

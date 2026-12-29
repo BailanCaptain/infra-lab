@@ -1,15 +1,17 @@
 mode: native-svg
 id: quantization-methods-fig-three-timings
 caption: >-
-  量化生命周期三阶段时序（离线制包、引擎加载期 online 转换与排布、每次前向动态/静态激活）与四层解耦关系（算法名、工具链、导出产物格式、运行时加载器互不等同）。
+  离线工具决定产物，加载器负责解析、转换和排布，前向还可能动态量化激活。算法名称、工具、文件格式和执行后端应逐项核对。
 size: [900, 428]
 pins:
-  - source: 'vllm@ced6857a:vllm/config/quantization.py#L71-L115'
+  - source: 'vllm@62d4bc3c:vllm/config/quantization.py#L85-L188'
     symbols:
       - QuantSpec
       - QuantKey
       - QuantizationConfigArgs
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L215'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L242-L301'
     symbols:
       - resolve_block_scales
       - maybe_trans_nz
+  - source: vllm@62d4bc3c:docs/features/quantization/gguf.md#L1-L40
+    symbols: [GGUF]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 668" width="1040" height="668" role="img" aria-label="昇腾密集注意力算子选路与片上分块执行全景蓝图：上层为平台配置收敛、HardwareProfile 硬件识别、get_attn_backend_cls 后端分发与常驻硬件/布局 STATE；下层正交扇出至默认 FIA/条件 PA 主干、训推一致 FA3 与 310P/独立后端家族，并汇入昇腾 AI Core 片上 Cube×Vector Tiling 与 Online Softmax 执行流水" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾注意力算子族选路与片上分块执行蓝图（v0.30.0 主基线）</title>
-  <desc>架构选路图：展示 NPUPlatform.get_attn_backend_cls 如何先重置手工 attention_config.backend 并校验 rl_config、C8 静态配方与 HardwareProfile，再正交扇出至三路后端——默认主力 AscendAttentionBackend（FIA 全阶段统一主力 + A2/A3 特定 Decode 条件分流 PA）、RL 训推一致 AscendFABackend（FA3，Host 侧算 tiling 必配 PIECEWISE 或 eager）、以及 310P / MLA·SFA / 视觉残留 PFA；三路落入昇腾 AI Core 片上 Cube×Vector 分块与 Online Softmax 融合流水。</desc>
+  <title>昇腾注意力后端选路与片上分块</title>
+  <desc>架构选路图：展示 NPUPlatform.get_attn_backend_cls 的常见分支，结合 rl_config、C8 静态配方与 HardwareProfile，对照图中三组路径——默认主力 AscendAttentionBackend（FIA 全阶段统一主力 + A2/A3 特定 Decode 条件分流 PA）、RL 训推一致 AscendFABackend（FA3，Host 侧算 tiling 必配 PIECEWISE 或 eager）、以及 310P / MLA·SFA / 视觉残留 PFA；三路落入昇腾 AI Core 片上 Cube×Vector 分块与 Online Softmax 融合流水。</desc>
   <defs>
     <marker id="fa-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,8 +17,8 @@
   </defs>
 
   <!-- Title and Subtitle -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">昇腾注意力算子族选路与片上分块执行蓝图（v0.30.0 主基线）</text>
-  <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">A2/A3/950DT 默认统一 FIA · FA3 专供 RL 训推一致 · 片上零 N×N 写回</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">昇腾注意力算子族选路与片上分块执行蓝图（v0.34.0 主基线）</text>
+  <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">A2/A3/950DT 默认统一 FIA · RL 可选训推一致 FA3 · 片上零 N×N 写回</text>
 
   <!-- Two-Row Semantic Legend Strip -->
   <rect x="14" y="34" width="1012" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>

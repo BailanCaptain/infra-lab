@@ -25,21 +25,20 @@ aliases:
 chapters:
   - '11'
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L72'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L72-L148'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L150-L220'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L270-L345'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L275-L345'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L433-L515'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L75'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L167'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L345'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L275-L345'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L433-L515'
   - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L659-L679'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L1148-L1225'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L2020-L2045'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/factory.py#L125-L145'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_mp_connector.py#L460-L515'
-  - 'vllm@62d4bc3c:examples/disaggregated/lmcache/kv_cache_sharing_lmcache_v1.py#L19-L44'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L1157-L1243'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L2183-L2208'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/factory.py#L51-L70'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_mp_connector.py#L462-L515'
+  - 'vllm@62d4bc3c:examples/disaggregated/lmcache/kv_cache_sharing_lmcache_v1.py#L45-L78'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L198-L213'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_mp_connector.py#L69-L86'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: kv-pool
@@ -53,9 +52,9 @@ relations:
     note: 与内置于 vllm-ascend、支持混合缓存管理器的 AscendStore KV Pool 不同，LMCache 作为独立外部包按 chunk 管理主机内存、本地磁盘与远端存储
   - to: ucm
     kind: alternative-to
-    note: 同为经 KV connector 接入的独立外部缓存包；UCM 仓内保留薄转发外壳并声明 SupportsHMA、原生适配共享文件存储与集中式 PD，LMCache 自 v0.30.0 起改由外部插件包自注册
+    note: 同为经 KV connector 接入的独立外部缓存包；UCM 仓内保留薄转发外壳并声明 SupportsHMA、原生适配共享文件存储与集中式 PD，LMCache 由外部插件包自注册
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: direct
 ---
 
@@ -102,13 +101,13 @@ $$\text{A 存入长度} = \left\lfloor \frac{600}{256} \right\rfloor \times 256 
 
 - **全中仍留 `1` 个位置**：vLLM 自带 adapter 在外部命中等于请求总长时少报 `1` 位，留末词跑前向以取得采样 `logits`。
 - **同请求重查与跨请求复用不同**：vLLM 自带 adapter 查询时只提交 `prompt_token_ids`，因此同一条请求被抢占后无法用它补回自己已生成的 Decode 段；但后续新请求若把上轮回答拼入新提示词（多轮对话），只要外部包开启了 `save_decode_cache` 存下该段，就能正常命中。
-- **位置数折算字节数（`Qwen3-8B` 实算）**：以 `v0.30.0` 标准单缓存组模型 **`Qwen3-8B`**（`36` 层 **GQA**［分组查询注意力］、`8` 个 KV 头、头宽 `128`、**BF16**［16 位脑浮点，每数 `2 B`］）为例，每位置全模型占 `144 KiB`。命中 `1` 个 `chunk = 256` 位置对应全模型 **`36 MiB`** 显存写入量（张量并行 `TP = 4` 时每卡写入 **`9 MiB`**）。
+- **位置数折算字节数（`Qwen3-8B` 实算）**：以 `v0.34.0` 标准单缓存组模型 **`Qwen3-8B`**（`36` 层 **GQA**［分组查询注意力］、`8` 个 KV 头、头宽 `128`、**BF16**［16 位脑浮点，每数 `2 B`］）为例，每位置全模型占 `144 KiB`。命中 `1` 个 `chunk = 256` 位置对应全模型 **`36 MiB`** 显存写入量（张量并行 `TP = 4` 时每卡写入 **`9 MiB`**）。
 
 ## 交接边界：引擎管调度和显存，LMCache 管外部数据
 
 **vLLM 引擎交出去的是「请求 token 序列 + 显存块槽位」，LMCache 交回来的是「从头起连续可提供的外部位置数」和「数据搬运完成」。** 存储介质、淘汰策略和键名拼接全部封装在外部包侧。
 
-下图一次看清引擎与 `LMCacheConnectorV1` 的三个交接点、`use_native` 双路 adapter 分流，以及 `v0.30.0` 起昇腾移除仓内薄包装改由插件包自注册的架构边界：
+下图一次看清引擎与 `LMCacheConnectorV1` 的三个交接点、`use_native` 双路 adapter 分流，以及 昇腾由插件包自注册的架构边界：
 
 ```wiki-diagram
 file: lmcache-fig-connector-boundary
@@ -117,10 +116,12 @@ file: lmcache-fig-connector-boundary
 一条请求穿过三个交接点：
 
 1. **调度侧查询（`get_num_new_matched_tokens`）**：新请求或被抢占清零的请求排队时，调度器询问外部还能在本地命中之外多补多少位；拿到数后将其视作已算进度并照常借本地显存块。
-2. **执行侧搬入与写回（`start_load_kv` / `wait_for_save`）**：前向开始前把命中块搬进显存，算完后把新写满的 `chunk` 交出去存。逐层模式下按层与计算交错，且 `v0.30.0` 起逐层模式强制要求分段图捕获（`piecewise` 录图）。
+2. **执行侧搬入与写回（`start_load_kv` / `wait_for_save`）**：前向开始前把命中块搬进显存，算完后把新写满的 `chunk` 交出去存。逐层模式下按层与计算交错，启用图捕获时要求分段图捕获（`piecewise` 录图）。
 3. **请求结束收尾（`request_finished`）**：通知外部层，若有在途异步写入则暂缓把源显存块放回空闲池，防止覆写未落盘数据。
 
-在 `v0.30.0` 昇腾栈上，不再由 `vllm-ascend` 仓内注册旧名 `LMCacheAscendConnector`：用户须安装外部 `LMCache-Ascend` 插件包并沿插件自己的注册入口接入；而上游 `LMCacheConnectorV1` 按 `use_native` 布尔键（默认 `false` 走外部 `lmcache` 包，显式 `true` 走 vLLM 自带 adapter）做实现分流，并已提供 `bind_connector_metadata` 对接延迟加载时序。
+在 `v0.34.0` 昇腾栈上，不再由 `vllm-ascend` 仓内注册旧名 `LMCacheAscendConnector`：用户须安装外部 `LMCache-Ascend` 插件包并沿插件自己的注册入口接入；而上游 `LMCacheConnectorV1` 按 `use_native` 布尔键（默认 `false` 走外部 `lmcache` 包，显式 `true` 走 vLLM 自带 adapter）做实现分流，并已提供 `bind_connector_metadata` 对接延迟加载时序。
+
+**登记缓存张量不等于启用远端显存直传。** `register_kv_caches` 只在外部引擎提供接口时转发张量。基线的 `LMCacheConnectorV1` 继承进程内访问声明，未开启核心的前瞻块哈希。接入投机解码时，不能假设草稿位置已有可复用哈希。
 
 ## 和 AscendStore 的 KV Pool 有什么不同
 
@@ -164,11 +165,11 @@ file: lmcache-specimen-hma
 
 ## 检查插件入口和缓存命中范围
 
-内置的 AscendStore 直连显存并声明 `SupportsHMA`。LMCache 需要另装配套的 `LMCache` 与 `LMCache-Ascend`。`v0.30.0` 起仓内已移除 `LMCacheAscendConnector` 薄包装及注册名，请使用插件提供的入口。
+内置的 AscendStore 直连显存并声明 `SupportsHMA`。LMCache 需要另装配套的 `LMCache` 与 `LMCache-Ascend`。仓内没有 `LMCacheAscendConnector` 薄包装及注册名，请使用插件提供的入口。
 
-| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与工程处置 |
+| 症状 / 高频踩坑 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与工程处置 |
 | --- | --- | --- |
-| **升级后启动报找不到 `LMCacheAscendConnector`** | `v0.30.0` 起 `vllm-ascend` 已删除仓内薄包装模块与注册名，改由外部 `LMCache-Ascend` 插件自注册 | 安装与当前引擎配套的 `LMCache-Ascend` 插件，按插件最新文档配置连接器名与模块路径 |
+| **升级后启动报找不到 `LMCacheAscendConnector`** | `vllm-ascend` 已删除仓内薄包装模块与注册名，改由外部 `LMCache-Ascend` 插件自注册 | 安装与当前引擎配套的 `LMCache-Ascend` 插件，按插件最新文档配置连接器名与模块路径 |
 | **同一个 `LMCacheConnectorV1` 行为与文档不符** | `use_native` 默认 `false` 调外部 `lmcache` 包 adapter，设为 `true` 才走 vLLM 仓内自带 adapter，两套实现行为独立 | 先确认 `kv_connector_extra_config.use_native` 取值，再对照对应侧源码核验参数 |
 | **模型依赖混合缓存管理** | `LMCacheConnectorV1` 未声明 `SupportsHMA`。显式要求 HMA 会被拒绝，自动关闭 HMA 后也无法满足强依赖它的模型 | 按模型核对支持范围，考虑 [AscendStore KV Pool](kv-pool.md) 或 [UCM](ucm.md) |
 | **MLA 模型开逐层模式启动抛 `ValueError`** | 上游自带 adapter 显式拒绝逐层 MLA（`layerwise MLA connector is not supported yet`），且远端序列化非 `naive` 亦报错 | MLA 场景关闭逐层或改用支持的后端路径；逐层模式同时确认未强制禁用 piecewise 录图 |
@@ -179,7 +180,7 @@ file: lmcache-specimen-hma
 
 ### 怎么开与三方边界
 
-`v0.30.0` 起 `vllm-ascend` 仓内已移除 `LMCacheAscendConnector` 注册，部署文档指引改用外部 `LMCache-Ascend` 插件包注册[S1][C2]；上游 `LMCacheConnectorV1` 入口如下（`use_native` 默认 `false` 走外部 `lmcache` 包，显式 `true` 切至 vLLM 自带 adapter）[C3][S13]：
+`vllm-ascend` 仓内已移除 `LMCacheAscendConnector` 注册，部署文档指引改用外部 `LMCache-Ascend` 插件包注册[S1][C2]；上游 `LMCacheConnectorV1` 入口如下（`use_native` 默认 `false` 走外部 `lmcache` 包，显式 `true` 切至 vLLM 自带 adapter）[C11]：
 
 ```bash
 --kv-transfer-config '{
@@ -191,6 +192,6 @@ file: lmcache-specimen-hma
 
 ### 源码位置与口径边界
 
-- **上游连接器与交接点（`v0.30.0`）**：`LMCacheConnectorV1` 的 `use_native` 分流、`requires_piecewise_for_cudagraph` 逐层录图约束与 `bind_connector_metadata` 见 `lmcache_connector.py`[C3]；执行侧 `start_load_kv` / `wait_for_save` 见同文件[C4]；调度侧 `get_num_new_matched_tokens` / `update_state_after_alloc` / `request_finished` 见同文件[C5]；独立进程版 `LMCacheMPConnector` 见 `lmcache_mp_connector.py`[C12]。
-- **自带 adapter 规则与 HMA 互斥**：`discard_partial_chunks` 与中间 prefill 步向下取整见 `vllm_v1_adapter.py`[C6][C8]；缓冲形状、远端序列化 `naive` 与逐层 MLA 报错见同文件 `_init_lmcache_engine`[C7]；仅提交 `prompt_token_ids` 查询与全中减一见同文件 `get_num_new_matched_tokens`[C9]；未继承 `SupportsHMA` 自动关 HMA 与显式开启报 `ValueError` 见 `vllm.py`[C10] 与 `factory.py`[C11]。
-- **口径与待核项**：`chunk = 256`、`600` 位共享 `500` 位算例为教学设定[A]；`512` 存入、`256` 命中、`344` 自算与 `Qwen3-8B` 单 chunk `36 MiB`（`TP=4` 每卡 `9 MiB`）由模型维度与取整规则推出[D]；HMA 双路死锁与重查补不回同请求生成段由源码控制流归纳[I]。待核：外部 `lmcache` 与 `lmcache-ascend` 包内部默认 `chunk_size`、淘汰策略、多卡去重及昇腾实机吞吐/延迟收益须在锁定四方版本后实测验证。
+- **上游连接器与交接点（`v0.34.0`）**：`LMCacheConnectorV1` 的 `use_native` 分流、`requires_piecewise_for_cudagraph` 逐层录图约束、`bind_connector_metadata`、执行侧 `start_load_kv` / `wait_for_save` 和调度侧 `get_num_new_matched_tokens` / `update_state_after_alloc` / `request_finished` 见 `lmcache_connector.py`[C3]；独立进程版 `LMCacheMPConnector` 见 `lmcache_mp_connector.py`[C10]，多组检查见[C13]。缓存访问与前瞻哈希默认值见[C12]。`main` 的 `shutdown()` 暂不转发给外部引擎，避免跨线程关闭 ZeroMQ 套接字引起进程中止，见上表的生命周期一行。
+- **自带 adapter 规则与 HMA 互斥**：`discard_partial_chunks` 与中间 prefill 步向下取整见 `vllm_v1_adapter.py`[C4][C6]；缓冲形状、远端序列化 `naive` 与逐层 MLA 报错见同文件 `_init_lmcache_engine`[C5]；仅提交 `prompt_token_ids` 查询与全中减一见同文件 `get_num_new_matched_tokens`[C7]；未继承 `SupportsHMA` 自动关 HMA 与显式开启报 `ValueError` 见 `vllm.py`[C8] 与 `factory.py`[C9]。
+- **口径与待核项**：`chunk = 256`、`600` 位共享 `500` 位算例为教学设定[A]；`512` 存入、`256` 命中、`344` 自算与 `Qwen3-8B` 单 chunk `36 MiB`（`TP=4` 每卡 `9 MiB`）由模型维度与取整规则推出[D]；HMA 双路死锁与重查补不回同请求生成段由源码控制流归纳[I]。待核：外部 `lmcache` 与 `lmcache-ascend` 包内部默认 `chunk_size`、淘汰策略、多卡去重及昇腾实机吞吐/延迟收益须在锁定引擎、插件与缓存库版本后实测验证。

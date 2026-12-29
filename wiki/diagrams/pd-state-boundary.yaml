@@ -1,9 +1,10 @@
 layout: figure
 id: pd-state-boundary
-caption: 以 4 个提示词 token（p₀–p₃）为例看交接点。上面是带递推状态的混合模型（如 KDA / Mamba）：P 故意少算最后 1 个位置，交出「处理完 3 个位置」的状态 S₃，D 只算 p₃。下面是纯注意力模型（如 Qwen3-8B）：P 算满 4 个位置，D 收到 4 格 K/V 后退回 1 格，重算 p₃ 才能采样。两种情形都由 D 算出首 token。
+caption: >-
+  以 4 个提示词位置为例。混合模型在长度大于 1 时让 P 留下末位，把处理完前三个位置的递推状态交给 D。纯注意力模型由 P 算满四个位置，D 回退一格。两条路径都由 D 算末位并采样首个输出。
 size: [900, 540]
 frames:
-  - { at: [20, 50], size: [860, 200], label: 带递推状态的混合模型（如 KDA / Mamba）：P 少算最后 1 个位置 }
+  - { at: [20, 50], size: [860, 200], label: 混合模型（KDA / Mamba）：长度大于 1 时，P 留出末位 }
   - { at: [262, 72], size: [250, 162], label: S₃：交给 D 的状态, inside: true }
   - { at: [20, 300], size: [860, 190], label: 纯注意力模型：P 算满，D 退回 1 格再算 }
 grids:
@@ -18,7 +19,7 @@ items:
   - { at: [740, 164], size: [120, 56], text: y₀, sub: 首 token, tone: token }
   - { at: [45, 410], size: [200, 56], text: P 前向, sub: 算满 p₀–p₃，采样 1 个, tone: weight }
   - { at: [276, 410], size: [222, 56], text: K/V 4 格, sub: 交给 D, tone: kv }
-  - { at: [276, 330], size: [222, 50], text: P 采出的 token, sub: 随交接信息带走，没人读, tone: token, style: faded }
+  - { at: [276, 330], size: [222, 50], text: P 采出的 token, sub: 不作为对外首词, tone: token, style: faded }
   - { at: [560, 410], size: [150, 56], text: D 前向, sub: 退回 1 格，重算 p₃, tone: weight }
   - { at: [740, 410], size: [120, 56], text: y₀, sub: 首 token, tone: token }
 links:
@@ -38,5 +39,7 @@ texts:
   - { at: [529, 430], text: 交接, anchor: middle, tone: comm }
   - { at: [450, 522], text: 两种情形都由 D 算出 p₃ 这一格再采样, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L155-L185
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1908-L1946
     symbols: [_truncate_request_for_prefill]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L522-L533
+    symbols: [_state_prefill_token_count]

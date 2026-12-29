@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" width="900" height="530" role="img" aria-label="数为示意。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。">
-  <title>数为示意。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" width="900" height="530" role="img" aria-label="示例中每组最多同时计算 4 条请求。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。">
+  <title>示例中每组最多同时计算 4 条请求。从左往右读：本步末尾各组的在算与排队队列 → 经集合通信全收集互报得到同一张计数表 → 任一组顶满上限 4 时，下一步两组全部停收排队请求，已在算的请求照常推进。</title>
   <defs><marker id="balance-scheduling-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="balance-scheduling-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="balance-scheduling-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker></defs>
   <rect x="16" y="78" width="300" height="175" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="32" y="102" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP0 · 数据并行组 0</text>
   <rect x="16" y="290" width="300" height="175" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="32" y="314" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP1 · 数据并行组 1</text>
   <rect x="594" y="78" width="290" height="175" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="610" y="102" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP0 · 下一步</text>
+  <text x="610" y="102" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP0 · 下一步暂停接纳</text>
   <rect x="594" y="290" width="290" height="175" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="610" y="314" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP1 · 下一步</text>
   <path d="M455 206 L455 246" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#balance-scheduling-ah-ink)"/>

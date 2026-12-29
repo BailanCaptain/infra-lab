@@ -10,35 +10,35 @@
   <!-- Bucket 1: NPU (tallest outer capacity: y=72..254, h=182; water capped at min line y=168..250, h=82) -->
   <rect x="44" y="72" width="234" height="182" rx="6" fill="none" stroke="#4c65b6" stroke-width="1.6"/>
   <rect x="48" y="168" width="226" height="82" rx="4" fill="#e8edff"/>
-  <text x="161" y="64" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">木桶 1 · NPU 上限</text>
+  <text x="161" y="64" text-anchor="middle" font-size="14.5" font-weight="700" fill="#4c65b6">木桶 1 · NPU 上限</text>
   <text x="161" y="102" text-anchor="middle" font-size="13.5" fill="#4d5652">可用显存 ÷ 设备页字节</text>
-  <text x="161" y="124" text-anchor="middle" font-size="13" fill="#66716d">（仅含索引缓存，不含主键值）</text>
-  <text x="161" y="152" text-anchor="middle" font-size="12.5" fill="#66716d">余量受短板截断</text>
-  <text x="161" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">显存上限高于瓶颈</text>
+  <text x="161" y="124" text-anchor="middle" font-size="13" fill="#4d5652">（仅含索引缓存，不含主键值）</text>
+  <text x="161" y="152" text-anchor="middle" font-size="12.5" fill="#4d5652">余量受短板截断</text>
+  <text x="161" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#4c65b6">显存上限高于瓶颈</text>
   <text x="161" y="226" text-anchor="middle" font-size="13" fill="#4d5652">热缓冲另占定额显存</text>
 
   <!-- Bucket 2: DRAM (shortest bottleneck: outer y=134..254; 6 MiB/layer strip y=138..164; usable water y=168..250, h=82) -->
   <rect x="332" y="134" width="236" height="120" rx="6" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
   <rect x="336" y="138" width="228" height="26" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="3 2"/>
-  <text x="450" y="156" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">先扣每层 6 MiB（3×2MiB 对齐）</text>
+  <text x="450" y="156" text-anchor="middle" font-size="13" font-weight="700" fill="#b54237">先扣每层 6 MiB（3×2MiB 对齐）</text>
   <rect x="336" y="168" width="228" height="82" rx="4" fill="#f7e7f2"/>
-  <text x="450" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">木桶 2 · 主机内存 DRAM 上限（瓶颈）</text>
-  <text x="450" y="118" text-anchor="middle" font-size="13.5" fill="#8f3229">默认 dram_size_per_dp_GB = 110</text>
-  <text x="450" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">limiting_factor = dram</text>
-  <text x="450" y="226" text-anchor="middle" font-size="13" fill="#8f3229">扣对齐后 &lt; 显存上限时打印告警</text>
+  <text x="450" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="#9a4b86">木桶 2 · 主机内存 DRAM 上限（瓶颈）</text>
+  <text x="450" y="118" text-anchor="middle" font-size="13.5" fill="#b54237">默认 dram_size_per_dp_GB = 110</text>
+  <text x="450" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#9a4b86">limiting_factor = dram</text>
+  <text x="450" y="226" text-anchor="middle" font-size="13" fill="#b54237">扣对齐后 &lt; 显存上限时打印告警</text>
 
   <!-- Bucket 3: Workload (medium outer capacity: y=102..254, h=152; water capped at min line y=168..250, h=82) -->
   <rect x="622" y="102" width="234" height="152" rx="6" fill="none" stroke="#087f73" stroke-width="1.6"/>
   <rect x="626" y="168" width="226" height="82" rx="4" fill="#ddf4ef"/>
-  <text x="739" y="92" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">木桶 3 · 工作负载上限</text>
+  <text x="739" y="92" text-anchor="middle" font-size="14.5" font-weight="700" fill="#087f73">木桶 3 · 工作负载上限</text>
   <text x="739" y="128" text-anchor="middle" font-size="13.5" fill="#4d5652">满长块数 × 最大并发 + 1 空块</text>
-  <text x="739" y="152" text-anchor="middle" font-size="12.5" fill="#66716d">余量受短板截断</text>
-  <text x="739" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">避免超额预分配</text>
+  <text x="739" y="152" text-anchor="middle" font-size="12.5" fill="#4d5652">余量受短板截断</text>
+  <text x="739" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#087f73">避免超额预分配</text>
   <text x="739" y="226" text-anchor="middle" font-size="12.5" fill="#4d5652">同数据并行组内各张量并行卡共用</text>
 
   <!-- Horizontal min water level line strictly aligned to post-deduction usable water top y=168 -->
   <line x1="16" y1="168" x2="884" y2="168" stroke="#b54237" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="450" y="274" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">红虚线 = 扣对齐后 min 水位：最终可用块数 = min(NPU 上限, 扣对齐后 DRAM 上限, 工作负载上限)</text>
+  <text x="450" y="274" text-anchor="middle" font-size="13" font-weight="700" fill="#b54237">红虚线 = 扣对齐后 min 水位：最终可用块数 = min(NPU 上限, 扣对齐后 DRAM 上限, 工作负载上限)</text>
 
   <!-- Divider -->
   <line x1="16" y1="292" x2="884" y2="292" stroke="#d8d8cf" stroke-width="1.4" stroke-dasharray="6 4"/>
@@ -46,18 +46,18 @@
   <!-- Section 2: Default NPU Fused LIM + Copy-SFA Double-Buffered Hot Pool vs Non-Fused Fallback -->
   <circle cx="24" cy="316" r="12" fill="#087f73"/>
   <text x="24" y="320.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
-  <text x="44" y="322" font-size="15.5" font-weight="700" fill="#17211f">默认 NPU 融合 LIM + Copy-SFA 双缓冲热槽 vs 非融合回退（v0.30.0～main）</text>
+  <text x="44" y="322" font-size="15.5" font-weight="700" fill="#17211f">默认 NPU 融合 LIM + Copy-SFA 与重叠路径的热槽占用（v0.34.0）</text>
 
-  <!-- Proportional bar comparison (scale: 91.125 MiB -> 540px, 40.50 MiB -> 240px; exact 2.25x ratio) -->
+  <!-- Proportional bar comparison (scale: 91.125 MiB -> 540px, 36 MiB -> 213.33px) -->
   <text x="16" y="356" font-size="13.5" font-weight="700" fill="#17211f">默认融合 Copy-SFA（NPU 融合算子执行命中/LRU/补搬）</text>
   <rect x="16" y="366" width="268" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="150" y="387" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">半池 A：(S+2)×[2048(1+K)+2b]</text>
+  <text x="150" y="387" text-anchor="middle" font-size="13" font-weight="700" fill="#4d5652">半池 A：(S+2)×[2048(1+K)+2b]</text>
   <rect x="288" y="366" width="268" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="422" y="387" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">半池 B（双缓冲 2×）：+2 尾块</text>
-  <text x="568" y="387" font-size="13.5" font-weight="700" fill="#8f3229">91.125 MiB/层（2.25×）</text>
+  <text x="422" y="387" text-anchor="middle" font-size="13" font-weight="700" fill="#087f73">图填充池 B：容量同 A</text>
+  <text x="568" y="387" font-size="13.5" font-weight="700" fill="#b54237">91.125 MiB/层（两份池）</text>
 
-  <text x="16" y="420" font-size="13.5" font-weight="700" fill="#4d5652">非融合 / use_fused_overlap 回退（CPU 侧 LRU 查表）</text>
-  <rect x="16" y="428" width="240" height="28" rx="5" fill="#ece9df" stroke="#8a928d" stroke-width="1.4"/>
-  <text x="136" y="447" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">单池 S×[2048(1+K)+2b]</text>
-  <text x="268" y="447" font-size="13" fill="#4d5652">40.50 MiB/层（S=16, K=0, b=128, d=576 BF16）</text>
+  <text x="16" y="420" font-size="13.5" font-weight="700" fill="#4d5652">use_fused_overlap 重叠路径（CPU 侧 LRU 查表）</text>
+  <rect x="16" y="428" width="213.33" height="28" rx="5" fill="#ece9df" stroke="#4d5652" stroke-width="1.4"/>
+  <text x="122.67" y="447" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">单池 Q×2048(1+K)</text>
+  <text x="268" y="447" font-size="13" fill="#4d5652">36 MiB/层（Q=S=16, K=0, b=128, d=576 BF16）</text>
 </svg>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 244" width="900" height="244" role="img" aria-label="AI Core 双缓冲（Ping/Pong）三级流水重叠时间轴" font-family="var(--font-sans)">
-  <title>双缓冲（Ping / Pong）三级流水重叠时间轴：拍 T1..T4 掩盖访存气泡</title>
+  <title>输入和输出双缓冲怎样重叠搬运与计算</title>
   <desc>展示 Ascend C 算子搬入 CopyIn（MTE 搬运引擎）、计算 Compute（Cube 矩阵与 Vector 向量单元）、写出 CopyOut（FixPipe 与 MTE3）在双缓冲 Ping/Pong 槽位下经拍 T1 预热、T2 叠入、T3 满流稳态与 T4 收尾的三级重叠过程，由片上队列 TQue 与流水屏障 PipeBarrier 守卫槽位复用。</desc>
 
   <rect x="0" y="0" width="900" height="244" fill="#fbfaf6"/>

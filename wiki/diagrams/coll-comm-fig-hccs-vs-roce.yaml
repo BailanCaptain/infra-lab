@@ -1,14 +1,14 @@
 mode: native-svg
 id: coll-comm-fig-hccs-vs-roce
 caption: >-
-  五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.30.0 主基线）：上区按完整张量 S 口径统一换算 All-Reduce（含 DP CPU Gloo 4 B MAX / 8 B SUM）、Reduce-Scatter、All-Gather、All-to-All 与 Broadcast/P2P 的单卡发送量；下区区分物理互联域（机内 HCCS 7 链 392 GB/s 与跨机 200GE RoCE 25 GB/s 悬崖）与 MoE 路由策略（A3/UB 域内 MC2/FUSED_MC2 vs Atlas A2 EP≥16 横跨 HCCS+RoCE 的 MC2 与按批宽对齐的 ALLGATHER）。
+  五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.34.0 主基线）：上区按完整张量 S 口径统一换算 All-Reduce（含 DP CPU Gloo 4 B MAX / 8 B SUM）、Reduce-Scatter、All-Gather、All-to-All 与 Broadcast/P2P 的单卡发送量；下区区分物理互联域（机内 HCCS 7 链 392 GB/s 与跨机 200GE RoCE 25 GB/s 悬崖）与 MoE 路由策略（A3/UB 域内 MC2/FUSED_MC2 vs Atlas A2 EP≥16 横跨 HCCS+RoCE 的 MC2 与按批宽对齐的 ALLGATHER）。
 size: [1040, 680]
 pins:
   - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L628-L631'
     symbols: [tensor_model_parallel_all_gather]
   - source: 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1850-L1852'
     symbols: [tensor_model_parallel_all_reduce]
-  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L721-L796'
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L730-L804'
     symbols: [all_reduce, all_gather, reduce_scatter]
   - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1168-L1305'
     symbols: [isend_tensor_dict, irecv_tensor_dict]
@@ -16,3 +16,5 @@ pins:
     symbols: [MoECommType, ALLGATHER, MC2, ALLTOALL, FUSED_MC2]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L454'
     symbols: [select_moe_comm_method]
+  - source: 'vllm@62d4bc3c:vllm/config/parallel.py#L940-L1009'
+    symbols: [sync_dp_state, cpu_all_reduce_]

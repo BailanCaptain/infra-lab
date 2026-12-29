@@ -44,18 +44,18 @@ chapters:
   - '04'
 order: 105
 sources:
-  - 'vllm@ced6857a:vllm/utils/platform_utils.py#L44-L57'
+  - 'vllm@62d4bc3c:vllm/utils/platform_utils.py#L44-L54'
   - 'vllm@62d4bc3c:vllm/model_executor/model_loader/utils.py#L239-L261'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L303-L307'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L875'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L948'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1023-L1046'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware.py#L16-L35'
   - 'https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf'
   - 'https://www.hiascend.com/doc_center/source/zh/canncommercial/80RC2/developmentguide/opdevg/Ascendcopdevg/atlas_ascendc_10_0008.html'
   - 'https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/triton_utils.py#L11-L22'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L571'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: hardware-devices
@@ -65,7 +65,7 @@ relations:
     kind: builds-on
     note: 承接算力屋顶与带宽斜坡，从五级存储的物理容量–带宽–延迟权衡解释搬运墙的根源
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 前面的 [Roofline](roofline-and-metrics.md) 已经说明带宽会锁住计算速度；初学者常接着问：“既然片上 SRAM 读写那么快，为什么不干脆把整张加速卡都做成 `64 GB` SRAM？”弄清这道物理约束（以及主机与设备空间如何分界，详另见[设备内存](device-memory.md)），才能接上后续 [AI Core](ai-core.md) 的片上流水线与 [FlashAttention](ascend-flash-attention.md) 的分块搬运：
@@ -144,6 +144,8 @@ HBM 和计算核之间有全芯片共享的 **L2 缓存**。多核重复读同�
 
 ## 两条端到端数据搬运链路：冷启动加载与单步前向计算
 
+MRV2 通过 `load_model()` 装载模型，再由 `determine_available_memory()` 试跑并核算 KV 预算。对逐层分配缓存的多组模型，Worker 还会按组修正预算。A5 支持低比特权重和共享专家融合，实际搬运量取决于各层采用的格式。
+
 ```wiki-diagram
 file: memory-hierarchy-specimen-dma
 ```
@@ -167,7 +169,7 @@ $$t_{\text{weight-read}} = \frac{16\text{ GB}}{1600\text{ GB/s}} = 10\text{ ms /
 
 ## 存储链路约束与排障核对
 
-| 边界项 | 触发条件与精确约束（`v0.30.0` 主基线） | 表现与工程处置 |
+| 边界项 | 触发条件与精确约束（`v0.34.0` 主基线） | 表现与工程处置 |
 | --- | --- | --- |
 | **锁页内存配额撞上容器限制** | `NPUPlatform.is_pin_memory_available()` 恒为 `True`；大权重卸载或高频异步传输锁定物理页不可被 OS 回收 | 容器 `ulimit -l`（`memlock`）不足时报错；先核实宿主机余量和锁页额度。`VLLM_WEIGHT_OFFLOADING_DISABLE_PIN_MEMORY=1` 只影响权重卸载与恢复，不能控制输入元数据 |
 | **跨 NUMA 节点访存拉低主机带宽** | 多路服务器未做亲和绑核，Worker 跨片间总线读远端内存槽 | 冷启动读盘、CPU 卸载与输入打包带宽跌落；按 [CPU 绑核](cpu-binding.md)绑定近端核与内存 |
@@ -176,11 +178,9 @@ $$t_{\text{weight-read}} = \frac{16\text{ GB}}{1600\text{ GB/s}} = 10\text{ ms /
 
 ## 对照源码
 
-本节汇总与锁页内存、权重加载、显存探测和四族硬件定义直接相关的 `v0.30.0` 基线源码锚点，以及硬件规格一手出处（四版本矩阵见上方版本切片）。
-
 ### 源码位置
 
 - **锁页内存与权重卸载入口**：上游 `is_pin_memory_available()` 与 `is_uva_available()` 查询当前平台能力 [C1]；权重 CPU 卸载/恢复路径结合 `VLLM_WEIGHT_OFFLOADING_DISABLE_PIN_MEMORY` 分配锁页内存 [C2]；昇腾 `NPUPlatform.is_pin_memory_available()` 恒返回 `True` [C3]。
-- **显存探测、加载与硬件档案**：`NPUWorker.determine_available_memory` 与 `load_model` 负责显存探测与权重 H2D 装载 [C4][C5]；四族硬件类型 `AscendDeviceType` 收口于 `device/hardware.py` [C6]。
-- **硬件架构规格一手出处**：《昇腾 950 NPU 架构白皮书》给出 4×高速内存模块（`144/96 GB`、`4 TB/s`）、全芯片 `128 MB`（950PR `128/112 MB`）L2 与核内 L1/L0/UB 规格 [S7]；CANN Ascend C 开发文档定义 GM、L1、L0A/B/C、UB 与 MTE 分工 [S8]；NVIDIA Hopper 官方架构博客提供 H100 SXM5 `80 GB` HBM3（`3.35 TB/s`）、`50 MB` L2 与 SM `256 KB` 合并池对照口径 [S9]。
+- **显存探测、加载与硬件档案**：`NPUWorker.determine_available_memory` 与 `load_model` 负责显存探测与权重 H2D 装载 [C4][C5]；四族硬件类型 `AscendDeviceType` 收口于 `device/hardware.py` [C6]，A5 的格式与融合能力见 [C11]。
+- **硬件架构规格一手出处**：《昇腾 950 NPU 架构白皮书》给出 4×高速内存模块（`144/96 GB`、`4 TB/s`）、全芯片 `128 MB`（950PR `128/112 MB`）L2 与核内 L1/L0/UB 规格 [S7]；CANN Ascend C 开发文档定义 GM、L1、L0A/B/C、UB 与 MTE 分工 [S8]；NVIDIA Hopper 官方架构博客提供 H100 SXM5 `80 GB` HBM3（`3.35 TB/s`）、`50 MB` L2 与 SM `256 KB` 合并池对照口径 [S9]。未设环境变量且设备未报告有效 UB 容量时，`triton_utils.py` 采用 `192 KiB` 兜底值 [C10]。
 - **推导与假设边界**：DDR4/DDR5 单通道、HBM3 单栈、PCIe 4.0/5.0×16 理论有效载荷及 `16 GB ÷ 1600 GB/s = 10 ms/token` 为按标称位宽与取整权重推导的理想下界 [D][A]。

@@ -1,46 +1,31 @@
 pageId: dynamic-chunked-pp
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-12"
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 保留完整的动态分块流水线（CPP），采用非负最小二乘（nnls）拟合并支持 MRV2 异步调度；v0.32.0rc 发出 RFC #21304 日落弃用告警；v0.34.0 与 main 已整体移除 CPP 全部配置、预测器、调度器与引擎补丁。
+  v0.34.0 已删除按耗时预测块长的调度器。main 仍然拒绝旧配置，普通分块预填充可继续使用。
 matrix:
   - aspect: "功能生命周期与配置入口"
     cells:
-      releases/v0.30.0: "完整可用；推荐配置于 `additional_config.scheduler_config.profiling_chunk_config`（顶层兼容解析） [C1]"
-      releases/v0.32.0rc: "**进入日落弃用期**：启用时打印 `deprecated as of v0.32.0 ... RFC #21304` 告警，运行逻辑暂保留 [C4]"
-      releases/v0.34.0: "**已整体移除**（PR #21310）：删除 `ProfilingChunkConfig`、预测器、调度器与 `patch_profiling_chunk.py`；`patch_engine_core.py` 无 `_apply_profiling_patches` 调用 [C6]"
-      main: "维持移除状态，不可再配置 `profiling_chunk_config` [C7]"
-  - aspect: "异步调度与拟合公式"
+      releases/v0.34.0: "`SchedulerConfig` 未声明 CPP 键，未知字段交给 Pydantic 校验 [C1]"
+      main: "相同的严格校验 [C2]"
+  - aspect: "分块依据"
     cells:
-      releases/v0.30.0: "支持 MRV2 异步调度（`ProfilingChunkAsyncScheduler`，拒 MRV1+async）；改用 `nnls` 非负最小二乘拟合 $a\\sum C(C+H)+b\\sum C+cN$，N 为请求数 [C2][C3]"
-      releases/v0.32.0rc: "延续 `ProfilingChunkAsyncScheduler` 与 `nnls` 拟合 [C5]"
-      releases/v0.34.0: "已随 CPP 整体移除"
-      main: "已移除"
-  - aspect: "调度器互斥与覆盖关系"
+      releases/v0.34.0: "按 token 预算和长预填充阈值排程 [C3]"
+      main: "延续预算和阈值逻辑 [C4]"
+  - aspect: "调度器装配"
     cells:
-      releases/v0.30.0: "要求 `PP > 1`；与 `enable_balance_scheduling`、`DyntraLB` 互斥报 `ValueError`；允许搭 `ShortRequestFirst`；`BatchJobAware` 在后覆盖 `scheduler_cls` [C2]"
-      releases/v0.32.0rc: "延续上述互斥与覆盖关系"
-      releases/v0.34.0: "已随 CPP 整体移除"
-      main: "已移除"
+      releases/v0.34.0: "同步、异步 CPP 调度器均已移除 [C5]"
+      main: "平台也不再装配 CPP [C6]"
 notes: |
-  ### 升级关注点
-  - 若生产环境在 `v0.30.0` 上启用了 `profiling_chunk_config`，升级到 `v0.32.0rc` 会收到 RFC #21304 日落告警；升至 `v0.34.0` 或 `main` 前必须先从 `--additional-config` 移除该键，否则严格模式校验直接报错。
-  - 历史 GLM-5.3-Flash 双机 16 卡固定 `PP = 1` 限制及改切 `PP = 2` 时的 `4,480..8,144` 块长区间与混合层耗时分析见 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+  迁移时从 `scheduler_config` 删除整个 `profiling_chunk_config` 键。保留 `enabled: false` 也无法通过未知字段校验 [C1][C2]。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L735"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1407"
-  - "vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L205"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L740-L774"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1552"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
-  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1786-L1847"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1812-L1873"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L728-L787"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L720-L779"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1774-L1825"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1845-L1898"
+verified: [releases/v0.34.0, main]

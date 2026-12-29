@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" width="880" height="500" role="img" aria-label="同一对部分结果从“各自算完”走到“各自拿到完整和”。通信必须取得两卡的贡献，随后才能交给下一段。数字复用集合通信页的教学例子，图中间只表示数据交换与求和，不指定具体通信算法。">
-  <title>同一对部分结果从“各自算完”走到“各自拿到完整和”。通信必须取得两卡的贡献，随后才能交给下一段。数字复用集合通信页的教学例子，图中间只表示数据交换与求和，不指定具体通信算法。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" width="880" height="500" role="img" aria-label="两卡各有一份部分和。交换后按位置相加，两卡都得到完整结果。中间只表示通信依赖，采用集合通信页的示意数字。">
+  <title>两卡各有一份部分和。交换后按位置相加，两卡都得到完整结果。中间只表示通信依赖，采用集合通信页的示意数字。</title>
   <defs><marker id="ascend-950-handoff-intuition-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="ascend-950-handoff-intuition-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
   <rect x="32" y="50" width="816" height="112" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="48" y="38" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">本地计算完成：每卡只有自己的贡献</text>
@@ -46,5 +46,5 @@
   <text x="82" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 0</text>
   <text x="578" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 1</text>
   <text x="438" y="180" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">交换数据，按位置求和</text>
-  <text x="440" y="480" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">任何一份贡献迟到，完整结果就要继续等</text>
+  <text x="440" y="480" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">较晚到达的部分和决定最早完成时间</text>
 </svg>

@@ -9,7 +9,7 @@ legacyAnchors:
   常见误解: 昇腾量化评测与压测口径核对
   生产边界与防坑速查表: 昇腾量化评测与压测口径核对
 summary: >-
-  把量化验收拆成产物一致性、中间数值、任务质量、五项显存指标与达标吞吐；基于 v0.30.0 Qwen3 标尺与 910B3 微基准解释为什么文件变小不等于显存同比例下降、也不等于推理翻倍提速，并给出可复核的五步对照验收流程。
+  把量化验收拆成产物一致性、中间数值、任务质量、五项显存指标与达标吞吐；基于 v0.34.0 Qwen3 标尺与 910B3 微基准解释为什么文件变小不等于显存同比例下降、也不等于推理翻倍提速，并给出可复核的五步对照验收流程。
 aliases:
   - 量化验收
   - 量化评估
@@ -37,22 +37,23 @@ sources:
   - 'https://huggingface.co/docs/transformers/perplexity'
   - 'https://arxiv.org/html/2306.00978v4'
   - 'https://arxiv.org/abs/2402.02750v2'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L1-L20'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L20'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/evaluation/using_evalscope.md#L1-L20'
-  - 'vllm@ced6857a:vllm/benchmarks/serve.py#L568-L658'
-  - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L228-L248'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L1-L22'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L20'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/evaluation/using_evalscope.md#L1-L18'
+  - 'vllm@62d4bc3c:vllm/benchmarks/serve.py#L602-L693'
+  - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L102-L305'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L80-L135'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L36'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L292
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
 relations:
   - to: quantization-methods
     kind: builds-on
     note: 确定量化对象、方法与校准之后，用同一标准比较候选产物
   - to: quantization
     kind: builds-on
-    note: 逐层 W8A8/FP8 选路与硬件反量化回退是产物一致性核查的首要对象
+    note: 逐层 W8A8/FP8 选路与硬件能力检查是产物一致性核查的首要对象
   - to: kv-cache-quantization
     kind: builds-on
     note: 长上下文与前缀复用验收必须把缓存量化误差与权重量化分开评估
@@ -62,11 +63,10 @@ relations:
   - to: roofline-and-metrics
     kind: builds-on
     note: 量化提速验证依赖 TTFT/TPOT/ITL 性能三角与 Roofline 带宽/算力瓶颈判据
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: S
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
 
 ## 量化模型能回答问题，就算成功了吗？
@@ -123,7 +123,9 @@ $$\text{MSE} = \frac{1}{n}\sum_{i=1}^{n}(\hat{x}_i - x_i)^2, \qquad \text{Rel-L2
 
 完整容量报告至少应分列五项读数：磁盘权重包（checkpoint）体积、加载完成后的静态权重驻留、启动转换瞬间峰值、代表性负载下的稳态运行峰值，以及冷启动[显存探测](kv-cache-memory-profiling.md)后最终划出的可用 KV 缓存块数。尤其要区分「预留给 KV 缓存池的总显存」与「当前并发请求实际占用的块」：引擎把省出的权重空间自动划进缓存池时，卡上总显存占用率可能纹丝不动，真正体现收益的是**可用 KV 块数的净增量**（并发上限能否兑现还受计算与延迟目标约束）。
 
-以 `v0.30.0` 主基线的 **`Qwen3-8B`** 为例：单卡 `BF16` 全量静态权重约 `15.26 GiB`，其中不共享词表的 `embed_tokens` 与 `lm_head`（`2 × 151,936 × 4,096 × 2 B`）占 **`2.32 GiB`**，其余 `36` 层注意力与 MLP 权重占 **`12.94 GiB`**。按常规 `W8A8` 配方保留 `embed_tokens` 与 `lm_head` 为 `BF16`、仅将 `36` 层注意力与 MLP 压成 `INT8`（`6.47 GiB`）时，静态权重驻留降至约 **`8.79 GiB`**（静算差值 **`-6.47 GiB`**，尚未计入 `FRACTAL_NZ` 布局补齐、逐通道缩放/偏移、`FP32` scale 副本与动态量化工作区；实际多出多少可用 KV 块必须重新跑显存探测）。反过来，若在不支持原生 `FP8` 矩阵乘的 Atlas A2（910B）/ A3（910C）上加载社区常见的原生分块 `FP8`（block-wise FP8）权重，`v0.30.0` 的 `AscendFp8BlockLinearMethod` 会在加载后将其反量化回 `BF16` 并走普通浮点矩阵乘（`unquantized_gemm`）——磁盘文件确实小了一半，卡上权重驻留却弹回约 `15.26 GiB`（到 `v0.34.0+` 则改为启动期直接抛 `NotImplementedError` 拦截，避免假装跑在 FP8 上，见文末版本差异）。权重与缓存各自的字节推导见[量化页](quantization.md#省下什么付出什么)与[KV cache 量化页](kv-cache-quantization.md#页和整卡为什么不一定跟着减半)。
+以 `v0.34.0` 主基线的 **`Qwen3-8B`** 为例：单卡 `BF16` 全量静态权重约 `15.26 GiB`，其中不共享词表的 `embed_tokens` 与 `lm_head`（`2 × 151,936 × 4,096 × 2 B`）占 **`2.32 GiB`**，其余 `36` 层注意力与 MLP 权重占 **`12.94 GiB`**。按常规 `W8A8` 配方保留 `embed_tokens` 与 `lm_head` 为 `BF16`、仅将 `36` 层注意力与 MLP 压成 `INT8`（`6.47 GiB`）时，静态权重驻留降至约 **`8.79 GiB`**（静算差值 **`-6.47 GiB`**，尚未计入 `FRACTAL_NZ` 布局补齐、逐通道缩放/偏移、`FP32` scale 副本与动态量化工作区；实际多出多少可用 KV 块必须重新跑显存探测）。
+
+验收昇腾 950 的分块 FP8 时，把 `fp8_mode` 记进结果表。默认 `"mxfp8"` 会重新量化，`"native"` 沿用原包的 `128×128` 块尺度，两组结果应分开报告。A2/A3 加载这种包会抛出 `NotImplementedError`，无法用它测得原生 FP8 吞吐。权重与缓存各自的字节推导见[量化页](quantization.md#省下什么付出什么)与[KV cache 量化页](kv-cache-quantization.md#页和整卡为什么不一定跟着减半)。
 
 ## 权重字节减半，推理会快一倍吗？
 
@@ -142,7 +144,7 @@ $$S = \frac{T_{\text{orig}}}{T_{\text{new}}} = \frac{100}{80} = 1.25, \qquad \De
 file: quantization-evaluation-fig-amdahl-bar
 ```
 
-`Ascend 910B3` 真机微基准（`M=2048, K=4096, N=4096`，Stream-47 Steps 2–4，对应 **`Qwen3-8B`** 线性投影宽度，见[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）直观印证了这条规律：只看算子纯执行时长（Duration 之和）时，纯 `W8A8` 量化矩阵乘 `QuantBatchMatmulV3`（`195.61 µs`）相对 `BF16` `MatMulV3`（`256.61 µs`）提速 `1.312×`；独立动态量化算子 `DynamicQuant` 多出的 `31.79 µs`（向量量化计算与额外 `HBM` 往返）会立刻把两算子 Duration 之和的提速压回 `1.128×`，连同 `AddRmsNorm` 三算子之和降至 **`1.095×`**（`320.19 → 292.45 µs`）。若进一步按同流端到端跨度（`t_end,last − t_start,first`）计入 Eager 下发产生的核间 `Wait Time`，W8A8 反而从 `388.26 µs` 拉长至 **`457.90 µs`（`0.848×`）**。真实执行还会重叠数据搬运与计算，必须拉取算子时间线确认关键路径。同时，小批解码、大批预填充与长上下文注意力的瓶颈不同：仅权重量化（weight-only）看权重访存带宽，`W8A8` 要确认命中低精度矩阵核，KV 量化则看历史容量与读取带宽；不同芯片（如 GPU 与昇腾 NPU）的带宽/算力比及算子融合程度不同，不能照搬论文加速倍数，三类收益必须以目标设备时间线实测为准。
+`Ascend 910B3` 真机微基准（`M=2048, K=4096, N=4096`，Stream-47 Steps 2–4，对应 **`Qwen3-8B`** 线性投影宽度，见[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）直观印证了这条规律：只看算子纯执行时长（Duration 之和）时，纯 `W8A8` 量化矩阵乘 `QuantBatchMatmulV3`（`195.61 µs`）相对 `BF16` `MatMulV3`（`256.61 µs`）提速 `1.312×`；独立动态量化算子 `DynamicQuant` 多出的 `31.79 µs`（向量量化计算与额外 `HBM` 往返）会立刻把两算子 Duration 之和的提速压回 `1.128×`，连同 `AddRmsNorm` 三算子之和降至 **`1.095×`**（`320.19 → 292.45 µs`）。若进一步按同流端到端跨度（`t_end,last − t_start,first`）计入 Eager 下发产生的核间 `Wait Time`，W8A8 反而从 `388.26 µs` 拉长至 **`457.90 µs`（`0.848×`）**。真实执行还会重叠数据搬运与计算，必须拉取算子时间线确认关键路径。同时，小批解码、大批预填充与长上下文注意力的瓶颈不同：仅权重量化（weight-only）看权重访存带宽，`W8A8` 要确认命中低精度矩阵核，KV 量化则看历史容量与读取带宽；不同芯片（如 GPU 与昇腾 NPU）的带宽/算力比及算子融合程度不同，不能照搬论文加速倍数，三类收益必须以目标设备时间线实测为准。
 
 服务侧压测必须分清四项核心指标并严守服务端与客户端边界：
 
@@ -159,21 +161,23 @@ file: quantization-evaluation-fig-three-gate
 
 ## 五步落地对照验收流程
 
-无论是 `v0.30.0` 标准标尺模型（单卡 `Qwen3-8B` / 多卡 `Qwen3-30B-A3B`），还是跨机异构部署（如[GLM-5.3-Flash 双机部署](glm-5-3-flash-two-node.md#部署前提)与[GLM 分册三](glm-5-3-flash-kv-and-mtp.md)），都应先固定模型来源、并行切分拓扑与输入模板，并明确区分「固定硬件卡数比效果」与「固定质量目标比资源」。随后沿三道闸门顺序执行五步：
+无论是 `v0.34.0` 标准标尺模型（单卡 `Qwen3-8B` / 多卡 `Qwen3-30B-A3B`），还是跨机异构部署（如[GLM-5.3-Flash 双机部署](glm-5-3-flash-two-node.md#部署前提)与[GLM 分册三](glm-5-3-flash-kv-and-mtp.md)），都应先固定模型来源、并行切分拓扑与输入模板，并明确区分「固定硬件卡数比效果」与「固定质量目标比资源」。随后沿三道闸门顺序执行五步：
 
 1. **封存版本与配方快照**：记录磁盘权重包哈希、量化描述文件、校准工具版本、`vllm` / `vllm-ascend` 提交号与昇腾异构计算架构（CANN）版本，逐层确认权重、激活和 KV 缓存的实际数据类型与命中算子分支。
-2. **加载期抽检格式与布局**：抽查单层权重的转置方向、`FRACTAL_NZ` 布局与缩放系数轴向，先把格式错读和硬件静默回退（如 `v0.30.0` 在 A2 上反量化分块 FP8）拦在门外。
+2. **加载期抽检格式与布局**：抽查单层权重的转置方向、`FRACTAL_NZ` 布局与缩放系数轴向，再核对 `fp8_mode` 和实际执行的算子。
 3. **逐层数值排查与独立集质量评测**：锁输入模板与确定性采样，对照前向中间张量排除异常分歧；随后在隔离于校准集的任务集上跑分语言、代码、数学与长上下文评测。
 4. **五项显存核对与稳态服务压测**：质量过闸后，记录磁盘权重包体积、加载后静态驻留、启动转换瞬间峰值、代表性负载下的稳态运行峰值与可用 KV 块净增；再按代表性预填充、解码、长上下文与并发负载跑稳态压测并报 P95/P99 与 Goodput。
 5. **单变量回溯复测**：质量未过闸时依次排查敏感层、校准样本覆盖与格式/布局错误；显存或速度未过闸时通过时间线排查反量化回退、未融合量化算子、通信与排队，每次只改一个变量复测。昇腾常用评测与压测工具 **AISBench** 与 **EvalScope** 的实操命令、预热剔除和双端口径对齐见[AISBench 与 EvalScope 实战](aisbench-and-evalscope.md)。
 
+同时保存客户端首包时间和服务端计时。若流式响应提供 `metrics`，客户端会把 `time_to_first_token_ms`、`queue_time_ms` 转为秒，分别记作 `server_ttft`、`server_queue_time`。缺字段时保留空值，不能按零延迟计算。
+
 ## 昇腾量化评测与压测口径核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **A2/A3 加载原生分块 FP8 静默反量化** | 在不支持原生 FP8 矩阵乘的 Atlas A2（910B）/ A3（910C）上加载 block-wise FP8 权重 | `v0.30.0` 展开回 `BF16` 走普通矩阵乘，显存弹回 2× 且无 FP8 加速（`v0.34.0+` 直接报错）；验收前必查驻留显存与日志 |
+| **A2/A3 加载分块 FP8 失败** | 硬件不支持该权重格式，启动抛 `NotImplementedError` | 用真实 BF16 权重或 ModelSlim INT8 包重新建立对照 |
 | **未融合动态量化与核间等待吞掉矩阵乘加速** | `W8A8` 线性层前若未融合归一化与动态量化（`DynamicQuant` 独立下发）或未以图模式收紧核间间隙 | `910B3` 实测纯矩阵乘 `1.312×` 提速会被独立 `DynamicQuant` 压回 `1.128×`、三算子 Duration 之和 `1.095×`，Eager 同流含 `Wait Time` 更反转至 `0.848×`；性能验收必拉算子时间线 |
-| **混用客户端与服务端 TTFT / 单包多词 ITL** | 将客户端含网络排队的首包时间当成引擎 TTFT，或将流式多词分片间隔当成 ITL | 掩盖真实推理加速或误判解码卡顿；按[AISBench 与 EvalScope 实战](aisbench-and-evalscope.md)统一口径（`v0.34.0+` 可从流式末帧 `data["metrics"]` 采集 `server_ttft`） |
+| **混用客户端与服务端 TTFT / 单包多词 ITL** | 将客户端含网络排队的首包时间当成引擎 TTFT，或将流式多词分片间隔当成 ITL | 掩盖真实推理加速或误判解码卡顿；按[AISBench 与 EvalScope 实战](aisbench-and-evalscope.md)统一口径（可从流式末帧 `data["metrics"]` 采集 `server_ttft`） |
 | **单输出词请求的 `TPOT = 0` 约定** | `output_len <= 1` 时 `vllm bench serve` 将该请求排除出普通 TPOT，但在 Goodput 判定中记 TPOT 为 `0` | 短回复占比过高时 Goodput 偏乐观；压测报告必须公开输入/输出长度分布与单 token 请求比例 |
 | **拿校准集做验收 / 看分后调阈值** | 评测集与校准样本重叠，或先看掉点幅度再倒推合格标准 | 线上真实任务严重退化；严守数据隔离并在跑测前锁定任务与延迟红线 |
 | **只看总吞吐忽略尾延迟与超时** | 高并发压测总吞吐上升，但 P95/P99 超过业务延迟目标 | 违反服务级别目标；始终以带明确 TTFT/TPOT/E2EL 阈值的 Goodput 作为最终准入门槛 |
@@ -187,6 +191,6 @@ file: quantization-evaluation-fig-three-gate
 ### 源码位置
 
 - **通用指标与学术依据**：数值排查与分层敏感性分析参考 PyTorch 量化实践指南[S1]；自回归 PPL 定义与滑窗边界参考 Hugging Face 文档[S2]；仅权重量化的访存动机与运行时反量化参考 AWQ §4[S3]；K/V 分组方向差异参考 KIVI 论文[S4]（不据此宣称昇腾已原生实现 KIVI）。
-- **昇腾评测文档与量化算子路径（`v0.30.0`）**：性能压测、AISBench 与 EvalScope 入口见官方开发指南[S5][S6][S7]；动态 `W8A8` 融合矩阵乘 `npu_quant_matmul` 与提前量化输入见 `w8a8_dynamic.py`[C10]；原生分块 FP8 在 `v0.30.0` 按是否 `is_950()` 分流为重定量 MXFP8 或反量化回 `model_dtype` 见 `fp8_block.py`[C11]；`910B3` `QuantBatchMatmulV3`（`195.61 µs`）与 `BF16` 对比微基准取自真机实测记录[M12]。
-- **上游压测指标统计（`v0.30.0`）**：`vllm/benchmarks/serve.py` 中的 `calculate_metrics` 实现 `output_len > 1` 的 TPOT 计算、单输出词在 `goodput_config_dict` 下记 `0` 以及全部配置目标同时满足（`s >= r`）才计入 `good_completed` 的判定逻辑[C8]；`endpoint_request_func.py` 记录客户端首包 `ttft`、分片 `itl` 与末帧 `usage`[C9]。
+- **昇腾评测文档与量化算子路径（`v0.34.0`）**：性能压测、AISBench 与 EvalScope 入口见官方开发指南[S5][S6][S7]；动态 `W8A8` 融合矩阵乘 `npu_quant_matmul` 与提前量化输入见 `w8a8_dynamic.py`[C10]；分块 FP8 的两种计算路径和硬件检查见 [C11][C13]。910B3 的 `195.61 µs` 来自历史微基准 [M12]。
+- **上游压测指标统计（`v0.34.0`）**：`vllm/benchmarks/serve.py` 中的 `calculate_metrics` 实现 `output_len > 1` 的 TPOT 计算、单输出词在 `goodput_config_dict` 下记 `0` 以及全部配置目标同时满足（`s >= r`）才计入 `good_completed` 的判定逻辑[C8]；`endpoint_request_func.py` 记录客户端首包 `ttft`、分片 `itl` 与末帧 `usage` 及可选的服务端时延[C9]。
 - **示意设定与待核**：$x = (1, 2, 4)$ 误差算例与 `100 ms → 80 ms` 无重叠耗时算例为教学设定[A]；误差公式、显存四笔账与加速比关系为静态推导[D]。待核：具体业务模型在目标昇腾集群（A2/A3/A5）上开启 `W8A8` 或 `C8` 后的端到端任务分数、可用 KV 块净增与稳态 Goodput 须按本页五步流程现场实测确认。

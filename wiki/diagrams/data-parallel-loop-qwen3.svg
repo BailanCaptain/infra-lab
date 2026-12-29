@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="Qwen3-8B 稠密模型 DP=2 主循环：副本 0 独立调度计算 A 和 C，副本 1 队列为空时直接阻塞休眠，零跨组通信与零陪跑" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="标准 Qwen3-8B 稠密模型 DP=2（TP=1）主循环：启动期经 reconfigure_for_independent_dp_rank 将两副本内部重配为独立单实例，各持完整 36 层权重（~15.26 GiB）、独立 Scheduler 与 18 MiB/块物理 KV 池；当副本 0 跑请求 A、C 而副本 1 队列为空时，副本 1 直接阻塞休眠等待新请求，全程 0 次跨组 All-Reduce、0 次宽度对齐、0 次 dummy batch 陪跑" font-family="var(--font-sans)">
 <title>Qwen3-8B 稠密数据并行（DP=2）：双独立副本循环与空闲阻塞休眠（零陪跑）</title>
 <desc>展示 Qwen3-8B 稠密模型 DP=2 部署下，前端 API Server 按负载将请求派往两个独立 EngineCoreProc：副本 0 活跃执行 run_busy_loop，副本 1 队列空时阻塞休眠，两副本间无任何 All-Reduce 或 dummy batch。</desc>
 <defs>

@@ -1,14 +1,18 @@
 mode: native-svg
 id: mooncake-connector-fig-reshard-and-selector
 caption: >-
-  Mooncake 连接器非对称 TP KV 头拼装机制与 v0.30.0 / main 家族选型决策图：上半幅以 8 KV 头、P=TP4 对 D=TP2 为例，说明按实际持有头计算的有效头比 r_head = min(TP_P, H_kv) / min(TP_D, H_kv)，对照 V1（D 拉后重排）与 Layerwise（P 发前重排）以及 MLA/DCP 约束；下半幅汇总 GQA + C8 禁用普通 MooncakeConnector、V1/V2/Layerwise/Hybrid/D2RH/AscendStore 选型及 256 登记段上限。
+  8 个 KV 头从 P 端 4 卡搬到 D 端 2 卡，每张 D 卡要拼两张 P 卡的头。V1 在 D 读后重排，逐层推送在 P 发前重排。下半图按量化格式、传输方向和状态类型选择连接器。
 size: [900, 526]
 pins:
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L955-L974
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L954-L975
     symbols: [pd_tp_ratio, pd_head_ratio, num_head_replica]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1154-L1178
     symbols: [_check_mooncake_c8_kv_cache_quant]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1410-L1427
-    symbols: [_validate_sfa_dcp_kv_sp, cp_kv_cache_interleave_size]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L45-L90
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1891-L1947
+    symbols: [validate_dcp_kv_interleave, cp_kv_cache_interleave_size]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L81-L136
     symbols: [register_connector, KVConnectorFactory]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L23-L40
+    symbols: [MooncakeSFACompatibleConnector]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1509-L1536
+    symbols: [kv_both]

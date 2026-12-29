@@ -1,11 +1,15 @@
 mode: native-svg
 id: context-parallel-fig-matrix
-caption: 上下文并行三条路线（DeepSpeed Ulysses、Ring Attention 与 Ascend PCP+DCP）的通信对象、MLA 单潜头限制及 Ascend v0.30.0 起至 v0.34.0/main 的约束总览（含 MRV2 PCP 门槛、虚拟块不重复乘 PCP 公式与 SFA/GQA/KPool 索引器边界）。
+caption: "Ulysses 交换位置和头，Ring 传 K/V，Ascend PCP 与 DCP 分阶段切分。GQA、MQA 不支持多卡 DCP，KPool 允许 PCP。"
 size: [900, 500]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1650-L1705'
-    symbols: ['_validate_parallel_config', '_validate_model_pcp_dcp_config', 'enable_sfa_dcp_replicated_indexer']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/pcp_manager.py#L225-L250'
-    symbols: ['validate_config', 'CUDAGraphMode']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L251-L275'
-    symbols: ['_compute_dcp_slot_mapping', 'dcp_world_size', 'cp_kv_cache_interleave_size']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2448-L2487'
+    symbols: [_validate_parallel_config, _validate_target_dcp_config, enable_sfa_dcp_replicated_indexer]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/pcp_manager.py#L309-L387'
+    symbols: [validate_config, CUDAGraphMode]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L93-L127'
+    symbols: [compute_slot_mappings, CP_INTERLEAVE, dcp_sharded]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L58-L115'
+    symbols: [virtual_block_size, CP_SIZE, CP_INTERLEAVE]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L811-L829'
+    symbols: [decode_context_parallel_size]

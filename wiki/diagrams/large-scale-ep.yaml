@@ -1,6 +1,6 @@
 layout: figure
 id: large-scale-ep
-caption: 同一批 4 个 token、同样的路由（每个 token 选 2 个专家）。上：EP4 放在一台机器里，每卡 2 个专家，7 份派发都在机内。下：同样 8 个专家摊到两台机器的 8 张卡上，每卡 1 个；其中 3 份派发要跨机器（红线）；热门专家 E3 独占卡 3，最忙的卡从 4 份降到 3 份，平均却从 2 份降到 1 份。小方块是每个专家这一步收到的工作，combine 沿同样的路送回。
+caption: 固定 4 个 token 和它们的专家路由（每个 token 选 2 个专家）。上：EP4 放在一台机器里，每卡 2 个专家，7 份派发都在机内。下：同样 8 个专家摊到两台机器的 8 张卡上，每卡 1 个；其中 3 份派发要跨机器（红线）；热门专家 E3 独占卡 3，最忙的卡从 4 份降到 3 份，平均却从 2 份降到 1 份。小方块是每个专家这一步收到的工作，combine 沿同样的路送回。
 size: [900, 566]
 hardware:
   - { kind: server, at: [16, 52], size: [868, 196], label: 机器 A }
@@ -80,6 +80,9 @@ texts:
   - { at: [876, 20], text: 最忙的卡 4 份 · 平均 2 份 · 跨机 0 份, anchor: end }
   - { at: [24, 290], text: 专家并行 EP8：两台机器，8 张卡，每卡 1 个专家, strong: true }
   - { at: [876, 290], text: 最忙的卡 3 份 · 平均 1 份 · 跨机 3 份, anchor: end, tone: danger }
-  - { at: [44, 550], text: 一份工作：一个 token 交给一个专家 }
+  - { at: [44, 550], text: 一份工作对应一个 token 与一个专家的配对 }
   - { at: [348, 550], text: 派发 · 同一台机器内 }
   - { at: [568, 550], text: 派发 · 跨机器 }
+pins:
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L246-L356'
+    symbols: [token_dispatch, token_combine]

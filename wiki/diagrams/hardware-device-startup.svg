@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 568" width="1040" height="568" role="img" aria-label="NPU Worker 从冷启动设备枚举、显存快照校验、集合通信建组到服务就绪的四道硬件与运行时门禁蓝图" font-family="var(--font-sans)">
-  <title>冷启动硬件与运行时门禁蓝图：选卡、显存快照、集合通信建组到服务就绪</title>
+  <title>NPU Worker 从选卡到服务就绪</title>
   <desc>左侧主干按依赖顺序列出步骤 1 NPUPlatform 家族与可见卡映射、步骤 2 _init_device 选卡与 aclrtGetMemInfo 空闲显存核查、步骤 3 集合通信 HCCL 建组、步骤 4 ModelRunner 权重加载与 profile_run 预热直至开放服务；右侧对应展示三类拦截退出/挂起点及运行期主机与设备职责边界。</desc>
   <defs>
     <marker id="hds-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>

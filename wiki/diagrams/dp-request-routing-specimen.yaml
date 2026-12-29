@@ -1,12 +1,12 @@
 layout: figure
 id: dp-request-routing-specimen
-caption: 数为示意（单前端、KV 缓存占用率 ≤ 50%）。上面一条路：请求 A 的请求头指定组号 0，前端跳过打分与本地排队补记，直接派给 DP0，但仍把本地在途计数 engine_inflight 加 1。下面一条路：请求 B 未写组号，前端综合在途数与快照队列打分，派给分数更小的 DP1，同时在本地记排队 +1、在途 +1。右边两组中，实心格表示正在算的请求（running），淡格表示入队后的等待请求（waiting）。
+caption: 示例只考虑新请求，单前端且 KV 占用率不超过 50%。上面一条路：请求 A 的请求头指定组号 0，前端跳过打分与本地排队补记，直接派给 DP0，但仍把本地在途计数 engine_inflight 加 1。下面一条路：请求 B 未写组号，前端综合在途数与快照队列打分，派给分数更小的 DP1，同时在本地记排队 +1、在途 +1。右边两组中，实心格表示正在算的请求（running），淡格表示入队后的等待请求（waiting）。
 size: [900, 476]
 frames:
   - { at: [650, 56], size: [232, 176], label: DP0 · 数据并行组 0, inside: true }
   - { at: [650, 262], size: [232, 176], label: DP1 · 数据并行组 1, inside: true }
 items:
-  - { at: [20, 90], size: [170, 56], text: 请求 A, sub: 请求头写明组号 0, tone: token }
+  - { at: [20, 90], size: [170, 56], text: 请求 A, sub: 显式指定 DP0, tone: token }
   - { at: [20, 272], size: [170, 56], text: 请求 B, sub: 未指定组号, tone: token }
   - { at: [216, 268], size: [192, 64], text: 前端负载计数表, sub: 'DP0 在算6 · DP1 在算3', tone: control, style: plain }
   - { at: [422, 268], size: [216, 64], text: 在途兜底 + 缓存压力打分, sub: DP0 得 7 分 · DP1 得 3 分, tone: control }
@@ -72,3 +72,6 @@ texts:
   - { at: [420, 250], text: ② 没写组号：按在途兜底与缓存压力打分，取最小, anchor: middle, strong: true }
   - { at: [420, 356], text: 3 < 7 → 派给 DP1，本地记排队 +1、在途 +1, anchor: middle, note: true }
   - { at: [450, 460], text: 派定后终生不换组：键值缓存（KV cache）留在该组显存池, anchor: middle, note: true }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980'
+    symbols: [engine_inflight, eng_start_index]

@@ -1,6 +1,6 @@
 layout: figure
 id: sequence-parallel
-caption: 两张卡、4 个 token，一个格子行是一个 token 的隐藏向量。上：只用 TP，行切之后的 All-Reduce 让两张卡都拿到同样的 4 行，残差相加和 RMSNorm 在两张卡上各做一遍。下：TP + SP 把这次 All-Reduce 拆成两半，Reduce-Scatter 之后卡 0 只留前 2 行、卡 1 只留后 2 行，各算各的；到下一对矩阵之前再 All-Gather 拼回 4 行。虚线格是这张卡此刻没有的行。
+caption: 两张卡、4 个 token，每行表示一个 token 的隐藏向量。上：只用 TP，行切之后的 All-Reduce 让两张卡都拿到同样的 4 行，残差相加和 RMSNorm 在两张卡上各做一遍。下：TP + SP 把这次 All-Reduce 拆成两半，Reduce-Scatter 之后卡 0 只留前 2 行、卡 1 只留后 2 行，各算各的；到下一对矩阵之前再 All-Gather 拼回 4 行。虚线格是这张卡此刻没有的行。
 size: [880, 420]
 grids:
   # ---- 只用 TP：两张卡都有完整的 4 行
@@ -67,5 +67,8 @@ texts:
   - { at: [20, 32], text: 只用张量并行 TP, size: 15, strong: true }
   - { at: [20, 252], text: 张量并行 TP + 序列并行 SP, size: 15, strong: true }
   - { at: [667, 104], text: 不用再收集, size: 12.5, note: true, anchor: middle }
-  - { at: [358, 58], text: 两张卡都有 token 0–3，一模一样, size: 12.5, note: true, anchor: middle }
+  - { at: [358, 58], text: 两卡都保留 token 0–3 的完整结果, size: 12.5, note: true, anchor: middle }
   - { at: [358, 278], text: 卡 0 留 token 0、1，卡 1 留 2、3, size: 12.5, note: true, anchor: middle }
+pins:
+  - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L730-L826'
+    symbols: [reduce_scatter, all_gather]

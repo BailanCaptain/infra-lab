@@ -1,58 +1,45 @@
 pageId: attention-cost
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-27"
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 至 v0.34.0 在上游 kv_cache_interface.py 中维持 FullAttentionSpec / MLAAttentionSpec / SlidingWindowSpec / MambaSpec 规格抽象，并在昇腾保留标准、MLA 与 SFA 缓存形状；v0.34.0 拆出 glm5next 独立 draft_groups，main（vllm@65ada0c4）将 FullAttentionSpec / SlidingWindowSpec 合并为统一 AttentionSpec + ManagerConfig（昇腾由 core/kv_cache_compat.py 兼容）。
+  v0.34.0 分设全注意力和滑窗规格。main 由 AttentionSpec 描述页布局，ManagerConfig 表达管理策略，昇腾用兼容层衔接原接口。
 matrix:
-  - aspect: 上游四类缓存规格与页大小计算
+  - aspect: "上游四类缓存规格与页大小计算"
     cells:
-      releases/v0.30.0: "`kv_cache_interface.py` 定义 `FullAttentionSpec`、`MLAAttentionSpec`、`SlidingWindowSpec` 与 `MambaSpec`（区分 `real_page_size_bytes` 与 `page_size_padded`）[C1]"
-      releases/v0.32.0rc: "延续四类规格定义与 `page_size_bytes` / `page_size_padded` 对齐口径 [C4]"
-      releases/v0.34.0: "延续四类规格抽象，行号随新规格扩展顺移至 `L630 / L741 / L915 / L1121` [C7]"
-      main: "上游 `vllm@65ada0c4:kv_cache_interface.py#L150-L563` 将 `FullAttentionSpec` / `SlidingWindowSpec` 合并为统一 `AttentionSpec` + `ManagerConfig`（页字节公式与补齐语义不变），昇腾经 `d9945916:core/kv_cache_compat.py#L72-L96` 兼容 [C11][C13]"
-  - aspect: 昇腾标准注意力、MLA 与 SFA 缓存形状
+      releases/v0.34.0: "`FullAttentionSpec`、`MLAAttentionSpec`、`SlidingWindowSpec`、`MambaSpec` 各自定义容量边界 [C1]"
+      main: "全注意力和滑窗共用 `AttentionSpec`，昇腾保留兼容类 [C2][C3]"
+  - aspect: "昇腾标准注意力、MLA 与 SFA 缓存形状"
     cells:
-      releases/v0.30.0: "`attention_v1.py` 返回五维 `(2, num_blocks, ...)`；`mla_v1.py` 与 `sfa_v1.py` 返回四维 `(num_blocks, block_size, num_kv_heads, head_size)`（SFA 支持块长 `128`）[C2]"
-      releases/v0.32.0rc: "延续五维标准缓存与四维 MLA/SFA 缓存形状 [C5]"
-      releases/v0.34.0: "延续五维标准缓存与四维 MLA/SFA 缓存形状 [C8]"
-      main: "同 `v0.34.0`，三类后端形状签名保持稳定"
-  - aspect: 稀疏按池索引与混合模型物理页分组
+      releases/v0.34.0: "标准缓存五维，MLA 与 SFA 使用四维形状 [C4][C5][C6]"
+      main: "三种后端仍分别定义形状 [C7][C8][C9]"
+  - aspect: "稀疏按池索引与混合模型物理页分组"
     cells:
-      releases/v0.30.0: "`models/glm5next/sparse_attn_indexer_kpool.py` 的 `append_causal_tail` 保持 `topk_tokens + pool_size - 1` 宽度；`cache_config.py` 分主 MLA/KDA 与 indexer/tail 两档页 [C3]"
-      releases/v0.32.0rc: "延续 `append_causal_tail` 与两档物理页分组 [C6]"
-      releases/v0.34.0: "延续稀疏补尾宽度；`cache_config.py` 拆出独立 `draft_groups` 管理投机草稿层缓存组 [C9]"
-      main: "同 `v0.34.0`，延续 `append_causal_tail` 与独立 `draft_groups` [C12]"
-  - aspect: 线性状态与注意力块大小对齐补丁
+      releases/v0.34.0: "`append_causal_tail` 补尾，`draft_groups` 单独计入每块字节 [C10][C11]"
+      main: "保留独立草稿组和补尾 [C12][C13]"
+  - aspect: "线性状态与注意力块大小对齐补丁"
     cells:
-      releases/v0.30.0: "`patch/platform/patch_mamba_config.py` 负责对齐线性状态页与注意力逻辑块大小"
-      releases/v0.32.0rc: "延续 `patch_mamba_config.py` 页对齐逻辑"
-      releases/v0.34.0: "延续 `patch_mamba_config.py` 页对齐逻辑 [C10]"
-      main: "同 `v0.34.0`，块大小对齐策略保持一致"
+      releases/v0.34.0: "按页面大小对齐注意力与线性状态 [C14]"
+      main: "仍检查块长和补齐条件 [C15]"
 notes: |
   ### 升级关注点
-  - 混合模型升级至 `v0.34.0` / `main` 时，投机草稿层缓存组已拆出独立 `draft_groups`，核对显存账单时须按新分组日志逐组核算。
-  - 历史双机 `GLM-5.3-Flash`（`db701c1f`）的 `133K` 满长访存账与 `6,827` token 容量交点已独立归档至 [GLM-5.3-Flash 稀疏 MLA 与 KDA 分册](glm-5-3-flash-attention-and-dsa.md)。
+  - 升级自定义后端时核对管理策略和补齐后的页大小。草稿层单独核算。历史长文算例见 [GLM 稀疏注意力分册](glm-5-3-flash-attention-and-dsa.md)。
 sources:
-  - "vllm@ced6857a:vllm/v1/kv_cache_interface.py#L515-L565"
-  - "vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L373-L396"
-  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L1-L25"
-  - "vllm@5df63a72:vllm/v1/kv_cache_interface.py#L555-L605"
-  - "vllm-ascend@8b228fa5:vllm_ascend/attention/sfa_v1.py#L380-L405"
-  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L26-L52"
-  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L608-L655"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L435-L460"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135"
+  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L559-L1168"
   - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563"
-  - "vllm-ascend@d9945916:vllm_ascend/models/glm5next/cache_config.py#L40-L58"
   - "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L102-L118"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L145-L167"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L437-L500"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/attention_v1.py#L137-L146"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/mla_v1.py#L147-L170"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/sfa_v1.py#L471-L534"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L26-L51"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L199-L406"
+  - "vllm-ascend@d9945916:vllm_ascend/models/glm5next/cache_config.py#L201-L411"
+  - "vllm-ascend@d9945916:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L26-L51"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L160"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L168"
+verified: [releases/v0.34.0, main]

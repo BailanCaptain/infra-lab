@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360" role="img" aria-label="KV cache CPU offload 在主机内存里多存一份：显存里 A 的页被让给 C 以后，主机那份还在；B 用到同一段开头时，先在显存分好空页，再把主机那份搬回来，不用重算">
-  <title>KV cache CPU offload 在主机内存里多存一份：显存里 A 的页被让给 C 以后，主机那份还在；B 用到同一段开头时，先在显存分好空页，再把主机那份搬回来，不用重算</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360" role="img" aria-label="A 的显存页让给 C 后，主机仍有一份副本。B 命中相同前缀时先借空页，再把副本搬回，省去重算。">
+  <title>A 的显存页让给 C 后，主机仍有一份副本。B 命中相同前缀时先借空页，再把副本搬回，省去重算。</title>
   <defs><marker id="kv-cache-cpu-offload-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
   <rect x="12" y="44" width="284" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="28" y="32" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">① A 算完开头：复制一份到主机</text>
   <rect x="308" y="44" width="284" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="324" y="32" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">② 显存紧张：A 的页让给 C</text>
   <rect x="604" y="44" width="284" height="300" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="620" y="32" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">③ B 用同一开头：从主机搬回</text>
+  <text x="620" y="32" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">③ B 命中前缀：从主机搬回</text>
   <path d="M87 156 L87 258" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#kv-cache-cpu-offload-ah-comm)"/>
   <path d="M679 262 L791 156" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#kv-cache-cpu-offload-ah-comm)"/>
   <path d="M735 262 L847 156" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#kv-cache-cpu-offload-ah-comm)"/>

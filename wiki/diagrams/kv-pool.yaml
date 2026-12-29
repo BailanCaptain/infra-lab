@@ -1,6 +1,7 @@
 layout: figure
 id: kv-pool
-caption: 请求 A 有 24 个位置，每段 4 个位置（示意）。本地 prefix caching 已命中前 2 段（8 个位置），池里连续命中到前 5 段（20 个位置）；只有第 3–5 段要从池里搬回，最后一段池里没有，自己算。
+caption: >-
+  示意 24 个位置，每段 4 个。本地已有 8 个，外部池从头连续命中 20 个。扣掉本地已有的两段，只搬第 3 至 5 段，最后 4 个位置自己算。
 size: [900, 350]
 grids:
   - at: [185, 70]
@@ -41,8 +42,8 @@ texts:
   - {at: [751, 56], text: 自己算 4 个位置, anchor: middle, tone: token}
   - {at: [543, 56], text: 从池里搬, anchor: middle, tone: kv}
   - {at: [543, 294], text: "要搬的 = 池命中 20 − 本地命中 8 = 12 个位置", anchor: middle, tone: kv}
-  - {at: [289, 272], text: 前 2 段本地已有，不搬, anchor: middle, note: true}
+  - {at: [289, 272], text: 前两段已在本地，跳过, anchor: middle, note: true}
   - {at: [30, 330], text: "每格一段 = 4 个位置（示意）", note: true}
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L596-L670
-    symbols: [get_num_new_matched_tokens]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_scheduler.py#L254-L329
+    symbols: [get_num_new_matched_tokens, need_to_allocate]

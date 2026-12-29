@@ -1,5 +1,11 @@
 mode: native-svg
 id: hardware-device-startup
 caption: >-
-  NPU Worker 冷启动到请求服务就绪的四道硬件与运行时门禁：先由 NPUPlatform 与 check_ascend_device_type 校验可见设备及 SoC 家族，再经 _init_device 绑定本地 Device 并用 aclrtGetMemInfo 校验空闲显存比例，随后建立机内 HCCS / 跨机 RoCE 的集合通信（HCCL）通信组，最后创建 ModelRunner 完成权重装载、profile_run 峰值探测、KV 池分配及预热录图（compile_or_warm_up_model）后开放服务；任一前置校验不满足即在对应门禁退出或阻塞。
+  先核对设备可见性与芯片家族，再看本地设备绑定和显存快照。分布式建组成功后，Worker 才能完成模型加载和服务准备。
 size: [1040, 568]
+
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L540-L697
+    symbols: [_init_device, NPUModelRunner]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/device/device_config.py#L65-L77
+    symbols: [check_ascend_device_type]

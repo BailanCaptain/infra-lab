@@ -38,17 +38,16 @@ chapters:
   - '13'
 order: 20
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/Fine_grained_TP.md#L1-L240'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L840'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1322-L1432'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1148-L1160'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L175-L215'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L306-L425'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L501-L612'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L263-L450'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/Fine_grained_TP.md#L1-L358'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L902-L907'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1642'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1486-L1500'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L199-L245'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L339-L420'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L494-L642'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L265-L497'
   - 'raw:sha256-51db7d1760c773e59d975a43ab6da61932765363169112c9f38604e667010453.md#L1-L1231'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: tensor-parallel
@@ -70,7 +69,7 @@ relations:
     kind: alternative-to
     note: SP 在同一 TP 组内拆开 All-Reduce 以省归一化与残差重复激活；细粒度 TP 则沿 DP 方向跨不同请求借卡合存特定模块权重
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -83,7 +82,7 @@ rawSources:
 
 在大规模 **MoE**（Mixture of Experts，混合专家，每次仅激活少数专家子网络的稀疏架构）模型的解码（Decode，逐词自回归生成）节点上，为避开每层跨卡 [TP](tensor-parallel.md)（Tensor Parallel，张量并行，多卡合算单层矩阵）的同步等待，工程上常把全局普通 TP 设为 `1`、改开多路 [DP](data-parallel.md)（Data Parallel，数据并行，每卡独立调度一批请求），再配合跨 DP 的 [EP](expert-parallel.md)（Expert Parallel，专家并行）把占大头的路由专家分散到 8 张、16 张甚至 32 张卡上。可这样一来，不属于路由专家的词表嵌入（[embedding](embedding.md)）、输出词表头（[lm_head](lm-head.md)）、注意力输出投影（`o_proj`，把多头注意力结果投影回隐藏维的矩阵）与稠密 **MLP**（多层感知机前馈网络）就不得不在每张 DP 卡上各自存一整份——8 卡存 8 遍，32 卡存 32 遍，挤占了留给 [KV cache](kv-cache.md)（键值缓存，保存历史注意力的显存池）的显存与每步读取权重的带宽。
 
-细粒度 TP（Fine-grained TP）只切分指定模块的权重。它不改动全局 `TP = 1` 的主体布局，而是沿 DP 方向把服务不同请求的几张卡在指定模块上临时编成一组，合存一份该模块的权重、每卡只存其中一片。 `v0.30.0` 主基线支持四个独立模块开关：词表嵌入、`lm_head`、注意力输出投影与稠密 MLP（`v0.34.0+` 进一步扩展至共享专家与线性注意力输入/门控投影，见文末折叠版本矩阵）。
+细粒度 TP（Fine-grained TP）只切分指定模块的权重。它不改动全局 `TP = 1` 的主体布局，而是沿 DP 方向把服务不同请求的几张卡在指定模块上临时编成一组，合存一份该模块的权重、每卡只存其中一片。下面先看词表嵌入、`lm_head`、注意力输出投影与稠密 MLP。另有三个开关分别切共享专家、QKV 输入投影和门控投影。
 
 理解它只需抓住和普通 TP 的两个核心反差：
 
@@ -144,7 +143,7 @@ file: fine-grained-tp
 | 第 0 行（A 的 token，编号 `6`） | $[0,\, 0] + [2,\, 5]$ | **$[2,\, 5]$**，留在卡 0 |
 | 第 1 行（B 的 token，编号 `1`） | $[1,\, 3] + [0,\, 0]$ | **$[1,\, 3]$**，留在卡 1 |
 
-每行恰好只有一张卡查出真值、另一张卡填 `0`，相加精确还原目标向量。注意两次通信的载荷完全不对称：入口 All-Gather 只传很轻的整数编号，出口 Reduce-Scatter 传的是完整隐藏向量；若两卡 token 数不等，实际实现会先在静态缓冲区补齐到统一长度再通信、送回后裁掉多余空行。
+每行恰好只有一张卡查出真值、另一张卡填 `0`，相加精确还原目标向量。注意两次通信的载荷完全不对称：入口 All-Gather 只传很轻的整数编号，出口 Reduce-Scatter 传的是完整隐藏向量；若两卡 token 数不等，实际实现会先补齐到统一长度再通信、送回后裁掉多余空行。
 
 ## 不同模块需要不同通信
 
@@ -182,7 +181,7 @@ file: fine-grained-tp-fig-oproj
 
 如上图（2 卡、$D = 4$ 示意），卡 0 仅收 `[a1, a2]` 与 `[b1, b2]`，卡 1 仅收 `[a3, a4]` 与 `[b3, b4]`，入口载荷比 All-Gather 整条向量少一半。
 
-### 四个模块与 `v0.30.0` 生效守卫全景
+### 四个常用模块怎样通信
 
 | 模块 | 入口通信 | 本卡计算 | 出口送回 |
 | --- | --- | --- | --- |
@@ -195,10 +194,11 @@ file: fine-grained-tp-fig-oproj
 file: fine-grained-tp-fig-dp-group-guard
 ```
 
-在 `v0.30.0` 主基线中，配置能写进去不代表模块必然启用，必须跨过三道关口（另注意两项实现细节：`v0.30.0` 未启用模块的字段应保持默认 `0`，显式填 `1` 仍可能触发 `> 0` 互斥或门禁判定；且 `_create_or_get_group` 按组大小复用通信组缓存，因此配置了相同组大小的多个模块会共享同一套 DP 分片通信组，而非重复建域）：
+七个分组大小默认都是 `1`。只有大于 `1` 才启用切分，且必须是 MoE 模型，组大小要整除 DP。`_create_or_get_group` 会复用同样大小的组。
 
-- **`oproj` / `mlp` 六道硬前提**：要求模型为 MoE 且组大小整除 DP 数；全局 `TP == 1` 且预填充上下文并行 `PCP == 1`（底层建组按 `[PP, DP, TP]` 重塑网格，任意 `PP / PCP` 组合不兼容，`v0.34.0+` 进一步显式要求 `PP == 1, DCP == 1`）；开启非 `NONE` 图模式（**graph mode**，把前向算子录成整图回放的执行模式）；运行于 **PD 分离**（预填充 Prefill 与解码 Decode 拆池部署）的 D 节点（`kv_consumer`）；同时开启 [recompute 调度器](recompute-scheduler.md)（`recompute_scheduler_enable=true`）与 `PreemptOffloadConnector`（抢占卸载连接器）。相比早期版本，`embedding` 不再绑定重算调度器。
-- **图捕获步宽防死锁守卫**：系统估算单步最大宽度 `max_step = min(max_num_batched_tokens, max_num_seqs × decode_query_len)`。若最大图捕获尺寸（`max_cudagraph_capture_size` 或捕获列表最大值）小于 `max_step`，超宽步退回逐算子 eager 执行会导致跨 DP 集合通信步宽失配挂死；因此启动时会告警并静默关闭 `oproj` / `mlp`（`v0.30.0` 清零为 `0`，`v0.32.0rc+` 重置为 `1`）。
+- **`oproj` / `mlp` 六道硬前提**：要求模型为 MoE 且组大小整除 DP 数；全局 `TP == 1` 且预填充上下文并行 `PCP == 1`；开启非 `NONE` 图模式（**graph mode**，把前向算子录成整图回放的执行模式）；运行于 **PD 分离**（预填充 Prefill 与解码 Decode 拆池部署）的 D 节点（`kv_consumer`）；同时开启 [recompute 调度器](recompute-scheduler.md)（`recompute_scheduler_enable=true`）与 `PreemptOffloadConnector`（抢占卸载连接器）。相比早期版本，`embedding` 不再绑定重算调度器。
+- **另外三项**。`shared_expert_tensor_parallel_size` 与 Kimi 投影要求 `TP=PCP=DCP=PP=1`。共享专家不能同时复制或启用 LoRA。`gproj_tensor_parallel_size` 仅支持 `kimi_k31`。`qkv_iproj_tensor_parallel_size` 限 GLM-5.3-Flash 和 Kimi K3.1 的解码端，要求 `TP=PCP=PP=1`，Kimi KDA 还要求分组数整除头数。`requires_graph()` 把共享专家、门控投影和 Kimi KDA 输入投影纳入与 `oproj`、`mlp` 相同的图模式、重算与卸载检查。
+- **图捕获步宽防死锁守卫**：系统估算单步最大宽度 `max_step = min(max_num_batched_tokens, max_num_seqs × decode_query_len)`。若最大图捕获尺寸（`max_cudagraph_capture_size` 或捕获列表最大值）小于 `max_step`，超宽步退回逐算子 eager 执行会导致跨 DP 集合通信步宽失配挂死。普通 `oproj` / `mlp` 会告警并重置为 `1`，共享专家或 Kimi 投影则直接抛 `ValueError`。
 
 ## 省下的和多付的：怎样比？
 
@@ -213,7 +213,7 @@ $$\text{Traffic}_{\text{AG+RS}} = 2 \times (4 - 1) \times 8 \times 4096 \times 2
 
 能否真正提速取决于三件事：**单次前向轮数**（词表与 `lm_head` 全程各 1 轮，`o_proj` 每层 1 轮）、**小批下的集合通信固定启动开销**以及**组内卡是否跨机**（跨机走 RoCE 以太网远程直接内存访问，延迟高于机内 HCCS 高速互联）。
 
-再落到 `v0.30.0` 标准 MoE 模型 **`Qwen3-30B-A3B`**（词表 `151,936`、隐藏维 `2,048`、`tie_word_embeddings = false`，BF16 `2 B`）的单机 8 卡 PD 分离 D 节点（`DP=8, TP=1, EP=8`）计算每卡权重占用：
+再落到 `v0.34.0` 标准 MoE 模型 **`Qwen3-30B-A3B`**（词表 `151,936`、隐藏维 `2,048`、`tie_word_embeddings = false`，BF16 `2 B`）的单机 8 卡 PD 分离 D 节点（`DP=8, TP=1, EP=8`）计算每卡权重占用：
 
 | 核算项（`Qwen3-30B-A3B` 单机 8 卡 `DP=8, TP=1, EP=8`） | 算式（BF16） | 每卡常驻大小 |
 | --- | --- | --- |
@@ -246,20 +246,20 @@ $$\text{Traffic}_{\text{AG+RS}} = 2 \times (4 - 1) \times 8 \times 4096 \times 2
 
 配置校验只放行 MoE 模型。对稠密模型启用会触发 `AssertionError`。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **非 MoE 模型或组大小不整除 DP** | `not model_config.is_moe` 或组大小不能整除 `data_parallel_size` 或为负数 | 启动抛 `AssertionError` / `ValueError`；仅在多路 DP 的 MoE 模型上启用 |
 | **`oproj` / `mlp` 漏配 D 节点前置条件** | 缺少 `TP == 1`、`PCP == 1`、非 `NONE` 图模式、`kv_consumer`、`recompute_scheduler_enable=true` 或 `PreemptOffloadConnector` 任一项 | 配置或平台检查阶段直接抛 `AssertionError`；六项必须同时配齐 |
-| **图捕获尺寸过小导致静默关闭** | `max_cudagraph_capture_size < min(max_num_batched_tokens, max_num_seqs × decode_query_len)` | 告警并静默将 `oproj / mlp` 清零（`v0.32.0rc+` 置 `1`）防跨 DP 死锁；调大捕获上限以重新生效 |
+| **图捕获尺寸过小导致回退或报错** | `max_cudagraph_capture_size < min(max_num_batched_tokens, max_num_seqs × decode_query_len)` | 普通输出投影和 MLP 重置为 `1`，共享专家或 Kimi 投影报错；调大捕获上限以重新生效 |
 | **与 `PCP` 词表分片或 `FlashComm2` 互斥** | `lmhead` / `embedding` 与 `enable_pcp_embedding_lmhead_weight_sharding` 同开，或 `oproj` 与 `FlashComm2`（昇腾注意力输出投影跨卡融合通信方案，`flashcomm2_oproj_tensor_parallel_size`）同开 | 启动抛 `ValueError` / `AssertionError`；按需关闭冲突项 |
 | **`lm_head` 打分行数不整除组大小** | `logits.shape[0] % world_size != 0` 进入 `lmhead_all_to_all` | 运行期抛 `ValueError`；确保批对齐与补齐长度满足组大小整除 |
-| **跨版本默认值突变（`v0.30.0` → `v0.32.0rc+`）** | `v0.30.0` 默认 `0`（显式填 `1` 仍可能命中部分 `> 0` 检查），`v0.32.0rc+` 默认改为 `1`；`v0.34.0+` 扩至 7 个字段 | `v0.30.0` 未启用字段留空或 `0`；升级脚本判断未开启条件应统一用 `<= 1` 而非 `== 0` |
+| **未切分的模块** | 七个字段都默认 `1`，负数校验失败 | 检查最终值是否大于 `1` |
 
 ## 对照源码
 
 ### 怎么开与代码走向
 
-通过 `--additional-config '{"finegrained_tp_config": {"lmhead_tensor_parallel_size": 8, "embedding_tensor_parallel_size": 8}}'` 开启，组大小须整除 `data_parallel_size`[C3]。`v0.30.0` 主基线配置与前向完整链路如下：
+通过 `--additional-config '{"finegrained_tp_config": {"lmhead_tensor_parallel_size": 8, "embedding_tensor_parallel_size": 8}}'` 开启，组大小须整除 `data_parallel_size`[C3]。`v0.34.0` 主基线配置与前向完整链路如下：
 
 ```wiki-diagram
 file: fine-grained-tp-flow
@@ -268,6 +268,6 @@ file: fine-grained-tp-flow
 ### 源码位置
 
 - **官方特性文档与实测基准**：DeepSeek-R1 W8A8 32×A2 实测显存与 TPOT 表见官方 `Fine_grained_TP.md`（总计行仅报告 `9.72 GB` 显存，未报告组合总 TPOT）[S1]；离线核验快照见[S9]。
-- **配置、前提校验与步宽守卫（`v0.30.0`）**：`FinegrainedTPConfig` 四字段定义、非负校验、六道前提及图尺寸不足静默清零在 `ascend_config.py`[C3]；`recompute_scheduler_enable` 绑定在 `ascend_config.py`[C2]；`PreemptOffloadConnector` 强校验在 `platform.py`[C4]。
-- **沿 DP 建组与算子替换**：`_create_or_get_group` 固定 PP/TP 坐标沿 DP 切分通信组[C5]；`AscendVocabParallelEmbedding._forward_with_token_exchange`（静态缓冲 + `all_gather_into_tensor` + 掩码查表 + `reduce_scatter_tensor`）与 `lmhead_all_to_all`（单次 `all_to_all_single`）在 `vocab_parallel_embedding.py`[C6][C7]；`MLPColumnParallelOp`、`MLPRowParallelOp`、`OProjRowParallelOp` 及按层名分派的 `get_parallel_op` 在 `linear_op.py`[C8]。
+- **配置、前提校验与步宽守卫（`v0.34.0`）**：`FinegrainedTPConfig` 七字段定义、非负校验、图模式要求及容量不足时的处理在 `ascend_config.py`[C3]；`recompute_scheduler_enable` 绑定在 `ascend_config.py`[C2]；`PreemptOffloadConnector` 强校验在 `platform.py`[C4]。
+- **沿 DP 建组与算子替换**：`_create_or_get_group` 固定 PP/TP 坐标沿 DP 切分通信组[C5]；`AscendVocabParallelEmbedding._forward_with_token_exchange`（补齐 + `all_gather` + 掩码查表 + `reduce_scatter`）与 `lmhead_all_to_all`（单次 `all_to_all_single`）在 `vocab_parallel_embedding.py`[C6][C7]；`MLPColumnParallelOp`、`MLPRowParallelOp`、`OProjRowParallelOp` 及按层名分派的 `get_parallel_op` 在 `linear_op.py`[C8]。
 - **推演与待核边界**：8 词 2 卡查表/打分、`1 GiB / k=4 / b=8` 的 `384 KiB` ring 字节账与 `Qwen3-30B-A3B` 单机 8 卡 `1.01 GiB` 词表节省均为按公式与模型维度推出的教学算例[A][D]；官方实测表未给出词表嵌入提速 `1.0 ms` 与 `o_proj` 退化 `1.5 ms` 的逐算子 profiling 拆解，且四项同时启用的真实组合 TPOT 仍须在目标负载实测确认[I]。

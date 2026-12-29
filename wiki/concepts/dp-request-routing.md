@@ -9,7 +9,7 @@ legacyAnchors:
   常见误解: 一条新请求进来派给哪一个-dp-组
   生产边界与防坑速查表: 部署模式约束与常见报错核对
 summary: >-
-  开启数据并行（DP）后，前端服务进程为每条新请求选定归属的 DP 组：请求头指定组号则直接派往并计入本前端在途数，否则综合在途请求兜底、队列条数与 KV 缓存占用率斜坡罚分挑出分数最小的组。本文基于 v0.30.0 主基线拆解选组优先级、计数同步滞后、偏斜代价、三种部署模式与运行边界。
+  流式续传优先回到原引擎。普通新请求可用请求头指定组号，否则前端按在途请求数、队列长度和 KV 缓存压力选组。
 aliases:
   - DP 请求路由
   - DP routing
@@ -36,24 +36,24 @@ chapters:
 order: 35
 sources:
   - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L111-L155'
-  - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1350-L1490'
-  - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1525-L1620'
-  - 'vllm@ced6857a:vllm/entrypoints/generate/base/serving.py#L238-L256'
-  - 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L290-L315'
-  - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L23-L56'
-  - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L146-L176'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1571-L1680'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980'
+  - 'vllm@62d4bc3c:vllm/entrypoints/generate/base/serving.py#L193-L211'
+  - 'vllm@62d4bc3c:vllm/v1/engine/input_processor.py#L370-L396'
+  - 'vllm@62d4bc3c:vllm/v1/engine/coordinator.py#L23-L53'
+  - 'vllm@62d4bc3c:vllm/v1/engine/coordinator.py#L148-L182'
   - 'vllm@62d4bc3c:vllm/v1/engine/coordinator.py#L260-L292'
   - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L1388-L1399'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2154-L2200'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2460-L2468'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2718-L2776'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3048-L3060'
   - 'vllm@62d4bc3c:vllm/v1/pool/late_interaction.py#L15-L36'
   - 'vllm@62d4bc3c:vllm/config/parallel.py#L174-L191'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L890-L905'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2160-L2285'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L1067-L1086'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2411-L2546'
   - 'vllm@62d4bc3c:vllm/entrypoints/cli/serve.py#L80-L117'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1078-L1106'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1428-L1455'
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1325-L1328"
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: data-parallel
@@ -69,7 +69,7 @@ relations:
     kind: alternative-to
     note: DP 请求路由在入口按估计负载一次派定组别；Balance Scheduling 在派定后于组内准入侧通过全局闸门防止单组顶满滚雪球
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-28'
 origin: gap
 ---
 
@@ -125,7 +125,7 @@ $$B_{\text{prefix}} = \frac{2{,}048}{16} = 128\text{ 块}, \qquad T_{\text{same}
 
 ## 怎么挑：把一次选组一步步算出来
 
-**前端每派一条普通文本生成请求，按固定顺序走完四步：看请求头、逐组算分、本地补记、登记投递**（自 `v0.34.0` 起，最前面还会先查流式输入会话亲和 `streaming_reqs`，命中在途请求直接复用原组，详见文末四版本矩阵）。
+前端先更新 `streaming_reqs` 中的流式会话记录。若请求 ID 已在 `reqs_in_flight`，直接返回原引擎，不重新打分或重复计数。没有命中的文本生成请求才走下面四步。
 
 1. **看请求头。** 前端从 HTTP 请求头 `X-data-parallel-rank` 中读取组号。值能解析成整数时，直接选中该组，跳过后面的逐组打分与本地 `waiting` 补记，但**仍会把该组的本地在途计数 `engine_inflight` 加 `1`**。值不是整数当作没写；是整数但超出 `0` 到「组数 − 1」范围时，请求在入口就被直接拒绝。
 2. **逐组算分。** 从当前扫描起点 `eng_start_index` 依次往后比较，只有得分**严格小于**当前最小值才替换，平分时先比到的组胜出。每次选组结束后，起点自动往后旋转一组，避免多组平分时长期偏向 `DP0`：
@@ -161,7 +161,7 @@ file: dp-request-routing-fig-score-sync
 file: dp-request-routing-flow
 ```
 
-1. **引擎报数。** 每个 DP 组的 `EngineCore` 按步循环运转（见[一圈按什么顺序走](vllm-engine-core.md#一圈按什么顺序走一条示意请求转两圈)）：步前把输入队列里新到的请求收进 `waiting`，报一次 `(running, waiting)` 与 KV 占用率；算完这一步，再报一次。仅当 `(running, waiting)` 条数变化时才重新采集并上报（单纯 `kv_cache_usage` 随长请求解码增长而不伴随条数变化时，引擎不会重新采集发送；协调器的 `5 s` 心跳仅重发已缓存的旧统计，无法刷新这类 KV 增长，须等到下一次条数变化触发引擎新上报）。其中 `waiting` 条数同时包含因资源条件暂未满足而被暂存到跳过队列（`skipped_waiting`）里的请求。
+1. **引擎报数。** 每个 DP 组的 `EngineCore` 按步循环运转（见[一圈按什么顺序走](vllm-engine-core.md#一圈按什么顺序走一条示意请求转两圈)）：步前把输入队列里新到的请求收进 `waiting`，报一次 `(running, waiting)` 与 KV 占用率；算完这一步，再报一次。仅当 `(running, waiting)` 条数变化时才重新采集并上报（单纯 `kv_cache_usage` 随长请求解码增长而不伴随条数变化时，引擎不会重新采集发送；协调器的 `5 s` 心跳仅重发已缓存的旧统计，无法刷新这类 KV 增长，须等到下一次条数变化触发引擎新上报）。这里的等待数是三条队列的长度之和，分别为 `waiting`、`kv_holding_waiting` 和 `async_kv_waiting`。
 2. **协调器推送。** DP 协调器（`DPCoordinatorProc`）负责汇总全部 DP 组的状态。普通统计推送的默认最小间隔为 `100 ms`；轮询聚合逻辑使用约 `50 ms` 作为轮询最小超时下界（`min_timeout`，用于在间隔临近时收齐同一轮各组上报，并非在 `100 ms` 之上固定叠加 `50 ms`）。若各组数值长时间不变，协调器按 `5 s` 间隔重发一次心跳快照。
 3. **前端换表。** 前端收到推送后，整张替换各组的 `(waiting, running, u_KV)` 快照，两次推送之间本地补记的 `waiting` 随之被引擎真实值接替；但本前端独立维护的 `engine_inflight` 不会被清空，依然守住负载下界。
 4. **请求入队延迟。** 前端派出的请求先停留在目标 `EngineCore` 的进程间输入队列里。引擎正在执行当前步的前向计算时不收新请求，要等本步结束、下一圈开头才把它们收进 `waiting`，此时报出的计数里才会出现它们。
@@ -201,14 +201,14 @@ file: dp-request-routing-flow
 
 ## 部署模式约束与常见报错核对
 
-| 场景 / 常见坑点 | `v0.30.0` 主基线行为与限制 | 工程处置与核验要点 |
+| 场景 / 常见坑点 | `v0.34.0` 主基线行为与限制 | 工程处置与核验要点 |
 | --- | --- | --- |
 | **请求头 `X-data-parallel-rank` 值越界或非整数** | 非整数静默当作未指定；整数越界 `[0, num_ranks)` 直接在入口抛 `ValueError` 拒收（`hybrid / external` 上限为本机组数） | 外部网关注入组号前须校验本机/全局组数上限，避免把全局 rank 错填给 `hybrid` 节点 |
 | **稠密模型尝试开启 `external` 负载均衡** | 启动直接报 `ValueError: Non-MoE models do not support external data parallel mode.` | 稠密模型做外部负载均衡直接拉起多套独立 vLLM 实例加外部反向代理，不要传 `--data-parallel-*` |
 | **`headless` 节点混配 `hybrid`，或单组节点推断成 `hybrid`** | `headless + hybrid` 触发断言失败；本机仅 `1` 组推断成 `hybrid` 时自动降级为 `external` 并打印 warning | 仅跑引擎的从节点务必加 `--headless` 且不开启 `-dph`；确认启动日志未意外切换为 `external` |
-| **弹性 EP（Elastic EP）与 `hybrid / external` 同开** | 启动直接抛 `NotImplementedError`，因弹性扩缩容依赖单前端协调 | 启用 Elastic EP 时保持默认 `internal` 路由模式 |
+| **弹性 EP 与混合路由同开** | `hybrid` 与弹性 EP 不兼容 | 上游弹性 EP 要求 EPLB，昇腾禁用这一组合。更换路由模式也无法解除限制 |
 | **高前缀复用业务直接用默认 `internal` 路由** | 默认打分只看条数和组级 KV 占用率，会把同前缀请求拆散到不同 DP 组导致重复预填充 | 长系统提示或多轮对话业务建议用前缀感知外部网关配合请求头指定或 `external` 模式 |
-| **流式输入（streaming input）续传跨版本升级** | `v0.30.0 / v0.32.0rc` 无流式会话亲和；`v0.34.0+` 新增 `streaming_reqs` 优先复用原 DP 引擎 | 升级至 `v0.34.0+` 后流式会话自动粘连原组，核对长会话对单组 KV 池的水位影响 |
+| **流式续传集中到同一组** | 已在途的请求复用原引擎 | 核对长会话对该组 KV 池的影响 |
 
 ## 对照源码
 
@@ -227,7 +227,7 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 - 组号越界：`ValueError: data_parallel_rank <k> is out of range [0, <N>).`（`hybrid / external` 下上限为本机组数）。
 - 非 MoE 模型开 `external`：`ValueError: Non-MoE models do not support external data parallel mode.`。
 - 同时开 `hybrid` 与 `external`：`ValueError: Cannot use more than one data parallel load balancing mode.`；`headless` 配 `hybrid` 触发 `data_parallel_hybrid_lb is not applicable in headless mode`。
-- 本机仅 `1` 组却推断成 `hybrid`：日志告警 `data_parallel_hybrid_lb is not eligible when data_parallel_size_local = 1, autoswitch to data_parallel_external_lb.`；Elastic EP 混配 `hybrid / external` 抛 `NotImplementedError`。
+- 本机仅 `1` 组却推断成 `hybrid`：日志告警 `data_parallel_hybrid_lb is not eligible when data_parallel_size_local = 1, autoswitch to data_parallel_external_lb.`；上游 Elastic EP 混配 `hybrid` 抛 `NotImplementedError`。昇腾对弹性 EP 和 EPLB 的互斥校验见 [C18]。
 
 ### 开销和什么时候别开
 
@@ -236,12 +236,12 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
 
 ### 源码位置
 
-| 职责 | `v0.30.0` 基线固定源码位置 |
+| 职责 | `v0.34.0` 基线固定源码位置 |
 | --- | --- |
-| 客户端选类、快照替换与选组四步（在途兜底 + KV 斜坡） | `vllm@62d4bc3c:vllm/v1/engine/core_client.py#L111-L155`、`#L1350-L1490`、`#L1525-L1620` [C1][C2][C3] |
-| 请求头读取 `X-data-parallel-rank` 与越界校验 | `vllm/entrypoints/generate/base/serving.py#L238-L256`、`vllm/v1/engine/input_processor.py#L290-L315` [C4][C5] |
-| 协调器 `100 ms` 最小推送间隔、`50 ms` 聚合与 `5 s` 重推 | `vllm/v1/engine/coordinator.py#L23-L56`、`#L146-L176`、`#L254-L286` [C6][C7][C8] |
-| 引擎每步前后上报计数及 `kv_cache_usage`；`waiting` 含 `skipped_waiting` | `vllm/v1/engine/core.py#L1074-L1085`、`#L2154-L2200`、`vllm/v1/core/sched/scheduler.py#L2460-L2468` [C9][C10][C11] |
-| 池化 late interaction、部署模式约束与 Ascend 校验 | `vllm/v1/pool/late_interaction.py#L15-L36`、`parallel.py#L148-L165`、`#L890-L905`、`arg_utils.py#L2160-L2285`、`serve.py#L78-L115`、`platform.py#L1078-L1106` [C12][C13][C14][C15][C16][C17] |
+| 客户端选类、快照、流式续传和选组 | `core_client.py` [C1][C2][C3] |
+| 请求头读取 `X-data-parallel-rank` 与越界校验 | `vllm/entrypoints/generate/base/serving.py`、`vllm/v1/engine/input_processor.py` [C4][C5] |
+| 协调器 `100 ms` 最小推送间隔、`50 ms` 聚合与 `5 s` 重推 | `coordinator.py` [C6][C7][C8] |
+| 引擎每步前后上报计数及 `kv_cache_usage`；等待数合并三条队列 | `vllm/v1/engine/core.py`、`vllm/v1/core/sched/scheduler.py` [C9][C10][C11] |
+| 池化 late interaction、部署模式约束与 Ascend 校验 | `vllm/v1/pool/late_interaction.py`、`parallel.py`、`arg_utils.py`、`serve.py`、`platform.py` [C12][C13][C14][C15][C16][C17] |
 
 **推导与待核边界。** 「快照落后单步耗时加 `100 ms` 量级」[D]、「前缀复用 `2,048` token 差额」[D]与「连续四条请求本地记账演变」[D]由源码推送节拍与分页块规则静态推导；多前端高并发下实机平均推送延迟 [I]、以及多前端并发下 late interaction 与 `engine_inflight` 的细粒度交互尚缺线上压测轨迹 [I]。

@@ -1,6 +1,7 @@
 layout: figure
 id: ascend-950-remote-access
-caption: 同样读取卡 1 的 [10,20]，URMA 通过队列异步提交工作，UB Memory 按地址直接发出读取。紫色线表示跨卡访问或数据，灰色虚线表示提交/完成关系。图只画路径与依赖，线长不代表延迟；具体完成与可见性遵守接口约定。
+caption: >-
+  同样读取卡 1 的 [10,20]，URMA 通过队列提交，UB Memory 按地址读取。紫线表示跨卡数据，虚线表示提交与完成关系。线长不代表时延。
 size: [880, 650]
 frames:
   - { at: [24, 52], size: [832, 254], label: URMA：先提交工作，之后取得完成依据 }
@@ -37,4 +38,4 @@ texts:
   - { at: [758, 421], text: 远端内存, anchor: middle, size: 13 }
   - { at: [122, 225], text: 收到的数据, anchor: middle, size: 13 }
   - { at: [122, 543], text: 返回的数据, anchor: middle, size: 13 }
-  - { at: [553, 591], text: 远端地址可访问，仍不等于本地访存延迟, anchor: middle, size: 14 }
+  - { at: [553, 591], text: 按地址读远端，仍需跨卡传输, anchor: middle, size: 14 }

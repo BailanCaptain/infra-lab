@@ -1,23 +1,16 @@
 mode: native-svg
 id: kv-cache-cpu-offload-flow
 caption: >-
-  KV Cache CPU Offload 四角色异步存/取协议时序（OffloadingConnector）：调度侧按 offload_prompt_only 筛选完整保存段并随调度清单下发；计算流写完源页后由 wait_stream 同步触发独立 D2H 异步流写入宿主机块池，未存完前源页受保护禁止覆写；全组 Worker 经 get_finished 回报完成后才登记哈希可用；新请求 B 两级查找命中主机后分配空页并挂起 WAITING_FOR_REMOTE_KVS，经独立 H2D 流异步拉回并等待全组回报后在下一步恢复前向。
+  调度器为 A 生成保存任务，计算写完后才可复制到主机。所有参与的工作进程回报完成后，B 才能命中这份副本。B 借到空页后先挂起，搬回完成才恢复计算。
 size: [1160, 720]
 pins:
-  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1016-L1065"
-    symbols:
-      - get_num_new_matched_tokens
-  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1464-L1560"
-    symbols:
-      - _build_store_jobs
-  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1901-L1930"
-    symbols:
-      - request_finished
-  - source: "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1195-L1230"
-    symbols:
-      - WAITING_FOR_REMOTE_KVS
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L65-L264"
-    symbols:
-      - SingleDirectionNPUOffloadingHandler
-      - transfer_async
-      - get_finished
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1359-L1414
+    symbols: [get_num_new_matched_tokens]
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1975-L2020
+    symbols: [_build_store_jobs]
+  - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L2531-L2576
+    symbols: [request_finished]
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1574-L1593
+    symbols: [WAITING_FOR_REMOTE_KVS]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L117-L282
+    symbols: [SingleDirectionNPUOffloadingHandler, transfer_async, get_finished]

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 690" width="1160" height="690" role="img" aria-label="HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构：顶部双行图例区分角色与流向；上区展示 vllm-ascend 建组拦截五分支分派、四元组注册表去重三隔离域与底层 libhccl.so 常驻 HBM 通信域 STATE；下区呈现上限挤压 KV cache 预算（含 Ascend 910B3 真机 non_torch 跳变）与下限硬拦截 MC2 DispatchFFNCombine 窗口校验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.30.0 主基线）</title>
-  <desc>T1 架构蓝图：上区展示 GroupCoordinatorPatch 拦截、get_hccl_config_for_pg_options 五分支分派（200M / 100M / 50M / 1M / None）、_HCCL_PG_REGISTRY 四元组去重（shared / mc2 / eplb 三复用域）与 libhccl.so 底层独立通信域收发双份常驻 non_torch HBM STATE；下区对照上限挤压（before_create 快照扣减 KV 预算及 910B3 non_torch 实测跳变）与下限硬拦截（MC2 DispatchFFNCombine 读 HCCL_BUFFSIZE 按 (m*k*topK*1B)*3 + 10 MiB 校验）。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 690" width="1160" height="690" role="img" aria-label="HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构：顶部双行图例区分角色与流向；上区展示 vllm-ascend 建组拦截四分支分派、四元组注册表去重三隔离域与底层 libhccl.so 常驻 HBM 通信域 STATE；下区呈现上限挤压 KV cache 预算（含 Ascend 910B3 真机 non_torch 跳变）与下限硬拦截 MC2 DispatchFFNCombine 窗口校验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.34.0 主基线）</title>
+  <desc>逐组配置、注册表复用和 KV 预算。昇腾 910B3 历史测量来自 c09d3e20，数据包含 HCCL 和运行时分配。</desc>
   <defs>
     <marker id="hc-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,8 +17,8 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.30.0 主基线）</text>
-  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">五分支分派 · 四元组注册表去重 · 非 torch 扣 KV 上限 vs MC2 窗口下限</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.34.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">四分支分派 · 四元组注册表去重 · 非 torch 扣 KV 上限 vs MC2 窗口下限</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
   <!-- Legend Row 1: Domain Roles -->
@@ -48,23 +48,23 @@
   <!-- Row A: Group Creation, Deduplication Registry, and Underlying HCCL Domain STATE (y=96..348) -->
   <!-- Left Domain: vllm-ascend Dispatch (x=16..370) -->
   <rect x="16" y="96" width="354" height="252" rx="10" fill="#e8edff" fill-opacity="0.26" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#3a4f93">1. vllm-ascend 建组拦截与五分支分派</text>
+  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#3a4f93">1. vllm-ascend 建组拦截与四分支分派</text>
 
   <rect x="28" y="128" width="330" height="48" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
   <text x="40" y="148" font-size="12.5" font-weight="700" fill="#17211f">GroupCoordinatorPatch 接管建组入口</text>
   <text x="40" y="166" font-size="12" fill="#66716d">调 get_hccl_config_for_pg_options(name)</text>
 
   <rect x="28" y="184" width="330" height="152" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="40" y="203" font-size="12" font-weight="700" fill="#17211f">v0.30.0 五分支分派（1 M = 1024² B）</text>
+  <text x="40" y="203" font-size="12" font-weight="700" fill="#17211f">v0.34.0 四分支分派（1 M = 1024² B）</text>
 
   <!-- Five Dispatch Rows -->
   <text x="40" y="226" font-size="12" fill="#17211f" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">world/tp/ep/pp/dcp/pcp/edp</text>
   <rect x="274" y="211" width="74" height="20" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
   <text x="311" y="225" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">200 M</text>
 
-  <text x="40" y="250" font-size="12" fill="#17211f">dynamic_eplb（动态均衡）</text>
+  <text x="40" y="250" font-size="12" fill="#17211f">etp / kvpp（默认组示例）</text>
   <rect x="274" y="235" width="74" height="20" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
-  <text x="311" y="249" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">100 M</text>
+  <text x="311" y="249" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">200 M</text>
 
   <text x="40" y="274" font-size="12" fill="#17211f">dp（按规模取下限保底）</text>
   <rect x="274" y="259" width="74" height="20" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
@@ -95,13 +95,13 @@
   <rect x="428" y="200" width="308" height="76" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="440" y="219" font-size="12.5" font-weight="700" fill="#065f56">三条隔离复用域（_resolve_reuse_domain）</text>
   <rect x="438" y="230" width="90" height="36" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="483" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">shared</text>
+  <text x="483" y="243" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">shared</text>
   <text x="483" y="261" text-anchor="middle" font-size="12" fill="#66716d">常规并行</text>
   <rect x="537" y="230" width="90" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
-  <text x="582" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">mc2</text>
+  <text x="582" y="243" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">mc2</text>
   <text x="582" y="261" text-anchor="middle" font-size="12" fill="#66716d">通算融合</text>
   <rect x="636" y="230" width="90" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
-  <text x="681" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">eplb</text>
+  <text x="681" y="243" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">eplb</text>
   <text x="681" y="261" text-anchor="middle" font-size="12" fill="#66716d">专家均衡</text>
 
   <rect x="428" y="284" width="308" height="52" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
@@ -160,7 +160,7 @@
   <text x="462" y="483" text-anchor="middle" font-size="12" fill="#065f56">目标−(权重+峰值+增量)</text>
 
   <rect x="28" y="508" width="530" height="154" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
-  <text x="40" y="528" font-size="12" font-weight="700" fill="#7a3a6a">Ascend 910B3 真机实测 non_torch 跳变（含 HCCL 域 + 运行时）</text>
+  <text x="40" y="528" font-size="12" font-weight="700" fill="#7a3a6a">昇腾 910B3 历史实测 · c09d3e20（含 HCCL 与运行时）</text>
 
   <text x="40" y="551" font-size="12" fill="#17211f">Qwen3-8B · TP=1（无跨卡）</text>
   <rect x="264" y="540" width="10" height="14" rx="3" fill="#b8bcb5"/>

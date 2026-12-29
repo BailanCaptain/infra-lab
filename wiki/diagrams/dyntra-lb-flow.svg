@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 630" width="900" height="630" role="img" aria-label="左边是每组引擎每步转的一圈，右边是全局还有活时 DyntraLB 在这一步末尾多做的事；虚线表示计划要到下一步开头才执行。v0.30.0 上游在第 1 步及之后每 16 步（默认可配）跨组同步，但只要全局未闲，DyntraLB 每步照跑；候选被选中仍须通过后续调度检查。">
-  <title>左边是每组引擎每步转的一圈，右边是全局还有活时 DyntraLB 在这一步末尾多做的事；虚线表示计划要到下一步开头才执行。v0.30.0 上游在第 1 步及之后每 16 步（默认可配）跨组同步，但只要全局未闲，DyntraLB 每步照跑；候选被选中仍须通过后续调度检查。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 630" width="900" height="630" role="img" aria-label="上游第 1 步及之后默认每 16 步检查各组状态。只要仍有未完成请求，DyntraLB 每步都检查是否均衡。虚线表示计划要等下一步才能执行，候选仍须通过准入检查。">
+  <title>上游第 1 步及之后默认每 16 步检查各组状态。只要仍有未完成请求，DyntraLB 每步都检查是否均衡。虚线表示计划要等下一步才能执行，候选仍须通过准入检查。</title>
   <defs><marker id="dyntra-lb-flow-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="dyntra-lb-flow-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
   <rect x="20" y="60" width="400" height="500" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="36" y="84" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">每组的引擎核心 · 每步一圈</text>
   <rect x="470" y="60" width="410" height="500" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="486" y="84" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">全局还有活时多做的事</text>
+  <text x="486" y="84" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">仍有请求时检查均衡</text>
   <path d="M220 156 L220 196" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#dyntra-lb-flow-ah-ink)"/>
   <path d="M220 252 L220 292" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#dyntra-lb-flow-ah-ink)"/>
   <path d="M220 348 L220 388" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#dyntra-lb-flow-ah-ink)"/>

@@ -1,41 +1,25 @@
 mode: native-svg
 id: context-parallel-paths
-caption: >-
-  Ascend 上下文并行（PCP + DCP）双阶段切分与三条注意力通信路径架构蓝图（v0.30.0 主基线）：上区展示 AscendPCPManager 的 DualChunkSwap 头尾配对、Decode 轮询与常驻交错 KV 块表（虚拟块按 block_size × dcp_world_size 计算且不重乘 PCP）；下区三条路径分别呈示 PCP 非分块 K/V All-Gather、MLA/稀疏 SFA 分块收上下文潜向量，以及 Decode/GQA 分块送 Q 读本地 KV 后经 all_to_all_single 与 npu_attention_update 按 LSE 重归一化合并。
+caption: "MRV2 在预填充时配对头尾片段，解码时按请求分工。交错 KV 按 DCP 分片，MLA / SFA 的局部结果经 dcp_a2a_fused 合并。"
 size: [1160, 628]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1650-L1710'
-    symbols:
-      - _validate_parallel_config
-      - _validate_model_pcp_dcp_config
-      - enable_sfa_dcp_replicated_indexer
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/pcp_manager.py#L165-L250'
-    symbols:
-      - validate_config
-      - CUDAGraphMode
-      - broadcast_replicated_hidden_states
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/common_cp.py#L241-L298'
-    symbols:
-      - _process_attn_out_lse
-      - _npu_attention_update
-      - all_to_all_single
-      - npu_attention_update
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L251-L275'
-    symbols:
-      - _compute_dcp_slot_mapping
-      - dcp_world_size
-      - cp_kv_cache_interleave_size
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L73-L100'
-    symbols:
-      - enable_kvpp
-      - decode_context_parallel_size
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L576-L586'
-    symbols:
-      - sfa_dcp_force_tmajor_restore
-      - enable_pcp_o_proj_weight_sharding
-      - enable_pcp_embedding_lmhead_weight_sharding
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2448-L2487'
+    symbols: [_validate_parallel_config, _validate_target_dcp_config, enable_sfa_dcp_replicated_indexer]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/pcp_manager.py#L347-L387'
+    symbols: [validate_config, CUDAGraphMode]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L848-L868'
+    symbols: [merge_prefill_chunks, npu_attention_update]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L93-L127'
+    symbols: [compute_slot_mappings, CP_INTERLEAVE, dcp_sharded]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L78-L108'
+    symbols: [enable_kvpp, decode_context_parallel_size]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L680-L689'
+    symbols: [sfa_dcp_force_tmajor_restore, enable_pcp_o_proj_weight_sharding, enable_pcp_embedding_lmhead_weight_sharding]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L109-L134'
-    symbols:
-      - enable_pcp_embedding_lmhead_weight_sharding
-      - get_pcp_group
-      - get_tp_group
+    symbols: [enable_pcp_embedding_lmhead_weight_sharding, get_pcp_group, get_tp_group]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L58-L115'
+    symbols: [virtual_block_size, CP_SIZE, CP_INTERLEAVE]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/common_cp.py#L127-L193'
+    symbols: [_merge_dcp_attention_output, dcp_a2a_fused]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/dcp_utils.py#L22-L65'
+    symbols: [DCPManager, dcp_world_size]

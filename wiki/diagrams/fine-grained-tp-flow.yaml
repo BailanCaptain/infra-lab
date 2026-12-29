@@ -1,12 +1,12 @@
 layout: figure
 id: fine-grained-tp-flow
-caption: v0.30.0 主基线中细粒度 TP 的代码走向。配置先过前提检查（MoE、整除 DP，oproj/mlp 另须满足 TP=1、PCP=1、图模式、D 节点、recompute 调度器与 PreemptOffloadConnector，以及图捕获步宽守卫）。通过后，沿 DP 方向为分组大小 > 1 的模块建通信组；构造模型时词表嵌入与 lm_head 换组、线性层按层名选分组算子；前向时各模块收集输入、算本卡片并送回结果。
+caption: "七个字段默认值均为 1。切分时组大小须整除 DP。图依赖模块还要检查解码节点、重算调度、抢占卸载和图容量，再沿 DP 方向建组、选算子。"
 size: [900, 600]
 items:
-  - { at: [250, 40], size: [400, 52], text: 读配置：每个模块一个分组大小, sub: v0.30.0 默认 0（v0.32.0rc+ 默认 1）, style: plain }
+  - { at: [250, 40], size: [400, 52], text: 读配置：每个模块一个分组大小, sub: 七个字段默认 1，大于 1 才切分, style: plain }
   - { at: [250, 124], size: [400, 56], text: 加载配置时检查前提, sub: MoE、整除 DP；oproj/mlp 须 TP=1、PCP=1 与图模式, tone: control }
-  - { at: [250, 212], size: [400, 56], text: oproj / mlp 绑定重算与抢占卸载, sub: 须开 recompute 与抢占卸载，且过图步宽守卫, tone: control }
-  - { at: [700, 168], size: [180, 56], text: 校验失败退出, sub: 图尺寸不足则静默关闭, tone: danger, style: faded }
+  - { at: [250, 212], size: [400, 56], text: 依赖图的模块检查重算与抢占卸载, sub: 须开 recompute 与抢占卸载，且过图步宽守卫, tone: control }
+  - { at: [700, 168], size: [180, 56], text: 图容量不足, sub: 按模块告警或报错, tone: danger, style: faded }
   - { at: [250, 300], size: [400, 56], text: 建通信组：沿 DP 方向每 k 张卡一组, sub: 只有 PP、TP 坐标相同的卡才组队, tone: comm }
   - { at: [250, 388], size: [400, 56], text: 构造模块时换组、按新组切权重, sub: 词表嵌入和 lm_head 换组；线性层按层名挑算子, tone: weight }
   - { at: [15, 490], size: [205, 56], text: 词表嵌入, sub: 收集编号 → 查表 → 归约送回, tone: token }
@@ -27,13 +27,13 @@ texts:
   - { at: [790, 150], text: 不满足, anchor: middle, size: 13 }
   - { at: [450, 580], text: 进入集合操作前须满足组内形状约定；补齐位置依模块与执行模式, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1322-L1432
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1642'
     symbols: [FinegrainedTPConfig, _validate_preconditions]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L840
-    symbols: [recompute_scheduler_enable]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L175-L215
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L902-L907'
+    symbols: [finegrained_tp_config, recompute_scheduler_enable]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L199-L245'
     symbols: [_create_or_get_group]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L45-L60
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L46-L62'
     symbols: [get_embed_tp_group, get_lmhead_tp_group]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L263-L450
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L265-L497'
     symbols: [get_parallel_op, MLPColumnParallelOp, OProjRowParallelOp]

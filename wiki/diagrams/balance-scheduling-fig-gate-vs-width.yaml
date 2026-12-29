@@ -1,9 +1,11 @@
 mode: native-svg
 id: balance-scheduling-fig-gate-vs-width
-caption: Balance Scheduling 的双环节协同（引擎主循环末尾在 _has_global_unfinished_reqs 处每步经 CPU Gloo 全收集互报在算条数以涵盖陪跑组，下一步接纳排队时按全局最大值等于上限共同落闸），以及只数条数能管与管不到的步宽盲区对照。
+caption: "混部 MoE 在每轮末尾互报在算条数。任一组满额，下一步各组都暂停接收排队请求。即使两组条数接近，预填充也会让两组步宽相差很大。此功能已弃用，开启仍生效。"
 size: [900, 532]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L408'
-    symbols: ['balance_queue', 'max_num_running_reqs', '_select_waiting_queue_for_scheduling']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L447-L465'
+    symbols: [balance_queue, max_num_running_reqs, max_num_active_reqs]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L28-L44'
-    symbols: ['_patch_dp_engine_core_proc', 'DyntraLBDPEngineCoreProc', 'BalanceDPEngineCoreProc']
+    symbols: [_patch_dp_engine_core_proc, DyntraLBDPEngineCoreProc, BalanceDPEngineCoreProc]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1786-L1864'
+    symbols: [_warn_balance_scheduling_deprecated]

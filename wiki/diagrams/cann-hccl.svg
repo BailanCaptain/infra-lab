@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="两张卡 rank 0 与 rank 1 通过框架层、CANN HCCL 与物理链路完成 All-Reduce(SUM) 的实线交出与虚线交回路径" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="两张卡（rank 0 与 rank 1）共同发起一次 All-Reduce(SUM) 的端到端分层路径（以单机 Qwen3-8B TP=2 BF16 的 [T, 4096] 部分和为例）：沿实线箭头向下，框架层交出本地部分和、通信组与求和约定，CANN 内的 HCCL 组织分片收发与归约并经 ACL 调度设备流，底层卡 0 与卡 1 通过物理链路（如机内 HCCS / Unified Bus）交换字节；沿虚线箭头向上，归约后的完整和交回两侧后续算子继续计算" font-family="var(--font-sans)">
 <title>CANN 与 HCCL 双卡 All-Reduce(SUM) 路径：框架请求、HCCL 组织归约与物理链路交换</title>
 <desc>左右对称展示参与者 rank 0（卡 0）与 rank 1（卡 1）：实线向下表示框架交出 [T, 4096] BF16 部分和给 CANN 内的 HCCL，再到设备经物理链路交换归约；虚线向上表示操作完成后两卡各自拿到相同的完整归约和并交回后续计算。</desc>
 <defs>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" width="900" height="645" role="img" aria-label="三类昇腾服务器整机拆解与逻辑设备映射图" font-family="var(--font-sans)">
-  <title>三类昇腾服务器整机拆解与逻辑设备映射图</title>
+  <title>三种昇腾服务器的部件与逻辑设备映射</title>
   <desc>左右两机从正面观察，中间的 A3 从背面观察。A3 的上、下 NPU 抽屉夹着中间的 CPU 抽屉。 DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD, card_id, chip_id, NPUPlatform, ASCEND_RT_VISIBLE_DEVICES</desc>
 
   <image href="./wiki-illustrations/atlas-slot-die-cutaway.webp" x="110" y="122" width="680" height="401" preserveAspectRatio="xMidYMid meet"/>

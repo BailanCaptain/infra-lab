@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 426" width="900" height="426" role="img" aria-label="对称量化 z=0 与非对称量化 z=-128 在全正数区间下的格位利用与截断对比图">
-  <title>对称量化（z=0）与非对称量化（z=-128）在全正数区间 [0, 25.5]、s=0.1 下的格位利用率对比：对称方案把 0 锁在正中，左半 -128..-1 闲置且 x=13 超出 12.7 被截断；非对称方案将 0 移至 -128，256 格全归正数，x=13 存为 q=2 无损还原 13.0。</title>
+  <title>改变零点如何影响 INT8 的可表示区间</title>
   <desc>关联源码符号：get_perchannel_param, weight_scale, weight_offset, get_pertensor_param, input_scale, input_offset, quantize, aclnn_input_scale, aclnn_input_offset</desc>
   <defs>
     <marker id="zp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -73,9 +73,9 @@
     <text x="468" y="304" font-size="13.5" fill="#4d5652">代价：多存整数零点 z，还原需算偏移补偿</text>
   </g>
 
-  <!-- 底部开放式 v0.30.0 源码落点说明 -->
+  <!-- 底部开放式 v0.34.0 源码落点说明 -->
   <g font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-    <text x="18" y="352" font-size="14.5" font-weight="700" fill="#17211f">v0.30.0 工程落点：动态 W8A8 按输出通道存权重缩放尺，前向忽略权重零点</text>
+    <text x="18" y="352" font-size="14.5" font-weight="700" fill="#17211f">v0.34.0 工程落点：动态 W8A8 按输出通道存权重缩放尺，前向忽略权重零点</text>
     <text x="18" y="379" font-size="13.5" fill="#4d5652">静态 W8A8 则离线保存整张量激活缩放尺与整数零点（input_offset），</text>
     <text x="18" y="405" font-size="13.5" fill="#4d5652">加载后展开为算子参数，前向按非对称公式把激活直接压入 INT8 格。</text>
   </g>

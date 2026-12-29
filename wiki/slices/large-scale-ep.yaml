@@ -1,41 +1,37 @@
 pageId: large-scale-ep
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-27"
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 将跨机 MoE 选路收敛为硬件画像驱动的 select_moe_comm_method 并完善 decode 跳过 DP 同步守卫；v0.32.0rc 延续主体逻辑；v0.34.0 与 main 移除旧 enable_mc2_hierarchy_comm 字段（统一用 mc2_comm_alg="hierarchy"），放开弹性 EP 与外置 LB 共存（仅拒 hybrid LB），并在跳过 DP 同步守卫中新增细粒度 TP 图模式与 qkv_iproj 排除项。
+  两版都用 mc2_comm_alg 指定通信算法。分层通信和图依赖的细粒度 TP 都会影响解码端的跨组同步。
 matrix:
   - aspect: "跨机 EP MoE 选路与分层通信开关"
-    baseline: "硬件画像驱动 `select_moe_comm_method`（LoRA+EP 强制 `ALLTOALL`）；`enable_mc2_hierarchy_comm` 标为弃用，由 `mc2_comm_alg=\"hierarchy\"` 接替 [C1]"
-    deltas:
-      releases/v0.34.0: "延续 `select_moe_comm_method`；移除旧 `enable_mc2_hierarchy_comm` 字段，统一经 `get_mc2_comm_alg()` 判定分层通信 [C5]"
+    cells:
+      releases/v0.34.0: "用 `get_mc2_comm_alg()` 解析空串、全连接、分层或第二版全连接。旧布尔键已移除 [C1][C2][C3]"
+      main: "保留硬件、专家数与融合互斥检查 [C8]"
   - aspect: "Decode 侧跳过每步 DP 同步守卫"
-    baseline: "须为 MoE 键值缓存消费端（`kv_consumer`）、关闭分层通信与 MegaMoe，且 `decode` 走 MC2 与（`prefill` 走 MC2 且图不分预填充/解码 P/D，或开 `recompute_scheduler_enable`） [C2]"
-    deltas:
-      releases/v0.34.0: "新增两道排除项：`qkv_iproj_tensor_parallel_size > 1`，以及非草稿模型启用图模式依赖细粒度 TP（`finegrained_tp_config.requires_graph`）时禁止跳过 [C6]"
+    cells:
+      releases/v0.34.0: "MoE 解码端须满足 MC2 路径和预填充或重算条件。分层、MegaMoE、输入投影分组或目标模型依赖图时不能跳过 [C4]"
+      main: "仍需逐项通过门控 [C9]"
   - aspect: "外置 DP 负载均衡与 Mooncake 端口偏移"
-    baseline: "要求 `DP > 1` 且仅限 MoE；`data_parallel_size_local != 1` 报 `ValueError`；`additional_config` 默认严格校验拒绝未知键；Mooncake 端口按 `DP rank × TP × PP × PCP + device_index` 偏移 [C3]"
-    deltas:
-      releases/v0.32.0rc: "延续外置 DP 校验与端口偏移，明确弹性专家并行 Elastic EP 与外置/混合负载均衡 LB 互斥 [C4]"
-      releases/v0.34.0: "延续端口偏移；弹性专家并行放开与外置 DP LB 共存，仅拒绝混合负载均衡（hybrid LB）[C7]"
+    cells:
+      releases/v0.34.0: "上游弹性 EP 允许外置分派，拒绝混合模式。它要求 EPLB，昇腾却禁止两者同开 [C5][C11]"
+      main: "上游和昇腾平台的限制都保留 [C10][C12]"
 notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0+` 时，若配置中仍残留废弃的 `enable_mc2_hierarchy_comm: true`，须替换为 `mc2_comm_alg: "hierarchy"` 以免触发严格配置校验报错。
-  - 历史 GLM-5.3-Flash 双机 16 卡（EP16 跨机第一档、内置单前端 + headless 与场景 M 113 倍载荷跃升）已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
+  外置分派仍要求多组 MoE，单个本地实例的组数设置要与启动方式一致。Mooncake 按 DP 秩、TP、PP、PCP 和设备序号计算端口偏移 [C6][C7]。
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L467"
-  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L710-L715"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1086-L1112"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1442-L1451"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1452-L1520"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L1067-L1080"
   - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2476-L2521"
-  - "vllm@5df63a72:vllm/config/parallel.py#L960-L970"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L410-L465"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1450-L1525"
-  - "vllm@62d4bc3c:vllm/config/parallel.py#L1075-L1080"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2220-L2247"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1112-L1140"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L1470-L1560"
+  - "vllm@65ada0c4:vllm/config/parallel.py#L1194-L1218"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1325-L1328"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1396-L1399"
+verified: [releases/v0.34.0, main]

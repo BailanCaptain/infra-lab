@@ -1,6 +1,7 @@
 layout: figure
 id: ai-qos-flow
-caption: 独立配置脚本在推理启动前运行；apply 写端点并打印交换机命令，unset 尝试恢复端点并打印 undo。两条分支都需要操作者在交换机完成配置，逐层前向执行时才由网络按规则服务流量。
+caption: >-
+  配置工具先写本机端点并打印交换机命令。恢复时，unset 尝试恢复端点并打印 undo，交换机操作仍须单独完成。
 size: [860, 1064]
 pins:
   - { source: 'vllm-ascend@4fdaeb39:tools/ai_qos.py#L270-L319', symbols: [run_unset] }
@@ -10,12 +11,12 @@ frames:
   - { at: [445, 138], size: [395, 665], label: unset · 恢复配置 }
   - { at: [20, 864], size: [820, 175], label: 配置后的请求主线 }
 items:
-  - { at: [220, 20], size: [420, 55], text: 推理启动前 · 运行独立配置脚本, sub: 解析命令后分支, tone: control }
+  - { at: [220, 20], size: [420, 55], text: 推理启动前 · 运行独立配置脚本, sub: 先核对 DSMI 与设备权限, tone: control }
   - { at: [45, 168], size: [345, 65], text: AiqosConfig.set_qos, sub: 选择设备 · 读取或补采端点基线, tone: control }
   - { at: [45, 278], size: [345, 65], text: 按流量等级查映射表, sub: 算出源标签、目标虚拟通道 VL 和优先级, tone: control }
   - { at: [45, 388], size: [345, 65], text: 写入端点配置, sub: 读取失败跳过；写入失败须查日志, tone: comm }
   - { at: [45, 498], size: [345, 65], text: 打印交换机命令 · 保存状态文件, sub: 保存端点基线与本次命令, tone: control }
-  - { at: [45, 683], size: [345, 70], text: 操作者登录交换机应用并核验, sub: 此步由脚本之外完成, tone: comm }
+  - { at: [45, 683], size: [345, 70], text: 操作者登录交换机应用并核验, sub: 提交后核对交换机状态, tone: comm }
   - { at: [470, 168], size: [345, 65], text: run_unset · 读取状态文件, sub: 校验快照是否可恢复, tone: control }
   - { at: [470, 303], size: [155, 65], text: 有效, sub: 进入恢复, tone: control }
   - { at: [645, 303], size: [170, 65], text: 缺失或损坏, sub: 提示后退出 1, tone: danger }

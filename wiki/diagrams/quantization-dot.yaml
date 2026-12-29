@@ -1,6 +1,7 @@
 layout: figure
 id: quantization-dot
-caption: 一个输出元素的四步（数为示意）：激活一行 x 和权重一列 w 各除以自己的缩放系数、舍入成 INT8；上下对齐的两个整数相乘，三个乘积相加得 10438；最后乘回 0.01 × 0.02，得到 2.0876。
+caption: >-
+  示意中一行激活与一列权重分别量化。三个整数乘积相加得到 10438，再乘两边尺度 0.01 和 0.02，输出 2.0876。
 size: [900, 300]
 grids:
   - at: [100, 60]
@@ -77,4 +78,4 @@ texts:
   - { at: [666, 116], text: "w 的系数 = 2.54 ÷ 127", size: 13, note: true }
   - { at: [546, 236], text: "1040 + 3937 + 5461 = 10438", size: 13, note: true, anchor: middle }
   - { at: [770, 237], text: "× 0.01 × 0.02", size: 13, anchor: end }
-  - { at: [826, 276], text: 输出 ŷ, size: 13, strong: true }
+  - { at: [826, 276], text: 还原 ŷ, size: 13, strong: true }

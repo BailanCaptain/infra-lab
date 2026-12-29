@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title -->
-  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">一张卡坏了，MoE 怎样靠冗余槽与失效掩码降级续跑？（教学示意：112 逻辑专家 / 128 物理槽）</text>
+  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">main · 一张卡故障后如何重排？（112 个逻辑专家，128 个物理槽）</text>
   <line x1="14" y1="36" x2="886" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
 
   <!-- STAGE 1: 8 Ranks x 16 physical slots (y=48..148) -->

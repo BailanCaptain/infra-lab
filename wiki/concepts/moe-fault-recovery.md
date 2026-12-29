@@ -4,7 +4,7 @@ title: 一张卡坏了，MoE 为什么还能继续服务？
 type: feature
 origin: direct
 summary: >-
-  跨机专家并行（EP）集群里坏掉一张 NPU，原本会让全组集合通信永久挂死；本页从 128 物理槽 vs 112 逻辑专家的冗余守恒账出发，拆解有界超时发现、Rank Mask 通信屏蔽、EPLB 冗余槽位借用重配，并划清只读专家权重降级续跑与 KV HBM UCE 不可纠正错误的恢复边界。
+  掉卡后要继续服务，存活卡既要绕开故障通信端点，又要装得下全部逻辑专家。用 128 个物理槽和 112 个逻辑专家算清 main 的缩容条件。
 aliases:
   - MoE 容错恢复
   - MoE Fault Recovery
@@ -26,7 +26,7 @@ chapters:
   - '08'
 order: 35
 sources:
-  - 'vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L113-L339'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L104-L339'
   - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L659'
   - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L745-L749'
   - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103'
@@ -40,9 +40,13 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L235'
   - 'vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L289-L303'
   - 'vllm@65ada0c4:vllm/v1/fault_tolerance/engine_core_sentinel.py#L574-L584'
-verified:
-  - releases/v0.30.0
-  - main
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1384-L1399'
+  - 'vllm@62d4bc3c:vllm/config/fault_tolerance.py#L12-L22'
+  - 'vllm@62d4bc3c:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L815-L823'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L648-L665'
+  - 'vllm@65ada0c4:vllm/engine/arg_utils.py#L2453-L2461'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: eplb
@@ -58,8 +62,10 @@ relations:
     kind: builds-on
     note: 昇腾容错模式下的 NPU 算子与 HCCL 超时联动参数配置与三层覆盖链见该参数页
 contradicts: []
-updated: '2026-12-27'
+updated: '2026-12-28'
 ---
+
+> **先核对运行版本。** `v0.34.0` 的 vLLM 已识别 `--enable-fault-tolerance`，也有 `FaultToleranceConfig` 和专家槽位重配逻辑。但配套的昇腾 Worker 在初始化时会抛 `NotImplementedError`。请在该版本关闭此开关。下面的 NPU 哨兵、超时联动与缩容配方仅适用于 `main`。
 
 ## 为什么传统大 EP 坏一张卡，整片集群就会一起停摆？
 
@@ -91,7 +97,7 @@ $$(W - f) \cdot S \ge E_{\text{log}}$$
 
 ## 故障发生后，三步怎样接力续跑？
 
-在已合入昇腾 NPU 容错链路的 `main` 分支（以及上游 `releases/v0.34.0` 后续回迁提交 `3ef0bcbe`）中，开启 `--enable-fault-tolerance`（搭配外置 DP 负载均衡 `--data-parallel-external-lb`）后，系统沿三条环环相扣的防线完成单卡掉线隔离与降级恢复：
+在 `main` 的昇腾 NPU 上，开启 `--enable-fault-tolerance`（搭配外置 DP 负载均衡 `--data-parallel-external-lb`）后，系统沿三条环环相扣的防线完成单卡掉线隔离与降级恢复：
 
 1. **有界超时发现与通信环境锁闸**：昇腾平台在 `apply_fault_tolerance_comm_settings` 阶段依据 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md)（记为 $T$，默认 `60` 秒、下限 `1` 秒）统一收紧三处超时——覆写 `HCCL_EXEC_TIMEOUT = T`、`HCCL_EVENT_TIMEOUT = T + 1`，并在 `NPUWorker.init_device` 下发 `torch.npu.set_op_timeout_ms(T * 1000)`；同时强关 `TASK_QUEUE_ENABLE = 0`（防止异步任务队列卡死）并在 `TP > 1` 时置 `TORCH_HCCL_ASYNC_ERROR_HANDLING = 0`（阻止 HCCL 异步报错在哨兵接管前直接杀进程）。超时报错由昇腾 `WorkerSentinel` 与上游引擎核心哨兵 `EngineCoreSentinel` 接管，再由外部编排器向各存活引擎统一下发 `scale_down` 触发降级恢复。
 2. **失效 Rank Mask 隔离通信与死亡槽位标 `-1`**：哨兵确认失联 DP/EP 边界后，更新各存活卡的失效掩码 `dead_ranks_mask`（**`0` 表示健康存活、`1` 表示失效屏蔽**），将死亡对端从后续集合通信与点对点收发名单里剔除；紧接着调用 `mark_dead_expert_slots_inplace`，将属于死亡 rank 的物理专家槽位在映射表里原地标为 `-1`，彻底切断向失联卡的专家路由。
@@ -113,7 +119,7 @@ $$(W - f) \cdot S \ge E_{\text{log}}$$
 - **Ascend 950（A5）暂不支持容错缩容**：在 `main` 分支中，若在昇腾 950 上同时开启 `--enable-fault-tolerance`，配置校验会显式打印一次性告警 `Fault-tolerant scale-down is not supported on Ascend 950 (A5)`。
 - **必须全程锁定常规 `MC2` 或 `MegaMoe`、`PCP = 1` 且满足哨兵运行时门禁**：昇腾容错缩容显式拒绝 `PCP > 1`，要求模型具备存活卡缺失权重重装能力，并要求所有可达批次（含静态图捕获档位）均选中常规 `MC2`（须保持 `enable_fused_mc2 = 0`、关闭 `mc2_comm_alg = "hierarchy"` 且具备 `npu_moe_distribute_dispatch_v2` 算子支持；旧 `enable_fused_mc2 = 1` 的 `DispatchFFNCombine` 不受支持）或已完成对称缓冲热身的 `MegaMoe`。一旦任一可达批次落回 `ALLTOALL`——注意常规 `MC2` 算子硬件上限虽然是 **`512` token/TP-rank**，但未开 `enable_prefill_mc2` 时默认捕获上限 `_get_reduced_cg_cap = min(max_num_seqs * decode_query_len, 512)` 在默认 `max_num_seqs = 256, TP = 1` 下收紧为 **`256` token/TP-rank**，超出该门槛即退回 `ALLTOALL`——缩容阶段会直接抛 `ValueError`。
 - **必须搭配外置 DP 负载均衡**：上游并行配置校验要求开启 `--enable-fault-tolerance` 时必须启用外置 DP 负载均衡（显式传 `--data-parallel-external-lb` 或 `--data-parallel-rank` 触发外置模式），否则启动直接报错——外置网关负责在某个 DP 组失效后立刻摘除其 HTTP 入口流量。
-- **版本快照边界**：本知识库固定快照 `v0.30.0`、`v0.32.0rc` 与 `v0.34.0@4fdaeb39` 尚未接入昇腾 NPU 容错恢复（`4fdaeb39` 启动容错会直接抛 `NotImplementedError`）；完整昇腾容错链路落地于 `main@d9945916`（上游 `releases/v0.34.0` 分支已于后续提交 `3ef0bcbe`［PR `#24398`］回迁，使用 `v0.34.0` 镜像前须先核对提交号）。
+- **控制进程**。`main` 要求单个 API 服务进程管理引擎，`--api-server-count` 设为 `1`。
 
 ## 怎么开：昇腾 `main` 容错部署参考配方
 
@@ -139,8 +145,8 @@ vllm serve /models/Qwen3-30B-A3B \
 
 ### 源码位置
 
-本页容错恢复机制以 `main` 快照（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为源码依据，跨 `v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本差异见上方版本切片：
+- `v0.34.0` 的命令行入口与 `engine_recovery_timeout_sec` 默认值 120 秒见 [C15][C16]。上游可把失效槽标为 `-1` 并重分配 [C17]。昇腾平台初始化严格配置 [C18][C19]，Worker 明确拦截该开关 [C12]。
 
-- **昇腾 NPU 容错哨兵与超时覆盖链（`vllm-ascend@d9945916`）**：`WorkerSentinel` 对 `PCP > 1` / Ascend 950 的拦截、仅放行 `MC2`/`MegaMoe` 校验、`dead_ranks_mask`（`0` 存活 / `1` 失效）及 HBM UCE 边界见 `npu_worker_sentinel.py` [C1] 与 `ascend_forward_context.py` [C13]；`NPUPlatform.apply_fault_tolerance_comm_settings` 强制 `TASK_QUEUE_ENABLE=0`、`TORCH_HCCL_ASYNC_ERROR_HANDLING=0` 与 `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT` 覆盖见 `platform.py` [C2]；`npu_op_timeout_seconds` 默认 `60` 秒定义、`< 1` 拒收校验与 Ascend 950 告警见 `ascend_config.py` [C3][C4]；`NPUWorker.init_device` 下发 `torch.npu.set_op_timeout_ms` 见 `worker.py` [C5]；固定快照 `v0.34.0@4fdaeb39` 显式抛 `NotImplementedError` 见 `worker.py` [C12]。
-- **上游 EPLB 槽位重配、引擎哨兵与配置校验（`vllm@65ada0c4`）**：`compute_dead_ep_ranks`、`mark_dead_expert_slots_inplace` 与 `redistribute_expert_placement` 确定性冗余槽重分配见 `eplb_redistribute.py` [C6]；`EngineCoreSentinel` 故障共识、外部编排触发 `scale_down` 与降级恢复流程见 `engine_core_sentinel.py` [C7][C8][C9][C14]；`FaultToleranceConfig`（`request_failure_policy`）与 `--enable-fault-tolerance` 强制要求 `--data-parallel-external-lb` 见 `fault_tolerance.py` 与 `parallel.py` [C10][C11]。
+- **昇腾 NPU 容错哨兵与超时覆盖链（`vllm-ascend@d9945916`）**：`WorkerSentinel` 对 `PCP > 1` / Ascend 950 的拦截、仅放行 `MC2`/`MegaMoe` 校验、`dead_ranks_mask`（`0` 存活 / `1` 失效）及 HBM UCE 边界见 `npu_worker_sentinel.py` [C1] 与 `ascend_forward_context.py` [C13]；`NPUPlatform.apply_fault_tolerance_comm_settings` 强制 `TASK_QUEUE_ENABLE=0`、`TP > 1` 时的 `TORCH_HCCL_ASYNC_ERROR_HANDLING=0` 与 `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT` 覆盖见 `platform.py` [C2]；`npu_op_timeout_seconds` 默认 `60` 秒定义、`< 1` 拒收校验与 Ascend 950 告警见 `ascend_config.py` [C3][C4]；`NPUWorker.init_device` 下发 `torch.npu.set_op_timeout_ms` 见 `worker.py` [C5]；固定快照 `v0.34.0@4fdaeb39` 显式抛 `NotImplementedError` 见 `worker.py` [C12]。
+- **上游 EPLB 槽位重配、引擎哨兵与配置校验（`vllm@65ada0c4`）**：`compute_dead_ep_ranks`、`mark_dead_expert_slots_inplace` 与 `redistribute_expert_placement` 确定性冗余槽重分配见 `eplb_redistribute.py` [C6]；`EngineCoreSentinel` 故障共识、外部编排触发 `scale_down` 与降级恢复流程见 `engine_core_sentinel.py` [C7][C8][C9][C14]；`FaultToleranceConfig`（`request_failure_policy`）与 `--enable-fault-tolerance` 强制要求 `--data-parallel-external-lb` 见 `fault_tolerance.py` 、`parallel.py` 与 `arg_utils.py` [C10][C11][C20]。
 - **教学推导与待核边界**：`112` 逻辑专家 / `128` 物理槽（$8\times 16 \to 7\times 16$ vs $8\times 14 \to 7\times 14$）为教学设定与槽位守恒公式推导 [A][D]，`Qwen3-30B-A3B` 的 `128 + 32 = 160` 槽为按整除约束与 $(W-f)S \ge E_{\text{log}}$ 静态推算 [D]；真实多机 Atlas A3 集群在单卡故障注入或 HBM UCE 注入下的端到端恢复秒数与降级吞吐损耗尚缺本站真机实测 [I][!]。

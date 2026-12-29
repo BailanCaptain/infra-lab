@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 628" width="1160" height="628" role="img" aria-label="Ascend 上下文并行 PCP 与 DCP 双阶段切分与三条注意力通信路径架构蓝图" font-family="var(--font-sans)">
-  <title>Ascend 上下文并行（PCP + DCP）双阶段切分与三条注意路径蓝图（v0.30.0 主基线）</title>
-  <desc>T1 架构蓝图：顶部双行节点与连线图例；上区展示 AscendPCPManager 的 Prefill DualChunkSwap 头尾配对、Decode 轮询分派以及常驻交错 KV 块表（虚拟块按 physical_block_size × dcp_world_size 计算且不重乘 PCP）；下区三条虚线执行域展示 PCP 非分块 K/V All-Gather、MLA/稀疏 SFA 分块收上下文潜向量、以及 Decode/GQA 分块送 Q 读本地历史后经 all_to_all_single 与 npu_attention_update 按 LSE 重归一化合并。</desc>
+  <title>Ascend 上下文并行（PCP + DCP）双阶段切分与三条注意路径蓝图（v0.34.0 主基线）</title>
+  <desc>预填充收集 K/V 或上下文潜向量，解码跨卡合并局部输出与 LSE。分片虚拟块只乘一次 DCP 组大小。</desc>
   <defs>
     <marker id="cpp-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L9 5L0 8.5Z" fill="#9a4b86"/>
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title & Two-Row Semantic Legend -->
-  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">Ascend 上下文并行（PCP + DCP）双阶段切分与三条注意路径蓝图（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">Ascend 上下文并行（PCP + DCP）双阶段切分与三条注意路径蓝图（v0.34.0 主基线）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12" fill="#66716d">设备网格 = PP × TP × PCP · DCP 复用已有卡</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -85,7 +85,7 @@
 
   <line x1="964" y1="216" x2="964" y2="280" stroke="#c78300" stroke-width="2" marker-end="url(#cpp-arr-a)"/>
   <rect x="822" y="236" width="284" height="22" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
-  <text x="964" y="251" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">全部 Decode + v0.30 GQA 分块</text>
+  <text x="964" y="251" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">MLA / SFA 局部历史</text>
 
   <!-- ==================== ROW B: 3 ASCEND CP EXECUTION LANES (y=282..546) ==================== -->
   <!-- Lane 1: PCP Non-Chunked Prefill (x=16..376) -->
@@ -125,7 +125,7 @@
   <!-- Lane 3: Decode & GQA Chunked Local History (x=784..1144) -->
   <rect x="784" y="282" width="360" height="264" rx="9" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
   <rect x="796" y="292" width="336" height="30" rx="6" fill="#c78300"/>
-  <text x="964" y="311.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">路径 3 · Decode 与 GQA 分块局部历史</text>
+  <text x="964" y="311.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">路径 3 · 解码时合并局部历史</text>
 
   <rect x="796" y="334" width="336" height="84" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
   <text x="808" y="356" font-size="12.5" font-weight="700" fill="#936300">① 送 Q 找本地交错 KV → 算局部 (O, LSE)</text>
@@ -136,7 +136,7 @@
 
   <rect x="796" y="448" width="336" height="86" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
   <text x="808" y="470" font-size="12.5" font-weight="700" fill="#936300">② 拼 [O, LSE] 跨卡重归一化合并</text>
-  <text x="808" y="494" font-family="var(--font-mono)" font-size="12" fill="#936300">all_to_all_single + npu_attention_update</text>
+  <text x="808" y="494" font-family="var(--font-mono)" font-size="12" fill="#936300">dcp_a2a_fused 合并输出和 LSE</text>
   <text x="808" y="517" font-size="12" font-weight="700" fill="#8f3229">• 按 exp(L_r − L) 加权，禁直接相加/平均</text>
 
   <!-- ==================== CONVERGENCE OUTPUT STRIP (y=546..612) ==================== -->

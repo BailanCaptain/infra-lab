@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="量化验收三道顺序闸门（质量漏斗、显存四柱账、达标吞吐 Goodput 框）与失败回溯图" font-family="var(--font-sans)">
-  <title>量化上线三道顺序闸门与失败回溯排障路径</title>
+  <title>量化验收的三项检查与失败定位</title>
   <desc>关联 calculate_metrics、goodput_config_dict、good_completed、tpots、ttfts、resolve_block_scales、model_dtype、maybe_trans_nz：顶层三闸依次把关产物与质量、显存四笔账与达标吞吐，下方画出未过闸时的单变量排查回溯线。</desc>
   <defs>
     <marker id="qe-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -59,7 +59,7 @@
 
   <text x="328" y="274" font-size="12.5" fill="#4d5652">驻留须计缩放系数、分形补齐与未量化层</text>
   <text x="328" y="295" font-size="12.5" fill="#4d5652">容量收益看可用 KV 缓存块净增量</text>
-  <text x="326" y="316" font-size="12" font-weight="700" fill="#8f3229">防坑：910B(A2) 在 v0.30.0 展开分块 FP8</text>
+  <text x="326" y="316" font-size="12" font-weight="700" fill="#8f3229">A2/A3 加载分块 FP8 时直接报错</text>
 
   <!-- Pass arrow 2->3 -->
   <line x1="586" y1="184" x2="610" y2="184" stroke="#087f73" stroke-width="2" marker-end="url(#qe-arr-t)"/>

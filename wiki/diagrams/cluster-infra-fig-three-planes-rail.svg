@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="推理集群三平面物理隔离与轨优化 Clos 架构图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="现代大规模推理集群三平面物理隔离与 Rail-Optimized（轨优化）Leaf-Spine 架构：Scale-up 域承载机内/超节点高带宽 TP 与同步归约，Scale-out 参数面按卡号分轨连入专属 Rail Leaf（RoCEv2 + ECN/PFC）降低跨 Spine 跳数，业务面与存储面物理隔离承载 API 流量、控制面心跳与大模型权重/KV 落盘" font-family="var(--font-sans)">
   <title>推理集群三平面物理隔离与 Rail-Optimized Clos 架构</title>
   <desc>NPUCommunicator, MooncakeBaseConnector, AscendStoreConnector</desc>
 

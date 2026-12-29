@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 422" width="900" height="422" role="img" aria-label="Qwen3-30B-A3B 路由专家五种精度同比例字节账与 DeepSeek V4.1 三类缓存变体对比图" font-family="var(--font-sans)">
-  <title>Qwen3-30B-A3B 48 层路由专家同比例权重+尺度字节条及多缓存变体</title>
+  <title>路由专家权重与尺度各占多少字节</title>
   <desc>结合 AscendW8A8MXFP8DynamicLinearMethod 与 AscendW4A4MXFP4DynamicLinearMethod（group_size、weight_scale、float4_e2m1fn_x2），按同一比例尺画出 BF16（54.00 GiB）、INT8（27.08 GiB）、MXFP8（27.84 GiB）、NVFP4（15.19 GiB）与 MXFP4（14.34 GiB）中载荷与尺度的真实体积，并对比 DeepSeek V4.1 三种缓存分组。</desc>
 
   <!-- Zone 1: True-scale bars (1 GiB = 8.4 px starting at x=142, 54 GiB = 453.6 px -> x=596) -->

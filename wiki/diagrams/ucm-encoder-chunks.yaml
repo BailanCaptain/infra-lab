@@ -1,6 +1,7 @@
 layout: figure
 id: ucm-encoder-chunks
-caption: 编码结果分块的示意。左边是同一份图像编码得到的 5 行、每行 2 个数；按每块 2 行存成中间 3 块，末块补零。查询必须三块全在才算这一项命中；读取完成后只向模型交付前 5 行。补齐占用仍随底层张量分配保留，不会因为交付了一个较短视图就消失。图只表示逻辑张量，后端的文件对齐另计。
+caption: >-
+  示意一张图编码为 5 行，每块 2 行。三块全部命中才可复用。交给模型的视图只有 5 行，底层仍分配 6 行，文件对齐另计。
 size: [900, 310]
 frames:
   - { label: 编码结果 · 5 行, at: [20, 45], size: [160, 235] }
@@ -82,4 +83,9 @@ texts:
   - { at: [460, 113], text: 块 2, anchor: middle, tone: kv }
   - { at: [606, 113], text: 块 3, anchor: middle, tone: kv }
   - { at: [606, 217], text: 末行补零, anchor: middle, note: true }
-  - { at: [460, 254], text: 全部命中并读取完成，才交付, anchor: middle }
+  - { at: [460, 254], text: 三块读齐，只交付前 5 行, anchor: middle }
+pins:
+  - source: vllm@62d4bc3c:vllm/distributed/ec_transfer/ec_connector/base.py#L151-L196
+    symbols: [start_load_caches, save_caches]
+  - source: vllm@62d4bc3c:vllm/distributed/ec_transfer/ec_connector/encoder_output_width.py#L87-L102
+    symbols: [get_encoder_output_width]

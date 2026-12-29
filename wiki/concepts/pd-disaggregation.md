@@ -48,28 +48,27 @@ chapters:
   - '18'
 order: 10
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L105'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L175-L245'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L108'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L81-L136'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L182-L264'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L811-L1082'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1875-L2250'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L40-L85'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L332-L344'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L730-L750'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L879-L1045'
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1453-L1480'
-  - 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L950-L975'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1195-L1230'
-  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L500-L536'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L250-L294'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L30-L165'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1908-L2291'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L389-L530'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L425-L735'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L951-L1177'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1536'
+  - 'vllm-ascend@4fdaeb39:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L954-L1122'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1574-L1594'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L82-L536'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L88-L296'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L31-L174'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1788-L2130'
-  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L256-L298'
-  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L128-L208'
-  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L789-L791'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L3449-L3471'
+  - 'vllm@62d4bc3c:examples/disaggregated/disaggregated_serving/disagg_proxy_multiturn.py#L166-L183'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/features/pd_disaggregation_mooncake_single_node.md#L134-L150'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L170-L176'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: prefill
@@ -97,7 +96,7 @@ relations:
     kind: alternative-to
     note: 不拆实例，把长提示词切块混进 decode 步，是限制 prefill 干扰的另一条路
 contradicts: []
-updated: '2026-12-06'
+updated: '2026-12-28'
 origin: direct
 ---
 
@@ -153,7 +152,7 @@ file: pd-disaggregation
 1. **代理发给 P**：代理把请求复制一份发给 P，标记 `do_remote_decode = True`，并把 `max_tokens` 与 `min_tokens` 都设为 `1`（确保 P 算完提示词、采出 1 个占位词后按长度上限结束，同时采样期自动屏蔽 EOS 等所有停止 token，避免抽到结束符导致交接失效）。
 2. **P 算完提示词并押块交棒**：P 按长度上限结束时，连接器挑出提示词占用的源块号，连同握手地址与端口打进 `kv_transfer_params` 交还代理，并通知 P 调度器**延迟归还这些源块**。
 3. **代理转给 D，D 借块挂起**：D 调度器看到远端已有历史，立刻从本地块池分配目的块，把请求置为 `WAITING_FOR_REMOTE_KVS`（等待远端 KV 状态）挂起、本步排 `0` token；同一 worker 照常计算其他在线请求。
-4. **D 主动拉取，不是 P 推送**：D 的后台接收线程拿着 P 的块号与显存地址簿，经传输引擎一次性批量直读各层显存块；P 的发送线程只答复地址元数据并登记收完通知，不主动推数据（主力 `MooncakeConnectorV1` 与 `V2` 默认拉取路径均为 D 读；仅切换为 `MooncakeLayerwiseConnector` 或 `v0.34.0+` 的 `MooncakePushConnector` 时才是 P 主动推送）。
+4. **D 主动拉取，不是 P 推送**：D 的后台接收线程拿着 P 的块号与显存地址簿，经传输引擎一次性批量直读各层显存块；P 的发送线程只答复地址元数据并登记收完通知，不主动推数据（主力 `MooncakeConnectorV1` 与 `V2` 默认拉取路径均为 D 读；逐层推送可选 `MooncakeLayerwiseConnector`、`MooncakePushConnector` 或两端都设 `use_layerwise=true` 的 V2）。
 5. **D 回报完成，P 释放源块**：无论读成功还是读失败，D 都向 P 发完成通知免得 P 永久押块；P 集齐对端通知后才把源块还回块池。
 6. **D 恢复排队，补算末位并解码**：状态到位后请求回到就绪队列，下步排上后算出首 token 并进入纯 Decode 循环。
 
@@ -181,6 +180,8 @@ file: pd-state-boundary
 - **纯注意力模型（P 算满，D 退回 `1` 格）**：每层只存各位置的 K、V，任意位置都能独立读写。P 算满 $p_0\text{–}p_3$ 交出 4 格 K/V；D 收到整段命中后，由于采样首词需要末位输出的 `logits`（词表打分向量，KV 里不含它），调度器将已算进度退回 `1` 格，让 D 重算 $p_3$ 并采样（P 端为按长度上限结束而采出的 1 个占位 token 随交接信息带走但无人读取）。
 - **含递推状态的混合模型（$N > 1$ 时 P 少算最后 `1` 格）**：线性注意力层保存的是「消化完前文后的定长递推状态」，无法从 $S_4$ 倒退回 $S_3$。连接器检测到递推状态组且提示词超过 `1` token 时，在 P 端截去末位（只算 $p_0\text{–}p_2$ 交出 $S_3$，且抢占重排不重复截断），D 记远端命中为 `3` 个位置，用 $p_3$ 在 $S_3$ 上算出 $S_4$ 并采样首词，没有位置被重复计算。
 
+V2 Pull 还要逐组决定交多少块。普通注意力按提示词长度和该组逻辑块长裁剪，环形缓存保留唯一状态页，Mamba 去掉投机预留的尾块。纯滑窗组只发布覆盖最大保留窗口的尾段，再多留一个边界块，避免窗口起点落在块内时漏读。
+
 ## 抢占、失败和超时怎么处理？
 
 先用下面这张总览图把 P / D 非对称配比约束（含 TP、**PP**［流水线并行］、**PCP**［预填充上下文并行］与 D 端大 DP / **EP**［专家并行］）、小规模集群（8 卡 `Qwen3-30B-A3B` 实测）拆池的 EP 缩水代价，以及 Mooncake V1 固定超时与上游 NIXL 动态心跳租约放在同一视角对照，再逐条核对异常分支：
@@ -190,16 +191,18 @@ file: pd-disaggregation-fig-asymmetric-and-lease
 ```
 
 - **D 端抢占不自动重拉旧 P 块**：`MooncakeConnectorV1` 为请求分好目的块后即关闭远端标记，原交接结束后 P 已释放源块。D 端被抢占恢复时，调度器重新查本地与外部缓存，无可用副本则重算；若需在 D 端抢占时转存主机或退回 P 重投，需另配 [RecomputeScheduler](recompute-scheduler.md) 或 [抢占 CPU 卸载](recompute-cpu-offload.md)。
-- **传输失败与 V2 分离上报**：V1 读取失败时将无效目的块标坏并照常通知 P 放块，再按上游 `kv_load_failure_policy`（默认 `"fail"` 报错结束，允许时可改 `"recompute"` 在 D 补算未读段）处置。`v0.30.0` 的 `MooncakeConnectorV2` 已将「允许 P 释放源块的完成通知」与「D 端拉取失败 `failed_recving`」彻底分离上报，详见 [Mooncake V2 完成语义](mooncake-connector.md#v2-的接收完成是否代表读成功)。
-- **P 端押块超时与 D2RH 解耦**：D 端失联无回音时，P 端源块一直押到 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）强制回收，期间不可被 P 端抢占收回。若改用 `MooncakeD2RHConnectorV1`（先拉到 D 主机 DRAM 再搬入 D 显存），首跳结束即可提前释放 P 源块（见 [Mooncake D2RH 两跳](mooncake-connector.md#先落到-d-的主机内存d2rh-改了哪段等待)）。
+- **传输失败与 V2 分离上报**：V1 读取失败时将无效目的块标坏并照常通知 P 放块，再按上游 `kv_load_failure_policy`（默认 `"fail"` 报错结束，允许时可改 `"recompute"` 在 D 补算未读段）处置。`MooncakeConnectorV2` 将「允许 P 释放源块的完成通知」与「D 端拉取失败 `failed_recving`」彻底分离上报，详见 [Mooncake V2 完成语义](mooncake-connector.md#v2-的接收完成是否代表读成功)。
+- **V1 押块超时与 D2RH 解耦**：D 端失联无回音时，P 端源块一直押到 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）强制回收，期间不可被 P 端抢占收回。若改用 `MooncakeD2RHConnectorV1`（先拉到 D 主机 DRAM 再搬入 D 显存），首跳结束即可提前释放 P 源块（见 [Mooncake D2RH 两跳](mooncake-connector.md#先落到-d-的主机内存d2rh-改了哪段等待)）。
+
+V2 默认拉取和显式 `MooncakePullConnector` 都经过 `MooncakeSFACompatibleConnector`。稀疏卸载要求保持拉取模式。普通 V2 Pull 用心跳续租源块，双方的 `kv_lease_duration` 要一致，取至少 6 秒的整数。默认初始租约 120 秒，每 20 秒发送心跳，若原租约尚未过期，就把到期时刻延到原截止时间与当前时间加 80 秒中较晚的一个。
 
 ## 带图像的请求：再把编码器分出去（EPD）
 
 **EPD（Encoder–Prefill–Decode）分离把多模态视觉编码器（ViT）再拆成独立 E 池，经 `ECConnector`（编码器缓存连接器）把视觉嵌入（EC，Encoder Cache）交给 P 或 PD 实例**（三池架构、`ECMemcacheConnector` 与 `AscendECMooncakeConnector` 详见专页 [EPD 分离](epd-disaggregation.md)）。理解 EPD 与 PD 的衔接须划清四条边界：
 
 - **两种渐进形态**：**`E+PD`** 只拆视觉编码器、语言侧仍混部（不依赖 P→D KV 传输）；**`E+P+D`** 再拆分 P 与 D 两池。
-- **E 节点早退 vs 启动权重加载**：E 节点（`ec_producer`）执行完多模态编码即返回空输出、不分配大块 LLM KV cache（可将 `--gpu-memory-utilization` 压至 `0.01`）；但启动期是否跳过加载语言主干权重，取决于是否开启只跑编码器模式与模型组件标记。
-- **跨机共享 vs 单机 `ECCPUConnector`**：`ECExampleConnector`（共享目录 `safetensors`）仅用于功能验证；单机多进程共享视觉嵌入可使用基于共享 `mmap` 的 `ECCPUConnector`（仅限单主机，不可当跨机服务用）；跨机生产复用走 `ECMemcacheConnector` 或 `AscendECMooncakeConnector`。
+- **E 节点早退 vs 启动权重加载**：MRV2 在仅编码模式下使用 `MMEncoderModelRunner`，完成编码就返回 EC 结果和空的语言输出、不分配大块 LLM KV cache（可将 `--gpu-memory-utilization` 压至 `0.01`）；但启动期是否跳过加载语言主干权重，取决于是否开启只跑编码器模式与模型组件标记。
+- **跨机共享 vs 单机 `ECCPUConnector`**：`ECExampleConnector`（共享目录 `safetensors`）仅用于功能验证；单机多进程共享视觉嵌入可使用基于共享 `mmap` 的 `ECCPUConnector`（仅限单主机，不可当跨机服务用）；跨机可选 `ECMemcacheConnector`，或由昇腾将 `ECMooncakeConnector` 映射至 `AscendECMooncakeConnector`，异步读取共享 Store。
 - **三类缓存职责不混用**：进程内 `EncoderCacheManager`（含昇腾 `ScoreEncoderCacheManager`，见[多模态编码器缓存](multimodal-encoder-cache.md#encodercachemanager-如何独立于文本-prefix-caching-复用特征)）管单实例留存淘汰，`ECConnector` 管跨实例/主机编码特征搬运，语言层 `KVConnector` 才管各层注意力与递推历史。
 
 ## D 还在排队，P 的块能保留多久：NIXL 租约
@@ -218,15 +221,13 @@ $$t_{\text{expire}}' = \max(t_{\text{expire}},\; t_{\text{hb}} + 20)$$
 | 在 $t = 5\text{ s}$ 收到心跳（旧到期 `30 s`） | $\max(30,\; 5 + 20)$ | **仍为 30 s** |
 | 在 $t = 15\text{ s}$ 收到心跳（旧到期 `30 s`） | $\max(30,\; 15 + 20)$ | **延至 35 s** |
 
-心跳由 D 侧持续发往 P 侧；一旦 D 接收完毕，D 侧停止发送心跳并向 P 汇报读完，P 收到全部消费者读完通知后立即释放源块；D 失联断心跳则由执行循环在短租约到期后回收。跨进程时钟差异在 `v0.30.0` 配套上游中通过 `scheduler_clock` 折算剩余 TTL（生存时间），并在 P 跨轮读回旧 D 前预留 `5.0 s` 安全余量。
+D 接收完毕后停止心跳，P 收齐完成通知后释放源块。若 D 失联，P 等租约到期回收。工作进程用 `scheduler_clock` 折算剩余生存时间，避免直接比较两个进程的计时读数。
 
 ### 到期拒读（Declined Read）与重启代次诊断
 
-当 D 端排队过久或心跳延迟时，`v0.30.0`～`v0.34.0` 在多轮反向读回旧 D 时使用固定 `5.0 s` 安全余量；在 `main` 上游（`vllm@65ada0c4`）中，Worker 在真正发起远端读取前进一步按动态安全余量 $\min(5\text{ s},\; T_{\text{lease}} / 6)$ 核对租约是否即将失效：
+在 v0.34.0 中，P 跨轮读回旧 D 的块之前，先把旧 D 导出的截止时间换算到本地时钟。如果剩余时间不超过 5 秒，就拒绝读取，避免命中已被复用的地址。
 
-$$t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \ge \max\!\left(t_{\text{exported}} - \Delta_{\text{clock}},\; t_{\text{renewed}}\right)$$
-
-其中 $t_{\text{now}}$ 为 D 端当前时刻，$t_{\text{exported}}$ 为 P 端导出定位时写明的**初始到期截止时刻**，$\Delta_{\text{clock}}$ 为调度器与 Worker 之间的时钟偏移折算量，$t_{\text{renewed}}$ 为最近一次心跳续约后的**最新到期截止时刻**。只要满足上式，D 端会**主动拒绝发起远端读取（declined expired read）**，而不是冒险去读一块可能已被 P 回收复写的显存块；且即使读请求已发出、但完成落盘时刻发现远端租约可能已过安全窗，同样会判定本次读回作废——两种情形都会累加监控计数 `vllm:nixl_num_declined_expired_reads` 并把该请求交由 `kv_load_failure_policy`（`"fail"` 或 `"recompute"`）处置。从 `v0.34.0` 与 `main` 起，NIXL 进一步追踪对端显存登记代次 `_remote_registration_generations`：一旦检测到同地址 P 节点经历原地重启或休眠唤醒导致代次变化，旧句柄立即作废并触发安全清理与重握手，排障时优先对照 `nixl_num_declined_expired_reads` 与代次重连日志即可一秒区分“排队超租约”与“对端换代失配”。
+还有一种失效和排队时间无关。远端重新注册显存后，随请求传来的登记代次可能变大。工作进程用 `_remote_registration_generations` 比较新旧代次，清理旧连接并在后台重新握手。排查时要把重新握手和租约过期分开看。
 
 ### 交接定位信息以后，D 还需要原来的输入吗？
 
@@ -236,7 +237,7 @@ $$t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \
 
 ## 真机实测：Ascend 910B3 上短输入 PD 首词放大与 Eager 组合劣化
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0`、`vllm-ascend 0.30.0`、`MooncakeConnectorV1` + **ADXL**［Ascend Direct Transfer Library 的 `AscendDirectTransport` 直连传输后端］）上，先以 `Qwen3-0.6B` `1P1D` 跑通闭环，再用统一压测脚本（均匀 `262`-token 输入 / `128`-token 输出）实测了稠密 `Qwen3-8B`（`2P+2D`）与稀疏 MoE `Qwen3-30B-A3B`（`4P+4D`），并与同机混部基线对照（完整日志与口径见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
+以下是[昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)的历史记录，本次未用 v0.34.0 复测。单机八卡使用 `CANN 9.1.0`、`MooncakeConnectorV1` + **ADXL**［Ascend Direct Transfer Library 的 `AscendDirectTransport` 直连传输后端］，先以 `Qwen3-0.6B` `1P1D` 跑通闭环，再用统一压测脚本（均匀 `262`-token 输入 / `128`-token 输出）实测了稠密 `Qwen3-8B`（`2P+2D`）与稀疏 MoE `Qwen3-30B-A3B`（`4P+4D`），并与同机混部基线对照：
 
 ```wiki-diagram
 file: pd-fig-910b3-short-prompt-and-eager-trap
@@ -289,26 +290,32 @@ python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
 
 ## 拓扑配比、连接器角色与端口边界核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **非 MLA 非对称 TP 与 D 端 `PP`/`PCP` 约束** | 须满足 `prefill_tp_size % decode_tp_size == 0`、D 端 `pp_size == 1` 且 D 端 `prefill_context_parallel_size == 1` | 910B3 实测 `2 % 4 != 0` 抛配置校验报错；D 端 `PP > 1` 触发断言失败，`PCP > 1` 抛 `ValueError`（PCP 仅允许开在 P 端） |
 | **GQA + C8（`int8`）KV 量化与 `MooncakeConnector` 冲突** | GQA 模型开启 C8 量化且使用 `MooncakeConnector`（V1/V2/Pull）时，P 端保留 `bf16` 而 D 端分配 `int8` | 启动期 `_check_mooncake_c8_kv_cache_quant` 抛 `ValueError` 拦截字节错解；须关闭 C8 或改用传前量化的 `MooncakeLayerwiseConnector` |
 | **`recompute_scheduler_enable` 角色误配** | 仅允许在 PD 分离的 D 节点（`kv_consumer`）启用 | 误配到 P 节点（`kv_producer`）会告警并静默覆写回 `False`；在 PD 混部或其他角色开启则直接抛 `ValueError` |
-| **`kv_both` 误配给 Mooncake V1 / V2** | V1 按字符串分流，启动不报错但请求永久挂死；V2 在调度与 worker 均强制单一角色 | V2 实机复现 `ValueError: Mooncake worker requires exactly one KV transfer role, got 'kv_both'`；P/D 必须分设 `kv_producer`/`kv_consumer` |
+| **`kv_both` 误配给 Mooncake V1 / V2** | V1 平台校验拒绝双角色，含 `MultiConnector` 子项；V2 在调度与 worker 均强制单一角色 | V2 实机复现 `ValueError: Mooncake worker requires exactly one KV transfer role, got 'kv_both'`；P/D 必须分设 `kv_producer`/`kv_consumer` |
 | **握手端口与随机端口段碰撞** | 昇腾传输在 `[20000, 20000 + 每机卡数 × 1000)` 随机占端口，同机双实例 `kv_port` 须错开 | 8 卡机 `kv_port` 建议 `>= 28000`，避免 ZMQ（轻量消息队列）`ZMQError: Address already in use` |
 | **短输入小集群硬拆 + 关图模式** | 无长短混合尖刺且叠加 `--enforce-eager`、关前缀缓存时，半数 NPU 锁定 P 池空转 | 910B3 实测吞吐较同卡数混部基线降 `47.1%–69.5%`、48 层 MoE TPOT 达 `3.952×`；小集群短输入优先混部 + Graph |
-| **D 端抢占与 P 端押块超时** | V1 抢占不自动重拉旧 P 块；D 失联时 P 源块押至 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）且不可被 P 抢占 | 长解码高并发需配 [RecomputeScheduler](recompute-scheduler.md) 或评估 D2RH / `v0.34.0+` V2 心跳租约 |
+| **D 端抢占与 P 端押块超时** | V1 抢占不自动重拉旧 P 块；D 失联时 P 源块押至 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）且不可被 P 抢占 | 长解码高并发需配 [RecomputeScheduler](recompute-scheduler.md) 或评估 D2RH 或 V2 心跳租约 |
 | **NIXL 跨轮复用与 Mooncake 混用** | NIXL 动态租约（`30s/5s/20s`）与双向设备复用为上游 CUDA 路径，且路由层须保证下轮前缀一致 | 勿将 NIXL 参数或 480 s D 留块 TTL 直接套用到昇腾 Mooncake V1 |
 
 上线 P/D 分离前，可用 [推理工作台](#/tools?stage=deploy&topology=pd) 试算 Prefill 与 Decode 两端池配比、TP/DP/EP 并行切分与显存预算，并核对启动命令中的角色与 C8 约束；若运行期遭遇传输链路报错或超时，继续对照 [推理排障总纲](inference-troubleshooting.md) 排查。
 
 ## 对照源码
 
+### 租约检查在 main 的变化
+
+上游 `main` 也导出 P 的初始截止时刻。已取得截止时间和时钟偏移且确有远端块要读时，工作端在发起前与完成后都检查下式。安全余量的上限见[C20]，导出与检查位置见本节版本表。
+
+$t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \ge \max\!\left(t_{\text{exported}} - \Delta_{\text{clock}},\; t_{\text{renewed}}\right)$
+
+左侧是当前时间加安全余量，右侧取校时后的导出截止与心跳续约截止中较晚的一项。满足不等式时拒读或丢弃结果，记录 `vllm:nixl_num_declined_expired_reads`，再按加载失败策略处理。
+
 ### 源码位置
 
-本页正文以 `v0.30.0`（`vllm-ascend@c09d3e20` + `vllm@ced6857a`）为默认主基线，`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进差异见上方版本切片：
-
-- **官方设计与 910B3 真机实测快照**：PD 分离动机、拉取/逐层推送架构见设计文档[S1]；`Ascend 910B3`（`v0.30.0`）8B `2P2D` / 30B `4P4D` 压测明细及实机报错标本 `err1`（`2 % 4 != 0`）与 `err2`（`V2 + kv_both`）见实测快照[M16][M17]。
-- **昇腾 Mooncake V1 / V2 交接、拓扑与角色校验（`vllm-ascend@c09d3e20`）**：连接器注册见 `kv_transfer/__init__.py`[C2]；V1 超时追踪、批量读取、混合截断、延迟释块、`kv_consumer` 的 `PCP == 1` 与 `decode pp == 1` 校验见 `mooncake_connector.py`[C3][C4][C5]；V2 单角色守卫与 `failed_recving` 上报见 `mooncake/{base_scheduler,base_worker,pull_scheduler}.py`[C6][C7][C8]；非 MLA TP 整除与 GQA+C8 `MooncakeConnector` 拦截见 `ascend_config.py`[C9]；`recompute_scheduler_enable` 在 `kv_producer` 静默重置与非 `kv_consumer` 报 `ValueError` 见 `platform.py`[C10]；前端 P→D 代理串联见 `load_balance_proxy_server_example.py`[C11]。
-- **上游调度挂起与 NIXL 动态租约（`vllm@ced6857a` / `main@65ada0c4`）**：`WAITING_FOR_REMOTE_KVS` 挂起见 `scheduler.py`[C12]；NIXL 心跳间隔、`scheduler_clock` 校时、`remote_blocks_expiry_time` 与 `5.0 s` 读回安全余量见 `nixl/{base_scheduler,pull_scheduler,pull_worker}.py`[C13][C14][C15]；`main` 分支的安全余量定义、读前/读后双重过期拒读 `vllm:nixl_num_declined_expired_reads` 与 `_remote_registration_generations` 代次校验见 `pull_scheduler.py`、`pull_worker.py` 与 `base_worker.py`[C18][C19][C20]。
+- **官方设计与 910B3 真机实测快照**：PD 分离动机、拉取/逐层推送架构见设计文档[S1]；`Ascend 910B3` 历史 8B `2P2D` / 30B `4P4D` 压测明细及实机报错标本 `err1`（`2 % 4 != 0`）与 `err2`（`V2 + kv_both`）见实测快照[M15][M16]。
+- **昇腾交接**。注册、V1 超时与读取见[C2][C3][C4]，截断、延迟释放和 D 端 PP 限制见[C5]。V2 角色、传输回报、分组裁剪和心跳租约见[C6][C7]。TP、角色、PCP 与量化校验见[C8][C9]。代理发起和转交见[C10]，V1 超时配置见[S19]。MRV2 的 E 端分流与编码返回见版本表和 [EPD 分离](epd-disaggregation.md#对照源码)。
+- **上游调度与 NIXL**。请求挂起见[C11]。租约、跨轮保留、重算阈值、代次与读前检查见[C12][C13][C14]，心跳续约见[C17]。代理查路记录的时限见[C18]。
 - **推导与待核边界**：`P#7→D#3`、`P#12→D#5` 块号示例、二维交互机制图与 NIXL `5s / 15s` 续约节点为教学设定与公式推导[A][D]。待核：同拓扑同缓存条件下的「混部 Eager」与「PD Graph」单变量对照格尚待补测，以精确拆分 `4P4D + Eager` 中纯 PD 与纯 Eager 各自占比[I]。

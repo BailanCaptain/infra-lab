@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 688" width="1040" height="688" role="img" aria-label="昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图：上区展示核外 GM 与共享 L2 经 MTE2/MTE1/FixPipe/MTE3 异步双缓冲连接矩阵核 AIC（L1、L0A/L0B、16×16×16 Cube、L0C、FixPipe）与 1:2 配比向量核 AIV（UB、Vector）并标注昇腾 950 L0C 直通 UB 差异；下区对照 Ascend 910B3 真机微基准（BF16 320.19 µs vs W8A8 292.45 µs，MAC+MTE2 双流水利用率之和 177.8% 证明重叠）与 3 步 Eager（1 Prefill + 2 Decode）108 次 FIA 对比 2 Decode 144 次整池 Slice 占 62.22% 反面实测" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图</title>
+  <title>昇腾 AI Core 数据通路与 910B3 历史实测</title>
   <desc>硬件微架构与实测对照图：上区拆解核外 GM/L2、Host Tiling 双缓冲与分离式 AIC（L1→L0A/L0B→16×16×16 Cube→L0C→FixPipe）及 1:2 配比 AIV（UB↔Vector→MTE3）数据通路，并对比 910B 经核外 GM/L2 交接与昇腾 950 L0C→UB 片上直通；下区呈现 Ascend 910B3 Qwen3-8B [2048, 4096] BF16 vs W8A8 实测占比条与 3 步 Eager（1 Prefill + 2 Decode）中 2 Decode 144 次整池 Slice 占 62.22% 反面剖析。</desc>
   <defs>
     <marker id="ac-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -160,7 +160,7 @@
   <!-- Row B: Ascend 910B3 Real Measured Microbenchmark and Eager Slice Contrast (y=446..676) -->
   <!-- Left Domain: 910B3 BF16 vs W8A8 Microbenchmark (x=14..512, w=498) -->
   <rect x="14" y="446" width="498" height="230" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="24" y="466" font-size="13.5" font-weight="700" fill="#936300">Ascend 910B3 真机实测：Qwen3-8B [2048, 4096] BF16 vs W8A8</text>
+  <text x="24" y="466" font-size="13.5" font-weight="700" fill="#936300">910B3 历史实测 · c09d3e20 · Qwen3-8B [2048, 4096] BF16 vs W8A8</text>
   <text x="24" y="485" font-size="12" fill="#66716d">等比例耗时条（0.9 px/µs）：绿 AddRmsNorm · 紫 DynQuant 31.8 µs · 橙/蓝 矩阵乘</text>
 
   <text x="24" y="512" font-size="12" font-weight="700" fill="#17211f">BF16 全段</text>
@@ -182,7 +182,7 @@
   <text x="34" y="592" font-size="12" font-weight="700" fill="#936300">实测核心证据（3 次活跃采样均值 · M=2048, K=N=4096）：</text>
   <text x="34" y="612" font-size="12" fill="#4d5652">• 双流水重叠：MAC 95.4% + MTE2 82.4% = 177.8%（双管线并行）</text>
   <text x="34" y="632" font-size="12" fill="#4d5652">• 提速折损：纯矩阵乘 1.312× → 含未融合量化 1.128× → 全段 1.095×</text>
-  <text x="34" y="652" font-size="12" fill="#66716d">• 诚实标注：仅引 910B3 真源实测；核内 SRAM 绝对带宽暂无本站实测</text>
+  <text x="34" y="652" font-size="12" fill="#66716d">• 910B3 历史微基准；核内 SRAM 绝对带宽暂无本站实测</text>
 
   <!-- Right Domain: 910B3 Eager Full-Pool Slice Anti-Example (x=528..1026, w=498) -->
   <rect x="528" y="446" width="498" height="230" rx="10" fill="#fff0e9" fill-opacity="0.32" stroke="#b54237" stroke-width="1.5" stroke-dasharray="6 4"/>

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" width="900" height="488" role="img" aria-label="v0.30.0 W8A8_DYNAMIC 稠密 Linear Qwen3-8B 与稀疏 MoE Qwen3-30B-A3B EP8 双轨执行流水线图">
-  <title>v0.30.0 W8A8_DYNAMIC 双轨执行流水线对比：上轨稠密 Linear（Qwen3-8B）离线权重转置+NZ+weight_scale_fp32，前向经 npu_dynamic_quant 或 PreparedLinearInput 送入 npu_quant_matmul；下轨稀疏 MoE（Qwen3-30B-A3B EP8）本地 16 专家转 NZ，复用 dispatch INT8 激活后按 fusion 分流融合或非融合分组矩阵乘。</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 488" width="900" height="488" role="img" aria-label="v0.34.0 W8A8_DYNAMIC 稠密 Linear Qwen3-8B 与稀疏 MoE Qwen3-30B-A3B EP8 双轨执行流水线图">
+  <title>动态 W8A8 的线性层与专家层执行过程</title>
   <desc>关联源码符号：prepare_input_for_overlap, PreparedLinearInput, npu_quant_matmul, maybe_trans_nz, weight_scale_fp32, ACL_FORMAT_FRACTAL_NZ, w13_weight_scale_fp32, enable_fused_mc2, fused_w1_scale, scale_from_float_to_int64, apply_gmm1_act_quant, grouped_matmul_swiglu_quant_weight_nz, npu_grouped_matmul, npu_dequant_swiglu_quant</desc>
   <defs>
     <marker id="pipe-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">

@@ -45,20 +45,20 @@ chapters:
   - '04'
 order: 30
 sources:
-  - 'vllm@ced6857a:vllm/config/parallel.py#L128-L1113'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L154-L1293'
   - 'vllm@62d4bc3c:vllm/config/scheduler.py#L104-L144'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2160-L2315'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L935-L2285'
-  - 'vllm@ced6857a:vllm/v1/engine/coordinator.py#L23-L265'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1266-L1435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L884'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2411-L2576'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L1202-L2859'
+  - 'vllm@62d4bc3c:vllm/v1/engine/coordinator.py#L23-L271'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1385-L1452'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1316-L1520'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L815-L839'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L417-L424'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L952-L1077'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1278-L1282'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3909-L3985'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1397-L1404'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/dp_utils.py#L49-L229'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980'
+verified: [releases/v0.34.0]
 evidence: C
 relations:
   - to: continuous-batching
@@ -77,7 +77,7 @@ relations:
     kind: builds-on
     note: 路由专家跨全部 DP 组只放一份，正是 MoE 让各组无法独立运行并触发空闲陪跑的根源
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-28'
 origin: gap
 rawSources:
   - >-
@@ -108,7 +108,7 @@ Data parallel（DP，数据并行）把整条请求分给不同的执行组，�
 
 ## 落到标准部署：Qwen3-8B 稠密 DP=2（零同步、零陪跑）
 
-先看 `v0.30.0` 下最干净的生产标准路径：两张卡运行 **`Qwen3-8B`**（稠密分组查询注意力 GQA 模型，`36` 层，`BF16` 16 位脑浮点静态权重约 `15.26 GiB`）并设置 **`DP=2`（`TP=1`）**。因为稠密模型没有跨组共享的路由专家，vLLM 在启动期会通过 `reconfigure_for_independent_dp_rank()` 将两个执行组内部都配置成互不依赖的独立副本（可在 [Atlas 800T A2 3D 主板与显存驻留视图（Qwen3-8B DP=2）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtOGIiLCJjIjoiYTItNjRnIiwidHAiOjEsInBwIjoxLCJkcCI6MiwiZXAiOjAsInIiOjIsImNnIjo2NCwidSI6MC45MiwidyI6MTUuMjU2LCJrdiI6NDAuODg2LCJydCI6NC4xNjMsIm9vbSI6ImZpdHMiLCJtbiI6IlF3ZW4vUXdlbjMtOEIiLCJwciI6ImJmMTYiLCJtbCI6NDA5NjB9) 直观对照两张卡各自的权重与独立 KV 池布局）：
+先看 `v0.34.0` 下最干净的生产标准路径：两张卡运行 **`Qwen3-8B`**（稠密分组查询注意力 GQA 模型，`36` 层，`BF16` 16 位脑浮点静态权重约 `15.26 GiB`）并设置 **`DP=2`（`TP=1`）**。因为稠密模型没有跨组共享的路由专家，vLLM 在启动期会通过 `reconfigure_for_independent_dp_rank()` 将两个执行组内部都配置成互不依赖的独立副本（可在 [Atlas 800T A2 3D 主板与显存驻留视图（Qwen3-8B DP=2）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtOGIiLCJjIjoiYTItNjRnIiwidHAiOjEsInBwIjoxLCJkcCI6MiwiZXAiOjAsInIiOjIsImNnIjo2NCwidSI6MC45MiwidyI6MTUuMjU2LCJrdiI6NDAuODg2LCJydCI6NC4xNjMsIm9vbSI6ImZpdHMiLCJtbiI6IlF3ZW4vUXdlbjMtOEIiLCJwciI6ImJmMTYiLCJtbCI6NDA5NjB9) 直观对照两张卡各自的权重与独立 KV 池布局）：
 
 ```wiki-diagram
 file: data-parallel-loop-qwen3
@@ -162,11 +162,11 @@ file: data-parallel
 
 1. **前向之前对齐一次。** 同一 DP 通信组的卡先做一次 [All-Reduce](collective-communication.md#all-reduce)（全归约，各卡按位相加并各自拿到总和），交换本组这一步有多少 token、能不能回放预先录好的计算图（**graph mode**，把一串算子提前录成静态图以降低下发开销）。满足补齐条件时各组统一补到最大 token 数；图模式则取各组里最保守的值——只要任一组退回逐算子下发的即时执行模式（**eager mode**），全组这一步都不回放图。
 2. **每个 MoE 层的专家通信。** 各组的卡一起派发、一起收回；任何一张卡慢了，依赖它的其他组也要等。
-3. **周期性查一次全局停机状态。** 各组交换「还有没有未完成请求」与「是否达成运维暂停共识」。在 `v0.30.0` 中，`dp_sync_interval` 默认是 `16`（且第 `1` 步也会检查，空闲唤醒后只需 `1` 次占位批即可停回，尾段最多空跑 `15` 步）。
+3. **周期性查一次全局停机状态。** 各组交换「还有没有未完成请求」与「是否达成运维暂停共识」。在 `v0.34.0` 中，`dp_sync_interval` 默认是 `16`（且第 `1` 步也会检查，空闲唤醒后只需 `1` 次占位批即可停回，尾段最多空跑 `15` 步）。
 
 请求派定后不迁移，负载长期不均时，空闲组的开销不看它自己有多少活，而看忙的那组拉到多宽。把四维基础并行放在一起对照，并特别注意跨节点以太网远程直接内存访问（**RoCE**）下的拓扑禁配边界：
 
-| 并行方式 | 首先切分的对象 | 主要运行代价与 `v0.30.0` 跨机耦合边界 |
+| 并行方式 | 首先切分的对象 | 主要运行代价与 `v0.34.0` 跨机耦合边界 |
 |---|---|---|
 | TP（张量并行） | 层内的线性层矩阵 | 每层合并部分结果的机内高频集合通信 |
 | [PP（流水线并行）](pipeline-parallel.md) | 模型的层顺序段 | 阶段点对点交接与流水线气泡；**跨节点 RoCE 部署 MoE 时严禁同时开启 `PP > 1` 与 `DP > 1`** |
@@ -214,7 +214,7 @@ file: dp-ep-groups
    常规规模下该值恒为 `50 MiB`；底层同成员兼容通信域的复用与 `mc2` 组缓冲详见 [HCCL buffer](hccl-buffer.md)。
 2. **`max_num_seqs` 按单 DP 组生效，而 `max_num_queued_reqs` / `max_num_queued_tokens` 在 `API Server` 全局合计。** 这是多 DP 上线最容易配反的口径：`--max-num-seqs` 限制的是**单个 DP rank** 每步最多同时在跑的请求数，`DP=2` 时整套引擎合计可同时在跑 `2 × max_num_seqs` 条；相反，`--max-num-queued-reqs`（在途排队+运行请求总数上限）与 `--max-num-queued-tokens`（预填充积压提示词 token 总数上限，超限均返回 HTTP `503` 触发上游重试）都在前端 `API Server` 进程**跨全部 DP rank 合并计数**。如果把 `--max-num-queued-reqs` 错按单组容量填得比 `data_parallel_size × max_num_seqs` 还小，流量会被前端提前打回，后面的 DP 组永远喂不满；同时 `--max-num-queued-tokens` 在分块预填充期间按整条 prompt_len 保守计数，直到请求产出首词离开预填充阶段才扣除。
 3. **`use_batched_dp_moe` 的 `256` 词批上限分支。** 上游 `ParallelConfig.use_batched_dp_moe` 仅在 `all2all_backend` 选自 `"deepep_low_latency"` 或 `"nixl_ep"` 且同时满足 `enable_expert_parallel` 与 `DP > 1` 时为真；命中且未显式传 `--max-num-batched-tokens` 时，默认每步批上限会收紧到 `256`（吞吐模式下翻倍为 `512`）。注意求值先后顺序：上游 `engine/arg_utils.py` 会在 `AscendConfig` 将 `all2all_backend` 改写为 `"flashinfer_all2allv"`（未开 FlashComm 时用于关闭序列并行）之前先算默认批上限。因此采用默认 `--all2all-backend` 时 `use_batched_dp_moe` 保持 `False`、不触发 `256` 上限；但若在 `DP > 1` + EP 且未手传 `--max-num-batched-tokens` 时显式传入 `--all2all-backend deepep_low_latency` 或 `nixl_ep`，上游会在后端被昇腾改写前提前把默认批上限锁死在 `256`（吞吐模式 `512`）。昇腾实际硬件 MoE 通信路径仍由 `select_moe_comm_method` 决定（`MC2` / `ALLGATHER` / `ALLTOALL` 等）。
-4. **`dyntra_lb_config`（DyntraLB 动态负载均衡）仅限单机 PD 解码端 `DP > 1`。** 昇腾侧动态注意力负载均衡要求同时满足四条硬门禁：`kv_role == "kv_consumer"`（仅 PD 分离解码端，不支持预填充端或混部）、`data_parallel_size > 1`、单机部署（`nnodes_within_dp == 1`），且禁止与 `enable_balance_scheduling` 或 `profiling_chunk_config` 同开；违反任一条都在启动校验阶段直接抛 `ValueError`（机制见 [DyntraLB](dyntra-lb.md)）。
+4. **`dyntra_lb_config`（DyntraLB 动态负载均衡）仅限单机 PD 解码端 `DP > 1`。** 昇腾侧动态注意力负载均衡要求同时满足四条硬门禁：`kv_role == "kv_consumer"`（仅 PD 分离解码端，不支持预填充端或混部）、`data_parallel_size > 1`、单机部署（`nnodes_within_dp == 1`），且禁止与 `enable_balance_scheduling` 同开；违反任一条都在启动校验阶段直接抛 `ValueError`（机制见 [DyntraLB](dyntra-lb.md)）。
 
 ## 请求怎样派进某一组？
 
@@ -222,15 +222,15 @@ file: dp-ep-groups
 
 选组先后顺序固定为三步：请求头（如 `X-data-parallel-rank`）已指定 `data_parallel_rank` 时直接去该组；未指定时尝试 **late-interaction**（迟交互池化检索/重排模型，先将查询编码为向量缓存在进程内存中，再与候选文档逐一打分）专用选择，让同一查询标识落到同一引擎以复用进程内保存的查询向量。只有前两个分支都未给出结果时，才进入普通负载评分。
 
-在 **`v0.30.0`** 中，普通负载打分采用「在途下界 + KV 缓存压力惩罚」，并每次轮转扫描起点 `eng_start_index` 消除平分偏置：
+流式输入续传先按请求 ID 查 `reqs_in_flight`，命中就沿用原引擎。在 **`v0.34.0`** 中，普通负载打分采用「在途下界 + KV 缓存压力惩罚」，并每次轮转扫描起点 `eng_start_index` 消除平分偏置：
 $$\text{score} = \max(\text{client\_count} \times \text{inflight},\; \text{waiting} + \text{running}) + \mathbb{I}(\text{waiting} > 0) \cdot 6.0 \cdot \text{waiting} \cdot \max(0,\; \text{kv\_cache\_usage} - 0.5)$$
 当某组 KV 占用不超过 `50%` 时不额外重罚瞬时等待队列，突发流量保持轮询打散；当 KV 占用达到 `100%` 时，额外罚分为 `3W`——若基础项此时由 `W + R` 决定（即 $N_{\text{api}} I_g \le W_g + R_g$），总分恰好折合为 `4W + R`，把新请求推离受困于显存的引擎。
 
-如果按历史版本的单前端简化负载口径 **`等待队列条数 × 4 + 运行队列条数`**（即 $4W_g + R_g$，也是下方冻结场景所用的记分规则；对比上文 `v0.30.0` 完整公式，即使 KV 占用达到 `100%`，也还须同时满足在途项不超过队列合计 $N_{\text{api}} \cdot I_g \le W_g + R_g$ 才会化简为此式）来手算本地预计数的效果（数字为示意）：某一刻 `DP0` 有 `1` 条在等、`24` 条在跑，`DP1` 有 `4` 条在等、`14` 条在跑。`DP0` 得 $1 \times 4 + 24 = 28$ 分，`DP1` 得 $4 \times 4 + 14 = 30$ 分，新请求先派给分数更低的 `DP0`。由于 `DPCoordinator` 统计推送有间隔，前端每派出一条请求就立刻在本地给目标组等待计数加上前端实例数（单 API Server 即加 `1`）：派出后 `DP0` 本地变为 `2` 条在等，分数涨到 $2 \times 4 + 24 = 32$，下次推送前再来一条就会因 $32 > 30$ 改派 `DP1`。外部负载均衡或请求头直指组号均跳过前端打分；完整路由细节与跨版演进见 [DP 请求路由](dp-request-routing.md)。
+如果按历史版本的单前端简化负载口径 **`等待队列条数 × 4 + 运行队列条数`**（即 $4W_g + R_g$，也是下方冻结场景所用的记分规则；对比上文 `v0.34.0` 完整公式，即使 KV 占用达到 `100%`，也还须同时满足在途项不超过队列合计 $N_{\text{api}} \cdot I_g \le W_g + R_g$ 才会化简为此式）来手算本地预计数的效果（数字为示意）：某一刻 `DP0` 有 `1` 条在等、`24` 条在跑，`DP1` 有 `4` 条在等、`14` 条在跑。`DP0` 得 $1 \times 4 + 24 = 28$ 分，`DP1` 得 $4 \times 4 + 14 = 30$ 分，新请求先派给分数更低的 `DP0`。由于 `DPCoordinator` 统计推送有间隔，前端每派出一条请求就立刻在本地给目标组等待计数加上前端实例数（单 API Server 即加 `1`）：派出后 `DP0` 本地变为 `2` 条在等，分数涨到 $2 \times 4 + 24 = 32$，下次推送前再来一条就会因 $32 > 30$ 改派 `DP1`。外部负载均衡或请求头直指组号均跳过前端打分；完整路由细节与跨版演进见 [DP 请求路由](dp-request-routing.md)。
 
 ### 双机 16 卡 DP2×TP8 三维走读：请求的整条派组与组内执行
 
-把上面的选组计分落到双机 16 卡（`2×8` Atlas A2、`DP2 × TP8`）三维走读中（**历史双机算例·单前端 · 例外 B 绑定标尺提醒**：下方冻结三维场景固定采用历史 `GLM-5.3-Flash` 双机算例——单前端历史 `等待 × 4 + 运行` 记分、每卡 `727.5 MiB` 逐卡复制项、`288` 位路由专家［每机 `144` / 每卡 `18`］、多流超连接 `mHC`、线性注意力 `KDA` 与 `MC2 ≤ 128` 门槛——与上文 `v0.30.0` `Qwen3` 主干及含 KV 压力项的完整路由公式分开阅读）。两位用户甲、乙先后发来两条各含 `4` 个 token 的请求 `A` 和 `B`：
+把上面的选组计分落到双机 16 卡（`2×8` Atlas A2、`DP2 × TP8`）三维走读中（下方场景沿用 `GLM-5.3-Flash` 的历史双机算例，包含单前端 `等待 × 4 + 运行` 记分、每卡 `727.5 MiB` 逐卡复制项、`288` 位路由专家［每机 `144` / 每卡 `18`］、多流超连接 `mHC`、线性注意力 `KDA` 与 `MC2 ≤ 128` 门槛。算例没有计入 `v0.34.0` 的 KV 压力项）。两位用户甲、乙先后发来两条各含 `4` 个 token 的请求 `A` 和 `B`：
 
 - **初始双空同分选 `DP0`**：请求 `A` 到达前端时，两组均为空闲（`0 × 4 + 0 = 0` 分），按本例扫描顺序先选中 `DP0` 并整条送入 `DP0` 等待队列；前端立即本地预记 `DP0` 等待数 `+1`，分数跳变为 `1 × 4 + 0 = 4`。
 - **紧接着的请求 `B` 落入 `DP1`**：下一次统计推送到达前，请求 `B` 抵达前端，此时 `DP0` 记为 `4` 分、`DP1` 仍为 `0` 分，于是 `B` 整条送入 `DP1`。
@@ -257,21 +257,22 @@ file: dp-fig-width-and-escort
 | **③ 周期停机共识** | `sync_dp_state` 两元素求和，按步距触发 | 各组「是否有未完成请求」的 `0/1` 标志求和（`>0` 即有活） + 暂停计数；第 `1` 步及每 `16` 步 | **否**（无波次循环） |
 | **④ 停波唤醒 / 运维暂停** | `DPCoordinator` 广播 `START_DP_WAVE` / 显式恢复 | 自然空闲停波由新请求唤醒；运维暂停置 `ignore_start_dp_wave=True`，须显式 `resume_scheduler` | **否**（阻塞输入队列） |
 
-### 1. 两行整数表怎样定宽度和图模式
+### 1. 各组怎样商定宽度和图模式
 
-参加同一次集合通信的卡必须按兼容次序和形状进入。各组调度器独立排批，本地 token 数通常不等，因此前向前先对一张 `2 × dp_size` 的 `int32` 表经主机 CPU 通信通道 **gloo**（PyTorch CPU 集合通信后端）做 `All-Reduce(SUM)`（每组只在自己那一列填本地值，其余列填 `0`）：
+参加同一次集合通信的卡必须按兼容次序和形状进入。各组调度器独立排批，本地 token 数通常不等，因此前向前先对一张 `7 × dp_size` 的 `int32` 表经主机 CPU 通信通道 **gloo**（PyTorch CPU 集合通信后端）做 `All-Reduce(SUM)`（每组只在自己那一列填本地值，其余列填 `0`）。下面只展开前两行。其余五行分别传统一查询长度、最大查询长度、是否允许拆微批、请求数和是否允许跳过草稿。
 
 - **第一行（token 数）取最大值。** 如上图所示，两组填 `[3, 0]` 与 `[0, 1]`，相加得 `[3, 1]`，两边各自得出最大宽度 `3`。专家通信选路也看这一最大值，确保所有 DP 组在当前步走进同一条 MoE 通信分支（动态容量门槛见 [EP 四族选路](expert-parallel.md#mc2-还是-allgather)）。
 - **第二行（图模式）取最小值。** 计算图模式整段回放预先录好的算子序列，即时模式（eager）逐算子下发。相加后本地取最小值：只要任一组本步退回即时模式（如混入长提示词预填充 prefill），全组这一步都不回放图。
 
 ### 2. 条件补齐与跳过门控
 
-拿到最大宽度后，在 `v0.30.0` 一代模型运行器（`model_runner_v1.py`）中，只要命中以下任一条件，各组便统一补齐到最大宽度：同步后仍回放计算图、处于投机草拟模型（如多词预测 **MTP**）、MoE 通信经 `select_moe_comm_method` 命中 `ALLGATHER` / `MC2`、昇腾融合超级专家算子 MegaMoE 命中 `FUSED_MC2`，或任一跨 DP 细粒度 TP 大于 `1`（`oproj` / `lmhead` / `embedding` / `mlp`）。未命中时保留各自真实宽度向量。注意退回即时模式不等于一定不补齐，草拟模型保留最大宽度也不推出它永不进图。
+在 MRV2 的常规同步路径上，如果能回放图，各组用最大 token 数重新选图，再把宽度更新为图档位。例如两组分别有 3 行和 1 行，若共同命中 4 行图，两组都按 4 行执行。若退回 eager，同步器保留各组的宽度向量，具体算子仍可按通信需要补齐。
 
 何时能省掉这次每步全归约？`should_skip_allreduce_across_dp_group` 按固定顺序把关：
 
 - **一律不跳过**：开启分层通信（`mc2_comm_alg == "hierarchy"`），或配置/运行模式启用 MegaMoE（`is_mega_moe_supported()` / `use_cann_megamoe`）。
 - **直接跳过**：非 MoE 稠密模型（每组独立副本，零跨组同步）。
+- **MoE 需额外检查投影**。`qkv_iproj_tensor_parallel_size > 1`，或目标模型的 `finegrained_tp_config.requires_graph()` 为真时必须同步。即使通过跳过判定，`requires_lmhead_dp_sync()` 仍能要求同步词表投影的 token 档位。
 - **条件跳过（仅 PD 分离解码端）**：MoE 模型仅在预填充与解码分离架构（**PD 分离**）中充当 KV 接收解码端（`is_kv_consumer`）、未命中 `use_cann_megamoe`，且满足 `decode_can_skip and (chunked_prefill_can_skip or recompute_scheduler_enable)` 时允许跳过。其中 `decode_can_skip` 要求解码潜在最大宽度走 `MC2`/`FUSED_MC2`；`chunked_prefill_can_skip` 要求 `max_num_batched_tokens` 走 `MC2`/`FUSED_MC2` 且前向图模式不拆独立例程（`uniform_cudagraph_mode`）；`recompute_scheduler_enable` 仅替代预填充侧检查，不能豁免 `decode_can_skip`。常规一体式 MoE 部署每步必同步。
 
 ## 空闲的组由谁叫起来陪跑，陪跑时算什么？
@@ -284,8 +285,8 @@ file: dp-fig-width-and-escort
 
 Worker 执行 `execute_dummy_batch()` 时按以下口径准备输入（对应上图第二轨）：
 
-- **本地起点与状态保护**：worker 先记录一次显存统计，再按 `uniform_decode_query_len = 1 + 草拟词数` 构造最小整齐解码形状，并传 `skip_gdn_state_update=True` 防止占位假输入污染门控线性注意力的递推状态。
-- **对齐拉宽与简化执行**：假输入进入 `_dummy_run` 后照样参与宽度对齐（对侧纯解码时补齐回放图，混入长预填充时补齐并退回即时模式；强制即时模式且未命中补齐条件时保留本地宽度）。逐层必走 TP 与专家通信，但**开销不等同于同宽真实请求**：占位路径默认不构建完整注意力元数据（仅命中全图捕获等条件时构建），部分线性注意力层在无元数据路径下做完输入投影即提前返回，跳过状态递推。
+- **本地起点与状态保护**：worker 先记录一次显存统计，再按 `model_runner.decode_query_len = 1 + 草拟词数` 构造最小整齐解码形状，并传 `skip_gdn_state_update=True` 防止占位假输入污染门控线性注意力的递推状态。
+- **执行与同步**。`_dummy_run` 以 `uniform_decode=True` 进入运行器。它要参加本轮通信，不能把本地没有真实请求当作退出信号。图回放与 eager 的补齐规则仍按上面的同步结果执行。
 
 ### 什么时候停，怎样再叫醒
 
@@ -300,7 +301,7 @@ file: dp-fig-myths
 
 ## 真机实测：Ascend 910B3 上 MoE 扩至 DP=2 的陪跑与双池代价
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`u=0.88` 显存利用率上限、`INFO` 干净态）上，使用统一脚本（平均 `262` 提示词 token、`128` 输出 token）对比了 `Qwen3-30B-A3B` 的四卡单组 `DP=1 (TP=4+EP=4)` 与八卡双组 `DP=2 (DP=2+TP=4+EP=8)`（完整核对日志、指标摘录与计量口径见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，也可打开 [Atlas 800T A2 3D 显存驻留视图（Qwen3-30B-A3B DP=2+TP=4+EP=8）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ) 对照八卡权重摊薄与双池布局）。这组实测直接把「双池隔离」「空闲组陪跑」与「跨 DP 专家同步」变成了可量化的数字（其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时）：
+在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、历史测量、`u=0.88` 显存利用率上限、`INFO` 干净态）上，使用统一脚本（平均 `262` 提示词 token、`128` 输出 token）对比了 `Qwen3-30B-A3B` 的四卡单组 `DP=1 (TP=4+EP=4)` 与八卡双组 `DP=2 (DP=2+TP=4+EP=8)`（完整核对日志、指标摘录与计量口径见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)，也可打开 [Atlas 800T A2 3D 显存驻留视图（Qwen3-30B-A3B DP=2+TP=4+EP=8）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ) 对照八卡权重摊薄与双池布局）。这组实测直接把「双池隔离」「空闲组陪跑」与「跨 DP 专家同步」变成了可量化的数字（其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时）：
 
 ```wiki-diagram
 file: ep-fig-910b3-moe-vs-dense-and-ep8
@@ -432,17 +433,17 @@ grep -E "Engine 00[0-9]|Wave [0-9]+ finished|starting idle loop for wave|DP paus
 | **静默负扩展：低中并发盲目扩 DP 稀释批度与前缀池** | 假输入起点为 `1 + 草拟词数` 且可被对侧预填充补齐拉宽；停机检查默认每 `16` 步（含第 `1` 步），尾段最多空跑 `15` 步；低并发分池还会切薄批度、稀释前缀缓存命中（910B3 `c=16` 总吞吐 `179.70 → 149.45 tok/s`） | 仅在单组 KV 容量成硬瓶颈或稳态并发远超单组饱和点时再扩 MoE DP；另注意 `use_batched_dp_moe` 在上游 `deepep_low_latency`/`nixl_ep` + EP + `DP > 1` 会把缺省批上限压到 `256`，昇腾原生后端不受此分支影响 |
 | **静默滞后：以为在途请求会跨组迁移，或新请求能唤醒运维暂停** | 请求派定后 KV 终生留在原组池（统计推送最小间隔 `100 ms`，单纯 KV 占用率变化而不伴随队列条数变化时不会立即主动推送）；自然停波由 `DPCoordinator` 广播 `START_DP_WAVE` 唤醒，但运维主动暂停共识会置位 `ignore_start_dp_wave=True` 丢弃普通唤醒 | 认站调试日志：`Wave %d finished, pausing engine loop.`、`EngineCore starting idle loop for wave %d.`、`DP pause consensus reached, ignoring START_DP_WAVE.`；运维暂停后须显式调 `resume_scheduler`（暂停共识未完成前调用抛 `RuntimeError: resume_scheduler called while pause is still in flight.`） |
 | **启动期硬拦截：多机漏传 `-dpl` / `--headless` 或组合参数冲突** | 普通 `mp` 缺省取 `local = dp` 会在单机起多组导致卡数超配；`local > dp` 报 `must be <= data_parallel_size`；`--headless` 配 `local = 0` 报 `data_parallel_size_local must be > 0 in headless mode`；`data_parallel_hybrid_lb` 与 `--headless` / `external_lb` / 缺 `-dpl` 冲突；`X-data-parallel-rank` 越界抛 `ValueError: data_parallel_rank ... is out of range` | 双机务必显式配 `-dpl 1` 与副节点 `--headless` + `--data-parallel-start-rank`；外部路由核对请求头范围为 `[0, dp_size)` |
-| **启动期硬拦截：`dyntra_lb_config` 越界开启** | 昇腾 DyntraLB 要求同时满足 `kv_role == "kv_consumer"`、`DP > 1`、`nnodes_within_dp == 1`，且互斥于 `enable_balance_scheduling` 与 `profiling_chunk_config`，违任一条在平台校验抛 `ValueError` | 仅在单机 PD 分离解码端且关闭均衡调度与分析分块时开启 DyntraLB |
+| **启动期硬拦截：`dyntra_lb_config` 越界开启** | 昇腾 DyntraLB 要求同时满足 `kv_role == "kv_consumer"`、`DP > 1`、`nnodes_within_dp == 1`，且互斥于 `enable_balance_scheduling`，违任一条在平台校验抛 `ValueError` | 仅在单机 PD 分离解码端且关闭均衡调度时开启 DyntraLB |
 
 ## 对照源码
 
 ### 源码位置
 
-- **上游 `vllm` 配置、排队阀门与拓扑校验**：`data_parallel_size`、`data_parallel_size_local`、`dp_sync_interval`（默认 `16`）、`use_batched_dp_moe`、`sync_dp_state`、`VLLM_DP_*` 环境变量回退与 `reconfigure_for_independent_dp_rank()` 见 `ced6857a` `vllm/config/parallel.py#L128-L1113` [C1]；前端全局排队阀门 `max_num_queued_reqs` / `max_num_queued_tokens` 见 `vllm/config/scheduler.py#L74-L114` [C2]；`EngineArgs` 多组/`hybrid_lb`/`external_lb`/`data_parallel_rank` 组合校验与派生见 `vllm/engine/arg_utils.py#L2160-L2315` [C3]。
-- **上游 `vllm` 引擎波次与协调器**：MoE `DPEngineCoreProc` 与稠密分流、波次循环、`execute_dummy_batch()`、`START_DP_WAVE`、停波与 `ignore_start_dp_wave` 暂停恢复守卫见 `ced6857a` `vllm/v1/engine/core.py#L935-L2285` [C4]；`DPCoordinator` 负载收集（`min_stats_update_interval_ms = 100`）与波次广播见 `vllm/v1/engine/coordinator.py#L23-L265` [C5]。
-- **昇腾 `vllm-ascend` 执行侧、缓冲与跨机禁配**：`dyntra_lb_config` 四条启动校验见 `c09d3e20` `vllm_ascend/platform.py#L1086-L1115` [C6]；`"dp"` 通信组 `50 MiB` HCCL 缓冲下限 `calculate_dp_buffer_size()` 与跳过全归约门控 `should_skip_allreduce_across_dp_group()` 见 `vllm_ascend/utils.py#L1266-L1435` [C7]；前向两行整数表 `_sync_metadata_across_dp` 与补齐判定见 `vllm_ascend/worker/model_runner_v1.py#L823-L884` [C8]，空闲陪跑入口 `NPUWorker.execute_dummy_batch()`（`log_memory_stats()`、`uniform_decode_query_len`、`skip_gdn_state_update=True`）与 `_should_build_dummy_attn_metadata` / `_dummy_run` 见 `vllm_ascend/worker/worker.py#L1278-L1282` 与 `vllm_ascend/worker/model_runner_v1.py#L3909-L3985`（来源 11–12）。
-- **官方边界文档与 910B3 真机基线**：跨节点 RoCE 下 MoE 严禁同开 `PP > 1 × DP > 1` 见 `c09d3e20` `docs/source/user_guide/feature_guide/pipeline_parallel.md#L434-L441` [S9]；单机八卡 `Ascend 910B3` 上 `Qwen3-30B-A3B` 四卡 `TP4+EP4` 与八卡 `DP2+TP4+EP8` 的权重摊薄、双池 KV、延迟与前缀缓存实测日志见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) [M10]。
-- **推导与示意口径**：DP 通信组个数与成员数、常规一体式 MoE 部署每步必对齐、默认 `dp_sync_interval = 16` 下的尾段最多 `15` 步空跑，以及 `v0.30.0` 完整负载式（见上方版本切片 `core_client.py:1571`）在 KV 满载且满足 $N_{\text{api}} I_g \le W_g + R_g$ 条件下可化简为历史单前端 `4W + R`（历史例外 B `vllm@0fc695fc:vllm/v1/engine/core_client.py:1415`，另见 [DP 请求路由](dp-request-routing.md)）均由公式与步距取模严格推出 [D]；`8` 条请求、`10 GB / 100 GB` 权重、`8` 专家、打分条数与双机 3D `A/B` 演示（每请求 `4` token、缩为 `8` 通道、示意回复「好的」/「缓存」，对应本地场景源 `src/app/wiki/scene-parallel-strategy.ts` 与历史单前端 `4W + R` 规则）为教学示意设定 [A]；经典公式等待数乘 `4` 对应预填充预算开销属辅助理解解释 [I]。`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main` 四版本演进矩阵详见上方版本切片。
+- **上游 `vllm` 配置、排队阀门与拓扑校验**：`data_parallel_size`、`data_parallel_size_local`、`dp_sync_interval`（默认 `16`）、`use_batched_dp_moe`、`sync_dp_state`、`VLLM_DP_*` 环境变量回退与 `reconfigure_for_independent_dp_rank()` 见 `62d4bc3c` `vllm/config/parallel.py` [C1]；前端全局排队阀门 `max_num_queued_reqs` / `max_num_queued_tokens` 见 `vllm/config/scheduler.py` [C2]；`EngineArgs` 多组/`hybrid_lb`/`external_lb`/`data_parallel_rank` 组合校验与派生见 `vllm/engine/arg_utils.py` [C3]。
+- **上游 `vllm` 引擎波次与协调器**：MoE `DPEngineCoreProc` 与稠密分流、波次循环、`execute_dummy_batch()`、`START_DP_WAVE`、停波与 `ignore_start_dp_wave` 暂停恢复守卫见 `62d4bc3c` `vllm/v1/engine/core.py` [C4]；`DPCoordinator` 负载收集（`min_stats_update_interval_ms = 100`）与波次广播见 `vllm/v1/engine/coordinator.py` [C5]。
+- 组内调节与缓冲下限见 `platform.py` 和 `utils.py` [C6][C7]。MRV2 的跳过条件见 `worker/v2/model_runner.py` [C8]，空闲组入口见 `worker.py` [C11]，七行状态表和图档协商见 `dp_utils.py` [C12]。流式亲和与打分见 `core_client.py` [C13]。
+- **官方边界文档与 910B3 真机基线**：跨节点 RoCE 下 MoE 严禁同开 `PP > 1 × DP > 1` 见 `4fdaeb39` `docs/source/user_guide/feature_guide/pipeline_parallel.md` [S9]；单机八卡 `Ascend 910B3` 上 `Qwen3-30B-A3B` 四卡 `TP4+EP4` 与八卡 `DP2+TP4+EP8` 的权重摊薄、双池 KV、延迟与前缀缓存实测日志见 [昇腾 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md) [M10]。
+- **推导与示意口径**：DP 通信组个数与成员数、常规一体式 MoE 部署每步必对齐、默认 `dp_sync_interval = 16` 下的尾段最多 `15` 步空跑，以及 `v0.34.0` 完整负载式在 KV 满载且满足 $N_{\text{api}} I_g \le W_g + R_g$ 条件下可化简为历史单前端 `4W + R`（见 [DP 请求路由](dp-request-routing.md)）均由公式与步距取模严格推出 [D]；`8` 条请求、`10 GB / 100 GB` 权重、`8` 专家、打分条数与双机 3D `A/B` 演示（每请求 `4` token、缩为 `8` 通道、示意回复「好的」/「缓存」，对应本地场景源 `src/app/wiki/scene-parallel-strategy.ts` 与历史单前端 `4W + R` 规则）为教学示意设定 [A]；经典公式等待数乘 `4` 对应预填充预算开销属辅助理解解释 [I]。
 
 **待核：**
 

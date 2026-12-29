@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 524" width="900" height="524" role="img" aria-label="910B 分离核经 GM 绕行与昇腾 950 CV 融合片上直通架构及 PR/DT 带宽对比图" font-family="var(--font-sans)">
-  <title>910B 分离核绕行 GM vs 昇腾 950 CV 融合 L0C→UB 直通与 PR/DT 带宽对照</title>
-  <desc>关联源码符号：HardwareProfile, FP8_OPTIMIZED, FP8_ATTENTION, DYNAMIC_MX_QUANT_FUSION, AUTO_ENABLE_CUSTOM_OPS, AscendW8A8MXFP8DynamicLinearMethod, register_scheme</desc>
+  <title>910B 与 950 的交接路径及 950 两档内存带宽</title>
+  <desc>关联源码符号：HardwareProfile, FP8_OPTIMIZED, FP8_ATTENTION, DYNAMIC_MX_QUANT_FUSION, RUNTIME_CUSTOM_OPS, AscendW8A8MXFP8DynamicLinearMethod, register_scheme</desc>
   <defs>
     <marker id="a950-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#b54237"/>
@@ -97,7 +97,7 @@
   <line x1="14" y1="344" x2="886" y2="344" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
   <!-- Zone 2: PR vs DT True-Scale Memory Bandwidth + A5 HardwareProfile -->
-  <text x="16" y="372" font-size="16" font-weight="700" fill="#17211f">③ 950PR vs 950DT 同比例内存带宽对比 与 v0.30.0 → main 软件档案演进</text>
+  <text x="16" y="372" font-size="16" font-weight="700" fill="#17211f">③ 950PR vs 950DT 同比例内存带宽对比 与 A5 算子能力</text>
 
   <!-- Left: True-scale bandwidth bars (1 TB/s = 68 px starting at x=122) -->
   <text x="16" y="410" font-size="14" font-weight="700" fill="#4d5652">950PR</text>
@@ -112,10 +112,10 @@
 
   <text x="16" y="492" font-size="13.5" fill="#66716d">注：白皮书斜线档位不可跨行自由配对，采购须核对完整产品型号。</text>
 
-  <!-- Right: v0.30.0 vs main A5 HardwareProfile card -->
+  <!-- Right: v0.34.0 A5 HardwareProfile card -->
   <rect x="556" y="388" width="328" height="122" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="570" y="413" font-size="14.5" font-weight="700" fill="#7a3a6a">vLLM Ascend 950（A5）硬件档案</text>
   <text x="570" y="438" font-size="13.5" fill="#17211f">• 原生 8 位浮点 + MXFP8 线性主力</text>
   <text x="570" y="462" font-size="13.5" fill="#4d5652">• 开 FP8 注意力与微缩放量化融合</text>
-  <text x="564" y="490" font-size="12" font-weight="700" fill="#8f3229">• v0.30–0.32.0rc 关自定义算子，v0.34.0+ 补回</text>
+  <text x="564" y="490" font-size="12" font-weight="700" fill="#8f3229">• 允许加载运行时自定义算子库</text>
 </svg>

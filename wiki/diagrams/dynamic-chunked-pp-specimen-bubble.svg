@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 274" width="900" height="274" role="img" aria-label="动态分块流水线单步块长反解四步流水与四版本生命周期图" font-family="var(--font-sans)">
-  <title>动态分块流水线（CPP）：单步块长反解四步流水与 v0.30.0 → v0.34.0 / main 版本生命周期</title>
-  <desc>上半展示二次方程求正根、平滑与下限保护、向上凑整对齐、预算取小扣账四步流水（只截小不切大）；下半对照 v0.30.0 主基线保留增强与 v0.32.0rc 弃用至 v0.34.0 / main PR #21310 整体移除。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 274" width="900" height="274" role="img" aria-label="动态分块流水线单步块长反解四步流水与迁移说明图" font-family="var(--font-sans)">
+  <title>历史动态块长推演与迁移后的调度入口</title>
+  <desc>上半演示旧算法如何限制块长，下半对比旧拟合流程与当前 token 预算。</desc>
   <defs>
     <marker id="cpp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/></marker>
     <marker id="cpp-arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/></marker>
   </defs>
 
-  <text x="12" y="26" font-size="16" font-weight="700" fill="#17211f">单步块长反解四步流水（只截小、不切大）与四版本生命周期</text>
+  <text x="12" y="26" font-size="16" font-weight="700" fill="#17211f">历史 CPP 如何计算块长，升级后怎样分块？</text>
   <line x1="12" y1="36" x2="888" y2="36" stroke="#b8bcb5" stroke-width="1.3"/>
 
   <g stroke-width="1.4">
@@ -48,16 +48,16 @@
     <rect x="12" y="160" width="430" height="102" rx="9" fill="#ece9df" stroke="#b8bcb5"/>
     <rect x="458" y="160" width="430" height="102" rx="9" fill="#fff0e9" stroke="#b54237"/>
   </g>
-  <text x="26" y="184" font-size="14.5" font-weight="700" fill="#17211f">v0.30.0（c09d3e20，主基线）：保留并升级</text>
+  <text x="26" y="184" font-size="14.5" font-weight="700" fill="#17211f">历史算法 · 由试跑和校准拟合耗时</text>
   <g font-size="12.5" fill="#4d5652">
     <text x="26" y="207">• 非负拟合 a∑C(C+H)+b∑C+cN，N 为请求数</text>
-    <text x="26" y="228">• 新增 <tspan font-family="var(--font-mono)" fill="#3a4f93">ProfilingChunkAsyncScheduler</tspan>（二代运行器）</text>
-    <text x="26" y="249">• 须流水线 <tspan font-family="var(--font-mono)">PP &gt; 1</tspan>；与负载均衡 / 动态均衡 DyntraLB 互斥</text>
+    <text x="26" y="228">• 多条请求共用目标耗时</text>
+    <text x="26" y="249">• 每排入一条请求就扣减本步 token 预算</text>
   </g>
-  <text x="472" y="184" font-size="14.5" font-weight="700" fill="#8f3229">v0.32.0rc 日落弃用 → v0.34.0 / main 整体移除</text>
+  <text x="472" y="184" font-size="14.5" font-weight="700" fill="#8f3229">v0.34.0 与 main · 已移除 CPP</text>
   <g font-size="12.5" fill="#4d5652">
-    <text x="472" y="207">• v0.32.0rc 告警弃用（提案 RFC #21304），v0.34.0 彻底移除</text>
-    <text x="472" y="228">• 删除 <tspan font-family="var(--font-mono)">ProfilingChunkConfig</tspan>、预测器、调度器与补丁</text>
-    <text x="472" y="249">• 升级至 <tspan font-weight="700" fill="#8f3229">v0.34.0+</tspan> 不可再依赖 <tspan font-family="var(--font-mono)">profiling_chunk_config</tspan></text>
+    <text x="472" y="207">• 删除 scheduler_config 下的旧切块配置</text>
+    <text x="472" y="228">• 未知字段触发 ValidationError</text>
+    <text x="472" y="249">• 分块预填充仍受单步 token 预算约束</text>
   </g>
 </svg>

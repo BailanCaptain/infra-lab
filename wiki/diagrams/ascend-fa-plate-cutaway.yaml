@@ -1,8 +1,8 @@
 mode: native-svg
 id: ascend-fa-plate-cutaway
 caption: >-
-  FlashAttention 片上分块与 Online Softmax 立体拆解直觉：从左侧 HBM 按块流式搬入 Q Tile 与 K/V Tile，彻底取消 N×N 分数表落盘（NO N×N HBM）；在片上高速缓冲区内边打分边用 Online Softmax 动态重标定最大值 m 与分母和 l，算完一整行后仅把归一化输出 O Tile 写回右侧 HBM。
+  每次从 HBM 搬入一块 Q 和一块 K/V。片上边打分边更新最大值、分母和加权和，最后写回输出，无需把整张分数表放进 HBM。
 size: [900, 625]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L994-L1018
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1088-L1112
     symbols: [npu_fused_infer_attention_score, query, key_cache, value_cache, block_table, attn_output]
