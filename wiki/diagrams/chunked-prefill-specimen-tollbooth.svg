@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="Chunked Prefill 单车道时间片切分机制纯矢量图：上半展示未开启分块（大预算放行整段 Prefill）时，Step 1 将在途解码 D1(1)、D2(1) 与长提示 P 整段(12) 拼成 14 token 膨胀长步，D1 与 D2 被迫陪等整步算完才吐 1 字导致 ITL 尖刺；下半展示开启 Chunked Prefill 并设单步预算 B=8 后，将 P 拆为 6+6 两段与 D1、D2 每步 1+1+6=8 混编执行，消除解码长停顿" font-family="var(--font-sans)">
   <title>同一条单卡执行车道：未分块 14-token 膨胀长步拖慢在途解码 vs 分块设预算 B=8（1+1+6）稳住吐字间隔</title>
-  <desc>关联源码符号：schedule, token_budget, enable_chunked_prefill, num_computed_tokens, _update_after_schedule, is_prefill_chunk, _build_attn_state, ChunkedPrefill</desc>
+  <desc>关联源码符号：schedule, token_budget, enable_chunked_prefill, num_computed_tokens, _update_after_schedule, is_prefill_chunk, build_attn_state, ChunkedPrefill</desc>
 
   <!-- Header -->
   <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Chunked Prefill：同一条 NPU 执行车道，靠单步预算切块保护解码 ITL</text>

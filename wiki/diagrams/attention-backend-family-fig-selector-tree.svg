@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="昇腾注意力后端选择决策树：线性层直报旁路与平台三级门控加三元组 4 项查表" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="平台先检查专用 FA 路径、310P 兼容族与 PCP，再用 MLA、稀疏和压缩标志选择后端。线性层可直接声明实现。选中后还需检查后端声明的缓存精度。" font-family="var(--font-sans)">
   <title>昇腾注意力后端选择决策树：线性层直报旁路 vs 平台后端选择器三级门控</title>
-  <desc>True branching decision tree separating layer-direct Linear (KDA/GDN -> AscendGDNAttentionBackend; v0.30.0 rejects PCP/DCP, v0.34.0+ allows PCP but still rejects DCP) from NPUPlatform.get_attn_backend_cls(use_mla, use_sparse, use_compress) sequential checks: Gate 1 FA3/FA (AscendFABackend requiring PIECEWISE/eager, rejecting FULL_DECODE/MLA/SFA/sliding_window, plus v0.32.0rc+ fa_v1 &amp; flash_attention_v3), Gate 2 310P COMPATIBILITY (AscendAttentionBackend310), Gate 3 MRV2 PCP (use_pcp == True mapping table), and final 3-boolean 4-entry table: (F,F,F) AscendAttention (Qwen3 FIA/PA), (T,F,F) AscendMLA, (T,T,F) AscendSFA, (T,F,T) AscendDSA; aligning semantics, state layout, dtype, head shape, parallelism and graph level.</desc>
+  <desc>平台先检查专用 FA 路径、310P 兼容族与 PCP，再用 MLA、稀疏和压缩标志选择后端。线性层可直接声明实现。选中后还需检查后端声明的缓存精度。</desc>
   <defs>
     <marker id="ab-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
@@ -13,7 +13,7 @@
     </marker>
   </defs>
 
-  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">昇腾注意力后端选择决策树（v0.30.0 与 v0.32.0rc+）：按层挂载，无全模型单一路径</text>
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">昇腾注意力后端按层选择：模型直报、平台特判与通用映射</text>
 
   <!-- LEFT LANE: Independent Layer-Direct Bypass (Linear / KDA) -->
   <rect x="16" y="48" width="212" height="412" rx="8" fill="#f7e7f2" fill-opacity="0.45" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="6 3"/>
@@ -31,8 +31,8 @@
   <text x="122" y="272" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Backend（层直报）</text>
 
   <rect x="28" y="314" width="188" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="122" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">v0.30.0 拒 PCP / DCP</text>
-  <text x="122" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.34+ 开 PCP、仍拒 DCP</text>
+  <text x="122" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">GLM KDA 可用 PCP</text>
+  <text x="122" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">KPool 仍拒绝 DCP</text>
 
   <rect x="28" y="390" width="188" height="58" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
   <text x="122" y="414" text-anchor="middle" font-size="13" fill="#4d5652">线性状态层固定由层直报，</text>
@@ -40,7 +40,7 @@
 
   <!-- RIGHT MAIN TREE: NPUPlatform.get_attn_backend_cls -->
   <rect x="248" y="48" width="636" height="44" rx="6" fill="#087f73"/>
-  <text x="566" y="75" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#ffffff">NPUPlatform.get_attn_backend_cls(use_mla, use_sparse, use_compress)</text>
+  <text x="566" y="75" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#ffffff">NPUPlatform.get_attn_backend_cls → _select_attn_backend_cls</text>
 
   <!-- Spine down left of main tree at x=362 -->
   <line x1="362" y1="92" x2="362" y2="112" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
@@ -48,7 +48,7 @@
   <!-- Check 1: FA3 / main FA -->
   <rect x="248" y="116" width="228" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <text x="362" y="142" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">关口 1 · 前置 FA 特判</text>
-  <text x="362" y="165" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30.0：无 PCP + RL 一致</text>
+  <text x="362" y="165" text-anchor="middle" font-size="12.5" fill="#4d5652">无 PCP 且 RL 训推一致</text>
 
   <line x1="478" y1="149" x2="514" y2="149" stroke="#b54237" stroke-width="1.7" marker-end="url(#ab-arr-red)"/>
   <text x="494" y="141" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">是</text>
@@ -56,8 +56,8 @@
   <rect x="518" y="108" width="366" height="84" rx="6" fill="#fff0e9" stroke="#d88c82" stroke-width="1.3"/>
   <text x="530" y="128" font-size="12.5" font-weight="700" fill="#8f3229">AscendFABackend (fa3_v1)：须 PIECEWISE / eager</text>
   <text x="530" y="147" font-size="12" fill="#4d5652">拒 FULL_DECODE_ONLY、MLA、SFA 与 sliding_window；</text>
-  <text x="530" y="166" font-size="12" fill="#3a4f93">v0.32.0rc+ 后续增 fa_v1（A5 草稿）与</text>
-  <text x="530" y="184" font-size="12" fill="#3a4f93">flash_attention_v3（A2/A3 兼容模型）独立分支</text>
+  <text x="530" y="166" font-size="12" fill="#3a4f93">另查 fa_v1 与 flash_attention_v3</text>
+  <text x="530" y="184" font-size="12" fill="#3a4f93">按硬件和模型条件选择快速路径</text>
 
   <!-- Spine Check 1 -> Check 2 -->
   <line x1="362" y1="184" x2="362" y2="206" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>

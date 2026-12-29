@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 412" width="1040" height="412" role="img" aria-label="Qwen3-8B 单层标准注意力四阶段张量全链路：QKVParallelLinear 合并投影、逐头 QK-Norm 与 RoPE 及 V 旁路、reshape_and_cache 写 KV 池与昇腾 FIA 缩放因果计算、RowParallelLinear o_proj 与多卡 TP All-Reduce" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>Qwen3-8B 单层标准注意力全链路：从合并 QKV 投影到昇腾 FIA 与 o_proj 归约</title>
-  <desc>T1/T5 架构与张量形状图：完整展示 Qwen3-8B（32Q:8KV, head_dim=128）单层注意力四阶段：QKVParallelLinear 合并无偏置投影 → Q/K 逐头 128 维 RMSNorm 后接全维 RoPE、V 旁路直通 → reshape_and_cache 写入 HBM KV STATE（单层 4 KiB/tok、36 层 144 KiB/tok）与 FIA npu_fused_infer_attention_score 原地跨块缩放因果计算 → RowParallelLinear o_proj 与 TP 行并行 All-Reduce。</desc>
+  <desc>Qwen3-8B 单卡上每层有 32 个查询头和 8 个 KV 头，每头 128 维。合并投影后，Q 和 K 先逐头归一化再旋转，V 直接写入缓存。BF16 的 K 和 V 合计每词每层 4 KiB，36 层共 144 KiB。昇腾 FIA 按头分组读取，最后由输出投影合并各头结果。</desc>
   <defs>
     <marker id="aq-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>

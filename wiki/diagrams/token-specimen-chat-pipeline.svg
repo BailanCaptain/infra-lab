@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 620" width="1040" height="620" role="img" aria-label="vLLM V1 跨进程文本到整数与流式反分词全景蓝图：上区为 API Server 主机进程内的四级 chat_template 渲染与一步分词、InputProcessor 长度与词表双界门禁、AsyncLLM 登记与常驻 OutputProcessor 增量反分词 STATE；桥接带为 ZMQ 请求与结果跨进程双向通道；下区为 EngineCore 调度与整数判停、SHM 广播至 NPUWorker 设备张量准备与 VocabParallelEmbedding 查表" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>vLLM V1 分词与流式反分词跨进程全景：API Server 编解码 ↔ ZMQ 编号与元数据 ↔ NPU 查表打分（v0.30.0）</title>
+  <title>vLLM V1 分词与流式反分词跨进程全景：API Server 编解码 ↔ ZMQ 编号与元数据 ↔ NPU 查表打分（v0.34.0）</title>
   <desc>前端处理文本模板、分词和增量反分词。普通请求以编号表示提示词，同时传送请求 ID 与采样参数。EngineCore 调度，设备查表和打分。</desc>
   <defs>
     <marker id="tk-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -19,7 +19,7 @@
   <rect x="0" y="0" width="1040" height="620" fill="#fbfaf6"/>
 
   <!-- Header -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM V1 分词与流式反分词跨进程全景：API Server ↔ EngineCore ↔ NPUWorker（v0.30.0）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM V1 分词与流式反分词跨进程全景：API Server ↔ EngineCore ↔ NPUWorker（v0.34.0）</text>
   <text x="1024" y="25" text-anchor="end" font-size="12" fill="#66716d">普通文本走前端分词 · 结构化输出可在引擎侧用分词器</text>
 
   <!-- Two-Row Semantic Legend -->
@@ -55,7 +55,7 @@
   <text x="38" y="200" font-size="12" fill="#4d5652">safe_apply (tokenize=True)</text>
   <text x="38" y="218" font-size="12" fill="#4d5652">return_dict=False 直出 IDs</text>
   <text x="38" y="236" font-size="12" fill="#065f56">&lt;|im_start|&gt; 151644（非 BOS）</text>
-  <text x="38" y="253" font-size="12" fill="#8f3229">ChatTemplateResolutionError</text>
+  <text x="38" y="255" font-size="12" fill="#8f3229">ChatTemplateResolutionError</text>
 
   <line x1="234" y1="192" x2="252" y2="192" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
 
@@ -66,7 +66,7 @@
   <text x="264" y="200" font-size="12" fill="#4d5652">truncate_prompt_tokens 默认关</text>
   <text x="264" y="218" font-size="12" font-weight="600" fill="#3a4f93">0 ≤ id ≤ max(max_id,151935)</text>
   <text x="264" y="236" font-size="12" fill="#8f3229">拦负数与超界防嵌入误查</text>
-  <text x="264" y="253" font-size="12" fill="#66716d">v0.32+ 下沉 BaseRenderer</text>
+  <text x="264" y="253" font-size="12" fill="#66716d">BaseRenderer 校验编号</text>
 
   <line x1="472" y1="192" x2="490" y2="192" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
 
@@ -90,7 +90,7 @@
   <text x="734" y="201" font-size="12" fill="#4d5652">• stop 停止串：按配置暂扣末尾字符</text>
   <text x="734" y="219" font-size="12" fill="#8f3229">• EOS=151645 默认跳字照记 id</text>
   <text x="734" y="237" font-size="12" fill="#4d5652">• special=false 新增符保留给解析器</text>
-  <text x="734" y="253" font-size="12" font-weight="600" fill="#065f56">→ SSE 增量推送可见文字给客户端</text>
+  <text x="734" y="255" font-size="12" font-weight="600" fill="#065f56">→ SSE 增量推送可见文字给客户端</text>
 
   <!-- BRIDGE BAND: ZMQ CROSS-PROCESS BOUNDARY -->
   <path d="M 587 260 V 286 H 192 V 340" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
@@ -135,10 +135,10 @@
 
   <rect x="528" y="376" width="258" height="100" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="538" y="396" font-size="13" font-weight="700" fill="#7a3a6a">⑤ 设备整数张量准备</text>
-  <text x="538" y="415" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">NPUModelRunner._prepare_inputs</text>
+  <text x="538" y="415" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">NPUModelRunner.prepare_inputs</text>
   <text x="538" y="436" font-size="12" fill="#17211f">• 拷贝一维 input_ids 与 positions</text>
-  <text x="538" y="454" font-size="12" fill="#4d5652">• v0.32+ 切 MRV2 input_buffers</text>
-  <text x="538" y="470" font-size="12" fill="#66716d">• 编号仅作行索引，不做算术运算</text>
+  <text x="538" y="454" font-size="12" fill="#4d5652">• 填入 input_buffers</text>
+  <text x="538" y="472" font-size="12" fill="#66716d">• 编号仅作行索引，不做算术运算</text>
 
   <rect x="528" y="492" width="258" height="104" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="538" y="512" font-size="13" font-weight="700" fill="#7a3a6a">⑥ 嵌入查表、打分与采样</text>
@@ -158,7 +158,7 @@
   <text x="812" y="427" font-size="12" font-weight="700" fill="#065f56">Qwen3-8B 首尾词表矩阵</text>
   <text x="812" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">151,936 × 4,096 BF16</text>
   <text x="812" y="464" font-size="12" fill="#4d5652">tie=false：embed+lm_head</text>
-  <text x="812" y="480" font-size="12" fill="#4d5652">双表 1.24B ≈ 2.32 GiB</text>
+  <text x="812" y="482" font-size="12" fill="#4d5652">双表 1.24B ≈ 2.32 GiB</text>
 
   <rect x="804" y="496" width="200" height="88" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
   <text x="812" y="515" font-size="12" font-weight="700" fill="#065f56">显存与主机分账边界</text>

@@ -54,20 +54,18 @@ sources:
   - 'https://arxiv.org/abs/2002.04745'
   - 'https://arxiv.org/abs/1910.07467'
   - 'https://arxiv.org/abs/2002.05202'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L250'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L65-L268'
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L81-L120'
-  - 'vllm@ced6857a:vllm/model_executor/layers/layernorm.py#L37-L115'
-  - 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L240'
-  - 'vllm@ced6857a:vllm/model_executor/models/gpt2.py#L155-L250'
-  - 'vllm@ced6857a:vllm/model_executor/models/opt.py#L140-L200'
-  - 'vllm@ced6857a:vllm/model_executor/custom_op.py#L84-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/activation.py#L22-L55'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L865-L895'
-  - >-
-    raw:sha256-4ab7e73c387e02fa495bfbe220b05cd5f6cc95516c5ddbc1ec4aa358c22ff820.md#L1-L859
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/layernorm.py#L39-L120'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/activation.py#L116-L243'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/gpt2.py#L115-L207'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/opt.py#L88-L201'
+  - 'vllm@62d4bc3c:vllm/model_executor/custom_op.py#L82-L183'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/activation.py#L24-L57'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L944-L974'
+  - 'raw:sha256-4ab7e73c387e02fa495bfbe220b05cd5f6cc95516c5ddbc1ec4aa358c22ff820.md#L1-L859'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -80,7 +78,7 @@ relations:
     kind: builds-on
     note: 注意力子层在跨位置汇总前文后，与本页的 MLP 子层共享同一套 Pre-RMSNorm 与残差加回骨架
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -158,7 +156,7 @@ file: mlp-fig-norm-placement-and-qknorm
 
 ### Q/K Norm：先按头归一化，再加入位置
 
-**Q/K Norm 在注意力内部约束查询向量 Q 与键向量 K 的尺度：每个 token 的每个注意力头，分别在单个头宽度 $d_h$ 内独立做 RMSNorm。** 在 `v0.30.0` 主基线的 `Qwen3-8B` 中，Q、K 线性投影之后先做逐头 `q_norm` / `k_norm`，再施加 [RoPE](rope.md)（旋转位置编码）；内容向量 V 不做归一化也不旋转（见[注意力与 Q/K/V](attention-qkv.md)）。
+**Q/K Norm 在注意力内部约束查询向量 Q 与键向量 K 的尺度：每个 token 的每个注意力头，分别在单个头宽度 $d_h$ 内独立做 RMSNorm。** 在 `v0.34.0` 主基线的 `Qwen3-8B` 中，Q、K 线性投影之后先做逐头 `q_norm` / `k_norm`，再施加 [RoPE](rope.md)（旋转位置编码）；内容向量 V 不做归一化也不旋转（见[注意力与 Q/K/V](attention-qkv.md)）。
 
 为什么要在注意力内部再调一次尺度？Q 与 K 经各自权重投影后幅值可能拉大，而点积分数同时受方向与模长影响；逐头 RMSNorm 先把每个头的尺度拉稳再乘可学习增益，防止深层注意力分数溢出。这是模型训练时定死的结构，不可给未带 Q/K Norm 的普通模型随意开启：
 
@@ -210,15 +208,15 @@ file: mlp-swiglu-calc
 
 ### 中间宽度 F
 
-**中间宽度 $F$（`intermediate_size`）决定了前馈网络的参数量与算力占比。** 原始两投影 Transformer 常取 $F = 4H$；SwiGLU 多了一个投影矩阵，为了保持总参数与计算量齐平，原论文将 $F$ 缩至原来的 $2/3$（约 $8H/3$）。实际大模型还会向上取整到硬件分块友好的倍数（如 `128` 或 `256` 的整数倍）：在 `v0.30.0` 主基线的 **`Qwen3-8B`** 中，隐藏宽度 $H = 4096$，稠密 SwiGLU 取 **$F = 12288 = 3H$**，既接近 $8H/3$ 的配比，又能被 `128` 以及 `TP = 2 / 4 / 8` 整除。
+**中间宽度 $F$（`intermediate_size`）决定了前馈网络的参数量与算力占比。** 原始两投影 Transformer 常取 $F = 4H$；SwiGLU 多了一个投影矩阵，为了保持总参数与计算量齐平，原论文将 $F$ 缩至原来的 $2/3$（约 $8H/3$）。实际大模型还会向上取整到硬件分块友好的倍数（如 `128` 或 `256` 的整数倍）：在 `v0.34.0` 主基线的 **`Qwen3-8B`** 中，隐藏宽度 $H = 4096$，稠密 SwiGLU 取 **$F = 12288 = 3H$**，既接近 $8H/3$ 的配比，又能被 `128` 以及 `TP = 2 / 4 / 8` 整除。
 
 ## 标准主干走读：Qwen3-8B 的单残差流 Pre-RMSNorm 与 SwiGLU
 
-**在 `v0.30.0` 标准主基线下，`Qwen3-8B` 全 36 层结构完全同构，是最干净的「单残差流 Pre-RMSNorm + 无偏置 SwiGLU」标尺：** 每层由 Attention 与 MLP 两个子层组成，入口均做 $\varepsilon = 10^{-6}$ 的 Pre-RMSNorm；MLP 将 `gate_proj` 与 `up_proj` 合并为一次 `gate_up_proj` 输出 `[T, 24576]`，再由 `AscendSiluAndMul`（调用 `npu_swiglu`）拆半计算无截断 $\text{SiLU}(\text{gate}) \odot \text{up}$ 得到 `[T, 12288]`，最后经 `down_proj` 压回 `[T, 4096]` 加回单残差流。昇腾 NPU 会把「上一子层的残差相加 + 下一子层入口 RMSNorm」融合为单次融合算子（`v0.30.0/v0.32.0rc` 中 `AscendRMSNorm` 调用 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 按参数分派 `_bias` 与 `npu_add_rms_norm`），省去一次中间 HBM（高带宽显存）读写：
+**在 `v0.34.0` 标准主基线下，`Qwen3-8B` 全 36 层结构完全同构，是最干净的「单残差流 Pre-RMSNorm + 无偏置 SwiGLU」标尺：** 每层由 Attention 与 MLP 两个子层组成，入口均做 $\varepsilon = 10^{-6}$ 的 Pre-RMSNorm；MLP 将 `gate_proj` 与 `up_proj` 合并为一次 `gate_up_proj` 输出 `[T, 24576]`，再由 `AscendSiluAndMul`（调用 `npu_swiglu`）拆半计算无截断 $\text{SiLU}(\text{gate}) \odot \text{up}$ 得到 `[T, 12288]`，最后经 `down_proj` 压回 `[T, 4096]` 加回单残差流。昇腾 NPU 会把「上一子层的残差相加 + 下一子层入口 RMSNorm」融合为单次融合算子，省去一次中间 HBM（高带宽显存）读写：
 
 | Qwen3-8B MLP 子层步骤（单卡 TP=1，T 个 token，BF16） | 输入形状 | 权重或运算 | 输出形状 |
 | --- | --- | --- | --- |
-| 入口 Pre-RMSNorm（`rms_norm_eps = 1e-6`） | `[T, 4096]` | 增益 $\gamma\;[4096]$（带残差时在 `v0.30.0` 融合为 `npu_add_rms_norm_bias`） | `[T, 4096]` |
+| 入口 Pre-RMSNorm（`rms_norm_eps = 1e-6`） | `[T, 4096]` | 增益 $\gamma\;[4096]$（带残差时融合加法与归一化） | `[T, 4096]` |
 | 合并门控投影 `gate_up_proj` | `[T, 4096]` | `[4096, 24576]`（无偏置；`TP = 2` 按输出列切各 `[4096, 12288]`） | `[T, 24576]` |
 | 门控融合激活 `AscendSiluAndMul` | `[T, 24576]` | 拆半本地算 $\text{SiLU}(\text{gate}) \odot \text{up}$（无 `swiglu_limit`） | `[T, 12288]` |
 | 降维投影 `down_proj` | `[T, 12288]` | `[12288, 4096]`（无偏置；`TP = 2` 按输入行切各 `[6144, 4096]`） | `[T, 4096]` |
@@ -248,10 +246,10 @@ model-compute:2
 
 在昇腾上适配或排障 MLP、RMSNorm 与 Q/K Norm 时，最常见的四类版本与算子边界汇总如下：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **带限幅 SwiGLU 在 `v0.30.0` 静默回退** | `v0.30.0` 将 `AscendSiluAndMulWithClamp` 误注为 `SiluAndMulClamp`，与上游类名 `SiluAndMulWithClamp` 不一致 | 静态查表未命中昇腾加速分支，自动回落上游原生 PyTorch 逐元素实现；升级 `v0.32.0rc+` 已修正注册键 |
-| **残差融合 RMSNorm 与确定性补丁** | 单流标准子层（含末层 `self.norm(hidden_states, residual)`）传入 `residual` 时，在 `v0.30.0/v0.32.0rc` 下 `AscendRMSNorm` 调用 `_C_ascend.npu_add_rms_norm_bias`（`torch_npu.npu_add_rms_norm` 位于 `AscendGemmaRMSNorm`）；`v0.34.0+` 改为按条件在两者间分派；不带残差（如首层首步或独立 `q/k_norm`）走 `npu_rms_norm` | 排查算子耗时须区分融合与非融合 kernel；`v0.34.0+` 开启 `VLLM_BATCH_INVARIANT`（批大小无关的确定性计算开关）时 `npu_add_rms_norm` 走确定性补丁路径 |
+| **模型是否需要限幅** | 普通 SwiGLU 使用 `SiluAndMul`。带限幅的模型使用单独注册的 `SiluAndMulWithClamp` | 昇腾实现调用 `DeviceOperator.clipped_swiglu`，排查时先确认模型是否真的设置了限幅 |
+| **残差融合 RMSNorm** | 有残差且 `enable_custom_op()` 为真时走 `npu_add_rms_norm_bias`，否则有残差时走 `npu_add_rms_norm` 并按需补偏置。无残差时走 `npu_rms_norm` | `VLLM_BATCH_INVARIANT` 下的确定性补丁针对 `npu_add_rms_norm`，核对耗时前先分清实际调用 |
 | **TP 切分与序列并行（SP）归约变化** | 普通 TP 下 `gate_up_proj` 列切、`down_proj` 行切并在出口做 All-Reduce；开启序列并行时改按 token 切分且归约方式变化 | 不可把普通 TP 的出口 All-Reduce 开销盲套到 SP 部署；带偏置行切层若误配 `reduce_results=False` 且未跳偏置会抛错 |
 | **Q/K Norm 与 RoPE 顺序不可颠倒** | `Qwen3` 严格遵循「Q/K 投影 → 逐头 RMSNorm → RoPE」，且 V 不做归一化与旋转 | 二次开发或自定义算子融合若调换顺序或误对 V 施加归一化，会直接破坏精度 |
 
@@ -268,10 +266,10 @@ MLP、残差连接、Pre-RMSNorm 与 Q/K Norm 均由模型 `config.json` 决定�
 
 ### 开销和什么时候别开
 
-三者皆为模型本体结构不可关闭：RMSNorm 计算量随 $H$ 线性增长，昇腾带残差时通过 `npu_add_rms_norm_bias`（`v0.34.0+` 按需分派 `npu_add_rms_norm`）融合省去一次 HBM 往返[C14]；单流残差仅多一次逐元素加法与暂存 `[T, H]`；稠密 SwiGLU 是单层参数与矩阵乘的主体（`Qwen3-8B` 每层 `288 MiB` BF16 权重）[D]，多卡部署下遵循先列后行切分并仅在 `down_proj` 出口做一次 All-Reduce（见[张量并行](tensor-parallel.md)）。
+三者皆为模型本体结构不可关闭：RMSNorm 计算量随 $H$ 线性增长，昇腾带残差时通过 `npu_add_rms_norm_bias` 或 `npu_add_rms_norm`融合省去一次 HBM 往返[C14]；单流残差仅多一次逐元素加法与暂存 `[T, H]`；稠密 SwiGLU 是单层参数与矩阵乘的主体（`Qwen3-8B` 每层 `288 MiB` BF16 权重）[D]，多卡部署下遵循先列后行切分并仅在 `down_proj` 出口做一次 All-Reduce（见[张量并行](tensor-parallel.md)）。
 
 ### 源码位置
 
 - **标准模型与前馈骨架**：`vllm/model_executor/models/qwen3.py`（`Qwen3Attention` 逐头共享 `q_norm / k_norm` 及 `Qwen3DecoderLayer` 双 Pre-RMSNorm + 残差顺序）[C7]；`vllm/model_executor/models/qwen2.py`（`Qwen2MLP` 的 `gate_up_proj`、`SiluAndMul` 与 `down_proj`）[C8]；`gpt2.py` 与 `opt.py` 为 LayerNorm 及 Pre/Post-Norm 对照实现[C11]。
-- **上游算子与昇腾 NPU 实现**：上游 `layernorm.py`（`RMSNorm`）、`activation.py`（`SiluAndMul` / `SiluAndMulWithClamp`）与 `custom_op.py`（按类名查表分派）[C9][C13]；昇腾 `vllm_ascend/ops/layernorm.py`（`v0.30.0` `AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`、无残差调用 `npu_rms_norm`；`AscendGemmaRMSNorm` 带残差在 `enable_custom_op()` 为真时分派 `npu_add_rms_norm_bias`、否则走 `npu_add_rms_norm`，无残差调用 `npu_gemma_rms_norm`）、`ops/activation.py`（`npu_swiglu`）与 `vllm_ascend/utils.py`（自定义算子注册表）[C14][C16]。
+- **算子分派**。`CustomOp` 按注册名匹配实现。`AscendRMSNorm.forward_oot` 先看是否携带残差，再看 `enable_custom_op()`。`AscendSiluAndMul` 与 `AscendSiluAndMulWithClamp` 各有注册项。[C13][C14][C15][C16]
 - **原始论文与推导说明**：残差退化（ResNet）[S2]、原始 Transformer Post-Norm 与 `4H`[S3]、Pre-Norm 梯度分析与 RAdam 反例[S4]、RMSNorm[S5] 与 SwiGLU[S6]；文中 `2 → 4 → 2` 手算表、3D `4 → 6 → 4` 算例与 `Qwen3-8B` 每层 `288 MiB` 为教学设定与静态推导[A][D]，不含实机 NPU kernel 耗时实测[I]。

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 412" width="1160" height="412" role="img" aria-label="异步调度三轨硬件比例甘特图：对比同步 3 步 13 格的跨步气泡与异步 3 步 11 格的主机 CPU、NPU 计算流与卡到主机回传流重叠，标出输出占位记账与卡上补真值" font-family="var(--font-sans)">
   <title>异步调度三轨比例甘特：CPU 预排记占位（-1）→ 卡上就地补真值 → 卡到主机回传流异步销账</title>
-  <desc>关联源码符号与术语：Async Scheduling, AsyncScheduler, Host CPU, D2H, prefill, token, placeholders, _update_after_schedule, _update_request_with_output, num_output_placeholders, _spec_token_placeholders, profiling_chunk_config, ProfilingChunkAsyncScheduler, batch_job_sched_config</desc>
+  <desc>关联源码符号与术语：Async Scheduling, AsyncScheduler, Host CPU, D2H, prefill, token, placeholders, _update_after_schedule, _update_request_with_output, num_output_placeholders, spec_token_placeholders, BatchJobAwareAsyncScheduler, batch_job_sched_config</desc>
   <defs>
     <marker id="as-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>

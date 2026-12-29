@@ -42,25 +42,24 @@ sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L86-L126'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L258-L305'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L263-L310'
   - 'vllm@62d4bc3c:vllm/model_executor/models/llama.py#L139-L170'
-  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1105-L1130'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1057-L1130'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1351-L1364'
-  - 'vllm@ced6857a:vllm/distributed/utils.py#L52-L63'
+  - 'vllm@62d4bc3c:vllm/distributed/utils.py#L135-L146'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L339-L362'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L558-L613'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L478-L535'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L559-L676'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/mm_encoder_attention.py#L542-L552'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L550-L575'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L970-L1018'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L566-L591'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1084-L1168'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1153-L1177'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L419-L489'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1688-L1827'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/context_parallel.md#L50-L60'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2480-L2487'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2549-L2566'
   - 'raw:sha256-96369723e69c470d91ca318d4e4d5324d91cb9d72c37ce9b045a7596a6aad1bf.md#L1-L490'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L1030'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: attention-qkv
@@ -79,7 +78,7 @@ relations:
     kind: alternative-to
     note: 稀疏注意力通过索引器只挑少量关键历史位置来读，而不是靠多查询头共读来减少 KV 份数
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -165,7 +164,7 @@ $$\text{KV}_{\text{token,layer}} = n_{\text{kv}} \times (d_k + d_v) \times \text
 file: gqa-specimen
 ```
 
-按 `BF16`（`2 B`）把 `3` 位置小算例、`32` 层参考基准，以及 `v0.30.0` 主基线的 **`Qwen3-8B`**（`4:1` GQA）与 **`Qwen3-30B-A3B`**（`8:1` GQA）并列对照：
+按 `BF16`（`2 B`）把 `3` 位置小算例、`32` 层参考基准，以及 `v0.34.0` 主基线的 **`Qwen3-8B`**（`4:1` GQA）与 **`Qwen3-30B-A3B`**（`8:1` GQA）并列对照：
 
 | 算例与模型标尺 | 头配置（$n_q : n_{\text{kv}}$，单头 $d_h$） | 单层投影形状 $W_Q$ vs $W_K, W_V$ | 单 token 单层 KV | 单 token 全层 KV（及 `4,096` token 请求总计） |
 | --- | --- | --- | --- | --- |
@@ -196,7 +195,7 @@ file: gqa-specimen-shapes
 | **`Qwen3-8B`**（`32Q : 8KV`，$d_h=128$） | `TP = 8` | `4Q : 1KV` | `1` | `512 B`（全层 `18 KiB`） | 8 卡合计 `4,096 B`（刚好切完，零复制） |
 | **`Qwen3-30B-A3B`**（`32Q : 4KV`，$d_h=128$） | `TP = 4` → **`TP = 8`** | `8Q:1KV` → **`4Q:1KV`** | `1` → **`2`** | 两档均为 **`512 B`**（全层 `24 KiB`） | `TP=4` 合计 `2,048 B`；**`TP=8` 翻倍至 `4,096 B`** |
 
-一旦越过 `TP > n_kv`（如 `Qwen3-30B-A3B` 跑 `TP = 8`），单卡每词 KV（`24 KiB`）与单卡 $W_K, W_V$ 权重（`[2048, 128]`）即触底不再随加卡缩小。在 `Ascend 910B3`（`v0.30.0`、`CANN 9.1.0`，见[实测基线](../sources/ascend-910b3-measured-baseline.md)）无复制区间内：`Qwen3-8B`（`u=0.85`）在 `TP = 1 / 2 / 4 / 8` 每卡可用 KV 池实测依次为 `36.29 GiB`（`264,192` tok）/ `43.52 GiB`（`633,728` tok）/ `47.35 GiB`（`1,379,200` tok）/ `49.27 GiB`（`2,869,888` tok）；`Qwen3-30B-A3B`（`u=0.88`）在 `TP = 4 + EP = 4` 下每卡恰分 `1` 个独立 KV 头，可用池实测 `38.73 GiB`（`1,692,032` tok；同模型 MHA vs GQA 端到端速度对比暂无本站 `910B3` 实测）。
+一旦越过 `TP > n_kv`（如 `Qwen3-30B-A3B` 跑 `TP = 8`），单卡每词 KV（`24 KiB`）与单卡 $W_K, W_V$ 权重（`[2048, 128]`）即触底不再随加卡缩小。在 `Ascend 910B3` 历史实测（`CANN 9.1.0`，见[实测基线](../sources/ascend-910b3-measured-baseline.md)）无复制区间内：`Qwen3-8B`（`u=0.85`）在 `TP = 1 / 2 / 4 / 8` 每卡可用 KV 池实测依次为 `36.29 GiB`（`264,192` tok）/ `43.52 GiB`（`633,728` tok）/ `47.35 GiB`（`1,379,200` tok）/ `49.27 GiB`（`2,869,888` tok）；`Qwen3-30B-A3B`（`u=0.88`）在 `TP = 4 + EP = 4` 下每卡恰分 `1` 个独立 KV 头，可用池实测 `38.73 GiB`（`1,692,032` tok；同模型 MHA vs GQA 端到端速度对比暂无本站 `910B3` 实测）。
 
 ```wiki-tool
 tool: formula-ruler
@@ -208,11 +207,11 @@ summary: 切换 Qwen3-8B（4:1）或 Qwen3-30B-A3B（8:1）并调节 TP 并行�
 
 ## 昇腾 FIA 原生直读与并行配置边界
 
-早期朴素实现常在注意力算子前调 `repeat_kv` 把 `K, V` 在 HBM 里复制展开成 $n_q$ 份；在 `vllm-ascend`（`v0.30.0` 主基线）中，**调用算子前绝不在 HBM 复制展开 `K, V`**，部署核对并行、量化传输与上下文并行时聚焦以下三条规则：
+早期朴素实现常在注意力算子前调 `repeat_kv` 把 `K, V` 在 HBM 里复制展开成 $n_q$ 份；在 `vllm-ascend`（`v0.34.0` 主基线）中，**调用算子前绝不在 HBM 复制展开 `K, V`**，部署核对并行、量化传输与上下文并行时聚焦以下三条规则：
 
 - **昇腾主力算子 `FIA` 原生直读双头数**：`AscendAttentionBackendImpl` 记录 `num_queries_per_kv = num_heads // num_kv_heads`，调用 **FIA**（`npu_fused_infer_attention_score`，见 [Ascend FlashAttention](ascend-flash-attention.md)）时直接传入本卡查询头数、KV 头数、变长布局 `input_layout="TND"` 与 `block_table`，同组共读在核内完成[^phase-split]（通用 PyTorch SDPA 路径则通过 `enable_gqa = (num_heads > num_kv_heads)` 开启内部广播）。
 - **`Mooncake + GQA + C8` 的 PD 分离传输约束**：GQA 模型开启 `C8`（`INT8`）KV 量化（`enable_c8_quant=True`，见 [KV cache 量化](kv-cache-quantization.md)）并配合 [PD 分离](pd-disaggregation.md)时，P 端存 `BF16` 而 D 端分 `INT8`。若误选整块裸字节直传的 [MooncakeConnector](mooncake-connector.md)，`_check_mooncake_c8_kv_cache_quant` 会在启动期直接抛 `ValueError` 拦截；必须改用发送前逐层量化的 **`MooncakeLayerwiseConnector`** 或关闭 `C8`。
-- **GQA 叠加上下文并行（`PCP / DCP`）的版本收紧**：`v0.30.0` 中 GQA/MQA 同时开 `PCP > 1` 与 `DCP > 1` 强制要求 `PCP == DCP`（投机草稿单开 `DCP > 1` 另要求 `TP > total_num_kv_heads`、`DCP <= TP // total_num_kv_heads` 且 `(Q // KV) % DCP == 0`）；**自 `v0.34.0` 起昇腾直接禁止目标 GQA/MQA 模型开启 `DCP`**（见文末「对照源码 · [版本差异](#版本差异)」），跨版升级切勿保留 `--decode-context-parallel-size > 1`。
+- **上下文并行**。昇腾在启动时检查目标模型。GQA/MQA 不能把 `--decode-context-parallel-size` 设为大于 `1` 的值，即使预填充并行度与它相同也会被拒绝。这里的解码上下文并行（DCP）只支持 MLA 和 SFA，若按批大小动态调整草稿数，也不能同时开启 DCP。
 
 [^phase-split]: **混合批分阶段拆段调用**：当开启确定性批不变开关 `VLLM_BATCH_INVARIANT` 或硬件具备 `CHUNKED_PREFILL_PHASE_SPLIT` 能力且当前状态为 `ChunkedPrefill` 时，混合批会拆为两段 `FIA` 调用；这只改变算子调用次数与 trace 剖面，不改变 GQA 的头分组与缓存排布。
 
@@ -230,15 +229,14 @@ export VLLM_USE_MODELSCOPE=True
 vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --enable-expert-parallel --gpu-memory-utilization 0.85
 ```
 
-启动后分别核对 `Available KV cache memory` 和 `NPU KV cache size`。若初始化中止，先查头数整除断言。启用相关功能时再查 `_check_mooncake_c8_kv_cache_quant` 与 `_validate_model_pcp_dcp_config`（`v0.34.0+` 拆出 `_validate_target_dcp_config`）。
+启动后分别核对 `Available KV cache memory` 和 `NPU KV cache size`。若初始化中止，先查头数整除断言。启用相关功能时再查 `_check_mooncake_c8_kv_cache_quant` 与 `_validate_target_dcp_config`。
 
 ## 对照源码
 
 ### 源码位置
 
-- **四版本演进对照**：`v0.30.0`、`v0.32.0rc`、`v0.34.0` 与 `main` 四个窗口内的 `QKVParallelLinear` 改继承 `StackedColumnParallelLinear`、昇腾 FIA 封装 `_get_fia_mask_params` 与目标 GQA/MQA 拒启 `DCP`（`_validate_target_dcp_config`）演进详见**上方版本切片**。
-- **论文、配置与真机实测快照**：`GQA-G` 定义、均值池化 + `5%` uptraining 与 `GQA-8` 结论见 Ainslie 等论文 [S1]；`Qwen3-8B`（`32Q:8KV`）与 `Qwen3-30B-A3B`（`32Q:4KV`、显式 `head_dim=128`）见官方配置 [S2][S3]；离线证据快照见 [S20]；`Ascend 910B3`（`v0.30.0`）`Qwen3-8B`（`TP=1/2/4/8`）与 `Qwen3-30B-A3B`（`TP=4+EP=4`）可用 KV 容量实测见真机快照 [M21]。
-- **模型加载与 `QKVParallelLinear` 切分/复制（`v0.30.0`）**：`Qwen3Attention`、`Qwen3MoeAttention` 与 `LlamaAttention` 按 `max(1, total_num_kv_heads // tp_size)` 确定本卡 KV 头数 [C4][C5]；`QKVParallelLinear` 经 `divide` 计算 `num_kv_head_replicas` 并按 `shard_rank = tp_rank // num_kv_head_replicas` 加载权重 [C7][C8]。
+- **论文、配置与真机实测快照**：`GQA-G` 定义、均值池化 + `5%` uptraining 与 `GQA-8` 结论见 Ainslie 等论文 [S1]；`Qwen3-8B`（`32Q:8KV`）与 `Qwen3-30B-A3B`（`32Q:4KV`、显式 `head_dim=128`）见官方配置 [S2][S3]；离线证据快照见 [S20]；`Ascend 910B3` 历史记录中的 `Qwen3-8B`（`TP=1/2/4/8`）与 `Qwen3-30B-A3B`（`TP=4+EP=4`）可用 KV 容量实测见真机快照 [M21]。
+- **模型加载与 `QKVParallelLinear` 切分/复制（`v0.34.0`）**：`Qwen3Attention`、`Qwen3MoeAttention` 与 `LlamaAttention` 按 `max(1, total_num_kv_heads // tp_size)` 确定本卡 KV 头数 [C4][C5][C6]；`QKVParallelLinear` 继承 `StackedColumnParallelLinear`，经 `divide` 计算 `num_kv_head_replicas` 并按 `shard_rank = tp_rank // num_kv_head_replicas` 加载权重 [C7][C8]。
 - **注意力层与分页规格**：通用 `Attention` 校验 `num_heads % num_kv_heads == 0` 并整形 `query`/`key`/`value` [C10]；`AttentionSpec` 按本卡 `num_kv_heads` 计算未填充页字节 `unpadded_page_size_bytes`（别名 `real_page_size_bytes`）[C12]；PyTorch SDPA 路径（`mm_encoder_attention.py`）以 `enable_gqa = (num_heads > num_kv_heads)` 开启广播 [C13]。
-- **昇腾 `FIA`、`Mooncake+C8` 与 `PCP/DCP` 校验**：`AscendAttentionBackendImpl` 计算 `num_queries_per_kv` 并向 `npu_fused_infer_attention_score` 直传双头数 [C14][C15]；`AscendConfig._check_mooncake_c8_kv_cache_quant` 与 `MooncakeLayerwiseConnector` 守护 GQA+C8 传输 [C16]；`platform.py:_validate_model_pcp_dcp_config` 校验 `v0.30.0` 下的 GQA `PCP==DCP` 与草稿 `DCP` 约束 [C18][S19]（`v0.34.0+` 改为拒启 GQA `DCP`，完整四版本矩阵见上方版本切片）。
+- **昇腾 `FIA`、`Mooncake+C8` 与 `PCP/DCP` 校验**：`AscendAttentionBackendImpl` 计算 `num_queries_per_kv` 并向 `npu_fused_infer_attention_score` 直传双头数 [C14][C15]；`AscendConfig._check_mooncake_c8_kv_cache_quant` 与 `MooncakeLayerwiseConnector` 检查 GQA+C8 传输条件 [C16][C17]；`_validate_target_dcp_config` 与 `_validate_draft_decode_context_parallel_config` 分别检查目标模型与动态草稿配置 [C18][C19]。
 - **推导与待核边界**：`Qwen3-8B`（`144.0 KiB/tok`、`4:1`）、`Qwen3-30B-A3B`（`96.0 KiB/tok`、`8:1`、`TP=8` 下 `replicas=2`）与单层乘加对照由配置与代数定义严格推出 [D]；3 位置 `4Q:2KV` 手算为教学设定 [A]。待核：昇腾 `FIA` 核内片上缓存是否把同组查询头合并为单次物理 K/V 读取、同模型 MHA vs GQA 在 `910B3` 上的端到端加速实测，以及不同单头宽度/分组比的完整 CANN 支持矩阵，需结合对应 CANN 版本手册与实机 trace 核验。

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 612" width="1160" height="612" role="img" aria-label="一条请求的跨进程架构蓝图：顶部双行节点与连线图例；上层展示 API Server、EngineCore DP0 逻辑与常驻状态及 DP1 空闲组；下层展示 NPUWorker 三站计算逻辑、常驻显存 STATE 与 DP1 空闲陪跑" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>一条请求的跨进程架构蓝图：三类进程、七站归属与四条通道（v0.30.0 主基线）</title>
-  <desc>展示 vLLM V1 在昇腾 v0.30.0 主基线下的三类进程与四条通道：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡同住 EngineCore）负责第 3 站准备输入、第 4 站逐层前向与第 5 站采样，并持有模型权重、KV 块池、持久批次与 ExecuteModelState；右侧标出多 DP 叠 MoE EP 时的空闲 DP1 组经 gloo 与 HCCL 参与陪跑。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 612" width="1160" height="612" role="img" aria-label="前端接入与推流，EngineCore 排步、更新并管理块号，各卡 Worker 保存请求状态、权重和 KV。跨组专家并行时，空闲组按需执行假批次。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>一条请求的跨进程架构与七站归属</title>
+  <desc>前端接入与推流，EngineCore 排步、更新并管理块号，各卡 Worker 保存请求状态、权重和 KV。跨组专家并行时，空闲组按需执行假批次。</desc>
   <defs>
     <marker id="rcc-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title & Subtitle -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">一条请求的跨进程架构蓝图：三类进程、七站归属与四条通道（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">一条请求的跨进程架构：三类进程、七站归属与四条通道</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">虚线框 = 独立 OS 进程内存空间 · 单卡 uni 同进程直调 / 多卡 mp 独立子进程</text>
 
   <!-- Two-Row Semantic Legend Strip -->
@@ -98,7 +98,7 @@
   <text x="820" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
   <text x="644" y="144" font-size="13.5" font-weight="700" fill="#065f56">请求与批次队列</text>
   <text x="644" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">waiting / running</text>
-  <text x="644" y="179" font-size="12" fill="#4d5652">异步 batch_queue 上限 2（领先 1 步）</text>
+  <text x="644" y="179" font-size="12" fill="#4d5652">单段异步队列上限 2（领先 1 步）</text>
 
   <rect x="632" y="200" width="220" height="62" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <rect x="796" y="206" width="48" height="17" rx="4" fill="#087f73"/>
@@ -157,13 +157,13 @@
   <text x="238" y="376.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
   <text x="40" y="378" font-size="13.5" font-weight="700" fill="#936300">③ 准备输入与批同步</text>
   <text x="40" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUWorker.execute_model</text>
-  <text x="40" y="420" font-size="12" fill="#4d5652">同步 input_batch，_prepare_inputs</text>
+  <text x="40" y="420" font-size="12" fill="#4d5652">prepare_inputs 按行收集</text>
 
   <rect x="290" y="358" width="242" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <rect x="476" y="364" width="48" height="17" rx="4" fill="#c78300"/>
   <text x="500" y="376.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
-  <text x="302" y="378" font-size="13.5" font-weight="700" fill="#936300">④ 逐层前向与算分</text>
-  <text x="302" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">_model_forward · logits</text>
+  <text x="302" y="378" font-size="13.5" font-weight="700" fill="#936300">④ 逐层前向</text>
+  <text x="302" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">execute_model</text>
   <text x="302" y="420" font-size="12" fill="#4d5652">ACL Graph / Eager 前向，返回 None</text>
 
   <rect x="28" y="462" width="242" height="78" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
@@ -175,8 +175,8 @@
   <rect x="476" y="468" width="48" height="17" rx="4" fill="#c78300"/>
   <text x="500" y="480.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
   <text x="302" y="482" font-size="13.5" font-weight="700" fill="#936300">⑤ 采样与可选草拟</text>
-  <text x="302" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">sample_tokens · _sample</text>
-  <text x="302" y="524" font-size="12" fill="#4d5652">消费单槽 logits 采样并按需草拟</text>
+  <text x="302" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">sample_tokens · sample</text>
+  <text x="302" y="524" font-size="12" fill="#4d5652">取隐藏向量，选行算分与采样</text>
 
   <!-- Internal Logic Connectors inside Worker -->
   <line x1="112" y1="462" x2="112" y2="438" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
@@ -191,8 +191,8 @@
   <!-- Version Seam Bar inside Worker Left -->
   <rect x="28" y="550" width="504" height="34" rx="6" fill="#e8edff" fill-opacity="0.68" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="5 3"/>
   <rect x="38" y="558" width="58" height="18" rx="4" fill="#4c65b6"/>
-  <text x="67" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">v0.30.0</text>
-  <text x="104" y="571" font-size="12" font-weight="700" fill="#3a4f93">默认 MRV1（model_runner_v1.py）；v0.32.0rc 切 MRV2，v0.34.0+ 删 V1</text>
+  <text x="67" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">运行器</text>
+  <text x="104" y="571" font-size="12" font-weight="700" fill="#3a4f93">普通生成走 worker/v2/model_runner.py，纯编码器单独分流</text>
 
   <!-- Right Long-Lived STATE Zone inside Worker (x=554..852, w=298) -->
   <rect x="554" y="358" width="298" height="226" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
@@ -208,9 +208,9 @@
   <rect x="566" y="454" width="274" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
   <rect x="784" y="460" width="48" height="17" rx="4" fill="#087f73"/>
   <text x="808" y="472.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
-  <text x="578" y="473" font-size="13" font-weight="700" fill="#065f56">持久批次与前向单槽状态</text>
-  <text x="578" y="490" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">input_batch · ExecuteModelState</text>
-  <text x="578" y="506" font-size="12" fill="#4d5652">跨步增量同步批次；④→⑤ 暂存 logits</text>
+  <text x="578" y="473" font-size="13" font-weight="700" fill="#065f56">请求状态与前向交接</text>
+  <text x="578" y="490" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">req_states · ExecuteModelState</text>
+  <text x="578" y="506" font-size="12" fill="#4d5652">请求跨步留存，④→⑤ 交接隐藏向量</text>
 
   <rect x="566" y="520" width="274" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
   <rect x="784" y="526" width="48" height="17" rx="4" fill="#087f73"/>
@@ -240,14 +240,14 @@
 
   <rect x="938" y="358" width="198" height="78" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="946" y="378" font-size="13" font-weight="700" fill="#7a3a6a">步前元数据对齐</text>
-  <text x="946" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">_sync_metadata_across_dp</text>
+  <text x="946" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">dispatch_cg_and_sync_dp</text>
   <text x="946" y="420" font-size="12" fill="#4d5652">对齐步宽与图模式（走 gloo）</text>
 
   <line x1="1037" y1="436" x2="1037" y2="460" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
 
   <rect x="938" y="462" width="198" height="78" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="946" y="482" font-size="13" font-weight="700" fill="#7a3a6a">空批次陪跑前向</text>
-  <text x="946" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">_dummy_run (MRV1)</text>
+  <text x="946" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">_dummy_run</text>
   <text x="946" y="524" font-size="12" fill="#4d5652">走完主干各层，凑齐 EP 通信</text>
 
   <rect x="938" y="550" width="198" height="34" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>

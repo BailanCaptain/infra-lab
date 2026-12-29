@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="Qwen3 启动期选实现、编译期切 FX 图与运行期按 BatchDescriptor 分派三层机制" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="从 Qwen3 层实现到运行时图分派。普通分段保留外部编译配置。四个输入位置可能来自四条等宽请求，也可能是三条混合请求，匹配的捕获范围各不相同。" font-family="var(--font-sans)">
 <title>Qwen3 算子与图执行三层链路：启动选实现 → 编译切 FX 图 → 运行按描述符分派</title>
-<desc>第 1 层区分 RMSNorm 的 CustomOp forward_oot 与 LinearBase、RoutedExperts 的 PluggableLayer 整类替换；第 2 层展示 AscendCompiler 按 splitting_ops 切分或清空切点融合；第 3 层用同为 4 行的两批对比整齐 decode 走 FULL 与混入 prefill 走 PIECEWISE。</desc>
+<desc>从 Qwen3 层实现到运行时图分派。普通分段保留外部编译配置。四个输入位置可能来自四条等宽请求，也可能是三条混合请求，匹配的捕获范围各不相同。</desc>
 <defs>
   <marker id="op-ctrl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#66716d"/>
@@ -57,7 +57,7 @@
 <rect x="276" y="250" width="302" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
 <text x="427" y="272" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">PIECEWISE / FULL_AND_PIECEWISE</text>
 <text x="427" y="295" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">保留注意力 splitting_ops 切开 FX 子图</text>
-<text x="427" y="317" text-anchor="middle" font-size="12" fill="#4d5652">v0.30/32rc 关 npugraph_ex · 走本地融合</text>
+<text x="427" y="317" text-anchor="middle" font-size="12" fill="#4d5652">按段编译，保留 npugraph_ex 配置</text>
 <text x="427" y="339" text-anchor="middle" font-size="12" fill="#065f56">FULL+PIECEWISE 另在外层包整图包装器</text>
 
 <rect x="594" y="250" width="278" height="106" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
@@ -76,7 +76,7 @@
 <rect x="14" y="386" width="872" height="222" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
 <circle cx="36" cy="409" r="11" fill="#c78300"/>
 <text x="36" y="413.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
-<text x="54" y="414" font-size="15.5" font-weight="700" fill="#17211f">运行期 · 按 BatchDescriptor 分派（FULL_AND_PIECEWISE 下同为 4 行输入的两批对照）</text>
+<text x="54" y="414" font-size="15.5" font-weight="700" fill="#17211f">运行期按批次描述符分派（FULL_AND_PIECEWISE 下同为 4 行输入的两批对照）</text>
 <line x1="28" y1="428" x2="872" y2="428" stroke="#d8d8cf" stroke-width="1.2"/>
 
 <!-- Left 4-Row Card: Uniform Pure Decode -> FULL -->
@@ -109,7 +109,7 @@
   <text x="707" y="496.5" fill="#3a4f93">Req1 · 1词</text>
   <text x="809" y="496.5" fill="#3a4f93">Req2 · 1词</text>
 </g>
-<text x="666" y="532" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">非等长纯 Decode（命中分段档位）→ PIECEWISE 分段回放</text>
+<text x="666" y="532" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">混合批命中分段档位 → PIECEWISE 回放</text>
 <text x="666" y="555" text-anchor="middle" font-size="12" fill="#17211f">切口前后线性/MoE 子图回放，中间 Attention 按步即时下发</text>
 <text x="666" y="577" text-anchor="middle" font-size="12" fill="#4d5652">（注：若配置为 FULL_DECODE_ONLY，此类混合批退回 NONE）</text>
 

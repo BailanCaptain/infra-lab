@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 575" width="900" height="575" role="img" aria-label="ACLGraph 捕获与回放趣味微缩场景图：左侧传令员在长木桥上逐张奔跑送单导致三座大熔炉断续冒烟空等，右侧黄铜打孔卷带机直连熔炉连续送入指令带让炉膛满火连烧" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 575" width="900" height="575" role="img" aria-label="小批解码时，主机逐个下发短任务可能让设备等下一条指令。捕获后可以一次提交整串任务，但要预留图内存并复用固定地址。图中距离和等待时间仅作示意。" font-family="var(--font-sans)">
   <title>逐张跑腿下发导致熔炉空等（Eager）vs 打孔母带一键整串回放（ACLGraph）：直观理解为什么小批 Decode 需要图捕获消除 Host 下发气泡。</title>
-  <desc>关联源码符号：capture_model, npugraph_memory_bytes, ACLGraphWrapper, _updatable_graph_replay</desc>
+  <desc>小批解码时，主机逐个下发短任务可能让设备等下一条指令。捕获后可以一次提交整串任务，但要预留图内存并复用固定地址。图中距离和等待时间仅作示意。</desc>
   <image href="./wiki-illustrations/acl-graph-tape-replay-scene.webp" x="40" y="132" width="820" height="340" preserveAspectRatio="xMidYMid meet"/>
   <line x1="224" y1="112" x2="224" y2="296" stroke="#c95b3c" stroke-width="1.6"/>
   <circle cx="224" cy="296" r="5.5" fill="#ffffff" stroke="#c95b3c" stroke-width="2"/>

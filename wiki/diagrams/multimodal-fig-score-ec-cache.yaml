@@ -1,10 +1,12 @@
 mode: native-svg
 id: multimodal-fig-score-ec-cache
 caption: >-
-  vllm-ascend v0.30.0 引入的 ScoreEncoderCacheManager 两级编码器缓存状态流与 NPU 评分水位标尺：新算出的视觉嵌入写入 pinned CPU 大池与请求存续期暂存的 tmp_encoder_cache（无活跃请求引用该 mm_hash 即删），二次命中在空槽充足或不含 clock 得分 >= promote_percentile=20% 门槛时于当前 NPU 流经 non_blocking H2D（torch.npu.Event 追踪完成与源缓冲寿命）晋升至 NPU 常驻池，空间不足时批量淘汰低分项并补足 watermark=20% 余量。
+  ScoreEncoderCacheManager 按条目分位决定晋升资格，按槽位水位决定回收量。上半部是调度器的评分与引用记录，标准 Worker 未接通 CPU 与 NPU 间的晋升搬运。下半部对照两种 20% 的不同分母。
 size: [900, 490]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L83-L240
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L86-L247
     symbols: [ScoreEncoderCacheManager, should_promote, evict_from_npu, score, promote_percentile, watermark]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1142-L1278
-    symbols: [_process_encoder_cache_scheduler_output, cpu_encoder_cache, tmp_encoder_cache, _cache_encoder_output]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/mm/encoder_runner.py#L262-L282
+    symbols: [encoder_outputs, mm_hash, RuntimeError]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L368-L480'
+    symbols: [request_hash_refs, allocate, free_encoder_input]

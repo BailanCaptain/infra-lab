@@ -44,36 +44,36 @@ sources:
   - 'https://arxiv.org/html/2412.19437v2'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
   - 'vllm@62d4bc3c:docs/design/fused_moe_modular_kernel.md#L1-L245'
-  - 'vllm@ced6857a:docs/design/moe_kernel_features.md#L1-L113'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L215'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L121'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L481-L593'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L1117-L1298'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L1384-L1450'
+  - 'vllm@62d4bc3c:docs/design/moe_kernel_features.md#L1-L114'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L133-L242'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L140'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L240-L395'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L1180-L1381'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L1483-L1550'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L1759-L1791'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ht.py#L103-L104'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ht.py#L194-L322'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ht.py#L216-L344'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L143-L144'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/prepare_finalize/deepep_ll.py#L238-L335'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/experts/fused_batched_moe.py#L1019-L1039'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/unquantized_fused_moe_method.py#L132-L184'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/oracle/unquantized.py#L48-L163'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/oracle/unquantized.py#L208-L326'
-  - 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/topk_weight_and_reduce.py#L11-L77'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L80-L170'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/unquantized_fused_moe_method.py#L159-L211'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/oracle/unquantized.py#L49-L164'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/oracle/unquantized.py#L203-L321'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/topk_weight_and_reduce.py#L10-L76'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L86-L335'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L79-L126'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/router_factory.py#L20-L55'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/router_factory.py#L9-L113'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L80-L161'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L414-L467'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1318-L1347'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: mlp-residual-norm
     kind: builds-on
     note: 专家内部就是一个门控前馈网络；MoE 在它之外加了选择和加权合并
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 origin: gap
 ---
 
@@ -149,7 +149,7 @@ $$p_j = \frac{e^{z_j}}{\sum_{m=1}^{N} e^{z_m}}, \qquad S = \text{TopK}_k(p_j), \
 
 ## 放到标准模型：Qwen3-30B-A3B 的 128 选 8 与全层纯稀疏 MoE
 
-六个专家足够算清一次路由选择，却看不出稀疏模型为什么能存下数百亿参数。下面换到 `v0.30.0` 主基线的标准 MoE 标尺 **`Qwen3-30B-A3B`**，沿用上式路由规则放大到真实规模。
+六个专家足够算清一次路由选择，却看不出稀疏模型为什么能存下数百亿参数。下面换到 `v0.34.0` 主基线的标准 MoE 标尺 **`Qwen3-30B-A3B`**，沿用上式路由规则放大到真实规模。
 
 **在 `Qwen3-30B-A3B` 上，全部 `48` 层均为纯稀疏 MoE（无前几层稠密 FFN、无共享专家，配置中不含 `shared_expert_intermediate_size`）：隐藏宽度 `H = 2048`，每层设 `128` 个路由专家、单专家中间维 `I_moe = 768`，每个 token 经全量 FP32 Softmax 选出 `top_k = 8` 个并重归一（`norm_topk_prob = true`，8 项权重在数学上和为 `1`）。全模型总参数约 `30.5B`，单 token 激活参数约 `3.3B`。**
 
@@ -212,6 +212,8 @@ file: moe-fig-router-shared-flow-qwen3
 | `Standard`（紧凑二维行） | `[M, K]` | 附 `topk_ids`、组合权重与全局→本地映射（DeepEP——DeepSeek 开源的 GPU 专家并行通信库的高吞吐路径使用，支持延后输入量化） |
 | `BatchedExperts`（按专家预留） | `[E, T, K]` | 另列每专家实际有效行数；$T$ 是预留容量而非负载（DeepEP 低时延路径使用，拒绝延后量化） |
 
+`PaddedStandard` 允许计算端接收 `Standard` 输入。输出缓冲可由 `allocate_fused_expert_output` 提供；要把两批计算交叠起来，还得核对通信端的 `supports_dbo()`。这些能力影响缓冲与时序，不会改变路由选中的专家数。
+
 沿用上节卡 A（持有专家 1–3，隐藏宽缩为 `4`）：在 `Standard` 紧凑布局下，卡 A 收到的是 **`4` 条互异的原始 token 隐藏行**（`[4, 4]`）；进入本卡专家计算展开后，按 `topk_ids` 映射为 **`6` 个本地 `(token, expert)` 配对任务**（专家 1–3 有效负载分别为 `[1, 4, 1]`）。而在 `BatchedExperts` 布局下，若有 `2` 个派发端、每端最多 `4` 行，则每专家预留 $T = 8$ 行，输入容量为 `[3, 8, 4]`（共 `24` 槽：上图 `6` 个实色有效配对格 + `18` 个虚框空槽，BF16 输入区占 $3 \times 8 \times 4 \times 2\text{ B} = \mathbf{192\text{ B}}$，不含权重、缩放、输出与临时工作区）。空槽不代表新增请求也不必为零，而部分生命周期不重叠的临时工作区可复用存储——因此**原始去重 token 行数、展开后的有效 `(token, expert)` 配对负载、预留槽容量与同时存活缓冲是四项独立口径**，绝不能混算。
 
 除了排布与设备/量化/激活/路由全套能力匹配（仅同标 FP8 不足以保证兼容），交接还须锁死三条接口契约：
@@ -220,7 +222,7 @@ file: moe-fig-router-shared-flow-qwen3
 - **组合权重只乘一次**：若专家实现已做加权归约，收尾直接跳过；若委托给 `combine`，则仅由回收算子乘一次。且因专家内含非线性，输出加权不能任意改成先缩放输入。
 - **异步通信必须显式等待回调**：异步 `prepare` / `finalize` 返回的完成回调必须按契约调用后结果才可读；是否能与共享专家或另一微批重叠取决于后端与调度，不能消除通信载荷。
 
-昇腾 `v0.30.0` 已把四族硬件（A2 / A3 / 950 / 310P）在 `AllGather`（全收集）、`MC2`（昇腾融合通算算子）、`Fused MC2 / MegaMoe` 与 `AllToAll`（全对全交换）间的选路收拢为统一状态机（详见 [MoE 通信调度状态机与运行期权重重切分](moe-comm-dispatch.md)），切勿把上游 GPU 类名直接套进昇腾命令。
+昇腾用 `select_moe_comm_method` 根据设备和负载选择 `AllGather`、`MC2`、`Fused MC2` 或 `AllToAll`。共享专家与路由专家的量化方式可以不同，核对算子时要分别看两组权重（见 [MoE 通信调度状态机与运行期权重重切分](moe-comm-dispatch.md)）。
 
 ## 偏置路由、分组选择与共享专家变体
 
@@ -228,7 +230,7 @@ file: moe-fig-router-shared-flow-qwen3
 
 1. **Sigmoid 偏置选人与整体缩放**：改用 `sigmoid` 独立打分（各专家分数之和不再等于 `1`），在选人时加校正偏置 `e_score_correction_bias` 排序，再回到**未加偏置的原始分数**做归一化并乘整体缩放系数 `routed_scaling_factor`（如 `2.5`），因此最终组合权重之和等于缩放系数而非 `1`（注意在昇腾 `AscendGroupedTopKRouter` 中，“偏置只选人、原分数算权重”成立的前提是带偏置的分组路由分支；无分组分支会直接修改 `topk_weights`）。
 2. **分组选择（`n_group` / `topk_group`）**：先按专家编号切成若干组，按每组代表分（原生实现取组内最高分，融合算子按 `group_select_mode=1` 取组内前 2 名之和）挑出几组，再只在这几组里选专家，用于将跨机通信限制在少数节点内；当组数与选组数都为 `1` 时退化为全局选 `k` 个。
-3. **常驻共享专家（`shared_experts`）**：不参与 router 的 top-k 竞争，每个 token 都要经过它，其输出在层出口与路由分支直接相加，专门承载所有 token 共享的通用特征。昇腾 `AscendSharedExperts` 在 `v0.30.0` 支持 `W8A8/W4A8` 且未挂 **LoRA**（Low-Rank Adaptation，低秩微调适配器）时走整数融合算子（`A8_INT_FUSED`）、输入提前准备与 Gate-Up 事件重叠，权重复制仅由 `enable_shared_expert_dp` 决定。
+3. **常驻共享专家（`shared_experts`）**：不参与 router 的 top-k 竞争，每个 token 都要经过它，其输出在层出口与路由分支直接相加，专门承载所有 token 共享的通用特征。昇腾 `AscendSharedExperts` 在共享权重满足 `W8A8/W4A8` 融合条件且未挂 **LoRA**（Low-Rank Adaptation，低秩微调适配器）时走整数融合算子（`A8_INT_FUSED`）、输入提前准备与 Gate-Up 事件重叠，权重复制仅由 `enable_shared_expert_dp` 决定。
 
 四个容易混的名字对照如下：
 
@@ -245,10 +247,10 @@ file: moe-fig-router-shared-flow-qwen3
 
 上线稀疏 MoE 模型与跨卡专家并行时，最容易在路由器打分校验、模块化排布配对、共享专家多流条件与显存容量误判这五处踩坑：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
 | **不支持的路由器打分函数** | `scoring_func` 不在 `softmax`、`sigmoid`、`sqrtsoftplus` 三者之内 | 经 `router_factory.py` 回落后在 `grouped_topk_router.py` 抛 `ValueError` 拦截；须与模型 `config.json` 声明一致 |
-| **模块化 MoE 两端排布或能力失配** | 通信端 `prepare` 与计算端 `experts` 的 `activation_format`（`Standard` / `BatchedExperts`）不一致、`BatchedExperts` 缺容量参数，或向 DeepEP 低时延传 `defer_input_quant=True` | 触发配对检查抛 `ValueError` 或 `NotImplementedError`；勿用有效行数冒充容量或重复乘权重 |
+| **模块化 MoE 两端排布或能力失配** | 通信端 `prepare` 与计算端 `experts` 的 `activation_format` 不兼容、`BatchedExperts` 缺容量参数，或向 DeepEP 低时延传 `defer_input_quant=True` | 触发配对检查抛 `ValueError` 或 `NotImplementedError`；勿用有效行数冒充容量或重复乘权重 |
 | **共享专家多流重叠与权重复制误判** | 认为开启序列并行（SP）会自动复制共享专家权重，或认为有重叠入口就一定命中 | 权重复制仅由 `enable_shared_expert_dp` 控制；多流重叠受多流配置、LoRA 与量化能力共同约束，需看实际 profiling |
 | **单卡装不下总专家权重 / 跨卡热点拖尾** | 把 MoE 当成按激活参数 `3.3B` 算显存，或跨卡 EP 后未关注热点专家倾斜 | 权重仍按总参数 `30.5B` 常驻 HBM 导致显存溢出（OOM，Out of Memory）；多卡热点不均需配合 [EP](expert-parallel.md) 与 [EPLB](eplb.md) |
 | **把上游 GPU 类名套进昇腾命令** | 把 DeepEP 等 GPU 模块化后端直接配置在昇腾 NPU 上 | 昇腾四族硬件由 `select_moe_comm_method` 统一在 `AllGather / MC2 / MegaMoe / AllToAll` 间选路（见[MoE 通信调度状态机](moe-comm-dispatch.md)） |
@@ -262,5 +264,5 @@ MoE 结构（层数、专家数、`top_k`、有无共享专家、打分与归一
 ### 源码位置
 
 - **论文、模型配置与设计文档**：稀疏 MoE 论文与 DeepSeek-V3 偏置均衡见来源 1–2 [S1][S2]；`Qwen3-30B-A3B` 配置见来源 3；上游模块化 MoE 设计与能力表见 `docs/design/fused_moe_modular_kernel.md` 与 `moe_kernel_features.md`（来源 4–5）[S4]。文中 `Qwen3-30B-A3B` 参数账与 `24` 槽 `192 B` 排布均按配置与公式静态推导[D]，`6` 选 `2` 与「我吃了苹果」为教学示意数[A]。
-- **上游 `Qwen3` MoE 与模块化交接（`vllm@ced6857a`）**：`Qwen3MoeSparseMoeBlock`（`renormalize`）见来源 6 [C6]；`Standard`/`BatchedExperts` 布局、配对检查、工作区复用、延后量化、回调与加权跳过见 `modular_kernel.py`（来源 7–11）与 `topk_weight_and_reduce.py`（来源 20）[C7]；DeepEP 高吞吐/低时延、`fused_batched_moe` 及未量化选择器见来源 12–19 [C12]。
-- **昇腾路由、共享专家与四路状态机（`vllm-ascend@c09d3e20`）**：`AscendFusedTopKRouter`、`AscendGroupedTopKRouter` 与 `router_factory` 见来源 21–23 [C21][C22]；`AscendSharedExperts`（`A8_INT_FUSED` 与重叠路径）与 `select_moe_comm_method` 见来源 24–25 [C25]。
+- **上游 `Qwen3` MoE 与模块化交接（`vllm@62d4bc3c`）**：`Qwen3MoeSparseMoeBlock`（`renormalize`）见来源 6 [C6]；`Standard`/`BatchedExperts` 布局、配对检查、工作区复用、延后量化、回调与加权跳过见 `modular_kernel.py`（来源 7–11）与 `topk_weight_and_reduce.py`（来源 20）[C7]；DeepEP 高吞吐/低时延、`fused_batched_moe` 及未量化选择器见来源 12–19 [C12]。
+- **昇腾路由、共享专家与四路状态机（`vllm-ascend@4fdaeb39`）**：`AscendFusedTopKRouter`、`AscendGroupedTopKRouter` 与 `create_ascend_fused_moe_router` 见 [C21][C22][C23]；`AscendSharedExperts`（`A8_INT_FUSED` 与重叠路径）与 `select_moe_comm_method` 见来源 24–26 [C25][C26]。

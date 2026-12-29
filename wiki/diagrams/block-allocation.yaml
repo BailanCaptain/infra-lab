@@ -53,11 +53,11 @@ texts:
   - { at: [560, 134], text: 0 号块是占位块，永不借出, size: 12, note: true }
   - { at: [560, 470], text: 块 1 的数据还在，被取走前仍可命中, size: 12, note: true }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L198
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L107-L169
     symbols: [free_block_queue, null_block]
-  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L695
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L681-L720
     symbols: [get_new_blocks, popleft_n]
-  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L749-L800
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L774-L838
     symbols: [touch, free_blocks, append_n]
-  - source: vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L573-L586
+  - source: vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L596-L604
     symbols: [free, reversed]

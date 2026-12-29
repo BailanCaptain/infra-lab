@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 272" width="900" height="272" role="img" aria-label="Qwen3-8B 词表并行 Embedding 掩码查表与 All-Reduce 求和流转" font-family="var(--font-sans)">
   <title>Qwen3-8B 词表并行 Embedding（[151936, 4096] 切于 TP=2）从各卡持同份输入编号、区间掩码置零、All-Reduce 求和到输出 [T, 4096] 的流转。</title>
-  <desc>展示 Qwen3-8B 在 TP=2 下每卡持有 75,968 行词向量、越界位置整行置零、再经 All-Reduce 还原完整 [T, 4096] 向量的四步流程与 v0.30.0 通信分支边界。</desc>
+  <desc>展示 Qwen3-8B 在 TP=2 下每卡持有 75,968 行词向量、越界位置整行置零、再经 All-Reduce 还原完整 [T, 4096] 向量的四步流程与 v0.34.0 通信分支边界。</desc>
   <defs>
     <marker id="embq-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -51,5 +51,5 @@
   <text x="796" y="178" text-anchor="middle" font-size="13.5" fill="#4d5652">单流直入第 0 层</text>
 
   <rect x="14" y="214" width="872" height="44" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="28" y="241" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">v0.30.0 分支边界：</tspan>TP=1 直接索引免通信；标准 TP&gt;1 走 <tspan font-family="var(--font-mono)" font-weight="700">_forward_standard</tspan>（All-Reduce）；<tspan font-family="var(--font-mono)" font-weight="700">PCP&gt;1</tspan> 改走交换归约</text>
+  <text x="28" y="241" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">v0.34.0 分支边界：</tspan>TP=1 直接索引免通信；标准 TP&gt;1 走 <tspan font-family="var(--font-mono)" font-weight="700">_forward_standard</tspan>（All-Reduce）；<tspan font-family="var(--font-mono)" font-weight="700">PCP&gt;1</tspan> 改走交换归约</text>
 </svg>

@@ -1,24 +1,24 @@
 mode: native-svg
 id: request-call-chain
 caption: >-
-  一条请求的跨进程架构蓝图（v0.30.0 主基线）：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡 uni 同住 EngineCore 内直调）负责第 3–5 站并持有权重、物理 KV 块池、持久批次与 ExecuteModelState 单槽。实线为按序传递请求与结果的 ZMQ/共享内存通道，虚线为多 DP 叠 MoE EP 时的 gloo 步宽对齐与 HCCL 卡间张量交换，空闲 DP1 组每步通过 _dummy_run 陪跑。
+  前端接入与推流，EngineCore 排步、更新并管理块号，各卡 Worker 保存请求状态、权重和 KV。跨组专家并行时，空闲组按需执行假批次。
 size: [1160, 612]
 pins:
-  - source: 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L242-L340'
+  - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L288-L380'
     symbols: [create_chat_completion]
-  - source: 'vllm@ced6857a:vllm/v1/engine/core_client.py#L590-L650'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L676-L717'
     symbols: [ROUTER, PULL]
-  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L640'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L768'
     symbols: [step, step_with_batch_queue]
-  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L1996-L2220'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2557-L2790'
     symbols: [DPEngineCoreProc, execute_dummy_batch]
-  - source: 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L1025-L1070'
+  - source: 'vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L1184-L1238'
     symbols: [worker_busy_loop, rpc_broadcast_mq]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L774-L853'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L962-L1022'
     symbols: [execute_model, sample_tokens]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L350-L370'
-    symbols: [ExecuteModelState]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L820-L845'
-    symbols: [_sync_metadata_across_dp]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3920-L3945'
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2547-L2559'
+    symbols: [ExecuteModelState, hidden_states, input_batch]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1862-L1915'
+    symbols: [dispatch_cg_and_sync_dp, dp_sync_state]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1369-L1417'
     symbols: [_dummy_run]

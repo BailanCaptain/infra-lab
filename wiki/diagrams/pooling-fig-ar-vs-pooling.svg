@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="自回归生成、单轮池化矩阵坍缩与编解码两段式三条执行主线机制对比图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>三条执行主线：Generate 自回归循环 vs Pooling 单轮矩阵坍缩 vs Encoder-Decoder 两段式</title>
-  <desc>Mechanism contrast of autoregressive generation (causal triangle mask, growing paged KV blocks, lm_head/Sampler feedback loop), pooling runner (bidirectional/causal single pass, [L,H] to [1,H] funnel collapse via _pool(), lm_head/Sampler bypassed, no Decode KV-reuse loop), and encoder-decoder (bidirectional encoder writing static ENCODER_DECODER cross-attention KV slab consumed by autoregressive decoder capped at PIECEWISE/NONE graph mode).</desc>
+  <desc>Mechanism contrast of autoregressive generation (causal triangle mask, growing paged KV blocks, lm_head/Sampler feedback loop), pooling runner (bidirectional/causal single pass, [L,H] to [1,H] funnel collapse via pool(), lm_head/Sampler bypassed, no Decode KV-reuse loop), and encoder-decoder (bidirectional encoder writing static ENCODER_DECODER cross-attention KV slab consumed by autoregressive decoder capped at PIECEWISE/NONE graph mode).</desc>
   <defs>
     <marker id="pl-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -122,7 +122,7 @@
 
   <!-- Collapse Funnel Polygon -->
   <polygon points="388,240 486,262 486,288 388,308" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="434" y="271" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">_pool()</text>
+  <text x="434" y="271" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">pool()</text>
   <text x="434" y="289" text-anchor="middle" font-size="12" fill="#065f56">CLS/LAST/MEAN</text>
   <text x="438" y="328" text-anchor="middle" font-size="12" fill="#065f56">归约坍缩 + 激活</text>
 

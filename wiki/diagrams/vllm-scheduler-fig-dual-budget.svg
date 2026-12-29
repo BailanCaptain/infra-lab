@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="vLLM V1 统一调度器双预算分离条、running 与 waiting 非对称决策漏斗及 Qwen3 默认 2048 预算比例图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="调度位置按本步新位置扣减，输入容量还要预留草稿槽。普通等待请求受名额与双预算限制，满额时仍可能只发起异步 KV 拉取。">
   <title>vLLM V1 统一调度器：双预算分离、running 与 waiting 非对称漏斗、2048 默认预算比例视图</title>
-  <desc>关联源码符号：schedule, max_num_scheduled_tokens, max_num_new_slots_for_drafting, _preempt_request, _update_after_schedule, BalanceScheduler</desc>
+  <desc>调度位置按本步新位置扣减，输入容量还要预留草稿槽。普通等待请求受名额与双预算限制，满额时仍可能只发起异步 KV 拉取。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#087f73"/>
@@ -19,7 +19,7 @@
   <!-- ZONE 1: Dual Budget Bars (y=8..134) -->
   <rect x="8" y="8" width="884" height="126" rx="10" fill="#f8f6f0" stroke="#d8d8cf" stroke-width="1.2"/>
   <rect x="20" y="18" width="292" height="24" rx="12" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1"/>
-  <text x="166" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#7a3a6a">1. v0.30.0+ 双预算分离（示意总容量 10）</text>
+  <text x="166" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#7a3a6a">1. 调度与输入双预算（示意总容量 10）</text>
   <text x="326" y="34" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">排 4 新位置 + 需 2 草拟槽：两本账扣法不同，防挤爆 runner 缓冲</text>
 
   <!-- Bar A: Scheduled Tokens (scale: 1 unit = 42px -> 10 units = 420px, x=232..652) -->
@@ -71,7 +71,7 @@
 
   <rect x="32" y="318" width="282" height="50" rx="5" fill="#fff0e9" fill-opacity="0.55" stroke="#b54237" stroke-width="1" stroke-dasharray="4 3"/>
   <text x="44" y="338" font-family="var(--font-sans)" font-size="13.5" fill="#8f3229">• fcfs 队尾 / priority 最大二元组</text>
-  <text x="44" y="360" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#8f3229">• v0.30.0+：延迟释放块触发抢占止损</text>
+  <text x="44" y="360" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#8f3229">• 延迟释放阻塞时停止继续抢占</text>
 
   <!-- Connectors Stage 1 -> Gate -->
   <line x1="326" y1="242" x2="346" y2="242" stroke="#c78300" stroke-width="1.6" marker-end="url(#arr-a)"/>

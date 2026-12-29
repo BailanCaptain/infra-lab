@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="AI Core 内矩阵乘与激活融合算子 Cube 到 Vector 数值变换对比纯 Vector RMSNorm" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="矩阵乘得到 [5, −1]，再逐元素做 ReLU 得 [5, 0]。下方的 RMSNorm 对 [3, 4] 做行内归约和缩放，示例省略极小的 ε，并取单位权重。" font-family="var(--font-sans)">
 <title>算子落到 AI Core 的分工：Cube 矩阵乘 [5,-1] → Vector ReLU [5,0] vs 纯 Vector RMSNorm [3,4]</title>
-<desc>主轨用 1×2 输入 [1,2] 乘 2×2 权重 [[1,-1],[2,0]] 展示 Cube 产出 [5,-1] 再经 Vector ReLU 产出 [5,0]；旁轨用 [3,4] 对照纯 Vector 的 RMSNorm 整行归约与同宽输出。</desc>
+<desc>矩阵乘得到 [5, −1]，再逐元素做 ReLU 得 [5, 0]。下方的 RMSNorm 对 [3, 4] 做行内归约和缩放，示例省略极小的 ε，并取单位权重。</desc>
 <defs>
   <marker id="ac-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>

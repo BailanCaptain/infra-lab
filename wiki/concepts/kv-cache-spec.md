@@ -41,25 +41,25 @@ chapters:
   - '02'
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L137-L215'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L479-L560'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L646-L700'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1063'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L1392-L1445'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L717-L775'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L1365-L1495'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2252-L2310'
-  - 'vllm@ced6857a:vllm/config/cache.py#L60-L195'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L173-L279'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L559-L650'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L741-L802'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1121-L1192'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1540-L1608'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L812-L914'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L353-L456'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1157-L1259'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L174-L329'
   - 'vllm@62d4bc3c:vllm/config/scheduler.py#L194-L205'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L254-L350'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L405-L435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L6314-L6406'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_interface.py#L122-L175'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L84-L140'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L273-L384'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L660-L715'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L183-L215'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_interface.py#L203-L277'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_config_builder.py#L72-L103'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L100'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L100'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1022-L1049'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: kv-cache
@@ -75,7 +75,7 @@ relations:
     kind: builds-on
     note: 线性注意力把历史压进定长递推矩阵与短卷积缓存，以 MambaSpec 接入统一块池
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 origin: gap
 legacyAnchors:
   放到-glm-双机四类状态怎样变成两档页五个组: 异构混合模型的多组对齐与-glm-案例入口
@@ -148,7 +148,7 @@ file: kv-cache-spec-intuition
 
 ## 标准主干走读：Qwen3-8B 的单一缓存组与 1:1 块映射
 
-先用 `v0.30.0` 标准主基线下的 **Qwen3-8B**（`36` 层标准 [GQA](gqa.md)，每层 `8` 个 KV 头，每头维度 `128`，`BF16` 16 位脑浮点每数 `2 B`，单卡 `TP=1`）走通一遍，看同构模型的单组路径有多干净：
+先用 `v0.34.0` 标准主基线下的 **Qwen3-8B**（`36` 层标准 [GQA](gqa.md)，每层 `8` 个 KV 头，每头维度 `128`，`BF16` 16 位脑浮点每数 `2 B`，单卡 `TP=1`）走通一遍，看同构模型的单组路径有多干净：
 
 ```wiki-diagram
 file: kv-cache-spec-flow-qwen3
@@ -156,7 +156,7 @@ file: kv-cache-spec-flow-qwen3
 
 整条链路从启动到运行期只用一套规格、一个缓存组：
 
-1. **平台设定默认块长**：昇腾平台 `NPUPlatform` 在未显式传入 `--block-size` 时，将默认块长定为 `block_size = 128`（契合昇腾 NPU 突发 **DMA（直接内存访问）** 搬运粒度，覆盖上游 `CacheConfig` 初始默认 `16`；若遇到混合模型则会跳过通用的 `128` 覆盖，交由混合对齐补丁按 `128` 整数倍自动推导）。
+1. **平台设定默认块长**：昇腾平台 `NPUPlatform` 在未显式传入 `--block-size` 时，将默认块长定为 `block_size = 128`（契合昇腾 NPU 突发 **DMA（直接内存访问）** 搬运粒度，覆盖上游 `CacheConfig` 初始默认 `64`；若遇到混合模型则会跳过通用的 `128` 覆盖，交由混合对齐补丁按 `128` 整数倍自动推导）。
 2. **全 36 层上报同一规格**：每一层都向 `NPUModelRunner.get_kv_cache_spec()` 交出完全相同的 `FullAttentionSpec`（`8` 个 KV 头、头维 `128`、`BF16`）。单层每块页大小为：
 
 $$P_{\text{layer}} = 2 \times 128 \times 8 \times 128 \times 2\text{ B} = 524{,}288\text{ B} = 512\text{ KiB}$$
@@ -165,7 +165,7 @@ $$P_{\text{layer}} = 2 \times 128 \times 8 \times 128 \times 2\text{ B} = 524{,}
 
 $$P_{\text{block}} = 36 \times 512\text{ KiB} = 18{,}432\text{ KiB} = 18\text{ MiB}$$
 
-4. **逻辑块与物理块 1:1 直映**：在 `Qwen3-8B` 上，**分配单位（逻辑块）、物理页覆盖位置、算子（kernel）读取单位与前缀缓存哈希粒度全部等于 `128`**。运行期调度器只向同一个块池借块，输入准备按 `slot = block_id * 128 + offset` 算出槽位，全部 `36` 层共用同一份块表与注意力元数据。
+4. **逻辑块与物理块 1:1 直映**：在 `Qwen3-8B` 上，**分配单位（逻辑块）、物理页覆盖位置、算子（kernel）读取单位与前缀缓存哈希粒度全部等于 `128`**。MRV2 收集规格时跳过共享消费层，上游规划器只对实际分配的页做统一和分组。模型有特殊布局时，构建器还会调用模型专属的规划逻辑。若换成滑窗 MLA，`SlidingWindowMLASpec` 的 `bounded_replay` 默认关闭，只有显式开启才为回放保留相应窗口。运行期调度器只向同一个块池借块，输入准备按 `slot = block_id * 128 + offset` 算出槽位，全部 `36` 层共用同一份块表与注意力元数据。
 
 | 标准同构口径（`Qwen3-8B`，`TP=1`，`BF16`） | 数值 | 说明 |
 | --- | --- | --- |
@@ -224,13 +224,13 @@ file: kv-cache-spec-stride
 | **kernel 块（算子块）** | 昇腾注意力融合算子与块表展开 | 常规固定 `128`（昇腾 NPU 标准突发粒度）；A5 `C8_MXFP` 量化核 QFA 为 `512` | 底层算子一次读取的物理页长度，逻辑块须为其整数倍 |
 | **压缩/尾状态组块长** | 压缩索引或滑窗尾状态缓存组 | 同构无此组；异构中等于压缩比或滑窗步长（如 `4`） | 仅服务于对应私有/辅助组的分块推进 |
 | **线性状态组块长（`mamba_block_size`）** | 线性注意力（`MambaSpec`）缓存组 | 关前缀缓存时等于 `max_model_len`；开对齐前缀缓存时取逻辑块长 | 表示「一页状态替多长序列负责」，不决定页字节数 |
-| **调度器对齐块与哈希粒度** | 调度器、缓存协调器与前缀缓存 | 同构 `128`；混合模型调度对齐取可缓存组块长的最小公倍数（开解码上下文并行 DCP 时乘以 DCP）；前缀哈希在 `DCP=1` 上游路径默认取最大公约数且允许显式 `prefix_match_unit` 覆盖，在昇腾多组 `DCP > 1` 路径直接取最大公约数（不乘 DCP） | 决定前缀缓存识别粒度与多组状态共同的调度恢复边界 |
+| **调度对齐与哈希粒度** | 调度器、缓存协调器 | 同构单组 `128`。多组取各组有效块长的最小公倍数做调度对齐，只有分片的组才按 DCP 放大 | 开启哈希且状态组满足 `align` 时，多组默认按可缓存组有效块长的最大公约数匹配，也可用 `prefix_match_unit` 指定公因数 |
 
-注意区分 `mamba_cache_mode` 三种状态留存策略：**`none`** 不为跨请求复用留沿途检查点（只保留当前请求续算所需状态）；**`all`** 在每个块边界留状态；**`align`** 仅在调度步结束且恰好落在块边界时留状态（`v0.30.0` 开启前缀缓存且传入 `none` 时默认选 `align`，且要求开启分块预填充 [chunked prefill](chunked-prefill.md)）。开启前缀缓存或外部存储连接器（如 `AscendStoreConnector`）时，哈希粒度管按多细识别相同前缀，调度粒度管多组状态共同的恢复边界，而单步跑多少 token 仍由调度预算决定。
+对线性状态组，`none` 只保留续算需要的状态。开启前缀缓存后，`align` 在恰好落在块边界的调度步末留档，需要[分块预填充](chunked-prefill.md)。`--mamba-cache-mode` 在基线中已废弃，不能强制每块都留档。开启前缀缓存或外部存储连接器（如 `AscendStoreConnector`）时，哈希粒度管按多细识别相同前缀，调度粒度管多组状态共同的恢复边界，而单步跑多少 token 仍由调度预算决定。
 
 ## 规格对齐与参数配置核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **页大小无法整除导致统一失败** | 上游通用多组路径要求全模型最大单页字节能被各较小层原始页整除 | 启动抛 `ValueError`（`Cannot unify by adjusting block_size`）；检查模型是否需要专属混合缓存配置或调整对齐块长 |
 | **`page_size_padded` 下限断言失败** | 显式或补丁设置的补齐页大小小于该层真实 `real_page_size_bytes`（含缩放因子） | 启动触发 `assert self.page_size_padded >= ...`；调大逻辑块或检查量化额外字节 |
@@ -243,10 +243,10 @@ file: kv-cache-spec-stride
 
 ### 怎么开
 
-`KVCacheSpec` 在引擎加载模型后自动逐层收集，无需手动开启；影响规格与分组的核心启动参数位于 `CacheConfig` 与 `SchedulerConfig`：`--block-size`（输入默认 `None`，上游构造补 `16`，昇腾平台默认刷新为 `128`）、`--kv-cache-dtype`（默认 `auto`）、`--mamba-block-size`（默认 `None`，须为 `8` 的倍数以匹配短卷积内核）、`--mamba-cache-mode`（默认 `none`，枚举 `none`/`all`/`align`）与 `--disable-hybrid-kv-cache-manager`（默认 `None` 自动决策）[C10]。
+`KVCacheSpec` 在引擎加载模型后自动逐层收集，无需手动开启；影响规格与分组的核心启动参数位于 `CacheConfig` 与 `SchedulerConfig`：`--block-size`（输入默认 `None`，上游构造补 `64`，昇腾平台默认刷新为 `128`）、`--kv-cache-dtype`（默认 `auto`）、`--mamba-block-size`（默认 `None`，须为 `8` 的倍数以匹配短卷积内核）、`--enable-prefix-caching`与 `--disable-hybrid-kv-cache-manager`（默认 `None` 自动决策）[C10]。
 
 ### 源码位置
 
-- **规格类家族与分组结构（`vllm@ced6857a`）**：`KVCacheSpec`、`AttentionSpec` / `FullAttentionSpec`、`MLAAttentionSpec`、`MambaSpec` 与 `KVCacheGroupSpec` 均定义于 `vllm/v1/kv_cache_interface.py`[C2]；通用页统一 `unify_kv_cache_spec_page_size`、等大分组 `get_kv_cache_groups` 与调度粒度 `resolve_kv_cache_block_sizes` 位于 `vllm/v1/core/kv_cache_utils.py`[C8]；引擎启动「先收规格 → 峰值试跑 → 算块分配」调用链位于 `vllm/v1/engine/core.py`[C12]。
-- **昇腾平台默认、规格收集与混合补丁（`vllm-ascend@c09d3e20`）**：平台默认块长刷新见 `vllm_ascend/platform.py`[C13]；逐层收集规格与共享层跳过见 `worker/model_runner_v1.py`[C14]；昇腾专属 MLA 规格扩展与混合块长对齐见 `core/kv_cache_interface.py`、`patch_kv_cache_utils.py` 与 `patch_mamba_config.py`[C16][C17]；非连续步长视图设计依据官方设计文档[S18]，`Qwen3-8B` 维度依据官方配置[S1]。
+- **规格类家族与分组结构（`vllm@62d4bc3c`）**：`KVCacheSpec`、`AttentionSpec` / `FullAttentionSpec`、`MLAAttentionSpec`、`MambaSpec` 与 `KVCacheGroupSpec` 分别见[C2][C3][C4][C5][C6]，滑窗 MLA 的回放字段见[C19]；页大小统一和分组规划由 `kv_cache_planning.py` 完成[C8][C9]，`kv_cache_config_builder.py` 提供模型专属入口[C16]。上游 `resolve_kv_cache_block_sizes` 单独解析调度与哈希粒度[C7]；引擎启动「先收规格 → 峰值试跑 → 算块分配」调用链位于 `vllm/v1/engine/core.py`[C12]。
+- **昇腾适配**。平台对齐块长[C13]，MRV2 的 `get_kv_cache_spec` 跳过共享消费层[C14]。MLA 扩展和线性状态对齐分别见缓存规格与 `patch_mamba_config`[C15][C17]。非连续视图见设计文档[S18]，模型维度见官方配置[S1]。
 - **推导、示意与待核边界**：`Qwen3-8B` 单层 `512 KiB` 与整模 `18 MiB/块` 严格由官方配置与 `FullAttentionSpec` 公式推出[D]；`FP16` `20` 有效数 / `64 B` 物理页与 `10+20` 分组为教学示意设定[A]；非连续视图仅省去整池搬运复制，具体算子按行 gather/scatter 耗时与不同块长下线上吞吐差异需结合目标硬件与负载实测验证[I]。

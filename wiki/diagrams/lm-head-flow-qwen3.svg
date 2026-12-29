@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="Qwen3-8B TP=2 出口打分链路图：展示从 Prefill [2048, 4096] 精选最后 1 行 [1, 4096]，经两卡列切 ParallelLMHead 各自产出局部真值分 [1, 75968]，再做一次 TP All-Gather 拼齐 [1, 151936] 交 Sampler">
   <title>Qwen3-8B（TP = 2）出口选行、列切打分与 All-Gather 拼齐</title>
-  <desc>三阶段几何流转图：左段展示末层 RMSNorm 后按 logits_indices 跳过前 2047 行、仅抽出末位 1 行 [1,4096]；中段展示 TP=2 下两卡按词表列切各持 75,968 列（593.5 MiB）直接算出局部真值分，并标注 MoE 专用的 lmhead_tp 独立切分分支（稠密 8B 禁用）；右段展示单次 TP All-Gather 拼齐 151,936 维交 Sampler；底栏对比 tie_word_embeddings 与单行带宽特征。</desc>
+  <desc>示例提示词有 2048 个位置，只取最后一行的 4096 维向量预测下一个词。Qwen3-8B 的两个 TP 分片各为 75,968 个词打分，每卡 BF16 权重占 593.5 MiB。一次 All-Gather 拼回 151,936 列，再交给采样器。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 558" width="900" height="558" role="img" aria-label="从 Python 算子经 Host Tiling 分核到 AI Core 片上流水的完整几何链路" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 558" width="900" height="558" role="img" aria-label="以带残差的融合核为例。C++ 适配层准备三个输出，主机把十行分成 3、3、3、1 行交给四个核。每个核利用片上缓冲做归约和缩放，保留残差输出。实际分块随形状和硬件变化。" font-family="var(--font-sans)">
   <title>npu_add_rms_norm_bias 四段执行链：C++ 三输出预分配、Host 10 行分 4 核 Tiling 与 AI Core GM↔UB 片上流水</title>
-  <desc>Geometric execution pipeline showing C++ pre-allocation of 3 tensors (y, rstd, s), Host tiling splitting 10 rows into 3+3+3+1 across 4 Vector cores with UB budget bar, and AI Core GM-to-UB CopyIn (immediate residual write-back), Vector Reduce with Sync Barrier, and CopyOut</desc>
+  <desc>以带残差的融合核为例。C++ 适配层准备三个输出，主机把十行分成 3、3、3、1 行交给四个核。每个核利用片上缓冲做归约和缩放，保留残差输出。实际分块随形状和硬件变化。</desc>
   <defs>
     <marker id="ac-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>

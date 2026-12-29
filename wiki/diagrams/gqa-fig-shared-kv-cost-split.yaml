@@ -9,7 +9,7 @@ pins:
       - total_num_kv_heads
       - head_dim
       - qkv_proj
-  - source: vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L225-L258
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L244-L280
     symbols:
       - Attention
       - head_size

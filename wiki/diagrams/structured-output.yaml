@@ -74,7 +74,7 @@ texts:
   - { at: [230, 312], text: 原最高分的编号 3 也被排除, size: 12.5, note: true }
   - { at: [396, 402], text: 接受这个 token，文法状态前进一步, size: 12.5, anchor: middle }
 pins:
-  - source: vllm@ced6857a:vllm/v1/structured_output/utils.py#L100-L195
-    symbols: [apply_token_bitmask_inplace]
-  - source: vllm@ced6857a:vllm/v1/structured_output/backend_xgrammar.py#L155-L215
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/structured_outputs.py#L15-L88
+    symbols: [apply_grammar_bitmask, grammar_bitmask]
+  - source: vllm@62d4bc3c:vllm/v1/structured_output/backend_xgrammar.py#L260-L320
     symbols: [fill_next_token_bitmask, accept_tokens]

@@ -4,9 +4,9 @@ caption: >-
   Prefix Caching（APC）链式块指纹、倒序空闲队列淘汰与混合模型「只砍不涨」多组对齐标尺：上半区展示额外身份键按域注入（仅 cache_salt 限于首块 B0，LoRA 标识每块均注入，多模态与输入 embedding 按重叠的 token 跨度逐块注入）构成链式哈希 H0→H1，以及释放块倒序入空闲队列使开头块留得最久；下半区在同一 [0..2,000] token 位置标尺上对齐 Full 组（按 640 整块砍到 1,920）与 KDA 组（仅 1,280 有 align 档砍到 1,280），并标明不可缓存的私有尾状态组被跳过不参与 find_longest_cache_hit 投票，直观揭示公共恢复边界为何由可缓存组交集决定。
 size: [900, 500]
 pins:
-  - source: 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L600-L670'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L633-L737'
     symbols: ['generate_block_hash_extra_keys', 'hash_block_tokens']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L84-L140'
-    symbols: ['_ascend_resolve_kv_cache_block_sizes', 'is_prefix_cacheable']
-  - source: 'vllm@ced6857a:vllm/v1/core/kv_cache_coordinator.py#L615-L684'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_kv_cache_coordinator.py#L269-L317'
+    symbols: [is_prefix_cacheable, tail_pool_alignment]
+  - source: 'vllm@62d4bc3c:vllm/v1/core/kv_cache_coordinator.py#L617-L689'
     symbols: ['HybridKVCacheCoordinator']

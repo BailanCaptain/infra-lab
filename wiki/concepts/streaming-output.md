@@ -61,36 +61,36 @@ order: 70
 sources:
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/docs/tokenizer.md'
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/docs/streaming.md'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2107-L2364'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L638-L805'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L51-L102'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L231-L324'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L735'
-  - 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L31-L245'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2502-L2905'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L740-L919'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L54-L104'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L286-L404'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L872'
+  - 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L32-L258'
   - 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L325-L377'
   - 'vllm@62d4bc3c:vllm/tokenizers/detokenizer_utils.py#L17-L60'
   - 'vllm@62d4bc3c:vllm/config/scheduler.py#L251-L255'
   - 'vllm@62d4bc3c:vllm/envs.py#L1209-L1211'
   - 'vllm@62d4bc3c:vllm/sampling_params.py#L49-L62'
-  - 'vllm@ced6857a:vllm/sampling_params.py#L229-L324'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L285-L395'
   - 'vllm@62d4bc3c:vllm/sampling_params.py#L694-L777'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L21-L81'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/protocol.py#L213-L237'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L23-L86'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/protocol.py#L237-L261'
   - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/protocol.py#L553-L562'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L346-L377'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L450-L510'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L653-L775'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L968-L1100'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L245-L266'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L572'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L729-L823'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L522'
   - 'vllm@62d4bc3c:vllm/entrypoints/openai/completion/api_router.py#L72-L77'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/completion/protocol.py#L253-L399'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/completion/protocol.py#L287-L428'
   - 'vllm@62d4bc3c:vllm/entrypoints/serve/utils/sse_keep_alive.py#L1-L65'
   - 'vllm@62d4bc3c:vllm/entrypoints/serve/utils/api_utils.py#L273-L286'
-  - 'vllm@ced6857a:vllm/v1/engine/parallel_sampling.py#L13-L115'
-  - 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L351-L397'
+  - 'vllm@62d4bc3c:vllm/v1/engine/parallel_sampling.py#L13-L117'
+  - 'vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L422-L491'
   - 'vllm@62d4bc3c:vllm/parser/abstract_parser.py#L1008-L1017'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L19-L55'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L18-L47'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/protocol.py#L626-L643'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: api-server-entry
@@ -103,14 +103,14 @@ relations:
     kind: builds-on
     note: 结束 token、停止 token 和长度上限在引擎侧判断，见那一页；本页只讲前端的停止字符串
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 ---
 
 ## 流式输出是什么：模型一个个吐出编号，用户怎样一段段看到文字？
 
 在线对话界面里文字一段段往外蹦，背后靠的就是流式输出（streaming output）：不必等整篇回答生成完毕再一次性交回，服务把每步新生成的 token 编号还原成文字，分批推给客户端。默认每步都会处理新编号，但不保证每步都能显示新字——这里必须分清两样东西：模型产出的是 **token 编号**（词表里的整数索引，见 [token](token.md)），客户端看到的是 **文本增量**（这一段比上一段多出的文字），两者之间隔着**增量反分词**与**判停**两道工序。
 
-推送协议叫 **SSE**（Server-Sent Events，服务端单向长连接推送）。普通 HTTP 响应一次写完并关闭；SSE 保持连接打开，服务器每产生一段新内容，就写入一行 `data:` 开头的 JSON 文本并空一行，客户端读到一段即显示一段。最后一段标明结束原因（`finish_reason`），随后发一行 `data: [DONE]` 收束这条流。
+推送协议叫 **SSE**（Server-Sent Events，服务端单向长连接推送）。以聊天接口为例，内层生成器先产出角色、文字或结束原因等原始增量。外层保持连接打开，把每个片段写成一行 `data:` 开头的 JSON 文本，再空一行。客户端可以边收边显示。发完结束原因（`finish_reason`）和可选的用量统计后，外层用 `data: [DONE]` 收束这条流。
 
 流式通常能让用户更早看到开头。代价是前端需要反复序列化 JSON、写连接并维护长连接；若 UTF-8 字节尚未凑齐或字符被停止字符串缓冲区扣住，已有 token 仍暂时不显示——因此「生成了一枚」不等于「立刻看见一个字」。
 
@@ -188,7 +188,7 @@ file: streaming-output-flow
 
 **请求配置了 `stop`（停止字符串）时，前端在反分词后的文字里匹配它。默认输出不包含停止字符串，而它可能跨步拼齐，因此每次推送都扣住结尾「最长停止字符串长度 − 1」个字符，确认安全再推；命中后截断到停止串之前，结束原因记为 `stop`。**
 
-停止字符串按文本匹配，只能放在持有反分词器的前端检查。每次仅扫描新增文字及其紧邻前缀，无需重扫全文；当单步交回多个 token 且同时命中多个停止串时，`v0.30.0` 选取文字中**最先完成**的停止串（并列时按列表顺序）。
+停止字符串按文本匹配，只能放在持有反分词器的前端检查。每次仅扫描新增文字及其紧邻前缀，无需重扫全文；当单步交回多个 token 且同时命中多个停止串时，`v0.34.0` 选取文字中**最先完成**的停止串（并列时按列表顺序）。
 
 设 `stop = ["###"]`（默认不包含停止串）。若某步末尾刚出现 `#`，前端还不知道下一步会不会凑成 `###`；一旦提前推出就撤不回来。因此每步固定扣留结尾 $3 - 1 = 2$ 个字符，直到请求结束才一次释放余字（示意）：
 
@@ -266,9 +266,9 @@ file: streaming-output-fig-holdback-buffer
 若模型先输出思考再输出「巴黎」，只有在解析器能拆分两部分时，传 `include_reasoning=false` 才会隐藏思考字段，**已执行的思考计算并未撤销**。还需留意两项联动副作用：
 
 - **答案元数据同步被清空**：普通 Chat 解析分支在存在解析器且 `include_reasoning=false` 时，会连带清空整段逐 token `logprobs` 并停止返回 `token_ids`，**答案段同样受影响**。
-- **与结构化输出联动改计算起点**：请求同时带结构化输出时，普通非 **beam**（束搜索）Chat 入口在 `include_reasoning=false` 下会向引擎传入 `reasoning_ended = True`，文法约束随即从第 `1` 个输出 token 生效（见[结构化输出](structured-output.md)）。
+- **与结构化输出联动改计算起点**：请求同时带结构化输出时，普通 Chat 入口通过 `resolve_reasoning_ended` 判断约束起点。若设 `include_reasoning=false`，入口会向引擎传入 `reasoning_ended = True`，文法约束随即从第 `1` 个输出 token 生效（见[结构化输出](structured-output.md)）。
 
-至于双机 16 卡异构部署（`GLM-5.3-Flash`）中单前端接双 **DP**（数据并行）组、MTP 确认推送 `1–4` 词以及思考标记/历史工具拆帧补丁的实录，详见[GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+至于双机 当前昇腾平台沿用上游流式解析，不再加载 `patch_glm53_reasoning`。历史 16 卡异构部署（`GLM-5.3-Flash`）中单前端接双 **DP**（数据并行）组、MTP 确认推送 `1–4` 词以及思考标记/历史工具拆帧补丁的实录，详见[GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
 
 ## DeepSeek Recipe：编号流与文本流的边界不同
 
@@ -278,7 +278,7 @@ DeepSeek Recipe 的流处理器既能接 token 编号，也能接已经还原好
 
 ## 流式保活与参数校验核对
 
-| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **反向代理在长 Prefill 期间掐断 SSE 连接** | 长提示词尚未产出首词前无正文帧，触发 Nginx / 网关读超时 | 服务端配置 `--sse-keep-alive-interval 10`（允许 `0` 关闭，正整数秒）定期推 `: keep-alive` 保活注释 |
 | **非流式请求带非空 `stream_options` 或 `n > 1` 配贪心** | `stream_options` 非空要求 `stream=true`；`temperature=0` 贪心采样要求 `n=1`；`detokenize=false` 禁止非空 `stop` | 校验直接拒绝（`Stream options can only be defined when stream=True.` / `n must be 1 when using greedy sampling` / `stop strings are only supported when detokenize is True.`） |
@@ -294,6 +294,6 @@ HTTP `/v1/chat/completions` 与 `/v1/completions` 通过顶层 `stream` 切换 S
 
 ### 源码位置
 
-- **引擎判停打包与前端输出总链路（`v0.30.0`）**：`Scheduler.update_from_output` 逐枚追加判停并仅在有新 token 或结束时打包结果[C3]；`AsyncLLM._run_output_handler` 与 `generate` 驱动分片让出（默认 `128`）与断连中止[C4]；整批输出抵达时记录 `iteration_timestamp`，`OutputProcessor.process_outputs` 先将该时间戳传入 `_update_stats_from_output` 结算服务端 `TTFT`、再调 `detokenizer.update` 并入 `RequestOutputCollector` 单槽收集器[C7]。
-- **增量反分词、SSE 拼帧与思考/工具解析**：`IncrementalDetokenizer` / `FastIncrementalDetokenizer` 与 `check_stop_strings` 实现 UTF-8 缓冲、扣字与最先完成停止串选取[C9]；`chat_completion_stream_generator`、`with_sse_keep_alive` 与 `abstract_parser` 负责角色首帧、用量帧、`[DONE]` 及 `include_reasoning` 过滤与 `reasoning_ended` 传递[C21][C29]；DeepSeek Recipe 编号/文本流边界见官方文档[S1][S2]。
+- **引擎判停打包与前端输出总链路（`v0.34.0`）**：`Scheduler.update_from_output` 逐枚追加判停并仅在有新 token 或结束时打包结果[C3]；`AsyncLLM._run_output_handler` 与 `generate` 驱动分片让出（默认 `128`）与断连中止[C4]；整批输出抵达时记录 `iteration_timestamp`，`OutputProcessor.process_outputs` 先将该时间戳传入 `_update_stats_from_output` 结算服务端 `TTFT`、再调 `detokenizer.update` 并入 `RequestOutputCollector` 单槽收集器[C7]。
+- **增量反分词、SSE 拼帧与思考/工具解析**：`IncrementalDetokenizer` / `FastIncrementalDetokenizer` 与 `check_stop_strings` 实现 UTF-8 缓冲、扣字与最先完成停止串选取[C9]；`chat_completion_stream_generator_raw` 先产生原始增量，`chat_completion_stream_generator`、`with_sse_keep_alive` 与 `abstract_parser` 负责角色首帧、用量帧、`[DONE]` 及 `include_reasoning` 过滤与 `reasoning_ended` 传递[C19][C20][C29][C31]；DeepSeek Recipe 编号/文本流边界见官方文档[S1][S2]。
 - **算例口径与待核项**：`200 ms + 199 × 30 ms` 与 `stop = ["###"]` 四步扣字表为教学推演[A][D]；高并发单前端反分词与不同 `--stream-interval` 下的端到端 CPU/TTFT 实测曲线仍待真机采集[I]。

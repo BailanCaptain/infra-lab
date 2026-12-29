@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 208" width="660" height="208" role="img" aria-label="同一句推理引擎，原文占两个位置，示意模板另占六个位置，编号都来自同一份词表" font-family="var(--font-sans)" fill="#17211f">
   <title>示意模板在原文前后各加 3 格。8 格都使用已有的编号，词表行数不变。</title>
+  <desc>原文「推理引擎」在示例中占两个位置。角色和分隔标记在前后各占三个位置，输入共八个位置。模板使用词表里已有的编号，因此增加的是序列长度，嵌入表行数不变。</desc>
   <text x="10" y="22" font-size="16" font-weight="700">同一句话，两种输入长度</text>
   <text x="650" y="22" font-size="13" text-anchor="end" fill="#66716d">简化示意 · 每格 1 个 token</text>
   <g font-size="14" font-weight="700">

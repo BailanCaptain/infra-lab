@@ -61,35 +61,35 @@ sources:
   - 'https://huggingface.co/docs/transformers/chat_templating'
   - 'https://arxiv.org/html/1508.07909v5'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/renderers/hf.py#L263-L315'
-  - 'vllm@ced6857a:vllm/renderers/hf.py#L753-L885'
-  - 'vllm@ced6857a:vllm/renderers/params.py#L127-L566'
-  - 'vllm@ced6857a:vllm/tokenizers/registry.py#L33-L275'
-  - 'vllm@ced6857a:vllm/tokenizers/hf.py#L115-L150'
-  - 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L440-L555'
-  - 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L31-L180'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L361-L525'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/protocol.py#L278-L1010'
+  - 'vllm@62d4bc3c:vllm/renderers/hf.py#L313-L365'
+  - 'vllm@62d4bc3c:vllm/renderers/hf.py#L850-L943'
+  - 'vllm@62d4bc3c:vllm/renderers/params.py#L145-L603'
+  - 'vllm@62d4bc3c:vllm/tokenizers/registry.py#L32-L275'
+  - 'vllm@62d4bc3c:vllm/tokenizers/hf.py#L116-L151'
+  - 'vllm@62d4bc3c:vllm/v1/engine/input_processor.py#L552-L652'
+  - 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L31-L200'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L411-L600'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/protocol.py#L250-L1073'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1470'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1138-L1279'
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/docs/tokenizer.md'
   - 'https://github.com/huggingface/tokenizers/blob/afaae088837b277c19f90604a1111a272838857b/tokenizers/src/models/bpe/model.rs#L475-L520'
   - 'https://github.com/huggingface/tokenizers/blob/afaae088837b277c19f90604a1111a272838857b/tokenizers/src/tokenizer/added_vocabulary.rs#L242-L316'
   - 'raw:sha256-18af2b334f83526e141288bc158cd9c96a87167e8bdc8ee60da39ec7fca173f2.md#L1-L4362'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L135-L153'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L167-L185'
   - 'vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L86-L103'
-  - 'vllm@ced6857a:vllm/v1/engine/__init__.py#L107-L133'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L570-L915'
-  - 'vllm@ced6857a:vllm/config/model.py#L695-L712'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/v1/engine/__init__.py#L164-L197'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L627-L972'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L764-L795'
+  - 'vllm@62d4bc3c:vllm/renderers/base.py#L453-L490'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: request-overview
     kind: builds-on
     note: 承接请求全景鸟瞰的第 1 件事与第 4 件事，拆解真实模型怎样把对话渲染、切块成整数编号，又怎样把输出编号还原为文字
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 rawSources:
   - raw/sha256-18af2b334f83526e141288bc158cd9c96a87167e8bdc8ee60da39ec7fca173f2.md
   - raw/sha256-a286cea73b40ebc9285e52549c14c6266494637fdb983122a87632839080a589.md
@@ -217,12 +217,12 @@ file: token-fig-detokenizer-vocab-bounds
 
 `Qwen3` 也是源码中典型的“模型词表大于分词器日常编码上界”模型，入口与采样按各自用途采用不同上界：
 
-1. **请求入口双界兼容校验**：在 `v0.30.0` 中，只有传入非空编号序列且分词器已初始化，`InputProcessor._validate_model_input` 才拦截负数（`min_input_id < 0`），并取分词器最大编号 `tokenizer.max_token_id`（`HfTokenizer` 取词表最大 ID 与 `tokenizer.vocab_size` 较大值）和模型词表末行 `model_vocab_size - 1` 的较大上界：
+1. **编号上界为什么要看两张表？** `BaseRenderer.validate_token_ids` 先排除负数。模型可能多留几行，分词器也可能多登记媒体占位符。两边都在时，入口取两个上界中较大的那个。HF 分词器的 `max_token_id` 取实际最大编号与 `tokenizer.vocab_size - 1` 的较大值，后者减一是因为编号从零开始。
 
 $$0 \le \text{token\_id} \le \max(\text{tokenizer.max\_token\_id},\; \text{model\_vocab\_size} - 1)$$
 
-满足上述前提时，越界编号在主机入口触发 `Token id … is out of vocabulary`。跳过分词器初始化时，调用方要自行校验编号。采样侧则按用途区分：白名单 `allowed_token_ids` 直接索引 `logits` 列，按 `0 <= id < model_vocab_size` 校验；禁用词 `bad_words` 经分词器编码后按 `0 <= id <= tokenizer.max_token_id` 校验。
-2. **提示词编号的交接**：校验通过后，`AsyncLLM.add_request` 在前端登记反分词器状态并经跨进程消息队列 ZMQ（ZeroMQ）将整数序列发往 `EngineCore`；待排上预算后，昇腾 `NPUModelRunner._prepare_inputs` 才在[设备内存](device-memory.md)（HBM）构造 `input_ids` 与 `positions` 张量送入[嵌入查表](embedding.md)。注意入口只有 `4` 个 token 整数仅代表序列占 `4` 个位置，NPU 显存仍需常驻数 GiB 模型权重、分页 KV 块池与前向激活，切勿把主机整数个数当作设备显存开销。
+跳过分词器初始化时，上界就只剩 `model_vocab_size - 1`。例如，`Qwen3-8B` 的最后一行是 `151935`，传入 `151936` 会在主机入口触发 `Token id … is out of vocabulary`。采样侧则按用途区分：白名单 `allowed_token_ids` 直接索引 `logits` 列，按 `0 <= id < model_vocab_size` 校验；禁用词 `bad_words` 经分词器编码后按 `0 <= id <= tokenizer.max_token_id` 校验。
+2. **提示词编号的交接**：校验通过后，`AsyncLLM.add_request` 在前端登记反分词器状态并经跨进程消息队列 ZMQ（ZeroMQ）将整数序列发往 `EngineCore`；待排上预算后，昇腾 `NPUModelRunner.prepare_inputs` 才在[设备内存](device-memory.md)（HBM）构造 `input_ids` 与 `positions` 张量送入[嵌入查表](embedding.md)。注意入口只有 `4` 个 token 整数仅代表序列占 `4` 个位置，NPU 显存仍需常驻数 GiB 模型权重、分页 KV 块池与前向激活，切勿把主机整数个数当作设备显存开销。
 
 ### DeepSeek Recipe：控制标记与用户文字怎样分开
 
@@ -253,14 +253,14 @@ vllm serve /models/Qwen3-8B-Base \
 
 围绕 CLI 启动参数、请求 JSON 顶层控制字段与超长截断的精确规则及高频报错如下（请求级模板与 `content` 格式另见 [API 入口](api-server-entry.md#怎么开)）：
 
-| 参数 / 字段 | 默认值与生效机制（`v0.30.0` 主基线） | 互斥关系与高频报错文案 |
+| 参数 / 字段 | 默认值与生效机制（`v0.34.0` 主基线） | 互斥关系与高频报错文案 |
 | --- | --- | --- |
-| **`--tokenizer` / `--tokenizer-mode`** | `tokenizer=None`（跟随 `model`）；`mode="auto"`（部分内置模型先由 `ModelConfig` 选专属模式。常规路径含 `tekken.json` / `tokenizer.model.v*` 选 `mistral`，其余回落 `hf`；`v0.30.0` 含 `slow`，`v0.32.0rc+` 已移除） | 替换分词器路径须与权重词表严格配套；未注册模式报 `No tokenizer registered for tokenizer_mode=...`；`slow` 配 `use_fast=True` 报 `Cannot use the fast tokenizer in slow tokenizer mode.` |
+| **`--tokenizer` / `--tokenizer-mode`** | `tokenizer=None` 跟随 `model`。`auto` 可按模型选择专属模式，注册表也包含 `glm5_next` | `slow` 不在注册表中。未注册模式报 `No tokenizer registered for tokenizer_mode=...`，替换分词器须核对权重词表 |
 | **`--chat-template`** | `None`（按四级顺序回落）；传参时先按文件路径读取，打不开且含 `{` 或换行时按 Jinja 字面量解析，否则查内置模板 | 像路径却不存在报 `appears path-like, but doesn't exist` 或 `looks like a file path, but it failed to be opened`；四级皆空抛 `ChatTemplateResolutionError` |
 | **`add_generation_prompt` / `continue_final_message`** | 请求顶层字段（不进 `SamplingParams`）：Chat 默认 `true` / `false`；请求 `chat_template_kwargs` 覆盖服务默认变量，再由两个顶层字段覆盖同名键，最后按模板声明过滤。传 `reasoning_effort` 而未传 `enable_thinking` 时，后者取 `reasoning_effort != "none"` | 续写最后一条 `assistant` 消息须显式设 `continue_final_message=true` 且 `add_generation_prompt=false`；同为 `true` 报 `Cannot set both continue_final_message and add_generation_prompt to True.` |
 | **`add_special_tokens`** | Chat 默认 `false`，Completions 默认 `true` | Chat 路径经 `safe_apply_chat_template` 一步直出 IDs，单改此项不会二次补 BOS；线下两步编码须显式传 `False` |
 | **`truncate_prompt_tokens` / `truncation_side`** | 默认均为 `None`（超长直接拒收）；正整数 $N$ 最多留 $N$ 个输入 token，`-1` 自动取满当前可用输入预算（如 `max_model_len=12`、输出 `4` → 预算 `8`）；`truncation_side=None` 时继承 `tokenizer.truncation_side`（无 `tokenizer` 时退回保留开头切片；`left` 留尾部、`right` 留开头） | 传 `0` 截空被拒，传大于可用输入预算的值或非法方向直接报错；仅文本超字符估算上界 `max_input_chars` 且显式指定方向时才按该方向预裁文本，不省主机 CPU 分词开销，多模态截断不可切碎媒体占位符 |
-| **`--limit-mm-per-prompt` / `skip_tokenizer_init`** | 按媒体条目数限流（未列模态默认 `999`）[^mm-embeds-zero]；`skip_tokenizer_init=True` 跳过分词与反分词初始化（在 `v0.30.0` 下仅适用于调用方已自行保证输入编号合法且只需收回整数编号的内部链路） | 负数或条目超限直接拒收（`image=1` 不自动拼图）；空提示词、生成任务 `prompt_len >= max_model_len` 在主机入口校验。编号越界检查还要求已初始化分词器 |
+| **`--limit-mm-per-prompt` / `skip_tokenizer_init`** | 按媒体条目数限流（未列模态默认 `999`）[^mm-embeds-zero]；`skip_tokenizer_init=True` 跳过分词与反分词初始化，由调用方处理文本与整数的转换 | 负数或条目超限直接拒收（`image=1` 不自动拼图）；空提示词、生成任务 `prompt_len >= max_model_len` 在主机入口校验。无分词器仍会校验模型编号范围 |
 
 `truncate_prompt_tokens` 字段范围为 `-1` 到 `2^63 - 1`，实际还受输入预算限制。假设编号为 `10…19`，输入预算为 8。设 `-1` 时，`left` 丢掉开头两个，保留 `12…19`，`right` 丢掉末尾两个，保留 `10…17`。显式要求保留 9 个会超过预算而被拒绝。
 
@@ -270,10 +270,10 @@ vllm serve /models/Qwen3-8B-Base \
 
 ### 源码位置
 
-按请求流向阅读 `v0.30.0` 主基线源码：先看 `vllm/renderers/hf.py` 的 `resolve_chat_template` 与 `safe_apply_chat_template` 如何完成四级模板回落与一步分词，再看 `vllm/renderers/params.py` 的参数合并与截断；接着在 `vllm/v1/engine/input_processor.py` 核对长度与词表上下界校验，经 `AsyncLLM.add_request` 登记输出并交由昇腾 `vllm_ascend/worker/model_runner_v1.py` 准备设备输入张量，最后在 `vllm/v1/engine/detokenizer.py` 查看流式增量字节解码与停词过滤（完整跨进程调用链见[调用链页](request-call-chain.md)，跨四版本演进矩阵详见上方版本切片）。
+沿请求顺序看，模板先确定角色边界，分词后才知道总长度。校验通过的编号随 `EngineCoreRequest` 交给引擎，返回时由反分词器接续未完成的字节。[C22]
 
 - **算法与预设模型配置**：子词切分概览、对话模板角色边界与稀有词 BPE 算法依据 Transformers 官方文档与 Sennrich 等人论文[S1][S2][S3]；`Qwen3-8B` 的 `vocab_size=151936`、`bos_token_id=151643`、`eos_token_id=151645` 依据预设模型配置[S4]。
-- **前端模板解析、截断与分词器注册（`v0.30.0`）**：四级模板解析、`return_dict=False` 兼容与 `ChatTemplateResolutionError` 见 `renderers/hf.py`[C5][C6]；`truncate_prompt_tokens` / `truncation_side` 切片逻辑见 `renderers/params.py`[C7]；分词器注册表与 `HfTokenizer.max_token_id` 兼容上界见 `tokenizers/registry.py` 与 `tokenizers/hf.py`[C8][C9]。
-- **入口门禁、整数判停、昇腾输入准备与流式反分词**：`prompt_len` 长度与双界词表校验见 `input_processor.py`[C10]；`FastIncrementalDetokenizer` 增量 UTF-8 字节缓冲与 `skipped_stop_token_id` 见 `detokenizer.py`[C11]；`AsyncLLM.add_request` 登记与对话协议顶层字段互斥见 `async_llm.py` 与 `chat_completion/protocol.py`[C12][C13]；引擎整数判停 `check_stop` 见 `sched/utils.py`[C14]；昇腾设备侧 `input_ids` / `positions` 准备见 `model_runner_v1.py`[C15]。
-- **跨四版本演进（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）**：`v0.32.0rc` 移除 `slow` 模式与 `return_assistant_tokens_mask`、校验下沉至 `BaseRenderer.validate_token_ids` 并修正 `vocab_size - 1`、昇腾默认切至 MRV2 `input_buffers`，以及 `v0.34.0` 物理移除 MRV1 并新增 `glm5_next` 注册的源码锚点详见上方版本切片。
+- **前端模板解析、截断与分词器注册（`v0.34.0`）**：四级模板解析、`return_dict=False` 兼容与 `ChatTemplateResolutionError` 见 `renderers/hf.py`[C5][C6]；`truncate_prompt_tokens` / `truncation_side` 切片逻辑见 `renderers/params.py`[C7]；分词器注册表与 `HfTokenizer.max_token_id` 兼容上界见 `tokenizers/registry.py` 与 `tokenizers/hf.py`[C8][C9]。
+- **入口门禁、整数判停、昇腾输入准备与流式反分词**：`prompt_len` 长度与双界词表校验见 `input_processor.py`[C10]；`FastIncrementalDetokenizer` 增量 UTF-8 字节缓冲与 `skipped_stop_token_id` 见 `detokenizer.py`[C11]；`AsyncLLM.add_request` 登记与对话协议顶层字段互斥见 `async_llm.py` 与 `chat_completion/protocol.py`[C12][C13]；引擎整数判停 `check_stop` 见 `sched/utils.py`[C14]；昇腾设备侧 `input_ids` / `positions` 准备见 `worker/v2/model_runner.py`[C15]。
+- **校验与缓冲区**。`BaseRenderer.validate_token_ids` 处理有、无分词器两种上界。昇腾 `NPUModelRunner.prepare_inputs` 通过 `_prepare_inputs_impl` 填入 `input_buffers`。[C25][C15]
 - **变体、底层实现与口径边界**：DeepSeek Recipe 的 `special_ranges` 与 `MissingTokenizer` 依据其固定文档[S16]；HuggingFace `tokenizers` Rust BPE 合并与 `added_vocabulary` `special` 语义见[S17][S18]；离线核验快照见[S19]；子词合并步数守恒算式由字节数展开[D]，开篇切分编号与生僻字缓冲算例属教学设定，主机侧分词耗时与并发吞吐暂无本站 `Ascend 910B3` 真机实测[A]。

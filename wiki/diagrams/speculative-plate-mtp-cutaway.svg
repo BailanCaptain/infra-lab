@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 610" width="900" height="610" role="img" aria-label="Speculative Decoding 投机解码 MTP 立体拆解直觉图：展示左侧 MTP DRAFT 草稿层与 D1..D3 候选盘、中央主模型一次并行验证 T0 与 D1..D3 四格、右侧输出盘 2 枚 ACCEPTED 蓝块（D1, D2）加 1 枚 RESAMPLED 陶红重采样块共 3 个新输出 token" font-family="var(--font-sans)">
   <title>Speculative Decoding（MTP 投机解码）立体拆解直觉：左侧轻量 MTP 草稿层连续猜出 K=3 个候选 token（D1, D2, D3）；中央主模型把已确认的 T0 与 3 个候选拼成 1+K=4 个位置一次并行前向验证，借一次权重读取服务 4 行；右侧输出盘只承接本轮新产出——留下 2 枚蓝色 ACCEPTED（D1, D2）并在首个错位处补出 1 枚陶红 RESAMPLED，共写出 3 个新 token（T0 仅留在中央验证器）。</title>
-  <desc>关联源码符号：SpeculativeConfig, num_speculative_tokens, method, bonus_token_ids, rejection_sample, get_spec_decode_method, AscendEagleProposer, is_multi_kv_cache_group_mtp</desc>
+  <desc>关联源码符号：SpeculativeConfig, num_speculative_tokens, method, rejection_sample, _UPSTREAM_TO_ASCEND_SPECULATOR, AscendEagleSpeculator, AscendMTPSpeculator</desc>
 
   <!-- 紧裁透明底等距拆解剖面主图（1200×494 原生比例 2.429 -> 800×329，零外层底框） -->
   <image href="./wiki-illustrations/speculative-mtp-cutaway.webp" x="146" y="136" width="608" height="329" preserveAspectRatio="xMidYMid meet"/>
@@ -31,7 +31,7 @@
     <circle cx="27" cy="28" r="3.2" fill="#087f73"/>
     <text x="44" y="33" font-size="15" font-weight="700" fill="#17211f">MTP 轻量草稿头 (<tspan font-family="var(--font-mono)">method="mtp"</tspan>)</text>
     <text x="44" y="58" font-size="13.5" fill="#4d5652">复用主模型隐状态便宜猜出后续词</text>
-    <text x="44" y="81" font-size="13.5" fill="#4d5652">昇腾经 <tspan font-family="var(--font-mono)" font-weight="700">AscendEagleProposer</tspan> 调度</text>
+    <text x="44" y="81" font-size="13.5" fill="#4d5652">昇腾经 <tspan font-family="var(--font-mono)" font-weight="700">AscendMTPSpeculator</tspan> 调度</text>
     <text x="44" y="104" font-size="13.5" fill="#065f56">步内顺序：先验本轮，再猜下轮候选</text>
   </g>
 

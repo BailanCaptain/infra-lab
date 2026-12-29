@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 516" width="1040" height="516" role="img" aria-label="一条请求穿过 Transformer 整座模型七大站蓝图：顶部展示分词与嵌入入口、输出头与采样判停出口及自回归循环；下区展示重复层主干内的 RMSNorm、QKV 与 RoPE、GQA 与常驻 KV Cache、以及 Dense SwiGLU 与 MoE 替换点" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>一条请求穿过 Transformer 整座模型七大站：张量形状与 Dense/MoE 替换点</title>
-  <desc>端到端展示大语言模型推理的七大站：站 1 主机分词与长度校验，站 2 Embedding 查表，进入 L 层重复主干（站 3 RMSNorm 与 QKV/RoPE，站 4 GQA 注意力与每层常驻 KV Cache 读写，站 5 Post-RMSNorm 与 Dense SwiGLU 或 Sparse MoE 前馈替换点），末层输出 [M, H] 进入站 6 先经 Final Norm 再按 logits_indices 切片末行 h_last [1, H] 送入 lm_head 打分，再经站 7 采样与判停，未停时仅将新生成的 1 个 token 回送站 2 进入 Decode 循环。</desc>
+  <desc>主机先分词并检查长度和编号。设备查表得到初始向量，在每一层完成归一化、投影、旋转、注意力和前馈。末层归一化后只取示例中要预测下一词的那一行打分。采样后若未满足停止条件，就把新编号送回查表，复用各层已有的键和值。</desc>
   <defs>
     <marker id="ro-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>

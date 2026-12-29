@@ -29,19 +29,18 @@ chapters:
   - '12'
 order: 40
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/batch_job_aware_scheduler.md#L1-L89'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_job_aware_scheduler.md#L1-L89'
   - 'raw:sha256-bb72568af59f87eff3e608fc6086a5eab677a5aaf04811b539162a69ca5b6049.md#L1-L1024'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L57-L173'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L191-L287'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/batch_job_aware_scheduler.py#L372-L541'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L372-L543'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L556-L684'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1686-L1724'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1409-L1417'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1408'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L215'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2310-L2330'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1778-L1794'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L228-L252'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2840'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: continuous-batching
@@ -63,7 +62,7 @@ relations:
     kind: conflicts-with
     note: 与 short_request_first_config 在平台初始化校验中显式互斥，同开启动即抛 ValueError
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -159,13 +158,13 @@ file: batch-job-aware-fig-ewma-and-buckets
 file: batch-job-aware-scheduler-fig-override-priority
 ```
 
-- **带[结构化输出](structured-output.md)的请求在 `v0.30.0` 会直接绕过本调度器（`v0.32.0rc+` 行为已收紧）。** 批作业感知调度器只替换 `self.waiting`；在 `v0.30.0` 下携带 JSON schema 等语法约束的请求一到达就进上游挂起队列 `skipped_waiting`，语法编译完成后直接从挂起队列排入 `running`，整条绕开预留、冷启动、作业排序与 Best-Fit（只有后来被抢占才会退回作业桶）。自 `v0.32.0rc+` 起上游改用 `kv_holding_waiting`，仅已持有 KV 块或正在异步加载 KV 的请求绕过 `waiting`，尚未计算任何 token（`num_computed_tokens == 0`）的新结构化输出请求会留在 `waiting` 作业桶中（详见文末版本切片）。
+- **带 [JSON schema](structured-output.md) 的新请求也要过作业桶**。尚未计算、只等文法就绪的请求仍进 `waiting`。已经持块的请求走 `kv_holding_waiting`，可异步加载 KV 的请求还可能单独排队。批作业调度器只替换普通 `waiting`。
 - **被抢占请求的 Best-Fit 仍按提示词长度比。** 被抢占退回作业桶的请求重新排入时，实际重算量包括提示词加已生成部分，比桶内索引的提示词长度更长。
-- **多扩展调度器同开存在静默覆盖。** 除与[短请求优先](short-request-first.md)显式互斥抛 `ValueError` 外，与其他扩展调度器（[重算调度](recompute-scheduler.md)、[DyntraLB](dyntra-lb.md)（动态流量负载均衡调度）、[动态分块流水线](dynamic-chunked-pp.md)）同开时，平台按固定顺序依次写入 `scheduler_cls`——`batch_job_sched_config` 排在最末位，会静默覆盖前面已选好的调度器类。
+- **多扩展调度器同开存在静默覆盖。** 除与[短请求优先](short-request-first.md)显式互斥抛 `ValueError` 外，与其他扩展调度器（[重算调度](recompute-scheduler.md)、[DyntraLB](dyntra-lb.md)（动态流量负载均衡调度））同开时，平台按固定顺序依次写入 `scheduler_cls`——`batch_job_sched_config` 排在最末位，会静默覆盖前面已选好的调度器类。走 SWA 有界回放时，该类仍调用上游调度循环。
 
 ## 落到单组 Qwen3 与多缓存组混合模型的估算边界
 
-在 `v0.30.0` 主基线的标准单组模型 **`Qwen3-8B`**（全层统一物理块长 $B = 128$、每块 `18 MiB`）上，准入公式 $\text{Budget} = (F - P) \times 128$ 口径完全对齐物理池：
+在 `v0.34.0` 主基线的标准单组模型 **`Qwen3-8B`**（全层统一物理块长 $B = 128$、每块 `18 MiB`）上，准入公式 $\text{Budget} = (F - P) \times 128$ 口径完全对齐物理池：
 
 - 默认长/短作业翻转门槛 `low_available_tokens_threshold = 4,096` 恰好对应 $4{,}096 \div 128 = \mathbf{32\text{ 块}}$（即扣除预留块 $P$ 后，池中可用余量大于 `32` 块 / `576 MiB` 时走 LPT 长作业优先，不足或等于 `32` 块时自动翻转为短作业优先释放显存）。
 - 同理，单条 `running` Decode 请求只要每步前进 `1` 格，每 `128` 步跨一次块，预留器可以精确预判下一轮有几条请求即将跨块。
@@ -174,14 +173,14 @@ file: batch-job-aware-scheduler-fig-override-priority
 
 ## 作业上限与调度器共存核对
 
-| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **把 `max_jobs` 设为 `0` 想取消上限** | 源码注释虽写 `0` 不限制且建桶处跳过 `0`，但 `JobDecodeEstimator` 统计上限检查 `len >= 0` 恒真 | 第 1 条请求自然结束即抛 `RuntimeError: Maximum number of jobs (0) exceeded`；设为足够大的正整数覆盖全生命周期作业种类数 |
 | **长运行服务不断创建新 `job_name`** | `max_jobs`（默认 `20`）并非并发请求数上限，而是同时限制排队作业桶数与全生命周期累计统计过的作业数（统计表永不清理历史键） | 第 `max_jobs + 1` 个作业首次出现自然结束请求时不会排队而是直接抛 `RuntimeError`；按业务类目复用稳定作业名，不要把随机 UUID 塞进 `#job_name[...]#` |
 | **在线服务开启导致长尾饥饿** | 排第一的作业桶非空时总能产出请求，后排作业可能长期得不到接纳 | 无防饿死机制；在线服务请改用[短请求优先](short-request-first.md) |
-| **与 `short_request_first_config` 或其他调度器同开** | 与 SRF 同开显式互斥；与 `recompute` / `dyntra_lb` / `profiling_chunk` 同开静默覆盖 | 同开 SRF 启动抛 `ValueError`；与其他调度器同开会静默覆盖前者，检查启动日志确认实际生效调度器类 |
-| **离线任务大量使用 JSON 结构化输出** | `v0.30.0` 下结构化输出请求直进上游 `skipped_waiting` 绕过作业桶；`v0.32.0rc+` 改为 `kv_holding_waiting` 后未开算新请求留在 `waiting` | `v0.30.0` 下基本无收益，升级 `v0.32.0rc+` 可纳入作业桶调度或按业务实测评估 |
-| **子配置键拼错或传入非法范围** | `v0.30.0` 采用 **Pydantic**（Python 配置校验库）`extra="forbid"`；`max_jobs` / `reserve_margin_blocks` 须 `>= 0`，其余三项须 `> 0` | 拼错键或越界直接启动报错；核对 6 项字段名与取值范围 |
+| **与 `short_request_first_config` 或其他调度器同开** | 与 SRF 同开显式互斥；与 `recompute` / `dyntra_lb` 同开静默覆盖 | 同开 SRF 启动抛 `ValueError`；与其他调度器同开会静默覆盖前者，检查启动日志确认实际生效调度器类 |
+| **取消了刚选中的请求** | 队列用 `_peeked` 暂存刚查看的请求，`remove_request` 会在移除匹配项时将它清空 | 下一次查看会重新挑选，取消的请求不会占住这个名额 |
+| **子配置键拼错或传入非法范围** | `v0.34.0` 采用 **Pydantic**（Python 配置校验库）`extra="forbid"`；`max_jobs` / `reserve_margin_blocks` 须 `>= 0`，其余三项须 `> 0` | 拼错键或越界直接启动报错；核对 6 项字段名与取值范围 |
 
 ## 对照源码
 
@@ -193,5 +192,5 @@ file: batch-job-aware-scheduler-fig-override-priority
 
 - **作业解析、EWMA 估计与块预留**：`JobNameParser`（正则 `#job_name\[([^\[\]]+)\]#` 与 `__default__` 回退）与 `JobDecodeEstimator`（初值 `128`、$\alpha = 0.1$、最多 `10` 样本、仅 `FINISHED_STOPPED` 计入、`int(ewma)` 截断分类）位于 `batch_job_aware_scheduler.py`[C3]；`RunningBlockReserver` 逐条模拟两步跨块需求与增量缓存见同文件[C4]。
 - **作业桶准入、冷启动与异步多继承**：`BatchJobAwareRequestQueue`（头 `3` 条冷启动、预算翻转、桶内 Best-Fit）与 `BatchJobAwareScheduler` / `BatchJobAwareAsyncScheduler` 位于 `batch_job_aware_scheduler.py`[C5][C6]。
-- **配置校验、平台覆盖顺序与上游挂起队列**：Pydantic `BatchJobSchedConfig` 见 `ascend_config.py`[C7]；平台互斥与最末静默覆盖顺序见 `platform.py`[C9]；上游 `skipped_waiting` 挂起优先选择见 `scheduler.py`[C11]；离线核验底稿见快照[S2]。
+- **配置校验、平台覆盖顺序与上游挂起队列**：Pydantic `BatchJobSchedConfig` 见 `ascend_config.py`[C7]；平台互斥与最末静默覆盖顺序见 `platform.py`[C9]；`remove_request` 清除 `_peeked` 见作业队列[C5]，上游 `kv_holding_waiting` 持块判定见 `scheduler.py`[C11]；离线核验底稿见快照[S2]。
 - **数值推导与待核边界**：`B = 4, F = 6` 示例、摘要/分类三轮挑选表与 `Qwen3-8B` `4,096 ÷ 128 = 32` 块翻转线均为教学设定与源码公式严格推导[A][D]；`m / M` 与阈值调优带来的实际抢占减少量与批处理总吞吐收益须在真实离线负载上压测确认[I][!]。

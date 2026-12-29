@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 364" width="900" height="364" role="img" aria-label="One-Hot 等价矩阵乘与真实行号直查对比，以及 embed_tokens 与 lm_head 反向对照">
   <title>One-Hot 矩阵乘与 O(1) 行号直查对比</title>
-  <desc>左半部分展示编号 2 的 One-Hot 向量乘 6×4 嵌入表产生 24 次乘法且 20 次为乘 0；右半部分展示真实实现按行号 O(1) 直取第 2 行，并对照入口 embed_tokens 与出口 lm_head 的相反流向。</desc>
+  <desc>编号 2 指向第 3 行。用独热向量乘 6 行 4 列的表，24 次乘法中有 20 次乘零，剩下的正好是这一行的 4 个值。实际查表直接读取这一行。输出头则从向量算出各词的分数。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />

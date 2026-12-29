@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 570" width="1040" height="570" role="img" aria-label="GQA 分组投影比例、TP 切分与跨卡复制拐点及昇腾 FIA 原生广播执行蓝图：上区并排对比 Qwen3-8B 4:1 TP=8 零复制与 Qwen3-30B-A3B 8:1 TP=8 触发 2 倍 KV 复制；下区展示昇腾 FIA 算子原生直读双头数免 repeat_kv HBM 展开" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.30.0 → main）</title>
-  <desc>左上展示 Qwen3-8B（32Q:8KV 4:1 GQA，H=4096）在 TP=8 下每卡 4Q:1KV、num_kv_head_replicas=1 零复制及 910B3 实测可用 KV 容量；右上展示 Qwen3-30B-A3B（32Q:4KV 8:1 GQA，H=2048 显式 head_dim=128）在 TP=4 恰 1 头无复制到 TP=8 触发 num_kv_head_replicas=2 跨卡复制地板；下区展示昇腾 FIA 算子原生接收 num_heads 与 num_key_value_heads 并在核内完成分组映射、免除 HBM repeat_kv 展开。</desc>
+  <title>GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.34.0 与 main）</title>
+  <desc>左上展示 Qwen3-8B（32Q:8KV 4:1 GQA，H=4096）在 TP=8 下每卡 4Q:1KV、num_kv_head_replicas=1 零复制及 910B3 历史实测可用 KV 容量；右上展示 Qwen3-30B-A3B（32Q:4KV 8:1 GQA，H=2048 显式 head_dim=128）在 TP=4 恰 1 头无复制到 TP=8 触发 num_kv_head_replicas=2 跨卡复制地板；下区展示昇腾 FIA 算子原生接收 num_heads 与 num_key_value_heads 并在核内完成分组映射、免除 HBM repeat_kv 展开。</desc>
   <defs>
     <marker id="gq-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.30.0 → main）</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.34.0 与 main）</text>
   <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">TP ≤ n_kv 零冗余切分 · TP &gt; n_kv 触底复制 · FIA 零展开</text>
 
   <rect x="14" y="34" width="1012" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -50,7 +50,7 @@
   <text x="42" y="153.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">W_Q [4096, 4096]（32 Q 头，100%）</text>
   <rect x="34" y="166" width="68" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="110" y="181.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">W_K, W_V [4096, 1024]（1/4 宽 · 省 4×）</text>
-  <text x="34" y="205" font-size="12" fill="#4d5652">全层 BF16 KV 144 KiB/tok · 910B3 实测 TP1 36.29 → TP8 49.27 GiB/卡</text>
+  <text x="34" y="205" font-size="12" fill="#4d5652">全层 BF16 KV 144 KiB/tok · 910B3 历史实测 TP1 36.29 → TP8 49.27 GiB/卡</text>
 
   <!-- TP=8 8-Rank Sharding Strip -->
   <rect x="24" y="222" width="478" height="94" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
@@ -77,7 +77,7 @@
   <text x="556" y="153.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">W_Q [2048, 4096]（32 Q × 128）</text>
   <rect x="548" y="166" width="34" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="590" y="181.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">W_K, W_V [2048, 512]（1/8 宽 · 省 8×）</text>
-  <text x="548" y="205" font-size="12" fill="#4d5652">全层 BF16 KV 96 KiB/tok · 910B3 TP4+EP4 每卡 1 头 38.73 GiB</text>
+  <text x="548" y="205" font-size="12" fill="#4d5652">全层 BF16 KV 96 KiB/tok · 910B3 历史实测 TP4+EP4 每卡 1 头 38.73 GiB</text>
 
   <!-- TP=8 2x Replication Strip -->
   <rect x="538" y="222" width="478" height="94" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>

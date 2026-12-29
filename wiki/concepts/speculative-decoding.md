@@ -66,27 +66,29 @@ sources:
   - 'https://arxiv.org/abs/2406.16858'
   - 'https://arxiv.org/abs/2503.01840'
   - 'https://docs.vllm.ai/en/latest/features/spec_decode/'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/speculative_decoding.md#L1-L85'
-  - 'vllm@ced6857a:vllm/v1/sample/rejection_sampler.py#L719-L860'
-  - 'vllm@ced6857a:vllm/v1/sample/rejection_sampler.py#L997-L1050'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/speculative_decoding.md#L1-L83'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/rejection_sampler_utils.py#L520-L713'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/rejection_sampler_utils.py#L824-L1041'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2391-L2417'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L370-L410'
-  - 'vllm@ced6857a:vllm/config/speculative.py#L375-L540'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L588-L650'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L401-L442'
+  - 'vllm@62d4bc3c:vllm/config/speculative.py#L449-L634'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L559-L678'
   - 'vllm@62d4bc3c:vllm/config/vllm.py#L1031-L1050'
-  - 'vllm@ced6857a:vllm/config/compilation.py#L1545-L1575'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L2558-L2716'
   - 'vllm@62d4bc3c:vllm/config/observability.py#L52-L62'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/spec_decode/__init__.py#L41-L70'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/__init__.py#L25-L78'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L31-L65'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L117'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1105-L1119'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1758-L1795'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/sample/rejection_sampler.py#L430-L465'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2549-L2566'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/rejection_sampler_utils.py#L1125-L1188'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L632-L641'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L263-L272'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn_attn_builder.py#L495-L520'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L344-L355'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn_attn_builder.py#L1200-L1218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L319-L335'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/rejection_sampler_utils.py#L380-L410'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/rejection_sampler.py#L260-L309'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/dflash/config.py#L51-L60'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: prefill
@@ -102,7 +104,7 @@ relations:
     kind: builds-on
     note: 候选占用每步 token 预算，预算紧张时优先截短候选数而非推迟整条请求
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: direct
 ---
 
@@ -191,7 +193,9 @@ $$P_{\text{accept}}(x) = \min\!\left(1,\; \frac{p(x)}{q(x)}\right), \qquad p'(x)
 
 ### block verify 和 entropy verify 还能套用无偏证明吗？
 
-**不能。** 昇腾 `additional_config.rejection_sampler_config` 下的两个可选开关默认均关闭：`enable_entropy_verify`（熵阈值验证）依据主模型分布的不确定度放宽随机接受门槛；`enable_block_verify`（整块累积验证，仅存于 `v0.30.0` / `v0.32.0rc` 的 **MRV1** 第一代模型运行器中，自 `v0.34.0` 起开启直接报错）在 $K \ge 3$ 时按累积概率比找出最后一个通过的位置，把前面原本未通过的候选一并拉过关。两者直接改写了接受判法，都会拉偏输出分布（如上图下半区两词反例：A、B 目标概率各 `0.5`、草稿恒猜 A，在 $K=3$ 下 `block verify` 会将首词 A 的真实输出概率抬高至超过 `0.6733`），不能套用无偏等价结论。
+**先看改了哪一步。** 标准拒绝采样在首个分歧处停下，按残差补抽。昇腾的 `enable_entropy_verify` 默认关闭，开启后会按目标分布的不确定度放宽接受条件，原有的无偏证明就不再适用。
+
+图中下半区刻意把规则改成“后面通过就连前面一起保留”。即使目标对 A、B 各给 `0.5`，草稿恒猜 A 时，这种做法也会把首词 A 的概率推到至少 `0.6733`。这是错误判法的反例。昇腾 `additional_config.rejection_sampler_config` 中的 `enable_block_verify=true` 会触发 `ValueError`，不能用它开启图中的逻辑。
 
 ## 候选从哪来：文本匹配、小模型，或复用主模型特征的预测头
 
@@ -201,8 +205,8 @@ $$P_{\text{accept}}(x) = \min\!\left(1,\; \frac{p(x)}{q(x)}\right), \qquad p'(x)
 file: speculative-fig-draft-families
 ```
 
-1. **无草稿权重的文本匹配（`ngram`、`suffix`）**：直接从已有序列里找重复续写。`ngram` 只搜当前请求的提示词与已生成文本（配置 `prompt_lookup_min` / `prompt_lookup_max` 均省略时实际补成 `5`）；`suffix` 额外在主机内存维护跨请求历史响应后缀树（默认 `suffix_decoding_max_tree_depth=24`、最多缓存 `10,000` 条历史响应按先入先出淘汰，需配套 `arctic-inference` 依赖）。零草稿权重与零草稿 KV，在代码改写、抽取、固定模板场景尤佳；找不到匹配时自动退回普通 Decode。
-2. **独立小模型（`draft_model`）与并行草稿（`parallel_drafting`）**：另挂一个小权重模型维护独立 KV cache。常规小模型自回归串行猜 $K$ 步；经过专门训练的并行草稿（如 **PARD**，并行自回归草稿模型）在未来位置填入掩码占位符，配合 `parallel_drafting=true` 一次前向吐出 $K$ 个候选（不能对普通自回归草稿硬开该开关）。另有一类块扩散并行草稿（**DFlash / DSpark**）见[下一站 DSpark 专页](dspark.md)。
+1. **无草稿权重的文本匹配（`ngram`、`suffix`）**：直接从已有序列里找重复续写。`ngram` 只搜当前请求的提示词与已生成文本（配置 `prompt_lookup_min` / `prompt_lookup_max` 均省略时实际补成 `5`）；上游 `suffix`（昇腾内置映射未列出）额外在主机内存维护跨请求历史响应后缀树（默认 `suffix_decoding_max_tree_depth=24`、最多缓存 `10,000` 条历史响应按先入先出淘汰，需配套 `arctic-inference` 依赖）。零草稿权重与零草稿 KV，在代码改写、抽取、固定模板场景尤佳；找不到匹配时自动退回普通 Decode。
+2. **独立小模型（`draft_model`）与并行草稿**。独立模型另有权重和 KV，通常串行猜 $K$ 步。[DFlash 与 DSpark](dspark.md) 经过专门训练，可以一轮前向并行起草。两者自动并行，`parallel_drafting` 已废弃。
 3. **复用主模型隐藏特征（`mtp`、`eagle` / `eagle3`）**：不从头重读文本，而是把主模型刚算出的[隐藏向量](layers-and-hidden.md)加错位一位的确定词喂给超轻量预测头。**EAGLE-1** 回归主模型顶层特征；**EAGLE-2** 叠加置信度动态草稿树；**EAGLE-3** 取消特征回归约束，融合主模型低/中/高多层辅助隐藏特征并直接预测目标词，大幅提升多步接受长度。**MTP**（Multi-Token Prediction）则在训练期随主干联合训练预测层；如果模型只有 `1` 个预测层而设 $K = 3$，引擎会把这一层串行连跑 `3` 遍（结构层数与每轮调用次数是两回事）。
 
 把三条模型级草稿路线并排对照，选型边界一目了然：
@@ -210,11 +214,13 @@ file: speculative-fig-draft-families
 | 对比维度 | Draft Model（独立草稿小模型） | MTP（内置多词预测头） | EAGLE / EAGLE-3（特征级外挂头） |
 | --- | --- | --- | --- |
 | **草稿输入来源** | 从 token 文本独立自回归前向，维护独立 KV cache | 主模型隐藏向量 + 错位 token（常与主干共享词表头，也有 Gemma4 等独立 assistant 检查点例外） | 外挂超轻量预测头，复用主模型隐藏特征 + 错位 token（EAGLE-3 融合多层辅助特征） |
-| **训练与配对约束** | 同词表小模型配对；`draft_tensor_parallel_size` 仅支持 `1` 或与主模型 TP 一致（`v0.30.0` MRV1 要求与主模型 TP 相同） | 主干预训练/后训练期联合训练，多随主模型同检查点加载 | 冻结主模型后单独训练轻量头，适合未原生带 MTP 的主干（如 `Qwen3-8B` / `Qwen3-30B-A3B`） |
+| **训练与配对约束** | 同词表小模型配对；`draft_tensor_parallel_size` 仅支持 `1` 或与主模型 TP 一致 | 主干预训练/后训练期联合训练，多随主模型同检查点加载 | 冻结主模型后单独训练轻量头，适合未原生带 MTP 的主干（如 `Qwen3-8B` / `Qwen3-30B-A3B`） |
 | **显存与多步开销** | 额外占一份完整小模型权重与全层 KV | 仅增 `1` 或数层预测头权重与缓存；单层猜 $K$ 步时需串行跑 $K$ 遍 | 预测头极轻，EAGLE-3 取消特征回归后长步接受率更高 |
 | **vLLM 对应方法名** | `draft_model` | `mtp`（兼容 `deepseek_mtp` 等旧名自动归一） | `eagle` / `eagle3` |
 
-此外，配置容器还支持两项训练生态入口：`extract_hidden_states`（固定 $K = 1$，通过连接器导出 `[位置数, 提取层数, hidden_size]` 隐藏状态供训练草稿，**不是推理提速开关**）与 **Speculators** 短命令（识别草稿仓库配置中的主模型验证器 `verifier` 与草稿方法自动展开）。合法方法名清单中的 `mlp_speculator` 在昇腾工厂并无对应执行分支；且在 `v0.30.0` 下若手动切到新一代运行器 **MRV2**，仅支持 `extract_hidden_states`、`dspark`、`dflash`/`dflash2`、标准 `mtp` 与 `eagle`/`eagle3`（`ngram`、`suffix`、`draft_model`、`medusa` 仍走默认 MRV1，至 `v0.34.0` 才全面收敛到 MRV2 注册表）。
+此外，配置容器还支持两项训练生态入口：`extract_hidden_states`（固定 $K = 1$，通过连接器导出 `[位置数, 提取层数, hidden_size]` 隐藏状态供训练草稿，**不是推理提速开关**）与 **Speculators** 短命令（识别草稿仓库配置中的主模型验证器 `verifier` 与草稿方法自动展开）。
+
+在昇腾 MRV2 上，先看草稿配置选中了哪个执行类。`_UPSTREAM_TO_ASCEND_SPECULATOR` 映射了 `NgramGPU`、`DFlash`、`DFlash2`、`LiLiCorr`、`DSpark`、`Gemma4`、`MTP`、`MultiModuleMTP`、`EAGLE` 和 `StandaloneAR` 等实现。`custom_method` 要提供 `BaseSpeculator` 子类。旧的逐请求预算与草稿滑窗开关已移除。要让同批请求按置信度分到不同的验证长度，可评估 `enable_adaptive_verification`，见 [DSpark 的自适应验证](dspark.md#ascend-的变长验证要先分清依据和执行器)。
 
 ## 验证完，被拒的位置怎么收场
 
@@ -250,16 +256,16 @@ $$E[\text{tokens}] = \frac{1 - \alpha^{K+1}}{1 - \alpha}, \qquad \text{Speedup} 
 
 ## 落到 Qwen3 与昇腾执行链：预算、图补齐与多组状态
 
-在 `v0.30.0` 标准基线（以 `Qwen3-8B` 单卡或 `Qwen3-30B-A3B` 多卡配 EAGLE-3 / ngram、$K = 3$ 为例）上，每条 Decode 请求每步宽度从 `1` 变为 $1 + K = 4$，直接牵动执行链上的六处协同规则：
+在 `v0.34.0` 标准基线（以 `Qwen3-8B` 单卡或 `Qwen3-30B-A3B` 多卡配 EAGLE-3 / ngram、$K = 3$ 为例）上，每条 Decode 请求每步宽度从 `1` 变为 $1 + K = 4$，直接牵动执行链上的六处协同规则：
 
 1. **调度预算先砍候选，不推迟整条请求。** 调度器每步按总 token 预算先给请求分配额度，额度不够时优先截短本步送验的候选数，而不是把整条请求踢出本步。
-2. **计算图（[ACLGraph](acl-graph.md)）尺寸按 $1 + K$ 凑整，补齐空跑同倍放大。** 录图档位会自动向上凑成 $1 + K$ 的整数倍（若最大档小于 $1 + K$ 启动直接报错）。在 `FULL_DECODE_ONLY` 下，只有全批均已有历史、在 `DCP` 或混合模型下已算完提示词、每条恰为 `uniform_decode_query_len`（即 $1 + K$ 格）且总数不超最大档（且多数据并行 **DP** 组全部整齐）时才满足 `uniform_decode` 并回放整图（常规非混合模型关闭 DCP 时，已有历史且宽度恰好一致的多位置续算批也可能满足 `uniform_decode`，并非一律退回 **eager mode**；非 MTP 投机验证时 `self.attn_state` 可为 `ChunkedPrefill`，但 `_build_attn_state` 返回的局部状态仍为 `SpecDecoding` 且 `with_prefill=False`）。与此同时，在按二次幂分档的录图阶梯下（默认档位表可能直接包含 `48` 等中间档），批次补齐（padding）也会放大 $1 + K$ 倍——例如 `12` 条 Decode 请求不开投机时 `12 → 16` 仅空跑 `4` 格，开启 $K = 3$ 后若下一档为 `64`，便变成 `48 → 64` 空跑 `16` 格；双 DP 组下空闲组或较小组也须按较大宽度对齐陪跑。
+2. **[ACLGraph](acl-graph.md) 按请求数和查询宽度选档**。普通自回归投机验证每条占 $1 + K$ 个位置。同宽批次按解码图的请求数档位补齐，混入长提示词后还要单独判断解码资格，不能由注意力标签推断是否回放。在按二次幂分档的录图阶梯下（默认档位表可能直接包含 `48` 等中间档），批次补齐（padding）也会放大 $1 + K$ 倍——例如 `12` 条 Decode 请求不开投机时 `12 → 16` 仅空跑 `4` 格，开启 $K = 3$ 后若下一档为 `64`，便变成 `48 → 64` 空跑 `16` 格；双 DP 组下空闲组或较小组也须按较大宽度对齐陪跑。
 3. **昇腾融合注意力硬上限 $1 + K \le 16$。** 昇腾融合注意力算子（`npu_fused_infer_attention_score` 的 **TND 布局**，即 Token-Head-Dim，把同批变长序列首尾拍平拼接的三维张量排布）在 Decode 验证时单请求每轮最多处理 `16` 个位置，因此 $K$ 最大只能设到 `15`（超限启动断言失败）；开启投机解码后也不再走普通注意力里的 PagedAttention 算子分支。
 4. **草稿量化自动继承主模型，多维并行存在显式边界。** 在昇腾平台，如果在 `speculative_config` 中显式设置 `quantization`，引擎会打告警并将其重置为 `None`，自动沿用主模型的量化方式。开启解码上下文并行（**DCP**，`decode_context_parallel_size > 1`）时，禁止同时使用动态投机表 `num_speculative_tokens_per_batch_size`（启动抛 `ValueError`）；多数据并行（**DP**，`data_parallel_size > 1`）下该动态表则会被静默关闭并退回静态 `num_speculative_tokens`。此外，在 [PD 分离](pd-disaggregation.md)部署下，官方建议混合 Mamba 模型（如 Qwen3.5 系列）让 P/D 节点配置相等的 `num_speculative_tokens`，其余模型则 P 节点设为 `1`、D 节点设 `>= 1`。
-5. **与[异步调度](async-scheduling.md)及流水线并行（PP）的联动。** 默认自动判定下，`mtp` / `eagle` / `eagle3` / `dflash` / `dspark` / `draft_model` 与 GPU `ngram` 可保留异步调度（先按候选全接受乐观排下一步，结果回来再回退修正）；CPU `ngram` 或显式设置 `disable_padded_drafter_batch=true` 会使异步自动退回同步（且后者叠加 FULL 草稿图启动即报错）。此外，`v0.30.0` 默认 MRV1 下异步调度仅支持 `pp_size <= 1`，切至 MRV2 后方支持 `pp_size + 1` 并发批次。
+5. **与[异步调度](async-scheduling.md)及流水线并行（PP）的联动**。支持异步的执行器可以先按草稿全接受排下一步，结果回来再扣掉被拒位置。`v0.34.0` 开异步时最多有 `pp_size + 1` 批在途。
 6. **异构多组混合模型（如 GLM-5.3-Flash 双机 `1+3` MTP）特例。** 当模型同时混有 `34` 层 KDA 线性状态、`12` 层稀疏 MLA 潜向量并把单层 MTP 串行跑 `3` 遍（每步 `45 + 3 = 48` 层、满载 `32 × 4 = 128` 档、KDA 按有效输出数 `a - 1` 选状态槽及历史强制草稿 eager）时，完整推演明细已独立归档至 [GLM-5.3-Flash 分册三：MTP 自回归草拟](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
 
-### 开箱启动配方（`v0.30.0` 主基线）
+### 开箱启动配方（`v0.34.0` 主基线）
 
 配置入口支持 `--speculative-config` JSON 字符串、短选项 **`-sc`** 及点号缩写（例如 `-sc.num_speculative_tokens=3`），也提供快捷选项 `--spec-method` / `--spec-model` / `--spec-tokens`（同一字段不可在 JSON 与快捷选项中重复传递）。若希望保留主模型的 ACLGraph 整图回放、仅单独关闭草稿侧计算图，可在配置中设置 **`speculative_config.enforce_eager`** 为 `true`。
 
@@ -273,7 +279,7 @@ vllm serve /path/to/Qwen3-8B \
   --per-request-spec-decode-metrics summary
 ```
 
-- **为什么这样配**：`ngram` 不需要额外草稿权重和草稿 KV，单卡即可直接验证链路；`prompt_lookup_max: 4` 与 `num_speculative_tokens: 5` 复用官方推荐起步组合，`--per-request-spec-decode-metrics summary` 便于结合 `stream_options.include_usage=true` 查看每条请求的真实接受率（注意 CPU `ngram` 会自动退回同步调度）。
+- **为什么这样配**：`ngram` 不需要额外草稿权重和草稿 KV，单卡即可直接验证链路；`prompt_lookup_max: 4` 与 `num_speculative_tokens: 5` 复用官方推荐起步组合，`--per-request-spec-decode-metrics summary` 便于结合 `stream_options.include_usage=true` 查看每条请求的真实接受率。
 
 **场景 B · 特征级外挂头低延迟加速（`Qwen3-8B` + `eagle3`，显式给出 $K = 3$）**
 
@@ -289,7 +295,7 @@ vllm serve /path/to/Qwen3-8B \
 
 ## 参数约束与并行联动核对
 
-| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见配置项 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **静默失效 · 为草稿单独配 `speculative_config.quantization`** | 昇腾平台会自动忽略草稿独立量化项，打告警后重置为 `None` 并沿用主模型量化 | 不报错但静默回退主模型量化策略；勿依赖草稿独立量化配置 |
 | **静默失效 · 在多 DP 组下配 `num_speculative_tokens_per_batch_size`** | `data_parallel_size > 1` 时上游自动禁用动态投机表并回退静态 `num_speculative_tokens` | 仅打日志告警、动态分档不生效；多 DP 下直接按静态 $K$ 调优 |
@@ -297,8 +303,8 @@ vllm serve /path/to/Qwen3-8B \
 | **启动拦截 · 昇腾单轮宽度超过 `16`** | 昇腾融合注意力算子强制约束 `decode_threshold = 1 + K <= 16`（即 `K <= 15`） | `K >= 16` 启动触发 `AssertionError`；将 `num_speculative_tokens` 限制在 `1..15` |
 | **启动拦截 · 用 `{}` 或 `K = 0` 关闭投机解码** | `speculative_config` 传空对象 `{}` 会触发构造校验；`K` 约束 `gt=0` | 直接抛 `ValueError`；关闭投机必须彻底移除 `--speculative-config` 及 `--spec-*` 快捷项 |
 | **启动拦截 · JSON 与快捷参数重复传同一字段** | 同时在 `--speculative-config` 与 `--spec-method` / `--spec-model` / `--spec-tokens` 给同一字段（哪怕值相同） | 立即报 `ValueError`（`mutually exclusive`）；每个字段只保留一个入口 |
-| **启动拦截 · 关草稿补齐却开 FULL 图模式** | `disable_padded_drafter_batch=true` 且草稿允许录 FULL 图 | 启动抛 `NotImplementedError`；需要草稿图时保持 `disable_padded_drafter_batch=false`（默认） |
-| **启动拦截 · 误用 `use_heterogeneous_vocab` 或 `mlp_speculator`** | 昇腾 `v0.30.0` MRV1 独立草稿未接异词表映射且工厂无 `mlp_speculator` 分支 | 词表校验报错或 `Unknown speculative decoding method`；核对昇腾对应版本草稿支持矩阵再配 |
+| **启动拦截 · 沿用整块验证开关** | `enable_block_verify=true` | 昇腾配置校验抛 `ValueError`。保持标准拒绝采样，另行评测熵验证的质量影响 |
+| **草稿模型加载失败** | 上游选出的执行类未映射到昇腾实现 | 查看 `speculator_class`。没有对应实现时会抛 `NotImplementedError`，先核对检查点和方法名 |
 | **启动拦截 · 显式传 MTP 模型却省略 `K`** | 源码先判断 `K > 1` 打印复用提醒，后执行回填分支 | 触发 `None > 1` 的 `TypeError`；始终显式传入正整数 `num_speculative_tokens` |
 | **可观测性遗漏 · 开请求级统计却看不到字段** | `--per-request-spec-decode-metrics`（`summary`/`detailed`）仅对 `n=1` 生效，流式需 `stream_options.include_usage=true` | 流式未带 `include_usage` 时响应里无 `metrics.speculative_decoding`；按需开启 usage 末帧 |
 
@@ -306,9 +312,9 @@ vllm serve /path/to/Qwen3-8B \
 
 ### 源码位置
 
-本节汇总 `v0.30.0` 主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）中对应拒绝采样、进度回退、录图对齐与昇腾平台守卫的入口（`v0.30.0` 到 `main` 的 MRV1→MRV2 注册表与 `enable_block_verify` 移除演进见上方版本切片）：
+从一次送验追到下一轮，先核对被拒的格数，再看调度进度和图尺寸。
 
 - **论文与官方文档**：原始投机解码与无偏拒绝采样证明见 Leviathan 等与 Chen 等论文[S1][S2]；EAGLE-1 / EAGLE-2 / EAGLE-3 特征级草稿与多层融合见三篇原论文[S3][S4][S5]；vLLM 上游配置指南与昇腾官方 `speculative_decoding.md`（含 PD 分离 `num_speculative_tokens` 与 `draft_tensor_parallel_size` 规则）见官方文档[S6][S7]。
-- **验证内核、进度回退、预留槽位与录图对齐**：上游贪心/随机拒绝采样与残差补抽核位于 `rejection_sampler.py`[C8]；调度器 `num_rejected = num_draft_tokens - num_accepted` 回退 `num_computed_tokens` 与异步 `num_output_placeholders` 见 `scheduler.py`[C10]；`SpeculativeConfig` 参数容器、异步 PP 并发批上限与 `num_lookahead_tokens`（DFlash `K+1`）及多 DP 禁用动态投机表见 `speculative.py` 与 `vllm.py`[C12][C13]；录图尺寸按 `1 + K` 凑整见 `compilation.py`[C15]。
-- **昇腾分派、平台守卫与硬件上限**：`v0.30.0` MRV1 与 MRV2 双轨分派分别位于 `vllm_ascend/spec_decode/__init__.py` 与 `worker/v2/spec_decode/__init__.py`[C17][C18]；草稿量化自动重置与 DCP 禁止动态投机表守卫位于 `platform.py`[C19][C20]；融合注意力 `decode_threshold <= 16` 断言见 `attention_v1.py` 与 `sfa_v1.py`[C22][C23]；昇腾可选 `enable_block_verify` / `enable_entropy_verify` 配置见 `ascend_config.py`[C25]。
+- **验证内核、进度回退、预留槽位与录图对齐**：上游 `RejectionSampler._verify` 先应用采样参数，再调用 `rejection_sample`[C27]。贪心、随机拒绝采样与残差补抽核位于 `worker/gpu/spec_decode/rejection_sampler_utils.py`[C8][C9]；调度器 `num_rejected = num_draft_tokens - num_accepted` 回退 `num_computed_tokens` 与异步 `num_output_placeholders` 见 `scheduler.py`[C10]；`SpeculativeConfig` 定义草稿参数[C12]，DFlash 为查询块预留 `K+1` 格[C28]，异步 PP 并发批上限与多 DP 禁用动态投机表见 `vllm.py`[C13][C14]；解码图按请求数与查询宽度分档见 `vllm.py`[C15]。
+- **昇腾分派、平台守卫与硬件上限**：`init_speculator` 先查昇腾注册表，再检查自定义草稿类[C17][C18]；草稿量化自动重置与 DCP 禁止动态投机表守卫位于 `platform.py`[C19][C20]；融合注意力 `decode_threshold <= 16` 断言见 `sfa_v1.py` 与 `attention_v1.py`[C22][C23]；昇腾拒绝 `enable_block_verify` 的校验与可选的熵验证逻辑见[C25][C26]。
 - **口径与待核项**：`200` 词步数、3 词拒绝采样算例、$c_{\text{step}} = 1.3$ 盈亏表与 `12 → 16` / `48 → 64` 补齐对照均为教学设定与公式严格推导[A][D]；本站 `Ascend 910B3` 真机基线档案目前尚未收录投机解码实测，真实条件接受率、草稿单步耗时及开启前后 TTFT/TPOT 收益须在目标硬件上同负载实跑验证[I][!]。

@@ -1,58 +1,29 @@
 pageId: mlp-residual-norm
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-02"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
 summary: >-
-  Qwen3 的 Pre-RMSNorm（带残差融合归一化）与无偏置 SwiGLU（AscendSiluAndMul 调用 npu_swiglu）在四版本间保持稳定；核心演进在于 v0.32.0rc 起修复限幅激活注册键 SiluAndMulClamp -> SiluAndMulWithClamp，v0.34.0 起 AscendRMSNorm 带残差路径由固定 _C_ascend.npu_add_rms_norm_bias 改为按条件分派 _bias 与 npu_add_rms_norm 并支持 VLLM_BATCH_INVARIANT 确定性补丁。
+  携带残差时，融合加法和归一化的具体算子取决于自定义算子开关。
 matrix:
-  - aspect: AscendRMSNorm 残差融合算子
+  - aspect: 残差与偏置
     cells:
-      releases/v0.30.0: "`AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`、无残差调用 `npu_rms_norm`（`layernorm.py#L88-L95`）；`AscendGemmaRMSNorm`（`#L112-L122`）带残差按 `enable_custom_op()` 分派 `npu_add_rms_norm_bias` 或 `npu_add_rms_norm`，无残差调用 `npu_gemma_rms_norm` [C1]"
-      releases/v0.32.0rc: "延续 `AscendRMSNorm` 走 `_C_ascend.npu_add_rms_norm_bias` / `npu_rms_norm`，以及 `AscendGemmaRMSNorm` 带残差按 `enable_custom_op()` 分派 `npu_add_rms_norm_bias` 或 `npu_add_rms_norm`、无残差走 `npu_gemma_rms_norm` [C4]"
-      releases/v0.34.0: "`AscendRMSNorm` 带残差按条件分派 `npu_add_rms_norm_bias` 与 `npu_add_rms_norm`（`layernorm.py#L95-L108`），并在 `VLLM_BATCH_INVARIANT` 开启时由 `batch_invariant.py` 接管确定性补丁 [C7]"
-      main: "同 `v0.34.0`，延续分派逻辑与确定性补丁分支 [C10]"
-  - aspect: SwiGLU 与限幅激活注册键
+      releases/v0.34.0: "自定义分支融合偏置，否则按需在 `npu_add_rms_norm` 后加偏置 [C1]"
+      main: "相同分派，批次无关补丁作用于 `npu_add_rms_norm` [C2]"
+  - aspect: 限幅激活
     cells:
-      releases/v0.30.0: "`SiluAndMul` 正常注册 `AscendSiluAndMul`；限幅激活仍误注为 `SiluAndMulClamp`，静态查表回落上游原生实现 [C2]"
-      releases/v0.32.0rc: "注册键修正为 `SiluAndMulWithClamp`，与上游类名对齐 [C5]"
-      releases/v0.34.0: "延续 `SiluAndMul` 与 `SiluAndMulWithClamp` 正常注册"
-      main: "延续 `SiluAndMul` 与 `SiluAndMulWithClamp` 正常注册 [C11]"
-  - aspect: Qwen3 QK-Norm 与解码器层骨架
+      releases/v0.34.0: "分别注册 `SiluAndMul` 与 `SiluAndMulWithClamp` [C3]"
+      main: "保留两个注册项 [C4]"
+  - aspect: 注意力内部
     cells:
-      releases/v0.30.0: "`Qwen3Attention` 逐头共享 `q_norm`/`k_norm`（`head_dim`），`Qwen3DecoderLayer` 走双 Pre-RMSNorm + `Qwen2MLP` [C3]"
-      releases/v0.32.0rc: "结构与顺序不变（投影 → 逐头 RMSNorm → RoPE）"
-      releases/v0.34.0: "结构与顺序不变"
-      main: "结构与顺序不变 [C12]"
-  - aspect: 上游对照模型（GPT-2 / OPT）LayerNorm 实现
-    cells:
-      releases/v0.30.0: "GPT-2 与 OPT 直接调用 `torch.nn.LayerNorm`"
-      releases/v0.32.0rc: "上游切换为 `vllm.model_executor.layers.layernorm.LayerNorm` 封装"
-      releases/v0.34.0: "延续 `vllm` 内置 `LayerNorm` 封装"
-      main: "延续 `vllm` 内置 `LayerNorm` 封装"
+      releases/v0.34.0: "先归一化 Q、K，再做 RoPE [C5]"
+      main: "默认顺序相同，支持 `qk_norm` 开关 [C6]"
 notes: |
-  ### 升级关注点
-  - 若模型配置启用了带限幅的 SwiGLU（`swiglu_limit` 非空），`v0.30.0` 因注册键 `SiluAndMulClamp` 与上游类名不匹配会回退原生 PyTorch 逐元素实现，升级至 `v0.32.0rc+` 后自动命中 `AscendSiluAndMulWithClamp`（经 `DeviceOperator.clipped_swiglu` 调 `npu_clipped_swiglu`，A5/310P 等不支持硬件走回退实现）[C2][C5]。
-  - 需要多批严格数值复现时，`v0.34.0+` 在 `VLLM_BATCH_INVARIANT` 下对 `npu_add_rms_norm` 做了补丁接管，跨版本升级需核对确定性配置 [C7]。
   - `GLM-5.3-Flash` 的 `swiglu_limit = 10` 限幅 SwiGLU、四流 mHC 入口融合差异及 MTP 块外三次 RMSNorm 账本已独立归档至 [GLM 限幅 SwiGLU 与稠密前馈分册](glm-5-3-flash-mhc-and-moe.md#限幅-swiglu-与前-3-层稠密前馈gate-上界与-up-双侧限幅)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125"
-  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L865-L895"
-  - "vllm@ced6857a:vllm/model_executor/models/qwen3.py#L145-L250"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L47-L125"
-  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L875-L905"
-  - "vllm@5df63a72:vllm/model_executor/models/qwen3.py#L150-L255"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L943-L972"
-  - "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L150-L255"
   - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L944-L974"
   - "vllm-ascend@d9945916:vllm_ascend/utils.py#L969-L1002"
-  - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L180-L312"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L65-L173"
+  - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L135-L231"

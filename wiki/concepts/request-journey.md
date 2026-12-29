@@ -22,20 +22,20 @@ chapters:
 order: 5
 sources:
   - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L59-L85'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L450-L510'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L638-L695'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L625'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L605'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2115-L2165'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2540'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L758'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L572'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L740-L798'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L753'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L765'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2514-L2589'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3143'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L897'
   - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L1024'
-  - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L525-L555'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2270'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806'
-  - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L430-L540'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L783-L818'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L787-L870'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L892-L924'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/stats.py#L477-L598'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L821-L842'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: request-overview
@@ -48,7 +48,7 @@ relations:
     kind: builds-on
     note: 每条在途请求必须在显存池里留住历史状态，才能在第四站每步只算 1 个新词并与其他请求同车拼批
 contradicts: []
-updated: '2026-12-06'
+updated: "2026-12-28"
 ---
 
 你在聊天窗口敲下回车，到屏幕上逐字滚出整段回答，背后并不是“模型专心只为你算完这一句”，而是一条 HTTP 请求在多用户共享的推理服务里，接连穿过 API Server 接入、排队排班、分页借块、同车逐词吐字与判停还块五个站点。
@@ -81,9 +81,9 @@ file: request-journey-plate-enter-to-screen
 
 1. **① `API Server` 接入（前端 Host CPU）**：客户端向 `/v1/chat/completions` 发来一段 JSON 消息列表（若有外部网关，仅负责转发到这里）。`API Server` 路由先校验模型名与采样参数并打下服务端 `TTFT` 起表时间戳，随后套用模型的聊天模板（`chat_template`）把多轮对话拼成完整文本、交给分词器切成整数编号序列，再由输入校验核对总长度不超过 `max_model_len` 且编号未越界。接着 `AsyncLLM` 在前端进程里为这条请求建一个专属的异步输出队列，再把打包好的引擎请求发给后端 `EngineCore`。
 2. **② 排队入班（`waiting` 队列）**：新请求并不会立刻冲上 NPU，而是先进入调度器的 `waiting` 队列。每一步循环开头，调度器核对两把闸门：当前同时在跑的请求数有没有达到 `max_num_seqs`，本步还能分出去多少计算额度 `max_num_batched_tokens`。如果此刻显存池块数吃紧或并发已满，请求就在这里排队，这段首次入队到首次调度的等待计入 `vllm:request_queue_time_seconds`。
-3. **③ 分页借块与 Prefill 出首词（算力主导）**：轮到这条请求上车后，缓存管理器按固定块长（昇腾 NPU 默认每块 `128` 个 token）从共享显存池借出物理块，写进请求专属的块表（Block Table）。接着 NPU 一次并行算完提示词全部位置，把每一层的 `K`、`V` 历史写入刚借来的槽位，并直接拿最后一个位置的隐藏向量打分采样，选出**第 1 个输出 token**。
+3. **③ 分页借块与 Prefill 出首词（算力主导）**：轮到这条请求上车后，缓存管理器按固定块长（昇腾 NPU 默认每块 `128` 个 token）从共享显存池借出物理块，写进请求专属的块表（Block Table）。接下来由昇腾的第二代模型执行器（MRV2）组织前向和采样。假设本步预算足够，NPU 可以并行算完提示词全部位置，把每一层的 `K`、`V` 历史写入刚借来的槽位，并直接拿最后一个位置的隐藏向量打分采样，选出**第 1 个输出 token**。
 
-前端收到引擎的一批输出时，先给整批记一个到达时刻，再拆开处理。假如你的请求排在批内最后一条，前面各条的反分词耗时也不会加进这次服务端 TTFT。`OutputProcessor` 先用这个时刻更新首词统计，再调用 `detokenizer.update` 还原文本。随后 SSE（Server-Sent Events，服务端持续推送事件）把文本打包成 `data: {...}` 帧发给客户端。两端的计时差异见[推理测量基准](inference-benchmarking.md#服务里的同名指标和客户端在量同一段吗)。
+前端收到引擎的一批输出时，先给整批记一个到达时刻，再拆开处理。假如你的请求排在批内最后一条，前面各条的反分词耗时也不会加进这次服务端 TTFT。`OutputProcessor` 先用这个时刻更新首词统计，再调用 `detokenizer.update` 还原文本。聊天接口先生成角色、文字等原始增量，外层再按 SSE（Server-Sent Events，服务端持续推送事件）协议打包成 `data: {...}` 帧，最后发出 `data: [DONE]`。若要比较两套服务的首词长尾，还要核对 Prometheus 直方图的分桶边界。`custom_histogram_buckets` 可以单独覆盖首词和词间时延的分桶。两端的计时差异见[推理测量基准](inference-benchmarking.md#服务里的同名指标和客户端在量同一段吗)。
 
 如果提示词很长（例如数万字文档），一次全算完会霸占 NPU 太久，把同车其他正在吐字的请求卡死。此时引擎默认启用 [Chunked Prefill](chunked-prefill.md)（分块预填充），把长提示词拆成几步小块穿插着算；直到最后一块算完，才产出第 1 个输出词。
 
@@ -104,7 +104,7 @@ file: request-journey-plate-enter-to-screen
 file: request-journey-fig-lifecycle
 ```
 
-再放进 `v0.30.0` 标准主基线的单卡 `Qwen3-8B`（BF16 权重，每 token 全层 KV 占 `144 KiB`，每物理块 `128` token 占 `18 MiB`）看一组具体数字。假设用户发来 `1,024` token 提示词，模型流式回答 `256` token：
+再放进 `v0.34.0` 标准主基线的单卡 `Qwen3-8B`（BF16 权重，每 token 全层 KV 占 `144 KiB`，每物理块 `128` token 占 `18 MiB`）看一组具体数字。假设用户发来 `1,024` token 提示词，模型流式回答 `256` token：
 
 | 请求阶段 | 发生的关键动作 | 占用 KV 块与显存（实算） | 对应的推理服务端指标（不含院外网络与渲染） |
 | --- | --- | --- | --- |
@@ -141,11 +141,11 @@ file: request-journey-fig-lifecycle
 
 ## 对照源码
 
-本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，按请求经过的五站列出核心入口（四版本演进差异由文末版本切片补充）：
+沿一条请求核对 `v0.34.0` 的五站。流式接口分两层，`chat_completion_stream_generator_raw` 产出增量，外层负责 SSE 封装与结束帧。
 
 - **① `API Server` 接入与 SSE 包装**：`create_chat_completion` 接收 `/v1/chat/completions` 请求并在流式路径用 `StreamingResponse(..., media_type="text/event-stream")` 与 `with_sse_keep_alive` 包装输出流[C1]；`OpenAIServingChat` 负责模板渲染、请求下发与 `data: [DONE]` 尾帧[C2]；`AsyncLLM.generate` / `add_request` 登记前端异步队列并送往引擎核心[C3]。
-- **②–③ 排班循环与前向执行**：`EngineCore.step` 串起单步「`scheduler.schedule` → `model_executor.execute_model` → `model_executor.sample_tokens`（在分离采样模式下于前向之后独立执行采样）→ `scheduler.update_from_output`」[C4]；`Scheduler.schedule` 统一按 `num_computed_tokens` 与 `token_budget` 分配步内预算[C5]；昇腾侧由 `NPUModelRunner.execute_model` 与 `sample_tokens` 协作完成卡上前向与采样[C11]。
-- **④–⑤ 统计记账、反分词、判停还块与指标定义**：`AsyncLLM` 收到输出后在拆批前记录 `iteration_timestamp`[C12]。服务端 TTFT 和 E2E 分别使用首词批次和完成批次的这一时刻减去 `arrival_time`[C13]。`OutputProcessor.process_outputs` 先执行 `_update_stats_from_output`，随后调用 `detokenizer.update` 还原文本并检出停止字符串（若命中且引擎未完结则加入 `reqs_to_abort` 通知引擎中止）[C8]；`Scheduler.update_from_output` 在引擎判停当步即调用 `_free_request` 归还 KV 块引用[C6]，外部中止路径走 `finish_requests`[C7]；全部 Prometheus 指标定义于 `vllm/v1/metrics/loggers.py`[C9]，压测客户端首帧停表口径见 `endpoint_request_func.py`[C10]。
+- **②–③ 排班循环与前向执行**：`EngineCore.step` 串起单步「`scheduler.schedule` → `model_executor.execute_model` → `model_executor.sample_tokens`（在分离采样模式下于前向之后独立执行采样）→ `scheduler.update_from_output`」[C4]；`Scheduler.schedule` 统一按 `num_computed_tokens` 与 `token_budget` 分配步内预算[C5]；昇腾的第二代模型执行器（MRV2）由 `NPUModelRunner.execute_model` 与 `sample_tokens` 协作完成卡上前向与采样[C11]。
+- **④–⑤ 统计记账、反分词、判停还块与指标定义**：`AsyncLLM` 收到输出后在拆批前记录 `iteration_timestamp`[C12]。服务端 TTFT 和 E2E 分别使用首词批次和完成批次的这一时刻减去 `arrival_time`[C13]。`OutputProcessor.process_outputs` 先执行 `_update_stats_from_output`，随后调用 `detokenizer.update` 还原文本并检出停止字符串（若命中且引擎未完结则加入 `reqs_to_abort` 通知引擎中止）[C8]；`Scheduler.update_from_output` 在引擎判停当步即调用 `_free_request` 归还 KV 块引用[C6]，外部中止路径走 `finish_requests`[C7]；Prometheus 时延直方图及自定义分桶见 `vllm/v1/metrics/loggers.py`[C9][C14]，压测客户端首帧停表口径见 `endpoint_request_func.py`[C10]。
 - **每个位置占多少显存**。按单卡 `Qwen3-8B`、BF16 计算，36 层 × 2 份键值 × 8 个 KV 头 × 128 维 × 2 字节 = 144 KiB。每块 128 个位置，占 18 MiB [D]。
 - **最后一块写了多少**。假设一次输入 1,024 个词元，生成 256 个词元，不共享前缀、不做投机验证 [A]。最后一个输出没有再次送回模型，因此写入 `1,024 + 256 − 1 = 1,279` 个位置。前 9 块写满，末块写 127 个位置，合计占用 `10 × 18 = 180 MiB` [D]。
 - **计时边界**。以上容量推导不能给出用户看到首字的时间。网关转发、客户端解码和渲染耗时仍需在对应端点分别测量 [I]。

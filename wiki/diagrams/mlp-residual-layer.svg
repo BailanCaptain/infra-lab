@@ -98,5 +98,5 @@
 <text x="781" y="402" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">y = [3.92, 4.81]</text>
 <text x="781" y="420" text-anchor="middle" font-size="12" fill="#3a4f93">[3, 4] + [0.92, 0.81]</text>
 
-<text x="450" y="452" text-anchor="middle" font-size="12" fill="#66716d">昇腾工程融合：v0.30 AscendRMSNorm 带残差走 npu_add_rms_norm_bias（v0.34+ 按需分派），省一次 HBM 读写</text>
+<text x="450" y="452" text-anchor="middle" font-size="12" fill="#66716d">昇腾带残差时融合加法和 RMSNorm，按开关选择 npu_add_rms_norm_bias 或 npu_add_rms_norm</text>
 </svg>

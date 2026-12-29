@@ -20,11 +20,11 @@ links:
   - { from: [215, 465], via: [[215, 515], [430, 515]], to: [430, 565] }
   - { from: [645, 465], via: [[645, 515]], to: [430, 515] }
 pins:
-  - source: vllm@ced6857a:vllm/entrypoints/llm.py#L483-L565
+  - source: vllm@62d4bc3c:vllm/entrypoints/llm.py#L493-L581
     symbols: [enqueue, wait_for_completion]
-  - source: vllm@ced6857a:vllm/entrypoints/offline_utils.py#L531-L634
+  - source: vllm@62d4bc3c:vllm/entrypoints/common/offline.py#L539-L636
     symbols: [_render_and_add_requests, _run_engine]
-  - source: vllm@ced6857a:vllm/v1/engine/core_client.py#L340-L380
+  - source: vllm@62d4bc3c:vllm/v1/engine/core_client.py#L398-L445
     symbols: [get_output, add_request]
-  - source: vllm@ced6857a:vllm/v1/engine/core_client.py#L930-L985
+  - source: vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1046-L1100
     symbols: [get_output, _send_input, add_request]

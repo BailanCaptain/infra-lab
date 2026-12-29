@@ -28,24 +28,26 @@ order: 30
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L100-L226'
-  - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L565'
-  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L324'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L58-L165'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L457'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L845'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L527-L570'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L269-L344'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L67-L174'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L294-L450'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L684-L693'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1465-L1486'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1488-L1504'
   - 'raw:sha256-40ffa97b8ee22d51294851ef9b22a4d7f95e98de09cde6305eda542546010cfb.md#L1-L376'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1431-L1434'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1614-L1642'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L321-L445'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L902-L907'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1476'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: token
     kind: builds-on
     note: 分词得到 token 编号，embedding 用这些编号直接按行查出初始浮点向量
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 rawSources:
   - >-
     raw/sha256-40ffa97b8ee22d51294851ef9b22a4d7f95e98de09cde6305eda542546010cfb.md
@@ -171,7 +173,7 @@ file: embedding-split
 
 ## 放到标准模型：Qwen3-8B 的词表核算与 TP2 查表
 
-**在全站 `v0.30.0` 主基线的标准稠密模型 `Qwen3-8B` 上，嵌入表逻辑形状为 `[151,936, 4096]`（BF16 约 `1.16 GiB`），且与出口 `lm_head` 不共享（`tie_word_embeddings = false`）。`VocabParallelEmbedding` 在 `TP = 2` 下将其按词表维切为每卡 `75,968` 行，单步查表后经一次 `All-Reduce` 还原完整 `[T, 4096]`。**
+**在全站 `v0.34.0` 主基线的标准稠密模型 `Qwen3-8B` 上，嵌入表逻辑形状为 `[151,936, 4096]`（BF16 约 `1.16 GiB`），且与出口 `lm_head` 不共享（`tie_word_embeddings = false`）。`VocabParallelEmbedding` 在 `TP = 2` 下将其按词表维切为每卡 `75,968` 行，单步查表后经一次 `All-Reduce` 还原完整 `[T, 4096]`。**
 
 先核对 `Qwen3-8B` 入口词表与多卡切分的各项静态开销（完整模型静态核算见 [HF 模型目录解剖](hf-model-anatomy.md#完整算账对照qwen3-8b-vs-qwen3-30b-a3b)，交互演示见[模型探索 3D 第 2 步：词嵌入查表](#/model?view=play&step=2)）：
 
@@ -183,18 +185,22 @@ file: embedding-split
 | `TP = 2` 每卡嵌入权重 | $75{,}968 \times 4{,}096 \times 2\text{ B}$ | $622{,}329{,}856\text{ B} =$ **`593.5 MiB / 卡`** |
 | 单步 `All-Reduce` 逻辑载荷（`T` 个 token） | $T \times 4{,}096 \times 2\text{ B} = 8\text{ KiB} \times T$ | 单请求普通 Decode（`T = 1`）仅 **`8 KiB`**；`T = 2048` Prefill 为 **`16 MiB`** |
 
-在 `vllm-ascend v0.30.0` 中，各卡进入嵌入层时已各自持有本步完整的 `input_ids`，`AscendVocabParallelEmbedding` 的标准 TP 路径（`_forward_standard`，内部不广播 `input_ids`）按四步执行：
+在 `vllm-ascend v0.34.0` 中，各卡进入嵌入层时已各自持有本步完整的 `input_ids`，`AscendVocabParallelEmbedding` 的标准 TP 路径（`_forward_standard`，内部不广播 `input_ids`）按四步执行：
 
 1. 按本卡分片区间计算越界掩码，并将非本卡分片的编号映射到安全本地下标（如 `0`）；
 2. 执行本地 `F.embedding` 查表；
 3. 按掩码把越界位置对应的**输出向量行**清零；
 4. 跨 TP 组执行一次 `All-Reduce` 求和，使每张卡拿到完全一致的 `[T, 4096]` 进入第 1 层。
 
-下图串联了这套 `Qwen3-8B` `TP = 2` 查表流转与昇腾 `v0.30.0` 分支边界：
+细粒度嵌入并行默认取 `1`。只有 `embedding_tensor_parallel_size > 1` 才另外分组，普通 TP 查表不需要打开它。
+
+下图串联了这套 `Qwen3-8B` `TP = 2` 查表流转与昇腾 `v0.34.0` 分支边界：
 
 ```wiki-diagram
 file: embedding-fig-vocab-parallel-qwen3
 ```
+
+每个编号只在一张卡上有非零贡献，这还带来一个便利。上游非融合路径遇到 FP8 输出，可以把每个字节当作 `int8` 归约，再恢复原类型。其他卡加进来的都是零，原有的位模式就保留下来。若两张卡都为同一位置贡献非零值，这个办法就不成立了。
 
 需要注意两个工程细节：第一，词表表项常按 BF16（每数 2 字节）常驻显存；`Qwen3Model`（继承 `Qwen2Model`）建层时虽会把 `quant_config` 传入 `VocabParallelEmbedding`，但是否量化取决于最终解析到的 `quant_method` 与量化忽略规则，常规 W8A8 配置下嵌入表仍保留 BF16（哪些矩阵量化、哪些保留 BF16 见[量化](quantization.md#哪些矩阵是-8-位哪些保持-bf16)）；第二，这套「入口求和、出口拼接」的多卡分工详见[张量并行](tensor-parallel.md#词表入口求和出口拼接)。若需要查看双机 `DP2 × TP8` 下 `GLM-5.3-Flash`（`154,880` 词表、每卡 `19,360` 行 / `151.25 MiB`、示例请求 R1 `32 KiB` 入口归约及 MTP 每步 4 行查表）的完整算例，请直接看独立分册：[GLM-5.3-Flash 词表进出与分段采样](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
 
@@ -204,12 +210,12 @@ file: embedding-fig-vocab-parallel-qwen3
 
 排查词表分片时，先区分两种情况。合法编号可能落在另一张卡上，非法编号则超出整张词表的范围。
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **多卡输出全零向量** | 标准分片路径（`TP > 1`）把不属于本卡的行置零。若编号超出所有分片，求和后可能只得到零向量 | 由 [InputProcessor](token.md#会报什么错) 在入口拦截。`TP = 1` 直接查表，不保证越界时返回零 |
 | **词表补齐（64 对齐）** | `pad_vocab_size` 将词表行数向上对齐到 `64` 的倍数再按 TP 均分 | `Qwen3-8B`（`151,936`）整除 `64` 无需补行；非 `64` 倍数词表规划显存时须按补齐后行数核算 |
 | **预填充上下文并行（PCP）词表分片路径（`PCP > 1`）** | `enable_pcp_embedding_lmhead_weight_sharding` 默认 `True`；仅当预填充上下文并行（Prefill Context Parallel，PCP，把长提示词切给多张卡并行预填充）`> 1` 且模块匹配时改走 `TP × PCP` 切分（`_forward_with_token_exchange`） | 此时入口先在 PCP 组 All-Gather 编号，查表后经 PCP Reduce-Scatter 与 TP All-Reduce 还原；与细粒度 embedding TP 互斥 |
-| **细粒度 `embedding_tensor_parallel_size` 门槛** | 默认 `0`（关闭）；仅适用于 MoE 模型，须满足 `data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且本步 token 数不得超过静态交换缓冲容量（`recompute_scheduler_enable` 仅用于 `oproj`/`mlp` 细粒度 TP，非 PD 分离实例误开该开关反而会在启动期抛 `ValueError`） | 违反 MoE/DP 整除或与实际激活的 PCP 词表分片同开时在启动期拦截；步内 token 超静态交换容量在 `_forward_with_token_exchange` 抛 `ValueError` |
+| **细粒度 `embedding_tensor_parallel_size` 门槛** | 默认 `1`，大于 `1` 才启用；仅适用于 MoE 模型，须满足 `data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且本步 token 数不得超过静态交换缓冲容量（单独切嵌入表无需开启 `recompute_scheduler_enable`） | 违反 MoE/DP 整除或与实际激活的 PCP 词表分片同开时在启动期拦截；步内 token 超静态交换容量在 `_forward_with_token_exchange` 抛 `ValueError` |
 | **多模态 `inputs_embeds` 绕过查表** | 仅在首个流水线成员入口收到非空 `inputs_embeds` 时跳过查表 | 仍受前序多模态处理器与形状类型契约约束，不能直接向任意入口塞裸外部向量 |
 
 ## 对照源码
@@ -221,7 +227,7 @@ file: embedding-fig-vocab-parallel-qwen3
 需要显式控制的两条扩展路径如下：
 
 - **PCP 词表分片**：`enable_pcp_embedding_lmhead_weight_sharding` 默认 `True`，在 `PCP > 1` 且模块前缀匹配时进入 `_forward_with_token_exchange`（按 `TP × PCP` 切分，PCP 组交换编号与 Reduce-Scatter 归还后再做 TP All-Reduce）；`disable_tp` 优先回落整表复制。
-- **细粒度 embedding TP**：`v0.30.0` 下 `embedding_tensor_parallel_size` 默认 `0`，设为 `> 0` 切换至 `VocabParallelMode.FINE_GRAINED`（同样走 `_forward_with_token_exchange`），须满足四项真实约束：目标模型为 MoE、`data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且单步 token 数不超过静态交换缓冲容量（注意 `recompute_scheduler_enable` 是 `oproj_tensor_parallel_size` / `mlp_tensor_parallel_size` 的约束而非嵌入层约束，非 PD 分离实例开启它会在 `platform.py` 启动报错）。
+- **细粒度 embedding TP**：`v0.34.0` 下 `embedding_tensor_parallel_size` 默认 `1`，设为 `> 1` 切换至 `VocabParallelMode.FINE_GRAINED`（同样走 `_forward_with_token_exchange`），须满足四项真实约束：目标模型为 MoE、`data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且单步 token 数不超过静态交换缓冲容量。输出投影、MLP 和共享专家等依赖图执行的细粒度分组才要求 `recompute_scheduler_enable`。它只在 PD 分离的解码节点生效，预填充节点会忽略它，混部时开启会报错。[C8][C13][C14]
 
 ### 会报什么错
 
@@ -231,7 +237,7 @@ file: embedding-fig-vocab-parallel-qwen3
 
 ### 源码位置
 
-- **模型建表与 `inputs_embeds` 绕过分支**：`Qwen3-8B` 词表与不共享设定见配置 [S1]，建层与 `inputs_embeds` 分支见 `vllm/model_executor/models/qwen3.py#L271-L315`[C4]。
-- **上游词表并行与补齐**：`pad_vocab_size`、`VocabParallelEmbeddingShardIndices`、`get_masked_input_and_mask` 与 `VocabParallelEmbedding.forward`（含 TP > 1 非融合分支下 `float8_e4m3fn`/`float8_e5m2` 按 int8 视图归约逻辑）见 `vllm/model_executor/layers/vocab_parallel_embedding.py`（来源 2–3）[C2][C3]。
-- **昇腾分派与四模式实现**：`VocabParallelMode`（`REPLICATED` / `PCP_X_TP` / `FINE_GRAINED` / `STANDARD`）、`_forward_standard`（固定 `torch.ops.vllm.all_reduce`，不再在入口改为 Reduce-Scatter）与 `_forward_with_token_exchange` 见 `vllm_ascend/ops/vocab_parallel_embedding.py`（来源 5–6）[C6]；配置开关与约束见 `vllm_ascend/ascend_config.py`（来源 7–9、11）[C7][C8][C9][C11]；离线核验快照见 [S10]（四版本演进矩阵见上方版本切片）。
+- **模型建表与 `inputs_embeds` 绕过分支**：`Qwen3-8B` 词表与不共享设定见配置 [S1]，建层与 `inputs_embeds` 分支见 `qwen3.py` 与 `Qwen2Model.forward`[C4][C12]。
+- **上游词表并行与补齐**：`pad_vocab_size`、`VocabParallelEmbeddingShardIndices`、`get_masked_input_and_mask` 与 `VocabParallelEmbedding.forward`（含 TP > 1 非融合分支下 `is_fp8` 命中后按 int8 视图归约的逻辑）见 `vllm/model_executor/layers/vocab_parallel_embedding.py`（来源 2–3）[C2][C3]。
+- **昇腾分派与四模式实现**：`VocabParallelMode`（`REPLICATED` / `PCP_X_TP` / `FINE_GRAINED` / `STANDARD`）、`_forward_standard`（固定 `torch.ops.vllm.all_reduce`，不再在入口改为 Reduce-Scatter）与 `_forward_with_token_exchange` 见 `vllm_ascend/ops/vocab_parallel_embedding.py`（来源 5–6）[C6]；配置开关与约束见 `vllm_ascend/ascend_config.py`（来源 7–9、11）[C7][C8][C9][C11]；离线核验快照见 [S10]（两个版本的对照见上方版本切片）。
 - **数值出处与设定**：`Qwen3-8B` 的 `151,936 × 4,096`（`1.16 GiB`）、`TP = 2` 每卡 `75,968` 行（`593.5 MiB`）及 `8 KiB × T` 逻辑载荷均由模型配置与 BF16 字节宽严格推出[D]；“入口零乘法、多卡越界静默置零”由源码静态路径归纳得出[I]；6 行小表、`[0, 2, 3]` 编号及 2 卡切表数值为教学设定[A]。待核：不同批量下入口 `All-Reduce` 与 PCP 交换的实机通信耗时需在目标 NPU 拓扑实测。

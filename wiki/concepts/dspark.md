@@ -36,17 +36,24 @@ sources:
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/model_executor/models/mtp/dflash.py'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/csrc/engine/mtp_varlen.hpp'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/deepinfer/model_executor/layers/tilelang_ops/cuda/schedule_mtp_varlen.py'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3_dflash.py#L582-L653'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_dflash.py#L761-L813'
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_dspark.py#L165-L231'
-  - 'vllm@ced6857a:vllm/v1/worker/gpu/spec_decode/adaptive_verification.py#L252-L348'
-  - 'vllm@ced6857a:vllm/config/speculative.py#L1447-L1525'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1294-L1318'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/spec_decode/__init__.py#L50-L70'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/spec_decode/utils.py#L255-L340'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/__init__.py#L46-L63'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L58-L95'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/qwen3_dflash2.py#L156-L221'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/speculative_decoding.md#L710-L767'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/adaptive_verification.py#L373-L467'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/dspark/config.py#L79-L141'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/adaptive_verification.py#L227-L292'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L31-L65'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/adaptive_verification.py#L60-L162'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L117'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L100'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/qwen3_dflash2.py#L175-L242'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/dflash2/speculator.py#L100-L128'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L3271-L3314'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2519-L2535'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/spec_decode/speculator_config.py#L378-L397'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/qwen3_dflash2.py#L439-L450'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/lilicorr.py#L465-L476'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/lilicorr.py#L134-L146'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L50'
 relations:
   - to: speculative-decoding
     kind: builds-on
@@ -60,20 +67,19 @@ relations:
   - to: glm-5-3-flash-kv-and-mtp
     kind: alternative-to
     note: 常规自回归固定 3 步 MTP（GLM 分册三）不含块扩散马尔可夫头与置信度动态预算，两者不可混套配置
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 ---
 
 ## 从 DFlash 到 DSpark：块扩散并行起草怎样补上局部连贯性
 
 在常规自回归[投机解码](speculative-decoding.md)（如 **EAGLE** 特征级预测头、**MTP** 多词预测头）中，草稿模型想向前猜 $K$ 个词，自己也得一步接一步跑 $K$ 次串行前向；$K$ 设大后，草稿本身的串行延迟就会吃掉收益。
 
-**第一阶段：`DFlash`（块扩散草稿 `DFlashDraftModel` / `AscendDflashProposer`）一步并行吐出整块候选。** `DFlash` 先把目标主模型多层辅助隐藏状态融合并投影成草稿各层的上下文 K/V，再拼出长度为 $1 + K$ 的查询块——第 0 格放已确定的锚点词 $x_0$，后 $K$ 格放掩码占位词（mask token）；典型层打开块内双向非因果注意力（若权重混排滑窗注意力 **SWA** 则按逐层 `is_causal` 配置执行），**只跑一次草稿前向**就同时算出全部 $K$ 个位置的隐藏状态 $h_1 \dots h_K$ 与基础词表分数（`logits`）$z_1 \dots z_K$。草稿速度极快，但软肋同样明显：第 $i$ 格采样时看不到第 $i-1$ 格刚采出了什么词，缺乏相邻词约束，越往后条件接受率陡降，却照样把整块 $K$ 个词塞进昂贵的主模型白耗算力（同族 `DFlash2` 改用 `CandidateSelector` 低秩边分数逐步条件选点，更新演进中的 **`LiLiCorr`**（轻量线性相关格点重评分草稿）则对展平的 `[位置, 候选]` 格做注意力重评分）。
+**第一阶段：`DFlash`（块扩散草稿 `AscendDFlashSpeculator`）一步并行吐出整块候选。** `DFlash` 先把目标主模型多层辅助隐藏状态融合并投影成草稿各层的上下文 K/V，再拼出长度为 $1 + K$ 的查询块——第 0 格放已确定的锚点词 $x_0$，后 $K$ 格放掩码占位词（mask token）；典型层打开块内双向非因果注意力（若权重混排滑窗注意力 **SWA** 则按逐层 `is_causal` 配置执行），**只跑一次草稿前向**就同时算出全部 $K$ 个位置的隐藏状态 $h_1 \dots h_K$ 与基础词表分数（`logits`）$z_1 \dots z_K$。草稿速度极快，但软肋同样明显：第 $i$ 格采样时看不到第 $i-1$ 格刚采出了什么词，缺乏相邻词约束，越往后条件接受率陡降，却照样把整块 $K$ 个词塞进昂贵的主模型白耗算力（同族 `DFlash2` 改用 `CandidateSelector` 低秩边分数逐步条件选点，**`LiLiCorr`**（轻量线性相关格点重评分草稿）则对展平的 `[位置, 候选]` 格做注意力重评分）。
 
-**第二阶段：`DSpark`（`AscendDSparkProposer` / `AscendDSparkSpeculator`）用极轻量串行头修补连贯性并输出置信度。** `DSpark` 让沉重的块草稿主干依然只跑一次并行前向产出 $h_i$ 与基础分数 $z_i$，把串行依赖严格收束到顶端的低秩马尔可夫头 `DSparkMarkovHead`：
+**第二阶段：`DSpark`（`AscendDSparkSpeculator`）用极轻量串行头修补连贯性并输出置信度。** `DSpark` 让沉重的块草稿主干依然只跑一次并行前向产出 $h_i$ 与基础分数 $z_i$，把串行依赖严格收束到顶端的低秩马尔可夫头 `DSparkMarkovHead`：
 
 $$e_i = E[x_{i-1}], \qquad \ell_i = z_i + W e_i, \qquad x_i = \operatorname{sample}(\ell_i)$$
 
@@ -110,12 +116,9 @@ $$P_{\text{survive}}(k) = \prod_{j=1}^{k} p_j$$
 | 请求 A | $(0.9,\; 0.8,\; 0.5)$ | $(0.9,\; 0.9 \times 0.8,\; 0.9 \times 0.8 \times 0.5)$ | **$(0.9,\; 0.72,\; 0.36)$** |
 | 请求 B | $(0.6,\; 0.4,\; 0.2)$ | $(0.6,\; 0.6 \times 0.4,\; 0.6 \times 0.4 \times 0.2)$ | **$(0.6,\; 0.24,\; 0.048)$** |
 
-若本轮全批次只给 3 个草稿验证名额（说明一般全局总预算择优，对应后文 MRV2 自由总预算 $m = 3$；注意下文 `v0.30.0` MRV1 `DynamicSpecScheduler` 按每请求整数预算 $\text{per\_req} \times B$ 分配，在 $B = 2$ 时总名额恒为偶数），按 $s_{b,i}$ 从高到低取前三名就是 A1（$0.9$）、A2（$0.72$）、B1（$0.6$）——由于累乘概率单调不增，全局择优后按每条请求获选的名额数保留连续前缀，即可连同 2 个基础位置共送入 5 行。
+若本轮全批次只给 3 个草稿验证名额（全批预算 $m=3$），按 $s_{b,i}$ 从高到低取前三名就是 A1（$0.9$）、A2（$0.72$）、B1（$0.6$）——由于累乘概率单调不增，全局择优后按每条请求获选的名额数保留连续前缀，即可连同 2 个基础位置共送入 5 行。
 
-在 `v0.30.0` 昇腾 **MRV1**（Model Runner V1 第一代运行器）的周期预算控制器 `DynamicSpecScheduler` 中，这一机制落为两步闭环：
-
-- **初始请求预算与周期升降**：每条请求起步按 `initial_verify_budget_per_req`（源码默认 `5`）分配；每跑满 `budget_update_interval`（默认 `16` 步），统计全批 $s_{b,i} \ge \tau$（`budget_threshold` 默认 `0.3`）的候选个数，除以批大小 $B$ 向上取整（若为偶数且小于 $K$ 则加 1，再钳制到 `[min_verify_tokens, K]`，默认保底 `1`），自适应调整每请求平均预算。
-- **保底加全局择优截断**：每步先给各请求留足 `min_verify_tokens` 保底格，剩余名额在全批候选的 $s_{b,i}$ 上做 `torch.topk`，最后截掉低置信度草稿尾部（`DSpark` 读置信头概率；无置信头的 `DFlash` 用最大词概率代理）。
+把第 3 个名额给 B1，意味着少验 A3。若 A3 之前的词都没留下，A3 自己再有把握也帮不上忙。这就是要按前缀存活率比较的原因。
 
 ## 整轮耗时与产出盈亏核算：为什么全验反而拉低每秒有效产出
 
@@ -161,42 +164,44 @@ file: dspark-flow
 
 ## Ascend 的变长验证，要先分清依据和执行器
 
-工程上常把四种机制统称为“动态投机长度”，调参前必须按决策依据与执行器分清：
+工程上常把三种机制统称为“动态投机长度”，调参前必须按决策依据与执行器分清：
 
 | 路径 | 决策依据 | 同批内各请求长度 | 适用执行器与关键前提 |
 | --- | --- | --- | --- |
-| **Ascend MRV1 `DynamicSpecScheduler`** | 周期统计 $s_{b,i} \ge \tau$ 更新预算 + 批内 `topk` | 可逐请求不同 | `v0.30.0` MRV1；`DSpark` 读置信头（限 Qwen 系置信头草稿），`DFlash` 用最大概率代理 |
-| **Ascend MRV2 `AdaptiveVerificationManager`** | 双缓冲置信度 + 耗时曲线最大化期望产出率 | 可逐请求不同（含 0） | MRV2 `enable_adaptive_verification=true`（如 Atlas A5 上运行 `DeepSeek V4.1 DSpark` 即 `DeepseekV41DSparkModel` 时强制走 MRV2）；需带置信头的 `DSpark` 与全图解码，与流水线并行（[PP](pipeline-parallel.md)）、上下文并行（[PCP/DCP](context-parallel.md)）、LM-head TP、[LoRA](lora.md) 互斥 |
+| **昇腾 MRV2 `AdaptiveVerificationManager`** | 结合置信度与耗时曲线选预算 | 可逐请求不同（含 0） | `enable_adaptive_verification=true`。本例由 DSpark 置信头提供概率，需要解码整图，排除 [PP](pipeline-parallel.md) 和 [LoRA](lora.md) |
 | **DeepInfer `MTPVarlen` 对照** | $N-2$ 轮总预算 + 设备端最新置信度重排 | 可逐请求不同 | DeepInfer CUDA **TileLang**（面向 GPU/NPU 分块核函数的领域特定语言）参考实现（仅作架构对照） |
-| **按批大小分段选 $K$** | 当前并发请求数落在哪一配置区间（如 `1–64` 验 3、`65–128` 验 1） | **整批共用同一个 $K$** | `num_speculative_tokens_per_batch_size`；官方指南排除 `DSpark` 与 `MTP + DCP + DSD`（Dynamic Speculative Decoding，动态投机解码） |
+| **按批大小分段选 $K$** | 当前并发请求数落在哪一配置区间（如 `1–64` 验 3、`65–128` 验 1） | **整批共用同一个 $K$** | `num_speculative_tokens_per_batch_size`，多 DP 组会回退到静态长度，昇腾 DCP 路径拒绝动态表 |
 
-## 对话变长后，还可以只限制草稿读的历史
+## 缩短验证长度，会少读多少历史？
 
-动态验证预算决定“向前验几个”，**草稿 KV 滑动窗口（`draft_window_size`）**决定“起草时往回看多远”，二者正交。例如上下文已达 `10,000` token、本轮仍起草 `5` 个候选，将草稿窗口设为 `2,048` 后，草稿层只回看最近一段历史（起点向下对齐块边界），主模型批改仍读完整 `10,000` 个位置，而写入槽位仍按完整序列对齐避免后续错位（`v0.30.0` 仅限 MRV1 的 `eagle3 / dflash / dspark`，MTP 因复用主干层强制忽略）。
+假设上下文已有 `10,000` 个位置，模型起草了 `5` 个候选，最后只验 `2` 个。省下的是主模型验证另 `3` 个候选的工作量。即使草稿模型本身只看最近 `2,048` 个位置，主模型仍按自己的注意力窗口读历史。图里的窗口是示意条件，不能从验证预算推算出来。
 
 ## 常规自回归 MTP 能直接借用哪部分思路？
 
-前文的「期望有效产出 ÷ 整轮耗时」盈亏平衡算式同样适用于常规自回归 MTP（例如 [GLM-5.3-Flash 分册三：MTP 自回归草拟](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)中的固定 3 步 MTP）：当并发上升把主模型推入更宽的图档位或通信瓶颈时，可用三表分段耗时核对多验候选是否划算。但切勿把 `DSpark` 专属的马尔可夫头、`ConfidenceHead`、`dynamic_spec_config` 或 `enable_adaptive_verification` 套用到无置信头的常规自回归 MTP 上。
+前文的「期望有效产出 ÷ 整轮耗时」盈亏平衡算式同样适用于常规自回归 MTP（例如 [GLM-5.3-Flash 分册三：MTP 自回归草拟](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)中的固定 3 步 MTP）：当并发上升把主模型推入更宽的图档位或通信瓶颈时，可用三表分段耗时核对多验候选是否划算。但切勿把 `DSpark` 专属的马尔可夫头、`ConfidenceHead` 或 `enable_adaptive_verification` 套用到无置信头的常规自回归 MTP 上。
 
 ## 动态验证预算配置与互斥边界核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+先确认权重选中了哪个草稿器。同样写 `method="dflash"`，上游会优先采用草稿模型声明且与方法兼容的配置类，昇腾再把对应的执行类映射到本地实现。DFlash2 可以捕获草稿图，LiLiCorr 则要求草稿端 `enforce_eager=true`。后者每个位置保留的候选数 `candidate_topk` 只能取 `1、2、4、8、16`，别把它和一次起草的位置数 $K$ 混在一起。目标词嵌入与候选词表头支持标准 TP，不能用细粒度切分或 PCP 与 TP 联合切分。
+
+迁移启动脚本时，移除旧的 `dynamic_spec_config` 和 `draft_window_size`。要按请求置信度裁剪验证长度，检查 `enable_adaptive_verification` 的前提。这个选项不会改变草稿模型的注意力窗口。
+
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **混淆指南示例值与源码默认值** | MRV1 `dynamic_spec_config` 采用 `{"method": ..., "method_params": {...}}` 结构，`method_params` 源码默认为 `initial_verify_budget_per_req=5`、`budget_update_interval=16`、`budget_threshold=0.3`、`min_verify_tokens=1`（文档中的 `50` / `0.7` 仅为示例） | 未显式传参时按源码默认运行；上线按业务接受率与并发实测调参 |
-| **MRV2 自适应验证触发并行/LoRA 互斥** | `speculative_config.enable_adaptive_verification=true` 要求带置信头 `DSpark` + 全图解码，且互斥 PP、PCP/DCP、LM-head TP、LoRA | 启动直接报错（如 `Adaptive verification is not currently compatible with ...` 或 `lmhead TP does not support ...`）；确认关闭冲突项后再开 |
-| **`v0.30.0` MRV2 下 `DFlash2` 开图模式** | `v0.30.0` MRV2 尚不支持 `DFlash2` 图捕获 | 报错 `dflash2 does not currently support graph mode; please enable enforce_eager.`；为草稿加 `"enforce_eager": true` 或升级至 `v0.34.0+` |
-| **在 `MTP` 上配置 `draft_window_size`** | `v0.30.0` MRV1 仅对 `eagle3 / dflash / dspark` 生效，MTP 复用主干层强制忽略 | 启动打印警告并忽略配置；不要依赖该参数压缩 MTP 访存 |
+| **把选点数当成验证预算** | `dspark_draft_topk` 限制 Qwen3 系草稿做马尔可夫投影的词表候选数 | 它不决定本批送验几行。后者取决于预算和各请求的存活概率 |
+| **自适应验证无法启动** | 需要支持变长查询的解码整图，不能开 PP 或 LoRA。昇腾 DeepSeek-V4.1 还排除 PCP 和 DCP | 先查解码图是否有可用档位，再核对并行配置和后端支持 |
+| **给 DFlash2 强制开启 Eager** | 昇腾 DFlash2 的草稿生成支持完整 ACLGraph 捕获 | 先确认选中的草稿类与图捕获日志，再评估是否需要关闭图模式 |
 | **把 `DFlash` 与 `num_speculative_tokens_per_batch_size` 混同为逐请求变长** | 按批大小选 $K$ 对整批共用统一 $K$，且官方指南排除 `DSpark` | 无法按单请求置信度差异化裁剪；需逐请求变长请使用置信度预算路径 |
 
 ## 对照源码
 
 ### 怎么开与关键入口
 
-草稿方法通过 `speculative_config.method="dflash"`（自动按权重识别 `DFlash` / `DFlash2`）或 `"dspark"` 指定，解析时自动置 `parallel_drafting=True`，另提供 `dspark_draft_topk` 与 `enable_confidence_head`[C9]；`v0.30.0` MRV1 周期预算配置位于 `additional_config.dynamic_spec_config`（由 `method` 与 `method_params` 两级键构成）[C10]，MRV2 自适应验证入口为 `speculative_config.enable_adaptive_verification=true`，按批大小分段选 $K$ 与草稿滑窗示例见昇腾官方文档[S16]。
+`method="dspark"` 会选择并行起草，`dspark_draft_topk` 的取值还受草稿词表和模型架构限制[C9]。`method="dflash"` 这一家族需要区分 LiLiCorr、DFlash2 和普通 DFlash，上游先检查模型声明的配置类[C19][C20][C21]，昇腾再按草稿类分派[C11][C13]。LiLiCorr 的候选数、执行模式与词表切分约束见[C22][C23]。开启 `enable_adaptive_verification` 前先检查解码图和并行限制[C17][C18]。
 
 ### 源码位置
 
 - **论文与 DeepInfer 参考对照**：块扩散草稿、马尔可夫修正与置信调度原理见原论文[S1][S2]；DeepInfer 参考实现中的 `DFlash` 草稿、`MTPVarlen::schedule` 与 TileLang 累乘排序核见参考源码[S3][S4]。
 - **上游 `DFlash` / `DSpark` 与自适应验证**：上游 `qwen3_dflash.py` 与 `qwen3_dspark.py` 实现块非因果草稿、`DSparkMarkovHead` 与 `ConfidenceHead`[C6][C7]；MRV2 `AdaptiveVerificationManager` 吞吐目标最大化位于 `adaptive_verification.py`[C8]。
-- **昇腾 `v0.30.0` 双轨实现**：MRV1 草稿分派与 `DynamicSpecScheduler` 周期预算截断见 `spec_decode/__init__.py` 与 `spec_decode/utils.py`[C11][C12]；`DFlash2` 选点与 MRV2 `AscendDSparkSpeculator` 分别见 `qwen3_dflash2.py` 与 `worker/v2/spec_decode/dspark/speculator.py`[C15][C14]。
+- **从置信度到验证行数**。昇腾 `AscendDSparkSpeculator` 负责起草[C14]。`AdaptiveVerificationManager` 与 `assign_draft_token_budget` 分别管理批预算与逐请求分配[C10][C12]。DFlash2 候选选择和图捕获入口见[C15][C16]。
 - **数值推导与待核边界**：本页词分、条件接受概率与 `10 ms / 20 ms` 耗时属教学假设[A]；`422 / 243.4 token/s` 与 `11.54 ms` 盈亏平衡线由目标公式严格推出[D]；不同模型与昇腾卡型下的置信头校准度及实际线上吞吐提升仍须真机同负载实测[I]。

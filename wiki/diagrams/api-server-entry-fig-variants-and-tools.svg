@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="API server 兼容协议路由矩阵、prompt_embeds 护栏与工具调用双端闭环">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="兼容协议在模板、分词、默认生成长度与会话保存上各有差异。开启提示词嵌入要检查模型类型和稠密化字节上限，工具模板与解析器须配对。">
   <title>API server 兼容协议路由、prompt_embeds 稠密化前 2 GiB 护栏与工具调用四站闭环</title>
-  <desc>对比四条兼容路由在模板与分词跳过、默认 max_tokens=16 及内存会话保存上的差异，标明 v0.30.0+ 的 --enable-prompt-embeds 护栏（拒绝 encoder-decoder 与稠密化前默认 2 GiB 字节上限），并展示工具调用四站闭环。</desc>
+  <desc>兼容协议在模板、分词、默认生成长度与会话保存上各有差异。开启提示词嵌入要检查模型类型和稠密化字节上限，工具模板与解析器须配对。</desc>
   <defs>
     <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#4d5652"/>
@@ -63,7 +63,7 @@
   <text x="664" y="118" font-family="var(--font-sans)" font-size="12.5" fill="#17211f">• Chat 块套模板；Comp 不套</text>
   <text x="664" y="139" font-family="var(--font-sans)" font-size="12" fill="#17211f">• Comp 禁配 echo / prompt_logprobs</text>
   <line x1="664" y1="152" x2="872" y2="152" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="664" y="172" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#8f3229">v0.30.0+ 通用安全护栏：</text>
+  <text x="664" y="172" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#8f3229">提示词嵌入安全检查：</text>
   <text x="664" y="193" font-family="var(--font-sans)" font-size="12.5" fill="#8f3229">✗ 拒绝 encoder-decoder 模型</text>
   <text x="664" y="214" font-family="var(--font-sans)" font-size="12.5" fill="#8f3229">✗ 稠密化前默认字节上限 2 GiB</text>
   <text x="768" y="236" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">VLLM_MAX_EMBED_DECODE_BYTES</text>

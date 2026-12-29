@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="模型运行器单槽位状态机：空闲与已占用严格交替、原地回放覆写风险与三层寿命标尺" font-family="var(--font-sans)">
-  <title>模型执行单槽状态机、报错保护边、原地回放覆写风险与运行器三层对象寿命</title>
-  <desc>NPUModelRunner ExecuteModelState single-slot state machine cycling between EMPTY (state=None) and OCCUPIED (holding logits, hidden, attn_meta) via RPC 1 execute_model() and RPC 2 sample_tokens(), RuntimeError State error loop when execute_model fires on non-empty slot, ACL graph in-place replay buffer overwrite hazard, 4 non-state early exits (0 token KV collab, PP non-last stage without broadcast_pp_output, Pooling, idle DP _dummy_run), and 3-tier lifetime ruler (service-wide KV/ACL graph, cross-step input_batch migrating to MRV2 in v0.32.0rc+, inter-RPC ExecuteModelState).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="执行状态从空槽到持有批次与隐藏向量，再由采样调用取走。图回放会覆写固定输出缓冲，下一次使用前须完成当前批的读取。" font-family="var(--font-sans)">
+  <title>两次调用之间的状态寿命与缓冲覆写风险</title>
+  <desc>执行状态从空槽到持有批次与隐藏向量，再由采样调用取走。图回放会覆写固定输出缓冲，下一次使用前须完成当前批的读取。</desc>
   <defs>
     <marker id="sm-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -29,15 +29,15 @@
   <!-- State Node 2: OCCUPIED (Middle-Right) -->
   <rect x="442" y="102" width="222" height="104" rx="18" fill="#fff4cf" stroke="#c78300" stroke-width="2"/>
   <text x="553" y="134" text-anchor="middle" font-size="15.5" font-weight="700" fill="#936300">OCCUPIED（已占）</text>
-  <text x="553" y="158" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">单槽存 12 项张量引用</text>
-  <text x="553" y="180" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">logits · hidden · attn_meta</text>
+  <text x="553" y="158" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">状态含 10 个字段</text>
+  <text x="553" y="180" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">批次 · 隐藏向量 · 元数据</text>
   <text x="553" y="198" text-anchor="middle" font-size="13.5" fill="#936300">零拷贝，延长张量寿命</text>
 
   <!-- Top Arc: RPC 1 execute_model (EMPTY -> OCCUPIED) -->
   <path d="M 190 102 C 250 48, 420 48, 480 100" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#sm-arr-teal)"/>
   <rect x="234" y="42" width="204" height="44" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
   <text x="336" y="61" text-anchor="middle" font-size="13" font-weight="700" font-family="var(--font-mono)" fill="#065f56">RPC 1: execute_model()</text>
-  <text x="336" y="80" text-anchor="middle" font-size="13" fill="#4d5652">前向+选行写槽，返回 None</text>
+  <text x="336" y="80" text-anchor="middle" font-size="13" fill="#4d5652">末段写槽，返回 None</text>
 
   <!-- Bottom Arc: RPC 2 sample_tokens (OCCUPIED -> EMPTY) -->
   <path d="M 480 208 C 420 264, 250 264, 190 210" fill="none" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#sm-arr-indigo)"/>
@@ -49,8 +49,8 @@
   <path d="M 624 102 C 654 58, 720 58, 738 80" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#sm-arr-red)"/>
   <rect x="688" y="82" width="196" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
   <text x="786" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">✗ 槽非空再调前向</text>
-  <text x="786" y="127" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#8f3229">State error</text>
-  <text x="786" y="146" text-anchor="middle" font-size="13" fill="#4d5652">RuntimeError 拒绝覆写</text>
+  <text x="786" y="127" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#8f3229">覆写风险</text>
+  <text x="786" y="146" text-anchor="middle" font-size="13" fill="#4d5652">旧批数据可能丢失</text>
 
   <!-- In-Place Replay Overwrite Hazard Box linked to OCCUPIED -->
   <path d="M 664 182 L 686 196" fill="none" stroke="#b54237" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#sm-arr-red)"/>
@@ -63,11 +63,11 @@
   <!-- Early Exits (Stay in EMPTY, bypass slot!) -->
   <path d="M 126 208 L 126 290" fill="none" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#sm-arr-ink)"/>
   <rect x="16" y="294" width="868" height="72" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="30" y="319" font-size="14" font-weight="700" fill="#7a3a6a">不写槽四条旁路（保持 EMPTY；PP 开 broadcast_pp_output 收齐 logits 后仍写槽）：</text>
+  <text x="30" y="319" font-size="14" font-weight="700" fill="#7a3a6a">特殊路径要看谁消费状态，不能一概按普通末段采样处理</text>
   <rect x="30" y="330" width="182" height="26" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
   <text x="121" y="348" text-anchor="middle" font-size="13" fill="#4d5652">0 token：空返 / KV 协作</text>
   <rect x="222" y="330" width="280" height="26" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
-  <text x="362" y="348" text-anchor="middle" font-size="13" fill="#4d5652">PP 非末段（未开 broadcast_pp_output）</text>
+  <text x="362" y="348" text-anchor="middle" font-size="13" fill="#4d5652">PP 非末段：传中间张量</text>
   <rect x="512" y="330" width="166" height="26" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
   <text x="595" y="348" text-anchor="middle" font-size="13" fill="#4d5652">Pooling：直出向量</text>
   <rect x="688" y="330" width="182" height="26" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
@@ -77,7 +77,7 @@
   <line x1="16" y1="384" x2="884" y2="384" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
   <!-- Section 2: 3-Tier Lifetime Ruler -->
-  <text x="16" y="410" font-size="16" font-weight="700" fill="#17211f">② NPUModelRunner 对象三层寿命标尺（读 6,771 行源码定位坐标）</text>
+  <text x="16" y="410" font-size="16" font-weight="700" fill="#17211f">② 从服务期、请求期和步内看 NPUModelRunner 的对象寿命</text>
 
   <!-- Bar 1: Service-wide -->
   <rect x="16" y="426" width="868" height="34" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
@@ -87,12 +87,12 @@
   <!-- Bar 2: Cross-step -->
   <rect x="16" y="468" width="646" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <text x="30" y="490" font-size="14" font-weight="700" fill="#065f56">跨步增量改（活在多步间）</text>
-  <text x="234" y="490" font-size="13.5" fill="#4d5652">input_batch 持久批次 · 块表 · 接受数表 · 异步留卡 token</text>
-  <text x="674" y="490" font-size="13" fill="#66716d">v0.32.0rc+ 迁入 MRV2 常驻</text>
+  <text x="234" y="490" font-size="13.5" fill="#4d5652">固定行请求状态 · 块表 · 留在设备的采样词</text>
+  <text x="674" y="490" font-size="13" fill="#66716d">常驻输入缓冲按步复用</text>
 
   <!-- Bar 3: Inter-RPC -->
   <rect x="16" y="510" width="460" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="30" y="532" font-size="14" font-weight="700" fill="#936300">步内 / 两次 RPC 间</text>
-  <text x="196" y="532" font-size="13.5" fill="#4d5652">拼装输入 · 层间激活 · ExecuteModelState</text>
+  <text x="196" y="532" font-size="13.5" fill="#4d5652">本步视图 · 层间激活 · ExecuteModelState</text>
   <text x="488" y="532" font-size="13.5" fill="#8f3229">用完即清，下步原地覆写</text>
 </svg>

@@ -62,7 +62,7 @@
   <text x="28" y="341" font-size="12" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700" fill="#065f56">logprobs=k</tspan> 内部最多 k+1 项（Chat top_logprobs 最多 k 项）</text>
   <text x="28" y="365" font-size="12.5" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">logprob_token_ids</tspan>（≤128）：定向 gather，不限制生成</text>
   <text x="28" y="389" font-size="12.5" fill="#4d5652">• <tspan font-family="var(--font-mono)">flat_logprobs=True</tspan>（Python）：4 条连续数组降 GC</text>
-  <text x="40" y="409" font-size="12.5" fill="#4d5652">（注：MTP 路径未贯通）</text>
+  <text x="40" y="409" font-size="12.5" fill="#4d5652">（按输出位置对齐）</text>
 
   <!-- Right Half: V1 External Beam Search + Prompt-Inclusive Length Penalty -->
   <circle cx="480" cy="24" r="12" fill="#c78300"/>

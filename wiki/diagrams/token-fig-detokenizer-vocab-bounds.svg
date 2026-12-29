@@ -102,5 +102,5 @@
   <text x="686" y="397" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#936300">媒体占位编号</text>
 
   <!-- Bottom Boundary Rule Strip -->
-  <text x="450" y="438" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">放行区间：0 ≤ id ≤ max(tokenizer.max_token_id, vocab_size-1) ｜ 兼顾预留行与媒体占位</text>
+  <text x="450" y="438" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">有分词器：0 ≤ id ≤ max(tokenizer.max_token_id, vocab_size-1) ｜ 兼顾预留行与媒体占位</text>
 </svg>

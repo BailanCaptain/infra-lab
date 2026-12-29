@@ -1,14 +1,18 @@
 mode: native-svg
 id: sampling-adv-fig-pipeline
 caption: >-
-  vLLM V1 Sampler 的严格执行顺序与 vllm-ascend v0.30.0 昇腾快慢路径分流：先按 logprobs_mode 抓取原始概率，再在贪心分流前依次执行不可保序规则（白名单/禁词/MinTokens/偏置与非保序自定义处理器）、三类重复惩罚和思考预算干预，随后进入整批贪心快退或温度缩放、可保序规则（min_p）、Top-k/Top-p 截断与 Gumbel-max 抽取；昇腾侧用 Triton 加速惩罚、用 sort+mask 规避混合 k 下 npu_top_k_top_p 的 5~28ms 退化，并用独立流 Gumbel-max 消除 torch.multinomial 的 CPU-NPU 同步。
+  沿一行词表分数看采样顺序。偏置先于重复惩罚，禁词与自定义处理器随后生效，思考预算在温度缩放前处理。下半部对照昇腾 Top-k / Top-p 分派条件，以及随机行和贪心行怎样选词。
 size: [900, 490]
 pins:
-  - source: vllm@ced6857a:vllm/v1/sample/sampler.py#L73-L150
-    symbols: [raw_logprobs, apply_logits_processors, gather_specific_token_logprobs, gather_logprobs]
-  - source: vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L300
-    symbols: [sample, all_greedy, apply_temperature, argmax_invariant, topk_topp_sampler]
-  - source: vllm@ced6857a:vllm/v1/sample/sampler.py#L395-L420
-    symbols: [apply_logits_processors, apply_penalties, thinking_budget_state_holder, apply_to_logits]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L167
-    symbols: [AscendSampler, AscendTopKTopPSampler, random_sample, apply_penalties, _apply_top_k_top_p_pytorch, VLLM_BATCH_INVARIANT]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L131-L222
+    symbols: [compute_topk_scores, processed_logits, logprob_token_ids_state]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L223-L357
+    symbols: [sample, apply_temperature, apply_min_p, apply_top_k_top_p]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L42-L119
+    symbols: [logits_processors, penalties_state, bad_words_state, thinking_budget_state]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/sample/categorical_sample.py#L148-L306
+    symbols: [_categorical_sample_kernel, greedy_token, block_mass, categorical_token]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38'
+    symbols: [NPU_TOP_K_TOP_P, npu_top_k_top_p]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_triton.py#L108-L150'
+    symbols: [categorical_sample, gumbel_sample]

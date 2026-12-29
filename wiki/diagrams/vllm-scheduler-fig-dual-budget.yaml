@@ -1,22 +1,20 @@
 mode: native-svg
 id: vllm-scheduler-fig-dual-budget
 caption: >-
-  vLLM V1 统一 Scheduler 的双预算机制、非对称队列漏斗与 Qwen3-8B 默认预算比例视图：顶部用示意条对比 v0.30.0+
-  调度位置预算（max_num_scheduled_tokens）与输入容量预算（max_num_batched_tokens 额外扣
-  max_num_new_slots_for_drafting）；中部展示 running 续跑优先（缺块抢占并锁死 waiting、延迟释放止损）
-  到三门槛准入再进 waiting（full_isl 预检、缺块不抢占直接 break）的非对称决策漏斗；底部按真实比例画出
-  常规 serve 默认 2048 预算下满载 256 条 decode 仅占 256 token（12.5%），直观说明余量留给长提示词分块。
+  调度位置按本步新位置扣减，输入容量还要预留草稿槽。普通等待请求受名额与双预算限制，满额时仍可能只发起异步 KV 拉取。
 size: [900, 540]
 pins:
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L595'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L752'
     symbols:
       - schedule
       - max_num_scheduled_tokens
       - max_num_new_slots_for_drafting
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1535'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1853-L1914'
     symbols:
       - _preempt_request
       - _update_after_schedule
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L952-L971'
     symbols:
       - BalanceScheduler
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1090-L1116
+    symbols: [loads_only, input_budget]

@@ -25,5 +25,5 @@ texts:
   - { at: [265, 193], text: 前进一个物理页：64B, anchor: middle, strong: true }
   - { at: [430, 270], text: 视图跳过空白；原有块号与分配保持不变, anchor: middle, note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L100
+  - source: vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L100
     symbols: [stride]

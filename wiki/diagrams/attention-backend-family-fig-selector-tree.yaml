@@ -1,12 +1,14 @@
 mode: native-svg
 id: attention-backend-family-fig-selector-tree
 caption: >-
-  昇腾注意力后端选择决策树（v0.30.0 主基线及 v0.32.0rc+ 演进）：左侧为模型层直报的 Linear（KDA / GDN）旁路；右侧为平台 get_attn_backend_cls 依次穿越前置特判（FA3 及 v0.32.0rc+ 新增 FA / flash_attention_v3）、310P 兼容族、MRV2 PCP，最终落入 (use_mla, use_sparse, use_compress) 三元组 4 项映射表。
+  平台先检查专用 FA 路径、310P 兼容族与 PCP，再用 MLA、稀疏和压缩标志选择后端。线性层可直接声明实现。选中后还需检查后端声明的缓存精度。
 size: [900, 540]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L290
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L413-L513
     symbols: [get_attn_backend_cls, AscendFABackend, AscendAttentionBackend, AscendMLABackend, AscendSFABackend, AscendDSABackend, AscendAttentionBackend310]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L60
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L11-L66
     symbols: [AscendFABackend]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L462-L512
     symbols: [_validate_flash_attn_backend, _validate_flash_attn_npu_3]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2194-L2223
+    symbols: [_validate_flash_attn_npu_3, FLASH_ATTN_NPU_3]

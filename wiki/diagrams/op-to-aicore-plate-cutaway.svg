@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 588" width="860" height="588" role="img" aria-label="从算子调用到 AI Core 硬件流水的四级立体拆解剖面图：主机侧 HOST TILING 计算分块与 tilingKey，经异步 TASK STREAM 提交至设备侧，从 GM TILES 全局显存经搬入段分流送入 L1/L0 → CUBE 矩阵路或 UB → VECTOR 向量路，算完经各自写回通路（FixPipe 或 MTE3，图中以 MTE OUT 概括 CopyOut 阶段）落回 GM" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 588" width="860" height="588" role="img" aria-label="主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。以带残差的归一化为例，融合可以复用中间值，仍需写回残差。" font-family="var(--font-sans)">
   <title>从主机算子调用落到 AI Core 执行的四级立体剖面：Host 侧 op_host 先按片上可用缓冲（如扣除 UB_USED 预留开销后的 UB 容量）完成分块规划与 tilingKey 选择，将任务描述符推入异步 TASK STREAM；设备侧按分块从 GM TILES 分流搬入 L1/L0 → CUBE（经 L0C → FixPipe → GM 写回）或 UB → VECTOR（经 UB → MTE3 → GM 写回，图中以 MTE OUT 统一示意 CopyOut 写出阶段）。</title>
-  <desc>关联源码符号：forward_oot, UB_USED；对应硬件与代码术语：Host op_host (tilingKey, TilingData), GM TILES, TASK STREAM, AI Core (L1→L0A/B→Cube, UB→Vector), CopyIn/Compute/CopyOut (L0C→FixPipe→GM, UB→MTE3→GM, MTE OUT)。</desc>
+  <desc>主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。以带残差的归一化为例，融合可以复用中间值，仍需写回残差。</desc>
 
   <image href="./wiki-illustrations/op-to-aicore-cutaway.webp" x="121" y="130" width="619" height="317" preserveAspectRatio="xMidYMid meet"/>
 

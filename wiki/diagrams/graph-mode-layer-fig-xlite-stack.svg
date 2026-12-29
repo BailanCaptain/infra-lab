@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 454" width="900" height="454" role="img" aria-label="图模式三层分工与 Xlite 按本步最大 DP 位置数分派预算标尺" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 454" width="900" height="454" role="img" aria-label="左侧展示普通 FX 分段、编译与图回放，Breakable ACLGraph 在运行时切分。右侧的 Xlite 示例按各组本步位置数的最大值判断，120 在预算 128 内，160 则退回原生路径。" font-family="var(--font-sans)">
   <title>昇腾图栈三层分工与 Xlite 预算分派标尺（decode-only 为什么也能跑小 prefill）</title>
-  <desc>Three-layer graph stack (torch.compile, AscendCompiler, ACLGraphWrapper) alongside Xlite per-step max-DP token budget bar</desc>
+  <desc>左侧展示普通 FX 分段、编译与图回放，Breakable ACLGraph 在运行时切分。右侧的 Xlite 示例按各组本步位置数的最大值判断，120 在预算 128 内，160 则退回原生路径。</desc>
   <defs>
     <marker id="xl-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
@@ -14,7 +14,7 @@
   <circle cx="38" cy="74" r="12" fill="#4c65b6"/>
   <text x="38" y="79" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">1</text>
   <text x="58" y="79" font-size="15" font-weight="700" fill="#3a4f93">上游 torch.compile 分段框架</text>
-  <text x="30" y="108" font-size="13" fill="#4d5652">PIECEWISE 按 splitting_ops 切开；FULL 清空切分表</text>
+  <text x="30" y="108" font-size="13" fill="#4d5652">普通分段按切点切开，纯 FULL 清空切点</text>
 
   <line x1="210" y1="128" x2="210" y2="152" stroke="#4d5652" stroke-width="1.7" marker-end="url(#xl-arr)"/>
 
@@ -32,7 +32,7 @@
   <text x="38" y="309" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">3</text>
   <text x="58" y="309" font-size="15" font-weight="700" fill="#065f56">ACLGraphWrapper（改怎么提交）</text>
   <text x="30" y="335" font-size="13.5" fill="#4d5652">启动期按固定宽度从大到小录图，运行期单次提交</text>
-  <text x="30" y="354" font-size="13.5" fill="#065f56">服务期遇未录形状直接拒绝，绝不临时补录</text>
+  <text x="30" y="354" font-size="13.5" fill="#065f56">描述符命中已有图时复用已录任务</text>
 
   <!-- Vertical divider -->
   <line x1="426" y1="16" x2="426" y2="372" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>

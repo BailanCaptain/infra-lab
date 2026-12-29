@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="多模态编码器缓存媒体键命中引用 2→1→0 入可回收队列、显式评分分支与视觉编码 256 档装箱双流事件同步" font-family="var(--font-sans)">
-<title>多模态缓存与视觉图回放：媒体键引用 2→1→0 演进、显式 10 万主机槽分支与 256 档装箱事件同步</title>
-<desc>上半展示同图 X 在两条请求中按 mm_hash(X) 经 check_and_update_cache 命中免跑 ViT、引用 2→1→0 后由 _preempt_request/free 转入 freeable 可回收队列，以及默认单级 EncoderCacheManager (FIFO) 与显式配置的 ScoreEncoderCacheManager 分支内 Pinned CPU 100,000 槽按 freq×cal_cost 晋升（不含 clock；NPU 淘汰按 (freq+clock)×cal_cost，v0.30.0 MRV1）；下半展示未命中时按 cudagraph_mm_encoder=True 与 token_budget 做 96+160=256 与 192 余 64 槽装箱（超档退 Eager）、EncoderAclGraphManager 主流拷入 input_buffers→replay() 与侧流 update_encoder_graph_params 刷 cu_seqlens 后 Event Record 放行跑 FIA、Scatter 散回原序，以及 msmodelslim + msprobe（PrecisionDebugger / AclGraphDumper）工具闭环。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="多模态编码器缓存媒体键命中引用 2→1→0 入可回收队列、显式评分分支与视觉编码 512 档整批双流事件同步" font-family="var(--font-sans)">
+<title>多模态缓存与视觉图回放：媒体键引用 2→1→0 演进、显式 10 万主机槽分支与 512 档整批事件同步</title>
+<desc>媒体引用归零后进入可回收队列。评分管理器仅记录晋升计划。视觉编码按长度降序，在当前路径为整批 448 槽选择 512 档，侧流等待输入就绪再更新参数。</desc>
 <defs>
   <marker id="mm-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
@@ -69,10 +69,10 @@
 <text x="743" y="121" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">① 默认单级编码器缓存管理器</text>
 <text x="743" y="144" text-anchor="middle" font-size="12" fill="#4d5652">仅卡上槽池 · 满池按先进先出淘汰</text>
 <rect x="626" y="172" width="234" height="90" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-<text x="743" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">② 显式开启的评分缓存分支</text>
+<text x="743" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">② 调度器评分策略</text>
 <text x="743" y="214" text-anchor="middle" font-size="12" fill="#17211f">评分编码器缓存管理器</text>
-<text x="743" y="235" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">主机锁页内存 10 万槽二级托底</text>
-<text x="743" y="254" text-anchor="middle" font-size="12" fill="#4d5652">频次×代价晋升（v0.30.0 一代运行器）</text>
+<text x="743" y="235" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">主机预算 10 万槽 · 仅记账</text>
+<text x="743" y="254" text-anchor="middle" font-size="12" fill="#4d5652">标准运行器未接通晋升搬运</text>
 
 <g fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#mm-teal)">
   <line x1="256" y1="148" x2="272" y2="148"/>
@@ -82,27 +82,27 @@
 <rect x="14" y="302" width="872" height="326" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
 <circle cx="36" cy="326" r="11" fill="#c78300"/>
 <text x="36" y="330.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
-<text x="54" y="331" font-size="15.5" font-weight="700" fill="#17211f">未命中轨：升序预算装箱（256 档双桶算例）→ 侧流事件等待/放行 → 恢复原序</text>
+<text x="54" y="331" font-size="15.5" font-weight="700" fill="#17211f">未命中轨：降序排列后整批选图（512 档）→ 侧流事件等待/放行 → 恢复原序</text>
 <line x1="28" y1="346" x2="872" y2="346" stroke="#d8d8cf" stroke-width="1.2"/>
 
-<!-- Step 1: ViT Ascending Packing (96+160=256, 192+64 pad) -->
+<!-- Step 1: ViT budget for one batch -->
 <rect x="26" y="358" width="278" height="256" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-<text x="165" y="380" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">① 升序预算装箱（256 档示意）</text>
-<text x="165" y="401" text-anchor="middle" font-size="12" fill="#4d5652">原序 [M₀:160, M₁:192, M₂:96] → 升序</text>
+<text x="165" y="380" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">① 整批选图（256 与 512 档）</text>
+<text x="165" y="401" text-anchor="middle" font-size="12" fill="#4d5652">原序 [M₀:160, M₁:192, M₂:96] → 降序</text>
 
 <rect x="38" y="411" width="254" height="60" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-<text x="165" y="429" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">桶 0：96 + 160 = 256 槽（满载）</text>
-<rect x="52" y="437" width="84" height="24" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
-<rect x="136" y="437" width="140" height="24" rx="3" fill="#b8efe4" stroke="#087f73" stroke-width="1.1"/>
-<text x="94" y="453.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">M₂:96</text>
-<text x="206" y="453.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">M₀:160</text>
+<text x="165" y="429" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">降序前两项：192 + 160 = 352</text>
+<rect x="52" y="437" width="122" height="24" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+<rect x="174" y="437" width="102" height="24" rx="3" fill="#b8efe4" stroke="#087f73" stroke-width="1.1"/>
+<text x="113" y="453.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">M₁:192</text>
+<text x="225" y="453.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">M₀:160</text>
 
 <rect x="38" y="481" width="254" height="60" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
-<text x="165" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">桶 1：192 槽进 256 档，余 64 槽</text>
-<rect x="52" y="507" width="168" height="24" rx="3" fill="#fde598" stroke="#c78300" stroke-width="1.1"/>
-<rect x="220" y="507" width="56" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1" stroke-dasharray="4 3"/>
-<text x="136" y="523.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">M₁:192 槽</text>
-<text x="248" y="523.5" text-anchor="middle" font-size="12" fill="#66716d">余64</text>
+<text x="165" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">加 M₂ 的 96 槽，整批选 512 档</text>
+<rect x="52" y="507" width="196" height="24" rx="3" fill="#fde598" stroke="#c78300" stroke-width="1.1"/>
+<rect x="248" y="507" width="28" height="24" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="136" y="523.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">合计 448 槽</text>
+<text x="262" y="523.5" text-anchor="middle" font-size="12" fill="#66716d">64</text>
 
 <text x="165" y="564" text-anchor="middle" font-size="12" fill="#17211f">挑最小可容预算图；超最大档退回逐算子</text>
 <text x="165" y="586" text-anchor="middle" font-size="12" fill="#4d5652">开启视觉编码器静态图开关</text>
@@ -120,7 +120,7 @@
 
 <rect x="334" y="516" width="278" height="86" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
 <text x="473" y="537" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">侧流：刷新编码图动态参数</text>
-<text x="473" y="560" text-anchor="middle" font-size="12" fill="#17211f">刷新本桶真实累计序列长度边界</text>
+<text x="473" y="560" text-anchor="middle" font-size="12" fill="#17211f">等主流拷贝完成，刷新序列边界</text>
 <text x="473" y="583" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">[事件放行点] 打点唤醒主流继续</text>
 <path d="M566 516v-14" fill="none" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#mm-plum)"/>
 

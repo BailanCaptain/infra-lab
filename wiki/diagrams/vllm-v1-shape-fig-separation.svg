@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="vLLM V1 两道边界紧凑消息载荷与单卡、多卡、DP 空闲陪跑拓扑对照" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="前端与引擎交换请求和输出，引擎与 Worker 交换计划和回执。普通生成走 NPUModelRunner，纯多模态编码器另行分流。下方比较单卡、多卡与跨组陪跑。" font-family="var(--font-sans)">
   <title>vLLM V1 两道边界消息契约（首步/续步/结束）与三种执行拓扑对照</title>
-  <desc>Zone 1 details wire-level payloads across Boundary 1 (ZMQ EngineCoreRequest/Outputs) and Boundary 2 (SchedulerOutput new_reqs, cached_reqs, finished_req_ids plus ModelRunnerOutput; v0.30.0 default MRV1, v0.34.0+ unified MRV2); Zone 2 contrasts TP=1 in-process UniprocExecutor, multi-rank SHM broadcast, and MoE DP+EP idle dummy_batch participation.</desc>
+  <desc>前端与引擎交换请求和输出，引擎与 Worker 交换计划和回执。普通生成走 NPUModelRunner，纯多模态编码器另行分流。下方比较单卡、多卡与跨组陪跑。</desc>
   <defs>
     <marker id="v1-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
     <marker id="v1-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#c78300"/></marker>
@@ -36,10 +36,10 @@
   <text x="818" y="132" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">HBM 常驻不动</text>
   <text x="818" y="156" text-anchor="middle" font-size="13.5" fill="#4d5652">权重 + KV 张量</text>
   <text x="818" y="180" text-anchor="middle" font-size="13.5" fill="#4d5652">本地请求缓存</text>
-  <text x="818" y="218" text-anchor="middle" font-size="13" fill="#4d5652">v0.30.0</text>
-  <text x="818" y="236" text-anchor="middle" font-size="13" fill="#4d5652">默认一代运行器</text>
-  <text x="818" y="268" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">v0.34.0+</text>
-  <text x="818" y="286" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">全面二代运行器</text>
+  <text x="818" y="218" text-anchor="middle" font-size="13" fill="#4d5652">普通生成</text>
+  <text x="818" y="236" text-anchor="middle" font-size="13" fill="#4d5652">V2 常驻缓冲</text>
+  <text x="818" y="268" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">纯编码器</text>
+  <text x="818" y="286" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">独立执行对象</text>
 
   <!-- Boundary 1: ZMQ Packets (x=144..336) -->
   <text x="240" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="#66716d">边界 1 · ZMQ（不传文字）</text>

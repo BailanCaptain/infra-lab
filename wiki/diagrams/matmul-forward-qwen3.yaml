@@ -25,11 +25,11 @@ texts:
 pins:
   - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L81-L116'
     symbols: [Qwen2MLP, gate_up_proj, act_fn, down_proj]
-  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L250'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L176-L265'
     symbols: [Qwen3DecoderLayer, post_attention_layernorm, mlp]
-  - source: 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L155'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/layers/activation.py#L116-L158'
     symbols: [SiluAndMul, forward_native]
-  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L220'
+  - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L133-L220'
     symbols: [Qwen3MoeSparseMoeBlock, FusedMoEFactory]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L328-L398'
     symbols: [AscendRowParallelLinear, reduce_results]

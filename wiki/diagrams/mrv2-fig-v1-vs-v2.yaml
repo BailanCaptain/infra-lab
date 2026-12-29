@@ -1,16 +1,20 @@
 mode: native-svg
 id: mrv2-fig-v1-vs-v2
 caption: >-
-  Model Runner V1 与 V2 跨代架构与常驻设备缓冲全景蓝图（v0.30.0 主基线）：上区对照 MRV1 主机侧逐组重建（NPUInputBatch._update_states / _prepare_inputs）与 MRV2 固定请求行 UVA 持久态（AscendRequestState）及异步索引上传（async_copy_to_gpu）；下区展示 MRV2 NPU 常驻 AscendInputBuffers（含 query_start_loc max_num_reqs+2 FIA 尾格与零拷贝 CPU 视图）、Triton AscendBlockTables、2 MiB 对齐共享 KV 底板及 PCP/EPLB/spec_decode 模块化挂载。
+  Model Runner V2 是 v0.34.0 普通生成唯一的默认执行架构。左侧逐帧拼装仅作设计对照，右侧展示固定请求行、异步索引上传、常驻输入缓冲与分组块表。
 size: [1160, 650]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/input_batch.py#L29-L85
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/input_batch.py#L29-L80
     symbols: [AscendInputBuffers, AscendInputBatch, query_start_loc, seq_lens_cpu]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/states.py#L24-L46
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/states.py#L24-L48
     symbols: [AscendRequestState, num_computed_tokens_cpu]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/block_table.py#L29-L60
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L29-L64
     symbols: [AscendBlockTables]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L135-L170
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L163-L180
     symbols: [NPUModelRunner, GPUModelRunner, supports_standardized_shared_kv_backing]
-  - source: vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L99-L149
-    symbols: [use_v2_model_runner, apply_v2_model_runner_config_patch]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L697
+    symbols: [_make_model_runner, MMEncoderModelRunner, NPUModelRunner]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L895-L948
+    symbols: [can_share_full_and_sliding_kv_cache]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1016
+    symbols: [idx_mapping, async_copy_to_gpu]

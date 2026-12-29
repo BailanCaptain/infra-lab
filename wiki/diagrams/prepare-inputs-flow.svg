@@ -87,5 +87,5 @@
   <text x="700" y="40" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">交给谁</text>
   <text x="24" y="252" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">竖虚线左边是 A，右边是 C</text>
   <text x="24" y="274" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">块长按 4 个位置（示意）</text>
-  <text x="24" y="296" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">持久批次里的块表：A [7, 2]，C [9]</text>
+  <text x="24" y="296" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">常驻请求行的块表：A [7, 2]，C [9]</text>
 </svg>

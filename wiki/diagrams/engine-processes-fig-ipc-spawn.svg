@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 712" width="1160" height="712" role="img" aria-label="vLLM V1 跨进程通信拓扑（进程间消息 / 共享内存 / 卡间集合通信）与复刻对比新建进程地址空间隔离时间轴" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 712" width="1160" height="712" role="img" aria-label="多前端用共享计数做准入，通过 ZMQ 接入引擎。多进程执行器广播计划给各卡 Worker。下方对比 fork 与 spawn 下状态继承和插件初始化的区别。" font-family="var(--font-sans)">
   <title>跨进程通信拓扑（进程间消息 / 共享内存 / 集合通信）与复刻对比新建进程隔离时间轴</title>
-  <desc>上半绘制多 API 前端（--headless 不启动）经 64B 槽位对齐的 SharedAdmissionStats 与 ZMQ IPC/TCP 接入 EngineCore（SchedulerOutput, patch_engine_core, init_ascend_config），经 mp MultiprocExecutor 的 rpc_broadcast_mq (SHM) 广播至 1:1 绑定 Ascend NPU (davinci 0..k) 的 NPUWorker 并通过 HCCL Ring/Mesh 直连（对比 uni / UniProc 进程内直调）；下半以 t0→t3 时间轴对比 fork 的 Y 形 COW 分叉与 spawn（CLI 默认，受 CUDA/XPU/Ray Actor/--numa-bind/WSL 触发）的空屋逐进程补丁装配（NPUWorker.__init__, adapt_patch + init_ascend_config）；底部标注 MRV1 动态 EPLB（DYNAMIC_EPLB 需置 daemon=False）与 MRV2 的 AscendEPLBController。</desc>
+  <desc>多前端用共享计数做准入，通过 ZMQ 接入引擎。多进程执行器广播计划给各卡 Worker。下方对比 fork 与 spawn 下状态继承和插件初始化的区别。</desc>
   <defs>
     <marker id="ep-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
     <marker id="ep-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
@@ -201,5 +201,5 @@
 
   <!-- Dynamic EPLB daemon=False strip -->
   <rect x="146" y="672" width="998" height="28" rx="5" fill="#f7e7f2" stroke="#c998bd" stroke-width="1.1"/>
-  <text x="160" y="691" font-size="12.5" fill="#7a3a6a"><tspan font-weight="700">MRV1 动态 EPLB：</tspan>Worker 起子进程须设 daemon=False（需开 DYNAMIC_EPLB；MRV2 改走 AscendEPLBController）</text>
+  <text x="160" y="691" font-size="12.5" fill="#7a3a6a"><tspan font-weight="700">专家负载均衡：</tspan>--enable-eplb 启用后由 Worker 内的 AscendEPLBController 管理负载与布局。</text>
 </svg>

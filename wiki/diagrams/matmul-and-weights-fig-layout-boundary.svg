@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 274" width="900" height="274" role="img" aria-label="矩阵乘权重形状变换、昇腾 NZ 分块布局与动态 W8A8 执行链" font-family="var(--font-sans)">
   <title>权重从数学形状 [H, F] 到内存创建 [F, H]、昇腾按 BF16 与 W8A8 分流的加载后布局及执行链边界。</title>
-  <desc>展示线性层权重在数学公式、PyTorch 创建、昇腾加载后处理（BF16 保持 [F, H] 并按需转 NZ，W8A8 动态量化转置为 [H, F] 并条件转 FRACTAL_NZ）以及分别走 unquantized_gemm 或 npu_quant_matmul 执行的四重形态。</desc>
+  <desc>数学式把权重写成 H 行 F 列，表示 H 维输入产生 F 维输出。建层时按 F 行 H 列保存。昇腾 BF16 路径保留该方向，动态 W8A8 在加载后转置，再按配置决定是否转为分块格式。运行时才按本次输入量化激活。</desc>
   <defs>
     <marker id="mm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>

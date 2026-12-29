@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 422" width="900" height="422" role="img" aria-label="Qwen3-8B 36 层同构单残差流前向架构图，展示 embed_tokens 入口、单条 [T, 4096] 残差高速路、GQA 与 SwiGLU 双支路以及末层归一化与 lm_head">
   <title>Qwen3-8B 36 层同构单流残差前向栈</title>
-  <desc>横向展示 Qwen3-8B 从 embed_tokens 进入单条 [T, 4096] 残差高速路，循环穿过 36 个完全同构的 DecoderLayer（每层包含 input_layernorm + GQA 32Q:8KV 逐头 QK-Norm/RoPE 与 post_attention_layernorm + SwiGLU 12288），最终经 model.norm 与 lm_head 输出词表分数。</desc>
+  <desc>Qwen3-8B 的 T 个位置各有 4096 维。每层先做归一化和分组查询注意力，再做归一化和宽度为 12288 的 SwiGLU 前馈。36 层之间传递隐藏向量与残差。算上最后一次归一化，主干共 73 次 RMSNorm，另有逐头的 Q、K 归一化。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />
@@ -28,7 +28,7 @@
   <rect x="20" y="138" width="124" height="72" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6" />
   <text x="82" y="164" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="14" font-weight="700" fill="#065f56">embed_tokens</text>
   <text x="82" y="185" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" fill="#4d5652">[151936, 4096]</text>
-  <text x="82" y="203" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#065f56">查表得初始流</text>
+  <text x="82" y="205" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#065f56">查表得初始流</text>
 
   <!-- Arrow from embed_tokens onto main residual highway -->
   <path d="M 144 174 L 164 174 L 164 102 L 182 102" fill="none" stroke="#087f73" stroke-width="2.6" marker-end="url(#arr-t)" />
@@ -59,7 +59,7 @@
 
   <!-- Fused Add+RMSNorm Callout Tag between Sub-block 1 & 2 -->
   <rect x="464" y="114" width="194" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1" />
-  <text x="561" y="129" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">融合 npu_add_rms_norm_bias</text>
+  <text x="561" y="129" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">按配置融合残差加法与归一化</text>
 
   <!-- Sub-block 2: MLP SwiGLU (Amber) -->
   <path d="M 458 102 L 458 198 L 470 198" fill="none" stroke="#c78300" stroke-width="1.8" marker-end="url(#arr-a)" />

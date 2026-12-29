@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 396" width="900" height="396" role="img" aria-label="AscendLogitsProcessor._get_logits 三条出口通信分支与 skip_gather 早退路由图" font-family="var(--font-sans)">
   <title>AscendLogitsProcessor._get_logits 出口通信三分支与 skip_gather 早退对照</title>
-  <desc>左侧为已按 logits_indices 精选的隐藏向量 [N, H] 及 skip_gather=True 早退分支（仅本地 _apply_head，跳过收集与裁剪）；右侧纵向对照三条跨卡路由：路径 A 标准 TP 列切后一次 TP All-Gather 再按 org_vocab_size 裁剪，路径 B PCP 大于 1 时的先 PCP 后 TP 两级 All-Gather，以及路径 C 面向纯 DP MoE 的细粒度 lmhead_tp 经隐藏态交换、分段打分与 lmhead_all_to_all 重排。</desc>
+  <desc>从选出的 N 行隐藏向量开始。skip_gather 直接返回本卡得分，保留补齐列。完整词表有三条收集路径。标准 TP 拼一次，PCP 联合分片先按 PCP 再按 TP 拼接。细粒度输出头先补齐各卡打分行数，再交换隐藏向量、分段打分并把结果送回所属卡，最后裁掉多余行。</desc>
   <defs>
     <marker id="lm-br-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>

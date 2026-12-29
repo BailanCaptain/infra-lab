@@ -1,51 +1,31 @@
 pageId: short-request-first
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
-summary: >-
-  三车道等待队列（恢复/短/长）、long_max_wait_ms 队头提权、看取一致护栏与 ShortRequestFirstAsyncScheduler 在四版本保持稳定；
-  主要演进集中在 v0.32.0rc 起上游改用 kv_holding_waiting（仅持有 KV 块或异步加载 KV 的请求绕过 waiting，未开算的新语法请求留在 waiting），以及 v0.34.0 起移除 profiling_chunk_config（CPP）组合分支。
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
+summary: "只有进入普通等待队列的请求才参加三车道排序，持有缓存块的请求另行处理。"
 matrix:
-  - aspect: 三车道队列与 Pydantic 配置校验
+  - aspect: "配置和安装"
     cells:
-      releases/v0.30.0: "Pydantic `ShortRequestFirstConfig`（`extra=\"forbid\"`，默认 `False / 256 / 0.0`），同步与 `ShortRequestFirstAsyncScheduler` 均用三车道队列 [C1]"
-      releases/v0.32.0rc: "延续三车道队列、Pydantic 严校验与顶层弃用回退 [C4]"
-      releases/v0.34.0: "延续三车道队列与 Pydantic 校验（`ascend_config.py#L1726`）[C7]"
-      main: "延续同三车道队列与配置校验"
-  - aspect: 平台互斥校验与 `profiling_chunk_config`（CPP）
+      releases/v0.34.0: "默认关闭，长度门槛 `256`，等待提权默认 `0`。异步类安装三车道 [C1][C7]"
+      main: "保留配置校验和安装逻辑 [C2][C8]"
+  - aspect: "平台限制"
     cells:
-      releases/v0.30.0: "仅允许 FCFS，互斥 `batch_job_sched_config` 与 PD `kv_consumer`；允许与 CPP 同开（异步路径强检 MRV2）[C2]"
-      releases/v0.32.0rc: "延续相同互斥规则与 CPP 组合逻辑 [C5]"
-      releases/v0.34.0: "随 CPP 移除取消该组合分支，继续互斥非 FCFS、`batch_job_sched_config` 与 `kv_consumer` [C8]"
-      main: "延续无 CPP 互斥校验逻辑 [C10]"
-  - aspect: 上游挂起队列与安装范围
+      releases/v0.34.0: "要求 FCFS，拒绝批作业调度器和 `kv_consumer` [C3]"
+      main: "三项限制不变 [C4]"
+  - aspect: "等待队列"
     cells:
-      releases/v0.30.0: "上游维护 `waiting` 与 `skipped_waiting`；昇腾仅替换 `self.waiting`，挂起队列仍优先 [C3]"
-      releases/v0.32.0rc: "上游改为 `kv_holding_waiting`：仅已持 KV 块（`_holds_kv_blocks()`）或异步加载 KV 的请求绕过 `waiting`（`num_computed_tokens == 0` 的新语法请求留在 `waiting` 三车道）；昇腾仍只替换 `self.waiting` [C6]"
-      releases/v0.34.0: "延续 `kv_holding_waiting` 仅 KV 持有/异步加载绕过规则（`scheduler.py#L2764+`）[C9]"
-      main: "同 `v0.34.0`（`scheduler.py#L2814+`）[C11]"
+      releases/v0.34.0: "持块请求进 `kv_holding_waiting`，普通文法等待不自动绕开三车道 [C5]"
+      main: "仍按持块和异步加载条件分队 [C6]"
 notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，上游挂起等待队列已收紧为 `kv_holding_waiting`：仅已持有 KV 块（`_holds_kv_blocks()`）或异步加载 KV 的请求会绕过 `self.waiting` 优先调度，而尚未开算（`num_computed_tokens == 0`）的结构化输出语法等待请求会留在 `waiting` 三车道中。
+  ### 关联算例
   - 历史 `GLM-5.3-Flash` 双机 MTP 场景下的三步排队对照推演归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
 sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1726-L1744"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1085"
-  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L210"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1559-L1580"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1210-L1240"
-  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2445-L2490"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1726-L1748"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1400-L1430"
-  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2810"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1400-L1430"
-  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2860"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1752-L1773"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1403-L1424"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1474-L1496"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2789"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2840"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L338-L384"
+  - "vllm-ascend@d9945916:vllm_ascend/core/short_request_first_scheduler.py#L338-L384"

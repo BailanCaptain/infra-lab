@@ -1,28 +1,28 @@
 mode: native-svg
 id: request-call-chain-functions
 caption: >-
-  七站跨进程函数调用与双 RPC 协议时序（v0.30.0 默认 MRV1）：左栏按 ①–⑦ 列出每站入口进程、日志前缀、仓库归属与最内层认站地标；右栏沿 API Server、EngineCore、NPUWorker（output_rank）与其余 Worker 四条纵轴生命线，展开 ZMQ 请求提交、Scheduler.schedule 排步借块、EngineCore 经 SHM 广播总线向全组下发第一次 RPC execute_model（在同一次调用内完成 _prepare_inputs、_model_forward 与 HCCL/gloo 同步，返回 None 并将 logits 暂存 ExecuteModelState）、EngineCore 经 SHM 广播总线向全组下发第二次 RPC sample_tokens（携带语法掩码采样并仅由 output_rank 经响应队列交回 ModelRunnerOutput）、Scheduler.update_from_output 做 token 级判停与还块，以及 ZMQ 回传前端 OutputProcessor 增量反分词、判停止串并推 SSE。
+  七站调用中，第一次 RPC 在各卡准备输入、运行前向并保留隐藏状态。第二次 RPC 选行、计算分数与采样，结果经引擎回到前端。
 size: [1160, 828]
 pins:
-  - source: 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L242-L340'
+  - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L288-L380'
     symbols: [create_chat_completion, render_chat_request]
-  - source: 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L361-L450'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L411-L508'
     symbols: [add_request]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L560-L1050'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L715-L1366'
     symbols: [schedule, allocate_slots]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L774-L853'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L962-L1022'
     symbols: [execute_model, sample_tokens]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1275-L1315'
-    symbols: [_prepare_inputs]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2660'
-    symbols: [execute_model, compute_logits, ExecuteModelState]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3188-L3220'
-    symbols: [_model_forward]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2910'
-    symbols: [sample_tokens, _sample, propose_draft_token_ids]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1600-L1950'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1268'
+    symbols: [prepare_inputs, _prepare_inputs_impl, idx_mapping, query_start_loc]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2184-L2233'
+    symbols: [ExecuteModelState, execute_model_state, hidden_states]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2118-L2166'
+    symbols: [run_fullgraph, run_pw_graph, model_output]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2216-L2391'
+    symbols: [sample_tokens, execute_model_state, postprocess_sampled, propose]
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1964-L2365'
     symbols: [update_from_output]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2555-L2615'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3162-L3229'
     symbols: [_free_request]
-  - source: 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L735'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L872'
     symbols: [process_outputs]

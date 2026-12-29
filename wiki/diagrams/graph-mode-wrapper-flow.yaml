@@ -1,6 +1,7 @@
 layout: figure
 id: graph-mode-wrapper-flow
-caption: 包装器每一轮的固定动作：模式与描述符由上游给定，它只负责透传、回放或在启动窗口内录制。判断顺序自上而下，右侧是两个出口。
+caption: >-
+  先核对运行模式，再用批次描述符查缓存。模式不匹配时直接调用原对象。匹配时，首次捕获会保存图和输出，后续回放复用同一组地址。
 size: [900, 660]
 items:
   - { at: [24, 16], size: [500, 60], text: 取出本轮的模式与描述符, sub: Runner 已算好并放进执行上下文, tone: control }
@@ -8,8 +9,8 @@ items:
   - { at: [560, 116], size: [316, 64], text: 是：透传调用被包装对象, sub: 本包装不回放（内层仍可能分段回放/eager）, style: plain }
   - { at: [24, 220], size: [500, 64], text: 否：按描述符在缓存里查这张图, sub: 描述符含宽度与是否整齐 decode, tone: token }
   - { at: [24, 324], size: [500, 64], text: 查到了吗？, style: plain }
-  - { at: [560, 324], size: [316, 76], text: 没查到：只有启动捕获窗口里才录, sub: 窗口之外，合法性检查直接报错, tone: danger }
-  - { at: [24, 440], size: [500, 72], text: 查到了：回放, sub: FULL 先等设备做完上一轮，再提交整串, tone: token }
+  - { at: [560, 324], size: [316, 76], text: 没查到：录制并缓存, sub: 保存图、输入地址和输出引用, tone: control }
+  - { at: [24, 440], size: [500, 72], text: 查到了：回放, sub: 按当前流的同步条件提交已录操作, tone: token }
   - { at: [24, 556], size: [500, 60], text: 返回录制时的那块输出, sub: 本轮结果写在同一组固定地址里, tone: weight }
 texts:
   - { at: [560, 470], text: 包装器不判断本轮该不该用图；, size: 13.5, note: true }
@@ -23,9 +24,9 @@ links:
   - { from: [274, 388], to: [274, 440] }
   - { from: [274, 512], to: [274, 556] }
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L156-L250'
-    symbols: [ACLGraphWrapper, ACLGraphEntry]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L57-L256'
+    symbols: [ACLGraphEntry, ACLGraphWrapper]
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L281-L325'
     symbols: [replay]
-  - source: 'vllm@ced6857a:vllm/compilation/monitor.py#L85-L104'
-    symbols: [validate_cudagraph_capturing_enabled]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/aclgraph_utils.py#L206-L243'
+    symbols: [capture]

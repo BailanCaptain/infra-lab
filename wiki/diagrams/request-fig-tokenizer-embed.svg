@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 370" width="900" height="370" role="img" aria-label="示意：为什么不能拿整数词编号 0、2 直接乘权重（0 号归零、2 号被强锁为 1 号两倍），以及真实机制如何先将「我喜欢」切成 [0, 2]，再从 6×4 嵌入表 E 零乘法按行抽出 x₀、x₁ 拼成 [2, 4] 初始张量。">
   <title>示意：为什么不能拿整数词编号 0、2 直接乘权重（0 号归零、2 号被强锁为 1 号两倍），以及真实机制如何先将「我喜欢」切成 [0, 2]，再从 6×4 嵌入表 E 零乘法按行抽出 x₀、x₁ 拼成 [2, 4] 初始张量。</title>
-  <desc>第 1 件事分词校验与查表源码锚点：CachedTokenizer 核对 max_token_id 与 vocab_size，_validate_prompt_len 校验 max_model_len，VocabParallelEmbedding 调用 embedding 按行零乘法查出初始张量。</desc>
+  <desc>示例把「我喜欢」切成编号 0 和 2。主机检查长度和编号范围后，嵌入层从六行四列的表中读出第一行与第三行，得到两行四维向量。编号只指定行号，因此编号 0 也可以取出非零向量。</desc>
   <defs>
     <marker id="te-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#b54237"/>
@@ -45,7 +45,7 @@
   <!-- Bottom Open Accent Note -->
   <rect x="14" y="276" width="4" height="58" rx="2" fill="#b54237"/>
   <text x="28" y="298" font-family="var(--font-sans)" font-size="14.5" font-weight="700" fill="#17211f">每个编号须配一排独立浮点数</text>
-  <text x="28" y="324" font-family="var(--font-sans)" font-size="13" fill="#66716d">门禁：序列长 &lt; max_model_len · 编号 &lt; vocab_size</text>
+  <text x="28" y="324" font-family="var(--font-sans)" font-size="13" fill="#66716d">生成需留输出位置，编号须在允许范围内</text>
 
   <!-- ==================== RIGHT COLUMN: TRUE LOOKUP ==================== -->
   <text x="408" y="30" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#087f73">✓ 真实查表：切出 [0, 2] → 从 E 零乘法抽行</text>

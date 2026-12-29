@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 700" width="1160" height="700" role="img" aria-label="请求跨进程中止、双队列释放与异步延步删行协议时序图：左栏为四类触发入口与回收动作分级速查，右栏为四角色纵轴生命线与四阶段色带时序" font-family="var(--font-sans)">
-  <title>请求跨进程中止、双队列释放与异步延步删行协议时序（v0.30.0 主基线）</title>
+  <title>请求跨进程中止、双队列释放与异步延步删行协议时序（v0.34.0 主基线）</title>
   <desc>左栏展示四类触发入口与四档易混回收动作分级速查（投机被拒、清空前缀缓存、抢占、请求收尾）及双队列幂等与 deferred_frees 底线；右栏以 Client、API Server、EngineCore、NPUWorker 四条纵轴生命线、彩色激活柱与 4 条阶段色带展示跨进程中止与异步 k/k+1/k+2 延迟删行时序。</desc>
   <defs>
     <marker id="tx-arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -89,7 +89,7 @@
 
   <!-- ==================== RIGHT PANEL: (b) 4-ACTOR SEQUENCE DIAGRAM (x=366..1144) ==================== -->
   <rect x="366" y="14" width="778" height="672" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
-  <text x="380" y="38" font-size="14.5" font-weight="700" fill="#17211f">(b) 跨进程中止、双队列释放与异步延步删行时序（v0.30.0 主基线）</text>
+  <text x="380" y="38" font-size="14.5" font-weight="700" fill="#17211f">(b) 跨进程中止、双队列释放与异步延步删行时序（v0.34.0 主基线）</text>
   <text x="1132" y="38" text-anchor="end" font-size="12" fill="#66716d">实线 = 同步推进 · 虚线 = 异步消息</text>
 
   <!-- Phase Background Bands (drawn behind lifelines for clean layering) -->

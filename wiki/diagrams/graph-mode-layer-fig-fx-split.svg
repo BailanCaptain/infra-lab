@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="图模式三件事拆解：FX 切分、编译后端与五档运行期分派" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="编译期的 FX 切点与运行期回放范围要分开看。普通分段保留用户开关，纯整图清空切点。Breakable ACLGraph 在运行时切分，跳过这里的 FX 切点。" font-family="var(--font-sans)">
   <title>图模式三件事拆解：FX 图切分（splitting_ops）、AscendCompiler 编译路由与五档运行期分派</title>
-  <desc>Separates FX splitting_ops, AscendCompiler backend routing, and runtime dispatch across NONE, PIECEWISE, FULL_AND_PIECEWISE, FULL_DECODE_ONLY, and FULL modes</desc>
+  <desc>编译期的 FX 切点与运行期回放范围要分开看。普通分段保留用户开关，纯整图清空切点。Breakable ACLGraph 在运行时切分，跳过这里的 FX 切点。</desc>
   <defs>
     <marker id="gm-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
@@ -43,8 +43,8 @@
   <line x1="628" y1="80" x2="654" y2="80" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#gm-arr-indigo)"/>
 
   <rect x="658" y="44" width="226" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="771" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">fusion_pass_compile</text>
-  <text x="771" y="96" text-anchor="middle" font-size="12" fill="#4d5652">v0.30/32rc 关 ex（v0.34+ 留）</text>
+  <text x="771" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">按段编译 FX 子图</text>
+  <text x="771" y="96" text-anchor="middle" font-size="12" fill="#4d5652">保留 npugraph_ex 配置</text>
 
   <!-- Lane B: Full Compilation -->
   <rect x="16" y="132" width="166" height="72" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
@@ -102,7 +102,7 @@
   <rect x="452" y="346" width="228" height="34" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
   <text x="566" y="368" text-anchor="middle" font-size="13.5" fill="#936300">分段图（切口 eager）</text>
   <rect x="688" y="346" width="196" height="34" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="786" y="368" text-anchor="middle" font-size="12.5" fill="#3a4f93">分段(v0.30/32 本地 pass)</text>
+  <text x="786" y="368" text-anchor="middle" font-size="12.5" fill="#3a4f93">分段 FX · 保留配置</text>
 
   <!-- Row 3: FULL_AND_PIECEWISE -->
   <rect x="16" y="384" width="214" height="34" rx="4" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1.1"/>
@@ -112,7 +112,7 @@
   <rect x="452" y="384" width="228" height="34" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="566" y="406" text-anchor="middle" font-size="13.5" fill="#936300">分段回放 (PIECEWISE)</text>
   <rect x="688" y="384" width="196" height="34" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="786" y="406" text-anchor="middle" font-size="13.5" fill="#3a4f93">分段 FX（默认 O2）</text>
+  <text x="786" y="406" text-anchor="middle" font-size="13.5" fill="#3a4f93">分段 FX · 保留配置</text>
 
   <!-- Row 4: FULL_DECODE_ONLY -->
   <rect x="16" y="422" width="214" height="34" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>

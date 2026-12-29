@@ -29,21 +29,21 @@ order: 20
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'raw:sha256-3a52087c588e5a77b6d45b6cfdc4ea40ca0f179c50f352fa0a3ce4824042b3e2.md#L1-L848'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L108-L240'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L584-L744'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L975-L1065'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L1403-L1477'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L1745-L1795'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L2181-L2226'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L589-L610'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L1396-L1487'
-  - 'vllm@ced6857a:vllm/v1/core/sched/output.py#L130-L260'
-  - 'vllm@ced6857a:vllm/v1/engine/__init__.py#L107-L265'
-  - 'vllm@ced6857a:vllm/v1/core/sched/async_scheduler.py#L12-L70'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2107-L2156'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L31-L74'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L138-L259'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L708-L871'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L1253-L1379'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L1794-L1873'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2219-L2275'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2745-L2796'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L560-L584'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L1587-L1637'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/output.py#L138-L259'
+  - 'vllm@62d4bc3c:vllm/v1/engine/__init__.py#L164-L344'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/async_scheduler.py#L10-L42'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2502-L2579'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L30-L62'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L18-L38'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: vllm-v1-shape
@@ -62,7 +62,7 @@ relations:
     kind: builds-on
     note: 长提示词拆段与 decode 混排进同一循环圈，决定了「转一圈未必交回新 token」
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -125,7 +125,7 @@ EngineCore 和它的几个邻居容易混，按职责分开（跨边界消息见
 - **① 收消息：先把输入队列里已经到的消息全部收下。** 新请求进等待队列，取消的请求从调度器里删掉。收完才开始排这一圈，所以一条请求最早在它到达之后的那一圈开头被看到，不会插进一圈的半中间。
 - **看有没有活。** 没有请求要算，就停下来等消息，见后面「源码里的一圈」一节。
 - **② 调度。** 调度器排出这一圈的计划：每条请求算几个位置、新借了哪些块号；第一次上场的请求，计划里带着它的完整资料（提示词编号、采样参数等），以后每圈只带变化的部分。
-- **③ 交出执行、等结果（同步普通生成示例）。** 计划经执行器（Executor）发给 Worker 的 `execute_model`，EngineCore 先拿到一张结果未就绪的异步回执（`future`）。趁 Worker 在算前向，EngineCore 在 CPU 上准备[结构化输出](structured-output.md)所需的允许词表位掩码（`grammar_bitmask`，限制下一个 token 只能落进合法 JSON 等语法集合），随后等待前向回执：若 `execute_model` 返回 `None`（常规两阶段生成路径），再调第二次 `sample_tokens` 把掩码送去采样并取回输出（若池化任务或特殊路径在第一次调用已直接返回结果则不发第二次，详见[一步之内：EngineCore 给 worker 发两次调用](request-call-chain.md#一步之内enginecore-给-worker-发两次调用)）。
+- **③ 交出执行、等结果（同步普通生成示例）。** 计划经执行器（Executor）发给 Worker 的 `execute_model`，EngineCore 先拿到一张结果未就绪的异步回执（`future`）。趁 Worker 在算前向，EngineCore 在 CPU 上准备[结构化输出](structured-output.md)所需的允许词表位掩码（`grammar_bitmask`，限制下一个 token 只能落进合法 JSON 等语法集合），随后经 `_wait_for_output` 等待前向回执：若 `execute_model` 返回 `None`（常规两阶段生成路径），再调第二次 `sample_tokens` 把掩码送去采样并取回输出（若池化任务或特殊路径在第一次调用已直接返回结果则不发第二次，详见[一步之内：EngineCore 给 worker 发两次调用](request-call-chain.md#一步之内enginecore-给-worker-发两次调用)）。
 - **④ 先处理取消，再按结果更新。** 结果回来以后，先把算的这段时间里新到的取消处理掉，再把新 token 接到各条请求上、检查结束条件、让结束的请求还块。顺序不能反：反过来就会给一条用户已经取消的请求记上新 token。最后每条请求这一圈的新 token 编号放进输出队列，由另一个后台线程发回前端。
 
 下面把第一节那条请求 R 在两圈里的交接按圈画出来，一圈一格：提示词 3 个 token，回答 2 个 token（示意提示词编号 `7、2、9`，回答编号 `5、8`），整个服务里只有它一条请求。每格三行依次是前端、EngineCore、Worker 手里的编号，格子上面是位置，圆圈 1–4 对应 ①–④：
@@ -184,7 +184,7 @@ file: vllm-engine-core-fig-queue-loop
 
 同步分支 `step()` 也能重叠一部分 CPU 与设备工作：③ 发出前向拿到回执后，CPU 顺手准备结构化输出允许词表位掩码（`bitmask`），与本轮前向并行。但它必须等本轮结果回来并完成更新，才能调度下一圈；上图 A 轨里那段斜纹空档正是由此产生。
 
-要消掉跨步空档，就需要让 EngineCore 不等本批结果就先排下一批。最多允许几批同时在途由配置决定：在 `v0.30.0` 下，开启异步调度且不开流水线并行（PP）时，默认 MRV1（第一代模型运行器）为 `2`；采用 MRV2（第二代模型运行器）时为 `pp_size + 1`；关闭异步调度时为 `pp_size`。只要上限大于 `1`，EngineCore 就启用批次队列 `batch_queue`，走上图 B 轨 `step_with_batch_queue()` 的逻辑：
+流水线并行度 `pp_size` 表示前向要经过多少段。关闭异步调度时最多有 `pp_size` 批在途。在 `v0.34.0`，异步调度多留一个位置，容量为 `pp_size + 1`。上限大于 1 时启用 `batch_queue`，走图中 B 轨 `step_with_batch_queue()`。两种步函数都经 `_wait_for_output` 等待回执。
 
 1. **先填新批**：若调度出计算位置，先发出前向；普通两阶段生成若结构化输出依赖上一批尚未回来的 token，则先把本批记为延迟采样（`deferred_scheduler_output`），否则直接把采样调用或单阶段池化回执压入 `batch_queue`（本步未执行模型且队列为空时直接返回 `None`）。
 2. **判断能否提前返回**：若本批无须延迟采样、入队后队列仍未满，且本步执行了模型或调度器仍有请求，直接返回 `None` 进入下一圈，不等旧结果。
@@ -192,7 +192,7 @@ file: vllm-engine-core-fig-queue-loop
 
 因此，不开 PP 的异步调度下，EngineCore 最多领先 Worker **一步**（两步调用怎样对上批次，见[一步之内：EngineCore 给 worker 发两次调用](request-call-chain.md#一步之内enginecore-给-worker-发两次调用)）。代价落在进度追踪上：排下一批时前一批新 token 尚未回来，调度器只能先记录占位，等结果回来再核对校准；依赖前一批 token 的结构化输出掩码也要推迟到前一批更新后再发（详见[异步调度](async-scheduling.md)）。
 
-以 `v0.30.0` 单机标准部署 **`Qwen3-8B`**（`TP=4`、`DP=1`、`PP=1`，不开投机解码）为例：整个服务只有 **1 个 `EngineCore` 进程**统管 4 个 Worker，不存在跨 DP 空闲组陪跑。异步调度默认自动开启（`batch_queue = 2`）：第 1 圈填满队列前先返回空输出；进入稳态纯 decode 后，`EngineCore` 趁 4 张卡算第 `k` 步时提前排好第 `k+1` 步（每条在跑请求记 `1` 个输出占位），每个成功完成的普通 decode 批次为每条在跑请求稳定交回 `1` 个新 token。
+以 `v0.34.0` 单机标准部署 **`Qwen3-8B`**（`TP=4`、`DP=1`、`PP=1`，不开投机解码）为例：整个服务只有 **1 个 `EngineCore` 进程**统管 4 个 Worker，不存在跨 DP 空闲组陪跑。异步调度默认自动开启（`batch_queue = 2`）：第 1 圈填满队列前先返回空输出；进入稳态纯 decode 后，`EngineCore` 趁 4 张卡算第 `k` 步时提前排好第 `k+1` 步（每条在跑请求记 `1` 个输出占位），每个成功完成的普通 decode 批次为每条在跑请求稳定交回 `1` 个新 token。
 
 ## 两个调度组怎样推进，空闲组为何也参加通信
 
@@ -207,11 +207,11 @@ file: vllm-engine-core-fig-queue-loop
 
 ## 步数统计、异步批次队列与空转排障核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **拿回答 token 数推算引擎步数或耗时** | 分块 prefill 多圈无输出、投机解码单圈出 $1..1+k$ 词、叠加排队与抢占重算 | 性能拆解须看每步 `SchedulerStats` 与端到端分段指标，切勿按输出词数硬算步数 |
-| **排查调度进度时忽略异步错位一拍** | `v0.30.0` 默认自动开启异步调度（`batch_queue = 2`），当圈更新的是上一批结果、调度记录含在途占位 | 定位调度/占位异常时，单段流水线（`PP = 1`）可临时加 `--no-async-scheduling` 切回同步 `step()`；若 `PP > 1`，关闭异步仍有 `max_concurrent_batches = pp_size > 1`，仍走 `step_with_batch_queue()`（切记关闭异步不代表生产吞吐） |
-| **显式 `--async-scheduling` 撞不兼容组合启动失败** | `v0.30.0` 显式开启不做降级：遇非放行投机方法、`disable_padded_drafter_batch=True` 或不支持执行器直接抛 `ValueError` | 省略该参数走默认 `None` 自动判定，或先核对所选投机方法与 Runner 代际兼容性 |
+| **排查调度进度时忽略异步错位一拍** | `v0.34.0` 在支持异步调度的单段生成配置下默认允许两批在途，当圈更新的是上一批结果、调度记录含在途占位 | 定位调度/占位异常时，单段流水线（`PP = 1`）可临时加 `--no-async-scheduling` 切回同步 `step()`；若 `PP > 1`，关闭异步仍有 `max_concurrent_batches = pp_size > 1`，仍走 `step_with_batch_queue()`（切记关闭异步不代表生产吞吐） |
+| **显式启用异步调度失败** | 执行器不支持异步，或在 ROCm 上组合 DeepEP 高吞吐 DBO | 先核对执行器能力，未指定时按兼容性自动选择 |
 | **结构化输出叠加异步调度出现延迟采样** | 当语法状态机依赖前一批尚未回来的采样 token 时，新批会被挂起为 `deferred_scheduler_output` 等旧批更新后再发 `sample_tokens` | 属正常保正确性行为；纯结构化输出压测下跨步重叠收益可能低于普通文本 |
 | **空转排查误把 `1 ms` 休眠当成整条请求卡死** | 本轮未执行模型但调度器仍有请求（如等待远端 KV 传入或延迟释放）时，主循环单次 `sleep(1 ms)` 让出 GIL | 出现持续低利用率应排查 PD（预填充与解码分离）远端 KV 传输队列或延迟释放积压，而非主循环本身 |
 
@@ -220,13 +220,13 @@ file: vllm-engine-core-fig-queue-loop
 ### 怎么开
 
 - **循环与步函数选择**：EngineCore 进程启动即进入 `EngineCoreProc.run_busy_loop`；初始化按 `batch_queue_size = vllm_config.max_concurrent_batches` 选定 `step`（`=1`）或 `step_with_batch_queue`（`>1`）。
-- **并发批数公式**：开启异步调度时，MRV1 且 `PP=1` 返回 `2`，MRV2 返回 `pp_size + 1`；关闭异步调度返回 `pp_size`。
-- **异步调度开关**：`--async-scheduling` / `--no-async-scheduling`（`SchedulerConfig.async_scheduling` 默认 `None` 自动判定）。`v0.30.0` 自动判定排除 pooling 模型、非 `EAGLE`/`MTP`/`NGram GPU`/`draft_model`/`dspark` 投机方法、`disable_padded_drafter_batch=True`、ROCm DeepEP 高吞吐 DBO 与不支持的执行器，其余自动置 `True`。
-- **昇腾入口包装**：`v0.30.0` 在 `patch_engine_core.py` 无条件安装入口包装器，先调 `init_ascend_config`，按需分派 `DyntraLBDPEngineCoreProc`、`BalanceDPEngineCoreProc`、`profiling_chunk` 或 `pp_mtp` 后处理；未命中开关时直接转调上游原实现。
+- **队列容量**。基线开启异步后多一个在途位置。main 改成按调度深度多留 `async_scheduling_depth - 1` 个位置，默认深度 2 时容量相同。
+- **异步调度开关**。`--async-scheduling` 与 `--no-async-scheduling` 显式指定。默认自动判定，池化模型、不支持的执行器或 ROCm DeepEP 高吞吐 DBO 自动关闭。
+- **昇腾入口**。`patch_engine_core.py` 先执行 `init_ascend_config`，再按配置选择 DyntraLB 或 BalanceDP，最后调用上游入口。两者都没开时直接沿用上游循环。这里不再调用 `profiling_chunk` 或 `pp_mtp`，流水线投机相关补丁由平台单独导入。
 
 ### 会报什么错
 
-- 显式 `--async-scheduling` 撞不兼容组合直接抛 `ValueError`（如 `Currently, async scheduling is only supported with ...`、`Async scheduling is not compatible with disable_padded_drafter_batch=True.` 或 ``<backend> does not support async scheduling yet.``）；默认 `None` 仅打 warning 并关闭。
+- 显式要求不支持的执行器走异步调度，会报 `does not support async scheduling yet`。
 - 空闲与唤醒日志 `EngineCore waiting for work.` / `EngineCore loop active.` 及批次队列建起日志 `Batch queue is enabled with size 2` 均在 `DEBUG` 级别打印。Worker 崩溃与 RPC 超时见[请求调用链](request-call-chain.md#会报什么错)。
 
 ### 开销和什么时候别开
@@ -236,6 +236,6 @@ file: vllm-engine-core-fig-queue-loop
 ### 源码位置
 
 - **模型配置与离线底稿**：`Qwen3-8B` 单机部署参数取自官方配置 [S1]；EngineCore 离线整理底稿见快照 [S2]。
-- **主循环、两类步函数与双队列（`v0.30.0`）**：`EngineCore.__init__` 建队列选 `step_fn` [C3]；`step()` 与 `step_with_batch_queue()`（含延迟采样与异常重抛）见 `core.py` [C4]；`run_busy_loop()` 空闲阻塞、`_process_engine_step()` 的 `1 ms` 休眠与收消息线程预处理/双写取消队列见 `core.py` [C6]；DP 空批陪跑见 `DPEngineCoreProc.run_busy_loop` [C8]。
-- **并发批数、异步占位与昇腾包装**：`max_concurrent_batches` 与 `async_scheduling` 自动判定见 `config/vllm.py` [C9]；`AsyncScheduler` 输出占位增减见 `async_scheduler.py` [C13]；昇腾 `patch_engine_core.py` 入口包装见 `vllm-ascend@c09d3e20` [C15]。
+- **主循环、两类步函数与双队列（`v0.34.0`）**：`EngineCore.__init__` 建队列选 `step_fn` [C3]；`step()` 与 `step_with_batch_queue()`（含延迟采样与异常重抛）见 `core.py` [C4]；`run_busy_loop()` 空闲阻塞、`_process_engine_step()` 的 `1 ms` 休眠与收消息线程预处理/双写取消队列见 `core.py` [C6]；DP 空批陪跑见 `DPEngineCoreProc.run_busy_loop` [C8]。
+- **并发批数、异步占位与昇腾包装**：`max_concurrent_batches` 与 `async_scheduling` 自动判定见 `config/vllm.py` [C9][C10]；`AsyncScheduler` 输出占位增减见 `async_scheduler.py` [C13]；昇腾 `patch_engine_core.py` 入口包装见 `vllm-ascend@4fdaeb39` [C15]，平台导入见 [C16]。
 - **推导口径与待核项**：示意请求 R 转 2 圈与 $N$ 条 $k$ 步投机请求单步产出区间 $[N, N(1+k)]$ 在不分块、无截断假设下由循环与验证规则推出 [D][D]；取消不打断在算批次由双队列与更新前清取消逻辑推出 [D]；进程拆分令前后端互不阻塞为架构分工归纳 [A]；同步与异步分支在不同负载下的真实吞吐/时延差及每圈 CPU 耗时占比需真机实测确认 [I]。待核：不同批宽下 `step()` 与 `step_with_batch_queue()` 的端到端时延分解实测。

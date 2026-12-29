@@ -7,7 +7,7 @@ legacyAnchors:
   常见误解: 多模态预处理与编码缓存核对
   生产边界与防坑速查表: 多模态预处理与编码缓存核对
 summary: >-
-  多模态推理先在前端完成媒体下载、CPU 预处理与占位展开，再经 ViT 编码原地覆写进文本嵌入并以三维 M-RoPE 注入时空坐标；本页讲清前端预处理、四级缓存分工、ViT --mm-encoder-tp-mode data 并行与 v0.30.0 两级 ScoreEncoderCacheManager。
+  一张图怎样进入语言模型？从媒体下载和占位展开开始，看 ViT 怎样并行编码、视觉向量怎样写入文本嵌入，以及 M-RoPE 怎样标记时空位置。四级缓存各自省下不同的工作。
 aliases:
   - 多模态推理
   - 多模态预处理
@@ -41,32 +41,31 @@ chapters:
 order: 70
 sources:
   - 'https://arxiv.org/abs/2409.12191'
-  - 'vllm@ced6857a:docs/design/mm_processing.md#L1-L78'
+  - 'vllm@62d4bc3c:docs/design/mm_processing.md#L1-L78'
   - 'vllm@62d4bc3c:docs/features/multimodal_inputs.md#L469-L554'
-  - 'vllm@ced6857a:vllm/model_executor/models/utils.py#L689-L725'
-  - 'vllm@ced6857a:vllm/model_executor/models/vision.py#L146-L162'
-  - 'vllm@ced6857a:vllm/model_executor/models/vision.py#L295-L326'
-  - 'vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/mrope.py#L15-L88'
-  - 'vllm@ced6857a:vllm/v1/core/encoder_cache_manager.py#L19-L101'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/utils.py#L784-L825'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/vision.py#L141-L157'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/vision.py#L291-L326'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/mrope.py#L18-L91'
+  - 'vllm@62d4bc3c:vllm/v1/core/encoder_cache_manager.py#L72-L210'
   - 'vllm@62d4bc3c:vllm/config/multimodal.py#L324-L377'
-  - 'vllm@ced6857a:vllm/multimodal/processing/processor.py#L1167-L1307'
-  - 'vllm@ced6857a:vllm/multimodal/registry.py#L283-L369'
-  - 'vllm@ced6857a:vllm/multimodal/media/connector.py#L204-L311'
-  - 'vllm@ced6857a:vllm/multimodal/media/connector.py#L366-L465'
-  - 'vllm@ced6857a:vllm/multimodal/parse.py#L673-L715'
-  - 'vllm@ced6857a:vllm/multimodal/video_decoders/opencv.py#L125-L228'
-  - 'vllm@ced6857a:vllm/multimodal/audio.py#L395-L517'
+  - 'vllm@62d4bc3c:vllm/multimodal/processing/processor.py#L1248-L1388'
+  - 'vllm@62d4bc3c:vllm/multimodal/cache/factories.py#L23-L100'
+  - 'vllm@62d4bc3c:vllm/multimodal/media/connector.py#L219-L326'
+  - 'vllm@62d4bc3c:vllm/multimodal/media/connector.py#L387-L486'
+  - 'vllm@62d4bc3c:vllm/multimodal/parse.py#L709-L751'
+  - 'vllm@62d4bc3c:vllm/multimodal/video_decoders/opencv.py#L151-L254'
+  - 'vllm@62d4bc3c:vllm/multimodal/audio.py#L401-L523'
   - 'vllm@62d4bc3c:vllm/envs.py#L1006-L1029'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L601-L684'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/linearnorm/split_qkv_rmsnorm_mrope.py#L282-L335'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L652-L753'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/linearnorm/split_qkv_rmsnorm_mrope.py#L329-L445'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/ops/rotary_embedding.py#L90-L131'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L31-L150'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L1-L155'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L157-L246'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L345-L439'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1142-L1278'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L368-L480'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/mm/encoder_runner.py#L248-L289'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/docs/rope.md#L1-L20'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: token
@@ -82,7 +81,7 @@ relations:
     kind: alternative-to
     note: 当多图或高分辨率视频把视觉编码器推成瓶颈时，可把单实例内置编码器切换为独立 E 节点池的 EPD 分离架构
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 ---
 
 沿[请求全景](request-overview.md)与[分词入口](token.md)进入语言模型时，纯文本请求可以直接用编号查 [Embedding](embedding.md) 词表，过程见[模型探索 3D 沙盘](#/model)。图像或视频则先分成图像块（Patch），由视觉编码器（通常为 ViT，即 Vision Transformer）提取特征。音频走模型对应的采样和编码路径。下面以图像为例，看看视觉特征如何替换序列中的占位槽，再送入语言模型逐词生成。
@@ -126,13 +125,13 @@ file: multimodal-fig-pipeline-mrope
 
 在每个注意力头内部，M-RoPE 按 `mrope_section`（例如 `head_dim = 128`、半维 `64` 时常见的 `[16, 24, 24]`，$16 + 24 + 24 = 64$）把旋转频率切为三段，分别用 $T$、$H$、$W$ 坐标查 `cos_sin_cache` 施加旋转。较新架构（如 Qwen3-VL / Qwen3.5）进一步采用**交错排布（`mrope_interleaved = True`）**，按模 3 余数把 $T/H/W$ 频段均摊到高中低频，避免单一空间轴独占全部高频分量。
 
-在 `v0.30.0` 主基线中，`AscendMRotaryEmbedding` 按昇腾硬件与排布自动走四条执行通路（其中 **Triton** 是用于编写自定义融合核的领域语言编译器，**CANN** 是昇腾异构计算软件栈，**HBM** 是芯片上的高带宽显存）：
+在 `v0.34.0` 主基线中，`AscendMRotaryEmbedding` 按昇腾硬件与排布自动走四条执行通路（其中 **Triton** 是用于编写自定义融合核的领域语言编译器，**CANN** 是昇腾异构计算软件栈，**HBM** 是芯片上的高带宽显存）：
 
 | 执行通路与算子入口 | 适用条件 | 关键工程行为 |
 |---|---|---|
 | **融合 Triton 算子 `triton_split_qkv_rmsnorm_mrope`** | `Qwen3-VL` / `Qwen3.5` 等启用补丁的注意力层 | 把 QKV 切分、QK **RMSNorm**（均方根归一化）与 M-RoPE 揉进单个核，减少中间结果写回 HBM |
 | **独立 Triton 路径 `triton_mrope`** | `HAS_TRITON` 为真、二维 `positions` 且 `mrope_interleaved=True` | 当 `query.shape[0] > 65535` 时自动设置 `TRITON_ALL_BLOCKS_PARALLEL=1` 防调度器越界 |
-| **原生 CANN 算子 `torch_npu.npu_mrope`** | 非交错排布且 `mrope_section == [16, 24, 24]` | 走 `rotary_mode="half"` 原生算子；遇到 1D `positions` 时自动传入 `[0, 0, 0]` 退化 |
+| **原生 CANN 算子 `torch_npu.npu_mrope`** | 未走交错 Triton 分支，分段为 `[16, 24, 24]` 或 `[8, 12, 12]` | NeoX 配对用 `half`，相邻配对用 `interleave`；遇到 1D `positions` 时自动传入 `[0, 0, 0]` 退化 |
 | **`310P` 兼容路径 `AscendMRotaryEmbedding310`** | `Atlas 300I DUO (310P)` | 前向开始前由 `merge_mrope_cos_sin_for_apply` 预先合并静态 `cos/sin` 切片，避免核内三维寻址 |
 
 ## ViT 跨卡切分为什么常常不该走 TP？`--mm-encoder-tp-mode data`
@@ -160,7 +159,7 @@ file: multimodal-fig-four-tier-cache
 |---|---|---|---|
 | **HTTP 原始字节下载缓存**（`VLLM_MEDIA_CACHE`） | 远程 URL 下载的原始媒体字节（本地磁盘目录） | 省去再次 HTTP 下载；命中后仍须解码、预处理、编码与语言前向 | 按完整 URL 建键（非 UUID；`data:`/`file:` 不走此缓存）；默认 `5120 MiB` 淘汰目标（非硬磁盘上限，刚写文件受保护）、`24h` 滑动 TTL（读/写懒检查过期）；同 URL 内容变更须换地址 |
 | **CPU 多模态预处理缓存**（`mm_processor_cache`） | CPU 预处理张量及其占位更新信息 | 省去相同媒体的重复 CPU 预处理；仍须经编码器或 EC 取得特征 | 默认 `4 GiB`（`0` 关闭）、类型 `lru`/`shm`（`shm` 单对象上限 `128 MiB`）；**仅当 `api_server_count == 1` 且（`DP=1` 或外部负载均衡器 external LB）时建立进程间缓存**（`lru` 接收端在 EngineCore，`shm` 在 Worker），否则退回 `processor_only` |
-| **编码器缓存（EC）**（`EncoderCacheManager` / `ScoreEncoderCacheManager`） | 视觉/媒体编码器已算出的嵌入特征 | 省去对应媒体的重复 ViT 编码；语言层仍需继续处理 | 单实例由本节两类管理器维护（变前缀对话、抢占重算与分块预填充下的独立复用详见 [EncoderCacheManager 复用机制](multimodal-encoder-cache.md#encodercachemanager-如何独立于文本-prefix-caching-复用特征)）；跨实例复用与 EPD 见[编码器分离](pd-disaggregation.md#带图像的请求再把编码器分出去epd)与 [UCM 编码复用](ucm.md#多模态还有一份编码结果可以复用) |
+| **编码器缓存（EC）**（`EncoderCacheManager` / `ScoreEncoderCacheManager`） | 视觉/媒体编码器已算出的嵌入特征 | 省去对应媒体的重复 ViT 编码；语言层仍需继续处理 | 单实例默认使用单级管理器（变前缀对话、抢占重算与分块预填充下的独立复用详见 [EncoderCacheManager 复用机制](multimodal-encoder-cache.md#encodercachemanager-如何独立于文本-prefix-caching-复用特征)）；跨实例复用与 EPD 见[编码器分离](pd-disaggregation.md#带图像的请求再把编码器分出去epd)与 [UCM 编码复用](ucm.md#多模态还有一份编码结果可以复用) |
 | **[KV Cache](kv-cache.md) / [Prefix Caching（APC）](prefix-caching.md)** | 语言模型各层历史 K/V 状态 | 前缀完全一致时省去语言层 Prefill | 需前面各层产出相同的占位与哈希 |
 
 以包含图片 A、B 的消息为例看部分命中合并：若 CPU `mm_processor_cache` 仅命中 A，预处理器只新算 B，随后必须把缓存 A 与新 B **按原消息顺序合回 `[A, B]`** 并重建占位区间（绝不能把新结果排在前面导致图文错配）。直通的预计算特征走独立分支，不受 CPU 媒体缓存推断。
@@ -169,38 +168,38 @@ file: multimodal-fig-four-tier-cache
 
 默认由框架按媒体内容与处理参数计算缓存身份；调用方也可通过 Chat 内容项的 `uuid`（Universally Unique Identifier，全局唯一标识符）或离线 `multi_modal_uuids` 指定稳定身份（不限格式，但同身份必须对应同内容与兼容处理方式，换图沿用旧 UUID 会复用错误内容）。
 
-首次提交「实际内容 + UUID」建立缓存后，后续预期命中的请求才可只传 UUID、留空媒体内容。但**省略原图依赖实际缓存命中与对应解析器接受空项**：条目可能被淘汰、落到其他 API 进程或尚未就绪，缺内容又未命中会直接报错；多张图时 UUID 列表须与数据顺序、数量严格一致（某项留 `None` 按内容生成）。在 `v0.30.0` 主基线中，内容身份哈希按模态纳入 `media_io_kwargs`；双缓存（`mm_processor_cache` 与 APC）同时关闭时仍保留显式 UUID 供跨实例 EC 识别，且音频解析器亦允许空项配 UUID 走缓存命中。
+首次提交「实际内容 + UUID」建立缓存后，后续预期命中的请求才可只传 UUID、留空媒体内容。但**省略原图依赖实际缓存命中与对应解析器接受空项**：条目可能被淘汰、落到其他 API 进程或尚未就绪，缺内容又未命中会直接报错；多张图时 UUID 列表须与数据顺序、数量严格一致（某项留 `None` 按内容生成）。在 `v0.34.0` 主基线中，内容身份哈希按模态纳入 `media_io_kwargs`；双缓存（`mm_processor_cache` 与 APC）同时关闭时仍保留显式 UUID 供跨实例 EC 识别，且音频解析器亦允许空项配 UUID 走缓存命中。
 
 ### 单级 `EncoderCacheManager` 与昇腾 `ScoreEncoderCacheManager`
 
-进入模型侧后，vLLM V1 原生 `EncoderCacheManager` 按**嵌入槽位数（encoder embeddings）**在 NPU 显存中维护单级缓存，引用归零且空间不足时按先进先出（**FIFO**，First-In First-Out）逐出。高并发线上服务里，单靠有限 NPU 显存做 FIFO 容易把高频复用的高分辨率大图顶出去。为此，`vllm-ascend v0.30.0` 引入面向热点复用的 **`ScoreEncoderCacheManager`** 两级编码器缓存体系：
+默认的 `EncoderCacheManager` 按嵌入槽计容量。没有请求再引用某张图时，它先进入可回收队列。只有新图需要腾位置时，管理器才按先进先出（FIFO）逐出旧项。
 
 ```wiki-diagram
 file: multimodal-fig-score-ec-cache
 ```
 
-它的运转逻辑分成调度器决策与 Worker 执行两半：
+**图中两层池表示评分策略的账本。** 昇腾 `ScoreEncoderCacheManager` 能计算哪些条目值得留在卡上，但标准 [Model Runner V2](model-runner-v2.md) 没有按这份账本在 CPU 和 NPU 间搬运特征。读图时可以分三步判断一次“命中”到底省了什么。
 
-1. **新算条目先落 CPU 大池**：未命中缓存而新经 ViT 算出的视觉嵌入，调度器先在主机内存池（`cpu_cache_slots` 默认 `100,000` 槽；若主机槽位不足则对零引用旧项按 `popitem(last=False)` 做 FIFO 逐出）登记。Worker 通过锁页内存（`pin_memory=True`，不换出到磁盘、可供 NPU 借 **DMA**［直接内存访问］异步执行设备到主机拷贝 **D2H**）与 `non_blocking=True` 拷入 `cpu_encoder_cache`，设备侧只暂存于 `tmp_encoder_cache`（待请求结束并移除请求状态、且不再有活跃请求引用该 `mm_hash` 时删除），不长期霸占 HBM，不会把所有算过的图片锁死在显存里引发显存溢出（**OOM**，Out of Memory）。
+1. **登记条目**。`allocate` 记录媒体哈希和占用槽数，主机侧预算 `cpu_cache_slots` 默认 `100,000`。同一请求用了两次同一张图，`request_hash_refs` 会记下两次引用，释放第一处时仍保留第二处。
 2. **基于重算代价与热度的评分晋升**：每次命中都会累计访问频次 `freq`（NPU 常驻项另带新鲜度 `clock`，每 `clock_decay_every = 64` 次请求衰减，上限 `max_clock = 15`），再乘以视觉重算代价与槽位之比 `cal_cost`（视觉自注意力为 $O(s^2)$、存储为 $O(s)$，比值随 Patch 长度 $s$ 线性增长，正比于 $\alpha s + \beta$）：
 
 $$\text{score}_{\text{NPU}} = (\text{freq} + \text{clock}) \times \text{cal\_cost}, \qquad \text{score}_{\text{CPU 候选}} = \text{freq} \times \text{cal\_cost}, \qquad \text{cal\_cost}(s) = \frac{L_{\text{vis}}(\alpha s + \beta)}{4 \times 10^{14}}$$
 
-其中 $L_{\text{vis}}$ 对 `qwen3_5` 取 `27` 层、其余默认 `32` 层。当 CPU 条目再次命中时，若 NPU 空槽足够则直接晋升；若空槽不足且可回收槽位足够，`should_promote` 把候选条目**不含 `clock`** 的得分 $\text{freq} \times \text{cal\_cost}$ 与 NPU 可回收集合 `npu_freeable` 中按**条目数**升序排在 **`promote_percentile`（默认 `0.2`，即低 `20%` 条目分位）** 的门槛比较。得分达到或超过门槛（`score >= threshold`）才批量淘汰低分项（按**槽位数**一次性清理到够放新项且尽量留出占总槽数 **`watermark`（默认 `0.2`）** 的空槽余量——注意 `promote_percentile` 按条目数计分位、`watermark` 按槽位数计空槽，两者刻度不同），再由 Worker 在当前 NPU 流发起非阻塞的主机到设备（**H2D**，Host-to-Device）拷贝晋升至常驻 `encoder_cache`，并由 `torch.npu.Event` 追踪拷贝完成与源缓冲生命周期。
-3. **防御性兜底**：若调度器判定某条目在 CPU 缓存命中、但 Worker 临时缓存尚未就绪，`_get_encoder_output_from_cache` 会退回同步 H2D 补拷并写入 `tmp_encoder_cache`，避免状态微差演变成致命 cache miss。上述 CPU—NPU 三态搬运在 `v0.30.0` 由 `Model Runner V1` 完整消费；切入 `Model Runner V2` 后的消费者接线边界详见 [Score 两级缓存与 MRV2 接线边界](multimodal-encoder-cache.md#上游单级引用计数-vs-昇腾-scoreencodercachemanager-与-main-接线边界) 及文末四版本切片。
+其中 $L_{\text{vis}}$ 对 `qwen3_5` 取 `27` 层、其余默认 `32` 层。当 CPU 条目再次命中时，若 NPU 空槽足够则直接晋升；若空槽不足且可回收槽位足够，`should_promote` 把候选条目**不含 `clock`** 的得分 $\text{freq} \times \text{cal\_cost}$ 与 NPU 可回收集合 `npu_freeable` 中按**条目数**升序排在 **`promote_percentile`（默认 `0.2`，即低 `20%` 条目分位）** 的门槛比较。得分达到或超过门槛（`score >= threshold`）才批量淘汰低分项（按**槽位数**一次性清理到够放新项且尽量留出占总槽数 **`watermark`（默认 `0.2`）** 的空槽余量——注意 `promote_percentile` 按条目数计分位、`watermark` 按槽位数计空槽，两者刻度不同）。这一步更新的是晋升和淘汰记录。
+3. **检查设备上有没有向量**。Worker 按 `mm_hash` 查 `encoder_outputs`。若当前区间需要这张图而缓存缺项，就会报 `Encoder cache miss`。仅供草稿前瞻的位置可以先跳过。部署时可用默认单级缓存，跨实例共享另看 [EPD 分离](epd-disaggregation.md)。
 
 ## 多模态预处理与编码缓存核对
 
 部署多模态视觉语言模型（VLM）时，媒体下载缓存、UUID 省传、视觉占位覆写、ViT 跨卡切分与两级编码缓存的典型踩坑集中在以下六项：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
 | **只传 UUID 省传原图却未命中** | 客户端省略原图仅交 `uuid`，但条目已被淘汰、落到其他 API 进程或尚未就绪；或 `multi_modal_uuids` 与数据长度不等 | 报 `Cache miss for ... but data is not provided.` 或参数校验拒绝；换图必须换新 UUID，省略原图前须做好未命中降级重传 |
 | **`VLLM_MEDIA_CACHE` 磁盘目录与更新边界** | 目录无写权限引发 `OSError`、容量/TTL 设非法数字，或同一 URL 背后的图片内容已被覆盖更新 | `OSError` 告警并自动关闭下载缓存；非法数字在环境变量解析期报错；URL 内容更新必须换地址，不能依赖 `5120 MiB` 作硬磁盘封顶 |
 | **视觉嵌入行数与占位槽不匹配** | 预计算 `--enable-mm-embeds` 把多张图拼进同一个内容项，或漏传 `image_grid_thw` / `image_sizes` / `deepstack` 布局字段 | 除空输入短路或单行广播外，`_merge_multimodal_embeddings` 立即抛出 `ValueError: Attempted to assign ... multimodal tokens to ... placeholders`；在线 Chat 严格保持每张媒体一个内容项 |
 | **ViT 头数不能被语言主干 TP 整除** | 默认 `--mm-encoder-tp-mode weights` 下视觉注意力头数 `num_heads % tp_size != 0` | 仅显式传入 `num_heads` 的视觉塔会由 `vision.py` 自动回退到 `data` 模式（`Qwen2.5-VL` / `Qwen3-VL` 未传入该参数、不会自动回退）；多图并发推荐启动时直接显式传 `--mm-encoder-tp-mode data` |
 | **M-RoPE 原生算子排布限制** | 非交错排布（`mrope_interleaved=False`）且 `mrope_section != [16, 24, 24]` | `AscendMRotaryEmbedding.forward_oot` 不报错，跳过 `torch_npu.npu_mrope` 并回退父类 Python/PyTorch 路径 |
-| **`ScoreEncoderCacheConfig` 校验与高版本 MRV2 边界** | `cpu_cache_slots <= 0`、`clock_decay_every <= 0` 或 `watermark / promote_percentile` 越界 `[0, 1]`；或升级至全量 MRV2 的 `v0.34.0` / `main` | 配置非法立即抛 `ValueError`；`v0.34.0` 与 `main` 删除 `MRV1` 后 `MRV2` 尚未接通 Score 的 CPU-NPU 搬运消费者，升级须先切换单级缓存或 EPD 分离池 |
+| **评分策略与设备缓存** | `cpu_cache_slots` 和 `clock_decay_every` 必须为正，`watermark` 与 `promote_percentile` 须在 `[0, 1]` 内 | 非法设置抛 `ValueError`。配置通过后仍要确认设备缓存里有对应向量，不能依赖评分管理器自动搬入 |
 
 ## 对照源码
 
@@ -212,12 +211,12 @@ $$\text{score}_{\text{NPU}} = (\text{freq} + \text{clock}) \times \text{cal\_cos
   - `--mm-processor-cache-gb`（默认 `4` GiB，`0` 关闭）、`--mm-processor-cache-type`（默认 `lru`，可选 `shm`）、`--mm-shm-cache-max-object-size-mb`（默认 `128` MiB）；
   - HTTP 下载超时与磁盘缓存：`VLLM_IMAGE_FETCH_TIMEOUT=5`、`VLLM_VIDEO_FETCH_TIMEOUT=30`、`VLLM_AUDIO_FETCH_TIMEOUT=10`（均为初始尝试超时，重试递增）；`VLLM_MEDIA_CACHE`（默认空关闭）、`VLLM_MEDIA_CACHE_MAX_SIZE_MB`（默认 `5120`，按 MiB 计）、`VLLM_MEDIA_CACHE_TTL_HOURS`（默认 `24` 小时滑动有效期，`0` 非永久）。
 - **ViT 改走数据并行**：在多图并发或视觉头数不能被 TP 整除的部署中，为 `vllm serve` 追加 `--mm-encoder-tp-mode data`（默认 `weights`）。
-- **启用两级评分编码缓存 `ScoreEncoderCacheManager`**：通过 `ec_manager_config` 指定管理器类为 `vllm_ascend.ec_manager.score_ec_manager.ScoreEncoderCacheManager`，并按需调节 `cpu_cache_slots`（默认 `100000`）、`max_clock`（默认 `15`）、`clock_decay_every`（默认 `64`）、`watermark`（默认 `0.2`）与 `promote_percentile`（默认 `0.2`）。跨进程拆出独立 ViT 池时配合 `ECConnector` 走 [EPD 分离](epd-disaggregation.md)。
+- **编码缓存**。默认单级管理器负责可回收条目的排队和淘汰。`ec_manager_config` 可指定评分管理器，但标准 Worker 只在设备缓存中查询所需特征。[C8][C24]
 
 ### 源码位置
 
 以下编号与页首 `sources` 列表一一对应：
 
 - **算法论文、官方设计文档与推导**：M-RoPE 原理见 Qwen2-VL 原论文（来源 1）[S1]；上游多模态处理架构与预计算嵌入指南见 `docs/design/mm_processing.md` 与 `docs/features/multimodal_inputs.md`（来源 2–3）[S2]；昇腾 Triton RoPE 说明见 `ops/triton/docs/rope.md`（来源 25）[S25]。文中 `448×448` 图像 `256` token / `2 MiB` 账单、`[T₀, A₀, A₁, T₁, B₀, B₁, B₂]` 占位对齐示意及 $\text{score} / \text{cal\_cost}$ 表达式均按定义直接推导 [D]。
-- **上游多模态前端预处理、四级缓存、融合与 ViT 并行（`vllm@ced6857a`）**：`_merge_multimodal_embeddings` 原地覆写及越位抛错见 `models/utils.py`（来源 4）[C4]；ViT 头数回退与 `run_dp_sharded_vision_model` 见 `vision.py`（来源 5–6）[C6]；M-RoPE 与单级 `EncoderCacheManager` 见来源 7–8 [C8]；`MultiModalConfig` 默认值、CPU 预处理部分命中合并、进程间 `lru/shm` 拓扑判定及下载/音视频解析见来源 9–17 [C10][C12]。
-- **昇腾 M-RoPE 与 `ScoreEncoderCacheManager` 实现（`vllm-ascend@c09d3e20`）**：`AscendMRotaryEmbedding` 四通路选路、`triton_split_qkv_rmsnorm_mrope` 与 `310P` 预合并见来源 18–20 [C18]；`ScoreEncoderCacheManager` 配置、评分淘汰/晋升、理论重算代价及 Worker 三态异步搬运见来源 21–24 [C21][C24]。
+- **上游多模态前端预处理、四级缓存、融合与 ViT 并行（`vllm@62d4bc3c`）**：`_merge_multimodal_embeddings` 原地覆写及越位抛错见 `models/utils.py`（来源 4）[C4]；ViT 头数回退与 `run_dp_sharded_vision_model` 见 `vision.py`（来源 5–6）[C6]；M-RoPE 与单级 `EncoderCacheManager` 见来源 7–8 [C8]；`MultiModalConfig` 默认值、CPU 预处理部分命中合并、进程间 `lru/shm` 拓扑判定及下载/音视频解析见来源 9–17 [C10][C12]。
+- **昇腾视觉路径**。`AscendMRotaryEmbedding` 选择旋转实现，融合切分与 310P 适配另见来源 19–20。[C18] `ScoreEncoderCacheManager` 记录评分、候选与引用，`EncoderRunner` 按媒体键取实际张量。[C21][C22][C23][C24]

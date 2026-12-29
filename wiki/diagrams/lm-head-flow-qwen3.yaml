@@ -3,9 +3,11 @@ mode: native-svg
 size: [900, 440]
 caption: "标准 Qwen3-8B（词表 151,936）在 TP=2 下的出口打分链路：末层 RMSNorm 后按 logits_indices 仅抽末位 1 行，两卡列切 ParallelLMHead 各自算出局部真值分 [1, 75968]，再经一次 TP All-Gather 拼齐交 Sampler。"
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650
-    symbols: [compute_logits, sample_hidden_states]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L625
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1703-L1756
+    symbols: [compute_sample_logits, sample_hidden_states]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L661
     symbols: [AscendParallelLMHead, AscendLogitsProcessor, _get_logits_normal, _get_logits_lmheadtp]
-  - source: vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L125-L202
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L125-L202
     symbols: [tensor_model_parallel_all_gather, org_vocab_size]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1335'
+    symbols: [lmhead_tp_enable, lmhead_tp_pad_rows, compute_logits]

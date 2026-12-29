@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 684" width="1040" height="684" role="img" aria-label="PagedAttention 主机块表调度到昇腾 NPU 原地分页读写全景：上区展示请求连续逻辑块视图、主机 CPU KVCacheManager 与 BlockPool 双向队列状态以及每步同步的块表与设备计算的写槽号；下区呈现 NPU 侧 reshape_and_cache 离散落槽写入、HBM 物理 KV 块池与昇腾主力 FIA 算子原地跨块读取" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>PagedAttention 主机块池调度到昇腾 NPU 原地分页读写链路（v0.30.0 主基线）</title>
+  <title>PagedAttention 主机块池调度到昇腾 NPU 原地分页读写链路（v0.34.0 主基线）</title>
   <desc>关联源码符号：BlockPool, free_block_queue, null_block, get_new_blocks, touch, free_blocks, get_kv_cache_shape, get_supported_kernel_block_sizes, _get_fia_params, npu_fused_infer_attention_score, reshape_and_cache, using_paged_attention</desc>
   <defs>
     <marker id="pa-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -132,7 +132,7 @@
   <text x="34" y="568" font-size="12" fill="#8f3229" font-weight="700">强制断言校验 block_size % 32 == 0</text>
 
   <rect x="24" y="588" width="292" height="76" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
-  <text x="34" y="608" font-size="12" font-weight="700" fill="#17211f">910B3 真机切池实测（u=0.85/0.88）</text>
+  <text x="34" y="608" font-size="12" font-weight="700" fill="#17211f">910B3 实测切池容量（u=0.85/0.88）</text>
   <text x="34" y="628" font-size="12" fill="#4d5652">• Qwen3-8B TP1：36.29 GiB → 2,064 块</text>
   <text x="34" y="648" font-size="12" fill="#4d5652">• 30B-A3B TP4+EP4：38.73 GiB</text>
 

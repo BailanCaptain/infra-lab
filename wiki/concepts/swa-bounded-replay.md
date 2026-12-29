@@ -35,8 +35,9 @@ sources:
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/csrc/engine/input_metadata/prepare_tensor_input_v4.cpp#L202-L359'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/yoco/yoco_equiv.py#L371-L393'
   - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L923'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L30-L64'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L649-L665'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L38-L80'
 relations:
   - to: attention-qkv
     kind: builds-on
@@ -53,18 +54,17 @@ relations:
   - to: sparse-attention
     kind: alternative-to
     note: 滑动窗口按固定近邻范围淘汰旧历史；内容稀疏注意力保留全历史并按查询动态挑选
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 ---
 
 在采用 **SWA（Sliding Window Attention，滑动窗口注意力——每层只回看最近固定窗口 $W$）** 的长上下文模型里，当远距离全局历史块仍在缓存中、但近期滑窗状态已过期回收时，引擎无需重算整条超长前缀，只取已命中前缀末尾一段封顶长度的 token 重新跑前向来填回窗口。「有界」代表重算长度封顶、恢复开销不随前缀总长膨胀，代价是多层窗口左边界之外的信息截断会使恢复结果与从头完整重算存在数值近似。
 
 ## 长历史还在，为什么仍不能直接继续回答
 
-先和标准全注意力模型做对照：在全站主基线标尺 **`Qwen3-8B`** 或 **`Qwen3-30B-A3B`** 这类全因果模型里，每一层都保存从第 `0` 个词到当前词的完整 [KV cache](kv-cache.md)（键值缓存）；只要前缀缓存命中，就能直接接着算新词（普通滑窗配置在 `v0.30.0` 下则由上游 `SlidingWindowSpec` 配合昇腾 `sparse_mode=4` 管理可见窗口）。
+先和标准全注意力模型做对照：在全站主基线标尺 **`Qwen3-8B`** 或 **`Qwen3-30B-A3B`** 这类全因果模型里，每一层都保存从第 `0` 个词到当前词的完整 [KV cache](kv-cache.md)（键值缓存）；只要前缀缓存命中，就能直接接着算新词（普通滑窗配置在 `v0.34.0` 下则由上游 `SlidingWindowSpec` 配合昇腾 `sparse_mode=4` 管理可见窗口）。
 
 而面向百万级长文档问答的跨层共享架构（本页以 **DeepSeek-V4.1-Flash** 为例，下文简称 **V4.1**，完整结构见 [DeepSeek-V4.1-Flash 全案](deepseek-v4-1-flash.md)）为了大幅压缩显存，把历史拆成两种寿命不同的状态：**block KV**（按固定块长期保存的全局共享历史，供后续位置查远文）与 **SWA 窗口状态**（各层只读最近固定窗口的近期滑窗环）。两者生成与保留周期不同，找回全局 `block KV` 不代表末尾滑窗状态也还在。
 
@@ -165,11 +165,13 @@ file: swa-replay-flow
 
 记住两层验收铁律：**`mask == compact` 仅验证两路径在同口径下对齐，绝不等于有界回放与完整重算（`off`）数值等价。**
 
+在昇腾的 V4.1 实现里，`make_swa_cache_spec` 的 `bounded_replay` 默认关闭。启用回放的路径由 `DecoderReplayState` 收拢需要补算的解码行。普通滑窗的可见范围由注意力掩码控制，设置窗口宽度本身不会打开回放。
+
 ## 生态实现与并行配置边界核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线及生态参考） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线及生态参考） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **把 DeepInfer 环境变量套到 vLLM Ascend** | `DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE` / `KEEP_TOKENS` 仅属 DeepInfer 仓库 | vLLM Ascend 不识别该环境变量；昇腾 `v0.30.0` 尚无 V4.1 有界回放子批收拢，需升级 `v0.32.0rc+` 使用 **MRV2（第二代模型执行器 `ModelRunner V2`）** 的 `DecoderReplayState` |
+| **把 DeepInfer 环境变量套到 vLLM Ascend** | `DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE` / `KEEP_TOKENS` 仅属 DeepInfer 仓库 | vLLM Ascend 不识别该环境变量。昇腾上检查模型的 `bounded_replay` 和解码子批状态 |
 | **保留长度小于「窗口 + 最大回退」** | 调大投机解码（MTP）步数后，未同步提高 `KEEP_TOKENS` 覆盖 $W + (\text{spec\_steps} + 1)$ | 启动或元数据准备阶段校验失败；先核对实际回退余量再定保留长度 |
 | **Python 源码与编译扩展版本错配** | 更新 Python 层但残留旧版 C++ 扩展（缺 `PrepareArgs.yoco_prefill_truncation_mode`） | 运行时抛属性缺失或元数据布局错乱；务必从同一提交重新编译扩展 |
 | **CP 与 EP 整除约束（DeepInfer 端到端对数概率 L2 校验）** | 多卡并行开启上下文并行（CP）与专家并行（EP）时要求 CP 能整除 EP | 启动或并行分组报错；确保两次对照除截断模式外其余配置完全一致 |
@@ -179,12 +181,12 @@ file: swa-replay-flow
 
 ### 怎么开
 
-- **vLLM 与 vLLM Ascend（`v0.30.0` 主基线）**：通用滑动窗口注意力由模型配置的 `sliding_window` 自动触发，上游构造 `SlidingWindowSpec`，昇腾在 `attention_v1.py` 中自动配置 `sparse_mode = 4`、`pre_tokens = sliding_window`、`next_tokens = 0`[C10][C12]；DeepSeek-V4.1 的环形滑窗规格位于 `models/deepseek_v41/cache_config.py`（`v0.32.0rc+` 起扩展 `bounded_replay` 与 MRV2 `DecoderReplayState`，见上方版本演进矩阵）[C11]。
+- **vLLM 与 vLLM Ascend（`v0.34.0` 主基线）**：通用滑动窗口注意力由模型配置的 `sliding_window` 自动触发，上游构造 `SlidingWindowSpec`，昇腾在 `attention_v1.py` 中自动配置 `sparse_mode = 4`、`pre_tokens = sliding_window`、`next_tokens = 0`[C10][C12]；DeepSeek-V4.1 的环形滑窗规格位于 `models/deepseek_v41/cache_config.py`[C11]，解码子批由 `DecoderReplayState` 管理[C13]。
 - **DeepInfer 参考快照（`774ce244`）**：环境变量 `DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE` 默认 `off`，生产加速设 `compact` 并显式设 `DEEPINFER_YOCO_PREFILL_KEEP_TOKENS=140`（排查布局用 `mask`）；L1 元数据等价检查入口为 `python examples/yoco/yoco_equiv.py mask-compact --keep-tokens 140 --window 128`（需一张可见设备供锁页内存初始化），L2 端到端对数概率对照见 `examples/yoco/run_yoco_equiv_l2.sh`[S6]。
 
 ### 源码位置
 
 - **论文与生产规则**：多层依赖、Encoder/Decoder 双回放路径及与 Zero SWA Caching 的区别见论文 §2.2 与 §3.2.2[S1]；`128 / 134` 窗口环与命中回退规则见部署说明[S2]。
 - **DeepInfer 参考实现（`774ce244`）**：环境变量默认与窗口覆盖校验见 `deepinfer/environ.py`[C3]；`YocoMetadataMixin`、`compact_yoco_boundary`、运行期环大小与 C++ 分块占位行裁剪见 `yoco.py`、`cache_engine.py`、`prepare_tensor_input_v4.cpp` 与 `yoco_equiv.py`[C4][C7]；L1/L2 等价性实验指南见 `examples/yoco/README.md`[S6]。
-- **vLLM 与 vLLM Ascend（`v0.30.0` 主基线）**：上游 `SlidingWindowSpec` 见 `vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L923`[C10]；昇腾 DeepSeek-V4.1 `STATE_RING_ROWS = 32` 与 `make_swa_cache_spec` 见 `vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60`[C11]；通用 SWA `sparse_mode = 4` 配置见 `vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635`[C12]。
+- **vLLM 与 vLLM Ascend（`v0.34.0` 主基线）**：上游 `SlidingWindowSpec` 见缓存规格[C10]。昇腾 `STATE_RING_ROWS = 32` 与回放开关见 `make_swa_cache_spec`[C11]，普通自回归滑窗的掩码和前后可见范围见注意力后端[C12]。
 - **推导、示意与待核边界**：窗口 $W = 3$ 均值算例与 $L = 1{,}000$ 输入为教学假设设定[A]；可见起点公式 $\max(s, i - W + 1)$、第 `2` 层 `4` vs `6` 偏差与 `640 / 128 / 232` 三段切分为严格推导[D]；生产外部缓存服务的真实命中延迟与 L2 端到端质量评测尚无本站硬件实测结果[I]。

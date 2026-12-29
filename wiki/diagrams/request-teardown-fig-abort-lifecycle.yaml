@@ -6,7 +6,7 @@ size: [1160, 700]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L867-L887'
     symbols: ['_process_aborts_queue', 'aborts_queue', 'abort_requests']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2561-L2646'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3170-L3260'
     symbols: ['finished_req_ids', '_free_blocks', '_free_request_blocks', 'deferred_frees']
-  - source: 'vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L810'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L801-L849'
     symbols: ['free_blocks', 'ref_cnt', 'free_block_queue']

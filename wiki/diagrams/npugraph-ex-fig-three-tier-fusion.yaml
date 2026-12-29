@@ -1,14 +1,18 @@
 mode: native-svg
 id: npugraph-ex-fig-three-tier-fusion
 caption: >-
-  三级编译加速门控与 static kernel 宽度档位筛选：上半呈现硬件能力（310P 静默刷 False vs A2/A3/A5 强校验 ValidationError）与图模式门控（v0.30.0/v0.32.0rc 非纯整图静默刷 False，v0.34.0+ 分段图保留）及双路融合分流；下半以 {2,4,8,16,32} 示意展示 [1+k, N×(1+k)] 闭区间如何精确筛出 {2,4,8} 送去静态编译。
+  普通分段保留外部编译开关，合并预填充和解码尺寸表。可断图关闭外部 FX 编译，静态核仍可独立预热。下方用独立解码示例说明筛选区间。
 size: [900, 540]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L120-L171
     symbols: [AscendCompilationConfig, enable_npugraph_ex, enable_static_kernel, enable_super_kernel]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1310-L1354
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1703-L1754
     symbols: [enable_npugraph_ex, enable_static_kernel]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L71-L150
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L86-L164
     symbols: [_compute_decode_cudagraph_batch_sizes, _configure_backend, enable_static_kernel]
   - source: vllm-ascend@d9945916:vllm_ascend/compilation/graph_fusion_pass_manager.py#L52-L79
     symbols: [AddRMSNormQuantFusionPass, QKNormRopeFusionPass, MulsAddFusionPass, MatmulReduceScatterFusionPass]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1076
+    symbols: [is_breakable_cudagraph_enabled, enable_npugraph_ex]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L31-L67
+    symbols: [initialize_static_kernel_runtime]

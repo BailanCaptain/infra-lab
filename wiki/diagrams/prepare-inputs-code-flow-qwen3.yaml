@@ -1,23 +1,24 @@
 layout: figure
 id: prepare-inputs-code-flow-qwen3
-caption: v0.30.0 中 NPUModelRunner 在标准 Qwen3-8B 上拍平批次输入的顺序：Scheduler 计划送达 Worker 后，先同步持久批次 input_batch；随后在 _prepare_inputs 中异步提交单组 128-tok 块表，把多条在途请求拍平成连续一维的 input_ids [T]、positions [T]、前缀和边界 query_start_loc [B+1]，并在 NPU 上算出单一 slot_mapping [T] 与采样行索引 logits_indices，最后构建全 36 层共用的 1 份 AscendMetadata 送入第 4 站。
+caption: >-
+  以单缓存组的 Qwen3-8B 为例。先把变更提交到常驻请求行，确定本轮执行宽度。prepare_inputs 按 idx_mapping 找行，用前缀和划定各请求区间，填入提示词、上轮采样词和可选草稿，得到选行索引。随后 prepare_attn 按组计算槽位并构建注意力元数据。
 size: [900, 566]
 frames:
-  - { at: [16, 132], size: [868, 322], label: '第 3 站 _prepare_inputs：把多请求拍平为一维连续张量（NPUModelRunner）', inside: true }
+  - { at: [16, 132], size: [868, 322], label: '第 3 站 从更新请求行到组装本步 InputBatch（NPUModelRunner）', inside: true }
 items:
   - { at: [24, 40], size: [296, 60], text: 'Scheduler 本步调度计划', sub: '请求列表、token 数、新 128-tok 块号', tone: control, style: plain }
   - { at: [352, 40], size: [280, 60], text: '发给本组 Worker 执行器', sub: 'TP=1 单卡直收；TP>1 同组收同份', tone: control, style: plain }
-  - { at: [444, 170], size: [420, 60], text: '_update_states 同步持久批次 input_batch', sub: '增删请求、在单一 BlockTable 追加新块号', tone: token, style: plain }
+  - { at: [444, 170], size: [420, 60], text: '更新请求行与增量块号', sub: 'apply_staged_writes 提交变更', tone: token, style: plain }
   - { at: [164, 170], size: [240, 60], text: '本步 0 个 token：提前返回', sub: '不进入常规输入拼装', tone: control, style: faded }
-  - { at: [32, 270], size: [192, 60], text: 'commit_block_table', sub: '异步拷单组块表上 NPU', tone: kv, style: plain }
+  - { at: [32, 270], size: [192, 60], text: '上传 idx_mapping', sub: '按本步顺序索引状态行', tone: kv, style: plain }
   - { at: [244, 270], size: [192, 60], text: '判别 attn_state', sub: 'Prefill / Decode / 混合批', tone: control, style: plain }
-  - { at: [456, 270], size: [192, 60], text: '拍平 input_ids 与位置', sub: '拼接为一维连续 [T] 张量', tone: token, style: plain }
-  - { at: [668, 270], size: [196, 60], text: '计算 query_start_loc', sub: '前缀和 [0, n₀, n₀+n₁, …]', tone: token, style: plain }
-  - { at: [32, 370], size: [268, 60], text: '算单一 slot_mapping [T]', sub: 'NPU 上按 block_id×128+offset 算', tone: kv, style: plain }
+  - { at: [456, 270], size: [192, 60], text: '计算前缀和边界', sub: 'query_start_loc 分段', tone: token, style: plain }
+  - { at: [668, 270], size: [196, 60], text: '填提示词、算位置', sub: '复用设备缓冲区', tone: token, style: plain }
+  - { at: [32, 370], size: [268, 60], text: '填入上轮采样词与可选草稿', sub: '按请求的末尾位置写入', tone: kv, style: plain }
   - { at: [336, 370], size: [220, 60], text: '算 logits_indices 选行', sub: '决定哪些位置进 lm_head', tone: control, style: plain }
   - { at: [604, 362], size: [260, 36], text: '标准路径：每请求取最后 1 行', tone: token }
   - { at: [604, 406], size: [260, 36], text: '开启投机时：取最后 1 + k 行', tone: control, style: faded }
-  - { at: [24, 482], size: [256, 60], text: '按图档位补齐 batch 宽度', sub: '命中 ACLGraph 捕获尺寸', tone: control, style: plain }
+  - { at: [24, 482], size: [256, 60], text: '按组计算 slot_mapping', sub: '块号 × 128 + 块内偏移', tone: control, style: plain }
   - { at: [314, 482], size: [300, 60], text: '构建 1 份 AscendMetadata', sub: '全 36 层同构 GQA 共享同一块表与槽位', tone: kv }
   - { at: [648, 482], size: [228, 60], text: '第 4 站 Qwen3 逐层前向', sub: '单流 [T, 4096] 贯通 36 层', tone: weight }
 links:
@@ -38,15 +39,15 @@ fans:
 texts:
   - { at: [24, 24], text: '第 2 站 调度器发计划 → 第 3 站 拍平一维设备张量（Qwen3-8B 单缓存组）', strong: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L995
-    symbols: [_update_states]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1335
-    symbols: [_prepare_inputs, commit_block_table, _build_attn_state]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1433-L1465
-    symbols: [query_start_loc, _prepare_input_ids]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1620-L1640
-    symbols: [compute_slot_mapping]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L22-L40
-    symbols: [BlockTable]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L151-L185
-    symbols: [compute_slot_mapping]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1826-L1860
+    symbols: [finish_requests, add_requests, update_requests, apply_staged_writes]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1268
+    symbols: [prepare_inputs, _prepare_inputs_impl, idx_mapping, query_start_loc]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1060-L1184
+    symbols: [query_start_loc, logits_indices, combine_sampled_and_draft_tokens]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1665-L1695
+    symbols: [prepare_attn, compute_slot_mappings]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L29-L93
+    symbols: [AscendBlockTables, append_block_ids]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L93-L127
+    symbols: [compute_slot_mappings, _compute_slot_mappings_kernel]

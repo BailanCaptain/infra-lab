@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="示意：贪心采样与温度随机采样对比，以及第 4 件事 check_stop 双停止条件闸门与 4 词文本只留 3 个 KV 位置的原因。" font-family="var(--font-sans)">
   <title>示意：上栏对比贪心采样（T=0 必选最高分 +2.1 的 3 号「猫」）与随机采样（T=1 经 Softmax 得猫 52.3% / 。17.4% / 看 14.3% 概率分布并配合 top-k/top-p 抽签）；下栏展示第 4 件事 check_stop 双停止闸门及为何 4 词成文「我喜欢猫。」在 KV cache 里只留 3 个位置。</title>
-  <desc>关联源码符号：sample, greedy_sample, apply_temperature, topk_topp_sampler, check_stop, eos_token_id, stop_token_ids, max_tokens, update, decode_next</desc>
+  <desc>关联源码符号：sample, apply_temperature, apply_top_k_top_p, gumbel_sample, check_stop, eos_token_id, stop_token_ids, max_tokens, update, decode_next</desc>
   <defs>
     <marker id="ss-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#087f73"/>
@@ -14,7 +14,7 @@
   <!-- Left Card: Greedy -->
   <rect x="18" y="68" width="386" height="204" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="32" y="96" font-size="15" font-weight="700" fill="#087f73">① 贪心采样（temperature = 0）</text>
-  <text x="32" y="122" font-size="13.5" fill="#4d5652">本页全程采用，直接调用 greedy_sample</text>
+  <text x="32" y="122" font-size="13.5" fill="#4d5652">本页采用，直接取最高分</text>
   <rect x="32" y="140" width="358" height="54" rx="6" fill="#cbe9e2" stroke="#087f73" stroke-width="1.3"/>
   <text x="211" y="164" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">必选最高分 +2.1 → 3 号「猫」</text>
   <text x="211" y="185" text-anchor="middle" font-size="13.5" fill="#065f56">每次运行结果 100% 唯一确定</text>
@@ -24,7 +24,7 @@
   <!-- Right Card: Random Sampling -->
   <rect x="420" y="68" width="462" height="204" rx="8" fill="#ece9df" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="436" y="96" font-size="15" font-weight="700" fill="#4c65b6">② 随机采样（temperature &gt; 0）</text>
-  <text x="436" y="120" font-size="13.5" fill="#4d5652">apply_temperature → topk_topp_sampler → Softmax</text>
+  <text x="436" y="120" font-size="13.5" fill="#4d5652">温度缩放 → Top-k / Top-p → 按权重抽样</text>
 
   <text x="518" y="148" text-anchor="end" font-size="13.5" font-weight="700" fill="#3a4f93">3「猫」</text>
   <rect x="528" y="133" width="168" height="18" rx="3" fill="#4c65b6"/>

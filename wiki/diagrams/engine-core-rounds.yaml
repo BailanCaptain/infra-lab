@@ -73,7 +73,7 @@ texts:
   - { at: [872, 18], text: 编号为示意, size: 12.5, note: true, anchor: end }
   - { at: [634, 527], text: R 已结束, size: 13 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/output.py#L225-L260
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/output.py#L220-L259
     symbols: [scheduled_new_reqs, scheduled_cached_reqs, num_scheduled_tokens, finished_req_ids]
-  - source: vllm@ced6857a:vllm/v1/core/sched/output.py#L131-L145
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/output.py#L139-L147
     symbols: [new_token_ids]
