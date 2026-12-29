@@ -27,8 +27,13 @@ import {
 import type { TieredPageMeta } from "../../content/wiki/tiered-index";
 import { applyTheme, getTheme, type ThemeMode, toggleTheme } from "../../design/theme";
 import { QUICK_SEARCH_KNOB_CATALOG, type QuickSearchKnobEntry } from "../../sim/catalog/quickSearchCatalog";
-import type { AscendFamily } from "../../sim/rules";
+import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
 import { needsYamlAstRedaction, sanitizeDiagnosticTextFast } from "../../sim/shared/fastCredentialRedactor";
+import {
+  type ParamVersionCatalogEntryLike,
+  type ParamVersionCatalogLookup,
+  resolveParamRuleVersion,
+} from "../../sim/shared/paramVersionResolver";
 import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
 import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
@@ -99,7 +104,7 @@ export type QuickSearchCommandAction =
       readonly commandText: string;
       readonly pendingRawCommand?: string | undefined;
       readonly hardwareFamily: AscendFamily;
-      readonly version: "v0.34.0";
+      readonly version: AscendTargetVersion;
     };
 
 export interface OmniboxIntentCard {
@@ -533,6 +538,197 @@ export function matchQuickSearchCommands(rawQuery: string): QuickSearchItem[] {
   });
 }
 
+const QUICK_SEARCH_PARAM_VERSION_CATALOG: ParamVersionCatalogLookup = (() => {
+  const byWikiParamId = new Map<string, ParamVersionCatalogEntryLike>();
+  const byAdditionalPath = new Map<string, ParamVersionCatalogEntryLike>();
+  const supportedInV034Leaves = new Set<string>();
+  const mainOnlyLeaves = new Set<string>();
+
+  for (const entry of QUICK_SEARCH_KNOB_CATALOG) {
+    const adapter: ParamVersionCatalogEntryLike = {
+      additionalConfigPath: entry.additionalConfigPath,
+      statusByVersion: {
+        "v0.34.0": entry.statusV034,
+        main: entry.statusMain,
+      },
+    };
+    if (entry.wikiParamPageId) {
+      byWikiParamId.set(entry.wikiParamPageId, adapter);
+    }
+    if (entry.additionalConfigPath) {
+      byAdditionalPath.set(entry.additionalConfigPath, adapter);
+      const leaf = entry.additionalConfigPath.split(".").at(-1);
+      if (leaf) {
+        if (entry.statusV034 === "supported") {
+          supportedInV034Leaves.add(leaf);
+        } else if (entry.statusMain === "supported") {
+          mainOnlyLeaves.add(leaf);
+        }
+      }
+    }
+  }
+
+  const mainOnlyAdditionalSubkeys = new Set<string>();
+  for (const leaf of mainOnlyLeaves) {
+    if (!supportedInV034Leaves.has(leaf)) {
+      mainOnlyAdditionalSubkeys.add(leaf);
+    }
+  }
+
+  return {
+    getUnifiedParamByWikiParamId: (id) => byWikiParamId.get(id) ?? null,
+    getUnifiedParamByAdditionalConfigPath: (path) => byAdditionalPath.get(path) ?? null,
+    mainOnlyAdditionalSubkeys,
+  };
+})();
+
+const MAIN_ONLY_CLI_OR_ENV_TOKENS: readonly string[] = QUICK_SEARCH_KNOB_CATALOG.flatMap((entry) => {
+  if (entry.statusV034 === "supported" || entry.statusMain !== "supported") return [];
+  return [entry.cliFlag, ...(entry.cliAliases ?? []), entry.envVar].filter((v): v is string => Boolean(v));
+});
+
+/**
+ * Normalize `--additional-config` vs `--additional-config.<path>` CLI precedence identically to
+ * `src/sim/doctor/cliParser.ts:4324-4395,4511`:
+ * 1. Any unquoted dotted `--additional-config.<path>[+]` replaces all `--additional-config <json>` flags.
+ * 2. When no dotted flag is present and multiple `--additional-config <json>` flags appear, the last one wins.
+ */
+function extractEffectiveCommandForVersion(commandText: string): string {
+  const tokens: Array<{ readonly raw: string; readonly start: number; readonly end: number }> = [];
+  let i = 0;
+  while (i < commandText.length) {
+    while (i < commandText.length && /[\s\\]/.test(commandText[i]!)) i++;
+    if (i >= commandText.length) break;
+    if (commandText[i] === ";" || commandText[i] === "|" || commandText[i] === "&") {
+      tokens.push({ raw: commandText[i]!, start: i, end: i + 1 });
+      i++;
+      continue;
+    }
+    const start = i;
+    let quote: string | null = null;
+    while (i < commandText.length) {
+      const ch = commandText[i]!;
+      if (quote) {
+        if (ch === "\\" && quote === '"' && i + 1 < commandText.length) {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        i++;
+        continue;
+      }
+      if (ch === "\\" && i + 1 < commandText.length && /\r?\n/.test(commandText[i + 1]!)) {
+        break;
+      }
+      if (/[\s;|&]/.test(ch)) break;
+      i++;
+    }
+    tokens.push({ raw: commandText.slice(start, i), start, end: i });
+  }
+
+  const dottedSegments: string[] = [];
+  const regularSpans: Array<{ readonly start: number; readonly end: number; readonly text: string }> = [];
+
+  for (let t = 0; t < tokens.length; t++) {
+    const tok = tokens[t]!;
+    if (tok.raw.startsWith("'") || tok.raw.startsWith('"')) continue;
+    const dottedMatch = /^--additional[-_]config\.([a-zA-Z_][a-zA-Z0-9_.]*?)(\+)?(?:=(.*))?$/s.exec(tok.raw);
+    if (dottedMatch) {
+      const cleanPath = dottedMatch[1]!;
+      if (dottedMatch[3] !== undefined) {
+        dottedSegments.push(`--additional-config.${cleanPath}=${dottedMatch[3]}`);
+      } else {
+        const nextTok = tokens[t + 1];
+        const hasVal =
+          nextTok &&
+          nextTok.raw !== ";" &&
+          nextTok.raw !== "|" &&
+          nextTok.raw !== "&" &&
+          !nextTok.raw.startsWith("--");
+        if (hasVal) {
+          dottedSegments.push(`--additional-config.${cleanPath} ${nextTok.raw}`);
+          t++;
+        } else {
+          dottedSegments.push(`--additional-config.${cleanPath}`);
+        }
+      }
+      continue;
+    }
+    const regMatch = /^--additional[-_]config(?:=(.*))?$/s.exec(tok.raw);
+    if (regMatch) {
+      if (regMatch[1] !== undefined) {
+        regularSpans.push({ start: tok.start, end: tok.end, text: tok.raw });
+      } else {
+        const nextTok = tokens[t + 1];
+        if (nextTok && nextTok.raw !== ";" && nextTok.raw !== "|" && nextTok.raw !== "&") {
+          regularSpans.push({
+            start: tok.start,
+            end: nextTok.end,
+            text: commandText.slice(tok.start, nextTok.end),
+          });
+          t++;
+        } else {
+          regularSpans.push({ start: tok.start, end: tok.end, text: tok.raw });
+        }
+      }
+    }
+  }
+
+  if (dottedSegments.length > 0) {
+    // Strip all overridden `--additional-config <json>` spans and append normalized dotted flags
+    let stripped = "";
+    let cursor = 0;
+    for (const span of regularSpans) {
+      stripped += commandText.slice(cursor, span.start);
+      cursor = span.end;
+    }
+    stripped += commandText.slice(cursor);
+    return `${stripped} ${dottedSegments.join(" ")}`.trim();
+  }
+
+  if (regularSpans.length > 1) {
+    // Keep only the last `--additional-config <json>` span
+    let stripped = "";
+    let cursor = 0;
+    for (let s = 0; s < regularSpans.length - 1; s++) {
+      const span = regularSpans[s]!;
+      stripped += commandText.slice(cursor, span.start);
+      cursor = span.end;
+    }
+    stripped += commandText.slice(cursor);
+    return stripped.trim();
+  }
+
+  return commandText;
+}
+
+export function resolveQuickSearchCommandVersion(commandText: string): AscendTargetVersion {
+  const effectiveCommand = extractEffectiveCommandForVersion(commandText);
+  const resolved = resolveParamRuleVersion({
+    commandText: effectiveCommand,
+    catalog: QUICK_SEARCH_PARAM_VERSION_CATALOG,
+  });
+  if (resolved.version === "main" || resolved.hasVersionConflict) {
+    return resolved.version;
+  }
+  if (
+    MAIN_ONLY_CLI_OR_ENV_TOKENS.length > 0 &&
+    !/(?:^|["'.\s])kv_trace\b/.test(effectiveCommand) &&
+    MAIN_ONLY_CLI_OR_ENV_TOKENS.some((tok) => {
+      const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(?:^|[\\s;|&])${escaped}(?:$|[=\\s;|&])`).test(effectiveCommand);
+    })
+  ) {
+    return "main";
+  }
+  return resolved.version;
+}
+
 export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null {
   const q = rawQuery.trim();
   if (!q || isOmniboxCommandQuery(q)) return null;
@@ -543,7 +739,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
     );
   const hasHcclSignal = /(?:^|[^a-z0-9])hccl(?:$|[^a-z0-9_]|_)/i.test(q);
   const hasCliSignal =
-    /\bvllm\s+serve\b|(?:--)?tensor[-_]parallel[-_]size\b|^(?:-tp|--tp)(?:\s|=|:|$)|--gpu-memory-utilization\b|--max-model-len\b|--max-num-batched-tokens\b|--enable-expert-parallel\b/i.test(
+    /\bvllm\s+serve\b|(?:--)?tensor[-_]parallel[-_]size\b|^(?:-tp|--tp)(?:\s|=|:|$)|--gpu-memory-utilization\b|--max-model-len\b|--max-num-batched-tokens\b|--enable-expert-parallel\b|--additional[-_]config(?:\b|\.)/i.test(
       q,
     );
 
@@ -572,17 +768,18 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
         commandText: "",
         pendingRawCommand: q,
         hardwareFamily: inferFenceHardwareFamily(q),
-        version: "v0.34.0",
+        version: resolveQuickSearchCommandVersion(q),
       };
     } else if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
+      const version = resolveQuickSearchCommandVersion(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -597,7 +794,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
           kind: "doctor-handoff",
           commandText: cmdForDoctor,
           hardwareFamily,
-          version: "v0.34.0",
+          version,
         };
       }
     }
@@ -637,7 +834,8 @@ function ensureBuildDeployHref(): Promise<BuildDeployHrefFn | null> {
 }
 
 function buildServeCmd3dActionItem(sanitized: string, buildFn: BuildDeployHrefFn): QuickSearchItem | null {
-  const hwHref = stripHashPrefix(buildFn(sanitized, { hardwareFamily: "A2" }));
+  const version = resolveQuickSearchCommandVersion(sanitized);
+  const hwHref = stripHashPrefix(buildFn(sanitized, { hardwareFamily: "A2", version }));
   if (!hwHref) return null;
   return makeActionItem(
     "action:hw3d-cmd",
@@ -686,16 +884,17 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
             commandText: "",
             pendingRawCommand: q,
             hardwareFamily: inferFenceHardwareFamily(q),
-            version: "v0.34.0" as const,
+            version: resolveQuickSearchCommandVersion(q),
           },
         });
         return actions.slice(0, 2);
       }
       const hardwareFamily = inferFenceHardwareFamily(sanitized);
+      const version = resolveQuickSearchCommandVersion(sanitized);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: sanitized,
         },
@@ -718,7 +917,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                 kind: "doctor-handoff" as const,
                 commandText: sanitized,
                 hardwareFamily,
-                version: "v0.34.0" as const,
+                version,
               },
             }
           : {}),
@@ -899,7 +1098,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
               commandText: "",
               pendingRawCommand: q,
               hardwareFamily: inferFenceHardwareFamily(q),
-              version: "v0.34.0" as const,
+              version: resolveQuickSearchCommandVersion(q),
             },
           },
         ];
@@ -908,10 +1107,11 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
+      const version = resolveQuickSearchCommandVersion(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -935,7 +1135,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                   kind: "doctor-handoff" as const,
                   commandText: cmdForDoctor,
                   hardwareFamily,
-                  version: "v0.34.0" as const,
+                  version,
                 },
               }
             : {}),
@@ -1861,14 +2061,15 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
             ? sanitized
             : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
           const hw = inferFenceHardwareFamily(cmdForDoctor);
+          const ver = resolveQuickSearchCommandVersion(cmdForDoctor);
           const payload = workbenchHandoffStore.sendToDoctor({
             commandText: cmdForDoctor,
             hardwareFamily: hw,
-            version: action.version,
+            version: ver,
             sourceLabel: "快捷搜索 · Ctrl+K",
           });
           closeSearch({ restoreFocus: false });
-          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
+          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${ver}`);
         });
         return;
       }
@@ -1899,6 +2100,56 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     }
   };
 
+  const pickIntent = (card: OmniboxIntentCard) => {
+    if (!state.open) return;
+    if (card.commandAction?.kind === "doctor-handoff") {
+      const action = card.commandAction;
+      if (action.pendingRawCommand !== undefined) {
+        const pickSeq = requestSeq;
+        void preloadYamlAstRedactor().then((fn) => {
+          if (pickSeq !== requestSeq || !state.open) return;
+          if (!fn) {
+            emit({
+              status: "error",
+              items: [],
+              selectedIndex: 0,
+              error: "完整安全脱敏模块加载失败，已拦截未脱敏命令跳转；请检查网络后点击重试。",
+            });
+            return;
+          }
+          const sanitized = fn(action.pendingRawCommand!).sanitized;
+          const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
+            ? sanitized
+            : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
+          const hw = inferFenceHardwareFamily(cmdForDoctor);
+          const ver = resolveQuickSearchCommandVersion(cmdForDoctor);
+          const payload = workbenchHandoffStore.sendToDoctor({
+            commandText: cmdForDoctor,
+            hardwareFamily: hw,
+            version: ver,
+            sourceLabel: "快捷搜索 · Ctrl+K",
+          });
+          closeSearch({ restoreFocus: false });
+          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${ver}`);
+        });
+        return;
+      }
+      closeSearch({ restoreFocus: false });
+      const payload = workbenchHandoffStore.sendToDoctor({
+        commandText: action.commandText,
+        hardwareFamily: action.hardwareFamily,
+        version: action.version,
+        sourceLabel: "快捷搜索 · Ctrl+K",
+      });
+      deps.onNavigate(
+        `/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${action.hardwareFamily}&ver=${action.version}`,
+      );
+      return;
+    }
+    closeSearch({ restoreFocus: false });
+    deps.onNavigate(card.route);
+  };
+
   return {
     getState: () => state,
     subscribe: (listener: () => void) => {
@@ -1919,6 +2170,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       }
     },
     pickItem,
+    pickIntent,
     reportError: (message: string) => {
       if (!state.open) return;
       emit({ status: "error", items: [], selectedIndex: 0, error: message });
@@ -2692,49 +2944,7 @@ export function WikiQuickSearch({
               controller.pickItem(idx);
             }}
             onPickIntent={(card) => {
-              if (card.commandAction?.kind === "doctor-handoff") {
-                const action = card.commandAction;
-                if (action.pendingRawCommand !== undefined) {
-                  void preloadYamlAstRedactor().then((fn) => {
-                    if (!controller.getState().open) return;
-                    if (!fn) {
-                      controller.reportError(
-                        "完整安全脱敏模块加载失败，已拦截未脱敏命令跳转；请检查网络后点击重试。",
-                      );
-                      return;
-                    }
-                    const sanitized = fn(action.pendingRawCommand!).sanitized;
-                    const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
-                      ? sanitized
-                      : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
-                    const hw = inferFenceHardwareFamily(cmdForDoctor);
-                    const payload = workbenchHandoffStore.sendToDoctor({
-                      commandText: cmdForDoctor,
-                      hardwareFamily: hw,
-                      version: action.version,
-                      sourceLabel: "快捷搜索 · Ctrl+K",
-                    });
-                    controller.closeSearch({ restoreFocus: false });
-                    afterNavRef.current?.();
-                    navigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
-                  });
-                  return;
-                }
-                controller.closeSearch({ restoreFocus: false });
-                afterNavRef.current?.();
-                const payload = workbenchHandoffStore.sendToDoctor({
-                  commandText: action.commandText,
-                  hardwareFamily: action.hardwareFamily,
-                  version: action.version,
-                  sourceLabel: "快捷搜索 · Ctrl+K",
-                });
-                navigate(
-                  `/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${action.hardwareFamily}&ver=${action.version}`,
-                );
-                return;
-              }
-              controller.closeSearch({ restoreFocus: false });
-              navigateQuickTarget(card.route);
+              controller.pickIntent(card);
             }}
             onQuickNavigate={(route) => {
               controller.closeSearch({ restoreFocus: false });

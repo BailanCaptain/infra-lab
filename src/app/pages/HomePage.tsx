@@ -129,6 +129,21 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
 
 /** Keep HomePage decoupled from the heavy 235-entry simulator catalog chunk; parity-checked in MonographLedger.test.tsx. */
 const UNIFIED_CATALOG_PARAM_COUNT = 235;
+const HERO_INTERSECTION_THRESHOLD = 0.05;
+
+/**
+ * Require both `isIntersecting` AND `intersectionRatio >= 0.05` so initial `/?section=toc` scroll
+ * (which leaves an 8px = ~0.93% margin sliver above `#book-directory`) never activates the offscreen 3D hero.
+ */
+export function isHeroEntryVisible(
+  entry:
+    | (Pick<IntersectionObserverEntry, "isIntersecting"> & { readonly intersectionRatio?: number })
+    | undefined,
+): boolean {
+  if (!entry?.isIntersecting) return false;
+  const ratio = typeof entry.intersectionRatio === "number" ? entry.intersectionRatio : 1;
+  return ratio >= HERO_INTERSECTION_THRESHOLD;
+}
 
 /** Track visited Home location keys so browser Back (POP) preserves ScrollRestoration. */
 const visitedHomeLocationKeys = new Set<string>();
@@ -144,6 +159,7 @@ export function HomePage() {
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [sceneStatus, setSceneStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [heroActivated, setHeroActivated] = useState(false);
   const [touring, setTouring] = useState(false);
   const [activeLandmarkId, setActiveLandmarkId] = useState<string | null>(null);
   const [pinnedLandmarkId, setPinnedLandmarkId] = useState<string | null>(null);
@@ -373,16 +389,8 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (navigationType === "POP" && visitedHomeLocationKeys.has(location.key)) return;
-    const frame = requestAnimationFrame(() => {
-      visitedHomeLocationKeys.add(location.key);
-      if (sectionParam === "toc") {
-        const target = document.getElementById("book-directory") ?? directorySectionRef.current;
-        scrollToElement(target, "auto");
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [sectionParam, navigationType, location.key, scrollToElement]);
+    document.title = "infra-lab · 大模型推理之旅";
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -398,29 +406,61 @@ export function HomePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [clearTimers]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const isRestoredPop = navigationType === "POP" && visitedHomeLocationKeys.has(location.key);
+    visitedHomeLocationKeys.add(location.key);
+    const scrollDirectoryIntoView = () => {
+      const target = document.getElementById("book-directory") ?? directorySectionRef.current;
+      scrollToElement(target, "auto");
+    };
+    if (sectionParam === "toc" && !isRestoredPop) {
+      scrollDirectoryIntoView();
+    }
+
     const heroEl = heroRef.current;
-    if (!heroEl || typeof IntersectionObserver === "undefined") return;
+    if (!heroEl) return;
+    if (typeof IntersectionObserver === "undefined") {
+      if (sectionParam !== "toc") setHeroActivated(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
-        heroVisibleRef.current = entries[0]?.isIntersecting ?? true;
+        const entry = entries[entries.length - 1];
+        const isVisible = isHeroEntryVisible(entry);
+        heroVisibleRef.current = isVisible;
+        if (isVisible) {
+          setHeroActivated(true);
+        }
         syncSceneSuspend();
       },
-      { rootMargin: "-44px 0px 0px 0px", threshold: 0.05 },
+      { rootMargin: "-44px 0px 0px 0px", threshold: HERO_INTERSECTION_THRESHOLD },
     );
+    if (sectionParam === "toc") {
+      heroVisibleRef.current = false;
+      const frame = requestAnimationFrame(() => {
+        if (!isRestoredPop) {
+          scrollDirectoryIntoView();
+        }
+        observer.observe(heroEl);
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
+    }
     observer.observe(heroEl);
     return () => observer.disconnect();
-  }, [syncSceneSuspend]);
+  }, [sectionParam, navigationType, location.key, scrollToElement, syncSceneSuspend]);
 
-  useEffect(() => {
-    document.title = "infra-lab · 大模型推理之旅";
+  useLayoutEffect(() => {
+    if (!heroActivated) return;
     let cancelled = false;
     let interacted = false;
     let scene: CityScene | undefined;
 
     import("../intro/cityScene")
       .then(({ createCityScene }) => {
-        if (cancelled || !hostRef.current) return;
+        if (cancelled || !hostRef.current || !hostRef.current.isConnected) return;
         scene = createCityScene(hostRef.current, {
           onLoad: () => {
             if (cancelled) return;
@@ -471,7 +511,7 @@ export function HomePage() {
       scene?.dispose();
       sceneRef.current = undefined;
     };
-  }, [syncSceneSuspend, clearTimers, applyPlacardTransform]);
+  }, [heroActivated, syncSceneSuspend, clearTimers, applyPlacardTransform]);
 
   const handleJumpDirectory = () => {
     const target = document.getElementById("book-directory") ?? directorySectionRef.current;

@@ -37,7 +37,7 @@ import { groupRelations, prerequisiteRelations } from "../../content/wiki/relati
 import { EvidenceBadge, Term } from "../../content/wiki/Term";
 import { buildToc, type TocPart } from "../../content/wiki/toc";
 import { wikiTargetVersion } from "../../content/wiki/versionWindow";
-import type { AscendKnobSpec, resolveKnobLifecycle } from "../../sim/knobs";
+import type { AscendKnobSpec, resolveKnobLifecycle } from "../../sim/knobs/types";
 import { useWikiAssistant } from "../wiki/assistant-context";
 import {
   CompiledHastView,
@@ -95,16 +95,20 @@ let knobModuleTask: Promise<KnobCatalogModule> | undefined;
 function loadKnobCatalogModule(): Promise<KnobCatalogModule> {
   if (resolvedKnobModule) return Promise.resolve(resolvedKnobModule);
   if (!knobModuleTask) {
-    knobModuleTask = Promise.all([import("../../sim/knobs"), loadParamVersionCatalog()]).then(([mod]) => {
+    knobModuleTask = Promise.all([
+      import("../../sim/knobs/ascendKnobCatalog"),
+      import("../../sim/knobs/types"),
+      loadParamVersionCatalog(),
+    ]).then(([catalogMod, typesMod]) => {
       const counts = new Map<string, number>();
-      for (const spec of mod.ASCEND_KNOB_CATALOG) {
+      for (const spec of catalogMod.ASCEND_KNOB_CATALOG) {
         const leaf = knobLeafName(spec);
         counts.set(leaf, (counts.get(leaf) ?? 0) + 1);
       }
       resolvedKnobLeafCounts = counts;
       resolvedKnobModule = {
-        ASCEND_KNOB_CATALOG: mod.ASCEND_KNOB_CATALOG,
-        resolveKnobLifecycle: mod.resolveKnobLifecycle,
+        ASCEND_KNOB_CATALOG: catalogMod.ASCEND_KNOB_CATALOG,
+        resolveKnobLifecycle: typesMod.resolveKnobLifecycle,
       };
       return resolvedKnobModule;
     });

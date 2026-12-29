@@ -140,6 +140,7 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       "yaml",
       "HomePage",
       "WikiPage",
+      "JourneyPage",
       "QuickSearch",
       "cityScene",
       "sim-modelspec",
@@ -194,10 +195,15 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       "cityScene should consume leaf city-meta",
     ).toBeDefined();
 
-    // 5. WikiPage closure stays free of CLI/deploy parser waterfall, Three.js, Graph, and WikiScene
+    // 5. WikiPage & ascendKnobCatalog closures stay free of sim-modelspec, CLI/deploy parser waterfall, Three.js, Graph, and WikiScene
     const wikiChunk = findChunkByPrefix(graph.files, "WikiPage");
     const wikiClosure = collectStaticClosure(graph, [wikiChunk]);
     for (const forbidden of [
+      "sim-modelspec",
+      "sim-catalog",
+      "sim-rules",
+      "knobs",
+      "ascendKnobCatalog",
       "sim-doctor",
       "hardwareDeployOverlay",
       "three-vendor",
@@ -207,6 +213,14 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       expect(
         hasChunkWithPrefix(wikiClosure, forbidden),
         `WikiPage closure must not statically pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+    const ascendKnobCatalogChunk = findChunkByPrefix(graph.files, "ascendKnobCatalog");
+    const ascendKnobCatalogClosure = collectStaticClosure(graph, [ascendKnobCatalogChunk]);
+    for (const forbidden of ["sim-modelspec", "sim-rules", "sim-doctor", "sim-yaml-ast", "knobs"]) {
+      expect(
+        hasChunkWithPrefix(ascendKnobCatalogClosure, forbidden),
+        `ascendKnobCatalog lazy closure must not pull ${forbidden}`,
       ).toBeUndefined();
     }
     // Verify built Wiki page chunks carry build-stamped `data-serve-fence-compiled` & trusted-svg registration
@@ -274,7 +288,7 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       `QuickSearch above Entry must stay compact (<= 70 KiB gzip, was 199.15 KiB; got ${(quickSearchAboveEntryGz / 1024).toFixed(2)} KiB)`,
     ).toBeLessThanOrEqual(70 * 1024);
 
-    // 8. ExperiencePage shell stays decoupled from wiki-snapshot, Three.js, and deploy overlay
+    // 8. ExperiencePage shell & standalone hardware entry stay decoupled from simulator bundles
     const expChunk = findChunkByPrefix(graph.files, "ExperiencePage");
     const expClosure = collectStaticClosure(graph, [expChunk]);
     for (const forbidden of [
@@ -288,6 +302,31 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       expect(
         hasChunkWithPrefix(expClosure, forbidden),
         `ExperiencePage static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+
+    const hardwareChunk = graph.files.find(
+      (f) => /^hardware-[A-Za-z0-9_-]{8}\.js$/.test(f) && !f.startsWith("hardware-devices-"),
+    );
+    expect(hardwareChunk, "dist/assets must emit standalone hardware-*.js entry chunk").toBeDefined();
+    const hardwareClosure = collectStaticClosure(graph, [hardwareChunk!]);
+    expect(
+      hasChunkWithPrefix(hardwareClosure, "sim-supernode-cards"),
+      "Standalone hardware chunk should consume compact sim-supernode-cards leaf",
+    ).toBeDefined();
+    for (const forbidden of [
+      "sim-modelspec",
+      "sim-catalog",
+      "sim-rules",
+      "sim-doctor",
+      "sim-redactor-fast",
+      "sim-yaml-ast",
+      "wiki-snapshot",
+      "InferenceWorkbench",
+    ]) {
+      expect(
+        hasChunkWithPrefix(hardwareClosure, forbidden),
+        `Standalone hardware entry chunk closure must not pull ${forbidden}`,
       ).toBeUndefined();
     }
 

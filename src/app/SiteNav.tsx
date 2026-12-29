@@ -97,7 +97,7 @@ export function SiteNav() {
   const schedulePrewarm = useCallback(
     (targetTo: string, isActive: boolean, immediate = false) => {
       cancelScheduledPrewarm();
-      if (isActive || targetTo.startsWith("/journey")) return;
+      if (isActive) return;
       if (immediate) {
         prewarmSiteNavTarget(targetTo);
         return;

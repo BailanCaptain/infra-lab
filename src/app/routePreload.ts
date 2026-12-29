@@ -5,6 +5,7 @@
  * - Never allocates WebGL contexts and honors `navigator.connection.saveData`.
  */
 import { resolveKnownWikiRouteId } from "../content/wiki/reader-bootstrap";
+import { resolveModelEdition } from "./model/experienceFrameLite";
 
 const modulePreloadCache = new Map<string, Promise<unknown>>();
 const gltfBufferCache = new Map<string, Promise<ArrayBuffer>>();
@@ -192,8 +193,10 @@ export function prewarmWikiArticle(rawId: string | undefined): void {
     .catch(() => {});
 }
 
-export function prewarmHomeRoute(): void {
+export function prewarmHomeRoute(search = ""): void {
   if (typeof window === "undefined") return;
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (params.get("section") === "toc") return;
   const base = resolveBaseUrl();
   void prewarmOnce("route:home", () => import("./pages/HomePage")).catch(() => {});
   if (isSaveDataEnabled()) return;
@@ -232,10 +235,7 @@ export function prewarmModelRoute(search = ""): void {
     void prewarmOnce("exp:model-catalog", () => import("./model/ModelCatalogExplorer")).catch(() => {});
     return;
   }
-  const modelParam = params.get("model") ?? params.get("edition");
-  const isGlm =
-    modelParam === "glm-5-3-flash" ||
-    (!modelParam && (params.has("segment") || params.get("experience") === "1"));
+  const isGlm = resolveModelEdition(params) === "glm-5-3-flash";
   if (isGlm) {
     const base = resolveBaseUrl();
     const view = params.get("view") ?? "play";
@@ -247,6 +247,11 @@ export function prewarmModelRoute(search = ""): void {
   } else {
     void prewarmOnce("exp:qwen-flow", () => import("../../experiences/qwen-flow/index.js")).catch(() => {});
   }
+}
+
+export function prewarmJourneyRoute(): void {
+  if (typeof window === "undefined" || isSaveDataEnabled()) return;
+  void prewarmOnce("route:journey", () => import("./pages/JourneyPage")).catch(() => {});
 }
 
 export function prewarmToolsRoute(): void {
@@ -273,15 +278,16 @@ export function prewarmInitialHashRoute(rawHash: string): void {
   const search = qIdx >= 0 ? normalized.slice(qIdx, fIdx >= 0 && fIdx > qIdx ? fIdx : undefined) : "";
 
   if (pathname === "/" || pathname === "/home" || pathname === "/archive/home") {
-    prewarmHomeRoute();
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    if (params.get("section") !== "toc") {
+      prewarmHomeRoute(search);
+    }
     return;
   }
   if (pathname === "/wiki") {
     const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
     if (params.get("view") === "graph") {
       prewarmWikiGraphRoute();
-    } else {
-      prewarmHomeRoute();
     }
     return;
   }
@@ -294,6 +300,10 @@ export function prewarmInitialHashRoute(rawHash: string): void {
       decodedSlug = rawSlug;
     }
     prewarmWikiArticle(decodedSlug);
+    return;
+  }
+  if (pathname === "/journey" || pathname.startsWith("/journey/")) {
+    prewarmJourneyRoute();
     return;
   }
   if (pathname === "/hardware" || pathname.startsWith("/hardware/")) {
@@ -312,17 +322,25 @@ export function prewarmInitialHashRoute(rawHash: string): void {
 /** Prewarm a top-level `SiteNav` route target (module/asset only — never allocates WebGL contexts). */
 export function prewarmSiteNavTarget(to: string): void {
   if (typeof window === "undefined" || isSaveDataEnabled()) return;
-  if (to === "/" || to === "/home") {
-    prewarmHomeRoute();
-  } else if (to === "/wiki") {
-    void prewarmOnce("route:wiki", () => import("./pages/WikiPage")).catch(() => {});
-  } else if (to.startsWith("/wiki/")) {
-    prewarmWikiArticle(to.slice("/wiki/".length));
-  } else if (to === "/model") {
-    prewarmModelRoute();
-  } else if (to === "/hardware") {
+  const qIdx = to.indexOf("?");
+  const pathname = qIdx >= 0 ? to.slice(0, qIdx) : to;
+  const search = qIdx >= 0 ? to.slice(qIdx) : "";
+  if (pathname === "/" || pathname === "/home") {
+    prewarmHomeRoute(search);
+  } else if (pathname === "/wiki") {
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    if (params.get("view") === "graph") {
+      prewarmWikiGraphRoute();
+    }
+  } else if (pathname.startsWith("/wiki/")) {
+    prewarmWikiArticle(pathname.slice("/wiki/".length));
+  } else if (pathname === "/journey" || pathname.startsWith("/journey/")) {
+    prewarmJourneyRoute();
+  } else if (pathname === "/model" || pathname.startsWith("/model/")) {
+    prewarmModelRoute(search);
+  } else if (pathname === "/hardware" || pathname.startsWith("/hardware/")) {
     prewarmHardwareRoute();
-  } else if (to === "/tools") {
+  } else if (pathname === "/tools" || pathname.startsWith("/tools/")) {
     prewarmToolsRoute();
   }
 }

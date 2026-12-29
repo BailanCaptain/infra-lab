@@ -126,11 +126,36 @@ function preloadInterLatinFontPlugin(): Plugin {
   };
 }
 
+/**
+ * 构建期将 `src/sim/knobs/ascendKnobCatalog.ts` 中对 `../rules` 桶入口的 `VERIFIED_COMMITS` 引用
+ * 定向到零副作用叶子 `../rules/types`，避免 `rules/index.ts` 顶层规则注册表把 `sim-rules` + `sim-modelspec`（~893 KiB）
+ * 静态拖入 150+ 篇参数知识页的按需加载闭包。
+ */
+function decoupleAscendKnobCatalogRulesBarrelPlugin(): Plugin {
+  return {
+    name: "decouple-ascend-knob-catalog-rules-barrel",
+    enforce: "pre",
+    apply: "build",
+    transform(code, id) {
+      const normalized = id.replace(/\\/g, "/");
+      if (!normalized.endsWith("/src/sim/knobs/ascendKnobCatalog.ts")) {
+        return null;
+      }
+      const cleaned = code.replace(
+        /import\s*\{\s*VERIFIED_COMMITS\s*\}\s*from\s*["']\.\.\/rules["']\s*;/,
+        'import { VERIFIED_COMMITS } from "../rules/types";',
+      );
+      return cleaned === code ? null : { code: cleaned, map: null };
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
   plugins: [
     stripLegacyFontFallbacksPlugin(),
     stripBundledThreeDracoPlugin(),
+    decoupleAscendKnobCatalogRulesBarrelPlugin(),
     minifyEmittedSimJsonPlugin(),
     preloadInterLatinFontPlugin(),
     wikiReaderPlugin(),
@@ -240,8 +265,13 @@ export default defineConfig({
               priority: 30,
             },
             {
+              name: "sim-supernode-cards",
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/]supernodeCards\.ts$/,
+              priority: 30,
+            },
+            {
               name: "sim-modelspec",
-              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?!(?:extractStructuralHfConfig|customConfigResolution|demoPresets)\.ts$)/,
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?!(?:extractStructuralHfConfig|customConfigResolution|demoPresets|supernodeCards)\.ts$)/,
               priority: 26,
             },
             {

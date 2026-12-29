@@ -177,6 +177,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   // rather than globally to matte concrete/asphalt, preserving 100% specular sheen at ~4x lower fragment cost.
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.2, 260);
+  const controlsConnectedRoot = renderer.domElement.getRootNode();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.22;
@@ -1013,6 +1014,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       return controls.autoRotate;
     },
     dispose: () => {
+      if (disposed) return;
       disposed = true;
       cancelFrame();
       if (hoverFrame !== null) {
@@ -1027,6 +1029,24 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       controls.removeEventListener("end", onControlsEnd);
       controls.removeEventListener("change", invalidate);
       controls.dispose();
+      const orbitPriv = controls as OrbitControls & {
+        _interceptControlDown?: EventListener;
+        _interceptControlUp?: EventListener;
+      };
+      if (orbitPriv._interceptControlDown) {
+        controlsConnectedRoot.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+        renderer.domElement.ownerDocument?.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+      }
+      if (orbitPriv._interceptControlUp) {
+        controlsConnectedRoot.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+        renderer.domElement.ownerDocument?.removeEventListener("keyup", orbitPriv._interceptControlUp, {
+          capture: true,
+        });
+      }
       manager.abort();
       gltfHandle.release();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);

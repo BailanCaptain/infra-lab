@@ -70,6 +70,35 @@ export interface ManagedSceneRenderer {
 const isTextureValue = (v: unknown): v is T.Texture =>
   !!v && typeof v === "object" && "isTexture" in v && !!(v as T.Texture).isTexture;
 
+const orbitConnectedRoots = new WeakMap<OrbitControls, EventTarget>();
+
+/**
+ * Unbind Three.js r185 OrbitControls capture `keydown` (`_interceptControlDown`) and `keyup`
+ * (`_interceptControlUp`, registered while Control is held) listeners from the original connected
+ * root (`document`) and `ownerDocument`, even when React 19 detaches an inline/portal host first.
+ */
+export function unbindOrbitControlsDocumentListeners(
+  controls: OrbitControls | undefined,
+  explicitRoot?: EventTarget | null,
+): void {
+  if (!controls) return;
+  const savedRoot = explicitRoot ?? orbitConnectedRoots.get(controls);
+  const ownerDoc = controls.domElement?.ownerDocument;
+  const orbitPriv = controls as OrbitControls & {
+    _interceptControlDown?: EventListener;
+    _interceptControlUp?: EventListener;
+  };
+  if (orbitPriv._interceptControlDown) {
+    savedRoot?.removeEventListener("keydown", orbitPriv._interceptControlDown, { capture: true });
+    ownerDoc?.removeEventListener("keydown", orbitPriv._interceptControlDown, { capture: true });
+  }
+  if (orbitPriv._interceptControlUp) {
+    savedRoot?.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+    ownerDoc?.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+  }
+  orbitConnectedRoots.delete(controls);
+}
+
 function disposeWebGLRenderer(renderer: T.WebGLRenderer): void {
   releaseStudioEnvironment(renderer);
   renderer.dispose();
@@ -280,6 +309,7 @@ export function createManagedSceneRenderer(
       observer?.disconnect();
       observer = null;
       disposeOpts.controls?.dispose();
+      unbindOrbitControlsDocumentListeners(disposeOpts.controls);
       if (disposeOpts.disposeTree !== false) {
         disposeThreeTree(scene, {
           renderer,
@@ -308,7 +338,9 @@ export interface OrbitCameraOptions {
 export function createOrbitCamera(domElement: HTMLElement, opts: OrbitCameraOptions) {
   const [hw, hh, far = 100] = opts.frustum;
   const camera = new T.OrthographicCamera(-hw, hw, hh, -hh, 0.1, far);
+  const controlsConnectedRoot = domElement.getRootNode();
   const controls = new OrbitControls(camera, domElement);
+  orbitConnectedRoots.set(controls, controlsConnectedRoot);
   controls.enablePan = controls.enableZoom = false;
   if (opts.polar) [controls.minPolarAngle, controls.maxPolarAngle] = opts.polar;
   if (opts.azimuth) [controls.minAzimuthAngle, controls.maxAzimuthAngle] = opts.azimuth;
