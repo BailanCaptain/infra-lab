@@ -412,6 +412,18 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     const result = cli(["summarize-trace", "--stdin"], "[");
     expect(result.status).not.toBe(0);
     expect(result.stdout).toBe("");
+
+    // Malformed non-primitive ph values (array/object) must be ignored rather than treated as omitted ph="X"
+    const malformedPhTrace = JSON.stringify([
+      { name: "bad-arr", ph: [], dur: 543 },
+      { name: "bad-obj", ph: {}, dur: 500 },
+      { name: "real-kernel", ph: "X", dur: 12.5 },
+    ]);
+    const phRes = cli(["summarize-trace", "--stdin"], malformedPhTrace);
+    expect(phRes.status, phRes.stderr).toBe(0);
+    expect(parseTraceSummary(phRes.stdout).topKernels).toEqual([
+      { name: "real-kernel", count: 1, totalUs: 12.5 },
+    ]);
   });
 
   it("runs doctor on stdin, retaining version, blockers and redaction", () => {
@@ -426,6 +438,19 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     const empty = cli(args, " ");
     expect(empty.status).not.toBe(0);
     expect(JSON.parse(empty.stdout).error).toMatch(/stdin/);
+
+    // Shell script containing comments + export + multiline continuation passes, while multiple commands fail closed
+    const singleWithExport = cli(
+      args,
+      "# launch script\nexport ASCEND_RT_VISIBLE_DEVICES=0,1\nvllm serve Qwen/Qwen3-8B \\\n  --tensor-parallel-size 2\n",
+    );
+    expect(singleWithExport.status, singleWithExport.stderr).toBe(0);
+    const multiCmd = cli(
+      args,
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2\nvllm serve Qwen/Qwen3-32B --tensor-parallel-size 4\n",
+    );
+    expect(multiCmd.status).not.toBe(0);
+    expect(JSON.parse(multiCmd.stdout).error).toBeTruthy();
   });
 
   it("compares verified parameter and behavior slices without a checkout", () => {

@@ -1,6 +1,7 @@
 import type { Measurement } from "../../../../sim/pareto/a3/aisBenchReconcile";
 import type { RuntimeLoad } from "../../../../sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchDeploymentReport } from "../../../../sim/pareto/a3/workbenchTrace";
+import { resolveExportRooflineDataset } from "./exportRooflineData";
 import { type ExportSweepDataset, resolveExportSweepDataset } from "./exportSweepData";
 import { serializeHbmCompositionSvg } from "./hbmCompositionSvg";
 import {
@@ -16,7 +17,9 @@ import {
   type MonographExportPalette,
   type ProvenanceKind,
 } from "./monographTheme";
+import { resolveExportParetoDataset, serializeParetoFrontierSvg } from "./paretoSvg";
 import { serializePerformanceCurvesSvg } from "./performanceCurvesSvg";
+import { serializeRooflineSvg } from "./rooflineSvg";
 
 export interface ChartExportRenderContext extends PlateFrameContext {
   readonly theme: ChartExportTheme;
@@ -61,8 +64,7 @@ export function buildChartExportContext(input: BuildExportContextInput): ChartEx
   const theme: ChartExportTheme = input.theme ?? "porcelain";
   const layout: ChartExportLayout = input.layout ?? "rfc-wide";
   const palette = getMonographPalette(theme);
-  const inferredProvenance: ProvenanceKind =
-    input.provenance ?? (input.measurement ? "measured" : (input.sweepData?.provenance ?? "analytical"));
+  const inferredProvenance: ProvenanceKind = input.provenance ?? input.sweepData?.provenance ?? "analytical";
   const provenance = buildProvenanceMeta(input.report, {
     measurement: input.measurement ?? null,
     provenance: inferredProvenance,
@@ -103,6 +105,38 @@ const BUILTIN_EXPORTERS: readonly ChartExportSerializer[] = [
         measurement: ctx.measurement ?? null,
       });
       return serializePerformanceCurvesSvg(ctx, dataset, ctx.load);
+    },
+  },
+  {
+    id: "roofline-scatter",
+    label: "算子 Roofline 与 HCCL 带宽带",
+    description: "单层算子算术强度、硬件脊点屋顶线与物理独立的 HCCL 集合通信带",
+    plateTag: "PLATE 03 · ROOFLINE",
+    serializeSvg: (ctx) => {
+      const resolved = resolveExportRooflineDataset(ctx.report, ctx.load, ctx.extras);
+      return serializeRooflineSvg(ctx, resolved.dataset, {
+        referenceCardId: resolved.referenceCardId,
+        provenanceOverride: resolved.provenance,
+        provenanceDetailOverride: resolved.provenanceDetail,
+      });
+    },
+  },
+  {
+    id: "pareto-frontier",
+    label: "SLO 约束离散 Pareto 前沿",
+    description: "交互速度 (1000/TPOT) vs 归一化吞吐包络、SLO 门槛与 A → B 位移矢量",
+    plateTag: "PLATE 04 · PARETO",
+    serializeSvg: (ctx) => {
+      const sweep = resolveExportSweepDataset(ctx.report, ctx.load, {
+        baselineReport: ctx.baselineReport ?? null,
+        sweepData: ctx.sweepData ?? null,
+        measurement: ctx.measurement ?? null,
+      });
+      const resolved = resolveExportParetoDataset(ctx.report, ctx.load, sweep, {
+        baselineReport: ctx.baselineReport ?? null,
+        extras: ctx.extras,
+      });
+      return serializeParetoFrontierSvg(ctx, resolved, sweep);
     },
   },
 ];

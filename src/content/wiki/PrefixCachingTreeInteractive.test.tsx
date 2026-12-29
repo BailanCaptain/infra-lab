@@ -217,5 +217,17 @@ describe("PrefixCachingTreeInteractive — 256→257 块边界悬崖与 Agent �
     );
     expect(staticSvgHtml).toContain('data-mode="svg"');
     expect(staticSvgHtml).toContain("原静态图");
+
+    // Incomplete first block (64 tokens < block_size 128) must NOT display H0=hash(NONE, B0)
+    const partialFirstHtml = renderToStaticMarkup(
+      createElement(PrefixCachingTreeInteractive, {
+        ...props,
+        initialTab: "boundary",
+        initialPromptTokens: 64,
+        initialBlockSize: 128,
+      }),
+    );
+    expect(partialFirstHtml).not.toContain("H0=hash(NONE, B0)");
+    expect(partialFirstHtml).toContain("未满整块·不登记");
   });
 });

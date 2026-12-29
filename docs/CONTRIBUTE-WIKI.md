@@ -62,7 +62,7 @@ pnpm wiki:build && pnpm lab check
 
 仅当页面存在真实的跨版本演进分叉、需要升级全站版本钉点，或需手绘 `native-svg` 机制图时才进入此层：
 
-全站共 212 篇正式页（156 篇概念与特性页、54 篇参数页、2 篇来源基线）。活跃双版本窗口以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照，见 [versions.json](../wiki/versions.json)。`v0.34.0` 起无条件使用 Model Runner V2（MRV2），两版一致的执行路径无需单独建切片。
+全站共 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线）。活跃双版本窗口以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照，见 [versions.json](../wiki/versions.json)。`v0.34.0` 起无条件使用 Model Runner V2（MRV2），两版一致的执行路径无需单独建切片。
 
 - **例外 A** 的 RFork 专题跟随 `main@d9945916`，保留核验快照 `9228f19e`。
 - **例外 B** 的 GLM-5.3-Flash 绑定算例沿用 `vllm-ascend@db701c1f` 与 `vllm@0fc695fc`。

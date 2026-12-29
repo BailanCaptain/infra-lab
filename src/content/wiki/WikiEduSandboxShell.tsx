@@ -310,7 +310,7 @@ const PLACEHOLDER_STAGE_SVG_STYLE: CSSProperties = {
 };
 
 /**
- * 8 座 2D 交互沙盘懒加载过渡态与离线回退壳：
+ * 9 座 2D 交互沙盘懒加载过渡态与离线回退壳：
  * 复用完全一致的四段式 `.wiki-edu-card` 骨架与精确 `aspectRatio: entry.stageAspectRatio`，
  * 同时直接渲染已在内存中的审定静态 `safeSvg` 原图 + 禁用态顶栏控件骨架，
  * 实现 0ms 有图可读、替换 CLS < 0.002，以及 chunk 加载失败时的无损静态图降级。

@@ -1,13 +1,16 @@
 import "../../../../design/workbench-v2-controls.css";
 import { ChartColumn, ChevronDown, FileCode2, FileInput, ImageDown, Package, Save, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchDeploymentReport, WorkbenchModelInput } from "@/sim/pareto/a3/workbenchTrace";
 import type { ExportSweepDataset } from "@/viz2d/workbench/v2/export/exportSweepData";
 import type { ChartExportTheme } from "@/viz2d/workbench/v2/export/monographTheme";
-import { ExportChartsPanel } from "./export/ExportChartsPanel";
 import { buildExportFilename } from "./export/rasterizeSvgToPng";
+
+const LazyExportChartsPanel = lazy(() =>
+  import("./export/ExportChartsPanel").then((m) => ({ default: m.ExportChartsPanel })),
+);
 
 export interface ExperimentActions {
   model: WorkbenchModelInput;
@@ -321,11 +324,13 @@ export function ExperimentMenu({
               </>
             )}
             {panel === "charts" && (
-              <ExportChartsPanel
-                actions={actions}
-                defaultTheme={resolveActiveTheme(actions.theme)}
-                onDone={() => show(null)}
-              />
+              <Suspense fallback={<p role="status">正在准备矢量图表导出面板…</p>}>
+                <LazyExportChartsPanel
+                  actions={actions}
+                  defaultTheme={resolveActiveTheme(actions.theme)}
+                  onDone={() => show(null)}
+                />
+              </Suspense>
             )}
             {error && <p role="alert">{error}</p>}
           </div>

@@ -5657,6 +5657,11 @@
           "from": "engram-conditional-memory",
           "kind": "enables",
           "note": "DeepSeek-V4.1-Flash 整机结构与 CED / CSA2 / Engram 三类内存开销的分工背景"
+        },
+        {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "展开 DeepSeek-V4.1-Flash 四源 CED 跨层共享、边界裁断与三类内存账的完整推演"
         }
       ]
     },
@@ -7867,6 +7872,11 @@
           "from": "enable-cpu-binding-f0fbd89fe35b",
           "kind": "enables",
           "note": "开启 Engram cpu_offload（HOST_UVA）时自动禁用 NUMA 内存页迁移"
+        },
+        {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "展开 Engram / PLE 巨型只读查表层为何剥离主干权重并卸载到宿主机内存"
         },
         {
           "from": "multistream-engram-overlap-29113aa3f8fc",
@@ -13311,6 +13321,11 @@
           "note": "理解调度器眼里的块规格为什么不变"
         },
         {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "独立 KV 所有权与定长递推态最终通过 KVCacheSpec 换算成物理页与调度缓存组"
+        },
+        {
           "from": "npu-platform",
           "kind": "enables",
           "note": "平台在此把普通模型缓存块长对齐为 128 并豁免混合模型，五种块大小消歧见缓存规格页"
@@ -14027,6 +14042,97 @@
       ]
     },
     {
+      "id": "layer-execution-and-kv-ownership",
+      "title": "物理权重层数 ≠ 前向执行层数 ≠ 独立 KV 存储层数",
+      "type": "concept",
+      "origin": "direct",
+      "summary": "标准 Transformer 默认「一份权重、走一遍前向、占一份 KV」三数合一，但 2026 Q4 四类国产旗舰架构已经将这三个维度彻底解耦。本页以 GLM-5.4、DeepSeek-V4.1-Flash-1214、HY4 / Hy4-flash 与 Qwen4-35B-A3B 的真实配置为准，建立统一的三轴六问核算账本。",
+      "aliases": [
+        "物理层与执行层",
+        "独立 KV 所有权",
+        "循环层架构",
+        "跨层 KV 共享总论",
+        "GLM-5.4 循环层",
+        "glm_loop",
+        "loop_layers",
+        "loop_cycles",
+        "DFLY",
+        "IHC",
+        "QSA",
+        "PLE",
+        "三轴解耦",
+        "异构主干总论"
+      ],
+      "chapters": [
+        "09"
+      ],
+      "order": 1,
+      "prerequisites": [],
+      "sources": [
+        "https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/config.json",
+        "https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json",
+        "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/config.json",
+        "https://huggingface.co/tencent/HY4/blob/d5189e504c89ca3bcf58a2d1b58e5a9f2ecdbe3d/config.json",
+        "https://huggingface.co/tencent/Hy4-flash/blob/2c4299ecfbd53930f020d0ce4068d6682bf6e41d/config.json",
+        "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/config.json",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L500-L660",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L148-L240",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L260",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/model.py#L202-L234",
+        "vllm@62d4bc3c:vllm/models/hy_v4/nvidia/model.py#L88-L275",
+        "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L233-L295",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L148-L240",
+        "vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/cache_config.py#L197-L260",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L260",
+        "vllm-ascend@d9945916:vllm_ascend/models/qwen4_exp/cache_config.py#L171-L240",
+        "vllm@62d4bc3c:vllm/models/hy_v4/nvidia/model.py#L88-L275",
+        "vllm@65ada0c4:vllm/models/hy_v4_flash/dfly_config.py#L12-L58",
+        "vllm@65ada0c4:vllm/models/hy_v4_flash/nvidia/model.py#L45-L158"
+      ],
+      "verified": [
+        "releases/v0.34.0",
+        "main"
+      ],
+      "evidence": "C",
+      "relations": [
+        {
+          "to": "layers-and-hidden",
+          "kind": "builds-on",
+          "note": "先理解单层 Transformer 如何依次推进隐藏状态，再看三轴拆解如何打破「一层对一步对一份 KV」的旧假设"
+        },
+        {
+          "to": "kv-cache-spec",
+          "kind": "builds-on",
+          "note": "独立 KV 所有权与定长递推态最终通过 KVCacheSpec 换算成物理页与调度缓存组"
+        },
+        {
+          "to": "deepseek-v4-1-flash",
+          "kind": "builds-on",
+          "note": "展开 DeepSeek-V4.1-Flash 四源 CED 跨层共享、边界裁断与三类内存账的完整推演"
+        },
+        {
+          "to": "linear-attention",
+          "kind": "builds-on",
+          "note": "展开线性注意力（GDN / KDA）如何把按长度增长的 KV 换成每序列定长递推矩阵"
+        },
+        {
+          "to": "engram-conditional-memory",
+          "kind": "builds-on",
+          "note": "展开 Engram / PLE 巨型只读查表层为何剥离主干权重并卸载到宿主机内存"
+        },
+        {
+          "to": "speculative-decoding",
+          "kind": "builds-on",
+          "note": "对照 MTP、DSpark 与 DFLY 草稿层借读目标主干 KV 时的额外执行步与显存账"
+        }
+      ],
+      "related": [],
+      "contradicts": [],
+      "updated": "2026-12-29",
+      "file": "concepts/layer-execution-and-kv-ownership.md",
+      "backlinks": []
+    },
+    {
       "id": "layers-and-hidden",
       "legacyAnchors": {
         "放到-glm-双机hidden-怎样穿过-45-层": "边界与架构变体多流残差-mhc稀疏-moe-与异构层堆叠",
@@ -14118,6 +14224,11 @@
       "updated": "2026-12-28",
       "file": "concepts/layers-and-hidden.md",
       "backlinks": [
+        {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "先理解单层 Transformer 如何依次推进隐藏状态，再看三轴拆解如何打破「一层对一步对一份 KV」的旧假设"
+        },
         {
           "from": "lm-head",
           "kind": "enables",
@@ -14296,6 +14407,11 @@
           "from": "kv-cache-spec",
           "kind": "enables",
           "note": "线性注意力把历史压进定长递推矩阵与短卷积缓存，以 MambaSpec 接入统一块池"
+        },
+        {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "展开线性注意力（GDN / KDA）如何把按长度增长的 KV 换成每序列定长递推矩阵"
         },
         {
           "from": "prefix-caching",
@@ -24441,6 +24557,11 @@
           "from": "glm-5-3-flash-kv-and-mtp",
           "kind": "enables",
           "note": "MTP 一次猜 3 个候选词使单步验证 4 个位置，直接决定 KDA 多页预留与验稿回退路径"
+        },
+        {
+          "from": "layer-execution-and-kv-ownership",
+          "kind": "enables",
+          "note": "对照 MTP、DSpark 与 DFLY 草稿层借读目标主干 KV 时的额外执行步与显存账"
         },
         {
           "from": "one-request",

@@ -47,9 +47,9 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     }
   });
 
-  it("preserves sacred Act 5 operator & sleeping cat coordinates, valid 212-wiki IDs, and ?game=1..4 aliases", () => {
+  it("preserves sacred Act 5 operator & sleeping cat coordinates, valid 213-wiki IDs, and ?game=1..4 aliases", () => {
     const validPages = new Set(ALL_GUILD_SLOTS.map((s) => s.pageId));
-    expect(validPages.size).toBe(212);
+    expect(validPages.size).toBe(213);
     expect(ALL_GUILD_SLOTS.filter((s) => s.shelf === "valve")).toHaveLength(54);
     const quartermaster = stationById("npc-a8-quartermaster")!;
     expect(quartermaster.relatedWikiIds).toContain("v034-release-baseline");

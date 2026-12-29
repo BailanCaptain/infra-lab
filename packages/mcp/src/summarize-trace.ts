@@ -61,6 +61,10 @@ async function readEvents(stream: AsyncIterable<string>, visit: (event: Record<s
     if (frame.events && token !== "{") throw invalid();
     if (token === "{" || token === "[") {
       if (stack.length > 256) throw invalid();
+      // Record non-primitive values on recognized event fields so malformed fields (e.g. ph: [] / ph: {}) are never treated as omitted.
+      if (frame.event && frame.key && ["ph", "name", "dur", "cat"].includes(frame.key)) {
+        frame.event[frame.key] = Symbol.for("invalid-trace-field");
+      }
       stack.push({
         kind: token === "{" ? "object" : "array",
         next: "first",

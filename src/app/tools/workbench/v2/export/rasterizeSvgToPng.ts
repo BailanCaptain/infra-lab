@@ -14,28 +14,41 @@ export interface RasterizedPngResult {
 }
 
 export function parseSvgDimensions(svgMarkup: string): { readonly width: number; readonly height: number } {
-  const widthMatch = /\bwidth="(\d+(?:\.\d+)?)"/i.exec(svgMarkup);
-  const heightMatch = /\bheight="(\d+(?:\.\d+)?)"/i.exec(svgMarkup);
-  if (widthMatch && heightMatch) {
-    const width = Number(widthMatch[1]);
-    const height = Number(heightMatch[1]);
-    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
-      return { width: Math.round(width), height: Math.round(height) };
+  const rootTag = /<svg\b[^>]*>/i.exec(svgMarkup)?.[0] ?? "";
+  if (rootTag) {
+    const widthMatch = /\bwidth=["'](\d+(?:\.\d+)?)["']/i.exec(rootTag);
+    const heightMatch = /\bheight=["'](\d+(?:\.\d+)?)["']/i.exec(rootTag);
+    if (widthMatch && heightMatch) {
+      const width = Number(widthMatch[1]);
+      const height = Number(heightMatch[1]);
+      if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+        return { width: Math.round(width), height: Math.round(height) };
+      }
     }
-  }
-  const viewBoxMatch = /\bviewBox="[^"]*?\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)"/i.exec(svgMarkup);
-  if (viewBoxMatch) {
-    const width = Number(viewBoxMatch[1]);
-    const height = Number(viewBoxMatch[2]);
-    if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
-      return { width: Math.round(width), height: Math.round(height) };
+    const viewBoxMatch =
+      /\bviewBox=["']\s*[-+]?\d+(?:\.\d+)?[\s,]+[-+]?\d+(?:\.\d+)?[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)\s*["']/i.exec(
+        rootTag,
+      );
+    if (viewBoxMatch) {
+      const width = Number(viewBoxMatch[1]);
+      const height = Number(viewBoxMatch[2]);
+      if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+        return { width: Math.round(width), height: Math.round(height) };
+      }
     }
   }
   return { width: 1120, height: 640 };
 }
 
 export function svgToDataUri(svgMarkup: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+  const safe =
+    typeof (svgMarkup as string & { toWellFormed?: () => string }).toWellFormed === "function"
+      ? (svgMarkup as string & { toWellFormed: () => string }).toWellFormed()
+      : svgMarkup.replace(
+          /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+          "\uFFFD",
+        );
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safe)}`;
 }
 
 /**

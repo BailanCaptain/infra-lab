@@ -362,6 +362,8 @@ const poolChargeOptionalKeys = objectFreeze([
   "participantRanks",
   "commPrimitive",
   "opPhase",
+  "flopsPerCall",
+  "hbmBytesPerCall",
 ] as const);
 const customChargeRequiredKeys = objectFreeze([
   "stage",
@@ -384,6 +386,8 @@ const customChargeOptionalKeys = objectFreeze([
   "participantRanks",
   "commPrimitive",
   "opPhase",
+  "flopsPerCall",
+  "hbmBytesPerCall",
 ] as const);
 
 function evalKeyedNumbers<K extends string>(
@@ -537,6 +541,8 @@ function evalChargeNode(
     participantRanks,
     commPrimitive,
     opPhase,
+    flopsPerCall,
+    hbmBytesPerCall,
   } = rec;
   if (
     typeof us !== "number" ||
@@ -568,7 +574,11 @@ function evalChargeNode(
         participantRanks < 1)) ||
     (commPrimitive !== undefined &&
       (typeof commPrimitive !== "string" || !commPrimitiveSet.has(commPrimitive))) ||
-    (opPhase !== undefined && (typeof opPhase !== "string" || !opPhaseSet.has(opPhase)))
+    (opPhase !== undefined && (typeof opPhase !== "string" || !opPhaseSet.has(opPhase))) ||
+    (flopsPerCall !== undefined &&
+      (typeof flopsPerCall !== "number" || !numIsFinite(flopsPerCall) || flopsPerCall < 0)) ||
+    (hbmBytesPerCall !== undefined &&
+      (typeof hbmBytesPerCall !== "number" || !numIsFinite(hbmBytesPerCall) || hbmBytesPerCall < 0))
   ) {
     throw Error(CONSERVATION_ERR);
   }
@@ -595,6 +605,8 @@ function evalChargeNode(
     ...(participantRanks !== undefined ? { participantRanks: participantRanks as number } : {}),
     ...(commPrimitive !== undefined ? { commPrimitive: commPrimitive as CommPrimitive } : {}),
     ...(opPhase !== undefined ? { opPhase: opPhase as OpPhase } : {}),
+    ...(flopsPerCall !== undefined ? { flopsPerCall: flopsPerCall as number } : {}),
+    ...(hbmBytesPerCall !== undefined ? { hbmBytesPerCall: hbmBytesPerCall as number } : {}),
   });
 }
 

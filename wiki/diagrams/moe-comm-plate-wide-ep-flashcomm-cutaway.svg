@@ -40,8 +40,8 @@
     <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
     <circle cx="314" cy="26" r="3.2" fill="#9a4b86"/>
     <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">中心 MC2 / MegaMoe 融合核</text>
-    <text x="330" y="55" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">MC2CommImpl</tspan> 吃 HCCL 缓冲（512）</text>
-    <text x="330" y="78" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">FusedMC2CommImpl</tspan> 走对称内存</text>
+    <text x="330" y="55" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">MC2CommImpl</tspan> 与常规融合吃 HCCL</text>
+    <text x="330" y="78" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">FusedMC2</tspan> MegaMoe 走对称内存</text>
     <text x="330" y="101" font-size="13" fill="#7a3a6a">发-算-收压进核内，压低小批延迟</text>
   </g>
 
@@ -60,7 +60,7 @@
     <circle cx="24" cy="560" r="3.2" fill="#087f73"/>
     <text x="40" y="565" font-size="14.5" font-weight="700" fill="#17211f">外环 AllToAll 大批点对点直通总线</text>
     <text x="40" y="590" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">AlltoAllCommImpl</tspan> 仅发目标专家卡，免全量复制</text>
-    <text x="40" y="614" font-size="13" fill="#065f56">批长超限或开启 LoRA（EP &gt; 1）时由闸门自动切入</text>
+    <text x="40" y="614" font-size="13" fill="#065f56">超限/LoRA 切入（950DT 非融合 EP ≤ top_k 走 AllGather）</text>
   </g>
 
   <g id="callout-state-machine">

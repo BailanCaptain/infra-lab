@@ -83,6 +83,10 @@ describe("Monograph Publication-Grade Vector Chart Export", () => {
     ["hbm-composition", "basalt", "blog-single"],
     ["performance-curves", "porcelain", "rfc-wide"],
     ["performance-curves", "basalt", "blog-single"],
+    ["roofline-scatter", "porcelain", "rfc-wide"],
+    ["roofline-scatter", "basalt", "blog-single"],
+    ["pareto-frontier", "porcelain", "rfc-wide"],
+    ["pareto-frontier", "basalt", "blog-single"],
   ] as const)(
     "serializes %s in %s / %s with resolved hex colors, provenance header & zero NaN",
     (chartId, theme, layout) => {
@@ -209,6 +213,18 @@ describe("Monograph Publication-Grade Vector Chart Export", () => {
     const hbmSvg = serializeRegisteredChart("hbm-composition", ctx);
     assertValidStandaloneSvg(hbmSvg, 1120);
     expect(hbmSvg).toContain("A → B 单 Die 显存变化");
+
+    const paretoSvg = serializeRegisteredChart("pareto-frontier", ctx);
+    assertValidStandaloneSvg(paretoSvg, 1120);
+    expect(paretoSvg).toContain("PLATE 04 · PARETO");
+    expect(paretoSvg).toContain("A → B DISPLACEMENT VECTOR");
+    expect(paretoSvg).toContain("pareto-infeasible-hatch-porcelain-rfc-wide");
+
+    const rooflineSvg = serializeRegisteredChart("roofline-scatter", ctx);
+    assertValidStandaloneSvg(rooflineSvg, 1120);
+    expect(rooflineSvg).toContain("PLATE 03 · ROOFLINE");
+    expect(rooflineSvg).toContain("HCCL 集合通信带宽带");
+    expect(rooflineSvg).toContain("Ridge");
   });
 
   it("handles colocated mixed deployment and OOM budget gap with zero NaN", () => {
@@ -246,19 +262,61 @@ describe("Monograph Publication-Grade Vector Chart Export", () => {
     expect(svg).toContain("KV DEFICIT");
   });
 
-  it("supports 5-line extensible plugin registration for P1-2 Roofline & Pareto serializers", () => {
+  it("renders Roofline single-card empty HCCL notice and Pareto single-variant KPI strip cleanly", () => {
+    const singleCard = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "mixed",
+        version: "v0.34.0",
+        cardId: "a2-64g",
+        weightPrecision: "bf16",
+        kvCacheDtype: "auto",
+        tpSize: 1,
+        dpSize: 1,
+        ppSize: 1,
+        pcpSize: 1,
+        dcpSize: 1,
+        enableEp: false,
+        gpuMemoryUtilization: 0.9,
+        maxModelLen: 8192,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 32,
+        cudagraphMode: "FULL_DECODE_ONLY",
+        weightNzMode: 0,
+        instanceCount: 1,
+      },
+    });
+    const ctx = buildChartExportContext({
+      report: singleCard,
+      load: defaultRuntimeLoad("mixed"),
+      theme: "basalt",
+      layout: "blog-single",
+      extras: { referenceCardId: "950dt-128g", paretoUnit: "die" },
+    });
+    const rfSvg = serializeRegisteredChart("roofline-scatter", ctx);
+    assertValidStandaloneSvg(rfSvg, 820);
+    expect(rfSvg).toContain("当前层无跨卡 HCCL 集合通信");
+    expect(rfSvg).toContain("参考 Ascend 950DT");
+
+    const prSvg = serializeRegisteredChart("pareto-frontier", ctx);
+    assertValidStandaloneSvg(prSvg, 820);
+    expect(prSvg).toContain("tok/s/Die");
+    expect(prSvg).toContain("SLO 可行点数");
+  });
+
+  it("supports 5-line extensible plugin registration for custom Monograph serializers", () => {
     const report = makeMixedReport();
     const load = defaultRuntimeLoad("mixed");
     const dispose = registerChartExporter({
-      id: "roofline-p12",
-      label: "Live 算子 Roofline",
-      description: "单层算子计算强度与 HCCL 通信条",
-      plateTag: "PLATE 03 · ROOFLINE",
+      id: "custom-plate-05",
+      label: "自定义专题板",
+      description: "扩展注册验证板",
+      plateTag: "PLATE 05 · CUSTOM",
       serializeSvg: (ctx) =>
         renderMonographPlateSvg(ctx, {
-          plateTag: "PLATE 03 · ROOFLINE",
-          title: "Live 算子 Roofline 散点带",
-          subtitle: "GEMM/FFN 算术强度与硬件屋顶",
+          plateTag: "PLATE 05 · CUSTOM",
+          title: "自定义 Monograph 扩展板",
+          subtitle: "Plugin Registration Contract",
           bodyWidth: LAYOUT_METRICS[ctx.layout].innerWidth,
           bodyHeight: 220,
           bodyMarkup: `<rect x="0" y="0" width="400" height="180" fill="${ctx.palette.surfaceElevated}" stroke="${ctx.palette.line}" />`,
@@ -266,13 +324,107 @@ describe("Monograph Publication-Grade Vector Chart Export", () => {
     });
 
     const ctx = buildChartExportContext({ report, load, theme: "porcelain" });
-    expect(listChartExporters(ctx).map((e) => e.id)).toContain("roofline-p12");
-    const svg = serializeRegisteredChart("roofline-p12", ctx);
+    expect(listChartExporters(ctx).map((e) => e.id)).toEqual([
+      "hbm-composition",
+      "performance-curves",
+      "roofline-scatter",
+      "pareto-frontier",
+      "custom-plate-05",
+    ]);
+    const svg = serializeRegisteredChart("custom-plate-05", ctx);
     assertValidStandaloneSvg(svg, 1120);
-    expect(svg).toContain("PLATE 03 · ROOFLINE");
-    expect(svg).toContain("Live 算子 Roofline 散点带");
+    expect(svg).toContain("PLATE 05 · CUSTOM");
+    expect(svg).toContain("自定义 Monograph 扩展板");
 
     dispose();
-    expect(listChartExporters(ctx).map((e) => e.id)).not.toContain("roofline-p12");
+    expect(listChartExporters(ctx).map((e) => e.id)).not.toContain("custom-plate-05");
+  });
+
+  it("matches PD HBM A/B deltas by role, aligns sparse sweeps by slot x, and sanitizes emoji/XML controls", () => {
+    const asymmetricPd = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-30b-a3b" },
+      overrides: {
+        ...DEPLOYMENT_DEFAULTS,
+        version: "v0.34.0",
+        topology: "pd",
+        prefillInstances: 2,
+        decodeInstances: 1,
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        decodeTpSize: 2,
+        decodeDpSize: 2,
+        decodeEnableEp: true,
+        maxModelLen: 16384,
+      },
+    });
+    const emojiReport = {
+      ...asymmetricPd,
+      model: {
+        ...asymmetricPd.model,
+        displayName: `${"a".repeat(22)}🚀-X\u0007`,
+      },
+    };
+    const sparseSweep: ExportSweepDataset = {
+      axisKind: "closed",
+      axisLabel: "并发 C",
+      slots: [1, 4, 8],
+      selectedX: 4,
+      provenance: "simulated",
+      provenanceDetail: "稀疏对齐验证",
+      primary: {
+        side: "A",
+        label: "A",
+        points: [1, 4, 8].map((x) => ({
+          x,
+          outputTokPerSec: x * 100,
+          throughputPerCardTokPerSec: x * 10,
+          goodputReqPerSec: 1,
+          ttftMs: 100,
+          tpotMs: 20,
+          itlMs: 20,
+          sloMet: true,
+        })),
+      },
+      comparison: {
+        side: "B",
+        label: "B",
+        points: [4, 8].map((x) => ({
+          x,
+          outputTokPerSec: x * 100,
+          throughputPerCardTokPerSec: x * 10,
+          goodputReqPerSec: 1,
+          ttftMs: 100,
+          tpotMs: 20,
+          itlMs: 20,
+          sloMet: true,
+        })),
+      },
+    };
+    const ctx = buildChartExportContext({
+      report: emojiReport,
+      baselineReport: emojiReport,
+      load: defaultRuntimeLoad("pd"),
+      sweepData: sparseSweep,
+      theme: "porcelain",
+    });
+
+    // Identical asymmetric PD baseline vs candidate must produce +0 GiB deltas on both roles (never Prefill - Decode)
+    const hbmSvg = serializeRegisteredChart("hbm-composition", ctx);
+    assertValidStandaloneSvg(hbmSvg, 1120);
+    expect(hbmSvg).not.toContain("\u0007");
+    expect(() => encodeURIComponent(hbmSvg)).not.toThrow();
+    expect(hbmSvg).toContain("aaaaaaaaaaaaaaaaaaaaaa🚀…");
+    expect(hbmSvg).toContain("Prefill 池 权重 +0 GiB");
+    expect(hbmSvg).toContain("Decode 池 权重 +0 GiB");
+    expect(hbmSvg).not.toContain("+14.");
+    expect(hbmSvg).not.toContain("-14.");
+
+    // Sparse B series [4, 8] aligned at slot x=4 must report B: 400 (not 800 from shifted index!)
+    const perfSvg = serializeRegisteredChart("performance-curves", ctx);
+    assertValidStandaloneSvg(perfSvg, 1120);
+    expect(perfSvg).toContain("A: 400");
+    expect(perfSvg).toContain("B: 400");
+    expect(perfSvg).not.toContain("B: 800");
   });
 });

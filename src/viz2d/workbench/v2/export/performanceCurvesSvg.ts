@@ -144,12 +144,41 @@ function renderCurvePanel(input: PanelInput): string {
   }
 
   let measuredSvg = "";
-  if (measuredPoint && Number.isFinite(measuredPoint.y)) {
-    const mx = selIdx >= 0 ? cursorX : plotW * 0.5;
-    const my = primaryScale.y(measuredPoint.y);
-    measuredSvg =
-      `<polygon points="${safeCoord(mx)},${safeCoord(my - 6)} ${safeCoord(mx + 6)},${safeCoord(my)} ${safeCoord(mx)},${safeCoord(my + 6)} ${safeCoord(mx - 6)},${safeCoord(my)}" fill="${p.comm}" stroke="${p.surface}" stroke-width="1.5" />` +
-      `<text x="${safeCoord(Math.min(plotW - 6, mx + 10))}" y="${safeCoord(my + 4)}" class="mono-tick" fill="${p.commInk}">实测 ${escapeXml(formatNumber(measuredPoint.y, 1))}</text>`;
+  if (
+    measuredPoint &&
+    Number.isFinite(measuredPoint.y) &&
+    Number.isFinite(measuredPoint.x) &&
+    slots.length > 0
+  ) {
+    const exactIdx = slots.findIndex((s) => Math.abs(s - measuredPoint.x) < 1e-6);
+    let mx: number | null = null;
+    if (exactIdx >= 0) {
+      mx = xs[exactIdx]!;
+    } else if (
+      slots.length >= 2 &&
+      measuredPoint.x >= slots[0]! &&
+      measuredPoint.x <= slots[slots.length - 1]!
+    ) {
+      for (let i = 0; i < slots.length - 1; i++) {
+        const s0 = slots[i]!;
+        const s1 = slots[i + 1]!;
+        if (measuredPoint.x >= s0 && measuredPoint.x <= s1 && s1 > s0) {
+          const frac =
+            slotted.scale === "log2" && s0 > 0 && s1 > 0
+              ? (Math.log2(measuredPoint.x) - Math.log2(s0)) / (Math.log2(s1) - Math.log2(s0))
+              : (measuredPoint.x - s0) / (s1 - s0);
+          mx = xs[i]! + frac * (xs[i + 1]! - xs[i]!);
+          break;
+        }
+      }
+    }
+    if (mx !== null) {
+      const my = primaryScale.y(measuredPoint.y);
+      const textRight = mx < plotW - 92;
+      measuredSvg =
+        `<polygon points="${safeCoord(mx)},${safeCoord(my - 6)} ${safeCoord(mx + 6)},${safeCoord(my)} ${safeCoord(mx)},${safeCoord(my + 6)} ${safeCoord(mx - 6)},${safeCoord(my)}" fill="${p.comm}" stroke="${p.surface}" stroke-width="1.5" />` +
+        `<text x="${safeCoord(textRight ? mx + 10 : mx - 10)}" y="${safeCoord(my + 4)}" text-anchor="${textRight ? "start" : "end"}" class="mono-tick" fill="${p.commInk}">实测 ${escapeXml(formatNumber(measuredPoint.y, 1))}</text>`;
+    }
   }
 
   const xTicksSvg = xs
@@ -181,7 +210,23 @@ function renderCurvePanel(input: PanelInput): string {
   ].join("\n");
 }
 
+function alignSeriesToSlots(
+  slots: readonly number[],
+  series: ExportSweepSeries,
+  pick: (pt: ExportSweepSeries["points"][number]) => number | null,
+): (number | null)[] {
+  const byX = new Map<number, ExportSweepSeries["points"][number]>();
+  for (const pt of series.points) {
+    byX.set(pt.x, pt);
+  }
+  return slots.map((x) => {
+    const match = byX.get(x);
+    return match ? pick(match) : null;
+  });
+}
+
 function buildLines(
+  slots: readonly number[],
   primary: ExportSweepSeries,
   comparison: ExportSweepSeries | null | undefined,
   p: MonographExportPalette,
@@ -189,12 +234,14 @@ function buildLines(
   pickSecondary?: (pt: ExportSweepSeries["points"][number]) => number | null,
   secondaryStyle: "dashed" | "dotted" = "dashed",
 ): CurveLine[] {
-  const out: CurveLine[] = [{ side: "A", values: primary.points.map(pickPrimary), color: p.seriesA }];
+  const out: CurveLine[] = [
+    { side: "A", values: alignSeriesToSlots(slots, primary, pickPrimary), color: p.seriesA },
+  ];
   if (comparison) {
-    out.push({ side: "B", values: comparison.points.map(pickPrimary), color: p.seriesB });
+    out.push({ side: "B", values: alignSeriesToSlots(slots, comparison, pickPrimary), color: p.seriesB });
   }
   if (pickSecondary) {
-    const aSec = primary.points.map(pickSecondary);
+    const aSec = alignSeriesToSlots(slots, primary, pickSecondary);
     if (aSec.some((v) => v !== null)) {
       out.push({
         side: "A",
@@ -206,7 +253,7 @@ function buildLines(
       });
     }
     if (comparison) {
-      const bSec = comparison.points.map(pickSecondary);
+      const bSec = alignSeriesToSlots(slots, comparison, pickSecondary);
       if (bSec.some((v) => v !== null)) {
         out.push({
           side: "B",
@@ -267,6 +314,7 @@ export function serializePerformanceCurvesSvg(
     slots: dataset.slots,
     selectedX: dataset.selectedX,
     lines: buildLines(
+      dataset.slots,
       dataset.primary,
       dataset.comparison,
       p,
@@ -296,7 +344,7 @@ export function serializePerformanceCurvesSvg(
     unit: "ms",
     slots: dataset.slots,
     selectedX: dataset.selectedX,
-    lines: buildLines(dataset.primary, dataset.comparison, p, (pt) => pt.ttftMs),
+    lines: buildLines(dataset.slots, dataset.primary, dataset.comparison, p, (pt) => pt.ttftMs),
     sloMs: load.slo.ttftMs,
     measuredPoint:
       dataset.measured?.ttftMs != null
@@ -315,6 +363,7 @@ export function serializePerformanceCurvesSvg(
     slots: dataset.slots,
     selectedX: dataset.selectedX,
     lines: buildLines(
+      dataset.slots,
       dataset.primary,
       dataset.comparison,
       p,

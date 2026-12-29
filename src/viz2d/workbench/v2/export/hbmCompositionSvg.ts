@@ -248,18 +248,51 @@ export function serializeHbmCompositionSvg(
   }
 
   if (baselineReport) {
-    const baseDie = defaultDie(deploymentSnapshot(baselineReport, load).hosts[0]!);
-    const curDie = defaultDie(pools[pools.length - 1] ?? snap.hosts[0]!);
-    const dWeight = (curDie.capacity.weight - baseDie.capacity.weight) / GIB;
-    const dKv = (curDie.capacity.kv - baseDie.capacity.kv) / GIB;
-    const dBlocks = curDie.capacity.availableBlocks - baseDie.capacity.availableBlocks;
-    blocks.push(
-      `<g transform="translate(0, ${safeCoord(cursorY)})">` +
-        `<rect x="0" y="0" width="${innerW}" height="32" rx="5" fill="${p.tokenSoft}" stroke="${p.token}" stroke-width="1" />` +
-        `<text x="14" y="20.5" class="mono-spec" fill="${p.tokenInk}">A → B 单 Die 显存变化：权重 ${dWeight >= 0 ? "+" : ""}${formatNumber(dWeight, 2)} GiB · 可用 KV ${dKv >= 0 ? "+" : ""}${formatNumber(dKv, 2)} GiB · 可用块 ${dBlocks >= 0 ? "+" : ""}${fmtInt(dBlocks)}</text>` +
-        `</g>`,
-    );
-    cursorY += 44;
+    const baseSnap = deploymentSnapshot(baselineReport, load);
+    const fmtDelta = (label: string, baseHost: DeploymentHost, curHost: DeploymentHost) => {
+      const baseDie = defaultDie(baseHost);
+      const curDie = defaultDie(curHost);
+      const dWeight = (curDie.capacity.weight - baseDie.capacity.weight) / GIB;
+      const dKv = (curDie.capacity.kv - baseDie.capacity.kv) / GIB;
+      const dBlocks = curDie.capacity.availableBlocks - baseDie.capacity.availableBlocks;
+      return `${label}权重 ${dWeight >= 0 ? "+" : ""}${formatNumber(dWeight, 2)} GiB · 可用 KV ${dKv >= 0 ? "+" : ""}${formatNumber(dKv, 2)} GiB · 可用块 ${dBlocks >= 0 ? "+" : ""}${fmtInt(dBlocks)}`;
+    };
+
+    const deltaLines: string[] = [];
+    if (report.effectiveConfig.topology === "pd" && baselineReport.effectiveConfig.topology === "pd") {
+      const baseP = baseSnap.hosts.find((h) => h.role.role === "prefill");
+      const curP = pools.find((h) => h.role.role === "prefill");
+      const baseD = baseSnap.hosts.find((h) => h.role.role === "decode");
+      const curD = pools.find((h) => h.role.role === "decode");
+      if (baseP && curP) deltaLines.push(fmtDelta("Prefill 池 ", baseP, curP));
+      if (baseD && curD) deltaLines.push(fmtDelta("Decode 池 ", baseD, curD));
+    } else {
+      const curHost = pools.find((h) => h.role.role === "decode") ?? pools[0] ?? snap.hosts[0];
+      const baseHost =
+        baseSnap.hosts.find((h) => h.role.role === curHost?.role.role) ??
+        baseSnap.hosts.find((h) => h.role.role === "decode") ??
+        baseSnap.hosts[0];
+      if (baseHost && curHost) {
+        deltaLines.push(fmtDelta("", baseHost, curHost));
+      }
+    }
+
+    if (deltaLines.length > 0) {
+      const boxH = deltaLines.length > 1 ? 52 : 32;
+      const texts = deltaLines
+        .map(
+          (line, idx) =>
+            `<text x="14" y="${safeCoord(20.5 + idx * 20)}" class="mono-spec" fill="${p.tokenInk}">${idx === 0 ? "A → B 单 Die 显存变化：" : "　　　　　　　　　　　"}${escapeXml(line)}</text>`,
+        )
+        .join("");
+      blocks.push(
+        `<g transform="translate(0, ${safeCoord(cursorY)})">` +
+          `<rect x="0" y="0" width="${innerW}" height="${boxH}" rx="5" fill="${p.tokenSoft}" stroke="${p.token}" stroke-width="1" />` +
+          texts +
+          `</g>`,
+      );
+      cursorY += boxH + 12;
+    }
   }
 
   const defsMarkup = `<pattern id="hbm-oom-hatch-${p.theme}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${p.dangerSoft}" /><line x1="0" y1="0" x2="0" y2="8" stroke="${p.danger}" stroke-width="2" /></pattern>`;
@@ -275,6 +308,8 @@ export function serializeHbmCompositionSvg(
     bodyHeight: Math.max(120, cursorY - 6),
     defsMarkup,
     bodyMarkup: blocks.join("\n"),
+    provenanceOverride: "analytical",
+    provenanceDetailOverride: "单 Die 物理权重 / 运行时 / KV 显存确定性账本核算（analytical）",
     footnotes: [
       `注：KV 页块大小 block_size = ${report.kvCapacity.blockSizeTokens} tokens，单块 ${formatNumber(report.kvCapacity.kvBytesPerBlock / 1024, 1)} KiB；物理显存上限按操作系统可见 HBM 核算。`,
     ],

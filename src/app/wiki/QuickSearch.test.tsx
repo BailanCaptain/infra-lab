@@ -2014,7 +2014,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
 
       const { getReaderState, retrieve } = await import("../../content/wiki/index");
       const allPages = getReaderState().pages;
-      expect(allPages.filter((page) => page.type !== "param")).toHaveLength(158);
+      expect(allPages.filter((page) => page.type !== "param")).toHaveLength(159);
       const corpusCtl = createQuickSearchController({
         search: (q, opts) => retrieve(q, opts),
         getPages: () => allPages,

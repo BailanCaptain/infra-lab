@@ -18,6 +18,10 @@ export {
   unregisterChartExporter,
 } from "@/viz2d/workbench/v2/export/chartRegistry";
 export {
+  type ResolvedExportRoofline,
+  resolveExportRooflineDataset,
+} from "@/viz2d/workbench/v2/export/exportRooflineData";
+export {
   type ExportMeasuredOverlay,
   type ExportSweepDataset,
   type ExportSweepPoint,
@@ -42,7 +46,13 @@ export {
   buildOfflineEngineeringReportHtml,
   type OfflineHtmlReportInput,
 } from "@/viz2d/workbench/v2/export/offlineHtmlReport";
+export {
+  type ResolvedExportPareto,
+  resolveExportParetoDataset,
+  serializeParetoFrontierSvg,
+} from "@/viz2d/workbench/v2/export/paretoSvg";
 export { serializePerformanceCurvesSvg } from "@/viz2d/workbench/v2/export/performanceCurvesSvg";
+export { serializeRooflineSvg } from "@/viz2d/workbench/v2/export/rooflineSvg";
 export { ExportChartsPanel, type ExportChartsPanelProps } from "./ExportChartsPanel";
 export {
   buildExportFilename,

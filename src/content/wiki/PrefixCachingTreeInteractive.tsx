@@ -109,8 +109,11 @@ export function computeBoundaryCliffState(
     } else {
       status = "partial-tail";
     }
-    const hashExpr =
-      i === 0 ? "H0=hash(NONE, B0)" : isFull ? `H${i}=hash(H${i - 1}, B${i})` : "未满整块·不登记";
+    const hashExpr = !isFull
+      ? "未满整块·不登记"
+      : i === 0
+        ? "H0=hash(NONE, B0)"
+        : `H${i}=hash(H${i - 1}, B${i})`;
     blocks.push({
       index: i,
       label: `B${i}`,

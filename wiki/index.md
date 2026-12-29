@@ -1,6 +1,6 @@
 # Wiki 索引
 
-派生文件，由 `pnpm wiki:build` 生成，勿手改。共 212 页。
+派生文件，由 `pnpm wiki:build` 生成，勿手改。共 213 页。
 
 ## 概念（concept）
 - [AI Core：计算单元与数据搬运](concepts/ai-core.md) — 昇腾 AI Core 怎样算完一层？先把输入和权重搬到芯片上的缓冲区，矩阵单元做乘加，向量单元逐项处理结果。两者怎样交接，决定了多少搬运时间能被计算覆盖。 `04`
@@ -53,6 +53,7 @@
 - [KV cache：新 token 留下历史，下一步接着读](concepts/kv-cache.md) — 每生成一个新 token，都要把前面的位置重新算一遍吗？模型把各层算过的键和值（K、V）保存在显存里，下一步直接读取，只为新位置计算这一份。下面的例子里，需要投影的位置从累计 18 个减到 6 个。 `02`
 - [KV cache 显存预算：启动时怎样一项项扣出来](concepts/kv-cache-memory-profiling.md) — NPUWorker 先按单卡水位估算预算，再用试跑扣除权重、激活和运行时开销。即使指定 KV 字节数，也要检查缓存布局和录图余量。 `07`
 - [KV cache 规格：每层的状态怎样换算成页、编进缓存组](concepts/kv-cache-spec.md) — KV cache 规格（KVCacheSpec）是每个要存状态的层在启动时交给缓存管理器的说明：一块覆盖多少个位置、每个位置或每份状态占多少字节。管理器据此算出一页多大，再把管理方式兼容的层编成缓存组；标准 Qwen3-8B 全 36 层归为单一缓存组并 1:1 映射，异构混合模型则需跨档页对齐与多组拆分。 `02`
+- [物理权重层数 ≠ 前向执行层数 ≠ 独立 KV 存储层数](concepts/layer-execution-and-kv-ownership.md) — 标准 Transformer 默认「一份权重、走一遍前向、占一份 KV」三数合一，但 2026 Q4 四类国产旗舰架构已经将这三个维度彻底解耦。本页以 GLM-5.4、DeepSeek-V4.1-Flash-1214、HY4 / Hy4-flash 与 Qwen4-35B-A3B 的真实配置为准，建立统一的三轴六问核算账本。 `09`
 - [层与隐藏表示：hidden 如何沿残差流穿过每一层](concepts/layers-and-hidden.md) — hidden 是模型为每个输入位置维护、逐层改写的向量。本页先讲清多层串联与残差累加机制，用 4 维手算走完单层两段计算，再落到标准主基线 Qwen3-8B 的 36 层同构单流残差（[T, 4096]、73 次主干 RMSNorm + 72 次残差相加），分清本轮 hidden、KV cache 与权重的边界。 `01`
 - [线性注意力与门控增量法则：用定长矩阵状态替代逐词 KV 历史](concepts/linear-attention.md) — 线性注意力去掉逐位置 Softmax，借核特征映射与矩阵乘法结合律把历史压进固定形状的状态矩阵，在 Prefill 走分块并行、Decode 走逐词递推。本页用同一套二维算例推演纯累加、DeltaNet 误差擦写、Qwen3-Next 的 Gated DeltaNet 到 KDA，并核算 MambaSpec 双状态规格与显存边界。 `02`
 - [lm_head：把最后的隐藏向量变成每个 token 的分数](concepts/lm-head.md) — lm_head 把末层隐藏向量投影到词表空间得到 logits。本页沿用全廊统一的 6 词教学词表与「我喜欢 → 猫」算例演示点积打分与 Softmax， 再落到标准主基线 Qwen3-8B 的末层 RMSNorm、独立 lm_head [4096, 151936]、TP2 列切打分与 All-Gather 拼齐，最后交代多卡通信变体边界。 `01`
@@ -427,4 +428,5 @@
 - [GLM-5.3-Flash 分册四：双机 TP8/DP2/EP16 组网、通信账与并行耦合](concepts/glm-5-3-flash-parallel-comm.md)
 - [GLM-5.3-Flash 分册五：非对称 PD 分离、分级卸载与跨实例缓存算例](concepts/glm-5-3-flash-pd-and-offload.md)
 - [我们的部署：两台机器 16 张卡上的 GLM-5.3-Flash](concepts/glm-5-3-flash-two-node.md)
+- [物理权重层数 ≠ 前向执行层数 ≠ 独立 KV 存储层数](concepts/layer-execution-and-kv-ownership.md)
 - [一条请求：在官方双机部署上从提示词走到回答结束](concepts/one-request.md)

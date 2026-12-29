@@ -10,6 +10,7 @@ const ACTIVE_INTERACTIVE_SANDBOXES = [
   { pageId: "roofline-and-metrics", diagramId: "roofline-matmul-intensity" },
   { pageId: "kv-cache-memory-profiling", diagramId: "mem-prof-fig-qwen3-waterfall" },
   { pageId: "context-parallel", diagramId: "context-parallel-fig-interleave-slots" },
+  { pageId: "prefix-caching", diagramId: "prefix-caching-fig-agent-tree" },
 ] as const;
 
 const RETIRED_STATIC_DIAGRAMS = [
@@ -84,7 +85,7 @@ test("1. 三座精选 2D 交互沙盘（Roofline / ACLGraph / Context Parallel�
   expect(errors).toEqual([]);
 });
 
-test("2. 全量 8 座已注册 2D 交互教学沙盘的渲染、工具栏交互、详情折叠、Escape 键盘退回与桌面零溢出", async ({
+test("2. 全量 9 座已注册 2D 交互教学沙盘的渲染、工具栏交互、详情折叠、Escape 键盘退回与桌面零溢出", async ({
   page,
 }) => {
   test.setTimeout(180_000);

@@ -443,12 +443,62 @@ function PairedSweeps({
     left.failure ||
     (capability && capability.kind !== "sim" ? capability.reasons.join(" · ") : ab ? right.failure : "");
   const active = b ?? a;
+  const exportSweepData = useMemo(() => {
+    const buildSeries = (side: "A" | "B", label: string, sw: Sweep, cards: number) => ({
+      side,
+      label,
+      points: sw.slots.map((slot) => {
+        const pt = sw.points[slot];
+        const sum = pt?.summary;
+        const tok = sum?.outputTokPerSec ?? null;
+        return {
+          x: slot,
+          outputTokPerSec: tok,
+          throughputPerCardTokPerSec: tok !== null ? tok / Math.max(1, cards) : null,
+          goodputReqPerSec: sum?.goodputReqPerSec ?? null,
+          ttftMs: sum?.ttftP95Ms ?? null,
+          tpotMs: sum?.tpotP95Ms ?? null,
+          itlMs: sum?.itlP95Ms ?? null,
+          sloMet:
+            tok === null
+              ? false
+              : sum?.goodputReqPerSec !== null && sum?.goodputReqPerSec !== undefined
+                ? sum.goodputReqPerSec > 0 &&
+                  (load.slo.ttftMs === null || (sum.ttftP95Ms ?? Infinity) <= load.slo.ttftMs) &&
+                  (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs)
+                : undefined,
+        };
+      }),
+    });
+    if (!a) return null;
+    const primary = buildSeries(
+      "A",
+      ab && b ? `A · ${nameA}` : nameA,
+      left,
+      a.src.deployment.hardware.totalPhysicalCards,
+    );
+    const comparison =
+      ab && b ? buildSeries("B", `B · ${nameB}`, right, b.src.deployment.hardware.totalPhysicalCards) : null;
+    return {
+      axisKind: load.kind,
+      axisLabel: load.kind === "closed" ? "并发请求数 C（闭环仿真）" : "请求到达率 QPS（开环仿真）",
+      slots: left.slots,
+      selectedX: left.x,
+      provenance: "simulated" as const,
+      provenanceDetail: "A3 离散事件调度与算子时钟多负载点扫描推演（simulated）",
+      primary,
+      comparison,
+    };
+  }, [a, b, ab, nameA, nameB, left, right, load]);
+
   const actions = active
     ? {
         ...experiment,
         load,
         model: base.deployment.model ?? {},
         report: active.src.deployment,
+        baselineReport: ab && b && a ? a.src.deployment : null,
+        sweepData: exportSweepData,
         jobs: active.series.jobs.map(({ input, output, arrivalMs, cachedTokens }) => ({
           input,
           output,

@@ -983,8 +983,14 @@ function LiveOperatorRooflineBand({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [svgSize, setSvgSize] = useState({ width: 620, height: 244 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<{
+    readonly id: string;
+    readonly layerIndex: number;
+    readonly bandIndex: number;
+  } | null>(null);
   const [refSku, setRefSku] = useState<AscendCalcCardId | "">("");
+  const pinnedId =
+    pinned && pinned.layerIndex === f.slice.layerIndex && pinned.bandIndex === activeOp ? pinned.id : null;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -1254,7 +1260,14 @@ function LiveOperatorRooflineBand({
                   onFocus={() => setHoveredId(point.id)}
                   onBlur={() => setHoveredId(null)}
                   onClick={() => {
-                    setPinnedId(point.id);
+                    setPinned((prev) =>
+                      prev &&
+                      prev.id === point.id &&
+                      prev.layerIndex === f.slice.layerIndex &&
+                      prev.bandIndex === point.bandIndex
+                        ? null
+                        : { id: point.id, layerIndex: f.slice.layerIndex, bandIndex: point.bandIndex },
+                    );
                     onSelectBand(point.bandIndex);
                   }}
                 />

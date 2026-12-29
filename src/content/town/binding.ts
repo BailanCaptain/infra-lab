@@ -117,6 +117,7 @@ export const binding: Record<Lot, string> = {
   M114: "rfork-troubleshooting",
   M115: "rfork-maintenance",
   M116: "moe-fault-recovery",
+  M117: "layer-execution-and-kv-ownership",
   V1: "enable-npugraph-ex-ffc890dd7afe",
   V2: "enable-static-kernel-0a7b93dc8b97",
   V3: "enable-super-kernel-ce990e186bfa",

@@ -131,10 +131,26 @@ async function main(): Promise<void> {
       if (Buffer.byteLength(command) > TOOL_EVIDENCE_LIMITS.maxCommandChars)
         throw new Error("Startup command exceeds the 8 KiB input limit.");
     }
-    if (
-      !/\bvllm(?:\s+serve\b|\.entrypoints\.(?:openai\.)?api_server\b)/.test(command.replace(/\\\r?\n/g, " "))
-    )
-      throw new Error("Expected a vllm serve or api_server startup command on stdin.");
+    const folded = command.replace(/\\\r?\n/g, " ");
+    const lines = folded
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"));
+    const envOnlyRe = /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|]+)(?:\s+(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|]+))*$/;
+    const serveHeadRe =
+      /^(?:(?:env\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s+)*)(?:(?:[^\s;&|]*\/)?vllm\s+serve\b|(?:[^\s;&|]*\/)?python3?(?:\.\d+)?\s+-m\s+vllm\.entrypoints\.(?:openai\.)?api_server\b)/;
+    const execLines = lines.filter((line) => !envOnlyRe.test(line));
+    if (execLines.length !== 1 || !serveHeadRe.test(execLines[0]!)) {
+      throw new Error(
+        "Expected exactly one executable vllm serve or api_server startup command on stdin.",
+      );
+    }
+    const allServeMatches = execLines[0]!.match(
+      /\b(?:vllm\s+serve\b|vllm\.entrypoints\.(?:openai\.)?api_server\b)/g,
+    );
+    if (!allServeMatches || allServeMatches.length !== 1) {
+      throw new Error("Multiple startup commands on one line are not supported; supply a single command.");
+    }
     console.log(JSON.stringify(runSimTool("ascend_lint_serve_cmd", { command })));
     return;
   }

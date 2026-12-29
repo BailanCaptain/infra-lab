@@ -25,7 +25,7 @@ chapters:
   - '09'
 order: 1
 sources:
-  - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
+  - 'https://huggingface.co/Qwen/Qwen3-8B/blob/b968826d9c46dd6066d109eabc6255188de91218/config.json'
   - 'https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json'
   - 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/config.json'
   - 'https://huggingface.co/tencent/HY4/blob/d5189e504c89ca3bcf58a2d1b58e5a9f2ecdbe3d/config.json'
@@ -95,7 +95,7 @@ file: layer-exec-fig-three-axes
 | **`Qwen3-8B`**（标准标尺） | `36` | `36` | **`36`**（全 GQA） | `8.19B / 0 / 8.19B` | **`144.00 KiB`** | `0` | 单流残差；无草稿 |
 | **`GLM-5.4`**（循环层） | `78` | **`106`**（`26+28×2+24`） | `78` 物理 MLA（`21` 完整索引 + `57` 共享索引） | `743.38B / 0 / 41.25B` | **`93.00 KiB`**（按物理层） | `0`（含 `128` 循环滑窗） | `loop_region_gate`；1 层 MTP |
 | **`DeepSeek-V4.1-Flash-1214`** | `40` | `40`（Decode）；Prefill 后半截断 | **`4`** 源层（`L2, 8, 14, 20`）+ `36` SWA | `551.88B / 196.61B / 16.79B` | **`2.82 KiB`**（`2,885 B`） | SWA `128` 环 + 压缩环 | `4` 流 mHC；`2` 层 Engram；`3` 层 DSpark |
-| **`HY4`**（共享索引 + DFLY） | `78` | `78` 主干 + `5` DFLY | `78` 门控 MLA（仅 **`21`** 独立索引 + `57` 共享） | `769.91B / 0 / 49.06B` | **`93.00 KiB`** | `0` | `4` 流 IHC；`5` 层 DFLY 借 `5` 目标层 KV |
+| **`HY4`**（共享索引 + DFLY） | `78` | `78` 主干 + `5` DFLY | `78` 门控 MLA（仅 **`21`** 独立索引 + `57` 共享） | `769.91B / 0 / 49.06B` | **`93.00 KiB`**（无投机） | `0` | `4` 流 IHC；`5` 层 DFLY 锚定 `5` 全局目标层 |
 | **`Hy4-flash`**（30 滑窗 + 12 稀疏） | `42` | `42` 主干 + `5` DFLY | **`12`** 稀疏全局 DSA + `30` 滑窗 MLA（`512`） | `155.58B / 63.36B / 11.64B` | **`48.00 KiB`**（含滑窗位宽） | 滑窗封顶 `512` 槽 | `4` 流 IHC；`4` 层 Engram；`5` 层 DFLY |
 | **`Qwen4-35B-A3B`**（3:1 GDN + QSA） | `40` | `40` 主干 + `1` MTP | **`10`** QSA 全注意 + `30` 线性 GDN | `35.04B / 20.48B / 3.83B` | **`20.63 KiB`**（`21,120 B`） | **`61.56 MiB`**（30 GDN + PLE + QSA 环） | `4` 流 HC；`1` 层 PLE；`1` 层全注意 MTP |
 
@@ -119,13 +119,13 @@ $$L_{\text{phys}} = 26 + 28 + 24 = \mathbf{78}, \qquad L_{\text{exec}} = 26 + 28
 - **其余 36 层拆成两类**：前排 `L0、L1` 是纯局部滑窗层（`sliding_window = 128`），不产生长历史；其余 `34` 层（`L3..7、L9..13、L15..19、L21..39`）都是只读借阅消费层，各自维护一个 `128` 槽近邻滑窗，远文则直接借读对应源层的共享主 KV（长历史递增字节为 `0 B/tok`）。开启 `--swa-bounded-replay` 时，Prefill 阶段穿过末源层 `L20`（在 `PCP=4` 下为 `L21`）后还会把前排位置裁掉，使后半层实际参与 Prefill 的 token 行数远小于完整提示词（详见 [DeepSeek-V4.1-Flash 专页](deepseek-v4-1-flash.md)）。
 - **物理槽位转置与两类旁路账**：在昇腾 `vllm-ascend` 源码里，`get_layer_tuples` 会把全部 `40` 个 SWA 层与 `3` 个 `DSpark` 草稿层的滑窗别名折叠进 `4` 个主源层对应的物理槽位元组中，再由 `group_cache_specs`（`main` 分支演进为 `group_layer_configs`）转置成互不冲突的调度缓存组。与此同时，挂在 `L1` 与 `L14` 上的 `2` 层 **Engram 条件记忆表**占了整整 `196.61B` 参数（`384,006,168 + 384,016,682` 行 × `256` 维），默认整表卸载到宿主机 DRAM 按 N-gram 稀疏读取（详见 [Engram 条件记忆](engram-conditional-memory.md)），切不可计入 NPU HBM 主干权重。
 
-## 机制三 · 多流残差、共享索引与零新增 KV 的打包草稿：HY4 与 Hy4-flash
+## 机制三 · 多流残差、共享索引与锚定全局层的打包草稿：HY4 与 Hy4-flash
 
 腾讯混元 `HY4`（`78` 层、`769.91B` 总参数 / `49.06B` 激活）与轻量高速版 `Hy4-flash`（`42` 层、`155.58B` 主干 + `63.36B` 四层 Engram / `11.64B` 激活）把「残差宽度、索引所有权、滑窗封顶与投机草稿」四件事一并解耦：
 
 1. **4 流残差公路（IHC，`enable_ihc: true, hc_mult: 4`）与门控 MLA（`gated_mla: true`）**：层间传递的不再是单条 $[T, H]$ 隐藏向量，而是 `4` 条并行残差流，在进入注意力和 MoE 前后由轻量混合矩阵汇聚与回写，搭配 `learnable_sink` 注意力汇点稳定长文分布。它拉宽了层间激活缓冲与残差通信口径，但不增加物理权重层数。
 2. **主 KV 所有权与稀疏索引所有权分离**：`HY4` 的 `78` 层都持有独立 MLA 潜向量（每层 `1,152 B/tok`），但 `indexer_types` 仅让 `21` 层运行 `"full"` 索引器（每层加 `256 B/tok`），其余 `57` 层标记为 `"shared"` 复用上游稀疏选块位置；`Hy4-flash` 则更进一步，通过 `swa_pattern` 把 `42` 层拆成 **`12` 层全局稀疏 DSA**（配 `4:1` 压缩索引器，单层 `1,216 B/tok`）与 **`30` 层 `512` 窗口滑窗 MLA**（单层封顶 `512 × 1,152 B = 576 KiB/序列`），还在 1 起始层号 `[2, 12, 22, 32]`（0 起始 `L1, L11, L21, L31`）挂载了 `4` 层卸载到主机内存的 Engram 表。
-3. **DFLY 打包草稿层：加 5 层前向、借 5 层目标 KV**：两款模型都在主干之外捆绑了 `dfly_num_hidden_layers: 5` 个稠密门控 MLA 草稿层（`HY4` 块长 `dfly_block_size = 7`，`Hy4-flash` 为 `6`，均开启隐状态修正 `dfly_enable_hidden_correction: true`）。关键在于配置字段 `dfly_target_kv_layers` 与 `dfly_target_index_layer`：`HY4` 的 5 层草稿直接绑定目标主干 `[61, 65, 69, 73, 77]`，`Hy4-flash` 绑定 `[25, 29, 33, 37, 41]`（上游 `main` 的 `HYV4FlashDFlySpeculatorConfig` 会在启动期强制校验这 5 个目标层必须全是全局稀疏层、不能指向 SWA 滑窗层）。这意味着 **DFLY 增加了 5 个前向草稿执行层与草稿权重，却不需要为长历史新开 5 份独立主 KV**。
+3. **DFLY 打包草稿层：配置锚定目标全局层 vs 开启投机时的保守显存账**：两款模型都在主干之外捆绑了 `dfly_num_hidden_layers: 5` 个稠密门控 MLA 草稿层（`HY4` 块长 `dfly_block_size = 7`，`Hy4-flash` 为 `6`，均开启隐状态修正 `dfly_enable_hidden_correction: true`）。配置字段 `dfly_target_kv_layers` 与 `dfly_target_index_layer` 将这 5 层草稿分别锚定到目标主干 `[61, 65, 69, 73, 77]`（`HY4`）与 `[25, 29, 33, 37, 41]`（`Hy4-flash`），且上游 `main` 的 `HYV4FlashDFlySpeculatorConfig` 会在启动期强制校验这 5 个目标层必须全是全局稀疏层、不能指向 SWA 滑窗层。核算显存时必须区分两种口径：上表采用**关闭投机前瞻的主干基准口径**（`HY4` `95,232 B/tok`、`Hy4-flash` `49,152 B/tok`）；而当**开启 DFLY 投机**时，截至 `v0.34.0` / `main` 尚无昇腾原生共享草稿 KV 运行器，本仓显存核算器会保守为 5 层 DFLY 草稿在末 PP 阶段额外计入 `5 × 1,152 = 5,760 B/tok` 草稿 KV 页（`HY4` 升至 `100,992 B/tok`，`Hy4-flash` 升至 `54,912 B/tok`），直至上游实装共享槽位后再对齐。
 
 ## 机制四 · 线性递推态、压缩索引与私有短卷积：Qwen4-35B-A3B 的四类缓存所有权
 
@@ -134,7 +134,7 @@ $$L_{\text{phys}} = 26 + 28 + 24 = \mathbf{78}, \qquad L_{\text{exec}} = 26 + 28
 - **`10` 层 QSA 主 KV + 压缩索引（随长度 $S$ 线性增长）**：每层仅 `2` 个 KV 头、头维 `256`（`2 × 2 × 256 × 2 B = 2,048 B/tok`），叠加 `4:1` 压缩的 `128` 维 BF16 稀疏索引（`128 × 2 ÷ 4 = 64 B/tok`），单层 `2,112 B/tok`，全网 10 层合计 **`21,120 B/tok`（`20.63 KiB/tok`）**；另外每层带一个极小的未压缩原始键环形缓冲（`1,120 B/序列`）。
 - **`30` 层 GDN 线性注意力（`0 B/tok`，改占每序列定长递推态）**：在 `TP=1`、无投机前瞻下，每层 GDN 持有 `32 × 128 × 128 × 4 B = 2,097,152 B`（`2.00 MiB`）的 FP32 状态矩阵与 `49,152 B`（`48 KiB`）短卷积窗口，单层 **`2,146,304 B`（`2.05 MiB/序列`）**，`30` 层合计 **`61.41 MiB/序列`**——无论上下文是 `512` 还是 `1,048,576` token，这部分显存一字节不涨。
 - **`1` 层 PLE 主机大表 + 私有短卷积态**：`L1` 挂接 `160,003,584 × 128` 维（`20.48B` 参数）N-gram 查表卸载至主机 DRAM；其伴生短卷积状态（`147,456 B = 144 KiB/序列`）在昇腾 `Qwen4KVCacheLayout` 里被单独划入**无填充私有 bank**，刻意不参与主 KV 页对齐，避免拖大整池块长。
-- **物理槽位别名打包**：在 `vllm_ascend/models/qwen4_exp/cache_config.py` 中，`build_qwen4_kv_cache_layout` 把 `10` 个 QSA 主层 + `1` 个全注意 MTP 草稿层编成 `11` 个物理槽位（`r0` 放主 KV，`r4/r5` 放原始环与压缩索引），而 `30` 个 GDN 层被分进 `3` 个独立调度组，用**互不相交的块号**把同一块 `r0` 底层内存重解释为 `r1`（短卷积）+ `r2`（SSM 矩阵）。在 `TP=1, block_size=128` 下，单个全局块号对应 `bytesPerBlock = 26,202,144 B`（约 `24.99 MiB`），彻底告别「每层一口独立块池」的朴素模型。
+- **物理槽位别名打包**：在 `vllm_ascend/models/qwen4_exp/cache_config.py` 中，`build_qwen4_kv_cache_layout` 把 QSA 主层编成物理槽位（`r0` 放主 KV，`r4/r5` 放原始环与压缩索引），而 `30` 个 GDN 层被分进 `3` 个独立调度组，用**互不相交的块号**把同一块 `r0` 底层内存重解释为 `r1`（短卷积）+ `r2`（SSM 矩阵）。在 `TP=1, block_size=128` 下，**关闭投机前瞻（`num_spec_tokens = 0`）**时仅排布 `10` 个 QSA 槽位，单个全局块号对应 `bytesPerBlock = 23,833,536 B`（约 `22.73 MiB`）；若**启用 1 层全注意 MTP 投机（`num_spec_tokens = 1`）**，则叠加 `1` 个草稿槽位升至 `11` 槽，同时草稿前瞻使块内状态槽扩张至 `bytesPerBlock = 26,230,848 B`（约 `25.02 MiB`），彻底告别「每层一口独立块池」的朴素模型。
 
 ## 一笔实战账：把六款模型放进 `512` 与 `128K` 两个上下文标尺
 
@@ -145,7 +145,7 @@ $$M_{\text{cache}}(S) = S \cdot B_{\text{grow}} + M_{\text{fixed}} + \sum_{l \in
 | 模型（`TP=1`、`BF16`、单序列静态理论下界） | 短上下文 `S = 512` token 总缓存 | 长上下文 `S = 131,072`（128K）总缓存 | 128K 相对 `Qwen3-8B` 压缩比 | 真正的容量支配项 |
 | --- | ---: | ---: | ---: | --- |
 | **`Qwen3-8B`**（36 全 GQA） | **`72.00 MiB`** | **`18.00 GiB`** | `1.0×`（基准） | 全 36 层线性 KV |
-| **`GLM-5.4` / `HY4`**（78 物理 MLA + 21 索引） | **`46.50 MiB`** | **`11.63 GiB`** | `1.55×` | 78 层 MLA 潜向量（`HY4` 5 层 DFLY 零新增主 KV；`GLM-5.4` 循环二轮分槽边界待核） |
+| **`GLM-5.4` / `HY4`**（78 物理 MLA + 21 索引） | **`46.50 MiB`** | **`11.63 GiB`** | `1.55×` | 78 层 MLA 潜向量（无投机基准；`HY4` 开启 DFLY 投机保守另计 `5,760 B/tok`；`GLM-5.4` 循环二轮分槽边界待核） |
 | **`Qwen4-35B-A3B`**（10 QSA + 30 GDN + 1 PLE） | **`71.87 MiB`**（定长态占 **`85.7%`**！） | **`2.64 GiB`**（定长态仅占 **`2.3%`**） | `6.82×` | **短文看并发 × `61.56 MiB` 递推态，长文看 10 层 QSA 主 KV** |
 | **`Hy4-flash`**（12 全局 DSA + 30 滑窗 `512`） | **`24.00 MiB`** | **`1.80 GiB`**（滑窗封顶 `16.88 MiB`） | `10.0×` | 超过 `512` 后仅 12 层全局 DSA 增长 |
 | **`DeepSeek-V4.1-Flash-1214`**（4 CED 源 + 40 SWA `128`） | **`6.41 MiB`**（含 `5.00 MiB` SWA） | **`365.63 MiB`**（约 `0.36 GiB`） | **`50.4×`** | 仅 4 个 CED 源层线性增长（物理分配须叠加槽位页对齐） |
@@ -159,7 +159,7 @@ $$M_{\text{cache}}(S) = S \cdot B_{\text{grow}} + M_{\text{fixed}} + \sum_{l \in
 | 核对问题 | 读哪些配置字段 | 算错会导致什么后果 |
 | --- | --- | --- |
 | **1. 物理权重层有几层？哪些在主机？** | `num_hidden_layers`、`engram_layer_ids`、`ple_layer_ids`、`num_nextn_predict_layers`、`dfly_num_hidden_layers` | 把 `20B ~ 197B` 的 Engram / PLE 主机查表算进 NPU 显存导致误判装不下，或漏算打包草稿权重导致 OOM |
-| **2. 单步前向实际走几层？Prefill 和 Decode 一样吗？** | `loop_prelude_layers / loop_layers / loop_cycles / loop_coda_layers`、`kv_source_layer_ids`、`--swa-bounded-replay` | 用 `78` 层去算 `GLM-5.4` 的 `106` 步时延与 TP All-Reduce 次数，低估约 `36%` |
+| **2. 单步前向实际走几层？Prefill 和 Decode 一样吗？** | `loop_prelude_layers / loop_layers / loop_cycles / loop_coda_layers`、`kv_source_layer_ids`、`--swa-bounded-replay` | 用 `78` 层去算 `GLM-5.4` 的 `106` 步时延与 TP All-Reduce 次数，低估 `26.4%`（实际执行步数高出 `35.9%`） |
 | **3. 真正随长度 $S$ 增长的独立 KV 有几层？** | `kv_source_layer_ids`、`kv_source_layers`、`layer_types`、`swa_pattern`、`full_attention_interval` | 按全物理层乘上下文长度，把 `DeepSeek-V4.1` 或 `Hy4-flash` 的长文容量低估 `5× ~ 50×` |
 | **4. 哪些层占的是「按并发计费」的定长或封顶态？** | `linear_attention`（GDN / KDA）、`sliding_window`、`ple_conv_kernel_size`、投机数 `num_spec_tokens` | 短输入高并发场景只看 `B/tok` 漏掉每序列几十 MiB 递推态，或开启投机后忽略 `(1 + k)` 倍状态块膨胀 |
 | **5. 稀疏索引器与草稿层是独占还是借读？** | `indexer_types`、`compressed_indexer_compress_ratio`、`dfly_target_kv_layers` | 重复计入共享索引器或 DFLY 借读 KV，或在 `Hy4-flash` 上把草稿目标错指到 SWA 滑窗层触发拒启 |

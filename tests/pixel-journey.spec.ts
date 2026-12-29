@@ -830,7 +830,7 @@ test("方案 A 循序主线与原地像素 RPG：出生 #01 源流、匠人互�
   await expect(page.locator("main")).toContainText(/推理排障|最后正常点/);
 });
 
-test("五层导航与 212 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({
+test("五层导航与 213 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -884,25 +884,25 @@ test("五层导航与 212 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹
   await expect(mapModal).toHaveCount(0);
   await expect(page.getByTestId("town-minimap")).toContainText("08 南湾灯塔");
 
-  // Open GuildPavilionDrawer (212 total articles), switch shelves & search parameter valve
+  // Open GuildPavilionDrawer (213 total articles), switch shelves & search parameter valve
   await button(page, "行会藏书亭").click();
   const drawer = page.locator(".town-pavilion-drawer");
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("全园 212 篇");
+  await expect(drawer).toContainText("全园 213 篇");
   await drawer.getByLabel("搜索藏书亭词条").fill("首错");
   await expect(drawer.locator(".town-pavilion-item").first()).toBeVisible();
   await button(page, "关闭藏书亭").click();
   await expect(drawer).toHaveCount(0);
 
-  // Full 212-entry Library index via 导览 -> 园区索引
+  // Full 213-entry Library index via 导览 -> 园区索引
   await button(page, "导览").click();
   await page.locator(".town-index-open").click();
-  await expect(page.getByTestId("coverage")).toHaveText("212 / 212 篇");
+  await expect(page.getByTestId("coverage")).toHaveText("213 / 213 篇");
   const items = page.locator(".town-results a");
-  await expect(items).toHaveCount(212);
+  await expect(items).toHaveCount(213);
   for (const [kind, n] of Object.entries({
     court: 40,
-    wiki_lectern: 116,
+    wiki_lectern: 117,
     param_valve: 54,
     archive_board: 2,
   })) {
@@ -912,7 +912,7 @@ test("五层导航与 212 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹
   await query.fill("mlapo");
   await expect(page.locator(".town-results a[data-kind=param_valve]").first()).toBeVisible();
   await query.press("Escape");
-  await expect(items).toHaveCount(212);
+  await expect(items).toHaveCount(213);
   await query.fill("paged-attention");
   await query.press("Enter");
   await expect(page).toHaveURL(/#\/journey\?node=paged-attention$/);

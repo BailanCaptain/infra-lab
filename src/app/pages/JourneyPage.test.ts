@@ -51,8 +51,8 @@ describe("溪谷推理工坊正式入口", () => {
     });
   });
 
-  it("212 个现场节点都能由工作台正式协议读取，保留模型与来源", () => {
-    expect(sites).toHaveLength(212);
+  it("213 个现场节点都能由工作台正式协议读取，保留模型与来源", () => {
+    expect(sites).toHaveLength(213);
     for (const site of sites) {
       const link = workshopLink(site);
       expect(link, site.id).not.toContain("tab=calculator");

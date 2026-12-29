@@ -7,14 +7,14 @@
 **把 vLLM 与 vLLM-Ascend 的底层执行链路、显存账本、多卡并行与线上排障，变成可交互、可验算、可逐行对照源码的开源推理实验室。**
 
 *An interactive, zero-hardware open-source lab for LLM inference engineering focused on **vLLM** and **Huawei Ascend (`vllm-ascend`)**.*
-*Explore 212 source-pinned wiki entries across two active versions (`v0.34.0` / `main`), 683 verified vector diagrams, the interactive Valley Inference Workshop (`/#/journey`), 2D/3D model & 5-level hardware stages, and the Unified Two-Act Inference Workbench v4 directly in your browser.*
+*Explore 213 source-pinned wiki entries across two active versions (`v0.34.0` / `main`), 691 verified vector diagrams, the interactive Valley Inference Workshop (`/#/journey`), 2D/3D model & 5-level hardware stages, and the Unified Two-Act Inference Workbench v4 directly in your browser.*
 *100% offline-capable as a static web app, with optional zero-clone standalone MCP (`npx -y @infra-lab/mcp`), local CLI, and loopback-only AI Q&A.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 [![CI](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml)
 [![在线体验](https://img.shields.io/badge/在线体验-GitHub_Pages-087f73.svg)](https://bailancaptain.github.io/infra-lab/)
 [![Baseline](https://img.shields.io/badge/vllm--ascend-v0.34.0_%7C_main-c78300.svg)](wiki/index.md)
-[![Knowledge Base](https://img.shields.io/badge/知识库-212_篇源码词条_%7C_683_套机制图_%7C_43_款模型-4c65b6.svg)](wiki/index.md)
+[![Knowledge Base](https://img.shields.io/badge/知识库-213_篇源码词条_%7C_691_套机制图_%7C_43_款模型-4c65b6.svg)](wiki/index.md)
 
 [在线体验](https://bailancaptain.github.io/infra-lab/) · [知识库总目](https://bailancaptain.github.io/infra-lab/#/?section=toc) · [导览星图](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph) · [溪谷工坊](https://bailancaptain.github.io/infra-lab/#/journey) · [模型目录与舞台](https://bailancaptain.github.io/infra-lab/#/model?catalog=1) · [5 级硬件透视](https://bailancaptain.github.io/infra-lab/#/hardware) · [推理工作台](https://bailancaptain.github.io/infra-lab/#/tools)
 
@@ -40,20 +40,20 @@
 
 ## 六大核心模块与双主题光学系统
 
-全站六大联动模块共享统一的 **Porcelain（日间瓷白） / Basalt（夜间玄武岩）** 双主题光学令牌（参见 [`docs/DESIGN.md`](docs/DESIGN.md)），支持一键主题切换；全库 683 套矢量机制图均通过 Chromium 几何门禁与昼夜双主题（Porcelain / Basalt）对比度门禁校验。
+全站六大联动模块共享统一的 **Porcelain（日间瓷白） / Basalt（夜间玄武岩）** 双主题光学令牌（参见 [`docs/DESIGN.md`](docs/DESIGN.md)），支持一键主题切换；全库 691 套矢量机制图均通过 Chromium 几何门禁与昼夜双主题（Porcelain / Basalt）对比度门禁校验。
 
 | 模块 | 路由入口 | 核心能力 |
 | --- | --- | --- |
 | **01 · 3D 算力之城与知识总目** | `/` · `/#/?section=toc` | 3D 推理城市开场、6 大地标导览、四幕两馆全书目录与 `Spine-40` 八幕顺读主线 |
-| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 212 篇源码钉点词条、683 套矢量机制图、39 张剖面插画、1,046 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
-| **03 · 溪谷推理工坊** | `/#/journey` | HD-2D / 正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 212 篇知识节点映射到实体院落、装置读数与并排对照实验 |
-| **04 · 统一两幕推理工作台 v4** | `/#/tools` | 「01 物理部署 → 02 运行与性能」两幕工作台：逐 rank 显存账本、`Qwen3-VL` ViT + EC-Cache、PD 分离排布、步级调度回放、T4 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
+| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 213 篇源码钉点词条、691 套矢量机制图、45 张剖面插画、1,071 条因果边星图、9 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
+| **03 · 溪谷推理工坊** | `/#/journey` | HD-2D / 正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 213 篇知识节点映射到实体院落、装置读数与并排对照实验 |
+| **04 · 统一两幕推理工作台 v4** | `/#/tools` | 「01 物理部署 → 02 运行与性能」两幕工作台：逐 rank 显存账本（含 `950PR` / `HiF8` / `MXFP8` / `MXFP4` 与超节点分析卡）、Live 算子 Roofline + HCCL 带宽带、SLO 离散 Pareto 前沿、910B3 实测异常档案（含 `<5 MB` 轨迹摘要导入）、出版级 SVG / 2× PNG 与单文件离线 HTML 评审报告导出 |
 | **05 · 模型结构目录与 3D 舞台** | `/#/model?catalog=1` · `/#/model` | 18 款精选模型（10 款核心教学与标定标尺 + 8 款 2026 Q4 开源旗舰，全部来自 HF 真实快照）统一层图目录、二维架构图、张量 3D 视图、Rank 物理定位，以及 `Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash` 逐层计算播放 |
-| **06 · 昇腾 5 级物理硬件透视** | `/#/hardware` | 机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe 矩阵流 vs UB/Vector 向量流），支持 Atlas A2 / A3 / 300I Duo / 950DT 与工作台 3D 装机联动 |
+| **06 · 昇腾 5 级物理硬件透视** | `/#/hardware` | 机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部（Cube/FixPipe 矩阵流 vs UB/Vector 向量流），支持 Atlas A2 / A3 / 300I Duo / 950DT·950PR 与工作台 3D 装机联动 |
 
 ### 01 · 源码钉点知识库、导览星图与 2D/3D 交互实验室
 
-> **12 个主题目录 · 212 篇正式词条（156 概念/特性 + 54 参数 + 2 来源基线）· `Spine-40` 八幕 40 篇零逆序顺读主干 · 1,046 条因果边**
+> **12 个主题目录 · 213 篇正式词条（157 概念/特性 + 54 参数 + 2 来源基线）· `Spine-40` 八幕 40 篇零逆序顺读主干 · 1,071 条因果边**
 
 按一条推理请求的真实生命期组织顺读主干（[从第 01 篇开始阅读](https://bailancaptain.github.io/infra-lab/#/wiki/request-overview)）：
 
@@ -64,22 +64,22 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 - **双版本源码钉点**：默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。从 `v0.34.0` 起，运行时无条件使用 Model Runner V2（MRV2）。`wiki/versions.json` 管理版本，稀疏切片记录差异，`pnpm wiki:rebase-pins` 支持 AST 变基。右侧 `WikiPanel` 可高亮源码行并提交勘误。
 - **旧链接与实测数据**：旧版链接和工作台输入会自动转到 `v0.34.0` 并提示原版本。基线指南的现用 ID 为 `v034-release-baseline`。RFork、GLM-5.3-Flash 与 910B3 实测各有独立的[证据范围](docs/wiki-writing-standard.md)。
-- **683 套矢量机制图 + 39 张剖面插画 + 8 座 2D 沙盘 + 16 处页内场景**：全量矢量图通过 Chromium 昼夜双主题（Porcelain + Basalt）像素对比度与几何双门禁（零越界、零碰撞）；显存与并行核心篇章内嵌 HBM / TP 参数卡尺、6 模式 `FormulaRuler`、8 座 SHA-256 指纹锁定 2D 交互沙盘，以及 14 篇共 16 处 `wiki-scene`（**9 处 WebGL 3D + 7 处精密 2D DOM/SVG**，支持 `Ctrl+\` / `⌘\` 停靠至右侧分屏对照阅读）。
-- **交互式知识导览星图（[`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph)）**：围绕 `212` 篇词条提供三视角导览——**星系全景**、**`Spine-40` 八幕 40 篇顺读主干**（111 条内部 `builds-on` 零逆序）与 **调参影响半径**（54 篇参数页与 8 篇相关专题），支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题无缝切换。
+- **691 套矢量机制图 + 45 张剖面插画 + 9 座 2D 沙盘 + 16 处页内场景**：全量矢量图通过 Chromium 昼夜双主题（Porcelain + Basalt）像素对比度与几何双门禁（零越界、零碰撞）；涵盖旗舰异构三轴总论（[`layer-execution-and-kv-ownership`](wiki/concepts/layer-execution-and-kv-ownership.md)）、HBM / TP 参数卡尺、6 模式 `FormulaRuler`、9 座 SHA-256 指纹锁定 2D 交互沙盘（含 Prefix Caching `256 → 257` 块边界悬崖与 Agent 多轮前缀树 `APC vs Radix` 沙盘），以及 14 篇共 16 处 `wiki-scene`（**9 处 WebGL 3D + 7 处精密 2D DOM/SVG**，支持 `Ctrl+\` / `⌘\` 停靠至右侧分屏对照阅读）。
+- **交互式知识导览星图（[`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph)）**：围绕 `213` 篇词条提供三视角导览——**星系全景**、**`Spine-40` 八幕 40 篇顺读主干**（111 条内部 `builds-on` 零逆序）与 **调参影响半径**（54 篇参数页与 8 篇相关专题），支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题无缝切换。
 
 <p align="center">
   <img src="docs/assets/preview-reader.webp" alt="源码实证阅读器：正文机制推导、互动显存卡尺与右侧源码钉点" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-galaxy.webp" alt="交互式知识导览星图：星系全景、Spine-40 主干与 1,046 条因果拓扑" width="100%" />
+  <img src="docs/assets/preview-galaxy.webp" alt="交互式知识导览星图：星系全景、Spine-40 主干与 1,071 条因果拓扑" width="100%" />
 </p>
 
 ### 02 · 溪谷推理工坊（[`/#/journey`](https://bailancaptain.github.io/infra-lab/#/journey)）
 
 把枯燥的推理架构图变成一座可漫步、可停驻读数的立体溪谷园区：
 
-- **全书 212 篇实体映射**：主线按 `Spine-40` 八幕 40 章顺流展开，覆盖 40 座主院落、116 座延伸专题讲台（`M1`–`M116`）、54 枚铜轮参数阀与 2 座档案屏（`A1`–`A2`），任意站内搜索或正文链接均可直达对应装置位置（`?chapter=` / `?node=`），并可将当前工况参数一键带入推理工作台验算。
+- **全书 213 篇实体映射**：主线按 `Spine-40` 八幕 40 章顺流展开，覆盖 40 座主院落、117 座延伸专题讲台（`M1`–`M117`）、54 枚铜轮参数阀与 2 座档案屏（`A1`–`A2`），任意站内搜索或正文链接均可直达对应装置位置（`?chapter=` / `?node=`），并可将当前工况参数一键带入推理工作台验算。
 - **并排实验、专题与原版矢量动画**：支持同场景并排对比基线与优化机制、Porcelain 晴昼 / Basalt 月夜无缝切换、L0–L3 自适应 WebGL / Canvas2D 渲染降级，以及按需展开的 2D 矢量机制动画。
 
 <p align="center">
@@ -92,8 +92,8 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 | 工作台幕 / 联动入口 | 解决的工程问题 |
 | --- | --- |
-| **01 物理部署（`stage=deploy`）** | 逐 rank 权重、激活、预留与 KV 显存核算（覆盖 Atlas A2 / A3 / 310P / 950DT），支持单机混部与 PD 分离排布、导入自定义 `config.json` 与 `vllm serve` 启动脚本、A/B 方案对比并一键送入 `experiences/hardware` 3D 硬件装机视图 |
-| **02 运行与性能（`stage=live`）** | 围绕当前部署方案联动步级请求调度总谱回放、公开实测对照（A3 / A2 / 910B4 / 950DT）、PD 跨池传输、T4 参数拐点探针（128-token Prefix Cache / MTP 接受率拐点）、吞吐与尾延迟扫描曲线及多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus `/metrics`） |
+| **01 物理部署（`stage=deploy`）** | 逐 rank 权重、激活、预留与 KV 显存核算（覆盖 Atlas A2 / A3 / 310P / 950DT·950PR 及 `HiF8` / `MXFP8` / `MXFP4` 微块精度与超节点分析卡），支持单机混部与 PD 分离排布、910B3 实测异常档案与 `<5 MB` 轨迹摘要导入、A/B 方案对比、出版级 SVG/2× PNG 与单文件离线 HTML 工程评审报告导出，以及一键送入 `experiences/hardware` 3D 硬件装机视图 |
+| **02 运行与性能（`stage=live`）** | 围绕当前部署方案联动步级请求调度总谱回放、单层 Live 算子 Roofline 散点带 + 独立 HCCL 集合通信带宽带、SLO 约束离散 Pareto 前沿（Chip/Die/Cluster + A→B 位移矢量）、T4 参数拐点探针、吞吐与尾延迟扫描曲线及多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus `/metrics`） |
 
 <p align="center">
   <img src="docs/assets/demo-workbench.webp" alt="推理工作台 v4 动态演示：01 物理部署拓扑与 02 运行与性能实测曲线联动" width="100%" />
@@ -125,7 +125,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 ## 零克隆 AI Agent 集成（`@infra-lab/mcp` 与便携技能）
 
-无需克隆本仓库，也无需安装 React、Three.js 或 Playwright，即可在 **Claude Code**、**Codex CLI**、**Cursor** 与 **Antigravity** 中直接调用 `infra-lab` 的 212 篇源码钉点知识库与 18 款模型确定性昇腾算账引擎。
+无需克隆本仓库，也无需安装 React、Three.js 或 Playwright，即可在 **Claude Code**、**Codex CLI**、**Cursor** 与 **Antigravity** 中直接调用 `infra-lab` 的 213 篇源码钉点知识库、18 款模型确定性昇腾算账引擎，以及离线 CLI（`summarize-trace` / `doctor --stdin --json` / `compare-versions`）。
 
 ### 1. 零克隆独立只读 MCP 服务（`npx -y @infra-lab/mcp`）
 
@@ -133,7 +133,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 | 工具名 | 类别 | 核心能力与输入输出 |
 | --- | --- | --- |
-| `wiki_search` | 知识检索 | 中/英文混合检索 212 篇词条、CLI 参数、环境变量与错误码，返回排序 ID、`asciiAliases`、`enSummary`、路径、证据等级与已核对版本 |
+| `wiki_search` | 知识检索 | 中/英文混合检索 213 篇词条、CLI 参数、环境变量与错误码，返回排序 ID、`asciiAliases`、`enSummary`、路径、证据等级与已核对版本 |
 | `wiki_get_page` | 知识检索 | 按规范 ID 或历史别名读取完整预合成 Markdown 词条（含 frontmatter `repo@commit:path#Lstart-Lend` 源码钉点及适用词条的活跃双版本切片） |
 | `wiki_neighbors` | 知识检索 | 返回词条双向有向因果邻接边（`builds-on` / `variant-of` / `conflicts-with` / `alternative-to`）及工程依据说明 |
 | `ascend_plan_deploy` | 昇腾仿真 | 7 级冷启动显存、KV 容量、HCCL 缓冲与 Roofline 算账，支持全量 18 款目录模型或自定义 HF `config.json`（覆盖 `a2-64g` / `a2-32g` / `a3-die64g` / `310p-24g` / `950dt-128g`） |
@@ -229,12 +229,12 @@ pnpm preview
 
 | 能力 | 静态构建（GitHub Pages / `pnpm dev`） | 本地增强（`pnpm dev:all` 或 CLI/MCP） |
 | --- | --- | --- |
-| 212 篇正文、`Spine-40`、星图、溪谷工坊、2D/3D、工作台、`Ctrl+K` 检索 | ✅ 100% 离线可用 | ✅ 可用 |
+| 213 篇正文、`Spine-40`、星图、溪谷工坊、2D/3D、工作台、`Ctrl+K` 检索 | ✅ 100% 离线可用 | ✅ 可用 |
 | 划词复制引用、源码行号抽屉（`WikiPanel`） | ✅ GitHub Pages 打包内置已引用源码切片；未克隆上游仓的本地 `pnpm dev` / `pnpm build` 提供 177 份归档 `wiki/raw/` 原文与精确行号 GitHub 直链 | ✅ 177 份 `wiki/raw/` 归档立即可读；执行 `pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml` 后解锁完整离线仓库源码切片与 `pnpm wiki:audit` |
 | 页内 `/` 实时 AI 问答与 Drop 资料投喂审阅 | ❌ 静态站不连后端 | ✅ 仅绑定 `127.0.0.1:8790` + 配置本地/API 模型提供方 |
 
 ```bash
-# 命令行同源检索 212 篇知识词条，其中含 54 篇正式参数页（235 项全量参数词典由站内 Ctrl+K 与 MCP 体检覆盖）
+# 命令行同源检索 213 篇知识词条，其中含 54 篇正式参数页（235 项全量参数词典由站内 Ctrl+K 与 MCP 体检覆盖）
 pnpm -s wiki:find "ACL Graph"
 
 # 启动仓内实时只读 MCP 服务（零克隆方式见上方「零克隆 AI Agent 集成」）
@@ -261,8 +261,8 @@ infra-lab/
 │   ├── content/           # 知识库 Schema、目录、Spine-40、全文检索引擎、VisualFact 与工坊站点映射（town/）
 │   └── app/               # React 19 页面、阅读器、星图、溪谷工坊（town/）、两幕工作台（tools/workbench/）与模型目录（model/）
 ├── experiences/           # 独立 Three.js / WebGL 模型计算舞台（qwen-flow / glm-flow）与 5 级硬件探索（hardware）
-├── public/                # 静态分发资产（10 套 Draco .glb 硬件模型、城市 .glb、解码器、39 张 .webp 插画）
-├── wiki/                  # 212 篇 Markdown 词条、683 套图定义、versions.json、稀疏版本切片与 HANDBOOK
+├── public/                # 静态分发资产（10 套 Draco .glb 硬件模型、城市 .glb、解码器、45 张 .webp 插画）
+├── wiki/                  # 213 篇 Markdown 词条、691 套图定义、versions.json、稀疏版本切片与 HANDBOOK
 ├── packages/mcp/          # 零克隆、零运行时依赖独立 @infra-lab/mcp 服务包（含便携技能安装器）
 ├── skills/                # 跨平台便携 Agent 技能（llm-wiki、vllm-error-trace，配套多平台插件清单）
 ├── server/                # 可选本地 loopback-only (127.0.0.1) 问答与审阅服务

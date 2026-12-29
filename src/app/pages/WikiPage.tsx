@@ -763,7 +763,7 @@ function WikiPageInner({
     () => orderedPages.findIndex((p) => p.id === displayPageId),
     [orderedPages, displayPageId],
   );
-  // 八幕 40 篇顺读主干（入口 B）与上方 212 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
+  // 八幕 40 篇顺读主干（入口 B）与上方 213 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
   const readingContext = useMemo(
     () => (displayPageId ? getReadingStopContext(displayPageId) : undefined),
     [displayPageId],

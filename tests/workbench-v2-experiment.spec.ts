@@ -102,7 +102,7 @@ test("导入真机 AISBench · 真实仓库样例、JSON / CSV、拒绝口径冲
   async function upload(name: string, raw: string) {
     await menu(page, 3);
     await page.getByRole("checkbox", { name: /已核对/ }).check();
-    await page.getByLabel("真机 AISBench 文件").setInputFiles({
+    await page.getByLabel("真机性能遥测文件").setInputFiles({
       name,
       mimeType: name.endsWith("json") ? "application/json" : "text/csv",
       buffer: Buffer.from(raw),

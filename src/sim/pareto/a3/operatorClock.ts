@@ -144,6 +144,8 @@ export interface Charge {
   participantRanks?: number;
   commPrimitive?: CommPrimitive;
   opPhase?: OpPhase;
+  flopsPerCall?: number;
+  hbmBytesPerCall?: number;
 }
 export interface StepBill {
   graph?: GraphDispatch;
@@ -331,6 +333,10 @@ export function operatorClock(
       readonly commPrimitive: CommPrimitive;
       readonly opPhase?: OpPhase;
     }
+    interface WorkChargeMeta {
+      readonly flopsPerCall: number;
+      readonly hbmBytesPerCall: number;
+    }
     function add(
       stage: Stage,
       semanticOp: SemanticOp,
@@ -344,6 +350,7 @@ export function operatorClock(
       note?: string,
       weightBytes?: number,
       commMeta?: CommChargeMeta,
+      workMeta?: WorkChargeMeta,
     ) {
       const direct = kernel ? lookupKernel(kernel, dims, rows) : undefined;
       const derived = !direct && useProxies ? proxy?.() : undefined;
@@ -391,6 +398,9 @@ export function operatorClock(
               }
             : {}),
           ...(effectivePhase !== undefined ? { opPhase: effectivePhase } : {}),
+          ...(workMeta !== undefined
+            ? { flopsPerCall: workMeta.flopsPerCall, hbmBytesPerCall: workMeta.hbmBytesPerCall }
+            : {}),
         }),
       );
     }
@@ -887,6 +897,8 @@ export function operatorClock(
       const both = 2 * width;
       const component = fusedMc2 ? ledger() : null;
       const compute = component?.add ?? add;
+      const gateUpBytes = 2 * bytes + routed * (b * r + (fused ? midBytes * width : 2 * both));
+      const gateUpFlops = 4 * routed * r * width;
       compute(
         "experts",
         "expert_gate_up",
@@ -898,8 +910,8 @@ export function operatorClock(
         count,
         roof(
           b === 2 ? bf : fused ? ops.GroupedMatmulSwigluQuant : ops.GroupedMatmul,
-          2 * bytes + routed * (b * r + (fused ? midBytes * width : 2 * both)),
-          4 * routed * r * width,
+          gateUpBytes,
+          gateUpFlops,
         ),
         use && expert.fusionPath === "grouped_matmul_swiglu_quant"
           ? "swiglu8"
@@ -913,6 +925,8 @@ export function operatorClock(
           ? "W4A8 融合核缺少同算子实测，按 INT4 权重流量与融合屋顶线单核估算，不拆出独立激活或量化核。"
           : undefined,
         expertBytes,
+        undefined,
+        { flopsPerCall: gateUpFlops, hbmBytesPerCall: gateUpBytes },
       );
       if (expert.fusionPath === "dequant_situ_quant") {
         compute(
@@ -954,6 +968,8 @@ export function operatorClock(
           );
         }
       }
+      const downBytes = bytes + routed * (midBytes * width + 2 * r);
+      const downFlops = 2 * routed * width * r;
       compute(
         "experts",
         "expert_down",
@@ -961,11 +977,7 @@ export function operatorClock(
         routed,
         [width, r, slots],
         count,
-        roof(
-          midBytes === 2 ? bf : ops.GroupedMatmul,
-          bytes + routed * (midBytes * width + 2 * r),
-          2 * routed * width * r,
-        ),
+        roof(midBytes === 2 ? bf : ops.GroupedMatmul, downBytes, downFlops),
         use && expert.weightPrecision === "int8"
           ? "group8"
           : use && expert.weightPrecision === "int4"
@@ -974,6 +986,8 @@ export function operatorClock(
         undefined,
         undefined,
         expertBytes,
+        undefined,
+        { flopsPerCall: downFlops, hbmBytesPerCall: downBytes },
       );
       route(
         r,
@@ -1168,6 +1182,8 @@ export function operatorClock(
         );
         const k = a.linearConvKernelDim ?? 4;
         const seqs = batch.chunks.length + batch.contexts.length;
+        const convBytes = 4 * width * (scheduledRows + seqs * (k - 1));
+        const convFlops = 2 * scheduledRows * width * k;
         add(
           "state",
           "causal_conv",
@@ -1175,9 +1191,13 @@ export function operatorClock(
           scheduledRows,
           [width, k, seqs],
           count,
-          roof(ops.RmsNorm, 4 * width * (scheduledRows + seqs * (k - 1))),
+          roof(ops.RmsNorm, convBytes),
           "conv",
           () => convProxy(width, k, scheduledRows),
+          undefined,
+          undefined,
+          undefined,
+          { flopsPerCall: convFlops, hbmBytesPerCall: convBytes },
         );
         const recurrent = (n: number, num: number, prefill: boolean) => {
           if (n === 0) return;
@@ -1203,6 +1223,12 @@ export function operatorClock(
                 dims,
                 count,
                 Math.max(roof(bf, bytes, flops), bytes / ops.RmsNorm.bytesPerUs),
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { flopsPerCall: flops, hbmBytesPerCall: bytes },
               );
             // Materialized K Kᵀ (FP32), triangular inverse (BF16),
             // transformed W, U and recurrent checkpoints. Ignore cache
@@ -1233,6 +1259,10 @@ export function operatorClock(
             isKda && kd === vd && kh === vh
               ? () => kdaProxy(prefill ? "chunk" : "recurrent", dims, n)
               : undefined,
+            undefined,
+            undefined,
+            undefined,
+            { flopsPerCall: work, hbmBytesPerCall: size },
           );
         };
         recurrent(batch.contexts.length, batch.contexts.length, false);
@@ -1302,6 +1332,8 @@ export function operatorClock(
       // the corresponding token count and explicitly flag the grouping.
       const proxyPhase = batch.chunks.some((c) => c.tokens > 1) ? "Prefill" : "Decode";
       const regrouped = proxyPhase === "Prefill" && (batch.chunks.length > 1 || batch.contexts.length > 0);
+      const attnBytes = reads * storage + 2 * scheduledRows * heads * dot;
+      const attnFlops = 2 * heads * pairs * dot;
       add(
         "attention",
         "attention_core",
@@ -1309,7 +1341,7 @@ export function operatorClock(
         scheduledRows,
         [heads, localKvDim],
         count,
-        roof(bf, reads * storage + 2 * scheduledRows * heads * dot, 2 * heads * pairs * dot),
+        roof(bf, attnBytes, attnFlops),
         undefined,
         a.kind === "dsa" && a.sparseTopK && a.kvLoraRank
           ? () =>
@@ -1321,12 +1353,18 @@ export function operatorClock(
                 regrouped,
               )
           : undefined,
+        undefined,
+        undefined,
+        undefined,
+        { flopsPerCall: attnFlops, hbmBytesPerCall: attnBytes },
       );
       if (a.kind === "dsa" && a.reusedIndexFrom === undefined) {
         const d = a.indexHeadDim ?? 128,
           num = a.indexNumHeads ?? 64,
           ratio = a.indexKpool ?? 1;
         const indexBytes = indexerBytesPerTokenLayer(a);
+        const idxHbmBytes = fullReads * indexBytes + 2 * scheduledRows * num * d;
+        const idxFlops = (2 * fullPairs * d * num) / ratio;
         add(
           "index",
           "index_scores",
@@ -1334,12 +1372,16 @@ export function operatorClock(
           scheduledRows,
           [num, d],
           count,
-          roof(bf, fullReads * indexBytes + 2 * scheduledRows * num * d, (2 * fullPairs * d * num) / ratio),
+          roof(bf, idxHbmBytes, idxFlops),
           undefined,
           a.sparseTopK
             ? () =>
                 sparseProxy(`index${proxyPhase}`, [num, d, a.sparseTopK!], scheduledRows, ratio, regrouped)
             : undefined,
+          undefined,
+          undefined,
+          undefined,
+          { flopsPerCall: idxFlops, hbmBytesPerCall: idxHbmBytes },
         );
       }
     }

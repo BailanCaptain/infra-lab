@@ -111,14 +111,16 @@
 
   <!-- Free Queue Strip -->
   <text x="16" y="476" font-size="12.5" font-weight="700" fill="#4d5652">free_block_queue（队头先逐 ← → 队尾保命）</text>
-  <rect x="16" y="484" width="96" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="64" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空尾块·先逐</text>
-  <rect x="118" y="484" width="98" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="167" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2a·B1a</text>
-  <rect x="222" y="484" width="98" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="271" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2b·B1b</text>
-  <rect x="326" y="484" width="110" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="381" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">B0 留最久</text>
+  <rect x="16" y="484" width="76" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="54" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空尾·先逐</text>
+  <rect x="96" y="484" width="80" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="136" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2a·B1a</text>
+  <rect x="180" y="484" width="80" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="220" y="502" text-anchor="middle" font-size="12" fill="#3a4f93">B2b·B1b</text>
+  <rect x="264" y="484" width="80" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="304" y="502" text-anchor="middle" font-size="12" fill="#936300">B2c·B1c</text>
+  <rect x="348" y="484" width="88" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="392" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">B0 留最久</text>
   <text x="16" y="531" font-size="12" fill="#8f3229">块界切裂 200 词根 → 三支路重复存 72 词，8 块满池提前逐 B3a</text>
 
   <!-- ===== RIGHT COLUMN: SGLang RadixAttention ===== -->

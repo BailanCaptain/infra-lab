@@ -11,6 +11,7 @@ import {
   HIF8_BYTES_PER_ELEM,
   MXFP4_BYTES_PER_ELEM,
   MXFP8_BYTES_PER_ELEM,
+  matchNativeFloatToken,
   normalizeWeightPrecisionAlias,
   type WeightPrecision,
 } from "@/sim/modelspec/precisions";
@@ -170,7 +171,12 @@ function parsePrecisionKind(raw: string): {
   readonly id: WeightPrecision | string;
   readonly norm: string;
 } {
-  const lower = raw.trim().toLowerCase();
+  const trimmed = raw.trim();
+  const nativeMatch = matchNativeFloatToken(trimmed);
+  if (nativeMatch) {
+    return { id: nativeMatch, norm: nativeMatch };
+  }
+  const lower = trimmed.toLowerCase();
   if (lower.includes("mxfp4")) return { id: "mxfp4", norm: "mxfp4" };
   if (lower.includes("mxfp8")) return { id: "mxfp8", norm: "mxfp8" };
   if (lower.includes("hif8")) return { id: "hif8", norm: "hif8" };
@@ -363,8 +369,15 @@ function planStepForSemantic(
   if (semanticOp === "index_scores") {
     return plan.steps.find((s) => !s.isCommStep && s.opId.endsWith("self_attn.index"));
   }
-  if (semanticOp === "linear_state" || semanticOp === "causal_conv") {
-    return plan.steps.find((s) => !s.isCommStep && s.opId.includes("linear_attn"));
+  if (semanticOp === "causal_conv") {
+    return plan.steps.find((s) => !s.isCommStep && s.opId.includes("conv"));
+  }
+  if (semanticOp === "linear_state") {
+    return plan.steps.find(
+      (s) =>
+        !s.isCommStep &&
+        (s.opId.includes("state") || s.opId.includes("recurrent") || s.opId.endsWith("linear_attn.attend")),
+    );
   }
   return undefined;
 }
@@ -376,6 +389,16 @@ function estimateOpFlopsAndHbmBytes(
 ): { readonly flops: number; readonly hbmBytes: number } {
   const rows = Math.max(1, op.rows);
   const calls = Math.max(1e-6, op.callCount);
+  if (
+    typeof op.flopsPerCall === "number" &&
+    Number.isFinite(op.flopsPerCall) &&
+    op.flopsPerCall > 0 &&
+    typeof op.hbmBytesPerCall === "number" &&
+    Number.isFinite(op.hbmBytesPerCall) &&
+    op.hbmBytesPerCall > 0
+  ) {
+    return { flops: op.flopsPerCall * calls, hbmBytes: op.hbmBytesPerCall * calls };
+  }
   const d0 = op.dims[0] ?? 0;
   const d1 = op.dims[1] ?? 0;
   const d2 = op.dims[2] ?? 0;
@@ -474,6 +497,11 @@ export function buildLayerRooflineDataset(params: {
 
   for (const op of slice.operations) {
     if (!Number.isFinite(op.durationMs) || op.durationMs <= 0) continue;
+    // Inseparable fused comm+compute (e.g. FUSED_MC2) must not be plotted with fabricated HBM FLOPs.
+    if (op.semanticOp === "expert_fused") {
+      basisCounts[op.basis] += 1;
+      continue;
+    }
     basisCounts[op.basis] += 1;
     const glyph = ROOFLINE_BASIS_GLYPHS[op.basis].glyph;
     const bandIndex = bandIndexForOp(op, isMoe);

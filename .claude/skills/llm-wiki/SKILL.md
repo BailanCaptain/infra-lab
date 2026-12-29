@@ -9,7 +9,7 @@ Before answering any question on **vLLM**, **vLLM-Ascend**, **Huawei Ascend NPU*
 
 ## Version and evidence boundaries
 
-The 212 formal wiki pages include 156 concept or feature pages, 54 parameter pages and 2 source baselines. The unified Ascend catalog covers 235 parameters. Use `v034-release-baseline` for the baseline guide. The retired `profiling-chunk-config` page redirects to `dynamic-chunked-pp`.
+The 213 formal wiki pages include 157 concept or feature pages, 54 parameter pages and 2 source baselines. The unified Ascend catalog covers 235 parameters. Use `v034-release-baseline` for the baseline guide. The retired `profiling-chunk-config` page redirects to `dynamic-chunked-pp`.
 
 Compare `releases/v0.34.0` (`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`) with rolling `main` (`vllm-ascend@d9945916` + `vllm@65ada0c4`). Model Runner V2 (MRV2) runs unconditionally from `v0.34.0` onward. Respect three provenance exceptions.
 

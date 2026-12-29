@@ -270,4 +270,50 @@ describe("rooflineGeometry — SKU ceilings, Ridge Point, micro-block scaling, 4
     expect(ds.totalHcclMs).toBe(0);
     expect(ds.points).toHaveLength(1);
   });
+
+  it("resolves compound MXFP precision aliases, honors exact per-call FLOPs/HBM, and excludes FUSED_MC2 from HBM Roofline", () => {
+    const prW4Mxfp = resolveRooflineCeiling("950pr-128g", "W4A8_MXFP");
+    expect(prW4Mxfp.bytesPerElem).toBeCloseTo(MXFP4_BYTES_PER_ELEM, 8);
+    expect(prW4Mxfp.peakTflops).toBe(1730);
+
+    const prW8Mxfp = resolveRooflineCeiling("950pr-128g", "W8A8_MXFP");
+    expect(prW8Mxfp.bytesPerElem).toBeCloseTo(MXFP8_BYTES_PER_ELEM, 8);
+
+    const slice = compileStepLayerClock(
+      [
+        {
+          stage: "experts",
+          semanticOp: "expert_gate_up",
+          operator: "grouped_matmul_swiglu_quant",
+          basis: "sample",
+          us: 100,
+          rows: 64,
+          dims: [4096, 1536, 8],
+          weightBytes: 1,
+          flopsPerCall: 12_000_000_000,
+          hbmBytesPerCall: 60_000_000,
+          count: 1,
+          layers: [0],
+        },
+        {
+          stage: "experts",
+          semanticOp: "expert_fused",
+          operator: "moe_distribute_dispatch_ffn_combine",
+          basis: "proxy",
+          us: 400,
+          rows: 64,
+          dims: [4096, 1536, 8],
+          weightBytes: 1,
+          count: 1,
+          layers: [0],
+        },
+      ],
+      1,
+    ).layers[0]!;
+    const ds = buildLayerRooflineDataset({ slice, ceiling: prW8Mxfp, phase: "decode" });
+    // FUSED_MC2 (expert_fused) includes network transport and must be excluded from pure HBM Roofline scatter
+    expect(ds.points).toHaveLength(1);
+    expect(ds.points[0]!.semanticOp).toBe("expert_gate_up");
+    expect(ds.points[0]!.arithmeticIntensity).toBeCloseTo(200, 4);
+  });
 });

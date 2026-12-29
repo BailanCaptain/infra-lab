@@ -6,7 +6,7 @@ import {
   type RuntimeLoad,
 } from "../../../../sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchDeploymentReport } from "../../../../sim/pareto/a3/workbenchTrace";
-import type { ExportSweepDataset } from "./exportSweepData";
+import { type ExportSweepDataset, revalidateMeasurementForExport } from "./exportSweepData";
 import type { MonographProvenanceMeta } from "./monographPlateFrame";
 import { escapeXml, formatNumber } from "./monographTheme";
 
@@ -22,6 +22,16 @@ export function renderExecutiveSummarySection(
   const snap = deploymentSnapshot(report, load);
   const focusHost = snap.hosts.find((h) => h.role.role === "decode") ?? snap.hosts[0];
   const focusDie = focusHost ? defaultDie(focusHost) : null;
+  const focusHbmGiB = focusDie ? focusDie.capacity.hbm / GIB : report.hardware.hbmGiB;
+  const focusU = focusDie
+    ? focusDie.capacity.budget / Math.max(1, focusDie.capacity.hbm)
+    : report.effectiveConfig.gpuMemoryUtilization;
+  const focusRoleLabel =
+    focusHost?.role.role === "decode"
+      ? "Decode Die"
+      : focusHost?.role.role === "prefill"
+        ? "Prefill Die"
+        : "Die";
   const activeSeries = dataset.comparison ?? dataset.primary;
   const availablePts = activeSeries.points.filter((pt) => pt.outputTokPerSec != null);
   const selectedPt = activeSeries.points.find((pt) => pt.x === dataset.selectedX);
@@ -31,13 +41,20 @@ export function renderExecutiveSummarySection(
     selectedPt && selectedPt.outputTokPerSec == null && curPt && curPt.x !== selectedPt.x
       ? `（C=${selectedPt.x} 超容，显示最大可行 C=${curPt.x}）`
       : "";
-  const sloText = `TTFT ≤ ${load.slo.ttftMs ?? "—"}ms / TPOT ≤ ${load.slo.tpotMs ?? "—"}ms`;
+  const openFallbackTag = dataset.isOpenLoopFallback ? ` · 开环 ${load.qps} QPS 示意` : "";
+  const sloParts = [
+    `TTFT ≤ ${load.slo.ttftMs ?? "—"}ms`,
+    `TPOT ≤ ${load.slo.tpotMs ?? "—"}ms`,
+    ...(load.slo.e2elMs != null ? [`E2EL ≤ ${load.slo.e2elMs}ms`] : []),
+    ...(load.slo.maxItlMs != null ? [`MaxITL ≤ ${load.slo.maxItlMs}ms`] : []),
+  ];
+  const sloText = sloParts.join(" / ");
 
   const cards = [
     {
       k: "HARDWARE FLEET",
       v: `${report.hardware.totalNodes}N · ${report.hardware.totalPhysicalCards}C`,
-      sub: `${report.hardware.cardName.split(" (")[0]} · ${report.hardware.totalRanks} Ranks`,
+      sub: `${provenance.hardwareLabel.split(" · ")[0]} · ${report.hardware.totalRanks} Ranks`,
     },
     {
       k: "TOPOLOGY & ENGINE",
@@ -48,11 +65,11 @@ export function renderExecutiveSummarySection(
       sub: `${provenance.versionLabel} · ${provenance.precisionLabel}`,
     },
     {
-      k: "WEIGHT / RUNTIME (DIE)",
+      k: `WEIGHT / RUNTIME (${focusRoleLabel.toUpperCase()})`,
       v: focusDie
         ? `${(focusDie.capacity.weight / GIB).toFixed(1)} / ${(focusDie.capacity.runtime / GIB).toFixed(1)}G`
         : "—",
-      sub: `HBM ${report.hardware.hbmGiB.toFixed(1)} GiB · u=${report.effectiveConfig.gpuMemoryUtilization.toFixed(2)}`,
+      sub: `HBM ${focusHbmGiB.toFixed(1)} GiB · u=${focusU.toFixed(2)}`,
     },
     {
       k: "KV CACHE HEADROOM",
@@ -60,9 +77,9 @@ export function renderExecutiveSummarySection(
       sub: `${report.kvCapacity.usableBlocksPerDpLane.toLocaleString("en-US")} 块/Lane · 满长 ${report.kvCapacity.fullContextConcurrentSeqs} 并发`,
     },
     {
-      k: "THROUGHPUT @ LOAD",
+      k: dataset.isOpenLoopFallback ? "THROUGHPUT (CLOSED REF)" : "THROUGHPUT @ LOAD",
       v: curPt?.outputTokPerSec != null ? `${formatNumber(curPt.outputTokPerSec, 1)} tok/s` : "受限 / 无解",
-      sub: `${dataset.axisKind === "closed" ? "C" : "QPS"}=${curPt?.x ?? dataset.selectedX} · 单卡 ${formatNumber(curPt?.throughputPerCardTokPerSec, 1)} tok/s${fallbackNote}`,
+      sub: `${dataset.axisKind === "closed" ? "C" : "QPS"}=${curPt?.x ?? dataset.selectedX} · 单卡 ${formatNumber(curPt?.throughputPerCardTokPerSec, 1)} tok/s${fallbackNote}${openFallbackTag}`,
     },
     {
       k: "TTFT / TPOT READOUT",
@@ -89,6 +106,19 @@ export function renderConfigDiffOrPoolTable(
   const c = report.effectiveConfig;
   if (baselineReport) {
     const a = baselineReport.effectiveConfig;
+    const fmtPlanPar = (plan: WorkbenchDeploymentReport["primaryPlan"]) => {
+      const s = plan.inputSummary;
+      return `TP${s.tpSize}·DP${s.dpSize}·PP${s.ppSize}·EP${s.enableEp ? s.epWorldSize : 1}`;
+    };
+    const fmtRoleField = (
+      r: WorkbenchDeploymentReport,
+      pick: (plan: WorkbenchDeploymentReport["primaryPlan"], isDecode: boolean) => string,
+    ) => {
+      const pVal = pick(r.primaryPlan, false);
+      if (r.effectiveConfig.topology !== "pd" || !r.decodePlan) return pVal;
+      const dVal = pick(r.decodePlan, true);
+      return pVal === dVal ? pVal : `P:${pVal} / D:${dVal}`;
+    };
     const rows: [string, string, string][] = [
       [
         "部署拓扑",
@@ -96,28 +126,35 @@ export function renderConfigDiffOrPoolTable(
         c.topology === "pd" ? `${c.prefillInstances}P + ${c.decodeInstances}D` : `${c.instanceCount}× 混部`,
       ],
       ["目标版本 (vllm-ascend)", a.version, c.version],
-      ["硬件卡型", a.cardId, c.cardId],
+      [
+        "硬件卡型",
+        fmtRoleField(baselineReport, (pl) => pl.card.id),
+        fmtRoleField(report, (pl) => pl.card.id),
+      ],
       [
         "权重 / KV 精度",
-        `${a.weightPrecision} / ${a.kvCacheDtype}`,
-        `${c.weightPrecision} / ${c.kvCacheDtype}`,
+        fmtRoleField(
+          baselineReport,
+          (pl) => `${pl.inputSummary.weightPrecision} / ${pl.inputSummary.kvCacheDtype}`,
+        ),
+        fmtRoleField(report, (pl) => `${pl.inputSummary.weightPrecision} / ${pl.inputSummary.kvCacheDtype}`),
       ],
-      [
-        "主/P 池并行 (TP·DP·PP·EP)",
-        `TP${a.tpSize}·DP${a.dpSize}·PP${a.ppSize}·EP${a.enableEp ? a.tpSize * a.dpSize : 1}`,
-        `TP${c.tpSize}·DP${c.dpSize}·PP${c.ppSize}·EP${c.enableEp ? c.tpSize * c.dpSize : 1}`,
-      ],
+      ["主/P 池并行 (TP·DP·PP·EP)", fmtPlanPar(baselineReport.primaryPlan), fmtPlanPar(report.primaryPlan)],
       [
         "D 池并行 (TP·DP·PP·EP)",
-        a.topology === "pd"
-          ? `TP${a.decodeTpSize ?? a.tpSize}·DP${a.decodeDpSize ?? a.dpSize}·PP${a.decodePpSize ?? a.ppSize}`
-          : "—",
-        c.topology === "pd"
-          ? `TP${c.decodeTpSize ?? c.tpSize}·DP${c.decodeDpSize ?? c.dpSize}·PP${c.decodePpSize ?? c.ppSize}`
-          : "—",
+        a.topology === "pd" && baselineReport.decodePlan ? fmtPlanPar(baselineReport.decodePlan) : "—",
+        c.topology === "pd" && report.decodePlan ? fmtPlanPar(report.decodePlan) : "—",
       ],
-      ["最大上下文 max_model_len", String(a.maxModelLen), String(c.maxModelLen)],
-      ["单批预算 max_num_batched_tokens", String(a.maxNumBatchedTokens), String(c.maxNumBatchedTokens)],
+      [
+        "最大上下文 max_model_len",
+        fmtRoleField(baselineReport, (pl) => String(pl.inputSummary.maxModelLen)),
+        fmtRoleField(report, (pl) => String(pl.inputSummary.maxModelLen)),
+      ],
+      [
+        "单批预算 max_num_batched_tokens",
+        fmtRoleField(baselineReport, (pl) => String(pl.inputSummary.maxNumBatchedTokens)),
+        fmtRoleField(report, (pl) => String(pl.inputSummary.maxNumBatchedTokens)),
+      ],
       [
         "最大并发槽 max_num_seqs (D 池)",
         `${a.maxNumSeqs} (${a.decodeMaxNumSeqs ?? a.maxNumSeqs})`,
@@ -125,13 +162,17 @@ export function renderConfigDiffOrPoolTable(
       ],
       [
         "显存利用率 gpu_memory_utilization",
-        a.gpuMemoryUtilization.toFixed(2),
-        c.gpuMemoryUtilization.toFixed(2),
+        fmtRoleField(baselineReport, (pl) => pl.inputSummary.gpuMemoryUtilization.toFixed(2)),
+        fmtRoleField(report, (pl) => pl.inputSummary.gpuMemoryUtilization.toFixed(2)),
       ],
       [
         "ACLGraph / 图捕获模式",
-        a.enforceEager ? "EAGER (NONE)" : a.cudagraphMode,
-        c.enforceEager ? "EAGER (NONE)" : c.cudagraphMode,
+        fmtRoleField(baselineReport, (pl, isD) =>
+          (isD ? a.decodeEnforceEager : a.enforceEager) ? "EAGER (NONE)" : pl.inputSummary.cudagraphMode,
+        ),
+        fmtRoleField(report, (pl, isD) =>
+          (isD ? c.decodeEnforceEager : c.enforceEager) ? "EAGER (NONE)" : pl.inputSummary.cudagraphMode,
+        ),
       ],
       [
         "PD 网关 / KV 连接器",
@@ -263,13 +304,16 @@ export function renderHbmAndSweepBreakdownSection(
           ? `<span class="pill is-fail">容量超限</span>`
           : pt.sloMet === false
             ? `<span class="pill is-warn">超 SLO</span>`
-            : `<span class="pill is-pass">达标</span>`;
+            : pt.sloMet === true
+              ? `<span class="pill is-pass">达标</span>`
+              : `<span class="pill is-analytical">未全项校验</span>`;
       return `<tr><td class="num">${esc(String(pt.x))}</td><td class="num">${formatNumber(pt.outputTokPerSec, 1)}</td><td class="num">${formatNumber(pt.throughputPerCardTokPerSec, 1)}</td><td class="num">${formatNumber(pt.ttftMs, 1)}</td><td class="num">${formatNumber(pt.tpotMs, 2)}</td><td>${badge}</td></tr>`;
     })
     .join("");
 
+  const measCheck = revalidateMeasurementForExport(measurement, report, load);
   const measuredHtml = measurement
-    ? `<div class="advice-box" style="margin-top:14px"><strong>实测对账记录 (${esc(measurement.name)})：</strong>TTFT P95 = <span class="mono">${formatNumber(measurement.report.sampleRows.TTFT.cells.P95.value, 1)} ms</span> · TPOT P95 = <span class="mono">${formatNumber(measurement.report.sampleRows.TPOT.cells.P95.value, 2)} ms</span> · 输出吞吐 = <span class="mono">${formatNumber(measurement.report.totals.OutputTokenThroughput.scalar.value, 1)} tok/s</span>${measurement.issues.length > 0 ? ` · 口径提示：${esc(measurement.issues.join("；"))}` : " · 口径核验通过"}</div>`
+    ? `<div class="advice-box" style="margin-top:14px"><strong>实测对账记录 (${esc(measurement.name)})：</strong>TTFT P95 = <span class="mono">${formatNumber(measurement.report.sampleRows.TTFT.cells.P95.value, 1)} ms</span> · TPOT P95 = <span class="mono">${formatNumber(measurement.report.sampleRows.TPOT.cells.P95.value, 2)} ms</span> · 输出吞吐 = <span class="mono">${formatNumber(measurement.report.totals.OutputTokenThroughput.scalar.value, 1)} tok/s</span>${measCheck.issues.length > 0 ? ` · 口径提示：${esc(measCheck.issues.join("；"))}` : " · 口径核验通过"}</div>`
     : "";
 
   return `<section class="block"><div class="block-head"><h2>HBM 显存与性能负载明细</h2><span>单位：GiB / tok/s / ms</span></div><table><thead><tr><th>角色池</th><th class="num">权重总计</th><th class="num">路由专家</th><th class="num">运行时</th><th class="num">可用 KV</th><th class="num">KV 块数</th><th class="num">预留空间</th><th>状态</th></tr></thead><tbody>${hbmRows}</tbody></table><div style="height:14px"></div><table><thead><tr><th class="num">${esc(dataset.axisKind === "closed" ? "并发 C" : "QPS")}</th><th class="num">集群输出 (tok/s)</th><th class="num">单卡吞吐 (tok/s/Card)</th><th class="num">TTFT (ms)</th><th class="num">TPOT (ms/tok)</th><th>SLO 判定</th></tr></thead><tbody>${sweepRows}</tbody></table>${measuredHtml}</section>`;

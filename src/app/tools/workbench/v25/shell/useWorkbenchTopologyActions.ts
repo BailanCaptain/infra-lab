@@ -442,6 +442,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
   const experiment: ExperimentActions = {
     model: modelInput,
     report: activeReport,
+    baselineReport: effectiveSide === "B" && overridesB ? reportA : null,
     jobs: customJobs,
     load: runtimeLoad,
     measurement,

@@ -86,9 +86,9 @@ describe("四阶溪谷", () => {
       }
     }
   });
-  it("主院与三类路旁节点的 212 个脚点都能反投影到正确地格", () => {
+  it("主院与三类路旁节点的 213 个脚点都能反投影到正确地格", () => {
     const landings = courts.concat(markers.map((m) => point(...m.landing)));
-    expect(landings).toHaveLength(212);
+    expect(landings).toHaveLength(213);
     for (const p of landings) {
       expect(clearSegment(world, p, p)).toBe(true);
       expect(pickFloor(world, projected(p))).toEqual(at(...cell(p)));
@@ -132,14 +132,14 @@ describe("四阶溪谷", () => {
       }
     }
   });
-  it("全园 1,560 条有向主线和 172 条支线逐段净空", () => {
+  it("全园 1,560 条有向主线和 173 条支线逐段净空", () => {
     expect(courts).toHaveLength(40);
     for (const a of courts) for (const b of courts) if (a !== b) checkRoute(a, b);
-    expect(markers).toHaveLength(172);
+    expect(markers).toHaveLength(173);
     expect(sceneryMarkers).toHaveLength(171);
     expect(markers.find((m) => m.key === "A1")?.index).toBe(169);
     expect(markers.find((m) => m.key === "A2")?.index).toBe(170);
-    expect(markers.at(-1)).toMatchObject({ key: "M116", index: 171 });
+    expect(markers.at(-1)).toMatchObject({ key: "M117", index: 172 });
     for (const marker of markers) checkRoute(spawn, point(...marker.landing));
   });
   it("新增坡地上的岩架、树干、装置、灯塔、工匠和导览标记有实体边界", () => {

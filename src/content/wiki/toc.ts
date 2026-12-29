@@ -239,7 +239,14 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
     {
       title: "注意力缓存压缩与线性/滑窗状态变体",
       track: "advanced",
-      pages: ["kv-cache-spec", "mla", "sparse-attention", "linear-attention", "swa-bounded-replay"],
+      pages: [
+        "layer-execution-and-kv-ownership",
+        "kv-cache-spec",
+        "mla",
+        "sparse-attention",
+        "linear-attention",
+        "swa-bounded-replay",
+      ],
     },
     {
       title: "前缀复用、投机解码与进阶调度策略",

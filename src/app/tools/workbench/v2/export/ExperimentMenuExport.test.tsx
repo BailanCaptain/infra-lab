@@ -85,6 +85,8 @@ describe("ExperimentMenu P1-6 Export UI & 2x PNG Rasterizer", () => {
     expect(html).toContain('data-testid="wb5-export-charts-panel"');
     expect(html).toContain('data-testid="wb5-export-chart-hbm-composition"');
     expect(html).toContain('data-testid="wb5-export-chart-performance-curves"');
+    expect(html).toContain('data-testid="wb5-export-chart-roofline-scatter"');
+    expect(html).toContain('data-testid="wb5-export-chart-pareto-frontier"');
     expect(html).toContain('data-testid="wb5-export-chart-roofline-ext"');
     expect(html).toContain('data-testid="wb5-export-theme-porcelain"');
     expect(html).toContain('data-testid="wb5-export-theme-basalt"');
@@ -152,5 +154,17 @@ describe("ExperimentMenu P1-6 Export UI & 2x PNG Rasterizer", () => {
     expect(scaleSpy).toHaveBeenCalledWith(2, 2);
     expect(fillRectSpy).toHaveBeenCalledWith(0, 0, 2240, 1080);
     expect(drawImageSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads root <svg> viewBox instead of child element dimensions and handles surrogate-pair SVGs safely", () => {
+    expect(parseSvgDimensions('<svg viewBox="0 0 800 600"><rect width="5" height="3"/></svg>')).toEqual({
+      width: 800,
+      height: 600,
+    });
+    expect(
+      svgToDataUri('<svg viewBox="0 0 100 40"><text>🚀\uD83D</text></svg>').startsWith(
+        "data:image/svg+xml;charset=utf-8,",
+      ),
+    ).toBe(true);
   });
 });

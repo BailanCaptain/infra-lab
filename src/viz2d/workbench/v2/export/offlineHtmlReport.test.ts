@@ -54,12 +54,20 @@ describe("Self-Contained Single-File Offline HTML Engineering Review Report", ()
     expect(html).not.toMatch(/fonts\.googleapis\.com/i);
     // Inline @media print pagination rules
     expect(html).toContain("@media print");
-    // Contains inline SVGs for built-in charts with zero unresolved CSS variables inside SVG blocks
+    // Contains inline SVGs for all 4 built-in plates (HBM, PERF, ROOFLINE, PARETO) x (day + night)
     const svgBlocks = html.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
-    expect(svgBlocks.length).toBeGreaterThanOrEqual(4); // 2 charts x (day + night)
+    expect(svgBlocks.length).toBeGreaterThanOrEqual(8);
+    expect(html).toContain('data-chart-id="hbm-composition"');
+    expect(html).toContain('data-chart-id="performance-curves"');
+    expect(html).toContain('data-chart-id="roofline-scatter"');
+    expect(html).toContain('data-chart-id="pareto-frontier"');
+    expect(html).toContain("PLATE 03 · ROOFLINE");
+    expect(html).toContain("PLATE 04 · PARETO");
+    expect(html).toContain("共 4 幅");
     for (const svg of svgBlocks) {
       expect(svg).not.toMatch(/var\(--/i);
       expect(svg).not.toMatch(/\bNaN\b/);
+      expect(svg).not.toMatch(/\bInfinity\b/);
     }
     // Core engineering sections present
     expect(html).toContain("HARDWARE FLEET");
@@ -89,19 +97,20 @@ describe("Self-Contained Single-File Offline HTML Engineering Review Report", ()
     expect(html).toContain("4096");
     expect(html).toContain("8192");
     expect(html).toContain("CHANGED");
+    expect(html).toContain("A → B DISPLACEMENT VECTOR");
   });
 
   it("automatically embeds plugin charts registered via registerChartExporter", () => {
     registerChartExporter({
-      id: "pareto-p12",
-      label: "SLO 离散 Pareto 前沿",
-      description: "交互速度 vs 吞吐前沿",
-      plateTag: "PLATE 04 · PARETO",
+      id: "custom-p05",
+      label: "自定义扩展板",
+      description: "插件扩展验证",
+      plateTag: "PLATE 05 · CUSTOM",
       serializeSvg: (ctx) =>
         renderMonographPlateSvg(ctx, {
-          plateTag: "PLATE 04 · PARETO",
-          title: "SLO 约束离散 Pareto 前沿",
-          subtitle: "X = 1000 / TPOT_P95 vs 集群输出吞吐",
+          plateTag: "PLATE 05 · CUSTOM",
+          title: "扩展注册验证板",
+          subtitle: "Plugin Hook Verification",
           bodyWidth: LAYOUT_METRICS[ctx.layout].innerWidth,
           bodyHeight: 160,
           bodyMarkup: `<line x1="0" y1="80" x2="500" y2="80" stroke="${ctx.palette.accent}" />`,
@@ -112,9 +121,9 @@ describe("Self-Contained Single-File Offline HTML Engineering Review Report", ()
       modelInput: { presetId: "qwen3-30b-a3b" },
       load: defaultRuntimeLoad("pd"),
     });
-    expect(html).toContain('data-chart-id="pareto-p12"');
-    expect(html).toContain("PLATE 04 · PARETO");
-    expect(html).toContain("共 3 幅");
+    expect(html).toContain('data-chart-id="custom-p05"');
+    expect(html).toContain("PLATE 05 · CUSTOM");
+    expect(html).toContain("共 5 幅");
   });
 
   it("escapes untrusted custom model display names to prevent HTML/XSS injection", () => {
@@ -134,5 +143,73 @@ describe("Self-Contained Single-File Offline HTML Engineering Review Report", ()
     });
     expect(html).not.toContain('<script>alert("xss")</script>');
     expect(html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
+  });
+
+  it("strips non-allowlisted secrets/paths from embedded configJson, surfaces Decode-only A/B diffs & heterogeneous PD metadata", () => {
+    const baseA = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-30b-a3b" },
+      overrides: {
+        ...DEPLOYMENT_DEFAULTS,
+        version: "v0.34.0",
+        topology: "pd",
+        prefillInstances: 2,
+        decodeInstances: 1,
+        cardId: "950pr-128g",
+        weightPrecision: "bf16",
+        gpuMemoryUtilization: 0.9,
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        decodeCardId: "950dt-128g",
+        decodeWeightPrecision: "mxfp4",
+        decodeGpuMemoryUtilization: 0.8,
+        decodeTpSize: 4,
+        decodeDpSize: 2,
+        decodeEnableEp: true,
+        maxModelLen: 16384,
+      },
+    });
+    const baseB = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-30b-a3b" },
+      overrides: {
+        ...baseA.effectiveConfig,
+        decodeEnableEp: false,
+      },
+    });
+
+    const html = buildOfflineEngineeringReportHtml({
+      report: baseB,
+      baselineReport: baseA,
+      modelInput: {
+        presetId: "qwen3-30b-a3b",
+        configJson: JSON.stringify({
+          model_type: "qwen3_moe",
+          hidden_size: 2048,
+          num_hidden_layers: 48,
+          api_key: "sk-live-secret-token-12345",
+          _name_or_path: "/internal/private/weights/qwen",
+          local_ip: "10.24.88.9",
+        }),
+      },
+      load: {
+        ...defaultRuntimeLoad("pd"),
+        kind: "open",
+        qps: 4,
+      },
+    });
+
+    // Strict allowlist scrubbing: zero secret/path/IP leaks anywhere in offline HTML
+    expect(html).not.toContain("sk-live-secret-token-12345");
+    expect(html).not.toContain("/internal/private/weights/qwen");
+    expect(html).not.toContain("10.24.88.9");
+    // Decode-only EP toggle must show up as a CHANGED diff row
+    expect(html).toContain("CHANGED");
+    expect(html).toContain("Decode");
+    // Heterogeneous PD must preserve Decode 144 GiB / 0.80 metadata alongside Prefill
+    expect(html).toContain("144");
+    expect(html).toContain("0.80");
+    // Open-loop analytical fallback must not claim closed-loop C=16 is throughput at 4 QPS
+    expect(html).toContain("THROUGHPUT (CLOSED REF)");
+    expect(html).toContain("开环 4 QPS 示意");
   });
 });

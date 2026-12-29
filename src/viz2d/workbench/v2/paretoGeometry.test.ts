@@ -147,4 +147,33 @@ describe("paretoGeometry — 1000/TPOT_P95, Chip/Die/Cluster scaling, SLO gate, 
     expect(dsCluster.displacement?.verdict).toBe("dominates");
     expect(dsCluster.displacement?.deltaThroughput).toBeCloseTo(1600, 6);
   });
+
+  it("preserves exact nondominated ties on frontier, enforces zero SLO gate, and uses strict dominance on SLO exits", () => {
+    const tieInputs: ParetoRawPointInput[] = [
+      makeInput("A", 16, 40, 2000, { selected: true }),
+      makeInput("B", 16, 40, 2000, { selected: true }),
+    ];
+    const tieDs = buildParetoDataset({ inputs: tieInputs, unit: "cluster", sloTpotMs: 50 });
+    expect(tieDs.points.every((p) => p.onCombinedFrontier)).toBe(true);
+    expect(tieDs.combinedFrontier).toHaveLength(2);
+
+    // Zero TPOT SLO is unsatisfiable: feasibleCount must be 0 without emitting Infinity into SVG coordinates
+    const zeroSloDs = buildParetoDataset({ inputs: tieInputs, unit: "cluster", sloTpotMs: 0 });
+    expect(zeroSloDs.feasibleCountA).toBe(0);
+    expect(zeroSloDs.feasibleCountB).toBe(0);
+    expect(zeroSloDs.points.every((p) => !p.feasible)).toBe(true);
+    expect(zeroSloDs.sloGateInteractivity).toBeNull();
+
+    // Crossing out of SLO by +0.05ms must NEVER claim "dominates"
+    const exitDs = buildParetoDataset({
+      inputs: [
+        makeInput("A", 16, 50, 1000, { selected: true }),
+        makeInput("B", 16, 50.05, 1100, { selected: true }),
+      ],
+      unit: "cluster",
+      sloTpotMs: 50,
+    });
+    expect(exitDs.displacement?.sloTransition).toBe("exited-feasible");
+    expect(exitDs.displacement?.verdict).toBe("throughput-gain");
+  });
 });

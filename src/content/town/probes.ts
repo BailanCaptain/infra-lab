@@ -18,6 +18,10 @@ import { courtName } from "./courts";
 import { readings } from "./readings";
 
 const anchorReadings: Readonly<Record<string, readonly [string, string]>> = {
+  "layer-execution-and-kv-ownership": [
+    "三轴解耦",
+    "拆清物理权重层、前向执行步与独立 KV 所有权，核对循环层、CED 与定长递推态。",
+  ],
   "v034-release-baseline": ["版本迁移", "对照 v0.34.0 与 main 的参数和执行路径，核验旧启动命令。"],
   "ascend-warmup-config-67c96ed9ab5c": ["启动预热", "在 NPU Worker 接收请求前配置预热任务。"],
   "ascend-compilation-config-96a1ca690f23": ["图编译", "集中配置昇腾图编译与 FX 算子融合。"],

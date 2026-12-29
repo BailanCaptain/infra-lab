@@ -88,10 +88,14 @@ export function buildProvenanceMeta(
   },
 ): MonographProvenanceMeta {
   const c = report.effectiveConfig;
+  const pCard = report.primaryPlan.card;
+  const dCard = report.decodePlan?.card ?? null;
+  const isHeteroCard = Boolean(c.topology === "pd" && dCard && dCard.id !== pCard.id);
   const hwName = report.hardware.cardName.split(" (")[0] ?? report.hardware.cardName;
-  const hardwareLabel = `${hwName} · ${report.hardware.totalNodes}N/${report.hardware.totalPhysicalCards}C (${report.hardware.hbmGiB.toFixed(1)} GiB)`;
-  const provenance: ProvenanceKind =
-    options?.provenance ?? (options?.measurement ? "measured" : "analytical");
+  const hardwareLabel = isHeteroCard
+    ? `P:${pCard.shortName} / D:${dCard!.shortName} · ${report.hardware.totalNodes}N/${report.hardware.totalPhysicalCards}C`
+    : `${hwName} · ${report.hardware.totalNodes}N/${report.hardware.totalPhysicalCards}C (${report.hardware.hbmGiB.toFixed(1)} GiB)`;
+  const provenance: ProvenanceKind = options?.provenance ?? "analytical";
   const provenanceDetail =
     options?.provenanceDetail ??
     (provenance === "measured"
@@ -99,7 +103,12 @@ export function buildProvenanceMeta(
       : provenance === "simulated"
         ? "A3 离散事件调度与算子时钟推演（非真机采集）"
         : "物理显存与 Roofline 解析模型估算（analytical · 非真机实测）");
-  const precisionLabel = `${c.weightPrecision.toUpperCase().replace("_DYNAMIC", "")} / KV:${c.kvCacheDtype.toUpperCase()}`;
+  const pPrec = report.primaryPlan.inputSummary.weightPrecision.toUpperCase().replace("_DYNAMIC", "");
+  const dPrec = report.decodePlan?.inputSummary.weightPrecision.toUpperCase().replace("_DYNAMIC", "");
+  const isHeteroPrec = Boolean(c.topology === "pd" && dPrec && dPrec !== pPrec);
+  const precisionLabel = isHeteroPrec
+    ? `P:${pPrec}/D:${dPrec} · KV:${c.kvCacheDtype.toUpperCase()}`
+    : `${pPrec} / KV:${c.kvCacheDtype.toUpperCase()}`;
 
   return {
     modelName: report.model.displayName,

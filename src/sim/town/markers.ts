@@ -1,5 +1,5 @@
-// Surveyed archive lots for the 172 extended knowledge nodes (116 M + 54 V + 2 A).
-// M1..M116 and V1..V54 are archived cleanly inside their Act's G1..G8 Guild Bookhouse;
+// Surveyed archive lots for the 173 extended knowledge nodes (117 M + 54 V + 2 A).
+// M1..M117 and V1..V54 are archived cleanly inside their Act's G1..G8 Guild Bookhouse;
 // only A1 (Act 6) and A2 (Act 8) render as physical in-world dossier boards.
 import { footprint } from "./fixtures";
 
@@ -176,6 +176,7 @@ const CHAPTER_BY_LOT = {
   A1: 25,
   A2: 39,
   M116: 34,
+  M117: 18,
 } as const;
 
 export type Lot = keyof typeof CHAPTER_BY_LOT;
@@ -234,7 +235,7 @@ export const markers = (Object.keys(CHAPTER_BY_LOT) as Lot[]).map((key, index) =
     const act = actForChapterNum(chapter);
     const slotIdx = actCounters[act]++;
     const t = ARCHIVE_TERRACES[act];
-    // Unclamped 8-column archive grid on flat rear bookhouse shelf (212/212 distinct probe positions, slope ~ 0.000m)
+    // Unclamped 8-column archive grid on flat rear bookhouse shelf (213/213 distinct probe positions, slope ~ 0.000m)
     const col = (slotIdx % 8) - 3.5;
     const row = Math.floor(slotIdx / 8);
     x = Number((t.shelfX + col * 0.24).toFixed(2));
@@ -259,7 +260,7 @@ export const markers = (Object.keys(CHAPTER_BY_LOT) as Lot[]).map((key, index) =
 
 export type Marker = (typeof markers)[number];
 
-export const sceneryMarkers = markers.filter((m) => m.key !== "M116");
+export const sceneryMarkers = markers.filter((m) => m.key !== "M116" && m.key !== "M117");
 
 // Level copper inspection conduits embedded on flat dry enclave shelves (Acts 6, 7, 8).
 export const conduits: readonly (readonly (readonly [number, number])[])[] = [

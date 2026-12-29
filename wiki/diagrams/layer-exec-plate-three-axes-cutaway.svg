@@ -30,10 +30,10 @@
   <g id="callout-cross-bridge">
     <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
     <circle cx="22" cy="26" r="3.2" fill="#9a4b86"/>
-    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">跨层借读与草稿共享桥</text>
-    <text x="38" y="55" font-size="13" fill="#4d5652">消费层与 <tspan font-family="var(--font-mono)" font-weight="700">DFLY</tspan> 草稿直读源层 KV</text>
-    <text x="38" y="78" font-size="13" fill="#4d5652">不另开长历史分页，长文增量归零</text>
-    <text x="38" y="101" font-size="13" fill="#7a3a6a">例：V4.1 34 层与 HY4 5 层草稿借读</text>
+    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">跨层借读与草稿锚定桥</text>
+    <text x="38" y="55" font-size="13" fill="#4d5652">CED 消费层直读源层长历史 KV</text>
+    <text x="38" y="78" font-size="13" fill="#4d5652">仅留近邻滑窗，长历史增量归零</text>
+    <text x="38" y="101" font-size="13" fill="#7a3a6a"><tspan font-family="var(--font-mono)" font-weight="700">DFLY</tspan> 锚定 5 全局层（投机另计）</text>
   </g>
 
   <g id="callout-exec-loop">

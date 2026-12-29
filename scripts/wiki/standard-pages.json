@@ -212,7 +212,8 @@
     "runtime-config-abb228bbf148",
     "runtime-config-hot-reload-9c9ab794933a",
     "ascend-910b3-measured-baseline",
-    "glm-5-3-flash-baseline"
+    "glm-5-3-flash-baseline",
+    "layer-execution-and-kv-ownership"
   ],
   "skip": {},
   "advisoryRules": ["calc-density", "stacked-blocks", "diagram-first", "hedge-ratio"],

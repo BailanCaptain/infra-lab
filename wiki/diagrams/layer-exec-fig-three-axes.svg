@@ -61,23 +61,23 @@
   <text x="348" y="243" font-size="12" font-family="var(--font-mono)" fill="#065f56">40 Decode (Prefill 后半截断)</text>
   <rect x="200" y="248" width="14" height="12" rx="2" fill="#4c65b6"/>
   <rect x="214" y="248" width="126" height="12" rx="2" fill="#9a4b86" fill-opacity="0.35" stroke="#9a4b86" stroke-width="1"/>
-  <text x="348" y="259" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">仅 4 源层 + 36 滑窗借读</text>
+  <text x="348" y="259" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">仅 4 源层 + 34 借读 + 2 局域</text>
   <text x="742" y="242" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">0.36 GiB</text>
   <text x="742" y="260" font-size="12" fill="#065f56">省 50.4×</text>
 
   <!-- 行 4: HY4 (78 / 78+5 DFLY / 78 MLA + 21 索引) -->
   <line x1="16" y1="276" x2="884" y2="276" stroke="#ece9df" stroke-width="1"/>
   <text x="16" y="302" font-size="14" font-weight="700" fill="#17211f">HY4</text>
-  <text x="16" y="322" font-size="12" fill="#7a3a6a">4 流 IHC · 5 层 DFLY 借读</text>
+  <text x="16" y="322" font-size="12" fill="#7a3a6a">4 流 IHC · 5 层 DFLY 草稿</text>
   <rect x="200" y="284" width="273" height="12" rx="2" fill="#c78300"/>
   <text x="481" y="295" font-size="12" font-family="var(--font-mono)" fill="#936300">78 主干 + 5 DFLY 草稿</text>
   <rect x="200" y="300" width="273" height="12" rx="2" fill="#087f73"/>
   <rect x="473" y="300" width="18" height="12" rx="2" fill="#0b877d" fill-opacity="0.45" stroke="#087f73" stroke-width="1"/>
   <text x="499" y="311" font-size="12" font-family="var(--font-mono)" fill="#065f56">78 + 5 草稿步</text>
   <rect x="200" y="316" width="273" height="12" rx="2" fill="#4c65b6"/>
-  <text x="481" y="327" font-size="12" font-family="var(--font-mono)" fill="#3a4f93">78 MLA (21 索引 · 草稿 0 增)</text>
+  <text x="481" y="327" font-size="12" font-family="var(--font-mono)" fill="#3a4f93">78 MLA (21 索引 · 无投机)</text>
   <text x="742" y="310" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">11.63 GiB</text>
-  <text x="742" y="328" font-size="12" fill="#66716d">草稿零增 KV</text>
+  <text x="742" y="328" font-size="12" fill="#66716d">无投机基准</text>
 
   <!-- 行 5: Hy4-flash (42 / 42+5 / 12 DSA + 30 SWA) -->
   <line x1="16" y1="344" x2="884" y2="344" stroke="#ece9df" stroke-width="1"/>

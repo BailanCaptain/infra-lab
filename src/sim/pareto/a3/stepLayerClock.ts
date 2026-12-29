@@ -66,6 +66,8 @@ export interface CompiledStepOperation {
   readonly participantRanks?: number;
   readonly commPrimitive?: CommPrimitive;
   readonly opPhase?: OpPhase;
+  readonly flopsPerCall?: number;
+  readonly hbmBytesPerCall?: number;
   readonly communication?: StepOpCommunicationMeta;
   readonly callCount: number;
   readonly sharedLayerCount: number;
@@ -130,6 +132,8 @@ export type StepChargeInput = OperatorTime & {
   readonly weightBytes?: number;
   readonly proxyReason?: string;
   readonly layers?: readonly number[];
+  readonly flopsPerCall?: number;
+  readonly hbmBytesPerCall?: number;
 };
 
 export interface StepClockContext {
@@ -483,6 +487,8 @@ export function compileStepLayerClock(
     readonly participantRanks?: number;
     readonly commPrimitive?: CommPrimitive;
     readonly opPhase?: OpPhase;
+    readonly flopsPerCall?: number;
+    readonly hbmBytesPerCall?: number;
     readonly callCount: number;
     readonly sharedLayerCount: number;
     readonly orderRank: number;
@@ -548,6 +554,8 @@ export function compileStepLayerClock(
         ...(c.participantRanks !== undefined ? { participantRanks: c.participantRanks } : {}),
         ...(c.commPrimitive !== undefined ? { commPrimitive: c.commPrimitive } : {}),
         ...(c.opPhase !== undefined ? { opPhase: c.opPhase } : {}),
+        ...(c.flopsPerCall !== undefined ? { flopsPerCall: c.flopsPerCall } : {}),
+        ...(c.hbmBytesPerCall !== undefined ? { hbmBytesPerCall: c.hbmBytesPerCall } : {}),
         callCount: rawCount / shareDivisor,
         sharedLayerCount: shareDivisor,
         orderRank,
@@ -652,6 +660,8 @@ export function compileStepLayerClock(
         ...(item.participantRanks !== undefined ? { participantRanks: item.participantRanks } : {}),
         ...(item.commPrimitive !== undefined ? { commPrimitive: item.commPrimitive } : {}),
         ...(item.opPhase !== undefined ? { opPhase: item.opPhase } : {}),
+        ...(item.flopsPerCall !== undefined ? { flopsPerCall: item.flopsPerCall } : {}),
+        ...(item.hbmBytesPerCall !== undefined ? { hbmBytesPerCall: item.hbmBytesPerCall } : {}),
         ...(commMeta !== undefined ? { communication: commMeta } : {}),
         callCount: item.callCount,
         sharedLayerCount: item.sharedLayerCount,

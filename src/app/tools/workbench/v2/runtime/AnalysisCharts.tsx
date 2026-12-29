@@ -356,12 +356,13 @@ function ParetoFrontierPanel({
     return () => ro.disconnect();
   }, []);
 
-  const baseSloMs = load.slo.tpotMs ?? 50;
-  const [sloOverride, setSloOverride] = useState<{ readonly base: number; readonly value: number } | null>(
-    null,
-  );
+  const baseSloMs = load.slo.tpotMs;
+  const [sloOverride, setSloOverride] = useState<{
+    readonly base: number | null;
+    readonly value: number;
+  } | null>(null);
   const sloOverrideMs = sloOverride && sloOverride.base === baseSloMs ? sloOverride.value : null;
-  const effectiveSloMs = sloOverrideMs ?? baseSloMs;
+  const effectiveSloMs: number | null = sloOverrideMs ?? baseSloMs;
 
   const hwA = useMemo(
     () => ({
@@ -415,7 +416,7 @@ function ParetoFrontierPanel({
   }, [left.slots, left.points, left.x, right, b, load.kind, hwA, hwB, unit, effectiveSloMs]);
 
   const sliderMaxMs = useMemo(() => {
-    const maxObserved = Math.max(effectiveSloMs, ...dataset.points.map((p) => p.tpotP95Ms));
+    const maxObserved = Math.max(effectiveSloMs ?? 50, ...dataset.points.map((p) => p.tpotP95Ms));
     return Math.max(150, Math.min(500, Math.ceil((maxObserved * 1.15) / 10) * 10));
   }, [dataset.points, effectiveSloMs]);
 
@@ -446,7 +447,7 @@ function ParetoFrontierPanel({
       className="wb5-pareto"
       data-testid="wb5-pareto"
       data-unit={unit}
-      data-slo-ms={effectiveSloMs}
+      data-slo-ms={effectiveSloMs ?? "none"}
       data-feasible-a={dataset.feasibleCountA}
       data-feasible-b={dataset.feasibleCountB}
     >
@@ -479,11 +480,15 @@ function ParetoFrontierPanel({
               min={15}
               max={sliderMaxMs}
               step={5}
-              value={Math.min(sliderMaxMs, Math.max(15, Math.round(effectiveSloMs)))}
+              value={Math.min(sliderMaxMs, Math.max(15, Math.round(effectiveSloMs ?? 50)))}
               onChange={(e) => setSloOverride({ base: baseSloMs, value: Number(e.target.value) })}
             />
             <strong>
-              ≤{Math.round(effectiveSloMs)}ms ({(1000 / Math.max(1, effectiveSloMs)).toFixed(1)} tok/s/u)
+              {effectiveSloMs === null
+                ? "未设限"
+                : effectiveSloMs <= 0
+                  ? "≤0ms (不可达)"
+                  : `≤${Math.round(effectiveSloMs)}ms (${(1000 / Math.max(1, effectiveSloMs)).toFixed(1)} tok/s/u)`}
             </strong>
             {sloOverrideMs !== null && (
               <button type="button" className="wb5-pareto-slo-reset" onClick={() => setSloOverride(null)}>
@@ -587,7 +592,7 @@ function ParetoFrontierPanel({
             fill="none"
             d={`M${layout.plot.x} ${layout.plot.y}V${layout.plot.y + layout.plot.height}H${layout.plot.x + layout.plot.width}`}
           />
-          {layout.sloGateX !== null && (
+          {layout.sloGateX !== null && effectiveSloMs !== null && effectiveSloMs > 0 && (
             <g data-testid="wb5-pareto-gate">
               <line
                 className="wb-pr-slo-line"

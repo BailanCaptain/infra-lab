@@ -3,7 +3,7 @@
 Standalone, zero-clone, read-only **Model Context Protocol (MCP)** server for **vLLM** and **Huawei Ascend (`vllm-ascend`)** inference engineering.
 
 - **Zero runtime npm dependencies** (`"dependencies": {}`), no Three.js / React / Playwright / Vite, no NPU or repository clone required.
-- **Pre-composed source-pinned Wiki** (`wiki_search`, `wiki_get_page`, `wiki_neighbors`) covering 212 pages with tiered FNV-1a search shards and deterministic English metadata (`asciiAliases` & `enSummary`).
+- **Pre-composed source-pinned Wiki** (`wiki_search`, `wiki_get_page`, `wiki_neighbors`) covering 213 pages with tiered FNV-1a search shards and deterministic English metadata (`asciiAliases` & `enSummary`).
 - **18-Model Deterministic Ascend Calculators** (`ascend_plan_deploy`, `ascend_lint_serve_cmd`, `ascend_reconcile_startup_log`, `ascend_evaluate_workbench`) covering HBM ledgers, 2-version compatibility (`v0.34.0` / `main`), PD disaggregation, and export/CLI blockers.
 - **Portable Agent Skills Installer** for Claude Code, Codex CLI, and Cursor.
 

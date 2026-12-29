@@ -23,14 +23,160 @@ function stripXmlProlog(svg: string): string {
   return svg.replace(/^\s*<\?xml[^>]*\?>\s*/i, "");
 }
 
-function safeExperimentSnapshotJson(input: OfflineHtmlReportInput): string {
+const SAFE_HF_CONFIG_KEYS = new Set<string>([
+  "model_type",
+  "architectures",
+  "hidden_size",
+  "num_hidden_layers",
+  "num_attention_heads",
+  "num_key_value_heads",
+  "head_dim",
+  "intermediate_size",
+  "moe_intermediate_size",
+  "shared_expert_intermediate_size",
+  "vocab_size",
+  "max_position_embeddings",
+  "num_experts",
+  "num_routed_experts",
+  "num_local_experts",
+  "num_experts_per_tok",
+  "n_routed_experts",
+  "n_shared_experts",
+  "first_k_dense_replace",
+  "kv_lora_rank",
+  "q_lora_rank",
+  "qk_nope_head_dim",
+  "qk_rope_head_dim",
+  "v_head_dim",
+  "index_head_dim",
+  "index_n_heads",
+  "index_topk",
+  "sliding_window",
+  "layer_types",
+  "mlp_only_layers",
+  "decoder_sparse_step",
+  "num_nextn_predict_layers",
+  "tie_word_embeddings",
+  "rope_theta",
+  "rms_norm_eps",
+  "torch_dtype",
+  "dtype",
+  "loop_layers",
+  "loop_cycles",
+  "linear_conv_kernel_dim",
+  "linear_key_head_dim",
+  "linear_num_key_heads",
+  "linear_num_value_heads",
+  "linear_value_head_dim",
+  "quantization_config",
+  "text_config",
+  "vision_config",
+  "rope_scaling",
+  "quant_method",
+  "bits",
+  "group_size",
+  "fmt",
+  "activation_scheme",
+  "modules_to_not_convert",
+  "factor",
+  "type",
+  "rope_type",
+  "original_max_position_embeddings",
+  "patch_size",
+  "spatial_merge_size",
+  "depth",
+  "embed_dim",
+  "num_heads",
+]);
+
+const SENSITIVE_STRING_RE =
+  /(?:sk-[a-z0-9_-]{8,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+\S+|https?:\/\/|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A-Za-z]:\\|\/(?:home|Users|root|opt|var|mnt|data|models)\/)/i;
+const SAFE_QUANT_VALUE_RE = /^[A-Za-z0-9_./:-]{1,32}$/;
+
+function sanitizeAllowedConfigObject(raw: unknown, depth = 0): Record<string, unknown> | null {
+  if (depth > 3 || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!SAFE_HF_CONFIG_KEYS.has(key)) continue;
+    if (typeof val === "number" || typeof val === "boolean" || val === null) {
+      out[key] = val;
+    } else if (typeof val === "string") {
+      if (!SENSITIVE_STRING_RE.test(val) && val.length <= 96) out[key] = val;
+    } else if (Array.isArray(val)) {
+      const cleanArr = val
+        .slice(0, 256)
+        .filter(
+          (item) =>
+            typeof item === "number" ||
+            typeof item === "boolean" ||
+            (typeof item === "string" && !SENSITIVE_STRING_RE.test(item) && item.length <= 64),
+        );
+      out[key] = cleanArr;
+    } else if (typeof val === "object") {
+      const nested = sanitizeAllowedConfigObject(val, depth + 1);
+      if (nested && Object.keys(nested).length > 0) out[key] = nested;
+    }
+  }
+  return out;
+}
+
+function sanitizeQuantDescriptionJson(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
   try {
-    return saveExperiment(input.report, input.modelInput, input.load, input.jobs);
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (SENSITIVE_STRING_RE.test(k) || k.length > 128) continue;
+      if (typeof v === "string" && SAFE_QUANT_VALUE_RE.test(v) && !SENSITIVE_STRING_RE.test(v)) {
+        out[k] = v;
+      } else if (typeof v === "number" && Number.isFinite(v)) {
+        out[k] = v;
+      }
+    }
+    return Object.keys(out).length > 0 ? JSON.stringify(out) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeModelInputForOfflineSnapshot(modelInput: WorkbenchModelInput): WorkbenchModelInput {
+  let cleanConfigJson: string | undefined;
+  if (modelInput.configJson !== undefined) {
+    try {
+      const parsed: unknown =
+        typeof modelInput.configJson === "string" ? JSON.parse(modelInput.configJson) : modelInput.configJson;
+      const filtered = sanitizeAllowedConfigObject(parsed);
+      if (filtered && Object.keys(filtered).length > 0) {
+        cleanConfigJson = JSON.stringify(filtered);
+      }
+    } catch {
+      cleanConfigJson = undefined;
+    }
+  }
+  const cleanQuant = sanitizeQuantDescriptionJson(modelInput.quantDescriptionJson);
+  const cleanDisplayName =
+    modelInput.displayName && !SENSITIVE_STRING_RE.test(modelInput.displayName)
+      ? modelInput.displayName
+      : undefined;
+  return {
+    ...(modelInput.presetId ? { presetId: modelInput.presetId } : {}),
+    ...(cleanDisplayName ? { displayName: cleanDisplayName } : {}),
+    ...(modelInput.weightRevision ? { weightRevision: modelInput.weightRevision } : {}),
+    ...(cleanConfigJson ? { configJson: cleanConfigJson } : {}),
+    ...(cleanQuant ? { quantDescriptionJson: cleanQuant } : {}),
+  };
+}
+
+function safeExperimentSnapshotJson(input: OfflineHtmlReportInput): string {
+  const sanitizedModel = sanitizeModelInputForOfflineSnapshot(input.modelInput);
+  try {
+    return saveExperiment(input.report, sanitizedModel, input.load, input.jobs);
   } catch {
     const c = input.report.effectiveConfig;
     return JSON.stringify(
       {
-        note: "Fallback sanitized summary (custom fields omitted)",
+        note: "已省略包含非白名单/不可安全序列化字段的自定义配置；保留已核验的结构摘要",
         model: input.report.model.displayName,
         topology: c.topology,
         version: c.version,

@@ -140,7 +140,7 @@ function resolveLiveRevision(root: string, registryRaw: string): string {
   return createHash("sha256").update(`${gitHead}\n${registryRaw}`, "utf8").digest("hex");
 }
 
-describe("engineering-eval-suite（212 页真实知识库工程检索、反退化与负例基准）", () => {
+describe("engineering-eval-suite（213 页真实知识库工程检索、反退化与负例基准）", () => {
   const root = process.cwd();
   const registryRaw = readFileSync(join(root, "src/content/wiki/registry.json"), "utf8");
   const registry = registrySchema.parse(JSON.parse(registryRaw));
@@ -165,8 +165,8 @@ describe("engineering-eval-suite（212 页真实知识库工程检索、反退�
     JSON.parse(readFileSync(new URL("./engineering-eval-suite.json", import.meta.url), "utf8")),
   );
 
-  it("真实 registry.json 与磁盘正文同步（212 篇含 54 篇正式参数页），基准集含 189+ 题（170+ 正例、19+ 负例、无重复 ID/query、必选关键用例零缺失）", () => {
-    expect(registry.pages.length).toBe(212);
+  it("真实 registry.json 与磁盘正文同步（213 篇含 54 篇正式参数页），基准集含 189+ 题（170+ 正例、19+ 负例、无重复 ID/query、必选关键用例零缺失）", () => {
+    expect(registry.pages.length).toBe(213);
     expect(registry.pages.length).toBe(loadedDisk.pages.length);
     expect(registry.pages.filter((p) => p.type === "param").length).toBe(54);
 
@@ -546,7 +546,7 @@ describe("engineering-eval-suite（212 页真实知识库工程检索、反退�
       "size-40a1c2ca47b8",
       "finegrained-tp-config-05b83fcdcf7d",
       "kvpp-config-0445bd352140",
-      "replica-search-beam-size-6556d1650a62",
+      "kv-cache-spec",
     ]);
     expect(
       agentWiki

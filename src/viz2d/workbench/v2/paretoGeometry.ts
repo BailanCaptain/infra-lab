@@ -139,16 +139,21 @@ export function computeDiscreteParetoIndices(
   });
   const frontier: number[] = [];
   let maxY = -Infinity;
+  let lastAcceptedX = Infinity;
   const eps = 1e-9;
   for (const idx of feasibleIndices) {
     const p = points[idx]!;
     if (p.y > maxY + eps) {
       frontier.push(idx);
       maxY = p.y;
+      lastAcceptedX = p.x;
+    } else if (Math.abs(p.y - maxY) <= eps && Math.abs(p.x - lastAcceptedX) <= eps) {
+      // Exact coordinate tie is nondominated by its peer and must remain on the frontier.
+      frontier.push(idx);
     }
   }
   // Return ordered left-to-right (ascending X, descending Y) for clean polyline rendering.
-  frontier.sort((ia, ib) => points[ia]!.x - points[ib]!.x || points[ib]!.y - points[ia]!.y);
+  frontier.sort((ia, ib) => points[ia]!.x - points[ib]!.x || points[ib]!.y - points[ia]!.y || ia - ib);
   return frontier;
 }
 
@@ -166,9 +171,12 @@ export function classifyAbDisplacement(
 
   let sloTransition: ParetoSloTransition;
   let sloLabel: string;
-  if (sloTpotMs == null || !Number.isFinite(sloTpotMs) || sloTpotMs <= 0) {
+  if (sloTpotMs == null || !Number.isFinite(sloTpotMs)) {
     sloTransition = "no-gate";
     sloLabel = "未设 TPOT 门槛";
+  } else if (sloTpotMs <= 0) {
+    sloTransition = "both-infeasible";
+    sloLabel = "TPOT SLO ≤ 0 ms（不可达）";
   } else if (!from.feasible && to.feasible) {
     sloTransition = "entered-feasible";
     sloLabel = "跨入 SLO 达标区";
@@ -183,12 +191,12 @@ export function classifyAbDisplacement(
     sloLabel = "双方案均超出 SLO";
   }
 
-  const xEps = Math.max(1e-6, Math.abs(from.interactivityTokPerSecUser) * 0.002);
-  const yEps = Math.max(1e-6, Math.abs(from.throughput) * 0.002);
-  const xUp = deltaInteractivity > xEps;
-  const xDown = deltaInteractivity < -xEps;
-  const yUp = deltaThroughput > yEps;
-  const yDown = deltaThroughput < -yEps;
+  // Use strict mathematical dominance so tiny regressions (especially across an SLO gate) never claim dominance.
+  const strictEps = 1e-9;
+  const xUp = deltaInteractivity > strictEps;
+  const xDown = deltaInteractivity < -strictEps;
+  const yUp = deltaThroughput > strictEps;
+  const yDown = deltaThroughput < -strictEps;
 
   let verdict: ParetoVectorVerdict;
   let verdictLabel: string;
@@ -251,7 +259,8 @@ export function buildParetoDataset(params: {
   readonly sloTpotMs: number | null;
 }): ParetoDataset {
   const { inputs, unit, sloTpotMs } = params;
-  const sloGateInteractivity = interactivityFromTpotMs(sloTpotMs);
+  const zeroGateUnsatisfiable = sloTpotMs !== null && Number.isFinite(sloTpotMs) && sloTpotMs <= 0;
+  const sloGateInteractivity = zeroGateUnsatisfiable ? null : interactivityFromTpotMs(sloTpotMs);
 
   const raw: {
     readonly input: ParetoRawPointInput;
@@ -265,7 +274,11 @@ export function buildParetoDataset(params: {
     const rawY = input.summary.outputTokPerSec;
     if (x === null || typeof rawY !== "number" || !Number.isFinite(rawY) || rawY < 0) continue;
     const y = scaleThroughputByUnit(rawY, unit, input.hardware);
-    const feasible = sloGateInteractivity === null ? true : x >= sloGateInteractivity - 1e-9;
+    const feasible = zeroGateUnsatisfiable
+      ? false
+      : sloGateInteractivity === null
+        ? true
+        : x >= sloGateInteractivity - 1e-9;
     raw.push({ input, interactivity: x, throughput: y, feasible });
   }
 
@@ -326,7 +339,7 @@ export function buildParetoDataset(params: {
   return Object.freeze({
     unit,
     unitSpec: PARETO_UNIT_SPECS[unit],
-    sloTpotMs: sloGateInteractivity === null ? null : sloTpotMs,
+    sloTpotMs: zeroGateUnsatisfiable ? sloTpotMs : sloGateInteractivity === null ? null : sloTpotMs,
     sloGateInteractivity,
     points: Object.freeze(points),
     pointsA: Object.freeze(pointsA),
@@ -402,7 +415,13 @@ function fmtAxisNum(v: number): string {
 
 function polylinePath(coords: readonly { readonly x: number; readonly y: number }[]): string {
   if (coords.length === 0) return "";
-  return coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(" ");
+  const deduped: { readonly x: number; readonly y: number }[] = [];
+  for (const c of coords) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && Math.abs(prev.x - c.x) < 0.05 && Math.abs(prev.y - c.y) < 0.05) continue;
+    deduped.push(c);
+  }
+  return deduped.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(" ");
 }
 
 /**

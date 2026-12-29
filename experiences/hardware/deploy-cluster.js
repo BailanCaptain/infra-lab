@@ -959,6 +959,7 @@ export function createDeployMacroController(ctx) {
 
       const roleLetter = role === 'prefill' ? 'P' : 'D';
       const topoBrief = formatPoolTopoBrief(pool);
+      const poolSkuShort = pool.cardId === '950pr-128g' ? '昇腾 950PR' : MODELS[pool.targetModel].short;
       const isRep = visualCount < totalPoolNodes;
       const fleetTag = `${isRep ? '代表机框 · ' : ''}共 ${instCount}${roleLetter} (${totalFleetCards} 卡${diesPerCard > 1 ? ` / ${totalFleetDies} Die` : ''})`;
       const ppLimitTxt = stats.hasMultiplePp ? ` · PP${stats.limitingStageIdx} 瓶颈` : '';
@@ -970,7 +971,7 @@ export function createDeployMacroController(ctx) {
         halo,
         anchorWorld: new THREE.Vector3(x * 0.92, stackTop + 0.72, 0.8),
         stats,
-        hoverText: `${title} · ${fleetTag} · ${spec.short} (${topoBrief}) · 点击钻入单机内部拆解`,
+        hoverText: `${title} · ${fleetTag} · ${poolSkuShort} (${topoBrief}) · 点击钻入单机内部拆解`,
       };
 
       poolGroup.traverse((m) => {
@@ -987,7 +988,7 @@ export function createDeployMacroController(ctx) {
         tag.dataset.testid = `pd-pool-tag-${role}`;
         const dotCls = stats.isOom ? 'is-oom' : stats.isWarn ? 'is-warn' : 'is-ok';
         const shortRole = role === 'prefill' ? 'Prefill 池 (P)' : 'Decode 池 (D)';
-        tag.innerHTML = `<span class="macro-pool-line"><i class="macro-dot ${dotCls}"></i><b>${shortRole} · ${fleetTag}</b></span><small>${spec.short} · ${topoBrief} · 点击钻入 →</small>`;
+        tag.innerHTML = `<span class="macro-pool-line"><i class="macro-dot ${dotCls}"></i><b>${shortRole} · ${fleetTag}</b></span><small>${poolSkuShort} · ${topoBrief} · 点击钻入 →</small>`;
         tag.onclick = (ev) => {
           ev.stopPropagation();
           onDrillPool?.(role);

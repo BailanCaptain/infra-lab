@@ -340,8 +340,8 @@ describe("page list", () => {
   it("loads the committed page list and advisory rule set", () => {
     const real = loadStandardConfig();
     // RFork pages are grouped dynamically by buildToc.
-    expect(real.pages).toHaveLength(212);
-    expect(new Set(real.pages).size).toBe(212);
+    expect(real.pages).toHaveLength(213);
+    expect(new Set(real.pages).size).toBe(213);
     expect(real.pages.filter((id) => !/^rfork(?:-|$)/.test(id)).sort()).toEqual([...CURATED_PAGE_IDS].sort());
     expect(real.pages).toContain("tensor-parallel");
     expect(real.pages).not.toContain("learning-guide");

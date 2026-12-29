@@ -140,8 +140,18 @@ export const LAYOUT_METRICS: Readonly<
   "blog-single": Object.freeze({ width: 820, padX: 28, innerWidth: 764 }),
 });
 
+/** Strip XML 1.0 illegal control characters and replace lone UTF-16 surrogates with U+FFFD. */
+export function sanitizeXmlText(raw: string): string {
+  const wellFormed =
+    typeof (raw as string & { toWellFormed?: () => string }).toWellFormed === "function"
+      ? (raw as string & { toWellFormed: () => string }).toWellFormed()
+      : raw.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional XML 1.0 invalid control char stripping
+  return wellFormed.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g, "");
+}
+
 export function escapeXml(raw: string): string {
-  return raw
+  return sanitizeXmlText(raw)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -167,7 +177,9 @@ export function formatNumber(value: number | null | undefined, digits = 1): stri
   return rounded.replaceAll("-", "−");
 }
 
+/** Truncate by Unicode code points (never splitting surrogate pairs such as emoji). */
 export function truncateText(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, Math.max(1, maxChars - 1))}…`;
+  const cps = Array.from(sanitizeXmlText(text));
+  if (cps.length <= maxChars) return cps.join("");
+  return `${cps.slice(0, Math.max(1, maxChars - 1)).join("")}…`;
 }

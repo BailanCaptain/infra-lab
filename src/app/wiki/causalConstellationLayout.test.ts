@@ -240,7 +240,7 @@ describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayo
       (p) => p.type === "param" || p.type === "source" || p.type === "pr",
     );
     expect(refEntries).toEqual(expectedRefs);
-    expect(state.pages.length - refEntries.length).toBe(156);
+    expect(state.pages.length - refEntries.length).toBe(157);
     expect(refEntries.every((p) => p.type === "param" || p.type === "source" || p.type === "pr")).toBe(true);
 
     const primaryVisibleIds = new Set(layout.nodes.filter((n) => !n.isReferenceArchive).map((n) => n.id));
