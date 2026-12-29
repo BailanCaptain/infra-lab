@@ -1,3 +1,4 @@
+import "@/design/supernode-cards.css";
 import { ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
@@ -22,6 +23,7 @@ import { HardwareStage } from "./HardwareStage";
 import { HbmCapacityRuler } from "./HbmCapacityRuler";
 import type { ModelSelection } from "./ModelImportDrawer";
 import { ModelParallelTree } from "./ModelParallelTree";
+import { SupernodeAnalyticalCards } from "./SupernodeAnalyticalCards";
 
 const loadModelImportDrawer = () =>
   import("./ModelImportDrawer").then((m) => ({ default: m.ModelImportDrawer }));
@@ -141,6 +143,7 @@ export function DeploymentStage(props: Props) {
     }
     p.set("card", c.cardId);
     p.set("precision", c.weightPrecision);
+    if (c.kvCacheDtype !== "auto") p.set("kv", c.kvCacheDtype);
     p.set("tp", String(c.tpSize));
     if (c.ppSize > 1) p.set("pp", String(c.ppSize));
     if (c.dpSize > 1) p.set("dp", String(c.dpSize));
@@ -238,17 +241,20 @@ export function DeploymentStage(props: Props) {
             02 运行与性能
           </button>
         </nav>
-        <button
-          type="button"
-          data-testid="wb25-enter-live-btn"
-          className="wb2-enter"
-          disabled={blocked}
-          onClick={onEnter}
-        >
-          {blocked && <TriangleAlert size={16} />}
-          {status}
-          {!blocked && <ArrowRight size={15} />}
-        </button>
+        <div className="sn-actions">
+          <SupernodeAnalyticalCards />
+          <button
+            type="button"
+            data-testid="wb25-enter-live-btn"
+            className="wb2-enter"
+            disabled={blocked}
+            onClick={onEnter}
+          >
+            {blocked && <TriangleAlert size={16} />}
+            {status}
+            {!blocked && <ArrowRight size={15} />}
+          </button>
+        </div>
       </header>
       <div className="wb2-summary">
         <button

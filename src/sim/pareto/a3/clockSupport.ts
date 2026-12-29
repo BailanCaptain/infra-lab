@@ -1,4 +1,5 @@
 import type { DeployPlanReport } from "../../modelspec/deployCalculator";
+import { isNativeFloat } from "../../modelspec/precisions";
 import { isV034OrMain } from "../../rules/types";
 
 import { priceLayers } from "./layerPricing";
@@ -395,7 +396,7 @@ function collectCoveredBackbone(stack: Stack): string[] {
   const precisionCovered =
     ["bf16", "w8a8", "w8a8_dynamic", "w4a8"].includes(x.weightPrecision) &&
     x.activationDtype !== "float16" &&
-    x.kvCacheDtype !== "mxfp8";
+    !isNativeFloat(x.kvCacheDtype);
   const precisionTag = precisionCovered ? `（${x.weightPrecision.toUpperCase()}）` : "";
   const moeLayer = spec.layers.find((l) => l.mlp.kind === "moe");
   if (moeLayer && moeLayer.mlp.kind === "moe") {
@@ -593,7 +594,7 @@ export function diagnoseClockSupport(stack: Stack): ClockSupportDiagnosis | null
   if (
     !["bf16", "w8a8", "w8a8_dynamic", "w4a8"].includes(x.weightPrecision) ||
     x.activationDtype === "float16" ||
-    x.kvCacheDtype === "mxfp8"
+    isNativeFloat(x.kvCacheDtype)
   ) {
     const isMoe = spec.layers.some((l) => l.mlp.kind === "moe");
     return {

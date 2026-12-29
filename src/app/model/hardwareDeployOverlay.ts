@@ -18,6 +18,12 @@ import { sanitizeCompactCustomModelJson } from "../../sim/modelspec/extractStruc
 import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator";
+import {
+  inferWeightPrecisionFromPath,
+  isNativeFloat,
+  KV_CACHE_DTYPES,
+  WEIGHT_PRECISION_IDS,
+} from "../../sim/modelspec/precisions";
 import { rankMemoryBudget } from "../../sim/modelspec/rankMemory";
 import type { SupportedPdConnector } from "../../sim/modelspec/scriptImporter";
 import type { ModelSpec } from "../../sim/modelspec/types";
@@ -51,8 +57,8 @@ export interface HardwareModelMappingSpec {
   readonly physicalSlotsPerNode: 4 | 8;
   readonly diesPerPhysicalSlot: 1 | 2;
   readonly ranksPerNode: 8 | 16;
-  readonly rankHbmGiB: 24 | 32 | 64 | 128 | 144;
-  readonly physicalSlotHbmGiB: 32 | 48 | 64 | 128 | 144;
+  readonly rankHbmGiB: 24 | 32 | 64 | 119.21 | 128 | 144;
+  readonly physicalSlotHbmGiB: 32 | 48 | 64 | 119.21 | 128 | 144;
   readonly partPrefix: "npu" | "card";
   readonly dieLabelPrefix: "Rank" | "Die" | "Chip";
   readonly displacedLowerSlots: readonly number[];
@@ -117,6 +123,13 @@ export const CARD_TO_3D_HARDWARE_MAP: Readonly<Record<AscendCalcCardId, Hardware
     partPrefix: "card",
     dieLabelPrefix: "Chip",
     displacedLowerSlots: [0, 2],
+  }),
+  "950pr-128g": defineCardSpec("950pr-128g", {
+    hardwareModel: "ascend-950dt",
+    hardwareDisplayName: "Ascend 950PR · analytical（借用 950DT 机箱）",
+    cardShortName: "950PR · analytical",
+    rankHbmGiB: 119.21,
+    hasUpperCoolingManifold: true,
   }),
   "950dt-128g": defineCardSpec("950dt-128g", {
     hardwareModel: "ascend-950dt",
@@ -188,16 +201,8 @@ const ALLOWED_OOM_STATUSES = new Set<DeployOverlayOomStatus>([
 export function isValidDeployParallelSize(n: unknown): n is number {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= 64;
 }
-const ALLOWED_PRECISIONS = new Set<WeightPrecision>([
-  "bf16",
-  "fp16",
-  "w8a8",
-  "w8a8_dynamic",
-  "w4a8",
-  "fp8_block",
-  "w8a8sc_310p",
-]);
-const ALLOWED_KV_DTYPES = new Set<KvCacheDtype>(["auto", "int8", "mxfp8"]);
+const ALLOWED_PRECISIONS = new Set<WeightPrecision>(WEIGHT_PRECISION_IDS);
+const ALLOWED_KV_DTYPES = new Set<KvCacheDtype>(KV_CACHE_DTYPES);
 const ALLOWED_CUDAGRAPH_MODES = new Set<CudaGraphMode>([
   "NONE",
   "PIECEWISE",
@@ -1813,6 +1818,7 @@ const CARD_TO_FAMILY_MAP: Readonly<Record<AscendCalcCardId, AscendFamily>> = {
   "a3-die64g": "A3",
   "310p-24g": "310P",
   "950dt-128g": "A5",
+  "950pr-128g": "A5",
 };
 
 const ALLOWED_RAW_DTYPES: ReadonlySet<string> = new Set([
@@ -1828,7 +1834,7 @@ const UNSUPPORTED_MODEL_QUANT_RE =
   /(?:^|[-_./])(?:awq|gptq|gguf|bnb|bitsandbytes|exl2|aqlm|hqq|quanto|mxfp4|nvfp4|fp4|int4|4bit|w8a16|w4a16|w4a4|w8a8[_-]?pdmix)(?:$|[-_./])/i;
 
 const IMPLICIT_MODEL_QUANT_RE =
-  /(?:^|[-_./])(?:fp8|mxfp8|int8|8bit|c8|w8a8(?:sc|c8|[_-]?dynamic|[_-]?mix|-310)?|w4a8|quant(?:ized)?)(?:$|[-_./])/i;
+  /(?:^|[-_./])(?:fp8|mxfp8|hif8|mxfp4|int8|8bit|c8|w8a8(?:sc|c8|[_-]?dynamic|[_-]?mix|-310)?|w4a8|quant(?:ized)?)(?:$|[-_./])/i;
 
 function extractPlanMemoryOverlayStats(plan: DeployPlanReport, extraHcclBytes = 0) {
   const bytes = rankMemoryBudget(plan, undefined, extraHcclBytes);
@@ -2052,9 +2058,12 @@ export function buildHardwareDeployHrefFromCommand(
   const specInfo = DEPLOY_MODEL_STRUCTURAL_SPECS[modelKey];
   if (!options?.allowBlocked && specInfo.numHeads % tp !== 0) return null;
 
+  const pathPrecision = inferWeightPrecisionFromPath(modelLower);
   let weightPrecision: WeightPrecision;
   if (rawQuant) {
-    if (rawQuant === "fp8" || rawQuant === "fp8_block") {
+    if (isNativeFloat(rawQuant)) {
+      weightPrecision = rawQuant;
+    } else if (rawQuant === "fp8" || rawQuant === "fp8_block") {
       weightPrecision = "fp8_block";
     } else if (rawQuant === "w4a8") {
       weightPrecision = "w4a8";
@@ -2066,12 +2075,15 @@ export function buildHardwareDeployHrefFromCommand(
       weightPrecision = "w8a8";
     } else if (rawQuant === "ascend") {
       if (
+        isNativeFloat(options?.weightPrecisionOverride) ||
         options?.weightPrecisionOverride === "w8a8" ||
         options?.weightPrecisionOverride === "w8a8_dynamic" ||
         options?.weightPrecisionOverride === "w4a8" ||
         options?.weightPrecisionOverride === "w8a8sc_310p"
       ) {
         weightPrecision = options.weightPrecisionOverride;
+      } else if (isNativeFloat(pathPrecision)) {
+        weightPrecision = pathPrecision;
       } else if (/(?:^|[-_./])w4a8(?:$|[-_./])/.test(modelLower)) {
         weightPrecision = "w4a8";
       } else if (specInfo.isMoe || /(?:^|[-_./])w8a8[_-]?dynamic(?:$|[-_./])/.test(modelLower)) {
@@ -2082,8 +2094,12 @@ export function buildHardwareDeployHrefFromCommand(
     } else {
       return null;
     }
+  } else if (isNativeFloat(options?.weightPrecisionOverride)) {
+    weightPrecision = options.weightPrecisionOverride;
   } else if (options?.weightPrecisionOverride === "fp8_block") {
     weightPrecision = "fp8_block";
+  } else if (isNativeFloat(pathPrecision)) {
+    weightPrecision = pathPrecision;
   } else if (IMPLICIT_MODEL_QUANT_RE.test(modelLower)) {
     if (/(?:^|[-_./])w4a8(?:$|[-_./])/i.test(modelLower)) {
       weightPrecision = "w4a8";
@@ -2112,7 +2128,8 @@ export function buildHardwareDeployHrefFromCommand(
     const kd = parsed.rawKvCacheDtype.toLowerCase();
     if (kd === "auto") kvCacheDtype = "auto";
     else if (kd === "int8" || kd === "c8") kvCacheDtype = "int8";
-    else if (kd === "mxfp8" || kd === "fp8" || kd === "fp8_e4m3" || kd === "fp8_e4m3fn") {
+    else if (isNativeFloat(kd)) kvCacheDtype = kd;
+    else if (kd === "fp8" || kd === "fp8_e4m3" || kd === "fp8_e4m3fn") {
       kvCacheDtype = "mxfp8";
     } else {
       return null;

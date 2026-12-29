@@ -23,7 +23,7 @@ export const CHAT_HISTORY_KEY = "wiki-chat-history-v1";
 /** Preserves all historical persisted wire versions so saved chat `analysis` payloads are NEVER silently dropped. */
 export type RuleVersionValue = WireRuleVersion;
 export type AscendFamilyValue = "A2" | "A3" | "310P" | "A5";
-export type CardIdValue = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g";
+export type CardIdValue = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g" | "950pr-128g";
 export type WeightPrecisionValue =
   | "bf16"
   | "fp16"
@@ -31,8 +31,11 @@ export type WeightPrecisionValue =
   | "w8a8_dynamic"
   | "w4a8"
   | "fp8_block"
+  | "hif8"
+  | "mxfp8"
+  | "mxfp4"
   | "w8a8sc_310p";
-export type KvCacheDtypeValue = "auto" | "int8" | "mxfp8";
+export type KvCacheDtypeValue = "auto" | "int8" | "hif8" | "mxfp8" | "mxfp4";
 export type CudagraphModeValue = "NONE" | "PIECEWISE" | "FULL_DECODE_ONLY" | "FULL" | "FULL_AND_PIECEWISE";
 
 export interface DeployAnalysisPayload {
@@ -203,7 +206,14 @@ export interface ChatHistory {
 
 const VALID_RULE_VERSIONS = new Set<string>(WIRE_RULE_VERSIONS);
 const VALID_ASCEND_FAMILIES = new Set<string>(["A2", "A3", "310P", "A5"]);
-const VALID_CARD_IDS = new Set<string>(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]);
+const VALID_CARD_IDS = new Set<string>([
+  "a2-64g",
+  "a2-32g",
+  "a3-die64g",
+  "310p-24g",
+  "950dt-128g",
+  "950pr-128g",
+]);
 const VALID_WEIGHT_PRECISIONS = new Set<string>([
   "bf16",
   "fp16",
@@ -211,9 +221,12 @@ const VALID_WEIGHT_PRECISIONS = new Set<string>([
   "w8a8_dynamic",
   "w4a8",
   "fp8_block",
+  "hif8",
+  "mxfp8",
+  "mxfp4",
   "w8a8sc_310p",
 ]);
-const VALID_KV_CACHE_DTYPES = new Set<string>(["auto", "int8", "mxfp8"]);
+const VALID_KV_CACHE_DTYPES = new Set<string>(["auto", "int8", "hif8", "mxfp8", "mxfp4"]);
 const VALID_CUDAGRAPH_MODES = new Set<string>([
   "NONE",
   "PIECEWISE",

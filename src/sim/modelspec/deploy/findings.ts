@@ -6,6 +6,7 @@ import { packedScaleBytes, QSFA_TILE } from "../analyze";
 import { conditionalMemory } from "../conditionalMemory";
 import { fullExpertCoverage } from "../expertLayout";
 import { linearShards } from "../hybridCache";
+import { isNativeFloat } from "../precisions";
 import { qsaRing } from "../qwenFlashNext";
 import type { ModelSpec, QuantPrecisionMap } from "../types";
 import {
@@ -770,6 +771,31 @@ export function collectQ1Findings(params: {
     });
   }
 
+  if (
+    card.family !== "A5" &&
+    (isNativeFloat(weightPrecision) || kvCacheDtype === "hif8" || kvCacheDtype === "mxfp4")
+  ) {
+    blockers.push({
+      id: "calc-native-float-requires-a5",
+      severity: "error",
+      title: "原生低精度试算仅适用于 A5",
+      message: "HiF8、MXFP8 与 MXFP4 需要 Ascend 950。",
+      remediation: "切换至 950PR / 950DT 或选择兼容精度。",
+      sources: ["wiki:ascend-950-architecture"],
+    });
+  }
+  if (card.family === "A5" && (kvCacheDtype === "hif8" || kvCacheDtype === "mxfp4")) {
+    warnings.push({
+      id: "calc-native-kv-analytical",
+      severity: "warn",
+      title: "KV 缓存容量仅作 analytical 试算",
+      message:
+        kvCacheDtype === "hif8"
+          ? "HiF8 按每元素 1 B 估算。稀疏 MLA 还需核对逐张量尺度与 PCP、DCP 限制。"
+          : "MXFP4 按每 32 个元素 17 B 估算，尚未核验对应 KV 算子与启动参数。",
+      sources: ["wiki:kv-cache-quantization", "wiki:ascend-950-architecture"],
+    });
+  }
   // 4. MXFP8 KV hardware & MLA/DSA attention check
   if (kvCacheDtype === "mxfp8" && card.family !== "A5") {
     blockers.push({
@@ -777,7 +803,7 @@ export function collectQ1Findings(params: {
       severity: "error",
       title: "MXFP8 (C8_MXFP) KV Cache 仅支持 Ascend 950 (A5)",
       message: `当前卡型 ${card.shortName} (${card.family}) 不支持硬件原生 MXFP8 KV Cache。`,
-      remediation: "切换到 Ascend 950DT，或在 A2/A3 上改用 auto / int8 (C8)。",
+      remediation: "切换到 Ascend 950PR / 950DT，或在 A2/A3 上改用 auto / int8 (C8)。",
       sources: [
         `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103`,
       ],

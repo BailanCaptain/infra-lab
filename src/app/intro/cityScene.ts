@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { getTheme, subscribeTheme, type ThemeMode } from "../../design/theme";
 import { createConfiguredGLTFLoader, preloadDracoDecoder } from "../three/gltfLoader";
+import { applyUnifiedToneMapping } from "../three/stageCalibration";
 import { isFusedOnDemand, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
 import city from "./city.json";
 import {
@@ -134,7 +135,7 @@ interface TrackedCityMaterials {
 
 /**
  * Haute art-direction 3D Inference City viewer (`compute-city.glb`):
- * - Dual-theme Studio PMREM IBL + ACESFilmic tone mapping + 2048px PCFShadowMap + 2x Retina DPR
+ * - Dual-theme Studio PMREM IBL + AgX tone mapping + 2048px PCFShadowMap + 2x Retina DPR
  * - Soft Contact AO + seamless paper-mist / velvet-night horizon dissolve (0.00 seam)
  * - Direct 3D landmark ray-picking, critically damped camera focus, and 0 rAF idle/offscreen freeze
  */
@@ -158,8 +159,6 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
   renderer.domElement.setAttribute("role", "img");
   renderer.domElement.setAttribute("aria-label", "推理之旅算力之城三维沙盘，拖动旋转视角，点选地标查看展签");
   host.replaceChildren(renderer.domElement);
@@ -369,6 +368,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
 
   function applyTheme() {
     currentMode = getTheme();
+    applyUnifiedToneMapping(renderer, "city", currentMode);
     const isDark = currentMode === "basalt";
     const canvasColor = readCanvasColor(currentMode);
     if (scene.background instanceof THREE.Color) {
@@ -397,7 +397,6 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     if (isDark) {
       fog.near = 52;
       fog.far = 138;
-      renderer.toneMappingExposure = 1.06;
       hemi.color.setHex(0x5274ab);
       hemi.groundColor.setHex(0x0f1117);
       hemi.intensity = 1.28;
@@ -429,7 +428,6 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     } else {
       fog.near = 60;
       fog.far = 152;
-      renderer.toneMappingExposure = 1.08;
       hemi.color.copy(canvasColor).lerp(warmSkyTint, 0.55);
       hemi.groundColor.setHex(0x908b80);
       hemi.intensity = 1.95;

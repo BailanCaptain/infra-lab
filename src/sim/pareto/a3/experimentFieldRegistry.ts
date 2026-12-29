@@ -6,7 +6,7 @@
  */
 
 import { ASCEND_CALC_CARD_IDS, isAscendCalcCardId } from "../../modelspec/deployCards";
-import { isWeightPrecision, WEIGHT_PRECISION_IDS } from "../../modelspec/precisions";
+import { isWeightPrecision, KV_CACHE_DTYPES, WEIGHT_PRECISION_IDS } from "../../modelspec/precisions";
 import { CUDA_GRAPH_MODES, RULE_VERSIONS, type RuleVersion } from "../../rules/types";
 import {
   normalizeVersionInput,
@@ -16,8 +16,7 @@ import {
 
 export const EXPERIMENT_FORMAT = "infra-lab/workbench-v2@1" as const;
 
-/** hif8 (v0.34.0+) is outside the Workbench KV capacity model. */
-export const KV_CACHE_DTYPES = ["auto", "int8", "mxfp8"] as const;
+export { KV_CACHE_DTYPES };
 export const SUPPORTED_PD_CONNECTORS = [
   "MooncakeConnectorV1",
   "MooncakeLayerwiseConnector",

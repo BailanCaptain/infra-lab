@@ -216,9 +216,33 @@ export function buildExternalWorkloadState(
   return { load, jobs };
 }
 
+export type RuntimePanel = "timeline" | "perf" | "compare";
+
 export type WorkbenchView =
-  | { readonly surface: "modern"; readonly stage: "deploy" | "live" }
-  | { readonly surface: "v25"; readonly stage: "deploy" | "live" | "perf" };
+  | { readonly surface: "modern"; readonly stage: "deploy" }
+  | { readonly surface: "modern"; readonly stage: "live"; readonly panel?: RuntimePanel };
+
+function resolveView(parsed: ParsedV25UrlState, params: URLSearchParams): WorkbenchView {
+  if (parsed.stage === "deploy") return { surface: "modern", stage: "deploy" };
+  const live = { surface: "modern", stage: "live" } as const;
+  if (parsed.compare) return { ...live, panel: "compare" };
+  if (parsed.stage === "perf") return { ...live, panel: "perf" };
+  const surface = params.get("wb.surface")?.trim().toLowerCase();
+  if (
+    params.get("wb.panel") === "timeline" ||
+    surface === "v25" ||
+    surface === "1" ||
+    parsed.recipe ||
+    parsed.runId ||
+    parsed.reqId !== null ||
+    parsed.stepIndex !== null ||
+    parsed.clockMs !== null ||
+    (parsed.axisX !== null && parsed.axisKind !== "trace")
+  ) {
+    return { ...live, panel: "timeline" };
+  }
+  return live;
+}
 
 export function detectPdCmdMismatch(
   pAudit: ParsedWorkbenchScript | null,
@@ -339,19 +363,6 @@ export function resolveWorkbenchUrlSnapshot(
   modelPresets: readonly WorkbenchModelPresetOption[],
 ): ResolvedUrlWorkbenchSnapshot {
   const parsed = parseV25UrlParams(params);
-  const rawSurfaceParam = params.get("wb.surface")?.trim().toLowerCase() ?? "";
-  const explicitModern = rawSurfaceParam === "2" || rawSurfaceParam === "modern";
-  const explicitV25 = rawSurfaceParam === "v25" || rawSurfaceParam === "1";
-  // Golden replay recipes S2–S4 carry legacy ScoreStageV25 focus/divergence anchors unless wb.surface=2 is requested.
-  const isLegacyGoldenReplayRecipe =
-    parsed.recipe === "s2" || parsed.recipe === "s3" || parsed.recipe === "s4";
-  const preferModern =
-    parsed.stage !== "perf" && !explicitV25 && (!isLegacyGoldenReplayRecipe || explicitModern);
-  const view: WorkbenchView =
-    preferModern && (parsed.stage === "deploy" || parsed.stage === "live")
-      ? { surface: "modern", stage: parsed.stage }
-      : { surface: "v25", stage: parsed.stage };
-  const modern = view.surface === "modern";
   let parseError: ParsedV25UrlError | null = parsed.parseError;
 
   const rawCmdParam = params.get("cmd");
@@ -564,8 +575,9 @@ export function resolveWorkbenchUrlSnapshot(
     Object.keys(primaryAudit?.extractedOverrides ?? {}).length > 0 ||
     inboundExportBlockers.length > 0;
   const isBareLanding =
-    parsed.stage === "deploy" &&
-    !parsed.isV25DeepLink &&
+    (parsed.stage !== "deploy" || !parsed.isV25DeepLink) &&
+    !params.has("wb.cfg") &&
+    !parsed.initialOverridesB &&
     !parsed.recipe &&
     !parsed.presetId &&
     !parsed.customModelJson &&
@@ -582,21 +594,6 @@ export function resolveWorkbenchUrlSnapshot(
       }
     : {};
 
-  const isLegacyBareLive =
-    !modern && params.get("wb.surface") !== "2" && !params.get("wb.cfg")?.trim() && !parsed.initialOverridesB;
-  const bareLiveMaxLenFallback =
-    isLegacyBareLive &&
-    parsed.stage === "live" &&
-    !params.get("maxLen") &&
-    primaryAudit?.extractedOverrides.maxModelLen === undefined &&
-    extraOverrides.maxModelLen === undefined &&
-    parsed.initialOverridesA.maxModelLen === undefined &&
-    (parsed.initialOverridesA.topology ??
-      extraOverrides.topology ??
-      primaryAudit?.extractedOverrides.topology) !== "pd"
-      ? { maxModelLen: 8192 }
-      : {};
-
   const shouldDropRecipe = Boolean(
     parsed.recipe &&
       (inboundExportBlockers.length > 0 ||
@@ -608,9 +605,10 @@ export function resolveWorkbenchUrlSnapshot(
   const resolvedParsed: ParsedV25UrlState = shouldDropRecipe ? { ...parsed, recipe: null } : parsed;
 
   const overridesA: WorkbenchConfigOverrides = isBareLanding
-    ? DEPLOYMENT_DEFAULTS
+    ? parsed.stage === "deploy"
+      ? DEPLOYMENT_DEFAULTS
+      : { maxModelLen: 8192 }
     : {
-        ...bareLiveMaxLenFallback,
         ...canonicalScriptExtras,
         ...(primaryAudit?.extractedOverrides ?? {}),
         ...extraOverrides,
@@ -660,7 +658,11 @@ export function resolveWorkbenchUrlSnapshot(
 
   const effectiveTopo: "mixed" | "pd" =
     overridesA.topology ?? primaryAudit?.extractedOverrides.topology ?? "mixed";
-  const defaultSlo = modern ? defaultRuntimeLoad(effectiveTopo).slo : { ...DEFAULT_V25_SLO };
+  const view = resolveView(resolvedParsed, params);
+  const defaultSlo =
+    view.stage === "live" && (view.panel === "timeline" || view.panel === "perf")
+      ? DEFAULT_V25_SLO
+      : defaultRuntimeLoad(effectiveTopo).slo;
   const slo: Slo = parsed.slo ?? defaultSlo;
 
   let loadDraft: RuntimeLoad | null = null;
@@ -692,7 +694,7 @@ export function resolveWorkbenchUrlSnapshot(
     customJobs,
     slo,
     view,
-    modern,
+    modern: true,
     sessionOnlyImport: Boolean(modelInput.configJson),
     pdCmdMismatchWarning: pdCmdMismatchWarning ?? inboundExportBlockers[0] ?? null,
     urlNotice,

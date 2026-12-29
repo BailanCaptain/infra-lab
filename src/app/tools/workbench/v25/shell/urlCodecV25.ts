@@ -1,14 +1,10 @@
+import { DEPLOYMENT_DEFAULTS } from "@/sim/pareto/a3/workbenchSnapshots";
 import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
 import {
   type KvCacheDtype,
   sanitizeSpeculativeConfigRecord,
 } from "../../../../../sim/modelspec/deployCalculator";
-import {
-  ASCEND_CALC_CARD_ID_SET,
-  type AscendCalcCardId,
-  getAscendCalcCard,
-  normalizeAscendCalcCardAlias,
-} from "../../../../../sim/modelspec/deployCards";
+import { getAscendCalcCard, normalizeAscendCalcCardAlias } from "../../../../../sim/modelspec/deployCards";
 import {
   formatLegacyPresetRedirectNotice,
   type LegacyPresetRedirectMatch,
@@ -61,10 +57,7 @@ export type PerfAxisKindV25 = "closed" | "open" | "trace";
 export type PerfWorkloadPresetV25 = "sweep144" | "trace36";
 
 export type RestoreStateV25 =
-  | { readonly kind: "parsing" }
-  | { readonly kind: "rebuilding"; readonly pointId: string }
-  | { readonly kind: "verifying"; readonly runId: string }
-  | { readonly kind: "ready"; readonly focus: Focus | null }
+  | { readonly kind: "ready" }
   | { readonly kind: "unrecoverable"; readonly code: string; readonly reason: string };
 
 export interface ParsedV25UrlError {
@@ -87,6 +80,7 @@ export interface CompactRuntimeLoadV25 {
 
 export interface ParsedV25UrlState {
   readonly hasExplicitStage: boolean;
+  readonly compare: boolean;
   readonly isV25DeepLink: boolean;
   readonly stage: Stage;
   readonly presetId: string | null;
@@ -280,8 +274,6 @@ const MAX_CUSTOM_MODEL_BYTES = 65_536;
 
 const ALLOWED_CFG_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> =
   URL_CFG_ALLOWED_KEYS as ReadonlySet<keyof WorkbenchConfigOverrides>;
-
-const ALLOWED_EXTERNAL_CARDS: ReadonlySet<AscendCalcCardId> = ASCEND_CALC_CARD_ID_SET;
 
 const ALLOWED_EXTERNAL_PRECISIONS: ReadonlySet<WeightPrecision> = WEIGHT_PRECISION_ID_SET;
 
@@ -1194,15 +1186,9 @@ function parseExternalDeploymentOverrides(
     out.topology = "mixed";
   }
 
-  const cardRaw = params.get("card")?.trim();
-  if (cardRaw && ALLOWED_EXTERNAL_CARDS.has(cardRaw as AscendCalcCardId)) {
-    out.cardId = cardRaw as AscendCalcCardId;
-  } else {
-    const hwCard = normalizeAscendCalcCardAlias(params.get("hw"));
-    if (hwCard) {
-      out.cardId = hwCard;
-    }
-  }
+  const card =
+    normalizeAscendCalcCardAlias(params.get("card")) ?? normalizeAscendCalcCardAlias(params.get("hw"));
+  if (card) out.cardId = card;
 
   const verRaw = (params.get("version") ?? params.get("ver"))?.trim();
   if (verRaw) {
@@ -1315,7 +1301,7 @@ function parseExternalDeploymentOverrides(
   // Visible HBM override (e.g. WaterTown Ch.36/38 `hbm=60.96` on 64 GiB card).
   // Forward directly as `totalDeviceGiB` without mutating `gpuMemoryUtilization`, preserving real (1 - u) headroom.
   const hbmRaw = parseFiniteNumber(params.get("hbm"));
-  const effectiveCardId = (out.cardId as AscendCalcCardId | undefined) ?? "a3-die64g";
+  const effectiveCardId = card ?? "a3-die64g";
   const cardTotalGiB = getAscendCalcCard(effectiveCardId).hbmGiB;
   let visibleHbmGiB: number | null = null;
   if (hbmRaw !== null && hbmRaw > 0 && hbmRaw <= 1024) {
@@ -1366,10 +1352,8 @@ function parseExternalDeploymentOverrides(
   readBoundedInstances("replicas", "instanceCount");
 
   // Asymmetric Decode pool keys (`d.*`)
-  const dCardRaw = params.get("d.card")?.trim();
-  if (dCardRaw && ALLOWED_EXTERNAL_CARDS.has(dCardRaw as AscendCalcCardId)) {
-    out.decodeCardId = dCardRaw as AscendCalcCardId;
-  }
+  const decodeCard = normalizeAscendCalcCardAlias(params.get("d.card"));
+  if (decodeCard) out.decodeCardId = decodeCard;
   const dPrecisionRaw = params.get("d.precision")?.trim();
   if (dPrecisionRaw && ALLOWED_EXTERNAL_PRECISIONS.has(dPrecisionRaw as WeightPrecision)) {
     out.decodeWeightPrecision = dPrecisionRaw as WeightPrecision;
@@ -1400,9 +1384,7 @@ function parseExternalDeploymentOverrides(
   }
   const dHbmRaw = parseFiniteNumber(params.get("d.hbm"));
   if (dHbmRaw !== null && dHbmRaw > 0 && dHbmRaw <= 1024) {
-    const dCardTotalGiB = getAscendCalcCard(
-      (out.decodeCardId as AscendCalcCardId | undefined) ?? effectiveCardId,
-    ).hbmGiB;
+    const dCardTotalGiB = getAscendCalcCard(decodeCard ?? effectiveCardId).hbmGiB;
     if (dHbmRaw <= dCardTotalGiB) {
       out.decodeTotalDeviceGiB = Number(dHbmRaw.toFixed(4));
     }
@@ -1488,8 +1470,26 @@ export function parseV25UrlParams(
   opts?: { readonly activeWindow?: readonly string[] },
 ): ParsedV25UrlState {
   const versionRaw = params.get("wb.v");
-  const stageRaw = params.get("stage");
-  const hasExplicitStage = stageRaw === "deploy" || stageRaw === "live" || stageRaw === "perf";
+  const normalizeStage = (raw: string | null) => {
+    switch (raw?.trim().toLowerCase()) {
+      case "deploy":
+        return "deploy";
+      case "compare":
+      case "ab":
+        return "compare";
+      case "live":
+      case "runtime":
+        return "live";
+      case "perf":
+      case "performance":
+      case "pareto":
+        return "perf";
+      default:
+        return null;
+    }
+  };
+  const stageRaw = normalizeStage(params.get("stage"));
+  const hasExplicitStage = stageRaw !== null;
   const recipeRaw = params.get("wb.recipe");
   const golden = isGoldenRecipeId(recipeRaw) ? GOLDEN_RECIPE_CONFIGS_V25[recipeRaw] : null;
   const isV25DeepLink = versionRaw !== null || golden !== null;
@@ -1524,16 +1524,15 @@ export function parseV25UrlParams(
     }
   }
 
-  const legacyTab = params.get("tab")?.trim().toLowerCase() ?? "";
-  const legacyView = params.get("view")?.trim().toLowerCase() ?? "";
-  const legacyPanel = params.get("panel")?.trim().toLowerCase() ?? "";
-  const legacyStage: Stage | null =
-    legacyTab === "perf" || legacyTab === "pareto" || legacyView === "perf" || legacyPanel === "perf"
-      ? "perf"
-      : legacyView === "runtime" || legacyView === "live" || legacyTab === "runtime" || legacyTab === "live"
-        ? "live"
-        : null;
-  const stage: Stage = hasExplicitStage ? stageRaw : (golden?.stage ?? legacyStage ?? "deploy");
+  const requested =
+    stageRaw ??
+    golden?.stage ??
+    normalizeStage(params.get("tab")) ??
+    normalizeStage(params.get("view")) ??
+    normalizeStage(params.get("panel")) ??
+    "deploy";
+  const compare = requested === "compare";
+  const stage: Stage = requested === "compare" ? "live" : requested;
 
   const sideRaw = params.get("wb.side");
   const side: Side = sideRaw === "B" ? "B" : sideRaw === "A" ? "A" : (golden?.side ?? "A");
@@ -1687,6 +1686,7 @@ export function parseV25UrlParams(
 
   return {
     hasExplicitStage,
+    compare,
     isV25DeepLink,
     stage,
     presetId: externalPreset.presetId,
@@ -1819,5 +1819,27 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
     if (input.focus.opIndex !== null) params.set("wb.op", input.focus.opIndex.toString());
   }
 
+  return params;
+}
+
+/** Starting a recipe or recovering replaces the entire experiment, including private inputs. */
+export function workbenchSessionParams(recipe: GoldenRecipeIdV25 | null, existingParams: URLSearchParams) {
+  const cfg = recipe ? GOLDEN_RECIPE_CONFIGS_V25[recipe] : null;
+  const params = serializeV25UrlParams({
+    stage: cfg?.stage ?? "deploy",
+    side: cfg?.side ?? "A",
+    experimentId: "exp-v25-1",
+    axis: null,
+    pointId: null,
+    runId: null,
+    focus: null,
+    align: "absolute",
+    recipe,
+    overridesA: cfg?.overridesA ?? DEPLOYMENT_DEFAULTS,
+    modern: true,
+    existingParams,
+  });
+  params.set("wb.surface", "2");
+  params.delete("handoffSeq");
   return params;
 }

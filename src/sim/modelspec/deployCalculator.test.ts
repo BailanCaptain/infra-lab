@@ -131,13 +131,14 @@ describe("evaluateWave3ModelGate", () => {
 });
 
 describe("evaluateDeployPlan（Mode A 七级显存 + Roofline 黄金用例）", () => {
-  it("暴露 5 张标准昇腾卡型规格", () => {
+  it("暴露 6 张标准昇腾卡型规格", () => {
     expect(ASCEND_CALC_CARDS.map((c) => c.id)).toEqual([
       "a2-64g",
       "a2-32g",
       "a3-die64g",
       "310p-24g",
       "950dt-128g",
+      "950pr-128g",
     ]);
   });
 

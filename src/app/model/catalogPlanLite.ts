@@ -16,7 +16,7 @@ import {
   resolveLegacyPresetRedirect,
 } from "../../sim/modelspec/legacyRedirects";
 import type { PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
-import { WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
+import { KV_CACHE_DTYPES, type KvCacheDtype, WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
 import { ascendSupport } from "../../sim/modelspec/support";
 import { type AscendTargetVersion, type CudaGraphMode, isAscendTargetVersion } from "../../sim/rules/types";
 import { normalizeAscendTargetVersionInput } from "../../sim/shared/doctorTraitContract";
@@ -36,11 +36,13 @@ const CARD_TO_FALLBACK_3D_HARDWARE: Record<AscendCalcCardId, string> = {
   "a2-32g": "atlas-800i-a2",
   "310p-24g": "atlas-300i-duo",
   "950dt-128g": "atlas-950-superpod",
+  "950pr-128g": "ascend-950dt",
 };
 
 export interface CatalogDeploySettings {
   readonly cardId: AscendCalcCardId;
   readonly weightPrecision: WeightPrecision;
+  readonly kvCacheDtype?: KvCacheDtype;
   readonly weightNzMode: 0 | 1 | 2;
   readonly blockSize?: number | undefined;
   readonly hcclBuffsizeMiB?: number | undefined;
@@ -92,7 +94,7 @@ function toPoolInput(s: CatalogDeploySettings): PoolDeployInput {
     cardId: s.cardId,
     instanceCount: 1,
     weightPrecision: s.weightPrecision,
-    kvCacheDtype: "auto",
+    kvCacheDtype: s.kvCacheDtype ?? "auto",
     tpSize: s.tpSize,
     ppSize: s.ppSize,
     dpSize: s.dpSize,
@@ -118,7 +120,7 @@ function toDeployInput(m: Model, s: CatalogDeploySettings): DeployPlanInput {
     quantPrecisionMap: matchQuant ? m.source.quantPrecisionMap : undefined,
     cardId: s.cardId,
     weightPrecision: s.weightPrecision,
-    kvCacheDtype: "auto",
+    kvCacheDtype: s.kvCacheDtype ?? "auto",
     weightNzMode: s.weightNzMode,
     ...(s.blockSize !== undefined ? { blockSize: s.blockSize } : {}),
     ...(s.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: s.hcclBuffsizeMiB } : {}),
@@ -221,6 +223,7 @@ export function starterCatalogSettings(m: Model): CatalogDeploySettings {
 export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): DeployPlanReport {
   const starter = starterCatalogSettings(m);
   const rawCard = params.get("card")?.trim() as AscendCalcCardId | undefined;
+  const kv = KV_CACHE_DTYPES.find((v) => v === params.get("kv"));
   const rawPrecision = params.get("precision")?.trim() as WeightPrecision | undefined;
   const rawVersion = params.get("version")?.trim();
   const normalizedVersion = rawVersion
@@ -238,6 +241,7 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
   const vit = parseBoolParam(params.get("vit"));
   const settings: CatalogDeploySettings = {
     ...starter,
+    ...(kv ? { kvCacheDtype: kv } : {}),
     ...(rawCard && ALLOWED_CARD_IDS.has(rawCard) ? { cardId: rawCard } : {}),
     ...(rawPrecision && ALLOWED_PRECISIONS.has(rawPrecision) ? { weightPrecision: rawPrecision } : {}),
     ...(normalizedVersion?.ok ? { version: normalizedVersion.effectiveVersion } : {}),
@@ -298,6 +302,7 @@ export function appendCatalogWorkbenchPlanParams(
   const s = plan.inputSummary;
   next.set("card", plan.card.id);
   next.set("precision", s.weightPrecision);
+  if (s.kvCacheDtype !== "auto") next.set("kv", s.kvCacheDtype);
   if (s.weightNzMode !== 1) next.set("nz", String(s.weightNzMode));
   const preservedBs = parsePositiveInt(preserveParams?.get("bs") ?? null, 16, 1024);
   if (preservedBs !== null) next.set("bs", String(preservedBs));

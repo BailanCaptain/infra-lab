@@ -360,7 +360,7 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
     const wbClosure = collectStaticClosure(graph, [wbChunk]);
     for (const forbidden of [
       "RuntimeStage",
-      "LegacyV25StageHost",
+      "RuntimeEvidence",
       "ScoreStageV25",
       "PerformanceStageV25",
       "SettingsDrawer",

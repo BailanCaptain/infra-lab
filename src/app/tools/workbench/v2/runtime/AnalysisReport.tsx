@@ -4,6 +4,7 @@ import type { AisBenchPerfReport, Stat } from "@/sim/pareto/a3/aisBenchTypes";
 import { type ABComparisonSnapshot, type Pair, tokenGoodput } from "@/sim/pareto/a3/workbenchComparison";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import { DISTRIBUTION_HEIGHT, distributionGeometry } from "@/viz2d/workbench/v2/distributionGeometry";
+import { type EvidenceJump, MetricEvidence } from "./MetricEvidence";
 import { tag } from "./RuntimeDetails";
 import { TelemetrySplitStrip } from "./TelemetrySplitStrip";
 import type { ReplaySource } from "./useRuntimeSweep";
@@ -168,6 +169,7 @@ function Metadata({ a, b, close }: { a: ReplaySource; b: ReplaySource | null; cl
   );
 }
 interface ReportProps {
+  onJump: (jump: EvidenceJump) => void;
   a: ReplaySource;
   b: ReplaySource | null;
   snap: ABComparisonSnapshot | null;
@@ -177,7 +179,17 @@ interface ReportProps {
   expand: (v: boolean) => void;
   switchKind: (k: RuntimeLoad["kind"]) => void;
 }
-export function AnalysisReport({ a, b, snap, load, track, expanded, expand, switchKind }: ReportProps) {
+export function AnalysisReport({
+  onJump,
+  a,
+  b,
+  snap,
+  load,
+  track,
+  expanded,
+  expand,
+  switchKind,
+}: ReportProps) {
   const [meta, more] = useState(false);
   const tail = !!(
     snap &&
@@ -249,8 +261,19 @@ export function AnalysisReport({ a, b, snap, load, track, expanded, expand, swit
                     data-tail={!!next && k === "P99" && (p99 ?? 0) > 0}
                   >
                     <span className="wb5-values">
-                      <span>{val(row, k)}</span>
-                      {next && <span>→{val(next, k)}</span>}
+                      <span>
+                        <MetricEvidence replay={a} metric={key} stat={k} onJump={onJump}>
+                          {val(row, k)}
+                        </MetricEvidence>
+                      </span>
+                      {next && b && (
+                        <span>
+                          →
+                          <MetricEvidence replay={b} metric={key} stat={k} onJump={onJump}>
+                            {val(next, k)}
+                          </MetricEvidence>
+                        </span>
+                      )}
                     </span>
                   </td>
                 ))}

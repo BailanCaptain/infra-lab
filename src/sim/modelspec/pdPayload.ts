@@ -33,7 +33,12 @@ export function globalKvLayout(plan: DeployPlanReport, elem: number) {
       const ratio = a.v4.ratio;
       if (ratio) kvBytesPerTokenGlobal += (main + (ratio === 4 ? (a5 ? 132 : 130) : 0)) / ratio;
     } else {
-      kvBytesPerTokenGlobal += kvBytesPerTokenLayer(a, a.qsa ? 2 : elem);
+      kvBytesPerTokenGlobal += kvBytesPerTokenLayer(
+        a,
+        a.qsa ? 2 : elem,
+        undefined,
+        plan.inputSummary.kvCacheDtype,
+      );
       if (a.qsa) fixedAuxiliaryBytes += qsaRing(a.qsa, 0).bytes;
     }
   }

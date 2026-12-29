@@ -272,28 +272,30 @@ export function PerformanceStageV25({
             )}
           </div>
 
-          <div className="wb25-perf-controls">
-            <fieldset className="wb25-perf-seg" aria-label="03 性能视图切换">
-              <button
-                type="button"
-                className="wb25-perf-seg-btn"
-                aria-pressed={mode === "curves"}
-                onClick={() => setMode("curves")}
-                data-testid="wb25-perf-mode-curves"
-              >
-                2×2 性能曲线
-              </button>
-              <button
-                type="button"
-                className="wb25-perf-seg-btn"
-                aria-pressed={mode === "report"}
-                onClick={() => setMode("report")}
-                data-testid="wb25-perf-mode-report"
-              >
-                AISBench 报表
-              </button>
-            </fieldset>
-          </div>
+          {activeLoadPoint?.configKey !== "imported" && (
+            <div className="wb25-perf-controls">
+              <fieldset className="wb25-perf-seg" aria-label="性能视图切换">
+                <button
+                  type="button"
+                  className="wb25-perf-seg-btn"
+                  aria-pressed={mode === "curves"}
+                  onClick={() => setMode("curves")}
+                  data-testid="wb25-perf-mode-curves"
+                >
+                  2×2 性能曲线
+                </button>
+                <button
+                  type="button"
+                  className="wb25-perf-seg-btn"
+                  aria-pressed={mode === "report"}
+                  onClick={() => setMode("report")}
+                  data-testid="wb25-perf-mode-report"
+                >
+                  AISBench 报表
+                </button>
+              </fieldset>
+            </div>
+          )}
         </header>
 
         {/* Band 2: y=72..536 2x2 Sweep Plots OR In-place AISBench Report Table */}

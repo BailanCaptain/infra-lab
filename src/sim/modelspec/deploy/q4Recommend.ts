@@ -11,6 +11,7 @@ import {
   type GraphCapture,
   validCaptureSettings,
 } from "../graphCapture";
+import { getWeightPrecisionSpec, isNativeFloat } from "../precisions";
 import type { retainedSfaProjections } from "../sfaProjection";
 import type { Dtype, LayerSpec, MlpSpec, ModelSpec, QuantPrecisionMap } from "../types";
 import { collectQ1Findings } from "./findings";
@@ -267,6 +268,7 @@ export function recommendMinCards(params: {
       engramDpSharedMemory: candEngramDpShared,
       useV2ModelRunner: true,
       kvElemBytes,
+      kvCacheDtype,
       effectiveBlockSize: candEffectiveBlockSize,
       maxModelLen: candMaxModelLen,
       maxNumSeqs,
@@ -493,13 +495,13 @@ export function selectRecommendedPrecision(params: {
     ? weightPrecision === "fp16" || weightPrecision === "w8a8sc_310p"
       ? weightPrecision
       : "w8a8sc_310p"
-    : card.family === "A5" && weightPrecision === "fp8_block"
-      ? "fp8_block"
+    : card.family === "A5" && (weightPrecision === "fp8_block" || isNativeFloat(weightPrecision))
+      ? weightPrecision
       : isMoe &&
           (weightPrecision === "bf16" || weightPrecision === "fp8_block") &&
           (isUnsolvable || minCards.minCards! >= 4)
         ? "w8a8_dynamic"
-        : weightPrecision === "fp8_block"
+        : weightPrecision === "fp8_block" || isNativeFloat(weightPrecision)
           ? "bf16"
           : weightPrecision;
 }
@@ -710,6 +712,7 @@ export function buildServeCliCommand(
           cudagraphMode !== "NONE"
         ? `--compilation-config '${JSON.stringify(graphFields)}'`
         : "";
+  const quantization = getWeightPrecisionSpec(weightPrecision).cliQuantizationFlag;
   const dtypeFlag =
     !repairForRecommendation && activationDtype === "float16"
       ? "--dtype float16"
@@ -798,14 +801,7 @@ export function buildServeCliCommand(
     enableEplb ? "--enable-eplb" : "",
     eplbConfigFlag,
     dtypeFlag,
-    weightPrecision === "w8a8_dynamic" ||
-    weightPrecision === "w8a8" ||
-    weightPrecision === "w4a8" ||
-    weightPrecision === "w8a8sc_310p"
-      ? "--quantization ascend"
-      : weightPrecision === "fp8_block"
-        ? "--quantization fp8"
-        : "",
+    quantization ? `--quantization ${quantization}` : "",
     kvCacheDtype !== "auto" ? `--kv-cache-dtype ${kvCacheDtype}` : "",
     params.indexerKvDtype === "int8" ? "--attention-config.indexer_kv_dtype int8" : "",
     nzFlag,

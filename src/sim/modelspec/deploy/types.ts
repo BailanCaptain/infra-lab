@@ -10,7 +10,7 @@ import {
 import type { CaptureSettings, GraphCapture } from "../graphCapture";
 import type { BlockLayout } from "../kvAdmission";
 import type { placeDevices } from "../placement";
-import type { WeightPrecision } from "../precisions";
+import type { KvCacheDtype, WeightPrecision } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
 import type { draftGatherPressure } from "../runtimePressure";
 import type { IndexerLayout } from "../sparseIndexer";
@@ -30,6 +30,7 @@ export const DEFAULT_MAX_NUM_SEQS = 256;
 
 export type CalcEvidenceLevel = "C" | "D" | "I";
 export type { WeightPrecision } from "../precisions";
+export type { KvCacheDtype };
 export {
   ASCEND_CALC_CARDS,
   type AscendCalcCardId,
@@ -37,8 +38,6 @@ export {
   getAscendCalcCard,
   getCardMaxRanksPerNode,
 };
-/** hif8 (v0.34.0+) is outside the Workbench KV capacity model. */
-export type KvCacheDtype = "auto" | "int8" | "mxfp8";
 export type Wave4Feature = "MLA" | "CSA2" | "KDA" | "Engram";
 /** Backward-compatible alias (Wave 4 features are now unlocked in Tool ①). */
 export type Wave4BlockedFeature = Wave4Feature;

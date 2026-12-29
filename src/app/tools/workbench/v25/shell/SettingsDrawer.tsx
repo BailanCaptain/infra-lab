@@ -11,7 +11,12 @@ import {
   ensureModelslimLoaded,
   isModelslimLoaded,
 } from "../../../../../sim/modelspec/modelslim";
-import { WEIGHT_PRECISION_REGISTRY } from "../../../../../sim/modelspec/precisions";
+import {
+  isNativeFloat,
+  KV_CACHE_DTYPES,
+  kvDtypeBytes,
+  WEIGHT_PRECISION_REGISTRY,
+} from "../../../../../sim/modelspec/precisions";
 import type { SlimRecipe } from "../../../../../sim/modelspec/slimRecipe";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
 import type { PdGatewayPolicy } from "../../../../../sim/pareto/a3/pdEvents";
@@ -80,6 +85,9 @@ const PREFERRED_PRECISION_ORDER: readonly WeightPrecision[] = [
   "fp16",
   "w4a8",
   "fp8_block",
+  "hif8",
+  "mxfp8",
+  "mxfp4",
   "w8a8sc_310p",
 ];
 
@@ -96,7 +104,11 @@ function buildPrecisionOptionsForFamily(
   });
   const opts = familySpecs.map((spec) => {
     const suffix =
-      spec.id === "bf16" || spec.id === "fp16" || spec.id === "w4a8" || spec.id === "fp8_block"
+      spec.id === "bf16" ||
+      spec.id === "fp16" ||
+      spec.id === "w4a8" ||
+      spec.id === "fp8_block" ||
+      isNativeFloat(spec.id)
         ? "（试算）"
         : "";
     return { value: spec.id, label: `${spec.displayLabel}${suffix}` };
@@ -567,10 +579,14 @@ export function SettingsDrawer({
 
               <div className="wb25-field-grid">
                 <label className="wb25-field">
-                  <span>{isPd ? (editingDecode ? "Decode 昇腾机型" : "Prefill 昇腾机型") : "昇腾机型"}</span>
+                  <span>
+                    {isPd ? (editingDecode ? "Decode 昇腾机型" : "Prefill 昇腾机型") : "昇腾机型"}
+                    {activeCard.provenance ? " · analytical" : ""}
+                  </span>
                   <select
                     className="wb25-select-full"
                     data-testid={editingDecode ? "wb25-decode-card-select" : "wb25-card-select"}
+                    title={activeCard.specNote}
                     value={poolCardId}
                     onChange={(e) => patchActivePool({ cardId: e.target.value as AscendCalcCardId })}
                   >
@@ -598,6 +614,26 @@ export function SettingsDrawer({
                   </select>
                 </label>
 
+                <label className="wb25-field">
+                  <span>KV 缓存精度{isPd ? "（双池）" : ""}</span>
+                  <select
+                    className="wb25-select-full"
+                    data-testid="wb25-kv-select"
+                    value={cfg.kvCacheDtype}
+                    onChange={(e) =>
+                      onPatchDraftB({ kvCacheDtype: e.target.value as typeof cfg.kvCacheDtype })
+                    }
+                  >
+                    {KV_CACHE_DTYPES.filter(
+                      (k) => !isNativeFloat(k) || activeCard.family === "A5" || k === cfg.kvCacheDtype,
+                    ).map((k) => (
+                      <option key={k} value={k}>
+                        {k === "hif8" ? "HiF8" : k.toUpperCase()} · {kvDtypeBytes(k)} B/elem
+                        {isNativeFloat(k) ? "（试算）" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="wb25-field">
                   <span>vLLM-Ascend 版本</span>
                   <select
@@ -655,9 +691,12 @@ export function SettingsDrawer({
                             })
                           }
                         >
-                          <option value="nominal">标称 {activeCard.hbmGiB} GiB</option>
+                          <option value="nominal">
+                            {activeCard.provenance === "analytical" ? "模拟" : "标称"} {activeCard.hbmGiB} GiB
+                          </option>
                           <option value={String(osVisibleHbmPreset)}>
-                            OS 实机可见 {osVisibleHbmPreset} GiB
+                            {activeCard.provenance === "analytical" ? "假设可见" : "OS 实机可见"}{" "}
+                            {osVisibleHbmPreset} GiB
                           </option>
                           {!isNominalHbm &&
                             activePoolHbm !== undefined &&

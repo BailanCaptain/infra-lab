@@ -208,20 +208,31 @@ export const MODELS = {
       "这里用两排芯片解释八个计算设备的部署关系。CPU、主板、风扇和电源都为教学搭建。进入封装层可查看白皮书给出的芯片结构。",
     dieTitle: "昇腾 950DT 白皮书 UMA 封装示意",
     describe(plan) {
+      const pr = plan?.cardId === "950pr-128g";
       const memory = plan?.cardGiB === 144 ? "144 GB" : "144 / 96 GB";
       const legacy = plan?.cardGiB === 128;
       return {
+        ...(pr ? {
+          name: "昇腾 950PR · 借用 950DT 机箱",
+          short: "950PR · analytical",
+          badge: "950PR · analytical",
+          accelSummary: "8 颗 950PR 的教学载体",
+          accelNodeLabel: "昇腾 950PR ×8（示例）",
+          insideDesc: "950PR 按 128 GB HiBL（119.21 GiB）与 1.6 TB/s 核算。机箱和封装沿用 950DT 示意模型。",
+          dieTitle: "950DT 封装示意 · 950PR 分析方案",
+        } : {}),
         memory,
         dieShort: "2 个计算晶粒、2 个通信晶粒、4 个内存模块",
         serverFacts: [
           ["单芯片封装", "2 AI + 2 IO Die"],
-          ["高速内存", memory],
-          ["内存带宽", "4 TB/s"],
+          ["高速内存", pr ? "128 GB HiBL / 119.21 GiB" : memory],
+          ["内存带宽", pr ? "1.6 TB/s" : "4 TB/s"],
           ["片上 L2", "128 MB"],
           ["芯片 UB 接口", "18 个可复用端口"],
           ["UB 峰值", "双向 2016 GB/s"],
         ],
         dieDesc:
+          (pr ? "下图展示借用的 950DT 封装。950PR 的 8 个 HiBL 模块未在图中还原。" : "") +
           "两颗计算晶粒居中，南北各一颗通信晶粒，左右共有四个高速内存模块，共享统一内存地址空间。晶粒内 AI Core 采用 CV 融合架构（1 Cube + 2 Vector），支持 L0C → UB 片上直通（以及 L1 ↔ UB 与 NDDMA），避免中间结果往返片外显存。",
         dieCallouts: [
           {

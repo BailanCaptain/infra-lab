@@ -1,3 +1,9 @@
+import {
+  isNativeFloat,
+  KV_CACHE_DTYPES,
+  type KvCacheDtype,
+  kvDtypeBytes,
+} from "../../sim/modelspec/precisions";
 import "../../design/tools.css";
 import {
   type ChangeEvent,
@@ -312,12 +318,7 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
   const { spec, inputSummary, fourQuestions, wave4Arch } = plan;
   const q2 = fourQuestions.q2Capacity;
   const attn = getPrimaryAttn(spec);
-  const kvElemBytes = inputSummary.kvCacheDtype === "int8" ? 1 : 2;
-  const mlaHeadDim = wave4Arch.mla ? wave4Arch.mla.kvLoraRank + wave4Arch.mla.qkRopeHeadDim : 0;
-  const mlaElemBytes =
-    wave4Arch.mla && mlaHeadDim > 0
-      ? Math.round(wave4Arch.mla.latentBytesPerTokenPerLayer / mlaHeadDim)
-      : kvElemBytes;
+  const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
   const csa2IdxBytes = wave4Arch.csa2?.indexerBytesPerTokenPerLayer ?? 0;
   const localFullAttnLayers = wave4Arch.kda
     ? wave4Arch.kda.localFullAttnLayerCount
@@ -338,11 +339,11 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
   const layerFormula = isPureLinearAttn
     ? "KDA 线性层按 token 分页 KV = 0 B（改为每并发序列定长递推状态）"
     : wave4Arch.mla
-      ? inputSummary.kvCacheDtype === "int8"
-        ? `d_c=${wave4Arch.mla.kvLoraRank}×1B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B${wave4Arch.csa2 ? ` + 索引 ${csa2IdxBytes}B` : ""}`
+      ? kvElemBytes < 2
+        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B${wave4Arch.csa2 ? ` + 索引 ${csa2IdxBytes}B` : ""}`
         : wave4Arch.csa2
-          ? `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${mlaElemBytes}B + 索引 ${csa2IdxBytes}B`
-          : `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${mlaElemBytes}B`
+          ? `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B + 索引 ${csa2IdxBytes}B`
+          : `(d_c=${wave4Arch.mla.kvLoraRank}+d_R=${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B`
       : wave4Arch.csa2
         ? `2×${inputSummary.localKvHeadsPerRank}头×${attn.headDim}维×${kvElemBytes}B + 索引 ${csa2IdxBytes}B`
         : `2×${inputSummary.localKvHeadsPerRank}头×${attn.headDim}维×${kvElemBytes}B`;
@@ -421,7 +422,7 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
   const hasZeroFullAttnLayers = rawFullLayers === 0;
   const fullLayers = hasZeroFullAttnLayers ? 0 : rawFullLayers;
   const refLayers = hasZeroFullAttnLayers ? spec.numLayers : fullLayers;
-  const kvElemBytes = inputSummary.kvCacheDtype === "int8" ? 1 : 2;
+  const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
   const tp = inputSummary.tpSize;
   const nQ = attn.numHeads;
   const nKv = wave4Arch.hasMla ? 1 : attn.numKvHeads;
@@ -583,6 +584,7 @@ function MlaCompressionLens({
             model: "deepseek-v3-mla",
             cardId: plan.card.id,
             weightPrecision: inputSummary.weightPrecision,
+            // The fixed DeepSeek reference uses FP16/BF16 KV.
             tpSize: inputSummary.tpSize,
             maxModelLen: inputSummary.maxModelLen,
             gpuMemoryUtilization: inputSummary.gpuMemoryUtilization,
@@ -604,6 +606,7 @@ function MlaCompressionLens({
 
   if (wave4Arch.hasMla && wave4Arch.mla) {
     const m = wave4Arch.mla;
+    const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, true);
     return (
       <div data-testid="lens-mla-compression" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={METRIC_GRID_STYLE}>
@@ -612,7 +615,7 @@ function MlaCompressionLens({
             tone="weight"
             label={`同头数展开 MHA 单层（${getPrimaryAttn(spec).numHeads} 头）`}
             value={`${m.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B`}
-            sub={`${fmtKiB(m.equivalentMhaBytesPerTokenPerLayer)} / tok / 层（2×n_q×d_v×2B）`}
+            sub={`${fmtKiB(m.equivalentMhaBytesPerTokenPerLayer)} / tok / 层（2×n_q×d_v×${kvElemBytes}B）`}
           />
           <RulerMetricCard
             testId="metric-mla-latent-layer"
@@ -620,8 +623,8 @@ function MlaCompressionLens({
             label="MLA 压缩潜向量单层"
             value={`${m.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B`}
             sub={
-              inputSummary.kvCacheDtype === "int8"
-                ? `d_c=${m.kvLoraRank}×1B + d_R=${m.qkRopeHeadDim}×2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
+              kvElemBytes < 2
+                ? `d_c=${m.kvLoraRank}×${kvElemBytes}B + d_R=${m.qkRopeHeadDim}×2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
                 : `(d_c=${m.kvLoraRank} + d_R=${m.qkRopeHeadDim}) × 2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
             }
           />
@@ -650,7 +653,7 @@ function MlaCompressionLens({
 
   const attn = getPrimaryAttn(spec);
   const tp = inputSummary.tpSize;
-  const kvElemBytes = inputSummary.kvCacheDtype === "int8" ? 1 : 2;
+  const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
   const curLayerBytes = 2 * getPerRankKvHeadLayout(attn, tp).localKvDim * kvElemBytes;
   const curPerRankBytes = q2.kvBytesPerTokenPerRank;
   const mlaPerRankBytes = mlaRefPlan!.fourQuestions.q2Capacity.kvBytesPerTokenPerRank;
@@ -736,6 +739,7 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
         model: spec,
         cardId: plan.card.id,
         weightPrecision: inputSummary.weightPrecision,
+        kvCacheDtype: inputSummary.kvCacheDtype,
         tpSize: 1,
         maxModelLen: inputSummary.maxModelLen,
         gpuMemoryUtilization: inputSummary.gpuMemoryUtilization,
@@ -744,6 +748,7 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
       spec,
       plan.card.id,
       inputSummary.weightPrecision,
+      inputSummary.kvCacheDtype,
       inputSummary.maxModelLen,
       inputSummary.gpuMemoryUtilization,
     ],
@@ -881,6 +886,7 @@ function MoeEpDispatchLens({
         model: targetModel,
         cardId: plan.card.id,
         weightPrecision: inputSummary.weightPrecision,
+        kvCacheDtype: inputSummary.kvCacheDtype,
         tpSize: tp,
         enableEp: true,
         maxModelLen: inputSummary.maxModelLen,
@@ -890,6 +896,7 @@ function MoeEpDispatchLens({
       targetModel,
       plan.card.id,
       inputSummary.weightPrecision,
+      inputSummary.kvCacheDtype,
       tp,
       inputSummary.maxModelLen,
       inputSummary.gpuMemoryUtilization,
@@ -901,6 +908,7 @@ function MoeEpDispatchLens({
         model: targetModel,
         cardId: plan.card.id,
         weightPrecision: inputSummary.weightPrecision,
+        kvCacheDtype: inputSummary.kvCacheDtype,
         tpSize: tp,
         enableEp: false,
         maxModelLen: inputSummary.maxModelLen,
@@ -910,6 +918,7 @@ function MoeEpDispatchLens({
       targetModel,
       plan.card.id,
       inputSummary.weightPrecision,
+      inputSummary.kvCacheDtype,
       tp,
       inputSummary.maxModelLen,
       inputSummary.gpuMemoryUtilization,
@@ -1292,6 +1301,7 @@ export function FormulaRulerView({
         model: effective.spec,
         cardId: state.cardId,
         weightPrecision: state.weightPrecision,
+        kvCacheDtype: state.kvCacheDtype,
         tpSize: state.tpSize,
         ppSize: 1,
         dpSize: 1,
@@ -1303,6 +1313,7 @@ export function FormulaRulerView({
       effective.spec,
       state.cardId,
       state.weightPrecision,
+      state.kvCacheDtype,
       state.tpSize,
       effectiveEnableEp,
       state.maxModelLen,
@@ -1325,6 +1336,7 @@ export function FormulaRulerView({
         presetId: effective.activePresetId ?? undefined,
         cardId: state.cardId,
         weightPrecision: state.weightPrecision,
+        kvCacheDtype: state.kvCacheDtype,
         tpSize: state.tpSize,
         ppSize: 1,
         dpSize: 1,
@@ -1353,6 +1365,7 @@ export function FormulaRulerView({
     effective.isCustomModel,
     state.cardId,
     state.weightPrecision,
+    state.kvCacheDtype,
     state.tpSize,
     state.enableEp,
     state.gpuMemoryUtilization,
@@ -1637,7 +1650,12 @@ export function FormulaRulerView({
                 value={state.weightPrecision}
                 onChange={(e) => activeStore.setWeightPrecision(e.target.value as RulerWeightPrecision)}
               >
-                {RULER_PRECISION_OPTIONS.map((opt) => (
+                {RULER_PRECISION_OPTIONS.filter(
+                  (opt) =>
+                    !isNativeFloat(opt.value) ||
+                    plan.card.family === "A5" ||
+                    state.weightPrecision === opt.value,
+                ).map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -1645,6 +1663,23 @@ export function FormulaRulerView({
               </select>
             </label>
 
+            <label className="wt-field" style={{ minWidth: 86 }}>
+              <span className="wt-field-label">KV 精度</span>
+              <select
+                className="wt-select"
+                data-testid="ruler-kv-select"
+                value={state.kvCacheDtype}
+                onChange={(e) => activeStore.setKvCacheDtype(e.target.value as KvCacheDtype)}
+              >
+                {KV_CACHE_DTYPES.filter(
+                  (k) => !isNativeFloat(k) || plan.card.family === "A5" || k === state.kvCacheDtype,
+                ).map((k) => (
+                  <option key={k} value={k}>
+                    {k === "hif8" ? "HiF8" : k.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="wt-field" style={{ minWidth: 86 }}>
               <span className="wt-field-label">TP 并行</span>
               <select

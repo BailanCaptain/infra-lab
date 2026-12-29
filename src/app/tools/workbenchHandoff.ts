@@ -21,6 +21,7 @@ import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructural
 import { type CaptureSettings, captureSettings } from "../../sim/modelspec/graphCapture";
 import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
+import { KV_CACHE_DTYPES, WEIGHT_PRECISION_IDS } from "../../sim/modelspec/precisions";
 import { MODEL_PRESETS } from "../../sim/modelspec/presets";
 import {
   ASCEND_TARGET_VERSIONS,
@@ -82,17 +83,9 @@ export {
   workbenchHandoffStore,
 };
 
-const ALLOWED_PRECISIONS = new Set<WeightPrecision>([
-  "bf16",
-  "fp16",
-  "w8a8",
-  "w8a8_dynamic",
-  "w4a8",
-  "fp8_block",
-  "w8a8sc_310p",
-]);
+const ALLOWED_PRECISIONS = new Set<WeightPrecision>(WEIGHT_PRECISION_IDS);
 
-const ALLOWED_KV_DTYPES = new Set<KvCacheDtype>(["auto", "int8", "mxfp8"]);
+const ALLOWED_KV_DTYPES = new Set<KvCacheDtype>(KV_CACHE_DTYPES);
 function isValidParallelSize(n: unknown): n is number {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= 64;
 }

@@ -1003,26 +1003,26 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     const parsedSlo = parseV25UrlParams(serializedSlo);
     expect(parsedSlo.slo).toEqual(customSlo);
 
-    // P2-9 & GPT P2-7: bare ?stage=live & S1 route to modern; S2–S4 preserve legacy V25 focus/divergence anchors unless wb.surface=2
+    // All replay URLs share Act 02. Fixed traces retain their original anchors.
     const bareLiveSnap = resolveWorkbenchUrlSnapshot(new URLSearchParams("stage=live"), presets);
     expect(bareLiveSnap.view).toEqual({ surface: "modern", stage: "live" });
     const legacyLiveSnap = resolveWorkbenchUrlSnapshot(
       new URLSearchParams("stage=live&wb.surface=v25"),
       presets,
     );
-    expect(legacyLiveSnap.view).toEqual({ surface: "v25", stage: "live" });
+    expect(legacyLiveSnap.view).toEqual({ surface: "modern", stage: "live", panel: "timeline" });
     expect(resolveWorkbenchUrlSnapshot(new URLSearchParams("wb.recipe=s1"), presets).view).toEqual({
       surface: "modern",
       stage: "deploy",
     });
     for (const recipe of ["s2", "s3", "s4"] as const) {
       const snap = resolveWorkbenchUrlSnapshot(new URLSearchParams(`wb.recipe=${recipe}`), presets);
-      expect(snap.view).toEqual({ surface: "v25", stage: "live" });
+      expect(snap.view).toEqual({ surface: "modern", stage: "live", panel: "timeline" });
       const optModern = resolveWorkbenchUrlSnapshot(
         new URLSearchParams(`wb.recipe=${recipe}&wb.surface=2`),
         presets,
       );
-      expect(optModern.view).toEqual({ surface: "modern", stage: "live" });
+      expect(optModern.view).toEqual(snap.view);
     }
 
     // GPT P1-4: recipe + conflicting preset/cmd drops wb.recipe on canonicalization and propagates blockers to both Plan A & Plan B

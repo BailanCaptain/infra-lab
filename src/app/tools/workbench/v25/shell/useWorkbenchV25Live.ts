@@ -12,7 +12,7 @@ import {
   createPlayableSourceFromSummary,
   type WorkbenchPlayableSource,
 } from "../../../../../sim/pareto/a3/workbenchV2Query";
-import type { Side, Stage } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import type { Side } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import {
   createInMemoryWorkbenchWorkerFactory,
   createWorkbenchSessionClient,
@@ -21,8 +21,7 @@ import {
   type WorkbenchSessionClient,
 } from "../../worker/workbenchWorkerClient";
 
-export interface UseWorkbenchV25LiveArgs {
-  readonly stage: Stage;
+interface UseWorkbenchV25LiveArgs {
   readonly side: Side;
   readonly revision: number;
   readonly modelInput: WorkbenchModelInput;
@@ -37,7 +36,6 @@ export interface UseWorkbenchV25LiveArgs {
 }
 
 export function useWorkbenchV25Live({
-  stage,
   side,
   revision,
   modelInput,
@@ -63,8 +61,8 @@ export function useWorkbenchV25Live({
     return clientRef.current;
   }, []);
 
-  // Synchronous SSR bootstrap ONLY when stage==="live" and kernels are already loaded in memory (§6.3)
-  if (!disabled && !clientRef.current && typeof window === "undefined" && stage === "live") {
+  // Bootstrap the selected trace synchronously for SSR when kernels are available.
+  if (!disabled && !clientRef.current && typeof window === "undefined") {
     const initClient = getClient();
     const targetOv =
       side === "B" && overridesB && reportB?.canSimulateLive
@@ -86,9 +84,10 @@ export function useWorkbenchV25Live({
     () => clientRef.current?.getSession() ?? null,
   );
   const [sessionPrimarySide, setSessionPrimarySide] = useState<Side>(() =>
-    side === "B" && !reportA.canSimulateLive && reportB?.canSimulateLive ? "B" : "A",
+    side === "B" && reportB?.canSimulateLive && (typeof window === "undefined" || !reportA.canSimulateLive)
+      ? "B"
+      : "A",
   );
-  const [isOpeningLive, setIsOpeningLive] = useState<boolean>(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const compiledClockCacheRef = useRef<Map<string, CompiledStepClock | null>>(new Map());
   const inFlightClockKeysRef = useRef<Set<string>>(new Set());
@@ -123,6 +122,7 @@ export function useWorkbenchV25Live({
   );
 
   useEffect(() => {
+    if (disabled) return;
     const client = getClient();
     const unsub = client.subscribe((next) => {
       setSession(next);
@@ -134,7 +134,7 @@ export function useWorkbenchV25Live({
         clientRef.current = null;
       }
     };
-  }, [getClient]);
+  }, [disabled, getClient]);
 
   // Deterministic run signature to avoid redundant worker restarts when nothing changed
   const desiredKey = useMemo(() => {
@@ -177,7 +177,6 @@ export function useWorkbenchV25Live({
 
     const seq = ++openSeqRef.current;
     const client = getClient();
-    setIsOpeningLive(true);
     setLiveError(null);
 
     try {
@@ -214,10 +213,6 @@ export function useWorkbenchV25Live({
       if (!client.isDisposed() && openSeqRef.current === seq) {
         setLiveError(err instanceof Error ? err.message : "启动运行现场推演失败");
       }
-    } finally {
-      if (!client.isDisposed() && openSeqRef.current === seq) {
-        setIsOpeningLive(false);
-      }
     }
   }, [
     reportA.canSimulateLive,
@@ -232,7 +227,6 @@ export function useWorkbenchV25Live({
     getClient,
   ]);
 
-  // Automatically open / refresh live trace worker whenever user is on Stage 02 (or Stage 03 trace mode).
   // Also clear stale session immediately when switching to an unsimulatable model/config.
   useEffect(() => {
     if (disabled || typeof window === "undefined") return;
@@ -241,17 +235,14 @@ export function useWorkbenchV25Live({
         openSeqRef.current++;
         loadedKeyRef.current = null;
         setSession(null);
-        setIsOpeningLive(false);
         setLiveError(reportA.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。");
       }
       return;
     }
-    if (stage === "deploy") return;
     if (loadedKeyRef.current === desiredKey && session !== null) return;
     void openOrSyncLiveSession();
   }, [
     disabled,
-    stage,
     desiredKey,
     session,
     reportA.canSimulateLive,
@@ -294,12 +285,5 @@ export function useWorkbenchV25Live({
     return null;
   }, [session, sessionPrimarySide, makeClockResolver, clockRevision]);
 
-  return {
-    session,
-    liveSourceA,
-    liveSourceB,
-    isOpeningLive,
-    liveError,
-    openOrSyncLiveSession,
-  };
+  return { liveSourceA, liveSourceB, liveError };
 }

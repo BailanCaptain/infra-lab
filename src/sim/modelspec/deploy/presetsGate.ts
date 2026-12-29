@@ -449,7 +449,15 @@ export function resolveEffectiveBlockSizeForTopology(params: {
       : requestedBlockSize;
   const stateShards = linearShards(spec, params.version, tpSize, params.pcpSize);
   if (sharedStatePool(spec))
-    return hybridBlockSize(spec, tpSize, numSpecTokens, baseBlockSize, kvElemBytes, stateShards);
+    return hybridBlockSize(
+      spec,
+      tpSize,
+      numSpecTokens,
+      baseBlockSize,
+      kvElemBytes,
+      stateShards,
+      kvCacheDtype,
+    );
   if (!isGlmKpoolHybridSpec(spec)) {
     return baseBlockSize;
   }
@@ -458,7 +466,7 @@ export function resolveEffectiveBlockSizeForTopology(params: {
   const kpool = Math.max(2, globalMla.indexKpool ?? 4);
   const minKernelAlign = kvCacheDtype === "int8" ? lcmInt(128, kpool * 16) : 128;
   const kernelAlign = Math.max(minKernelAlign, baseBlockSize);
-  const mlaLatentPerTok = Math.max(1, mlaSlotBytes(globalMla, kvElemBytes));
+  const mlaLatentPerTok = Math.max(1, mlaSlotBytes(globalMla, kvElemBytes, undefined, kvCacheDtype));
   const mambaPageSize = linearStateBytesPerSeqLayer(globalLin, stateShards, numSpecTokens).singleBlockBytes;
   const alignedHybridBlockSize = kernelAlign * Math.ceil(mambaPageSize / (kernelAlign * mlaLatentPerTok));
   return Math.max(baseBlockSize, alignedHybridBlockSize);

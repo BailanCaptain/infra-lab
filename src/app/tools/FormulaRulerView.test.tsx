@@ -30,6 +30,18 @@ afterEach(() => {
 });
 
 describe("FormulaRulerView & targetMachineStore", () => {
+  it("retains independent A5 weight and KV selections in the formula and Workbench link", () => {
+    const store = createTargetMachineStore(null);
+    store.setCardId("950pr-128g");
+    store.setWeightPrecision("mxfp8");
+    store.setKvCacheDtype("mxfp4");
+    const html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "kv-token-bytes", store }));
+    expect(html).toContain("0.53125B");
+    expect(html).toContain("39,168 B");
+    expect(html).toContain("card=950pr-128g");
+    expect(html).toContain("precision=mxfp8");
+    expect(html).toContain("kv=mxfp4");
+  });
   it("renders all 6 formula-ruler modes via WikiToolBlock SSR with real single-source numbers and zero placeholder", () => {
     const modes: readonly {
       mode: FormulaRulerMode;

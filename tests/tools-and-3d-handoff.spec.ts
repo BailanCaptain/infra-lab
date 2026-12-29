@@ -175,10 +175,10 @@ test.describe("工作台与 3D 硬件探索跨模块联动", () => {
 
     await page.goto("/#/tools?stage=live");
     await expect(page.getByTestId("tools-workbench")).toHaveAttribute("data-stage", "live");
-    await expect(page.getByTestId("v25-score-stage")).toBeVisible();
+    await expect(page.getByTestId("wb2-runtime")).toBeVisible();
 
     await page.goto("/#/tools?stage=perf");
-    await expect(page.getByTestId("tools-workbench")).toHaveAttribute("data-stage", "perf");
+    await expect(page.getByTestId("tools-workbench")).toHaveAttribute("data-stage", "live");
     await expect(page.getByTestId("wb25-perf-stage")).toBeVisible();
 
     expect(errors).toEqual([]);

@@ -74,7 +74,7 @@ export function ascendSupport(m: Model, version: AscendTargetVersion, p: PoolDep
   const base = "https://github.com/vllm-project/vllm-ascend/blob/" + env.commit + "/";
   const source = base + "docs/source/user_guide/support_matrix/supported_models.md";
   const guide = row?.guide ? base + "docs/source/tutorials/models/" + row.guide : undefined;
-  const state = mark(row?.state);
+  const state: SupportMark = !row && hardware === "950PR" ? "unverified" : mark(row?.state);
   // Newer matrices group the two series but explicitly limit feature cells to A3.
   const a2Restricted = hardware === "A2" && row?.onlyA3 === "1";
   const mode = SUPPORT_MATRIX_PRECISION_LABEL[p.weightPrecision];
@@ -109,7 +109,7 @@ export function ascendSupport(m: Model, version: AscendTargetVersion, p: PoolDep
   const reported =
     available && proposed > 0 && /^\d+$/.test(row?.[proposer] ?? "") ? Number(row?.[proposer]) : undefined;
   const feature = (key: string): SupportMark => {
-    if (!available) return "unknown";
+    if (!available) return state === "unverified" ? state : "unknown";
     if (key === proposer && reported !== undefined) return reported === proposed ? "yes" : "unknown";
     if (key === proposer && !row?.[key] && row?.SPEC === "no") return "no";
     return mark(row?.[key]);

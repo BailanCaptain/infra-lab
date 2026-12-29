@@ -18,6 +18,7 @@ import {
   buildHardwareDeployHref,
   buildHardwareDeployHrefFromCommand,
   buildOverlayV2FromPdReport,
+  buildOverlayV2FromSinglePlan,
   canRestoreDeployModelOnReturn,
   computeEpExpertRange,
   computeHardwareNodeSlotLayout,
@@ -36,6 +37,26 @@ import {
 import { resolveExperienceBackTarget, resolveExperienceWikiContextLink } from "./qwen-frame";
 
 describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令直跳 3D", () => {
+  it.each(["hif8", "mxfp8", "mxfp4"] as const)(
+    "keeps PR identity and %s in both overlay decoders",
+    (dtype) => {
+      const cardId = "950pr-128g";
+      const calc = { weightPrecision: dtype, kvCacheDtype: dtype };
+      const plan = evaluateDeployPlan({ model: "qwen3-8b", cardId, ...calc });
+      const encoded = encodeHardwareDeployOverlayV2(
+        buildOverlayV2FromSinglePlan(plan, { modelKey: "qwen3-8b", calc }),
+      );
+      expect(parseHardwareDeployOverlayV2(encoded)).toMatchObject({
+        pool: { cardId, cardGiB: 119.21, weightPrecision: dtype },
+        calc,
+      });
+      expect(parseDeployParam(encoded)).toMatchObject({
+        cardId,
+        targetModel: "ascend-950dt",
+        cardGiB: 119.21,
+      });
+    },
+  );
   it("uses the checkpoint head and conditional memory dimensions in the hardware overlay", () => {
     expect(resolveDeployModelStructuralSpec("deepseek-v4-1-flash")).toMatchObject({
       numLayers: 40,

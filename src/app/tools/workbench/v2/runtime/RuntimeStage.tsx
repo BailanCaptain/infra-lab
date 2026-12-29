@@ -1,9 +1,9 @@
+import type { EvidenceJump } from "./MetricEvidence";
 import "../../../../../design/workbench-v2-runtime.css";
-import { Box, ChartColumn, ChevronLeft, Pause, Play, Settings2 } from "lucide-react";
+import { ChartColumn, Settings2 } from "lucide-react";
 import {
   lazy,
   memo,
-  type RefObject,
   Suspense,
   useCallback,
   useEffect,
@@ -12,8 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router";
-import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import { requestMetrics, summarizeRunTtftAttribution } from "@/sim/pareto/a3/workbenchRequestMetrics";
 import {
   durationOf,
@@ -26,47 +24,39 @@ import {
   runtimeFacts,
   stepTimes,
 } from "@/sim/pareto/a3/workbenchRuntime";
-import { DUAL_DECODE, type RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
+import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import { classifyPdHandoffWaitAt } from "@/sim/pareto/a3/workbenchV2Query";
-import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import { isInteractiveOrEditableTarget } from "../../keyboard";
 import {
   createPlaybackClockStore,
   type PlaybackClockStore,
   usePlaybackClock,
 } from "../../playbackClockStore";
+import type { WorkbenchControllerResult } from "../../v25/shell/useWorkbenchController";
 import { stepClockToNeighbor } from "../../v25/shell/workbenchV25State";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "../deploy/causalHover";
-import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
-import { LoadControl, type LoadProps } from "../LoadControl";
+import { LoadControl } from "../LoadControl";
 import { MixedFlow } from "./MixedFlow";
 import { PdFlow } from "./PdFlow";
 import { PerformancePanel } from "./PerformancePanel";
 import { RequestTrace, TraceStrip } from "./RequestTrace";
 import { num, tag } from "./RuntimeDetails";
+import { RuntimeHeader, RuntimeHeaderTransport } from "./RuntimeHeader";
 import { SensitivityProbeCard } from "./SensitivityProbeCard";
 import { type ReplaySource, type RuntimeInput, useRuntimeSweep } from "./useRuntimeSweep";
 
+const loadEvidence = () => import("./RuntimeEvidence").then((m) => ({ default: m.RuntimeEvidence }));
+const RuntimeEvidence = import.meta.env.MODE === "test" ? (await loadEvidence()).default : lazy(loadEvidence);
+
 const loadAnalysisStage = () => import("./AnalysisStage").then((m) => ({ default: m.AnalysisStage }));
 const loadOperatorStage = () => import("./OperatorStage").then((m) => ({ default: m.OperatorStage }));
-const LazyAnalysisStage = lazy(loadAnalysisStage);
+const LazyAnalysisStage =
+  import.meta.env.MODE === "test" ? (await loadAnalysisStage()).default : lazy(loadAnalysisStage);
 const LazyOperatorStage = lazy(loadOperatorStage);
 
-interface Props extends RuntimeInput, LoadProps {
-  backTarget?: ToolsBackTarget;
-  experiment: ExperimentActions;
-  memory: RefObject<Map<string, { clock: number; speed: number }>>;
-  trigger: RefObject<HTMLButtonElement | null>;
-  night: boolean;
-  conditional: boolean;
-  modelName: string;
-  settingsOpen?: boolean;
-  causalSegment?: HbmCausalSegment | null;
-  onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
+interface Props extends RuntimeInput {
+  wb: WorkbenchControllerResult;
   onDeploy: () => void;
-  onSettings: () => void;
-  onSwitchTopology?: (topology: "mixed" | "pd") => void;
-  onPatch: (patch: WorkbenchConfigOverrides) => void;
 }
 
 function DiagnosisStrip({
@@ -356,60 +346,6 @@ function Conservation({ fact }: { fact: RuntimeFactSnapshot }) {
 }
 const MemoSensitivityProbeCard = memo(SensitivityProbeCard);
 
-function RuntimeHeaderTransport({
-  clockStore,
-  hasSource,
-  steps,
-  onSeek,
-}: {
-  clockStore: PlaybackClockStore;
-  hasSource: boolean;
-  steps: readonly number[];
-  onSeek: (ms: number) => void;
-}) {
-  const { clockMs, durationMs, playing, speed } = usePlaybackClock(clockStore);
-  return (
-    <div className="wb2-transport">
-      <button
-        type="button"
-        data-testid="wb2-play"
-        aria-label={playing ? "暂停" : "播放"}
-        disabled={!hasSource}
-        onClick={() => clockStore.togglePlay()}
-      >
-        {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-      </button>
-      <output>{(clockMs / 1000).toFixed(2)}s</output>
-      <input
-        aria-label="回放时钟"
-        data-testid="wb2-scrub"
-        type="range"
-        min={0}
-        max={durationMs}
-        step="any"
-        value={clockMs}
-        disabled={!hasSource}
-        onPointerDown={() => clockStore.setPlaying(false)}
-        onChange={(e) => onSeek(Number(e.target.value))}
-      />
-      <button
-        type="button"
-        disabled={!hasSource || clockMs >= durationMs}
-        onClick={() => onSeek(nextStepAt(steps, clockMs))}
-      >
-        单步
-      </button>
-      <button
-        type="button"
-        aria-label="播放倍速"
-        onClick={() => clockStore.setSpeed((cur) => (cur === 4 ? 0.25 : cur * 2))}
-      >
-        {speed}×
-      </button>
-    </div>
-  );
-}
-
 function RuntimeConservation({
   clockStore,
   source,
@@ -538,10 +474,16 @@ function RuntimeLiveFlowView({
 }
 
 function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; source: ReplaySource | null }) {
-  const { sweep, source, memory, night, load, onLoad, config: c, onPatch } = props;
+  const { sweep, wb } = props;
+  const { replayMemory: memory, changeLoad: onLoad, handlePatchDraftB: onPatch } = wb;
+  const [jump, setJump] = useState<(EvidenceJump & { load: RuntimeLoad }) | null>(null);
+  const source = jump?.replay ?? props.source;
+  const load = jump?.load ?? props.config.load;
+  const c = jump?.replay.src.deployment.effectiveConfig ?? props.config;
   const sectionRef = useRef<HTMLElement | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
-  const [panel, open] = useState<"ab" | "report" | null>(null);
+  const [localPanel, open] = useState<"ab" | "report" | null>(null);
+  const panel = wb.panel === "compare" ? "ab" : localPanel;
   const [bottomDeckTab, setBottomDeckTab] = useState<"perf" | "probe">("perf");
   const [abVariable, setAbVariable] = useState<"budget" | "ratio">("budget");
   const [laneIndex, inspectLane] = useState<number | null>(null);
@@ -561,7 +503,20 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
     [source, end, memory],
   );
   const pd = c.topology === "pd";
-  const measuring = !!props.experiment.measurement;
+  const showEvidence = useCallback(
+    (target: EvidenceJump, activeLoad: RuntimeLoad = props.config.load) => {
+      setJump({ ...target, load: activeLoad });
+      setFocus(target.focus.reqId);
+      inspectLane(null);
+    },
+    [props.config.load],
+  );
+  useEffect(() => {
+    if (!jump) return;
+    clockStore.setPlaying(false);
+    clockStore.seek(jump.focus.clockMs);
+  }, [jump, clockStore]);
+  const measuring = !!wb.experiment.measurement;
 
   useEffect(() => {
     const syncDomAndMemory = () => {
@@ -617,12 +572,26 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   const openCompare = useCallback(
     (variable: "budget" | "ratio" = "budget") => {
       clockStore.setPlaying(false);
+      setJump(null);
+      setFocus(null);
       setAbVariable(variable);
       open("ab");
     },
     [clockStore],
   );
-  const clearFocus = useCallback(() => setFocus(null), []);
+  const clearFocus = useCallback(() => {
+    setFocus(null);
+    setJump(null);
+    if (!jump) return;
+    requestAnimationFrame(() => {
+      const cell = jump.origin.isConnected
+        ? jump.origin
+        : sectionRef.current?.querySelector<HTMLButtonElement>(
+            `.wb2-metrics [data-metric="${jump.metric}"][data-stat="${jump.stat}"] button`,
+          );
+      cell?.focus();
+    });
+  }, [jump]);
 
   const selected = source?.src.requests.find((r) => r.id === focus);
   const trace = useMemo(
@@ -633,9 +602,8 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
     if (
       !source ||
-      panel ||
-      measuring ||
-      props.settingsOpen ||
+      (!jump && (panel || measuring)) ||
+      wb.settingsOpen ||
       e.defaultPrevented ||
       e.ctrlKey ||
       e.metaKey ||
@@ -644,7 +612,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
       return;
     if (e.key === "Escape") {
       if (laneIndex !== null) inspectLane(null);
-      else if (focus !== null) setFocus(null);
+      else if (focus !== null || jump) clearFocus();
       else return;
     } else {
       if (laneIndex !== null || isInteractiveOrEditableTarget(e.target)) return;
@@ -669,13 +637,14 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
       ref={sectionRef}
       className="wb2 wb2-live"
       data-testid="wb2-runtime"
-      data-night={night}
+      data-panel={jump ? "flow" : (panel ?? "flow")}
+      data-night={wb.viewport.theme === "basalt"}
       data-playing={initialClockSnap.playing}
       data-topology={c.topology}
       data-clock={initialClockSnap.clockMs}
       data-run={source?.src.identity.runId}
     >
-      {panel || measuring ? (
+      {(panel || measuring) && (
         <Suspense
           fallback={
             <div className="wb2-pending" role="status">
@@ -685,142 +654,133 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
         >
           <LazyAnalysisStage
             input={props}
+            suspended={!!jump}
+            onJump={showEvidence}
             current={sweep}
-            experiment={props.experiment}
+            experiment={wb.experiment}
             initial={measuring ? "report" : (panel ?? "report")}
             initialVariable={abVariable}
             clock={clockStore.getSnapshot().clockMs}
             deploy={props.onDeploy}
             close={() => {
               open(null);
+              if (props.wb.panel === "compare") props.wb.navigateRuntime(null);
               setAbVariable("budget");
-              props.experiment.reconcile(null);
+              wb.experiment.reconcile(null);
             }}
           />
         </Suspense>
-      ) : (
+      )}
+      {(jump || (!panel && !measuring)) && (
         <>
-          <header className="wb2-bar" data-testid="wb25-workbench-bar">
-            <div className="wb2-brand">
-              {props.backTarget?.fromPage && (
-                <Link
-                  className="wb2-back-link"
-                  to={{ pathname: props.backTarget.pathname, hash: props.backTarget.hash }}
-                  aria-label="返回章节"
-                  title={`返回 ${props.backTarget.fromPage}`}
-                  data-testid="wb2-back-to-wiki"
-                >
-                  <ChevronLeft size={15} />
-                  <span>返回章节</span>
-                </Link>
-              )}
-              <Box size={23} strokeWidth={1.45} />
-              infra-lab · 推理工作台
-              <ExperimentMenu live actions={props.experiment} label={props.modelName} pause={pause} />
-              <small>{props.conditional ? "条件仿真" : "推演估算"}</small>
-            </div>
-            <nav data-testid="wb25-stage-tabs" aria-label="工作台视图">
-              <button type="button" data-testid="wb25-tab-deploy" onClick={props.onDeploy}>
-                01 物理部署
-              </button>
-              <button type="button" data-testid="wb25-tab-live" aria-current="page">
-                02 运行与性能
-              </button>
-            </nav>
+          <RuntimeHeader wb={props.wb} pause={pause} onDeploy={props.onDeploy}>
             <RuntimeHeaderTransport
               clockStore={clockStore}
               hasSource={Boolean(source)}
               steps={steps}
               onSeek={seek}
             />
-          </header>
+          </RuntimeHeader>
           {inspecting && source && laneIndex !== null ? (
             <RuntimeOperatorHost
               clockStore={clockStore}
               source={source}
               laneIndex={laneIndex}
-              causalSegment={props.causalSegment ?? null}
-              onCausalSegmentChange={props.onCausalSegmentChange}
+              causalSegment={wb.causalSegment ?? null}
+              onCausalSegmentChange={wb.setCausalSegment}
               choose={inspectLane}
               back={() => inspectLane(null)}
             />
           ) : (
             <>
               <div className="wb2-summary wb2-live-tools">
-                <LoadControl load={load} live custom={props.custom} onLoad={onLoad} />
-                <select
-                  aria-label="运行架构"
-                  value={c.topology}
-                  onChange={(e) => {
-                    const nextTopo = e.target.value === "pd" ? "pd" : "mixed";
-                    if (props.onSwitchTopology) {
-                      props.onSwitchTopology(nextTopo);
-                    } else {
-                      onPatch(
-                        nextTopo === "pd"
-                          ? { topology: "pd", prefillInstances: 3, ...DUAL_DECODE }
-                          : { topology: "mixed", instanceCount: 1 },
-                      );
-                    }
-                  }}
-                >
-                  <option value="pd">P/D 分离</option>
-                  <option value="mixed">单机混部</option>
-                </select>
-                {pd ? (
-                  <select
-                    aria-label="网关策略"
-                    value={c.pdGatewayPolicy ?? "legacy-greedy"}
-                    onChange={(e) => {
-                      if (e.target.value === "motor-kv-aware" || e.target.value === "round-robin-proxy") {
-                        onPatch({ pdGatewayPolicy: e.target.value });
-                      }
-                    }}
-                  >
-                    {c.pdGatewayPolicy === undefined ? (
-                      <option value="legacy-greedy">网关 · 兼容贪心 (缺省)</option>
-                    ) : null}
-                    <option value="motor-kv-aware">网关 · MindIE Motor</option>
-                    <option value="round-robin-proxy">网关 · 轮询</option>
-                  </select>
+                {jump ? (
+                  <>
+                    <button
+                      type="button"
+                      className="wb2-plain"
+                      data-testid="wb2-evidence-return"
+                      onClick={clearFocus}
+                    >
+                      ← 返回 {jump.metric} {jump.stat}
+                    </button>
+                    <strong role="status">
+                      贡献请求 {tag(jump.focus.reqId!)} ·{" "}
+                      {jump.focus.stepIndex !== null ? `Step ${jump.focus.stepIndex} · ` : ""}
+                      {jump.focus.clockMs.toFixed(3)} ms
+                    </strong>
+                    <RuntimeConservation clockStore={clockStore} source={source} />
+                  </>
                 ) : (
-                  <span>共用 KV · 无跨机网关</span>
+                  <>
+                    <LoadControl load={load} live custom={!!wb.customJobs} onLoad={onLoad} />
+                    <select
+                      aria-label="运行架构"
+                      value={c.topology}
+                      onChange={(e) => {
+                        const nextTopo = e.target.value === "pd" ? "pd" : "mixed";
+                        wb.handleSwitchTopology(nextTopo);
+                      }}
+                    >
+                      <option value="pd">P/D 分离</option>
+                      <option value="mixed">单机混部</option>
+                    </select>
+                    {pd ? (
+                      <select
+                        aria-label="网关策略"
+                        value={c.pdGatewayPolicy ?? "legacy-greedy"}
+                        onChange={(e) => {
+                          if (e.target.value === "motor-kv-aware" || e.target.value === "round-robin-proxy") {
+                            onPatch({ pdGatewayPolicy: e.target.value });
+                          }
+                        }}
+                      >
+                        {c.pdGatewayPolicy === undefined ? (
+                          <option value="legacy-greedy">网关 · 兼容贪心 (缺省)</option>
+                        ) : null}
+                        <option value="motor-kv-aware">网关 · MindIE Motor</option>
+                        <option value="round-robin-proxy">网关 · 轮询</option>
+                      </select>
+                    ) : (
+                      <span>共用 KV · 无跨机网关</span>
+                    )}
+                    <select
+                      value={c.maxNumBatchedTokens}
+                      aria-label="批预算"
+                      onChange={(e) => onPatch({ maxNumBatchedTokens: Number(e.target.value) })}
+                    >
+                      {[...new Set([2048, 4096, 8192, c.maxNumBatchedTokens])]
+                        .sort((a, b) => a - b)
+                        .map((n) => (
+                          <option value={n} key={n}>
+                            批预算 · {num(n)} tok
+                          </option>
+                        ))}
+                    </select>
+                    <RuntimeConservation clockStore={clockStore} source={source} />
+                    <button type="button" className="wb2-plain" onClick={() => openCompare("budget")}>
+                      <Settings2 size={15} /> 调参 A/B 对比
+                    </button>
+                    <button
+                      type="button"
+                      className="wb2-plain"
+                      disabled={!source}
+                      onClick={() => {
+                        pause();
+                        open("report");
+                      }}
+                    >
+                      <ChartColumn size={15} /> 展开完整压测表
+                    </button>
+                  </>
                 )}
-                <select
-                  value={c.maxNumBatchedTokens}
-                  aria-label="批预算"
-                  onChange={(e) => onPatch({ maxNumBatchedTokens: Number(e.target.value) })}
-                >
-                  {[...new Set([2048, 4096, 8192, c.maxNumBatchedTokens])]
-                    .sort((a, b) => a - b)
-                    .map((n) => (
-                      <option value={n} key={n}>
-                        批预算 · {num(n)} tok
-                      </option>
-                    ))}
-                </select>
-                <RuntimeConservation clockStore={clockStore} source={source} />
-                <button type="button" className="wb2-plain" onClick={() => openCompare("budget")}>
-                  <Settings2 size={15} /> 调参 A/B 对比
-                </button>
-                <button
-                  type="button"
-                  className="wb2-plain"
-                  disabled={!source}
-                  onClick={() => {
-                    pause();
-                    open("report");
-                  }}
-                >
-                  <ChartColumn size={15} /> 展开完整压测表
-                </button>
               </div>
               {source ? (
                 <div
                   className="wb2-live-body"
                   data-testid="wb2-live-body"
                   data-trace={!!trace}
-                  data-causal-segment={props.causalSegment ?? ""}
+                  data-causal-segment={wb.causalSegment ?? ""}
                 >
                   <RuntimeLiveFlowView
                     clockStore={clockStore}
@@ -830,12 +790,12 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                     sweepX={sweep.x}
                     focus={focus}
                     trace={trace}
-                    causalSegment={props.causalSegment ?? null}
-                    onCausalSegmentChange={props.onCausalSegmentChange}
+                    causalSegment={wb.causalSegment ?? null}
+                    onCausalSegmentChange={wb.setCausalSegment}
                     onClearFocus={clearFocus}
                     onCompare={openCompare}
                     seek={seek}
-                    pick={pick}
+                    pick={jump ? (id) => (id === focus ? clearFocus() : pick(id)) : pick}
                     inspect={inspect}
                   />
                   {trace ? (
@@ -873,6 +833,8 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       {bottomDeckTab === "perf" ? (
                         <PerformancePanel
                           {...sweep}
+                          replay={source}
+                          onJump={showEvidence}
                           load={load}
                           choose={choose}
                           report={source.report}
@@ -911,16 +873,58 @@ function Series(props: Props) {
   return <Replay {...props} sweep={sweep} key={sweep.replay?.id ?? "pending"} source={sweep.replay} />;
 }
 
-export function RuntimeStage(props: Props) {
-  const { load, revision, side } = props;
+export function RuntimeStage({ wb }: { wb: WorkbenchControllerResult }) {
+  const { runtimeLoad: load, revision, effectiveSide: side, experimentId } = wb;
+  const onDeploy = () => {
+    wb.setMeasurement(null);
+    wb.handleSelectStage("deploy");
+  };
   // Exclude `load.slo` from `<Series key>` so editing SLO thresholds updates AISBench reports
   // & chart threshold lines reactively without tearing down or re-running sweep workers.
   const key = JSON.stringify([
     revision,
     side,
-    props.experimentId,
+    experimentId,
     load.kind,
     loadSlots(load.kind, loadValue(load)),
   ]);
-  return <Series key={key} {...props} />;
+  if ((wb.panel === "timeline" || wb.panel === "perf") && !wb.experiment.measurement) {
+    return (
+      <Suspense
+        fallback={
+          <div className="wb2-pending" role="status">
+            正在加载请求时间线与性能证据…
+          </div>
+        }
+      >
+        <RuntimeEvidence
+          key={[
+            revision,
+            wb.anchor.axisKind ?? (wb.panel === "perf" ? "closed" : "trace"),
+            wb.perfWorkloadPreset,
+          ].join(":")}
+          wb={wb}
+          onDeploy={onDeploy}
+        />
+      </Suspense>
+    );
+  }
+  return (
+    <Series
+      key={key}
+      wb={wb}
+      onDeploy={onDeploy}
+      revision={revision}
+      side={side}
+      experimentId={experimentId}
+      deployment={{
+        model: wb.modelInput,
+        scriptText: wb.scriptText,
+        overrides: side === "B" && wb.effectiveOverridesB ? wb.effectiveOverridesB : wb.effectiveOverridesA,
+      }}
+      config={{ ...wb.activeReport.effectiveConfig, load }}
+      jobs={wb.customJobs}
+      consent={wb.acceptTightBudgetRisk}
+    />
+  );
 }

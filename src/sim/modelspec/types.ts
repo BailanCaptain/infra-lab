@@ -181,6 +181,8 @@ export type QuantPrecisionToken =
   | "W4A16"
   | "FP8"
   | "FP8_DYNAMIC"
+  | "HIF8"
+  | "MXFP4"
   | "MXFP8"
   | (string & {});
 

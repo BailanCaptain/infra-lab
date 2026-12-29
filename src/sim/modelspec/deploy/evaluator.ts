@@ -19,6 +19,7 @@ import { validDeviceTotal } from "../deployCards";
 import { defaultSpeculativeMethod } from "../draftWeights";
 import { captureSettings, planGraphCapture } from "../graphCapture";
 import { placeDevices } from "../placement";
+import { kvDtypeBytes } from "../precisions";
 import { resolveSparseIndexer } from "../sparseIndexer";
 import type { ModelSpec } from "../types";
 import { collectQ1Findings } from "./findings";
@@ -246,7 +247,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   const hasKda = activeWave4Features.includes("KDA");
   const hasEngram = activeWave4Features.includes("Engram");
   // C8-MXFP (33/32 B/elem) is restricted to non-MLA FullAttentionSpec; MLA falls back to model dtype (2 B/elem)
-  const kvElemBytes = kvCacheDtype === "auto" ? 2 : kvCacheDtype === "int8" ? 1 : hasMla ? 2 : 33 / 32;
+  const kvElemBytes = kvDtypeBytes(kvCacheDtype, hasMla);
   const effectiveBlockSize = resolveEffectiveBlockSizeForTopology({
     version,
     pcpSize,
@@ -354,6 +355,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       engramDpSharedMemory: effectiveEngramDpSharedMemory,
       useV2ModelRunner,
       kvElemBytes,
+      kvCacheDtype,
       effectiveBlockSize,
       maxModelLen: lenForPp,
       maxNumSeqs,
@@ -387,7 +389,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       const a = layer.attention;
       if (a.kind === "linear_kda") continue;
       if (a.kind === "mla" || a.kind === "dsa") {
-        sum += mlaSlotBytes(a, kvElemBytes) + indexerBytesPerTokenLayer(a);
+        sum += mlaSlotBytes(a, kvElemBytes, undefined, kvCacheDtype) + indexerBytesPerTokenLayer(a);
       } else {
         sum += 2 * a.numKvHeads * a.headDim * kvElemBytes;
       }
@@ -809,7 +811,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     const ratio =
       kvState.latentBytesPerTokenPerLayer > 0 ? equivMha / kvState.latentBytesPerTokenPerLayer : 1;
     stage6Notes.push(
-      `MLA 潜向量压缩：单层每 token = ${mlaSlotFormula(mlaA, kvElemBytes)} = ${kvState.latentBytesPerTokenPerLayer} B（较等效 MHA ${equivMha.toLocaleString()} B 压缩 ${ratio.toFixed(1)}×）；` +
+      `MLA 潜向量压缩：单层每 token = ${mlaSlotFormula(mlaA, kvElemBytes, kvCacheDtype)} = ${kvState.latentBytesPerTokenPerLayer} B（较等效 MHA ${equivMha.toLocaleString()} B 压缩 ${ratio.toFixed(1)}×）；` +
         `单潜向量头（num_kv_heads_effective=1）在 TP=${tpSize} 下每卡全量复制，${dcpSize > 1 ? `经 DCP=${dcpSize} 沿序列轴切分后单卡均摊 ${(kvBytesPerTokenPerRank / KIB).toFixed(1)} KiB/tok` : `开启 DCP>1 方可沿序列轴切分（当前单卡 ${(kvBytesPerTokenPerRank / KIB).toFixed(1)} KiB/tok）`}。`,
     );
   }
@@ -994,6 +996,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     weightInfo: w,
     weightPrecision,
     kvElemBytes,
+    kvCacheDtype,
     kvState,
     tpSize,
     dpSize,
@@ -1424,6 +1427,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         engramDpSharedMemory: candEngramShared,
         useV2ModelRunner: true,
         kvElemBytes,
+        kvCacheDtype,
         effectiveBlockSize: recEffBlockSize,
         maxModelLen: recMaxModelLen,
         maxNumSeqs,

@@ -92,6 +92,8 @@ export function formatPrecisionLabel(precision: WeightPrecision): string {
       return "W8A8SC";
     case "w4a8":
       return "W4A8";
+    case "hif8":
+      return "HiF8";
     case "fp8_block":
       return "FP8 Block";
     case "fp16":

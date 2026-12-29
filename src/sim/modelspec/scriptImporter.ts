@@ -20,7 +20,7 @@ import {
 } from "./deployCalculator";
 import type { AscendCalcCardId } from "./deployCards";
 import { matchExtendedPresetId } from "./modelResolution";
-import { inferWeightPrecisionFromPath, normalizeWeightPrecisionAlias } from "./precisions";
+import { inferWeightPrecisionFromPath, isNativeFloat, normalizeWeightPrecisionAlias } from "./precisions";
 
 export type ImportedScriptRole = "standalone" | "prefill" | "decode";
 
@@ -147,7 +147,8 @@ function inferKvCacheDtype(rawKv: string | undefined, warnings: string[]): KvCac
   const kd = rawKv.trim().toLowerCase();
   if (kd === "auto") return "auto";
   if (kd === "int8" || kd === "c8") return "int8";
-  if (kd === "mxfp8" || kd === "fp8" || kd === "fp8_e4m3" || kd === "fp8_e4m3fn") return "mxfp8";
+  if (isNativeFloat(kd)) return kd;
+  if (kd === "fp8" || kd === "fp8_e4m3" || kd === "fp8_e4m3fn") return "mxfp8";
   warnings.push(`--kv-cache-dtype ${rawKv} 未直接映射，暂按 auto 处理。`);
   return undefined;
 }
@@ -159,7 +160,7 @@ function inferSuggestedCardId(parsed: ParsedVllmServeCommand): AscendCalcCardId 
     return "a3-die64g";
   }
   const ci = parsed.couplingInput;
-  if (ci.enableFusedMc2 === 3 || ci.cacheDtype === "mxfp8") return "950dt-128g";
+  if (ci.enableFusedMc2 === 3 || isNativeFloat(ci.cacheDtype)) return "950dt-128g";
   if (ci.enableFusedMc2 === 2 || ci.mc2CommAlg === "fullmesh_v2") return "a3-die64g";
   return undefined;
 }

@@ -4,6 +4,7 @@ import { type V4Layout, v4Layout } from "../deepseekV4Cache";
 import { mtpWeights } from "../draftWeights";
 import { fullPageToken, hybridLayout, qsaLayout, sharedStatePool } from "../hybridCache";
 import { type BlockLayout, blocksAtLength } from "../kvAdmission";
+import type { KvCacheDtype } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
 import type { AttentionSpec, LayerSpec, ModelSpec } from "../types";
 import {
@@ -79,6 +80,7 @@ export function computePerRankKvAndState(params: {
   ppSize: number;
   dcpSize: number;
   kvElemBytes: number;
+  kvCacheDtype?: KvCacheDtype | undefined;
   maxNumSeqs: number;
   numSpecTokens?: number;
   speculativeMethod?: string | undefined;
@@ -207,7 +209,7 @@ export function computePerRankKvAndState(params: {
       if (!skipMainKv) {
         if (a.kvSharedFrom !== undefined) mirroredKvSources.add(a.kvSharedFrom);
         const srcA = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
-        const latentFull = mlaSlotBytes(srcA, kvElemBytes);
+        const latentFull = mlaSlotBytes(srcA, kvElemBytes, undefined, params.kvCacheDtype);
         if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
         // MLA has 1 shared latent head: TP replicates it; only DCP > 1 shards along sequence axis
         localMainKvSlot += latentFull;
@@ -225,7 +227,7 @@ export function computePerRankKvAndState(params: {
         const srcA = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
         if (srcA.kvLoraRank !== undefined) {
           localMlaLayerCount += 1;
-          const latentFull = mlaSlotBytes(srcA, kvElemBytes);
+          const latentFull = mlaSlotBytes(srcA, kvElemBytes, undefined, params.kvCacheDtype);
           if (latentBytesPerTokenPerLayer === 0) latentBytesPerTokenPerLayer = latentFull;
           localMainKvSlot += latentFull;
           perTokenMainKv += latentFull / safeDcp;
@@ -278,7 +280,7 @@ export function computePerRankKvAndState(params: {
     indexerBytesPerTokenPerLayer = qsa.indexBytes / block;
   } else if (hybrid) {
     const ref = spec.layers.find((l) => l.attention.kind !== "linear_kda")!.attention;
-    const token = fullPageToken(ref, tpSize, kvElemBytes);
+    const token = fullPageToken(ref, tpSize, kvElemBytes, params.kvCacheDtype);
     const block = effectiveBlockSize ?? 128;
     // K3.1 uses an independent index page per local full layer, even when
     // projected recurrent groups need more slots than local full attention.
@@ -434,7 +436,7 @@ export function computePerRankKvAndState(params: {
     const mainSlotCount = Math.max(totalLocalMlaSlots, ...projectedMambaCounts);
     const smallSlotCount = totalLocalMlaSlots;
 
-    const mlaLatentPerTok = mlaSlotBytes(globalMla, kvElemBytes);
+    const mlaLatentPerTok = mlaSlotBytes(globalMla, kvElemBytes, undefined, params.kvCacheDtype);
     const mlaUnpaddedPage = blockSize * mlaLatentPerTok;
     const mambaUnpaddedPage = linearStateBytesPerSeqLayer(
       globalLin,

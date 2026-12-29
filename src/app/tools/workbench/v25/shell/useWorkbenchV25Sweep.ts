@@ -25,7 +25,6 @@ import type {
   LoadPoint,
   Side,
   Slo,
-  Stage,
   SweepInput,
   SweepPointSummary,
   SweepReply,
@@ -54,16 +53,8 @@ import {
   resolveParentJobsForIsolated,
 } from "./workbenchV25State";
 
-export interface ColdSweepRestoreTargetV25 {
-  readonly side: Side;
-  readonly axisKind: "closed" | "open";
-  readonly xValue: number;
-}
-
-export interface UseWorkbenchV25SweepArgs {
-  readonly stage: Stage;
+interface UseWorkbenchV25SweepArgs {
   readonly activeSide: Side;
-  readonly onChangeSide: (side: Side) => void;
   readonly experimentId: string;
   readonly revision: number;
   readonly modelInput: WorkbenchModelInput;
@@ -82,9 +73,6 @@ export interface UseWorkbenchV25SweepArgs {
   readonly liveSourceA: WorkbenchPlayableSource | null;
   readonly liveSourceB: WorkbenchPlayableSource | null;
   readonly importedAisBench: AisBenchImportResult | null;
-  readonly coldRestoreTarget?: ColdSweepRestoreTargetV25 | null;
-  readonly keepPinnedPointId?: string | null;
-  readonly disabled?: boolean | undefined;
 }
 
 interface SweepPointEntry {
@@ -160,9 +148,7 @@ function buildTraceSyntheticEntry(
 }
 
 export function useWorkbenchV25Sweep({
-  stage,
   activeSide,
-  onChangeSide,
   experimentId,
   revision,
   modelInput,
@@ -181,9 +167,6 @@ export function useWorkbenchV25Sweep({
   liveSourceA,
   liveSourceB,
   importedAisBench,
-  coldRestoreTarget = null,
-  keepPinnedPointId = null,
-  disabled = false,
 }: UseWorkbenchV25SweepArgs) {
   const sweepClientRef = useRef<WorkbenchSweepClient | null>(null);
   const getSweepClient = useCallback((): WorkbenchSweepClient => {
@@ -209,7 +192,8 @@ export function useWorkbenchV25Sweep({
   );
   const selectedXValueRef = useRef<number | null>(selectedXValue);
   selectedXValueRef.current = selectedXValue;
-  const [isSweeping, setIsSweeping] = useState<boolean>(() => Boolean(coldRestoreTarget));
+  const [isSweeping, setIsSweeping] = useState(perfAxisKind !== "trace" && !importedAisBench);
+  const [failure, setFailure] = useState<string | null>(null);
   const [hydratedByPointId, setHydratedByPointId] = useState<
     Readonly<Record<string, WorkbenchPlayableSource>>
   >({});
@@ -285,57 +269,50 @@ export function useWorkbenchV25Sweep({
     }
   }, [perfAxisKind, allAxisSlots, selectedXValue, initialAxisX]);
 
-  // Run sweep on Stage 03 closed/open axes OR during cold URL restore of a Stage 02 sweep point (SSR-safe)
+  // Keep both sides mounted while switching between a point and its evidence.
   useEffect(() => {
-    if (typeof window === "undefined" || disabled) return;
-    const isColdRestore = stage === "live" && coldRestoreTarget !== null;
-    if (stage !== "perf" && !isColdRestore) return;
-    if (importedAisBench) return;
-    const effectiveAxisKind: PerfAxisKindV25 = isColdRestore ? coldRestoreTarget.axisKind : perfAxisKind;
-    if (effectiveAxisKind === "trace") return;
-
+    if (typeof window === "undefined" || importedAisBench || perfAxisKind === "trace") return;
     const client = getSweepClient();
-    const jobs = buildV25SweepJobs(rawTrafficCsv, customJobs, perfWorkloadPreset, effectiveAxisKind);
-    const axes: readonly Axis[] = isColdRestore
-      ? [
-          coldRestoreTarget.axisKind === "closed"
-            ? { kind: "closed", concurrency: coldRestoreTarget.xValue }
-            : { kind: "open", rate: coldRestoreTarget.xValue, burstiness: 1, clientCap: null },
-        ]
-      : buildV25SweepAxes(effectiveAxisKind);
-
+    const jobs = sweepJobs;
+    const defaults = buildV25SweepAxes(perfAxisKind);
+    setFailure(null);
     const seq = ++sweepJobSeqRef.current;
     const sweepRev = allocateSharedSweepRevision();
     const jobIdA = `sweep-${experimentId}-r${revision}-A-${seq}`;
     const jobIdB = `sweep-${experimentId}-r${revision}-B-${seq}`;
 
-    const runA = !isColdRestore || coldRestoreTarget.side === "A";
-    const runB = Boolean(overridesB) && (!isColdRestore || coldRestoreTarget.side === "B");
-
-    if (runA) setEntriesA([]);
-    if (runB) setEntriesB([]);
+    const runB = Boolean(overridesB);
+    setEntriesA([]);
+    setEntriesB([]);
     setIsSweeping(true);
 
-    const preferredX = isColdRestore ? coldRestoreTarget.xValue : selectedXValueRef.current;
+    const preferredX = selectedXValueRef.current;
     const priorityAxis: Axis | null =
       preferredX !== null
-        ? effectiveAxisKind === "closed"
+        ? perfAxisKind === "closed"
           ? { kind: "closed", concurrency: preferredX }
           : { kind: "open", rate: preferredX, burstiness: 1, clientCap: null }
         : null;
 
-    let pending = (runA ? 1 : 0) + (runB ? 1 : 0);
-    if (pending === 0) {
+    const axes =
+      priorityAxis && !defaults.some((a) => extractXSlotForAxis(a) === preferredX)
+        ? [priorityAxis, ...defaults]
+        : defaults;
+    let pending = runB ? 2 : 1;
+    let active = true;
+    const onFailure = (error: Error) => {
+      if (!active) return;
+      setFailure(error.message);
       setIsSweeping(false);
-      return;
-    }
+    };
     const markOneDone = () => {
       pending--;
       if (pending <= 0) setIsSweeping(false);
     };
 
     const handleReply = (side: Side, jobId: string) => (reply: SweepReply) => {
-      if (reply.jobId !== jobId || reply.revision !== sweepRev) return;
+      if (!active || reply.jobId !== jobId || reply.revision !== sweepRev) return;
+      if (reply.type === "error") setFailure(reply.message);
       if (reply.type === "point") {
         const entry: SweepPointEntry = {
           jobId,
@@ -356,7 +333,7 @@ export function useWorkbenchV25Sweep({
       }
     };
 
-    if (runA) {
+    {
       const inputA: SweepInput = {
         jobId: jobIdA,
         revision: sweepRev,
@@ -374,10 +351,10 @@ export function useWorkbenchV25Sweep({
         tier: "full",
         slo,
       };
-      void client.startSweep(inputA, { priorityAxis, onReply: handleReply("A", jobIdA) });
+      void client.startSweep(inputA, { priorityAxis, onReply: handleReply("A", jobIdA) }).catch(onFailure);
     }
 
-    if (runB && overridesB) {
+    if (overridesB) {
       const inputB: SweepInput = {
         jobId: jobIdB,
         revision: sweepRev,
@@ -395,29 +372,25 @@ export function useWorkbenchV25Sweep({
         tier: "full",
         slo,
       };
-      void client.startSweep(inputB, { priorityAxis, onReply: handleReply("B", jobIdB) });
+      void client.startSweep(inputB, { priorityAxis, onReply: handleReply("B", jobIdB) }).catch(onFailure);
     }
 
     return () => {
-      if (runA) client.cancelSweep(jobIdA, sweepRev);
+      active = false;
+      client.cancelSweep(jobIdA, sweepRev);
       if (runB) client.cancelSweep(jobIdB, sweepRev);
     };
   }, [
-    disabled,
-    stage,
-    coldRestoreTarget,
     experimentId,
     revision,
     modelInput,
     scriptText,
-    rawTrafficCsv,
-    customJobs,
+    sweepJobs,
     overridesA,
     overridesB,
     acceptTightBudgetRisk,
     slo,
     perfAxisKind,
-    perfWorkloadPreset,
     importedAisBench,
     getSweepClient,
   ]);
@@ -526,30 +499,22 @@ export function useWorkbenchV25Sweep({
         );
         const sideKey = entry.point.side;
         const prevPinned = pinnedPointRef.current[sideKey];
-        if (prevPinned && prevPinned !== entry.point.id && prevPinned !== keepPinnedPointId) {
+        if (prevPinned && prevPinned !== entry.point.id) {
           client.releasePoint(prevPinned);
         }
         pinnedPointRef.current[sideKey] = entry.point.id;
         setHydratedByPointId((prev) => (prev[entry.point.id] ? prev : { ...prev, [entry.point.id]: src }));
         return src;
-      } catch {
+      } catch (error) {
+        setFailure(error instanceof Error ? error.message : "无法重建负载点");
         return null;
       }
     },
-    [hydratedByPointId, getSweepClient, makeSweepClockResolver, keepPinnedPointId],
+    [hydratedByPointId, getSweepClient, makeSweepClockResolver],
   );
 
   useEffect(() => {
-    const isColdRestore = stage === "live" && coldRestoreTarget !== null;
-    if (
-      typeof window === "undefined" ||
-      disabled ||
-      (stage !== "perf" && !isColdRestore) ||
-      importedAisBench
-    ) {
-      return;
-    }
-    if (perfAxisKind === "trace" && !isColdRestore) return;
+    if (typeof window === "undefined" || importedAisBench || perfAxisKind === "trace") return;
     if (
       activeEntryA &&
       activeEntryA.point.evidence.kind === "sim" &&
@@ -564,17 +529,7 @@ export function useWorkbenchV25Sweep({
     ) {
       void hydrateEntry(activeEntryB);
     }
-  }, [
-    disabled,
-    stage,
-    coldRestoreTarget,
-    perfAxisKind,
-    importedAisBench,
-    activeEntryA,
-    activeEntryB,
-    hydratedByPointId,
-    hydrateEntry,
-  ]);
+  }, [perfAxisKind, importedAisBench, activeEntryA, activeEntryB, hydratedByPointId, hydrateEntry]);
 
   const activeSourceA: WorkbenchPlayableSource | null = useMemo(() => {
     if (perfAxisKind === "trace") return liveSourceA;
@@ -786,25 +741,11 @@ export function useWorkbenchV25Sweep({
     ],
   );
 
-  const selectLoadPoint = useCallback(
-    (point: LoadPoint) => {
-      onChangeSide(point.side);
-      if (point.axis.kind === "closed") {
-        setSelectedXValue(point.axis.concurrency);
-      } else if (point.axis.kind === "open") {
-        setSelectedXValue(point.axis.rate);
-      }
-    },
-    [onChangeSide],
-  );
-
   return {
     seriesA,
     seriesB,
     allAxisSlots,
     activeLoadPoint,
-    activeEntryA,
-    activeEntryB,
     activeSourceA,
     activeSourceB,
     reportA,
@@ -816,8 +757,7 @@ export function useWorkbenchV25Sweep({
     setSelectedXValue,
     isolatedCache,
     isolatedStatus,
-    selectLoadPoint,
-    hydrateEntry,
+    failure,
     runIsolatedSingleRequest,
   };
 }

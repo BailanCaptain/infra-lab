@@ -1,3 +1,4 @@
+import { isNativeFloat } from "../../modelspec/precisions";
 import { EXPERIMENT_FIELD_BY_KEY } from "./experimentFieldRegistry";
 import type { RoleDeployment } from "./workbenchContracts";
 import type { WorkbenchDeploymentReport } from "./workbenchTrace";
@@ -325,12 +326,10 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     ...(role.enableEp ? { enable_expert_parallel: true } : {}),
     ...(enableEplb ? { enable_eplb: true, eplb_config: eplbConfig } : {}),
     ...(eager ? { enforce_eager: true } : { compilation_config: compilationConfig }),
-    ...(roleWeightPrecision.startsWith("w") ? { quantization: "ascend" } : {}),
-    ...(c.kvCacheDtype === "int8"
-      ? { kv_cache_dtype: "int8" }
-      : c.kvCacheDtype === "mxfp8"
-        ? { kv_cache_dtype: "mxfp8" }
-        : {}),
+    ...(roleWeightPrecision.startsWith("w") || isNativeFloat(roleWeightPrecision)
+      ? { quantization: "ascend" }
+      : {}),
+    ...(c.kvCacheDtype !== "auto" ? { kv_cache_dtype: c.kvCacheDtype } : {}),
     dtype: c.activationDtype === "float16" || roleWeightPrecision === "fp16" ? "float16" : "bfloat16",
     max_model_len: int(role.maxModelLen, 16777216),
     max_num_seqs: int(role.maxNumSeqs),

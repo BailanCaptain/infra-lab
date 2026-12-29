@@ -4,13 +4,14 @@ import { attachErrorCollector } from "./helpers/e2e-assertions";
 
 const coldLinks: ReadonlyArray<readonly [string, string, ...(string | RegExp)[]]> = [
   ["wb.recipe=s1", "wb2-deployment", "70,000", "部署受阻"],
-  ["wb.recipe=s2", "wb25-stage-body", "ITL 2.439 s", "8192/8192"],
-  ["wb.recipe=s3", "wb25-stage-body", "#17 在 P01 等 D01 空出序列槽", "槽 4/4"],
-  ["wb.recipe=s4", "wb25-stage-body", "首个分歧 #05 @ 68ms", "D 选路 D02→D04"],
+  ["wb.recipe=s2", "wb2-runtime", "ITL 2.439 s", "8192/8192"],
+  ["wb.recipe=s3", "wb2-runtime", "#17 在 P01 等 D01 空出序列槽", "槽 4/4"],
+  ["wb.recipe=s4", "wb2-runtime", "首个分歧 #05 @ 68ms", "D 选路 D02→D04"],
   ["wb.recipe=s5", "wb25-perf-stage", "−38.4%", "0.521 → 0.321"],
   ["stage=deploy", "wb2-deployment", /5\s*台\s*40\s*卡\s*\/\s*80\s*Die/, "EP32"],
-  ["stage=live", "wb2-runtime", "A01"],
-  ["stage=live&wb.surface=v25", "wb25-stage-body", "A01", "批预算 8192/8192"],
+  ["stage=live", "wb2-runtime", "单机混部执行引擎", "Node 0", "全程 · 72 请求"],
+  ["stage=live&wb.surface=v25", "wb2-runtime", "A01", "批预算 8192/8192"],
+  ["stage=compare", "wb5-analysis", "调参 A/B 对比"],
   ["stage=perf", "wb25-perf-stage", "并发 24", "Output tok/s"],
 ];
 
@@ -213,5 +214,76 @@ test("生产抽检 · WebGL、Worker 回包与浏览器 USTAR 下载", async ({ 
   expect(bytes.toString("ascii", 257, 262)).toBe("ustar");
   expect(bytes.includes("verification/expected-capacity.json")).toBe(true);
   console.log({ triangles, workers, bytes: bytes.length, errors });
+  expect(errors).toEqual([]);
+});
+
+test("Act 02 · percentile → paused request → originating compact and full report cells", async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  await page.goto("/#/tools?stage=live");
+  const runtime = page.getByTestId("wb2-runtime");
+  for (const table of [".wb2-metrics", ".wb5-table"]) {
+    if (table === ".wb5-table") await page.getByText("展开完整压测表").click();
+    const cell = page.locator(`${table} [data-metric="ITL"][data-stat="P95"] button`).first();
+    await expect(cell).toBeVisible();
+    const label = await cell.getAttribute("aria-label");
+    const request = Number(label?.split("#")[1]);
+    await cell.click();
+    await expect(page.getByTestId("wb3-strip")).toContainText(`#${String(request).padStart(2, "0")}`);
+    await expect(runtime).toHaveAttribute("data-playing", "false");
+    const status = runtime.getByRole("status").filter({ hasText: "贡献请求" });
+    await expect(status).toContainText("Step");
+    const time = Number((await status.innerText()).match(/([\d.]+) ms/)?.[1]);
+    expect(Number(await runtime.getAttribute("data-clock"))).toBeCloseTo(time, 3);
+    await page.getByTestId("wb2-evidence-return").click();
+    await expect(cell).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+test("Act 02 · recipe shortcuts, evidence strip, deep link restoration and reset", async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  await page.goto("/#/tools?stage=live");
+  const picker = page.getByLabel("运行视图与实验配方");
+  await picker.selectOption("s3");
+  const timeline = page.getByTestId("wb2-timeline");
+  await expect(timeline).toHaveAttribute("data-focus", "16");
+  await expect(timeline).toHaveAttribute("data-clock", "13669");
+  await picker.selectOption("s5");
+  await page.getByTestId("wb25-perf-mode-report").click();
+  const cell = page.getByTestId("wb25-ais-cell-ITL-P95");
+  await cell.click();
+  const params = new URLSearchParams(page.url().split("?")[1]);
+  await expect(timeline).toHaveAttribute("data-focus", params.get("wb.req")!);
+  await expect(timeline).toHaveAttribute("data-step", params.get("wb.step")!);
+  await expect(timeline).toHaveAttribute("data-clock", params.get("wb.t")!);
+  await page.getByText("返回 ITL P95", { exact: false }).click();
+  await expect(cell).toHaveAttribute("data-reverse-hit", "true");
+  await page.getByTestId("wb25-contributor-chip-0").click();
+  await expect(timeline).toBeVisible();
+  const time = await timeline.getAttribute("data-clock");
+  await page.reload();
+  await expect(timeline).toHaveAttribute("data-clock", time!);
+  await page.goto("/#/tools?stage=live&wb.v=25&wb.req=9999&fromPage=gqa");
+  await expect(page.getByRole("alert")).toContainText("INVALID_REQ_ID");
+  await page.getByTestId("wb25-unrecoverable-reset").click();
+  await expect(page.getByTestId("wb2-deployment")).toBeVisible();
+  await expect(page).toHaveURL(/fromPage=gqa/);
+  await expect(page).not.toHaveURL(/wb.req/);
+  expect(errors).toEqual([]);
+});
+
+test("Act 02 · lost Goodput sample opens B and returns to the original A curve", async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  await page.goto("/#/tools?wb.recipe=s5");
+  const workbench = page.getByTestId("tools-workbench");
+  await page.getByLabel("运行方案").selectOption("A");
+  await expect(workbench).toHaveAttribute("data-side", "A");
+  const sample = page.getByTestId(/^wb25-migration-lost-\d+$/).first();
+  await sample.click();
+  await expect(page.getByTestId("wb2-timeline")).toBeVisible();
+  await expect(workbench).toHaveAttribute("data-side", "B");
+  await page.getByRole("button", { name: /返回 .*Avg/ }).click();
+  await expect(page.getByTestId("wb25-perf-mode-curves")).toHaveAttribute("aria-pressed", "true");
+  await expect(workbench).toHaveAttribute("data-side", "A");
+  await expect(sample).toBeFocused();
   expect(errors).toEqual([]);
 });

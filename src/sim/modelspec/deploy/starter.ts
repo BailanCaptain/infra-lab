@@ -1,5 +1,6 @@
 import { type CudaGraphMode, DEFAULT_RULE_VERSION, type RuleVersion } from "../../rules/types";
 import { analyzeParams } from "../analyze";
+import { isNativeFloat } from "../precisions";
 import type { ModelSpec } from "../types";
 import { evaluateDeployPlan } from "./evaluator";
 import { findWave4DemoPreset, getMoeInfo, resolveSpecOrThrow, WAVE4_DEMO_PRESETS } from "./presetsGate";
@@ -67,7 +68,7 @@ function sanitizePrecisionForCard(
   if (precision === "w8a8sc_310p") {
     return isMoe ? "w8a8_dynamic" : "w8a8";
   }
-  if (precision === "fp8_block" && !card.supportsNativeFp8) {
+  if ((precision === "fp8_block" || isNativeFloat(precision)) && !card.supportsNativeFp8) {
     return isMoe ? "w8a8_dynamic" : "w8a8";
   }
   return precision;
@@ -199,9 +200,7 @@ export function solveMinimalViableColocatedPlan(input: DeployPlanInput): Colocat
   const maxPos = spec.maxPosition > 0 ? spec.maxPosition : 32768;
   const baseCudagraph: CudaGraphMode = card.family === "310P" ? "NONE" : (input.cudagraphMode ?? "PIECEWISE");
   const baseKv: KvCacheDtype =
-    (input.kvCacheDtype ?? "auto") === "mxfp8" && card.family !== "A5"
-      ? "auto"
-      : (input.kvCacheDtype ?? "auto");
+    isNativeFloat(input.kvCacheDtype) && card.family !== "A5" ? "auto" : (input.kvCacheDtype ?? "auto");
   const baseUtil =
     initial.headroomStatus === "overflow"
       ? card.family === "310P"

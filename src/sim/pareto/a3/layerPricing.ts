@@ -1,4 +1,5 @@
 import { fullExpertCoverage } from "../../modelspec/expertLayout";
+import { getWeightPrecisionSpec } from "../../modelspec/precisions";
 import { type Projection, rankProjections } from "../../modelspec/rankProjections";
 import type { LayerSpec, QuantModuleRole } from "../../modelspec/types";
 import type { Stack } from "./clockSupport";
@@ -190,7 +191,7 @@ export function pricingAssumptions({
  * Use the same rank dimensions and ordered precision aliases as capacity.
  * Checkpoint widths take precedence over model-level precision labels. */
 export function priceLayers({ spec, inputSummary: x, quantPrecisionMap: map }: Stack): Prices[] {
-  const linear = x.weightPrecision === "bf16" ? 2 : x.weightPrecision === "w4a8" ? 0.5 : 1;
+  const linear = getWeightPrecisionSpec(x.weightPrecision).bytesPerParam;
   const moe = x.weightPrecision === "w8a8" ? 2 : linear;
   const h = spec.hidden;
   const groups = new Map<string, Prices>();

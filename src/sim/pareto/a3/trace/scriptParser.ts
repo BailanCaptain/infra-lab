@@ -7,7 +7,7 @@ import {
 } from "../../../modelspec/modelResolution";
 import { bindCheckpoint, isModelslimLoaded } from "../../../modelspec/modelslim";
 import { parseHfConfig } from "../../../modelspec/parseHfConfig";
-import { inferWeightPrecisionFromPath } from "../../../modelspec/precisions";
+import { inferWeightPrecisionFromPath, KV_CACHE_DTYPES } from "../../../modelspec/precisions";
 import type { ModelSpec } from "../../../modelspec/types";
 import type { CudaGraphMode } from "../../../rules/types";
 import type { Job } from "../events";
@@ -226,7 +226,7 @@ function inferPrecisionFromPath(pathText: string): WeightPrecision | undefined {
 }
 
 function detectUnmodeledPrecisionTag(pathText: string): string | null {
-  const m = pathText.match(/(?:^|[-_/.])(w8a16|w4a16|awq|gptq|int4|nvfp4|mxfp4|fp4)(?:$|[-_/.])/i);
+  const m = pathText.match(/(?:^|[-_/.])(w8a16|w4a16|awq|gptq|int4|nvfp4|fp4)(?:$|[-_/.])/i);
   return m?.[1] ? m[1].toUpperCase() : null;
 }
 
@@ -277,7 +277,7 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
     );
   };
 
-  const VALID_KV_CACHE_DTYPES = new Set<KvCacheDtype>(["auto", "int8", "mxfp8"]);
+  const VALID_KV_CACHE_DTYPES = new Set<KvCacheDtype>(KV_CACHE_DTYPES);
   const VALID_CUDAGRAPH_MODES = new Set<CudaGraphMode>([
     "NONE",
     "PIECEWISE",
@@ -548,20 +548,12 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "kv-cache-dtype": {
-        if (rawVal === "hif8") {
-          const warning =
-            "--kv-cache-dtype hif8 自 v0.34.0 起可用，工作台尚未建模 hif8 KV 容量，已回退到 auto 估算。";
-          warnings.push(warning);
-          overrides.kvCacheDtype = "auto";
-          rejectUnmodeled(displayName, rawVal, line, warning);
-          return;
-        }
         if (!VALID_KV_CACHE_DTYPES.has(rawVal as KvCacheDtype)) {
           rejectUnmodeled(
             displayName,
             rawVal,
             line,
-            `昇腾推演当前仅建模 auto / int8 / mxfp8 KV 缓存类型，参数值 "${rawVal}" 未生效，已按未建模边界如实披露`,
+            `昇腾推演当前仅建模 auto / int8 / HiF8 / MXFP8 / MXFP4 KV 缓存类型，参数值 "${rawVal}" 未生效，已按未建模边界如实披露`,
           );
           return;
         }

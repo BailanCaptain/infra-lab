@@ -70,7 +70,7 @@ export function Walkthrough({
   const weightBytes = plan ? weightPrecisionBytes(effectivePrec) : spec.bytesPerParam || 2;
   const staticNoMoe = Boolean(plan && /MoE.*(?:FP16|BF16)/i.test(effectivePrec));
   const expertWeightBytes = plan ? (staticNoMoe ? 2 : weightBytes) : weightBytes;
-  const kvBytes = plan ? kvDtypeBytes(plan.inputSummary.kvCacheDtype) : 2;
+  const kvBytes = plan ? kvDtypeBytes(plan.inputSummary.kvCacheDtype, plan.wave4Arch.hasMla) : 2;
   const quantLayerEntry = plan?.quantPrecisionMap?.layers[graph.index];
   const moduleWeightBytes = useMemo(
     () =>
@@ -116,6 +116,7 @@ export function Walkthrough({
         expertWeightBytes,
         moduleWeightBytes,
         kvBytes,
+        kvCacheDtype: plan?.inputSummary.kvCacheDtype,
         rank,
         sharded:
           sharded &&
@@ -142,6 +143,7 @@ export function Walkthrough({
       expertWeightBytes,
       moduleWeightBytes,
       kvBytes,
+      plan?.inputSummary.kvCacheDtype,
       rank,
       sharded,
       isMoeLayer,

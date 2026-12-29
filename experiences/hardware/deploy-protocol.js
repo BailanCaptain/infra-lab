@@ -11,6 +11,7 @@ export const DEPLOY_CARDS = {
   'a2-32g': { model: 'atlas-800t-a2', slots: 8, dies: 1, ranks: 8, gib: 32, prefix: 'npu', dieWord: 'Rank' },
   'a3-die64g': { model: 'atlas-800i-a3', slots: 8, dies: 2, ranks: 16, gib: 64, prefix: 'npu', dieWord: 'Die' },
   '310p-24g': { model: 'atlas-800-3000', slots: 4, dies: 2, ranks: 8, gib: 24, prefix: 'card', dieWord: 'Chip' },
+  '950pr-128g': { model: 'ascend-950dt', slots: 8, dies: 1, ranks: 8, gib: 119.21, prefix: 'npu', dieWord: 'Rank' },
   '950dt-128g': { model: 'ascend-950dt', slots: 8, dies: 1, ranks: 8, gib: 144, prefix: 'npu', dieWord: 'Rank' },
 };
 
@@ -557,8 +558,8 @@ export const DEPLOY_OOM_LABELS = {
   headroom_risk: '录图逼近 1−u 余量风险',
 };
 
-const DEPLOY_ALLOWED_PRECISIONS = new Set(['bf16', 'fp16', 'w8a8', 'w8a8_dynamic', 'w4a8', 'fp8_block', 'w8a8sc_310p']);
-const DEPLOY_ALLOWED_KV_DTYPES = new Set(['auto', 'int8', 'mxfp8']);
+const DEPLOY_ALLOWED_PRECISIONS = new Set(['bf16', 'fp16', 'w8a8', 'w8a8_dynamic', 'w4a8', 'fp8_block', 'hif8', 'mxfp8', 'mxfp4', 'w8a8sc_310p']);
+const DEPLOY_ALLOWED_KV_DTYPES = new Set(['auto', 'int8', 'hif8', 'mxfp8', 'mxfp4']);
 const DEPLOY_ALLOWED_CUDAGRAPH = new Set(['NONE', 'PIECEWISE', 'FULL_DECODE_ONLY', 'FULL', 'FULL_AND_PIECEWISE']);
 const DEPLOY_WIRE_TO_CONNECTOR = {
   mc1: 'MooncakeConnectorV1',

@@ -8,6 +8,7 @@ import {
   probeGpuTier,
   recommendedDpr,
 } from "../wiki/scene-engine/gpuFuse";
+import { applyUnifiedToneMapping, STAGE_EXPOSURE_TOKENS } from "./stageCalibration";
 
 export type MonographTheme = "porcelain" | "basalt";
 export type MonographStageProfile = "hardware" | "hardware-embedded" | "hardware-deploy" | "workbench";
@@ -237,9 +238,10 @@ export function resolveMonographLighting(
   theme: MonographTheme,
 ): ProfileLightingValues {
   const night = theme === "basalt";
+  const exposure = STAGE_EXPOSURE_TOKENS[profile][theme];
   if (profile === "workbench") {
     return {
-      exposure: night ? 0.8 : 0.92,
+      exposure,
       envIntensity: night ? 0.68 : 0.53,
       hemiSky: night ? 0xeef3ff : 0xfffefa,
       hemiGround: night ? 0xbacbe7 : 0xe4ddd3,
@@ -257,7 +259,7 @@ export function resolveMonographLighting(
   }
   if (profile === "hardware-deploy") {
     return {
-      exposure: night ? 0.92 : 1.0,
+      exposure,
       envIntensity: night ? 0.72 : 0.48,
       hemiSky: night ? "#d8e3f5" : "#faf8f4",
       hemiGround: night ? "#161b26" : "#c8c2b8",
@@ -275,7 +277,7 @@ export function resolveMonographLighting(
   }
   const embedded = profile === "hardware-embedded";
   return {
-    exposure: embedded ? 0.85 : 1.12,
+    exposure,
     envIntensity: night ? 0.54 : 0.38,
     hemiSky: embedded ? "#f0f5ff" : "#f8f6ef",
     hemiGround: "#858c96",
@@ -309,8 +311,7 @@ export function applyMonographRigTheme(
   if (scene.fog instanceof THREE.Fog) {
     scene.fog.color.set(bgHex);
   }
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = cfg.exposure;
+  applyUnifiedToneMapping(renderer, profile, theme);
   scene.environmentIntensity = cfg.envIntensity;
 
   lights.hemisphere.color.set(cfg.hemiSky);

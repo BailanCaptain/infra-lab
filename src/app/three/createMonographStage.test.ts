@@ -6,21 +6,29 @@ import {
   MONOGRAPH_BG_HEX,
   resolveMonographLighting,
 } from "./createMonographStage";
+import { STAGE_EXPOSURE_TOKENS } from "./stageCalibration";
 
 describe("createMonographStage", () => {
+  it.each(["hardware", "hardware-embedded", "hardware-deploy", "workbench"] as const)(
+    "uses the shared exposure for both themes of %s",
+    (profile) => {
+      for (const theme of ["porcelain", "basalt"] as const) {
+        expect(resolveMonographLighting(profile, theme).exposure).toBe(STAGE_EXPOSURE_TOKENS[profile][theme]);
+      }
+    },
+  );
+
   it("resolves distinct Porcelain and Basalt lighting profiles", () => {
     const hwDay = resolveMonographLighting("hardware", "porcelain");
     const hwNight = resolveMonographLighting("hardware", "basalt");
-    expect(hwDay.exposure).toBe(1.12);
     expect(hwNight.envIntensity).toBeGreaterThan(hwDay.envIntensity);
 
     const embDay = resolveMonographLighting("hardware-embedded", "porcelain");
-    expect(embDay.exposure).toBe(0.85);
+    expect(embDay.keyIntensity).toBeLessThan(hwDay.keyIntensity);
 
     const wbDay = resolveMonographLighting("workbench", "porcelain");
     const wbNight = resolveMonographLighting("workbench", "basalt");
-    expect(wbDay.exposure).toBe(0.92);
-    expect(wbNight.exposure).toBe(0.8);
+    expect(wbDay.envIntensity).toBe(0.53);
     expect(wbNight.envIntensity).toBe(0.68);
   });
 
@@ -53,13 +61,18 @@ describe("createMonographStage", () => {
     );
     expect(`#${(scene.fog as THREE.Fog).color.getHexString().toUpperCase()}`).toBe(MONOGRAPH_BG_HEX.basalt);
     expect(scene.environmentIntensity).toBe(0.54);
-    expect(fakeRenderer.toneMapping).toBe(THREE.ACESFilmicToneMapping);
+    expect(fakeRenderer.toneMapping).toBe(THREE.AgXToneMapping);
+    expect(fakeRenderer.toneMappingExposure).toBe(STAGE_EXPOSURE_TOKENS.hardware.basalt);
+
+    applyMonographRigTheme(scene, fakeRenderer, lights, "hardware-deploy", "porcelain", false);
+    expect(scene.environmentIntensity).toBe(0.48);
+    expect(fakeRenderer.toneMappingExposure).toBe(STAGE_EXPOSURE_TOKENS["hardware-deploy"].porcelain);
 
     // Alpha embedded mode preserves null background
     const embeddedScene = new THREE.Scene();
     embeddedScene.background = null;
     applyMonographRigTheme(embeddedScene, fakeRenderer, lights, "hardware-embedded", "porcelain", true);
     expect(embeddedScene.background).toBeNull();
-    expect(fakeRenderer.toneMappingExposure).toBe(0.85);
+    expect(fakeRenderer.toneMappingExposure).toBe(STAGE_EXPOSURE_TOKENS["hardware-embedded"].porcelain);
   });
 });

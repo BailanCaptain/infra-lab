@@ -7,6 +7,14 @@ import { dsparkHeads, mtpWeights } from "../draftWeights";
 import { routedFractions } from "../expertLayout";
 import { linearShards } from "../hybridCache";
 import { outputNormCount } from "../layerTensors";
+import type { KvCacheDtype } from "../precisions";
+import {
+  getWeightPrecisionSpec,
+  isNativeFloat,
+  MICROBLOCK_GROUP_SIZE,
+  MXFP8_BYTES_PER_ELEM,
+  type NativeFloat,
+} from "../precisions";
 import { rankProjections } from "../rankProjections";
 import { retainedSfaProjections } from "../sfaProjection";
 import type { LayerSpec, ModelSpec, QuantModuleRole, QuantPrecisionMap, QuantPrecisionToken } from "../types";
@@ -60,6 +68,7 @@ export function mapSpecConfigQuantToWeightPrecision(raw: unknown): WeightPrecisi
   if (!norm || norm === "none" || norm === "null") return undefined;
   if (norm === "bf16" || norm === "bfloat16") return "bf16";
   if (norm === "fp16" || norm === "float16") return "fp16";
+  if (isNativeFloat(norm)) return norm;
   if (norm.includes("w4a8")) return "w4a8";
   if (norm.includes("w8a8sc")) return "w8a8sc_310p";
   if (norm.includes("w8a8_dynamic") || norm.includes("w8a8s")) return "w8a8_dynamic";
@@ -95,17 +104,29 @@ export function resolveDraftTpSize(
 }
 
 export interface ModuleQuantProfile {
-  kind: "float" | "int8" | "w4" | "mxfp8" | "fp8_block";
+  kind: "float" | "int8" | "w4" | NativeFloat | "fp8_block";
   /** 写入总权重字节的单价（MXFP8 为 33/32，含 E8M0 块缩放） */
   elemBytes: number;
-  /** 写入 WeightAnatomyBreakdown 纯权重桶的单价（MXFP8 为 1，其余同 elemBytes） */
+  /** 写入 WeightAnatomyBreakdown 纯权重桶的单价（MXFP8 为 1，MXFP4 为 0.5） */
   anatomyWeightElemBytes: number;
-  /** MXFP8 E8M0 块缩放每元素额外字节（1/32，其余为 0） */
-  mxfp8ScaleElemBytes: number;
+  /** MXFP8 / MXFP4 E8M0 块缩放每元素额外字节（1/32，其余为 0） */
+  mxScaleElemBytes: number;
   /** 是否属于量化权重（决定 weightNzMode=1 下是否应用 FRACTAL_NZ） */
   isQuantized: boolean;
   /** W4A8 按通道时为 0。 */
   groupSize: number;
+}
+
+function nativeProfile(kind: NativeFloat): ModuleQuantProfile {
+  const { bytesPerParam, weightBits } = getWeightPrecisionSpec(kind);
+  return {
+    kind,
+    elemBytes: bytesPerParam,
+    anatomyWeightElemBytes: weightBits / 8,
+    mxScaleElemBytes: bytesPerParam - weightBits / 8,
+    isQuantized: true,
+    groupSize: kind === "hif8" ? 0 : MICROBLOCK_GROUP_SIZE,
+  };
 }
 
 export function resolveTokenQuantProfile(
@@ -126,7 +147,7 @@ export function resolveTokenQuantProfile(
       kind: "float",
       elemBytes: 2,
       anatomyWeightElemBytes: 2,
-      mxfp8ScaleElemBytes: 0,
+      mxScaleElemBytes: 0,
       isQuantized: false,
       groupSize,
     };
@@ -136,7 +157,7 @@ export function resolveTokenQuantProfile(
       kind: "float",
       elemBytes: 4,
       anatomyWeightElemBytes: 4,
-      mxfp8ScaleElemBytes: 0,
+      mxScaleElemBytes: 0,
       isQuantized: false,
       groupSize,
     };
@@ -146,37 +167,20 @@ export function resolveTokenQuantProfile(
       kind: "w4",
       elemBytes: 0.5,
       anatomyWeightElemBytes: 0.5,
-      mxfp8ScaleElemBytes: 0,
+      mxScaleElemBytes: 0,
       isQuantized: true,
       groupSize,
     };
   }
-  if (upper === "MXFP8") {
-    return {
-      kind: "mxfp8",
-      elemBytes: 33 / 32,
-      anatomyWeightElemBytes: 1,
-      mxfp8ScaleElemBytes: 1 / 32,
-      isQuantized: true,
-      groupSize: 32,
-    };
-  }
+  const native = upper.toLowerCase();
+  if (isNativeFloat(native)) return nativeProfile(native);
   if (upper.startsWith("FP8")) {
-    if (card.family === "A5") {
-      return {
-        kind: "mxfp8",
-        elemBytes: 33 / 32,
-        anatomyWeightElemBytes: 1,
-        mxfp8ScaleElemBytes: 1 / 32,
-        isQuantized: true,
-        groupSize: 32,
-      };
-    }
+    if (card.family === "A5") return nativeProfile("mxfp8");
     return {
       kind: "fp8_block",
       elemBytes: 1,
       anatomyWeightElemBytes: 1,
-      mxfp8ScaleElemBytes: 0,
+      mxScaleElemBytes: 0,
       isQuantized: true,
       groupSize: 128,
     };
@@ -186,7 +190,7 @@ export function resolveTokenQuantProfile(
       kind: "int8",
       elemBytes: 1,
       anatomyWeightElemBytes: 1,
-      mxfp8ScaleElemBytes: 0,
+      mxScaleElemBytes: 0,
       isQuantized: true,
       groupSize,
     };
@@ -304,7 +308,13 @@ export function computeWeightsPerRank(params: {
   const effectiveSharedExpertDp = Boolean(enableSharedExpertDp && enableEp && tpSize > 1);
   const quantGroupSize = Math.max(0, Math.trunc(quantPrecisionMap?.groupSize ?? 0));
 
-  const isFp8Mxfp8 = weightPrecision === "fp8_block" && card.family === "A5" && spec.hidden % 32 === 0;
+  const isFp8Mxfp8 =
+    weightPrecision === "fp8_block" && card.family === "A5" && spec.hidden % MICROBLOCK_GROUP_SIZE === 0;
+  const native = isNativeFloat(weightPrecision)
+    ? nativeProfile(weightPrecision)
+    : isFp8Mxfp8
+      ? nativeProfile("mxfp8")
+      : undefined;
   const isInt8Quant =
     weightPrecision === "w8a8" || weightPrecision === "w8a8_dynamic" || weightPrecision === "w8a8sc_310p";
   const isW4a8 = weightPrecision === "w4a8";
@@ -316,8 +326,10 @@ export function computeWeightsPerRank(params: {
   let quantElemBytes = 2;
   let effectiveWeightPrecision: string = weightPrecision;
   if (isFp8Mxfp8) {
-    quantElemBytes = 33 / 32; // 1.03125 B/elem (1B FP8 + 1B E8M0 per 32 elems)
+    quantElemBytes = MXFP8_BYTES_PER_ELEM; // 1.03125 B/elem (1B FP8 + 1B E8M0 per 32 elems)
     effectiveWeightPrecision = "mxfp8 (33/32 B/elem)";
+  } else if (native) {
+    quantElemBytes = native.elemBytes;
   } else if (weightPrecision === "fp8_block") {
     quantElemBytes = 2;
     effectiveWeightPrecision = "unsupported-fp8";
@@ -330,18 +342,15 @@ export function computeWeightsPerRank(params: {
     quantElemBytes = 0.5;
   }
 
-  const isQuantizedLinear = isInt8Quant || isW4a8 || isFp8Mxfp8;
+  const isQuantizedLinear = isInt8Quant || isW4a8 || !!native;
   // Layer cost for contiguous PP stage
   const activeStage = stage ?? getContiguousPpStages(spec, ppSize)[0]!;
-  // For MXFP8 (33/32 B/elem), split pure weight bytes (1 B/elem) vs E8M0 scale bytes (1/32 B/elem) in anatomy so there is zero double-counting
-  const anatomyQuantWeightElemBytes = isFp8Mxfp8 ? 1 : quantElemBytes;
-  const mxfp8ScaleElemBytes = isFp8Mxfp8 ? 1 / 32 : 0;
-
-  const defaultLinearProfile: ModuleQuantProfile = {
-    kind: isFp8Mxfp8 ? "mxfp8" : isInt8Quant ? "int8" : isW4a8 ? "w4" : "float",
+  // Count MX scales once in total traffic and split them out only for the anatomy.
+  const defaultLinearProfile: ModuleQuantProfile = native ?? {
+    kind: isInt8Quant ? "int8" : isW4a8 ? "w4" : "float",
     elemBytes: quantElemBytes,
-    anatomyWeightElemBytes: anatomyQuantWeightElemBytes,
-    mxfp8ScaleElemBytes,
+    anatomyWeightElemBytes: quantElemBytes,
+    mxScaleElemBytes: 0,
     isQuantized: isQuantizedLinear,
     groupSize: quantGroupSize,
   };
@@ -349,7 +358,7 @@ export function computeWeightsPerRank(params: {
     kind: "float",
     elemBytes: floatElemBytes,
     anatomyWeightElemBytes: floatElemBytes,
-    mxfp8ScaleElemBytes: 0,
+    mxScaleElemBytes: 0,
     isQuantized: false,
     groupSize: quantGroupSize,
   };
@@ -378,7 +387,7 @@ export function computeWeightsPerRank(params: {
     eplbRedundantBytes: number;
     sharedExpertBytes: number;
     normRouterBytes: number;
-    mxfp8ExtraScaleBytes: number;
+    mxExtraScaleBytes: number;
   } => {
     const H = opts?.hiddenOverride ?? spec.hidden;
     const allowEplb = opts?.allowEplb ?? true;
@@ -429,7 +438,7 @@ export function computeWeightsPerRank(params: {
     let unquantLinearNzBytes = 0;
     let residentScaleBytes = 0;
     let activeScaleBytes = 0;
-    let mxfp8ExtraScaleBytes = 0;
+    let mxExtraScaleBytes = 0;
     let attentionBytes = 0;
     let denseMlpBytes = 0;
     let routedExpertBytes = 0;
@@ -445,13 +454,13 @@ export function computeWeightsPerRank(params: {
       const wBytes = pParams * profile.elemBytes;
       const anatBytes = pParams * profile.anatomyWeightElemBytes;
       const scBytes = computeLinearScaleBytes(pParams, pOutChannels, profile);
-      const mxBytes = pParams * profile.mxfp8ScaleElemBytes;
+      const mxBytes = pParams * profile.mxScaleElemBytes;
       if (profile.isQuantized) {
         quantWeightBytes += wBytes;
         activeQuantWeightBytes += wBytes;
         residentScaleBytes += scBytes;
         activeScaleBytes += scBytes;
-        mxfp8ExtraScaleBytes += mxBytes;
+        mxExtraScaleBytes += mxBytes;
       } else {
         nonQuantLinearBytes += wBytes;
         activeNonQuantLinearBytes += wBytes;
@@ -570,7 +579,7 @@ export function computeWeightsPerRank(params: {
             routedHidden * down,
             profile,
           );
-          mxfp8ExtraScaleBytes += rParams * profile.mxfp8ScaleElemBytes;
+          mxExtraScaleBytes += rParams * profile.mxScaleElemBytes;
         } else {
           nonQuantLinearBytes += wBytes;
           activeNonQuantLinearBytes += awBytes;
@@ -690,7 +699,7 @@ export function computeWeightsPerRank(params: {
       eplbRedundantBytes,
       sharedExpertBytes,
       normRouterBytes: normRouterParams * floatElemBytes,
-      mxfp8ExtraScaleBytes,
+      mxExtraScaleBytes,
     };
   };
 
@@ -709,7 +718,7 @@ export function computeWeightsPerRank(params: {
   let anatomyEplbRaw = 0;
   let anatomySharedRaw = 0;
   let anatomyNormRouterRaw = 0;
-  let anatomyMxfp8ScaleRaw = 0;
+  let anatomyMxScaleRaw = 0;
   for (const c of rankLayers) {
     nonQuantBytes += c.nonQuantBytes;
     activeNonQuantBytes += c.activeNonQuantBytes;
@@ -724,7 +733,7 @@ export function computeWeightsPerRank(params: {
     anatomyEplbRaw += c.eplbRedundantBytes;
     anatomySharedRaw += c.sharedExpertBytes;
     anatomyNormRouterRaw += c.normRouterBytes;
-    anatomyMxfp8ScaleRaw += c.mxfp8ExtraScaleBytes;
+    anatomyMxScaleRaw += c.mxExtraScaleBytes;
   }
 
   const sfaProjectionBytes = params.sfaPath
@@ -757,7 +766,7 @@ export function computeWeightsPerRank(params: {
       activeQuantWeightBytes += wBytes;
       residentScaleBytes += scBytes;
       activeScaleBytes += scBytes;
-      anatomyMxfp8ScaleRaw += embedParamsPerRank * prof.mxfp8ScaleElemBytes;
+      anatomyMxScaleRaw += embedParamsPerRank * prof.mxScaleElemBytes;
     } else {
       nonQuantBytes += wBytes;
       activeNonQuantBytes += wBytes;
@@ -790,10 +799,10 @@ export function computeWeightsPerRank(params: {
     const bytes = params * profile.elemBytes;
     if (profile.isQuantized) {
       const scale = computeLinearScaleBytes(params, channels, profile);
-      const mx = params * profile.mxfp8ScaleElemBytes;
+      const mx = params * profile.mxScaleElemBytes;
       quantWeightBytes += bytes;
       residentScaleBytes += scale;
-      anatomyMxfp8ScaleRaw += mx;
+      anatomyMxScaleRaw += mx;
       specDraftScaleRaw += scale + mx;
     } else {
       nonQuantBytes += bytes;
@@ -880,7 +889,7 @@ export function computeWeightsPerRank(params: {
         quantWeightBytes += dec.quantWeightBytes;
         residentScaleBytes += dec.residentScaleBytes;
         unquantLinearNzBytes += dec.unquantLinearNzBytes;
-        anatomyMxfp8ScaleRaw += dec.mxfp8ExtraScaleBytes;
+        anatomyMxScaleRaw += dec.mxExtraScaleBytes;
         const decPureWeight =
           dec.attentionBytes +
           dec.denseMlpBytes +
@@ -889,7 +898,7 @@ export function computeWeightsPerRank(params: {
           dec.sharedExpertBytes +
           dec.normRouterBytes;
         specDraftPureRaw += decPureWeight;
-        specDraftScaleRaw += dec.residentScaleBytes + dec.mxfp8ExtraScaleBytes;
+        specDraftScaleRaw += dec.residentScaleBytes + dec.mxExtraScaleBytes;
         specDraftNzTargetRaw +=
           card.forceWeightNz || weightNzMode === 2
             ? dec.quantWeightBytes + dec.unquantLinearNzBytes
@@ -924,7 +933,7 @@ export function computeWeightsPerRank(params: {
         quantWeightBytes += dec.quantWeightBytes;
         residentScaleBytes += dec.residentScaleBytes;
         unquantLinearNzBytes += dec.unquantLinearNzBytes;
-        anatomyMxfp8ScaleRaw += dec.mxfp8ExtraScaleBytes;
+        anatomyMxScaleRaw += dec.mxExtraScaleBytes;
         const decPureWeight =
           dec.attentionBytes +
           dec.denseMlpBytes +
@@ -933,7 +942,7 @@ export function computeWeightsPerRank(params: {
           dec.sharedExpertBytes +
           dec.normRouterBytes;
         specDraftPureRaw += decPureWeight;
-        specDraftScaleRaw += dec.residentScaleBytes + dec.mxfp8ExtraScaleBytes;
+        specDraftScaleRaw += dec.residentScaleBytes + dec.mxExtraScaleBytes;
         specDraftNzTargetRaw +=
           card.forceWeightNz || weightNzMode === 2
             ? dec.quantWeightBytes + dec.unquantLinearNzBytes
@@ -1023,7 +1032,7 @@ export function computeWeightsPerRank(params: {
 
   const forceAllNz = card.forceWeightNz || weightNzMode === 2;
   const mainNzApplied =
-    forceAllNz || (weightNzMode === 1 && (isInt8Quant || isW4a8 || (hasAnyQuantizedWeight && !isFp8Mxfp8)));
+    forceAllNz || (weightNzMode === 1 && (isInt8Quant || isW4a8 || (hasAnyQuantizedWeight && !native)));
   const nzTargetBytes = forceAllNz
     ? quantWeightBytes + unquantLinearNzBytes
     : mainNzApplied
@@ -1075,7 +1084,7 @@ export function computeWeightsPerRank(params: {
     sharedExpertBytes: Math.round(anatomySharedRaw),
     embedLmHeadBytes: Math.round(embedLmHeadRaw),
     normRouterBytes: Math.round(anatomyNormRouterRaw),
-    quantScaleBytes: Math.round(residentScaleBytes + anatomyMxfp8ScaleRaw + standaloneDraftScaleExtra),
+    quantScaleBytes: Math.round(residentScaleBytes + anatomyMxScaleRaw + standaloneDraftScaleExtra),
     nzPaddingBytes: nzPoint,
     engramNpuBytes: engramNpuWeightBytesPerRank,
     specDraftBytes: Math.round(specDraftPureRaw),
@@ -1192,7 +1201,13 @@ export function computeWeightsPerRank(params: {
   };
 
   const notes: string[] = [];
-  if (isFp8Mxfp8) {
+  if (isNativeFloat(weightPrecision)) {
+    notes.push(
+      getWeightPrecisionSpec(weightPrecision).displayLabel +
+        (native?.mxScaleElemBytes ? "，每 32 个元素共享 1 B E8M0。" : "，无共享尺度。") +
+        "词表、归一化与路由保持浮点。",
+    );
+  } else if (isFp8Mxfp8) {
     notes.push(
       "Ascend 950 加载期将原生分块 FP8 重分组为 MXFP8（33/32 = 1.03125 B/elem）；词表/norm/router 保持 BF16。",
     );
@@ -1309,6 +1324,7 @@ export function selectBottleneckPpStage(params: {
   engramDpSharedMemory?: boolean;
   useV2ModelRunner?: boolean;
   kvElemBytes: number;
+  kvCacheDtype?: KvCacheDtype | undefined;
   effectiveBlockSize: number;
   maxModelLen: number;
   maxNumSeqs: number;
@@ -1419,6 +1435,7 @@ export function selectBottleneckPpStage(params: {
       ppSize,
       dcpSize,
       kvElemBytes,
+      kvCacheDtype: params.kvCacheDtype,
       maxNumSeqs,
       numSpecTokens,
       ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),

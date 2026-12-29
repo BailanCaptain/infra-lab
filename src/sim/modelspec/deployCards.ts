@@ -1,11 +1,11 @@
 /**
- * 昇腾 5 款计算卡规格与节点上限单真源。
+ * 昇腾 6 款计算卡规格与节点上限单真源。
  * 由 `deployCalculator.ts` 统一 re-export 以保持外部导入 100% 向后兼容。
  */
 
 import { type AscendFamily, VERIFIED_COMMITS } from "../rules/types";
 
-export type AscendCalcCardId = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g";
+export type AscendCalcCardId = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g" | "950pr-128g";
 
 export type AscendInterconnectTier = "hccs" | "hccs-dual-die" | "pcie-duo" | "ub-mesh";
 
@@ -16,7 +16,9 @@ export interface AscendCalcCardSpec {
   enName: string;
   family: AscendFamily;
   /** Exact hardware column key used by `src/sim/modelspec/support/` tables. */
-  supportMatrixHardwareKey: "A2" | "A3" | "310P" | "950DT";
+  supportMatrixHardwareKey: "A2" | "A3" | "310P" | "950DT" | "950PR";
+  provenance?: "analytical";
+  peakMxfp4Tflops?: number;
   /** Official vllm-ascend Dockerfile name for this hardware family. */
   dockerfileName: string;
   /** Case-insensitive CLI / URL / metadata aliases normalized to this SKU ID. */
@@ -179,11 +181,13 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
   },
   {
     id: "950dt-128g",
-    name: "Ascend 950DT (A5 · 白皮书 144 GB 高配模拟档)",
+    name: "Ascend 950DT (A5 · Decode · 144 GB HiZQ · analytical)",
     shortName: "Ascend 950DT 144G",
-    enName: "Ascend 950DT (A5 · 144 GiB Whitepaper Profile)",
+    enName: "Ascend 950DT (A5 · 144 GB HiZQ, analytical)",
     family: "A5",
     supportMatrixHardwareKey: "950DT",
+    provenance: "analytical",
+    peakMxfp4Tflops: 1946,
     dockerfileName: "Dockerfile.a5",
     aliases: ["950dt-128g", "950dt", "950dt-144g", "950", "a5", "ascend-950dt"],
     hbmGiB: 144,
@@ -206,7 +210,41 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     halvesKvForWorkspace: false,
     interconnectNote: "Unified Bus 高速互联；原生支持 FP8 / MXFP8 / MXFP4 与 L0C→UB CV 融合",
     specNote:
-      "Cube BF16 峰值 486 TFLOPS、带宽 4.0 TB/s（脊点 121.5 FLOP/B）；《昇腾 950 NPU 架构白皮书》表 3-1 标称 950DT 高速内存 144 / 96 GB（4 栈，区别于 950PR 128 / 112 GB），此处按 144 GiB 容量作架构推演假设（若按十进制 GB 折算约为 134.11 GiB，实机以 OS 可见为准）",
+      "MXFP4 1946（Cube）/ 2007（Cube+Vector）TFLOPS，Cube BF16 峰值 486 TFLOPS、带宽 4.0 TB/s（脊点 121.5 FLOP/B）；《昇腾 950 NPU 架构白皮书》表 3-1 标称 950DT 高速内存 144 / 96 GB（4 栈，区别于 950PR 128 / 112 GB），此处按 144 GiB 容量作架构推演假设（若按十进制 GB 折算约为 134.11 GiB，实机以 OS 可见为准）",
+    sources: ["wiki:ascend-950-architecture", "wiki:roofline-and-metrics"],
+  },
+  {
+    id: "950pr-128g",
+    name: "Ascend 950PR (A5 · Prefill · 128 GB HiBL / 119.21 GiB · analytical)",
+    shortName: "Ascend 950PR 128 GB",
+    enName: "Ascend 950PR (128 GB decimal / 119.21 GiB binary)",
+    family: "A5",
+    supportMatrixHardwareKey: "950PR",
+    provenance: "analytical",
+    dockerfileName: "Dockerfile.a5",
+    aliases: ["950pr-128g", "950pr", "ascend-950pr", "950pr-128gb"],
+    hbmGiB: 119.21,
+    nominalHbmGiB: 119.21,
+    typicalVisibleHbmGiB: 114,
+    diesPerPhysicalCard: 1,
+    physicalCardHbmGiB: 119.21,
+    maxRanksPerNode: 8,
+    interconnectTier: "ub-mesh",
+    intraNodeLinkGBs: 800,
+    peakBf16Tflops: 432,
+    peakFp16Tflops: 432,
+    peakInt8Tops: 919,
+    peakFp8Tflops: 919,
+    peakMxfp4Tflops: 1730,
+    hbmBandwidthGBs: 1600,
+    supportsBf16: true,
+    supportsNativeFp8: true,
+    supportsNpugraphEx: true,
+    forceWeightNz: false,
+    halvesKvForWorkspace: false,
+    interconnectNote: "Unified Bus 2.0 · 节点内按 800 GB/s 试算",
+    specNote:
+      "《昇腾 950 NPU 架构白皮书》表 3-1 高配 Prefill 档。HiBL 128 GB decimal / 119.21 GiB binary，114 GiB 可见容量为假设。BF16/FP16 与 MXFP4 仅 Cube 为 432 / 1730 TFLOPS，Cube+Vector 为 486 / 1784 TFLOPS。FP8 919 TFLOPS 与 INT8 919 TOPS 均按 Cube+Vector。",
     sources: ["wiki:ascend-950-architecture", "wiki:roofline-and-metrics"],
   },
 ];

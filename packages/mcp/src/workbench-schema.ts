@@ -3,7 +3,7 @@ import { catalog } from "../../../src/sim/modelspec/catalog";
 import { DEPLOY_TOOL_NUMERIC_BOUNDS } from "../../../src/sim/modelspec/deploy/findings";
 import { ASCEND_CALC_CARD_IDS } from "../../../src/sim/modelspec/deployCards";
 import { WAVE4_DEMO_PRESETS } from "../../../src/sim/modelspec/deployCalculator";
-import { WEIGHT_PRECISION_IDS } from "../../../src/sim/modelspec/precisions";
+import { KV_CACHE_DTYPES, WEIGHT_PRECISION_IDS } from "../../../src/sim/modelspec/precisions";
 import { MODEL_PRESETS } from "../../../src/sim/modelspec/presets";
 import { GLM52_CHALLENGE_ID } from "../../../src/sim/pareto/a3/glm52ChallengePreset";
 import { CUDA_GRAPH_MODES, RULE_VERSIONS } from "../../../src/sim/rules/types";
@@ -28,7 +28,7 @@ export const WORKBENCH_PRESET_ID_SET = new Set<string>(WORKBENCH_PRESET_IDS);
 export const ASCEND_CARD_IDS = ASCEND_CALC_CARD_IDS;
 export const WEIGHT_PRECISION_VALUES = WEIGHT_PRECISION_IDS;
 
-export const KV_CACHE_DTYPE_VALUES = ["auto", "int8", "mxfp8"] as const;
+export const KV_CACHE_DTYPE_VALUES = KV_CACHE_DTYPES;
 export const RULE_VERSION_VALUES = RULE_VERSIONS;
 /** Broader wire-input schema accepting retired legacy versions (normalized to active execution version). */
 export const WIRE_RULE_VERSION_VALUES = WIRE_RULE_VERSIONS;

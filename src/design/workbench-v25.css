@@ -35,161 +35,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- 1. Single-Row Top WorkbenchBar (48px, §2.1) ---------- */
-.wb25-shell .wb25-bar {
-  flex: 0 0 48px;
-  height: 48px;
-  width: 100%;
-  border-bottom: 1px solid var(--color-line, #e2e0da);
-  background-color: var(--color-canvas, #f7f6f2);
-  padding: 0 var(--wb25-margin-x, 24px);
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-}
-
-.wb25-shell .wb25-bar-inner {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 16px;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-bar-model-btn {
-  flex: 0 0 auto;
-  max-width: 192px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--color-line, #e2e0da);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
-  color: var(--color-ink, #111315);
-  font-family: var(--font-mono, "JetBrains Mono", monospace);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-}
-
-.wb25-shell .wb25-bar-model-btn:hover {
-  border-color: var(--color-line-strong, #c9c6be);
-  background: var(--color-surface-sunken, #efece6);
-}
-
-.wb25-shell .wb25-bar-model-name {
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-stage-tabs {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  border: 1px solid var(--color-line, #e2e0da);
-  border-radius: var(--radius-sm, 4px);
-  overflow: hidden;
-  background: transparent;
-}
-
-.wb25-shell .wb25-stage-tab {
-  appearance: none;
-  border: 0;
-  border-right: 1px solid var(--color-line, #e2e0da);
-  background: transparent;
-  color: var(--color-ink-muted, #4e555e);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  height: 30px;
-  padding: 0 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.wb25-shell .wb25-stage-tab:last-child {
-  border-right: 0;
-}
-
-.wb25-shell .wb25-stage-tab.is-deploy,
-.wb25-shell .wb25-stage-tab.is-live {
-  width: 128px;
-  min-width: 128px;
-}
-
-.wb25-shell .wb25-stage-tab.is-perf {
-  width: 176px;
-  min-width: 176px;
-}
-
-.wb25-shell .wb25-stage-tab:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.wb25-shell .wb25-conditional-tag {
-  flex: 0 0 auto;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--color-weight, #c07a10);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-weight-soft, #fdf4e3);
-  color: var(--color-weight-ink, #8e5808);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-stage-tab:hover {
-  color: var(--color-ink, #111315);
-}
-
-.wb25-shell .wb25-stage-tab.is-active {
-  background: var(--color-ink, #111315);
-  color: var(--color-ink-inverse, #fcfbf9);
-  font-weight: 600;
-}
-
-.wb25-shell .wb25-bar-spacer {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-bar-context {
-  flex: 0 1 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-bar-topo-tag {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-ink-muted, #4e555e);
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-bar-live-tools,
-.wb25-shell .wb25-bar-perf-tools,
-.wb25-shell .wb25-bar-ab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
 .wb25-shell .wb25-seg {
   display: inline-flex;
   align-items: center;
@@ -242,37 +87,6 @@
   font-weight: 600;
 }
 
-.wb25-shell .wb25-req-search {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-}
-
-.wb25-shell .wb25-req-input {
-  width: 60px;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--color-line, #e2e0da);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-surface, #fcfbf9);
-  color: var(--color-ink, #111315);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.wb25-shell .wb25-select,
-.wb25-shell .wb25-speed-select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--color-line, #e2e0da);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-surface, #fcfbf9);
-  color: var(--color-ink, #111315);
-  font-size: 12px;
-  line-height: 16px;
-  cursor: pointer;
-}
-
 .wb25-shell .wb25-quiet-btn {
   appearance: none;
   height: 30px;
@@ -293,41 +107,6 @@
 
 .wb25-shell .wb25-quiet-btn:hover {
   border-color: var(--color-line-strong, #c9c6be);
-  background: var(--color-surface-sunken, #efece6);
-}
-
-.wb25-shell .wb25-ab-single-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-ink-muted, #4e555e);
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-params-btn {
-  flex: 0 0 auto;
-  height: 32px;
-  min-width: 76px;
-  padding: 0 12px;
-  border: 1px solid var(--color-line-strong, #c9c6be);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
-  color: var(--color-ink, #111315);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-
-.wb25-shell .wb25-params-btn:hover,
-.wb25-shell .wb25-params-btn.is-open {
   background: var(--color-surface-sunken, #efece6);
 }
 
@@ -374,10 +153,6 @@
   justify-content: stretch;
 }
 
-.wb25-shell .wb25-perf-headline .wb25-perf-controls {
-  display: none;
-}
-
 .wb25-shell .wb25-perf-quad-wrap {
   height: 100%;
   min-height: 0;
@@ -416,128 +191,8 @@
   min-height: 0;
 }
 
-/* Keep Stage 02 headline interactive buttons above the full-stage SVG overlay; WorkbenchBar owns mode switch */
 .wb25-shell .wb25-live-headline {
   z-index: 4;
-}
-
-.wb25-shell .wb25-live-headline .wb25-live-seg {
-  display: none;
-}
-
-/* ---------- 3. Single-Row Bottom TransportBar (48px, §2.1) ---------- */
-.wb25-shell .wb25-transport {
-  flex: 0 0 48px;
-  height: 48px;
-  width: 100%;
-  border-top: 1px solid var(--color-line, #e2e0da);
-  background-color: var(--color-canvas, #f7f6f2);
-  padding: 0 var(--wb25-margin-x, 24px);
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-}
-
-.wb25-shell .wb25-transport-inner {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-/* Stage 01 footer: prescriptions + single CTA */
-.wb25-shell .wb25-transport-deploy,
-.wb25-shell .wb25-transport-perf {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-rx-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: nowrap;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.wb25-shell .wb25-transport .wb25-rx-btn {
-  appearance: none;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--color-line-strong, #c9c6be);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
-  color: var(--color-ink, #111315);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  gap: 6px;
-}
-
-.wb25-shell .wb25-rx-btn:hover:not(:disabled) {
-  background: var(--color-surface-sunken, #efece6);
-  border-color: var(--color-ink-muted, #4e555e);
-}
-
-.wb25-shell .wb25-rx-btn.is-active {
-  border-color: var(--color-kv, #3658d8);
-  background: var(--color-kv-soft, #ebeef9);
-  color: var(--color-kv-ink, #243fa6);
-}
-
-.wb25-shell .wb25-rx-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.wb25-shell .wb25-rx-badge {
-  font-size: 12px;
-  line-height: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-weight-soft, #fdf4e3);
-  color: var(--color-weight-ink, #8e5808);
-}
-
-.wb25-shell .wb25-rx-summary {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 400;
-  color: var(--color-ink-muted, #4e555e);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-@media (max-width: 1360px) {
-  .wb25-shell .wb25-rx-summary {
-    display: none;
-  }
-}
-
-.wb25-shell .wb25-primary-btn.is-tight {
-  border-color: var(--color-weight, #c07a10);
-  background: var(--color-weight-soft, #fdf4e3);
-  color: var(--color-weight-ink, #8e5808);
-}
-
-.wb25-shell .wb25-primary-btn.is-tight:hover {
-  opacity: 0.92;
 }
 
 .wb25-shell .wb25-unrecoverable-stage {
@@ -549,6 +204,8 @@
   justify-content: center;
   gap: 12px;
   padding: 32px 24px;
+  overflow: auto;
+  color: var(--color-ink-muted);
   text-align: center;
   background: var(--color-canvas, #f7f6f2);
 }
@@ -563,6 +220,7 @@
 
 .wb25-shell .wb25-unrecoverable-reason {
   margin: 0;
+  overflow-wrap: anywhere;
   max-width: 560px;
   font-size: 14px;
   line-height: 20px;
@@ -589,167 +247,6 @@
 
 .wb25-shell .wb25-primary-btn:hover:not(:disabled) {
   opacity: 0.9;
-}
-
-.wb25-shell .wb25-primary-btn.is-blocked,
-.wb25-shell .wb25-primary-btn.is-disabled,
-.wb25-shell .wb25-primary-btn:disabled {
-  background: var(--color-surface-sunken, #efece6);
-  border-color: var(--color-line-strong, #c9c6be);
-  color: var(--color-ink-muted, #4e555e);
-  cursor: not-allowed;
-}
-
-.wb25-shell .wb25-primary-btn.is-blocked {
-  border-color: var(--color-danger, #c92a2a);
-  color: var(--color-danger-ink, #9b1c1c);
-  background: var(--color-danger-soft, #fcecec);
-}
-
-/* Stage 02 live player (§2.1: 40 play + 104 clock + 344 scrubber + 72 speed + 576 4-readouts) */
-.wb25-shell .wb25-transport-live {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-return-origin-btn {
-  flex: 0 0 auto;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--color-kv, #3658d8);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-kv-soft, #ebeef9);
-  color: var(--color-kv-ink, #243fa6);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.wb25-shell .wb25-play-btn {
-  flex: 0 0 40px;
-  width: 40px;
-  height: 32px;
-  border: 1px solid var(--color-line-strong, #c9c6be);
-  border-radius: var(--radius-sm, 4px);
-  background: transparent;
-  color: var(--color-ink, #111315);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.wb25-shell .wb25-play-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.wb25-shell .wb25-play-btn[aria-pressed="true"] {
-  border-color: var(--color-accent, #e04f26);
-  color: var(--color-accent, #e04f26);
-}
-
-.wb25-shell .wb25-clock-readout {
-  flex: 0 0 104px;
-  width: 104px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 600;
-  color: var(--color-ink, #111315);
-  white-space: nowrap;
-  text-align: right;
-}
-
-.wb25-shell .wb25-scrubber {
-  flex: 1 1 0;
-  min-width: 120px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--color-accent, #e04f26);
-  cursor: pointer;
-}
-
-.wb25-shell .wb25-scrubber:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.wb25-shell .wb25-speed-select {
-  flex: 0 0 72px;
-  width: 72px;
-}
-
-.wb25-shell .wb25-live-readouts {
-  flex: 0 0 576px;
-  width: 576px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  align-items: center;
-}
-
-.wb25-shell .wb25-readout-cell {
-  appearance: none;
-  border: 0;
-  border-left: 1px solid var(--color-line, #e2e0da);
-  background: transparent;
-  padding: 2px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  cursor: pointer;
-  text-align: left;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-readout-cell:hover {
-  background: var(--color-surface-sunken, #efece6);
-}
-
-.wb25-shell .wb25-readout-label {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-ink-muted, #4e555e);
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-readout-val {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--color-ink, #111315);
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-perf-footer-info {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-}
-
-.wb25-shell .wb25-perf-delta {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--color-ink, #111315);
-  white-space: nowrap;
-}
-
-.wb25-shell .wb25-perf-slo-tag {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-ink-muted, #4e555e);
-  white-space: nowrap;
 }
 
 /* ---------- 4. Overlay SettingsDrawer (min(440px, 100vw), §2.1) ---------- */
@@ -1027,28 +524,4 @@
   background: var(--color-kv-soft, #ebeef9);
   color: var(--color-kv-ink, #243fa6);
   border: 1px solid var(--color-kv, #3658d8);
-}
-
-/* Responsive compact breakpoints (<1280 / 1024 / 768) */
-@media (max-width: 1120px) {
-  .wb25-shell .wb25-bar {
-    padding: 0 12px;
-  }
-  .wb25-shell .wb25-bar-inner {
-    gap: 8px;
-  }
-  .wb25-shell .wb25-bar-model-btn {
-    max-width: 128px;
-  }
-  .wb25-shell .wb25-stage-tab.is-deploy,
-  .wb25-shell .wb25-stage-tab.is-live,
-  .wb25-shell .wb25-stage-tab.is-perf {
-    width: auto;
-    min-width: auto;
-    padding: 0 8px;
-  }
-  .wb25-shell .wb25-live-readouts {
-    flex: 0 1 360px;
-    width: auto;
-  }
 }

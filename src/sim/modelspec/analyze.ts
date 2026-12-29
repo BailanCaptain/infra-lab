@@ -7,6 +7,7 @@
  */
 import { groupedHeadCount, groupedTensors } from "./deepseekV41";
 import { layerTensors, outputNormCount } from "./layerTensors";
+import type { KvCacheDtype } from "./precisions";
 import { plePageBytes, qsaRing } from "./qwenFlashNext";
 import {
   type AttentionSpec,
@@ -409,16 +410,25 @@ export function indexerBytesPerTokenLayer(a: AttentionSpec): number {
  * A partial tile is a startup blocker; round up for the diagnostic only.
  */
 export const QSFA_TILE = 128;
-export function packedScaleBytes(a: AttentionSpec, bytes: number) {
+export function packedScaleBytes(a: AttentionSpec, bytes: number, dtype?: KvCacheDtype) {
+  // HiF8 uses per-tensor scales, not the per-tile INT8 QSFA layout.
+  if (dtype === "hif8") return 0;
   return bytes === 1 && a.kind === "dsa" && a.kvLoraRank && !a.v4 && !a.v41 && a.isKvSource === undefined
     ? 4 * Math.ceil(a.kvLoraRank / QSFA_TILE)
     : 0;
 }
-export function mlaSlotBytes(a: AttentionSpec, bytes: number, ropeBytes = Math.max(2, bytes)) {
-  return (a.kvLoraRank ?? 512) * bytes + (a.qkRopeHeadDim ?? 64) * ropeBytes + packedScaleBytes(a, bytes);
+export function mlaSlotBytes(
+  a: AttentionSpec,
+  bytes: number,
+  ropeBytes = Math.max(2, bytes),
+  dtype?: KvCacheDtype,
+) {
+  return (
+    (a.kvLoraRank ?? 512) * bytes + (a.qkRopeHeadDim ?? 64) * ropeBytes + packedScaleBytes(a, bytes, dtype)
+  );
 }
-export function mlaSlotFormula(a: AttentionSpec, bytes: number) {
-  const scale = packedScaleBytes(a, bytes);
+export function mlaSlotFormula(a: AttentionSpec, bytes: number, dtype?: KvCacheDtype) {
+  const scale = packedScaleBytes(a, bytes, dtype);
   const latent = a.kvLoraRank ?? 512,
     rope = a.qkRopeHeadDim ?? 64;
   if (bytes >= 2) return `(${latent} + ${rope}) × ${bytes} B`;
@@ -435,6 +445,7 @@ export function kvBytesPerTokenLayer(
   a: AttentionSpec,
   kvDtypeBytes: number,
   ropeDtypeBytes = Math.max(2, kvDtypeBytes),
+  dtype?: KvCacheDtype,
 ): number {
   if (a.kind === "linear_kda") return 0;
   if (a.v4) {
@@ -452,13 +463,13 @@ export function kvBytesPerTokenLayer(
     return (mainStateBytes + idxStateBytes) / ratio;
   }
   if (a.kind === "mla")
-    return a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes);
+    return a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes, dtype);
   if (a.kind === "dsa") {
     const base =
       a.kvSharedFrom !== undefined
         ? 0
         : a.kvLoraRank !== undefined
-          ? mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes)
+          ? mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes, dtype)
           : 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvDtypeBytes;
     return base + Math.max(0, indexerBytesPerTokenLayer(a));
   }

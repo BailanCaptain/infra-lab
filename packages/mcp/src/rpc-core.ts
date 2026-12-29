@@ -113,7 +113,7 @@ export const TOOLS = [
   },
   {
     name: "ascend_plan_deploy",
-    description: `Deterministic Ascend NPU memory, KV-cache capacity, HCCL buffer, and Roofline planner (zero hallucination). Accepts any of the ${CATALOG_PRESET_IDS.length} built-in model presets or a custom HuggingFace config.json object plus an Ascend card profile (a2-64g, a2-32g, a3-die64g, 310p-24g, 950dt-128g).`,
+    description: `Deterministic Ascend NPU memory, KV-cache capacity, HCCL buffer, and Roofline planner (zero hallucination). Accepts any of the ${CATALOG_PRESET_IDS.length} built-in model presets or a custom HuggingFace config.json object plus an Ascend card profile (a2-64g, a2-32g, a3-die64g, 310p-24g, 950dt-128g, 950pr-128g).`,
     inputSchema: {
       type: "object",
       properties: DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES,

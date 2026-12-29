@@ -1,7 +1,13 @@
-import { fmtBytes, kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
+import { fmtBytes, kvBytesPerTokenLayer, linearStateBytesPerSeqLayer, mlaSlotBytes } from "./analyze";
 import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import { buildLayerGraph, type LayerGraph, type Operator, type OpKind } from "./graph";
 import { computeEpExpertRange, parallelCoordinates } from "./placement";
+import {
+  HIF8_BYTES_PER_ELEM,
+  type KvCacheDtype,
+  MXFP4_BYTES_PER_ELEM,
+  MXFP8_BYTES_PER_ELEM,
+} from "./precisions";
 import type {
   AttentionSpec,
   LayerSpec,
@@ -52,6 +58,7 @@ export interface LayerExecutionConfig {
   expertWeightBytes?: number | undefined;
   moduleWeightBytes?: ((opKey: string) => number | undefined) | undefined;
   kvBytes: number;
+  kvCacheDtype?: KvCacheDtype | undefined;
   rank?: number | undefined;
   sharded?: boolean | undefined;
 }
@@ -158,6 +165,7 @@ export interface LayerExecutionPlan {
   };
 }
 
+export { kvDtypeBytes } from "./precisions";
 export function weightPrecisionBytes(precision: string): number {
   const head =
     precision
@@ -168,15 +176,11 @@ export function weightPrecisionBytes(precision: string): number {
     return 2;
   }
   if (head === "fp32" || head === "float32") return 4;
-  if (head.includes("mxfp8")) return 33 / 32;
+  if (head.includes("mxfp8")) return MXFP8_BYTES_PER_ELEM;
+  if (head.includes("mxfp4")) return MXFP4_BYTES_PER_ELEM;
+  if (head.includes("hif8")) return HIF8_BYTES_PER_ELEM;
   if (head.includes("w4") || head.includes("fp4") || head.includes("int4")) return 0.5;
   if (head.includes("w8") || head.includes("fp8") || head.includes("int8")) return 1;
-  return 2;
-}
-
-export function kvDtypeBytes(kvCacheDtype: string): number {
-  const k = kvCacheDtype.toLowerCase();
-  if (k === "int8" || k === "mxfp8" || k === "fp8") return 1;
   return 2;
 }
 
@@ -1458,12 +1462,12 @@ export function buildLayerExecution(
     0.5,
     Number.isFinite(config.expertWeightBytes) ? (config.expertWeightBytes as number) : weightBytes,
   );
-  const kvBytes = Math.max(1, Number.isFinite(config.kvBytes) ? config.kvBytes : 2);
+  const kvBytes = Math.max(0.5, Number.isFinite(config.kvBytes) ? config.kvBytes : 2);
   const actBytes = 2;
 
   const { mode: kvMode, label: kvLabel } = resolveKvMode(a);
   const localKvHeads = divCeil(a.numKvHeads, tpHeadGroups);
-  const kvPerTokLogical = kvBytesPerTokenLayer(a, kvBytes);
+  const kvPerTokLogical = kvBytesPerTokenLayer(a, kvBytes, undefined, config.kvCacheDtype);
   const globalKvPerTokPerRank = (() => {
     if (kvMode === "standard" && a.isKvSource !== true) {
       const mainKvLogical = 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvBytes;
@@ -1482,7 +1486,7 @@ export function buildLayerExecution(
       ? a.headDim * kvBytes
       : kvMode === "sliding_window"
         ? a.kind === "mla" || a.kvLoraRank !== undefined
-          ? ((a.kvLoraRank ?? 512) + (a.qkRopeHeadDim ?? 64)) * kvBytes
+          ? mlaSlotBytes(a, kvBytes, undefined, config.kvCacheDtype)
           : 2 * localKvHeads * a.headDim * kvBytes
         : 0;
 
@@ -1495,14 +1499,14 @@ export function buildLayerExecution(
           if (a.kvSharedFrom !== undefined) {
             const baseMain =
               srcAttn && srcAttn.kvLoraRank !== undefined
-                ? ((srcAttn.kvLoraRank ?? 512) + (srcAttn.qkRopeHeadDim ?? 64)) * kvBytes
+                ? mlaSlotBytes(srcAttn, kvBytes, undefined, config.kvCacheDtype)
                 : srcAttn
                   ? 2 * Math.max(1, srcAttn.numKvHeads) * Math.max(1, srcAttn.headDim) * kvBytes
-                  : ((a.kvLoraRank ?? 512) + (a.qkRopeHeadDim ?? 64)) * kvBytes;
+                  : mlaSlotBytes(a, kvBytes, undefined, config.kvCacheDtype);
             return baseMain / effectiveDcp;
           }
           const baseSrc = srcAttn
-            ? kvBytesPerTokenLayer(srcAttn, kvBytes)
+            ? kvBytesPerTokenLayer(srcAttn, kvBytes, undefined, config.kvCacheDtype)
             : ((a.kvHeadDim ?? a.kvLoraRank ?? a.headDim) * kvBytes) / Math.max(1, a.kvCompressRatio ?? 1);
           return baseSrc / effectiveDcp;
         })()

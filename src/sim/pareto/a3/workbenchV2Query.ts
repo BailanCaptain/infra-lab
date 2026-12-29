@@ -1,4 +1,5 @@
 import { mlaSlotBytes } from "../../modelspec/analyze";
+import { kvDtypeBytes } from "../../modelspec/precisions";
 import { getPerRankKvHeadLayout } from "../../modelspec/rankProjections";
 import { classifyWaitingQueuePriority, type MixedPreemptionEvent, projectWaitingQueueOrder } from "./events";
 import { causalPairs } from "./operatorClock";
@@ -1974,7 +1975,7 @@ function buildOperationAndTensorFacts(
       : src.deployment.primaryPlan;
   const blockSizeTokens = rolePlan.fourQuestions.q2Capacity.effectiveBlockSize;
   const tpSize = rolePlan.inputSummary.tpSize;
-  const kvBytes = rolePlan.inputSummary.kvCacheDtype === "int8" ? 1 : 2;
+  const kvBytes = kvDtypeBytes(rolePlan.inputSummary.kvCacheDtype, rolePlan.wave4Arch.hasMla);
   const fallbackMoeLayerIdx = rolePlan.spec.layers.findIndex((l) => l.mlp?.kind === "moe");
   const layerIdx = located ? located.layer.layerIndex : fallbackMoeLayerIdx >= 0 ? fallbackMoeLayerIdx : 0;
   const layerSpec = rolePlan.spec.layers[layerIdx];
@@ -2036,7 +2037,9 @@ function buildOperationAndTensorFacts(
       }
     }
     const { localKvDim } = getPerRankKvHeadLayout(att, tpSize);
-    const storage = att.kvLoraRank ? mlaSlotBytes(att, kvBytes) : 2 * localKvDim * kvBytes;
+    const storage = att.kvLoraRank
+      ? mlaSlotBytes(att, kvBytes, undefined, rolePlan.inputSummary.kvCacheDtype)
+      : 2 * localKvDim * kvBytes;
     estimatedKvReadBytes = reads * storage;
     kvReadEvidence = "modeled-cost";
   }

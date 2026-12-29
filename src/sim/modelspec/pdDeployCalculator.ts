@@ -1,4 +1,5 @@
 import { type CaptureSettings, captureSettings } from "./graphCapture";
+import { getWeightPrecisionSpec, isNativeFloat, kvDtypeBytes } from "./precisions";
 /**
  * PD 分离双池联合算账引擎（Prefill 池 + Decode 池）。
  * 共享同一份 `ResolvedModelSource`，独立调用 `evaluateDeployPlan` 核算 P / D 各自 7 级显存，
@@ -259,21 +260,20 @@ function resolveEffectiveAutoFloatDtype(plan: DeployPlanReport): "float16" | "bf
   return plan.spec.dtype === "float16" ? "float16" : "bfloat16";
 }
 
-function resolveEffectiveKvDtypeLabel(plan: DeployPlanReport): "float16" | "bfloat16" | "int8" | "mxfp8" {
+function resolveEffectiveKvDtypeLabel(
+  plan: DeployPlanReport,
+): "float16" | "bfloat16" | Exclude<KvCacheDtype, "auto"> {
   const kd = plan.inputSummary.kvCacheDtype;
   if (kd === "int8") return "int8";
-  if (kd === "mxfp8") {
+  if (isNativeFloat(kd)) {
     // Per deployCalculator.ts#L4693: MLA falls back to 2B float when mxfp8 KV is requested
-    return plan.wave4Arch.hasMla ? resolveEffectiveAutoFloatDtype(plan) : "mxfp8";
+    return kd === "mxfp8" && plan.wave4Arch.hasMla ? resolveEffectiveAutoFloatDtype(plan) : kd;
   }
   return resolveEffectiveAutoFloatDtype(plan);
 }
 
 function resolveKvElemBytesForPool(plan: DeployPlanReport): number {
-  const eff = resolveEffectiveKvDtypeLabel(plan);
-  if (eff === "int8") return 1;
-  if (eff === "mxfp8") return 33 / 32;
-  return 2;
+  return kvDtypeBytes(resolveEffectiveKvDtypeLabel(plan));
 }
 
 /**
@@ -703,7 +703,7 @@ function sanitizePoolPrecisionForCard(
   if (precision === "w8a8sc_310p") {
     return isMoe ? "w8a8_dynamic" : "w8a8";
   }
-  if (precision === "fp8_block" && !card.supportsNativeFp8) {
+  if ((precision === "fp8_block" || isNativeFloat(precision)) && !card.supportsNativeFp8) {
     return isMoe ? "w8a8_dynamic" : "w8a8";
   }
   if (forceFp16Float && precision === "bf16") {
@@ -897,12 +897,17 @@ function searchPoolCandidatesByTp(params: {
   const budgetBytes =
     Math.floor((basePool.totalDeviceGiB ?? card.hbmGiB) * GIB) * basePool.gpuMemoryUtilization;
   const minBytesPerParamForPrec = (prec: WeightPrecision): number => {
+    if (isNativeFloat(prec)) return getWeightPrecisionSpec(prec).bytesPerParam;
     if (prec === "w4a8") return 0.5;
     if (prec === "bf16" || prec === "fp16") return 1.95;
     return 0.95;
   };
   const isAlreadyQuantized = (prec: WeightPrecision): boolean =>
-    prec === "w8a8" || prec === "w8a8_dynamic" || prec === "fp8_block" || prec === "w8a8sc_310p";
+    isNativeFloat(prec) ||
+    prec === "w8a8" ||
+    prec === "w8a8_dynamic" ||
+    prec === "fp8_block" ||
+    prec === "w8a8sc_310p";
 
   for (let pIdx = 0; pIdx < precisionOrder.length; pIdx += 1) {
     const prec = precisionOrder[pIdx]!;
@@ -1067,7 +1072,10 @@ export function solveMinimalViablePdPlan(input: PdDeployPlanInput): PdAutoFixRes
   let targetConnector: SupportedPdConnector = input.connector;
   let alignedKv: KvCacheDtype =
     cleanOrigP.kvCacheDtype === cleanOrigD.kvCacheDtype ? cleanOrigP.kvCacheDtype : "auto";
-  if (alignedKv === "mxfp8" && (cleanOrigP.cardId !== "950dt-128g" || cleanOrigD.cardId !== "950dt-128g")) {
+  if (
+    isNativeFloat(alignedKv) &&
+    [cleanOrigP, cleanOrigD].some((pool) => getAscendCalcCard(pool.cardId).family !== "A5")
+  ) {
     alignedKv = "auto";
   }
   // If user requested GQA + int8 KV on MooncakeConnectorV1, switch to MooncakeLayerwiseConnector to satisfy rule

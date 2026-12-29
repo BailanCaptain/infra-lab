@@ -1,4 +1,5 @@
 import { indexerBytesPerTokenLayer, mlaSlotBytes } from "../../modelspec/analyze";
+import { kvDtypeBytes } from "../../modelspec/precisions";
 import { getPerRankKvHeadLayout } from "../../modelspec/rankProjections";
 import {
   type Execution,
@@ -290,7 +291,10 @@ export function operatorClock(
   const h = spec.hidden,
     world = tp * dp;
   const ep = x.enableEp ? world : 1;
-  const kvBytes = x.kvCacheDtype === "int8" ? 1 : 2;
+  const kvBytes = kvDtypeBytes(
+    x.kvCacheDtype,
+    spec.layers.some((l) => l.attention.kvLoraRank !== undefined),
+  );
   const layers = priceLayers(stack);
   const hasMoE = layers.some((g) => g.layer.mlp.kind === "moe");
   const assumptions = Object.freeze([...pricingAssumptions(stack)]);
@@ -1289,7 +1293,9 @@ export function operatorClock(
         fullReads += ctx;
       }
       const { localKvDim } = getPerRankKvHeadLayout(a, tp);
-      const storage = a.kvLoraRank ? mlaSlotBytes(a, kvBytes) : 2 * localKvDim * kvBytes;
+      const storage = a.kvLoraRank
+        ? mlaSlotBytes(a, kvBytes, undefined, x.kvCacheDtype)
+        : 2 * localKvDim * kvBytes;
       const dot = a.kvLoraRank ? 2 * a.kvLoraRank + (a.qkRopeHeadDim ?? 64) : 2 * a.headDim;
       // Mixed SFA submits one token-major tensor plus per-sequence lengths.
       // There is no matching mixed trace. Approximate the whole launch from

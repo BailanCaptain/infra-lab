@@ -19,7 +19,9 @@ import {
   sanitizeSpeculativeConfigRecord,
   WAVE4_DEMO_PRESETS,
 } from "../src/sim/modelspec/deployCalculator";
+import { ASCEND_CALC_CARD_IDS } from "../src/sim/modelspec/deployCards";
 import { parseHfConfig, UnsupportedModelError } from "../src/sim/modelspec/parseHfConfig";
+import { KV_CACHE_DTYPES, WEIGHT_PRECISION_IDS } from "../src/sim/modelspec/precisions";
 import { MODEL_PRESETS } from "../src/sim/modelspec/presets";
 import type { RuleVersion } from "../src/sim/rules/types";
 import {
@@ -74,17 +76,9 @@ const SHA256_RE = /^[a-f0-9]{64}$/;
 // WITHOUT mutating strict hashed `ToolEvidenceV1` receipts.
 export const wireRuleVersionSchema = z.enum(WIRE_RULE_VERSIONS);
 const ascendFamilySchema = z.enum(["A2", "A3", "310P", "A5"]);
-const cardIdSchema = z.enum(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]);
-const weightPrecisionSchema = z.enum([
-  "bf16",
-  "fp16",
-  "w8a8",
-  "w8a8_dynamic",
-  "w4a8",
-  "fp8_block",
-  "w8a8sc_310p",
-]);
-const kvCacheDtypeSchema = z.enum(["auto", "int8", "mxfp8"]);
+const cardIdSchema = z.enum(ASCEND_CALC_CARD_IDS);
+const weightPrecisionSchema = z.enum(WEIGHT_PRECISION_IDS);
+const kvCacheDtypeSchema = z.enum(KV_CACHE_DTYPES);
 const cudagraphModeSchema = z.enum(["NONE", "PIECEWISE", "FULL_DECODE_ONLY", "FULL", "FULL_AND_PIECEWISE"]);
 
 const ALLOWED_PRESET_IDS = new Set<string>([

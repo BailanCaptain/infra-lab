@@ -1,4 +1,5 @@
 import { linearStateBytesPerSeqLayer, mlaSlotBytes } from "./analyze";
+import type { KvCacheDtype } from "./precisions";
 import { plePageBytes, qsaRing } from "./qwenFlashNext";
 import type { AttentionSpec, LayerSpec, ModelSpec } from "./types";
 
@@ -38,8 +39,8 @@ export function sharedStatePool(spec: ModelSpec) {
   );
 }
 
-export function fullPageToken(attn: AttentionSpec, tp: number, elem: number) {
-  if (attn.kvLoraRank) return mlaSlotBytes(attn, elem);
+export function fullPageToken(attn: AttentionSpec, tp: number, elem: number, dtype?: KvCacheDtype) {
+  if (attn.kvLoraRank) return mlaSlotBytes(attn, elem, undefined, dtype);
   return 2 * (attn.qsa ? 2 : elem) * Math.max(1, Math.ceil(attn.numKvHeads / tp)) * attn.headDim;
 }
 
@@ -55,10 +56,11 @@ export function hybridBlockSize(
   base: number,
   elem: number,
   stateShards: number,
+  dtype?: KvCacheDtype,
 ) {
   const attn = spec.layers.find((l) => l.attention.kind !== "linear_kda")?.attention;
   if (!attn) return base;
-  const token = fullPageToken(attn, tp, elem);
+  const token = fullPageToken(attn, tp, elem, dtype);
   let state = 0;
   for (const layer of spec.layers) {
     state = Math.max(state, linearStateBytesPerSeqLayer(layer.attention, stateShards, k).singleBlockBytes);

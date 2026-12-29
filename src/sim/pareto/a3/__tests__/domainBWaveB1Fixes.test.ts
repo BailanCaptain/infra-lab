@@ -413,7 +413,7 @@ describe("Ascend scheduler and runner constraints", () => {
     expect(resolveCapability(disabled, axis).kind).not.toBe("blocked");
   });
 
-  it.each(["0", "1"])("flags legacy runner=%s accurately and reports the HIF8 capacity fallback", (value) => {
+  it.each(["0", "1"])("flags legacy runner=%s accurately and retains the modeled HiF8 KV dtype", (value) => {
     const audit = parseWorkbenchScript(
       `export VLLM_USE_V2_MODEL_RUNNER=${value}\n${serve} --kv-cache-dtype hif8`,
     );
@@ -423,9 +423,9 @@ describe("Ascend scheduler and runner constraints", () => {
     } else {
       expect(audit.warnings.join(" ")).toContain("已冗余");
     }
-    expect(audit.warnings.join(" ")).toMatch(/hif8.*KV.*auto/);
+    expect(audit.warnings.join(" ")).not.toMatch(/hif8.*KV.*auto/);
     expect(audit.extractedOverrides.useV2ModelRunner).toBeUndefined();
-    expect(audit.extractedOverrides.kvCacheDtype).toBe("auto");
+    expect(audit.extractedOverrides.kvCacheDtype).toBe("hif8");
   });
 
   it("omits the runner toggle from every pack file and SRF from decode", () => {

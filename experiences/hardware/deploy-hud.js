@@ -153,6 +153,7 @@ export function createDeployHud(ctx){
    return s;
   };
 
+  const skuLabel=pool=>pool.cardId==='950pr-128g'?'950PR · analytical':MODELS[pool.targetModel]?.short||pool.cardId;
   const left=document.createElement('nav');
   left.className='deploy-capsule-group';
   left.dataset.testid='deploy-breadcrumbs';
@@ -164,8 +165,8 @@ export function createDeployHud(ctx){
 
   if(ctx.level==='pd-overview'&&ctx.deploySession.mode==='pd'){
    const pPool=ctx.deploySession.prefill,dPool=ctx.deploySession.decode;
-   const pShort=MODELS[pPool.targetModel]?.short||pPool.cardId;
-   const dShort=MODELS[dPool.targetModel]?.short||dPool.cardId;
+   const pShort=skuLabel(pPool);
+   const dShort=skuLabel(dPool);
    const connShort={MooncakeConnectorV1:'Mooncake V1',MooncakeLayerwiseConnector:'Mooncake LW',NixlConnector:'NIXL'}[ctx.deploySession.connector]||'Mooncake V1';
    const pHealth=evaluateDeployPlanHealth(pPool),dHealth=evaluateDeployPlanHealth(dPool);
    left.append(makeBadge('PD 双池全景','crumb-pd-overview'));
@@ -216,7 +217,7 @@ export function createDeployHud(ctx){
    left.append(makeBadge(`集群全景 (${plan.nodeCount}机)`,'crumb-cluster-overview'));
    const sum=document.createElement('span');
    sum.className='deploy-capsule-summary';
-   sum.textContent=`${plan.modelName} · ${topoCompact} · ${plan.totalRanks}R (${targetInfo?.short||plan.cardId})`;
+   sum.textContent=`${plan.modelName} · ${topoCompact} · ${plan.totalRanks}R (${skuLabel(plan)})`;
    mid.append(sum);
   }else{
    if(ctx.deploySession.mode==='pd'){
@@ -232,11 +233,12 @@ export function createDeployHud(ctx){
    }
    const sum=document.createElement('span');
    sum.className='deploy-capsule-summary';
-   const rankRange=plan.nodeCount>1?`R${nStart}–R${nEnd-1}/${plan.totalRanks}R`:`${plan.totalRanks}/${plan.ranksPerNode}R · ${targetInfo?.short||plan.cardId}`;
+   const rankRange=plan.nodeCount>1?`R${nStart}–R${nEnd-1}/${plan.totalRanks}R`:`${plan.totalRanks}/${plan.ranksPerNode}R · ${skuLabel(plan)}`;
    sum.textContent=`${plan.modelName} · ${topoCompact} · ${rankRange}`;
    mid.append(sum);
   }
 
+  if(plan.cardId==='950pr-128g')left.prepend(makeBadge('950PR · analytical · 950DT 机箱','deploy-pr-analytical'));
   if(plan.q1Blocked)mid.append(makeStatus('配置阻断',true));
   else if(health.isOom)mid.append(makeStatus('OOM',true));
   else if(health.isWarn)mid.append(makeStatus('告警',false));

@@ -676,7 +676,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    p.dieTitle;
 
   $('#description').textContent=ctx.level==='pd-overview'
-   ?`左侧为 Prefill 池（kv_producer，${MODELS[deploySession.prefill.targetModel]?.short||''}），右侧为 Decode 池（kv_consumer，${MODELS[deploySession.decode.targetModel]?.short||''}），中间经 ${deploySession.connector||'MooncakeConnectorV1'} RDMA 通道搬运 KV 块。点击任意一侧的机箱可查看节点内的模组与逻辑设备。`
+   ?`左侧为 Prefill 池（kv_producer，${deploySession.prefill.cardId==='950pr-128g'?'950PR · analytical':MODELS[deploySession.prefill.targetModel]?.short||''}），右侧为 Decode 池（kv_consumer，${deploySession.decode.cardId==='950pr-128g'?'950PR · analytical':MODELS[deploySession.decode.targetModel]?.short||''}），中间经 ${deploySession.connector||'MooncakeConnectorV1'} RDMA 通道搬运 KV 块。点击任意一侧的机箱可查看节点内的模组与逻辑设备。`
    :(ctx.level==='cluster'
     ?`按当前部署方案展示 ${activePlan?.nodeCount||2} 台 ${p.short}。每个机箱前方的色条表示设备内存占用。点击机箱可查看该节点的 Rank 分布和逐卡预算。`
     :[

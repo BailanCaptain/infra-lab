@@ -1,4 +1,6 @@
-import { mlaSlotBytes } from "../analyze";
+import { mlaSlotBytes, mlaSlotFormula } from "../analyze";
+import type { KvCacheDtype } from "../precisions";
+import { getWeightPrecisionSpec, isNativeFloat } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
 import { attnQDim, type ModelSpec } from "../types";
 import { getMoeInfo } from "./presetsGate";
@@ -25,6 +27,7 @@ export function computeRoofline(params: {
   weightInfo: WeightBreakdownResult;
   weightPrecision: WeightPrecision;
   kvElemBytes: number;
+  kvCacheDtype?: KvCacheDtype | undefined;
   kvState: PerRankKvAndStateResult;
   tpSize: number;
   dpSize: number;
@@ -67,13 +70,20 @@ export function computeRoofline(params: {
   let linearPeakTflops: number;
   let linearPrecisionLabel: string;
   let linearActInBytes = 2;
-  if (linearWBytes <= 1.05 && weightPrecision === "fp8_block" && card.supportsNativeFp8) {
+  if (isNativeFloat(weightPrecision) && card.supportsNativeFp8) {
+    linearPeakTflops = weightPrecision === "mxfp4" ? card.peakMxfp4Tflops! : card.peakFp8Tflops!;
+    linearPrecisionLabel =
+      getWeightPrecisionSpec(weightPrecision).shortLabel +
+      (weightPrecision !== "mxfp4" && card.id === "950pr-128g" ? " Cube+Vector" : " Cube");
+    linearActInBytes = 1;
+  } else if (linearWBytes <= 1.05 && weightPrecision === "fp8_block" && card.supportsNativeFp8) {
     linearPeakTflops = card.peakFp8Tflops ?? card.peakInt8Tops;
-    linearPrecisionLabel = "MXFP8 / FP8 Cube";
+    linearPrecisionLabel = card.id === "950pr-128g" ? "MXFP8 / FP8 Cube+Vector" : "MXFP8 / FP8 Cube";
     linearActInBytes = 1;
   } else if (linearWBytes <= 1.05) {
     linearPeakTflops = card.peakInt8Tops;
     linearPrecisionLabel = linearWBytes < 1 ? "W4A8 / INT8 Cube" : "INT8 W8A8 Cube";
+    if (card.id === "950pr-128g") linearPrecisionLabel += "+Vector";
     linearActInBytes = 1;
   } else {
     linearPeakTflops = card.peakBf16Tflops ?? card.peakFp16Tflops;
@@ -159,7 +169,8 @@ export function computeRoofline(params: {
     const kvLora = a.kvLoraRank ?? 512;
     const qkRope = a.qkRopeHeadDim ?? 64;
     decodeKvAttnIntensityFlopsPerByte =
-      (2 * effectiveAttnQHeads * (2 * kvLora + qkRope)) / mlaSlotBytes(a, kvElemBytes);
+      (2 * effectiveAttnQHeads * (2 * kvLora + qkRope)) /
+      mlaSlotBytes(a, kvElemBytes, undefined, params.kvCacheDtype);
     attentionModeLabel = hasCsa2
       ? `CSA2 稀疏 MLA 吸收 (top-${sparseTopK})`
       : `MLA 矩阵吸收 mlapo (${effectiveAttnQHeads} Q头共享单潜向量)`;
@@ -206,7 +217,7 @@ export function computeRoofline(params: {
       const srcA = la.kvSharedFrom !== undefined ? (spec.layers[la.kvSharedFrom]?.attention ?? la) : la;
       const mainSlot =
         srcA.kvLoraRank !== undefined
-          ? mlaSlotBytes(srcA, kvElemBytes) / safeDcp
+          ? mlaSlotBytes(srcA, kvElemBytes, undefined, params.kvCacheDtype) / safeDcp
           : (2 * getPerRankKvHeadLayout(srcA, tpSize).localKvDim * kvElemBytes) / safeDcp;
       const layerLen = la.slidingWindow
         ? Math.min(decodeContextLen, la.slidingWindow)
@@ -290,10 +301,8 @@ export function computeRoofline(params: {
       : `硬件脊点 I_ridge = ${peakComputeTflops} T / ${(card.hbmBandwidthGBs / 1000).toFixed(2)} TB/s = ${ridgePointFlopsPerByte.toFixed(1)} FLOP/B（${computePrecisionLabel}）。`,
   ];
   if (hasMla) {
-    const kvLora = a.kvLoraRank ?? 512;
-    const qkRope = a.qkRopeHeadDim ?? 64;
     notes.push(
-      `MLA Decode 矩阵吸收（mlapo）：${safeDcp > 1 ? `DCP=${safeDcp} 沿头维 all_gather Q 后单卡以 ${effectiveAttnQHeads} 个 Q 头` : `单卡 ${localNumHeads} 个 Q 头`}共用 1 份潜向量 (${kvLora}+${qkRope})×${kvElemBytes}B，注意力算术强度跃升至 ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B（远高于 GQA 的 4–8 FLOP/B）；${safeDcp > 1 ? `已启用 DCP=${safeDcp} 沿序列轴切分潜向量 KV。` : `注意 TP=${tpSize} 无法切分单潜向量头，每卡均持完整潜向量副本，开启 DCP>1 可减半读取。`}`,
+      `MLA Decode 矩阵吸收（mlapo）：${safeDcp > 1 ? `DCP=${safeDcp} 沿头维 all_gather Q 后单卡以 ${effectiveAttnQHeads} 个 Q 头` : `单卡 ${localNumHeads} 个 Q 头`}共用 1 份潜向量 ${mlaSlotFormula(a, kvElemBytes, params.kvCacheDtype)}，注意力算术强度跃升至 ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B（远高于 GQA 的 4–8 FLOP/B）；${safeDcp > 1 ? `已启用 DCP=${safeDcp} 沿序列轴切分潜向量 KV。` : `注意 TP=${tpSize} 无法切分单潜向量头，每卡均持完整潜向量副本，开启 DCP>1 可减半读取。`}`,
     );
   } else {
     notes.push(

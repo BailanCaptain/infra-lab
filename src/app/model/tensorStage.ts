@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { getTheme, subscribeTheme } from "../../design/theme";
 import { resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
+import { applyUnifiedToneMapping } from "../three/stageCalibration";
 import {
   convexHull2D,
   isWriteFraction,
@@ -50,7 +51,6 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     antialias: true,
   });
   renderer.outputColorSpace = T.SRGBColorSpace;
-  renderer.toneMapping = T.AgXToneMapping;
 
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-7, 7, 5, -5, 0.1, 120);
@@ -142,7 +142,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
   let colors = inks(dark);
 
   function syncLighting(isDark: boolean) {
-    renderer.toneMappingExposure = 1.0;
+    applyUnifiedToneMapping(renderer, "model-tensor", isDark ? "basalt" : "porcelain");
     keyLight.color.setHex(isDark ? 0xeaf0fa : 0xfffdf9);
     keyLight.intensity = isDark ? 1.45 : 1.65;
     fillLight.color.setHex(isDark ? 0xc3d2e9 : 0xeef2f7);

@@ -4,15 +4,10 @@ import {
   GLM52_SYNTHETIC_TRACE_CSV,
 } from "../../../../../sim/pareto/a3/glm52ChallengePreset";
 import { parseWorkbenchTrafficCsv } from "../../../../../sim/pareto/a3/trace/scriptParser";
-import type { WorkbenchConfigOverrides, WorkbenchModelInput } from "../../../../../sim/pareto/a3/trace/types";
+import type { WorkbenchConfigOverrides } from "../../../../../sim/pareto/a3/trace/types";
 import type { RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import type { WorkbenchPlayableSource } from "../../../../../sim/pareto/a3/workbenchV2Query";
-import type {
-  Axis,
-  LoadPoint,
-  Side,
-  SweepPointSummary,
-} from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import type { Axis, LoadPoint, SweepPointSummary } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import {
   DEFAULT_CLOSED_CONCURRENCIES,
   DEFAULT_OPEN_RATES,
@@ -376,69 +371,6 @@ export function stepClockToNeighbor(
   return lo > 0 ? anchors[lo - 1]! : anchors[0]!;
 }
 
-/**
- * Registered short display name table for the 184px model badge in WorkbenchBar (§2.1, P2-07).
- * Eliminates arbitrary 16-character mid-word ellipsis truncation; full revision lives in SettingsDrawer.
- */
-const REGISTERED_MODEL_SHORT_NAMES: readonly (readonly [RegExp, string])[] = [
-  [/glm[-\s]?5\.4/i, "GLM-5.4"],
-  [/glm[-\s]?5\.2/i, "GLM-5.2"],
-  [/glm[-\s]?5\.3[-\s]?flash/i, "GLM-5.3-Flash"],
-  [/glm[-\s]?5/i, "GLM-5"],
-  [/deepseek[-\s]?v4\.1[-\s]?flash[-\s]?1214/i, "DS-V4.1-1214"],
-  [/deepseek[-\s]?v4\.1/i, "DeepSeek-V4.1"],
-  [/deepseek[-\s]?v3\.2/i, "DeepSeek-V3.2"],
-  [/deepseek[-\s]?v3/i, "DeepSeek-V3"],
-  [/deepseek[-\s]?v4/i, "DeepSeek-V4"],
-  [/deepseek[-\s]?r1/i, "DeepSeek-R1"],
-  [/qwen\s*4[-\s]?35b/i, "Qwen4-35B"],
-  [/qwen\s*3\.5[-\s]?397b/i, "Qwen3.5-397B"],
-  [/qwen\s*3[-\s]?32b/i, "Qwen3-32B"],
-  [/qwen\s*3[-\s]?30b/i, "Qwen3-30B"],
-  [/qwen\s*3[-\s]?8b/i, "Qwen3-8B"],
-  [/qwen\s*3[-\s]?0\.6b/i, "Qwen3-0.6B"],
-  [/qwen\s*2\.5[-\s]?72b/i, "Qwen2.5-72B"],
-  [/hy4[-\s]?flash/i, "Hy4-Flash"],
-  [/\bhy4\b/i, "HY4"],
-  [/kimi[-\s]?k3\.1/i, "Kimi-K3.1-Pro"],
-  [/kimi[-\s]?k2/i, "Kimi-K2"],
-  [/minimax[-\s]?m3\.1/i, "MiniMax-M3.1"],
-  [/minimax/i, "MiniMax"],
-  [/llama[-\s]?3\.3[-\s]?70b/i, "Llama-3.3-70B"],
-  [/llama[-\s]?3\.1[-\s]?70b/i, "Llama-3.1-70B"],
-  [/llama[-\s]?3\.1[-\s]?8b/i, "Llama-3.1-8B"],
-];
-
-export function formatShortModelBadge(displayName: string, precisionLabel: string): string {
-  const cleaned = displayName
-    .replace(/\s*\([^)]*\)/g, "")
-    .replace(/\s*（[^）]*）/g, "")
-    .trim();
-
-  let shortName: string | null = null;
-  for (const [pattern, registered] of REGISTERED_MODEL_SHORT_NAMES) {
-    if (pattern.test(cleaned) || pattern.test(displayName)) {
-      shortName = registered;
-      break;
-    }
-  }
-
-  if (!shortName) {
-    // Strip trailing boilerplate suffixes cleanly rather than truncating mid-word with ellipsis
-    const stripped = cleaned
-      .replace(/[-_\s]+(instruct|chat|base|challenge|w8a8|w4a8|bf16|fp16|fp8|dynamic)$/gi, "")
-      .trim();
-    const firstToken = stripped.split(/\s+/)[0] ?? stripped;
-    shortName = firstToken || "自定义模型";
-  }
-
-  const precShort = precisionLabel
-    .replace(/\s+Dynamic$/i, "")
-    .replace(/（试算）/g, "")
-    .trim();
-  return precShort ? `${shortName} · ${precShort}` : shortName;
-}
-
 export function formatDefaultScriptForPreset(presetId: string): string {
   return presetId === "glm-5.2-w8a8-challenge" ? GLM52_BASELINE_SCRIPT : "";
 }
@@ -450,22 +382,4 @@ export function areOverridesEqual(a: WorkbenchConfigOverrides, b: WorkbenchConfi
     if (a[k] !== b[k]) return false;
   }
   return true;
-}
-
-export interface OriginCellContextV25 {
-  readonly pointId: string;
-  readonly metric: string;
-  readonly column: string;
-  readonly scrollTop: number;
-  readonly perfViewMode: "curves" | "report";
-  readonly reportSubView: "samples" | "window";
-  readonly axisKind: PerfAxisKindV25;
-  readonly side: Side;
-  readonly selectedXValue: number | null;
-}
-
-export interface ModelConfigSnapshotV25 {
-  readonly modelInput: WorkbenchModelInput;
-  readonly scriptText: string;
-  readonly rawTrafficCsv: string;
 }

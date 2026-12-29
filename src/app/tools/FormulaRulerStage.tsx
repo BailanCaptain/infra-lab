@@ -9,6 +9,7 @@ import {
   KIB,
   MIB,
 } from "../../sim/modelspec/deployCalculator";
+import { kvDtypeBytes } from "../../sim/modelspec/precisions";
 import type { AttentionSpec, MlpSpec, ModelSpec } from "../../sim/modelspec/types";
 import { selectMoeCommMethod } from "../../sim/rules/moeComm";
 import {
@@ -110,7 +111,8 @@ const CARD_PILLS: readonly { value: AscendCalcCardId; label: string }[] = [
   { value: "a2-32g", label: "A2 32G" },
   { value: "a2-64g", label: "A2 64G" },
   { value: "a3-die64g", label: "A3 64G" },
-  { value: "950dt-128g", label: "A5 144G" },
+  { value: "950dt-128g", label: "950DT 144G" },
+  { value: "950pr-128g", label: "950PR 128G" },
 ];
 
 export function FormulaPrimaryControls({
@@ -225,7 +227,8 @@ export function FormulaPrimaryControls({
             options={[
               { value: "a2-64g", label: "A2" },
               { value: "a3-die64g", label: "A3" },
-              { value: "950dt-128g", label: "A5" },
+              { value: "950dt-128g", label: "950DT" },
+              { value: "950pr-128g", label: "950PR" },
             ]}
             onChange={onSelectCard}
           />
@@ -261,7 +264,7 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
   const q2 = fourQuestions.q2Capacity;
   const attn = getPrimaryAttn(spec);
   const tp = inputSummary.tpSize;
-  const kvElemBytes = inputSummary.kvCacheDtype === "int8" ? 1 : 2;
+  const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
   const layers = inputSummary.localLayersPerRank;
 
   let equation: ReactNode;
@@ -286,8 +289,8 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
       ? 0
       : Math.round(q2.kvBytesPerTokenPerRank - perLayer * localFullAttnLayers);
     const mlaPerLayerExpr = wave4Arch.mla
-      ? inputSummary.kvCacheDtype === "int8"
-        ? `d_c=${wave4Arch.mla.kvLoraRank}×1B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B`
+      ? kvElemBytes < 2
+        ? `d_c=${wave4Arch.mla.kvLoraRank}×${kvElemBytes}B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B`
         : `(${wave4Arch.mla.kvLoraRank}+${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B`
       : "";
     equation = isPureLinear ? (
@@ -426,8 +429,8 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
       <>
         <span>MLA 单层 = </span>
         <Tok tone="kv">
-          {inputSummary.kvCacheDtype === "int8"
-            ? `d_c=${mla.kvLoraRank}×1B + d_R=${mla.qkRopeHeadDim}×2B`
+          {kvElemBytes < 2
+            ? `d_c=${mla.kvLoraRank}×${kvElemBytes}B + d_R=${mla.qkRopeHeadDim}×2B`
             : `(d_c=${mla.kvLoraRank} + d_R=${mla.qkRopeHeadDim}) × 2B`}
         </Tok>
         <span className="fr-op"> = </span>

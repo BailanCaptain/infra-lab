@@ -75,7 +75,7 @@ export function operatorFacts(src: WorkbenchPlayableSource, lane: RuntimeLane, s
   const moduleWeightBytes = quantLayerEntry
     ? (opKey: string) => resolveLayerOpWeightBytes(quantLayerEntry, opKey)
     : undefined;
-  const kvBytes = kvDtypeBytes(summary.kvCacheDtype);
+  const kvBytes = kvDtypeBytes(summary.kvCacheDtype, role.plan.wave4Arch.hasMla);
   const plan = buildLayerExecution(spec, slice.layerIndex, {
     phase: step.members.every((m) => m.phase === "decode") ? "decode" : "prefill",
     prefillTokens: tokens,
@@ -92,6 +92,7 @@ export function operatorFacts(src: WorkbenchPlayableSource, lane: RuntimeLane, s
     expertWeightBytes,
     moduleWeightBytes,
     kvBytes,
+    kvCacheDtype: summary.kvCacheDtype,
   });
   const projection = plan.steps.find((o) => !o.isCommStep && o.opId.endsWith("attn.o_proj"));
   const a = layer.attention;

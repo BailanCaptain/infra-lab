@@ -15,8 +15,9 @@ import {
   slotHitRegions,
 } from "@/viz2d/workbench/v2/performanceGeometry";
 import { type PlaybackClockStore, usePlaybackClock } from "../../playbackClockStore";
+import { type EvidenceJump, MetricEvidence } from "./MetricEvidence";
 import { usePlotBounds } from "./usePlotBounds";
-import type { useRuntimeSweep } from "./useRuntimeSweep";
+import type { ReplaySource, useRuntimeSweep } from "./useRuntimeSweep";
 
 const fmt = (n: number | null, d = 1) =>
   n === null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -56,12 +57,16 @@ function causeNote(
 
 export const ReportTable = memo(function ReportTable({
   report,
+  onJump,
+  replay,
   full = false,
   fact,
   topology: explicitTopology,
   src,
 }: {
   report: AisBenchPerfReport;
+  onJump?: ((jump: EvidenceJump) => void) | undefined;
+  replay?: ReplaySource | undefined;
   full?: boolean;
   fact?: RuntimeFactSnapshot | undefined;
   topology?: "pd" | "mixed" | undefined;
@@ -103,6 +108,7 @@ export const ReportTable = memo(function ReportTable({
               </td>
               {stats.map((s) => {
                 const value = report.sampleRows[key].cells[s].value;
+                const display = fmt(raw(key, value), key === "E2EL" ? 2 : key === "TTFT" ? 0 : 1);
                 const ok = threshold != null && value !== null ? value <= threshold : null;
                 const note =
                   !full && s === "P95" ? causeNote(key, value, report, topology, attribution) : null;
@@ -117,7 +123,13 @@ export const ReportTable = memo(function ReportTable({
                   >
                     <span className="wb2-metric-val">
                       {s === "P95" && ok !== null && <i className="wb2-slo-dot" data-pass={ok} />}
-                      {fmt(raw(key, value), key === "E2EL" ? 2 : key === "TTFT" ? 0 : 1)}
+                      {onJump && replay ? (
+                        <MetricEvidence replay={replay} metric={key} stat={s} onJump={onJump}>
+                          {display}
+                        </MetricEvidence>
+                      ) : (
+                        display
+                      )}
                     </span>
                     {note && <span className="wb2-causal-pill">{note}</span>}
                   </td>
@@ -414,6 +426,8 @@ function LivePeakKvSubscribed({
 
 export const PerformancePanel = memo(function PerformancePanel({
   report,
+  onJump,
+  replay,
   fact,
   topology: explicitTopology,
   runId: explicitRunId,
@@ -422,6 +436,8 @@ export const PerformancePanel = memo(function PerformancePanel({
   ...plot
 }: PlotProps & {
   report: AisBenchPerfReport;
+  onJump?: ((jump: EvidenceJump) => void) | undefined;
+  replay?: ReplaySource | undefined;
   fact?: RuntimeFactSnapshot | undefined;
   topology?: "pd" | "mixed" | undefined;
   runId?: string | undefined;
@@ -489,7 +505,7 @@ export const PerformancePanel = memo(function PerformancePanel({
           <h3>AISBench (default_perf) 实时压测摘要</h3>
           <small>{loadLabel}</small>
         </div>
-        <ReportTable report={report} topology={topology} src={src} />
+        <ReportTable onJump={onJump} replay={replay} report={report} topology={topology} src={src} />
         <div className="wb2-totals">
           <span>
             Output <b>{fmt(totals.OutputTokenThroughput.scalar.value)}</b> tok/s

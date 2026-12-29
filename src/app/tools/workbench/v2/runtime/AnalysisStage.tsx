@@ -1,3 +1,4 @@
+import type { EvidenceJump } from "./MetricEvidence";
 import "../../../../../design/workbench-v2-analysis.css";
 import { Box, ChevronLeft } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -153,6 +154,8 @@ function describe(c: Config, v: Variable) {
   }
 }
 interface Props {
+  suspended: boolean;
+  onJump: (jump: EvidenceJump, load: RuntimeLoad) => void;
   input: RuntimeInput;
   experiment: ExperimentActions;
   initial: Mode;
@@ -240,14 +243,14 @@ export function AnalysisStage(props: Props) {
   }
   useEffect(() => {
     function handleAnalysisEscape(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (props.suspended || e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
       if (pair) track(null);
       else close();
     }
     document.addEventListener("keydown", handleAnalysisEscape);
     return () => document.removeEventListener("keydown", handleAnalysisEscape);
-  }, [pair, close]);
+  }, [pair, close, props.suspended]);
   const pd = c.topology === "pd";
   const topology = pd ? ratio(c.prefillInstances, c.decodeInstances) : "单机混部";
   const label = ab
@@ -334,7 +337,8 @@ export function AnalysisStage(props: Props) {
   );
   return (
     <dialog
-      open
+      open={!props.suspended}
+      hidden={props.suspended}
       className="wb5"
       aria-label={ab ? "调参 A/B 对比" : "完整压测表"}
       data-testid="wb5-analysis"
@@ -544,6 +548,7 @@ function PairedSweeps({
                 <MeasurementReport run={b ?? a} measured={measured} load={load} />
               ) : (
                 <AnalysisReport
+                  onJump={(jump) => props.onJump(jump, load)}
                   {...{ a, b, snap, load, track, expanded, expand }}
                   switchKind={(kind) => {
                     seek(null);

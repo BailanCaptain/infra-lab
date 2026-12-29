@@ -35,16 +35,25 @@ import {
 
 describe("Single-Source Declarative Registries & Zero-Breakage Barrels", () => {
   it("WEIGHT_PRECISION_REGISTRY derives IDs, aliases, path inference, and support labels consistently", () => {
-    expect(WEIGHT_PRECISION_REGISTRY.length).toBe(7);
+    expect(WEIGHT_PRECISION_REGISTRY.length).toBe(10);
     expect(WEIGHT_PRECISION_IDS.length).toBe(WEIGHT_PRECISION_REGISTRY.length);
     expect(WEIGHT_PRECISION_ID_SET.size).toBe(WEIGHT_PRECISION_REGISTRY.length);
-    expect(RULER_WEIGHT_PRECISION_IDS).toEqual(["bf16", "fp16", "w8a8", "w8a8_dynamic", "w8a8sc_310p"]);
+    expect(RULER_WEIGHT_PRECISION_IDS).toEqual([
+      "bf16",
+      "fp16",
+      "w8a8",
+      "w8a8_dynamic",
+      "w8a8sc_310p",
+      "hif8",
+      "mxfp8",
+      "mxfp4",
+    ]);
 
     for (const entry of WEIGHT_PRECISION_REGISTRY) {
       expect(isWeightPrecision(entry.id)).toBe(true);
       expect(getWeightPrecisionSpec(entry.id)).toBe(entry);
       expect(SUPPORT_MATRIX_PRECISION_LABEL[entry.id]).toBe(entry.supportMatrixKey);
-      expect(normalizeWeightPrecisionAlias(entry.id)).toBe(entry.id);
+      expect(normalizeWeightPrecisionAlias(entry.id)).toBe(entry.id === "mxfp8" ? "fp8_block" : entry.id);
       for (const alias of entry.cliAliases) {
         expect(normalizeWeightPrecisionAlias(alias)).toBe(entry.id);
         expect(normalizeWeightPrecisionAlias(alias.toUpperCase())).toBe(entry.id);
@@ -64,9 +73,9 @@ describe("Single-Source Declarative Registries & Zero-Breakage Barrels", () => {
   });
 
   it("ASCEND_CALC_CARDS carries complete SKU descriptors, aliases, visible HBM, and A3/950DT invariants", () => {
-    expect(ASCEND_CALC_CARDS.length).toBe(5);
-    expect(ASCEND_CALC_CARD_IDS.length).toBe(5);
-    expect(ASCEND_CALC_CARD_ID_SET.size).toBe(5);
+    expect(ASCEND_CALC_CARDS.length).toBe(6);
+    expect(ASCEND_CALC_CARD_IDS.length).toBe(6);
+    expect(ASCEND_CALC_CARD_ID_SET.size).toBe(6);
 
     for (const card of ASCEND_CALC_CARDS) {
       expect(isAscendCalcCardId(card.id)).toBe(true);

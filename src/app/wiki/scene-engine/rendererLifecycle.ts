@@ -1,5 +1,6 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { applyUnifiedToneMapping } from "../../three/stageCalibration";
 import { scenePalette, subscribeSceneTheme } from "../scene-palette";
 import {
   acquireStudioEnvironment,
@@ -155,11 +156,9 @@ export function createManagedSceneRenderer(
     renderer.setPixelRatio(cap);
   };
   applyDprForTier(activeTier);
-  renderer.toneMapping = T.AgXToneMapping;
   renderer.domElement.setAttribute("aria-hidden", "true");
   host.dataset.gpuTier = activeTier;
 
-  const exposure: DualTone = opts.exposure ?? [1.04, 1.08];
   const envIntensity: DualTone = opts.envIntensity ?? [0.36, 0.45];
   let hemi: T.HemisphereLight | undefined;
   let keyLight: T.DirectionalLight | undefined;
@@ -196,7 +195,7 @@ export function createManagedSceneRenderer(
       scene.background = new T.Color(paper);
       renderer.setClearColor(paper, 1);
     }
-    renderer.toneMappingExposure = exposure[idx];
+    applyUnifiedToneMapping(renderer, "wiki-scene", palette.theme, opts.exposure?.[idx]);
     if (opts.lights && hemi && keyLight) {
       const cfg = opts.lights;
       hemi.color.setHex(cfg.hemi.sky[idx]);

@@ -6,8 +6,39 @@
 
 import type { AscendFamily } from "../rules/types";
 
+export const MICROBLOCK_GROUP_SIZE = 32;
+export const HIF8_BYTES_PER_ELEM = 1;
+// A complete MX group has one shared E8M0 byte in addition to its packed payload.
+export const MXFP8_BYTES_PER_ELEM = 33 / MICROBLOCK_GROUP_SIZE;
+export const MXFP4_BYTES_PER_ELEM = 17 / MICROBLOCK_GROUP_SIZE;
+export const KV_CACHE_DTYPES = ["auto", "int8", "hif8", "mxfp8", "mxfp4"] as const;
+export type KvCacheDtype = (typeof KV_CACHE_DTYPES)[number];
+export type NativeFloat = "hif8" | "mxfp8" | "mxfp4";
+export function isNativeFloat(value: unknown): value is NativeFloat {
+  return value === "hif8" || value === "mxfp8" || value === "mxfp4";
+}
+
+export function kvDtypeBytes(dtype: string, hasMla = false): number {
+  const k = dtype.toLowerCase();
+  if (k === "int8" || k === "fp8") return 1;
+  if (k === "mxfp8" && hasMla) return 2;
+  if (isNativeFloat(k)) return getWeightPrecisionSpec(k).bytesPerParam;
+  return 2;
+}
+
+const nativeFloatDefaults = {
+  activationBits: 8,
+  isQuantized: true,
+  quantizesMoeExperts: true,
+  supportsC8KvScale: false,
+  cliQuantizationFlag: "ascend",
+  cliDtypeHint: null,
+  allowedFamilies: ["A5"],
+  inRulerAllowlist: true,
+} as const;
+
 export interface WeightPrecisionSpec {
-  readonly id: "bf16" | "fp16" | "w8a8" | "w8a8_dynamic" | "w4a8" | "fp8_block" | "w8a8sc_310p";
+  readonly id: "bf16" | "fp16" | "w8a8" | "w8a8_dynamic" | "w4a8" | "fp8_block" | "w8a8sc_310p" | NativeFloat;
   /** Nominal weight bit-width per element. */
   readonly weightBits: 4 | 8 | 16;
   /** Nominal activation bit-width per element. */
@@ -23,7 +54,16 @@ export interface WeightPrecisionSpec {
   readonly shortLabel: string;
   readonly enLabel: string;
   /** Exact key used by `src/sim/modelspec/support/` compatibility tables. */
-  readonly supportMatrixKey: "BF16" | "FP16" | "W8A8" | "W4A8" | "FP8 Block" | "W8A8SC";
+  readonly supportMatrixKey:
+    | "BF16"
+    | "FP16"
+    | "W8A8"
+    | "W4A8"
+    | "FP8 Block"
+    | "W8A8SC"
+    | "HiF8"
+    | "MXFP8"
+    | "MXFP4";
   /** Primary `--quantization` CLI argument when quantized; null for unquantized float weights. */
   readonly cliQuantizationFlag: "ascend" | "fp8" | null;
   /** Explicit `--dtype` hint when required/typical for this precision. */
@@ -33,7 +73,7 @@ export interface WeightPrecisionSpec {
   /** Path-segment tokens used to infer precision from HuggingFace / local checkpoint paths. */
   readonly hfPathTokens: readonly string[];
   readonly allowedFamilies: readonly AscendFamily[];
-  /** Included in the compact 5-mode Target Machine Ruler precision bar. */
+  /** Included in the compact Target Machine Ruler precision bar. */
   readonly inRulerAllowlist: boolean;
 }
 
@@ -171,6 +211,43 @@ export const WEIGHT_PRECISION_REGISTRY = [
     allowedFamilies: ["310P"],
     inRulerAllowlist: true,
   },
+
+  {
+    ...nativeFloatDefaults,
+    id: "hif8",
+    weightBits: 8,
+    bytesPerParam: HIF8_BYTES_PER_ELEM,
+    shortLabel: "HiF8",
+    displayLabel: "HiF8 · 1 B/elem",
+    enLabel: "HiF8 hybrid float",
+    supportMatrixKey: "HiF8",
+    cliAliases: ["hif8"],
+    hfPathTokens: ["hif8"],
+  },
+  {
+    ...nativeFloatDefaults,
+    id: "mxfp8",
+    weightBits: 8,
+    bytesPerParam: MXFP8_BYTES_PER_ELEM,
+    shortLabel: "MXFP8",
+    displayLabel: "MXFP8 · 33/32 B/elem",
+    enLabel: "MXFP8 + E8M0/32",
+    supportMatrixKey: "MXFP8",
+    cliAliases: ["mx-fp8"],
+    hfPathTokens: ["mx-fp8"],
+  },
+  {
+    ...nativeFloatDefaults,
+    id: "mxfp4",
+    weightBits: 4,
+    bytesPerParam: MXFP4_BYTES_PER_ELEM,
+    shortLabel: "MXFP4",
+    displayLabel: "MXFP4 · 17/32 B/elem",
+    enLabel: "MXFP4 + E8M0/32",
+    supportMatrixKey: "MXFP4",
+    cliAliases: ["mxfp4"],
+    hfPathTokens: ["mxfp4"],
+  },
 ] as const satisfies readonly WeightPrecisionSpec[];
 
 export type WeightPrecision = (typeof WEIGHT_PRECISION_REGISTRY)[number]["id"];
@@ -192,7 +269,8 @@ const BY_ID: ReadonlyMap<WeightPrecision, WeightPrecisionSpec> = new Map(
 const ALIAS_MAP: ReadonlyMap<string, WeightPrecision> = (() => {
   const map = new Map<string, WeightPrecision>();
   for (const entry of WEIGHT_PRECISION_REGISTRY) {
-    map.set(entry.id, entry.id);
+    // Keep the legacy CLI alias mxfp8 → fp8_block. Configs and URLs validate IDs directly.
+    if (!map.has(entry.id)) map.set(entry.id, entry.id);
     for (const alias of entry.cliAliases) {
       map.set(alias.toLowerCase(), entry.id);
     }
@@ -245,6 +323,9 @@ export function inferWeightPrecisionFromPath(
     return "w8a8";
   }
   const checkOrder: readonly WeightPrecision[] = [
+    "hif8",
+    "mxfp4",
+    "mxfp8",
     "w4a8",
     "w8a8sc_310p",
     "w8a8_dynamic",

@@ -97,6 +97,7 @@ export function resolveDeviceCapacityGiB(plan) {
   if (typeof plan.cardGiB === 'number' && Number.isFinite(plan.cardGiB) && plan.cardGiB > 0) {
     return plan.cardGiB;
   }
+  if (plan.cardId === '950pr-128g') return 119.21;
   if (plan.targetModel === 'ascend-950dt' || plan.cardId === '950dt-128g') return 144;
   if (plan.targetModel === 'atlas-800-3000' || plan.cardId === '310p-24g') return 24;
   return 64;
@@ -354,7 +355,6 @@ export function createChamferedPlinth(width, depth, totalH = 0.24, theme = 'porc
   const colors = theme === 'basalt' ? PLINTH_COLORS.basalt : PLINTH_COLORS.porcelain;
 
   const topH = Math.min(0.055, totalH * 0.28);
-  const bevelH = Math.max(0.06, totalH - topH);
   const inset = Math.min(0.16, Math.min(width, depth) * 0.032);
 
   const topMat = new THREE.MeshStandardMaterial({

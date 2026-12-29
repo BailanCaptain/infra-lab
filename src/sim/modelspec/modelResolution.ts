@@ -236,7 +236,7 @@ export function matchExtendedPresetId(modelText: string | null | undefined): str
   // A version is part of a checkpoint's identity. Never trim an arbitrary tail.
   const leaf = seg.replace(/^models--[^/]+?--/, "");
   const plain = leaf.replace(
-    /(?:[-_.](?:w[48]a(?:8|16)(?:sc|[-_]dynamic)?|fp8|bf16|fp16|int8|awq|gptq))+(?:[-_.]v\d+)?$/i,
+    /(?:[-_.](?:w[48]a(?:8|16)(?:sc|[-_]dynamic)?|fp8|hif8|mxfp8|mxfp4|bf16|fp16|int8|awq|gptq))+(?:[-_.]v\d+)?$/i,
     "",
   );
   const snapshot = findSnapshot(leaf) ?? findSnapshot(plain);
@@ -628,7 +628,10 @@ export function parseQuantModelDescription(
   }
 
   let suggestedPrecision: WeightPrecision | undefined;
-  if ([...quantKinds].some((k) => k.includes("W4A8"))) {
+  if (quantKinds.has("MXFP4")) suggestedPrecision = "mxfp4";
+  else if (quantKinds.has("HIF8")) suggestedPrecision = "hif8";
+  else if (quantKinds.has("MXFP8")) suggestedPrecision = "mxfp8";
+  else if ([...quantKinds].some((k) => k.includes("W4A8"))) {
     suggestedPrecision = "w4a8";
   } else if ([...quantKinds].some((k) => k.includes("W8A8SC"))) {
     suggestedPrecision = "w8a8sc_310p";

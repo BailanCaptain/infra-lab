@@ -7,6 +7,13 @@ import {
 import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
 import { resolveLegacyPresetRedirect } from "../../sim/modelspec/legacyRedirects";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
+import {
+  isNativeFloat,
+  KV_CACHE_DTYPES,
+  type KvCacheDtype,
+  type NativeFloat,
+  WEIGHT_PRECISION_REGISTRY,
+} from "../../sim/modelspec/precisions";
 import { getPresetSpec, MODEL_PRESETS } from "../../sim/modelspec/presets";
 import { findSnapshot } from "../../sim/modelspec/presets/snapshots";
 import type { ModelSpec } from "../../sim/modelspec/types";
@@ -24,7 +31,7 @@ export const DEFAULT_RULER_BASELINE_MODEL = "qwen3-8b";
 export const DEFAULT_RULER_CARD_ID: AscendCalcCardId = "a2-64g";
 export const DEFAULT_RULER_GPU_UTIL = 0.9;
 
-export type RulerWeightPrecision = "bf16" | "fp16" | "w8a8" | "w8a8_dynamic" | "w8a8sc_310p";
+export type RulerWeightPrecision = "bf16" | "fp16" | "w8a8" | "w8a8_dynamic" | "w8a8sc_310p" | NativeFloat;
 export type RulerTpSize = 1 | 2 | 4 | 8;
 export type RulerMaxModelLen = 4096 | 32768 | 131072;
 
@@ -58,6 +65,9 @@ export const RULER_PRECISION_OPTIONS: readonly { value: RulerWeightPrecision; la
   { value: "w8a8", label: "W8A8（静态 INT8）" },
   { value: "w8a8_dynamic", label: "W8A8_DYNAMIC（动态 INT8）" },
   { value: "w8a8sc_310p", label: "W8A8SC（310P 稀疏）" },
+  ...WEIGHT_PRECISION_REGISTRY.flatMap((s) =>
+    isNativeFloat(s.id) ? [{ value: s.id, label: s.displayLabel }] : [],
+  ),
 ];
 
 export const RULER_TP_OPTIONS: readonly RulerTpSize[] = [1, 2, 4, 8];
@@ -71,13 +81,7 @@ export const RULER_MAX_LEN_OPTIONS: readonly { value: RulerMaxModelLen; label: s
 export const RULER_U_OPTIONS: readonly number[] = [0.82, 0.85, 0.88, 0.9, 0.92, 0.95];
 
 const ALLOWED_CARD_IDS = new Set<AscendCalcCardId>(ASCEND_CALC_CARDS.map((c) => c.id));
-const ALLOWED_PRECISIONS = new Set<RulerWeightPrecision>([
-  "bf16",
-  "fp16",
-  "w8a8",
-  "w8a8_dynamic",
-  "w8a8sc_310p",
-]);
+const ALLOWED_PRECISIONS = new Set<RulerWeightPrecision>(RULER_PRECISION_OPTIONS.map((o) => o.value));
 const ALLOWED_TP = new Set<RulerTpSize>(RULER_TP_OPTIONS);
 const ALLOWED_MAX_LEN = new Set<RulerMaxModelLen>([4096, 32768, 131072]);
 const ALLOWED_PRESET_IDS = new Set<string>(RULER_MODEL_PRESETS.map((p) => p.id));
@@ -91,6 +95,7 @@ export interface TargetMachineState {
   customError: string | null;
   cardId: AscendCalcCardId;
   weightPrecision: RulerWeightPrecision;
+  kvCacheDtype: KvCacheDtype;
   tpSize: RulerTpSize;
   maxModelLen: RulerMaxModelLen;
   gpuMemoryUtilization: number;
@@ -106,6 +111,7 @@ export const DEFAULT_TARGET_MACHINE_STATE: TargetMachineState = {
   customError: null,
   cardId: DEFAULT_RULER_CARD_ID,
   weightPrecision: "bf16",
+  kvCacheDtype: "auto",
   tpSize: 1,
   maxModelLen: 32768,
   gpuMemoryUtilization: DEFAULT_RULER_GPU_UTIL,
@@ -206,6 +212,7 @@ export function resolveEffectiveRulerModel(
     (state.presetOverrideId !== null && state.presetOverrideId !== baselinePresetId) ||
     state.cardId !== DEFAULT_RULER_CARD_ID ||
     state.weightPrecision !== "bf16" ||
+    state.kvCacheDtype !== "auto" ||
     state.tpSize !== 1 ||
     state.maxModelLen !== 32768 ||
     Math.abs(state.gpuMemoryUtilization - DEFAULT_RULER_GPU_UTIL) > 1e-6 ||
@@ -222,6 +229,7 @@ interface PersistedTargetMachinePayload {
   customJsonText?: string;
   cardId: AscendCalcCardId;
   weightPrecision: RulerWeightPrecision;
+  kvCacheDtype: KvCacheDtype;
   tpSize: RulerTpSize;
   maxModelLen: RulerMaxModelLen;
   gpuMemoryUtilization: number;
@@ -259,6 +267,7 @@ function hydrateStateFromStorage(
     const cardId = obj.cardId && ALLOWED_CARD_IDS.has(obj.cardId) ? obj.cardId : DEFAULT_RULER_CARD_ID;
     const weightPrecision =
       obj.weightPrecision && ALLOWED_PRECISIONS.has(obj.weightPrecision) ? obj.weightPrecision : "bf16";
+    const kvCacheDtype = KV_CACHE_DTYPES.find((k) => k === obj.kvCacheDtype) ?? "auto";
     const tpSize = obj.tpSize && ALLOWED_TP.has(obj.tpSize) ? obj.tpSize : 1;
     const maxModelLen = obj.maxModelLen && ALLOWED_MAX_LEN.has(obj.maxModelLen) ? obj.maxModelLen : 32768;
     const gpuMemoryUtilization =
@@ -287,6 +296,7 @@ function hydrateStateFromStorage(
           customError: null,
           cardId,
           weightPrecision,
+          kvCacheDtype,
           tpSize,
           maxModelLen,
           gpuMemoryUtilization,
@@ -308,6 +318,7 @@ function hydrateStateFromStorage(
       customError: null,
       cardId,
       weightPrecision,
+      kvCacheDtype,
       tpSize,
       maxModelLen,
       gpuMemoryUtilization,
@@ -338,6 +349,7 @@ function persistStateToStorage(
       ...(hasValidCustom ? { validatedCustomJsonText: state.validatedCustomJsonText } : {}),
       cardId: state.cardId,
       weightPrecision: state.weightPrecision,
+      kvCacheDtype: state.kvCacheDtype,
       tpSize: state.tpSize,
       maxModelLen: state.maxModelLen,
       gpuMemoryUtilization: state.gpuMemoryUtilization,
@@ -355,6 +367,7 @@ export interface TargetMachineStore {
   setPreset: (presetId: string) => void;
   applyCustomConfig: (rawJson: string) => { ok: boolean; error: string | null };
   setCardId: (cardId: AscendCalcCardId) => void;
+  setKvCacheDtype: (dtype: KvCacheDtype) => void;
   setWeightPrecision: (precision: RulerWeightPrecision) => void;
   setTpSize: (tpSize: RulerTpSize) => void;
   setMaxModelLen: (maxModelLen: RulerMaxModelLen) => void;
@@ -438,6 +451,10 @@ export function createTargetMachineStore(
     setCardId: (cardId) => {
       if (!ALLOWED_CARD_IDS.has(cardId) || state.cardId === cardId) return;
       commit({ ...state, cardId });
+    },
+    setKvCacheDtype: (kvCacheDtype) => {
+      if (KV_CACHE_DTYPES.includes(kvCacheDtype) && state.kvCacheDtype !== kvCacheDtype)
+        commit({ ...state, kvCacheDtype });
     },
     setWeightPrecision: (weightPrecision) => {
       if (!ALLOWED_PRECISIONS.has(weightPrecision) || state.weightPrecision === weightPrecision) return;

@@ -53,7 +53,7 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(s1).toContain("保住 70K");
   });
 
-  it("renders stage=live (Two-Act modern default + opt-in V25) and stage=perf cleanly via SSR", async () => {
+  it("renders legacy live, performance and comparison links in Act 02 via SSR", async () => {
     await ensureKernelsLoaded();
 
     // P2-9: Bare ?stage=live & ?stage=live&topology=pd default to Two-Act modern RuntimeStage
@@ -67,13 +67,13 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(liveModernPd).toContain('data-topology="pd"');
     expect(liveModernPd).toContain('data-testid="wb2-runtime"');
 
-    // Explicit opt-in wb.surface=v25 preserves legacy V25 ScoreStageV25 deep links
+    // Fixed traces stay available in the shared Act 02 shell.
     const liveV25Mixed = await renderWorkbench("http://localhost/tools?stage=live&wb.surface=v25");
     expect(liveV25Mixed).toContain('data-testid="tools-workbench"');
     expect(liveV25Mixed).toContain('data-workbench="v25"');
     expect(liveV25Mixed).toContain('data-stage="live"');
     expect(liveV25Mixed).toContain('data-testid="v25-score-stage"');
-    expect(liveV25Mixed).toContain('data-testid="wb25-live-player"');
+    expect(liveV25Mixed).toContain('data-testid="wb2-runtime"');
     expect(liveV25Mixed).toContain("#01");
 
     const liveV25Pd = await renderWorkbench("http://localhost/tools?stage=live&topology=pd&wb.surface=v25");
@@ -83,9 +83,13 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(liveV25Pd).toContain("#17");
 
     const perf = await renderWorkbench("http://localhost/tools?stage=perf");
-    expect(perf).toContain('data-stage="perf"');
+    expect(perf).toContain('data-stage="live"');
+    expect(perf).toContain('data-panel="perf"');
     expect(perf).toContain('data-testid="wb25-perf-stage"');
-    expect(perf).toContain('data-testid="wb25-perf-footer"');
+    expect(perf).toContain('data-testid="wb2-runtime"');
+    const compare = await renderWorkbench("http://localhost/tools?stage=compare");
+    expect(compare).toContain('data-stage="live"');
+    expect(compare).toContain('data-mode="ab"');
   });
 
   it("accepts external deep links (preset/card/tp/ep, topology=pd&pCount/dCount, cmd, and fromPage/fromAnchor) on unified workbench", async () => {

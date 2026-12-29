@@ -1,0 +1,126 @@
+.sn-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wb2 .sn-actions .sn-trigger {
+  font-size: var(--wb-text-control);
+  font-weight: 530;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-surface-elevated);
+}
+.wb2 .sn-actions .sn-trigger:hover {
+  background: var(--color-surface-sunken);
+}
+@media (max-width: 1320px) {
+  .wb2 .wb2-bar:has(.sn-actions) nav {
+    position: static;
+    transform: none;
+  }
+}
+.sn-dialog {
+  width: min(860px, 92vw);
+  max-height: 90vh;
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font: 400 14px / 1.55 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  letter-spacing: normal;
+  text-align: left;
+}
+.sn-dialog::backdrop {
+  background: color-mix(in srgb, var(--color-rail) 48%, transparent);
+}
+.sn-dialog .sn-heading,
+.sn-controls,
+.sn-name,
+.sn-result,
+.sn-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sn-heading {
+  font-size: 20px;
+}
+.sn-controls {
+  margin: 18px 0;
+}
+.sn-dialog .sn-controls select,
+.sn-dialog .sn-heading button {
+  padding: 5px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 4px;
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+  font-size: 14px;
+  cursor: pointer;
+  appearance: auto;
+}
+.sn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.sn-grid article {
+  padding: 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+}
+.sn-grid .sn-name {
+  font-size: 16px;
+}
+.sn-name span,
+.sn-trigger span {
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 2px 8px;
+  color: var(--color-comm-ink);
+  background: var(--color-comm-soft);
+}
+.sn-result {
+  margin-top: 16px;
+}
+.sn-result output {
+  font: 600 22px / 1.3 var(--font-mono);
+  color: var(--color-comm-ink);
+}
+.sn-track {
+  margin: 8px 0 18px;
+  background: var(--color-surface-sunken);
+  border-radius: 4px;
+}
+.sn-track div {
+  height: 5px;
+  border-radius: 4px;
+  background: var(--color-comm);
+}
+.sn-dialog p {
+  margin: 9px 0 0;
+  color: var(--color-ink-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.sn-notes {
+  margin-top: 16px;
+}
+.sn-dialog .sn-notes p {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.sn-dialog strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
