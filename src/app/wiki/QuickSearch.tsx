@@ -27,8 +27,13 @@ import {
 import type { TieredPageMeta } from "../../content/wiki/tiered-index";
 import { applyTheme, getTheme, type ThemeMode, toggleTheme } from "../../design/theme";
 import { QUICK_SEARCH_KNOB_CATALOG, type QuickSearchKnobEntry } from "../../sim/catalog/quickSearchCatalog";
-import type { AscendFamily } from "../../sim/rules";
+import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
 import { needsYamlAstRedaction, sanitizeDiagnosticTextFast } from "../../sim/shared/fastCredentialRedactor";
+import {
+  type ParamVersionCatalogEntryLike,
+  type ParamVersionCatalogLookup,
+  resolveParamRuleVersion,
+} from "../../sim/shared/paramVersionResolver";
 import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
 import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
@@ -99,7 +104,7 @@ export type QuickSearchCommandAction =
       readonly commandText: string;
       readonly pendingRawCommand?: string | undefined;
       readonly hardwareFamily: AscendFamily;
-      readonly version: "v0.34.0";
+      readonly version: AscendTargetVersion;
     };
 
 export interface OmniboxIntentCard {
@@ -533,6 +538,76 @@ export function matchQuickSearchCommands(rawQuery: string): QuickSearchItem[] {
   });
 }
 
+const QUICK_SEARCH_PARAM_VERSION_CATALOG: ParamVersionCatalogLookup = (() => {
+  const byWikiParamId = new Map<string, ParamVersionCatalogEntryLike>();
+  const byAdditionalPath = new Map<string, ParamVersionCatalogEntryLike>();
+  const supportedInV034Leaves = new Set<string>();
+  const mainOnlyLeaves = new Set<string>();
+
+  for (const entry of QUICK_SEARCH_KNOB_CATALOG) {
+    const adapter: ParamVersionCatalogEntryLike = {
+      additionalConfigPath: entry.additionalConfigPath,
+      statusByVersion: {
+        "v0.34.0": entry.statusV034,
+        main: entry.statusMain,
+      },
+    };
+    if (entry.wikiParamPageId) {
+      byWikiParamId.set(entry.wikiParamPageId, adapter);
+    }
+    if (entry.additionalConfigPath) {
+      byAdditionalPath.set(entry.additionalConfigPath, adapter);
+      const leaf = entry.additionalConfigPath.split(".").at(-1);
+      if (leaf) {
+        if (entry.statusV034 === "supported") {
+          supportedInV034Leaves.add(leaf);
+        } else if (entry.statusMain === "supported") {
+          mainOnlyLeaves.add(leaf);
+        }
+      }
+    }
+  }
+
+  const mainOnlyAdditionalSubkeys = new Set<string>();
+  for (const leaf of mainOnlyLeaves) {
+    if (!supportedInV034Leaves.has(leaf)) {
+      mainOnlyAdditionalSubkeys.add(leaf);
+    }
+  }
+
+  return {
+    getUnifiedParamByWikiParamId: (id) => byWikiParamId.get(id) ?? null,
+    getUnifiedParamByAdditionalConfigPath: (path) => byAdditionalPath.get(path) ?? null,
+    mainOnlyAdditionalSubkeys,
+  };
+})();
+
+const MAIN_ONLY_CLI_OR_ENV_TOKENS: readonly string[] = QUICK_SEARCH_KNOB_CATALOG.flatMap((entry) => {
+  if (entry.statusV034 === "supported" || entry.statusMain !== "supported") return [];
+  return [entry.cliFlag, ...(entry.cliAliases ?? []), entry.envVar].filter((v): v is string => Boolean(v));
+});
+
+export function resolveQuickSearchCommandVersion(commandText: string): AscendTargetVersion {
+  const resolved = resolveParamRuleVersion({
+    commandText,
+    catalog: QUICK_SEARCH_PARAM_VERSION_CATALOG,
+  });
+  if (resolved.version === "main" || resolved.hasVersionConflict) {
+    return resolved.version;
+  }
+  if (
+    MAIN_ONLY_CLI_OR_ENV_TOKENS.length > 0 &&
+    !/(?:^|["'.\s])kv_trace\b/.test(commandText) &&
+    MAIN_ONLY_CLI_OR_ENV_TOKENS.some((tok) => {
+      const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`(?:^|[\\s;|&])${escaped}(?:$|[=\\s;|&])`).test(commandText);
+    })
+  ) {
+    return "main";
+  }
+  return resolved.version;
+}
+
 export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null {
   const q = rawQuery.trim();
   if (!q || isOmniboxCommandQuery(q)) return null;
@@ -543,7 +618,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
     );
   const hasHcclSignal = /(?:^|[^a-z0-9])hccl(?:$|[^a-z0-9_]|_)/i.test(q);
   const hasCliSignal =
-    /\bvllm\s+serve\b|(?:--)?tensor[-_]parallel[-_]size\b|^(?:-tp|--tp)(?:\s|=|:|$)|--gpu-memory-utilization\b|--max-model-len\b|--max-num-batched-tokens\b|--enable-expert-parallel\b/i.test(
+    /\bvllm\s+serve\b|(?:--)?tensor[-_]parallel[-_]size\b|^(?:-tp|--tp)(?:\s|=|:|$)|--gpu-memory-utilization\b|--max-model-len\b|--max-num-batched-tokens\b|--enable-expert-parallel\b|--additional[-_]config(?:\b|\.)/i.test(
       q,
     );
 
@@ -572,17 +647,18 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
         commandText: "",
         pendingRawCommand: q,
         hardwareFamily: inferFenceHardwareFamily(q),
-        version: "v0.34.0",
+        version: resolveQuickSearchCommandVersion(q),
       };
     } else if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
+      const version = resolveQuickSearchCommandVersion(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -597,7 +673,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
           kind: "doctor-handoff",
           commandText: cmdForDoctor,
           hardwareFamily,
-          version: "v0.34.0",
+          version,
         };
       }
     }
@@ -637,7 +713,8 @@ function ensureBuildDeployHref(): Promise<BuildDeployHrefFn | null> {
 }
 
 function buildServeCmd3dActionItem(sanitized: string, buildFn: BuildDeployHrefFn): QuickSearchItem | null {
-  const hwHref = stripHashPrefix(buildFn(sanitized, { hardwareFamily: "A2" }));
+  const version = resolveQuickSearchCommandVersion(sanitized);
+  const hwHref = stripHashPrefix(buildFn(sanitized, { hardwareFamily: "A2", version }));
   if (!hwHref) return null;
   return makeActionItem(
     "action:hw3d-cmd",
@@ -686,16 +763,17 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
             commandText: "",
             pendingRawCommand: q,
             hardwareFamily: inferFenceHardwareFamily(q),
-            version: "v0.34.0" as const,
+            version: resolveQuickSearchCommandVersion(q),
           },
         });
         return actions.slice(0, 2);
       }
       const hardwareFamily = inferFenceHardwareFamily(sanitized);
+      const version = resolveQuickSearchCommandVersion(sanitized);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: sanitized,
         },
@@ -718,7 +796,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                 kind: "doctor-handoff" as const,
                 commandText: sanitized,
                 hardwareFamily,
-                version: "v0.34.0" as const,
+                version,
               },
             }
           : {}),
@@ -899,7 +977,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
               commandText: "",
               pendingRawCommand: q,
               hardwareFamily: inferFenceHardwareFamily(q),
-              version: "v0.34.0" as const,
+              version: resolveQuickSearchCommandVersion(q),
             },
           },
         ];
@@ -908,10 +986,11 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
+      const version = resolveQuickSearchCommandVersion(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.34.0",
+          version,
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -935,7 +1014,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                   kind: "doctor-handoff" as const,
                   commandText: cmdForDoctor,
                   hardwareFamily,
-                  version: "v0.34.0" as const,
+                  version,
                 },
               }
             : {}),
@@ -1861,14 +1940,15 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
             ? sanitized
             : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
           const hw = inferFenceHardwareFamily(cmdForDoctor);
+          const ver = resolveQuickSearchCommandVersion(cmdForDoctor);
           const payload = workbenchHandoffStore.sendToDoctor({
             commandText: cmdForDoctor,
             hardwareFamily: hw,
-            version: action.version,
+            version: ver,
             sourceLabel: "快捷搜索 · Ctrl+K",
           });
           closeSearch({ restoreFocus: false });
-          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
+          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${ver}`);
         });
         return;
       }
@@ -2708,15 +2788,16 @@ export function WikiQuickSearch({
                       ? sanitized
                       : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
                     const hw = inferFenceHardwareFamily(cmdForDoctor);
+                    const ver = resolveQuickSearchCommandVersion(cmdForDoctor);
                     const payload = workbenchHandoffStore.sendToDoctor({
                       commandText: cmdForDoctor,
                       hardwareFamily: hw,
-                      version: action.version,
+                      version: ver,
                       sourceLabel: "快捷搜索 · Ctrl+K",
                     });
                     controller.closeSearch({ restoreFocus: false });
                     afterNavRef.current?.();
-                    navigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
+                    navigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${ver}`);
                   });
                   return;
                 }

@@ -2037,4 +2037,76 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       vi.useRealTimers();
     }
   });
+
+  it("WZ4 P2-07: CLI omnibox Workbench handoff resolves main-only params (npu_op_timeout_seconds, shared_engram.endpoints) to ver=main", async () => {
+    const {
+      createQuickSearchController,
+      detectOmniboxIntent,
+      matchQuickSearchActionItems,
+      preloadYamlAstRedactor,
+      resetYamlAstRedactorForTest,
+      resolveQuickSearchCommandVersion,
+    } = QuickSearchModule;
+
+    expect(
+      resolveQuickSearchCommandVersion(
+        `vllm serve Qwen/Qwen3-8B --additional-config '{"npu_op_timeout_seconds": 120}'`,
+      ),
+    ).toBe("main");
+    expect(
+      resolveQuickSearchCommandVersion(
+        `vllm serve Qwen/Qwen3-8B --additional-config '{"shared_engram":{"endpoints":["127.0.0.1:9000"]}}'`,
+      ),
+    ).toBe("main");
+    expect(
+      resolveQuickSearchCommandVersion(
+        `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true}}'`,
+      ),
+    ).toBe("v0.34.0");
+    expect(
+      resolveQuickSearchCommandVersion(
+        `vllm serve Qwen/Qwen3-30B-A3B --additional-config '{"enable_fused_mc2": 3}'`,
+      ),
+    ).toBe("v0.34.0");
+
+    // 1. matchQuickSearchActionItems & detectOmniboxIntent route npu_op_timeout_seconds with ver=main
+    const mainCmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"npu_op_timeout_seconds": 120}'`;
+    const mainActions = matchQuickSearchActionItems(mainCmd);
+    expect(mainActions[0]?.id).toBe("action:doctor-check-cmd");
+    expect(new URLSearchParams(mainActions[0]!.route!.split("?")[1] ?? "").get("ver")).toBe("main");
+
+    const mainIntent = detectOmniboxIntent(mainCmd);
+    expect(mainIntent?.kind).toBe("doctor");
+    expect(new URLSearchParams(mainIntent!.route.split("?")[1] ?? "").get("ver")).toBe("main");
+
+    // Bare --additional-config with npu_op_timeout_seconds also triggers doctor intent with ver=main
+    const bareAddCfgIntent = detectOmniboxIntent(`--additional-config '{"npu_op_timeout_seconds": 90}'`);
+    expect(bareAddCfgIntent?.kind).toBe("doctor");
+    expect(new URLSearchParams(bareAddCfgIntent!.route.split("?")[1] ?? "").get("ver")).toBe("main");
+
+    // 2. Baseline v0.34.0 commands continue routing with ver=v0.34.0
+    const v034Cmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true}}'`;
+    const v034Actions = matchQuickSearchActionItems(v034Cmd);
+    expect(new URLSearchParams(v034Actions[0]!.route!.split("?")[1] ?? "").get("ver")).toBe("v0.34.0");
+
+    // 3. Multi-line / pending-AST doctor handoff preserves ver=main after async AST redaction
+    resetYamlAstRedactorForTest();
+    const navigated: string[] = [];
+    const ctl = createQuickSearchController({
+      search: async () => [],
+      getPages: () => [],
+      onNavigate: (route) => navigated.push(route),
+    });
+    const multilineMainCmd = `vllm serve Qwen/Qwen3-8B \\\n  --api-key SECRET \\\n  --additional-config '{"npu_op_timeout_seconds": 120}'`;
+    ctl.openSearch(multilineMainCmd);
+    await preloadYamlAstRedactor();
+    await new Promise((r) => setTimeout(r, 20));
+    const docIdx = ctl.getState().items.findIndex((it) => it.id === "action:doctor-check-cmd");
+    expect(docIdx).toBeGreaterThanOrEqual(0);
+    ctl.pickItem(docIdx);
+    expect(navigated.length).toBe(1);
+    expect(new URLSearchParams(navigated[0]!.split("?")[1] ?? "").get("ver")).toBe("main");
+    expect(navigated[0]).not.toContain("SECRET");
+    ctl.dispose();
+  });
 });

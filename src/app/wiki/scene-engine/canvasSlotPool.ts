@@ -234,6 +234,20 @@ function evictOneToMakeRoom(excludeId: string): boolean {
     oldestReleasing.finalizeNow();
     return true;
   }
+  // All-pinned fallback guard: never allow unbounded WebGL slot insertion beyond MAX_ACTIVE_CANVAS_SLOTS
+  // when every active slot is marked `pinned`. Prefer detached hosts first, then oldest pinned LRU entry.
+  for (const candidate of activeSlots.values()) {
+    if (candidate.id === excludeId || candidate.host.isConnected) continue;
+    activeSlots.delete(candidate.id);
+    evictEntry(candidate, true);
+    return true;
+  }
+  for (const candidate of activeSlots.values()) {
+    if (candidate.id === excludeId) continue;
+    activeSlots.delete(candidate.id);
+    evictEntry(candidate, true);
+    return true;
+  }
   return false;
 }
 
@@ -279,11 +293,11 @@ export function acquireCanvasSlot(entry: CanvasSlotEntry): void {
   if (activeSlots.has(entry.id)) {
     activeSlots.delete(entry.id);
   }
-  activeSlots.set(entry.id, entry);
 
-  while (activeSlots.size + reservedSlots.size + releasingSlots.size > MAX_ACTIVE_CANVAS_SLOTS) {
+  while (activeSlots.size + reservedSlots.size + releasingSlots.size >= MAX_ACTIVE_CANVAS_SLOTS) {
     if (!evictOneToMakeRoom(entry.id)) break;
   }
+  activeSlots.set(entry.id, entry);
 }
 
 export function touchCanvasSlot(id: string): void {

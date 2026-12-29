@@ -1,5 +1,5 @@
 import { ArrowRight, Maximize2, Minimize2, PanelRight, Pause, Play, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router";
 import { CollectiveReadout } from "./CollectiveReadout";
@@ -367,7 +367,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     return () => window.removeEventListener("popstate", reopen);
   }, [route, journey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt & isDockedHere remount WebGL cleanly across inline/docked portal hosts.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (is2D) {
       if (isScene2DResolved(id, fixedStep)) setStatus("ready");
       return;
@@ -390,6 +390,9 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     const teardown = (resetStatus: boolean, releasePool = true, preserveSnapshot = false) => {
       cancelCanvasSlotReservation(slotId);
       if (!mounted && !mountAbort && !activeView) {
+        if (releasePool && !preserveSnapshot) {
+          releaseCanvasSlot(slotId, false);
+        }
         if (!preserveSnapshot) clearFrozenSnapshot(element);
         return;
       }
@@ -433,11 +436,13 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
         if (inference) {
           const { mountInferenceScene } = await import("./wiki-inference-renderer");
           imported = true;
+          if (controller.signal.aborted || effectDisposed) return null;
           return mountInferenceScene(element, section!, controller.signal);
         }
         if (mechanism) {
           const { mountParallelMechanism } = await import("./wiki-parallel-mechanism-renderer");
           imported = true;
+          if (controller.signal.aborted || effectDisposed) return null;
           return mountParallelMechanism(
             element,
             section ?? 0,
@@ -456,33 +461,39 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
         if (id === "token-flow") {
           const { mountRequestScene } = await import("./wiki-request-renderer");
           imported = true;
+          if (controller.signal.aborted || effectDisposed) return null;
           return mountRequestScene(element, controller.signal);
         }
         if (residual) {
           const { mountResidualScene } = await import("./wiki-residual-renderer");
           imported = true;
+          if (controller.signal.aborted || effectDisposed) return null;
           return mountResidualScene(element, section!, controller.signal);
         }
         const { mountWikiModel } = await import("./wiki-scene-renderer");
-        const result = await mountWikiModel(element, controller.signal, readingHost.current!, (p) =>
+        imported = true;
+        if (controller.signal.aborted || effectDisposed || !readingHost.current) return null;
+        const result = await mountWikiModel(element, controller.signal, readingHost.current, (p) =>
           seek(p * latest.current.total),
         );
-        // Native modules also cache failed imports until the document reloads.
-        imported = true;
         return result;
       };
       void mount()
         .then((result) => {
           if (!result) {
-            cancelCanvasSlotReservation(slotId);
             if (mountAbort === controller) {
+              cancelCanvasSlotReservation(slotId);
               mountAbort = null;
               mounted = false;
             }
             return;
           }
-          if (controller.signal.aborted || effectDisposed) {
-            cancelCanvasSlotReservation(slotId);
+          if (controller.signal.aborted || effectDisposed || mountAbort !== controller) {
+            if (mountAbort === controller) {
+              cancelCanvasSlotReservation(slotId);
+              mountAbort = null;
+              mounted = false;
+            }
             disposing = true;
             try {
               result.dispose();
@@ -510,8 +521,8 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           setStatus("ready");
         })
         .catch(() => {
-          cancelCanvasSlotReservation(slotId);
           if (mountAbort === controller) {
+            cancelCanvasSlotReservation(slotId);
             mountAbort = null;
             mounted = false;
           }
