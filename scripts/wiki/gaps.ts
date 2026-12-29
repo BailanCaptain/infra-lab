@@ -195,9 +195,11 @@ const STOPWORDS = new Set([
   "weight_block_size",
   // 跨页复用的内部属性/批次标志/底层算子名（对应机制已分别归入 ACLGraph、量化与 PD 分离专页，无需单开概念页）
   "uniform_decode",
+  "PrefillNoCache",
   "DynamicQuant",
   "is_kv_consumer",
   "quant_config",
+  "JIT",
   "HDK",
   "UUID",
   "DONE",

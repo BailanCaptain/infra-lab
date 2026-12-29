@@ -43,6 +43,30 @@ describe("Domain 4: CP Three Routes & PD Disaggregation Constraints", () => {
     );
     expect(validMla.some((m) => m.ruleId === "d4-pcp-dcp-sizing")).toBe(false);
 
+    // v0.34.0 & main: _validate_target_dcp_config rejects DCP > 1 for ALL GQA/MQA models (even when TP % numKvHeads == 0 & kvReplicas % dcp == 0)
+    for (const ver of ["v0.34.0", "main"] as const) {
+      const gqaDcp2 = evaluateDomain4Rules(
+        { tpSize: 8, pcpSize: 1, dcpSize: 2, useMla: false, numAttentionHeads: 32, numKvHeads: 4 },
+        ver,
+      );
+      expect(gqaDcp2.some((m) => m.ruleId === "d4-pcp-dcp-sizing" && m.judgment === "error")).toBe(true);
+      expect(gqaDcp2.some((m) => m.message.includes("MLA") && m.message.includes("SFA"))).toBe(true);
+
+      const sfaDcp2 = evaluateDomain4Rules(
+        {
+          tpSize: 8,
+          pcpSize: 1,
+          dcpSize: 2,
+          useMla: false,
+          usesSfaSparse: true,
+          numAttentionHeads: 32,
+          numKvHeads: 4,
+        },
+        ver,
+      );
+      expect(sfaDcp2.some((m) => m.ruleId === "d4-pcp-dcp-sizing")).toBe(false);
+    }
+
     // GQA (tp // numKvHeads) % dcp !== 0: 48Q / 4KV at TP=24 (kvReplicas=6) with DCP=4 -> 6 % 4 !== 0 -> error
     const nonDivisibleKvReplica = evaluateDomain4Rules(
       { tpSize: 24, pcpSize: 1, dcpSize: 4, useMla: false, numAttentionHeads: 48, numKvHeads: 4 },

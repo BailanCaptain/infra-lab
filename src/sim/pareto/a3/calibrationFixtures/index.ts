@@ -14,10 +14,10 @@ import type { ModelSpec, QuantPrecisionMap } from "../../../modelspec/types";
 import glm52Config from "./GLM-5.2.config.json";
 import glm53Config from "./GLM-5.3.config.json";
 import historicalModelslim from "./historicalModelslim.json";
-import qwen34bConfig from "./Qwen3-4B.config.json";
-import qwen3CoderConfig from "./Qwen3-Coder-30B-A3B-Instruct.config.json";
 import qwen354bConfig from "./Qwen3.5-4B.config.json";
 import qwen3635bConfig from "./Qwen3.6-35B-A3B.config.json";
+import qwen34bConfig from "./Qwen3-4B.config.json";
+import qwen3CoderConfig from "./Qwen3-Coder-30B-A3B-Instruct.config.json";
 
 export const CALIBRATION_CONFIGS = {
   "Qwen3-Coder-30B-A3B-Instruct": qwen3CoderConfig,

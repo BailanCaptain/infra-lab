@@ -1253,9 +1253,7 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
       ...(compileOpts?.prefetchAdjacent !== undefined
         ? { prefetchAdjacent: compileOpts.prefetchAdjacent }
         : {}),
-      ...(compileOpts?.prefetchForward !== undefined
-        ? { prefetchForward: compileOpts.prefetchForward }
-        : {}),
+      ...(compileOpts?.prefetchForward !== undefined ? { prefetchForward: compileOpts.prefetchForward } : {}),
     }));
     if (reply.type !== "compiled-clock" || !reply.ok) {
       throw new Error(reply.type === "compiled-clock" && !reply.ok ? reply.message : "算子步时钟编译失败");

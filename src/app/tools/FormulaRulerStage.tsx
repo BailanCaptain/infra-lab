@@ -380,7 +380,9 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
       ) : wave4Arch.hasMla && wave4Arch.mla ? (
         <>
           <span>MLA 字节压缩比 = </span>
-          <Tok tone="weight">{wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B</Tok>
+          <Tok tone="weight">
+            {wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B
+          </Tok>
           <span className="fr-op"> ÷ </span>
           <Tok tone="kv">{wave4Arch.mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B</Tok>
           <span className="fr-op"> = </span>

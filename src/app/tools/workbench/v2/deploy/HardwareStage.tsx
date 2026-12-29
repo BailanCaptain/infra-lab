@@ -201,7 +201,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                 {single ? ` · ${host.dies.length} Ranks` : cross ? ` · RoCE ${ep}` : ""}）
               </h3>
               {pd && onPatch && (isPrefillRole || isDecodeRole) && (
-                <div
+                <fieldset
                   className="wb2-pool-inline-bar"
                   data-testid={`wb2-pool-inline-${role.role}`}
                   aria-label={`${title}独立参数`}
@@ -288,7 +288,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                       </button>
                     </>
                   )}
-                </div>
+                </fieldset>
               )}
             </div>
             <div

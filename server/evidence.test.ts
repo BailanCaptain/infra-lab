@@ -263,7 +263,7 @@ describe("离线源码与原文证据构建、安全边界与 HTTP/静态路由�
       buildPageEvidenceFromLocked(repoRoot, await readLockedEvidenceSnapshot(repoRoot), "quantization"),
     );
     const totalPins = parsed.diagrams.reduce((n, d) => n + d.pins.length, 0);
-    expect(parsed.pageSources).toHaveLength(26);
+    expect(parsed.pageSources).toHaveLength(41);
     expect(totalPins).toBeGreaterThanOrEqual(20);
     const pageSourceSet = new Set(parsed.pageSources);
     const distinctRangePins = parsed.diagrams

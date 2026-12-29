@@ -24,7 +24,9 @@ describe("vllm serve CLI + Env + JSON Parser (cliParser.ts)", () => {
         --port 8080 &
     `;
     const parsed = parseVllmServeCommand(cmd);
-    expect(parsed.parseDiagnostics).toHaveLength(0);
+    expect(parsed.parseDiagnostics.map((d) => ({ code: d.code, severity: d.severity }))).toEqual([
+      { code: "parse-redundant-env", severity: "warn" },
+    ]);
     expect(parsed.shellPreamble).toHaveLength(1);
     expect(parsed.visibleDevices).toEqual([0, 1, 2, 3]);
     expect(parsed.envVars.HCCL_BUFFSIZE).toBe("1024");
@@ -687,7 +689,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(qarDotZeroInt.errors.some((f) => f.id === "d1-quantized-ar-constraints")).toBe(false);
     expect(qarDotZeroInt.effectiveInput.quantizedAllReduceMinNumel).toBe(32768);
 
-    const ignoredRunnerFlag = runSingleConfigDoctor(
+    const removedRunnerOn = runSingleConfigDoctor(
       `VLLM_USE_V2_MODEL_RUNNER=on vllm serve Qwen/Qwen3-8B -tp 2`,
       {
         mode: "full",
@@ -695,8 +697,29 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
         version: "v0.34.0",
       },
     );
-    expect(ignoredRunnerFlag.effectiveInput.useV2ModelRunner).toBeUndefined();
-    expect(ignoredRunnerFlag.errors).toEqual([]);
+    expect(removedRunnerOn.effectiveInput.useV2ModelRunner).toBeUndefined();
+    expect(removedRunnerOn.errors.some((f) => f.id === "parse-removed-env-value")).toBe(true);
+
+    const removedRunnerZero = runSingleConfigDoctor(
+      `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2`,
+      {
+        mode: "full",
+        hardwareFamily: "A2",
+        version: "v0.34.0",
+      },
+    );
+    expect(removedRunnerZero.errors.some((f) => f.id === "parse-removed-env-value")).toBe(true);
+
+    const redundantRunnerOne = runSingleConfigDoctor(
+      `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2`,
+      {
+        mode: "full",
+        hardwareFamily: "A2",
+        version: "v0.34.0",
+      },
+    );
+    expect(redundantRunnerOne.errors).toEqual([]);
+    expect(redundantRunnerOne.warnings.some((f) => f.id === "parse-redundant-env")).toBe(true);
 
     const envBatchInvOnInvalid = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=on vllm serve Qwen/Qwen3-8B -tp 2`,
@@ -748,6 +771,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(pyIntUnderscoreAndBig.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
+    expect(pyIntUnderscoreAndBig.errors.some((f) => f.id === "parse-removed-env-value")).toBe(true);
     expect(pyIntUnderscoreAndBig.effectiveInput.vllmBatchInvariant).toBe(true);
     expect(pyIntUnderscoreAndBig.parsed.envVars.VLLM_USE_V2_MODEL_RUNNER).toBe("9007199254740992");
 
@@ -1942,5 +1966,39 @@ describe("Active Ascend schema and wire compatibility", () => {
         w.message.includes("shared_engram.endpoint"),
       ),
     ).toBe(false);
+  });
+
+  it("blocks kv_trace with speculation / CP / DBO on v0.34.0 and fault-tolerance timeout < 1 on main", () => {
+    const kvTraceWithSpec = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true,"action":"log"}}' --speculative-config '{"method":"ngram","num_speculative_tokens":3,"prompt_lookup_max":4}'`,
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
+    );
+    const kvTraceErr = kvTraceWithSpec.errors.find((f) => f.id === "parse-invalid-config-combo");
+    expect(kvTraceErr).toBeDefined();
+    expect(kvTraceErr?.sources).toContain(
+      "vllm-ascend@4fdaeb39:vllm_ascend/kv_trace/kv_trace_runtime.py#L110-L137",
+    );
+
+    const kvTraceWithDbo = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B --enable-dbo --additional-config '{"kv_trace":{"enabled":true}}'`,
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
+    );
+    expect(kvTraceWithDbo.errors.some((f) => f.id === "parse-invalid-config-combo")).toBe(true);
+
+    const ftZeroTimeout = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B --enable-fault-tolerance --additional-config '{"npu_op_timeout_seconds":0}'`,
+      { mode: "full", hardwareFamily: "A2", version: "main" },
+    );
+    expect(ftZeroTimeout.parsed.unknownFlags).toEqual([]);
+    const ftErr = ftZeroTimeout.errors.find((f) => f.id === "parse-invalid-config-combo");
+    expect(ftErr).toBeDefined();
+    expect(ftErr?.sources).toContain("vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1097-L1100");
+
+    const ftValidTimeout = runSingleConfigDoctor(
+      `vllm serve Qwen/Qwen3-8B --enable-fault-tolerance --additional-config '{"npu_op_timeout_seconds":60}'`,
+      { mode: "full", hardwareFamily: "A2", version: "main" },
+    );
+    expect(ftValidTimeout.parsed.unknownFlags).toEqual([]);
+    expect(ftValidTimeout.errors.some((f) => f.id === "parse-invalid-config-combo")).toBe(false);
   });
 });

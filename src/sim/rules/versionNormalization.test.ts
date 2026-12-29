@@ -104,10 +104,16 @@ describe("paramVersionResolver (Co-Audit P2-06 path-aware resolver & enable_fuse
     });
     expect(engramPlural.version).toBe("main");
 
-    // P2-04: dotted CLI flags, double-quoted escaped JSON, cross-flag isolation, and version conflict
+    // P2-04: dotted CLI flags (leaf & object JSON), double-quoted escaped JSON, cross-flag isolation, and version conflict
     expect(
       resolveParamRuleVersion({
         commandText: `vllm serve Qwen/Qwen3-8B --additional-config.shared_engram.endpoints '["127.0.0.1:9000"]'`,
+        activeWindow: twoVerWindow,
+      }).version,
+    ).toBe("main");
+    expect(
+      resolveParamRuleVersion({
+        commandText: `vllm serve Qwen/Qwen3-8B --additional-config.shared_engram '{"backend":"a3","endpoints":["127.0.0.1:12345"]}'`,
         activeWindow: twoVerWindow,
       }).version,
     ).toBe("main");

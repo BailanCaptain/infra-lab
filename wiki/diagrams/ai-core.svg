@@ -160,7 +160,7 @@
   <!-- Row B: Ascend 910B3 Real Measured Microbenchmark and Eager Slice Contrast (y=446..676) -->
   <!-- Left Domain: 910B3 BF16 vs W8A8 Microbenchmark (x=14..512, w=498) -->
   <rect x="14" y="446" width="498" height="230" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="24" y="466" font-size="13.5" font-weight="700" fill="#936300">910B3 历史实测 · c09d3e20 · Qwen3-8B [2048, 4096] BF16 vs W8A8</text>
+  <text x="24" y="466" font-size="13.5" font-weight="700" fill="#936300">910B3 历史实测基线 · Qwen3-8B [2048, 4096] BF16 vs W8A8</text>
   <text x="24" y="485" font-size="12" fill="#66716d">等比例耗时条（0.9 px/µs）：绿 AddRmsNorm · 紫 DynQuant 31.8 µs · 橙/蓝 矩阵乘</text>
 
   <text x="24" y="512" font-size="12" font-weight="700" fill="#17211f">BF16 全段</text>

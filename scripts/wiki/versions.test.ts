@@ -138,14 +138,9 @@ describe("wiki/versions.json single version registry", () => {
     const refs = configuredRefs(process.cwd());
     const pins = configuredPins(process.cwd());
 
-    // The live seeds and registry move together during Wave 3. Keep validating both before and after that merge.
     const window = activeVersionWindow();
-    expect(VERSION_REGISTRY.baseline).toBe(window[0]);
-    expect(window).toEqual(
-      VERSION_REGISTRY.baseline === "releases/v0.30.0"
-        ? ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-        : ["releases/v0.34.0", "main"],
-    );
+    expect(VERSION_REGISTRY.baseline).toBe("releases/v0.34.0");
+    expect(window).toEqual(["releases/v0.34.0", "main"]);
     expect(Object.keys(VERSION_REGISTRY.versions).sort()).toEqual([...window].sort());
     const retired = retiredWindowRegex();
     for (const ref of window) {
@@ -154,11 +149,9 @@ describe("wiki/versions.json single version registry", () => {
         expect(retired.test(sha), sha).toBe(false);
       }
     }
-    if (VERSION_REGISTRY.baseline === "releases/v0.34.0") {
-      expect(VERSION_REGISTRY.exceptions["ascend-910b3-measured"]).toBeDefined();
-      for (const { ref, versionPattern } of SIMULATED_WAVE3_REGISTRY.retired) {
-        expect(VERSION_REGISTRY.retired).toContainEqual(expect.objectContaining({ ref, versionPattern }));
-      }
+    expect(VERSION_REGISTRY.exceptions["ascend-910b3-measured"]).toBeDefined();
+    for (const { ref, versionPattern } of SIMULATED_WAVE3_REGISTRY.retired) {
+      expect(VERSION_REGISTRY.retired).toContainEqual(expect.objectContaining({ ref, versionPattern }));
     }
 
     for (const ref of VERSION_REGISTRY.activeWindow) {

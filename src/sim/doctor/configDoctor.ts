@@ -160,6 +160,9 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   // Parse & CLI / Env diagnostics
   "parse-ignored-eplb-fields": [{ pageId: "ascend-config-system" }],
   "parse-engram-endpoint-alias": [{ pageId: "engram-conditional-memory" }],
+  "parse-removed-env-value": [{ pageId: "model-runner-v2" }, { pageId: "ascend-env-and-serve" }],
+  "parse-redundant-env": [{ pageId: "model-runner-v2" }, { pageId: "ascend-env-and-serve" }],
+  "parse-invalid-config-combo": [{ pageId: "ascend-config-system" }, { pageId: "ascend-env-and-serve" }],
   "parse-empty-command": [{ pageId: "ascend-env-and-serve" }],
   "parse-unterminated-quote": [{ pageId: "ascend-env-and-serve" }],
   "parse-invalid-json": [{ pageId: "ascend-env-and-serve" }, { pageId: "ascend-config-system" }],
@@ -597,6 +600,19 @@ function evaluateCommonCliAndEnvFindings(
       }
       if (diag.code === "parse-engram-endpoint-alias") {
         return `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L466-L478`;
+      }
+      if (diag.code === "parse-removed-env-value" || diag.code === "parse-redundant-env") {
+        return version === "main"
+          ? `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/platforms/interface.py#L1672-L1682`
+          : `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/platforms/interface.py#L1481-L1491`;
+      }
+      if (diag.code === "parse-invalid-config-combo") {
+        if (diag.flag === "additional_config.kv_trace") {
+          return `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/kv_trace/kv_trace_runtime.py#L110-L137`;
+        }
+        if (diag.flag === "additional_config.npu_op_timeout_seconds") {
+          return `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1097-L1100`;
+        }
       }
       if (diag.flag?.startsWith("additional_config.")) {
         return version === "main"

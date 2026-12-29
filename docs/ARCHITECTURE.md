@@ -72,7 +72,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 - **旧入口兼容（P0-A）**：已退役的 `releases/v0.30.0`（`c09d3e20` / `ced6857a`）和 `releases/v0.32.0rc`（`8b228fa5` / `5df63a72`）在旧 URL 和工作台输入中自动转至 `v0.34.0`，并提示原始版本。旧指南 `v030-release-baseline` 重定向到 `v034-release-baseline`，退役参数页 `profiling-chunk-config` 重定向到 `dynamic-chunked-pp`。
 - **参数与证据范围**：统一昇腾目录含 235 项参数（`UNIFIED_CATALOG_PARAM_COUNT = 235`），其中 54 项有正式参数页。主线教学采用 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE），第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。RFork、GLM-5.3-Flash 和 910B3 实测分别遵循[写作标准](wiki-writing-standard.md)中的例外 A、B、C，维护流程见 [CONTRIBUTE-WIKI.md](CONTRIBUTE-WIKI.md)。
 - **四媒介教学体系**：
-  - 静态图：`wiki/diagrams/` 下 `685` 套矢量机制图与 `39` 张透明去底 `PLATE` 剖面插画（`public/wiki-illustrations/*.webp`，由 `pnpm wiki:diagrams --check` 与昼夜双主题像素对比度 + 几何门禁 `pnpm wiki:svg-geometry` 双重守护）。
+  - 静态图：`wiki/diagrams/` 下 `683` 套矢量机制图与 `39` 张透明去底 `PLATE` 剖面插画（`public/wiki-illustrations/*.webp`，由 `pnpm wiki:diagrams --check` 与昼夜双主题像素对比度 + 几何门禁 `pnpm wiki:svg-geometry` 双重守护）。
   - 2D 交互沙盘：8 座 SHA-256 指纹锁定的页内交互沙盘（`docs/2d-teaching-standard.md`）与 6 模式 `FormulaRuler` 交互公式尺。
   - 交互机制场景：14 篇核心页共 16 处 `wiki-scene`（9 处 WebGL 3D + 7 处精密 2D DOM/SVG），共享确定性教学模型并遵守 [3d-teaching-standard.md](3d-teaching-standard.md)。
 

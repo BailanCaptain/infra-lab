@@ -131,16 +131,16 @@ describe("Point 6 hardening regressions (P1-01, P1-02, P2-04)", () => {
     const qmB = makeQuantMap(false, false);
     expect(computeCanonicalQuantMapHash(qmA)).toBe(computeCanonicalQuantMapHash(qmAReordered));
     expect(computeCanonicalQuantMapHash(qmA)).not.toBe(computeCanonicalQuantMapHash(qmB));
-    expect(
-      computeCanonicalQuantMapHash({ ...qmA, quantTokens: ["W8A8", "W8A8_DYNAMIC"] }),
-    ).toBe(computeCanonicalQuantMapHash({ ...qmA, quantTokens: ["W8A8_DYNAMIC", "W8A8"] }));
+    expect(computeCanonicalQuantMapHash({ ...qmA, quantTokens: ["W8A8", "W8A8_DYNAMIC"] })).toBe(
+      computeCanonicalQuantMapHash({ ...qmA, quantTokens: ["W8A8_DYNAMIC", "W8A8"] }),
+    );
 
     const depA = evaluateWorkbenchDeployment({ model: { configJson: makeCustomConfig(8) } });
     const depB = evaluateWorkbenchDeployment({ model: { configJson: makeCustomConfig(4) } });
     expect(computeModelIdentityKey(depA.model)).not.toBe(computeModelIdentityKey(depB.model));
-    expect(
-      computeModelIdentityKey({ ...depA.model, quantPrecisionMap: qmA }),
-    ).not.toBe(computeModelIdentityKey({ ...depA.model, quantPrecisionMap: qmB }));
+    expect(computeModelIdentityKey({ ...depA.model, quantPrecisionMap: qmA })).not.toBe(
+      computeModelIdentityKey({ ...depA.model, quantPrecisionMap: qmB }),
+    );
   });
 
   it("P1-02: asymmetric Decode role settings and exact workload sequence alter measurement fingerprint and trigger reconcile mismatch", () => {
@@ -202,7 +202,11 @@ describe("Point 6 hardening regressions (P1-01, P1-02, P2-04)", () => {
     const variants = [
       { name: "decodeWeightPrecision", ctx: buildMeasurementContext(dW8A8, load), pattern: /Decode 权重/ },
       { name: "decodeTotalDeviceGiB", ctx: buildMeasurementContext(dHbm60, load), pattern: /Decode 显存/ },
-      { name: "decodeCudagraphMode", ctx: buildMeasurementContext(dEager, load), pattern: /Decode cudagraph_mode/ },
+      {
+        name: "decodeCudagraphMode",
+        ctx: buildMeasurementContext(dEager, load),
+        pattern: /Decode cudagraph_mode/,
+      },
       { name: "decodeCardId", ctx: buildMeasurementContext(dA2, load), pattern: /Decode 硬件/ },
       { name: "middleJobLength", ctx: buildMeasurementContext(midJobs, load), pattern: /请求序列/ },
     ];
@@ -221,7 +225,10 @@ describe("Point 6 hardening regressions (P1-01, P1-02, P2-04)", () => {
     for (const v of variants) {
       expect(v.ctx.fingerprint, `${v.name} must produce distinct fingerprint`).not.toBe(ctxBase.fingerprint);
       const rec = reconcile(baseMeasurement.report, baseMeasurement, v.ctx);
-      expect(rec.issues.some((msg) => v.pattern.test(msg)), `${v.name} mismatch reason`).toBe(true);
+      expect(
+        rec.issues.some((msg) => v.pattern.test(msg)),
+        `${v.name} mismatch reason`,
+      ).toBe(true);
       expect(rec.rows.every((r) => r.relativeDeltaPct === null)).toBe(true);
     }
   });
@@ -417,7 +424,13 @@ describe("Point 6 hardening regressions (P1-01, P1-02, P2-04)", () => {
     // P2-05: sub-0.01 GiB HBM diff (60 vs 60.004 GiB) alters fingerprint and emits explicit HBM diff
     const hbm60 = evaluateWorkbenchDeployment({
       model: { presetId: "qwen3-8b" },
-      overrides: { topology: "pd", cardId: "a3-die64g", tpSize: 2, decodeTpSize: 2, decodeTotalDeviceGiB: 60 },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        tpSize: 2,
+        decodeTpSize: 2,
+        decodeTotalDeviceGiB: 60,
+      },
     });
     const hbm60004 = evaluateWorkbenchDeployment({
       model: { presetId: "qwen3-8b" },

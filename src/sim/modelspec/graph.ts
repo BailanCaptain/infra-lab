@@ -100,7 +100,8 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
   const adapterParams = draftAdapterParams(spec, resolved);
   const params = [...layerParams(layer, H), ...adapterParams];
   const grouped = a.v4 ?? a.v41;
-  const streams = layer.residualStreams ?? layer.ihcStreams ?? grouped?.streams ?? layer.hyperConnection?.streams;
+  const streams =
+    layer.residualStreams ?? layer.ihcStreams ?? grouped?.streams ?? layer.hyperConnection?.streams;
   const residualShape = streams && streams > 1 ? shape("T", streams, H) : hidden;
   const merge =
     streams && streams > 1 ? `将 ${streams} 路残差合为 ${H} 维的子层输入，保留原始各路用于写回。` : null;

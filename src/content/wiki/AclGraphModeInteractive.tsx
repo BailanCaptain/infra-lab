@@ -924,10 +924,10 @@ export function AclGraphModeInteractive({
             三路径；<span className="mono">PIECEWISE</span> 与{" "}
             <span className="mono">FULL_AND_PIECEWISE</span> 保留用户{" "}
             <span className="mono">npugraph_ex</span> 逐段编译，而启用{" "}
-            <span className="mono">Breakable ACLGraph</span> 时{" "}
-            <span className="mono">ascend_config</span> 自动置{" "}
-            <span className="mono">enable_npugraph_ex=False</span>；录图占用来自空闲余量{" "}
-            <span className="mono">F − u×T</span>（受缓存分配器 <span className="mono">reserved</span> 放大）。
+            <span className="mono">Breakable ACLGraph</span> 时 <span className="mono">ascend_config</span>{" "}
+            自动置 <span className="mono">enable_npugraph_ex=False</span>；录图占用来自空闲余量{" "}
+            <span className="mono">F − u×T</span>（受缓存分配器 <span className="mono">reserved</span>{" "}
+            放大）。
           </p>
           <p style={{ margin: 0 }}>
             <strong>排障提示</strong>：成功录图后日志按 <span className="mono">non_kv_memory</span> 扣{" "}

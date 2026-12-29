@@ -10,7 +10,7 @@
 
 **① 直接读文件**（零依赖，最省事）
 
-- [index.md](index.md) —— 人读的目录，按类型列出全部 **212 篇正式页面**（`156` 概念与特性页 + `54` 正式参数页 + `2` 来源基线），配套 `685` 套矢量机制图、`39` 张剖面插画与 `8` 座 2D 交互沙盘；每行是 `` `[标题](concepts/<id>.md)` — 一句话摘要 ``。
+- [index.md](index.md) —— 人读的目录，按类型列出全部 **212 篇正式页面**（`156` 概念与特性页 + `54` 正式参数页 + `2` 来源基线），配套 `683` 套矢量机制图、`39` 张剖面插画与 `8` 座 2D 交互沙盘；每行是 `` `[标题](concepts/<id>.md)` — 一句话摘要 ``。
 - `../src/content/wiki/registry.json` —— 机器读的索引：每页的 `id`、`title`、`aliases`、`summary`、`relations`、`backlinks`、`verified`、`file`。
   按 `aliases` 找页（别名就是为「layer share」「cudagraph_mode」这类问法写的），拿到 `file` 再读 `wiki/<file>`。
 - 页面正文在 `concepts/<id>.md`（概念与特性，156 篇）、`params/<id>.md`（正式参数页，54 篇）、`sources/<id>.md`（真机实测与全案来源基线，共 2 篇）。统一昇腾目录覆盖 235 项参数。第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。

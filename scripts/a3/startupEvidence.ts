@@ -1,4 +1,5 @@
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
+import { draftGatherPressure } from "../../src/sim/modelspec/runtimePressure";
 import { startupPool } from "../../src/sim/modelspec/startupCapacity";
 import { checkStartupSettings } from "../../src/sim/modelspec/startupIdentity";
 import { loggedDeviceTotal, parseAscendStartupLog } from "../../src/sim/modelspec/startupLogParser";
@@ -108,6 +109,9 @@ export function startupStudy() {
   const rows = launches.map((run) => {
     const r = startupPlan(run.draft, run.usage, run.cap);
     const mapped = startupPlan(run.draft, run.usage, run.cap, true);
+    // Historical A3 GLM-5.2 runs executed on MRv1; active v0.34.0 plans exclude MRv1 DP-padding draftGather.
+    const historicalDraftGather =
+      run.draft > 0 ? draftGatherPressure(mapped.spec, 4096, 48, 8, run.draft) : undefined;
     const stage = (i: number) => mapped.stages[i]!.pointEstimateBytes / 2 ** 30;
     const c = r.fourQuestions.q2Capacity;
     const actual = run.raw ? Math.min(...run.raw) - 1 : null;
@@ -126,7 +130,7 @@ export function startupStudy() {
         nonTorch: stage(4),
         graphs: mapped.graphCapture.count,
         graphGiB: stage(6) - HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB / 1024,
-        allocationMiB: mapped.draftGather?.largeAllocationMiB ?? null,
+        allocationMiB: historicalDraftGather?.largeAllocationMiB ?? null,
         capacity: mapped.fourQuestions.q2Capacity.oomStatus,
         headroom: mapped.headroomStatus,
         errorPct:
@@ -237,6 +241,8 @@ function validateAttempt(raw: string, run: Launch) {
       );
       return;
     }
+    const historicalDraftGather =
+      run.draft > 0 ? draftGatherPressure(plan.spec, 4096, 48, 8, run.draft) : undefined;
     check(
       ready >= 0 &&
         oom > ready &&
@@ -245,7 +251,7 @@ function validateAttempt(raw: string, run: Launch) {
           (x) =>
             x.kind === "draft-gather" &&
             x.requestMiB === 304 &&
-            x.requestMiB === plan.draftGather?.largeAllocationMiB,
+            x.requestMiB === historicalDraftGather?.largeAllocationMiB,
         ),
       run.id + " 负载失败",
     );
@@ -376,7 +382,7 @@ export async function checkStartups(refresh: boolean, cache?: string) {
   console.log(
     "分项单位 GiB。mapped 使用同名公开权重",
     studyRevision.slice(0, 8),
-    "和 0.30 规则，原报告未提供权重哈希。仅按参数推 64K 可用块",
+    "和 v0.34.0 规则，原报告未提供权重哈希。仅按参数推 64K 可用块",
     d.mappedPilot,
   );
   console.log("早期 16K → 64K 容量预测", d.band, "后续仅 DP0 可核对", d.read.low, d.read.high);

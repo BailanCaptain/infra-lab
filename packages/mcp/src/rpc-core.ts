@@ -311,7 +311,7 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
   });
   const { logText, targetRank } = reconcileSchema.parse(args);
   const { logText: _lt, targetRank: _tr, ...deployArgs } = args;
-  const { plan } = resolveExtendedDeployPlan(deployArgs);
+  const { plan, versionProvenance } = resolveExtendedDeployPlan(deployArgs);
   const sanitizedLogText = normalizeStartupLogText(logText);
   const safeTargetRank = targetRank ? redactSensitiveText(targetRank) : undefined;
   const parsedLog = parseAscendStartupLog(
@@ -334,6 +334,7 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
   }
   const reconciliation = reconcileStartupLog(plan, parsedLog);
   return assertSyncPayload(name, {
+    versionProvenance,
     overallStatus: reconciliation.overallStatus,
     summary: redactSensitiveText(reconciliation.summary),
     selectedRankLabel: reconciliation.selectedRankLabel

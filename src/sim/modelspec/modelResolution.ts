@@ -135,7 +135,8 @@ const EXTRA_MAINSTREAM_PRESETS: readonly ExtendedModelPresetItem[] = [
   ...snapshots
     .filter(
       (s) =>
-        !MODEL_PRESETS.some((p) => p.id === s.id) && !SNAPSHOT_BACKED_WAVE4_PRESETS.some((p) => p.id === s.id),
+        !MODEL_PRESETS.some((p) => p.id === s.id) &&
+        !SNAPSHOT_BACKED_WAVE4_PRESETS.some((p) => p.id === s.id),
     )
     .map(({ id, name, raw, repo }): ExtendedModelPresetItem => {
       const { layers } = getPresetSpec(id);

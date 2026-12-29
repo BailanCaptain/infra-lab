@@ -555,17 +555,17 @@ export function CpInterleaveSlotsInteractive({
           <strong>v0.34.0 源码核验</strong>：<code>_compute_slot_mappings_kernel</code>（
           <code>vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L76-L117</code>，由{" "}
           <code>AscendBlockTables.compute_slot_mappings</code> 调用）按{" "}
-          <code>virtual_block_offsets // CP_INTERLEAVE % CP_SIZE == cp_rank</code> 判定持有卡，非本卡填{" "}
-          <code>PAD_ID (-1)</code> 跳过，并通过 <code>group_dcp_sharded</code> 仅对主 KV 组按位置分片；虚拟块固定为{" "}
-          <code>kv_block_size × CP_SIZE = {state.virtualBlockSlots}</code>，不再沿用早期{" "}
-          <code>block_size × PCP × DCP = {state.legacyOverMultipliedSlots}</code>。在{" "}
-          <code>vllm/config/parallel.py#L635-L649</code> 与{" "}
-          <code>vllm_ascend/platform.py#L2448-L2487</code> 中，当 <code>PCP &gt; 1</code> 时一律要求{" "}
-          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如 <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>
+          <code>{"virtual_block_offsets // CP_INTERLEAVE % CP_SIZE == cp_rank"}</code> 判定持有卡，非本卡填{" "}
+          <code>PAD_ID (-1)</code> 跳过，并通过 <code>group_dcp_sharded</code> 仅对主 KV
+          组按位置分片；虚拟块固定为 <code>kv_block_size × CP_SIZE = {state.virtualBlockSlots}</code>
+          ，不再沿用早期 <code>block_size × PCP × DCP = {state.legacyOverMultipliedSlots}</code>。在{" "}
+          <code>vllm/config/parallel.py#L635-L649</code> 与 <code>vllm_ascend/platform.py#L2448-L2487</code>{" "}
+          中，当 <code>PCP &gt; 1</code> 时一律要求 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如{" "}
+          <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>
           ）；<code>PCP = 1</code> 时普通 MLA 允许整除 <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许{" "}
-          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code> 且已放宽粒度为整除块大小即可（PD 分离 / KV 池整块传输场景才强制{" "}
-          <code>gran = block_size</code>）。此外 <code>tp_rank</code>、<code>dcp_rank</code>{" "}
-          与物理卡号为三套独立下标。
+          <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code> 且已放宽粒度为整除块大小即可（PD 分离 / KV
+          池整块传输场景才强制 <code>gran = block_size</code>）。此外 <code>tp_rank</code>、
+          <code>dcp_rank</code> 与物理卡号为三套独立下标。
         </>
       }
     >

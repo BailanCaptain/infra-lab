@@ -48,7 +48,7 @@ function scanPinnedGitBlob(repoDir: string, commit: string, file: string): Param
   const cached = scannedBlobCache.get(key);
   if (cached) return cached;
   try {
-    const entries = scanSources({ [file]: gitText(repoDir, ["show", `${commit}:${file}`]) });
+    const entries = scanSources({ [file]: gitText(repoDir, ["show", `${commit}:${file}`, "--"]) });
     scannedBlobCache.set(key, entries);
     return entries;
   } catch {

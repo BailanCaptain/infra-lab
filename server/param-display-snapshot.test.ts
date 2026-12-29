@@ -37,30 +37,29 @@ import { readKnowledgeSnapshot, readReaderSnapshot } from "./snapshot";
 
 const REPO_ROOT = process.cwd();
 
-// Wave 3 Cutover: refresh SHA-256 hashes after merging stage2/w2-params
 const ORACLE_ROWS = [
   {
     id: "size-40a1c2ca47b8",
     file: "params/size-40a1c2ca47b8.md",
-    sha256: "214409a1a5f733d55e460b402ea6fa37d5b07658f2579f519e732131f79461aa",
+    sha256: "68a6d8fbf055c2fc3f9865be59d2edb444d9a2169fe9aa00a306e453f0b4f959",
     expectedDisplay: "KVPPConfig.size",
   },
   {
     id: "enable-super-kernel-ce990e186bfa",
     file: "params/enable-super-kernel-ce990e186bfa.md",
-    sha256: "2a1b774b128f3d03ea2b7453db585058230e1c26fdbb4a55bb0e4608e29b87fd",
+    sha256: "2f578257c88ec137b002cd2f06d73b173fb78aedb42f3f97c63917bc391d0d43",
     expectedDisplay: "ascend_compilation_config.enable_super_kernel",
   },
   {
     id: "absolute-balance-threshold-71578a0c428d",
     file: "params/absolute-balance-threshold-71578a0c428d.md",
-    sha256: "2656e34eefb946b3e7baa8a57a3b90ad1aa532bf51ede066235a14ebb10f129e",
+    sha256: "98b0891788a833bdaa04e843cf8a24d4d28cc3c77c1121007b5b6ce1d6c9776c",
     expectedDisplay: "stair_config.absolute_balance_threshold",
   },
   {
     id: "ascend-compilation-config-96a1ca690f23",
     file: "params/ascend-compilation-config-96a1ca690f23.md",
-    sha256: "d7edfcae30bb13e9e3a2cbd2a7d42e6740388a1df15edad81829779764622e83",
+    sha256: "150eb7512794e12b160eccddf5a79251f2767a7b034fc3d8145e73162ba254d6",
     expectedDisplay: "ascend_compilation_config",
   },
 ] as const;

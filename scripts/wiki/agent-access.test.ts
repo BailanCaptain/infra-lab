@@ -1166,6 +1166,37 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     const realOomJson = JSON.parse(realOomRes.text) as { overallStatus: string; logErrors: string[] };
     expect(realOomJson.overallStatus).toBe("oom-risk");
     expect(realOomJson.logErrors.length).toBeGreaterThan(0);
+
+    // ⑤ 传入退役版本 v0.30.0 时返回显式 versionProvenance（不静默改写）
+    const legacyReconRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 1005,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              version: "v0.30.0",
+              logText: baseWeightLog,
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(legacyReconRes.isError).toBe(false);
+    const legacyReconJson = JSON.parse(legacyReconRes.text) as {
+      versionProvenance?: { requestedVersion: string; effectiveVersion: string; wasLegacyRedirect: boolean };
+    };
+    expect(legacyReconJson.versionProvenance).toMatchObject({
+      requestedVersion: "v0.30.0",
+      effectiveVersion: "v0.34.0",
+      wasLegacyRedirect: true,
+    });
   });
 
   it("P2-07: MCP tools/list 清单与 initialize.instructions 保持 7 工具一致（不含已退役 ascend_diagnose_log）", () => {

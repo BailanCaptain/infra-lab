@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import qwen from "./__fixtures__/qwen3.8-flash-next.json";
 import { conditionalMemory } from "./conditionalMemory";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { getAscendCalcCard } from "./deployCards";
@@ -6,7 +7,6 @@ import { parseQuantModelDescription } from "./modelResolution";
 import { parseHfConfig } from "./parseHfConfig";
 import { computePpLayerRange } from "./placement";
 import deepseek from "./presets/DeepSeek-V4.1-Flash.config.json";
-import qwen from "./__fixtures__/qwen3.8-flash-next.json";
 
 const card = getAscendCalcCard("a3-die64g");
 const spec = parseHfConfig(qwen);

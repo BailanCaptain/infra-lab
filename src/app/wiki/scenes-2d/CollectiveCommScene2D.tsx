@@ -282,14 +282,7 @@ export function CollectiveCommScene2D({
               >
                 <title>四卡逻辑通信环单轮四链路并发</title>
                 <defs>
-                  <marker
-                    id={ringArrowId}
-                    markerWidth="7"
-                    markerHeight="7"
-                    refX="6"
-                    refY="3.5"
-                    orient="auto"
-                  >
+                  <marker id={ringArrowId} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
                     <polygon points="0,0 7,3.5 0,7" fill={palette.comm} />
                   </marker>
                 </defs>

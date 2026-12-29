@@ -17,11 +17,7 @@ import type { PoolRole } from "./workbenchContracts";
 import { loadValue } from "./workbenchRuntime";
 import type { RuntimeLoad } from "./workbenchSnapshots";
 import type { WorkbenchDeploymentReport } from "./workbenchTrace";
-import {
-  computeModelIdentityKey,
-  computeWorkloadIdentityKey,
-  fnv1a64Hex,
-} from "./workbenchV2Deployment";
+import { computeModelIdentityKey, computeWorkloadIdentityKey, fnv1a64Hex } from "./workbenchV2Deployment";
 
 export interface RoleDeploymentFingerprint {
   readonly role: PoolRole;
@@ -150,7 +146,12 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
     diffA.push(`模型结构 ${pa.modelIdentityKey}`);
     diffB.push(`模型结构 ${pb.modelIdentityKey}`);
   }
-  const topHbmDiff = formatHbmPair(pa.totalDeviceBytes, pb.totalDeviceBytes, pa.totalDeviceGiB, pb.totalDeviceGiB);
+  const topHbmDiff = formatHbmPair(
+    pa.totalDeviceBytes,
+    pb.totalDeviceBytes,
+    pa.totalDeviceGiB,
+    pb.totalDeviceGiB,
+  );
 
   const roleKeys = Array.from(new Set([...pa.roles.map((r) => r.role), ...pb.roles.map((r) => r.role)]));
   for (const roleKey of roleKeys) {
@@ -215,11 +216,21 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
       diffA.push(`${label} allow_long_max_model_len=${ra.allowLongMaxModelLen}`);
       diffB.push(`${label} allow_long_max_model_len=${rb.allowLongMaxModelLen}`);
     }
-    if (ra.cardId && rb.cardId && ra.cardId !== rb.cardId && (roleKey === "decode" || pa.cardId === pb.cardId)) {
+    if (
+      ra.cardId &&
+      rb.cardId &&
+      ra.cardId !== rb.cardId &&
+      (roleKey === "decode" || pa.cardId === pb.cardId)
+    ) {
       diffA.push(`${label} 硬件 ${ra.cardId}`);
       diffB.push(`${label} 硬件 ${rb.cardId}`);
     }
-    const roleHbmDiff = formatHbmPair(ra.totalDeviceBytes, rb.totalDeviceBytes, ra.totalDeviceGiB, rb.totalDeviceGiB);
+    const roleHbmDiff = formatHbmPair(
+      ra.totalDeviceBytes,
+      rb.totalDeviceBytes,
+      ra.totalDeviceGiB,
+      rb.totalDeviceGiB,
+    );
     if (roleHbmDiff && (roleKey === "decode" || topHbmDiff === null)) {
       diffA.push(`${label} 显存 ${roleHbmDiff[0]} GiB`);
       diffB.push(`${label} 显存 ${roleHbmDiff[1]} GiB`);
@@ -313,11 +324,7 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
     diffA.push(`weight_nz_mode=${pa.weightNzMode}`);
     diffB.push(`weight_nz_mode=${pb.weightNzMode}`);
   }
-  if (
-    pa.payloadGiBps !== undefined &&
-    pb.payloadGiBps !== undefined &&
-    pa.payloadGiBps !== pb.payloadGiBps
-  ) {
+  if (pa.payloadGiBps !== undefined && pb.payloadGiBps !== undefined && pa.payloadGiBps !== pb.payloadGiBps) {
     diffA.push(`KV 传输带宽 ${pa.payloadGiBps ?? "—"} GiB/s`);
     diffB.push(`KV 传输带宽 ${pb.payloadGiBps ?? "—"} GiB/s`);
   }
@@ -389,7 +396,9 @@ export function buildMeasurementContext(
       kvCacheDtype: s.kvCacheDtype,
       cudagraphMode: roleCudagraphMode,
       weightNzMode: s.weightNzMode,
-      weightRevision: r.plan.quantPrecisionMap ? (c.weightRevision ?? report.model.weightRevision ?? null) : null,
+      weightRevision: r.plan.quantPrecisionMap
+        ? (c.weightRevision ?? report.model.weightRevision ?? null)
+        : null,
       instanceCount: r.instanceCount,
       nodesPerInstance: r.nodesPerInstance,
       tpSize: r.tpSize,
@@ -779,9 +788,9 @@ function checkMetadataDeploymentParams(
     constraints.push({ label: "weight_nz_mode", declared: String(rawNz), matches });
     if (!roles.some(matches)) {
       hadFieldMismatch = true;
-      const actual = Array.from(new Set(roles.map((r) => String(r.weightNzMode ?? params.weightNzMode)))).join(
-        "/",
-      );
+      const actual = Array.from(
+        new Set(roles.map((r) => String(r.weightNzMode ?? params.weightNzMode))),
+      ).join("/");
       issues.push(`weight_nz_mode ${rawNz} 与当前部署（${actual}）不同`);
     }
   }

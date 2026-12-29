@@ -128,11 +128,46 @@ describe("GPT P2-1..P2-5: PD pool decoupling, persistence, sweep identity, smart
 
   it("P2-4: buildSmartXpydPatch validates parallelism & memory so bootable qwen4-35b-a3b, deepseek-v4-1-flash-1214, and glm-5.4 never become blocked", () => {
     const cases = [
-      { presetId: "qwen4-35b-a3b", tpSize: 4, dpSize: 1, enableEp: true, maxModelLen: 8192, weightPrecision: "w8a8_dynamic" as const },
-      { presetId: "deepseek-v4-1-flash-1214", tpSize: 8, dpSize: 2, enableEp: true, maxModelLen: 8192, weightPrecision: "w4a8" as const },
-      { presetId: "glm-5.4", tpSize: 16, dpSize: 1, enableEp: true, maxModelLen: 8192, weightPrecision: "w4a8" as const },
-      { presetId: "qwen3-8b", tpSize: 2, dpSize: 1, enableEp: false, maxModelLen: 8192, weightPrecision: "bf16" as const },
-      { presetId: "qwen3-30b-a3b", tpSize: 4, dpSize: 1, enableEp: true, maxModelLen: 8192, weightPrecision: "bf16" as const },
+      {
+        presetId: "qwen4-35b-a3b",
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        maxModelLen: 8192,
+        weightPrecision: "w8a8_dynamic" as const,
+      },
+      {
+        presetId: "deepseek-v4-1-flash-1214",
+        tpSize: 8,
+        dpSize: 2,
+        enableEp: true,
+        maxModelLen: 8192,
+        weightPrecision: "w4a8" as const,
+      },
+      {
+        presetId: "glm-5.4",
+        tpSize: 16,
+        dpSize: 1,
+        enableEp: true,
+        maxModelLen: 8192,
+        weightPrecision: "w4a8" as const,
+      },
+      {
+        presetId: "qwen3-8b",
+        tpSize: 2,
+        dpSize: 1,
+        enableEp: false,
+        maxModelLen: 8192,
+        weightPrecision: "bf16" as const,
+      },
+      {
+        presetId: "qwen3-30b-a3b",
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        maxModelLen: 8192,
+        weightPrecision: "bf16" as const,
+      },
     ] as const;
 
     for (const item of cases) {

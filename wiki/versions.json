@@ -1,33 +1,13 @@
 {
   "schemaVersion": 1,
-  "baseline": "releases/v0.30.0",
+  "baseline": "releases/v0.34.0",
   "activeWindow": [
-    "releases/v0.30.0",
-    "releases/v0.32.0rc",
     "releases/v0.34.0",
     "main"
   ],
   "versions": {
-    "releases/v0.30.0": {
-      "label": "v0.30.0",
-      "shortLabel": "v0.30.0",
-      "vllmRef": "releases/v0.30.0",
-      "repos": {
-        "vllm-ascend": "c09d3e20b9c45c80b34ae3781440d90904a44023",
-        "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
-      }
-    },
-    "releases/v0.32.0rc": {
-      "label": "v0.32.0rc",
-      "shortLabel": "v0.32.0rc",
-      "vllmRef": "releases/v0.32.0",
-      "repos": {
-        "vllm-ascend": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf",
-        "vllm": "5df63a7203cdb9328d824a27b682e77c7b9928be"
-      }
-    },
     "releases/v0.34.0": {
-      "label": "v0.34.0（预览）",
+      "label": "v0.34.0",
       "shortLabel": "v0.34.0",
       "vllmRef": "releases/v0.34.0",
       "repos": {
@@ -65,6 +45,24 @@
         "vllm-ascend": "db701c1fd31de40ab028628ee2580ae68c7fd3c0",
         "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665"
       }
+    },
+    "ascend-910b3-measured": {
+      "ref": "ascend-910b3-measured",
+      "label": "Ascend 910B3 实测历史基线",
+      "repos": {
+        "vllm-ascend": "c09d3e20b9c45c80b34ae3781440d90904a44023",
+        "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+      },
+      "protectedFiles": [
+        "sources/ascend-910b3-measured-baseline.md",
+        "diagrams/acl-graph-fig-910b3-u090-oom-and-tp-growth.yaml",
+        "diagrams/afa-fig-kv-interleaved-contiguous-tax.yaml",
+        "diagrams/ep-fig-910b3-moe-vs-dense-and-ep8.yaml",
+        "diagrams/pd-fig-910b3-short-prompt-and-eager-trap.yaml",
+        "diagrams/tp-fig-910b3-negative-scaling.yaml",
+        "diagrams/roofline-ceiling-and-shift.yaml"
+      ],
+      "allowedShas": ["c09d3e20", "ced6857a", "8d6180e2"]
     }
   },
   "retired": [
@@ -92,6 +90,24 @@
         "vllm-ascend": "7d825229c77025cfb185a010c25819c1214b9450"
       },
       "matchShas": ["7d825229"]
+    },
+    {
+      "ref": "releases/v0.30.0",
+      "versionPattern": "v0\\.30(?:\\.\\d+)?",
+      "repos": {
+        "vllm-ascend": "c09d3e20b9c45c80b34ae3781440d90904a44023",
+        "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+      },
+      "matchShas": ["c09d3e20", "ced6857a"]
+    },
+    {
+      "ref": "releases/v0.32.0rc",
+      "versionPattern": "v0\\.32(?:\\.\\d+)?(?:rc\\d*)?",
+      "repos": {
+        "vllm-ascend": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf",
+        "vllm": "5df63a7203cdb9328d824a27b682e77c7b9928be"
+      },
+      "matchShas": ["8b228fa5", "5df63a72"]
     }
   ]
 }

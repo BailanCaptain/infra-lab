@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 690" width="1160" height="690" role="img" aria-label="HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构：顶部双行图例区分角色与流向；上区展示 vllm-ascend 建组拦截四分支分派、四元组注册表去重三隔离域与底层 libhccl.so 常驻 HBM 通信域 STATE；下区呈现上限挤压 KV cache 预算（含 Ascend 910B3 真机 non_torch 跳变）与下限硬拦截 MC2 DispatchFFNCombine 窗口校验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.34.0 主基线）</title>
-  <desc>逐组配置、注册表复用和 KV 预算。昇腾 910B3 历史测量来自 c09d3e20，数据包含 HCCL 和运行时分配。</desc>
+  <desc>逐组配置、注册表复用和 KV 预算。昇腾 910B3 历史实测基线，数据包含 HCCL 和运行时分配。</desc>
   <defs>
     <marker id="hc-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -160,7 +160,7 @@
   <text x="462" y="483" text-anchor="middle" font-size="12" fill="#065f56">目标−(权重+峰值+增量)</text>
 
   <rect x="28" y="508" width="530" height="154" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
-  <text x="40" y="528" font-size="12" font-weight="700" fill="#7a3a6a">昇腾 910B3 历史实测 · c09d3e20（含 HCCL 与运行时）</text>
+  <text x="40" y="528" font-size="12" font-weight="700" fill="#7a3a6a">昇腾 910B3 历史实测基线（含 HCCL 与运行时）</text>
 
   <text x="40" y="551" font-size="12" fill="#17211f">Qwen3-8B · TP=1（无跨卡）</text>
   <rect x="264" y="540" width="10" height="14" rx="3" fill="#b8bcb5"/>

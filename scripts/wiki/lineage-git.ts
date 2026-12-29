@@ -86,7 +86,7 @@ export function gitLineage(
     if (definitionClass && !counts.has(sha)) {
       const files = lines(gitText(repo, ["ls-tree", "-r", "--name-only", sha, "--", ...paths]));
       const source = Object.fromEntries(
-        files.map((file) => [file, gitText(repo, ["show", `${sha}:${file}`])]),
+        files.map((file) => [file, gitText(repo, ["show", `${sha}:${file}`, "--"])]),
       );
       counts.set(
         sha,

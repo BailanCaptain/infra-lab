@@ -10,9 +10,7 @@ repos:
     path: tools/repos/vllm-ascend
     refs:
       main: "d99459164dddfb6115d7ec6b07fe476a77706a92"
-      "releases/v0.30.0": "c09d3e20b9c45c80b34ae3781440d90904a44023"   # V2 全站默认主基线
-      "releases/v0.32.0rc": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf" # V2 四版窗口
-      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # V2 四版窗口（含 v0.34.0rc1 标签与后续修复）
+      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # 全站默认主基线（双版本窗口：releases/v0.34.0 + main）
     pins:
       main-baseline: "d99459164dddfb6115d7ec6b07fe476a77706a92"
       main-20261201-archive: "9228f19e678b3a1a8e6a399641f87fd638901419"
@@ -35,8 +33,8 @@ features:
     chapters: ["11"]
     priority: 1
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [vllm_ascend/worker/block_table.py, vllm_ascend/attention/attention_v1.py]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/v2/block_table.py, vllm_ascend/attention/attention_v1.py]
     ask: BlockTable 类的形状与行列含义、逻辑 block 到物理 block 的映射、compute_slot_mapping 如何算出每个 token 的写入槽位、每步 decode 时怎样追加与提交（commit_block_table）。
 
   - id: kv-cache-spec
@@ -45,8 +43,8 @@ features:
     chapters: ["11"]
     priority: 1
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [vllm_ascend/worker/worker.py, vllm_ascend/worker/model_runner_v1.py]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/worker.py, vllm_ascend/worker/v2/model_runner.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: get_kv_cache_spec 如何按层声明 KV Cache 的 block 形状与字节数；initialize_kv_cache 与 initialize_kv_cache_tensors 如何按 KVCacheConfig 真正分配张量；每 token 每层 KV 字节的计算公式，用 Qwen3-0.6B 的 n_kv=8、d_h=128 算一遍。
 
@@ -56,8 +54,8 @@ features:
     chapters: ["11"]
     priority: 1
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [vllm_ascend/worker/worker.py, vllm_ascend/worker/model_runner_v1.py]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/worker.py, vllm_ascend/worker/v2/model_runner.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: determine_available_memory 如何借 profile_run 决定可分配给 KV Cache 的 HBM 字节数；gpu_memory_utilization 在昇腾上的语义；哪些内存被预留、哪些被扣除。
 
@@ -67,8 +65,8 @@ features:
     chapters: ["11"]
     priority: 1
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [vllm_ascend/platform.py, vllm_ascend/utils.py, vllm_ascend/worker/model_runner_v1.py]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [vllm_ascend/platform.py, vllm_ascend/utils.py, vllm_ascend/worker/v2/model_runner.py]
     ask: 前缀缓存在昇腾后端如何启用或被禁用（platform.py 的配置检查）、与 chunked prefill 的耦合、命中时跳过哪些计算；哈希以 block 为单位的依据。若实现主要在上游 vLLM，就说明昇腾侧只做了哪些适配，并把 evidence 降到 I。
 
   - id: kv-pool
@@ -77,9 +75,9 @@ features:
     chapters: ["11"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [docs/source/user_guide/feature_guide/kv_pool.md, vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py]
-    docs: [docs/source/user_guide/feature_guide/kv_pool.md, docs/source/developer_guide/Design_Documents/KV_Cache_Pool_Guide.md]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md, vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py]
+    docs: [docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md, docs/source/developer_guide/Design_Documents/KV_Cache_Pool_Guide.md]
     ask: KV Pool 是什么、解决什么问题、KV 在池与 HBM 之间怎么搬（connector 的调用链）、配置项与限制、与 prefix caching 的关系。
 
   - id: kv-cache-cpu-offload
@@ -88,7 +86,7 @@ features:
     chapters: ["11"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [docs/source/user_guide/feature_guide/kv_cache_cpu_offload.md, vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py]
     docs: [docs/source/user_guide/feature_guide/kv_cache_cpu_offload.md]
     ask: 把 KV Cache 卸载到 CPU 内存的机制、触发条件、NPU 与 CPU 之间的拷贝路径与带宽代价、配置项。
@@ -99,9 +97,9 @@ features:
     chapters: ["11", "12"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [docs/source/user_guide/feature_guide/recompute_cpu_offload.md, vllm_ascend/core/recompute_scheduler.py, vllm_ascend/distributed/kv_transfer/kv_pool/recompute_cpu_offload/manager.py]
-    docs: [docs/source/user_guide/feature_guide/recompute_cpu_offload.md]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [docs/source/user_guide/feature_guide/preempt_offload_connector.md, vllm_ascend/core/recompute_scheduler.py, vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py]
+    docs: [docs/source/user_guide/feature_guide/preempt_offload_connector.md]
     ask: 抢占时把被换出请求的 KV 卸到 CPU 而不是丢弃重算，调度器如何决定换出与换回、与普通 recompute 抢占的区别、配置项。
 
   - id: kv-cache-layerwise-offload
@@ -110,9 +108,9 @@ features:
     chapters: ["11"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
-    entry: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md, docs/source/user_guide/feature_guide/layerwise_kv_pool.md, vllm_ascend/attention/sfa_kv_offload.py]
-    docs: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md, docs/source/user_guide/feature_guide/layerwise_kv_pool.md]
+    refs: ["releases/v0.34.0", "main"]
+    entry: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md, vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py, vllm_ascend/attention/sfa_kv_offload.py]
+    docs: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md, docs/source/user_guide/feature_guide/mooncake_layerwise_adaptation_and_optimization.md]
     ask: 逐层卸载与逐层传输的实现，按层粒度的搬运如何与前向重叠、涉及的 stream 与同步点、适用的模型与注意力类型。
 
   - id: kv-cache-sparse-offload
@@ -121,7 +119,7 @@ features:
     chapters: ["11"]
     priority: 3
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md, vllm_ascend/attention/sfa_kv_offload.py, vllm_ascend/attention/sfa_v1.py]
     docs: [docs/source/user_guide/feature_guide/layerwise_and_sparse_kv_cache_offloading.md]
     ask: 稀疏卸载保留哪些 token 的 KV、选择依据（indexer 或 top-k）、对精度与吞吐的影响；只写源码里有明确实现的部分。
@@ -132,7 +130,7 @@ features:
     chapters: ["11", "17"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [docs/source/user_guide/feature_guide/quantization.md, vllm_ascend/quantization/quant_type.py, vllm_ascend/attention/attention_v1.py]
     docs: [docs/source/user_guide/feature_guide/quantization.md]
     ask: kv_cache_dtype 支持哪些取值、int8 KV 的 scale 从哪来、attention 算子如何消费量化 KV、与权重量化的关系。
@@ -143,7 +141,7 @@ features:
     chapters: ["11"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md, vllm_ascend/distributed/kv_transfer/__init__.py]
     docs: [docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md]
     ask: 核对各分支谁负责注册 LMCache 连接器、上游与外部插件的职责边界、部署依赖和冷/热缓存验证，不将文档示例的包版本当成已测试兼容性。
@@ -154,7 +152,7 @@ features:
     chapters: ["11", "13"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [docs/source/user_guide/feature_guide/ucm_deployment.md, vllm_ascend/distributed/kv_transfer/__init__.py]
     docs: [docs/source/user_guide/feature_guide/ucm_deployment.md]
     ask: 区分集中式共享存储 PD 与 Mooncake P2P 加 UCM 前缀复用；核对连接器模块迁移和配置示例的适用范围，不猜外部包内部实现与兼容矩阵。

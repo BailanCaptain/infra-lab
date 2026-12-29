@@ -16,6 +16,7 @@ summary: >-
 aliases:
   - 动态分块流水线并行
   - Dynamic Chunked PP
+  - CPP
   - ProfilingChunkScheduler
   - ProfilingChunkAsyncScheduler
   - ChunkSizePredictor

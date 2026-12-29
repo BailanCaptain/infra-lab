@@ -1,6 +1,6 @@
 mode: native-svg
 id: hccl-buffer
-caption: "v0.34.0 按四个分支配置 HCCL 缓冲，按注册表键复用通信组。左下为昇腾 910B3 历史实测基线（c09d3e20），非 torch 增量还包括运行时开销。右下为 DispatchFFNCombine 的窗口校验。"
+caption: "v0.34.0 按四个分支配置 HCCL 缓冲，按注册表键复用通信组。左下为昇腾 910B3 历史实测基线，非 torch 增量还包括运行时开销。右下为 DispatchFFNCombine 的窗口校验。"
 size: [1160, 690]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L78-L81'
@@ -19,5 +19,3 @@ pins:
     symbols: [GetMaxWindowSize, HCCL_BUFFSIZE]
   - source: 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L285-L295'
     symbols: [OP_TILING_CHECK]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L625'
-    symbols: [determine_available_memory]

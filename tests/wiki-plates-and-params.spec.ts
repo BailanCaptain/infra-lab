@@ -212,7 +212,7 @@ test("4. sampling 旧锚点跳转、learning-guide 首页回退、GLM-5.3-Flash 
   // (c) glm-5-3-flash-two-node: v0.34.0 / main recipe delta section
   await page.goto("/#/wiki/glm-5-3-flash-two-node");
   await expect(page.locator("article h1, .wiki-article h1, main h1").first()).toBeVisible();
-  const deltaHeading = page.locator("h2, h3").filter({ hasText: "活跃食谱增量对照" }).first();
+  const deltaHeading = page.locator("h2, h3").filter({ hasText: "在 v0.34.0 部署时怎样重算容量" }).first();
   await expect(deltaHeading).toBeVisible();
   await expect(page.locator("body")).toContainText("glm5next");
 
@@ -234,7 +234,7 @@ test("4. sampling 旧锚点跳转、learning-guide 首页回退、GLM-5.3-Flash 
 
   await page.goto("/#/wiki/npu-model-runner");
   await page.locator("details summary").filter({ hasText: "对照源码" }).first().click();
-  await expect(page.locator("body")).toContainText("model_runner_v1.py");
+  await expect(page.locator("body")).toContainText("worker/v2/model_runner.py");
 
   // (e) Core polished pages: desktop 1440 zero horizontal overflow
   for (const slug of ["ai-core", "ascend-env-and-serve", "core-cli-params", "quantization"]) {

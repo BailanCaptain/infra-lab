@@ -23,7 +23,7 @@ export interface ParamVersionCatalogEntryLike {
 export interface ParamVersionCatalogLookup {
   readonly getUnifiedParamByWikiParamId: (id: string) => ParamVersionCatalogEntryLike | null;
   readonly getUnifiedParamByAdditionalConfigPath: (path: string) => ParamVersionCatalogEntryLike | null;
-  /** Leaf keys that are NOT supported in active baseline (`v0.30.0` in 4-ver, `v0.34.0` in 2-ver) but supported later. */
+  /** Leaf keys that are supported in `v0.34.0+` (`v0.34.0` / `main`). */
   readonly postBaselineAdditionalSubkeys?: ReadonlySet<string>;
   /** Leaf keys that are supported ONLY on `main` (absent in `v0.34.0`). */
   readonly mainOnlyAdditionalSubkeys?: ReadonlySet<string>;
@@ -47,34 +47,30 @@ export interface ParsedServeCouplingHint {
 export interface PathVersionRule {
   readonly v034: boolean;
   readonly main: boolean;
-  readonly v030?: boolean;
   readonly note: string;
 }
 
 export const PATH_AWARE_PARAM_VERSION_RULES: Readonly<Record<string, PathVersionRule>> = Object.freeze({
   // v0.34.0-only (`4fdaeb39:ascend_config.py:681` + `kv_trace_config.py:16-17`); extra="forbid" on main@d9945916
-  kv_trace: { v034: true, main: false, v030: false, note: "kv_trace 仅存在于 v0.34.0，main 已移除" },
-  "kv_trace.enabled": { v034: true, main: false, v030: false, note: "kv_trace.enabled 仅存在于 v0.34.0" },
-  "kv_trace.action": { v034: true, main: false, v030: false, note: "kv_trace.action 仅存在于 v0.34.0" },
+  kv_trace: { v034: true, main: false, note: "kv_trace 仅存在于 v0.34.0，main 已移除" },
+  "kv_trace.enabled": { v034: true, main: false, note: "kv_trace.enabled 仅存在于 v0.34.0" },
+  "kv_trace.action": { v034: true, main: false, note: "kv_trace.action 仅存在于 v0.34.0" },
   // main-only under Option 1 Dec 6 lock (`d9945916:ascend_config.py`)
   npu_op_timeout_seconds: {
     v034: false,
     main: true,
-    v030: false,
     note: "npu_op_timeout_seconds 在 Dec 6 锁定窗口中仅存在于 main",
   },
   // shared_engram: v0.34.0 uses singular `endpoint`; main adds `endpoints` while keeping `endpoint` as compat alias
-  shared_engram: { v034: true, main: true, v030: false, note: "shared_engram 自 v0.34.0 起可用" },
+  shared_engram: { v034: true, main: true, note: "shared_engram 自 v0.34.0 起可用" },
   "shared_engram.endpoint": {
     v034: true,
     main: true,
-    v030: false,
     note: "shared_engram.endpoint 在 v0.34.0 与 main（兼容别名）均可用",
   },
   "shared_engram.endpoints": {
     v034: false,
     main: true,
-    v030: false,
     note: "shared_engram.endpoints 仅在 main 可用",
   },
 });
@@ -99,7 +95,7 @@ const MAIN_ONLY_FALLBACK_KEYS = new Set<string>(["npu_op_timeout_seconds", "shar
 
 const JSON_PROP_KEY_RE = /["']([a-zA-Z_][a-zA-Z0-9_.]*)["']\s*:/g;
 const ENABLE_FUSED_MC2_MODE3_RE = /["']enable_fused_mc2["']\s*:\s*3\b/;
-const POST_V030_SUMMARY_RE = /^(?:main\s*分支新增|v0\.3[2-9](?:\.\d+)?(?:rc)?\s*(?:起|与\s*main\s*新增))/i;
+const V034_PLUS_SUMMARY_RE = /^(?:main\s*分支新增|v0\.3[4-9](?:\.\d+)?(?:rc)?\s*(?:起|与\s*main\s*新增))/i;
 const MAIN_ONLY_SUMMARY_RE = /^main\s*分支新增/i;
 
 function flattenObjectPaths(obj: Record<string, unknown>, prefix = "", out: string[] = []): string[] {
@@ -125,8 +121,8 @@ export function extractAdditionalConfigPaths(commandText: string): {
   const paths = new Set<string>();
   let enableFusedMc2Value: number | undefined;
 
-  // 1. Dotted CLI flags: `--additional-config.shared_engram.endpoints '[...]'` or `--additional_config.kv_trace.enabled=true`
-  const dottedRe = /(?:^|[\s;|&])--additional[-_]config\.([a-zA-Z_][a-zA-Z0-9_.]*)(?:=|\s+([^\s;|&]+))?/g;
+  // 1. Dotted CLI flags: `--additional-config.shared_engram.endpoints '[...]'` or `--additional-config.shared_engram '{"endpoints":[...]}'`
+  const dottedRe = /(?:^|[\s;|&])--additional[-_]config\.([a-zA-Z_][a-zA-Z0-9_.]*)(?:=|\s+)?/g;
   let foundDotted = false;
   let dottedMatch = dottedRe.exec(commandText);
   while (dottedMatch !== null) {
@@ -136,9 +132,89 @@ export function extractAdditionalConfigPaths(commandText: string): {
     for (let i = 0; i < segs.length; i++) {
       paths.add(segs.slice(0, i + 1).join("."));
     }
-    if (fullPath === "enable_fused_mc2" && dottedMatch[2]) {
-      const parsedNum = Number(dottedMatch[2].replace(/^['"]|['"]$/g, ""));
-      if (Number.isFinite(parsedNum)) enableFusedMc2Value = parsedNum;
+    let valIdx = dottedMatch.index + dottedMatch[0].length;
+    while (valIdx < commandText.length && /\s/.test(commandText[valIdx]!)) valIdx++;
+    const quote = commandText[valIdx] === "'" || commandText[valIdx] === '"' ? commandText[valIdx] : null;
+    const afterQuote = quote ? valIdx + 1 : valIdx;
+    if (commandText[afterQuote] === "{") {
+      let rawSlice: string | null = null;
+      if (quote === '"') {
+        let endQuote = -1;
+        let escaped = false;
+        for (let j = afterQuote; j < commandText.length; j++) {
+          const ch = commandText[j]!;
+          if (escaped) {
+            escaped = false;
+            continue;
+          }
+          if (ch === "\\") {
+            escaped = true;
+            continue;
+          }
+          if (ch === '"') {
+            endQuote = j;
+            break;
+          }
+        }
+        if (endQuote > afterQuote) {
+          rawSlice = commandText
+            .slice(afterQuote, endQuote)
+            .replace(/\\\r?\n/g, " ")
+            .replace(/\\"/g, '"')
+            .replace(/\\\\/g, "\\");
+        }
+      }
+      if (rawSlice === null) {
+        let depth = 0;
+        let inStr: string | null = null;
+        let escaped = false;
+        let end = -1;
+        for (let j = afterQuote; j < commandText.length; j++) {
+          const ch = commandText[j]!;
+          if (inStr) {
+            if (escaped) escaped = false;
+            else if (ch === "\\") escaped = true;
+            else if (ch === inStr) inStr = null;
+            continue;
+          }
+          if (ch === '"' || ch === "'") {
+            inStr = ch;
+            continue;
+          }
+          if (ch === "{") depth++;
+          else if (ch === "}") {
+            depth--;
+            if (depth === 0) {
+              end = j + 1;
+              break;
+            }
+          }
+        }
+        if (end > afterQuote) {
+          rawSlice = commandText.slice(afterQuote, end).replace(/\\\r?\n/g, " ");
+        }
+      }
+      if (rawSlice) {
+        try {
+          const parsed = JSON.parse(rawSlice) as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (const p of flattenObjectPaths(parsed as Record<string, unknown>, fullPath)) paths.add(p);
+          }
+        } catch {
+          JSON_PROP_KEY_RE.lastIndex = 0;
+          let m = JSON_PROP_KEY_RE.exec(rawSlice);
+          while (m !== null) {
+            if (m[1]) paths.add(`${fullPath}.${m[1]}`);
+            m = JSON_PROP_KEY_RE.exec(rawSlice);
+          }
+        }
+      }
+    } else if (fullPath === "enable_fused_mc2") {
+      const scalarMatch = /^([^\s;|&]+)/.exec(commandText.slice(valIdx));
+      if (scalarMatch?.[1]) {
+        const parsedNum = Number(scalarMatch[1].replace(/^['"]|['"]$/g, ""));
+        if (Number.isFinite(parsedNum)) enableFusedMc2Value = parsedNum;
+      }
     }
     dottedMatch = dottedRe.exec(commandText);
   }
@@ -266,10 +342,7 @@ export function isCatalogEntryMainOnly(entry: ParamVersionCatalogEntryLike): boo
 }
 
 export function isCatalogEntryV034Plus(entry: ParamVersionCatalogEntryLike): boolean {
-  return (
-    entry.statusByVersion["v0.30.0"] !== "supported" &&
-    (entry.statusByVersion["v0.34.0"] === "supported" || entry.statusByVersion.main === "supported")
-  );
+  return entry.statusByVersion["v0.34.0"] === "supported" || entry.statusByVersion.main === "supported";
 }
 
 export interface ResolveParamRuleVersionInput {
@@ -312,7 +385,7 @@ export function resolveParamRuleVersion(input: ResolveParamRuleVersionInput): Re
       } else if (!exactRule.v034 && exactRule.main) {
         requiresMainOnly = true;
         reason = exactRule.note;
-      } else if (exactRule.v034 && exactRule.main && !exactRule.v030) {
+      } else if (exactRule.v034 && exactRule.main) {
         requiresV034Plus = true;
         reason = exactRule.note;
       }
@@ -391,17 +464,10 @@ export function resolveParamRuleVersion(input: ResolveParamRuleVersionInput): Re
     } else if (input.page.id === "npu-op-timeout-seconds-b0b26172f243") {
       requiresMainOnly = true;
       reason = "npu_op_timeout_seconds 仅在 main 支持";
-    } else if (
-      input.page.verified.includes("main") &&
-      !input.page.verified.includes("releases/v0.34.0") &&
-      !input.page.verified.includes("releases/v0.30.0")
-    ) {
+    } else if (input.page.verified.includes("main") && !input.page.verified.includes("releases/v0.34.0")) {
       requiresMainOnly = true;
       reason = `页面 ${input.page.id} 仅标注 main`;
-    } else if (
-      input.page.verified.includes("releases/v0.34.0") &&
-      !input.page.verified.includes("releases/v0.30.0")
-    ) {
+    } else if (input.page.verified.includes("releases/v0.34.0")) {
       requiresV034Plus = true;
       reason = `页面 ${input.page.id} 自 v0.34.0 起可用`;
     } else if (input.page.type === "param" && input.page.summary) {
@@ -409,7 +475,7 @@ export function resolveParamRuleVersion(input: ResolveParamRuleVersionInput): Re
       if (MAIN_ONLY_SUMMARY_RE.test(trimmedSummary)) {
         requiresMainOnly = true;
         reason = `参数摘要声明 main 分支新增`;
-      } else if (POST_V030_SUMMARY_RE.test(trimmedSummary)) {
+      } else if (V034_PLUS_SUMMARY_RE.test(trimmedSummary)) {
         requiresV034Plus = true;
         reason = `参数摘要声明 v0.34.0+ 支持`;
       }

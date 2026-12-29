@@ -184,7 +184,9 @@ describe("Point 6.2a: Approved 18-Model Famous-Only Oct-Dec 2026 Catalog", () =>
     const hy4fText = hy4fRaw.text_config as Record<string, unknown>;
     expect(() => parseHfConfig({ ...hy4fRaw, dfly_num_hidden_layers: 65 })).toThrow(/dfly_num_hidden_layers/);
     expect(() => parseHfConfig({ ...hy4fRaw, dfly_block_size: -1 })).toThrow(/dfly_block_size/);
-    expect(() => parseHfConfig({ ...hy4fRaw, dfly_target_kv_layers: [0, 999] })).toThrow(/dfly_target_kv_layers/);
+    expect(() => parseHfConfig({ ...hy4fRaw, dfly_target_kv_layers: [0, 999] })).toThrow(
+      /dfly_target_kv_layers/,
+    );
     const { engram_layer_head_vocab_sizes: _omitted, ...textWithoutVocabMap } = hy4fText;
     expect(() => parseHfConfig({ ...hy4fRaw, text_config: textWithoutVocabMap })).toThrow(
       /engram_layer_head_vocab_sizes/,
@@ -282,9 +284,9 @@ describe("Point 6.2a: Approved 18-Model Famous-Only Oct-Dec 2026 Catalog", () =>
     expect(mExec.steps.find((s) => s.kind === "attention")?.kvTrafficBytes).toBe(512 * 256);
     expect(parseHfConfig(extractStructuralHfConfigFast(mistralCustom)).layers).toEqual(mSpec.layers);
     // P2-06: Reject chained kv_source_layers pointing to a non-owner
-    expect(() =>
-      parseHfConfig({ ...mistralCustom, kv_source_layers: [0, 0, 0, 1] }),
-    ).toThrow(/非独立 KV 源层/);
+    expect(() => parseHfConfig({ ...mistralCustom, kv_source_layers: [0, 0, 0, 1] })).toThrow(
+      /非独立 KV 源层/,
+    );
 
     const minicpm5Custom = {
       model_type: "minicpm5_moe",
@@ -311,9 +313,15 @@ describe("Point 6.2a: Approved 18-Model Famous-Only Oct-Dec 2026 Catalog", () =>
     expect(resolveLegacyPresetRedirect("qwen3-14b", "catalog")).toMatchObject({ targetId: "qwen3-8b" });
     expect(resolveLegacyPresetRedirect("qwen3.5-4b", "catalog")).toMatchObject({ targetId: "qwen3-8b" });
     expect(resolveLegacyPresetRedirect("qwen3.5-9b", "catalog")).toMatchObject({ targetId: "qwen3-8b" });
-    expect(resolveLegacyPresetRedirect("qwen3.5-27b", "catalog")).toMatchObject({ targetId: "qwen4-35b-a3b" });
-    expect(resolveLegacyPresetRedirect("qwen3.6-27b", "catalog")).toMatchObject({ targetId: "qwen4-35b-a3b" });
-    expect(resolveLegacyPresetRedirect("qwen3.8-27b", "catalog")).toMatchObject({ targetId: "qwen4-35b-a3b" });
+    expect(resolveLegacyPresetRedirect("qwen3.5-27b", "catalog")).toMatchObject({
+      targetId: "qwen4-35b-a3b",
+    });
+    expect(resolveLegacyPresetRedirect("qwen3.6-27b", "catalog")).toMatchObject({
+      targetId: "qwen4-35b-a3b",
+    });
+    expect(resolveLegacyPresetRedirect("qwen3.8-27b", "catalog")).toMatchObject({
+      targetId: "qwen4-35b-a3b",
+    });
     expect(resolveLegacyPresetRedirect("deepseek-v4-flash", "catalog")).toMatchObject({
       targetId: "deepseek-v4-1-flash-1214",
     });

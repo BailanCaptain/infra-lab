@@ -204,8 +204,7 @@ export function AnalysisStage(props: Props) {
   const c = plan.config;
   const hasRatioAlternatives =
     analysisChoices(c, "ratio").filter((o) => o.name !== describe(c, "ratio")).length > 0;
-  const effectiveVariable: Variable =
-    variable === "ratio" && !hasRatioAlternatives ? "budget" : variable;
+  const effectiveVariable: Variable = variable === "ratio" && !hasRatioAlternatives ? "budget" : variable;
   const nameA = describe(c, effectiveVariable);
   const options = analysisChoices(c, effectiveVariable).filter((o) => o.name !== nameA);
   const primary =

@@ -97,7 +97,7 @@ for (const version of ASCEND_TARGET_VERSIONS) {
   const ref: string = seed.refs[target];
   if (!/^[\da-f]{40}$/.test(ref)) throw Error("Missing pin for " + target);
   const read = (path: string) =>
-    execFileSync("git", ["-C", seed.path, "show", ref + ":" + path], {
+    execFileSync("git", ["-C", seed.path, "show", ref + ":" + path, "--"], {
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
     }).replaceAll("\r", "");

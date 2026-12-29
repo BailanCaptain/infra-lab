@@ -228,7 +228,10 @@ export function computeRoofline(params: {
       }
     }
     const localLayerScale =
-      spec.numLayers > 0 ? kvState.localFullAttnLayerCount / Math.max(1, spec.layers.filter((l) => l.attention.kind !== "linear_kda").length) : 1;
+      spec.numLayers > 0
+        ? kvState.localFullAttnLayerCount /
+          Math.max(1, spec.layers.filter((l) => l.attention.kind !== "linear_kda").length)
+        : 1;
     mainKvTraffic = decodeBatchSize * perTokWeightedMain * localLayerScale;
     indexerTraffic = decodeBatchSize * perTokWeightedIdx * localLayerScale;
   } else {

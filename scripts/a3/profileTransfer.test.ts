@@ -66,7 +66,7 @@ describe("anchoring A3 simulation from separate public runs", () => {
   it("separates planner, independent pilot, new inputs, and all repeats across the whole startup interval", () => {
     const { planned, band, conditions } = result.glm;
     expect(conditions).toMatchObject({
-      plannerVersion: "v0.30.0",
+      plannerVersion: "v0.34.0",
       sourceVersion: "0.24.0",
       blockSize: 128,
       blocksPerMaxSeq: 524,

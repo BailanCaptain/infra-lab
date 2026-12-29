@@ -570,9 +570,8 @@ export function DeploymentStage(props: Props) {
                 单 Die {selected.memory.hbmGiB.toFixed(1)} GiB HBM 显存分配与
                 {block ? " OOM 阻断体检" : "容量核算"}
               </h2>
-              <div
+              <fieldset
                 className="wb2-spotlight-bar"
-                role="group"
                 aria-label="显存分层聚焦模式"
                 data-testid="wb2-causal-legend"
               >
@@ -618,7 +617,7 @@ export function DeploymentStage(props: Props) {
                     <b>{(bytes / GIB).toFixed(2)}G</b>
                   </button>
                 ))}
-              </div>
+              </fieldset>
             </div>
             <HbmCapacityRuler
               host={host}

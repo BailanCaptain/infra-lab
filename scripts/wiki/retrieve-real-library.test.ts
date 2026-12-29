@@ -73,11 +73,11 @@ describe("真实知识库检索回归：名称词首与单复合标识符", () =
     ).toContain("mooncake-connector");
   });
 
-  it("initial_verify_budget_per_req 在大 limit 下只返回 dspark 一个直接页", () => {
+  it("dspark_draft_topk 在大 limit 下只返回 dspark 一个直接页", () => {
     expect(has("dspark")).toBe(true);
-    const hits = retrieve("initial_verify_budget_per_req", fullIndex, { limit: 200 });
+    const hits = retrieve("dspark_draft_topk", fullIndex, { limit: 200 });
     expect(hits.map((h) => h.id)).toEqual(["dspark"]);
-    expect(retrieve("initial_verify_budget_per_req", browserIndex, { limit: 200 })).toEqual(hits);
+    expect(retrieve("dspark_draft_topk", browserIndex, { limit: 200 })).toEqual(hits);
   });
 
   it("泛化短词不获得词首奖励，长句异常不被短名称劫持", () => {

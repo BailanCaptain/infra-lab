@@ -125,7 +125,10 @@ it("distinguishes quantized payload, tied aliases, integer buffers and learned t
   expect(get("qwen3-0.6b").counts.alias).toBe(151936 * 1024);
   expect(get("deepseek-v3.2").counts.draft).toBe(11624027648);
   expect(get("deepseek-v4-1-flash")).toMatchObject({ table: 196613849600, counts: { draft: 14225362530 } });
-  expect(get("deepseek-v4-1-flash-1214")).toMatchObject({ table: 196613849600, counts: { draft: 14225362530 } });
+  expect(get("deepseek-v4-1-flash-1214")).toMatchObject({
+    table: 196613849600,
+    counts: { draft: 14225362530 },
+  });
   expect(get("glm-5.4").counts.draft).toBe(9952920576);
   expect(get("hy4").counts.draft).toBe(3291466561);
   expect(get("hy4-flash").counts.draft).toBe(845686433);

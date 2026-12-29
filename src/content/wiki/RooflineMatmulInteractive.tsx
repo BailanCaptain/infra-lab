@@ -446,8 +446,8 @@ export function RooflineMatmulInteractive({
           。注意：原生分块 FP8 在 Atlas A2/A3 上（<code>v0.34.0</code> 起）启动即由{" "}
           <code>_require_fp8_weight_matmul()</code> 抛 <code>NotImplementedError</code> 阻断，不再静默展开回
           BF16；仅昇腾 950 支持（默认 <code>fp8_mode=&quot;mxfp8&quot;</code> 重定量为 1B MXFP8，或显式开启{" "}
-          <code>fp8_mode=&quot;native&quot;</code> 原生 128×128 分块 FP8；<code>950DT</code>{" "}
-          凭 <code>4.0 TB/s</code> 将仅 Cube BF16 脊点左移至 <code>486 ÷ 4.0 = 121.5 FLOP/B</code>
+          <code>fp8_mode=&quot;native&quot;</code> 原生 128×128 分块 FP8；<code>950DT</code> 凭{" "}
+          <code>4.0 TB/s</code> 将仅 Cube BF16 脊点左移至 <code>486 ÷ 4.0 = 121.5 FLOP/B</code>
           ，不可直接拿该数值套算 MXFP8 屋顶）；长上下文非共享 GQA KV 强度恒锁 <code>≈ 4 FLOP/B</code>，稀疏
           MoE 单专家有效行数还会被路由分流稀释，线上可开启 <code>--enable-mfu-metrics</code> 对账。
         </>

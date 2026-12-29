@@ -26,7 +26,7 @@ export function parameterDefinition(repoDir: string, text: string) {
   if (/^\| (?:标识|字段身份（不代表用户输入入口）) \|/m.test(section) && !pinned)
     throw new Error("不能唯一定位参数定义，未重算谱系");
   const expectedName = pinned?.name ?? lineageTerm(page.data.title ?? "");
-  const sourceText = gitText(repoDir, ["show", `${ref[1]}:${file}`]);
+  const sourceText = gitText(repoDir, ["show", `${ref[1]}:${file}`, "--"]);
   const entries = scanSources({ [file]: sourceText });
   const matches = entries.filter(
     (entry) =>
@@ -81,7 +81,7 @@ export function recordParamSource(
     const legacy = readPageRaw(wiki, page.data.id);
     if (legacy.trim()) paths.push(saveRawSnapshot(wiki, legacy));
   }
-  const source = gitText(repoDir, ["show", `${commit}:${file}`]);
+  const source = gitText(repoDir, ["show", `${commit}:${file}`, "--"]);
   const ref = `${repo}@${commit}:${file}#L1-L${sourceLines(source).length}`;
   paths.push(
     saveRawSnapshot(

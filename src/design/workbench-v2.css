@@ -828,6 +828,7 @@
   z-index: 4;
 }
 .wb2-pool-inline-bar {
+  margin: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1277,6 +1278,7 @@
   color: var(--color-ink);
 }
 .wb2-spotlight-bar {
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;

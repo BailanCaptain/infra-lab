@@ -52,6 +52,9 @@ export interface CliParseDiagnostic {
   code:
     | "parse-ignored-eplb-fields"
     | "parse-engram-endpoint-alias"
+    | "parse-removed-env-value"
+    | "parse-redundant-env"
+    | "parse-invalid-config-combo"
     | "parse-empty-command"
     | "parse-unterminated-quote"
     | "parse-invalid-json"
@@ -3972,6 +3975,7 @@ export function parseVllmServeCommand(
   let attentionBackend: string | undefined;
   let useSequenceParallelMoe: boolean | undefined;
   let enableDbo: boolean | undefined;
+  let enableFaultTolerance: boolean | undefined;
   let ubatchSize: number | undefined;
   let regularHotReloadFloatLiteral: string | undefined;
   let dottedHotReloadFloatLiteral: string | undefined;
@@ -4258,6 +4262,14 @@ export function parseVllmServeCommand(
       case "--no-enable-dbo":
         enableDbo = false;
         break;
+      case "--enable-fault-tolerance": {
+        const b = readBoolStoreTrue(flag, inlineVal);
+        if (b !== undefined) enableFaultTolerance = b;
+        break;
+      }
+      case "--no-enable-fault-tolerance":
+        enableFaultTolerance = false;
+        break;
       case "--ubatch-size": {
         const [v, ni] = readValue(flag, inlineVal, i);
         i = ni;
@@ -4520,7 +4532,32 @@ export function parseVllmServeCommand(
   couplingInput.shutdownTimeout = shutdownTimeout ?? 0;
   if (mambaCacheMode !== undefined) couplingInput.mambaCacheMode = mambaCacheMode;
 
-  // Only RFork still reads the legacy runner switch.
+  // Upstream vLLM v0.34.0+ / main removed MRV1:
+  // vllm/platforms/interface.py raises ValueError for any VLLM_USE_V2_MODEL_RUNNER != "1",
+  // and logs a redundancy warning for VLLM_USE_V2_MODEL_RUNNER == "1".
+  if (!isRfork && Object.hasOwn(envVars, "VLLM_USE_V2_MODEL_RUNNER")) {
+    const rawEnv = envVars.VLLM_USE_V2_MODEL_RUNNER ?? "";
+    if (rawEnv !== "1") {
+      diagnostics.push({
+        code: "parse-removed-env-value",
+        severity: "error",
+        flag: "VLLM_USE_V2_MODEL_RUNNER",
+        message: `ValueError: VLLM_USE_V2_MODEL_RUNNER='${rawEnv}' 已不再支持（v0.34.0+ 已移除 Model Runner V1，上游 vllm/platforms/interface.py 对任何非 '1' 取值会直接抛出 ValueError）。`,
+        remediation: "请取消设置 VLLM_USE_V2_MODEL_RUNNER（从启动脚本和容器环境中移除）。",
+      });
+    } else {
+      diagnostics.push({
+        code: "parse-redundant-env",
+        severity: "warn",
+        flag: "VLLM_USE_V2_MODEL_RUNNER",
+        message:
+          "VLLM_USE_V2_MODEL_RUNNER=1 已冗余（v0.34.0+ 已移除 Model Runner V1 并无条件使用 MRV2，上游会在启动时打印冗余告警）。",
+        remediation: "建议从启动脚本中移除 VLLM_USE_V2_MODEL_RUNNER。",
+      });
+    }
+  }
+
+  // Only RFork still reads the legacy runner switch as an integer boolean.
   for (const [envKey, targetField] of [
     ["VLLM_USE_V2_MODEL_RUNNER", "useV2ModelRunner"],
     ["VLLM_BATCH_INVARIANT", "vllmBatchInvariant"],
@@ -4621,6 +4658,7 @@ export function parseVllmServeCommand(
   }
 
   // Extract --additional-config fields
+  let kvTraceEnabled = false;
   if (additionalConfig) {
     const presentMainOnly = UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS.filter((k) =>
       Object.hasOwn(additionalConfig, k),
@@ -5489,6 +5527,30 @@ export function parseVllmServeCommand(
       rawMegaFloatLiteral,
       diagnostics,
     );
+
+    if (
+      !isRfork &&
+      targetSchemaVersion === "v0.34.0" &&
+      isRecord(effectiveAdditional.kv_trace) &&
+      parseBoolLike(effectiveAdditional.kv_trace.enabled) === true
+    ) {
+      kvTraceEnabled = true;
+    }
+
+    if (!isRfork && targetSchemaVersion === "main" && enableFaultTolerance === true) {
+      const rawTimeout = effectiveAdditional.npu_op_timeout_seconds;
+      const parsedTimeout = rawTimeout === undefined ? undefined : parsePydanticLaxInt(rawTimeout);
+      if (parsedTimeout !== undefined && parsedTimeout < 1) {
+        diagnostics.push({
+          code: "parse-invalid-config-combo",
+          severity: "error",
+          flag: "additional_config.npu_op_timeout_seconds",
+          message: `ValueError: 开启 --enable-fault-tolerance 时 npu_op_timeout_seconds 必须为 >= 1 的整数（收到 ${parsedTimeout}；HCCL 会将 0 视为无超时）。`,
+          remediation:
+            "请将 npu_op_timeout_seconds 设为 >= 1 的整数（默认 60），或关闭 --enable-fault-tolerance。",
+        });
+      }
+    }
   }
 
   // Extract --kv-transfer-config fields
@@ -5542,6 +5604,24 @@ export function parseVllmServeCommand(
       couplingInput.rawSpeculativeMethod = speculativeConfig.method;
     }
     couplingInput.speculativeMethod = inferEffectiveSpeculativeMethod(speculativeConfig);
+  }
+
+  if (!isRfork && targetSchemaVersion === "v0.34.0" && kvTraceEnabled) {
+    const incompatible: string[] = [];
+    if (speculativeConfig !== null) incompatible.push("speculative_config（投机解码）");
+    if ((couplingInput.pcpSize ?? 1) !== 1) incompatible.push(`PCP=${couplingInput.pcpSize}`);
+    if ((couplingInput.dcpSize ?? 1) !== 1) incompatible.push(`DCP=${couplingInput.dcpSize}`);
+    if (couplingInput.enableDbo === true) incompatible.push("enable_dbo");
+    if (incompatible.length > 0) {
+      diagnostics.push({
+        code: "parse-invalid-config-combo",
+        severity: "error",
+        flag: "additional_config.kv_trace",
+        message: `ValueError: kv_trace.enabled=true 与当前执行模式不兼容（检测到 ${incompatible.join("、")}）；v0.34.0 运行期 KVTraceRuntime.configure 会直接拒绝 CP、DBO、投机解码及 encoder/decoder 模式。`,
+        remediation:
+          "请关闭 additional_config.kv_trace.enabled，或移除投机解码 / PCP / DCP / --enable-dbo 开关。",
+      });
+    }
   }
 
   const tp = Math.max(1, couplingInput.tpSize ?? 1);

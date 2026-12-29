@@ -14,6 +14,7 @@ import { buildParamPage, paramId } from "./wiki/params/pages";
 import { recordParamSource } from "./wiki/params/provenance";
 import { scanRepo } from "./wiki/params/scan";
 import { atomicText } from "./wiki/workflow";
+import { sortLineageRefEntries } from "./wiki-lineage";
 
 export function runWikiBuildParamPagesCli(
   argv: readonly string[],
@@ -93,15 +94,16 @@ export function runWikiBuildParamPagesCli(
       );
       if (!values["dry-run"])
         text = recordParamSource(root, repoDir, data.repo, data.commit, entry.file, text);
+      const sortedRefEntries = sortLineageRefEntries(Object.entries(repo.refs));
       const lineage = gitLineage(
         repoDir,
         entry.name,
-        Object.values(repo.refs),
+        sortedRefEntries.map(([, commit]) => commit),
         entry.class ? [entry.file] : ["vllm_ascend/"],
         entry.class || undefined,
       );
       lineage.presence.forEach((p, i) => {
-        p.ref = Object.keys(repo.refs)[i]!;
+        p.ref = sortedRefEntries[i]![0];
       });
       return { path, text: replaceSection(text, "## 版本谱系", renderVerifiedLineage(lineage)) };
     });

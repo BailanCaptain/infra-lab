@@ -1005,14 +1005,28 @@ describe("P1 & P2 Source-Verified Regression Suite (vllm-ascend@4fdaeb39 / vllm@
     expect(qwenTp8Dcp2.fourQuestions.q1Fit.verdict).toBe("blocked");
     expect(qwenTp8Dcp2.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-dcp-sizing")).toBe(true);
 
-    // Qwen3-8B at TP=16, DCP=2 -> 16 // 8 = 2 KV replicas % 2 == 0, groupSize=4 % 2 == 0 -> legal
-    const qwenTp16Dcp2 = evaluateDeployPlan({
+    // Qwen3-8B (GQA) at TP=16, DCP=2: blocked on v0.34.0 (4fdaeb39:platform.py::_validate_target_dcp_config allows MLA/SFA only),
+    // legal on rfork where GQA DCP divisibility (16 // 8 = 2 % 2 == 0, groupSize=4 % 2 == 0) applies.
+    const qwenTp16Dcp2V034 = evaluateDeployPlan({
       model: "Qwen3-8B",
       cardId: "a2-64g",
       tpSize: 16,
       dcpSize: 2,
     });
-    expect(qwenTp16Dcp2.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-dcp-sizing")).toBe(false);
+    expect(qwenTp16Dcp2V034.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-dcp-sizing")).toBe(
+      true,
+    );
+
+    const qwenTp16Dcp2Rfork = evaluateDeployPlan({
+      model: "Qwen3-8B",
+      cardId: "a2-64g",
+      version: "rfork",
+      tpSize: 16,
+      dcpSize: 2,
+    });
+    expect(qwenTp16Dcp2Rfork.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-dcp-sizing")).toBe(
+      false,
+    );
 
     // CSA2/SFA sparse MLA at TP=8, PCP=1, DCP=2 -> SFA replicated indexer requires DCP in {1, 8} -> blocked
     const csa2BadDcp2 = evaluateDeployPlan({

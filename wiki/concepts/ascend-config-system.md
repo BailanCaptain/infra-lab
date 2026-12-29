@@ -9,6 +9,7 @@ legacyAnchors:
   怎么开: 常用部署配方与排障入口
   常见误解: 配置覆写与启动校验报错核对
   生产边界与防坑速查表: 配置覆写与启动校验报错核对
+  现役-45-篇参数导览与退市键提醒: 现役-54-篇参数导览与退市键提醒
 summary: >-
   追踪命令行、JSON 与环境变量怎样汇合，分清配置解析、进程单例发布和平台按角色改写这三个时刻。
 aliases:
@@ -155,17 +156,17 @@ Pydantic 构造完成后，工厂顺序执行 `derive_and_validate` 以及前置
 - **进程内单例复用守卫**：同一进程再次调用 `init_ascend_config` 时，若已有完整单例、绑定同一 `vllm_config` 对象且 `refresh` 为假，就会直接复用旧实例、跳过重新构造（`rl_config.enabled` 为真或 `rl_config` 非字典会强制置 `refresh=True`）。仅原地修改 `additional_config` 字典而不传 `refresh=True` 不会触发重解析；取配置时单例为空或缺守卫属性则直接抛 `RuntimeError`。
 - **可观测性热重载控制面**：工厂会在进入 Pydantic 前额外剥离 `5` 个 `runtime_*` 控制面键（`runtime_config`、`runtime_config_path`、`runtime_config_hot_reload`、`runtime_report_dir`、`runtime_dump_dir`）。其中 `runtime_config_hot_reload` 仅接受布尔值或 `0`/`1`（设为 `true` 时按固定 `3` 秒间隔轮询 `runtime_config.json`，传入旧版秒数等其他整数会抛 `ValueError`），它专服务运行期可观测守卫控制面，**不会热更 `AscendConfig` 主业务配置**。
 
-## 现役 45 篇参数导览与退市键提醒
+## 现役 54 篇参数导览与退市键提醒
 
-全站已按真实源码收敛出 **45 篇现役 `wiki/params/` 参数词条**，覆盖 `--additional-config` 各子域的核心旋钮，可按排查方向直达：
+全站已按真实源码收敛出 **54 篇现役 `wiki/params/` 参数词条**，覆盖 `--additional-config` 各子域的核心旋钮，可按排查方向直达：
 
-| 参数子域 | 典型现役参数词条（共 45 篇） | 主要适用场景 |
+| 参数子域 | 典型现役参数词条（共 54 篇） | 主要适用场景 |
 | --- | --- | --- |
-| **图编译、融合与排布** | [enable_static_kernel](../params/enable-static-kernel-0a7b93dc8b97.md)、[fuse_norm_quant](../params/fuse-norm-quant-65db0ee6a4f3.md)、[enable_npugraph_ex](../params/enable-npugraph-ex-ffc890dd7afe.md)、[enable_super_kernel](../params/enable-super-kernel-ce990e186bfa.md)、[weight_nz_mode](../params/weight-nz-mode-b9cf06865b95.md)、[enable_mlapo](../params/enable-mlapo-e6204d2b22cd.md) | 静态图优化、归一化量化融合、权重分形 NZ 与 MLA 融合前处理 |
-| **MoE、EPLB 与专家卸载** | [enable_force_eplb](../params/enable-force-eplb-b7ec3661121f.md)、[expert_offload_config](../params/expert-offload-config-5bf72137ecdd.md)、[enable_fused_mc2](../params/enable-fused-mc2-782bf6f2bf48.md)、[multistream_overlap_shared_expert](../params/multistream-overlap-shared-expert-8d7558953faf.md)、[combine_quant_mode](../params/combine-quant-mode-2a3f7cd47997.md) | 专家负载均衡、热点搜排、多流掩盖与 MC2 融合通信 |
-| **KV 缓存、量化与外池** | [kvpp_config](../params/kvpp-config-0445bd352140.md)、[fp8_mode](../params/fp8-mode-cc9d1189e501.md)、[use_layerwise](../params/use-layerwise-b475778cd352.md)、[kv_pool_range_debug](../params/kv-pool-range-debug-83e8b165addd.md)、[store_port_base](../params/store-port-base-3f61bb2f7c15.md) | KV 池化、逐层传输、FP8 模式切换与范围传输审计 |
+| **图编译、融合与排布** | [ascend_compilation_config](../params/ascend-compilation-config-96a1ca690f23.md)、[xlite_graph_config](../params/xlite-graph-config-cd5386561912.md)、[ascend_warmup_config](../params/ascend-warmup-config-67c96ed9ab5c.md)、[enable_static_kernel](../params/enable-static-kernel-0a7b93dc8b97.md)、[fuse_norm_quant](../params/fuse-norm-quant-65db0ee6a4f3.md)、[enable_npugraph_ex](../params/enable-npugraph-ex-ffc890dd7afe.md)、[enable_super_kernel](../params/enable-super-kernel-ce990e186bfa.md)、[weight_nz_mode](../params/weight-nz-mode-b9cf06865b95.md)、[enable_mlapo](../params/enable-mlapo-e6204d2b22cd.md) | 静态图优化、Xlite 整图引擎、预热、归一化量化融合、权重分形 NZ 与 MLA 融合前处理 |
+| **MoE、EPLB 与专家卸载** | [enable_force_eplb](../params/enable-force-eplb-b7ec3661121f.md)、[expert_offload_config](../params/expert-offload-config-5bf72137ecdd.md)、[enable_fused_mc2](../params/enable-fused-mc2-782bf6f2bf48.md)、[mc2_comm_alg](../params/mc2-comm-alg-c644846386be.md)、[enable_prefill_mc2](../params/enable-prefill-mc2-82966213202e.md)、[enable_shared_expert_dp](../params/enable-shared-expert-dp-e8a35741ca23.md)、[multistream_overlap_shared_expert](../params/multistream-overlap-shared-expert-8d7558953faf.md)、[combine_quant_mode](../params/combine-quant-mode-2a3f7cd47997.md) | 专家负载均衡、热点搜排、共享专家 DP、多流掩盖与 MC2 融合通信 |
+| **KV 缓存、量化与外池** | [kvpp_config](../params/kvpp-config-0445bd352140.md)、[kv_trace](../params/kv-trace-7927dd9521ca.md)、[sparse_kv_offload_config](../params/sparse-kv-offload-config-81220056e53e.md)、[fp8_mode](../params/fp8-mode-cc9d1189e501.md)、[use_layerwise](../params/use-layerwise-b475778cd352.md)、[kv_pool_range_debug](../params/kv-pool-range-debug-83e8b165addd.md)、[store_port_base](../params/store-port-base-3f61bb2f7c15.md) | KV 池化、运行期访问跟踪、稀疏 KV 卸载、逐层传输与 FP8 模式切换 |
 | **细粒度并行与通信量化** | [finegrained_tp_config](../params/finegrained-tp-config-05b83fcdcf7d.md)、[quantized_all_reduce_config](../params/quantized-all-reduce-config-3cc69e492011.md)、[enable_pcp_o_proj_weight_sharding](../params/enable-pcp-o-proj-weight-sharding-8528cf5af9c6.md)、[sfa_dcp_force_tmajor_restore](../params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md) | 细粒度 TP、AllReduce 通信量化与 PCP/DCP 权重切分 |
-| **绑核、热重载与容错超时** | [enable_cpu_binding](../params/enable-cpu-binding-f0fbd89fe35b.md)、[runtime_config](../params/runtime-config-abb228bbf148.md)、[runtime_config_hot_reload](../params/runtime-config-hot-reload-9c9ab794933a.md)、[npu_op_timeout_seconds](../params/npu-op-timeout-seconds-b0b26172f243.md)、[shared_engram](../params/shared-engram-31bf0d820403.md) | 绑核调度、可观测性 3 秒热重载、算子超时与 Engram 协同 |
+| **绑核、热重载与容错超时** | [enable_cpu_binding](../params/enable-cpu-binding-f0fbd89fe35b.md)、[rl_config](../params/rl-config-53bb8010d58c.md)、[runtime_config](../params/runtime-config-abb228bbf148.md)、[runtime_config_path](../params/runtime-config-path-e23e596c2a2e.md)、[runtime_config_hot_reload](../params/runtime-config-hot-reload-9c9ab794933a.md)、[npu_op_timeout_seconds](../params/npu-op-timeout-seconds-b0b26172f243.md)、[shared_engram](../params/shared-engram-31bf0d820403.md) | 绑核调度、RL 训推同步、可观测性 3 秒热重载、算子超时与 Engram 协同 |
 
 > 常规环境中，`torchair_graph_config`、`ascend_scheduler`、`dp_allreduce_on_npu`、`profiling_chunk_config`、`dynamic_spec_config` 和 `b1_paged_verify_config` 都会被当作未知键拒收。不要把旧调度字段放到任意嵌套层级。
 

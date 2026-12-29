@@ -7,14 +7,14 @@
 **把 vLLM 与 vLLM-Ascend 的底层执行链路、显存账本、多卡并行与线上排障，变成可交互、可验算、可逐行对照源码的开源推理实验室。**
 
 *An interactive, zero-hardware open-source lab for LLM inference engineering focused on **vLLM** and **Huawei Ascend (`vllm-ascend`)**.*
-*Explore 212 source-pinned wiki entries across two active versions (`v0.34.0` / `main`), 685 verified vector diagrams, the interactive Valley Inference Workshop (`/#/journey`), 2D/3D model & 5-level hardware stages, and the Unified Two-Act Inference Workbench v4 directly in your browser.*
+*Explore 212 source-pinned wiki entries across two active versions (`v0.34.0` / `main`), 683 verified vector diagrams, the interactive Valley Inference Workshop (`/#/journey`), 2D/3D model & 5-level hardware stages, and the Unified Two-Act Inference Workbench v4 directly in your browser.*
 *100% offline-capable as a static web app, with optional zero-clone standalone MCP (`npx -y @infra-lab/mcp`), local CLI, and loopback-only AI Q&A.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 [![CI](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml)
 [![在线体验](https://img.shields.io/badge/在线体验-GitHub_Pages-087f73.svg)](https://bailancaptain.github.io/infra-lab/)
 [![Baseline](https://img.shields.io/badge/vllm--ascend-v0.34.0_%7C_main-c78300.svg)](wiki/index.md)
-[![Knowledge Base](https://img.shields.io/badge/知识库-212_篇源码词条_%7C_685_套机制图_%7C_43_款模型-4c65b6.svg)](wiki/index.md)
+[![Knowledge Base](https://img.shields.io/badge/知识库-212_篇源码词条_%7C_683_套机制图_%7C_43_款模型-4c65b6.svg)](wiki/index.md)
 
 [在线体验](https://bailancaptain.github.io/infra-lab/) · [知识库总目](https://bailancaptain.github.io/infra-lab/#/?section=toc) · [导览星图](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph) · [溪谷工坊](https://bailancaptain.github.io/infra-lab/#/journey) · [模型目录与舞台](https://bailancaptain.github.io/infra-lab/#/model?catalog=1) · [5 级硬件透视](https://bailancaptain.github.io/infra-lab/#/hardware) · [推理工作台](https://bailancaptain.github.io/infra-lab/#/tools)
 
@@ -40,12 +40,12 @@
 
 ## 六大核心模块与双主题光学系统
 
-全站六大联动模块共享统一的 **Porcelain（日间瓷白） / Basalt（夜间玄武岩）** 双主题光学令牌（参见 [`docs/DESIGN.md`](docs/DESIGN.md)），支持一键主题切换；全库 685 套矢量机制图均通过 Chromium 几何门禁与昼夜双主题（Porcelain / Basalt）对比度门禁校验。
+全站六大联动模块共享统一的 **Porcelain（日间瓷白） / Basalt（夜间玄武岩）** 双主题光学令牌（参见 [`docs/DESIGN.md`](docs/DESIGN.md)），支持一键主题切换；全库 683 套矢量机制图均通过 Chromium 几何门禁与昼夜双主题（Porcelain / Basalt）对比度门禁校验。
 
 | 模块 | 路由入口 | 核心能力 |
 | --- | --- | --- |
 | **01 · 3D 算力之城与知识总目** | `/` · `/#/?section=toc` | 3D 推理城市开场、6 大地标导览、四幕两馆全书目录与 `Spine-40` 八幕顺读主线 |
-| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 212 篇源码钉点词条、685 套矢量机制图、39 张剖面插画、1,016 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
+| **02 · 源码钉点知识库与星图** | `/#/wiki` · `/#/wiki?view=graph` | 212 篇源码钉点词条、683 套矢量机制图、39 张剖面插画、1,046 条因果边星图、8 座 2D 交互沙盘与 16 处页内交互场景（支持 `Ctrl+\` 分屏停靠） |
 | **03 · 溪谷推理工坊** | `/#/journey` | HD-2D / 正交 3D 沉浸式推理工坊漫游，将八幕 40 篇顺读主线与全库 212 篇知识节点映射到实体院落、装置读数与并排对照实验 |
 | **04 · 统一两幕推理工作台 v4** | `/#/tools` | 「01 物理部署 → 02 运行与性能」两幕工作台：逐 rank 显存账本、`Qwen3-VL` ViT + EC-Cache、PD 分离排布、步级调度回放、T4 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
 | **05 · 模型结构目录与 3D 舞台** | `/#/model?catalog=1` · `/#/model` | 18 款精选模型（10 款核心教学与标定标尺 + 8 款 2026 Q4 开源旗舰，全部来自 HF 真实快照）统一层图目录、二维架构图、张量 3D 视图、Rank 物理定位，以及 `Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash` 逐层计算播放 |
@@ -53,7 +53,7 @@
 
 ### 01 · 源码钉点知识库、导览星图与 2D/3D 交互实验室
 
-> **12 个主题目录 · 212 篇正式词条（156 概念/特性 + 54 参数 + 2 来源基线）· `Spine-40` 八幕 40 篇零逆序顺读主干 · 1,016 条因果边**
+> **12 个主题目录 · 212 篇正式词条（156 概念/特性 + 54 参数 + 2 来源基线）· `Spine-40` 八幕 40 篇零逆序顺读主干 · 1,046 条因果边**
 
 按一条推理请求的真实生命期组织顺读主干（[从第 01 篇开始阅读](https://bailancaptain.github.io/infra-lab/#/wiki/request-overview)）：
 
@@ -64,7 +64,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 - **双版本源码钉点**：默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。从 `v0.34.0` 起，运行时无条件使用 Model Runner V2（MRV2）。`wiki/versions.json` 管理版本，稀疏切片记录差异，`pnpm wiki:rebase-pins` 支持 AST 变基。右侧 `WikiPanel` 可高亮源码行并提交勘误。
 - **旧链接与实测数据**：旧版链接和工作台输入会自动转到 `v0.34.0` 并提示原版本。基线指南的现用 ID 为 `v034-release-baseline`。RFork、GLM-5.3-Flash 与 910B3 实测各有独立的[证据范围](docs/wiki-writing-standard.md)。
-- **685 套矢量机制图 + 39 张剖面插画 + 8 座 2D 沙盘 + 16 处页内场景**：全量矢量图通过 Chromium 昼夜双主题（Porcelain + Basalt）像素对比度与几何双门禁（零越界、零碰撞）；显存与并行核心篇章内嵌 HBM / TP 参数卡尺、6 模式 `FormulaRuler`、8 座 SHA-256 指纹锁定 2D 交互沙盘，以及 14 篇共 16 处 `wiki-scene`（**9 处 WebGL 3D + 7 处精密 2D DOM/SVG**，支持 `Ctrl+\` / `⌘\` 停靠至右侧分屏对照阅读）。
+- **683 套矢量机制图 + 39 张剖面插画 + 8 座 2D 沙盘 + 16 处页内场景**：全量矢量图通过 Chromium 昼夜双主题（Porcelain + Basalt）像素对比度与几何双门禁（零越界、零碰撞）；显存与并行核心篇章内嵌 HBM / TP 参数卡尺、6 模式 `FormulaRuler`、8 座 SHA-256 指纹锁定 2D 交互沙盘，以及 14 篇共 16 处 `wiki-scene`（**9 处 WebGL 3D + 7 处精密 2D DOM/SVG**，支持 `Ctrl+\` / `⌘\` 停靠至右侧分屏对照阅读）。
 - **交互式知识导览星图（[`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph)）**：围绕 `212` 篇词条提供三视角导览——**星系全景**、**`Spine-40` 八幕 40 篇顺读主干**（111 条内部 `builds-on` 零逆序）与 **调参影响半径**（54 篇参数页与 8 篇相关专题），支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题无缝切换。
 
 <p align="center">
@@ -72,7 +72,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 </p>
 
 <p align="center">
-  <img src="docs/assets/preview-galaxy.webp" alt="交互式知识导览星图：星系全景、Spine-40 主干与 1,016 条因果拓扑" width="100%" />
+  <img src="docs/assets/preview-galaxy.webp" alt="交互式知识导览星图：星系全景、Spine-40 主干与 1,046 条因果拓扑" width="100%" />
 </p>
 
 ### 02 · 溪谷推理工坊（[`/#/journey`](https://bailancaptain.github.io/infra-lab/#/journey)）
@@ -262,7 +262,7 @@ infra-lab/
 │   └── app/               # React 19 页面、阅读器、星图、溪谷工坊（town/）、两幕工作台（tools/workbench/）与模型目录（model/）
 ├── experiences/           # 独立 Three.js / WebGL 模型计算舞台（qwen-flow / glm-flow）与 5 级硬件探索（hardware）
 ├── public/                # 静态分发资产（10 套 Draco .glb 硬件模型、城市 .glb、解码器、39 张 .webp 插画）
-├── wiki/                  # 212 篇 Markdown 词条、685 套图定义、versions.json、稀疏版本切片与 HANDBOOK
+├── wiki/                  # 212 篇 Markdown 词条、683 套图定义、versions.json、稀疏版本切片与 HANDBOOK
 ├── packages/mcp/          # 零克隆、零运行时依赖独立 @infra-lab/mcp 服务包（含便携技能安装器）
 ├── skills/                # 跨平台便携 Agent 技能（llm-wiki、vllm-error-trace，配套多平台插件清单）
 ├── server/                # 可选本地 loopback-only (127.0.0.1) 问答与审阅服务

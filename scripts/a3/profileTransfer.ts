@@ -49,7 +49,7 @@ export function timingSetup(s: BenchmarkSeries, useProxies: boolean) {
   const plan = evaluateDeployPlan({
     model: resolveCalibrationModelInput(s.model),
     cardId: "a3-die64g",
-    // Earliest supported planner. The GLM source ran 0.24.0.
+    // Active baseline planner (v0.34.0 via historical replay mapping). The GLM source ran 0.24.0.
     version: resolveHistoricalReplayVersion(HISTORICAL_PLANNER_VERSION),
     weightPrecision: q ? "bf16" : "w8a8_dynamic",
     tpSize: shape.tp,
@@ -370,7 +370,6 @@ function matrixStudy(data: BenchmarkCorpus, proxies: boolean) {
   return {
     conditions: {
       sourceVersion: control.core,
-      measuredVersion: HISTORICAL_PLANNER_VERSION,
       plannerVersion: plan.version,
       prequeue: true,
       blockSize: limits.blockSize,
@@ -414,7 +413,9 @@ export function printProfileTransfer(result: ReturnType<typeof profileTransfer>)
   console.log("MAPE (%) · TTFT / TPOT / 每物理卡输出");
   for (const t of [...q.tests, q.leaveOut]) print("Qwen3-4B", t);
   console.log(
-    "GLM-5.2 试跑与验证复用同一引擎，0.24.0 以 0.30.0 近似。单副本可用块",
+    "GLM-5.2 试跑与验证复用同一引擎，0.24.0 以",
+    g.conditions.plannerVersion,
+    "规则近似。单副本可用块",
     g.pool.low,
     "–",
     g.pool.high,

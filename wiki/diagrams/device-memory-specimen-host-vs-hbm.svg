@@ -133,7 +133,7 @@
   </g>
 
   <!-- Scale Bar B: Measured Ascend 910B3 TP=4 Qwen3-8B (u=0.85) -->
-  <text x="36" y="488" font-size="13.5" font-weight="700" fill="#065f56">标尺 B · 910B3 历史实测 · c09d3e20（Qwen3-8B TP=4 · OS 可见 60.96 GiB · u = 0.85 → 预算 51.81 GiB）</text>
+  <text x="36" y="488" font-size="13.5" font-weight="700" fill="#065f56">标尺 B · 910B3 历史实测基线（Qwen3-8B TP=4 · OS 可见 60.96 GiB · u = 0.85 → 预算 51.81 GiB）</text>
   <text x="36" y="505" font-size="12" font-weight="700" fill="#4d5652">预留 3.04 GiB</text>
   <line x1="62" y1="508" x2="62" y2="516" stroke="#66716d" stroke-width="1.3"/>
 

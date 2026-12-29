@@ -3,11 +3,7 @@ import { type Execution, snapshotExecution } from "./clockSupport";
 import type { Batch, Clock, StepTime } from "./events";
 import { kernelRevision } from "./kernels";
 import { operatorClock, type StepBill } from "./operatorClock";
-import {
-  computeCanonicalQuantMapHash,
-  computeCanonicalSpecHash,
-  fnv1a64Hex,
-} from "./workbenchV2Deployment";
+import { computeCanonicalQuantMapHash, computeCanonicalSpecHash, fnv1a64Hex } from "./workbenchV2Deployment";
 
 export const DEFAULT_STEP_TIME_CACHE_MAX_BYTES = 48 * 1024 * 1024; // 48 MiB (§4.4)
 export const DEFAULT_STEP_TIME_CACHE_MAX_ENTRIES = 250_000;

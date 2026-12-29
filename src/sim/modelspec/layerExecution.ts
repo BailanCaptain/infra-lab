@@ -1085,7 +1085,8 @@ function mapOperatorToSteps(
       localOut = fmtShape([T, localQHeads, dv]);
 
       if (ctx.kvMode === "shared_kv") {
-        const winHist = a.kvSharedFrom !== undefined && winCap === undefined ? 0 : Math.min(histLen, winCap ?? 128);
+        const winHist =
+          a.kvSharedFrom !== undefined && winCap === undefined ? 0 : Math.min(histLen, winCap ?? 128);
         kvTrafficBytes = Math.round(
           (effectiveHist * ctx.sharedSourceKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) *
             seqCount,

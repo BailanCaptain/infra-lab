@@ -35,6 +35,7 @@ aliases:
   - decode_tp_size
   - kv_transfer_params
   - MooncakeConnectorV1
+  - MultiConnector
   - NixlConnector
   - NIXL
   - ADXL

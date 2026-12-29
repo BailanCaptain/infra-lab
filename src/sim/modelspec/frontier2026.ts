@@ -216,7 +216,12 @@ function buildDflySpec(
   const rawBlockSize = root.dfly_block_size;
   let blockSize = Math.min(64, n + 1);
   if (rawBlockSize !== undefined && rawBlockSize !== null) {
-    if (typeof rawBlockSize !== "number" || !Number.isSafeInteger(rawBlockSize) || rawBlockSize < 1 || rawBlockSize > 64) {
+    if (
+      typeof rawBlockSize !== "number" ||
+      !Number.isSafeInteger(rawBlockSize) ||
+      rawBlockSize < 1 ||
+      rawBlockSize > 64
+    ) {
       throw Error(`dfly_block_size 超出安全整数范围 [1, 64]（收到 ${String(rawBlockSize)}）`);
     }
     blockSize = rawBlockSize;
@@ -375,7 +380,12 @@ export function attachHyV4Flash(
     const seenLayerIds = new Set<number>();
     const numEmbeddings: number[] = [];
     for (const oneBased of rawEngramIds) {
-      if (typeof oneBased !== "number" || !Number.isSafeInteger(oneBased) || oneBased < 1 || oneBased > layers.length) {
+      if (
+        typeof oneBased !== "number" ||
+        !Number.isSafeInteger(oneBased) ||
+        oneBased < 1 ||
+        oneBased > layers.length
+      ) {
         throw Error(`hy_v4_flash engram_layer_ids 超出范围: ${String(oneBased)}`);
       }
       if (seenLayerIds.has(oneBased)) {

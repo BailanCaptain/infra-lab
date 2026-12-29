@@ -152,10 +152,11 @@ export function PcpCausalBalancerScene2D({
             </div>
             {[0, 1, 2, 3, 4, 5, 6, 7].map((q) => {
               const ownerCard: 0 | 1 = model.cardRows[0]!.includes(q) ? 0 : 1;
-              const { computed: rowComputed, consumed: rowConsumed, scanning: rowScanning } = getRowProgress(
-                q,
-                ownerCard,
-              );
+              const {
+                computed: rowComputed,
+                consumed: rowConsumed,
+                scanning: rowScanning,
+              } = getRowProgress(q, ownerCard);
               const isSelected = model.inspectedRow === q;
               return (
                 <button
@@ -289,15 +290,11 @@ export function PcpCausalBalancerScene2D({
                     <>
                       正在累计首通道（已读 {inspectedConsumed}/{model.visibleKeys.length} 项）：
                       {formatMathNumber(inspectedRunningU)} ÷ {inspectedConsumed} ={" "}
-                      <strong>
-                        {formatMathNumber(+(inspectedRunningU / inspectedConsumed).toFixed(2))}
-                      </strong>
+                      <strong>{formatMathNumber(+(inspectedRunningU / inspectedConsumed).toFixed(2))}</strong>
                       （待收齐全部 {model.visibleKeys.length} 项）
                     </>
                   ) : (
-                    <>
-                      正在累计首通道（开始扫描 p0，共 {model.visibleKeys.length} 项合法键）
-                    </>
+                    <>正在累计首通道（开始扫描 p0，共 {model.visibleKeys.length} 项合法键）</>
                   )
                 ) : (
                   <>

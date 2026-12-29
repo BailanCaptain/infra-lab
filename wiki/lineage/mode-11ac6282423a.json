@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "term": "mode",
+  "definitionClass": "EplbConfig",
+  "paths": [
+    "vllm_ascend/ascend_config.py"
+  ],
+  "interpretation": "field-presence-at-selected-commits",
+  "presence": [
+    {
+      "ref": "releases/v0.34.0",
+      "commit": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6",
+      "files": 1
+    },
+    {
+      "ref": "main",
+      "commit": "d99459164dddfb6115d7ec6b07fe476a77706a92",
+      "files": 1
+    }
+  ],
+  "events": [],
+  "tagsWithTerm": []
+}

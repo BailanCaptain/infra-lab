@@ -584,7 +584,12 @@ export function extractStructuralHfConfigWithSanitizer(
         }
         for (const dflyArrKey of ["dfly_target_index_layer", "dfly_target_kv_layers"] as const) {
           const dv = root[dflyArrKey];
-          if (Array.isArray(dv) && dv.length > 0 && dv.length <= 64 && dv.every((x) => Number.isSafeInteger(x))) {
+          if (
+            Array.isArray(dv) &&
+            dv.length > 0 &&
+            dv.length <= 64 &&
+            dv.every((x) => Number.isSafeInteger(x))
+          ) {
             top[dflyArrKey] = [...dv];
           }
         }

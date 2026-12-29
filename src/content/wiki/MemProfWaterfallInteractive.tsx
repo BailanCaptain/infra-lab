@@ -454,8 +454,8 @@ export function MemProfWaterfallInteractive({
           <code>M_KV = M_total × u − (M_weights + ΔM_torch_peak + ΔM_non_torch)</code>，全组按{" "}
           <code>min(floor(M_KV / B_block))</code> 对齐并弹出 1 个永久空块。在 <code>64 GiB</code> A2
           纸面标尺默认延迟解析 <code>resolved_gpu_memory_utilization = 0.92</code> 下：
-          <code>Qwen3-8B (BF16, TP=1)</code> 剩 <code>40.88 GiB → 2,325 块</code>（扣空块{" "}
-          <code>2,324</code> 块 = <code>297,472 tokens</code>）；
+          <code>Qwen3-8B (BF16, TP=1)</code> 剩 <code>40.88 GiB → 2,325 块</code>（扣空块 <code>2,324</code>{" "}
+          块 = <code>297,472 tokens</code>）；
           <code>Qwen3-30B-A3B (W8A8, TP4+EP4)</code> 走 AllGather 试跑、非 Torch 增量按实测计入（注意{" "}
           <code>v0.34.0</code> 下 <code>hccl_config</code> 写入 <code>group_name</code> 时配置上限仍为{" "}
           <code>1,250 MiB</code>，跨组名复用理论下界为 <code>450 MiB</code>），剩{" "}

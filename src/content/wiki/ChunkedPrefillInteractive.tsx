@@ -417,8 +417,8 @@ export function ChunkedPrefillInteractive({
           {(plan.cumulativeHistoryPositions / NEW_PROMPT_TOKENS).toFixed(2)}×）。昇腾 <code>v0.34.0</code>{" "}
           在线 <code>vllm serve</code> 因参数解析期尚未初始化 <code>torch_npu</code>（抛{" "}
           <code>NotImplementedError</code>）默认落到 <code>2048</code>；开 <code>SP + PCP &gt; 1</code> 时按{" "}
-          <code>tp × pcp</code> 向上取整；单请求独跑豁免 <code>long_prefill_token_threshold</code>{" "}
-          截断，开 <code>long_prefill_token_threshold_adaptive</code> 按人均预算兜底，<code>PP &gt; 1</code>{" "}
+          <code>tp × pcp</code> 向上取整；单请求独跑豁免 <code>long_prefill_token_threshold</code> 截断，开{" "}
+          <code>long_prefill_token_threshold_adaptive</code> 按人均预算兜底，<code>PP &gt; 1</code>{" "}
           非末级可按需放宽预算压低 TTFT。
         </>
       }

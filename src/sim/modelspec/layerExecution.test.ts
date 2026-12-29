@@ -269,9 +269,7 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
     expect(swaAttn.kvTrafficBytes).toBeGreaterThan(0);
 
     // V4 hash router copy & zero score FLOPs
-    const hashLayer = v4Spec.layers.find(
-      (l) => Boolean(l.attention.v4?.hashVocab) && l.mlp.kind === "moe",
-    );
+    const hashLayer = v4Spec.layers.find((l) => Boolean(l.attention.v4?.hashVocab) && l.mlp.kind === "moe");
     if (hashLayer) {
       const hashPlan = buildLayerExecution(v4Spec, hashLayer.index, {
         phase: "decode",

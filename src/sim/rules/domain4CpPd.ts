@@ -121,6 +121,11 @@ export const domain4Rules: readonly CouplingRule[] = [
       }
 
       const isGqaMqa = !input.useMla;
+      if (isGqaMqa && !input.usesSfaSparse && dcp > 1 && version !== "rfork") {
+        errors.push(
+          `GQA/MQA 模型在 ${version} 暂不支持 DCP > 1（vllm_ascend/platform.py::_validate_target_dcp_config 仅允许 MLA / SFA 开启 DCP，当前 dcp=${dcp}）`,
+        );
+      }
       if (isGqaMqa && (tp > 1 || pcp > 1 || dcp > 1) && input.numKvHeads !== undefined) {
         if (input.numKvHeads <= 0) {
           errors.push(`GQA/MQA 要求 total_num_kv_heads > 0（当前 ${input.numKvHeads}）`);
@@ -133,7 +138,7 @@ export const domain4Rules: readonly CouplingRule[] = [
                 ? `GQA/MQA 要求 total_num_kv_heads (${input.numKvHeads}) 能被 tp (${tp}) 整除`
                 : `GQA/MQA 要求 tp (${tp}) 能被 total_num_kv_heads (${input.numKvHeads}) 整除`,
             );
-          } else if (dcp > 1) {
+          } else if (dcp > 1 && version === "rfork") {
             if (tp <= input.numKvHeads) {
               errors.push(`GQA/MQA 开启 dcp>1 时要求 tp (${tp}) > total_num_kv_heads (${input.numKvHeads})`);
             } else {
@@ -150,7 +155,7 @@ export const domain4Rules: readonly CouplingRule[] = [
               errors.push(
                 `GQA/MQA 要求 num_heads (${input.numAttentionHeads}) 能被 num_kv_heads (${input.numKvHeads}) 整除`,
               );
-            } else if (dcp > 1) {
+            } else if (dcp > 1 && version === "rfork") {
               const groupSize = Math.floor(input.numAttentionHeads / input.numKvHeads);
               if (groupSize % dcp !== 0) {
                 errors.push(`GQA/MQA 要求 (num_heads / num_kv_heads = ${groupSize}) % dcp (${dcp}) == 0`);
@@ -159,7 +164,7 @@ export const domain4Rules: readonly CouplingRule[] = [
           }
         }
       }
-      if (isGqaMqa && dcp > 1 && pcp > 1 && pcp !== dcp) {
+      if (isGqaMqa && dcp > 1 && pcp > 1 && pcp !== dcp && version === "rfork") {
         errors.push(`GQA/MQA 开启 PCP+DCP 时要求 pcp (${pcp}) == dcp (${dcp})`);
       }
 

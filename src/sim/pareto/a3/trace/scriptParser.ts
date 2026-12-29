@@ -975,7 +975,10 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "VLLM_USE_V2_MODEL_RUNNER": {
-        const warning = "VLLM_USE_V2_MODEL_RUNNER 已废弃，v0.34.0+ 无条件使用 MRV2，已忽略该开关。";
+        const warning =
+          rawVal === "1"
+            ? "VLLM_USE_V2_MODEL_RUNNER=1 已冗余（v0.34.0+ 已移除 MRV1 并无条件使用 MRV2），建议取消设置。"
+            : `VLLM_USE_V2_MODEL_RUNNER=${rawVal} 在 v0.34.0+ 会直接抛出 ValueError（MRV1 已移除、无条件使用 MRV2），请取消设置该开关。`;
         warnings.push(warning);
         pushEntry(displayName, rawVal, rawVal, line, "checked-only", "旧版 Model Runner 开关", warning);
         return;

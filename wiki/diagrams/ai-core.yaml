@@ -1,7 +1,7 @@
 mode: native-svg
 id: ai-core
 caption: >-
-  上图对照 910B 经 GM/L2 交接与 950 的 L0C→UB 直通。下图为昇腾 910B3 历史实测基线（c09d3e20），BF16 与 W8A8 全段分别为 320.19 µs 和 292.45 µs。三步 Eager 有 108 次 FIA，两步解码的 144 次整池 Slice 占算子时间 62.22%。
+  上图对照 910B 经 GM/L2 交接与 950 的 L0C→UB 直通。下图为昇腾 910B3 历史实测基线，BF16 与 W8A8 全段分别为 320.19 µs 和 292.45 µs。三步 Eager 有 108 次 FIA，两步解码的 144 次整池 Slice 占算子时间 62.22%。
 size: [1040, 688]
 pins:
   - source: 'vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347'

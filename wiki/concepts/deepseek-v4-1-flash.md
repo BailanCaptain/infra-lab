@@ -19,6 +19,7 @@ aliases:
   - V4.1-Flash
   - DeepSeek-V4.1
   - DeepSeek-V4
+  - deepseek_v4
 chapters:
   - '09'
 order: 1

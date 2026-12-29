@@ -2189,7 +2189,7 @@ describe("1160 drop-edit immediate cumulative validation & targeted bounded repa
       "wiki/sync.config.local.json",
       JSON.stringify({ contextWindowTokens: 128000, outputReserveTokens: 16384 }),
     );
-    const emojiParagraph = "含代理对边界测试行 🧪🚀 保持完整字符切分校验。\n\n".repeat(180);
+    const emojiParagraph = "含代理对边界测试行 🧪🚀 保持完整字符切分校验。\n\n".repeat(240);
     const targetDoc = [
       "---",
       "id: repair-edit-target",
@@ -2203,7 +2203,7 @@ describe("1160 drop-edit immediate cumulative validation & targeted bounded repa
       "---",
       "首段锚点原文：局部修订定点修复基线。\n",
       emojiParagraph,
-      "尾段补证锚点行：用于片内重叠与最终合并验证。\n\n".repeat(220),
+      "尾段补证锚点行：用于片内重叠与最终合并验证。\n\n".repeat(280),
     ].join("\n");
     f.write("wiki/sources/repair-edit-target.md", targetDoc);
 

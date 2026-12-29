@@ -27,6 +27,7 @@ aliases:
   - ec_transfer_config
   - ec_role
   - ECConnector
+  - MMEncoderModelRunner
   - ECExampleConnector
   - ECMemcacheConnector
   - AscendECMooncakeConnector

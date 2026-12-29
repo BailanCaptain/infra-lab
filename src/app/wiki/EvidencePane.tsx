@@ -195,12 +195,13 @@ function CopyRefButton({ value }: { value: string }) {
 
 const CURATED_EVIDENCE_PINS: ReadonlyArray<{
   readonly pageId: string;
+  readonly sourceIndex: number;
   readonly label: string;
   readonly sub: string;
 }> = [
-  { pageId: "kv-cache-memory-profiling", label: "HBM 七级预算", sub: "worker_v1.py" },
-  { pageId: "paged-attention", label: "PagedAttention 块表", sub: "kv_cache_manager.py" },
-  { pageId: "acl-graph", label: "ACLGraph 捕获与回放", sub: "model_runner_v1.py" },
+  { pageId: "kv-cache-memory-profiling", sourceIndex: 0, label: "HBM 七级预算", sub: "worker.py" },
+  { pageId: "paged-attention", sourceIndex: 7, label: "PagedAttention 块表", sub: "kv_cache_manager.py" },
+  { pageId: "acl-graph", sourceIndex: 8, label: "ACLGraph 捕获与回放", sub: "compilation/acl_graph.py" },
 ];
 
 export interface WikiErrataLinkInput {
@@ -339,7 +340,7 @@ export function EvidencePane({
                     key={pin.pageId}
                     type="button"
                     className="w-btn is-mono"
-                    onClick={() => void controller.openForSource(pin.pageId, revision, 0)}
+                    onClick={() => void controller.openForSource(pin.pageId, revision, pin.sourceIndex)}
                   >
                     <span>{pin.label}</span>
                     <span className="w-tag is-faint">{pin.sub}</span>

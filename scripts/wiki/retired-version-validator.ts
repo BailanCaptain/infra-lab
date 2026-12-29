@@ -227,6 +227,29 @@ export function validateRetiredSurfacePages(
 
     if (isExcC) continue;
 
+    if (page.fm.title) {
+      const titleHit = findRetiredVersionHit(
+        page.fm.title,
+        versionRe,
+        MIGRATION_NOTE_ALLOWLIST_FILES.has(rel) || DEFAULT_EXCEPTION_B_PROVENANCE_FILES.has(rel),
+      );
+      if (titleHit) {
+        problems.push({
+          file: rel,
+          rule: "retired-version-surface",
+          message: `frontmatter title 出现已退市版本标识「${titleHit}」`,
+        });
+      }
+      const titleSha = findDisallowedSha(page.fm.title.replace(URL_TOKEN_RE, " "), shaRe, allowedShas);
+      if (titleSha) {
+        problems.push({
+          file: rel,
+          rule: "retired-version-surface",
+          message: `frontmatter title 仍引用已退市提交「${titleSha}」`,
+        });
+      }
+    }
+
     if (page.fm.summary) {
       const summaryHit = findRetiredVersionHit(
         page.fm.summary,
@@ -238,6 +261,14 @@ export function validateRetiredSurfacePages(
           file: rel,
           rule: "retired-version-surface",
           message: `frontmatter summary 出现已退市版本标识「${summaryHit}」`,
+        });
+      }
+      const summarySha = findDisallowedSha(page.fm.summary.replace(URL_TOKEN_RE, " "), shaRe, allowedShas);
+      if (summarySha) {
+        problems.push({
+          file: rel,
+          rule: "retired-version-surface",
+          message: `frontmatter summary 仍引用已退市提交「${summarySha}」`,
         });
       }
     }
@@ -350,6 +381,16 @@ export function validateRetiredSurfaceDiagrams(
         file: rel,
         rule: "retired-version-surface",
         message: `图注出现已退市版本标识「${captionHit}」`,
+      });
+    }
+    const captionSha = diag.spec.caption
+      ? findDisallowedSha(diag.spec.caption.replace(URL_TOKEN_RE, " "), shaRe, undefined)
+      : null;
+    if (captionSha) {
+      problems.push({
+        file: rel,
+        rule: "retired-version-surface",
+        message: `图注仍引用已退市提交「${captionSha}」`,
       });
     }
     if (opts.wikiRoot && diag.svgFile) {

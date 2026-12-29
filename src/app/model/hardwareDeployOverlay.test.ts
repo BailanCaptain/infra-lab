@@ -372,12 +372,16 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       ),
     ).toBeNull();
 
-    // MRV2 is the only active runner. The retired environment switch cannot disable PCP.
+    // MRV2 is the only active runner on v0.34.0+: VLLM_USE_V2_MODEL_RUNNER=0 raises ValueError (blocked),
+    // while VLLM_USE_V2_MODEL_RUNNER=1 is redundant (warns, still boots with the same PCP link).
     const pcpCommand = "vllm serve Qwen/Qwen3-8B -tp 2 --prefill-context-parallel-size 2";
     const pcpHref = buildHardwareDeployHrefFromCommand(pcpCommand, { cardId: "a2-64g" });
     expect(pcpHref).not.toBeNull();
     expect(
       buildHardwareDeployHrefFromCommand(`VLLM_USE_V2_MODEL_RUNNER=0 ${pcpCommand}`, { cardId: "a2-64g" }),
+    ).toBeNull();
+    expect(
+      buildHardwareDeployHrefFromCommand(`VLLM_USE_V2_MODEL_RUNNER=1 ${pcpCommand}`, { cardId: "a2-64g" }),
     ).toBe(pcpHref);
 
     // #4: 耦合规则阻断（DCP>TP、可见卡数不足、310P 缺 float16）一律返回 null

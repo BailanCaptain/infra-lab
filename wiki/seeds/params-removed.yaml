@@ -14,9 +14,7 @@ repos:
     path: tools/repos/vllm-ascend
     refs:
       main: "d99459164dddfb6115d7ec6b07fe476a77706a92"
-      "releases/v0.30.0": "c09d3e20b9c45c80b34ae3781440d90904a44023"   # V2 全站默认主基线
-      "releases/v0.32.0rc": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf" # V2 四版窗口
-      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # V2 四版窗口（含 v0.34.0rc1 标签与后续修复）
+      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # 全站默认主基线（双版本窗口：releases/v0.34.0 + main）
     pins:
       main-baseline: "d99459164dddfb6115d7ec6b07fe476a77706a92"
       main-20261201-archive: "9228f19e678b3a1a8e6a399641f87fd638901419"
@@ -39,10 +37,9 @@ features:
     chapters: ["13"]
     priority: 1
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry:
       [
-        vllm_ascend/ops/layer_shard_linear.py,
         vllm_ascend/ascend_config.py,
         vllm_ascend/ops/linear_op.py,
         vllm_ascend/distributed/parallel_state.py,
@@ -50,7 +47,6 @@ features:
     docs:
       [
         docs/source/user_guide/configuration/additional_config.md,
-        docs/source/user_guide/feature_guide/layer_sharding.md,
       ]
     ask: |
       官方参数表（v0.23.0）：`layer_sharding` | dict | `{}` | Configuration options for
@@ -66,7 +62,7 @@ features:
     chapters: ["19"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -80,7 +76,7 @@ features:
     chapters: ["19"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -95,7 +91,7 @@ features:
     chapters: ["13"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -110,7 +106,7 @@ features:
     chapters: ["13"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -125,7 +121,7 @@ features:
     chapters: ["14"]
     priority: 2
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -140,7 +136,7 @@ features:
     chapters: ["19"]
     priority: 3
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |
@@ -154,7 +150,7 @@ features:
     chapters: ["19"]
     priority: 3
     repo: vllm-ascend
-    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    refs: ["releases/v0.34.0", "main"]
     entry: [vllm_ascend/ascend_config.py]
     docs: [docs/source/user_guide/configuration/additional_config.md]
     ask: |

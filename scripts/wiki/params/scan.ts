@@ -92,6 +92,8 @@ export function scanRepo(repo: string, revision: string, python?: string) {
     .split(/\r?\n/)
     .filter((p) => p.endsWith(".py"));
   if (!paths.length) throw new Error("钉定源码没有 Python 文件");
-  const files = Object.fromEntries(paths.map((path) => [path, gitText(repo, ["show", `${commit}:${path}`])]));
+  const files = Object.fromEntries(
+    paths.map((path) => [path, gitText(repo, ["show", `${commit}:${path}`, "--"])]),
+  );
   return { commit, entries: scanSources(files, python) };
 }
