@@ -996,6 +996,20 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "quantization": {
+        const qNorm = rawVal.trim().toLowerCase();
+        if (qNorm === "fp8" || qNorm === "fp8_block") {
+          overrides.weightPrecision = "fp8_block";
+          pushEntry(
+            displayName,
+            rawVal,
+            "fp8_block",
+            line,
+            "modeled",
+            "FP8 块量化权重",
+            "识别 --quantization fp8，按 FP8 Block 权重精度建模",
+          );
+          return;
+        }
         pushEntry(
           displayName,
           rawVal,

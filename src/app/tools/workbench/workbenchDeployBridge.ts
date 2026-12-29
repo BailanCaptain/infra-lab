@@ -305,6 +305,8 @@ export function buildNativeHardwareOverlayParams(
   options?: {
     readonly defaultLevel?: "1" | "2" | "auto";
     readonly preserveParams?: URLSearchParams | undefined;
+    readonly selectedPool?: "prefill" | "decode" | undefined;
+    readonly selectedRank?: number | undefined;
   },
 ): string | null {
   if (report.hardware.totalRanks > MAX_DEPLOY_OVERLAY_RANKS) {
@@ -470,7 +472,8 @@ export function buildNativeHardwareOverlayParams(
     if (report.pdPlan && verified.mode === "pd") {
       const expectedDecodeCard = cfg.decodeCardId ?? cfg.cardId;
       if (verified.decode?.cardId !== expectedDecodeCard) return null;
-      const expectedDecodeHbm = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+      const expectedDecodeHbm =
+        cfg.decodeTotalDeviceGiB ?? (expectedDecodeCard === cfg.cardId ? cfg.totalDeviceGiB : undefined);
       if (expectedDecodeHbm !== undefined) {
         const actualDecodeHbm = verified.decode?.totalDeviceGiB;
         if (actualDecodeHbm === undefined || Math.abs(actualDecodeHbm - expectedDecodeHbm) > 1e-3) {
@@ -479,7 +482,30 @@ export function buildNativeHardwareOverlayParams(
       }
     }
     if (report.pdPlan) {
-      params.set("pool", "prefill");
+      const requestedPool =
+        options?.selectedPool ??
+        (options?.preserveParams?.get("pool")?.trim().toLowerCase() === "decode" ? "decode" : "prefill");
+      params.set("pool", requestedPool);
+      const targetPoolPlan = requestedPool === "decode" ? report.decodePlan : report.primaryPlan;
+      const poolTotalRanks = Math.max(
+        1,
+        targetPoolPlan?.fourQuestions.q2Capacity.currentTotalCards ??
+          report.primaryPlan.fourQuestions.q2Capacity.currentTotalCards,
+      );
+      const rawRank =
+        options?.selectedRank ??
+        (() => {
+          const r = options?.preserveParams?.get("rank")?.trim();
+          return r && /^\d{1,4}$/.test(r) ? Number(r) : undefined;
+        })();
+      if (
+        rawRank !== undefined &&
+        Number.isSafeInteger(rawRank) &&
+        rawRank >= 0 &&
+        rawRank < poolTotalRanks
+      ) {
+        params.set("rank", String(rawRank));
+      }
     }
     const desiredLevel = options?.defaultLevel ?? "auto";
     if (!report.pdPlan && report.hardware.totalNodes <= 1 && desiredLevel !== "auto") {

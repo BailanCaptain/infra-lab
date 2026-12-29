@@ -984,7 +984,10 @@ export function useWorkbenchController(prefetchers: {
       setImportedAisBench(null);
       setSessionOnlyImport(true);
       setRevision((r) => r + 1);
-      syncUrl({ stage, sessionOnlyImport: true, recipe: null }, "replace");
+      syncUrl(
+        { stage, modelInput: nextModel, baseline: nextOverrides, sessionOnlyImport: true, recipe: null },
+        "replace",
+      );
       return null;
     },
     [modelPresets, modelInput, customJobs, stage, syncUrl],
@@ -1023,7 +1026,10 @@ export function useWorkbenchController(prefetchers: {
       setImportedAisBench(null);
       setSessionOnlyImport(true);
       setRevision((r) => r + 1);
-      syncUrl({ stage, sessionOnlyImport: true, recipe: null }, "replace");
+      syncUrl(
+        { stage, modelInput: nextModel, baseline: {}, sessionOnlyImport: true, recipe: null },
+        "replace",
+      );
       return null;
     },
     [customJobs, stage, syncUrl],

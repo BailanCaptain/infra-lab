@@ -169,19 +169,23 @@ function evaluateAnalyticalSeries(
         const firstStepDelta = req.firstOnDecode ? mDecode.estimatedTpotMs - m.estimatedTpotMs : 0;
         const estimatedTpotMs = mDecode.estimatedTpotMs;
         const estimatedTtftMs = Math.max(0.01, Math.round((m.estimatedTtftMs + firstStepDelta) * 100) / 100);
-        const effConc = Math.max(0, Math.min(concurrency, m.maxSupportedConcurrency));
+        const effConc = Math.max(
+          0,
+          Math.min(concurrency, m.maxSupportedConcurrency, mDecode.maxSupportedConcurrency),
+        );
         const newCycleReqPerSec =
           (effConc * 1000) / Math.max(0.001, estimatedTtftMs + (outputLen - 1) * estimatedTpotMs);
-        const oldCycleReqPerSec =
-          (effConc * 1000) / Math.max(0.001, m.estimatedTtftMs + (outputLen - 1) * m.estimatedTpotMs);
-        const prevCapTokPerSec =
-          oldCycleReqPerSec > 0
-            ? Math.max(m.estimatedThroughputTokPerSec, outputLen * oldCycleReqPerSec)
-            : m.estimatedThroughputTokPerSec;
         const estimatedThroughputTokPerSec =
-          Math.round(Math.min(prevCapTokPerSec, outputLen * newCycleReqPerSec) * 100) / 100;
+          Math.round(
+            Math.min(
+              m.estimatedThroughputTokPerSec,
+              mDecode.estimatedThroughputTokPerSec,
+              outputLen * newCycleReqPerSec,
+            ) * 100,
+          ) / 100;
         m = {
           ...m,
+          maxSupportedConcurrency: Math.min(m.maxSupportedConcurrency, mDecode.maxSupportedConcurrency),
           estimatedTtftMs,
           estimatedTpotMs,
           estimatedThroughputTokPerSec,

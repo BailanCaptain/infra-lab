@@ -178,7 +178,7 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
   });
 
   it("P1-04 & P2-01 & P2-02: dual hardware & mixed-precision PD export TAR with fp8 CLI flag and per-role weight paths", () => {
-    const pcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2 --quantization ascend");
+    const pcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B-W8A8 -tp 2 --quantization ascend");
     const dcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2 --quantization fp8");
     const snap = resolveWorkbenchUrlSnapshot(
       new URLSearchParams(`pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A5`),
@@ -187,7 +187,16 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
     expect(snap.parseError).toBeNull();
     expect(snap.overridesA.cardId).toBe("a2-64g");
     expect(snap.overridesA.decodeCardId).toBe("950dt-128g");
+    expect(snap.overridesA.decodeWeightPrecision).toBe("fp8_block");
     expect(snap.overridesA.exportBlockReasons ?? []).toEqual([]);
+
+    // Ambiguous --quantization ascend without precision suffix still fail-closes export
+    const pAmbig = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2 --quantization ascend");
+    const ambigSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pAmbig}&dcmd=${dcmd}&hw=A2&dhw=A5`),
+      presets,
+    );
+    expect((ambigSnap.overridesA.exportBlockReasons ?? []).length).toBeGreaterThan(0);
 
     const report = evaluateWorkbenchDeployment({
       model: { presetId: "qwen3-8b" },
@@ -350,5 +359,133 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
     });
     expect(glmHtml).toContain("loop_prelude_layers");
     expect(glmHtml).toContain("routed_expert_hidden_size");
+  });
+
+  it("Codex review regressions (#3, #4, #6, #7, #12, #15, #19, #20): A5 SKU isolation, end-to-end FP8 dcmd TAR, hetero HBM/throughput, W8A8 MoE ceiling & releases/ provenance", () => {
+    // #3: Decode 950PR stays 950pr-128g when Prefill is 950DT under hw=A5&dhw=A5
+    const pDt = encodeDoctorCommandParam("vllm serve /950DT/Qwen3-8B -tp 2");
+    const dPr = encodeDoctorCommandParam("vllm serve /950PR/Qwen3-8B -tp 2");
+    const skuSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pDt}&dcmd=${dPr}&hw=A5&dhw=A5`),
+      presets,
+    );
+    expect(skuSnap.parseError).toBeNull();
+    expect(skuSnap.overridesA.cardId).toBe("950dt-128g");
+    expect(skuSnap.overridesA.decodeCardId).toBe("950pr-128g");
+
+    // #4 & #19: End-to-end URL parse -> evaluate -> deployPackTar honors --quantization fp8 on dcmd without hand-overriding
+    const pW8 = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B-W8A8");
+    const dFp8 = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B --quantization fp8");
+    const fp8Snap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pW8}&dcmd=${dFp8}&hw=A5&dhw=A5`),
+      presets,
+    );
+    expect(fp8Snap.overridesA.decodeWeightPrecision).toBe("fp8_block");
+    const fp8Report = evaluateWorkbenchDeployment({
+      model: fp8Snap.modelInput,
+      scriptText: fp8Snap.scriptText,
+      overrides: { ...fp8Snap.overridesA, version: "v0.34.0", maxModelLen: 8192 },
+    });
+    expect(fp8Report.canBoot).toBe(true);
+    const tarFiles = extractTarTextMap(deployPackTar(fp8Report));
+    const decodeId = fp8Report.roles.find((r) => r.role === "decode")!.instanceIds[0]!;
+    expect(tarFiles.get(`launch/${decodeId}.sh`)).toContain("--quantization fp8");
+    expect(tarFiles.get(`launch/${decodeId}.sh`)).toContain("/mnt/weight/decode-model");
+    expect(tarFiles.get("verification/acceptance.md")).toContain("/mnt/weight/prefill-model");
+    expect(tarFiles.get("verification/acceptance.md")).toContain("/mnt/weight/decode-model");
+
+    // #7: Standalone dcmd does not inherit Prefill's maxNumSeqs / gpuMemoryUtilization / maxNumBatchedTokens
+    const pSched = encodeDoctorCommandParam(
+      "vllm serve Qwen/Qwen3-8B -tp 2 --max-num-seqs 32 --gpu-memory-utilization 0.65 --max-num-batched-tokens 2048",
+    );
+    const dBare = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B");
+    const schedSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`pcmd=${pSched}&dcmd=${dBare}&hw=A2&dhw=A5`),
+      presets,
+    );
+    expect(schedSnap.overridesA.decodeMaxNumSeqs).toBe(256);
+    expect(schedSnap.overridesA.decodeGpuMemoryUtilization).toBe(0.9);
+    expect(schedSnap.overridesA.decodeMaxNumBatchedTokens).toBe(8192);
+
+    // #6: Editing Prefill totalDeviceGiB on hetero A2+950PR does not corrupt Decode HBM
+    const heteroHbmReport = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a2-64g",
+        totalDeviceGiB: 60,
+        tpSize: 2,
+        decodeCardId: "950pr-128g",
+        decodeTpSize: 1,
+        maxModelLen: 8192,
+      },
+    });
+    const pPatch = buildPoolPatch(heteroHbmReport, "prefill", { totalDeviceGiB: 59 });
+    expect(pPatch.totalDeviceGiB).toBe(59);
+    expect(pPatch.decodeTotalDeviceGiB).toBeUndefined();
+
+    // #12: Hetero P=A3 / D=A2 TP16 sweep throughput respects physical KV link ceiling (never 4000+ tok/s)
+    const heteroLinkReport = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        tpSize: 16,
+        dpSize: 1,
+        prefillInstances: 1,
+        decodeCardId: "a2-64g",
+        decodeTpSize: 16,
+        decodeDpSize: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+      },
+      jobs: Array.from({ length: 16 }, () => ({ arrivalMs: 0, input: 4096, output: 16 })),
+    });
+    const linkSweep = resolveExportSweepDataset(heteroLinkReport, {
+      ...defaultRuntimeLoad("pd"),
+      kind: "closed",
+      concurrency: 128,
+    });
+    for (const pt of linkSweep.primary.points) {
+      if (pt.outputTokPerSec !== null) {
+        expect(pt.outputTokPerSec).toBeLessThan(1000);
+      }
+    }
+
+    // #15: Static W8A8 MoE routed expert point uses secondary BF16 ceiling (<= 376 TFLOPS on A3)
+    const a3MoeStaticW8 = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-30b-a3b" },
+      overrides: {
+        topology: "mixed",
+        cardId: "a3-die64g",
+        weightPrecision: "w8a8",
+        tpSize: 4,
+        dpSize: 1,
+        enableEp: true,
+        maxModelLen: 8192,
+      },
+    });
+    const { dataset: a3Roof } = resolveExportRooflineDataset(a3MoeStaticW8, {
+      ...defaultRuntimeLoad("mixed"),
+      kind: "closed",
+      concurrency: 256,
+    });
+    const expertPt = a3Roof.points.find((p) => p.semanticOp.includes(".experts"));
+    expect(expertPt).toBeDefined();
+    expect(expertPt!.ceilingTflops).toBeLessThanOrEqual(a3Roof.ceiling.secondaryPeakTflops! + 0.01);
+
+    // #20: releases/v0.32.0rc preserves requestedVersion in offline HTML snapshot
+    const legacyHtml = buildOfflineEngineeringReportHtml({
+      modelInput: { presetId: "qwen3-8b" },
+      report: fp8Report,
+      load: defaultRuntimeLoad("pd"),
+      versionProvenance: {
+        requestedVersion: "releases/v0.32.0rc",
+        effectiveVersion: "v0.34.0",
+        versionSource: "legacy-redirect",
+        wasLegacyRedirect: true,
+      },
+    });
+    expect(legacyHtml).toContain("&quot;requestedVersion&quot;: &quot;v0.32.0rc&quot;");
   });
 });

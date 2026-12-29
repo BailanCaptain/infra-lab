@@ -198,10 +198,34 @@ export function extractDecodeOverridesFromAudit(
   }
 
   if (ex.maxNumSeqs !== undefined) out.decodeMaxNumSeqs = ex.maxNumSeqs;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.maxNumSeqs !== undefined) {
+    out.decodeMaxNumSeqs = 256;
+  }
+
   if (ex.maxNumBatchedTokens !== undefined) out.decodeMaxNumBatchedTokens = ex.maxNumBatchedTokens;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.maxNumBatchedTokens !== undefined) {
+    out.decodeMaxNumBatchedTokens = 8192;
+  }
+
   if (ex.gpuMemoryUtilization !== undefined) out.decodeGpuMemoryUtilization = ex.gpuMemoryUtilization;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.gpuMemoryUtilization !== undefined) {
+    out.decodeGpuMemoryUtilization = 0.9;
+  }
+
   if (ex.maxModelLen !== undefined) out.decodeMaxModelLen = ex.maxModelLen;
-  if (ex.weightPrecision !== undefined) out.decodeWeightPrecision = ex.weightPrecision;
+
+  const dQuantEntry = dAudit.entries.find((e) => e.name === "--quantization");
+  if (ex.weightPrecision !== undefined) {
+    out.decodeWeightPrecision = ex.weightPrecision;
+  } else if (
+    isStandaloneDecodeCmd &&
+    !dQuantEntry &&
+    pAudit?.extractedOverrides.weightPrecision !== undefined &&
+    pAudit.extractedOverrides.weightPrecision !== "bf16" &&
+    pAudit.extractedOverrides.weightPrecision !== "fp16"
+  ) {
+    out.decodeWeightPrecision = ex.activationDtype === "float16" ? "fp16" : "bf16";
+  }
 
   if (ex.enforceEager !== undefined) {
     out.decodeEnforceEager = ex.enforceEager;
@@ -333,6 +357,22 @@ export function detectPdCmdMismatch(
   if (pOv.kvConnector && dOv.kvConnector && pOv.kvConnector !== dOv.kvConnector) {
     conflicts.push(`KV 连接器不同（P: ${pOv.kvConnector} vs D: ${dOv.kvConnector}）`);
   }
+  const pQuantEntry = pAudit.entries.find((e) => e.name === "--quantization");
+  const dQuantEntry = dAudit.entries.find((e) => e.name === "--quantization");
+  if (
+    dQuantEntry &&
+    dOv.weightPrecision === undefined &&
+    (pOv.weightPrecision !== undefined || pQuantEntry?.rawValue !== dQuantEntry.rawValue)
+  ) {
+    conflicts.push(
+      `D 池显式指定 --quantization ${dQuantEntry.rawValue} 但无法从路径/参数唯一确定权重精度（需显式指定 d.precision 后再导出）`,
+    );
+  }
+  if (pQuantEntry && pOv.weightPrecision === undefined && dOv.weightPrecision !== undefined) {
+    conflicts.push(
+      `P 池显式指定 --quantization ${pQuantEntry.rawValue} 但无法唯一确定权重精度（需显式指定 precision 后再导出）`,
+    );
+  }
   if (dAudit.unmodeledParams.length > 0) {
     conflicts.push(`D 池含未建模参数（${dAudit.unmodeledParams.map((p) => p.name).join("、")}）`);
   }
@@ -406,6 +446,7 @@ export function resolveWorkbenchUrlSnapshot(
   );
 
   let primaryCmdText: string | null = null;
+  let decodeCmdText: string | null = null;
   let primaryAudit: ParsedWorkbenchScript | null = null;
   let decodeAudit: ParsedWorkbenchScript | null = null;
   let doctorPreset: DoctorPreset | null = null;
@@ -443,6 +484,7 @@ export function resolveWorkbenchUrlSnapshot(
               reason: `Decode 启动命令解析失败：${dRes.reason}`,
             };
           } else {
+            decodeCmdText = dDecoded;
             decodeAudit = dRes.audit;
             if (!primaryCmdText) {
               primaryCmdText = dDecoded;
@@ -630,6 +672,11 @@ export function resolveWorkbenchUrlSnapshot(
     !explicitCardParam && primaryCmdText
       ? hardwareFamilyToCardId(params.get("hw"), primaryCmdText)
       : undefined;
+  const explicitDecodeCardParam = normalizeAscendCalcCardAlias(params.get("d.card"));
+  const refinedDecodeCmdCard =
+    !explicitDecodeCardParam && decodeCmdText
+      ? hardwareFamilyToCardId(params.get("dhw"), decodeCmdText)
+      : undefined;
 
   const overridesA: WorkbenchConfigOverrides = isBareLanding
     ? parsed.stage === "deploy"
@@ -641,6 +688,7 @@ export function resolveWorkbenchUrlSnapshot(
         ...extraOverrides,
         ...parsed.initialOverridesA,
         ...(refinedCmdCard ? { cardId: refinedCmdCard } : {}),
+        ...(refinedDecodeCmdCard ? { decodeCardId: refinedDecodeCmdCard } : {}),
         ...(inboundExportBlockers.length > 0 ? { exportBlockReasons: inboundExportBlockers } : {}),
       };
   const mergePlanBBlockers = (existing?: readonly string[]): readonly string[] =>

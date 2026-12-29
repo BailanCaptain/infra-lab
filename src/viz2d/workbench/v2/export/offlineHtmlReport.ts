@@ -1,5 +1,6 @@
 import { saveExperiment } from "../../../../sim/pareto/a3/workbenchExperiment";
 import type { WorkbenchModelInput } from "../../../../sim/pareto/a3/workbenchTrace";
+import type { VersionProvenance } from "../../../../sim/rules/versionNormalization";
 import { type BuildExportContextInput, buildChartExportContext, listChartExporters } from "./chartRegistry";
 import { resolveExportSweepDataset } from "./exportSweepData";
 import { escapeXml } from "./monographTheme";
@@ -14,6 +15,7 @@ import { buildOfflineReportCss } from "./offlineReportStyles";
 export interface OfflineHtmlReportInput extends BuildExportContextInput {
   readonly modelInput: WorkbenchModelInput;
   readonly jobs?: BuildExportContextInput["report"]["jobs"] | undefined;
+  readonly versionProvenance?: VersionProvenance | null | undefined;
 }
 
 /**
@@ -204,7 +206,13 @@ function sanitizeModelInputForOfflineSnapshot(modelInput: WorkbenchModelInput): 
 function safeExperimentSnapshotJson(input: OfflineHtmlReportInput): string {
   const sanitizedModel = sanitizeModelInputForOfflineSnapshot(input.modelInput);
   try {
-    return saveExperiment(input.report, sanitizedModel, input.load, input.jobs);
+    return saveExperiment(
+      input.report,
+      sanitizedModel,
+      input.load,
+      input.jobs,
+      input.versionProvenance ?? null,
+    );
   } catch {
     const c = input.report.effectiveConfig;
     return JSON.stringify(

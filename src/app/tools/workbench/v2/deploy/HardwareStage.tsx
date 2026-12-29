@@ -144,12 +144,15 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<DeploymentScene | null>(null);
   const leaderGeomRef = useRef<CachedLeaderGeometry | null>(null);
+  const geomDirtyRef = useRef(true);
   const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
   const latest = useRef({ plan, night, onPick, selected, causalSegment });
   useLayoutEffect(() => {
     const node = canvas.current;
     if (!node || mode === "fallback" || plan.hosts.length === 0 || !selected.key) return;
+    geomDirtyRef.current = true;
     leaderGeomRef.current = measureLeaderGeometry(node);
+    geomDirtyRef.current = false;
   }, [plan.hosts.length, selected.key, mode]);
   useEffect(() => {
     latest.current = { plan, night, onPick, selected, causalSegment };
@@ -160,11 +163,32 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
   useLayoutEffect(() => {
     const node = canvas.current!;
     const root = node.closest<HTMLElement>(".wb2-deploy");
+    const markGeomDirty = () => {
+      geomDirtyRef.current = true;
+    };
     const refreshGeom = () => {
       leaderGeomRef.current = measureLeaderGeometry(node);
+      geomDirtyRef.current = false;
     };
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(refreshGeom) : null;
-    if (ro && root) ro.observe(root);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(markGeomDirty) : null;
+    if (ro && root) {
+      ro.observe(root);
+      const treeEl = root.querySelector<HTMLElement>(".wb2-tree");
+      if (treeEl) ro.observe(treeEl);
+      const controlsEl = root.querySelector<HTMLElement>(".wb2-controls");
+      if (controlsEl) ro.observe(controlsEl);
+    }
+    const mo = typeof MutationObserver === "function" && root ? new MutationObserver(markGeomDirty) : null;
+    if (mo && root) {
+      mo.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "hidden", "data-open"],
+      });
+    }
+    const treeEl = root?.querySelector<HTMLElement>(".wb2-tree") ?? null;
+    treeEl?.addEventListener("scroll", markGeomDirty, { passive: true });
     let stopped = false;
     async function start() {
       if (typeof window.WebGL2RenderingContext !== "function") {
@@ -177,7 +201,10 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
       const current = mountDeploymentScene(node, {
         onPick: (die) => latest.current.onPick(die),
         onFrame: (p) => {
-          if (!leaderGeomRef.current) leaderGeomRef.current = measureLeaderGeometry(node);
+          if (!leaderGeomRef.current || geomDirtyRef.current) {
+            leaderGeomRef.current = measureLeaderGeometry(node);
+            geomDirtyRef.current = false;
+          }
           drawLeaderWithGeometry(leaderGeomRef.current, p);
         },
         onContext: (ok) => setMode(ok ? "webgl" : "fallback"),
@@ -197,7 +224,10 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
     return () => {
       stopped = true;
       ro?.disconnect();
+      mo?.disconnect();
+      treeEl?.removeEventListener("scroll", markGeomDirty);
       leaderGeomRef.current = null;
+      geomDirtyRef.current = true;
       scene.current?.dispose();
       scene.current = null;
     };

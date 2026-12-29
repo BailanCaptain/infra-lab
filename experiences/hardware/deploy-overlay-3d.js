@@ -232,6 +232,9 @@ export function createDeployOverlay3D(ctx){
   activeLeaderPath=null;
   activeLeaderDot=null;
   hoveredRailRank=null;
+  lastCalloutHtml='';
+  cachedCalloutW=210;
+  cachedCalloutH=40;
  }
 
  function syncDeployServerMaterials(active){

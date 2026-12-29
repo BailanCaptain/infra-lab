@@ -140,9 +140,19 @@ export function DeploymentStage(props: Props) {
   const decode = report.roles.find((r) => r.role === "decode");
   const prefillInstanceCount = prefillRole?.instanceCount ?? c.prefillInstances;
   const decodeInstanceCount = decode?.instanceCount ?? c.decodeInstances;
+  const selectedPoolFor3d: "prefill" | "decode" | undefined = pd
+    ? host?.role.role === "decode"
+      ? "decode"
+      : "prefill"
+    : undefined;
   const hardware3dQuery = useMemo(
-    () => buildNativeHardwareOverlayParams(report, { preserveParams: props.preserveParams }),
-    [report, props.preserveParams],
+    () =>
+      buildNativeHardwareOverlayParams(report, {
+        preserveParams: props.preserveParams,
+        selectedPool: selectedPoolFor3d,
+        selectedRank: selected?.rank,
+      }),
+    [report, props.preserveParams, selectedPoolFor3d, selected?.rank],
   );
   const modelCatalogHref = useMemo(() => {
     const p = new URLSearchParams();
@@ -158,12 +168,27 @@ export function DeploymentStage(props: Props) {
     p.set("tp", String(c.tpSize));
     if (c.ppSize > 1) p.set("pp", String(c.ppSize));
     if (c.dpSize > 1) p.set("dp", String(c.dpSize));
+    if (c.dpLocalSize !== undefined) p.set("dpLocal", String(c.dpLocalSize));
     if (c.pcpSize > 1) p.set("pcp", String(c.pcpSize));
     if (c.dcpSize > 1) p.set("dcp", String(c.dcpSize));
     p.set("ep", c.enableEp ? "1" : "0");
+    if (c.enableSharedExpertDp) p.set("sharedExpertDp", "1");
+    if (c.enableEplb) p.set("eplb", "1");
+    if (c.dynamicEplb) p.set("dynamic", "1");
+    if (c.numRedundantExperts !== undefined && c.numRedundantExperts > 0) {
+      p.set("redundantExperts", String(c.numRedundantExperts));
+    }
+    if (c.enableMlapo !== undefined) p.set("mlapo", c.enableMlapo ? "1" : "0");
     p.set("maxLen", String(c.maxModelLen));
+    p.set("batchTokens", String(c.maxNumBatchedTokens));
+    p.set("maxSeqs", String(c.maxNumSeqs));
     p.set("u", String(Number(c.gpuMemoryUtilization.toFixed(4))));
     if (c.totalDeviceGiB !== undefined) p.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
+    if (c.cudagraphMode) p.set("cudagraph", c.cudagraphMode);
+    if (c.enforceEager) p.set("eager", "1");
+    if (c.numSpecTokens !== undefined && c.numSpecTokens > 0) {
+      p.set("specTokens", String(c.numSpecTokens));
+    }
     if (c.includeVisionEncoder) p.set("vit", "1");
     if (c.topology === "pd") {
       p.set("topology", "pd");
@@ -190,14 +215,29 @@ export function DeploymentStage(props: Props) {
       }
       if (c.decodeCudagraphMode) p.set("d.cudagraph", c.decodeCudagraphMode);
       if (c.decodeEnforceEager !== undefined) p.set("d.eager", c.decodeEnforceEager ? "1" : "0");
-      if (c.kvConnector) p.set("connector", c.kvConnector);
+      if (c.decodeNumSpecTokens !== undefined && c.decodeNumSpecTokens > 0) {
+        p.set("d.specTokens", String(c.decodeNumSpecTokens));
+      } else if (c.decodeNumSpecTokens === 0 && (c.numSpecTokens ?? 0) > 0) {
+        p.set("d.specTokens", "0");
+      }
+      const rawConnector = props.preserveParams?.get("connector")?.trim();
+      const effectiveConn = rawConnector || c.kvConnector;
+      if (effectiveConn && /^[A-Za-z0-9._-]{1,64}$/.test(effectiveConn)) {
+        p.set("connector", effectiveConn);
+      }
       if (c.pdGatewayPolicy) p.set("pdGatewayPolicy", c.pdGatewayPolicy);
       if (c.pdGatewayApiReplicas !== undefined) p.set("pdGatewayApiReplicas", String(c.pdGatewayApiReplicas));
       if (c.payloadGiBps !== undefined) p.set("payloadGiBps", String(c.payloadGiBps));
     }
+    const blockers = c.exportBlockReasons ?? [];
+    if (blockers.length > 0) {
+      const compact = blockers.slice(0, 8).map((r) => (r.length > 160 ? `${r.slice(0, 159)}…` : r));
+      const encoded = JSON.stringify(compact);
+      if (encoded.length <= 1600) p.set("wb.blockers", encoded);
+    }
     p.set("version", c.version);
     return `/model?${p.toString()}`;
-  }, [report.model.id, report.model.source.rawConfigJson, c]);
+  }, [report.model.id, report.model.source.rawConfigJson, c, props.preserveParams]);
   const visionAvailable = Boolean(report.primaryPlan.visionEncoderAvailable);
   const visionLedger = report.primaryPlan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(c.includeVisionEncoder && visionAvailable);

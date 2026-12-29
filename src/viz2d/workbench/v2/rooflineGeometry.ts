@@ -555,6 +555,7 @@ export function buildLayerRooflineDataset(params: {
       (op.semanticOp === "expert_gate_up" ||
         op.semanticOp === "expert_down" ||
         op.semanticOp === "expert_proj" ||
+        op.semanticOp.includes(".experts") ||
         (op.semanticOp.startsWith("expert_") && channelForOp(op) === "cube"));
     const opPeakTflops = isUnquantizedStaticW8MoeExpert ? ceiling.secondaryPeakTflops! : ceiling.peakTflops;
     const opRidgePoint = isUnquantizedStaticW8MoeExpert

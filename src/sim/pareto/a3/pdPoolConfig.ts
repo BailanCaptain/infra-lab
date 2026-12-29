@@ -135,10 +135,13 @@ export function buildPoolPatch(
       cfg.totalDeviceGiB !== undefined &&
       !validDeviceTotal(nextPrimaryCard, cfg.totalDeviceGiB);
     const decodeCardForPin = cfg.decodeCardId ?? cfg.cardId;
+    const decodeSharesPrefillCard = decodeCardForPin === cfg.cardId;
     const decodeNominalGiB = report.decodePlan?.card.hbmGiB ?? report.primaryPlan.card.hbmGiB;
     const rawPinnedDecodeGiB =
       cfg.decodeTotalDeviceGiB ??
-      (hasTotalDeviceGiBPatch ? (cfg.totalDeviceGiB ?? decodeNominalGiB) : undefined);
+      (hasTotalDeviceGiBPatch && decodeSharesPrefillCard
+        ? (cfg.totalDeviceGiB ?? decodeNominalGiB)
+        : undefined);
     const pinnedDecodeGiB =
       rawPinnedDecodeGiB !== undefined && validDeviceTotal(decodeCardForPin, rawPinnedDecodeGiB)
         ? rawPinnedDecodeGiB

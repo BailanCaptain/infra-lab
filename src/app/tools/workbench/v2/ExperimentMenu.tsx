@@ -18,6 +18,7 @@ import type { WorkbenchDeploymentReport, WorkbenchModelInput } from "@/sim/paret
 import type { VersionProvenance } from "@/sim/rules/versionNormalization";
 import type { ExportSweepDataset } from "@/viz2d/workbench/v2/export/exportSweepData";
 import type { ChartExportTheme } from "@/viz2d/workbench/v2/export/monographTheme";
+import { serializeCustomModelForShareFast } from "../workbenchHandoffLite";
 import { buildExportFilename } from "./export/rasterizeSvgToPng";
 
 const LazyExportChartsPanel = lazy(() =>
@@ -136,13 +137,52 @@ export function ExperimentMenu({
   }
   async function copyShareUrl() {
     if (typeof window === "undefined") return;
-    const href = window.location.href;
+    let shareHref: string;
+    try {
+      const url = new URL(window.location.href);
+      const isHashRoute = url.hash.includes("?");
+      const hashBase = isHashRoute ? url.hash.slice(0, url.hash.indexOf("?")) : url.hash;
+      const sp = new URLSearchParams(isHashRoute ? url.hash.slice(url.hash.indexOf("?") + 1) : url.search);
+      if (sp.get("wb.source") === "imported") {
+        fail(
+          "当前会话含本地私密导入（脚本/自定义文件），无法通过分享链接还原；请改用「保存当前实验配置」导出脱敏 JSON。",
+        );
+        show("error");
+        return;
+      }
+      for (const secretKey of ["cmd", "pcmd", "dcmd", "hint", "token", "api_key", "key", "secret"]) {
+        sp.delete(secretKey);
+      }
+      const rawCustom = sp.get("customModel");
+      if (rawCustom !== null) {
+        const sanitized = serializeCustomModelForShareFast(rawCustom);
+        if (!sanitized.ok) {
+          fail(
+            "当前自定义模型包含不可安全分享的配置或超出链接上限，请使用「保存当前实验配置」导出脱敏 JSON。",
+          );
+          show("error");
+          return;
+        }
+        sp.set("customModel", sanitized.compact);
+      }
+      const qs = sp.toString();
+      if (isHashRoute) {
+        url.hash = qs ? `${hashBase}?${qs}` : hashBase;
+      } else {
+        url.search = qs ? `?${qs}` : "";
+      }
+      shareHref = url.toString();
+    } catch {
+      fail("当前页面链接格式异常，无法生成脱敏分享链接。");
+      show("error");
+      return;
+    }
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(href);
+        await navigator.clipboard.writeText(shareHref);
       } else {
         const ta = document.createElement("textarea");
-        ta.value = href;
+        ta.value = shareHref;
         ta.setAttribute("readonly", "true");
         ta.style.position = "fixed";
         ta.style.opacity = "0";
@@ -171,6 +211,7 @@ export function ExperimentMenu({
         baselineReport: actions.baselineReport ?? null,
         measurement: actions.measurement,
         sweepData: actions.sweepData ?? null,
+        versionProvenance: actions.versionProvenance ?? null,
         theme: resolveActiveTheme(actions.theme),
         extras: actions.chartExtras,
       });

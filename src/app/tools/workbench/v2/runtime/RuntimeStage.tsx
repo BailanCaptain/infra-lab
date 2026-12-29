@@ -480,7 +480,15 @@ function RuntimeLiveFlowView({
 function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; source: ReplaySource | null }) {
   const { sweep, wb } = props;
   const { replayMemory: memory, changeLoad: onLoad, handlePatchDraftB: onPatch } = wb;
-  const [jump, setJump] = useState<(EvidenceJump & { load: RuntimeLoad }) | null>(null);
+  const [jump, setJump] = useState<
+    | (EvidenceJump & {
+        load: RuntimeLoad;
+        sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+        chartExtras?: Readonly<Record<string, unknown>>;
+        baselineReport?: import("@/sim/pareto/a3/workbenchTrace").WorkbenchDeploymentReport | null;
+      })
+    | null
+  >(null);
   const source = jump?.replay ?? props.source;
   const load = jump?.load ?? props.config.load;
   const c = jump?.replay.src.deployment.effectiveConfig ?? props.config;
@@ -492,10 +500,19 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   const [abVariable, setAbVariable] = useState<"budget" | "ratio">("budget");
   const [laneIndex, inspectLane] = useState<number | null>(null);
   const [liveRooflineExtras, setLiveRooflineExtras] = useState<LiveRooflineExportExtras | null>(null);
+  const handleRooflineExportChange = useCallback((next: LiveRooflineExportExtras | null) => {
+    setLiveRooflineExtras((prev) =>
+      prev?.rooflineDataset === next?.rooflineDataset && prev?.referenceCardId === next?.referenceCardId
+        ? prev
+        : next,
+    );
+  }, []);
 
   const liveExportSweepData = useMemo(() => {
+    if (jump) return jump.sweepData ?? null;
     if (!source) return null;
     const cards = Math.max(1, source.src.deployment.hardware.totalPhysicalCards);
+    const canBoot = source.src.deployment.canBoot;
     return {
       axisKind: load.kind,
       axisLabel: load.kind === "closed" ? "并发请求数 C（闭环仿真）" : "请求到达率 QPS（开环仿真）",
@@ -519,34 +536,57 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
             tpotMs: sum?.tpotP95Ms ?? null,
             itlMs: sum?.itlP95Ms ?? null,
             sloMet:
-              tok === null
+              !canBoot || tok === null
                 ? false
                 : sum?.goodputReqPerSec !== null && sum?.goodputReqPerSec !== undefined
                   ? sum.goodputReqPerSec > 0 &&
                     (load.slo.ttftMs === null || (sum.ttftP95Ms ?? Infinity) <= load.slo.ttftMs) &&
-                    (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs)
+                    (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs) &&
+                    (load.slo.e2elMs === null || (sum.e2elP95Ms ?? Infinity) <= load.slo.e2elMs)
                   : undefined,
           };
         }),
       },
       comparison: null,
     };
-  }, [source, sweep.slots, sweep.points, sweep.x, load]);
+  }, [jump, source, sweep.slots, sweep.points, sweep.x, load]);
 
   const liveExperiment = useMemo(() => {
+    const baseExtras = {
+      ...(wb.experiment.chartExtras ?? {}),
+      ...(jump?.chartExtras ?? {}),
+    };
     const mergedExtras = liveRooflineExtras
       ? {
-          ...(wb.experiment.chartExtras ?? {}),
+          ...baseExtras,
           rooflineDataset: liveRooflineExtras.rooflineDataset,
           referenceCardId: liveRooflineExtras.referenceCardId,
         }
-      : wb.experiment.chartExtras;
+      : Object.keys(baseExtras).length > 0
+        ? baseExtras
+        : undefined;
+    const jumpJobs = jump
+      ? jump.replay.series.jobs.map(({ input, output, arrivalMs, cachedTokens }) => ({
+          input,
+          output,
+          arrivalMs,
+          ...(cachedTokens !== undefined ? { cachedTokens } : {}),
+        }))
+      : undefined;
     return {
       ...wb.experiment,
-      ...(liveExportSweepData ? { sweepData: liveExportSweepData } : {}),
+      ...(jump
+        ? {
+            report: jump.replay.src.deployment,
+            load: jump.load,
+            baselineReport: jump.baselineReport ?? null,
+            ...(jumpJobs ? { jobs: jumpJobs } : {}),
+          }
+        : {}),
+      ...(liveExportSweepData ? { sweepData: liveExportSweepData } : { sweepData: null }),
       ...(mergedExtras ? { chartExtras: mergedExtras } : {}),
     };
-  }, [wb.experiment, liveExportSweepData, liveRooflineExtras]);
+  }, [wb.experiment, jump, liveExportSweepData, liveRooflineExtras]);
 
   const savedAbPair = useMemo(
     () =>
@@ -577,8 +617,22 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   );
   const pd = c.topology === "pd";
   const showEvidence = useCallback(
-    (target: EvidenceJump, activeLoad: RuntimeLoad = props.config.load) => {
-      setJump({ ...target, load: activeLoad });
+    (
+      target: EvidenceJump,
+      activeLoad: RuntimeLoad = props.config.load,
+      exportCtx?: {
+        sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+        chartExtras?: Readonly<Record<string, unknown>>;
+        baselineReport?: import("@/sim/pareto/a3/workbenchTrace").WorkbenchDeploymentReport | null;
+      },
+    ) => {
+      setJump({
+        ...target,
+        load: activeLoad,
+        ...(exportCtx?.sweepData !== undefined ? { sweepData: exportCtx.sweepData } : {}),
+        ...(exportCtx?.chartExtras !== undefined ? { chartExtras: exportCtx.chartExtras } : {}),
+        ...(exportCtx?.baselineReport !== undefined ? { baselineReport: exportCtx.baselineReport } : {}),
+      });
       setFocus(target.focus.reqId);
       inspectLane(null);
     },
@@ -770,7 +824,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
               laneIndex={laneIndex}
               causalSegment={wb.causalSegment ?? null}
               onCausalSegmentChange={wb.setCausalSegment}
-              onRooflineExportChange={setLiveRooflineExtras}
+              onRooflineExportChange={handleRooflineExportChange}
               choose={inspectLane}
               back={() => inspectLane(null)}
             />

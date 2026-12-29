@@ -679,8 +679,9 @@ export function SettingsDrawer({
 
                 {osVisibleHbmPreset !== null &&
                   (() => {
+                    const sameCardForHbm = (cfg.decodeCardId ?? cfg.cardId) === cfg.cardId;
                     const activePoolHbm = editingDecode
-                      ? (cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB)
+                      ? (cfg.decodeTotalDeviceGiB ?? (sameCardForHbm ? cfg.totalDeviceGiB : undefined))
                       : cfg.totalDeviceGiB;
                     const isNominalHbm =
                       activePoolHbm === undefined || Math.abs(activePoolHbm - activeCard.hbmGiB) < 1e-3;

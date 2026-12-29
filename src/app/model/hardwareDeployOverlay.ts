@@ -1173,7 +1173,8 @@ function assembleHardwareDeployHref(opts: {
     if (safeCustom) next.set("customModel", safeCustom);
   }
   const wbCfg = opts.preserveParams?.get("wb.cfg")?.trim();
-  if (wbCfg && wbCfg.length <= 3200 && opts.preserveParams?.get("wb.v") === "25") {
+  const isImportedSession = opts.preserveParams?.get("wb.source")?.trim() === "imported";
+  if (!isImportedSession && wbCfg && wbCfg.length <= 3200 && opts.preserveParams?.get("wb.v") === "25") {
     const studioQ = new URLSearchParams();
     for (const k of [
       "wb.v",

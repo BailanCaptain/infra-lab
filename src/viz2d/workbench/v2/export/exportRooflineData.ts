@@ -193,7 +193,9 @@ export function resolveExportRooflineDataset(
       (ceiling.precisionId === "w8a8" || staticNoMoe) &&
       ceiling.secondaryPeakTflops !== null &&
       ceiling.secondaryRidgePointFlopPerByte !== null &&
-      (step.opId.includes("moe_experts") ||
+      (step.kind === "expert" ||
+        step.opId.includes(".experts") ||
+        step.opId.includes("moe_experts") ||
         step.opId.includes("routed_expert") ||
         step.opId.includes("expert_gate_up") ||
         step.opId.includes("expert_down"));

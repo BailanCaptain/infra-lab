@@ -88,18 +88,18 @@ export function OperatorStage({
       clock,
     };
   }
-  const activeFrame: OperatorFrame | null =
-    clock && step
-      ? {
-          ledgerKey: replay.ledgerKey,
-          flatLaneIndex: lane.ld.flatLaneIndex,
-          lane,
-          stepIndex: step.stepIndex,
-          clock,
-        }
-      : step
-        ? heldFrameRef.current
-        : null;
+  const activeFrame: OperatorFrame | null = useMemo(() => {
+    if (clock && step) {
+      return {
+        ledgerKey: replay.ledgerKey,
+        flatLaneIndex: lane.ld.flatLaneIndex,
+        lane,
+        stepIndex: step.stepIndex,
+        clock,
+      };
+    }
+    return step ? heldFrameRef.current : null;
+  }, [clock, step, replay.ledgerKey, lane]);
   const isUpdatingFrame = Boolean(step && (!clock || activeFrame?.stepIndex !== step.stepIndex));
   const displayLane = activeFrame?.lane ?? lane;
   const displayStep = displayLane.step;
@@ -132,9 +132,10 @@ export function OperatorStage({
   const lastLayer = spec.layers[spec.numLayers - 1];
   const lastLayerKind = lastLayer?.mlp.kind === "moe" ? "MoE" : "Dense";
   const current = Math.min(op, ops.length - 1);
+  const hasActiveFrame = Boolean(activeFrame);
   const f = useMemo(
-    () => (slice && activeFrame && displayStep ? operatorFacts(replay.src, displayLane, slice) : null),
-    [replay, activeFrame, displayLane, displayStep, slice],
+    () => (slice && hasActiveFrame && displayStep ? operatorFacts(replay.src, displayLane, slice) : null),
+    [replay.src, hasActiveFrame, displayLane, displayStep, slice],
   );
   const focus = hover ?? pinned ?? f?.slow.index ?? 0;
   function pickLayer(i: number) {

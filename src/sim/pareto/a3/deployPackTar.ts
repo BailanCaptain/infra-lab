@@ -670,7 +670,9 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
     [
       "# 昇腾上卡验证",
       "",
-      "1. 核对 NPU、驱动、CANN、vLLM Ascend、权重精度与 KV 连接器版本。默认权重目录 /mnt/weight/model，可设置绝对路径 MODEL_PATH。",
+      distinctRoleWeights
+        ? "1. 核对 NPU、驱动、CANN、vLLM Ascend、权重精度与 KV 连接器版本。当前 P/D 池采用不同量化精度，默认分别读取 Prefill 权重目录 /mnt/weight/prefill-model 与 Decode 权重目录 /mnt/weight/decode-model，可设置绝对路径 MODEL_PATH 覆盖。"
+        : "1. 核对 NPU、驱动、CANN、vLLM Ascend、权重精度与 KV 连接器版本。默认权重目录 /mnt/weight/model，可设置绝对路径 MODEL_PATH。",
       hasRayCluster
         ? "2. 手动拉起时每实例使用独占节点或隔离容器，按清单检查 HTTP、KV、DP 及 Ray 端口。跨机 TP/PP 需先在 node0 启动 Ray Head 并由 worker 节点通过 RAY_HEAD_ADDR 加入集群；跨机 DP 需设置共同的 DP_MASTER_ADDR，先启动 node0。按各节点实际网络配置 HCCL 与 RDMA。"
         : "2. 手动拉起时每实例使用独占节点或隔离容器，按清单检查 HTTP、KV 和 DP 端口。多节点设置共同的 DP_MASTER_ADDR，先启动 node0。按各节点实际网络配置 HCCL 与 RDMA。",

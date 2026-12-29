@@ -217,6 +217,71 @@ describe("18-Model 3D Protocol, Round-Trip & Catalog Fixes (P2-11..P2-17, P3-02.
     });
     expect(a3FourDieTwoInst.cardsPerInstance).toBe(2);
     expect(a3FourDieTwoInst.totalFleetCards).toBe(4);
+
+    // #16: sparse visibleDevices [0,2] on A3 spans 2 distinct physical cards; 310P is dual-chip
+    const a3Sparse = computePoolFleetCards({
+      cardId: "a3-die64g",
+      targetModel: "atlas-800i-a3",
+      totalRanks: 2,
+      instanceCount: 1,
+      visibleDevices: [0, 2],
+    });
+    expect(a3Sparse.cardsPerInstance).toBe(2);
+    expect(a3Sparse.totalFleetCards).toBe(2);
+
+    const duo310p = computePoolFleetCards({
+      cardId: "310p-24g",
+      targetModel: "atlas-800-3000",
+      totalRanks: 4,
+      instanceCount: 2,
+    });
+    expect(duo310p.diesPerCard).toBe(2);
+    expect(duo310p.cardsPerInstance).toBe(2);
+    expect(duo310p.totalFleetCards).toBe(4);
+  });
+
+  it("Codex review regressions (#5, #6, #8, #9, #10): catalog blockers/scheduler round-trip, hetero 3D non-null, imported no-studio, and Decode pool/rank preservation", () => {
+    // #5 & #8: Model Catalog round-trip preserves wb.blockers, unsupported connector, maxSeqs, batchTokens & d.specTokens
+    const catalogSourceParams = new URLSearchParams(
+      `preset=qwen3-8b&topology=pd&card=a2-64g&tp=2&maxSeqs=32&batchTokens=4096&d.card=a2-64g&d.tp=2&d.specTokens=2&connector=UnsupportedConnector&wb.blockers=${encodeURIComponent(JSON.stringify(['不支持的 P/D KV 连接器 "UnsupportedConnector"']))}`,
+    );
+    const m = getCatalogModel("qwen3-8b")!;
+    const plan = resolveCatalogDeployPlan(m, catalogSourceParams);
+    const handoff = buildBuiltinCatalogWorkbenchHandoff(m, plan, catalogSourceParams);
+    const back = new URLSearchParams(handoff.href.split("?")[1] ?? "");
+    expect(back.get("connector")).toBe("UnsupportedConnector");
+    expect(back.get("wb.blockers")).toContain("UnsupportedConnector");
+    expect(back.get("maxSeqs")).toBe("32");
+    expect(back.get("batchTokens")).toBe("4096");
+    expect(back.get("d.specTokens")).toBe("2");
+
+    // #6 & #10: Hetero A2(hbm=60) + 950PR(nominal) builds valid 3D query & preserves selectedPool=decode&rank=1
+    const hetero = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a2-64g",
+        totalDeviceGiB: 60,
+        tpSize: 2,
+        decodeCardId: "950pr-128g",
+        decodeTpSize: 2,
+        maxModelLen: 8192,
+      },
+    });
+    const q = buildNativeHardwareOverlayParams(hetero, {
+      selectedPool: "decode",
+      selectedRank: 1,
+    });
+    expect(q).toBeTruthy();
+    const qp = new URLSearchParams(q!);
+    expect(qp.get("pool")).toBe("decode");
+    expect(qp.get("rank")).toBe("1");
+
+    // #9: wb.source=imported prevents emitting stale studio envelope
+    const importedPreserve = new URLSearchParams("wb.v=25&wb.source=imported&wb.cfg=stale-old&wb.side=A");
+    const importedQ = buildNativeHardwareOverlayParams(hetero, { preserveParams: importedPreserve });
+    expect(importedQ).toBeTruthy();
+    expect(new URLSearchParams(importedQ!).get("studio")).toBeNull();
   });
 
   it("P3-03: normalizes releases/ version prefix and surfaces legacy redirect notice in URL codec and catalogPlanLite", () => {

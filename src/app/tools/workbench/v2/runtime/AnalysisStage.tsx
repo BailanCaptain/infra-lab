@@ -1,7 +1,7 @@
 import type { EvidenceJump } from "./MetricEvidence";
 import "../../../../../design/workbench-v2-analysis.css";
 import { Box, ChevronLeft } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCardMaxRanksPerNode } from "@/sim/modelspec/deployCards";
 import { GLM52_BASELINE_SCRIPT, GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import {
@@ -231,7 +231,15 @@ export interface SavedAbPair {
 
 interface Props {
   suspended: boolean;
-  onJump: (jump: EvidenceJump, load: RuntimeLoad) => void;
+  onJump: (
+    jump: EvidenceJump,
+    load: RuntimeLoad,
+    exportCtx?: {
+      sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+      chartExtras?: Readonly<Record<string, unknown>>;
+      baselineReport?: WorkbenchDeploymentReport | null;
+    },
+  ) => void;
   input: RuntimeInput;
   savedPair?: SavedAbPair | null;
   experiment: ExperimentActions;
@@ -572,18 +580,40 @@ function PairedSweeps({
   const [expanded, expand] = useState(true);
   const [paretoUnit, setParetoUnit] = useState<ParetoThroughputUnit>("chip");
   const [paretoExport, setParetoExport] = useState<LiveParetoExportExtras | null>(null);
+  const handleParetoExportChange = useCallback((next: LiveParetoExportExtras) => {
+    setParetoExport((prev) =>
+      prev &&
+      prev.paretoDataset === next.paretoDataset &&
+      prev.paretoUnit === next.paretoUnit &&
+      prev.paretoSloTpotMs === next.paretoSloTpotMs
+        ? prev
+        : next,
+    );
+  }, []);
   const { experiment, close, deploy } = props;
   const measured = experiment.measurement;
   const error =
     left.failure ||
     (capability && capability.kind !== "sim" ? capability.reasons.join(" · ") : ab ? right.failure : "");
   const active = b ?? a;
+  const leftSlots = left.slots;
+  const leftPoints = left.points;
+  const leftX = left.x;
+  const rightSlots = right.slots;
+  const rightPoints = right.points;
   const exportSweepData = useMemo(() => {
-    const buildSeries = (side: "A" | "B", label: string, sw: Sweep, cards: number) => ({
+    const buildSeries = (
+      side: "A" | "B",
+      label: string,
+      slots: readonly number[],
+      points: Sweep["points"],
+      cards: number,
+      canBoot: boolean,
+    ) => ({
       side,
       label,
-      points: sw.slots.map((slot) => {
-        const pt = sw.points[slot];
+      points: slots.map((slot) => {
+        const pt = points[slot];
         const sum = pt?.summary;
         const tok = sum?.outputTokPerSec ?? null;
         return {
@@ -595,12 +625,13 @@ function PairedSweeps({
           tpotMs: sum?.tpotP95Ms ?? null,
           itlMs: sum?.itlP95Ms ?? null,
           sloMet:
-            tok === null
+            !canBoot || tok === null
               ? false
               : sum?.goodputReqPerSec !== null && sum?.goodputReqPerSec !== undefined
                 ? sum.goodputReqPerSec > 0 &&
                   (load.slo.ttftMs === null || (sum.ttftP95Ms ?? Infinity) <= load.slo.ttftMs) &&
-                  (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs)
+                  (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs) &&
+                  (load.slo.e2elMs === null || (sum.e2elP95Ms ?? Infinity) <= load.slo.e2elMs)
                 : undefined,
         };
       }),
@@ -609,22 +640,33 @@ function PairedSweeps({
     const primary = buildSeries(
       "A",
       ab && b ? `A · ${nameA}` : nameA,
-      left,
+      leftSlots,
+      leftPoints,
       a.src.deployment.hardware.totalPhysicalCards,
+      a.src.deployment.canBoot,
     );
     const comparison =
-      ab && b ? buildSeries("B", `B · ${nameB}`, right, b.src.deployment.hardware.totalPhysicalCards) : null;
+      ab && b
+        ? buildSeries(
+            "B",
+            `B · ${nameB}`,
+            rightSlots,
+            rightPoints,
+            b.src.deployment.hardware.totalPhysicalCards,
+            b.src.deployment.canBoot,
+          )
+        : null;
     return {
       axisKind: load.kind,
       axisLabel: load.kind === "closed" ? "并发请求数 C（闭环仿真）" : "请求到达率 QPS（开环仿真）",
-      slots: left.slots,
-      selectedX: left.x,
+      slots: leftSlots,
+      selectedX: leftX,
       provenance: "simulated" as const,
       provenanceDetail: "A3 离散事件调度与算子时钟多负载点扫描推演（simulated）",
       primary,
       comparison,
     };
-  }, [a, b, ab, nameA, nameB, left, right, load]);
+  }, [a, b, ab, nameA, nameB, leftSlots, leftPoints, leftX, rightSlots, rightPoints, load]);
 
   const mergedChartExtras = useMemo(() => {
     const baseExtras = experiment.chartExtras ?? {};
@@ -748,7 +790,13 @@ function PairedSweeps({
                 <MeasurementReport run={b ?? a} measured={measured} load={load} />
               ) : (
                 <AnalysisReport
-                  onJump={(jump) => props.onJump(jump, load)}
+                  onJump={(jump) =>
+                    props.onJump(jump, load, {
+                      sweepData: exportSweepData,
+                      ...(mergedChartExtras ? { chartExtras: mergedChartExtras } : {}),
+                      baselineReport: ab && b && a ? a.src.deployment : null,
+                    })
+                  }
                   {...{ a, b, snap, load, track, expanded, expand }}
                   switchKind={(kind) => {
                     seek(null);
@@ -762,7 +810,7 @@ function PairedSweeps({
                 {...{ load, a, b, nameA, nameB }}
                 paretoUnit={paretoUnit}
                 onParetoUnitChange={setParetoUnit}
-                onParetoExportChange={setParetoExport}
+                onParetoExportChange={handleParetoExportChange}
                 choose={select}
               />
             </div>

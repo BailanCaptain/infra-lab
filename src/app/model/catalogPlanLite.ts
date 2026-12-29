@@ -367,6 +367,34 @@ export function appendCatalogWorkbenchPlanParams(
   if (preservedPcp !== null && preservedPcp > 1) next.set("pcp", String(preservedPcp));
   const preservedDcp = parsePositiveInt(preserveParams?.get("dcp") ?? null, 1, 64);
   if (preservedDcp !== null && preservedDcp > 1) next.set("dcp", String(preservedDcp));
+  const preservedDpLocal = parsePositiveInt(preserveParams?.get("dpLocal") ?? null, 1, 64);
+  if (preservedDpLocal !== null) next.set("dpLocal", String(preservedDpLocal));
+  const preservedBatchTokens = parsePositiveInt(preserveParams?.get("batchTokens") ?? null, 1, 1_048_576);
+  if (preservedBatchTokens !== null) next.set("batchTokens", String(preservedBatchTokens));
+  const preservedMaxSeqs = parsePositiveInt(preserveParams?.get("maxSeqs") ?? null, 1, 65_536);
+  if (preservedMaxSeqs !== null) next.set("maxSeqs", String(preservedMaxSeqs));
+  const preservedSpecTokens = parsePositiveInt(preserveParams?.get("specTokens") ?? null, 0, 64);
+  if (preservedSpecTokens !== null && preservedSpecTokens > 0) {
+    next.set("specTokens", String(preservedSpecTokens));
+  }
+  const preservedEager = parseBoolParam(preserveParams?.get("eager") ?? null);
+  if (preservedEager !== null && !next.has("eager")) next.set("eager", preservedEager ? "1" : "0");
+  const preservedSharedEpDp = parseBoolParam(
+    preserveParams?.get("sharedExpertDp") ?? preserveParams?.get("sharedEpDp") ?? null,
+  );
+  if (preservedSharedEpDp) next.set("sharedExpertDp", "1");
+  const preservedEplb = parseBoolParam(preserveParams?.get("eplb") ?? null);
+  if (preservedEplb) next.set("eplb", "1");
+  const preservedDynamic = parseBoolParam(preserveParams?.get("dynamic") ?? null);
+  if (preservedDynamic) next.set("dynamic", "1");
+  const preservedRedundant = parsePositiveInt(
+    preserveParams?.get("redundantExperts") ?? preserveParams?.get("eplbRedundant") ?? null,
+    1,
+    4096,
+  );
+  if (preservedRedundant !== null) next.set("redundantExperts", String(preservedRedundant));
+  const preservedMlapo = parseBoolParam(preserveParams?.get("mlapo") ?? null);
+  if (preservedMlapo !== null) next.set("mlapo", preservedMlapo ? "1" : "0");
   const preservedTopo = preserveParams?.get("topology")?.trim().toLowerCase();
   if (preservedTopo === "pd") {
     next.set("topology", "pd");
@@ -389,6 +417,21 @@ export function appendCatalogWorkbenchPlanParams(
           next.set(k, v.trim());
         }
       }
+    }
+  }
+  const preservedBlockers = preserveParams?.get("wb.blockers")?.trim();
+  if (preservedBlockers && preservedBlockers.length <= 2200) {
+    try {
+      const parsedBlockers: unknown = JSON.parse(preservedBlockers);
+      if (
+        Array.isArray(parsedBlockers) &&
+        parsedBlockers.length > 0 &&
+        parsedBlockers.every((item) => typeof item === "string" && item.trim().length > 0)
+      ) {
+        next.set("wb.blockers", JSON.stringify(parsedBlockers.slice(0, 8)));
+      }
+    } catch {
+      next.set("wb.blockers", JSON.stringify(["来自工作台的导出阻断条件未能完整还原，已阻止生成部署包"]));
     }
   }
   if (isAscendTargetVersion(plan.version)) {
