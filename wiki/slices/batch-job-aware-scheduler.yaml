@@ -1,60 +1,31 @@
 pageId: batch-job-aware-scheduler
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-03"
-summary: >-
-  BatchJobAwareScheduler 的块预留、EWMA 估计与 6 项配置默认值在四版本保持稳定；
-  核心演进在于 v0.32.0rc 起上游挂起队列收紧为 kv_holding_waiting（未开算的新结构化输出请求留在 waiting 作业桶），以及 v0.34.0 起移除 profiling_chunk_config 覆盖分支并修复 remove_request 未清理 _peeked 缓存的边界问题。
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
+summary: "先为在跑请求预留块，再在普通等待队列内按作业挑选。取消队头时还要撤销缓存的选择。"
 matrix:
-  - aspect: 调度器与 Pydantic 配置校验
+  - aspect: "配置与优先级"
     cells:
-      releases/v0.30.0: "Pydantic `@config`（`extra=\"forbid\"`，拼错子键直接拒绝），6 项默认值不变，支持同步与 `BatchJobAwareAsyncScheduler` [C1]"
-      releases/v0.32.0rc: "延续 Pydantic 校验与 6 项默认值（`ascend_config.py#L1519`）[C4]"
-      releases/v0.34.0: "延续 Pydantic 校验与 6 项默认值（`ascend_config.py#L1686`）[C6]"
-      main: "延续同配置类与 6 项默认值"
-  - aspect: 多调度器互斥与静默覆盖顺序
+      releases/v0.34.0: "校验六项配置，批作业分支在重算和动态负载均衡之后写入调度器类 [C1][C3]"
+      main: "保留配置和覆盖顺序 [C2][C4]"
+  - aspect: "取消请求"
     cells:
-      releases/v0.30.0: "与 `ShortRequestFirst` 互斥抛 `ValueError`；覆盖顺序排最末（`recompute → dyntra_lb → profiling_chunk → batch_job_sched`）[C2][C3]"
-      releases/v0.32.0rc: "延续相同互斥规则与最末静默覆盖顺序 [C5]"
-      releases/v0.34.0: "移除 `profiling_chunk`，`batch_job_sched` 仍排最末覆盖 `recompute` / `dyntra_lb`，且保留 SWA 有界回放兼容 [C7]"
-      main: "延续移除 `profiling_chunk` 后的最末覆盖顺序 [C9]"
-  - aspect: "`remove_request` 清理 `_peeked` 缓存"
+      releases/v0.34.0: "移除刚选中的请求会清空 `_peeked` [C5]"
+      main: "仍同步清空 [C6]"
+  - aspect: "文法等待"
     cells:
-      releases/v0.30.0: "`remove_request` 未清空 `self._peeked`，被移除请求可能残留于单步缓存"
-      releases/v0.32.0rc: "同 `v0.30.0`，尚未清理 `self._peeked`"
-      releases/v0.34.0: "已修复：移除匹配请求时同步置 `self._peeked = None` [C8]"
-      main: "延续 `remove_request` 同步清理 `_peeked` 修复 [C10]"
-  - aspect: 上游挂起队列与结构化输出绕过边界
-    cells:
-      releases/v0.30.0: "上游维护 `skipped_waiting`，带 JSON schema 等结构化输出的新请求直接进挂起队列绕过 `waiting` 作业桶"
-      releases/v0.32.0rc: "上游改为 `kv_holding_waiting`：仅已持 KV 块（`_holds_kv_blocks()`）或异步加载 KV 的请求绕过 `waiting`，尚未开算（`num_computed_tokens == 0`）的新结构化输出请求留在 `waiting` 作业桶中 [C11]"
-      releases/v0.34.0: "延续 `kv_holding_waiting` 仅 KV 持有/异步加载绕过规则（`scheduler.py#L2764+`）[C12]"
-      main: "同 `v0.34.0`（`scheduler.py#L2814+`）[C13]"
+      releases/v0.34.0: "未持块且无异步加载的新请求进入作业桶，已持块的请求另排 [C7]"
+      main: "仍独立处理 `kv_holding_waiting` [C8]"
 notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，上游挂起等待队列已收紧为 `kv_holding_waiting`：未开算（`num_computed_tokens == 0`）的新结构化输出请求不再绕过 `self.waiting`，而是正常进入作业桶接受块预留与 Best-Fit 调度。
-  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，取消/中止排队请求时 `remove_request` 会同步清空 `_peeked` 缓存，消除已删请求残留的边界隐患。
+  ### 关联算例
   - 异构五组缓存模型 `GLM-5.3-Flash` 的准入块长失准推演（`133,120` / `640` vs 实需 `1,523` 块）归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
 sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1686-L1724"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1409-L1417"
-  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1408"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1519-L1558"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1570"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1686-L1725"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1780-L1798"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1712-L1750"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1778-L1818"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1849-L1890"
   - "vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L437-L456"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1780-L1798"
   - "vllm-ascend@d9945916:vllm_ascend/core/batch_job_aware_scheduler.py#L437-L456"
-  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2445-L2490"
-  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2810"
-  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2860"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2789"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2840"

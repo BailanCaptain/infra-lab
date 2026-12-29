@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-label="归一化接量化 Pass 图改写：消除 BF16 中间张量显存往返并保留双输出" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-label="归一化与量化融合后，残差和仍为 [4, 6]，整数输出仍为 [8, 12]。中间的 BF16 归一化结果可在核内直接交给量化步骤，省去一次写回和重读。数值按示意精度取整。" font-family="var(--font-sans)">
   <title>Pass 图改写实例：AddRMSNorm → StaticQuant 消除 BF16 中间张量显存往返，保留 [4,6] 残差与 [8,12] 整数输出</title>
-  <desc>Before vs after FX graph rewrite for AddRMSNormQuant showing elimination of the [0.78, 1.18] BF16 global memory round-trip while preserving [4,6] residual and [8,12] quantized output</desc>
+  <desc>归一化与量化融合后，残差和仍为 [4, 6]，整数输出仍为 [8, 12]。中间的 BF16 归一化结果可在核内直接交给量化步骤，省去一次写回和重读。数值按示意精度取整。</desc>
   <defs>
     <marker id="rw-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>

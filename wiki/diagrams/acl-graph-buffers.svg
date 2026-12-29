@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="ACL Graph 两轮共用同一固定基址 4×3 块表的 6 格与 3 格活跃覆写及固定输出地址" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="固定基址上的两轮写入示意。第一轮按索引收集两条请求，下一轮只需一条。虚线区域不属于本轮有效数据，图回放后只取有效输出。" font-family="var(--font-sans)">
 <title>ACL Graph 固定基址缓冲：两轮共用 4×3 块表（6 格 vs 3 格活跃写入）与固定输出地址</title>
-<desc>展示两轮回放共用同一固定基址的 4×3 块表缓冲：第 k 轮活跃 2 行写入 6 格、虚线保留后 2 行；第 k+1 轮活跃 1 行仅写入 3 格、虚线保留后 3 行；图回放读写固定基址并将结果落回固定输出地址。</desc>
+<desc>固定基址上的两轮写入示意。第一轮按索引收集两条请求，下一轮只需一条。虚线区域不属于本轮有效数据，图回放后只取有效输出。</desc>
 <defs>
   <marker id="ab-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
@@ -26,7 +26,7 @@
 <text x="114" y="136" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">num_reqs = 2</text>
 <text x="114" y="158" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#065f56">R0: [7, 3, 9]</text>
 <text x="114" y="180" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#065f56">R1: [2, 5, 8]</text>
-<text x="114" y="204" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">commit_block_table</text>
+<text x="114" y="204" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">gather_block_tables</text>
 <text x="114" y="223" text-anchor="middle" font-size="12" fill="#4d5652">同轮更新 token / pos</text>
 
 <line x1="202" y1="162" x2="220" y2="162" stroke="#087f73" stroke-width="1.7" marker-end="url(#ab-teal)"/>
@@ -67,7 +67,7 @@
 <text x="114" y="327" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">第 k+1 轮准备输入</text>
 <text x="114" y="350" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">num_reqs = 1</text>
 <text x="114" y="374" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">R0: [4, 6, 1]</text>
-<text x="114" y="400" text-anchor="middle" font-size="12" fill="#936300">仅复制活跃前 1 行</text>
+<text x="114" y="400" text-anchor="middle" font-size="12" fill="#936300">收集本轮有效行</text>
 <text x="114" y="423" text-anchor="middle" font-size="12" fill="#4d5652">无需重写整块缓冲</text>
 
 <line x1="202" y1="376" x2="220" y2="376" stroke="#c78300" stroke-width="1.7" marker-end="url(#ab-amber)"/>

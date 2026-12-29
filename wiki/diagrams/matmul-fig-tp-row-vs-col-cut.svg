@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 492" width="900" height="492" role="img" aria-label="同一张 3x4 权重矩阵在张量并行下的按行切与按列切视觉对比图" font-family="var(--font-sans)">
   <title>张量并行（TP）两种切法直观对比：把同一张 3×4 权重 W 分别按行横切（Row Parallel，各卡算出部分和 2 与 6，必须 All-Reduce 相加得 8）与按列竖切（Column Parallel，各卡直接算出完整真值 [8, 6] 与 [5, 7]，激活无需归约）。</title>
-  <desc>关联源码符号：ColumnParallelLinear, RowParallelLinear, MergedColumnParallelLinear, reduce_results</desc>
+  <desc>将 3 行 4 列的权重按输入维度横切，两张卡算到同一输出的部分和 2 和 6，归约后得到 8。按输出维度竖切，每卡独立算出不同列。前者要把贡献相加，后者在需要完整结果时拼接各列。</desc>
   <defs>
     <marker id="mm-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>

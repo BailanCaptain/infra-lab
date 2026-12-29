@@ -29,7 +29,7 @@ items:
 links:
   - { from: [866, 105], to: [866, 245], via: [[880, 105], [880, 245]], tone: control, dashed: true }
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L156-L250'
-    symbols: [ACLGraphWrapper]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L875-L955'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L57-L256'
+    symbols: [ACLGraphEntry, ACLGraphWrapper]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1067-L1149'
     symbols: [compile_or_warm_up_model]

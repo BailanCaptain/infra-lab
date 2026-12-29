@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 704" width="1160" height="704" role="img" aria-label="EngineCoreProc 双队列解耦架构蓝图与同步/异步批次队列时间轴对比：上部展示 API Server 与 EngineCore 进程的 ZMQ 后台线程、run_busy_loop 三态闸门、Scheduler STATE 与 Executor/NPUWorker，下部对比同步 step() 与异步 step_with_batch_queue() 时间轴" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 704" width="1160" height="704" role="img" aria-label="引擎在执行后先处理取消再更新。单段流水线开启异步调度时，队列容纳两批，可提前排一步。多组专家并行需要空闲组陪跑。" font-family="var(--font-sans)">
   <title>EngineCoreProc 双队列解耦架构蓝图与同步/异步批次队列时间轴对比</title>
-  <desc>T1 architectural blueprint + aligned timeline: upper section shows API Server and EngineCoreProc process boundary with input_queue/aborts_queue/output_queue background threads, run_busy_loop 3-state gate, Scheduler logic vs waiting/running/BlockPool/batch_queue STATE, and Executor/NPUWorker; lower section compares synchronous step() (batch_queue_size=1 with NPU bubble) against asynchronous step_with_batch_queue() (batch_queue_size=2 back-to-back, MRV1 PP=1 leads 1 step, MRV2 pp_size+1, structured output uses deferred_scheduler_output), plus bottom DP+EP dummy run and Ascend patch_engine_core.py substrate bar (DyntraLBDPEngineCoreProc, BalanceDPEngineCoreProc, v0.34.0+ removed profiling_chunk).</desc>
+  <desc>引擎在执行后先处理取消再更新。单段流水线开启异步调度时，队列容纳两批，可提前排一步。多组专家并行需要空闲组陪跑。</desc>
   <defs>
     <marker id="ec-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -133,7 +133,7 @@
   <text x="1065" y="146" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">独立子进程（mp）</text>
   <text x="1004" y="174" font-size="12" fill="#17211f">• NPUModelRunner</text>
   <text x="1004" y="196" font-size="12" fill="#4d5652">• 前向 + 采样</text>
-  <text x="1004" y="218" font-size="12" fill="#4d5652">• 持久批次缓存</text>
+  <text x="1004" y="218" font-size="12" fill="#4d5652">• 请求状态缓存</text>
   <text x="1004" y="240" font-size="12" fill="#7a3a6a">• 异步候选留卡</text>
   <text x="1004" y="266" font-size="12" fill="#66716d">• 权重与 KV 常驻</text>
   <text x="1004" y="288" font-size="12" fill="#66716d">（仅 uni 在同进程）</text>
@@ -194,7 +194,7 @@
   <line x1="26" y1="490" x2="1134" y2="490" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="6 4"/>
 
   <!-- Track B: Async step_with_batch_queue() -->
-  <text x="28" y="512" font-size="13" font-weight="700" fill="#065f56">B. 异步 step_with_batch_queue()（batch_queue_size=2，MRV1 PP=1 领先 1 步；MRV2 为 pp_size+1）</text>
+  <text x="28" y="512" font-size="13" font-weight="700" fill="#065f56">B. 异步 step_with_batch_queue()（容量为 pp_size + 1，单段流水线可提前排一步）</text>
   <text x="1134" y="512" text-anchor="end" font-size="12" fill="#7a3a6a">依赖前批 token 的结构化输出走 deferred_scheduler_output 延迟采样</text>
 
   <text x="28" y="544" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">CPU 主循环</text>
@@ -228,7 +228,7 @@
   <text x="359" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 执行第 k 步</text>
 
   <rect x="484" y="574" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="605" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 紧接执行第 k+1 步（零空档）</text>
+  <text x="605" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">调度及时，NPU 可紧接执行下一步</text>
 
   <rect x="730" y="574" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="851" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 紧接执行第 k+2 步（零空档）</text>
@@ -250,5 +250,5 @@
   <text x="28" y="657" font-size="12.5" font-weight="700" fill="#7a3a6a">DP + EP 空闲组陪跑：</text>
   <text x="164" y="657" font-size="12" fill="#17211f">本组 not executed 但存在 local_unfinished_reqs 或他组 engines_running → 跑空批次（dummy batch）凑齐跨卡集合通信</text>
   <text x="28" y="678" font-size="12.5" font-weight="700" fill="#936300">昇腾 patch_engine_core.py：</text>
-  <text x="196" y="678" font-size="12" fill="#17211f">按需分派 DyntraLB / BalanceDP 引擎进程；v0.34.0+ 已移除 profiling_chunk，常规部署直跑上游主循环</text>
+  <text x="196" y="678" font-size="12" fill="#17211f">按需选择 DyntraLB 或 BalanceDP 引擎进程，常规部署沿用上游主循环</text>
 </svg>

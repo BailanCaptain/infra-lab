@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="MulsAdd 算子融合前后对比：显存往返 128 B 与片上 UB 原位累加" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="以 4 × 8 个 BF16 元素为例，先乘再加会写出并重读 64 B 的临时结果。匹配 MulsAdd 融合规则后可少一次下发和 128 B 的中间读写。输入与最终输出仍需搬运。" font-family="var(--font-sans)">
   <title>同一段「乘系数再相加」：不融合时中间结果进出显存往返 128 B，融合后留驻片上 UB</title>
-  <desc>Two-lane comparison of unfused mul + add (writing and reading 64 B intermediate tensor in HBM = 128 B extra traffic) versus fused muls_add via MulsAddFusionPass keeping intermediate values inside AI Core UB</desc>
+  <desc>以 4 × 8 个 BF16 元素为例，先乘再加会写出并重读 64 B 的临时结果。匹配 MulsAdd 融合规则后可少一次下发和 128 B 的中间读写。输入与最终输出仍需搬运。</desc>
   <defs>
     <marker id="ng-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>

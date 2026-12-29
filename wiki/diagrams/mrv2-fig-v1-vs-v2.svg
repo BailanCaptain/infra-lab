@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 650" width="1160" height="650" role="img" aria-label="Model Runner V1 与 V2 跨代架构与常驻设备缓冲蓝图：上区对比 MRV1 主机全量重排与 MRV2 UVA 固定行异步上传；下区展示 MRV2 NPU 侧常驻 AscendInputBuffers（含 FIA +2 尾格）、Triton AscendBlockTables、共享 2 MiB KV 底板与模块化执行链" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>Model Runner V1 vs V2 架构演进与常驻设备缓冲全景蓝图（v0.30.0 主基线）</title>
-  <desc>对比第一代单体执行器 MRV1（model_runner_v1.py）与第二代模块化执行器 MRV2（worker/v2/，薄继承上游 GPUModelRunner）：展示 AscendRequestState UVA 固定请求行、torch.from_numpy 零拷贝 CPU 视图、async_copy_to_gpu 异步索引上传、NPU 预分配常驻 AscendInputBuffers（query_start_loc max_num_reqs+2 FIA 尾格）、Triton AscendBlockTables 就地槽位计算与共享 2 MiB 对齐 KV 底板。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 650" width="1160" height="650" role="img" aria-label="Model Runner V2 是 v0.34.0 普通生成唯一的默认执行架构。左侧逐帧拼装仅作设计对照，右侧展示固定请求行、异步索引上传、常驻输入缓冲与分组块表。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Model Runner V2 的常驻设备缓冲</title>
+  <desc>Model Runner V2 是 v0.34.0 普通生成唯一的默认执行架构。左侧逐帧拼装仅作设计对照，右侧展示固定请求行、异步索引上传、常驻输入缓冲与分组块表。</desc>
   <defs>
     <marker id="mv2-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
@@ -17,14 +17,14 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Model Runner V1 vs V2：主机重排迁移到常驻设备缓冲全景蓝图（v0.30.0）</text>
-  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">左：旧单体 MRV1（v0.34.0+ 已删） · 右：薄继承模块化 MRV2</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Model Runner V2：固定请求行与常驻设备缓冲（v0.34.0）</text>
+  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">左侧为逐帧拷贝示意 · 右侧为默认执行架构</text>
 
   <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
   <!-- Legend Row 1: Node Roles -->
   <text x="28" y="55" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
   <rect x="96" y="44" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
-  <text x="118" y="55" font-size="12" fill="#8f3229">MRV1 旧路径与退市边界</text>
+  <text x="118" y="55" font-size="12" fill="#8f3229">主机逐帧拼装示意</text>
   <rect x="268" y="44" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <text x="290" y="55" font-size="12" fill="#065f56">MRV2 固定请求行 / 核函数</text>
   <rect x="462" y="44" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
@@ -35,7 +35,7 @@
   <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
   <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
   <line x1="96" y1="71" x2="122" y2="71" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
-  <text x="128" y="75" font-size="12" fill="#8f3229">MRV1 重建拷卡 / 退市红线</text>
+  <text x="128" y="75" font-size="12" fill="#8f3229">逐帧复制的开销</text>
   <line x1="296" y1="71" x2="322" y2="71" stroke="#087f73" stroke-width="2"/>
   <text x="328" y="75" font-size="12" fill="#065f56">UVA 状态与异步索引上传</text>
   <line x1="488" y1="71" x2="514" y2="71" stroke="#4c65b6" stroke-width="2"/>
@@ -44,24 +44,24 @@
   <text x="712" y="75" font-size="12" fill="#936300">汇入固定地址前向与采样</text>
 
   <!-- ROW A: HOST PREPARATION WATERSHED (y=98..286) -->
-  <!-- Left Domain: MRV1 Host Batch Sync & Packing -->
+  <!-- Left Domain: Host packing illustration -->
   <rect x="16" y="98" width="356" height="188" rx="10" fill="#fff0e9" fill-opacity="0.38" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
-  <text x="28" y="118" font-size="13.5" font-weight="700" fill="#8f3229">MRV1（旧单体）主机 CPU 同步与拼装</text>
+  <text x="28" y="118" font-size="13.5" font-weight="700" fill="#8f3229">设计对照：主机逐帧组装输入</text>
 
   <rect x="28" y="130" width="332" height="64" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
   <rect x="292" y="136" width="58" height="18" rx="4" fill="#b54237"/>
   <text x="321" y="149" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">宿主同步</text>
-  <text x="40" y="152" font-size="13" font-weight="700" fill="#8f3229">NPUModelRunner._update_states</text>
-  <text x="40" y="178" font-size="12" fill="#4d5652">增量同步 CPU 持久批次 NPUInputBatch 并压紧空行</text>
+  <text x="40" y="152" font-size="13" font-weight="700" fill="#8f3229">按本步顺序整理请求</text>
+  <text x="40" y="178" font-size="12" fill="#4d5652">把活跃请求排成紧凑行，补齐每行需要的信息</text>
 
   <rect x="28" y="206" width="332" height="68" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
-  <text x="40" y="229" font-size="13" font-weight="700" fill="#8f3229">_prepare_inputs（主机拼装 + 增量拷卡）</text>
-  <text x="40" y="250" font-size="12" fill="#17211f">CPU 拼装输入编号、位置并按需增量拷块表至 NPU</text>
-  <text x="40" y="266" font-size="12" fill="#66716d">高并发下 CPU 同步与拼表开销易逼近单步计算耗时</text>
+  <text x="40" y="229" font-size="13" font-weight="700" fill="#8f3229">在主机上生成本帧输入</text>
+  <text x="40" y="250" font-size="12" fill="#17211f">准备编号和位置，再将本帧数据复制到设备</text>
+  <text x="40" y="266" font-size="12" fill="#66716d">若要等上轮采样回传，下一轮准备就会被推迟</text>
 
   <!-- Right Domain: MRV2 Host / UVA Persistent State & Async Prep -->
   <rect x="388" y="98" width="756" height="188" rx="10" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-width="1.4" stroke-dasharray="6 4"/>
-  <text x="400" y="118" font-size="13.5" font-weight="700" fill="#065f56">MRV2（worker/v2/ 薄继承 GPUModelRunner）：固定请求行 + UVA 持久态 + 异步上传索引</text>
+  <text x="400" y="118" font-size="13.5" font-weight="700" fill="#065f56">worker/v2/ 继承 GPUModelRunner：固定请求行与异步索引上传</text>
 
   <!-- Card A2a: AscendRequestState UVA -->
   <rect x="400" y="130" width="332" height="144" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
@@ -70,7 +70,7 @@
   <text x="412" y="153" font-size="13.5" font-weight="700" fill="#065f56">AscendRequestState（固定槽位）</text>
   <text x="412" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">all_token_ids (UVA) · states.py</text>
   <text x="412" y="201" font-size="12" fill="#17211f">• 请求存活期占固定行（不搬动整行）</text>
-  <text x="412" y="224" font-size="12" fill="#4d5652">• UVA 承载 [max_num_reqs, max_model_len]</text>
+  <text x="412" y="224" font-size="12" fill="#4d5652">• 历史编号可通过 UVA 访问</text>
   <text x="412" y="247" font-size="12" fill="#3a4f93">• torch.from_numpy 零拷贝暴露已算计数</text>
 
   <line x1="732" y1="202" x2="764" y2="202" stroke="#087f73" stroke-width="2" marker-end="url(#mv2-arr-teal)"/>
@@ -81,14 +81,14 @@
   <text x="1090" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">异步下发</text>
   <text x="780" y="153" font-size="13.5" font-weight="700" fill="#065f56">轻量步内增量更新与异步索引拷贝</text>
   <text x="780" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">async_copy_to_gpu(idx_mapping)</text>
-  <text x="780" y="201" font-size="12" fill="#17211f">• CPU 仅刷变动长度并经 _update_seq_lens_cpu 同步</text>
-  <text x="780" y="224" font-size="12" fill="#4d5652">• 仅异步搬运请求行索引 idx_mapping 与步内边界</text>
+  <text x="780" y="201" font-size="12" fill="#17211f">• 主机刷新长度与请求映射</text>
+  <text x="780" y="224" font-size="12" fill="#4d5652">• 异步传行索引与边界，按需提交增量</text>
   <text x="780" y="247" font-size="12" fill="#065f56">• 与异步调度协同：不等上轮采样回 CPU 即排下轮</text>
 
   <!-- BRIDGE BAND (y=286..340, terminating cleanly on Row B domain borders) -->
   <line x1="194" y1="274" x2="194" y2="337" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#mv2-arr-red)"/>
   <rect x="74" y="296" width="240" height="20" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
-  <text x="194" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">每步重建 H2D · v0.34.0+ 已删</text>
+  <text x="194" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">示意：逐帧复制到设备</text>
 
   <line x1="598" y1="274" x2="598" y2="337" stroke="#087f73" stroke-width="2" marker-end="url(#mv2-arr-teal)"/>
   <rect x="494" y="296" width="208" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
@@ -99,22 +99,22 @@
   <text x="946" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">步内有效切片与块表基表注入</text>
 
   <!-- ROW B: DEVICE-SIDE PERSISTENT BUFFERS AND EXECUTION CHAIN (y=340..634) -->
-  <!-- Left Domain: MRV1 Device Boundaries -->
+  <!-- Left Domain: Per-step copy cost -->
   <rect x="16" y="340" width="356" height="294" rx="10" fill="#ece9df" fill-opacity="0.48" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
-  <text x="28" y="360" font-size="13.5" font-weight="700" fill="#8f3229">MRV1 设备侧受限边界（紧耦合单体）</text>
+  <text x="28" y="360" font-size="13.5" font-weight="700" fill="#8f3229">逐帧拷贝的代价</text>
 
   <rect x="28" y="372" width="332" height="118" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.3"/>
-  <text x="40" y="394" font-size="13" font-weight="700" fill="#17211f">能力支持与强制门控边界</text>
-  <text x="40" y="418" font-size="12" fill="#065f56">• 已支持：共享 KV 底板、旧 DYNAMIC_EPLB</text>
-  <text x="40" y="440" font-size="12" fill="#8f3229">• 不支持：PCP 预填上下文并行、R3 专家回传</text>
-  <text x="40" y="462" font-size="12" fill="#8f3229">• 不支持：CPP+async、A5 DeepSeek V4.1</text>
-  <text x="40" y="482" font-size="12" fill="#66716d">• 新特判挤入数千行单体，跨仓合并冲突高</text>
+  <text x="40" y="394" font-size="13" font-weight="700" fill="#17211f">先看同一轮的四条请求</text>
+  <text x="40" y="418" font-size="12" fill="#065f56">• 每条请求各续算一个位置</text>
+  <text x="40" y="440" font-size="12" fill="#8f3229">• 设备刚产生的词要先交回主机</text>
+  <text x="40" y="462" font-size="12" fill="#8f3229">• 主机再组装四个词与位置</text>
+  <text x="40" y="482" font-size="12" fill="#66716d">• 下一轮前向等待输入就绪</text>
 
   <rect x="28" y="502" width="332" height="118" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
-  <text x="40" y="525" font-size="13" font-weight="700" fill="#8f3229">MRV1 退市时间线（四版本实核）</text>
-  <text x="40" y="549" font-size="12" fill="#17211f">• v0.30.0：默认执行器（patch 屏蔽自动 V2）</text>
-  <text x="40" y="572" font-size="12" fill="#4d5652">• v0.32.0rc：迁至 worker/v1/ 作黑名单兜底</text>
-  <text x="40" y="595" font-size="12" font-weight="700" fill="#8f3229">• v0.34.0 / main：整目录与开关物理删除</text>
+  <text x="40" y="525" font-size="13" font-weight="700" fill="#8f3229">默认路径怎样减少等待？</text>
+  <text x="40" y="549" font-size="12" fill="#17211f">• 采样结果可留在设备</text>
+  <text x="40" y="572" font-size="12" fill="#4d5652">• 换序时只需映射到原状态行</text>
+  <text x="40" y="595" font-size="12" font-weight="700" fill="#8f3229">• 设备原地更新有效区间</text>
 
   <!-- Right Domain: MRV2 NPU Resident Buffers and Modular Execution -->
   <rect x="388" y="340" width="756" height="294" rx="10" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
@@ -148,9 +148,9 @@
   <rect x="1074" y="378" width="48" height="18" rx="4" fill="#c78300"/>
   <text x="1098" y="391" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
   <text x="924" y="394" font-size="13" font-weight="700" fill="#936300">共享 KV 底板</text>
-  <text x="924" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">2 MiB 对齐视图</text>
+  <text x="924" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">传输时 2 MiB 对齐</text>
   <text x="924" y="438" font-size="12" fill="#17211f">标准化底板（Attn + Mamba）</text>
-  <text x="924" y="459" font-size="12" fill="#4d5652">解锁全注意力 + 滑窗共池</text>
+  <text x="924" y="459" font-size="12" fill="#4d5652">合格全注意力与滑窗共池</text>
   <text x="924" y="480" font-size="12" fill="#936300">连续 K/V 切出，减多组碎片</text>
 
   <!-- Converge Arrows into Execution Strip -->

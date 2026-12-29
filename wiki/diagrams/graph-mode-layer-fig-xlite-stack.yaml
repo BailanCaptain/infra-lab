@@ -1,12 +1,14 @@
 mode: native-svg
 id: graph-mode-layer-fig-xlite-stack
 caption: >-
-  原生图栈三层分工与 Xlite 预算分派标尺：左侧展示 torch.compile 分段、AscendCompiler 融合与 ACLGraphWrapper 录放的职责分层；右侧以 128 token 预算线演示 Xlite 按跨 DP 最大单步位置数分派（80/120 含小 prefill 仍进 Xlite，160 回退原生 runnable）。
+  左侧展示普通 FX 分段、编译与图回放，Breakable ACLGraph 在运行时切分。右侧的 Xlite 示例按各组本步位置数的最大值判断，120 在预算 128 内，160 则退回原生路径。
 size: [900, 454]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1310-L1354
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1703-L1754
     symbols: [splitting_ops, enable_npugraph_ex]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L179-L265
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L165-L250
     symbols: [npugraph_ex_compile, AscendCompiler]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L250
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L67-L256
     symbols: [ACLGraphWrapper]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1567-L1586
+    symbols: [xlite_config, decode_mode, mixed_mode]

@@ -41,18 +41,21 @@ sources:
   - 'vllm@62d4bc3c:vllm/model_executor/layers/lightning_attn.py#L652-L674'
   - 'vllm@62d4bc3c:vllm/third_party/flash_linear_attention/ops/fused_recurrent.py#L123-L150'
   - 'vllm@62d4bc3c:vllm/third_party/flash_linear_attention/ops/chunk.py#L23-L84'
-  - 'vllm@ced6857a:vllm/transformers_utils/configs/qwen3_next.py#L198-L218'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_next.py#L505-L553'
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3_next.py#L520-L537'
-  - 'vllm@ced6857a:vllm/model_executor/layers/mamba/gdn/qwen_gdn_linear_attn.py#L127-L150'
-  - 'vllm@ced6857a:vllm/model_executor/layers/mamba/mamba_utils.py#L98-L320'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1063'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L220-L290'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L706-L875'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/kda.py#L9-L99'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L190'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/mamba/gdn/qwen_gdn_linear_attn.py#L319-L348'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/mamba/mamba_utils.py#L106-L326'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1121-L1192'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L370-L440'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L948-L1068'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/kda.py#L9-L112'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L340-L465'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L175'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L23-L52'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn_attn_builder.py#L1195-L1216'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L671-L713'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/attention/gdn_310.py#L92-L112'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: attention-qkv
@@ -74,7 +77,7 @@ relations:
     kind: alternative-to
     note: 滑动窗口保留最近 W 格精确历史；线性注意力把任意长度的历史持续压缩进定长矩阵状态
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 origin: gap
 ---
 
@@ -162,7 +165,9 @@ file: linear-attention-state
 
 如果把 `4,096` 个提示词按 $t = 1 \dots 4096$ 串行递推，四千多次细碎的矩阵乘向量会让 Cube 单元严重饥饿。**Chunkwise 分块并行**（如昇腾 `fla_npu`、`npu_chunk_gated_delta_rule` 与段长 $C = 64$ 的 `chunk_kda_fwd`）把输入切成长为 $C$ 的连续小段：每段输出由「**跨块项**（读入上段终态 $S_{c-1}$ 经衰减投影得到）+ **块内下三角项**（本段内部的高密度矩阵乘加）」两路相加汇合而成，一次性算出整段输出与段末增量；段与段之间再把前段终态 $S_0 \to S_1 \to S_2$ 按序传入下一段，段末写回最终递推状态与短卷积尾窗。它只用结合律重排计算顺序，与逐词递推数学等价（仅差浮点累加顺序），[分块预填充](chunked-prefill.md#历史状态必须跨段延续)跨轮续算时同样直接读取上轮留下的状态。
 
-**Decode 逐词递推**（单步推进 `1` 个位置，或[投机解码](speculative-decoding.md)验证 $1 + K$ 个位置，对应 `recurrent_gated_delta_rule` / `recurrent_kda`）则完全不必拼段内大矩阵：算子把本请求的状态槽读入片上缓存，核内融合完成归一化、门控衰减、误差更新与读出后原地写回，单步访存恒定 $O(d_k d_v)$。同一批次混有 Prefill、Decode 与投机验证请求时，昇腾 GDN 实现（`ops/gdn.py`）先在短卷积 `causal_conv1d` **之前**依据 `spec_sequence_masks` 与对应 token 索引将投机验证行和普通行拆开，各自独立过短卷积；仅在普通非投机子批（`spec_sequence_masks is None`）过完短卷积后，若同时包含 Prefill 与 Decode 才触发 `split_non_spec` 将两者分流计算（存在投机验证行时 `split_non_spec` 为 `False`），最后按原行序拼回（KDA 走独立分派路径）；试跑或空闲数据并行（DP）组陪跑不含注意力元数据时，则直接跳过短卷积与递推，仅走外层投影与输出门控：
+在昇腾上追踪这两条计算路径时，先确认设备型号。常规 GDN 层由 `AscendGatedDeltaNetAttention` 分派，310P 则有独立实现 `AscendGatedDeltaNetAttention310`。
+
+**Decode 逐词递推**（单步推进 `1` 个位置，或[投机解码](speculative-decoding.md)验证 $1 + K$ 个位置，对应 `recurrent_gated_delta_rule` / `recurrent_kda`）则完全不必拼段内大矩阵：算子把本请求的状态槽读入片上缓存，核内融合完成归一化、门控衰减、误差更新与读出后原地写回，单步访存恒定 $O(d_k d_v)$。同一批次混有 Prefill、Decode 与投机验证请求时，昇腾 GDN 实现（`attention/gdn.py`）先在短卷积 `causal_conv1d` **之前**依据 `has_spec_decode` 和两组 token 索引将投机验证行和普通行拆开，各自独立过短卷积；仅在普通非投机子批（`has_spec_decode` 为假）过完短卷积后，若同时包含 Prefill 与 Decode 才触发 `split_non_spec` 将两者分流计算（存在投机验证行时 `split_non_spec` 为 `False`），最后按原行序拼回（KDA 走独立分派路径）；试跑或空闲数据并行（DP）组陪跑不含注意力元数据时，则直接跳过短卷积与递推，仅走外层投影与输出门控：
 
 ```wiki-diagram
 file: linear-attention-flow
@@ -185,13 +190,13 @@ file: linear-attention-flow
 | 递推矩阵状态（`32 × 128 × 128 × 2 B`） | `1,048,576 B`（`1,024 KiB`） | `256 KiB / 卡`（若设 `FP32` 为 `512 KiB`） |
 | **单层单请求净状态合计** | **`1,072 KiB`（约 `1.05 MiB`）** | **`268 KiB / 卡`** |
 
-状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（$N_{\text{ckpt}}$ 为前缀缓存沿途块边界保留的状态检查点页数），`all` 占 $\lceil L_{\max}/B \rceil + N_s$ 页（`v0.30.0` 基线支持，后续版本精简与检查点开关演进见文末「对照源码 · [版本差异](#版本差异)」）。
+状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（$N_{\text{ckpt}}$ 为前缀缓存沿途块边界保留的状态检查点页数）。`v0.34.0` 由前缀缓存驱动状态对齐，`--mamba-cache-mode` 已废弃，传值也不起作用。`gdn_internal_prefill_checkpoints` 开启后还要计入沿途留档的页。
 
 当混合模型把 `34` 层 KDA（`FP32` 递推 + `BF16` 卷积）、`12` 层稀疏 MLA 与 **MTP（多词预测投机草稿）** `1+3` 草稿装进同一个双机块池时，单请求净载荷 `18.2 MiB` 经页补齐、4 份投机页与 12 个块号独占放大至 `85.0 MiB` 页容量与 `95.6 MiB` 块号配额。拿 **`85.0 MiB` 的补齐页容量**与 MLA 逐 token 增长的载荷比较，两者在约 `6,827` token 时相等。低于这个长度，定长状态反而占用更多显存。三种口径与双机空闲组的计算见[GLM-5.3-Flash 分册一：34 层 KDA 线性注意力](glm-5-3-flash-attention-and-dsa.md#34-层-kda-线性注意力门控增量更新短卷积与定长状态账)。
 
 ## 算子分派与状态池工程边界核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **头数不能被 TP 整除** | 建层校验 `assert num_heads % tp_size == 0`（如 GDN `key_heads=16`、KDA `64` 头） | 启动期断言失败；TP 大小须同时整除 `key_heads` 与 `value_heads` |
 | **抢占回收状态不可局部回退** | 显存池满触发请求抢占收回状态块号后，被覆盖的递推状态与短卷积无处恢复 | 恢复该请求时只能从头（或最近 `align` / Prefill 检查点）重扫整段提示词，开销高于逐词 KV |
@@ -203,11 +208,11 @@ file: linear-attention-flow
 
 ### 怎么开
 
-线性注意力由模型配置文件里的层类型名单直接决定（非外挂 CLI 开关）：`Qwen3-Next` 在 `Qwen3NextDecoderLayer` 中按 `linear_attention` / `full_attention` 构造（默认每 `4` 层排 `3` 层 GDN + `1` 层全注意力）[C9]；昇腾侧由 `AscendGatedDeltaNetAttention`（`v0.30.0` 位于 `ops/gdn.py`）[C14] 接管 Prefill 与 Decode 算子分派，KDA 则经 `ops/kda.py` 调用 `fla_npu.ops.ascendc`[C16]。在 `v0.30.0` 中，状态留存策略由 `--mamba-cache-mode`（`none` / `all` / `align`；`v0.32.0rc` 起移除 `all`，`v0.34.0` 起该 CLI 已废弃无效并随 `--enable-prefix-caching` 自动对齐，`main` 已移除）与 `--mamba-ssm-cache-dtype` 控制。
+线性注意力由模型配置文件里的层类型名单直接决定（非外挂 CLI 开关）：`Qwen3-Next` 在 `Qwen3NextDecoderLayer` 中按 `linear_attention` / `full_attention` 构造（默认每 `4` 层排 `3` 层 GDN + `1` 层全注意力）[C9]；昇腾侧由 `AscendGatedDeltaNetAttention`（`attention/gdn.py`，310P 另走 `_310p/attention/gdn_310.py`[C22]）[C14] 接管算子分派。KDA 经 `ops/kda.py` 调用递推算子[C16]，投机元数据经 `attention/gdn_attn_builder.py` 传入[C20]。状态精度由 `--mamba-ssm-cache-dtype` 控制。
 
 ### 源码位置
 
 - **机制论文出处**：核线性注意力结合律来自 Katharopoulos 等人[S1]；Delta 误差擦写与分块并行分别见 Schlag 等人与 Yang 等人[S2][S3]；标量遗忘门 GDN 见 Gated DeltaNet 论文[S4]；逐通道对角衰减 KDA、段长 `64` 与 `3:1` 混排比例见 Kimi Linear 论文[S5]。
-- **上游 `vllm` 核心实现（`vllm@ced6857a`）**：固定斜率衰减、融合逐词递推与分块并行实现见 `lightning_attn.py` 与 `third_party/flash_linear_attention/ops/`（`fused_recurrent.py`、`chunk.py`）[C6][C7][C8]；`Qwen3-Next` 默认层排布与 `QwenGatedDeltaNetAttention` 门控见 `configs/qwen3_next.py`、`models/qwen3_next.py` 与 `qwen_gdn_linear_attn.py`[C10][C11]；双状态形状计算与 `MambaSpec` 页数界定见 `mamba_utils.py` 与 `kv_cache_interface.py`[C12][C13]。
-- **昇腾 `vllm-ascend` 实现（`vllm-ascend@c09d3e20`）**：`AscendGatedDeltaNetAttention` 融合探测、混合批次三路分流与逐词递推见 `ops/gdn.py#L220-L290, #L706-L875`[C14][C15]；KDA 共享算子封装、合并投影 `in_proj_qkvbfg_a` 与混合块长补丁见 `ops/kda.py`、`models/glm5next/kda.py` 与 `patch_mamba_config.py`[C16][C17][C18]。
+- **上游 `vllm` 核心实现（`vllm@62d4bc3c`）**：固定斜率衰减、融合逐词递推与分块并行实现见 `lightning_attn.py` 与 `third_party/flash_linear_attention/ops/`（`fused_recurrent.py`、`chunk.py`）[C6][C7][C8]；`Qwen3-Next` 默认层排布与 `QwenGatedDeltaNetAttention` 门控见 `configs/qwen3_next.py`、`models/qwen3_next.py` 与 `qwen_gdn_linear_attn.py`[C10][C11]；双状态形状计算与 `MambaSpec` 页数界定见 `mamba_utils.py` 与 `kv_cache_interface.py`[C12][C13]。
+- **昇腾 `vllm-ascend` 实现（`vllm-ascend@4fdaeb39`）**：`AscendGatedDeltaNetAttention` 融合探测、混合批次三路分流与逐词递推见 `attention/gdn.py`[C14][C21][C15]；KDA 共享算子封装、合并投影 `in_proj_qkvbfg_a` 与混合块长补丁见 `ops/kda.py`、`models/glm5next/kda.py` 与 `patch_mamba_config.py`[C16][C17][C18]。内部检查点要求 `MambaSpec` 提供 `num_prefill_checkpoint_blocks`[C13][C19]。
 - **推导、示意与待核边界**：`2 × 2` 核线性算例与五步递推数字为教学示意设定[A]；`Qwen3-Next` 单层净状态 `48 KiB + 1,024 KiB = 1,072 KiB`（`TP=4` 每卡 `268 KiB`）为依据配置与 `MambaStateShapeCalculator` 的严格推导[D]；融合 `fla_npu` / `npu_chunk_gated_delta_rule` 与 Triton 回退路径在不同批大小和序列长度下的真实算子耗时需实机采集验证[I]。

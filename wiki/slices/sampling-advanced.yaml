@@ -1,50 +1,30 @@
 pageId: sampling-advanced
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
 summary: >-
-  v0.30.0 昇腾默认走 vllm_ascend/sample/sampler.py（Triton 惩罚 + 绕开 npu_top_k_top_p 的过滤前 Softmax 排序掩码 + 独立流 Gumbel-max）；v0.32.0rc 在 worker/v2/sample/ 引入 npu_top_k_top_p 并存；v0.34.0 彻底删除旧 sample/ 并统一迁入 worker/v2/sample/（310P 回退上游 apply_top_k_top_p_pytorch）；main（d9945916）进一步为 310P 启用了 NPU_TOP_K_TOP_P 硬件融合采样，不再仅走 PyTorch 回退。
+  先看请求怎样改分，再看设备怎样截断。310P 的 Top-k / Top-p 路径在两版之间有变化。
 matrix:
-  - aspect: 昇腾采样模块与 Top-k / Top-p 实现
+  - aspect: 改分顺序
     cells:
-      releases/v0.30.0: "默认 `vllm_ascend/sample/sampler.py`；绕开 `npu_top_k_top_p`（大/混合 k 退化 5–28 ms），走过滤前 Softmax 的 `_apply_top_k_top_p_pytorch`（~1 ms），`VLLM_BATCH_INVARIANT=1` 回退上游重归一 [C1]"
-      releases/v0.32.0rc: "`sample/sampler.py` 保留给 MRV1 兜底；`worker/v2/sample/apply_top_k_top_p.py` 开始在支持硬件调用 `torch_npu.npu_top_k_top_p`，不支持时回退同文件 `_apply_top_k_top_p_pytorch` [C3]"
-      releases/v0.34.0: "旧 `vllm_ascend/sample/` 与上游 `vllm/v1/sample/sampler.py` 均移除，统一迁入 `worker/v2/sample/`；支持 `NPU_TOP_K_TOP_P` 硬件走融合算子 `aclnnApplyTopKTopP`，310P 等不支持硬件回退上游重归一 `apply_top_k_top_p_pytorch` [C5]"
-      main: "延续 `worker/v2/sample/` 架构，但 `d9945916` 已在 `hardware_profile.py#L477-L496` 与 `_310p/worker/v2/sample/__init__.py#L13` 为 **310P 启用 `NPU_TOP_K_TOP_P` 融合算子**，不再仅依赖 PyTorch 回退 [C8][C11][C12]"
-  - aspect: 随机抽取（Gumbel-max）与三类惩罚
+      releases/v0.34.0: "依次处理偏置、惩罚和禁词，再交给自定义处理器 [C1]"
+      main: "处理器列表保留这个顺序，换序会改变重复惩罚的结果 [C2]"
+  - aspect: Top-k / Top-p
     cells:
-      releases/v0.30.0: "独立 `global_stream()` Gumbel-max + `apply_penalties_triton`（缺 Triton 退回 PyTorch） [C2]"
-      releases/v0.32.0rc: "MRV2 模块化拆分至 `worker/v2/sample/gumbel.py`、`penalties.py`、`min_p.py`、`bad_words.py`、`logprob.py` [C4]"
-      releases/v0.34.0: "全量走 `worker/v2/sample/` 模块化 Triton / NPU 算子栈"
-      main: "同 `v0.34.0`"
-  - aspect: 思考预算、Logprobs 与外置 Beam Search
+      releases/v0.34.0: "按硬件能力选择融合算子或 PyTorch 参考实现 [C3]"
+      main: "自定义屏蔽值时改用副本执行参考实现，保留原本就为负无穷的入选项 [C4]"
+  - aspect: 310P
     cells:
-      releases/v0.30.0: "`thinking_token_budget` 在昇腾普通采样与 MTP 验证全通；`get_beam_search_score` 分母含提示词并带 `max(..., 1)` 保护；Completion 接 `-1` 但当前返回器候选映射为空"
-      releases/v0.32.0rc: "延续思考预算、四模式 Logprobs 与外置 Beam Search（含离线逐束文法）"
-      releases/v0.34.0: "上游采样状态迁至 `vllm/v1/worker/gpu/sample/`（含 `thinking_budget.py`、`bad_words.py`、`logprob.py`）；外置 Beam Search 延续含提示词长度惩罚；仍保留 `min_p`/`logit_bias` 与投机解码入口互斥拦截"
-      main: "同 `v0.34.0`，但上游 `vllm@65ada0c4` 移除了 `min_p`/`logit_bias` 与投机解码的统一入口拦截（昇腾各路径实际投机支持仍以具体运行器为准）"
+      releases/v0.34.0: "直接绑定 PyTorch 参考实现 [C5]"
+      main: "共用硬件能力分派，设备配置声明支持 NPU_TOP_K_TOP_P [C6][C7]"
 notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` 升级到 `v0.34.0` / `main` 后，昇腾采样全面切换到 `worker/v2/sample/`：支持 `NPU_TOP_K_TOP_P` 的卡型改走 `aclnnApplyTopKTopP`（`v0.34.0` 中 `310P` 仍回退上游重归一 `apply_top_k_top_p_pytorch`，而 `main` `d9945916` 已为 `310P` 放开 `NPU_TOP_K_TOP_P` 融合算子），均不再出现 `v0.30.0` 里 `k=2, p=0.7` 沿用过滤前 Softmax 的数值分岔。
+  - 核对过滤结果时，先固定同一排分数和温度，再看 Top-p 使用的概率分母。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L167"
-  - "vllm-ascend@c09d3e20:vllm_ascend/sample/penalties.py#L13-L45"
-  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L12-L74"
-  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/gumbel.py#L1-L120"
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L42-L119"
+  - "vllm@65ada0c4:vllm/v1/worker/gpu/sample/sampler.py#L60-L108"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
-  - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
   - "vllm-ascend@d9945916:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L83"
-  - "vllm@65ada0c4:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
-  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L496"
-  - "vllm-ascend@d9945916:vllm_ascend/_310p/worker/v2/sample/__init__.py#L13"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm-ascend@4fdaeb39:vllm_ascend/_310p/worker/v2/sample/__init__.py#L4-L23"
+  - "vllm-ascend@d9945916:vllm_ascend/_310p/worker/v2/sample/__init__.py#L4-L20"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L500"

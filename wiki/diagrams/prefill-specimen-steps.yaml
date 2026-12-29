@@ -3,15 +3,15 @@ id: prefill-specimen-steps
 caption: Prefill 并行建档 vs Decode 逐词续写两阶段直觉对照（4 词示意输入）：左栏展示第 1 步 Prefill（x₀..x₃ 并行进门、因果下三角掩码、logits_indices 切末行选首词 y₀、批量写入 KV STATE）；右栏展示第 2 步起 Decode（逐词自回归、每步重读全量模型权重与历史 KV、追加索引 4，末词命中结束符不再进下一轮）。
 size: [900, 400]
 pins:
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L656-L706'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L855-L907'
     symbols: ['num_new_tokens', 'token_budget']
-  - source: 'vllm@ced6857a:vllm/v1/cudagraph_dispatcher.py#L235-L325'
-    symbols: ['dispatch']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1476-L1489'
-    symbols: ['discard_requests_mask']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1692'
-    symbols: ['logits_indices']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1733'
-    symbols: ['_build_attn_state', 'PrefillNoCache', 'DecodeOnly', 'ChunkedPrefill']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3344-L3394'
-    symbols: ['uniform_decode']
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/cudagraph_utils.py#L558-L604'
+    symbols: [dispatch, uniform_token_count]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/input_batch.py#L517-L562'
+    symbols: [num_sampled, is_chunked_prefilling]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1060-L1188'
+    symbols: [logits_indices, query_start_loc]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L638-L668'
+    symbols: [build_attn_state, PrefillNoCache, DecodeOnly, ChunkedPrefill]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L936-L955'
+    symbols: [get_uniform_decode_token_count]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 436" width="900" height="436" role="img" aria-label="分块预填充一步四站执行流与未完段采样丢弃闭环图" font-family="var(--font-sans)">
-  <title>分块预填充（Chunked Prefill）单步四道工序执行闭环：以 C(14→6, 6, 2) 追踪步前与步末已算数交接、ChunkedPrefill 执行标签以及未完段采样丢弃与 RNG 回拨。</title>
-  <desc>展示长提示词 C（14 个位置，按 6、6、2 切三段）流经四道工序：① 调度器按 min(还差几个, 剩余预算) 排额并立即将 num_computed_tokens 从 0→6→12→14 前推并标 is_prefill_chunk（关闭分块且超余量时直接停收 waiting）；② Worker 仍按步前已算数 num_computed_tokens_cpu 编位置号（0..5 / 6..11 / 12..13），查块表算槽位并贴 ChunkedPrefill 标签；③ 前向读旧 KV 或线性状态、写新槽位；④ 采样在每段末位选词，未完段由 discard_requests_mask 丢弃并回拨 RNG 偏移 4，仅末段产出首个输出 y0 并转入 decode。</desc>
+  <title>分块预填充（Chunked Prefill）单步四道工序执行闭环：以 C(14→6, 6, 2) 追踪步前与步末已算数交接、ChunkedPrefill 执行标签以及未完段有效采样数归零。</title>
+  <desc>展示长提示词 C（14 个位置，按 6、6、2 切三段）流经四道工序：① 调度器按 min(还差几个, 剩余预算) 排额并立即将 num_computed_tokens 从 0→6→12→14 前推并标 is_prefill_chunk（关闭分块且超余量时直接停收 waiting）；② Worker 仍按步前已算数 num_computed_tokens 编位置号（0..5 / 6..11 / 12..13），查块表算槽位并贴 ChunkedPrefill 标签；③ 前向读旧 KV 或线性状态、写新槽位；④ 采样在每段末位选词，未完段将 num_sampled 置零，仅末段产出首个输出 y0 并转入 decode。</desc>
   <defs>
     <marker id="cp-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -77,8 +77,8 @@
   <!-- Bottom left: Incomplete chunk -> discard & loop back -->
   <rect x="14" y="302" width="490" height="118" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
   <text x="28" y="328" font-size="14.5" font-weight="700" fill="#8f3229">提示词未算完（步 1: 6/14、步 2: 12/14）：丢弃采样并续排</text>
-  <text x="28" y="354" font-size="13.5" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700">discard_requests_mask</tspan> 标记丢弃：不追加输出、不发往前端</text>
-  <text x="28" y="378" font-size="13.5" fill="#17211f">• 带请求种子时将 RNG 偏移量<tspan font-weight="700" fill="#8f3229">回拨 4</tspan>，防止白采样打乱真生成</text>
+  <text x="28" y="354" font-size="13.5" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700">num_sampled = 0</tspan> 表示不追加输出、不发往前端</text>
+  <text x="28" y="378" font-size="13.5" fill="#17211f">• 采样噪声由请求种子和<tspan font-weight="700" fill="#8f3229">位置</tspan>共同决定</text>
   <text x="28" y="402" font-size="13.5" fill="#4d5652">• C 留在 <tspan font-family="var(--font-mono)" font-weight="700">running</tspan> 队列，下一步回到 ① 调度继续接算下一段</text>
 
   <!-- Loop-back dashed arrow from bottom-left back to Station 2 -->

@@ -3,7 +3,7 @@ id: op-to-ai-core
 title: 从算子到 AI Core：分工、融合与分块
 type: concept
 summary: >-
-  逐层前向中，算子怎样拆成矩阵（Cube）与向量（Vector）执行段、主机侧（Host）怎样制定分块规划（tiling）、设备核怎样搬入计算并写回；以 v0.30.0 标准 Qwen3-8B 残差融合均方根归一化对照单参归一化路径说明。
+  逐层前向中，算子怎样拆成矩阵（Cube）与向量（Vector）执行段、主机侧（Host）怎样制定分块规划（tiling）、设备核怎样搬入计算并写回；以 v0.34.0 标准 Qwen3-8B 残差融合均方根归一化对照单参归一化路径说明。
 legacyAnchors:
   复杂异构实战对照glm-双机的-rmsnorm-与算子执行链路: 残差在哪里相加决定能否用融合归一化
   glm-实际从哪里调用-rmsnorm: 残差在哪里相加决定能否用融合归一化
@@ -25,11 +25,11 @@ chapters:
   - '16'
 order: 20
 sources:
-  - 'vllm@ced6857a:vllm/model_executor/custom_op.py#L103-L210'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L819-L955'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L124'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L250-L382'
+  - 'vllm@62d4bc3c:vllm/model_executor/custom_op.py#L102-L207'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L665'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L896-L1034'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L80-L145'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L385-L572'
   - 'vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/add_rms_norm_bias_torch_adpt.h#L21-L53'
   - 'vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108'
   - 'vllm-ascend@4fdaeb39:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L208-L355'
@@ -42,8 +42,7 @@ sources:
   - 'https://arxiv.org/abs/1910.07467'
   - >-
     raw:sha256-aff81f9c6042e3957465a5c11de61e00df90aaeb7fb0374c9e78093ed5f01635.md#L1-L1057
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: ops-and-kernels
@@ -65,7 +64,7 @@ relations:
     kind: builds-on
     note: 算子执行段的分工、分块与交接建立在 AI Core 的计算单元和存储搬运机制之上
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -118,7 +117,7 @@ $$s = x + \text{residual} = [2, 2] \neq 0,\quad \varepsilon = 0 \implies r = \fr
 | 缩放因子 $r$ | $1 \div \sqrt{4}$ | **$0.5$** | 片上中间标量 |
 | 归一化输出 $y$ | $[2 \times 0.5 \times 1,\; 2 \times 0.5 \times 1]$ | **`[1, 1]`** | 交给下一算子 |
 
-在 `v0.30.0` 主基线下，`AscendRMSNorm` 带 `residual` 分支调用 `enable_custom_op()` 后直调自编译扩展 `npu_add_rms_norm_bias`（尚未用返回值做 `if` 回退，`v0.34.0+` 恢复 `if enable_custom_op()` 自动回退 `torch_npu.npu_add_rms_norm`，见文末「对照源码 · [版本差异](#版本差异)」）。
+下图追踪带残差且 `enable_custom_op()` 为真的扩展路径。昇腾 950（A5）档案也支持 `RUNTIME_CUSTOM_OPS`。若启用批不变或扩展不可用，`AscendRMSNorm` 改调 `torch_npu.npu_add_rms_norm`，有偏置再逐元素加。Gemma 变体带残差时直接调用该接口，使用 `1.0 + weight`。
 
 ## Host tiling：把张量任务划给设备
 
@@ -172,9 +171,9 @@ file: op-to-ai-core
 
 ## 融合扩展与 Host Tiling 排障核对
 
-| 症状 / 边界场景 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与处置方式 |
+| 症状 / 边界场景 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与处置方式 |
 | --- | --- | --- |
-| **`v0.30.0` 开 `VLLM_BATCH_INVARIANT` 或缺自编译扩展时带残差归一化报错** | `AscendRMSNorm.forward_oot` 带残差分支调 `enable_custom_op()` 后未做 `if` 分支，继续直调 `vllm_ascend_C` 的 `npu_add_rms_norm_bias` | 确认镜像内自编译扩展加载正常；需批不变或自动回退 `torch_npu.npu_add_rms_norm` 时升级至 `v0.34.0+` |
+| **带残差却看不到自编译扩展** | 批不变或扩展加载失败使门控为假 | 检查回退算子与后续偏置加法，区分两种执行路径 |
 | **形状非法或负 $\varepsilon$ 致核函数初始化失败** | `op_host` 校验形状非法打日志 `Input shape invalid.`，负 $\varepsilon$ 打 `Epsilon less than zero, please check.` 并返回失败 | 核查输入张量维度对齐与 `rms_norm_eps >= 0` |
 | **小批 Decode 下融合算子端到端提速不明显** | `2` 行分 `4` 核实际仅启 `2` 核（`BlockDim = 2`），且小批受 Host 下发与同步主导 | 用 profiling 区分 Host 空泡与设备耗时，结合 [ACLGraph](acl-graph.md) 压低下发开销 |
 | **同元素总数换精度或加 bias 后性能突变** | UB 预留与模板阈值随精度、行宽与 `bias` 切换不同 `tiling key` | 在 profiling 中核对实际命中的 `tiling key` 与单轮搬入行数 |
@@ -185,11 +184,11 @@ file: op-to-ai-core
 ### 怎么开
 
 - `vllm-ascend` 启动时将 `RMSNorm` 登记为 `AscendRMSNorm`，上游 `CustomOp` 在构造期绑定 `forward_oot` 或 `forward_native` 供后续前向直调 [C1][C3]。
-- `AscendRMSNorm.forward_oot` 按调用方是否传入 `residual` 分流：不传 `residual` 直调 `torch_npu.npu_rms_norm`；传入 `residual` 在 `v0.30.0` 下经 `npu_add_rms_norm_bias` 进入三输出 C++ 扩展（扩展门控 `enable_custom_op()` 由 `VLLM_BATCH_INVARIANT` 与 `HardwareCapability.RUNTIME_CUSTOM_OPS` 控制）[C2][C4][C5]。
+- `AscendRMSNorm.forward_oot` 按调用方是否传入 `residual` 分流：不传 `residual` 直调 `torch_npu.npu_rms_norm`；传入 `residual` 且扩展可用时经 `npu_add_rms_norm_bias` 进入三输出 C++ 扩展（扩展门控 `enable_custom_op()` 由 `VLLM_BATCH_INVARIANT` 与 `HardwareCapability.RUNTIME_CUSTOM_OPS` 控制）[C2][C4][C5]。
 
 ### 会报什么错
 
-- 扩展加载失败时 `enable_custom_op()` 记录 `Failed to register custom ops, all custom ops will be disabled.`；在 `v0.30.0` 下带 `residual` 分支因无 `if` 回退会继续调 `vllm_ascend_C` 报错（`v0.34.0+` 恢复 `torch_npu.npu_add_rms_norm` 回退）。
+- 扩展不可用时，普通带残差路径仍由 `torch_npu.npu_add_rms_norm` 完成归一化 [C4]。
 - `op_host` 在 `Tiling4AddRmsNormBias` 中校验输入输出形状非法时打日志 `Input shape invalid.` [C9]，在 `GetEpsilonParameter` 中检测到负 $\varepsilon$ 时打日志 `Epsilon less than zero, please check.` 并返回失败 [C8]。
 
 ### 开销和什么时候别开
@@ -200,7 +199,7 @@ file: op-to-ai-core
 ### 源码位置
 
 - **架构与数学基础**：AI Core 矩阵/向量分工与内存层级见 CANN 开发指南 [S14]；RMSNorm 均方缩放定义见原论文 [S15]；离线核验底稿见快照 [S16]。
-- **Python 注册与分派（`ced6857a` / `c09d3e20`）**：`CustomOp` 构造绑定见 `custom_op.py`（来源 1），扩展门控、注册与硬件档案见 `utils.py`、`hardware_profile.py`（来源 2–3、5），`AscendRMSNorm` 与 `AscendGemmaRMSNorm` 见 `layernorm.py`（来源 4）。
-- **C++ 适配、Host Tiling 与设备核（`c09d3e20`）**：三输出预分配与 `aclnnAddRmsNormBias` 下发见 `add_rms_norm_bias_torch_adpt.h`（来源 6）；常量预留、资源读取、`CalculateBlockParameters` 分核配额与 `BlockDim` 设置见 `add_rms_norm_bias_tiling.cpp`（来源 7–9）；`tiling key` 入口与 `CopyIn / Compute / CopyOutY` 片上流水见 `add_rms_norm_bias.cpp` 与 `add_rms_norm_bias.h`（来源 10–11）[C8][C11]。
-- **量化与 MoE 衔接（`c09d3e20`）**：动态 W8A8 线性层见 `w8a8_dynamic.py`（来源 12），分组矩阵乘接 SwiGLU 量化见 `device_op.py`（来源 13）。
+- **Python 注册与分派（`62d4bc3c` / `4fdaeb39`）**：`CustomOp` 构造绑定见 `custom_op.py`（来源 1），扩展门控、注册与硬件档案见 `utils.py`、`hardware_profile.py`（来源 2–3、5），`AscendRMSNorm` 与 `AscendGemmaRMSNorm` 见 `layernorm.py`（来源 4）。
+- **C++ 适配、Host Tiling 与设备核（`4fdaeb39`）**：三输出预分配与 `aclnnAddRmsNormBias` 下发见 `add_rms_norm_bias_torch_adpt.h`（来源 6）；常量预留、资源读取、`CalculateBlockParameters` 分核配额与 `BlockDim` 设置见 `add_rms_norm_bias_tiling.cpp`（来源 7–9）；`tiling key` 入口与 `CopyIn / Compute / CopyOutY` 片上流水见 `add_rms_norm_bias.cpp` 与 `add_rms_norm_bias.h`（来源 10–11）[C8][C11]。
+- **量化与 MoE 衔接（`4fdaeb39`）**：动态 W8A8 线性层见 `w8a8_dynamic.py`（来源 12），分组矩阵乘接 SwiGLU 量化见 `device_op.py`（来源 13）。
 - **推导与待核边界**：10 行分 4 核与单行 `8 KiB / 16 KiB` 逻辑访存量由 Host tiling 公式与 `Qwen3-8B` 形状静态推导 [D]；两元素 `[1,3]` 算例为教学示意 [D]；实际设备的 kernel 数量、总线流量与加速幅度仍缺 NPU profiling [I]。

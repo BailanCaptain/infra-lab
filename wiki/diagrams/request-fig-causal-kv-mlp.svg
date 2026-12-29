@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="示意：第 2 件事单层 Transformer 在 [2, 4] 上的内部流转。因果掩码让位置 0「我」只看位置 0、位置 1「喜欢」同时看位置 0 和 1（q₁ 与 k₀, k₁ 算权重汇总 v₀, v₁），当场把 k₀, k₁, v₀, v₁ 写入本层 KV cache，再经残差连接、RMSNorm 与 MLP 输出融合上下文的 h₀, h₁ [2, 4]。">
   <title>示意：第 2 件事单层 Transformer 在 [2, 4] 上的内部流转。因果掩码让位置 0「我」只看位置 0、位置 1「喜欢」同时看位置 0 和 1（q₁ 与 k₀, k₁ 算权重汇总 v₀, v₁），当场把 k₀, k₁, v₀, v₁ 写入本层 KV cache，再经残差连接、RMSNorm 与 MLP 输出融合上下文的 h₀, h₁ [2, 4]。</title>
-  <desc>第 2 件事单层前向源码锚点：Attention.forward 结合 attn_metadata 读写 kv_cache，随后经 RMSNorm（hidden_size）与 SiluAndMul（forward_native）完成残差与前馈更新。</desc>
+  <desc>两个位置分别是「我」和「喜欢」。因果掩码使第一个位置只读自己，第二个位置按注意力权重汇合两个位置的值。本层保存两份键和值供下一步读取，注意力和前馈各通过一次残差相加更新隐藏向量。</desc>
   <defs>
     <marker id="ck-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#087f73"/>

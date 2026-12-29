@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 596" width="900" height="596" role="img" aria-label="昇腾编译图融合三级递进立体拆解直觉图：展示 1. NPUGRAPH_EX 算子图融合托盘、2. STATIC KERNEL 选定形状预编译瓦片盘与 3. SUPER KERNEL 二进制大核剖面舱" font-family="var(--font-sans)">
-  <title>昇腾编译图三级递进立体拆解：第 1 级 npugraph_ex 改写 FX 计算图把相邻算子合为融合实现以减少中间张量读写；第 2 级 Static Kernel 针对筛入范围的固定捕获宽度提前编译算子程序；第 3 级 Super Kernel 在整图捕获期将已编译子核进一步合并为大 kernel 并插同步，三者受硬件能力与整图模式严格逐级门控。</title>
-  <desc>关联源码符号：AscendCompilationConfig, enable_npugraph_ex, enable_static_kernel, enable_super_kernel, GraphFusionPassManager, fuse_norm_quant, fuse_qknorm_rope, fuse_muls_add</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 596" width="900" height="596" role="img" aria-label="图融合减少中间读写，静态核为固定形状预编译，超核合并已编译的子核。只有超核依赖静态核，关闭外部图编译时仍可在预热期准备静态核。" font-family="var(--font-sans)">
+  <title>昇腾编译图三级递进立体拆解：第 1 级 npugraph_ex 改写 FX 计算图把相邻算子合为融合实现以减少中间张量读写；第 2 级 Static Kernel 针对筛入范围的固定捕获宽度提前编译算子程序；第 3 级 Super Kernel 在整图捕获期将已编译子核进一步合并为大 kernel 并插同步，超核依赖静态核，静态核可以独立预热。</title>
+  <desc>图融合减少中间读写，静态核为固定形状预编译，超核合并已编译的子核。只有超核依赖静态核，关闭外部图编译时仍可在预热期准备静态核。</desc>
 
   <!-- 紧裁透明底等距拆解剖面主图（零外层底框、零网格笼，大尺寸直浮画布） -->
   <image href="./wiki-illustrations/npugraph-three-tier-cutaway.webp" x="64" y="136" width="773" height="305" preserveAspectRatio="xMidYMid meet"/>
@@ -63,18 +63,18 @@
   <g id="callout-gate1">
     <circle cx="31" cy="492" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
     <circle cx="31" cy="492" r="3.2" fill="#b54237"/>
-    <text x="48" y="497" font-size="15" font-weight="700" fill="#17211f">严格依赖链与硬件门控 (<tspan font-family="var(--font-mono)">AscendCompilationConfig</tspan>)</text>
-    <text x="48" y="523" font-size="13.5" fill="#4d5652">v0.30/32rc A2/A3/A5 越级开报错（v0.34+ 仅 super≤static）</text>
-    <text x="48" y="548" font-size="14" fill="#4d5652">310P 等不支持硬件告警并将三级开关静默刷回 False</text>
+    <text x="48" y="497" font-size="15" font-weight="700" fill="#17211f">配置依赖与硬件门控 (<tspan font-family="var(--font-mono)">AscendCompilationConfig</tspan>)</text>
+    <text x="48" y="523" font-size="13.5" fill="#4d5652">超核要求静态核，静态核可独立预热</text>
+    <text x="48" y="548" font-size="14" fill="#4d5652">310P 告警后关闭三项优化</text>
     <text x="48" y="573" font-size="13.5" fill="#8f3229">规则一次注册双路消费，命中仍须满足精度与图结构条件</text>
   </g>
 
   <g id="callout-gate2">
     <circle cx="475" cy="492" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
     <circle cx="475" cy="492" r="3.2" fill="#9a4b86"/>
-    <text x="492" y="497" font-size="15" font-weight="700" fill="#17211f">整图档位门控与跟随语义 (非整图静默回落)</text>
-    <text x="492" y="523" font-size="14" fill="#4d5652">v0.30 仅纯整图保留，v0.34+ 分段也保留</text>
-    <text x="492" y="548" font-size="14" fill="#4d5652">v0.30.0 传 <tspan font-family="var(--font-mono)" font-weight="700">enable_static_kernel</tspan> 时 super 跟随</text>
+    <text x="492" y="497" font-size="15" font-weight="700" fill="#17211f">图模式与默认跟随规则</text>
+    <text x="492" y="523" font-size="14" fill="#4d5652">普通分段与纯整图均保留用户开关</text>
+    <text x="492" y="548" font-size="14" fill="#4d5652">省略超核时跟随 <tspan font-family="var(--font-mono)" font-weight="700">enable_static_kernel</tspan></text>
     <text x="492" y="573" font-size="13.5" fill="#7a3a6a">融合改「算什么」，ACL Graph 改「怎么提交」，先合后录</text>
   </g>
 </svg>

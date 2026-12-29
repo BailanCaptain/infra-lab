@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 416" width="900" height="416" role="img" aria-label="A/C 第三轮拼接与槽位映射推导图：持久批次状态经本步计划展平成 4 行 Ragged 张量、块表查槽位与末尾选行">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 416" width="900" height="416" role="img" aria-label="A 与 C 的输入位置、缓存槽位和选行索引">
+  <title>由请求行和块号推导四个写入槽位</title>
+  <desc>A 与 C 本步各算 1、3 个位置。按行映射收集常驻状态，按块长 4 得到槽位 [9, 36, 37, 38]。前缀和 [0, 1, 4] 标出请求边界，采样时取第 0、3 行。</desc>
   <defs>
     <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,1 L9,5 L0,9 z" fill="#087f73"/>
@@ -11,13 +13,13 @@
     </marker>
   </defs>
 
-  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">A / C 第三轮拼接：从持久批次展开为 4 行输入、槽位映射与末尾选行</text>
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">A / C 第三轮拼接：从请求状态展开为 4 行输入、槽位映射与末尾选行</text>
 
   <!-- Left: Persistent Batch Inputs -->
   <rect x="20" y="46" width="236" height="168" rx="9" fill="#f7f5ef" stroke="#b8bcb5" stroke-width="1.4"/>
   <rect x="20" y="46" width="236" height="32" rx="9" fill="#66716d"/>
   <rect x="20" y="66" width="236" height="12" fill="#66716d"/>
-  <text x="138" y="68" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">持久批次 + 调度计划</text>
+  <text x="138" y="68" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">请求状态 + 调度计划</text>
 
   <rect x="32" y="88" width="212" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="42" y="108" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#065f56">Row 0: 请求 A（本步 +1）</text>

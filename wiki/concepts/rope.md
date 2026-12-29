@@ -34,28 +34,27 @@ sources:
   - 'https://arxiv.org/html/2104.09864v5'
   - 'https://arxiv.org/html/2309.00071v2'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L71'
-  - 'vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L240-L348'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L243-L352'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/base.py#L80-L103'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/base.py#L203-L245'
-  - 'vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/common.py#L138-L180'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/common.py#L138-L180'
   - 'vllm@62d4bc3c:vllm/config/model.py#L2694-L2728'
   - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L153-L173'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L155-L185'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L195-L231'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L308-L477'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L601-L740'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1324-L1335'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L852-L925'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L652-L805'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1153-L1254'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L931-L1004'
   - 'raw:sha256-28929cb7b2a4745396c1f36957c5aaac5593597043f254cf6da2540d943f4ae9.md#L1-L556'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: attention-qkv
     kind: builds-on
     note: RoPE 改的是 q、k 点积打分这一步；打分、softmax、因果掩码本身在那一页
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -80,7 +79,7 @@ file: rope
 
 点积等于两支箭头的长度相乘，再乘夹角的余弦。旋转不改长度，所以两组位置得到同一个分数：它只随位置差 2 变化，与位置本身是 5 还是 105 无关。旋转前的 30° 仍由内容决定，换一对 token，同样相隔 2 个位置也会得到不同分数。只有 `q` 和 `k` 旋转；`v`（值，被读走的内容）不转。
 
-在 `v0.30.0` 主基线 **`Qwen3-8B`**（每头宽 `head_dim = 128`、旋转频率基数 `rope_theta = 1,000,000`）中，每层投影出 `q`、`k` 并完成逐头 QK-Norm（对每个头的 `q` 和 `k` 分别做均方根归一化）之后、进入注意力打分之前，会对全部 128 维（64 对半维分量）施加 RoPE 旋转。
+在 `v0.34.0` 主基线 **`Qwen3-8B`**（每头宽 `head_dim = 128`、旋转频率基数 `rope_theta = 1,000,000`）中，每层投影出 `q`、`k` 并完成逐头 QK-Norm（对每个头的 `q` 和 `k` 分别做均方根归一化）之后、进入注意力打分之前，会对全部 128 维（64 对半维分量）施加 RoPE 旋转。
 
 ## 为什么需要位置编码，代价在哪？
 
@@ -184,7 +183,7 @@ file: rope-fig-scaling-and-mrope
 
 对一个使用固定频率 RoPE 的普通 attention 层，单步前向按三步衔接：
 
-1. **位置编号在进层之前就算好。** 准备本步输入时，Model Runner（vLLM 在每张加速卡上组装输入张量并驱动模型前向的执行层）为每个 token 算出绝对位置编号：`本请求已算 token 数 + 本步内序号`。沿用第一幕的小词表请求「我喜欢 → 猫」：第 1 轮 Prefill 处理「我」「喜欢」时位置编号是 `0, 1`；第 2 轮 Decode 送入新词「猫」时位置编号是 `2`。
+1. **位置编号在进层之前就算好。** 准备本步输入时，Model Runner（vLLM 在每张加速卡上组装输入张量并驱动模型前向的执行层）为每个 token 算出绝对位置编号：`本请求已算 token 数 + 本步内序号`。沿用第一幕的小词表请求「我喜欢 → 猫」：第 1 轮 Prefill 处理「我」「喜欢」时位置编号是 `0, 1`；第 2 轮 Decode 送入新词「猫」时位置编号是 `2`。昇腾运行器把编号写进 `input_buffers.positions`，清零补齐段，再用这一批位置刷新 `cos` 和 `sin`。补齐的零不代表请求又读了一次开头。
 2. **投影出 `q`、`k`、`v`（并完成可选 QK-Norm）之后旋转 `q` 和 `k`。** 按位置编号从预计算 `cos`/`sin` 表取行，只转参与旋转的维度，`v` 保持原样。
 3. **把转好的 `k` 写进 KV cache，再打分。** 缓存里存的是已经按各自位置旋转过的 `k`；后续 Decode 每步只旋转新 token 的 `q` 和 `k`，历史 `k` 直接从缓存读取复用，无需随生成推进重复旋转。
 
@@ -194,7 +193,7 @@ file: rope-fig-scaling-and-mrope
 
 ## 标准主干走读：Qwen3-8B 的全维 128 维 RoPE
 
-在全站 `v0.30.0` 标准主基线下，**`Qwen3-8B`** 全 `36` 层同构，走最标准的全维 RoPE 路径：无部分旋转截断（`partial_rotary_factor = 1`），无默认 YaRN 缩放，依靠大频率基数 `rope_theta = 1,000,000` 支撑原生 `32,768` 上下文。`config.json` 里的 `max_position_embeddings = 40,960` 是为输入加输出预留的上限配置值（不等同于原生训练长度）；超过 `32,768` 的超长场景可按需配合 YaRN 扩展至 `131,072`（交互演示见[模型探索 3D 第 6 步：RoPE 旋转位置编码](#/model?view=play&step=6)）。
+在全站 `v0.34.0` 标准主基线下，**`Qwen3-8B`** 全 `36` 层同构，走最标准的全维 RoPE 路径：无部分旋转截断（`partial_rotary_factor = 1`），无默认 YaRN 缩放，依靠大频率基数 `rope_theta = 1,000,000` 支撑原生 `32,768` 上下文。`config.json` 里的 `max_position_embeddings = 40,960` 是为输入加输出预留的上限配置值（不等同于原生训练长度）；超过 `32,768` 的超长场景可按需配合 YaRN 扩展至 `131,072`（交互演示见[模型探索 3D 第 6 步：RoPE 旋转位置编码](#/model?view=play&step=6)）。
 
 - **执行顺序（逐头 QK-Norm 严格在 RoPE 之前）**：单卡 `TP=1`、本步 $T$ 个 token 经 `qkv_proj` 得到 `q [T, 32, 128]`、`k [T, 8, 128]`、`v [T, 8, 128]` 后，先对每个 `128` 维头独立执行 `q_norm` 与 `k_norm`（`eps = 1e-6` 的 RMSNorm），**再**对归一化后的 `q`、`k` 施加全维 `128` 维 RoPE，`v` 保持不转；随后把已旋转的 `k` 与原样 `v` 写入 KV cache。
 - **半维配对与转速（64 对 `[-x_2, x_1]`）**：`Qwen3-8B` 采用 GPT-NeoX 前后半区配对（`is_neox_style = True`），把每个头的 `128` 维拆成前半 `x_1`（前 64 维）与后半 `x_2`（后 64 维）共 `64` 对。第 0 对转速 $\omega_0 = 1\text{ rad/位置}$（约 `6.3` 位置一圈），最慢的第 63 对转速 $\omega_{63} = (10^6)^{-126/128} \approx 1.24 \times 10^{-6}\text{ rad/位置}$（转满一圈约 `506` 万位置）。
@@ -214,7 +213,7 @@ file: rope-fig-scaling-and-mrope
 
 在生产环境调整 RoPE 频率基数、长上下文缩放或升级昇腾旋转算子路径时，以下五类约束最容易触发启动拦截或精度漂移：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **`partial_rotary_factor` 越界或未知 `rope_type`** | `get_rope` 要求 `partial_rotary_factor` 位于 `(0.0, 1.0]`，`rope_type` 须在支持列表内（如 `default`/`linear`/`dynamic`/`yarn`/`deepseek_yarn`） | 启动建层抛 `ValueError`；通过 `--hf-overrides` 改长上下文缩放前务必核对字段名与合法枚举 |
 | **`--max-model-len` 超出 RoPE 推导上限** | 启动长度大于配置（及缩放倍数）推导上限，且无独立 `model_max_length` 放行 | 引擎校验直接拒绝启动；设 `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` 虽可绕过但存在 `NaN` 与长文劣化风险，须实测验证 |
@@ -231,6 +230,6 @@ RoPE 是模型架构固有组件，由 Hugging Face 模型配置的 `rope_parame
 ### 源码位置
 
 - **论文与模型配置**：RoPE 二维旋转公式、相对位置性质、远程衰减与线性注意力用法见 RoFormer 论文 [S1]；PI / NTK-aware / NTK-by-parts / YaRN 温度公式与续训收益见 YaRN 论文 [S2]；`Qwen3-8B` 全维 128 维与 `rope_theta = 1,000,000` 见官方配置 [S3]，离线核验快照见 [S16]。
-- **上游 `vllm` 核心实现（`vllm@ced6857a`）**：`get_rope` 参数校验与缩放类型分派见 `rotary_embedding/__init__.py#L32-L71, #L240-L348` [C4][C5]；`inv_freq`、`cos_sin_cache` 预计算与部分旋转前向见 `base.py#L80-L103, #L203-L245` [C6][C7]；NeoX 与 GPT-J 双配对见 `common.py#L138-L180` [C8]；`Qwen3Attention` 先 QK-Norm 后 RoPE 见 `qwen3.py#L150-L170` [C10]；`max_model_len` 推导校验与 `VLLM_ALLOW_LONG_MAX_MODEL_LEN` 见 `config/model.py#L2510-L2544` [C9]。
-- **昇腾 `vllm-ascend` 实现（`vllm-ascend@c09d3e20`）**：启动期替换 5 类 Ascend 旋转子类见 `utils.py#L852-L925` [C15]；派生 `cos`/`sin` 非持久 buffer 登记、各类旋转算子及 `FUSED_ROTARY_MUL_INTERLEAVE` 分派见 `ops/rotary_embedding.py#L155-L185, #L257-L426, #L601-L740` [C11][C12][C13]；`positions` 位置编号构造见 `worker/model_runner_v1.py#L1324-L1335` [C14]（四版本 MRV2 迁移与行号对照见上方版本切片）。
+- **从频率到旋转**。`get_rope` 校验旋转比例并分派缩放类型。`base.py` 预计算 `inv_freq` 与 `cos_sin_cache`，`common.py` 区分 NeoX 与 GPT-J 配对。Qwen3 的 QK-Norm 排在旋转之前。[C4][C5][C6][C7][C8][C10]
+- **设备输入与算子**。`NPUModelRunner` 填入 `positions` 并调用 `update_cos_sin`。`utils.py` 注册五类旋转实现，`ops/rotary_embedding.py` 登记非持久缓冲并按 `FUSED_ROTARY_MUL_INTERLEAVE` 能力选择相邻配对实现。[C14][C15][C11][C12][C13]
 - **推导、示意与待核边界**：每位置 `20°` 平面旋转、$d_r=8$ 多频表与 $s=2$ 缩放演算为教学示意设定 [A]；`Qwen3-8B` 64 对半维配对、$\omega_{63} \approx 1.24 \times 10^{-6}\text{ rad/位置}$ 与 $R(p)^\top R(r)=R(r-p)$ 为严格代数推导（仅表达理想实数等式，不保证有限精度逐位一致）[D]。待核：不同批大小下 NPU 旋转算子的实机耗时及超长上下文实际质量需结合目标硬件与评测集实测。

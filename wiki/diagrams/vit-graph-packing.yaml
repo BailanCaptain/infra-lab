@@ -22,5 +22,5 @@ links:
   - { from: [230, 365], via: [[230, 392], [300, 392]], to: [300, 415] }
   - { from: [630, 365], via: [[630, 392], [560, 392]], to: [560, 415] }
 pins:
-  - source: vllm@ced6857a:vllm/v1/worker/encoder_cudagraph.py#L454-L547
+  - source: vllm@62d4bc3c:vllm/v1/worker/encoder_cudagraph.py#L591-L655
     symbols: [_execute_local]

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" width="900" height="510" role="img" aria-label="Eager 逐算子下发（13.5 格含提交空泡）与 ACL Graph 整串回放（10 格零空泡）的 6 任务双流水对比" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" width="900" height="510" role="img" aria-label="六个独立任务逐个下发，每次提交用 2 格、设备计算用 1.5 格，最后一个任务在第 13.5 格结束。整图一次提交用 1 格，接着连续算 9 格。格数只为演示等待时间。" font-family="var(--font-sans)">
 <title>ACL Graph vs 逐个下发：同一步 6 个设备任务的 Host-Device 流水对比（13.5 格 vs 10 格）</title>
-<desc>对比 6 个设备任务（每个 Host 下发 2 格、设备计算 1.5 格）：上方逐个下发产生初始 2 格延迟与 5 处各 0.5 格的提交空泡，耗时 13.5 格；下方 ACLGraphWrapper 一次提交 1 格，设备连续执行 9 格，耗时 10 格，节省 3.5 格。</desc>
+<desc>六个独立任务逐个下发，每次提交用 2 格、设备计算用 1.5 格，最后一个任务在第 13.5 格结束。整图一次提交用 1 格，接着连续算 9 格。格数只为演示等待时间。</desc>
 <defs>
   <pattern id="ag-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
     <line x1="0" y1="0" x2="0" y2="7" stroke="#e85b32" stroke-width="1.6" stroke-opacity="0.45"/>

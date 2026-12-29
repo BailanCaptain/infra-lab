@@ -7,7 +7,7 @@ pins:
     symbols:
       - VocabParallelEmbedding
       - get_masked_input_and_mask
-  - source: vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L540-L556
+  - source: vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L547-L569
     symbols:
       - masked_fill_
       - tensor_model_parallel_all_reduce

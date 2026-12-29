@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="视觉编码器末段编译区间放宽标尺与 v0.30.0 三类本地融合规则及排查核对" font-family="var(--font-sans)">
-  <title>视觉编码器末段编译区间放宽（2³¹−1）与 v0.30.0 三类本地融合规则门槛及取证入口</title>
-  <desc>Number-line showing last compile range upper bound expansion to 2^31-1 for vision encoder compilation, plus v0.30.0 three-pass rule audit and compile-cache debugging checklist</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="视觉编码器放宽末段编译区间。下方列出三个独立融合开关的条件，序列并行还会按硬件能力注册矩阵乘与 Reduce-Scatter 融合。" font-family="var(--font-sans)">
+  <title>视觉编码器区间与融合规则核对</title>
+  <desc>视觉编码器放宽末段编译区间。下方列出三个独立融合开关的条件，序列并行还会按硬件能力注册矩阵乘与 Reduce-Scatter 融合。</desc>
   <defs>
     <marker id="cv-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -35,8 +35,8 @@
 
   <line x1="16" y1="192" x2="884" y2="192" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
-  <!-- Section 2: v0.30.0 Core Fusion Rules & Debugging Audit Grid -->
-  <text x="16" y="220" font-size="16" font-weight="700" fill="#17211f">② v0.30.0 本地三类核心融合规则门槛与编译取证核对</text>
+  <!-- Section 2: Core Fusion Rules & Debugging Audit Grid -->
+  <text x="16" y="220" font-size="16" font-weight="700" fill="#17211f">② 三个独立融合开关与编译取证</text>
   <text x="16" y="242" font-size="13.5" fill="#66716d">配置打开 ≠ 候选已注册 ≠ 图中真命中；核对本地规则与外部 npugraph_ex 改写须结合编译日志</text>
 
   <!-- 2x2 Rule Cards -->

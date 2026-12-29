@@ -33,6 +33,6 @@ texts:
   - { at: [110, 482], text: 上面三条分派路径统一汇入两类设备算子入口, note: true }
   - { at: [580, 482], text: Python 算子调用数不等于底层硬件核函数个数, note: true }
 pins:
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L95', symbols: [AscendRMSNorm] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/activation.py#L35-L55', symbols: [AscendSiluAndMul] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L106', symbols: [AscendRMSNorm] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/activation.py#L37-L59', symbols: [AscendSiluAndMul] }
   - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L308-L341', symbols: [AscendRotaryEmbedding] }

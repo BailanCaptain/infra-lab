@@ -32,21 +32,20 @@ chapters:
 order: 100
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L329'
-  - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L569-L629'
-  - 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L58-L202'
-  - 'vllm@ced6857a:vllm/platforms/interface.py#L1120-L1135'
-  - 'vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L631'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L958-L964'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1419-L1434'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650'
-  - >-
-    raw:sha256-7ce8d42352868661ff2d05ff5aca7b71feaa468f0ae4556e91a3b0af79dbddef.md#L1-L645
-  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L115-L131'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L269-L351'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L58-L202'
+  - 'vllm@62d4bc3c:vllm/platforms/interface.py#L1287-L1302'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L223-L357'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L661'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1047-L1065'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1465-L1642'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1141-L1236'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1335'
+  - 'raw:sha256-7ce8d42352868661ff2d05ff5aca7b71feaa468f0ae4556e91a3b0af79dbddef.md#L1-L645'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L115-L174'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1703-L1756'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: layers-and-hidden
@@ -59,7 +58,7 @@ relations:
     kind: builds-on
     note: 嵌入表在入口按编号取行，lm_head 在出口用同样形状的表给每个词打分，方向相反
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -139,7 +138,7 @@ $$Z = e^{-0.4} + e^{-0.5} + e^{0.2} + e^{2.1} + e^{0.8} + e^{1.0} = 0.670 + 0.60
 
 ## 放到标准模型：Qwen3-8B 的末层归一化、词表切分与出口流转
 
-**在 `v0.30.0` 主基线的 `Qwen3-8B`（词表 `151,936`、隐藏宽度 `4096`、`tie_word_embeddings = false`）上，单残差流走出第 `35` 层后先经最终 `model.norm`，再按 `logits_indices` 抽出末位打分行，经独立 `lm_head` 产出完整词表分数（交互演示见[模型探索 3D 第 15 步：末层 RMSNorm 与独立 LM Head](#/model?view=play&step=15)）。**
+**在 `v0.34.0` 主基线的 `Qwen3-8B`（词表 `151,936`、隐藏宽度 `4096`、`tie_word_embeddings = false`）上，单残差流走出第 `35` 层后先经最终 `model.norm`，再按 `logits_indices` 抽出末位打分行，经独立 `lm_head` 产出完整词表分数（交互演示见[模型探索 3D 第 15 步：末层 RMSNorm 与独立 LM Head](#/model?view=play&step=15)）。**
 
 与入口嵌入表核算（见 [embedding 的 Qwen3-8B 词表核算](embedding.md#放到标准模型qwen3-8b-的词表账与-tp2-查表)）首尾呼应，先核对 `Qwen3-8B` 出口在单卡 `TP = 1` 与双卡 `TP = 2` 下的静态开销（全模型显存口径见 [HF 模型目录解剖](hf-model-anatomy.md#完整算账对照qwen3-8b-vs-qwen3-30b-a3b)）：
 
@@ -164,14 +163,14 @@ file: lm-head-flow-qwen3
 
 ## 出口通信变体与架构扩展边界
 
-在标准「`logits_indices` 选行 → 本卡列切打分 → TP All-Gather 拼齐 → 按 `org_vocab_size` 去补齐列」之外，`v0.30.0` 昇腾实现还围绕长上下文与高并发扩展了三条可选分支：
+在标准「`logits_indices` 选行 → 本卡列切打分 → TP All-Gather 拼齐 → 按 `org_vocab_size` 去补齐列」之外，`v0.34.0` 昇腾实现还围绕长上下文与高并发扩展了三条可选分支：
 
 ```wiki-diagram
 file: lm-head-fig-gather-and-myths
 ```
 
 - **长上下文词表分片（`PCP > 1`）**：开启预填充上下文并行（Prefill Context Parallel，简称 PCP，把超长提示词切给多张卡分摊预填充计算）且 `enable_pcp_embedding_lmhead_weight_sharding = True`（默认开启，须 `PCP > 1` 才生效）时，词表沿 `PCP × TP` 联合切分，出口先做一次 PCP 词表 All-Gather，再做 TP All-Gather，最后裁剪补齐列。
-- **细粒度输出头 TP（`lmhead_tensor_parallel_size`）**：面向纯数据并行（DP）下 MoE 模型的单卡省显存方案——把输出头单独拉进独立分组切分，先交换隐藏向量、分段打分，再用 `lmhead_all_to_all` 把每行分数送回所属卡（仅允许 MoE 模型、规模须整除 DP 数，且与 PCP 词表分片、MRV2［Model Runner V2，`vllm-ascend` 新一代设备侧模型运行器］批分片采样互斥，详见[细粒度 TP](fine-grained-tp.md#不同模块需要不同通信)）。
+- **细粒度输出头 TP（`lmhead_tensor_parallel_size`）**：面向纯数据并行（DP）下 MoE 模型的单卡省显存方案——把输出头单独拉进独立分组切分，先交换隐藏向量、分段打分，再用 `lmhead_all_to_all` 把每行分数送回所属卡（为让各卡打分行数一致，运行器先补齐索引副本，算完再裁回实际行数。`lmhead_tensor_parallel_size` 默认 `1`，大于 `1` 时启用。仅允许 MoE 模型、规模须整除 DP 数，且与 PCP 词表分片、MRV2［Model Runner V2，`vllm-ascend` 新一代设备侧模型运行器］批分片采样互斥，详见[细粒度 TP](fine-grained-tp.md#不同模块需要不同通信)）。
 - **`skip_gather` 早退与异构旗舰全案**：当上层仅需本卡局部词表分片时，传入 `skip_gather = True` 会跳过跨卡收集与 `org_vocab_size` 裁剪、直接返回含补齐列的本地结果。至于 `GLM-5.3-Flash` 双机 TP8 的 `154,880` 词表分段打分（每卡 `19,360` 行 / `151.25 MiB`）、R1 `1.18 MiB` 收集载荷以及第 `45` 层 MTP 复用主模型 `lm_head` 省去双份显存的完整核算，已归档于 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
 
 拿齐完整 `[N, V]` 词表分数后，请求进入单轮选词的最后一站 [Sampling](sampling.md)，按温度与截断规则定下真正的输出 token 编号。
@@ -180,12 +179,11 @@ file: lm-head-fig-gather-and-myths
 
 在昇腾上配置词表切分、细粒度输出头 TP 或调用 `compute_logits` 出口路径时，需重点规避以下四类工程踩坑：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **直接调用 `ParallelLMHead.forward`** | `ParallelLMHead` 只作为权重容器供 `LogitsProcessor` 内部量化乘法调用 | 直接调用抛出 `RuntimeError: LMHead's weights should be used in the sampler.`；新模型适配应走 `compute_logits` |
 | **`skip_gather = True` 跳过词表裁剪** | 传入 `skip_gather = True` 时在收集前提前返回本卡结果，同时绕过末尾 `org_vocab_size` 裁剪 | 返回张量仍含为 64 对齐补出的空词表列，调用方必须自行屏蔽补齐列后再做归约 |
-| **细粒度 `lmhead_tp` 互斥与版本默认变化** | 仅限 MoE 模型且规模整除 DP 数；与 PCP 词表分片及 MRV2 `batch_sharded_sampling` 互斥；`v0.30.0` 默认 `0`，`v0.32.0rc+` 默认 `1`（`> 1` 启用） | 违反约束在启动校验抛 `AssertionError` / `ValueError`；升级 `v0.32.0rc+` 后自动化脚本须按 `> 1` 判断是否开启 |
-| **误传已移除的 `enable_reduce_sample`** | 早期历史实验开关在现役 `v0.30.0–main` 四版本均已彻底删除 | 在 `additional_config` 中保留该旧键会触发配置校验失败，应从启动命令中移除 |
+| **细粒度 `lmhead_tp`** | `lmhead_tensor_parallel_size` 默认 `1`，大于 `1` 才启用。只支持 MoE，分组大小须整除 DP 数 | 与 PCP 词表分片、`enable_batch_sharded_sampling` 互斥。违反约束会触发 `AssertionError` 或 `ValueError` |
 
 ## 对照源码
 
@@ -204,6 +202,6 @@ file: lm-head-fig-gather-and-myths
 
 ### 源码位置
 
-- **模型出口与并行输出头**：`vllm/model_executor/models/qwen3.py`（`Qwen3ForCausalLM` 构造 `lm_head` 与 `compute_logits`）[C2]；`vocab_parallel_embedding.py`（`ParallelLMHead`、`tie_weights` 与 `forward` 保护报错）与 `logits_processor.py` / `platforms/interface.py`（`_get_logits`、`skip_gather`、`_gather_logits` 及默认 `use_all_gather`）[C4]；下游衔接见 `v1/sample/sampler.py`。
-- **昇腾词表切分与选行调用**：`vllm_ascend/ops/vocab_parallel_embedding.py`（PCP/细粒度分片模式判定 `#L106-L122`、`AscendParallelLMHead`、`lmhead_all_to_all` 与 `AscendLogitsProcessor` `#L578-L594` 三路径）[C7][C13]；`ascend_config.py`（PCP 词表分片 `#L958-L964` 与 `lmhead_tensor_parallel_size` 校验 `#L1419-L1434`）及 `worker/model_runner_v1.py`（构造 `logits_indices` 仅挑末行并调 `compute_logits`；MRV2 中标准打分通过 `super().sample` 委派上游 `compute_sample_logits`，见上方版本切片）[C10]。
+- **模型出口与并行输出头**：`vllm/model_executor/models/qwen3.py`（`Qwen3ForCausalLM` 构造 `lm_head` 与 `compute_logits`）[C2]；`vocab_parallel_embedding.py`（`ParallelLMHead`、`tie_weights` 与 `forward` 保护报错）与 `logits_processor.py` / `platforms/interface.py`（`_get_logits`、`skip_gather`、`_gather_logits` 及默认 `use_all_gather`）[C4]；下游衔接见 `Sampler.sample`[C6]。
+- **昇腾选行与输出头**。`NPUModelRunner.sample` 在普通路径调用 `super().sample`，未启用批分片时，上游按 `logits_indices` 取行并交给 `compute_sample_logits`。细粒度输出头走单独的补齐、`compute_logits` 与裁剪路径。[C10][C11][C14] 词表分组和收集见 `AscendParallelLMHead` 与 `AscendLogitsProcessor`。[C7][C13]
 - **推导与实测边界**：6 词教学词表、隐藏向量 $h$ 与权重列均为教学设定[A]，Softmax 概率与 `Qwen3-8B` 显存/通信/算术强度由配置与 BF16 精度静态推导[D]，实际带宽占比与耗时需以实机轨迹确认[I]。

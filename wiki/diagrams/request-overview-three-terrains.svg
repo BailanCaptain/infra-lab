@@ -70,7 +70,7 @@
 
   <rect x="650" y="178" width="222" height="94" rx="6" fill="#faeab8" stroke="#c78300" stroke-width="1.4"/>
   <text x="761" y="206" font-size="14.5" font-weight="700" fill="#936300" text-anchor="middle">③ 末行词表打分与选号</text>
-  <text x="761" y="232" font-size="13.5" fill="#936300" text-anchor="middle">logits_indices → compute_logits</text>
+  <text x="761" y="232" font-size="13.5" fill="#936300" text-anchor="middle">末行 → compute_sample_logits</text>
   <text x="761" y="256" font-size="13.5" fill="#936300" text-anchor="middle">贪心或概率采样选出词编号</text>
 
   <!-- Bottom Prefill vs Decode Bottleneck Strip -->

@@ -64,17 +64,19 @@ order: 50
 sources:
   - 'https://arxiv.org/html/1706.03762v7'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L170'
-  - 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L225-L258'
-  - 'vllm@ced6857a:vllm/v1/attention/backend.py#L36-L45'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L632-L636'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1845-L1968'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L65-L173'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L244-L280'
+  - 'vllm@62d4bc3c:vllm/v1/attention/backend.py#L33-L42'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L633-L665'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/sfa_cp.py#L741-L758'
   - 'raw:sha256-7d2c441832b6dfd0350ca61862c6d7bd0be162c67d8d213eafe23d8cd5a0483d.md#L1-L845'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L897-L954'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1158-L1268'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1005-L1058'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1258-L1368'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L703'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L488-L509'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1084-L1168'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/sfa_cp.py#L955-L994'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: token
@@ -87,7 +89,7 @@ relations:
     kind: builds-on
     note: Q/K/V 线性投影、点积打分和输出投影都遵循矩阵乘与权重切分规则
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -256,7 +258,7 @@ $$\text{MultiHead}(X) = \text{Concat}(\text{head}_1, \dots, \text{head}_h) W_O, 
 
 ## 标准主干走读：Qwen3-8B 的 `32Q:8KV` GQA 与逐头 QK-Norm
 
-在 `v0.30.0` 主基线下，**`Qwen3-8B`** 全 `36` 层均采用标准 GQA，承接[矩阵乘与权重](matmul-and-weights.md#权重要占多少字节设备显存和主机内存怎么分开记)拆出的单层投影尺寸（`q_proj [4096, 4096]`、`k_proj / v_proj` 各 `[4096, 1024]`、`o_proj [4096, 4096]`，交互演示见[模型探索 3D 第 5 步：逐头 QK-Norm](#/model?view=play&step=5)）：
+在 `v0.34.0` 主基线下，**`Qwen3-8B`** 全 `36` 层均采用标准 GQA，承接[矩阵乘与权重](matmul-and-weights.md#权重要占多少字节设备显存和主机内存怎么分开记)拆出的单层投影尺寸（`q_proj [4096, 4096]`、`k_proj / v_proj` 各 `[4096, 1024]`、`o_proj [4096, 4096]`，交互演示见[模型探索 3D 第 5 步：逐头 QK-Norm](#/model?view=play&step=5)）：
 
 ```wiki-diagram
 file: attention-qkv-specimen-qwen3
@@ -273,7 +275,7 @@ file: attention-qkv-specimen-qwen3
 | `reshape_and_cache` + FIA 缩放因果汇合 | 输出 `[T, 32, 128]` → 拼接 `[T, 4096]` | 缩放 $1/\sqrt{128} \approx 0.0884$，因果 `sparse_mode = 3` |
 | 输出投影 `o_proj`（`TP > 1` 接 All-Reduce） | `[T, 4096]` → `[T, 4096]` | 无偏置，交回残差主干 |
 
-真机剖析锚点：在 `Ascend 910B3`（`Qwen3-8B`、`36` 层、`u=0.75`）的 Eager（即时逐算子执行）剖析中，统计范围包含一次 Prefill 和两步 Decode。36 层各执行 3 次，合计 `108` 次 **FIA** 核耗时 **`2.356 ms`**（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；不同序列长度下 FIA / PA 的实机 HBM 流量与时延扫参曲线暂无本站 `910B3` 实测）。异构混合模型（如 `GLM-5.3-Flash` 的 `34` 层 KDA + `11` 层零维 NoPE 稀疏 MLA、缩放 $1/\sqrt{256}=0.0625$）详见[GLM-5.3-Flash 异构混合注意力全景](glm-5-3-flash-attention-and-dsa.md#异构混合注意力全景34-层-kda-与-11-层稀疏-mla-如何分工)。
+历史真机剖析：在 `Ascend 910B3`（`Qwen3-8B`、`36` 层、`u=0.75`）的 Eager（即时逐算子执行）剖析中，统计范围包含一次 Prefill 和两步 Decode。36 层各执行 3 次，合计 `108` 次 **FIA** 核耗时 **`2.356 ms`**（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；不同序列长度下 FIA / PA 的实机 HBM 流量与时延扫参曲线暂无本站 `910B3` 实测）。异构混合模型（如 `GLM-5.3-Flash` 的 `34` 层 KDA + `11` 层零维 NoPE 稀疏 MLA、缩放 $1/\sqrt{256}=0.0625$）详见[GLM-5.3-Flash 异构混合注意力全景](glm-5-3-flash-attention-and-dsa.md#异构混合注意力全景34-层-kda-与-11-层稀疏-mla-如何分工)。
 
 ## 昇腾算子执行契约与建层断言边界
 
@@ -282,7 +284,7 @@ attention 随模型前向自动执行、无独立 CLI 开关（并行度与图�
 - **缩放系数 `scale` 须显式传入**：上游通用 `Attention(num_heads, head_size, scale, ...)`（默认 `AttentionType.DECODER`）不会自动替模型计算 $1/\sqrt{d}$；`Qwen3Attention` 显式传 `self.head_dim ** -0.5`。漏传必填的 `scale` 会在构造时触发 `TypeError`。传入数值但大小不合适，可能没有运行时报错，却改变权重分布。
 - **头数与 `TP` 整除断言**：建层强制校验 `total_num_heads % tp_size == 0`，且 `total_num_kv_heads` 和 `tp_size` 中较大者必须是较小者的整数倍（`>=` 时切分，`<` 时跨卡复制），违例在 `Qwen3Attention.__init__` 直接触发 `AssertionError`（`Qwen3-8B` `32Q:8KV` 常见配置有 `TP = 1 / 2 / 4 / 8`）。
 - **逐头 QK-Norm 与 RoPE 顺序不可颠倒**：`q_norm` 与 `k_norm` 独立维护增益且必须在 `rotary_emb` 之前执行，`v` 不做归一化与旋转；顺序颠倒会造成隐蔽的精度漂移。
-- **昇腾 `sparse_mode` 掩码编码约定**：`attention_v1.py` 将滑窗映射为 `sparse_mode = 4`、右下对齐因果映射为 `3`（本轮 $T$ 个查询对齐 $S$ 个键末尾，第 $r$ 行看 $0 \dots S-T+r$）、无掩码映射为 `0`（`v0.34.0+` 抽离 `_get_fia_mask_params` 并在 Eager 单词解码省去冗余掩码，见文末「对照源码 · [版本差异](#版本差异)」）。
+- **昇腾 `sparse_mode` 掩码编码约定**：`attention_v1.py` 将滑窗映射为 `sparse_mode = 4`、右下对齐因果映射为 `3`（本轮 $T$ 个查询对齐 $S$ 个键末尾，第 $r$ 行看 $0 \dots S-T+r$）、无掩码映射为 `0`。普通因果注意力在图捕获时保留 `3`，因为回放可能一次验证多个词。即时执行时，若解码段每条请求恰好一个查询，就能看见全部历史，可以省去显式掩码。`query_pre_quantized` 默认关闭，只有查询已经量化才应打开它，避免重复量化。
 
 | 下一站注意力专页 | 解决的核心问题 |
 | --- | --- |
@@ -295,9 +297,9 @@ attention 随模型前向自动执行、无独立 CLI 开关（并行度与图�
 
 ### 源码位置
 
-看 DCP 为什么关闭第二次因果裁剪，可以在 `sfa_cp.py` 里沿 `topk_indices` 往下读。索引器已经筛掉未来位置，`_remap_sparse_indices` 又把索引换成了本地 KV 坐标。第 1964–1968 行解释了为什么此时要传 `sparse_mode=0`[C7]。
+看 DCP 为什么关闭第二次因果裁剪，可以在 `sfa_cp.py` 里沿 `topk_indices` 往下读。索引器已经筛掉未来位置，`_remap_sparse_indices` 又把索引换成了本地 KV 坐标。算子调用前的注释说明了为什么此时要传 `sparse_mode=0`。[C7][C14]
 
-- **版本演进汇总**：`v0.30.0` 至 `main` 四版 `Attention`（`query_pre_quantized`）、`Qwen3Attention` 与 `_get_fia_mask_params` 演进见上方版本切片。
+- **掩码与查询量化**。`Attention` 通过 `query_pre_quantized` 判断查询是否已量化。昇腾的 `_get_fia_mask_params` 和分段解码的 `decode_skips_mask` 分别决定图捕获与即时执行时的掩码。[C12][C6][C13]
 - **论文与模型配置**：缩放点积公式、$\sqrt{d_k}$ 独立同分布方差论证、多头公式（$h=8, d_k=64$）与解码器 $-\infty$ 屏蔽见原论文第 3.1、3.2、4 节[S1]；`Qwen3-8B` 结构参数（`36` 层、`4096` 隐藏宽、`32Q:8KV`、`head_dim=128`）见官方配置[S2]；离线证据快照见[S8]。
-- **核心代码入口（`v0.30.0` 基线 `vllm@ced6857a` + `vllm-ascend@c09d3e20`）**：`Qwen3Attention` 构造（`QKVParallelLinear`、`RowParallelLinear`、`q_norm`/`k_norm`、`rotary_emb`）与前向顺序见 `qwen3.py`[C3]；通用 `Attention` 与 `AttentionType` 枚举见 `attention.py` 与 `backend.py`[C4][C5]；昇腾 `sparse_mode` 映射、FIA 主力调用、`reshape_and_cache` 写槽与 DCP 索引重映射见 `attention_v1.py` 与 `sfa_cp.py`[C6][C7][C9][C10]。
+- **核心代码入口（`v0.34.0` 基线 `vllm@62d4bc3c` + `vllm-ascend@4fdaeb39`）**：`Qwen3Attention` 构造（`QKVParallelLinear`、`RowParallelLinear`、`q_norm`/`k_norm`、`rotary_emb`）与前向顺序见 `qwen3.py`[C3]；通用 `Attention` 与 `AttentionType` 枚举见 `attention.py` 与 `backend.py`[C4][C5]；昇腾 `sparse_mode` 映射、FIA 主力调用、`reshape_and_cache` 写槽与 DCP 索引重映射见 `attention_v1.py` 与 `sfa_cp.py`[C6][C7][C9][C10]。
 - **真机剖析、数值出处与待核边界**：`Ascend 910B3` Eager 预填充和两步解码合计 `108` 次 FIA 核合计 `2.356 ms` 采自真机剖析快照[M11]；3 位置 4 维手算向量、8 位置 4 通道二维交互算例（总份数 `8`、输出 `[25, 15, 12.5, 7.5]`）为教学设定[A]；$1/\sqrt{128} \approx 0.0884$、$e^{11.31} \approx 81{,}634$、$e^{16} \approx 8{,}886{,}111$ 与单层形状流转由模型配置与代数式推出[D]；不同序列长度下昇腾 FIA / PA 算子的实机 HBM 读写量与时延扫参曲线暂无本站 `910B3` 真机实测[I]。

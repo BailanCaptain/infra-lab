@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 442" width="900" height="442" role="img" aria-label="v0.30.0 昇腾 GDN 线性注意力层混合批次前向分流图：在 causal_conv1d 之前先按 spec_sequence_masks 拆出投机行，非投机子批过短卷积后再由 split_non_spec 分 Prefill/Decode" font-family="var(--font-sans)">
-  <title>昇腾 GDN 线性注意力层（ops/gdn.py）前向执行流：输入投影后先在 causal_conv1d 之前按 spec_sequence_masks 与 token 索引拆出投机验证行，普通非投机子批（spec_sequence_masks is None）过短卷积后再由 split_non_spec 分 Prefill 分段并行与 Decode 逐词递推，最后拼回原行序并做单次 TP All-Reduce（KDA 走独立分派路径）。</title>
-  <desc>顶栏展示每卡隐藏向量经输入投影产出 q/k/v 及 β/衰减门/输出门后，在 causal_conv1d 之前先按 spec_sequence_masks 与两组 token 索引拆分投机验证行与普通行；右侧虚线标注无元数据试跑或空闲陪跑跳过短卷积与递推；中部左侧展示普通非投机子批（spec_sequence_masks is None）过 causal_conv1d 后由 split_non_spec 按 Prefill 分段并行与 Decode 逐词递推两路计算，右侧展示投机验证行独立过短卷积并走 1 个已确定位置 + K 个候选的多页状态验证；底部拼回原行序、经门控 RMSNorm 与行并行输出投影，最终执行本层唯一一次 TP All-Reduce。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 442" width="900" height="442" role="img" aria-label="v0.34.0 昇腾 GDN 线性注意力层混合批次前向分流图：在 causal_conv1d 之前先按 has_spec_decode 拆出投机行，非投机子批过短卷积后再由 split_non_spec 分 Prefill/Decode" font-family="var(--font-sans)">
+  <title>昇腾 GDN 线性注意力层（attention/gdn.py）前向执行流：输入投影后先在 causal_conv1d 之前按 has_spec_decode 与 token 索引拆出投机验证行，普通非投机子批（has_spec_decode 为假）过短卷积后再由 split_non_spec 分 Prefill 分段并行与 Decode 逐词递推，最后拼回原行序并做单次 TP All-Reduce（KDA 走独立分派路径）。</title>
+  <desc>顶栏展示每卡隐藏向量经输入投影产出 q/k/v 及 β/衰减门/输出门后，在 causal_conv1d 之前先按 has_spec_decode 与两组 token 索引拆分投机验证行与普通行；右侧虚线标注无元数据试跑或空闲陪跑跳过短卷积与递推；中部左侧展示普通非投机子批（has_spec_decode 为假）过 causal_conv1d 后由 split_non_spec 按 Prefill 分段并行与 Decode 逐词递推两路计算，右侧展示投机验证行独立过短卷积并走 1 个已确定位置 + K 个候选的多页状态验证；底部拼回原行序、经门控 RMSNorm 与行并行输出投影，最终执行本层唯一一次 TP All-Reduce。</desc>
   <defs>
     <marker id="lf-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -16,7 +16,7 @@
     </marker>
   </defs>
 
-  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">昇腾 GDN 线性注意力前向流（ops/gdn.py · 短卷积前先拆投机行 · KDA 另走分派）</text>
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">昇腾 GDN 线性注意力前向流（attention/gdn.py · 短卷积前先拆投机行 · KDA 另走分派）</text>
 
   <!-- Step 1: Projection -->
   <rect x="14" y="38" width="322" height="66" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
@@ -25,9 +25,9 @@
 
   <line x1="336" y1="71" x2="358" y2="71" stroke="#4d5652" stroke-width="1.8" marker-end="url(#lf-arr)"/>
 
-  <!-- Step 2: Pre-conv split by spec_sequence_masks BEFORE causal_conv1d -->
+  <!-- Step 2: Pre-conv split by has_spec_decode BEFORE causal_conv1d -->
   <rect x="362" y="38" width="302" height="66" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="376" y="61" font-size="14" font-weight="700" fill="#3a4f93">2. 卷积前按 <tspan font-family="var(--font-mono)">spec_sequence_masks</tspan> 分流</text>
+  <text x="376" y="61" font-size="14" font-weight="700" fill="#3a4f93">2. 卷积前按 <tspan font-family="var(--font-mono)">has_spec_decode</tspan> 分流</text>
   <text x="376" y="85" font-size="13" fill="#17211f">先于 <tspan font-family="var(--font-mono)" font-weight="700">causal_conv1d</tspan> 按索引拆出投机行</text>
 
   <!-- Right dashed bypass: Idle DP / profiling without attn_metadata -->

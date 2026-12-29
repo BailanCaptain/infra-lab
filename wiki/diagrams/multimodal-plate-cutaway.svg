@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 598" width="860" height="598" role="img" aria-label="多模态推理三级硬件流水线立体拆解剖面图：左侧 CPU 将原图切分为三维 PATCH GRID 并展开占位符，中段 ViT ENCODER 计算视觉特征并配合可选 EC CACHE，右侧按掩码原地覆写进 LLM TOKENS 占位槽并以三维 M-RoPE 注入 (T,H,W) 时空坐标" font-family="var(--font-sans)">
-  <title>多模态视觉编码到语言主干的三级物理流水拆解：前端 CPU 先将媒体切为 PATCH GRID 并在序列中预留等长占位槽；NPU 侧对未命中可选 EC CACHE 的媒体跑完 ViT ENCODER 产出视觉嵌入（开启 ScoreEncoderCacheManager 时按空槽充足直升或热度评分在两级池间晋升）；最终按占位掩码原地覆写进 LLM TOKENS 并由 M-RoPE 注入 (T, H, W) 三维坐标。</title>
+  <title>多模态视觉编码到语言主干的三级物理流水拆解：前端 CPU 先将媒体切为 PATCH GRID 并在序列中预留等长占位槽；NPU 侧对未命中可选 EC CACHE 的媒体跑完 ViT ENCODER 产出视觉嵌入（评分策略只记录晋升计划）；最终按占位掩码原地覆写进 LLM TOKENS 并由 M-RoPE 注入 (T, H, W) 三维坐标。</title>
   <desc>关联源码符号：_apply_hf_processor_main, ScoreEncoderCacheManager, should_promote, AscendMRotaryEmbedding</desc>
 
   <image href="./wiki-illustrations/multimodal-vit-cutaway.webp" x="124" y="132" width="612" height="324" preserveAspectRatio="xMidYMid meet"/>
@@ -54,9 +54,9 @@
   <g id="callout-eccache">
     <circle cx="23" cy="510" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
     <circle cx="23" cy="510" r="3.2" fill="#4c65b6"/>
-    <text x="38" y="515" font-size="14" font-weight="700" fill="#17211f">单级与可选两级编码缓存 (EC CACHE)</text>
-    <text x="38" y="539" font-size="12.5" fill="#4d5652">默认单级 FIFO；配 <tspan font-family="var(--font-mono)" font-weight="700">ScoreEncoderCacheManager</tspan> 启两级池</text>
-    <text x="38" y="562" font-size="12.5" fill="#3a4f93">空槽充足直升或按评分晋升（CPU 满按 FIFO 清零引用项）</text>
+    <text x="38" y="515" font-size="14" font-weight="700" fill="#17211f">单级缓存与评分策略 (EC CACHE)</text>
+    <text x="38" y="539" font-size="12.5" fill="#4d5652">默认单级 FIFO；<tspan font-family="var(--font-mono)" font-weight="700">ScoreEncoderCacheManager</tspan> 另计分</text>
+    <text x="38" y="562" font-size="12.5" fill="#3a4f93">评分只生成晋升计划，标准运行器未接通搬运</text>
   </g>
 
   <g id="callout-mrope">

@@ -9,7 +9,6 @@ legacyAnchors:
   定长物理块池怎么运转借块共享与归还: 物理块池怎么借怎么共享怎么归还
   一块到底占多少显存qwen3-8b-与-qwen3-30b-a3b-算账: 一块到底占多大空间qwen3-8b-与-qwen3-30b-a3b-实算
   ascend-910b3-真机切池实测对照: ascend-910b3-真机切池实测
-  昇腾-v0300-的块长对齐为什么默认-128何时变成-512: 昇腾上为什么默认-128-个词一块何时变成-512
   常用部署配方复制即跑: 上机部署与排错核对
   常用部署命令复制即跑: 上机部署与排错核对
   配方一单卡标准-bf16-部署省略---block-size平台自动锁-128: 单卡标准-bf16-部署省略---block-size平台自动对齐-128
@@ -41,26 +40,25 @@ chapters:
 sources:
   - 'https://arxiv.org/abs/2309.06180'
   - 'vllm@62d4bc3c:docs/design/paged_attention.md#L1-L80'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/ModelRunner_prepare_inputs.md#L45-L65'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L48'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L175-L225'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L203'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L801'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L265-L465'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L478-L530'
-  - 'vllm@ced6857a:vllm/config/cache.py#L71-L80'
-  - 'vllm@ced6857a:vllm/platforms/interface.py#L609-L646'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L405-L427'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/ModelRunner_prepare_inputs.md#L45-L65'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/non_contiguous_kv_cache.md#L1-L48'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L165-L207'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L107-L174'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L681-L840'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L498'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L558-L619'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L181-L207'
+  - 'vllm@62d4bc3c:vllm/platforms/interface.py#L760-L798'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L660-L707'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1768-L1773'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1446-L1554'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L152'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L897-L954'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1528-L1629'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L103-L143'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L964-L1037'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1686-L1740'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L389'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1258-L1300'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L294-L1077'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: kv-cache
@@ -70,7 +68,7 @@ relations:
     kind: builds-on
     note: 请求随时进场、长短交错退场的连续批处理调度，正是传统连续预留产生外部碎片与并发瓶颈的直接诱因
 contradicts: []
-updated: '2026-12-11'
+updated: "2026-12-28"
 ---
 
 ## 显存明明还空着，为什么放不下新请求？
@@ -163,7 +161,7 @@ $$n_{\text{kv,local}} = \max\!\left(1,\, \frac{n_{\text{kv}}}{T}\right), \qquad 
 
 注意最前面的 $n_{\text{kv,local}}$：以下要求查询头数能被张量并行度（TP）整除。分配 KV 头时，当卡数 $T \le n_{\text{kv}}$ 且整除时，每卡分得 $n_{\text{kv}} / T$ 个互不重叠的 KV 头，单卡单块显存随卡数等比缩小；若 $T > n_{\text{kv}}$ 且为 KV 头数的整数倍，每卡仍须保底复制 `1` 个完整 KV 头（$n_{\text{kv,local}} = 1$），单卡单块显存不再继续减半——例如总 KV 头只有 `4` 个的 `Qwen3-30B-A3B` 扩到 `TP = 8` 时，每卡单块仍占 **`3 MiB`** 而非 `1.5 MiB`，此时扩容并发容量应改用 DP 或 KV 量化（规则见 [GQA 张量并行](gqa.md#张量并行时kv-头不够分就要复制)）。
 
-把 `v0.30.0` 主基线的两款标准模型——`Qwen3-8B`（36 层、8 个 KV 头）与 `Qwen3-30B-A3B`（48 层、4 个 KV 头）——按 `1:1` 真实面积画在一起，就能直观看出单块体积为什么由“本卡 KV 头数 × 层数”共同决定：
+把 `v0.34.0` 主基线的两款标准模型——`Qwen3-8B`（36 层、8 个 KV 头）与 `Qwen3-30B-A3B`（48 层、4 个 KV 头）——按 `1:1` 真实面积画在一起，就能直观看出单块体积为什么由“本卡 KV 头数 × 层数”共同决定：
 
 ```wiki-diagram
 file: paged-attention-specimen-qwen3-blocks
@@ -187,7 +185,7 @@ file: paged-attention-specimen-qwen3-blocks
 
 ### Ascend 910B3 真机切池实测
 
-这次启动先从进程预算扣掉权重、激活峰值和框架外开销，按日志显示精度约为 `51.81 − 15.29 − 0.20 − 0.03 ≈ 36.29 GiB`。后续捕获图另占约 `2.59 GiB`，要为它留余量，不能在这条日志里再减一次。对照 `Ascend 910B3`（单卡进程可见总显存 `60.96 GiB`、`CANN 9.1.0`、`v0.30.0` 默认 `block_size = 128`）上的真机启动日志，实际切出的块池容量如下（完整实录见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
+这次启动先从进程预算扣掉权重、激活峰值和框架外开销，按日志显示精度约为 `51.81 − 15.29 − 0.20 − 0.03 ≈ 36.29 GiB`。后续捕获图另占约 `2.59 GiB`，要为它留余量，不能在这条日志里再减一次。对照 `Ascend 910B3`（单卡进程可见总显存 `60.96 GiB`、`CANN 9.1.0`，历史实测采用 `block_size = 128`）上的真机启动日志，实际切出的块池容量如下（完整实录见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
 
 | 实测模型与拓扑（`Ascend 910B3`，默认 `block_size = 128`） | 每卡可用 KV 池 | 实测物理块池 / 总 token 位置 |
 | --- | ---: | --- |
@@ -200,20 +198,20 @@ file: paged-attention-specimen-qwen3-blocks
 
 ## 昇腾上为什么默认 128 个词一块，何时变成 512？
 
-如果读过 GPU 教程，你可能会记得上游 `CacheConfig` 在 `v0.30.0` 把基准默认块长定为 `16`（更高版本的演进见版本切片），但 `vllm-ascend` 始终默认锁定 **`block_size = 128`**。
+上游 `CacheConfig.DEFAULT_BLOCK_SIZE` 是 `64`。在昇腾上启动普通 `Qwen3-8B` 服务，不传块长时平台会选 **`128`**。查看配置时要分清上游初值和平台最终采用的值。
 
-把块长从 `16` 增至 `128`，同一条长度能被 `128` 整除的序列只需要原来八分之一的块表列数，也满足 `C8 INT8` 路径的 `32` 倍数要求。代价是单条序列最后一块可能多空出一些位置。后端支持的块长要看具体算子，不能从 DMA 搬运或 NZ 排布直接推定。详见[昇腾 FlashAttention（FIA）](ascend-flash-attention.md)。
+以同一条长序列为例，把块长从 `16` 增至 `128`，若序列长度能被 `128` 整除，就只需要原来八分之一的块表列数，也满足 `C8 INT8` 路径的 `32` 倍数要求。代价是单条序列最后一块可能多空出一些位置。后端支持的块长要看具体算子，不能从 DMA 搬运或 NZ 排布直接推定。详见[昇腾 FlashAttention（FIA）](ascend-flash-attention.md)。
 
-在 `v0.30.0` 下，最终生效的 `block_size` 由 `NPUPlatform` 的 `refresh_block_size` 与 `update_block_size_for_backend` 两道关口协同拍板。这也是最容易让人困惑的地方——**命令行里手传 `--block-size 16`，在昇腾常规部署里并不会按 16 生效**：
+在 `v0.34.0` 下，最终生效的 `block_size` 由 `NPUPlatform` 的 `refresh_block_size` 与 `update_block_size_for_backend` 两道关口协同拍板。这也是最容易让人困惑的地方——**命令行里手传 `--block-size 16`，在昇腾常规部署里并不会按 16 生效**：
 
-| 启动配置场景 | `v0.30.0` 生效块长 | 触发条件与运行时行为 |
+| 启动配置场景 | `v0.34.0` 生效块长 | 触发条件与运行时行为 |
 | --- | --- | --- |
 | **省略 `--block-size`**（BF16 / FP16 / C8 INT8） | **`128`** | `refresh_block_size` 与 `AscendAttentionBackend` 首选块长一致落定 `128`；开启 `C8 INT8` 时额外校验块长为 `32` 的整数倍 |
 | **显式传 `--block-size 16 / 32 / 64`**（常规模型） | **自动重置回 `128`** | 只要 `enable_prefix_caching` 或 `enable_chunked_prefill` 任一开启（V1 默认双开），即打印一条 `info` 提示日志 `Block size is set to 128 if prefix cache or chunked prefill is enabled.` 并改回 `128`；开启轻量融合图加速模式 `xlite` 且传入值大于 `128` 时也会钳回 `128` |
 | **开启 `--kv-cache-dtype mxfp8`**（Ascend 950 / `A5` `C8_MXFP`，微缩放 8 位块浮点缓存量化） | **`512`（或其整数倍）** | 量化融合注意力内核 **QFA** 要求整 `512` 词一块（`A5_C8_MXFP_KV_CACHE_BLOCK_SIZE = 512`）：省略 `--block-size` 时自动抬升为 `512`；显式错传 `16` 或 `128` 等非 `512` 倍数会直接抛出 `ValueError: C8_MXFP requires --block-size to be a multiple of 512.` |
 | **特殊模型与混合架构**（`deepseek_v4` / Attention+Mamba） | **按模型规则对齐** | `deepseek_v4` 限定 `{32, 64, 128}`（越界打印告警并改回 `32`）；Attention+Mamba 混合模型跳过通用 `128` 覆盖，交由多缓存组对齐逻辑处理 |
 
-块长定下来之后，每层 HBM 里的缓存张量默认按 `(2, num_blocks, block_size, num_kv_heads, head_size)` 排布；若将环境变量 `VLLM_KV_CACHE_LAYOUT` 设为 `LBHNC` 或 `HND`，轴顺序则切换为 `(2, num_blocks, num_kv_heads, block_size, head_size)`。在 `v0.30.0` 的 `Ascend 910B3` 上，默认共享单块布局下通过步长视图拆出的 K / V 张量跨页不连续，Eager 模式剖析已实测触发整池连续化复制热点，细节见 [Ascend 910B3 整池 KV 非连续物化剖析](../sources/ascend-910b3-measured-baseline.md#1-整池-kv-非连续物化与稠密-tp18-单调负扩展)。
+注意力后端查询内核块长时可接收 `kv_cache_spec`。块长定下来之后，每层 HBM 里的缓存张量默认按 `(2, num_blocks, block_size, num_kv_heads, head_size)` 排布；若将环境变量 `VLLM_KV_CACHE_LAYOUT` 设为 `LBHNC` 或 `HND`，轴顺序则切换为 `(2, num_blocks, num_kv_heads, block_size, head_size)`。在 `Ascend 910B3` 的历史实测中，默认共享单块布局下通过步长视图拆出的 K / V 张量跨页不连续，Eager 模式剖析已实测触发整池连续化复制热点，细节见 [Ascend 910B3 整池 KV 非连续物化剖析](../sources/ascend-910b3-measured-baseline.md#1-整池-kv-非连续物化与稠密-tp18-单调负扩展)。
 
 真正跑前向计算时，写路径先调 `reshape_and_cache` 按 `slot_mapping` 把本步新算出的 K、V 离散落槽；读路径对 Decode、前缀命中与分块续算等已有历史路径把 `block_table` 和 `block_size` 直接交给融合算子 `FIA`（`npu_fused_infer_attention_score`）或稀疏注意力算子 `SFA` 原地跨块读取（无历史的首次 `PrefillNoCache` 则直接读取本步连续 K、V，`block_table=None`，同时仍由写路径落槽留存）。因此在 Profiling 里只看到 `FIA` 而没有看到同名 `PagedAttention` 算子，并不代表分页没有生效——分页是 KV 缓存的存储与寻址方式，主力算子已经原生接管了跨块读取[^pa-branch]。至于混合模型里“调度分配块长、内核 128 块长、压缩索引与线性状态页”四套尺寸怎么在各缓存组的块表里对齐并换算成 `slot_mapping`，下一站 [Block Table](block-table.md) 会顺着这里继续展开。
 
@@ -245,7 +243,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 常见报错与配置边界核对
 
-| 现象 / 报错线索 | 触发条件（`v0.30.0` 主基线） | 核对与处理 |
+| 现象 / 报错线索 | 触发条件（`v0.34.0` 主基线） | 核对与处理 |
 | --- | --- | --- |
 | 启动抛 `ValueError: C8_MXFP requires --block-size to be a multiple of 512.` | 开启 `--kv-cache-dtype mxfp8`（Ascend 950 / `A5` `C8_MXFP`）时同时手传了 `16` 或 `128` 等非 `512` 倍数块长 | 省略 `--block-size` 让平台自动抬升为 `512`，或显式传 `512` 的整数倍 |
 | 运行期抛 `ValueError: Cannot get ... free blocks from the pool` | 常规路径块池耗尽时 `allocate_slots` 返回 `None` 交由调度器排队或抢占；绕过余量检查直接向空队列要块会触发此防线 | 线上持续监控 `num_preemptions` 与 KV 显存水位，必要时收紧并发或调大可用块池 |
@@ -257,7 +255,6 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 源码位置
 
-- **版本演进汇总**：`v0.30.0` 至 `main` 四版上游 `DEFAULT_BLOCK_SIZE`（`16 → 64`）、昇腾 `refresh_block_size` 收口 `128 / 512` 与内核块长接口演进见上方版本切片。
 - **分页原理与官方设计文档**：SOSP'23 原始论文给出虚拟内存分页类比、末块内部碎片上界与前缀共享模型[S1]；上游 `paged_attention.md` 区分 KV 逻辑/物理块与硬件线程块[S2]；昇腾设计文档定义块表逻辑到物理地址翻译、槽位映射与非连续分页视图[S3][S4]。
 - **块元数据结构与 `BlockPool` 核心状态结构**：`KVCacheBlock` 定义 `block_id`、`ref_cnt` 与 `is_null`[C5]；`BlockPool.__init__` 永久弹出 0 号 `null_block`，`get_new_blocks`、`touch`、`is_block_writable` 与 `free_blocks` 实现借块、共享及 LIFO/LRU 双端归还[C6][C7]；`KVCacheManager` 驱动每步匹配与分配[C8]。
 - **单块字节数、块长对齐与读写算子接入**：`AttentionSpec.page_size_bytes` 定义单层页字节[C9]；`CacheConfig.block_size`、`NPUPlatform` 与 `refresh_block_size` 完成 `128 / 512` 块长校准[C10][C12][C14]；`AscendAttentionBackend` 经 `reshape_and_cache` 按槽写入[C19]、将 `block_table` 直传 FIA 原地跨块读取并做 `C8 INT8` 32 倍数断言[C16][C17]，独立同名算子由 `using_paged_attention` 门控[C18]。

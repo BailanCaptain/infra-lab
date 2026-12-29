@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 580" width="1160" height="580" role="img" aria-label="昇腾 MLA 双路径执行蓝图：顶部双行图例区分前向逻辑、常驻潜缓存状态、MLAPO 融合算子与硬约束；上区展示入口低秩压缩、双 NoPE 写缓存分支与卡上常驻潜缓存及保址权重；下区对比 Prefill 高密度展开路径与 Decode 矩阵吸收及 MLAPO 融合前处理路径" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾 MLA 双路径执行蓝图（v0.30.0 主基线）</title>
-  <desc>T1 系统架构蓝图：展示昇腾 AscendMLAImpl 在 v0.30.0 主基线下的完整运行结构。上区左侧为入口低秩下投影（c_kv 512 维、独立 q_lora_rank 不进缓存）与双写缓存分支（_exec_kv_no_rope vs _exec_kv_mla_nope），右侧为卡上常驻 STATE（vLLM 记为 1 个 KV 头、TP 逐卡复制完整潜缓存、加载后 kv_b_proj 拆 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 展开高密度矩阵乘，右为 Decode 矩阵吸收与 npu_mla_prolog_v3（MLAPO，纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点）。</desc>
+  <title>昇腾 MLA 双路径执行蓝图（v0.34.0 主基线）</title>
+  <desc>T1 系统架构蓝图：展示昇腾 AscendMLAImpl 在 v0.34.0 主基线下的完整运行结构。上区左侧为入口低秩下投影（c_kv 512 维、独立 q_lora_rank 不进缓存）与双写缓存分支（_exec_kv_no_rope vs _exec_kv_mla_nope），右侧为卡上常驻 STATE（vLLM 记为 1 个 KV 头、TP 逐卡复制完整潜缓存、加载后 kv_b_proj 拆 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 展开高密度矩阵乘，右为 Decode 矩阵吸收与 npu_mla_prolog_v3（MLAPO，纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点）。</desc>
   <defs>
     <marker id="mlat-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
@@ -20,7 +20,7 @@
   </defs>
 
   <!-- Title & Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 MLA 双路径执行蓝图（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 MLA 双路径执行蓝图（v0.34.0 主基线）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Prefill 展开 vs Decode 矩阵吸收 + MLAPO 融合前处理 · 常驻潜缓存 STATE</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -100,7 +100,7 @@
   <text x="886" y="146" font-size="13" font-weight="700" fill="#3a4f93">加载拆分与保址权重</text>
   <text x="886" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">kv_b_proj → W_UK_T, W_UV</text>
   <text x="886" y="190" font-size="12" font-weight="700" fill="#8f3229">强断言 UnquantizedLinear</text>
-  <text x="886" y="212" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">replace_parameter(prefer_copy)</text>
+  <text x="886" y="212" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">replace_parameter</text>
   <text x="886" y="234" font-size="12" fill="#4d5652">图捕获与 RL 重载地址不变</text>
   <text x="886" y="258" font-size="12" fill="#66716d">非 MLAPO 时 W_UK_T 可转 NZ</text>
 

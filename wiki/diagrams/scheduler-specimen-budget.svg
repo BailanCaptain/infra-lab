@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 606" width="1040" height="606" role="img" aria-label="vLLM V1 统一 Scheduler 单步闭环蓝图：上层为 schedule() 双阶段排班（先 running 续跑与按策略抢占循环、再 waiting 前缀查表借块）、A/B/C/D 20 位置预算按比例示意条与常驻双队列/块池 STATE；下层为增量 SchedulerOutput 打包、Worker 执行与步末 update_from_output 销账还块" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>vLLM V1 统一 Scheduler 单步闭环蓝图：双阶段排班、增量同步与步末销账（v0.30.0 主基线）</title>
-  <desc>架构蓝图：展示 EngineCore 进程内 Scheduler.schedule() 每步统一按「num_tokens_with_spec + num_output_placeholders - num_computed」先续 running（缺块查连接器止损后按 fcfs/priority 策略抢占退回 waiting）、再用余量接纳 waiting（full_isl 预检与前缀查表借块），辅以 A/B/C/D 20 位置预算按 1:1:18 比例分配示意；随后打包增量 SchedulerOutput 广播至 Worker 执行，并在步末通过 update_from_output() 处理投机拒稿回退、停止判定与 _free_request 归还块池。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 606" width="1040" height="606" role="img" aria-label="调度器先分配位置和缓存块，再发执行计划。连续请求只传增量，抢占恢复按新请求重发。结果回来后按拒绝数修正进度并归还已结束请求的块。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>调度器的双阶段排班、增量同步与结果更新</title>
+  <desc>调度器先分配位置和缓存块，再发执行计划。连续请求只传增量，抢占恢复按新请求重发。结果回来后按拒绝数修正进度并归还已结束请求的块。</desc>
   <defs>
     <marker id="tb-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title and Subtitle -->
-  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">vLLM V1 统一 Scheduler 单步闭环蓝图：双阶段排班、增量同步与步末销账（v0.30.0）</text>
+  <text x="14" y="25" font-size="15.5" font-weight="700" fill="#17211f">vLLM V1 统一调度器：排班、增量同步与结果更新（v0.34.0）</text>
   <text x="1026" y="25" text-anchor="end" font-size="12" fill="#66716d">EngineCore 进程内 · 不分 prefill/decode · 统一算「应算 − 已算」</text>
 
   <!-- Two-Row Semantic Legend Strip -->
@@ -118,7 +118,7 @@
   <text x="38" y="445" font-size="13.5" font-weight="700" fill="#936300">③ 打包增量 SchedulerOutput</text>
   <text x="38" y="464" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">scheduled_new / cached_reqs</text>
   <text x="38" y="485" font-size="12" fill="#4d5652">• 新入传完整元数据，续跑传差分</text>
-  <text x="38" y="504" font-size="12" fill="#4d5652">• 恢复时 MRV1 走 cached，MRV2 走 new</text>
+  <text x="38" y="504" font-size="12" fill="#4d5652">• 抢占恢复按新请求重发完整状态</text>
   <text x="38" y="523" font-size="12" fill="#4d5652">• 附带 finished_req_ids / preempted</text>
   <text x="38" y="542" font-size="12" fill="#936300">• _update_after_schedule 提前推进已算</text>
   <text x="38" y="561" font-size="12" fill="#4d5652">• 经 SHM 广播至各 NPUWorker 执行</text>

@@ -38,23 +38,26 @@ chapters:
   - '03'
 order: 50
 sources:
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L290'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L413-L513'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2271-L2302'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L920-L1115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1248-L1268'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L984-L1215'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1348-L1386'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L355-L381'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L6186-L6240'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L515'
-  - 'vllm@ced6857a:vllm/v1/attention/selector.py#L54-L120'
-  - 'vllm@ced6857a:vllm/config/attention.py#L35-L70'
-  - 'vllm@ced6857a:vllm/model_executor/layers/attention/mla_attention.py#L488-L505'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L11-L149'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L1347-L1400'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L803-L841'
+  - 'vllm@62d4bc3c:vllm/v1/attention/selector.py#L58-L123'
+  - 'vllm@62d4bc3c:vllm/config/attention.py#L38-L80'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/mla_attention.py#L524-L543'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/flash_attention.md#L1-L156'
   - 'https://arxiv.org/abs/2205.14135'
   - 'https://arxiv.org/abs/2407.08608'
   - 'raw:sha256-09edf6e76e4698e7dc9a9f1c5517fe527f3e05c8ca2e288d8ca828bd8072249d.md#L1-L152'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2194-L2222'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L406-L429'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L60-L108'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L483-L504'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: npu-platform
@@ -82,7 +85,7 @@ relations:
     kind: builds-on
     note: Runner 归拢注意力组所用的分组键正来自该页讲的缓存规格（spec）
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -93,7 +96,7 @@ rawSources:
 
 ## 这一层的注意力，最后是谁在算？
 
-模型层在代码中只声明自己采用哪种注意力机制；至于用哪份状态布局、按什么格式组织这批切词单元（token）的寻址元数据、最终调用哪颗芯片算子，全部由**注意力后端（attention backend）**接管。先看最常见的标准同构模型：`v0.30.0` 主基线下的 **`Qwen3-8B`** 全 36 层均采用分组查询注意力（**GQA**，`32Q:8KV` 表示每 4 个查询头共享 1 组键值头，单头维度 `128`）：
+模型层在代码中只声明自己采用哪种注意力机制；至于用哪份状态布局、按什么格式组织这批切词单元（token）的寻址元数据、最终调用哪颗芯片算子，全部由**注意力后端（attention backend）**接管。先看最常见的标准同构模型：`v0.34.0` 主基线下的 **`Qwen3-8B`** 全 36 层均采用分组查询注意力（**GQA**，`32Q:8KV` 表示每 4 个查询头共享 1 组键值头，单头维度 `128`）：
 
 ```wiki-diagram
 file: attention-backend-choice-qwen3
@@ -116,7 +119,7 @@ file: attention-backend-choice-qwen3
 
 ## 昇腾平台怎样为每一层挑选后端？
 
-把 `v0.30.0` 及后续版本里的昇腾后端选择逻辑摊开，共有**「模型层直报旁路」**与**「平台 `get_attn_backend_cls` 三级门控 + 三元组 4 项查表」**两条主线：
+先看模型层有没有直接指定后端。若交给平台选择，再按下图检查专用快速路径、硬件兼容族、上下文并行和通用映射。
 
 ```wiki-diagram
 file: attention-backend-family-fig-selector-tree
@@ -125,7 +128,7 @@ file: attention-backend-family-fig-selector-tree
 顺着决策树逐关核对：
 
 1. **旁路：线性注意力层直报**：KDA / GDN（带遗忘门的线性注意力）等固定状态层不经过平台通用后端表，而是由模型层直接声明 `AscendGDNAttentionBackend` 等线性后端；它虽不按位置存 K/V，但固定形状的递推矩阵与短卷积状态（含为投机回退预留的多份副本）仍由 Runner 按独立缓存规格纳入统一缓存池分配管理。
-2. **关口 1 · 前置特判（FA3 与后续新增快速分支）**：在 `v0.30.0` 中，未开启预填充上下文并行（PCP）且强化学习配置 `rl_config.enabled` 与 `rl_config.enable_training_consistency` 同为真时，命中训推一致专用后端 **`AscendFABackend`**（`fa3_v1`）。从 `v0.32.0rc` 起，该关口后继续依次尝试面向 A5 局部草稿的 CANN **FA**（`fa_v1`）与面向兼容模型的 **`flash_attention_v3`**，并对声明了 `supported_kv_cache_dtypes` 的后端校验缓存精度。
+2. **关口 1 · 专用路径**。未开预填充上下文并行（PCP）时，先检查强化学习训推一致配置，符合条件走 `fa3_v1.AscendFABackend`，再检查局部草稿的 CANN FA。接下来的 `_validate_flash_attn_npu_3` 检查硬件与模型条件，覆盖 MiniMax、Step5、Qwen 或局部 GLM DFlash2。模型名相符仍要满足具体配置。
 3. **关口 2 · 硬件兼容族（310P）**：若当前硬件画像属于 `COMPATIBILITY` 兼容族（如 Atlas 300I Duo / 310P），落入专用后端 `AscendAttentionBackend310`。
 4. **关口 3 · 预填充上下文并行（`use_pcp`）**：开启 PCP 时改查独立的 MRV2 PCP 映射表，表内缺项直接抛 `NotImplementedError`。
 5. **默认主干 · 三元组 `(use_mla, use_sparse, use_compress)` 四项映射表**：
@@ -136,7 +139,7 @@ file: attention-backend-family-fig-selector-tree
 
 ### Runner 怎样把层归拢成组
 
-后端不是每来一个 token 就逐层临时查表。Runner 在启动初始化时遍历每个缓存组内的层，查询各层报出的后端类，再用**「后端完整类名 + 缓存规格（[KV cache spec](kv-cache-spec.md)）」**作分组键将层归拢成若干注意力组，每组只建 1 个元数据构建器（metadata builder）。键相同的层共享同一次元数据构建，机制或规格不同的层自动落进不同组：
+后端不是每来一个 token 就逐层临时查表。Runner 在启动初始化时遍历每个缓存组内的层，查询各层报出的后端类，再用**「后端完整类名 + 缓存规格（[KV cache spec](kv-cache-spec.md)）+ 头数」**作分组键将层归拢成若干注意力组，每组只建 1 个元数据构建器（metadata builder）。键相同的层共享同一次元数据构建，机制或规格不同的层自动落进不同组：
 
 | Runner 提供的公共输入 | 后端元数据构建器据此确定什么 |
 | --- | --- |
@@ -161,29 +164,29 @@ file: attention-backend-family-fig-selector-tree
 同构模型全层共用 1 个后端，而异构混合模型（如同时包含线性注意力与稀疏多头潜在注意力的架构）则会打破“一模型一后端”和“一层一后端”两个直觉：
 
 - **一层可注册多个缓存条目**：例如稀疏 MLA 层除了主注意力模块外，还可以挂载专管压缩索引池（indexer K pool）与尾状态的纯缓存模块——这些模块前向为空，却各自向 Runner 上报专用缓存后端，以便 Runner 按独立规格分配物理页（如同一层拆成三个分组键）。
-- **版本门控与分层并行限制**：模型层经自定义算子表（`CustomOp`）替换成昇腾实现时，须核对目标版本是否带注册门控；开启上下文并行（PCP / DCP）前更必须逐类层核对——框架存在通用 PCP 管理器不等于混合模型的所有层都已放开，整座模型的并行上限受限于**最保守的那一类层**，只要同模型里任一线性层或索引器层尚未支持，整模启动或预填充即会被拒（例如 `v0.30.0` 下 KDA 与稀疏索引器均拒绝 PCP/DCP，自 `v0.32.0rc+` 起逐步放开 PCP 而仍拒绝 DCP）。
+- **版本门控与分层并行限制**：模型层经自定义算子表（`CustomOp`）替换成昇腾实现时，须核对目标版本是否带注册门控；开启上下文并行（PCP / DCP）前更必须逐类层核对——框架存在通用 PCP 管理器不等于混合模型的所有层都已放开，整座模型的并行上限受限于**最保守的那一类层**，只要同模型里任一线性层或索引器层尚未支持，整模启动或预填充即会被拒。例如 GLM-Next 的 KDA 通过 `Glm5NextPCPMetadataMixin` 接入 PCP 元数据，KPool 索引器也能处理 PCP 分片，索引器仍拒绝解码上下文并行（DCP）。
 
 双机 16 卡异构模型（34 层 KDA + 11+1 层稀疏 MLA）的三条目缓存注册、2051 位置上界与 `33.6 / 370 MFLOP` 访存开销已完整归档至[GLM-5.3-Flash 分册一：133K 满长访存开销与注意力后端三条目注册](glm-5-3-flash-attention-and-dsa.md#133k-满长访存账与注意力后端三条目注册)。
 
 ## 后端选路约束与报错核对
 
-| 边界项 / 高频踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 高频踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **开 `rl_config` 训推一致 FA3 却配了 `FULL_DECODE_ONLY` 或滑窗** | `AscendFAImpl` 拒绝滑动窗口与非 eager 的 `FULL_DECODE_ONLY`，也拒绝 MLA / SFA | 改为 `PIECEWISE` 图模式或 eager；确认模型为密集 MHA/GQA 且已安装带 `flash_attn_with_kvcache` 的 `flash_attn_npu_v3` |
 | **MLA / SFA 模型强开 FA3 训推一致** | `_validate_fa3_backend` 直接抛出 `ValueError: FA3 backend does not support MLA and SFA.` | 仅在密集 MHA/GQA 模型启用 `fa3_v1` |
 | **期望 Decode 走 PA 算子却一直留在 FIA** | 须同时满足 `DecodeOnly`、无滑窗、无投机、`FULL_DECODE_ONLY` 且 `num_tokens` 命中显式配置的 `pa_shape_list` | 在 `--additional-config` 配置 `pa_shape_list` 并核对图模式与模型特性 |
-| **稀疏索引器或线性层下盲目开启 PCP / DCP** | `v0.30.0` 下 KDA 预填充与 `Glm5NextKPoolIndexerBackend` 均拒绝 `PCP > 1` / `DCP > 1`（`v0.34.0+` 仍拒 DCP） | 先逐类层核对版本支持矩阵，不可仅凭平台支持通用 PCP 推断整模可用 |
+| **混合模型并行失败** | KDA 的头数须能被 TP 与 PCP 的联合分片数整除，KPool 拒绝 DCP | 分开查头数、PCP 切分和 DCP 配置 |
 | **自定义层或缓存模块重名注册** | 前向上下文对所有注意力层与纯缓存层做唯一名校验，重名抛 `ValueError: Duplicate layer name` | 为同一层下挂的辅助缓存模块分配全局唯一 `prefix` / 名称 |
-| **向不支持的后端传 `--kv-cache-dtype`（`v0.32.0rc+`）** | `v0.32.0rc+` 的 `get_attn_backend_cls` 对声明了 `supported_kv_cache_dtypes` 的后端自动校验缓存精度 | 按报错提示里的可用精度列表调整 `--kv-cache-dtype` |
+| **缓存精度不支持** | 仅当选中的后端类自己声明 `supported_kv_cache_dtypes` 才在平台检查 | 对照 `ValueError` 给出的设备可用值调整 `--kv-cache-dtype` |
 
 ## 对照源码
 
 ### 怎么开与报错核对
 
-通用注意力后端通过上游 `AttentionConfig.backend`（默认 `"auto"` 或 `None` 自动选择）进入平台 `NPUPlatform.get_attn_backend_cls`[C9]；`v0.30.0` 下开启 `fa3_v1` 须关闭 PCP 并同时置 `rl_config.enabled = True` 与 `rl_config.enable_training_consistency = True`[C1]。典型报错包括：MLA/SFA 请求 FA3 报 `FA3 backend does not support MLA and SFA.`，缺包或缺少 `flash_attn_with_kvcache` 抛 `ValueError`，滑窗或非 eager `FULL_DECODE_ONLY` 在 `AscendFAImpl.__init__` 被拒[C2]；稀疏索引器在 `v0.30.0` 构造期拒绝 PCP/DCP[C8]。
+通用注意力后端通过上游 `AttentionConfig.backend`（默认 `"auto"` 或 `None` 自动选择）进入平台 `NPUPlatform.get_attn_backend_cls`[C9]；`v0.34.0` 下开启 `fa3_v1` 须关闭 PCP 并同时置 `rl_config.enabled = True` 与 `rl_config.enable_training_consistency = True`[C1]。典型报错包括：MLA/SFA 请求 FA3 报 `FA3 backend does not support MLA and SFA.`，缺包或缺少 `flash_attn_with_kvcache` 抛 `ValueError`，滑窗或非 eager `FULL_DECODE_ONLY` 在 `AscendFAImpl.__init__` 被拒 [C6]。KPool 的 DCP 限制见 [C8]。
 
 ### 源码位置
 
-- **平台选择树与 FA3 校验（`v0.30.0`）**：`NPUPlatform.get_attn_backend_cls`（FA3、310P 兼容族、MRV2 PCP 与三元组 4 项表）及 `_validate_fa3_backend` 见 `platform.py`[C1]；上游选择入口与配置见 `selector.py`、`attention.py` 与 `mla_attention.py`[C10]。
-- **密集 FIA / PA 门控、FA3 适配与 Runner 分组**：`AscendAttentionBackend` 执行路径与 PA 门控见 `attention_v1.py` 与 `attention/utils.py`[C4][C5]；`AscendFABackend` / `AscendFAImpl` 见 `fa3_v1.py`[C6]；Runner 按「类名 + 缓存规格」归拢注意力组见 `model_runner_v1.py`[C7]；稀疏索引器 PCP/DCP 校验见 `indexer_kpool.py`。
+- **平台选择树与 FA3 校验（`v0.34.0`）**：`NPUPlatform.get_attn_backend_cls`（FA3、310P 兼容族、MRV2 PCP 与三元组 4 项表）及两处 FA3 检查见 `platform.py` [C1][C2][C16]；上游选择入口与配置见 `selector.py`、`attention.py` 与 `mla_attention.py`[C10]。
+- **密集 FIA / PA 门控、FA3 适配与 Runner 分组**：`AscendAttentionBackend` 执行路径与 PA 门控见 `attention_v1.py` 与 `attention/utils.py`[C4][C5]；`AscendFABackend` / `AscendFAImpl` 见 `fa3_v1.py`[C6]；Runner 按「类名 + 缓存规格 + 头数」归拢注意力组见 `worker/v2/attn_utils.py`[C7]；KDA 的 PCP 元数据与分片见 [C18][C17]，稀疏索引器见 [C19]。
 - **文档、论文与口径说明**：昇腾 FA3 使用限制与 `PIECEWISE` 建议见官方功能指南[S12]，FlashAttention 与 FlashAttention-3 原论文见[S13][S14]，离线核验底稿见快照[S15]。`Qwen3-8B` 36 层同构归入单组及 FIA/PA 门控逻辑由源码推出[D]；实际安装环境中 `flash_attn_npu_v3` 扩展包可用性与性能开销变化须在目标机器实测确认[I]。

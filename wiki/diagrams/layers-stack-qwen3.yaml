@@ -5,7 +5,9 @@ caption: "标准 Qwen3-8B 在主线第 4 站的单流逐层前向栈：embed_tok
 pins:
   - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L153-L173
     symbols: [q_norm, k_norm, rotary_emb, o_proj]
-  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L247
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L176-L265
     symbols: [Qwen3DecoderLayer, input_layernorm, post_attention_layernorm, self_attn, mlp]
-  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L280-L324
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L269-L344
     symbols: [Qwen3ForCausalLM, lm_head]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L96-L103'
+    symbols: [enable_custom_op, npu_add_rms_norm_bias, npu_add_rms_norm]

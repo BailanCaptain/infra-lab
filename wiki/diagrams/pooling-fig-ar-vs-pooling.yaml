@@ -1,12 +1,16 @@
 mode: native-svg
 id: pooling-fig-ar-vs-pooling
 caption: >-
-  自回归生成（--runner generate）、池化非自回归（--runner pooling：Embedding / Reranker / Reward）与编解码器（Encoder-Decoder / Whisper ASR）三条执行路径对比：Pooling 在单次逻辑前向后跳过 lm_head 与 Sampler 直入 _pool() 输出向量或分数；Encoder-Decoder 则先算音频/源文本编码器写入跨注意力 KV，并受 platform.py 限制仅支持 PIECEWISE 或 Eager 图模式。
+  自回归生成（--runner generate）、池化非自回归（--runner pooling：Embedding / Reranker / Reward）与编解码器（Encoder-Decoder / Whisper ASR）三条执行路径对比：Pooling 在单次逻辑前向后跳过 lm_head 与 Sampler 直入 pool() 输出向量或分数；Encoder-Decoder 则先算音频/源文本编码器写入跨注意力 KV，并受 platform.py 限制仅支持 PIECEWISE 或 Eager 图模式。
 size: [900, 496]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2624-L2638
-    symbols: [is_pooling_model, _pool, compute_logits]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L440-L450
+    symbols: [pool, super]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1601-L1617
     symbols: [is_encoder_decoder, cudagraph_mode, PIECEWISE, VLLM_COMPILE]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1289-L1294
     symbols: [ENCODER_DECODER, num_actual_tokens, slots_to_cache]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2418-L2450'
+    symbols: [pool, pooling_runner]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L332-L335'
+    symbols: [is_pooling_model, runner_type]

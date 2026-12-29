@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 588" width="1160" height="588" role="img" aria-label="vLLM 多进程执行器与单进程执行器跨进程消息与内存边界蓝图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 588" width="1160" height="588" role="img" aria-label="以同机两卡张量并行为例，前端经消息通道把请求交给 EngineCore，执行器广播调度计划，指定的 Worker 回传输出。卡间通信直接交换张量。改用单进程执行器时，Worker 与执行器同进程，前端边界仍取决于客户端模式。" font-family="var(--font-sans)">
   <title>vLLM 多进程拓扑与单进程执行器跨进程边界蓝图</title>
-  <desc>展示异步客户端与多进程执行器（mp / MultiprocExecutor）布局：API server（Host CPU，文字与 token id 转换）、EngineCore（scheduler、块号账本、不存 HBM 张量）、Worker 0（TP=0）与 Worker 1（TP=1）各自拥有独立 OS 进程内存（跨框走显式 IPC，STATE 标记跨步常驻状态与 KV cache）。前端与引擎走 ZMQ 收发请求消息与新 token，引擎经 SHM 共享内存广播队列（rpc_broadcast_mq）每步向所有 Worker 广播同一份清单（SchedulerOutput）并默认仅由 TP=0（无 PP / KV-conn 且 PCP=1）回传本步结果，卡间经虚线 HCCL 交换张量；左下对比 uni 单进程执行器（UniProcExecutor）将 Worker（WorkerWrapperBase）作为同进程对象直接函数调用。</desc>
+  <desc>以同机两卡张量并行为例，前端经消息通道把请求交给 EngineCore，执行器广播调度计划，指定的 Worker 回传输出。卡间通信直接交换张量。改用单进程执行器时，Worker 与执行器同进程，前端边界仍取决于客户端模式。</desc>
   <defs>
     <marker id="epm-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
     <marker id="epm-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
@@ -77,7 +77,7 @@
   <!-- Return from Worker 0 (TP=0 only by default) -->
   <line x1="628" y1="376" x2="628" y2="284" stroke="#087f73" stroke-width="2" marker-end="url(#epm-arr-t)"/>
   <rect x="530" y="318" width="194" height="36" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-  <text x="627" y="333" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">本步结果（默认仅 TP=0 回传）</text>
+  <text x="627" y="333" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">本步结果（由 output_rank 回传）</text>
   <text x="627" y="349" text-anchor="middle" font-size="12" fill="#4d5652">无 PP / KV connector 且 PCP=1</text>
 
   <!-- Broadcast to Worker 0 & Worker 1 -->
@@ -137,6 +137,6 @@
   <text x="385" y="476" text-anchor="middle" font-size="12" fill="#66716d">WorkerWrapperBase</text>
 
   <rect x="30" y="502" width="444" height="54" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.1"/>
-  <text x="44" y="524" font-size="12" fill="#17211f">• 直接函数调用，不建 SHM 广播队列（默认仅全服务 1 卡时启用）</text>
+  <text x="44" y="524" font-size="12" fill="#17211f">• 直接调用进程内 Worker，无需共享内存广播队列</text>
   <text x="44" y="544" font-size="12" fill="#4d5652">• API server 与 EngineCore 是否同进程仍由客户端模式决定（见正文）</text>
 </svg>

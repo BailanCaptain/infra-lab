@@ -24,9 +24,9 @@ links:
   - { from: [360, 490], to: [500, 490], tone: comm }
   - { from: [500, 530], to: [360, 530], tone: token }
 pins:
-  - source: vllm@ced6857a:vllm/entrypoints/scale_out/render/serving.py#L78-L165
+  - source: vllm@62d4bc3c:vllm/entrypoints/scale_out/render/serving.py#L117-L244
     symbols: [render_chat_request]
-  - source: vllm@ced6857a:vllm/entrypoints/scale_out/token_in_token_out/api_router.py#L35-L85
+  - source: vllm@62d4bc3c:vllm/entrypoints/scale_out/token_in_token_out/api_router.py#L38-L113
     symbols: [generate]
-  - source: vllm@ced6857a:vllm/entrypoints/scale_out/derender/serving.py#L120-L238
+  - source: vllm@62d4bc3c:vllm/entrypoints/scale_out/derender/serving.py#L142-L284
     symbols: [derender_chat_response]

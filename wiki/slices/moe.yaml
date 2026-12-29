@@ -1,50 +1,29 @@
 pageId: moe
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-02"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
 summary: >-
-  昇腾侧在四版本窗口内持续以 AscendFusedTopKRouter / AscendGroupedTopKRouter、AscendSharedExperts 与四路通信调度状态机（AllGather / MC2 / Fused MC2 / AllToAll）为主干；上游模块化 MoE 交接在 v0.32.0rc 新增 allocate_fused_expert_output 接口，在 v0.34.0 与 main 进一步扩展 PaddedStandard 激活布局、supports_dbo() 能力查询及共享专家混合量化支持。
+  路由决定每行去哪里，通信与计算接口还需约定布局、缓冲区和重叠能力。
 matrix:
-  - aspect: 昇腾路由器（Softmax / Sigmoid / Grouped）
+  - aspect: 路由评分
     cells:
-      releases/v0.30.0: "`AscendFusedTopKRouter` 与 `AscendGroupedTopKRouter` 分离选人分数与输出权重（grouped+bias 取原分数归一并单次缩放），支持 `softmax` / `sigmoid` / `sqrtsoftplus` [C1]"
-      releases/v0.32.0rc: "延续双路由器与三种打分函数契约 [C4]"
-      releases/v0.34.0: "保留 `sqrtsoftplus` 归一化契约并扩展融合路由路径 [C7]"
-      main: "同 `v0.34.0` [C10]"
-  - aspect: 昇腾共享专家与四路通信状态机
+      releases/v0.34.0: "分组路由保留 `sqrtsoftplus` 归一化处理 [C1]"
+      main: "保留相同评分分支 [C2]"
+  - aspect: 共享专家
     cells:
-      releases/v0.30.0: "`AscendSharedExperts` 支持 `A8_INT_FUSED` 与共享输入提前准备/Gate-Up 事件重叠，权重复制由 `enable_shared_expert_dp` 控制；`select_moe_comm_method` 统一四路通信选路 [C2]"
-      releases/v0.32.0rc: "延续共享专家重叠路径与四路通信选路状态机 [C5]"
-      releases/v0.34.0: "`shared_experts.py` 大幅扩展（支持路由与共享专家混合量化路径）；通信状态机保持动态容量选路 [C8]"
-      main: "同 `v0.34.0` [C11]"
-  - aspect: 上游模块化 MoE 交接契约（modular_kernel）
+      releases/v0.34.0: "共享与路由权重可采用不同量化方式 [C3]"
+      main: "仍分别解析量化类型 [C4]"
+  - aspect: 模块化接口
     cells:
-      releases/v0.30.0: "支持 `Standard` 与 `BatchedExperts` 双布局；DeepEP 高吞吐支持延后量化、低时延拒绝；NoOP 已有同目标输出省自拷贝 [C3]"
-      releases/v0.32.0rc: "新增 `allocate_fused_expert_output` 输出缓冲分配接口 [C6]"
-      releases/v0.34.0: "新增 `FusedMoEActivationFormat.PaddedStandard`（兼容 `Standard` 输入）与 `supports_dbo()` 能力查询 [C9]"
-      main: "延续 `PaddedStandard`、`allocate_fused_expert_output` 与 `supports_dbo()` [C12]"
+      releases/v0.34.0: "`PaddedStandard` 可接收 `Standard`，另有输出分配与 `supports_dbo()` 查询 [C5]"
+      main: "保留布局兼容和两项接口 [C6]"
 notes: |
-  ### 升级关注点
-  - 昇腾 MoE 在四版本窗口中统一以 `vllm_ascend/ops/fused_moe/router/`、`shared_experts.py` 与 `select_moe_comm_method` 演进；若查阅历史双机 `GLM-5.3-Flash`（288 选 8、固定镜像原生回退重复缩放与 TP8 共享专家 W8A8 融合算子），请直接参阅独立全案分册 [GLM-5.3-Flash mHC 与 MoE 分册](glm-5-3-flash-mhc-and-moe.md#42-层-moe-稀疏专家288-选-8-sigmoid-偏置路由与共享专家)。
+  - 比较专家负载时，先区分实际路由配对数与为各专家预留的槽位数。
 sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L79-L126"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130"
-  - "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L320"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130"
-  - "vllm@5df63a72:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L118-L195"
-  - "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
   - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L80-L161"
   - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L125-L203"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
   - "vllm@65ada0c4:vllm/model_executor/layers/fused_moe/modular_kernel.py#L91-L331"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main

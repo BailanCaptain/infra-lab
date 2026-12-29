@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 388" width="900" height="388" role="img" aria-label="提示词概率 prompt_logprobs 错位一格评分原理与额外开销图示" font-family="var(--font-sans)">
   <title>提示词概率（prompt_logprobs）错位 1 格评分原理：隐藏向量 h₀..h₂ 分别投影评估下一枚已知提示词 x₁..x₃，末行 h₃ 照常选出首词 y₀，首位置 x₀ 因无前序位置固定返回 None（扁平容器为 {}）；开启后新增 N-1 行 lm_head 投影开销并默认跳过前缀缓存读取。</title>
-  <desc>关联源码符号：_get_prompt_logprobs_dict, prompt_logprobs, compute_logits, skip_reading_prefix_cache</desc>
+  <desc>关联源码符号：compute_prompt_logprobs, logits_fn, prompt_logprobs, skip_reading_prefix_cache</desc>
   <defs>
     <marker id="plp-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>

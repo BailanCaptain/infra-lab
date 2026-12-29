@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="三道独立算子关卡流程图：OOT 换类、CustomOp 绑方法、运行期扩展门控与 A5 版本反转" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="类替换、前向方法绑定和扩展加载分属三个阶段。A5 具备运行时扩展能力，批不变或加载失败时普通带残差 RMSNorm 仍可回退。" font-family="var(--font-sans)">
   <title>三道独立关卡（换类 / 绑方法 / 加载 C++ 扩展）与 A5 / 310P 硬件能力门控</title>
-  <desc>Three-stage decision flowchart separating OOT class replacement, CustomOp forward binding (bypassed by PluggableLayer), and runtime enable_custom_op gate, plus v0.30.0 vs main flip for Ascend 950(A5)</desc>
+  <desc>类替换、前向方法绑定和扩展加载分属三个阶段。A5 具备运行时扩展能力，批不变或加载失败时普通带残差 RMSNorm 仍可回退。</desc>
   <defs>
     <marker id="ok-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -75,23 +75,23 @@
   <line x1="16" y1="338" x2="884" y2="338" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
   <!-- Section 2: Version Flip Matrix for A5 & AscendRMSNorm Residual -->
-  <text x="16" y="366" font-size="16" font-weight="700" fill="#17211f">② 版本反转焦点：Ascend 950（A5）扩展能力与 AscendRMSNorm 残差回退</text>
+  <text x="16" y="366" font-size="16" font-weight="700" fill="#17211f">② 同一张 A5 卡上，扩展门控如何改变带残差 RMSNorm 的执行路径</text>
 
   <!-- Comparison Table Cards -->
   <rect x="16" y="384" width="424" height="120" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <rect x="28" y="396" width="184" height="28" rx="4" fill="#b54237"/>
-  <text x="120" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">v0.30.0 / v0.32.0rc</text>
-  <text x="224" y="415" font-size="13.5" font-weight="700" fill="#8f3229">A5 扩展关闭 · 无残差回退</text>
-  <text x="28" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">A5 档案：</tspan>不含 RUNTIME_CUSTOM_OPS → 返回 False</text>
-  <text x="28" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>直调 npu_add_rms_norm_bias</text>
-  <text x="28" y="494" font-size="13.5" fill="#8f3229">（此两版未保留 torch_npu.npu_add_rms_norm 回退）</text>
+  <text x="120" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">扩展不可用</text>
+  <text x="224" y="415" font-size="13.5" font-weight="700" fill="#8f3229">批不变或导入失败</text>
+  <text x="28" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">门控结果：</tspan>enable_custom_op() 返回 False</text>
+  <text x="28" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>回退 npu_add_rms_norm</text>
+  <text x="28" y="494" font-size="13.5" fill="#8f3229">（有偏置时再单独相加）</text>
 
   <rect x="460" y="384" width="424" height="120" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <rect x="472" y="396" width="166" height="28" rx="4" fill="#087f73"/>
-  <text x="555" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">v0.34.0 / main</text>
-  <text x="650" y="415" font-size="13.5" font-weight="700" fill="#065f56">A5 恢复能力 · 回退恢复</text>
-  <text x="472" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">A5 档案：</tspan>hardware_profile 补回 RUNTIME_CUSTOM_OPS</text>
-  <text x="472" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>恢复 if enable_custom_op() 分支</text>
-  <text x="472" y="494" font-size="13.5" fill="#065f56">（关扩展如批不变时，退回 npu_add_rms_norm + bias）</text>
+  <text x="555" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">扩展可用</text>
+  <text x="650" y="415" font-size="13.5" font-weight="700" fill="#065f56">硬件支持且加载成功</text>
+  <text x="472" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">A5 档案：</tspan>具备 RUNTIME_CUSTOM_OPS</text>
+  <text x="472" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>调用 npu_add_rms_norm_bias</text>
+  <text x="472" y="494" font-size="13.5" fill="#065f56">（在同一个扩展中完成残差、归一化与偏置）</text>
   </g>
 </svg>

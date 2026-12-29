@@ -30,16 +30,16 @@ sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'vllm@62d4bc3c:vllm/config/model.py#L1665-L1698'
   - 'vllm@62d4bc3c:vllm/config/model.py#L2098-L2118'
-  - 'vllm@ced6857a:vllm/model_executor/utils.py#L70-L143'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1360'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1498-L1524'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L3495-L3530'
+  - 'vllm@62d4bc3c:vllm/model_executor/utils.py#L165-L259'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1320-L1397'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1589-L1615'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1881-L2003'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L3702-L3757'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L796-L807'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L862-L943'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L140-L230'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L937-L1030'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L150-L240'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1158-L1165'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: attention-qkv
@@ -58,7 +58,7 @@ relations:
     kind: alternative-to
     note: 线性注意力把历史压进固定大小的递推矩阵状态，与按位置保存潜向量的 MLA 形成互补路线
 contradicts: []
-updated: '2026-12-07'
+updated: "2026-12-28"
 origin: gap
 legacyAnchors:
   放到-glm-双机一个-token-走过一层稀疏-mla: 稀疏选择与零维-nope-变体案例入口
@@ -206,12 +206,14 @@ summary: 对照当前目标机器模型的单 token 缓存与 DeepSeek MLA 潜�
 把数学结构落到昇腾 NPU 上，`vllm` 与 `vllm-ascend`（以 `AscendMLAImpl` 与 `AscendMLAMetadataBuilder` 为核心）并不是简单照搬公式，而是围绕**规格识别、保址权重拆分、融合前处理核、分形排布与多并行耦合**搭起了一条完整执行链：
 
 1. **自动识别与 `VLLM_MLA_DISABLE` 逃生阀**：当模型配置包含 `kv_lora_rank`、`qk_nope_head_dim`、`qk_rope_head_dim` 与 `v_head_dim` 时，上游 `ModelConfig.is_deepseek_mla` 自动触发 MLA 路径，并把每卡缓存头数固定记为 `1`，无需手动打开开关。只有显式设置环境变量 `VLLM_MLA_DISABLE=1` 才会退回展开式普通 KV 存储——它仅用于精度核对，生产开启会让显存暴涨数十倍。
-2. **加载后拆权重与图捕获保址刷新**：模型加载完成后，`AscendMLAImpl.process_weights_after_loading` 会把 `kv_b_proj`（强断言必须为未量化的 `UnquantizedLinearMethod`）拆成 `W_UK_T` 与 `W_UV`，并调用 `replace_parameter(..., prefer_copy=True)` 就地刷新张量内容。这样在开启 [ACL Graph（图捕获）](acl-graph.md)或强化学习（RL）热更新权重后，已捕获算子引用的显存地址依然有效。另外，若模型单卡头数不是 `2` 的幂（例如 `20` 头），昇腾注意力算子会在初始化阶段把逻辑头数补齐到下一个 `2` 的幂。
+2. **加载后拆权重与图捕获保址刷新**：模型加载完成后，`AscendMLAImpl.process_weights_after_loading` 会把 `kv_b_proj`（强断言必须为未量化的 `UnquantizedLinearMethod`）拆成 `W_UK_T` 与 `W_UV`，并调用 `replace_parameter` 就地刷新张量内容。这样在开启 [ACL Graph（图捕获）](acl-graph.md)或强化学习（RL）热更新权重后，已捕获算子引用的显存地址依然有效。另外，若模型单卡头数不是 `2` 的幂（例如 `20` 头），昇腾注意力算子会在初始化阶段把逻辑头数补齐到下一个 `2` 的幂。
 3. **MLAPO 融合前处理（`npu_mla_prolog_v3`）与 `W_UK_T` 分形 NZ 互斥**：昇腾将解码步的 Q/KV 下投影、归一化、旋转位置编码与潜向量写块融合成单算子 `npu_mla_prolog_v3`（统称 **MLAPO**）。`AscendConfig.enable_mlapo` 默认开启，但生效受严格门禁约束：
    - **硬件与部署角色**：在 A2/A3 硬件上，`enabling_mlapo` 默认仅在 **PD（预填充与解码分离）** 的解码节点（`is_kv_consumer` 且非预填节点）开启；具备 `UNRESTRICTED_MLAPO` 能力的硬件平台则不限 PD 角色。草稿模型（`runner_type == "draft"`）强制不走 MLAPO。
    - **权重方案与按层回退**：A2/A3 要求 `fused_qkv_a_proj` 为 `W8A8`、`W8A8-MXFP8` 或 `INT8 W8A8_DYNAMIC` 量化权重（A5 等具备 `MLAPO_NATIVE_WEIGHTS` 能力的硬件支持原生浮点权重）；若部分层权重类型不兼容，该层会自动关闭 MLAPO 并打一次警告回退到常规路径。
    - **运行期门禁与 `W_UK_T` NZ 互斥**：`npu_mla_prolog_v3` 仅在纯 Decode（`num_prefills == 0`）、单步解码 token 数不超过 `1024`（`MLAPO_MAX_SUPPORTED_TOKENS`）且未启用 PCP 解码分片时触发。凡是开启 `enable_mlapo` 或 `fa_quant_layer`（FA 量化层），**`W_UK_T` 均不可转为昇腾分形 NZ 格式**；只有两者均关闭时，后处理才会对 `W_UK_T` 调用 `maybe_trans_nz`。
+   - **融合和复制的条件**。若 QKV-A 投影还拼入输出门控（`qkv_a_gate_fused`），MLAPO 接不下多出的分片，当前层会关闭融合。若 DCP 开启查询复制（`dcp_q_replicate_enabled`），加载时要沿头维聚合 `w_uk_t`，再保址刷新吸收权重。
    - **D 节点预填权重释放与 `mlapo_keep_prefill_weights`**：在 A2/A3 的纯 PD 解码节点上，当 `enable_mlapo=True`、未开 DCP/PCP 解码分片且 `max_num_batched_tokens <= 1024` 时，后端默认会把不再被 MLAPO 路径引用的预填投影权重（`fused_qkv_a_proj` 与 `q_proj`）置空释放以省显存；但如果该解码节点在运行期因抢占、回退或重算触发了本地 Prefill，就会因解引用已释放权重而报 `UndefinedTensorImpl` 崩溃。在 `--additional-config` 中设置 `"mlapo_keep_prefill_weights": true` 即可保留预填权重，以少量 HBM 换取长稳运行。
+   - **写入精度**。`_exec_kv_no_rope` 启用 `use_quant_flashmla` 时，潜向量按检查点的静态尺度转成 FP8，位置段直接转 FP8。解码时查询侧要补偿位置段的尺度。
 4. **KV NZ、稀疏 MLA（SFA / DSA）与 TP/PCP/DCP 并行耦合**：`enable_kv_nz` 将潜向量缓存转为昇腾分形 NZ 排布，但强约束为**仅限非稀疏 MLA 的 PD 解码节点**；叠加稀疏 MLA（`SFA` / `DSA`）时，可通过 `cache_dtype` 触发 `enable_sparse_sfa_c8`（`fp8`/`int8`）或 `enable_sparse_sfa_turboquant` 压缩主潜缓存，索引器缓存量化开关 `enable_sparse_li_c8` 与 `enable_sparse_li_c4` 底层严格互斥。跨版本引入的融合门控 `qkv_a_gate_fused` 禁 MLAPO、DCP 查询头复制（`dcp_q_replicate_enabled` 自动聚合 `w_uk_t`）以及 `_exec_kv_no_rope` 的静态 FP8 量化（`use_quant_flashmla`）演进节奏详见**文末「对照源码 · [版本差异](#版本差异)」**。
 
 下面这张全景架构图把上述入口低秩压缩、双 NoPE 写缓存分支、卡上常驻 `STATE` 与 Prefill 展开 / Decode 吸收 + MLAPO 融合前处理串成一幅对照地图：
@@ -261,7 +263,7 @@ vllm serve /models/DeepSeek-V3-W8A8 \
 
 按排查优先级从「静默回退/忽略」→「运行期稳定性与显存隐患」→「启动期硬拦截」排序：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **MLAPO 在 A2/A3 非 PD-D、非兼容权重或超长步自动回退** | `enabling_mlapo` 在无 `UNRESTRICTED_MLAPO` 硬件上仅对 PD 解码节点生效；层权重不满足 `W8A8`/`MXFP8`/`INT8 W8A8_DYNAMIC`（A5 支持原生浮点）、含 Prefill、单步解码 `> 1024` token 或开启 PCP 解码分片时回退 | 不报错但静默退回普通预处理（权重不兼容仅打一次 warning），且开启 MLAPO 时 `W_UK_T` 不转 NZ；排查性能未达预期时先核对部署角色、量化方案与步长上限 |
 | **混淆 `_exec_kv_no_rope` 与 `_exec_kv_mla_nope`** | `use_mla_rope=False` 仍为位置切片留存未旋槽位；仅 `qk_rope_head_dim == 0` 才走零宽纯潜向量写缓存 | 静默不报错，导致自定义 MLA 模型缓存宽度与预期不符；排查时须同时核对 `qk_rope_head_dim` 与 `use_mla_rope` 两个字段 |
@@ -277,8 +279,7 @@ vllm serve /models/DeepSeek-V3-W8A8 \
 
 ### 源码位置
 
-- **四版本演进对照**：`v0.30.0` → `v0.32.0rc`（融合门控 `qkv_a_gate_fused` 禁 MLAPO）→ `v0.34.0`（DCP 查询复制 `dcp_q_replicate_enabled` 聚合 `w_uk_t` 与 `_exec_kv_no_rope` 静态 FP8 量化 `use_quant_flashmla`）→ `main` 的逐项变化见**上方版本切片**。
 - **论文与标尺配置**：MLA 低秩联合压缩、矩阵吸收推导、Decoupled RoPE（`512 + 64 = 576`）及与 GQA/MQA 的效果对比见 DeepSeek-V2 论文[S1]；`Qwen3-8B` GQA 对照维度见官方配置[S2]。
-- **上游 `vllm` 核心实现（`vllm@ced6857a`）**：`ModelConfig.is_deepseek_mla` 与单 KV 头记账 `get_num_kv_heads` 见 `vllm/config/model.py#L1512-L1545`[C3]；`use_mla` 与环境变量 `VLLM_MLA_DISABLE` 开关见 `vllm/config/model.py#L1920-L1940`[C4]；保址参数刷新工具 `replace_parameter` 见 `vllm/model_executor/utils.py#L70-L143`[C5]。
-- **昇腾 `vllm-ascend` 核心实现（`vllm-ascend@c09d3e20`）**：`kv_b_proj` 未量化断言、拆出 `W_UK_T`/`W_UV`、`replace_parameter(..., prefer_copy=True)` 保址刷新、MLAPO 权重兼容性检查及与 `maybe_trans_nz` 互斥逻辑见 `vllm_ascend/attention/mla_v1.py#L1270-L1360`[C6]；PD 解码节点释放预填权重与 `mlapo_keep_prefill_weights` 守卫见 `vllm_ascend/attention/mla_v1.py#L1498-L1524`[C7]；不旋转切片 `_exec_kv_no_rope` 与零宽 `_exec_kv_mla_nope` 双写缓存分支见 `vllm_ascend/attention/mla_v1.py#L1765-L1860`[C8]；运行期 MLAPO 纯 Decode 与 `1024` token 上限分发门禁见 `vllm_ascend/attention/mla_v1.py#L3495-L3530`[C9]；`enabling_mlapo` 硬件与 PD-D 门禁见 `vllm_ascend/attention/utils.py#L665-L676`[C10]；`mlapo_keep_prefill_weights`、`enable_kv_nz`、`enable_sparse_sfa_c8` 及 `LI C8/C4` 互斥配置校验见 `vllm_ascend/ascend_config.py#L862-L943`[C11]；社区 `glm5next` 零维 NoPE 构造与头数整除 TP 校验见 `vllm_ascend/models/glm5next/attention.py#L140-L230`[C12]。
+- **上游 `vllm` 核心实现（`vllm@62d4bc3c`）**：`ModelConfig.is_deepseek_mla` 与单 KV 头记账 `get_num_kv_heads` 见 `vllm/config/model.py`[C3]；`use_mla` 与环境变量 `VLLM_MLA_DISABLE` 开关见 `vllm/config/model.py`[C4]；保址参数刷新工具 `replace_parameter` 见 `vllm/model_executor/utils.py`[C5]。
+- **昇腾 `vllm-ascend` 核心实现（`vllm-ascend@4fdaeb39`）**：`kv_b_proj` 未量化断言、拆出 `W_UK_T`/`W_UV`、`replace_parameter` 保址刷新、MLAPO 权重兼容性检查及与 `maybe_trans_nz` 互斥逻辑见 `vllm_ascend/attention/mla_v1.py`[C6][C13]；PD 解码节点释放预填权重与 `mlapo_keep_prefill_weights` 守卫见 `vllm_ascend/attention/mla_v1.py`[C7]；不旋转切片 `_exec_kv_no_rope` 与零宽 `_exec_kv_mla_nope` 双写缓存分支见 `vllm_ascend/attention/mla_v1.py`[C8]；运行期 MLAPO 纯 Decode 与 `1024` token 上限分发门禁见 `vllm_ascend/attention/mla_v1.py`[C9]；`enabling_mlapo` 硬件与 PD-D 门禁见 `vllm_ascend/attention/utils.py`[C10]；`mlapo_keep_prefill_weights`、`enable_kv_nz`、`enable_sparse_sfa_c8` 及 `LI C8/C4` 互斥配置校验见 `vllm_ascend/ascend_config.py`[C11]；社区 `glm5next` 零维 NoPE 构造与头数整除 TP 校验见 `vllm_ascend/models/glm5next/attention.py`[C12]。
 - **推导、示意与实测边界**：`4` 维隐藏 / `2` 维潜向量与 `2` 位置吸收点积算例为教学示意设定[A]；DeepSeek-V2 `56.9×` 压缩比（`32,768 ÷ 576`）[D]与单层 `1,152 B/tok`（`576 × 2 B`）为模型配置公式严格推导[D]；本站 `Ascend 910B3` 真机实测基线目前仅覆盖 `Qwen3-8B` 与 `Qwen3-30B-A3B`（GQA/MoE），**暂无 MLA 模型（如 DeepSeek 系列）的 910B3 真机实测数据**，不同上下文长度下 Prefill 展开与 Decode 吸收的真实时延拐点以及 MLAPO / KV NZ 的端到端增益取决于目标模型、硬件型号与 CANN 算子实现，需结合实机压测评估[I]。

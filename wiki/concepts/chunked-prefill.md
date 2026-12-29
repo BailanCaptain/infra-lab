@@ -14,34 +14,33 @@ chapters:
 sources:
   - 'https://arxiv.org/abs/2308.16369'
   - 'vllm@62d4bc3c:docs/configuration/optimization.md#L87-L110'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L685'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1034-L1095'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1550'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L340-L527'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L70-L95'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L185-L194'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L885'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1344-L1411'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1899-L1926'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L442-L680'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L90-L125'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L215-L250'
   - 'vllm@62d4bc3c:vllm/config/scheduler.py#L353-L381'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2705-L2816'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2981-L3100'
   - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L3188-L3278'
-  - 'vllm@ced6857a:vllm/distributed/utils.py#L127-L160'
-  - 'vllm@ced6857a:vllm/model_executor/models/config.py#L635-L650'
+  - 'vllm@62d4bc3c:vllm/distributed/utils.py#L211-L244'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/config.py#L1088-L1116'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L397-L411'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L712-L736'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1778-L1795'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L337-L355'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L888-L900'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L107-L115'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1479-L1488'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1734'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3038-L3043'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L637'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1482-L1553'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L770-L785'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/input_batch.py#L517-L562'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L638-L668'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/gumbel.py#L144-L166'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L834'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1628'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L84-L195'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L196-L208'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/input_batch.py#L357-L412'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L170-L247'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1750-L1795'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2141-L2221'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L712-L717'
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: prefill
@@ -57,7 +56,7 @@ relations:
     kind: builds-on
     note: 分块切点不必对齐物理块边界，执行侧按步前已算进度编位置号并查块表定位写入槽位
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 legacyAnchors:
   怎么开: 昇腾启动配置与报错边界核对
   两组可直接照抄的昇腾配置配方: 昇腾启动配置与报错边界核对
@@ -96,7 +95,7 @@ file: chunked-prefill
 
 ## 为什么要切：不切的话，一步会被一条长提示词撑大
 
-如果手动关闭分块（且单条上限保持默认 `0`），提示词就必须一步算完——不仅要求单步预算不得小于 `max_model_len`（否则启动直接抛 `ValueError`），`C` 进场那一步也会陡然膨胀（甚至因 `waiting` 队首装不下本步余量而触发队首阻塞，挡住后面排队的短请求）：
+如果手动关闭分块，提示词就必须一步算完——不仅要求单步预算不得小于 `max_model_len`（否则启动直接抛 `ValueError`），`C` 进场那一步也会陡然膨胀（甚至因 `waiting` 队首装不下本步余量而触发队首阻塞，挡住后面排队的短请求）：
 
 $$N_{\text{不切}} = 1 + 1 + 14 = 16\text{ 个位置}, \qquad N_{\text{切开}} = 1 + 1 + 6 = 8\text{ 个位置}$$
 
@@ -105,7 +104,7 @@ $$N_{\text{不切}} = 1 + 1 + 14 = 16\text{ 个位置}, \qquad N_{\text{切开}}
 | **不切（`C` 一步算完）** | `1 + 1 + 14 = 16` 格 | `A、B` 虽只算 `1` 格，也得陪等整步 `16` 格算完才拿到下一词 |
 | **切开（每步封顶 `8` 格）** | `1 + 1 + 6 = 8` 格 | 长提示词摊进 `3` 步，每步最多 `8` 格，`A、B` 照常流式推进 |
 
-分块同时让偏带宽受限的 Decode 步拼入一段提示词，提高权重矩阵复用率（见 [Prefill 与 Decode](prefill.md#为什么把已知的位置合成一步代价在哪)）。但要注意两面边界：① 在昇腾 `FULL_DECODE_ONLY` [ACLGraph](acl-graph.md) 模式下，新到零历史提示词或宽度不整齐的混合批会贴 `ChunkedPrefill` 标签退回 Eager 执行（常规非混合模型关闭 DCP 时，已有历史且每条恰好等宽等于 `uniform_decode_query_len` 的续算批仍可能满足 `uniform_decode`；非 MTP 投机验证时 `self.attn_state` 可为 `ChunkedPrefill`，但 `_build_attn_state` 局部状态仍为 `SpecDecoding` 且 `with_prefill=False`）；② **预算封住的是一步算多少个位置，不是一步花多少毫秒**（真实毫秒耗时仍随模型结构、历史长度与通信变化）。
+分块同时让偏带宽受限的 Decode 步拼入一段提示词，提高权重矩阵复用率（见 [Prefill 与 Decode](prefill.md#为什么把已知的位置合成一步代价在哪)）。但要注意两面边界：① 在昇腾 `FULL_DECODE_ONLY` [ACLGraph](acl-graph.md) 模式下，没有历史的新提示词批、宽度不齐的混合批通常回到 Eager。注意力标签只描述本步怎样读写历史，能否回放还要看解码资格、批内宽度和已捕获的图；② **预算封住的是一步算多少个位置，不是一步花多少毫秒**（真实毫秒耗时仍随模型结构、历史长度与通信变化）。
 
 ## 代价在哪：首个 token 更晚，旧历史要再读几遍
 
@@ -132,6 +131,14 @@ $$\Delta n = \min(\text{应算总位置数} - \text{已算位置数},\ \text{剩
 下面的精简伪代码展示了 `running` 先续、`waiting` 后接的截断顺序，以及排批完成即在 `_update_after_schedule` 推进调度计数的时机：
 
 ```python
+num_eligible_reqs = len(running) + len(waiting)  # 本例只有这两个队列
+if not enable_chunked_prefill or num_eligible_reqs <= 1:
+    long_prefill_token_threshold = 0
+elif long_prefill_token_threshold > 0 and long_prefill_token_threshold_adaptive:
+    long_prefill_token_threshold = max(
+        long_prefill_token_threshold, input_budget // num_eligible_reqs
+    )
+
 scheduled = []  # (req, 步前已算位置, 本步排入位置数)
 for req in running:  # 1. 先续已在 running 里的请求（含未算完的提示词续段）
     if token_budget <= 0:
@@ -150,7 +157,7 @@ for req in waiting:  # 2. 再用剩余 token_budget 接纳 waiting 新请求
     if 0 < long_prefill_token_threshold < need:
         need = long_prefill_token_threshold
     if not enable_chunked_prefill and need > token_budget:
-        break  # 关闭分块且截后仍超余量时，直接停止本步 waiting 接纳
+        break  # 关闭分块且整条提示词超出余量时，直接停止本步 waiting 接纳
     n = min(need, token_budget)
     token_budget -= n
     scheduled.append((req, req.num_computed_tokens, n))
@@ -167,9 +174,9 @@ file: chunked-prefill-flow
 ```
 
 1. **调度**：定下本段位置数，预先更新 `num_computed_tokens` 并标记 `is_prefill_chunk`。
-2. **准备输入**：执行侧按**步前已算位置**编排 `positions`（第 2 段编 `6..11` 而非从 `0` 重来）并查 [Block Table](block-table.md) 算写入槽位，本例有多位置分段，走 `ChunkedPrefill`。若全批每条只算一个位置，也可能被归为 `DecodeOnly`（见[输入准备](prepare-inputs-flow.md)）。
+2. **准备输入**：执行侧按**步前已算位置**编排 `positions`（第 2 段编 `6..11` 而非从 `0` 重来）并查 [Block Table](block-table.md) 算写入槽位，若只看 C，第一段从零开始，标为 `PrefillNoCache`。后两段带历史且一次算多个位置，开启分块时标为 `ChunkedPrefill`。若全批每条只算一个位置，也可能被归为 `DecodeOnly`（见[输入准备](prepare-inputs-flow.md)）。MRV2 还会单独判断池化任务。例如纯编码器 BERT 没有 KV 缓存组，始终按 `PrefillNoCache` 处理。
 3. **前向**：普通注意力读取前序段落已落槽的 KV 与本段新 KV；[线性注意力](linear-attention.md)（如 KDA）则从上一段末状态原地续推。
-4. **采样与丢弃**：由 `discard_requests_mask` 丢弃 `is_prefill_chunk` 未完结请求的临时采样词（若带随机种子则将 RNG 偏移回拨 `4`），直至末段正式交出 `y₀`。
+4. **采样与交付**。前两段结束时，已算位置分别是 6 和 12，都没到提示词长度 14。执行器把 `num_sampled` 置零，保留刚写好的历史。第三段才交出 `y₀`。昇腾 Gumbel 采样用请求种子和位置生成噪声。
 
 ## 历史状态必须跨段延续
 
@@ -178,8 +185,9 @@ file: chunked-prefill-flow
 ### 细节：切点、单条上限和关掉分块
 
 - **普通文本分段可以停在块内**：单步预算不要求对齐 `block_size`（一段可停在物理块中间，下一段接着写剩余空槽；开启分块时 `2048` 默认预算也照常跨多步跑完几万词 `max_model_len` 长文），开启 [Prefix Caching](prefix-caching.md) 时还会先跳过已命中满块，只对未命中后缀切块。混合模型用 `align` 时，非末段通常要把结束位置对齐到块边界。末段可以较短，若块长超过整步预算也允许先走不足一块的距离[^mm-align]。
-- **单条请求单步配额 `--long-prefill-token-threshold`**：默认 `0`（不限，先入 `running` 的长请求会吃满余量；多条长单并不会自动均分预算）。设为正整数（如首节设 `4`，`C` 改按 `4, 4, 4, 2` 切四步）可在 `running` 与 `waiting` 两端先行截断单条配额，给后续请求留出空位（`v0.32.0rc+` 新增独跑免截断与自适应开关 `long_prefill_token_threshold_adaptive` 仅在正阈值下按 `max(阈值, input_budget // 请求数)` 兜底；`v0.34.0+` 补齐关分块时忽略该阈值的守卫）。
-- **关闭分块与动态干扰项**：未传参时除生成式编码器-解码器外默认开启（对支持分块的模型手传关闭会打印崩溃/错数风险警告）；实际每步切块宽度还会随在跑数、空闲块余量、[投机解码](speculative-decoding.md)草稿预留槽、抢占及多 DP `prefill_schedule_interval` 节拍动态波动。
+- **单条请求的上限**。`--long-prefill-token-threshold` 默认 `0`，先排到的长请求可以吃满余量。打开分块且有多条请求竞争时，正阈值同时限制 `running` 和 `waiting`。假设每步都有人竞争、余量至少是 4，阈值设为 `4`，C 的 14 个位置就按 `4, 4, 4, 2` 推进。若中途只剩 C，它可以直接用完余量。关闭分块时也会忽略这个阈值。
+- **自适应上限**。`long_prefill_token_threshold_adaptive` 默认关闭。打开且阈值为正时，实际上限取 `max(阈值, input_budget // 请求数)`。例如预算 24、在跑和等待合计 3 条，阈值 4 会抬到 8。它只放宽单条上限，不保证每条分到 8 个位置。
+- **关闭分块与动态干扰项**：未传参时除生成式编码器-解码器外默认开启（对支持分块的模型手传关闭会打印崩溃/错数风险警告）；实际每步切块宽度还会随在跑数、空闲块余量、[投机解码](speculative-decoding.md)草稿预留槽、抢占及多 DP `prefill_schedule_interval` 节拍动态波动。间隔默认为 `1`。启用节流时，`throttle_prefills` 可以推迟提示词计算，排队压力触及容量限制（`prefill_capacity_bound`）时则放行。
 
 [^mm-align]: **混合模型 `align` 模式与多模态整张媒体边界**：① 若含线性注意力层的混合模型在开启 Prefix Caching 时回退 `mamba_cache_mode == "align"`，调度器通过 `_mamba_block_aligned_split` 处理非末段的结束边界，此时强关分块会在启动期触发断言 `Chunked prefill is required for mamba cache mode 'align'.`；② 多模态 ViT 编码器需整张媒体一次编码，默认跨步切分时由 [`EncoderCacheManager`](multimodal-encoder-cache.md#encodercachemanager-如何独立于文本-prefix-caching-复用特征) 引用计数保留特征，若开 `disable_chunked_mm_input` 或当步编码预算装不下整张媒体，切点自动回退至该媒体起点之前。
 
@@ -196,7 +204,7 @@ file: chunked-prefill-flow
 
 第 1 段 `2,046 = 15 × 128 + 126` 表示从零数的第 `15` 块已写偏移 `0..125`，下一格才是 `126`，第 2 段接着写完余下 `2` 格再借新块；`Qwen3-8B` 每块 `18 MiB`，三步平滑借至 `47` 块（`846 MiB`），约占单卡 `Ascend 910B3`（可见 `60.96 GiB`、`u=0.85`、权重 `15.29 GiB`、预算外录图 `2.59 GiB`，见[真机实测基线](../sources/ascend-910b3-measured-baseline.md)）`36.29 GiB` 可用 KV 池（`264,192 tokens`）的 `2.3%`（多缓存组异构混合模型的尾状态块尖峰另见 [GLM 双池状态分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)）。
 
-### v0.30.0 通用预算博弈：2048 默认值、激活峰值与并行耦合
+### 通用预算博弈：2048 默认值、激活峰值与并行耦合
 
 `max_num_batched_tokens` 从 CLI 解析到单步扣减受六条耦合规则支配（完整 6 分支求值树见[核心 CLI 参数](core-cli-params.md)）：
 
@@ -211,7 +219,7 @@ file: chunked-prefill-fig-budget-game
 3. **先按队列处理运行中请求**。其中也有未算完的长提示。普通逐词请求通常占一个位置，若另有 `K` 枚实际草稿且剩余预算足够，才按 `1 + K` 个位置算。 [批作业感知调度器](batch-job-aware-scheduler.md)的块预留逻辑需要另行启用，默认不会接管这段调度。
 4. **`profile_run()` 激活峰值反向挤压 KV 池**：启动期按满宽 `max_num_tokens` 跑摸底前向，盲目把批预算拉到 `16384 / 32768` 会抬高激活峰值、等量挤占固定 $M_{\text{total}} \times u$ 内的可用 KV 块池（见 [KV cache 显存预算](kv-cache-memory-profiling.md)）。
 5. **`SP + PCP > 1` 告警后向上取整**：开启[预填充上下文并行（PCP）](context-parallel.md)与[序列并行（SP）](sequence-parallel.md)时，`AscendConfig` 打印 `warning_once` 并向上取整为 $B'_{\text{tokens}} = \lceil B_{\text{tokens}} / (\text{TP} \times \text{PCP}) \rceil \times (\text{TP} \times \text{PCP})$。
-6. **`PP > 1` 与动态分块流水线（CPP）**：[流水线并行](pipeline-parallel.md)非末级省去全词表 `logits` 峰值；`v0.30.0` 下叠加 [CPP](dynamic-chunked-pp.md)（[`profiling_chunk_config`](../params/profiling-chunk-config.md)，建议预算放宽 `2~4×`，初始预算小于 `min_chunk` 时先告警并降低 `min_chunk`，再处理 SP 与 PCP 的预算取整）严禁 `pp <= 1`、严禁与 [`enable_balance_scheduling`](balance-scheduling.md) / [`dyntra_lb_config`](dyntra-lb.md) 同开，且在 MRV1 下与 `async_scheduling` 互斥（配异步须切 `VLLM_USE_V2_MODEL_RUNNER=1`；`v0.34.0+` 已移除 CPP）。
+6. **`PP > 1` 时怎样选预算**。[流水线并行](pipeline-parallel.md)的非末级省去全词表 `logits` 峰值。`v0.34.0` 已移除 `profiling_chunk_config`（CPP），普通分块仍由每步预算和当时余量决定。旧方案怎样按耗时拟合分段，见[动态分块流水线](dynamic-chunked-pp.md)。
 
 ## 昇腾启动配置与报错边界核对
 
@@ -257,9 +265,10 @@ vllm serve /path/to/Qwen3-8B \
 
 ### 源码位置
 
-以下列出 `v0.30.0` 主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）的核心源码与文档落点；`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进矩阵与升级关注点见上方版本切片（完整调度器参数入口另见 [Scheduler 参数参考](vllm-scheduler.md#怎么开)与[核心 CLI 参数](core-cli-params.md)）：
+调参入口见 [Scheduler 参数参考](vllm-scheduler.md#怎么开)与[核心 CLI 参数](core-cli-params.md)。在 `v0.34.0`，可以沿 C 的三个分段逐项核对。
 
 - **原理、优化文档与调度切分**：SARATHI 论文提出长 Prefill 切块与 Decode 混批[S1]；上游优化文档总结批预算对 TTFT 与 ITL 的双向权衡[S2]；`Scheduler.schedule` 的 `running` 扣额与预算截断位于 `scheduler.py`[C3]（`waiting` 接纳与关分块 `break` 见来源 4，`_mamba_block_aligned_split` 见来源 6，多模态 `disable_chunked_mm_input` 与编码器预算回退见来源 27），`_update_after_schedule` 步前推进 `num_computed_tokens` 与 `is_prefill_chunk` 见同文件后段[C5]。
 - **默认启用、6 分支求值与并行取整**：`SchedulerConfig` 打印 `Chunked prefill is enabled with max_num_batched_tokens=%d.` 并在 `verify_max_model_len` 拦截关分块且预算小于 `max_model_len` 的配置[C9]（按模型能力自动启用与手动关分块告警见来源 10）；`_set_default_max_num_seqs_and_batched_tokens_args` 覆盖关分块抬下限与多模态整图保底（如 Gemma 4）等 6 分支[C11]（`SchedulerConfig` 阈值与 `prefill_schedule_interval` 见来源 7–8，`get_pp_indices` 见来源 12，`refresh_block_size` 见来源 23）；`NPUPlatform.get_device_total_memory` 初始化前抛 `NotImplementedError` 使 `vllm serve` 回落 `2048` / `256`[C14]；`SP + PCP > 1` 打印 `warning_once` 后向上取整至 `tp × pcp`[C17]。
-- **显存耦合、执行标签与硬性拦截**：`NPUWorker.determine_available_memory` 经 `profile_run()` 扣除满宽批预算激活峰值[C22]；`model_runner_v1.py` 计算 `discard_requests_mask` 丢弃未完段采样[C19]（`AscendAttentionState` 构建与带种子 RNG 偏移回拨 `4` 见来源 20–21）；混合模型 `mamba_cache_mode == "align"` 强关分块触发断言[C13]；`v0.30.0` `profiling_chunk_config` 与异步 MRV1/`dyntra_lb` 校验位于 `platform.py`[C15]（`pp <= 1`、均衡调度互斥与 `min_chunk` 截断见来源 16，`ProfilingChunkScheduler` 入口见来源 18），`batch_invariance` 的 `VLLM_BATCH_INVARIANT=1` / 关分块要求、CPP 预算放大建议与 `PP > 1` 划层分别见昇腾文档[S24][S25][S26]。
+- **从位置号到有效输出**。`prepare_pos_seq_lens` 从已算数编位置[C25]，`build_attn_state` 分派注意力[C20]。未完段的有效采样数清零[C19]，昇腾采样噪声依赖种子与位置[C21]。单条上限的独跑豁免、关闭分块守卫和自适应计算见调度循环[C18]。
+- **部署边界**。Worker 经 `profile_run()` 测激活峰值[C22]。混合模型开启前缀缓存走 `align` 时要求分块[C13]。批次不变性模式要求显式关分块、关前缀缓存并设块长 `128`[S24]。流水线划层见昇腾指南[S26]。
 - **算例口径、实测基线与待核项**：每步预算 `8`（`A/B` 各 `1`、`C` `14 → 6, 6, 2`）为教学设定[A]；`Qwen3-8B` 在 `2,048` 预算下切分 `6,000` 词为 `2,046 / 2,046 / 1,908` 及 `16 → 32 → 47` 块（`846 MiB`）由分页公式严格推出[D]；单卡 `Ascend 910B3` 可见显存 `60.96 GiB`、`Qwen3-8B` 权重 `15.29 GiB`、可用 KV 池 `36.29 GiB`（`264,192 tokens`）与预算外录图 `2.59 GiB` 采自真机实测快照[M28]。待核：昇腾不同机型上连续扫描 `--max-num-batched-tokens` 对 TTFT 与 ITL 分位分布的实测曲线[I]。

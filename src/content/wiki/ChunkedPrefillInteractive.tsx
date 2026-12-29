@@ -404,7 +404,7 @@ export function ChunkedPrefillInteractive({
         )
       }
       kpi={`切片 ${sliceSeqText} · 共 ${plan.chunkCount} 步 · 峰值步成本 ${plan.peakStepUnits} · 累计 TTFT ${plan.totalTtftUnits}`}
-      detailsSummary="查看 v0.30.0 昇腾耦合规则（2048 默认回落 / 1+K 投机槽 / SP+PCP 取整 / PP>1 放宽）"
+      detailsSummary="查看 v0.34.0 昇腾耦合规则（2048 默认回落 / 1+K 投机槽 / SP+PCP 取整 / 自适应阈值）"
       detailsContent={
         <>
           单步预算 <code>max_num_batched_tokens = {plan.budget}</code> 先扣减在跑 Decode 槽位（
@@ -414,10 +414,12 @@ export function ChunkedPrefillInteractive({
           ），每步余 <code>{plan.prefillCapacityPerStep}</code> token 切给 6,000 词新提示词（
           <code>[{plan.slices.map((s) => s.prefillTokens).join(" + ")}]</code>），跨步累计读取历史{" "}
           {plan.cumulativeHistoryPositions.toLocaleString()} 个位置（
-          {(plan.cumulativeHistoryPositions / NEW_PROMPT_TOKENS).toFixed(2)}×）。昇腾 <code>v0.30.0</code>{" "}
+          {(plan.cumulativeHistoryPositions / NEW_PROMPT_TOKENS).toFixed(2)}×）。昇腾 <code>v0.34.0</code>{" "}
           在线 <code>vllm serve</code> 因参数解析期尚未初始化 <code>torch_npu</code>（抛{" "}
           <code>NotImplementedError</code>）默认落到 <code>2048</code>；开 <code>SP + PCP &gt; 1</code> 时按{" "}
-          <code>tp × pcp</code> 向上取整；开 <code>PP &gt; 1 / CPP</code> 时建议放宽至 <code>2~4×</code>。
+          <code>tp × pcp</code> 向上取整；单请求独跑豁免 <code>long_prefill_token_threshold</code>{" "}
+          截断，开 <code>long_prefill_token_threshold_adaptive</code> 按人均预算兜底，<code>PP &gt; 1</code>{" "}
+          非末级可按需放宽预算压低 TTFT。
         </>
       }
     >
@@ -748,8 +750,8 @@ export function ChunkedPrefillInteractive({
               : "D = 0 无在跑 Decode 请求，预算全部供 6,000 词新长文使用。"}
           </div>
           <div className="wiki-edu-note-card">
-            <strong>v0.30.0 昇腾耦合边界</strong>：在线默认回落 <code>2048</code>；开 <code>SP+PCP</code> 按{" "}
-            <code>tp×pcp</code> 向上取整；开 <code>PP&gt;1/CPP</code> 可放宽至 <code>2~4×</code>。
+            <strong>v0.34.0 昇腾耦合边界</strong>：在线默认回落 <code>2048</code>；开 <code>SP+PCP</code> 按{" "}
+            <code>tp×pcp</code> 向上取整；独跑豁免截断，开 <code>adaptive</code> 按人均预算兜底。
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="示意：教学请求两轮查表、缓存读写与词表打分" font-family="var(--font-sans)">
   <title>示意：教学请求「我喜欢 → 猫。」两轮查表、缓存读写与词表打分</title>
-  <desc>关联源码符号：embedding, ParallelLMHead, forward, kv_cache, LogitsProcessor, lm_head, logits, sample, greedy_sample, check_stop, max_tokens</desc>
+  <desc>关联源码符号：embedding, ParallelLMHead, forward, kv_cache, LogitsProcessor, lm_head, logits, sample, gumbel_sample, check_stop, max_tokens</desc>
   <defs>
     <marker id="ls-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 9.5 5 L 0 9 z" fill="#087f73"/></marker>
     <marker id="ls-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 9.5 5 L 0 9 z" fill="#4c65b6"/></marker>
@@ -82,7 +82,7 @@
   <text x="508" y="408" font-size="13.5" fill="#4d5652">3猫 +1.0 ｜ 4看 -0.4</text>
   <rect x="506" y="424" width="216" height="46" rx="6" fill="#cbe9e2" stroke="#087f73" stroke-width="1.4"/>
   <text x="614" y="453" font-size="14.5" font-weight="700" fill="#065f56" text-anchor="middle">5「。」 +1.6 ★最高当选</text>
-  <text x="614" y="492" font-size="13.5" font-family="var(--font-mono)" fill="#66716d" text-anchor="middle">greedy_sample</text>
+  <text x="614" y="492" font-size="13.5" font-family="var(--font-mono)" fill="#66716d" text-anchor="middle">argmax</text>
 
   <line x1="736" y1="446" x2="758" y2="446" stroke="#087f73" stroke-width="1.6" marker-end="url(#ls-g)"/>
 

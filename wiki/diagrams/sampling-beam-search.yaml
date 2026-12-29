@@ -21,5 +21,5 @@ links:
   - { from: [115, 325], to: [215, 405], tone: token }
   - { from: [535, 325], to: [535, 405], tone: token }
 pins:
-  - source: vllm@ced6857a:vllm/entrypoints/generate/beam_search/online.py#L28-L220
+  - source: vllm@62d4bc3c:vllm/entrypoints/generate/beam_search/online.py#L33-L228
     symbols: [beam_search]

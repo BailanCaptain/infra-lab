@@ -1,42 +1,27 @@
 pageId: linear-attention
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
-summary: >-
-  GDN（Qwen3-Next）与 KDA（Kimi Linear / GLM）在四版本间保持「Prefill 分段并行 + Decode 逐词递推」双执行态；v0.32.0rc 引入 GLM RecoverSSM 与 PCP 切分，v0.34.0 将 GDN 迁至 attention/gdn.py 并新增 gdn_internal_prefill_checkpoints 导出 64-token 检查点，但当前 main（d9945916 + vllm@65ada0c4）因上游移除 --mamba-cache-mode 并把 num_prefill_checkpoint_blocks 迁离 MambaSpec，开启 GDN 检查点会抛 ValueError。
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
+summary: "启用 GDN 内部检查点前，要核对昇腾读取的字段和所配上游版本是否一致。"
 matrix:
-  - aspect: GDN（Qwen3-Next）昇腾算子、路径迁移与检查点兼容性
+  - aspect: "算子入口"
     cells:
-      releases/v0.30.0: "`ops/gdn.py` 实现 `AscendGatedDeltaNetAttention`：Prefill 优先 `fla_npu`、次选 `npu_chunk_gated_delta_rule`、回退 Triton；Decode 走 `recurrent_gated_delta_rule` [C1]"
-      releases/v0.32.0rc: "仍在 `ops/gdn.py`，新增自适应投机验证二维 state-index 支持 [C3]"
-      releases/v0.34.0: "迁至 `attention/gdn.py`（310P 迁至 `_310p/attention/gdn_310.py`），并新增 `gdn_internal_prefill_checkpoints`（`--mamba-cache-mode` CLI 已废弃无效，由默认 `--enable-prefix-caching` 驱动对齐并在 `vllm@62d4bc3c` 下可用）[C5][C6]"
-      main: "延续 `attention/gdn.py`，但配套 `vllm@65ada0c4` 移除 `--mamba-cache-mode` CLI 并把 `num_prefill_checkpoint_blocks` 迁离 `MambaSpec` 至管理器，`d9945916:ops/gdn_checkpoint.py#L27-L52` 仍查 `MambaSpec` 导致开启检查点报 `ValueError` [C8][C9]"
-  - aspect: KDA（Kimi / GLM）层实现与投机优化
+      releases/v0.34.0: "GDN 在 `attention/gdn.py`，310P 另有专用实现 [C6][C8]"
+      main: "普通 GDN 仍由注意力模块承接 [C7]"
+  - aspect: "内部检查点"
     cells:
-      releases/v0.30.0: "`models/glm5next/kda.py` 合并输入投影 `in_proj_qkvbfg_a`，经 `ops/kda.py` 调 `fla_npu.ops.ascendc`（段长 64） [C2]"
-      releases/v0.32.0rc: "新增 `use_glm_recoverssm`（投机解码零额外状态块）与 PCP（预填充上下文并行）输入投影切分 [C4]"
-      releases/v0.34.0: "延续 `use_glm_recoverssm` 与 `attention/gdn_attn_builder.py` 统一接入 [C7]"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "`MambaSpec` 有检查点计数字段，`align` 的页数上界计入该项 [C1][C2]"
+      main: "计数迁到管理器，昇腾仍检查 `MambaSpec`，启用时会触发 `ValueError` [C3][C4][C5]"
 notes: |
-  ### 升级关注点
-  - 从 `v0.32.0rc` 升级至 `v0.34.0` 后，排查 `AscendGatedDeltaNetAttention` 应查看 `vllm_ascend/attention/gdn.py`，若需提升混合模型长前缀复用命中率，可在 `v0.34.0` 配套下评估开启 [`gdn_internal_prefill_checkpoints`](../params/gdn-internal-prefill-checkpoints-50f5ac80d583.md)；但在当前 `main`（`d9945916` + `vllm@65ada0c4`）上须移除 `--mamba-cache-mode` 且暂勿开启该检查点开关。
+  ### 关联算例
   - 双机 `GLM-5.3-Flash` 的 `34` 层 KDA 三口径显存账（`18.2 / 85.0 / 95.6 MiB`）、`12` 个块号与空闲 DP 陪跑早退细节详见[分册一](glm-5-3-flash-attention-and-dsa.md#34-层-kda-线性注意力门控增量更新短卷积与定长状态账)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L220-L290"
-  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L190"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/gdn.py#L267-L320"
-  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L220-L280"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L366-L430"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L1-L50"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900"
-  - "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L27-L52"
-  - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L563"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1121-L1175"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L27-L52"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L27-L54"
+  - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L577"
+  - "vllm@65ada0c4:vllm/v1/core/single_type_kv_cache_manager.py#L1859-L1900"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/gdn.py#L370-L422"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/gdn.py#L369-L420"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/_310p/attention/gdn_310.py#L92-L108"

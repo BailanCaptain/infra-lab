@@ -56,45 +56,45 @@ order: 85
 sources:
   - 'https://uvicorn.dev/settings/#timeouts'
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/README.md'
-  - 'vllm@ced6857a:docs/serving/online_serving/openai_compatible_server.md#L1-L180'
-  - 'vllm@ced6857a:docs/features/tool_calling.md#L1-L200'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L40-L80'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L215-L355'
-  - 'vllm@ced6857a:vllm/renderers/online_renderer.py#L170-L255'
-  - 'vllm@ced6857a:vllm/renderers/base.py#L74-L155'
-  - 'vllm@ced6857a:vllm/renderers/params.py#L210-L260'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/utils/api_utils.py#L149-L206'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L361-L570'
-  - 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L281-L430'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L564-L660'
-  - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1486-L1510'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L1755-L1795'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2470-L2495'
-  - 'vllm@ced6857a:vllm/v1/engine/parallel_sampling.py#L13-L90'
+  - 'vllm@62d4bc3c:docs/serving/online_serving/openai_compatible_server.md#L1-L184'
+  - 'vllm@62d4bc3c:docs/features/tool_calling.md#L1-L281'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L42-L85'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L239-L396'
+  - 'vllm@62d4bc3c:vllm/renderers/online_renderer.py#L235-L321'
+  - 'vllm@62d4bc3c:vllm/renderers/base.py#L106-L196'
+  - 'vllm@62d4bc3c:vllm/renderers/params.py#L218-L295'
+  - 'vllm@62d4bc3c:vllm/entrypoints/common/startup.py#L130-L149'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L411-L646'
+  - 'vllm@62d4bc3c:vllm/v1/engine/input_processor.py#L361-L541'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L666-L761'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1676-L1687'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L2229-L2275'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3065-L3097'
+  - 'vllm@62d4bc3c:vllm/v1/engine/parallel_sampling.py#L13-L91'
   - 'vllm@62d4bc3c:vllm/v1/engine/admission_control.py#L13-L52'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/responses/serving.py#L260-L350'
-  - 'vllm@ced6857a:vllm/entrypoints/anthropic/serving.py#L585-L625'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/sagemaker/api_router.py#L40-L100'
-  - 'vllm@ced6857a:vllm/renderers/embed_utils.py#L23-L43'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/responses/serving.py#L275-L375'
+  - 'vllm@62d4bc3c:vllm/entrypoints/anthropic/serving.py#L894-L944'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/sagemaker/api_router.py#L84-L144'
+  - 'vllm@62d4bc3c:vllm/renderers/embed_utils.py#L44-L90'
   - 'vllm@62d4bc3c:vllm/utils/sparse_utils.py#L37-L72'
-  - 'vllm@ced6857a:vllm/tool_parsers/abstract_tool_parser.py#L222-L360'
-  - 'vllm@ced6857a:vllm/entrypoints/launchers/cli_args.py#L75-L195'
-  - 'vllm@ced6857a:vllm/entrypoints/launchers/launcher.py#L120-L185'
-  - 'vllm@ced6857a:vllm/entrypoints/launchers/api_server/entry.py#L105-L202'
-  - 'vllm@ced6857a:vllm/entrypoints/launchers/render/entry.py#L46-L98'
-  - 'vllm@ced6857a:vllm/entrypoints/scale_out/render/serving.py#L78-L165'
-  - 'vllm@ced6857a:vllm/entrypoints/scale_out/token_in_token_out/api_router.py#L35-L85'
+  - 'vllm@62d4bc3c:vllm/tool_parsers/abstract_tool_parser.py#L235-L370'
+  - 'vllm@62d4bc3c:vllm/entrypoints/common/cli_args.py#L73-L198'
+  - 'vllm@62d4bc3c:vllm/entrypoints/launchers/launcher.py#L247-L313'
+  - 'vllm@62d4bc3c:vllm/entrypoints/launchers/api_server/entry.py#L105-L202'
+  - 'vllm@62d4bc3c:vllm/entrypoints/launchers/render/entry.py#L45-L105'
+  - 'vllm@62d4bc3c:vllm/entrypoints/scale_out/render/serving.py#L117-L244'
+  - 'vllm@62d4bc3c:vllm/entrypoints/scale_out/token_in_token_out/api_router.py#L38-L113'
   - 'vllm@62d4bc3c:vllm/entrypoints/scale_out/derender/api_router.py#L31-L126'
-  - 'vllm@ced6857a:vllm/renderers/online_derenderer.py#L271-L324'
-  - 'vllm@ced6857a:vllm/config/model.py#L2393-L2544'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2511-L2572'
-  - 'vllm@ced6857a:vllm/utils/argparse_utils.py#L462-L611'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/utils/request_logger.py#L17-L104'
+  - 'vllm@62d4bc3c:vllm/renderers/online_derenderer.py#L634-L711'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L2589-L2728'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1381-L1442'
+  - 'vllm@62d4bc3c:vllm/utils/argparse_utils.py#L516-L673'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/utils/request_logger.py#L20-L125'
   - 'vllm@62d4bc3c:vllm/envs.py#L1077-L1083'
   - 'vllm@62d4bc3c:vllm/envs.py#L1197-L1199'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L46'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L17-L38'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L555-L578'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: pooling-and-non-ar
@@ -119,7 +119,7 @@ relations:
     kind: builds-on
     note: 入口页对昇腾插件未改动 HTTP 请求入口主链的说明，建立在总览所述职责边界上
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: direct
 ---
 
@@ -185,18 +185,18 @@ file: api-server-entry
 - **不再补一遍特殊标记。** 模板已经写好起始与角色标记，聊天接口默认不让分词器再加起始标记，避免开头重复。
 - **在专用线程池里做。** 为避免阻塞异步事件循环，`OnlineRenderer` 将套模板和分词逐条交给专用工作线程（默认 1 个纯文本工作线程，多模态另配 1 个工作线程）。
 
-**④ 定输出上限和采样参数。** 输入与输出共用总上下文上限 `max_model_len`。在 `v0.30.0` 主基线下，渲染器（renderer，前端输入预处理层）会先从总上限里扣去请求声明的 `max_tokens` 或 `max_completion_tokens`（后者非空优先）作为输入上限；两项都没写且生成默认值、覆盖上限与平台上限均未进一步收紧时，Chat 服务层的 `get_max_tokens()` 会拿总上限减输入长度作为输出上限，并构造 `SamplingParams`（采样参数对象）。入口在此还会把普通采样与 [Beam Search](sampling-advanced.md#v1-外置-beam-search多路径扩展与含提示词长度惩罚)（集束搜索）分开分派，生成模型亦另设独立的[生成式评分入口](pooling-and-non-ar.md#生成式评分generative_scoring与-pooling-score-的边界及概率比较)。
+**④ 定输出上限和采样参数。** 渲染器按总上下文上限 `max_model_len` 检查输入，不预扣声明的输出。Chat 服务层用 `get_max_tokens()` 在剩余空间、请求上限、生成配置和平台上限之间取较小值。请求同时指定两项时优先 `max_completion_tokens`。普通生成构造 `SamplingParams`，另有 [Beam Search](sampling-advanced.md#v1-外置-beam-search多路径扩展与含提示词长度惩罚) 与[生成式评分入口](pooling-and-non-ar.md#生成式评分generative_scoring与-pooling-score-的边界及概率比较)。
 
-设总长度上限 $L_{\max} = 100$，按 `v0.30.0` 规则做长度预算核验（示意数）：
+设总长度上限 $L_{\max} = 100$，按 `v0.34.0` 规则做长度预算核验（示意数）：
 
-$$L_{\text{in,allow}} = L_{\max} - L_{\text{out}} = 100 - 30 = 70, \qquad L_{\text{out,default}} = 100 - 12 = 88$$
+$$L_{\text{out}} = \min(30,100-75) = 25, \qquad L_{\text{out,default}} = 100-12 = 88$$
 
-| 请求场景（`v0.30.0` 示意：$L_{\max} = 100$） | 长度核算 | 入口处理结果 |
+| 请求场景（`v0.34.0` 示意：$L_{\max} = 100$） | 长度核算 | 入口处理结果 |
 | --- | --- | --- |
-| 请求输出 `30`，实际提示词 `75` 个编号 | `v0.30.0` 允许输入 $100 - 30 = 70$，超出 `5` | 分词切到第 `71` 个即判超长，回 `400`（「输入至少 71 个」） |
+| 请求输出 30，提示词 75 个编号 | 输入未超 100，剩余 25 | 允许进入生成，最多输出 25 个词 |
 | 不写输出数，实际提示词 `12` 个编号（无更严默认上限） | 输出上限 $100 - 12 =$ **`88`** | 合法放行，按 `88` 补齐输出预算 |
 
-这里的提示词长度按套完模板、分词后的整串编号计算，模板拼入的特殊标记和系统说明全部计入。默认分词路径只切到允许输入数 `+1` 就提前停手报超长；若显式配置 `truncate_prompt_tokens` 与 `truncation_side`，则会关闭 `+1` 早停，先切出完整编号再按指定方向截断（详见 [token 参数参考](token.md#怎么开)）。两道收紧都在进入 `AsyncLLM.generate()` 之前完成：第 ③–④ 步先由 renderer 检查输入长度，紧接着 Chat 服务层调 `get_max_tokens()`，把最终 `max_tokens` 与剩余上下文（`max_model_len - prompt_len`）、覆盖生成配置硬上限及平台上限取最小值写入 `SamplingParams`（新版本不再于渲染期预扣输出声明，详见文末版本差异）。
+提示词长度包含模板特殊标记和系统说明。显式截断时还要看截断方向与 `max_truncation_tokens`，生成请求截断后至少留一个输出位置。分词器的超长检查和服务层收紧输出预算都发生在 `AsyncLLM.generate` 之前。
 
 采样参数也在这一步打包成 `SamplingParams`（请求值 → `generation_config.json` → 中性默认，详见[采样参数从哪来](sampling.md#采样参数从哪来)），取值不合法直接拒绝。同一步还定下交付方式：流式请求要增量，非流式只要最终结果。
 
@@ -214,11 +214,11 @@ $$L_{\text{in,allow}} = L_{\max} - L_{\text{out}} = 100 - 30 = 70, \qquad L_{\te
 | 到达时间 | 输入对象自带的时间戳，未带则在打包输入时取当前时刻 | 按优先级排队；统计时延 |
 | 指定组号 | 请求头 `X-data-parallel-rank`，未写为空 | 第 ⑦ 步选组 |
 
-对外 ID 是 `chatcmpl-` 加上一段基础 ID：优先取请求头 `X-Request-Id`，其次取请求体 `request_id`，否则随机生成。内部加 8 位随机后缀避免不同客户端撞 ID；请求要求 `n > 1` 个回答时，此处拆成 `n` 条子请求（各有带候选序号前缀的内部 ID）共用同一个输出收集器，在 `v0.30.0` 下逐子请求串行执行准入、登记与发送，跨前端与引擎排查日志时须按子串包含关系关联。
+对外 ID 是 `chatcmpl-` 加上一段基础 ID：优先取请求头 `X-Request-Id`，其次取请求体 `request_id`，否则随机生成。内部加 8 位随机后缀避免不同客户端撞 ID；请求要求 `n > 1` 个回答时，此处拆成 `n` 条子请求（各有带候选序号前缀的内部 ID）共用同一个输出收集器。前端先用 `check_admission(n, …)` 一次校验全部名额，集中登记后逐条发送。中途异常会按父请求 ID 中止，排障时应把子请求与父 ID 关联。
 
 **⑥ 登记回程接收点。** 前端的 `OutputProcessor` 按请求 ID 存三样东西：增量反分词器（见[生成的编号怎样变回文字](token.md#生成的编号怎样变回文字)）、按需工作的 `logprobs`（对数概率）整理器，以及单槽输出队列。输出槽只有 1 格：上一段未被取走时新段与之合并（详见[几步文字并成一段](streaming-output.md#前端跟不上时几步的文字并成一段)）。登记必须在发送之前，因为后台分拣任务遇到不认识的 ID 会直接丢弃；客户端中途断连时前端发中止消息并清理记录（见[请求收尾](request-teardown.md#前端先发现停止字符串和客户端断开)）。
 
-**⑦ 选 DP 组并发送。** 发送前盖上本轮 wave 号（DP 唤醒波次编号）与本前端编号；请求头指定了组号就直接用，否则按各组忙闲打分选最闲组（规则见 [DP 请求路由](dp-request-routing.md#一条新请求进来派给哪一个-dp-组)），经 ZMQ 发往该组 EngineCore 输入口；若各组都停着则另发消息给 DP 协调器唤醒。
+**⑦ 选 DP 组并发送。** 发送前盖上本轮 wave 号（DP 唤醒波次编号）与本前端编号；请求头指定了组号就直接用，否则按各组忙闲打分选最闲组（规则见 [DP 请求路由](dp-request-routing.md#一条新请求进来派给哪一个-dp-组)），经 ZMQ 发往该组 EngineCore 输入口。接收请求的引擎负责唤醒其他空闲组。昇腾在这一站沿用上游入口，GLM 推理内容的解析也无需单独加载旧的前端补丁。硬件执行发生在 Worker。
 
 **到了引擎那边。** EngineCore 的输入线程解出请求并当场建成 `Request`（与当前计算并行），放进进程内输入队列；下一圈开头才交给调度器进 `waiting` 队列（见 [EngineCore 一圈按什么顺序走](vllm-engine-core.md#一圈按什么顺序走一条示意请求转两圈)）。
 
@@ -282,7 +282,7 @@ file: api-renderer-services
 
 调用方必须保留原始请求（含工具定义）与输入计数。设输入 `4` 枚、输出 `2` 枚，后处理时连同输入计数交回，汇总总用量为 $N_{\text{total}} = 4 + 2 = 6$ 个 token（缺失输入计数时记为 `0`）。多模态场景下，Chat render 会跳过本地缓存命中、直接返回下游所需的完整媒体特征与占位范围（特征可能仍是设备编码器输入，未必在 CPU 编完），因此调用方不能只转发文字编号。
 
-**边界与例外（流式 derender）**：同一 `/derender` 地址支持传 `stream=true` 做逐片段后处理，但每次调用仍是普通单次 JSON 请求（**本身不是长连接 SSE 推送**），由调用方携带上一轮 `stream_state` 传入 `generate_chunk`，换回本轮 `chunk` 与更新后的 `stream_state`，且每次请求至多允许 `1` 个 choice（`n=1`）。在 `v0.30.0` 下，逐片段 Chat 分支一旦服务配置了思考或工具解析器会直接报错拒绝（`v0.32.0rc+` 已补齐支持，见文末版本差异）。
+**边界与例外（流式 derender）**：同一 `/derender` 地址支持传 `stream=true` 做逐片段后处理，但每次调用仍是普通单次 JSON 请求（**本身不是长连接 SSE 推送**），由调用方携带上一轮 `stream_state` 传入 `generate_chunk`，换回本轮 `chunk` 与更新后的 `stream_state`，且每次请求至多允许 `1` 个 choice（`n=1`）。配置工具或思考解析器时，每次带上原始 `chat_request` 与 `prompt_token_ids`，让解析器延续前一片段的上下文。
 
 ## 换成 DeepSeek Recipe，入口负责到哪里
 
@@ -336,13 +336,13 @@ file: api-server-entry-fig-variants-and-tools
 
 ## 接口协议与前端吞吐核对
 
-| 边界项 / 常见现象 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见现象 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **流式返回 HTTP `200` 后流内报错** | 第 ①–④ 步通过后 FastAPI 先发 `200` SSE 头，迭代生成器才触发第 ⑤ 步 `AsyncLLM` 词表/DP 组号校验 | 客户端不可仅凭 HTTP `200` 判成功，必须检查流内 `error` 事件帧 |
 | **`/v1/completions` 省略 `max_tokens` 只吐 16 词** | Completions 省略输出上限默认仅 `16` 且忽略 Chat 专用 `max_completion_tokens`；即使显式传 `max_tokens: null`，也会被 `normalize_null_max_tokens` 回落为 `16` | 补全接口须显式传入所需正整数 `max_tokens`（不要传 `null` 指望自动按上下文余量推算） |
 | **仅换 `--tool-parser-plugin` 工具仍解析失败** | 解析器只管输出端文本拆解，不改输入端聊天模板格式 | 必须将 `--chat-template` 与 `--tool-call-parser` 按模型训练格式成对配置 |
 | **Responses API 误当成 Prefix Caching 或持久化存储** | `previous_response_id` 仅存于单 API 进程内存字典，且默认 `VLLM_ENABLE_RESPONSES_API_STORE=0` 不保存、开启亦无自动淘汰 | 多前端或重启后历史即失；开启后须评估进程内存增长 |
-| **独立 CPU 服务流式 `/derender` 叠加解析器失败** | `v0.30.0` 下 `/derender` 传 `stream=true` 仅限单 choice，且配置思考或工具解析器会直接抛 `NotImplementedError` | 需在流式 `/derender` 用解析器时升级至 `v0.32.0rc+` 并附原 `chat_request` 与 `prompt_token_ids` |
+| **流式 `/derender` 解析中断** | 一个片段至多含一个 choice，解析器需要原请求与提示词编号 | 检查 `chat_request`、`prompt_token_ids` 与前一轮 `stream_state` |
 | **高并发下 NPU 空闲但 TTFT 飙升** | 默认 `OnlineRenderer` 纯文本分词仅 1 个工作线程，单前端 CPU 先于 NPU 打满 | 增大 `--renderer-num-workers` 或 `--api-server-count`，并关闭生产 `DEBUG` 请求正文日志 |
 
 ## 对照源码
@@ -379,6 +379,6 @@ file: api-server-entry-fig-variants-and-tools
 ### 源码位置
 
 - **官方规范与外部契约**：Uvicorn `timeout_keep_alive` 与 DeepSeek Recipe 契约见官方说明 [S1][S2]；OpenAI 兼容接口与工具调用规范见上游文档 [S3][S4]。
-- **入口 ①–⑦ 主链与流式报错（`v0.30.0`）**：`api_router.py` 与 `chat_completion/serving.py` 控制响应头前校验与 `get_max_tokens()` [C5][C6]；`OnlineRenderer` 与 `renderers/params.py` 负责模板、线程池分词与渲染期长度预算 [C7]；`AsyncLLM`、`InputProcessor`、`OutputProcessor`、`core_client.py`、`core.py`、`scheduler.py` 及 `SharedAdmissionStats` 构成打包、先登记后发送与多前端准入闭环 [C11][C18]。
-- **兼容协议、嵌入护栏、插件与独立渲染**：Responses、Anthropic Messages、SageMaker、预计算嵌入 `safe_to_dense` `2 GiB` 护栏与 `ToolParserManager` 见对应模块 [C22][C24]；`vllm launch render`、`/inference/v1/generate` 与 `/derender` 见 `entrypoints/scale_out/` 与 `online_derenderer.py` [C29]；昇腾入口补丁表见 `vllm-ascend@c09d3e20` [C39]。
-- **推导口径与待核项**：示意上下文 $L_{\max}=100$ 的 `100 - 30 = 70` 与独立 renderer `4 + 2 = 6` 用量账按定义直接推导 [D][D]；前端 CPU 分词耗时占比随提示词长度与并发变化，缺现场实测 [I]。待核：高并发长提示词下 `--renderer-num-workers` 扩容与独立 CPU renderer 服务拆分的端到端 TTFT 对比实测。
+- **入口 ①–⑦ 主链与流式报错（`v0.34.0`）**：`api_router.py` 与 `chat_completion/serving.py` 控制响应头前校验与 `get_max_tokens()` [C5][C6]；`OnlineRenderer` 与 `renderers/params.py` 负责模板、线程池分词与渲染期长度预算 [C7]；`AsyncLLM`、`InputProcessor`、`OutputProcessor`、`core_client.py`、`core.py`、`scheduler.py` 及 `SharedAdmissionStats` 构成打包、先登记后发送与多前端准入闭环 [C11][C18]。
+- **兼容协议、嵌入护栏、插件与独立渲染**：Responses、Anthropic Messages、SageMaker、预计算嵌入 `safe_to_dense` `2 GiB` 护栏与 `ToolParserManager` 见对应模块 [C22][C24]；`vllm launch render`、`/inference/v1/generate` 与 `/derender` 见 `entrypoints/scale_out/` 与 `online_derenderer.py` [C29]；昇腾入口补丁表见 `vllm-ascend@4fdaeb39` [C39]。
+- **推导口径与待核项**：示意上下文 $L_{\max}=100$ 的 `100 - 75 = 25` 与独立 renderer `4 + 2 = 6` 用量账按定义直接推导 [D][D]；前端 CPU 分词耗时占比随提示词长度与并发变化，缺现场实测 [I]。待核：高并发长提示词下 `--renderer-num-workers` 扩容与独立 CPU renderer 服务拆分的端到端 TTFT 对比实测。

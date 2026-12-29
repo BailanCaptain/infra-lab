@@ -60,7 +60,7 @@
   <!-- Zone 2: 4-tier selection cascade -->
   <circle cx="26" cy="184" r="12" fill="#9a4b86"/>
   <text x="26" y="188.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
-  <text x="46" y="190" font-size="16" font-weight="700" fill="#17211f">waiting 四级挑选次序（_select_schedulable_queue，位于挂起队列 skipped_waiting 之后）</text>
+  <text x="46" y="190" font-size="16" font-weight="700" fill="#17211f">waiting 四级挑选次序（_select_schedulable_queue，位于持块队列 kv_holding_waiting 之后）</text>
 
   <rect x="16" y="206" width="200" height="92" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="116" y="230" text-anchor="middle" font-size="14.5" font-weight="700" fill="#7a3a6a">1. 恢复车道（最高）</text>

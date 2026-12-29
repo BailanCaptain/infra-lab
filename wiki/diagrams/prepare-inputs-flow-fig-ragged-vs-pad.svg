@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="按最长补齐 vs vLLM 首尾相接展平对比，及三套不可混用的编号" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="两条请求分别需要 1 行和 3 行。按最长长度分配会留出两格，紧排只用四行。前缀和 [0, 1, 4] 标出两段边界，批内行号、请求内位置与缓存槽位各有用途。" font-family="var(--font-sans)">
   <title>为什么首尾相接展平而不是按最长补齐：A(1) + C(3) 几何格对照与三套编号</title>
-  <desc>Visual comparison of rectangular padding (2x3=6 cells with 2 wasted) vs vLLM ragged 1D packing (4 tight cells) paired with the three distinct IDs: batch row, request position, and KV cache slot</desc>
+  <desc>两条请求分别需要 1 行和 3 行。按最长长度分配会留出两格，紧排只用四行。前缀和 [0, 1, 4] 标出两段边界，批内行号、请求内位置与缓存槽位各有用途。</desc>
 
   <!-- Left: Rectangular Padding (BAD) -->
   <text x="16" y="28" font-size="16" font-weight="700" fill="#8f3229">✗ 排法一：每条请求一行，按最长补齐（2×3 = 6 格）</text>

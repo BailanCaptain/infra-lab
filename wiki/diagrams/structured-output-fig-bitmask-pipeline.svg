@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" width="900" height="460" role="img" aria-label="Qwen3-8B 下昇腾 V1 整张 logits 往返 CPU 1:2 数据量比例条与 V2 NPU 原地 Triton 快路径对比" font-family="var(--font-sans)">
-  <title>结构化输出施加掩码（Qwen3-8B，B=32）：昇腾 V1 整张 logits 往返（9.27 + 18.55 MiB）vs V2 / v0.32.0rc+ NPU 原地 Triton 核</title>
-  <desc>Proportional 1:2 bar comparison on Qwen3-8B (B=32, vocab=151,936) of Ascend V1 whole-logits round-trip (9.27 MiB BF16 NPU-to-CPU + 18.55 MiB FP32 CPU-to-NPU) vs V2/v0.32.0rc+ NPU in-place Triton apply_grammar_bitmask (v0.30.0 requires VLLM_USE_V2_MODEL_RUNNER=1; v0.32.0rc+ default).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" width="900" height="460" role="img" aria-label="Qwen3-8B 下假设整张 logits 往返 CPU 的成本与 NPU 原地 Triton 快路径对比" font-family="var(--font-sans)">
+  <title>结构化输出施加掩码（Qwen3-8B，B=32）：假设整张 logits 往返（9.27 + 18.55 MiB）与 NPU 原地 Triton 核</title>
+  <desc>上方按 BF16 去程与 FP32 回程的字节数画出假设的整批往返成本。下方为昇腾 Triton 路径，CPU 只发送位图与行索引，NPU 原地屏蔽非法词。</desc>
   <defs>
     <marker id="sop-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
@@ -13,8 +13,8 @@
     </marker>
   </defs>
 
-  <!-- ZONE 1: V1 Slow Path with True 1:2 Proportional Bars -->
-  <text x="14" y="26" font-size="16" font-weight="700" fill="#8f3229">① 昇腾 V1 默认路径（v0.30.0，Qwen3-8B B=32）：为何只约束 1 条请求也要搬整批 32 行</text>
+  <!-- ZONE 1: Hypothetical transfer with True 1:2 Proportional Bars -->
+  <text x="14" y="26" font-size="16" font-weight="700" fill="#8f3229">① 假设把整批 logits 送到 CPU 改写，Qwen3-8B 的 32 行要搬多少字节？</text>
 
   <!-- Left: Full 32-row logits block on NPU -->
   <rect x="14" y="48" width="184" height="176" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
@@ -26,7 +26,7 @@
   <!-- 31 unconstrained requests slice (31 rows) -->
   <rect x="28" y="132" width="156" height="80" rx="4" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="106" y="164" text-anchor="middle" font-size="13.5" fill="#66716d">其余 31 条无约束</text>
-  <text x="106" y="186" text-anchor="middle" font-size="13.5" fill="#8f3229" font-weight="700">V1 仍整张一起搬！</text>
+  <text x="106" y="186" text-anchor="middle" font-size="13.5" fill="#8f3229" font-weight="700">假设也一起搬运</text>
 
   <!-- Middle: True 1:2 Proportional Round-Trip Bars (220px vs 440px) -->
   <text x="220" y="64" font-size="14" font-weight="700" fill="#17211f">单卡每步往返搬运量（按真实 1 : 2 字节比例绘制）</text>
@@ -53,13 +53,13 @@
 
   <!-- Summary pill for Zone 1 -->
   <rect x="14" y="236" width="870" height="34" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="449" y="258" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">V1 满载单步合计：9.27 + 18.55 ≈ 27.82 MiB / 卡 / 步（若含 3 草稿位 128 行则增至约 111.3 MiB）</text>
+  <text x="449" y="258" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">假设整批往返：9.27 + 18.55 ≈ 27.82 MiB / 卡 / 步（若含 3 草稿位 128 行则增至约 111.3 MiB）</text>
 
   <line x1="14" y1="286" x2="886" y2="286" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
 
-  <!-- ZONE 2: V2 / v0.32.0rc+ / main NPU In-Place Triton Kernel -->
-  <text x="14" y="314" font-size="16" font-weight="700" fill="#065f56">② 昇腾 V2 / v0.32.0rc+ NPU 原地 Triton 快路径（0 MiB logits 往返）</text>
-  <text x="884" y="314" text-anchor="end" font-size="13.5" fill="#4d5652">v0.30.0 需开二代开关 · v0.32.0rc+ 默认</text>
+  <!-- ZONE 2: NPU In-Place Triton Kernel -->
+  <text x="14" y="314" font-size="16" font-weight="700" fill="#065f56">② 昇腾 NPU 原地 Triton 快路径（0 MiB logits 往返）</text>
+  <text x="884" y="314" text-anchor="end" font-size="13.5" fill="#4d5652">只传受约束行的位图与索引</text>
 
   <!-- EngineCore compact bitmask -->
   <rect x="14" y="332" width="246" height="114" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>

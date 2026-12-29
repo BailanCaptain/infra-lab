@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 772" width="1160" height="772" role="img" aria-label="一轮投机解码的验证、拒绝、回滚与再起草双栏协议时序图：左栏展示猫坐在床错位一格贪心比对与四条状态收场速查梯；右栏沿 Scheduler、主模型前向、拒绝采样器与草稿器四条生命线展示先验上轮草稿、逐位拒绝重采样、再起草下轮候选与进度回退的五阶段协议" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.30.0 · K = 3 示意）</title>
+  <title>一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.34.0 · K = 3 示意）</title>
   <desc>双栏 T2 协议时序图：左栏以贪心 K=3「猫 + 坐/在/床」演示主模型并行算 4 格、错开一格核对、第 3 格分歧改写「垫子」、第 4 格「上」作废的词级比对，并列出调度预算、KV 原地覆写、递推层 K+1 状态选槽与前缀缓存/异步占位四条速查规则；右栏沿 Scheduler、主模型前向、拒绝采样器与草稿器四角色生命线，按 ① 排步下发 1+K → ② 主模型并行验证 → ③ 逐位接受/首次分歧补抽 → ④ 基于最新确定词起草下轮 K 候选 → ⑤ 按 num_rejected 回退进度并原地覆写被拒槽的真实顺序展开。</desc>
   <defs>
     <marker id="sd-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Header -->
-  <text x="16" y="24" font-size="16.5" font-weight="700" fill="#17211f">一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.30.0 · K = 3 示意）</text>
+  <text x="16" y="24" font-size="16.5" font-weight="700" fill="#17211f">一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.34.0 · K = 3 示意）</text>
   <text x="16" y="44" font-size="12.5" fill="#66716d">左栏为「猫 坐 在 床 → 坐 在 垫子」错位一格贪心比对与回退速查；右栏为四部件单步协议时序（先验上轮草稿，再起草下轮）</text>
 
   <!-- Compact Semantic Legend Strip -->
@@ -242,7 +242,7 @@
   <rect x="904" y="402" width="224" height="72" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.1"/>
   <text x="914" y="421" font-size="12" font-weight="700" fill="#17211f">昇腾可选非无偏开关（默关）</text>
   <text x="914" y="443" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">enable_entropy_verify</text>
-  <text x="914" y="464" font-size="12" fill="#66716d">block_verify（v0.34 已移）</text>
+  <text x="914" y="464" font-size="12" fill="#66716d">旧开关启用即报错</text>
 
   <!-- ==================== PHASE 4: PROPOSE NEXT ROUND DRAFTS ==================== -->
   <line x1="895" y1="526" x2="1051" y2="526" stroke="#4c65b6" stroke-width="2" marker-end="url(#sd-arr-i)"/>

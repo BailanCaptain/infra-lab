@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="三级编译开关门控流程图与静态核宽度档位筛选标尺" font-family="var(--font-sans)">
-  <title>图扩展后端 → 静态编译核 → 超级融合核两道门控流程与 2/4/8 静态编译档位筛选</title>
-  <desc>Hardware and graph-mode gate flowchart for the three-tier compilation switches (npugraph_ex, static_kernel, super_kernel; hardware capability NPUGRAPH_EX on A2/A3/A5 vs 310P warning fallback to False; ValidationError on dependency violation; FULL / FULL_DECODE_ONLY clearing splitting_ops vs NONE / PIECEWISE / FULL_AND_PIECEWISE resetting to False), dual-path pass consumption (npugraph_ex_compile with torchair fallback vs fusion_pass_compile local FX pass; v0.32.0rc+ MatmulReduceScatter), and static kernel visual bucket filter S_static selecting widths 2, 4, 8 out of 2, 4, 8, 16, 32 plus Super Kernel merging ACL static sub-kernels while skipping Triton kernel cache.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="普通分段保留外部编译开关，合并预填充和解码尺寸表。可断图关闭外部 FX 编译，静态核仍可独立预热。下方用独立解码示例说明筛选区间。" font-family="var(--font-sans)">
+  <title>图编译开关与静态核档位筛选</title>
+  <desc>普通分段保留外部编译开关，合并预填充和解码尺寸表。可断图关闭外部 FX 编译，静态核仍可独立预热。下方用独立解码示例说明筛选区间。</desc>
   <defs>
     <marker id="ng-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
@@ -33,15 +33,15 @@
   <rect x="230" y="48" width="194" height="122" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="327" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">门控 1 · NPUGRAPH_EX</text>
   <text x="327" y="98" text-anchor="middle" font-size="13" fill="#17211f">硬件支持 NPUGRAPH_EX？</text>
-  <text x="327" y="124" text-anchor="middle" font-size="12.5" fill="#065f56">A2/A3/A5：查依赖链</text>
-  <text x="327" y="146" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">v0.30/32: super≤static≤ex</text>
-  <text x="327" y="164" text-anchor="middle" font-size="12" fill="#8f3229">→ ValidationError 拒启</text>
+  <text x="327" y="124" text-anchor="middle" font-size="12.5" fill="#065f56">支持时校验超核依赖</text>
+  <text x="327" y="146" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">仅要求 super ≤ static</text>
+  <text x="327" y="164" text-anchor="middle" font-size="12" fill="#8f3229">违反时拒绝启动</text>
 
   <!-- Gate 1 Downward Exit: 310P -->
   <line x1="327" y1="172" x2="327" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
   <rect x="218" y="206" width="218" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="327" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">310P（不支持）：不报错</text>
-  <text x="327" y="244" text-anchor="middle" font-size="13" fill="#4d5652">告警 → 三项静默置 False</text>
+  <text x="327" y="244" text-anchor="middle" font-size="13" fill="#4d5652">告警后关闭三项</text>
 
   <line x1="426" y1="109" x2="452" y2="109" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
 
@@ -55,8 +55,8 @@
   <!-- Gate 2 Downward Exit: Non-Full -->
   <line x1="553" y1="172" x2="553" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
   <rect x="448" y="206" width="212" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="554" y="226" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#8f3229">NONE / PIECEWISE / F+P</text>
-  <text x="554" y="244" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30/32 置 False(v0.34+分段留)</text>
+  <text x="554" y="226" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#8f3229">普通分段保留配置</text>
+  <text x="554" y="244" text-anchor="middle" font-size="12.5" fill="#4d5652">NONE 关闭三项优化</text>
 
   <line x1="652" y1="84" x2="670" y2="84" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
   <line x1="652" y1="142" x2="670" y2="142" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ng-arr-ink)"/>
@@ -73,14 +73,14 @@
   <!-- Dual-Path Registration Badge -->
   <rect x="674" y="192" width="212" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="780" y="216" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">规则一次注册 · 双路消费</text>
-  <text x="780" y="237" text-anchor="middle" font-size="12" fill="#4d5652">v0.32+ 增 MatmulReduceScatter</text>
+  <text x="780" y="237" text-anchor="middle" font-size="12" fill="#4d5652">序列并行可融合矩阵乘与通信</text>
 
   <!-- Divider -->
   <line x1="16" y1="274" x2="884" y2="274" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
 
   <!-- Section 2: Static Kernel Bucket Filter (2/4/8 out of 2,4,8,16,32) -->
-  <text x="16" y="302" font-size="16" font-weight="700" fill="#17211f">② 静态核档位筛选器：只编译落入 [1+k, N×(1+k)] 闭区间的既有捕获宽</text>
-  <text x="16" y="324" font-size="13.5" fill="#66716d">示意配置：捕获表 {2, 4, 8, 16, 32}，最大并发 N = 4，草稿数 k = 1 → 闭区间 [1+1, 4×2] = [2, 8]（绝不补造表外新档）</text>
+  <text x="16" y="302" font-size="16" font-weight="700" fill="#17211f">② 解码静态核筛选：保留 [1+k, N×(1+k)] 范围内的宽度</text>
+  <text x="16" y="324" font-size="13.5" fill="#66716d">示意捕获表 {2, 4, 8, 16, 32}，最大并发 N = 4，草稿数 k = 1，筛选区间 [2, 8]。本例无需新增对齐档。</text>
 
   <!-- 5 Width Buckets -->
   <rect x="16" y="346" width="118" height="64" rx="7" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>

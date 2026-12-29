@@ -111,7 +111,7 @@ texts:
   - { at: [704, 316], text: '无额外缩放因子', size: 13.5, note: true }
   - { at: [450, 470], text: '对比：DeepSeek / GLM 变体改用 Sigmoid + 偏置 b 选人，再回原分数归一并乘缩放因子', anchor: middle, note: true }
 pins:
-  - source: vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L215
+  - source: vllm@62d4bc3c:vllm/model_executor/models/qwen3_moe.py#L133-L242
     symbols: [Qwen3MoeSparseMoeBlock, renormalize]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L86-L101
     symbols: [AscendFusedTopKRouter, scoring_func, renormalize]

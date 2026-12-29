@@ -30,11 +30,11 @@ texts:
   - { at: [584, 128], text: 不够, size: 13.5, tone: danger }
   - { at: [340, 138], text: 释放后重试, size: 13.5 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L539-L560
+  - source: vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L630-L650
     symbols: [FullAttentionSpec]
-  - source: vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L265-L385
+  - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L417
     symbols: [get_computed_blocks, allocate_slots]
-  - source: vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L603-L620
+  - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L650-L668
     symbols: [free]
-  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L785
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L681-L823
     symbols: [get_new_blocks, touch, free_blocks]

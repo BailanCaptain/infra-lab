@@ -42,5 +42,5 @@ pins:
     symbols: [_compute_one, _cached_predict_blocks]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L657-L667
     symbols: [FINISHED_STOPPED, observe]
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L856-L864
-    symbols: [skipped_waiting, token_budget]
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1090-L1118
+    symbols: [kv_holding_waiting, max_num_active_reqs, token_budget, peek_request]

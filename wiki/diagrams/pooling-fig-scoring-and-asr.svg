@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 438" width="900" height="438" role="img" aria-label="生成式评分概率重归一比例条与实时语音转写 WebSocket 事件时序图" font-family="var(--font-sans)">
   <title>生成式评分概率重归一与实时语音转写事件时序</title>
-  <desc>左半区在统一 [0, 1] 标尺上展示 /generative_scoring 在 full vocab（A=0.1, B=0.3, 其他=0.6）、apply_softmax=true 传 [A, B] 得 0.25、单标签 [A] 得 1.0 以及 apply_softmax=false 得 0.1 四种口径；右半区展示 /v1/realtime 的 WebSocket 状态机与 PCM16 16kHz 帧宽账。</desc>
+  <desc>词表概率中 A 占 0.1，B 占 0.3。只在这两个标签之间归一化时 A 得到 0.25，只给一个有限分数的标签时结果为 1，关闭重归一化时仍是 0.1。右侧沿实时语音连接展示音频帧、提交和转写结果的先后顺序。</desc>
   <defs>
     <marker id="psa-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>

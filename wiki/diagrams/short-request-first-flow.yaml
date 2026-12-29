@@ -6,8 +6,8 @@ frames:
   - { label: 短请求优先换掉的只有这一块：等待队列, at: [16, 196], size: [868, 250] }
 items:
   - { at: [220, 16], size: [440, 60], text: 调度器一步的开头：先给 running 续上, sub: 还有剩余预算、running 未满上限，才看等待的请求, tone: control }
-  - { at: [220, 112], size: [440, 52], text: 挂起队列里有请求吗？, sub: 等远端 KV、等输出格式规则的请求, style: plain }
-  - { at: [684, 112], size: [200, 52], text: 有：先看挂起队列, sub: 排在三条车道之前, style: plain }
+  - { at: [220, 112], size: [440, 52], text: 有持块等待的请求吗？, sub: 已有进度或已分配块等远端 KV, style: plain }
+  - { at: [684, 112], size: [200, 52], text: 有：先看持块队列, sub: 排在三条车道之前, style: plain }
   - { at: [32, 212], size: [168, 56], text: 被抢占的请求, sub: 退回等待，重新分车道, style: plain }
   - { at: [220, 216], size: [440, 48], text: 恢复车道有人吗？, style: plain }
   - { at: [684, 212], size: [184, 56], text: 有：取恢复车道, sub: 被抢占、算过一部分的, tone: token }
@@ -42,10 +42,10 @@ links:
   - { from: [660, 680], to: [734, 740], via: [[734, 680]] }
   - { from: [884, 770], to: [560, 112], via: [[894, 770], [894, 92], [560, 92]], dashed: true }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L858-L875
-    symbols: [max_num_running_reqs, peek_request]
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2317-L2330
-    symbols: [_select_waiting_queue_for_scheduling, skipped_waiting]
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1090-L1118
+    symbols: [kv_holding_waiting, max_num_active_reqs, token_budget, peek_request]
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2840
+    symbols: [_holds_kv_blocks, kv_holding_waiting, _next_waiting_queue]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L171-L183
     symbols: [_select_schedulable_queue, _immediate_queue, _short_queue, _long_queue]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L237-L244

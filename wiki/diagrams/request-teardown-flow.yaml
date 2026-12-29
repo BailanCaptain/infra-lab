@@ -40,17 +40,17 @@ texts:
   - { at: [860, 322], text: ZMQ · 结果, size: 13, tone: comm, anchor: end }
   - { at: [656, 512], text: 是, size: 13 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2555
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3162
     symbols: [finish_requests]
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2555-L2600
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3162-L3214
     symbols: [_free_request, finished_req_ids]
   - source: vllm@62d4bc3c:vllm/v1/engine/core.py#L867-L887
     symbols: [aborts_queue]
   - source: vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L602-L667
     symbols: [abort_requests]
-  - source: vllm@ced6857a:vllm/v1/engine/output_processor.py#L735-L775
+  - source: vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L874-L937
     symbols: [reqs_to_abort, _finish_request]
-  - source: vllm@ced6857a:vllm/entrypoints/serve/utils/api_utils.py#L35-L90
+  - source: vllm@62d4bc3c:vllm/entrypoints/serve/utils/api_utils.py#L52-L107
     symbols: [listen_for_disconnect, with_cancellation]
-  - source: vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L1220-L1250
-    symbols: [finished_req_ids, remove_request]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1236-L1269
+    symbols: [finished_req_ids, _remove_request]

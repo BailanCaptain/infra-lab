@@ -911,18 +911,23 @@ export function AclGraphModeInteractive({
         )
       }
       kpi={`录图 ${state.captureDemandGiB.toFixed(2)}G / 留白 ${state.headroomGiB.toFixed(2)}G`}
-      detailsSummary="查看 910B3 真机实测数据、v0.30.0 三大图路径与 207008 红线"
+      detailsSummary="查看 910B3 真机实测数据、v0.34.0 三大图路径与 207008 红线"
       detailsContent={
         <>
           <p style={{ margin: "0 0 6px" }}>
             <strong>{state.modeLabel}</strong>：{state.note}
           </p>
           <p style={{ margin: "0 0 6px" }}>
-            <strong>v0.30.0 规则</strong>：除四档模式外，还支持全批 <span className="mono">FULL</span> 与{" "}
+            <strong>v0.34.0 规则</strong>：除四档模式外，支持全批 <span className="mono">FULL</span> 及{" "}
             <span className="mono">ACLGraphWrapper</span> /{" "}
             <span className="mono">BreakableACLGraphWrapper</span> / <span className="mono">XliteGraph</span>{" "}
-            三路径；录图占用来自空闲余量 <span className="mono">F − u×T</span>
-            （受缓存分配器 <span className="mono">reserved</span> 放大）。
+            三路径；<span className="mono">PIECEWISE</span> 与{" "}
+            <span className="mono">FULL_AND_PIECEWISE</span> 保留用户{" "}
+            <span className="mono">npugraph_ex</span> 逐段编译，而启用{" "}
+            <span className="mono">Breakable ACLGraph</span> 时{" "}
+            <span className="mono">ascend_config</span> 自动置{" "}
+            <span className="mono">enable_npugraph_ex=False</span>；录图占用来自空闲余量{" "}
+            <span className="mono">F − u×T</span>（受缓存分配器 <span className="mono">reserved</span> 放大）。
           </p>
           <p style={{ margin: 0 }}>
             <strong>排障提示</strong>：成功录图后日志按 <span className="mono">non_kv_memory</span> 扣{" "}
@@ -1013,7 +1018,7 @@ export function AclGraphModeInteractive({
             {renderSvgExecLane(state.mixedPath, 150, arrowId)}
 
             <text x="26" y="220" fontSize="12" fill="var(--color-ink-muted)">
-              v0.30.0 另含 FULL 及 BreakableACLGraph / XliteGraph
+              v0.34.0 保留逐段 npugraph_ex · Breakable 自动关闭
             </text>
             <text x="26" y="242" fontSize="12" fill="var(--color-ink-muted)">
               默认上限 min(seqs×query, 512) · 流超限报 207008

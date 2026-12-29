@@ -42,15 +42,13 @@ sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://arxiv.org/abs/1512.03385'
   - 'https://arxiv.org/html/2512.24880v1'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L320'
-  - 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L323-L460'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L495-L555'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L176-L325'
+  - 'vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L321-L445'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L541-L601'
   - 'vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3504-L3529'
-  - >-
-    raw:sha256-9bd739efeca4cc7a543d79131d25b6675d1982cce907832e9b614c3e4f9262e7.md#L1-L594
-verified:
-  - releases/v0.30.0
+  - 'raw:sha256-9bd739efeca4cc7a543d79131d25b6675d1982cce907832e9b614c3e4f9262e7.md#L1-L594'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: embedding
@@ -63,7 +61,7 @@ relations:
     kind: builds-on
     note: 每层借 Pre-RMSNorm、单条残差连接与 SwiGLU 前馈子层逐层更新隐藏表示
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -133,7 +131,7 @@ $$h_{\text{final}} = x_0 + \Delta_1 + \Delta_2 + \Delta_3 + \dots + \Delta_{2L}$
 
 ## 标准主干走读：Qwen3-8B 的 36 层同构单流残差
 
-**在 `v0.30.0` 标准主基线下，`Qwen3-8B` 是最纯粹的同构单流 Transformer：36 层（编号 `0–35`）结构 100% 相同，全程只维护一条 `[T, 4096]` 残差高速路，不存在跨层层型切换，也不做多流混合。**
+**在 `v0.34.0` 标准主基线下，`Qwen3-8B` 是最纯粹的同构单流 Transformer：36 层（编号 `0–35`）结构 100% 相同，全程只维护一条 `[T, 4096]` 残差高速路，不存在跨层层型切换，也不做多流混合。**
 
 ```wiki-diagram
 file: layers-stack-qwen3
@@ -150,7 +148,7 @@ file: layers-stack-qwen3
 | 层数与层型切换 | `36` 层，0 次切换 | 第 `0–35` 层全部为同构 GQA + SwiGLU |
 | 层间残差流规格 | 单条 `[T, 4096]` | 每 token 残差占 $4{,}096 \times 2\text{ B} = 8{,}192\text{ B}$（`8 KiB`） |
 | 主干 RMSNorm 次数 | 合计 `73` 次 | `36 × 2` 子层入口 Pre-RMSNorm + `1` 次最终 `model.norm`（不含注意力内部逐头 `q/k_norm`） |
-| 主干残差相加次数 | `72` 次（`36 × 2`） | 昇腾侧常与下一处入口 RMSNorm 融合（`v0.30.0` `AscendRMSNorm` 调用 `npu_add_rms_norm_bias`，`v0.34.0+` 按需分派 `_bias` 与 `npu_add_rms_norm`） |
+| 主干残差相加次数 | `72` 次（`36 × 2`） | 昇腾侧常与下一处入口 RMSNorm 融合（`enable_custom_op()` 为真时用 `npu_add_rms_norm_bias`，否则用 `npu_add_rms_norm`） |
 
 稀疏 MoE 同构标尺 **`Qwen3-30B-A3B`**（48 层、`hidden_size = 2048`）依然保持同一条单残差流 `[T, 2048]`，仅将每层稠密 SwiGLU 替换为 128 选 8 的 MoE 路由专家（见 [MoE](moe.md)）。
 
@@ -177,7 +175,7 @@ file: layers-stack-qwen3
 
 排查多层残差传递、显存预算与投机草稿缓冲时，最常踩到的四条层间工程边界如下：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **漏做末层 `model.norm` 或误改层序** | Pre-Norm 主干旁路从未归一化，必须在最后一层外补 `1` 次最终 RMSNorm 再送 `lm_head` | 自定义模型适配若漏调 `model.norm`，输出 logits 幅值漂移导致乱码 |
 | **多流 mHC 模型缺 AscendC 扩展** | 异构 mHC 模型依赖基于 AscendC（昇腾自定义算子 C++ 编程语言）编译的 `npu_hc_pre_v2 / npu_hc_post` 融合算子 | 安装包未编入自定义算子扩展时，首次前向在查找算子处报错；不可擅自把 `mhc` 改假，否则等价于换掉模型结构 |
@@ -197,10 +195,10 @@ file: layers-stack-qwen3
 
 ### 开销和什么时候别开
 
-层数与 `hidden_size` 为模型本体决定，不能在推理期削减。`Qwen3-8B` 单条残差流每 token 占 `8 KiB`（BF16），整栈 `72` 次残差相加在昇腾上与下一处 Pre-RMSNorm 融合执行（`v0.30.0` 走 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 按需分派 `_bias` 与 `npu_add_rms_norm`），降低中间激活访存[C6][D]。当显存或通信成为瓶颈时，应通过张量并行、序列并行或流水线并行分摊，而非改变残差结构。
+层数与 `hidden_size` 为模型本体决定，不能在推理期削减。`Qwen3-8B` 单条残差流每 token 占 `8 KiB`（BF16），整栈 `72` 次残差相加在昇腾上与下一处 Pre-RMSNorm 融合执行，降低中间激活访存[C6][D]。当显存或通信成为瓶颈时，应通过张量并行、序列并行或流水线并行分摊，而非改变残差结构。
 
 ### 源码位置
 
-- **标准单流堆叠与逐层循环**：`vllm/model_executor/models/qwen3.py`（`Qwen3DecoderLayer` 两段 Pre-RMSNorm 与残差更新，`v0.30.0`–`v0.34.0` 中 `Qwen3Model` 继承 `Qwen2Model`，`main` 合并独立于 `qwen3.py`）[C4]；`vllm/model_executor/models/qwen2.py`（`v0.30.0` 逐层循环传递 `hidden_states, residual` 及末层最终 `self.norm(hidden_states, residual)`）[C5]。
-- **昇腾残差融合与多流扩展**：`vllm_ascend/ops/layernorm.py`（`v0.30.0` `AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 分派 `_bias` 与 `npu_add_rms_norm`）[C6]；异构多流 `hc_post_pre` 与 AscendC 算子注册位于 `vllm_ascend/models/glm5next/model.py`[C7] 与 `csrc/torch_binding.cpp`[C8]。
+- **标准单流堆叠**。`Qwen3DecoderLayer` 定义两段 Pre-RMSNorm。基线的 `Qwen3Model` 继承 `Qwen2Model`，逐层传递 `hidden_states, residual`，最后调用 `self.norm(hidden_states, residual)`。[C4][C5]
+- **昇腾残差融合与多流扩展**：`vllm_ascend/ops/layernorm.py`（`AscendRMSNorm` 按残差和自定义算子开关分派）[C6]；异构多流 `hc_post_pre` 与 AscendC 算子注册位于 `vllm_ascend/models/glm5next/model.py`[C7] 与 `csrc/torch_binding.cpp`[C8]。
 - **论文与推导说明**：深度残差恒等映射（ResNet）[S2]、流形约束超连接与 Sinkhorn 双随机稳定分析（mHC）[S3]；文中 4 维手算示例（`[2, 1, 2, 0] → [2.8, 1.9, 2.1, 0.6]`）为教学设定[A]，`Qwen3-8B` `73` 次主干 RMSNorm、`72` 次残差相加与每 token `8 KiB` 由配置与 BF16 推导得出[D]，不含 NPU 实机耗时实测[I]。

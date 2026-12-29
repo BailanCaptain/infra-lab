@@ -1,14 +1,14 @@
 mode: native-svg
 id: prepare-inputs-flow-fig-h2d-packing
 caption: >-
-  准备输入双轨并行流水与补齐边界对照：上半呈现 CPU 展平与首行非阻塞 commit_block_table 并行推进后汇入 NPU compute_slot_mapping（满足 _can_fuse_slot_mapping 且无压缩位置与 req_indices 时单核融合算完，否则按 KV 缓存组分别计算并跳过 Mamba 组）；下半用张量格直观对比补齐行在 slot_mapping（填 -1）、常规/SFA 边界（末尾补假请求）与 KDA 专用边界（重复最后真实边界）的差异。
+  行映射异步上传后，设备用常驻缓冲计算位置与槽位。示意 A 与 C 的四个真实位置补到六个，FIA 增加虚拟请求，真实前缀和仍在 4 结束。
 size: [900, 540]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1340
-    symbols: [_prepare_inputs]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1058-L1095
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1268
+    symbols: [prepare_inputs, _prepare_inputs_impl, idx_mapping, query_start_loc]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1619-L1672
     symbols: [_pad_query_start_loc_for_fia]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L151-L185
-    symbols: [compute_slot_mapping]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L93-L127
+    symbols: [compute_slot_mappings, _compute_slot_mappings_kernel]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/input_batch.py#L29-L85
     symbols: [AscendInputBuffers, AscendInputBatch]

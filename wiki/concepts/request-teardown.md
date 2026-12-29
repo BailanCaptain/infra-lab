@@ -50,34 +50,34 @@ chapters:
   - '02'
 order: 80
 sources:
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1518'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1874-L1940'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2646'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2688-L2750'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1853-L1897'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2301-L2349'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3260'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3324-L3383'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L490-L520'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L625'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L610-L639'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L753'
   - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L867-L892'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L638-L710'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L845-L885'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L740-L813'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L959-L999'
   - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L602-L697'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L778'
-  - 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1507-L1560'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/utils/api_utils.py#L51-L105'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L603-L667'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_coordinator.py#L375-L390'
-  - 'vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L573-L595'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L859'
-  - 'vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L1215-L1250'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L940'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1777-L1842'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/utils/api_utils.py#L68-L191'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L650-L719'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_coordinator.py#L397-L412'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L594-L617'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L801-L901'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1236-L1269'
   - 'vllm@62d4bc3c:vllm/entrypoints/llm.py#L416-L424'
-  - 'vllm@ced6857a:vllm/entrypoints/llm.py#L796-L805'
+  - 'vllm@62d4bc3c:vllm/entrypoints/llm.py#L842-L848'
   - 'vllm@62d4bc3c:vllm/v1/engine/llm_engine.py#L404-L419'
-  - 'vllm@ced6857a:vllm/sampling_params.py#L229-L324'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L285-L395'
   - 'vllm@62d4bc3c:vllm/sampling_params.py#L694-L777'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L996'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1580-L1636'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1837-L1854'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1749-L1804'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L163-L180'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: streaming-output
@@ -93,7 +93,7 @@ relations:
     kind: builds-on
     note: 引擎收尾倒序归还物理块引用计数，并由下一份调度清单通知 worker 清理批次块表行
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 ---
 
 ## 请求收尾是什么：一条请求停下以后，它占着的东西去哪了？
@@ -114,7 +114,7 @@ A 停下后，三处按先后顺序收尾：
 
 1. **引擎当步释放**：将 A 移出 `running` 队列，按**倒序**归还块引用（块 5 → 块 2 → 块 9）。块 5、块 2 计数归零，排回空闲队列队尾；块 9 计数由 `2` 降为 `1`，因 B 仍在使用而留在 B 手里。最后删掉 A 的请求表项。
 2. **前端收到末份结果**：删掉 A 的反分词记录；输出槽把带结束原因的最后一份交给 HTTP 任务后随连接关闭。
-3. **worker 晚一步删行**：等下一份调度清单写明「A 已结束」，各卡 worker 再删掉批次表那一行。
+3. **worker 晚一步删行**：等下一份调度清单写明「A 已结束」，各卡 worker 由 MRV2 的 `finish_requests` 通知草稿器，再用 `_remove_request` 清理模型状态、请求索引与提示词概率记录。原行随后可复用。
 
 还回池子的块**不擦除显存数据**：只改引用计数与队列位置，直到下一条请求借走并写入时才原地覆盖旧数据。
 
@@ -267,7 +267,7 @@ file: request-teardown-fig-abort-lifecycle
 
 ## 断连未释放、停止串延迟与缓存重置排查
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **前端点停止后 NPU 显存未下降** | 引擎启动时整池预分配 HBM，还块只改 CPU 空闲队列、不把显存退还 OS（即便关闭前缀缓存 `npu-smi` 显存占用也保持平稳）；此外反向代理吞掉断连信号会延迟 `abort`，开启前缀缓存时释放的满块也留在 **LRU** 复用池中 | 开启 `--enable-log-requests` 确认是否打出 `Request %s aborted.`；查看 vLLM 内部 KV 块使用率指标而非只盯 `npu-smi`，并区分在途占用与可驱逐前缀缓存 |
 | **用 `stop` 文本停止串替代 `stop_token_ids`** | `stop` 需前端反分词与扣尾字再发跨进程 `abort`，且受 `VLLM_MAX_STOP_STRINGS`（默认 `4`）限制、不允许空串或配 `detokenize=false` | 引擎多算 1–2 步且流尾有扣字延迟；能用单枚 token 表达的结束条件优先配 `stop_token_ids` |
@@ -279,7 +279,7 @@ file: request-teardown-fig-abort-lifecycle
 
 ### 怎么开
 
-收尾每条请求必经，相关控制入口包括 `--enable-log-requests`（打开后才打印中止与异常收尾日志）、`VLLM_SERVER_DEV_MODE=1`（开放 `POST /reset_prefix_cache`），以及逐请求停止字段 `stop`、`stop_token_ids`（`v0.30.0` 校验词表范围）、`ignore_eos` 与 `include_stop_str_in_output`[C23][C24]。例如向 `Qwen/Qwen3-8B` 服务发送禁用自动 EOS 但保留文本停止与 64 词上限的请求：
+收尾每条请求必经，相关控制入口包括 `--enable-log-requests`（打开后才打印中止与异常收尾日志）、`VLLM_SERVER_DEV_MODE=1`（开放 `POST /reset_prefix_cache`），以及逐请求停止字段 `stop`、`stop_token_ids`（`v0.34.0` 校验词表范围）、`ignore_eos` 与 `include_stop_str_in_output`[C23][C24]。例如向 `Qwen/Qwen3-8B` 服务发送禁用自动 EOS 但保留文本停止与 64 词上限的请求：
 
 ```json
 {
@@ -295,7 +295,7 @@ file: request-teardown-fig-abort-lifecycle
 
 ### 源码位置
 
-- **引擎判停、释放与双队列中止（`v0.30.0`）**：`check_stop` 定义 EOS / `stop_token_ids` / 长度优先次序[C5]；`Scheduler.update_from_output`、`finish_requests`、`_free_request` 与 `deferred_frees` 汇聚全部结束路径并同步还块[C3]；`EngineCore.abort_requests` 与 `_process_aborts_queue` 维护防漏防重双队列。
-- **前端取消、DP 定向中止与 Worker 删行**：`AsyncLLM.generate` / `abort` 与 `with_cancellation` 监听断连，`OutputProcessor` 删状态并更新共享准入计数[C11]；`DPLBAsyncMPClient` 按路由表定向中止；昇腾 `model_runner_v1._update_states` 接清单删批次行[C25]。
+- **引擎判停、释放与双队列中止（`v0.34.0`）**：`check_stop` 定义 EOS / `stop_token_ids` / 长度优先次序[C5]；`Scheduler.update_from_output`、`finish_requests`、`_free_request` 与 `deferred_frees` 汇聚全部结束路径并按写入进度决定何时还块[C3]；`EngineCore.abort_requests` 与 `_process_aborts_queue` 维护防漏防重双队列。
+- **前端取消、DP 定向中止与 Worker 删行**：`AsyncLLM.generate` / `abort` 与 `with_cancellation` 监听断连，`OutputProcessor` 删状态并更新共享准入计数[C11]；`DPLBAsyncMPClient` 按路由表定向中止；昇腾 `NPUModelRunner` 复用上游 `finish_requests` 与 `_remove_request` 接清单释放行[C19][C25][C27]。
 - **倒序还块、抢占与离线缓存重置**：`KVCacheManager.free`、`SingleTypeKVCacheManager.free` 与 `BlockPool.free_blocks` 实现倒序归还与已哈希回队尾、无哈希（未满尾块/关前缀缓存/滑窗）插队头[C18]；`_preempt_request` 保留请求清零进度；`LLM.reset_prefix_cache` / `reset_mm_cache` 与 `KVCacheCoordinator.reset_prefix_cache` 实现逐池清理[C4]。
 - **算例口径与待核项**：A/B/C 与块 `9→2→5` 倒序归还为教学设定[A]，释放后队列演变及 `150` 词抢占恢复输入范围由规则推出[D]；停止字符串比停止 token 多算一两步由跨进程时序归纳[I]；高并发断连中止与异步多算一步的实际吞吐损耗仍待真机实测[I]。

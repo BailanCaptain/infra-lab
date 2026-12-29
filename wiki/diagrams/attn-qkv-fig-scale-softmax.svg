@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 436" width="900" height="436" role="img" aria-label="1/√d_h 缩放与因果掩码可见域图" font-family="var(--font-sans)">
 <title>1/√d_h 缩放与因果掩码联合机制图</title>
-<desc>左栏以 Qwen3 标准 d_h=128 对比未缩放与乘 1/√128；右栏展示下三角因果掩码与 sparse_mode=3。</desc>
+<desc>Qwen3 的单头宽度为 128。左侧把点积分数乘约 0.0884，减小最高分与其余分数之间的差距。右侧的因果掩码让未来位置概率为零，图中 sparse_mode=3 以右下角对齐查询与键。</desc>
 <g font-weight="700" fill="#17211f">
 <text x="16" y="30" font-size="16">1/√d_h 缩放：抑制点积方差 d_h 引发的饱和</text>
 <text x="462" y="30" font-size="16">因果掩码：下三角可见域与右下对齐裁剪</text>

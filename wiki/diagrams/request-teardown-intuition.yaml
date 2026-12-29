@@ -46,11 +46,11 @@ texts:
   - { at: [576, 450], text: 块 5、块 2 计数降到 0，排回队尾, size: 12 }
   - { at: [576, 596], text: 下一步清单写明 A 已结束，才删, size: 12 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2555-L2600
+  - source: vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3162-L3214
     symbols: [_free_request, finished_req_ids, _free_blocks]
-  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L810
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L801-L849
     symbols: [free_blocks, ref_cnt]
-  - source: vllm@ced6857a:vllm/v1/engine/output_processor.py#L740-L778
+  - source: vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L878-L940
     symbols: [_finish_request, request_states]
-  - source: vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L1220-L1250
-    symbols: [finished_req_ids, remove_request]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1236-L1269
+    symbols: [finished_req_ids, _remove_request]

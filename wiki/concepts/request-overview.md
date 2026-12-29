@@ -22,39 +22,40 @@ chapters:
   - '01'
 order: 5
 sources:
-  - 'vllm@ced6857a:docs/models/supported_models.md#L1-L60'
-  - 'vllm@ced6857a:vllm/renderers/hf.py#L753-L840'
-  - 'vllm@ced6857a:vllm/tokenizers/hf.py#L115-L150'
-  - 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L440-L550'
-  - 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L96-L135'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L620'
+  - 'vllm@62d4bc3c:docs/models/supported_models.md#L1-L60'
+  - 'vllm@62d4bc3c:vllm/renderers/hf.py#L850-L943'
+  - 'vllm@62d4bc3c:vllm/tokenizers/hf.py#L116-L151'
+  - 'vllm@62d4bc3c:vllm/v1/engine/input_processor.py#L552-L642'
+  - 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L97-L145'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L743'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L728'
   - 'vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140'
-  - 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L575'
-  - 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L58-L120'
-  - 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L485-L530'
-  - 'vllm@ced6857a:vllm/model_executor/layers/layernorm.py#L37-L105'
-  - 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L155'
-  - 'vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2633-L2646'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L527-L590'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/logits_processor.py#L58-L120'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L515-L613'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/layernorm.py#L39-L110'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/activation.py#L116-L158'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L223-L357'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1141-L1236'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1703-L1756'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L578-L661'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3038-L3080'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L187-L221'
+  - 'vllm@62d4bc3c:vllm/renderers/base.py#L453-L490'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1333'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations: []
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 ---
 
 ## 一条请求进出模型，总共走哪两轮、四件事
 
 向推理服务发出一句提示词（prompt）后，大语言模型不会一口气“变”出整段回答，而是反复执行同一套**四步循环**——每次选出 `1` 个新词（token），接在末尾充当下一轮的输入。
 
-真实模型常有十余万词表和数千维向量（本站默认以 `vllm-ascend` `v0.30.0` 为主基线）。为了在第一站先看清骨架，本页与后续[嵌入](embedding.md)、[输出头 lm_head](lm-head.md)、[采样](sampling.md)共用一套缩到最小的**教学示意设定**（真实分词器按统计子词切分而非固定一字一词，三维联动演示可随时打开 [模型探索 3D 场景](#/model?view=play)）：
+真实模型常有十余万词表和数千维向量（本站默认以 `vllm-ascend` `v0.34.0` 为主基线）。为了在第一站先看清骨架，本页与后续[嵌入](embedding.md)、[输出头 lm_head](lm-head.md)、[采样](sampling.md)共用一套缩到最小的**教学示意设定**（真实分词器按统计子词切分而非固定一字一词，三维联动演示可随时打开 [模型探索 3D 场景](#/model?view=play)）：
 
 - **教学小词表（共 `6` 个词）**：`0` 号「我」、`1` 号「你」、`2` 号「喜欢」、`3` 号「猫」、`4` 号「看」、`5` 号「。」（本例中 `5` 号「。」只是普通句号词；真实词表还会单独设专门的结束控制符 `eos_token_id`）。
 - **教学张量规格**：每个词查表后对应 `1` 排 `4` 个浮点数（隐藏宽 `4`），模型简化为 `1` 层；行内小数如何乘加留给后续单块积木页手算，本页只追踪编号、张量行数与词表分数的变化。
@@ -150,7 +151,7 @@ file: request-overview-three-terrains
 
 ## 从 6 词玩具拉到真实标尺：Qwen3-8B 与 Qwen3-30B-A3B 七站张量对照
 
-把 `6` 词 / `4` 维 / `1` 层教学模型放大到 `v0.30.0` 主基线的两款真实标尺模型 **`Qwen3-8B`**（稠密 GQA）与 **`Qwen3-30B-A3B`**（稀疏 MoE），整座模型首尾各走一次分词嵌入与末行打分采样，并把中间的**站 ③–⑤（归一化 + 注意力 + 前馈网络）**沿主干重复执行 `36` 或 `48` 层；两款标尺的核心结构差异落在站 5 的前馈网络（稠密 SwiGLU ↔ 路由 `128` 选 `8` 专家，权重与显存推导见 [读懂 HF 模型目录](hf-model-anatomy.md)）：
+把 `6` 词 / `4` 维 / `1` 层教学模型放大到 `v0.34.0` 主基线的两款真实标尺模型 **`Qwen3-8B`**（稠密 GQA）与 **`Qwen3-30B-A3B`**（稀疏 MoE），整座模型首尾各走一次分词嵌入与末行打分采样，并把中间的**站 ③–⑤（归一化 + 注意力 + 前馈网络）**沿主干重复执行 `36` 或 `48` 层；两款标尺的核心结构差异落在站 5 的前馈网络（稠密 SwiGLU ↔ 路由 `128` 选 `8` 专家，权重与显存推导见 [读懂 HF 模型目录](hf-model-anatomy.md)）：
 
 ```wiki-diagram
 file: request-overview-fig-transformer-blueprint
@@ -164,7 +165,7 @@ file: request-overview-fig-transformer-blueprint
 | **⑤ Post-RMSNorm + 前馈网络 + 残差** | **Dense SwiGLU**：`4096 → 12288 → 4096`，单词全量激活 `8.19B` | **Sparse MoE**：Router `128` 选 `8`，单专家 `2048 → 768 → 2048`（总参 `30.53B`，单词激活 `3.35B`） | [MLP 与归一化](mlp-residual-norm.md) · [MoE](moe.md) · [专家并行](expert-parallel.md) |
 | **⑥ Final Norm + `lm_head` / ⑦ 采样判停** | 仅取末行 `[1, 4096]` → `logits [1, 151936]` → 采样选号与判停 | 仅取末行 `[1, 2048]` → `logits [1, 151936]` → 采样选号与判停 | [lm_head](lm-head.md) · [sampling](sampling.md) |
 
-在 `Ascend 910B3`（`v0.30.0`，`u = 0.85`）单卡实测中，`Qwen3-8B` 实测权重占 `15.29 GiB`、可用 KV 池 `36.29 GiB`（见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)；单层逐站耗时分布暂无本站 `910B3` 实测）。
+在 `Ascend 910B3`（`u = 0.85`）单卡历史实测中，`Qwen3-8B` 实测权重占 `15.29 GiB`、可用 KV 池 `36.29 GiB`（见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)；单层逐站耗时分布暂无本站 `910B3` 实测）。
 
 ## 接下来怎么读：按四幕主线从单层积木走到生产全案
 
@@ -196,7 +197,7 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 
 核对返回结果与线上异常时，注意三条主机与时延边界：
 
-- **入口校验全在 Host CPU 完成**：`/v1/chat/completions` 计入系统提示、历史对话与模板控制符后的总 `prompt_len` 若达到或超过 `max_model_len`、裸基座目录缺失模板（抛 `ChatTemplateResolutionError`）、或输入含 `< 0` 及大于 `max(tokenizer.max_token_id, model_vocab_size - 1)` 的越界 ID（`InputProcessor` 报 `Token id … is out of vocabulary`），均在进入 NPU 前由主机直接拒收，切勿误判为 NPU 算子故障。
+- **入口校验全在 Host CPU 完成**：`/v1/chat/completions` 计入系统提示、历史对话与模板控制符后的总 `prompt_len` 若达到或超过 `max_model_len`、裸基座目录缺失模板（抛 `ChatTemplateResolutionError`）、或输入含 `< 0` 及大于 `max(tokenizer.max_token_id, model_vocab_size - 1)` 的越界 ID（`BaseRenderer.validate_token_ids` 报 `Token id … is out of vocabulary`），均在进入 NPU 前由主机直接拒收。词表行数从 1 起计，编号却从 0 开始，所以 HF 分词器用 `vocab_size - 1` 与实际最大编号取较大值。没有分词器时只用模型末行作上界。
 - **肉眼字数与 `usage.completion_tokens` 核对**：因结束符默认隐藏，屏幕可见字符可能比 `usage.completion_tokens` 少 `1` 项，计费与长度核对以 `usage` 和内部编号为准。
 - **首字慢与吐字慢分头查**：服务端首字时延 `TTFT`（与含网络和首可见字符的客户端 `TTFB`［首字节时延］/`TTFC`［首可见字符时延］分层见[敲下回车之后](request-journey.md)）偏慢优先查长提示词计算与排队；词间时延 `ITL` 或单输出词均摊耗时 `TPOT` 偏慢优先查 HBM 带宽、并发拼批与历史 KV 长度。
 
@@ -204,11 +205,10 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 
 ### 源码位置
 
-- **四版本演进对照**：`v0.30.0`、`v0.32.0rc`、`v0.34.0` 与 `main` 四个窗口内的 `return_assistant_tokens_mask` 移除、`HfTokenizer.max_token_id` 修正为 `vocab_size - 1`、以及 MRV2 成为默认并物理删除 `worker/v1/` 的演进详见**上方版本切片**。
 - **支持模型架构与真实标尺配置**：vLLM 自回归生成模型支持说明见官方文档[S1]；`Qwen3-8B` 与 `Qwen3-30B-A3B` 的层数、隐藏维、显式 `head_dim = 128`、路由专家数与词表规模取自官方 `config.json`[S18][S19]。
-- **第 1 件事（模板分词、输入校验与查嵌入表，`v0.30.0`）**：`vllm/renderers/hf.py` 的 `safe_apply_chat_template`、`vllm/tokenizers/hf.py` 与 `vllm/v1/engine/input_processor.py` 的 `_validate_prompt_len` / `_validate_model_input`（来源 2–4）[C4] 在进调度器前完成分词与长度/词表边界校验；模型入口调用 `VocabParallelEmbedding.forward`（`vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L575`）按编号查出初始向量[C9]。
-- **第 2 件事（逐层 Attention / MLP 与写入读取 `KV cache`）**：`vllm/v1/engine/core.py` 的 `EngineCore.step`（`#L589-L620`）与 `Scheduler.schedule`（`scheduler.py#L561-L573`，来源 6–7）按 `num_computed_tokens` 驱动统一预算循环[C6]；每层注意力通过 `vllm/model_executor/layers/attention/attention.py#L485-L530` 写入并读取 `KV cache`[C11]，配合 `layernorm.py`（`RMSNorm`）与 `activation.py`（`SiluAndMul`，来源 12–13）完成归一化、MLP 激活与残差更新。
-- **第 3 件事（取最后一行打分与采样）**：`vllm_ascend/worker/model_runner_v1.py`（`#L1480-L1485`、`#L1635-L1643`、`#L2633-L2646` 与 `#L3038-L3080`，含 `valid_sampled_token_ids` 置空 `#L3060-L3062` 与异步 `invalid_req_indices` `#L3075-L3077`，来源 15–16、20）在非投机路径下用 `logits_indices`（`query_start_loc.gpu[1:num_reqs+1] - 1`）挑出本步每条请求的末行隐藏向量送入打分与采样，对尚未算完提示词的分块预填充请求则在收尾阶段丢弃该步占位采样结果[C15][C20]；词表打分经 `LogitsProcessor`（来源 10）与 `AscendLogitsProcessor`（`vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631`）完成[C17]，再由 `Sampler.sample`（`vllm/v1/sample/sampler.py#L244-L304`，来源 14）执行贪心或温度概率采样。
-- **第 4 件事（停止条件检查与反分词还原）**：`vllm/v1/core/sched/utils.py` 的 `check_stop`（`#L94-L136`）依次检查 `eos_token_id`、`stop_token_ids`、`max_model_len`、`max_tokens`、`min_tokens` 与 `repetition_detection`[C8]；输出侧 `BaseIncrementalDetokenizer.update`（`vllm/v1/engine/detokenizer.py#L96-L135`）将新生成的编号增量还原为文本[C5]。
+- **模板、校验与查表**。`safe_apply_chat_template` 渲染对话。`InputProcessor` 检查长度，再将编号交给 `BaseRenderer.validate_token_ids` 校验。模型用 `VocabParallelEmbedding.forward` 取出初始向量。[C2][C4][C21][C9]
+- **逐层前向**。`EngineCore.step` 调用 `Scheduler.schedule`，调度器按 `num_computed_tokens` 跟踪进度。每层注意力读写 KV，`RMSNorm` 和 `SiluAndMul` 分别承担归一化与门控激活。[C6][C7][C11]
+- **末行打分与采样**。昇腾在 `NPUModelRunner` 准备输入时构造 `logits_indices`。普通生成由上游 `GPUModelRunner.sample` 选行，交给 `compute_sample_logits` 打分，随后调用 `Sampler`。分块预填充还未读完提示词时，`get_num_sampled_and_rejected` 让本步有效输出数为零。[C15][C16][C14][C20]
+- **判停与反分词**。`check_stop` 先检查 EOS、指定停止编号与长度，再按 `min_tokens` 决定是否检查重复。`BaseIncrementalDetokenizer.update` 将编号逐步还原成文本。[C8][C5]
 
-数值出处与核验范围：正文的 6 词教学小词表 `E`、按六项示意词表切分、隐藏维度宽度 `4`、1 层教学结构，以及提示词 `"我喜欢"`、`temperature = 0`、`max_tokens = 2` 均为方便入门理解的教学人为设定（与 `embedding.md`、`lm-head.md` 共用同一教学词表与首轮分数设定）[A]；Host CPU / HBM 显存 / AI Core 三地盘概括由执行与存储边界归纳得出[I]；两轮词表分数 `logits₁ = [-0.4, -0.5, 0.2, 2.1, 0.8, 1.0]`、`logits₂ = [-0.8, -1.3, 0.0, 1.0, -0.4, 1.6]`、`T = 1` 概率（`52.3% / 17.4% / 14.3%`）、贪心选词、`KV cache` 终态少 `1` 格以及 `Qwen3-8B` / `Qwen3-30B-A3B` 逐站张量维度与每词 KV 字节均由模型配置与算式推导得出[D]；四版本行号与行为差异见上方版本切片，均已对照本地钉住 commit 源码仓静态核实，不代表逐层 NPU 时延实测。
+数值出处与核验范围：正文的 6 词教学小词表 `E`、按六项示意词表切分、隐藏维度宽度 `4`、1 层教学结构，以及提示词 `"我喜欢"`、`temperature = 0`、`max_tokens = 2` 均为方便入门理解的教学人为设定（与 `embedding.md`、`lm-head.md` 共用同一教学词表与首轮分数设定）[A]；Host CPU / HBM 显存 / AI Core 三地盘概括由执行与存储边界归纳得出[I]；两轮词表分数 `logits₁ = [-0.4, -0.5, 0.2, 2.1, 0.8, 1.0]`、`logits₂ = [-0.8, -1.3, 0.0, 1.0, -0.4, 1.6]`、`T = 1` 概率（`52.3% / 17.4% / 14.3%`）、贪心选词、`KV cache` 终态少 `1` 格以及 `Qwen3-8B` / `Qwen3-30B-A3B` 逐站张量维度与每词 KV 字节均由模型配置与算式推导得出[D]；代码核验只确认执行路径，未测量新基线的逐层 NPU 时延。

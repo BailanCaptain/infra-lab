@@ -23,25 +23,25 @@ chapters:
   - '16'
 order: 40
 sources:
-  - 'vllm@ced6857a:vllm/config/compilation.py#L550-L580'
-  - 'vllm@ced6857a:vllm/config/compilation.py#L1046-L1072'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L2213-L2367'
-  - 'vllm@ced6857a:vllm/v1/attention/backend.py#L555-L575'
-  - 'vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L6888-L6932'
-  - 'vllm@ced6857a:vllm/v1/worker/encoder_cudagraph.py#L454-L547'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L1272-L1275'
-  - 'vllm@ced6857a:docs/design/cuda_graphs_multimodal.md#L1-L315'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L319'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/breakable_aclgraph.py#L38-L90'
+  - 'vllm@62d4bc3c:vllm/config/compilation.py#L609-L665'
+  - 'vllm@62d4bc3c:vllm/config/compilation.py#L1203-L1238'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L2397-L2505'
+  - 'vllm@62d4bc3c:vllm/v1/attention/backend.py#L546-L585'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1141-L1189'
+  - 'vllm@62d4bc3c:vllm/v1/worker/encoder_cudagraph.py#L591-L655'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1409-L1416'
+  - 'vllm@62d4bc3c:docs/design/cuda_graphs_multimodal.md#L1-L291'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L67-L325'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/aclgraph_utils.py#L84-L204'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/updatable_graph.py#L101-L137'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L664-L715'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L711-L776'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L354-L366'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1512-L1547'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L460-L474'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L905-L955'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L295-L315'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/encoder_acl_graph.py#L255-L360'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/xlite/xlite_worker.py#L22-L36'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2299-L2345'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L609-L623'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1097-L1149'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1665-L1695'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/encoder_acl_graph.py#L315-L435'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/xlite/xlite_worker.py#L25-L39'
   - >-
     raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950
   - >-
@@ -49,10 +49,15 @@ sources:
   - >-
     raw:sha256-d338b1d1b52f842832501f0d81aa4cf44e91850e104d95c6cea753a6ad052335.md#L1-L807
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/fa3_v1.py#L56-L66'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1313-L1354'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L20'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1664-L1753'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L2-L19'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/breakable_aclgraph.py#L38-L93'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1076'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L98'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L697'
+  - 'vllm@62d4bc3c:vllm/compilation/breakable_cudagraph.py#L53-L126'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L105-L149'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: graph-mode-layer
@@ -74,7 +79,7 @@ relations:
     kind: builds-on
     note: 理解 ACL Graph 捕获和回放的设备任务，需要先区分模型运算、算子接口与实际执行的 kernel
 contradicts: []
-updated: '2026-12-06'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -150,13 +155,17 @@ file: acl-graph-buffers
 - **宽度与地址必须固定**：真实批次须向上补齐到已录档位（跨数据并行 DP 组对齐规则见 [并发请求](concurrent-requests.md#进入第-4-站之前宽度先按自己补再按对面补)）；输入、输出与工作区都绑在捕获时的内存地址上。
 - **Host 条件判断不会随图重跑**：Python 侧判断用哪张图、补到多宽必须在提交前完成（这不妨碍设备 kernel 内部自带分支）。
 - **每轮变化的注意力参数要另行更新**：查询长度、已算长度与块表每步都在变，两条补法各管一类后端——一是写入固定地址持久缓冲，二是靠侧流事件在回放期原地改写已录任务入参（见下文事件时序图）。
-- **受限于注意力后端最低支持等级与模式互斥**：每个注意力后端声明自己的图支持等级（支持混合批 / 仅支持等宽批 / 仅支持单位置 / 完全不支持），模型取全部后端的最低等级定界，超界则自动降级告警，只有“完全不支持”在要求混合批整图时会直接启动报错。此外在 `v0.30.0` 下还有四条高频硬边界：
-  - **默认 `FULL_AND_PIECEWISE` 会静默关闭 `npugraph_ex`**：`v0.30.0`（及 `v0.32.0rc`）中只有 `FULL` 和 `FULL_DECODE_ONLY` 保留 `enable_npugraph_ex`、`enable_static_kernel` 与 `enable_super_kernel`；`PIECEWISE` 和不传参数时的默认 `FULL_AND_PIECEWISE` 会静默把三项刷回 `False`（从 `v0.34.0` 起已改为分段图同样保留每段 `npugraph_ex` 优化，详见文末版本切片）。
+- **受限于注意力后端最低支持等级与模式互斥**：每个注意力后端声明自己的图支持等级（支持混合批 / 仅支持等宽批 / 仅支持单位置 / 完全不支持），模型取全部后端的最低等级定界，超界则自动降级告警，只有“完全不支持”在要求混合批整图时会直接启动报错。另需检查以下组合：
+  - **普通分段保留编译配置**。`PIECEWISE` 和 `FULL_AND_PIECEWISE` 保留用户的 `ascend_compilation_config`，外部后端开启时用 `force_eager` 逐段编译。超核要求静态核，静态核可以在关闭 `enable_npugraph_ex` 时独立预热。
   - **`FA3` 与 `FULL_DECODE_ONLY` 互斥**：未开 `--enforce-eager` 时，使用 **FA3**（FlashAttention-3 注意力算子）配 `FULL_DECODE_ONLY` 会在启动期直接抛 `ValueError`，须改用默认 FIA、换 `PIECEWISE` 或加 `--enforce-eager`。
   - **`TASK_QUEUE_ENABLE=2`、`PCP` 与 `310P` 边界**：昇腾 `torch_npu` 在 NPU 录图期间不支持二级异步队列 `TASK_QUEUE_ENABLE=2`（会抛 `RuntimeError`，录图须用 `1` 或 `0`）；开启上下文并行（`PCP > 1`）时不支持 `FULL` 全路径录图；编码器-解码器模型不保留 `FULL_AND_PIECEWISE`；`Atlas 300I DUO`（`310P`）须用 `FULL_DECODE_ONLY`、限制 `cudagraph_capture_sizes`，并推荐显式设 `enable_npugraph_ex: false` 以消除硬件能力检查告警（平台校验会自动将其刷回 `false`，详见[编译图融合](npugraph-ex.md)）。
-- **只在启动窗口内录制，显存吃 $F - u \times T$ 预算外余量**：服务期遇未录形状不会补录（见 [启动时录、运行时放](graph-mode-layer.md#启动时录运行时放)）。记 `--gpu-memory-utilization` 为 $u$（`v0.30.0` 上游默认 `0.92`，生产常手传 `0.85 ~ 0.90`），设备总显存为 $T$、初始空闲显存为 $F$：启动预检 $F \ge u \times T$ 后，探测阶段按 $u \times T$ 扣除权重与激活峰值把余款全部分给 KV cache，因此 `capture_model()` 的录图显存（`npugraph_memory_bytes`）实际来自预算外剩余空闲 $F - u \times T$（空卡时近似 $(1 - u) T$）。档位过多或 $u$ 设得太满会直接触发录图期显存溢出（OOM）。只要未传 `--kv-cache-memory-bytes` 且录图未抛异常退出（含 `--enforce-eager` 图显存为 `0`），`worker.py` 会汇总 `non_kv_memory` 扣 `150 MiB` 冗余打印建议值（日志文本误印为 `--kv-cache-memory=`，正式 CLI 参数是 `--kv-cache-memory-bytes`）。
+- **只在启动窗口内录制，显存吃 $F - u \times T$ 预算外余量**：服务期遇未录形状不会补录（见 [启动时录、运行时放](graph-mode-layer.md#启动时录运行时放)）。记 `--gpu-memory-utilization` 为 $u$（`v0.34.0` 上游默认 `0.92`，生产常手传 `0.85 ~ 0.90`），设备总显存为 $T$、初始空闲显存为 $F$：启动预检 $F \ge u \times T$ 后，探测阶段按 $u \times T$ 扣除权重与激活峰值把余款全部分给 KV cache，因此 `capture_model()` 的录图显存（`npugraph_memory_bytes`）实际来自预算外剩余空闲 $F - u \times T$（空卡时近似 $(1 - u) T$）。档位过多或 $u$ 设得太满会直接触发录图期显存溢出（OOM）。完整显存探测取得激活峰值、未传 `--kv-cache-memory-bytes` 且录图未抛异常退出（含 `--enforce-eager` 图显存为 `0`），`worker.py` 通过 `_get_gpu_memory_utilization()` 记录水位，汇总 `non_kv_memory` 扣 `150 MiB` 冗余打印建议值（日志文本误印为 `--kv-cache-memory=`，正式 CLI 参数是 `--kv-cache-memory-bytes`）。
 
-在 `v0.30.0` 主基线下，昇腾图捕获分化为三条互补路径：**`ACLGraph`**（默认 `ACLGraphWrapper` 与可更新图 `updatable_graph`）、**`BreakableACLGraph`**（允许分段捕获在动态切分点打断的 `BreakableACLGraphWrapper`）与 **`XliteGraph`**（开启 `xlite_graph_config` 时在非 310P 下选中的 `XliteWorker`）。下面这张图把四档模式矩阵、三大图路径与设备 **HBM**（高带宽显存）上 `u / (1 - u)` 录图显存预算放在同一视图：
+普通生成由 `worker/v2/aclgraph_utils.py` 的 `ModelAclGraphManager` 管理捕获。常规 ACLGraph 复用固定地址，可更新图允许刷新任务参数。另有可断图和面向低时延的 Xlite 路径。
+
+**Breakable ACLGraph 解决的是动态切分。** 遇到需要即时执行的操作时，运行时把它夹在两段已录任务之间。平台跳过 FX 切点配置，初始化时自动关闭 `enable_npugraph_ex`，保留静态核与超核的预热机会。整图捕获期间，`BreakableACLGraphWrapper` 设置捕获标志，登记注意力参数，结束后弱引用工作区。整图回放前通常同步当前流，启用 eNPU 或处于 EAGLE 草稿分支时跳过这次同步。
+
+下图中的模式决定捕获范围。核对编译优化是否生效时，还要看上述切分路径和硬件能力。
 
 ```wiki-diagram
 file: acl-graph-fig-mode-budget
@@ -201,19 +210,23 @@ $$\text{覆盖容量} = 256 + 256 = 512, \qquad \text{有效位置} = 192 + 96 +
 file: acl-graph-fig-event-timeline
 ```
 
-因此默认非 **ENPU**（昇腾增强型图回放模式）路径中，Host Python 先调 `replay` 再调 `update_graph_params` 并不会用旧长度跑注意力，先后由图内事件锁死；且非 `enable_enpu`、非合并 **EAGLE**（特征层轻量草稿头投机解码）的 `FULL` 路径会在进入 `_updatable_graph_replay` 或普通 `replay` 之前先执行 `torch.npu.current_stream().synchronize()`，防止异步调度下 Host 覆写上一步尚未读完的固定缓冲（仅 `enable_enpu` 时跳过改由 Runner 自行编排）。每次视觉子批回放后，必须把有效特征**复制出共用缓冲**，防止下一子批原地覆盖（`310P` 使用另一套视觉注意力实现，不套用本段 FIA 路径）。模型也必须实现视觉图协议（提供预算、固定输入、准备与输出拆分）才能启用视觉图。
+V2 主模型走 `ModelAclGraphManager.run_fullgraph` 时，更新流先等待当前计算流已经提交的工作。可更新图先解析本轮的任务参数，再提交整图回放，随后调用 `graph.update`。另一条路径在提交回放后调用 `update_full_graph_params`。对图中带等待事件的任务，主机已经提交回放，并不表示设备已经读走长度和块表。
+
+图中的 ENPU 对照专指 `ACLGraphWrapper`。这个包装器在 `enable_enpu` 开启时先更新再回放，关闭时顺序相反。非 ENPU 的 `FULL` 回放前会同步当前流，EAGLE 草稿模型例外。
+
+视觉子批复用固定输出地址。先把有效特征**复制出共用缓冲**，下一子批才能安全覆写。模型还须提供预算、固定输入、准备与输出拆分接口。310P 使用另一套视觉注意力实现。
 
 ## 标准主干走读：Qwen3-8B 的默认图捕获预算与回放
 
-在 `v0.30.0` 主基线下，**`Qwen3-8B`**（36 层同构分组查询注意力 GQA，默认无投机）无需手写档位即可运行 ACL Graph：
+在 `v0.34.0` 主基线下，**`Qwen3-8B`**（36 层同构分组查询注意力 GQA，默认无投机）无需手写档位即可运行 ACL Graph：
 
-- **默认捕获上限（封顶 512）与投机对齐**：未显式传 `max_cudagraph_capture_size` 与 `cudagraph_capture_sizes` 时，Ascend 注入精简默认上限 $\min(\text{max\_num\_seqs} \times \text{decode\_query\_len},\; 512)$（去掉上游 `×2` 放大）并自动生成 `1, 2, 4, 8, ...` 档位表；显式指定任意一项可绕过 `512` 默认上限，再由上游按 `max_num_batched_tokens` 截断。叠加投机解码时，整图 decode 档位按 `1 + 草稿数` 向上对齐；若同时开 `sequence_parallel` 且 `TP > 1`，对齐粒度取 `max(q, TP)` 且要求同时被查询长度 `q` 与 `TP` 整除（不会自动求最小公倍数）。
-- **单后端模式与视觉图默认项**：全 36 层共用 `AscendAttentionBackend`，默认落到 `FULL_AND_PIECEWISE`（纯 decode 整图、混合批分段图），也可显式选 `FULL_DECODE_ONLY` 叠加 `npugraph_ex` 图融合。每步历史长度增长靠上图侧流事件同步原地刷新已录任务参数，无需重录图。开启视觉图需在 `compilation_config` 配置 `cudagraph_mm_encoder: true`（默认 `false`），配套 `encoder_cudagraph_token_budgets`（默认空列表，自动倍增并补最大预算）、`encoder_cudagraph_max_vision_items_per_batch`（默认 `0` 自动推断）与 `encoder_cudagraph_max_frames_per_batch`（默认 `None`，显式 `0` 不代表禁视频）；Ascend 平台会自动重置上游 `mm_encoder_attn_backend`，切勿照搬 CUDA 示例的 `FLASH_ATTN` / `FLASHINFER`。
+- **先分清档位单位**。`prefill_cudagraph_capture_token_sizes` 按 token，`decode_cudagraph_capture_request_sizes` 按请求。只有两张分项表、各分项上限和统一表及上限都没指定时，平台才注入 `min(max_num_seqs × (1 + 草稿数), 512)`。调整后重新计算尺寸，并受 `max_num_batched_tokens` 限制。
+- **单后端模式与视觉图默认项**：全 36 层共用 `AscendAttentionBackend`，默认落到 `FULL_AND_PIECEWISE`（纯 decode 整图、混合批分段图），分段同样可用 `npugraph_ex` 图融合。每步历史长度增长靠上图侧流事件同步原地刷新已录任务参数，无需重录图。开启视觉图需在 `compilation_config` 配置 `cudagraph_mm_encoder: true`（默认 `false`），配套 `encoder_cudagraph_token_budgets`（默认空列表，自动倍增并补最大预算）、`encoder_cudagraph_max_vision_items_per_batch`（默认 `0` 自动推断）与 `encoder_cudagraph_max_frames_per_batch`（默认 `None`，显式 `0` 不代表禁视频）；Ascend 平台会自动重置上游 `mm_encoder_attn_backend`，切勿照搬 CUDA 示例的 `FLASH_ATTN` / `FLASHINFER`。
 - **异构混合模型边界**：当模型混合多路残差、线性注意力与稀疏 MLA（如双机 16 卡 `GLM-5.3-Flash`）时，后端仅支持等宽批次且不走通用侧流刷新入口，完整 7 档 `FULL_DECODE_ONLY` 捕获、历史回放前同步与未实现视觉图协议边界见 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
 
 ### Ascend 910B3 真机实测：捕获期 OOM 与 Dense / MoE 扩并行图显存逆向增长
 
-在单卡与八卡 `Ascend 910B3` 的 `v0.30.0` 真机实测（完整记录见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）中，`capture_model()` 的 $(1 - u)$ 余量边界、扩 TP/EP 后的图显存变化以及 `DEBUG` 热路径税都有清晰量化标本：
+在单卡与八卡 `Ascend 910B3` 的历史真机实测（独立于本页源码基线，完整记录见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)）中，`capture_model()` 的 $(1 - u)$ 余量边界、扩 TP/EP 后的图显存变化以及 `DEBUG` 热路径税都有清晰量化标本：
 
 ```wiki-diagram
 file: acl-graph-fig-910b3-u090-oom-and-tp-growth
@@ -268,16 +281,16 @@ vllm serve /path/to/Qwen3-0.6B \
 grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serve.log
 ```
 
-- **为什么这样配**：① 保持 `TASK_QUEUE_ENABLE=1`（严禁设 `2`，否则录图期直接抛 `RuntimeError`）；② `u = 0.85` 在 `910B3` 可见 `60.96 GiB` 下留足 `9.14 GiB` 预算外空间，避免 `FULL` 档 FIA 捕获期 OOM；③ 在 `v0.30.0` 下显式传 `FULL_DECODE_ONLY`，避开默认 `FULL_AND_PIECEWISE` 静默关掉 `npugraph_ex`（若模型改用 `FA3` 注意力，则换回 `PIECEWISE` 或默认 FIA）。
+- **配置依据**。录图用 `TASK_QUEUE_ENABLE=1` 或 `0`。空卡可见 60.96 GiB、水位 0.85 时，预算外约有 9.14 GiB，能否容纳全部图还要看实际捕获峰值。选择 `FULL_DECODE_ONLY` 是为了限制捕获范围，普通分段也能使用外部编译。
 
 ## 常见失效、录图 OOM 与启动报错排查
 
 按线上排查难度从高到低（**静默失效 → 录图期与热路径炸雷 → 启动期硬拦截**）收束高频边界：
 
-| 症状与失效阶段 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与处置方式 |
+| 症状与失效阶段 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与处置方式 |
 | --- | --- | --- |
-| **静默失效 · 未传 `--compilation-config` 时 `npugraph_ex` 未生效** | `v0.30.0` 默认 `FULL_AND_PIECEWISE` 与 `PIECEWISE` 会在启动期静默把 `enable_npugraph_ex` / `static_kernel` / `super_kernel` 刷回 `False`（`v0.34.0+` 已改为分段保留） | 显式传 `FULL_DECODE_ONLY`（配 FIA），或升级 `v0.34.0+`；核对启动生效日志 |
-| **静默失效 · 开启 `cudagraph_mm_encoder: true` 后视觉未进图** | 总图模式为 `NONE` 时 V1 直接返回不建视觉图管理器；模型缺视觉图协议或 `Qwen3-VL` 开启多模态裁剪也会退出；NPU 不支持非空 `capture axes` | 先核总图模式非 `NONE`，再查视觉图管理器初始化日志（`budgets`、`max_batch_size`、`max_frames_per_batch`） |
+| **分段编译未见融合** | 普通分段保留配置，可断图关闭外部 FX 后端 | 先核对实际图模式和可断图标志，再看各段是否匹配融合规则 |
+| **静默失效 · 开启 `cudagraph_mm_encoder: true` 后视觉未进图** | 视觉编码器有独立捕获入口。模型缺视觉图协议或 `Qwen3-VL` 开启多模态裁剪也会退出；NPU 不支持非空 `capture axes` | 先核编码器捕获开关，再查视觉图管理器初始化日志（`budgets`、`max_batch_size`、`max_frames_per_batch`） |
 | **运行期/热路径 · 误留 `VLLM_LOGGING_LEVEL=DEBUG` 导致时延暴涨或断言失败** | `ACLGraphWrapper` 每步回放前遍历位置参数 `Tensor` 校验 `data_ptr()`，910B3 实测单样本 TTFT 抬升 `+39.48%`；地址变动直接触发断言 | 生产与压测切回 `INFO`；若触发地址断言，检查外部是否更换了固定输入缓冲 |
 | **录图期炸雷 · 试跑与分段图全过，`FULL` 首档 FIA 报 `NPU out of memory`** | 录图显存吃 $F - u \times T$ 余量（910B3 可见 `60.96 GiB` 而非 `64 GiB`），`u` 过高致余量不足 FIA 工作区申请，且中途抛异常不会打印建议字节数 | 下调 `u`（如 `0.90 → 0.82`）或缩减捕获档位；录图通过后按正式 CLI 参数 `--kv-cache-memory-bytes` 固化（日志误印 `--kv-cache-memory=`） |
 | **录图期炸雷 · `TASK_QUEUE_ENABLE=2` 或 `207008` / `Alloc sq cq fail`** | `torch_npu` 不支持 `TASK_QUEUE_ENABLE=2` 下 NPU 录图（抛 `RuntimeError`）；设备流资源耗尽或旧 HDK 触发 `207008` / `Alloc sq cq fail` | 切回 `TASK_QUEUE_ENABLE=1`（或 `0`）；减少 `cudagraph_capture_sizes`、切 `FULL_DECODE_ONLY` 并升级 HDK `25.5.1+` |
@@ -290,8 +303,8 @@ grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serv
 
 ### 源码位置
 
-本节锚定 `v0.30.0` 默认主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`），四版本演进对比见上方版本切片：
+图管理器、预算与真机记录分开核对。
 
-- **上游视觉图、宽度派生、后端定界与显存计量（`vllm@ced6857a`）**：视觉图四项字段与非正预算/负项数校验见 `compilation.py` [C1][C2]，装箱实现与设计母文见 `encoder_cudagraph.py` 与 `cuda_graphs_multimodal.md` [S8]；投机解码 `1 + k` 与 `sequence_parallel` 对齐见 `vllm.py` [C3]，全后端最低 `AttentionCGSupport` 定界见 `backend.py` [C4]；捕获前后空闲显存差计算见 `gpu_model_runner.py` [C5]，正式参数名 `--kv-cache-memory-bytes` 见 `arg_utils.py`。
-- **昇腾包装器、模式重置、侧流事件与预算建议（`vllm-ascend@c09d3e20`）**：`ACLGraphWrapper`（流资源 `207008` / `Alloc sq cq fail` 重包装、`DEBUG` 下 `data_ptr()` 核对、非 `enable_enpu` 回放前 `current_stream().synchronize()` 与 `_updatable_graph_replay`）见 `acl_graph.py` [C9]，互补路径见 `breakable_aclgraph.py`、`updatable_graph.py` 与 `xlite_worker.py`；FIA 侧流 `update_graph_params` 与工作区申请见 `attention_v1.py` [C12] 与 `device_op.py` [C13]；`FA3` 拒绝 `FULL_DECODE_ONLY` 见 `fa3_v1.py` [C23]；`PIECEWISE` / `FULL_AND_PIECEWISE` 静默置 `False` 见 `platform.py#L1313-L1354` [C24]，`min(N × q, 512)` 捕获上限见 `platform.py#L1512-L1547` [C14]；`init_snapshot` 与录图后扣 `150 MiB` 推荐预算日志见 `worker.py` [C16]；块表活跃行提交与视觉图管理器见 `block_table.py` 与 `encoder_acl_graph.py`；`310P` 必配 `float16`、`FULL_DECODE_ONLY` 限档并推荐显式关闭 `enable_npugraph_ex` 以消告警见官方快速入门 [S25]；离线核验底稿见快照 [S22]。
+- **上游视觉图、宽度派生、后端定界与显存计量（`vllm@62d4bc3c`）**：视觉图四项字段与非正预算/负项数校验见 `compilation.py` [C1][C2]，装箱实现与设计母文见 `encoder_cudagraph.py` 与 `cuda_graphs_multimodal.md` [S8]；投机解码 `1 + k` 与 `sequence_parallel` 对齐见 `vllm.py` [C3]，全后端最低 `AttentionCGSupport` 定界见 `backend.py` [C4]；捕获前后空闲显存差计算见 `worker/gpu/model_runner.py` [C5]，正式参数名 `--kv-cache-memory-bytes` 见 `arg_utils.py`。
+- 常规与可更新图见 [C9][C11]。主模型图管理器与可断图包装见 [C10][C26]，可断图开关与 FX 分段见 [C27][C24]。默认上限和录图后预算建议见 [C14][C16]。310P 启动示例见 [S25]。
 - **实测与推导边界**：`Ascend 910B3` 真机 `Qwen3-0.6B` `u = 0.90` OOM、`Qwen3-8B` `TP = 1..8` 与 `Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 图显存逆向增长、关图与 `DEBUG` 热路径税见实测基线 [M20][M21]（扩 TP/EP 图显存增量尚缺逐算子分配快照闭合分摊 [I]）；6 任务格数账与视觉 `A/B/C` 装箱数为教学示意设定 [A] 与推算 [D]。

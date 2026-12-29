@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="一条请求跨越 Host CPU、HBM 显存与 AI Core 三块硬件地盘的立体拆解剖面图" font-family="var(--font-sans)">
   <title>一次请求的三块硬件地盘立体拆解：左侧 Host CPU 负责分词切号、调度与停止判定；中部 NPU HBM 显存常驻模型权重并逐层追加 KV Cache；四通道搬运带把权重与历史 KV 送入右侧 AI Core 矩阵计算阵列，算完产出新 token。</title>
-  <desc>关联源码符号：step, schedule, execute_model, num_computed_tokens, kv_cache, attn_metadata, logits_indices, compute_logits, check_stop, update, decode_next</desc>
+  <desc>关联源码符号：step, schedule, execute_model, num_computed_tokens, kv_cache, attn_metadata, logits_indices, compute_sample_logits, check_stop, update, decode_next</desc>
 
   <!-- 紧裁透明底等距拆解剖面主图（1200x338 -> 840x237，零外框直浮画布） -->
   <image href="./wiki-illustrations/request-three-terrains-cutaway.webp" x="30" y="124" width="840" height="286" preserveAspectRatio="xMidYMid meet"/>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 382" width="900" height="382" role="img" aria-label="GQA 同组查询头共读同一组 K/V 产出不同 Softmax 权重与输出，以及 4:1 GQA 四项计算与缓存开销对比图">
   <title>GQA 同组共读分化权重与四项开销真账</title>
-  <desc>左半部分展示同组两个查询头 Q0=[1,2] 与 Q1=[0,1] 共读同一组 K0/V0，却算出 [0.73,0.18,0.09] 与 [0.40,0.40,0.20] 两组不同权重与输出；右半部分用比例条对比 4:1 GQA 下 W_Q/W_O、QK^T/PV 保持 100% 不变，而 W_K/W_V 投影与 KV Cache 同步缩至 25%。</desc>
+  <desc>Q₀ 和 Q₁ 共用同一组键和值，注意力权重分别为 [0.73, 0.18, 0.09] 与 [0.40, 0.40, 0.20]。右侧把同宽的多头注意力开销设为 100%。四个查询头共享一个 KV 头时，K、V 投影和缓存降至 25%，查询投影、逐头打分、加权汇合及输出投影不变。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />

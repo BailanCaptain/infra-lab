@@ -83,9 +83,9 @@ texts:
   - { at: [700, 40], text: 交给谁, strong: true }
   - { at: [24, 252], text: 竖虚线左边是 A，右边是 C, note: true }
   - { at: [24, 274], text: 块长按 4 个位置（示意）, note: true }
-  - { at: [24, 296], text: "持久批次里的块表：A [7, 2]，C [9]", note: true }
+  - { at: [24, 296], text: "常驻请求行的块表：A [7, 2]，C [9]", note: true }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1370-L1530
-    symbols: [token_indices, query_start_loc]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L151-L194
-    symbols: [compute_slot_mapping]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1268
+    symbols: [prepare_inputs, _prepare_inputs_impl, idx_mapping, query_start_loc]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/block_table.py#L93-L127
+    symbols: [compute_slot_mappings, _compute_slot_mappings_kernel]

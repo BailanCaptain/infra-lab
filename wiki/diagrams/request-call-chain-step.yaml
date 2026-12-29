@@ -11,8 +11,8 @@ items:
   - { at: [48, 320], size: [320, 64], text: future 入队：未满且还能推进？, sub: 结果将来才到，先保存这一批的占位对象, style: plain }
   - { at: [48, 440], size: [320, 50], text: 等队列里最老一批的结果, style: plain }
   - { at: [48, 548], size: [320, 50], text: 按新 token 更新请求, style: plain }
-  - { at: [492, 108], size: [340, 58], text: 准备输入、跑完主模型各层, sub: 选中行 logits 先留在 Worker 进程里, tone: token }
-  - { at: [492, 212], size: [340, 58], text: 取出分数、采样（按需草拟）, sub: 交回这一步的新 token, tone: token }
+  - { at: [492, 108], size: [340, 58], text: 准备输入、跑完主模型各层, sub: 隐藏向量和批次留在 Worker, tone: token }
+  - { at: [492, 212], size: [340, 58], text: 选行算分、采样与可选草拟, sub: 交回这一步的新 token, tone: token }
 links:
   - { from: [368, 133], to: [492, 133], tone: control }
   - { from: [368, 237], to: [492, 237], tone: control }
@@ -28,9 +28,13 @@ texts:
   - { at: [492, 342], text: 回传新 token，等待 CPU 可读结果, size: 14, tone: token }
   - { at: [226, 414], text: 否：等结果, size: 14 }
   - { at: [48, 94], text: 是：返回忙循环，优先调度下一圈, size: 13 }
-  - { at: [24, 656], text: 队列里最多两批，所以引擎最多领先 Worker 一步, size: 14 }
+  - { at: [24, 656], text: 此例 PP=1，异步队列可容纳两批，引擎能提前调度一步, size: 14 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/engine/core.py#L589-L730
+  - source: vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L857
     symbols: [step_with_batch_queue, sample_tokens, batch_queue]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2910
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L411-L438
     symbols: [sample_tokens]
+  - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2184-L2279
+    symbols: [execute_model_state, sample_tokens, hidden_states]
+  - source: vllm@62d4bc3c:vllm/config/vllm.py#L560-L566
+    symbols: [max_concurrent_batches, pp_size]

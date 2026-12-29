@@ -89,5 +89,5 @@ texts:
   - { at: [600, 36], text: 缓存池：所有请求共用, strong: true }
   - { at: [24, 240], text: 青绿：这条请求 · 灰：别的请求 · 虚框：占位块, note: true }
 pins:
-  - source: vllm@ced6857a:vllm/v1/worker/block_table.py#L450-L485
-    symbols: [block_indices, block_numbers, slot_ids]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L70-L117
+    symbols: [block_numbers, block_indices, slot_ids]

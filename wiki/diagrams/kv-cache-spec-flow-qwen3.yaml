@@ -1,6 +1,6 @@
 layout: figure
 id: kv-cache-spec-flow-qwen3
-caption: v0.30.0 标准 Qwen3-8B 启动与运行期的 KVCacheSpec 流水线：启动时 NPUPlatform 设定默认 block_size=128，全模型 36 层上报完全相同的 FullAttentionSpec（8KV 头、d_h=128），直接归并为单一缓存组（18 MiB/块），逻辑块与物理块 1:1 对齐（无异构模型 640 → 5×128 跨档折算）；运行期调度发块、算槽位与全层前向共用同一份块表与槽位映射。
+caption: v0.34.0 标准 Qwen3-8B 启动与运行期的 KVCacheSpec 流水线：启动时 NPUPlatform 设定默认 block_size=128，全模型 36 层上报完全相同的 FullAttentionSpec（8KV 头、d_h=128），直接归并为单一缓存组（18 MiB/块），逻辑块与物理块 1:1 对齐（无异构模型 640 → 5×128 跨档折算）；运行期调度发块、算槽位与全层前向共用同一份块表与槽位映射。
 size: [900, 426]
 dividers:
   - { from: [24, 302], to: [876, 302] }
@@ -33,13 +33,13 @@ texts:
   - { at: [144, 292], text: '启动时走一次：单一同构规格与建池', size: 13, strong: true, tone: control }
   - { at: [144, 322], text: '每条请求运行期直读：1:1 块号直通', size: 13, strong: true, tone: control }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L405-L425
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L660-L705
     symbols: [update_block_size_for_backend, block_size]
-  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L539-L560
+  - source: vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L630-L650
     symbols: [FullAttentionSpec]
-  - source: vllm@ced6857a:vllm/v1/engine/core.py#L254-L325
+  - source: vllm@62d4bc3c:vllm/v1/engine/core.py#L273-L355
     symbols: [_initialize_kv_caches, get_kv_cache_specs, get_kv_cache_configs]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4583-L4610
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L515-L570
     symbols: [initialize_kv_cache]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L6314-L6335
-    symbols: [get_kv_cache_spec]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L183-L215
+    symbols: [get_kv_cache_spec, kv_sharing_target_layer_name]

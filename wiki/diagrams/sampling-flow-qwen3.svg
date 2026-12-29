@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 356" width="900" height="356" role="img" aria-label="标准 Qwen3-8B 单步采样流水线图" font-family="var(--font-sans)">
   <title>标准 Qwen3-8B（词表 151,936）在 vLLM V1 中的单步采样流水线：从 NPU Worker 张量采样到 output_rank 回传 EngineCore 执行 check_stop。</title>
-  <desc>上半泳道展示 NPU Worker 设备侧流水线：lm_head 产出 [B, 151936] 词表分数，经可选语法掩码与重复/频率惩罚后分流为 T=0 贪心 argmax 与 T>0 温度缩放（÷T）+ Top-k/Top-p 指数噪声随机抽样，每条请求产出 1 个 next_token_id [B, 1]；下半泳道展示仅 output_rank 回传 EngineCore CPU 侧，逐条追加并按 eos_token_id=151645、stop 词或 max_tokens 判停退块。</desc>
+  <desc>上半泳道展示 NPU Worker 设备侧流水线：lm_head 产出 [B, 151936] 词表分数，经可选语法掩码与重复/频率惩罚后分流为 T=0 贪心 argmax 与 T>0 温度缩放（÷T）+ Top-k/Top-p 分块随机抽样，每条请求产出 1 个 next_token_id [B, 1]；下半泳道展示仅 output_rank 回传 EngineCore CPU 侧，逐条追加并按 eos_token_id=151645、stop 词或 max_tokens 判停退块。</desc>
   <defs>
     <marker id="sq-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -34,8 +34,8 @@
   <text x="339" y="101" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">可选语法掩码</text>
   <text x="339" y="122" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#4d5652">JSON/正则非法词 → −∞</text>
   <rect x="248" y="144" width="182" height="58" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="339" y="166" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">AscendSampler</text>
-  <text x="339" y="188" text-anchor="middle" font-size="13" fill="#4d5652">重复/频率惩罚（不除 0）</text>
+  <text x="339" y="166" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">Sampler</text>
+  <text x="339" y="188" text-anchor="middle" font-size="13" fill="#4d5652">按请求施加惩罚</text>
 
   <!-- Branch arrows -->
   <path d="M 442 100 L 468 82" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#sq-arr-t)"/>
@@ -45,12 +45,12 @@
   <rect x="472" y="40" width="222" height="82" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="583" y="66" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">3A. 贪心（T = 0）</text>
   <text x="583" y="90" text-anchor="middle" font-size="13.5" fill="#17211f">直接 <tspan font-family="var(--font-mono)" font-weight="700">argmax</tspan> 取最高分</text>
-  <text x="583" y="110" text-anchor="middle" font-size="13" fill="#4d5652">全批 greedy 走早退快路</text>
+  <text x="583" y="110" text-anchor="middle" font-size="13" fill="#4d5652">零温行跳过缩放</text>
 
   <rect x="472" y="134" width="222" height="82" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="583" y="160" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">3B. 随机（T &gt; 0）</text>
-  <text x="583" y="184" text-anchor="middle" font-size="13.5" fill="#17211f">÷T → Top-k/Top-p + Softmax</text>
-  <text x="583" y="204" text-anchor="middle" font-size="13" fill="#4d5652">除以指数噪声 qᵢ 后 argmax</text>
+  <text x="583" y="184" text-anchor="middle" font-size="13.5" fill="#17211f">÷T → Top-k / Top-p</text>
+  <text x="583" y="204" text-anchor="middle" font-size="13" fill="#4d5652">分块累计权重后抽样</text>
 
   <!-- Merge arrows -->
   <path d="M 694 82 L 718 106" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#sq-arr-t)"/>

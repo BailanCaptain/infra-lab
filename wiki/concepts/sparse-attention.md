@@ -26,13 +26,15 @@ sources:
   - 'https://arxiv.org/html/2603.12201v1'
   - 'vllm@62d4bc3c:docs/features/index_cache.md#L1-L50'
   - 'vllm@62d4bc3c:vllm/model_executor/models/deepseek_v2.py#L1138-L1238'
-  - 'vllm@ced6857a:vllm/models/deepseek_v32/__init__.py#L15-L29'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L820-L875'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L2105-L2145'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/indexer.py#L165-L220'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L535'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/models/deepseek_v32/__init__.py#L15-L33'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L907-L975'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L2407-L2450'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer.py#L387-L476'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L803-L868'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L912-L939'
+  - 'vllm@62d4bc3c:vllm/config/attention.py#L164-L181'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/hisparse/connector.py#L6-L20'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: attention-qkv
@@ -54,7 +56,7 @@ relations:
     kind: alternative-to
     note: 滑动窗口注意力按固定近期窗口丢弃远端历史；内容稀疏注意力保留全历史并允许跨长距离按内容召回
 contradicts: []
-updated: '2026-12-03'
+updated: "2026-12-28"
 origin: gap
 legacyAnchors:
   放到-glm-双机一个查询在一层稀疏-mla-里怎样挑怎样读: 按池压缩变体与-glm-稀疏-mla-案例入口
@@ -168,16 +170,18 @@ file: sparse-attention-fig-kpool-renorm
 
 标准 DSA 逐个位置打分；为了进一步压缩索引器自身的扫描长度，部分混合架构（如 `GLM-5.3-Flash`）改用 **KPool（键值池化压缩）** 变体：先把每 `4` 个相邻历史位置加权合成 `1` 条 `128` 维池键，只给完整池打分挑出最多 `512` 个池展开为 `2,048` 个位置，再把尚未凑满一池的 `0–3` 个最新尾部位置直接补进清单（每行槽宽 `2,051`）。
 
+选完位置，还要决定从哪里读。若长历史挤满显存，可以把主 KV 放在主机，只把本步选中的行取回设备。支持 HiSparse 的部署通过 `--attention-config` 中的 `hisparse_config` 配置这条路径，昇腾 `HiSparseConnector` 负责接入主机池。索引清单能省多少搬运，见[稀疏 KV 卸载](kv-cache-sparse-offload.md)。
+
 双机 `GLM-5.3-Flash`（`11` 主干层 + `1` MTP 层）的 KPool 四步选池流程、Triton 与 PyTorch 回退分派、`133,120` 满长下 `22.0 MiB` 主读取 vs `89.4 MiB` 索引器扫描开销以及 `132.1 MiB` 常驻清单工作区已完整归档至独立分册：[GLM-5.3-Flash 分册一：Lightning Indexer 与 kpool 压池](glm-5-3-flash-attention-and-dsa.md#lightning-indexer-与-kpool-压池如何从-133k-历史挑出-2051-个位置)。
 
 ## 索引复用与并行配置边界核对
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **IndexCache 频率公式误判首层** | DeepSeek 消费者默认 `index_topk_freq=1`、`index_skip_topk_offset=2`、`index_topk_pattern=None`；当设频率 `4` 时按 $\max(l - 1, 0) \bmod 4 == 0$ 判定，前 `10` 层中 `0, 1, 5, 9` 为 `F`、其余 `6` 层为 `S` | 勿把频率 `4` 误当成固定 `F, S, S, S`；显式指定 `index_topk_pattern` 时必须大写 `S` 且首段以 `F` 开头，否则不触发共享或读取未写缓冲 |
-| **漏开 `use_index_cache` 导致 `S` 层读不到清单** | 模型构造函数读取 `index_topk_freq` / `index_topk_pattern` 决定 `S` 层，但昇腾 SFA 后端依赖 `use_index_cache=true` 才保存共享清单 | 通过 `--hf-overrides` 启用跨层复用时务必同时设置 `"use_index_cache": true` |
+| **共享层没有复用清单** | SFA 同时检查 `skip_topk`、`use_index_cache` 和共享索引层配置 | 先核对 F/S 层分布，再看生产层有没有写入共享缓冲 |
 | **无索引器却关闭 `skip_topk` 或缺清单缓冲** | SFA 初始化校验要求：未开 `skip_topk` 时必须存在 `indexer`；开了 `skip_topk` 时必须提供 `topk_indices_buffer` | 启动报错 `Indexer is required for DSA unless skip_topk is enabled` 或缺失 `topk_indices_buffer`；检查模型注册与共享层配置 |
-| **按池 KPool 索引器与上下文并行（PCP / DCP）冲突** | `v0.30.0` 下 `Glm5NextKPoolIndexerBackend` 强校验 `qk_rope_head_dim == 0` 且同时拒绝 **PCP（预填充上下文并行）** 与 **DCP（解码上下文并行）**（`v0.32.0rc+` 放开 PCP，仍拒 DCP） | 启动抛 `ValueError` 或 `NotImplementedError`；勿把普通 SFA 的复制索引 DCP 路径套给 KPool 模型 |
+| **KPool 能否拆分上下文** | `Glm5NextKPoolIndexerBackend` 要求 `qk_rope_head_dim == 0`。预填充上下文并行（PCP）可按 `pcp_local_token_count` 分片，解码上下文并行（DCP）仍被拒绝 | 前者维度不符抛 `ValueError`，启用 DCP 抛 `NotImplementedError` |
 | **SFA 掩码模式与 LSE 返回限制** | 昇腾稀疏融合注意力要求 `sparse_mode = 3`（右下对齐因果掩码），部分按池路径不支持返回 **LSE**（Softmax 对数指数和，跨卡分段合并用） | 传错 `sparse_mode` 抛 `ValueError`，请求 LSE 抛 `NotImplementedError` |
 
 ## 对照源码
@@ -189,6 +193,6 @@ file: sparse-attention-fig-kpool-renorm
 ### 源码位置
 
 - **论文与官方文档**：标准因果注意力与结构化稀疏分别见 Transformer 与 Sparse Transformer 论文[S1][S2]；DeepSeek-V3.2 DSA 索引器公式、两段训练与 $O(Lk)$ 主注意力复杂度见论文[S3]；IndexCache 跨层复用研究与上游配置指南见论文及 `docs/features/index_cache.md`[S4][S5]。
-- **上游 `vllm` 消费者与平台分派（`vllm@ced6857a`）**：F/S 层频率公式、偏移量 `2`、显式 `index_topk_pattern` 优先级与 `S` 层免构造索引器见 `vllm/model_executor/models/deepseek_v2.py#L1134-L1234`[C6]；非 CUDA 平台（含 Ascend）回落 `deepseek_v2` 实现见 `vllm/models/deepseek_v32/__init__.py`[C7]。
-- **昇腾 `vllm-ascend` 后端实现（`vllm-ascend@c09d3e20`）**：SFA 后端 `use_index_cache`、`skip_topk`、`skip_indexer_pre_process` 守卫与前向清单读写见 `vllm_ascend/attention/sfa_v1.py#L820-L875, #L2105-L2145`[C8][C9]；通用 DSA 索引器封装与 KPool 零维 NoPE/CP 校验见 `vllm_ascend/attention/indexer.py` 与 `indexer_kpool.py`[C10][C11]。
+- **上游 `vllm` 消费者与平台分派（`vllm@62d4bc3c`）**：F/S 层频率公式、偏移量 `2`、显式 `index_topk_pattern` 优先级与 `S` 层免构造索引器见 `vllm/model_executor/models/deepseek_v2.py`[C6]；非 CUDA 平台（含 Ascend）回落 `deepseek_v2` 实现见 `vllm/models/deepseek_v32/__init__.py`[C7]。
+- **昇腾 `vllm-ascend` 后端实现（`vllm-ascend@4fdaeb39`）**：SFA 后端 `use_index_cache`、`skip_topk`、`skip_indexer_pre_process` 守卫与前向清单读写见 `vllm_ascend/attention/sfa_v1.py`[C8][C9]；通用 DSA 索引器封装与 KPool 零维 NoPE/CP 校验见 `vllm_ascend/attention/indexer.py` 与 `indexer_kpool.py`[C10][C11]。PCP 本地行数与 HiSparse 接入分别见索引器分片[C12]、注意力配置与连接器[C13][C14]。
 - **推导、示意与待核边界**：`12` 位置 $k=4$、四位置 $[\ln 2, 0, 0, 0]$ 重归一化、`6` 位置 `21` 对 vs `15` 对及 `5` 层 `F/S/S/F/S` 均为教学示意设定[A]；`128K` 仅读 `1/64` 及前 `10` 层 `4 F / 6 S` 为按定义与源码公式的严格推导[D]；不同 `index_topk_freq` 模式下的端到端吞吐与任务精度折损须在目标硬件与评测集上实测确认[I]。

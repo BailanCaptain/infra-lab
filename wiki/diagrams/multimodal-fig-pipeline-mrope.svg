@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 516" width="900" height="516" role="img" aria-label="多模态切块占位原地覆写、M-RoPE 三维频段分配以及 ViT 跨卡 weights 模式与 data 模式通信对比图">
   <title>多模态占位覆写、M-RoPE 频段与 ViT 并行模式对照</title>
-  <desc>上半部分展示 448×448 图像切为 16×16=256 个视觉 token、通过 _merge_multimodal_embeddings 原地覆写 [T0,A0,A1,T1,B0,B1,B2] 占位槽，以及 M-RoPE 将 64 对频率按 [16,24,24] 分配给 (T,H,W) 或交错排布；下半部分对比 ViT 在 weights 模式下每层 2 次同步、27–32 层整次 ViT 前向合计 54–64 次 All-Reduce 与 data 模式下 0 次内部同步加出口单次 All-Gather。</desc>
+  <desc>示例图片经切块与合并后得到 16 乘 16 共 256 个视觉位置。视觉向量按占位掩码写入文本序列，M-RoPE 用时间、行、列三轴描述位置。下图比较按权重分片时的逐层通信与按图片分工时在出口收集特征的做法。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />

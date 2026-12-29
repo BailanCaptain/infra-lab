@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="跨进程日志地标、异常反向回传链与三层超时作用域标尺" font-family="var(--font-sans)">
-  <title>跨进程日志地标、异常反向回传链与三层超时作用域标尺（MRV1 vs MRV2 栈帧入口）</title>
-  <desc>Four process swimlanes with forward IPC channels (ZMQ, SHM, EP cross-group sync), reverse red exception bubbling from WorkerProc to API server, three proportional timeout scope bars, and MRV1 vs MRV2 stack landmarks</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="按进程前缀和栈帧定位故障。建链、Worker 调用和集合通信有不同起算点。普通生成先看 Worker 分流，再追踪输入、前向和采样。" font-family="var(--font-sans)">
+  <title>跨进程日志与三层超时</title>
+  <desc>按进程前缀和栈帧定位故障。建链、Worker 调用和集合通信有不同起算点。普通生成先看 Worker 分流，再追踪输入、前向和采样。</desc>
   <defs>
     <marker id="rc-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -101,12 +101,12 @@
 
   <!-- Bottom Version Landmark Strip -->
   <rect x="16" y="448" width="426" height="76" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="30" y="474" font-size="14.5" font-weight="700" fill="#936300">v0.30.0 (c09d3e20) · 第 3–5 站默认栈帧</text>
-  <text x="30" y="497" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">worker/model_runner_v1.py</text>
-  <text x="30" y="516" font-size="13.5" fill="#4d5652">仅设 VLLM_USE_V2_MODEL_RUNNER=1 才切 V2</text>
+  <text x="30" y="474" font-size="14.5" font-weight="700" fill="#936300">Worker 构造 · 先看执行对象</text>
+  <text x="30" y="497" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">worker/worker.py</text>
+  <text x="30" y="516" font-size="13.5" fill="#4d5652">_make_model_runner 按任务分流</text>
 
   <rect x="458" y="448" width="426" height="76" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="472" y="474" font-size="14.5" font-weight="700" fill="#065f56">v0.32.0rc 默认 / v0.34.0+ 唯一二代运行器栈帧</text>
+  <text x="472" y="474" font-size="14.5" font-weight="700" fill="#065f56">普通生成 · 第 3–5 站调用栈</text>
   <text x="472" y="497" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">worker/v2/model_runner.py + v2/spec_decode/</text>
   <text x="472" y="516" font-size="13.5" fill="#4d5652">同步定位算子须关 ACL 图 + 设 ASCEND_LAUNCH_BLOCKING=1</text>
 </svg>

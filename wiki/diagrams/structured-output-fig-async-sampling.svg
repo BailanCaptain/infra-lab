@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" role="img" aria-label="异步调度下结构化输出三轨时间线：前向照常提前派发，整批采样推迟等待上一步文法推进与填表" font-family="var(--font-sans)">
   <title>三轨异步调度时间线：结构化输出保留前向重叠，但推迟整批采样</title>
-  <desc>Three-track timeline (EngineCore CPU, NPU Forward, NPU Sample) showing Step t Forward overlaps with CPU bitmask fill while whole-batch Step t Sample waits for Step t-1 token commit and draft truncation</desc>
+  <desc>Three-track timeline (EngineCore CPU, NPU Forward, NPU Sample) showing Step t Forward overlaps with CPU bitmask fill while whole-batch Step t Sample waits for Step t-1 token commit and draft slot alignment</desc>
   <defs>
     <marker id="soa-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
@@ -56,7 +56,7 @@
 
   <rect x="430" y="96" width="148" height="46" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="504" y="116" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">处理 t−1 输出</text>
-  <text x="504" y="135" text-anchor="middle" font-size="12.5" fill="#3a4f93">推文法 / 截草稿</text>
+  <text x="504" y="135" text-anchor="middle" font-size="12.5" fill="#3a4f93">推文法 / 对齐槽</text>
 
   <rect x="584" y="96" width="180" height="46" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
   <text x="674" y="116" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">串行填本步 bitmask</text>

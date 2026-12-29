@@ -43,23 +43,23 @@ sources:
   - 'https://docs.pytorch.org/docs/2.14/generated/torch.nn.Linear.html'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://arxiv.org/html/2009.02449v4'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L252-L375'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L610'
-  - 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1785'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L248-L383'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L439-L646'
+  - 'vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1866'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L142-L177'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L328-L398'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1074-L1089'
   - 'raw:sha256-c87e347a51bebb6d9c2b9098d897a35cb20dbaecf6c1139a65528fcf188bfde7.md#L1-L1150'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L725-L741'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: embedding
     kind: builds-on
     note: 先按 token 编号查出向量，再用矩阵乘在各层里反复变换它
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 rawSources:
   - >-
     raw/sha256-1954901a8cda7b670a3884246836019685f23ef7fb146beef656ee379f0a097f.md
@@ -208,7 +208,7 @@ $$\text{理想算术强度} = \frac{2 T H F}{H F \times \text{bytes}} = \frac{2 
 
 常见格式就是前文四个度量一节那两种：BF16 每个数 2 字节，INT8 每个数 1 字节。同一片权重换个格式存，参数个数一个不变，占的字节数差一倍——[量化](quantization.md)（把权重和参与乘法的数改用更少的位数表示）省显存靠的就是这一点。
 
-小例子里 12 个参数按 BF16 存只有 24 字节，按 INT8 存 12 字节。下面落到全站 `v0.30.0` 主基线的标准稠密模型 **`Qwen3-8B`**：全模型共 36 层、`hidden_size = 4096`、`intermediate_size = 12288`，所有线性投影均无偏置（`bias = false`，静态核算见 [HF 模型目录解剖](hf-model-anatomy.md#完整算账对照qwen3-8b-vs-qwen3-30b-a3b)）。单层 7 个线性投影的数学形状（`[in, out]`）、HF / PyTorch 磁盘与创建形状（`[out, in]`）及 BF16 体积对照如下：
+小例子里 12 个参数按 BF16 存只有 24 字节，按 INT8 存 12 字节。下面落到全站 `v0.34.0` 主基线的标准稠密模型 **`Qwen3-8B`**：全模型共 36 层、`hidden_size = 4096`、`intermediate_size = 12288`，所有线性投影均无偏置（`bias = false`，静态核算见 [HF 模型目录解剖](hf-model-anatomy.md#完整算账对照qwen3-8b-vs-qwen3-30b-a3b)）。单层 7 个线性投影的数学形状（`[in, out]`）、HF / PyTorch 磁盘与创建形状（`[out, in]`）及 BF16 体积对照如下：
 
 | `Qwen3-8B` 单层线性投影（均 `bias = false`） | 数学乘法形状 `[in, out]` | HF / PyTorch 存储形状 `[out, in]` | 单层参数量 | 单层 BF16 容量（`2 B`/数） |
 | --- | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ $$\text{理想算术强度} = \frac{2 T H F}{H F \times \text{bytes}} = \frac{2 
 
 **容量也不等于这一次读了多少字节。** 容量回答「摆在那里占多少」，访存量回答「这一次实际搬了多少」，后者要实测。量化还会另存恢复数值范围所需的缩放系数（`weight_scale` 等辅助参数），加载后也可能改变内存布局、产生运行时副本，这些都不在「参数个数 × 字节数」里。
 
-**数学形状、加载创建形状与设备执行布局是三道不同的形态。** 例如 PyTorch 与昇腾线性层建张量时均按 `[out, in]`（`[F, H]`）创建权重：未量化 BF16 路径（`AscendUnquantizedLinearMethod`）加载后保持 `[F, H]`（仅按 `weight_nz_mode` 决定是否转 `FRACTAL_NZ`）并走 `unquantized_gemm`；而昇腾 W8A8 动态量化路径（`AscendW8A8DynamicLinearMethod`）加载后会经 `process_weights_after_loading` 将 `INT8` 权重转置并连续化回 `[H, F]`，再按 `weight_nz_mode`（`v0.30.0` 默认 `1` 仅转量化权重，设 `2` 连 BF16/FP16 一并转）经 `maybe_trans_nz` 转为昇腾矩阵核（Cube）专用的 **[`FRACTAL_NZ`](tensor-layout.md)** 分块内存布局，前向经 `npu_dynamic_quant` 与 `npu_quant_matmul` 算完后按输入类型恢复为 `BF16`。排查维度报错或核对运行时张量时，必须同时追踪创建代码与对应量化方法的加载后处理：
+**数学形状、加载创建形状与设备执行布局是三道不同的形态。** 例如 PyTorch 与昇腾线性层建张量时均按 `[out, in]`（`[F, H]`）创建权重：未量化 BF16 路径（`AscendUnquantizedLinearMethod`）加载后保持 `[F, H]`（仅按 `weight_nz_mode` 决定是否转 `FRACTAL_NZ`）并走 `unquantized_gemm`；而昇腾 W8A8 动态量化路径（`AscendW8A8DynamicLinearMethod`）加载后会经 `process_weights_after_loading` 将 `INT8` 权重转置并连续化回 `[H, F]`，再按 `weight_nz_mode`（`v0.34.0` 默认 `1` 仅转量化权重，设 `2` 连 BF16/FP16 一并转）经 `maybe_trans_nz` 转为昇腾矩阵核（Cube）专用的 **[`FRACTAL_NZ`](tensor-layout.md)** 分块内存布局，前向经 `npu_dynamic_quant` 与 `npu_quant_matmul` 算完后按输入类型恢复为 `BF16`。排查维度报错或核对运行时张量时，必须同时追踪创建代码与对应量化方法的加载后处理：
 
 ```wiki-diagram
 file: matmul-and-weights-fig-layout-boundary
@@ -264,7 +264,7 @@ file: matmul-fig-tp-row-vs-col-cut
 
 核对线性层形状、TP 切分与昇腾 W8A8 动态量化行为时，以下六处布局转换与偏置归约边界最易踩坑：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **数学形状、磁盘形状与设备分块布局混淆** | 数学公式写 `[H, F]`；PyTorch 与昇腾线性层创建权重为 `[F, H]`；加载后未量化 BF16 保持 `[F, H]` 并按需转 `FRACTAL_NZ`，而 W8A8 动态量化经 `process_weights_after_loading` 转置为 `[H, F]` 并按 `weight_nz_mode`（默认 `1` 转量化权重，`2` 连浮点一并转）转 `FRACTAL_NZ` | 排查维度报错或核对运行时张量时，必须标明看的是 BF16 还是 W8A8 路径，以及观察点位于加载前、转置后还是 `FRACTAL_NZ` 转换后 |
 | **行切偏置重复相加拦截** | `AscendRowParallelLinear` 构造时同时设 `reduce_results=False`、`bias=True` 且 `skip_bias_add=False` | 构造期直接抛 `ValueError`，防止调用方稍后手动归约时把偏置加多次；无偏置层（如 `Qwen3-8B` 全线性投影）或延迟加偏置路径不触发 |
@@ -277,7 +277,7 @@ file: matmul-fig-tp-row-vs-col-cut
 
 ### 怎么开
 
-矩阵乘随模型前向自动执行，没有独立的“开启矩阵乘”开关；控制行为的核心入口是并行度（`--tensor-parallel-size`）、量化方式（如 ModelSlim W8A8 动态量化）与昇腾权重分块排布参数 `weight_nz_mode`（`v0.30.0` 默认 `1`，仅对量化权重转 `FRACTAL_NZ`）。在 `vllm@ced6857a` 与 `vllm-ascend@c09d3e20` 主基线下，标准 `Qwen3-8B` 稠密前馈（`Qwen3MLP` 复用 `Qwen2MLP`）与 `Qwen3-30B-A3B` 稀疏 MoE 的单层前馈投影路径如下：
+矩阵乘随模型前向自动执行，没有独立的“开启矩阵乘”开关；控制行为的核心入口是并行度（`--tensor-parallel-size`）、量化方式（如 ModelSlim W8A8 动态量化）与昇腾权重分块排布参数 `weight_nz_mode`（`v0.34.0` 默认 `1`，仅对量化权重转 `FRACTAL_NZ`）。在 `vllm@62d4bc3c` 与 `vllm-ascend@4fdaeb39` 主基线下，标准 `Qwen3-8B` 稠密前馈（`Qwen3MLP` 复用 `Qwen2MLP`）与 `Qwen3-30B-A3B` 稀疏 MoE 的单层前馈投影路径如下：
 
 ```wiki-diagram
 file: matmul-forward-qwen3
@@ -296,14 +296,14 @@ file: matmul-forward-qwen3
 
 ### 源码位置
 
-| 入口（`v0.30.0`：`vllm@ced6857a` + `vllm-ascend@c09d3e20`） | 对照什么 | 意味着什么 |
+| 入口（`v0.34.0`：`vllm@62d4bc3c` + `vllm-ascend@4fdaeb39`） | 对照什么 | 意味着什么 |
 | --- | --- | --- |
 | `vllm/model_executor/layers/linear.py`（`LinearBase` / `ColumnParallelLinear` / `RowParallelLinear`） | `disable_tp` 开关、按列/按行切分与 `reduce_results` 归约条件 | 本地部分和与完整输出分开，并行类名须结合 `disable_tp` 核对 [C4][C6] |
 | `vllm_ascend/ops/linear.py`（`AscendLinearBase` / `AscendRowParallelLinear`） | 自定义并行算子转发与未归约加偏置 `ValueError` 校验 | 通信边界与偏置防重加契约集中在昇腾并行线性层 [C8] |
 | `vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py`（`AscendW8A8DynamicLinearMethod`） | `get_weight`、`prepare_input_for_overlap`、`apply` 与 `process_weights_after_loading` | 容量、转置/`FRACTAL_NZ` 物理布局、量化输入与 `x.dtype` 还原输出分开 [C9] |
-| `vllm_ascend/ops/fused_moe/shared_experts.py`（`#L455-L470`） | 多流重叠分支调用 `prepare_input_for_overlap` | 预量化用于多流重叠隐藏时延，不支持二维外张量或禁用时回退普通路径 [C10] |
+| `vllm_ascend/ops/fused_moe/shared_experts.py`（`#L1074-L1089`） | 多流重叠分支调用 `prepare_input_for_overlap` | 预量化用于多流重叠隐藏时延，不支持二维外张量或禁用时回退普通路径 [C10] |
 
-**来源索引与边界说明**（编号对应页头 `sources`，四版本演进矩阵见上方版本切片）：
+**来源索引与边界说明**（编号对应页头 `sources`，两个版本的对照见上方版本切片）：
 
 - 线性层矩阵乘与转置存储 `[out, in]`、偏置仿射变换定义依据 PyTorch `nn.Linear` 官方文档 [S1]；`Qwen3-8B` 36 层、`hidden_size=4096`、`intermediate_size=12288` 及无偏置设定依据模型配置 [S2]；分层 Roofline 上限分析依据 Yang 等人论文 [S3]；离线核验快照见 [S11]。
 - 权重与配置概念区分、三形态（数学/创建/设备布局）界定及 `output_dtype=x.dtype` 非 INT8 输出结论由前述源码静态路径归纳得出 [I]；`Qwen3-8B` 单层七投影 `368 MiB`（`q/o` 各 `32 MiB`、`k/v` 各 `8 MiB`、`gate/up/down` 各 `96 MiB` BF16 / `48 MiB` INT8）与整模主体 `15.26 GiB` 按配置与字节宽推导 [D]；`3 × 4` 小矩阵数值、算术强度 `100 次/B` 示意阈值与双卡切表算例属教学设定 [A]。待核：不同批大小下 `FRACTAL_NZ` 转换收益、真实访存字节与目标 NPU 设备的算力/带宽实测交点须以实机 profiling 为准。

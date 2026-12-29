@@ -42,15 +42,15 @@ sources:
   - 'https://arxiv.org/abs/2212.04356'
   - 'vllm@62d4bc3c:docs/serving/online_serving/generative_scoring.md#L1-L64'
   - 'vllm@62d4bc3c:docs/models/pooling_models/scoring.md#L1-L32'
-  - 'vllm@ced6857a:docs/serving/online_serving/speech_to_text.md#L1-L189'
+  - 'vllm@62d4bc3c:docs/serving/online_serving/speech_to_text.md#L1-L189'
   - 'vllm@62d4bc3c:vllm/config/pooler.py#L15-L64'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/pooler/seqwise/methods.py#L21-L119'
   - 'vllm@62d4bc3c:vllm/model_executor/layers/pooler/activations.py#L79-L125'
   - 'vllm@62d4bc3c:vllm/config/model.py#L737-L755'
-  - 'vllm@ced6857a:vllm/entrypoints/generate/generative_scoring/serving.py#L50-L105'
-  - 'vllm@ced6857a:vllm/entrypoints/generate/generative_scoring/serving.py#L176-L384'
-  - 'vllm@ced6857a:vllm/entrypoints/generate/generative_scoring/api_router.py#L25-L64'
-  - 'vllm@ced6857a:vllm/entrypoints/pooling/factories.py#L110-L217'
+  - 'vllm@62d4bc3c:vllm/entrypoints/generate/generative_scoring/serving.py#L47-L102'
+  - 'vllm@62d4bc3c:vllm/entrypoints/generate/generative_scoring/serving.py#L194-L450'
+  - 'vllm@62d4bc3c:vllm/entrypoints/generate/generative_scoring/api_router.py#L26-L61'
+  - 'vllm@62d4bc3c:vllm/entrypoints/pooling/factories.py#L126-L233'
   - 'vllm@62d4bc3c:vllm/entrypoints/speech_to_text/base/serving.py#L97-L154'
   - 'vllm@62d4bc3c:vllm/entrypoints/speech_to_text/base/serving.py#L268-L321'
   - 'vllm@62d4bc3c:vllm/entrypoints/speech_to_text/realtime/connection.py#L98-L163'
@@ -59,11 +59,12 @@ sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/_310p/attention/attention_mask.py#L139-L168'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1223-L1246'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1289-L1296'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1329-L1339'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2624-L2638'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1450-L1458'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L440-L450'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1601-L1617'
-verified:
-  - releases/v0.30.0
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2418-L2451'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L960-L979'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: prefill
@@ -79,7 +80,7 @@ relations:
     kind: conflicts-with
     note: Encoder-Decoder 模型受限于交叉注意力与动态编码长度，与全图捕获冲突并自动降级为 PIECEWISE 或 Eager
 contradicts: []
-updated: '2026-12-02'
+updated: "2026-12-28"
 ---
 
 把三种请求放在一起看。
@@ -111,6 +112,8 @@ file: pooling-fig-ar-vs-pooling
 
 ## `--runner pooling` 核心机制：掩码硬件分岔与池化头
 
+昇腾运行器在 `pool()` 中把隐藏向量交给上游池化头，拿到向量或分数就能结束，不再进入逐词采样。
+
 启动池化服务时，传入 `--runner pooling`（或 `--runner auto` 自动识别模型架构）即可让引擎切入池化模式。在默认 `--convert auto` 下，支持自动转换的生成架构会尝试转换为 `embed` 池化任务运行；只有当架构无可用池化转换路径（或显式关闭自动转换）时，`ModelConfig` 初始化阶段才会直接报错拦下。
 
 进入前向计算后，池化模型在昇腾上最关键的两个机制是**注意力掩码分岔**与**池化头归约**：
@@ -125,7 +128,7 @@ file: pooling-fig-mask-and-heads
 
 `vllm-ascend` 的 `attention_mask.py` 与 `attention_v1.py` 为此做了细腻的硬件分流：
 
-- **Atlas A2 / A3 / 950DT（标准后端）**：当 `causal == False` 时，`get_attention_mask` **显式返回 `None`**。原因是主力融合算子 [FIA（融合推理注意力）](ascend-flash-attention.md) 会把任何传入的掩码按 `defaultMask (sparse_mode=0)` 执行，导致上三角被错误遮蔽；随后在 `AscendAttentionBackendImpl.forward` 中，只要命中 `model_runner_type == "pooling" and not causal`，便绕开 `FIA`，转调 `_forward_encoder_attention`，以紧凑变长排布 `input_layout="TND"`（`Token × Head × Dim`）直接调用 `torch_npu.npu_fusion_attention`（不传因果掩码，且在 `query.shape[0] > actual_seq_qlen[-1]` 时给尾部补 `0` 吸收对齐填充）。
+- **Atlas A2 / A3 / 950DT（标准后端）**：当 `causal == False` 时，`get_attention_mask` **显式返回 `None`**。原因是主力融合算子 [FIA（融合推理注意力）](ascend-flash-attention.md) 会把任何传入的掩码按 `defaultMask (sparse_mode=0)` 执行，导致上三角被错误遮蔽；随后在 `AscendAttentionBackendImpl.forward` 中，池化请求只要是非因果注意力或该层为 `ENCODER_ONLY`，便绕开 `FIA`，转调 `_forward_encoder_attention`，以紧凑变长排布 `input_layout="TND"`（`Token × Head × Dim`）直接调用 `torch_npu.npu_fusion_attention`（不传因果掩码，且在 `query.shape[0] > actual_seq_qlen[-1]` 时给尾部补 `0` 吸收对齐填充）。
 - **Atlas A2 / A3 / 950DT（因果池化模型）**：对于基于 Decoder 架构微调出来的 Embedding / Reranker / Reward 模型（例如 Qwen3-Embedding，`causal = True`），`get_attention_mask` 返回 `2048×2048` 布尔因果掩码，照常走标准因果注意力通路，只看左文。
 - **Atlas 300I DUO (`310P` 兼容后端)**：`310P` 底层注意力算子不接受 `mask = None`。因此在 `_310p/attention/attention_mask.py` 中覆写了同一接口：遇到 `runner_type == "pooling"` 且 `causal == False` 时，专门构造一张全零非屏蔽加性掩码，并用 `torch_npu.npu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)` 转成[分形排布（FRACTAL_NZ，昇腾达芬奇架构专用的二维分块内存格式）](tensor-layout.md)后缓存复用。
 
@@ -135,7 +138,7 @@ file: pooling-fig-mask-and-heads
 
 - **`CLSPool`（首词提取）**：直接切片取出每条请求第 0 个位置（`[CLS]`）的向量 `hidden_states[first_token_indices_gpu]`。常见于 BERT / BGE 系列。
 - **`LastPool`（末词提取）**：切片取出每条请求最后一个有效 token 的向量 `hidden_states[last_token_indices_gpu]`。因为因果注意力下只有最后一个位置汇聚了整句上下文，几乎所有 Decoder 底座的 Embedding 与 Reward 模型都选 `LAST`。
-- **`MeanPool`（全句均值）**：将同属一条请求的所有 token 向量转成 `FP32` 累加后再除以该句长度 $L_i$，并在启用末端激活（`PoolerConfig.use_activation=True`，默认开启；旧版 `normalize` 字段已在 `v0.30.0` 移除）时再做一次 **L2 单位长度归一化**（把向量除以其欧氏范数，便于下游直接用点积算余弦相似度）：
+- **`MeanPool`（全句均值）**：将同属一条请求的所有 token 向量转成 `FP32` 累加后再除以该句长度 $L_i$，并在启用末端激活（`PoolerConfig.use_activation=True`，默认开启）时再做一次 **L2 单位长度归一化**（把向量除以其欧氏范数，便于下游直接用点积算余弦相似度）：
 
 $$h_{\text{pool}}^{(i)} = \frac{1}{L_i} \sum_{t=1}^{L_i} h_{i,t}, \qquad \hat{h}^{(i)} = \frac{h_{\text{pool}}^{(i)}}{\|h_{\text{pool}}^{(i)}\|_2}$$
 
@@ -160,7 +163,7 @@ file: pooling-fig-scoring-and-asr
 | 计算口径 | 算式 | 返回分数 |
 |---|---|---|
 | 默认 `apply_softmax=true`（传 `[A, B]`） | $0.1 \div (0.1 + 0.3)$ | **$0.25$** |
-| 仅传单个有限值标签 `[A]` | $0.1 \div 0.1$ | **$1.0$**（仅因单标签归一，不表示确信答案正确） |
+| 只传一个分数有限的标签 `A` | $0.1 \div 0.1$ | **$1.0$**（仅因单标签归一，不表示确信答案正确） |
 | `apply_softmax=false`（`raw_logprobs` 模式） | $\exp(\ln 0.1)$ | **$0.1$**（完整词表概率；若服务为 `raw_logits`，$\exp(2)\approx 7.389$ 不再是概率） |
 
 使用生成式评分须注意四条硬边界：
@@ -168,14 +171,14 @@ file: pooling-fig-scoring-and-asr
 - **拼接不补空格与模板**：文字 `query` 与 `items` **分别分词后直接拼接编号**（`item_first=false` 拼 `query+item`，`true` 交换顺序），中间不自动补空格、分隔符或聊天模板；`add_special_tokens=true` 仅对文字 `query` 生效，文字 `item` 不补特殊 token，直接传编号保持原样。
 - **超长截断与返回结构**：拼接超长时保留最前面 `max_model_len - 1` 个编号（留 `1` 个输出位），调用前需避免尾部问题或候选被截掉；成功响应按输入顺序返回 `data[i].index` 与 `score`（不自动按分重排、不返回整张标签概率表）并汇总 `usage`。
 - **单 token 标签与上限**：标签编号须来自当前模型分词器且为单枚 token（不能用首 token 冒充多 token 词串），数量同时受 `--max-logprobs` 与 `logprob_token_ids` 最多 `128` 项限制。
-- **MTP 与成本边界**：每个候选仍须跑完整提示词前向；且 `v0.30.0` 下 **MTP**（多 token 预测投机解码）路径未贯通 `logprob_token_ids` 采集（详见[采样进阶](sampling-advanced.md#logprobs-四模式扁平容器与指定编号查询)），不要在未验证的 MTP 实例上依赖此路由。
+- **MTP 与成本边界**：每个候选仍须跑完整提示词前向；使用 **MTP**（多 token 预测投机解码）还要确认所选后端能返回 `logprob_token_ids` 指定的标签（详见[采样进阶](sampling-advanced.md#logprobs-四模式扁平容器与指定编号查询)），不要在未验证的 MTP 实例上依赖此路由。
 
 ## Encoder-Decoder 与 Whisper ASR 路径
 
 另一类典型的非纯自回归解码模型是 **Encoder-Decoder**（以语音识别模型 **Whisper** 为代表，`model_config.is_encoder_decoder == True`）。它在推理引擎里分两段协同：
 
 1. **音频编码段（Encoder）**：输入音频梅尔频谱（把声音波形转换成贴近人耳频率感知的二维时频图）经 **CNN**（卷积神经网络）与双向 Transformer 编码器算出定长或变长声学特征序列（例如 Whisper 30 秒音频对应 `1500` 帧编码特征）。
-2. **交叉注意力解码段（Cross-Attention + Decoder）**：在首轮解码前，编码器输出经投影写入专属于 `AttentionType.ENCODER_DECODER` 的交叉注意力 KV Cache 槽位。注意 `vllm_ascend/attention/attention_v1.py` 中的关键特判：常规自注意力写入缓存时会把 `key`、`value` 和 `slots` 按 `[:attn_metadata.num_actual_tokens]` 截断成当前解码步长，但交叉注意力缓存装的是**整段编码器输出**而非当前解码 token，因此当 `self.attn_type == AttentionType.ENCODER_DECODER` 时必须保留完整 `key / value / slots` 写入，绝不能按解码步长截断。
+2. **交叉注意力解码段（Cross-Attention + Decoder）**：在首轮解码前，编码器输出经投影写入专属于 `AttentionType.ENCODER_DECODER` 的交叉注意力 KV Cache 槽位。注意 `vllm_ascend/attention/attention_v1.py` 中的关键特判：常规自注意力写入缓存时会把 `key`、`value` 和 `slots` 按 `[:attn_metadata.num_actual_tokens]` 截断成当前解码步长，但交叉注意力缓存装的是**整段编码器输出**而非当前解码 token，因此即使当前状态是 `PrefillNoCache`，交叉注意力或读取共享 KV 的分支也不能按普通无缓存预填充处理。当 `self.attn_type == AttentionType.ENCODER_DECODER` 时必须保留完整 `key / value / slots` 写入，绝不能按解码步长截断。
 3. **昇腾图模式自动降级**：由于编码器与解码器长度解耦且交叉注意力路径未接入全图捕获，`vllm_ascend/platform.py` 在配置检查阶段会自动拦截：`is_encoder_decoder` 为真且 `cudagraph_mode` 不是 `NONE` 或 `PIECEWISE` 时，直接回退为 `PIECEWISE`（开了 `VLLM_COMPILE` 时）或 `NONE`（未开编译时），并打印一次日志提示。
 
 ### 语音文件上传（`/v1/audio/*`）与实时转写（`/v1/realtime`）入口
@@ -189,7 +192,7 @@ file: pooling-fig-scoring-and-asr
 
 部署 Embedding / Reranker 池化服务、生成式评分接口或 Whisper 语音转写时，最容易在分块限制、掩码配置、标签上限与图模式降级这五处踩坑：
 
-| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
+| 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.34.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
 | **对纯生成架构强传 `--runner pooling`** | 默认 `--convert auto` 会对支持的生成架构自动转成 `embed`；仅当无可用转换或显式关闭转换时触发拦截 | 无法转换时 `ModelConfig` 初始化直接报错；若想用生成模型按下一词概率重排，改走 `POST /generative_scoring` |
 | **`CLSPool` / `MeanPool` 遭遇分块预填充** | 长文本被 Chunked Prefill 拆为多个调度步，触发 `pooling_cursor.is_partial_prefill()` | 直接抛 `RuntimeError: partial prefill is not supported with CLS/MEAN pooling`；调大 `max_num_batched_tokens` 覆盖单条最大长度 |
@@ -201,12 +204,12 @@ file: pooling-fig-scoring-and-asr
 
 ### 怎么开
 
-- **启动 Embedding / Reranker / Reward 池化服务**：在 `vllm serve` 中指定 `--runner pooling`（多数标准架构亦可留默认 `--runner auto` 自动识别），并通过 `--pooler-config '{"seq_pooling_type": "MEAN", "use_activation": true}'` 按需覆盖默认池化策略（`v0.30.0` `PoolerConfig` 已移除旧 `normalize` 字段，末端 L2 归一化改由 `use_activation` 控制）；调用 `/v1/embeddings`、`/classify`、`/score`、`/rerank` 或 `/pooling`[C6]。
+- **启动 Embedding / Reranker / Reward 池化服务**：在 `vllm serve` 中指定 `--runner pooling`（多数标准架构亦可留默认 `--runner auto` 自动识别），并通过 `--pooler-config '{"seq_pooling_type": "MEAN", "use_activation": true}'` 按需覆盖默认池化策略（末端 L2 归一化改由 `use_activation` 控制）；调用 `/v1/embeddings`、`/classify`、`/score`、`/rerank` 或 `/pooling`[C6]。
 - **调用生成式评分**：向支持生成任务的服务发 `POST /generative_scoring`，JSON 顶层传 `query`（文本或编号列表）、非空 `items` 与单 token `label_token_ids`；可选 `apply_softmax=true`、`item_first=false`、`add_special_tokens=true`、`priority=0`[C11]。
 - **启动 Whisper 等 Encoder-Decoder 服务与语音接口**：直接传入 Whisper 模型路径，引擎自动识别 `is_encoder_decoder = True` 并在昇腾上自动收敛图模式至 `PIECEWISE` 或 `NONE`[C24]。文件转写/翻译走 `/v1/audio/transcriptions` 与 `/v1/audio/translations`；实时转写连接 `/v1/realtime`，按 `session.update` → 普通 `commit` → `append` → `commit(final=True)` 顺序通信[C16]。
 
 ### 源码位置
 
 - **算法原论文、官方指南与推导**：BERT 与 Whisper 原论文见来源 1–2 [S1][S2]；生成式评分、池化打分与语音转写官方指南分别见来源 3–5 [S3][S5]。文中 `MeanPool` `16 MiB` 分块容量核算、生成式评分 `0.25 / 1.0 / 0.1` 算例与实时音频每秒 `32,000 B` / `42,668` base64 字符均按定义直接推导 [D]。
-- **上游 Pooling、生成式评分与语音入口（`vllm@ced6857a`）**：`PoolerConfig`、`CLSPool`/`LastPool`/`MeanPool`（含 `16 MiB` 分块与 `is_partial_prefill()` 拦截）、激活与 `--runner pooling` 校验见来源 6–9 [C7]；`/generative_scoring` 路由、编号拼接、重归一与准入检查见来源 10–12；pooling 工厂、语音上传限量/解码上限与 `/v1/realtime` 事件机见来源 13–17 [C14]。
-- **昇腾掩码分岔、融合算子与 Encoder-Decoder 适配（`vllm-ascend@c09d3e20`）**：A2/A3/950DT 双向 `causal=False` 返回 `None`、`310P` `FRACTAL_NZ` 掩码、双向 `npu_fusion_attention`、`ENCODER_DECODER` 整段 KV 写入、`model_runner_v1` 直入 `self._pool()` 以及图模式降级见来源 18–24 [C18][C20]。
+- **上游 Pooling、生成式评分与语音入口（`vllm@62d4bc3c`）**：`PoolerConfig`、`CLSPool`/`LastPool`/`MeanPool`（含 `16 MiB` 分块与 `is_partial_prefill()` 拦截）、激活与 `--runner pooling` 校验见来源 6–9 [C7]；`/generative_scoring` 路由、编号拼接、重归一与准入检查见来源 10–12；pooling 工厂、语音上传限量/解码上限与 `/v1/realtime` 事件机见来源 13–17 [C14]。
+- **昇腾掩码分岔、融合算子与 Encoder-Decoder 适配（`vllm-ascend@4fdaeb39`）**：A2/A3/950DT 双向 `causal=False` 返回 `None`、`310P` `FRACTAL_NZ` 掩码、双向 `npu_fusion_attention`、`ENCODER_DECODER` 整段 KV 写入、`NPUModelRunner.pool` 委派上游 `PoolingRunner.pool`[C23][C25] 以及图模式降级见来源 18–24 [C18][C20]。

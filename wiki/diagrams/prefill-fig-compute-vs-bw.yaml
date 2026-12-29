@@ -5,9 +5,9 @@ size: [900, 440]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L728'
     symbols: ['schedule', 'num_computed_tokens', 'num_tokens_with_spec']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680'
-    symbols: ['logits_indices', 'query_start_loc']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2633-L2646'
-    symbols: ['sample_hidden_states', 'compute_logits', 'logits_indices']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1733'
-    symbols: ['_build_attn_state', 'PrefillNoCache', 'DecodeOnly', 'ChunkedPrefill']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1060-L1188'
+    symbols: [logits_indices, query_start_loc]
+  - source: 'vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L1705-L1732'
+    symbols: [sample_hidden_states, compute_sample_logits, logits_indices]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L638-L668'
+    symbols: [build_attn_state, PrefillNoCache, DecodeOnly, ChunkedPrefill]

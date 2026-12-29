@@ -6,11 +6,11 @@ size: [1040, 548]
 pins:
   - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L59-L85'
     symbols: [create_chat_completion, StreamingResponse]
-  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L625'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L753'
     symbols: [step, scheduler, update_from_output]
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L605'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L765'
     symbols: [schedule, token_budget, kv_cache_manager]
-  - source: 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L735'
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L872'
     symbols: [process_outputs, _update_stats_from_output, detokenizer, finish_reason]
   - source: 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L1009'
     symbols: [histogram_time_to_first_token, histogram_inter_token_latency, histogram_request_time_per_output_token, histogram_e2e_time_request]

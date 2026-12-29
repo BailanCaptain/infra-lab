@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-label="vLLM V1 三进程立体拆解直觉图：展示左侧 API SERVER 前端分词、中央 ENGINE CORE 等待/运行队列调度、右侧 NPU WORKER 权重与 HBM 显存，以及进程间 ZMQ IPC 轻消息双管通道" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-label="前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。" font-family="var(--font-sans)">
   <title>vLLM V1 三角色立体拆解直觉：API Server（AsyncLLM）承接文本收发与分词反分词，经 ZMQ IPC 轻消息双管与 EngineCore（Scheduler）解耦；EngineCore 维护 WAITING / RUNNING 队列并按步产出轻量调度计划，交由各卡 NPU Worker（NPUModelRunner）就地操作常驻 HBM 的权重与 KV cache。</title>
-  <desc>关联源码符号：AsyncLLM, InputProcessor, OutputProcessor, EngineCoreClient, step, schedule, execute_model, sample_tokens, update_from_output, NPUModelRunner</desc>
+  <desc>前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。</desc>
 
   <!-- 紧裁透明底等距拆解剖面主图（零外层底框、零网格笼，大尺寸直浮画布） -->
   <image href="./wiki-illustrations/vllm-v1-three-process-cutaway.webp" x="141" y="132" width="617" height="324" preserveAspectRatio="xMidYMid meet"/>
@@ -65,7 +65,7 @@
     <circle cx="31" cy="494" r="3.2" fill="#9a4b86"/>
     <text x="48" y="499" font-size="15" font-weight="700" fill="#17211f">轻消息双管边界 (ZMQ IPC · 共享内存广播)</text>
     <text x="48" y="525" font-size="14" fill="#4d5652">前端 ↔ EngineCore 走 ZMQ 传请求编号与新 token 列表</text>
-    <text x="48" y="550" font-size="14" fill="#4d5652">EngineCore → Worker 广播轻量差量计划，首步外免重发提示词</text>
+    <text x="48" y="550" font-size="14" fill="#4d5652">EngineCore → Worker 发送计划，连续请求传增量，抢占恢复重发</text>
     <text x="48" y="575" font-size="13.5" fill="#7a3a6a">收请求、排计划与卡上计算三路交叠，代价是跨进程打包与双份缓存</text>
   </g>
 

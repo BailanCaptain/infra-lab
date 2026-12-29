@@ -40,33 +40,33 @@ chapters:
 order: 10
 sources:
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
-  - 'vllm@ced6857a:docs/design/hybrid_kv_cache_manager.md#L1-L246'
+  - 'vllm@62d4bc3c:docs/design/hybrid_kv_cache_manager.md#L1-L250'
   - 'vllm@62d4bc3c:docs/design/prefix_caching.md#L1-L236'
   - 'raw:sha256-5880dc1d5cd47e1b03bbc8cfcc475c3f7a3a19d00400145d91c88cf91632eba6.md#L1-L1185'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L198'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L700'
-  - 'vllm@ced6857a:vllm/v1/core/block_pool.py#L749-L805'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_coordinator.py#L66-L185'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_coordinator.py#L365-L390'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L265-L320'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L370-L445'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L499-L625'
-  - 'vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L570-L600'
-  - 'vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L840-L925'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L107-L169'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L681-L725'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L774-L844'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_coordinator.py#L89-L208'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_coordinator.py#L387-L412'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L349'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L401-L479'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L539-L673'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L593-L607'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L847-L932'
   - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L951-L1027'
-  - 'vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L1444-L1520'
-  - 'vllm@ced6857a:vllm/v1/core/single_type_kv_cache_manager.py#L1989-L2127'
-  - 'vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L246-L438'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L539-L560'
-  - 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L1530-L1543'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L1433-L1508'
+  - 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L1983-L2140'
+  - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L254-L461'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L630-L650'
+  - 'vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L1693-L1695'
   - 'vllm@62d4bc3c:vllm/config/model.py#L2316-L2335'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L690-L799'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1515'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L890-L1010'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1853-L1894'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1555-L1595'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_manager.py#L53-L91'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1215-L1235'
-verified:
-  - releases/v0.30.0
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_manager.py#L48-L94'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1318-L1335'
+  - 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L798-L839'
+verified: [releases/v0.34.0, main]
 evidence: C
 relations:
   - to: kv-cache-memory-profiling
@@ -88,7 +88,7 @@ relations:
     kind: builds-on
     note: 调度器怎样决定每步算多少 token；本页只讲它向池子要块这一步
 contradicts: []
-updated: '2026-12-12'
+updated: "2026-12-28"
 origin: gap
 rawSources:
   - >-
@@ -112,7 +112,9 @@ file: block-allocation
 
 1. **借，只改队列和计数（并非每生成一个 token 都借一次）**：全注意力按 `block_size`（昇腾默认 `128`）整块借出，只有序列推进跨过块边界时才从队头补借 `1` 块（`ref_cnt: 0 → 1`）；分配器在 CPU 上只操作整数块号，不碰设备显存。
 2. **共享，只加计数**：请求 B 开头与 A 相同，直接通过 `touch` 指向 A 已写满并登记过哈希的块 `1`（`ref_cnt` 加到 `2`，数据零拷贝），后半段不同仍自借块 `3`。
-3. **还，按是否带哈希分头回队且不清零显存**：`ref_cnt` 减到 `0` 时，**已登记内容哈希的缓存块排回队尾**（延后驱逐以保护前缀命中），**无哈希或关闭前缀缓存的块插回队头**（优先重用）；显存里的旧数值原样保留不擦除（仅当模型含 Mamba 组使 `needs_kv_cache_zeroing` 为真且满足执行侧清零器条件时，才在新借出时清零）。
+3. **还，按是否带哈希分头回队且不清零显存**：`ref_cnt` 减到 `0` 时，**已登记内容哈希的缓存块排回队尾**（延后驱逐以保护前缀命中），**无哈希或关闭前缀缓存的块插回队头**（优先重用）；显式传入 `evict_first=True` 时，即使带哈希也前插，例如另一层已经保有副本。显存里的旧数值原样保留不擦除（仅当模型含 Mamba 组使 `needs_kv_cache_zeroing` 为真且满足执行侧清零器条件时，才在新借出时清零）。
+
+跨池归还时，块用原池创建的弱引用 `self._weak_self` 标明归属，避免池与块互相持有。当前池先按原池分组，把仍有归属的块连同驱逐优先级一起转交。引用计数由原池递减，不能在两边各减一次。
 
 块号怎样由 Worker 按 [block table](block-table.md) 换算成槽位、总块数怎样由 [启动显存探测](kv-cache-memory-profiling.md) 切出、多缓存组怎样按 [KV cache 规格](kv-cache-spec.md) 对齐，分别见各自专页。
 
@@ -132,7 +134,7 @@ $$N_{\text{ref}} = 2 + 2 = 4, \qquad N_{\text{used}} = 2 + 2 - 1 = 3\text{ 块},
 
 ## 引用计数什么时候大于 1：共享、登记与驱逐
 
-开启自动前缀缓存（[Prefix Caching](prefix-caching.md)，`v0.30.0` 下生成式混合模型亦默认支持）后，`FreeKVCacheBlockQueue` 双向链表按四条规则完成共享与 LRU 驱逐：
+开启自动前缀缓存（[Prefix Caching](prefix-caching.md)，`v0.34.0` 下生成式混合模型亦默认支持）后，`FreeKVCacheBlockQueue` 双向链表按四条规则完成共享与 LRU 驱逐：
 
 ```wiki-diagram
 file: vllm-kv-block-allocation-fig-lru-queue
@@ -163,7 +165,7 @@ file: block-allocation-flow-qwen3
 
 - **全注意力组（`FullAttentionManager`）**：按「已算 + 本步新算 + `lookahead` 投机草稿数」覆盖位置，跨块边界才补借（TP 组内总块数取各卡最小值）。
 - **滑窗注意力组（`SlidingWindowManager`）**：通过 `full_sequence_must_fit` 预检后，`remove_skipped_blocks` 将整块滑出安全窗口（扣除在途 `num_in_flight_tokens`）的旧块提前归还并填 `null_block`（`0`），运行期边借边还，但长提示词单步 prefill 仍会产生瞬时借块峰值。
-- **线性递推状态组（`MambaManager / AscendMambaManager`）**。关闭前缀缓存、使用固定状态时，首步按请求借齐状态和投机所需的块，后续解码不会随序列长度增长而增块。开启前缀缓存后，`align` 的检查点随对齐边界移动，部分命中与新检查点都可能需要再借块。同一步刚生成的状态不能立刻复用，管理器返回 `num_gpu_blocks + 1` 让请求延后。另一个容易混淆的 `+1` 出现在 `v0.30.0` 的准入预估中，`AscendMambaManager` 对部分在跑请求多报一块，实际可以借零块。该预估问题已在 `v0.34.0` 修复。
+- **线性递推状态组（`MambaManager / AscendMambaManager`）**。关闭前缀缓存、使用固定状态时，首步按请求借齐状态和投机所需的块，后续解码不会随序列长度增长而增块。开启前缀缓存后，`align` 的检查点随对齐边界移动，部分命中与新检查点都可能需要再借块。同一步刚生成的状态不能立刻复用，管理器返回 `num_gpu_blocks + 1` 让请求延后。判断是否需要额外接收块时，优先用 `num_local_computed_tokens` 计算本地进度，缺失才用新命中块数乘块长。这样不会漏掉在跑请求已经算过的部分。
 - **跨组原子判定**：`allocate_slots` 先汇总全部缓存组缺口（加上外部 KV 异步传输实际启用时要求的额外预留块），够则全借，不够则一块不借；被拒投机候选多借的块不立刻退回，留给下一步续写（历史双机 `GLM-5.3-Flash` 的 24 片双档物理页组成 5 个缓存组，共享 3,855 块。R1 首步借 15 块，6,000 token 的预填充中尾状态组瞬时需要 1,501 块，67K 抢占重入预检需要 2,167 块，推导见[GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)）。
 
 ## 池子不够时：宁可抢占，也不借一半
@@ -175,13 +177,13 @@ file: block-allocation-flow-qwen3
 
 ## 块池容量与抢占排查边界核对
 
-| 边界项 | 触发条件与精确约束（`v0.30.0` 主基线） | 表现与工程处置 |
+| 边界项 | 触发条件与精确约束（`v0.34.0` 主基线） | 表现与工程处置 |
 | --- | --- | --- |
 | **把池总块数直接当可借容量** | 启动即摘出 `0` 号 `null_block` 永不外借（新增主机池亦有独立保留块）；命中空闲队列 `ref_cnt==0` 块同样占本次可借容量 | 核算上限须先扣 `1` 个 `null_block` |
 | **常规模型手动乱改 `--block-size`** | 昇腾 `refresh_block_size` 在开启前缀缓存或分块预填充时自动把通用注意力非 `128` 块长钳回 `128` 并仅打 info 日志 | 除 `C8_MXFP`（`512`）或混合模型对齐需求外，保持默认 `128` |
 | **频繁抢占但日志无 Error** | `_preempt_request` 仅置 `PREEMPTED` 并递增 `num_preemptions`，不抛异常 | 监控 `num_preemptions` 与 KV 利用率，合理下调 `max_num_seqs` 或上调显存比例 |
 | **滑窗/混合模型长 prefill 瞬时块荒** | 滑窗组长提示词单步 prefill 需一次借足「窗口 + 本步分块」 | 控制 `max_num_batched_tokens` 防单条长输入瞬间抽空块池 |
-| **`v0.30.0` 混合模型运行期提前几块触发抢占** | `AscendMambaManager` 对运行中请求每 Mamba 组准入多报 `+1` 块（实际借 `0` 块） | 已知准入保守偏差，`v0.34.0+` 已修复 |
+| **把外部接收块算到所有在跑请求上** | 仅当总已算量大于本地进度且主模型计划还要算新位置，才为同步加载额外预留一块 | 同时核对本地、总已算和计划终点 |
 
 ## 对照源码
 
@@ -189,7 +191,7 @@ file: block-allocation-flow-qwen3
 
 块分配没有总开关，每步必跑；外部可调项均在上游配置或平台阶段定型：
 
-- **前缀缓存**：`v0.30.0` 对生成式混合模型未显式指定时默认支持；关闭时 `get_computed_blocks` 直接返回空、`allocate_slots` 跳过 `cache_blocks`。
+- **前缀缓存**：`v0.34.0` 对生成式混合模型未显式指定时默认支持；关闭时 `get_computed_blocks` 直接返回空、`allocate_slots` 跳过 `cache_blocks`。
 - **块长**：昇腾 `refresh_block_size` 未设时默认 `128`，通用注意力开前缀缓存或分块预填充时强制归 `128` 并打 info 日志（混合模型交由专用对齐逻辑）。
 - **前瞻预留（`lookahead`）**：等于投机草稿数，`allocate_slots` 按「已算 + 本步新算 + `lookahead`」封顶 `max_model_len` 核算。
 - **抢占策略**：默认 `fcfs` 弹出 `running` 队尾；`priority` 按优先级最低且到达最晚挑选。
@@ -203,11 +205,11 @@ file: block-allocation-flow-qwen3
 
 - **尾块空置**：单块越大，借还次数越少，但超短请求的末块未用槽位占比越高 [D]。
 - **整块重算边界**：`get_computed_blocks` 将命中上限压至 `num_tokens - 1` 以便对末词采样 logits，命中恰好对齐整块边界时需重算最后一整块 [D]。
-- **跨池与清零器**：仅当模型含 Mamba 组使 `needs_kv_cache_zeroing` 为真且 Worker 初始化了清零器时，才在借出时执行清零；普通纯注意力模型零清零开销。
+- **清零器**。Worker 直接读取 `kv_cache_config.needs_kv_cache_zeroing` 决定初始化。归还只改所有权和队列，在需要清零的路径上，新借块使用前才清理。
 
 ### 源码位置
 
 - **模型配置、上游设计与底稿**：`Qwen3-8B` 单块 `18 MiB` 结构参数取自官方 `config.json` [S1]；混合缓存管理与前缀缓存设计见上游文档 [S2][S3]；块分配离线整理底稿见快照 [S4]。
-- **块池、双向链表、协调器与借还主链（`v0.30.0`）**：`BlockPool` 摘出 `null_block`、`get_new_blocks` 队头取块与驱逐、`touch` 命中摘链与 `free_blocks` 分头回队及跨池转交见 `block_pool.py` [C5][C6][C7]；`KVCacheCoordinator` 建池与跨组调度、`KVCacheManager.get_computed_blocks` / `allocate_slots` / `free`、`SlidingWindowManager` 与 `MambaManager` 见对应模块 [C8][C10][C15]。
-- **抢占循环与昇腾适配**：`Scheduler` 抢占循环与 `_preempt_request` 见 `scheduler.py` [C22]；昇腾 `refresh_block_size`、`AscendMambaManager` 与 `NPUWorker` 清零器条件见 `vllm-ascend@c09d3e20` [C25]。
+- **块池、双向链表、协调器与借还主链（`v0.34.0`）**：`BlockPool` 摘出 `null_block`、`get_new_blocks` 队头取块与驱逐、`touch` 命中摘链与 `free_blocks` 分头回队及跨池转交见 `block_pool.py` [C5][C6][C7]；`KVCacheCoordinator` 建池与跨组调度、`KVCacheManager.get_computed_blocks` / `allocate_slots` / `free`、`SlidingWindowManager` 与 `MambaManager` 见对应模块 [C8][C10][C15]。
+- **抢占循环与昇腾适配**：`Scheduler` 抢占循环与 `_preempt_request` 见 `scheduler.py` [C22]；昇腾 `refresh_block_size`、`AscendMambaManager` 与 `NPUWorker` 清零器条件见 `vllm-ascend@4fdaeb39` [C25]。
 - **推导口径与待核项**：7 块示意池引用计数关系（`4` 次引用、`3` 块实占、`4` 块空闲）与 `Qwen3-8B`（`TP=1, BF16, block_size=128`）每块 `18 MiB` 及 `300` token 需 `3` 块由源码公式严格推出 [D]；频繁抢占或滑窗预填充峰值下的端到端吞吐降幅需按实际请求长度分布真机实测确认 [I]。待核：不同块长与高并发前缀命中率下 `BlockPool` CPU 管理耗时在单步调度中的占比实测。

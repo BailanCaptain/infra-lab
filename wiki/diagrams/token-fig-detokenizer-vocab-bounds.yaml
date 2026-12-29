@@ -3,14 +3,16 @@ mode: native-svg
 size: [900, 458]
 caption: "流式反分词字节缓冲、停止符跳字与 Qwen3-8B / 多模态词表双边界校验"
 pins:
-  - source: vllm@ced6857a:vllm/v1/engine/detokenizer.py#L96-L180
+  - source: vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L97-L196
     symbols:
       - update
       - FastIncrementalDetokenizer
       - decode_next
       - include_stop_str_in_output
-  - source: vllm@ced6857a:vllm/v1/engine/input_processor.py#L440-L550
+  - source: vllm@62d4bc3c:vllm/v1/engine/input_processor.py#L552-L642
     symbols:
       - _validate_prompt_len
       - _validate_model_input
-      - max_token_id
+      - validate_token_ids
+  - source: 'vllm@62d4bc3c:vllm/renderers/base.py#L453-L490'
+    symbols: [validate_token_ids, max_token_id, min_input_id]

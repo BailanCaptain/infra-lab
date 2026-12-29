@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 524" width="900" height="524" role="img" aria-label="RoPE 长上下文频率缩放曲线与 GPT-NeoX/GPT-J 配对拓扑及 M-RoPE 三轴切片图" font-family="var(--font-sans)">
   <title>RoPE 长上下文扩展的三种频率缩放曲线（PI、NTK-aware、YaRN），以及分量配对拓扑（NeoX vs GPT-J）、多模态 M-RoPE 三轴切片与零维 NoPE 边界。</title>
-  <desc>上半部分画出 d_r=8、扩展因子 s=2 时 PI、NTK-aware 与 YaRN 在高频快对到低频慢对（j=0..3）上的有效频率比曲线；下半部分左侧用 4 槽配对弧线对比 GPT-NeoX（is_neox_style=True）与 GPT-J（is_neox_style=False），右侧用通道切片条对比多模态 AscendMRotaryEmbedding（mrope_section 三轴 T/H/W）与 qk_rope_head_dim=0 的零维 NoPE 边界。关联符号：get_rope, rope_theta, rope_type, partial_rotary_factor, AscendRotaryEmbedding, cos_sin_cache, is_neox_style, AscendMRotaryEmbedding, mrope_section, triton_mrope。</desc>
+  <desc>上图固定旋转宽度为 8、扩展倍数为 2，比较 PI、NTK-aware 与 YaRN 对四对快慢频率的调整。下图区分相邻配对与前后半区配对。多模态旋转把频段分给时间、行和列，旋转宽度为零时没有通道参与旋转。</desc>
 
   <text x="14" y="26" font-size="16" font-weight="700" fill="#17211f">一、长上下文频率缩放曲线：PI / NTK-aware / YaRN 怎样区分快慢频段（d_r = 8, s = 2）</text>
 

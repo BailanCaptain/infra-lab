@@ -23,11 +23,11 @@ texts:
   - { at: [450, 140], text: 拉起 EngineCore：用哪种启动方法？, size: 13, strong: true, anchor: middle }
   - { at: [450, 386], text: 当前选择哪一种执行器？, size: 13, strong: true, anchor: middle }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L55-L103
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/__init__.py#L55-L111
     symbols: [_ensure_global_patch, register_connector]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L115-L165
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L155-L225
     symbols: [NPUWorker, adapt_patch, init_ascend_config]
-  - source: vllm@ced6857a:vllm/utils/system_utils.py#L125-L181
+  - source: vllm@62d4bc3c:vllm/utils/system_utils.py#L122-L203
     symbols: [get_mp_context, VLLM_WORKER_MULTIPROC_METHOD]
   - source: vllm@62d4bc3c:vllm/config/parallel.py#L1143-L1192
     symbols: [distributed_executor_backend, world_size_across_dp]

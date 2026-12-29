@@ -1,49 +1,30 @@
 pageId: layers-and-hidden
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-02"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-28"
 summary: >-
-  标准单残差流 Qwen3Model（继承 Qwen2Model 逐层循环 + 末层最终 RMSNorm）在四版本间保持稳定；异构多流残差变体（如 glm5next 的 mHC）在四版本中均通过 C++ 扩展注册 npu_hc_pre_v2 / npu_hc_pre_v3 / npu_hc_post 并采用延迟写回组合 hc_post_pre。
+  逐层循环的源码位置变了，层间仍传递隐藏向量和残差，末层再做最终归一化。
 matrix:
-  - aspect: Qwen3 同构单流堆叠与末层归一化
+  - aspect: 逐层循环
     cells:
-      releases/v0.30.0: "`Qwen3Model` 继承 `Qwen2Model.forward`，单条 `[T, H]` 贯穿 36 个 `Qwen3DecoderLayer`，末层补一次最终 `RMSNorm` [C1]"
-      releases/v0.32.0rc: "逐层单流残差循环与末层归一化结构不变"
-      releases/v0.34.0: "延续相同单流堆叠结构 [C6]"
-      main: "`qwen2.py` 已移除，`Qwen3Model` 独立实现于 `qwen3.py#L325-L435`，延续相同单流残差循环与末层 `self.norm(hidden_states, residual)` [C9]"
-  - aspect: 单流残差相加与入口 RMSNorm 融合
+      releases/v0.34.0: "`Qwen3Model` 继承 `Qwen2Model`，在父类循环中传递残差 [C1][C2]"
+      main: "`Qwen3Model` 在自身文件内实现循环与末层 `norm` [C3]"
+  - aspect: 残差融合
     cells:
-      releases/v0.30.0: "`AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`（`layernorm.py#L88-L95`），合并「上段相加 + 下段入口归一化」[C2]"
-      releases/v0.32.0rc: "延续 `_C_ascend.npu_add_rms_norm_bias` 融合路径"
-      releases/v0.34.0: "改为按条件分派 `npu_add_rms_norm_bias` 与 `npu_add_rms_norm`（`#L95-L108`），开启 `VLLM_BATCH_INVARIANT` 时接管确定性补丁 [C7]"
-      main: "同 `v0.34.0`"
-  - aspect: 异构多流残差（mHC）C++ 算子与调用链
+      releases/v0.34.0: "带残差时根据自定义算子开关选择实现 [C4]"
+      main: "保留相同条件 [C5]"
+  - aspect: 多流变体
     cells:
-      releases/v0.30.0: "注册 `npu_hc_post`、`npu_hc_pre_v2`、`npu_hc_pre_v3`，`glm5next/model.py` 用 `hc_post_pre` 组合段间混合并在末层无权重求平均 [C3]"
-      releases/v0.32.0rc: "延续三项 AscendC 算子注册与 `hc_post_pre` 调用链 [C5]"
-      releases/v0.34.0: "延续三项 AscendC 算子注册与 `hc_post_pre` 调用链 [C8]"
-      main: "延续三项 AscendC 算子注册与 `hc_post_pre` 调用链 [C10]"
+      releases/v0.34.0: "mHC 有独立的前后处理算子 [C6]"
+      main: "仍通过扩展注册 [C7]"
 notes: |
-  ### 升级关注点
-  - 标准单残差流模型（`Qwen3-8B` / `Qwen3-30B-A3B`）在四版本间层间张量形态与残差语义完全兼容，升级无需修改层间配置。
   - `GLM-5.3-Flash` 的 45 层 KDA/MLA 交替排布、mHC 四流残差、20 轮 Sinkhorn 双随机混合与每卡 `135 MiB` 参数账已完整归档至 [GLM mHC 四流残差与 45 层异构分册](glm-5-3-flash-mhc-and-moe.md#mhc-四流残差与-sinkhorn-混合45-层异构主干如何稳定传递表示)。
 sources:
-  - "vllm@ced6857a:vllm/model_executor/models/qwen2.py#L323-L460"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L125"
-  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3504-L3529"
-  - "vllm@5df63a72:vllm/model_executor/models/qwen2.py#L324-L460"
-  - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L3525-L3550"
-  - "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L333-L465"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
-  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3501-L3526"
+  - "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L176-L325"
+  - "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L321-L445"
   - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L325-L435"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3504-L3529"
   - "vllm-ascend@d9945916:csrc/torch_binding.cpp#L3501-L3526"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main

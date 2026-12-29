@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="被拒位置 KV 原地覆盖时间线、KDA 多状态槽选槽，以及昇腾融合注意力上限与图捕获补齐放大标尺图" font-family="var(--font-sans)">
   <title>被拒位置的两种状态收场与昇腾 1+K 硬件标尺</title>
-  <desc>上半区左右对照按位置 KV Cache 不擦除而退回指针到槽 8、保留槽 5–7 为有效历史（按块长满块方登记进前缀缓存）、下一步从槽 8–11 原地覆盖，以及 KDA 递推层预留 1+K=4 份状态槽并按非占位有效数 a 选取第 a−1 份；下半区用标尺直观展示昇腾 FIA TND 单轮最多 16 格（K≤15）硬边界，以及 12 条 decode 请求在 K=0 补到 16（空跑 4）与 K=3 按二次幂录图档位示意补到 64（空跑 16，放大 4 倍；默认档位可含 48）的 ACLGraph 对齐代价；开启投机后不走昇腾 PagedAttention；v0.30.0 默认 MRV1，v0.32.0rc 切 MRV2，v0.34.0+ 全面收敛。</desc>
+  <desc>上半区左右对照按位置 KV Cache 不擦除而退回指针到槽 8、保留槽 5–7 为有效历史（按块长满块方登记进前缀缓存）、下一步从槽 8–11 原地覆盖，以及 KDA 递推层预留 1+K=4 份状态槽并按非占位有效数 a 选取第 a−1 份；下半区用标尺直观展示昇腾 FIA TND 单轮最多 16 格（K≤15）硬边界，以及 12 条 decode 请求在 K=0 补到 16（空跑 4）与 K=3 按二次幂录图档位示意补到 64（空跑 16，放大 4 倍；默认档位可含 48）的 ACLGraph 对齐代价；开启投机后不走昇腾 PagedAttention；MRV2 按请求数与查询宽度匹配解码图。</desc>
   <defs>
     <marker id="sdbv-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -116,5 +116,5 @@
     <text x="688" y="442" text-anchor="middle">64</text>
     <text x="884" y="442" text-anchor="end">… 96, 128 (32×4 满载)</text>
   </g>
-  <text x="16" y="468" font-size="13" fill="#4d5652">录图按 1+K 凑整（默认档位可含 48，此例按二次幂示意）；开投机不走分页分支；v0.30 MRV1 → v0.32 切 MRV2 → v0.34 收敛</text>
+  <text x="16" y="468" font-size="13" fill="#4d5652">固定宽度按 1+K 换算（默认档位可含 48，此例按二次幂示意）；开投机不走分页分支；解码图按请求数与查询宽度匹配</text>
 </svg>

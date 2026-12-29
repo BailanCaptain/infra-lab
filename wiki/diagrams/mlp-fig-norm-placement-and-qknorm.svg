@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 426" width="900" height="426" role="img" aria-label="RMSNorm 与 LayerNorm 几何对比、Pre-Norm 与 Post-Norm 残差轨位置对比、以及 Qwen3 逐头 Q/K Norm 与共享增益顺序图">
   <title>RMSNorm 几何缩放、Pre-Norm 畅通残差轨与 Q/K Norm 逐头归一化</title>
-  <desc>三栏几何对照图：左栏在二维坐标系展示 [3,4] 经 RMSNorm 保持 3:4 方向落到 [0.85,1.13]，经 LayerNorm 减均值移至 [-1,1]；中栏对比 Pre-Norm 畅通恒等旁路与 Post-Norm 逐层截断；右栏展示 Qwen3 逐头独立求均方根、同层共享 γ 增益并排在 RoPE 之前，V 旁路直通。</desc>
+  <desc>左图中向量 [3, 4] 经 RMSNorm 缩放至约 [0.85, 1.13]，方向不变。LayerNorm 先减掉均值，结果约为 [−1, 1]。中图比较残差相加前后的归一化位置。右图中 Qwen3 分别归一化每个查询头和键头，再做 RoPE，值向量直接通过。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />
@@ -59,10 +59,10 @@
 
   <!-- Panel 1 Key Takeaway -->
   <rect x="20" y="318" width="262" height="90" rx="8" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.3" />
-  <text x="32" y="341" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#065f56">• RMSNorm 沿原射线缩放</text>
-  <text x="44" y="360" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">保 3:4 比例，省去减均值归约</text>
-  <text x="32" y="383" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#7a3a6a">• LayerNorm 先减均值 μ=3.5</text>
-  <text x="44" y="401" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">向量被中心化平移到 [-1, 1]</text>
+  <text x="32" y="339" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#065f56">• RMSNorm 沿原射线缩放</text>
+  <text x="44" y="359" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">保 3:4 比例，省去减均值归约</text>
+  <text x="32" y="380" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#7a3a6a">• LayerNorm 先减均值 μ=3.5</text>
+  <text x="44" y="401" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">再除以标准差，得到 [-1, 1]</text>
 
   <!-- ================= PANEL 2: Pre-Norm vs Post-Norm ================= -->
   <text x="314" y="30" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">2. 放支路入口还是相加后？</text>

@@ -35,3 +35,6 @@ texts:
   - { at: [635, 637], text: ZMQ, anchor: middle, note: true }
   - { at: [512, 340], text: 提示词太长, note: true }
   - { at: [636, 470], text: 回程, anchor: middle, note: true }
+pins:
+  - source: vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L400-L570
+    symbols: [add_request]
