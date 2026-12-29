@@ -12,7 +12,7 @@ import {
 import { WINDOW_MS } from "../../sim/town/samples";
 import { boat, gateLift } from "../../viz2d/town/mechanisms";
 import type { Probe } from "../../viz2d/town/probe";
-import { siteOf } from "./catalogue";
+import { signs, siteOf } from "./catalogue";
 import { actAt, chapterAt, chapterStep } from "./course";
 import { courtName } from "./courts";
 import { readings } from "./readings";
@@ -44,33 +44,49 @@ const anchorReadings: Readonly<Record<string, readonly [string, string]>> = {
 const lights = { outside: "窗外", waiting: "排队", running: "执行中", met: "已达标", late: "超时完成" };
 const workers = ["刻工", "天文学者", "水位琴实验员", "司钟员", "锻工", "摆渡船夫", "水位工程师", "守望员"];
 
-export function inspectReading(hit: Probe, time: number, scene?: Study) {
+export function inspectReading(
+  hit: Probe,
+  time: number,
+  scene?: Study,
+  page?: { readonly title?: string; readonly summary?: string } | null,
+) {
   if (hit.kind === "anchor") {
     const site = siteOf(hit);
     const reading = anchorReadings[site.id];
-    if (reading) {
-      const [label, fact] = reading;
-      return {
-        label,
-        fact,
-        source: site.id,
-        formula: fact,
-        value:
-          site.kind === "param_valve"
-            ? site.id.replace(/-[a-f0-9]{12}$/, "").replaceAll("-", "_")
-            : "v0.34.0 → main",
-      };
-    }
+    const paramName =
+      site.kind === "param_valve" ? site.id.replace(/-[a-f0-9]{12}$/, "").replaceAll("-", "_") : null;
+    const label = reading?.[0] ?? page?.title ?? paramName ?? site.id;
+    const fact =
+      reading?.[1] ??
+      page?.summary ??
+      (paramName
+        ? `参数阀 ${paramName}（隶属 #${site.chapter} ${courtName(site.chapter)}，见藏书亭正文）`
+        : `${signs[site.kind]} ${site.id}（隶属 #${site.chapter} ${courtName(site.chapter)}）`);
+    return {
+      label,
+      fact,
+      source: site.id,
+      formula: fact,
+      value: paramName ?? (site.kind === "archive_board" ? "实测档案基线" : "v0.34.0 → main"),
+    };
   }
   const { chapter: n, index: i } = hit;
   const chapter = chapterAt(n);
   const active = scene?.act === chapter.act ? scene : undefined;
-  const phase = active?.chapter === n && !active.lesson ? active.phase : chapterStep(n);
+  const activeStepMatchesChapter =
+    active !== undefined &&
+    !active.lesson &&
+    (actAt(chapter.act).steps[active.phase]?.chapters.includes(n) ?? false);
+  const activeLessonMatchesChapter = active?.lesson !== undefined && active.chapter === n;
+  const phase = activeStepMatchesChapter ? active.phase : chapterStep(n);
   const s: Study = {
     act: chapter.act,
     chapter: n,
     phase,
-    progress: active?.progress ?? districtPhase(chapter.act, time),
+    progress:
+      activeStepMatchesChapter || activeLessonMatchesChapter
+        ? active.progress
+        : districtPhase(chapter.act, time),
   };
   const step = actAt(chapter.act).steps[phase]!;
   const basic = {
@@ -121,7 +137,7 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
     };
   }
   if (hit.kind === "tower") {
-    const status = (active ? darkTower(active, i) : i === 3) ? "熄灭" : "亮灯";
+    const status = darkTower(active, i) ? "熄灭" : "亮灯";
     const r = reservoir(active);
     return {
       ...basic,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addresses, arrivals, type Study } from "./demonstration";
+import { addresses, arrivals, pageRefs, type Study } from "./demonstration";
 import {
   evaluateStage,
   MAX_VISIBLE_BADGES,
@@ -119,15 +119,32 @@ describe("stagecraft deterministic 3-beat solver (sim layer)", () => {
     expect(trigger.beatIndex).toBe(1);
     expect(trigger.hitStop).toBeGreaterThan(0);
 
-    const resolved = evaluateStage(makeStudy(5, 0, 0.92, 18), pagedFixture);
+    // Beat 3 (phase 3, actProgress 0.92): canonical shared prefix seals (ref=2) sit strictly on P#1 & P#4,
+    // matching demonstration.ts pageRefs(study, id) 1:1 (never mislabeling P#3 & P#5 as ref=2!).
+    const beat3Study: Study & { actProgress: number } = {
+      act: 5,
+      phase: 3,
+      progress: 0.68,
+      chapter: 18,
+      actProgress: 0.92,
+    };
+    const resolved = evaluateStage(beat3Study, pagedFixture);
     expect(resolved.beatIndex).toBe(2);
     expect(resolved.vessels.every((v) => !v.coupled)).toBe(true);
     expect(resolved.particles.some((pt) => pt.kind === "ripple")).toBe(true);
-    expect(resolved.sharedCrystals.map((c) => c.blockId)).toEqual([...arrivals]);
-    expect(resolved.sharedCrystals[0]?.refCount).toBe(2);
-    expect(resolved.sharedCrystals[1]?.refCount).toBe(2);
-    expect(resolved.sharedCrystals[2]?.refCount).toBe(1);
-    expect(resolved.sharedCrystals[0]?.dualRingGlow).toBeGreaterThan(0.9);
+    const sharedRef2 = resolved.sharedCrystals
+      .filter((c) => c.refCount === 2)
+      .map((c) => c.blockId)
+      .sort((a, b) => a - b);
+    expect(sharedRef2).toEqual([1, 4]);
+    for (const c of resolved.sharedCrystals) {
+      expect(c.refCount, `P#${c.blockId} refCount`).toBe(pageRefs(beat3Study, c.blockId));
+      if (c.blockId === 1 || c.blockId === 4) {
+        expect(c.dualRingGlow).toBeGreaterThan(0.9);
+      } else {
+        expect(c.dualRingGlow).toBe(0);
+      }
+    }
     expect(resolved.artisans[0]?.pose).toBe("celebrate");
   });
 

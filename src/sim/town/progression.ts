@@ -60,11 +60,13 @@ export function isActUnlocked(p: ProgressionState, act: ActId | number): boolean
 export function completeChapter(
   p: ProgressionState,
   ch: number,
+  options?: { readonly allowUnlockedAct?: boolean },
 ): { state: ProgressionState; newlyUnlockedChapter: number | null } {
   if (!Number.isInteger(ch) || ch < 1 || ch > TOTAL_CHAPTERS) {
     return { state: p, newlyUnlockedChapter: null };
   }
-  if (!p.freeRoam && ch > p.unlockedChapter) {
+  const allowedInAct = Boolean(options?.allowUnlockedAct && isActUnlocked(p, actForChapter(ch)));
+  if (!p.freeRoam && ch > p.unlockedChapter && !allowedInAct) {
     return { state: p, newlyUnlockedChapter: null };
   }
   const alreadyCompleted = p.completedChapters.includes(ch);
@@ -75,8 +77,12 @@ export function completeChapter(
   let unlockedChapter = p.unlockedChapter;
   let newlyUnlockedChapter: number | null = null;
   if (ch === p.unlockedChapter && ch < TOTAL_CHAPTERS) {
-    unlockedChapter = ch + 1;
-    newlyUnlockedChapter = ch + 1;
+    let next = ch + 1;
+    while (next < TOTAL_CHAPTERS && completedChapters.includes(next)) {
+      next += 1;
+    }
+    unlockedChapter = next;
+    newlyUnlockedChapter = next;
   }
 
   if (alreadyCompleted && newlyUnlockedChapter === null) {

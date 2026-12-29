@@ -200,7 +200,7 @@ export function canvas2d(art: ArtSource): Backend {
       g.fill();
       g.drawImage(white ? flowers : oak, x - h * 0.51, z - h * 0.81, h * 1.025, h * 0.958);
     }
-    mill(state.time);
+    mill(state.time, study ? undefined : frame.propPatch);
     const strip = pins(study);
     if (strip) {
       rect(comb.x - comb.width / 2, comb.z - 0.051, comb.width, 0.112, "#875436");

@@ -24,6 +24,7 @@ import {
   completeChapter,
   INITIAL_PROGRESSION,
   isActUnlocked,
+  isChapterCompleted,
   isChapterUnlocked,
   type ProgressionState,
   setFreeRoam as setFreeRoamState,
@@ -42,7 +43,7 @@ import {
 import { defaults, type Inputs } from "../../sim/town/samples";
 import type { StepStageScript } from "../../sim/town/stagecraft";
 import type { WaypointId } from "../../sim/town/waypoints";
-import { type Point, parkViews } from "../../sim/town/world";
+import { instrumentViews, type Point, parkViews } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
 import type { FerryRidePose } from "../../viz2d/town/ferry";
 import type { NpcReactionMode } from "../../viz2d/town/npcStations";
@@ -280,7 +281,11 @@ export class Tour implements TownGuide {
         if (!activeId || this.state.rpg) return;
         const loaded: NpcStationDef | undefined = stationById(activeId);
         if (!loaded) return;
-        this.update({ rpg: createRpgSession(loaded.id, loaded.mechanic) }, true);
+        const alreadySolved =
+          loaded.spineChapters.length > 0 &&
+          loaded.spineChapters.every((ch) => isChapterCompleted(this.state.progression, ch));
+        const base = createRpgSession(loaded.id, loaded.mechanic);
+        this.update({ rpg: alreadySolved ? { ...base, solved: true } : base }, true);
       },
       () => {
         this.loadingNpcDialogue = false;
@@ -375,6 +380,10 @@ export class Tour implements TownGuide {
     const p = parkViews[chapter] ?? instrument(chapter);
     this.stage?.select("focus", p);
   }
+  private aimInstrument(chapter: number) {
+    const p = instrumentViews[chapter] ?? instrument(chapter);
+    this.stage?.select("focus", p);
+  }
   private aimActCenterpiece(act: number) {
     const safeAct = Math.max(1, Math.min(8, Math.trunc(act))) as EnclaveActId;
     const enclave = enclaveForAct(safeAct);
@@ -393,7 +402,7 @@ export class Tour implements TownGuide {
   }
   private focus() {
     if (this.state.mode === "lesson") {
-      this.aim(lessonSites[this.state.lesson]);
+      this.aimInstrument(lessonSites[this.state.lesson]);
       return;
     }
     const current = this.read()[0];
@@ -405,16 +414,20 @@ export class Tour implements TownGuide {
       }
     }
   }
-  private applyChapterCompletion(chapter: number) {
+  private applyChapterCompletion(chapter: number, allowUnlockedAct = false) {
     const prev = this.state.progression;
-    if (!isChapterUnlocked(prev, chapter)) return;
+    const allowedInAct = allowUnlockedAct && isActUnlocked(prev, chapterAt(chapter).act);
+    if (!isChapterUnlocked(prev, chapter) && !allowedInAct) return;
     const wasCompleted = prev.completedChapters.includes(chapter);
-    const { state: next, newlyUnlockedChapter } = completeChapter(prev, chapter);
+    const { state: next, newlyUnlockedChapter } = completeChapter(prev, chapter, { allowUnlockedAct });
     const persisted = this.state.persistedProgression;
-    const nextPersisted =
-      persisted && isChapterUnlocked(persisted, chapter)
-        ? completeChapter(persisted, chapter).state
-        : persisted;
+    const persistedAllowed =
+      persisted &&
+      (isChapterUnlocked(persisted, chapter) ||
+        (allowUnlockedAct && isActUnlocked(persisted, chapterAt(chapter).act)));
+    const nextPersisted = persistedAllowed
+      ? completeChapter(persisted, chapter, { allowUnlockedAct }).state
+      : persisted;
     if (next === prev && nextPersisted === persisted) return;
     const act = chapterAt(chapter).act;
     const seen = this.state.seen.includes(act) ? this.state.seen : [...this.state.seen, act];
@@ -436,15 +449,74 @@ export class Tour implements TownGuide {
       this.applyChapterCompletion(chapter);
     }
   }
-  markChapterCompleted = (chapter: number) => {
-    this.applyChapterCompletion(chapter);
+  markChapterCompleted = (chapter: number, allowUnlockedAct = false) => {
+    this.applyChapterCompletion(chapter, allowUnlockedAct);
   };
+  private sanitizeLockedState(next: ProgressionState): { patch: Partial<TourState>; resetView: boolean } {
+    if (next.freeRoam) return { patch: {}, resetView: false };
+    const s = this.state;
+    const patch: Partial<TourState> = {};
+    const chapterLocked = !isChapterUnlocked(next, s.chapter);
+    const activeAct = chapterAt(s.chapter).act;
+    const trialLocked = Boolean(s.trial && !isActUnlocked(next, s.trial.origin.act));
+    const mainLocked = s.mode === "main" && !isActUnlocked(next, activeAct);
+    const lessonLocked = s.mode === "lesson" && !isActUnlocked(next, chapterAt(lessonSites[s.lesson]).act);
+    const npcAnchor = s.activeNpcId ? anchorById(s.activeNpcId) : undefined;
+    const npcLocked = Boolean(npcAnchor && !isActUnlocked(next, npcAnchor.act));
+    const pinLocked = Boolean(s.pin && !isActUnlocked(next, chapterAt(s.pin.chapter).act));
+    const hoverLocked = Boolean(s.hover && !isActUnlocked(next, chapterAt(s.hover.chapter).act));
+
+    if (chapterLocked) {
+      patch.chapter = next.unlockedChapter;
+      patch.main = idle();
+    }
+    if (trialLocked) {
+      patch.trial = null;
+      patch.film = false;
+      this.beforeDuel = undefined;
+    }
+    if (mainLocked || lessonLocked || chapterLocked) {
+      patch.mode = "walk";
+      patch.film = false;
+      patch.paused = false;
+    }
+    if (npcLocked) {
+      patch.activeNpcId = null;
+      patch.rpg = null;
+    }
+    if (pinLocked) {
+      patch.pin = null;
+      if (s.panel === "probe") patch.panel = null;
+    }
+    if (hoverLocked) {
+      patch.hover = null;
+    }
+    if (
+      (chapterLocked || trialLocked || mainLocked || lessonLocked) &&
+      (s.panel === "details" || s.panel === "experiment" || s.panel === "probe")
+    ) {
+      patch.panel = null;
+    }
+    return {
+      patch,
+      resetView: chapterLocked || trialLocked || mainLocked || lessonLocked || npcLocked,
+    };
+  }
   setFreeRoam = (freeRoam: boolean) => {
     const base = this.state.persistedProgression ?? this.state.progression;
     const next = setFreeRoamState(base, freeRoam);
     if (next === this.state.progression && !this.state.persistedProgression) return;
-    this.update({ progression: next, persistedProgression: null }, false);
+    const { patch, resetView } = this.sanitizeLockedState(next);
+    this.update(
+      {
+        progression: next,
+        persistedProgression: null,
+        ...patch,
+      },
+      false,
+    );
     this.stage?.setProgression?.(unlockedActFor(next), next.freeRoam);
+    if (resetView) this.stage?.select?.("stroll");
   };
   toggleFreeRoam = () => {
     this.setFreeRoam(!this.state.progression.freeRoam);
@@ -460,16 +532,17 @@ export class Tour implements TownGuide {
   exitDeepLinkScope = () => {
     const persisted = this.state.persistedProgression;
     if (!persisted) return;
-    const needsClamp = !isChapterUnlocked(persisted, this.state.chapter);
+    const { patch, resetView } = this.sanitizeLockedState(persisted);
     this.update(
       {
         progression: persisted,
         persistedProgression: null,
-        ...(needsClamp ? { chapter: persisted.unlockedChapter, main: idle() } : {}),
+        ...patch,
       },
       false,
     );
     this.stage?.setProgression?.(unlockedActFor(persisted), persisted.freeRoam);
+    if (resetView) this.stage?.select?.("stroll");
   };
   resetProgression = () => {
     this.update(
@@ -500,23 +573,38 @@ export class Tour implements TownGuide {
       return;
     }
     const loaded = getLoadedNpcStation(anchor.id);
+    const alreadySolved =
+      loaded !== undefined &&
+      loaded.spineChapters.length > 0 &&
+      loaded.spineChapters.every((ch) => isChapterCompleted(this.state.progression, ch));
     const rpg =
       this.state.rpg?.stationId === anchor.id
         ? this.state.rpg
         : loaded
-          ? createRpgSession(loaded.id, loaded.mechanic)
+          ? alreadySolved
+            ? { ...createRpgSession(loaded.id, loaded.mechanic), solved: true }
+            : createRpgSession(loaded.id, loaded.mechanic)
           : null;
     const seen = this.state.seen.includes(anchor.act) ? this.state.seen : [...this.state.seen, anchor.act];
     const chapter =
       requestedChapter !== undefined && anchor.spineChapters.includes(requestedChapter)
         ? requestedChapter
         : anchor.primaryChapter;
+    const prevAct = chapterAt(this.state.chapter).act;
+    const nextMain: Playback =
+      prevAct !== anchor.act
+        ? { time: Math.max(0, chapterStep(chapter)) * shotSeconds, playing: false }
+        : {
+            time: Math.min(actDurationSec(anchor.act), Math.max(0, this.state.main.time)),
+            playing: false,
+          };
     // Zero aim() and zero Docks open: SafeInsets remain {0,0,0} -> 0.0px camera shift!
     this.update(
       {
         mode: "walk",
         film: false,
         chapter,
+        main: nextMain,
         seen,
         activeNpcId: anchor.id,
         rpg,
@@ -540,7 +628,7 @@ export class Tour implements TownGuide {
     this.update({ rpg: res.state }, true);
     if (res.solved) {
       for (const ch of station.spineChapters) {
-        this.applyChapterCompletion(ch);
+        this.applyChapterCompletion(ch, true);
       }
     }
     return res;
@@ -635,11 +723,21 @@ export class Tour implements TownGuide {
       this.onLockedBoundary?.(act);
       return;
     }
+    const maxTime = actDurationSec(act);
+    const safeMain = clamped
+      ? idle()
+      : {
+          ...this.state.main,
+          time: Math.min(
+            maxTime,
+            Math.max(0, Number.isFinite(this.state.main.time) ? this.state.main.time : 0),
+          ),
+        };
     this.update(
       {
         mode: "main",
         chapter,
-        ...(clamped ? { main: idle() } : {}),
+        main: safeMain,
         paused: false,
         panel: null,
         pin: null,
@@ -690,7 +788,7 @@ export class Tour implements TownGuide {
       false,
     );
     if (pin.kind === "anchor") this.stage?.select("focus", pin.position);
-    else this.aim(pin.chapter);
+    else this.aimInstrument(pin.chapter);
   };
   walk = (site: Site) => {
     this.roam();
@@ -707,7 +805,7 @@ export class Tour implements TownGuide {
     if (target) {
       this.update({ panel: "probe", pin: target, hover: null, activeNpcId: null, rpg: null }, false);
       if (target.kind === "anchor") this.stage?.select("focus", target.position);
-      else this.aim(target.chapter);
+      else this.aimInstrument(target.chapter);
     } else if (s.panel || s.hover) this.close();
   };
   panel = (panel: Dock) => {
@@ -768,7 +866,10 @@ export class Tour implements TownGuide {
       this.onLockedBoundary?.(act);
       return;
     }
-    if (!s.trial)
+    if (!s.trial) {
+      // Cancel any active riverboat ferry & restore hero onto shore BEFORE saving the duel camera bookmark
+      // so KeyC never fights the ferry tick loop or restores a mid-river view on exit.
+      this.stage?.cancelFerry?.(true);
       this.beforeDuel = {
         film: s.film,
         paused: s.paused,
@@ -776,6 +877,7 @@ export class Tour implements TownGuide {
         pin: s.pin,
         restoreView: this.stage?.bookmark(),
       };
+    }
     const u = s.pin
       ? actStepStartProgress(act, Math.max(1, chapterStep(s.pin.chapter) + 1))
       : chapterOverride !== undefined && s.mode === "walk"

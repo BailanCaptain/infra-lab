@@ -186,11 +186,13 @@ export function pressureAt(s: Study | undefined, p: number, i: number) {
   return { row, count: sample.rows.length, ttft, state, completed } as const;
 }
 export function reservoir(s: Study | undefined) {
-  if (s?.branch?.test === "startup") return s.branch.side === 1 ? retry : startup;
-  return s && s.phase < 2 ? startup : retry;
+  if (!s) return startup;
+  if (s.branch?.test === "startup") return s.branch.side === 1 ? retry : startup;
+  return s.phase < 2 ? startup : retry;
 }
 export function darkTower(s: Study | undefined, rank: number) {
-  if (s?.act !== 8 || reservoir(s).fits[rank]) return false;
+  if (!s) return !startup.fits[rank];
+  if (s.act !== 8 || reservoir(s).fits[rank]) return false;
   if (s.branch?.test === "startup") return s.progress >= 0.24;
   return (s.phase === 0 && s.progress >= 0.12) || s.phase === 1;
 }

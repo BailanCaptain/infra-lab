@@ -9,13 +9,23 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
-import { catalogue, mainSite, matches, type Sign, signs, siteOf, sites } from "../../content/town/catalogue";
+import {
+  catalogue,
+  mainSite,
+  matches,
+  type Sign,
+  type Site,
+  signs,
+  siteOf,
+  sites,
+} from "../../content/town/catalogue";
 import { courtName } from "../../content/town/courts";
-import { workshopLink } from "../../content/town/handoff";
+import { type WorkshopLinkOverrides, workshopLink } from "../../content/town/handoff";
 import { lessonSites } from "../../content/town/lessons";
 import { sourceHref, sourceLabel, sourcesFor } from "../../content/town/sources";
 import { ensurePageEvidence, getPageEvidence, getReaderState, subscribeReader } from "../../content/wiki";
 import type { EvidenceEntry } from "../../content/wiki/evidence-schema";
+import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { Probe } from "../../viz2d/town/probe";
 import { activeChapterFor, type Guided, type TourState } from "./tour";
@@ -174,7 +184,12 @@ export const Citations = memo(function Citations({ id, mini = false }: { id: str
     </div>
   );
 });
-export function Article({ s, tour, compact = false }: Guided & { compact?: boolean }) {
+export function Article({
+  s,
+  tour,
+  compact = false,
+  learningIntent,
+}: Guided & { compact?: boolean; learningIntent?: LabLearningIntentV1 | null }) {
   const pin = s.pin!;
   const site = siteOf(pin);
   const page = sourceFor(pin);
@@ -189,7 +204,7 @@ export function Article({ s, tour, compact = false }: Guided & { compact?: boole
       <h2>{pageDisplayTitle(page)}</h2>
       <p>{page.summary}</p>
       {!compact && (
-        <Link className="town-link" to={`/wiki/${page.id}`}>
+        <Link className="town-link" to={wikiBackLink(page.id, learningIntent)}>
           打开知识库正文
           <ArrowUpRight size={15} />
         </Link>
@@ -211,11 +226,28 @@ export function Article({ s, tour, compact = false }: Guided & { compact?: boole
   );
 }
 
-export function Transfer({ s }: { s: TourState }) {
-  const lesson = s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
-  const site = s.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : activeChapterFor(s));
-  const url = workshopLink(site, lesson);
+export function Transfer({
+  s,
+  site: siteProp,
+  learningIntent,
+}: {
+  s?: TourState;
+  site?: Site;
+  learningIntent?: LabLearningIntentV1 | null;
+}) {
+  const lesson = s && s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
+  const site =
+    siteProp ?? (s?.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : activeChapterFor(s!)));
+  const overrides: WorkshopLinkOverrides | undefined =
+    learningIntent && learningIntent.pageId === site.id
+      ? {
+          version: learningIntent.targetVersion,
+          ...(learningIntent.presetId ? { preset: learningIntent.presetId } : {}),
+        }
+      : undefined;
+  const url = workshopLink(site, lesson, overrides);
   const p = new URLSearchParams(url.split("?")[1]);
+  const connector = p.get("connector");
   return (
     <section className="town-transfer">
       <a className="town-link" href={url}>
@@ -226,14 +258,16 @@ export function Transfer({ s }: { s: TourState }) {
       <small>
         {p.get("preset")}　·　
         {p.get("topology") === "pd"
-          ? `1P ${p.get("dCount")}D`
+          ? `1P ${p.get("dCount")}D${connector ? ` · ${connector}` : ""}`
           : `TP ${p.get("tp")} / PP ${p.get("pp")} / DP ${p.get("dp")}`}
       </small>
       {lesson && (
         <p className="town-scope">
           沿用可部署的模型预设。
           {lesson.key === "benchmark"
-            ? "移交输入、输出、并发与到达率。"
+            ? lesson.inputs.benchmark.closed
+              ? "移交输入、输出与闭环并发上限。"
+              : "移交输入、输出、并发与到达率。"
             : lesson.key === "request"
               ? "移交输入长度与单请求负载。"
               : lesson.key === "network"

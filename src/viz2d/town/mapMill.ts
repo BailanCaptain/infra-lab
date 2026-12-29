@@ -1,3 +1,4 @@
+import type { RpgPropPatch } from "../../sim/town/rpgStation";
 import { cos, sin, wheel } from "../../sim/town/world";
 import { controls } from "./controls";
 import { cell, type Joinery, type Point, rise } from "./mapJoinery";
@@ -45,9 +46,12 @@ export function mapMill(j: Joinery) {
     beam(...p, ...q, 0.069, "#73452c");
     beam(...p, ...q, cell, brass);
   }
-  return (time: number) => {
+  return (time: number, propPatch?: RpgPropPatch) => {
+    const act5Valve =
+      propPatch && (propPatch.act === undefined || propPatch.act === 5) ? propPatch.valveIndex : undefined;
+    const boost = act5Valve !== undefined ? 0.65 + act5Valve * 0.38 : 1;
     foot(x, z, 0.669, 1.139, "#22434673");
-    const spin = time * rate;
+    const spin = time * rate * boost;
     for (const [u, v] of ends) {
       plate(u, v + 0.151, 0.393, 0.516, rock, 0.365);
       boss(u, v, 0.14);
@@ -84,11 +88,12 @@ export function mapMill(j: Joinery) {
     face(-3.38, -2.144 - 0.61 * rise, 0.573, 0.388, "#3e4542");
     for (const lever of controls) {
       const { x, y, z, angle, length } = lever;
+      const effectiveAngle = act5Valve !== undefined ? angle + (act5Valve - 1) * 0.34 : angle;
       const foot = z - y * rise,
-        tip = x - length * Math.sin(angle),
-        top = foot - length * Math.cos(angle) * rise;
+        tip = x - length * Math.sin(effectiveAngle),
+        top = foot - length * Math.cos(effectiveAngle) * rise;
       beam(x, foot, tip, top, 0.063, "#65391f");
-      beam(x, foot, tip, top, 0.03, "#f4bf68");
+      beam(x, foot, tip, top, 0.03, act5Valve !== undefined ? "#ffdf72" : "#f4bf68");
       boss(x, foot, 0.066);
       boss(tip, top, 0.056);
     }

@@ -33,14 +33,6 @@ export interface PaperdollPixelsResult {
   readonly heightMetres: number;
 }
 
-export interface PaperdollStripResult {
-  readonly texture: T.DataTexture;
-  readonly cellW: number;
-  readonly cellH: number;
-  readonly widthMetres: number;
-  readonly heightMetres: number;
-}
-
 const PAD_X = 6;
 const PAD_TOP = 7;
 const INK: readonly [number, number, number] = [36, 26, 24];
@@ -420,20 +412,6 @@ export function buildNpcPaperdollPixels(input: PaperdollBuildInput): PaperdollPi
   }
 
   return { pixels: out, stripW, cellW, cellH, widthMetres, heightMetres };
-}
-
-export function buildNpcPaperdollStrip(input: PaperdollBuildInput): PaperdollStripResult {
-  const built = buildNpcPaperdollPixels(input);
-  const texture = new T.DataTexture(built.pixels, built.stripW, built.cellH, T.RGBAFormat);
-  texture.colorSpace = T.SRGBColorSpace;
-  pixelFilter(texture);
-  return {
-    texture,
-    cellW: built.cellW,
-    cellH: built.cellH,
-    widthMetres: built.widthMetres,
-    heightMetres: built.heightMetres,
-  };
 }
 
 export interface PackedStripRect {

@@ -37,16 +37,14 @@ describe("HD-2D 纯 3D 像素建筑群与鲜活生态奇观渲染器 (storybookV
     kit.dispose();
   });
 
-  it("即使传入 shangrilaImage 亦保持零 cutPaper/零白边椭圆水贴纸，且生态动画、发船避让与 dispose 正常", () => {
+  it("保持零 cutPaper/零白边椭圆水贴纸，且生态动画、发船避让与 dispose 正常", () => {
     const fakeArt = {
       get: () => null,
       dispose: () => {},
     } as unknown as ReturnType<typeof palette>;
-    const mockShangrila = { width: 16, height: 16 } as unknown as HTMLCanvasElement;
     let readyCalled = false;
     const kit = new Kit(fakeArt, uniforms());
     const rig = mountStorybookVillage(kit, {
-      shangrilaImage: mockShangrila,
       onAtlasReady: () => {
         readyCalled = true;
       },

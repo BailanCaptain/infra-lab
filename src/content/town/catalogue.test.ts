@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UNIFIED_ASCEND_CATALOG } from "../../sim/catalog/unifiedAscendCatalog";
 import { markers } from "../../sim/town/markers";
 import { pavilionById } from "../../sim/town/pavilions";
+import { defaults } from "../../sim/town/samples";
 import { experts, inspect, instrument, mills, probePoint } from "../../viz2d/town/probe";
 import { pavilionProjectedCenter, pickGuildPavilionAt } from "../../viz2d/town/villageProps";
 import { PRIMARY_READING_STOP_IDS } from "../wiki/reading-paths";
@@ -11,6 +12,7 @@ import { buildToc, CURATED_PAGE_IDS } from "../wiki/toc";
 import { catalogue, matches, siteAt, siteOf, sites } from "./catalogue";
 import { chapterAt } from "./course";
 import { guildSlotForPage } from "./guildPavilions";
+import { experiment } from "./lessons";
 import { inspectReading } from "./probes";
 
 const { pages } = registrySchema.parse(registryJson);
@@ -49,7 +51,7 @@ describe("八幕知识索引", () => {
       expect(state(1)).toContain("完成");
     }
   });
-  it("54 枚参数阀与昇腾参数页逐一对应，新增探针读数不重复", () => {
+  it("54 枚参数阀与 173 枚路旁锚点逐一对应，全量探针读数均回传专属 source 且无重复", () => {
     const valves = sites.filter((site) => site.kind === "param_valve");
     const ids = UNIFIED_ASCEND_CATALOG.flatMap((entry) =>
       entry.wikiParamPageId ? [entry.wikiParamPageId] : [],
@@ -57,15 +59,61 @@ describe("八幕知识索引", () => {
     expect(new Set(ids).size).toBe(54);
     expect(valves.map((site) => site.id).sort()).toEqual(ids.sort());
     expect(valves.every((site) => CURATED_PAGE_IDS.has(site.id))).toBe(true);
-    const facts = new Set<string>();
+    const valveFacts = new Set<string>();
     for (const site of valves) {
-      const key = markers[site.probe.index]!.key;
-      if (key !== "V41" && Number(key.slice(1)) < 46) continue;
+      expect(markers[site.probe.index]).toBeDefined();
       const reading = inspectReading(site.probe, 0);
       expect(reading.source).toBe(site.id);
-      facts.add(reading.fact);
+      valveFacts.add(reading.fact);
     }
-    expect(facts.size).toBe(10);
+    expect(valveFacts.size).toBe(54);
+
+    // P1-04 regression: clicking centerpiece #02 during Act 1 Step 3 (#04 GEMM) or #30 during Act 7 Step 4 (#33 DP)
+    // must NEVER splice another step's formula onto the centerpiece chapter's source citation!
+    const act1Center = inspectReading(siteAt("token")!.probe, 0, {
+      act: 1,
+      chapter: 2,
+      phase: 2,
+      progress: 0.5,
+    });
+    expect(act1Center.source).toBe("token");
+    expect(act1Center.value).not.toContain("1.32");
+    expect(act1Center.value).toContain("#1516");
+
+    const act7Center = inspectReading(siteAt("collective-communication")!.probe, 0, {
+      act: 7,
+      chapter: 30,
+      phase: 3,
+      progress: 0.5,
+    });
+    expect(act7Center.source).toBe("collective-communication");
+    expect(act7Center.formula).not.toContain("数据并行");
+
+    // P1-03 regression: free-roam #40 Rank 3 outage shows u=0.92 (4.88 GiB < 6 GiB OOM), not contradictory 9.14 GiB
+    const tower3 = inspectReading({ kind: "tower", chapter: 40, index: 3, position: instrument(40) }, 0);
+    expect(tower3.label).toContain("Rank 3 · 熄灭");
+    expect(tower3.value).toContain("6 GiB");
+    expect(tower3.value).toContain("4.88 GiB");
+
+    // Lesson buoy probe at progress=0 must follow live lesson progress instead of ambient districtPhase(8, time)
+    const benchLesson = experiment("benchmark", defaults);
+    const buoyStart = inspectReading({ kind: "buoy", chapter: 39, index: 0, position: instrument(39) }, 3.5, {
+      act: 8,
+      chapter: 39,
+      phase: 0,
+      progress: 0,
+      lesson: { key: "benchmark", sample: benchLesson.sample },
+    });
+    const buoyLate = inspectReading({ kind: "buoy", chapter: 39, index: 0, position: instrument(39) }, 3.5, {
+      act: 8,
+      chapter: 39,
+      phase: 0,
+      progress: 0.95,
+      lesson: { key: "benchmark", sample: benchLesson.sample },
+    });
+    expect(buoyStart.value).toContain("等待首词");
+    expect(buoyLate.value).toContain("首词");
+    expect(buoyLate.value).not.toContain("等待首词");
   });
   it("目录与四类实体严格双射，阅读路径逐章对齐", () => {
     const ids = buildToc(pages).flatMap((p) => p.sections.flatMap((s) => s.pages.map((p) => p.id)));

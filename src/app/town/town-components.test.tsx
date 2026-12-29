@@ -2,10 +2,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
+import { mainSite, siteAt } from "../../content/town/catalogue";
 import { GUILD_PAVILION_LORE, guildSlotForPage } from "../../content/town/guildPavilions";
-import { lessonNames } from "../../content/town/lessons";
+import { workshopLink } from "../../content/town/handoff";
+import { lessonNames, lessonSites } from "../../content/town/lessons";
 import { stationById } from "../../content/town/npcCatalog";
+import { wikiBackLink } from "../../content/wiki/labLearningIntent";
 import { shotSeconds } from "../../sim/town/demonstration";
+import { createRpgSession, stepRpgStation } from "../../sim/town/rpgStation";
+import { defaults } from "../../sim/town/samples";
+import { instrumentViews } from "../../sim/town/world";
+import type { TownStage } from "../../viz2d/town/stage";
 import { Docks } from "./Docks";
 import { GuildPavilionDrawer } from "./GuildPavilionDrawer";
 import { LessonPanel } from "./LessonPanel";
@@ -96,9 +103,10 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     expect(flashHtml).not.toContain("enable-mlapo-e6204d2b22cd");
     expect(flashHtml).not.toContain("weight-nz-mode-b9cf06865b95");
 
-    // npc-a5-patcher has 4 relatedWikiIds; all 4 must render (no silent .slice(0, 3) truncation)
+    // npc-a5-patcher has 5 relatedWikiIds (including Stage 3 M117 layer-execution-and-kv-ownership); all 5 must render
     const patcher = stationById("npc-a5-patcher")!;
-    expect(patcher.relatedWikiIds).toHaveLength(4);
+    expect(patcher.relatedWikiIds).toHaveLength(5);
+    expect(patcher.relatedWikiIds).toContain("layer-execution-and-kv-ownership");
     const patcherHtml = renderInRouter(
       createElement(RpgDialogueHud, {
         station: patcher,
@@ -106,7 +114,7 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
         onClose: vi.fn(),
       }),
     );
-    expect((patcherHtml.match(/class="town-rpg-chip"/g) ?? []).length).toBe(4);
+    expect((patcherHtml.match(/class="town-rpg-chip"/g) ?? []).length).toBe(5);
 
     // Cross-act related wiki IDs map to their true Guild Pavilion via guildSlotForPage
     expect(guildSlotForPage("sleep-mode")?.pavilionId).toBe("G6");
@@ -126,6 +134,129 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     expect(html).toContain("西湾铜坊藏书亭");
     expect(html).not.toContain("东坡铜坊");
     expect(html).not.toContain("东岭铜坊");
+    // P2-01: GuildPavilionDrawer exposes <Transfer> workbench handoff for archived pages
+    expect(html).toContain("带参打开推理工作台");
+  });
+
+  it("回归锁死 P1-05/P2-02/P2-03/P2-06/P2-07/P2-09/P2-12/P2-13/P3-01/P3-07 跨层与交互契约", () => {
+    // P2-02: M93 netloader-guide under #35 must NOT inject topology=pd
+    const netloaderUrl = workshopLink(siteAt("netloader-guide")!);
+    expect(netloaderUrl).not.toContain("topology=pd");
+    // #35 pd-disaggregation & M59 mooncake-connector preserve exact connectors
+    const pdUrl = workshopLink(siteAt("pd-disaggregation")!);
+    expect(pdUrl).toContain("topology=pd");
+    expect(pdUrl).toContain("connector=MooncakeLayerwiseConnector");
+    const m59Url = workshopLink(siteAt("mooncake-connector")!);
+    expect(m59Url).toContain("connector=MooncakeConnectorV1");
+
+    // P2-06: Closed-loop benchmark omits load.qps so Workbench parses kind="closed"
+    const benchSite = mainSite(lessonSites.benchmark);
+    const openBench = workshopLink(benchSite, {
+      key: "benchmark",
+      inputs: { ...defaults, benchmark: { ...defaults.benchmark, closed: false, rate: 3 } },
+    });
+    const closedBench = workshopLink(benchSite, {
+      key: "benchmark",
+      inputs: { ...defaults, benchmark: { ...defaults.benchmark, closed: true, rate: 3, limit: 4 } },
+    });
+    expect(openBench).toContain("load.qps=3");
+    expect(closedBench).not.toContain("load.qps=");
+    expect(closedBench).toContain("load.concurrency=4");
+
+    // P2-07: RPG tuned values (#20 batchTokens=1024/16384, #37 u=0.85) flow into Workbench handoff
+    const op = stationById("npc-a5-operator")!;
+    const opSession = stepRpgStation(op.mechanic, createRpgSession(op.id, op.mechanic), {
+      type: "select",
+      index: 1,
+    }).state;
+    const opHtml = renderInRouter(
+      createElement(RpgDialogueHud, { station: op, session: opSession, onClose: vi.fn() }),
+    );
+    expect(opHtml).toContain("batchTokens=1024");
+
+    const harbor = stationById("npc-a8-harbormaster")!;
+    const harborSession = stepRpgStation(harbor.mechanic, createRpgSession(harbor.id, harbor.mechanic), {
+      type: "select",
+      index: 1,
+    }).state;
+    const harborHtml = renderInRouter(
+      createElement(RpgDialogueHud, { station: harbor, session: harborSession, onClose: vi.fn() }),
+    );
+    expect(harborHtml).toContain("u=0.85");
+
+    // P1-05: wikiBackLink preserves ?ver= & #anchor on matching pageId
+    expect(
+      wikiBackLink("tensor-parallel", {
+        version: 1,
+        pageId: "tensor-parallel",
+        anchor: "切开以后要付的代价",
+        targetVersion: "v0.34.0",
+        caseId: "tp4-allreduce",
+      }),
+    ).toBe(`/wiki/tensor-parallel?ver=v0.34.0#${encodeURIComponent("切开以后要付的代价")}`);
+
+    // P3-01: Pin-routing solved latch retains solved=true while coloring wrong option danger
+    const patcher = stationById("npc-a5-patcher")!;
+    const sSolved = stepRpgStation(patcher.mechanic, createRpgSession(patcher.id, patcher.mechanic), {
+      type: "select",
+      index: 1,
+    });
+    expect(sSolved.solved).toBe(true);
+    expect(sSolved.tone).toBe("success");
+    const sWrongAfter = stepRpgStation(patcher.mechanic, sSolved.state, { type: "select", index: 0 });
+    expect(sWrongAfter.solved).toBe(true);
+    expect(sWrongAfter.tone).toBe("danger");
+
+    // P2-03, P2-09, P2-12, P2-13: Tour contracts
+    const tour = new Tour({ ...initial() });
+    const select = vi.fn();
+    const cancelFerry = vi.fn();
+    const bookmark = vi.fn(() => vi.fn());
+    const setProgression = vi.fn();
+    const invalidate = vi.fn();
+    const pause = vi.fn();
+    const frameEnclave = vi.fn();
+    tour.stage = {
+      select,
+      cancelFerry,
+      bookmark,
+      setProgression,
+      invalidate,
+      pause,
+      frameEnclave,
+    } as unknown as TownStage;
+
+    // P2-12: Same-act visible NPC (#02) quiz completion persists even when unlockedChapter === 1
+    tour.openNpc("npc-a1-carver");
+    tour.stepRpg({ type: "select", index: 1 });
+    expect(tour.get().progression.completedChapters).toContain(2);
+    expect(tour.get().progression.unlockedChapter).toBe(1);
+    // Completing #01 afterwards smoothly advances unlockedChapter past already-completed #02 to #03!
+    tour.openNpc("npc-a1-courier");
+    tour.stepRpg({ type: "select", index: 1 });
+    expect(tour.get().progression.completedChapters).toEqual([1, 2]);
+    expect(tour.get().progression.unlockedChapter).toBe(3);
+
+    // P2-03: Deep-link fly() frames each outer court's own instrumentView (#23/#25/#31/#33/#36/#40)
+    tour.setFreeRoam(true);
+    for (const ch of [23, 25, 31, 33, 36, 40]) {
+      select.mockClear();
+      tour.fly(mainSite(ch));
+      expect(select).toHaveBeenCalledWith("focus", instrumentViews[ch]);
+    }
+
+    // P2-09: compare() cancels any active ferry BEFORE bookmarking camera
+    cancelFerry.mockClear();
+    tour.compare();
+    expect(cancelFerry).toHaveBeenCalledWith(true);
+
+    // P2-13: Switching from Act 7 (26.0s) to Act 1 NPC resets main.time cleanly inside Act 1 bounds
+    tour.compare(); // exit compare
+    tour.playAct(7, { play: false, progress: 0.9 });
+    expect(tour.get().main.time).toBeGreaterThan(25);
+    tour.openNpc("npc-a1-courier");
+    expect(tour.get().chapter).toBe(1);
+    expect(tour.get().main.time).toBe(0);
   });
 
   it("LessonPanel renders all four topical experiment courses cleanly including benchmark trace table", () => {

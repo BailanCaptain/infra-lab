@@ -9,7 +9,6 @@ export type ArtSource = {
   tech: HTMLImageElement;
   workshops: HTMLImageElement;
   villageProps?: HTMLImageElement;
-  shangrila?: HTMLImageElement;
 };
 export function surface(width: number, height = width) {
   const c = document.createElement("canvas");

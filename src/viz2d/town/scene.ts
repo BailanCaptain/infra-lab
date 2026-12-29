@@ -123,10 +123,9 @@ function screenBounds(mesh: T.InstancedMesh) {
     max.z * sin - min.y * cos + 0.18,
   ] as const;
 }
-function district(id?: Zone, bucket = 0) {
+function district(id?: Zone) {
   return {
     id,
-    bucket,
     primed: false,
     rig: new T.Group(),
     motion: [] as ((frame: Frame) => void)[],
@@ -144,10 +143,8 @@ export class Kit {
   readonly air = new T.Scene();
   private current = district();
   private zones = new Map<Zone | undefined, ReturnType<typeof district>>([[undefined, this.current]]);
-  private nextBucket = 0;
-  private overviewTick = 0;
-  private lastUpdateTime = -1;
   private lastPropPatchKey = "";
+  private lastNight: boolean | undefined;
   private regionBounds = new Map<string, [number, number, number, number]>();
   private draws: ReturnType<typeof sharedDraw>[] = [];
   private frameStack: (T.Matrix4 | null)[] = [];
@@ -171,7 +168,7 @@ export class Kit {
     const parent = this.current;
     let next = this.zones.get(id);
     if (!next) {
-      next = district(id, this.nextBucket++ % 10);
+      next = district(id);
       this.zones.set(id, next);
     }
     this.current = next;
@@ -468,25 +465,6 @@ export class Kit {
         }
       }
     }
-    // Balance Overview stagger buckets by dynamic instance weight (greedy LPT across 10 buckets)
-    // so every Overview frame stays well under 35 KiB instead of clustering heavy zones together.
-    const weightedZones: { zone: ReturnType<typeof district>; weight: number }[] = [];
-    for (const zone of this.zones.values()) {
-      if (zone.id === undefined || zone.id === "study") continue;
-      let weight = 0;
-      for (const b of zone.batches) weight += b.changes.length;
-      if (weight > 0) weightedZones.push({ zone, weight });
-    }
-    weightedZones.sort((a, b) => b.weight - a.weight);
-    const loads = new Int32Array(10);
-    for (const { zone, weight } of weightedZones) {
-      let best = 0;
-      for (let b = 1; b < loads.length; b++) {
-        if (loads[b]! < loads[best]!) best = b;
-      }
-      zone.bucket = best;
-      loads[best]! += weight;
-    }
     this.illumination = lanternGrid(this.lamps);
     this.textures.push(this.illumination.map);
     for (const material of receivers) stabilizePaint(material, this.env, this.illumination.map);
@@ -514,22 +492,17 @@ export class Kit {
       top = south(v),
       right = left + v.w / (v.z * UNIT),
       bottom = top + v.h / (v.z * UNIT);
-    const dt = this.lastUpdateTime >= 0 ? time - this.lastUpdateTime : 0;
-    this.lastUpdateTime = time;
-    // In zoomed-out Overview (v.z * UNIT < 22 px/m, ~0.1px motion per 60Hz tick), stagger district
-    // diorama updates round-robin across 10 buckets once primed so every district animates smoothly
-    // while keeping dynamic bufferSubData < 40 KiB/frame. Same-time redraws (dt === 0) skip already-
-    // primed Overview zones instead of flushing all buckets at once. Stroll/Neighborhood/Focus/Study
-    // always update at full 60Hz.
-    const overviewMode = !frame.study && !frame.ferryRide && v.z * UNIT < 22;
+    // Keep all visible districts updating smoothly at full 60Hz (zero 6Hz overview bucket
+    // decimation) and ensure paused dt===0 theme switches (Porcelain <-> Basalt) immediately
+    // synchronize district lights & crystal emissives. Unchanged instances skip GPU upload via MATRIX_EPS.
     const p = frame.propPatch;
     const propPatchKey = p
-      ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
+      ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.loomRow ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
       : "";
     const propPatchChanged = propPatchKey !== this.lastPropPatchKey;
     if (propPatchChanged) this.lastPropPatchKey = propPatchKey;
-    const stagger = overviewMode && dt >= 0 && !propPatchChanged;
-    const activeBucket = stagger && dt > 0 ? this.overviewTick++ % 10 : -1;
+    const nightChanged = this.lastNight !== frame.night;
+    this.lastNight = frame.night;
     for (const zone of this.zones.values()) {
       const { id, rig, motion, batches } = zone;
       let visible = true;
@@ -548,8 +521,7 @@ export class Kit {
       if (!visible) {
         zone.primed = false;
       }
-      const shouldStep =
-        visible && (!stagger || id === undefined || !zone.primed || zone.bucket === activeBucket);
+      const shouldStep = visible;
       if (shouldStep) {
         for (const f of motion) f(frame);
         rig.updateMatrixWorld();
@@ -561,7 +533,7 @@ export class Kit {
           : visible;
         if (shouldStep && changes.length) {
           const dst = mesh.instanceMatrix.array as Float32Array;
-          const forceWrite = !zone.primed;
+          const forceWrite = !zone.primed || nightChanged || propPatchChanged;
           let dirtyLo = mesh.count;
           let dirtyHi = -1;
           for (const { piece, index } of changes) {

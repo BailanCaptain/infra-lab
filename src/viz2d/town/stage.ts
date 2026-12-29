@@ -18,7 +18,7 @@ import {
   type ShibaCompanionFrame,
 } from "../../sim/town/shibaCompanion";
 import { nearestSignpost } from "../../sim/town/signposts";
-import { nearestWaypoint, snapToWalkable, type WaypointId } from "../../sim/town/waypoints";
+import { nearestWaypoint, snapToWalkable, type WaypointId, waypointById } from "../../sim/town/waypoints";
 import {
   east,
   index,
@@ -105,6 +105,25 @@ export interface StageOptions {
   onFallbackError?: (error: unknown) => void;
 }
 export const NPC_INTERACT_RADIUS_M = 3.0;
+
+/**
+ * Unifies KeyE priority across NPC interaction and pier boarding prompts:
+ * an explicitly hovered NPC in range wins; otherwise an active visible pier
+ * boarding prompt (`nearPierId`, e.g. W6/W7) takes precedence over nearby NPCs.
+ */
+export function resolveInteractTarget(input: {
+  readonly hoveredNpcInRange: string | null;
+  readonly nearPierId: WaypointId | null;
+  readonly nearNpcId: string | null;
+}):
+  | { readonly kind: "npc"; readonly id: string }
+  | { readonly kind: "pier"; readonly id: WaypointId }
+  | null {
+  if (input.hoveredNpcInRange) return { kind: "npc", id: input.hoveredNpcInRange };
+  if (input.nearPierId) return { kind: "pier", id: input.nearPierId };
+  if (input.nearNpcId) return { kind: "npc", id: input.nearNpcId };
+  return null;
+}
 
 /** Explicit 1:1 mapping from legacy Act 5 resident/station emotes to their RPG station IDs (P1-4). */
 export const LEGACY_STATION_NPC_ID: Readonly<Record<Station, string>> = {
@@ -796,6 +815,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function select(mode: Distance, targetPoint?: Point) {
     ensureActive();
+    cancelActiveFerry(true);
     explore();
     setCursor();
     const { aim, track } = resolveSelectTarget(mode, hero, targetPoint);
@@ -817,9 +837,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       hero.y = safe.y;
       hero.path.length = 0;
       hero.walking = false;
+      tracking = true;
+      camera.select("stroll", projected(hero));
+      camera.finish();
       districtTracker.teleport(east(hero), south(hero), performance.now() / 1000, true);
       updateLiveShiba();
       syncTelemetry(true);
+      report();
+      invalidate();
     }
     if (ferryPrevPaused) {
       ferryPrevPaused = false;
@@ -985,30 +1010,37 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       return;
     }
     if (action === "interact_nearby") {
-      // Unify KeyE with StageOverlay prompt range: hovered NPC wins only when within
-      // NPC_INTERACT_RADIUS_M, otherwise fall back to nearest NPC in range.
+      // Unify KeyE with visible prompts: explicitly hovered NPC in range wins;
+      // otherwise active pier boarding prompt (W6/W7) takes priority over adjacent NPCs.
       const hoveredAnchor = hoveredNpcId ? npcAnchors.find((n) => n.stationId === hoveredNpcId) : undefined;
       const hoveredInRange =
         hoveredAnchor !== undefined &&
         (() => {
           const pos = resolveLiveAnchorCoord(hoveredAnchor, liveShiba);
           return Math.hypot(east(hero) - pos.x, south(hero) - pos.z) <= NPC_INTERACT_RADIUS_M;
-        })();
-      const interactNpcId = hoveredInRange ? hoveredNpcId : (lastTelemetry.nearNpcId ?? null);
-      if (interactNpcId && guide?.onInteractNearby) {
-        e.preventDefault();
-        resetKeys();
-        hero.path.length = 0;
-        hero.walking = false;
-        guide.onInteractNearby(interactNpcId);
-        return;
-      }
-      if (lastTelemetry.nearPierId) {
+        })()
+          ? hoveredNpcId
+          : null;
+      const resolved = resolveInteractTarget({
+        hoveredNpcInRange: hoveredInRange,
+        nearPierId: lastTelemetry.nearPierId,
+        nearNpcId: lastTelemetry.nearNpcId ?? null,
+      });
+      if (resolved?.kind === "pier") {
+        void waypointById(resolved.id);
         e.preventDefault();
         resetKeys();
         hero.path.length = 0;
         hero.walking = false;
         guide?.interactPier?.();
+        return;
+      }
+      if (resolved?.kind === "npc" && guide?.onInteractNearby) {
+        e.preventDefault();
+        resetKeys();
+        hero.path.length = 0;
+        hero.walking = false;
+        guide.onInteractNearby(resolved.id);
         return;
       }
       return;
@@ -1065,18 +1097,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         guide.onPickPavilion(pav.id);
         return;
       }
-      const pier = pickFerryPierAt(proj);
-      if (pier && guide.onPickPier) {
-        explore();
-        guide.onPickPier(pier.id);
-        return;
-      }
-      const post = pickSignpostAt(proj);
-      if (post && guide.onPickSignpost) {
-        explore();
-        guide.onPickSignpost(post.id);
-        return;
-      }
       const npcHit = pickNpcStationAt(proj, npcAnchors, state.residents, liveShiba);
       if (npcHit) {
         explore();
@@ -1111,6 +1131,18 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
           const ch = typeof z === "number" ? z : 21;
           guide.probe({ kind: "court", chapter: ch, index: 0, position: proj }, true);
         }
+        return;
+      }
+      const pier = pickFerryPierAt(proj);
+      if (pier && guide.onPickPier) {
+        explore();
+        guide.onPickPier(pier.id);
+        return;
+      }
+      const post = pickSignpostAt(proj);
+      if (post && guide.onPickSignpost) {
+        explore();
+        guide.onPickSignpost(post.id);
         return;
       }
       const target = inspect(proj, sceneTime, currentStudy, state.residents, npcAnchors.length > 0);
@@ -1300,6 +1332,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     teleportHero,
     startFerry,
     skipFerry,
+    cancelFerry: (restoreHero = true) => cancelActiveFerry(restoreHero),
     invalidate,
     pause,
     dispose,

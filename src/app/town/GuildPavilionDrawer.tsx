@@ -1,6 +1,7 @@
 import { ArrowUpRight, BookOpen, Compass, Footprints, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
+import { siteAt } from "../../content/town/catalogue";
 import {
   buildGuildCatalogues,
   filterGuildItems,
@@ -10,8 +11,9 @@ import {
   guildSlotForPage,
 } from "../../content/town/guildPavilions";
 import { getReaderState, subscribeReader } from "../../content/wiki";
+import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import type { GuildPavilionId } from "../../sim/town/pavilions";
-import { Citations } from "./Library";
+import { Citations, Transfer } from "./Library";
 
 function GuildPavilionCrestSvg() {
   return (
@@ -50,6 +52,7 @@ export interface GuildPavilionDrawerProps {
   open: boolean;
   pavilionId: GuildPavilionId;
   initialPageId?: string | null;
+  learningIntent?: LabLearningIntentV1 | null;
   onSelectPavilion?: (id: GuildPavilionId) => void;
   onLocateCourt?: (chapter: number, item: GuildCatalogueItem) => void;
   onWalkToPavilion?: (pavilionId: GuildPavilionId, item?: GuildCatalogueItem) => void;
@@ -60,6 +63,7 @@ export function GuildPavilionDrawer({
   open,
   pavilionId,
   initialPageId,
+  learningIntent,
   onSelectPavilion,
   onLocateCourt,
   onWalkToPavilion,
@@ -81,6 +85,7 @@ export function GuildPavilionDrawer({
     if (!initialPageId) return;
     const slot = guildSlotForPage(initialPageId);
     if (slot) {
+      setQuery("");
       setActiveId(slot.pavilionId);
       setShelf(slot.shelf);
       setSelectedPageId(slot.pageId);
@@ -97,6 +102,29 @@ export function GuildPavilionDrawer({
     [current, shelf, query],
   );
 
+  const crossPavilionMatches = useMemo(() => {
+    if (!query.trim() || visibleItems.length > 0 || !current) return [];
+    const hits: {
+      pavilionId: GuildPavilionId;
+      districtName: string;
+      act: number;
+      item: GuildCatalogueItem;
+    }[] = [];
+    for (const cat of catalogues) {
+      if (cat.pavilion.id === current.pavilion.id) continue;
+      for (const item of filterGuildItems(cat, "all", query)) {
+        hits.push({
+          pavilionId: cat.pavilion.id,
+          districtName: cat.lore.districtName,
+          act: cat.pavilion.act,
+          item,
+        });
+        if (hits.length >= 6) return hits;
+      }
+    }
+    return hits;
+  }, [catalogues, current, query, visibleItems.length]);
+
   const selectedItem = useMemo(() => {
     if (!current) return null;
     if (selectedPageId) {
@@ -105,6 +133,10 @@ export function GuildPavilionDrawer({
     }
     return visibleItems[0] ?? null;
   }, [current, visibleItems, selectedPageId]);
+  const selectedSite = useMemo(
+    () => (selectedItem ? (siteAt(selectedItem.pageId) ?? null) : null),
+    [selectedItem],
+  );
 
   if (!open || !current) return null;
 
@@ -213,7 +245,33 @@ export function GuildPavilionDrawer({
       <div className="town-pavilion-body">
         <div className="town-pavilion-list" role="listbox" aria-label="藏书目录">
           {visibleItems.length === 0 ? (
-            <p className="town-pavilion-empty">本架未匹配到「{query}」，可切换上方其余七幕分亭检索。</p>
+            <div className="town-pavilion-empty">
+              <p>
+                本架未匹配到「{query}」
+                {crossPavilionMatches.length > 0
+                  ? "，在其余分亭找到以下关联词条："
+                  : "，可切换上方其余七幕分亭检索。"}
+              </p>
+              {crossPavilionMatches.map(({ pavilionId: targetPav, act, districtName, item }) => (
+                <button
+                  key={item.pageId}
+                  type="button"
+                  className="town-pavilion-item"
+                  onClick={() => {
+                    setQuery("");
+                    setActiveId(targetPav);
+                    setShelf(item.shelf);
+                    setSelectedPageId(item.pageId);
+                    onSelectPavilion?.(targetPav);
+                  }}
+                >
+                  <span className="town-pavilion-badge" data-shelf={item.shelf}>
+                    第 {act} 幕 {districtName} · #{item.chapter} {GUILD_SHELF_LABELS[item.shelf]}
+                  </span>
+                  <strong className="town-pavilion-item-title">{item.title}</strong>
+                </button>
+              ))}
+            </div>
           ) : (
             visibleItems.map((item) => {
               const active = selectedItem?.pageId === item.pageId;
@@ -255,7 +313,7 @@ export function GuildPavilionDrawer({
             <h3>{selectedItem.title}</h3>
             <p className="town-pavilion-summary">{selectedItem.page.summary}</p>
             <div className="town-pavilion-actions">
-              <Link className="town-pavilion-cta" to={`/wiki/${selectedItem.pageId}`}>
+              <Link className="town-pavilion-cta" to={wikiBackLink(selectedItem.pageId, learningIntent)}>
                 阅读正文
                 <ArrowUpRight size={14} />
               </Link>
@@ -280,6 +338,7 @@ export function GuildPavilionDrawer({
                 </button>
               )}
             </div>
+            {selectedSite && <Transfer site={selectedSite} learningIntent={learningIntent} />}
             <div className="town-pavilion-citations">
               <Citations key={selectedItem.pageId} id={selectedItem.pageId} mini />
             </div>

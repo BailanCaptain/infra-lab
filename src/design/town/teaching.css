@@ -344,6 +344,17 @@
   transform: translateX(-50%);
   pointer-events: auto;
   white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.town[data-dock="right"] .town-hud.town-align {
+  left: calc((100% - var(--right, 364px)) * 0.5);
+  max-width: calc(100vw - var(--right, 364px) - 32px);
+}
+.town[data-dock="left"] .town-hud.town-align {
+  left: calc(var(--left, 364px) + (100% - var(--left, 364px)) * 0.5);
+  max-width: calc(100vw - var(--left, 364px) - 32px);
 }
 .town-align select {
   color: var(--color-ink);

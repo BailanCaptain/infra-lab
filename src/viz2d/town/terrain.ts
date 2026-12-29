@@ -243,6 +243,39 @@ function masonry(k: Kit, b: Bridge, archVerts: { timber: number[]; stone: number
   const [x, z] = coord(post, 0.07 - b.width / 2);
   lantern(k, x, path(post) + 0.6615, z);
 }
+export function sampleStreamRows(
+  course: Stream,
+  north: number,
+  south: number,
+  basePerMetre: number,
+  maxSagM = 0.012,
+): number[] {
+  const span = Math.max(0, south - north);
+  if (span <= 1e-6) return [north, south];
+  const baseSteps = Math.max(2, Math.ceil(span * basePerMetre));
+  const out: number[] = [north];
+  const subdivide = (z0: number, z1: number, depth: number) => {
+    const mid = 0.5 * (z0 + z1);
+    if (depth < 3 && z1 - z0 > 0.03) {
+      const s0 = course.section(z0);
+      const s1 = course.section(z1);
+      const sm = course.section(mid);
+      const sagL = Math.abs(sm.left - 0.5 * (s0.left + s1.left));
+      const sagR = Math.abs(sm.right - 0.5 * (s0.right + s1.right));
+      if (Math.max(sagL, sagR) > maxSagM) {
+        subdivide(z0, mid, depth + 1);
+        subdivide(mid, z1, depth + 1);
+        return;
+      }
+    }
+    out.push(z1);
+  };
+  for (let i = 0; i < baseSteps; i++) {
+    subdivide(north + (span * i) / baseSteps, north + (span * (i + 1)) / baseSteps, 0);
+  }
+  return out;
+}
+
 export function terrain(k: Kit) {
   const r = seeded(124);
   const meadowGeos: T.BufferGeometry[] = [];
@@ -258,13 +291,14 @@ export function terrain(k: Kit) {
     grass = true,
     level = 0,
     islet = false,
+    zSamples?: readonly number[],
   ) {
-    const rows = Math.max(2, Math.ceil((s - n) * 5)),
+    const rows = zSamples ? zSamples.length - 1 : Math.max(2, Math.ceil((s - n) * 5)),
       cols = grass ? 22 : 4;
     const shape = new T.PlaneGeometry(1, 1, cols, rows),
       pos = shape.getAttribute("position");
     for (let i = 0; i <= rows; i++) {
-      const z = n + ((s - n) * i) / rows,
+      const z = zSamples ? zSamples[i]! : n + ((s - n) * i) / rows,
         a = left(z),
         b = right(z);
       for (let j = 0; j <= cols; j++) {
@@ -285,6 +319,7 @@ export function terrain(k: Kit) {
     const { section } = stream;
     const north = Math.max(-16, stream.north),
       south = Math.min(20, stream.south);
+    const zSamples = sampleStreamRows(stream, north, south, 5);
     if (island)
       slope(
         north,
@@ -294,6 +329,7 @@ export function terrain(k: Kit) {
         true,
         0,
         true,
+        zSamples,
       );
     else {
       slope(
@@ -301,22 +337,30 @@ export function terrain(k: Kit) {
         south,
         () => start,
         (z) => section(z).left,
+        true,
+        0,
+        false,
+        zSamples,
       );
       slope(
         north,
         south,
         (z) => section(z).right,
         () => end,
+        true,
+        0,
+        false,
+        zSamples,
       );
     }
     // Close the earth below the grass. Make the crests overlap the
     // riverbed rather than leaving thin gaps where the camera sees under a bend.
     for (const side of pair) {
-      const n = Math.max(2, Math.ceil((south - north) * 5));
+      const n = zSamples.length - 1;
       const wall = new T.PlaneGeometry(1, 1, 1, n),
         pos = wall.getAttribute("position");
       for (let i = 0; i <= n; i++) {
-        const z = north + ((south - north) * i) / n;
+        const z = zSamples[i]!;
         const { x, r } = section(z),
           edge = x + r * side;
         const a = 2 * i + ((side === 1) !== island ? 1 : 0);

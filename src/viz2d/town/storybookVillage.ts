@@ -1216,7 +1216,6 @@ function buildMooredTourBoat3D(kit: Kit, boat: MooredTourBoatSpec): T.Bone {
 }
 
 export interface MountStorybookVillageOptions {
-  shangrilaImage?: HTMLImageElement | HTMLCanvasElement | ImageBitmap;
   onAtlasReady?: () => void;
 }
 

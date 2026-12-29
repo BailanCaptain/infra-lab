@@ -349,7 +349,7 @@ const ACT_2_TO_4_STATIONS: readonly NpcStationDef[] = [
     spineChapters: [9],
     primaryChapter: 9,
     primaryWikiId: "layers-and-hidden",
-    relatedWikiIds: ["glm-5-3-flash-attention-and-dsa"],
+    relatedWikiIds: ["glm-5-3-flash-attention-and-dsa", "layer-execution-and-kv-ownership"],
     offsetFromEnclave: { dx: -2, dz: 0.5 },
     standOffset: { dx: -2, dz: 1.45 },
     greeting: "水灯沿 36 级石阶逐层递推——下一层能直接偷用上一层存好的 K、V 吗，还是得拿新 hidden 重新投影？",
@@ -750,7 +750,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
       "短请求小船 B 刚吐出句号完工啦！明明本步 Token 预算还剩 512 词，为什么岸边候闸的新船 E 有时还是进不了运行水道？",
     takeaway:
       "连续批处理在每步边界即刻退旧补新，但准入需同时满足三道门槛：剩余 token 预算、最大并发序列数 max_num_seqs 与空闲 KV 物理块。",
-    formulaMono: "Admit ⟺ budget_left ≥ tok ∧ running < max_num_seqs ∧ free_blocks ≥ need",
+    formulaMono: "Admit (无抢占步) ⟺ budget_left ≥ tok ∧ running < max_num_seqs ∧ free_blocks ≥ need",
     mechanic: {
       kind: "beat-forensic",
       promptMono: "B 完工退闸 · token_budget 剩 512 · 新船 E 仍排队等待",
@@ -790,7 +790,13 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
     spineChapters: [18, 19],
     primaryChapter: 19,
     primaryWikiId: "block-table",
-    relatedWikiIds: ["paged-attention", "kv-cache-spec", "vllm-kv-block-allocation", "kv-cache-cpu-offload"],
+    relatedWikiIds: [
+      "paged-attention",
+      "kv-cache-spec",
+      "vllm-kv-block-allocation",
+      "kv-cache-cpu-offload",
+      "layer-execution-and-kv-ownership",
+    ],
     offsetFromEnclave: { dx: 6.89, dz: 2.71 },
     standOffset: { dx: 6.89, dz: 1.71 },
     greeting:
@@ -810,6 +816,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           routeMono: "L#1 → P#1 · alloc new",
           readoutMono: "✕ 128..255 才归 L#1 (P#1)，且尾块还有 32 个空位",
           feedback: "再算算整除：2 × 128 = 256，第 300 号位置已经跨进第 3 块（L#2）啦！",
+          loomRow: 1,
           crystalsLit: [4, 1],
         },
         {
@@ -819,6 +826,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           readoutMono: "✓ 命中物理晶格 P#3 · 尾块尚余 31 槽 · 0 新块申请!",
           feedback: "神准织手！非连续物理页消除外部碎片，仅尾块未满处留有少量内部余槽。",
           target: true,
+          loomRow: 2,
           crystalsLit: [4, 1, 3],
         },
       ],
@@ -999,8 +1007,8 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
     standOffset: { dx: -5.3, dz: 3.4 },
     greeting: "呼噜……呼噜……（橘猫团子蜷在黄铜留声机旁晒着樱花暖阳，尾巴尖随着节拍轻轻晃动。）",
     takeaway:
-      "溪谷彩蛋 · vLLM Sleep Mode：就像团子原地打盹，RL 训练切换阶段时可一键休眠卸载 NPU 权重与丢弃 KV；910B3 Qwen3-8B Level 1 实测唤醒仅需 ≈2.48s（对比冷启动 95.8s 快 38.6×）！",
-    formulaMono: "sleep(level=1) → 释放 HBM · wake_up() ≈ 2.48s vs 冷启 95.8s (38.6×)",
+      "溪谷彩蛋 · vLLM Sleep Mode：就像团子原地打盹，RL 训练切换阶段时可一键休眠卸载 NPU 权重与丢弃 KV；910B3 Qwen3-8B Level 1（v0.30.0 历史实测，weight_nz_mode=0）唤醒仅需 ≈2.48s（对比冷启动 95.8s 快 38.6×）！",
+    formulaMono: "sleep(level=1) → 释放 HBM · wake_up() ≈ 2.48s vs 冷启 95.8s (v0.30.0 实测 38.6×)",
     isCozyEasterEgg: true,
     mechanic: {
       kind: "cozy-companion",
@@ -1015,8 +1023,9 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
         {
           id: "crank-music",
           label: "给黄铜留声机上发条",
-          reactionLine: "🎵 清脆溪谷八音盒响起，团子抖抖耳朵原地复工——910B3 实测唤醒仅 ≈2.48s！",
-          readoutMono: "🎵 wake_up() ≈ 2.48s (对比冷启 95.8s 快 38.6×) · 进程常驻免重建!",
+          reactionLine:
+            "🎵 清脆溪谷八音盒响起，团子抖抖耳朵原地复工——910B3（v0.30.0 历史实测，weight_nz_mode=0）唤醒仅 ≈2.48s！",
+          readoutMono: "🎵 wake_up() ≈ 2.48s vs 冷启 95.8s (v0.30.0 历史实测 38.6×) · 进程常驻免重建!",
         },
       ],
     },
@@ -1301,8 +1310,8 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
     greeting:
       "910B 分离核里 Cube 锤完矩阵经 FixPipe 落回 GM，再进 UB/Vector 调温！调调片上分块看 18→12 拍双缓冲重叠；再想想 W8A8 量化矩阵乘快 1.312×，为何整段只快 1.095×？",
     takeaway:
-      "L1 乒乓双缓冲让 MTE 搬运与 Cube 计算并行重叠（教学时序 18→12 拍，1.5×）；另在 910B3 [2048,4096]×[4096,4096]ᵀ 量化实测中，BF16 MatMulV3(256.61μs) 换 W8A8 QuantBatchMatmulV3(195.61μs) 快 1.312×，但计入 Vector 侧 AddRmsNorm 与 DynamicQuant(31.79μs) 后整段为 320.19→292.44μs（1.095× 阿姆达尔稀释）。",
-    formulaMono: "双缓冲重叠: 18→12 拍 (1.5×) · W8A8 实测: 256.61→195.61μs (1.312×) / 全段 1.095×",
+      "L1 乒乓双缓冲让 MTE 搬运与 Cube 计算并行重叠（教学时序 18→12 拍，1.5×）；另在 910B3（v0.30.0 历史实测）[2048,4096]×[4096,4096]ᵀ 量化样本中，BF16 MatMulV3(256.61μs) 换 W8A8 QuantBatchMatmulV3(195.61μs) 快 1.312×，但计入 Vector 侧 AddRmsNorm 与 DynamicQuant(31.79μs) 后整段为 320.19→292.44μs（1.095× 阿姆达尔稀释）。",
+    formulaMono: "双缓冲重叠: 18→12 拍 (1.5×) · W8A8 v0.30.0 实测: 256.61→195.61μs (1.312×) / 全段 1.095×",
     triggersFlagship: true,
     lessonKey: "hardware",
     mechanic: {
@@ -1322,7 +1331,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           id: "pingpong-sweet",
           label: "L1 乒乓双缓冲甜点块",
           valueMono: "Ping-Pong 2×Tile · 12 units",
-          readoutMono: "✓ 双缓冲压至 12 拍 (1.5× 重叠) · 另 W8A8 实测 1.312× GEMM → 1.095× 全段",
+          readoutMono: "✓ 双缓冲压至 12 拍 (1.5× 重叠) · 另 W8A8 v0.30.0 实测 1.312× GEMM → 1.095× 全段",
           insight:
             "半容量算当前块、半容量预取下一块实现搬算重叠；全局加速仍受 Vector 非矩阵段阿姆达尔定律约束！",
           tone: "success",
@@ -1420,12 +1429,26 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
       boardLabel: "四大集合原语拨水盘 ([3,2] & [5,4])",
       pins: [
         {
+          id: "all-reduce",
+          label: "All-Reduce (全量归约求和)",
+          routeMono: "[3,2] + [5,4] → R0:[8,6] · R1:[8,6]",
+          readoutMono: "每卡拿到完整归约和 [8, 6] · 等价于 Reduce-Scatter + All-Gather 两程",
+          feedback: "张量并行（TP）行切分末端常用 All-Reduce，保证每张卡拿到完全一致的完整激活。",
+        },
+        {
           id: "ar-vs-rs",
           label: "Reduce-Scatter (归约并按卡分片)",
           routeMono: "[3,2] + [5,4] → R0:[8] · R1:[6]",
           readoutMono: "✓ 求和后各留负责分片，比完整 All-Reduce 少传一轮收集!",
           feedback: "后续如果是按序列切分的 LayerNorm（SP），停在 Reduce-Scatter 正好省一半通信！",
           target: true,
+        },
+        {
+          id: "all-gather",
+          label: "All-Gather (分片拼回完整)",
+          routeMono: "R0:[8], R1:[6] → R0:[8,6] · R1:[8,6]",
+          readoutMono: "将各卡负责的半片拼回完整张量 · SP 进入下一列切矩阵前补全输入",
+          feedback: "与 Reduce-Scatter 恰好互为对称两半，拼起来就构成 Ring All-Reduce 的完整两程。",
         },
         {
           id: "all-to-all",
@@ -1750,6 +1773,8 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
       "v034-release-baseline",
       "ascend-config-system",
       "ascend-patch-system",
+      "ascend-compilation-config-96a1ca690f23",
+      "xlite-graph-config-cd5386561912",
     ],
     offsetFromEnclave: { dx: -1.5, dz: 0 },
     standOffset: { dx: -1.5, dz: -0.95 },

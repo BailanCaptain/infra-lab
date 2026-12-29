@@ -34,7 +34,6 @@ import { lantern, outcrop } from "./terrain";
 
 export interface MountVillagePropsOptions {
   atlasImage?: HTMLImageElement | HTMLCanvasElement | ImageBitmap;
-  shangrilaImage?: HTMLImageElement | HTMLCanvasElement | ImageBitmap;
   onTextureReady?: () => void;
   pavilions?: readonly GuildPavilionNode[];
   waypoints?: readonly WaypointNode[];
@@ -676,9 +675,8 @@ function buildFerryPier3D(kit: Kit, wp: WaypointNode, idx: number): void {
 }
 
 export function mountVillageProps(kit: Kit, options: MountVillagePropsOptions = {}) {
-  // Explicitly ignore 2D pasted cutout textures (shangrilaImage / atlasImage):
+  // Explicitly ignore 2D pasted cutout textures (atlasImage):
   // 100% True-3D Volumetric Kit HD-2D geometry with unified 38 texels/m shaders & real shadows.
-  void options.shangrilaImage;
   void options.atlasImage;
 
   const pavilions = options.pavilions ?? GUILD_PAVILIONS;
@@ -777,11 +775,21 @@ export function pickFerryPierAt(
   const halfH = 1.35;
 
   for (const wp of waypoints) {
-    const wy = Math.max(waterLine(wp.mooringX, wp.mooringZ), land(wp.x, wp.z) - 0.24);
+    const landY = land(wp.x, wp.z);
+    const waterY = waterLine(wp.mooringX, wp.mooringZ);
+    const wy = Math.max(waterY, landY - 0.24);
     const mx = (wp.x + wp.mooringX) * 0.5;
     const mz = (wp.z + wp.mooringZ) * 0.5;
     const midY = mz * sin - (wy + 0.85) * cos;
-    if (Math.abs(cx - mx) <= halfW && Math.abs(cy - midY) <= halfH) {
+    // Hit-test shore bell-post, moored water skiff, AND midpoint jetty so wide piers
+    // like W7 (6.4m shore-to-mooring span) and W8 are clickable on both bell and boat in 3D & L3.
+    const shoreY = wp.z * sin - (landY + 0.55) * cos;
+    const boatY = wp.mooringZ * sin - (waterY + 0.35) * cos;
+    if (
+      (Math.abs(cx - mx) <= halfW && Math.abs(cy - midY) <= halfH) ||
+      (Math.abs(cx - wp.x) <= 1.65 && Math.abs(cy - shoreY) <= 1.45) ||
+      (Math.abs(cx - wp.mooringX) <= 1.65 && Math.abs(cy - boatY) <= 1.45)
+    ) {
       return wp;
     }
   }

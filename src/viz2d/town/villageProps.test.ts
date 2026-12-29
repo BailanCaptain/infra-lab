@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { waterLine } from "../../sim/town/park";
+import { land, waterLine } from "../../sim/town/park";
 import { COURTYARD_GATES, GUILD_PAVILIONS } from "../../sim/town/pavilions";
 import { SIGNPOSTS } from "../../sim/town/signposts";
 import { MOORED_TOUR_BOATS } from "../../sim/town/storybookWorld";
@@ -65,6 +65,16 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
       const hit = pickFerryPierAt(point(boat.x, boat.z * sin - (wy + 0.85) * cos));
       expect(hit?.id, boat.id).toBe(boat.pierId);
     }
+    // P2-14: Wide piers (W7 6.4m span & W8) hit both the shore bell post and water mooring skiff
+    for (const pierId of ["W7", "W8"] as const) {
+      const wp = WAYPOINTS.find((w) => w.id === pierId)!;
+      const shoreHit = pickFerryPierAt(point(wp.x, wp.z * sin - (land(wp.x, wp.z) + 0.45) * cos));
+      const boatHit = pickFerryPierAt(
+        point(wp.mooringX, wp.mooringZ * sin - (waterLine(wp.mooringX, wp.mooringZ) + 0.25) * cos),
+      );
+      expect(shoreHit?.id, `${pierId} shore bell`).toBe(pierId);
+      expect(boatHit?.id, `${pierId} moored boat`).toBe(pierId);
+    }
     expect(UNIT).toBe(50);
   });
 
@@ -86,18 +96,16 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     kit.dispose();
   });
 
-  it("即使传入 shangrilaImage 仍坚持 100% 纯 3D Kit 几何渲染（cutPaper.size === 0，零 2D 贴图感）", () => {
+  it("坚持 100% 纯 3D Kit 几何渲染（cutPaper.size === 0，零 2D 贴图感）并触发 onTextureReady", () => {
     const fakeArt = {
       get: () => null,
       dispose: () => {},
     } as unknown as ReturnType<typeof palette>;
-    const mockShangrila = { width: 16, height: 16 } as unknown as HTMLCanvasElement;
     const kit = new Kit(fakeArt, uniforms());
 
     let readyCalled = false;
     const handle = mountVillageProps(kit, {
       includeSettlement: true,
-      shangrilaImage: mockShangrila,
       onTextureReady: () => {
         readyCalled = true;
       },
