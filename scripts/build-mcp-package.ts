@@ -32,7 +32,7 @@ import type { PageType } from "../src/content/wiki/schema";
 import { buildIndexFromComposedPages } from "../src/content/wiki/search-core";
 import { encodeTieredSearchIndex } from "../src/content/wiki/tiered-index";
 import { readLiveAgentPagesFromDisk } from "./wiki/agent-access";
-import { loadPages, PAGE_DIRS } from "./wiki/pages";
+import { loadPages, loadVersionSlices, PAGE_DIRS } from "./wiki/pages";
 
 const FORBIDDEN_BUNDLE_MARKERS: readonly { label: string; pattern: RegExp }[] = [
   { label: "three.js", pattern: /THREE\.WebGLRenderer|three\/build\/three/i },
@@ -165,6 +165,13 @@ function emitWikiSnapshotAndTieredSearch(
 
   const snapshotJson = JSON.stringify(snapshot);
   writeFileSync(join(dataDir, "wiki.snapshot.json"), snapshotJson, "utf8");
+  // Preserve the structured matrix and slice-local evidence indices for the offline CLI.
+  const { slices } = loadVersionSlices(join(root, "wiki"));
+  writeFileSync(
+    join(dataDir, "versions.json"),
+    JSON.stringify([...slices.values()].map(({ slice }) => slice)),
+    "utf8",
+  );
 
   const searchIndex = buildIndexFromComposedPages(
     livePages.map((p) => ({

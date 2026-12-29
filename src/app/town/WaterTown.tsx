@@ -45,6 +45,7 @@ import {
   resolveNpcStandCoord,
   toNpcVisualAnchor,
 } from "../../content/town/npcAnchors";
+import { parseLearningIntent } from "../../content/wiki/labLearningIntent";
 import { getTheme, subscribeTheme, toggleTheme } from "../../design/theme";
 import type { ActId, HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { enclaveForAct } from "../../sim/town/enclaves";
@@ -289,7 +290,20 @@ function TownScene({ retry }: { retry: () => void }) {
 
   const s = useSyncExternalStore(tour.subscribe, tour.get, tour.get);
   const activeSite = s.pin?.chapter ?? (s.mode === "lesson" ? lessonSites[s.lesson] : s.chapter);
-  const { pathname, search, key } = useLocation();
+  const { pathname, search, key, state } = useLocation();
+  const [learningNotice, setLearningNotice] = useState("");
+  useEffect(() => {
+    const intent = parseLearningIntent(state?.labLearningIntent);
+    if (!intent || intent.pageId !== new URLSearchParams(search).get("node")) {
+      setLearningNotice("");
+      return;
+    }
+    setLearningNotice(
+      `${intent.caseId ? "工作台" : "工坊定位"} · ${intent.pageId} · 阅读版本 ${intent.targetVersion}`,
+    );
+    const timer = window.setTimeout(() => setLearningNotice(""), 4600);
+    return () => window.clearTimeout(timer);
+  }, [state, search]);
   const isDevHarness = pathname === "/dev/water-town";
   const [ready, setReady] = useState(false);
   const [expanded, shift] = useState(false);
@@ -1008,6 +1022,11 @@ function TownScene({ retry }: { retry: () => void }) {
                 />
               )}
               <DistrictBanner banner={banner} visitedActs={s.seen} suppressed={inStage || worldMap.open} />
+              {learningNotice && !unlockToast && !lockedNotice && (
+                <div className="town-progression-toast" role="status">
+                  {learningNotice}
+                </div>
+              )}
               {unlockToast && (
                 <div
                   key={unlockToast.id}

@@ -1,15 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { redactSensitiveText } from "../../../server/tool-evidence";
+import { redactSensitiveText, TOOL_EVIDENCE_LIMITS } from "../../../server/tool-evidence";
 import { ascendSupport } from "../../../src/sim/modelspec/support";
 import { diagnoseClockSupport } from "../../../src/sim/pareto/a3/clockSupport";
 import { buildRoleServeCommand, deployPackTar } from "../../../src/sim/pareto/a3/deployPackTar";
 import { evaluateWorkbenchDeployment } from "../../../src/sim/pareto/a3/workbenchTrace";
-import { handleRpc, TOOLS } from "./rpc-core";
+import { compareVersions } from "./compare-versions";
+import { handleRpc, runSimTool, TOOLS } from "./rpc-core";
 import { runSkillsCli } from "./skills-cli";
 import { type AgentWiki, createSnapshotAgentWiki } from "./snapshot-wiki";
+import { summarizeTrace } from "./summarize-trace";
 import { registerWorkbenchEngine } from "./workbench-eval";
 import { CATALOG_PRESET_IDS } from "./workbench-schema";
 
@@ -60,6 +62,9 @@ function printHelp(dataDir: string): void {
       "",
       "Usage:",
       "  infra-lab-mcp [serve]                                       Start stdio JSON-RPC 2.0 MCP server",
+      "  infra-lab-mcp summarize-trace <file|--stdin>                Stream profiler JSON to compact JSON on stdout",
+      "  infra-lab-mcp doctor --stdin --json                         Diagnose a vllm serve command",
+      "  infra-lab-mcp compare-versions [--page <id>] [--json]       Compare v0.34.0 and main",
       "  infra-lab-mcp skills list                                   List bundled portable agent skills",
       "  infra-lab-mcp skills install --target <claude|codex|cursor> [--dir <path>] [--force] [--json]",
       "  infra-lab-mcp --version | --help                            Show version or usage",
@@ -103,12 +108,40 @@ function startStdioMcpServer(dataDir: string): void {
   });
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const distDir = resolveDistDir();
   const dataDir = join(distDir, "data");
   const skillsDir = join(distDir, "skills");
   const args = process.argv.slice(2);
   const first = args[0];
+
+  if (first === "summarize-trace") {
+    const path = args[1];
+    if (!path || args.length !== 2) throw new Error("Usage: summarize-trace <file|--stdin>");
+    const input = path === "--stdin" || path === "-" ? process.stdin : createReadStream(path);
+    console.log(await summarizeTrace(input.setEncoding("utf8")));
+    return;
+  }
+  if (first === "doctor") {
+    if (args.length !== 3 || !args.includes("--stdin") || !args.includes("--json"))
+      throw new Error("Usage: doctor --stdin --json");
+    let command = "";
+    for await (const chunk of process.stdin.setEncoding("utf8")) {
+      command += chunk;
+      if (Buffer.byteLength(command) > TOOL_EVIDENCE_LIMITS.maxCommandChars)
+        throw new Error("Startup command exceeds the 8 KiB input limit.");
+    }
+    if (
+      !/\bvllm(?:\s+serve\b|\.entrypoints\.(?:openai\.)?api_server\b)/.test(command.replace(/\\\r?\n/g, " "))
+    )
+      throw new Error("Expected a vllm serve or api_server startup command on stdin.");
+    console.log(JSON.stringify(runSimTool("ascend_lint_serve_cmd", { command })));
+    return;
+  }
+  if (first === "compare-versions") {
+    console.log(compareVersions(dataDir, args.slice(1)));
+    return;
+  }
 
   if (first === "--help" || first === "-h") {
     printHelp(dataDir);
@@ -133,4 +166,9 @@ function main(): void {
   process.exit(2);
 }
 
-main();
+main().catch((error: unknown) => {
+  const message = redactSensitiveText(error instanceof Error ? error.message : "Command failed");
+  if (process.argv.includes("--json")) console.log(JSON.stringify({ error: message }));
+  else console.error(message);
+  process.exitCode = 1;
+});

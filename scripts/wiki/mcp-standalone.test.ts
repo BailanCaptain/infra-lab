@@ -9,10 +9,13 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { summarizeTrace } from "../../packages/mcp/src/summarize-trace";
+import { parseTraceSummary } from "../../src/sim/pareto/a3/traceSummary";
 import { buildMcpPackage } from "../build-mcp-package";
 
 const REPO_ROOT = resolve(process.cwd());
@@ -335,6 +338,112 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     };
     expect(mcpPkg.scripts?.prepack).toContain("dist/cli.mjs");
   }, 30_000);
+
+  function cli(args: string[], input = "") {
+    return spawnSync(process.execPath, [sharedIsolatedCli, ...args], {
+      input,
+      encoding: "utf8",
+      cwd: sharedIsolatedDir,
+    });
+  }
+
+  it("streams wrapped traces across token boundaries without exporting raw args or metadata", async () => {
+    const trace = JSON.stringify({
+      metadata: { traceEvents: [], host: "private" },
+      traceEvents: [
+        {
+          ph: "X",
+          cat: "kernel",
+          name: 'Op"中',
+          dur: 1.25,
+          args: { nested: [{ name: "private", dur: 555 }] },
+        },
+        { ph: "M", name: "private", dur: 100 },
+        { ph: "X", cat: "cpu_op", name: "cpu", dur: 999 },
+        { ph: "X", name: "Other", dur: "2.0" },
+        { ph: "X", name: 'Op"中', dur: 2.5 },
+      ],
+      other: [1, null, true],
+    });
+    async function* chunks() {
+      yield* trace;
+    }
+    const output = await summarizeTrace(chunks());
+    const proc = cli(["summarize-trace", "--stdin"], trace);
+    expect(proc.status, proc.stderr).toBe(0);
+    expect(proc.stdout.trim()).toBe(output);
+    expect(output).not.toContain("private");
+    expect(parseTraceSummary(output).topKernels).toEqual([
+      { name: 'Op"中', count: 2, totalUs: 3.75 },
+      { name: "Other", count: 1, totalUs: 2 },
+    ]);
+  });
+
+  it("condenses a multi-MiB array from a file and bounds escaped UTF-8 output including newline", () => {
+    const raw = JSON.stringify(
+      Array.from({ length: 6000 }, (_, i) => ({ ph: "X", name: `${"算".repeat(310)}-${i}`, dur: i })),
+    );
+    expect(Buffer.byteLength(raw)).toBeGreaterThan(5 * 1024 * 1024);
+    const path = join(sharedIsolatedDir, "profile.json");
+    writeFileSync(path, raw);
+    const proc = cli(["summarize-trace", path]);
+    expect(proc.status, proc.stderr).toBe(0);
+    expect(Buffer.byteLength(proc.stdout)).toBeLessThan(500000);
+    const result = parseTraceSummary(proc.stdout);
+    expect(result.topKernels[0]?.totalUs).toBe(5999);
+    expect(result.omittedKernels).toBeGreaterThan(0);
+    expect(result.omittedKernels + result.topKernels.length).toBe(6000);
+  });
+
+  it("fails closed on incomplete, malformed and empty input", async () => {
+    for (const raw of [
+      '[{"name":"x","dur":1}',
+      '[{"name":"x","dur":1},]',
+      "[]",
+      '{"traceEvents":{}}',
+      '[{"name":"x","dur":-2}]',
+      '[{"name":"x","dur":1}]{}',
+    ]) {
+      async function* chunks() {
+        yield raw;
+      }
+      await expect(summarizeTrace(chunks())).rejects.toThrow();
+    }
+    const result = cli(["summarize-trace", "--stdin"], "[");
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe("");
+  });
+
+  it("runs doctor on stdin, retaining version, blockers and redaction", () => {
+    const args = ["doctor", "--stdin", "--json"];
+    const result = cli(args, "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 0 --api-key hide-this-value");
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain("hide-this-value");
+    const report = JSON.parse(result.stdout);
+    expect(report.versionProvenance.effectiveVersion).toBe("v0.34.0");
+    expect(report.keyMetrics.hasBlockers).toBe(true);
+    expect(report.findings).toContainEqual(expect.objectContaining({ id: "parse-invalid-range" }));
+    const empty = cli(args, " ");
+    expect(empty.status).not.toBe(0);
+    expect(JSON.parse(empty.stdout).error).toMatch(/stdin/);
+  });
+
+  it("compares verified parameter and behavior slices without a checkout", () => {
+    const result = cli(["compare-versions", "--json"]);
+    expect(result.status).toBe(0);
+    const diff = JSON.parse(result.stdout);
+    expect(diff).toMatchObject({ from: "v0.34.0", to: "main" });
+    expect(diff.pages[0].rows[0].baseline).toContain("pp_size + 1");
+    expect(diff.pages[0].rows[0].main).toContain("async_scheduling_depth");
+    expect(diff.pages[0].sources.join(" ")).toMatch(/62d4bc3c.*65ada0c4/);
+    expect(diff.pages[1].rows[1].main).toContain("容错");
+    expect(diff.pages[2].verified).toEqual(["releases/v0.34.0"]);
+    expect(diff.pages[2].rows[0].main).toContain("已删除");
+    expect(cli(["compare-versions", "--page", "tensor-parallel"]).stdout).toMatch(
+      /v0.34.0 → main[\s\S]*tensor-parallel.yaml/,
+    );
+    expect(cli(["compare-versions", "--page", "ascend-910b3-measured-baseline"]).status).not.toBe(0);
+  });
 
   it("refuses symlink escape when installing portable skills via --dir", () => {
     const installBase = mkdtempSync(join(tmpdir(), "infra-lab-mcp-sym-base-"));

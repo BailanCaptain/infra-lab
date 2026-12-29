@@ -209,7 +209,7 @@ function assertSyncPayload(toolName: string, value: unknown): unknown {
   return value;
 }
 
-function runSimTool(name: string, args: Record<string, unknown>): unknown {
+export function runSimTool(name: string, args: Record<string, unknown>): unknown {
   if (name === "ascend_evaluate_workbench") {
     return assertSyncPayload(name, evaluateWorkbenchMcpTool(args));
   }
@@ -415,7 +415,10 @@ export function handleRpc(msg: RpcMessage, wikiSource: AgentWikiSource): RpcRepl
         const edges = getWiki().neighbors(args.id);
         return edges
           ? text(edges)
-          : text(`Page not found for id "${redactSensitiveText(args.id)}"; search with wiki_search first.`, true);
+          : text(
+              `Page not found for id "${redactSensitiveText(args.id)}"; search with wiki_search first.`,
+              true,
+            );
       }
       if (name === "wiki_get_page") {
         if (typeof args.id !== "string" || !args.id.trim()) {

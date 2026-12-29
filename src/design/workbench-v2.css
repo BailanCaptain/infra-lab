@@ -1747,6 +1747,9 @@ button.wb2-seg-label {
   }
 }
 @media (max-width: 1150px) {
+  .wb2-deploy-title {
+    display: none;
+  }
   .wb2-bar {
     padding-inline: 10px;
     gap: 8px;

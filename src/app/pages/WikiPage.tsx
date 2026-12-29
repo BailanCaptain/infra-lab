@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { fragmentId } from "../../content/wiki/anchors";
+import { fragmentId, headingSlug } from "../../content/wiki/anchors";
 import { alignCalcLabels } from "../../content/wiki/CalcBlock";
 import {
   ensurePage,
@@ -23,6 +23,7 @@ import {
   getReaderState,
   subscribeReader,
 } from "../../content/wiki/index";
+import { workshopLink } from "../../content/wiki/labLearningIntent";
 import { pageDisplayTitle, pageShortTitle, splitPageTitle } from "../../content/wiki/param-display";
 import { getReadingStopContext, type ReadingStopContext } from "../../content/wiki/reading-paths";
 import {
@@ -35,6 +36,7 @@ import {
 import { groupRelations, prerequisiteRelations } from "../../content/wiki/relations";
 import { EvidenceBadge, Term } from "../../content/wiki/Term";
 import { buildToc, type TocPart } from "../../content/wiki/toc";
+import { wikiTargetVersion } from "../../content/wiki/versionWindow";
 import type { AscendKnobSpec, resolveKnobLifecycle } from "../../sim/knobs";
 import { useWikiAssistant } from "../wiki/assistant-context";
 import {
@@ -2055,6 +2057,7 @@ export const Article = memo(function Article({
       }),
     [page.id, page.type, page.title, page.aliases, page.verified, page.summary, knobCatalogReady],
   );
+  const workshopAnchor = headingSlug(fragmentId(hash));
   const articleErrataHref = useMemo(() => {
     const anchor = fragmentId(hash)?.trim() || "";
     const firstRepoSource = page.sources.find((s) => parseRepoRef(s) !== null);
@@ -2209,7 +2212,12 @@ export const Article = memo(function Article({
               <Link
                 className="wiki-colophon-link"
                 data-testid="article-open-journey"
-                to={`/journey?node=${encodeURIComponent(page.id)}`}
+                {...workshopLink({
+                  version: 1,
+                  pageId: page.id,
+                  targetVersion: wikiTargetVersion(page.id, page.verified),
+                  ...(workshopAnchor && workshopAnchor.length <= 256 ? { anchor: workshopAnchor } : {}),
+                })}
                 title="前往溪谷工坊中的对应位置"
               >
                 工坊定位
