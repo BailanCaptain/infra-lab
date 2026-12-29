@@ -1,48 +1,29 @@
 pageId: enable-npugraph-ex-ffc890dd7afe
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  enable_npugraph_ex 在四版本中保持默认 True 与 HardwareCapability.NPUGRAPH_EX 能力门控；v0.30.0 / v0.32.0rc 仅全图模式保留并在 PIECEWISE / FULL_AND_PIECEWISE 静默清零，v0.34.0 / main 改为普通分段图保留逐段 npugraph_ex 优化并移除 static <= npugraph_ex 配置期断言（仅 NONE、不支持硬件或可断图置 False），同时改为 compile_factors 输出缓存因子。
+  两个快照都保留普通分段图的编译开关。若后端意外关闭，应核对有效图模式、硬件能力及 Breakable 设置。
 matrix:
-  - aspect: 字段定义、硬件门控与依赖断言
+  - aspect: 普通分段图
     cells:
-      releases/v0.30.0: "`AscendCompilationConfig.enable_npugraph_ex: bool = True`，按 `HardwareCapability.NPUGRAPH_EX` 裁剪，强制 `super <= static <= npugraph_ex` 断言 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L125-L173`）[C2]"
-      releases/v0.34.0: "保留 `NPUGRAPH_EX` 裁剪与 `super <= static` 断言；**移除 `static <= npugraph_ex` 配置期断言**（`ascend_config.py#L129-L169`）[C4]"
-      main: "同 `v0.34.0`（`ascend_config.py#L129-L169`）[C7]"
-  - aspect: 图模式覆写与可断图交互
+      releases/v0.34.0: "支持 NPUGRAPH_EX 的设备保留三个开关的配置值 [C1][C3]"
+      main: "PIECEWISE 与 FULL_AND_PIECEWISE 仍按段编译 [C2][C4]"
+  - aspect: 可断图
     cells:
-      releases/v0.30.0: "`platform.py` 在 `NONE`、`PIECEWISE` 与默认 `FULL_AND_PIECEWISE` 下将三级开关写回 `False`，仅 `FULL` / `FULL_DECODE_ONLY` 保留并清空 `splitting_ops`"
-      releases/v0.32.0rc: "延续全图保留、分段图静默清零策略（`platform.py#L1468-L1512`）[C3]"
-      releases/v0.34.0: "**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留 `enable_npugraph_ex`**（逐段编译融合，`platform.py#L1707-L1752`）[C6]；仅 `NONE`、非 `NPUGRAPH_EX` 硬件或可断图（跳过模型编译并在预热期独立编静态核，`ascend_config.py#L1073-L1076`）置 `False` [C5]"
-      main: "同 `v0.34.0`（`ascend_config.py#L1091-L1094`、`platform.py#L1778-L1823`）[C8][C9]"
-  - aspect: 缓存哈希接口
+      releases/v0.34.0: "跳过模型编译，关闭 enable_npugraph_ex [C5]"
+      main: "仍在配置派生时关闭图编译后端 [C6]"
+  - aspect: 模型编译缓存
     cells:
-      releases/v0.30.0: "`AscendCompiler.compute_hash` + Triton 子图跳过落盘缓存"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "改为 `AscendCompiler.compile_factors` 返回因子字典"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - **`v0.30.0 / v0.32.0rc → v0.34.0+` 行为翻转**：前两版在默认 `FULL_AND_PIECEWISE` 与 `PIECEWISE` 下会把 `enable_npugraph_ex` 静默清零；`v0.34.0` / `main` 已改为在普通分段图下保留逐段 `npugraph_ex` 编译，仅 `NONE`、不支持硬件或可断图（breakable cudagraph）才关闭。
-  - `v0.34.0+` 已移除 `static=True, ex=False` 配置期断言，可单独开关 `enable_npugraph_ex` 做编译期二分排查而不受静态核断言阻塞。
+      releases/v0.34.0: "compile_factors 包含 torch_npu 版本和三个开关 [C7]"
+      main: "沿用相同因子 [C8]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L122-L169"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L125-L173"
-  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1468-L1512"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1076"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L130-L170'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1752'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1777-L1823'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L251-L262'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L251-L262'

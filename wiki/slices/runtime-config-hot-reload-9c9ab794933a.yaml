@@ -1,50 +1,31 @@
 pageId: runtime-config-hot-reload-9c9ab794933a
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  v0.30.0 尚未引入 `runtime_config_hot_reload`；v0.32.0rc 正式引入该仅启动期开关、3.0 秒固定轮询周期、内容摘要校验与末级 PP 的 TP 组总线广播；v0.34.0 与 main 延续相同拓扑与摘要校验，并将内部 `config_version` 升级为单调递增应用版本号以修复同秒 NFS 编辑刷新问题。
+  两版的热重载都必须在启动时打开。轮询间隔固定为 3 秒，文件内容变化通过摘要识别。
 matrix:
-  - aspect: 顶层字段与输入解析器
+  - aspect: 输入类型
     cells:
-      releases/v0.30.0: "无此字段（标准环境拒收未知键）"
-      releases/v0.32.0rc: "`AscendConfig.runtime_config_hot_reload: bool = False` (`#L627`)；`_parse_hot_reload` 仅认 `None`/`bool`/`0`/`1` [C2]"
-      releases/v0.34.0: "延续 `bool = False` (`#L709`) 与 `_parse_hot_reload` 严格解析"
-      main: "同 `v0.34.0` (`#L723`)"
-  - aspect: 轮询周期与变更识别机制
+      releases/v0.34.0: "默认关闭，接受布尔值、整数 `0/1` 或 `null`，拒绝秒数和字符串 [C1][C2]"
+      main: "默认关闭，接受布尔值、整数 `0/1` 或 `null`，拒绝秒数和字符串 [C3][C4]"
+  - aspect: 轮询与版本
     cells:
-      releases/v0.30.0: "—"
-      releases/v0.32.0rc: "固定 `HOT_RELOAD_INTERVAL_SECONDS = 3.0`；结合 `mtime` 与内容摘要判重，版本字段沿用文件 `mtime` [C4]"
-      releases/v0.34.0: "固定 `3.0` 秒 + SHA-256 `_digest_bytes` 内容摘要；内部 `config_version` 改为单调递增应用版本号以兼容同秒 NFS 编辑 [C8]"
-      main: "同 `v0.34.0`"
-  - aspect: 多卡分布式同步通道
+      releases/v0.34.0: "每 `3.0` 秒检查，摘要相同跳过重载。同秒编辑也能识别内容变化 [C5][C6]"
+      main: "每 `3.0` 秒检查，摘要相同跳过重载。同秒编辑也能识别内容变化 [C7][C8]"
+  - aspect: 多卡同步
     cells:
-      releases/v0.30.0: "—"
-      releases/v0.32.0rc: "非 Worker 跑后台轮询；Worker 在波次头 `sync_runtime_config`，仅末级 PP 且 `tp_size > 1` 走总线广播"
-      releases/v0.34.0: "同 `v0.32.0rc`（`dist.py#L120-L150`）"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后即可通过 `runtime_config_hot_reload: true` 启用无重启调级与手动 dump；注意只允许传布尔值或 `0`/`1`，传秒数会直接抛 `ValueError`。
-  - 在 NFS 等秒级时间戳文件系统上高频编辑 `runtime_config.json` 时，推荐升级至 `v0.34.0+` 以受益于单调递增的 `config_version`。
+      releases/v0.34.0: "末级 PP 且 TP 大于 1 时使用 TP 组同步，非末级 PP 或单卡 TP 独立轮询 [C9]"
+      main: "末级 PP 且 TP 大于 1 时使用 TP 组同步，非末级 PP 或单卡 TP 独立轮询 [C10]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L565-L610"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L627"
-  - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/__init__.py#L46-L70"
-  - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/config.py#L497-L508"
-  - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/dist.py#L120-L150"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L709"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L46-L70"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/dist.py#L120-L150"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L723"
-  - "vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L709'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L46-L58'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L723'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/__init__.py#L46-L58'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/_defaults.py#L25-L28'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L1275-L1367'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/_defaults.py#L25-L28'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L1275-L1367'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/dist.py#L136-L156'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/dist.py#L136-L156'

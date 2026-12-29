@@ -27,14 +27,6 @@
     {
       "repo": "vllm-ascend",
       "file": "vllm_ascend/ascend_config.py",
-      "class": "AscendConfig",
-      "json_path": "additional_config[\"runtime_config_path\"]",
-      "pageId": "runtime-config-abb228bbf148",
-      "role": "reference"
-    },
-    {
-      "repo": "vllm-ascend",
-      "file": "vllm_ascend/ascend_config.py",
       "class": "SharedEngramConfig",
       "json_path": "additional_config[\"shared_engram\"][\"backend\"]",
       "pageId": "shared-engram-31bf0d820403",

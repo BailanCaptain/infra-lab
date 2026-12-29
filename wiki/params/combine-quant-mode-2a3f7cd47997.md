@@ -8,7 +8,7 @@ legacyAnchors:
 title: combine_quant_mode
 type: param
 summary: >-
-  MoE MC2 combine 阶段通信量化覆盖开关：仅认整数 0/2/3/4，默认 0 表示让位给模型显式 comm_quant_mode，模型未提供时仅 W8A8MXFP 自动选 4；仅非融合 MC2CommImpl 的回传阶段消费，受硬件与驱动条件约束。
+  MoE MC2 combine 阶段通信量化覆盖开关：仅认整数 0/2/3/4，默认 0 表示让位给模型显式 comm_quant_mode，模型未提供时仅非 CEIL 的 W8A8MXFP 自动选 4；仅非融合 MC2CommImpl 的回传阶段消费，受硬件与驱动条件约束。
 aliases:
   - MC2 combine 通信量化
   - combine 阶段通信量化模式
@@ -19,10 +19,9 @@ chapters:
   - '14'
   - '17'
 origin: seed
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-29'
 relations:
   - to: expert-parallel
     kind: builds-on
@@ -41,13 +40,16 @@ relations:
     note: 建立在 MoE 路由专家计算与结果加权合并之上，控制结果回传阶段的通信压缩
 contradicts: []
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L588'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L584-L590'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1895-L1910'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L271-L296'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L118-L232'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/configuration/additional_config.md#L69-L73'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L691'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L687-L691'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2111-L2127'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L290-L352'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L159-L175'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L78'
   - 'https://github.com/Ascend/op-plugin/blob/aed3889c79923863fc9bfb36105cd6f577508cde/docs/zh/custom_APIs/torch_npu/torch_npu-npu_moe_distribute_combine_v2.md#L257-L279'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L231-L248'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L671-L696'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L168-L179'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -68,7 +70,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 1. 用户显式配置的非零 `combine_quant_mode`（第一顺位，优先级高于模型自身声明）；
 2. 模型量化方法传来的 `combine_metadata.quant.comm_quant_mode`（只要不是 `None` 就采用，包括显式的 `0`）；
-3. 未提供上述值且权重为 `QuantType.W8A8MXFP`（微缩放 8 位浮点）时，自动选模式 `4`；
+3. 未提供上述值且权重为 `QuantType.W8A8MXFP`（微缩放 8 位浮点）时，若微缩放系数采用向上取整（`CEIL`），则保留 `0`，避免对已输出的 BF16 结果再做一次有损量化；其他缩放算法选 `4`；
 4. 其余情况落到 `0`（通信不做额外量化）。
 
 ```python
@@ -78,7 +80,7 @@ if combine_quant_mode:
 elif comm_quant_mode is not None:
     quant_mode = comm_quant_mode
 elif quant_type == QuantType.W8A8MXFP:
-    quant_mode = 4
+    quant_mode = 0 if self.dynamic_mx_quant_scale_alg == DynamicMXQuantScaleAlg.CEIL else 4
 else:
     quant_mode = 0
 ```
@@ -90,7 +92,7 @@ else:
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
 | 配置路径与合法值 | `additional_config["combine_quant_mode"]`，`Literal[0, 2, 3, 4] = 0` | 仅认不带引号的整数 `0 / 2 / 3 / 4`；传 `1` 或字符串 `"4"` 启动即抛 `ValueError` |
-| 默认 `0` 的真实语义 | 让位给显式 `comm_quant_mode`；其为 `None` 时 `W8A8MXFP` 自动选 `4`、其余选 `0` | 非 MXFP 模型可手动填非零值压缩回传，MXFP 模型也可经模型侧传 `0` 关闭 |
+| 默认 `0` 的真实语义 | 让位给显式 `comm_quant_mode`；其为 `None` 时，仅非 `CEIL` 的 `W8A8MXFP` 选 `4`，其余选 `0` | 非 MXFP 模型可手动填非零值压缩回传，MXFP 模型也可经模型侧传 `0` 关闭 |
 | 生效路径范围 | 仅非融合 `MC2CommImpl` 的 `token_combine` 读取 | 走融合 MC2（`FusedMC2CommImpl` / MegaMoe）或 AllGather 时本键完全不参与执行；dispatch 从不读它 |
 | 硬件与拓扑约束 | `2`（`int8`）支持 A2（需 `hierarchy` 等条件）/ A3（`tp_world_size != 2`）/ 950DT；`3`/`4`（MXFP）仅列 950DT | Pydantic 放行合法整数不代表当前芯片支持；A2 填 `4` 会过配置校验但在算子层受限 |
 | 精度与速度取舍 | 缩窄专家输出跨卡回传位宽会引入舍入误差 | 开启非零档位优化吞吐时，必须同步在业务集验证生成精度 |
@@ -106,7 +108,7 @@ file: param-combine-quant-mode
 排查本键是否生效时，把两条边界分开看：
 
 - **只覆盖 combine，不改 dispatch**：在 `TokenDispatcherWithMC2` 里，dispatch 方向的 `quant_mode` 由独立分支根据 `dispatch_with_quant`、芯片型号与 MXFP 条件决定，从不读取 `combine_quant_mode`。单独开放 combine 覆盖，是为了在不改权重量化的前提下构造「发与收不同位宽」的不对称组合做性能/精度对照。
-- **融合 MC2 路径直接绕过本键**：只有非融合 `MC2CommImpl` 才会进入 `token_combine`。一旦实际选中 `FusedMC2CommImpl`（如在支持硬件与模型上配置 `enable_fused_mc2=1/2`，或 `v0.34.0+` 新增的 `3`，且未因不支持或 SwiGLU 限幅退回 `0`），代码直接调用 `dispatch_ffn_combine` 或 CANN MegaMoe，完全绕过 `token_combine`（因此不少官方食谱配 `"combine_quant_mode": 4` 时都会显式写 `"enable_fused_mc2": 0`；官方参数表把它笼统标成 Fused MC2 配置与实际源码消费范围不符）。
+- **融合 MC2 路径直接绕过本键**：只有非融合 `MC2CommImpl` 的 `token_combine` 会读取本键。一旦实际选中 `FusedMC2CommImpl`（如在支持硬件与模型上配置 `enable_fused_mc2=1/2/3`，且未因不支持或 SwiGLU 限幅退回 `0`），代码直接调用 `dispatch_ffn_combine` 或 CANN MegaMoe，完全绕过 `token_combine`。核对回传量化前，先确认实际选中的通信实现。
 
 ## 白名单校验与硬件支持范围
 
@@ -116,7 +118,7 @@ file: param-combine-quant-mode
 
 | `combine_quant_mode` 值 | 算子定义含义 | 硬件与附加条件 |
 | --- | --- | --- |
-| `0`（默认） | 不人工覆盖：优先用模型显式 `comm_quant_mode`；其为 `None` 时 `W8A8MXFP` 选 `4`、其余选 `0` | Atlas A2 / A3 / 950DT 均支持 |
+| `0`（默认） | 不人工覆盖：优先用模型显式 `comm_quant_mode`；其为 `None` 时，仅非 `CEIL` 的 `W8A8MXFP` 选 `4`，其余选 `0` | Atlas A2 / A3 / 950DT 均支持 |
 | `2` | `int8` 通信量化 | A2 需 `comm_alg="hierarchy"`（分层集合通信算法），或设 `HCCL_INTRA_PCIE_ENABLE=1`、`HCCL_INTRA_ROCE_ENABLE=0` 且驱动 $\ge$ `25.0.RC1.1`；A3 要求 CANN 算子传入的 TP 通信域大小实参 `tp_world_size != 2`（算子另有独立 `ep_world_size`，与 vLLM `--tensor-parallel-size` 区分）；950DT 支持 |
 | `3` | MXFP `E5M2` 通信量化 | 仅 950DT 在文档中列出 |
 | `4` | MXFP `E4M3FN` 通信量化 | 仅 950DT 在文档中列出 |
@@ -129,9 +131,9 @@ file: param-combine-quant-mode
 
 ## 对照源码
 
-- **字段声明、严格白名单与未知键处理**：`c09d3e20:ascend_config.py#L584-L590, #L1895-L1910` [C1][C2][C3]。
-- **combine 四级优先级与非融合路径消费**：`c09d3e20:ops/fused_moe/token_dispatcher.py#L271-L296` [C4] 与 `moe_comm_method.py#L118-L232` [C5]。
-- **文档差异与算子硬件门禁**：`c09d3e20:additional_config.md#L69-L73` 将类型泛写为 `int` 并冠以 Fused MC2 标签，与代码 `Literal[0, 2, 3, 4]` 及非融合消费范围不符 [S6][!]；算子硬件条件见 `op-plugin@aed3889c` 文档 [S7]；单副本字节对比为静态推导 [D]。
+- **配置与校验**：`AscendConfig` 用 `Literal[0, 2, 3, 4]` 限定可选值 [C1][C2]。工厂对未知键的处理见 [C3]，官方参数表列出覆盖方式 [S6]。
+- **通信路径**：`MC2CommImpl` 选用 `TokenDispatcherWithMC2` [C8]，通用回传入口调用 `token_combine` [C5]。派发分支独立选档 [C10]，回传分支按四级优先级处理，包含 `CEIL` 例外 [C4]。融合实现直接调用 MegaMoE 或 `dispatch_ffn_combine` [C9]。
+- **硬件条件与估算**：算子硬件条件见 `op-plugin@aed3889c` 文档 [S7]；单副本字节对比为静态推导 [D]。
 - **待核**：本工作区无 NPU 实机，尚无切换 `combine_quant_mode` 前后的实机时延与精度对照 [!]。
 
 ## 版本谱系
@@ -140,8 +142,6 @@ file: param-combine-quant-mode
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -155,8 +155,8 @@ file: param-combine-quant-mode
 | 所属类 | `AscendConfig` |
 | 类型 | `Literal[0, 2, 3, 4]` |
 | 默认表达式 | `0` |
-| 定义 | `vllm_ascend/ascend_config.py:588` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:691` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

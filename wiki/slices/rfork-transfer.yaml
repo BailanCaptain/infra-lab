@@ -1,45 +1,46 @@
 pageId: rfork-transfer
 baseline: main
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  RFork 传输页遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 已完整具备 Ex 批量登记、双保活列表、草稿排除区间、五门清单校验与 1 GiB / 512 段拆段装批；v0.32.0rc 在传输链路无改动；v0.34.0 与 main 在传输引擎与清单校验路径上保持一致，将错 seed_key 元数据响应改为 HTTP 404、新增视图调整汇总日志并复用共享 weight_state.py 稠密校验内核。
+  v0.34.0 和 main 的直读限制相同。先确认源实例接受了配对键，再核对张量能否按字节直读，最后按每批的字节数和段数估算传输批次。
 matrix:
-  - aspect: 元数据接口协议与错键响应
+  - aspect: "错键响应"
     cells:
-      releases/v0.30.0: "单接口返回协议版本 `1`、严格五元组与 NPU 存储格式表；错 `seed_key` 返回空字段 JSON [C1]"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "错 `seed_key` 改为直接返回 HTTP 404，`/health_check_with_key` 错键返回 HTTP 400"
-      main: "与 `v0.34.0` 完全一致 [S6]"
-  - aspect: 分批直读与视图调整汇总
+      releases/v0.34.0: "`seed_key` 不匹配时，元数据接口返回 `404`，`/health_check_with_key` 返回 `400` [C1]"
+      main: "同样区分两个接口。元数据请求命中后一次返回协议版本、传输信息和 NPU 格式表 [C2]"
+  - aspect: "登记与保活"
     cells:
-      releases/v0.30.0: "已具备 `1 GiB` 先拆段 + `≤ 1 GiB / ≤ 512 段` 装批、Ex 批量登记、双保活列表与草稿排除；尚无 `RFork reshaped` 汇总日志 [C2][S5]"
-      releases/v0.32.0rc: "与 `v0.30.0` 完全一致 [C3]"
-      releases/v0.34.0: "复用预登记阶段扫描结果与结构摘要，并新增 `RFork reshaped %d tensor(s) to the seed layout` 汇总日志"
-      main: "与 `v0.34.0` 一致"
-  - aspect: 稠密存储复验与张量枚举内核
+      releases/v0.34.0: "用 `batch_register_memory_ex` 登记前，先保存张量与底层存储的引用，便于失败后清理 [C3]"
+      main: "同样保留两类引用。若草稿的可传权重全部由主模型持有，草稿跳过登记和传输 [C4][C5][S6]"
+  - aspect: "拆段与装批"
     cells:
-      releases/v0.30.0: "`is_non_overlapping_dense_tensor` 留在 `rfork/tensor_layout.py` 内部"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "将 `is_non_overlapping_dense_tensor` 与 BFS 枚举抽入共享 `weight_state.py`，由 `tensor_layout.py` 重导出 [C4]"
-      main: "与 `v0.34.0` 一致"
+      releases/v0.34.0: "单段最多 `1 GiB`，每批总量不超过 `1 GiB` 且最多 `512` 段 [C7][C8]"
+      main: "两个上限都保留。任一上限将被突破时，先发出当前批次 [C9][C10]"
+  - aspect: "视图调整与读前复验"
+    cells:
+      releases/v0.34.0: "按源布局调整视图后汇总记录 `RFork reshaped`，生成读请求前再次检查稠密性 [C11][C12]"
+      main: "仍在直读前复验。TP rank 0 以 `INFO` 记录调整摘要，其他 rank 用 `DEBUG` [C13]"
 notes: |
-  ### 早期旧版与历史归档边界
-  - `v0.30.0` 之前的早期 6 文件架构不支持单张量超 `1 GiB` 先拆段、无双保活列表与草稿排除区间，且缺 `rfork_protocol_version` 与 NPU 格式清单校验，严禁与 `v0.30.0+` / `main` 混池互通。
+  ### 早期实现与现役版本的边界
+  - 早期 6 文件架构缺少超大张量拆段、双重保活、草稿排除区间和 NPU 格式清单校验。严禁与现役 `v0.34.0` 或 `main` 混池互通。
   - 双机 16 卡 GLM-5.3-Flash 的两会话 22 批下界与草稿旧词表保活推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/seed_server.py#L175-L193"
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/transfer_backend.py#L768-L805"
-  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/transfer_backend.py#L768-L805"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L88-L118"
-  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/seed_server.py#L182-L197"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/seed_server.py#L182-L197"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/transfer_backend.py#L483-L510"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/transfer_backend.py#L350-L357"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/transfer_backend.py#L483-L510"
   - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/transfer_backend.py#L38-L39"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/transfer_backend.py#L144-L164"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/transfer_backend.py#L38-L39"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/transfer_backend.py#L144-L164"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/transfer_backend.py#L793-L805"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L88-L110"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/transfer_backend.py#L793-L805"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

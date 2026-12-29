@@ -21,23 +21,22 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 该参数嵌套在 AscendConfig 的 EPLB 子配置中，依赖分层解析与校验机制
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么声明默认与-gloo-回退收紧的区别
   为什么存在: 为什么按卡双向限额并截断副本调整步数
   开了的代价: 调大调紧与协同约束边界
   调大调紧的代价与放到-glm-双机: 每张卡只换一个专家时一轮能搬多少
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L220'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L220-L250'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L600-L641'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L739-L842'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1055-L1114'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L465'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L221'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L221-L250'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L600-L641'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L739-L842'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1055-L1114'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -104,20 +103,18 @@ file: param-stair-transfer-limits
 
 ## 对照源码
 
-- **字段、校验与 Gloo 收紧（`v0.30.0` 基线）**：`StairConfig.rank_transfer_limit` 声明与 `-1` 或正整数校验见 `ascend_config.py#L220-L250` [C1][C2]；未指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时仅收紧未显式填写项见 `patch_eplb.py#L152-L240` [C7][!]。
+- **字段、校验与 Gloo 收紧（`v0.34.0` 基线）**：`StairConfig.rank_transfer_limit` 声明与 `-1` 或正整数校验见 `ascend_config.py#L221-L250` [C1][C2]；未指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时仅收紧未显式填写项见 `patch_eplb.py#L162-L249` [C7][!]。
 - **双向额度与副本截断实现**：`incremental_replica_candidates` 见 `stair.py#L600-L641` [C3]，`_migration_sources` 双向卡与节点额度校验见 `stair.py#L739-L842` [C4]，`lpt_placement` 回溯耗尽三条件见 `stair.py#L1055-L1114` [C5]，`plan_layer` 中的 `max_replica_changes = min(extra_slots, num_ranks * rank_transfer_limit)` 与候选循环见 `stair.py#L1154-L1189` [C6]。
 - **推导与推断边界**：16 卡显式设 `1` 单层最多搬 16 次、零冗余下本值 `≥ 每卡槽位数` 在收发两侧等效 `-1`（而含冗余副本扩增时仅在接收侧等效、发出侧仍受有限值约束）与零冗余不触发副本截断均为静态推导 [D]；按卡封顶减少单卡延迟扰动为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L465` 记录默认 `-1`、范围 `-1` 或正整数及配置示例 [S8]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 记录默认 `-1`、范围 `-1` 或正整数及配置示例 [S8]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `rank_transfer_limit` 取值下的实际搬运耗时与收敛轮数对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.rank_transfer_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.rank_transfer_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -131,8 +128,8 @@ file: param-stair-transfer-limits
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `-1` |
-| 定义 | `vllm_ascend/ascend_config.py:220` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:221` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

@@ -1,20 +1,18 @@
 mode: native-svg
 id: param-pcp-embed-lmhead-sharding
 caption: >-
-  enable_pcp_embedding_lmhead_weight_sharding（默认 True）：PCP>1 且未设 disable_tp、模块名含 embed_tokens 或 head 时，按 TP×PCP（PCP 为内维）切分词表权重至 1/(TP×PCP)；示意 8 行词表在 TP=2×PCP=2 上的分片查找，以及 embedding（PCP AG→RS→TP AR）与 LM Head（PCP AG→TP AG）两侧通信链路和互斥门禁。
+  补齐后的 8 行词表按 TP=2、PCP=2 切成四片，只有分片 2 命中词元 5。输入查表要交换编号并归约向量，常规输出投影只需额外收集一次 PCP 分片。
 size: [900, 520]
 pins:
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L686'
-    symbols:
-      - enable_pcp_embedding_lmhead_weight_sharding
-  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L101-L142'
-    symbols:
-      - _resolve_vocab_parallel_plan
-      - disable_tp
-      - enable_pcp_embedding_lmhead_weight_sharding
-      - VocabParallelMode
-      - PCP_X_TP
-  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1064-L1080'
-    symbols:
-      - enable_batch_sharded_sampling
-      - enable_pcp_embedding_lmhead_weight_sharding
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L686
+    symbols: [enable_pcp_embedding_lmhead_weight_sharding]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L102-L143
+    symbols: [_resolve_vocab_parallel_plan, disable_tp, enable_pcp_embedding_lmhead_weight_sharding, VocabParallelMode, PCP_X_TP]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L369-L420
+    symbols: [exchange_tokens, all_gather, reduce_scatter, all_reduce]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L565-L575
+    symbols: [pcp_group, tp_group, all_gather]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L597-L623
+    symbols: [skip_gather, _get_logits_pcp_weight_sharding]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1044-L1062
+    symbols: [enable_batch_sharded_sampling, enable_pcp_embedding_lmhead_weight_sharding]

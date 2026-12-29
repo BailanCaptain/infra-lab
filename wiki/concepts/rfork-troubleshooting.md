@@ -36,7 +36,7 @@ sources:
   - 'vllm-ascend@9228f19e:vllm_ascend/model_loader/weight_state.py#L311-L485'
   - 'vllm-ascend@9228f19e:examples/rfork/rfork_planner.py#L254-L567'
   - 'vllm-ascend@9228f19e:tests/ut/model_loader/rfork/test_rfork_planner.py#L44-L279'
-  - 'vllm@c410543d:vllm/envs.py#L912'
+  - 'vllm@65ada0c4:vllm/envs.py#L898'
 verified:
   - main
 evidence: C
@@ -98,7 +98,7 @@ file: rfork-troubleshooting
 拉群排查前，先按这张清单把证据一次收齐（尤其是**日志级别**——因为默认 `INFO` 级别下，「未借到源实例」的加载层汇总只在张量并行 0 号卡 `tp_rank == 0` 上打印，其余卡全部静默在 `DEBUG`，协调器回 404 时客户端也只记 `DEBUG`）：
 
 ```text
-RFork 代码提交 / 四版本窗口位置（v0.30.0 / v0.32.0rc / v0.34.0 / main）：
+RFork 实际提交号及所属分支（releases/v0.34.0 或 main）：
 vLLM、vllm-ascend、torch / torch_npu、CANN、YuanRong 版本：
 设备型号；实例 / 节点 / Worker 拓扑；主模型还是草稿（draft）模型：
 global_rank / TP rank / PP rank / EP rank：
@@ -235,7 +235,7 @@ global_rank / TP rank / PP rank / EP rank：
 
 ### 源码位置
 
-下表行号锚定于社区上游 `vllm-ascend@9228f19e` 与 `vllm@c410543d`（`main` 逐行核验归档快照）；当前 `main` 基线为 `vllm-ascend@d9945916` 与配套 `vllm@65ada0c4`：
+当前 `main` 对应 `vllm-ascend@d9945916` 和 `vllm@65ada0c4`。下表的 RFork 行号沿用逐行核验的归档快照 `vllm-ascend@9228f19e`，日志级别直接查配套的 `vllm@65ada0c4`。
 
 | 入口 | 对应职责 |
 | --- | --- |
@@ -246,7 +246,7 @@ global_rank / TP rank / PP rank / EP rank：
 | `rfork/transfer_backend.py#L227-L876` | 引擎初始化、Ex 登记与回滚、`kNotFound` 逐地址注销、`finalize` 与分批同步直读 |
 | `weight_state.py#L311-L485` | `_RUNTIME_ONLY_TENSOR_NAMES` 3 项运行期排除名单与容器同名冲突检测 |
 | `examples/rfork/rfork_planner.py#L254-L567` 与 `test_rfork_planner.py#L44-L279` | 示例协调器 400（请求头）vs 404（过期/不存在/重复还）与 `draining`（409）单测 |
-| `vllm@c410543d:vllm/envs.py#L912` | `VLLM_LOGGING_LEVEL` 默认 `INFO` 定义 |
+| `vllm@65ada0c4:vllm/envs.py#L898` | `VLLM_LOGGING_LEVEL` 默认 `INFO` 定义 |
 
 **来源与结论对应：**
 

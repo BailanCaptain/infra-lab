@@ -1,10 +1,10 @@
 layout: figure
 id: rfork-patch-history
-caption: 早期独立分支的七份历史补丁分叉关系：补丁 3 之后分成两路，原来六份补丁走上面一路，补丁 7 建在下面一路上；在补丁 6 上直接打补丁 7 打不上，当年需补一份衔接差异才能重放。目前全章已演进并对齐社区上游 vllm-ascend main（d9945916，逐行核验归档快照 9228f19e，完整覆盖 v0.30.0 → v0.32.0rc → v0.34.0 → main），这七份早期补丁均已退役归档，仅用于追溯历史演进。
+caption: 早期独立分支在补丁 3 后分叉。上路止于补丁 6，下路经另外三次提交后才应用补丁 7。从上路重放补丁 7 时，须先补齐两路之间的差异。七份补丁现已归档。现役版本对照为 v0.34.0 → main，专题以 d9945916 为准，保留逐行核验的归档快照 9228f19e。
 size: [900, 350]
 
 items:
-  - { at: [20, 132], size: [118, 56], text: 早期基线, sub: v0.30.0 前旧分支, tone: control, style: faded }
+  - { at: [20, 132], size: [118, 56], text: 早期基线, sub: 早期独立分支, tone: control, style: faded }
   - { at: [164, 135], size: [78, 50], text: 补丁 1, tone: control, style: faded }
   - { at: [270, 135], size: [78, 50], text: 补丁 2, tone: control, style: faded }
   - { at: [376, 135], size: [78, 50], text: 补丁 3, tone: control, style: faded }
@@ -31,7 +31,7 @@ texts:
   - { at: [524, 306], text: 补丁 7 这一路（历史归档）, size: 13, note: true }
   - { at: [516, 168], text: 衔接差异：两路终点之间的差, size: 13, tone: control }
   - { at: [516, 188], text: 另外导出，单独归档存放, size: 13, tone: control }
-  - { at: [450, 336], text: 现行代码已演进至社区上游 main（d9945916），覆盖 v0.30.0 → v0.34.0 → main，上述早期补丁均已退役, anchor: middle, size: 13, strong: true, tone: weight }
+  - { at: [450, 336], text: 现役版本对照  v0.34.0 → main（d9945916）｜七份补丁均已归档, anchor: middle, size: 13, strong: true, tone: weight }
 
 tags:
   - { at: [758, 150], text: 直接打不上, tone: danger }

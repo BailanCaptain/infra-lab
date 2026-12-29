@@ -3,82 +3,83 @@ id: enable-static-kernel-0a7b93dc8b97
 title: enable_static_kernel
 type: param
 summary: >-
-  在 ACLGraph 编译期为固定解码批大小预编译 Static Kernel 静态算子（默认 False）；v0.30/32rc 强依赖 npugraph_ex 且分段图静默清零，v0.34/main 移除该断言并在普通分段图保留。
+  enable_static_kernel 默认关闭。开启后为选定形状预编译算子二进制。既可以随模型编译，也可以在关闭 NPUGraphEx 后利用图预热编译。
 aliases:
   - 静态核编译
   - AscendCompilationConfig.enable_static_kernel
 relations:
   - to: enable-npugraph-ex-ffc890dd7afe
     kind: builds-on
-    note: v0.30.0 / v0.32.0rc 强依赖 enable_npugraph_ex=True；v0.34.0 / main 移除配置期断言并支持热身期独立编核
+    note: 关闭 enable_npugraph_ex 后可在图预热期独立编译静态核
   - to: acl-graph
     kind: builds-on
-    note: v0.30.0 / v0.32.0rc 仅在 FULL / FULL_DECODE_ONLY 生效、分段模式静默关闭；v0.34.0 / main 普通分段图也保留
+    note: 整图和普通分段图均保留静态核设置，纯 eager 执行没有图捕获预热
   - to: graph-mode-layer
     kind: builds-on
     note: 静态算子二进制预编译与模型运行图模式层级协同生效
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 origin: seed
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-29'
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L123'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L133-L169'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L72-L176'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L266-L289'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1306-L1352'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L197-L236'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/graph_mode.md#L180-L243'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L131'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L130-L170'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1752'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L86-L149'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L251-L270'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L692-L697'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_v2_static_kernel.py#L25-L60'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L98'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L180-L186'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L222-L230'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L247-L253'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
 ## 它控制什么，和超核优化如何联动？
 
-`enable_static_kernel` 控制是否在 **ACLGraph（昇腾静态计算图录播）** 捕获编译期，针对固定解码批大小预编译专用 **Static Kernel（静态算子二进制）**；它默认 `False`，在 `v0.30.0` 开启后若未显式覆写，会自动联动打开 [enable_super_kernel](enable-super-kernel-ce990e186bfa.md)。
-
-## 为什么存在
-
-通用 `aclnn`（昇腾神经网络算子库）动态形状算子为了兼容任意输入尺寸，核内与主机侧都要做 **Tiling（按芯片片上缓存大小动态切分计算块）** 与条件分支判断，单步执行开销偏高。而在逐词生成（Decode）阶段，ACLGraph 已经把请求批量固定在少数几个离散捕获档位（`cudagraph_capture_sizes`）上。
-
-开启 `enable_static_kernel=True` 后，框架会针对解码捕获档位提前把固定形状的 Tiling 与指令编译成专用二进制，省去每次推理的动态算子准备耗时：在 `v0.30.0` / `v0.32.0rc` 中，静态核固定经由 `npugraph_ex`（昇腾增强图编译后端）在编译期注入 `static_kernel_compile=True` 完成；自 `v0.34.0` 起，开启 `enable_npugraph_ex=True` 时仍走编译期路径，而关闭 `enable_npugraph_ex`（包括跳过模型编译的可断图模式）时，则由 Worker 在图捕获预热阶段调用独立模块 `static_kernel.py` 编译静态核：
-
-- **只覆盖 Decode 捕获档位**：框架提取 `[uniform_decode_query_len, max_num_seqs * uniform_decode_query_len]` 范围内的捕获批大小传入编译范围（`_vllm_aclnn_static_kernel_sym_range`，其中 `uniform_decode_query_len` 为单个解码请求每步的查询 token 数，常规解码为 `1`，开启投机解码时为 `1 + num_speculative_tokens`）。
-- **与超核默认连携**：只要显式开启 `enable_static_kernel=True` 且省略 `enable_super_kernel`，校验器会自动把 `enable_super_kernel` 同步置为 `True`。
+反复处理同一批量的解码请求时，算子的输入形状往往相同。提前为这些形状确定计算分块并编译专用核，能减少运行时准备工作，代价是服务启动时要多等一轮编译。
 
 ## 事实表
 
-| 项 | 值 | 意味着什么 |
+| 配置项 | 判据 | 部署影响 |
 | --- | --- | --- |
-| 配置路径与默认 | `additional_config["ascend_compilation_config"]["enable_static_kernel"]`，默认 `False` | 须显式传入 `true`，避免日常启动平白等待分钟级编核 |
-| 硬前置条件 | `v0.30.0` / `v0.32.0rc` 要求 `enable_npugraph_ex == True`；`v0.34.0` / `main` 已移除该配置期断言 | 前两版 `enable_npugraph_ex=False` 直接触发 `AssertionError`；`v0.34.0+` 配合 `static_kernel.py` 允许热身期独立编静态核 |
-| 默认继承行为 | 自动带动 `enable_super_kernel=True` | 只想开静态核、关闭超核，须显式传 `"enable_super_kernel": false` |
-| 分段模式行为差异 | `v0.30.0` / `v0.32.0rc` 在 `PIECEWISE` / `FULL_AND_PIECEWISE` / `NONE` 清零；`v0.34.0` / `main` 普通分段图保留，仅 `NONE` 清零 | 升级至 `v0.34.0+` 后默认 `FULL_AND_PIECEWISE` 也会保留静态核编核，不再静默归零 |
-| 硬件能力门槛 | `HardwareCapability.NPUGRAPH_EX` | Atlas 300I DUO（310P）等不支持硬件打印告警并自动关闭 |
-| 拓扑环境变量 | 自动推导 `LOCAL_WORLD_SIZE` | 未手动设时取 `local_world_size * data_parallel_size_local`（外部 DP 按 `world / nodes` 算） |
-| 外部 DP 约束 | 全局 DP 进程数须完整且可被节点数整除 | `data_parallel_external_lb` 不满足时在静态核运行时初始化直接抛 `RuntimeError` |
-| 不兼容算子黑名单 | 自动跳过静态编译 | `v0.30.0` 跳过 `TopKV2`、`QuantBatchMatmulV3` 等 5 个算子；`v0.32.0rc+` 增至含 `PoolKeyIndexer` 的 6 个 |
-| 退出清理钩子 | `$ASCEND_HOME_PATH/opp/static_kernel/ai_core/uninstall.sh` | Worker 收到 `SIGTERM` / `SIGINT` 时带文件锁自动执行卸载清理 |
+| `additional_config.ascend_compilation_config.enable_static_kernel` | `bool`，默认 `False` | 设为 `true` 时，省略的 [enable_super_kernel](enable-super-kernel-ce990e186bfa.md) 也会开启 |
+| `enable_npugraph_ex` | 没有 `static <= npugraph_ex` 配置断言 | 允许 `static=True, ex=False`。仍须满足 `super <= static` |
+| `PIECEWISE` / `FULL_AND_PIECEWISE` | 普通分段图保留开关 | 模型编译路径按捕获尺寸逐段编译 |
+| `FULL` / `FULL_DECODE_ONLY` | 保留开关 | 模型编译路径使用解码批量 |
+| `cudagraph_mode=NONE` 或硬件不支持 `NPUGRAPH_EX` | 三个开关全关 | 纯 eager 执行没有独立的图预热步骤 |
+
+## 为什么存在
+
+**随模型编译。** [NPUGraphEx](enable-npugraph-ex-ffc890dd7afe.md) 开启时，普通分段图合并预填充词元档位与解码请求档位，去掉重复值。若两套档位都未提供，则使用统一的 `cudagraph_capture_sizes`。
+
+整图路径只取解码所需的尺寸。设每次统一解码长度为 `q = 1 + num_speculative_tokens`，筛选区间为 `[q, max_num_seqs × q]`。分离捕获流程还保留不超过上限的向上取整档位。例如投机长度为 5 时，56 个词元向上对齐到 60，原始 56 也可保留。
+
+**随图预热编译。** 关闭图编译后端或启用 Breakable ACLGraph 时，若静态核开关仍为真，Worker 初始化静态核运行环境。图管理器在每个捕获档位的预热前向中收集算子、编译或复用缓存，再开始捕获。此时仍需要 `npugraph_ex` 包提供的静态核接口。
 
 ## 开了的代价与常见坑
 
-1. **`v0.30.0` / `v0.32.0rc` 在分段图模式下被静默置零（`v0.34.0+` 已改为保留）**：在 `v0.30.0` / `v0.32.0rc` 下，只要当前图模式不是全图（`FULL` 或 `FULL_DECODE_ONLY`），`platform.py` 就会在准备编译后端时把三级图编译开关全置 `False`；升级到 `v0.34.0` / `main` 后，普通 `PIECEWISE` 与 `FULL_AND_PIECEWISE` 改为保留 `enable_static_kernel`（仅 `NONE` 或不支持 `NPUGRAPH_EX` 的硬件会关闭）。确认是否真正编译了静态核，应检查启动日志是否出现 `Starting static kernel compilation`，或采集 PyTorch Profiler 在 `op_statistic.csv` 中检索 `static_kernel`。
-2. **首次冷启动耗时分钟级到数十分钟**：图捕获阶段会触发大量底层算子编译，层数和算子种类越多越慢；且三级开关都进入编译器缓存哈希，切换 `enable_super_kernel` 会导致整个静态核缓存重建。
-3. **拓扑与退出信号前提**：在 Atlas A3 双 Die 或外部 DP 均衡（`data_parallel_external_lb`）下，必须保证实际进程数与全局 DP 世界大小一致且能被节点数整除（或手动正确设置 `LOCAL_WORLD_SIZE`）。停服时不要直接 `kill -9`（`SIGKILL`），否则会跳过 `uninstall_static_kernel` 钩子残留旧算子包。
+| 检查项 | 判断与处理 |
+| --- | --- |
+| 预热环境 | 需要 CANN 9.1 及以上、支持隔离安装的运行环境和 `PP=1`。草稿模型也用图时，目标和草稿的 TP 大小须相同。关闭图内存分析，避免临时图也触发安装 |
+| `LOCAL_WORLD_SIZE` 未设置 | 默认按 `local_world_size × data_parallel_size_local` 推导。外部 DP 均衡要求进程组覆盖完整 DP，且各节点进程数相等 |
+| 部分算子仍用动态核 | 跳过 `TopKV2`、`GenericBlockSparseAttention`、`QuantBatchMatmulV3`、`TransposeQuantBatchMatMul`、`QuantLightningIndexer`、`PoolKeyIndexer` |
+| 冷启动慢 | 官方指南估计编译可能增加数分钟至数十分钟。用 `op_statistic.csv` 的 `op_type` 或 `name` 查找 `static_kernel`，确认实际命中 |
+| 重启与退出 | 模型缓存因子含三个开关。静态核构建缓存默认在 `./static_kernel_compile_outputs/`。退出时先释放图再卸载实例包，无法确认释放时会保留安装目录 |
 
 ## 何时改用其他组合
 
-- **追求极低 Decode 尾延迟的长期常驻生产实例**：配置 `cudagraph_mode: "FULL_DECODE_ONLY"` + `enable_npugraph_ex: true` + `enable_static_kernel: true`；追求稳健时可显式加 `"enable_super_kernel": false`。
-- **快速开发迭代、频繁调参、短时测试，或使用 `v0.30.0` / `v0.32.0rc` 分段模式 / 310P**：保持默认 `enable_static_kernel: false`。
+频繁重启时先保留默认值。常驻服务可固定捕获尺寸，显式关闭超级核，单独比较静态核的冷启动成本和稳态解码延迟。更换 `torch_npu` 或自定义算子实现后，可用 `VLLM_DISABLE_COMPILE_CACHE=1` 重建缓存。
 
 想确认打开 `enable_static_kernel` 后 `enable_super_kernel` 是否随之开启、与图模式和 `enable_npugraph_ex` 是否冲突，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-static-kernel-0a7b93dc8b97&knob=cfg_enable_static_kernel)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对三级融合依赖。
 
 ## 对照源码
 
-- **字段、省略跟随与硬件/依赖校验**：`c09d3e20:ascend_config.py#L123, #L133-L169` [C1][C2]。
-- **解码批大小推导、黑名单与缓存哈希**：`c09d3e20:compiler_interface.py#L72-L176, #L266-L289` [C3][C4]。
-- **非全图模式清零与退出卸载钩子**：`c09d3e20:platform.py#L1306-L1352` [C5] 与 `worker/worker.py#L197-L236` [C6]；官方文档示例与 Profiler 核验见 `graph_mode.md#L180-L243` [S7]。
-- **待核**：本工作区无 NPU 实机，尚无开启前后端到端编译耗时与 TPOT 实测对照 [D][!]。
+- 默认值 [C1]、省略跟随与断言 [C2]。平台保留普通分段图设置 [C3]，Breakable 单独关闭图编译后端 [C4]。
+- 捕获尺寸筛选与编译选项见 [C5]，`compile_factors` 和编译期初始化见 [C6]。Worker 的 `capture=True` 分支 [C7] 与图管理器预热 [C8] 共用静态核模块 [C9]。
+- 官方指南给出启动成本估计 [S10]、预热条件与缓存生命周期 [S11]、实际命中核验方法 [S12]。未进行 NPU 计时。
 
 ## 参数定义（自动生成）
 
@@ -90,8 +91,8 @@ rawSources:
 | 所属类 | `AscendCompilationConfig` |
 | 类型 | `bool` |
 | 默认表达式 | `False` |
-| 定义 | `vllm_ascend/ascend_config.py:123` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:131` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -119,11 +120,11 @@ if isinstance(data, dict):
 ````python
 if not get_current_hardware_profile().supports(HardwareCapability.NPUGRAPH_EX):
     if self.enable_npugraph_ex:
-        logger.warning('npugraph_ex is not supported by the current hardware profile. Disabling it.')
+        logger.warning('Disabling npugraph_ex for the current hardware profile.')
     if self.enable_static_kernel:
-        logger.warning('static kernel requires npugraph_ex, which is not supported by the current hardware profile. Disabling it.')
+        logger.warning('Disabling static kernel compilation for the current hardware profile.')
     if self.enable_super_kernel:
-        logger.warning('super kernel requires static kernel, which is not supported by the current hardware profile. Disabling it.')
+        logger.warning('Disabling SuperKernel for the current hardware profile.')
     self.enable_npugraph_ex = False
     self.enable_static_kernel = False
     self.enable_super_kernel = False
@@ -131,11 +132,9 @@ if not get_current_hardware_profile().supports(HardwareCapability.NPUGRAPH_EX):
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendCompilationConfig.enable_static_kernel` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
+仅核对 `vllm_ascend/ascend_config.py` 中的 `AscendCompilationConfig.enable_static_kernel` 字段。实际生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

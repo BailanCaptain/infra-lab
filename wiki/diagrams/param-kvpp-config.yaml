@@ -4,20 +4,21 @@ caption: >-
   kvpp_config 派生对象构造链与校验门槛：用户应配置 enable_kvpp 而非手写 kvpp_config（后者在 _NON_USER_INPUT_KEYS 中被静默剔除）；size = TP×PCP > 1 时开启建组、分层与缓存分配三条链路，并经 KVPPConfig.validate 校验 DCP=1、eager/PIECEWISE、非混合 MLA 与允许的连接器集合。
 size: [900, 504]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L64-L110'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L69-L117'
     symbols:
       - KVPPConfig
       - from_vllm_config
       - validate
       - PIECEWISE
       - MooncakeConnectorV2
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L38'
+      - MooncakePushConnector
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43'
     symbols:
       - _KVPP_SUPPORTED_CONNECTORS
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1841-L1914'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2048-L2127'
     symbols:
       - _NON_USER_INPUT_KEYS
       - KVPPConfig
-  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L42-L42'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L42'
     symbols:
       - _KVPP_SUPPORTED_CONNECTORS

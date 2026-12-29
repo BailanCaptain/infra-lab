@@ -12,22 +12,21 @@ aliases:
   - STAIR placement search backtrack limit
 origin: seed
 evidence: C
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么什么才扣回溯预算
   为什么存在: 为什么带约束-lpt-需要有界回溯
   开了的代价: 调大调小与搬运限额的耦合边界
   调大调小的边界与放到-glm-双机: 调大调小与搬运限额的耦合边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L225'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L225-L260'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L876-L998'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1055-L1127'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1166-L1189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L226'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L226-L260'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L876-L998'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1055-L1127'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1166-L1189'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 relations:
@@ -107,9 +106,9 @@ file: param-stair-lpt-backtrack
 
 ## 对照源码
 
-- **字段、回溯计数与失败处理（`v0.30.0` 基线）**：`StairConfig.placement_search_backtrack_limit` 声明与 `0..64` 校验见 `ascend_config.py#L225-L260` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；合法卡筛选与状态初始化见 `stair.py#L876-L998` [C3]，来源可行性缓存、单候选回溯计数与预算耗尽三条件见 `stair.py#L1055-L1127` [C4][!]，候选循环传入预算并跳过失败候选见 `stair.py#L1166-L1189` [C5]。
+- **字段、回溯计数与失败处理（`v0.34.0` 基线）**：`StairConfig.placement_search_backtrack_limit` 声明与 `0..64` 校验见 `ascend_config.py#L226-L260` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；合法卡筛选与状态初始化见 `stair.py#L876-L998` [C3]，来源可行性缓存、单候选回溯计数与预算耗尽三条件见 `stair.py#L1055-L1127` [C4][!]，候选循环传入预算并跳过失败候选见 `stair.py#L1166-L1189` [C5]。
 - **推导与推断边界**：调大最坏成倍拉长耗时与设为 `0` 仍走首个可行选择属静态推导 [D]；限额全为 `-1` 时基本不触发回溯、搬运限额收紧时易触发回溯为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认 `32` 与范围 `0–64` [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 记录默认 `32` 与范围 `0–64` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同回溯预算下的实际规划耗时与候选摆放成功率对照。
 
 ## 参数定义（自动生成）
@@ -122,8 +121,8 @@ file: param-stair-lpt-backtrack
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `32` |
-| 定义 | `vllm_ascend/ascend_config.py:225` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:226` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -138,11 +137,9 @@ if not 0 <= self.placement_search_backtrack_limit <= 64:
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.placement_search_backtrack_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.placement_search_backtrack_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

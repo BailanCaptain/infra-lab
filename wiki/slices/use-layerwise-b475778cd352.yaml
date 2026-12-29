@@ -1,59 +1,39 @@
 pageId: use-layerwise-b475778cd352
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  四版本均以 `kv_connector_extra_config["use_layerwise"]`（默认 `False`）为主入口并触发 vLLM `PIECEWISE` 图模式覆写；v0.32.0rc 起拦截 `kv_consumer` 仅存 decode 缓存场景，v0.34.0 拆出独立 `LayerwiseKVPoolScheduler`/`Worker` 强校验 `layerwise_data_plane in ("block_key", "gva")`、废弃 `consumer_is_to_put` 并禁止与 HiSparse 同开。
+  两版的 AscendStore 公共入口和 Yuanrong 同名字段都默认关闭。逐层调度器只接受 block_key 或 gva。
 matrix:
-  - aspect: 公共主入口与图模式覆写
+  - aspect: 入口与身份
     cells:
-      releases/v0.30.0: "`kv_connector_extra_config['use_layerwise'] = False`；`requires_piecewise_for_cudagraph` 触发 vLLM 覆写 `PIECEWISE` [C2]"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "同 `v0.30.0`，新增 `supports_attention_prefetch_gate` 与 `supports_composite_kv_loads` 能力标识"
-      main: "同 `v0.34.0`"
-  - aspect: 逐层调度器与后端数据面校验
+      releases/v0.34.0: "连接器读取 `kv_connector_extra_config`，Yuanrong 另读自己的 JSON，默认均为 `false` [C1][C2]"
+      main: "连接器读取 `kv_connector_extra_config`，Yuanrong 另读自己的 JSON，默认均为 `false` [C3][C4]"
+  - aspect: 逐层调度
     cells:
-      releases/v0.30.0: "统一 `KVPoolScheduler` + 协议注册表（`block_key`/`gva`）+ `validate_layerwise_topology`"
-      releases/v0.32.0rc: "延续统一调度器与 `layerwise_data_plane` 注册；新增拒绝 `kv_consumer` + `save_decode_cache` 且未开 `consumer_is_to_put` [C6]"
-      releases/v0.34.0: "拆出独立 `LayerwiseKVPoolScheduler`/`Worker`，硬校验 `layerwise_data_plane in ('block_key', 'gva')` 并固定 `load_async = False` [C10]"
-      main: "同 `v0.34.0`"
-  - aspect: 废弃键与 HiSparse 互斥
+      releases/v0.34.0: "校验 `block_key` 或 `gva`，关闭整批异步加载。连续查询时前者从块 0 开始，后者按缓冲复用情况跳过前缀 [C5][C6]"
+      main: "校验 `block_key` 或 `gva`，关闭整批异步加载。连续查询时前者从块 0 开始，后者按缓冲复用情况跳过前缀 [C7][C8]"
+  - aspect: 兼容边界
     cells:
-      releases/v0.30.0: "尚无 HiSparse 布局检查，允许旧键 `consumer_is_to_put`"
-      releases/v0.32.0rc: "保留 `consumer_is_to_put` 判断"
-      releases/v0.34.0: "传入 `consumer_is_to_put` 直接抛 `ValueError`（改用 `save_decode_cache`）；HiSparse 布局显式拒绝 `use_layerwise=True`"
-      main: "同 `v0.34.0`"
-  - aspect: 同名 YuanrongConfig 字段位置
+      releases/v0.34.0: "HiSparse 拒绝逐层模式。Mooncake 不能同时启用多路 PCP 和 DCP [C9][C10]"
+      main: "HiSparse 拒绝逐层模式。Mooncake 不能同时启用多路 PCP 和 DCP [C11][C12]"
+  - aspect: 图模式
     cells:
-      releases/v0.30.0: "`yuanrong_backend.py:20` (`YuanrongConfig.use_layerwise: bool = False`)"
-      releases/v0.32.0rc: "`yuanrong_backend.py:20`"
-      releases/v0.34.0: "`yuanrong_backend.py:25`"
-      main: "`yuanrong_backend.py:25`"
-notes: |
-  ### 升级关注点
-  - 从 `v0.32.0rc` 升至 `v0.34.0+` 后，原 `kv_connector_extra_config["consumer_is_to_put"]` 已移除并会直接抛 `ValueError`，须替换为 `save_decode_cache`。
-  - `v0.34.0+` 在独立 `LayerwiseKVPoolScheduler` 中硬性要求后端声明 `layerwise_data_plane in ("block_key", "gva")`，未登记这两种数据面的后端开启逐层模式会立即失败；同时 HiSparse 与 `use_layerwise=true` 互斥。
+      releases/v0.34.0: "含整图的模式改为 `PIECEWISE`，若强制 eager 则最终为 `NONE` [C13]"
+      main: "含整图的模式改为 `PIECEWISE`，若强制 eager 则最终为 `NONE` [C14]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L100-L155"
-  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/__init__.py#L52-L73"
-  - "vllm@62d4bc3c:vllm/config/vllm.py#L1897-L1922"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L118-L174"
-  - "vllm@5df63a72:vllm/config/vllm.py#L1910-L1930"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L33-L60"
-  - "vllm@62d4bc3c:vllm/config/vllm.py#L1898-L1918"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
-  - "vllm@65ada0c4:vllm/config/vllm.py#L1910-L1930"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L186'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20-L43'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L186'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20-L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L40-L74'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L284-L329'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L40-L74'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L284-L329'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L178-L204'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L321-L365'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L178-L204'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L320-L364'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L1889-L1920'
+  - 'vllm@65ada0c4:vllm/config/vllm.py#L2086-L2117'

@@ -11,22 +11,21 @@ aliases:
   - 专家负载协方差风险
 origin: seed
 evidence: C
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么分位数如何换算为风险分数
   为什么存在: 为什么算波动和协方差以及它用在哪里不用在哪里
   开了的代价: 调高调低与窗口分段的交互边界
   调高调低的边界与放到-glm-双机: 零冗余时风险分只改变专家位置
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L217'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L217-L244'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L310-L330'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L380-L396'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1145-L1189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L218-L244'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L310-L330'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L380-L396'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1145-L1218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 relations:
@@ -110,19 +109,17 @@ file: param-load-risk-quantile-scope
 
 ## 对照源码
 
-- **字段、分位数换算与消费（`v0.30.0` 基线）**：`StairConfig.load_risk_quantile` 声明、`z_score = NormalDist().inv_cdf(...)` 与 `(0.5, 1)` 校验见 `ascend_config.py#L217-L244` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；`weighted_moments`、`expert_risk` 与 `plan_layer` 候选生成/筛优分工见 `stair.py#L310-L330` [C3]、`#L380-L396` [C4] 与 `#L1145-L1189` [C5]。
+- **字段、分位数换算与消费（`v0.34.0` 基线）**：`StairConfig.load_risk_quantile` 声明、`z_score = NormalDist().inv_cdf(...)` 与 `(0.5, 1)` 校验见 `ascend_config.py#L218-L244` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；`weighted_moments`、`expert_risk` 与 `plan_layer` 候选生成/筛优分工见 `stair.py#L310-L330` [C3]、`#L380-L396` [C4] 与 `#L1145-L1218` [C5]。
 - **公式推导与工程推断**：正态分位数到 `z` 换算、`10 / 12.696` 示意示例、零方差条件、零冗余仅改位置及 6 段（`5.357`）vs 5 段（`12.5`）方差反例均为按固定公式的代数推导 [D]；`z` 过大易无候选通过非退化筛选为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记载默认 `0.75` 与开区间 `(0.5, 1.0)` [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 记载默认 `0.75` 与开区间 `(0.5, 1.0)` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `load_risk_quantile` 取值下的实际峰均比、搬运频次与端到端时延实测对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.load_risk_quantile` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.load_risk_quantile` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -136,8 +133,8 @@ file: param-load-risk-quantile-scope
 | 所属类 | `StairConfig` |
 | 类型 | `float` |
 | 默认表达式 | `0.75` |
-| 定义 | `vllm_ascend/ascend_config.py:217` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:218` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

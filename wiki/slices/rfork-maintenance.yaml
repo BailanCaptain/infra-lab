@@ -1,44 +1,48 @@
 pageId: rfork-maintenance
 baseline: main
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  RFork 版本维护遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口清晰呈现 rfork/ 从 v0.30.0（13 文件正式落地上游）→ v0.32.0rc（单点修正细粒度 TP 判定）→ v0.34.0（14 文件、共享 weight_state.py 枚举内核、Engram 宿主表、MTP/DSpark 归属恢复与统一 EPLB 绕过）→ main（增补 MLA W_UV/W_UK_T 稠密化处理）的完整演进。
+  从 v0.34.0（4fdaeb39）升级到 RFork 专题基线 main（d9945916）时，先核对 MLA 投影权重的布局，再安排源池切换。代码提交号不在配对键里，升级代码不会自动隔离新旧实例。
 matrix:
-  - aspect: 模块数量与张量枚举归属
+  - aspect: "张量枚举与布局"
     cells:
-      releases/v0.30.0: "13 个模块落地上游（直接复用原生 `hardware_profile`，无历史 `compat.py`）；张量枚举留在 `rfork/tensor_layout.py` [C1]"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致，仍为 13 文件"
-      releases/v0.34.0: "14 个模块（新增 `local_weights.py` 支持 Engram 宿主表）；`#16734` 将规范最短路径 BFS 枚举与 `_RUNTIME_ONLY_TENSOR_NAMES` 抽入共享 `weight_state.py` [C3]"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 身份配对与可变权重守卫演进
+      releases/v0.34.0: "`weight_state.py` 按最短路径枚举 RFork 张量，拒绝存储有间隙或重叠的视图 [C1][C2]"
+      main: "在处理后布局路径上，预登记前先把不满足稠密条件的 MLA 权重 `W_UV` 和 `W_UK_T` 转为连续存储 [C3][C4]"
+  - aspect: "草稿归属与宿主表"
     cells:
-      releases/v0.30.0: "`_resolve_sharded_dp_rank` 按 `size > 0` 判定细粒度 TP；加载器另留旧 MRV1 EPLB 附加字段绕过分支 [S4]"
-      releases/v0.32.0rc: "`#20111` 将细粒度 TP 判定收口为 `size > 1`（此版本在 `rfork/` 下唯一改动）[C2]"
-      releases/v0.34.0: "`#21707` 删除旧 MRV1 EPLB 附加字段分支，统一收口至 `safety.py` 检查休眠、在线换权重与 `enable_eplb`"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 草稿恢复、配置校验与协调器协议
+      releases/v0.34.0: "依据检查点中的权重名恢复 DeepSeek MTP、DSpark 的权重归属，在本机加载 Engram 表 [C5][C6]"
+      main: "保留草稿权重归属检查。宿主表只有在本地加载完成后才能豁免设备检查 [C7][C8]"
+  - aspect: "升级分池"
     cells:
-      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError` 走回退；强依赖 `LEASE_TTL_SEC`；示例协调器已具 `/remove_seed` 活跃租约 `409 draining`（心跳超时触发 GC 排空，`/get_seed` 无源回 `404`）；尚无 MTP/DSpark 归属恢复、Engram 宿主表、`rfork_seed_removal_supported` 与错键元数据 HTTP 404"
-      releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "补齐 `RForkConfigurationError` 配置硬中止、`#21333` DSpark 归属恢复、Engram 宿主表、`13` 项配置强校验与未知键告警、可选 `LEASE_TTL_SEC` 与错 `seed_key` 元数据返回 HTTP 404"
-      main: "与 `v0.34.0` 基本一致，另于 `d9945916` 增补 MLA `W_UV`/`W_UK_T` 稠密化处理（`rfork_loader.py`）[C5]"
+      releases/v0.34.0: "配置指纹和 `seed_key` 都含 `model_deploy_strategy_name`，没有 RFork 提交号 [C9][C10]"
+      main: "并行灰度时更换部署策略名。若沿用原名和模型地址，先排空旧源，等新实例从存储加载并发布后再扩容 [S11]"
+  - aspect: "可变权重与租约"
+    cells:
+      releases/v0.34.0: "休眠、在线换权重或 EPLB 会触发绕过。协调器可以不返回 `LEASE_TTL_SEC` [C12][C13]"
+      main: "三项检查不变。升级协调器时还应核对 `/remove_seed` 是否支持排空，默认跳过撤回 [C14][S15]"
 notes: |
-  ### 早期外部补丁与历史归档边界
-  - `v0.30.0` 之前的早期旧版（6 文件雏形）及早期独立工作分支（七份历史补丁 + 衔接差异终点 `3284850b`，曾含旧版兼容垫片 `compat.py`）已完成核验并在开源发布前退役移出公开仓库，仅留历史演进说明供追溯，严禁与现役四版本混池互通。
-  - 四版本跨页总对照见 [RFork 总览](rfork.md#版本差异)。
+  ### 早期实现与现役版本的边界
+  - 早期 6 文件架构与独立分支的七份补丁只供追溯。衔接差异对应的历史重放终点为 `3284850b`，当时使用的 `compat.py` 已退役。旧实例不得与 `v0.34.0` 或 `main` 混池。
+  - 双版本对照见 [RFork 总览](rfork.md#版本差异)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L600-L710"
-  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L488-L502"
-  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L27-L34"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/weight_state.py#L88-L110"
   - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L845-L858"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L378-L404"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/local_weights.py#L63-L71"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L381-L407"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/local_weights.py#L63-L85"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/identity.py#L243-L264"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/identity.py#L335-L349"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rfork.md#L381-L392"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/planner_client.py#L157-L191"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rfork.md#L96-L96"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

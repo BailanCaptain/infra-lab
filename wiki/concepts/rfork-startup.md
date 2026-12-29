@@ -81,7 +81,7 @@ file: rfork-startup
 
 ## 为什么不一上来就借
 
-早期版本的直觉是「启动先问协调器有没有源实例，有再搭模型」，但当前上游主线（自 `v0.30.0` 起）反过来把借租约推迟到了第 7 步后半段。把两种顺序放在同一条时间轴上对比，利弊一目了然：
+早期的 6 文件架构先向协调器借租约，拿到租约才开始搭模型。`v0.34.0` 和 `main` 都把申请推迟到第 7 步后半段。对照下图，看看哪几段耗时移出了租约窗口。
 
 ```wiki-diagram
 file: rfork-fig-lease-window
@@ -123,7 +123,7 @@ file: rfork-fig-lease-window
 
 如果日志里发现某张卡压根没走到第 7 步就结束了，先别急着当成异常，很可能是命中了下面两处正常的提前出口：
 
-- **第 2 步：命中可变权重安全守卫，整体绕过 RFork。** RFork 要求源实例的权重显存地址在服务期间稳如磐石。只要开启了[睡眠模式](sleep-mode.md)（`enable_sleep_mode`，休眠会释放/迁移物理页）、在线权重热更新（`weight_transfer_config`）或动态专家负载均衡（[EPLB](eplb.md)，`parallel_config.enable_eplb`），加载器会在建会话之前直接告警并改走[默认磁盘加载](ascend-model-onboarding.md)，不建会话也不发布源实例（注意当前主线已删除早期按 V1 EPLB 附加字段单独绕过的旧分支，统一收口到这三项；该路径下默认加载自身出错会直接抛异常）。
+- **第 2 步：命中可变权重安全守卫，整体绕过 RFork。** RFork 要求源实例的权重显存地址在服务期间稳如磐石。只要开启了[睡眠模式](sleep-mode.md)（`enable_sleep_mode`，休眠会释放/迁移物理页）、在线权重热更新（`weight_transfer_config`）或动态专家负载均衡（[EPLB](eplb.md)，`parallel_config.enable_eplb`），加载器会在建会话之前直接告警并改走[默认磁盘加载](ascend-model-onboarding.md)，不建会话也不发布源实例。此时若默认加载器出错，异常会直接抛出。
 - **第 5 步：投机解码草稿模型整份共用主模型显存，零传输直接交回。** 开启[投机解码](speculative-decoding.md)时，主模型和草稿模型各持一个独立会话。如果草稿模型所有需要传输的 NPU 张量都完全落在主模型已经登记过的显存区间内，且不存在未豁免的宿主张量，加载器就直接切 `eval()` 交回并记 `source=shared_target`（若启用 Engram，还须经协调器确认所有卡判定一致，一旦出现部分卡可复用、部分卡不可复用则直接报错中止）。这条路不登记、不借租约、不重跑后处理也不发布草稿源；若只是部分共享，则继续走完后续步骤，仅传输草稿独有的那部分张量（见[传输与内存](rfork-transfer.md#主模型和草稿模型共享地址时谁登记谁来传)）。
 
 ## 借不到或读失败：先拆干净，再从磁盘重来
@@ -172,13 +172,13 @@ file: rfork-startup-fallback
 
 ## 在哪一步决定回退到普通加载
 
-排查 RFork 冷启动变慢、回退中止、草稿未跳过或日志行数异常时，先逐条核对下表（四版本演进差异见文末折叠区）：
+排查 RFork 冷启动变慢、回退中止、草稿未跳过或日志行数异常时，先逐条核对下表。若两端版本不同，再对照文末 [`v0.34.0` 与 `main` 的启动顺序](#版本差异)。
 
 | 常见现象或误解 | 底层真实机制与风险 | 推荐处理策略 |
 | --- | --- | --- |
 | 以为「没借到源实例就等于什么都没干」 | 借租约排在搭空模型、必要布局后处理与目的显存预登记之后；冷启动无源时前 7 步已做完，回退后要重做一遍 | 用调试日志的分段耗时实测冷/热启动收益；单实例无扩容集群不要硬开 RFork |
 | 以为「失败回退就是在同一份空模型上重读磁盘」 | 当前主线严禁复用半成品模型，必须过「停源服务且显存已注销」双门、恢复 5 项全局状态并清空缓存池后才重建 | 遇到 `fallback aborted` 时排查显存注销/停服务根因，**绝不要删掉双门保护** |
-| 以为配了 `dynamic_eplb` 等 V1 附加字段仍会触发 RFork 绕过 | `AscendConfig` 虽保留运行期字段，但 RFork 已移除旧 MRV1 附加绕过分支，统一只检查休眠、在线换权重与 `enable_eplb` | 检查是否命中上述三项可变权重开关；别靠旧附加字段指望自动绕过 |
+| 只配了 `dynamic_eplb`，加载器仍尝试建立 RFork 会话 | `v0.34.0` 与 `main` 都由 `safety.py` 检查可变权重，`dynamic_eplb` 本身不会触发绕过 | 核对实际生效的 `parallel_config.enable_eplb`、休眠模式和在线换权重配置 |
 | 看到默认日志只有几行未命中，就以为别的卡都借成功了 | 默认 `INFO` 下未命中提示与 `source=` 汇总都只在 `tp_rank == 0` 打印，`lease acquired` 全程为 `DEBUG` | 开启 `VLLM_LOGGING_LEVEL=DEBUG`，按 `global_rank`、主/草稿角色和 `source=` 逐卡核对 |
 | 看到第 10 步源服务启动失败，就以为必须重启重新加载模型 | 模型交回与挂牌当源解耦；源服务启动失败或延期只影响对外借出，本机模型照常接推理请求 | 单独核对推理接口健康状态；仅在需要本机充当源实例时再排查端口与协调器上报 |
 | 漏装 `yr.datasystem` 或配错三项必填参数时的行为混为一谈 | 缺三项必填或严格项非法在建会话时抛 `RForkConfigurationError` 直接中止；`yr.datasystem` 在第 7 步懒导入，缺包会先走已有会话清理并回退磁盘加载，仅第 10 步挂牌失败 | 配置错修启动参数；缺元戎传输库补齐依赖后再启用 RFork |
@@ -188,7 +188,7 @@ file: rfork-startup-fallback
 ### 怎么开
 
 - `--load-format rfork` 选中 `RForkModelLoader`，在 `__init__` 里从 `--model-loader-extra-config` 解析 `RForkConfig` 并警告未知键；缺必填项 `model_url`、`model_deploy_strategy_name`、`rfork_scheduler_url` 或严格参数非法时，`RForkSession` 构造直接抛 `RForkConfigurationError` 中止启动（不继承 `ValueError` / `RuntimeError`）。完整 `13` 项参数见[配置与部署](rfork-config.md)。
-- 绕过守卫统一在 `safety.py:mutable_weights_bypass_reason` 检查 `enable_sleep_mode`、`weight_transfer_config is not None` 或 `parallel_config.enable_eplb`；PR `#21707` 已移除旧 Model Runner V1 按 `dynamic_eplb`、`expert_map_record_path`、`expert_map_path` 单独绕过的分支。
+- `safety.py:mutable_weights_bypass_reason` 检查 `enable_sleep_mode`、`weight_transfer_config is not None` 和 `parallel_config.enable_eplb`。`dynamic_eplb`、`expert_map_record_path`、`expert_map_path` 均不单独触发绕过（PR `#21707`）。
 - 第 6 / 9 步由 `_requires_processed_layout_transfer` 分流；回退由 `_make_fallback_load_config` 浅拷贝 `LoadConfig`、设 `load_format = "auto"` 并清空 `model_loader_extra_config` 后调 `_load_with_default_loader`（默认加载失败直接向上抛原始异常）。
 
 ### 会报什么错

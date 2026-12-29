@@ -1,38 +1,25 @@
 pageId: weight-nz-mode-b9cf06865b95
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  weight_nz_mode 在四版本中保持默认 1、枚举 (0, 1, 2) 校验与 rl_config 自动清零；v0.34.0 / main 细化了 Sleep Mode 校验——仅释放 KV Cache 且权重常驻时不再误报 FRACTAL_NZ 冲突，涉及权重卸载与唤醒仍强制要求 weight_nz_mode=0。
+  两版均默认采用档位 1。只唤醒 KV 缓存可保留权重布局，唤醒或更新权重需要档位 0。
 matrix:
-  - aspect: 字段定义与校验
+  - aspect: 档位与转换
     cells:
-      releases/v0.30.0: "`AscendConfig.weight_nz_mode: int = 1`，强校验 `(0, 1, 2)`，`rl_config` 自动置 `0` [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L643`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L729`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L743`）"
-  - aspect: Sleep Mode 唤醒检查
+      releases/v0.34.0: "接受 `0/1/2`，默认 `1`。一般硬件上 BF16 和 FP16 只在 `2` 时转 NZ [C1][C2][C3]"
+      main: "接受 `0/1/2`，默认 `1`。一般硬件上 BF16 和 FP16 只在 `2` 时转 NZ [C4][C5][C6]"
+  - aspect: 权重操作
     cells:
-      releases/v0.30.0: "`wake_up()` 与 `start_weight_update()` 无条件检查 `weight_nz_mode != 0` 抛错"
-      releases/v0.32.0rc: "同 `v0.30.0`（`worker.py#L359-L418`）"
-      releases/v0.34.0: "KV-only 休眠/唤醒保留权重常驻故跳过 `_check_nz_disabled()`，权重休眠/唤醒与更新仍强制 `0` [C4]"
-      main: "同 `v0.34.0`（`worker.py#L420-L467`）"
-notes: |
-  ### 升级关注点
-  - 四版本均已移除旧环境变量 `VLLM_ASCEND_ENABLE_NZ`；使用含权重释放的 Sleep Mode（如 level=1 释放权重）或 RL 权重更新时，四版本均需设 `weight_nz_mode: 0`。
+      releases/v0.34.0: "仅唤醒 KV 时跳过检查，唤醒权重、丢弃权重和开始权重更新时检查档位 [C7]"
+      main: "仅唤醒 KV 时跳过检查，唤醒权重、丢弃权重和开始权重更新时检查档位 [C8]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L643"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L418-L468"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L743"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L418-L468"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L729'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L773-L776'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L420-L454'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L743'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L791-L794'
+  - 'vllm-ascend@d9945916:vllm_ascend/utils.py#L420-L454'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L419-L468'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L429-L482'

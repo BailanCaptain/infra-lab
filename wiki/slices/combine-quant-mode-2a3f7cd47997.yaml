@@ -1,39 +1,29 @@
 pageId: combine-quant-mode-2a3f7cd47997
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  combine_quant_mode 在四版本窗口中保持完全一致的类型、白名单与四级优先级语义（Literal[0, 2, 3, 4] = 0，仅非融合 MC2CommImpl 的 token_combine 消费）。
+  两版都优先采用非零覆盖值。模型没有指定通信模式时，W8A8MXFP 的回传档位还取决于缩放算法。
 matrix:
-  - aspect: 字段类型与白名单校验
+  - aspect: 字段与默认值
     cells:
-      releases/v0.30.0: "`AscendConfig.combine_quant_mode: Literal[0, 2, 3, 4] = 0`（`ascend_config.py#L588`），拒收非法整数与字符串 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L612`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L691`）[C4]"
-      main: "同 `v0.34.0`（`ascend_config.py#L705`）[C6]"
-  - aspect: combine 侧四级优先级与消费路径
+      releases/v0.34.0: "仅允许整数 `0、2、3、4`，默认 `0` [C1]"
+      main: "仍为 `Literal[0, 2, 3, 4] = 0` [C2]"
+  - aspect: 回传优先级
     cells:
-      releases/v0.30.0: "非零 `combine_quant_mode` > 模型 `comm_quant_mode` > `W8A8MXFP` 自动 `4` > `0`（仅非融合 `MC2CommImpl`）"
-      releases/v0.32.0rc: "同 `v0.30.0`（`token_dispatcher.py#L290-L300`）"
-      releases/v0.34.0: "同 `v0.30.0`（`token_dispatcher.py#L294-L305`）"
-      main: "同 `v0.34.0`（`token_dispatcher.py#L294-L305`）"
-notes: |
-  ### 升级关注点
-  - 四版本均仅在非融合 `MC2CommImpl` 路径读取本参数；仅当配置非零 `enable_fused_mc2`（`v0.30/32rc` 为 `1/2`，`v0.34+` 增至 `1/2/3`）且前向实际选中 `FusedMC2CommImpl` 时，本开关才会被直接绕过。
+      releases/v0.34.0: "非零覆盖值优先，其次是模型的 `comm_quant_mode`，包括显式的 `0` [C3]"
+      main: "前两项都未指定时，W8A8MXFP 采用 CEIL 则选 `0`，其他缩放算法选 `4`，其余类型选 `0` [C4]"
+  - aspect: 通信路径
+    cells:
+      releases/v0.34.0: "非融合 MC2 使用独立的回传分支，融合路径绕过该分支 [C5][C6]"
+      main: "仍须确认实际选择的实现，融合路径直接调用 MegaMoE 或融合核 [C7][C8]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L691"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L612"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L288-L305"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L691"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L292-L310"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L705"
-  - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/token_dispatcher.py#L292-L310"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L691'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L705'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L290-L308'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/token_dispatcher.py#L298-L316'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L231-L248'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L671-L696'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/moe_comm_method.py#L234-L251'
+  - 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/moe_comm_method.py#L691-L716'

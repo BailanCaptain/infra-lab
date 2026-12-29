@@ -1,50 +1,46 @@
 pageId: rfork-startup
 baseline: main
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-29"
 summary: >-
-  本页遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约（缺必填会话配置抛 ValueError 触发回退）；v0.34.0 合并了 RForkConfigurationError 配置硬中止、统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复；main 另于 d9945916 补入 MLA W_UV/W_UK_T 稠密化处理。
+  v0.34.0 与 main 都把申请租约推迟到显存登记之后。main 在处理后布局路径上多做一次 MLA 权重检查，这段开销发生在借租约之前。
 matrix:
-  - aspect: 预登记与晚申请启动顺序
+  - aspect: "预登记与晚申请"
     cells:
-      releases/v0.30.0: "已确立「搭空模型 → 必要布局同步 → 预登记绑定结构摘要 → 申请租约」顺序 [C1]"
-      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
-      releases/v0.34.0: "延续晚申请顺序，新增 DeepSeek MTP / DSpark checkpoint 归属恢复、`local_weights.py` 宿主表加载与 `_RForkLoadCoordinator` 全卡一致检查"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 可变权重绕过守卫
+      releases/v0.34.0: "在需要传输的路径上，先准备模型状态、加载本地表，再完成必要的布局转换与同步，最后登记显存、申请租约 [C1]"
+      main: "在同步前整理不满足稠密条件的 `W_UV` 和 `W_UK_T`，登记成功后才调用 `acquire_seed` [C2][C3]"
+  - aspect: "建会话前的安全检查"
     cells:
-      releases/v0.30.0: "`safety.py` 检查睡眠模式与在线权重传输；加载器另保留旧 Model Runner V1 EPLB 附加字段绕过分支 [S4]"
-      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
-      releases/v0.34.0: "`#21707` 删去 V1 EPLB 附加字段旧分支，由 `safety.py` 统一检查睡眠模式、在线权重传输与 `enable_eplb` [C3]"
-      main: "与 `v0.34.0` 完全一致"
-  - aspect: 配置错误中止与可恢复异常边界
+      releases/v0.34.0: "休眠、在线权重传输或 `enable_eplb` 任一生效即绕过 RFork [C4]"
+      main: "仍由 `safety.py` 统一判断。命中后直接调用默认加载器 [C5][C6]"
+  - aspect: "配置错误与协同中止"
     cells:
-      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError`，位于 `RFORK_FALLBACK_EXCEPTIONS` 四元组（`ImportError` / `OSError` / `RuntimeError` / `ValueError`）内而回退默认加载器，尚无 `RForkConfigurationError` 硬中止"
-      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
-      releases/v0.34.0: "新增 `RForkConfigurationError` 硬中止（配置错不再回退）；延续四元组可恢复边界，开启 Engram 时模型构造失败、共享判定跨卡分裂或共享收尾失败均改为不可回退中止"
-      main: "与 `v0.34.0` 一致，另于 `d9945916` 为 MLA 增补 `W_UV`/`W_UK_T` 稠密化处理（`rfork_loader.py`）[C5]"
-  - aspect: 回退时的进程级全局状态恢复
+      releases/v0.34.0: "`RForkConfigurationError` 会中止启动。开启 Engram CPU 卸载时，模型构造中途失败也不能直接重试 [C7]"
+      main: "保留上述限制。Engram 多卡协同时，若各卡对草稿能否复用主模型权重意见不一，整组中止 [C8][C9]"
+  - aspect: "回退清理"
     cells:
-      releases/v0.30.0: "按快照恢复编译前向上下文、MoE 列表、`VllmEplbAdaptor`、`_ROPE_DICT` 与 Dynamo 字节码钩子 [C2]"
-      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
-      releases/v0.34.0: "移除已废弃的 `VllmEplbAdaptor` 快照；新增三项昇腾 RoPE 缓存（`_cos_sin_cache` / `_cos_cache` / `_sin_cache`）恢复与 Engram 宿主表释放"
-      main: "与 `v0.34.0` 完全一致"
+      releases/v0.34.0: "恢复编译上下文、MoE 列表和 RoPE 缓存，移除废弃钩子。清理失败时禁止再分配一份模型 [C10][C11]"
+      main: "保留清理检查。恢复昇腾侧三项 RoPE 缓存后，若已有模型对象，重建前还要释放宿主表 [C12][C13]"
 notes: |
-  ### 早期旧版与历史归档边界
-  - `v0.30.0` 之前的早期旧版采用「搭模型前先问协调器」顺序且不恢复进程级全局状态，严禁与 `v0.30.0+` 或 `main` 混池互通。
+  ### 早期实现与现役版本的边界
+  - 早期 6 文件架构在搭模型前先向协调器借租约，也不恢复进程级全局状态。请与 `v0.34.0` 和 `main` 分池部署。
   - 双机 16 卡 GLM-5.3-Flash 的 32 会话冷启动、MTP 草稿不早退及 TP8 默认 `INFO` 仅见 4 行汇总推演，已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L735"
-  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L247-L320"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
-  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L797-L840"
   - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L845-L863"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L789-L795"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L878-L902"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L903-L927"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L86-L140"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L495-L559"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L904-L935"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L553-L562"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L930-L957"
 verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main

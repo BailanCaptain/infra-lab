@@ -1,53 +1,35 @@
 pageId: rank-transfer-limit-99529b37d91d
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  rank_transfer_limit 的声明默认 -1（合法 -1 或 ≥ 1）、Gloo 回退仅收紧未显式填写项为 1、双向卡额度与副本挪动步数截断在四版本间保持稳定；v0.34.0 与 main 仅新增 mode="static"（静态模式下跳过通信器探查与 STAIR 实例化）。
+  两版的 rank_transfer_limit 默认值均为 -1。调整上限仍取冗余槽位数与卡数乘单卡额度的较小值，`-1` 解除单卡限制。
 matrix:
-  - aspect: 字段声明与范围校验
+  - aspect: 字段与校验
     cells:
-      releases/v0.30.0: "`StairConfig.rank_transfer_limit: int = -1`（`L220`），合法 `-1` 或 `>= 1`（`0` 与布尔值报错）[C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`L223`）"
-      releases/v0.34.0: "同 `v0.30.0`（`L221`）"
-      main: "同 `v0.34.0`（`L220`）[C12]"
-  - aspect: Gloo 回退收紧机制
+      releases/v0.34.0: "默认 `-1`，允许 -1 或正整数，拒绝布尔值 [C1]"
+      main: "默认仍为 `-1`，取值范围和布尔值检查不变 [C2]"
+  - aspect: 自动回退到 Gloo
     cells:
-      releases/v0.30.0: "未在上游 `--eplb-config` 显式指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时，仅将未显式填写项收紧为 `1`（`patch_eplb.py#L152-L240`）[C4]"
-      releases/v0.32.0rc: "同 `v0.30.0`"
-      releases/v0.34.0: "动态模式同 `v0.30.0`（`patch_eplb.py#L162-L249`）[C10]；`mode=\"static\"` 跳过 `resolve_ascend_eplb_communicator` 与 STAIR [C11]"
-      main: "同 `v0.34.0` [C14][C15]"
-  - aspect: 双向额度与副本步数截断
+      releases/v0.34.0: "未指定通信器且 HIXL 共识失败时，未填写的限额收紧为 `1` [C3]"
+      main: "仍保留显式配置，包括 `-1`；手动指定通信器跳过自动选择 [C4]"
+  - aspect: 每卡额度与副本变化
     cells:
-      releases/v0.30.0: "`plan_layer` 设 `max_replica_changes = min(extra_slots, num_ranks * limit)`（`stair.py#L1154-L1189`）[C3]；`_migration_sources` 校验卡/节点双向额度（`stair.py#L600-L842`）[C2]"
-      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
-      releases/v0.34.0: "算法完全一致（`_migration_sources` 顺移至 `stair.py#L616-L858`）[C9]"
-      main: "同 `v0.34.0` [C13]"
-notes: |
-  ### 升级关注点
-  - 四版本均保留「显式填写值不被 Gloo 自动回退覆盖」规则；若在 `v0.34.0+` 启用 `mode="static"`，不执行动态搬运，本键不生效。
+      releases/v0.34.0: "每卡分别限制收发，有限额度还会限制副本调整步数 [C5][C6]"
+      main: "调整上限仍取冗余槽位数与卡数乘单卡额度的较小值，`-1` 解除单卡限制 [C7][C8]"
+  - aspect: 动态规划前提
+    cells:
+      releases/v0.34.0: "开启 EPLB 并选用 STAIR 时生效，静态模式跳过策略创建 [C9]"
+      main: "控制器仅在非静态且开启 EPLB 时创建策略，静态摆放仍不使用本键 [C10]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L221-L251"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L600-L842"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L250"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L223-L253"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L600-L842"
-  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L221-L251"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L616-L858"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L220-L250"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L616-L858"
-  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L221-L250'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L220-L249'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249'
+  - 'vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_eplb.py#L166-L253'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L739-L842'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1164'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L761-L864'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L1176-L1186'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L77'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L65-L77'

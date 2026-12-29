@@ -1,22 +1,16 @@
 mode: native-svg
 id: param-sfa-dcp-force-tmajor
 caption: >-
-  sfa_dcp_force_tmajor_restore（默认 False）控制 SFA-DCP 纯 decode 路径中 query gather 收回后转 t-major 时是否追加 .contiguous() 拷贝：默认 keep_view=True 仅 permute 零拷贝切分，设 True 仅在视图非连续（如 T=2 步长 [3,6,1]）时触发复制（T=1 已连续不拷贝）；含 prefill 批次、kpool 模型，以及 v0.30.0 有效启用 DSA-CP（MRv1+PCP=1+索引器+SP MoE，main 已移除字段）时均绕过。
+  SFA-DCP 查询汇聚后默认保留跨步视图。打开 sfa_dcp_force_tmajor_restore 才会对非连续视图追加复制。示例中 T=2 复制 24 个元素，T=1 已连续。汇聚 KV、TurboQuant 和 kpool 模型均绕过本开关。
 size: [900, 488]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L575-L583'
-    symbols:
-      - sfa_dcp_force_tmajor_restore
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1676-L1683'
-    symbols:
-      - enable_sfa_dcp_force_tmajor_restore
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1943-L1954'
-    symbols:
-      - _finish_dcp_gather
-      - keep_view
-      - enable_sfa_dcp_force_tmajor_restore
-  - source: 'vllm-ascend@d9945916:vllm_ascend/attention/context_parallel/sfa_cp.py#L944-L960'
-    symbols:
-      - _finish_dcp_packed_gather
-      - _finish_dcp_gather
-      - keep_view
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L683'
+    symbols: [sfa_dcp_force_tmajor_restore]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1766-L1772'
+    symbols: [enable_sfa_dcp_force_tmajor_restore]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/sfa_cp.py#L690-L710'
+    symbols: [_finish_dcp_packed_gather, _finish_dcp_gather, keep_view, contiguous]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/sfa_cp.py#L810-L824'
+    symbols: [prep_query_head_major, pcp_size, gathered]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/context_parallel/sfa_cp.py#L917-L975'
+    symbols: [_execute_tq_dcp_sfa, kv_gather_block_ids, keep_view, enable_sfa_dcp_force_tmajor_restore]

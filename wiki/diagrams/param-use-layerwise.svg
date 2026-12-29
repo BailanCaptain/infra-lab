@@ -43,27 +43,27 @@
   <text x="16" y="192" font-size="16" font-weight="700" fill="#17211f">② 主入口置 true 后牵动的三类分叉（按层加载、等待与存出）</text>
 
   <rect x="16" y="208" width="276" height="114" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="154" y="232" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">分叉 1 · 外部命中与强制加载</text>
-  <text x="154" y="256" text-anchor="middle" font-size="13.5" fill="#17211f">查询起点改为从 块 0 起步</text>
-  <text x="154" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">无需新分配仍可能强制加载</text>
-  <text x="154" y="304" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">支持 store_skip_tokens&gt;0</text>
+  <text x="154" y="232" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">分叉 1 · 连续查询的起点</text>
+  <text x="154" y="256" text-anchor="middle" font-size="13.5" fill="#17211f">block_key 从块 0 开始</text>
+  <text x="154" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">gva 通常跳过本地前缀</text>
+  <text x="154" y="304" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">复用层缓冲时从头查</text>
 
   <rect x="312" y="208" width="276" height="114" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="450" y="232" text-anchor="middle" font-size="14.5" font-weight="700" fill="#7a3a6a">分叉 2 · 调度异步标志置假</text>
-  <text x="450" y="256" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">load_async and not layerwise</text>
-  <text x="450" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">不走整批异步加载标志</text>
-  <text x="450" y="304" text-anchor="middle" font-size="13.5" fill="#7a3a6a">v0.34+ 独立调度器直置 False</text>
+  <text x="450" y="256" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">load_async = False</text>
+  <text x="450" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">关闭调度侧整批异步加载</text>
+  <text x="450" y="304" text-anchor="middle" font-size="13.5" fill="#7a3a6a">逐层传输仍可异步执行</text>
 
   <rect x="608" y="208" width="276" height="114" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="746" y="232" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">分叉 3 · 数据面与拓扑校验</text>
   <text x="746" y="256" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">block_key / gva 数据面</text>
-  <text x="746" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">Mooncake block_key 限纯 TP</text>
-  <text x="746" y="304" text-anchor="middle" font-size="12.5" fill="#8f3229">v0.32.0rc+ 拒仅存D · v0.34+ 校数据面</text>
+  <text x="746" y="280" text-anchor="middle" font-size="13.5" fill="#4d5652">Mooncake 可选 PCP 或 DCP</text>
+  <text x="746" y="304" text-anchor="middle" font-size="12.5" fill="#8f3229">两者不能同时大于 1</text>
 
   <line x1="16" y1="340" x2="884" y2="340" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
 
   <!-- Band 3: CUDA Graph Override Flow -->
-  <text x="16" y="366" font-size="16" font-weight="700" fill="#17211f">③ 必然副作用：强制将整图模式改写为 PIECEWISE（无法录进整图；四版本一致）</text>
+  <text x="16" y="366" font-size="16" font-weight="700" fill="#17211f">③ 图模式改写：逐层异步操作无法录进整图，启动时改用 PIECEWISE</text>
 
   <rect x="16" y="384" width="224" height="72" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
   <text x="128" y="410" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">原整图配置</text>
@@ -76,8 +76,8 @@
   <path d="M 570 420 L 608 420" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#ul-arr-t)"/>
 
   <rect x="614" y="384" width="270" height="72" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="749" y="410" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">分段图降级边界（v0.34+ 留图优化）</text>
+  <text x="749" y="410" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">最终模式还要看 eager</text>
   <text x="749" y="434" text-anchor="middle" font-size="13.5" fill="#4d5652">若 enforce_eager=True → NONE</text>
 
-  <text x="10" y="484" font-size="12" fill="#66716d">注：PCP + KV 池化官方要求 use_layerwise=false；原本配 FULL_DECODE_ONLY 的实例若接入逐层连接器，图模式会强制退为 PIECEWISE。</text>
+  <text x="10" y="484" font-size="12" fill="#66716d">注：KVPP 配合 Mooncake 逐层池化时须设 load_async=false。DCP 大于 1 时不能同时启用 KVPP。</text>
 </svg>

@@ -5,7 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起新增的低精度规约配置（QuantizedAllReduceConfig），折入 enable、min_numel 与 quant_dtype
+  低精度规约配置（QuantizedAllReduceConfig），折入 enable、min_numel 与 quant_dtype
   三个子键，支持 Atlas A2 默认对称 int8 规约与 Atlas A5 默认 MXFP8 AllToAll/AllGather 规约。
 aliases:
   - QuantizedAllReduceConfig
@@ -30,24 +30,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 对应 QuantizedAllReduceConfig 子配置类，包含解析期硬件/TP 校验与运行期通信器挂载
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 子键说明与生效门槛
   开了的代价: 代价与互斥边界
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L757
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L375-L451'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L894-L906'
-  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2167-L2169'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/npu_communicator.py#L70-L103'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L200'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L389-L434
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L739'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L376-L452'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L876-L887'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2136-L2142'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/npu_communicator.py#L70-L106'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L200'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L160'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L387-L434'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
@@ -56,7 +53,7 @@ rawSources:
 
 `quantized_all_reduce_config` 的核心思路很直接：**在多卡集合通信规约（All-Reduce）的大张量传输前，把 BF16 激活压缩成 8 位低精度数据（对称 `int8` 或微缩放浮点 `MXFP8`）传输，再在接收端反量化还原回 BF16**，以减半卡间主载荷字节数、缓解高速互联（HCCS）带宽瓶颈。在多卡[张量并行（TP）](../concepts/tensor-parallel.md)中，每层注意力输出投影 `o_proj` 与前馈层 `down_proj` 等行并行线性层都要做跨卡 `All-Reduce`，大批量预填充（Prefill）阶段单次张量可达几十 MiB。
 
-它是自 `v0.34.0` 起新增的 `--additional-config` 顶层子配置（对应 `QuantizedAllReduceConfig`，默认关闭；`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。根据硬件代际自动选择默认量化后端：
+它是 `--additional-config` 顶层子配置（对应 `QuantizedAllReduceConfig`，默认关闭）。根据硬件代际自动选择默认量化后端：
 - **Atlas A2 默认 `quant_dtype="int8"`**：先对齐末维逐通道最大绝对值共用缩放尺，再把 BF16 压成对称 `int8` 求和后反量化回 BF16；`min_numel` 留空时按实测标定自动选按 TP 划分的门槛（TP=2 取 `16 MiB`、TP=4 取 `32 MiB`、TP=8 取 `60 MiB`）。
 - **Atlas A5（Ascend 950）默认 `quant_dtype="mxfp8"`**：按每 32 个元素一组量化为 `float8_e4m3fn` 与共享 `E8M0` 指数缩放因子，经 `AllToAll` 交换分片、反量化为 BF16 本地求和，再经 `AllGather` 拼回完整张量；`min_numel` 留空时默认取 `16,777,216` 元素（`32 MiB`）。
 
@@ -82,7 +79,6 @@ vllm serve /models/Qwen3-32B \
 | 默认元素门槛 `min_numel` | 默认 `None`：A2 `int8` 按 TP 取 `8,388,608` / `16,777,216` / `31,457,280`（16 / 32 / 60 MiB）；A5 `mxfp8` 取 `16,777,216`（32 MiB） | A5 显式选 `"int8"` 时因无标定表，**必须显式传入 `min_numel`**，否则启动抛 `ValueError` |
 | 运行时张量契约 | 两者均要求 `bfloat16`、`ndim >= 2`、`shape[-1] >= 64`、`numel >= min_numel`；`mxfp8` 另要求 `hidden % 64 == 0` 且 `rows % world_size == 0` | 代码只看通信组与输入张量，不区分 Prefill / Decode；不满足任一条自动回退原输入精度的普通 `dist.all_reduce` |
 | FlashComm1 + MoE SP 联动 | 有效启用 FlashComm1 且开启 `use_sequence_parallel_moe` 时告警并置 `enable=False` | 序列并行把 TP `All-Reduce` 换成了 `All-Gather` / `Reduce-Scatter`，启动期自动关闭本功能 |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | 标准 `v0.30.0` 与 `v0.32.0rc` 传此键会在启动校验阶段因未知字段报错 |
 
 ## 子键说明与生效门槛
 
@@ -106,8 +102,8 @@ vllm serve /models/Qwen3-32B \
 
 ## 对照源码
 
-- **配置类、三子键校验与 SP 互斥**：`main` 字段定义与三子键默认/校验逻辑见 `ascend_config.py#L375-L451, #L757, #L2167-L2169` [C1][C2][C4]；与 FlashComm1 + MoE 序列并行互斥自动关闭见 `ascend_config.py#L894-L906` [C3]；官方文档说明见 `additional_config.md#L389-L434` [S8]。
-- **双后端通信器实现**：`npu_communicator.py#L70-L103` 按 `quant_dtype` 挂载 `QuantizedAllReduce` 或 `Mxfp8AllReduce` [C5]；`int8_all_reduce.py#L110-L200` 实现 A2 分 TP 默认门槛（16/32/60 MiB）、A2/A5 设备白名单与 `max_q = 127 // world_size` 边界 [C6]；`mxfp8_all_reduce.py#L23-L158` 实现 A5 校验、32 MiB 默认门槛、`hidden % 64 == 0` / 行整除校验及 `AllToAll -> BF16 local SUM -> AllGather` 流程 [C7]。
+- `QuantizedAllReduceConfig` 的声明、默认值、硬件与 TP 门槛见 [C1][C2]。工厂先派生配置再检查前置条件 [C4]，有效 FlashComm1 叠加 MoE 序列并行会禁用量化规约 [C3]。官方配置示例见 [S8]。
+- `NPUCommunicator` 按 `quant_dtype` 选择实现 [C5]。INT8 的 A2 阈值和 `127 // world_size` 上界见 [C6]，MXFP8 的形状约束及 AllToAll、BF16 求和、AllGather 顺序见 [C7]。
 - **待核**：尚缺本工作区目标 NPU 实机上不同 `min_numel` 与 `int8`/`mxfp8` 的端到端 TTFT 与评测精度对照曲线 [D][!]。
 
 ## 参数定义（自动生成）
@@ -120,8 +116,8 @@ vllm serve /models/Qwen3-32B \
 | 所属类 | `AscendConfig` |
 | 类型 | `QuantizedAllReduceConfig` |
 | 默认表达式 | `dataclasses.field(default_factory=QuantizedAllReduceConfig)` |
-| 定义 | `vllm_ascend/ascend_config.py:757` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:739` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -137,11 +133,9 @@ if sp_active and self.quantized_all_reduce_config.enable:
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.quantized_all_reduce_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.quantized_all_reduce_config` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 无 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

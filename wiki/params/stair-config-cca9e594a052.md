@@ -23,28 +23,31 @@ relations:
       这个键是 additional_config.eplb_config 里的嵌套字典；逐键校验与 extra="forbid" 未知键处理机制在那一页
   - to: model-runner-v2
     kind: builds-on
-    note: STAIR 仅在 Model Runner V2 的 AscendEPLBController 动态模式下接入并默认启用，MRv1 旧规划器拒绝 stair_config
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+    note: STAIR 仅在 Model Runner V2 的 AscendEPLBController 动态模式下接入并默认启用，静态模式直接载入摆放快照
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么十个旋钮如何配合
-  为什么存在: 一轮规划怎么走与-mrv1--mrv2-边界
+  为什么存在: 一轮规划怎么走，何时搬运权重？
   开了的代价: 搜索开销、通信器回退收紧与零冗余边界
   代价通信器回退陷阱与放到-glm-双机: 搜索开销、通信器回退收紧与零冗余边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L298'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L185-L261'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L276-L326'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L690-L696'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L961-L1017'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L283-L315'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L485-L515'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1129-L1218'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L468'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L298'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L185-L261'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L308'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L829-L835'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1269-L1347'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L93'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L293-L324'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L465-L533'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1129-L1218'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L277-L301'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L534-L641'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L43'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L348-L393'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -58,10 +61,10 @@ rawSources:
 2. **双门滞回防抖**：过滤轻微负载抖动，只让明显变不均的层进入本轮规划；
 3. **搬运限流与有界回溯**：按单卡与跨节点分别封顶搬运量，并在撞墙时执行有限次回溯改选。
 
-以下以 `Qwen/Qwen3-30B-A3B` 展示 `v0.30.0` 下的按需覆写形式（`v0.30.0` 启用 MRv2 EPLB 须导出 `VLLM_USE_V2_MODEL_RUNNER=1`；示例中的 `num_redundant_experts: 4` 适用于 Atlas A3 / Ascend 950，**Atlas A2 须改为 `0`**；本工作区无 NPU 实机执行验证）：
+以 `Qwen/Qwen3-30B-A3B` 为例，只需写出要调整的子键（示例中的 `num_redundant_experts: 4` 适用于 Atlas A3 / Ascend 950，**Atlas A2 须改为 `0`**；本工作区无 NPU 实机执行验证）：
 
 ```bash
-VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-30B-A3B \
+vllm serve Qwen/Qwen3-30B-A3B \
   --tensor-parallel-size 4 \
   --enable-expert-parallel \
   --enable-eplb \
@@ -76,10 +79,10 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-30B-A3B \
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
 | 配置路径与默认 | `additional_config["eplb_config"]["stair_config"]`（`StairConfig`） | 省略时 10 个子键全取默认值；只传部分子键时其余子键自动补默认 |
-| 生效前提 | [MRv2](../concepts/model-runner-v2.md) + `--enable-eplb` + `policy="stair"`（默认已是 `stair`） | `v0.30.0` 在 MRv1 下传入 `stair_config` 直接抛 `ValueError`；显式选 `policy="default"` 或在 `v0.34.0+` 选 `mode="static"` 时不实例化 STAIR |
-| 类型与越界校验 | 10 个数值键均严禁布尔值，越界立即抛 `ValueError` | 传 `true`/`false` 报 `STAIR numeric fields must not be booleans`；`v0.30.0` 拼错子键直接报错，`v0.32.0rc+` 对未知子键告警过滤 |
+| 生效前提 | `--enable-eplb`、`mode="dynamic"` 且 `policy="stair"`（后两项为默认值） | `policy="default"` 使用另一种策略。`mode="static"` 从快照加载，不运行 STAIR |
+| 类型与越界校验 | 10 个数值键均严禁布尔值，越界立即抛 `ValueError` | 传 `true`/`false` 报 `STAIR numeric fields must not be booleans`；平台会告警并过滤不认识的子键，拼错时对应参数仍取默认值 |
 | Gloo 通信回退收紧 | 未在上游 `--eplb-config` 中显式指定 `communicator` 且 **HIXL**（昇腾高速单边内存直传引擎）全组共识失败、退回 CPU `torch_gloo` 通信时触发 | 系统仅将**未显式配置**的 `rank_transfer_limit` 与 `cross_node_transfer_limit` 从 `-1` 自动收紧为每层每轮每卡/每节点单向至多搬 `1` 个专家 |
-| 两道独立互斥校验 | ① 平台层按 `--enable-eplb` 禁配权重 offload/prefetch 与弹性 EP（并强制异步）；② `v0.30.0` / `v0.32.0rc` 的 `enable_force_eplb` 硬互斥只查旧 `dynamic_eplb` [v0.34+ 已移除] | MRv2 开 `--enable-eplb` 不会触发 [`enable_force_eplb`](enable-force-eplb-b7ec3661121f.md) 启动报错，但强制路由会篡改输出，测真实 EPLB 时必须手动关闭它 |
+| 并行限制 | EPLB 与权重卸载、预取和弹性 EP 互斥，动态模式强制异步重排 | [`enable_force_eplb`](enable-force-eplb-b7ec3661121f.md) 会改变专家路由与输出，测真实负载时应关闭 |
 
 ## 十个子键分工与范围一览
 
@@ -98,9 +101,9 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-30B-A3B \
 | [`cross_node_transfer_limit`](cross-node-transfer-limit-06ee92260b7a.md) | ④ 约束摆放 | `-1`（不限） | `≥ -1`（`0` 禁跨机） | 单层单轮每节点跨机发出与接收上限 |
 | [`placement_search_backtrack_limit`](placement-search-backtrack-limit-82b03cef98b0.md) | ④ 约束摆放 | `32` | `0`–`64` | 单个候选带约束 LPT 摆放允许的替代可行分支次数 |
 
-## 一轮规划怎么走，与 MRV1 / MRV2 边界
+## 一轮规划怎么走，何时搬运权重？
 
-在 `v0.30.0` 下开启 MRv2 与 `--enable-eplb` 后，`patch_eplb.py` 已把上游默认策略改为 `stair`（显式设 `policy="default"` 则不消费 `stair_config`）。运行期由 `AscendEPLBController` 按设定步长采集负载并调用 `StairEplbPolicy`，每轮严格区分**允许进入规划**、**候选胜出**与**实际搬运**三个事件：
+启用动态 EPLB 后，默认策略为 `stair`。运行期由 `AscendEPLBController` 按设定步长采集负载并调用 `StairEplbPolicy`，每轮严格区分**允许进入规划**、**候选胜出**与**实际搬运**三个事件：
 
 ```wiki-diagram
 file: param-stair-config-pipeline
@@ -120,7 +123,7 @@ file: param-stair-config-pipeline
 | ③ 风险与副本搜索 | `load_risk_quantile = 0.75`（$z \approx 0.674$），`rank_transfer_limit = 1` | 按 $\mu + 0.674\,\sigma$ 排序搜索副本数；增量挪动步数截断为 $\min(8 - 6,\ 4 \times 1) = 2$ 步 |
 | ④ 约束 LPT 与裁决 | 每卡限 `1` 进/`1` 出、每节点限 `1` 跨机进/出，回溯上限 `32` | 逐份放完 8 份副本；预测平均与加权 p95 峰均比均不劣于现状（`<=`）即可参选，胜出摆法异于现状才实际搬运 |
 
-**MRv1 与 MRv2 校验边界**：「含协方差的风险估计」与「双门滞回」是 STAIR 的内置行为，无关闭开关。在 `v0.30.0` 下，MRv1 旧规划器的 8 个配置键（`dynamic_eplb`、`expert_map_path`、`expert_heat_collection_interval`、`algorithm_execution_interval`、`expert_map_record_path`、`num_redundant_experts`、`eplb_policy_type`、`eplb_heat_collection_stage`——均已 **[v0.34+ 已移除]**）只属于 MRv1；MRv1 下写入 `stair_config` 或 `load_collection_phase` 会直接抛 `ValueError`，MRv2 下写入旧键同样会被拒绝（`v0.32.0rc+` 对未知键改为告警过滤，`v0.34.0+` 彻底移除 MRv1 与上述 8 键并新增 `mode` 与 `expert_placement_path`，详见文末四版本演进对照）。
+**静态摆放的边界**。协方差风险估计与双门滞回都是 STAIR 的内置步骤。选择 [`mode="static"`](mode-11ac6282423a.md) 后，控制器跳过策略创建，直接按 [`expert_placement_path`](expert-placement-path-0a04e2307bf9.md) 载入专家位置。此时调节十个子键都不会改变摆放。
 
 ## 搜索开销、通信器回退收紧与零冗余边界
 
@@ -130,21 +133,10 @@ file: param-stair-config-pipeline
 
 ## 对照源码
 
-- **字段、校验与策略接入（`v0.30.0` 基线）**：`EplbConfig.stair_config` 与 `StairConfig` 定义及校验见 `ascend_config.py#L298`、`#L185-L261`、`#L276-L326` [C1][C2][C3]；平台层 MRv1/MRv2 分流、互斥校验与异步强制见 `platform.py#L961-L1017` [C5]；`enable_force_eplb` 与旧 `dynamic_eplb` 的互斥检查见 `ascend_config.py#L690-L696` [C4][!]；MRv2 控制器与默认 `stair` 策略及 Gloo 自动收紧见 `worker/v2/eplb.py#L37-L60` [C6] 和 `patch_eplb.py#L152-L240`、`#L283-L315` [C7][C8][!]。
-- **核心算法核对**：双门含等号滞回放行见 `stair.py#L398-L435` [C9]，每输入状态先做一次贪心求中心预算再按合法区间展开见 `stair.py#L485-L515` [C10]，`plan_layer` 要求平均与加权 p95 峰均比均不退化（`<=`）并在异于现状时返回新方案见 `stair.py#L1129-L1218` [C11]。默认值下 `17 + 289 + 1,088 = 1,394` 次展开上界与零冗余仅换位均为静态推导 [D]；滞回防抖动机来自搬运代价推理 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L468` 列出十个 STAIR 子键默认值、合法范围与 `Qwen3-30B-A3B` 示例 [S12]。
+- `EplbConfig.stair_config` 的默认工厂、十个子键与校验范围见 [C1][C2][C3]，官方示例和 A2 的零冗余限制见 [S12][S15]。
+- `platform.py` 过滤未知键并校验互斥项 [C5]，强制路由的输出警告见 [C4]。`patch_eplb.py` 设置默认策略并在自动回退 Gloo 时收紧未填写的限额 [C8][C7]。控制器在静态模式下跳过策略创建 [C6]。
+- `stair.py` 先压缩窗口、计算加权峰均比，再检查两道滞回门槛 [C13][C16][C9]。逐段预算搜索和增量候选见 [C10][C14]，默认至多展开 `1,394` 次 [D]。`plan_layer` 过滤平均值或 p95 退化的候选，并核对物理排布是否改变 [C11]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 STAIR 参数组合下的端到端时延、吞吐与搬运开销实测对照。
-
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `EplbConfig.stair_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `4fdaeb39` |
-| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 
@@ -157,10 +149,19 @@ file: param-stair-config-pipeline
 | 类型 | `StairConfig` |
 | 默认表达式 | `dataclasses.field(default_factory=StairConfig)` |
 | 定义 | `vllm_ascend/ascend_config.py:298` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `EplbConfig.stair_config` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

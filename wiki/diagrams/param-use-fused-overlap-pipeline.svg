@@ -15,7 +15,7 @@
 
   <!-- Title -->
   <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. 默认 Copy-SFA（false，含两子路）vs 融合重叠（use_fused_overlap = true）</text>
-  <text x="16" y="49" font-size="13.5" fill="#66716d">v0.30.0 / main 中 use_fused_copy_sfa = enabled and not use_fused_overlap（仅分叉 decode，不接管 prefill）</text>
+  <text x="16" y="49" font-size="13.5" fill="#66716d">use_fused_copy_sfa = enabled and not use_fused_overlap（仅分叉 decode，不接管 prefill）</text>
 
   <!-- Row 1: Default Copy-SFA (two sub-paths: first-fill vs steady-state) -->
   <text x="16" y="88" font-size="14" font-weight="700" fill="#4d5652">默认 false</text>
@@ -31,7 +31,7 @@
 
   <rect x="656" y="68" width="228" height="50" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="770" y="90" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">混批 Prefill 回退规则</text>
-  <text x="770" y="110" text-anchor="middle" font-size="13.5" fill="#4d5652">先验设备主 KV 在再交父类 SFA</text>
+  <text x="770" y="110" text-anchor="middle" font-size="13.5" fill="#4d5652">先检查设备 KV，再交父类 SFA</text>
 
   <!-- Row 2: Fused-Overlap segmented pipeline -->
   <text x="16" y="164" font-size="14" font-weight="700" fill="#065f56">开启 true</text>
@@ -102,7 +102,7 @@
   <text x="474" y="322" font-size="14.5" font-weight="700" fill="#8f3229">✗ 排障必避坑：源码报错写着不存在的块名</text>
 
   <rect x="474" y="338" width="396" height="58" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
-  <text x="486" y="360" font-size="13.5" font-weight="700" fill="#8f3229">报错原文（v0.30.0 &amp; main 至今未改）：</text>
+  <text x="486" y="360" font-size="13.5" font-weight="700" fill="#8f3229">两处报错都写成了这个路径</text>
   <text x="480" y="383" font-size="12" font-family="var(--font-mono)" fill="#8f3229">kv_offload_decode_config.use_fused_overlap=true</text>
 
   <rect x="474" y="408" width="396" height="84" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>

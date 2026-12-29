@@ -5,7 +5,7 @@
   <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">为什么要把「借租约」推迟到第 7 步：把本地准备耗时移出有限租约窗口</text>
 
   <!-- 轨道 1：早期方案（先借后搭） -->
-  <text x="16" y="64" font-size="14" font-weight="700" fill="#8f3229">早期方案（v0.30.0 之前）</text>
+  <text x="16" y="64" font-size="14" font-weight="700" fill="#8f3229">早期旧架构（6 文件版）</text>
   <text x="16" y="84" font-size="13" fill="#66716d">一上来先向协调器借</text>
 
   <rect x="184" y="46" width="698" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="5 3"/>
@@ -24,7 +24,7 @@
   <text x="756" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">取清单 + 分批读 + 同步还</text>
 
   <!-- 轨道 2：当前主线（先准备后借） -->
-  <text x="16" y="160" font-size="14" font-weight="700" fill="#065f56">当前主线（v0.30.0 起）</text>
+  <text x="16" y="160" font-size="14" font-weight="700" fill="#065f56">现行方案（先搭后借）</text>
   <text x="16" y="180" font-size="13" fill="#66716d">先准备并登记，再借</text>
 
   <rect x="184" y="136" width="444" height="68" rx="6" fill="#ece9df" fill-opacity="0.7" stroke="#b8bcb5" stroke-width="1.3"/>

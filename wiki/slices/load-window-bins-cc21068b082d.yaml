@@ -1,48 +1,27 @@
 pageId: load-window-bins-cc21068b082d
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  load_window_bins 的默认值 64、2–256 校验、向下取整分箱算式与 prepare_local_load_stats(load_samples) 连续切片求和在四版本间保持一致；主要演进在运行时入口：v0.32.0rc 起 MRv2 对未知子键改为告警过滤，v0.34.0 与 main 移除 MRv1 并在 mode="static" 静态模式下不实例化 STAIR。
+  两版的 load_window_bins 默认值均为 64。仍用向下取整的分界点，各段按包含的步数加权。
 matrix:
-  - aspect: 字段声明与范围校验
+  - aspect: 字段与校验
     cells:
-      releases/v0.30.0: "`StairConfig.load_window_bins: int = 64`（`L216`），合法 `2..256`，拒布尔值 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`L219`）"
-      releases/v0.34.0: "同 `v0.30.0`（`L217`）"
-      main: "同 `v0.34.0`"
-  - aspect: 局部负载分箱实现（prepare_local_load_stats）
+      releases/v0.34.0: "默认 `64`，允许 2 至 256 的整数，拒绝布尔值 [C1]"
+      main: "默认仍为 `64`，取值范围和布尔值检查不变 [C2]"
+  - aspect: 连续分箱与加权
     cells:
-      releases/v0.30.0: "直接对连续切片 `load_samples[start:end]` 求和分箱（`stair.py#L286-L297`）[C2]"
-      releases/v0.32.0rc: "与 `v0.30.0` 零 diff [C4]"
-      releases/v0.34.0: "延续 `prepare_local_load_stats(self, load_samples: torch.Tensor)` 连续切片求和与向下取整边界切分（`stair.py#L286`）[C6]"
-      main: "同 `v0.34.0`（`stair.py#L308`）[C9]"
-  - aspect: 运行时生效边界
+      releases/v0.34.0: "按时间顺序分箱，实际段数不超过样本步数 [C3]"
+      main: "仍用向下取整的分界点，各段按包含的步数加权 [C4]"
+  - aspect: 动态规划前提
     cells:
-      releases/v0.30.0: "MRv2 动态 STAIR 消费；MRv1 下写 `stair_config` 抛 `ValueError`"
-      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
-      releases/v0.34.0: "移除 MRv1；仅 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不消费本键 [C7]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 四版本均保持默认值 `64`、范围 `2..256` 及 `prepare_local_load_stats(load_samples)` 连续切片分箱实现；升级到 `v0.34.0+` 时若切为 `eplb_config.mode="static"`，动态 STAIR 规划器不会启动，`load_window_bins` 不生效。
+      releases/v0.34.0: "开启 EPLB 并选用 STAIR 时生效，静态模式跳过策略创建 [C5]"
+      main: "控制器仅在非静态且开启 EPLB 时创建策略，静态摆放仍不使用本键 [C6]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L243"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L219-L245"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L243"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L280-L335"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L217-L243"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L302-L355"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L242'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L216-L241'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L301-L352'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L77'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L65-L77'

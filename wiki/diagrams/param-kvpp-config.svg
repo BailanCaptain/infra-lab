@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 504" width="900" height="504" role="img" aria-label="kvpp_config 派生对象构造链、_NON_USER_INPUT_KEYS 静默剔除机制、size 大于 1 开启的三条运行链路及 validate 校验演进" font-family="var(--font-sans)">
   <title>kvpp_config：非用户输入派生流、size&gt;1 三条链路与 validate 校验门槛</title>
-  <desc>Factory construction flow showing enable_kvpp + TP*PCP deriving frozen KVPPConfig(size), silent stripping of hand-written kvpp_config via _NON_USER_INPUT_KEYS, the three runtime pipelines activated when size &gt; 1, and KVPPConfig.validate rules across v0.30.0–main.</desc>
+  <desc>Factory construction flow showing enable_kvpp + TP*PCP deriving frozen KVPPConfig(size), silent stripping of hand-written kvpp_config via _NON_USER_INPUT_KEYS, the three runtime pipelines activated when size &gt; 1, and KVPPConfig.validate rules in v0.34.0 and main.</desc>
   <defs>
     <marker id="kc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -66,7 +66,7 @@
   <line x1="16" y1="342" x2="884" y2="342" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
 
   <!-- Band 3: KVPPConfig.validate() Hard Gates -->
-  <text x="16" y="368" font-size="16" font-weight="700" fill="#17211f">③ KVPPConfig.validate() 四道硬校验（v0.30.0–main 四版本；不满足抛 ValueError）</text>
+  <text x="16" y="368" font-size="16" font-weight="700" fill="#17211f">③ KVPPConfig.validate() 四项检查（size &gt; 1 时执行，失败抛出 ValueError）</text>
 
   <rect x="16" y="384" width="186" height="104" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
   <text x="109" y="408" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">1. 并行互斥</text>
@@ -85,7 +85,7 @@
 
   <rect x="660" y="384" width="224" height="104" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="772" y="408" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">4. 连接器白名单</text>
-  <text x="772" y="432" text-anchor="middle" font-size="13.5" fill="#17211f">AscendStore / MooncakeV2</text>
-  <text x="772" y="454" text-anchor="middle" font-size="12.5" fill="#065f56">v0.34+ 增 Push · Mooncake 拒 D</text>
-  <text x="772" y="476" text-anchor="middle" font-size="13.5" fill="#4d5652">支持 MultiConnector 展开</text>
+  <text x="772" y="432" text-anchor="middle" font-size="13.5" fill="#17211f">AscendStore 与 Mooncake</text>
+  <text x="772" y="454" text-anchor="middle" font-size="12.5" fill="#065f56">Mooncake V2、Push 均拒纯 D</text>
+  <text x="772" y="476" text-anchor="middle" font-size="13.5" fill="#4d5652">MultiConnector 逐项校验</text>
 </svg>

@@ -1,48 +1,27 @@
 pageId: relative-balance-threshold-bcbc40e7dc87
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  relative_balance_threshold 的默认值 0.95、(0, 1] 校验、锚点更新时机与双门滞回逻辑在四版本间保持完全一致；仅 v0.34.0 与 main 新增 eplb_config.mode="static" 静态模式（静态模式下不实例化 STAIR）。
+  两版的 relative_balance_threshold 默认值均为 0.95。仍只在实际提交后更新锚点。全零窗口跳过，非零窗口无锚点时直接放行。
 matrix:
-  - aspect: 字段声明与范围校验
+  - aspect: 字段与校验
     cells:
-      releases/v0.30.0: "`StairConfig.relative_balance_threshold: float = 0.95`（`L218`），有限且 `(0, 1]`，拒布尔值 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`L221`）"
-      releases/v0.34.0: "同 `v0.30.0`（`L219`）"
-      main: "同 `v0.34.0`（`L218`）[C8]"
-  - aspect: 相对门控与锚点更新
+      releases/v0.34.0: "默认 `0.95`，允许 (0, 1]，拒绝布尔值 [C1]"
+      main: "默认仍为 `0.95`，取值范围和布尔值检查不变 [C2]"
+  - aspect: 相对门槛与锚点
     cells:
-      releases/v0.30.0: "`gated_layer_imbalance`（`stair.py#L398-L435`）在无提交锚点/`NaN` 时直接放行，有锚点时比对相对或绝对门；仅实际提交新摆法后刷新锚点 [C2]"
-      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
-      releases/v0.34.0: "算法完全一致（`4fdaeb39:stair.py#L398-L435`）[C6]"
-      main: "算法完全一致（`d9945916:stair.py#L420-L457`）[C9]"
-  - aspect: 生效前提边界
+      releases/v0.34.0: "当前均衡度除以上次提交时的预测均衡度，结果不高于门槛即放行 [C3]"
+      main: "仍只在实际提交后更新锚点。全零窗口跳过，非零窗口无锚点时直接放行 [C4]"
+  - aspect: 动态规划前提
     cells:
-      releases/v0.30.0: "需 MRv2 + `--enable-eplb` + `policy=\"stair\"`（MRv1 下写 `stair_config` 报错）"
-      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
-      releases/v0.34.0: "移除 MRv1；仅在 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不读取本键 [C7]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 四版本均保持默认 `0.95` 与「仅提交新摆法才刷新锚点」规则不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
+      releases/v0.34.0: "开启 EPLB 并选用 STAIR 时生效，静态模式跳过策略创建 [C5]"
+      main: "控制器仅在非静态且开启 EPLB 时创建策略，静态摆放仍不使用本键 [C6]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L249"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L221-L251"
-  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L249"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L218-L248"
-  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L420-L457"
-  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L219-L248'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L218-L247'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L433'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L420-L455'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L63-L77'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L65-L77'

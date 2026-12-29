@@ -21,22 +21,21 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 该参数通过 AscendConfig 的嵌套子配置输入，正确层级与校验规则是配置生效的前提
-verified:
-  - releases/v0.30.0
-updated: '2026-12-27'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么专家怎么分组搜索
   为什么存在: 副本数搜索完整走法与手算例子
   开了的代价: 段数增减的代价与零冗余边界
   段数增减的代价与放到-glm-双机: 段数增减的代价与零冗余边界
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L222'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L222-L254'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L437-L533'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L534-L641'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L60'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L456'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L223'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L223-L254'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L437-L533'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L534-L641'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1154-L1189'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L77'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -94,9 +93,9 @@ file: param-stair-replica-search-tree
 
 ## 对照源码
 
-- **字段、分组与展开实现（`v0.30.0` 基线）**：`StairConfig.replica_search_num_stages` 声明与 `1..8` 校验见 `ascend_config.py#L222-L254` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L37-L60` [C6]；`_allocate_extra_replicas`、`_expand_replica_search_stage`、`replica_candidates` 与 `incremental_replica_candidates` 见 `stair.py#L437-L641` [C3][C4][!]，`plan_layer` 槽位校验与候选循环见 `stair.py#L1154-L1189` [C5]。
+- **字段、分组与展开实现（`v0.34.0` 基线）**：`StairConfig.replica_search_num_stages` 声明与 `1..8` 校验见 `ascend_config.py#L223-L254` [C1][C2]；MRv2 控制器接入见 `worker/v2/eplb.py#L53-L77` [C6]；`_allocate_extra_replicas`、`_expand_replica_search_stage`、`replica_candidates` 与 `incremental_replica_candidates` 见 `stair.py#L437-L641` [C3][C4][!]，`plan_layer` 槽位校验与候选循环见 `stair.py#L1154-L1189` [C5]。
 - **推导与推断边界**：设 `1` 退化为纯贪心、第一段增量最小、6 专家手算示意与零冗余退化均为源码推导 [D]；贪心粗分数可能错过摆放更优方案为算法动机推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认 `4` 与范围 `1–8` [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 记录默认 `4` 与范围 `1–8` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `replica_search_num_stages` 下的规划耗时与峰均比改善实测对照。
 
 ## 参数定义（自动生成）
@@ -109,8 +108,8 @@ file: param-stair-replica-search-tree
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `4` |
-| 定义 | `vllm_ascend/ascend_config.py:222` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:223` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -125,11 +124,9 @@ if not 1 <= self.replica_search_num_stages <= 8:
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_num_stages` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_num_stages` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

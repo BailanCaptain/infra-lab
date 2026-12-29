@@ -1,12 +1,18 @@
 mode: native-svg
 id: param-enable-force-eplb-round-robin
 caption: >-
-  enable_force_eplb 与真实 EPLB 的作用对象对照（保留 topk_weights 仅覆写 topk_ids 致精度失效），以及单表轮转映射 [[6,3],[7,0]] 与跨 rank 累加产生 [4,4,4,0] 偏斜的边界。
+  强制轮转会覆盖专家编号，保留原门控权重。示意中一张表能让两卡各收两个槽位，换成四卡后，多张表的偏移却会重合，合计分布为 [4, 4, 4, 0]。
 size: [900, 480]
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/force_eplb.py#L24-L144
-    symbols: [_build_or_get_topk, build_force_eplb_topk, get_force_eplb_topk, _build_round_robin_topk]
-  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/routed_experts.py#L535-L556
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112
+    symbols: [_build_or_get_topk, get_force_eplb_topk, _build_round_robin_topk]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/routed_experts.py#L530-L556
     symbols: [get_force_eplb_topk, enable_force_load_balance]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L690-L696
-    symbols: [enable_force_eplb, dynamic_eplb]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L829-L836
+    symbols: [enable_force_eplb]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122
+    symbols: [enable_force_eplb]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L309
+    symbols: [EplbConfig, mode]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/router/fused_topk_router.py#L191-L201
+    symbols: [expert_replica_routing_table]

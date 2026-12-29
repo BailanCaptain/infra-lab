@@ -1,0 +1,33 @@
+pageId: runtime-config-path-e23e596c2a2e
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两个提交都接受已有的 runtime_config_path 顶层参数，写入位置与启动覆盖层、热重载分别配置。
+matrix:
+  - aspect: 路径输入
+    cells:
+      releases/v0.34.0: "默认 `None`，非 `null` 值必须为字符串。 [C1][C2]"
+      main: "默认 `None`，非 `null` 值必须为字符串。 [C3][C4]"
+  - aspect: 解析
+    cells:
+      releases/v0.34.0: "省略时使用工作目录下的 `runtime/config/runtime_config.json`。 [C5][S6]"
+      main: "省略时使用工作目录下的 `runtime/config/runtime_config.json`。 [C7][S8]"
+  - aspect: 持久化
+    cells:
+      releases/v0.34.0: "启动时写入者覆盖旧文件，热重载跟踪后续修改。 [C9][S10]"
+      main: "启动时写入者覆盖旧文件，热重载跟踪后续修改。 [C11][S12]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L708'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L70-L105'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L722'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/__init__.py#L70-L105'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L442-L487'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/runtime_config.md#L1-L5'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L442-L487'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/runtime_config.md#L1-L5'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L705-L744'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/runtime_config.md#L7-L9'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L705-L744'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/runtime_config.md#L7-L9'

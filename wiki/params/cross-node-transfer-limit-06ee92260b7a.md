@@ -11,22 +11,22 @@ aliases:
   - STAIR cross node transfer limit
 origin: seed
 evidence: C
-verified:
-  - releases/v0.30.0
-updated: '2026-12-02'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 它管什么声明默认与-gloo-回退收紧的区别
   为什么存在: 为什么按节点双向封顶与打平排序规则
   开了的代价: 调紧放宽与多键耦合边界
   调紧放宽的代价与放到-glm-双机: 跨两台机器交换一对专家要搬多少权重
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L221'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L221-L252'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L680-L738'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L739-L842'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L437-L465'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L222'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L222-L252'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L680-L738'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L739-L842'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L1183-L1218'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L270-L301'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L24'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 relations:
@@ -105,20 +105,18 @@ file: param-stair-transfer-limits
 
 ## 对照源码
 
-- **字段、校验与 Gloo 收紧（`v0.30.0` 基线）**：`StairConfig.cross_node_transfer_limit` 声明与 `≥ -1` 校验见 `ascend_config.py#L221-L252` [C1][C2]；未指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时仅收紧未显式填写项见 `patch_eplb.py#L152-L240` [C6][!]。
-- **节点额度与平局排序实现**：`_has_feasible_migration_sources` 与 `_migration_sources` 双向卡/节点额度匹配见 `stair.py#L680-L842` [C3][C4]；`plan_layer` 的 mean/p95 过滤与 `1e-9` 并列排序（优先少跨节点）见 `stair.py#L1183-L1218` [C5]。
+- **字段、校验与 Gloo 收紧（`v0.34.0` 基线）**：`StairConfig.cross_node_transfer_limit` 声明与 `≥ -1` 校验见 `ascend_config.py#L222-L252` [C1][C2]；未指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时仅收紧未显式填写项见 `patch_eplb.py#L162-L249` [C6][!]。
+- **节点额度与平局排序实现**：`_has_feasible_migration_sources` 与 `_migration_sources` 双向卡/节点额度匹配见 `stair.py#L680-L842` [C3][C4]；`plan_layer` 的 mean/p95 过滤与平局排序（优先少跨节点）见 `stair.py#L1183-L1218` [C5]，容差 `1e-9` 见 `stair.py#L24` [C8]。
 - **推导与推断边界**：全局上界 `节点数 × 上限`、单节点不生效、写 `0` 禁止从外机引入本机当前没有的专家以及双机单层至多对调一对（$2W$）均为静态推导 [D]；按节点而非按卡计数的出口链路解释为工程推断 [I]。
-- **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L465` 列出默认 `-1`、范围 `-1` 或非负整数，并给出 `cross_node_transfer_limit: 0` 示例 [S7]。
+- **官方文档**：`v0.34.0` 官方文档 `expert_parallelism_load_balancer.md#L270-L301` 列出默认 `-1`、范围 `-1` 或非负整数，并给出 `cross_node_transfer_limit: 0` 示例 [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同跨节点限额下的实际跨机传输耗时与均衡度实测对照。
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.cross_node_transfer_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.cross_node_transfer_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与版本对照。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |
 
@@ -132,8 +130,8 @@ file: param-stair-transfer-limits
 | 所属类 | `StairConfig` |
 | 类型 | `int` |
 | 默认表达式 | `-1` |
-| 定义 | `vllm_ascend/ascend_config.py:221` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:222` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="enable_force_eplb 路由覆写机制与跨 rank 偏斜示意" font-family="var(--font-sans)">
   <title>enable_force_eplb 与 EPLB 区别及轮转映射边界</title>
-  <desc>Left: Comparison of real EPLB weight migration versus enable_force_eplb overwriting topk_ids after log2phy while keeping topk_weights. Right: Round-robin arithmetic example [[6,3],[7,0]] and EP4 cross-rank skew [4,4,4,0].</desc>
+  <desc>Left: Comparison of real EPLB weight migration versus enable_force_eplb overwriting topk_ids after routing while keeping topk_weights. Right: Round-robin arithmetic example [[6,3],[7,0]] and EP4 cross-rank skew [4,4,4,0].</desc>
   <defs>
     <marker id="fe-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -17,8 +17,8 @@
   <line x1="448" y1="14" x2="448" y2="466" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
 
   <!-- LEFT HALF: EPLB vs enable_force_eplb -->
-  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. 改的对象完全不同：搬权重 vs 覆写路由</text>
-  <text x="16" y="50" font-size="13.5" fill="#66716d">名字虽带 EPLB，实为只测带宽上限的压测夹具</text>
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. 真实 EPLB 调整摆放，强制轮转改写编号</text>
+  <text x="16" y="50" font-size="13.5" fill="#66716d">仅用于压测，不能用来评估模型精度</text>
 
   <!-- Real EPLB strip -->
   <text x="16" y="82" font-size="14.5" font-weight="700" fill="#065f56">✓ 正常 EPLB（保精度）</text>
@@ -29,8 +29,8 @@
   <line x1="144" y1="119" x2="168" y2="119" stroke="#087f73" stroke-width="1.7" marker-end="url(#fe-arr-teal)"/>
 
   <rect x="172" y="92" width="118" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="231" y="114" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">log2phy 查表</text>
-  <text x="231" y="135" text-anchor="middle" font-size="13.5" fill="#4d5652">搬专家权重位置</text>
+  <text x="231" y="114" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">查副本映射表</text>
+  <text x="231" y="135" text-anchor="middle" font-size="13.5" fill="#4d5652">定位物理槽位</text>
 
   <line x1="292" y1="119" x2="316" y2="119" stroke="#087f73" stroke-width="1.7" marker-end="url(#fe-arr-teal)"/>
 
@@ -42,7 +42,7 @@
   <text x="16" y="180" font-size="14.5" font-weight="700" fill="#8f3229">✗ enable_force_eplb=true（精度失效）</text>
 
   <rect x="16" y="190" width="126" height="72" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
-  <text x="79" y="212" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">log2phy 后</text>
+  <text x="79" y="212" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">路由返回后</text>
   <text x="79" y="234" text-anchor="middle" font-size="13" fill="#4d5652">含 mix_placement</text>
   <text x="79" y="254" text-anchor="middle" font-size="13" fill="#66716d">共享专家末列</text>
 
@@ -65,13 +65,13 @@
 
   <rect x="16" y="310" width="416" height="60" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="28" y="334" font-size="14" font-weight="700" fill="#936300">① 排在 elif enable_force_load_balance 之前</text>
-  <text x="28" y="357" font-size="13.5" fill="#4d5652">连 profile / dummy run 的随机均衡也会被它直接覆盖</text>
+  <text x="28" y="357" font-size="13.5" fill="#4d5652">探测阶段也优先使用轮转编号，跳过随机均衡</text>
 
   <rect x="16" y="380" width="416" height="88" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="28" y="402" font-size="14" font-weight="700" fill="#8f3229">② 互斥校验（按版本分叉，四版均不拦 --enable-eplb）</text>
-  <text x="28" y="423" font-size="12.5" fill="#4d5652">v0.30/32rc：仅拦旧 MRv1 dynamic_eplb（MoE）抛 ValueError</text>
-  <text x="28" y="442" font-size="12.5" fill="#4d5652">v0.34+/main：移除旧互斥，改拦 expert_offload_config</text>
-  <text x="28" y="460" font-size="12" fill="#66716d">注：MRv2 开 --enable-eplb 不会报错，测真实 EPLB 须手关</text>
+  <text x="28" y="402" font-size="14" font-weight="700" fill="#8f3229">② 专家卸载会报错，真实 EPLB 需手动检查</text>
+  <text x="28" y="423" font-size="12.5" fill="#4d5652">开启专家卸载时，校验器拒绝强制轮转。</text>
+  <text x="28" y="442" font-size="12.5" fill="#4d5652">--enable-eplb 不会自动关闭强制轮转。</text>
+  <text x="28" y="460" font-size="12" fill="#66716d">评估动态或静态摆放前，设 enable_force_eplb=false。</text>
 
   <!-- RIGHT HALF: Single-table vs Cross-rank skew -->
   <text x="468" y="28" font-size="16" font-weight="700" fill="#17211f">B. 单表均匀 ≠ 跨 rank 合计均匀（示意）</text>
@@ -125,7 +125,7 @@
 
   <text x="468" y="386" font-size="13.5" font-weight="700" fill="#8f3229">目标 R3 (E6,E7)</text>
   <rect x="610" y="370" width="12" height="22" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="3 2"/>
-  <text x="634" y="386" font-size="14" font-weight="700" fill="#8f3229">0 槽（完全空闲！）</text>
+  <text x="634" y="386" font-size="14" font-weight="700" fill="#8f3229">0 槽（未分到任务）</text>
 
   <!-- Takeaway strip -->
   <rect x="468" y="408" width="416" height="56" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>

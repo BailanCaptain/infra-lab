@@ -5,7 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起新增的原生分块 FP8 检查点执行模式开关（Literal["mxfp8", "native"]，默认 "mxfp8"）；仅在 Ascend 950 上对 quant_method="fp8" 生效，决定加载时重排为 MXFP8 还是保留原始 128×128 分块 FP8 缩放直接做矩阵乘。
+  原生分块 FP8 检查点执行模式开关（Literal["mxfp8", "native"]，默认 "mxfp8"）；仅在 Ascend 950 上对 quant_method="fp8" 生效，决定加载时重排为 MXFP8 还是保留原始 128×128 分块 FP8 缩放直接做矩阵乘。
 aliases:
   - additional_config.fp8_mode
   - AscendConfig.fp8_mode
@@ -27,23 +27,19 @@ relations:
   - to: ascend-config-system
     kind: builds-on
     note: 属于 AscendConfig 顶层字面量字段，由 AscendFp8Config.get_quant_method 读入并做硬错误校验
-verified:
-  - releases/v0.30.0
-updated: '2026-12-06'
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 两种模式的执行路径差异
   开了的代价: 生产边界与防坑速查表
 sources:
-  - >-
-    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L744
-  - 'vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
-  - 'vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L101-L194'
-  - 'vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L65-L78'
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L68
-  - >-
-    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/quantization.md#L105-L135
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L730'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L101-L211'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L65-L78'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L69'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/quantization.md#L105-L135'
 rawSources:
   - >-
     raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
@@ -52,14 +48,14 @@ rawSources:
 
 `fp8_mode` 控制**上游原生分块 FP8 检查点（`config.json` 中 `quant_method: "fp8"` 且携带 `weight_block_size` 与动态激活）在 Ascend 950（A5）上的权重排布与矩阵乘算子路径**。
 
-在 `v0.30.0` 和 `v0.32.0rc` 中，昇腾对原生分块 FP8 只有单一转换路径（在 950 上转成 MXFP8，在 A2/A3 上甚至会静默反量化回 BF16）。自 `v0.34.0` 起，插件一方面在 Atlas A2/A3 上改为启动期直接抛 `NotImplementedError` 拒载，另一方面在 Ascend 950 上新增 `fp8_mode` 顶层字段（默认 `"mxfp8"`），允许用户显式切换到保留原始 128×128 分块缩放的 `"native"` 路径：
+Ascend 950 默认把检查点权重转换为 MXFP8。若要保留原始 128×128 分块缩放，可在 `--additional-config` 顶层选择 `"native"`。Atlas A2/A3 缺少所需的 FP8 矩阵乘能力，加载时会抛 `NotImplementedError`。
 
 ```bash
 # Ascend 950 默认路径（不传或显式指定 mxfp8：加载时重排为 MXFP8，当前速度更快）
 vllm serve /models/DeepSeek-R1-FP8 \
   --tensor-parallel-size 8
 
-# Ascend 950 显式启用原生 128x128 分块 FP8 路径（保留原权重与缩放因子，禁动态 EPLB 与 Fused MC2）
+# Ascend 950 显式启用原生 128x128 分块 FP8 路径（保留原权重与缩放因子，关闭 EPLB，MoE 层还需关闭 Fused MC2）
 vllm serve /models/DeepSeek-R1-FP8 \
   --tensor-parallel-size 8 \
   --additional-config '{"fp8_mode": "native"}'
@@ -77,7 +73,6 @@ vllm serve /models/DeepSeek-R1-FP8 \
 | `"mxfp8"`（默认） | 加载时反量化再重排为 MXFP8（每 32 个元素共享 1 个 `E8M0` 缩放因子），走 MXFP8 矩阵乘 | 当前性能更快，兼容非 128×128 分块、`--enable-eplb` 与 `enable_fused_mc2` |
 | `"native"`（显式可选） | 保留检查点原始 float8 权重与 `[128, 128]` 块缩放，直接走分块 FP8 矩阵乘（`NATIVE_FP8_METHOD`） | 显式选择，不满足约束时直接抛 `ValueError`，绝不静默降级回 `"mxfp8"` |
 | 演进预期 | 官方文档明确标注 `"native"` 优化追平后将成为唯一路径 | 届时 `fp8_mode` 与 MXFP8 重排路径计划废弃并移除 |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | `v0.30.0` 与 `v0.32.0rc` 传此键会触发 `extra="forbid"` 启动报错 |
 
 ## 两种模式的执行路径差异
 
@@ -95,14 +90,14 @@ vllm serve /models/DeepSeek-R1-FP8 \
 | --- | --- | --- | --- |
 | 启动期硬拦截 | 在 Atlas A2 或 A3 上加载原生分块 FP8 检查点（无论 `fp8_mode` 取何值） | `_require_fp8_weight_matmul` 抛 `NotImplementedError` 拒载 | 在 A2/A3 上改用该模型的 BF16 权重，或用 ModelSlim / `llm-compressor` 重新量化后的检查点 |
 | 启动期硬拦截 | `fp8_mode="native"` 且检查点 `weight_block_size != [128, 128]` | `_use_native_fp8` 直接抛 `ValueError`，拒绝静默降级 | 保持默认 `fp8_mode="mxfp8"` 以通过反量化重排路径运行该检查点 |
-| 启动期硬拦截 | `fp8_mode="native"` 且开启 `--enable-eplb` | 动态 EPLB 维护逐专家权重列表，原生分块 FP8 分组矩阵乘暂不支持，直接抛 `ValueError` | 关闭 `--enable-eplb`，或改回默认 `fp8_mode="mxfp8"` |
+| 启动期硬拦截 | `fp8_mode="native"` 且开启 `--enable-eplb` | 原生分块 FP8 不支持动态 EPLB 所用的逐专家权重列表。校验直接检查 `enable_eplb`，静态模式也会抛 `ValueError` | 关闭 `--enable-eplb`，或改回默认 `fp8_mode="mxfp8"` |
 | 启动期硬拦截 | `fp8_mode="native"` 且 MoE 层同时开启 `enable_fused_mc2`（非 `0`） | 融合 MC2 / MegaMoE 尚无分块 FP8 量化模式，直接抛 `ValueError` | 显式设置 `enable_fused_mc2: 0`，或改回默认 `fp8_mode="mxfp8"` |
 | 性能与版本演进提醒 | 在 Ascend 950 上盲目把线上默认切到 `"native"` | 官方文档标注 `"mxfp8"` 当前吞吐更快，`"native"` 仍在性能优化阶段 | 生产部署先用默认 `"mxfp8"`，对精度敏感或需对齐原生分块布局时再实测评估 `"native"` |
 
 ## 对照源码
 
-- **字段定义与文档**：`AscendConfig.fp8_mode: Literal["mxfp8", "native"] = "mxfp8"` 见 `ascend_config.py#L744` [C1]；官方说明与后续废弃计划见 `additional_config.md#L68` [S5] 与 `quantization.md#L105-L135` [S6]。
-- **硬件拦截与三项原生硬校验**：`_require_fp8_weight_matmul` 与 `_use_native_fp8`（校验 `[128, 128]`、`enable_eplb` 与 `is_moe and enable_fused_mc2`）见 `fp8_config.py#L24-L80` [C2]；`AscendFp8Config.get_quant_method` 与 `AscendDeepseekV4FP8Config` 分流见 `fp8_config.py#L101-L194` [C3]；常量 `NATIVE_FP8_BLOCK_SIZE = 128` 见 `fp8_block.py#L65-L78` [C4]。
+- `fp8_mode` 的声明与默认值见 [C1]，两种布局的官方说明及性能取舍见 [S5][S6]。
+- `_require_fp8_weight_matmul` 和 `_use_native_fp8` 依次检查硬件、块尺寸、EPLB 及 MoE 融合路径 [C2]。块宽常量为 `128` [C4]，`get_quant_method` 决定具体实现 [C3]。
 - **待核**：尚缺本工作区 Ascend 950 实机上 `"mxfp8"` 与 `"native"` 的吞吐与评测精度实测对比 [D][!]。
 
 ## 参数定义（自动生成）
@@ -115,8 +110,8 @@ vllm serve /models/DeepSeek-R1-FP8 \
 | 所属类 | `AscendConfig` |
 | 类型 | `Literal['mxfp8', 'native']` |
 | 默认表达式 | `'mxfp8'` |
-| 定义 | `vllm_ascend/ascend_config.py:744` [C1] |
-| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
+| 定义 | `vllm_ascend/ascend_config.py:730` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -126,11 +121,9 @@ vllm serve /models/DeepSeek-R1-FP8 \
 
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.fp8_mode` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.fp8_mode` 字段定义。定义存在不等于配置可写或运行时可用，生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| main | 有 | `d9945916` |
-| releases/v0.30.0 | 无 | `c09d3e20` |
-| releases/v0.32.0rc | 无 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

@@ -1,0 +1,24 @@
+pageId: kv-trace-7927dd9521ca
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0]
+updated: '2026-12-29'
+summary: >-
+  只有基线提供 KVTraceConfig，main 启动前应删除 kv_trace，包括显式关闭的配置。
+matrix:
+  - aspect: 字段
+    cells:
+      releases/v0.34.0: "`enabled` 是严格布尔值，默认关闭，`action` 默认为 `log`。 [C1][C2]"
+      main: "`enable_kv_nz` 与 `kv_pool_range_debug` 之间的 `kv_trace` 已删除。 [C3]"
+  - aspect: 启动与执行
+    cells:
+      releases/v0.34.0: "按开关安装观察器，`raise` 会拦截违规输出。 [C4][S5]"
+      main: "未知键通常触发 `ValidationError`，能发现 `vllm_omni` 时告警并过滤，两种路径均无法启用追踪。 [C6][C7]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L681'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/kv_trace/kv_trace_config.py#L12-L25'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L693-L697'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/kv_trace/kv_trace_runner.py#L21-L123'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/kv_trace.md#L102-L106'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2137-L2159'
+  - 'vllm-ascend@d9945916:vllm_ascend/config_utils.py#L32-L50'

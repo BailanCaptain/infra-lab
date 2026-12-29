@@ -1,48 +1,33 @@
 pageId: quantized-all-reduce-config-3cc69e492011
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  v0.30.0 与 v0.32.0rc 尚未引入 `quantized_all_reduce_config`；v0.34.0 起正式引入包含 `enable`、`min_numel`（默认 `None` 按设备/TP 自选）与 `quant_dtype`（A2 默认 `int8`、A5 默认 `mxfp8`）三子键的 `QuantizedAllReduceConfig` 及 `int8_all_reduce.py` / `mxfp8_all_reduce.py` 双后端，main 保持一致。
+  两版均默认关闭量化规约。A2 默认使用 INT8，A5 默认使用 MXFP8，硬件和 TP 规模限制仍然适用。
 matrix:
-  - aspect: 字段定义与三子键默认
+  - aspect: 配置与校验
     cells:
-      releases/v0.30.0: "无此字段（标准环境拒收未知键）"
-      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）"
-      releases/v0.34.0: "`QuantizedAllReduceConfig` (`#L739`)：含 `enable=False`、`min_numel=None`（A2 `int8` 按 TP 取 16/32/60 MiB，A5 `mxfp8` 取 32 MiB）与 `quant_dtype`（A5 默认 `'mxfp8'`，其余默认 `'int8'`）[C3]"
-      main: "同 `v0.34.0` (`#L757`)"
-  - aspect: 硬件与 TP 启动校验及 SP 互斥
+      releases/v0.34.0: "默认 `enable=False`。INT8 要求 TP 不超过 8，A5 强选 INT8 须填 `min_numel` [C1][C2]"
+      main: "默认 `enable=False`。INT8 要求 TP 不超过 8，A5 强选 INT8 须填 `min_numel` [C3][C4]"
+  - aspect: 序列并行
     cells:
-      releases/v0.30.0: "—"
-      releases/v0.32.0rc: "—"
-      releases/v0.34.0: "`int8` 要求 `TP <= 8` 且 A5 强选 `int8` 须显式传 `min_numel`；`mxfp8` 仅限 A5 且 `TP∈{2,4,8}`；遇 FlashComm1 + MoE SP 自动告警置 `enable=False` [C4]"
-      main: "同 `v0.34.0`"
-  - aspect: 通信器双后端实现
+      releases/v0.34.0: "有效 FlashComm1 与 MoE 序列并行同时开启会禁用量化规约 [C5]"
+      main: "有效 FlashComm1 与 MoE 序列并行同时开启会禁用量化规约 [C6]"
+  - aspect: 后端与阈值
     cells:
-      releases/v0.30.0: "—"
-      releases/v0.32.0rc: "—"
-      releases/v0.34.0: "`NPUCommunicator` 按 `quant_dtype` 挂载 `QuantizedAllReduce` (`int8_all_reduce.py`) 或 `Mxfp8AllReduce` (`mxfp8_all_reduce.py`)；超大非 TP 组与不达标张量自动回退原生 BF16 [C6]"
-      main: "同 `v0.34.0`"
-notes: |
-  ### 升级关注点
-  - 该配置自 `v0.34.0` 起引入并原生支持 A2 `int8` 与 A5 `mxfp8` 双后端；在 Atlas A5 上若想强制使用 `quant_dtype="int8"`，必须显式传入 `min_numel`（A5 无内置 int8 分 TP 标定门槛），否则启动会直接抛 `ValueError`。
+      releases/v0.34.0: "按精度挂载通信器。A2 的 TP 2、4、8 门槛分别为 16、32、60 MiB，A5 的 MXFP8 为 32 MiB [C7][C8][C9]"
+      main: "按精度挂载通信器。A2 的 TP 2、4、8 门槛分别为 16、32、60 MiB，A5 的 MXFP8 为 32 MiB [C10][C11][C12]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L739"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L377-L454"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L876-L888"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L195"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L757"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L376-L454"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L897-L905"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L739'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L404-L452'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L757'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L403-L451'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L876-L887'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L894-L905'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/npu_communicator.py#L70-L106'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L153'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L53'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/npu_communicator.py#L174-L210'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L153'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L53'

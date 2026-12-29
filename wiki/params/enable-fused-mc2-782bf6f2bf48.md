@@ -3,7 +3,7 @@ id: enable-fused-mc2-782bf6f2bf48
 title: enable_fused_mc2
 type: param
 summary: >-
-  控制 MoE 层是否把 Dispatch 分发、路由专家 FFN 与 Combine 归约融合成单个通算融合大算子 FUSED_MC2（dispatch_ffn_combine 或 CANN MegaMoe）；取代旧环境变量 VLLM_ASCEND_ENABLE_FUSED_MC2，v0.30.0/v0.32.0rc 支持 0/1/2，v0.34.0/main 新增 3 档融合共享专家。
+  enable_fused_mc2 控制混合专家层的跨卡分发、专家计算和结果合并能否放进同一个算子。默认值为 0，档位 3 还会尝试把共享专家并入 MegaMoE。
 aliases:
   - enable_fused_mc2
   - MoE 通算融合开关
@@ -17,71 +17,87 @@ relations:
   - to: multistream-overlap-shared-expert-8d7558953faf
     kind: conflicts-with
     note: enable_fused_mc2=1（含 2/3 归一后）会自动强制关闭多流共享专家重叠
-verified:
-  - releases/v0.30.0
+verified: [releases/v0.34.0]
 origin: seed
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-29'
 sources:
-  - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L605'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L661-L672'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L840-L860'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1005-L1010'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L297-L413'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L343'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L580-L611'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/lora/fused_moe.py#L176-L180'
+  - 'vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/ascend_config.py#L715'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L715-L719'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L781-L800'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L909-L935'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1038'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1069-L1072'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1095-L1112'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1144'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L87-L97'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L333-L389'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L432-L452'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L429-L528'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L676-L696'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L532-L544'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/moe_comm_method.py#L573-L641'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/fused_moe.py#L183-L188'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L200-L261'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1216-L1311'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L70'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
 ## 它控制什么，四个整数档位怎么选？
 
-`enable_fused_mc2` 控制 **MoE（混合专家）** 模型的路由专家是否把跨卡分发（Dispatch）、专家两层前馈矩阵乘（FFN）与结果收回合并（Combine）融合成单个 **通算融合大算子（`FUSED_MC2`，即 `dispatch_ffn_combine` 或 `CANN MegaMoe`）**；它默认 `0`（关闭），已取代旧环境变量 `VLLM_ASCEND_ENABLE_FUSED_MC2`。
-
-## 为什么存在
-
-在常规 `AllToAll` 或标准分段 `MC2`（矩阵乘通信并行原语）路径下，一个 MoE 路由层至少要依次调用 Token 分发、门控上投影（GMM1）、激活量化、下投影（GMM2）与通信聚合多颗算子。每两步之间的算子发射延迟和全局显存（GM）读写都会拉长中小批量的 Decode 尾延迟（选路全貌见 [MoE 通信与分发策略](../concepts/moe-comm-dispatch.md)）。
-
-`FUSED_MC2` 把这一整段压缩进单个片上通算融合核，减少核调度与显存往返，并按融合深度划出四个整数档位：
-
-- **`0`（默认）**：关闭通算融合，走常规 `MC2` / `AllToAll` / `AllGather` 选路。
-- **`1`（`dispatch_ffn_combine`）**：常规通算融合算子，主要面向 Atlas A3 上的 W8A8 模型（需量化权重预融合缩放偏置 `w1_scale_bias` / `w2_scale_bias`），要求 `ep_world_size <= 32`。
-- **`2`（`CANN MegaMoe`）**：借助 `cann_ops_transformer` 算子包提供的 `MegaMoe` 融合算子与独立对称缓冲（symmetric buffer）。在 `v0.30.0` 校验期内先探测包并记录 MegaMoe 标记，再把字段内部归一为 `1`。
-- **`3`（`v0.34.0+` 新增：`MegaMoe + 共享专家融合`）**：进一步把共享专家并入同一个 `MegaMoe` 算子，支持 **Atlas A5（MXFP）与 Atlas A3（INT8：`W8A8`/`W4A8` 路由 + `W8A8` 共享）** 的非 Latent-MoE 模型，仅 Atlas A2 / 310P 抛 `NotImplementedError`（详见 [megamoe_shared_expert_fusion](megamoe-shared-expert-fusion-5a99901d47e6.md)）。
+在 [MoE 通信与分发](../concepts/moe-comm-dispatch.md) 中，路由器为每个词元挑选专家。常规路径先跨卡分发，再做两次矩阵乘和中间的激活，最后把结果送回。把这几步交给一个算子，有机会减少下发次数和显存读写。共享专家处理每个词元，是否把这部分工作一并交给融合算子，正是档位 `2` 和 `3` 的区别。
 
 ## 事实表
 
-| 项 | 值 | 意味着什么 |
+`--additional-config '{"enable_fused_mc2": 3}'` 中填的是整数。输入校验只接受下面四档，其他整数触发 `ValueError`。环境变量 `VLLM_ASCEND_ENABLE_FUSED_MC2` 已不再受支持。
+
+| 档位 | 请求的计算路径 | 选用条件 |
 | --- | --- | --- |
-| 取值范围（`v0.30.0` / `v0.32.0rc`） | `0` / `1` / `2` | `0` 关闭；`1` 启用 `dispatch_ffn_combine`；`2` 尝试启用 `CANN MegaMoe`；传 `3`（或范围外整数）会在 `derive_and_validate` 触发 `AssertionError` |
-| 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，支持 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE；范围外整数在输入校验期抛 `ValueError` |
-| Atlas A2 选路（`v0.30.0` / `v0.32.0rc`） | 不走 `FUSED_MC2` | 早期策略只按容量与专家密度选标准 `MC2` 或 `ALLGATHER`，传 `1/2` 不进入融合路径 |
-| Atlas A2 选路（`v0.34.0` / `main`） | 开放 `FUSED_MC2` 快速路径（`1/2`） | 在容量与专家密度判据前优先匹配 `use_cann_megamoe`（`2`）或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32`；传 `3` 仍直接抛 `NotImplementedError` |
-| Atlas A3 选路 | `FUSED_OR_CAPACITY` | `use_cann_megamoe` 为真，或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32` 时进 `FUSED_MC2`（非 MiniMax M3 模型未装 `cann_ops_transformer` 传 `2` 会保留 `1` 走 `dispatch_ffn_combine`） |
-| Atlas A5 选路 | `CAPACITY_AND_WORLD_SIZE` | `enable_fused_mc2 == 1` 且支持 MegaMoe 时进入 `FUSED_MC2`；不兼容量化的投机草稿层自动绕过 |
-| 告警回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe，或命中限幅 SwiGLU | 打印告警并将 `enable_fused_mc2` 重置回 `0`；`v0.34.0`/`main` 中限幅 SwiGLU 先清 `enable_fused_mc2`（保留 `multistream_overlap_shared_expert`），但会先跑完档位 `3` 的硬件/模型校验再清派生标志 |
-| 自动覆写互斥 | `multistream_overlap_shared_expert` | `enable_fused_mc2=1`（含 `2/3` 归一且未退回 `0`）打印 warning 告警并把共享专家多流重叠改回 `False` |
-| 旁路与硬报错 | LoRA+EP 旁路 `ALLTOALL`；`hierarchy` / MiniMax M3 无 MegaMoe 报错 | `mc2_comm_alg == "hierarchy"`（分层集合通信算法）抛 `ValueError`；MiniMax M3 传 `1` 或未装 `cann_ops_transformer` 时传 `2` 均抛 `AssertionError` |
+| `0`（默认） | 关闭 `FUSED_MC2` | 仍可按设备和批量选普通 MC2、AllToAll 或 AllGather |
+| `1` | `dispatch_ffn_combine` | A2 / A3 的快速路径要求 EP 组不超过 32 卡，执行时需要 `w1_scale_bias` 和 `w2_scale_bias` |
+| `2` | CANN MegaMoE，单独计算共享专家 | 探测 `cann_ops_transformer`，按需申请对称缓冲区 |
+| `3` | MegaMoE + 共享专家融合 | 派生 `megamoe_shared_expert_fusion=True`，支持 A5 的 MXFP 和 A3 的 INT8 路径，拒绝 latent-MoE |
+
+## 为什么存在
+
+共享专家处理本卡词元，融合后无需为它额外分发或回收词元。路由专家仍需跨卡交换数据。要确认档位 `3` 是否生效，先看配置，再看本次前向。
+
+输入校验把 `2` 和 `3` 都归一为 `1`，用实例字段 `_megamoe_supported` 记录包是否可用。只有 `3` 请求[共享专家融合](megamoe-shared-expert-fusion-5a99901d47e6.md)。因此日志里看到 `1`，还无法判断最终执行了哪颗算子。
+
+前向上下文根据设备和本批请求选路。未开专家并行（EP）或 EP 只有一张卡时走 `ALLGATHER`。多卡 EP 配 LoRA 时，正常前向和探测用的空跑都提前转到 `ALLTOALL`。直接调用 LoRA 的融合路径还会遇到防御性断言。
+
+| 硬件 | 多卡 EP、无 LoRA 时如何判断 |
+| --- | --- |
+| A2 / A3 | 优先检查 `use_cann_megamoe`，要求硬件支持、包可用、开关归一后为 1 且 `1 < EP ≤ 64`。否则再查 `EP ≤ 32` 的普通融合路径 |
+| A5 | 选路还要检查 MegaMoE 支持状态。投机解码的草稿层量化格式不兼容时，跳过融合路径 |
+| 310P | 通信策略固定使用 `ALLGATHER` |
+
+**档位 3 还要检查共享专家本身。** A3 的路由专家可以用 W8A8 或 W4A8，共享专家须为 W8A8。混合精度还要求 CANN 接口能分别描述两组权重。若共享专家已加入[细粒度 TP 组](finegrained-tp-config-05b83fcdcf7d.md)，或有独立的输出门控，就保留单独前向，不把它并入 MegaMoE。
 
 ## 开了的代价与常见坑
 
-1. **与共享专家多流重叠存在告警覆盖互斥（限幅 SwiGLU 降级顺序细节）**：同时配置 `multistream_overlap_shared_expert: true` 和 `enable_fused_mc2: 1`（或 `2` / `3`）且未退回 `0` 时，校验器会打印 warning 告警并把 `multistream_overlap_shared_expert` 无条件写回 `False`，不会叠加「双重加速」。在 `v0.34.0`/`main` 中，若模型命中逐层 SwiGLU 限幅回退，会**先于**该互斥校验将 `enable_fused_mc2` 降为 `0`（从而保留 `multistream_overlap_shared_expert`），但会故意把 `_megamoe_supported` 与 `megamoe_shared_expert_fusion` 留到 `_validate_megamoe_shared_expert_fusion` 执行完之后才清零——因此即便命中限幅 SwiGLU，在不支持档位 `3` 的 Atlas A2 / 310P 或 Latent-MoE 上设 `3` 仍会抛 `NotImplementedError` 终止启动。
-2. **传 `2` 时的两类不同回退**：校验期先把 `2` 归一成 `1` 并探测 `cann_ops_transformer` 包。若已装包但当前模型结构不支持 MegaMoe，会把 `enable_fused_mc2` 清零为 `0`；若环境压根没装 `cann_ops_transformer`，`enable_fused_mc2` 在输入校验期先保留为 `1`，随后进入 `derive_and_validate`：无逐层 SwiGLU 限幅的普通模型在 A3（`ep <= 32`）会继续走 `dispatch_ffn_combine`、A5 退回常规选路；命中逐层 SwiGLU 限幅的普通模型会在 `fallback_for_swiglu_limits` 降回 `0`（并保留 `multistream_overlap_shared_expert`）；而 **MiniMax M3（无论传 `2` 还是 `v0.34.0+` 传 `3`，只要未装该包）会在 SwiGLU 限幅回退之前直接撞上 `AssertionError` 报错退出**（因为 `dispatch_ffn_combine` 不支持 MiniMax M3 SwiGLU-OAI）。
-3. **LoRA 旁路与启动硬报错边界**：MoE + LoRA + EP 在正常推理前向与 `_dummy_run` 中会被 `select_moe_comm_method()` 提前旁路到 `MoECommType.ALLTOALL`（不报错也不改字段值）；`lora/fused_moe.py` 的 `AssertionError` 只是绕过前向上下文直调融合路径时的防御断言。真正会在启动期直接失败的是：`mc2_comm_alg: "hierarchy"`（`ValueError`）、MiniMax M3 无 MegaMoe 时传 `1` 或缺包传 `2`/`3`（`AssertionError`）、`v0.30.0` / `v0.32.0rc` 传 `3`（`AssertionError`），以及 `v0.34.0+` 在 Atlas A2 / 310P 或 Latent-MoE 上设 `3`（`NotImplementedError`）。
+| 现象 | 按校验顺序排查 |
+| --- | --- |
+| 传 `2` 或 `3` 却没有 MegaMoE | 缺包时保留归一后的 `1`，`3` 还会告警。普通模型可能走 `dispatch_ffn_combine`。MiniMax M3 不支持这条路径，会先触发断言 |
+| 已装包却退回 0 | 检查模型维度。例如隐藏宽度须在 1024–8192 之间且为 512 的倍数，专家数须能被 EP 规模整除，每个词元选 1–16 个专家 |
+| 多流共享专家重叠有时保留、有时关闭 | 逐层 SwiGLU 限幅先把融合开关清为 `0`，保留多流设置。若此时仍为 `1`，会告警并关闭 `multistream_overlap_shared_expert`。随后即使因模型不支持 MegaMoE 而退回 `0`，也不会恢复多流 |
+| 已因限幅回退，`3` 仍报错 | 派生标志在共享专家校验后才清除。A2、310P 不支持此融合，带 `routed_expert_hidden_size` 的模型也不满足宽度要求，均抛 `NotImplementedError` |
+| 配置分层通信或专家卸载后启动失败 | `mc2_comm_alg="hierarchy"` 与仍启用的融合路径互斥，专家卸载也会拒绝非零值 |
 
 ## 何时改用其他组合
 
-- **Atlas A3 / A5（及 `v0.34.0+` Atlas A2）大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 / `v0.34.0+` A2 W8A8 且 `ep <= 32`）或 `2`（`CANN MegaMoe`）；A3（INT8）或 A5（MXFP）带共享专家模型在 `v0.34.0+` 可评估 `3`。
-- **开启 MoE LoRA、使用 `mc2_comm_alg: "hierarchy"`，或依赖多流共享专家重叠**：保持 `enable_fused_mc2: 0`。
+需要多流共享专家重叠、LoRA 或分层通信时，先用 `0`。评估共享专家融合时，固定模型、EP 规模和请求批量，对比 `2` 与 `3` 的实际算子和解码延迟。这里的分支来自源码，未测量设备收益。
 
 想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-fused-mc2-782bf6f2bf48&knob=cfg_enable_fused_mc2)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位约束。
 
 ## 对照源码
 
-- **字段声明、`2->1` 归一化、多流互斥与 `hierarchy` 拦截**：`c09d3e20:ascend_config.py#L605, #L661-L672, #L840-L860, #L1005-L1010` [C1][C2][C3][C4]。
-- **硬件选路策略与 LoRA 旁路**：`c09d3e20:ascend_forward_context.py#L297-L413` [C5] 与 `device/hardware_profile.py#L281-L343` [C6]。
-- **融合算子执行体与 LoRA 防御断言**：`c09d3e20:ops/fused_moe/moe_comm_method.py#L580-L611` [C7] 与 `lora/fused_moe.py#L176-L180` [C8]；各硬件代际（A2/A3/A5）实际落入路径由上述配置校验与前向选路联立推导 [D]。
-- **待核**：本工作区无 Atlas A3 / A5 实机，未实测 `dispatch_ffn_combine` 与 `MegaMoe` 各档位吞吐对比 [!]。
+- `AscendConfig.enable_fused_mc2` [C1] 及派生标志 [C2]。`ascend_config.py` 第 784–798 行区分 `2` 与 `3`、探测包并归一 [C3]。
+- MiniMax M3、限幅、共享专家多流和模型回退顺序见 [C4]，维度与并行条件见 [C19]。对比共享专家检查入口 [C5] 与延后清理 [C6]，分层通信见 [C7]，硬件与潜在空间宽度限制见 [C8]。
+- `use_cann_megamoe` [C9]、各策略分支 [C10]、前向入口 [C11] 对应硬件能力表 [C12]。算子分派 [C13]、对称缓冲 [C14] 和共享专家参数 [C15] 决定实际执行。LoRA 断言 [C16] 与专家卸载校验 [C17] 分属不同入口。
+- 共享专家权重、量化格式和旁路条件见 [C18]。官方参数表说明旧环境变量已停用 [S20]。
 
 ## 参数定义（自动生成）
 
@@ -93,8 +109,8 @@ rawSources:
 | 所属类 | `AscendConfig` |
 | 类型 | `int` |
 | 默认表达式 | `0` |
-| 定义 | `vllm_ascend/ascend_config.py:605` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 定义 | `vllm_ascend/ascend_config.py:715` [C1] |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 
 字段注释：
 
@@ -104,10 +120,21 @@ rawSources:
 
 ````python
 if self.enable_fused_mc2 in (0, 1):
-    _MEGA_MOE_SUPPORTED = False
-elif self.enable_fused_mc2 == 2:
-    _MEGA_MOE_SUPPORTED = importlib.util.find_spec('cann_ops_transformer') is not None
+    self._megamoe_supported = False
+elif self.enable_fused_mc2 in (2, 3):
+    self.megamoe_shared_expert_fusion = self.enable_fused_mc2 == 3
+    self._megamoe_supported = importlib.util.find_spec('cann_ops_transformer') is not None
+    if self.enable_fused_mc2 == 3 and (not self._megamoe_supported):
+        logger.warning_once('enable_fused_mc2=3 requires the cann_ops_transformer package; MegaMoe (and its shared-expert fusion) will be disabled.')
     self.enable_fused_mc2 = 1
+else:
+    raise ValueError(f'enable_fused_mc2 must be one of 0, 1, 2 (MegaMoE) or 3 (MegaMoE + shared-expert fusion); got {self.enable_fused_mc2}')
+````
+
+````python
+if fallback_for_swiglu_limits:
+    self.enable_fused_mc2 = 0
+    logger.warning_once('Disabling fused MC2 because per-layer SwiGLU limits require regular MoE.')
 ````
 
 ````python
@@ -117,7 +144,7 @@ if self.enable_fused_mc2 == 1 and self.multistream_overlap_shared_expert:
 ````
 
 ````python
-if self.enable_fused_mc2 == 1 and is_mega_moe_supported() and (not self._is_megamoe_supported_by_config(vc)):
+if self.enable_fused_mc2 == 1 and self._megamoe_supported and (not self._is_megamoe_supported_by_config(vc)):
     self.enable_fused_mc2 = 0
     logger.warning_once('MegaMoe is not supported for this model config; additional_config.enable_fused_mc2 will be set to 0.')
 ````
@@ -127,13 +154,21 @@ if self.enable_fused_mc2:
     raise ValueError('fused mc2 op cannot be used with hierarchy communication. Please set additional_config.enable_fused_mc2 to 0.')
 ````
 
+````python
+if not hardware_profile.supports(HardwareCapability.CANN_MEGAMOE_SHARED_EXPERT_FUSION):
+    raise NotImplementedError('enable_fused_mc2=3 (MegaMoe shared-expert fusion) is only supported on A5 (MXFP) or A3 (INT8); the current hardware profile does not support it. Set additional_config.enable_fused_mc2 to 0, 1, or 2.')
+````
+
+````python
+if getattr(hf_text_config, 'routed_expert_hidden_size', None) is not None:
+    raise NotImplementedError('enable_fused_mc2=3 (MegaMoe shared-expert fusion) does not support latent-MoE models such as Kimi K3. Set additional_config.enable_fused_mc2 to 0, 1, or 2.')
+````
+
 ## 版本谱系
 
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_fused_mc2` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
+仅核对 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_fused_mc2` 字段。实际生效条件见正文。
 
 | 版本 | 定义是否存在 | 固定提交 |
 | --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
 | releases/v0.34.0 | 有 | `4fdaeb39` |
 | main | 有 | `d9945916` |

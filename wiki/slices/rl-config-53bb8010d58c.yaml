@@ -1,0 +1,25 @@
+pageId: rl-config-53bb8010d58c
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版保留相同的四个布尔子键，权重重载保护、休眠清理与两种一致性各有独立条件。
+matrix:
+  - aspect: 初始化
+    cells:
+      releases/v0.34.0: "总开关开启后刷新配置、关闭 NZ、移除可扩展段并请求开发模式。 [C1][S2]"
+      main: "总开关开启后刷新配置、关闭 NZ、移除可扩展段并请求开发模式。 [C3][S4]"
+  - aspect: 可选动作
+    cells:
+      releases/v0.34.0: "三项默认关闭，清理在休眠时生效，FA3 和批次不变性分别控制。 [C5][S6]"
+      main: "三项默认关闭，清理在休眠时生效，FA3 和批次不变性分别控制。 [C7][S8]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L738'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L289-L293'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L756'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L289-L293'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L342-L373'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L295-L300'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L341-L372'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L295-L300'

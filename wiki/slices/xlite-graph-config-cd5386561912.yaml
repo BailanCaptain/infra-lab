@@ -1,0 +1,31 @@
+pageId: xlite-graph-config-cd5386561912
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: '2026-12-29'
+summary: >-
+  两版都按词元预算分流，main 另为 Qwen3.5 和 Glm5Next 注册混合注意力适配器。
+matrix:
+  - aspect: 配置与预算
+    cells:
+      releases/v0.34.0: "开启后按解码或整步预算分流，小段预填充也能命中。 [C1][S2]"
+      main: "开启后按解码或整步预算分流，小段预填充也能命中。 [C3][S4]"
+  - aspect: 混合模型
+    cells:
+      releases/v0.34.0: "官方适配表列出标准、MoE、MLA 和 DSA 模型。 [S5]"
+      main: "新增 `Qwen3_5` 和 `Qwen3_5Moe` 的因果语言模型与条件生成类，以及 `Glm5Next` 的两类入口。两族均拒绝预填充上下文并行，Qwen3.5 还拒绝 `layer_scale` 且须有全注意力层。Glm5Next 非 NoPE 权重须有 `rope_type`，主块大小应能被索引压缩比整除。 [C6][C7]"
+  - aspect: 缓存约束
+    cells:
+      releases/v0.34.0: "常规 MLA 依赖不同的潜在向量与旋转向量宽度。 [C9]"
+      main: "混合执行器保留分组元数据。Glm5Next 须有全注意力缓存组，压缩比大于 1 时还须有尾部缓存组。 [C8][C10]"
+sources:
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L743'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L337-L348'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L761'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/graph_mode.md#L337-L348'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/graph_mode.md#L354-L366'
+  - 'vllm-ascend@d9945916:vllm_ascend/xlite/xlite.py#L959-L987'
+  - 'vllm-ascend@d9945916:vllm_ascend/xlite/xlite.py#L1259-L1345'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/model_states/mamba_hybrid.py#L596-L631'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/xlite/xlite.py#L628-L655'
+  - 'vllm-ascend@d9945916:vllm_ascend/xlite/xlite.py#L1534-L1543'

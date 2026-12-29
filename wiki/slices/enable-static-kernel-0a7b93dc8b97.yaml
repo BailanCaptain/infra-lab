@@ -1,47 +1,37 @@
 pageId: enable-static-kernel-0a7b93dc8b97
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  enable_static_kernel 在四版本中保持默认 False 并自动跟随开启 enable_super_kernel；v0.30.0 / v0.32.0rc 强依赖 enable_npugraph_ex 并在分段图静默清零，v0.32.0rc 起黑名单加入 PoolKeyIndexer；v0.34.0 / main 移除 static <= npugraph_ex 配置期断言、改为普通分段图保留开关，并将静态核抽离至 compilation/static_kernel.py 且改由 compile_factors 输出缓存因子。
+  两版均支持随模型编译和图预热两条路径。关闭图编译后端仍须检查预热时的并行拓扑与隔离安装支持。
 matrix:
-  - aspect: 字段定义、继承与配置期断言
+  - aspect: 普通分段图
     cells:
-      releases/v0.30.0: "`AscendCompilationConfig.enable_static_kernel: bool = False`，省略超核时自动置真，强制 `static <= npugraph_ex` 断言 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L126-L173`）[C2]"
-      releases/v0.34.0: "保留省略超核跟随与 `super <= static` 断言；**移除 `static <= npugraph_ex` 配置期断言**（`ascend_config.py#L129-L169`）[C4]"
-      main: "同 `v0.34.0`（`ascend_config.py#L129-L169`）[C7]"
-  - aspect: 黑名单与运行时载体
+      releases/v0.34.0: "支持 NPUGRAPH_EX 的设备保留三个开关的配置值 [C1][C3]"
+      main: "PIECEWISE 与 FULL_AND_PIECEWISE 仍按段编译 [C2][C4]"
+  - aspect: 可断图
     cells:
-      releases/v0.30.0: "内嵌 `compiler_interface.py`，跳过 5 个不兼容算子（`TopKV2`、`QuantBatchMatmulV3` 等）"
-      releases/v0.32.0rc: "仍在 `compiler_interface.py`，黑名单新增 `PoolKeyIndexer`（增至 6 个）[C3]"
-      releases/v0.34.0: "抽离为独立模块 `compilation/static_kernel.py`（保留 6 项黑名单，支持捕获热身期静态核编译）[C5]"
-      main: "同 `v0.34.0`，位于 `compilation/static_kernel.py` [C8]"
-  - aspect: 图模式门控与缓存哈希
+      releases/v0.34.0: "跳过模型编译，关闭 enable_npugraph_ex [C5]"
+      main: "仍在配置派生时关闭图编译后端 [C6]"
+  - aspect: 模型编译缓存
     cells:
-      releases/v0.30.0: "`AscendCompiler.compute_hash` 纳入三级开关；`PIECEWISE` / `FULL_AND_PIECEWISE` / `NONE` 全清零"
-      releases/v0.32.0rc: "延续 `compute_hash` 与非全图清零"
-      releases/v0.34.0: "**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留 `enable_static_kernel`**（仅 `NONE` 或非 `NPUGRAPH_EX` 硬件关闭，`platform.py#L1707-L1752`）[C6]；改由 `compile_factors` 输出哈希因子"
-      main: "同 `v0.34.0`（`platform.py#L1778-L1823`）[C9]"
-notes: |
-  ### 升级关注点
-  - **`v0.30.0 / v0.32.0rc → v0.34.0+` 行为翻转**：`v0.34.0+` 移除 `static=True, ex=False` 配置期断言，且普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 不再把静态核静默清零；定位黑名单算子与热身编核请查阅 `vllm_ascend/compilation/static_kernel.py`。
+      releases/v0.34.0: "compile_factors 包含 torch_npu 版本和三个开关 [C7]"
+      main: "沿用相同因子 [C8]"
+  - aspect: 静态核预热
+    cells:
+      releases/v0.34.0: "Worker 在 static 开启且 ex 关闭时初始化，模块检查 PP 与草稿 TP [C9][C10]"
+      main: "保留同样的条件和六项排除列表 [C11][C12]"
 sources:
-  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L123-L169"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L126-L173"
-  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L135-L185"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L92"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169"
-  - "vllm-ascend@d9945916:vllm_ascend/compilation/static_kernel.py#L20-L92"
-  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L130-L170'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1752'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L1777-L1823'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L251-L262'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L251-L262'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L692-L697'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L51'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L716-L721'
+  - 'vllm-ascend@d9945916:vllm_ascend/compilation/static_kernel.py#L20-L51'

@@ -1,38 +1,31 @@
 pageId: enable-mlapo-e6204d2b22cd
-baseline: releases/v0.30.0
-versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
-updated: "2026-12-27"
+baseline: releases/v0.34.0
+versions: [releases/v0.34.0, main]
+verified: [releases/v0.34.0, main]
+updated: "2026-12-29"
 summary: >-
-  enable_mlapo 在四版本窗口中保持完全一致的配置契约：默认 True、旧环境变量 VLLM_ASCEND_ENABLE_MLAPO 均已退役、mlapo_keep_prefill_weights 联动校验与 A2/A3/A5 门控规则一脉相承。
+  两版都默认允许 MLAPO。MLA 先检查设备和部署角色，SFA 则独立选择前序算子。
 matrix:
-  - aspect: 字段定义与默认
+  - aspect: 字段与默认值
     cells:
-      releases/v0.30.0: "`AscendConfig.enable_mlapo: bool = True`（`ascend_config.py#L606`）[C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L634`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L720`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L734`）"
-  - aspect: "`mlapo_keep_prefill_weights` 联动校验"
+      releases/v0.34.0: "`enable_mlapo` 默认 `True` [C1]"
+      main: "仍默认 `True` [C2]"
+  - aspect: MLA 角色与 SFA 选路
     cells:
-      releases/v0.30.0: "要求 `enable_mlapo=True` 且为 DeepSeek MLA 模型，否则抛 `ValueError`（`#L862-L874`）"
-      releases/v0.32.0rc: "同 `v0.30.0`（`#L847-L858`）"
-      releases/v0.34.0: "同 `v0.30.0`（`#L941-L952`）"
-      main: "同 `v0.30.0`（`#L958-L970`）"
-notes: |
-  ### 升级关注点
-  - 四版本均已彻底移除旧环境变量 `VLLM_ASCEND_ENABLE_MLAPO`，统一使用 `--additional-config '{"enable_mlapo": ...}'`。
+      releases/v0.34.0: "MLA 在没有放宽能力的设备上要求纯 Decode 角色，SFA 优先检查 `PROLOG_V3` [C3][C4]"
+      main: "MLA 的角色限制相同，SFA 仍在静态 W8A8 分支读取开关 [C5][C6]"
+  - aspect: 保留预填充权重
+    cells:
+      releases/v0.34.0: "`mlapo_keep_prefill_weights=True` 要求启用 MLAPO 且模型为 DeepSeek MLA [C7][C8]"
+      main: "联动校验不变，保留权重仍可跳过原投影释放 [C9][C10]"
 sources:
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L937-L949"
-  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L634-L642"
-  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720-L728"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L734-L742"
-  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L958-L970"
-verified:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
-  - releases/v0.34.0
-  - main
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L734'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L796-L806'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L1182-L1198'
+  - 'vllm-ascend@d9945916:vllm_ascend/attention/utils.py#L800-L810'
+  - 'vllm-ascend@d9945916:vllm_ascend/attention/sfa_v1.py#L1216-L1232'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L941-L952'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1596-L1614'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L959-L970'
+  - 'vllm-ascend@d9945916:vllm_ascend/attention/mla_v1.py#L1631-L1649'
