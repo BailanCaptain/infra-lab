@@ -1,0 +1,799 @@
+/* ==========================================================================
+   P1-2 Silicon Monograph Analytical Charts:
+   1. Live Layer-Operator Roofline Scatter Band + Separate HCCL Strip (.wb4-roofline-*)
+   2. SLO-Constrained Discrete Pareto Frontier + A->B Displacement (.wb5-pareto-*)
+   Strictly follows docs/DESIGN.md Porcelain & Basalt tokens, >=12px floor.
+   ========================================================================== */
+
+.wb4-stage {
+  grid-template-rows: 40px 42px minmax(510px, 1fr) minmax(144px, auto) auto;
+}
+
+@media (max-width: 1460px), (max-height: 875px) {
+  .wb4-stage {
+    grid-template-rows: 34px 32px minmax(456px, 1fr) minmax(136px, auto) auto;
+  }
+}
+
+.wb4-roofline-panel {
+  position: sticky;
+  left: 0;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--wb-pane);
+  border: var(--wb-hair);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.wb4-roofline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.wb4-roofline-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.wb4-roofline-title h3 {
+  font-size: var(--wb-text-section);
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.wb4-roofline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: var(--wb-hair);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wb4-roofline-pill[data-phase="prefill"] {
+  background: var(--wb-sand-soft);
+  border-color: var(--wb-sand-border);
+  color: var(--wb-sand-strong);
+}
+
+.wb4-roofline-pill[data-phase="decode"] {
+  background: var(--wb-ice-soft);
+  border-color: var(--wb-ice-border);
+  color: var(--wb-ice-strong);
+}
+
+.wb4-roofline-pill[data-analytical="true"] {
+  background: color-mix(in srgb, var(--wb-comm) 10%, var(--wb-pane));
+  border-color: color-mix(in srgb, var(--wb-comm) 40%, var(--wb-rule));
+  color: var(--wb-comm);
+}
+
+.wb4-roofline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.wb4-roofline-controls select {
+  padding: 2px 8px;
+  border: var(--wb-hair);
+  border-radius: 4px;
+  background: var(--wb-paper);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb4-roofline-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.wb4-roofline-canvas-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb4-roofline-svg-wrap {
+  position: relative;
+  width: 100%;
+  height: 248px;
+  background: var(--wb-paper);
+  border: var(--wb-hair);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.wb4-roofline-svg-wrap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--color-ink);
+}
+
+.wb4-roofline-svg-wrap .wb-rf-grid {
+  stroke: var(--wb-grid);
+  stroke-width: 1;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-axis {
+  fill: none;
+  stroke: var(--wb-stroke);
+  stroke-width: 1;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-tick {
+  fill: var(--color-ink-muted);
+  font-size: 12px;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-ceiling-area {
+  fill: color-mix(in srgb, var(--wb-weight) 7%, transparent);
+}
+
+.wb4-roofline-svg-wrap .wb-rf-ceiling {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-ceiling-secondary {
+  fill: none;
+  stroke: var(--color-ink-muted);
+  stroke-width: 1.3;
+  stroke-dasharray: 5 4;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-ceiling-ref {
+  fill: none;
+  stroke: var(--wb-teal);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-ridge-line {
+  stroke: var(--wb-weight);
+  stroke-width: 1.3;
+  stroke-dasharray: 4 3;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-halo {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  paint-order: stroke fill;
+  stroke: var(--wb-paper);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point {
+  cursor: pointer;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point path {
+  stroke: var(--wb-paper);
+  stroke-width: 1.4;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point[data-channel="cube"] path {
+  fill: var(--wb-weight);
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point[data-channel="attention"] path {
+  fill: var(--wb-kv);
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point[data-channel="vector"] path {
+  fill: var(--wb-teal);
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point[data-band-match="true"] path {
+  stroke: var(--color-ink);
+  stroke-width: 1.8;
+}
+
+.wb4-roofline-svg-wrap .wb-rf-point[data-active="true"] path {
+  stroke: var(--color-accent);
+  stroke-width: 2.2;
+}
+
+.wb4-roofline-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.wb4-roofline-legend-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wb4-roofline-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.wb4-roofline-legend-item b {
+  font-family: var(--font-mono);
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.wb4-roofline-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.wb4-roofline-swatch[data-ch="cube"] {
+  background: var(--wb-weight);
+}
+.wb4-roofline-swatch[data-ch="attention"] {
+  background: var(--wb-kv);
+}
+.wb4-roofline-swatch[data-ch="vector"] {
+  background: var(--wb-teal);
+}
+
+.wb4-roofline-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb4-roofline-inspector,
+.wb4-roofline-hccl {
+  background: var(--wb-paper);
+  border: var(--wb-hair);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb4-roofline-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.wb4-roofline-subhead small {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.wb4-roofline-regime {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.wb4-roofline-regime[data-regime="compute"] {
+  background: var(--wb-sand-soft);
+  border: 1px solid var(--wb-sand-border);
+  color: var(--wb-sand-strong);
+}
+
+.wb4-roofline-regime[data-regime="memory"] {
+  background: var(--wb-ice-soft);
+  border: 1px solid var(--wb-ice-border);
+  color: var(--wb-ice-strong);
+}
+
+.wb4-roofline-regime[data-regime="ridge"] {
+  background: color-mix(in srgb, var(--wb-teal) 12%, var(--wb-pane));
+  border: 1px solid color-mix(in srgb, var(--wb-teal) 40%, var(--wb-rule));
+  color: var(--wb-teal-ink);
+}
+
+.wb4-roofline-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+}
+
+.wb4-roofline-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wb4-roofline-metric span {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+  white-space: nowrap;
+}
+
+.wb4-roofline-metric strong {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.wb4-roofline-note {
+  font-size: 12px;
+  color: var(--color-ink-muted);
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.wb4-hccl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 158px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.wb4-hccl-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  border: var(--wb-hair);
+  background: var(--wb-pane);
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+}
+
+.wb4-hccl-item[data-active="true"] {
+  border-color: var(--wb-comm);
+  background: color-mix(in srgb, var(--wb-comm) 8%, var(--wb-pane));
+}
+
+.wb4-hccl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  font-size: 12px;
+}
+
+.wb4-hccl-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  color: var(--color-ink);
+}
+
+.wb4-hccl-domain {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--wb-comm) 14%, var(--wb-pane));
+  border: 1px solid color-mix(in srgb, var(--wb-comm) 40%, var(--wb-rule));
+  color: var(--wb-comm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  flex: none;
+}
+
+.wb4-hccl-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+  flex: none;
+}
+
+.wb4-hccl-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.wb4-hccl-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--wb-comm);
+  min-width: 2px;
+}
+
+.wb4-hccl-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+/* ==========================================================================
+   SLO-Constrained Discrete Pareto Frontier (.wb5-pareto-*)
+   Higher specificity `.wb5 .wb5-charts` ensures immunity to CSS bundle order.
+   ========================================================================== */
+
+.wb5 .wb5-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.wb5 .wb5-charts > .wb5-legend,
+.wb5 .wb5-charts > .wb5-pareto,
+.wb5 .wb5-charts > .wb5-advice {
+  flex: 0 0 auto;
+}
+
+.wb5 .wb5-charts > .wb5-plot {
+  flex: 1 0 118px;
+  min-height: 118px;
+  padding-bottom: 4px;
+}
+
+.wb5 .wb5-charts > .wb5-plot[data-testid="wb5-throughput"] {
+  flex: 1.35 0 144px;
+  min-height: 144px;
+}
+
+.wb5-pareto {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: var(--wb-hair);
+  padding: 7px 0 4px;
+  background: var(--wb5-sheet);
+  min-width: 0;
+}
+
+.wb5-pareto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.wb5-pareto-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb5-pareto-title b {
+  font-size: var(--wb-text-body);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.wb5-pareto-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.wb5-pareto-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.wb5-pareto-units {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  border: var(--wb-hair);
+  border-radius: 6px;
+  background: var(--color-surface-sunken);
+  padding: 2px;
+  gap: 2px;
+}
+
+.wb5-pareto-units button {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.wb5-pareto-units button[aria-pressed="true"] {
+  background: var(--wb5-sheet);
+  border-color: var(--wb-stroke);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+.wb5-pareto-slo-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.wb5-pareto-slo-ctl input[type="range"] {
+  width: 82px;
+  accent-color: var(--wb-critical);
+  cursor: pointer;
+}
+
+.wb5-pareto-slo-ctl strong {
+  color: var(--wb-critical-ink);
+  font-weight: 700;
+}
+
+.wb5-pareto-slo-reset {
+  padding: 1px 6px;
+  border: var(--wb-hair);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--color-ink-muted);
+  background: var(--wb5-sheet);
+}
+
+.wb5-pareto-canvas {
+  position: relative;
+  width: 100%;
+  height: clamp(180px, 24vh, 214px);
+  background: var(--wb-paper);
+  border: var(--wb-hair);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.wb5-pareto-canvas svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--color-ink);
+}
+
+.wb5-pareto-canvas path {
+  vector-effect: non-scaling-stroke;
+}
+
+.wb5-pareto-canvas .wb-pr-grid {
+  stroke: var(--wb-grid);
+  stroke-width: 1;
+}
+
+.wb5-pareto-canvas .wb-pr-axis {
+  fill: none;
+  stroke: var(--wb-stroke);
+  stroke-width: 1;
+}
+
+.wb5-pareto-canvas .wb-pr-tick {
+  fill: var(--color-ink-muted);
+  font-size: 12px;
+}
+
+.wb5-pareto-canvas .wb-pr-slo-line {
+  stroke: var(--wb-critical);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.wb5-pareto-canvas .wb-pr-hull-combined {
+  fill: none;
+  stroke: color-mix(in srgb, var(--wb5-teal) 26%, transparent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wb5-pareto-canvas .wb-pr-hull-a {
+  fill: none;
+  stroke: var(--wb-curve);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 3;
+}
+
+.wb5-pareto-canvas .wb-pr-hull-b {
+  fill: none;
+  stroke: var(--wb5-teal);
+  stroke-width: 2.2;
+}
+
+.wb5-pareto-canvas .wb-pr-hull-single {
+  fill: none;
+  stroke: var(--wb-curve);
+  stroke-width: 2.2;
+}
+
+.wb5-pareto-canvas .wb-pr-vector-halo {
+  fill: none;
+  stroke: var(--wb-paper);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.wb5-pareto-canvas .wb-pr-vector-shaft {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+}
+
+.wb5-pareto-canvas .wb-pr-vector-head {
+  fill: var(--color-accent);
+  stroke: none;
+}
+
+.wb5-pareto-canvas .wb-pr-vector[data-verdict="dominates"] .wb-pr-vector-shaft {
+  stroke: var(--wb5-teal);
+}
+.wb5-pareto-canvas .wb-pr-vector[data-verdict="dominates"] .wb-pr-vector-head {
+  fill: var(--wb5-teal);
+}
+.wb5-pareto-canvas .wb-pr-vector[data-verdict="regresses"] .wb-pr-vector-shaft {
+  stroke: var(--wb-critical);
+}
+.wb5-pareto-canvas .wb-pr-vector[data-verdict="regresses"] .wb-pr-vector-head {
+  fill: var(--wb-critical);
+}
+
+.wb5-pareto-canvas .wb-pr-halo {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  paint-order: stroke fill;
+  stroke: var(--wb-paper);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
+}
+
+.wb5-pareto-canvas .wb-pr-dot {
+  cursor: pointer;
+}
+
+.wb5-pareto-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: var(--wb-hair);
+  background: var(--wb-paper);
+  font-size: 12px;
+  color: var(--color-ink);
+}
+
+.wb5-pareto-vector-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.wb5-pareto-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  border: var(--wb-hair);
+  background: var(--wb5-sheet);
+}
+
+.wb5-pareto-badge[data-tone="good"] {
+  color: var(--wb-teal-ink);
+  border-color: color-mix(in srgb, var(--wb-teal) 45%, var(--wb-rule));
+  background: color-mix(in srgb, var(--wb-teal) 10%, var(--wb5-sheet));
+}
+
+.wb5-pareto-badge[data-tone="warn"] {
+  color: var(--wb-critical-ink);
+  border-color: color-mix(in srgb, var(--wb-critical) 45%, var(--wb-rule));
+  background: var(--wb-critical-wash);
+}
+
+.wb5-pareto-badge[data-tone="tradeoff"] {
+  color: var(--wb-sand-strong);
+  border-color: var(--wb-sand-border);
+  background: var(--wb-sand-soft);
+}
+
+.wb4-rf-hit,
+.wb5-pr-hit {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wb2 :is(.wb4-rf-hit, .wb5-pr-hit):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+@media (max-width: 1180px) {
+  .wb4-roofline-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
