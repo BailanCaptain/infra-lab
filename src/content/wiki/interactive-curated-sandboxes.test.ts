@@ -39,6 +39,13 @@ import {
   MoeRouterCalcInteractive,
 } from "./MoeRouterCalcInteractive";
 import {
+  computeBoundaryCliffState,
+  PC_BLOCK_SIZE_OPTIONS,
+  PC_CAPACITY_BLOCK_OPTIONS,
+  PrefixCachingTreeInteractive,
+  simulateAgentPrefixTree,
+} from "./PrefixCachingTreeInteractive";
+import {
   computeRooflineMatmulState,
   ROOFLINE_M_STOPS,
   ROOFLINE_PRECISIONS,
@@ -101,7 +108,7 @@ function assertWarmMineralSandbox(label: string, html: string) {
   }
 }
 
-describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与视觉契约", () => {
+describe("精选 9 套交互式 2D 沙盘：深度事实核验、重做回归与视觉契约", () => {
   it("1. ChunkedPrefillInteractive：6000 token 正文算例 [2046,2046,1908]、1+K 投机槽位与共用时间轴 TTFT 右移", () => {
     expect(NEW_PROMPT_TOKENS).toBe(6000);
     const defaultPlan = computeChunkedPrefillPlan(2048, 2, 0);
@@ -431,7 +438,67 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     }
   });
 
-  it("9. WikiEduSandboxShell 静态原图模式隐藏交互控件栏、动态步态文案与滑块联动详情抽屉", () => {
+  it("9. PrefixCachingTreeInteractive：block_size=128 256→257 重算骤降 128→1、Agent 前缀树 APC vs Radix 驱逐与零裸 #hex", () => {
+    const s256 = computeBoundaryCliffState(256, 128);
+    const s257 = computeBoundaryCliffState(257, 128);
+    expect([s256.maxHitLimit, s256.hitBlocks, s256.hitTokens, s256.recomputeTokens]).toEqual([
+      255, 1, 128, 128,
+    ]);
+    expect([s257.maxHitLimit, s257.hitBlocks, s257.hitTokens, s257.recomputeTokens]).toEqual([
+      256, 2, 256, 1,
+    ]);
+    expect(s256.forcedFullBlockRecompute).toBe(true);
+    expect(s257.justCrossedCliff).toBe(true);
+    expect(s257.cliffDropFromPrev).toBe(127);
+
+    const simT4 = simulateAgentPrefixTree(4, 8);
+    expect(simT4.apc.evictedThisTurn).toEqual(["B3a"]);
+    expect(simT4.radix.evictedThisTurn).toEqual([]);
+    expect(simT4.radix.hitTokens - simT4.apc.hitTokens).toBe(72);
+
+    const simT5 = simulateAgentPrefixTree(5, 8);
+    expect(simT5.apc.hitTokens).toBe(384);
+    expect(simT5.radix.hitTokens).toBe(544);
+    expect(simT5.radix.evictedThisTurn).toEqual(["B1"]);
+
+    const pcSrc = readFileSync(
+      resolve(process.cwd(), "src", "content", "wiki", "PrefixCachingTreeInteractive.tsx"),
+      "utf8",
+    );
+    expect([...pcSrc.matchAll(/#[0-9a-fA-F]{3,8}\b/g)]).toEqual([]);
+
+    for (const bs of PC_BLOCK_SIZE_OPTIONS) {
+      for (const tok of [100, 256, 257]) {
+        const html = renderToStaticMarkup(
+          createElement(PrefixCachingTreeInteractive, {
+            ...baseProps("prefix-caching-fig-agent-tree"),
+            initialTab: "boundary",
+            initialBlockSize: bs,
+            initialPromptTokens: tok,
+          }),
+        );
+        assertWarmMineralSandbox(`pc-boundary-bs${bs}-${tok}`, html);
+        expect(html.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
+      }
+    }
+
+    for (const cap of PC_CAPACITY_BLOCK_OPTIONS) {
+      for (const turn of [1, 3, 4, 5] as const) {
+        const html = renderToStaticMarkup(
+          createElement(PrefixCachingTreeInteractive, {
+            ...baseProps("prefix-caching-fig-agent-tree"),
+            initialTab: "tree",
+            initialTurn: turn,
+            initialCapacityBlocks: cap,
+          }),
+        );
+        assertWarmMineralSandbox(`pc-tree-t${turn}-c${cap}`, html);
+        expect(html.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
+      }
+    }
+  });
+
+  it("10. WikiEduSandboxShell 静态原图模式隐藏交互控件栏、动态步态文案与滑块联动详情抽屉", () => {
     const svgModeHtml = renderToStaticMarkup(
       createElement(TokenBpeInteractive, {
         ...baseProps("token-bpe"),

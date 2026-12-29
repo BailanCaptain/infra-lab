@@ -5,6 +5,7 @@ import {
   CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
   MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
   MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
+  PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256,
   ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256,
   SPECULATIVE_DECODING_APPROVED_SHA256,
   TOKEN_BPE_APPROVED_SHA256,
@@ -114,6 +115,7 @@ export {
   CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
   MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
   MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
+  PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256,
   ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256,
   SPECULATIVE_DECODING_APPROVED_SHA256,
   TOKEN_BPE_APPROVED_SHA256,
@@ -169,9 +171,9 @@ function createLazyInteractiveDiagram(
 }
 
 /**
- * 人工代码审查的编译期静态白名单注册表（精选 8 座高直觉几何交互沙盘）：
+ * 人工代码审查的编译期静态白名单注册表（精选 9 座高直觉几何交互沙盘）：
  * 仅保留真正具备动态图形因果且零事实偏差的交互组件；其余 25 张已退回或重绘为高清静态 SVG。
- * 8 座沙盘全部通过 React.lazy 按需独立拆包，常规无沙盘 Wiki 页零静态导入开销。
+ * 9 座沙盘全部通过 React.lazy 按需独立拆包，常规无沙盘 Wiki 页零静态导入开销。
  */
 const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistration> = new Map([
   [
@@ -293,6 +295,22 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
       stageAspectRatio: "860 / 242",
       ...createLazyInteractiveDiagram(() =>
         import("./CpInterleaveSlotsInteractive").then((m) => ({ default: m.CpInterleaveSlotsInteractive })),
+      ),
+    },
+  ],
+  [
+    "prefix-caching-fig-agent-tree",
+    {
+      id: "prefix-caching-fig-agent-tree",
+      approvedSvgSha256: PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256,
+      kickerTag: "交互沙盘 · 块边界悬崖 × Agent 前缀树",
+      kickerTitle: "Prefix Caching：256→257 边界骤降与 Agent 多轮树状驱逐",
+      question:
+        "为什么 256 词全重复反而比 257 词多算 127 词？多轮 Agent 分叉时 vLLM 固定块池与 SGLang 基数树谁被先淘汰？",
+      toolbarLabel: "Prefix Caching 边界悬崖与 Agent 多轮前缀树交互控制",
+      stageAspectRatio: "860 / 322",
+      ...createLazyInteractiveDiagram(() =>
+        import("./PrefixCachingTreeInteractive").then((m) => ({ default: m.PrefixCachingTreeInteractive })),
       ),
     },
   ],

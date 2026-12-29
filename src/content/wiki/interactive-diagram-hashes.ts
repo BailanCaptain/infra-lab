@@ -1,7 +1,7 @@
 /**
- * 精选 8 座交互式 2D 沙盘审定静态 SVG（LF 归一后）的精确 SHA-256 指纹常量。
+ * 精选 9 座交互式 2D 沙盘审定静态 SVG（LF 归一后）的精确 SHA-256 指纹常量。
  * 独立为纯常量叶节点模块，彻底切断 interactive-diagrams.ts -> *Interactive.tsx 静态导入边，
- * 确保 8 座沙盘由 React.lazy 按需独立拆包，同时向后兼容现有沙盘组件与单测的同名导出。
+ * 确保 9 座沙盘由 React.lazy 按需独立拆包，同时向后兼容现有沙盘组件与单测的同名导出。
  */
 
 export const CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256 =
@@ -29,3 +29,6 @@ export const MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256 = MEM_PROF_QWEN3_WATER
 export const CP_INTERLEAVE_SLOTS_APPROVED_SHA256 =
   "6089e187336c66399ddb6ed6a709fab51a31fc53b0266a3f1d48cd823ed8316c";
 export const CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256 = CP_INTERLEAVE_SLOTS_APPROVED_SHA256;
+
+export const PREFIX_CACHING_FIG_AGENT_TREE_APPROVED_SHA256 =
+  "b5d7ef4a005d75ab91b773a70b953e1b613118ee393ec060f57fd7b14b5320a4";

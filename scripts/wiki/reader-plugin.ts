@@ -92,6 +92,7 @@ const REGISTERED_INTERACTIVE_DIAGRAM_IDS = new Set([
   "context-parallel-fig-interleave-slots",
   "mem-prof-fig-qwen3-waterfall",
   "moe-router-calc-qwen3",
+  "prefix-caching-fig-agent-tree",
   "roofline-matmul-intensity",
   "speculative-decoding",
   "token-bpe",

@@ -1,0 +1,16 @@
+mode: native-svg
+id: prefix-caching-fig-agent-tree
+caption: >-
+  Prefix Caching 边界悬崖与 Agent 多轮前缀树对照：上半区展示昇腾 block_size=128 遇上末词重算上限（num_tokens − 1）时，256 词全重复仅命中 1 块被迫重算 128 词，而 257 词跨过块界使重算量从 128 骤降为 1 词；下半区在同容量 8 块（1,024 token）下对比多轮 Agent 工具分叉（共享 200 词 Sys+Tools 前缀）在 vLLM 固定分块链式哈希倒序 LRU 与 SGLang 变长基数树叶节点优先 LRU 下的复用与淘汰差异。
+size: [900, 546]
+pins:
+  - source: 'vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L288-L350'
+    symbols: ['get_computed_blocks', 'get_max_cache_hit_length', 'find_longest_cache_hit']
+  - source: 'vllm@62d4bc3c:vllm/v1/core/block_pool.py#L681-L840'
+    symbols: ['get_new_blocks', '_maybe_evict_cached_block', 'touch', 'free_blocks']
+  - source: 'vllm@62d4bc3c:vllm/v1/core/single_type_kv_cache_manager.py#L596-L606'
+    symbols: ['free', 'free_blocks']
+  - source: 'vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L703-L734'
+    symbols: ['hash_block_tokens', 'NONE_HASH']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1629'
+    symbols: ['refresh_block_size']
