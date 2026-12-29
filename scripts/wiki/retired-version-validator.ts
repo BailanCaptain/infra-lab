@@ -1,9 +1,7 @@
 /**
  * Dedicated active-surface retired-version validator (separate from `fact-disposition.ts`'s `retiredWindowRegex()`).
  *
- * Driven directly by `wiki/versions.json`'s `retired[]` registry so it stays 100% green on the
- * 4-version window and automatically enforces zero-tail on `v0.30.0`/`v0.32.0rc` the moment
- * Wave 3 flips `wiki/versions.json`.
+ * The retired entries in wiki/versions.json drive checks for the v0.34.0/main window.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

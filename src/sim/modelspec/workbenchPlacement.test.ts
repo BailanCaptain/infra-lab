@@ -153,7 +153,7 @@ describe("projectDeployment (V25 Stage 01 Deployment Projection)", () => {
       [39, 77],
     ]);
     expect(proj.commBrackets.some((b) => b.kind === "pp-p2p")).toBe(true);
-    expect(proj.kvAdmission.usableBlocksPoint).toBe(761);
+    expect(proj.kvAdmission.usableBlocksPoint).toBe(726);
     expect(proj.capabilityTier).toBe("blocked");
     expect(proj.kvAdmission.oomStatus).toBe("blocked");
   });

@@ -84,35 +84,22 @@ describe("Ascend Knob Catalog Integrity", () => {
     const sharedEngram = getKnobById("cfg_shared_engram");
     expect(sharedEngram).not.toBeNull();
     if (sharedEngram) {
-      expect(resolveKnobLifecycle(sharedEngram, "v0.30.0")).toBe("main-only");
-      expect(resolveKnobLifecycle(sharedEngram, "v0.32.0rc")).toBe("main-only");
-      expect(resolveKnobLifecycle(sharedEngram, "v0.34.0")).toBe("main-only");
-      expect(resolveKnobLifecycle(sharedEngram, "main")).toBe("main-only");
+      expect(resolveKnobLifecycle(sharedEngram, "v0.34.0")).toBe("active");
+      expect(resolveKnobLifecycle(sharedEngram, "main")).toBe("active");
     }
 
     const kvRangeEnv = getKnobById("env_kvpool_range_debug");
     expect(kvRangeEnv).not.toBeNull();
     if (kvRangeEnv) {
-      expect(resolveKnobLifecycle(kvRangeEnv, "v0.30.0")).toBe("v030-only");
-      expect(resolveKnobLifecycle(kvRangeEnv, "v0.32.0rc")).toBe("retired-trap");
       expect(resolveKnobLifecycle(kvRangeEnv, "v0.34.0")).toBe("retired-trap");
       expect(resolveKnobLifecycle(kvRangeEnv, "main")).toBe("retired-trap");
     }
 
-    const profChunk = getKnobById("cfg_profiling_chunk");
-    expect(profChunk).not.toBeNull();
-    if (profChunk) {
-      expect(resolveKnobLifecycle(profChunk, "v0.30.0")).toBe("v030-only");
-      expect(resolveKnobLifecycle(profChunk, "v0.32.0rc")).toBe("v030-only");
-      expect(resolveKnobLifecycle(profChunk, "v0.34.0")).toBe("retired-trap");
-      expect(resolveKnobLifecycle(profChunk, "main")).toBe("retired-trap");
-    }
+    expect(getKnobById("cfg_profiling_chunk")).toBeNull();
 
     const retiredNz = getKnobById("env_retired_enable_nz");
     expect(retiredNz).not.toBeNull();
     if (retiredNz) {
-      expect(resolveKnobLifecycle(retiredNz, "v0.30.0")).toBe("retired-trap");
-      expect(resolveKnobLifecycle(retiredNz, "v0.32.0rc")).toBe("retired-trap");
       expect(resolveKnobLifecycle(retiredNz, "v0.34.0")).toBe("retired-trap");
       expect(resolveKnobLifecycle(retiredNz, "main")).toBe("retired-trap");
     }
@@ -219,23 +206,13 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
   });
 
   it("2. blocks version-mismatched and retired additional_config keys via extra='forbid'", () => {
-    const fMainOnly = assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0" },
-      { cfg_shared_engram: '{"backend":"a3","endpoint":"127.0.0.1:50051"}', cfg_kv_pool_range_debug: true },
-      "rule-version-mismatch-main-only",
-    );
-    expect(fMainOnly.severity).toBe("blocker");
-
+    expect(
+      evaluateKnobRecipe(DEFAULT_SANDBOX_CONTEXT, { cfg_kv_pool_range_debug: true }).additionalConfigObj,
+    ).toMatchObject({ kv_pool_range_debug: true });
     assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0" },
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.34.0" },
       { env_ascend_buffer_pool: "2147483648" },
-      "rule-version-mismatch-ascend-buffer-pool",
-    );
-
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "main" },
-      { cfg_profiling_chunk: true },
-      "rule-version-mismatch-v030-only",
+      "rule-ascend-buffer-pool-requires-fabric-mem",
     );
 
     const fRetiredCfg = assertFixActionResolvesFinding(
@@ -289,7 +266,7 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
 
   it("7-8. models static_kernel / super_kernel / npugraph_ex silent resets, dependency errors, and A3 warmup", () => {
     assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2", graphMode: "PIECEWISE" },
+      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2", graphMode: "NONE" },
       { cfg_enable_static_kernel: true },
       "rule-static-kernel-graph-reset",
     );
@@ -303,11 +280,12 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
       { cfg_enable_static_kernel: true },
       "rule-static-kernel-a3-dual-die-warmup",
     );
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2", graphMode: "FULL_DECODE_ONLY" },
-      { cfg_enable_npugraph_ex: false, cfg_enable_static_kernel: true },
-      "rule-static-kernel-missing-npugraph",
-    );
+    expect(
+      evaluateKnobRecipe(
+        { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2" },
+        { cfg_enable_npugraph_ex: false, cfg_enable_static_kernel: true },
+      ).blockers,
+    ).toHaveLength(0);
     assertFixActionResolvesFinding(
       { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2", graphMode: "FULL_DECODE_ONLY" },
       { cfg_enable_super_kernel: true, cfg_enable_static_kernel: false },
@@ -398,7 +376,7 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
     assertFixActionResolvesFinding(
       DEFAULT_SANDBOX_CONTEXT,
       { env_vllm_use_v2_model_runner: "0", cfg_eplb_dynamic_eplb: true },
-      "rule-dynamic-eplb-missing-env",
+      "rule-eplb-v1-controls-ignored-in-main",
     );
     assertFixActionResolvesFinding(
       { ...DEFAULT_SANDBOX_CONTEXT, version: "main", tpSize: 16, dpSize: 1 },
@@ -484,7 +462,7 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
     assertFixActionResolvesFinding(
       DEFAULT_SANDBOX_CONTEXT,
       { cfg_enable_force_eplb: true, cfg_eplb_dynamic_eplb: true, env_dynamic_eplb: "true" },
-      "rule-force-eplb-dynamic-eplb-mutex",
+      "rule-eplb-v1-controls-ignored-in-main",
     );
     assertFixActionResolvesFinding(
       DEFAULT_SANDBOX_CONTEXT,
@@ -522,10 +500,15 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
       "rule-recompute-scheduler-prefill-ignored",
     );
     assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "main", soc: "A3" },
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "main", soc: "A2" },
       { cfg_enable_fused_mc2: 3 },
       "rule-fused-mc2-level3-blocker",
     );
+    expect(
+      evaluateKnobRecipe({ ...DEFAULT_SANDBOX_CONTEXT, soc: "A3" }, { cfg_enable_fused_mc2: 3 }).blockers.map(
+        (f) => f.id,
+      ),
+    ).not.toContain("rule-fused-mc2-level3-blocker");
     assertFixActionResolvesFinding(
       { ...DEFAULT_SANDBOX_CONTEXT, version: "main", soc: "A2", modelKind: "moe", tpSize: 4 },
       {
@@ -546,7 +529,7 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
     );
 
     const activeOverrideRes = evaluateKnobRecipe(
-      { ...DEFAULT_SANDBOX_CONTEXT, graphMode: "PIECEWISE" },
+      { ...DEFAULT_SANDBOX_CONTEXT, graphMode: "NONE" },
       { cfg_enable_static_kernel: true },
     );
     const staticEntry = activeOverrideRes.activeKnobs.find(
@@ -621,22 +604,15 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
     expect(evaluateKnobRecipe(engramPreset.context, engramPreset.selections).blockers).toHaveLength(0);
   });
 
-  it("P1-3 & P1-4: checks ppSize CLI/rules, v0.30.0 blockers, and main shared_engram invariants", () => {
+  it("P1-3 & P1-4: checks ppSize CLI/rules, v0.34.0 blockers, and main shared_engram invariants", () => {
     const ppEval = evaluateKnobRecipe({ ...DEFAULT_SANDBOX_CONTEXT, ppSize: 2 }, {});
     expect(ppEval.cliArgs).toContain("--pipeline-parallel-size 2");
 
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0" },
-      { cfg_mega_moe_max_tokens: 0 },
-      "rule-v030-mega-moe-max-tokens-positive",
+    expect(evaluateKnobRecipe(DEFAULT_SANDBOX_CONTEXT, { cfg_mega_moe_max_tokens: 0 }).blockers).toHaveLength(
+      0,
     );
     assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", ppSize: 1 },
-      { cfg_profiling_chunk: true },
-      "rule-v030-profiling-chunk-requires-pp",
-    );
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", soc: "A2" },
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.34.0", soc: "A2" },
       { cfg_mc2_comm_alg: "fullmesh_v2" },
       "rule-mc2-fullmesh-v2-requires-a3",
     );
@@ -687,7 +663,7 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
       env_mooncake_config_path: "/etc/vllm/mooncake.json",
       env_enable_batch_memcpy: "1",
     });
-    expect(newEnvEval.envExports).toContain("export VLLM_ASCEND_ROPE_UB_SIZE_KB=192");
+    expect(newEnvEval.envExports).not.toContain("export VLLM_ASCEND_ROPE_UB_SIZE_KB=192");
     expect(newEnvEval.envExports).toContain("export MOONCAKE_CONFIG_PATH=/etc/vllm/mooncake.json");
     expect(newEnvEval.envExports).toContain("export VLLM_ASCEND_ENABLE_BATCH_MEMCPY=1");
 
@@ -812,27 +788,6 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
     );
 
     // Wave-3 Final Audit Regressions (P1-1..P1-3 & P2-1..P2-4):
-    // (1) v0.30.0 PP=1 + profiling_chunk + enable_balance_scheduling converges to PP=2 & balance_scheduling=false
-    let schedCtx = {
-      ...DEFAULT_SANDBOX_CONTEXT,
-      version: "v0.30.0" as const,
-      ppSize: 1 as const,
-      pdRole: "none" as const,
-    };
-    let schedSel: KnobSelectionMap = { cfg_profiling_chunk: true, cfg_balance_scheduling: true };
-    for (let step = 0; step < 6; step += 1) {
-      const ev = evaluateKnobRecipe(schedCtx, schedSel);
-      const fixable = ev.findings.find((f) => f.severity !== "synergy" && f.fixAction !== undefined);
-      if (!fixable?.fixAction) break;
-      const next = applyKnobFixAction(schedCtx, schedSel, fixable.fixAction);
-      schedCtx = next.context as typeof schedCtx;
-      schedSel = next.selections;
-    }
-    const schedAfter = evaluateKnobRecipe(schedCtx, schedSel);
-    expect(schedAfter.blockers).toHaveLength(0);
-    expect(schedCtx.ppSize).toBe(2);
-    expect(schedSel.cfg_balance_scheduling).toBe(false);
-
     // (2) 310P floating-point CLI automatically includes --dtype float16
     const cli310p = evaluateKnobRecipe(
       { ...DEFAULT_SANDBOX_CONTEXT, soc: "310P", tpSize: 1, dpSize: 1, ppSize: 1, graphMode: "NONE" },
@@ -907,8 +862,8 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
 });
 
 describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
-  it("exposes 95 knobs including audited Wave-4 & P2-4 additions, historical anchors, and version-scoped MRv2 options", () => {
-    expect(ASCEND_KNOB_CATALOG.length).toBe(95);
+  it("exposes 94 knobs with both verified release and main anchors", () => {
+    expect(ASCEND_KNOB_CATALOG.length).toBe(94);
     const expectedNewIds = [
       "env_enable_flashcomm1",
       "env_triton_all_blocks_parallel",
@@ -940,7 +895,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     for (const id of expectedNewIds) {
       const knob = getKnobById(id);
       expect(knob, `Missing catalog knob ${id}`).not.toBeNull();
-      for (const sha of ["2c59ff10", "2ed6cbba", "c09d3e20", "8d6180e2"] as const) {
+      for (const sha of ["4fdaeb39", "d9945916"] as const) {
         expect(
           knob!.sources.some((s) => s.startsWith(`vllm-ascend@${sha}:`)),
           `Expected ${id} to include anchor for ${sha}`,
@@ -957,122 +912,53 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     expect(expectedNewIds).toHaveLength(26);
 
     const mrv2 = getKnobById("env_vllm_use_v2_model_runner")!;
-    expect(mrv2.recommendedValuesByVersion?.main?.some((rv) => rv.value === "0")).toBe(false);
-    expect(mrv2.recommendedValuesByVersion?.["v0.30.0"]?.some((rv) => rv.value === "0")).toBe(true);
+    expect(mrv2.statusByVersion).toEqual({ "v0.34.0": "retired", main: "retired" });
     const kvDtype = getKnobById("cli_kv_cache_dtype")!;
     expect(kvDtype.recommendedValues.some((rv) => rv.value === "turboquant_4bit_nc")).toBe(true);
   });
 
-  it("blocks VLLM_USE_V2_MODEL_RUNNER=0 on main, defaults v0.30.0 unset to MRv1, and checks EPLB/STAIR/record_path", () => {
-    const mainCtx = { ...DEFAULT_SANDBOX_CONTEXT, version: "main" as const };
-    const fMrv1Main = assertFixActionResolvesFinding(
-      mainCtx,
-      { env_vllm_use_v2_model_runner: "0" },
-      "rule-mrv1-removed-in-main",
-    );
-    expect(fMrv1Main.severity).toBe("blocker");
-    const mrv1MainRes = evaluateKnobRecipe(mainCtx, { env_vllm_use_v2_model_runner: "0" });
-    expect(mrv1MainRes.shellCommand).toContain("unset VLLM_USE_V2_MODEL_RUNNER");
-    expect(mrv1MainRes.envExports).not.toContain("export VLLM_USE_V2_MODEL_RUNNER=0");
-    expect(evaluateKnobRecipe(mainCtx, { env_vllm_use_v2_model_runner: "1" }).blockers).toHaveLength(0);
+  it.each(["v0.34.0", "main"] as const)(
+    "ignores the obsolete runner toggle and migrates EPLB on %s",
+    (version) => {
+      const mainCtx = { ...DEFAULT_SANDBOX_CONTEXT, version };
+      for (const value of ["0", "1"]) {
+        const res = evaluateKnobRecipe(mainCtx, { env_vllm_use_v2_model_runner: value });
+        expect(res.blockers).toHaveLength(0);
+        expect(res.envExports.join(" ")).not.toContain("VLLM_USE_V2_MODEL_RUNNER=");
+      }
+      // main MRv2 filters and ignores V1 EPLB controls -> silent-reset (not blocker) and migrates to --enable-eplb
+      const mainEplbSel = {
+        cfg_eplb_dynamic_eplb: true,
+        env_dynamic_eplb: "true",
+        env_expert_map_record: "true",
+      };
+      const fMainEplb = assertFixActionResolvesFinding(
+        mainCtx,
+        mainEplbSel,
+        "rule-eplb-v1-controls-ignored-in-main",
+      );
+      expect(fMainEplb.severity).toBe("silent-reset");
+      const fixedMainEplb = applyKnobFixAction(mainCtx, mainEplbSel, fMainEplb.fixAction!);
+      expect(fixedMainEplb.selections.cli_enable_eplb).toBe(true);
+      expect(evaluateKnobRecipe(fixedMainEplb.context, fixedMainEplb.selections).blockers).toHaveLength(0);
 
-    // v0.30.0 default (unset VLLM_USE_V2_MODEL_RUNNER) runs MRv1 per patch_use_v2_model_runner.py#L27-L30
-    expect(
-      evaluateKnobRecipe(DEFAULT_SANDBOX_CONTEXT, { cfg_eplb_dynamic_eplb: false }).blockers,
-    ).toHaveLength(0);
-    assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { cfg_eplb_dynamic_eplb: true },
-      "rule-dynamic-eplb-missing-env",
-    );
-    assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { env_expert_map_record: "1" },
-      "rule-mrv1-expert-map-record-case-trap",
-    );
-    assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { cli_enable_eplb: true },
-      "rule-enable-eplb-requires-mrv2",
-    );
-    assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { cfg_eplb_stair_rank_transfer_limit: 4 },
-      "rule-stair-config-requires-mrv2",
-    );
+      // STAIR EPLB bounds validation
+      assertFixActionResolvesFinding(
+        mainCtx,
+        { cfg_eplb_stair_rank_transfer_limit: 0, cfg_eplb_stair_cross_node_transfer_limit: -2 },
+        "rule-stair-config-invalid-range",
+      );
+      expect(
+        evaluateKnobRecipe(mainCtx, {
+          cli_enable_eplb: true,
+          cfg_eplb_stair_rank_transfer_limit: 4,
+          cfg_eplb_stair_cross_node_transfer_limit: 0,
+        }).blockers,
+      ).toHaveLength(0);
+    },
+  );
 
-    // v0.30.0 MRv1 also checks .json extension & env trigger for expert_map_record_path
-    assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { cfg_eplb_expert_map_record_path: "/tmp/expert_map.txt", env_dynamic_eplb: "true" },
-      "rule-eplb-record-path-not-json",
-    );
-
-    // v0.30.0 explicit MRv2 (=1) blocks legacy V1 EPLB and migrates cleanly to --enable-eplb
-    const v030ExplicitMrv2Sel = {
-      env_vllm_use_v2_model_runner: "1",
-      cfg_eplb_dynamic_eplb: true,
-      env_dynamic_eplb: "true",
-      env_expert_map_record: "1",
-    };
-    const fV030Mrv2 = assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      v030ExplicitMrv2Sel,
-      "rule-eplb-v1-controls-in-mrv2",
-    );
-    expect(fV030Mrv2.severity).toBe("blocker");
-    const fixedMrv2 = applyKnobFixAction(DEFAULT_SANDBOX_CONTEXT, v030ExplicitMrv2Sel, fV030Mrv2.fixAction!);
-    expect(fixedMrv2.selections.cli_enable_eplb).toBe(true);
-    const afterV030Mrv2Fix = evaluateKnobRecipe(fixedMrv2.context, fixedMrv2.selections);
-    expect(afterV030Mrv2Fix.blockers).toHaveLength(0);
-    expect(afterV030Mrv2Fix.cliArgs).toContain("--enable-eplb");
-
-    // main MRv2 filters and ignores V1 EPLB controls -> silent-reset (not blocker) and migrates to --enable-eplb
-    const mainEplbSel = {
-      cfg_eplb_dynamic_eplb: true,
-      env_dynamic_eplb: "true",
-      env_expert_map_record: "true",
-    };
-    const fMainEplb = assertFixActionResolvesFinding(
-      mainCtx,
-      mainEplbSel,
-      "rule-eplb-v1-controls-ignored-in-main",
-    );
-    expect(fMainEplb.severity).toBe("silent-reset");
-    const fixedMainEplb = applyKnobFixAction(mainCtx, mainEplbSel, fMainEplb.fixAction!);
-    expect(fixedMainEplb.selections.cli_enable_eplb).toBe(true);
-    expect(evaluateKnobRecipe(fixedMainEplb.context, fixedMainEplb.selections).blockers).toHaveLength(0);
-
-    // STAIR EPLB bounds validation
-    assertFixActionResolvesFinding(
-      mainCtx,
-      { cfg_eplb_stair_rank_transfer_limit: 0, cfg_eplb_stair_cross_node_transfer_limit: -2 },
-      "rule-stair-config-invalid-range",
-    );
-    expect(
-      evaluateKnobRecipe(mainCtx, {
-        cli_enable_eplb: true,
-        cfg_eplb_stair_rank_transfer_limit: 4,
-        cfg_eplb_stair_cross_node_transfer_limit: 0,
-      }).blockers,
-    ).toHaveLength(0);
-
-    // v0.30.0 MRv1 catches EXPERT_MAP_RECORD="1" strict lowercase "true" trap
-    const fRecordCase = assertFixActionResolvesFinding(
-      DEFAULT_SANDBOX_CONTEXT,
-      { env_vllm_use_v2_model_runner: "0", cfg_eplb_dynamic_eplb: true, env_expert_map_record: "1" },
-      "rule-dynamic-eplb-missing-env",
-    );
-    const fixedRecord = applyKnobFixAction(
-      DEFAULT_SANDBOX_CONTEXT,
-      { env_vllm_use_v2_model_runner: "0", cfg_eplb_dynamic_eplb: true, env_expert_map_record: "1" },
-      fRecordCase.fixAction!,
-    );
-    expect(fixedRecord.selections.env_expert_map_record).toBe("true");
-    expect(evaluateKnobRecipe(fixedRecord.context, fixedRecord.selections).blockers).toHaveLength(0);
-  });
-
-  it("blocks xlite PP>1 / turboquant_4bit_nc, validates turboquant SoC/MRv1, and handles HCCL_BUFFSIZE 48MiB & uint16 limits", () => {
+  it("blocks xlite PP>1 / turboquant_4bit_nc, validates turboquant SoC, and handles HCCL_BUFFSIZE 48MiB & uint16 limits", () => {
     assertFixActionResolvesFinding(
       { ...DEFAULT_SANDBOX_CONTEXT, ppSize: 2 },
       { cfg_xlite_enabled: true },
@@ -1099,11 +985,12 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       { cli_kv_cache_dtype: "turboquant_4bit_nc" },
       "rule-kv-cache-turboquant-unsupported-soc",
     );
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", soc: "A3" },
-      { cli_kv_cache_dtype: "turboquant_4bit_nc", env_vllm_use_v2_model_runner: "0" },
-      "rule-kv-cache-turboquant-mrv1-blocker",
-    );
+    expect(
+      evaluateKnobRecipe(
+        { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3" },
+        { cli_kv_cache_dtype: "turboquant_4bit_nc" },
+      ).blockers,
+    ).toHaveLength(0);
     expect(
       evaluateKnobRecipe(
         { ...DEFAULT_SANDBOX_CONTEXT, version: "main", soc: "A3" },
@@ -1295,25 +1182,16 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     );
     assertFixActionResolvesFinding(fgDecodeCtx, fgCapSel, "rule-finegrained-tp-capture-bound-reset");
 
-    // P1-1 (v0.30.0 >0 vs >1 split): oproj/mlp=1 checks MoE & recompute_scheduler, while >1 additionally checks PreemptOffloadConnector
-    for (const modelKind of ["dense", "moe"] as const) {
-      const fV030One = assertFixActionResolvesFinding(
-        { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", modelKind, tpSize: 1, dpSize: 4, pdRole: "decode" },
-        { cfg_finegrained_tp_oproj: 1 },
-        "rule-finegrained-tp-preconditions",
-      );
-      const fixedV030One = applyKnobFixAction(
-        { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", modelKind, tpSize: 1, dpSize: 4, pdRole: "decode" },
-        { cfg_finegrained_tp_oproj: 1 },
-        fV030One.fixAction!,
-      );
-      expect(fixedV030One.selections.cfg_finegrained_tp_oproj).toBe(0);
-    }
+    for (const modelKind of ["dense", "moe"] as const)
+      expect(
+        evaluateKnobRecipe({ ...DEFAULT_SANDBOX_CONTEXT, modelKind }, { cfg_finegrained_tp_oproj: 1 })
+          .blockers,
+      ).toHaveLength(0);
     expect(
       evaluateKnobRecipe(
         {
           ...DEFAULT_SANDBOX_CONTEXT,
-          version: "v0.30.0",
+          version: "v0.34.0",
           modelKind: "moe",
           tpSize: 1,
           dpSize: 2,
@@ -1340,11 +1218,9 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
         { cfg_finegrained_tp_oproj: 1, cfg_finegrained_tp_mlp: 1, cfg_finegrained_tp_qkv_iproj: 1 },
       ).blockers,
     ).toHaveLength(0);
-    assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0" },
-      { cfg_finegrained_tp_qkv_iproj: 2, cfg_gdn_internal_prefill_checkpoints: true },
-      "rule-version-mismatch-main-only",
-    );
+    expect(
+      evaluateKnobRecipe(DEFAULT_SANDBOX_CONTEXT, { cfg_gdn_internal_prefill_checkpoints: true }).blockers,
+    ).toHaveLength(0);
     assertFixActionResolvesFinding(
       {
         ...DEFAULT_SANDBOX_CONTEXT,
@@ -1392,7 +1268,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       const kvConflictEval = evaluateKnobRecipe(
         {
           ...DEFAULT_SANDBOX_CONTEXT,
-          version: "v0.30.0",
+          version: "v0.34.0",
           soc: "A3",
           modelKind: "mla_moe",
           pdRole: "decode",
@@ -1537,12 +1413,12 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     );
     expect(evaluateKnobRecipe(fixedBalPd.context, fixedBalPd.selections).blockers).toHaveLength(0);
 
-    const layerwiseV030 = assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.30.0", pdRole: "decode" },
-      { cli_kv_transfer_use_layerwise: true },
-      "rule-v030-mooncake-v2-ignores-use-layerwise",
-    );
-    expect(layerwiseV030.severity).toBe("silent-reset");
+    expect(
+      evaluateKnobRecipe(
+        { ...DEFAULT_SANDBOX_CONTEXT, pdRole: "decode" },
+        { cli_kv_transfer_use_layerwise: true },
+      ).cliArgs.join(" "),
+    ).toContain('"use_layerwise":true');
     const layerwiseMain = evaluateKnobRecipe(
       { ...DEFAULT_SANDBOX_CONTEXT, version: "main", pdRole: "decode" },
       { cli_kv_transfer_use_layerwise: true },
@@ -1877,7 +1753,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     });
     expect(
       schedBlocker.blockers.find((b) => b.id === "rule-scheduler-batched-tokens-lt-max-seqs")?.sources,
-    ).toEqual(["vllm@ced6857a:vllm/config/scheduler.py#L309-L315"]);
+    ).toEqual(["vllm@62d4bc3c:vllm/config/scheduler.py#L375-L381"]);
 
     const spaceBoolRes = evaluateKnobRecipe(a3DecodeCtx, { cfg_sparse_kv_offload_enabled: " true " });
     expect(
@@ -1886,7 +1762,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
     expect(spaceBoolRes.additionalConfigObj.sparse_kv_offload_config).toBeUndefined();
 
     const boolSpecs = ASCEND_KNOB_CATALOG.filter((k) => k.valueType === "bool");
-    for (const version of ["v0.30.0", "main"] as const) {
+    for (const version of ["v0.34.0", "main"] as const) {
       for (const spec of boolSpecs) {
         const f = assertFixActionResolvesFinding(
           { ...a3DecodeCtx, version },

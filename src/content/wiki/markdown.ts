@@ -599,7 +599,7 @@ export function rehypeMythCards() {
 const SOURCE_CHECK_HEADING = "对照源码";
 const PARAM_AUTOGEN_HEADING = "参数定义（自动生成）";
 const PARAM_LINEAGE_HEADING = "版本谱系";
-const PARAM_VERSION_MATRIX_HEADING = "四版本演进对照";
+const PARAM_VERSION_MATRIX_HEADING = "双版本演进对照";
 
 function isH2WithLabel(node: HastNode | undefined, label: string): boolean {
   if (!node || node.type !== "element" || node.tagName !== "h2") return false;
@@ -639,7 +639,7 @@ function wrapCollapsibleSection(
 const SLICE_DIFF_HEADING = "版本差异";
 
 /**
- * 从参数页「## 对照源码」开头切出人工核验或切片合成的完整四版本演进表
+ * 从参数页「## 对照源码」开头切出人工核验或切片合成的完整双版本演进表
  * （支持可选前导 `### 版本差异` 标题 + 可选说明段落 + 首张 table），
  * 剩余的 `[C#]` 源码锚点与待核说明留在折叠区内。
  */
@@ -693,7 +693,7 @@ function extractLeadingVersionBlock(
 /**
  * 页末「## 对照源码」默认折叠让读者顺畅读完教学主干；
  * 对参数页（含「## 参数定义（自动生成）」或「## 版本谱系」）：
- * 1. 把「## 对照源码」开头人工核验的完整四版本演进表前置为默认可见的「## 四版本演进对照」（兼容 `#版本谱系` 锚点）；
+ * 1. 把「## 对照源码」开头人工核验的完整双版本演进表前置为默认可见的「## 双版本演进对照」（兼容 `#版本谱系` 锚点）；
  * 2. 页末只留 1 个默认折叠的「## 对照源码」（仅含 `[C#]` 源码锚点与待核说明）；
  * 3. 在阅读器展示层隐藏 AST 原始校验碎代码（「参数定义（自动生成）」）与简陋重复的脚本「版本谱系」
  *    （`.md` 源文件保持原样，供 `param-display.ts`、同步脚本与审计门禁使用）。

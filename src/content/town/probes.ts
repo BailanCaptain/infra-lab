@@ -12,14 +12,52 @@ import {
 import { WINDOW_MS } from "../../sim/town/samples";
 import { boat, gateLift } from "../../viz2d/town/mechanisms";
 import type { Probe } from "../../viz2d/town/probe";
+import { siteOf } from "./catalogue";
 import { actAt, chapterAt, chapterStep } from "./course";
 import { courtName } from "./courts";
 import { readings } from "./readings";
+
+const anchorReadings: Readonly<Record<string, readonly [string, string]>> = {
+  "v034-release-baseline": ["版本迁移", "对照 v0.34.0 与 main 的参数和执行路径，核验旧启动命令。"],
+  "ascend-warmup-config-67c96ed9ab5c": ["启动预热", "在 NPU Worker 接收请求前配置预热任务。"],
+  "ascend-compilation-config-96a1ca690f23": ["图编译", "集中配置昇腾图编译与 FX 算子融合。"],
+  "xlite-graph-config-cd5386561912": ["Xlite 图执行", "配置 Xlite 图执行路径，先核对硬件与 Worker 支持。"],
+  "mc2-comm-alg-c644846386be": ["MC2 通信算法", "为专家分发与回收选择全连接或分层通信算法。"],
+  "enable-prefill-mc2-82966213202e": ["预填充 MC2", "按批次词元预算预留 MC2 缓冲区，扩大预填充可用范围。"],
+  "enable-shared-expert-dp-e8a35741ca23": ["共享专家副本", "开启 EP 且 TP > 1 时，可按 DP 复制共享专家。"],
+  "kv-trace-7927dd9521ca": ["KV 追踪", "记录 KV 缓存诊断信息，仅 v0.34.0 支持该配置。"],
+  "sparse-kv-offload-config-81220056e53e": [
+    "稀疏 KV 卸载",
+    "把稀疏注意力的 KV 数据卸载到主机内存，减轻显存压力。",
+  ],
+  "runtime-config-path-e23e596c2a2e": [
+    "运行时配置路径",
+    "指定 Runtime Guard 读取的配置文件，热重载需另行开启。",
+  ],
+  "rl-config-53bb8010d58c": ["强化学习推理", "配置强化学习推理模式与训推一致性选项。"],
+};
 
 const lights = { outside: "窗外", waiting: "排队", running: "执行中", met: "已达标", late: "超时完成" };
 const workers = ["刻工", "天文学者", "水位琴实验员", "司钟员", "锻工", "摆渡船夫", "水位工程师", "守望员"];
 
 export function inspectReading(hit: Probe, time: number, scene?: Study) {
+  if (hit.kind === "anchor") {
+    const site = siteOf(hit);
+    const reading = anchorReadings[site.id];
+    if (reading) {
+      const [label, fact] = reading;
+      return {
+        label,
+        fact,
+        source: site.id,
+        formula: fact,
+        value:
+          site.kind === "param_valve"
+            ? site.id.replace(/-[a-f0-9]{12}$/, "").replaceAll("-", "_")
+            : "v0.34.0 → main",
+      };
+    }
+  }
   const { chapter: n, index: i } = hit;
   const chapter = chapterAt(n);
   const active = scene?.act === chapter.act ? scene : undefined;
@@ -157,7 +195,7 @@ export function inspectReading(hit: Probe, time: number, scene?: Study) {
       fact: [
         "已接纳的请求参与当前迭代。",
         "预算或容量不足时，请求在这里等待。",
-        "容量不足触发抢占释放物理块；v0.30.0 默认路径一旦本步发生抢占，按重算恢复且当步跳过接纳新 Waiting 请求。",
+        "容量不足触发抢占释放物理块；v0.34.0 默认路径一旦本步发生抢占，按重算恢复且当步跳过接纳新 Waiting 请求。",
       ][i]!,
       formula:
         "scheduled_tokens ≤ token_budget，running ≤ max_num_seqs。本步无抢占时余量再纳 Waiting，抢占数以调度事件为准。",

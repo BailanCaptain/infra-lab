@@ -19,7 +19,6 @@ import { validDeviceTotal } from "../deployCards";
 import { defaultSpeculativeMethod } from "../draftWeights";
 import { captureSettings, planGraphCapture } from "../graphCapture";
 import { placeDevices } from "../placement";
-import { draftGatherPressure } from "../runtimePressure";
 import { resolveSparseIndexer } from "../sparseIndexer";
 import type { ModelSpec } from "../types";
 import { collectQ1Findings } from "./findings";
@@ -27,7 +26,6 @@ import {
   extractWave4FeaturesFromSpec,
   getMoeInfo,
   isExplicitDsparkMethod,
-  isExplicitMtpMethod,
   isStandaloneDraftMethod,
   type MinCardsRecommendation,
   resolveEffectiveBlockSizeForTopology,
@@ -288,11 +286,10 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   const engramCpuOffload = spec.engram?.enabled
     ? (input.engramCpuOffload ?? spec.engram.cpuOffload ?? true)
     : false;
-  // AscendConfig.derive_and_validate: main@8d6180e2 checks cpu_offload=true; v0.30.0@c09d3e20 derives dp_shared_memory=True whenever MRV2 & (DP>1 || PCP>1)
-  // Note: platform.py#L1650-L1657 does NOT implicitly enable MRV2 for PCP>1; PCP>1 without useV2ModelRunner triggers d4-pcp-requires-mrv2.
+  // Both active targets construct MRV2 unconditionally.
   const rawUseV2ModelRunner = input.useV2ModelRunner ?? input.enableModelRunnerV2;
   const userSpecifiedUseV2ModelRunner = rawUseV2ModelRunner !== undefined;
-  const useV2ModelRunner = rawUseV2ModelRunner ?? version !== "v0.30.0";
+  const useV2ModelRunner = version === "rfork" ? (rawUseV2ModelRunner ?? true) : true;
   const graphCapture = planGraphCapture({
     ...captureSettings(input),
     version,
@@ -753,23 +750,6 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     acl.notes.push(
       `目标模型按 ${graphCapture.mixedTokens.length} 档混合、${graphCapture.decodeTokens.length} 档独立解码估算，未包含 LoRA、序列并行对齐和额外草稿图。录图档位与图显存估算分别计算。`,
     );
-  const draftGather =
-    version === "v0.30.0" &&
-    !useV2ModelRunner &&
-    card.family === "A3" &&
-    dpSize > 1 &&
-    enableEp &&
-    ppSize === 1 &&
-    pcpSize === 1 &&
-    dcpSize === 1 &&
-    isExplicitMtpMethod(speculativeMethod) &&
-    !input.speculativeConfig?.parallel_drafting
-      ? draftGatherPressure(spec, maxNumBatchedTokens, maxNumSeqs, tpSize, numSpecTokens)
-      : undefined;
-  if (draftGather)
-    acl.notes.push(
-      `运行期压力 [I]。MRv1 的空闲 DP 若按 ${maxNumBatchedTokens} 个 token 补齐，MTP 的词表聚合可能从试跑的 ${draftGather.profileRows} 行增至 ${draftGather.rows} 行。按 16 位常规 TP 聚合，单份 ${(draftGather.gatherBytes / MIB).toFixed(1)} MiB，含本地分片和重排临时副本约 ${(draftGather.reshapePeakBytes / MIB).toFixed(1)} MiB。仅供负载风险排查，未重复计入启动 KV 预算。`,
-    );
   const redundancyBufferBytes = HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB * MIB;
   const stage7Low = acl.lowBytes + redundancyBufferBytes;
   const stage7Point = acl.pointBytes + redundancyBufferBytes;
@@ -778,8 +758,8 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   const headroomStatus: HeadroomStatus =
     stage7Low > unbudgetedHeadroomBytes ? "overflow" : stage7High > unbudgetedHeadroomBytes ? "risk" : "safe";
 
-  const v030Worker = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py`;
-  const v030Worker310p = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/_310p/worker_310p.py`;
+  const v034Worker = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py`;
+  const v034Worker310p = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/_310p/worker_310p.py`;
 
   const stage6Notes: string[] = [];
   if (kvState.v4) {
@@ -888,7 +868,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       pointEstimateBytes: totalHbmBytes,
       formula: `${totalDeviceGiB} GiB × 1024³ B`,
       evidenceLevel: "C",
-      sources: [`${v030Worker}#L460-L463`, ...card.sources],
+      sources: [`${v034Worker}#L606-L611`, ...card.sources],
       notes: [
         card.specNote,
         input.totalDeviceGiB !== undefined && validTotal
@@ -907,11 +887,11 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       formula: `预算 = ${totalDeviceGiB} GiB × ${gpuMemoryUtilization.toFixed(2)} = ${(requestedBytes / GIB).toFixed(2)} GiB；预算外 1−u = ${(unbudgetedHeadroomBytes / GIB).toFixed(2)} GiB`,
       evidenceLevel: "C",
       sources: [
-        `${v030Worker}#L461-L473`,
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/cache.py#L103-L126`,
+        `${v034Worker}#L611-L623`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/cache.py#L217-L263`,
       ],
       notes: [
-        `v0.30.0 CacheConfig 默认 gpu_memory_utilization=0.92；启动前若 init_snapshot.free_memory < requested_memory 会当场抛 ValueError。`,
+        `v0.34.0 CacheConfig 默认 gpu_memory_utilization=0.92；启动前若 init_snapshot.free_memory < requested_memory 会当场抛 ValueError。`,
         `预算外 ${(unbudgetedHeadroomBytes / GIB).toFixed(2)} GiB 专门承接快照前已有占用、第 7 级 ACLGraph 录图与运行期延迟缓冲。`,
       ],
     },
@@ -925,7 +905,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       formula: w.formula,
       evidenceLevel: spec.id.startsWith("skeleton-") || w.nzApplied ? "I" : "D",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/model_runner_v1.py#L4372-L4478`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/v2/model_runner.py#L367-L396`,
         "wiki:hf-model-anatomy",
         "wiki:quantization",
       ],
@@ -944,7 +924,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
           ? `${act.formula} + ViT 激活 ${(visionEncoderLedger.activationPeakBytes / MIB).toFixed(1)} MiB + EC-Cache ${(visionEncoderLedger.ecCachePoolBytes / MIB).toFixed(1)} MiB`
           : act.formula,
       evidenceLevel: "I",
-      sources: [`${v030Worker}#L601-L623`, "wiki:kv-cache-memory-profiling"],
+      sources: [`${v034Worker}#L744-L831`, "wiki:kv-cache-memory-profiling"],
       notes:
         bottleneckPp.stage.stageIndex === 0 && visionStage0RuntimeBytes > 0 && visionEncoderLedger
           ? [
@@ -977,18 +957,18 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       formula: stage6Formula,
       evidenceLevel: spec.id.startsWith("skeleton-") ? "I" : "D",
       sources: [
-        `${v030Worker}#L634-L666`,
-        ...(card.halvesKvForWorkspace ? [`${v030Worker310p}#L140-L153`] : []),
+        `${v034Worker}#L831-L843`,
+        ...(card.halvesKvForWorkspace ? [`${v034Worker310p}#L125-L140`] : []),
         ...(hasMla
-          ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/mla_v1.py#L126-L154`]
+          ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/mla_v1.py#L146-L174`]
           : []),
         ...(hasCsa2
-          ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/sfa_v1.py#L870-L885`]
+          ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/sfa_v1.py#L970-L989`]
           : []),
         ...(hasKda
-          ? [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/model_executor/layers/mamba/mamba_utils.py#L298-L321`]
+          ? [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/model_executor/layers/mamba/mamba_utils.py#L304-L327`]
           : []),
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/v1/core/kv_cache_utils.py#L2386-L2403`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/v1/core/kv_cache_utils.py#L1157-L1176`,
       ],
       notes: stage6Notes,
     },
@@ -1003,7 +983,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         `ACLGraph [${(acl.lowBytes / GIB).toFixed(2)}, ${(acl.highBytes / GIB).toFixed(2)}] GiB + 150 MiB 裕度` +
         ` vs 预算外 1−u = ${(unbudgetedHeadroomBytes / GIB).toFixed(2)} GiB`,
       evidenceLevel: "I",
-      sources: [`${v030Worker}#L879-L950`, "wiki:kv-cache-memory-profiling"],
+      sources: [`${v034Worker}#L1101-L1140`, "wiki:kv-cache-memory-profiling"],
       notes: acl.notes,
     },
   ];
@@ -1055,7 +1035,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     tablePrecisions: input.quantPrecisionMap?.conditionalTables,
     localDp: dpLocalSize,
     useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
+    requestedLegacyRunner: rawUseV2ModelRunner === false,
     gpuMemoryUtilization,
     maxModelLen,
     ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : {}),
@@ -1185,8 +1165,6 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
           ? { visionEcCacheBudgetTokens: input.visionEcCacheBudgetTokens }
           : {}),
         engramCpuOffload,
-        useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
-        userSpecifiedUseV2ModelRunner,
         ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
         cudagraphMode,
         enforceEager,
@@ -1288,8 +1266,6 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
           ? { visionEcCacheBudgetTokens: input.visionEcCacheBudgetTokens }
           : {}),
         engramCpuOffload,
-        useV2ModelRunner,
-        userSpecifiedUseV2ModelRunner,
         ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
         cudagraphMode,
         enforceEager,
@@ -1366,12 +1342,11 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       const candHeadroom = totalHbmBytes - candRequested;
       const candHeadroomStatus: HeadroomStatus =
         stage7Low > candHeadroom ? "overflow" : stage7High > candHeadroom ? "risk" : "safe";
-      const candUseV2 = version !== "v0.30.0" ? true : useV2ModelRunner;
       const candEngramDerived = shouldAutoDeriveEngramDpSharedMemory({
         spec,
         version,
         engramCpuOffload,
-        useV2ModelRunner: candUseV2,
+        useV2ModelRunner: true,
         dpSize: recDp,
         pcpSize: recPcp,
       });
@@ -1410,8 +1385,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         engramCpuOffload,
         engramDpSharedMemoryDerived: candEngramDerived,
         tablePrecisions: mapFor(candPrec)?.conditionalTables,
-        useV2ModelRunner: candUseV2,
-        userSpecifiedUseV2ModelRunner,
+        useV2ModelRunner: true,
         gpuMemoryUtilization: candUtil,
         ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : { maxModelLen: recMaxModelLen }),
         maxNumBatchedTokens,
@@ -1448,7 +1422,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         enableEp: recEnableEp,
         engramCpuOffload,
         engramDpSharedMemory: candEngramShared,
-        useV2ModelRunner: candUseV2,
+        useV2ModelRunner: true,
         kvElemBytes,
         effectiveBlockSize: recEffBlockSize,
         maxModelLen: recMaxModelLen,
@@ -1583,8 +1557,6 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
       weightPrecision,
       kvCacheDtype,
       weightNzMode,
-      useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
-      userSpecifiedUseV2ModelRunner: version !== "v0.30.0" ? false : userSpecifiedUseV2ModelRunner,
       requestedBlockSize,
       userSpecifiedBlockSize,
       maxModelLen,
@@ -1837,7 +1809,6 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     isMoe: moe.isMoe,
     wave4Arch,
     graphCapture,
-    ...(draftGather ? { draftGather } : {}),
     placement,
     ...(input.quantPrecisionMap ? { quantPrecisionMap: input.quantPrecisionMap } : {}),
     ...(indexerLayout ? { indexerLayout } : {}),

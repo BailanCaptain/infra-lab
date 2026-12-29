@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { classifyEnvVar, evaluateCouplingRules } from "./index";
+import type { CouplingCheckInput } from "./types";
 
-describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
-  it("blocks main-only additional_config keys on v0.30.0 while allowing them on main", () => {
+describe("Promoted Parameter Validation Rules (v0.34.0 vs main)", () => {
+  it("accepts promoted keys on both Ascend targets and ignores them on rfork", () => {
     const input = {
       mainOnlyAdditionalConfigKeys: [
         "shared_engram",
@@ -16,20 +17,16 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
       ],
     };
 
-    const v030 = evaluateCouplingRules(input, "v0.30.0");
-    const err = v030.errors.find((m) => m.ruleId === "d5-main-only-additional-config-keys");
-    expect(err).toBeDefined();
-    expect(err?.message).toContain("shared_engram");
-    expect(err?.message).toContain("kv_pool_range_debug");
-    expect(err?.remediation).toContain("VLLM_ASCEND_KVPOOL_RANGE_DEBUG=1");
+    const v034 = evaluateCouplingRules(input, "v0.34.0");
+    expect(v034.errors).toEqual([]);
 
     const main = evaluateCouplingRules(input, "main");
     expect(main.errors.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(false);
 
-    const v030Omni = evaluateCouplingRules({ ...input, vllmOmniAvailable: true }, "v0.30.0");
-    expect(v030Omni.errors.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(false);
-    expect(v030Omni.silentRewrites.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(
-      true,
+    const v034Omni = evaluateCouplingRules({ ...input, vllmOmniAvailable: true }, "v0.34.0");
+    expect(v034Omni.errors.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(false);
+    expect(v034Omni.silentRewrites.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(
+      false,
     );
 
     const rfork = evaluateCouplingRules(input, "rfork");
@@ -37,7 +34,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
     expect(rfork.silentRewrites.some((m) => m.ruleId === "d5-main-only-additional-config-keys")).toBe(true);
   });
 
-  it("validates quantized_all_reduce_config on main: A2-only, tp_size <= 8, min_numel >= 1, and FlashComm1/SP silent disable", () => {
+  it("validates quantized_all_reduce_config on main: int8 device support, tp_size <= 8, min_numel >= 1, and FlashComm1/SP silent disable", () => {
     const badTpAndDevice = evaluateCouplingRules(
       {
         hardwareFamily: "A3",
@@ -80,6 +77,18 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
       "main",
     );
     expect(validA2.errors.some((m) => m.ruleId === "d1-quantized-ar-constraints")).toBe(false);
+  });
+
+  it.each(["v0.34.0", "main"] as const)("applies A5 all-reduce defaults on %s", (version) => {
+    const input = { hardwareFamily: "A5", quantizedAllReduceEnabled: true, tpSize: 4 } as const;
+    const check = (overrides: Partial<CouplingCheckInput>) =>
+      evaluateCouplingRules({ ...input, ...overrides }, version).errors.filter(
+        (m) => m.ruleId === "d1-quantized-ar-constraints",
+      );
+    expect(check({})).toEqual([]);
+    expect(check({ tpSize: 3 })).toHaveLength(1);
+    expect(check({ quantizedAllReduceDtype: "int8" })).toHaveLength(1);
+    expect(check({ quantizedAllReduceDtype: "int8", quantizedAllReduceMinNumel: 4096 })).toEqual([]);
   });
 
   it("validates MegaMoE shared-expert fusion (enable_fused_mc2=3) across hardware, cann_ops_transformer, mc2=2 overwrite, Latent-MoE, and TP>1 SEDP", () => {
@@ -193,7 +202,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
     const errA3 = badA3.errors.find((m) => m.ruleId === "d5-shared-engram-constraints");
     expect(errA3).toBeDefined();
     expect(errA3?.message).toContain("A2/A5 专属子键");
-    expect(errA3?.message).toContain("Model Runner V2");
+    expect(errA3?.message).not.toContain("VLLM_USE_V2_MODEL_RUNNER");
 
     const badA5 = evaluateCouplingRules(
       {
@@ -242,7 +251,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
   it("warns on multistream_engram_overlap only for PIECEWISE / FULL_AND_PIECEWISE (allowing FULL_DECODE_ONLY) and checks GDN --enable-dbo", () => {
     const piecewiseOverlap = evaluateCouplingRules(
       { multistreamEngramOverlap: true, cudagraphMode: "PIECEWISE" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       piecewiseOverlap.warnings.some((m) => m.ruleId === "d5-multistream-engram-overlap-cudagraph-gate"),
@@ -250,7 +259,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
 
     const fullDecodeOnlyOverlap = evaluateCouplingRules(
       { multistreamEngramOverlap: true, cudagraphMode: "FULL_DECODE_ONLY" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       fullDecodeOnlyOverlap.warnings.some((m) => m.ruleId === "d5-multistream-engram-overlap-cudagraph-gate"),
@@ -258,7 +267,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
 
     const fullOverlap = evaluateCouplingRules(
       { multistreamEngramOverlap: true, cudagraphMode: "FULL" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       fullOverlap.warnings.some((m) => m.ruleId === "d5-multistream-engram-overlap-cudagraph-gate"),
@@ -302,7 +311,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
       true,
     );
 
-    expect(classifyEnvVar("VLLM_ASCEND_KVPOOL_RANGE_DEBUG", "v0.30.0").judgment).toBe("known-read");
+    expect(classifyEnvVar("VLLM_ASCEND_KVPOOL_RANGE_DEBUG", "v0.34.0").judgment).toBe("retired");
     const retiredMain = classifyEnvVar("VLLM_ASCEND_KVPOOL_RANGE_DEBUG", "main");
     expect(retiredMain.judgment).toBe("retired");
     expect(retiredMain.replacement).toContain("kv_pool_range_debug");
@@ -346,7 +355,7 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
     );
     expect(humanInt.hasBlockers).toBe(false);
 
-    // 4. Dotted flags appended after regular --additional-config (ba15685a precedence)
+    // 4. Dotted flags appended after regular --additional-config
     const mixedOrder = runSingleConfigDoctor(
       "vllm serve Qwen/Qwen3-8B --additional-config.runtime_config_hot_reload true --additional-config '{\"runtime_config_hot_reload\":3}'",
       { mode: "full", hardwareFamily: "A2", version: "main" },

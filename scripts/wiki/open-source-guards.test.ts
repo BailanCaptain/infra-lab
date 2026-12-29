@@ -334,7 +334,7 @@ describe("Deliverable 3: Stage-2 HANDBOOK & section-integration universal prose-
   it("real wiki/HANDBOOK.md reflects Stage-2 Edition-A rules and lint entries", () => {
     const handbook = readFileSync(new URL("../../wiki/HANDBOOK.md", import.meta.url), "utf8");
     for (const needle of [
-      "vllm-ascend@c09d3e20",
+      "vllm-ascend@4fdaeb39",
       "Qwen3-8B",
       "Qwen3-30B-A3B",
       "native-svg",
@@ -432,7 +432,7 @@ describe("Deliverable 3: Stage-2 HANDBOOK & section-integration universal prose-
 describe("Deliverable 4: open-source missing tools/repos/* guard", () => {
   it("createBlobReader returns invalid-commit instead of throwing GitError on missing repo paths", () => {
     const readBlob = createBlobReader();
-    const res = readBlob(join(tmpdir(), "definitely-uncloned-repo-xyz-999"), "c09d3e20", "vllm_ascend/a.py");
+    const res = readBlob(join(tmpdir(), "definitely-uncloned-repo-xyz-999"), "4fdaeb39", "vllm_ascend/a.py");
     expect(res).toEqual({ kind: "invalid-commit" });
   });
 
@@ -451,7 +451,7 @@ describe("Deliverable 4: open-source missing tools/repos/* guard", () => {
         "summary: 引用未克隆仓库的既有页面。",
         "chapters: ['11']",
         "sources:",
-        "  - vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1-L10",
+        "  - vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1-L10",
         "relations:",
         "  - to: touched-raw",
         "    kind: builds-on",
@@ -487,7 +487,7 @@ describe("Deliverable 4: open-source missing tools/repos/* guard", () => {
     // If a touched page introduces a NEW uncloned repo ref not in preservedRefs, it MUST still error!
     f.write(
       "wiki/sources/touched-raw.md",
-      `---\nid: touched-raw\ntitle: 新投喂来源\ntype: source\nsummary: 编造未克隆仓引用\nsources: ["vllm-ascend@c09d3e20:vllm_ascend/fake.py#L1"]\nevidence: C\nupdated: '2026-11-19'\n---\n新投喂正文。\n`,
+      `---\nid: touched-raw\ntitle: 新投喂来源\ntype: source\nsummary: 编造未克隆仓引用\nsources: ["vllm-ascend@4fdaeb39:vllm_ascend/fake.py#L1"]\nevidence: C\nupdated: '2026-11-19'\n---\n新投喂正文。\n`,
     );
     const blocked = validateIntegrationDetailed(f.root, missingRepos, {
       touchedPages: ["wiki/sources/touched-raw.md"],
@@ -662,23 +662,33 @@ function collectFilesByExt(dir: string, exts: readonly string[], out: string[] =
 describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygiene guards", () => {
   const repoRoot = resolve(process.cwd());
 
-  it("rejects retired v0.23.0 / v0.26.0rc version claims in canonical public entrypoints and AI guides", () => {
-    const files = [
-      "README.md",
-      "README.en.md",
-      "CONTRIBUTING.md",
-      "AGENTS.md",
-      "wiki/AGENTS-GUIDE.md",
-      ".claude/skills/llm-wiki/SKILL.md",
-      "skills/llm-wiki/SKILL.md",
-      "skills/vllm-error-trace/SKILL.md",
-    ];
-    for (const rel of files) {
-      const content = readFileSync(join(repoRoot, rel), "utf8");
-      expect(content, `${rel} must not advertise retired v0.23.0 / v0.26.0rc`).not.toMatch(
-        /\bv0\.23(?:\.0)?\b|\bv0\.26(?:\.0rc\d*)?\b/i,
-      );
-    }
+  const skillPairs = [
+    ["skills/llm-wiki/SKILL.md", ".claude/skills/llm-wiki/SKILL.md"],
+    ["skills/vllm-error-trace/SKILL.md", ".agents/skills/vllm-error-trace/SKILL.md"],
+  ] as const;
+
+  it.each(skillPairs)("keeps %s byte-identical to %s", (canonical, mirror) => {
+    expect(readFileSync(join(repoRoot, canonical)).equals(readFileSync(join(repoRoot, mirror)))).toBe(true);
+  });
+
+  it.each([
+    "README.md",
+    "README.en.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    "wiki/HANDBOOK.md",
+    "wiki/AGENTS-GUIDE.md",
+    "wiki/TERMS.md",
+    ".github/ISSUE_TEMPLATE/bug_or_errata.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    "plugin.json",
+    "packages/mcp/README.md",
+    ...skillPairs.flat(),
+  ])("rejects retired version and four-version claims in %s", (rel) => {
+    const content = readFileSync(join(repoRoot, rel), "utf8");
+    const retired =
+      /\bv0\.(?:23|26|30|32)(?:\.\d+)?(?:rc\d*)?\b|四版(?:本|窗口|矩阵|对照)|\b(?:4|four)[- ]versions?\b/i;
+    expect(content.match(retired)?.[0], rel).toBeUndefined();
   });
 
   it("prevents false claims that `pnpm check` runs vitest in CONTRIBUTING.md and PULL_REQUEST_TEMPLATE.md", () => {
@@ -918,13 +928,5 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       license: "MIT",
     });
     expect(existsSync(resolve(repoRoot, codexMarket.plugins[0]!.source.path))).toBe(true);
-
-    // 4. Canonical skills/ byte-for-byte parity with in-repo .claude/skills & .agents/skills mirrors
-    expect(readFileSync(join(repoRoot, "skills/llm-wiki/SKILL.md"), "utf8")).toBe(
-      readFileSync(join(repoRoot, ".claude/skills/llm-wiki/SKILL.md"), "utf8"),
-    );
-    expect(readFileSync(join(repoRoot, "skills/vllm-error-trace/SKILL.md"), "utf8")).toBe(
-      readFileSync(join(repoRoot, ".agents/skills/vllm-error-trace/SKILL.md"), "utf8"),
-    );
   });
 });

@@ -1,8 +1,8 @@
 import { type AllocationFailure, allocationMessages, allocationTracker } from "./runtimePressure";
 /**
  * Mode B：真实 Ascend `vllm serve` 启动日志解析器与逐项对账引擎。
- * 对齐 `vllm-ascend@c09d3e20` (`worker.py` / `worker_310p.py` / `model_runner_v1.py`)
- * 与 `vllm@ced6857a` (`mem_utils.py` / `kv_cache_utils.py` / `gpu_model_runner.py`)。
+ * 对齐 `vllm-ascend@4fdaeb39` (`worker.py` / `worker_310p.py` / `worker/v2/model_runner.py`)
+ * 与 `vllm@62d4bc3c` (`mem_utils.py` / `kv_cache_utils.py` / `gpu_model_runner.py`)。
  */
 
 import { HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB } from "../rules/hcclAccounting";
@@ -140,7 +140,7 @@ export const SAMPLE_ASCEND_STARTUP_LOGS: readonly SampleStartupLogTemplate[] = [
     title: "Qwen3-8B · BF16 · 单卡 TP=1 · Atlas A2 64 GiB（参考模板）",
     isReferenceTemplate: true,
     disclaimer:
-      "参考日志模板（格式对齐 vllm-ascend@c09d3e20 worker.py / vllm@ced6857a kv_cache_utils.py，数值对应 wiki 标尺算例；真机请粘贴实际 vllm serve 启动日志）",
+      "参考日志模板（格式对齐 vllm-ascend@4fdaeb39 worker.py / vllm@62d4bc3c kv_cache_utils.py，数值对应 wiki 标尺算例；真机请粘贴实际 vllm serve 启动日志）",
     recommendedPlanInput: {
       model: "qwen3-8b",
       cardId: "a2-64g",
@@ -156,7 +156,7 @@ export const SAMPLE_ASCEND_STARTUP_LOGS: readonly SampleStartupLogTemplate[] = [
       cudagraphCaptureCount: 16,
     },
     logText: [
-      "INFO 11-18 10:12:04 [model_runner_v1.py:4476] Loading model weights took 15.2564 GB",
+      "INFO 11-18 10:12:04 [model_runner.py:381] Loading model weights took 15.2564 GB",
       "DEBUG 11-18 10:12:15 [worker.py:659] Memory profiling takes 11.42 seconds. Total non KV cache memory: 18.00GiB; torch peak memory increase: 2.14GiB; total consumed (from mem_get_info): 15.86GiB; weights memory: 15.26GiB.",
       "INFO 11-18 10:12:15 [worker.py:661] Available KV cache memory: 40.88 GiB",
       "INFO 11-18 10:12:16 [kv_cache_utils.py:2396] NPU KV cache size: 297,472 tokens, Maximum concurrency for 32,768 tokens per request: 9.08x",
@@ -169,7 +169,7 @@ export const SAMPLE_ASCEND_STARTUP_LOGS: readonly SampleStartupLogTemplate[] = [
     title: "Qwen3-30B-A3B · W8A8_DYNAMIC · 四卡 TP=4 + EP=4 · Atlas A2 64 GiB（参考模板）",
     isReferenceTemplate: true,
     disclaimer:
-      "参考日志模板（格式对齐 vllm-ascend@c09d3e20 worker.py / vllm@ced6857a kv_cache_utils.py，数值对应 wiki 标尺算例；真机请粘贴实际 vllm serve 启动日志）",
+      "参考日志模板（格式对齐 vllm-ascend@4fdaeb39 worker.py / vllm@62d4bc3c kv_cache_utils.py，数值对应 wiki 标尺算例；真机请粘贴实际 vllm serve 启动日志）",
     recommendedPlanInput: {
       model: "qwen3-30b-a3b",
       cardId: "a2-64g",
@@ -186,7 +186,7 @@ export const SAMPLE_ASCEND_STARTUP_LOGS: readonly SampleStartupLogTemplate[] = [
       cudagraphCaptureCount: 16,
     },
     logText: [
-      "INFO 11-18 10:20:09 [model_runner_v1.py:4476] Loading model weights took 7.4012 GB",
+      "INFO 11-18 10:20:09 [model_runner.py:381] Loading model weights took 7.4012 GB",
       "DEBUG 11-18 10:20:26 [worker.py:659] Memory profiling takes 16.85 seconds. Total non KV cache memory: 10.60GiB; torch peak memory increase: 2.30GiB; total consumed (from mem_get_info): 8.30GiB; weights memory: 7.40GiB.",
       "INFO 11-18 10:20:26 [worker.py:661] Available KV cache memory: 48.28 GiB",
       "INFO 11-18 10:20:27 [kv_cache_utils.py:2396] NPU KV cache size: 2,109,184 tokens, Maximum concurrency for 32,768 tokens per request: 64.37x",
@@ -1250,7 +1250,6 @@ function reconcileWeightsAndNonKv(
     const causes: string[] = [];
     if (status === "above-interval" || status === "oom-risk") {
       causes.push("权重实占高于预测：检查实际 TP/PP/EP 切分是否与算账台一致。");
-      causes.push("若加载原生分块 FP8 到 A2/A3（v0.30.0），会静默反量化回 2 B BF16 导致权重翻倍。");
       causes.push(
         "检查是否开启 weight_nz_mode=2（FRACTAL_NZ 对齐膨胀）或包含未计入的视觉塔 / MTP 草稿层权重。",
       );
@@ -1274,7 +1273,7 @@ function reconcileWeightsAndNonKv(
   }
 
   // 2. Non-KV overhead (Stage 3 + 4 + 5 = profile_result.non_kv_cache_memory; HCCL already inside!)
-  // With expandable_segments:True (v0.30.0 default), allocator block-splitting slack (~0.65 GiB on A2/A3/A5, 0.30 GiB on 310P)
+  // With expandable_segments:True (v0.34.0 default), allocator block-splitting slack (~0.65 GiB on A2/A3/A5, 0.30 GiB on 310P)
   // and sequential-op buffer reuse allow profile_run peak above weights+HCCL to reach max(0.10..0.20 GiB, 0.45 * liveOpActivation),
   // while preserving genuine large-T live activation growth and respecting explicit expandable_segments:False logs.
   const isSingleRank =
@@ -1498,7 +1497,7 @@ export function reconcileStartupLog(
     };
   }
 
-  // 4. KV cache token slots — aligned with upstream vllm@ced6857a:kv_cache_utils.py#L1067-L1100 & #L2373-L2383
+  // 4. KV cache token slots — aligned with upstream vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py & #L2373-L2383
   // The startup log uses allocated num_blocks. The fit check reserves block
   // zero separately (kv_cache_utils.py L2721–2728). The two differ by one.
   const virtualBlockTokens = q2.effectiveBlockSize * Math.max(1, plan.inputSummary.dcpSize);
@@ -1809,7 +1808,7 @@ export function reconcileStartupLog(
           : "aligned";
 
   const hcclAccountingNote =
-    `HCCL 不二次扣减守恒（vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py#L461-L634）：` +
+    `HCCL 不二次扣减守恒（vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py#L610-L831）：` +
     `init_snapshot 拍在分布式通信建组之前，profile_run() 测得的 non_torch_increase 与 non_kv_cache_memory ` +
     `已完整包含具象化的 HCCL（${plan.hcclEstimate.totalMaterializedMiB} MiB）及 MC2 缓冲；对账绝不重复扣除 HCCL，` +
     `仅保留 worker.py 的 ${HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB} MiB（${((HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB * MIB) / GIB).toFixed(3)} GiB）安全裕度。`;

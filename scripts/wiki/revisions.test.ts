@@ -399,8 +399,8 @@ describe("three-outlet fact disposition verification", () => {
       },
       {
         name: "swap-version-values",
-        before: "`max_tokens` is 2048 in v0.26.0 and 512 in v0.30.0.",
-        after: "`max_tokens` is 512 in v0.26.0 and 2048 in v0.30.0.",
+        before: "`max_tokens` is 2048 in v0.26.0 and 512 in v0.34.0.",
+        after: "`max_tokens` is 512 in v0.26.0 and 2048 in v0.34.0.",
       },
       {
         name: "swap-causal-subject",
@@ -415,7 +415,7 @@ describe("three-outlet fact disposition verification", () => {
       {
         name: "version-heading-changed",
         before: "## v0.26.0\n`enable_cache` is supported.",
-        after: "## v0.30.0\n`enable_cache` is supported.",
+        after: "## v0.34.0\n`enable_cache` is supported.",
       },
       {
         name: "claim-recast-as-misconception",
@@ -425,17 +425,17 @@ describe("three-outlet fact disposition verification", () => {
       {
         name: "table-header-version-changed",
         before: "## Matrix\n| Param | v0.26.0 |\n| --- | --- |\n| `enable_cache` | supported |",
-        after: "## Matrix\n| Param | v0.30.0 |\n| --- | --- |\n| `enable_cache` | supported |",
+        after: "## Matrix\n| Param | v0.34.0 |\n| --- | --- |\n| `enable_cache` | supported |",
       },
       {
         name: "plain-version-context-swap",
-        before: "On v0.26:\n`max_tokens` is 2048.\n\nOn v0.30:\n`max_tokens` is 512.",
-        after: "On v0.26:\n`max_tokens` is 512.\n\nOn v0.30:\n`max_tokens` is 2048.",
+        before: "On v0.26:\n`max_tokens` is 2048.\n\nOn v0.34:\n`max_tokens` is 512.",
+        after: "On v0.26:\n`max_tokens` is 512.\n\nOn v0.34:\n`max_tokens` is 2048.",
       },
       {
         name: "paragraph-block-order-swap",
-        before: "On v0.26:\n\n`max_tokens` is 2048.\n\nOn v0.30:\n\n`max_tokens` is 512.",
-        after: "On v0.26:\n\n`max_tokens` is 512.\n\nOn v0.30:\n\n`max_tokens` is 2048.",
+        before: "On v0.26:\n\n`max_tokens` is 2048.\n\nOn v0.34:\n\n`max_tokens` is 512.",
+        after: "On v0.26:\n\n`max_tokens` is 512.\n\nOn v0.34:\n\n`max_tokens` is 2048.",
       },
       {
         name: "code-operation-order",
@@ -449,7 +449,7 @@ describe("three-outlet fact disposition verification", () => {
       },
       {
         name: "code-comment-condition",
-        before: "```bash\n# Only valid on v0.26; do not use on v0.30\nrun --enable-cache\n```",
+        before: "```bash\n# Only valid on v0.26; do not use on v0.34\nrun --enable-cache\n```",
         after: "```bash\nrun --enable-cache\n```",
       },
       {
@@ -459,8 +459,8 @@ describe("three-outlet fact disposition verification", () => {
       },
       {
         name: "table-row-context-swap",
-        before: "| Version | Default |\n| --- | --- |\n| v0.26 | 2048 |\n| v0.30 | 512 |",
-        after: "| Version | Default |\n| --- | --- |\n| v0.30 | 512 |\n| v0.26 | 2048 |",
+        before: "| Version | Default |\n| --- | --- |\n| v0.26 | 2048 |\n| v0.34 | 512 |",
+        after: "| Version | Default |\n| --- | --- |\n| v0.34 | 512 |\n| v0.26 | 2048 |",
       },
     ];
 

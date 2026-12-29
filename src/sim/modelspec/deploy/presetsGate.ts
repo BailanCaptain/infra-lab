@@ -546,11 +546,10 @@ export function shouldAutoDeriveEngramDpSharedMemory(params: {
   dpSize: number;
   pcpSize: number;
 }): boolean {
-  // v0.30.0@c09d3e20 derives dp_shared_memory=True whenever MRV2 && (DP>1 || PCP>1) without checking cpu_offload;
-  // main@8d6180e2 (and rfork tracking main) requires cpu_offload=True before auto-deriving.
+  // AscendConfig derives sharing only for offloaded Engram tables.
   return Boolean(
     params.spec.engram?.enabled &&
-      (params.version === "v0.30.0" || params.engramCpuOffload) &&
+      params.engramCpuOffload &&
       !params.spec.engram.dpSharedMemory &&
       params.useV2ModelRunner &&
       (params.dpSize > 1 || params.pcpSize > 1),

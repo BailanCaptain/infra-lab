@@ -909,7 +909,7 @@ describe("legacy-anchor & invalid-wiki-tool：阻塞级门禁", () => {
 
     const stage2WithCalc = mk(
       "stage2-page",
-      { verified: ["releases/v0.30.0", "main"] },
+      { verified: ["releases/v0.34.0", "main"] },
       "## 算账\n\n```calc\ntitle: 新账\n每层 = 2 × 4 = 8\n```\n",
     );
     expect(splitProblems(lintPages([stage2WithCalc], opts)).errors.map((p) => p.rule)).toContain(
@@ -918,7 +918,7 @@ describe("legacy-anchor & invalid-wiki-tool：阻塞级门禁", () => {
 
     const stage2WithAscii = mk(
       "stage2-ascii",
-      { verified: ["releases/v0.30.0"] },
+      { verified: ["releases/v0.34.0"] },
       "## 分流\n\n```text\n入口\n ├─► 路径 A\n └─► 路径 B\n```\n",
     );
     expect(splitProblems(lintPages([stage2WithAscii], opts)).errors.map((p) => p.rule)).toContain(

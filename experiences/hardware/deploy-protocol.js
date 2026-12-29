@@ -698,7 +698,7 @@ const LEGACY_WIRE_VERSION_REDIRECT = Object.freeze({ 'v0.30.0': 'v0.34.0', 'v0.3
  * Normalize compact hardware overlay `vr` field (mirrors `src/sim/rules/versionNormalization.ts`).
  * Accepts all 4 wire versions (including legacy `v0.30.0` / `v0.32.0rc`) and exposes provenance.
  */
-export function normalizeDeployWireVersion(raw, activeWindow = ['v0.30.0', 'v0.32.0rc', 'v0.34.0', 'main']) {
+export function normalizeDeployWireVersion(raw, activeWindow = ['v0.34.0', 'main']) {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!WIRE_ASCEND_VERSIONS.has(trimmed)) return null;

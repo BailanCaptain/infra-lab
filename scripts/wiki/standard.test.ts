@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CURATED_PAGE_IDS } from "../../src/content/wiki/toc";
 import { diagramSpecSchema, type LoadedDiagram } from "./diagrams";
 import { parsePage } from "./pages";
 import { revisePage, verifyRevision } from "./revisions";
@@ -139,9 +140,9 @@ describe("c. 对照源码 sections", () => {
     expect(rules(goodBody({ tail: "" }))).toEqual(["source-sections"]);
   });
   it("allows topic-adaptive H3 subsections under 对照源码 instead of locking 5 fixed H3s", () => {
-    const matrixAndAnchors = tailOf(["四版本核验矩阵", "核心源码锚点"]);
+    const matrixAndAnchors = tailOf(["双版本核验矩阵", "核心源码锚点"]);
     const subset = tailOf(["怎么开", "版本差异", "源码位置"]);
-    const compact = "## 对照源码\n\n紧凑源码锚点与四版本对照 [C1]。\n";
+    const compact = "## 对照源码\n\n紧凑源码锚点与双版本对照 [C1]。\n";
     for (const tail of [matrixAndAnchors, subset, compact]) expect(rules(goodBody({ tail }))).toEqual([]);
   });
   it("rejects an H2 after 对照源码 but ignores headings inside fences", () => {
@@ -158,7 +159,8 @@ describe("c. 对照源码 sections", () => {
       "",
       "| 版本 | 状态 |",
       "|---|---|",
-      "| v0.30.0 | 已定义 |",
+      "| v0.34.0 | 已定义 |",
+      "| main | 已定义 |",
       "",
       "## 参数定义（自动生成）",
       "",
@@ -337,6 +339,10 @@ describe("page list", () => {
   });
   it("loads the committed page list and advisory rule set", () => {
     const real = loadStandardConfig();
+    // RFork pages are grouped dynamically by buildToc.
+    expect(real.pages).toHaveLength(212);
+    expect(new Set(real.pages).size).toBe(212);
+    expect(real.pages.filter((id) => !/^rfork(?:-|$)/.test(id)).sort()).toEqual([...CURATED_PAGE_IDS].sort());
     expect(real.pages).toContain("tensor-parallel");
     expect(real.pages).not.toContain("learning-guide");
     expect(real.advisoryRules).toEqual(["calc-density", "stacked-blocks", "diagram-first", "hedge-ratio"]);

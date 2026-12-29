@@ -99,7 +99,7 @@ export type QuickSearchCommandAction =
       readonly commandText: string;
       readonly pendingRawCommand?: string | undefined;
       readonly hardwareFamily: AscendFamily;
-      readonly version: "v0.30.0";
+      readonly version: "v0.34.0";
     };
 
 export interface OmniboxIntentCard {
@@ -572,7 +572,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
         commandText: "",
         pendingRawCommand: q,
         hardwareFamily: inferFenceHardwareFamily(q),
-        version: "v0.30.0",
+        version: "v0.34.0",
       };
     } else if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
@@ -582,7 +582,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.30.0",
+          version: "v0.34.0",
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -597,7 +597,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
           kind: "doctor-handoff",
           commandText: cmdForDoctor,
           hardwareFamily,
-          version: "v0.30.0",
+          version: "v0.34.0",
         };
       }
     }
@@ -686,7 +686,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
             commandText: "",
             pendingRawCommand: q,
             hardwareFamily: inferFenceHardwareFamily(q),
-            version: "v0.30.0" as const,
+            version: "v0.34.0" as const,
           },
         });
         return actions.slice(0, 2);
@@ -695,7 +695,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.30.0",
+          version: "v0.34.0",
           modelHint: "auto",
           commandText: sanitized,
         },
@@ -718,7 +718,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                 kind: "doctor-handoff" as const,
                 commandText: sanitized,
                 hardwareFamily,
-                version: "v0.30.0" as const,
+                version: "v0.34.0" as const,
               },
             }
           : {}),
@@ -899,7 +899,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
               commandText: "",
               pendingRawCommand: q,
               hardwareFamily: inferFenceHardwareFamily(q),
-              version: "v0.30.0" as const,
+              version: "v0.34.0" as const,
             },
           },
         ];
@@ -911,7 +911,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       const shareRes = buildQuickDoctorSingleShareRoute(
         {
           hardwareFamily,
-          version: "v0.30.0",
+          version: "v0.34.0",
           modelHint: "auto",
           commandText: cmdForDoctor,
         },
@@ -935,7 +935,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
                   kind: "doctor-handoff" as const,
                   commandText: cmdForDoctor,
                   hardwareFamily,
-                  version: "v0.30.0" as const,
+                  version: "v0.34.0" as const,
                 },
               }
             : {}),
@@ -1083,18 +1083,18 @@ const FEATURED_KNOB_NAMES: readonly string[] = [
 ];
 
 function formatCatalogKnobMeta(entry: QuickSearchKnobEntry): string {
-  const def = entry.defaultV030 ?? entry.defaultMain;
+  const def = entry.defaultV034 ?? entry.defaultMain;
   if (def !== null && def !== undefined) {
     const raw = String(def);
     return `default ${raw.length > 14 ? `${raw.slice(0, 12)}…` : raw}`;
   }
-  if (entry.statusV030 === "absent" && entry.statusMain === "supported") {
+  if (entry.statusV034 === "absent" && entry.statusMain === "supported") {
     return "main only";
   }
-  if (entry.statusV030 === "retired") {
+  if (entry.statusV034 === "retired") {
     return "retired";
   }
-  return "v0.30→main";
+  return "v0.34→main";
 }
 
 function catalogEntryToQuickSearchItem(entry: QuickSearchKnobEntry): QuickSearchItem {
@@ -1246,7 +1246,7 @@ const CURATED_ARTICLE_ITEMS: readonly QuickSearchItem[] = [
     summary: "七级冷启动 HBM 瀑布、60.96 GiB 真机基数与可拖拽游标卡尺",
     evidence: "C",
     how: "exact",
-    meta: "v0.30→main",
+    meta: "v0.34→main",
     route: "/wiki/kv-cache-memory-profiling",
   },
   {
@@ -2235,7 +2235,7 @@ export function QuickSearchDialog({
                       badge: "篇章",
                       kind: "doc",
                       title: "KV Cache 显存预算：冷启动第 7 步逐项扣算",
-                      meta: "v0.30→main",
+                      meta: "v0.34→main",
                       route: "/wiki/kv-cache-memory-profiling",
                     },
                     {

@@ -7,8 +7,8 @@
 | 路由 | 页面入口 | 核心职责 |
 |---|---|---|
 | `/` · `/#/home` | `src/app/pages/HomePage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
-| `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `203` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、因果关系图谱、页内 2D/3D 交互场景、页边注、`WikiPanel` 证据/问答侧栏与一键源码勘误入口 |
-| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊（桌面端 `>= 1024px`）。`3·2·3` 八幕聚落 40 章对应一幕一零切镜主动画 + 可选 2D 矢量画卷、并排对照、四门专题与 38 位原位像素 RPG 匠人互动；全部 203 篇知识页收纳于 8 座行会藏书亭 |
+| `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `212` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、因果关系图谱、页内 2D/3D 交互场景、页边注、`WikiPanel` 证据/问答侧栏与一键源码勘误入口 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊（桌面端 `>= 1024px`）。`3·2·3` 八幕聚落 40 章对应一幕一零切镜主动画 + 可选 2D 矢量画卷、并排对照、四门专题与 38 位原位像素 RPG 匠人互动；全部 212 篇知识页收纳于 8 座行会藏书亭 |
 | `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/workbench/InferenceWorkbench.tsx` | **统一两幕推理工作台（Inference Workbench）**：围绕选定模型、权重、软硬件与负载聚合「01 物理部署 · 02 运行与性能」两幕；含跨舞台因果高亮、`Qwen3-VL` ViT + EC-Cache 开关、`T4` 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` → `ModelCatalogExplorer.tsx` | 独立模型结构目录（`?catalog=1`）与 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`） |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部 Cube/FixPipe 与 UB/Vector 数据流） |
@@ -21,7 +21,7 @@
 
 - `src/sim/town/` 定义 `3·2·3` 八幕聚落（`enclaves.ts`）、地形与通行网格（`world.ts`、`navigation.ts`）、渡轮航线（`waypoints.ts`）、38 位匠人微机关状态机（`rpgStation.ts`）、柴犬陪伴步态（`shibaCompanion.ts`）、顺序解锁状态（`progression.ts`）与教学样本（`samples.ts`、`demonstration.ts`）。早期独立的 4 关 Web Worker 仿真（`simulation.worker.ts`）与 `F` 键 `288×162` 追踪小窗已退役并收编为原位像素 RPG 互动。
 - `src/viz2d/town/` 从同一份状态构建正交三维场景和按需懒加载的 L3 俯视图。`atlas.ts` 单遍缓存像素化瓦片供反照率与浮雕复用；`webgl.ts` 保持 `L0` 独显全规格（`2048²` 阴影、12-tap SSAO、16-tap 景深、`HalfFloat` HDR）并为 `L1/L2` 核显按档缩放阴影与景深；`stage.ts` 与 `mount.ts` 将瞬态 WebGL 槽位回收（`evict()`）与真实上下文丢失（`fallback(true)`）解耦，在用户再次交互或切回前台时自动恢复原档位 WebGL。
-- `src/content/town/` 把 40 个主院、116 篇延伸专题（`M1`–`M116`）、45 枚铜轮参数阀和 2 座实测档案屏映射到全部 203 篇知识页并归档至 8 座分区行会藏书亭（`guildPavilions.ts`）。冷启动仅加载轻量的 `npcAnchors.ts`，完整 38 位匠人对话/微机关数据（`npcDialogue.ts`）与 `RpgDialogueHud.tsx` 按互动或真休眠预取按需载入；工作台移交（`handoff.ts`）通过零依赖叶模块 `src/sim/modelspec/demoPresets.ts` 解耦 `sim-modelspec` 大块。
+- `src/content/town/` 把 40 个主院、116 座延伸专题讲台（`M1`–`M116`）、54 枚铜轮参数阀和 2 座档案屏（`A1`–`A2`）映射到全部 212 篇知识页并归档至 8 座分区行会藏书亭（`guildPavilions.ts`）。冷启动仅加载轻量的 `npcAnchors.ts`，完整 38 位匠人对话/微机关数据（`npcDialogue.ts`）与 `RpgDialogueHud.tsx` 按互动或真休眠预取按需载入；工作台移交（`handoff.ts`）通过零依赖叶模块 `src/sim/modelspec/demoPresets.ts` 解耦 `sim-modelspec` 大块。
 - `src/app/town/` 通过外部高频状态槽 `liveStore.ts`（`useSyncExternalStore` + GPU `translate3d` 命令式 DOM 句柄 + `boot/active/idle` 时钟态）将每帧漫游/镜头/渡轮位置与根组件 React 状态解耦，零强制回流（`ResizeObserver` 缓存卡片高度）；HUD 去重后由顶栏 `SiteNav` 统一承担 `/#/journey` 昼夜切换，保留右下镜组与左下展开无截断的动态导览卡（临近主线站显示 `开启本站`，远离显示 `前往下一站`）。进度持久化使用 `infra-lab:water-town:v2`（首次进入合并旧 `infra-lab:visited-acts:v5` 到访幕号，深链退出与重载时将出生章安全钳制在已解锁幕内）。
 - `/#/journey?act=1&film=1&play=1` 从第一幕展开同步 2D 矢量画卷。仅在展开画卷或对照图解时 `Film.tsx` 才懒加载 `viz2d/town/cinema.ts`，再按幕按需拆分加载 `sky-cinema-1to4.js` / `sky-cinema-5to8.js`、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本，所有字形强制 `>= 12 CSS px` 并统一数学负号 `−`。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
 
@@ -54,7 +54,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 |---|---|---|
 | 部署哪版模型 | 模型仓库、固定 revision、配置来源与快照日期（`src/sim/modelspec/catalog.ts`） | 标注结构来源，允许估算，区分“结构已核验”与“引擎已支持” |
 | 使用哪份权重 | 量化仓库、固定 revision、量化描述与保留高精度模块 | 仅按候选精度试算，不假定公开权重已存在 |
-| 哪个版本能运行 | 四套软件环境版本矩阵（`src/sim/modelspec/support/index.ts`）、适配记录与限制 | 规则检查与版本适配结论分开呈现 |
+| 哪个版本能运行 | 两套软件环境版本矩阵（`v0.34.0` 与 `main`，见 `src/sim/modelspec/support/index.ts`）、适配记录与限制 | 规则检查与版本适配结论分开呈现 |
 | 能达到什么性能 | 绑定模型、权重、软硬件、拓扑、启动参数与负载口径的实测记录 | 展示可参考记录及差异，缺数据时不伪造预测值 |
 
 ### 3.1 两幕工作台与跨模块联动
@@ -66,9 +66,11 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 ## 4. 知识库、双入口阅读与多媒介教学
 
 - **唯一正式正文与双正交入口**：
-  - **全景目录（`src/content/wiki/toc.ts`）**：`12` 个主题目录、`203` 篇正式页（`156` 概念/特性页 + `45` 参数页 + `2` 来源基线），覆盖完整知识检索与速查字典。
+  - **全景目录（`src/content/wiki/toc.ts`）**：`12` 个主题目录、`212` 篇正式页（`156` 概念/特性页 + `54` 参数页 + `2` 来源基线），覆盖完整知识检索与速查字典。
   - **八幕 40 篇顺读主干（`src/content/wiki/reading-paths.ts`）**：`Spine-40`（`4+6+2+4+6+7+6+5 = 40` 篇），经 `registry.json` 校验内部 `111` 条 `builds-on` 依赖严格零逆序，配合 `extensionStart` 单一出口衔接工程延伸区。
-- **活跃四版本基线窗口（单真相源 `wiki/versions.json`）**：`releases/v0.30.0`（默认主基线，`c09d3e20` + `vllm@ced6857a`） | `releases/v0.32.0rc`（`8b228fa5`） | `releases/v0.34.0`（`4fdaeb39`） | `main`（`d9945916`），支持稀疏增量切片（`wiki/slices/<id>.yaml`）与 Python AST 符号锚定变基（`pnpm wiki:rebase-pins`），以 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE）为主线教学标尺，第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。详见 [wiki-writing-standard.md](wiki-writing-standard.md) 与 [CONTRIBUTE-WIKI.md](CONTRIBUTE-WIKI.md)。
+- **活跃双版本基线窗口**（`wiki/versions.json`）以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为默认基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照。`v0.34.0` 起无条件使用 Model Runner V2（MRV2）。版本差异采用稀疏增量切片（`wiki/slices/<id>.yaml`），源码锚点支持 Python AST 变基（`pnpm wiki:rebase-pins`）。
+- **旧入口兼容（P0-A）**：已退役的 `releases/v0.30.0`（`c09d3e20` / `ced6857a`）和 `releases/v0.32.0rc`（`8b228fa5` / `5df63a72`）在旧 URL 和工作台输入中自动转至 `v0.34.0`，并提示原始版本。旧指南 `v030-release-baseline` 重定向到 `v034-release-baseline`，退役参数页 `profiling-chunk-config` 重定向到 `dynamic-chunked-pp`。
+- **参数与证据范围**：统一昇腾目录含 235 项参数（`UNIFIED_CATALOG_PARAM_COUNT = 235`），其中 54 项有正式参数页。主线教学采用 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE），第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。RFork、GLM-5.3-Flash 和 910B3 实测分别遵循[写作标准](wiki-writing-standard.md)中的例外 A、B、C，维护流程见 [CONTRIBUTE-WIKI.md](CONTRIBUTE-WIKI.md)。
 - **四媒介教学体系**：
   - 静态图：`wiki/diagrams/` 下 `685` 套矢量机制图与 `39` 张透明去底 `PLATE` 剖面插画（`public/wiki-illustrations/*.webp`，由 `pnpm wiki:diagrams --check` 与昼夜双主题像素对比度 + 几何门禁 `pnpm wiki:svg-geometry` 双重守护）。
   - 2D 交互沙盘：8 座 SHA-256 指纹锁定的页内交互沙盘（`docs/2d-teaching-standard.md`）与 6 模式 `FormulaRuler` 交互公式尺。

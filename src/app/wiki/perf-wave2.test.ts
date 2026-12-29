@@ -545,7 +545,7 @@ describe("Wave 2 corpus parity: SVGs, svg-obsidian, reader-store, constellation,
           const expectedHw = inferFenceHardwareFamily(runtimeCmd);
           expect(props["data-approved-serve-hw"]).toBe(expectedHw);
           const stampedVer =
-            (props["data-approved-serve-ver"] as "v0.30.0" | "main" | undefined) ?? "v0.30.0";
+            (props["data-approved-serve-ver"] as "v0.34.0" | "main" | undefined) ?? "v0.34.0";
           const expectedHref = buildHardwareDeployHrefFromCommand(runtimeCmd, {
             hardwareFamily: expectedHw,
             version: stampedVer,

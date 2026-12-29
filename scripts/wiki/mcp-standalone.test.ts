@@ -114,7 +114,7 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
           arguments: {
             command: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
             hardwareFamily: "A2",
-            version: "v0.30.0",
+            version: "v0.34.0",
           },
         },
       }),
@@ -295,7 +295,7 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     expect(wbMixed.model.id).toBe("qwen3.5-397b-a17b");
     expect(wbMixed.perRankHbmLedger.primary.ranks).toHaveLength(8);
     expect(wbMixed.perRankHbmLedger.primaryStageBreakdownGiB.weightsGiB).toBeGreaterThan(0);
-    expect(Object.keys(wbMixed.ascendSupportByVersion)).toEqual(["v0.30.0", "v0.32.0rc", "v0.34.0", "main"]);
+    expect(Object.keys(wbMixed.ascendSupportByVersion)).toEqual(["v0.34.0", "main"]);
     expect(typeof wbMixed.simulationEligibility.canBoot).toBe("boolean");
     expect(typeof wbMixed.simulationEligibility.canSimulateLive).toBe("boolean");
     expect(typeof wbMixed.cliAndExport.canExportDeployPack).toBe("boolean");

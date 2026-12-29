@@ -31,7 +31,7 @@ const SIZE_BODY = `## 一句话
 | 类型 | \`int\` |
 | 默认表达式 | \`1\` |
 | 定义 | \`vllm_ascend/ascend_config.py:68\` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 `;
 
 const SUPER_KERNEL_BODY = `## 一句话
@@ -47,7 +47,7 @@ const SUPER_KERNEL_BODY = `## 一句话
 | 类型 | \`bool\` |
 | 默认表达式 | \`False\` |
 | 定义 | \`vllm_ascend/ascend_config.py:124\` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 `;
 
 const STAIR_BODY = `## 参数定义（自动生成）
@@ -57,7 +57,7 @@ const STAIR_BODY = `## 参数定义（自动生成）
 | 标识 | \`additional_config["eplb_config"]["stair_config"]["absolute_balance_threshold"]\` |
 | 所属类 | \`StairConfig\` |
 | 定义 | \`vllm_ascend/ascend_config.py:219\` [C1] |
-| 版本 | releases/v0.30.0 · c09d3e20b9c45c80b34ae3781440d90904a44023 |
+| 版本 | releases/v0.34.0 · 4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6 |
 `;
 
 const MEGAMOE_BODY = `## 参数定义（自动生成）
@@ -69,7 +69,7 @@ const MEGAMOE_BODY = `## 参数定义（自动生成）
 | 类型 | \`bool\` |
 | 默认表达式 | \`False\` |
 | 定义 | \`vllm_ascend/ascend_config.py:719\` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 `;
 
 const HANDWRITTEN_BODY = `## 一句话
@@ -78,7 +78,7 @@ const HANDWRITTEN_BODY = `## 一句话
 
 \`\`\`markdown
 ## 参数定义（自动生成）
-| 标识 | \`additional_config["fake_parent"]["profiling_chunk_config"]\` |
+| 标识 | \`additional_config["fake_parent"]["ascend_warmup_config"]\` |
 \`\`\`
 `;
 
@@ -96,10 +96,10 @@ describe("param-display · 浏览器安全的受保护参数展示名派生", ()
     ).toBe("AscendConfig.megamoe_shared_expert_fusion");
     expect(
       deriveParamDisplayTitle(
-        { type: "param", title: "动态切块配置（profiling_chunk_config）[v0.34+ 已移除]" },
+        { type: "param", title: "启动预热配置（ascend_warmup_config）" },
         HANDWRITTEN_BODY,
       ),
-    ).toBe("动态切块配置（profiling_chunk_config）[v0.34+ 已移除]");
+    ).toBe("启动预热配置（ascend_warmup_config）");
     expect(protectedParamSection(HANDWRITTEN_BODY)).toBeUndefined();
     expect(parsePinnedParamIdentity(HANDWRITTEN_BODY)).toBeUndefined();
 

@@ -502,7 +502,7 @@ function barriers(): Bounds[] {
     ...courtyardWallFootprints,
     ...signpostFootprints,
     ...grove.bounds,
-    // Only the 2 visible archive boards carry physical collision; 160 retired lawn lecterns/valves are hidden in 3D.
+    // Only the 2 visible archive boards carry physical collision; 170 archived lawn lecterns/valves are hidden in 3D.
     ...markers.filter((m) => m.kind === "archive_board").map((m) => m.bounds),
     ...obstructions,
     ...ridges.map(({ x, z, w, d }) => footprint(x, z, w * 1.17, d * 1.17)),

@@ -55,7 +55,7 @@ export const DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES = {
   version: {
     type: "string",
     enum: [...WIRE_RULE_VERSION_VALUES],
-    description: "vLLM-Ascend rule baseline version (legacy v0.30.0/v0.32.0rc inputs normalize to active baseline).",
+    description: "vLLM-Ascend rule baseline version (default v0.34.0, legacy inputs redirect with versionProvenance).",
   },
   weightPrecision: { type: "string", enum: [...WEIGHT_PRECISION_VALUES] },
   kvCacheDtype: { type: "string", enum: [...KV_CACHE_DTYPE_VALUES] },

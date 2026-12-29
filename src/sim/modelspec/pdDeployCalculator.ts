@@ -501,7 +501,7 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
       remediation: "统一 P / D 两侧的 --kv-cache-dtype 与激活精度（如统一 BF16 或 FP16）。",
       sources: [
         "wiki:pd-disaggregation",
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2212`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2259`,
       ],
     });
   }
@@ -517,7 +517,7 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
       remediation: "在 P / D 两侧显式统一 --block-size（常规 128，MXFP8 需为 512 倍数）。",
       sources: [
         "wiki:pd-disaggregation",
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2212`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2259`,
       ],
     });
   }

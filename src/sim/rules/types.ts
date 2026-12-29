@@ -20,10 +20,6 @@ export {
   type RuleVersion,
 };
 
-export function isV032OrLater(version: RuleVersion): boolean {
-  return version === "v0.32.0rc" || version === "v0.34.0" || version === "main";
-}
-
 export function isV034OrMain(version: RuleVersion): boolean {
   return version === "v0.34.0" || version === "main";
 }
@@ -67,17 +63,10 @@ export const SOURCE_REF_PATTERN = /^([a-z0-9][a-z0-9-]*)@([0-9a-f]{7,40}):([^\s#
  * These are historical verification anchors, not live branch heads (see `wiki/seeds/vllm-ascend.yaml`).
  */
 export const VERIFIED_COMMITS = {
-  vllmAscendV030: "c09d3e20",
-  vllmAscendV032: "8b228fa5",
-  vllmAscendV034: "7f89bbb5",
-  vllmAscendMain: "8d6180e2",
-  vllmAscendMainLatest: "9228f19e",
-  vllmV030: "ced6857a",
-  vllmV032: "5df63a72",
+  vllmAscendV034: "4fdaeb39",
+  vllmAscendMain: "d9945916",
   vllmV034: "62d4bc3c",
-  vllmMainVerified: "ba15685a",
-  vllmMainFetched: "c84273be",
-  vllmMainLatest: "c410543d",
+  vllmMainVerified: "65ada0c4",
   rforkMain: "3284850b",
 } as const;
 
@@ -139,6 +128,7 @@ export interface CouplingCheckInput {
   cpRoute?: CpRouteConcept;
   customOps?: readonly string[];
   quantizedAllReduceEnabled?: boolean;
+  quantizedAllReduceDtype?: "int8" | "mxfp8";
   quantizedAllReduceMinNumel?: number;
   quantizedAllReduceInvalidReason?: string;
   useUbatching?: boolean;
@@ -261,7 +251,7 @@ export interface CouplingCheckInput {
   pytorchNpuAllocConf?: string;
   envVars?: Readonly<Record<string, string>>;
 
-  // Promoted AscendConfig & CLI cross-check fields (v0.30.0 / main)
+  // Promoted AscendConfig & CLI cross-check fields (v0.34.0 / main)
   loadFormat?: string;
   shutdownTimeout?: number;
   mambaCacheMode?: string;
@@ -326,7 +316,7 @@ export interface CouplingEvaluationReport {
   hasBlockers: boolean;
 }
 
-export const DEFAULT_RULE_VERSION: RuleVersion = "v0.30.0";
+export const DEFAULT_RULE_VERSION: RuleVersion = "v0.34.0";
 
 export function isVersionSupported(rule: Pick<CouplingRule, "versions">, version: RuleVersion): boolean {
   return rule.versions.includes(version);

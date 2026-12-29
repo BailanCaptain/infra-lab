@@ -66,14 +66,47 @@ test.describe("知识库阅读页", () => {
     await expect(page.getByTestId("knowledge-topics")).toBeVisible();
   });
 
-  test("页头写明这页对过哪几个版本：V2 四版窗口并存，没列出的就是还没人对过", async ({ page }) => {
+  for (const [legacy, canonical] of [
+    ["profiling-chunk-config", "dynamic-chunked-pp"],
+    ["v030-release-baseline", "v034-release-baseline"],
+  ] as const) {
+    test(`旧页 ${legacy} 跳转到 ${canonical} 并保留查询串与锚点`, async ({ page }) => {
+      const suffix = "?from=legacy&topic=kv%2Fcache#source-check";
+      await page.goto(`/#/wiki/${legacy}${suffix}`);
+      await expect(page).toHaveURL(`/#/wiki/${canonical}${suffix}`);
+      await expect(page.getByTestId("wiki-body")).toBeVisible();
+    });
+  }
+
+  for (const [source, query] of [
+    ["version", "version=v0.30.0"],
+    [
+      "wb.cfg.a.version",
+      new URLSearchParams({
+        "wb.v": "25",
+        "wb.cfg": JSON.stringify({ a: { version: "v0.30.0" } }),
+      }).toString(),
+    ],
+  ] as const) {
+    test(`P0-A 工作台 ${source} 旧版请求可见切换至 v0.34.0`, async ({ page }) => {
+      await page.goto(`/#/tools?${query}`);
+      const pill = page.getByTestId("wb2-version-provenance-pill");
+      await expect(pill).toBeVisible();
+      await expect(pill).toHaveAttribute("data-version-source", "legacy-redirect");
+      await expect(pill).toHaveAttribute("data-legacy-redirect", "true");
+      await expect(pill).toHaveText("v0.30.0 → v0.34.0");
+      await page.getByTestId("wb25-open-settings").click();
+      const version = page.getByTestId("wb25-version-select");
+      await expect(version).toHaveValue("v0.34.0");
+      await expect(version.locator("option")).toHaveText(["v0.34.0", "main"]);
+    });
+  }
+
+  test("页头只展示已核对的双版本窗口", async ({ page }) => {
     await page.goto("/#/wiki/block-table");
     const versions = page.getByTestId("wiki-versions");
-    await expect(versions).toContainText("已核对");
-    await expect(versions).toContainText("v0.30.0");
-    await expect(versions).toContainText("v0.32.0rc");
-    await expect(versions).toContainText("v0.34.0");
-    await expect(versions).toContainText("main");
+    await expect(versions).toHaveText("v0.34.0 · main");
+    await expect(versions).toHaveAttribute("title", /已对着这些版本的源码核对/);
     // 分支名里的 releases/ 是 git 的事，不给读者看
     await expect(versions).not.toContainText("releases/");
   });

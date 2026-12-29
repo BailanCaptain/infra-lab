@@ -2,18 +2,13 @@ export type KnobEntryKind = "env" | "additional_config" | "cli_core";
 
 export type KnobTuningGoal = "ttft" | "tpot" | "memory" | "comm" | "graph" | "pitfall";
 
-export type KnobLifecycleStatus = "active" | "main-only" | "v030-only" | "retired-trap";
+export type KnobLifecycleStatus = "active" | "main-only" | "retired-trap";
 
 export type KnobVersionSupport = "supported" | "retired" | "absent";
 
-export type KnobVersionTarget = "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main";
+export type KnobVersionTarget = "v0.34.0" | "main";
 
-export const KNOB_VERSION_TARGETS: readonly KnobVersionTarget[] = [
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-] as const;
+export const KNOB_VERSION_TARGETS: readonly KnobVersionTarget[] = ["v0.34.0", "main"] as const;
 
 export interface KnobRecommendedValue {
   readonly label: string;
@@ -118,7 +113,7 @@ export const KNOB_GOAL_LABELS: Readonly<Record<KnobTuningGoal, string>> = {
 };
 
 export const DEFAULT_SANDBOX_CONTEXT: KnobSandboxContext = {
-  version: "v0.30.0",
+  version: "v0.34.0",
   soc: "A3",
   modelKind: "mla_moe",
   graphMode: "FULL_DECODE_ONLY",
@@ -134,11 +129,11 @@ export const DEFAULT_SANDBOX_CONTEXT: KnobSandboxContext = {
 
 /**
  * Resolves the lifecycle badge of a knob for the selected target version across
- * the 4-version window (`v0.30.0 | v0.32.0rc | v0.34.0 | main`).
+ * the 2-version window (`v0.34.0 | main`).
  */
 export function resolveKnobLifecycle(
   spec: Pick<AscendKnobSpec, "statusByVersion">,
-  version: KnobVersionTarget = "v0.30.0",
+  version: KnobVersionTarget = "v0.34.0",
 ): KnobLifecycleStatus {
   const current = spec.statusByVersion[version];
   if (current === "retired") return "retired-trap";
@@ -163,20 +158,17 @@ export function resolveKnobLifecycle(
   if (firstSupportedIdx > 0) {
     return "main-only";
   }
-  if (lastSupportedIdx < KNOB_VERSION_TARGETS.length - 1) {
-    return "v030-only";
-  }
   return "active";
 }
 
 export function formatKnobVersionRangeLabel(
   spec: Pick<AscendKnobSpec, "statusByVersion">,
-  version: KnobVersionTarget = "v0.30.0",
+  version: KnobVersionTarget = "v0.34.0",
 ): string {
   const current = spec.statusByVersion[version];
   const supported = KNOB_VERSION_TARGETS.filter((v) => spec.statusByVersion[v] === "supported");
   if (current === "retired" || supported.length === 0) return `${version} 已移除/静默失效`;
-  if (supported.length === KNOB_VERSION_TARGETS.length) return "四版通用";
+  if (supported.length === KNOB_VERSION_TARGETS.length) return "两版通用";
   if (current === "absent") {
     const first = supported[0]!;
     return KNOB_VERSION_TARGETS.indexOf(version) >

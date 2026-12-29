@@ -345,7 +345,7 @@ function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) 
               <span className="optical-brand-sep" aria-hidden="true">
                 ·
               </span>
-              <span className="optical-brand-ver">v0.30→main</span>
+              <span className="optical-brand-ver">v0.34→main</span>
             </Link>
 
             <SiteNav />

@@ -100,7 +100,7 @@ it("rejects a single complete expert description used as if it covered all 512 e
 it("aggregates identical consumers of different DSA owners without charging them index work", () => {
   const g = evaluateDeployPlan({
     model: CALIBRATION_CONFIGS["GLM-5.2"],
-    version: "v0.30.0",
+    version: "v0.34.0",
     cardId: "a3-die64g",
     weightPrecision: "w8a8_dynamic",
     tpSize: 8,

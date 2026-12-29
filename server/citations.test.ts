@@ -90,7 +90,7 @@ it("P1-2, P1-3 & P2-12: rejects unpunctuated assertions and 4-space indented cod
 
   // P1-2: Unpunctuated assertion fails; clarification question with version dot passes
   expect(checkAnswerCitations("TP 将一个张量分片", [])).toMatchObject({ cited: false });
-  expect(checkAnswerCitations("What does v0.30 mean?", [])).toMatchObject({
+  expect(checkAnswerCitations("What does v0.34 mean?", [])).toMatchObject({
     cited: true,
     selfDeclaredUncovered: false,
   });
@@ -144,14 +144,16 @@ it("P1-2, P1-3 & P2-12: rejects unpunctuated assertions and 4-space indented cod
 
   // Round-2 P2: Markdown <url> angle brackets and link titles on numbered citations must pass
   const baselinePage = {
-    file: "sources/v030rc2-baseline.md",
-    text: "---\nid: v030rc2-baseline\ntitle: Baseline\ntype: source\nsummary: 基线\nsources: [https://a, https://b, https://c]\nevidence: C\nupdated: '2026-09-15'\n---\n## 一句话\n基线说明 [C3]。\n",
+    file: "sources/v034-release-baseline.md",
+    text: "---\nid: v034-release-baseline\ntitle: Baseline\ntype: source\nsummary: 基线\nsources: [https://a, https://b, https://c]\nevidence: C\nupdated: '2026-09-15'\n---\n## 一句话\n基线说明 [C3]。\n",
   };
   expect(
-    checkAnswerCitations("基线说明 [C3](<sources/v030rc2-baseline.md>)。", [baselinePage]),
+    checkAnswerCitations("基线说明 [C3](<sources/v034-release-baseline.md>)。", [baselinePage]),
   ).toMatchObject({ cited: true, selfDeclaredUncovered: false });
   expect(
-    checkAnswerCitations('基线说明 [C3](sources/v030rc2-baseline.md "v0.30rc2 baseline")。', [baselinePage]),
+    checkAnswerCitations('基线说明 [C3](sources/v034-release-baseline.md "v0.34.0 baseline")。', [
+      baselinePage,
+    ]),
   ).toMatchObject({ cited: true, selfDeclaredUncovered: false });
 
   // Round-3 P1-3: Definition inside unused footnote still shadows later [r] in remarkRehype -> renders example.org, zero wiki links

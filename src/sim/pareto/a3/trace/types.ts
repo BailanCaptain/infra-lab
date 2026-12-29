@@ -49,6 +49,9 @@ export type ClassifiedScriptParam = ScriptParamAuditEntry;
 export interface WorkbenchConfigOverrides {
   readonly topology?: "mixed" | "pd";
   readonly version?: RuleVersion;
+  readonly schedulingPolicy?: string;
+  readonly batchJobSchedEnabled?: boolean;
+  readonly kvRole?: "kv_producer" | "kv_consumer" | "kv_both";
   readonly cardId?: AscendCalcCardId;
   readonly weightPrecision?: WeightPrecision;
   readonly kvCacheDtype?: KvCacheDtype;

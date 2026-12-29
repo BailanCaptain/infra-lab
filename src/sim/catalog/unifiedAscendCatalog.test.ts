@@ -34,31 +34,78 @@ import {
   UNIFIED_SUBCONFIG_FIELD_TYPES,
   UNIFIED_TOP_LEVEL_FIELD_TYPES,
   UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET,
-  type UnifiedParamTargetVersion,
   UPSTREAM_KV_CACHE_DTYPES_BY_VERSION,
 } from "./unifiedAscendCatalog";
 
 const WIKI_PARAMS_DIR = resolve(process.cwd(), "wiki/params");
+
+const EXPECTED_PARAM_IDS = [
+  "absolute-balance-threshold-71578a0c428d",
+  "ascend-compilation-config-96a1ca690f23",
+  "ascend-warmup-config-67c96ed9ab5c",
+  "combine-quant-mode-2a3f7cd47997",
+  "cross-node-transfer-limit-06ee92260b7a",
+  "enable-cpu-binding-f0fbd89fe35b",
+  "enable-force-eplb-b7ec3661121f",
+  "enable-fused-mc2-782bf6f2bf48",
+  "enable-mlapo-e6204d2b22cd",
+  "enable-npugraph-ex-ffc890dd7afe",
+  "enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9",
+  "enable-pcp-o-proj-weight-sharding-8528cf5af9c6",
+  "enable-prefill-mc2-82966213202e",
+  "enable-shared-expert-dp-e8a35741ca23",
+  "enable-static-kernel-0a7b93dc8b97",
+  "enable-super-kernel-ce990e186bfa",
+  "expert-offload-config-5bf72137ecdd",
+  "expert-placement-path-0a04e2307bf9",
+  "finegrained-tp-config-05b83fcdcf7d",
+  "fp8-mode-cc9d1189e501",
+  "fuse-norm-quant-65db0ee6a4f3",
+  "gdn-internal-prefill-checkpoints-50f5ac80d583",
+  "kv-pool-range-debug-83e8b165addd",
+  "kv-trace-7927dd9521ca",
+  "kvpp-config-0445bd352140",
+  "load-risk-quantile-d89a080ba048",
+  "load-window-bins-cc21068b082d",
+  "mc2-comm-alg-c644846386be",
+  "megamoe-shared-expert-fusion-5a99901d47e6",
+  "mode-11ac6282423a",
+  "multistream-engram-overlap-29113aa3f8fc",
+  "multistream-overlap-shared-expert-8d7558953faf",
+  "npu-op-timeout-seconds-b0b26172f243",
+  "placement-search-backtrack-limit-82b03cef98b0",
+  "quantized-all-reduce-config-3cc69e492011",
+  "rank-transfer-limit-99529b37d91d",
+  "relative-balance-threshold-bcbc40e7dc87",
+  "replica-search-beam-size-6556d1650a62",
+  "replica-search-num-stages-e4b10925ff97",
+  "replica-search-radius-cd3118b5aae5",
+  "rl-config-53bb8010d58c",
+  "runtime-config-abb228bbf148",
+  "runtime-config-hot-reload-9c9ab794933a",
+  "runtime-config-path-e23e596c2a2e",
+  "sfa-dcp-force-tmajor-restore-6d9c266d3ece",
+  "shared-engram-31bf0d820403",
+  "size-40a1c2ca47b8",
+  "sparse-kv-offload-config-81220056e53e",
+  "stair-config-cca9e594a052",
+  "store-port-base-3f61bb2f7c15",
+  "use-fused-overlap-75a180fff6ab",
+  "use-layerwise-b475778cd352",
+  "weight-nz-mode-b9cf06865b95",
+  "xlite-graph-config-cd5386561912",
+];
+
+const catalogIds = UNIFIED_ASCEND_CATALOG.flatMap((e) => e.wikiParamPageId ?? []).sort();
 
 function extractBracketJsonPath(ident: string): string | null {
   const parts = Array.from(ident.matchAll(/\["([^"]+)"\]/g), (m) => m[1]!).filter(Boolean);
   return parts.length > 0 ? parts.join(".") : null;
 }
 
-function parseVersionSupportFromWikiBody(
-  body: string,
-): Partial<Record<UnifiedParamTargetVersion, "supported" | "absent">> {
-  const out: Partial<Record<UnifiedParamTargetVersion, "supported" | "absent">> = {};
-  for (const version of UNIFIED_PARAM_VERSIONS) {
-    const label = version === "main" ? "main" : `releases/${version}`;
-    const escaped = label.replace(/[./]/g, "\\$&");
-    const m = new RegExp(`\\|\\s*${escaped}\\s*\\|\\s*([^|]+)\\|`).exec(body);
-    if (!m?.[1]) continue;
-    const cell = m[1].trim();
-    if (cell.startsWith("有")) out[version] = "supported";
-    else if (cell.startsWith("无")) out[version] = "absent";
-  }
-  return out;
+function parseVersionSupportFromWikiBody(body: string) {
+  const rows = Array.from(body.matchAll(/^\|\s*(?:releases\/)?(v[\d.]+\w*|main)\s*\|\s*([有无])[^|]*\|/gm));
+  return rows.map(([, version, status]) => [version, status === "有" ? "supported" : "absent"]);
 }
 
 describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
@@ -66,17 +113,24 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     const report = auditUnifiedCatalogIntegrity();
     expect(report.errors, `Catalog integrity errors:\n${report.errors.join("\n")}`).toEqual([]);
     expect(report.ok).toBe(true);
-    expect(report.wikiParamEntries).toBeGreaterThanOrEqual(45);
+    expect(report.wikiParamEntries).toBe(54);
+    expect(catalogIds).toEqual(EXPECTED_PARAM_IDS);
+    expect(UNIFIED_PARAM_VERSIONS).toEqual(["v0.34.0", "main"]);
+    for (const entry of UNIFIED_ASCEND_CATALOG) {
+      expect(Object.keys(entry.statusByVersion)).toEqual(UNIFIED_PARAM_VERSIONS);
+      expect(Object.keys(entry.defaultByVersion)).toEqual(UNIFIED_PARAM_VERSIONS);
+    }
     expect(report.knobBoundEntries).toBe(ASCEND_KNOB_CATALOG.length);
     expect(report.silentRewriteCount).toBeGreaterThanOrEqual(8);
     expect(report.couplingPredicateCount).toBeGreaterThanOrEqual(8);
   });
 
-  it("reconciles 100% of wiki/params/*.md pages on disk (existence, JSON paths, defaults, and 4-version lineage)", () => {
+  it("reconciles 100% of wiki/params/*.md pages on disk (existence, JSON paths, defaults, and 2-version lineage)", () => {
     const mdFiles = readdirSync(WIKI_PARAMS_DIR)
       .filter((f) => f.endsWith(".md"))
       .sort();
-    expect(mdFiles.length).toBeGreaterThanOrEqual(45);
+    expect(mdFiles).toHaveLength(54);
+    expect(mdFiles.map((file) => file.slice(0, -3))).toEqual(catalogIds);
 
     for (const file of mdFiles) {
       const raw = readFileSync(resolve(WIKI_PARAMS_DIR, file), "utf8");
@@ -86,17 +140,12 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
       const entry = getUnifiedParamByWikiParamId(pageId);
       expect(entry, `Missing unified catalog entry for wiki/params/${file} (id=${pageId})`).not.toBeNull();
       if (!entry) continue;
+      expect(pageId).toBe(file.slice(0, -3));
 
-      // 1. Verify 4-version lineage table matches entry.statusByVersion 1-to-1
-      const wikiVersions = parseVersionSupportFromWikiBody(parsed.content);
-      for (const ver of UNIFIED_PARAM_VERSIONS) {
-        const expected = wikiVersions[ver];
-        if (!expected) continue;
-        expect(
-          entry.statusByVersion[ver],
-          `Version drift for ${pageId} @ ${ver}: wiki=${expected}, catalog=${entry.statusByVersion[ver]}`,
-        ).toBe(expected);
-      }
+      // 1. Verify 2-version lineage table matches entry.statusByVersion 1-to-1
+      expect(parseVersionSupportFromWikiBody(parsed.content), `Version drift for ${pageId}`).toEqual(
+        UNIFIED_PARAM_VERSIONS.map((version) => [version, entry.statusByVersion[version]]),
+      );
 
       // 2. Verify additional_config JSON path matches wiki `标识` cell when declared
       const identMatch = /\|\s*标识\s*\|\s*`([^`]+)`/.exec(parsed.content);
@@ -139,8 +188,8 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     }
   });
 
-  it("reconciles 100% of ASCEND_KNOB_CATALOG (95/95 knobs) with zero version/path/flag drift", () => {
-    expect(ASCEND_KNOB_CATALOG.length).toBe(95);
+  it("reconciles 100% of ASCEND_KNOB_CATALOG (94/94 knobs) with zero version/path/flag drift", () => {
+    expect(ASCEND_KNOB_CATALOG.length).toBe(94);
     for (const knob of ASCEND_KNOB_CATALOG) {
       const unified = getUnifiedParamByKnobId(knob.id);
       expect(unified, `KnobRadar entry ${knob.id} missing in UNIFIED_ASCEND_CATALOG`).not.toBeNull();
@@ -157,8 +206,6 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     // Regression guard: enable_mc2_hierarchy_comm removed in v0.34.0/main (aligned with ascendConfigSchemaKeys)
     const mc2Hier = getUnifiedParamByKnobId("cfg_enable_mc2_hierarchy_comm");
     expect(mc2Hier?.statusByVersion).toEqual({
-      "v0.30.0": "supported",
-      "v0.32.0rc": "supported",
       "v0.34.0": "absent",
       main: "absent",
     });
@@ -167,7 +214,7 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
   it("drives knobConflictEngine KV cache dtype allowlists and aligns cross-knob coupling predicates", () => {
     // Referential identity proves single-source wiring
     expect(ENGINE_KV_DTYPES).toBe(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION);
-    expect(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION["v0.30.0"].has("octave_k3v4")).toBe(false);
+    expect(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION.main.has("octave_k3v4")).toBe(true);
     expect(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION["v0.34.0"].has("octave_k3v4")).toBe(true);
 
     // Cross-knob predicate parity: enable_npugraph_ex silent downgrade on 310P & PIECEWISE
@@ -185,16 +232,16 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     );
     expect(engineNpu.silentResets.length).toBeGreaterThan(0);
 
-    // Cross-knob predicate parity: enable_static_kernel=true + enable_npugraph_ex=false -> blocker
+    // Super Kernel requires Static Kernel in both releases.
     const staticFindings = evaluateUnifiedCouplingPredicates({
       ...DEFAULT_SANDBOX_CONTEXT,
       ppSize: 1,
-      selections: { cfg_enable_static_kernel: true, cfg_enable_npugraph_ex: false },
+      selections: { cfg_enable_super_kernel: true, cfg_enable_static_kernel: false },
     });
-    expect(staticFindings.some((f) => f.predicateId === "cp-static-kernel-requires-npugraph-ex")).toBe(true);
+    expect(staticFindings.some((f) => f.predicateId === "cp-super-kernel-requires-static")).toBe(true);
     const engineStatic = evaluateKnobRecipe(DEFAULT_SANDBOX_CONTEXT, {
-      cfg_enable_static_kernel: true,
-      cfg_enable_npugraph_ex: false,
+      cfg_enable_super_kernel: true,
+      cfg_enable_static_kernel: false,
     });
     expect(engineStatic.blockers.length).toBeGreaterThan(0);
 
@@ -255,9 +302,10 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
       getUnifiedSilentRewritesForParam("additional_config.weight_nz_mode").length,
     ).toBeGreaterThanOrEqual(1);
     expect(getUnifiedParamByCanonicalName("additional_config.fp8_mode")?.supportedSocs).toEqual(["950DT"]);
-    expect(getUnifiedParamsByVersion("main").length).toBeGreaterThan(
-      getUnifiedParamsByVersion("v0.30.0").length,
-    );
+    const kvTrace = getUnifiedParamByWikiParamId("kv-trace-7927dd9521ca");
+    expect(kvTrace?.statusByVersion).toEqual({ "v0.34.0": "supported", main: "absent" });
+    expect(getUnifiedParamsByVersion("v0.34.0")).toContain(kvTrace);
+    expect(getUnifiedParamsByVersion("main")).not.toContain(kvTrace);
     expect(UNIFIED_ASCEND_CATALOG.length).toBeGreaterThanOrEqual(220);
 
     // Verify single-source catalog-derived schema invariants directly (legacy duplicate tables deleted)
@@ -266,17 +314,19 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
       expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[ver].has("ascend_compilation_config")).toBe(true);
       expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[ver].has("weight_nz_mode")).toBe(true);
     }
-    expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.30.0"].has("enable_mc2_hierarchy_comm")).toBe(true);
+    expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["main"].has("enable_mc2_hierarchy_comm")).toBe(false);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.34.0"].has("enable_mc2_hierarchy_comm")).toBe(false);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.34.0"].has("kv_trace")).toBe(true);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET.main.has("operator_timeout_ms")).toBe(true);
-    expect(UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS).toContain("fp8_mode");
-    expect(UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS).toContain("operator_timeout_ms");
-    expect(UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS.length).toBeGreaterThanOrEqual(12);
-    expect(Object.keys(UNIFIED_TOP_LEVEL_FIELD_TYPES).length).toBeGreaterThanOrEqual(40);
+    expect([...UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS].sort()).toEqual([
+      "npu_op_timeout_seconds",
+      "operator_timeout_ms",
+    ]);
+    expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.34.0"].has("fp8_mode")).toBe(true);
+    expect(Object.keys(UNIFIED_TOP_LEVEL_FIELD_TYPES)).toHaveLength(38);
     expect(UNIFIED_TOP_LEVEL_FIELD_TYPES.weight_nz_mode).toEqual({ intEnum: [0, 1, 2] });
     expect(UNIFIED_TOP_LEVEL_FIELD_TYPES.fp8_mode).toEqual(["mxfp8", "native"]);
-    expect(Object.keys(UNIFIED_SUBCONFIG_FIELD_TYPES).length).toBeGreaterThanOrEqual(18);
+    expect(Object.keys(UNIFIED_SUBCONFIG_FIELD_TYPES)).toHaveLength(16);
     expect(UNIFIED_SUBCONFIG_FIELD_TYPES.ascend_compilation_config?.enable_npugraph_ex).toBe("bool");
     expect(UNIFIED_SUBCONFIG_FIELD_TYPES.dyntra_lb_config?.mode).toEqual(["static", "dynamic"]);
 
@@ -290,7 +340,7 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
     const srMatches = evaluateUnifiedSilentRewrites({
       ...DEFAULT_SANDBOX_CONTEXT,
       ppSize: 1,
-      graphMode: "PIECEWISE",
+      graphMode: "NONE",
       selections: { cfg_enable_npugraph_ex: true },
     });
     expect(srMatches.some((m) => m.rule.id === "sr-npugraph-ex-graph-or-310p")).toBe(true);

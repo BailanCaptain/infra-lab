@@ -18,8 +18,8 @@ import {
 } from "./atlasMap";
 import { sites } from "./catalogue";
 
-describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正交 UV 锚点与 203 篇藏书亭检索)", () => {
-  it("bundles 1600x900 live 3D world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 203/203 wiki sites", () => {
+describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正交 UV 锚点与 212 篇藏书亭检索)", () => {
+  it("bundles 1600x900 live 3D world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 212/212 wiki sites", () => {
     const mapUrl = worldMapAssetUrl();
     expect(mapUrl).toBeTruthy();
     expect(mapUrl.includes("world-map-v2") || mapUrl.startsWith("data:image/webp")).toBe(true);
@@ -33,7 +33,7 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
 
     const totalGuildSites = GUILD_PAVILION_PINS.reduce((acc, g) => acc + g.counts.total, 0);
     expect(totalGuildSites).toBe(sites.length);
-    expect(totalGuildSites).toBe(203);
+    expect(totalGuildSites).toBe(212);
 
     // 1:1 live 3D `3 · 2 · 3` Sequential S-Ribbon geography:
     // Top Row (W -> E): Act 1 -> Act 2 -> Act 3
@@ -129,7 +129,7 @@ describe("atlasMap (1:1 实景鸟瞰大地图静态打包导入、零偏差正�
     }
   });
 
-  it("provides localized signpost arm labels and searches courts, piers, and 203 wiki nodes", () => {
+  it("provides localized signpost arm labels and searches courts, piers, and 212 wiki nodes", () => {
     const s1Arms = signpostArmsWithLabels("S1");
     expect(s1Arms).toHaveLength(3);
     expect(s1Arms[0]?.arrow).toBe("↙");

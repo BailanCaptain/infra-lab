@@ -26,7 +26,7 @@ export function residualMixers(n: number, h: number): Tensor[] {
 
 /** Extra weights absent from ordinary QKV / MLP projections.
  * Shapes follow vllm-ascend@4fdaeb39 models/glm5next/{model,kda,attention}.py
- * and vllm@ced6857a deepseek_v2.py. Counts are logical tensors at TP=1. */
+ * and vllm@62d4bc3c deepseek_v2.py. Counts are logical tensors at TP=1. */
 export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
   const { attention: a, mlp: m } = layer;
   const items: Tensor[] = [];
@@ -75,7 +75,14 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
   }
   if (layer.hyEngram) {
     const { embedDim: eDim, streams: s } = layer.hyEngram;
-    linear("engram_wkv", "engram.key_projs + value_proj", "(m + 1) × H × D_e", eDim, (s + 1) * h, "engram.wkv");
+    linear(
+      "engram_wkv",
+      "engram.key_projs + value_proj",
+      "(m + 1) × H × D_e",
+      eDim,
+      (s + 1) * h,
+      "engram.wkv",
+    );
     fixed(
       "engram_qk",
       "engram.biases + norms + scales",
@@ -132,8 +139,21 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
   }
   if (a.compressedIndexer) {
     const { heads: n, dim: d, ratio } = a.compressedIndexer;
-    linear("dsa_indexer", "compressed_indexer.query_projection", "r_q × n_idx × d_idx", a.qLoraRank ?? h, n * d, "indexer");
-    fixed("index_weight", "compressed_indexer.token_key + head_weight", "H × (d_idx + n_idx)", h * (d + n), 2);
+    linear(
+      "dsa_indexer",
+      "compressed_indexer.query_projection",
+      "r_q × n_idx × d_idx",
+      a.qLoraRank ?? h,
+      n * d,
+      "indexer",
+    );
+    fixed(
+      "index_weight",
+      "compressed_indexer.token_key + head_weight",
+      "H × (d_idx + n_idx)",
+      h * (d + n),
+      2,
+    );
     fixed("index_norm", "compressed_indexer.token_key_norm + key_norm", "2 × d_idx", 2 * d, 4);
     fixed("index_pool_gate", "compressed_indexer.key_{gate,value}_proj", "2 × d_idx × d_idx", 2 * d * d, 4);
     fixed("index_pool_ape", "compressed_indexer.intra_group_ape", "ratio × d_idx", ratio * d, 4);

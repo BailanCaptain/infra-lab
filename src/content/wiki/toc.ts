@@ -174,7 +174,7 @@ const PARTS: Pick<TocPart<never>, "id" | "title" | "blurb">[] = [
   {
     id: "params",
     title: "additional_config 现役参数字典",
-    blurb: "现役配置定义、默认值、约束线索与四版本演进矩阵",
+    blurb: "现役配置定义、默认值、约束线索及 v0.34.0 与 main 双版本演进矩阵",
   },
   {
     id: "references",
@@ -409,7 +409,7 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
     {
       title: "核心参数调优、版本升级与运行时底座",
       track: "mainline",
-      pages: ["core-cli-params", "v030-release-baseline", "cpu-binding", "ascend-runtime-and-tuning"],
+      pages: ["core-cli-params", "v034-release-baseline", "cpu-binding", "ascend-runtime-and-tuning"],
     },
     {
       title: "排障总分诊台、基准压测与容量规划",
@@ -467,6 +467,8 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
       title: "图编译、算子融合与排布加速",
       track: "advanced",
       pages: [
+        "ascend-compilation-config-96a1ca690f23",
+        "xlite-graph-config-cd5386561912",
         "enable-npugraph-ex-ffc890dd7afe",
         "enable-static-kernel-0a7b93dc8b97",
         "enable-super-kernel-ce990e186bfa",
@@ -483,6 +485,9 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
       title: "MoE 专家通信与 EPLB 动态均衡",
       track: "advanced",
       pages: [
+        "mc2-comm-alg-c644846386be",
+        "enable-prefill-mc2-82966213202e",
+        "enable-shared-expert-dp-e8a35741ca23",
         "enable-fused-mc2-782bf6f2bf48",
         "megamoe-shared-expert-fusion-5a99901d47e6",
         "expert-offload-config-5bf72137ecdd",
@@ -518,6 +523,8 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
         "kvpp-config-0445bd352140",
         "size-40a1c2ca47b8",
         "use-layerwise-b475778cd352",
+        "kv-trace-7927dd9521ca",
+        "sparse-kv-offload-config-81220056e53e",
         "kv-pool-range-debug-83e8b165addd",
       ],
     },
@@ -525,7 +532,9 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
       title: "运行期热重载、绑核与启动摸底",
       track: "advanced",
       pages: [
-        "profiling-chunk-config",
+        "ascend-warmup-config-67c96ed9ab5c",
+        "runtime-config-path-e23e596c2a2e",
+        "rl-config-53bb8010d58c",
         "enable-cpu-binding-f0fbd89fe35b",
         "npu-op-timeout-seconds-b0b26172f243",
         "runtime-config-abb228bbf148",

@@ -35,7 +35,7 @@ export function isContentPage(path: string): boolean {
   return /^wiki\/(concepts|params|sources)\/[^/]+\.md$/.test(path);
 }
 
-/** 协议 v4 的外部版本切片（`wiki/slices/<id>.yaml`）承载四版本矩阵与新增来源，属于主审阅内容 */
+/** 协议 v4 的外部版本切片（`wiki/slices/<id>.yaml`）承载双版本矩阵与新增来源，属于主审阅内容 */
 export function isVersionSliceFile(path: string): boolean {
   return /^wiki\/slices\/[^/]+\.yaml$/.test(path);
 }

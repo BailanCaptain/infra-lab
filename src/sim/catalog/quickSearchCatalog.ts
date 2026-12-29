@@ -20,9 +20,9 @@ export interface QuickSearchKnobEntry {
   readonly wikiParamPageId?: string | undefined;
   readonly wikiPageId: string;
   readonly summaryZh: string;
-  readonly defaultV030: UnifiedParamDefaultValue;
+  readonly defaultV034: UnifiedParamDefaultValue;
   readonly defaultMain: UnifiedParamDefaultValue;
-  readonly statusV030: UnifiedParamVersionSupport;
+  readonly statusV034: UnifiedParamVersionSupport;
   readonly statusMain: UnifiedParamVersionSupport;
 }
 
@@ -38,9 +38,9 @@ function toQuickSearchKnobEntry(entry: UnifiedAscendParamEntry): QuickSearchKnob
     wikiParamPageId: entry.wikiParamPageId,
     wikiPageId: entry.wikiPageId,
     summaryZh: entry.summaryZh,
-    defaultV030: entry.defaultByVersion["v0.30.0"],
+    defaultV034: entry.defaultByVersion["v0.34.0"],
     defaultMain: entry.defaultByVersion.main,
-    statusV030: entry.statusByVersion["v0.30.0"],
+    statusV034: entry.statusByVersion["v0.34.0"],
     statusMain: entry.statusByVersion.main,
   };
 }

@@ -413,17 +413,20 @@ it("resolves ast.Starred *_RUNTIME_CONFIG_STRIP_KEYS imports and excludes intern
 ADDITIONAL_CONFIG_STRIP_KEYS: frozenset[str] = frozenset({
     "runtime_config",
     "runtime_config_hot_reload",
+    "runtime_config_path",
     "internal_runtime_only",
 })
 def build_runtime_config_from_additional(additional_config):
     a = additional_config.get("runtime_config")
     b = additional_config.get("runtime_config_hot_reload")
-    return a, b
+    path = additional_config.get("runtime_config_path")
+    return a, b, path
 `,
     "vllm_ascend/ascend_config.py": `@config
 class AscendConfig:
     runtime_config: Any = None
     runtime_config_hot_reload: bool = False
+    runtime_config_path: str = ""
     internal_runtime_only: bool = False
     # Derived from enable_fused_mc2=3. Internal flag, not user-settable.
     megamoe_shared_expert_fusion: bool = False
@@ -443,6 +446,7 @@ def init_ascend_config(vllm_config):
   expect(confidence).toEqual({
     runtime_config: "certain",
     runtime_config_hot_reload: "certain",
+    runtime_config_path: "certain",
     internal_runtime_only: "suspect",
     megamoe_shared_expert_fusion: "suspect",
     enable_fused_mc2: "certain",

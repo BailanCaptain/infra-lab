@@ -70,10 +70,9 @@ export const TOOL_EVIDENCE_LIMITS = {
 const SHA256_RE = /^[a-f0-9]{64}$/;
 
 // Broader wire-input schema keeps retired legacy inputs (`v0.30.0` / `v0.32.0rc`) decodable
-// across Wave 3 cutover; normalized to active execution `RuleVersion` with a separate provenance envelope
+// and redirects them at execution to the active baseline (v0.34.0) with separate provenance
 // WITHOUT mutating strict hashed `ToolEvidenceV1` receipts.
 export const wireRuleVersionSchema = z.enum(WIRE_RULE_VERSIONS);
-const ruleVersionSchema = wireRuleVersionSchema;
 const ascendFamilySchema = z.enum(["A2", "A3", "310P", "A5"]);
 const cardIdSchema = z.enum(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]);
 const weightPrecisionSchema = z.enum([
@@ -147,7 +146,7 @@ const deployAnalysisInputObject = z
     kind: z.literal("deploy"),
     model: deployModelInputSchema,
     cardId: cardIdSchema,
-    version: ruleVersionSchema.optional(),
+    version: wireRuleVersionSchema.optional(),
     weightPrecision: weightPrecisionSchema.optional(),
     activationDtype: z.enum(["bfloat16", "float16"]).optional(),
     kvCacheDtype: kvCacheDtypeSchema.optional(),
@@ -334,7 +333,7 @@ const doctorAnalysisInputObject = z
     mode: z.enum(["minimal", "full"]).optional(),
     hardwareFamily: ascendFamilySchema.optional(),
     decodeHardwareFamily: ascendFamilySchema.optional(),
-    version: ruleVersionSchema.optional(),
+    version: wireRuleVersionSchema.optional(),
     crossNodeRoce: z.boolean().optional(),
     modelId: z.string().trim().min(1).max(120).optional(),
     modelTraitOverride: doctorModelTraitOverrideSchema.optional(),

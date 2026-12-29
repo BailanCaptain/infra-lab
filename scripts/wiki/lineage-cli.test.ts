@@ -65,18 +65,6 @@ describe("wiki:lineage git errors", () => {
         [
           ["main", "dddd"],
           ["releases/v0.34.0", "cccc"],
-          ["releases/v0.30.0", "aaaa"],
-          ["releases/v0.32.0rc", "bbbb"],
-        ],
-        ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"],
-        "releases/v0.30.0",
-      ).map(([r]) => r),
-    ).toEqual(["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]);
-    expect(
-      sortLineageRefEntries(
-        [
-          ["main", "dddd"],
-          ["releases/v0.34.0", "cccc"],
         ],
         ["releases/v0.34.0", "main"],
         "releases/v0.34.0",
@@ -131,7 +119,7 @@ describe("wiki:lineage git errors", () => {
     expect(json.presence.map((p) => p.ref)).toEqual(["releases/v0.34.0", "main"]);
     expect(json.presence.map((p) => p.files)).toEqual([1, 1]);
 
-    // P3-03: vllm's `releases/v0.32.0` stays ordered before `main` even though activeWindow uses `releases/v0.32.0rc`
+    // Extra upstream refs stay between the active baseline and main.
     const vllmSorted = sortLineageRefEntries(
       [
         ["main", "dddd"],
@@ -139,13 +127,13 @@ describe("wiki:lineage git errors", () => {
         ["releases/v0.32.0", "bbbb"],
         ["releases/v0.30.0", "aaaa"],
       ],
-      ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"],
-      "releases/v0.30.0",
+      ["releases/v0.34.0", "main"],
+      "releases/v0.34.0",
     );
     expect(vllmSorted.map(([ref]) => ref)).toEqual([
+      "releases/v0.34.0",
       "releases/v0.30.0",
       "releases/v0.32.0",
-      "releases/v0.34.0",
       "main",
     ]);
   });

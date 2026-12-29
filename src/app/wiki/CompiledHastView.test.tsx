@@ -391,7 +391,7 @@ describe("CompiledHastView direct HAST renderer", () => {
     // Calc fence untouched
     expect(html).toContain('class="wiki-calc"');
 
-    // Path-aware resolver: v0.34.0-supported post-v0.30 params infer "v0.34.0", true main-only keys infer "main"
+    // Path-aware resolver: release-supported params infer "v0.34.0", true main-only keys infer "main"
     const { inferFenceRuleVersion } = await import("./CompiledHastView");
     const { sanitizeDiagnosticText } = await import("../tools/workbenchHandoff");
     expect(
@@ -400,7 +400,7 @@ describe("CompiledHastView direct HAST renderer", () => {
         "quantized-all-reduce-config-3cc69e492011",
       ),
     ).toBe("v0.34.0");
-    // Even a plain vllm serve snippet on a v0.34.0+ param page infers "v0.34.0" (not baseline v0.30.0 or forced main)
+    // Even a plain vllm serve snippet on a v0.34.0+ param page infers "v0.34.0"
     for (const v034PlusPageId of [
       "shared-engram-31bf0d820403",
       "quantized-all-reduce-config-3cc69e492011",
@@ -447,7 +447,7 @@ describe("CompiledHastView direct HAST renderer", () => {
         "ascend-env-and-serve",
       ),
     ).toBe("main");
-    expect(inferFenceRuleVersion("vllm serve Qwen/Qwen3-8B -tp 2", "ascend-env-and-serve")).toBe("v0.30.0");
+    expect(inferFenceRuleVersion("vllm serve Qwen/Qwen3-8B -tp 2", "ascend-env-and-serve")).toBe("v0.34.0");
     const ipv6Check = sanitizeDiagnosticText(
       "2026-11-26 10:12:35 c10::Error::Error --host 2001:db8::1 --endpoint [fe80::1]:29661",
     );
@@ -579,18 +579,18 @@ describe("CompiledHastView direct HAST renderer", () => {
     expect(html).toContain('href="/tools?preset=qwen3-8b&amp;fromPage=custom-origin"');
   });
 
-  it("A2.3: use_fused_overlap 推断为 A3 + v0.30.0，npu-op-timeout-seconds-b0b26172f243 由统一目录推断为 main", async () => {
+  it("A2.3: use_fused_overlap 推断为 A3 + v0.34.0，npu-op-timeout-seconds-b0b26172f243 由统一目录推断为 main", async () => {
     const { inferFenceRuleVersion, sendFenceCommandToDoctor } = await import("./CompiledHastView");
     const { workbenchHandoffStore } = await import("../tools/workbenchHandoffStore");
     workbenchHandoffStore.consumeDoctor();
 
     const fusedCmd =
       'vllm serve Qwen/Qwen3-8B --additional-config \'{"sparse_kv_offload_config":{"enabled":true,"use_fused_overlap":true}}\'';
-    expect(inferFenceRuleVersion(fusedCmd, "use-fused-overlap-75a180fff6ab")).toBe("v0.30.0");
+    expect(inferFenceRuleVersion(fusedCmd, "use-fused-overlap-75a180fff6ab")).toBe("v0.34.0");
     const query = await sendFenceCommandToDoctor(fusedCmd, "use-fused-overlap-75a180fff6ab");
     const params = new URLSearchParams(query);
     expect(params.get("hw")).toBe("A3");
-    expect(params.get("ver")).toBe("v0.30.0");
+    expect(params.get("ver")).toBe("v0.34.0");
     workbenchHandoffStore.consumeDoctor();
 
     expect(

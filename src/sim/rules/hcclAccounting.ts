@@ -136,19 +136,19 @@ interface VllmParallelStateLines {
   eplb: string;
 }
 
-const VLLM_PARALLEL_STATE_LINES: Record<"v030" | "main", VllmParallelStateLines> = {
-  v030: {
-    world: "L1762",
-    innerDpWorld: "L1933",
-    tp: "L2074",
-    etp: "L2077-L2096",
-    edp: "L2125",
-    dcp: "L2148",
-    pcp: "L2167",
-    pp: "L2185",
-    dp: "L2203",
-    ep: "L2237",
-    eplb: "L2262",
+const VLLM_PARALLEL_STATE_LINES: Record<"v034" | "main", VllmParallelStateLines> = {
+  v034: {
+    world: "L1830",
+    innerDpWorld: "L2041",
+    tp: "L2186",
+    etp: "L2197-L2209",
+    edp: "L2246",
+    dcp: "L2272",
+    pcp: "L2291",
+    pp: "L2309",
+    dp: "L2327",
+    ep: "L2364",
+    eplb: "L2389",
   },
   main: {
     world: "L1876",
@@ -166,17 +166,18 @@ const VLLM_PARALLEL_STATE_LINES: Record<"v030" | "main", VllmParallelStateLines>
 };
 
 function getProfileRunOverlapAnchors(version: RuleVersion): readonly string[] {
-  if (isV034OrMain(version)) {
+  if (version === "main") {
     const c = VERIFIED_COMMITS.vllmAscendMain;
     return [
-      `vllm-ascend@${c}:vllm_ascend/utils.py#L73-L77`,
-      `vllm-ascend@${c}:vllm_ascend/utils.py#L1252-L1299`,
-      `vllm-ascend@${c}:vllm_ascend/patch/worker/patch_distributed.py#L40-L188`,
-      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L552-L581`,
-      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L712-L746`,
-      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L1042-L1057`,
+      `vllm-ascend@${c}:vllm_ascend/utils.py#L78-L81`,
+      `vllm-ascend@${c}:vllm_ascend/utils.py#L1347-L1393`,
+      `vllm-ascend@${c}:vllm_ascend/patch/worker/patch_distributed.py#L40-L187`,
+      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L632-L661`,
+      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L816-L846`,
+      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L1130-L1134`,
+      `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L1462-L1483`,
       `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L99-L112`,
-      `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L158-L169`,
+      `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L158-L190`,
     ];
   }
   if (version === "rfork") {
@@ -192,16 +193,17 @@ function getProfileRunOverlapAnchors(version: RuleVersion): readonly string[] {
       `rfork@${c}:vllm_ascend/_310p/worker_310p.py#L141-L152`,
     ];
   }
-  const c = VERIFIED_COMMITS.vllmAscendV030;
+  const c = VERIFIED_COMMITS.vllmAscendV034;
   return [
-    `vllm-ascend@${c}:vllm_ascend/utils.py#L73-L77`,
-    `vllm-ascend@${c}:vllm_ascend/utils.py#L1241-L1288`,
-    `vllm-ascend@${c}:vllm_ascend/patch/worker/patch_distributed.py#L39-L187`,
-    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L461-L490`,
-    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L601-L634`,
-    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L915-L925`,
-    `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L102-L143`,
-    `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L172-L204`,
+    `vllm-ascend@${c}:vllm_ascend/utils.py#L78-L81`,
+    `vllm-ascend@${c}:vllm_ascend/utils.py#L1316-L1362`,
+    `vllm-ascend@${c}:vllm_ascend/patch/worker/patch_distributed.py#L40-L188`,
+    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L610-L639`,
+    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L792-L822`,
+    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L1107-L1111`,
+    `vllm-ascend@${c}:vllm_ascend/worker/worker.py#L1405-L1426`,
+    `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L99-L112`,
+    `vllm-ascend@${c}:vllm_ascend/_310p/worker_310p.py#L158-L190`,
   ];
 }
 
@@ -217,13 +219,13 @@ export function estimateHcclDomainMemory(
   const kvpp = Math.max(1, input.kvppSize ?? 1);
   const worldSize = tp * pp * dp * pcp;
 
-  const isModern = isV034OrMain(version);
-  const vllmCommit = isModern ? VERIFIED_COMMITS.vllmMainFetched : VERIFIED_COMMITS.vllmV030;
-  const vllmLines = isModern ? VLLM_PARALLEL_STATE_LINES.main : VLLM_PARALLEL_STATE_LINES.v030;
+  const isMain = version === "main";
+  const vllmCommit = isMain ? VERIFIED_COMMITS.vllmMainVerified : VERIFIED_COMMITS.vllmV034;
+  const vllmLines = isMain ? VLLM_PARALLEL_STATE_LINES.main : VLLM_PARALLEL_STATE_LINES.v034;
   const ascendRepoPrefix =
     version === "rfork"
       ? `rfork@${VERIFIED_COMMITS.rforkMain}`
-      : `vllm-ascend@${isModern ? VERIFIED_COMMITS.vllmAscendMain : VERIFIED_COMMITS.vllmAscendV030}`;
+      : `vllm-ascend@${isMain ? VERIFIED_COMMITS.vllmAscendMain : VERIFIED_COMMITS.vllmAscendV034}`;
 
   const dpBufferSizeMiB = calculateDpBufferSizeMiB(dp);
   const candidateGroups: HcclDomainEntry[] = [];
@@ -322,7 +324,7 @@ export function estimateHcclDomainMemory(
     }
     const etpSource =
       isV034OrMain(version) && etpSize !== tp
-        ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L107`
+        ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L108`
         : `vllm@${vllmCommit}:vllm/distributed/parallel_state.py#${vllmLines.etp}`;
     pushGroup("etp", HCCL_DEFAULT_BUFFER_SIZE_MIB, etpRanks, etpSource, "Engram TP group");
 
@@ -339,7 +341,7 @@ export function estimateHcclDomainMemory(
       }
       const edpSource =
         version !== "rfork" && pcp > 1
-          ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${isV034OrMain(version) ? "L134" : "L104"}`
+          ? `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${isV034OrMain(version) ? "L135" : "L104"}`
           : `vllm@${vllmCommit}:vllm/distributed/parallel_state.py#${vllmLines.edp}`;
       pushGroup(
         "edp",
@@ -375,20 +377,22 @@ export function estimateHcclDomainMemory(
     "Pipeline parallel group",
   );
 
-  if (isV034OrMain(version) && pp > 1) {
+  if (isMain && pp > 1) {
     pushGroup(
       "pp_single_stage",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
       [0],
-      `vllm@${VERIFIED_COMMITS.vllmMainFetched}:vllm/distributed/parallel_state.py#L2376`,
+      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/distributed/parallel_state.py#L2376`,
       "Main-only single-rank PP stage group",
     );
+  }
+  if (isV034OrMain(version) && pp > 1) {
     pushGroup(
       "pp_broadcast",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
       ppRanks,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/v2/model_runner.py#L184`,
-      "Main-only HCCL PP broadcast group",
+      `${ascendRepoPrefix}:vllm_ascend/worker/v2/model_runner.py#${isMain ? "L234" : "L226"}`,
+      "MRV2 HCCL PP broadcast group",
     );
   }
 
@@ -420,7 +424,7 @@ export function estimateHcclDomainMemory(
     );
   }
 
-  const mc2Line = isV034OrMain(version) ? "L195" : version === "rfork" ? "L87" : "L165";
+  const mc2Line = version === "rfork" ? "L87" : "L196";
   pushGroup(
     "mc2",
     null,
@@ -429,25 +433,23 @@ export function estimateHcclDomainMemory(
     "MC2 group returns pg_options=None and is governed by CANN HCCL_BUFFSIZE",
   );
 
-  if (input.dynamicEplb) {
-    const dynEplbLine = isV034OrMain(version) ? "L200" : version === "rfork" ? "L91" : "L170";
+  if (version === "rfork" && input.dynamicEplb) {
     pushGroup(
       "dynamic_eplb",
       HCCL_DYNAMIC_EPLB_BUFFER_SIZE_MIB,
       epRanks,
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${dynEplbLine}`,
+      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L91`,
       "Dynamic EPLB group (100 MiB, reuse_domain='dynamic_eplb')",
     );
   }
 
   if (kvpp > 1 && version !== "rfork") {
     const kvppRanks = Array.from({ length: Math.min(kvpp, pcp * tp) }, (_, i) => i);
-    const kvppLine = isV034OrMain(version) ? "L150" : "L120";
     pushGroup(
       "kvpp",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
       kvppRanks,
-      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#${kvppLine}`,
+      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L151`,
       "KV layer parallel group",
     );
   }
@@ -455,7 +457,7 @@ export function estimateHcclDomainMemory(
   if (input.kvRole === "kv_producer" && (input.pdHeadRatio ?? 1) > 1) {
     const subTp = Math.max(1, Math.floor(tp / (input.pdHeadRatio ?? 1)));
     const pTp0Ranks = Array.from({ length: subTp }, (_, i) => i);
-    const pTpLine = isV034OrMain(version) ? "L181" : version === "rfork" ? "L73" : "L151";
+    const pTpLine = version === "rfork" ? "L73" : "L182";
     pushGroup(
       "p_tp_0",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
@@ -474,7 +476,7 @@ export function estimateHcclDomainMemory(
   const fgThreshold = isV034OrMain(version) ? 1 : 0;
   if ((input.oprojTensorParallelSize ?? 0) > fgThreshold) {
     const size = input.oprojTensorParallelSize ?? 1;
-    const otpLine = isV034OrMain(version) ? "L238-L239" : version === "rfork" ? "L127-L128" : "L205-L206";
+    const otpLine = version === "rfork" ? "L127-L128" : "L229-L230";
     pushGroup(
       "otp",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
@@ -485,7 +487,7 @@ export function estimateHcclDomainMemory(
   }
   if ((input.mlpTensorParallelSize ?? 0) > fgThreshold) {
     const size = input.mlpTensorParallelSize ?? 1;
-    const mlptpLine = isV034OrMain(version) ? "L244-L245" : version === "rfork" ? "L133-L134" : "L211-L212";
+    const mlptpLine = version === "rfork" ? "L133-L134" : "L235-L236";
     pushGroup(
       "mlptp",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
@@ -501,7 +503,7 @@ export function estimateHcclDomainMemory(
       "qkv_iproj_tp",
       HCCL_DEFAULT_BUFFER_SIZE_MIB,
       buildFineGrainedDpAxisRanks(size),
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/distributed/parallel_state.py#L246-L247`,
+      `${ascendRepoPrefix}:vllm_ascend/distributed/parallel_state.py#L239-L240`,
       "Main-only fine-grained QKV/iproj TP group (DP-axis slice)",
     );
   }
@@ -516,7 +518,7 @@ export function estimateHcclDomainMemory(
     );
   }
 
-  const netloaderLine = version === "rfork" ? "L282" : "L553";
+  const netloaderLine = version === "rfork" ? "L282" : "L563";
   if (input.netloaderEnabled) {
     pushGroup(
       "netloader",

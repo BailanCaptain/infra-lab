@@ -337,7 +337,7 @@ export const FIELD_DUST_STARS: readonly FieldDustStar[] = Array.from({ length: 9
 
 /**
  * Identifies fine-grained parameter dictionary leaves and archive/source/PR reference entries
- * (`pavilion-reference`, 47 entries in the 202-page corpus) that are hidden by default in Tab 1
+ * (`pavilion-reference`, 54 parameters and 2 sources) that are hidden by default in Tab 1
  * to keep the primary mechanism constellation legible, while remaining one-click toggleable.
  */
 export function isReferenceArchiveEntry(entry: Pick<RegistryEntry, "id" | "type">): boolean {
@@ -950,7 +950,7 @@ export function buildConstellationLayout(
       edgeRest,
     );
 
-    // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=202 stars)
+    // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all stars)
     for (let pass = 0; pass < 24; pass++) {
       let anyOverlap = false;
       for (let i = 0; i < n; i++) {

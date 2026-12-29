@@ -473,7 +473,7 @@ export function buildExperimentKnobs(
     withHint("shortRequestFirst", {
       id: "shortRequestFirst",
       label: "短请求优先队列 (≤1024 Tok)",
-      cliFlag: "v0.30.0 short_request_first",
+      cliFlag: `${c.version} short_request_first`,
       controlKind: "toggle",
       baselineValue: baseSrf,
       currentValue: currSrf,
@@ -562,7 +562,7 @@ export function applyKnobPatchToOverrides(
       const enabled = Boolean(nextValue);
       return {
         ...prev,
-        version: "v0.30.0",
+        version: prev.version ?? "v0.34.0",
         shortRequestFirst: { enabled, thresholdTokens: 1024, maxLongWaitMs: 0 },
       };
     }
@@ -1293,7 +1293,9 @@ export function buildQueueAdmissionViewModel(
 
   const queuePolicy: WorkbenchQueuePolicyState = {
     mode: srfEnabled ? "short-request-first" : "fcfs",
-    label: srfEnabled ? `昇腾 v0.30.0 短请求优先 (≤${srfThreshold} Tok)` : "先到先服务 (FCFS)",
+    label: srfEnabled
+      ? `昇腾 ${run.deployment.effectiveConfig.version} 短请求优先 (≤${srfThreshold} Tok)`
+      : "先到先服务 (FCFS)",
     ...(srfEnabled ? { shortThresholdTokens: srfThreshold, reorderedCountAtClock: promotedSet.size } : {}),
   };
 

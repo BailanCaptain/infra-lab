@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
+import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import * as costBasisModule from "./costBasis";
 import { semanticOps } from "./costBasis";
 import { type Batch, limitsFromPlan, simulate, withSamples } from "./events";
@@ -40,7 +40,7 @@ const mixed = (n: number): Batch => ({
 
 describe("pinned operator timing", () => {
   it("uses the same TP-aligned MC2 boundary for profile_run and every forward", () => {
-    for (const version of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"] as const) {
+    for (const version of ["v0.34.0", "main"] as const) {
       const plan = evaluateDeployPlan({
         ...base,
         version,
@@ -334,7 +334,12 @@ describe("critical path and per-rank charges", () => {
     ).toBe(true);
   });
   it("restarts the 64-token GDN prefill grid at each sequence boundary", () => {
-    const q = evaluateDeployPlan({ ...base, model: CALIBRATION_CONFIGS["Qwen3.5-4B"], tpSize: 2, weightPrecision: "bf16" });
+    const q = evaluateDeployPlan({
+      ...base,
+      model: CALIBRATION_CONFIGS["Qwen3.5-4B"],
+      tpSize: 2,
+      weightPrecision: "bf16",
+    });
     const clock = operatorClock(q);
     const run = (ns: number[]) =>
       clock({ chunks: ns.map((tokens) => ({ tokens, prefix: 0 })), contexts: [], logits: 0 }, 1);
@@ -1063,9 +1068,9 @@ describe("critical path and per-rank charges", () => {
       cudagraphMode: "FULL_DECODE_ONLY",
       cudagraphCaptureSizes: [1, 2, 4, 8],
     });
-    const padPlanV30 = evaluateDeployPlan({
+    const padPlanMain = evaluateDeployPlan({
       ...base,
-      version: "v0.30.0",
+      version: "main",
       model: "Qwen3-8B",
       weightPrecision: "bf16",
       tpSize: 2,
@@ -1079,14 +1084,14 @@ describe("critical path and per-rank charges", () => {
     operatorClock(padPlanV34, singleClockMode);
     expect(clockPadReads).toBe(1);
 
-    let v30PadReads = 0;
-    const v30Mode = {
+    let mainPadReads = 0;
+    const mainMode = {
       get graphPadding() {
-        return ++v30PadReads === 1;
+        return ++mainPadReads === 1;
       },
     };
-    expect(() => operatorClock(padPlanV30, v30Mode)).toThrow(/v0\.34\.0/);
-    expect(v30PadReads).toBe(1);
+    expect(() => operatorClock(padPlanMain, mainMode)).not.toThrow();
+    expect(mainPadReads).toBe(1);
 
     let replayPadReads = 0;
     const singleReplayMode = {

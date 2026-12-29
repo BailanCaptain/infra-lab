@@ -47,9 +47,13 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     }
   });
 
-  it("preserves sacred Act 5 operator & sleeping cat coordinates, valid 203-wiki IDs, and ?game=1..4 aliases", () => {
+  it("preserves sacred Act 5 operator & sleeping cat coordinates, valid 212-wiki IDs, and ?game=1..4 aliases", () => {
     const validPages = new Set(ALL_GUILD_SLOTS.map((s) => s.pageId));
-    expect(validPages.size).toBe(203);
+    expect(validPages.size).toBe(212);
+    expect(ALL_GUILD_SLOTS.filter((s) => s.shelf === "valve")).toHaveLength(54);
+    const quartermaster = stationById("npc-a8-quartermaster")!;
+    expect(quartermaster.relatedWikiIds).toContain("v034-release-baseline");
+    expect(JSON.stringify(quartermaster.mechanic)).toContain("54 枚铜轮");
 
     for (const s of NPC_STATIONS) {
       expect(validPages.has(s.primaryWikiId), `${s.id} primaryWikiId ${s.primaryWikiId}`).toBe(true);
@@ -111,8 +115,8 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
 
     // Wave 6 + Wave 8 Codex Track B wiki factual & terminology guardrails
     expect(stationById("npc-a1-courier")?.takeaway).toContain("max_tokens=2");
-    expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("v0.30.0");
-    expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("v0.34.0+");
+    expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("v0.34.0");
+    expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("142 ms 收到「。」才记 TTFT");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("U+FFFD");
     expect(JSON.stringify(stationById("npc-a5-operator")?.mechanic)).toContain("16384");
     expect(JSON.stringify(stationById("npc-a5-operator")?.mechanic)).toContain("8193");

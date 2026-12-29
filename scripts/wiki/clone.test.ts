@@ -199,7 +199,7 @@ describe("planClone", () => {
         "    path: tools/repos/demo",
         "    refs:",
         `      main: "${mainSha.slice(0, 8)}"`,
-        `      releases/v0.30.0: "${relSha.slice(0, 8)}"`,
+        `      releases/v0.34.0: "${relSha.slice(0, 8)}"`,
         "features: []",
         "",
       ].join("\n");
@@ -212,7 +212,7 @@ describe("planClone", () => {
         stdio: "pipe",
       });
 
-      const oldWtDotGit = readFileSync(join(oldWs, "tools/repos/demo@releases-v0.30.0/.git"), "utf8");
+      const oldWtDotGit = readFileSync(join(oldWs, "tools/repos/demo@releases-v0.34.0/.git"), "utf8");
       expect(oldWtDotGit.replace(/\\/g, "/")).toContain(oldWs.replace(/\\/g, "/"));
 
       // 2. 将整个 tools/repos 缓存复制到新路径（模拟 actions/cache 恢复到 /work/infra-lab/infra-lab）并销毁旧路径
@@ -227,11 +227,11 @@ describe("planClone", () => {
         stdio: "pipe",
       });
 
-      const repairedDotGit = readFileSync(join(newWs, "tools/repos/demo@releases-v0.30.0/.git"), "utf8");
+      const repairedDotGit = readFileSync(join(newWs, "tools/repos/demo@releases-v0.34.0/.git"), "utf8");
       expect(repairedDotGit.replace(/\\/g, "/")).toContain(newWs.replace(/\\/g, "/"));
       const wtHead = execFileSync(
         "git",
-        ["-C", join(newWs, "tools/repos/demo@releases-v0.30.0"), "rev-parse", "HEAD"],
+        ["-C", join(newWs, "tools/repos/demo@releases-v0.34.0"), "rev-parse", "HEAD"],
         {
           encoding: "utf8",
         },
@@ -239,7 +239,7 @@ describe("planClone", () => {
       expect(wtHead).toBe(relSha);
 
       // 4. 额外校验未注册残留目录兜底：若目标目录已被损坏成非 worktree 孤儿目录，wiki-clone 清理并重建成功
-      const brokenDir = join(newWs, "tools/repos/demo@releases-v0.30.0");
+      const brokenDir = join(newWs, "tools/repos/demo@releases-v0.34.0");
       rmSync(brokenDir, { recursive: true, force: true });
       execFileSync("git", ["-C", join(newWs, "tools/repos/demo"), "worktree", "prune"]);
       mkdirSync(brokenDir, { recursive: true });

@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
+import raw from "./__fixtures__/qwen3.8-flash-next.json";
 import { analyzeKvPerToken, analyzeParams } from "./analyze";
 import { type DeployPlanInput, evaluateDeployPlan } from "./deployCalculator";
 import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
 import { qsaLayout } from "./hybridCache";
 import { parseHfConfig } from "./parseHfConfig";
-import raw from "./__fixtures__/qwen3.8-flash-next.json";
 import { pleRows } from "./qwenFlashNext";
 
 const spec = parseHfConfig(raw);
@@ -111,8 +111,6 @@ it("charges the packed slab once and uses separate ring, GDN and PLE scheduler g
 });
 it("prevents unsupported PLE pipeline splits and flags cache configurations beyond the verified domain", () => {
   const blockers = (o: Partial<DeployPlanInput>) => plan(o).fourQuestions.q1Fit.blockers.map((f) => f.id);
-  for (const version of ["v0.30.0", "v0.32.0rc"] as const)
-    expect(blockers({ version, ppSize: 2 })).toContain("calc-ple-pp");
   for (const version of ["v0.34.0", "main"] as const) {
     expect(blockers({ version, ppSize: 2 })).not.toContain("calc-ple-pp");
     expect(blockers({ version, ppSize: 2 })).not.toContain("calc-qsa-pp-layout");

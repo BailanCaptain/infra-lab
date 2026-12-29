@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_COUPLING_RULES,
+  ASCEND_TARGET_VERSIONS,
   calculateMc2TokensCapacity,
   classifyEnvVar,
+  DEFAULT_RULE_VERSION,
   estimateHcclDomainMemory,
   evaluateCouplingRules,
   getCouplingRuleById,
@@ -14,7 +16,7 @@ import {
   selectMoeCommMethod,
   VERIFIED_COMMITS,
 } from "./index";
-import type { RuleDomain, RuleJudgment, RuleVersion } from "./types";
+import { RULE_VERSIONS, type RuleDomain, type RuleJudgment, type RuleVersion } from "./types";
 
 const VALID_DOMAINS: ReadonlySet<RuleDomain> = new Set([
   "parallelism-moe",
@@ -26,15 +28,22 @@ const VALID_DOMAINS: ReadonlySet<RuleDomain> = new Set([
 
 const VALID_JUDGMENTS: ReadonlySet<RuleJudgment> = new Set(["error", "silent-rewrite", "warn", "unknown"]);
 
-const VALID_VERSIONS: ReadonlySet<RuleVersion> = new Set([
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-  "rfork",
-]);
+const VALID_VERSIONS: ReadonlySet<RuleVersion> = new Set(["v0.34.0", "main", "rfork"]);
 
 describe("Coupling Rules Registry & Schema Integrity", () => {
+  it("pins the active version window and upstream revisions", () => {
+    expect(ASCEND_TARGET_VERSIONS).toEqual(["v0.34.0", "main"]);
+    expect(RULE_VERSIONS).toEqual(["v0.34.0", "main", "rfork"]);
+    expect(DEFAULT_RULE_VERSION).toBe("v0.34.0");
+    expect(VERIFIED_COMMITS).toEqual({
+      vllmAscendV034: "4fdaeb39",
+      vllmAscendMain: "d9945916",
+      vllmV034: "62d4bc3c",
+      vllmMainVerified: "65ada0c4",
+      rforkMain: "3284850b",
+    });
+  });
+
   it("every rule has unique id, valid metadata, and sources matching SOURCE_REF_PATTERN", () => {
     expect(ALL_COUPLING_RULES.length).toBeGreaterThanOrEqual(35);
 
@@ -90,40 +99,27 @@ describe("Coupling Rules Registry & Schema Integrity", () => {
         ppSize: 1,
         dpSize: 1,
         pcpSize: 2,
-        useV2ModelRunner: false,
+        profilingChunkConfigured: true,
         cacheDtype: "mxfp8",
         blockSize: 128,
         userSpecifiedBlockSize: false,
         envVars: { HCCL_BUFFSIZE_EP: "2048" },
       },
-      "v0.30.0",
+      "v0.34.0",
     );
 
-    expect(report.version).toBe("v0.30.0");
+    expect(report.version).toBe("v0.34.0");
     expect(report.hasBlockers).toBe(true);
-    expect(report.errors.some((m) => m.ruleId === "d4-pcp-requires-mrv2")).toBe(true);
+    expect(report.errors.some((m) => m.ruleId === "d2-cpp-removed-in-main")).toBe(true);
     expect(report.silentRewrites.some((m) => m.ruleId === "d3-mxfp8-c8-kv-block-size")).toBe(true);
     expect(report.warnings.some((m) => m.ruleId === "d2-default-batch-tokens-early-fallback")).toBe(true);
     expect(report.unknowns.some((m) => m.ruleId === "d5-cann-env-var-classification")).toBe(true);
   });
 
-  it("validates dynamic sources across v0.30.0, main, and rfork for all helpers and KNOWN_READ_ENV_SPECS", () => {
+  it("validates dynamic sources across v0.34.0, main, and rfork for all helpers and KNOWN_READ_ENV_SPECS", () => {
     const allowedCommitsByRepo: Record<string, ReadonlySet<string>> = {
-      vllm: new Set([
-        VERIFIED_COMMITS.vllmV030,
-        VERIFIED_COMMITS.vllmV032,
-        VERIFIED_COMMITS.vllmV034,
-        VERIFIED_COMMITS.vllmMainVerified,
-        VERIFIED_COMMITS.vllmMainFetched,
-        VERIFIED_COMMITS.vllmMainLatest,
-      ]),
-      "vllm-ascend": new Set([
-        VERIFIED_COMMITS.vllmAscendV030,
-        VERIFIED_COMMITS.vllmAscendV032,
-        VERIFIED_COMMITS.vllmAscendV034,
-        VERIFIED_COMMITS.vllmAscendMain,
-        VERIFIED_COMMITS.vllmAscendMainLatest,
-      ]),
+      vllm: new Set([VERIFIED_COMMITS.vllmV034, VERIFIED_COMMITS.vllmMainVerified]),
+      "vllm-ascend": new Set([VERIFIED_COMMITS.vllmAscendV034, VERIFIED_COMMITS.vllmAscendMain]),
       rfork: new Set([VERIFIED_COMMITS.rforkMain]),
     };
 
@@ -143,7 +139,10 @@ describe("Coupling Rules Registry & Schema Integrity", () => {
       }
     };
 
-    for (const version of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] as const) {
+    for (const rule of ALL_COUPLING_RULES) {
+      for (const version of rule.versions) assertValidSources(rule.sources, version);
+    }
+    for (const version of RULE_VERSIONS) {
       const batch = resolveDefaultBatchTokens({}, version);
       assertValidSources(batch.sources, version);
       if (version === "rfork") {

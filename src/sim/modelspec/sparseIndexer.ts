@@ -17,7 +17,7 @@ export function supportsSparseIndexer(spec: ModelSpec) {
 }
 
 type Tags = NonNullable<QuantPrecisionMap["sparseIndexer"]>[number];
-/** ascend_config.py c09d3e20:1192-1260, 7f89bbb5:1012-1030,1341-1420.
+/** ascend_config.py 4fdaeb39:1021-1028,1376-1390 and d9945916:1039-1046,1402-1416.
  * A3 supports NATIVE_INT8_SPARSE. An explicit rollback (e.g. FLOAT)
  * wins over a W8A8_DYNAMIC projection in the newer filter. */
 function enabled(tags: Tags | undefined, recent: boolean) {

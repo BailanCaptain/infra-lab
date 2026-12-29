@@ -39,7 +39,7 @@ export const MINIMAL_DOCTOR_PRESETS: readonly SingleDoctorPreset[] = [
     summary:
       "对照第 1 章清单 A：显式传 --served-model-name、--gpu-memory-utilization 0.90 与 FULL_DECODE_ONLY，零硬阻断。",
     hardwareFamily: "A2",
-    version: "v0.30.0",
+    version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0
 vllm serve /root/.cache/Qwen3-8B \\
     --served-model-name qwen3-8b \\
@@ -55,9 +55,9 @@ vllm serve /root/.cache/Qwen3-8B \\
     health: "pitfall",
     label: "排雷：310P 漏 float16 + 卡数不足 + 退役变量 NZ",
     summary:
-      "Atlas 300I DUO (310P) 漏传 --dtype float16、ASCEND_RT_VISIBLE_DEVICES=0 却设 -tp 2，并导出 v0.30.0 已下线的 VLLM_ASCEND_ENABLE_NZ=1。",
+      "Atlas 300I DUO (310P) 漏传 --dtype float16、ASCEND_RT_VISIBLE_DEVICES=0 却设 -tp 2，并导出 v0.34.0 已下线的 VLLM_ASCEND_ENABLE_NZ=1。",
     hardwareFamily: "310P",
-    version: "v0.30.0",
+    version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0
 export VLLM_ASCEND_ENABLE_NZ=1
 vllm serve /root/.cache/Qwen3-8B-W8A8SC \\
@@ -73,11 +73,11 @@ vllm serve /root/.cache/Qwen3-8B-W8A8SC \\
     kind: "single",
     mode: "minimal",
     health: "pitfall",
-    label: "排雷：A2 原生 FP8 反量化 + HCCL_BUFFSIZE_EP + 高显存水位 0.97",
+    label: "排雷：A2 不支持原生分块 FP8 + HCCL_BUFFSIZE_EP + 高显存水位 0.97",
     summary:
-      "演示 v0.30.0 上 A2 原生分块 FP8 静默反量化回 BF16（2× 显存）、HCCL_BUFFSIZE_EP 诚实标 unknown [I]（非报错），以及 u=0.97 录图 OOM 告警。",
+      "演示 v0.34.0 上 A2 原生分块 FP8 因缺少 FP8 矩阵乘能力被拒绝、HCCL_BUFFSIZE_EP 诚实标 unknown [I]（非报错），以及 u=0.97 录图 OOM 告警。",
     hardwareFamily: "A2",
-    version: "v0.30.0",
+    version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0
 export HCCL_BUFFSIZE_EP=512
 vllm serve /root/.cache/Qwen3-8B-FP8 \\
@@ -99,7 +99,7 @@ export const FULL_SINGLE_DOCTOR_PRESETS: readonly SingleDoctorPreset[] = [
     summary:
       "对照 08 性能与调参篇完整调优模板：ModelSlim W8A8 + TP=4 + EP + FULL_DECODE_ONLY + npugraph_ex + static_kernel，零硬阻断。",
     hardwareFamily: "A3",
-    version: "v0.30.0",
+    version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3
 export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 export HCCL_BUFFSIZE=1024
@@ -125,7 +125,7 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \\
     summary:
       "PIECEWISE 模式会静默清空 npugraph_ex/static_kernel/super_kernel，同时在未量化 BF16 GQA 模型上开 --kv-cache-dtype int8 启动即抛 ValueError。",
     hardwareFamily: "A2",
-    version: "v0.30.0",
+    version: "v0.34.0",
     command: `export ASCEND_RT_VISIBLE_DEVICES=0,1
 vllm serve /root/.cache/Qwen3-8B \\
     --served-model-name qwen3-8b \\
@@ -150,7 +150,7 @@ export const PD_DOCTOR_PRESETS: readonly PdDoctorPreset[] = [
       "联合触发跨实例 TP_P % TP_D != 0、Decode 端 PP_D != 1 硬阻断，以及 Prefill 端 recompute_scheduler_enable 静默置 False。",
     hardwareFamily: "A3",
     decodeHardwareFamily: "A3",
-    version: "v0.30.0",
+    version: "v0.34.0",
     prefillCommand: `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3
 vllm serve /path/to/Qwen3-30B-A3B-W8A8 \\
     --served-model-name qwen3-30b-a3b \\
@@ -184,7 +184,7 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \\
       "1 键切换合规 P/D 联检配置：满足 TP_P(4) % TP_D(2) == 0、PP_D == 1、block_size 与 kv_cache_dtype 一致，recompute_scheduler 仅在 D 端启用。",
     hardwareFamily: "A3",
     decodeHardwareFamily: "A3",
-    version: "v0.30.0",
+    version: "v0.34.0",
     prefillCommand: `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3
 vllm serve /path/to/Qwen3-30B-A3B-W8A8 \\
     --served-model-name qwen3-30b-a3b \\

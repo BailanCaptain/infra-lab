@@ -28,7 +28,7 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export const planSettings = {
   model: "Qwen3-32B",
   cardId: "a3-die64g",
-  version: "v0.30.0",
+  version: "v0.34.0",
   weightPrecision: "bf16",
   tpSize: 16,
   dpSize: 1,

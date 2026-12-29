@@ -27,7 +27,7 @@ describe("wiki/concepts/paged-attention.md (原型 B 资源池机制样板页单
     const { pages } = loadPages(wikiRoot);
     const lintProblems = lintPages(pages, {
       chapterIds: Object.keys(CHAPTER_TITLES),
-      knownRefs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"],
+      knownRefs: ["releases/v0.34.0", "main"],
       existsFile: (rel) => existsSync(join(wikiRoot, rel)),
     }).filter((p) => p.file === "concepts/paged-attention.md");
     expect(lintProblems).toEqual([]);

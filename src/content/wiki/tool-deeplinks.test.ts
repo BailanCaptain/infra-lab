@@ -27,11 +27,11 @@ import { PRIMARY_READING_STOP_IDS } from "./reading-paths";
 import registryData from "./registry.json";
 import { resolveCanonicalPageId } from "./schema";
 import {
+  BASELINE_VERIFIED_TAG,
   isRegisteredToolDeepLink,
   LEGACY_BASELINE_BADGE_TEXT,
   resolveToolDeepLink,
   TOOL_DEEPLINK_MANIFEST,
-  V030_VERIFIED_TAG,
 } from "./toolDeeplinks";
 
 interface RegistryPageRow {
@@ -104,7 +104,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
         label: entry.label,
       });
       expect(resolved.canonicalId).toBe(canonical);
-      expect(resolved.href).toMatch(/^#\/wiki\/[a-z0-9-]+(?:#.+)?$/);
+      expect(resolved.href).toMatch(/^#\/wiki\/[a-z0-9-]+\?ver=(?:v0\.34\.0|main)(?:#.+)?$/);
       expect(resolved.label.length).toBeGreaterThan(0);
 
       const pageRow = REGISTRY_BY_ID.get(resolved.canonicalId);
@@ -130,21 +130,23 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
     }
   });
 
-  it("classifies all tool-linked Spine-40 v0.30.0 pages as verified (isLegacyBaseline === false, badgeText === null)", () => {
+  it("classifies all tool-linked Spine-40 v0.34.0 pages as verified (isLegacyBaseline === false, badgeText === null)", () => {
     expect(PRIMARY_READING_STOP_IDS.length).toBe(40);
     let checked = 0;
     for (const pageId of PRIMARY_READING_STOP_IDS) {
       if (!isRegisteredToolDeepLink(pageId)) continue;
       checked += 1;
       const resolved = resolveToolDeepLink(pageId);
-      expect(resolved.isV030Verified, `Spine-40 page "${pageId}" must include releases/v0.30.0`).toBe(true);
+      expect(resolved.isBaselineVerified, `Spine-40 page "${pageId}" must include releases/v0.34.0`).toBe(
+        true,
+      );
       expect(resolved.isLegacyBaseline).toBe(false);
       expect(resolved.badgeText).toBeNull();
     }
     expect(checked).toBeGreaterThanOrEqual(23);
   });
 
-  it("classifies Wave-4B upgraded v0.30.0 attention/memory & newly authored pages as verified (isLegacyBaseline === false)", () => {
+  it("classifies Wave-4B upgraded v0.34.0 attention/memory & newly authored pages as verified (isLegacyBaseline === false)", () => {
     const wave4bVerifiedPages = [
       "mla",
       "sparse-attention",
@@ -154,7 +156,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
       "moe-comm-dispatch",
       "epd-disaggregation",
       "model-runner-v2",
-      "v030-release-baseline",
+      "v034-release-baseline",
       "aisbench-and-evalscope",
       "msprobe-accuracy-debug",
       "cluster-serving",
@@ -166,30 +168,40 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
         `Wave-4B page "${pageId}" must be in TOOL_DEEPLINK_MANIFEST`,
       ).toBe(true);
       const resolved = resolveToolDeepLink(pageId);
-      expect(resolved.isV030Verified, `Wave-4B page "${pageId}" must include releases/v0.30.0`).toBe(true);
+      expect(resolved.isBaselineVerified, `Wave-4B page "${pageId}" must include releases/v0.34.0`).toBe(
+        true,
+      );
       expect(resolved.isLegacyBaseline).toBe(false);
       expect(resolved.badgeText).toBeNull();
     }
   });
 
-  it("verifies 100% of TOOL_DEEPLINK_MANIFEST entries are now Stage-2 verified (isLegacyBaseline === false), while archive snapshots still emit '历史基线页（待更新）'", () => {
+  it("verifies 100% of TOOL_DEEPLINK_MANIFEST entries are now Stage-2 verified (isLegacyBaseline === false)", () => {
     for (const entry of TOOL_DEEPLINK_MANIFEST) {
       const resolved = resolveToolDeepLink(entry.pageId, { anchor: entry.anchor, label: entry.label });
       expect(
-        resolved.isV030Verified,
+        resolved.isBaselineVerified,
         `Manifest page "${entry.pageId}" (canonical: "${resolved.canonicalId}") must be Stage-2 verified`,
       ).toBe(true);
       expect(resolved.isLegacyBaseline).toBe(false);
       expect(resolved.badgeText).toBeNull();
     }
+  });
 
-    for (const archivePageId of ["glm-5-3-flash-baseline"] as const) {
-      const resolved = resolveToolDeepLink(archivePageId);
-      expect(resolved.isV030Verified).toBe(false);
-      expect(resolved.isLegacyBaseline).toBe(true);
-      expect(resolved.badgeText).toBe(LEGACY_BASELINE_BADGE_TEXT);
-      expect(resolved.badgeText).toBe("历史基线页（待更新）");
+  it("preserves RFork, GLM and 910B3 evidence and places the version before the fragment", () => {
+    expect(resolveToolDeepLink("npu-op-timeout-seconds-b0b26172f243").href).toBe(
+      "#/wiki/npu-op-timeout-seconds-b0b26172f243?ver=main",
+    );
+    for (const pageId of ["glm-5-3-flash-baseline", "ascend-910b3-measured-baseline", "rfork"]) {
+      const resolved = resolveToolDeepLink(pageId);
+      expect(resolved.isBaselineVerified).toBe(true);
+      expect(resolved.isLegacyBaseline).toBe(false);
+      expect(resolved.badgeText).toBeNull();
     }
+    expect(resolveToolDeepLink("rfork").href).toBe("#/wiki/rfork?ver=main");
+    expect(resolveToolDeepLink("core-cli-params", { anchor: "对照源码" }).href).toBe(
+      "#/wiki/core-cli-params?ver=v0.34.0#对照源码",
+    );
   });
 
   it("throws on unknown page IDs instead of emitting broken links", () => {
@@ -211,7 +223,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
         `Doctor wiki ref "${ref.pageId}${ref.anchor ? `#${ref.anchor}` : ""}" must be registered in TOOL_DEEPLINK_MANIFEST`,
       ).toBe(true);
       const resolved = resolveToolDeepLink(ref.pageId, { anchor: ref.anchor, label: ref.label });
-      expect(resolved.href).toContain(`#/wiki/${resolved.canonicalId}`);
+      expect(resolved.href).toContain(`#/wiki/${resolved.canonicalId}?ver=v0.34.0`);
     }
 
     // 3. Every deep-link attached at runtime across all presets resolves cleanly
@@ -258,7 +270,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
           `Card "${card.id}" wiki source "${pageId}" must be registered in TOOL_DEEPLINK_MANIFEST`,
         ).toBe(true);
         const resolved = resolveToolDeepLink(pageId);
-        expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}`);
+        expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}?ver=v0.34.0`);
       }
     }
 
@@ -279,7 +291,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
             `deployCalculator relatedWikiId "${pageId}" (${preset.id} × ${card.id}) must be registered in TOOL_DEEPLINK_MANIFEST`,
           ).toBe(true);
           const resolved = resolveToolDeepLink(pageId);
-          expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}`);
+          expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}?ver=v0.34.0`);
         }
       }
     }
@@ -308,7 +320,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
     for (const plan of branchPlans) {
       for (const pageId of plan.fourQuestions.q4Recommendation.relatedWikiIds) {
         expect(isRegisteredToolDeepLink(pageId)).toBe(true);
-        expect(resolveToolDeepLink(pageId).href).toMatch(/^#\/wiki\/[a-z0-9-]+$/);
+        expect(resolveToolDeepLink(pageId).href).toMatch(/^#\/wiki\/[a-z0-9-]+\?ver=(?:v0\.34\.0|main)$/);
       }
     }
 
@@ -340,7 +352,7 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
           `Wave-4 preset ${demo.id} relatedWikiId "${pageId}" must be in TOOL_DEEPLINK_MANIFEST`,
         ).toBe(true);
         const resolved = resolveToolDeepLink(pageId);
-        expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}`);
+        expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}?ver=v0.34.0`);
       }
     }
   });
@@ -361,16 +373,18 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
         `Wave-4 page "${pageId}" must be registered in TOOL_DEEPLINK_MANIFEST`,
       ).toBe(true);
       const resolved = resolveToolDeepLink(pageId);
-      expect(resolved.href).toBe(`#/wiki/${resolved.canonicalId}`);
+      expect(resolved.href).toBe(
+        `#/wiki/${resolved.canonicalId}?ver=${pageId === "rfork" ? "main" : "v0.34.0"}`,
+      );
       const pageRow = REGISTRY_BY_ID.get(resolved.canonicalId);
       expect(pageRow).toBeDefined();
-      const expectedV030 =
-        (pageRow!.verified ?? []).includes(V030_VERIFIED_TAG) ||
+      const expectedVerified =
+        (pageRow!.verified ?? []).includes(BASELINE_VERIFIED_TAG) ||
         ((resolved.canonicalId === "rfork" || resolved.canonicalId.startsWith("rfork-")) &&
           (pageRow!.verified ?? []).includes("main"));
-      expect(resolved.isV030Verified).toBe(expectedV030);
-      expect(resolved.isLegacyBaseline).toBe(!expectedV030);
-      expect(resolved.badgeText).toBe(expectedV030 ? null : LEGACY_BASELINE_BADGE_TEXT);
+      expect(resolved.isBaselineVerified).toBe(expectedVerified);
+      expect(resolved.isLegacyBaseline).toBe(!expectedVerified);
+      expect(resolved.badgeText).toBe(expectedVerified ? null : LEGACY_BASELINE_BADGE_TEXT);
     }
   });
 });

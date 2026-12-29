@@ -259,7 +259,7 @@ const STOPWORDS = new Set([
 const EXCEPTION_RE = /(Error|Exception|Warning)$/;
 /** commit 短号（含数字的 7–40 位十六进制串）：页里写版本快照时会反复出现 */
 const COMMIT_RE = /^(?=.*\d)[a-f0-9]{7,40}$/;
-/** 版本号字符串（如 v0.30.0、v0.26.0rc、v0.23）：四版对照高频出现，不是概念缺口 */
+/** 版本号字符串（如 v0.34.0、v0.26.0rc、v0.23）：版本对照高频出现，不是概念缺口 */
 const VERSION_RE = /^v\d+(?:\.\d+)+(?:[._-]?(?:rc|post|dev|a|b|alpha|beta)\d*)?$/i;
 /** 源码与文档文件名（如 model_runner_v1.py、ascend_config.py、*.cc、*.h、*.rs、*.md、*.json） */
 const FILE_NAME_RE =

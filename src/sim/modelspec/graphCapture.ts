@@ -35,11 +35,9 @@ export function validCaptureSettings(mode: CudaGraphMode, settings: CaptureSetti
     (sizes === undefined || (Array.isArray(sizes) && sizes.length > 0 && Array.from(sizes).every(valid)))
   );
 }
-/** Legacy token grid supported by Ascend v0.30–0.34. Default cap and final
- * bucket: vllm-ascend c09d3e20 platform.py:1272–1285,1512–1543. Upstream
- * ced6857a config/vllm.py:2311–2410, compilation.py:1547–1588, dispatcher
- * :207–222. MRv2 rounds decode only; from 62d4bc3c legacy sizes are converted
- * to request counts in config/vllm.py:2655–2672. Assumes no SP or LoRA,
+/** Ascend capture grid (4fdaeb39 platform.py:1646–1700).
+ * MRV2 rounds decode only. See 62d4bc3c config/vllm.py:2334–2410
+ * and _split_cudagraph_capture_sizes. Assumes no SP or LoRA,
  * adaptive verification, mixed-length decode or platform-specific pruning.
  */
 export function planGraphCapture(
@@ -97,7 +95,7 @@ export function planGraphCapture(
   };
 }
 
-// 910B3 v0.30, docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md.
+// Historical 910B3 calibration, docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md.
 // Qwen3-8B TP1/2/4/8 and Qwen3-30B TP4 with DP1/2. A separate TP1
 // trace shows 35 mixed + 35 decode (wiki/raw/sha256-98d6d73…:1541–1711).
 // Applying the same default grid to the six records is an assumption.

@@ -652,10 +652,13 @@ export function WorldMapModal({
                       type="button"
                       className="town-map-pin"
                       data-kind="guild"
+                      data-matched={isGuildMatch || undefined}
                       data-locked={locked || undefined}
                       data-selected={isSelected || undefined}
                       title={locked ? `${guild.name}（☁️🔒 待解锁）` : guild.name}
                       style={{
+                        // Keep the valve counts clickable above the overlapping district labels.
+                        zIndex: filter === "guilds" ? 5 : undefined,
                         left: `${(guild.uv[0] * 100).toFixed(2)}%`,
                         top: `${(guild.uv[1] * 100).toFixed(2)}%`,
                       }}

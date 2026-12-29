@@ -618,7 +618,7 @@ function KvMemoryLabSpecimen({
         role="status"
         hidden={!metrics.isModified}
       >
-        <span>Δ 自定义推演 · 已偏离 v0.30.0 基线</span>
+        <span>Δ 自定义推演 · 已偏离 v0.34.0 基线</span>
         <button
           type="button"
           className="ls-reset-btn"
@@ -1039,7 +1039,7 @@ function RooflineLabSpecimen() {
         role="status"
         hidden={!m.isModified}
       >
-        <span>Δ 自定义推演 · 已偏离 v0.30.0 基线</span>
+        <span>Δ 自定义推演 · 已偏离 v0.34.0 基线</span>
         <button
           type="button"
           className="ls-reset-btn"

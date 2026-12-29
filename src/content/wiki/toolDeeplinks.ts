@@ -1,8 +1,9 @@
 import { getReaderState } from "./index";
 import { type RegistryEntry, resolveCanonicalPageId } from "./schema";
+import { BASELINE_VERIFIED_TAG, wikiTargetVersion } from "./versionWindow";
 
+export { BASELINE_VERIFIED_TAG };
 export const LEGACY_BASELINE_BADGE_TEXT = "历史基线页（待更新）" as const;
-export const V030_VERIFIED_TAG = "releases/v0.30.0" as const;
 
 export type ToolDeepLinkOwner = "deploy-calculator" | "config-doctor" | "shared";
 
@@ -19,6 +20,8 @@ export interface ResolvedToolDeepLink {
   href: string;
   label: string;
   verified: readonly string[];
+  isBaselineVerified: boolean;
+  /** @deprecated Compatibility with ResolvedDoctorDeepLink. */
   isV030Verified: boolean;
   isLegacyBaseline: boolean;
   badgeText: typeof LEGACY_BASELINE_BADGE_TEXT | null;
@@ -44,11 +47,11 @@ function getRegistryById(): ReadonlyMap<string, RegistryEntry> {
  * Single-source manifest of every Wiki deep-link emitted by Tool ① (`deploy-calculator`)
  * and Tool ② (`config-doctor`).
  *
- * Upgraded `v0.30.0` Core-26 pages resolve `isLegacyBaseline: false, badgeText: null`.
+ * Upgraded `v0.34.0` Core-26 pages resolve `isLegacyBaseline: false, badgeText: null`.
  * Un-upgraded Wave-4 / legacy-baseline pages resolve `isLegacyBaseline: true, badgeText: "历史基线页（待更新）"`.
  */
 export const TOOL_DEEPLINK_MANIFEST: readonly ToolDeepLinkManifestEntry[] = [
-  // ---- Upgraded v0.30.0 Core-26 pages ----
+  // ---- Upgraded v0.34.0 Core-26 pages ----
   { pageId: "request-overview", tool: "shared" },
   { pageId: "ascend-model-onboarding", tool: "shared" },
   { pageId: "hf-model-anatomy", tool: "shared" },
@@ -88,7 +91,7 @@ export const TOOL_DEEPLINK_MANIFEST: readonly ToolDeepLinkManifestEntry[] = [
   { pageId: "data-parallel", tool: "shared" },
   { pageId: "expert-parallel", tool: "shared" },
 
-  // ---- Wave-4B upgraded v0.30.0 attention/memory & newly authored pages ----
+  // ---- Wave-4B upgraded v0.34.0 attention/memory & newly authored pages ----
   { pageId: "kv-cache-spec", tool: "deploy-calculator" },
   { pageId: "mla", tool: "deploy-calculator" },
   { pageId: "linear-attention", label: "KDA（线性注意力）", tool: "deploy-calculator" },
@@ -97,12 +100,12 @@ export const TOOL_DEEPLINK_MANIFEST: readonly ToolDeepLinkManifestEntry[] = [
   { pageId: "moe-comm-dispatch", tool: "shared" },
   { pageId: "epd-disaggregation", tool: "config-doctor" },
   { pageId: "model-runner-v2", tool: "config-doctor" },
-  { pageId: "v030-release-baseline", tool: "config-doctor" },
+  { pageId: "v034-release-baseline", tool: "config-doctor" },
   { pageId: "aisbench-and-evalscope", tool: "shared" },
   { pageId: "msprobe-accuracy-debug", tool: "config-doctor" },
   { pageId: "cluster-serving", tool: "config-doctor" },
 
-  // ---- Wave-4C-1 upgraded v0.30.0 & Exception-B verified pages ----
+  // ---- Wave-4C-1 upgraded v0.34.0 & Exception-B verified pages ----
   { pageId: "hccl-buffer", tool: "shared" },
   { pageId: "pd-disaggregation", tool: "config-doctor" },
   { pageId: "mooncake-connector", tool: "config-doctor" },
@@ -182,12 +185,21 @@ export function resolveToolDeepLink(
   }
 
   const cleanAnchor = normalizeAnchor(opts?.anchor);
-  const href = cleanAnchor ? `#/wiki/${canonicalId}#${cleanAnchor}` : `#/wiki/${canonicalId}`;
   const verified = entry.verified ?? [];
-  const isRforkMainVerified =
-    (canonicalId === "rfork" || canonicalId.startsWith("rfork-")) && verified.includes("main");
-  const isV030Verified = verified.includes(V030_VERIFIED_TAG) || isRforkMainVerified;
-  const isLegacyBaseline = !isV030Verified;
+  const version = wikiTargetVersion(canonicalId, verified);
+  // A uses upstream main. B and C retain their own historical evidence pins.
+  const pinnedCase =
+    canonicalId === "glm-5-3-flash-baseline" ||
+    canonicalId === "ascend-910b3-measured-baseline" ||
+    verified.includes("glm-5-3-flash") ||
+    verified.includes("ascend-910b3-measured");
+  const isBaselineVerified =
+    verified.includes(BASELINE_VERIFIED_TAG) ||
+    verified.includes("main") ||
+    verified.includes("rfork:main") ||
+    pinnedCase;
+  const isLegacyBaseline = !isBaselineVerified;
+  const href = `#/wiki/${canonicalId}?ver=${version}${cleanAnchor ? `#${cleanAnchor}` : ""}`;
   const badgeText = isLegacyBaseline ? LEGACY_BASELINE_BADGE_TEXT : null;
 
   const manifestEntry = TOOL_DEEPLINK_MANIFEST.find((m) => {
@@ -202,7 +214,8 @@ export function resolveToolDeepLink(
     href,
     label,
     verified,
-    isV030Verified,
+    isBaselineVerified,
+    isV030Verified: isBaselineVerified,
     isLegacyBaseline,
     badgeText,
   };

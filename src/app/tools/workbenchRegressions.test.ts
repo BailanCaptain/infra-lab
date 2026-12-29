@@ -192,7 +192,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const pdMismatch = runPdConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -tp 1 --kv-transfer-config ${kvP}`,
       `vllm serve Qwen/Qwen3-32B -tp 1 --kv-transfer-config ${kvD}`,
-      { hardwareFamily: "A2", decodeHardwareFamily: "A2", version: "v0.30.0" },
+      { hardwareFamily: "A2", decodeHardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(pdMismatch.hasBlockers).toBe(true);
     expect(pdMismatch.errors.some((e) => e.id === "pd-model-checkpoint-mismatch")).toBe(true);
@@ -299,7 +299,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
 
     const singleEagerOverride = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --enforce-eager --compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE"}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(singleEagerOverride.effectiveInput.cudagraphMode).toBe("NONE");
   });
@@ -352,7 +352,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       tpSize: 4,
       dpSize: 1,
       enableEp: true,
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(plan30B.hcclEstimate.configuredGroupCount).toBe(7);
     expect(plan30B.hcclEstimate.totalConfiguredMiB).toBe(1250);
@@ -369,7 +369,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         enableExpertParallel: true,
         preserveNestedGroupNameInKey: true,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(withNestedKey.uniqueMaterializedGroups).toHaveLength(7);
     expect(withNestedKey.totalMaterializedMiB).toBe(1250);
@@ -1240,38 +1240,11 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       expect(allKda63Reopened.fourQuestions.q4Recommendation.recommendedTp).not.toBe(8);
     }
 
-    // P1-8 & R12-S2: DeepSeek-V4.1 with method:"ngram" and 5 tokens on MRV1 (v0.30.0) or MRV2 (main) does NOT allocate .mtp. draft SWA cache (22,539 <= 23,511 usable), while v0.30.0 + MRV2 blocks ngram
-    const dsNgramAdmission = evaluateDeployPlan({
+    // MRV2 ngram does not allocate draft MTP cache. An explicit MRV1 override is rejected.
+    const dsNgramMrv2V034 = evaluateDeployPlan({
       model: admissionFixture,
       cardId: "a3-die64g",
-      version: "v0.30.0",
-      weightPrecision: "w8a8_dynamic",
-      tpSize: 16,
-      dpSize: 2,
-      enableEp: true,
-      enforceEager: true,
-      gpuMemoryUtilization: 0.685,
-      maxModelLen: 262144,
-      maxNumBatchedTokens: 131072,
-      maxNumSeqs: 1,
-      numSpecTokens: 5,
-      speculativeConfig: { method: "ngram", num_speculative_tokens: 5 },
-      useV2ModelRunner: false,
-      allowLongMaxModelLen: true,
-    });
-    expect(dsNgramAdmission.fourQuestions.q2Capacity.usableBlocksPoint).toBe(23511);
-    expect(dsNgramAdmission.fourQuestions.q2Capacity.blocksPerMaxSeq).toBe(22539);
-    expect(dsNgramAdmission.fourQuestions.q2Capacity.oomStatus).toBe("tight_budget_oom_risk");
-    expect(dsNgramAdmission.fourQuestions.q2Capacity.feasible).toBe(true);
-    expect(dsNgramAdmission.fourQuestions.q1Fit.verdict).toBe("warn");
-    expect(
-      dsNgramAdmission.fourQuestions.q1Fit.blockers.some((b) => b.id === "calc-oom-stage6-single-seq"),
-    ).toBe(false);
-
-    const dsNgramMrv2V030 = evaluateDeployPlan({
-      model: admissionFixture,
-      cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       dpSize: 2,
@@ -1286,9 +1259,37 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       useV2ModelRunner: true,
       allowLongMaxModelLen: true,
     });
-    expect(dsNgramMrv2V030.fourQuestions.q1Fit.verdict).toBe("blocked");
-    expect(dsNgramMrv2V030.fourQuestions.q2Capacity.feasible).toBe(false);
-    expect(dsNgramMrv2V030.fourQuestions.q4Recommendation.feasible).toBe(false);
+    expect(dsNgramMrv2V034.fourQuestions.q2Capacity.usableBlocksPoint).toBe(23511);
+    expect(dsNgramMrv2V034.fourQuestions.q2Capacity.blocksPerMaxSeq).toBe(22539);
+    expect(dsNgramMrv2V034.fourQuestions.q2Capacity.oomStatus).toBe("tight_budget_oom_risk");
+    expect(dsNgramMrv2V034.fourQuestions.q2Capacity.feasible).toBe(true);
+    expect(dsNgramMrv2V034.fourQuestions.q1Fit.verdict).toBe("warn");
+    expect(
+      dsNgramMrv2V034.fourQuestions.q1Fit.blockers.some((b) => b.id === "calc-oom-stage6-single-seq"),
+    ).toBe(false);
+
+    const dsLegacyRunner = evaluateDeployPlan({
+      model: admissionFixture,
+      cardId: "a3-die64g",
+      version: "v0.34.0",
+      weightPrecision: "w8a8_dynamic",
+      tpSize: 16,
+      dpSize: 2,
+      enableEp: true,
+      enforceEager: true,
+      gpuMemoryUtilization: 0.685,
+      maxModelLen: 262144,
+      maxNumBatchedTokens: 131072,
+      maxNumSeqs: 1,
+      numSpecTokens: 5,
+      speculativeConfig: { method: "ngram", num_speculative_tokens: 5 },
+      useV2ModelRunner: false,
+      allowLongMaxModelLen: true,
+    });
+    expect(dsLegacyRunner.fourQuestions.q1Fit.verdict).toBe("blocked");
+    expect(dsLegacyRunner.fourQuestions.q1Fit.blockers.map((b) => b.id)).toContain("calc-main-mrv1-removed");
+    expect(dsLegacyRunner.fourQuestions.q2Capacity.feasible).toBe(true);
+    expect(dsLegacyRunner.fourQuestions.q4Recommendation.feasible).toBe(true);
 
     const dsNgramMrv2Main = evaluateDeployPlan({
       model: admissionFixture,
@@ -1377,7 +1378,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       topology: "single",
       hardwareFamily: "A3",
       decodeHardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       crossNodeRoce: false,
       sharedTraitOverride: emptyKdaTraits,
@@ -1394,7 +1395,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       const reopenedNoKdaDoc = runSingleConfigDoctor(parsedNoKda.sharedCommand!, {
         mode: "full",
         hardwareFamily: "A3",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelTraitOverride: toCouplingTraitOverride(
           resolveDoctorModelTraits(undefined, parsedNoKda.sharedTraitOverride),
         ),
@@ -1406,7 +1407,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       topology: "single",
       hardwareFamily: "A3",
       decodeHardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       crossNodeRoce: false,
       sharedTraitOverride: {
@@ -1427,7 +1428,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       const reopened63Doc = runSingleConfigDoctor(parsed63.sharedCommand!, {
         mode: "full",
         hardwareFamily: "A3",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelTraitOverride: toCouplingTraitOverride(
           resolveDoctorModelTraits(undefined, parsed63.sharedTraitOverride),
         ),
@@ -1438,7 +1439,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     // S1: Integer string coercion ("2") passes, while prompt_lookup_min:0, uppercase "NGRAM", method:"[ngram]", omitted num_speculative_tokens, suffix_decoding_min_token_prob:1.5 fail across single + P/D + strict handoff + Calculator
     const coercedOk = runSingleConfigDoctor(
       'vllm serve Qwen/Qwen3-8B -tp 4 --speculative-config \'{"method":"ngram","num_speculative_tokens":"2","prompt_lookup_min":"1","prompt_lookup_max":"4"}\'',
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(coercedOk.errors.some((f) => f.id === "parse-invalid-json-flag")).toBe(false);
 
@@ -1465,16 +1466,16 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       expect(calcBad.fourQuestions.q2Capacity.feasible).toBe(false);
     }
 
-    // S2: MRV2 + ngram raises NotImplementedError on v0.30.0 (Doctor + P/D + strict handoff), passes on main
+    // S2: MRV2 + ngram is supported on both active versions
     const mrv2NgramCmd =
       'VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 4 --speculative-config \'{"method":"ngram","num_speculative_tokens":3}\'';
     expect(
-      runSingleConfigDoctor(mrv2NgramCmd, { mode: "full", hardwareFamily: "A2", version: "v0.30.0" })
+      runSingleConfigDoctor(mrv2NgramCmd, { mode: "full", hardwareFamily: "A2", version: "v0.34.0" })
         .hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
-      buildHardwareDeployHrefFromCommand(mrv2NgramCmd, { cardId: "a2-64g", version: "v0.30.0" }),
-    ).toBeNull();
+      buildHardwareDeployHrefFromCommand(mrv2NgramCmd, { cardId: "a2-64g", version: "v0.34.0" }),
+    ).not.toBeNull();
     expect(
       runSingleConfigDoctor(mrv2NgramCmd, { mode: "full", hardwareFamily: "A2", version: "main" })
         .hasBlockers,
@@ -1483,11 +1484,11 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       buildHardwareDeployHrefFromCommand(mrv2NgramCmd, { cardId: "a2-64g", version: "main" }),
     ).not.toBeNull();
 
-    // S3: model:"[ngram]" infers method="ngram" -> DeepSeek 22,539 blocks & GLM MRV1 8,314,880 B/block (not 8,355,840)
+    // S3: model:"[ngram]" infers method="ngram" -> DeepSeek 22,539 blocks & GLM MRV2 8,314,880 B/block (not 8,355,840)
     const dsBracketNgram = evaluateDeployPlan({
       model: admissionFixture,
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       dpSize: 2,
@@ -1498,7 +1499,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       maxNumBatchedTokens: 131072,
       maxNumSeqs: 1,
       speculativeConfig: { model: "[ngram]", num_speculative_tokens: 5 },
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       allowLongMaxModelLen: true,
     });
     expect(dsBracketNgram.fourQuestions.q2Capacity.blocksPerMaxSeq).toBe(22539);
@@ -1506,13 +1507,13 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const glmBracketNgram = evaluateDeployPlan({
       model: "glm-5-3-flash",
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 8,
       dpSize: 2,
       enableEp: true,
       weightPrecision: "w8a8_dynamic",
       speculativeConfig: { model: "[ngram]", num_speculative_tokens: 3 },
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
     });
     expect(glmBracketNgram.fourQuestions.q2Capacity.kvBytesPerBlock).toBe(8_314_880);
 
@@ -1856,23 +1857,25 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         }).fourQuestions.q1Fit.verdict,
       ).toBe("blocked");
     }
-    const suffixValid = evaluateDeployPlan({
+    const suffixUnsupported = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 8,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       speculativeConfig: { method: "suffix", suffix_decoding_max_tree_depth: 6 },
     });
-    expect(suffixValid.fourQuestions.q1Fit.verdict).not.toBe("blocked");
-    expect(suffixValid.inputSummary.numSpecTokens).toBe(6);
+    expect(suffixUnsupported.fourQuestions.q1Fit.blockers.map((b) => b.id)).toContain(
+      "calc-mrv2-spec-method-unsupported",
+    );
+    expect(suffixUnsupported.inputSummary.numSpecTokens).toBe(6);
 
     const laxTwoZero = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 8,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       speculativeConfig: { method: "ngram", num_speculative_tokens: "2.0" },
     });
     expect(laxTwoZero.fourQuestions.q1Fit.verdict).not.toBe("blocked");
@@ -1928,20 +1931,20 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         version: "main",
       }),
     ).not.toBeNull();
-    // Still rejected as unknown field on v0.30.0
-    const eagleV030Doc = runSingleConfigDoctor(eagleMainCmd, {
+    // The same EAGLE-3 field is supported on the release baseline.
+    const eagleV034Doc = runSingleConfigDoctor(eagleMainCmd, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
-    expect(eagleV030Doc.errors.length).toBeGreaterThan(0);
+    expect(eagleV034Doc.errors).toHaveLength(0);
 
     // R14-P1-2: CLI hyphen-to-underscore normalization in --speculative-config (vllm/engine/arg_utils.py#L1951-L1953)
-    const hyphenCmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":2,"prompt-lookup-max":4}'`;
+    const hyphenCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":2,"prompt-lookup-max":4}'`;
     const hyphenDoc = runSingleConfigDoctor(hyphenCmd, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(hyphenDoc.errors).toHaveLength(0);
     expect(hyphenDoc.parsed.speculativeConfig).toEqual({
@@ -1960,17 +1963,17 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       const badSchedPlan = evaluateDeployPlan({
         model: "qwen3-8b",
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         tpSize: 2,
-        useV2ModelRunner: false,
+        useV2ModelRunner: true,
         speculativeConfig: badSchedSpec,
       });
       expect(badSchedPlan.fourQuestions.q1Fit.verdict).toBe("blocked");
-      const badSchedCmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(badSchedSpec)}'`;
+      const badSchedCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(badSchedSpec)}'`;
       expect(
         buildHardwareDeployHrefFromCommand(badSchedCmd, {
           cardId: "a2-64g",
-          version: "v0.30.0",
+          version: "v0.34.0",
         }),
       ).toBeNull();
     }
@@ -1985,9 +1988,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const validSchedPlan = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       speculativeConfig: validSchedSpec,
     });
     expect(validSchedPlan.fourQuestions.q1Fit.verdict).not.toBe("blocked");
@@ -1995,15 +1998,15 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     // R14-P1-4: Reopening Calculator URL with specTokens=4 & specConfig num_speculative_tokens:2 (and reversed) stays consistent
     const q4vs2 = parseCalculatorQueryParams(
       new URLSearchParams(
-        "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&v2=0&version=v0.30.0&specTokens=4&specConfig=%7B%22method%22%3A%22ngram%22%2C%22num_speculative_tokens%22%3A2%7D",
+        "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&v2=1&version=v0.34.0&specTokens=4&specConfig=%7B%22method%22%3A%22ngram%22%2C%22num_speculative_tokens%22%3A2%7D",
       ),
     );
     const plan4vs2 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: q4vs2.numSpecTokens!,
       speculativeConfig: q4vs2.speculativeConfig!,
     });
@@ -2013,15 +2016,15 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
 
     const q2vs4 = parseCalculatorQueryParams(
       new URLSearchParams(
-        "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&v2=0&version=v0.30.0&specTokens=2&specConfig=%7B%22method%22%3A%22ngram%22%2C%22num_speculative_tokens%22%3A4%7D",
+        "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&v2=1&version=v0.34.0&specTokens=2&specConfig=%7B%22method%22%3A%22ngram%22%2C%22num_speculative_tokens%22%3A4%7D",
       ),
     );
     const plan2vs4 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: q2vs4.numSpecTokens!,
       speculativeConfig: q2vs4.speculativeConfig!,
     });
@@ -2092,9 +2095,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const synthMismatch = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 4,
       speculativeConfig: {
         method: "ngram",
@@ -2120,7 +2123,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         num_speculative_tokens: 2,
         num_speculative_tokens_per_batch_size: badSched,
       };
-      const cmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(cfg)}'`;
+      const cmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(cfg)}'`;
       expect(
         runSingleConfigDoctor(cmd, { mode: "full", hardwareFamily: "A2" }).errors.length,
       ).toBeGreaterThan(0);
@@ -2128,9 +2131,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         evaluateDeployPlan({
           model: "qwen3-8b",
           cardId: "a2-64g",
-          version: "v0.30.0",
+          version: "v0.34.0",
           tpSize: 2,
-          useV2ModelRunner: false,
+          useV2ModelRunner: true,
           speculativeConfig: cfg,
         }).fourQuestions.q1Fit.verdict,
       ).toBe("blocked");
@@ -2147,13 +2150,13 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const sched17Plan = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       speculativeConfig: sched17Cfg,
     });
     expect(sched17Plan.fourQuestions.q1Fit.verdict).not.toBe("blocked");
-    const sched17Cmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(sched17Cfg)}'`;
+    const sched17Cmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '${JSON.stringify(sched17Cfg)}'`;
     expect(buildHardwareDeployHrefFromCommand(sched17Cmd, { cardId: "a2-64g" })).not.toBeNull();
     const sched17Qs = buildCalculatorQueryParams({
       presetId: "qwen3-8b",
@@ -2181,7 +2184,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       runSingleConfigDoctor(protoCmd, { mode: "full", hardwareFamily: "A2" }).errors.length,
     ).toBeGreaterThan(0);
 
-    // R15-P1-9: main MTP aliases step5_mtp & nemotron3_5_transcribe_mtp
+    // R15-P1-9: Both releases support MTP aliases step5_mtp & nemotron3_5_transcribe_mtp
     for (const alias of ["step5_mtp", "nemotron3_5_transcribe_mtp"]) {
       const mtpCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve zai-org/GLM-5.3-Flash -tp 16 --enable-expert-parallel --quantization ascend --speculative-config '{"method":"${alias}","num_speculative_tokens":1}'`;
       expect(
@@ -2191,13 +2194,12 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         buildHardwareDeployHrefFromCommand(mtpCmd, { cardId: "a3-die64g", version: "main" }),
       ).not.toBeNull();
       expect(
-        runSingleConfigDoctor(mtpCmd, { mode: "full", hardwareFamily: "A3", version: "v0.30.0" }).errors
-          .length,
-      ).toBeGreaterThan(0);
+        runSingleConfigDoctor(mtpCmd, { mode: "full", hardwareFamily: "A3", version: "v0.34.0" }).errors,
+      ).toHaveLength(0);
     }
 
     // R15-P1-10: Pydantic boolean coercion in schedule tuple and fly_entropy_threshold
-    const boolTupleCmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":2,"num_speculative_tokens_per_batch_size":[[true,4,2]]}'`;
+    const boolTupleCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":2,"num_speculative_tokens_per_batch_size":[[true,4,2]]}'`;
     expect(runSingleConfigDoctor(boolTupleCmd, { mode: "full", hardwareFamily: "A2" }).errors).toHaveLength(
       0,
     );
@@ -2262,9 +2264,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const ngramOmittedPass = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: { method: "ngram" },
     });
@@ -2303,12 +2305,12 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     }
 
     // R16-P2-1: Pydantic scalar boolean coercion num_speculative_tokens: true -> 1
-    const boolScalarCmd = `VLLM_USE_V2_MODEL_RUNNER=0 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":true}'`;
+    const boolScalarCmd = `VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-8B -tp 2 --speculative-config '{"method":"ngram","num_speculative_tokens":true}'`;
     expect(
-      runSingleConfigDoctor(boolScalarCmd, { mode: "full", hardwareFamily: "A2", version: "v0.30.0" }).errors,
+      runSingleConfigDoctor(boolScalarCmd, { mode: "full", hardwareFamily: "A2", version: "v0.34.0" }).errors,
     ).toHaveLength(0);
     expect(
-      buildHardwareDeployHrefFromCommand(boolScalarCmd, { cardId: "a2-64g", version: "v0.30.0" }),
+      buildHardwareDeployHrefFromCommand(boolScalarCmd, { cardId: "a2-64g", version: "v0.34.0" }),
     ).not.toBeNull();
   });
 
@@ -2324,9 +2326,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const plan42 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: spec42Cfg,
     });
@@ -2337,7 +2339,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(cli42).toContain('"num_speculative_tokens":2');
     expect(cli42).not.toContain('"method":"ngram"');
     expect(
-      runSingleConfigDoctor(cli42, { mode: "full", hardwareFamily: "A2", version: "v0.30.0" }).errors,
+      runSingleConfigDoctor(cli42, { mode: "full", hardwareFamily: "A2", version: "v0.34.0" }).errors,
     ).toEqual([]);
     const qs42 = buildCalculatorQueryParams({
       presetId: "qwen3-8b",
@@ -2454,9 +2456,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const deployAsk42 = buildDeployChatAnalysis({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: {
         method: "eagle3",
@@ -2485,9 +2487,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const plan64 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: cfg64,
     });
@@ -2504,9 +2506,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const roundTripPlan64 = evaluateDeployPlan({
       model: parsed64.presetId!,
       cardId: parsed64.cardId!,
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: parsed64.tpSize!,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       ...(parsed64.numSpecTokens !== undefined ? { numSpecTokens: parsed64.numSpecTokens } : {}),
       ...(parsed64.speculativeConfig !== undefined ? { speculativeConfig: parsed64.speculativeConfig } : {}),
     });
@@ -2514,7 +2516,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(roundTripCli64).toContain('"method":"eagle3"');
     expect(roundTripCli64).not.toContain('"method":"ngram"');
     const cli64 = buildCurrentPlanCliHint(plan64);
-    const strict3d64 = buildHardwareDeployHrefFromCommand(cli64, { cardId: "a2-64g", version: "v0.30.0" });
+    const strict3d64 = buildHardwareDeployHrefFromCommand(cli64, { cardId: "a2-64g", version: "v0.34.0" });
     expect(strict3d64).not.toBeNull();
     expect(extractDeployPayload(strict3d64).calc?.speculativeConfig?.method).toBe("eagle3");
 
@@ -2561,9 +2563,9 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const overLimitPlan = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: overLimitCfg,
     });

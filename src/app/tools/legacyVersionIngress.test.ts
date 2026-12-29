@@ -15,6 +15,7 @@ import { sanitizeVersionFieldValue } from "../../sim/pareto/a3/experimentFieldRe
 import { restoreExperiment } from "../../sim/pareto/a3/workbenchExperiment";
 import { defaultRuntimeLoad } from "../../sim/pareto/a3/workbenchSnapshots";
 import { resolveCatalogDeployPlan } from "../model/catalogPlanLite";
+import { parseHardwareDeployOverlay } from "../model/hardwareDeployOverlay";
 import { parseChatAnalysisPayload, resolveChatAnalysisExecutionVersion } from "../wiki/chat-history-runtime";
 import { parseV25UrlParams } from "./workbench/v25/shell/urlCodecV25";
 import {
@@ -27,6 +28,23 @@ import {
 const TWO_VER_WINDOW = ["v0.34.0", "main"] as const;
 
 describe("Wave 1 9-ingress legacy version compatibility & P0-A provenance", () => {
+  it.each(["v0.30.0", "v0.32.0rc"])(
+    "redirects %s by default with the requested version for the banner",
+    (version) => {
+      for (const key of ["ver", "version"]) {
+        const parsed = parseV25UrlParams(new URLSearchParams({ [key]: version }));
+        expect(parsed.initialOverridesA.version).toBe("v0.34.0");
+        expect(parsed.versionProvenanceA).toEqual({
+          requestedVersion: version,
+          effectiveVersion: "v0.34.0",
+          versionSource: "legacy-redirect",
+          wasLegacyRedirect: true,
+        });
+        expect(parsed.notice).toContain(version);
+      }
+    },
+  );
+
   it("1. urlCodecV25: normalizes plain ?version=/?ver= and serialized wb.cfg.{a,b,bd}.version with independent A/B provenance", () => {
     const plain = parseV25UrlParams(new URLSearchParams("version=v0.30.0&tp=4"), {
       activeWindow: TWO_VER_WINDOW,
@@ -121,7 +139,8 @@ describe("Wave 1 9-ingress legacy version compatibility & P0-A provenance", () =
   it("5, 6, 8. workbenchHandoff, catalogPlanLite & experiences/hardware/deploy-protocol.js accept legacy wire versions & reject unknown", () => {
     const calcParams = new URLSearchParams("version=v0.30.0");
     const calc = parseCalculatorQueryParams(calcParams);
-    expect(calc.version).toBe("v0.30.0");
+    expect(calc.version).toBe("v0.34.0");
+    expect(calc.versionProvenance?.requestedVersion).toBe("v0.30.0");
     expect(resolveCalculatorQueryVersionProvenance(calcParams, TWO_VER_WINDOW)).toEqual({
       requestedVersion: "v0.30.0",
       effectiveVersion: "v0.34.0",
@@ -131,7 +150,8 @@ describe("Wave 1 9-ingress legacy version compatibility & P0-A provenance", () =
 
     const docParams = new URLSearchParams("ver=v0.32.0rc");
     const doc = parseDoctorQueryParams(docParams);
-    expect(doc.version).toBe("v0.32.0rc");
+    expect(doc.version).toBe("v0.34.0");
+    expect(doc.versionProvenance?.requestedVersion).toBe("v0.32.0rc");
     expect(resolveDoctorQueryVersionProvenance(docParams, TWO_VER_WINDOW)).toEqual({
       requestedVersion: "v0.32.0rc",
       effectiveVersion: "v0.34.0",
@@ -142,7 +162,7 @@ describe("Wave 1 9-ingress legacy version compatibility & P0-A provenance", () =
     expect(parseDoctorQueryParams(new URLSearchParams("ver=rfork")).version).toBeUndefined();
 
     const model = getCatalogModel("qwen3-8b")!;
-    const plan = resolveCatalogDeployPlan(model, new URLSearchParams("version=v0.34.0"));
+    const plan = resolveCatalogDeployPlan(model, new URLSearchParams("version=v0.32.0rc"));
     expect(plan.version).toBe("v0.34.0");
 
     expect(normalizeDeployWireVersion("v0.30.0", ["v0.34.0", "main"])).toEqual({
@@ -175,8 +195,10 @@ describe("Wave 1 9-ingress legacy version compatibility & P0-A provenance", () =
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
       .replace(/=+$/, "");
+    expect(parseHardwareDeployOverlay(wireV1)?.calc?.version).toBe("v0.34.0");
     const decodedV1 = parseDeployParam(wireV1);
-    expect(decodedV1?.ruleVersion).toBe("v0.30.0");
+    expect(decodedV1?.ruleVersion).toBe("v0.34.0");
+    expect(decodedV1?.versionProvenance?.requestedVersion).toBe("v0.30.0");
     const decodedV1TwoVer = parseDeployParam(wireV1, { activeWindow: TWO_VER_WINDOW });
     expect(decodedV1TwoVer?.ruleVersion).toBe("v0.34.0");
     expect(decodedV1TwoVer?.versionProvenance?.wasLegacyRedirect).toBe(true);

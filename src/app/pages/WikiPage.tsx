@@ -56,7 +56,7 @@ import {
 } from "../wiki/highlightBus";
 import { resolveLabSpecimenVariant } from "../wiki/labSpecimenVariant";
 import { hasPageToc, type PageHeading, PageTocSide, readHeadings } from "../wiki/PageToc";
-import { isPostV030ParamPage, loadParamVersionCatalog } from "../wiki/paramVersion";
+import { isMainOnlyParamPage, loadParamVersionCatalog } from "../wiki/paramVersion";
 import { requestOpenQuickSearch } from "../wiki/quickSearchEvents";
 import { ReaderResizeHandle } from "../wiki/ReaderResizeHandle";
 import { ReadingPathExitSignpost, ReadingPathRibbon, type ReadingTitleOf } from "../wiki/ReadingPathSignpost";
@@ -231,7 +231,7 @@ function knobMatchesPageNames(
 }
 
 const isRetiredKnob = (spec: AscendKnobSpec, resolveLifecycle: typeof resolveKnobLifecycle) =>
-  resolveLifecycle(spec, "v0.30.0") === "retired-trap" && resolveLifecycle(spec, "main") === "retired-trap";
+  resolveLifecycle(spec, "v0.34.0") === "retired-trap" && resolveLifecycle(spec, "main") === "retired-trap";
 
 /**
  * 正式参数页 → 推理工作台的反向深链。
@@ -239,7 +239,7 @@ const isRetiredKnob = (spec: AscendKnobSpec, resolveLifecycle: typeof resolveKno
  * - 优先取 `wikiPageId` 指向本页的旋钮；多个时按「名字对上页标题 > 对上别名 > 未退役」排序，
  *   同一参数的旧环境变量常被列为别名，标题才是本页参数本身；
  *   没有 `wikiPageId` 命中时，再按参数名精确匹配标题或别名；
- * - 页面只核对过 `main`、或旋钮只在 `main` 存在时附带 `ver=main`。
+ * - 显式传递执行版本，按目录和旋钮的支持范围选择 main。
  */
 export function resolvePageKnobRadarTarget(page: KnobRadarPage): PageKnobRadarTarget | null {
   if (page.type !== "param") return null;
@@ -261,8 +261,8 @@ export function resolvePageKnobRadarTarget(page: KnobRadarPage): PageKnobRadarTa
   const params = new URLSearchParams();
   params.set("fromPage", page.id);
   params.set("knob", spec.id);
-  const mainOnlyPage = isPostV030ParamPage(page);
-  if (mainOnlyPage || resolveLifecycle(spec, "v0.30.0") === "main-only") params.set("ver", "main");
+  const mainOnlyPage = isMainOnlyParamPage(page);
+  params.set("ver", mainOnlyPage || resolveLifecycle(spec, "v0.34.0") === "main-only" ? "main" : "v0.34.0");
   return { to: `/tools?${params.toString()}`, knobId: spec.id, knobName: spec.name };
 }
 
@@ -761,7 +761,7 @@ function WikiPageInner({
     () => orderedPages.findIndex((p) => p.id === displayPageId),
     [orderedPages, displayPageId],
   );
-  // 八幕 40 篇顺读主干（入口 B）与上方 202 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
+  // 八幕 40 篇顺读主干（入口 B）与上方 212 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
   const readingContext = useMemo(
     () => (displayPageId ? getReadingStopContext(displayPageId) : undefined),
     [displayPageId],
@@ -2237,7 +2237,7 @@ export const Article = memo(function Article({
                 <Link
                   className="wiki-colophon-link is-knob-link"
                   data-testid="article-open-workbench"
-                  to={`/tools?fromPage=${encodeURIComponent(page.id)}${isPostV030ParamPage(page) ? "&ver=main" : ""}`}
+                  to={`/tools?fromPage=${encodeURIComponent(page.id)}&ver=${isMainOnlyParamPage(page) ? "main" : "v0.34.0"}`}
                   title="前往推理工作台核验启动命令与硬件边界（该参数暂无专用旋钮）"
                 >
                   前往推理工作台 →

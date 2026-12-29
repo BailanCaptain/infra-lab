@@ -437,7 +437,7 @@ export interface WorkbenchRequestSummary {
   readonly isHeadOfWaitQueue?: boolean;
   readonly blockReason?: AdmissionBlockReason | null;
   readonly blockExplanation?: string;
-  /** True if `v0.30.0` short-request-first policy promoted this request ahead of an earlier arrival. */
+  /** True if `v0.34.0` short-request-first policy promoted this request ahead of an earlier arrival. */
   readonly promotedByShortFirst?: boolean;
   /** Optional A/B end-to-end completion delta (`candidateFinishMs - baselineFinishMs`). */
   readonly abCompletionDeltaMs?: number | null;

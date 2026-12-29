@@ -281,7 +281,7 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
       const doc = runSingleConfigDoctor(fullScript, {
         mode: "full",
         hardwareFamily: "A3",
-        version: "v0.30.0",
+        version: "v0.34.0",
       });
       expect(doc.parsed.model).toBe(model);
       if (enforceEager) {
@@ -375,7 +375,7 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
       const pdReport = runPdConfigDoctor(pCmd, dCmd, {
         hardwareFamily: "A3",
         decodeHardwareFamily: "A3",
-        version: "v0.30.0",
+        version: "v0.34.0",
       });
 
       expect(pdReport.prefill.parsed.couplingInput.kvRole).toBe("kv_producer");
@@ -486,7 +486,7 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
 
       // Doctor must also remain crash-free on malformed/adversarial inputs
       expect(() =>
-        runSingleConfigDoctor(raw, { mode: "full", hardwareFamily: "A2", version: "v0.30.0" }),
+        runSingleConfigDoctor(raw, { mode: "full", hardwareFamily: "A2", version: "v0.34.0" }),
       ).not.toThrow();
     }
   });

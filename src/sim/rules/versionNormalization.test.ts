@@ -10,20 +10,8 @@ import {
 describe("versionNormalization (Wave 1 centralized legacy compatibility + provenance)", () => {
   const twoVerWindow = ["v0.34.0", "main"] as const;
 
-  it("normalizes retired v0.30.0 and v0.32.0rc to v0.34.0 when narrowed, while staying passthrough in 4-version mode", () => {
-    // 4-version active window (Wave 1 current state)
-    const active4 = normalizeVersionInput("v0.30.0", { source: "url" });
-    expect(active4).toEqual({
-      ok: true,
-      requestedVersion: "v0.30.0",
-      effectiveVersion: "v0.30.0",
-      versionSource: "url",
-      wasLegacyRedirect: false,
-    });
-
-    // 2-version active window (Wave 3 post-cutover state)
+  it("normalizes retired v0.30.0 and v0.32.0rc to v0.34.0 by default", () => {
     const redirected30 = normalizeVersionInput("v0.30.0", {
-      activeWindow: twoVerWindow,
       source: "url",
     });
     expect(redirected30).toEqual({
@@ -37,7 +25,6 @@ describe("versionNormalization (Wave 1 centralized legacy compatibility + proven
     expect(redirected30.ok && formatVersionProvenanceNotice(redirected30)).toContain("v0.34.0");
 
     const redirected32 = normalizeAscendTargetVersionInput("v0.32.0rc", {
-      activeWindow: twoVerWindow,
       source: "hardware-overlay",
     });
     expect(redirected32).toEqual({

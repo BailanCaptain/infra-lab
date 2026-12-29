@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
+import { CALIBRATION_CONFIGS } from "./calibrationFixtures";
 import { limitsFromPlan, withSamples } from "./events";
 import { operatorClock } from "./operatorClock";
 import { replayOperators, simulatePlan } from "./simulatePlan";
@@ -73,7 +73,12 @@ it("keeps the original request, KV and generated-token counts in a burst", () =>
 });
 it("rejects unsupported dispatchers and never infers a bucket from a graph count", () => {
   for (const plan of [
-    evaluateDeployPlan({ ...config, version: "v0.30.0" }),
+    evaluateDeployPlan({
+      ...config,
+      version: "main",
+      cudagraphMode: "NONE",
+      cudagraphCaptureSizes: undefined,
+    }),
     evaluateDeployPlan({ ...config, cudagraphMode: "NONE", cudagraphCaptureSizes: undefined }),
     evaluateDeployPlan({ ...config, cudagraphCaptureSizes: undefined, cudagraphCaptureCount: 4 }),
   ])
@@ -158,7 +163,7 @@ it("pads only dense/projection rows on non-EP multi-DP decode without inflating 
 });
 
 it("validates execution support and injected operatorClock execution parity before replay", () => {
-  const legacy = evaluateDeployPlan({ ...config, version: "v0.30.0" });
+  const legacy = evaluateDeployPlan({ ...config, cudagraphMode: "NONE", cudagraphCaptureSizes: undefined });
   const jobs = [{ arrivalMs: 0, input: 128, output: 4 }];
   const legacyClock = operatorClock(legacy);
   expect(() => replayOperators(legacy, limitsFromPlan(legacy), jobs, 1, mode, legacyClock)).toThrow(/录图/);

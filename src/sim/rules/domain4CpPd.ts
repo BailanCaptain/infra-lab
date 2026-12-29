@@ -27,9 +27,9 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "Ulysses / Ring CP 在 vllm / vllm-ascend 中无对应运行时参数",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/context_parallel.md#L18-L61`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/user_guide/feature_guide/context_parallel.md#L22-L63`,
     ],
     description:
       "Ulysses 与 Ring Attention 仅作为架构对比概念（vllm 与 vllm-ascend 中无对应运行时开关）；昇腾通过 PCP + DCP 实现上下文并行。",
@@ -50,46 +50,14 @@ export const domain4Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d4-pcp-requires-mrv2",
-    domain: "cp-pd",
-    title: "PCP > 1 未启用 ModelRunner V2 会直接抛 ValueError（不会静默强制开启）",
-    judgment: "error",
-    evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
-    sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1650-L1657`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2105-L2112`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/context_parallel.md#L54-L61`,
-    ],
-    description:
-      "Prefill 上下文并行（PCP > 1）要求 VLLM_USE_V2_MODEL_RUNNER=1（use_v2_model_runner=True），否则直接抛 ValueError，不会静默启用 MRV2。",
-    rationale: "旧版 V1 ModelRunner 不支持昇腾 PCP。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      const pcp = input.pcpSize ?? 1;
-      if (pcp <= 1 || input.useV2ModelRunner) return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message: `ValueError: PCP=${pcp} > 1 要求启用 use_v2_model_runner（VLLM_USE_V2_MODEL_RUNNER=1）；platform.py 不会静默强制开启 MRV2。`,
-        remediation: "导出 VLLM_USE_V2_MODEL_RUNNER=1，或将 --prefill-context-parallel-size 设为 1。",
-      };
-    },
-  },
-  {
     id: "d4-pcp-full-cudagraph-unsupported",
     domain: "cp-pd",
     title: "PCP > 1 不支持 FULL CUDAGraph 模式",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/context_parallel.md#L22-L26`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/user_guide/feature_guide/context_parallel.md#L24-L28`,
     ],
     description: "context_parallel.md 明确说明 PCP > 1 时不支持 FULL cudagraph 模式。",
     rationale: "PCP 图捕获仅与部分 ACLGraph 模式兼容。",
@@ -111,72 +79,17 @@ export const domain4Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d4-dsa-cp-pcp-mutex",
-    domain: "cp-pd",
-    title: "enable_dsa_cp 与 PCP > 1 互斥（v0.30.0）",
-    judgment: "error",
-    evidenceLevel: "C",
-    versions: ["v0.30.0"],
-    sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L697-L702`],
-    description:
-      "v0.30.0 下同时开启 enable_dsa_cp 与 prefill_context_parallel_size > 1 时，AscendConfig 直接抛 ValueError（main 已移除 enable_dsa_cp）。",
-    rationale: "DSA-CP 与 PCP 分别管理上下文切分，不能同时生效。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      const pcp = input.pcpSize ?? 1;
-      if (!input.enableDsaCp || pcp <= 1) return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message: "ValueError: DSA-CP 与 PCP > 1 不能同时启用。",
-        remediation: "使用 PCP > 1 时请移除 enable_dsa_cp。",
-      };
-    },
-  },
-  {
-    id: "d4-dsa-cp-mrv2-v030",
-    domain: "cp-pd",
-    title: "v0.30.0 下 DSA-CP 不支持 ModelRunner V2",
-    judgment: "error",
-    evidenceLevel: "C",
-    versions: ["v0.30.0"],
-    sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L703-L708`],
-    description:
-      "v0.30.0 中 enable_dsa_cp 与 use_v2_model_runner 同开会抛 ValueError；main 分支已移除该限制与 enable_dsa_cp。",
-    rationale: "MRV2 兼容与 DSA-CP 下线发生在 v0.30.0 之后。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      if (!input.enableDsaCp || !input.useV2ModelRunner) return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message: "ValueError: v0.30.0 下 Model Runner V2 不支持 DSA-CP。",
-        remediation: "在 v0.30.0 上关闭 VLLM_USE_V2_MODEL_RUNNER，或改用 PCP 替代 DSA-CP。",
-      };
-    },
-  },
-  {
     id: "d4-pcp-dcp-sizing",
     domain: "cp-pd",
     title: "PCP + DCP 分组尺寸与 GQA/SFA 整除约束",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/parallel.py#L558-L571`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/model.py#L1445-L1474`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1674-L1701`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2153-L2166`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L635-L648`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/model.py#L1598-L1627`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2466-L2487`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2540-L2561`,
     ],
     description:
       "强制校验：pcp==1 时 tp%dcp==0；pcp>1 时 dcp ∈ {1, pcp, tp*pcp}；GQA/MQA 下 pcp>1 且 dcp>1 时 pcp==dcp 及 KV 头整除；SFA 副本索引器下 dcp ∈ {pcp, tp*pcp}。",
@@ -284,8 +197,8 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "配置 kv_connector 时缺少或传入非法 kv_role",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
-    sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L130-L140`],
+    versions: ["v0.34.0", "main", "rfork"],
+    sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L135-L145`],
     description:
       'vLLM KVTransferConfig 使用严格区分大小写的 Literal["kv_producer", "kv_consumer", "kv_both"]（L130-L134 非法值校验），且在设置 kv_connector 而 kv_role 为 None 时抛 ValueError（L136-L140）。',
     rationale:
@@ -330,10 +243,10 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "MooncakeConnector 要求 D 节点 PP == 1",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2240-L2241`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L437`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2287-L2288`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L420`,
     ],
     description: "MooncakeConnector / MooncakeConnectorV1 断言 decode_parallel_config['pp_size'] == 1。",
     rationale: "跨引擎 KV 拉取映射不支持 Decode 消费端开启多阶段 PP。",
@@ -361,9 +274,9 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "MooncakeConnector 要求 D 节点 PCP == 1",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2153-L2157`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2193-L2197`,
     ],
     description: "当 kv_role == 'kv_consumer' 且 pcp_size > 1 时，MooncakeConnector 直接抛 ValueError。",
     rationale: "Mooncake 仅在 Prefill 端（kv_producer）支持 PCP。",
@@ -390,9 +303,9 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "MooncakeConnector 禁止同时开启 PP > 1 与 PCP > 1",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2146`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2186`,
     ],
     description: "MooncakeConnector 断言 not (pp_size > 1 and pcp_size > 1)。",
     rationale: "MooncakeConnector 尚未实现 PP 与 PCP 联合 rank 映射。",
@@ -420,11 +333,11 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "MooncakeConnector 要求 TP_P % TP_D == 0",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1212-L1213`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L3612-L3615`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4041`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1234-L1235`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L3766-L3769`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L4277`,
     ],
     description:
       "MooncakeConnector 要求 prefill_tp_size % decode_tp_size == 0（Hybrid Mamba 显式断言，GQA 非复制 KV 拉取亦按 group_size = prefill_tp_size // decode_tp_size 假设）。",
@@ -453,10 +366,10 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "MooncakeConnector + GQA 禁止直接开 C8 KV 量化（请改用 MooncakeLayerwiseConnector）",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L1019-L1043`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1629`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1153-L1177`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1704`,
     ],
     description:
       "GQA 模型使用 MooncakeConnector / V1 / V2 并开启 enable_c8_quant=True 时直接抛 ValueError（P 端存 BF16 而 D 端分配 INT8）；必须改用 MooncakeLayerwiseConnector 或关闭 C8。",
@@ -489,10 +402,10 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "P 节点上 recompute_scheduler_enable 会被静默关闭",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1120-L1133`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1288-L1305`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1458-L1471`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1525-L1542`,
     ],
     description:
       "在 P 节点（kv_role='kv_producer'）开启 recompute_scheduler_enable=True 时，NPUPlatform 打印告警并静默改写为 False。",
@@ -519,10 +432,10 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "非 PD 分离或 kv_both 实例禁止开启 recompute_scheduler_enable",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1134-L1146`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1306-L1318`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1472-L1484`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1543-L1555`,
     ],
     description:
       "未配置 kv_transfer_config 或 kv_role='kv_both'（PD 混部）时开启 recompute_scheduler_enable=True，NPUPlatform 直接抛 ValueError。",
@@ -549,34 +462,29 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "finegrained_tp_config 要求开启 recompute_scheduler_enable=True",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L830-L838`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L899-L906`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L902-L907`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L920-L925`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L164-L173`,
     ],
     description:
-      "开启 finegrained_tp_config（v0.30.0 中 oproj/mlp > 0，main 中 > 1；rfork 中 oproj/embedding > 0）且未启用 recompute_scheduler_enable=True 时，直接抛 AssertionError。",
+      "开启 finegrained_tp_config（社区版本 oproj/mlp > 1；rfork 中 oproj/embedding > 0）且未启用 recompute_scheduler_enable=True 时，直接抛 AssertionError。",
     rationale: "细粒度 TP 依赖重计算调度器维持 Decode 节点的纯解码步形态。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       const oproj = input.oprojTensorParallelSize ?? 0;
       const mlp = input.mlpTensorParallelSize ?? 0;
       const embed = input.embeddingTensorParallelSize ?? 0;
-      const triggered =
-        version === "rfork"
-          ? oproj > 0 || embed > 0
-          : isV034OrMain(version)
-            ? oproj > 1 || mlp > 1
-            : oproj > 0 || mlp > 0;
+      const triggered = version === "rfork" ? oproj > 0 || embed > 0 : oproj > 1 || mlp > 1;
       if (!triggered) return null;
       if (input.recomputeSchedulerEnable) return null;
       const versionSource =
         version === "rfork"
           ? [`rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L164-L173`]
-          : isV034OrMain(version)
-            ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L899-L906`]
-            : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L830-L838`];
+          : version === "main"
+            ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L920-L925`]
+            : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L902-L907`];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -599,15 +507,15 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "sparse_kv_offload_config 的 D 节点与拓扑互斥约束",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L1012-L1017`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L1724-L1772`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1821-L1867`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1890-L1909`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1911-L1950`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1937-L1975`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L1030-L1076`,
     ],
     description:
-      "sparse_kv_offload_config（默认 keep_device_kv_cache=False）仅限 D 节点（is_kv_consumer），且拒绝 Ascend 950、PP>1、PCP*DCP>1、PreemptOffloadConnector、compress_ratios、非稀疏模型、未开 MRV2 的 DSpark（或 rfork 上的 MRV2）、topk_buffer_size < topk 及打包 SFA C8/TQ4。",
+      "sparse_kv_offload_config（默认 keep_device_kv_cache=False）仅限 D 节点（is_kv_consumer），且拒绝 Ascend 950、PP>1、PCP*DCP>1、PreemptOffloadConnector、compress_ratios、非稀疏模型、rfork 上的 MRV2、topk_buffer_size < topk 及打包 SFA C8/TQ4。",
     rationale: "稀疏 KV 卸载会改变设备端缓存驻留并依赖 D 节点专属远端 KV 暂存。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
@@ -634,8 +542,6 @@ export const domain4Rules: readonly CouplingRule[] = [
         if (input.useV2ModelRunner) {
           errors.push("rfork 稀疏 KV 卸载暂不支持 VLLM_USE_V2_MODEL_RUNNER=1");
         }
-      } else if (input.speculativeMethod === "dspark" && !input.useV2ModelRunner) {
-        errors.push("稀疏 KV 卸载配合 DSpark 投机解码要求 use_v2_model_runner=True");
       }
       const rawTopkBuf = input.topkBufferSize ?? (version === "rfork" ? 4096 : -1);
       const effectiveTopkBufferSize =
@@ -668,15 +574,17 @@ export const domain4Rules: readonly CouplingRule[] = [
     title: "AscendConfig 与细粒度 TP 的 MLA / PD Decode 节点及互斥前置约束",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L721-L768`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L707-L802`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L956-L1003`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L839-L874`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L801-L864`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L977-L1055`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1086-L1112`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1112-L1138`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/ascend_config.py#L276-L285`,
     ],
     description:
-      "校验 enable_kv_nz（仅限非稀疏 MLA + PD D 节点）、mlapo_keep_prefill_weights（要求 enable_mlapo=True 且仅限 MLA 模型）、finegrained_tp_config（MoE 限制、DP 整除与 qkv_iproj_tensor_parallel_size 的 TP=PCP=PP=1 + D 节点 + GLM-5.3-Flash 限制）以及 mix_placement / enable_force_eplb / mc2_comm_alg 互斥。",
+      "校验 enable_kv_nz（仅限非稀疏 MLA + PD D 节点）、mlapo_keep_prefill_weights（要求 enable_mlapo=True 且仅限 MLA 模型）、finegrained_tp_config（MoE 限制、DP 整除与 qkv_iproj_tensor_parallel_size 的 TP=PCP=PP=1 + D 节点 + GLM-5.3-Flash 限制）以及 mix_placement / mc2_comm_alg 互斥。",
     rationale: "提前拦截 derive_and_validate 与 FinegrainedTPConfig._validate_preconditions 中的启动期异常。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
@@ -754,26 +662,13 @@ export const domain4Rules: readonly CouplingRule[] = [
         }
       }
 
-      if (
-        version !== "rfork" &&
-        input.enableForceEplb === true &&
-        input.dynamicEplb === true &&
-        input.isMoe === true
-      ) {
-        errors.push("ValueError: enable_force_eplb 不能与 eplb_config.dynamic_eplb 同时开启");
-      }
-
       const rawSedp =
         input.enableSharedExpertDp ?? (version === "rfork" ? Boolean(input.enableFlashcomm1) : false);
       const effectiveSharedExpertDp = Boolean(
         rawSedp && input.enableExpertParallel === true && (input.tpSize ?? 1) > 1,
       );
       const fusedMc2ClearsOverlap =
-        version === "rfork"
-          ? input.enableFusedMc2 === 1
-          : version === "v0.30.0"
-            ? input.enableFusedMc2 === 1 || input.enableFusedMc2 === 2
-            : (input.enableFusedMc2 ?? 0) > 0;
+        version === "rfork" ? input.enableFusedMc2 === 1 : (input.enableFusedMc2 ?? 0) > 0;
       const effectiveOverlapSharedExpert = Boolean(
         input.multistreamOverlapSharedExpert === true && !fusedMc2ClearsOverlap,
       );
@@ -804,11 +699,9 @@ export const domain4Rules: readonly CouplingRule[] = [
           );
         }
         if (version !== "rfork" && input.numExperts !== undefined) {
-          const red = input.dynamicEplb ? (input.numRedundantExperts ?? 0) : 0;
-          const totalExperts = input.numExperts + red;
-          if (totalExperts > 512) {
+          if (input.numExperts > 512) {
             errors.push(
-              `ValueError: mc2_comm_alg='hierarchy' 最多支持 512 个专家（当前逻辑专家 ${input.numExperts} + EPLB 冗余专家 ${red} = ${totalExperts}）`,
+              `ValueError: mc2_comm_alg='hierarchy' 最多支持 512 个专家（当前 ${input.numExperts}）`,
             );
           }
         }

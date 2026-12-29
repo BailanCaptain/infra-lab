@@ -192,6 +192,10 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(deployBody.keyMetrics.modelId).toBe("qwen3-8b");
     expect(deployBody.stages).toHaveLength(7);
+    expect(deployBody.versionProvenance).toMatchObject({
+      effectiveVersion: "v0.34.0",
+      versionSource: "default",
+    });
     expect(loaded).toBe(0);
   });
 
@@ -206,7 +210,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
           arguments: {
             command: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
             hardwareFamily: "A2",
-            version: "v0.30.0",
+            version: "v0.34.0",
           },
         },
       },
@@ -216,6 +220,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       (lintRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
     );
     expect(lintJson.keyMetrics.scope).toBe("single");
+    expect(lintJson.versionProvenance.effectiveVersion).toBe("v0.34.0");
 
     const reconRes = handleRpc(
       {
@@ -398,12 +403,12 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       "-----END PRIVATE KEY-----",
     ].join("\n");
     const multilineSecret = 'AWS_SECRET_ACCESS_KEY="line1_AUDITMARK_ML\nline2_AUDITMARK_ML2"';
-    const directRedacted = redactSensitiveText(`${pemBlock}\n${multilineSecret}\nv0.30.0 10.20.30.40`);
+    const directRedacted = redactSensitiveText(`${pemBlock}\n${multilineSecret}\nv0.34.0 10.20.30.40`);
     expect(directRedacted).not.toContain("AUDITMARKPEM");
     expect(directRedacted).not.toContain("AUDITMARK_ML");
     expect(directRedacted).not.toContain("AUDITMARK_ML2");
     expect(directRedacted).not.toContain("10.20.30.40");
-    expect(directRedacted).toContain("v0.30.0");
+    expect(directRedacted).toContain("v0.34.0");
     expect(directRedacted).toContain("[REDACTED]");
 
     const reconRes = handleRpc(
@@ -418,7 +423,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
             cardId: "a2-64g",
             tpSize: 1,
             logText: [
-              "INFO [Rank 0] v0.30.0 Model loading took 15.29 GiB and 10.1 seconds",
+              "INFO [Rank 0] v0.34.0 Model loading took 15.29 GiB and 10.1 seconds",
               "INFO [Rank 0] Available KV cache memory: 36.20 GiB",
               "ERROR [Rank 0] AWS_SECRET_ACCESS_KEY=AUDITMARK_RECON PRIVATE_KEY=AUDITMARK_RECON2 redis://:AUDITMARK_RECON3@192.168.10.20:6379",
             ].join("\n"),
@@ -456,11 +461,11 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(reconErrRes?.result).toMatchObject({ isError: true });
     expect(reconErrText).not.toContain("AUDITMARK_RANK");
     expect(reconErrText).toContain("[REDACTED]");
-    // Verify non-secret version string v0.30.0 and token-count identifiers remain unredacted
+    // Verify non-secret version string v0.34.0 and token-count identifiers remain unredacted
     const keptText = redactSensitiveText(
-      "2026-11-20 10:00:01 [Rank 0] ERROR v0.30.0 max_num_batched_tokens=2048 eos_token_id=151645 RuntimeError: NPU out of memory",
+      "2026-11-20 10:00:01 [Rank 0] ERROR v0.34.0 max_num_batched_tokens=2048 eos_token_id=151645 RuntimeError: NPU out of memory",
     );
-    expect(keptText).toContain("v0.30.0");
+    expect(keptText).toContain("v0.34.0");
     expect(keptText).toContain("max_num_batched_tokens=2048");
     expect(keptText).toContain("eos_token_id=151645");
   });
@@ -535,7 +540,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
               'ASCEND_RT_VISIBLE_DEVICES=0,1 vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --kv-transfer-config \'{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer"}\'',
             hardwareFamily: "A2",
             decodeHardwareFamily: "A2",
-            version: "v0.30.0",
+            version: "v0.34.0",
           },
         },
       },
@@ -648,7 +653,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
           arguments: {
             command: yamlSample,
             hardwareFamily: "A2",
-            version: "v0.30.0",
+            version: "v0.34.0",
           },
         },
       },
@@ -1000,7 +1005,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
             dpSize: 1,
             enableEp: true,
             weightPrecision: "w8a8_dynamic",
-            version: "v0.30.0",
+            version: "v0.34.0",
           },
         },
       },
@@ -1261,7 +1266,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(omittedModel?.result).toMatchObject({ isError: true });
 
-    // ascend_evaluate_workbench mixed topology with 4-version ascendSupport matrix + per-rank HBM ledger
+    // ascend_evaluate_workbench mixed topology with 2-version ascendSupport matrix + per-rank HBM ledger
     const mixedRes = handleRpc(
       {
         jsonrpc: "2.0",
@@ -1290,12 +1295,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(mixedJson.effectiveVersion).toBe("v0.34.0");
     expect(mixedJson.perRankHbmLedger.primary.ranks).toHaveLength(8);
     expect(mixedJson.perRankHbmLedger.primaryStageBreakdownGiB.weightsGiB).toBeGreaterThan(0);
-    expect(Object.keys(mixedJson.ascendSupportByVersion)).toEqual([
-      "v0.30.0",
-      "v0.32.0rc",
-      "v0.34.0",
-      "main",
-    ]);
+    expect(Object.keys(mixedJson.ascendSupportByVersion)).toEqual(["v0.34.0", "main"]);
     expect(typeof mixedJson.simulationEligibility.canBoot).toBe("boolean");
     expect(typeof mixedJson.simulationEligibility.canSimulateLive).toBe("boolean");
     expect(typeof mixedJson.cliAndExport.canExportDeployPack).toBe("boolean");
@@ -1503,7 +1503,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
             model: "qwen3-8b",
             cardId: "a2-64g",
             tpSize: 1,
-            version: "v0.30.0",
+            version: "v0.32.0rc",
             includeVisionEncoder: false,
           },
         },
@@ -1513,6 +1513,11 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     const noVitJson = JSON.parse(
       (noVitRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
     );
+    expect(noVitJson.versionProvenance).toMatchObject({
+      requestedVersion: "v0.32.0rc",
+      effectiveVersion: "v0.34.0",
+      versionSource: "legacy-redirect",
+    });
     expect(noVitJson.cliAndExport.canExportDeployPack).toBe(true);
 
     // (7) Multi-instance totalRanksInRole reports ranksPerInstance * instancesInRole
@@ -1537,6 +1542,10 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     const multiInstJson = JSON.parse(
       (multiInstRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
     );
+    expect(multiInstJson.versionProvenance).toMatchObject({
+      effectiveVersion: "v0.34.0",
+      versionSource: "default",
+    });
     expect(multiInstJson.perRankHbmLedger.primary).toMatchObject({
       instancesInRole: 3,
       ranksPerInstance: 2,

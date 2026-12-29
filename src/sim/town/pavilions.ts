@@ -166,7 +166,7 @@ function makePavilion(
 }
 
 /**
- * 8 District Guild Pavilions replacing the 160+ scattered lawn lecterns and valves.
+ * 8 District Guild Pavilions replacing the 170 scattered lawn lecterns and valves.
  * Each sits inside its own Act's clustered courtyard, passing full-envelope clearance checks.
  */
 export const GUILD_PAVILIONS: readonly GuildPavilionNode[] = [

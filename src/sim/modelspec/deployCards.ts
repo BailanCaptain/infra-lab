@@ -173,7 +173,7 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     specNote:
       "仅支持 FP16 / W8A8SC（不支持 BF16 与原生 FP8）；worker_310p 启动期将可用 KV 预算减半留作工作区",
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/_310p/worker_310p.py#L140-L153`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/_310p/worker_310p.py#L125-L140`,
       "wiki:hardware-devices",
     ],
   },

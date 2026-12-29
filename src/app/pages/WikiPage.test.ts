@@ -545,7 +545,7 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向
       const page = registryPage(id);
       expect(page.type).toBe("param");
       const target = resolvePageKnobRadarTarget(page);
-      expect(target?.to, id).toBe(expected);
+      expect(target?.to, id).toBe(`${expected}&ver=v0.34.0`);
       expect(getKnobById(target!.knobId)?.wikiPageId).toBe(id);
 
       const text = readFileSync(resolve(process.cwd(), "wiki", page.file), "utf8");
@@ -568,12 +568,12 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向
       "cfg_shared_engram",
     );
     expect(resolvePageKnobRadarTarget(registryPage("enable-force-eplb-b7ec3661121f"))?.to).toBe(
-      "/tools?fromPage=enable-force-eplb-b7ec3661121f&knob=cfg_enable_force_eplb",
+      "/tools?fromPage=enable-force-eplb-b7ec3661121f&knob=cfg_enable_force_eplb&ver=v0.34.0",
     );
     const qarc = resolvePageKnobRadarTarget(registryPage("quantized-all-reduce-config-3cc69e492011"));
     expect(qarc?.knobId).toBe("cfg_quantized_all_reduce_config");
     expect(qarc?.to).toBe(
-      "/tools?fromPage=quantized-all-reduce-config-3cc69e492011&knob=cfg_quantized_all_reduce_config&ver=main",
+      "/tools?fromPage=quantized-all-reduce-config-3cc69e492011&knob=cfg_quantized_all_reduce_config&ver=v0.34.0",
     );
   });
 
@@ -602,30 +602,28 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向
       ...base,
       title: "某参数",
       aliases: ["HCCL_BUFFSIZE"],
-      verified: ["releases/v0.30.0", "main"],
+      verified: ["releases/v0.34.0", "main"],
     });
     expect(byAlias?.knobId).toBe("env_hccl_buffsize");
-    expect(byAlias?.to).not.toContain("ver=");
+    expect(byAlias?.to).toContain("ver=v0.34.0");
 
     expect(resolvePageKnobRadarTarget({ ...base, title: "enabled" })).toBeNull();
     expect(resolvePageKnobRadarTarget({ ...base, title: "size" })).toBeNull();
     expect(resolvePageKnobRadarTarget({ ...base, type: "concept", title: "enable_npugraph_ex" })).toBeNull();
 
-    // store-port-base 等 v0.34.0 起新增参数页即使 verified 含 releases/v0.30.0（存在性核验），也必须判定为 post-v0.30 / ver=main
-    const storePortPage = registryPage("store-port-base-3f61bb2f7c15");
-    expect(storePortPage.verified).toContain("releases/v0.30.0");
-    const storePortTarget = resolvePageKnobRadarTarget(storePortPage);
-    if (storePortTarget) {
-      expect(new URLSearchParams(storePortTarget.to.split("?")[1]).get("ver")).toBe("main");
+    // The release supports store_port_base. Only npu_op_timeout_seconds requires main.
+    for (const [id, expected] of [
+      ["store-port-base-3f61bb2f7c15", "v0.34.0"],
+      ["npu-op-timeout-seconds-b0b26172f243", "main"],
+    ] as const) {
+      const target = resolvePageKnobRadarTarget({
+        ...base,
+        id,
+        title: "enable_npugraph_ex",
+        verified: ["releases/v0.34.0", "main"],
+      });
+      expect(new URLSearchParams(target!.to.split("?")[1]).get("ver"), id).toBe(expected);
     }
-    const syntheticPostV030 = resolvePageKnobRadarTarget({
-      id: "store-port-base-3f61bb2f7c15",
-      type: "param",
-      title: "enable_npugraph_ex",
-      aliases: [],
-      verified: ["releases/v0.30.0", "main"],
-    });
-    expect(new URLSearchParams(syntheticPostV030!.to.split("?")[1]).get("ver")).toBe("main");
   });
 
   it("全库命中都是参数页，且旋钮要么 wikiPageId 指向本页、要么名字与标题/别名精确对上，路由统一指向 /tools?fromPage=", () => {
@@ -663,7 +661,7 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向
     expect(html).toContain('data-testid="article-open-workbench"');
     expect(html).toContain("去推理工作台验证 →");
     expect(html).toContain(
-      `href="${NEW_PARAM_ROUTES["enable-npugraph-ex-ffc890dd7afe"]!.replaceAll("&", "&amp;")}"`,
+      `href="${NEW_PARAM_ROUTES["enable-npugraph-ex-ffc890dd7afe"]!.replaceAll("&", "&amp;")}&amp;ver=v0.34.0"`,
     );
     expect(html.indexOf('data-testid="article-open-graph"')).toBeLessThan(
       html.indexOf('data-testid="article-open-workbench"'),

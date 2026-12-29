@@ -17,7 +17,7 @@ import {
 import { PARAM_HUB_IDS } from "./WikiCausalGraphView";
 
 describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayout)", () => {
-  it("solves the real 203-page / 1,016-edge galaxy deterministically in < 50ms with zero NaN and minDist >= 14px", async () => {
+  it("solves the full registry galaxy deterministically in < 50ms with zero NaN and minDist >= 14px", async () => {
     const state = getReaderState();
     const toc = buildToc(state.pages);
     const graph = await ensureWikiGraph();
@@ -229,18 +229,22 @@ describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayo
     expect(conflict.trimEnd).toBeCloseTo(sibling.r + 3.2);
   });
 
-  it("identifies the 47 parameter & archive/source reference entries and boosts 1-hop neighbor label visibility without overlap", async () => {
+  it("identifies all parameter & archive/source reference entries and boosts 1-hop neighbor label visibility without overlap", async () => {
     const state = getReaderState();
     const toc = buildToc(state.pages);
     const graph = await ensureWikiGraph();
     const layout = buildConstellationLayout(state.pages, toc, graph.edges, PARAM_HUB_IDS);
 
     const refEntries = state.pages.filter((p) => isReferenceArchiveEntry(p));
-    expect(refEntries).toHaveLength(47);
+    const expectedRefs = state.pages.filter(
+      (p) => p.type === "param" || p.type === "source" || p.type === "pr",
+    );
+    expect(refEntries).toEqual(expectedRefs);
+    expect(state.pages.length - refEntries.length).toBe(156);
     expect(refEntries.every((p) => p.type === "param" || p.type === "source" || p.type === "pr")).toBe(true);
 
     const primaryVisibleIds = new Set(layout.nodes.filter((n) => !n.isReferenceArchive).map((n) => n.id));
-    expect(primaryVisibleIds.size).toBe(state.pages.length - 47);
+    expect(primaryVisibleIds.size).toBe(state.pages.length - refEntries.length);
 
     const spot = classifyConstellationSpotlight("kv-cache", layout.edges)!;
     const matchedIds = new Set(layout.nodes.map((n) => n.id));

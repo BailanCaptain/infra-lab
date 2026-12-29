@@ -7,7 +7,7 @@ import type { WikiPage } from "./pages";
 /**
  * 单一版本真源（`wiki/versions.json`）加载器 + 跨版本核对工具。
  *
- * - `wiki/versions.json` 集中登记活跃四版本窗口、例外 A（RFork）、例外 B（GLM-5.3-Flash）与退市版本；
+ * - `wiki/versions.json` 集中登记活跃双版本窗口（releases/v0.34.0、main）、例外 A（RFork）、例外 B（GLM-5.3-Flash）、例外 C（Ascend 910B3 实测）与退市版本；
  * - `crossCheck` / `compareRange` / `withVerified` 用于检查钉住源码行在目标版本是否漂移。
  */
 

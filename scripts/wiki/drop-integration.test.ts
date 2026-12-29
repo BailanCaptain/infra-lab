@@ -1359,7 +1359,7 @@ it("reuses all 5 sealed pre-fix v4 cached calls on retry: true without re-billin
     );
   }
   const s0Text = "分块预填预算条件。\n".repeat(40);
-  const s1Text = "量化四版本对照条件。\n".repeat(40);
+  const s1Text = "量化双版本对照条件。\n".repeat(40);
   const s2Text = "超核三级依赖生效条件。\n".repeat(40);
   const head = `${"def determine_available_memory(self):\n    return 0\n".repeat(235)}# split\n`;
   const tail = "\n# 真实尾段：退出码 137 须结合容器 OOMKilled 与内核日志核验。\n";
@@ -1621,7 +1621,7 @@ it("converges across 7 read pages exceeding budget via v4 progressive discovery 
     "enable-super-kernel",
     "inference-troubleshooting",
     "vllm-kv-block-allocation",
-    "profiling-chunk-config",
+    "dynamic-chunked-pp",
   ];
   for (const pid of extraPageIds) {
     f.write(
@@ -2063,11 +2063,7 @@ it("enforces consistent v4 drop-discover stage contract, holds unaccounted evict
   f.write("wiki/concepts/quantization.md", pQuant);
   f.write("wiki/params/enable-super-kernel.md", pSuper);
   f.write("wiki/concepts/batch-invariance.md", pBatchInv);
-  for (const extraPid of [
-    "inference-troubleshooting",
-    "vllm-kv-block-allocation",
-    "profiling-chunk-config",
-  ]) {
+  for (const extraPid of ["inference-troubleshooting", "vllm-kv-block-allocation", "dynamic-chunked-pp"]) {
     f.write(
       `wiki/concepts/${extraPid}.md`,
       `---\nid: ${extraPid}\ntitle: ${extraPid}\ntype: concept\nsummary: ${extraPid} 专题说明\nsources: [https://docs.vllm.ai/en/latest/]\nevidence: S\nupdated: '2026-10-06'\n---\n${`${extraPid} 详细排障与配置条件段落说明。\n`.repeat(520)}`,
@@ -2154,7 +2150,7 @@ it("enforces consistent v4 drop-discover stage contract, holds unaccounted evict
                       "batch-invariance",
                       "inference-troubleshooting",
                       "vllm-kv-block-allocation",
-                      "profiling-chunk-config",
+                      "dynamic-chunked-pp",
                     ],
                   },
                 }),

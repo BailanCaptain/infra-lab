@@ -18,7 +18,7 @@ describe("cliParser Docker & nested shell isolation (Red-Team B2 P2-10, P2-11, P
     const doctor = runSingleConfigDoctor(leakedBefore, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(doctor.parsed.visibleDevices).toBeNull();
     expect(doctor.parsed.envVars).toEqual({});
@@ -106,7 +106,7 @@ describe("cliParser Docker & nested shell isolation (Red-Team B2 P2-10, P2-11, P
       const doc = runSingleConfigDoctor(badDocker, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       });
       expect(doc.hasBlockers).toBe(true);
       expect(doc.errors.length).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 ## 术语叫法表
 
-本表统一叫法与简明定义；详细机制、适用条件及固定来源由“对应页面”维护。模型数字集中在主模型与来源基线页，术语表不另存一套。
+本表统一叫法与简明定义。详细机制、适用条件及固定来源由“对应页面”维护。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。自 `v0.34.0` 起无条件使用 Model Runner V2（MRV2）。模型数字集中在主模型与来源基线页。例外 C（`ascend-910b3-measured`）的 [910B3 实测来源页](sources/ascend-910b3-measured-baseline.md)保持 `verified: []`。Stage 4 复测前，相关数字和图表只代表原始测试环境。
 
 - 正文用「统一叫法」；一个词第一次在页里出现时，按「简明定义」解释一遍（措辞可换，意思不变）。
 - 「别的叫法」是读者可能搜的写法：讲到这个词的页，把它们收进 frontmatter 的 `aliases`。
@@ -80,7 +80,7 @@
 | ZMQ | ZeroMQ、进程间消息队列 | 轻量级异步消息通信库，vLLM V1 用它在前端 API server 与后端 EngineCore 进程之间收发请求与生成结果。 | engine-processes | 支持本机 IPC 套接字与跨网络 TCP 传输，承担控制面与请求流通信，不直接搬运大块 NPU 显存张量。 |
 | ZMQ IPC / SHM | ZMQ IPC、SHM、进程间通信、共享内存、POSIX 共享内存 | 同机不同进程交换数据的机制；其中共享内存（SHM）让多个进程直接映射同一块主机内存，免去序列化与反复拷贝。 | engine-processes | 同机 Worker 广播调度元数据、Engram 主机表多进程只读共享等常走 `/dev/shm`（容器须确认 `--shm-size`）；RL 同机权重直传另有设备显存 IPC 路径（见 `vllm-ascend-for-rl`）。 |
 | RPC | 远程过程调用、Remote Procedure Call | 让另一进程执行指定函数并取回结果的跨进程调用机制；多进程执行器（`mp`）下，EngineCore 每步借此驱动各 Worker 执行前向与采样。 | request-call-chain | 单进程 `uni` 执行器在进程内直接调用；RPC 属于控制面指令调度，不同于设备侧 HCCL 张量集合通信。 |
-| EncoderCacheManager | 视觉特征缓存、多模态编码缓存、ScoreEncoderCacheManager | 按单张图像、视频或音频片段哈希独立管理编码器输出特征的缓存机制，在变前缀多轮对话、分块预填充与抢占重算时跳过重复编码。 | multimodal-encoder-cache | 不同于从序列起点连续按块哈希的文本 `prefix caching`；昇腾 `v0.30.0` 另提供两级评分晋升变体。 |
+| EncoderCacheManager | 视觉特征缓存、多模态编码缓存、ScoreEncoderCacheManager | 按单张图像、视频或音频片段哈希独立管理编码器输出特征的缓存机制，在变前缀多轮对话、分块预填充与抢占重算时跳过重复编码。 | multimodal-encoder-cache | 不同于从序列起点连续按块哈希的文本 `prefix caching`；昇腾 `v0.34.0` 和 `main` 保留两级评分变体，但 MRV2 尚未接入其 CPU 与 NPU 间的缓存搬运。 |
 | EncoderAclGraphManager | ViT 图捕获、ViT Packing、EncoderCudaGraphManager | 按视觉输出 token 预算桶升序打包多模态输入，并用昇腾 NPUGraph 与侧流事件同步执行编码器捕获回放的管理器。 | multimodal-encoder-cache | 单项超最大预算桶时自动回退 Eager 模式。 |
 | Worker | worker、工作进程 | 负责设备初始化、模型执行与相关资源管理的执行角色。 | npu-worker-lifecycle | 角色不总是独立进程，须结合执行器部署说明。 |
 | rank | 全局 rank、组内 rank、DP rank、TP rank | 参与分布式执行的成员编号；编号的范围由全局或具体通信组决定。 | collective-communication | DP 编号和全局 worker 编号分开。 |

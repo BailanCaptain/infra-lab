@@ -48,11 +48,7 @@ import {
   type UnifiedAscendParamEntry,
 } from "../../src/sim/catalog/unifiedAscendCatalog";
 import { parseVllmServeCommand } from "../../src/sim/doctor/cliParser";
-import {
-  isCatalogEntryMainOnly,
-  isCatalogEntryV034Plus,
-  resolveParamRuleVersion,
-} from "../../src/sim/rules/paramVersionResolver";
+import { isCatalogEntryMainOnly, resolveParamRuleVersion } from "../../src/sim/rules/paramVersionResolver";
 import type { AscendTargetVersion } from "../../src/sim/rules/types";
 import { DIAGRAM_DIR, diagramRefs } from "./diagrams";
 import { buildAllLockedEvidence, getPageEvidenceCached, publishedRawPathsAsync } from "./evidence";
@@ -108,7 +104,6 @@ interface BuildServeFenceStamperTools {
   readonly buildHardwareDeployHrefFromCommand: typeof buildHardwareDeployHrefFromCommand;
   readonly getUnifiedParamByWikiParamId: (id: string) => UnifiedAscendParamEntry | null;
   readonly getUnifiedParamByAdditionalConfigPath: (path: string) => UnifiedAscendParamEntry | null;
-  readonly postBaselineAdditionalSubkeys: ReadonlySet<string>;
   readonly mainOnlyAdditionalSubkeys: ReadonlySet<string>;
 }
 
@@ -116,23 +111,14 @@ let cachedServeStamperTools: BuildServeFenceStamperTools | undefined;
 
 function getBuildServeFenceStamperTools(): BuildServeFenceStamperTools {
   if (!cachedServeStamperTools) {
-    const supportedV030 = new Set<string>();
     const supportedV034 = new Set<string>();
-    const postV030 = new Set<string>();
     const mainOnly = new Set<string>();
     for (const entry of UNIFIED_ASCEND_CATALOG) {
       if (entry.origin !== "additional_config" || !entry.additionalConfigPath) continue;
       const leaf = entry.additionalConfigPath.split(".").at(-1);
       if (!leaf) continue;
-      const statusMap = entry.statusByVersion as Readonly<Record<string, string | undefined>>;
-      if (statusMap["v0.30.0"] === "supported") supportedV030.add(leaf);
-      else if (isCatalogEntryV034Plus(entry)) postV030.add(leaf);
-      if (statusMap["v0.34.0"] === "supported") supportedV034.add(leaf);
+      if (entry.statusByVersion["v0.34.0"] === "supported") supportedV034.add(leaf);
       else if (isCatalogEntryMainOnly(entry)) mainOnly.add(leaf);
-    }
-    const postBaselineAdditionalSubkeys = new Set<string>();
-    for (const leaf of postV030) {
-      if (!supportedV030.has(leaf)) postBaselineAdditionalSubkeys.add(leaf);
     }
     const mainOnlyAdditionalSubkeys = new Set<string>();
     for (const leaf of mainOnly) {
@@ -143,7 +129,6 @@ function getBuildServeFenceStamperTools(): BuildServeFenceStamperTools {
       buildHardwareDeployHrefFromCommand,
       getUnifiedParamByWikiParamId,
       getUnifiedParamByAdditionalConfigPath,
-      postBaselineAdditionalSubkeys,
       mainOnlyAdditionalSubkeys,
     };
   }

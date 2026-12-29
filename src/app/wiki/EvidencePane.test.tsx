@@ -441,7 +441,7 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
     const total = 15;
     const pageSources = Array.from(
       { length: total },
-      (_, i) => `vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/f${i + 1}.py#L1-L2`,
+      (_, i) => `vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/f${i + 1}.py#L1-L2`,
     );
     const entries: Record<string, unknown> = {};
     for (const ref of pageSources) {
@@ -450,9 +450,9 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
         kind: "repo",
         status: "ok",
         repo: "vllm-ascend",
-        commit: "c09d3e20b9c45c80b34ae3781440d90904a44023",
+        commit: "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6",
         path: ref.split(":")[1]!.split("#")[0]!,
-        versionRefs: ["releases/v0.30.0"],
+        versionRefs: ["releases/v0.34.0"],
         lineStart: 1,
         lineEnd: 2,
         totalLines: 10,
@@ -490,30 +490,30 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
       pageId: "acl-graph",
       sectionAnchor: "capture-modes",
       repo: "vllm-ascend",
-      commit: "c09d3e20b9c45c80b34ae3781440d90904a44023",
-      versionRefs: ["v0.30.0"],
+      commit: "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6",
+      versionRefs: ["v0.34.0"],
       pinnedUrl:
-        "https://github.com/vllm-project/vllm-ascend/blob/c09d3e20b9c45c80b34ae3781440d90904a44023/vllm_ascend/worker/model_runner_v1.py#L40-L60",
+        "https://github.com/vllm-project/vllm-ascend/blob/4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6/vllm_ascend/worker/v2/model_runner.py#L40-L60",
       sourceRef:
-        "vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/worker/model_runner_v1.py#L40-L60",
+        "vllm-ascend@4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6:vllm_ascend/worker/v2/model_runner.py#L40-L60",
     });
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe("https://github.com/BailanCaptain/infra-lab/issues/new");
     expect(parsed.searchParams.get("template")).toBe("bug_or_errata.yml");
     expect(parsed.searchParams.get("area")).toBe("知识库正文 / 图示勘误（wiki）");
     expect(parsed.searchParams.get("page_url")).toBe("/#/wiki/acl-graph#capture-modes");
-    expect(parsed.searchParams.get("version_env")).toContain("v0.30.0");
-    expect(parsed.searchParams.get("version_env")).toContain("vllm-ascend@c09d3e20");
+    expect(parsed.searchParams.get("version_env")).toContain("v0.34.0");
+    expect(parsed.searchParams.get("version_env")).toContain("vllm-ascend@4fdaeb39");
     expect(parsed.searchParams.get("description")).toContain("acl-graph");
     expect(parsed.searchParams.get("description")).toContain("#capture-modes");
-    expect(parsed.searchParams.get("description")).toContain("c09d3e20b9c45c80b34ae3781440d90904a44023");
-    expect(parsed.searchParams.get("description")).toContain("model_runner_v1.py#L40-L60");
+    expect(parsed.searchParams.get("description")).toContain("4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6");
+    expect(parsed.searchParams.get("description")).toContain("v2/model_runner.py#L40-L60");
 
     expect(readActiveWikiSectionAnchor("#/wiki/acl-graph#capture-modes")).toBe("capture-modes");
     expect(readActiveWikiSectionAnchor("#/wiki/acl-graph")).toBeUndefined();
 
     const rev = "f".repeat(64);
-    const ref = "vllm-ascend@c09d3e20:src/graph.py#L10-L10";
+    const ref = "vllm-ascend@4fdaeb39:src/graph.py#L10-L10";
     const ctl = createEvidenceViewController({
       loadPageEvidence: async () =>
         readerPageEvidenceSchema.parse({
@@ -528,14 +528,14 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
               kind: "repo",
               status: "ok",
               repo: "vllm-ascend",
-              commit: "c09d3e20",
+              commit: "4fdaeb39",
               path: "src/graph.py",
-              versionRefs: ["v0.30.0"],
+              versionRefs: ["v0.34.0"],
               lineStart: 10,
               lineEnd: 10,
               totalLines: 100,
               lines: [{ number: 10, text: "def capture(): pass" }],
-              externalHref: "https://github.com/vllm-project/vllm-ascend/blob/c09d3e20/src/graph.py#L10",
+              externalHref: "https://github.com/vllm-project/vllm-ascend/blob/4fdaeb39/src/graph.py#L10",
             },
           },
         }),
@@ -553,6 +553,6 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
     expect(evHtml).toContain('data-testid="evidence-report-errata"');
     expect(evHtml).toContain("源码过期 / 提勘误 ↗");
     expect(evHtml).toContain("template=bug_or_errata.yml");
-    expect(evHtml).toContain("c09d3e20");
+    expect(evHtml).toContain("4fdaeb39");
   });
 });

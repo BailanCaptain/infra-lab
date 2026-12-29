@@ -30,7 +30,7 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
   ].join("\n");
 
   it("extracts env vars, nested additional_config keys, and cli_core flags from a real vllm serve script", () => {
-    const extracted = extractKnobSelectionsFromCommand(realWorldMultiLineCmd, "v0.30.0");
+    const extracted = extractKnobSelectionsFromCommand(realWorldMultiLineCmd, "v0.34.0");
 
     expect(extracted.selections.env_ascend_rt_visible_devices).toBe("0,1,2,3");
     expect(extracted.selections.env_hccl_buffsize).toBe(200);
@@ -80,7 +80,7 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
   it("losslessly patches only modified knobs while preserving healthy flags, comments, custom exports, and unmanaged JSON keys", () => {
     const ctx: KnobSandboxContext = {
       ...DEFAULT_SANDBOX_CONTEXT,
-      version: "v0.30.0",
+      version: "v0.34.0",
       soc: "A3",
       tpSize: 4,
       dpSize: 1,
@@ -131,7 +131,7 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
     ).toBe(true);
 
     // Merged command round-trips cleanly through parseVllmServeCommand with 0 parse errors
-    const reparsed = parseVllmServeCommand(merged.commandText, { version: "v0.30.0" });
+    const reparsed = parseVllmServeCommand(merged.commandText, { version: "v0.34.0" });
     expect(reparsed.parseDiagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
     expect(reparsed.model).toBe("/models/DeepSeek-V3-W8A8");
     expect(reparsed.servedModelName).toBe("ds-v3-prod");
@@ -284,7 +284,7 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
       "2026-04-01 10:00:01 INFO vllm serve /models/Qwen3-8B --port 8080 --gpu-memory-utilization 0.9",
     ].join("\n");
 
-    const extracted = extractKnobSelectionsFromCommand(logPrefixed, "v0.30.0");
+    const extracted = extractKnobSelectionsFromCommand(logPrefixed, "v0.34.0");
     expect(extracted.selections.env_hccl_buffsize).toBe(200);
     expect(extracted.selections.cli_gpu_memory_utilization).toBe(0.9);
 

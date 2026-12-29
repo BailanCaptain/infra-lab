@@ -208,6 +208,9 @@ export function computeEffectiveInputKey(
     hcclBuffsizeMiB: cfg.hcclBuffsizeMiB ?? null,
     visibleDevices: cfg.visibleDevices ? cfg.visibleDevices.join(",") : null,
     shortRequestFirst: srf,
+    ...(cfg.schedulingPolicy ? { schedulingPolicy: cfg.schedulingPolicy } : {}),
+    ...(cfg.batchJobSchedEnabled ? { batchJobSchedEnabled: true } : {}),
+    ...(cfg.kvRole ? { kvRole: cfg.kvRole } : {}),
     ...(cfg.includeVisionEncoder && deployment.model.spec.visionSpec ? { includeVisionEncoder: true } : {}),
     ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: Number(cfg.totalDeviceGiB.toFixed(6)) } : {}),
     ...(cfg.weightRevision !== undefined ? { weightRevision: cfg.weightRevision } : {}),
@@ -537,7 +540,11 @@ function deriveRoleBlocker(
   const s = plan.inputSummary;
   const perNode = plan.placement.perNode;
   const neededVisible = Math.min(perNode, s.tpSize * s.dpSize * s.ppSize * s.pcpSize);
-  if (plan.placement.invalid || (visibleDevicesCount !== undefined && visibleDevicesCount < neededVisible)) {
+  if (
+    srfInvalid ||
+    plan.placement.invalid ||
+    (visibleDevicesCount !== undefined && visibleDevicesCount < neededVisible)
+  ) {
     return { canBoot: false, canReplayUnconditionally: false, blockerKind: "boot-config" };
   }
   if (
@@ -558,9 +565,6 @@ function deriveRoleBlocker(
   }
   if (q2.oomStatus === "tight_budget_oom_risk") {
     return { canBoot: true, canReplayUnconditionally: false, blockerKind: "tight-budget-risk" };
-  }
-  if (srfInvalid) {
-    return { canBoot: true, canReplayUnconditionally: false, blockerKind: "boot-config" };
   }
   if (unsupportedClock(plan)) {
     return { canBoot: true, canReplayUnconditionally: false, blockerKind: "unsupported-clock" };

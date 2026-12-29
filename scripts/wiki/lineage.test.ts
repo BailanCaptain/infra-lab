@@ -20,12 +20,12 @@ describe("lineageTerm", () => {
     expect(lineageTerm("enable_matmul_allreduce")).toBe("enable_matmul_allreduce");
   });
 
-  it("标题写成「中文名（参数名）」时取括号里的参数名——2026-09-20 统一写法后 profiling-chunk-config 就是这样", () => {
-    expect(lineageTerm("动态切块配置（profiling_chunk_config）")).toBe("profiling_chunk_config");
+  it("标题写成「中文名（参数名）」时取括号里的参数名", () => {
+    expect(lineageTerm("昇腾编译配置（ascend_compilation_config）")).toBe("ascend_compilation_config");
     expect(lineageTerm("Layer Sharding (layer_sharding)：按层分片")).toBe("layer_sharding");
   });
 
   it("标题里找不到标识符就返回 undefined，调用方跳过这一页而不是整批失败", () => {
-    expect(lineageTerm("动态切块配置")).toBeUndefined();
+    expect(lineageTerm("昇腾编译配置")).toBeUndefined();
   });
 });

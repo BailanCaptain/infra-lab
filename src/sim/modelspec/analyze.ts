@@ -368,11 +368,17 @@ export function analyzeParams(spec: ModelSpec): ParamBreakdown {
     });
   const total = emb + layerTotal + engramTotal + norm + lmHead + hcHead + topExtra;
   const active = emb + layerActive + norm + lmHead + hcHead + topExtra;
-  return { total, active, nonEmbedding: layerTotal + engramTotal + norm + hcHead + topExtra, items, perLayer };
+  return {
+    total,
+    active,
+    nonEmbedding: layerTotal + engramTotal + norm + hcHead + topExtra,
+    items,
+    perLayer,
+  };
 }
 
 /**
- * 稀疏索引器单层每 token 字节（对齐 vllm_ascend@c09d3e20:vllm_ascend/worker/v2/attn_utils.py#L215-L224, #L322）：
+ * 稀疏索引器单层每 token 字节（对齐 vllm_ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L215-L224, #L322）：
  * - 未开启 LI 量化（默认 BF16/FP16，2 B/elem）：index_head_dim × elemBytes（128 × 2 = 256 B）
  * - C8 量化固定 scale_dim = 1（每 token 仅 1 个 scale，与 index_head_dim 无关）：
  *   - INT8：index_head_dim × 1 B + 2 B (FP16 scale) -> 128 维 130 B、256 维 258 B
@@ -397,7 +403,7 @@ export function indexerBytesPerTokenLayer(a: AttentionSpec): number {
   return (idxDim * idxElem) / kpool;
 }
 
-/** vllm-ascend 7f89bbb5 attention/utils.py:275-286. Sparse C8
+/** vllm-ascend d9945916 attention/utils.py:275-286. Sparse C8
  * interleaves one FP32 scale per QSFA tile. Dense FA quantization,
  * DeepSeek V4 and conditional KV sources use different cache layouts.
  * A partial tile is a startup blocker; round up for the diagnostic only.
@@ -445,7 +451,8 @@ export function kvBytesPerTokenLayer(
     const idxStateBytes = a.kind === "dsa" ? Math.max(0, indexerBytesPerTokenLayer(a)) : 0;
     return (mainStateBytes + idxStateBytes) / ratio;
   }
-  if (a.kind === "mla") return a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes);
+  if (a.kind === "mla")
+    return a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvDtypeBytes, ropeDtypeBytes);
   if (a.kind === "dsa") {
     const base =
       a.kvSharedFrom !== undefined
@@ -461,7 +468,7 @@ export function kvBytesPerTokenLayer(
 
 /**
  * KDA / 线性注意力单层每条并发序列固定状态字节（S 递推矩阵 + short conv，与上下文长度无关）。
- * 对齐上游 vllm@ced6857a:vllm/model_executor/layers/mamba/mamba_utils.py#L318 与 abstract.py：
+ * 对齐上游 vllm@62d4bc3c:vllm/model_executor/layers/mamba/mamba_utils.py#L324 与 abstract.py：
  * 开启投机解码（numSpecTokens > 0）时，单状态块短卷积窗口扩为 convKernel - 1 + numSpecTokens，
  * 且每请求预留 1 + numSpecTokens 个完整状态块。
  */

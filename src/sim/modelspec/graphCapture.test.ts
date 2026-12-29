@@ -6,7 +6,7 @@ const run = (n: number, cap: number | undefined, override: Partial<DeployPlanInp
   evaluateDeployPlan({
     model: CALIBRATION_CONFIGS["GLM-5.2"],
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: "v0.34.0",
     tpSize: 8,
     dpSize: 2,
     enableEp: true,
@@ -31,7 +31,7 @@ describe("Ascend ACL graph capture grid", () => {
     }
   });
   it("rounds draft batches, deduplicates them, and distinguishes mixed and decode descriptors", () => {
-    for (const version of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"] as const) {
+    for (const version of ["v0.34.0", "main"] as const) {
       const r = run(3, undefined, { version, cudagraphCaptureSizes: [4, 2, 1, 1, 8, 16, 31, 32] });
       expect(r.graphCapture?.decodeTokens).toEqual([4, 8, 16, 32]);
       expect(r.inputSummary.cudagraphCaptureCount).toBe(4);
@@ -65,7 +65,7 @@ it("accounts for one shared Qwen3 GQA pool, a peak during full capture, and sepa
     evaluateDeployPlan({
       model,
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       gpuMemoryUtilization: util,
       maxModelLen: 8192,
       cudagraphMode: mode,

@@ -330,7 +330,7 @@ export function EvidencePane({
             <p className="w-note">
               在任意页面可直接点选下方核心源码锚点，或在知识库正文点击{" "}
               <code className="w-tag is-mono">[C1]</code>、<code className="w-tag is-mono">[S1]</code>{" "}
-              与配图「对照源码」，立即检视四版本固定提交行号。
+              与配图「对照源码」，立即检视双版本固定提交行号。
             </p>
             {revision && (
               <div className="w-col" data-testid="evidence-curated-pins">

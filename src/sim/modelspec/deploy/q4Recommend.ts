@@ -68,8 +68,6 @@ export function recommendMinCards(params: {
   visionReferenceImageEdge?: number | undefined;
   visionEcCacheBudgetTokens?: number | undefined;
   engramCpuOffload: boolean;
-  useV2ModelRunner: boolean;
-  userSpecifiedUseV2ModelRunner?: boolean | undefined;
   hcclBuffsizeMiB?: number | undefined;
   cudagraphMode: CudaGraphMode;
   enforceEager: boolean;
@@ -118,8 +116,6 @@ export function recommendMinCards(params: {
     visionReferenceImageEdge,
     visionEcCacheBudgetTokens,
     engramCpuOffload,
-    useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
     hcclBuffsizeMiB,
     cudagraphMode,
     enforceEager,
@@ -184,12 +180,11 @@ export function recommendMinCards(params: {
   ): boolean => {
     const pcp = 1;
     const epWorld = enableEp ? dp * tp * pcp : 1;
-    const candUseV2 = version !== "v0.30.0" ? true : Boolean(useV2ModelRunner);
     const candEngramDpSharedDerived = shouldAutoDeriveEngramDpSharedMemory({
       spec,
       version,
       engramCpuOffload,
-      useV2ModelRunner: candUseV2,
+      useV2ModelRunner: true,
       dpSize: dp,
       pcpSize: pcp,
     });
@@ -232,8 +227,7 @@ export function recommendMinCards(params: {
       engramCpuOffload,
       engramDpSharedMemoryDerived: candEngramDpSharedDerived,
       tablePrecisions: quantPrecisionMap?.conditionalTables,
-      useV2ModelRunner: candUseV2,
-      ...(userSpecifiedUseV2ModelRunner !== undefined ? { userSpecifiedUseV2ModelRunner } : {}),
+      useV2ModelRunner: true,
       gpuMemoryUtilization,
       ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : { maxModelLen: candMaxModelLen }),
       maxNumBatchedTokens,
@@ -271,7 +265,7 @@ export function recommendMinCards(params: {
       enableEp,
       engramCpuOffload,
       engramDpSharedMemory: candEngramDpShared,
-      useV2ModelRunner: candUseV2,
+      useV2ModelRunner: true,
       kvElemBytes,
       effectiveBlockSize: candEffectiveBlockSize,
       maxModelLen: candMaxModelLen,
@@ -640,8 +634,6 @@ export function buildServeCliCommand(
     specNumMtpLayers?: number | undefined;
     kvCacheDtype: KvCacheDtype;
     weightNzMode: 0 | 1 | 2;
-    useV2ModelRunner: boolean;
-    userSpecifiedUseV2ModelRunner: boolean;
     repairForRecommendation?: boolean;
     requestedBlockSize: number;
     userSpecifiedBlockSize: boolean;
@@ -680,8 +672,6 @@ export function buildServeCliCommand(
     specNumMtpLayers = 0,
     kvCacheDtype,
     weightNzMode,
-    useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
     repairForRecommendation = false,
     requestedBlockSize,
     userSpecifiedBlockSize,
@@ -720,17 +710,6 @@ export function buildServeCliCommand(
           cudagraphMode !== "NONE"
         ? `--compilation-config '${JSON.stringify(graphFields)}'`
         : "";
-  const v2EnvFlag = repairForRecommendation
-    ? pcpSize > 1 || useV2ModelRunner
-      ? "VLLM_USE_V2_MODEL_RUNNER=1"
-      : userSpecifiedUseV2ModelRunner
-        ? "VLLM_USE_V2_MODEL_RUNNER=0"
-        : ""
-    : userSpecifiedUseV2ModelRunner
-      ? useV2ModelRunner
-        ? "VLLM_USE_V2_MODEL_RUNNER=1"
-        : "VLLM_USE_V2_MODEL_RUNNER=0"
-      : "";
   const dtypeFlag =
     !repairForRecommendation && activationDtype === "float16"
       ? "--dtype float16"
@@ -802,7 +781,6 @@ export function buildServeCliCommand(
   return [
     hcclEnvFlag,
     allowLongEnvFlag,
-    v2EnvFlag,
     `vllm serve ${quoteCliModelArg(modelName)}`,
     `-tp ${tpSize}`,
     ppSize > 1 ? `-pp ${ppSize}` : "",
@@ -881,8 +859,6 @@ export function buildCurrentPlanCliHint(plan: DeployPlanReport): string {
     kvCacheDtype: s.kvCacheDtype,
     indexerKvDtype: s.indexerKvDtype,
     weightNzMode: s.weightNzMode,
-    useV2ModelRunner: Boolean(s.useV2ModelRunner),
-    userSpecifiedUseV2ModelRunner: Boolean(s.userSpecifiedUseV2ModelRunner),
     repairForRecommendation: false,
     requestedBlockSize: s.requestedBlockSize,
     userSpecifiedBlockSize: Boolean(s.userSpecifiedBlockSize),
@@ -922,8 +898,6 @@ export function buildRecommendation(
     weightPrecision: WeightPrecision;
     kvCacheDtype: KvCacheDtype;
     weightNzMode: 0 | 1 | 2;
-    useV2ModelRunner: boolean;
-    userSpecifiedUseV2ModelRunner: boolean;
     requestedBlockSize: number;
     userSpecifiedBlockSize: boolean;
     maxModelLen: number;
@@ -960,8 +934,6 @@ export function buildRecommendation(
     weightPrecision,
     kvCacheDtype,
     weightNzMode,
-    useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
     requestedBlockSize,
     userSpecifiedBlockSize,
     maxModelLen,
@@ -1023,8 +995,6 @@ export function buildRecommendation(
         kvCacheDtype,
         indexerKvDtype: params.indexerKvDtype,
         weightNzMode,
-        useV2ModelRunner,
-        userSpecifiedUseV2ModelRunner,
         repairForRecommendation: true,
         requestedBlockSize:
           kvCacheDtype === "mxfp8" && requestedBlockSize % 512 !== 0 ? 512 : requestedBlockSize,

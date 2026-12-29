@@ -394,7 +394,7 @@ export interface PdGatewayScore {
 }
 
 /**
- * Reference load + KV-watermark score (vLLM v0.30.0 DP routing formula, teaching mapping):
+ * Reference load + KV-watermark score (vLLM v0.34.0 DP routing formula, teaching mapping):
  * `S_g = max(N_api * i_g, w_g + r_g) + 6 * max(0, u_g - 0.5) * w_g`, with `i_g = w_g + r_g + h_g`.
  * When `w_g = 0` the KV ramp penalty is exactly zero even at 90 % utilization.
  */

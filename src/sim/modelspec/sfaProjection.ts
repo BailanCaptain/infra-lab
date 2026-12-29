@@ -1,7 +1,7 @@
 import type { AscendFamily } from "../rules/types";
 import type { LayerSpec, QuantPrecisionMap } from "./types";
 
-/** SFA on A2/A3. vllm-ascend v0.30.0–v0.34.0 sfa_v1.py builds wd_qkv and wu_q
+/** SFA on A2/A3. vllm-ascend v0.34.0 and main sfa_v1.py builds wd_qkv and wu_q
  * for static W8A8, then discards the source on small-budget D consumers.
  * Dynamic prolog_v3, native attention and sparse 8-bit KV are different paths.
  * Only count the two additional data matrices, not in-place views or aliases.

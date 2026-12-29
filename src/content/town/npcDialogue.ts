@@ -649,30 +649,28 @@ const ACT_2_TO_4_STATIONS: readonly NpcStationDef[] = [
     offsetFromEnclave: { dx: -0.5, dz: 4.75 },
     standOffset: { dx: -0.5, dz: 5.7 },
     greeting:
-      "在 `v0.30.0` `/v1/chat/completions` 基线示例（区别于画卷 60/280/320 ms 节点）下，快船 18 ms 先发含非空 `choices` 的空 `role` 帧，142 ms 才发首个非空正文「。」！`vllm bench serve` 的 TTFT 与客户端立即渲染下的 TTFC 各停在哪一刻？",
+      "在 `v0.34.0` `/v1/chat/completions` 基线示例（区别于画卷 60/280/320 ms 节点）下，快船 18 ms 先发含非空 `choices` 的空 `role` 帧，142 ms 才发首个非空正文「。」！`vllm bench serve` 的 TTFT 与客户端立即渲染下的 TTFC 各停在哪一刻？",
     takeaway:
-      "在 `v0.30.0` 基线中，`vllm bench serve`（chat 接口）收到首条含非空 `choices` 的 SSE 帧（含 18 ms 的空 `content` `role` 帧）即停表记客户端 TTFT（注：`v0.34.0+` 客户端已改为过滤空 `delta.content`）；而 142 ms 收到首个非空文本「。」，在客户端立即上屏无额外缓冲的教学假设下对应首次内容可见（TTFC）！",
-    formulaMono: "v0.30.0 bench TTFT: 首条含 choices 帧 (18ms; v0.34+ 滤空) · 立即渲染 TTFC: 142ms",
+      "v0.34.0 的 vllm bench serve 在 chat 接口会过滤空 delta.content。18 ms 的角色帧没有正文，142 ms 收到「。」才记 TTFT。若立即渲染，TTFC 也是 142 ms；若前端缓冲，TTFC 会更晚。",
+    formulaMono: "TTFT = 142 ms · TTFC = 142 ms + 渲染延迟",
     lessonKey: "request",
     mechanic: {
       kind: "beat-forensic",
-      promptMono:
-        "v0.30.0 chat SSE: 18ms choices:[{delta:{role:'assistant',content:''}}] · 142ms content:'。'",
+      promptMono: "18 ms · role=assistant, content='' → 142 ms · content='。'",
       suspects: [
         {
           id: "mix-metrics",
-          label: "认为 v0.30.0 vllm bench serve 也一定跳过 choices 空内容帧按 142 ms 记 TTFT",
-          logMono: "忽略压测器版本差异 (v0.30.0 vs v0.34.0+) 与前端渲染边界",
-          readoutMono: "✕ 错判版本口径! v0.30.0 bench 见首条含非空 choices 帧 (18ms) 即停表记 TTFT",
-          verdict: "v0.30.0 chat 压测遇到空 role 首帧会记出 18 ms TTFT，直到 v0.34.0+ 才过滤空 delta！",
+          label: "收到角色帧就记 TTFT，等正文出现再记 TTFC",
+          logMono: "18 ms · 收到首帧，正文为空",
+          readoutMono: "✕ 18 ms 的角色帧没有正文，压测器还在等。",
+          verdict: "检查 delta.content，只有角色信息的首帧会被过滤。",
           isRootCause: false,
         },
         {
           id: "align-ttft-ttfc",
-          label:
-            "v0.30.0 bench 见含 choices 首帧 (18ms) 记 TTFT（v0.34+ 滤空）；立即渲染下非空正文 (142ms) 为 TTFC",
-          logMono: "v0.30.0: 18 ms = first choices SSE · 142 ms = first text (immediate-render TTFC)",
-          readoutMono: "✓ 版本与渲染口径严丝合缝：v0.30.0 18ms 停 TTFT · 立即上屏假设下 142ms 停 TTFC!",
+          label: "142 ms 收到首个非空正文，立即渲染时两钟同时停表",
+          logMono: "142 ms · 收到「。」并立即显示",
+          readoutMono: "✓ TTFT 与 TTFC 均为 142 ms，前提是没有额外渲染延迟。",
           verdict: "停表精准！点下方「专题实验」还能亲手推演排队与前缀复用对首词时延的拆解。",
           isRootCause: true,
         },
@@ -955,7 +953,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
     greeting:
       "单步 `Scheduler.schedule()` 钟声响了：在途请求都要续写 1 词，晶格池偏偏 0 空块！总闸该按什么次序决断？",
     takeaway:
-      "vLLM V1 优先调度 Running 队列续写；空闲块枯竭时按默认重算（Recompute）策略抢占队尾释放物理块——且 v0.30.0 默认路径一旦本步发生抢占，当步直接跳过接纳新 Waiting 请求（无抢占时余量再纳 Waiting）。",
+      "vLLM V1 优先调度 Running 队列续写；空闲块枯竭时按默认重算（Recompute）策略抢占队尾释放物理块——且 v0.34.0 默认路径一旦本步发生抢占，当步直接跳过接纳新 Waiting 请求（无抢占时余量再纳 Waiting）。",
     formulaMono: "Running → 缺块抢占(默认重算) → 本步有抢占则跳过 Waiting；无抢占再纳 Waiting",
     mechanic: {
       kind: "tile-slot",
@@ -975,7 +973,7 @@ const ACT_5_TO_6_STATIONS: readonly NpcStationDef[] = [
           monoTag: "Running → Preempt(skip Waiting) / Admit",
           correct: true,
           readoutMono: "✓ 抢占步专心止血不纳新 · 无抢占步余量准入 Waiting · 稳守状态机!",
-          feedback: "稳坐中军帐！牢记 v0.30.0 默认一旦发生抢占，本步绝不同时放新 Waiting 进池争块。",
+          feedback: "稳坐中军帐！牢记 v0.34.0 默认一旦发生抢占，本步绝不同时放新 Waiting 进池争块。",
         },
       ],
     },
@@ -1749,7 +1747,7 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
     primaryWikiId: "ascend-env-and-serve",
     relatedWikiIds: [
       "core-cli-params",
-      "v030-release-baseline",
+      "v034-release-baseline",
       "ascend-config-system",
       "ascend-patch-system",
     ],
@@ -1779,7 +1777,7 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
           correct: true,
           readoutMono: "✓ 容器挂载齐全 · 生效参数零冲突 · 首条健康推理探活通过!",
           feedback:
-            "严谨军需官！配合全园藏书亭里的 45 枚铜轮参数词条（本幕收录图编译与运行时热更新等核心阀）核对更稳妥。",
+            "严谨军需官！配合全园藏书亭里的 54 枚铜轮参数词条（本幕收录图编译与运行时热更新等核心阀）核对更稳妥。",
         },
       ],
     },
@@ -1862,7 +1860,7 @@ const ACT_7_TO_8_STATIONS: readonly NpcStationDef[] = [
     greeting:
       "夜航警报！Rank 0、1、2 满屏都在刷 `EI0002` 集合通信超时，唯独角落里的 Rank 3 早在 120 秒前就熄了灯——提上探照灯，谁才是真凶？",
     takeaway:
-      "多卡排障铁律：先对齐全卡时钟找到「最后正常点」，逆流锁定最早抛异常的首错卡（Rank 3 录图显存分配失败）；其余卡的通信超时只是等待死卡的次生连锁反应（本题按 120 s 超时配置示例滞后告警；v0.30.0 实际默认 HCCL 超时为 1836 s）！",
+      "多卡排障铁律：先对齐全卡时钟找到「最后正常点」，逆流锁定最早抛异常的首错卡（Rank 3 录图显存分配失败）；其余卡的通信超时只是等待死卡的次生连锁反应（本题按 120 s 超时配置演示滞后告警，排查时以现场 HCCL 配置为准）！",
     formulaMono: "Align Clocks → Last Normal Point → First Fault (R3 OOM @T+0s ≪ R0–2 EI0002 @T+120s)",
     mechanic: {
       kind: "beat-forensic",

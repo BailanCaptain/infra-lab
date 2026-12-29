@@ -44,6 +44,13 @@ import {
 } from "./workbenchSimBridge";
 
 describe("workbenchSimBridge V23 view-model adapter", () => {
+  it("keeps the selected execution version when toggling short-request-first", () => {
+    for (const version of ["v0.34.0", "main"] as const) {
+      const patched = applyKnobPatchToOverrides({ version }, "shortRequestFirst", true);
+      expect(patched).toMatchObject({ version, shortRequestFirst: { enabled: true } });
+    }
+  });
+
   it("maps Stage 1 GLM-5.2 70k context blocker (547 > 448), 78+1 MTP layer disclosure, and conserved 8x8 HBM cells (P1-01 & P2-08)", () => {
     const presets = listWorkbenchModelPresets();
     expect(presets.length).toBeGreaterThan(5);

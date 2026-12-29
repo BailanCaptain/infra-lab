@@ -38,7 +38,7 @@ export const GLM52_CHALLENGE_SOURCE_META = Object.freeze({
   correctionDocUrl:
     "https://github.com/yanceng305-collab/vllm-ascend-model-performance-control/blob/bd32daf9cf1d8671d79df998740b15b11352a317/docs/vllm-ascend-performance/models/glm-5.2-w8a8/results/CORRECTION-SUPPLEMENT-BASELINE-EVIDENCE-run-20260902-140958.md",
   upstreamRuntimeNote:
-    "上游作者运行镜像为 vLLM 0.24.0+empty（A3 8 物理卡 / 16 逻辑设备）；工作台显式迁移到 v0.30.0 规则集推演。",
+    "上游作者运行镜像为 vLLM 0.24.0+empty（A3 8 物理卡 / 16 逻辑设备）；工作台显式迁移到 v0.34.0 规则集推演。",
 });
 
 const FULL_INDEXER_LAYERS = new Set<number>([

@@ -10,7 +10,7 @@ export interface ProfilePaths {
 /** Residency scenario, separate from the PG configuration/reuse ledger.
  * Assumptions for ordinary TP/DP/EP replicas: world only coordinates, singleton
  * groups have no peer, and MC2 uses a separate domain. CANN HCCL_BUFFSIZE
- * accounts for one direction. See vllm-ascend c09d3e20 utils.py:1259–1289
+ * accounts for one direction. See vllm-ascend 4fdaeb39 utils.py:1316–1345
  * and Ascend HCCL envref_07_0080. Allocation is lazy and runtime dependent.
  */
 export function profileDomains(

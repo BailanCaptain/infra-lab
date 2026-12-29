@@ -62,7 +62,7 @@ export {
 
 /**
  * Single-source canonical typed Ascend parameter & version-coupling registry.
- * Unifies all 45 `wiki/params/*.md` pages, all 95 KnobRadar interactive knobs,
+ * Unifies all 54 `wiki/params/*.md` pages, all 94 KnobRadar interactive knobs,
  * core `vllm serve` CLI flags, and every `AscendConfig` Pydantic schema field.
  */
 export const UNIFIED_ASCEND_CATALOG: readonly UnifiedAscendParamEntry[] = [
@@ -99,16 +99,6 @@ function isTopLevelAdditionalEntry(entry: UnifiedAscendParamEntry): boolean {
 export const UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET: Readonly<
   Record<UnifiedParamTargetVersion, ReadonlySet<string>>
 > = {
-  "v0.30.0": new Set(
-    UNIFIED_ASCEND_CATALOG.filter(
-      (e) => isTopLevelAdditionalEntry(e) && e.statusByVersion["v0.30.0"] === "supported",
-    ).map((e) => e.additionalConfigPath!),
-  ),
-  "v0.32.0rc": new Set(
-    UNIFIED_ASCEND_CATALOG.filter(
-      (e) => isTopLevelAdditionalEntry(e) && e.statusByVersion["v0.32.0rc"] === "supported",
-    ).map((e) => e.additionalConfigPath!),
-  ),
   "v0.34.0": new Set(
     UNIFIED_ASCEND_CATALOG.filter(
       (e) => isTopLevelAdditionalEntry(e) && e.statusByVersion["v0.34.0"] === "supported",
@@ -123,12 +113,12 @@ export const UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET: Readonly<
 
 /**
  * Genuinely derived from `UNIFIED_ASCEND_CATALOG`: top-level `--additional-config`
- * keys absent in `v0.30.0` and present in `main`.
+ * keys absent in `v0.34.0` and present in `main`.
  */
 export const UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS: readonly string[] = UNIFIED_ASCEND_CATALOG.filter(
   (e) =>
     isTopLevelAdditionalEntry(e) &&
-    e.statusByVersion["v0.30.0"] !== "supported" &&
+    e.statusByVersion["v0.34.0"] !== "supported" &&
     e.statusByVersion.main === "supported",
 ).map((e) => e.additionalConfigPath!);
 
