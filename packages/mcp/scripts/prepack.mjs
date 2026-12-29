@@ -90,19 +90,13 @@ export function runPrepack(argv = process.argv.slice(2)) {
 
   if (!verifyOnly && existsSync(monorepoBuildScript)) {
     const localTsxCli = join(repoRoot, "node_modules", "tsx", "dist", "cli.mjs");
-    if (existsSync(localTsxCli)) {
-      execFileSync(process.execPath, [localTsxCli, monorepoBuildScript], {
-        cwd: repoRoot,
-        stdio: "inherit",
-      });
-    } else {
-      const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
-      execFileSync(npxCmd, ["tsx", monorepoBuildScript], {
-        cwd: repoRoot,
-        stdio: "inherit",
-        shell: process.platform === "win32",
-      });
-    }
+    const nodeArgs = existsSync(localTsxCli)
+      ? [localTsxCli, monorepoBuildScript]
+      : ["--import", "tsx", monorepoBuildScript];
+    execFileSync(process.execPath, nodeArgs, {
+      cwd: repoRoot,
+      stdio: "inherit",
+    });
   }
 
   verifyMcpDistDir(distDir);

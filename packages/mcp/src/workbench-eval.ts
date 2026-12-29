@@ -478,13 +478,7 @@ export function evaluateWorkbenchMcpTool(
     modelInput = { configJson: evidence.sanitizedInput.model as Record<string, unknown> };
   }
 
-  const {
-    model: _m,
-    weightRevision: _wr,
-    includeVisionEncoder: rawIncludeVision,
-    version: rawVersion,
-    ...restOverrides
-  } = checked;
+  const { model: _m, includeVisionEncoder: rawIncludeVision, version: rawVersion, ...restOverrides } = checked;
   const verNorm =
     rawVersion !== undefined
       ? normalizeVersionInput(rawVersion, {

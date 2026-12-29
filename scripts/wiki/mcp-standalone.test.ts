@@ -463,13 +463,20 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     expect(multilineQuotedJson.status, multilineQuotedJson.stderr).toBe(0);
     expect(JSON.parse(multilineQuotedJson.stdout).keyMetrics.hasBlockers).toBe(false);
 
-    // Unquoted multi-command operators (newline, &&, ||, ;, |) MUST be rejected
+    // Shell redirections (>server.log 2>&1, &>server.log) succeed as a single command
+    const withRedirs = cli(args, "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 >server.log 2>&1");
+    expect(withRedirs.status, withRedirs.stderr).toBe(0);
+
+    // Unquoted multi-command operators (newline, &&, ||, ;, |, background &) and command substitutions ($(), ``) MUST be rejected
     for (const badMulti of [
       "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2\nvllm serve Qwen/Qwen3-32B --tensor-parallel-size 4\n",
       "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 && echo pwn",
       "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 ; vllm serve Qwen/Qwen3-8B",
       "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 || true",
       "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 | cat",
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 & vllm serve Qwen/Qwen3-8B",
+      'vllm serve Qwen/Qwen3-8B --served-model-name "$(vllm serve Qwen/Qwen3-32B)"',
+      'vllm serve Qwen/Qwen3-8B --served-model-name "`vllm serve Qwen/Qwen3-32B`"',
     ]) {
       const multiCmd = cli(args, badMulti);
       expect(multiCmd.status).not.toBe(0);
@@ -621,6 +628,34 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
           },
         },
       }),
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 105,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: {
+              model_type: "qwen3",
+              hidden_size: 4096,
+              intermediate_size: 12288,
+              num_hidden_layers: 36,
+              num_attention_heads: 32,
+              num_key_value_heads: 8,
+              head_dim: 128,
+              vocab_size: 151936,
+              max_position_embeddings: 32768,
+              torch_dtype: "bfloat16",
+            },
+            weightRevision: "0000000000000000000000000000000000000000",
+            cardId: "a2-64g",
+            topology: "mixed",
+            version: "v0.34.0",
+            weightPrecision: "w8a8_dynamic",
+            tpSize: 1,
+          },
+        },
+      }),
     ];
     const { exitCode, replies } = await runIsolatedStdioRpc(sharedIsolatedCli, sharedIsolatedDir, rpcReqs);
     expect(exitCode).toBe(0);
@@ -660,6 +695,14 @@ describe("Standalone zero-clone @infra-lab/mcp package (isolated out-of-repo exe
     };
     expect(boundRevReport.model.weightRevision).toBe(sampleCheckpoint.revision);
     expect(boundRevReport.model.quantSource).not.toBe("uniform-estimate");
+
+    // Custom HF config.json + unbound weightRevision surfaces unbound-checkpoint warning and blocks deploy-pack export
+    const customUnboundRevReport = parseReply(4) as {
+      cliAndExport: { canExportDeployPack: boolean; exportBlockers: string[] };
+      findings: Array<{ title: string }>;
+    };
+    expect(customUnboundRevReport.cliAndExport.canExportDeployPack).toBe(false);
+    expect(customUnboundRevReport.findings.some((f) => f.title.includes("000000000000"))).toBe(true);
   });
 
   it("compares verified parameter and behavior slices without a checkout", () => {

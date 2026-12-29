@@ -5434,6 +5434,25 @@ export function parseVllmServeCommand(
         if (typeof eplbV2.load_collection_phase === "string") {
           couplingInput.eplbLoadCollectionPhase = eplbV2.load_collection_phase;
         }
+        const hasPlacementPath =
+          eplbV2.expert_placement_path !== undefined && eplbV2.expert_placement_path !== null;
+        const isValidJsonPlacementPath = (raw: unknown): boolean => {
+          if (typeof raw !== "string") return false;
+          const trimmed = raw.trim();
+          const base = trimmed.split(/[\\/]/).pop() ?? "";
+          return trimmed.endsWith(".json") && base.length > ".json".length;
+        };
+        if (hasPlacementPath && !isValidJsonPlacementPath(eplbV2.expert_placement_path)) {
+          diagnostics.push({
+            code: "parse-invalid-config-combo",
+            severity: "error",
+            flag: "additional_config.eplb_config.expert_placement_path",
+            message:
+              "ValueError: eplb_config.expert_placement_path 必须为非空且文件名不能仅为 '.json' 的 .json 文件路径。",
+            remediation:
+              "传入完整的 .json 文件路径（例如 '/data/eplb/placement.json'），或移除 expert_placement_path。",
+          });
+        }
         if (eplbV2.mode === "static") {
           if (couplingInput.enableEplb !== true) {
             diagnostics.push({
@@ -5443,10 +5462,7 @@ export function parseVllmServeCommand(
               message: "ValueError: additional_config.eplb_config.mode='static' 要求同时开启 --enable-eplb。",
               remediation: "添加 --enable-eplb，或移除 eplb_config.mode='static'。",
             });
-          } else if (
-            typeof eplbV2.expert_placement_path !== "string" ||
-            !eplbV2.expert_placement_path.trim().endsWith(".json")
-          ) {
+          } else if (!hasPlacementPath) {
             diagnostics.push({
               code: "parse-invalid-config-combo",
               severity: "error",
@@ -5459,7 +5475,7 @@ export function parseVllmServeCommand(
         } else if (
           couplingInput.enableEplb !== true &&
           ((typeof eplbV2.load_collection_phase === "string" && eplbV2.load_collection_phase !== "all") ||
-            (eplbV2.expert_placement_path !== undefined && eplbV2.expert_placement_path !== null))
+            hasPlacementPath)
         ) {
           diagnostics.push({
             code: "parse-invalid-config-combo",
@@ -5874,6 +5890,18 @@ export function parseVllmServeCommand(
           (c) => isRecord(c) && c.kv_connector === "PreemptOffloadConnector",
         );
         if (hasPreempt) couplingInput.hasPreemptOffloadConnector = true;
+        couplingInput.kvChildConnectors = extra.connectors.map((c) => {
+          if (!isRecord(c)) return { connector: String(c) };
+          const childConn =
+            typeof c.kv_connector === "string" && c.kv_connector.trim().length > 0
+              ? c.kv_connector.trim()
+              : "";
+          const childRole = normalizeKvRole(c.kv_role);
+          return {
+            connector: childConn,
+            ...(childRole !== undefined ? { role: childRole } : {}),
+          };
+        });
       }
     }
   }

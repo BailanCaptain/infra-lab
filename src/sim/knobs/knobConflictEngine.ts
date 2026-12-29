@@ -2760,10 +2760,11 @@ function evaluateFinegrainedTpAndOffloadRules(
       selectedKvConn &&
       selectedKvConn !== "MooncakeConnectorV2" &&
       selectedKvConn !== "MooncakePushConnector" &&
-      selectedKvConn !== "AscendStoreConnector"
+      selectedKvConn !== "AscendStoreConnector" &&
+      selectedKvConn !== "MultiConnector"
     ) {
       kvppProblems.push(
-        `连接器 ${selectedKvConn} 不受支持（仅支持 MooncakeConnectorV2 / MooncakePushConnector / AscendStoreConnector）`,
+        `连接器 ${selectedKvConn} 不受支持（仅支持 MooncakeConnectorV2 / MooncakePushConnector / AscendStoreConnector / MultiConnector）`,
       );
     } else if (context.pdRole === "decode" && selectedKvConn !== "AscendStoreConnector") {
       kvppProblems.push("Mooncake Decode-only 节点必须关闭 KVPP");

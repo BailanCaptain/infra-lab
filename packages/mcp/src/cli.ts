@@ -128,6 +128,11 @@ export function validateSingleDoctorStdinCommand(rawCommand: string): void {
         i += 2;
         continue;
       }
+      if (ch === "`" || (ch === "$" && next === "(")) {
+        throw new Error(
+          "Shell command substitution ($() or backticks) is not supported on doctor --stdin; supply a single plain startup command.",
+        );
+      }
       curWord += ch;
       if (ch === '"') quote = null;
       i += 1;
@@ -150,6 +155,12 @@ export function validateSingleDoctorStdinCommand(rawCommand: string): void {
       continue;
     }
 
+    if (ch === "`" || (ch === "$" && next === "(")) {
+      throw new Error(
+        "Shell command substitution ($() or backticks) is not supported on doctor --stdin; supply a single plain startup command.",
+      );
+    }
+
     if (ch === "#" && !wordStarted) {
       while (i < normalized.length && normalized[i] !== "\n") i += 1;
       continue;
@@ -167,8 +178,21 @@ export function validateSingleDoctorStdinCommand(rawCommand: string): void {
       continue;
     }
 
-    if (ch === ";" || ch === "|" || ch === "&") {
+    if (ch === ";" || ch === "|") {
       throw new Error("Multiple startup commands on one line are not supported; supply a single command.");
+    }
+
+    if (ch === "&") {
+      if (next === "&") {
+        throw new Error("Multiple startup commands on one line are not supported; supply a single command.");
+      }
+      const isFdDupRedir =
+        (curWord.endsWith(">") || curWord.endsWith("<")) &&
+        /^(?:\d+|-)(?:$|[\s;|&<>])/.test(normalized.slice(i + 1));
+      const isCombinedOutErrRedir = !wordStarted && next === ">";
+      if (!isFdDupRedir && !isCombinedOutErrRedir) {
+        throw new Error("Multiple startup commands on one line are not supported; supply a single command.");
+      }
     }
 
     wordStarted = true;

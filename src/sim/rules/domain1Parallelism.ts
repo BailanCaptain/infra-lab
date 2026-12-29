@@ -686,6 +686,37 @@ export const domain1Rules: readonly CouplingRule[] = [
       };
     },
   },
+  {
+    id: "d1-eplb-requires-expert-parallel",
+    domain: "parallelism-moe",
+    title: "--enable-eplb 必须同时开启 --enable-expert-parallel",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L512-L524`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1282-L1304`,
+    ],
+    description:
+      "开启 --enable-eplb 时，ParallelConfig 强制要求 enable_expert_parallel=True，否则启动直接抛 ValueError: EPLB must used in expert parallelism。",
+    rationale: "专家负载均衡重排与副本周期表建立在 EP 跨卡专家分布之上，未开启专家并行时无法构建 EPLB 拓扑。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.enableEplb !== true || input.enableExpertParallel === true) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message:
+          "ValueError: EPLB must used in expert parallelism（已开启 --enable-eplb 但未传 --enable-expert-parallel / -ep）。",
+        remediation: "同时添加 --enable-expert-parallel（或简写 -ep），或移除 --enable-eplb。",
+      };
+    },
+  },
 ];
 
 export function evaluateDomain1Rules(

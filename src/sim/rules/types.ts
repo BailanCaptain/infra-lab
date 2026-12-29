@@ -245,6 +245,10 @@ export interface CouplingCheckInput {
   // PD & KV transfer
   kvConnector?: string;
   kvRole?: KvRole;
+  kvChildConnectors?: readonly {
+    readonly connector: string;
+    readonly role?: KvRole | undefined;
+  }[];
   prefillTpSize?: number;
   decodeTpSize?: number;
   sparseKvOffloadEnabled?: boolean;

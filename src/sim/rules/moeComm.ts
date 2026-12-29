@@ -70,10 +70,10 @@ function isA2UnsupportedQuantForMegaMoe(input: CouplingCheckInput): boolean {
   return /mxfp|hif8|hifloat8/.test(raw);
 }
 
-function isMegaMoeConfigCompatible(input: CouplingCheckInput, epWorldSize: number): boolean {
+function isMegaMoeModelAndConfigValid(input: CouplingCheckInput, epWorldSize: number): boolean {
   if (input.isMegaMoeSupportedByConfig === false) return false;
   if (input.isLoraEnabled) return false;
-  if (epWorldSize <= 1 || epWorldSize > 64) return false;
+  if (epWorldSize <= 1) return false;
   if (input.numExperts !== undefined && input.numExperts % epWorldSize !== 0) return false;
   if (input.numExpertsPerTok !== undefined && (input.numExpertsPerTok < 1 || input.numExpertsPerTok > 16)) {
     return false;
@@ -100,7 +100,7 @@ export function isMegaMoeActive(input: CouplingCheckInput, version: RuleVersion)
   const dp = Math.max(1, input.dpSize ?? 1);
   const pcp = Math.max(1, input.pcpSize ?? 1);
   const epWorldSize = tp * dp * pcp;
-  if (!isMegaMoeConfigCompatible(input, epWorldSize)) return false;
+  if (epWorldSize > 64 || !isMegaMoeModelAndConfigValid(input, epWorldSize)) return false;
 
   if (family === "A5" && input.isDraftModel && !isA5DraftMegaMoeQuantAllowed(input.draftMoeQuantType)) {
     return false;
@@ -123,7 +123,7 @@ export function isFusedMc2SilentlyReset(input: CouplingCheckInput, version: Rule
   const dp = Math.max(1, input.dpSize ?? 1);
   const pcp = Math.max(1, input.pcpSize ?? 1);
   const epWorldSize = tp * dp * pcp;
-  return !isMegaMoeConfigCompatible(input, epWorldSize);
+  return !isMegaMoeModelAndConfigValid(input, epWorldSize);
 }
 
 export function calculateMc2TokensCapacity(
@@ -197,7 +197,11 @@ export function calculateMc2TokensCapacity(
     maxNumTokens = Math.max(prefillCap, decodeFromShapes);
   } else if (cudagraphCaptureEnabled && input.maxCudagraphCaptureSize !== undefined) {
     maxNumTokens = input.maxCudagraphCaptureSize;
-  } else if (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0) {
+  } else if (
+    cudagraphCaptureEnabled &&
+    input.cudagraphCaptureSizes &&
+    input.cudagraphCaptureSizes.length > 0
+  ) {
     maxNumTokens = Math.max(...input.cudagraphCaptureSizes);
   } else {
     maxNumTokens = maxNumSeqs * uniformDecodeQueryLen;
@@ -215,7 +219,11 @@ export function calculateMc2TokensCapacity(
     let dispatchV2MaxTokens: number;
     if (cudagraphCaptureEnabled && input.maxCudagraphCaptureSize !== undefined) {
       dispatchV2MaxTokens = input.maxCudagraphCaptureSize;
-    } else if (input.cudagraphCaptureSizes && input.cudagraphCaptureSizes.length > 0) {
+    } else if (
+      cudagraphCaptureEnabled &&
+      input.cudagraphCaptureSizes &&
+      input.cudagraphCaptureSizes.length > 0
+    ) {
       dispatchV2MaxTokens = Math.max(...input.cudagraphCaptureSizes);
     } else {
       dispatchV2MaxTokens = maxNumSeqs * uniformDecodeQueryLen;
@@ -474,8 +482,16 @@ export function selectMoeCommMethod(
     };
   }
 
-  // Ascend A5 / 950: only MegaMoe (`enable_fused_mc2 == 2` or `== 3`) satisfies `is_mega_moe_supported()`
-  if (isMegaMoeActive(input, version)) {
+  // Ascend A5 / 950: selector returns FUSED_MC2 whenever enable_fused_mc2 in {2,3} has package + passes model/config checks
+  // (at EP <= 64 use_mega_moe=True invokes CANN MegaMoE; at EP > 64 selector still returns FUSED_MC2 and falls into FusedMC2CommImpl dispatch_ffn_combine)
+  const a5FusedSelected =
+    version !== "rfork" &&
+    isMegaMoeRequested(input.enableFusedMc2, version) &&
+    input.cannOpsTransformerAvailable !== false &&
+    input.isMegaMoeSupportedByModel !== false &&
+    isMegaMoeModelAndConfigValid(input, epWorldSize) &&
+    !(input.isDraftModel && !isA5DraftMegaMoeQuantAllowed(input.draftMoeQuantType));
+  if (a5FusedSelected) {
     const sources =
       version === "main"
         ? [
@@ -489,7 +505,10 @@ export function selectMoeCommMethod(
     return {
       version,
       method: "FUSED_MC2",
-      reason: `A5/950 启用 MegaMoe (enable_fused_mc2=${input.enableFusedMc2}) 且满足模型/配置约束，选择 FUSED_MC2。`,
+      reason:
+        epWorldSize <= 64
+          ? `A5/950 启用 MegaMoe (enable_fused_mc2=${input.enableFusedMc2}) 且满足模型/配置约束，选择 FUSED_MC2。`
+          : `A5/950 启用融合 (enable_fused_mc2=${input.enableFusedMc2}) 且 ep=${epWorldSize} > 64，选路返回 FUSED_MC2（use_mega_moe=False，回落 dispatch_ffn_combine）。`,
       mc2TokensCapacity: capacity,
       fusedMc2SilentlyReset: fusedReset,
       usedWorldSizeAcrossDpBug: false,

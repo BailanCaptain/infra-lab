@@ -1416,5 +1416,41 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         (m) => m.ruleId === "d3-non-a5-microblock-format-unsupported",
       ),
     ).toBe(true);
+
+    // 9. GPT-6.3 review regressions: A5 EP=128 > 64 keeps FUSED_MC2 (use_mega_moe=False -> dispatch_ffn_combine) without silent reset;
+    //    --enable-eplb without EP triggers d1-eplb-requires-expert-parallel; enforceEager ignores cudagraphCaptureSizes
+    const a5Ep128Input = {
+      hardwareFamily: "A5" as const,
+      isMoe: true,
+      enableExpertParallel: true,
+      tpSize: 8,
+      dpSize: 16,
+      numExperts: 256,
+      enableFusedMc2: 2 as const,
+    };
+    expect(isMegaMoeActive(a5Ep128Input, "v0.34.0")).toBe(false);
+    expect(isFusedMc2SilentlyReset(a5Ep128Input, "v0.34.0")).toBe(false);
+    expect(selectMoeCommMethod(a5Ep128Input, "v0.34.0").method).toBe("FUSED_MC2");
+
+    expect(
+      evaluateDomain1Rules({ isMoe: true, tpSize: 4, enableEplb: true }, "v0.34.0").some(
+        (m) => m.ruleId === "d1-eplb-requires-expert-parallel" && m.judgment === "error",
+      ),
+    ).toBe(true);
+
+    const eagerWithCaptureSizes = calculateMc2TokensCapacity(
+      {
+        hardwareFamily: "A3",
+        isMoe: true,
+        enableExpertParallel: true,
+        tpSize: 4,
+        enforceEager: true,
+        maxNumSeqs: 64,
+        numSpecTokens: 3,
+        cudagraphCaptureSizes: [1, 2, 4, 16],
+      },
+      "v0.34.0",
+    );
+    expect(eagerWithCaptureSizes.mc2TokensCapacity).toBe(256);
   });
 });

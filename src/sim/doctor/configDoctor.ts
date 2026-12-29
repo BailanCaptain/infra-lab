@@ -205,6 +205,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "ascend-950-architecture" },
   ],
   "d1-force-eplb-destroys-accuracy": [{ pageId: "expert-parallel" }, { pageId: "ascend-config-system" }],
+  "d1-eplb-requires-expert-parallel": [{ pageId: "expert-parallel" }, { pageId: "core-cli-params" }],
 
   // Domain 2: Batch tokens & PP / CPP
   "d2-default-batch-tokens-early-fallback": [{ pageId: "core-cli-params" }, { pageId: "chunked-prefill" }],
@@ -1037,6 +1038,18 @@ export function runSingleConfigDoctor(
       }
       if (m.ruleId === "d5-fused-mc2-clears-overlap-shared-expert") {
         effectiveInput.multistreamOverlapSharedExpert = false;
+      }
+      if (m.ruleId === "d4-finegrained-tp-capture-bound-downgrade" && m.effectiveMutation) {
+        if (m.effectiveMutation.oprojTensorParallelSize !== undefined) {
+          effectiveInput.oprojTensorParallelSize = m.effectiveMutation.oprojTensorParallelSize;
+        }
+        if (m.effectiveMutation.mlpTensorParallelSize !== undefined) {
+          effectiveInput.mlpTensorParallelSize = m.effectiveMutation.mlpTensorParallelSize;
+        }
+      }
+      if (m.ruleId === "d5-xlite-full-mode-forces-eager") {
+        effectiveInput.cudagraphMode = "NONE";
+        effectiveInput.enforceEager = true;
       }
       findings.push(ruleMatchToFinding(m, "single", opts.resolveDeepLink));
     }

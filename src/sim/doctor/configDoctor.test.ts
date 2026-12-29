@@ -2146,5 +2146,45 @@ describe("Active Ascend schema and wire compatibility", () => {
     expect(
       pdSubTpHccl.prefill.hcclEstimate?.logicalGroups.find((g) => g.groupName === "p_tp_0")?.rankCount,
     ).toBe(4);
+
+    // GPT-6.3 review regressions:
+    // (a) KVPP accepts MultiConnector wrapping valid MooncakeConnectorV2 on producer, and rejects empty MultiConnector
+    const kvppMultiOk = runSingleConfigDoctor(
+      `vllm serve /models/DeepSeek-V3 -tp 4 --compilation-config '{"cudagraph_mode":"PIECEWISE"}' --kv-transfer-config '{"kv_connector":"MultiConnector","kv_role":"kv_producer","kv_connector_extra_config":{"connectors":[{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_producer"}]}}' --additional-config '{"enable_kvpp":true}'`,
+      { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
+    );
+    expect(kvppMultiOk.errors.some((e) => e.id === "d4-kvpp-constraints")).toBe(false);
+
+    const kvppMultiEmpty = runSingleConfigDoctor(
+      `vllm serve /models/DeepSeek-V3 -tp 4 --compilation-config '{"cudagraph_mode":"PIECEWISE"}' --kv-transfer-config '{"kv_connector":"MultiConnector","kv_role":"kv_producer","kv_connector_extra_config":{"connectors":[]}}' --additional-config '{"enable_kvpp":true}'`,
+      { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
+    );
+    expect(kvppMultiEmpty.errors.some((e) => e.id === "d4-kvpp-constraints")).toBe(true);
+
+    // (b) --enable-eplb without --enable-expert-parallel raises blocker; dynamic mode rejects non-.json or bare '.json' expert_placement_path
+    const eplbWithoutEp = runSingleConfigDoctor(`vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-eplb`, {
+      mode: "full",
+      hardwareFamily: "A3",
+      version: "v0.34.0",
+    });
+    expect(eplbWithoutEp.errors.some((e) => e.id === "d1-eplb-requires-expert-parallel")).toBe(true);
+
+    for (const badPath of ["/tmp/map.txt", ".json", "/tmp/.json"]) {
+      const dynBadPath = runSingleConfigDoctor(
+        `vllm serve Qwen/Qwen3-30B-A3B -tp 4 -ep --enable-eplb --additional-config '{"eplb_config":{"mode":"dynamic","expert_placement_path":"${badPath}"}}'`,
+        { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
+      );
+      expect(dynBadPath.errors.some((e) => e.id === "parse-invalid-config-combo")).toBe(true);
+    }
+
+    // (c) d4-finegrained-tp-capture-bound-downgrade resets oproj_tensor_parallel_size=1 BEFORE HCCL domain accounting
+    const fgResetHccl = runSingleConfigDoctor(
+      `vllm serve /models/DeepSeek-V3 -tp 1 -dp 4 --max-num-seqs 64 --max-cudagraph-capture-size 32 --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer"}' --additional-config '{"finegrained_tp_config":{"oproj_tensor_parallel_size":2}}'`,
+      { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
+    );
+    expect(fgResetHccl.silentRewrites.some((r) => r.id === "d4-finegrained-tp-capture-bound-downgrade")).toBe(
+      true,
+    );
+    expect(fgResetHccl.hcclEstimate?.logicalGroups.some((g) => g.groupName === "otp")).toBe(false);
   });
 });

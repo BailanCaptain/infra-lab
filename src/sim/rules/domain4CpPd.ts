@@ -621,6 +621,10 @@ export const domain4Rules: readonly CouplingRule[] = [
       const decodeQueryLen = 1 + (input.numSpecTokens ?? 0);
       const maxStep = Math.min(input.maxNumBatchedTokens ?? 2048, (input.maxNumSeqs ?? 256) * decodeQueryLen);
       if (captureBound >= maxStep) return null;
+      const effectiveMutation: Partial<CouplingCheckInput> = {
+        ...(oproj > 1 ? { oprojTensorParallelSize: 1 } : {}),
+        ...(mlp > 1 ? { mlpTensorParallelSize: 1 } : {}),
+      };
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -630,10 +634,7 @@ export const domain4Rules: readonly CouplingRule[] = [
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
         message: `最大图捕获尺寸 (${captureBound}) 小于最大可能 Decode 步长 (${maxStep} tokens)，AscendConfig 已告警并将 oproj_tensor_parallel_size 与 mlp_tensor_parallel_size 静默重置为 1。`,
-        effectiveMutation: {
-          oprojTensorParallelSize: 1,
-          mlpTensorParallelSize: 1,
-        },
+        effectiveMutation,
         remediation: `将 max_cudagraph_capture_size 调高至 >= ${maxStep}（或降低 --max-num-seqs）。`,
       };
     },
@@ -984,15 +985,30 @@ export const domain4Rules: readonly CouplingRule[] = [
           "MooncakePushConnector",
           "AscendStoreConnector",
         ]);
-        if (!supportedConnectors.has(input.kvConnector)) {
-          errors.push(
-            `KVPP 仅支持 MooncakeConnectorV2、MooncakePushConnector 或 AscendStoreConnector（当前 '${input.kvConnector}'）`,
-          );
-        } else if (
-          (input.kvConnector === "MooncakeConnectorV2" || input.kvConnector === "MooncakePushConnector") &&
-          input.kvRole === "kv_consumer"
-        ) {
-          errors.push(`${input.kvConnector} 在 Decode 节点（kv_consumer）上必须关闭 enable_kvpp`);
+        const checkSingleConnector = (conn: string, role: CouplingCheckInput["kvRole"]): void => {
+          if (!supportedConnectors.has(conn)) {
+            errors.push(
+              `KVPP 仅支持 MooncakeConnectorV2、MooncakePushConnector 或 AscendStoreConnector（以及包含这些子连接器的非空 MultiConnector；当前 '${conn}'）`,
+            );
+          } else if (
+            (conn === "MooncakeConnectorV2" || conn === "MooncakePushConnector") &&
+            role === "kv_consumer"
+          ) {
+            errors.push(`${conn} 在 Decode 节点（kv_consumer）上必须关闭 enable_kvpp`);
+          }
+        };
+        if (input.kvConnector === "MultiConnector") {
+          if (!input.kvChildConnectors || input.kvChildConnectors.length === 0) {
+            errors.push(
+              "KVPP 使用 MultiConnector 时必须在 kv_connector_extra_config.connectors 中提供非空子连接器列表",
+            );
+          } else {
+            for (const child of input.kvChildConnectors) {
+              checkSingleConnector(child.connector, child.role ?? input.kvRole);
+            }
+          }
+        } else {
+          checkSingleConnector(input.kvConnector, input.kvRole);
         }
       }
       if (
