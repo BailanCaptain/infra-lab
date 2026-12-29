@@ -1074,13 +1074,26 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     }
   }
 
-  function hit(e: PointerEvent): Pick | null {
+  let cachedCanvasRect: DOMRect | null = null;
+  let cachedTipWidth = 120;
+  let hoverRafId = 0;
+  let pendingPointer: { clientX: number; clientY: number } | null = null;
+
+  const refreshCanvasRect = () => {
+    cachedCanvasRect = canvas.getBoundingClientRect();
+  };
+  const getCanvasRect = () => {
+    if (!cachedCanvasRect) {
+      cachedCanvasRect = canvas.getBoundingClientRect();
+    }
+    return cachedCanvasRect;
+  };
+
+  function hitAt(clientX: number, clientY: number): Pick | null {
     if (!data || !width) return null;
-    const rect = canvas.getBoundingClientRect();
-    pointer.set(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      1 - ((e.clientY - rect.top) / rect.height) * 2,
-    );
+    const rect = getCanvasRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2);
     ray.setFromCamera(pointer, camera);
     for (const hitItem of ray.intersectObjects([...pool.keys()], false)) {
       if (hitItem.instanceId === undefined) continue;
@@ -1093,7 +1106,15 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
   let down: T.Vector2 | null = null;
   const bind = (kind: keyof HTMLElementEventMap, listener: EventListener) =>
     canvas.addEventListener(kind, listener, { signal: events.signal });
+  const cancelPendingHover = () => {
+    if (hoverRafId !== 0) {
+      cancelAnimationFrame(hoverRafId);
+      hoverRafId = 0;
+    }
+    pendingPointer = null;
+  };
   const clear = () => {
+    cancelPendingHover();
     if (!hover) return;
     hover = null;
     tip.hidden = true;
@@ -1101,33 +1122,18 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     paint();
     renderer.render(scene, camera);
   };
-  bind("pointerdown", (e) => {
-    const p = e as PointerEvent;
-    down = new T.Vector2(p.clientX, p.clientY);
-    clear();
-  });
-  bind("pointerup", (e) => {
-    const p = e as PointerEvent;
-    if (down && down.distanceTo(new T.Vector2(p.clientX, p.clientY)) < 5) {
-      const target = hit(p);
-      if (target) data?.pick(target.type, target.id);
-    }
-    down = null;
-  });
-  bind("pointercancel", () => {
-    down = null;
-    clear();
-  });
-  bind("pointerleave", clear);
-  bind("pointermove", (e) => {
-    const p = e as PointerEvent;
-    if (p.buttons || p.pointerType === "touch" || !data) return;
-    const target = hit(p);
+  const flushHover = () => {
+    hoverRafId = 0;
+    const pt = pendingPointer;
+    pendingPointer = null;
+    if (!pt || !data) return;
+    const target = hitAt(pt.clientX, pt.clientY);
     if (!target) {
       clear();
       return;
     }
     const { type, id } = target;
+    let tipChanged = false;
     if (hover?.type !== type || hover.id !== id) {
       hover = target;
       canvas.style.cursor = "pointer";
@@ -1142,15 +1148,50 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
             ? `L${id}${resolved?.tag ? ` · ${resolved.tag}` : ""} · ${l?.mlp.kind === "moe" ? "MoE" : "Dense"}`
             : (data.graph.ops[id]?.name ?? "");
       tip.hidden = type === "op" && !data.overview;
+      tipChanged = true;
       paint();
       renderer.render(scene, camera);
     }
-    const rect = canvas.getBoundingClientRect();
-    tip.style.left = `${Math.max(5, Math.min(width - tip.offsetWidth - 6, p.clientX - rect.left + 12))}px`;
-    tip.style.top = `${Math.max(4, p.clientY - rect.top - 33)}px`;
+    const rect = getCanvasRect();
+    if (tipChanged && !tip.hidden) {
+      cachedTipWidth = tip.offsetWidth || cachedTipWidth;
+    }
+    tip.style.left = `${Math.max(5, Math.min(width - cachedTipWidth - 6, pt.clientX - rect.left + 12))}px`;
+    tip.style.top = `${Math.max(4, pt.clientY - rect.top - 33)}px`;
+  };
+  bind("pointerenter", refreshCanvasRect);
+  bind("pointerdown", (e) => {
+    const p = e as PointerEvent;
+    refreshCanvasRect();
+    down = new T.Vector2(p.clientX, p.clientY);
+    clear();
+  });
+  bind("pointerup", (e) => {
+    const p = e as PointerEvent;
+    if (down && down.distanceTo(new T.Vector2(p.clientX, p.clientY)) < 5) {
+      const target = hitAt(p.clientX, p.clientY);
+      if (target) data?.pick(target.type, target.id);
+    }
+    down = null;
+  });
+  bind("pointercancel", () => {
+    down = null;
+    clear();
+  });
+  bind("pointerleave", clear);
+  bind("pointermove", (e) => {
+    const p = e as PointerEvent;
+    if (p.buttons || p.pointerType === "touch" || !data) return;
+    pendingPointer = { clientX: p.clientX, clientY: p.clientY };
+    if (hoverRafId === 0) {
+      hoverRafId = requestAnimationFrame(flushHover);
+    }
   });
 
-  const resize = new ResizeObserver(layout);
+  const resize = new ResizeObserver(() => {
+    layout();
+    cachedCanvasRect = null;
+  });
   resize.observe(host);
   controls.addEventListener("change", redraw);
   const off = subscribeTheme(() => {
@@ -1164,6 +1205,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     update,
     setTime,
     dispose() {
+      cancelPendingHover();
       off();
       resize.disconnect();
       events.abort();

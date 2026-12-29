@@ -2,8 +2,8 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
-import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
 import { resolveLegacyPresetRedirect } from "../../../../../sim/modelspec/legacyRedirects";
+import { resolveModelFromHfConfigJsonFast } from "../../../../../sim/modelspec/modelResolution";
 import { ensureModelslimLoaded, isModelslimLoaded } from "../../../../../sim/modelspec/modelslim";
 import { projectDeployment } from "../../../../../sim/modelspec/workbenchPlacement";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
@@ -117,6 +117,9 @@ export function useWorkbenchController(prefetchers: {
   );
   const [urlNotice, setUrlNotice] = useState<string | null>(() => initialSnapshot.urlNotice);
   const [initialRank, setInitialRank] = useState<number | null>(() => initialParsed.initialRank);
+  const [initialPool, setInitialPool] = useState<"prefill" | "decode" | null>(
+    () => initialParsed.initialPool,
+  );
   const [highlightedKnobId, setHighlightedKnobId] = useState<string | null>(() => initialParsed.knobId);
   const [causalSegment, setCausalSegment] = useState<HbmCausalSegment | null>(null);
 
@@ -211,14 +214,6 @@ export function useWorkbenchController(prefetchers: {
 
       const resolvedCard = payload.cardId ?? hardwareFamilyToCardId(payload.hardwareFamily, cmd || dCmd);
       const decodeCard = hardwareFamilyToCardId(payload.decodeHardwareFamily, dCmd);
-      if (decodeCard && resolvedCard && decodeCard !== resolvedCard) {
-        setRestoreState({
-          kind: "unrecoverable",
-          code: "UNSUPPORTED_DUAL_HARDWARE",
-          reason: "当前统一工作台暂不支持 P/D 异构机型混部（Prefill 与 Decode 机型不同），请统一机型后重试。",
-        });
-        return;
-      }
 
       const primaryScript = cmd || dCmd || "";
       const pRes = safeParseWorkbenchScript(primaryScript);
@@ -245,7 +240,7 @@ export function useWorkbenchController(prefetchers: {
           return;
         }
         decodeAuditObj = dRes.audit;
-        decodeOv = extractDecodeOverridesFromAudit(dRes.audit);
+        decodeOv = extractDecodeOverridesFromAudit(dRes.audit, pRes.audit);
         decodeModelArg = dRes.audit.rawModelArg;
       }
 
@@ -318,6 +313,7 @@ export function useWorkbenchController(prefetchers: {
         ...pRes.audit.extractedOverrides,
         topology: isPd ? "pd" : "mixed",
         ...(resolvedCard ? { cardId: resolvedCard } : {}),
+        ...(isPd && decodeCard ? { decodeCardId: decodeCard } : {}),
         ...(payload.weightPrecision ? { weightPrecision: payload.weightPrecision } : {}),
         ...(handoffVerNorm?.ok ? { version: handoffVerNorm.effectiveVersion } : {}),
         ...decodeOv,
@@ -726,6 +722,7 @@ export function useWorkbenchController(prefetchers: {
         setPdCmdMismatchWarning(snap.pdCmdMismatchWarning);
         setUrlNotice(snap.urlNotice);
         setInitialRank(parsed.initialRank);
+        setInitialPool(parsed.initialPool);
         setHighlightedKnobId(parsed.knobId);
         if (parsed.knobId) setSettingsOpen(true);
         setSide(snap.overridesB ? parsed.side : "A");
@@ -778,6 +775,14 @@ export function useWorkbenchController(prefetchers: {
     rawTrafficCsv,
   ]);
 
+  const rawActiveVersionProvenance =
+    effectiveSide === "B" && overridesB ? versionProvenanceB : versionProvenanceA;
+  const activeVersionProvenance =
+    rawActiveVersionProvenance &&
+    rawActiveVersionProvenance.effectiveVersion === activeReport.effectiveConfig.version
+      ? rawActiveVersionProvenance
+      : null;
+
   const topologyActions = useWorkbenchTopologyActions({
     stage,
     runtime,
@@ -790,6 +795,7 @@ export function useWorkbenchController(prefetchers: {
     overridesA,
     overridesB,
     versionProvenanceB,
+    activeVersionProvenance,
     acceptTightBudgetRisk,
     reportA,
     activeReport,
@@ -978,7 +984,10 @@ export function useWorkbenchController(prefetchers: {
       setImportedAisBench(null);
       setSessionOnlyImport(true);
       setRevision((r) => r + 1);
-      syncUrl({ stage, sessionOnlyImport: true, recipe: null }, "replace");
+      syncUrl(
+        { stage, modelInput: nextModel, baseline: nextOverrides, sessionOnlyImport: true, recipe: null },
+        "replace",
+      );
       return null;
     },
     [modelPresets, modelInput, customJobs, stage, syncUrl],
@@ -987,7 +996,7 @@ export function useWorkbenchController(prefetchers: {
   const handleImportConfigJson = useCallback(
     (jsonText: string): string | null => {
       if (utf8ByteLength(jsonText) > MAX_IMPORT_JSON_BYTES) return "config.json 不能超过 1 MiB。";
-      const resolved = resolveModelFromHfConfigJson(jsonText);
+      const resolved = resolveModelFromHfConfigJsonFast(jsonText);
       if (!resolved.ok) return `config.json 校验失败：${resolved.error}`;
       const nextModel: WorkbenchModelInput = {
         configJson: jsonText,
@@ -1017,7 +1026,10 @@ export function useWorkbenchController(prefetchers: {
       setImportedAisBench(null);
       setSessionOnlyImport(true);
       setRevision((r) => r + 1);
-      syncUrl({ stage, sessionOnlyImport: true, recipe: null }, "replace");
+      syncUrl(
+        { stage, modelInput: nextModel, baseline: {}, sessionOnlyImport: true, recipe: null },
+        "replace",
+      );
       return null;
     },
     [customJobs, stage, syncUrl],
@@ -1087,14 +1099,6 @@ export function useWorkbenchController(prefetchers: {
     [viewport.siteNavRawHeight, viewport.layoutSpec.siteNavTopGapHeight, viewport.layoutSpec.marginX],
   );
 
-  const rawActiveVersionProvenance =
-    effectiveSide === "B" && overridesB ? versionProvenanceB : versionProvenanceA;
-  const activeVersionProvenance =
-    rawActiveVersionProvenance &&
-    rawActiveVersionProvenance.effectiveVersion === activeReport.effectiveConfig.version
-      ? rawActiveVersionProvenance
-      : null;
-
   return {
     searchParams,
     anchor,
@@ -1117,6 +1121,7 @@ export function useWorkbenchController(prefetchers: {
     setUrlNotice,
     activeVersionProvenance,
     initialRank,
+    initialPool,
     highlightedKnobId,
     setHighlightedKnobId,
     causalSegment,

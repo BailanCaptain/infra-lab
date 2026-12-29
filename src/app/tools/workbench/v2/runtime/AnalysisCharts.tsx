@@ -7,6 +7,7 @@ import {
   buildParetoSvgLayout,
   PARETO_UNIT_ORDER,
   PARETO_UNIT_SPECS,
+  type ParetoDataset,
   type ParetoRawPointInput,
   type ParetoThroughputUnit,
 } from "@/viz2d/workbench/v2/paretoGeometry";
@@ -291,13 +292,30 @@ export function summarizeTradeoff(a: ReplaySource, b: ReplaySource) {
           : "。当前样本的时延 P99 未见上升。";
   return heading + tailNote;
 }
+export interface LiveParetoExportExtras {
+  readonly paretoDataset: ParetoDataset;
+  readonly paretoUnit: ParetoThroughputUnit;
+  readonly paretoSloTpotMs: number | null;
+}
+
 export function AnalysisCharts({
   a,
   b,
   nameA,
   nameB,
+  paretoUnit,
+  onParetoUnitChange,
+  onParetoExportChange,
   ...props
-}: ChartProps & { a: ReplaySource; b: ReplaySource | null; nameA: string; nameB: string }) {
+}: ChartProps & {
+  a: ReplaySource;
+  b: ReplaySource | null;
+  nameA: string;
+  nameB: string;
+  paretoUnit?: ParetoThroughputUnit;
+  onParetoUnitChange?: (unit: ParetoThroughputUnit) => void;
+  onParetoExportChange?: (extras: LiveParetoExportExtras) => void;
+}) {
   const xScale = chartValueSlots(props.left.slots, 100).scale;
   return (
     <section className="wb5-charts">
@@ -311,7 +329,16 @@ export function AnalysisCharts({
           {xScale === "log2" ? "（log₂ 刻度）" : ""}
         </span>
       </div>
-      <ParetoFrontierPanel a={a} b={b} nameA={nameA} nameB={nameB} {...props} />
+      <ParetoFrontierPanel
+        a={a}
+        b={b}
+        nameA={nameA}
+        nameB={nameB}
+        {...(paretoUnit !== undefined ? { controlledUnit: paretoUnit } : {})}
+        {...(onParetoUnitChange ? { onUnitChange: onParetoUnitChange } : {})}
+        {...(onParetoExportChange ? { onParetoExportChange } : {})}
+        {...props}
+      />
       {plans.map((p) => (
         <Plot key={p.name} {...props} {...p} />
       ))}
@@ -337,11 +364,27 @@ function ParetoFrontierPanel({
   b,
   nameA,
   nameB,
-}: ChartProps & { a: ReplaySource; b: ReplaySource | null; nameA: string; nameB: string }) {
+  controlledUnit,
+  onUnitChange,
+  onParetoExportChange,
+}: ChartProps & {
+  a: ReplaySource;
+  b: ReplaySource | null;
+  nameA: string;
+  nameB: string;
+  controlledUnit?: ParetoThroughputUnit;
+  onUnitChange?: (unit: ParetoThroughputUnit) => void;
+  onParetoExportChange?: (extras: LiveParetoExportExtras) => void;
+}) {
   const hatchId = useId();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [svgSize, setSvgSize] = useState({ width: 520, height: 214 });
-  const [unit, setUnit] = useState<ParetoThroughputUnit>("chip");
+  const [internalUnit, setInternalUnit] = useState<ParetoThroughputUnit>("chip");
+  const unit = controlledUnit ?? internalUnit;
+  const setUnit = (next: ParetoThroughputUnit) => {
+    setInternalUnit(next);
+    onUnitChange?.(next);
+  };
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -382,9 +425,43 @@ function ParetoFrontierPanel({
     [b, hwA],
   );
 
+  const rightPoints = right?.points;
+  const canBootA = a.src.deployment.canBoot;
+  const canBootB = b?.src.deployment.canBoot ?? true;
   const dataset = useMemo(() => {
     const inputs: ParetoRawPointInput[] = [];
     const prefix = load.kind === "closed" ? "C=" : "QPS=";
+    const isSummarySloMet = (
+      summary: {
+        readonly outputTokPerSec: number | null;
+        readonly goodputReqPerSec: number | null;
+        readonly ttftP95Ms: number | null;
+        readonly tpotP95Ms: number | null;
+        readonly e2elP95Ms?: number | null;
+        readonly maxItlMs?: number | null;
+      },
+      canBoot: boolean,
+    ): boolean => {
+      if (!canBoot || summary.outputTokPerSec === null) return false;
+      if (load.slo.ttftMs !== null && (summary.ttftP95Ms ?? Infinity) > load.slo.ttftMs) return false;
+      if (effectiveSloMs !== null && (summary.tpotP95Ms ?? Infinity) > effectiveSloMs) return false;
+      if (
+        load.slo.e2elMs !== null &&
+        summary.e2elP95Ms !== undefined &&
+        (summary.e2elP95Ms ?? Infinity) > load.slo.e2elMs
+      ) {
+        return false;
+      }
+      if (
+        load.slo.maxItlMs !== null &&
+        summary.maxItlMs !== undefined &&
+        (summary.maxItlMs ?? Infinity) > load.slo.maxItlMs
+      ) {
+        return false;
+      }
+      if (summary.goodputReqPerSec !== null && summary.goodputReqPerSec <= 0) return false;
+      return true;
+    };
     for (const slot of left.slots) {
       const slotLabel = `${prefix}${+slot.toFixed(3)}`;
       const ptA = left.points[slot];
@@ -396,10 +473,12 @@ function ParetoFrontierPanel({
           summary: ptA.summary,
           hardware: hwA,
           selected: slot === left.x,
+          canBoot: canBootA,
+          sloMet: isSummarySloMet(ptA.summary, canBootA),
         });
       }
-      if (right && b) {
-        const ptB = right.points[slot];
+      if (rightPoints && b) {
+        const ptB = rightPoints[slot];
         if (ptB) {
           inputs.push({
             side: "B",
@@ -408,12 +487,36 @@ function ParetoFrontierPanel({
             summary: ptB.summary,
             hardware: hwB,
             selected: slot === left.x,
+            canBoot: canBootB,
+            sloMet: isSummarySloMet(ptB.summary, canBootB),
           });
         }
       }
     }
     return buildParetoDataset({ inputs, unit, sloTpotMs: effectiveSloMs });
-  }, [left.slots, left.points, left.x, right, b, load.kind, hwA, hwB, unit, effectiveSloMs]);
+  }, [
+    left.slots,
+    left.points,
+    left.x,
+    rightPoints,
+    b,
+    canBootA,
+    canBootB,
+    load.kind,
+    load.slo,
+    hwA,
+    hwB,
+    unit,
+    effectiveSloMs,
+  ]);
+
+  useEffect(() => {
+    onParetoExportChange?.({
+      paretoDataset: dataset,
+      paretoUnit: unit,
+      paretoSloTpotMs: effectiveSloMs,
+    });
+  }, [dataset, unit, effectiveSloMs, onParetoExportChange]);
 
   const sliderMaxMs = useMemo(() => {
     const maxObserved = Math.max(effectiveSloMs ?? 50, ...dataset.points.map((p) => p.tpotP95Ms));

@@ -5,15 +5,17 @@ import { nextStepAt } from "@/sim/pareto/a3/workbenchRuntime";
 import { type PlaybackClockStore, usePlaybackClock } from "../../playbackClockStore";
 import { GOLDEN_RECIPE_CONFIGS_V25, isGoldenRecipeId } from "../../v25/shell/urlCodecV25";
 import type { WorkbenchControllerResult } from "../../v25/shell/useWorkbenchController";
-import { ExperimentMenu } from "../ExperimentMenu";
+import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 
 export function RuntimeHeader({
   wb,
+  experiment,
   onDeploy,
   pause,
   children,
 }: {
   wb: WorkbenchControllerResult;
+  experiment?: ExperimentActions;
   onDeploy: () => void;
   pause: () => void;
   children: ReactNode;
@@ -37,7 +39,7 @@ export function RuntimeHeader({
         <span className="wb2-runtime-brand">推理工作台</span>
         <ExperimentMenu
           live
-          actions={wb.experiment}
+          actions={experiment ?? wb.experiment}
           label={wb.activeReport.model.displayName}
           pause={pause}
         />

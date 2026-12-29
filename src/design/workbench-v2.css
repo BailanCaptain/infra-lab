@@ -675,9 +675,7 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  transform: scale(0.84);
-  transform-origin: center;
-  line-height: 1;
+  line-height: 1.15;
   color: var(--color-ink-muted);
   white-space: nowrap;
 }
@@ -1072,14 +1070,17 @@
 }
 .wb2-controls {
   position: absolute;
-  left: 0;
-  top: 12%;
-  z-index: 3;
+  left: 6px;
+  bottom: 54px;
+  z-index: 6;
   color: var(--color-ink-muted);
   font-size: 12px;
 }
 .wb2-controls button {
-  padding: 4px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--wb-rule);
+  background: color-mix(in srgb, var(--wb-pane) 92%, transparent);
 }
 .wb2-hardware[data-single="true"] {
   flex-direction: column;
@@ -1089,7 +1090,8 @@
   min-height: 0;
 }
 .wb2-hardware[data-single="true"] .wb2-controls {
-  top: 10%;
+  top: 38px;
+  bottom: auto;
 }
 .wb2-stage[data-docked="false"] .wb2-hardware[data-single="true"] .wb2-slots {
   width: min(54%, 56vh);
@@ -1603,19 +1605,6 @@ button.wb2-seg-label {
 .wb2-foot > span:not(.wb2-check) {
   margin-right: auto;
 }
-.wb2-legend {
-  gap: 6px;
-  white-space: nowrap;
-}
-.wb2-legend i {
-  width: 1.65em;
-  height: 12px;
-  border: 1px solid var(--wb-stroke);
-  border-radius: 2px;
-}
-.wb2-legend i:not(:first-child) {
-  margin-left: 0.8em;
-}
 .wb2-check::before {
   background: var(--wb-teal);
 }
@@ -1671,10 +1660,6 @@ button.wb2-seg-label {
   }
   .wb2-summary {
     gap: 4px;
-  }
-  .wb2-legend {
-    font-size: 12px;
-    gap: 3px;
   }
   .wb2-host-group {
     padding: 6px 0 4px;
@@ -1828,32 +1813,6 @@ button.wb2-seg-label {
   color: var(--color-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-.wb2-legend-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background 120ms ease;
-}
-.wb2-legend-btn:hover,
-.wb2-legend-btn:focus-visible,
-.wb2-legend-btn[data-causal-active="true"] {
-  border-color: var(--wb-stroke);
-  background: var(--color-surface-elevated);
-  color: var(--color-ink);
-}
-.wb2-legend-btn[aria-pressed="true"] {
-  border-color: var(--color-ink);
-  font-weight: 650;
 }
 .wb2-causal-readout {
   font-size: 12.5px;

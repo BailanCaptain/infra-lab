@@ -1,5 +1,6 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { applyUnifiedToneMapping } from "@/app/three/stageCalibration";
 import { disposeThreeTree } from "@/app/wiki/scene-engine/rendererLifecycle";
 import type { DeploymentDie, DeploymentPlanSnapshot } from "@/sim/pareto/a3/workbenchSnapshots";
 import { type Point, projectToOverlay } from "@/viz2d/workbench/v2/leaderLayout";
@@ -606,9 +607,8 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     night = dark;
     scene = new T.Scene();
     scene.environment = env.texture;
-    // Keep porcelain highlights in gamut and preserve the Basalt metal grain.
-    renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = night ? 0.8 : 0.92;
+    // Unified Monograph AgX calibration token for workbench stage.
+    applyUnifiedToneMapping(renderer, "workbench", night ? "basalt" : "porcelain");
     lightStage(scene, night);
     const mat = sceneMaterials(canvas, night);
     lowBack = next.hosts.length === 1 && next.hosts[0]!.dies.some((d) => d.capacity.physicalOverflow > 0);

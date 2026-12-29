@@ -1,7 +1,7 @@
 import type { EvidenceJump } from "./MetricEvidence";
 import "../../../../../design/workbench-v2-analysis.css";
 import { Box, ChevronLeft } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCardMaxRanksPerNode } from "@/sim/modelspec/deployCards";
 import { GLM52_BASELINE_SCRIPT, GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import {
@@ -24,8 +24,9 @@ import {
   type WorkbenchDeploymentReport,
 } from "@/sim/pareto/a3/workbenchTrace";
 import { resolveCapability } from "@/sim/pareto/a3/workloadSweepEngine";
+import type { ParetoThroughputUnit } from "@/viz2d/workbench/v2/paretoGeometry";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
-import { AnalysisCharts } from "./AnalysisCharts";
+import { AnalysisCharts, type LiveParetoExportExtras } from "./AnalysisCharts";
 import { AnalysisReport, MeasurementReport } from "./AnalysisReport";
 import { ClusterComparison, PairedTrace } from "./ClusterComparison";
 import { num } from "./RuntimeDetails";
@@ -80,11 +81,18 @@ export function analysisChoices(c: Config, v: Variable) {
   const totalNodes = c.prefillInstances * pNodes + c.decodeInstances * dNodes;
 
   switch (v) {
-    case "budget":
+    case "budget": {
+      const syncDecodeBudget =
+        c.topology === "pd" &&
+        c.decodeMaxNumBatchedTokens !== undefined &&
+        c.decodeMaxNumBatchedTokens === c.maxNumBatchedTokens;
       return [2048, 4096, 8192, 16384].map((x) => ({
         name: `${num(x)} tok`,
-        patch: { maxNumBatchedTokens: x },
+        patch: syncDecodeBudget
+          ? { maxNumBatchedTokens: x, decodeMaxNumBatchedTokens: x }
+          : { maxNumBatchedTokens: x },
       }));
+    }
     case "ratio": {
       const pairs: { name: string; patch: WorkbenchConfigOverrides }[] = [];
       for (let p = 1; p * pNodes < totalNodes; p++) {
@@ -153,10 +161,87 @@ function describe(c: Config, v: Variable) {
       return c.gpuMemoryUtilization.toFixed(2);
   }
 }
+function formatPrecisionBadge(precision: string): string {
+  const upper = precision.toUpperCase();
+  if (upper === "W8A8_DYNAMIC") return "W8A8-Dyn";
+  if (upper === "FP8_BLOCK") return "FP8";
+  if (upper === "W8A8SC_310P") return "W8A8SC";
+  return upper;
+}
+
+function detectSavedPairVariable(
+  aCfg: Config,
+  bCfg: Config,
+): { readonly variable: Variable; readonly labelA: string; readonly labelB: string } {
+  if (aCfg.pdGatewayPolicy !== bCfg.pdGatewayPolicy) {
+    return {
+      variable: "gateway",
+      labelA: describe(aCfg, "gateway"),
+      labelB: describe(bCfg, "gateway"),
+    };
+  }
+  if (aCfg.prefillInstances !== bCfg.prefillInstances || aCfg.decodeInstances !== bCfg.decodeInstances) {
+    return {
+      variable: "ratio",
+      labelA: describe(aCfg, "ratio"),
+      labelB: describe(bCfg, "ratio"),
+    };
+  }
+  if ((aCfg.decodeMaxNumSeqs ?? aCfg.maxNumSeqs) !== (bCfg.decodeMaxNumSeqs ?? bCfg.maxNumSeqs)) {
+    return {
+      variable: "slots",
+      labelA: describe(aCfg, "slots"),
+      labelB: describe(bCfg, "slots"),
+    };
+  }
+  if (aCfg.maxNumBatchedTokens !== bCfg.maxNumBatchedTokens) {
+    return {
+      variable: "budget",
+      labelA: describe(aCfg, "budget"),
+      labelB: describe(bCfg, "budget"),
+    };
+  }
+  if (aCfg.tpSize !== bCfg.tpSize || aCfg.dpSize !== bCfg.dpSize) {
+    return {
+      variable: "parallel",
+      labelA: describe(aCfg, "parallel"),
+      labelB: describe(bCfg, "parallel"),
+    };
+  }
+  if (Math.abs(aCfg.gpuMemoryUtilization - bCfg.gpuMemoryUtilization) > 1e-4) {
+    return {
+      variable: "memory",
+      labelA: describe(aCfg, "memory"),
+      labelB: describe(bCfg, "memory"),
+    };
+  }
+  return {
+    variable: "budget",
+    labelA: "已保存方案 A",
+    labelB: "已保存方案 B",
+  };
+}
+
+export interface SavedAbPair {
+  readonly overridesA: WorkbenchConfigOverrides;
+  readonly overridesB: WorkbenchConfigOverrides;
+  readonly reportA: WorkbenchDeploymentReport;
+  readonly reportB: WorkbenchDeploymentReport;
+}
+
 interface Props {
   suspended: boolean;
-  onJump: (jump: EvidenceJump, load: RuntimeLoad) => void;
+  onJump: (
+    jump: EvidenceJump,
+    load: RuntimeLoad,
+    exportCtx?: {
+      sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+      chartExtras?: Readonly<Record<string, unknown>>;
+      baselineReport?: WorkbenchDeploymentReport | null;
+    },
+  ) => void;
   input: RuntimeInput;
+  savedPair?: SavedAbPair | null;
   experiment: ExperimentActions;
   initial: Mode;
   initialVariable?: "budget" | "ratio";
@@ -192,10 +277,22 @@ function preset(kind: Case, input: RuntimeInput) {
 }
 
 export function AnalysisStage(props: Props) {
-  const { experiment, input, initial, close } = props;
+  const { experiment, input, savedPair = null, initial, close } = props;
+  const savedDetected = useMemo(
+    () =>
+      savedPair
+        ? detectSavedPairVariable(savedPair.reportA.effectiveConfig, savedPair.reportB.effectiveConfig)
+        : null,
+    [savedPair],
+  );
   const [mode, change] = useState(initial);
   const [scenario, pick] = useState<Case>("current");
-  const [variable, select] = useState<Variable>(props.initialVariable ?? "budget");
+  const [useSavedPair, setUseSavedPair] = useState<boolean>(() => Boolean(savedPair && initial === "ab"));
+  const [variable, select] = useState<Variable>(
+    savedPair && initial === "ab" && savedDetected
+      ? savedDetected.variable
+      : (props.initialVariable ?? "budget"),
+  );
   const [choice, setChoice] = useState<string | null>(null);
   const [load, setLoad] = useState(input.config.load);
   const [pair, track] = useState<Pair | null>(null);
@@ -203,12 +300,22 @@ export function AnalysisStage(props: Props) {
   const [consentKey, accept] = useState("");
   const measured = experiment.measurement;
   const ab = mode === "ab";
-  const plan = useMemo(() => preset(scenario, input), [scenario, input]);
+  const preservingSavedPair = Boolean(ab && useSavedPair && savedPair && scenario === "current");
+  const plan = useMemo(() => {
+    if (preservingSavedPair && savedPair) {
+      return {
+        ...input,
+        deployment: { ...input.deployment, overrides: savedPair.overridesA },
+        config: { ...savedPair.reportA.effectiveConfig, load: input.config.load },
+      };
+    }
+    return preset(scenario, input);
+  }, [preservingSavedPair, savedPair, scenario, input]);
   const c = plan.config;
   const hasRatioAlternatives =
     analysisChoices(c, "ratio").filter((o) => o.name !== describe(c, "ratio")).length > 0;
   const effectiveVariable: Variable = variable === "ratio" && !hasRatioAlternatives ? "budget" : variable;
-  const nameA = describe(c, effectiveVariable);
+  const nameA = preservingSavedPair && savedDetected ? savedDetected.labelA : describe(c, effectiveVariable);
   const options = analysisChoices(c, effectiveVariable).filter((o) => o.name !== nameA);
   const primary =
     effectiveVariable === "budget"
@@ -223,17 +330,23 @@ export function AnalysisStage(props: Props) {
             ? "0.95"
             : null;
   const option = options.find((o) => o.name === (choice ?? primary)) ?? options[0];
+  const resolvedNameB = preservingSavedPair && savedDetected ? savedDetected.labelB : (option?.name ?? "—");
   const patch: WorkbenchConfigOverrides = option?.patch ?? {};
   const base = { ...plan, config: { ...c, load }, side: "A" as const };
-  const selectionKey = JSON.stringify([scenario, effectiveVariable, choice]);
+  const selectionKey = JSON.stringify([scenario, preservingSavedPair ? "saved" : effectiveVariable, choice]);
   const candidate = {
     ...base,
     consent: plan.consent || consentKey === selectionKey,
     side: "B" as const,
-    deployment: { ...base.deployment, overrides: { ...base.deployment.overrides, ...patch } },
+    deployment: {
+      ...base.deployment,
+      overrides:
+        preservingSavedPair && savedPair ? savedPair.overridesB : { ...base.deployment.overrides, ...patch },
+    },
   };
   function chooseCase(next: Case) {
     const cfg = preset(next, input);
+    setUseSavedPair(false);
     setLoad(cfg.config.load);
     select(next === "ratio" ? "ratio" : "budget");
     setChoice(null);
@@ -253,26 +366,46 @@ export function AnalysisStage(props: Props) {
   }, [pair, close, props.suspended]);
   const pd = c.topology === "pd";
   const topology = pd ? ratio(c.prefillInstances, c.decodeInstances) : "单机混部";
+  const precisionSummary = (() => {
+    const pStr = formatPrecisionBadge(c.weightPrecision);
+    const dRaw = pd ? (c.decodeWeightPrecision ?? c.weightPrecision) : c.weightPrecision;
+    const dStr = formatPrecisionBadge(dRaw);
+    return pd && dRaw !== c.weightPrecision ? `P:${pStr} / D:${dStr}` : pStr;
+  })();
   const label = ab
     ? scenario === "current"
-      ? "当前基线"
+      ? preservingSavedPair
+        ? "已载入 A/B 方案"
+        : "当前基线"
       : scenario === "budget"
         ? "长短混合"
         : "固定总资源: 4 台 A3 (32 卡) · 短问答"
     : "当前实验";
-  const key = [scenario, effectiveVariable, option?.name, load.kind, ab, candidate.consent].join(":");
+  const key = [
+    scenario,
+    preservingSavedPair ? "saved" : effectiveVariable,
+    resolvedNameB,
+    load.kind,
+    ab,
+    candidate.consent,
+  ].join(":");
   const current = loadValue(load);
   const choose = (x: number) => setLoad({ ...load, [load.kind === "closed" ? "concurrency" : "qps"]: x });
   const canReuse =
-    scenario === "current" && load.kind === input.config.load.kind && current === props.current.x;
+    scenario === "current" &&
+    !preservingSavedPair &&
+    load.kind === input.config.load.kind &&
+    current === props.current.x;
+  const selectOptions =
+    preservingSavedPair && resolvedNameB && !options.some((o) => o.name === resolvedNameB)
+      ? [{ name: resolvedNameB, patch: {} }, ...options]
+      : options;
   const summary = (
     <div className="wb5-config">
       <div>
         <strong>
           {label}
-          {ab && scenario === "ratio"
-            ? " "
-            : ` · ${topology} · ${c.weightPrecision.toUpperCase().replace("_DYNAMIC", "")} · `}
+          {ab && scenario === "ratio" ? " " : ` · ${topology} · ${precisionSummary} · `}
           {load.kind === "closed" ? "C=" : "QPS="}
           {+current.toFixed(3)}
         </strong>
@@ -281,8 +414,15 @@ export function AnalysisStage(props: Props) {
             <span>基准 A　{nameA}</span>→
             <label>
               实验 B
-              <select aria-label="候选 B" value={option?.name} onChange={(e) => setChoice(e.target.value)}>
-                {options.map((o) => (
+              <select
+                aria-label="候选 B"
+                value={resolvedNameB}
+                onChange={(e) => {
+                  setUseSavedPair(false);
+                  setChoice(e.target.value);
+                }}
+              >
+                {selectOptions.map((o) => (
                   <option key={o.name}>{o.name}</option>
                 ))}
               </select>
@@ -307,6 +447,7 @@ export function AnalysisStage(props: Props) {
             aria-label="对比变量"
             value={effectiveVariable}
             onChange={(e) => {
+              setUseSavedPair(false);
               select(e.target.value as Variable);
               setChoice(null);
             }}
@@ -367,7 +508,7 @@ export function AnalysisStage(props: Props) {
         }}
         accept={() => accept(selectionKey)}
         nameA={nameA}
-        nameB={option?.name ?? "—"}
+        nameB={resolvedNameB}
         change={() => {
           chooseCase("current");
           change(ab ? "report" : "ab");
@@ -437,18 +578,42 @@ function PairedSweeps({
   const snap = useMemo(() => (a && b ? comparisonSnapshot(a, b) : null), [a, b]);
   const [frame, seek] = useState<number | null>(null);
   const [expanded, expand] = useState(true);
+  const [paretoUnit, setParetoUnit] = useState<ParetoThroughputUnit>("chip");
+  const [paretoExport, setParetoExport] = useState<LiveParetoExportExtras | null>(null);
+  const handleParetoExportChange = useCallback((next: LiveParetoExportExtras) => {
+    setParetoExport((prev) =>
+      prev &&
+      prev.paretoDataset === next.paretoDataset &&
+      prev.paretoUnit === next.paretoUnit &&
+      prev.paretoSloTpotMs === next.paretoSloTpotMs
+        ? prev
+        : next,
+    );
+  }, []);
   const { experiment, close, deploy } = props;
   const measured = experiment.measurement;
   const error =
     left.failure ||
     (capability && capability.kind !== "sim" ? capability.reasons.join(" · ") : ab ? right.failure : "");
   const active = b ?? a;
+  const leftSlots = left.slots;
+  const leftPoints = left.points;
+  const leftX = left.x;
+  const rightSlots = right.slots;
+  const rightPoints = right.points;
   const exportSweepData = useMemo(() => {
-    const buildSeries = (side: "A" | "B", label: string, sw: Sweep, cards: number) => ({
+    const buildSeries = (
+      side: "A" | "B",
+      label: string,
+      slots: readonly number[],
+      points: Sweep["points"],
+      cards: number,
+      canBoot: boolean,
+    ) => ({
       side,
       label,
-      points: sw.slots.map((slot) => {
-        const pt = sw.points[slot];
+      points: slots.map((slot) => {
+        const pt = points[slot];
         const sum = pt?.summary;
         const tok = sum?.outputTokPerSec ?? null;
         return {
@@ -460,12 +625,13 @@ function PairedSweeps({
           tpotMs: sum?.tpotP95Ms ?? null,
           itlMs: sum?.itlP95Ms ?? null,
           sloMet:
-            tok === null
+            !canBoot || tok === null
               ? false
               : sum?.goodputReqPerSec !== null && sum?.goodputReqPerSec !== undefined
                 ? sum.goodputReqPerSec > 0 &&
                   (load.slo.ttftMs === null || (sum.ttftP95Ms ?? Infinity) <= load.slo.ttftMs) &&
-                  (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs)
+                  (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs) &&
+                  (load.slo.e2elMs === null || (sum.e2elP95Ms ?? Infinity) <= load.slo.e2elMs)
                 : undefined,
         };
       }),
@@ -474,22 +640,44 @@ function PairedSweeps({
     const primary = buildSeries(
       "A",
       ab && b ? `A · ${nameA}` : nameA,
-      left,
+      leftSlots,
+      leftPoints,
       a.src.deployment.hardware.totalPhysicalCards,
+      a.src.deployment.canBoot,
     );
     const comparison =
-      ab && b ? buildSeries("B", `B · ${nameB}`, right, b.src.deployment.hardware.totalPhysicalCards) : null;
+      ab && b
+        ? buildSeries(
+            "B",
+            `B · ${nameB}`,
+            rightSlots,
+            rightPoints,
+            b.src.deployment.hardware.totalPhysicalCards,
+            b.src.deployment.canBoot,
+          )
+        : null;
     return {
       axisKind: load.kind,
       axisLabel: load.kind === "closed" ? "并发请求数 C（闭环仿真）" : "请求到达率 QPS（开环仿真）",
-      slots: left.slots,
-      selectedX: left.x,
+      slots: leftSlots,
+      selectedX: leftX,
       provenance: "simulated" as const,
       provenanceDetail: "A3 离散事件调度与算子时钟多负载点扫描推演（simulated）",
       primary,
       comparison,
     };
-  }, [a, b, ab, nameA, nameB, left, right, load]);
+  }, [a, b, ab, nameA, nameB, leftSlots, leftPoints, leftX, rightSlots, rightPoints, load]);
+
+  const mergedChartExtras = useMemo(() => {
+    const baseExtras = experiment.chartExtras ?? {};
+    if (!paretoExport) return Object.keys(baseExtras).length > 0 ? baseExtras : undefined;
+    return {
+      ...baseExtras,
+      paretoDataset: paretoExport.paretoDataset,
+      paretoUnit: paretoExport.paretoUnit,
+      paretoSloTpotMs: paretoExport.paretoSloTpotMs,
+    };
+  }, [experiment.chartExtras, paretoExport]);
 
   const actions = active
     ? {
@@ -499,6 +687,7 @@ function PairedSweeps({
         report: active.src.deployment,
         baselineReport: ab && b && a ? a.src.deployment : null,
         sweepData: exportSweepData,
+        ...(mergedChartExtras ? { chartExtras: mergedChartExtras } : {}),
         jobs: active.series.jobs.map(({ input, output, arrivalMs, cachedTokens }) => ({
           input,
           output,
@@ -506,7 +695,10 @@ function PairedSweeps({
           ...(cachedTokens !== undefined ? { cachedTokens } : {}),
         })),
       }
-    : experiment;
+    : {
+        ...experiment,
+        ...(mergedChartExtras ? { chartExtras: mergedChartExtras } : {}),
+      };
   function select(x: number) {
     seek(null);
     choose(x);
@@ -598,7 +790,13 @@ function PairedSweeps({
                 <MeasurementReport run={b ?? a} measured={measured} load={load} />
               ) : (
                 <AnalysisReport
-                  onJump={(jump) => props.onJump(jump, load)}
+                  onJump={(jump) =>
+                    props.onJump(jump, load, {
+                      sweepData: exportSweepData,
+                      ...(mergedChartExtras ? { chartExtras: mergedChartExtras } : {}),
+                      baselineReport: ab && b && a ? a.src.deployment : null,
+                    })
+                  }
                   {...{ a, b, snap, load, track, expanded, expand }}
                   switchKind={(kind) => {
                     seek(null);
@@ -610,6 +808,9 @@ function PairedSweeps({
                 left={left}
                 right={b ? right : null}
                 {...{ load, a, b, nameA, nameB }}
+                paretoUnit={paretoUnit}
+                onParetoUnitChange={setParetoUnit}
+                onParetoExportChange={handleParetoExportChange}
                 choose={select}
               />
             </div>

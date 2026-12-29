@@ -18,11 +18,23 @@ export const DEPLOY_CARDS = {
 export const DEPLOY_MODEL_NAMES = {
   'qwen3-0.6b': 'Qwen3-0.6B',
   'qwen3-8b': 'Qwen3-8B',
+  'qwen3-vl-8b-instruct': 'Qwen3-VL-8B-Instruct',
   'qwen3-30b-a3b': 'Qwen3-30B-A3B',
   'qwen3-32b': 'Qwen3-32B',
+  'qwen3.5-397b-a17b': 'Qwen3.5-397B-A17B',
+  'qwen4-35b-a3b': 'Qwen4-35B-A3B',
   'deepseek-v3-mla': 'DeepSeek-V3 MLA 样例',
+  'deepseek-v3.2': 'DeepSeek-V3.2',
   'deepseek-v4-1-flash': 'DeepSeek-V4.1-Flash',
+  'deepseek-v4-1-flash-1017': 'DeepSeek-V4.1-Flash-1017',
+  'deepseek-v4-1-flash-1214': 'DeepSeek-V4.1-Flash-1214',
   'glm-5-3-flash': 'GLM-5.3-Flash',
+  'glm-5.4': 'GLM-5.4',
+  'glm-5.2-w8a8-challenge': 'GLM-5.2 (W8A8 实测基线包)',
+  'hy4': 'HY4',
+  'hy4-flash': 'Hy4-flash',
+  'minimax-m3.1-flash': 'MiniMax-M3.1-Flash',
+  'kimi-k3.1-pro': 'Kimi-K3.1-Pro',
   'custom-dense': '自定义稠密模型',
   'custom-moe': '自定义 MoE 模型',
   'custom-mla': '自定义 MLA 模型',
@@ -36,14 +48,28 @@ const LEGACY_WIRE_MODEL_MAP = {
   'engram-conditional': 'deepseek-v4-1-flash',
 };
 
+const KIMI_K31_LINEAR_MASK = Array.from({ length: 93 }, (_, i) => (i === 92 ? 0 : ((i + 1) % 4 === 0 ? 0 : 1)));
+
 export const DEPLOY_MODEL_SPECS = {
   'qwen3-0.6b': { L: 28, nH: 16, nKv: 8, moe: 0, fDense: 28, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 1, tpl: 0 },
   'qwen3-8b': { L: 36, nH: 32, nKv: 8, moe: 0, fDense: 36, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'qwen3-vl-8b-instruct': { L: 36, nH: 32, nKv: 8, moe: 0, fDense: 36, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'qwen3-32b': { L: 64, nH: 64, nKv: 8, moe: 0, fDense: 64, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'qwen3-30b-a3b': { L: 48, nH: 32, nKv: 4, moe: 1, fDense: 0, nExp: 128, topK: 8, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'qwen3.5-397b-a17b': { L: 60, nH: 32, nKv: 2, moe: 1, fDense: 0, nExp: 512, topK: 10, nShared: 1, mla: 0, csa2: 0, kda: 1, engram: 0, tie: 0, tpl: 0 },
+  'qwen4-35b-a3b': { L: 40, nH: 16, nKv: 2, moe: 1, fDense: 0, nExp: 256, topK: 8, nShared: 1, mla: 0, csa2: 0, kda: 1, engram: 1, tie: 0, tpl: 0 },
   'deepseek-v3-mla': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'deepseek-v3.2': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 0, tie: 0, tpl: 0 },
   'deepseek-v4-1-flash': { L: 40, nH: 64, nKv: 1, moe: 1, fDense: 0, nExp: 384, topK: 6, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, kvSrc: 4, kvDim: 512, csa2: 1, kda: 0, engram: 1, tie: 0, tpl: 0 },
+  'deepseek-v4-1-flash-1017': { L: 40, nH: 64, nKv: 1, moe: 1, fDense: 0, nExp: 384, topK: 6, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, kvSrc: 4, kvDim: 512, csa2: 1, kda: 0, engram: 1, tie: 0, tpl: 0 },
+  'deepseek-v4-1-flash-1214': { L: 40, nH: 64, nKv: 1, moe: 1, fDense: 0, nExp: 384, topK: 6, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, kvSrc: 4, kvDim: 512, csa2: 1, kda: 0, engram: 1, tie: 0, tpl: 0 },
   'glm-5-3-flash': { L: 45, nH: 64, nKv: 1, moe: 1, fDense: 3, nExp: 288, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 0, csa2: 1, kda: 1, engram: 0, tie: 0, tpl: 0 },
+  'glm-5.4': { L: 78, nH: 64, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'glm-5.2-w8a8-challenge': { L: 78, nH: 64, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'hy4': { L: 78, nH: 64, nKv: 1, moe: 1, fDense: 1, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'hy4-flash': { L: 42, nH: 32, nKv: 1, moe: 1, fDense: 1, nExp: 512, topK: 16, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 0, engram: 1, tie: 0, tpl: 0 },
+  'minimax-m3.1-flash': { L: 60, nH: 64, nKv: 4, moe: 1, fDense: 3, nExp: 128, topK: 4, nShared: 1, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 0 },
+  'kimi-k3.1-pro': { L: 93, nH: 96, nKv: 1, moe: 1, fDense: 1, nExp: 896, topK: 16, nShared: 2, mla: 1, kvLora: 512, qkRope: 64, csa2: 1, kda: 1, linearMask: KIMI_K31_LINEAR_MASK, engram: 0, tie: 0, tpl: 0 },
   'custom-dense': { L: 32, nH: 32, nKv: 8, moe: 0, fDense: 32, nExp: 0, topK: 0, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
   'custom-moe': { L: 48, nH: 32, nKv: 4, moe: 1, fDense: 0, nExp: 128, topK: 8, nShared: 0, mla: 0, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
   'custom-mla': { L: 61, nH: 128, nKv: 1, moe: 1, fDense: 3, nExp: 256, topK: 8, nShared: 1, mla: 1, kvLora: 512, qkRope: 64, csa2: 0, kda: 0, engram: 0, tie: 0, tpl: 1 },
@@ -163,8 +189,8 @@ export function resolveCustomSpecOverride(baseSpec, customModelRaw = null) {
     optInt(cfg, 'index_n_heads', 1, 4096, null);
     optInt(cfg, 'index_num_heads', 1, 4096, null);
     optInt(cfg, 'index_kpool', 1, 1024, null);
-    const mla = (hasFullLayer && (kvLoraExplicit !== null || ['deepseek_v2', 'deepseek_v3', 'deepseek_v32', 'deepseek_v4', 'deepseek_v41', 'glm4_moe_lite', 'glm5', 'glm5_next', 'glm5_next_text'].includes(mType))) ? 1 : 0;
-    const csa2 = (hasFullLayer && (isGlm5Next ? (cfg.index_topk !== undefined && cfg.index_topk !== null) : (isTruthyHfFlag(cfg.index_topk) || isTruthyHfFlag(cfg.dsa) || isTruthyHfFlag(cfg.csa2) || isTruthyHfFlag(cfg.use_csa2) || isTruthyHfFlag(cfg.cross_stage_attention) || isTruthyHfFlag(cfg.uses_sfa_sparse) || ['deepseek_v4', 'deepseek_v41', 'glm5'].includes(mType) || mType.includes('csa2')))) ? 1 : 0;
+    const mla = (hasFullLayer && (kvLoraExplicit !== null || ['deepseek_v2', 'deepseek_v3', 'deepseek_v32', 'deepseek_v4', 'deepseek_v41', 'deepseek_v41_text', 'glm4_moe_lite', 'glm5', 'glm5_next', 'glm5_next_text'].includes(mType))) ? 1 : 0;
+    const csa2 = (hasFullLayer && (isGlm5Next ? (cfg.index_topk !== undefined && cfg.index_topk !== null) : (isTruthyHfFlag(cfg.index_topk) || isTruthyHfFlag(cfg.dsa) || isTruthyHfFlag(cfg.csa2) || isTruthyHfFlag(cfg.use_csa2) || isTruthyHfFlag(cfg.cross_stage_attention) || isTruthyHfFlag(cfg.uses_sfa_sparse) || ['deepseek_v4', 'deepseek_v41', 'deepseek_v41_text', 'glm5'].includes(mType) || mType.includes('csa2')))) ? 1 : 0;
     const rawKvHeads = optInt(cfg, 'num_key_value_heads', 1, 512, nH);
     if (hasFullLayer && !mla && nH % rawKvHeads !== 0) throw new Error('num_key_value_heads');
     const nKv = !hasFullLayer ? linKeyHeads : (mla ? 1 : rawKvHeads);
@@ -174,8 +200,9 @@ export function resolveCustomSpecOverride(baseSpec, customModelRaw = null) {
     const fDenseRaw = optInt(cfg, 'first_k_dense_replace', 0, 512, 0);
     const mlpOnlyArr = !isGlm5Next ? optIntArr(cfg, 'mlp_only_layers', 0, L - 1, false) : null;
     const mlpOnlySet = new Set(mlpOnlyArr || []);
-    const hasMoeFreq = !isGlm5Next && cfg.moe_layer_freq !== undefined && cfg.moe_layer_freq !== null && cfg.decoder_sparse_step === undefined;
-    const sparseStep = isGlm5Next ? 1 : (cfg.decoder_sparse_step != null ? optInt(cfg, 'decoder_sparse_step', 1, 512, 1) : optInt(cfg, 'moe_layer_freq', 1, 512, 1));
+    const moeFreqArr = !isGlm5Next && Array.isArray(cfg.moe_layer_freq) ? optIntArr(cfg, 'moe_layer_freq', 0, 1, false) : null;
+    const hasMoeFreq = !isGlm5Next && !moeFreqArr && cfg.moe_layer_freq !== undefined && cfg.moe_layer_freq !== null && cfg.decoder_sparse_step === undefined;
+    const sparseStep = isGlm5Next || moeFreqArr ? 1 : (cfg.decoder_sparse_step != null ? optInt(cfg, 'decoder_sparse_step', 1, 512, 1) : optInt(cfg, 'moe_layer_freq', 1, 512, 1));
     const rawMoeMask = rawExp > 0 ? Array.from({ length: L }, (_, idx) => {
       if (isGlm5Next) {
         if (rawMlpTypes !== null) {
@@ -183,6 +210,10 @@ export function resolveCustomSpecOverride(baseSpec, customModelRaw = null) {
           return mt === 'sparse' ? 1 : 0;
         }
         return cfg.first_k_dense_replace === null ? 1 : (idx >= fDenseRaw ? 1 : 0);
+      }
+      if (moeFreqArr !== null) {
+        if (mlpOnlySet.has(idx)) return 0;
+        return idx < moeFreqArr.length ? (moeFreqArr[idx] ? 1 : 0) : (moeFreqArr.length > 0 && moeFreqArr[moeFreqArr.length - 1] ? 1 : 0);
       }
       if (rawMlpTypes !== null) {
         const mt = String(idx < rawMlpTypes.length ? rawMlpTypes[idx] : (rawMlpTypes.length > 0 ? rawMlpTypes[rawMlpTypes.length - 1] : 'sparse')).trim().toLowerCase();
@@ -203,7 +234,7 @@ export function resolveCustomSpecOverride(baseSpec, customModelRaw = null) {
     const kvLora = kvLoraExplicit ?? (isGlm5Next ? 512 : (baseSpec.kvLora ?? 512));
     const qkRope = qkRopeExplicit ?? (isGlm5Next ? 0 : (baseSpec.qkRope ?? 64));
     const kvSrcArr = optIntArr(cfg, 'kv_source_layer_ids', 0, L - 1, true);
-    const kvSrc = kvSrcArr ? new Set(kvSrcArr).size : (mType === 'deepseek_v41' && L === 40 ? 4 : 0);
+    const kvSrc = kvSrcArr ? new Set(kvSrcArr).size : ((mType === 'deepseek_v41' || mType === 'deepseek_v41_text') && L === 40 ? 4 : 0);
     const kvDim = kvSrc > 0 ? ((headDimExplicit !== null && headDimExplicit > 0) ? headDimExplicit : kvLora) : kvLora;
     const engram = (isTruthyHfFlag(cfg.use_engram) || isTruthyHfFlag(cfg.engram) || isTruthyHfFlag(cfg.engram_layers) || isTruthyHfFlag(cfg.engram_layer_ids) || isTruthyHfFlag(cfg.engram_config) || isTruthyHfFlag(cfg.engram_vocab_size) || mType.includes('engram')) ? 1 : 0;
     if (engram) {
@@ -227,7 +258,11 @@ export function resolveCustomSpecOverride(baseSpec, customModelRaw = null) {
 }
 
 export function computeDeployRankShard(plan, rankIdx, activeNodeIdx, customModelRaw = null) {
-  const spec = resolveCustomSpecOverride(DEPLOY_MODEL_SPECS[plan.modelKey] || DEPLOY_MODEL_SPECS['qwen3-8b'], customModelRaw);
+  const baseSpec =
+    (plan.presetId && DEPLOY_MODEL_SPECS[plan.presetId]) ||
+    DEPLOY_MODEL_SPECS[plan.modelKey] ||
+    DEPLOY_MODEL_SPECS['qwen3-8b'];
+  const spec = resolveCustomSpecOverride(baseSpec, customModelRaw);
   const r = Math.max(0, Math.min(plan.totalRanks - 1, Math.trunc(rankIdx)));
   const { tp, pp, dp, pcp, dcp, ep } = plan;
   const isMultiNode = plan.totalRanks > plan.ranksPerNode;
@@ -469,7 +504,11 @@ export function computeDeployArcs(plan) {
 
 export function computeRearCrossNodeExits(plan, nodeIdx, session, customModelRaw = null) {
   const exits = [];
-  const spec = resolveCustomSpecOverride(DEPLOY_MODEL_SPECS[plan.modelKey] || DEPLOY_MODEL_SPECS['qwen3-8b'], customModelRaw);
+  const baseSpec =
+    (plan.presetId && DEPLOY_MODEL_SPECS[plan.presetId]) ||
+    DEPLOY_MODEL_SPECS[plan.modelKey] ||
+    DEPLOY_MODEL_SPECS['qwen3-8b'];
+  const spec = resolveCustomSpecOverride(baseSpec, customModelRaw);
   const rpn = Math.max(1, plan.ranksPerNode);
   const nStart = nodeIdx * rpn;
   const nEnd = Math.min(plan.totalRanks, nStart + rpn);
@@ -589,7 +628,7 @@ function parseWeightAnatomyWire(raw) {
   return null;
 }
 
-function parsePoolSlice(o, modelKey, modelName, role) {
+function parsePoolSlice(o, modelKey, modelName, role, presetId = null) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
   const cardId = o.c;
   const card = DEPLOY_CARDS[cardId];
@@ -599,6 +638,8 @@ function parsePoolSlice(o, modelKey, modelName, role) {
   const okBoolFlag = (v) => v === 0 || v === 1 || typeof v === 'boolean';
   const okP = (n) => okInt(n, 1, 64);
   const okG = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 4096;
+  const weightPrecision = o.wp === undefined ? undefined : (typeof o.wp === 'string' && DEPLOY_ALLOWED_PRECISIONS.has(o.wp) ? o.wp : null);
+  if (weightPrecision === null) return null;
   const tp = o.tp;
   const pp = o.pp;
   const dp = o.dp;
@@ -672,6 +713,8 @@ function parsePoolSlice(o, modelKey, modelName, role) {
   return {
     role,
     modelKey, modelName, cardId, targetModel: card.model,
+    ...(presetId ? { presetId } : {}),
+    ...(weightPrecision !== undefined ? { weightPrecision } : {}),
     physicalSlots: card.slots, diesPerSlot: card.dies, ranksPerNode: effRanksPerNode,
     partPrefix: card.prefix, dieWord: card.dieWord,
     tp, pp, dp, pcp, dcp, ep: Boolean(o.ep),
@@ -772,13 +815,17 @@ export function parseDeployParam(raw, opts) {
       const baseName = DEPLOY_MODEL_NAMES[resolvedModelKey];
       if (!baseName || !mode) return null;
       const modelName = (!wireRedirected && typeof o.dn === 'string' && o.dn.trim().length > 0 && o.dn.trim().length <= 96) ? o.dn.trim() : baseName;
+      const rawV2Preset = (o.cc && typeof o.cc === 'object' && !Array.isArray(o.cc) && typeof o.cc.pid === 'string')
+        ? o.cc.pid.trim()
+        : null;
+      const presetId = rawV2Preset && Object.hasOwn(DEPLOY_MODEL_SPECS, rawV2Preset) ? rawV2Preset : null;
       const rawV2Version = (o.cc && typeof o.cc === 'object' && !Array.isArray(o.cc) && o.cc.vr !== undefined)
         ? o.cc.vr
         : o.vr;
       const normalizedV2Version = rawV2Version !== undefined ? normalizeDeployWireVersion(rawV2Version, activeWindow) : null;
       if (rawV2Version !== undefined && !normalizedV2Version) return null;
       if (mode === 'single') {
-        const pool = parsePoolSlice(o.pl, resolvedModelKey, modelName, 'single');
+        const pool = parsePoolSlice(o.pl, resolvedModelKey, modelName, 'single', presetId);
         if (!pool) return null;
         return {
           ...pool,
@@ -788,8 +835,8 @@ export function parseDeployParam(raw, opts) {
           connector: null, transferDirection: null, pdCrossBlocked: false, kvHeadMergeRatio: null, singleReqTransferMiB: null,
         };
       }
-      const prefill = parsePoolSlice(o.pf, resolvedModelKey, modelName, 'prefill');
-      const decode = parsePoolSlice(o.dc, resolvedModelKey, modelName, 'decode');
+      const prefill = parsePoolSlice(o.pf, resolvedModelKey, modelName, 'prefill', presetId);
+      const decode = parsePoolSlice(o.dc, resolvedModelKey, modelName, 'decode', presetId);
       if (!prefill || !decode) return null;
       const connector = o.cn !== undefined ? DEPLOY_WIRE_TO_CONNECTOR[o.cn] : 'MooncakeConnectorV1';
       if (!connector) return null;

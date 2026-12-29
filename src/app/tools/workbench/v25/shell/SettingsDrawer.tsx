@@ -111,7 +111,13 @@ function buildPrecisionOptionsForFamily(
       isNativeFloat(spec.id)
         ? "（试算）"
         : "";
-    return { value: spec.id, label: `${spec.displayLabel}${suffix}` };
+    const compactLabel =
+      spec.id === "w8a8_dynamic"
+        ? "W8A8 Dynamic（动态 INT8）"
+        : spec.id === "w8a8"
+          ? "W8A8（静态 INT8）"
+          : spec.displayLabel;
+    return { value: spec.id, label: `${compactLabel}${suffix}` };
   });
   if (opts.some((opt) => opt.value === current)) return opts;
   return [...opts, { value: current, label: `${formatPrecisionLabel(current)}（当前）` }];
@@ -300,7 +306,9 @@ export function SettingsDrawer({
   const activeCard = getAscendCalcCard(poolCardId);
   const osVisibleHbmPreset =
     activeCard.typicalVisibleHbmGiB < activeCard.hbmGiB ? activeCard.typicalVisibleHbmGiB : null;
-  const primarySupport = activeReport.ascendSupport?.primary ?? null;
+  const activePoolSupport = editingDecode
+    ? (activeReport.ascendSupport?.decode ?? activeReport.ascendSupport?.primary ?? null)
+    : (activeReport.ascendSupport?.primary ?? null);
   const visionAvailable = Boolean(activeReport.primaryPlan.visionEncoderAvailable);
   const visionLedger = activeReport.primaryPlan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(cfg.includeVisionEncoder && visionAvailable);
@@ -671,8 +679,9 @@ export function SettingsDrawer({
 
                 {osVisibleHbmPreset !== null &&
                   (() => {
+                    const sameCardForHbm = (cfg.decodeCardId ?? cfg.cardId) === cfg.cardId;
                     const activePoolHbm = editingDecode
-                      ? (cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB)
+                      ? (cfg.decodeTotalDeviceGiB ?? (sameCardForHbm ? cfg.totalDeviceGiB : undefined))
                       : cfg.totalDeviceGiB;
                     const isNominalHbm =
                       activePoolHbm === undefined || Math.abs(activePoolHbm - activeCard.hbmGiB) < 1e-3;
@@ -737,15 +746,16 @@ export function SettingsDrawer({
                 </label>
               )}
 
-              {primarySupport && (
+              {activePoolSupport && (
                 <div className="wb25-origin-disclosure wb25-mono" data-testid="wb25-support-matrix-note">
                   <span>
-                    支持矩阵（Fact #4）：{primarySupport.version} · {primarySupport.hardware} →{" "}
-                    {primarySupport.unsupported
+                    支持矩阵（{isPd ? (editingDecode ? "Decode 池 · " : "Prefill 池 · ") : ""}Fact #4）：
+                    {activePoolSupport.version} · {activePoolSupport.hardware} →{" "}
+                    {activePoolSupport.unsupported
                       ? "含不支持项（仅容量估算，已禁导出）"
-                      : primarySupport.a2Restricted
+                      : activePoolSupport.a2Restricted
                         ? "特性列仅在 A3 核验"
-                        : primarySupport.state}
+                        : activePoolSupport.state}
                   </span>
                 </div>
               )}

@@ -32,6 +32,13 @@ export function renderExecutiveSummarySection(
       : focusHost?.role.role === "prefill"
         ? "Prefill Die"
         : "Die";
+  const focusQ2 = focusHost?.role.plan.fourQuestions.q2Capacity ?? null;
+  const focusBlocksPerLane = focusDie
+    ? focusDie.capacity.availableBlocks
+    : report.kvCapacity.usableBlocksPerDpLane;
+  const focusFullCtxConcurrentSeqs = focusQ2
+    ? Math.max(0, Math.floor(focusQ2.maxConcurrencyPoint))
+    : report.kvCapacity.fullContextConcurrentSeqs;
   const activeSeries = dataset.comparison ?? dataset.primary;
   const availablePts = activeSeries.points.filter((pt) => pt.outputTokPerSec != null);
   const selectedPt = activeSeries.points.find((pt) => pt.x === dataset.selectedX);
@@ -74,7 +81,7 @@ export function renderExecutiveSummarySection(
     {
       k: "KV CACHE HEADROOM",
       v: focusDie ? gib(focusDie.capacity.kv) : "—",
-      sub: `${report.kvCapacity.usableBlocksPerDpLane.toLocaleString("en-US")} 块/Lane · 满长 ${report.kvCapacity.fullContextConcurrentSeqs} 并发`,
+      sub: `${focusBlocksPerLane.toLocaleString("en-US")} 块/Lane · 满长 ${focusFullCtxConcurrentSeqs} 并发`,
     },
     {
       k: dataset.isOpenLoopFallback ? "THROUGHPUT (CLOSED REF)" : "THROUGHPUT @ LOAD",
@@ -104,12 +111,16 @@ export function renderConfigDiffOrPoolTable(
   baselineReport?: WorkbenchDeploymentReport | null,
 ): string {
   const c = report.effectiveConfig;
+  const fmtPlanPar = (plan: WorkbenchDeploymentReport["primaryPlan"]) => {
+    const s = plan.inputSummary;
+    const parts = [`TP${s.tpSize}`, `DP${s.dpSize}`, `PP${s.ppSize}`];
+    if (s.pcpSize > 1) parts.push(`PCP${s.pcpSize}`);
+    if (s.dcpSize > 1) parts.push(`DCP${s.dcpSize}`);
+    if (s.enableEp && plan.isMoe) parts.push(`EP${s.epWorldSize}`);
+    return parts.join(" · ");
+  };
   if (baselineReport) {
     const a = baselineReport.effectiveConfig;
-    const fmtPlanPar = (plan: WorkbenchDeploymentReport["primaryPlan"]) => {
-      const s = plan.inputSummary;
-      return `TP${s.tpSize}·DP${s.dpSize}·PP${s.ppSize}·EP${s.enableEp ? s.epWorldSize : 1}`;
-    };
     const fmtRoleField = (
       r: WorkbenchDeploymentReport,
       pick: (plan: WorkbenchDeploymentReport["primaryPlan"], isDecode: boolean) => string,
@@ -204,8 +215,12 @@ export function renderConfigDiffOrPoolTable(
       ["硬件卡型", pRole?.plan.card.name ?? c.cardId, dRole?.plan.card.name ?? c.decodeCardId ?? c.cardId],
       [
         "并行切分 (TP · DP · PP · EP)",
-        `TP${c.tpSize} · DP${c.dpSize} · PP${c.ppSize} · EP${c.enableEp ? c.tpSize * c.dpSize : 1}`,
-        `TP${c.decodeTpSize ?? c.tpSize} · DP${c.decodeDpSize ?? c.dpSize} · PP${c.decodePpSize ?? c.ppSize} · EP${(c.decodeEnableEp ?? c.enableEp) ? (c.decodeTpSize ?? c.tpSize) * (c.decodeDpSize ?? c.dpSize) : 1}`,
+        pRole ? fmtPlanPar(pRole.plan) : fmtPlanPar(report.primaryPlan),
+        dRole
+          ? fmtPlanPar(dRole.plan)
+          : report.decodePlan
+            ? fmtPlanPar(report.decodePlan)
+            : fmtPlanPar(report.primaryPlan),
       ],
       [
         "权重 / KV 精度",
@@ -248,10 +263,7 @@ export function renderConfigDiffOrPoolTable(
       `${c.instanceCount}× 单机混部 · 共 ${report.hardware.totalNodes} 节点 / ${report.hardware.totalPhysicalCards} 物理卡`,
     ],
     ["目标版本 / 卡型", `${c.version} · ${report.hardware.cardName}`],
-    [
-      "并行切分",
-      `TP${c.tpSize} · DP${c.dpSize} · PP${c.ppSize} · PCP${c.pcpSize} · DCP${c.dcpSize} · EP${c.enableEp ? c.tpSize * c.dpSize : 1}`,
-    ],
+    ["并行切分", fmtPlanPar(report.primaryPlan)],
     ["权重与 KV 精度", `${c.weightPrecision} · KV=${c.kvCacheDtype} · NZ=${c.weightNzMode}`],
     [
       "上下文与批预算",
@@ -336,11 +348,24 @@ export function renderDiagnosticsAndSnapshotSection(
           })
           .join("");
 
-  const supportPrimary = report.ascendSupport?.primary;
-  const featureStr = supportPrimary?.features.map((f) => `${f.key}:${f.state}`).join(" · ") ?? "";
-  const supportHtml = supportPrimary
-    ? `<p style="margin:12px 0 0;font-size:12.5px;color:var(--ink-muted)"><strong>上游软硬件支持矩阵结论（Fact #4）：</strong><span class="mono">${esc(supportPrimary.hardware)} · ${esc(supportPrimary.version)} · state=${esc(supportPrimary.state)} · ${esc(supportPrimary.mode)}=${esc(supportPrimary.weightMark)}</span>${featureStr ? ` · <span class="mono">${esc(featureStr)}</span>` : ""} · <span class="mono">vllm-ascend@${esc(supportPrimary.env.commit.slice(0, 8))} / CANN ${esc(supportPrimary.env.cann)}</span></p>`
-    : "";
+  const supportRows: string[] = [];
+  const pushSupport = (
+    label: string,
+    sup: NonNullable<WorkbenchDeploymentReport["ascendSupport"]>["primary"],
+  ) => {
+    if (!sup) return;
+    const featureStr = sup.features.map((f) => `${f.key}:${f.state}`).join(" · ");
+    supportRows.push(
+      `<p style="margin:10px 0 0;font-size:12.5px;color:var(--ink-muted)"><strong>上游软硬件支持矩阵结论（${esc(label)} · Fact #4）：</strong><span class="mono">${esc(sup.hardware)} · ${esc(sup.version)} · state=${esc(sup.state)} · ${esc(sup.mode)}=${esc(sup.weightMark)}</span>${featureStr ? ` · <span class="mono">${esc(featureStr)}</span>` : ""} · <span class="mono">vllm-ascend@${esc(sup.env.commit.slice(0, 8))} / CANN ${esc(sup.env.cann)}</span></p>`,
+    );
+  };
+  if (report.effectiveConfig.topology === "pd") {
+    pushSupport("Prefill 池", report.ascendSupport?.primary ?? null);
+    pushSupport("Decode 池", report.ascendSupport?.decode ?? null);
+  } else {
+    pushSupport("当前部署", report.ascendSupport?.primary ?? null);
+  }
+  const supportHtml = supportRows.join("");
 
   return `<section class="block"><div class="block-head"><h2>Doctor 诊断结论与可逆实验快照</h2><span>含脱敏实验配置 JSON，可在工作台直接导入还原</span></div><div class="findings-list">${findingsHtml}</div><div class="advice-box"><strong>推荐工程动作 · ${esc(report.recommendedAction.label)}：</strong>${esc(report.recommendedAction.rationale)}</div>${supportHtml}<details class="snapshot-box"><summary>展开脱敏实验快照 JSON（支持工作台一键导入复现 · 无路径/密钥/IP）</summary><pre class="mono">${esc(sanitizedExperimentJson)}</pre></details></section>`;
 }

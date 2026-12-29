@@ -1,5 +1,4 @@
 import { DEPLOYMENT_DEFAULTS } from "@/sim/pareto/a3/workbenchSnapshots";
-import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
 import {
   type KvCacheDtype,
   sanitizeSpeculativeConfigRecord,
@@ -14,6 +13,7 @@ import {
   type LegacyPresetRedirectMatch,
   resolveLegacyPresetRedirect,
 } from "../../../../../sim/modelspec/legacyRedirects";
+import { resolveModelFromHfConfigJsonFast } from "../../../../../sim/modelspec/modelResolution";
 import { WEIGHT_PRECISION_ID_SET, type WeightPrecision } from "../../../../../sim/modelspec/precisions";
 import {
   BOOLEAN_FIELD_KEYS,
@@ -119,6 +119,7 @@ export interface ParsedV25UrlState {
   readonly visibleHbmGiB: number | null;
   readonly weightRevision: string | null;
   readonly initialRank: number | null;
+  readonly initialPool: "prefill" | "decode" | null;
   readonly knobId: string | null;
   readonly notice: string | null;
   readonly acceptTightBudgetRisk: boolean;
@@ -1004,6 +1005,8 @@ const V25_OWNED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "dCount",
   "connector",
   "pdGatewayPolicy",
+  "pdGatewayApiReplicas",
+  "payloadGiBps",
   "inflight",
   "rank",
   "layer",
@@ -1090,7 +1093,7 @@ function parseCustomModelUrlParam(
     };
   }
   const nameHint = params.get("name")?.trim() || params.get("modelName")?.trim() || undefined;
-  const resolved = resolveModelFromHfConfigJson(trimmed, { displayName: nameHint });
+  const resolved = resolveModelFromHfConfigJsonFast(trimmed, { displayName: nameHint });
   if (!resolved.ok) {
     return {
       kind: "invalid",
@@ -1195,14 +1198,13 @@ function parseExternalDeploymentOverrides(
   const hwCard = normalizeAscendCalcCardAlias(hwRaw);
   const cmdExplicitA5 =
     !explicitCard && (!hwRaw || hwRaw.trim().toLowerCase() === "a5")
-      ? (inferExplicitA5CardFromText(params.get("cmd")) ??
-        inferExplicitA5CardFromText(params.get("pcmd")) ??
-        inferExplicitA5CardFromText(params.get("dcmd")))
+      ? (inferExplicitA5CardFromText(params.get("cmd")) ?? inferExplicitA5CardFromText(params.get("pcmd")))
       : undefined;
   const card = explicitCard ?? cmdExplicitA5 ?? hwCard;
   if (card) out.cardId = card;
 
-  const verRaw = (params.get("version") ?? params.get("ver"))?.trim();
+  const verRawRaw = (params.get("version") ?? params.get("ver"))?.trim();
+  const verRaw = verRawRaw ? verRawRaw.replace(/^releases\//i, "") : undefined;
   if (verRaw) {
     const verNorm = normalizeVersionInput(verRaw, {
       allowRfork: true,
@@ -1212,7 +1214,7 @@ function parseExternalDeploymentOverrides(
     if (verNorm.ok) {
       out.version = verNorm.effectiveVersion;
       versionProvenance = {
-        requestedVersion: verNorm.requestedVersion,
+        requestedVersion: verRawRaw ?? verNorm.requestedVersion,
         effectiveVersion: verNorm.effectiveVersion,
         versionSource: verNorm.versionSource,
         wasLegacyRedirect: verNorm.wasLegacyRedirect,
@@ -1363,8 +1365,15 @@ function parseExternalDeploymentOverrides(
 
   readBoundedInstances("replicas", "instanceCount");
 
-  // Asymmetric Decode pool keys (`d.*`)
-  const decodeCard = normalizeAscendCalcCardAlias(params.get("d.card"));
+  // Asymmetric Decode pool keys (`d.*`) & `dhw` hardware family
+  const explicitDecodeCard = normalizeAscendCalcCardAlias(params.get("d.card"));
+  const dhwRaw = params.get("dhw");
+  const dhwCard = normalizeAscendCalcCardAlias(dhwRaw);
+  const dcmdExplicitA5 =
+    !explicitDecodeCard && (!dhwRaw || dhwRaw.trim().toLowerCase() === "a5")
+      ? inferExplicitA5CardFromText(params.get("dcmd"))
+      : undefined;
+  const decodeCard = explicitDecodeCard ?? dcmdExplicitA5 ?? dhwCard;
   if (decodeCard) out.decodeCardId = decodeCard;
   const dPrecisionRaw = params.get("d.precision")?.trim();
   if (dPrecisionRaw && ALLOWED_EXTERNAL_PRECISIONS.has(dPrecisionRaw as WeightPrecision)) {
@@ -1410,6 +1419,14 @@ function parseExternalDeploymentOverrides(
   const gwPolicyRaw = params.get("pdGatewayPolicy")?.trim();
   if (gwPolicyRaw === "round-robin-proxy" || gwPolicyRaw === "motor-kv-aware") {
     out.pdGatewayPolicy = gwPolicyRaw;
+  }
+  const gwReplicas = parseBoundedInt(params.get("pdGatewayApiReplicas"), 1, MAX_INSTANCES_PER_ROLE);
+  if (gwReplicas !== null) {
+    out.pdGatewayApiReplicas = gwReplicas;
+  }
+  const payloadBw = parseFiniteNumber(params.get("payloadGiBps"));
+  if (payloadBw !== null && payloadBw > 0 && payloadBw <= 4096) {
+    out.payloadGiBps = Number(payloadBw.toFixed(3));
   }
 
   const connectorRaw = params.get("connector")?.trim();
@@ -1596,6 +1613,9 @@ export function parseV25UrlParams(
   let externalWorkload = parseExternalWorkload(params);
 
   const initialRank = parseBoundedInt(params.get("rank"), 0, MAX_ROLE_WORLD_SIZE - 1);
+  const rawPoolParam = params.get("pool")?.trim().toLowerCase();
+  const initialPool: "prefill" | "decode" | null =
+    rawPoolParam === "prefill" || rawPoolParam === "decode" ? rawPoolParam : null;
   const knobRaw = params.get("knob")?.trim() ?? "";
   const knobId = knobRaw && /^[A-Za-z0-9._-]{1,80}$/.test(knobRaw) ? knobRaw : null;
 
@@ -1739,6 +1759,7 @@ export function parseV25UrlParams(
     visibleHbmGiB,
     weightRevision,
     initialRank,
+    initialPool,
     knobId,
     notice,
     acceptTightBudgetRisk,

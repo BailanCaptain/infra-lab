@@ -67,6 +67,7 @@ export interface WorkbenchTopologyActionsInput {
   readonly overridesA: WorkbenchConfigOverrides;
   readonly overridesB: WorkbenchConfigOverrides | null;
   readonly versionProvenanceB?: VersionProvenance | null;
+  readonly activeVersionProvenance?: VersionProvenance | null;
   readonly acceptTightBudgetRisk: boolean;
   readonly reportA: WorkbenchDeploymentReport;
   readonly activeReport: WorkbenchDeploymentReport;
@@ -107,6 +108,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     overridesA,
     overridesB,
     versionProvenanceB,
+    activeVersionProvenance,
     acceptTightBudgetRisk,
     reportA,
     activeReport,
@@ -199,17 +201,16 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setAcceptTightBudgetRisk(accepted);
       setOverridesB(nextB);
       setSide(nextB ? "B" : "A");
-      if (stage === "live")
-        syncUrl(
-          {
-            stage,
-            side: nextB ? "B" : "A",
-            overridesB: nextB,
-            recipe: null,
-            acceptTightBudgetRisk: accepted,
-          },
-          "replace",
-        );
+      syncUrl(
+        {
+          stage,
+          side: nextB ? "B" : "A",
+          overridesB: nextB,
+          recipe: null,
+          acceptTightBudgetRisk: accepted,
+        },
+        "replace",
+      );
       setRevision((r) => r + 1);
     },
     [
@@ -240,13 +241,25 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setActiveRecipe(null);
       if (overridesB && areOverridesEqual(overridesB, target)) {
         setSide("B");
+        syncUrl({ stage, side: "B", overridesB: target, recipe: null }, "replace");
         return;
       }
       setOverridesB(target);
       setSide("B");
+      syncUrl({ stage, side: "B", overridesB: target, recipe: null }, "replace");
       setRevision((r) => r + 1);
     },
-    [overridesA, overridesB, setImportedAisBench, setActiveRecipe, setOverridesB, setSide, setRevision],
+    [
+      overridesA,
+      overridesB,
+      stage,
+      syncUrl,
+      setImportedAisBench,
+      setActiveRecipe,
+      setOverridesB,
+      setSide,
+      setRevision,
+    ],
   );
 
   const handleRevertB = useCallback(() => {
@@ -342,8 +355,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       const nextB = areOverridesEqual(overridesA, nextOv) ? null : nextOv;
       setOverridesB(nextB);
       setSide(nextB ? "B" : "A");
-      if (stage === "live")
-        syncUrl({ stage, side: nextB ? "B" : "A", overridesB: nextB, recipe: null }, "replace");
+      syncUrl({ stage, side: nextB ? "B" : "A", overridesB: nextB, recipe: null }, "replace");
       setActiveRecipe(null);
       setRevision((r) => r + 1);
     },
@@ -446,6 +458,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     jobs: customJobs,
     load: runtimeLoad,
     measurement,
+    versionProvenance: activeVersionProvenance ?? null,
     exportBlockedReason: pdCmdMismatchWarning ?? activeReport.effectiveConfig.exportBlockReasons?.[0] ?? null,
     openModel: () => {
       setMeasurement(null);

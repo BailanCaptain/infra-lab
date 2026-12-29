@@ -31,6 +31,10 @@ export interface ParetoRawPointInput {
   >;
   readonly hardware: ParetoHardwareScale;
   readonly selected?: boolean | undefined;
+  /** Optional explicit bootability gate (`canBoot === false` marks point infeasible). */
+  readonly canBoot?: boolean | undefined;
+  /** Optional explicit multi-metric SLO gate (`sloMet === false` marks point infeasible). */
+  readonly sloMet?: boolean | undefined;
 }
 
 export interface ParetoDataPoint {
@@ -244,9 +248,33 @@ export interface ParetoDataset {
   readonly frontierA: readonly ParetoDataPoint[];
   readonly frontierB: readonly ParetoDataPoint[];
   readonly combinedFrontier: readonly ParetoDataPoint[];
+  /** Recommended Pareto knee strictly within `canBoot && sloMet` feasible frontier points. */
+  readonly kneePoint: ParetoDataPoint | null;
   readonly feasibleCountA: number;
   readonly feasibleCountB: number;
   readonly displacement: ParetoAbDisplacement | null;
+}
+
+/**
+ * Select the knee point along a sorted feasible Pareto frontier (strictly `canBoot && sloMet`).
+ * Maximizes the geometric balance of normalized interactivity and throughput on the frontier.
+ */
+export function selectParetoKneePoint(frontier: readonly ParetoDataPoint[]): ParetoDataPoint | null {
+  const feasible = frontier.filter((p) => p.feasible);
+  if (feasible.length === 0) return null;
+  if (feasible.length === 1) return feasible[0]!;
+  const maxX = Math.max(...feasible.map((p) => p.interactivityTokPerSecUser), 1e-9);
+  const maxY = Math.max(...feasible.map((p) => p.throughput), 1e-9);
+  let best = feasible[0]!;
+  let bestScore = -1;
+  for (const p of feasible) {
+    const score = (p.interactivityTokPerSecUser / maxX) * (p.throughput / maxY);
+    if (score > bestScore + 1e-9) {
+      bestScore = score;
+      best = p;
+    }
+  }
+  return best;
 }
 
 /**
@@ -274,11 +302,13 @@ export function buildParetoDataset(params: {
     const rawY = input.summary.outputTokPerSec;
     if (x === null || typeof rawY !== "number" || !Number.isFinite(rawY) || rawY < 0) continue;
     const y = scaleThroughputByUnit(rawY, unit, input.hardware);
-    const feasible = zeroGateUnsatisfiable
-      ? false
-      : sloGateInteractivity === null
-        ? true
-        : x >= sloGateInteractivity - 1e-9;
+    const bootAndSloAllowed = input.canBoot !== false && input.sloMet !== false;
+    const feasible =
+      !bootAndSloAllowed || zeroGateUnsatisfiable
+        ? false
+        : sloGateInteractivity === null
+          ? true
+          : x >= sloGateInteractivity - 1e-9;
     raw.push({ input, interactivity: x, throughput: y, feasible });
   }
 
@@ -347,6 +377,7 @@ export function buildParetoDataset(params: {
     frontierA: Object.freeze(frontierA),
     frontierB: Object.freeze(frontierB),
     combinedFrontier: Object.freeze(combinedFrontier),
+    kneePoint: selectParetoKneePoint(combinedFrontier),
     feasibleCountA: pointsA.filter((p) => p.feasible).length,
     feasibleCountB: pointsB.filter((p) => p.feasible).length,
     displacement,

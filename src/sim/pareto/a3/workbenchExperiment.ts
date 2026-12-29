@@ -193,12 +193,14 @@ export function saveExperiment(
       ...(unmodeledParams.length > 0 ? [`启动脚本包含未建模执行参数（${unmodeledParams.join("、")}）`] : []),
     ]),
   ).slice(0, 8);
+  const normalizedRequestedVer = provenance?.requestedVersion?.trim().replace(/^releases\//i, "");
   const preserveRequestedVersion =
     provenance &&
     provenance.wasLegacyRedirect &&
     provenance.effectiveVersion === rawOverrides.version &&
-    (WIRE_RULE_VERSIONS as readonly string[]).includes(provenance.requestedVersion)
-      ? (provenance.requestedVersion as (typeof WIRE_RULE_VERSIONS)[number])
+    normalizedRequestedVer &&
+    (WIRE_RULE_VERSIONS as readonly string[]).includes(normalizedRequestedVer)
+      ? (normalizedRequestedVer as (typeof WIRE_RULE_VERSIONS)[number])
       : undefined;
   const overrides = {
     ...rawOverrides,

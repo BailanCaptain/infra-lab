@@ -28,13 +28,13 @@ import {
 import type { WorkbenchPlayableSource } from "../../../../../sim/pareto/a3/workbenchV2Query";
 import { DEFAULT_V25_SLO, type Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import { matchDeployPresetModelKey } from "../../../../model/presetModelMatcher";
-import { decodeSafeDoctorCmdParam } from "../../../workbenchHandoff";
 import {
   checkWorkbenchDeploymentBounds,
   GLM52_CHALLENGE_ID,
   parseWorkbenchScript,
   type WorkbenchModelPresetOption,
 } from "../../workbenchDeployBridge";
+import { decodeSafeDoctorCmdParamFast } from "../../workbenchHandoffLite";
 import {
   type ExternalWorkloadV25,
   type ParsedV25UrlError,
@@ -168,20 +168,77 @@ export function extractDecodeOverridesFromAudit(
 ): Partial<WorkbenchConfigOverrides> {
   const ex = dAudit.extractedOverrides;
   const out: Record<string, unknown> = {};
+  const isStandaloneDecodeCmd = Boolean(pAudit && pAudit !== dAudit);
+
+  // Materialize explicit CLI defaults for standalone `dcmd` so Decode NEVER silently inherits
+  // Prefill's card IDs, parallelism, EP, or eager/cudagraph flags.
   if (ex.tpSize !== undefined) out.decodeTpSize = ex.tpSize;
+  else if (isStandaloneDecodeCmd) out.decodeTpSize = 1;
+
   if (ex.dpSize !== undefined) out.decodeDpSize = ex.dpSize;
+  else if (isStandaloneDecodeCmd) out.decodeDpSize = 1;
+
   if (ex.dpLocalSize !== undefined) out.decodeDpLocalSize = ex.dpLocalSize;
+
   if (ex.ppSize !== undefined) out.decodePpSize = ex.ppSize;
+  else if (isStandaloneDecodeCmd) out.decodePpSize = 1;
+
   if (ex.pcpSize !== undefined) out.decodePcpSize = ex.pcpSize;
+  else if (isStandaloneDecodeCmd) out.decodePcpSize = 1;
+
   if (ex.dcpSize !== undefined) out.decodeDcpSize = ex.dcpSize;
+  else if (isStandaloneDecodeCmd) out.decodeDcpSize = 1;
+
   if (ex.enableEp !== undefined) out.decodeEnableEp = ex.enableEp;
+  else if (isStandaloneDecodeCmd) out.decodeEnableEp = false;
+
+  if (ex.visibleDevices !== undefined) out.decodeVisibleDevices = ex.visibleDevices;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.visibleDevices !== undefined) {
+    out.decodeVisibleDevices = [];
+  }
+
   if (ex.maxNumSeqs !== undefined) out.decodeMaxNumSeqs = ex.maxNumSeqs;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.maxNumSeqs !== undefined) {
+    out.decodeMaxNumSeqs = 256;
+  }
+
   if (ex.maxNumBatchedTokens !== undefined) out.decodeMaxNumBatchedTokens = ex.maxNumBatchedTokens;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.maxNumBatchedTokens !== undefined) {
+    out.decodeMaxNumBatchedTokens = 8192;
+  }
+
   if (ex.gpuMemoryUtilization !== undefined) out.decodeGpuMemoryUtilization = ex.gpuMemoryUtilization;
+  else if (isStandaloneDecodeCmd && pAudit?.extractedOverrides.gpuMemoryUtilization !== undefined) {
+    out.decodeGpuMemoryUtilization = 0.9;
+  }
+
   if (ex.maxModelLen !== undefined) out.decodeMaxModelLen = ex.maxModelLen;
-  if (ex.weightPrecision !== undefined) out.decodeWeightPrecision = ex.weightPrecision;
-  if (ex.cudagraphMode !== undefined) out.decodeCudagraphMode = ex.cudagraphMode;
-  if (ex.enforceEager !== undefined) out.decodeEnforceEager = ex.enforceEager;
+
+  const dQuantEntry = dAudit.entries.find((e) => e.name === "--quantization");
+  if (ex.weightPrecision !== undefined) {
+    out.decodeWeightPrecision = ex.weightPrecision;
+  } else if (
+    isStandaloneDecodeCmd &&
+    !dQuantEntry &&
+    pAudit?.extractedOverrides.weightPrecision !== undefined &&
+    pAudit.extractedOverrides.weightPrecision !== "bf16" &&
+    pAudit.extractedOverrides.weightPrecision !== "fp16"
+  ) {
+    out.decodeWeightPrecision = ex.activationDtype === "float16" ? "fp16" : "bf16";
+  }
+
+  if (ex.enforceEager !== undefined) {
+    out.decodeEnforceEager = ex.enforceEager;
+  } else if (isStandaloneDecodeCmd) {
+    out.decodeEnforceEager = ex.cudagraphMode === "NONE";
+  }
+
+  if (ex.cudagraphMode !== undefined) {
+    out.decodeCudagraphMode = ex.cudagraphMode;
+  } else if (isStandaloneDecodeCmd) {
+    out.decodeCudagraphMode = ex.enforceEager ? "NONE" : "PIECEWISE";
+  }
+
   if (ex.numSpecTokens !== undefined) out.decodeNumSpecTokens = ex.numSpecTokens;
   if (ex.speculativeConfig !== undefined) out.decodeSpeculativeConfig = ex.speculativeConfig;
   if (ex.kvConnector !== undefined) {
@@ -283,20 +340,10 @@ export function detectPdCmdMismatch(
   }
   const refPresetId = pPreset ?? dPreset;
   const refCat = refPresetId && refPresetId !== GLM52_CHALLENGE_ID ? getCatalogModel(refPresetId) : undefined;
-  const defaultWeightPrecision =
-    refPresetId === GLM52_CHALLENGE_ID
-      ? "w8a8_dynamic"
-      : (refCat?.source.quantHint?.suggestedPrecision ??
-        (refCat && refCat.backbone > 100e9 ? "w8a8_dynamic" : "bf16"));
   const defaultActivationDtype = refCat?.spec.dtype === "float16" ? "float16" : "bfloat16";
 
   const pOv = pAudit.extractedOverrides;
   const dOv = dAudit.extractedOverrides;
-  const pWeight = pOv.weightPrecision ?? defaultWeightPrecision;
-  const dWeight = dOv.weightPrecision ?? defaultWeightPrecision;
-  if (pWeight !== dWeight) {
-    conflicts.push(`权重精度不同（P: ${pWeight} vs D: ${dWeight}）`);
-  }
   const pAct = pOv.activationDtype ?? defaultActivationDtype;
   const dAct = dOv.activationDtype ?? defaultActivationDtype;
   if (pAct !== dAct) {
@@ -309,6 +356,22 @@ export function detectPdCmdMismatch(
   }
   if (pOv.kvConnector && dOv.kvConnector && pOv.kvConnector !== dOv.kvConnector) {
     conflicts.push(`KV 连接器不同（P: ${pOv.kvConnector} vs D: ${dOv.kvConnector}）`);
+  }
+  const pQuantEntry = pAudit.entries.find((e) => e.name === "--quantization");
+  const dQuantEntry = dAudit.entries.find((e) => e.name === "--quantization");
+  if (
+    dQuantEntry &&
+    dOv.weightPrecision === undefined &&
+    (pOv.weightPrecision !== undefined || pQuantEntry?.rawValue !== dQuantEntry.rawValue)
+  ) {
+    conflicts.push(
+      `D 池显式指定 --quantization ${dQuantEntry.rawValue} 但无法从路径/参数唯一确定权重精度（需显式指定 d.precision 后再导出）`,
+    );
+  }
+  if (pQuantEntry && pOv.weightPrecision === undefined && dOv.weightPrecision !== undefined) {
+    conflicts.push(
+      `P 池显式指定 --quantization ${pQuantEntry.rawValue} 但无法唯一确定权重精度（需显式指定 precision 后再导出）`,
+    );
   }
   if (dAudit.unmodeledParams.length > 0) {
     conflicts.push(`D 池含未建模参数（${dAudit.unmodeledParams.map((p) => p.name).join("、")}）`);
@@ -383,6 +446,7 @@ export function resolveWorkbenchUrlSnapshot(
   );
 
   let primaryCmdText: string | null = null;
+  let decodeCmdText: string | null = null;
   let primaryAudit: ParsedWorkbenchScript | null = null;
   let decodeAudit: ParsedWorkbenchScript | null = null;
   let doctorPreset: DoctorPreset | null = null;
@@ -390,8 +454,8 @@ export function resolveWorkbenchUrlSnapshot(
 
   if (!parseError) {
     if (hasExplicitPdCmd) {
-      const pDecoded = rawPcmdParam ? decodeSafeDoctorCmdParam(rawPcmdParam) : null;
-      const dDecoded = rawDcmdParam ? decodeSafeDoctorCmdParam(rawDcmdParam) : null;
+      const pDecoded = rawPcmdParam ? decodeSafeDoctorCmdParamFast(rawPcmdParam) : null;
+      const dDecoded = rawDcmdParam ? decodeSafeDoctorCmdParamFast(rawDcmdParam) : null;
       if ((rawPcmdParam && !pDecoded) || (rawDcmdParam && !dDecoded)) {
         parseError = {
           code: "INVALID_COMMAND_PARAM",
@@ -400,49 +464,45 @@ export function resolveWorkbenchUrlSnapshot(
       } else {
         const hwCard = hardwareFamilyToCardId(params.get("hw"), pDecoded);
         const dhwCard = hardwareFamilyToCardId(params.get("dhw"), dDecoded);
-        if (dhwCard && hwCard && dhwCard !== hwCard) {
-          parseError = {
-            code: "UNSUPPORTED_DUAL_HARDWARE",
-            reason: "当前统一工作台暂不支持 P/D 异构机型混部（hw 与 dhw 不同），请统一机型后重试。",
-          };
-        } else {
-          if (pDecoded) {
-            const pRes = safeParseWorkbenchScript(pDecoded);
-            if (!pRes.ok) {
-              parseError = {
-                code: "INVALID_COMMAND_PARAM",
-                reason: `Prefill 启动命令解析失败：${pRes.reason}`,
-              };
-            } else {
-              primaryCmdText = pDecoded;
-              primaryAudit = pRes.audit;
-            }
-          }
-          if (!parseError && dDecoded) {
-            const dRes = safeParseWorkbenchScript(dDecoded);
-            if (!dRes.ok) {
-              parseError = {
-                code: "INVALID_COMMAND_PARAM",
-                reason: `Decode 启动命令解析失败：${dRes.reason}`,
-              };
-            } else {
-              decodeAudit = dRes.audit;
-              if (!primaryCmdText) {
-                primaryCmdText = dDecoded;
-                primaryAudit = dRes.audit;
-              }
-            }
-          }
-          if (!parseError) {
-            extraOverrides = {
-              topology: "pd",
-              ...(decodeAudit ? extractDecodeOverridesFromAudit(decodeAudit, primaryAudit) : {}),
+        if (pDecoded) {
+          const pRes = safeParseWorkbenchScript(pDecoded);
+          if (!pRes.ok) {
+            parseError = {
+              code: "INVALID_COMMAND_PARAM",
+              reason: `Prefill 启动命令解析失败：${pRes.reason}`,
             };
+          } else {
+            primaryCmdText = pDecoded;
+            primaryAudit = pRes.audit;
           }
+        }
+        if (!parseError && dDecoded) {
+          const dRes = safeParseWorkbenchScript(dDecoded);
+          if (!dRes.ok) {
+            parseError = {
+              code: "INVALID_COMMAND_PARAM",
+              reason: `Decode 启动命令解析失败：${dRes.reason}`,
+            };
+          } else {
+            decodeCmdText = dDecoded;
+            decodeAudit = dRes.audit;
+            if (!primaryCmdText) {
+              primaryCmdText = dDecoded;
+              primaryAudit = dRes.audit;
+            }
+          }
+        }
+        if (!parseError) {
+          extraOverrides = {
+            topology: "pd",
+            ...(hwCard ? { cardId: hwCard } : {}),
+            ...(dhwCard ? { decodeCardId: dhwCard } : {}),
+            ...(decodeAudit ? extractDecodeOverridesFromAudit(decodeAudit, primaryAudit) : {}),
+          };
         }
       }
     } else if (hasExplicitCmd) {
-      const decoded = decodeSafeDoctorCmdParam(rawCmdParam);
+      const decoded = decodeSafeDoctorCmdParamFast(rawCmdParam);
       if (!decoded) {
         parseError = {
           code: "INVALID_COMMAND_PARAM",
@@ -477,26 +537,20 @@ export function resolveWorkbenchUrlSnapshot(
             };
           }
         } else {
-          const dCardId = hardwareFamilyToCardId(foundDoctor.decodeHardwareFamily);
-          if (dCardId && cardId && dCardId !== cardId) {
-            parseError = {
-              code: "UNSUPPORTED_DUAL_HARDWARE",
-              reason: `Doctor 预设 ${foundDoctor.id} 包含 P/D 异构机型，当前统一工作台暂不支持异构混部。`,
+          const dCardId = hardwareFamilyToCardId(foundDoctor.decodeHardwareFamily, foundDoctor.decodeCommand);
+          const pRes = safeParseWorkbenchScript(foundDoctor.prefillCommand);
+          const dRes = safeParseWorkbenchScript(foundDoctor.decodeCommand);
+          if (pRes.ok && dRes.ok) {
+            primaryCmdText = foundDoctor.prefillCommand;
+            primaryAudit = pRes.audit;
+            decodeAudit = dRes.audit;
+            extraOverrides = {
+              topology: "pd",
+              ...(cardId ? { cardId } : {}),
+              ...(dCardId ? { decodeCardId: dCardId } : {}),
+              version: foundDoctor.version,
+              ...extractDecodeOverridesFromAudit(dRes.audit, pRes.audit),
             };
-          } else {
-            const pRes = safeParseWorkbenchScript(foundDoctor.prefillCommand);
-            const dRes = safeParseWorkbenchScript(foundDoctor.decodeCommand);
-            if (pRes.ok && dRes.ok) {
-              primaryCmdText = foundDoctor.prefillCommand;
-              primaryAudit = pRes.audit;
-              decodeAudit = dRes.audit;
-              extraOverrides = {
-                topology: "pd",
-                ...(cardId ? { cardId } : {}),
-                version: foundDoctor.version,
-                ...extractDecodeOverridesFromAudit(dRes.audit, pRes.audit),
-              };
-            }
           }
         }
       }
@@ -618,6 +672,11 @@ export function resolveWorkbenchUrlSnapshot(
     !explicitCardParam && primaryCmdText
       ? hardwareFamilyToCardId(params.get("hw"), primaryCmdText)
       : undefined;
+  const explicitDecodeCardParam = normalizeAscendCalcCardAlias(params.get("d.card"));
+  const refinedDecodeCmdCard =
+    !explicitDecodeCardParam && decodeCmdText
+      ? hardwareFamilyToCardId(params.get("dhw"), decodeCmdText)
+      : undefined;
 
   const overridesA: WorkbenchConfigOverrides = isBareLanding
     ? parsed.stage === "deploy"
@@ -629,6 +688,7 @@ export function resolveWorkbenchUrlSnapshot(
         ...extraOverrides,
         ...parsed.initialOverridesA,
         ...(refinedCmdCard ? { cardId: refinedCmdCard } : {}),
+        ...(refinedDecodeCmdCard ? { decodeCardId: refinedDecodeCmdCard } : {}),
         ...(inboundExportBlockers.length > 0 ? { exportBlockReasons: inboundExportBlockers } : {}),
       };
   const mergePlanBBlockers = (existing?: readonly string[]): readonly string[] =>

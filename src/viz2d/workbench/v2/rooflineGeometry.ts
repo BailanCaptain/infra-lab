@@ -545,12 +545,31 @@ export function buildLayerRooflineDataset(params: {
     const safeFlops = Math.max(1, flops);
     const arithmeticIntensity = safeFlops / safeBytes;
     const achievedTflops = safeFlops / (op.durationMs * 1e9);
-    const ceilingTflops = rooflineCeilingAt(ceiling, arithmeticIntensity);
+    // Static W8A8 leaves MoE routed experts in unquantized BF16/FP16: evaluate those expert GEMMs
+    // against the secondary BF16/FP16 ceiling & ridge instead of the INT8 ceiling/ridge.
+    const isUnquantizedStaticW8MoeExpert =
+      isMoe &&
+      ceiling.precisionId === "w8a8" &&
+      ceiling.secondaryPeakTflops !== null &&
+      ceiling.secondaryRidgePointFlopPerByte !== null &&
+      (op.semanticOp === "expert_gate_up" ||
+        op.semanticOp === "expert_down" ||
+        op.semanticOp === "expert_proj" ||
+        op.semanticOp.includes(".experts") ||
+        (op.semanticOp.startsWith("expert_") && channelForOp(op) === "cube"));
+    const opPeakTflops = isUnquantizedStaticW8MoeExpert ? ceiling.secondaryPeakTflops! : ceiling.peakTflops;
+    const opRidgePoint = isUnquantizedStaticW8MoeExpert
+      ? ceiling.secondaryRidgePointFlopPerByte!
+      : ceiling.ridgePointFlopPerByte;
+    const ceilingTflops = Math.min(
+      opPeakTflops,
+      (Math.max(0, arithmeticIntensity) * ceiling.hbmBandwidthGBs) / 1000,
+    );
     const efficiencyPct = Math.max(0, Math.min(100, (100 * achievedTflops) / Math.max(1e-9, ceilingTflops)));
     const regime: RooflineRegime =
-      arithmeticIntensity >= ceiling.ridgePointFlopPerByte * 1.15
+      arithmeticIntensity >= opRidgePoint * 1.15
         ? "compute"
-        : arithmeticIntensity <= ceiling.ridgePointFlopPerByte * 0.85
+        : arithmeticIntensity <= opRidgePoint * 0.85
           ? "memory"
           : "ridge";
     totalComputeMs += op.durationMs;

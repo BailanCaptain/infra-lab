@@ -157,8 +157,8 @@ export function ModelParallelTree({
   };
 
   const renderEpMatrix = () => {
-    const denseEp = ep.length > 16;
-    const cols = Math.min(8, ep.length);
+    const denseEp = ep.length >= 16;
+    const cols = denseEp ? Math.min(8, ep.length) : Math.min(4, ep.length);
     return (
       <div
         className="wb2-ep-grid"

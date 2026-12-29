@@ -37,6 +37,7 @@ import { stepClockToNeighbor } from "../../v25/shell/workbenchV25State";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "../deploy/causalHover";
 import { LoadControl } from "../LoadControl";
 import { MixedFlow } from "./MixedFlow";
+import type { LiveRooflineExportExtras } from "./OperatorStage";
 import { PdFlow } from "./PdFlow";
 import { PerformancePanel } from "./PerformancePanel";
 import { RequestTrace, TraceStrip } from "./RequestTrace";
@@ -364,6 +365,7 @@ function RuntimeOperatorHost({
   laneIndex,
   causalSegment,
   onCausalSegmentChange,
+  onRooflineExportChange,
   choose,
   back,
 }: {
@@ -372,6 +374,7 @@ function RuntimeOperatorHost({
   laneIndex: number;
   causalSegment: HbmCausalSegment | null;
   onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
+  onRooflineExportChange?: ((extras: LiveRooflineExportExtras | null) => void) | undefined;
   choose: (lane: number) => void;
   back: () => void;
 }) {
@@ -392,6 +395,7 @@ function RuntimeOperatorHost({
         transportPlaying={playing}
         causalSegment={causalSegment}
         onCausalSegmentChange={onCausalSegmentChange}
+        onRooflineExportChange={onRooflineExportChange}
         choose={choose}
         back={back}
       />
@@ -476,7 +480,15 @@ function RuntimeLiveFlowView({
 function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; source: ReplaySource | null }) {
   const { sweep, wb } = props;
   const { replayMemory: memory, changeLoad: onLoad, handlePatchDraftB: onPatch } = wb;
-  const [jump, setJump] = useState<(EvidenceJump & { load: RuntimeLoad }) | null>(null);
+  const [jump, setJump] = useState<
+    | (EvidenceJump & {
+        load: RuntimeLoad;
+        sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+        chartExtras?: Readonly<Record<string, unknown>>;
+        baselineReport?: import("@/sim/pareto/a3/workbenchTrace").WorkbenchDeploymentReport | null;
+      })
+    | null
+  >(null);
   const source = jump?.replay ?? props.source;
   const load = jump?.load ?? props.config.load;
   const c = jump?.replay.src.deployment.effectiveConfig ?? props.config;
@@ -487,6 +499,107 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   const [bottomDeckTab, setBottomDeckTab] = useState<"perf" | "probe">("perf");
   const [abVariable, setAbVariable] = useState<"budget" | "ratio">("budget");
   const [laneIndex, inspectLane] = useState<number | null>(null);
+  const [liveRooflineExtras, setLiveRooflineExtras] = useState<LiveRooflineExportExtras | null>(null);
+  const handleRooflineExportChange = useCallback((next: LiveRooflineExportExtras | null) => {
+    setLiveRooflineExtras((prev) =>
+      prev?.rooflineDataset === next?.rooflineDataset && prev?.referenceCardId === next?.referenceCardId
+        ? prev
+        : next,
+    );
+  }, []);
+
+  const liveExportSweepData = useMemo(() => {
+    if (jump) return jump.sweepData ?? null;
+    if (!source) return null;
+    const cards = Math.max(1, source.src.deployment.hardware.totalPhysicalCards);
+    const canBoot = source.src.deployment.canBoot;
+    return {
+      axisKind: load.kind,
+      axisLabel: load.kind === "closed" ? "并发请求数 C（闭环仿真）" : "请求到达率 QPS（开环仿真）",
+      slots: sweep.slots,
+      selectedX: sweep.x,
+      provenance: "simulated" as const,
+      provenanceDetail: "A3 离散事件调度与算子时钟多负载点扫描推演（simulated）",
+      primary: {
+        side: "A" as const,
+        label: source.src.deployment.model.displayName,
+        points: sweep.slots.map((slot) => {
+          const pt = sweep.points[slot];
+          const sum = pt?.summary;
+          const tok = sum?.outputTokPerSec ?? null;
+          return {
+            x: slot,
+            outputTokPerSec: tok,
+            throughputPerCardTokPerSec: tok !== null ? tok / cards : null,
+            goodputReqPerSec: sum?.goodputReqPerSec ?? null,
+            ttftMs: sum?.ttftP95Ms ?? null,
+            tpotMs: sum?.tpotP95Ms ?? null,
+            itlMs: sum?.itlP95Ms ?? null,
+            sloMet:
+              !canBoot || tok === null
+                ? false
+                : sum?.goodputReqPerSec !== null && sum?.goodputReqPerSec !== undefined
+                  ? sum.goodputReqPerSec > 0 &&
+                    (load.slo.ttftMs === null || (sum.ttftP95Ms ?? Infinity) <= load.slo.ttftMs) &&
+                    (load.slo.tpotMs === null || (sum.tpotP95Ms ?? Infinity) <= load.slo.tpotMs) &&
+                    (load.slo.e2elMs === null || (sum.e2elP95Ms ?? Infinity) <= load.slo.e2elMs)
+                  : undefined,
+          };
+        }),
+      },
+      comparison: null,
+    };
+  }, [jump, source, sweep.slots, sweep.points, sweep.x, load]);
+
+  const liveExperiment = useMemo(() => {
+    const baseExtras = {
+      ...(wb.experiment.chartExtras ?? {}),
+      ...(jump?.chartExtras ?? {}),
+    };
+    const mergedExtras = liveRooflineExtras
+      ? {
+          ...baseExtras,
+          rooflineDataset: liveRooflineExtras.rooflineDataset,
+          referenceCardId: liveRooflineExtras.referenceCardId,
+        }
+      : Object.keys(baseExtras).length > 0
+        ? baseExtras
+        : undefined;
+    const jumpJobs = jump
+      ? jump.replay.series.jobs.map(({ input, output, arrivalMs, cachedTokens }) => ({
+          input,
+          output,
+          arrivalMs,
+          ...(cachedTokens !== undefined ? { cachedTokens } : {}),
+        }))
+      : undefined;
+    return {
+      ...wb.experiment,
+      ...(jump
+        ? {
+            report: jump.replay.src.deployment,
+            load: jump.load,
+            baselineReport: jump.baselineReport ?? null,
+            ...(jumpJobs ? { jobs: jumpJobs } : {}),
+          }
+        : {}),
+      ...(liveExportSweepData ? { sweepData: liveExportSweepData } : { sweepData: null }),
+      ...(mergedExtras ? { chartExtras: mergedExtras } : {}),
+    };
+  }, [wb.experiment, jump, liveExportSweepData, liveRooflineExtras]);
+
+  const savedAbPair = useMemo(
+    () =>
+      wb.hasSideB && wb.reportB && wb.effectiveOverridesB
+        ? {
+            overridesA: wb.effectiveOverridesA,
+            overridesB: wb.effectiveOverridesB,
+            reportA: wb.reportA,
+            reportB: wb.reportB,
+          }
+        : null,
+    [wb.hasSideB, wb.reportA, wb.reportB, wb.effectiveOverridesA, wb.effectiveOverridesB],
+  );
   const end = source?.src.playbackEndMs ?? 1;
   const steps = useMemo(() => (source ? stepTimes(source.src) : []), [source]);
   const clockStore = useMemo(
@@ -504,8 +617,22 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   );
   const pd = c.topology === "pd";
   const showEvidence = useCallback(
-    (target: EvidenceJump, activeLoad: RuntimeLoad = props.config.load) => {
-      setJump({ ...target, load: activeLoad });
+    (
+      target: EvidenceJump,
+      activeLoad: RuntimeLoad = props.config.load,
+      exportCtx?: {
+        sweepData?: import("@/viz2d/workbench/v2/export/exportSweepData").ExportSweepDataset | null;
+        chartExtras?: Readonly<Record<string, unknown>>;
+        baselineReport?: import("@/sim/pareto/a3/workbenchTrace").WorkbenchDeploymentReport | null;
+      },
+    ) => {
+      setJump({
+        ...target,
+        load: activeLoad,
+        ...(exportCtx?.sweepData !== undefined ? { sweepData: exportCtx.sweepData } : {}),
+        ...(exportCtx?.chartExtras !== undefined ? { chartExtras: exportCtx.chartExtras } : {}),
+        ...(exportCtx?.baselineReport !== undefined ? { baselineReport: exportCtx.baselineReport } : {}),
+      });
       setFocus(target.focus.reqId);
       inspectLane(null);
     },
@@ -654,10 +781,11 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
         >
           <LazyAnalysisStage
             input={props}
+            savedPair={savedAbPair}
             suspended={!!jump}
             onJump={showEvidence}
             current={sweep}
-            experiment={wb.experiment}
+            experiment={liveExperiment}
             initial={measuring ? "report" : (panel ?? "report")}
             initialVariable={abVariable}
             clock={clockStore.getSnapshot().clockMs}
@@ -673,7 +801,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
       )}
       {(jump || (!panel && !measuring)) && (
         <>
-          <RuntimeHeader wb={props.wb} pause={pause} onDeploy={props.onDeploy}>
+          <RuntimeHeader wb={props.wb} experiment={liveExperiment} pause={pause} onDeploy={props.onDeploy}>
             <RuntimeHeaderTransport
               clockStore={clockStore}
               hasSource={Boolean(source)}
@@ -681,6 +809,14 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
               onSeek={seek}
             />
           </RuntimeHeader>
+          {wb.urlNotice && (
+            <div className="wb2-foot" data-warn="true" role="status" data-testid="wb2-url-notice-banner">
+              <span>{wb.urlNotice}</span>
+              <button type="button" onClick={() => wb.setUrlNotice(null)}>
+                知道了
+              </button>
+            </div>
+          )}
           {inspecting && source && laneIndex !== null ? (
             <RuntimeOperatorHost
               clockStore={clockStore}
@@ -688,6 +824,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
               laneIndex={laneIndex}
               causalSegment={wb.causalSegment ?? null}
               onCausalSegmentChange={wb.setCausalSegment}
+              onRooflineExportChange={handleRooflineExportChange}
               choose={inspectLane}
               back={() => inspectLane(null)}
             />
@@ -846,7 +983,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       ) : (
                         <MemoSensitivityProbeCard
                           docked
-                          plan={source.src.deployment.primaryPlan}
+                          plan={source.src.deployment.decodePlan ?? source.src.deployment.primaryPlan}
                           baselinePdRatio={
                             pd ? Math.max(0.25, c.prefillInstances / Math.max(1, c.decodeInstances)) : 1
                           }

@@ -14,6 +14,7 @@ import {
   ROOFLINE_BASIS_GLYPHS,
   ROOFLINE_BASIS_ORDER,
   ROOFLINE_REFERENCE_SKU_IDS,
+  type RooflineDataset,
   type RooflinePhase,
   resolveRooflineCeiling,
   rooflineGlyphPath,
@@ -24,6 +25,11 @@ import { BarrierChart, LayerCost, ResourceTable } from "./OperatorTimings";
 import { num, tag } from "./RuntimeDetails";
 import { type ReplaySource, useLayerClock } from "./useRuntimeSweep";
 
+export interface LiveRooflineExportExtras {
+  readonly rooflineDataset: RooflineDataset;
+  readonly referenceCardId: AscendCalcCardId | null;
+}
+
 interface Props {
   replay: ReplaySource;
   fact: RuntimeFactSnapshot;
@@ -31,6 +37,7 @@ interface Props {
   transportPlaying?: boolean;
   causalSegment?: HbmCausalSegment | null | undefined;
   onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
+  onRooflineExportChange?: ((extras: LiveRooflineExportExtras | null) => void) | undefined;
   choose: (n: number) => void;
   back: () => void;
 }
@@ -57,6 +64,7 @@ export function OperatorStage({
   transportPlaying = false,
   causalSegment = null,
   onCausalSegmentChange,
+  onRooflineExportChange,
   choose,
   back,
 }: Props) {
@@ -80,18 +88,18 @@ export function OperatorStage({
       clock,
     };
   }
-  const activeFrame: OperatorFrame | null =
-    clock && step
-      ? {
-          ledgerKey: replay.ledgerKey,
-          flatLaneIndex: lane.ld.flatLaneIndex,
-          lane,
-          stepIndex: step.stepIndex,
-          clock,
-        }
-      : step
-        ? heldFrameRef.current
-        : null;
+  const activeFrame: OperatorFrame | null = useMemo(() => {
+    if (clock && step) {
+      return {
+        ledgerKey: replay.ledgerKey,
+        flatLaneIndex: lane.ld.flatLaneIndex,
+        lane,
+        stepIndex: step.stepIndex,
+        clock,
+      };
+    }
+    return step ? heldFrameRef.current : null;
+  }, [clock, step, replay.ledgerKey, lane]);
   const isUpdatingFrame = Boolean(step && (!clock || activeFrame?.stepIndex !== step.stepIndex));
   const displayLane = activeFrame?.lane ?? lane;
   const displayStep = displayLane.step;
@@ -124,9 +132,10 @@ export function OperatorStage({
   const lastLayer = spec.layers[spec.numLayers - 1];
   const lastLayerKind = lastLayer?.mlp.kind === "moe" ? "MoE" : "Dense";
   const current = Math.min(op, ops.length - 1);
+  const hasActiveFrame = Boolean(activeFrame);
   const f = useMemo(
-    () => (slice && activeFrame && displayStep ? operatorFacts(replay.src, displayLane, slice) : null),
-    [replay, activeFrame, displayLane, displayStep, slice],
+    () => (slice && hasActiveFrame && displayStep ? operatorFacts(replay.src, displayLane, slice) : null),
+    [replay.src, hasActiveFrame, displayLane, displayStep, slice],
   );
   const focus = hover ?? pinned ?? f?.slow.index ?? 0;
   function pickLayer(i: number) {
@@ -463,6 +472,7 @@ export function OperatorStage({
           <LiveOperatorRooflineBand
             facts={f}
             activeOp={current}
+            onRooflineExportChange={onRooflineExportChange}
             onSelectBand={(band) => pickOp(Math.min(ops.length - 1, Math.max(0, band)), false)}
           />
         </>
@@ -909,7 +919,19 @@ function Interconnect({
                   <i key={n}>{n}</i>
                 ))}
               </div>
-              <span className="wb4-bus">机内 HCCS</span>
+              <span className="wb4-bus">
+                {(() => {
+                  const rolePlan =
+                    replay.src.deployment.roles.find((r) => r.role === l.ld.role)?.plan ??
+                    replay.src.deployment.primaryPlan;
+                  const tier = rolePlan.card.interconnectTier;
+                  return tier === "ub-mesh"
+                    ? "机内 Unified Bus 2.0"
+                    : tier === "pcie-duo"
+                      ? "机内 PCIe"
+                      : "机内 HCCS";
+                })()}
+              </span>
             </button>
           );
         })}
@@ -975,10 +997,12 @@ function LiveOperatorRooflineBand({
   facts: f,
   activeOp,
   onSelectBand,
+  onRooflineExportChange,
 }: {
   facts: OperatorFacts;
   activeOp: number;
   onSelectBand: (band: number) => void;
+  onRooflineExportChange?: ((extras: LiveRooflineExportExtras | null) => void) | undefined;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [svgSize, setSvgSize] = useState({ width: 620, height: 244 });
@@ -1023,6 +1047,20 @@ function LiveOperatorRooflineBand({
       plan: f.plan,
     });
   }, [f.role.plan, f.slice, phase, f.plan]);
+
+  useEffect(() => {
+    onRooflineExportChange?.({
+      rooflineDataset: dataset,
+      referenceCardId: refSku || null,
+    });
+  }, [dataset, refSku, onRooflineExportChange]);
+
+  useEffect(
+    () => () => {
+      onRooflineExportChange?.(null);
+    },
+    [onRooflineExportChange],
+  );
 
   const layout = useMemo(
     () =>

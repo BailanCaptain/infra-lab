@@ -70,6 +70,8 @@ export function resolveExportParetoDataset(
   const hwB = hardwareScaleOf(report);
   const prefix = sweepDataset.axisKind === "closed" ? "C=" : "QPS=";
 
+  const canBootA = hasComp && options?.baselineReport ? options.baselineReport.canBoot : report.canBoot;
+  const canBootB = report.canBoot;
   const inputs: ParetoRawPointInput[] = [];
   for (const pt of sweepDataset.primary.points) {
     if (pt.tpotMs === null || pt.outputTokPerSec === null) continue;
@@ -85,6 +87,8 @@ export function resolveExportParetoDataset(
       },
       hardware: hwA,
       selected: pt.x === sweepDataset.selectedX,
+      canBoot: canBootA,
+      ...(pt.sloMet !== undefined ? { sloMet: pt.sloMet } : {}),
     });
   }
   if (sweepDataset.comparison) {
@@ -102,6 +106,8 @@ export function resolveExportParetoDataset(
         },
         hardware: hwB,
         selected: pt.x === sweepDataset.selectedX,
+        canBoot: canBootB,
+        ...(pt.sloMet !== undefined ? { sloMet: pt.sloMet } : {}),
       });
     }
   }

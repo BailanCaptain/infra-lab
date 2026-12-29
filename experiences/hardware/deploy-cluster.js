@@ -7,6 +7,7 @@ import {
   resolveDeviceCapacityGiB,
   updateChamferedPlinthTheme,
 } from './device-anchors.js';
+import { DEPLOY_CARDS } from './deploy-protocol.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -84,6 +85,50 @@ export function resolveLimitingStageStats(pool) {
     }
   }
   return { ...worstState, limitingStageIdx: worstIdx, hasMultiplePp: true };
+}
+
+export function computePoolFleetCards(pool) {
+  const instCount = Math.max(1, pool?.instanceCount || 1);
+  const cardMeta = pool?.cardId && DEPLOY_CARDS[pool.cardId] ? DEPLOY_CARDS[pool.cardId] : null;
+  const diesPerCard =
+    cardMeta?.dies ??
+    (pool?.targetModel === 'atlas-800i-a3' || pool?.targetModel === 'atlas-800-3000' ? 2 : 1);
+  const ranksPerNode = Math.max(1, pool?.ranksPerNode || cardMeta?.ranks || 8);
+  const ranksPerInstance = Math.max(1, pool?.totalRanks || 1);
+  const visible = Array.isArray(pool?.visibleDevices) && pool.visibleDevices.length > 0 ? pool.visibleDevices : null;
+  let cardsPerInstance;
+  if (visible) {
+    const slots = new Set();
+    for (let r = 0; r < ranksPerInstance; r += 1) {
+      const nodeIdx = Math.floor(r / ranksPerNode);
+      const localIdx = r % ranksPerNode;
+      const physDev =
+        r < visible.length
+          ? visible[r]
+          : localIdx < visible.length
+            ? visible[localIdx]
+            : localIdx;
+      const safeDev = Number.isInteger(physDev) && physDev >= 0 ? physDev : localIdx;
+      slots.add(`${nodeIdx}:${Math.floor(safeDev / diesPerCard)}`);
+    }
+    cardsPerInstance = Math.max(1, slots.size);
+  } else {
+    let total = 0;
+    let rem = ranksPerInstance;
+    while (rem > 0) {
+      const nodeRanks = Math.min(ranksPerNode, rem);
+      total += Math.max(1, Math.ceil(nodeRanks / diesPerCard));
+      rem -= nodeRanks;
+    }
+    cardsPerInstance = Math.max(1, total);
+  }
+  return {
+    instCount,
+    diesPerCard,
+    cardsPerInstance,
+    totalFleetDies: ranksPerInstance * instCount,
+    totalFleetCards: cardsPerInstance * instCount,
+  };
 }
 
 export function formatPoolTopoBrief(pool) {
@@ -879,11 +924,8 @@ export function createDeployMacroController(ctx) {
       poolGroup.add(poolPlinth);
       plinthGroups.push(poolPlinth);
 
-      const instCount = Math.max(1, pool.instanceCount || 1);
+      const { instCount, diesPerCard, totalFleetDies, totalFleetCards } = computePoolFleetCards(pool);
       const totalPoolNodes = Math.max(1, pool.nodeCount * instCount);
-      const diesPerCard = pool.targetModel === 'atlas-800i-a3' ? 2 : 1;
-      const totalFleetDies = pool.totalRanks * instCount;
-      const totalFleetCards = Math.max(1, Math.round(totalFleetDies / diesPerCard));
       const {height, rackUnits} = templates[pool.targetModel].userData;
       const maxVisualStack = rackUnits >= 8 ? 2 : 4;
       const visualCount = Math.min(totalPoolNodes, maxVisualStack);

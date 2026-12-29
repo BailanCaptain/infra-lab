@@ -28,10 +28,13 @@ function poolTagStyle(role: DeploymentHost["role"]["role"], p: MonographExportPa
 }
 
 function parallelStr(role: DeploymentHost["role"]): string {
+  const s = role.plan.inputSummary;
   const parts = [`TP${role.tpSize}`];
   if (role.dpSize > 1) parts.push(`DP${role.dpSize}`);
   if (role.ppSize > 1) parts.push(`PP${role.ppSize}`);
-  if (role.enableEp) parts.push(`EP${role.tpSize * role.dpSize}`);
+  if (s.pcpSize > 1) parts.push(`PCP${s.pcpSize}`);
+  if (s.dcpSize > 1) parts.push(`DCP${s.dcpSize}`);
+  if (role.enableEp && role.plan.isMoe) parts.push(`EP${s.epWorldSize}`);
   return parts.join(" · ");
 }
 
@@ -311,7 +314,21 @@ export function serializeHbmCompositionSvg(
     provenanceOverride: "analytical",
     provenanceDetailOverride: "单 Die 物理权重 / 运行时 / KV 显存确定性账本核算（analytical）",
     footnotes: [
-      `注：KV 页块大小 block_size = ${report.kvCapacity.blockSizeTokens} tokens，单块 ${formatNumber(report.kvCapacity.kvBytesPerBlock / 1024, 1)} KiB；物理显存上限按操作系统可见 HBM 核算。`,
+      (() => {
+        const pQ2 = report.primaryPlan.fourQuestions.q2Capacity;
+        const dQ2 =
+          report.effectiveConfig.topology === "pd" ? report.decodePlan?.fourQuestions.q2Capacity : null;
+        const pBlkTok = pQ2.effectiveBlockSize;
+        const pBlkKiB = formatNumber(pQ2.kvBytesPerBlock / 1024, 1);
+        if (
+          dQ2 &&
+          (dQ2.effectiveBlockSize !== pBlkTok || Math.abs(dQ2.kvBytesPerBlock - pQ2.kvBytesPerBlock) > 1)
+        ) {
+          const dBlkKiB = formatNumber(dQ2.kvBytesPerBlock / 1024, 1);
+          return `注：KV 页块 P 池 block_size = ${pBlkTok} tokens（${pBlkKiB} KiB/块），D 池 block_size = ${dQ2.effectiveBlockSize} tokens（${dBlkKiB} KiB/块）；物理显存上限按操作系统可见 HBM 核算。`;
+        }
+        return `注：KV 页块大小 block_size = ${report.kvCapacity.blockSizeTokens} tokens，单块 ${formatNumber(report.kvCapacity.kvBytesPerBlock / 1024, 1)} KiB；物理显存上限按操作系统可见 HBM 核算。`;
+      })(),
     ],
   });
 }

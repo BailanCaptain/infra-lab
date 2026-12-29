@@ -609,14 +609,16 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     expect(docPresetHtml).toContain("Qwen3-8B");
     expect(docPresetHtml).not.toContain("GLM-5.2");
 
-    // P2-4: Dual-command PD (?pcmd=&dcmd=) resolves Qwen3-30B-A3B in PD topology; mismatched hw/dhw fails closed
+    // P2-4 & P1-04: Dual-command PD (?pcmd=&dcmd=) resolves Qwen3-30B-A3B in PD topology including heterogeneous hw/dhw
     const pcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 2");
     const dcmd = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4");
     const pdDualHtml = renderToolsSsr(`/tools?pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A2`);
     expect(pdDualHtml).toContain('data-topology="pd"');
     expect(pdDualHtml).toContain("Qwen3-30B-A3B");
-    const dualHwErrHtml = renderToolsSsr(`/tools?pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A3`);
-    expect(dualHwErrHtml).toContain('data-testid="wb25-unrecoverable-state"');
+    const dualHwHtml = renderToolsSsr(`/tools?pcmd=${pcmd}&dcmd=${dcmd}&hw=A2&dhw=A3`);
+    expect(dualHwHtml).not.toContain('data-testid="wb25-unrecoverable-state"');
+    expect(dualHwHtml).toContain('data-topology="pd"');
+    expect(dualHwHtml).toContain("Qwen3-30B-A3B");
 
     // P2-6: customModel 12-layer Qwen config renders 12 layers instead of 78-layer GLM-5.2
     const custom12 = JSON.stringify({
@@ -835,7 +837,7 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       decodeMaxNumSeqs: 10,
       pdGatewayPolicy: "motor-kv-aware",
     });
-    expect(glmBackPd.kvConnector).toBeUndefined();
+    expect(glmBackPd.kvConnector).toBe("MooncakeConnectorV1");
   });
 
   it("Point 4(a) & 4(c): enforces CLI --kv-transfer-config & URL ?connector= parity and surfaces VLM text-only disclosure", () => {
@@ -1158,7 +1160,9 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       new URLSearchParams(`topology=pd&pcmd=${prCmd}&dcmd=${dtCmd}&hw=A5&dhw=A5`),
       presets,
     );
-    expect(mixed950PdSnap.parseError?.code).toBe("UNSUPPORTED_DUAL_HARDWARE");
+    expect(mixed950PdSnap.parseError).toBeNull();
+    expect(mixed950PdSnap.overridesA.cardId).toBe("950pr-128g");
+    expect(mixed950PdSnap.overridesA.decodeCardId).toBe("950dt-128g");
 
     // Wave 3A F10: explicit cleared reqId (全部请求) round-trips under S2/S3/S4 golden recipes via wb.req=none
     for (const recipe of ["s2", "s3", "s4"] as const) {
