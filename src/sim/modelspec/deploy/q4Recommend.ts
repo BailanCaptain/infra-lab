@@ -690,7 +690,6 @@ export function buildServeCliCommand(
     enforceEager,
     cudagraphMode,
   } = params;
-  const defaultGraphMode: CudaGraphMode = cardFamily === "310P" ? "NONE" : "PIECEWISE";
   // A blocked plan can still be inspected. Do not interpolate unvalidated
   // settings into a shell command or quietly substitute the defaults.
   if (!validCaptureSettings(cudagraphMode, params)) return "";
@@ -703,13 +702,12 @@ export function buildServeCliCommand(
       ? { cudagraph_capture_sizes: Array.from(params.cudagraphCaptureSizes) }
       : {}),
   };
+  // The simulator plans PIECEWISE capture, while the v0.34.0 runtime default for many
+  // models is FULL_AND_PIECEWISE (more capture HBM). Always pin the planned mode.
   const graphFlag =
     enforceEager || (cudagraphMode === "NONE" && cardFamily !== "310P")
       ? "--enforce-eager"
-      : (cudagraphMode !== defaultGraphMode ||
-            params.maxCudagraphCaptureSize !== undefined ||
-            params.cudagraphCaptureSizes !== undefined) &&
-          cudagraphMode !== "NONE"
+      : cudagraphMode !== "NONE"
         ? `--compilation-config '${JSON.stringify(graphFields)}'`
         : "";
   const quantization = getWeightPrecisionSpec(weightPrecision).cliQuantizationFlag;

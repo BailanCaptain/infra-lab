@@ -45,6 +45,7 @@ export function kvDtypeBytes(dtype: string, hasMla = false): number {
   const k = dtype.toLowerCase();
   if (k === "int8" || k === "fp8") return 1;
   if (k === "mxfp8" && hasMla) return 2;
+  if (k === "mxfp4_mla") return MXFP4_BYTES_PER_ELEM;
   if (isNativeFloat(k)) return getWeightPrecisionSpec(k).bytesPerParam;
   return 2;
 }
@@ -204,14 +205,14 @@ export const WEIGHT_PRECISION_REGISTRY = [
     isQuantized: true,
     quantizesMoeExperts: true,
     supportsC8KvScale: false,
-    displayLabel: "FP8 Block / MXFP8",
+    displayLabel: "FP8 Block",
     shortLabel: "FP8",
-    enLabel: "FP8 Block / MXFP8",
+    enLabel: "FP8 Block",
     supportMatrixKey: "FP8 Block",
     cliQuantizationFlag: "fp8",
     cliDtypeHint: null,
-    cliAliases: ["fp8_block", "fp8-block", "fp8", "fp8_dynamic", "mxfp8"],
-    hfPathTokens: ["fp8_block", "fp8-block", "mxfp8", "fp8"],
+    cliAliases: ["fp8_block", "fp8-block", "fp8", "fp8_dynamic"],
+    hfPathTokens: ["fp8_block", "fp8-block", "fp8"],
     allowedFamilies: ["A2", "A3", "A5"],
     inRulerAllowlist: false,
   },
@@ -256,8 +257,8 @@ export const WEIGHT_PRECISION_REGISTRY = [
     displayLabel: "MXFP8 · 33/32 B/elem",
     enLabel: "MXFP8 + E8M0/32",
     supportMatrixKey: "MXFP8",
-    cliAliases: ["mx-fp8"],
-    hfPathTokens: ["mx-fp8"],
+    cliAliases: ["mxfp8", "mx-fp8", "mx_fp8"],
+    hfPathTokens: ["mxfp8", "mx-fp8", "mx_fp8"],
   },
   {
     ...nativeFloatDefaults,
@@ -292,11 +293,13 @@ const BY_ID: ReadonlyMap<WeightPrecision, WeightPrecisionSpec> = new Map(
 const ALIAS_MAP: ReadonlyMap<string, WeightPrecision> = (() => {
   const map = new Map<string, WeightPrecision>();
   for (const entry of WEIGHT_PRECISION_REGISTRY) {
-    // Keep the legacy CLI alias mxfp8 → fp8_block. Configs and URLs validate IDs directly.
-    if (!map.has(entry.id)) map.set(entry.id, entry.id);
     for (const alias of entry.cliAliases) {
-      map.set(alias.toLowerCase(), entry.id);
+      const key = alias.toLowerCase();
+      if (!WEIGHT_PRECISION_ID_SET.has(key as WeightPrecision)) {
+        map.set(key, entry.id);
+      }
     }
+    map.set(entry.id, entry.id);
   }
   return map;
 })();

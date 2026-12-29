@@ -13,11 +13,13 @@ import {
   type RuleVersion,
   VERIFIED_COMMITS,
 } from "../../rules/types";
-import { indexerBytesPerTokenLayer, mlaSlotBytes, mlaSlotFormula } from "../analyze";
+import { mlaSlotFormula } from "../analyze";
 import { v4Blocks } from "../deepseekV4Cache";
 import { validDeviceTotal } from "../deployCards";
 import { defaultSpeculativeMethod } from "../draftWeights";
 import { captureSettings, planGraphCapture } from "../graphCapture";
+import { linearShards } from "../hybridCache";
+import { globalKvLayout } from "../pdPayload";
 import { placeDevices } from "../placement";
 import { kvDtypeBytes } from "../precisions";
 import { resolveSparseIndexer } from "../sparseIndexer";
@@ -383,19 +385,13 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   let localKvHeadsPerRank = kvState.localKvHeadsPerRank;
 
   const visionEncoderAvailable = hasStructuredVisionEncoder(spec);
-  const llmKvBytesPerTokenGlobal = (() => {
-    let sum = 0;
-    for (const layer of spec.layers) {
-      const a = layer.attention;
-      if (a.kind === "linear_kda") continue;
-      if (a.kind === "mla" || a.kind === "dsa") {
-        sum += mlaSlotBytes(a, kvElemBytes, undefined, kvCacheDtype) + indexerBytesPerTokenLayer(a);
-      } else {
-        sum += 2 * a.numKvHeads * a.headDim * kvElemBytes;
-      }
-    }
-    return sum;
-  })();
+  // One logical KV copy via the same layout as the P→D handoff ledger: CED sources only
+  // (A5 packed vs A2/A3 rows), 128/512-slot windows capped, QSA / MSA indexes included.
+  const visionKvLayout = globalKvLayout({ spec, card, inputSummary: { kvCacheDtype } }, kvElemBytes);
+  const llmKvBytesForTokens = (tokens: number) =>
+    visionKvLayout.kvBytesPerTokenGlobal * tokens +
+    visionKvLayout.windows.reduce((sum, w) => sum + Math.min(tokens, w.size) * w.bytesPerToken, 0);
+  const llmKvBytesPerTokenGlobal = llmKvBytesForTokens(1);
   const visionEncoderLedger = visionEncoderAvailable
     ? computeVisionEncoderLedger(spec.visionSpec, {
         includeInBudget: Boolean(input.includeVisionEncoder && !input.kvConsumer),
@@ -409,7 +405,7 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         ...(input.visionEcCacheBudgetTokens !== undefined
           ? { ecCacheBudgetTokens: input.visionEcCacheBudgetTokens }
           : {}),
-        ...(llmKvBytesPerTokenGlobal > 0 ? { llmKvBytesPerTokenGlobal } : {}),
+        ...(llmKvBytesPerTokenGlobal > 0 ? { llmKvBytesPerTokenGlobal, llmKvBytesForTokens } : {}),
       })
     : undefined;
   const visionStage0RuntimeBytes =
@@ -1007,6 +1003,8 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     prefillTokens,
     decodeBatchSize,
     decodeContextLen,
+    stageLayers: bottleneckPp.stage.layers,
+    stateShards: linearShards(spec, version, tpSize, pcpSize),
   });
 
   const q1 = collectQ1Findings({

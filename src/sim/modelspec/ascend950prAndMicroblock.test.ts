@@ -168,13 +168,15 @@ describe("native weight and KV accounting", () => {
       hi.fourQuestions.q2Capacity.kvBytesPerTokenPerRank,
     );
   });
-  it("retains legacy fp8 block inference and non-MX widths", () => {
-    expect(inferWeightPrecisionFromPath("checkpoint-mxfp8")).toBe("fp8_block");
+  it("distinguishes canonical mxfp8 from fp8_block inference and preserves non-MX widths", () => {
+    expect(inferWeightPrecisionFromPath("checkpoint-fp8")).toBe("fp8_block");
+    expect(inferWeightPrecisionFromPath("checkpoint-mxfp8")).toBe("mxfp8");
     expect(inferWeightPrecisionFromPath("checkpoint-mxfp4")).toBe("mxfp4");
     expect(inferWeightPrecisionFromPath("checkpoint-hif8")).toBe("hif8");
     expect(kvDtypeBytes("auto")).toBe(2);
     expect(kvDtypeBytes("int8")).toBe(1);
     expect(kvDtypeBytes("mxfp8", true)).toBe(2);
+    expect(kvDtypeBytes("mxfp4_mla", true)).toBe(17 / 32);
   });
   it.each([
     ["W4A4_MXFP4", "mxfp4", 524_288, 17 / 32],

@@ -18,6 +18,7 @@ import {
 } from "react";
 import { type FormulaRulerMode, KNOWN_WIKI_TOOLS, type WikiToolSpec } from "../../content/wiki/toolFence";
 import { fmtBytes, packedScaleBytes } from "../../sim/modelspec/analyze";
+import { bottleneckStageLayers } from "../../sim/modelspec/deploy/decodeKvTraffic";
 import {
   ASCEND_CALC_CARDS,
   type AscendCalcCardId,
@@ -28,11 +29,19 @@ import {
   KIB,
   MIB,
 } from "../../sim/modelspec/deployCalculator";
+import { executionCounts } from "../../sim/modelspec/executionSchedule";
 import type { AttentionSpec, MlpSpec, ModelSpec } from "../../sim/modelspec/types";
+import { moeEpPairBytes } from "../../sim/pareto/latencyPhysics";
 import { selectMoeCommMethod } from "../../sim/rules/moeComm";
 import { useOptionalWikiAssistant } from "../wiki/assistant-context";
 import { DiagramPageContext } from "../wiki/page-context";
-import { FormulaEquationStrip, FormulaPrimaryControls, formatFormulaRulerTitle } from "./FormulaRulerStage";
+import {
+  FormulaEquationStrip,
+  FormulaPrimaryControls,
+  formatFormulaRulerTitle,
+  resolveCedOrV4LatentSummary,
+  resolveKvSharedSavingLabel,
+} from "./FormulaRulerStage";
 import {
   CUSTOM_INFERENCE_BADGE_TEXT,
   getPageTargetMachineStore,
@@ -336,6 +345,13 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
   const extraSlotBytes = isPureLinearAttn
     ? 0
     : Math.round(q2.kvBytesPerTokenPerRank - perLayerPerTokBytes * localFullAttnLayers);
+  const sharedSavingLabel = resolveKvSharedSavingLabel(spec, inputSummary.dcpSize);
+  const extraSlotNote =
+    extraSlotBytes > 0
+      ? `（含 +${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽）`
+      : extraSlotBytes < 0
+        ? `（含 ${extraSlotBytes.toLocaleString("en-US")} B ${sharedSavingLabel}）`
+        : "";
   const mlaScaleBytes = wave4Arch.mla ? packedScaleBytes(attn, kvElemBytes, inputSummary.kvCacheDtype) : 0;
   const layerFormula = isPureLinearAttn
     ? "KDA 线性层按 token 分页 KV = 0 B（改为每并发序列定长递推状态）"
@@ -374,8 +390,8 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
             isPureLinearAttn
               ? `0 B · 0 层全注意分页（全 ${localLinearLayers || inputSummary.localLayersPerRank} 线性层固定状态 ${fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发）`
               : isHybridLinearAttn
-                ? `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层全注意分页${extraSlotBytes > 0 ? `（含 +${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽）` : ""}（另 ${localLinearLayers} 线性层固定状态 ${fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发）`
-                : `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层合计${extraSlotBytes > 0 ? `（含 +${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽）` : ""}`
+                ? `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层全注意分页${extraSlotNote}（另 ${localLinearLayers} 线性层固定状态 ${fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发）`
+                : `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层合计${extraSlotNote}`
           }
         />
         <RulerMetricCard
@@ -425,29 +441,37 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
   const refLayers = hasZeroFullAttnLayers ? spec.numLayers : fullLayers;
   const kvElemBytes = kvDtypeBytes(inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
   const tp = inputSummary.tpSize;
+  const cedOrV4 = resolveCedOrV4LatentSummary(plan);
+  const isSharedLatent = wave4Arch.hasMla || Boolean(cedOrV4);
   const nQ = attn.numHeads;
-  const nKv = wave4Arch.hasMla ? 1 : attn.numKvHeads;
+  const nKv = isSharedLatent ? 1 : attn.numKvHeads;
   const headDim = wave4Arch.mla ? wave4Arch.mla.vHeadDim : attn.headDim;
   const mhaWholeModelBytes = wave4Arch.mla
     ? fullLayers * wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer
-    : refLayers * 2 * nQ * headDim * kvElemBytes;
+    : cedOrV4
+      ? cedOrV4.equivalentMhaWholeBytes
+      : refLayers * 2 * nQ * headDim * kvElemBytes;
   const curWholeModelBytes = hasZeroFullAttnLayers
     ? 0
     : wave4Arch.mla
       ? fullLayers * wave4Arch.mla.latentBytesPerTokenPerLayer
-      : fullLayers * 2 * nKv * headDim * kvElemBytes;
+      : cedOrV4
+        ? cedOrV4.currentWholeBytes
+        : fullLayers * 2 * nKv * headDim * kvElemBytes;
   const ratio = wave4Arch.mla
     ? wave4Arch.mla.compressionRatio
-    : curWholeModelBytes > 0
-      ? mhaWholeModelBytes / curWholeModelBytes
-      : 1;
+    : cedOrV4
+      ? cedOrV4.compressionRatio
+      : curWholeModelBytes > 0
+        ? mhaWholeModelBytes / curWholeModelBytes
+        : 1;
   const localQHeads = Math.max(1, Math.ceil(nQ / tp));
   const localKvHeads = inputSummary.localKvHeadsPerRank;
-  const isReplicated = !wave4Arch.hasMla && !hasZeroFullAttnLayers && tp > nKv;
+  const isReplicated = !isSharedLatent && !hasZeroFullAttnLayers && tp > nKv;
   const replicas = isReplicated ? Math.ceil(tp / nKv) : 1;
   const qDivisible = nQ % tp === 0;
   const kvDivisible = isReplicated ? tp % nKv === 0 : nKv % tp === 0;
-  const headsIndivisible = !wave4Arch.hasMla && (!qDivisible || !kvDivisible);
+  const headsIndivisible = !isSharedLatent && (!qDivisible || !kvDivisible);
 
   const q2 = fourQuestions.q2Capacity;
   const hasBlocker = fourQuestions.q1Fit.blockers.length > 0;
@@ -461,9 +485,9 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
     ? hasBlocker
       ? "配置硬阻塞（纯线性状态池）"
       : `纯 KDA 固定状态 ${fmtGiB(q2.totalFixedLinearStateBytes)}`
-    : wave4Arch.hasMla
+    : isSharedLatent
       ? hasBlocker
-        ? "配置硬阻塞（MLA 潜向量不随 TP 切分）"
+        ? `配置硬阻塞（${cedOrV4?.kind === "ced" ? "CED" : "MLA"} 潜向量不随 TP 切分）`
         : "潜向量不随 TP 切分"
       : headsIndivisible
         ? `整除阻塞（${!kvDivisible ? (isReplicated ? `TP=${tp} 非 n_kv=${nKv} 整数倍` : `n_kv=${nKv} 不可被 TP=${tp} 整除`) : `n_q=${nQ} 不可被 TP=${tp} 整除`}）`
@@ -491,27 +515,33 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
               ? `当前纯线性 KDA（0 层分页 KV）`
               : wave4Arch.hasMla
                 ? `当前 MLA 潜向量（${nQ}Q→1潜向量）`
-                : `当前 GQA（${nQ}Q:${nKv}KV）`
+                : cedOrV4?.kind === "ced"
+                  ? `当前 CED 共享潜向量（${nQ}Q→${cedOrV4.sourceLayerCount}源层）`
+                  : cedOrV4
+                    ? `当前压缩潜向量（${nQ}Q→1潜向量）`
+                    : `当前 GQA（${nQ}Q:${nKv}KV）`
           }
           value={fmtKiB(curWholeModelBytes)}
           sub={
             hasZeroFullAttnLayers
               ? `全模型 0 层标准注意力（分页 KV = 0 B/token；线性状态池固定 ${fmtGiB(q2.totalFixedLinearStateBytes)}）`
-              : `较同维 MHA 压缩 ${ratio.toFixed(1)}×（单层 ${(curWholeModelBytes / fullLayers).toLocaleString("en-US")} B）`
+              : cedOrV4?.kind === "ced"
+                ? `较同维 MHA 压缩 ${ratio.toFixed(1)}×（${cedOrV4.sourceLayerCount} 个全局源层 ${curWholeModelBytes.toLocaleString("en-US")} B/tok；物理块池 ${fmtKiB(q2.kvBytesPerTokenPerRank)}/tok）`
+                : `较同维 MHA 压缩 ${ratio.toFixed(1)}×（单层 ${Math.round(curWholeModelBytes / fullLayers).toLocaleString("en-US")} B）`
           }
         />
         <RulerMetricCard
           testId="metric-gqa-tp-shard"
-          tone={headsIndivisible || isReplicated || wave4Arch.hasMla ? "comm" : "kv"}
+          tone={headsIndivisible || isReplicated || isSharedLatent ? "comm" : "kv"}
           label={`TP=${tp} 每卡驻留头数与字节`}
           value={
-            wave4Arch.hasMla
+            isSharedLatent
               ? `${localQHeads}Q : 1潜向量 · ${fmtKiB(q2.kvBytesPerTokenPerRank)}`
               : `${localQHeads}Q : ${localKvHeads}KV · ${fmtKiB(q2.kvBytesPerTokenPerRank)}`
           }
           sub={
-            wave4Arch.hasMla
-              ? `MLA 潜向量整份复制（纯 TP=${tp} 不均分）`
+            isSharedLatent
+              ? `${cedOrV4?.kind === "ced" ? "CED 共享" : "MLA "}潜向量整份复制（纯 TP=${tp} 不均分）`
               : headsIndivisible
                 ? `无法启动：${!kvDivisible && isReplicated ? `TP=${tp} 无法按整数倍均衡复制 n_kv=${nKv}` : `TP=${tp} 无法整除 ${!kvDivisible ? `n_kv=${nKv}` : `n_q=${nQ}`}`}（整除阻塞）`
                 : isReplicated
@@ -759,8 +789,14 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
   const tp1Plan = tp === 1 ? plan : tp1RefPlan;
   const uStr = inputSummary.gpuMemoryUtilization.toFixed(2);
   const layers = inputSummary.localLayersPerRank;
+  const stageExec = executionCounts(spec, bottleneckStageLayers(plan));
+  const stepCount = stageExec.steps;
+  const isLooped = stepCount > layers;
+  const stepUnit = isLooped ? "步" : "层";
+  const stepSpanLabel = isLooped ? `${stepCount} 步（${layers} 物理层循环）` : `${layers} 层`;
+  const stepAccumLabel = isLooped ? `${stepCount} 步` : `${layers} 层`;
   const arPerLayer = tp > 1 ? 2 : 0;
-  const arTotal = arPerLayer * layers;
+  const arTotal = arPerLayer * stepCount;
   const ringHops = tp > 1 ? 2 * (tp - 1) : 0;
   const totalRingHops = arTotal * ringHops;
   const ringFactor = tp > 1 ? (2 * (tp - 1)) / tp : 0;
@@ -792,13 +828,13 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
           label="逻辑 All-Reduce · Ring 跳步"
           value={
             tp > 1
-              ? `${arPerLayer} 次/层 · 共 ${arTotal} 次（Ring ${ringHops} 跳/次）`
-              : "0 次/层（TP=1 免跨卡）"
+              ? `${arPerLayer} 次/${stepUnit} · 共 ${arTotal} 次（Ring ${ringHops} 跳/次）`
+              : `0 次/${stepUnit}（TP=1 免跨卡）`
           }
           sub={
             tp > 1
-              ? `TP≥2 恒定 2 次/层（o_proj + down_proj × ${layers} 层，词表另计）· 全步串行 ${totalRingHops.toLocaleString("en-US")} 跳`
-              : `扩至 TP≥2 时逻辑调用恒为 2 次/层 × ${layers} 层 = ${2 * layers} 次（Ring 2(TP−1) 跳/次）`
+              ? `TP≥2 恒定 2 次/${stepUnit}（o_proj + down_proj × ${stepSpanLabel}，词表另计）· 全步串行 ${totalRingHops.toLocaleString("en-US")} 跳`
+              : `扩至 TP≥2 时逻辑调用恒为 2 次/${stepUnit} × ${stepSpanLabel} = ${2 * stepCount} 次（Ring 2(TP−1) 跳/次）`
           }
         />
         <RulerMetricCard
@@ -812,8 +848,8 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
           }
           sub={
             tp > 1
-              ? `逻辑载荷 M=${fmtBytes(singleArDecBytes)}（T=1 为 ${fmtBytes(H * 2)}）× Ring ${ringFactor.toFixed(2)} · ${layers} 层累计 ${fmtBytes(totalArDecOutBytes)}`
-              : `${layers} 层累计 ${fmtBytes(totalArDecBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArDecBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
+              ? `逻辑载荷 M=${fmtBytes(singleArDecBytes)}（T=1 为 ${fmtBytes(H * 2)}）× Ring ${ringFactor.toFixed(2)} · ${stepAccumLabel}累计 ${fmtBytes(totalArDecOutBytes)}`
+              : `${stepAccumLabel}累计 ${fmtBytes(totalArDecBytes)}（TP≥2 时每步为 ${fmtBytes(2 * stepCount * singleArDecBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
           }
         />
         <RulerMetricCard
@@ -827,8 +863,8 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
           }
           sub={
             tp > 1
-              ? `逻辑载荷 T×H×2B=${fmtBytes(singleArPreBytes)}（H=${H}）× Ring ${ringFactor.toFixed(2)} · ${layers} 层累计 ${fmtBytes(totalArPreOutBytes)}`
-              : `${layers} 层累计 ${fmtBytes(totalArPreBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArPreBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
+              ? `逻辑载荷 T×H×2B=${fmtBytes(singleArPreBytes)}（H=${H}）× Ring ${ringFactor.toFixed(2)} · ${stepAccumLabel}累计 ${fmtBytes(totalArPreOutBytes)}`
+              : `${stepAccumLabel}累计 ${fmtBytes(totalArPreBytes)}（TP≥2 时每步为 ${fmtBytes(2 * stepCount * singleArPreBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
           }
         />
       </div>
@@ -847,7 +883,7 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
         >
           口径说明：TP≥2 时逻辑同步恒为{" "}
           <strong style={{ color: "var(--color-ink)" }}>
-            {arPerLayer} 次/层 × {layers} 层 = {arTotal} 次/步
+            {arPerLayer} 次/{stepUnit} × {stepAccumLabel} = {arTotal} 次/步
           </strong>
           、单次逻辑张量 <code style={NUM_STYLE}>M</code> 不变；上表跳步与单卡实发按标准 Ring 模型{" "}
           <code style={NUM_STYLE}>2(TP−1) = {ringHops} 跳/次</code>、
@@ -861,7 +897,7 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
 
 function extractFirstMoe(
   spec: ModelSpec,
-): { moe: Extract<MlpSpec, { kind: "moe" }>; moeLayerCount: number } | null {
+): { moe: Extract<MlpSpec, { kind: "moe" }>; moeLayerCount: number; moeStepCount: number } | null {
   let moe: Extract<MlpSpec, { kind: "moe" }> | null = null;
   let moeLayerCount = 0;
   for (const l of spec.layers) {
@@ -870,7 +906,8 @@ function extractFirstMoe(
       if (!moe) moe = l.mlp;
     }
   }
-  return moe ? { moe, moeLayerCount } : null;
+  if (!moe) return null;
+  return { moe, moeLayerCount, moeStepCount: executionCounts(spec).moeSteps };
 }
 
 function MoeEpDispatchLens({
@@ -929,7 +966,10 @@ function MoeEpDispatchLens({
   );
 
   const moeInfo = extractFirstMoe(epOnPlan.spec)!;
-  const { moe, moeLayerCount } = moeInfo;
+  const { moe, moeLayerCount, moeStepCount } = moeInfo;
+  const isLoopedMoe = moeStepCount > moeLayerCount;
+  const moeStepLabel = isLoopedMoe ? `${moeStepCount} 步（${moeLayerCount} 物理层）` : `${moeLayerCount} 层`;
+  const moeAccumLabel = isLoopedMoe ? `${moeStepCount} 步` : `${moeLayerCount} 层`;
   const epWorld = Math.max(1, tp);
   const localExpertsEpOn = Math.ceil(moe.numExperts / epWorld);
   const localSliceDimEpOff = Math.ceil(moe.moeIntermediate / epWorld);
@@ -949,9 +989,11 @@ function MoeEpDispatchLens({
     },
     plan.version,
   );
-  const isDynInt8 = inputSummary.weightPrecision === "w8a8_dynamic";
-  const dispPairBytes = epOnPlan.spec.hidden * (isDynInt8 ? 1 : 2) + (isDynInt8 ? 4 : 0);
-  const combPairBytes = epOnPlan.spec.hidden * 2;
+  const routedWidth = moe.routedHidden ?? epOnPlan.spec.hidden;
+  const { dispatchBytes: dispPairBytes, combineBytes: combPairBytes } = moeEpPairBytes(
+    routedWidth,
+    inputSummary.weightPrecision,
+  );
   const perTokLayerComm = moe.topK * (dispPairBytes + combPairBytes);
   const uStr = inputSummary.gpuMemoryUtilization.toFixed(2);
 
@@ -997,7 +1039,7 @@ function MoeEpDispatchLens({
           tone="weight"
           label={`${plan.isMoe ? "" : "[参考] "}路由专家 vs 激活 top-k`}
           value={`${moe.numExperts} 选 top-${moe.topK}`}
-          sub={`激活率 ${((moe.topK / moe.numExperts) * 100).toFixed(1)}% · 共享 ${moe.numSharedExperts} 个 · ${moeLayerCount} 层${plan.isMoe ? "" : `（当前稠密 ${plan.spec.name} ${plan.spec.numLayers}层 H=${plan.spec.hidden}）`}`}
+          sub={`激活率 ${((moe.topK / moe.numExperts) * 100).toFixed(1)}% · 共享 ${moe.numSharedExperts} 个 · ${moeStepLabel}${plan.isMoe ? "" : `（当前稠密 ${plan.spec.name} ${plan.spec.numLayers}层 H=${plan.spec.hidden}）`}`}
         />
         <RulerMetricCard
           testId="metric-moe-ep-on"
@@ -1029,7 +1071,7 @@ function MoeEpDispatchLens({
               ? `ep_size=1 无跨卡专家通信（扩至多卡走 Dispatch/Combine 时每层上限 ${fmtBytes(perTokLayerComm)}/tok）`
               : moeComm.method === "ALLGATHER"
                 ? `${moeComm.reason}（非逐 token top-${moe.topK} 派发模式；若切至 MC2/ALLTOALL 则每层上限 ${fmtBytes(perTokLayerComm)}/tok）`
-                : `${moeComm.mc2TokensCapacity !== null ? `MC2 门槛 ${moeComm.mc2TokensCapacity} tok · ` : ""}${moeLayerCount} 层上限 ${fmtBytes(moeLayerCount * perTokLayerComm)}/tok`
+                : `${moeComm.mc2TokensCapacity !== null ? `MC2 门槛 ${moeComm.mc2TokensCapacity} tok · ` : ""}${moeAccumLabel}上限 ${fmtBytes(moeStepCount * perTokLayerComm)}/tok`
           }
         />
       </div>

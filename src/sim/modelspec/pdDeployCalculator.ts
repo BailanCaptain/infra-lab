@@ -110,6 +110,8 @@ export interface PdCrossPoolChecks {
   gqaC8Allowed: boolean;
   kvDtypeAligned: boolean;
   blockSizeAligned: boolean;
+  /** Hardware-selected cache ABI (e.g. V4.1 A5 packed vs A2/A3 BF16+INT8 CED pages) matches. */
+  cacheAbiAligned?: boolean;
   findings: readonly DeployPlanFinding[];
 }
 
@@ -522,7 +524,45 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
     });
   }
 
-  // 8. NixlConnector note on Ascend
+  // 8. Hardware-selected CED cache ABI (DeepSeek-V4.1*): uses_a5_packed_cache() picks the
+  // physical page layout from the card, independent of --kv-cache-dtype, so A5 packed
+  // (320 + 68 B rows, MXFP8 SWA) and A2/A3 BF16 + INT8 pages cannot be copied 1:1.
+  const usesCed = prefillPlan.spec.layers.some((l) => l.attention.isKvSource !== undefined);
+  const pPacked = prefillPlan.card.family === "A5";
+  const dPacked = decodePlan.card.family === "A5";
+  if (usesCed && pPacked !== dPacked) {
+    findings.push({
+      id: "pd-ced-cache-abi-mismatch",
+      severity: "error",
+      title: "Prefill 与 Decode 的 V4.1 CED 缓存物理布局不同",
+      message: `${prefillPlan.card.shortName}（${pPacked ? "A5 FP4+BF16 打包" : "BF16 主 KV + INT8 索引"}，单块 ${prefillPlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）与 ${decodePlan.card.shortName}（${dPacked ? "A5 FP4+BF16 打包" : "BF16 主 KV + INT8 索引"}，单块 ${decodePlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）的 uses_a5_packed_cache() 结果不同，即使 --kv-cache-dtype 与 block_size 相同，跨池页面也无法按字节直接传输。`,
+      remediation: "让 P / D 两池同为 Ascend 950（950PR / 950DT）或同为 A2 / A3。",
+      sources: [
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L38-L115`,
+        "wiki:pd-disaggregation",
+      ],
+    });
+  }
+
+  // 9. C8_MXFP KV only supports the MooncakeConnectorV1 handoff path.
+  if (
+    (pS.kvCacheDtype === "mxfp8" || dS.kvCacheDtype === "mxfp8") &&
+    input.connector !== "MooncakeConnectorV1"
+  ) {
+    findings.push({
+      id: "pd-mxfp8-kv-connector-unsupported",
+      severity: "error",
+      title: "MXFP8 (C8_MXFP) KV 仅支持 MooncakeConnectorV1 交接",
+      message: `C8_MXFP 注意力在 ${input.connector} 下会拒绝启动。`,
+      remediation: "改用 MooncakeConnectorV1，或将 KV 精度改为 auto / int8。",
+      sources: [
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_c8_mxfp.py#L880`,
+        "wiki:kv-cache-quantization",
+      ],
+    });
+  }
+
+  // 10. NixlConnector note on Ascend
   if (input.connector === "NixlConnector") {
     findings.push({
       id: "pd-nixl-ascend-note",
@@ -584,6 +624,7 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
       gqaC8Allowed,
       kvDtypeAligned,
       blockSizeAligned,
+      cacheAbiAligned: !(usesCed && pPacked !== dPacked),
       findings,
     },
     kvHandoffAccounting: {
@@ -632,9 +673,15 @@ export function buildPdServeCliCommands(report: PdDeployPlanReport): {
     kv_port: 31000,
     kv_connector_extra_config: extraConfig,
   });
+  // Vision weights / encoder activations are excluded from the budgeted ledger: disable
+  // multimodal inputs so neither pool profiles or serves an unbudgeted ViT (deployPackTar parity).
+  const mmFlag =
+    report.prefillPlan.visionEncoderAvailable && !report.prefillPlan.visionEncoderLedger?.includedInBudget
+      ? ` --limit-mm-per-prompt '{"image":0,"video":0}'`
+      : "";
   return {
-    prefillCommand: `${buildCurrentPlanCliHint(report.prefillPlan)} --port 8100 --kv-transfer-config '${pTransfer}'`,
-    decodeCommand: `${buildCurrentPlanCliHint(report.decodePlan)} --port 8200 --kv-transfer-config '${dTransfer}'`,
+    prefillCommand: `${buildCurrentPlanCliHint(report.prefillPlan)}${mmFlag} --port 8100 --kv-transfer-config '${pTransfer}'`,
+    decodeCommand: `${buildCurrentPlanCliHint(report.decodePlan)}${mmFlag} --port 8200 --kv-transfer-config '${dTransfer}'`,
   };
 }
 
@@ -807,6 +854,8 @@ function searchPoolCandidatesByTp(params: {
 
   const evalSingle = (cand: PoolDeployInput): boolean => {
     const clean = sanitizePoolDeployInput(cand);
+    const sourcePrecision = model.quantHint?.suggestedPrecision;
+    const useQuantMap = !sourcePrecision || sourcePrecision === clean.weightPrecision;
     const rep = evaluateDeployPlanFast({
       model: model.spec,
       ...(model.cliModelHint ? { cliModelName: model.cliModelHint } : {}),
@@ -848,7 +897,7 @@ function searchPoolCandidatesByTp(params: {
       ...(clean.userSpecifiedBlockSize ? { userSpecifiedBlockSize: true } : {}),
       ...(clean.numSpecTokens !== undefined ? { numSpecTokens: clean.numSpecTokens } : {}),
       ...(clean.speculativeConfig ? { speculativeConfig: clean.speculativeConfig } : {}),
-      ...(quantPrecisionMap ? { quantPrecisionMap } : {}),
+      ...(useQuantMap && quantPrecisionMap ? { quantPrecisionMap } : {}),
       ...((clean.draftModelSpec ?? draftModelSpec)
         ? { draftModelSpec: clean.draftModelSpec ?? draftModelSpec }
         : {}),

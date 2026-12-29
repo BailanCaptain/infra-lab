@@ -17,6 +17,7 @@ import {
   isExplicitMtpMethod,
   isGlmKpoolHybridSpec,
 } from "./presetsGate";
+import { quantMapNativeFloats } from "./q1Weights";
 import type {
   AscendCalcCardSpec,
   DeployPlanFinding,
@@ -771,15 +772,22 @@ export function collectQ1Findings(params: {
     });
   }
 
+  const quantMapNative = quantMapNativeFloats(params.quantPrecisionMap).tiers;
   if (
     card.family !== "A5" &&
-    (isNativeFloat(weightPrecision) || kvCacheDtype === "hif8" || kvCacheDtype === "mxfp4")
+    (isNativeFloat(weightPrecision) ||
+      quantMapNative.length > 0 ||
+      kvCacheDtype === "hif8" ||
+      kvCacheDtype === "mxfp4")
   ) {
     blockers.push({
       id: "calc-native-float-requires-a5",
       severity: "error",
       title: "原生低精度试算仅适用于 A5",
-      message: "HiF8、MXFP8 与 MXFP4 需要 Ascend 950。",
+      message:
+        !isNativeFloat(weightPrecision) && quantMapNative.length > 0
+          ? `quant_model_description 逐张量声明了 ${quantMapNative.map((t) => t.toUpperCase()).join(" / ")}，这些原生低精度需要 Ascend 950；${card.shortName} (${card.family}) 无对应 Cube 指令。`
+          : "HiF8、MXFP8 与 MXFP4 需要 Ascend 950。",
       remediation: "切换至 950PR / 950DT 或选择兼容精度。",
       sources: ["wiki:ascend-950-architecture"],
     });
@@ -797,6 +805,19 @@ export function collectQ1Findings(params: {
     });
   }
   // 4. MXFP8 KV hardware & MLA/DSA attention check
+  if (kvCacheDtype === "mxfp8" && (pcpSize > 1 || dcpSize > 1)) {
+    blockers.push({
+      id: "calc-mxfp8-kv-pcp-dcp-unsupported",
+      severity: "error",
+      title: "MXFP8 (C8_MXFP) KV Cache 不支持 PCP / DCP",
+      message: `C8_MXFP 注意力在 PCP=${pcpSize} / DCP=${dcpSize} 下会直接抛出 NotImplementedError("C8_MXFP attention does not support PCP/DCP yet.")。`,
+      remediation: "将 PCP 与 DCP 都设为 1，或改用 auto / int8 KV。",
+      sources: [
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_c8_mxfp.py#L396-L402`,
+        "wiki:kv-cache-quantization",
+      ],
+    });
+  }
   if (kvCacheDtype === "mxfp8" && card.family !== "A5") {
     blockers.push({
       id: "calc-mxfp8-kv-requires-a5",

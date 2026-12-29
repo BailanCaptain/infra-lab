@@ -598,8 +598,10 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
       expect(qsaAttn.kvTrafficBytes).toBeLessThan(qsaPlan.kvAfterBytesPerRank);
     }
 
-    // 5. DCP=2 halves per-rank MLA resident KV & attention traffic
-    const dcp1 = buildLayerExecution(dsV3.spec, moeIdx, {
+    // 5. DCP>1 shards main MLA latent while keeping replicated DSA index (pure MLA halves; V3.2 DCP8 = 1152/8 + 256 = 400 B/tok)
+    const pureMla = getCatalogModel("deepseek-v3-mla")!;
+    const pureMlaIdx = pureMla.spec.layers.find((l) => l.mlp.kind === "moe")!.index;
+    const pureDcp1 = buildLayerExecution(pureMla.spec, pureMlaIdx, {
       phase: "decode",
       prefillTokens: 512,
       decodeBatch: 4,
@@ -611,7 +613,7 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
       kvBytes: 2,
       sharded: true,
     });
-    const dcp2 = buildLayerExecution(dsV3.spec, moeIdx, {
+    const pureDcp2 = buildLayerExecution(pureMla.spec, pureMlaIdx, {
       phase: "decode",
       prefillTokens: 512,
       decodeBatch: 4,
@@ -623,7 +625,220 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
       kvBytes: 2,
       sharded: true,
     });
-    expect(dcp2.kvBeforeBytesPerRank).toBe(Math.round(dcp1.kvBeforeBytesPerRank / 2));
+    expect(pureDcp2.kvBeforeBytesPerRank).toBe(Math.round(pureDcp1.kvBeforeBytesPerRank / 2));
+
+    const dcp1 = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 8,
+      dcp: 1,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const dcp2 = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 8,
+      dcp: 2,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const dcp8 = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 8,
+      dcp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(dcp1.kvBeforeBytesPerRank).toBe(4096 * (1152 + 256));
+    expect(dcp2.kvBeforeBytesPerRank).toBe(4096 * (1152 / 2 + 256));
+    expect(dcp8.kvBeforeBytesPerRank).toBe(4096 * 400);
+  });
+
+  it("P2-05 & P2-06: preserves V4.1 L20 128-SWA & local-only DSpark L40-42, GLM-5.4 DCP8 index replication, Kimi 2B index / main-only attention read, and Qwen4 QSA /4 index FLOPs", () => {
+    // P2-05: DeepSeek-V4.1-Flash uncompressed source L20 (kvCompressRatio=1) keeps 128-SWA; DSpark L40-42 stay local-window-only
+    for (const v41Id of [
+      "deepseek-v4-1-flash",
+      "deepseek-v4-1-flash-1017",
+      "deepseek-v4-1-flash-1214",
+    ] as const) {
+      const v41 = getCatalogModel(v41Id)!;
+      const l20 = buildLayerExecution(v41.spec, 20, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 4095,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      expect(l20.kvMode).toBe("compressed_kv");
+      // 4096 * (1024 + 130) + 128 * 1024 = 4,726,784 + 131,072 = 4,857,856 B (not 4,726,784)
+      expect(l20.kvAfterBytesPerRank).toBe(4_857_856);
+      expect(l20.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(512 * 1024 + 128 * 1024);
+
+      // 2:1 compressed CED source L2 & consumer L3 select Top-512 compressed slots (512 * 1024 + 128 * 1024 = 655,360 B) & 2:1 INT8 index scan (2048 * 130 = 266,240 B)
+      const l2 = buildLayerExecution(v41.spec, 2, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 4095,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const l2Idx = l2.steps.find((s) => s.kind === "index")!;
+      expect(l2Idx.kvTrafficBytes).toBe(2048 * 130);
+      expect(l2Idx.flops).toBe(2 * 2048 * 32 * 128);
+      expect(l2.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(655_360);
+      const l3 = buildLayerExecution(v41.spec, 3, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 4095,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      expect(l3.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(655_360);
+
+      for (const draftIdx of [40, 41, 42]) {
+        const draftPlan = buildLayerExecution(v41.spec, draftIdx, {
+          phase: "decode",
+          prefillTokens: 512,
+          decodeBatch: 1,
+          contextLen: 4095,
+          tp: 4,
+          ep: 4,
+          weightBytes: 1,
+          kvBytes: 2,
+          sharded: true,
+        });
+        expect(draftPlan.kvMode).toBe("sliding_window");
+        expect(draftPlan.kvBeforeBytesPerRank).toBe(131_072);
+        expect(draftPlan.kvAfterBytesPerRank).toBe(131_072);
+        const draftIdxStep = draftPlan.steps.find((s) => s.kind === "index");
+        if (draftIdxStep) {
+          expect(draftIdxStep.kvTrafficBytes).toBe(0);
+          expect(draftIdxStep.flops).toBe(0);
+        }
+        const draftAttn = draftPlan.steps.find((s) => s.kind === "attention")!;
+        expect(draftAttn.kvTrafficBytes).toBe(131_072);
+      }
+    }
+
+    // P2-06(a): GLM-5.4 DCP=8 shards main 1152B latent to 144B and keeps replicated 256B index on index-owning L0 (400 B/tok)
+    const glm54 = getCatalogModel("glm-5.4")!;
+    const glm54L0Dcp8 = buildLayerExecution(glm54.spec, 0, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 1000,
+      tp: 8,
+      dcp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const glm54L3Dcp8 = buildLayerExecution(glm54.spec, 3, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 1000,
+      tp: 8,
+      dcp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(glm54L0Dcp8.kvBeforeBytesPerRank).toBe(1000 * 400);
+    expect(glm54L3Dcp8.kvBeforeBytesPerRank).toBe(1000 * 144);
+
+    // P2-06(b): Kimi-K3.1-Pro L3 defaults indexerKvElemBytes to 2B (2.00 MiB @ 8192 hist) and main attention reads 1,152 B/tok (not 1,408 B)
+    const kimi = getCatalogModel("kimi-k3.1-pro")!;
+    const kimiL3At8k = buildLayerExecution(kimi.spec, 3, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 8191,
+      tp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const kimiIdxStep = kimiL3At8k.steps.find((s) => s.kind === "index")!;
+    const kimiAttnStep = kimiL3At8k.steps.find((s) => s.kind === "attention")!;
+    expect(kimiIdxStep.kvTrafficBytes).toBe(2 * 1024 * 1024); // 2.00 MiB (8192 * 256 B)
+    expect(kimiAttnStep.kvTrafficBytes).toBe(2048 * 1152); // sparseTopK=2048 * 1,152 B main latent only
+
+    const kimiL3SingleTok = buildLayerExecution(kimi.spec, 3, {
+      phase: "prefill",
+      prefillTokens: 1,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(kimiL3SingleTok.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(1152);
+    const kimiInt8IdxSpec = {
+      ...kimi.spec,
+      layers: kimi.spec.layers.map((l) =>
+        l.index === 3 ? { ...l, attention: { ...l.attention, indexerKvDtype: "int8" } } : l,
+      ),
+    };
+    const kimiInt8L3 = buildLayerExecution(kimiInt8IdxSpec, 3, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 8191,
+      tp: 8,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(kimiInt8L3.steps.find((s) => s.kind === "index")!.kvTrafficBytes).toBe(8192 * 130);
+
+    // P2-06(c): Qwen4-35B-A3B L3 QSA 4:1 pooled index FLOPs divide by qsa.ratio (1,048,576 at 4096 hist, not 4,194,304)
+    const qwen4 = getCatalogModel("qwen4-35b-a3b")!;
+    const qwen4L3 = buildLayerExecution(qwen4.spec, 3, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4095,
+      tp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const qwen4Idx = qwen4L3.steps.find((s) => s.kind === "index")!;
+    expect(qwen4Idx.flops).toBe(1_048_576);
   });
 
   it("C1.1: scales DSA KPool=4 (GLM-5.3-Flash) index scoring FLOPs by complete pools without double-dividing KV traffic", () => {

@@ -33,6 +33,11 @@ export interface PerRankKvAndStateResult {
     fixedExtraBlocks: number;
   };
   linearStatePooledInBlocks?: boolean;
+  /** Generic (non-CED) sliding-window layers allocated as bounded SlidingWindowSpec groups. */
+  swaGroupLayout?: {
+    fullGroups: number;
+    cedSwa: { swaBlockSize: number; maxSwaTokens: number; swaGroups: number };
+  };
   glmKpoolUnpaddedBytesPerToken?: number;
   cedKvSourceCount?: number;
   cedUnpaddedBytesPerToken?: number;
@@ -66,6 +71,14 @@ export function pageLayout(kv: PerRankKvAndStateResult, blockSize: number): Bloc
         maxSwaTokens: kv.cedSwa.maxSwaTokens,
         swaGroups: kv.cedSwa.swaGroups,
       },
+    };
+  }
+  if (kv.swaGroupLayout) {
+    return {
+      blockSize,
+      groups: kv.swaGroupLayout.fullGroups,
+      extraBlocks: kv.sharedPoolExtraBlocksPerSeq ?? 0,
+      cedSwa: kv.swaGroupLayout.cedSwa,
     };
   }
   return { blockSize, groups: kv.hybrid?.fullGroups ?? 1, extraBlocks: kv.sharedPoolExtraBlocksPerSeq ?? 0 };
@@ -116,6 +129,7 @@ export function computePerRankKvAndState(params: {
   let explicitPoolBytesPerBlock: number | undefined;
   let sharedPoolExtraBlocksPerSeq: number | undefined;
   let cedSwa: PerRankKvAndStateResult["cedSwa"];
+  let swaGroupLayout: PerRankKvAndStateResult["swaGroupLayout"];
   let linearStatePooledInBlocks: boolean | undefined;
   let glmKpoolUnpaddedBytesPerToken: number | undefined;
   let cedKvSourceCount: number | undefined;
@@ -270,7 +284,8 @@ export function computePerRankKvAndState(params: {
   const hybrid =
     !qsa && sharedStatePool(spec) ? hybridLayout(spec, rankLayers, globalMtp, numSpecTokens) : undefined;
   if (qsa) {
-    const block = effectiveBlockSize ?? 128;
+    // Per-token figures follow the promoted composite manager block (1,152 at TP=1).
+    const block = Math.max(effectiveBlockSize ?? 128, qsa.effectiveBlock);
     explicitPoolBytesPerBlock = qsa.bytesPerBlock;
     sharedPoolExtraBlocksPerSeq = qsa.extraBlocks;
     linearStatePooledInBlocks = true;
@@ -463,6 +478,51 @@ export function computePerRankKvAndState(params: {
     perTokenMainKv = mainTotalBytes / virtualBlockTokens;
     perTokenIndexerKv = smallTotalBytes / virtualBlockTokens;
     localMainKvSlot = mainTotalBytes / blockSize;
+  } else if (
+    owners.some(
+      (l) =>
+        l.attention.kind !== "linear_kda" &&
+        (l.attention.slidingWindow ?? 0) > 0 &&
+        !l.attention.v4 &&
+        l.attention.isKvSource === undefined,
+    )
+  ) {
+    // vLLM V1 hybrid allocator (v1/core/kv_cache_utils.py): sliding-window layers form their
+    // own SlidingWindowSpec groups whose block tables only keep sliding_window - 1 + scheduled
+    // tokens alive; full-attention groups grow with the context (e.g. Hy4-flash 12 DSA + 30 SWA-512).
+    const blockSize = Math.max(1, effectiveBlockSize ?? 128);
+    const virtualBlockTokens = blockSize * safeDcp;
+    const kvOwners = owners.filter((l) => l.attention.kind !== "linear_kda");
+    const isSwa = (a: AttentionSpec) => (a.slidingWindow ?? 0) > 0;
+    const swaOwners = kvOwners.filter((l) => isSwa(l.attention));
+    const fullOwners = kvOwners.filter((l) => !isSwa(l.attention));
+    const pageOf = (l: LayerSpec) => {
+      const a = l.attention;
+      const src = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
+      const main =
+        src.kvLoraRank !== undefined
+          ? mlaSlotBytes(src, kvElemBytes, undefined, params.kvCacheDtype)
+          : 2 * getPerRankKvHeadLayout(src, tpSize).localKvDim * kvElemBytes;
+      return main * blockSize + indexerBytesPerTokenLayer(a) * virtualBlockTokens;
+    };
+    const slotPage = Math.max(...kvOwners.map(pageOf));
+    const low = Math.min(fullOwners.length || swaOwners.length, swaOwners.length);
+    const high = Math.max(fullOwners.length, swaOwners.length);
+    const groupSize = Math.max(1, high < low * 1.5 ? high : low);
+    const fullGroups = Math.ceil(fullOwners.length / groupSize);
+    const swaGroups = Math.ceil(swaOwners.length / groupSize);
+    const safePp = Math.max(1, ppSize);
+    const maxConcurrentBatches = useV2ModelRunner ? safePp + 1 : safePp <= 1 ? 2 : safePp;
+    const maxInFlightTokens = maxConcurrentBatches * Math.max(1, maxNumBatchedTokens ?? 2048);
+    const window = Math.max(...swaOwners.map((l) => l.attention.slidingWindow ?? 0));
+    explicitPoolBytesPerBlock = Math.round(groupSize * slotPage);
+    swaGroupLayout = {
+      fullGroups,
+      cedSwa: { swaBlockSize: virtualBlockTokens, maxSwaTokens: window - 1 + maxInFlightTokens, swaGroups },
+    };
+    // Per-token growth of the long-history (full-attention) groups only.
+    perTokenMainKv = (fullGroups * groupSize * slotPage) / virtualBlockTokens - perTokenIndexerKv;
+    localMainKvSlot = perTokenMainKv;
   }
 
   const refAttn =
@@ -490,6 +550,7 @@ export function computePerRankKvAndState(params: {
     ...(explicitPoolBytesPerBlock !== undefined ? { explicitPoolBytesPerBlock } : {}),
     ...(sharedPoolExtraBlocksPerSeq !== undefined ? { sharedPoolExtraBlocksPerSeq } : {}),
     ...(cedSwa !== undefined ? { cedSwa } : {}),
+    ...(swaGroupLayout !== undefined ? { swaGroupLayout } : {}),
     ...(linearStatePooledInBlocks !== undefined ? { linearStatePooledInBlocks } : {}),
     ...(glmKpoolUnpaddedBytesPerToken !== undefined ? { glmKpoolUnpaddedBytesPerToken } : {}),
     ...(cedKvSourceCount !== undefined ? { cedKvSourceCount } : {}),

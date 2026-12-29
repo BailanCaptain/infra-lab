@@ -1,10 +1,16 @@
 import { analyzeParams, type ParamBreakdown } from "../modelspec/analyze";
+import { decodeKvReadPerSeq } from "../modelspec/deploy/decodeKvTraffic";
+import { extractWave4FeaturesFromSpec } from "../modelspec/deploy/presetsGate";
 import { type DeployPlanReport, GIB } from "../modelspec/deployCalculator";
+import { executedLayerSequence, executionCounts, layerVisitCount } from "../modelspec/executionSchedule";
+import { linearShards } from "../modelspec/hybridCache";
 import { residentCapacity } from "../modelspec/kvAdmission";
 import type { PdDeployPlanReport } from "../modelspec/pdDeployCalculator";
 import { pdRequestShape } from "../modelspec/pdPayload";
 import { replicaPlacement } from "../modelspec/placement";
+import { kvDtypeBytes } from "../modelspec/precisions";
 import { rankMemoryBudget } from "../modelspec/rankMemory";
+import type { LayerSpec, ModelSpec } from "../modelspec/types";
 import type { CudaGraphMode } from "../rules/types";
 import type { ParetoMetrics } from "./types";
 
@@ -50,17 +56,66 @@ export function computeSafetyHeadroomGiB(plan: DeployPlanReport): number {
   return round2(marginBytes / GIB);
 }
 
+/** Active parameter executions across `spec.executionSchedule` (prelude + cycles × loop + coda). */
+export function executedActiveParams(spec: ModelSpec, paramBreakdown: ParamBreakdown): number {
+  if (!spec.executionSchedule || spec.executionSchedule.cycles <= 1) {
+    return paramBreakdown.active;
+  }
+  let extraActive = 0;
+  for (const entry of paramBreakdown.perLayer) {
+    const visits = layerVisitCount(spec, entry.index);
+    if (visits > 1) {
+      extraActive += (visits - 1) * entry.active;
+    }
+  }
+  return paramBreakdown.active + extraActive;
+}
+
+export function layerResidualStreams(layer: LayerSpec | undefined): number {
+  if (!layer) return 1;
+  const grouped = layer.attention.v4 ?? layer.attention.v41;
+  const streams =
+    layer.residualStreams ?? layer.ihcStreams ?? grouped?.streams ?? layer.hyperConnection?.streams ?? 1;
+  return Math.max(1, streams);
+}
+
 function estimatePrefillAttentionFlops(plan: DeployPlanReport, inputLen: number): number {
   let attnFlops = 0;
-  for (const layer of plan.spec.layers) {
+  for (const layer of executedLayerSequence(plan.spec)) {
     const a = layer.attention;
     if (a.kind === "linear_kda") continue;
-    const effSeq = a.kind === "dsa" && a.sparseTopK ? Math.min(inputLen, a.sparseTopK) : inputLen;
+    const cap =
+      a.isKvSource !== undefined
+        ? (a.slidingWindow ?? 128) + (a.kvSourceLayer !== undefined ? (a.sparseTopK ?? 512) : 0)
+        : (a.slidingWindow ??
+          (a.kind === "dsa" ? a.sparseTopK : undefined) ??
+          a.qsa?.budget ??
+          (a.msa ? a.msa.topK * a.msa.block : undefined));
+    // Full causal attention has S^2/2 visible pairs (2 * H * d * S^2 FLOPs);
+    // window/sparse cap W < S retains 2*S*W - W^2 (4 * H * d * (S*W - W^2/2) FLOPs).
+    const effCausalArea =
+      cap === undefined || inputLen <= cap ? inputLen * inputLen : 2 * inputLen * cap - cap * cap;
     const headDim = a.kind === "mla" ? (a.qkNopeHeadDim ?? 128) + (a.qkRopeHeadDim ?? 64) : a.headDim;
-    // Causal self-attention QK^T + PV ≈ 2 * numHeads * headDim * S * S_eff
-    attnFlops += 2 * a.numHeads * headDim * inputLen * effSeq;
+    attnFlops += 2 * a.numHeads * headDim * effCausalArea;
   }
   return attnFlops;
+}
+
+/** Per-token-expert Dispatch + Combine byte width (aligned with FormulaRuler MoeEpDispatchLens). */
+export function moeEpPairBytes(
+  routedWidth: number,
+  weightPrecision: string,
+): {
+  dispatchBytes: number;
+  combineBytes: number;
+} {
+  // Static w8a8 leaves MoE routed experts in BF16/FP16; dynamic w8a8/w4a8 attach 4B per-token scale;
+  // native float / block-FP8 quantize dispatch activations to 1B; combine always returns BF16/FP16.
+  const isFloatDispatch =
+    weightPrecision === "bf16" || weightPrecision === "fp16" || weightPrecision === "w8a8";
+  const hasPerTokScale = weightPrecision === "w8a8_dynamic" || weightPrecision === "w4a8";
+  const dispatchBytes = isFloatDispatch ? routedWidth * 2 : routedWidth + (hasPerTokScale ? 4 : 0);
+  return { dispatchBytes, combineBytes: routedWidth * 2 };
 }
 
 function computeCommOverheadMs(params: {
@@ -74,42 +129,152 @@ function computeCommOverheadMs(params: {
   const localRanks = s.tpSize * s.ppSize * s.dpSize * s.pcpSize;
   const intraBwBytesPerSec = plan.card.intraNodeLinkGBs * 1e9;
   const linkBwBytesPerSec = s.tpSize > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
-  const epLinkBwBytesPerSec = localRanks > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
+  // EP collectives span one PP stage (epWorldSize = tp * dp * pcp), never across PP stages.
+  const epLinkBwBytesPerSec = s.epWorldSize > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
 
-  const numLayers = plan.spec.numLayers;
+  const counts = executionCounts(plan.spec);
+  const execSeq = executedLayerSequence(plan.spec);
   const hidden = plan.spec.hidden;
   let commMs = 0;
 
-  // 1. TP AllReduce (2 AllReduces per Transformer layer: after Attention o_proj & after FFN/MoE)
+  // 1. TP AllReduce (2 AllReduces per executed Transformer step: after Attention o_proj & after FFN/MoE)
   if (s.tpSize > 1) {
     const ringFactor = (2 * (s.tpSize - 1)) / s.tpSize;
     const msgBytes = tokensPerStep * hidden * 2; // BF16/FP16 activations
     const perAllReduceLatencyMs = s.tpSize > cardsPerNode ? 0.045 : 0.012;
     const bwTimeMs = ((ringFactor * msgBytes) / linkBwBytesPerSec) * 1000;
-    commMs += 2 * numLayers * (perAllReduceLatencyMs + bwTimeMs);
+    commMs += 2 * counts.steps * (perAllReduceLatencyMs + bwTimeMs);
   }
 
-  // 2. MoE EP All-to-All / MC2 dispatch + combine
+  // 2. MoE EP All-to-All / MC2 dispatch + combine (Latent-MoE projects to routedHidden before dispatch)
   if (plan.isMoe && s.enableEp && s.epWorldSize > 1) {
-    const moeLayer = plan.spec.layers.find((l) => l.mlp.kind === "moe");
-    const topK = moeLayer && moeLayer.mlp.kind === "moe" ? moeLayer.mlp.topK : 2;
-    const moeLayerCount = plan.spec.layers.filter((l) => l.mlp.kind === "moe").length;
     const remoteFraction = (s.epWorldSize - 1) / s.epWorldSize;
-    const elemBytes = s.weightPrecision === "bf16" || s.weightPrecision === "fp16" ? 2 : 1;
-    const payloadBytes = tokensPerStep * topK * hidden * elemBytes * remoteFraction;
     const perStepSyncMs = isDecode && s.cudagraphMode === "FULL_DECODE_ONLY" ? 0.018 : 0.032;
-    const bwTimeMs = ((2 * payloadBytes) / epLinkBwBytesPerSec) * 1000;
-    commMs += moeLayerCount * (perStepSyncMs + bwTimeMs);
+    for (const layer of execSeq) {
+      if (layer.mlp.kind !== "moe") continue;
+      const topK = layer.mlp.topK;
+      const routedWidth = layer.mlp.routedHidden ?? hidden;
+      const { dispatchBytes, combineBytes } = moeEpPairBytes(routedWidth, s.weightPrecision);
+      const roundTripBytes = tokensPerStep * topK * (dispatchBytes + combineBytes) * remoteFraction;
+      const bwTimeMs = (roundTripBytes / epLinkBwBytesPerSec) * 1000;
+      commMs += perStepSyncMs + bwTimeMs;
+    }
   }
 
-  // 3. PP stage-to-stage P2P activation handoff
+  // 3. PP stage-to-stage P2P activation handoff across executed layer sequence (carries [T × streams × H])
   if (s.ppSize > 1) {
-    const p2pBytes = tokensPerStep * hidden * 2;
     const hopBw = localRanks > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
-    commMs += (s.ppSize - 1) * (0.04 + (p2pBytes / hopBw) * 1000);
+    const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+    if (slices && slices.length > 1) {
+      const stageByLayer = new Map<number, number>();
+      for (const sl of slices) {
+        for (let idx = sl.layerStart; idx <= sl.layerEnd; idx += 1) {
+          stageByLayer.set(idx, sl.stageIndex);
+        }
+      }
+      for (let t = 0; t < execSeq.length - 1; t += 1) {
+        const cur = execSeq[t]!;
+        const nxt = execSeq[t + 1]!;
+        const stCur = stageByLayer.get(cur.index);
+        const stNxt = stageByLayer.get(nxt.index);
+        if (stCur !== undefined && stNxt !== undefined && stCur !== stNxt) {
+          const streams = layerResidualStreams(cur);
+          const p2pBytes = tokensPerStep * streams * hidden * 2;
+          commMs += 0.04 + (p2pBytes / hopBw) * 1000;
+        }
+      }
+    } else {
+      const streams = layerResidualStreams(plan.spec.layers[0]);
+      const p2pBytes = tokensPerStep * streams * hidden * 2;
+      commMs += (s.ppSize - 1) * (0.04 + (p2pBytes / hopBw) * 1000);
+    }
   }
 
   return commMs;
+}
+
+function unrollStageWeightPools(
+  spec: ModelSpec,
+  stageLayers: readonly LayerSpec[],
+  a: DeployPlanReport["weightAnatomy"],
+): { nonRoutedBytes: number; residentRoutedBytes: number } {
+  const counts = executionCounts(spec, stageLayers);
+  const moePhysical = stageLayers.filter((l) => l.mlp.kind === "moe").length;
+  const densePhysical = counts.physicalLayers - moePhysical;
+  const denseSteps = counts.steps - counts.moeSteps;
+
+  const allMult = counts.physicalLayers > 0 ? counts.steps / counts.physicalLayers : 1;
+  const moeMult = moePhysical > 0 ? counts.moeSteps / moePhysical : 1;
+  const denseMult = densePhysical > 0 ? denseSteps / densePhysical : 1;
+
+  const routedBasePhys = a.routedExpertBytes;
+  const nonRoutedQuantPhys = a.attentionBytes + a.denseMlpBytes + a.sharedExpertBytes;
+  const totalQuantPhys = routedBasePhys + a.eplbRedundantBytes + nonRoutedQuantPhys;
+  const routedScaleExec =
+    totalQuantPhys > 0 ? a.quantScaleBytes * (routedBasePhys / totalQuantPhys) * moeMult : 0;
+  const nonRoutedQuantExec =
+    a.attentionBytes * allMult + a.denseMlpBytes * denseMult + a.sharedExpertBytes * moeMult;
+  const nonRoutedScaleExec =
+    totalQuantPhys > 0
+      ? a.quantScaleBytes * (nonRoutedQuantExec / totalQuantPhys)
+      : a.quantScaleBytes * allMult;
+
+  return {
+    residentRoutedBytes: routedBasePhys * moeMult + routedScaleExec,
+    nonRoutedBytes:
+      a.embedLmHeadBytes + a.normRouterBytes * allMult + nonRoutedQuantExec + nonRoutedScaleExec,
+  };
+}
+
+/** Unrolls per-step non-routed and resident-routed weight HBM pools across all PP stages & `executionSchedule`. */
+export function unrollPlanWeightPools(plan: DeployPlanReport): {
+  nonRoutedBytes: number;
+  residentRoutedBytes: number;
+} {
+  const pp = Math.max(1, plan.inputSummary.ppSize);
+  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+  if (slices && slices.length > 0) {
+    let nonRoutedBytes = 0;
+    let residentRoutedBytes = 0;
+    for (const sl of slices) {
+      const stageLayers = plan.spec.layers.filter((l) => l.index >= sl.layerStart && l.index <= sl.layerEnd);
+      const u = unrollStageWeightPools(plan.spec, stageLayers, sl.weightAnatomy);
+      nonRoutedBytes += u.nonRoutedBytes;
+      residentRoutedBytes += u.residentRoutedBytes;
+    }
+    return { nonRoutedBytes, residentRoutedBytes };
+  }
+  const u = unrollStageWeightPools(plan.spec, plan.spec.layers, plan.weightAnatomy);
+  const embed = plan.weightAnatomy.embedLmHeadBytes;
+  return {
+    nonRoutedBytes: embed + Math.max(0, u.nonRoutedBytes - embed) * pp,
+    residentRoutedBytes: u.residentRoutedBytes * pp,
+  };
+}
+
+/** Sum per-sequence Decode KV HBM read bytes across all physical layers (all PP stages) at `contextLen`. */
+export function totalDecodeKvReadPerSeqAcrossPp(plan: DeployPlanReport, contextLen: number): number {
+  const { spec, inputSummary: s } = plan;
+  const hasMla = extractWave4FeaturesFromSpec(spec).includes("MLA");
+  return decodeKvReadPerSeq({
+    spec,
+    stageLayers: spec.layers,
+    tpSize: s.tpSize,
+    dcpSize: s.dcpSize,
+    stateShards: linearShards(spec, plan.version, s.tpSize, s.pcpSize),
+    kvElemBytes: kvDtypeBytes(s.kvCacheDtype, hasMla),
+    kvCacheDtype: s.kvCacheDtype,
+    hardwareFamily: plan.card.family,
+    decodeContextLen: contextLen,
+  }).totalBytes;
+}
+
+function totalDecodeKvTrafficAcrossPp(
+  plan: DeployPlanReport,
+  batchPerRank: number,
+  contextLen: number,
+): number {
+  return Math.round(Math.max(0, batchPerRank) * totalDecodeKvReadPerSeqAcrossPp(plan, contextLen));
 }
 
 function estimateSinglePoolPrefillMs(params: {
@@ -125,25 +290,27 @@ function estimateSinglePoolPrefillMs(params: {
   const mfu = PREFILL_MFU_BY_GRAPH[s.cudagraphMode];
   const hbmEff = DECODE_HBM_EFF_BY_GRAPH[s.cudagraphMode];
 
-  const linearFlops = 2 * paramBreakdown.active * inputLen;
+  const linearFlops = 2 * executedActiveParams(plan.spec, paramBreakdown) * inputLen;
   const attnFlops = estimatePrefillAttentionFlops(plan, inputLen);
   const perRankFlops = (linearFlops + attnFlops) / parallelComputeRanks;
 
   const achievedFlopsPerSec = Math.max(1e12, plan.roofline.prefillAchievedTflops * 1e12 * mfu);
   const computeMs = (perRankFlops / achievedFlopsPerSec) * 1000;
 
-  // activeWeightBytesPerRank covers 1/PP of layers; traversing all PP stages serially reads s.ppSize stages.
-  const weightReadMs =
-    ((plan.roofline.activeWeightBytesPerRank * s.ppSize) / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
-  const commMs = computeCommOverheadMs({
-    plan,
-    tokensPerStep: inputLen,
-    cardsPerNode,
-    isDecode: false,
-  });
-
-  // Chunked prefill adds tiny per-chunk scheduling overhead when inputLen > maxNumBatchedTokens
+  // Chunked prefill executes `chunks` forward passes of `tokensPerChunk`, reading touched weights per chunk.
   const chunks = Math.max(1, Math.ceil(inputLen / Math.max(256, s.maxNumBatchedTokens)));
+  const tokensPerChunk = Math.max(1, Math.ceil(inputLen / chunks));
+  const weightReadBytes = chunks * estimateStepWeightTrafficBytesAcrossPp(plan, tokensPerChunk);
+  const weightReadMs = (weightReadBytes / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
+  const commMs =
+    chunks *
+    computeCommOverheadMs({
+      plan,
+      tokensPerStep: inputLen / chunks,
+      cardsPerNode,
+      isDecode: false,
+    });
+
   const chunkOverheadMs = (chunks - 1) * 0.45;
   return Math.max(computeMs, weightReadMs) + commMs + chunkOverheadMs;
 }
@@ -152,41 +319,17 @@ function estimateStepWeightTrafficBytesAcrossPp(plan: DeployPlanReport, tokensPe
   const s = plan.inputSummary;
   const pp = Math.max(1, s.ppSize);
   const firstMoeLayer = plan.spec.layers.find((l) => l.mlp.kind === "moe");
-  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
-  const sumAnatomy = (pick: (a: DeployPlanReport["weightAnatomy"]) => number): number =>
-    slices && slices.length > 0
-      ? slices.reduce((acc, sl) => acc + pick(sl.weightAnatomy), 0)
-      : pick(plan.weightAnatomy) * pp;
+  const { nonRoutedBytes, residentRoutedBytes } = unrollPlanWeightPools(plan);
   if (firstMoeLayer && firstMoeLayer.mlp.kind === "moe") {
     const { numExperts, topK } = firstMoeLayer.mlp;
-    const routedBaseBytes = sumAnatomy((a) => a.routedExpertBytes);
-    if (routedBaseBytes > 0 && numExperts > 0 && topK > 0) {
-      const nonRoutedWeightPool = sumAnatomy((a) => a.attentionBytes + a.denseMlpBytes + a.sharedExpertBytes);
-      const totalQuantPool = routedBaseBytes + sumAnatomy((a) => a.eplbRedundantBytes) + nonRoutedWeightPool;
-      const totalScaleBytes = sumAnatomy((a) => a.quantScaleBytes);
-      const routedScaleBytes = totalQuantPool > 0 ? totalScaleBytes * (routedBaseBytes / totalQuantPool) : 0;
-      const nonRoutedScaleBytes =
-        totalQuantPool > 0 ? totalScaleBytes * (nonRoutedWeightPool / totalQuantPool) : 0;
-      const residentRoutedBytes = routedBaseBytes + routedScaleBytes;
-      const nonRoutedBytes =
-        slices && slices.length > 0
-          ? sumAnatomy(
-              (a) =>
-                a.attentionBytes +
-                a.denseMlpBytes +
-                a.sharedExpertBytes +
-                a.embedLmHeadBytes +
-                a.normRouterBytes,
-            ) + nonRoutedScaleBytes
-          : Math.max(
-              0,
-              plan.roofline.activeWeightBytesPerRank * pp -
-                residentRoutedBytes * Math.min(1, topK / numExperts),
-            );
+    if (residentRoutedBytes > 0 && numExperts > 0 && topK > 0) {
       const globalTokens = Math.max(1, s.dpSize) * Math.max(1, s.pcpSize) * Math.max(1, tokensPerDpLane);
       const touchedFrac = 1 - (1 - Math.min(1, topK / numExperts)) ** globalTokens;
       return Math.round(nonRoutedBytes + residentRoutedBytes * touchedFrac);
     }
+  }
+  if (nonRoutedBytes > 0) {
+    return Math.round(nonRoutedBytes);
   }
   return plan.roofline.activeWeightBytesPerRank * pp;
 }
@@ -196,8 +339,9 @@ function estimateSinglePoolDecodeTpotMs(params: {
   paramBreakdown: ParamBreakdown;
   batchPerDpRank: number;
   cardsPerNode: number;
+  decodeContextLen: number;
 }): number {
-  const { plan, paramBreakdown, batchPerDpRank, cardsPerNode } = params;
+  const { plan, paramBreakdown, batchPerDpRank, cardsPerNode, decodeContextLen } = params;
   const s = plan.inputSummary;
   // One sequence's per-token latency traverses all PP stages sequentially; only TP splits within-stage work.
   const parallelComputeRanks = Math.max(1, s.tpSize);
@@ -205,14 +349,16 @@ function estimateSinglePoolDecodeTpotMs(params: {
   const mfuDecode = s.cudagraphMode === "FULL_DECODE_ONLY" || s.cudagraphMode === "FULL" ? 0.52 : 0.44;
 
   const weightTrafficBytes = estimateStepWeightTrafficBytesAcrossPp(plan, batchPerDpRank);
-  const memTrafficBytes = weightTrafficBytes + plan.roofline.decodeKvTrafficBytesPerStep * s.ppSize;
+  const kvTrafficBytesAcrossPp = totalDecodeKvTrafficAcrossPp(plan, batchPerDpRank, decodeContextLen);
+  const memTrafficBytes = weightTrafficBytes + kvTrafficBytesAcrossPp;
   const memMs = (memTrafficBytes / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
 
-  const perRankFlops = (2 * paramBreakdown.active * batchPerDpRank) / parallelComputeRanks;
+  const perRankFlops =
+    (2 * executedActiveParams(plan.spec, paramBreakdown) * batchPerDpRank) / parallelComputeRanks;
   const computeTflops = Math.max(1, plan.roofline.decodeLinearAchievedTflops);
   const computeMs = (perRankFlops / (computeTflops * 1e12 * mfuDecode)) * 1000;
 
-  const dispatchMs = plan.spec.numLayers * DECODE_DISPATCH_MS_PER_LAYER[s.cudagraphMode];
+  const dispatchMs = executionCounts(plan.spec).steps * DECODE_DISPATCH_MS_PER_LAYER[s.cudagraphMode];
   const commMs = computeCommOverheadMs({
     plan,
     tokensPerStep: batchPerDpRank,
@@ -248,33 +394,21 @@ export function evaluateColocatedPhysics(params: {
   const perDpGroupCount = Math.max(1, replicaCount * s.dpSize);
   const batchPerDpRank = Math.max(1, effectiveConcurrency / perDpGroupCount);
 
-  // Scale KV traffic cleanly when `plan` was evaluated at a different base decodeBatchSize (pool reuse across replicas)
-  const kvTrafficScale =
-    plan.roofline.decodeBatchSize > 0 ? batchPerDpRank / plan.roofline.decodeBatchSize : 1;
-  const scaledPlan: DeployPlanReport =
-    Math.abs(kvTrafficScale - 1) > 1e-6
-      ? {
-          ...plan,
-          roofline: {
-            ...plan.roofline,
-            decodeKvTrafficBytesPerStep: Math.round(
-              plan.roofline.decodeKvTrafficBytesPerStep * kvTrafficScale,
-            ),
-          },
-        }
-      : plan;
+  // Recompute Decode KV HBM read traffic across all PP stages at steady-state context `inputLen + (outputLen - 1) / 2`
+  const steadyDecodeContextLen = Math.max(1, inputLen + Math.max(0, outputLen - 1) / 2);
 
   const isolatedPrefillMs = estimateSinglePoolPrefillMs({
-    plan: scaledPlan,
+    plan,
     paramBreakdown,
     inputLen,
     cardsPerNode,
   });
   const isolatedDecodeMs = estimateSinglePoolDecodeTpotMs({
-    plan: scaledPlan,
+    plan,
     paramBreakdown,
     batchPerDpRank,
     cardsPerNode,
+    decodeContextLen: steadyDecodeContextLen,
   });
 
   // Colocated chunked-prefill / decode contention factor:
@@ -325,10 +459,13 @@ export function evaluateDisaggregatedPdPhysics(params: {
   inputLen: number;
   outputLen: number;
   cardsPerNode: number;
+  decodeCardsPerNode?: number;
 }): ParetoMetrics {
   const { pdReport, concurrency, inputLen, outputLen, cardsPerNode } = params;
   const pPlan = pdReport.prefillPlan;
   const dPlan = pdReport.decodePlan;
+  const decodeCardsPerNode =
+    params.decodeCardsPerNode ?? (pPlan.card.id !== dPlan.card.id ? dPlan.placement.perNode : cardsPerNode);
   const paramBreakdown = params.paramBreakdown ?? analyzeParams(pPlan.spec);
   const totals = pdReport.clusterTotals;
 
@@ -345,18 +482,7 @@ export function evaluateDisaggregatedPdPhysics(params: {
   const effectiveConcurrency = Math.max(0, Math.min(concurrency, maxSupportedConcurrency));
   const decodeBatchPerDpRank = Math.max(1, effectiveConcurrency / dDpTotal);
 
-  const dKvScale =
-    dPlan.roofline.decodeBatchSize > 0 ? decodeBatchPerDpRank / dPlan.roofline.decodeBatchSize : 1;
-  const scaledDecodePlan: DeployPlanReport =
-    Math.abs(dKvScale - 1) > 1e-6
-      ? {
-          ...dPlan,
-          roofline: {
-            ...dPlan.roofline,
-            decodeKvTrafficBytesPerStep: Math.round(dPlan.roofline.decodeKvTrafficBytesPerStep * dKvScale),
-          },
-        }
-      : dPlan;
+  const steadyDecodeContextLen = Math.max(1, inputLen + Math.max(0, outputLen - 1) / 2);
 
   // 1. Clean Prefill pool compute time (zero decode stalls)
   const cleanPrefillMs = estimateSinglePoolPrefillMs({
@@ -378,18 +504,27 @@ export function evaluateDisaggregatedPdPhysics(params: {
       ? round2(Math.max(1.2, (rawTransferMs / Math.max(4, pPlan.spec.numLayers)) * 2))
       : round2(rawTransferMs);
 
-  // 3. Clean Decode pool TPOT (zero prefill stalls!)
+  // 3. Clean Decode pool TPOT at steady-state decode context (zero prefill stalls!)
   const cleanDecodeTpotMs = estimateSinglePoolDecodeTpotMs({
-    plan: scaledDecodePlan,
+    plan: dPlan,
     paramBreakdown,
     batchPerDpRank: decodeBatchPerDpRank,
-    cardsPerNode,
+    cardsPerNode: decodeCardsPerNode,
+    decodeContextLen: steadyDecodeContextLen,
   });
 
   // 4. Prefill-pool queuing estimate based on decode-driven arrival rate
-  // V1's P-side sample is discarded. D replays the final prompt
-  // position before returning its first token to the client.
-  const firstStepMs = request.firstOnDecode ? cleanDecodeTpotMs : 0;
+  // V1's P-side sample is discarded. D replays the final prompt position at prompt context `inputLen`
+  // before returning its first token to the client (never reading future generated output tokens).
+  const firstStepMs = request.firstOnDecode
+    ? estimateSinglePoolDecodeTpotMs({
+        plan: dPlan,
+        paramBreakdown,
+        batchPerDpRank: decodeBatchPerDpRank,
+        cardsPerNode: decodeCardsPerNode,
+        decodeContextLen: Math.max(1, inputLen),
+      })
+    : 0;
   const decodeCycleReqPerSec =
     (effectiveConcurrency * 1000) /
     Math.max(0.001, cleanPrefillMs + kvTransferMs + firstStepMs + (outputLen - 1) * cleanDecodeTpotMs);

@@ -304,4 +304,47 @@ describe("4-Tier Physics Explorers (T4-parametric-envelope)", () => {
       pp1In.moeRouting!.residentRoutedWeightBytesPerRank,
     );
   });
+
+  it("P1-05: unrolls GLM-5.4 106-step executionSchedule across speculative active params, MoE weights, and dispatch overhead", () => {
+    const plan2 = evaluateDeployPlan({
+      model: "glm-5.4",
+      cardId: "950pr-128g",
+      weightPrecision: "mxfp8",
+      tpSize: 8,
+      enableEp: true,
+      enforceEager: true,
+      numSpecTokens: 1,
+      skipRecommendation: true,
+    });
+    const glm1Spec = {
+      ...plan2.spec,
+      executionSchedule: { ...plan2.spec.executionSchedule!, cycles: 1, totalSteps: 78 },
+    };
+    const plan1 = evaluateDeployPlan({
+      model: glm1Spec,
+      cardId: "950pr-128g",
+      weightPrecision: "mxfp8",
+      tpSize: 8,
+      enableEp: true,
+      enforceEager: true,
+      numSpecTokens: 1,
+      skipRecommendation: true,
+    });
+
+    const in1 = buildSpeculativeInputFromPlan(plan1, { draftTokensK: 1, batchSize: 4 });
+    const in2 = buildSpeculativeInputFromPlan(plan2, { draftTokensK: 1, batchSize: 4 });
+
+    // 106 steps * 0.12 ms = 12.72 ms eager dispatch vs 78 * 0.12 = 9.36 ms
+    expect(in1.dispatchOverheadMs).toBeCloseTo(78 * 0.12, 5);
+    expect(in2.dispatchOverheadMs).toBeCloseTo(106 * 0.12, 5);
+    // 103 MoE visits vs 75 physical MoE layers -> 103/75 = 1.3733x routed expert read pool
+    expect(
+      in2.moeRouting!.residentRoutedWeightBytesPerRank / in1.moeRouting!.residentRoutedWeightBytesPerRank,
+    ).toBeCloseTo(103 / 75, 4);
+    expect(in2.activeParamsPerRank).toBeGreaterThan(in1.activeParamsPerRank * 1.3);
+    // Bytes-per-active-param ridge invariant remains consistent across loop unrolling
+    const bpp1 = in1.activeWeightBytesPerRank / in1.activeParamsPerRank;
+    const bpp2 = in2.activeWeightBytesPerRank / in2.activeParamsPerRank;
+    expect(Math.abs(bpp2 - bpp1)).toBeLessThan(0.05);
+  });
 });

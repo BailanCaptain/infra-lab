@@ -1,4 +1,10 @@
-import { fmtBytes, kvBytesPerTokenLayer, linearStateBytesPerSeqLayer, mlaSlotBytes } from "./analyze";
+import {
+  fmtBytes,
+  indexerBytesPerTokenLayer,
+  kvBytesPerTokenLayer,
+  linearStateBytesPerSeqLayer,
+  mlaSlotBytes,
+} from "./analyze";
 import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import { buildLayerGraph, type LayerGraph, type Operator, type OpKind } from "./graph";
 import { computeEpExpertRange, parallelCoordinates } from "./placement";
@@ -267,9 +273,15 @@ function resolveKvMode(a: AttentionSpec): { mode: KvMode; label: string } {
       label: a.linearVariant === "gdn" ? "GDN 固定递推状态" : "KDA 固定递推状态",
     };
   }
+  const isV41LocalOnly =
+    a.v41 !== undefined &&
+    a.slidingWindow !== undefined &&
+    a.isKvSource === undefined &&
+    a.kvSourceLayer === undefined;
   const localOnly =
     a.v4?.ratio === 0 ||
     (a.isKvSource === false && a.kvSourceLayer === undefined) ||
+    isV41LocalOnly ||
     (a.slidingWindow !== undefined && !a.v4 && !a.v41 && a.kvSharedFrom === undefined);
   if (localOnly) {
     return {
@@ -284,8 +296,12 @@ function resolveKvMode(a: AttentionSpec): { mode: KvMode; label: string } {
   if (a.v4 && a.v4.ratio > 0) {
     return { mode: "compressed_kv", label: `压缩 KV (${a.v4.ratio}:1)` };
   }
-  if (a.v41 && a.kvCompressRatio && a.kvCompressRatio > 1) {
-    return { mode: "compressed_kv", label: `压缩 KV (${a.kvCompressRatio}:1)` };
+  if (a.v41 && (a.isKvSource === true || (a.kvCompressRatio && a.kvCompressRatio > 1))) {
+    const ratio = Math.max(1, a.kvCompressRatio ?? 1);
+    return {
+      mode: "compressed_kv",
+      label: ratio > 1 ? `压缩 KV (${ratio}:1)` : `CED 源层 KV (1:1 + ${a.slidingWindow ?? 128} 滑窗)`,
+    };
   }
   if (a.kind === "mla" || (a.kind === "dsa" && a.kvLoraRank !== undefined)) {
     return { mode: "mla", label: `MLA 潜向量 KV (${(a.kvLoraRank ?? 512) + (a.qkRopeHeadDim ?? 64)}d)` };
@@ -382,6 +398,7 @@ interface StepMathContext {
   readonly actBytes: number;
   readonly inspectedRank: number;
   readonly kvMode: KvMode;
+  readonly mainKvPerTokPerRank: number;
   readonly globalKvPerTokPerRank: number;
   readonly localWindowSlotBytesPerRank: number;
   readonly sharedSourceKvPerTokPerRank: number;
@@ -1002,7 +1019,18 @@ function mapOperatorToSteps(
     outputRole = "output";
     laneRole = "kv";
     kvAction = "read";
-    if (isReusedIndex) {
+    if (ctx.kvMode === "sliding_window") {
+      const winCap = a.slidingWindow ?? 128;
+      unit = "vector";
+      flops = 0;
+      weightReadBytes = 0;
+      kvTrafficBytes = 0;
+      kvAction = "none";
+      kvSummary = `局部滑窗 (${winCap} 槽) 免全局索引扫描`;
+      shardNote = `本层仅访问最近 ${winCap} 槽局部滑窗 KV，无需执行全局稀疏索引扫描`;
+      summaryOverride = `本层仅维护 ${winCap} 槽局部滑窗 KV，直接对窗口内历史做注意力汇聚，无全局索引扫描开销。`;
+      sliceFn = () => `局部滑窗 ≤${winCap} 槽`;
+    } else if (isReusedIndex) {
       unit = "mte";
       flops = 0;
       weightReadBytes = 0;
@@ -1015,14 +1043,27 @@ function mapOperatorToSteps(
       unit = "cube";
       const idxHeads = a.compressedIndexer?.heads ?? a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
       const idxDim = a.compressedIndexer?.dim ?? a.indexHeadDim ?? a.qsa?.dim ?? a.msa?.dim ?? 128;
-      const kpool = Math.max(1, a.compressedIndexer?.ratio ?? a.indexKpool ?? 1);
-      const idxSlotBytes = a.compressedIndexer
-        ? (a.compressedIndexer.dim * (a.indexerKvElemBytes ?? 2)) / a.compressedIndexer.ratio
-        : a.qsa
-          ? (a.qsa.dim * 2) / a.qsa.ratio
-          : a.msa
-            ? a.msa.dim * ctx.kvBytes
-            : (idxDim * (a.indexerKvElemBytes ?? 1)) / kpool;
+      const v4IndexRatio =
+        a.v4 && a.v4.ratio > 1
+          ? a.v4.ratio
+          : a.v41
+            ? Math.max(
+                1,
+                (a.kvSourceLayer !== undefined
+                  ? spec.layers[a.kvSourceLayer]?.attention.kvCompressRatio
+                  : undefined) ??
+                  a.kvCompressRatio ??
+                  1,
+              )
+            : 1;
+      const kpool = Math.max(1, a.compressedIndexer?.ratio ?? a.qsa?.ratio ?? a.indexKpool ?? v4IndexRatio);
+      const idxSlotBytes = a.qsa
+        ? (a.qsa.dim * 2) / a.qsa.ratio
+        : a.msa
+          ? a.msa.dim * ctx.kvBytes
+          : a.kind === "dsa"
+            ? indexerBytesPerTokenLayer(a) / v4IndexRatio
+            : (idxDim * (a.indexerKvElemBytes ?? 2)) / kpool;
       const completePools = Math.floor(histLen / kpool);
       const tailTokens = histLen % kpool;
       const topKPools = kpool > 1 ? Math.ceil(topK / kpool) : topK;
@@ -1071,6 +1112,23 @@ function mapOperatorToSteps(
       const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
       const winCap = a.slidingWindow;
       const sparseCap = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined);
+      const srcCompressRatio =
+        ctx.kvMode === "compressed_kv"
+          ? a.v4
+            ? Math.max(1, a.v4.ratio)
+            : Math.max(1, a.kvCompressRatio ?? 1)
+          : ctx.kvMode === "shared_kv" && a.kvSharedFrom === undefined
+            ? Math.max(
+                1,
+                (a.kvSourceLayer !== undefined
+                  ? spec.layers[a.kvSourceLayer]?.attention.kvCompressRatio
+                  : undefined) ??
+                  a.kvCompressRatio ??
+                  1,
+              )
+            : 1;
+      const compressedSparseCap =
+        sparseCap !== undefined && srcCompressRatio > 1 ? sparseCap * srcCompressRatio : sparseCap;
       const attnKpool = Math.max(1, a.indexKpool ?? 1);
       const usePooledSparse = ctx.kvMode !== "sliding_window" && Boolean(sparseCap) && attnKpool > 1;
       const topKPools = usePooledSparse ? Math.ceil(sparseCap! / attnKpool) : 0;
@@ -1079,8 +1137,8 @@ function mapOperatorToSteps(
           ? Math.min(histLen, winCap)
           : usePooledSparse
             ? attnKpool * Math.min(Math.floor(histLen / attnKpool), topKPools) + (histLen % attnKpool)
-            : sparseCap
-              ? Math.min(histLen, sparseCap)
+            : compressedSparseCap
+              ? Math.min(histLen, compressedSparseCap)
               : histLen;
       const headDiv = sharded ? ctx.tpHeadGroups : 1;
       const dcpDiv = sharded ? ctx.dcp : 1;
@@ -1102,10 +1160,10 @@ function mapOperatorToSteps(
       } else if (ctx.kvMode === "compressed_kv" && winCap) {
         const winHist = Math.min(histLen, winCap);
         kvTrafficBytes = Math.round(
-          (effectiveHist * ctx.globalKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) * seqCount,
+          (effectiveHist * ctx.mainKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) * seqCount,
         );
       } else {
-        kvTrafficBytes = Math.round(effectiveHist * ctx.globalKvPerTokPerRank * seqCount);
+        kvTrafficBytes = Math.round(effectiveHist * ctx.mainKvPerTokPerRank * seqCount);
       }
 
       const pairs =
@@ -1470,17 +1528,38 @@ export function buildLayerExecution(
   const { mode: kvMode, label: kvLabel } = resolveKvMode(a);
   const localKvHeads = divCeil(a.numKvHeads, tpHeadGroups);
   const kvPerTokLogical = kvBytesPerTokenLayer(a, kvBytes, undefined, config.kvCacheDtype);
-  const globalKvPerTokPerRank = (() => {
-    if (kvMode === "standard" && a.isKvSource !== true) {
-      const mainKvLogical = 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvBytes;
-      const replicatedIndexLogical = Math.max(0, kvPerTokLogical - mainKvLogical);
-      const localMain = (mainKvLogical * (localKvHeads / Math.max(1, a.numKvHeads))) / effectiveDcp;
-      return localMain + replicatedIndexLogical;
+  const { mainKvPerTokPerRank, globalKvPerTokPerRank } = (() => {
+    if (a.kind === "linear_kda" || kvMode === "sliding_window" || kvMode === "shared_kv") {
+      return { mainKvPerTokPerRank: 0, globalKvPerTokPerRank: 0 };
     }
-    if (effectiveDcp > 1) {
-      return kvPerTokLogical / effectiveDcp;
+    if (a.v4) {
+      const ratio = a.v4.ratio;
+      if (!ratio) return { mainKvPerTokPerRank: 0, globalKvPerTokPerRank: 0 };
+      const mainLogical = (a.headDim * kvBytes) / ratio;
+      const idxLogical = ratio === 4 ? ((a.indexHeadDim ?? 128) + 2) / ratio : 0;
+      const mainPerRank = mainLogical / effectiveDcp;
+      return { mainKvPerTokPerRank: mainPerRank, globalKvPerTokPerRank: mainPerRank + idxLogical };
     }
-    return kvPerTokLogical;
+    if (a.isKvSource !== undefined) {
+      if (!a.isKvSource) return { mainKvPerTokPerRank: 0, globalKvPerTokPerRank: 0 };
+      const ratio = Math.max(1, a.kvCompressRatio ?? 1);
+      const kvWidth = Math.max(1, a.kvHeadDim ?? a.kvLoraRank ?? 512);
+      const mainLogical = (kvWidth * kvBytes) / ratio;
+      const idxLogical = a.kind === "dsa" ? Math.max(0, indexerBytesPerTokenLayer(a)) / ratio : 0;
+      const mainPerRank = mainLogical / effectiveDcp;
+      return { mainKvPerTokPerRank: mainPerRank, globalKvPerTokPerRank: mainPerRank + idxLogical };
+    }
+    if (a.kind === "mla" || (a.kind === "dsa" && a.kvLoraRank !== undefined)) {
+      const mainLogical =
+        a.kvSharedFrom !== undefined ? 0 : mlaSlotBytes(a, kvBytes, undefined, config.kvCacheDtype);
+      const idxLogical = a.kind === "dsa" ? Math.max(0, indexerBytesPerTokenLayer(a)) : 0;
+      const mainPerRank = mainLogical / effectiveDcp;
+      return { mainKvPerTokPerRank: mainPerRank, globalKvPerTokPerRank: mainPerRank + idxLogical };
+    }
+    const mainKvLogical = 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvBytes;
+    const replicatedIndexLogical = Math.max(0, kvPerTokLogical - mainKvLogical);
+    const localMain = (mainKvLogical * (localKvHeads / Math.max(1, a.numKvHeads))) / effectiveDcp;
+    return { mainKvPerTokPerRank: localMain, globalKvPerTokPerRank: localMain + replicatedIndexLogical };
   })();
 
   const localWindowSlotBytesPerRank =
@@ -1508,7 +1587,8 @@ export function buildLayerExecution(
             return baseMain / effectiveDcp;
           }
           const baseSrc = srcAttn
-            ? kvBytesPerTokenLayer(srcAttn, kvBytes, undefined, config.kvCacheDtype)
+            ? (Math.max(1, srcAttn.kvHeadDim ?? srcAttn.kvLoraRank ?? 512) * kvBytes) /
+              Math.max(1, srcAttn.kvCompressRatio ?? 1)
             : ((a.kvHeadDim ?? a.kvLoraRank ?? a.headDim) * kvBytes) / Math.max(1, a.kvCompressRatio ?? 1);
           return baseSrc / effectiveDcp;
         })()
@@ -1580,6 +1660,7 @@ export function buildLayerExecution(
     actBytes,
     inspectedRank,
     kvMode,
+    mainKvPerTokPerRank,
     globalKvPerTokPerRank,
     localWindowSlotBytesPerRank,
     sharedSourceKvPerTokPerRank,

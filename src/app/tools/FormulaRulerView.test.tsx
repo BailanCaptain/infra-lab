@@ -10,6 +10,7 @@ import {
 } from "../../content/wiki/toolFence";
 import * as deployCalculator from "../../sim/modelspec/deployCalculator";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
+import { requireSnapshot } from "../../sim/modelspec/presets/snapshots";
 import { DiagramPageContext } from "../wiki/page-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
 import { FormulaEquationStrip } from "./FormulaRulerStage";
@@ -1107,5 +1108,79 @@ describe("FormulaRulerView & targetMachineStore", () => {
     expect(hif8ViewHtml).toContain("d_c=512×1B + d_R=0×2B");
     expect(hif8ViewHtml).not.toContain("缩放 16B");
     expect(hif8ViewHtml).toContain("512 B");
+  });
+
+  it("P2-07: honors Latent-MoE routedHidden (224 KiB on Kimi-K3.1-Pro), GLM-5.4 212 TP ARs / 103 MoE steps / -14,592 B shared indexer, and DeepSeek-V4.1 CED GqaRatioLens", () => {
+    // 1. Kimi-K3.1-Pro (H=7168 -> routedHidden=3584, topK=16, BF16): 16 * (3584*2 + 3584*2) = 229,376 B = 224.0 KiB/tok/layer (not 448.0 KiB)
+    const kimiStore = createTargetMachineStore(null);
+    expect(kimiStore.applyCustomConfig(JSON.stringify(requireSnapshot("kimi-k3.1-pro").raw)).ok).toBe(true);
+    kimiStore.setCardId("950dt-128g");
+    kimiStore.setTpSize(8);
+    kimiStore.setWeightPrecision("bf16");
+    const kimiMoeHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "moe-ep-dispatch", store: kimiStore }),
+    );
+    expect(kimiMoeHtml).toContain("224.0 KiB/tok/层");
+    expect(kimiMoeHtml).not.toContain("448.0 KiB/tok/层");
+
+    // Hy4-flash (H=3072 -> routedHidden=1536, topK=16, BF16): 16 * (1536*2 + 1536*2) = 98,304 B = 96.0 KiB/tok/layer (not 192.0 KiB)
+    const hy4Store = createTargetMachineStore(null);
+    expect(hy4Store.applyCustomConfig(JSON.stringify(requireSnapshot("hy4-flash").raw)).ok).toBe(true);
+    hy4Store.setCardId("950pr-128g");
+    hy4Store.setTpSize(4);
+    hy4Store.setWeightPrecision("bf16");
+    const hy4MoeHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "moe-ep-dispatch", store: hy4Store }),
+    );
+    expect(hy4MoeHtml).toContain("96.0 KiB/tok/层");
+    expect(hy4MoeHtml).not.toContain("192.0 KiB/tok/层");
+
+    // 2. GLM-5.4: 106 scheduled steps -> 212 TP All-Reduces (not 156), 103 MoE steps (not 75), and -14,592 B shared indexer residual on HiF8 KV
+    const glmStore = createTargetMachineStore(null);
+    expect(glmStore.applyCustomConfig(JSON.stringify(requireSnapshot("glm-5.4").raw)).ok).toBe(true);
+    glmStore.setCardId("950pr-128g");
+    glmStore.setTpSize(8);
+    glmStore.setWeightPrecision("mxfp8");
+    glmStore.setKvCacheDtype("hif8");
+
+    const glmTpHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "tp-shard-comm", store: glmStore }),
+    );
+    expect(glmTpHtml).toContain("2 次/步 · 共 212 次");
+    expect(glmTpHtml).toContain("106 步（78 物理层循环）");
+    expect(glmTpHtml).not.toContain("共 156 次");
+
+    const glmMoeHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "moe-ep-dispatch", store: glmStore }),
+    );
+    expect(glmMoeHtml).toContain("103 步（75 物理层）");
+    expect(glmMoeHtml).toContain("103 步 MoE");
+    expect(glmMoeHtml).toContain("103 步上限");
+    expect(glmMoeHtml).not.toContain("75 层上限");
+
+    const glmKvHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "kv-token-bytes", store: glmStore }),
+    );
+    // 896 B * 78 layers - 14,592 B (57 shared indexers * 256 B) = 55,296 B = 54.00 KiB/tok
+    expect(glmKvHtml).toContain("896 B");
+    expect(glmKvHtml).toContain("− 14,592 B 共享索引复用");
+    expect(glmKvHtml).toContain("-14,592 B 共享索引复用");
+    expect(glmKvHtml).toContain("54.00 KiB");
+
+    // 3. DeepSeek-V4.1-Flash-1214 GqaRatioLens: CED shared latent (~2.82 KiB/tok on A2/A3, never 80.00 KiB or GQA replication alert)
+    const v41Store = createTargetMachineStore(null);
+    expect(
+      v41Store.applyCustomConfig(JSON.stringify(requireSnapshot("deepseek-v4-1-flash-1214").raw)).ok,
+    ).toBe(true);
+    v41Store.setCardId("a3-die64g");
+    v41Store.setTpSize(4);
+    const v41GqaHtml = renderToStaticMarkup(
+      createElement(FormulaRulerView, { mode: "gqa-ratio", store: v41Store }),
+    );
+    expect(v41GqaHtml).toContain("当前 CED 共享潜向量（64Q→4源层）");
+    expect(v41GqaHtml).toContain("2.82 KiB");
+    expect(v41GqaHtml).toContain("2,885 B/tok");
+    expect(v41GqaHtml).not.toContain("80.00 KiB");
+    expect(v41GqaHtml).not.toContain('data-testid="gqa-kv-replication-alert"');
   });
 });

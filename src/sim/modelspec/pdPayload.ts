@@ -4,9 +4,19 @@ import { blocksAtLength } from "./kvAdmission";
 import type { PdDeployPlanReport } from "./pdDeployCalculator";
 import { plePageBytes, qsaRing } from "./qwenFlashNext";
 
+/** Minimal plan shape needed to lay out one logical KV copy (lets the evaluator
+ * reuse this before a full report exists, e.g. for the EPD vision ledger). */
+export interface GlobalKvLayoutSource {
+  spec: DeployPlanReport["spec"];
+  card: Pick<DeployPlanReport["card"], "family">;
+  inputSummary: Pick<DeployPlanReport["inputSummary"], "kvCacheDtype">;
+}
+
 /** One logical copy of every state, with no TP replication, scheduler slack
- * or speculative pages. This is a shape calculation, not an RDMA trace. */
-export function globalKvLayout(plan: DeployPlanReport, elem: number) {
+ * or speculative pages. This is a shape calculation, not an RDMA trace.
+ * Sliding-window layers (V4 / V4.1 local windows, Hy4-flash 512-SWA MLA) only
+ * carry their bounded window, mirroring vLLM V1 SlidingWindowSpec groups. */
+export function globalKvLayout(plan: GlobalKvLayoutSource, elem: number) {
   const { spec } = plan;
   const a5 = plan.card.family === "A5";
   const primary = spec.layers.find((l) => l.attention.kind !== "linear_kda")?.attention;
@@ -20,8 +30,13 @@ export function globalKvLayout(plan: DeployPlanReport, elem: number) {
     if (a.kind === "linear_kda") {
       fixedLinearStateBytesGlobal += linearStateBytesPerSeqLayer(a).singleBlockBytes;
     } else if (a.isKvSource !== undefined) {
-      if (!a.isKvSource) continue;
+      // vllm-ascend models/deepseek_v41/cache_config.py L42–60: all 40 backbone
+      // layers keep an AscendSlidingWindowMLASpec window (BF16 on A2/A3, MXFP8 on A5).
       const width = a.kvHeadDim ?? a.kvLoraRank ?? 512;
+      const swaRow = a5 ? width + Math.floor(width / 32) * 2 : width * 2;
+      const size = a.slidingWindow ?? 128;
+      windows.set(size, (windows.get(size) ?? 0) + swaRow);
+      if (!a.isKvSource) continue;
       const index = a.indexHeadDim ?? 128;
       const main = a5 ? Math.floor(width / 2) + Math.floor(width / 16) * 2 : width * 2;
       const idx = a5 ? Math.floor(index / 2) + Math.floor(index / 32) : index + 2;
@@ -32,6 +47,10 @@ export function globalKvLayout(plan: DeployPlanReport, elem: number) {
       windows.set(size, (windows.get(size) ?? 0) + main);
       const ratio = a.v4.ratio;
       if (ratio) kvBytesPerTokenGlobal += (main + (ratio === 4 ? (a5 ? 132 : 130) : 0)) / ratio;
+    } else if (a.slidingWindow !== undefined && a.slidingWindow > 0) {
+      const size = a.slidingWindow;
+      const bytes = kvBytesPerTokenLayer(a, elem, undefined, plan.inputSummary.kvCacheDtype);
+      windows.set(size, (windows.get(size) ?? 0) + bytes);
     } else {
       kvBytesPerTokenGlobal += kvBytesPerTokenLayer(
         a,

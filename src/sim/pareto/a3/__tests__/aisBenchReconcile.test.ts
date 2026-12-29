@@ -39,3 +39,66 @@ it("CSV 汇总缺字段与相冲突的统计边界均禁止对齐", () => {
   expect(result.rows.every((r) => r.relativeDeltaPct === null)).toBe(true);
   expect(() => readMeasurement("{}", "a.json", context)).toThrow();
 });
+it("P2-03: matches telemetry weight_precision mxfp8 against canonical mxfp8 deployment without matching fp8_block", () => {
+  const makeCtx = (weightPrecision: string) => ({
+    ...context,
+    deploymentParams: {
+      topology: "pd",
+      weightPrecision,
+      kvCacheDtype: "auto",
+      cudagraphMode: "PIECEWISE",
+      weightNzMode: 1,
+      pdGatewayPolicy: null,
+      pdGatewayApiReplicas: null,
+      roles: [
+        {
+          role: "decode" as const,
+          weightPrecision,
+          instanceCount: 1,
+          nodesPerInstance: 1,
+          tpSize: 8,
+          epSize: 8,
+          dpSize: 1,
+          ppSize: 1,
+          pcpSize: 1,
+          dcpSize: 1,
+          maxModelLen: 32768,
+          maxNumBatchedTokens: 2048,
+          maxNumSeqs: 256,
+          blockSizeTokens: 128,
+          gpuMemoryUtilization: 0.9,
+          enableEplb: false,
+          eplbRedundantExperts: 0,
+          dynamicEplb: false,
+          numSpecTokens: 0,
+          allowLongMaxModelLen: false,
+        },
+      ],
+    },
+  });
+
+  const mxfp8Ctx = makeCtx("mxfp8");
+  const fp8BlockCtx = makeCtx("fp8_block");
+  const sim = readMeasurement(raw(2.2), "sim.json", context);
+
+  const realMxfp8OnMxfp8 = readMeasurement(raw(2, { weight_precision: "mxfp8" }), "mxfp8.json", mxfp8Ctx);
+  expect(realMxfp8OnMxfp8.issues).toEqual([]);
+  const recOk = reconcile(sim.report, realMxfp8OnMxfp8, mxfp8Ctx);
+  expect(recOk.issues).toEqual([]);
+  expect(recOk.rows.find((r) => r.metric === "TTFT")?.relativeDeltaPct).toBe(10);
+
+  const realMxHyphenOnMxfp8 = readMeasurement(raw(2, { weight_precision: "mx-fp8" }), "mxfp8.json", mxfp8Ctx);
+  expect(realMxHyphenOnMxfp8.issues).toEqual([]);
+
+  const realMxfp8OnFp8Block = readMeasurement(
+    raw(2, { weight_precision: "mxfp8" }),
+    "mxfp8.json",
+    fp8BlockCtx,
+  );
+  expect(realMxfp8OnFp8Block.issues).toContain("权重精度 mxfp8 与当前部署（fp8_block）不同");
+  const recMismatch = reconcile(sim.report, realMxfp8OnFp8Block, fp8BlockCtx);
+  expect(recMismatch.rows.every((r) => r.relativeDeltaPct === null)).toBe(true);
+
+  const realFp8OnFp8Block = readMeasurement(raw(2, { weight_precision: "fp8" }), "fp8.json", fp8BlockCtx);
+  expect(realFp8OnFp8Block.issues).toEqual([]);
+});

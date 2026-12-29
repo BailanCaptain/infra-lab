@@ -3,6 +3,7 @@ import {
   S3_2P1D_REQ17_SEVEN_FRAMES_FIXTURE,
   S5_C24_BATCH4096_GOODPUT_FIXTURE,
 } from "../../../../../tests/fixtures/workbench-v25/goldenFixturesV25";
+import { requireSnapshot } from "../../../modelspec/presets/snapshots";
 import { limitsFromPlan, simulate } from "../events";
 import { GLM52_CHALLENGE_ID, GLM52_SYNTHETIC_JOBS } from "../glm52ChallengePreset";
 import { ensureKernelsLoaded } from "../kernels";
@@ -841,5 +842,181 @@ describe("V25 workloadSweepEngine — Capability Gate, Open-Loop xorshift32-v1, 
     expect(store.getPinCount(pt.point.id)).toBe(0);
     // Recipe & summary stay intact after unpinning
     expect(store.get(pt.point.id)).toBeDefined();
+  });
+
+  it("P1-05, P1-06 & P3-06: scales closed-loop physics TPOT with steady-state context >= KV floor and passes decodeCardsPerNode independently", () => {
+    const closedC4: Axis = { kind: "closed", concurrency: 4 };
+
+    // P1-06 repro: Qwen3-8B on 950pr-128g MXFP4 TP1 1P1D enforceEager=true conc=4 out=256 across 1K / 4K / 32K prompt
+    const evalQwenPdAt = (promptTokens: number) =>
+      runPoint(
+        {
+          jobId: `qwen-pd-${promptTokens}`,
+          revision: 1,
+          experimentId: "exp-p106",
+          side: "A",
+          deployment: {
+            model: { presetId: "qwen3-8b" },
+            overrides: {
+              topology: "pd",
+              cardId: "950pr-128g",
+              decodeCardId: "950pr-128g",
+              weightPrecision: "mxfp4",
+              decodeWeightPrecision: "mxfp4",
+              tpSize: 1,
+              dpSize: 1,
+              ppSize: 1,
+              decodeTpSize: 1,
+              decodeDpSize: 1,
+              decodePpSize: 1,
+              prefillInstances: 1,
+              decodeInstances: 1,
+              maxModelLen: 32768,
+              decodeMaxModelLen: 32768,
+              enforceEager: true,
+              decodeEnforceEager: true,
+            },
+          },
+          jobs: [{ arrivalMs: 0, input: promptTokens, output: 256, sourceKey: `p-${promptTokens}` }],
+          axes: [closedC4],
+          seed: 1,
+          tier: "full",
+          slo: DEFAULT_V25_SLO,
+        },
+        closedC4,
+      );
+
+    const p1k = evalQwenPdAt(1024);
+    const p4k = evalQwenPdAt(4096);
+    const p32k = evalQwenPdAt(32000);
+    expect(p1k.capability.kind).toBe("physics");
+    expect(p32k.capability.kind).toBe("physics");
+    expect(p4k.summary.estimatedTpotMs!).toBeGreaterThan(p1k.summary.estimatedTpotMs!);
+    expect(p32k.summary.estimatedTpotMs!).toBeGreaterThan(p4k.summary.estimatedTpotMs! * 1.8);
+    const kvFloor32kMs = ((147_456 * 32_000 * 4) / (1600e9 * 0.58)) * 1000;
+    expect(p32k.summary.estimatedTpotMs!).toBeGreaterThan(kvFloor32kMs);
+
+    // P3-06: Heterogeneous 950PR Prefill (perNode=8) + A3 Decode (perNode=16, TP4 DP4 EP16 = 16 local ranks)
+    // Decode's 16 local dies fit within one A3 node and must match homogeneous A3 Decode TPOT (392 GB/s HCCS, not 25 GB/s RoCE).
+    const closedC32: Axis = { kind: "closed", concurrency: 32 };
+    const heteroPd = runPoint(
+      {
+        jobId: "hetero-950pr-a3",
+        revision: 1,
+        experimentId: "exp-p306",
+        side: "A",
+        deployment: {
+          model: { presetId: "qwen3-30b-a3b" },
+          overrides: {
+            topology: "pd",
+            cardId: "950pr-128g",
+            decodeCardId: "a3-die64g",
+            weightPrecision: "bf16",
+            decodeWeightPrecision: "bf16",
+            tpSize: 4,
+            dpSize: 1,
+            ppSize: 1,
+            enableEp: true,
+            decodeTpSize: 4,
+            decodeDpSize: 4,
+            decodePpSize: 1,
+            decodeEnableEp: true,
+            prefillInstances: 1,
+            decodeInstances: 1,
+            maxModelLen: 8192,
+            decodeMaxModelLen: 8192,
+          },
+        },
+        jobs: [{ arrivalMs: 0, input: 1024, output: 128, sourceKey: "het-1" }],
+        axes: [closedC32],
+        seed: 1,
+        tier: "full",
+        slo: DEFAULT_V25_SLO,
+      },
+      closedC32,
+    );
+    const homoA3Pd = runPoint(
+      {
+        jobId: "homo-a3-enforce-physics",
+        revision: 1,
+        experimentId: "exp-p306",
+        side: "B",
+        deployment: {
+          model: { presetId: "qwen3-30b-a3b" },
+          overrides: {
+            topology: "pd",
+            cardId: "a3-die64g",
+            decodeCardId: "a3-die64g",
+            weightPrecision: "bf16",
+            decodeWeightPrecision: "bf16",
+            tpSize: 4,
+            dpSize: 1,
+            ppSize: 1,
+            enableEp: true,
+            decodeTpSize: 4,
+            decodeDpSize: 4,
+            decodePpSize: 1,
+            decodeEnableEp: true,
+            prefillInstances: 1,
+            decodeInstances: 1,
+            maxModelLen: 8192,
+            decodeMaxModelLen: 8192,
+            kvConnector: "MooncakeLayerwiseConnector", // gates out pull-sim so both use analytical physics
+          },
+        },
+        jobs: [{ arrivalMs: 0, input: 1024, output: 128, sourceKey: "hom-1" }],
+        axes: [closedC32],
+        seed: 1,
+        tier: "full",
+        slo: DEFAULT_V25_SLO,
+      },
+      closedC32,
+    );
+    expect(heteroPd.capability.kind).toBe("physics");
+    expect(homoA3Pd.capability.kind).toBe("physics");
+    expect(heteroPd.summary.estimatedTpotMs).toBe(homoA3Pd.summary.estimatedTpotMs);
+
+    // P1-05: GLM-5.4 is gated to physics; 2-cycle (106 steps) must yield higher TTFT & TPOT than 1-cycle (78 steps)
+    const rawGlm = requireSnapshot("glm-5.4").raw as {
+      text_config: Record<string, unknown>;
+      [k: string]: unknown;
+    };
+    const rawGlm1Cycle = JSON.stringify({
+      ...rawGlm,
+      text_config: { ...rawGlm.text_config, loop_cycles: 1 },
+    });
+    const evalGlm = (model: SweepInput["deployment"]["model"], id: string) =>
+      runPoint(
+        {
+          jobId: id,
+          revision: 1,
+          experimentId: "exp-p105",
+          side: "A",
+          deployment: {
+            model,
+            overrides: {
+              topology: "mixed",
+              cardId: "950pr-128g",
+              weightPrecision: "mxfp8",
+              tpSize: 8,
+              enableEp: true,
+              maxModelLen: 8192,
+              enforceEager: true,
+            },
+          },
+          jobs: [{ arrivalMs: 0, input: 2048, output: 128, sourceKey: "glm-1" }],
+          axes: [closedC4],
+          seed: 1,
+          tier: "full",
+          slo: DEFAULT_V25_SLO,
+        },
+        closedC4,
+      );
+    const glm1Pt = evalGlm({ configJson: rawGlm1Cycle }, "glm54-c1");
+    const glm2Pt = evalGlm({ presetId: "glm-5.4" }, "glm54-c2");
+    expect(glm1Pt.capability.kind).toBe("physics");
+    expect(glm2Pt.capability.kind).toBe("physics");
+    expect(glm2Pt.summary.estimatedTtftMs!).toBeGreaterThan(glm1Pt.summary.estimatedTtftMs! * 1.25);
+    expect(glm2Pt.summary.estimatedTpotMs!).toBeGreaterThan(glm1Pt.summary.estimatedTpotMs! * 1.25);
   });
 });

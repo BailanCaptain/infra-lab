@@ -30,6 +30,9 @@ export interface VisionEncoderLedgerOptions {
   readonly ecCacheBudgetTokens?: number;
   /** Optional LLM KV bytes per token globally (all layers) to compute EPD E->P vs P->D transfer ratio. */
   readonly llmKvBytesPerTokenGlobal?: number;
+  /** Exact logical LLM KV bytes for N tokens (sliding windows / compressed sources capped);
+   * takes precedence over the linear per-token figure. */
+  readonly llmKvBytesForTokens?: (tokens: number) => number;
 }
 
 export interface VisionEncoderLedger {
@@ -177,9 +180,11 @@ export function computeVisionEncoderLedger(
   const totalPerRankHbmDeltaBytes = weightsPerRankBytes + activationPeakBytes + ecCachePoolBytes;
 
   const equivalentLlmKvBytesPerImage =
-    options.llmKvBytesPerTokenGlobal !== undefined && options.llmKvBytesPerTokenGlobal > 0
-      ? Math.round(visualTokensPerImage * options.llmKvBytesPerTokenGlobal)
-      : null;
+    options.llmKvBytesForTokens !== undefined
+      ? Math.round(options.llmKvBytesForTokens(visualTokensPerImage)) || null
+      : options.llmKvBytesPerTokenGlobal !== undefined && options.llmKvBytesPerTokenGlobal > 0
+        ? Math.round(visualTokensPerImage * options.llmKvBytesPerTokenGlobal)
+        : null;
   const epdKvToEcTransferRatio =
     equivalentLlmKvBytesPerImage !== null && epdTransferBytesPerImage > 0
       ? Math.round((equivalentLlmKvBytesPerImage / epdTransferBytesPerImage) * 100) / 100

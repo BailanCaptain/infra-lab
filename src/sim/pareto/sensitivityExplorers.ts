@@ -14,6 +14,12 @@
 
 import { analyzeParams } from "../modelspec/analyze";
 import type { DeployPlanReport } from "../modelspec/deployCalculator";
+import { executionCounts } from "../modelspec/executionSchedule";
+import {
+  executedActiveParams,
+  totalDecodeKvReadPerSeqAcrossPp,
+  unrollPlanWeightPools,
+} from "./latencyPhysics";
 
 export const T4_EVIDENCE_TIER = "T4-parametric-envelope" as const;
 export type ParametricEvidenceTier = typeof T4_EVIDENCE_TIER;
@@ -579,47 +585,21 @@ export function buildSpeculativeInputFromPlan(
   const dp = Math.max(1, s.dpSize ?? 1);
   const pcp = Math.max(1, s.pcpSize ?? 1);
   const singleGlobalTokActiveBytes = Math.max(1, plan.roofline.activeWeightBytesPerRank * pp);
-  const activeParamsPerRank = Math.max(1, params.active / tp);
+  const activeParamsPerRank = Math.max(1, executedActiveParams(plan.spec, params) / tp);
 
-  // Derive MoE coupon-collector routing parameters when the model has routed experts.
-  // Resident base routed bytes exclude EPLB redundant copies and include proportional quant scales.
+  // Derive MoE coupon-collector routing parameters when the model has routed experts,
+  // unrolled across PP stages and `spec.executionSchedule` (e.g. GLM-5.4 106 steps / 103 MoE visits).
   const firstMoeLayer = plan.spec.layers.find((l) => l.mlp.kind === "moe");
   const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
-  const sumAnatomy = (pick: (a: DeployPlanReport["weightAnatomy"]) => number): number =>
-    slices && slices.length > 0
-      ? slices.reduce((acc, sl) => acc + pick(sl.weightAnatomy), 0)
-      : pick(plan.weightAnatomy) * pp;
+  const unrolledWeights = unrollPlanWeightPools(plan);
+  const isLooped = Boolean(plan.spec.executionSchedule && plan.spec.executionSchedule.cycles > 1);
   let moeRouting: SpeculativeMoeRoutingConfig | undefined;
   let activeWeightBytesPerRank = singleGlobalTokActiveBytes;
   if (firstMoeLayer && firstMoeLayer.mlp.kind === "moe") {
     const { numExperts, topK } = firstMoeLayer.mlp;
-    const routedBaseBytes = sumAnatomy((a) => a.routedExpertBytes);
-    if (routedBaseBytes > 0 && numExperts > 0 && topK > 0) {
-      const nonRoutedWeightPool = sumAnatomy((a) => a.attentionBytes + a.denseMlpBytes + a.sharedExpertBytes);
-      const totalQuantWeightPool =
-        routedBaseBytes + sumAnatomy((a) => a.eplbRedundantBytes) + nonRoutedWeightPool;
-      const totalScaleBytes = sumAnatomy((a) => a.quantScaleBytes);
-      const routedScaleBytes =
-        totalQuantWeightPool > 0 ? totalScaleBytes * (routedBaseBytes / totalQuantWeightPool) : 0;
-      const nonRoutedScaleBytes =
-        totalQuantWeightPool > 0 ? totalScaleBytes * (nonRoutedWeightPool / totalQuantWeightPool) : 0;
-      const residentRoutedWeightBytesPerRank = routedBaseBytes + routedScaleBytes;
-      // Sum actual non-routed weights across PP stages instead of scaling bottleneck stage by PP,
-      // avoiding double-counting embed_tokens / lm_head that only reside on stage 0 / last stage.
-      const denseWeightBytesPerRank =
-        slices && slices.length > 0
-          ? sumAnatomy(
-              (a) =>
-                a.attentionBytes +
-                a.denseMlpBytes +
-                a.sharedExpertBytes +
-                a.embedLmHeadBytes +
-                a.normRouterBytes,
-            ) + nonRoutedScaleBytes
-          : Math.max(
-              0,
-              singleGlobalTokActiveBytes - residentRoutedWeightBytesPerRank * Math.min(1, topK / numExperts),
-            );
+    if (unrolledWeights.residentRoutedBytes > 0 && numExperts > 0 && topK > 0) {
+      const residentRoutedWeightBytesPerRank = unrolledWeights.residentRoutedBytes;
+      const denseWeightBytesPerRank = unrolledWeights.nonRoutedBytes;
       const expertBatchMultiplier = dp * pcp;
       moeRouting = {
         numExperts,
@@ -628,37 +608,37 @@ export function buildSpeculativeInputFromPlan(
         residentRoutedWeightBytesPerRank,
         expertBatchMultiplier,
       };
-      // 1-token-per-DP-lane active bytes (matching activeParamsPerRank = params.active / tp)
+      // 1-token-per-DP-lane active bytes (matching activeParamsPerRank = executedActiveParams / tp)
       const touched1PerLane = 1 - (1 - Math.min(1, topK / numExperts)) ** expertBatchMultiplier;
       activeWeightBytesPerRank = Math.max(
         1,
         denseWeightBytesPerRank + residentRoutedWeightBytesPerRank * touched1PerLane,
       );
     }
-  } else if (slices && slices.length > 1) {
-    // For dense models under PP > 1, sum per-stage active weights directly instead of multiplying bottleneck stage by PP.
-    const totalDenseStageBytes = sumAnatomy(
-      (a) =>
-        a.attentionBytes +
-        a.denseMlpBytes +
-        a.sharedExpertBytes +
-        a.embedLmHeadBytes +
-        a.normRouterBytes +
-        a.quantScaleBytes,
-    );
-    if (totalDenseStageBytes > 0) {
-      activeWeightBytesPerRank = totalDenseStageBytes;
+  } else if ((slices && slices.length > 1) || isLooped) {
+    if (unrolledWeights.nonRoutedBytes > 0) {
+      activeWeightBytesPerRank = unrolledWeights.nonRoutedBytes;
     }
   }
 
-  const baseBatch = Math.max(1, plan.roofline.decodeBatchSize);
-  const kvBytesPerSeqPerStep = Math.max(1, (plan.roofline.decodeKvTrafficBytesPerStep * pp) / baseBatch);
+  const kvBytesPerSeqPerStep = Math.max(
+    1,
+    totalDecodeKvReadPerSeqAcrossPp(plan, plan.roofline.decodeContextLen),
+  );
   const hbmEff = s.cudagraphMode === "NONE" ? 0.58 : 0.75;
   const mfuDecode = s.cudagraphMode === "FULL" || s.cudagraphMode === "FULL_DECODE_ONLY" ? 0.52 : 0.44;
+  const execSteps = executionCounts(plan.spec).steps;
+  const stepScale = execSteps / Math.max(1, plan.spec.numLayers);
   const draftRatio =
     plan.weightAnatomy.specDraftBytes > 0 && plan.weightAnatomy.totalPointBytes > 0
-      ? Math.min(0.25, Math.max(0.02, plan.weightAnatomy.specDraftBytes / plan.weightAnatomy.totalPointBytes))
-      : Math.min(0.15, Math.max(0.02, 1 / Math.max(16, plan.spec.numLayers)));
+      ? Math.min(
+          0.25,
+          Math.max(
+            0.02,
+            plan.weightAnatomy.specDraftBytes / (plan.weightAnatomy.totalPointBytes * stepScale),
+          ),
+        )
+      : Math.min(0.15, Math.max(0.02, 1 / Math.max(16, execSteps)));
 
   return {
     draftTokensK: opts?.draftTokensK ?? Math.max(1, s.numSpecTokens || 3),
@@ -669,7 +649,7 @@ export function buildSpeculativeInputFromPlan(
     kvBytesPerSeqPerStep,
     effectiveHbmBandwidthGBs: Math.max(10, plan.card.hbmBandwidthGBs * hbmEff),
     effectiveComputeTflops: Math.max(1, plan.roofline.decodePeakComputeTflops * mfuDecode),
-    dispatchOverheadMs: plan.spec.numLayers * (s.cudagraphMode === "NONE" ? 0.12 : 0.015),
+    dispatchOverheadMs: execSteps * (s.cudagraphMode === "NONE" ? 0.12 : 0.015),
     draftWeightFraction: round4(draftRatio),
     draftFlopFraction: round4(draftRatio),
     parallelDrafting: opts?.parallelDrafting ?? false,

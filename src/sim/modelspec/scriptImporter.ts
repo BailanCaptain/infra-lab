@@ -148,6 +148,7 @@ function inferKvCacheDtype(rawKv: string | undefined, warnings: string[]): KvCac
   if (kd === "auto") return "auto";
   if (kd === "int8" || kd === "c8") return "int8";
   if (isNativeFloat(kd)) return kd;
+  if (kd === "mxfp4_mla") return "mxfp4";
   if (kd === "fp8" || kd === "fp8_e4m3" || kd === "fp8_e4m3fn") return "mxfp8";
   warnings.push(`--kv-cache-dtype ${rawKv} 未直接映射，暂按 auto 处理。`);
   return undefined;

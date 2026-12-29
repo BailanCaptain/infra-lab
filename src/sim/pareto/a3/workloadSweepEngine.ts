@@ -1021,7 +1021,8 @@ function evaluatePhysicsSummary(
       concurrency,
       inputLen,
       outputLen,
-      cardsPerNode: deployment.primaryPlan.placement.perNode,
+      cardsPerNode: pdReport.prefillPlan.placement.perNode,
+      decodeCardsPerNode: pdReport.decodePlan.placement.perNode,
     });
     return Object.freeze({
       ...empty,

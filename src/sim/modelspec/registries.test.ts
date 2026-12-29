@@ -53,7 +53,7 @@ describe("Single-Source Declarative Registries & Zero-Breakage Barrels", () => {
       expect(isWeightPrecision(entry.id)).toBe(true);
       expect(getWeightPrecisionSpec(entry.id)).toBe(entry);
       expect(SUPPORT_MATRIX_PRECISION_LABEL[entry.id]).toBe(entry.supportMatrixKey);
-      expect(normalizeWeightPrecisionAlias(entry.id)).toBe(entry.id === "mxfp8" ? "fp8_block" : entry.id);
+      expect(normalizeWeightPrecisionAlias(entry.id)).toBe(entry.id);
       for (const alias of entry.cliAliases) {
         expect(normalizeWeightPrecisionAlias(alias)).toBe(entry.id);
         expect(normalizeWeightPrecisionAlias(alias.toUpperCase())).toBe(entry.id);
@@ -62,7 +62,11 @@ describe("Single-Source Declarative Registries & Zero-Breakage Barrels", () => {
 
     expect(isWeightPrecision("int4_fake")).toBe(false);
     expect(normalizeWeightPrecisionAlias("w8a8-dynamic")).toBe("w8a8_dynamic");
-    expect(normalizeWeightPrecisionAlias("mxfp8")).toBe("fp8_block");
+    expect(normalizeWeightPrecisionAlias("mxfp8")).toBe("mxfp8");
+    expect(normalizeWeightPrecisionAlias("mx-fp8")).toBe("mxfp8");
+    expect(normalizeWeightPrecisionAlias("fp8")).toBe("fp8_block");
+    expect(normalizeWeightPrecisionAlias("fp8_block")).toBe("fp8_block");
+    expect(getWeightPrecisionSpec("mxfp8").bytesPerParam).toBe(33 / 32);
     expect(inferWeightPrecisionFromPath("/models/Qwen3-30B-A3B-W8A8", { isMoe: true })).toBe("w8a8_dynamic");
     expect(inferWeightPrecisionFromPath("/models/Qwen3-30B-A3B-W8A8-Static", { isMoe: true })).toBe("w8a8");
     expect(inferWeightPrecisionFromPath("/models/Qwen3-30B-A3B-w8a8_static", { isMoe: true })).toBe("w8a8");
@@ -70,6 +74,8 @@ describe("Single-Source Declarative Registries & Zero-Breakage Barrels", () => {
     expect(inferWeightPrecisionFromPath("/models/DeepSeek-V3-W4A8-Dynamic")).toBe("w4a8");
     expect(inferWeightPrecisionFromPath("/models/Qwen3-8B-W8A8SC")).toBe("w8a8sc_310p");
     expect(inferWeightPrecisionFromPath("/models/GLM-5.3-FP8")).toBe("fp8_block");
+    expect(inferWeightPrecisionFromPath("/models/Qwen3-8B-MXFP8")).toBe("mxfp8");
+    expect(inferWeightPrecisionFromPath("checkpoint-mxfp8")).toBe("mxfp8");
   });
 
   it("ASCEND_CALC_CARDS carries complete SKU descriptors, aliases, visible HBM, and A3/950DT invariants", () => {

@@ -1,8 +1,10 @@
 import { mlaSlotBytes, mlaSlotFormula } from "../analyze";
+import { layerVisitCount } from "../executionSchedule";
 import type { KvCacheDtype } from "../precisions";
 import { getWeightPrecisionSpec, isNativeFloat } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
-import { attnQDim, type ModelSpec } from "../types";
+import { attnQDim, type LayerSpec, type ModelSpec } from "../types";
+import { decodeKvReadPerSeq } from "./decodeKvTraffic";
 import { getMoeInfo } from "./presetsGate";
 import type { WeightBreakdownResult } from "./q1Weights";
 import type { PerRankKvAndStateResult } from "./q2Capacity";
@@ -38,6 +40,10 @@ export function computeRoofline(params: {
   prefillTokens: number;
   decodeBatchSize: number;
   decodeContextLen: number;
+  /** Layers of the inspected (bottleneck) PP stage; defaults to the whole model. */
+  stageLayers?: readonly LayerSpec[];
+  /** Recurrent-state shards (`linearShards`); defaults to TP. */
+  stateShards?: number;
 }): RooflineAnalysis {
   const {
     spec,
@@ -70,11 +76,13 @@ export function computeRoofline(params: {
   let linearPeakTflops: number;
   let linearPrecisionLabel: string;
   let linearActInBytes = 2;
-  if (isNativeFloat(weightPrecision) && card.supportsNativeFp8) {
-    linearPeakTflops = weightPrecision === "mxfp4" ? card.peakMxfp4Tflops! : card.peakFp8Tflops!;
+  // Top-level native precision, or the dominant per-tensor tier of a quant_model_description on A5.
+  const gemmNative = isNativeFloat(weightPrecision) ? weightPrecision : weightInfo.gemmNativeFloat;
+  if (gemmNative && card.supportsNativeFp8) {
+    linearPeakTflops = gemmNative === "mxfp4" ? card.peakMxfp4Tflops! : card.peakFp8Tflops!;
     linearPrecisionLabel =
-      getWeightPrecisionSpec(weightPrecision).shortLabel +
-      (weightPrecision !== "mxfp4" && card.id === "950pr-128g" ? " Cube+Vector" : " Cube");
+      getWeightPrecisionSpec(gemmNative).shortLabel +
+      (gemmNative !== "mxfp4" && card.id === "950pr-128g" ? " Cube+Vector" : " Cube");
     linearActInBytes = 1;
   } else if (linearWBytes <= 1.05 && weightPrecision === "fp8_block" && card.supportsNativeFp8) {
     linearPeakTflops = card.peakFp8Tflops ?? card.peakInt8Tops;
@@ -158,7 +166,13 @@ export function computeRoofline(params: {
   const effectiveAttnQHeads = Math.min(a.numHeads, localNumHeads * safeDcp);
   const { localKvHeads } = getPerRankKvHeadLayout(a, tpSize);
   const gqaGroupSize = hasMla ? effectiveAttnQHeads : effectiveAttnQHeads / localKvHeads;
-  const sparseTopK = hasCsa2 ? (a.sparseTopK ?? 2048) : null;
+  const sparseTopK = hasCsa2
+    ? (a.sparseTopK ?? 2048)
+    : a.qsa
+      ? a.qsa.budget
+      : a.msa
+        ? a.msa.topK * a.msa.block
+        : null;
   const effectiveDecodeContextLen =
     sparseTopK !== null ? Math.min(decodeContextLen, sparseTopK) : decodeContextLen;
 
@@ -192,67 +206,25 @@ export function computeRoofline(params: {
   const decodeKvAttnRegime =
     decodeKvAttnIntensityFlopsPerByte >= ridgePointFlopsPerByte ? "compute-bound" : "memory-bound";
 
-  // Decode HBM traffic per step:
-  // - CSA2/DSA: main KV read drops to Math.min(decodeContextLen, indexTopk) + full-context lightweight indexer scan
-  // - SWA / compressedIndexer (e.g. Hy4-flash): compute exact per-layer read windows & compressed index ratios
-  // - Looped models (e.g. GLM-5.4 executionSchedule): scale runtime pass traffic by totalSteps / numLayers
-  const hasPerLayerSwaOrCompressed = spec.layers.some(
-    (l) =>
-      (l.attention.slidingWindow !== undefined && !l.attention.v4 && !l.attention.v41) ||
-      l.attention.compressedIndexer !== undefined ||
-      l.attention.kvSharedFrom !== undefined,
-  );
-  const loopPassMultiplier =
-    spec.executionSchedule && spec.executionSchedule.cycles > 1 && spec.numLayers > 0
-      ? spec.executionSchedule.totalSteps / spec.numLayers
-      : 1;
-  let mainKvTraffic: number;
-  let indexerTraffic: number;
-  if (hasPerLayerSwaOrCompressed) {
-    let perTokWeightedMain = 0;
-    let perTokWeightedIdx = 0;
-    for (const l of spec.layers) {
-      const la = l.attention;
-      if (la.kind === "linear_kda") continue;
-      const srcA = la.kvSharedFrom !== undefined ? (spec.layers[la.kvSharedFrom]?.attention ?? la) : la;
-      const mainSlot =
-        srcA.kvLoraRank !== undefined
-          ? mlaSlotBytes(srcA, kvElemBytes, undefined, params.kvCacheDtype) / safeDcp
-          : (2 * getPerRankKvHeadLayout(srcA, tpSize).localKvDim * kvElemBytes) / safeDcp;
-      const layerLen = la.slidingWindow
-        ? Math.min(decodeContextLen, la.slidingWindow)
-        : la.sparseTopK
-          ? Math.min(decodeContextLen, la.sparseTopK)
-          : decodeContextLen;
-      perTokWeightedMain += layerLen * mainSlot;
-      if (la.kind === "dsa" && la.reusedIndexFrom === undefined) {
-        if (la.compressedIndexer) {
-          perTokWeightedIdx +=
-            (decodeContextLen / la.compressedIndexer.ratio) *
-            la.compressedIndexer.dim *
-            (la.indexerKvElemBytes ?? 2);
-        } else {
-          const idxElem = la.indexerKvElemBytes ?? 2;
-          const idxDim = la.indexHeadDim ?? 128;
-          perTokWeightedIdx += (decodeContextLen / Math.max(1, la.indexKpool ?? 1)) * idxDim * idxElem;
-        }
-      }
-    }
-    const localLayerScale =
-      spec.numLayers > 0
-        ? kvState.localFullAttnLayerCount /
-          Math.max(1, spec.layers.filter((l) => l.attention.kind !== "linear_kda").length)
-        : 1;
-    mainKvTraffic = decodeBatchSize * perTokWeightedMain * localLayerScale;
-    indexerTraffic = decodeBatchSize * perTokWeightedIdx * localLayerScale;
-  } else {
-    mainKvTraffic = decodeBatchSize * effectiveDecodeContextLen * kvState.perTokenMainKvBytes;
-    indexerTraffic = hasCsa2 ? decodeBatchSize * decodeContextLen * kvState.perTokenIndexerKvBytes : 0;
-  }
-  const linearStateTraffic = hasKda ? decodeBatchSize * kvState.perSeqFixedLinearStateBytes * 2 : 0; // read + write recurrent state S
-  const decodeKvTrafficBytesPerStep = Math.round(
-    (mainKvTraffic + indexerTraffic + linearStateTraffic) * loopPassMultiplier,
-  );
+  // Decode HBM traffic per step, summed per executed layer of the inspected PP stage
+  // (decoupled from unified allocator page padding in q2Capacity):
+  // - sliding windows, DSA / QSA / MSA sparse budgets cap each layer's main KV rows,
+  // - index owners scan the full (pooled) history once per visit,
+  // - GDN / KDA read and write their O(1) recurrent state,
+  // - V4.1 CED: 40 local windows + Top-K reads of the shared compressed sources,
+  // - looped checkpoints (GLM-5.4) repeat the looped layers' reads per visit.
+  const kvRead = decodeKvReadPerSeq({
+    spec,
+    ...(params.stageLayers ? { stageLayers: params.stageLayers } : {}),
+    tpSize,
+    dcpSize,
+    stateShards: params.stateShards ?? tpSize,
+    kvElemBytes,
+    kvCacheDtype: params.kvCacheDtype,
+    hardwareFamily: card.family,
+    decodeContextLen,
+  });
+  const decodeKvTrafficBytesPerStep = Math.round(decodeBatchSize * kvRead.totalBytes);
 
   // Batch-level per-rank HBM weight traffic in one Decode step:
   // For MoE, activeWeightBytesPerRank reflects a single global token's expected local experts,
@@ -274,10 +246,16 @@ export function computeRoofline(params: {
       decodeWeightTrafficBytesPerStep = Math.round(nonRoutedActiveBytes + residentRoutedBytes * touchedFrac);
     }
   }
-  if (loopPassMultiplier > 1) {
+  // Shared looped weights are re-read once per visit; only the stage's own layers count.
+  const weightStageLayers = params.stageLayers ?? spec.layers;
+  const weightVisitMultiplier =
+    weightStageLayers.length > 0
+      ? weightStageLayers.reduce((n, l) => n + layerVisitCount(spec, l.index), 0) / weightStageLayers.length
+      : 1;
+  if (weightVisitMultiplier > 1) {
     const embedBytes = weightInfo.anatomy.embedLmHeadBytes;
     const layerWeightTraffic = Math.max(0, decodeWeightTrafficBytesPerStep - embedBytes);
-    decodeWeightTrafficBytesPerStep = Math.round(embedBytes + layerWeightTraffic * loopPassMultiplier);
+    decodeWeightTrafficBytesPerStep = Math.round(embedBytes + layerWeightTraffic * weightVisitMultiplier);
   }
 
   const prefillAchievedTflops = Math.min(

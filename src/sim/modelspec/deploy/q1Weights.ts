@@ -53,6 +53,9 @@ export interface WeightBreakdownResult {
   activeWeightBytesPerRank: number;
   effectiveWeightPrecision: string;
   effectiveLinearElemBytes: number;
+  /** Native-float tier that runs the plan's GEMMs on A5 when it comes from a
+   * per-tensor quantPrecisionMap rather than the top-level weight precision. */
+  gemmNativeFloat?: NativeFloat;
   nzApplied: boolean;
   engramNpuWeightBytesPerRank: number;
   engramHostDramBytesPerNode: number;
@@ -128,6 +131,46 @@ function nativeProfile(kind: NativeFloat): ModuleQuantProfile {
     isQuantized: true,
     groupSize: kind === "hif8" ? 0 : MICROBLOCK_GROUP_SIZE,
   };
+}
+
+/** Native-float tiers (HiF8 / MXFP8 / MXFP4) declared per tensor in a ModelSlim
+ * quant_model_description.json. `dominant` is set when the most frequent quantized
+ * linear / expert token is a native tier, i.e. the tier selecting the GEMM Cube
+ * ceiling of the plan (e.g. 1,730 TFLOPS MXFP4 on 950PR instead of 432 BF16). */
+export function quantMapNativeFloats(map: QuantPrecisionMap | undefined): {
+  tiers: readonly NativeFloat[];
+  dominant: NativeFloat | undefined;
+} {
+  if (!map) return { tiers: [], dominant: undefined };
+  const counts = new Map<string, number>();
+  const add = (token: string | undefined, n = 1) => {
+    if (!token || n <= 0) return;
+    const upper = token.trim().toUpperCase();
+    if (!upper || /^(FLOAT|BF16|FP16|FP32|BFLOAT16|FLOAT16|FLOAT32)$/.test(upper)) return;
+    counts.set(upper, (counts.get(upper) ?? 0) + n);
+  };
+  for (const entry of Object.values(map.layers ?? {})) {
+    const expertCounts = entry.expertPrecisionCounts;
+    const sharedCounts = entry.sharedExpertPrecisionCounts;
+    for (const [role, token] of Object.entries(entry.modules ?? {})) {
+      if (expertCounts && /expert/.test(role) && !/shared/.test(role)) continue;
+      if (sharedCounts && /shared/.test(role)) continue;
+      add(token);
+    }
+    for (const [token, n] of Object.entries(expertCounts ?? {})) add(token, n);
+    for (const [token, n] of Object.entries(sharedCounts ?? {})) add(token, n);
+  }
+  for (const token of map.quantTokens ?? []) {
+    if (!counts.has(token.trim().toUpperCase())) add(token, 0.5);
+  }
+  const tiers = new Set<NativeFloat>();
+  let best: { token: string; n: number } | undefined;
+  for (const [token, n] of counts) {
+    const native = matchNativeFloatToken(token);
+    if (native) tiers.add(native);
+    if (!best || n > best.n) best = { token, n };
+  }
+  return { tiers: [...tiers], dominant: best ? matchNativeFloatToken(best.token) : undefined };
 }
 
 export function resolveTokenQuantProfile(
@@ -1278,6 +1321,14 @@ export function computeWeightsPerRank(params: {
   }
 
   const totalParams = analyzeParams(spec).total;
+  // A per-tensor quant_model_description may run the GEMMs in a native-float tier
+  // even when the nominal top-level precision is BF16 / W8A8. Only A5 executes them
+  // natively (other families are blocked by calc-native-float-requires-a5).
+  const mapNative =
+    !native && card.family === "A5" ? quantMapNativeFloats(quantPrecisionMap).dominant : undefined;
+  if (mapNative) {
+    effectiveWeightPrecision = `${mapNative} (quant_model_description)`;
+  }
   const formula =
     `总参 ${(totalParams / 1e9).toFixed(2)}B → 单卡分片 (TP=${tpSize}, PP=${ppSize}${safeDp > 1 && !enableEp && moeInfo.isMoe ? `, DP=${safeDp}(MoE展平)` : ""}${enableEp ? `, EP=${epWorldSize}` : ""}${spec.engram?.enabled ? (resolvedEngramCpuOffload ? ", Engram=Host DRAM" : `, ETP=${engramEtpSize}`) : ""}), ` +
     `有效精度 ${effectiveWeightPrecision}${nzApplied ? ", FRACTAL_NZ [1.00×, 1.03×]" : ", ND"}`;
@@ -1290,7 +1341,8 @@ export function computeWeightsPerRank(params: {
     activeScaleBytes: Math.round(activeScaleBytes),
     activeWeightBytesPerRank,
     effectiveWeightPrecision,
-    effectiveLinearElemBytes: quantElemBytes,
+    effectiveLinearElemBytes: mapNative ? nativeProfile(mapNative).elemBytes : quantElemBytes,
+    ...(mapNative ? { gemmNativeFloat: mapNative } : {}),
     nzApplied,
     engramNpuWeightBytesPerRank,
     engramHostDramBytesPerNode,

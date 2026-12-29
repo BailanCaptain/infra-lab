@@ -140,13 +140,18 @@ export function qsaLayout(
     0,
   );
   const mainBytes = roundUp(Math.max(state, block * mainPerToken), 128 * mainPerToken);
+  // qwen4_exp/cache_config.py L240–256: the manager block is promoted until one QSA_MAIN
+  // slot holds a GDN state (minimum_block_size, 128-aligned: 128 → 1,152 at TP=1), and
+  // QSA_COMPRESSED shares that composite block table, so the index page uses the same block.
+  const effectiveBlock = mainBytes / mainPerToken;
   const ring = qsaRing(q, k);
-  const indexBytes = (block / q.ratio) * q.dim * 2;
+  const indexBytes = (effectiveBlock / q.ratio) * q.dim * 2;
   const slotBytes = roundUp(mainBytes + ring.bytes + indexBytes, 16);
   const bytesPerBlock = slotBytes * slots + pleBytes;
   const extraBlocks = 1 + (gdnGroups + pleGroups) * (1 + k);
   return {
     bytesPerBlock,
+    effectiveBlock,
     slots,
     mainBytes,
     ringBytes: ring.bytes,

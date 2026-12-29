@@ -744,8 +744,11 @@ function checkMetadataDeploymentParams(
   const rawPrecision = meta.precision ?? meta.weight_precision ?? meta.weightPrecision;
   if (typeof rawPrecision === "string" && rawPrecision.trim()) {
     const norm = normalizeWeightPrecisionAlias(rawPrecision) ?? rawPrecision.trim().toLowerCase();
-    const matches = (r: RoleDeploymentFingerprint) =>
-      (r.weightPrecision ?? params.weightPrecision).toLowerCase() === norm;
+    const matches = (r: RoleDeploymentFingerprint) => {
+      const roleRaw = r.weightPrecision ?? params.weightPrecision;
+      const roleNorm = normalizeWeightPrecisionAlias(roleRaw) ?? roleRaw.trim().toLowerCase();
+      return roleNorm === norm;
+    };
     constraints.push({ label: "weight_precision", declared: rawPrecision.trim(), matches });
     if (!roles.some(matches)) {
       hadFieldMismatch = true;

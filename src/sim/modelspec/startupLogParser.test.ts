@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { parseAscendStartupLog, reconcileStartupLog } from "./startupLogParser";
 
@@ -183,5 +184,168 @@ describe("startupLogParser P2 regressions", () => {
     ].join("\n");
     const preOccupiedRec = reconcileStartupLog(refPlan, parseAscendStartupLog(preOccupiedLog));
     expect(preOccupiedRec.overallStatus).toBe("oom-risk");
+  });
+
+  it("recognises HiF8 / MXFP8 / MXFP4 weight & KV dtypes in startup logs and diagnoses plan dtype mismatches", () => {
+    const mxfp8Log = parseAscendStartupLog(
+      [
+        "INFO [fp8_config.py:174] Using the vLLM Ascend block-wise fp8 Quantization now! fp8_mode=mxfp8",
+        "INFO [modelslim_config.py:947] [quantization] C8 MXFP8 KV cache enabled (--kv-cache-dtype mxfp8).",
+        "INFO [model_runner.py:381] Loading model weights took 8.18 GiB",
+        "INFO [kv_cache_utils.py:2396] NPU KV cache size: 512,000 tokens",
+      ].join("\n"),
+    );
+    expect(mxfp8Log.detectedWeightPrecision).toBe("mxfp8");
+    expect(mxfp8Log.detectedKvCacheDtype).toBe("mxfp8");
+
+    const nativeFp8Log = parseAscendStartupLog(
+      "INFO [fp8_config.py:174] Using the vLLM Ascend block-wise fp8 Quantization now! fp8_mode=native",
+    );
+    expect(nativeFp8Log.detectedWeightPrecision).toBe("fp8_block");
+
+    const mxfp4Hif8Log = parseAscendStartupLog(
+      [
+        "INFO non-default args: {'model': '/mnt/weights/Qwen3-8B-MXFP4', 'quantization': 'ascend', 'kv_cache_dtype': 'hif8'}",
+        "INFO [modelslim_config.py:1304] [quantization] fa_quant_type=C8 is declared alongside HIF8 layer recipes; ignoring FAKQuant.",
+      ].join("\n"),
+    );
+    expect(mxfp4Hif8Log.detectedWeightPrecision).toBe("mxfp4");
+    expect(mxfp4Hif8Log.detectedKvCacheDtype).toBe("hif8");
+
+    const hif8Mxfp4KvLog = parseAscendStartupLog(
+      [
+        "INFO [utils.py:245] Auto-detected quantization method 'W8A8_HIF8' from model files for '/mnt/Qwen3-8B'",
+        "INFO [cache.py:70] Enabled MXFP4_MLA KV cache (--kv-cache-dtype mxfp4_mla).",
+      ].join("\n"),
+    );
+    expect(hif8Mxfp4KvLog.detectedWeightPrecision).toBe("hif8");
+    expect(hif8Mxfp4KvLog.detectedKvCacheDtype).toBe("mxfp4");
+
+    // Reconciling a BF16 + auto-KV plan against an MXFP8 weight + MXFP8 KV log cites explicit dtype mismatches
+    const bf16Plan = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      weightPrecision: "bf16",
+      kvCacheDtype: "auto",
+      tpSize: 1,
+    });
+    const mismatchRec = reconcileStartupLog(bf16Plan, mxfp8Log);
+    expect(mismatchRec.byKey.weights.likelyRootCauses.some((c) => c.includes("MXFP8"))).toBe(true);
+    expect(mismatchRec.byKey.kvTokens.likelyRootCauses.some((c) => c.includes("mxfp8"))).toBe(true);
+
+    // Matching MXFP8 weight + MXFP8 KV plan produces no dtype mismatch root causes
+    const alignedMxfp8Plan = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      weightPrecision: "mxfp8",
+      kvCacheDtype: "mxfp8",
+      tpSize: 1,
+    });
+    const alignedLog = parseAscendStartupLog(
+      [
+        "INFO [fp8_config.py:174] Using the vLLM Ascend block-wise fp8 Quantization now! fp8_mode=mxfp8",
+        "INFO [modelslim_config.py:947] [quantization] C8 MXFP8 KV cache enabled (--kv-cache-dtype mxfp8).",
+        `INFO [model_runner.py:381] Loading model weights took ${(alignedMxfp8Plan.stages[2].pointEstimateBytes / GIB).toFixed(2)} GiB`,
+        `INFO [kv_cache_utils.py:2396] NPU KV cache size: ${alignedMxfp8Plan.fourQuestions.q2Capacity.totalKvTokenSlotsPoint.toLocaleString("en-US")} tokens`,
+      ].join("\n"),
+    );
+    const alignedRec = reconcileStartupLog(alignedMxfp8Plan, alignedLog);
+    expect(alignedRec.byKey.weights.status).toBe("within-interval");
+    expect(alignedRec.byKey.weights.likelyRootCauses).toEqual([]);
+    expect(alignedRec.byKey.kvTokens.likelyRootCauses).toEqual([]);
+
+    // Order-independent fp8_mode=mxfp8 priority over generic quantization='fp8', and no false alarm on 950PR fp8_block (effective mxfp8)
+    const fp8ThenMxfp8 = parseAscendStartupLog(
+      [
+        "INFO non-default args: {'quantization': 'fp8'}",
+        "INFO [fp8_config.py:174] Using the vLLM Ascend block-wise fp8 Quantization now! fp8_mode=mxfp8",
+        `INFO [model_runner.py:381] Loading model weights took ${(alignedMxfp8Plan.stages[2].pointEstimateBytes / GIB).toFixed(2)} GiB`,
+      ].join("\n"),
+    );
+    expect(fp8ThenMxfp8.detectedWeightPrecision).toBe("mxfp8");
+    const fp8BlockOn950Pr = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      weightPrecision: "fp8_block",
+      tpSize: 1,
+    });
+    expect(reconcileStartupLog(fp8BlockOn950Pr, fp8ThenMxfp8).byKey.weights.likelyRootCauses).toEqual([]);
+
+    // Per-worker/PID dtype scoping respects targetRank without cross-PID leakage
+    const multiPidLog = [
+      "(Worker_DP0_TP0 pid=1001) INFO [utils.py:245] Auto-detected quantization method 'W4A4_MXFP4' from model files for '/mnt/m1'",
+      "(Worker_DP0_TP0 pid=1001) INFO [vllm-ascend/C8_KV] KV cache producer is disabled; setting kv_cache_torch_dtype to torch.int8.",
+      "(Worker_DP0_TP0 pid=1001) INFO [model_runner.py:381] Loading model weights took 4.50 GiB",
+      "(Worker_DP1_TP0 pid=2002) INFO [fp8_config.py:174] Using the vLLM Ascend block-wise fp8 Quantization now! fp8_mode=mxfp8",
+      "(Worker_DP1_TP0 pid=2002) INFO [modelslim_config.py:947] [quantization] C8 MXFP8 KV cache enabled (--kv-cache-dtype mxfp8).",
+      "(Worker_DP1_TP0 pid=2002) INFO [model_runner.py:381] Loading model weights took 8.99 GiB",
+    ].join("\n");
+    const pid2Parsed = parseAscendStartupLog(multiPidLog, { targetRank: "Worker_DP1_TP0" });
+    expect(pid2Parsed.weightsGiB).toBeCloseTo(8.99, 2);
+    expect(pid2Parsed.detectedWeightPrecision).toBe("mxfp8");
+    expect(pid2Parsed.detectedKvCacheDtype).toBe("mxfp8");
+  });
+
+  it("scales GLM-5.4 per-step forward KV/non-KV floor & captured graph interval by 106/78 executionSchedule while keeping 78-layer KV storage", () => {
+    const glm54 = getCatalogModel("glm-5.4")!;
+    expect(glm54.spec.layers.length).toBe(78);
+    expect(glm54.spec.executionSchedule?.totalSteps).toBe(106);
+
+    const loopedPlan = evaluateDeployPlan({
+      model: glm54.spec,
+      cardId: "950dt-128g",
+      weightPrecision: "w8a8_dynamic",
+      tpSize: 8,
+      dpSize: 1,
+      enableEp: true,
+      maxModelLen: 32768,
+      maxNumBatchedTokens: 16384,
+      cudagraphMode: "PIECEWISE",
+      cudagraphCaptureCount: 16,
+    });
+    const unloopedSpec = {
+      ...glm54.spec,
+      executionSchedule: { ...glm54.spec.executionSchedule!, cycles: 1, totalSteps: 78 },
+    };
+    const unloopedPlan = evaluateDeployPlan({
+      model: unloopedSpec,
+      cardId: "950dt-128g",
+      weightPrecision: "w8a8_dynamic",
+      tpSize: 8,
+      dpSize: 1,
+      enableEp: true,
+      maxModelLen: 32768,
+      maxNumBatchedTokens: 16384,
+      cudagraphMode: "PIECEWISE",
+      cudagraphCaptureCount: 16,
+    });
+
+    // Physical KV storage stays 78 physical layers (95,232 B/tok = 78*1152 + 21*256), never inflated by 106/78
+    expect(loopedPlan.fourQuestions.q2Capacity.kvBytesPerTokenPerRank).toBe(95_232);
+    expect(loopedPlan.fourQuestions.q2Capacity.kvBytesPerBlock).toBe(
+      unloopedPlan.fourQuestions.q2Capacity.kvBytesPerBlock,
+    );
+
+    const logWithBudget = parseAscendStartupLog(
+      [
+        "INFO [worker.py:950] Free memory on device (133.50/134.11 GiB) on startup. Desired GPU memory utilization is (0.90, 120.70 GiB).",
+        "INFO [worker.py:659] Total non KV cache memory: 92.50 GiB",
+        "INFO [worker.py:661] Available KV cache memory: 28.20 GiB",
+        "INFO [gpu_model_runner.py:6930] Graph capturing finished in 45 secs, took 6.20 GiB",
+      ].join("\n"),
+    );
+    const rec106 = reconcileStartupLog(loopedPlan, logWithBudget);
+    const rec78 = reconcileStartupLog(unloopedPlan, logWithBudget);
+
+    // 106-step forward execution raises the tight non-KV floor, lowers the tight available-KV ceiling, and widens ACLGraph capture to 106 steps
+    expect(rec106.byKey.nonKvOverhead.predictedLow).toBeGreaterThan(rec78.byKey.nonKvOverhead.predictedLow);
+    expect(rec106.byKey.availableKv.predictedHigh).toBeLessThan(rec78.byKey.availableKv.predictedHigh);
+    expect(rec106.byKey.aclGraph.predictedHigh).toBeGreaterThan(rec78.byKey.aclGraph.predictedHigh);
+    expect(rec106.byKey.aclGraph.status).toBe("within-interval");
+    // Headroom safety prediction preserves the 150 MiB redundancy reserve
+    expect(rec106.byKey.headroomSafety.predictedPoint).toBeCloseTo(
+      120.7 / 0.9 - 120.7 - (134.11 - 133.5) - rec106.byKey.aclGraph.predictedPoint - 150 / 1024,
+      1,
+    );
   });
 });

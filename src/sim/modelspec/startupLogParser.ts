@@ -7,9 +7,24 @@ import { type AllocationFailure, allocationMessages, allocationTracker } from ".
 
 import { HCCL_PROFILE_RUN_UNDERESTIMATION_BUFFER_MIB } from "../rules/hcclAccounting";
 import { VERIFIED_COMMITS } from "../rules/types";
-import { type DeployPlanInput, type DeployPlanReport, GIB, MIB } from "./deployCalculator";
+import {
+  type DeployPlanInput,
+  type DeployPlanReport,
+  GIB,
+  type KvCacheDtype,
+  MIB,
+  type WeightPrecision,
+} from "./deployCalculator";
+import { executionCounts, layerVisitCount } from "./executionSchedule";
+import {
+  inferWeightPrecisionFromPath,
+  isNativeFloat,
+  matchNativeFloatToken,
+  normalizeWeightPrecisionAlias,
+} from "./precisions";
 
 import { readStartupSettings, type StartupSettings } from "./startupIdentity";
+import type { LayerSpec } from "./types";
 
 export interface StartupLogMatchedLine {
   lineNumber: number;
@@ -44,6 +59,8 @@ export interface ParseStartupLogOptions {
 
 export interface ParsedStartupLog {
   launchSettings?: readonly StartupSettings[];
+  detectedWeightPrecision?: WeightPrecision | null;
+  detectedKvCacheDtype?: KvCacheDtype | null;
   weightsGiB: number | null;
   checkpointStorageGiB?: number | null | undefined;
   weightsFromCheckpointOnly?: boolean | undefined;
@@ -378,6 +395,112 @@ function parseIntWithCommas(raw: string): number {
   return Number.parseInt(raw.replace(/,/g, ""), 10);
 }
 
+function normalizeLogKvCacheDtypeToken(raw: string): KvCacheDtype | null {
+  const k = raw.trim().toLowerCase();
+  if (!k) return null;
+  if (k === "auto") return "auto";
+  if (k === "int8" || k === "c8") return "int8";
+  if (k === "hif8" || k === "c8_hif8") return "hif8";
+  if (k === "mxfp8" || k === "mx-fp8" || k === "mx_fp8" || k === "c8_mxfp8" || k === "c8_mxfp") {
+    return "mxfp8";
+  }
+  if (k === "mxfp4" || k === "mx-fp4" || k === "mx_fp4" || k === "mxfp4_mla" || k === "c8_mxfp4") {
+    return "mxfp4";
+  }
+  return null;
+}
+
+function extractLogKvCacheDtype(line: string): KvCacheDtype | null {
+  const mArg =
+    /(?:--kv-cache-dtype|["']kv_cache_dtype["']|\bkv_cache_dtype)\s*(?:=|:|\s)\s*["']?([A-Za-z0-9_.-]+)["']?(?=$|[\s,'")\]};.])/i.exec(
+      line,
+    );
+  if (mArg?.[1]) {
+    const parsed = normalizeLogKvCacheDtypeToken(mArg[1]);
+    if (parsed) return parsed;
+  }
+  if (/\b(?:C8[\s_-]*MXFP8\s+KV\s+cache|AscendC8MXFPKVCacheAttentionMethod)\b/i.test(line)) {
+    return "mxfp8";
+  }
+  if (
+    /\b(?:HIF8[\s_-]*C8\s+KV\s+cache|AscendHIF8KVCacheAttentionMethod|QK_HIF8_PER_TENSOR|HIF8\s+layer\s+recipes)\b/i.test(
+      line,
+    )
+  ) {
+    return "hif8";
+  }
+  if (/\b(?:MXFP4(?:_MLA)?\s+KV\s+cache|AscendMXFP4KVCacheAttentionMethod|C8[\s_-]*MXFP4)\b/i.test(line)) {
+    return "mxfp4";
+  }
+  if (/\[vllm-ascend\/C8_KV\]|\bAscendC8KVCacheAttentionMethod\b/i.test(line)) {
+    return "int8";
+  }
+  return null;
+}
+
+function extractLogWeightPrecision(line: string): {
+  precision: WeightPrecision;
+  priority: 1 | 2 | 3;
+} | null {
+  const mFp8Mode =
+    /\bblock-wise\s+fp8\s+Quantization\b[^\n]*\bfp8_mode\s*=\s*(mxfp8|native)\b|(?:["']fp8_mode["']|\bfp8_mode)\s*[:=]\s*["']?(mxfp8|native)["']?\b/i.exec(
+      line,
+    );
+  const fp8Mode = (mFp8Mode?.[1] ?? mFp8Mode?.[2])?.toLowerCase();
+  if (fp8Mode === "mxfp8") return { precision: "mxfp8", priority: 3 };
+  if (fp8Mode === "native") return { precision: "fp8_block", priority: 3 };
+
+  const mAutoQuant = /Auto-detected quantization method\s+["']([^"']+)["']/i.exec(line);
+  if (mAutoQuant?.[1]) {
+    const tok = mAutoQuant[1].trim();
+    const nativeMatch = matchNativeFloatToken(tok);
+    if (nativeMatch) return { precision: nativeMatch, priority: 3 };
+    const norm = normalizeWeightPrecisionAlias(tok);
+    if (norm) return { precision: norm, priority: 2 };
+  }
+
+  const mCompoundScheme = /\b(W4A4_MXFP4|W4A8_MXFP4?|W8A8_MXFP8|W8A8_HIF8|MXFP4|MXFP8|MX-FP8|HIF8)\b/i.exec(
+    line,
+  );
+  if (
+    mCompoundScheme?.[1] &&
+    !/--kv-cache-dtype|kv_cache_dtype|KV\s+cache|KVCacheAttentionMethod|QK_HIF8_PER_TENSOR|HIF8\s+layer\s+recipes/i.test(
+      line,
+    )
+  ) {
+    const nativeMatch = matchNativeFloatToken(mCompoundScheme[1]);
+    if (nativeMatch) return { precision: nativeMatch, priority: 3 };
+  }
+
+  const mQuantArg =
+    /(?:--quantization|["']quantization["']|\bweight_precision|\bquant_method|\bquant_type)\s*(?:=|:|\s)\s*["']?([A-Za-z0-9_.-]+)["']?(?=$|[\s,'")\]};.])/i.exec(
+      line,
+    );
+  if (mQuantArg?.[1]) {
+    const tok = mQuantArg[1].trim();
+    const lower = tok.toLowerCase();
+    const nativeMatch = matchNativeFloatToken(tok);
+    if (nativeMatch) return { precision: nativeMatch, priority: 3 };
+    if (lower !== "ascend" && lower !== "modelslim" && lower !== "none" && lower !== "null") {
+      const norm = normalizeWeightPrecisionAlias(tok);
+      if (norm) return { precision: norm, priority: 2 };
+    }
+  }
+
+  const mModelPath =
+    /(?:["']model["']\s*:\s*["']([^"']+)["']|--model(?:\s+|=)["']?([^\s"',]+)["']?|from model files for\s+["']([^"']+)["'])/i.exec(
+      line,
+    );
+  const modelPath = mModelPath?.[1] ?? mModelPath?.[2] ?? mModelPath?.[3];
+  if (modelPath) {
+    const inferred = inferWeightPrecisionFromPath(modelPath);
+    if (inferred && isNativeFloat(inferred)) {
+      return { precision: inferred, priority: 1 };
+    }
+  }
+  return null;
+}
+
 interface ScopeMeta {
   key: string;
   label: string;
@@ -420,6 +543,9 @@ interface ScopeBucket {
   suggestedKvMemoryGiB: number | null;
   torchReservedAfterWarmupGiB: number | null;
   torchAllocatedAfterWarmupGiB: number | null;
+  detectedWeightPrecision: WeightPrecision | null;
+  weightPrecisionPriority: 0 | 1 | 2 | 3;
+  detectedKvCacheDtype: KvCacheDtype | null;
 }
 
 interface ResolvedBucketMetrics {
@@ -449,6 +575,9 @@ interface ResolvedBucketMetrics {
   suggestedKvMemoryGiB: number | null;
   torchReservedAfterWarmupGiB: number | null;
   torchAllocatedAfterWarmupGiB: number | null;
+  detectedWeightPrecision: WeightPrecision | null;
+  weightPrecisionPriority: 0 | 1 | 2 | 3;
+  detectedKvCacheDtype: KvCacheDtype | null;
 }
 
 const WORKER_SCOPE_RE =
@@ -555,6 +684,9 @@ function createScopeBucket(meta: ScopeMeta): ScopeBucket {
     suggestedKvMemoryGiB: null,
     torchReservedAfterWarmupGiB: null,
     torchAllocatedAfterWarmupGiB: null,
+    detectedWeightPrecision: null,
+    weightPrecisionPriority: 0,
+    detectedKvCacheDtype: null,
   };
 }
 
@@ -612,6 +744,9 @@ function resolveScopeBucket(b: ScopeBucket): ResolvedBucketMetrics {
     suggestedKvMemoryGiB: b.suggestedKvMemoryGiB,
     torchReservedAfterWarmupGiB: b.torchReservedAfterWarmupGiB,
     torchAllocatedAfterWarmupGiB: b.torchAllocatedAfterWarmupGiB,
+    detectedWeightPrecision: b.detectedWeightPrecision,
+    weightPrecisionPriority: b.weightPrecisionPriority,
+    detectedKvCacheDtype: b.detectedKvCacheDtype,
   };
 }
 
@@ -655,7 +790,9 @@ function hasAnyBucketMetric(r: ResolvedBucketMetrics): boolean {
     r.availableKvGiB !== null ||
     r.kvCacheTokens !== null ||
     r.aclGraphGiB !== null ||
-    r.maxConcurrency !== null
+    r.maxConcurrency !== null ||
+    r.detectedWeightPrecision !== null ||
+    r.detectedKvCacheDtype !== null
   );
 }
 
@@ -758,6 +895,18 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
         ...(rankLabel ? { rankLabel } : {}),
       });
     };
+
+    const kvDtypeMatch = extractLogKvCacheDtype(line);
+    if (kvDtypeMatch !== null && (b.detectedKvCacheDtype === null || b.detectedKvCacheDtype === "auto")) {
+      b.detectedKvCacheDtype = kvDtypeMatch;
+      record("kvCacheDtype");
+    }
+    const weightPrecMatch = extractLogWeightPrecision(line);
+    if (weightPrecMatch !== null && weightPrecMatch.priority > b.weightPrecisionPriority) {
+      b.detectedWeightPrecision = weightPrecMatch.precision;
+      b.weightPrecisionPriority = weightPrecMatch.priority;
+      record("weightPrecision");
+    }
 
     // 1. Model weight loading
     const mLoadVllm =
@@ -1037,34 +1186,99 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
     return singleDp0?.expandableSegmentsState ?? null;
   };
 
+  const findEngineDtypes = (
+    dp: number | null,
+  ): {
+    weight: WeightPrecision | null;
+    weightPriority: 0 | 1 | 2 | 3;
+    kv: KvCacheDtype | null;
+  } => {
+    const withDtype = allEngineBuckets.filter(
+      (e) => e.detectedWeightPrecision !== null || e.detectedKvCacheDtype !== null,
+    );
+    const pick =
+      dp !== null
+        ? (withDtype.find((e) => e.meta.dp === dp) ?? withDtype.find((e) => e.meta.dp === null) ?? null)
+        : (withDtype.find((e) => e.meta.dp === null) ??
+          (withDtype.length === 1 && withDtype[0]!.meta.dp === 0 ? withDtype[0]! : null));
+    const defW = defaultBucket?.detectedWeightPrecision ?? null;
+    const defP = defaultBucket?.weightPrecisionPriority ?? 0;
+    const engW = pick?.detectedWeightPrecision ?? null;
+    const engP = pick?.weightPrecisionPriority ?? 0;
+    const bestW = engP >= defP && engW !== null ? { w: engW, p: engP } : { w: defW, p: defP };
+    const engKv = pick?.detectedKvCacheDtype ?? null;
+    const defKv = defaultBucket?.detectedKvCacheDtype ?? null;
+    const bestKv = engKv && engKv !== "auto" ? engKv : (defKv ?? engKv);
+    return { weight: bestW.w, weightPriority: bestW.p, kv: bestKv };
+  };
+
+  const mergeDtypes = (
+    base: ResolvedBucketMetrics,
+    inherited: ReturnType<typeof findEngineDtypes>,
+  ): ResolvedBucketMetrics => {
+    const useInheritedW =
+      inherited.weight !== null && inherited.weightPriority > base.weightPrecisionPriority;
+    const nextW = useInheritedW ? inherited.weight : base.detectedWeightPrecision;
+    const nextP = useInheritedW ? inherited.weightPriority : base.weightPrecisionPriority;
+    const nextKv =
+      base.detectedKvCacheDtype && base.detectedKvCacheDtype !== "auto"
+        ? base.detectedKvCacheDtype
+        : (inherited.kv ?? base.detectedKvCacheDtype);
+    if (
+      nextW === base.detectedWeightPrecision &&
+      nextP === base.weightPrecisionPriority &&
+      nextKv === base.detectedKvCacheDtype
+    ) {
+      return base;
+    }
+    return {
+      ...base,
+      detectedWeightPrecision: nextW,
+      weightPrecisionPriority: nextP,
+      detectedKvCacheDtype: nextKv,
+    };
+  };
+
   let candidates: ResolvedBucketMetrics[];
   if (workerCandidates.length > 0) {
     candidates = workerCandidates.map((w) => {
       const eng = findMatchingEngine(w.meta.dp);
+      const inheritedDtypes = findEngineDtypes(w.meta.dp);
       const inheritedExpandable =
         w.expandableSegmentsState ??
         findEngineExpandableState(w.meta.dp) ??
         defaultBucket?.expandableSegmentsState ??
         null;
-      if (!eng) {
-        return inheritedExpandable === w.expandableSegmentsState
+      const withMeta = mergeDtypes(
+        inheritedExpandable === w.expandableSegmentsState
           ? w
-          : { ...w, expandableSegmentsState: inheritedExpandable };
-      }
+          : { ...w, expandableSegmentsState: inheritedExpandable },
+        inheritedDtypes,
+      );
+      if (!eng) return withMeta;
       return {
-        ...w,
-        expandableSegmentsState: inheritedExpandable,
-        kvCacheTokens: w.kvCacheTokens ?? eng.kvCacheTokens,
-        kvCacheDeviceLabel: w.kvCacheDeviceLabel ?? eng.kvCacheDeviceLabel,
-        maxConcurrency: w.maxConcurrency ?? eng.maxConcurrency,
-        maxConcurrencyModelLen: w.maxConcurrencyModelLen ?? eng.maxConcurrencyModelLen,
+        ...withMeta,
+        kvCacheTokens: withMeta.kvCacheTokens ?? eng.kvCacheTokens,
+        kvCacheDeviceLabel: withMeta.kvCacheDeviceLabel ?? eng.kvCacheDeviceLabel,
+        maxConcurrency: withMeta.maxConcurrency ?? eng.maxConcurrency,
+        maxConcurrencyModelLen: withMeta.maxConcurrencyModelLen ?? eng.maxConcurrencyModelLen,
       };
     });
   } else if (engineCandidates.length > 0) {
-    candidates = engineCandidates.map((e) => ({
-      ...e,
-      expandableSegmentsState: e.expandableSegmentsState ?? defaultBucket?.expandableSegmentsState ?? null,
-    }));
+    candidates = engineCandidates.map((e) =>
+      mergeDtypes(
+        {
+          ...e,
+          expandableSegmentsState:
+            e.expandableSegmentsState ?? defaultBucket?.expandableSegmentsState ?? null,
+        },
+        {
+          weight: defaultBucket?.detectedWeightPrecision ?? null,
+          weightPriority: defaultBucket?.weightPrecisionPriority ?? 0,
+          kv: defaultBucket?.detectedKvCacheDtype ?? null,
+        },
+      ),
+    );
   } else if (defaultBucket && hasAnyBucketMetric(defaultBucket)) {
     candidates = [defaultBucket];
   } else {
@@ -1182,6 +1396,12 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
     rankSnapshots: namedSnapshots,
     crossRankNotes,
     ...(settings.size ? { launchSettings: [...settings.values()] } : {}),
+    ...(selected.detectedWeightPrecision !== null
+      ? { detectedWeightPrecision: selected.detectedWeightPrecision }
+      : {}),
+    ...(selected.detectedKvCacheDtype !== null
+      ? { detectedKvCacheDtype: selected.detectedKvCacheDtype }
+      : {}),
     detectedErrors: [...allocationMessages(allocations.failures), ...new Set(detectedErrors)],
     ...(allocations.failures.length ? { allocationFailures: allocations.failures } : {}),
     matchedLines,
@@ -1204,6 +1424,27 @@ function classifyRange(
   if (measured < low - tol) return "below-interval";
   if (measured > high + tol) return "above-interval";
   return "within-interval";
+}
+
+function resolveBottleneckStageLayers(plan: DeployPlanReport): readonly LayerSpec[] {
+  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+  const bottleneck = slices?.find((s) => s.isBottleneck) ?? slices?.[0];
+  if (!bottleneck) return plan.spec.layers;
+  return plan.spec.layers.filter((l) => l.index >= bottleneck.layerStart && l.index <= bottleneck.layerEnd);
+}
+
+/** Forward/per-step visit multiplier (>1 on looped schedules such as GLM-5.4 106/78; 1 otherwise).
+ * KV storage remains physical (`78` layers); only per-step forward activation & captured graph nodes scale by visits. */
+function forwardExecutionStepScale(plan: DeployPlanReport, stageLayers?: readonly LayerSpec[]): number {
+  const layers = stageLayers && stageLayers.length > 0 ? stageLayers : resolveBottleneckStageLayers(plan);
+  const counts = executionCounts(plan.spec, layers);
+  if (counts.physicalLayers <= 0) return 1;
+  let visitedSteps = 0;
+  for (const layer of layers) {
+    visitedSteps += layerVisitCount(plan.spec, layer.index);
+  }
+  const effectiveSteps = Math.max(counts.steps, visitedSteps);
+  return effectiveSteps > counts.physicalLayers ? effectiveSteps / counts.physicalLayers : 1;
 }
 
 function reconcileWeightsAndNonKv(
@@ -1254,7 +1495,23 @@ function reconcileWeightsAndNonKv(
         "检查是否开启 weight_nz_mode=2（FRACTAL_NZ 对齐膨胀）或包含未计入的视觉塔 / MTP 草稿层权重。",
       );
     } else if (status === "below-interval") {
-      causes.push("权重实占低于预测：检查实机是否启用了 W8A8/W4A8 量化或更高的 TP/EP 并行度。");
+      causes.push(
+        "权重实占低于预测：检查实机是否启用了 W8A8/W4A8/HiF8/MXFP8/MXFP4 量化或更高的 TP/EP 并行度。",
+      );
+    }
+    const rawEffectiveHead = plan.inputSummary.effectiveWeightPrecision.trim().split(/[\s(（]/)[0] ?? "";
+    const effectivePlanPrec =
+      normalizeWeightPrecisionAlias(plan.inputSummary.effectiveWeightPrecision) ??
+      normalizeWeightPrecisionAlias(rawEffectiveHead) ??
+      plan.inputSummary.weightPrecision;
+    if (
+      parsed.detectedWeightPrecision &&
+      parsed.detectedWeightPrecision !== plan.inputSummary.weightPrecision &&
+      parsed.detectedWeightPrecision !== effectivePlanPrec
+    ) {
+      causes.push(
+        `日志检测到权重精度 ${parsed.detectedWeightPrecision.toUpperCase()}，与当前方案 ${plan.inputSummary.weightPrecision.toUpperCase()} 不一致。`,
+      );
     }
     weights = {
       id: "weights",
@@ -1284,7 +1541,8 @@ function reconcileWeightsAndNonKv(
     1;
   const hcclMaterializedGiB = isSingleRank ? 0 : plan.hcclEstimate.totalMaterializedMiB / 1024;
   const baseAllocSlackGiB = plan.card.family === "310P" ? 0.3 : 0.65;
-  const liveOpActivationGiB = Math.max(0, s4.lowBytes / GIB - baseAllocSlackGiB);
+  const forwardStepScale = forwardExecutionStepScale(plan);
+  const liveOpActivationGiB = Math.max(0, s4.lowBytes / GIB - baseAllocSlackGiB) * forwardStepScale;
   const tightActFloorGiB = Math.max(hcclMaterializedGiB > 0 ? 0.1 : 0.2, 0.45 * liveOpActivationGiB);
   const expandableTightFloorGiB = wLow + hcclMaterializedGiB + tightActFloorGiB;
   const baseNkvLowGiB = (s3.lowBytes + s4.lowBytes + s5.lowBytes) / GIB;
@@ -1378,13 +1636,20 @@ export function reconcileStartupLog(
   const hcclFloorBytes = isSingleRank ? 0 : plan.hcclEstimate.totalMaterializedMiB * MIB;
   const baseAllocSlackBytes = (plan.card.family === "310P" ? 0.3 : 0.65) * GIB;
   const liveOpActBytes = Math.max(0, plan.stages[3].lowBytes - baseAllocSlackBytes);
-  const tightActFloorBytes = Math.max(
-    (hcclFloorBytes > 0 ? 0.1 : 0.2) * GIB,
-    Math.round(0.45 * liveOpActBytes),
-  );
-  const stageExpandableTightCeilBytes = (stageWeightLowBytes: number): number => {
+  const forwardStepScale = forwardExecutionStepScale(plan);
+  const stageExpandableTightCeilBytes = (
+    stageWeightLowBytes: number,
+    stageLayers?: readonly LayerSpec[],
+  ): number => {
     if (parsed.requestedMemoryGiB === null || parsed.expandableSegmentsDisabled) return 0;
-    return scaleKvBytes(targetRequestedBytes - (stageWeightLowBytes + hcclFloorBytes + tightActFloorBytes));
+    const stepScale = stageLayers ? forwardExecutionStepScale(plan, stageLayers) : forwardStepScale;
+    const stageTightActFloorBytes = Math.max(
+      (hcclFloorBytes > 0 ? 0.1 : 0.2) * GIB,
+      Math.round(0.45 * liveOpActBytes * stepScale),
+    );
+    return scaleKvBytes(
+      targetRequestedBytes - (stageWeightLowBytes + hcclFloorBytes + stageTightActFloorBytes),
+    );
   };
   const expandableTightKvCeilBytes = stageExpandableTightCeilBytes(plan.stages[2].lowBytes);
   const s3 = plan.stages[2];
@@ -1524,7 +1789,8 @@ export function reconcileStartupLog(
         );
       } else {
         const baseHigh = scaleKvBytes(targetRequestedBytes - (s.wLowBytes + s4.lowBytes + s5.lowBytes));
-        sKvPool = Math.max(baseHigh, stageExpandableTightCeilBytes(s.wLowBytes));
+        const sLayers = plan.spec.layers.filter((l) => l.index >= s.layerStart && l.index <= s.layerEnd);
+        sKvPool = Math.max(baseHigh, stageExpandableTightCeilBytes(s.wLowBytes, sLayers));
       }
       const sPaged = Math.max(0, sKvPool - s.fixedLinearStateBytes);
       const sRawBlocks = Math.floor(sPaged / s.kvBytesPerBlock);
@@ -1622,6 +1888,11 @@ export function reconcileStartupLog(
         `日志推算单 token KV 约 ${(impliedKvBytesPerToken / 1024).toFixed(1)} KiB，与当前配置理论值 ${(expectedKvBytesPerEffectiveToken / 1024).toFixed(1)} KiB 偏差超 15%：检查 TP、PP、--kv-cache-dtype 或多 DP 汇总口径。`,
       );
     }
+    if (parsed.detectedKvCacheDtype && parsed.detectedKvCacheDtype !== plan.inputSummary.kvCacheDtype) {
+      causes.push(
+        `日志检测到 KV Cache 精度 ${parsed.detectedKvCacheDtype}，与当前方案 ${plan.inputSummary.kvCacheDtype} 不一致。`,
+      );
+    }
     if (status === "below-interval" || status === "oom-risk") {
       causes.push("Token 槽位偏少：核对同组各卡 min_num_blocks 木桶效应与 block_size 配置。");
     }
@@ -1641,10 +1912,43 @@ export function reconcileStartupLog(
     };
   }
 
-  // 5. ACLGraph capture memory
-  const cgLow = plan.aclGraphRangeBytes[0] / GIB;
-  const cgPoint = plan.aclGraphPointBytes / GIB;
-  const cgHigh = plan.aclGraphRangeBytes[1] / GIB;
+  // 5. ACLGraph capture memory (scale captured per-layer forward nodes by executionSchedule visits; KV storage stays physical)
+  const isFullCapture =
+    plan.inputSummary.cudagraphMode === "FULL" || plan.inputSummary.cudagraphMode === "FULL_AND_PIECEWISE";
+  const fixedCgLowBaseBytes = Math.min(plan.aclGraphRangeBytes[0], 200 * MIB);
+  const transientCgBytes = isFullCapture && plan.card.family !== "310P" ? 3100 * MIB : 0;
+  const fixedCgHighBaseBytes = Math.min(plan.aclGraphRangeBytes[1], 400 * MIB + transientCgBytes);
+  const adjCgLowBytes =
+    forwardStepScale > 1
+      ? Math.round(
+          fixedCgLowBaseBytes + (plan.aclGraphRangeBytes[0] - fixedCgLowBaseBytes) * forwardStepScale,
+        )
+      : plan.aclGraphRangeBytes[0];
+  const adjCgHighBytes =
+    forwardStepScale > 1
+      ? Math.round(
+          fixedCgHighBaseBytes + (plan.aclGraphRangeBytes[1] - fixedCgHighBaseBytes) * forwardStepScale,
+        )
+      : plan.aclGraphRangeBytes[1];
+  const fixedCgPointBaseBytes = Math.min(
+    plan.aclGraphPointBytes,
+    Math.round(fixedCgLowBaseBytes * 0.65 + Math.max(0, fixedCgHighBaseBytes - transientCgBytes) * 0.35),
+  );
+  const adjCgPointBytes =
+    forwardStepScale > 1
+      ? Math.min(
+          adjCgHighBytes,
+          Math.max(
+            adjCgLowBytes,
+            Math.round(
+              fixedCgPointBaseBytes + (plan.aclGraphPointBytes - fixedCgPointBaseBytes) * forwardStepScale,
+            ),
+          ),
+        )
+      : plan.aclGraphPointBytes;
+  const cgLow = adjCgLowBytes / GIB;
+  const cgPoint = adjCgPointBytes / GIB;
+  const cgHigh = adjCgHighBytes / GIB;
   let aclGraph: ReconciliationItem;
   if (parsed.aclGraphGiB === null) {
     aclGraph = {
@@ -1695,9 +1999,13 @@ export function reconcileStartupLog(
   // 6. Headroom safety (1 - u cushion after pre-startup occupancy, ACLGraph, and 150 MiB redundancy)
   const graphEnabled = !plan.inputSummary.enforceEager && plan.inputSummary.cudagraphMode !== "NONE";
   const hasStartupFreeSnapshot = parsed.initialFreeGiB !== null && parsed.totalDeviceGiB !== null;
-  const predCushionLow = round2(usableHeadroomGiB - plan.stages[6].highBytes / GIB);
-  const predCushionPoint = round2(usableHeadroomGiB - plan.stages[6].pointEstimateBytes / GIB);
-  const predCushionHigh = round2(usableHeadroomGiB - plan.stages[6].lowBytes / GIB);
+  const stage7LowGiB = (plan.stages[6].lowBytes + (adjCgLowBytes - plan.aclGraphRangeBytes[0])) / GIB;
+  const stage7PointGiB =
+    (plan.stages[6].pointEstimateBytes + (adjCgPointBytes - plan.aclGraphPointBytes)) / GIB;
+  const stage7HighGiB = (plan.stages[6].highBytes + (adjCgHighBytes - plan.aclGraphRangeBytes[1])) / GIB;
+  const predCushionLow = round2(usableHeadroomGiB - stage7HighGiB);
+  const predCushionPoint = round2(usableHeadroomGiB - stage7PointGiB);
+  const predCushionHigh = round2(usableHeadroomGiB - stage7LowGiB);
   let headroomSafety: ReconciliationItem;
   if (parsed.aclGraphGiB === null && parsed.initialFreeGiB === null) {
     headroomSafety = {
