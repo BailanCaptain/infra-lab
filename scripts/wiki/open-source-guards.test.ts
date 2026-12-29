@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 import { buildChatRequest } from "../../server/chat";
 import { readStatus, saveChatModel } from "../../server/status";
+import { catalog } from "../../src/sim/modelspec/catalog";
+import { buildCapturePlan, parseArgs as parseReadmeMediaArgs } from "../capture-readme-media";
 import { resolveClaudeCommand, resolveWindowsCmdShim } from "./claude-cli";
 import { stageDropDiagram } from "./drop-assets";
 import { acceptBatch } from "./drop-batch";
@@ -821,41 +823,178 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       }
     }
 
-    // Live page & diagram counts stay synchronized across README.md, README.en.md, docs/ARCHITECTURE.md, and wiki/AGENTS-GUIDE.md
-    // using contextual regexes (preventing substring collisions with commit SHAs such as `0fc695fc`).
+    // Live page, concept, diagram, cutaway plate, sandbox & model counts stay synchronized across public docs
     const registry = JSON.parse(readFileSync(join(repoRoot, "src/content/wiki/registry.json"), "utf8")) as {
-      pages: unknown[];
+      pages: Array<{ type?: string }>;
     };
     const livePages = registry.pages.length;
+    const liveConcepts = registry.pages.filter((p) => p.type === "concept" || p.type === "feature").length;
     const liveDiagrams = readdirSync(join(repoRoot, "wiki/diagrams")).filter((n) =>
       n.endsWith(".yaml"),
     ).length;
+    const interactiveRegistrySrc = readFileSync(
+      join(repoRoot, "src/content/wiki/interactive-diagrams.ts"),
+      "utf8",
+    );
+    const liveSandboxes = [...interactiveRegistrySrc.matchAll(/\.\.\.createLazyInteractiveDiagram\(/g)]
+      .length;
+    const liveModels = catalog.length;
+
+    // Verify every .webp in public/wiki-illustrations/ is actively referenced by wiki/diagrams/*.svg (zero orphans)
+    const referencedPlateSet = new Set<string>();
+    const svgPlateRefRe = /\.\/wiki-illustrations\/([a-z0-9_.-]+\.webp)/gi;
+    for (const svgName of readdirSync(join(repoRoot, "wiki/diagrams")).filter((n) => n.endsWith(".svg"))) {
+      const svgRaw = readFileSync(join(repoRoot, "wiki/diagrams", svgName), "utf8");
+      for (const m of svgRaw.matchAll(svgPlateRefRe)) {
+        referencedPlateSet.add(m[1]!);
+      }
+    }
+    const diskPlates = readdirSync(join(repoRoot, "public/wiki-illustrations"))
+      .filter((n) => n.endsWith(".webp"))
+      .sort();
+    expect(diskPlates, "public/wiki-illustrations must have zero orphaned or missing .webp plates").toEqual(
+      [...referencedPlateSet].sort(),
+    );
+    const livePlates = referencedPlateSet.size;
+
     const pageCountRe =
       /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:篇(?:正式(?!参数)|源码|知识|Markdown)|source-pinned wiki entries|Formal Entries)/g;
+    const conceptCountRe = /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:篇?概念(?:与|\/)特性(?:页)?|Concepts\/Features)/g;
     const diagramCountRe =
-      /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:[套张](?:矢量)?机制图|[套张]图定义|verified vector diagrams|Verified Vector Diagrams)/g;
-    for (const rel of ["README.md", "README.en.md", "docs/ARCHITECTURE.md", "wiki/AGENTS-GUIDE.md"]) {
+      /(?:2D\s*矢量图[（(]\s*(?:[`*_])?(\d+)(?:[`*_])?\s*套|(?:[`*_])?(\d+)(?:[`*_])?\s*(?:[套张](?:矢量)?机制图|[套张]图定义|套矢量图|套图(?!表)|verified vector diagrams|Verified Vector Diagrams))/g;
+    const plateCountRe =
+      /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:张(?:透明去底\s*`PLATE`\s*)?剖面插画|张\s*`PLATE`|张\s*\.webp\s*插画|cutaway plates|Cutaway Plates)/g;
+    const sandboxCountRe =
+      /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:座(?:\s*SHA-256\s*(?:指纹)?锁定[的]?)?(?:\s*页内)?(?:\s*2D)?\s*(?:交互)?沙盘|(?:interactive\s+)?2D\s+[Ss]andboxes)/g;
+
+    const pageAndConceptDocs = [
+      "README.md",
+      "README.en.md",
+      "CONTRIBUTING.md",
+      "wiki/HANDBOOK.md",
+      "wiki/AGENTS-GUIDE.md",
+      "docs/CONTRIBUTE-WIKI.md",
+      "docs/ARCHITECTURE.md",
+      "docs/wiki-writing-standard.md",
+    ];
+    for (const rel of pageAndConceptDocs) {
       const text = readFileSync(join(repoRoot, rel), "utf8");
       const pageMatches = [...text.matchAll(pageCountRe)].map((m) => Number(m[1]));
-      const diagramMatches = [...text.matchAll(diagramCountRe)].map((m) => Number(m[1]));
+      const conceptMatches = [...text.matchAll(conceptCountRe)].map((m) => Number(m[1]));
       expect(pageMatches.length, `${rel} must cite contextual page count (${livePages})`).toBeGreaterThan(0);
       expect(
-        diagramMatches.length,
-        `${rel} must cite contextual diagram count (${liveDiagrams})`,
+        conceptMatches.length,
+        `${rel} must cite contextual concept count (${liveConcepts})`,
       ).toBeGreaterThan(0);
       for (const n of pageMatches) {
         expect(n, `${rel} has stale page count ${n} (expected ${livePages})`).toBe(livePages);
       }
+      for (const n of conceptMatches) {
+        expect(n, `${rel} has stale concept count ${n} (expected ${liveConcepts})`).toBe(liveConcepts);
+      }
+    }
+
+    const mediaInventoryDocs = [
+      "README.md",
+      "README.en.md",
+      "wiki/HANDBOOK.md",
+      "wiki/AGENTS-GUIDE.md",
+      "docs/CONTRIBUTE-WIKI.md",
+      "docs/ARCHITECTURE.md",
+      "docs/wiki-writing-standard.md",
+      "docs/wiki-assets-and-attribution.md",
+    ];
+    for (const rel of mediaInventoryDocs) {
+      const text = readFileSync(join(repoRoot, rel), "utf8");
+      const diagramMatches = [...text.matchAll(diagramCountRe)].map((m) => Number(m[1] ?? m[2]));
+      const plateMatches = [...text.matchAll(plateCountRe)].map((m) => Number(m[1]));
+      const sandboxMatches = [...text.matchAll(sandboxCountRe)].map((m) => Number(m[1]));
+      expect(
+        diagramMatches.length,
+        `${rel} must cite contextual diagram count (${liveDiagrams})`,
+      ).toBeGreaterThan(0);
+      expect(plateMatches.length, `${rel} must cite cutaway plate count (${livePlates})`).toBeGreaterThan(0);
+      expect(
+        sandboxMatches.length,
+        `${rel} must cite interactive 2D sandbox count (${liveSandboxes})`,
+      ).toBeGreaterThan(0);
       for (const n of diagramMatches) {
         expect(n, `${rel} has stale diagram count ${n} (expected ${liveDiagrams})`).toBe(liveDiagrams);
       }
+      for (const n of plateMatches) {
+        expect(n, `${rel} has stale cutaway plate count ${n} (expected ${livePlates})`).toBe(livePlates);
+      }
+      for (const n of sandboxMatches) {
+        expect(n, `${rel} has stale sandbox count ${n} (expected ${liveSandboxes})`).toBe(liveSandboxes);
+      }
+    }
+
+    // Historical v0.2 perf roadmap explicitly clarifies live HEAD sandbox count
+    const roadmapPerf = readFileSync(join(repoRoot, "docs/ROADMAP-PERF.md"), "utf8");
+    expect(roadmapPerf).toContain(`${liveSandboxes} active sandboxes`);
+
+    // Contributor docs must prescribe a runnable wiki:rebase-pins example with mandatory --repo/--from-sha/--to-sha
+    for (const rel of ["CONTRIBUTING.md", "docs/CONTRIBUTE-WIKI.md"]) {
+      const text = readFileSync(join(repoRoot, rel), "utf8");
+      expect(text, `${rel} must not prescribe bare 'wiki:rebase-pins --report'`).not.toContain(
+        "pnpm wiki:rebase-pins --report",
+      );
+      expect(text, `${rel} must include runnable --repo/--from-sha/--to-sha rebase example`).toMatch(
+        /pnpm wiki:rebase-pins --repo vllm-ascend --from-sha [0-9a-f]{7,40} --to-sha [0-9a-f]{7,40} --report/,
+      );
+    }
+
+    // Public hardware lists must include Ascend 950PR (`950pr-128g`)
+    for (const rel of ["README.md", "README.en.md"]) {
+      const text = readFileSync(join(repoRoot, rel), "utf8");
+      expect(text, `${rel} must list 950pr-128g card SKU`).toContain("950pr-128g");
+      expect(text, `${rel} must list 950PR hardware`).toContain("950PR");
+      expect(text, `${rel} badge must match ${liveModels} catalog models`).toMatch(
+        new RegExp(`_${liveModels}_(?:款模型|Models)`),
+      );
+      expect(text, `${rel} must not advertise retired 43-model count`).not.toMatch(/43_(?:款模型|Models)/);
+    }
+    const errataTpl = readFileSync(join(repoRoot, ".github/ISSUE_TEMPLATE/bug_or_errata.yml"), "utf8");
+    expect(errataTpl).toContain("950PR");
+
+    // Deploy workflow & CONTRIBUTING.md E2E preview gate parity
+    const deployYml = readFileSync(join(repoRoot, ".github/workflows/deploy.yml"), "utf8");
+    const contributingMd = readFileSync(join(repoRoot, "CONTRIBUTING.md"), "utf8");
+    expect(deployYml).toContain("pnpm test:integration");
+    for (const spec of [
+      "tests/pixel-journey.spec.ts",
+      "tests/anomaly-lab.spec.ts",
+      "tests/interactive-sandboxes.spec.ts",
+      "tests/wiki-plates-and-params.spec.ts",
+      "tests/workbench-v2-experiment.spec.ts",
+    ]) {
+      expect(deployYml, `deploy.yml must run ${spec}`).toContain(spec);
+      expect(contributingMd, `CONTRIBUTING.md must list ${spec}`).toContain(spec);
+    }
+
+    // Default `pnpm media:readme` refreshes all 8 README-linked showcase WebP assets
+    const defaultMediaPlan = buildCapturePlan(parseReadmeMediaArgs([]));
+    const plannedFiles = defaultMediaPlan.outputs.map((o) => o.file.replace(/\\/g, "/"));
+    for (const asset of [
+      "docs/assets/preview-cover.webp",
+      "docs/assets/preview-reader.webp",
+      "docs/assets/preview-galaxy.webp",
+      "docs/assets/preview-journey.webp",
+      "docs/assets/preview-model.webp",
+      "docs/assets/preview-workbench.webp",
+      "docs/assets/demo-workbench.webp",
+      "docs/assets/demo-hardware.webp",
+    ]) {
+      expect(plannedFiles).toContain(asset);
     }
   });
 
   it("validates @infra-lab/mcp zero-dep package metadata, multi-platform plugin manifests, and portable skills parity", () => {
+    const liveModels = catalog.length;
     // 1. Standalone @infra-lab/mcp package.json
     const mcpPkg = JSON.parse(readFileSync(join(repoRoot, "packages/mcp/package.json"), "utf8")) as {
       name: string;
+      description?: string;
       license: string;
       bin?: Record<string, string>;
       dependencies?: Record<string, string>;
@@ -864,6 +1003,9 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
     expect(mcpPkg.license).toBe("MIT");
     expect(mcpPkg.bin?.["infra-lab-mcp"]).toBe("./dist/cli.mjs");
     expect(Object.keys(mcpPkg.dependencies ?? {})).toEqual([]);
+    if (mcpPkg.description && !mcpPkg.description.includes("43-model")) {
+      expect(mcpPkg.description).toContain(`${liveModels}-model`);
+    }
 
     // 2. Antigravity root plugin.json (strictly documented top-level keys only)
     const agyAllowedKeys = new Set([
@@ -883,6 +1025,8 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       unknown
     >;
     expect(agyPlugin.name).toBe("infra-lab");
+    expect(String(agyPlugin.description)).toContain(`${liveModels}-model`);
+    expect(String(agyPlugin.description)).not.toContain("43-model");
     expect(typeof agyPlugin.repository).toBe("string");
     expect(String(agyPlugin.repository)).toBe("https://github.com/BailanCaptain/infra-lab");
     expect(Array.isArray(agyPlugin.suggestedPrompts)).toBe(true);
@@ -899,10 +1043,13 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
     ]) {
       const manifest = JSON.parse(readFileSync(join(repoRoot, rel), "utf8")) as {
         name: string;
+        description: string;
         license: string;
         skills: string;
       };
       expect(manifest.name, rel).toBe("infra-lab");
+      expect(manifest.description, rel).toContain(`${liveModels}-model`);
+      expect(manifest.description, rel).not.toContain("43-model");
       expect(manifest.license, rel).toBe("MIT");
       expect(manifest.skills, rel).toBe("./skills");
       expect(existsSync(resolve(repoRoot, manifest.skills)), `${rel} missing skills dir`).toBe(true);
@@ -910,16 +1057,26 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
 
     const claudeMarket = JSON.parse(
       readFileSync(join(repoRoot, ".claude-plugin/marketplace.json"), "utf8"),
-    ) as { name: string; plugins: Array<{ name: string; source: string; license: string }> };
+    ) as {
+      name: string;
+      plugins: Array<{ name: string; description: string; source: string; license: string }>;
+    };
     expect(claudeMarket.name).toBe("infra-lab");
     expect(claudeMarket.plugins[0]).toMatchObject({ name: "infra-lab", source: "./", license: "MIT" });
+    expect(claudeMarket.plugins[0]!.description).toContain(`${liveModels}-model`);
+    expect(claudeMarket.plugins[0]!.description).not.toContain("43-model");
     expect(existsSync(resolve(repoRoot, claudeMarket.plugins[0]!.source))).toBe(true);
 
     const codexMarket = JSON.parse(
       readFileSync(join(repoRoot, ".agents/plugins/marketplace.json"), "utf8"),
     ) as {
       name: string;
-      plugins: Array<{ name: string; source: { source: string; path: string }; license: string }>;
+      plugins: Array<{
+        name: string;
+        description: string;
+        source: { source: string; path: string };
+        license: string;
+      }>;
     };
     expect(codexMarket.name).toBe("infra-lab");
     expect(codexMarket.plugins[0]).toMatchObject({
@@ -927,6 +1084,8 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       source: { source: "local", path: "./" },
       license: "MIT",
     });
+    expect(codexMarket.plugins[0]!.description).toContain(`${liveModels}-model`);
+    expect(codexMarket.plugins[0]!.description).not.toContain("43-model");
     expect(existsSync(resolve(repoRoot, codexMarket.plugins[0]!.source.path))).toBe(true);
   });
 });

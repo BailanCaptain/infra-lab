@@ -62,7 +62,7 @@ pnpm wiki:build && pnpm lab check
 
 仅当页面存在真实的跨版本演进分叉、需要升级全站版本钉点，或需手绘 `native-svg` 机制图时才进入此层：
 
-全站共 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线）。活跃双版本窗口以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照，见 [versions.json](../wiki/versions.json)。`v0.34.0` 起无条件使用 Model Runner V2（MRV2），两版一致的执行路径无需单独建切片。
+全站共 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线），配套 691 套矢量机制图、44 张剖面插画与 9 座 2D 交互沙盘。活跃双版本窗口以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照，见 [versions.json](../wiki/versions.json)。`v0.34.0` 起无条件使用 Model Runner V2（MRV2），两版一致的执行路径无需单独建切片。
 
 - **例外 A** 的 RFork 专题跟随 `main@d9945916`，保留核验快照 `9228f19e`。
 - **例外 B** 的 GLM-5.3-Flash 绑定算例沿用 `vllm-ascend@db701c1f` 与 `vllm@0fc695fc`。
@@ -81,6 +81,6 @@ sources:
   - "vllm@65ada0c4:vllm/renderers/online_derenderer.py#L125-L175"
 ```
 
-2. **AST 符号锚定源码 pin 变基**：升级基线 commit 时运行 `pnpm wiki:rebase-pins --report` 预演分类（`unchanged | moved-unique | changed-body | ambiguous | deleted`），确认后用 `--apply` 仅自动重写无争议位移，保留 `changed-body` / `ambiguous` / `deleted` 供人工复核。
+2. **AST 符号锚定源码 pin 变基**：升级基线 commit 时运行 `pnpm wiki:rebase-pins --repo vllm-ascend --from-sha 4fdaeb39 --to-sha d9945916 --report` 预演分类（`unchanged | moved-unique | changed-body | ambiguous | deleted`），确认后配合 `--exclude <manifest.json>` 受保护文件清单执行 `--apply`，仅自动重写无争议位移，保留 `changed-body` / `ambiguous` / `deleted` 供人工复核。
 3. **原生矢量图门禁**：新增 `wiki/diagrams/<id>.{svg,yaml}`（`mode: "native-svg"`）须使用全站暖纸矿物色板（见 [DESIGN.md](DESIGN.md)）、字号 `>= 12px`，并通过 `pnpm wiki:diagrams --check` 与 `pnpm wiki:svg-geometry` 无越界、零碰撞几何检查。
 4. **完整写作与交互标准**：查阅 [wiki-writing-standard.md](wiki-writing-standard.md)。

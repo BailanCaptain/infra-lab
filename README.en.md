@@ -10,7 +10,7 @@
 [![CI](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-087f73.svg)](https://bailancaptain.github.io/infra-lab/)
 [![Baseline](https://img.shields.io/badge/vllm--ascend-v0.34.0_%7C_main-c78300.svg)](wiki/index.md)
-[![Knowledge Base](https://img.shields.io/badge/Wiki-213_Source--Pinned_Entries_%7C_691_Diagrams_%7C_43_Models-4c65b6.svg)](wiki/index.md)
+[![Knowledge Base](https://img.shields.io/badge/Wiki-213_Source--Pinned_Entries_%7C_691_Diagrams_%7C_18_Models-4c65b6.svg)](wiki/index.md)
 
 [Live Demo](https://bailancaptain.github.io/infra-lab/) · [Table of Contents](https://bailancaptain.github.io/infra-lab/#/?section=toc) · [Constellation Graph](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph) · [Valley Workshop](https://bailancaptain.github.io/infra-lab/#/journey) · [Model Catalog & 3D](https://bailancaptain.github.io/infra-lab/#/model?catalog=1) · [5-Level Hardware](https://bailancaptain.github.io/infra-lab/#/hardware) · [Inference Workbench](https://bailancaptain.github.io/infra-lab/#/tools)
 
@@ -41,7 +41,7 @@ All six modules share the unified **Porcelain (day)** and **Basalt (night)** opt
 | Module | Route | Engineering Capability |
 | --- | --- | --- |
 | **01 · 3D Compute City & Monograph TOC** | `/` · `/#/?section=toc` | Interactive 3D city entry, 6 landmark portals, full catalog TOC, and the 8-Act `Spine-40` zero-backtrack reading path |
-| **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 213 source-pinned wiki entries, 691 verified vector diagrams, 45 cutaway plates, 1,071 causal edges, 9 interactive 2D sandboxes, and 16 inline scenes (`Ctrl+\` split-screen dock) |
+| **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 213 source-pinned wiki entries, 691 verified vector diagrams, 44 cutaway plates, 1,071 causal edges, 9 interactive 2D sandboxes, and 16 inline scenes (`Ctrl+\` split-screen dock) |
 | **03 · Valley Inference Workshop** | `/#/journey` | Orthogonal HD-2D / 3D workshop mapping all 8 Acts (`Spine-40`) and every wiki entry to physical courtyards, live probe gauges, side-by-side experiments, and 38 in-situ pixel RPG artisan stations |
 | **04 · Unified Two-Act Inference Workbench v4** | `/#/tools` | Act 01 Physical Deployment → Act 02 Live Runtime & Performance: per-rank HBM ledgers (incl. `950PR`, `HiF8`/`MXFP8`/`MXFP4` & SuperNode analytical cards), Live Layer-Operator Roofline + HCCL bandwidth strip, SLO discrete Pareto frontier, 910B3 Anomaly Lab (`<5 MB` trace summary import), and standalone SVG / 2× PNG / single-file offline HTML Engineering Review Report export |
 | **05 · Model Structure Catalog & 3D Compute Stage** | `/#/model?catalog=1` · `/#/model` | Unified layer graphs across 18 curated catalog models (10 teaching/calibration rulers + 8 Q4 2026 open-source flagships, all verified HF snapshots), 2D architecture schematics, 3D tensor placement, and step-by-step forward playback (`Qwen3-8B`, `Qwen3-30B-A3B`, `GLM-5.3-Flash`) |
@@ -60,7 +60,7 @@ Tokenization → QKV / GQA / MLA → PagedAttention Block Table
 
 - **The active 2-version window** covers the `releases/v0.34.0` baseline (`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`) and rolling `main` (`vllm-ascend@d9945916` + `vllm@65ada0c4`). Model Runner V2 (MRV2) runs unconditionally from `v0.34.0` onward. The wiki uses `wiki/versions.json`, sparse delta slices, and AST pin rebasing via `pnpm wiki:rebase-pins`. Open `WikiPanel` to check pinned lines or report an error.
 - **Legacy URLs and Workbench inputs** redirect to `v0.34.0` with a notice identifying the original version. The baseline guide uses ID `v034-release-baseline`. See the [provenance rules](docs/wiki-writing-standard.md) for RFork, GLM-5.3-Flash and historical 910B3 measurements.
-- **691 Verified Vector Diagrams + 45 Cutaway Plates + 9 2D Sandboxes + 16 Inline Scenes**: Every SVG passes dual-theme (Porcelain + Basalt) Chromium pixel-contrast and geometry checks (zero overlap, zero clipping, `>= 12px` legibility). Core pages cover the Q4 2026 three-axis architecture ledger ([`layer-execution-and-kv-ownership`](wiki/concepts/layer-execution-and-kv-ownership.md)), HBM/TP rulers, 6-mode `FormulaRuler`, 9 SHA-256-locked 2D sandboxes (including the Prefix Caching `256 → 257` block cliff & Agent multi-turn `APC vs Radix` tree sandbox), and 16 `wiki-scene`s (9 WebGL 3D + 7 precision 2D DOM/SVG, dockable split-screen via `Ctrl+\` / `⌘\`).
+- **691 Verified Vector Diagrams + 44 Cutaway Plates + 9 2D Sandboxes + 16 Inline Scenes**: Every SVG passes dual-theme (Porcelain + Basalt) Chromium pixel-contrast and geometry checks (zero overlap, zero clipping, `>= 12px` legibility). Core pages cover the Q4 2026 three-axis architecture ledger ([`layer-execution-and-kv-ownership`](wiki/concepts/layer-execution-and-kv-ownership.md)), HBM/TP rulers, 6-mode `FormulaRuler`, 9 SHA-256-locked 2D sandboxes (including the Prefix Caching `256 → 257` block cliff & Agent multi-turn `APC vs Radix` tree sandbox), and 16 `wiki-scene`s (9 WebGL 3D + 7 precision 2D DOM/SVG, dockable split-screen via `Ctrl+\` / `⌘\`).
 - **Interactive Constellation Graph ([`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph))**: Switch between the full galaxy, the 8-Act `Spine-40` backbone (111 internal `builds-on` edges with zero inversions), and parameter impact views for 54 parameter pages and 8 related topics across Porcelain (day) and Basalt (night) themes.
 
 <p align="center">
@@ -104,7 +104,7 @@ The unified Ascend catalog covers 235 parameters. The Workbench is built around 
 ### 04 · Model Structure Catalog, 3D Compute Stage & 5-Level Hardware Cutaway
 
 - **Model Catalog ([`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)) & 3D Stage ([`/#/model`](https://bailancaptain.github.io/infra-lab/#/model))**: Unified layer graphs across 18 curated catalog models (10 teaching/calibration rulers + 8 Q4 2026 open-source flagship HF snapshots) with 2D schematics, 3D tensor sharding, Rank attribution, and continuous forward playback for `Qwen3-8B`, `Qwen3-30B-A3B`, and `GLM-5.3-Flash`.
-- **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT, and NVIDIA DGX H100/B200/GB200 references.
+- **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT (with 950PR analytical deployment overlay), and NVIDIA DGX H100/B200/GB200 references.
 
 <p align="center">
   <img src="docs/assets/preview-model.webp" alt="Model Structure Catalog: Qwen3-30B-A3B isometric tensor layout and 128-expert MoE placement" width="100%" />
@@ -129,7 +129,7 @@ Zero runtime npm dependencies (`"dependencies": {}`), pre-bundled with the compo
 | `wiki_search` | Knowledge Base | Bilingual (EN/ZH) search across 213 entries, CLI flags, env vars, and error codes; returns ranked IDs, `asciiAliases`, `enSummary`, source paths, evidence levels, and verified releases |
 | `wiki_get_page` | Knowledge Base | Fetch full pre-composed Markdown by canonical or legacy ID, including pinned frontmatter (`repo@commit:path#Lstart-Lend`) and active 2-version slices where applicable |
 | `wiki_neighbors` | Knowledge Base | Return typed bidirectional knowledge-graph edges (`builds-on`, `variant-of`, `conflicts-with`, `alternative-to`) with rationale notes |
-| `ascend_plan_deploy` | Ascend Simulator | Deterministic 7-stage cold-start HBM, KV capacity, HCCL buffer, and Roofline planner across all 18 catalog presets or custom HF `config.json` (`a2-64g`, `a2-32g`, `a3-die64g`, `310p-24g`, `950dt-128g`) |
+| `ascend_plan_deploy` | Ascend Simulator | Deterministic 7-stage cold-start HBM, KV capacity, HCCL buffer, and Roofline planner across all 18 catalog presets or custom HF `config.json` (`a2-64g`, `a2-32g`, `a3-die64g`, `310p-24g`, `950dt-128g`, `950pr-128g`) |
 | `ascend_lint_serve_cmd` | Ascend Simulator | Static linter for single-instance or P/D (`command` + `decodeCommand`) `vllm serve` commands; reports hard errors, silent rewrites, env classifications, and upstream source anchors |
 | `ascend_reconcile_startup_log` | Ascend Simulator | Reconcile real `vllm-ascend` startup logs against theoretical HBM budgets (weights, non-KV overhead, KV pool, ACLGraph capture, `1-u` reserve) with credential redaction and `targetRank` selection |
 | `ascend_evaluate_workbench` | Ascend Simulator | Exact `/#/tools` Inference Workbench engine for `mixed` / `pd` topologies: per-rank HBM ledger, 2-version `ascendSupport()` matrix for catalog presets (`null` for custom `config.json`), simulation eligibility, and `deployPackTar` export blockers |
@@ -220,7 +220,7 @@ pnpm test:integration        # Wiki, standalone MCP, and build integration tests
 pnpm wiki:gaps --check       # Unresolved concept reference check
 pnpm wiki:svg-geometry       # Headless Chromium SVG geometry verification
 pnpm test:e2e:preview tests/preview-smoke.spec.ts   # Cross-platform dist/ preview smoke E2E
-pnpm media:readme --dry-run                         # Preview 2x Retina dual-theme (Porcelain / Basalt) README capture plan
+pnpm media:readme --dry-run                         # Preview 2x Retina README showcase capture plan (pass --preset hero for dual-theme suite)
 ```
 
 ---

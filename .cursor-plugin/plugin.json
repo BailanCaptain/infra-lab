@@ -2,7 +2,7 @@
   "name": "infra-lab",
   "displayName": "infra-lab",
   "version": "0.1.0",
-  "description": "Source-pinned vLLM and Huawei Ascend (vLLM-Ascend) inference knowledge base, 43-model HBM/PD calculators, and traceback tracing skills.",
+  "description": "Source-pinned vLLM and Huawei Ascend (vLLM-Ascend) inference knowledge base, 18-model HBM/PD calculators, and traceback tracing skills.",
   "author": {
     "name": "BailanCaptain",
     "url": "https://github.com/BailanCaptain"

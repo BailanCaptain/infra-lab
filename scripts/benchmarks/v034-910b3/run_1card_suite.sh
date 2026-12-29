@@ -28,10 +28,13 @@ VLLM_ASCEND_REPO="${VLLM_ASCEND_REPO:-}"
 ACTIVE_SERVER_PID=""
 
 cleanup() {
-  stop_pid_gracefully "${ACTIVE_SERVER_PID}"
-  ACTIVE_SERVER_PID=""
+  if [[ -n "${ACTIVE_SERVER_PID}" ]]; then
+    stop_pid_gracefully "${ACTIVE_SERVER_PID}"
+    ACTIVE_SERVER_PID=""
+    wait_for_npu_hbm_release "${DEVICE_ID}"
+  fi
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup || true' EXIT INT TERM
 
 usage() {
   cat <<'EOF'
@@ -87,11 +90,13 @@ log_info "Qwen3-0.6B   : ${MODEL_06B_PATH}"
 log_info "Qwen3-8B     : ${MODEL_8B_PATH}"
 
 activate_ascend_env
+unset ASCEND_VISIBLE_DEVICES || true
+export ASCEND_RT_VISIBLE_DEVICES="${DEVICE_ID}"
 if [[ "${DRY_RUN}" != "1" ]]; then
   mkdir -p "${OUTPUT_DIR}"
 fi
 
-# Helper: start vllm serve, verify startup (or capture OOM), run benchmark, and clean up.
+# Helper: start vllm serve in its own process group, verify startup (or capture OOM), run benchmark, and clean up.
 run_serve_case() {
   local case_dir="$1"
   local case_id="$2"
@@ -108,7 +113,7 @@ run_serve_case() {
   log_info "Running 1-card case: ${case_id} -> ${case_dir}"
   if [[ "${DRY_RUN}" == "1" ]]; then
     printf '[dry-run] mkdir -p %q\n' "${case_dir}"
-    printf '[dry-run] %s vllm serve %q --host 127.0.0.1 --port %s --served-model-name %q %s\n' \
+    printf '[dry-run] setsid env %s vllm serve %q --host 127.0.0.1 --port %s --served-model-name %q %s\n' \
       "${extra_env}" "${model_path}" "${PORT}" "${served_name}" "${serve_args[*]}"
     if [[ "${BENCH_SKIP:-0}" != "1" ]]; then
       printf '[dry-run] %q %q serve-bench --case-id %q --port %s --model %q --prompt-tokens 262 --output-tokens 128 --concurrencies 1,4,16 --output-dir %q\n' \
@@ -118,8 +123,11 @@ run_serve_case() {
   fi
 
   mkdir -p "${case_dir}"
+  rm -f "${log_file}" "${reconcile_file}" "${status_file}" "${case_dir}/summary.json" "${case_dir}/requests.jsonl"
+  wait_for_npu_hbm_release "${DEVICE_ID}"
+
   # shellcheck disable=SC2086
-  env ${extra_env} vllm serve "${model_path}" \
+  setsid env ${extra_env} vllm serve "${model_path}" \
     --host 127.0.0.1 \
     --port "${PORT}" \
     --served-model-name "${served_name}" \
@@ -138,10 +146,15 @@ run_serve_case() {
     fi
     printf '{"case_id":"%s","startup_ok":false,"oom_detected":%s}\n' "${case_id}" "${oom_hit}" > "${status_file}"
     cleanup
-    return 0
+    if [[ "${ALLOW_OOM_PROBE:-0}" == "1" && "${oom_hit}" == "true" ]]; then
+      return 0
+    fi
+    log_err "Server startup failed for ${case_id} (ready_rc=${ready_rc}, oom_detected=${oom_hit})"
+    return "${ready_rc}"
   fi
 
   printf '{"case_id":"%s","startup_ok":true,"oom_detected":false}\n' "${case_id}" > "${status_file}"
+  local bench_rc=0
   if [[ "${BENCH_SKIP:-0}" != "1" ]]; then
     "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" serve-bench \
       --case-id "${case_id}" \
@@ -154,9 +167,13 @@ run_serve_case() {
       --concurrencies 1,4,16 \
       --num-prompts-min 5 \
       --warmup 1 \
-      --output-dir "${case_dir}" || log_warn "Benchmark returned non-zero for ${case_id}"
+      --output-dir "${case_dir}" || bench_rc=$?
   fi
   cleanup
+  if [[ "${bench_rc}" -ne 0 ]]; then
+    log_err "Benchmark returned non-zero (${bench_rc}) for ${case_id}"
+    return "${bench_rc}"
+  fi
 }
 
 # 00: Environment probe
@@ -180,7 +197,7 @@ fi
 if should_run_case "02_mem_oom_cliff"; then
   log_info "Case 02: Memory profile & OOM cliff sweep (Qwen3-0.6B u=0.82/0.85/0.90/0.92 + Qwen3-8B u=0.85/0.90)"
   for util in 0.82 0.85 0.90 0.92; do
-    BENCH_SKIP=1 run_serve_case \
+    ALLOW_OOM_PROBE=1 BENCH_SKIP=1 run_serve_case \
       "${OUTPUT_DIR}/02_mem_oom_cliff/qwen3_06b_u${util}_full_and_piecewise" \
       "qwen3_06b_u${util}_full_and_piecewise" \
       "${MODEL_06B_PATH}" "Qwen3-0.6B" "VLLM_LOGGING_LEVEL=INFO" \
@@ -188,7 +205,7 @@ if should_run_case "02_mem_oom_cliff"; then
       --gpu-memory-utilization "${util}" \
       --compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE"}'
 
-    BENCH_SKIP=1 run_serve_case \
+    ALLOW_OOM_PROBE=1 BENCH_SKIP=1 run_serve_case \
       "${OUTPUT_DIR}/02_mem_oom_cliff/qwen3_06b_u${util}_full_decode_only" \
       "qwen3_06b_u${util}_full_decode_only" \
       "${MODEL_06B_PATH}" "Qwen3-0.6B" "VLLM_LOGGING_LEVEL=INFO" \
@@ -198,7 +215,7 @@ if should_run_case "02_mem_oom_cliff"; then
   done
 
   for util in 0.85 0.90; do
-    BENCH_SKIP=1 run_serve_case \
+    ALLOW_OOM_PROBE=1 BENCH_SKIP=1 run_serve_case \
       "${OUTPUT_DIR}/02_mem_oom_cliff/qwen3_8b_u${util}_full_and_piecewise" \
       "qwen3_8b_u${util}_full_and_piecewise" \
       "${MODEL_8B_PATH}" "Qwen3-8B" "VLLM_LOGGING_LEVEL=INFO" \
@@ -269,20 +286,23 @@ if should_run_case "04_full_graph_kv_slice"; then
     local case_dir="${OUTPUT_DIR}/04_full_graph_kv_slice/${label}"
     local prof_dir="${case_dir}/torch_profiler"
     local log_file="${case_dir}/server.log"
+    local status_file="${case_dir}/startup_status.json"
+    local prof_cfg="{\"profiler\":\"torch\",\"torch_profiler_dir\":\"${prof_dir}\",\"torch_profiler_with_stack\":false}"
 
     if [[ "${DRY_RUN}" == "1" ]]; then
-      printf '[dry-run] VLLM_TORCH_PROFILER_DIR=%q vllm serve %q --gpu-memory-utilization %s %s\n' \
-        "${prof_dir}" "${MODEL_8B_PATH}" "${util}" "${extra_args[*]}"
+      printf '[dry-run] setsid vllm serve %q --gpu-memory-utilization %s --profiler-config %q %s\n' \
+        "${MODEL_8B_PATH}" "${util}" "${prof_cfg}" "${extra_args[*]}"
       printf '[dry-run] %q %q profile-server --mode-label %q --port %s --model Qwen3-8B --prof-dir %q --output %q\n' \
         "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" "${label}" "${PORT}" "${prof_dir}" "${case_dir}/kv_slice_summary.json"
       return 0
     fi
 
+    rm -rf "${prof_dir}" "${log_file}" "${case_dir}/startup_reconcile.log" "${status_file}" "${case_dir}/kv_slice_summary.json"
     mkdir -p "${prof_dir}"
-    VLLM_TORCH_PROFILER_DIR="${prof_dir}" \
-    VLLM_TORCH_PROFILER_WITH_STACK=0 \
-    VLLM_LOGGING_LEVEL=DEBUG \
-    vllm serve "${MODEL_8B_PATH}" \
+    wait_for_npu_hbm_release "${DEVICE_ID}"
+
+    setsid env VLLM_LOGGING_LEVEL=INFO \
+      vllm serve "${MODEL_8B_PATH}" \
       --host 127.0.0.1 \
       --port "${PORT}" \
       --served-model-name "Qwen3-8B" \
@@ -290,22 +310,36 @@ if should_run_case "04_full_graph_kv_slice"; then
       --max-model-len 32768 \
       --max-num-batched-tokens 2048 \
       --gpu-memory-utilization "${util}" \
+      --profiler-config "${prof_cfg}" \
       "${extra_args[@]}" > "${log_file}" 2>&1 &
     ACTIVE_SERVER_PID=$!
 
-    if wait_for_server_ready "127.0.0.1" "${PORT}" "${ACTIVE_SERVER_PID}" 600 "${log_file}"; then
-      extract_startup_reconcile "${log_file}" "${case_dir}/startup_reconcile.log"
-      "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" profile-server \
-        --mode-label "${label}" \
-        --host 127.0.0.1 \
-        --port "${PORT}" \
-        --model "Qwen3-8B" \
-        --prompt-tokens 262 \
-        --decode-steps 4 \
-        --prof-dir "${prof_dir}" \
-        --output "${case_dir}/kv_slice_summary.json" || log_warn "Profile capture failed for ${label}"
+    local ready_rc=0
+    wait_for_server_ready "127.0.0.1" "${PORT}" "${ACTIVE_SERVER_PID}" 600 "${log_file}" || ready_rc=$?
+    extract_startup_reconcile "${log_file}" "${case_dir}/startup_reconcile.log"
+    if [[ "${ready_rc}" -ne 0 ]]; then
+      printf '{"case_id":"%s","startup_ok":false,"oom_detected":false}\n' "${label}" > "${status_file}"
+      cleanup
+      log_err "Server startup failed for KV slice profile ${label} (ready_rc=${ready_rc})"
+      return "${ready_rc}"
     fi
+
+    printf '{"case_id":"%s","startup_ok":true,"oom_detected":false}\n' "${label}" > "${status_file}"
+    local prof_rc=0
+    "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" profile-server \
+      --mode-label "${label}" \
+      --host 127.0.0.1 \
+      --port "${PORT}" \
+      --model "Qwen3-8B" \
+      --prompt-tokens 262 \
+      --decode-steps 4 \
+      --prof-dir "${prof_dir}" \
+      --output "${case_dir}/kv_slice_summary.json" || prof_rc=$?
     cleanup
+    if [[ "${prof_rc}" -ne 0 ]]; then
+      log_err "Profile capture failed for ${label} (rc=${prof_rc})"
+      return "${prof_rc}"
+    fi
   }
 
   # Control: EAGER at u=0.75 (apples-to-apples with v0.30.0 trace)

@@ -37,13 +37,20 @@ KV_PORT_D="${KV_PORT_D:-30100}"
 ACTIVE_PIDS=()
 
 cleanup() {
+  local had_pids=0
   local pid
   for pid in "${ACTIVE_PIDS[@]:-}"; do
-    stop_pid_gracefully "${pid}"
+    if [[ -n "${pid}" ]]; then
+      had_pids=1
+      stop_pid_gracefully "${pid}"
+    fi
   done
   ACTIVE_PIDS=()
+  if [[ "${had_pids}" == "1" ]]; then
+    wait_for_npu_hbm_release "0,1,2,3,4,5,6,7"
+  fi
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup || true' EXIT INT TERM
 
 usage() {
   cat <<'EOF'
@@ -125,6 +132,9 @@ log_info "Qwen3-8B       : ${MODEL_8B_PATH}"
 log_info "Qwen3-30B-A3B  : ${MODEL_30B_PATH}"
 
 activate_ascend_env
+configure_loopback_no_proxy "${HOST_IP}"
+unset ASCEND_VISIBLE_DEVICES || true
+export ASCEND_RT_VISIBLE_DEVICES="${ASCEND_RT_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}"
 if [[ "${DRY_RUN}" != "1" ]]; then
   mkdir -p "${OUTPUT_DIR}"
 fi
@@ -142,19 +152,28 @@ run_colocated_case() {
 
   local log_file="${case_dir}/server.log"
   local reconcile_file="${case_dir}/startup_reconcile.log"
+  local status_file="${case_dir}/startup_status.json"
+  local bench_extra_args=()
+  if [[ "${BENCH_UNIQUE_PREFIX:-0}" == "1" ]]; then
+    bench_extra_args+=(--unique-prefix)
+  fi
 
   log_info "Running 8-card colocated case: ${case_id} (devs=${visible_devs})"
   if [[ "${DRY_RUN}" == "1" ]]; then
-    printf '[dry-run] ASCEND_RT_VISIBLE_DEVICES=%s %s vllm serve %q --port %s --served-model-name %q %s\n' \
+    printf '[dry-run] setsid env ASCEND_RT_VISIBLE_DEVICES=%s %s vllm serve %q --port %s --served-model-name %q %s\n' \
       "${visible_devs}" "${extra_env}" "${model_path}" "${PORT_MAIN}" "${served_name}" "${serve_args[*]}"
-    printf '[dry-run] %q %q serve-bench --case-id %q --port %s --model %q --prompt-tokens 262 --output-tokens 128 --concurrencies %s --output-dir %q\n' \
-      "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" "${case_id}" "${PORT_MAIN}" "${served_name}" "${concurrencies}" "${case_dir}"
+    printf '[dry-run] %q %q serve-bench --case-id %q --port %s --model %q --prompt-tokens 262 --output-tokens 128 --concurrencies %s%s --output-dir %q\n' \
+      "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" "${case_id}" "${PORT_MAIN}" "${served_name}" "${concurrencies}" \
+      "${bench_extra_args[*]:+ ${bench_extra_args[*]}}" "${case_dir}"
     return 0
   fi
 
   mkdir -p "${case_dir}"
+  rm -f "${log_file}" "${reconcile_file}" "${status_file}" "${case_dir}/summary.json" "${case_dir}/requests.jsonl"
+  wait_for_npu_hbm_release "${visible_devs}"
+
   # shellcheck disable=SC2086
-  env ASCEND_RT_VISIBLE_DEVICES="${visible_devs}" ${extra_env} vllm serve "${model_path}" \
+  setsid env ASCEND_RT_VISIBLE_DEVICES="${visible_devs}" ${extra_env} vllm serve "${model_path}" \
     --host 127.0.0.1 \
     --port "${PORT_MAIN}" \
     --served-model-name "${served_name}" \
@@ -162,58 +181,145 @@ run_colocated_case() {
     "${serve_args[@]}" > "${log_file}" 2>&1 &
   ACTIVE_PIDS+=("$!")
 
-  if wait_for_server_ready "127.0.0.1" "${PORT_MAIN}" "${ACTIVE_PIDS[-1]}" 900 "${log_file}"; then
-    extract_startup_reconcile "${log_file}" "${reconcile_file}"
-    "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" serve-bench \
-      --case-id "${case_id}" \
-      --host 127.0.0.1 \
-      --port "${PORT_MAIN}" \
-      --model "${served_name}" \
-      --endpoint completions \
-      --prompt-tokens 262 \
-      --output-tokens 128 \
-      --concurrencies "${concurrencies}" \
-      --num-prompts-min 4 \
-      --warmup 1 \
-      --output-dir "${case_dir}" || log_warn "Benchmark returned non-zero for ${case_id}"
-  else
-    extract_startup_reconcile "${log_file}" "${reconcile_file}"
+  local ready_rc=0
+  wait_for_server_ready "127.0.0.1" "${PORT_MAIN}" "${ACTIVE_PIDS[-1]}" 900 "${log_file}" || ready_rc=$?
+  extract_startup_reconcile "${log_file}" "${reconcile_file}"
+  if [[ "${ready_rc}" -ne 0 ]]; then
+    printf '{"case_id":"%s","startup_ok":false,"oom_detected":false}\n' "${case_id}" > "${status_file}"
+    cleanup
+    log_err "Colocated server startup failed for ${case_id} (ready_rc=${ready_rc})"
+    return "${ready_rc}"
   fi
+
+  printf '{"case_id":"%s","startup_ok":true,"oom_detected":false}\n' "${case_id}" > "${status_file}"
+  local bench_rc=0
+  "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" serve-bench \
+    --case-id "${case_id}" \
+    --host 127.0.0.1 \
+    --port "${PORT_MAIN}" \
+    --model "${served_name}" \
+    --endpoint completions \
+    --prompt-tokens 262 \
+    --output-tokens 128 \
+    --concurrencies "${concurrencies}" \
+    --num-prompts-min 4 \
+    --warmup 1 \
+    "${bench_extra_args[@]}" \
+    --output-dir "${case_dir}" || bench_rc=$?
   cleanup
+  if [[ "${bench_rc}" -ne 0 ]]; then
+    log_err "Colocated benchmark failed for ${case_id} (rc=${bench_rc})"
+    return "${bench_rc}"
+  fi
+}
+
+write_targeted_kv_transfer_logging() {
+  local arm_dir="$1"
+  local cfg_path="${arm_dir}/kv_transfer_logging.json"
+  local hook_dir="${arm_dir}/py_hooks"
+  mkdir -p "${hook_dir}"
+
+  cat > "${cfg_path}" <<'JSONEOF'
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "vllm_kv": {
+      "class": "logging.Formatter",
+      "format": "%(levelname)s %(asctime)s [%(name)s:%(filename)s:%(lineno)d] %(message)s",
+      "datefmt": "%m-%d %H:%M:%S"
+    }
+  },
+  "handlers": {
+    "console": {
+      "class": "logging.StreamHandler",
+      "formatter": "vllm_kv",
+      "level": "DEBUG",
+      "stream": "ext://sys.stderr"
+    }
+  },
+  "loggers": {
+    "vllm": {
+      "handlers": ["console"],
+      "level": "INFO",
+      "propagate": false
+    },
+    "vllm_ascend": {
+      "handlers": ["console"],
+      "level": "INFO",
+      "propagate": false
+    },
+    "vllm_ascend.distributed.kv_transfer": {
+      "handlers": ["console"],
+      "level": "DEBUG",
+      "propagate": false
+    }
+  },
+  "root": {
+    "handlers": ["console"],
+    "level": "WARNING"
+  }
+}
+JSONEOF
+
+  cat > "${hook_dir}/sitecustomize.py" <<'PYEOF'
+import importlib.abc
+import logging
+import sys
+
+TARGET = "vllm_ascend.distributed.kv_transfer.kv_p2p.mooncake_layerwise_connector"
+
+
+class _KvTransferLoggerHook(importlib.abc.MetaPathFinder):
+    def __init__(self) -> None:
+        self._active = False
+
+    def find_spec(self, fullname, path, target=None):
+        if fullname != TARGET or self._active:
+            return None
+        self._active = True
+        try:
+            for finder in sys.meta_path:
+                if finder is self or not hasattr(finder, "find_spec"):
+                    continue
+                spec = finder.find_spec(fullname, path, target)
+                if spec is not None and spec.loader is not None:
+                    orig_exec = spec.loader.exec_module
+
+                    def _exec(module):
+                        orig_exec(module)
+                        module.logger = logging.getLogger(TARGET)
+
+                    spec.loader.exec_module = _exec
+                    return spec
+            return None
+        finally:
+            self._active = False
+
+
+sys.meta_path.insert(0, _KvTransferLoggerHook())
+PYEOF
 }
 
 extract_pd_transfer_stats() {
   local d_log="$1"
   local p_log="$2"
   local out_json="$3"
+  local connector_name="${4:-}"
   if [[ "${DRY_RUN}" == "1" ]]; then
     return 0
   fi
-  "${PY_BIN}" - "$d_log" "$p_log" "$out_json" <<'PYEOF'
-import json, re, statistics, sys
-from pathlib import Path
-
-d_text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace") if Path(sys.argv[1]).exists() else ""
-p_text = Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace") if Path(sys.argv[2]).exists() else ""
-
-# Extract MooncakeConnectorV1 and MooncakeLayerwiseConnector KV transfer durations (ms).
-ms_matches = [float(m) for m in re.findall(r"KV cache transfer for request [^ ]+ took ([0-9.]+) ms", d_text + "\n" + p_text)]
-lw_matches = [float(m) for m in re.findall(r"(?:layerwise|push)[^\r\n]*transfer[^\r\n]*?([0-9.]+)\s*ms", d_text + "\n" + p_text, re.IGNORECASE)]
-all_ms = ms_matches if ms_matches else lw_matches
-fallback_warnings = len(re.findall(r"Dest buffer device_id", d_text + "\n" + p_text))
-p_running_samples = [int(x) for x in re.findall(r"Running:\s*(\d+)\s*reqs", p_text)]
-
-summary = {
-    "transfer_samples": len(all_ms),
-    "transfer_median_ms": round(statistics.median(all_ms), 3) if all_ms else None,
-    "transfer_mean_ms": round(statistics.mean(all_ms), 3) if all_ms else None,
-    "transfer_max_ms": round(max(all_ms), 3) if all_ms else None,
-    "dest_buffer_fallback_warnings": fallback_warnings,
-    "p_pool_running_samples": len(p_running_samples),
-    "p_pool_zero_running_samples": sum(1 for x in p_running_samples if x == 0),
-}
-Path(sys.argv[3]).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-PYEOF
+  local extra_args=()
+  if [[ -n "${connector_name}" ]]; then
+    extra_args+=(--connector "${connector_name}")
+  fi
+  # Parse MooncakeConnectorV1 (`KV cache transfer for request ...`) or
+  # MooncakeLayerwiseConnector (`Layer\d+ KV cache transfer task .* took ([0-9.]+) ms`) logs.
+  "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" parse-pd-logs \
+    --d-log "${d_log}" \
+    --p-log "${p_log}" \
+    "${extra_args[@]}" \
+    --output "${out_json}"
 }
 
 
@@ -228,6 +334,7 @@ run_pd_4p4d_arm() {
   local p_log="${arm_dir}/p_server.log"
   local d_log="${arm_dir}/d_server.log"
   local proxy_log="${arm_dir}/proxy.log"
+  local status_file="${arm_dir}/startup_status.json"
 
   local mode_args=()
   if [[ "${graph_flag_mode}" == "eager" ]]; then
@@ -239,28 +346,44 @@ run_pd_4p4d_arm() {
   local kv_cfg_p="{\"kv_connector\":\"${connector_name}\",\"kv_role\":\"kv_producer\",\"kv_port\":\"${KV_PORT_P}\",\"kv_connector_extra_config\":{\"prefill\":{\"dp_size\":1,\"tp_size\":4},\"decode\":{\"dp_size\":1,\"tp_size\":4}}}"
   local kv_cfg_d="{\"kv_connector\":\"${connector_name}\",\"kv_role\":\"kv_consumer\",\"kv_port\":\"${KV_PORT_D}\",\"kv_connector_extra_config\":{\"prefill\":{\"dp_size\":1,\"tp_size\":4},\"decode\":{\"dp_size\":1,\"tp_size\":4}}}"
 
+  local pd_env_args=("VLLM_LOGGING_LEVEL=INFO")
+  if [[ "${connector_name}" == "MooncakeLayerwiseConnector" ]]; then
+    pd_env_args+=(
+      "VLLM_CONFIGURE_LOGGING=1"
+      "VLLM_LOGGING_CONFIG_PATH=${arm_dir}/kv_transfer_logging.json"
+      "PYTHONPATH=${arm_dir}/py_hooks${PYTHONPATH:+:${PYTHONPATH}}"
+    )
+  fi
+
   log_info "Running 4P4D arm: ${arm_id} (connector=${connector_name}, mode=${graph_flag_mode}, prompt=${prompt_tokens})"
   if [[ "${DRY_RUN}" == "1" ]]; then
-    printf '[dry-run] P-instance (NPUs 0,1,2,3 port %s): vllm serve %q --tensor-parallel-size 4 --enable-expert-parallel --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 %s --kv-transfer-config %q\n' \
-      "${PORT_P}" "${MODEL_30B_PATH}" "${mode_args[*]}" "${kv_cfg_p}"
-    printf '[dry-run] D-instance (NPUs 4,5,6,7 port %s): vllm serve %q --tensor-parallel-size 4 --enable-expert-parallel --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 %s --kv-transfer-config %q\n' \
-      "${PORT_D}" "${MODEL_30B_PATH}" "${mode_args[*]}" "${kv_cfg_d}"
-    printf '[dry-run] Proxy (port %s): %q %q --host 127.0.0.1 --port %s --prefiller-hosts 127.0.0.1 --prefiller-ports %s --decoder-hosts 127.0.0.1 --decoder-ports %s\n' \
+    printf '[dry-run] P-instance (NPUs 0,1,2,3 port %s): setsid env %s vllm serve %q --tensor-parallel-size 4 --enable-expert-parallel --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 %s --kv-transfer-config %q\n' \
+      "${PORT_P}" "${pd_env_args[*]}" "${MODEL_30B_PATH}" "${mode_args[*]}" "${kv_cfg_p}"
+    printf '[dry-run] D-instance (NPUs 4,5,6,7 port %s): setsid env %s vllm serve %q --tensor-parallel-size 4 --enable-expert-parallel --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 %s --kv-transfer-config %q\n' \
+      "${PORT_D}" "${pd_env_args[*]}" "${MODEL_30B_PATH}" "${mode_args[*]}" "${kv_cfg_d}"
+    printf '[dry-run] Proxy (port %s): setsid %q %q --host 127.0.0.1 --port %s --prefiller-hosts 127.0.0.1 --prefiller-ports %s --decoder-hosts 127.0.0.1 --decoder-ports %s\n' \
       "${PORT_PROXY}" "${PY_BIN}" "${proxy_script}" "${PORT_PROXY}" "${PORT_P}" "${PORT_D}"
-    printf '[dry-run] %q %q serve-bench --case-id %q --port %s --model Qwen3-30B-A3B --prompt-tokens %s --output-tokens 128 --concurrencies 1,4,16 --output-dir %q\n' \
+    printf '[dry-run] %q %q serve-bench --case-id %q --port %s --model Qwen3-30B-A3B --prompt-tokens %s --output-tokens 128 --concurrencies 1,4,16 --unique-prefix --output-dir %q\n' \
       "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" "${arm_id}" "${PORT_PROXY}" "${prompt_tokens}" "${arm_dir}"
     return 0
   fi
 
   mkdir -p "${arm_dir}"
+  rm -f "${p_log}" "${d_log}" "${proxy_log}" "${status_file}" \
+    "${arm_dir}/summary.json" "${arm_dir}/requests.jsonl" "${arm_dir}/pd_transfer_stats.json" \
+    "${arm_dir}/p_startup_reconcile.log" "${arm_dir}/d_startup_reconcile.log"
   if [[ ! -f "${proxy_script}" ]]; then
     log_err "Proxy script not found: ${proxy_script}. Pass --vllm-ascend-repo <path>."
     return 1
   fi
+  if [[ "${connector_name}" == "MooncakeLayerwiseConnector" ]]; then
+    write_targeted_kv_transfer_logging "${arm_dir}"
+  fi
+  wait_for_npu_hbm_release "0,1,2,3,4,5,6,7"
 
-  # Launch Prefill instance (NPUs 0,1,2,3)
-  ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 \
-  vllm serve "${MODEL_30B_PATH}" \
+  # Launch Prefill instance (NPUs 0,1,2,3) in dedicated process group
+  setsid env ASCEND_RT_VISIBLE_DEVICES=0,1,2,3 "${pd_env_args[@]}" \
+    vllm serve "${MODEL_30B_PATH}" \
     --host 127.0.0.1 --port "${PORT_P}" \
     --served-model-name "Qwen3-30B-A3B" \
     --dtype bfloat16 \
@@ -272,9 +395,9 @@ run_pd_4p4d_arm() {
   local p_pid=$!
   ACTIVE_PIDS+=("${p_pid}")
 
-  # Launch Decode instance (NPUs 4,5,6,7)
-  ASCEND_RT_VISIBLE_DEVICES=4,5,6,7 \
-  vllm serve "${MODEL_30B_PATH}" \
+  # Launch Decode instance (NPUs 4,5,6,7) in dedicated process group
+  setsid env ASCEND_RT_VISIBLE_DEVICES=4,5,6,7 "${pd_env_args[@]}" \
+    vllm serve "${MODEL_30B_PATH}" \
     --host 127.0.0.1 --port "${PORT_D}" \
     --served-model-name "Qwen3-30B-A3B" \
     --dtype bfloat16 \
@@ -286,11 +409,22 @@ run_pd_4p4d_arm() {
   local d_pid=$!
   ACTIVE_PIDS+=("${d_pid}")
 
-  wait_for_server_ready "127.0.0.1" "${PORT_P}" "${p_pid}" 900 "${p_log}"
-  wait_for_server_ready "127.0.0.1" "${PORT_D}" "${d_pid}" 900 "${d_log}"
+  local startup_rc=0
+  wait_for_server_ready "127.0.0.1" "${PORT_P}" "${p_pid}" 900 "${p_log}" || startup_rc=$?
+  if [[ "${startup_rc}" -eq 0 ]]; then
+    wait_for_server_ready "127.0.0.1" "${PORT_D}" "${d_pid}" 900 "${d_log}" || startup_rc=$?
+  fi
+  if [[ "${startup_rc}" -ne 0 ]]; then
+    extract_startup_reconcile "${p_log}" "${arm_dir}/p_startup_reconcile.log"
+    extract_startup_reconcile "${d_log}" "${arm_dir}/d_startup_reconcile.log"
+    printf '{"case_id":"%s","startup_ok":false,"oom_detected":false}\n' "${arm_id}" > "${status_file}"
+    cleanup
+    log_err "4P4D P/D server startup failed for ${arm_id} (rc=${startup_rc})"
+    return "${startup_rc}"
+  fi
 
-  # Launch matching P-first (V1) or D-first (Layerwise) proxy
-  "${PY_BIN}" "${proxy_script}" \
+  # Launch matching P-first (V1) or D-first (Layerwise) proxy in dedicated process group & poll /healthcheck
+  setsid "${PY_BIN}" "${proxy_script}" \
     --host 127.0.0.1 \
     --port "${PORT_PROXY}" \
     --prefiller-hosts 127.0.0.1 \
@@ -299,8 +433,20 @@ run_pd_4p4d_arm() {
     --decoder-ports "${PORT_D}" > "${proxy_log}" 2>&1 &
   local proxy_pid=$!
   ACTIVE_PIDS+=("${proxy_pid}")
-  sleep 3
 
+  local proxy_rc=0
+  wait_for_server_ready "127.0.0.1" "${PORT_PROXY}" "${proxy_pid}" 120 "${proxy_log}" "/healthcheck" || proxy_rc=$?
+  if [[ "${proxy_rc}" -ne 0 ]]; then
+    extract_startup_reconcile "${p_log}" "${arm_dir}/p_startup_reconcile.log"
+    extract_startup_reconcile "${d_log}" "${arm_dir}/d_startup_reconcile.log"
+    printf '{"case_id":"%s","startup_ok":false,"oom_detected":false}\n' "${arm_id}" > "${status_file}"
+    cleanup
+    log_err "4P4D proxy failed readiness check for ${arm_id} (rc=${proxy_rc})"
+    return "${proxy_rc}"
+  fi
+
+  printf '{"case_id":"%s","startup_ok":true,"oom_detected":false}\n' "${arm_id}" > "${status_file}"
+  local bench_rc=0
   "${PY_BIN}" "${SCRIPT_DIR}/bench_client.py" serve-bench \
     --case-id "${arm_id}" \
     --host 127.0.0.1 \
@@ -313,12 +459,21 @@ run_pd_4p4d_arm() {
     --num-prompts-min 4 \
     --warmup 1 \
     --unique-prefix \
-    --output-dir "${arm_dir}" || log_warn "4P4D benchmark returned non-zero for ${arm_id}"
+    --output-dir "${arm_dir}" || bench_rc=$?
 
   extract_startup_reconcile "${p_log}" "${arm_dir}/p_startup_reconcile.log"
   extract_startup_reconcile "${d_log}" "${arm_dir}/d_startup_reconcile.log"
-  extract_pd_transfer_stats "${d_log}" "${p_log}" "${arm_dir}/pd_transfer_stats.json"
+  local stats_rc=0
+  extract_pd_transfer_stats "${d_log}" "${p_log}" "${arm_dir}/pd_transfer_stats.json" "${connector_name}" || stats_rc=$?
   cleanup
+  if [[ "${bench_rc}" -ne 0 ]]; then
+    log_err "4P4D benchmark returned non-zero (${bench_rc}) for ${arm_id}"
+    return "${bench_rc}"
+  fi
+  if [[ "${stats_rc}" -ne 0 ]]; then
+    log_err "4P4D KV transfer log extraction failed (${stats_rc}) for ${arm_id}"
+    return "${stats_rc}"
+  fi
 }
 
 # 00: 8-card environment probe
@@ -394,15 +549,15 @@ fi
 if should_run_case "04_pd_4p4d_controlled_ab"; then
   log_info "Case 04: Controlled 4P4D Graph vs Eager A/B (u=0.85, max_model_len=16384, no-prefix-cache across ALL 5 arms)"
 
-  # Arm A: 4-card Colocated Graph baseline (same u=0.85, max_model_len=16384, no-prefix-cache)
-  run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_a_colocated_graph" "arm_a_colocated_graph" \
+  # Arm A: 4-card Colocated Graph baseline (same u=0.85, max_model_len=16384, no-prefix-cache, unique-prefix)
+  BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_a_colocated_graph" "arm_a_colocated_graph" \
     "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
     --tensor-parallel-size 4 --enable-expert-parallel \
     --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'
 
-  # Arm B: 4-card Colocated Eager (isolates PURE Eager penalty on 48-layer MoE)
-  run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_b_colocated_eager" "arm_b_colocated_eager" \
+  # Arm B: 4-card Colocated Eager (isolates PURE Eager penalty on 48-layer MoE, same unique-prefix)
+  BENCH_UNIQUE_PREFIX=1 run_colocated_case "${OUTPUT_DIR}/04_pd_4p4d_controlled_ab/arm_b_colocated_eager" "arm_b_colocated_eager" \
     "0,1,2,3" "${MODEL_30B_PATH}" "Qwen3-30B-A3B" "VLLM_LOGGING_LEVEL=INFO" "1,4,16" \
     --tensor-parallel-size 4 --enable-expert-parallel \
     --max-model-len 16384 --no-enable-prefix-caching --gpu-memory-utilization 0.85 \

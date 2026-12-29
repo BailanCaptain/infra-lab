@@ -4,9 +4,10 @@
  *
  * Usage (after `pnpm build`):
  *   pnpm media:readme --dry-run [--json]
- *   pnpm media:readme --only hero-dual-theme-city --theme both
- *   pnpm media:readme [--stills-only] [--anim-only] [--mp4] [--theme both|porcelain|basalt]
- *                     [--only <id[,id...]>] [--port 4179] [--out-dir docs/assets] [--base-url <url>]
+ *   pnpm media:readme --preset hero --only hero-dual-theme-city --theme both
+ *   pnpm media:readme [--preset legacy|readme|hero] [--stills-only] [--anim-only] [--mp4]
+ *                     [--theme both|porcelain|basalt] [--only <id[,id...]>] [--port 4179]
+ *                     [--out-dir docs/assets] [--base-url <url>]
  *
  * Set `FFMPEG_BIN` when a full FFmpeg build with `libwebp` + `libwebp_anim` encoders is installed
  * outside default `PATH`.
@@ -234,8 +235,9 @@ const VALID_LEGACY_IDS = LEGACY_CAPTURE_SPECS.map((spec) => spec.id);
 
 function normalizePresetArg(raw: string): CapturePreset {
   const lower = raw.trim().toLowerCase();
-  if (lower === "hero" || lower === "legacy") return lower;
-  throw new Error(`Invalid --preset value "${raw}". Expected one of: hero, legacy.`);
+  if (lower === "readme" || lower === "legacy") return "legacy";
+  if (lower === "hero") return "hero";
+  throw new Error(`Invalid --preset value "${raw}". Expected one of: legacy (or readme), hero.`);
 }
 
 function normalizeThemeArg(raw: string): ThemeSelection {
@@ -272,7 +274,9 @@ function parseOnlyTokens(raw: string, preset: CapturePreset): CaptureAssetId[] {
 }
 
 export function parseArgs(argv: readonly string[]): CliOpts {
-  let preset: CapturePreset = "hero";
+  // Default to "legacy" ("readme") so `pnpm media:readme` directly refreshes the 8 README-linked
+  // docs/assets/{preview-*,demo-*}.webp showcase files; pass `--preset hero` for dual-theme hero recipes.
+  let preset: CapturePreset = "legacy";
   let port = 4179;
   let outDir = "docs/assets";
   let stillsOnly = false;
@@ -507,7 +511,7 @@ export function formatHelpText(): string {
     "  pnpm exec tsx scripts/capture-readme-media.ts [options]",
     "",
     "Options:",
-    "  --preset <hero|legacy>   Capture set: hero (default, 6 dual-theme launch assets) or legacy (8 existing README assets)",
+    "  --preset <legacy|readme|hero> Capture set: legacy/readme (default, 8 README-linked preview-*/demo-*.webp assets) or hero (6 dual-theme launch assets)",
     "  --dry-run                Print resolved capture plan without launching Chromium or FFmpeg",
     "  --only <id[,id...]>      Capture only the specified asset(s) (repeatable or comma-separated)",
     "  --theme <mode>           Theme selection: both (default), porcelain|light, basalt|dark",
@@ -763,8 +767,8 @@ async function resolveDeployedHardwareUrl(
   try {
     const helperPage = await ctx.newPage();
     await helperPage.goto(`${baseUrl}/#/tools?stage=deploy&preset=qwen3-30b-a3b&card=a3-die64g&tp=4&ep=1`);
-    await helperPage.getByTestId("wb2-deployment").waitFor({ timeout: 25_000 });
-    const hwLink = helperPage.getByTestId("wb2-open-3d-hardware");
+    await helperPage.getByTestId("wb2-deployment").first().waitFor({ timeout: 25_000 });
+    const hwLink = helperPage.getByTestId("wb2-open-3d-hardware").first();
     await hwLink.waitFor({ state: "visible", timeout: 15_000 });
     const href = await hwLink.getAttribute("href");
     if (!href) throw new Error("wb2-open-3d-hardware link has no href.");
@@ -841,7 +845,7 @@ async function prepareRecipeStill(
     }
     case "workbench-two-act": {
       await page.goto(`${baseUrl}/#/tools?stage=deploy&preset=qwen3-30b-a3b&card=a3-die64g&tp=4&ep=1`);
-      await page.getByTestId("wb2-deployment").waitFor({ timeout: 25_000 });
+      await page.getByTestId("wb2-deployment").first().waitFor({ timeout: 25_000 });
       await waitForDeterministicFrame(page, 6);
       return;
     }
@@ -867,14 +871,27 @@ async function prepareLegacyStill(page: Page, assetId: LegacyAssetId, baseUrl: s
     case "preview-cover":
       await prepareRecipeStill(page, "hero-dual-theme-city", baseUrl);
       return;
-    case "preview-reader":
+    case "preview-reader": {
       await page.goto(`${baseUrl}/#/wiki/kv-cache-memory-profiling`);
-      await page.getByTestId("wiki-body").waitFor({ timeout: 20_000 });
-      await waitForDeterministicFrame(page, 4);
+      await page.getByTestId("wiki-body").first().waitFor({ timeout: 20_000 });
+      const opened = await openFirstCodeSourceEvidence(page);
+      if (opened) {
+        await page.evaluate(() => {
+          window.scrollTo(0, 0);
+          document.querySelector('[data-testid="wiki-body"]')?.scrollTo(0, 0);
+        });
+      }
+      await waitForDeterministicFrame(page, 6);
       return;
+    }
     case "preview-galaxy":
       await page.goto(`${baseUrl}/#/wiki?view=graph`);
-      await page.getByTestId("wiki-constellation-stage").locator("svg").first().waitFor({ timeout: 20_000 });
+      await page
+        .getByTestId("wiki-constellation-stage")
+        .first()
+        .locator("svg")
+        .first()
+        .waitFor({ timeout: 20_000 });
       await waitForDeterministicFrame(page, 6);
       return;
     case "preview-journey":
@@ -966,10 +983,10 @@ async function runRecipeAnimation(
       await prepareRecipeStill(page, "workbench-two-act", baseUrl);
       markReady();
       await page.waitForTimeout(1600);
-      await page.getByTestId("wb25-tab-live").click();
+      await page.getByTestId("wb25-tab-live").first().click();
       await page.locator('[data-testid="tools-workbench"][data-stage="live"]').waitFor({ timeout: 20_000 });
-      await page.getByTestId("wb2-runtime").waitFor({ state: "visible", timeout: 20_000 });
-      const playBtn = page.getByTestId("wb2-play");
+      await page.getByTestId("wb2-runtime").first().waitFor({ state: "visible", timeout: 20_000 });
+      const playBtn = page.getByTestId("wb2-play").first();
       await playBtn.waitFor({ state: "visible", timeout: 15_000 });
       await page.waitForFunction(
         () => {

@@ -36,4 +36,4 @@ body:
     id: version_env
     attributes:
       label: 涉及的 vllm / vllm-ascend 版本或硬件环境（可选）
-      placeholder: "例如 vllm-ascend v0.34.0 / main，Atlas 800I A2 / A3 / 310P / 950DT"
+      placeholder: "例如 vllm-ascend v0.34.0 / main，Atlas 800I A2 / A3 / 310P / 950DT / 950PR"
