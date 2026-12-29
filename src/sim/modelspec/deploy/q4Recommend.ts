@@ -350,7 +350,10 @@ export function recommendMinCards(params: {
             return vl.activationPeakBytes + vl.ecCachePoolBytes;
           })()
         : 0;
-    return stageEval.allStages.every(({ stage: st, w, kvState }) => {
+    let minUsableLow = Number.POSITIVE_INFINITY;
+    let minUsablePoint = Number.POSITIVE_INFINITY;
+    let maxBlocksRequired = 0;
+    const stagesPass = stageEval.allStages.every(({ stage: st, w, kvState }) => {
       const stageVisionAct = st.stageIndex === 0 ? candVisionStage0Runtime : 0;
       if (w.lowBytes >= requestedBytes) return false;
       if (w.pointBytes + act.pointBytes + stageVisionAct >= requestedBytes) return false;
@@ -373,7 +376,7 @@ export function recommendMinCards(params: {
         : Math.max(kvState.totalFixedLinearStateBytes, kvState.perSeqFixedLinearStateBytes);
       const minSingleSeq = (blocksPerMaxSeq > 0 ? (blocksPerMaxSeq + 1) * kvPerBlock : 0) + unpooledLinearMin;
       if (kvPoolLow < minSingleSeq || kvPoolPoint < minSingleSeq) return false;
-      if (blocksPerMaxSeq > 0) {
+      if (kvPerBlock > 0) {
         const usableLow = Math.max(
           0,
           Math.floor((kvPoolLow - kvState.totalFixedLinearStateBytes) / kvPerBlock) - 1,
@@ -382,10 +385,17 @@ export function recommendMinCards(params: {
           0,
           Math.floor((kvPoolPoint - kvState.totalFixedLinearStateBytes) / kvPerBlock) - 1,
         );
+        minUsableLow = Math.min(minUsableLow, usableLow);
+        minUsablePoint = Math.min(minUsablePoint, usablePoint);
+        maxBlocksRequired = Math.max(maxBlocksRequired, blocksPerMaxSeq);
         return usableLow >= blocksPerMaxSeq && usablePoint >= blocksPerMaxSeq;
       }
       return true;
     });
+    return (
+      stagesPass &&
+      (maxBlocksRequired === 0 || (minUsableLow >= maxBlocksRequired && minUsablePoint >= maxBlocksRequired))
+    );
   };
 
   for (let n = 1; n <= searchUpper; n += 1) {

@@ -10,7 +10,7 @@ function roundUp(n: number, alignment: number) {
 /** Interleave the globally ordered owners, then project groups onto this worker.
  * Empty groups keep their scheduler tables, only local owners consume slots.
  * vllm@62d4bc3c v1/core/kv_cache_planning.py L1517–1562. */
-function projectGroups(
+export function projectGroups(
   members: readonly LayerSpec[],
   localIds: ReadonlySet<number>,
   width: number,

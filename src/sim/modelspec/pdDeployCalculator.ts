@@ -524,21 +524,28 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
     });
   }
 
-  // 8. Hardware-selected CED cache ABI (DeepSeek-V4.1*): uses_a5_packed_cache() picks the
-  // physical page layout from the card, independent of --kv-cache-dtype, so A5 packed
-  // (320 + 68 B rows, MXFP8 SWA) and A2/A3 BF16 + INT8 pages cannot be copied 1:1.
-  const usesCed = prefillPlan.spec.layers.some((l) => l.attention.isKvSource !== undefined);
+  // 8. Hardware-selected CED / V4 cache ABI (DeepSeek-V4 / V4.1*): physical page layout is
+  // selected from the card (A5 packed/aligned rows vs A2/A3 BF16 + 130 B index rows), independent
+  // of --kv-cache-dtype, so heterogeneous A5 <-> A2/A3 pages cannot be copied 1:1.
+  const usesCed = prefillPlan.spec.layers.some(
+    (l) => l.attention.isKvSource !== undefined || Boolean(l.attention.v4),
+  );
   const pPacked = prefillPlan.card.family === "A5";
   const dPacked = decodePlan.card.family === "A5";
   if (usesCed && pPacked !== dPacked) {
+    const isV4Only = prefillPlan.spec.layers.every((l) => l.attention.isKvSource === undefined);
     findings.push({
       id: "pd-ced-cache-abi-mismatch",
       severity: "error",
-      title: "Prefill 与 Decode 的 V4.1 CED 缓存物理布局不同",
-      message: `${prefillPlan.card.shortName}（${pPacked ? "A5 FP4+BF16 打包" : "BF16 主 KV + INT8 索引"}，单块 ${prefillPlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）与 ${decodePlan.card.shortName}（${dPacked ? "A5 FP4+BF16 打包" : "BF16 主 KV + INT8 索引"}，单块 ${decodePlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）的 uses_a5_packed_cache() 结果不同，即使 --kv-cache-dtype 与 block_size 相同，跨池页面也无法按字节直接传输。`,
+      title: isV4Only
+        ? "Prefill 与 Decode 的 DeepSeek-V4 压缩缓存物理布局不同"
+        : "Prefill 与 Decode 的 V4.1 CED 缓存物理布局不同",
+      message: `${prefillPlan.card.shortName}（${pPacked ? "A5 硬件对齐布局" : "A2/A3 130 B 索引布局"}，单块 ${prefillPlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）与 ${decodePlan.card.shortName}（${dPacked ? "A5 硬件对齐布局" : "A2/A3 130 B 索引布局"}，单块 ${decodePlan.fourQuestions.q2Capacity.kvBytesPerBlock.toLocaleString("en-US")} B）的物理块布局不同，即使 --kv-cache-dtype 与 block_size 相同，跨池页面也无法按字节直接传输。`,
       remediation: "让 P / D 两池同为 Ascend 950（950PR / 950DT）或同为 A2 / A3。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L38-L115`,
+        isV4Only
+          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v4/cache_config.py`
+          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L38-L115`,
         "wiki:pd-disaggregation",
       ],
     });

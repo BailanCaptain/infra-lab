@@ -2,7 +2,7 @@ import type { AscendFamily } from "../../rules/types";
 import { indexerBytesPerTokenLayer, linearStateBytesPerSeqLayer, mlaSlotBytes } from "../analyze";
 import { type V4Layout, v4Layout } from "../deepseekV4Cache";
 import { mtpWeights } from "../draftWeights";
-import { fullPageToken, hybridLayout, qsaLayout, sharedStatePool } from "../hybridCache";
+import { fullPageToken, hybridLayout, projectGroups, qsaLayout, sharedStatePool } from "../hybridCache";
 import { type BlockLayout, blocksAtLength } from "../kvAdmission";
 import type { KvCacheDtype } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
@@ -479,7 +479,7 @@ export function computePerRankKvAndState(params: {
     perTokenIndexerKv = smallTotalBytes / virtualBlockTokens;
     localMainKvSlot = mainTotalBytes / blockSize;
   } else if (
-    owners.some(
+    spec.layers.some(
       (l) =>
         l.attention.kind !== "linear_kda" &&
         (l.attention.slidingWindow ?? 0) > 0 &&
@@ -487,15 +487,22 @@ export function computePerRankKvAndState(params: {
         l.attention.isKvSource === undefined,
     )
   ) {
-    // vLLM V1 hybrid allocator (v1/core/kv_cache_utils.py): sliding-window layers form their
-    // own SlidingWindowSpec groups whose block tables only keep sliding_window - 1 + scheduled
-    // tokens alive; full-attention groups grow with the context (e.g. Hy4-flash 12 DSA + 30 SWA-512).
+    // vLLM V1 hybrid allocator (v1/core/kv_cache_planning.py L1517–1562): form full-attention and
+    // SlidingWindowSpec groups globally across the model, then project interleaved owners onto this
+    // PP stage. Every stage keeps the global group block tables; only local projected slots consume HBM.
     const blockSize = Math.max(1, effectiveBlockSize ?? 128);
     const virtualBlockTokens = blockSize * safeDcp;
-    const kvOwners = owners.filter((l) => l.attention.kind !== "linear_kda");
+    const allKv = spec.layers.filter((l) => l.attention.kind !== "linear_kda");
     const isSwa = (a: AttentionSpec) => (a.slidingWindow ?? 0) > 0;
-    const swaOwners = kvOwners.filter((l) => isSwa(l.attention));
-    const fullOwners = kvOwners.filter((l) => !isSwa(l.attention));
+    const allSwa = allKv.filter((l) => isSwa(l.attention));
+    const allFull = allKv.filter((l) => !isSwa(l.attention));
+    const globalDfly =
+      numSpecTokens > 0 && isExplicitDsparkMethod(speculativeMethod) && spec.bundledDspark?.kind === "dfly"
+        ? spec.bundledDspark.numLayers
+        : 0;
+    const globalFullDraft = globalMtp + v4Draft + globalDfly;
+    const localIds = new Set(rankLayers.map((l) => l.index));
+    const localFullDraft = localIds.has(spec.numLayers - 1) ? draftLayers + dflyDraft : 0;
     const pageOf = (l: LayerSpec) => {
       const a = l.attention;
       const src = a.kvSharedFrom !== undefined ? (spec.layers[a.kvSharedFrom]?.attention ?? a) : a;
@@ -505,23 +512,36 @@ export function computePerRankKvAndState(params: {
           : 2 * getPerRankKvHeadLayout(src, tpSize).localKvDim * kvElemBytes;
       return main * blockSize + indexerBytesPerTokenLayer(a) * virtualBlockTokens;
     };
-    const slotPage = Math.max(...kvOwners.map(pageOf));
-    const low = Math.min(fullOwners.length || swaOwners.length, swaOwners.length);
-    const high = Math.max(fullOwners.length, swaOwners.length);
+    const slotPage = Math.max(
+      ...owners.filter((l) => l.attention.kind !== "linear_kda").map(pageOf),
+      ...allKv.map(pageOf),
+    );
+    const fullTotal = allFull.length + globalFullDraft;
+    const low = Math.min(fullTotal || allSwa.length, allSwa.length);
+    const high = Math.max(fullTotal, allSwa.length);
     const groupSize = Math.max(1, high < low * 1.5 ? high : low);
-    const fullGroups = Math.ceil(fullOwners.length / groupSize);
-    const swaGroups = Math.ceil(swaOwners.length / groupSize);
+    const fullProj = projectGroups(allFull, localIds, groupSize, globalFullDraft, localFullDraft);
+    const swaProj = projectGroups(allSwa, localIds, groupSize);
+    const localSlots = Math.max(fullProj.slots, swaProj.slots);
     const safePp = Math.max(1, ppSize);
     const maxConcurrentBatches = useV2ModelRunner ? safePp + 1 : safePp <= 1 ? 2 : safePp;
     const maxInFlightTokens = maxConcurrentBatches * Math.max(1, maxNumBatchedTokens ?? 2048);
-    const window = Math.max(...swaOwners.map((l) => l.attention.slidingWindow ?? 0));
-    explicitPoolBytesPerBlock = Math.round(groupSize * slotPage);
+    const window = Math.max(...allSwa.map((l) => l.attention.slidingWindow ?? 0));
+    explicitPoolBytesPerBlock = Math.round(localSlots * slotPage);
     swaGroupLayout = {
-      fullGroups,
-      cedSwa: { swaBlockSize: virtualBlockTokens, maxSwaTokens: window - 1 + maxInFlightTokens, swaGroups },
+      fullGroups: fullProj.count,
+      cedSwa: {
+        swaBlockSize: virtualBlockTokens,
+        maxSwaTokens: window - 1 + maxInFlightTokens,
+        swaGroups: swaProj.count,
+      },
     };
-    // Per-token growth of the long-history (full-attention) groups only.
-    perTokenMainKv = (fullGroups * groupSize * slotPage) / virtualBlockTokens - perTokenIndexerKv;
+    // Per-token growth of this stage's long-history (full-attention) slots only.
+    const localFullIndexer = owners
+      .filter((l) => l.attention.kind !== "linear_kda" && !isSwa(l.attention))
+      .reduce((sum, l) => sum + indexerBytesPerTokenLayer(l.attention), 0);
+    perTokenIndexerKv = localFullIndexer;
+    perTokenMainKv = Math.max(0, (fullProj.slots * slotPage) / virtualBlockTokens - perTokenIndexerKv);
     localMainKvSlot = perTokenMainKv;
   }
 

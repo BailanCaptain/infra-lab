@@ -4,6 +4,7 @@ import {
 } from "../../rules/hcclAccounting";
 import { selectMoeCommMethod } from "../../rules/moeComm";
 import type { CudaGraphMode, RuleVersion } from "../../rules/types";
+import { executionCounts } from "../executionSchedule";
 import { type GraphCapture, graphPoolTransfer } from "../graphCapture";
 import { sfaProfilePeak } from "../profileActivation";
 import { type ProfilePaths, profileDomains } from "../profileCommunication";
@@ -312,7 +313,8 @@ export function computeAclGraphRange(params: {
   };
   const effectiveCount = Math.max(1, cudagraphCaptureCount);
   const isFullCapture = cudagraphMode === "FULL" || cudagraphMode === "FULL_AND_PIECEWISE";
-  const layerScale = Math.max(isFullCapture ? 0.85 : 0.65, spec.numLayers / 36);
+  // Looped checkpoints (e.g. GLM-5.4 106 steps over 78 physical layers) capture the unrolled forward pass.
+  const layerScale = Math.max(isFullCapture ? 0.85 : 0.65, executionCounts(spec).steps / 36);
   const moeScale = isMoe ? 1.25 : 1.0;
   const perGraphLowMiB = 38 * modeMultiplier[cudagraphMode] * layerScale * moeScale;
   const perGraphHighMiB = 115 * modeMultiplier[cudagraphMode] * layerScale * moeScale;

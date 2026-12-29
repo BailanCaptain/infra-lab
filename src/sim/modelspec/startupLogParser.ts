@@ -783,7 +783,7 @@ function scoreBucketCompleteness(r: ResolvedBucketMetrics): number {
   return score;
 }
 
-function hasAnyBucketMetric(r: ResolvedBucketMetrics): boolean {
+function hasQuantitativeBucketMetric(r: ResolvedBucketMetrics): boolean {
   return (
     r.weightsGiB !== null ||
     r.nonKvCacheMemoryGiB !== null ||
@@ -791,8 +791,13 @@ function hasAnyBucketMetric(r: ResolvedBucketMetrics): boolean {
     r.kvCacheTokens !== null ||
     r.aclGraphGiB !== null ||
     r.maxConcurrency !== null ||
-    r.detectedWeightPrecision !== null ||
-    r.detectedKvCacheDtype !== null
+    r.initialFreeGiB !== null
+  );
+}
+
+function hasAnyBucketMetric(r: ResolvedBucketMetrics): boolean {
+  return (
+    hasQuantitativeBucketMetric(r) || r.detectedWeightPrecision !== null || r.detectedKvCacheDtype !== null
   );
 }
 
@@ -1239,9 +1244,14 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
     };
   };
 
+  const quantWorkerCandidates = workerCandidates.filter(hasQuantitativeBucketMetric);
+  const quantEngineCandidates = engineCandidates.filter(hasQuantitativeBucketMetric);
+  const defaultHasQuant = Boolean(defaultBucket && hasQuantitativeBucketMetric(defaultBucket));
+
   let candidates: ResolvedBucketMetrics[];
-  if (workerCandidates.length > 0) {
-    candidates = workerCandidates.map((w) => {
+  if (quantWorkerCandidates.length > 0 || (!defaultHasQuant && workerCandidates.length > 0)) {
+    const activeWorkers = quantWorkerCandidates.length > 0 ? quantWorkerCandidates : workerCandidates;
+    candidates = activeWorkers.map((w) => {
       const eng = findMatchingEngine(w.meta.dp);
       const inheritedDtypes = findEngineDtypes(w.meta.dp);
       const inheritedExpandable =
@@ -1264,11 +1274,26 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
         maxConcurrencyModelLen: withMeta.maxConcurrencyModelLen ?? eng.maxConcurrencyModelLen,
       };
     });
-  } else if (engineCandidates.length > 0) {
-    candidates = engineCandidates.map((e) =>
+  } else if (quantEngineCandidates.length > 0 || (!defaultHasQuant && engineCandidates.length > 0)) {
+    const activeEngines = quantEngineCandidates.length > 0 ? quantEngineCandidates : engineCandidates;
+    candidates = activeEngines.map((e) =>
       mergeDtypes(
         {
           ...e,
+          ...(defaultHasQuant && activeEngines.length === 1 && defaultBucket
+            ? {
+                weightsGiB: e.weightsGiB ?? defaultBucket.weightsGiB,
+                nonKvCacheMemoryGiB: e.nonKvCacheMemoryGiB ?? defaultBucket.nonKvCacheMemoryGiB,
+                torchPeakIncreaseGiB: e.torchPeakIncreaseGiB ?? defaultBucket.torchPeakIncreaseGiB,
+                nonTorchIncreaseGiB: e.nonTorchIncreaseGiB ?? defaultBucket.nonTorchIncreaseGiB,
+                availableKvGiB: e.availableKvGiB ?? defaultBucket.availableKvGiB,
+                aclGraphGiB: e.aclGraphGiB ?? defaultBucket.aclGraphGiB,
+                initialFreeGiB: e.initialFreeGiB ?? defaultBucket.initialFreeGiB,
+                totalDeviceGiB: e.totalDeviceGiB ?? defaultBucket.totalDeviceGiB,
+                requestedMemoryGiB: e.requestedMemoryGiB ?? defaultBucket.requestedMemoryGiB,
+                gpuMemoryUtilization: e.gpuMemoryUtilization ?? defaultBucket.gpuMemoryUtilization,
+              }
+            : {}),
           expandableSegmentsState:
             e.expandableSegmentsState ?? defaultBucket?.expandableSegmentsState ?? null,
         },
@@ -1280,7 +1305,29 @@ export function parseAscendStartupLog(logText: string, options?: ParseStartupLog
       ),
     );
   } else if (defaultBucket && hasAnyBucketMetric(defaultBucket)) {
-    candidates = [defaultBucket];
+    const workerDtypeDonor = workerCandidates.find(
+      (w) => w.detectedWeightPrecision !== null || w.detectedKvCacheDtype !== null,
+    );
+    const mergedDefault = mergeDtypes(
+      {
+        ...defaultBucket,
+        expandableSegmentsState:
+          defaultBucket.expandableSegmentsState ??
+          findEngineExpandableState(null) ??
+          workerDtypeDonor?.expandableSegmentsState ??
+          null,
+      },
+      findEngineDtypes(null),
+    );
+    candidates = [
+      workerDtypeDonor
+        ? mergeDtypes(mergedDefault, {
+            weight: workerDtypeDonor.detectedWeightPrecision,
+            weightPriority: workerDtypeDonor.weightPrecisionPriority,
+            kv: workerDtypeDonor.detectedKvCacheDtype,
+          })
+        : mergedDefault,
+    ];
   } else {
     candidates = [
       resolveScopeBucket(
@@ -1775,11 +1822,19 @@ export function reconcileStartupLog(
     return Math.floor((usablePagedBlocks / stageBlocksPerReq) * plan.inputSummary.maxModelLen);
   };
   const pagedStageSlices = (q2.ppStageSlices ?? []).filter((s) => s.kvBytesPerBlock > 0);
+  // Upstream kv_cache_planning.py unifies all paged PP stages onto a single global min_num_blocks pool,
+  // and each full-length sequence consumes max(stageBlocksPerMaxSeq) across stages.
+  const unifiedStageReqBlocks = Math.max(
+    groupBlocksPerMaxSeq,
+    ...pagedStageSlices.map((s) =>
+      s.blocksPerMaxSeq !== undefined && s.blocksPerMaxSeq > 0 ? s.blocksPerMaxSeq : 0,
+    ),
+  );
   const computeShiftedPagedStageEffectiveTokens = (mode: "low" | "point" | "high"): number | null => {
     if (pagedStageSlices.length === 0) return null;
     const s4 = plan.stages[3];
     const s5 = plan.stages[4];
-    const perStageTokens = pagedStageSlices.map((s) => {
+    const perStageRawBlocks = pagedStageSlices.map((s) => {
       let sKvPool: number;
       if (mode === "low") {
         sKvPool = scaleKvBytes(targetRequestedBytes - (s.wHighBytes + s4.highBytes + s5.highBytes));
@@ -1793,25 +1848,19 @@ export function reconcileStartupLog(
         sKvPool = Math.max(baseHigh, stageExpandableTightCeilBytes(s.wLowBytes, sLayers));
       }
       const sPaged = Math.max(0, sKvPool - s.fixedLinearStateBytes);
-      const sRawBlocks = Math.floor(sPaged / s.kvBytesPerBlock);
-      const sReqBlocks =
-        s.blocksPerMaxSeq !== undefined && s.blocksPerMaxSeq > 0 ? s.blocksPerMaxSeq : groupBlocksPerMaxSeq;
-      return toEffectiveKvTokens(sRawBlocks * virtualBlockTokens, sReqBlocks);
+      return Math.floor(sPaged / s.kvBytesPerBlock);
     });
-    return Math.min(...perStageTokens);
+    return toEffectiveKvTokens(Math.min(...perStageRawBlocks) * virtualBlockTokens, unifiedStageReqBlocks);
   };
   const computeStaticPagedStageEffectiveTokens = (mode: "low" | "point" | "high"): number | null => {
     if (pagedStageSlices.length === 0) return null;
-    const perStageTokens = pagedStageSlices.map((s) => {
+    const perStageRawBlocks = pagedStageSlices.map((s) => {
       const sKvPool =
         mode === "low" ? s.kvPoolLowBytes : mode === "point" ? s.kvPoolPointBytes : s.kvPoolHighBytes;
       const sPaged = Math.max(0, sKvPool - s.fixedLinearStateBytes);
-      const sRawBlocks = Math.floor(sPaged / s.kvBytesPerBlock);
-      const sReqBlocks =
-        s.blocksPerMaxSeq !== undefined && s.blocksPerMaxSeq > 0 ? s.blocksPerMaxSeq : groupBlocksPerMaxSeq;
-      return toEffectiveKvTokens(sRawBlocks * virtualBlockTokens, sReqBlocks);
+      return Math.floor(sPaged / s.kvBytesPerBlock);
     });
-    return Math.min(...perStageTokens);
+    return toEffectiveKvTokens(Math.min(...perStageRawBlocks) * virtualBlockTokens, unifiedStageReqBlocks);
   };
   const toEffectiveTokensFromKvBytes = (
     mode: "low" | "point" | "high",
@@ -1912,40 +1961,10 @@ export function reconcileStartupLog(
     };
   }
 
-  // 5. ACLGraph capture memory (scale captured per-layer forward nodes by executionSchedule visits; KV storage stays physical)
-  const isFullCapture =
-    plan.inputSummary.cudagraphMode === "FULL" || plan.inputSummary.cudagraphMode === "FULL_AND_PIECEWISE";
-  const fixedCgLowBaseBytes = Math.min(plan.aclGraphRangeBytes[0], 200 * MIB);
-  const transientCgBytes = isFullCapture && plan.card.family !== "310P" ? 3100 * MIB : 0;
-  const fixedCgHighBaseBytes = Math.min(plan.aclGraphRangeBytes[1], 400 * MIB + transientCgBytes);
-  const adjCgLowBytes =
-    forwardStepScale > 1
-      ? Math.round(
-          fixedCgLowBaseBytes + (plan.aclGraphRangeBytes[0] - fixedCgLowBaseBytes) * forwardStepScale,
-        )
-      : plan.aclGraphRangeBytes[0];
-  const adjCgHighBytes =
-    forwardStepScale > 1
-      ? Math.round(
-          fixedCgHighBaseBytes + (plan.aclGraphRangeBytes[1] - fixedCgHighBaseBytes) * forwardStepScale,
-        )
-      : plan.aclGraphRangeBytes[1];
-  const fixedCgPointBaseBytes = Math.min(
-    plan.aclGraphPointBytes,
-    Math.round(fixedCgLowBaseBytes * 0.65 + Math.max(0, fixedCgHighBaseBytes - transientCgBytes) * 0.35),
-  );
-  const adjCgPointBytes =
-    forwardStepScale > 1
-      ? Math.min(
-          adjCgHighBytes,
-          Math.max(
-            adjCgLowBytes,
-            Math.round(
-              fixedCgPointBaseBytes + (plan.aclGraphPointBytes - fixedCgPointBaseBytes) * forwardStepScale,
-            ),
-          ),
-        )
-      : plan.aclGraphPointBytes;
+  // 5. ACLGraph capture memory (q1Fit already scales captured forward nodes by executionCounts(spec).steps)
+  const adjCgLowBytes = plan.aclGraphRangeBytes[0];
+  const adjCgHighBytes = plan.aclGraphRangeBytes[1];
+  const adjCgPointBytes = plan.aclGraphPointBytes;
   const cgLow = adjCgLowBytes / GIB;
   const cgPoint = adjCgPointBytes / GIB;
   const cgHigh = adjCgHighBytes / GIB;

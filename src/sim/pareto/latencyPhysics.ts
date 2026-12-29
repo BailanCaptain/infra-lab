@@ -126,22 +126,67 @@ function computeCommOverheadMs(params: {
 }): number {
   const { plan, tokensPerStep, cardsPerNode, isDecode } = params;
   const s = plan.inputSummary;
-  const localRanks = s.tpSize * s.ppSize * s.dpSize * s.pcpSize;
+  const safePerNode = Math.max(1, cardsPerNode);
+  const lane = Math.max(1, s.tpSize * s.pcpSize);
+  const ppStride = Math.max(1, s.ppSize) * lane;
   const intraBwBytesPerSec = plan.card.intraNodeLinkGBs * 1e9;
-  const linkBwBytesPerSec = s.tpSize > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
-  // EP collectives span one PP stage (epWorldSize = tp * dp * pcp), never across PP stages.
-  const epLinkBwBytesPerSec = s.epWorldSize > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
+  const roceBwBytesPerSec = CROSS_NODE_ROCE_GBS * 1e9;
+  // Canonical placement order is [DP, PP, PCP, TP] (placement.ts:parallelCoordinates).
+  // A collective / P2P hop uses intra-node bandwidth iff every participating group stays within one host.
+  const tpCrossNode = (() => {
+    if (s.tpSize <= 1) return false;
+    if (s.tpSize > safePerNode) return true;
+    const totalGroups = Math.max(1, s.dpSize * s.ppSize * s.pcpSize);
+    for (let g = 0; g < totalGroups; g += 1) {
+      const r0 = g * s.tpSize;
+      if (Math.floor(r0 / safePerNode) !== Math.floor((r0 + s.tpSize - 1) / safePerNode)) return true;
+    }
+    return false;
+  })();
+  const linkBwBytesPerSec = tpCrossNode ? roceBwBytesPerSec : intraBwBytesPerSec;
+  // Stage-`pp` EP collective spans all DP replicas at fixed `pp`: ranks `dp * ppStride + pp * lane + [0..lane-1]`.
+  const epCrossNodeForStage = (ppStage: number): boolean => {
+    if (s.epWorldSize <= 1) return false;
+    const rMin = ppStage * lane;
+    const rMax = (Math.max(1, s.dpSize) - 1) * ppStride + ppStage * lane + (lane - 1);
+    return Math.floor(rMin / safePerNode) !== Math.floor(rMax / safePerNode);
+  };
+  const ppHopCrossNode = (stCur: number, stNxt: number): boolean => {
+    for (let dp = 0; dp < Math.max(1, s.dpSize); dp += 1) {
+      const base = dp * ppStride;
+      const curStart = base + stCur * lane;
+      const curEnd = curStart + lane - 1;
+      const nxtStart = base + stNxt * lane;
+      const nxtEnd = nxtStart + lane - 1;
+      if (
+        Math.floor(curStart / safePerNode) !== Math.floor(nxtStart / safePerNode) ||
+        Math.floor(curEnd / safePerNode) !== Math.floor(nxtEnd / safePerNode)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const counts = executionCounts(plan.spec);
   const execSeq = executedLayerSequence(plan.spec);
   const hidden = plan.spec.hidden;
+  const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
+  const stageByLayer = new Map<number, number>();
+  if (slices && slices.length > 0) {
+    for (const sl of slices) {
+      for (let idx = sl.layerStart; idx <= sl.layerEnd; idx += 1) {
+        stageByLayer.set(idx, sl.stageIndex);
+      }
+    }
+  }
   let commMs = 0;
 
   // 1. TP AllReduce (2 AllReduces per executed Transformer step: after Attention o_proj & after FFN/MoE)
   if (s.tpSize > 1) {
     const ringFactor = (2 * (s.tpSize - 1)) / s.tpSize;
     const msgBytes = tokensPerStep * hidden * 2; // BF16/FP16 activations
-    const perAllReduceLatencyMs = s.tpSize > cardsPerNode ? 0.045 : 0.012;
+    const perAllReduceLatencyMs = tpCrossNode ? 0.045 : 0.012;
     const bwTimeMs = ((ringFactor * msgBytes) / linkBwBytesPerSec) * 1000;
     commMs += 2 * counts.steps * (perAllReduceLatencyMs + bwTimeMs);
   }
@@ -152,32 +197,27 @@ function computeCommOverheadMs(params: {
     const perStepSyncMs = isDecode && s.cudagraphMode === "FULL_DECODE_ONLY" ? 0.018 : 0.032;
     for (const layer of execSeq) {
       if (layer.mlp.kind !== "moe") continue;
+      const ppStage = stageByLayer.get(layer.index) ?? 0;
+      const epBw = epCrossNodeForStage(ppStage) ? roceBwBytesPerSec : intraBwBytesPerSec;
       const topK = layer.mlp.topK;
       const routedWidth = layer.mlp.routedHidden ?? hidden;
       const { dispatchBytes, combineBytes } = moeEpPairBytes(routedWidth, s.weightPrecision);
       const roundTripBytes = tokensPerStep * topK * (dispatchBytes + combineBytes) * remoteFraction;
-      const bwTimeMs = (roundTripBytes / epLinkBwBytesPerSec) * 1000;
+      const bwTimeMs = (roundTripBytes / epBw) * 1000;
       commMs += perStepSyncMs + bwTimeMs;
     }
   }
 
   // 3. PP stage-to-stage P2P activation handoff across executed layer sequence (carries [T × streams × H])
   if (s.ppSize > 1) {
-    const hopBw = localRanks > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
-    const slices = plan.fourQuestions.q2Capacity.ppStageSlices;
     if (slices && slices.length > 1) {
-      const stageByLayer = new Map<number, number>();
-      for (const sl of slices) {
-        for (let idx = sl.layerStart; idx <= sl.layerEnd; idx += 1) {
-          stageByLayer.set(idx, sl.stageIndex);
-        }
-      }
       for (let t = 0; t < execSeq.length - 1; t += 1) {
         const cur = execSeq[t]!;
         const nxt = execSeq[t + 1]!;
         const stCur = stageByLayer.get(cur.index);
         const stNxt = stageByLayer.get(nxt.index);
         if (stCur !== undefined && stNxt !== undefined && stCur !== stNxt) {
+          const hopBw = ppHopCrossNode(stCur, stNxt) ? roceBwBytesPerSec : intraBwBytesPerSec;
           const streams = layerResidualStreams(cur);
           const p2pBytes = tokensPerStep * streams * hidden * 2;
           commMs += 0.04 + (p2pBytes / hopBw) * 1000;
@@ -186,7 +226,10 @@ function computeCommOverheadMs(params: {
     } else {
       const streams = layerResidualStreams(plan.spec.layers[0]);
       const p2pBytes = tokensPerStep * streams * hidden * 2;
-      commMs += (s.ppSize - 1) * (0.04 + (p2pBytes / hopBw) * 1000);
+      for (let st = 0; st < s.ppSize - 1; st += 1) {
+        const hopBw = ppHopCrossNode(st, st + 1) ? roceBwBytesPerSec : intraBwBytesPerSec;
+        commMs += 0.04 + (p2pBytes / hopBw) * 1000;
+      }
     }
   }
 
@@ -294,11 +337,14 @@ function estimateSinglePoolPrefillMs(params: {
   const attnFlops = estimatePrefillAttentionFlops(plan, inputLen);
   const perRankFlops = (linearFlops + attnFlops) / parallelComputeRanks;
 
-  const achievedFlopsPerSec = Math.max(1e12, plan.roofline.prefillAchievedTflops * 1e12 * mfu);
-  const computeMs = (perRankFlops / achievedFlopsPerSec) * 1000;
+  const peakPrefillFlopsPerSec = Math.max(
+    1e12,
+    (plan.roofline.prefillPeakComputeTflops ?? plan.roofline.peakComputeTflops) * 1e12 * mfu,
+  );
+  const computeMs = (perRankFlops / peakPrefillFlopsPerSec) * 1000;
 
   // Chunked prefill executes `chunks` forward passes of `tokensPerChunk`, reading touched weights per chunk.
-  const chunks = Math.max(1, Math.ceil(inputLen / Math.max(256, s.maxNumBatchedTokens)));
+  const chunks = Math.max(1, Math.ceil(inputLen / Math.max(1, s.maxNumBatchedTokens)));
   const tokensPerChunk = Math.max(1, Math.ceil(inputLen / chunks));
   const weightReadBytes = chunks * estimateStepWeightTrafficBytesAcrossPp(plan, tokensPerChunk);
   const weightReadMs = (weightReadBytes / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
@@ -355,7 +401,7 @@ function estimateSinglePoolDecodeTpotMs(params: {
 
   const perRankFlops =
     (2 * executedActiveParams(plan.spec, paramBreakdown) * batchPerDpRank) / parallelComputeRanks;
-  const computeTflops = Math.max(1, plan.roofline.decodeLinearAchievedTflops);
+  const computeTflops = Math.max(1, plan.roofline.decodePeakComputeTflops ?? plan.roofline.peakComputeTflops);
   const computeMs = (perRankFlops / (computeTflops * 1e12 * mfuDecode)) * 1000;
 
   const dispatchMs = executionCounts(plan.spec).steps * DECODE_DISPATCH_MS_PER_LAYER[s.cudagraphMode];

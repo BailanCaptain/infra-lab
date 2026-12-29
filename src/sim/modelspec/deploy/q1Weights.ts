@@ -134,20 +134,28 @@ function nativeProfile(kind: NativeFloat): ModuleQuantProfile {
 }
 
 /** Native-float tiers (HiF8 / MXFP8 / MXFP4) declared per tensor in a ModelSlim
- * quant_model_description.json. `dominant` is set when the most frequent quantized
- * linear / expert token is a native tier, i.e. the tier selecting the GEMM Cube
- * ceiling of the plan (e.g. 1,730 TFLOPS MXFP4 on 950PR instead of 432 BF16). */
+ * quant_model_description.json. `tiers` lists every native tier present (any single
+ * tensor requires A5), while `dominant` is set only when a native tier carries a
+ * strict plurality over float (BF16/FP16/FP32) and all other mapped modules. */
 export function quantMapNativeFloats(map: QuantPrecisionMap | undefined): {
   tiers: readonly NativeFloat[];
   dominant: NativeFloat | undefined;
 } {
   if (!map) return { tiers: [], dominant: undefined };
   const counts = new Map<string, number>();
-  const add = (token: string | undefined, n = 1) => {
+  let floatEntries = 0;
+  let hasLayerEntries = false;
+  const add = (token: string | undefined, n = 1, fromLayer = true) => {
     if (!token || n <= 0) return;
     const upper = token.trim().toUpperCase();
-    if (!upper || /^(FLOAT|BF16|FP16|FP32|BFLOAT16|FLOAT16|FLOAT32)$/.test(upper)) return;
-    counts.set(upper, (counts.get(upper) ?? 0) + n);
+    if (!upper) return;
+    if (fromLayer) hasLayerEntries = true;
+    if (/^(FLOAT|BF16|FP16|FP32|BFLOAT16|FLOAT16|FLOAT32)$/.test(upper)) {
+      floatEntries += n;
+      return;
+    }
+    const bucket = matchNativeFloatToken(upper) ?? upper;
+    counts.set(bucket, (counts.get(bucket) ?? 0) + n);
   };
   for (const entry of Object.values(map.layers ?? {})) {
     const expertCounts = entry.expertPrecisionCounts;
@@ -155,13 +163,17 @@ export function quantMapNativeFloats(map: QuantPrecisionMap | undefined): {
     for (const [role, token] of Object.entries(entry.modules ?? {})) {
       if (expertCounts && /expert/.test(role) && !/shared/.test(role)) continue;
       if (sharedCounts && /shared/.test(role)) continue;
-      add(token);
+      add(token, 1, true);
     }
-    for (const [token, n] of Object.entries(expertCounts ?? {})) add(token, n);
-    for (const [token, n] of Object.entries(sharedCounts ?? {})) add(token, n);
+    for (const [token, n] of Object.entries(expertCounts ?? {})) add(token, n, true);
+    for (const [token, n] of Object.entries(sharedCounts ?? {})) add(token, n, true);
+  }
+  if (!hasLayerEntries && (map.floatModuleCount ?? 0) > 0) {
+    floatEntries += map.floatModuleCount;
   }
   for (const token of map.quantTokens ?? []) {
-    if (!counts.has(token.trim().toUpperCase())) add(token, 0.5);
+    const bucket = matchNativeFloatToken(token) ?? token.trim().toUpperCase();
+    if (bucket && !counts.has(bucket)) add(token, 0.5, false);
   }
   const tiers = new Set<NativeFloat>();
   let best: { token: string; n: number } | undefined;
@@ -170,7 +182,8 @@ export function quantMapNativeFloats(map: QuantPrecisionMap | undefined): {
     if (native) tiers.add(native);
     if (!best || n > best.n) best = { token, n };
   }
-  return { tiers: [...tiers], dominant: best ? matchNativeFloatToken(best.token) : undefined };
+  const dominant = best && best.n > floatEntries ? matchNativeFloatToken(best.token) : undefined;
+  return { tiers: [...tiers], dominant };
 }
 
 export function resolveTokenQuantProfile(

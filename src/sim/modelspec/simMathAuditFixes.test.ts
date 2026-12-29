@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { resolveCedOrV4LatentSummary } from "../../app/tools/FormulaRulerStage";
 import { getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { qsaLayout } from "./hybridCache";
 import { blocksAtLength, residentCapacity } from "./kvAdmission";
-import { parseQuantModelDescription, resolveModelFromPreset } from "./modelResolution";
+import { buildLayerExecution } from "./layerExecution";
+import {
+  parseQuantModelDescription,
+  resolveModelFromHfConfigJsonFast,
+  resolveModelFromPreset,
+} from "./modelResolution";
 import {
   buildPdServeCliCommands,
   evaluatePdDeployPlan,
@@ -11,6 +18,7 @@ import {
 } from "./pdDeployCalculator";
 import { globalKvLayout, logicalPayload, pullBoundary } from "./pdPayload";
 import { importSingleDeployScript } from "./scriptImporter";
+import { parseAscendStartupLog, reconcileStartupLog } from "./startupLogParser";
 import type { QuantPrecisionMap, QuantPrecisionToken } from "./types";
 
 function buildUniformLinearQuantMap(numLayers: number, token: QuantPrecisionToken): QuantPrecisionMap {
@@ -544,5 +552,243 @@ describe("War-Zone 2/4/6 Modelspec & Deploy Math Audit Regressions", () => {
     const cmdsOn = buildPdServeCliCommands(vlOn);
     expect(cmdsOn.prefillCommand).not.toContain("--limit-mm-per-prompt");
     expect(cmdsOn.decodeCommand).not.toContain("--limit-mm-per-prompt");
+  });
+
+  it("GPT-6.3 Review #1, #2, #7, #8, #14: V4 A5<->A3 cache ABI gate, 1-tensor MXFP4 plurality guard, Hy4-flash PP4 global SWA projection, unified PP Q4 admission & V4 logical ratio", () => {
+    const v4RawText = readFileSync("src/sim/modelspec/__fixtures__/deepseek-v4-flash.json", "utf8");
+    const v4Res = resolveModelFromHfConfigJsonFast(v4RawText);
+    if (!v4Res.ok) throw new Error(v4Res.error);
+    const v4Resolved = v4Res.resolved;
+    const v4Pool = {
+      cardId: "950pr-128g" as const,
+      weightPrecision: "w4a8" as const,
+      kvCacheDtype: "auto" as const,
+      tpSize: 8,
+      ppSize: 1,
+      dpSize: 1,
+      pcpSize: 1,
+      dcpSize: 1,
+      instanceCount: 1,
+      enableEp: true,
+      gpuMemoryUtilization: 0.9,
+      maxModelLen: 8192,
+      maxNumBatchedTokens: 2048,
+      maxNumSeqs: 64,
+      cudagraphMode: "PIECEWISE" as const,
+    };
+    const v4Pd = evaluatePdDeployPlan({
+      model: v4Resolved,
+      connector: "MooncakeConnectorV1",
+      prefill: v4Pool,
+      decode: { ...v4Pool, cardId: "a3-die64g" },
+    });
+    expect(v4Pd.crossPoolChecks.cacheAbiAligned).toBe(false);
+    expect(v4Pd.crossPoolChecks.verdict).toBe("blocked");
+    expect(v4Pd.crossPoolChecks.findings.map((f) => f.id)).toContain("pd-ced-cache-abi-mismatch");
+    const v4Latent = resolveCedOrV4LatentSummary(v4Pd.decodePlan)!;
+    expect(v4Latent.currentWholeBytes).toBeCloseTo(6218.5, 1);
+
+    const qwen8b = getCatalogModel("qwen3-8b")!.spec;
+    const rawDesc: Record<string, string> = {};
+    for (let i = 0; i < qwen8b.numLayers; i += 1) {
+      for (const s of [
+        "self_attn.q_proj",
+        "self_attn.k_proj",
+        "self_attn.v_proj",
+        "self_attn.o_proj",
+        "mlp.up_proj",
+        "mlp.down_proj",
+        "mlp.gate_proj",
+      ]) {
+        rawDesc[`model.layers.${i}.${s}.weight`] = "BF16";
+      }
+    }
+    rawDesc["model.layers.35.self_attn.k_proj.weight"] = "W4A4_MXFP4";
+    const oneMxfp4Map = parseQuantModelDescription(JSON.stringify(rawDesc))!.precisionMap!;
+    const prMixed = evaluateDeployPlan({
+      model: qwen8b,
+      cardId: "950pr-128g",
+      tpSize: 1,
+      weightNzMode: 0,
+      weightPrecision: "bf16",
+      prefillTokens: 512,
+      quantPrecisionMap: oneMxfp4Map,
+    });
+    expect(prMixed.roofline.peakComputeTflops).toBe(432);
+    const a3Mixed = evaluateDeployPlan({
+      model: qwen8b,
+      cardId: "a3-die64g",
+      tpSize: 1,
+      weightNzMode: 0,
+      weightPrecision: "bf16",
+      quantPrecisionMap: oneMxfp4Map,
+    });
+    expect(a3Mixed.fourQuestions.q1Fit.blockers.map((b) => b.id)).toContain("calc-native-float-requires-a5");
+
+    const hy4Pp4 = evaluateDeployPlan({
+      model: "hy4-flash",
+      cardId: "a3-die64g",
+      tpSize: 4,
+      ppSize: 4,
+      enableEp: true,
+      maxModelLen: 32_768,
+      maxNumBatchedTokens: 2048,
+    });
+    expect(hy4Pp4.fourQuestions.q2Capacity.blocksPerMaxSeq).toBe(511);
+
+    const v41Long = evaluateDeployPlan({
+      model: "deepseek-v4-1-flash",
+      cardId: "950pr-128g",
+      enforceEager: true,
+      gpuMemoryUtilization: 0.9,
+      maxModelLen: 1_048_576,
+      maxNumBatchedTokens: 17_408,
+      maxNumSeqs: 64,
+    });
+    const q4Rec = v41Long.fourQuestions.q4Recommendation;
+    if (q4Rec.feasible && q4Rec.recommendedTp && q4Rec.recommendedPp) {
+      const recheck = evaluateDeployPlan({
+        model: "deepseek-v4-1-flash",
+        cardId: "950pr-128g",
+        enforceEager: true,
+        weightPrecision: q4Rec.recommendedPrecision,
+        tpSize: q4Rec.recommendedTp,
+        ppSize: q4Rec.recommendedPp,
+        dpSize: q4Rec.recommendedDp ?? 1,
+        pcpSize: q4Rec.recommendedPcp ?? 1,
+        dcpSize: q4Rec.recommendedDcp ?? 1,
+        enableEp: q4Rec.recommendedEnableEp,
+        gpuMemoryUtilization: q4Rec.recommendedGpuMemoryUtilization,
+        maxModelLen: 1_048_576,
+        maxNumBatchedTokens: 17_408,
+        maxNumSeqs: 64,
+        skipRecommendation: true,
+      });
+      expect(recheck.fourQuestions.q2Capacity.oomStatus).toBe("fits");
+    }
+  });
+
+  it("GPT-6.3 Review #6, #9, #10, #11, #12, #13: DCP spanning TPxPCP, V4/V4.1 compressed FLOPs & 130B index, unified PP startup tokens, metadata-only bucket & GLM-5.4 headroom parity", () => {
+    const glm = getCatalogModel("glm-5.4")!.spec;
+    const glmDcp4 = buildLayerExecution(glm, 0, {
+      phase: "decode",
+      prefillTokens: 4096,
+      decodeBatch: 1,
+      contextLen: 4095,
+      sharded: true,
+      tp: 2,
+      pcp: 2,
+      dcp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    expect(glmDcp4.kvAfterBytesPerRank).toBe(2_228_224);
+    expect(glmDcp4.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(589_824);
+
+    const v41 = getCatalogModel("deepseek-v4-1-flash")!.spec;
+    const l2 = buildLayerExecution(v41, 2, {
+      phase: "decode",
+      prefillTokens: 4096,
+      decodeBatch: 1,
+      contextLen: 4095,
+      sharded: true,
+      tp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    const l20 = buildLayerExecution(v41, 20, {
+      phase: "decode",
+      prefillTokens: 4096,
+      decodeBatch: 1,
+      contextLen: 4095,
+      sharded: true,
+      tp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    expect(l2.steps.find((s) => s.kind === "attention")!.flops).toBe(20_971_520);
+    expect(l20.steps.find((s) => s.kind === "attention")!.flops).toBe(20_971_520);
+
+    const v4SpecRes = resolveModelFromHfConfigJsonFast(
+      readFileSync("src/sim/modelspec/__fixtures__/deepseek-v4-flash.json", "utf8"),
+    );
+    if (!v4SpecRes.ok) throw new Error(v4SpecRes.error);
+    const v4Spec = v4SpecRes.resolved.spec;
+    const v4L2 = buildLayerExecution(v4Spec, 2, {
+      phase: "decode",
+      prefillTokens: 4096,
+      decodeBatch: 1,
+      contextLen: 131_071,
+      sharded: true,
+      tp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    const v4L3 = buildLayerExecution(v4Spec, 3, {
+      phase: "decode",
+      prefillTokens: 4096,
+      decodeBatch: 1,
+      contextLen: 131_071,
+      sharded: true,
+      tp: 4,
+      ep: 4,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    expect(v4L2.steps.find((s) => s.kind === "index")!.kvTrafficBytes).toBe(4_259_840);
+    expect(v4L3.steps.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe(1_179_648);
+
+    const v41Pp4 = evaluateDeployPlan({
+      model: "deepseek-v4-1-flash",
+      cardId: "950pr-128g",
+      weightPrecision: "bf16",
+      enforceEager: true,
+      tpSize: 4,
+      ppSize: 4,
+      enableEp: true,
+      gpuMemoryUtilization: 0.9,
+      maxModelLen: 32_768,
+      maxNumBatchedTokens: 2048,
+      maxNumSeqs: 64,
+      skipRecommendation: true,
+    });
+    const recPp4 = reconcileStartupLog(v41Pp4, parseAscendStartupLog("GPU KV cache size: 4833599 tokens"));
+    expect(recPp4.byKey.kvTokens.predictedPoint).toBe(4_833_599);
+    expect(recPp4.byKey.kvTokens.status).toBe("within-interval");
+
+    const parsedMixed = parseAscendStartupLog(
+      [
+        "Model loading took 15.0 GiB memory and 4.2 seconds",
+        "Available KV cache memory: 36.50 GiB",
+        "GPU KV cache size: 128,000 tokens",
+        "(EngineCore_DP0 pid=3481) kv_cache_dtype=auto",
+      ].join("\n"),
+    );
+    expect(parsedMixed.weightsGiB).toBe(15);
+    expect(parsedMixed.availableKvGiB).toBe(36.5);
+    expect(parsedMixed.kvCacheTokens).toBe(128_000);
+
+    const glmGraphPlan = evaluateDeployPlan({
+      model: "glm-5.4",
+      cardId: "950dt-128g",
+      weightPrecision: "w8a8_dynamic",
+      tpSize: 8,
+      enableEp: true,
+      maxModelLen: 32_768,
+      maxNumBatchedTokens: 16_384,
+      cudagraphMode: "PIECEWISE",
+      cudagraphCaptureCount: 16,
+      gpuMemoryUtilization: 0.96,
+      skipRecommendation: true,
+    });
+    const glmEmptyRec = reconcileStartupLog(glmGraphPlan, parseAscendStartupLog(""));
+    expect(glmEmptyRec.byKey.aclGraph.predictedHigh).toBeCloseTo(
+      glmGraphPlan.aclGraphRangeBytes[1] / 2 ** 30,
+      2,
+    );
   });
 });

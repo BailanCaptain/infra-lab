@@ -1061,9 +1061,11 @@ function mapOperatorToSteps(
         ? (a.qsa.dim * 2) / a.qsa.ratio
         : a.msa
           ? a.msa.dim * ctx.kvBytes
-          : a.kind === "dsa"
-            ? indexerBytesPerTokenLayer(a) / v4IndexRatio
-            : (idxDim * (a.indexerKvElemBytes ?? 2)) / kpool;
+          : a.v4 && a.v4.ratio === 4
+            ? ((a.indexHeadDim ?? 128) + 2) / a.v4.ratio
+            : a.kind === "dsa"
+              ? indexerBytesPerTokenLayer(a) / v4IndexRatio
+              : (idxDim * (a.indexerKvElemBytes ?? 2)) / kpool;
       const completePools = Math.floor(histLen / kpool);
       const tailTokens = histLen % kpool;
       const topKPools = kpool > 1 ? Math.ceil(topK / kpool) : topK;
@@ -1111,7 +1113,12 @@ function mapOperatorToSteps(
       const seqCount = ctx.phase === "decode" ? batch : 1;
       const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
       const winCap = a.slidingWindow;
-      const sparseCap = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined);
+      // V4 C128 (ratio === 128) is a dense 128:1 landmark compressor with no index / Top-K selection.
+      const rawSparseCap =
+        a.v4 && a.v4.ratio === 128
+          ? undefined
+          : (a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined));
+      const sparseCap = rawSparseCap;
       const srcCompressRatio =
         ctx.kvMode === "compressed_kv"
           ? a.v4
@@ -1148,30 +1155,43 @@ function mapOperatorToSteps(
       const dv = mla ? (a.vHeadDim ?? 128) : a.headDim;
       localOut = fmtShape([T, localQHeads, dv]);
 
+      let attendedSlots = effectiveHist;
+      let hasSeparateLocalWindow = false;
+      let winHist = 0;
       if (ctx.kvMode === "shared_kv") {
-        const winHist =
-          a.kvSharedFrom !== undefined && winCap === undefined ? 0 : Math.min(histLen, winCap ?? 128);
+        hasSeparateLocalWindow = !(a.kvSharedFrom !== undefined && winCap === undefined);
+        winHist = hasSeparateLocalWindow ? Math.min(histLen, winCap ?? 128) : 0;
         kvTrafficBytes = Math.round(
           (effectiveHist * ctx.sharedSourceKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) *
             seqCount,
         );
+        attendedSlots = effectiveHist / srcCompressRatio + winHist;
       } else if (ctx.kvMode === "sliding_window") {
         kvTrafficBytes = Math.round(effectiveHist * ctx.localWindowSlotBytesPerRank * seqCount);
       } else if (ctx.kvMode === "compressed_kv" && winCap) {
-        const winHist = Math.min(histLen, winCap);
+        hasSeparateLocalWindow = true;
+        winHist = Math.min(histLen, winCap);
         kvTrafficBytes = Math.round(
           (effectiveHist * ctx.mainKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) * seqCount,
         );
+        attendedSlots = effectiveHist / srcCompressRatio + winHist;
       } else {
         kvTrafficBytes = Math.round(effectiveHist * ctx.mainKvPerTokPerRank * seqCount);
+        if (srcCompressRatio > 1) attendedSlots = effectiveHist / srcCompressRatio;
       }
 
+      const prefillMainPairs = usePooledSparse
+        ? causalPooledSparsePairs(T, attnKpool, topKPools)
+        : srcCompressRatio > 1
+          ? sparseCap !== undefined
+            ? causalPooledSparsePairs(T, srcCompressRatio, sparseCap)
+            : causalPooledPairs(T, srcCompressRatio)
+          : causalWindowPairs(T, ctx.kvMode === "sliding_window" ? winCap : sparseCap);
+      const prefillWinPairs = hasSeparateLocalWindow ? causalWindowPairs(T, winCap ?? 128) : 0;
       const pairs =
-        (ctx.phase === "prefill"
-          ? usePooledSparse
-            ? causalPooledSparsePairs(T, attnKpool, topKPools)
-            : causalWindowPairs(T, ctx.kvMode === "sliding_window" ? winCap : sparseCap)
-          : batch * effectiveHist) / dcpDiv;
+        ctx.phase === "prefill"
+          ? (prefillMainPairs + prefillWinPairs) / dcpDiv
+          : batch * ((attendedSlots - winHist) / dcpDiv + winHist);
       flops = 2 * pairs * localQHeads * (dh + dv);
 
       kvSummary =
@@ -1504,9 +1524,13 @@ export function buildLayerExecution(
   const effectivePp = sharded ? pp : 1;
   const effectiveDp = sharded ? dp : 1;
   const effectivePcp = sharded ? pcp : 1;
-  const effectiveDcp =
-    sharded && rawDcp > 1 && effectiveTp % rawDcp === 0 ? Math.min(effectiveTp, rawDcp) : 1;
-  const tpHeadGroups = Math.max(1, Math.floor(effectiveTp / effectiveDcp));
+  // MLA / SFA / V4 / V4.1 single-latent caches allow DCP to span TP × PCP; multi-head GQA subdivides TP.
+  const dcpDomain =
+    a.numKvHeads <= 1 || a.kvLoraRank !== undefined || a.v4 || a.v41
+      ? effectiveTp * effectivePcp
+      : effectiveTp;
+  const effectiveDcp = sharded && rawDcp > 1 && dcpDomain % rawDcp === 0 ? Math.min(dcpDomain, rawDcp) : 1;
+  const tpHeadGroups = Math.max(1, Math.floor(effectiveTp / Math.min(effectiveTp, effectiveDcp)));
   const enableSharedExpertDp = Boolean(sharded && config.enableSharedExpertDp);
   const totalWidth = sharded
     ? Math.max(

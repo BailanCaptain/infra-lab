@@ -11,6 +11,7 @@ import {
   MIB,
 } from "../../sim/modelspec/deployCalculator";
 import { executionCounts } from "../../sim/modelspec/executionSchedule";
+import { globalKvLayout } from "../../sim/modelspec/pdPayload";
 import { kvDtypeBytes } from "../../sim/modelspec/precisions";
 import type { AttentionSpec, MlpSpec, ModelSpec } from "../../sim/modelspec/types";
 import { selectMoeCommMethod } from "../../sim/rules/moeComm";
@@ -121,9 +122,12 @@ export function resolveCedOrV4LatentSummary(plan: DeployPlanReport): CedOrV4Late
     };
   }
 
+  const logicalV4Whole = globalKvLayout(plan, kvElemBytes).kvBytesPerTokenGlobal;
   const v4WholeBytes = Math.max(
     1,
-    fourQuestions.q2Capacity.kvBytesPerTokenPerRank * Math.max(1, inputSummary.dcpSize),
+    logicalV4Whole > 0
+      ? logicalV4Whole
+      : fourQuestions.q2Capacity.kvBytesPerTokenPerRank * Math.max(1, inputSummary.dcpSize),
   );
   return {
     kind: "v4",

@@ -2840,7 +2840,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(glmDefaultKpoolPlan.fourQuestions.q2Capacity.feasible).toBe(true);
     expect(glmDefaultKpoolPlan.fourQuestions.q4Recommendation.feasible).toBe(true);
 
-    // 15. Round-6 P2-4: PP=2 DeepSeek DSpark token reconciliation matches with and without restated budget line (736,744 tokens)
+    // 15. Round-6 P2-4: PP=2 DeepSeek DSpark token reconciliation matches unified min_num_blocks pool with and without restated budget line (273,658 tokens)
     const dsPp2Dspark = evaluateDeployPlan({
       model: externalDraft,
       speculativeConfig: { method: "dspark", num_speculative_tokens: 5 },
@@ -2862,17 +2862,18 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     });
     const recNoBudget = reconcileStartupLog(
       dsPp2Dspark,
-      parseAscendStartupLog("INFO [kv_cache_utils.py:2396] NPU KV cache size: 736,744 tokens"),
+      parseAscendStartupLog("INFO [kv_cache_utils.py:2396] NPU KV cache size: 273,658 tokens"),
     );
     const recSameBudget = reconcileStartupLog(
       dsPp2Dspark,
       parseAscendStartupLog(
         [
           "INFO [worker.py:950] Free memory on device (63.50/64.00 GiB) on startup. Desired GPU memory utilization is (0.685, 43.84 GiB).",
-          "INFO [kv_cache_utils.py:2396] NPU KV cache size: 736,744 tokens",
+          "INFO [kv_cache_utils.py:2396] NPU KV cache size: 273,658 tokens",
         ].join("\n"),
       ),
     );
+    expect(recNoBudget.byKey.kvTokens.predictedPoint).toBe(273_658);
     expect(recNoBudget.byKey.kvTokens.predictedPoint).toBe(recSameBudget.byKey.kvTokens.predictedPoint);
     expect(recNoBudget.byKey.kvTokens.status).toBe("within-interval");
     expect(recSameBudget.byKey.kvTokens.status).toBe("within-interval");

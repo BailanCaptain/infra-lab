@@ -1513,7 +1513,9 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
               return vl.activationPeakBytes + vl.ecCachePoolBytes;
             })()
           : 0;
-      return recStages.allStages.every(({ stage: st, w: sw, kvState: sk }) => {
+      let minUsableLow = Number.POSITIVE_INFINITY;
+      let maxBlocksRequired = 0;
+      const stagesPass = recStages.allStages.every(({ stage: st, w: sw, kvState: sk }) => {
         const stVisionAct = st.stageIndex === 0 ? recVisionStage0Runtime : 0;
         if (sw.lowBytes >= candRequested || sw.pointBytes + recAct.pointBytes + stVisionAct >= candRequested)
           return false;
@@ -1535,11 +1537,15 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
           : Math.max(sk.totalFixedLinearStateBytes, sk.perSeqFixedLinearStateBytes);
         const minOne = (bMax > 0 ? (bMax + 1) * bBytes : 0) + skUnpooledLinMin;
         if (poolLow < minOne || poolPt < minOne) return false;
-        if (bMax > 0) {
-          return Math.max(0, Math.floor((poolLow - sk.totalFixedLinearStateBytes) / bBytes) - 1) >= bMax;
+        if (bBytes > 0) {
+          const usableLow = Math.max(0, Math.floor((poolLow - sk.totalFixedLinearStateBytes) / bBytes) - 1);
+          minUsableLow = Math.min(minUsableLow, usableLow);
+          maxBlocksRequired = Math.max(maxBlocksRequired, bMax);
+          return usableLow >= bMax;
         }
         return true;
       });
+      return stagesPass && (maxBlocksRequired === 0 || minUsableLow >= maxBlocksRequired);
     };
 
     q4 = buildRecommendation({

@@ -367,4 +367,96 @@ describe("Pareto & Analytical Latency Physics (P1-05, P1-06, P2-07, P2-08, P3-06
     expect(longOut.estimatedTtftMs).toBeLessThanOrEqual(shortOut.estimatedTtftMs);
     expect(longOut.estimatedTpotMs).toBeGreaterThan(shortOut.estimatedTpotMs);
   });
+
+  it("GPT-6.3 Review #3, #4, #5: uses exact [DP,PP,PCP,TP] node locality for EP/PP, stays invariant to reference decodeBatchSize, and respects maxNumBatchedTokens < 256", () => {
+    // #3: Qwen3-30B-A3B on 950PR (8 cards/node), TP4 PP2 DP2 EP: Stage-0 EP spans [0..3, 8..11] (cross-node RoCE) while PP 0->1 stays intra-node
+    const moePpDp = evaluateDeployPlan({
+      model: "qwen3-30b-a3b",
+      cardId: "950pr-128g",
+      tpSize: 4,
+      ppSize: 2,
+      dpSize: 2,
+      enableEp: true,
+      skipRecommendation: true,
+    });
+    const crossNodeEp = evaluateColocatedPhysics({
+      plan: moePpDp,
+      replicaCount: 1,
+      concurrency: 16,
+      inputLen: 2048,
+      outputLen: 128,
+      cardsPerNode: 8,
+    });
+    const singleBigNode = evaluateColocatedPhysics({
+      plan: moePpDp,
+      replicaCount: 1,
+      concurrency: 16,
+      inputLen: 2048,
+      outputLen: 128,
+      cardsPerNode: 16,
+    });
+    expect(crossNodeEp.estimatedTtftMs).toBeGreaterThan(singleBigNode.estimatedTtftMs + 50);
+
+    // #4: Reference decodeBatchSize (1 vs 32) on evaluateDeployPlan must not change workload-sweep TPOT/throughput
+    const refBatch1 = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      tpSize: 1,
+      weightPrecision: "bf16",
+      enforceEager: true,
+      maxNumSeqs: 256,
+      decodeBatchSize: 1,
+      skipRecommendation: true,
+    });
+    const refBatch32 = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      tpSize: 1,
+      weightPrecision: "bf16",
+      enforceEager: true,
+      maxNumSeqs: 256,
+      decodeBatchSize: 32,
+      skipRecommendation: true,
+    });
+    const m1 = evaluateColocatedPhysics({
+      plan: refBatch1,
+      replicaCount: 1,
+      concurrency: 32,
+      inputLen: 1024,
+      outputLen: 256,
+      cardsPerNode: 8,
+    });
+    const m32 = evaluateColocatedPhysics({
+      plan: refBatch32,
+      replicaCount: 1,
+      concurrency: 32,
+      inputLen: 1024,
+      outputLen: 256,
+      cardsPerNode: 8,
+    });
+    expect(m1.estimatedTpotMs).toBeCloseTo(m32.estimatedTpotMs, 6);
+    expect(m1.estimatedThroughputTokPerSec).toBeCloseTo(m32.estimatedThroughputTokPerSec, 6);
+
+    // #5: maxNumBatchedTokens=64 chunks a 2,048-token prompt into 32 passes (exceeding 32-pass MLP HBM read floor 217.43 ms)
+    const smallBudget = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "950pr-128g",
+      tpSize: 1,
+      weightPrecision: "bf16",
+      weightNzMode: 0,
+      enforceEager: true,
+      maxNumBatchedTokens: 64,
+      maxNumSeqs: 32,
+      skipRecommendation: true,
+    });
+    const smallBudgetRes = evaluateColocatedPhysics({
+      plan: smallBudget,
+      replicaCount: 1,
+      concurrency: 1,
+      inputLen: 2048,
+      outputLen: 16,
+      cardsPerNode: 8,
+    });
+    expect(smallBudgetRes.estimatedTtftMs).toBeGreaterThan(217.43);
+  });
 });
