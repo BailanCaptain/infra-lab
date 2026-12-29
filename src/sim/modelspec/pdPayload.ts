@@ -111,7 +111,7 @@ export function handoffPayload(pd: PdDeployPlanReport, tokens: number) {
   };
 }
 
-/** MooncakeConnectorV1 at c09d3e20, 8b228fa5, 7f89bbb5 and 4fdaeb39:
+/** MooncakeConnectorV1 at 4fdaeb39 and d9945916:
  * _state_prefill_token_count leaves the last prompt token to D for compressed
  * caches or a state group. For plain attention D replays one token. */
 export function pullBoundary(pd: PdDeployPlanReport, input: number) {

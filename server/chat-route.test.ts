@@ -1181,6 +1181,7 @@ it("runs deterministic analysis on /api/wiki/chat, streams toolEvidence, injects
   expect(ev.kind).toBe("deploy");
   expect(ev.outputSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(ev.keyMetrics.modelId).toBe("qwen3-8b");
+  expect(ev.keyMetrics.ruleVersion).toBe("v0.34.0");
 
   const sysIdx = seenRequests[0]!.args.indexOf("--append-system-prompt");
   expect(sysIdx).toBeGreaterThanOrEqual(0);
@@ -1193,7 +1194,7 @@ it("runs deterministic analysis on /api/wiki/chat, streams toolEvidence, injects
   const savedV2 = JSON.parse(readFileSync(join(f.root, `wiki/_jobs/answers/${answerId}.json`), "utf8"));
   expect(savedV2.schemaVersion).toBe(2);
   expect(savedV2.toolEvidence).toHaveLength(1);
-  expect(savedV2.toolEvidence[0].outputSha256).toBe(ev.outputSha256);
+  expect(savedV2.toolEvidence[0]).toEqual(ev);
 
   // Also verify Codex provider receives ToolEvidenceV1 in stdin and doctor analysis works end-to-end
   f.write("wiki/sync.config.local.json", JSON.stringify({ chatProvider: "codex" }));
@@ -1211,6 +1212,9 @@ it("runs deterministic analysis on /api/wiki/chat, streams toolEvidence, injects
   const doctorBody = await doctorRes.text();
   const doctorEv = frame(doctorBody, "toolEvidence");
   expect(doctorEv.kind).toBe("doctor");
+  expect(doctorEv.sanitizedInput.version).toBe("v0.30.0");
+  expect(doctorEv.keyMetrics.ruleVersion).toBe("v0.34.0");
+  expect(doctorEv).not.toHaveProperty("versionProvenance");
   expect(doctorEv.keyMetrics.hasBlockers).toBe(true);
   expect(seenRequests[1]!.stdin).toContain("ToolEvidenceV1");
   expect(seenRequests[1]!.stdin).toContain(doctorEv.outputSha256);

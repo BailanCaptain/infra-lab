@@ -25,7 +25,7 @@ function makeMiniWorkspace(): string {
   mkdirSync(join(root, "scripts/wiki"), { recursive: true });
   mkdirSync(join(root, "src/content/wiki"), { recursive: true });
   writeFileSync(join(root, "wiki/HANDBOOK.md"), handbookFixture(), "utf8");
-  writeFileSync(join(root, "wiki/versions.json"), '{"active":["v0.30.0"]}\n', "utf8");
+  writeFileSync(join(root, "wiki/versions.json"), '{"activeWindow":["releases/v0.34.0","main"]}\n', "utf8");
   writeFileSync(
     join(root, "wiki/concepts/alpha.md"),
     [
@@ -45,7 +45,7 @@ function makeMiniWorkspace(): string {
     ].join("\n"),
     "utf8",
   );
-  writeFileSync(join(root, "wiki/slices/alpha.yaml"), "pageId: alpha\nbaseline: releases/v0.30.0\n", "utf8");
+  writeFileSync(join(root, "wiki/slices/alpha.yaml"), "pageId: alpha\nbaseline: releases/v0.34.0\n", "utf8");
   writeFileSync(
     join(root, "wiki/diagrams/demo.svg"),
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>\n',
@@ -81,7 +81,7 @@ describe("vitest-reader-cache content-hash invalidation & corruption safety", ()
     expect(kAfterPage).not.toBe(kBeforeMtime);
 
     // 2. versions.json edit invalidates
-    writeFileSync(join(root, "wiki/versions.json"), '{"active":["v0.34.0"]}\n', "utf8");
+    writeFileSync(join(root, "wiki/versions.json"), '{"activeWindow":["releases/v0.34.1","main"]}\n', "utf8");
     const kAfterVersions = await computeReaderVirtualCacheKey(root);
     expect(kAfterVersions).not.toBe(kAfterPage);
 

@@ -1,6 +1,6 @@
 /**
- * Rebuild the workbench's offline evidence from the same four immutable
- * checkouts as the knowledge base. No wiki pages, network or worktrees.
+ * Rebuild the workbench's offline evidence from the active pins in ASCEND_TARGET_VERSIONS
+ * (releases/v0.34.0 and main). No wiki pages, network or worktrees.
  * Fail on changed layouts so a missing column can never shift a checkmark.
  */
 import { execFileSync } from "node:child_process";
@@ -93,8 +93,9 @@ function required(s: string, re: RegExp) {
   return found;
 }
 for (const version of ASCEND_TARGET_VERSIONS) {
-  const ref: string = seed.refs[version === "main" ? "main" : "releases/" + version];
-  if (!/^[\da-f]{40}$/.test(ref)) throw Error("Missing pin for " + version);
+  const target = version === "main" ? version : `releases/${version}`;
+  const ref: string = seed.refs[target];
+  if (!/^[\da-f]{40}$/.test(ref)) throw Error("Missing pin for " + target);
   const read = (path: string) =>
     execFileSync("git", ["-C", seed.path, "show", ref + ":" + path], {
       encoding: "utf8",

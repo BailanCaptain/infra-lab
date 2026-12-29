@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WikiPage } from "./pages";
 import { configuredPins, configuredRefs } from "./repo-roots";
+import { SIMULATED_WAVE3_REGISTRY } from "./version-registry.fixture";
 import {
   activeVersionWindow,
   compareRange,
@@ -9,6 +10,7 @@ import {
   resolveVersionSha,
   retiredWindowRegex,
   VERSION_REGISTRY,
+  versionRegistrySchema,
   withVerified,
 } from "./versions";
 
@@ -112,8 +114,7 @@ describe("withVerified", () => {
       "---",
       "id: p",
       "verified:",
-      "  - releases/v0.30.0",
-      "  - releases/v0.32.0rc",
+      "  - releases/v0.34.0",
       'evidence: "C"',
       'updated: "2026-10-01"',
       "---",
@@ -121,15 +122,13 @@ describe("withVerified", () => {
       "正文",
       "",
     ].join("\n");
-    const updated = withVerified(block, ["releases/v0.34.0", "releases/v0.30.0", "main"]);
-    expect(updated).toContain(
-      'verified:\n  - releases/v0.30.0\n  - releases/v0.32.0rc\n  - releases/v0.34.0\n  - main\nevidence: "C"',
-    );
+    const updated = withVerified(block, ["releases/v0.34.0", "main"]);
+    expect(updated).toContain('verified:\n  - releases/v0.34.0\n  - main\nevidence: "C"');
     expect(withVerified(updated, ["main"])).toBe(updated);
 
     const blockCrlf = block.replace(/\n/g, "\r\n");
     expect(withVerified(blockCrlf, ["main"])).toContain(
-      "verified:\r\n  - releases/v0.30.0\r\n  - releases/v0.32.0rc\r\n  - main\r\nevidence",
+      "verified:\r\n  - releases/v0.34.0\r\n  - main\r\nevidence",
     );
   });
 });
@@ -139,12 +138,28 @@ describe("wiki/versions.json single version registry", () => {
     const refs = configuredRefs(process.cwd());
     const pins = configuredPins(process.cwd());
 
-    expect(activeVersionWindow()).toEqual([
-      "releases/v0.30.0",
-      "releases/v0.32.0rc",
-      "releases/v0.34.0",
-      "main",
-    ]);
+    // The live seeds and registry move together during Wave 3. Keep validating both before and after that merge.
+    const window = activeVersionWindow();
+    expect(VERSION_REGISTRY.baseline).toBe(window[0]);
+    expect(window).toEqual(
+      VERSION_REGISTRY.baseline === "releases/v0.30.0"
+        ? ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+        : ["releases/v0.34.0", "main"],
+    );
+    expect(Object.keys(VERSION_REGISTRY.versions).sort()).toEqual([...window].sort());
+    const retired = retiredWindowRegex();
+    for (const ref of window) {
+      expect(retired.test(ref), ref).toBe(false);
+      for (const sha of Object.values(VERSION_REGISTRY.versions[ref]!.repos)) {
+        expect(retired.test(sha), sha).toBe(false);
+      }
+    }
+    if (VERSION_REGISTRY.baseline === "releases/v0.34.0") {
+      expect(VERSION_REGISTRY.exceptions["ascend-910b3-measured"]).toBeDefined();
+      for (const { ref, versionPattern } of SIMULATED_WAVE3_REGISTRY.retired) {
+        expect(VERSION_REGISTRY.retired).toContainEqual(expect.objectContaining({ ref, versionPattern }));
+      }
+    }
 
     for (const ref of VERSION_REGISTRY.activeWindow) {
       const entry = VERSION_REGISTRY.versions[ref]!;
@@ -165,8 +180,25 @@ describe("wiki/versions.json single version registry", () => {
   });
 
   it("derives retiredWindowRegex matching retired tags/SHAs while never retiring active versions or Exception B", () => {
-    const re = retiredWindowRegex();
+    const reg = versionRegistrySchema.parse(SIMULATED_WAVE3_REGISTRY);
+    expect(reg.baseline).toBe("releases/v0.34.0");
+    expect(activeVersionWindow(reg)).toEqual(["releases/v0.34.0", "main"]);
+    expect(reg.exceptions["ascend-910b3-measured"]?.allowedShas).toEqual([
+      "c09d3e20",
+      "ced6857a",
+      "8d6180e2",
+    ]);
+    const re = retiredWindowRegex(reg);
     for (const sample of [
+      "v0.30",
+      "v0.30.0",
+      "v0.32",
+      "v0.32.0rc",
+      "v0.32.0rc3",
+      "c09d3e20",
+      "ced6857a",
+      "8b228fa5",
+      "5df63a72",
       "v0.23.0",
       "0.26.0rc",
       "v0.30.0rc2",
@@ -178,7 +210,17 @@ describe("wiki/versions.json single version registry", () => {
     ]) {
       expect(re.test(sample), sample).toBe(true);
     }
-    for (const active of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "c09d3e20", "0fc695fc", "db701c1f"]) {
+    for (const active of [
+      "0.30",
+      "0.32",
+      "0.30.0",
+      "0.32.0rc",
+      "v0.34.0",
+      "main",
+      "4fdaeb39",
+      "0fc695fc",
+      "db701c1f",
+    ]) {
       expect(re.test(active), active).toBe(false);
     }
   });
@@ -188,19 +230,19 @@ describe("wiki/versions.json single version registry", () => {
       "---",
       "id: demo",
       "verified: # tracked active window",
-      "  - releases/v0.30.0",
+      "  - releases/v0.34.0",
       '"evidence": C',
       "---",
       "body",
     ].join("\n");
-    const updated = withVerified(raw, ["releases/v0.34.0"]);
+    const updated = withVerified(raw, ["main"]);
     expect(updated).toBe(
       [
         "---",
         "id: demo",
         "verified:",
-        "  - releases/v0.30.0",
         "  - releases/v0.34.0",
+        "  - main",
         '"evidence": C',
         "---",
         "body",
@@ -210,13 +252,13 @@ describe("wiki/versions.json single version registry", () => {
     const quotedKeyRaw = [
       "---",
       "id: demo",
-      '"verified": ["releases/v0.30.0"]',
+      '"verified": ["releases/v0.34.0"]',
       "evidence: C",
       "---",
       "body",
     ].join("\n");
-    const quotedUpdated = withVerified(quotedKeyRaw, ["releases/v0.34.0"]);
+    const quotedUpdated = withVerified(quotedKeyRaw, ["main"]);
     expect(quotedUpdated.match(/verified/g)).toHaveLength(1);
-    expect(quotedUpdated).toContain('verified: ["releases/v0.30.0", "releases/v0.34.0"]');
+    expect(quotedUpdated).toContain('verified: ["releases/v0.34.0", "main"]');
   });
 });

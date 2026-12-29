@@ -1051,7 +1051,7 @@ export function runPdWorkbenchSimulation(
     ? [
         pdGatewayConfig.policy === "round-robin-proxy"
           ? "P/D 网关采用轮询 Proxy 教学仿真：双独立零基游标（prefillOrdinal / handoffOrdinal）固定目标，实例本地排队，局部阻塞不拖停其他实例。"
-          : "采用负载与 KV 水位感知的教学仿真。评分参考仓库收录的 vLLM v0.30.0 DP 路由公式。当前流量未建模共享前缀，前缀亲和不参与决策。Controller 生命周期管理与故障隔离不在本次仿真范围内。",
+          : "采用负载与 KV 水位感知的教学仿真。评分参考仓库收录的 vLLM v0.34.0 DP 路由公式。当前流量未建模共享前缀，前缀亲和不参与决策。Controller 生命周期管理与故障隔离不在本次仿真范围内。",
         "网关模式下每台 D 实例拥有独立串行的跨池拉取链路（带宽按单链路配置值），D 先完成目的接收块预留再发起 RDMA READ，传输完成即时 DONE/ACK 释放 P 源块。",
       ]
     : [];

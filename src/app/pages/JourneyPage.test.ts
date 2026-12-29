@@ -51,12 +51,15 @@ describe("溪谷推理工坊正式入口", () => {
     });
   });
 
-  it("202 个现场节点都能由工作台正式协议读取，保留模型与来源", () => {
+  it("212 个现场节点都能由工作台正式协议读取，保留模型与来源", () => {
+    expect(sites).toHaveLength(212);
     for (const site of sites) {
       const link = workshopLink(site);
       expect(link, site.id).not.toContain("tab=calculator");
       const { params, parsed } = restored(link);
       expect(params.get("fromPage"), site.id).toBe(site.id);
+      const main = site.id.startsWith("rfork") || site.id === "npu-op-timeout-seconds-b0b26172f243";
+      expect(parsed.version, site.id).toBe(main ? "main" : "v0.34.0");
       expect(parsed.presetId, site.id).toBe(params.get("preset"));
       expect(parsed.cardId, site.id).toBe(params.get("card"));
       expect(parsed.weightPrecision, site.id).toBe(params.get("precision"));

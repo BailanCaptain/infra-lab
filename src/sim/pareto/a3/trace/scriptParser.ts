@@ -548,6 +548,14 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "kv-cache-dtype": {
+        if (rawVal === "hif8") {
+          const warning =
+            "--kv-cache-dtype hif8 自 v0.34.0 起可用，工作台尚未建模 hif8 KV 容量，已回退到 auto 估算。";
+          warnings.push(warning);
+          overrides.kvCacheDtype = "auto";
+          rejectUnmodeled(displayName, rawVal, line, warning);
+          return;
+        }
         if (!VALID_KV_CACHE_DTYPES.has(rawVal as KvCacheDtype)) {
           rejectUnmodeled(
             displayName,
@@ -717,6 +725,20 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         );
         return;
       }
+      case "additional-config.scheduler_config.batch_job_sched_config.enabled": {
+        const enabled = parseBoolScalar(rawVal);
+        overrides.batchJobSchedEnabled = enabled;
+        pushEntry(
+          displayName,
+          rawVal,
+          enabled,
+          line,
+          "checked-only",
+          "批作业调度",
+          "检查与短请求优先的互斥条件",
+        );
+        return;
+      }
       case "additional-config.scheduler_config.short_request_first_config.enabled": {
         srfEnabled = parseBoolScalar(rawVal);
         pushEntry(
@@ -726,7 +748,7 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
           line,
           "modeled",
           "短请求优先队列重排",
-          "启用 vLLM-Ascend v0.30.0 等待队列 5 桶重排（短提示词优先入批）",
+          "启用 vLLM-Ascend 短请求优先等待队列（短提示词优先入批）",
         );
         return;
       }
@@ -953,17 +975,9 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "VLLM_USE_V2_MODEL_RUNNER": {
-        const b = parseBoolScalar(rawVal);
-        overrides.useV2ModelRunner = b;
-        pushEntry(
-          displayName,
-          rawVal,
-          b,
-          line,
-          "checked-only",
-          "ModelRunner V2 兼容性检查",
-          "核对特性兼容规则，不凭空假设 Host 执行器加速比",
-        );
+        const warning = "VLLM_USE_V2_MODEL_RUNNER 已废弃，v0.34.0+ 无条件使用 MRV2，已忽略该开关。";
+        warnings.push(warning);
+        pushEntry(displayName, rawVal, rawVal, line, "checked-only", "旧版 Model Runner 开关", warning);
         return;
       }
       case "ASCEND_RT_VISIBLE_DEVICES": {
@@ -998,6 +1012,7 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "scheduling-policy": {
+        overrides.schedulingPolicy = rawVal;
         const tier: ScriptParamModelingTier = rawVal === "fcfs" ? "checked-only" : "unmodeled";
         pushEntry(
           displayName,
@@ -1061,6 +1076,8 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         return;
       }
       case "kv-transfer-config.kv_role": {
+        if (rawVal === "kv_producer" || rawVal === "kv_consumer" || rawVal === "kv_both")
+          overrides.kvRole = rawVal;
         if (rawVal === "kv_producer") detectedPdRole = "prefill";
         else if (rawVal === "kv_consumer") detectedPdRole = "decode";
         pushEntry(
@@ -1149,7 +1166,28 @@ export function parseWorkbenchScript(scriptText: string): ParsedWorkbenchScript 
         }
       }
     };
-    walk(parsed as Record<string, unknown>, stem);
+    const root = parsed as Record<string, unknown>;
+    if (stem === "additional-config") {
+      // SchedulerConfig.from_additional_config (4fdaeb39 ascend_config.py#L1815-L1841)
+      // prefers the nested subconfig as a whole over its deprecated top-level form.
+      const scheduler = root.scheduler_config;
+      if (
+        scheduler === undefined ||
+        (scheduler && typeof scheduler === "object" && !Array.isArray(scheduler))
+      ) {
+        const nested = (scheduler ?? {}) as Record<string, unknown>;
+        for (const key of ["short_request_first_config", "batch_job_sched_config"]) {
+          if (!Object.hasOwn(root, key)) continue;
+          if (!Object.hasOwn(nested, key)) nested[key] = root[key];
+          delete root[key];
+          root.scheduler_config = nested;
+          warnings.push(
+            `additional_config.${key} 已弃用，请使用 additional_config.scheduler_config.${key}，嵌套配置优先。`,
+          );
+        }
+      }
+    }
+    walk(root, stem);
   };
 
   for (const stmt of statements) {

@@ -95,7 +95,7 @@ function perLayerFfnActiveParams(params: ParamBreakdown, numLayers: number): num
   return params.perLayer[0]!.active - perLayerAttnParams(params, numLayers);
 }
 
-describe("Wiki-to-Calculator Automated Parity (v0.30.0 Core Concept Pages)", () => {
+describe("Wiki-to-Calculator Automated Parity (v0.34.0 Core Concept Pages)", () => {
   const q8Spec = getPresetSpec("qwen3-8b");
   const q30Spec = getPresetSpec("qwen3-30b-a3b");
   const q06Spec = getPresetSpec("qwen3-0.6b");
@@ -106,10 +106,10 @@ describe("Wiki-to-Calculator Automated Parity (v0.30.0 Core Concept Pages)", () 
   const q30Kv = analyzeKvPerToken(q30Spec, 2);
   const q06Kv = analyzeKvPerToken(q06Spec, 2);
 
-  it("verifies all 5 audited core Wiki pages carry releases/v0.30.0 verification", () => {
+  it("verifies all 5 audited core Wiki pages carry releases/v0.34.0 verification", () => {
     for (const slug of ["hf-model-anatomy", "gqa", "moe", "kv-cache", "kv-cache-memory-profiling"] as const) {
       const page = readConceptPage(slug);
-      expect(page.verified, `${slug}.md must be verified on releases/v0.30.0`).toContain("releases/v0.30.0");
+      expect(page.verified, `${slug}.md must be verified on releases/v0.34.0`).toContain("releases/v0.34.0");
     }
   });
 

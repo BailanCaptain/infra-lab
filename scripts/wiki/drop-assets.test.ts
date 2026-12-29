@@ -33,7 +33,7 @@ describe("validateDropAssets teaching standard & line numbers", () => {
           "",
           "## 对照源码",
           "",
-          "### 四版本核验矩阵",
+          "### 双版本核验矩阵",
           "",
           "实现锚点 [C1]。",
           "",

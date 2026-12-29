@@ -26,14 +26,9 @@ function projectGroups(
   return { count, slots: Math.max(0, ...sizes) };
 }
 
-/** Ascend head-parallel KDA shards full states across TP × PCP. Older
- * Glm5Next used TP alone. Non-recurrent attention still uses its own TP.
- * vllm-ascend@8b228fa5 models/glm5next/model.py:944, @4fdaeb39 ops/head_parallel.py:23. */
-export function linearShards(spec: ModelSpec, version: string, tp: number, pcp: number) {
-  const modern = version === "v0.34.0" || version === "main";
-  const headParallel = spec.layers[0]?.attentionResidual
-    ? modern
-    : spec.modelType.startsWith("glm5_next") && (modern || version === "v0.32.0rc");
+/** Head-parallel KDA shards states across TP × PCP (4fdaeb39 ops/head_parallel.py). */
+export function linearShards(spec: ModelSpec, _version: string, tp: number, pcp: number) {
+  const headParallel = spec.layers[0]?.attentionResidual || spec.modelType.startsWith("glm5_next");
   return tp * (headParallel ? pcp : 1);
 }
 
@@ -49,7 +44,7 @@ export function fullPageToken(attn: AttentionSpec, tp: number, elem: number) {
 }
 
 /** GQA and QSA store K and V at the local head width. The QSA index is replicated.
- * vllm@ced6857a platforms/interface.py aligns attention pages to a GDN state.
+ * vllm@62d4bc3c platforms/interface.py aligns attention pages to a GDN state.
  * vllm-ascend@4fdaeb39 models/qwen4_exp/model.py L214–226 excludes PLE
  * from alignment. Ascend's QSA kernel works on 128-token subpages.
  */
@@ -72,7 +67,7 @@ export function hybridBlockSize(
   return roundUp(Math.max(base, Math.ceil(state / token)), alignment);
 }
 
-/** vllm@ced6857a v1/core/kv_cache_utils.py L1528–1576. Form groups
+/** vllm@62d4bc3c v1/core/kv_cache_utils.py L1528–1576. Form groups
  * globally, then project interleaved state layers onto each PP stage.
  * Only the widest local group allocates pages. Even a group with no
  * layers on this rank retains its global scheduler block table (L2593–2614).

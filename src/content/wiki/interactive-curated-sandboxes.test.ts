@@ -341,7 +341,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     }
   });
 
-  it("7. MemProfWaterfallInteractive：TP 扩图递增、150 MiB 口径与 v0.30.0 group_name 1,250 MiB vs 450 MiB 下界", () => {
+  it("7. MemProfWaterfallInteractive：TP 扩图递增、150 MiB 口径与 v0.34.0 group_name 1,250 MiB vs 450 MiB 下界", () => {
     const tp1 = computeMemProfWaterfallState(0.92, 1);
     expect([tp1.budgetGiB, tp1.kvPoolGiB, tp1.usableBlocks, tp1.headroomStatus]).toEqual([
       58.88,
@@ -371,7 +371,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     }
   });
 
-  it("8. CpInterleaveSlotsInteractive：v0.30.0 SFA 粒度放宽、普通 MLA 整除 tp×pcp、PD/KV 池整块覆写与零裸 #hex", () => {
+  it("8. CpInterleaveSlotsInteractive：v0.34.0 SFA 粒度放宽、普通 MLA 整除 tp×pcp、PD/KV 池整块覆写与零裸 #hex", () => {
     const pos8 = [0, 1, 2, 3, 4, 5, 6, 7];
     expect(_compute_dcp_slot_mapping).toBe(computeDcpSlotMapping);
     expect(computeDcpSlotMapping(pos8, 2, 1, 0)).toEqual([0, -1, 1, -1, 2, -1, 3, -1]);
@@ -380,7 +380,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     expect(() => computeDcpSlotMapping([0, 1], 2, 3, 0, undefined, 16)).toThrow(/整除/);
     expect(computePrefillHeadTailPairs(2).map((g) => g.causalPairs)).toEqual([18, 18]);
 
-    // v0.30.0 修复 1：SFA 复制索引默认放宽粒度（1 / 4 / 16 均原生生效），仅开启 PD/KV 池整块传输时覆写为 16
+    // v0.34.0 修复 1：SFA 复制索引默认放宽粒度（1 / 4 / 16 均原生生效），仅开启 PD/KV 池整块传输时覆写为 16
     const sfaDefaultGran1 = computeCpInterleaveState(4, 2, 2, 1, "sfa-sparse", 0, false);
     expect(sfaDefaultGran1.effectiveInterleaveSize).toBe(1);
     expect(sfaDefaultGran1.wholeBlockOverrodeInterleave).toBe(false);
@@ -390,7 +390,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     expect(sfaPdOverride.effectiveInterleaveSize).toBe(16);
     expect(sfaPdOverride.wholeBlockOverrodeInterleave).toBe(true);
 
-    // v0.30.0 修复 2：PCP > 1 时 parallel.py#L558-L571 统一要求 dcp ∈ {1, pcp, tp × pcp}
+    // v0.34.0 修复 2：PCP > 1 时 parallel.py#L558-L571 统一要求 dcp ∈ {1, pcp, tp × pcp}
     const illegalTp4Pcp2Dcp4 = computeCpInterleaveState(4, 2, 4, 1, "mla-gqa");
     expect(illegalTp4Pcp2Dcp4.isTopologyValid).toBe(false);
     expect(illegalTp4Pcp2Dcp4.upstreamValidDcpSizes).toEqual([1, 2, 8]);
@@ -411,7 +411,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
       "utf8",
     );
     expect([...cpSrc.matchAll(/#[0-9a-fA-F]{3,8}\b/g)]).toEqual([]);
-    expect(cpSrc).toContain("platform.py#L1650-L1712");
+    expect(cpSrc).toContain("platform.py#L2448-L2487");
     expect(cpSrc).not.toContain("<marker");
 
     for (const pid of CP_PRESET_IDS) {

@@ -151,7 +151,7 @@ export interface BundledDsparkSpec {
   vocabSize: number;
   /** DSpark 低秩马尔可夫偏置头配置 */
   markovHead: DsparkMarkovHeadSpec;
-  /** DSpark 置信头配置（驱动 MRV1/MRV2 动态验证预算） */
+  /** DSpark 置信头配置（驱动 MRV2 动态验证预算） */
   confidenceHead: DsparkConfidenceHeadSpec;
   /** HY4 / HY4-Flash DFLY hidden_correction SwiGLU adapter (5*H*H + 2*H). */
   dflyHiddenCorrection?: boolean;

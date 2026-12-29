@@ -9,19 +9,19 @@ import {
   type ActivationScheme,
   type CouplingCheckInput,
   type CudaGraphMode,
-  isAscendTargetVersion,
+  DEFAULT_RULE_VERSION,
   isV034OrMain,
   type KvRole,
   type ModelDtype,
   type RuleVersion,
 } from "../rules/types";
+import { normalizeAscendTargetVersionInput, type WireRuleVersion } from "../shared/doctorTraitContract";
 import {
   type AscendFieldPrimitiveSpec,
   type UpgradeTargetVersion,
   VALID_ASCEND_COMPILATION_KEYS,
   VALID_ASCEND_FUSION_KEYS,
   VALID_ASCEND_WARMUP_KEYS,
-  VALID_B1_PAGED_VERIFY_KEYS,
   VALID_BATCH_JOB_SCHED_KEYS,
   VALID_DYNAMIC_SPEC_KEYS,
   VALID_DYNTRA_LB_KEYS,
@@ -41,8 +41,17 @@ import {
   VALID_XLITE_GRAPH_KEYS,
 } from "./ascendConfigSchemaKeys";
 
+export function resolveDoctorVersion(version: WireRuleVersion = DEFAULT_RULE_VERSION): RuleVersion {
+  if (version === "rfork") return version;
+  const normalized = normalizeAscendTargetVersionInput(version);
+  if (!normalized.ok) throw new RangeError(normalized.reason);
+  return normalized.effectiveVersion;
+}
+
 export interface CliParseDiagnostic {
   code:
+    | "parse-ignored-eplb-fields"
+    | "parse-engram-endpoint-alias"
     | "parse-empty-command"
     | "parse-unterminated-quote"
     | "parse-invalid-json"
@@ -1484,7 +1493,7 @@ function normalizeCudaGraphMode(val: unknown): CudaGraphMode | undefined {
   return undefined;
 }
 
-const SPECULATIVE_MTP_MODEL_TYPES_V030: ReadonlySet<string> = new Set([
+const SPECULATIVE_MTP_MODEL_TYPES: ReadonlySet<string> = new Set([
   "deepseek_mtp",
   "dots3_note_mtp",
   "mimo_mtp",
@@ -1512,31 +1521,11 @@ const SPECULATIVE_MTP_MODEL_TYPES_V030: ReadonlySet<string> = new Set([
   "gemma4_mtp",
   "inkling_mtp",
   "glm5_next_mtp",
-]);
-
-const SPECULATIVE_MTP_MODEL_TYPES_MAIN: ReadonlySet<string> = new Set([
-  ...SPECULATIVE_MTP_MODEL_TYPES_V030,
   "nemotron3_5_transcribe_mtp",
   "step5_mtp",
 ]);
 
-const VALID_SPECULATIVE_METHODS_V030: ReadonlySet<string> = new Set([
-  "ngram",
-  "medusa",
-  "mlp_speculator",
-  "draft_model",
-  "suffix",
-  "custom_class",
-  "eagle",
-  "eagle3",
-  "extract_hidden_states",
-  "dflash",
-  "ngram_gpu",
-  "dspark",
-  ...SPECULATIVE_MTP_MODEL_TYPES_V030,
-]);
-
-const VALID_SPECULATIVE_METHODS_MAIN: ReadonlySet<string> = new Set([
+const VALID_SPECULATIVE_METHODS: ReadonlySet<string> = new Set([
   "ngram",
   "draft_model",
   "suffix",
@@ -1547,7 +1536,7 @@ const VALID_SPECULATIVE_METHODS_MAIN: ReadonlySet<string> = new Set([
   "dflash",
   "ngram_gpu",
   "dspark",
-  ...SPECULATIVE_MTP_MODEL_TYPES_MAIN,
+  ...SPECULATIVE_MTP_MODEL_TYPES,
 ]);
 
 export function parseSpeculativeIntValue(val: unknown): number | undefined {
@@ -1570,7 +1559,7 @@ export function parseSpeculativePydanticInt(val: unknown): number | undefined {
   return parseSpeculativeIntValue(val);
 }
 
-const ALLOWED_SPECULATIVE_CONFIG_KEYS_V030: ReadonlySet<string> = new Set([
+const ALLOWED_SPECULATIVE_CONFIG_KEYS: ReadonlySet<string> = new Set([
   "enforce_eager",
   "num_speculative_tokens",
   "model",
@@ -1604,10 +1593,6 @@ const ALLOWED_SPECULATIVE_CONFIG_KEYS_V030: ReadonlySet<string> = new Set([
   "enable_adaptive_verification",
   "draft_sample_method",
   "dspark_draft_topk",
-]);
-
-const ALLOWED_SPECULATIVE_CONFIG_KEYS_MAIN: ReadonlySet<string> = new Set([
-  ...ALLOWED_SPECULATIVE_CONFIG_KEYS_V030,
   "disable_lookahead_block_hashes",
   "draft_lm_head_quantization",
   "suffix_decoding_corpus_tokens",
@@ -1675,7 +1660,7 @@ export function inferEffectiveSpeculativeMethod(specConfig: Readonly<Record<stri
   const rawMethod = specConfig.method;
   if (rawMethod !== undefined && rawMethod !== null) {
     if (typeof rawMethod === "string") {
-      return SPECULATIVE_MTP_MODEL_TYPES_MAIN.has(rawMethod) ? "mtp" : rawMethod;
+      return SPECULATIVE_MTP_MODEL_TYPES.has(rawMethod) ? "mtp" : rawMethod;
     }
     return String(rawMethod);
   }
@@ -1716,9 +1701,8 @@ export function validateSpeculativeConfigSemantics(
   },
 ): string | null {
   const specConfig = normalizeSpeculativeConfigCliKeys(rawSpecConfig);
-  const isMain = (opts?.version ?? "v0.30.0") !== "v0.30.0";
-  const allowedKeys = isMain ? ALLOWED_SPECULATIVE_CONFIG_KEYS_MAIN : ALLOWED_SPECULATIVE_CONFIG_KEYS_V030;
-  const validMethods = isMain ? VALID_SPECULATIVE_METHODS_MAIN : VALID_SPECULATIVE_METHODS_V030;
+  const allowedKeys = ALLOWED_SPECULATIVE_CONFIG_KEYS;
+  const validMethods = VALID_SPECULATIVE_METHODS;
   const unknownSpecKeys = Object.keys(specConfig)
     .filter((k) => !allowedKeys.has(k))
     .sort();
@@ -1730,7 +1714,7 @@ export function validateSpeculativeConfigSemantics(
     specConfig.tensor_parallel_size !== undefined &&
     specConfig.tensor_parallel_size !== null
   ) {
-    return "ValueError: --speculative-config 中不支持 'tensor_parallel_size'，请改传 'draft_tensor_parallel_size'（vllm/config/speculative.py#L1778-L1782）。";
+    return "ValueError: --speculative-config 中不支持 'tensor_parallel_size'，请改传 'draft_tensor_parallel_size'（vllm/config/speculative.py#L1647-L1651）。";
   }
   if (
     Object.hasOwn(specConfig, "method") &&
@@ -1761,7 +1745,7 @@ export function validateSpeculativeConfigSemantics(
       specConfig.rejection_sample_method === "standard" ||
       specConfig.rejection_sample_method === "synthetic" ||
       specConfig.rejection_sample_method === "block" ||
-      (isMain && specConfig.rejection_sample_method === "fly");
+      specConfig.rejection_sample_method === "fly";
     if (!validRej) {
       return `ValidationError: --speculative-config.rejection_sample_method 非法（收到 ${JSON.stringify(specConfig.rejection_sample_method)}）。`;
     }
@@ -1825,7 +1809,6 @@ export function validateSpeculativeConfigSemantics(
     }
   }
   if (
-    isMain &&
     Object.hasOwn(specConfig, "draft_lm_head_quantization") &&
     specConfig.draft_lm_head_quantization !== undefined &&
     specConfig.draft_lm_head_quantization !== null &&
@@ -1834,59 +1817,54 @@ export function validateSpeculativeConfigSemantics(
   ) {
     return `ValidationError: --speculative-config.draft_lm_head_quantization 仅支持 'fp8'、'nvfp4' 或 null（收到 ${JSON.stringify(specConfig.draft_lm_head_quantization)}）。`;
   }
-  if (isMain) {
-    if (
-      Object.hasOwn(specConfig, "xpress_topc") &&
-      specConfig.xpress_topc !== undefined &&
-      specConfig.xpress_topc !== null
-    ) {
-      const topc = parseSpeculativePydanticInt(specConfig.xpress_topc);
-      if (topc === undefined || topc < 0) {
-        return `ValidationError: --speculative-config.xpress_topc 必须为 >= 0 的整数（收到 ${JSON.stringify(specConfig.xpress_topc)}）。`;
-      }
+  if (
+    Object.hasOwn(specConfig, "xpress_topc") &&
+    specConfig.xpress_topc !== undefined &&
+    specConfig.xpress_topc !== null
+  ) {
+    const topc = parseSpeculativePydanticInt(specConfig.xpress_topc);
+    if (topc === undefined || topc < 0) {
+      return `ValidationError: --speculative-config.xpress_topc 必须为 >= 0 的整数（收到 ${JSON.stringify(specConfig.xpress_topc)}）。`;
     }
-    if (
-      Object.hasOwn(specConfig, "speculator_options") &&
-      specConfig.speculator_options !== undefined &&
-      specConfig.speculator_options !== null
-    ) {
-      if (!isRecord(specConfig.speculator_options)) {
-        return `ValidationError: --speculative-config.speculator_options 必须为字典对象（收到 ${JSON.stringify(specConfig.speculator_options)}）。`;
-      }
+  }
+  if (
+    Object.hasOwn(specConfig, "speculator_options") &&
+    specConfig.speculator_options !== undefined &&
+    specConfig.speculator_options !== null
+  ) {
+    if (!isRecord(specConfig.speculator_options)) {
+      return `ValidationError: --speculative-config.speculator_options 必须为字典对象（收到 ${JSON.stringify(specConfig.speculator_options)}）。`;
     }
-    if (
-      Object.hasOwn(specConfig, "fly_window_size") &&
-      specConfig.fly_window_size !== undefined &&
-      specConfig.fly_window_size !== null
-    ) {
-      const fw = parseSpeculativePydanticInt(specConfig.fly_window_size);
-      if (fw === undefined || fw < 1) {
-        return `ValidationError: --speculative-config.fly_window_size 必须为 >= 1 的整数（收到 ${JSON.stringify(specConfig.fly_window_size)}）。`;
-      }
+  }
+  if (
+    Object.hasOwn(specConfig, "fly_window_size") &&
+    specConfig.fly_window_size !== undefined &&
+    specConfig.fly_window_size !== null
+  ) {
+    const fw = parseSpeculativePydanticInt(specConfig.fly_window_size);
+    if (fw === undefined || fw < 1) {
+      return `ValidationError: --speculative-config.fly_window_size 必须为 >= 1 的整数（收到 ${JSON.stringify(specConfig.fly_window_size)}）。`;
     }
-    if (Object.hasOwn(specConfig, "fly_entropy_top_k") && specConfig.fly_entropy_top_k !== undefined) {
-      const fk = parseSpeculativePydanticInt(specConfig.fly_entropy_top_k);
-      if (fk === undefined || fk < 1) {
-        return `ValidationError: --speculative-config.fly_entropy_top_k 必须为 >= 1 的整数（收到 ${JSON.stringify(specConfig.fly_entropy_top_k)}）。`;
-      }
+  }
+  if (Object.hasOwn(specConfig, "fly_entropy_top_k") && specConfig.fly_entropy_top_k !== undefined) {
+    const fk = parseSpeculativePydanticInt(specConfig.fly_entropy_top_k);
+    if (fk === undefined || fk < 1) {
+      return `ValidationError: --speculative-config.fly_entropy_top_k 必须为 >= 1 的整数（收到 ${JSON.stringify(specConfig.fly_entropy_top_k)}）。`;
     }
-    if (
-      Object.hasOwn(specConfig, "fly_entropy_threshold") &&
-      specConfig.fly_entropy_threshold !== undefined
-    ) {
-      const ft = parsePydanticLaxFloat(specConfig.fly_entropy_threshold);
-      if (ft === undefined || !Number.isFinite(ft) || ft < 0) {
-        return `ValidationError: --speculative-config.fly_entropy_threshold 必须为 >= 0 的有限数值（收到 ${JSON.stringify(specConfig.fly_entropy_threshold)}）。`;
-      }
+  }
+  if (Object.hasOwn(specConfig, "fly_entropy_threshold") && specConfig.fly_entropy_threshold !== undefined) {
+    const ft = parsePydanticLaxFloat(specConfig.fly_entropy_threshold);
+    if (ft === undefined || !Number.isFinite(ft) || ft < 0) {
+      return `ValidationError: --speculative-config.fly_entropy_threshold 必须为 >= 0 的有限数值（收到 ${JSON.stringify(specConfig.fly_entropy_threshold)}）。`;
     }
-    if (
-      Object.hasOwn(specConfig, "suffix_decoding_corpus_tokens") &&
-      specConfig.suffix_decoding_corpus_tokens !== undefined
-    ) {
-      const ct = parseSpeculativePydanticInt(specConfig.suffix_decoding_corpus_tokens);
-      if (ct === undefined || (inferEffectiveSpeculativeMethod(specConfig) === "suffix" && ct < 0)) {
-        return `ValidationError: --speculative-config.suffix_decoding_corpus_tokens 必须为非负整数（收到 ${JSON.stringify(specConfig.suffix_decoding_corpus_tokens)}）。`;
-      }
+  }
+  if (
+    Object.hasOwn(specConfig, "suffix_decoding_corpus_tokens") &&
+    specConfig.suffix_decoding_corpus_tokens !== undefined
+  ) {
+    const ct = parseSpeculativePydanticInt(specConfig.suffix_decoding_corpus_tokens);
+    if (ct === undefined || (inferEffectiveSpeculativeMethod(specConfig) === "suffix" && ct < 0)) {
+      return `ValidationError: --speculative-config.suffix_decoding_corpus_tokens 必须为非负整数（收到 ${JSON.stringify(specConfig.suffix_decoding_corpus_tokens)}）。`;
     }
   }
   for (const optBoolKey of ["enforce_eager", "index_share_for_mtp_iteration"] as const) {
@@ -2010,7 +1988,7 @@ export function validateSpeculativeConfigSemantics(
   }
   if (parsePydanticSpecBool(specConfig.use_heterogeneous_vocab) === true) {
     if (effMethod !== "draft_model") {
-      return "ValueError: --speculative-config.use_heterogeneous_vocab=true 仅支持 method='draft_model'（vllm/config/speculative.py#L1819-L1822）。";
+      return "ValueError: --speculative-config.use_heterogeneous_vocab=true 仅支持 method='draft_model'。";
     }
     const sampleM = specConfig.draft_sample_method ?? "greedy";
     if (sampleM !== "greedy") {
@@ -2027,10 +2005,10 @@ export function validateSpeculativeConfigSemantics(
   ) {
     return "ValueError: --speculative-config.index_share_for_mtp_iteration 仅支持 method='mtp'。";
   }
-  if (isMain) {
+  {
     const methodLabel = rawSpecMethodStr || effMethod;
     if (specConfig.speculator_options !== undefined && specConfig.speculator_options !== null) {
-      return `ValueError: speculator_options is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1388-L1396）。`;
+      return `ValueError: speculator_options is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1394-L1403）。`;
     }
     if (specConfig.xpress_topc !== undefined && specConfig.xpress_topc !== null) {
       const isExplicitPlainDflashLeaf = draftLeafStr.includes("dflash") && !draftLeafStr.includes("xpress");
@@ -2039,7 +2017,7 @@ export function validateSpeculativeConfigSemantics(
         ((effMethod === "dflash" || specConfig.method === undefined || specConfig.method === null) &&
           draftLeafStr.includes("xpress"));
       if (!supportsXpress) {
-        return `ValueError: xpress_topc is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1388-L1396）。`;
+        return `ValueError: xpress_topc is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1394-L1403）。`;
       }
       const topc = parseSpeculativePydanticInt(specConfig.xpress_topc);
       if (
@@ -2064,7 +2042,7 @@ export function validateSpeculativeConfigSemantics(
         ((specConfig.method === undefined || specConfig.method === null) &&
           (draftLeafStr.includes("eagle") || draftLeafStr.includes("dspark")));
       if (!supportsDraftLmHeadQuant) {
-        return `ValueError: draft_lm_head_quantization is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1388-L1396）。`;
+        return `ValueError: draft_lm_head_quantization is not supported with speculative method '${methodLabel}'（vllm/config/speculative.py#L1394-L1403）。`;
       }
     }
   }
@@ -2124,7 +2102,7 @@ export function validateSpeculativeConfigSemantics(
   } else if (hasSynthRates || hasSynthLen) {
     return "ValueError: synthetic_acceptance_rates / synthetic_acceptance_length 仅在 rejection_sample_method='synthetic' 时合法。";
   }
-  if (isMain && rejMethod === "fly") {
+  if (rejMethod === "fly") {
     if (effMethod === "extract_hidden_states") {
       return "ValueError: rejection_sample_method='fly' 不兼容 method='extract_hidden_states'。";
     }
@@ -2151,7 +2129,7 @@ export function validateSpeculativeConfigSemantics(
     const effMin = minVal ?? maxVal ?? 5;
     const effMax = maxVal ?? minVal ?? 5;
     if (effMin > effMax) {
-      return `ValueError: --speculative-config 校验失败：prompt_lookup_min=${effMin} 必须 <= prompt_lookup_max=${effMax}（vllm/config/speculative.py#L1197-L1201）。`;
+      return `ValueError: --speculative-config 校验失败：prompt_lookup_min=${effMin} 必须 <= prompt_lookup_max=${effMax}。`;
     }
   } else if (
     effMethod === "custom_class" &&
@@ -2178,22 +2156,12 @@ export function checkMrv2SpeculativeSupport(params: {
   rawMethod?: string | undefined;
 }): { unsupported: true; methodLabel: string } | null {
   const { version, useV2ModelRunner, effectiveMethod, rawMethod } = params;
-  if (!useV2ModelRunner || !effectiveMethod) return null;
+  if ((version === "rfork" && !useV2ModelRunner) || !effectiveMethod) return null;
   const raw = rawMethod?.trim();
   const method = effectiveMethod.trim();
   if (!method) return null;
   if (raw === "step3p5_mtp") {
     return { unsupported: true, methodLabel: raw };
-  }
-  if (version === "v0.30.0") {
-    if (raw === "gemma4_mtp") {
-      return { unsupported: true, methodLabel: raw };
-    }
-    const supportedV030 = new Set(["extract_hidden_states", "dspark", "dflash", "mtp", "eagle", "eagle3"]);
-    if (!supportedV030.has(method)) {
-      return { unsupported: true, methodLabel: raw || method };
-    }
-    return null;
   }
   const supportedMain = new Set([
     "ngram",
@@ -3578,60 +3546,59 @@ function validateAscendModelValidatorRanges(
           eplb.eplb_heat_collection_stage,
         );
       }
-    }
-    for (const pathKey of ["expert_map_path", "expert_map_record_path"] as const) {
-      const pVal = eplb[pathKey];
-      if (typeof pVal === "string" && !pVal.endsWith(".json")) {
-        const flag = `additional_config.eplb_config.${pathKey}`;
-        if (!diagnostics.some((d) => d.flag === flag)) {
+      for (const pathKey of ["expert_map_path", "expert_map_record_path"] as const) {
+        const pVal = eplb[pathKey];
+        if (typeof pVal === "string" && !pVal.endsWith(".json")) {
+          const flag = `additional_config.eplb_config.${pathKey}`;
+          if (!diagnostics.some((d) => d.flag === flag)) {
+            diagnostics.push({
+              code: "parse-invalid-json-type",
+              severity: "error",
+              flag,
+              message: `TypeError: ${flag} 必须以 .json 结尾（收到 ${JSON.stringify(pVal)}）。`,
+            });
+          }
+        }
+      }
+      for (const k of [
+        "expert_heat_collection_interval",
+        "algorithm_execution_interval",
+        "num_redundant_experts",
+      ] as const) {
+        if (
+          Object.hasOwn(eplb, k) &&
+          eplb[k] !== undefined &&
+          typeof eplb[k] !== "boolean" &&
+          !(typeof eplb[k] === "number" && Number.isInteger(eplb[k]))
+        ) {
           diagnostics.push({
             code: "parse-invalid-json-type",
             severity: "error",
-            flag,
-            message: `TypeError: ${flag} 必须以 .json 结尾（收到 ${JSON.stringify(pVal)}）。`,
+            flag: `additional_config.eplb_config.${k}`,
+            message: `TypeError: additional_config.eplb_config.${k} 必须为整数，收到 ${JSON.stringify(eplb[k])}。`,
           });
+          continue;
+        }
+        const n = readPydanticLaxBigIntField(eplb, k);
+        if (n !== undefined && n < 0n) {
+          pushRangeError(diagnostics, `additional_config.eplb_config.${k}`, ">= 0", n);
         }
       }
-    }
-    for (const k of [
-      "expert_heat_collection_interval",
-      "algorithm_execution_interval",
-      "num_redundant_experts",
-    ] as const) {
-      if (
-        isRfork &&
-        Object.hasOwn(eplb, k) &&
-        eplb[k] !== undefined &&
-        typeof eplb[k] !== "boolean" &&
-        !(typeof eplb[k] === "number" && Number.isInteger(eplb[k]))
-      ) {
-        diagnostics.push({
-          code: "parse-invalid-json-type",
-          severity: "error",
-          flag: `additional_config.eplb_config.${k}`,
-          message: `TypeError: additional_config.eplb_config.${k} 必须为整数，收到 ${JSON.stringify(eplb[k])}。`,
-        });
-        continue;
-      }
-      const n = readPydanticLaxBigIntField(eplb, k);
-      if (n !== undefined && n < 0n) {
-        pushRangeError(diagnostics, `additional_config.eplb_config.${k}`, ">= 0", n);
-      }
-    }
-    const effectiveDynEplb =
-      (isRfork ? pythonTruthiness(eplb.dynamic_eplb) : parsePydanticLaxBool(eplb.dynamic_eplb) === true) ||
-      (eplb.expert_map_record_path !== undefined && eplb.expert_map_record_path !== null);
-    if (effectiveDynEplb) {
-      const dynEnvOk =
-        /^(?:true|1)$/i.test(envVars.DYNAMIC_EPLB ?? "false") ||
-        (envVars.EXPERT_MAP_RECORD ?? "false") === "true";
-      if (!dynEnvOk) {
-        pushRangeError(
-          diagnostics,
-          "additional_config.eplb_config.dynamic_eplb",
-          "必须同时导出 DYNAMIC_EPLB=true/1 或 EXPERT_MAP_RECORD=true",
-          eplb.dynamic_eplb ?? true,
-        );
+      const effectiveDynEplb =
+        pythonTruthiness(eplb.dynamic_eplb) ||
+        (eplb.expert_map_record_path !== undefined && eplb.expert_map_record_path !== null);
+      if (effectiveDynEplb) {
+        const dynEnvOk =
+          /^(?:true|1)$/i.test(envVars.DYNAMIC_EPLB ?? "false") ||
+          (envVars.EXPERT_MAP_RECORD ?? "false") === "true";
+        if (!dynEnvOk) {
+          pushRangeError(
+            diagnostics,
+            "additional_config.eplb_config.dynamic_eplb",
+            "必须同时导出 DYNAMIC_EPLB=true/1 或 EXPERT_MAP_RECORD=true",
+            eplb.dynamic_eplb ?? true,
+          );
+        }
       }
     }
     const stair = !isRfork ? eplb.stair_config : undefined;
@@ -3718,7 +3685,7 @@ function validateAscendModelValidatorRanges(
       pushRangeError(
         diagnostics,
         "additional_config.rejection_sampler_config.enable_block_verify",
-        "main 分支已移除 Block Verify，仅允许 false",
+        "当前版本已移除 Block Verify，仅允许 false",
         rs.enable_block_verify,
       );
     }
@@ -3753,7 +3720,7 @@ function validateAscendModelValidatorRanges(
     }
   }
 
-  if (version === "v0.30.0" || isRfork) {
+  if (isRfork) {
     const profEntry = resolveSchedHolder("profiling_chunk_config");
     const prof =
       profEntry && isRecord(profEntry.holder.profiling_chunk_config)
@@ -3933,7 +3900,7 @@ function parseEnabledSubConfig(
 }
 
 export interface ParseVllmServeOptions {
-  version?: RuleVersion;
+  version?: WireRuleVersion;
   vllmOmniAvailable?: boolean;
 }
 
@@ -3941,9 +3908,9 @@ export function parseVllmServeCommand(
   rawText: string,
   options?: ParseVllmServeOptions,
 ): ParsedVllmServeCommand {
-  const version: RuleVersion = options?.version ?? "v0.30.0";
+  const version = resolveDoctorVersion(options?.version);
   const isRfork = version === "rfork";
-  const targetSchemaVersion: UpgradeTargetVersion = isAscendTargetVersion(version) ? version : "v0.30.0";
+  const targetSchemaVersion: UpgradeTargetVersion = isRfork ? "v0.34.0" : version;
   const vllmOmniAvailable = options?.vllmOmniAvailable === true;
   const diagnostics: CliParseDiagnostic[] = [];
   const normalized = normalizeShellContinuations(rawText);
@@ -4436,7 +4403,7 @@ export function parseVllmServeCommand(
     }
   }
 
-  // Validate VLLM_PORT if present in envVars (K8s tcp:// URI raises ValueError in vllm/envs.py#L710)
+  // Validate VLLM_PORT if present in envVars (K8s tcp:// URI raises ValueError in vllm/envs.py:get_vllm_port)
   if (Object.hasOwn(envVars, "VLLM_PORT")) {
     const rawVllmPort = (envVars.VLLM_PORT ?? "").trim();
     if (rawVllmPort.includes("://") || (rawVllmPort.length > 0 && !/^\d+$/.test(rawVllmPort))) {
@@ -4553,11 +4520,12 @@ export function parseVllmServeCommand(
   couplingInput.shutdownTimeout = shutdownTimeout ?? 0;
   if (mambaCacheMode !== undefined) couplingInput.mambaCacheMode = mambaCacheMode;
 
-  // Env-driven coupling fields (vllm/envs.py uses bool(int(val)) for VLLM_USE_V2_MODEL_RUNNER & VLLM_BATCH_INVARIANT)
+  // Only RFork still reads the legacy runner switch.
   for (const [envKey, targetField] of [
     ["VLLM_USE_V2_MODEL_RUNNER", "useV2ModelRunner"],
     ["VLLM_BATCH_INVARIANT", "vllmBatchInvariant"],
   ] as const) {
+    if (!isRfork && targetField === "useV2ModelRunner") continue;
     if (Object.hasOwn(envVars, envKey)) {
       const rawEnv = envVars[envKey];
       const b = parseEnvIntBool(rawEnv);
@@ -4663,30 +4631,14 @@ export function parseVllmServeCommand(
 
     let effectiveAdditional: Readonly<Record<string, unknown>> = additionalConfig;
     if (!isRfork) {
-      const hasExplicitTarget = options?.version !== undefined;
-      const validTopKeys = hasExplicitTarget
-        ? UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[targetSchemaVersion]
-        : new Set([
-            ...UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.30.0"],
-            ...UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET.main,
-          ]);
-      if (
-        isV034OrMain(version) &&
-        !vllmOmniAvailable &&
-        Object.hasOwn(additionalConfig, "profiling_chunk_config") &&
-        additionalConfig.profiling_chunk_config !== undefined
-      ) {
+      const validTopKeys = UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[targetSchemaVersion];
+      // CPP is reported by d2-cpp-removed-in-main, except for Omni's top-level passthrough.
+      const handlesCpp = !vllmOmniAvailable && Object.hasOwn(additionalConfig, "profiling_chunk_config");
+      if (handlesCpp) {
         couplingInput.profilingChunkConfigured = true;
       }
-      const ruleHandledTopKeys = new Set<string>(
-        version === "v0.30.0"
-          ? UNIFIED_MAIN_ONLY_TOP_LEVEL_KEYS
-          : vllmOmniAvailable
-            ? []
-            : ["profiling_chunk_config"],
-      );
       const unknownTopKeys = Object.keys(additionalConfig)
-        .filter((k) => !validTopKeys.has(k) && !ruleHandledTopKeys.has(k))
+        .filter((k) => !validTopKeys.has(k) && !(handlesCpp && k === "profiling_chunk_config"))
         .sort();
       if (unknownTopKeys.length > 0) {
         diagnostics.push({
@@ -4699,23 +4651,48 @@ export function parseVllmServeCommand(
           remediation: `请从 --additional-config 顶层移除或修正键名：${unknownTopKeys.join("、")}。`,
         });
       }
-      if (hasExplicitTarget) {
-        const filtered: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(additionalConfig)) {
-          if (validTopKeys.has(k)) {
-            defineOwnRecordField(filtered, k, v);
-            setUnsafeJsonInt(filtered, k, getUnsafeJsonInt(additionalConfig, k));
+      const filtered: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(additionalConfig)) {
+        if (!validTopKeys.has(key)) continue;
+        defineOwnRecordField(filtered, key, value);
+        copyUnsafeJsonInt(additionalConfig, filtered, key);
+      }
+      // NPUPlatform filters both levels before AscendConfig validates types or ranges.
+      if (isRecord(filtered.eplb_config)) {
+        const eplb = cloneRecordWithUnsafeInts(filtered.eplb_config);
+        filtered.eplb_config = eplb;
+        const ignored: string[] = [];
+        for (const key of Object.keys(eplb)) {
+          if (VALID_EPLB_KEYS_BY_TARGET[targetSchemaVersion].has(key)) continue;
+          ignored.push(key);
+          delete eplb[key];
+        }
+        if (isRecord(eplb.stair_config)) {
+          const stair = eplb.stair_config;
+          for (const key of Object.keys(stair)) {
+            if (VALID_STAIR_KEYS.has(key)) continue;
+            ignored.push(`stair_config.${key}`);
+            delete stair[key];
           }
         }
-        effectiveAdditional = filtered;
+        if (ignored.length) {
+          diagnostics.push({
+            code: "parse-ignored-eplb-fields",
+            severity: "warn",
+            flag: "additional_config.eplb_config",
+            message: `MRV2 EPLB 不支持以下 eplb_config 参数，已在校验前忽略：${ignored.sort().join("、")}。`,
+            remediation:
+              "请迁移至 EplbConfig V2，按需设置 mode、load_collection_phase、expert_placement_path 或 stair_config。",
+          });
+        }
       }
+      effectiveAdditional = filtered;
       for (const [subName, subValidKeys] of [
         ["ascend_fusion_config", VALID_ASCEND_FUSION_KEYS],
         ["ascend_warmup_config", VALID_ASCEND_WARMUP_KEYS],
         ["eplb_config", VALID_EPLB_KEYS_BY_TARGET[targetSchemaVersion]],
         ["rejection_sampler_config", VALID_REJECTION_SAMPLER_KEYS],
         ["dynamic_spec_config", VALID_DYNAMIC_SPEC_KEYS],
-        ["b1_paged_verify_config", VALID_B1_PAGED_VERIFY_KEYS],
         ["expert_offload_config", VALID_EXPERT_OFFLOAD_KEYS],
         ["kv_trace", VALID_KV_TRACE_KEYS],
       ] as const) {
@@ -4829,7 +4806,7 @@ export function parseVllmServeCommand(
         "additional_config.scheduler_config",
         VALID_SCHEDULER_KEYS_BY_TARGET[targetSchemaVersion],
         diagnostics,
-        isV034OrMain(version) ? new Set(["profiling_chunk_config"]) : undefined,
+        new Set(["profiling_chunk_config"]),
       );
     }
     const resolveSchedHolder = (
@@ -4876,6 +4853,7 @@ export function parseVllmServeCommand(
       couplingInput.profilingChunkConfigured = true;
       const rawProfChunk = profChunkEntry.holder.profiling_chunk_config;
       if (
+        isRfork &&
         parseEnabledSubConfig(
           profChunkEntry.holder,
           "profiling_chunk_config",
@@ -4887,12 +4865,8 @@ export function parseVllmServeCommand(
       ) {
         couplingInput.profilingChunkEnabled = true;
         if (isRecord(rawProfChunk)) {
-          const rfMin = isRfork ? parsePythonBuiltinBigInt(rawProfChunk.min_chunk) : undefined;
-          const minChunk = isRfork
-            ? typeof rfMin === "bigint"
-              ? Number(rfMin)
-              : undefined
-            : parsePydanticLaxInt(rawProfChunk.min_chunk);
+          const rfMin = parsePythonBuiltinBigInt(rawProfChunk.min_chunk);
+          const minChunk = typeof rfMin === "bigint" ? Number(rfMin) : undefined;
           if (minChunk !== undefined && Number.isFinite(minChunk)) couplingInput.profilingMinChunk = minChunk;
         }
       }
@@ -4994,7 +4968,7 @@ export function parseVllmServeCommand(
             code: "parse-invalid-range",
             severity: "error",
             flag: "additional_config.enable_fused_mc2",
-            message: `additional_config.enable_fused_mc2 仅允许 0 / 1 (dispatch_ffn_combine) / 2 (MegaMoe) / 3 (MegaMoe+共享专家融合，仅 main；v0.30.0 仅支持 0/1/2)，收到 ${fusedMc2}。`,
+            message: `additional_config.enable_fused_mc2 仅允许 0 / 1 (dispatch_ffn_combine) / 2 (MegaMoe) / 3 (MegaMoe+共享专家融合)，收到 ${fusedMc2}。`,
           });
         }
       }
@@ -5078,10 +5052,13 @@ export function parseVllmServeCommand(
     if (Object.hasOwn(effectiveAdditional, "quantized_all_reduce_config") && qarc !== undefined) {
       const qarcFieldDiags: Array<{ flag: string; message: string }> = [];
       if (!isRecord(qarc)) {
-        const msg = `TypeError / ValidationError: additional_config.quantized_all_reduce_config 必须为字典对象（仅含 enable 与 min_numel），不能传 ${Array.isArray(qarc) ? "list" : qarc === null ? "null" : typeof qarc}`;
+        const msg = `TypeError / ValidationError: additional_config.quantized_all_reduce_config 必须为字典对象（仅含 enable、min_numel 与 quant_dtype），不能传 ${Array.isArray(qarc) ? "list" : qarc === null ? "null" : typeof qarc}`;
         couplingInput.quantizedAllReduceInvalidReason = msg;
         qarcFieldDiags.push({ flag: "additional_config.quantized_all_reduce_config", message: msg });
       } else {
+        if (qarc.quant_dtype === "int8" || qarc.quant_dtype === "mxfp8") {
+          couplingInput.quantizedAllReduceDtype = qarc.quant_dtype;
+        }
         const unknownQarKeys = Object.keys(qarc)
           .filter((k) => k !== "enable" && k !== "min_numel" && k !== "quant_dtype")
           .sort();
@@ -5168,7 +5145,7 @@ export function parseVllmServeCommand(
       );
       if (forceEplb !== undefined) couplingInput.enableForceEplb = forceEplb;
     }
-    if (isRecord(effectiveAdditional.eplb_config)) {
+    if (isRfork && isRecord(effectiveAdditional.eplb_config)) {
       const dynEplb = parseAscendBoolField(
         effectiveAdditional.eplb_config,
         "dynamic_eplb",
@@ -5181,15 +5158,12 @@ export function parseVllmServeCommand(
         effectiveAdditional.eplb_config.expert_map_record_path !== null;
       if (dynEplb === true || hasRecPath) couplingInput.dynamicEplb = true;
       const rawRedExp = effectiveAdditional.eplb_config.num_redundant_experts;
-      const redExp = isRfork
-        ? typeof rawRedExp === "boolean"
-          ? rawRedExp
-            ? 1
-            : 0
+      const redExp =
+        typeof rawRedExp === "boolean"
+          ? Number(rawRedExp)
           : typeof rawRedExp === "number" && Number.isInteger(rawRedExp)
             ? rawRedExp
-            : undefined
-        : parsePydanticLaxInt(rawRedExp);
+            : undefined;
       if (redExp !== undefined) couplingInput.numRedundantExperts = redExp;
     }
     const mixPl = parseAscendBoolField(
@@ -5289,7 +5263,18 @@ export function parseVllmServeCommand(
         }
         if (rawSe.endpoint !== undefined) {
           if (typeof rawSe.endpoint === "string") {
-            couplingInput.sharedEngramEndpoint = rawSe.endpoint;
+            if (version === "main" && rawSe.endpoints === undefined) {
+              couplingInput.sharedEngramEndpoints = [rawSe.endpoint];
+              diagnostics.push({
+                code: "parse-engram-endpoint-alias",
+                severity: "warn",
+                flag: "additional_config.shared_engram.endpoint",
+                message: "main 兼容 shared_engram.endpoint，已转换为单元素列表 shared_engram.endpoints。",
+                remediation: "请改用 shared_engram.endpoints 字符串列表。",
+              });
+            } else {
+              couplingInput.sharedEngramEndpoint = rawSe.endpoint;
+            }
           } else {
             couplingInput.sharedEngramInvalidReason ??= `ValidationError: shared_engram.endpoint 必须为字符串（收到 ${JSON.stringify(rawSe.endpoint)}）`;
           }
@@ -5476,11 +5461,8 @@ export function parseVllmServeCommand(
           }
           continue;
         }
-        if (
-          subName === "profiling_chunk_config" ||
-          subName === "batch_job_sched_config" ||
-          subName === "short_request_first_config"
-        ) {
+        if (subName === "profiling_chunk_config") continue;
+        if (subName === "batch_job_sched_config" || subName === "short_request_first_config") {
           const entry = resolveSchedHolder(subName);
           if (entry && isRecord(entry.holder[subName])) {
             validateRecordFieldTypes(

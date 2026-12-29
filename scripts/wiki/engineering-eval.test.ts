@@ -140,7 +140,7 @@ function resolveLiveRevision(root: string, registryRaw: string): string {
   return createHash("sha256").update(`${gitHead}\n${registryRaw}`, "utf8").digest("hex");
 }
 
-describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退化与负例基准）", () => {
+describe("engineering-eval-suite（212 页真实知识库工程检索、反退化与负例基准）", () => {
   const root = process.cwd();
   const registryRaw = readFileSync(join(root, "src/content/wiki/registry.json"), "utf8");
   const registry = registrySchema.parse(JSON.parse(registryRaw));
@@ -165,10 +165,10 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
     JSON.parse(readFileSync(new URL("./engineering-eval-suite.json", import.meta.url), "utf8")),
   );
 
-  it("真实 registry.json 与磁盘正文同步（193+ 篇含 38+ 篇正式参数页），基准集含 189+ 题（170+ 正例、19+ 负例、无重复 ID/query、必选关键用例零缺失）", () => {
-    expect(registry.pages.length).toBeGreaterThanOrEqual(193);
+  it("真实 registry.json 与磁盘正文同步（212 篇含 54 篇正式参数页），基准集含 189+ 题（170+ 正例、19+ 负例、无重复 ID/query、必选关键用例零缺失）", () => {
+    expect(registry.pages.length).toBe(212);
     expect(registry.pages.length).toBe(loadedDisk.pages.length);
-    expect(registry.pages.filter((p) => p.type === "param").length).toBeGreaterThanOrEqual(38);
+    expect(registry.pages.filter((p) => p.type === "param").length).toBe(54);
 
     const knownIds = new Set(registry.pages.map((p) => p.id));
     const positives = suite.cases.filter((c) => !c.expectEmpty);
@@ -360,7 +360,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
     expect(fullBodyHits).toBe(bodyDependentIds.length);
     expect(
       emptyBodyHits,
-      `Blanking all 202 page bodies must collapse body-grounded recall (got ${emptyBodyHits}/${bodyDependentIds.length})`,
+      `Blanking all page bodies must collapse body-grounded recall (got ${emptyBodyHits}/${bodyDependentIds.length})`,
     ).toBeLessThanOrEqual(2);
     // Per-page body ablation: blanking ONLY ai-core or host-memory-and-hugepages body must drop its body-grounded case
     const ablatedByPage = new Map<string, ReturnType<typeof buildIndex>>();
@@ -654,7 +654,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const baseSha = git("rev-parse", "HEAD");
 
       // Release branch before #101 lands on main
-      git("checkout", "-b", "releases/v0.26.0", baseSha);
+      git("checkout", "-b", "releases/v0.34.0", baseSha);
       git("checkout", "main");
 
       // Direct PR #101 on main
@@ -663,8 +663,8 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       git("commit", "-m", "fix: handle edge case (#101)");
       const sha101 = git("rev-parse", "HEAD");
 
-      // Cherry-pick (from #101) (#102) onto releases/v0.26.0
-      git("checkout", "releases/v0.26.0");
+      // Cherry-pick (from #101) (#102) onto releases/v0.34.0
+      git("checkout", "releases/v0.34.0");
       writeFileSync(join(repoDir, "a.py"), "x = 2\n", "utf8");
       git("add", "a.py");
       git("commit", "-m", "[Cherry-pick] fix: handle edge case (from #101) (#102)");
@@ -706,7 +706,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
           "    url: https://github.com/vllm-project/vllm",
           "    path: tools/repos/vllm",
           "    refs:",
-          `      "releases/v0.26.0": "${sha102}"`,
+          `      "releases/v0.34.0": "${sha102}"`,
           `      main: "${mainTip}"`,
           "features: []",
           "",
@@ -718,7 +718,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       expect(syn101.status).toBe("found");
       if (syn101.status === "found") {
         expect(syn101.commit).toBe(sha101);
-        const rel = syn101.pins.find((p) => p.ref === "releases/v0.26.0");
+        const rel = syn101.pins.find((p) => p.ref === "releases/v0.34.0");
         expect(rel?.contains).toBe(true);
         expect(rel?.cherryPickCommit).toBe(sha102);
       }
@@ -782,7 +782,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const mainAfterMergeRevert = git("rev-parse", "HEAD");
       writeFileSync(
         join(tmpGitRoot, "wiki/seeds/vllm-ascend-code.yaml"),
-        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment (R6 P1#2)\n    refs:\n      main: "${mainAfterMergeRevert}"\n      "releases/v0.26.0": "${sha102}"\nfeatures: []\n`,
+        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment (R6 P1#2)\n    refs:\n      main: "${mainAfterMergeRevert}"\n      "releases/v0.34.0": "${sha102}"\nfeatures: []\n`,
         "utf8",
       );
       const syn510 = localFixVersions(tmpGitRoot, "vllm-project/vllm", 510);
@@ -805,13 +805,13 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const relWithCollision = git("rev-parse", "HEAD");
       writeFileSync(
         join(tmpGitRoot, "wiki/seeds/vllm-ascend-code.yaml"),
-        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment\n    refs:\n      main: "${mainAfterMergeRevert}"\n      "releases/v0.26.0": "${relWithCollision}"\nfeatures: []\n`,
+        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment\n    refs:\n      main: "${mainAfterMergeRevert}"\n      "releases/v0.34.0": "${relWithCollision}"\nfeatures: []\n`,
         "utf8",
       );
       const syn510Rel = localFixVersions(tmpGitRoot, "vllm-project/vllm", 510);
       expect(syn510Rel.status).toBe("found");
       if (syn510Rel.status === "found") {
-        const relPin = syn510Rel.pins.find((p) => p.ref === "releases/v0.26.0");
+        const relPin = syn510Rel.pins.find((p) => p.ref === "releases/v0.34.0");
         expect(relPin?.contains).toBe(false);
         expect(relPin?.cherryPickCommit).toBeUndefined();
       }
@@ -830,7 +830,7 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const sha520Undo = git("rev-parse", "HEAD");
       writeFileSync(
         join(tmpGitRoot, "wiki/seeds/vllm-ascend-code.yaml"),
-        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment\n    refs:\n      main: "${sha520Undo}"\n      "releases/v0.26.0": "${relWithCollision}"\nfeatures: []\n`,
+        `repos:\n  vllm:\n    url: https://github.com/vllm-project/vllm\n    path: tools/repos/vllm # inline comment\n    refs:\n      main: "${sha520Undo}"\n      "releases/v0.34.0": "${relWithCollision}"\nfeatures: []\n`,
         "utf8",
       );
       const syn520 = localFixVersions(tmpGitRoot, "vllm-project/vllm", 520);
@@ -849,9 +849,15 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const check20050 = localFixVersions(root, "vllm-project/vllm-ascend", 20050);
       expect(check20050.status).toBe("found");
       if (check20050.status === "found") {
+        const rel34 = check20050.pins.find((p) => p.ref === "releases/v0.34.0");
+        expect(check20050.commit.startsWith("152444e7")).toBe(true);
+        expect(rel34).toMatchObject({ contains: true, commitAncestor: true });
+        // The historical cherry-pick belongs only to the old release clone.
         const rel30 = check20050.pins.find((p) => p.ref === "releases/v0.30.0");
-        expect(rel30?.contains).toBe(true);
-        expect(rel30?.cherryPickCommit?.startsWith("6c89cf46")).toBe(true);
+        if (rel30) {
+          expect(rel30.contains).toBe(true);
+          expect(rel30.cherryPickCommit?.startsWith("6c89cf46")).toBe(true);
+        }
       }
       const check17659 = localFixVersions(root, "vllm-project/vllm-ascend", 17659);
       expect(check17659.status).toBe("found");

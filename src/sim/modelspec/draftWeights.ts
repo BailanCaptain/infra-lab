@@ -13,7 +13,7 @@ export function defaultSpeculativeMethod(spec: ModelSpec) {
  * Qwen3-Next, 3.5 and 4Exp use column-sharded FC projections. V3 and
  * GLM-Next use dense eh_proj. V4 has two replicated projections, a
  * sliding-window-only attention layer and a learned FP32 output mixer.
- * Sources: vllm@ced6857a {deepseek,qwen3_next,qwen3_5}_mtp.py and
+ * Sources: vllm@62d4bc3c {deepseek,qwen3_next,qwen3_5}_mtp.py and
  * qwen4_exp/amd/mtp.py, vllm-ascend@4fdaeb39 {glm5next,deepseek_v4}/mtp.py.
  */
 export function mtpWeights(spec: ModelSpec, offset: number, tp = 1) {
@@ -51,7 +51,8 @@ export function dsparkHeads(ds: BundledDsparkSpec, h: number, tp = 1) {
   if (ds.kind === "dfly") {
     // HY4 / HY4-Flash DFLY: final_norm [H] + confidence_head [H+1] + mtp_fusion (eh_proj [H,2H] + enorm + hnorm + gate)
     // + optional hidden_correction (embed_norm + hidden_norm + gate [H,2H] + up [H,2H] + down [H,H]).
-    const normAndHeads = ds.hidden + (ds.hidden + 1) + 3 * ds.hidden + (ds.dflyHiddenCorrection ? 2 * ds.hidden : 0);
+    const normAndHeads =
+      ds.hidden + (ds.hidden + 1) + 3 * ds.hidden + (ds.dflyHiddenCorrection ? 2 * ds.hidden : 0);
     const out = ds.hidden / tp;
     const projectionParams = 2 * h * out + (ds.dflyHiddenCorrection ? 5 * h * out : 0);
     const projectionChannels = out * (ds.dflyHiddenCorrection ? 4 : 1);

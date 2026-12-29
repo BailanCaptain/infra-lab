@@ -10,7 +10,7 @@
   "homepage": "https://bailancaptain.github.io/infra-lab/",
   "repository": "https://github.com/BailanCaptain/infra-lab",
   "suggestedPrompts": [
-    "Calculate per-rank HBM, KV cache blocks, and 4-version Ascend support for Qwen3-30B-A3B on Atlas A3",
+    "Calculate per-rank HBM and KV cache blocks for Qwen3-30B-A3B on Atlas A3 and check the 2-version Ascend support matrix (v0.34.0 and main)",
     "Lint this vllm serve command for vllm-ascend silent rewrites and parameter conflicts",
     "Trace this vLLM / vLLM-Ascend traceback against source-pinned wiki pages and upstream PRs"
   ]

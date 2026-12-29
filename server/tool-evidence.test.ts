@@ -27,6 +27,7 @@ import {
   formatToolEvidenceForPrompt,
   runDeployToolEvidenceWithPlan,
   runDeterministicToolEvidence,
+  runDeterministicToolEvidenceWithProvenance,
   sanitizeDiagnosticText,
   TOOL_EVIDENCE_LIMITS,
   TOOL_EVIDENCE_VERSIONS,
@@ -34,6 +35,59 @@ import {
 } from "./tool-evidence";
 
 describe("server/tool-evidence", () => {
+  const deploy = { kind: "deploy", model: "qwen3-8b", cardId: "a2-64g" } as const;
+
+  it.each([undefined, "v0.34.0", "main"] as const)("runs the active version %s", (version) => {
+    const { evidence, versionProvenance } = runDeterministicToolEvidenceWithProvenance({
+      ...deploy,
+      version,
+    });
+    const effectiveVersion = version ?? "v0.34.0";
+    expect(versionProvenance).toEqual({
+      requestedVersion: effectiveVersion,
+      effectiveVersion,
+      versionSource: version ? "server-wire" : "default",
+      wasLegacyRedirect: false,
+    });
+    expect(evidence.keyMetrics.ruleVersion).toBe(effectiveVersion);
+    expect(verifyToolEvidence(evidence).ok).toBe(true);
+  });
+
+  it.each(["v0.30.0", "v0.32.0rc"] as const)("keeps %s in the hashed input only", (version) => {
+    for (const input of [deploy, { kind: "doctor", command: "vllm serve Qwen/Qwen3-8B" }] as const) {
+      const { evidence, versionProvenance } = runDeterministicToolEvidenceWithProvenance({
+        ...input,
+        version,
+      });
+      expect(versionProvenance).toEqual({
+        requestedVersion: version,
+        effectiveVersion: "v0.34.0",
+        versionSource: "legacy-redirect",
+        wasLegacyRedirect: true,
+      });
+      expect(evidence.sanitizedInput.version).toBe(version);
+      expect(evidence.keyMetrics.ruleVersion).toBe("v0.34.0");
+      expect(verifyToolEvidence(evidence)).toEqual({ ok: true, evidence });
+      expect(verifyToolEvidence({ ...evidence, versionProvenance }).ok).toBe(false);
+      const rewrittenInput = { ...evidence.sanitizedInput, version: "v0.34.0" };
+      expect(verifyToolEvidence({ ...evidence, sanitizedInput: rewrittenInput }).ok).toBe(false);
+    }
+  });
+
+  it("verifies a pre-cutover receipt with the original rule version and pinned digests", () => {
+    const receipt = {
+      kind: "deploy",
+      toolVersion: "deploy-calculator@1",
+      sanitizedInput: Object.freeze({ cardId: "a2-64g", model: "qwen3-8b", version: "v0.30.0" }),
+      inputSha256: "d8916f95a7c066c0e686252ac668c5f0eb7a60f00932b034b7a6b397a0f85843",
+      keyMetrics: Object.freeze({ ruleVersion: "v0.30.0" }),
+      summary: "Qwen3-8B (v0.30.0)",
+      outputSha256: "c83a86a387849f3bc73f84e97abd62e77d3a54bb505e1dfd7f133f9f761b14f3",
+    };
+    expect(verifyToolEvidence(Object.freeze(receipt))).toEqual({ ok: true, evidence: receipt });
+    expect(verifyToolEvidence({ ...receipt, keyMetrics: { ruleVersion: "v0.34.0" } }).ok).toBe(false);
+  });
+
   it("runs deterministic deploy evidence with canonical hashing for preset and rawConfig", () => {
     const first = runDeterministicToolEvidence({
       kind: "deploy",
@@ -92,7 +146,7 @@ describe("server/tool-evidence", () => {
       command:
         "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --dtype bfloat16 --gpu-memory-utilization 0.96",
       hardwareFamily: "310P",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(single.kind).toBe("doctor");
     expect(single.toolVersion).toBe(TOOL_EVIDENCE_VERSIONS.doctor);
@@ -323,7 +377,7 @@ describe("server/tool-evidence", () => {
       command: "vllm serve /mnt/weights/anonymous-ckpt -tp 10 --decode-context-parallel-size 2",
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelId: "qwen3-30b-a3b",
     });
     expect(docAnalysis).toBeDefined();
@@ -342,7 +396,7 @@ describe("server/tool-evidence", () => {
     const glmDeployPayload = buildDeployChatAnalysis({
       model: "glm-5-3-flash",
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       activationDtype: "bfloat16",
       tpSize: 8,
@@ -397,7 +451,7 @@ describe("server/tool-evidence", () => {
       command: "vllm serve /mnt/glm5next-empty -tp 8 --dtype float16",
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelTraitOverride: { modelType: "glm5_next", hasKda: false, numAttentionHeads: 64 },
     });
     const noKdaEv = runDeterministicToolEvidence(noKdaDoc!);
@@ -414,7 +468,7 @@ describe("server/tool-evidence", () => {
     const fullGlmPayload = buildDeployChatAnalysis({
       model: fullGlmRaw,
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       activationDtype: "bfloat16",
       tpSize: 8,
@@ -477,9 +531,9 @@ describe("server/tool-evidence", () => {
       kind: "deploy",
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
-      useV2ModelRunner: false,
+      useV2ModelRunner: true,
       numSpecTokens: 2,
       speculativeConfig: {
         method: "eagle3",
@@ -515,7 +569,7 @@ describe("server/tool-evidence", () => {
 
   it("P1-1: redacts IPv4 sentence-dot and all RFC-4291 IPv6 forms via shared redactIpAddresses without touching versions, timestamps, or C++ scopes", () => {
     const rawLog = [
-      "2026-11-24 10:00:01 [Rank 0] INFO v0.30.0 trace=1.2.3.4.5 ts=[12:34:56] sym=a::b",
+      "2026-11-24 10:00:01 [Rank 0] INFO v0.34.0 trace=1.2.3.4.5 ts=[12:34:56] sym=a::b",
       "2026-11-24 10:00:02 [Rank 1] ERROR HCCL RaSocketConnect failed: peer=192.0.2.12.",
       "2026-11-24 10:00:03 [Rank 2] ERROR peer=[2001:db8:1:2:3:4:5::]:123 alt=[::a:b:c:d:e:f:1]:80",
       "2026-11-24 10:00:04 [Rank 3] ERROR zone=[fe80::1%eth0] v4m=[::ffff:192.0.2.12] bare=::ffff:192.0.2.12 short=::c000:201 single=::abcd trail=1:: pair=1234::abcd connect to fd00::1234: Connection refused",
@@ -575,7 +629,7 @@ describe("server/tool-evidence", () => {
     expect(out).toContain("bare=[REDACTED]");
     expect(out).toContain("short=[REDACTED]");
     expect(out).toContain("single=[REDACTED]");
-    expect(out).toContain("v0.30.0");
+    expect(out).toContain("v0.34.0");
     expect(out).toContain("1.2.3.4.5");
     expect(out).toContain("[12:34:56]");
     expect(out).toContain("a::b");
@@ -1528,7 +1582,7 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
     // New P2.1 + New P3.6 deploy view shared params & server parity with useV2ModelRunner=true
     const calcState = {
       cardId: "a2-64g" as const,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       weightPrecision: "bf16" as const,
       kvCacheDtype: "auto" as const,
       weightNzMode: 0 as const,
@@ -1625,7 +1679,7 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
       };
       const payload = buildDeployViewChatAnalysis(cfg, {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,
@@ -1654,7 +1708,7 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
 
     const u9004State = {
       cardId: "a2-64g" as const,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       weightPrecision: "bf16" as const,
       kvCacheDtype: "auto" as const,
       weightNzMode: 1 as const,
@@ -1713,7 +1767,7 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
       },
       {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,
@@ -1791,7 +1845,7 @@ describe("server/tool-evidence value-free errors, input digests and prompt budge
       },
       {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,

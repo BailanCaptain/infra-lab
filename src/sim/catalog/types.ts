@@ -52,12 +52,7 @@ export function ascendFamilyToSocProfile(family: AscendFamily): AscendSocProfile
 
 export type UnifiedParamTargetVersion = AscendTargetVersion;
 
-export const UNIFIED_PARAM_VERSIONS: readonly UnifiedParamTargetVersion[] = [
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-] as const;
+export const UNIFIED_PARAM_VERSIONS = ["v0.34.0", "main"] as const;
 
 export type UnifiedParamOrigin =
   | "cli_flag"
@@ -156,7 +151,7 @@ export interface UnifiedAscendParamEntry {
   /** Value type aligned with KnobRadar and schema validator */
   readonly valueType: AscendKnobSpec["valueType"];
   readonly schemaFieldSpec?: AscendFieldPrimitiveSpec;
-  /** Version availability matrix across `v0.30.0 | v0.32.0rc | v0.34.0 | main` */
+  /** Version availability matrix across `v0.34.0 | main` */
   readonly statusByVersion: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>>;
   /** Canonical default value/expression per version (`null` when absent/retired) */
   readonly defaultByVersion: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>>;

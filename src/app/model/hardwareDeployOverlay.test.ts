@@ -372,10 +372,17 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       ),
     ).toBeNull();
 
-    // #4: 耦合规则阻断（DCP>TP、PCP 缺 MRV2、可见卡数不足、310P 缺 float16）一律返回 null
+    // MRV2 is the only active runner. The retired environment switch cannot disable PCP.
+    const pcpCommand = "vllm serve Qwen/Qwen3-8B -tp 2 --prefill-context-parallel-size 2";
+    const pcpHref = buildHardwareDeployHrefFromCommand(pcpCommand, { cardId: "a2-64g" });
+    expect(pcpHref).not.toBeNull();
+    expect(
+      buildHardwareDeployHrefFromCommand(`VLLM_USE_V2_MODEL_RUNNER=0 ${pcpCommand}`, { cardId: "a2-64g" }),
+    ).toBe(pcpHref);
+
+    // #4: 耦合规则阻断（DCP>TP、可见卡数不足、310P 缺 float16）一律返回 null
     for (const blockedCmd of [
       "vllm serve Qwen/Qwen3-8B -tp 1 --decode-context-parallel-size 8",
-      "vllm serve Qwen/Qwen3-8B -tp 2 --prefill-context-parallel-size 2",
       "ASCEND_RT_VISIBLE_DEVICES=0,1 vllm serve Qwen/Qwen3-32B -tp 4",
     ]) {
       expect(buildHardwareDeployHrefFromCommand(blockedCmd, { cardId: "a2-64g" }), blockedCmd).toBeNull();
@@ -425,8 +432,9 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       maxNumBatchedTokens: 4096,
       maxNumSeqs: 128,
       cudagraphMode: "NONE",
-      useV2ModelRunner: true,
+      version: "v0.34.0",
     });
+    expect(validQuantParsed?.calc?.useV2ModelRunner).toBeUndefined();
   });
 
   it("Red-Team #6: hardwareDeployOverlay 与 deploy-protocol.js 同步满足 EP 商余切分、纯稠密 PP 段、零维 RoPE MLA 与 PCP 通信语义", () => {
@@ -601,7 +609,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     // 5. 即使遗留链接仍携带 fromTools=doctor，顶栏返回也统一指向干净的 /tools?...（无 tab=doctor / tab=calculator）
     const doctorHref = buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-8B -tp 2", {
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(doctorHref).not.toBeNull();
     const doctorParams = new URLSearchParams(`${doctorHref!.slice("#/hardware?".length)}&fromTools=doctor`);
@@ -616,7 +624,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(
       buildHardwareDeployHrefFromCommand(
         "vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-expert-parallel --kv-cache-memory-bytes 1048576",
-        { hardwareFamily: "A2", version: "v0.30.0" },
+        { hardwareFamily: "A2", version: "v0.34.0" },
       ),
     ).toBeNull();
     expect(
@@ -624,14 +632,14 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
         "vllm serve deepseek-ai/DeepSeek-V3.2 -tp 8 -pp 4 --enable-expert-parallel",
         {
           hardwareFamily: "A3",
-          version: "v0.30.0",
+          version: "v0.34.0",
         },
       ),
     ).toBeNull();
 
     const dpLocalHref = buildHardwareDeployHrefFromCommand(
       "vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-expert-parallel --data-parallel-size 2 --data-parallel-size-local 1",
-      { hardwareFamily: "A2", version: "v0.30.0" },
+      { hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(dpLocalHref).not.toBeNull();
     const dpLocalDecoded = parseHardwareDeployOverlay(
@@ -648,13 +656,13 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(
       buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-8B -tp 2 '--kv-cache-memory-bytes' 1048576", {
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }),
     ).toBeNull();
     expect(
       buildHardwareDeployHrefFromCommand('vllm serve Qwen/Qwen3-8B -tp 2 "--num-gpu-blocks-override=512"', {
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }),
     ).toBeNull();
 
@@ -692,7 +700,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(calcCli).toContain("--data-parallel-size-local 1");
     const doctor3dHref = buildHardwareDeployHrefFromCommand(calcCli, {
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(doctor3dHref).not.toBeNull();
     const doctor3dDecoded = parseHardwareDeployOverlay(
@@ -1254,8 +1262,8 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(tsShadowEngram.ppSummary).toContain("共 40/40 层");
     expect(jsShadowEngram.ppText).toBe(tsShadowEngram.ppSummary);
 
-    // 4-version unlock: v0.30.0, v0.32.0rc, v0.34.0, and main all round-trip in TS overlay AND shipped viewer.js
-    for (const ver of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"] as const) {
+    // Active window: v0.34.0, and main all round-trip in TS overlay AND shipped viewer.js
+    for (const ver of ["v0.34.0", "main"] as const) {
       const href = buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-32B -tp 4", {
         cardId: "a2-64g",
         version: ver,
@@ -1265,7 +1273,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       expect(token).not.toBeNull();
       const parsedTs = parseHardwareDeployOverlay(token);
       expect(parsedTs).not.toBeNull();
-      expect(parsedTs?.calc?.version ?? "v0.30.0").toBe(ver);
+      expect(parsedTs?.calc?.version ?? "v0.34.0").toBe(ver);
       const parsedJs = viewerShadowEngram.parseDeployParam(token!);
       expect(parsedJs, `viewer.js must accept vr=${ver}`).not.toBeNull();
       expect(parsedJs?.tp).toBe(4);

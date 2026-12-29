@@ -37,6 +37,7 @@ import { readKnowledgeSnapshot, readReaderSnapshot } from "./snapshot";
 
 const REPO_ROOT = process.cwd();
 
+// Wave 3 Cutover: refresh SHA-256 hashes after merging stage2/w2-params
 const ORACLE_ROWS = [
   {
     id: "size-40a1c2ca47b8",
@@ -57,10 +58,10 @@ const ORACLE_ROWS = [
     expectedDisplay: "stair_config.absolute_balance_threshold",
   },
   {
-    id: "profiling-chunk-config",
-    file: "params/profiling-chunk-config.md",
+    id: "ascend-compilation-config-96a1ca690f23",
+    file: "params/ascend-compilation-config-96a1ca690f23.md",
     sha256: "d7edfcae30bb13e9e3a2cbd2a7d42e6740388a1df15edad81829779764622e83",
-    expectedDisplay: "动态切块配置（profiling_chunk_config）[v0.34+ 已移除]",
+    expectedDisplay: "ascend_compilation_config",
   },
 ] as const;
 
@@ -77,6 +78,8 @@ function copyIntoTemp(tempRoot: string, relPath: string): void {
 
 const EXPECTED_FORMAL_PARAM_IDS = [
   "absolute-balance-threshold-71578a0c428d",
+  "ascend-compilation-config-96a1ca690f23",
+  "ascend-warmup-config-67c96ed9ab5c",
   "combine-quant-mode-2a3f7cd47997",
   "cross-node-transfer-limit-06ee92260b7a",
   "enable-cpu-binding-f0fbd89fe35b",
@@ -86,6 +89,8 @@ const EXPECTED_FORMAL_PARAM_IDS = [
   "enable-npugraph-ex-ffc890dd7afe",
   "enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9",
   "enable-pcp-o-proj-weight-sharding-8528cf5af9c6",
+  "enable-prefill-mc2-82966213202e",
+  "enable-shared-expert-dp-e8a35741ca23",
   "enable-static-kernel-0a7b93dc8b97",
   "enable-super-kernel-ce990e186bfa",
   "expert-offload-config-5bf72137ecdd",
@@ -95,36 +100,41 @@ const EXPECTED_FORMAL_PARAM_IDS = [
   "fuse-norm-quant-65db0ee6a4f3",
   "gdn-internal-prefill-checkpoints-50f5ac80d583",
   "kv-pool-range-debug-83e8b165addd",
+  "kv-trace-7927dd9521ca",
   "kvpp-config-0445bd352140",
   "load-risk-quantile-d89a080ba048",
   "load-window-bins-cc21068b082d",
+  "mc2-comm-alg-c644846386be",
   "megamoe-shared-expert-fusion-5a99901d47e6",
   "mode-11ac6282423a",
   "multistream-engram-overlap-29113aa3f8fc",
   "multistream-overlap-shared-expert-8d7558953faf",
   "npu-op-timeout-seconds-b0b26172f243",
   "placement-search-backtrack-limit-82b03cef98b0",
-  "profiling-chunk-config",
   "quantized-all-reduce-config-3cc69e492011",
   "rank-transfer-limit-99529b37d91d",
   "relative-balance-threshold-bcbc40e7dc87",
   "replica-search-beam-size-6556d1650a62",
   "replica-search-num-stages-e4b10925ff97",
   "replica-search-radius-cd3118b5aae5",
+  "rl-config-53bb8010d58c",
   "runtime-config-abb228bbf148",
   "runtime-config-hot-reload-9c9ab794933a",
+  "runtime-config-path-e23e596c2a2e",
   "sfa-dcp-force-tmajor-restore-6d9c266d3ece",
   "shared-engram-31bf0d820403",
   "size-40a1c2ca47b8",
+  "sparse-kv-offload-config-81220056e53e",
   "stair-config-cca9e594a052",
   "store-port-base-3f61bb2f7c15",
   "use-fused-overlap-75a180fff6ab",
   "use-layerwise-b475778cd352",
   "weight-nz-mode-b9cf06865b95",
+  "xlite-graph-config-cd5386561912",
 ] as const;
 
 describe("param-display snapshot parity · 单一真相源重导出与隔离临时副本快照校验", () => {
-  it("lineage / params/pages 与前端共用同一纯函数引用，45 篇正式参数页保持只读，快照构建在隔离临时目录运行并清理", async () => {
+  it("lineage / params/pages 与前端共用同一纯函数引用，54 篇正式参数页保持只读，快照构建在隔离临时目录运行并清理", async () => {
     // 1. P4 单一真相源：Node 旧入口与浏览器公共入口导出完全同一函数/常量引用
     expect(generatedSectionLineage).toBe(generatedSectionShared);
     expect(PARAM_SECTION_NODE).toBe(PARAM_SECTION_SHARED);
@@ -147,7 +157,7 @@ describe("param-display snapshot parity · 单一真相源重导出与隔离临�
     const paramFiles = readdirSync(join(REPO_ROOT, "wiki/params"))
       .filter((name) => name.endsWith(".md"))
       .sort();
-    expect(paramFiles.length).toBe(45);
+    expect(paramFiles.length).toBe(54);
     expect(paramFiles).toEqual(EXPECTED_FORMAL_PARAM_IDS.map((id) => `${id}.md`));
 
     for (const name of paramFiles) {

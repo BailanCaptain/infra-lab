@@ -1395,14 +1395,14 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     const rawCmd = "HF_TOKEN=hf_Secret999 vllm serve Qwen/Qwen3-32B --api-key TOPSECRET --host 10.2.3.4";
     const quickRes = buildQuickDoctorSingleShareRoute({
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: rawCmd,
     });
     const fullRes = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: rawCmd,
     });
@@ -1427,7 +1427,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     ]) {
       const res = buildQuickDoctorSingleShareRoute({
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: invalidCmd,
       });
@@ -1437,7 +1437,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     // 3. 超过 MAX_DOCTOR_COMMAND_CHARS (8192) 与超过 MAX_WORKBENCH_SHARE_URL_CHARS (4096) 均显式拒绝不静默截断
     const overCmdRes = buildQuickDoctorSingleShareRoute({
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: `vllm serve Qwen/Qwen3-32B ${"a".repeat(MAX_DOCTOR_COMMAND_CHARS)}`,
     });
@@ -1445,7 +1445,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
 
     const overUrlRes = buildQuickDoctorSingleShareRoute({
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: `vllm serve Qwen/Qwen3-32B ${"b".repeat(MAX_WORKBENCH_SHARE_URL_CHARS)}`,
     });
@@ -1712,11 +1712,11 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(specEi0006?.route).toBe("/wiki/cann-hccl");
   });
 
-  it("P2-03 回归：接入真实 202 页索引及合并去重时，精确错误码动作优先于普通 Wiki 命中并保留精确解释", async () => {
+  it("P2-03 回归：接入全库索引及合并去重时，精确错误码动作优先于普通 Wiki 命中并保留精确解释", async () => {
     const { createQuickSearchController } = QuickSearchModule;
     const { getReaderState, retrieve } = await import("../../content/wiki/index");
 
-    // 1. 真实 202 页分片索引下搜 EI0006：首条必须是专用 action:fault-ei0006（/wiki/cann-hccl），不重复出现普通 cann-hccl，按 Enter 进入 /wiki/cann-hccl
+    // 1. 全库分片索引下搜 EI0006：首条必须是专用 action:fault-ei0006（/wiki/cann-hccl），不重复出现普通 cann-hccl，按 Enter 进入 /wiki/cann-hccl
     const navigatedReal: string[] = [];
     const realCtl = createQuickSearchController({
       search: (q, opts) => retrieve(q, opts),
@@ -1893,7 +1893,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       handoffCtl.openSearch();
       await handoffCtl.setQuery(longCmd);
       handoffCtl.pickItem(0);
-      expect(navigated[0]).toMatch(/^\/tools\?stage=deploy&handoffSeq=\d+&hw=A2&ver=v0\.30\.0$/);
+      expect(navigated[0]).toMatch(/^\/tools\?stage=deploy&handoffSeq=\d+&hw=A2&ver=v0\.34\.0$/);
       const seq = Number(new URLSearchParams(navigated[0]!.split("?")[1]).get("handoffSeq"));
       expect(workbenchHandoffStore.consumeDoctor(seq)?.commandText).toContain("vllm serve Qwen/Qwen3-8B");
 
@@ -2014,7 +2014,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
 
       const { getReaderState, retrieve } = await import("../../content/wiki/index");
       const allPages = getReaderState().pages;
-      expect(allPages.length).toBeGreaterThanOrEqual(202);
+      expect(allPages.filter((page) => page.type !== "param")).toHaveLength(158);
       const corpusCtl = createQuickSearchController({
         search: (q, opts) => retrieve(q, opts),
         getPages: () => allPages,

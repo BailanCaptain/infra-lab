@@ -147,7 +147,7 @@ const PARAM_HUB_META: Readonly<Record<string, ParamQuickMeta>> = {
   "core-cli-params": {
     flag: "--max-num-batched-tokens / --max-model-len",
     tag: "批预算与并发",
-    trap: "昇腾 v0.30.0 未显式传 --max-num-batched-tokens 时按 6 分支规则自动回落（并非固定 2048），照搬 GPU 脚本易致 TTFT/ITL 失衡。",
+    trap: "昇腾 v0.34.0 未显式传 --max-num-batched-tokens 时按 6 分支规则自动回落（并非固定 2048），照搬 GPU 脚本易致 TTFT/ITL 失衡。",
     toolLabel: "带入推理工作台校验 →",
     toolHref: "#/tools?stage=deploy",
   },
@@ -168,7 +168,7 @@ const PARAM_HUB_META: Readonly<Record<string, ParamQuickMeta>> = {
   "ascend-config-system": {
     flag: "--additional-config",
     tag: "三层覆盖规则",
-    trap: "命令行参数、--additional-config JSON 与环境变量存在覆盖优先级差异；升级 v0.30.0 时残留已删旧键会直接启动硬报错。",
+    trap: "命令行参数、--additional-config JSON 与环境变量存在覆盖优先级差异；升级 v0.34.0 时残留已删旧键会直接启动硬报错。",
     toolLabel: "带入推理工作台核验 →",
     toolHref: "#/tools?stage=deploy",
   },
@@ -220,14 +220,14 @@ function deriveParamQuickMeta(entry: RegistryEntry): ParamQuickMeta {
           ? "KV 与长序列"
           : "细粒度开关";
   const trap = isLegacy
-    ? `版本迁移风险：${entry.summary}（升级 v0.30.0 请先对照版本升级基线并在推理工作台核验）。`
+    ? `版本迁移风险：${entry.summary}（升级 v0.34.0 请先对照版本升级基线并在推理工作台核验）。`
     : `调参边界：${entry.summary}`;
   return {
     flag: cleanShortName(entry),
     tag,
     trap,
     toolLabel: isLegacy ? "查看版本升级基线 →" : "带入推理工作台校验 →",
-    toolHref: isLegacy ? "#/wiki/v030-release-baseline" : "#/tools?stage=deploy",
+    toolHref: isLegacy ? "#/wiki/v034-release-baseline" : "#/tools?stage=deploy",
   };
 }
 

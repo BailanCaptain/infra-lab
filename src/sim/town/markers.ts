@@ -1,5 +1,5 @@
-// Surveyed archive lots for the 163 extended knowledge nodes (116 M + 45 V + 2 A).
-// M1..M116 and V1..V45 are archived cleanly inside their Act's G1..G8 Guild Bookhouse;
+// Surveyed archive lots for the 172 extended knowledge nodes (116 M + 54 V + 2 A).
+// M1..M116 and V1..V54 are archived cleanly inside their Act's G1..G8 Guild Bookhouse;
 // only A1 (Act 6) and A2 (Act 8) render as physical in-world dossier boards.
 import { footprint } from "./fixtures";
 
@@ -159,11 +159,20 @@ const CHAPTER_BY_LOT = {
   V38: 32,
   V39: 19,
   V40: 21,
-  V41: 37,
+  V41: 36,
   V42: 26,
   V43: 40,
   V44: 38,
   V45: 38,
+  V46: 26,
+  V47: 26,
+  V48: 34,
+  V49: 34,
+  V50: 33,
+  V51: 19,
+  V52: 18,
+  V53: 38,
+  V54: 36,
   A1: 25,
   A2: 39,
   M116: 34,
@@ -225,7 +234,7 @@ export const markers = (Object.keys(CHAPTER_BY_LOT) as Lot[]).map((key, index) =
     const act = actForChapterNum(chapter);
     const slotIdx = actCounters[act]++;
     const t = ARCHIVE_TERRACES[act];
-    // Unclamped 8-column archive grid on flat rear bookhouse shelf (203/203 distinct probe positions, slope ~ 0.000m)
+    // Unclamped 8-column archive grid on flat rear bookhouse shelf (212/212 distinct probe positions, slope ~ 0.000m)
     const col = (slotIdx % 8) - 3.5;
     const row = Math.floor(slotIdx / 8);
     x = Number((t.shelfX + col * 0.24).toFixed(2));

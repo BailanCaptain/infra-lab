@@ -53,7 +53,7 @@ export function collectQ1Findings(params: {
   tablePrecisions?: QuantPrecisionMap["conditionalTables"];
   localDp?: number | undefined;
   useV2ModelRunner: boolean;
-  userSpecifiedUseV2ModelRunner?: boolean;
+  requestedLegacyRunner?: boolean;
   gpuMemoryUtilization: number;
   maxModelLen?: number | undefined;
   isAutoMaxModelLen?: boolean | undefined;
@@ -102,7 +102,7 @@ export function collectQ1Findings(params: {
     engramCpuOffload,
     engramDpSharedMemoryDerived,
     useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
+    requestedLegacyRunner,
     gpuMemoryUtilization,
     maxModelLen,
     isAutoMaxModelLen,
@@ -185,7 +185,7 @@ export function collectQ1Findings(params: {
       title: "部署计划输入参数超出合法有限数值范围",
       message: `${invalidPlanInputReason}，vLLM 参数校验会直接拒绝启动。`,
       remediation: "请将 gpuMemoryUtilization 设为 (0, 1] 有限浮点数，并将长度与批大小设为正整数。",
-      sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/cache.py#L103-L126`],
+      sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/cache.py#L217-L263`],
     });
   }
   const specCfgToValidate = speculativeConfig ?? rawSpeculativeConfig;
@@ -207,7 +207,7 @@ export function collectQ1Findings(params: {
         message: specConfigErr,
         remediation:
           "确保 method 区分大小写合法、num_speculative_tokens >= 1，且 prompt_lookup_min/max >= 1 且 min <= max。",
-        sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/speculative.py#L1102-L1205`],
+        sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/speculative.py`],
       });
     } else if (rawSpeculativeConfig !== undefined && !speculativeConfig) {
       blockers.push({
@@ -216,7 +216,7 @@ export function collectQ1Findings(params: {
         title: "投机解码配置 --speculative-config 结构非法或为空",
         message: "--speculative-config 须为非空合法 JSON 键值对象且包含有效投机参数。",
         remediation: "提供包含有效 method 与 num_speculative_tokens 的非空 JSON 对象。",
-        sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/speculative.py#L1102-L1205`],
+        sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/speculative.py`],
       });
     }
   }
@@ -231,18 +231,15 @@ export function collectQ1Findings(params: {
     });
     if (mrv2SpecErr) {
       const mrv2Anchor =
-        version === "v0.30.0"
-          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/v2/spec_decode/__init__.py#L25-L78`
-          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/v2/spec_decode/__init__.py#L25-L84`;
+        version === "v0.34.0"
+          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/v2/spec_decode/__init__.py`
+          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/v2/spec_decode/__init__.py`;
       blockers.push({
         id: "calc-mrv2-spec-method-unsupported",
         severity: "error",
         title: `Model Runner V2 在 ${version} 基线下暂不支持投机解码方法 ${mrv2SpecErr.methodLabel}`,
         message: `vllm_ascend/worker/v2/spec_decode/__init__.py 在启用 MRV2 时对 method=${mrv2SpecErr.methodLabel} 直接抛出 NotImplementedError。`,
-        remediation:
-          version === "v0.30.0"
-            ? "在 v0.30.0 下关闭 VLLM_USE_V2_MODEL_RUNNER=1（回退 MRV1），或改用 mtp / eagle / eagle3 / dspark / dflash / extract_hidden_states，或升级至 main 基线。"
-            : "改用 MRV2 已支持的 mtp / eagle / eagle3 / ngram / ngram_gpu / draft_model / dspark / dflash / extract_hidden_states。",
+        remediation: "改用 MRV2 支持的方法，例如 mtp、eagle 或 eagle3。",
         sources: [mrv2Anchor, "wiki:model-runner-v2"],
       });
     }
@@ -264,29 +261,14 @@ export function collectQ1Findings(params: {
       title: "DeepSeek V4 滑窗缓存要求 DCP=1",
       message: "滑窗准入计算不支持跨 DCP 分片。",
       remediation: "将 decode_context_parallel_size 设为 1。",
-      sources: ["vllm@ced6857a:vllm/v1/kv_cache_interface.py#L816-L840"],
+      sources: ["vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L932-L956"],
     });
   }
   if (fullAttn.qsa) {
-    const legacyPle = version === "v0.30.0" || version === "v0.32.0rc";
-    const core =
-      version === "v0.30.0"
-        ? VERIFIED_COMMITS.vllmV030
-        : version === "v0.32.0rc"
-          ? VERIFIED_COMMITS.vllmV032
-          : VERIFIED_COMMITS.vllmV034;
+    const core = version === "main" ? VERIFIED_COMMITS.vllmMainVerified : VERIFIED_COMMITS.vllmV034;
     const configSource = `vllm@${core}:vllm/model_executor/models/config.py:Qwen4ExpForConditionalGenerationConfig`;
     const layoutSource = "vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L234-L319";
-    if (legacyPle && ppSize > 1)
-      blockers.push({
-        id: "calc-ple-pp",
-        severity: "error",
-        title: `${version} 的 PLE 查表要求 PP=1`,
-        message: "流水线后续阶段无法获得 PLE 所需的原始输入 token ID。",
-        remediation: "将 pipeline_parallel_size 设为 1。",
-        sources: [configSource],
-      });
-    if (ppSize > 1 && !legacyPle) {
+    if (ppSize > 1) {
       const missing = getContiguousPpStages(spec, ppSize).find(
         (stage) =>
           !stage.layers.some((l) => l.attention.linearVariant === "gdn") ||
@@ -335,7 +317,7 @@ export function collectQ1Findings(params: {
         title: "QSA 环形缓存长度无法整除逻辑块",
         message: `逻辑块为 ${effectiveBlockSize}，投机窗口需要 ${ring.tokens} 个 token 的环形缓存。`,
         remediation: "减少投机长度，或选取满足环长与 128 对齐的逻辑块。",
-        sources: [`vllm@${core}:vllm/models/qwen4_exp/common/${legacyPle ? "qsa_cache" : "qsa_indexer"}.py`],
+        sources: [`vllm@${core}:vllm/models/qwen4_exp/common/qsa_indexer.py`],
       });
     if (userSpecifiedBlockSize && effectiveBlockSize !== requestedBlockSize)
       silentRewrites.push({
@@ -345,7 +327,7 @@ export function collectQ1Findings(params: {
         fromValue: String(requestedBlockSize),
         toValue: String(effectiveBlockSize),
         message: `本次每个逻辑块按 ${effectiveBlockSize} 个 token 估算，底层以 128 个 token 为一页。`,
-        sources: [layoutSource, "vllm@ced6857a:vllm/platforms/interface.py"],
+        sources: [layoutSource, "vllm@62d4bc3c:vllm/platforms/interface.py"],
       });
   }
   if (
@@ -362,16 +344,14 @@ export function collectQ1Findings(params: {
       toValue: String(effectiveBlockSize),
       message: `按单层状态页宽度将逻辑块对齐至 ${effectiveBlockSize} 个 token，底层内核页为 128 个 token。`,
       sources: [
-        "vllm@ced6857a:vllm/platforms/interface.py#L881-L937",
+        "vllm@62d4bc3c:vllm/platforms/interface.py#L1073-L1124",
         "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L141-L142",
       ],
     });
   }
   if (ppSize > 1) {
     const stages = getContiguousPpStages(spec, ppSize);
-    const cut = stages
-      .map((s) => s.layers[0])
-      .find((l) => l?.attention.reusedIndexFrom !== undefined);
+    const cut = stages.map((s) => s.layers[0]).find((l) => l?.attention.reusedIndexFrom !== undefined);
     if (cut)
       blockers.push({
         id: "calc-index-cache-pp",
@@ -379,7 +359,7 @@ export function collectQ1Findings(params: {
         title: "分段起点依赖前一段的索引结果",
         message: `L${cut.index} 需要 L${cut.attention.reusedIndexFrom} 筛选的位置。本布局无法保证跨流水段传递这份索引。`,
         remediation: "使用 PP=1 或让每一段从独立索引层开始。",
-        sources: ["vllm@ced6857a:vllm/model_executor/models/deepseek_v2.py#L1136-L1187"],
+        sources: ["vllm@62d4bc3c:vllm/model_executor/models/deepseek_v2.py#L1140-L1191"],
       });
     const ds = spec.bundledDspark;
     if (
@@ -397,7 +377,7 @@ export function collectQ1Findings(params: {
           title: "DFLY 草稿目标层跨 PP 段分布，当前不支持跨段状态/KV 依赖",
           message: `DFLY 草稿驻留末段（起始于 L${lastStart}），但其 target KV/隐状态来源包含前段层 ${crossStageTargets.map((i) => `L${i}`).join("、")}，无法在当前 PP=${ppSize} 下直接核算跨段复用。`,
           remediation: "改用 PP=1（通过增大 TP/DP 或使用量化满足单段显存），或关闭 DSpark/DFLY 投机解码。",
-          sources: ["vllm-ascend@main:vllm_ascend/spec_decode/"],
+          sources: ["vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/__init__.py"],
         });
       }
     }
@@ -417,8 +397,8 @@ export function collectQ1Findings(params: {
       toValue: String(effectiveBlockSize),
       message: `vLLM _align_hybrid_block_size 要求单逻辑块的注意力页容量不小于单请求 KDA 状态页，已将 block_size 从 ${requestedBlockSize} 上调至 ${effectiveBlockSize}。`,
       sources: spec.layers[0]?.attentionResidual
-        ? ["vllm@v0.34.0:vllm/platforms/interface.py#L1080-L1141"]
-        : [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/platforms/interface.py#L920-L944`],
+        ? ["vllm@62d4bc3c:vllm/platforms/interface.py#L1080-L1141"]
+        : [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/platforms/interface.py#L1117-L1131`],
     });
   }
   if (spec.startupConfigErrors && spec.startupConfigErrors.length > 0) {
@@ -440,7 +420,7 @@ export function collectQ1Findings(params: {
       title: "max_num_batched_tokens 小于 max_num_seqs 触发 SchedulerConfig 报错",
       message: `当前 max_num_batched_tokens=${maxNumBatchedTokens} < max_num_seqs=${maxNumSeqs}，vLLM SchedulerConfig 要求每步至少可为所有并发序列调度 1 个 token。`,
       remediation: `将 max_num_batched_tokens 调高至 >= ${maxNumSeqs}，或将 max_num_seqs 调低至 <= ${maxNumBatchedTokens}。`,
-      sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/scheduler.py#L309-L314`],
+      sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/scheduler.py#L375-L380`],
     });
   }
   const specExt = spec as ModelSpec & {
@@ -467,7 +447,7 @@ export function collectQ1Findings(params: {
       title: "目标上下文长度超过模型派生位置编码上限",
       message: `当前 max_model_len=${maxModelLen} 超过模型有效位置编码上限 derived_max_model_len=${effectiveMaxPosBound}（max_position_embeddings=${spec.maxPosition}${spec.hasRopeScaling ? "，含 rope_scaling 派生上限" : ""}），vLLM _get_and_verify_max_len 校验会直接抛 ValueError。`,
       remediation: `将 max_model_len 调回 <= ${effectiveMaxPosBound}，或在确认风险后显式设置 VLLM_ALLOW_LONG_MAX_MODEL_LEN=1。`,
-      sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/model.py#L2446-L2542`],
+      sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/model.py#L2644-L2726`],
     });
   }
   const indivisibleDenseLayer = spec.layers.find(
@@ -501,7 +481,7 @@ export function collectQ1Findings(params: {
   if (isGlmNextModel) {
     const glmKdaAttn = spec.layers.find((l) => l.attention.kind === "linear_kda")?.attention;
     if (glmKdaAttn) {
-      const kdaSrc = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/kda.py#L148-L162`;
+      const kdaSrc = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/kda.py#L394-L422`;
       const kdaHeads = glmKdaAttn.linearNumKeyHeads ?? glmKdaAttn.numHeads;
       if (kdaHeads % kdaShards !== 0) {
         blockers.push({
@@ -567,7 +547,7 @@ export function collectQ1Findings(params: {
       message: `当前 index_kpool=${kpoolAttn?.indexKpool ?? "未设置"}，GLM-Next 索引缓存初始化要求 compress_ratio > 1，否则直接抛 ValueError。`,
       remediation: "将 index_kpool 设为大于 1 且能整除 block_size 与 index_topk 的整数（如 4）。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/kv_cache.py#L86-L91`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/kv_cache.py#L86-L91`,
       ],
     });
   } else if (kpoolAttn?.indexKpool !== undefined && kpoolAttn.indexKpool > 1) {
@@ -582,7 +562,7 @@ export function collectQ1Findings(params: {
         remediation:
           "调整 index_kpool（如 2 / 4 / 8）或显式指定 block_size，使模型初始化与混合对齐后的 block_size 均能被 index_kpool 整除。",
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/kv_cache.py#L86-L91`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/kv_cache.py#L86-L91`,
         ],
       });
     }
@@ -594,7 +574,7 @@ export function collectQ1Findings(params: {
         message: `当前 index_topk=${kpoolAttn.sparseTopK} 无法被 index_kpool=${kpool} 整除，sparse_attn_indexer_kpool 初始化直接报错。`,
         remediation: `调整 index_topk 使其为 index_kpool=${kpool} 的正整数倍。`,
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L88-L90`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L94-L95`,
         ],
       });
     }
@@ -613,7 +593,7 @@ export function collectQ1Findings(params: {
         message: `当前 block_size=${effectiveBlockSize} 无法被层 #${badRatioLayer.index} 的 compress_ratio=${badR} 整除，CED storage_block_size 对齐失败。`,
         remediation: `将 block_size 设为 ${badR}（A5 需同时为 8）的整数倍（如 128）。`,
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/deepseek_v41/cache_config.py#L65-L116`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L69-L118`,
         ],
       });
     }
@@ -626,7 +606,7 @@ export function collectQ1Findings(params: {
           message: `当前 block_size=${effectiveBlockSize} 不是 8 的倍数，make_folded_index_cache_spec 会抛 ValueError: A5 folded index page must contain full 8-token groups。`,
           remediation: "将 block_size 设为 8 的整数倍（推荐 128）。",
           sources: [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/deepseek_v41/cache_config.py#L106-L116`,
+            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L108-L118`,
           ],
         });
       }
@@ -641,23 +621,23 @@ export function collectQ1Findings(params: {
           message: `当前 CED 主 KV 维度=${cedHeadDim}、索引维度=${cedIdxDim}；A5 硬件打包缓存要求 MLA_HEAD_DIM=512 且 INDEX_HEAD_DIM=128，否则抛 ValueError。`,
           remediation: "在 A5 上保持标准 512/128 维度，或切换到 A2/A3 通用缓存布局。",
           sources: [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/deepseek_v41/cache_config.py#L64-L90`,
+            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/deepseek_v41/cache_config.py#L68-L93`,
           ],
         });
       }
     }
   }
 
-  // 1. 310P BF16 blocker & v0.34.0 / main MRV1-removed blocker
-  if (isV034OrMain(version) && userSpecifiedUseV2ModelRunner && !useV2ModelRunner) {
+  // Explicit legacy overrides cannot switch the active runner.
+  if (isV034OrMain(version) && requestedLegacyRunner) {
     blockers.push({
       id: "calc-main-mrv1-removed",
       severity: "error",
       title: `${version} 基线已移除 Model Runner V1（禁止显式设 VLLM_USE_V2_MODEL_RUNNER=0）`,
-      message: `vllm-ascend@${version} 已物理移除 Model Runner V1，显式传入 VLLM_USE_V2_MODEL_RUNNER=0 无法回退 MRV1（在旧过渡提交上直接抛 ValueError，在 v0.34.0 / main 中 worker.py 无条件构造 MRV2 且 vllm/envs.py 已删除该环境变量）。`,
-      remediation: "移除 VLLM_USE_V2_MODEL_RUNNER=0（默认运行 MRV2），或切换回 v0.30.0 / v0.32.0rc 基线。",
+      message: `vllm-ascend@${version} 无条件构造 MRV2，无法通过旧环境变量回退。`,
+      remediation: "移除 VLLM_USE_V2_MODEL_RUNNER=0。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/mrv2_utils.py#L28-L82`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/worker.py`,
         "wiki:model-runner-v2",
       ],
     });
@@ -670,7 +650,7 @@ export function collectQ1Findings(params: {
       message: "310P 硬件仅支持 FP16 / ModelSlim INT8（如 W8A8SC），不能运行 BF16 权重。",
       remediation: "改选 fp16 或 w8a8sc_310p，并在 vllm serve 中显式传入 --dtype float16。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L310-L332`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L477-L500`,
         "wiki:hardware-devices",
       ],
     });
@@ -688,7 +668,7 @@ export function collectQ1Findings(params: {
       message: `量化描述声明 group_size=${params.quantPrecisionMap?.groupSize}，当前版本的昇腾 INT4 路径要求按通道量化。`,
       remediation: "选择按通道的 W4A8 权重并核对量化描述。仅修改 group_size 字段不会转换权重。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w4a8/w4a8.py#L122-L131`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w4a8/w4a8.py#L130-L139`,
         "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w4a8/w4a8.py#L127-L138",
       ],
     });
@@ -775,7 +755,7 @@ export function collectQ1Findings(params: {
         "attention_v1.py 校验：标准 GQA/MHA 开启 --kv-cache-dtype int8 必须配合包含 C8 scale 的 ModelSlim 量化权重（w8a8 / w8a8_dynamic / w4a8 / w8a8sc_310p），不能直接用于纯 BF16/FP16 权重。",
       remediation: "将权重精度切换为 ModelSlim 量化方案（含 C8 描述文件），或将 KV 精度保持 auto。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L570-L587`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L586-L603`,
       ],
     });
   }
@@ -799,7 +779,7 @@ export function collectQ1Findings(params: {
       message: `当前卡型 ${card.shortName} (${card.family}) 不支持硬件原生 MXFP8 KV Cache。`,
       remediation: "切换到 Ascend 950DT，或在 A2/A3 上改用 auto / int8 (C8)。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103`,
       ],
     });
   }
@@ -813,8 +793,8 @@ export function collectQ1Findings(params: {
           "vllm-ascend 的 C8-MXFP (33/32 B/elem) 仅限非 MLA 全注意力 (FullAttentionSpec)；DSA 后端的 supported_kv_cache_dtypes 明确排除 mxfp8，因此本账本不按 33/32 B 计价（仍按模型 dtype 2 B/elem 估算）。",
         remediation: "将 KV 精度切换为 auto / bfloat16，或按 DSA 硬件能力选用 fp8 (A5) / int8 (A3)。",
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/model_runner_v1.py#L4699-L4700`,
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/dsa_v1.py#L252-L282`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/v2/attn_utils.py#L235-L236`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/dsa_v1.py#L266-L296`,
           "wiki:kv-cache-quantization",
         ],
       });
@@ -826,10 +806,10 @@ export function collectQ1Findings(params: {
         fromValue: "mxfp8",
         toValue: `${card.family === "310P" ? "float16" : "bfloat16"} (2 B/elem)`,
         message:
-          "model_runner_v1.py 仅对 FullAttentionSpec 启用 C8-MXFP (33/32 B/elem)，MLA 潜向量不满足该分支，mla_v1.py 会回退到 model_config.dtype (2 B/elem)；本账本已按 2 B/elem 计价。",
+          "worker/v2/attn_utils.py 仅对 FullAttentionSpec 启用 C8-MXFP (33/32 B/elem)，MLA 潜向量不满足该分支，mla_v1.py 会回退到 model_config.dtype (2 B/elem)；本账本已按 2 B/elem 计价。",
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/model_runner_v1.py#L4699-L4700`,
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/mla_v1.py#L1044-L1049`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/v2/attn_utils.py#L235-L236`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/mla_v1.py#L1173-L1178`,
           "wiki:kv-cache-quantization",
           "wiki:mla",
         ],
@@ -880,7 +860,7 @@ export function collectQ1Findings(params: {
       remediation: "选择能整除 num_attention_heads 的 TP 大小（如 1/2/4/8）。",
       sources: isGlmNextModel
         ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/model.py#L625-L626`,
+            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/model.py#L676-L677`,
             "wiki:tensor-parallel",
           ]
         : ["wiki:tensor-parallel"],
@@ -956,7 +936,7 @@ export function collectQ1Findings(params: {
         `因此 TP=${tpSize} 不能分摊潜向量 KV 显存，每张 TP 卡均保存 1 份完整潜向量副本；如需沿序列轴切分请启用 DCP>1（--decode-context-parallel-size）。`,
       remediation: "超长上下文场景可启用 DCP=2/4 沿序列轴切分潜向量 KV，或配合 DP+EP 扩展并发。",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/mla_v1.py#L126-L154`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/mla_v1.py#L146-L174`,
         "wiki:mla",
       ],
     });
@@ -972,22 +952,15 @@ export function collectQ1Findings(params: {
     });
   }
   if (engramDpSharedMemoryDerived) {
-    const isV030 = version === "v0.30.0";
     silentRewrites.push({
       id: "calc-engram-mrv2-auto-dp-shared",
       title: "昇腾 MRV2 自动启用 Engram 节点内共享（dp_shared_memory=true）",
       param: "engram_config.dp_shared_memory",
       fromValue: "false",
       toValue: "true",
-      message: !isV030
-        ? `AscendConfig.derive_and_validate 在 MRV2 + cpu_offload=true 且 DP×PCP=${dpSize * pcpSize} > 1 时自动置 dp_shared_memory=True，同机共享 1 份 Host DRAM 表。`
-        : engramCpuOffload
-          ? `v0.30.0 的 AscendConfig.derive_and_validate 在 MRV2 且 DP×PCP=${dpSize * pcpSize} > 1 时自动置 dp_shared_memory=True，同机共享 1 份 Host DRAM 表。`
-          : `v0.30.0 的 AscendConfig.derive_and_validate 未检查 cpu_offload，在 MRV2 且 DP×PCP=${dpSize * pcpSize} > 1 时仍自动把 dp_shared_memory 改写为 True，随后触发 cpu_offload=True 校验冲突（main 已补齐 cpu_offload 前提）。`,
+      message: `AscendConfig 在 cpu_offload=true 且 DP×PCP=${dpSize * pcpSize} > 1 时自动置 dp_shared_memory=True，同机共享 1 份 Host DRAM 表。`,
       sources: [
-        !isV030
-          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L810-L818`
-          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L681-L689`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L819-L828`,
         "wiki:engram-conditional-memory",
       ],
     });
@@ -996,27 +969,16 @@ export function collectQ1Findings(params: {
     spec.engram?.enabled && (spec.engram.dpSharedMemory || engramDpSharedMemoryDerived),
   );
   if (effectiveQ1EngramDpShared && !engramCpuOffload) {
-    const v030WouldAutoDerive = version === "v0.30.0" && useV2ModelRunner && (dpSize > 1 || pcpSize > 1);
-    const explicitlyRequestedShare = Boolean(spec.engram?.dpSharedMemory);
     blockers.push({
       id: "calc-engram-dp-shared-requires-cpu-offload",
       severity: "error",
       title: "engram_dp_shared_memory=true 必须同时开启 engram_cpu_offload=true",
-      message: engramDpSharedMemoryDerived
-        ? "v0.30.0 在 MRV2 + DP/PCP>1 下未检查 cpu_offload 即把 dp_shared_memory 改写为 True，与 EngramConfig 的 dp_shared_memory requires cpu_offload=True 校验冲突报错阻断（main@8d6180e2 已修复该推导条件）。"
-        : "vllm/config/engram.py 与 embedding.py 校验：dp_shared_memory 通过 /dev/shm 在同节点共享 Host DRAM 词表，禁止在 cpu_offload=false（NPU HBM 常驻）时启用。",
-      remediation: v030WouldAutoDerive
-        ? explicitlyRequestedShare
-          ? pcpSize > 1
-            ? "开启 engram_cpu_offload=true，或切至 main 基线并同时将 engram_dp_shared_memory 设为 false（PCP>1 强制要求 MRV2，v0.30.0 下仅关闭 dp_shared_memory 仍会被自动改回 true）。"
-            : "开启 engram_cpu_offload=true，或同时将 engram_dp_shared_memory 设为 false 并关闭 MRV2（或切至 main 基线，v0.30.0 在 MRV2+DP>1 下仅关闭 dp_shared_memory 仍会被自动改回 true）。"
-          : pcpSize > 1
-            ? "开启 engram_cpu_offload=true，或切至 main 基线（PCP>1 强制要求 MRV2，v0.30.0 下关闭 dp_shared_memory 仍会被自动改回 true）。"
-            : "开启 engram_cpu_offload=true，或关闭 MRV2（VLLM_USE_V2_MODEL_RUNNER=0）/ 切至 main 基线（v0.30.0 在 MRV2+DP>1 下关闭 dp_shared_memory 仍会被自动改回 true）。"
-        : "开启 engram_cpu_offload=true，或关闭 engram_dp_shared_memory。",
+      message:
+        "dp_shared_memory 通过 /dev/shm 在同节点共享 Host DRAM 词表，禁止在 cpu_offload=false 时启用。",
+      remediation: "开启 engram_cpu_offload=true，或关闭 engram_dp_shared_memory。",
       sources: [
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/engram.py#L51-L86`,
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L681-L689`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/engram.py#L47-L107`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L820-L828`,
         "wiki:engram-conditional-memory",
       ],
     });
@@ -1029,7 +991,7 @@ export function collectQ1Findings(params: {
         "vllm/config/engram.py 与 embedding.py 校验：显式启用 dp_shared_memory 时要求共享组大小 DP×PCP > 1，单成员共享组启动期直接报错阻断。",
       remediation: "将 DP 或 PCP 调整为 2 或更大，或关闭 engram_dp_shared_memory。",
       sources: [
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/engram.py#L51-L86`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/engram.py#L47-L107`,
         "wiki:engram-conditional-memory",
       ],
     });
@@ -1079,7 +1041,7 @@ export function collectQ1Findings(params: {
         title: "配置了冗余专家数但未开启 EPLB",
         message: `num_redundant_experts=${safeRedundant} > 0，但未开启 --enable-eplb（或 dynamic_eplb），上游启动校验直接报错。`,
         remediation: "添加 --enable-eplb，或将 num_redundant_experts 设为 0。",
-        sources: ["wiki:eplb", `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/parallel.py#L525-L565`],
+        sources: ["wiki:eplb", `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L600-L642`],
       });
     }
     if (!enableEp) {
@@ -1101,7 +1063,7 @@ export function collectQ1Findings(params: {
         remediation: "将 num_redundant_experts 改为 0（仅做专家换位均衡），或切换至 Atlas A3 / Ascend 950。",
         sources: [
           "wiki:eplb",
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L24-L90`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L28-L62`,
         ],
       });
     }
@@ -1114,7 +1076,7 @@ export function collectQ1Findings(params: {
         remediation: `将 num_redundant_experts 调整为满足 (${moe.numExperts} + n) % ${epWorldSize} == 0 的值。`,
         sources: [
           "wiki:eplb",
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/eplb/core/eplb_utils.py#L50-L162`,
+          `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/distributed/eplb/policy/default.py#L130`,
         ],
       });
     }
@@ -1123,8 +1085,8 @@ export function collectQ1Findings(params: {
     warnings.push({
       id: "calc-static-w8a8-linear-only",
       severity: "warn",
-      title: "v0.30.0 静态 W8A8 仅覆盖线性层，不含 MoE 专家",
-      message: "MoE 路由专家在 v0.30.0 通常使用 W8A8_DYNAMIC；静态 W8A8 仅注册在 linear 层。",
+      title: "v0.34.0 静态 W8A8 仅覆盖线性层，不含 MoE 专家",
+      message: "MoE 路由专家在 v0.34.0 通常使用 W8A8_DYNAMIC；静态 W8A8 仅注册在 linear 层。",
       remediation: "MoE 模型推荐选用 w8a8_dynamic。",
       sources: ["wiki:quantization"],
     });
@@ -1148,7 +1110,7 @@ export function collectQ1Findings(params: {
         toValue: "FORCE_NZ, kv=available//2",
         message: "Atlas 300I DUO 强制 FRACTAL_NZ，且 worker_310p.py 将可用 KV 显存除以 2 留作算子工作区。",
         sources: [
-          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/_310p/worker_310p.py#L140-L153`,
+          `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/_310p/worker_310p.py#L125-L140`,
         ],
       });
     }
@@ -1231,7 +1193,7 @@ export function collectQ1Findings(params: {
       message: "切完 KV 后录图阶段（capture_model）下界需求已超过 M_total × (1 − u)，大概率录图 OOM。",
       remediation:
         "降低 gpu_memory_utilization（如 0.88/0.85）、减少 cudagraph 录制档数或启用 --enforce-eager。",
-      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py#L907-L949`],
+      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py#L1099-L1143`],
     });
   } else if (headroomStatus === "risk") {
     warnings.push({
@@ -1240,7 +1202,7 @@ export function collectQ1Findings(params: {
       title: "第 7 级 ACLGraph 上界接近或超出预算外 1−u 余量",
       message: "若同卡有少量启动前占用或录图偏大，可能击穿 1−u 预算外余量。",
       remediation: "可将 gpu_memory_utilization 降至 0.90，或通过 Mode B 核对实际 NPU graph memory。",
-      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py#L907-L949`],
+      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py#L1099-L1143`],
     });
   }
 

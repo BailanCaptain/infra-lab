@@ -663,7 +663,7 @@ export interface MixedSimulateOptions<T extends StepTime = StepTime> {
   /** Test an execution queue one non-empty batch ahead of client feedback.
    * This is an admission boundary, not a fixed latency penalty. */
   prequeue?: boolean;
-  /** Default on in vLLM v0.24, v0.30 and v0.34. */
+  /** Default on in vLLM v0.34 and main. */
   reserveFullInput?: boolean;
   onStep?: (e: StepRecord) => void;
   onCriticalCost?: (cost: T, batch: Batch) => void;

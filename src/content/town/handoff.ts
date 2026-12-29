@@ -1,7 +1,7 @@
 import { WAVE4_DEMO_PRESET_DEFAULTS } from "../../sim/modelspec/demoPresets";
 import { retry, startup } from "../../sim/town/examples";
 import type { Inputs } from "../../sim/town/samples";
-import { resolveToolDeepLink } from "../wiki/toolDeeplinks";
+import { wikiTargetVersion } from "../wiki/versionWindow";
 import type { Site } from "./catalogue";
 import type { Lesson } from "./lessons";
 
@@ -20,7 +20,8 @@ function example(id: string) {
 // Never forward arbitrary search params or a command. Only fields accepted by
 // the workbench's calculator and workload readers cross the route boundary.
 export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs }) {
-  const { canonicalId } = resolveToolDeepLink(site.id);
+  // The town catalogue already binds canonical IDs, even before the reader snapshot loads.
+  const canonicalId = site.id;
   const n = site.chapter;
   const demo = lesson ? undefined : example(canonicalId);
   const multimodal =
@@ -30,6 +31,7 @@ export function workshopLink(site: Site, lesson?: { key: Lesson; inputs: Inputs 
   const moe = n === 34 || n === 10;
   const cfg = new URLSearchParams({
     fromPage: canonicalId,
+    version: wikiTargetVersion(canonicalId),
     preset: multimodal ? "qwen3-vl-8b-instruct" : moe ? "qwen3-30b-a3b" : "qwen3-8b",
     card: "a2-64g",
     precision: moe ? "w8a8_dynamic" : "bf16",

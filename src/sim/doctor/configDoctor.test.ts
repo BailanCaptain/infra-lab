@@ -40,7 +40,7 @@ describe("vllm serve CLI + Env + JSON Parser (cliParser.ts)", () => {
     expect(parsed.couplingInput.numExperts).toBe(128);
     expect(parsed.couplingInput.numExpertsPerTok).toBe(8);
     expect(parsed.couplingInput.numKvHeads).toBe(4);
-    expect(parsed.couplingInput.useV2ModelRunner).toBe(true);
+    expect(parsed.couplingInput.useV2ModelRunner).toBeUndefined();
     expect(parsed.couplingInput.cudagraphMode).toBe("FULL_DECODE_ONLY");
     expect(parsed.couplingInput.enableNpugraphEx).toBe(true);
     expect(parsed.couplingInput.enableStaticKernel).toBe(true);
@@ -85,18 +85,18 @@ describe("vllm serve CLI + Env + JSON Parser (cliParser.ts)", () => {
 });
 
 describe("Wave 2 Source-Verified Rule Alignments (GQA C8, 310P dtype, Retired vs Deprecated Env)", () => {
-  it("blocks GQA --kv-cache-dtype int8 without ModelSlim --quantization ascend (attention_v1.py#L570-L587)", () => {
+  it("blocks GQA --kv-cache-dtype int8 without ModelSlim --quantization ascend (attention_v1.py#L586-L603)", () => {
     const blocked = evaluateCouplingRules(
       { useMla: false, cacheDtype: "int8", modelDtype: "bfloat16" },
-      "v0.30.0",
+      "v0.34.0",
     );
     const match = blocked.errors.find((m) => m.ruleId === "d3-gqa-c8-requires-quant-weights");
     expect(match).toBeDefined();
-    expect(match?.sources).toContain("vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L570-L587");
+    expect(match?.sources).toContain("vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L586-L603");
 
     const ok = evaluateCouplingRules(
       { useMla: false, cacheDtype: "int8", quantMethod: "ascend", enableC8Quant: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(ok.errors.some((m) => m.ruleId === "d3-gqa-c8-requires-quant-weights")).toBe(false);
   });
@@ -105,13 +105,13 @@ describe("Wave 2 Source-Verified Rule Alignments (GQA C8, 310P dtype, Retired vs
     const missingFloat16 = runSingleConfigDoctor(`vllm serve /models/Qwen3-8B-W8A8SC --quantization ascend`, {
       mode: "minimal",
       hardwareFamily: "310P",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(missingFloat16.errors.some((f) => f.id === "d3-310p-requires-float16")).toBe(true);
 
     const withFloat16 = runSingleConfigDoctor(
       `vllm serve /models/Qwen3-8B-W8A8SC --quantization ascend --dtype float16 --gpu-memory-utilization 0.90`,
-      { mode: "minimal", hardwareFamily: "310P", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "310P", version: "v0.34.0" },
     );
     expect(withFloat16.errors.some((f) => f.id === "d3-310p-requires-float16")).toBe(false);
   });
@@ -123,19 +123,19 @@ describe("Wave 2 Source-Verified Rule Alignments (GQA C8, 310P dtype, Retired vs
       "VLLM_ASCEND_ENABLE_FUSED_MC2",
       "MSMONITOR_USE_DAEMON",
     ]) {
-      const c = classifyEnvVar(retired, "v0.30.0");
+      const c = classifyEnvVar(retired, "v0.34.0");
       expect(c.judgment).toBe("retired");
       expect(c.evidenceLevel).toBe("C");
       expect(c.replacement).toContain("--additional-config");
     }
 
-    const fc1 = classifyEnvVar("VLLM_ASCEND_ENABLE_FLASHCOMM1", "v0.30.0");
+    const fc1 = classifyEnvVar("VLLM_ASCEND_ENABLE_FLASHCOMM1", "v0.34.0");
     expect(fc1.judgment).toBe("deprecated-fallback");
     expect(fc1.evidenceLevel).toBe("C");
-    expect(fc1.sources).toContain("vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L747-L750");
-    expect(fc1.sources).toContain("vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1016-L1022");
+    expect(fc1.sources).toContain("vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L849-L851");
+    expect(fc1.sources).toContain("vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_qwen3_5.py#L56-L67");
 
-    const unknown = classifyEnvVar("HCCL_BUFFSIZE_EP", "v0.30.0");
+    const unknown = classifyEnvVar("HCCL_BUFFSIZE_EP", "v0.34.0");
     expect(unknown.judgment).toBe("unknown");
     expect(unknown.ruleJudgment).toBe("unknown");
     expect(unknown.evidenceLevel).toBe("I");
@@ -145,7 +145,7 @@ describe("Wave 2 Source-Verified Rule Alignments (GQA C8, 310P dtype, Retired vs
 export VLLM_ASCEND_ENABLE_FLASHCOMM1=1
 export HCCL_BUFFSIZE_EP=512
 vllm serve /models/Qwen3-8B --gpu-memory-utilization 0.90`,
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(report.warnings.some((f) => f.id === "d5-retired-ascend-env-var")).toBe(true);
     expect(report.warnings.some((f) => f.id === "d5-deprecated-flashcomm1-env-fallback")).toBe(true);
@@ -168,7 +168,7 @@ describe("Strict Zero DAG Inversion in minimal mode vs full mode", () => {
     const minReport = runSingleConfigDoctor(advancedCmd, {
       mode: "minimal",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
 
     expect(minReport.findings.some((f) => f.domain === "cp-pd")).toBe(false);
@@ -192,11 +192,11 @@ describe("Strict Zero DAG Inversion in minimal mode vs full mode", () => {
     const fullReport = runSingleConfigDoctor(advancedCmd, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(fullReport.deferredAdvancedFeatures).toHaveLength(0);
     expect(fullReport.deferredAdvancedPrompt).toBeNull();
-    expect(fullReport.errors.some((f) => f.id === "d4-pcp-requires-mrv2")).toBe(true);
+    expect(fullReport.errors.some((f) => f.message.includes("VLLM_USE_V2_MODEL_RUNNER"))).toBe(false);
     expect(fullReport.errors.some((f) => f.id === "d5-fa3-full-decode-only-error")).toBe(true);
     expect(fullReport.errors.some((f) => f.id === "d5-solo-super-or-static-kernel-error")).toBe(true);
     expect(fullReport.silentRewrites.some((f) => f.id === "d4-recompute-scheduler-p-node-disable")).toBe(
@@ -254,7 +254,7 @@ describe("P/D Dual-Instance Joint Mode (runPdConfigDoctor)", () => {
     `;
     const report = runPdConfigDoctor(pCmd, dCmd, {
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
 
     expect(report.crossInstanceFindings.some((f) => f.id === "pd-connector-mismatch")).toBe(true);
@@ -270,7 +270,7 @@ describe("P/D Dual-Instance Joint Mode (runPdConfigDoctor)", () => {
 
     const pdReport = runPdConfigDoctor(pMissingRole, dMissingRole, {
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(pdReport.hasBlockers).toBe(true);
     expect(pdReport.errors.length).toBeGreaterThan(0);
@@ -285,21 +285,21 @@ describe("P/D Dual-Instance Joint Mode (runPdConfigDoctor)", () => {
     const singleReport = runSingleConfigDoctor(pMissingRole, {
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(singleReport.hasBlockers).toBe(true);
     expect(singleReport.errors.some((f) => f.id === "d4-kv-connector-missing-kv-role")).toBe(true);
   });
 
-  it("P2-3 regression: raw kv_transfer_config missing kv_role cannot be masked by override, enforces case-sensitive kv_role literal, and cites L130-L140", () => {
-    const expectedSource = "vllm@ced6857a:vllm/config/kv_transfer.py#L130-L140";
+  it("P2-3 regression: raw kv_transfer_config missing kv_role cannot be masked by override, enforces case-sensitive kv_role literal, and cites L135-L145", () => {
+    const expectedSource = "vllm@62d4bc3c:vllm/config/kv_transfer.py#L135-L145";
     const pMissingRole = `vllm serve /models/Qwen3-8B --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1"}'`;
     const dValid = `vllm serve /models/Qwen3-8B --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer"}'`;
 
     // 1. prefillTraitOverride.kvRole must NOT mask missing kv_role in raw --kv-transfer-config JSON
     const pdMaskedAttempt = runPdConfigDoctor(pMissingRole, dValid, {
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       prefillTraitOverride: { kvRole: "kv_producer" },
     });
     expect(pdMaskedAttempt.hasBlockers).toBe(true);
@@ -317,7 +317,7 @@ describe("P/D Dual-Instance Joint Mode (runPdConfigDoctor)", () => {
     const singleUpper = runSingleConfigDoctor(pUpperRole, {
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(singleUpper.hasBlockers).toBe(true);
     const upperErr = singleUpper.errors.find((f) => f.id === "d4-kv-role-invalid-literal");
@@ -326,7 +326,7 @@ describe("P/D Dual-Instance Joint Mode (runPdConfigDoctor)", () => {
 
     const pdUpper = runPdConfigDoctor(pUpperRole, dValid, {
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(pdUpper.hasBlockers).toBe(true);
     expect(pdUpper.prefill.hasBlockers).toBe(true);
@@ -365,8 +365,8 @@ describe("Curated Doctor Presets (minimal & full)", () => {
       hardwareFamily: pitfallFp8!.hardwareFamily,
       version: pitfallFp8!.version,
     });
-    expect(rFp8.hasBlockers).toBe(false);
-    expect(rFp8.silentRewrites.some((f) => f.id === "d3-fp8-block-non950-bf16-v030")).toBe(true);
+    expect(rFp8.hasBlockers).toBe(true);
+    expect(rFp8.errors.some((f) => f.id === "d3-fp8-block-non950-error-main")).toBe(true);
     expect(rFp8.unknowns.some((f) => f.id === "d5-cann-env-var-classification")).toBe(true);
     expect(rFp8.warnings.some((f) => f.id === "doc-high-gpu-mem-util")).toBe(true);
   });
@@ -413,7 +413,7 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     const report = runSingleConfigDoctor(cmd, {
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(report.errors.some((f) => f.id === "d4-mooncake-tp-p-divisible-tp-d")).toBe(true);
   });
@@ -437,7 +437,7 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     const report2 = runSingleConfigDoctor(cmd2, {
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(report2.moeCommSelection?.method).toBe("FUSED_MC2");
 
@@ -455,7 +455,7 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     const report = runSingleConfigDoctor(cmd, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(report.errors.some((f) => f.id === "d3-gqa-c8-block-size-multiple-32")).toBe(true);
   });
@@ -479,7 +479,7 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     expect(parsed.gpuMemoryUtilization).toBe(0.9);
   });
 
-  it("Audit Wave 6 regressions: forwards enableSleepMode, rejects enable_fused_mc2=3 on v0.30.0, and does not tag GLM-4.5/4.7 as MLA", () => {
+  it("Audit Wave 6 regressions: forwards enableSleepMode, accepts enable_fused_mc2=3 on v0.34.0, and does not tag GLM-4.5/4.7 as MLA", () => {
     // Bug 2: cliParser forwards enableSleepMode to couplingInput
     const withSleep = parseVllmServeCommand(
       `PYTORCH_NPU_ALLOC_CONF=page_size:1g,expandable_segments:True vllm serve /models/Qwen3-8B --enable-sleep-mode --additional-config '{"rl_config":{"enabled":true}}'`,
@@ -493,10 +493,9 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     expect(noSleep.enableSleepMode).toBe(false);
     expect(noSleep.couplingInput.enableSleepMode).toBe(false);
 
-    // Bug 3: enable_fused_mc2=3 rejected on v0.30.0, accepted on main
     const cmd3 = `vllm serve /models/Qwen3-30B-A3B-W8A8 -tp 4 --enable-expert-parallel --quantization ascend --additional-config '{"enable_fused_mc2": 3}'`;
-    const rV030 = runSingleConfigDoctor(cmd3, { mode: "full", hardwareFamily: "A5", version: "v0.30.0" });
-    expect(rV030.errors.some((f) => f.id === "d1-fused-mc2-3-main-only")).toBe(true);
+    const rV034 = runSingleConfigDoctor(cmd3, { mode: "full", hardwareFamily: "A5", version: "v0.34.0" });
+    expect(rV034.moeCommSelection?.method).toBe("FUSED_MC2");
     const rMain = runSingleConfigDoctor(cmd3, { mode: "full", hardwareFamily: "A5", version: "main" });
     expect(rMain.errors.some((f) => f.id === "d1-fused-mc2-3-main-only")).toBe(false);
     expect(rMain.moeCommSelection?.method).toBe("FUSED_MC2");
@@ -522,19 +521,18 @@ describe("Wave 3 Review Remediations (P2-2, P2-3, P2-4, P3-2, P3-3)", () => {
     const glm45C8 = runSingleConfigDoctor(`vllm serve /models/GLM-4.5 -tp 4 --kv-cache-dtype int8`, {
       mode: "full",
       hardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(glm45C8.errors.some((f) => f.id === "d3-gqa-c8-requires-quant-weights")).toBe(true);
   });
 
-  it("WS4 promoted parameter CLI-to-ConfigDoctor end-to-end checks across v0.30.0 and main", () => {
-    // 1. Passing main-only shared_engram / quantized_all_reduce_config / runtime_config on v0.30.0 triggers error even in minimal mode
-    const mainOnlyOnV030 = runSingleConfigDoctor(
+  it("WS4 promoted parameter CLI-to-ConfigDoctor end-to-end checks across v0.34.0 and main", () => {
+    const mainOnlyOnV034 = runSingleConfigDoctor(
       `vllm serve /models/Qwen3-8B --additional-config '{"quantized_all_reduce_config":{"enable":true},"kv_pool_range_debug":true}'`,
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(mainOnlyOnV030.hasBlockers).toBe(true);
-    expect(mainOnlyOnV030.errors.some((f) => f.id === "d5-main-only-additional-config-keys")).toBe(true);
+    expect(mainOnlyOnV034.hasBlockers).toBe(false);
+    expect(mainOnlyOnV034.effectiveInput.kvPoolRangeDebug).toBe(true);
 
     // 2. quantized_all_reduce_config on main: errors on A3, passes on A2 with TP=8
     const qarCmd = `vllm serve /models/Qwen3-32B -tp 8 --additional-config '{"quantized_all_reduce_config":{"enable":true,"min_numel":16777216}}'`;
@@ -627,14 +625,12 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelTraitOverride: { vllmOmniAvailable: true },
       },
     );
     expect(mainOnlyOmni.hasBlockers).toBe(false);
-    expect(mainOnlyOmni.silentRewrites.some((f) => f.id === "d5-main-only-additional-config-keys")).toBe(
-      true,
-    );
+    expect(mainOnlyOmni.effectiveInput.kvPoolRangeDebug).toBe(true);
 
     const gdnDbo = runSingleConfigDoctor(
       `vllm serve /models/Qwen3-Next-80B-A3B -tp 4 --mamba-cache-mode align --enable-dbo --additional-config '{"gdn_internal_prefill_checkpoints":true}'`,
@@ -691,20 +687,20 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(qarDotZeroInt.errors.some((f) => f.id === "d1-quantized-ar-constraints")).toBe(false);
     expect(qarDotZeroInt.effectiveInput.quantizedAllReduceMinNumel).toBe(32768);
 
-    const envV2OnInvalid = runSingleConfigDoctor(
+    const ignoredRunnerFlag = runSingleConfigDoctor(
       `VLLM_USE_V2_MODEL_RUNNER=on vllm serve Qwen/Qwen3-8B -tp 2`,
       {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       },
     );
-    expect(envV2OnInvalid.effectiveInput.useV2ModelRunner).toBeUndefined();
-    expect(envV2OnInvalid.errors.some((f) => f.message.includes("VLLM_USE_V2_MODEL_RUNNER='on'"))).toBe(true);
+    expect(ignoredRunnerFlag.effectiveInput.useV2ModelRunner).toBeUndefined();
+    expect(ignoredRunnerFlag.errors).toEqual([]);
 
     const envBatchInvOnInvalid = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=on vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(envBatchInvOnInvalid.errors.some((f) => f.message.includes("VLLM_BATCH_INVARIANT='on'"))).toBe(
       true,
@@ -712,27 +708,27 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
 
     const superKernelOn = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"ascend_compilation_config":{"enable_super_kernel":"on","enable_static_kernel":false}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(superKernelOn.errors.some((f) => f.id === "d5-solo-super-or-static-kernel-error")).toBe(true);
 
     const superKernelInvalidInt = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"ascend_compilation_config":{"enable_super_kernel":2,"enable_static_kernel":false}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(superKernelInvalidInt.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
 
     const rlTrainCons = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' --additional-config '{"rl_config":{"enabled":"on","enable_training_consistency":"yes"}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(rlTrainCons.errors.some((f) => f.id === "d5-fa3-full-decode-only-error")).toBe(true);
 
-    const profOmittedEnabledV030 = runSingleConfigDoctor(
+    const profOmittedEnabledV034 = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"scheduler_config":{"profiling_chunk_config":{"min_chunk":512}}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(profOmittedEnabledV030.errors.some((f) => f.id === "d2-cpp-requires-pp-gt-1")).toBe(false);
+    expect(profOmittedEnabledV034.errors.some((f) => f.id === "d2-cpp-removed-in-main")).toBe(true);
 
     const profOmittedEnabledMain = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"scheduler_config":{"profiling_chunk_config":{"min_chunk":512}}}'`,
@@ -742,51 +738,50 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
 
     const nestedSchedPrecedence = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -pp 2 --additional-config '{"enable_balance_scheduling":"off","scheduler_config":{"enable_balance_scheduling":"on","profiling_chunk_config":{"enabled":true}}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(nestedSchedPrecedence.errors.some((f) => f.id === "d2-cpp-balance-mutex")).toBe(true);
+    expect(nestedSchedPrecedence.effectiveInput.enableBalanceScheduling).toBe(true);
+    expect(nestedSchedPrecedence.errors.some((f) => f.id === "d2-cpp-removed-in-main")).toBe(true);
 
     const pyIntUnderscoreAndBig = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=1_0 VLLM_USE_V2_MODEL_RUNNER=9007199254740992 vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(pyIntUnderscoreAndBig.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(pyIntUnderscoreAndBig.effectiveInput.vllmBatchInvariant).toBe(true);
-    expect(pyIntUnderscoreAndBig.effectiveInput.useV2ModelRunner).toBe(true);
+    expect(pyIntUnderscoreAndBig.parsed.envVars.VLLM_USE_V2_MODEL_RUNNER).toBe("9007199254740992");
 
     const shellDefaultExpand = runSingleConfigDoctor(
       `BATCH=0\nVLLM_BATCH_INVARIANT=\${BATCH:-0} VLLM_USE_V2_MODEL_RUNNER=\${UNSET_MRV2:-1} vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(shellDefaultExpand.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(shellDefaultExpand.effectiveInput.vllmBatchInvariant).toBe(false);
-    expect(shellDefaultExpand.effectiveInput.useV2ModelRunner).toBe(true);
+    expect(shellDefaultExpand.parsed.envVars.VLLM_USE_V2_MODEL_RUNNER).toBe("1");
 
     const singleQuotedLiteralEnv = runSingleConfigDoctor(
       `BATCH=0\nVLLM_BATCH_INVARIANT='\${BATCH:-0}' vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(singleQuotedLiteralEnv.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
     const trailingExportDoesNotMaskServeEnv = runSingleConfigDoctor(
-      `VLLM_USE_V2_MODEL_RUNNER=on vllm serve Qwen/Qwen3-8B -tp 2\nexport VLLM_USE_V2_MODEL_RUNNER=0`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      `VLLM_BATCH_INVARIANT=on vllm serve Qwen/Qwen3-8B -tp 2\nexport VLLM_BATCH_INVARIANT=0`,
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(
-      trailingExportDoesNotMaskServeEnv.errors.some((f) =>
-        f.message.includes("VLLM_USE_V2_MODEL_RUNNER='on'"),
-      ),
+      trailingExportDoesNotMaskServeEnv.errors.some((f) => f.message.includes("VLLM_BATCH_INVARIANT='on'")),
     ).toBe(true);
 
     const passConfigSpNull = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -tp 2 --compilation-config '{"pass_config":{"enable_sp":null}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(passConfigSpNull.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(false);
 
     const passConfigNullItself = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -tp 2 --compilation-config '{"pass_config":null}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(passConfigNullItself.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
 
@@ -796,71 +791,71 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     );
     expect(rforkProfStringOff.errors.some((f) => f.id === "d2-cpp-requires-pp-gt-1")).toBe(true);
 
-    const v030SparseKvScalar = runSingleConfigDoctor(
+    const v034SparseKvScalar = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"sparse_kv_offload_config":"off"}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(v030SparseKvScalar.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
+    expect(v034SparseKvScalar.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
 
-    const v030ProfWrongEnableKey = runSingleConfigDoctor(
+    const v034ProfWrongEnableKey = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -pp 2 --additional-config '{"scheduler_config":{"profiling_chunk_config":{"enable":true}}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(v030ProfWrongEnableKey.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
-    expect(v030ProfWrongEnableKey.effectiveInput.profilingChunkEnabled).toBeUndefined();
+    expect(v034ProfWrongEnableKey.errors.some((f) => f.id === "d2-cpp-removed-in-main")).toBe(true);
+    expect(v034ProfWrongEnableKey.effectiveInput.profilingChunkEnabled).toBeUndefined();
 
-    const v030TopLevelDyntra = runSingleConfigDoctor(
+    const v034TopLevelDyntra = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"dyntra_lb_config":{}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(v030TopLevelDyntra.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
+    expect(v034TopLevelDyntra.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
 
     const envQuotedAssignWrapper = runSingleConfigDoctor(
-      `env 'VLLM_USE_V2_MODEL_RUNNER=on' vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      `env 'VLLM_BATCH_INVARIANT=on' vllm serve Qwen/Qwen3-8B -tp 2`,
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(envQuotedAssignWrapper.parsed.model).toBe("Qwen/Qwen3-8B");
     expect(envQuotedAssignWrapper.effectiveInput.tpSize).toBe(2);
-    expect(
-      envQuotedAssignWrapper.errors.some((f) => f.message.includes("VLLM_USE_V2_MODEL_RUNNER='on'")),
-    ).toBe(true);
+    expect(envQuotedAssignWrapper.errors.some((f) => f.message.includes("VLLM_BATCH_INVARIANT='on'"))).toBe(
+      true,
+    );
 
     const quotedFallbackInBrace = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=\${BATCH:-'1'} vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(quotedFallbackInBrace.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(quotedFallbackInBrace.effectiveInput.vllmBatchInvariant).toBe(true);
 
     const chainedInlinePrefix = runSingleConfigDoctor(
       `BATCH=0 VLLM_BATCH_INVARIANT=\${BATCH:-1} vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(chainedInlinePrefix.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(chainedInlinePrefix.effectiveInput.vllmBatchInvariant).toBe(false);
 
     const unexportedStandaloneVar = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=on\nvllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(unexportedStandaloneVar.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(unexportedStandaloneVar.effectiveInput.vllmBatchInvariant).toBeUndefined();
 
     const laterExportMarksPriorShellVar = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=on\nexport VLLM_BATCH_INVARIANT\nvllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(laterExportMarksPriorShellVar.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
     const setAllexportWindow = runSingleConfigDoctor(
       `set -a\nVLLM_BATCH_INVARIANT=on\nset +a\nvllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(setAllexportWindow.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
     const doubleQuotedFallbackInsideDoubleQuotes = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT="\${BATCH:-"1"}" vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(doubleQuotedFallbackInsideDoubleQuotes.errors.some((f) => f.id === "parse-invalid-number")).toBe(
       false,
@@ -869,22 +864,22 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
 
     const multiVarExportOrder = runSingleConfigDoctor(
       `export BATCH=on VLLM_BATCH_INVARIANT=\${BATCH:-1}\nvllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(multiVarExportOrder.errors.some((f) => f.id === "parse-invalid-number")).toBe(false);
     expect(multiVarExportOrder.effectiveInput.vllmBatchInvariant).toBe(true);
 
     const assignDefaultSideEffectPersists = runSingleConfigDoctor(
       `A=0 X=\${BATCH:=on}\nVLLM_BATCH_INVARIANT=\${BATCH:-1} vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(assignDefaultSideEffectPersists.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
     const profArbitraryTypoSubkey = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B -pp 2 --additional-config '{"scheduler_config":{"profiling_chunk_config":{"enabld":true}}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(profArbitraryTypoSubkey.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
+    expect(profArbitraryTypoSubkey.errors.some((f) => f.id === "d2-cpp-removed-in-main")).toBe(true);
 
     const topLevelDyntraWithOmni = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"dyntra_lb_config":{}}'`,
@@ -912,11 +907,11 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(rforkPrefillMc2StringOff.errors.some((f) => f.id === "parse-invalid-json-type")).toBe(false);
     expect(rforkPrefillMc2StringOff.effectiveInput.enablePrefillMc2).toBe(true);
 
-    const dynSpecTypoV030 = runSingleConfigDoctor(
+    const dynSpecTypoV034 = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"dynamic_spec_config":{"methd":"dspark"}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(dynSpecTypoV030.hasBlockers).toBe(true);
+    expect(dynSpecTypoV034.hasBlockers).toBe(true);
 
     const kvTraceTypoMain = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabld":true}}'`,
@@ -924,11 +919,11 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     );
     expect(kvTraceTypoMain.hasBlockers).toBe(true);
 
-    const sparseFusedOpV030 = runSingleConfigDoctor(
+    const sparseFusedOpV034 = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"sparse_kv_offload_config":{"enabled":false,"fused_op_type":"fused_copy_sfa"}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
-    expect(sparseFusedOpV030.hasBlockers).toBe(true);
+    expect(sparseFusedOpV034.hasBlockers).toBe(true);
 
     const omniTopLevelProfMain = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"profiling_chunk_config":{"enabled":false}}'`,
@@ -942,45 +937,45 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(omniTopLevelProfMain.hasBlockers).toBe(false);
     expect(omniTopLevelProfMain.warnings.some((f) => f.id === "parse-invalid-json-type")).toBe(true);
 
-    const omniMainKeyInvalidValOnV030 = runSingleConfigDoctor(
+    const omniMainKeyInvalidValOnV034 = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_pool_range_debug":"typo"}'`,
       {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelTraitOverride: { vllmOmniAvailable: true },
       },
     );
-    expect(omniMainKeyInvalidValOnV030.hasBlockers).toBe(false);
+    expect(omniMainKeyInvalidValOnV034.hasBlockers).toBe(true);
 
     const fuseNormQuantBadBool = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"ascend_compilation_config":{"fuse_norm_quant":2}}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(fuseNormQuantBadBool.hasBlockers).toBe(true);
 
     const emptyVarThenSideEffect = runSingleConfigDoctor(
       `BATCH= X=\${BATCH:=on}\nVLLM_BATCH_INVARIANT=\${BATCH:-1} vllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(emptyVarThenSideEffect.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
     const cmdArgsExpandBeforePrefixSideEffects = runSingleConfigDoctor(
       `A=0 X=\${BATCH:=1} vllm serve Qwen/Qwen3-8B -tp \${BATCH:-2}`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(cmdArgsExpandBeforePrefixSideEffects.effectiveInput.tpSize).toBe(2);
 
     const firstAssignWordExpandedOnce = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT=\${BATCH:+on}\${BATCH:=1} vllm serve Qwen/Qwen3-8B`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(firstAssignWordExpandedOnce.hasBlockers).toBe(false);
     expect(firstAssignWordExpandedOnce.effectiveInput.vllmBatchInvariant).toBe(true);
 
     const groupedSetEoAllexport = runSingleConfigDoctor(
       `set -eo allexport\nVLLM_BATCH_INVARIANT=on\nset +eo allexport\nvllm serve Qwen/Qwen3-8B -tp 2`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(groupedSetEoAllexport.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
 
@@ -1020,7 +1015,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"dynamic_spec_config":{"method":"dsparkk"}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(true);
     expect(
@@ -1033,7 +1028,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"weight_nz_mode":3}'`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
     ).toBe(true);
     expect(
@@ -1045,7 +1040,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"eplb_config":{"stair_config":{"load_window_bins":1}}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(true);
 
@@ -1053,7 +1048,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"enable_balance_scheduling":"typo","scheduler_config":{"enable_balance_scheduling":false}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(false);
     expect(
@@ -1067,7 +1062,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"kvpp_config":{"bad":1}}'`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
     ).toBe(false);
 
@@ -1076,7 +1071,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"dump_config":null}'`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
     ).toBe(false);
     expect(
@@ -1090,18 +1085,18 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"scheduler_config":{"short_request_first_config":{"long_max_wait_ms":"0x10"}}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(true);
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"scheduler_config":{"short_request_first_config":{"long_max_wait_ms":"1_000"}}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(false);
     const boolWeightNz = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --additional-config '{"weight_nz_mode":false}'`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(boolWeightNz.hasBlockers).toBe(false);
     expect(boolWeightNz.effectiveInput.weightNzMode).toBe(0);
@@ -1109,14 +1104,14 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     // 5. POSIX §2.6.5 IFS field splitting on unquoted expansions even with prefix assignments
     const ifsSplitWithPrefix = runSingleConfigDoctor(
       `TP_ARGS='-tp 4'\nA=0 vllm serve Qwen/Qwen3-8B $TP_ARGS`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(ifsSplitWithPrefix.effectiveInput.tpSize).toBe(4);
 
     // 6. Prefix side-effect ${VAR:=val} updates already-staged childEnv entries
     const prefixSideEffectOverwritesEmpty = runSingleConfigDoctor(
       `VLLM_BATCH_INVARIANT= X=\${VLLM_BATCH_INVARIANT:=1} vllm serve Qwen/Qwen3-8B`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(prefixSideEffectOverwritesEmpty.hasBlockers).toBe(false);
     expect(prefixSideEffectOverwritesEmpty.effectiveInput.vllmBatchInvariant).toBe(true);
@@ -1124,19 +1119,19 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     // 7. POSIX §2.14 `set` stops option scanning at first positional operand and runs even with prefix assignments
     const setPositionalOperandNotFlag = runSingleConfigDoctor(
       `set hello -eo allexport\nVLLM_BATCH_INVARIANT=on\nvllm serve Qwen/Qwen3-8B`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(setPositionalOperandNotFlag.hasBlockers).toBe(false);
 
     const setWithPrefixAssignment = runSingleConfigDoctor(
       `A=1 set -eo allexport\nVLLM_BATCH_INVARIANT=on\nvllm serve Qwen/Qwen3-8B`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(setWithPrefixAssignment.errors.some((f) => f.id === "parse-invalid-number")).toBe(true);
   });
 
   it("closes upstream version-specific validators, IFS/unset/quoted-fallback POSIX semantics, FlashComm1 OR precedence, and MLA/PD preconditions", () => {
-    // 1. mega_moe_max_tokens=0 allowed on main (auto-compute), rejected on v0.30.0 & rfork
+    // Auto-compute is available on both active targets.
     expect(
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"mega_moe_max_tokens":0}'`, {
         mode: "full",
@@ -1148,9 +1143,9 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"mega_moe_max_tokens":0}'`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '{"mega_moe_max_tokens":0}'`, {
         mode: "full",
@@ -1167,18 +1162,17 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       ).hasBlockers,
     ).toBe(true);
 
-    // 3. dynamic_eplb (EPLB V1 in v0.30.0 / v0.32.0rc) requires DYNAMIC_EPLB=true/1 or EXPERT_MAP_RECORD=true;
-    //    v0.34.0 / main switched to EPLB V2 and reject legacy dynamic_eplb sub-key
+    // MRV2 ignores dynamic_eplb regardless of the retired environment flag.
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=0 EXPERT_MAP_RECORD=false vllm serve Qwen/Qwen3-8B --additional-config '{"eplb_config":{"dynamic_eplb":true}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.32.0rc" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=1 vllm serve Qwen/Qwen3-8B --additional-config '{"eplb_config":{"dynamic_eplb":true}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.32.0rc" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(false);
     expect(
@@ -1186,7 +1180,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
         `vllm serve Qwen/Qwen3-8B --additional-config '{"eplb_config":{"dynamic_eplb":true}}'`,
         { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-8B --additional-config '{"eplb_config":{"mode":"dynamic"}}'`,
@@ -1198,9 +1192,9 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-30B-A3B -dp 2 --additional-config '{"finegrained_tp_config":{"oproj_tensor_parallel_size":true}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).errors.some((f) => f.id === "d4-finegrained-tp-requires-recompute"),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-30B-A3B -dp 10 --additional-config '{"finegrained_tp_config":{"oproj_tensor_parallel_size":"1_0"}}'`,
@@ -1227,25 +1221,25 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`IFS=,; TP_ARGS=-tp,4; A=0 vllm serve Qwen/Qwen3-8B $TP_ARGS`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).effectiveInput.tpSize,
     ).toBe(4);
     const quotedFallback = runSingleConfigDoctor(
       `unset CFG; vllm serve Qwen/Qwen3-8B --additional-config \${CFG:-'{"weight_nz_mode": 2}'}`,
-      { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(quotedFallback.hasBlockers).toBe(false);
     expect(quotedFallback.effectiveInput.weightNzMode).toBe(2);
     expect(
       runSingleConfigDoctor(
         `export VLLM_BATCH_INVARIANT=on; unset -f VLLM_BATCH_INVARIANT; vllm serve Qwen/Qwen3-8B`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).errors.some((f) => f.id === "parse-invalid-number"),
     ).toBe(true);
     const unsetTpConcat = runSingleConfigDoctor(`unset TP; vllm serve Qwen/Qwen3-8B -tp \${TP}4`, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(unsetTpConcat.hasBlockers).toBe(false);
     expect(unsetTpConcat.effectiveInput.tpSize).toBe(4);
@@ -1315,14 +1309,14 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     const len1k = runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --max-model-len 1k`, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(len1k.hasBlockers).toBe(false);
     expect(len1k.effectiveInput.maxModelLen).toBe(1000);
     const len15k = runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --max-model-len 1.5k`, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(len15k.hasBlockers).toBe(false);
     expect(len15k.effectiveInput.maxModelLen).toBe(1500);
@@ -1358,7 +1352,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --max-num-seqs 1.5k`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
     ).toBe(true);
 
@@ -1396,19 +1390,19 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       ).hasBlockers,
     ).toBe(false);
 
-    // 6. enable_force_eplb + dynamic_eplb (EPLB V1 on v0.30.0 / v0.32.0rc): ignored on dense Llama-3.1-8B, rejected on MoE
+    // Ignored EPLB V1 fields cannot conflict with enable_force_eplb.
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=1 vllm serve meta-llama/Llama-3.1-8B --additional-config '{"enable_force_eplb":true,"eplb_config":{"dynamic_eplb":true}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
     ).toBe(false);
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=1 vllm serve Qwen/Qwen3-30B-A3B --additional-config '{"enable_force_eplb":true,"eplb_config":{"dynamic_eplb":true}}'`,
-        { mode: "full", hardwareFamily: "A2", version: "v0.30.0" },
+        { mode: "full", hardwareFamily: "A2", version: "v0.34.0" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
 
     // 7. mix_placement evaluates effective resolved shared_expert_dp and multistream_overlap_shared_expert
     expect(
@@ -1424,7 +1418,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       ).hasBlockers,
     ).toBe(true);
 
-    // 8. mc2_comm_alg fullmesh_v2 rejected on A5; hierarchy rejected when numExperts + num_redundant_experts > 512
+    // Legacy num_redundant_experts must not affect the hierarchy limit.
     expect(
       runSingleConfigDoctor(
         `vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-expert-parallel --additional-config '{"mc2_comm_alg":"fullmesh_v2"}'`,
@@ -1436,7 +1430,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
         `DYNAMIC_EPLB=1 vllm serve deepseek-ai/DeepSeek-V3 -tp 4 --enable-expert-parallel --additional-config '{"mc2_comm_alg":"hierarchy","eplb_config":{"dynamic_eplb":true,"num_redundant_experts":300}}'`,
         { mode: "full", hardwareFamily: "A3", version: "main" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
 
     // 9. DeepSeek-V3.2 inferred as DSA sparse MLA (indexTopk=2048): rejects enable_kv_nz and topk_buffer_size < 2048
     expect(
@@ -1501,7 +1495,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     const maxSeqsUnderscore = runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --max-num-seqs 1_024`, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(maxSeqsUnderscore.hasBlockers).toBe(false);
     expect(maxSeqsUnderscore.effectiveInput.maxNumSeqs).toBe(1024);
@@ -1529,19 +1523,19 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       ).hasBlockers,
     ).toBe(true);
 
-    // Llama-4-Scout-17B-16E MoE rejects enable_force_eplb + dynamic_eplb; GLM-5.3-Flash (288 experts) + 256 redundant > 512 rejects hierarchy
+    // Ignored V1 fields neither conflict with force EPLB nor increase the expert count.
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=1 vllm serve meta-llama/Llama-4-Scout-17B-16E --additional-config '{"enable_force_eplb":true,"eplb_config":{"dynamic_eplb":true}}'`,
         { mode: "full", hardwareFamily: "A2", version: "main" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(
         `DYNAMIC_EPLB=1 vllm serve zai-org/GLM-5.3-Flash -tp 4 --enable-expert-parallel --additional-config '{"mc2_comm_alg":"hierarchy","eplb_config":{"dynamic_eplb":true,"num_redundant_experts":256}}'`,
         { mode: "full", hardwareFamily: "A3", version: "main" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
 
     // Sparse offload: rfork rejects dram_size_per_dp_GB='1.0' and topk_buffer_size=1024; main accepts topk_buffer_size=-1 and kv_both
     expect(
@@ -1595,7 +1589,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --max-model-len 1_0k`, {
         mode: "full",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
       }).hasBlockers,
     ).toBe(true);
     expect(
@@ -1635,7 +1629,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
       ).hasBlockers,
     ).toBe(true);
 
-    // enable_fused_mc2=2/3 clears overlap before mix_placement; MiniMax-M3 rejects mode 1 on v0.30.0/main; V4-Pro 384 experts; --additional-config. 1 & 0_1; & subshell & /models/A\ #B
+    // enable_fused_mc2=2/3 clears overlap before mix_placement; MiniMax-M3 rejects mode 1 on v0.34.0/main; V4-Pro 384 experts; --additional-config. 1 & 0_1; & subshell & /models/A\ #B
     const mainFused2Mix = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-30B-A3B -tp 2 --enable-expert-parallel --additional-config '{"enable_fused_mc2":2,"mix_placement":true,"multistream_overlap_shared_expert":true}'`,
       { mode: "full", hardwareFamily: "A2", version: "main" },
@@ -1654,7 +1648,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
         `DYNAMIC_EPLB=1 vllm serve deepseek-ai/DeepSeek-V4-Pro -tp 4 --enable-expert-parallel --additional-config '{"mc2_comm_alg":"hierarchy","eplb_config":{"dynamic_eplb":true,"num_redundant_experts":256}}'`,
         { mode: "full", hardwareFamily: "A3", version: "main" },
       ).hasBlockers,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config. 1`, {
         mode: "full",
@@ -1712,7 +1706,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     // Parent directory name containing `-pro` must not misclassify DeepSeek-V4-Flash as 384-expert Pro
     const flashUnderProDir = runSingleConfigDoctor(
       `DYNAMIC_EPLB=1 vllm serve /models/npu-pro/DeepSeek-V4-Flash -tp 4 --enable-expert-parallel --additional-config '{"mc2_comm_alg":"hierarchy","eplb_config":{"dynamic_eplb":true,"num_redundant_experts":256}}'`,
-      { mode: "full", hardwareFamily: "A3", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
     );
     expect(flashUnderProDir.effectiveInput.numExperts).toBe(256);
     expect(flashUnderProDir.hasBlockers).toBe(false);
@@ -1777,28 +1771,28 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
   it("Wave 2 Polish: flags --enable-sleep-mode without weight_nz_mode=0 and VLLM_LOGGING_LEVEL=DEBUG latency penalty", () => {
     const badSleepAndDebug = runSingleConfigDoctor(
       "VLLM_LOGGING_LEVEL=DEBUG vllm serve Qwen/Qwen3-8B --enable-sleep-mode",
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(badSleepAndDebug.errors.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(true);
     expect(badSleepAndDebug.warnings.some((f) => f.id === "env-debug-logging-latency")).toBe(true);
 
     const okSleepExplicitNz0 = runSingleConfigDoctor(
       `VLLM_LOGGING_LEVEL=INFO vllm serve Qwen/Qwen3-8B --enable-sleep-mode --additional-config '{"weight_nz_mode":0}'`,
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(okSleepExplicitNz0.errors.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(false);
     expect(okSleepExplicitNz0.warnings.some((f) => f.id === "env-debug-logging-latency")).toBe(false);
 
     const okSleepViaRl = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --enable-sleep-mode --additional-config '{"rl_config":{"enabled":true}}'`,
-      { mode: "full", hardwareFamily: "A3", version: "v0.30.0" },
+      { mode: "full", hardwareFamily: "A3", version: "v0.34.0" },
     );
     expect(okSleepViaRl.errors.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(false);
 
     // VLLM_BATCH_INVARIANT=1 forces weight_nz_mode=0 upstream (batch_invariant.py#L102-L109)
     const okSleepBatchInvariant = runSingleConfigDoctor(
       "VLLM_BATCH_INVARIANT=1 vllm serve Qwen/Qwen3-8B --enable-sleep-mode",
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
     expect(okSleepBatchInvariant.errors.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(
       false,
@@ -1807,7 +1801,7 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     // Ascend 310P with explicit weight_nz_mode=0 emits a layout policy warn (not a false wake_up ValueError)
     const warn310pSleep = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-0.6B --enable-sleep-mode --additional-config '{"weight_nz_mode":0}'`,
-      { mode: "minimal", hardwareFamily: "310P", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "310P", version: "v0.34.0" },
     );
     expect(warn310pSleep.errors.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(false);
     expect(warn310pSleep.warnings.some((f) => f.id === "d5-sleep-mode-requires-nz-disabled")).toBe(true);
@@ -1815,10 +1809,138 @@ vllm serve /models/Qwen3-8B --additional-config '{"runtime_config_hot_reload":1.
     // DEBUG + --enforce-eager omits ACLGraph data_ptr() replay claim
     const debugEager = runSingleConfigDoctor(
       "VLLM_LOGGING_LEVEL=DEBUG vllm serve Qwen/Qwen3-8B --enforce-eager",
-      { mode: "minimal", hardwareFamily: "A2", version: "v0.30.0" },
+      { mode: "minimal", hardwareFamily: "A2", version: "v0.34.0" },
     );
     const debugFinding = debugEager.warnings.find((f) => f.id === "env-debug-logging-latency");
     expect(debugFinding?.message).toContain("当前已关闭图回放");
     expect(debugFinding?.message).not.toContain("data_ptr()");
+  });
+});
+
+describe("Active Ascend schema and wire compatibility", () => {
+  const doctor = (config: unknown, version: "v0.34.0" | "main", omni = false) =>
+    runSingleConfigDoctor(`vllm serve Qwen/Qwen3-8B --additional-config '${JSON.stringify(config)}'`, {
+      mode: "full",
+      hardwareFamily: "A3",
+      version,
+      modelTraitOverride: { vllmOmniAvailable: omni },
+    });
+
+  it.each(["v0.30.0", "v0.32.0rc"] as const)("redirects %s at each Doctor boundary", (version) => {
+    const cmd = "vllm serve Qwen/Qwen3-8B";
+    expect(parseVllmServeCommand(cmd, { version }).version).toBe("v0.34.0");
+    expect(runSingleConfigDoctor(cmd, { mode: "full", hardwareFamily: "A3", version }).version).toBe(
+      "v0.34.0",
+    );
+    const pd = runPdConfigDoctor(cmd, cmd, { hardwareFamily: "A3", version });
+    expect([pd.version, pd.prefill.version, pd.decode.version]).toEqual(["v0.34.0", "v0.34.0", "v0.34.0"]);
+  });
+
+  for (const version of ["v0.34.0", "main"] as const) {
+    it(`strips unsupported EPLB and STAIR fields before validation on ${version}`, () => {
+      const legacy = {
+        dynamic_eplb: true,
+        expert_map_path: 42,
+        expert_heat_collection_interval: -1,
+        algorithm_execution_interval: -1,
+        expert_map_record_path: "old",
+        num_redundant_experts: -2,
+        eplb_policy_type: 99,
+        eplb_heat_collection_stage: "old",
+      };
+      const report = doctor({ eplb_config: { ...legacy, stair_config: { unknown_stair: true } } }, version);
+      expect(report.errors).toEqual([]);
+      const warnings = report.warnings.map((w) => w.message).join(" ");
+      for (const key of [...Object.keys(legacy), "unknown_stair"]) expect(warnings).toContain(key);
+      expect(report.effectiveInput.dynamicEplb).toBeUndefined();
+      expect(report.effectiveInput.numRedundantExperts).toBeUndefined();
+    });
+
+    it(`rejects removed keys on ${version} and preserves Omni top-level passthrough`, () => {
+      for (const key of ["b1_paged_verify_config", "profiling_chunk_config"]) {
+        const config = { [key]: { enabled: false } };
+        const blocked = doctor(config, version);
+        expect(
+          blocked.errors.some((e) => e.message.includes(key) && e.message.includes('extra="forbid"')),
+        ).toBe(true);
+        const omni = doctor(config, version, true);
+        expect(omni.errors).toEqual([]);
+        expect(omni.warnings.some((w) => w.message.includes("vllm_omni") && w.message.includes(key))).toBe(
+          true,
+        );
+      }
+      for (const key of ["enabled", "smooth_factor", "min_chunk", "need_timing", "max_fit_chunk"]) {
+        const nested = doctor({ scheduler_config: { profiling_chunk_config: { [key]: 1 } } }, version);
+        expect(nested.errors).toContainEqual(
+          expect.objectContaining({
+            id: "d2-cpp-removed-in-main",
+            message: expect.stringContaining('extra="forbid"'),
+          }),
+        );
+      }
+    });
+  }
+
+  it.each(["v0.34.0", "main"] as const)(
+    "checks dotted inputs before minimal-mode filtering on %s",
+    (version) => {
+      const report = runSingleConfigDoctor(
+        "vllm serve Qwen/Qwen3-8B --additional-config.eplb_config.dynamic_eplb true " +
+          "--additional-config.scheduler_config.profiling_chunk_config.enabled false",
+        { mode: "minimal", hardwareFamily: "A2", version, modelTraitOverride: { vllmOmniAvailable: true } },
+      );
+      const ignored = report.warnings.find((f) => f.id === "parse-ignored-eplb-fields");
+      expect(ignored?.sources).toEqual([
+        version === "main"
+          ? "vllm-ascend@d9945916:vllm_ascend/platform.py#L1353-L1375"
+          : "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1282-L1304",
+      ]);
+      expect(report.errors.map((f) => f.id)).toEqual(["d2-cpp-removed-in-main"]);
+      expect(report.effectiveInput.profilingChunkEnabled).toBeUndefined();
+    },
+  );
+
+  it("uses the release schema when no version is provided", () => {
+    const parsed = parseVllmServeCommand(
+      "vllm serve Qwen/Qwen3-8B --additional-config.kv_trace.enabled true",
+    );
+    expect(parsed.version).toBe("v0.34.0");
+    expect(parsed.parseDiagnostics).toEqual([]);
+    const invalid = doctor({ kv_trace: { action: "invalid" } }, "v0.34.0");
+    expect(invalid.errors.some((e) => e.message.includes("kv_trace.action"))).toBe(true);
+  });
+
+  it("accepts kv_trace only on the release", () => {
+    const config = { kv_trace: { enabled: true, action: "log" } };
+    expect(doctor(config, "v0.34.0").errors).toEqual([]);
+    expect(
+      doctor(config, "main").errors.some(
+        (e) => e.message.includes("kv_trace") && e.message.includes('extra="forbid"'),
+      ),
+    ).toBe(true);
+  });
+
+  it("normalizes the main Engram alias and rejects conflicting spellings", () => {
+    const endpoint = "127.0.0.1:9123";
+    const singular = { backend: "a3", endpoint };
+    const alias = doctor({ shared_engram: singular }, "main");
+    expect(alias.errors).toEqual([]);
+    expect(
+      alias.warnings.some(
+        (w) => w.message.includes("shared_engram.endpoint") && w.message.includes("endpoints"),
+      ),
+    ).toBe(true);
+    expect(alias.effectiveInput.sharedEngramEndpoints).toEqual([endpoint]);
+    expect(doctor({ shared_engram: { backend: "a3", endpoints: [endpoint] } }, "main").errors).toEqual([]);
+    expect(
+      doctor({ shared_engram: { ...singular, endpoints: [endpoint] } }, "main").errors.some((e) =>
+        e.message.includes("不能同时"),
+      ),
+    ).toBe(true);
+    expect(
+      doctor({ shared_engram: singular }, "v0.34.0").warnings.some((w) =>
+        w.message.includes("shared_engram.endpoint"),
+      ),
+    ).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ function profile(a3: boolean, tp: number, dp: number, ep: boolean, buff = 200, t
   const r = evaluateDeployPlan({
     model: ep ? "Qwen3-30B-A3B" : "Qwen3-8B",
     cardId: a3 ? "a3-die64g" : "a2-64g",
-    version: "v0.30.0",
+    version: "v0.34.0",
     tpSize: tp,
     dpSize: dp,
     enableEp: ep,

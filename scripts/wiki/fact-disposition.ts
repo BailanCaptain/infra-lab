@@ -9,12 +9,7 @@ import { parseVersionSlice, renderVersionSliceMarkdown } from "../../src/content
 import { UNIFIED_ASCEND_CATALOG } from "../../src/sim/catalog/unifiedAscendCatalog";
 import { parsePage, type WikiPage } from "./pages";
 import { type Revision, splitHistory } from "./revisions";
-import {
-  activeWindowFactRegex,
-  retiredWindowRegex,
-  VERSION_REGISTRY,
-  type VersionRegistry,
-} from "./versions";
+import { activeWindowFactRegex, VERSION_REGISTRY, type VersionRegistry } from "./versions";
 import { digest } from "./workflow";
 
 export type SiblingWrite = {
@@ -1347,4 +1342,4 @@ export function sealSemanticFactVerdicts(
 }
 
 export const FACT_DISPOSITION_CHECK_RULES =
-  '只返回严格 JSON。你是独立的旧页事实去向语义复核器（五出口守恒），逐条核对 pendingFacts 中的完整语义块（连同其标题链 headingPath、表头 tableHeader、代码块注释与空白及行序）是否在候选页面、同批外部切片（wiki/slices/<id>.yaml）或同批关联目标页指定章节中等价保留。任何条件反转、否定丢失、单位删减、版本/数值错位、主客体颠倒、块间上下文错配、代码语句重排、字符串空白篡改、注释条件删除、或移入反面/错误章节都必须判 preserved=false。等价改写或合法拆表保留时设 preserved=true、outlet="retained" 并给出候选正文中逐字存在的 targetQuote；合法跨页迁入同批 siblingTargets 且旧页带锚点链接时设 preserved=true、outlet="migrated" 并填写 targetPage、targetAnchor 与目标章节逐字存在的 targetQuote；四版本对照表或版本专有锚点迁入同批 wiki/slices/<pageId>.yaml 时设 preserved=true、outlet="moved-to-slice" 并给出切片中逐字存在的 targetQuote；仅当该事实明确属于已退市的旧版本窗口（v0.23.0 / v0.26.0rc / v0.30.0rc2）且新四版窗口已不再覆盖时，才允许设 preserved=true、outlet="retired-window" 并写明退市原因（不得用 retired-window 丢弃现役 v0.30.0/v0.32.0rc/v0.34.0/main 或通用原理事实）。纯教学载体不属于工程事实：仅当某块整体只是未绑定交互场景/图表/跨页推演的虚构教学输入、被更优算例覆盖的旧演练、退役隐喻、重复释义、图表复述或过渡套话，且候选正文已删除它时，才允许设 preserved=true、outlet="scaffolding-pruned"（无需 targetQuote），reason 必须写明该块为何不含独立工程命题。凡含 commit SHA、源码路径、CLI 参数、环境变量、来源角标、带单位实测数值，或任何源码行为、版本/硬件边界、真实模型配置、公式推导、反例、排障判据、证据限制的块（包括教学句与工程命题混写的段落）一律不得设 scaffolding-pruned，必须把其中的工程命题按上述出口逐条核对，无法闭环即判 preserved=false；superseded 只来自带证据的 supersede.claims，严禁用于处理教学载体。';
+  '只返回严格 JSON。你是独立的旧页事实去向语义复核器（五出口守恒），逐条核对 pendingFacts 中的完整语义块（连同其标题链 headingPath、表头 tableHeader、代码块注释与空白及行序）是否在候选页面、同批外部切片（wiki/slices/<id>.yaml）或同批关联目标页指定章节中等价保留。任何条件反转、否定丢失、单位删减、版本/数值错位、主客体颠倒、块间上下文错配、代码语句重排、字符串空白篡改、注释条件删除、或移入反面/错误章节都必须判 preserved=false。等价改写或合法拆表保留时设 preserved=true、outlet="retained" 并给出候选正文中逐字存在的 targetQuote；合法跨页迁入同批 siblingTargets 且旧页带锚点链接时设 preserved=true、outlet="migrated" 并填写 targetPage、targetAnchor 与目标章节逐字存在的 targetQuote；版本对照表或版本专有锚点迁入同批 wiki/slices/<pageId>.yaml 时设 preserved=true、outlet="moved-to-slice" 并给出切片中逐字存在的 targetQuote；仅当该事实明确属于已退市的旧版本窗口（v0.23.0 / v0.26.0rc / v0.30.0rc2 / v0.30.0 / v0.32.0rc）且双版本窗口已不再覆盖时，才允许设 preserved=true、outlet="retired-window" 并写明退市原因（不得用 retired-window 丢弃现役 releases/v0.34.0 与 main 或通用原理事实）。纯教学载体不属于工程事实：仅当某块整体只是未绑定交互场景/图表/跨页推演的虚构教学输入、被更优算例覆盖的旧演练、退役隐喻、重复释义、图表复述或过渡套话，且候选正文已删除它时，才允许设 preserved=true、outlet="scaffolding-pruned"（无需 targetQuote），reason 必须写明该块为何不含独立工程命题。凡含 commit SHA、源码路径、CLI 参数、环境变量、来源角标、带单位实测数值，或任何源码行为、版本/硬件边界、真实模型配置、公式推导、反例、排障判据、证据限制的块（包括教学句与工程命题混写的段落）一律不得设 scaffolding-pruned，必须把其中的工程命题按上述出口逐条核对，无法闭环即判 preserved=false；superseded 只来自带证据的 supersede.claims，严禁用于处理教学载体。';

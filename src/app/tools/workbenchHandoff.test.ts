@@ -40,7 +40,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       "  --host 10.24.18.92 --port 8100 \\",
       '  --kv-transfer-config \'{"kv_connector":"MooncakeConnectorV1","prefill_url":"http://user:pass@192.168.12.34:8200"}\'',
       "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.secret",
-      "Rank 3 Available KV cache memory: 24.80 GiB on v0.30.0",
+      "Rank 3 Available KV cache memory: 24.80 GiB on v0.34.0",
     ].join("\n");
 
     const { sanitized, redactionCount } = sanitizeDiagnosticText(raw);
@@ -57,7 +57,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(sanitized).toContain("MooncakeConnectorV1");
     expect(sanitized).toContain("Rank 3");
     expect(sanitized).toContain("24.80 GiB");
-    expect(sanitized).toContain("v0.30.0");
+    expect(sanitized).toContain("v0.34.0");
   });
 
   it("P1-6: sanitizeDiagnosticText 全量遮蔽 --api-key / --token 后续所有连续非选项值且尊重引号与换行边界", () => {
@@ -186,7 +186,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const sent1 = store.sendToDoctor({
       commandText: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       sourceLabel: "Qwen3-8B · A2 64G",
     });
     expect(sent1.seq).toBe(1);
@@ -235,7 +235,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const deploy = buildDeployChatAnalysis({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "bf16",
       kvCacheDtype: "auto",
       weightNzMode: 1,
@@ -274,7 +274,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       mode: "full",
       hardwareFamily: "A2",
       decodeHardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       crossNodeRoce: true,
     });
     expect(doctor).toMatchObject({
@@ -282,7 +282,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       mode: "full",
       hardwareFamily: "A2",
       decodeHardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       crossNodeRoce: true,
     });
     expect(doctor?.command).not.toContain("sk-live-secret123456");
@@ -330,7 +330,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       command: "vllm serve /models/custom-local-ckpt -tp 10 --decode-context-parallel-size 2",
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelId: "qwen3-30b-a3b",
     });
     expect(docAnalysis?.modelId).toBe("qwen3-30b-a3b");
@@ -340,7 +340,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       numKvHeads: 4,
     });
   });
-  it("Track 1B: 增强版 sanitizeDiagnosticText 拦截任意大小写 DB_PASSWORD/SECRET/KEY 环境变量、JSON 凭据与 --*secret*/--*password*，且零误伤 v0.30.0 与常规标志", () => {
+  it("Track 1B: 增强版 sanitizeDiagnosticText 拦截任意大小写 DB_PASSWORD/SECRET/KEY 环境变量、JSON 凭据与 --*secret*/--*password*，且零误伤 v0.34.0 与常规标志", () => {
     const raw = [
       "export DB_PASSWORD=SuperSecretDbPass!2026",
       "export db_passwd = 'single quoted pass' MY_SECRET_KEY=\"double quoted secret\"",
@@ -348,7 +348,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       "PYTORCH_NPU_ALLOC_CONF=expandable_segments:True HCCL_BUFFSIZE=1024 \\",
       "vllm serve Qwen/Qwen3-30B-A3B --api-key k1 k2 --db-password=cli_pw --redis-secret 'cli sec' \\",
       "  --max-num-batched-tokens 4096 --speculative-num-draft-tokens 4 --host 10.24.18.92 \\",
-      '  --additional-config \'{"redis_password":"json_pw_val","enable_npugraph_ex":true}\' # baseline v0.30.0',
+      '  --additional-config \'{"redis_password":"json_pw_val","enable_npugraph_ex":true}\' # baseline v0.34.0',
     ].join("\n");
 
     const { sanitized, redactionCount } = sanitizeDiagnosticText(raw);
@@ -369,7 +369,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     ]) {
       expect(sanitized).not.toContain(leaked);
     }
-    expect(sanitized).toContain("v0.30.0");
+    expect(sanitized).toContain("v0.34.0");
     expect(sanitized).toContain("--max-num-batched-tokens 4096");
     expect(sanitized).toContain("--speculative-num-draft-tokens 4");
     expect(sanitized).toContain("PYTORCH_NPU_ALLOC_CONF=expandable_segments:True");
@@ -421,11 +421,11 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       {
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "qwen3-8b",
         crossNodeRoce: true,
         commandText:
-          "DB_PASSWORD=top_secret vllm serve Qwen/Qwen3-8B --api-key k_one k_two --host 10.11.12.13 # 中文备注 v0.30.0",
+          "DB_PASSWORD=top_secret vllm serve Qwen/Qwen3-8B --api-key k_one k_two --host 10.11.12.13 # 中文备注 v0.34.0",
       },
       preserve,
     );
@@ -440,7 +440,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       expect(decoded.hardwareFamily).toBe("A2");
       expect(decoded.modelHint).toBe("qwen3-8b");
       expect(decoded.crossNodeRoce).toBe(true);
-      expect(decoded.sharedCommand).toContain("中文备注 v0.30.0");
+      expect(decoded.sharedCommand).toContain("中文备注 v0.34.0");
       expect(decoded.sharedCommand).not.toContain("top_secret");
       expect(decoded.sharedCommand).not.toContain("k_one");
       expect(decoded.sharedCommand).not.toContain("10.11.12.13");
@@ -470,7 +470,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const overlongShare = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: `vllm serve Qwen/Qwen3-8B ${"--env-note x ".repeat(280)}`,
     });
@@ -492,7 +492,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const link = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       sharedModelId: "qwen3-8b",
       sharedTraitOverride: { isMoe: false, numAttentionHeads: 32, numKvHeads: 8, headDim: 128 },
@@ -520,7 +520,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const radarLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       fromVersion: "v0.23.0",
       modelHint: "auto",
       commandText: "VLLM_ASCEND_ENABLE_NZ=0 vllm serve Qwen/Qwen3-8B",
@@ -536,7 +536,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const basicLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: `curl -H "Authorization: Basic ${basicSecret}" && vllm serve Qwen/Qwen3-8B`,
     });
@@ -558,7 +558,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const shared = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: secretCmd,
       });
@@ -577,7 +577,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       topology: "pd",
       hardwareFamily: "A3",
       decodeHardwareFamily: "A3",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: "",
       prefillCommandText: "HUGGINGFACE_TOKEN=AUDITMARK vllm serve Qwen/Qwen3-30B-A3B -tp 4",
@@ -596,7 +596,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const escapedLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText:
         'TOKENIZERS_PARALLELISM=false PRIVATE_KEY="line1\\"keep\nAUDITMARK_ESCAPED" vllm serve Qwen/Qwen3-8B --tokenizer /models/Qwen3-8B --api-key "k1\\"AUDITMARK_FLAG"',
@@ -622,7 +622,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const contLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText:
         'TOKENIZER_API_KEY=AUDITMARK_TOKKEY PRIVATE_KEY="part1\\\nAUDITMARK_CONT" vllm serve Qwen/Qwen3-8B --tokenizer /models/Qwen3-8B',
@@ -669,7 +669,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const yamlLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: yamlAndHeaderCmd,
     });
@@ -709,7 +709,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const singleLineFlowLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText:
         "vllm serve Qwen/Qwen3-8B --config '{client_secret: QA_FIRST; project QA_LAST, tp_size: 4}'",
@@ -841,7 +841,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const docShare = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: presetId,
         commandText: `vllm serve ${presetId} -tp 2`,
       });
@@ -854,7 +854,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const autoMidShare = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         sharedModelId: presetId,
         commandText: `vllm serve /models/${presetId} -tp 2`,
@@ -882,7 +882,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const upperIpv6Share = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: "vllm serve Qwen/Qwen3-8B --host FD00::1 -tp 2",
     });
@@ -930,13 +930,13 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
   });
   it("P1-1: redacts IPv4 sentence-dot and RFC-4291 IPv6 forms via sanitizeDiagnosticText", () => {
     const ipLine = [
-      "2026-11-24 10:00:01 [Rank 0] v0.30.0 1.2.3.4.5 [12:34:56] a::b peer=192.0.2.12.",
+      "2026-11-24 10:00:01 [Rank 0] v0.34.0 1.2.3.4.5 [12:34:56] a::b peer=192.0.2.12.",
       "peer=[2001:db8:1:2:3:4:5::]:123 [::a:b:c:d:e:f:1]:80 [fe80::1%eth0] [::ffff:192.0.2.12] ::ffff:192.0.2.12 peer2=::c000:201 peer3=::abcd peer4=1:: peer5=1234::abcd connect to fd00::1234: Connection refused",
       "Authorization: Negotiate ZGVtbw== | Proxy-Authorization: Bearer --DEMOtoken | Authorization: 'Digest username=\"O''Brien\", response=\"0123456789abcdef0123456789abcdef\"'",
       'Proxy-Authorization: "Bearer DEMO\\\nERROR disk full"',
     ].join("\n");
     const ipSanitized = sanitizeDiagnosticText(ipLine).sanitized;
-    expect(ipSanitized).toContain("v0.30.0 1.2.3.4.5 [12:34:56] a::b peer=<REDACTED_IP>.");
+    expect(ipSanitized).toContain("v0.34.0 1.2.3.4.5 [12:34:56] a::b peer=<REDACTED_IP>.");
     expect(ipSanitized).toContain(
       "peer=[<REDACTED_IP>]:123 [<REDACTED_IP>]:80 [<REDACTED_IP>] [<REDACTED_IP>] <REDACTED_IP> peer2=<REDACTED_IP> peer3=<REDACTED_IP> peer4=<REDACTED_IP> peer5=<REDACTED_IP> connect to <REDACTED_IP>: Connection refused",
     );
@@ -1074,7 +1074,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: vec,
       });
@@ -1163,7 +1163,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const share = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: vec,
       });
@@ -1278,7 +1278,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: vec,
       });
@@ -1296,7 +1296,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
         topology: "pd",
         hardwareFamily: "A2",
         decodeHardwareFamily: "A3",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: vec,
         prefillCommandText: vec,
@@ -1362,7 +1362,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       {
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: "vllm serve Qwen/Qwen3-8B -tp 2",
       },
@@ -1379,7 +1379,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       {
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: "vllm serve Qwen/Qwen3-8B -tp 2",
       },
@@ -1397,7 +1397,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const emptyInvShare = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: "\u200b",
     });
@@ -1598,7 +1598,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: vec,
       });
@@ -1737,7 +1737,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const share = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: bad,
       });
@@ -2072,7 +2072,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
 
     const viewState = {
       cardId: "a2-64g" as const,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       weightPrecision: "bf16" as const,
       kvCacheDtype: "auto" as const,
       weightNzMode: 0 as const,
@@ -2126,7 +2126,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: `${cmd} && vllm serve Qwen/Qwen3-8B`,
       });
@@ -2252,7 +2252,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: `${cmd} && vllm serve m`,
       });
@@ -2351,7 +2351,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: `${cmd} && vllm serve m`,
       });
@@ -2472,7 +2472,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     });
     const customState = {
       cardId: "a2-64g" as const,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       weightPrecision: "bf16" as const,
       kvCacheDtype: "auto" as const,
       weightNzMode: 1 as const,
@@ -2517,7 +2517,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     );
     const presetPayload = buildDeployViewChatAnalysis(parsed.presetId!, {
       cardId: parsed.cardId!,
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "bf16",
       kvCacheDtype: "auto",
       weightNzMode: 1,
@@ -2562,7 +2562,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       },
       {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,
@@ -2598,7 +2598,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       const link = buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: `${cmd} && vllm serve m`,
       });
@@ -2639,7 +2639,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     };
     const belState = {
       cardId: "a2-64g" as const,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       weightPrecision: "bf16" as const,
       kvCacheDtype: "auto" as const,
       weightNzMode: 1 as const,
@@ -2746,7 +2746,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       },
       {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,
@@ -2786,7 +2786,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       buildDoctorShareLink({
         topology: "single",
         hardwareFamily: "A2",
-        version: "v0.30.0",
+        version: "v0.34.0",
         modelHint: "auto",
         commandText: "<!-- only comment -->",
       }).ok,
@@ -2810,7 +2810,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       },
       {
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "bf16",
         kvCacheDtype: "auto",
         weightNzMode: 1,
@@ -2854,7 +2854,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const docCtrlShare = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
       modelHint: "auto",
       commandText: "vllm serve token\u0007=ZQX_SHARE_CTRL --port 8000",
     });
@@ -2879,7 +2879,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
         buildDoctorShareLink({
           topology: "single",
           hardwareFamily: "A2",
-          version: "v0.30.0",
+          version: "v0.34.0",
           modelHint: "auto",
           commandText: badComment,
         }).ok,

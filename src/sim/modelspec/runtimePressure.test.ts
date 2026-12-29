@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { CALIBRATION_CONFIGS } from "../pareto/a3/calibrationFixtures";
 import { evaluateDeployPlan } from "./deployCalculator";
+import { draftGatherPressure } from "./runtimePressure";
 import { parseAscendStartupLog } from "./startupLogParser";
 
-function plan(tokens = 4096, v2 = false, dp = 2, n = 3) {
+function plan(tokens = 4096, v2 = true, dp = 2, n = 3) {
   return evaluateDeployPlan({
     model: CALIBRATION_CONFIGS["GLM-5.2"],
     cardId: "a3-die64g",
-    version: "v0.30.0",
+    version: "v0.34.0",
     tpSize: 8,
     dpSize: dp,
     enableEp: true,
@@ -33,15 +34,16 @@ const stack = [
 ].map((f) => 'File "m.py", line 1, in ' + f);
 describe("MTP runtime burst and attributed failures", () => {
   it("reconstructs the unbounded TP vocabulary gather on a DP padding step without turning it into a per-request charge", () => {
-    const r = plan().draftGather!;
+    const legacyGather = (budget: number) => draftGatherPressure(plan().spec, budget, 48, 8, 3);
+    const r = legacyGather(4096)!;
     expect(r.rows).toBe(1024);
     expect(r.profileRows).toBe(48);
     expect(r.gatherBytes / 2 ** 20).toBe(302.5);
     expect(r.largeAllocationMiB).toBe(304);
     expect(r.reshapePeakBytes).toBe(r.gatherBytes * (2 + 1 / 8));
-    expect(plan(2048).draftGather!.rows).toBe(512);
-    expect(plan(192).draftGather).toBeUndefined();
-    expect(plan(4096, true).draftGather).toBeUndefined();
+    expect(legacyGather(2048)!.rows).toBe(512);
+    expect(legacyGather(192)).toBeUndefined();
+    expect(plan().draftGather).toBeUndefined();
     expect(plan(4096, false, 1).draftGather).toBeUndefined();
     expect(plan(4096, false, 2, 0).draftGather).toBeUndefined();
   });

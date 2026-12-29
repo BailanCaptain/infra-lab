@@ -505,7 +505,7 @@ export function evaluateWorkbenchMcpTool(
         wasLegacyRedirect: false,
       };
 
-  // 4-version ascendSupport matrix (v0.30.0 / v0.32.0rc / v0.34.0 / main)
+  // 2-version ascendSupport() compatibility matrix (v0.34.0/main)
   const primaryPool = buildPoolForSupport(cfg, report.primaryPlan, false);
   const decodePool = isPd && report.decodePlan ? buildPoolForSupport(cfg, report.decodePlan, true) : null;
   const ascendSupportByVersion = catalogModel

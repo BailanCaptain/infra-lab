@@ -113,7 +113,6 @@ export function resolveTokenQuantProfile(
   fallback: ModuleQuantProfile,
   groupSize: number,
   card: AscendCalcCardSpec,
-  version: RuleVersion,
 ): ModuleQuantProfile {
   const upper = token.trim().toUpperCase();
   if (
@@ -171,16 +170,6 @@ export function resolveTokenQuantProfile(
         mxfp8ScaleElemBytes: 1 / 32,
         isQuantized: true,
         groupSize: 32,
-      };
-    }
-    if ((card.family === "A2" || card.family === "A3") && version === "v0.30.0") {
-      return {
-        kind: "float",
-        elemBytes: 2,
-        anatomyWeightElemBytes: 2,
-        mxfp8ScaleElemBytes: 0,
-        isQuantized: false,
-        groupSize,
       };
     }
     return {
@@ -315,10 +304,6 @@ export function computeWeightsPerRank(params: {
   const effectiveSharedExpertDp = Boolean(enableSharedExpertDp && enableEp && tpSize > 1);
   const quantGroupSize = Math.max(0, Math.trunc(quantPrecisionMap?.groupSize ?? 0));
 
-  const isFp8SilentBf16 =
-    weightPrecision === "fp8_block" &&
-    (card.family === "A2" || card.family === "A3") &&
-    version === "v0.30.0";
   const isFp8Mxfp8 = weightPrecision === "fp8_block" && card.family === "A5" && spec.hidden % 32 === 0;
   const isInt8Quant =
     weightPrecision === "w8a8" || weightPrecision === "w8a8_dynamic" || weightPrecision === "w8a8sc_310p";
@@ -333,9 +318,6 @@ export function computeWeightsPerRank(params: {
   if (isFp8Mxfp8) {
     quantElemBytes = 33 / 32; // 1.03125 B/elem (1B FP8 + 1B E8M0 per 32 elems)
     effectiveWeightPrecision = "mxfp8 (33/32 B/elem)";
-  } else if (isFp8SilentBf16) {
-    quantElemBytes = 2;
-    effectiveWeightPrecision = "bf16 (FP8 静默反量化)";
   } else if (weightPrecision === "fp8_block") {
     quantElemBytes = 2;
     effectiveWeightPrecision = "unsupported-fp8";
@@ -420,7 +402,7 @@ export function computeWeightsPerRank(params: {
       for (const r of roles) {
         const tok = layerEntry.modules[r];
         if (tok !== undefined) {
-          const prof = resolveTokenQuantProfile(tok, fallback, quantGroupSize, card, version);
+          const prof = resolveTokenQuantProfile(tok, fallback, quantGroupSize, card);
           if (trackMixed) {
             recalculatedModuleCount += 1;
             if (!prof.isQuantized && fallback.isQuantized) {
@@ -607,7 +589,7 @@ export function computeWeightsPerRank(params: {
         const layout = layerEntry.expertLayout;
         for (const [tok, cnt] of Object.entries(layerEntry.expertPrecisionCounts)) {
           if (cnt <= 0) continue;
-          const prof = resolveTokenQuantProfile(tok, defaultMoeProfile, quantGroupSize, card, version);
+          const prof = resolveTokenQuantProfile(tok, defaultMoeProfile, quantGroupSize, card);
           if (trackMixed) {
             recalculatedModuleCount += cnt;
             if (!prof.isQuantized && defaultMoeProfile.isQuantized) {
@@ -620,7 +602,7 @@ export function computeWeightsPerRank(params: {
           const slices = routedFractions(layout, m.numExperts, layerEntry.modules.experts!);
           for (const { gateUp, down, tag } of slices) {
             const profile = tag
-              ? resolveTokenQuantProfile(tag, defaultMoeProfile, quantGroupSize, card, version)
+              ? resolveTokenQuantProfile(tag, defaultMoeProfile, quantGroupSize, card)
               : defaultMoeProfile;
             addRoutedSlice((gateUp * 2 + down) / 3, profile, gateUp, down);
           }
@@ -646,7 +628,7 @@ export function computeWeightsPerRank(params: {
           const totalSharedCnt = layerEntry.sharedExpertTotalCount;
           for (const [tok, cnt] of Object.entries(layerEntry.sharedExpertPrecisionCounts)) {
             if (cnt <= 0) continue;
-            const prof = resolveTokenQuantProfile(tok, defaultMoeProfile, quantGroupSize, card, version);
+            const prof = resolveTokenQuantProfile(tok, defaultMoeProfile, quantGroupSize, card);
             if (trackMixed) {
               recalculatedModuleCount += cnt;
               if (!prof.isQuantized && defaultMoeProfile.isQuantized) {
@@ -759,7 +741,7 @@ export function computeWeightsPerRank(params: {
     const tok = quantPrecisionMap?.topLevel[role];
     if (tok === undefined) return floatProfile;
     recalculatedModuleCount += 1;
-    const prof = resolveTokenQuantProfile(tok, floatProfile, quantGroupSize, card, version);
+    const prof = resolveTokenQuantProfile(tok, floatProfile, quantGroupSize, card);
     if (prof.isQuantized) hasAnyQuantizedWeight = true;
     return prof;
   };
@@ -866,7 +848,7 @@ export function computeWeightsPerRank(params: {
           headToken !== undefined &&
           (spec.modelType === "glm_moe_dsa" || spec.modelType === "glm5_next_text")
         ) {
-          const head = resolveTokenQuantProfile(headToken, floatProfile, quantGroupSize, card, version);
+          const head = resolveTokenQuantProfile(headToken, floatProfile, quantGroupSize, card);
           recalculatedModuleCount++;
           const size = embedParamsPerRank * head.anatomyWeightElemBytes;
           draftHeadBytes += size;
@@ -881,7 +863,7 @@ export function computeWeightsPerRank(params: {
         const ehTok = mtpLayerEntry?.modules.eh_proj;
         let ehProf: ModuleQuantProfile;
         if (ehTok !== undefined) {
-          ehProf = resolveTokenQuantProfile(ehTok, defaultLinearProfile, quantGroupSize, card, version);
+          ehProf = resolveTokenQuantProfile(ehTok, defaultLinearProfile, quantGroupSize, card);
           recalculatedModuleCount += 1;
           if (!ehProf.isQuantized && defaultLinearProfile.isQuantized) {
             floatFallbackModuleCount += 1;
@@ -1210,15 +1192,13 @@ export function computeWeightsPerRank(params: {
   };
 
   const notes: string[] = [];
-  if (isFp8SilentBf16) {
-    notes.push("v0.30.0 在 A2/A3 上加载原生分块 FP8 时静默反量化回 BF16（2 B/elem），权重显存未减半。");
-  } else if (isFp8Mxfp8) {
+  if (isFp8Mxfp8) {
     notes.push(
       "Ascend 950 加载期将原生分块 FP8 重分组为 MXFP8（33/32 = 1.03125 B/elem）；词表/norm/router 保持 BF16。",
     );
   } else if (isStaticW8a8NoMoe && moeInfo.isMoe) {
     notes.push(
-      "v0.30.0 静态 W8A8（w8a8_static.py）仅注册于 linear 层：仅注意力与稠密 MLP 按 INT8+scale 计费，MoE 路由/共享专家保持 FP16/BF16（2 B/elem，不加 MoE INT8 scale）；如需压缩专家请改用 w8a8_dynamic。",
+      "v0.34.0 静态 W8A8（w8a8_static.py）仅注册于 linear 层：仅注意力与稠密 MLP 按 INT8+scale 计费，MoE 路由/共享专家保持 FP16/BF16（2 B/elem，不加 MoE INT8 scale）；如需压缩专家请改用 w8a8_dynamic。",
     );
   } else if (isInt8Quant || isW4a8) {
     notes.push(
@@ -1243,9 +1223,7 @@ export function computeWeightsPerRank(params: {
       `EPLB 冗余专家（num_redundant_experts=${safeRedundantExperts}）：每卡额外常驻 ${(anatomy.eplbRedundantBytes / GIB).toFixed(2)} GiB 副本权重（不含动态搬运单层接收区）；单步激活权重仍按逻辑 top-k 计算。`,
     );
   } else if (moeInfo.isMoe && enableEp && (enableEplb || dynamicEplb)) {
-    notes.push(
-      "EPLB 已启用（num_redundant_experts=0，仅做专家换位均衡，无常驻冗余副本权重；MRV1 一代动态轨另需 1 层接收区缓冲）。",
-    );
+    notes.push("EPLB 已启用（num_redundant_experts=0，仅做专家换位均衡，无常驻冗余副本权重）。");
   }
   if (moeInfo.isMoe && effectiveSharedExpertDp) {
     notes.push(

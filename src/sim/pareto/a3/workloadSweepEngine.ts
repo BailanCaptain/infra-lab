@@ -14,6 +14,7 @@ import { preparePullPlan } from "./pullPlan";
 import { createStepTimeCache, type StepTimeCache } from "./stepTimeCache";
 import { evaluateWorkbenchDeployment } from "./trace/deploymentEvaluator";
 import { runWorkbenchSimulationSync } from "./trace/simulationRunner";
+import { shortRequestFirstBlocker } from "./trace/srfConstraints";
 import type {
   WorkbenchDeploymentInput,
   WorkbenchDeploymentReport,
@@ -843,9 +844,8 @@ export function resolveCapability(
     }
   }
 
-  if (cfg.shortRequestFirst?.enabled && cfg.version !== "v0.30.0") {
-    blockerReasons.push("短请求优先队列重排仅在 vLLM-Ascend v0.30.0 规则下生效");
-  }
+  const srfBlocker = shortRequestFirstBlocker(cfg);
+  if (srfBlocker) blockerReasons.push(srfBlocker);
 
   const unsupportedSupport =
     (deployment.ascendSupport?.primary?.unsupported ? deployment.ascendSupport.primary : null) ??

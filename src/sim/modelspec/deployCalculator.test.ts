@@ -290,17 +290,14 @@ describe("evaluateDeployPlan（Mode A 七级显存 + Roofline 黄金用例）", 
 });
 
 describe("evaluateDeployPlan（硬件/量化/OOM/余量边界校验）", () => {
-  it("FP8_BLOCK：A2/A3 v0.30.0 静默反量化回 BF16；main 与 310P 硬报错；950DT (A5) 走 MXFP8 33/32 B", () => {
-    const a2V030 = evaluateDeployPlan({
+  it("FP8_BLOCK：A2/A3 与 310P 阻断，950DT (A5) 走 MXFP8 33/32 B", () => {
+    const a2V034 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "fp8_block",
     });
-    expect(a2V030.stages[2].pointEstimateBytes).toBe(16_381_470_720);
-    expect(
-      a2V030.fourQuestions.q1Fit.silentRewrites.some((r) => r.id === "d3-fp8-block-non950-bf16-v030"),
-    ).toBe(true);
+    expect(a2V034.fourQuestions.q1Fit.blockers.map((b) => b.id)).toContain("d3-fp8-block-non950-error-main");
 
     const a2Main = evaluateDeployPlan({
       model: "qwen3-8b",
@@ -316,7 +313,7 @@ describe("evaluateDeployPlan（硬件/量化/OOM/余量边界校验）", () => {
     const p310 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "310p-24g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "fp8_block",
     });
     expect(p310.fourQuestions.q1Fit.blockers.some((b) => b.id === "d3-fp8-310p-unsupported")).toBe(true);
@@ -324,7 +321,7 @@ describe("evaluateDeployPlan（硬件/量化/OOM/余量边界校验）", () => {
     const a5 = evaluateDeployPlan({
       model: "qwen3-8b",
       cardId: "950dt-128g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "fp8_block",
     });
     // MXFP8 quantized layers ~1.03125 B + BF16 embed/lm_head (~2.32 GiB) -> ~9.0 GiB (<< 15.26 GiB)
@@ -927,7 +924,7 @@ describe("Wiki Deep-Link Canonical ID 契约校验", () => {
   });
 });
 
-describe("P1 & P2 Source-Verified Regression Suite (vllm-ascend@c09d3e20 / vllm@ced6857a)", () => {
+describe("P1 & P2 Source-Verified Regression Suite (vllm-ascend@4fdaeb39 / vllm@62d4bc3c)", () => {
   const mlaPreset = WAVE4_DEMO_PRESETS.find((p) => p.id === "deepseek-v3-mla")!;
   const kdaPreset = WAVE4_DEMO_PRESETS.find((p) => p.id === "hybrid-kda-gqa")!;
   const csa2Preset = WAVE4_DEMO_PRESETS.find((p) => p.id === "csa2-sparse-mla")!;
@@ -1119,10 +1116,10 @@ describe("P1 & P2 Source-Verified Regression Suite (vllm-ascend@c09d3e20 / vllm@
       dpSize: 2,
     });
 
-    // cpuOffload=true, dpSharedMemory=false -> 0 B NPU HBM, private Host DRAM per DP replica (2 * E on TP=2, DP=2, ETP=2)
+    // MRV2 automatically shares the offloaded table across local DP replicas.
     expect(privateHost.wave4Arch.engram?.npuWeightBytesPerRank).toBe(0);
     expect(privateHost.stages[2].pointEstimateBytes).toBe(sharedHost.stages[2].pointEstimateBytes);
-    expect(privateHost.wave4Arch.engram?.hostDramBytesPerNode).toBe(2 * expectedTotalTable);
+    expect(privateHost.wave4Arch.engram?.hostDramBytesPerNode).toBe(expectedTotalTable);
 
     // cpuOffload=false, dpSharedMemory=false -> E / ETP(2) in NPU HBM, 0 B Host DRAM
     expect(npuHbm.wave4Arch.engram?.npuWeightBytesPerRank).toBe(expectedTotalTable / 2);
@@ -1677,7 +1674,7 @@ describe("Round 2 Verification Regressions (P1-1..P1-2 & P2-1..P2-4)", () => {
     expect(replay.fourQuestions.q2Capacity.oomStatus).toBe("fits");
   });
 
-  it("P1-2 (final): PCP > 1 without explicit useV2ModelRunner triggers d4-pcp-requires-mrv2 blocker and Q4 replay has zero blockers", () => {
+  it("diagnoses explicit runner fallback and replays Q4 with the default runner", () => {
     const plan = evaluateDeployPlan({
       model: "engram-conditional",
       cardId: "a2-64g",
@@ -1687,7 +1684,8 @@ describe("Round 2 Verification Regressions (P1-1..P1-2 & P2-1..P2-4)", () => {
       useV2ModelRunner: false,
     });
     expect(plan.fourQuestions.q1Fit.verdict).toBe("blocked");
-    expect(plan.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-requires-mrv2")).toBe(true);
+    expect(plan.fourQuestions.q1Fit.blockers.map((b) => b.id)).toContain("calc-main-mrv1-removed");
+    expect(plan.inputSummary.useV2ModelRunner).toBe(true);
 
     const q4 = plan.fourQuestions.q4Recommendation;
     expect(q4.unsolvable).toBe(false);
@@ -1700,7 +1698,6 @@ describe("Round 2 Verification Regressions (P1-1..P1-2 & P2-1..P2-4)", () => {
       dpSize: q4.recommendedDp ?? 1,
       pcpSize: q4.recommendedPcp ?? 1,
       dcpSize: q4.recommendedDcp ?? 1,
-      useV2ModelRunner: false,
     });
     expect(replay.fourQuestions.q1Fit.blockers).toEqual([]);
     expect(replay.fourQuestions.q2Capacity.oomStatus).toBe("fits");
@@ -2082,8 +2079,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(cliFp16).toContain("--dtype float16");
     expect(cliBf16).toContain('"weight_nz_mode":2');
     expect(cliFp16).toContain('"weight_nz_mode":0');
-    expect(cliBf16).toContain("VLLM_USE_V2_MODEL_RUNNER=1");
-    expect(cliFp16).toContain("VLLM_USE_V2_MODEL_RUNNER=0");
+    for (const command of [cliBf16, cliFp16]) expect(command).not.toContain("VLLM_USE_V2_MODEL_RUNNER");
 
     // Verify full round-trip fidelity through ConfigDoctor's `parseVllmServeCommand` (#68)
     const { parseVllmServeCommand } = await import("../doctor/cliParser");
@@ -2091,13 +2087,13 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(parsedBf16.parseDiagnostics).toHaveLength(0);
     expect(parsedBf16.couplingInput.modelDtype).toBe("bfloat16");
     expect(parsedBf16.couplingInput.weightNzMode).toBe(2);
-    expect(parsedBf16.couplingInput.useV2ModelRunner).toBe(true);
+    expect(parsedBf16.couplingInput.useV2ModelRunner).toBeUndefined();
 
     const parsedFp16 = parseVllmServeCommand(cliFp16);
     expect(parsedFp16.parseDiagnostics).toHaveLength(0);
     expect(parsedFp16.couplingInput.modelDtype).toBe("float16");
     expect(parsedFp16.couplingInput.weightNzMode).toBe(0);
-    expect(parsedFp16.couplingInput.useV2ModelRunner).toBe(false);
+    expect(parsedFp16.couplingInput.useV2ModelRunner).toBeUndefined();
 
     // Verify `enableModelRunnerV2` alias round-trips identically
     const aliasPlan = evaluateDeployPlan({
@@ -2111,7 +2107,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(parsedAlias.parseDiagnostics).toHaveLength(0);
     expect(parsedAlias.couplingInput.modelDtype).toBe("float16");
     expect(parsedAlias.couplingInput.weightNzMode).toBe(2);
-    expect(parsedAlias.couplingInput.useV2ModelRunner).toBe(true);
+    expect(parsedAlias.couplingInput.useV2ModelRunner).toBeUndefined();
   });
 
   it("R3.1: Stage 4 hybrid KDA wide V projection (linear_num_value_heads=512, linear_value_head_dim=512) bounds activation peak above single BF16 V output (8.59 GB)", () => {
@@ -2157,7 +2153,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const plan = evaluateDeployPlan({
       model: "Qwen3-30B-A3B",
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 1,
       maxModelLen: 16384,
       weightPrecision: "w8a8_dynamic",
@@ -2173,7 +2169,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(q4.cliHint).toContain("--gpu-memory-utilization 0.9");
   });
 
-  it("R3.4: buildCurrentPlanCliHint faithfully preserves VLLM_USE_V2_MODEL_RUNNER=0 when PCP > 1 and useV2ModelRunner=false so ConfigDoctor catches d4-pcp-requires-mrv2", async () => {
+  it("omits obsolete runner controls even for explicit legacy PCP input", async () => {
     const plan = evaluateDeployPlan({
       model: "Qwen3-8B",
       cardId: "a2-64g",
@@ -2182,17 +2178,16 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       useV2ModelRunner: false,
     });
     const currentCli = buildCurrentPlanCliHint(plan);
-    expect(currentCli).toContain("VLLM_USE_V2_MODEL_RUNNER=0");
+    expect(currentCli).not.toContain("VLLM_USE_V2_MODEL_RUNNER=0");
     expect(currentCli).not.toContain("VLLM_USE_V2_MODEL_RUNNER=1");
 
     const { runSingleConfigDoctor } = await import("../doctor/configDoctor");
     const doc = runSingleConfigDoctor(currentCli, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
-    expect(doc.hasBlockers).toBe(true);
-    expect(doc.errors.some((e) => e.id === "d4-pcp-requires-mrv2")).toBe(true);
+    expect(doc.errors.some((e) => e.id === "d4-pcp-requires-mrv2")).toBe(false);
   });
 
   it("R4.1: buildCurrentPlanCliHint never silently repairs user mistakes (omits V2 env when undefined on PCP=2, keeps --block-size 128 on mxfp8, keeps --dtype bfloat16 on 310P) & Q3 summary includes prefillAchievedTflops", async () => {
@@ -2205,17 +2200,15 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       tpSize: 2,
       pcpSize: 2,
     });
-    expect(pcpUndefinedPlan.fourQuestions.q1Fit.blockers.some((b) => b.id === "d4-pcp-requires-mrv2")).toBe(
-      true,
-    );
+    expect(pcpUndefinedPlan.inputSummary.useV2ModelRunner).toBe(true);
     const pcpCli = buildCurrentPlanCliHint(pcpUndefinedPlan);
     expect(pcpCli).not.toContain("VLLM_USE_V2_MODEL_RUNNER=1");
     const pcpDoc = runSingleConfigDoctor(pcpCli, {
       mode: "full",
       hardwareFamily: "A2",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
-    expect(pcpDoc.errors.some((e) => e.id === "d4-pcp-requires-mrv2")).toBe(true);
+    expect(pcpDoc.errors.some((e) => e.id === "d4-pcp-requires-mrv2")).toBe(false);
 
     // (2) P2-2: 950dt-128g + mxfp8 + blockSize=128 + userSpecifiedBlockSize=true -> must emit --block-size 128
     const mxfp8Plan = evaluateDeployPlan({
@@ -2233,7 +2226,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const mxfp8Doc = runSingleConfigDoctor(mxfp8Cli, {
       mode: "full",
       hardwareFamily: "A5",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(mxfp8Doc.errors.some((e) => e.id === "d3-mxfp8-c8-kv-block-size")).toBe(true);
 
@@ -2252,7 +2245,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const doc310p = runSingleConfigDoctor(cli310p, {
       mode: "full",
       hardwareFamily: "310P",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(doc310p.hasBlockers).toBe(true);
 
@@ -2280,7 +2273,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const doc310pW8a8sc = runSingleConfigDoctor(cli310pW8a8sc, {
       mode: "full",
       hardwareFamily: "310P",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(doc310pW8a8sc.errors.some((e) => e.id === "d3-310p-requires-float16")).toBe(false);
 
@@ -2297,7 +2290,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const mxfp8AutoDoc = runSingleConfigDoctor(mxfp8AutoCli, {
       mode: "full",
       hardwareFamily: "A5",
-      version: "v0.30.0",
+      version: "v0.34.0",
     });
     expect(mxfp8AutoDoc.errors.some((e) => e.id === "d3-mxfp8-c8-kv-block-size")).toBe(false);
   });
@@ -2328,30 +2321,30 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(parsedCrossDp.kvCacheTokens).toBeNull();
   });
 
-  it("Wave 1 P1-3: Engram dp_shared_memory derivation & validation match upstream v0.30.0 (c09d3e20) vs main (8d6180e2)", () => {
+  it("Engram sharing requires cpu_offload on both active targets", () => {
     const engramUnsharedModel = {
       ...WAVE4_DEMO_PRESETS.find((d) => d.id === "engram-conditional")!.config,
       engram_dp_shared_memory: false,
     };
-    const v030NoOffload = evaluateDeployPlan({
+    const v034NoOffload = evaluateDeployPlan({
       model: engramUnsharedModel,
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
       dpSize: 2,
       useV2ModelRunner: true,
       engramCpuOffload: false,
     });
     expect(
-      v030NoOffload.fourQuestions.q1Fit.silentRewrites.some(
+      v034NoOffload.fourQuestions.q1Fit.silentRewrites.some(
         (r) => r.id === "calc-engram-mrv2-auto-dp-shared",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
-      v030NoOffload.fourQuestions.q1Fit.blockers.some(
+      v034NoOffload.fourQuestions.q1Fit.blockers.some(
         (b) => b.id === "calc-engram-dp-shared-requires-cpu-offload",
       ),
-    ).toBe(true);
+    ).toBe(false);
 
     const mainNoOffload = evaluateDeployPlan({
       model: engramUnsharedModel,
@@ -2400,7 +2393,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       true,
     );
 
-    // rfork tracks main@8d6180e2 and must NOT inherit v0.30.0's missing cpu_offload check
+    // rfork tracks main.
     const rforkNoOffload = evaluateDeployPlan({
       model: engramUnsharedModel,
       cardId: "a2-64g",
@@ -2413,38 +2406,35 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     expect(rforkNoOffload.wave4Arch.engram?.dpSharedMemory).toBe(false);
     expect(rforkNoOffload.fourQuestions.q1Fit.blockers).toHaveLength(0);
 
-    // v0.30.0 remediation avoids circular blockers on explicit dp_shared_memory=true + DP=2 and on PCP=2
-    const v030ExplicitShareNoOffload = evaluateDeployPlan({
+    // Explicit sharing without offload is invalid.
+    const v034ExplicitShareNoOffload = evaluateDeployPlan({
       model: { ...engramUnsharedModel, engram_dp_shared_memory: true },
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
       dpSize: 2,
       useV2ModelRunner: true,
       engramCpuOffload: false,
     });
-    const shareBlocker = v030ExplicitShareNoOffload.fourQuestions.q1Fit.blockers.find(
+    const shareBlocker = v034ExplicitShareNoOffload.fourQuestions.q1Fit.blockers.find(
       (b) => b.id === "calc-engram-dp-shared-requires-cpu-offload",
     );
-    expect(shareBlocker?.remediation).toContain("同时将 engram_dp_shared_memory 设为 false");
-    expect(shareBlocker?.remediation).toContain("自动改回 true");
-    expect(v030NoOffload.stages[4].notes.join(" ")).toContain("校验冲突，未进入 /dev/shm Gloo 共享");
-    expect(v030NoOffload.stages[4].pointEstimateBytes).toBe(mainNoOffload.stages[4].pointEstimateBytes);
+    expect(shareBlocker?.remediation).toContain("关闭 engram_dp_shared_memory");
+    expect(v034NoOffload.stages[4].pointEstimateBytes).toBe(mainNoOffload.stages[4].pointEstimateBytes);
 
-    const v030PcpNoOffload = evaluateDeployPlan({
+    const v034PcpNoOffload = evaluateDeployPlan({
       model: engramUnsharedModel,
       cardId: "a2-64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       tpSize: 2,
       pcpSize: 2,
       useV2ModelRunner: true,
       engramCpuOffload: false,
     });
-    const pcpBlocker = v030PcpNoOffload.fourQuestions.q1Fit.blockers.find(
+    const pcpBlocker = v034PcpNoOffload.fourQuestions.q1Fit.blockers.find(
       (b) => b.id === "calc-engram-dp-shared-requires-cpu-offload",
     );
-    expect(pcpBlocker?.remediation).toContain("PCP>1 强制要求 MRV2");
-    expect(pcpBlocker?.remediation).not.toContain("关闭 MRV2");
+    expect(pcpBlocker).toBeUndefined();
   });
 
   it("Round-2 Polish: reconciles heterogeneous PP=2 KDA+GQA KV tokens per stage, preserves large-T activation floor, and honors expandable_segments:False", () => {
@@ -2604,7 +2594,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const dsAsyncAdmission = evaluateDeployPlan({
       model: admissionFixture,
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       dpSize: 2,
@@ -2634,7 +2624,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const kdaGqaKpoolPlan = evaluateDeployPlan({
       model: kdaGqaKpoolCfg,
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 1,
       dpSize: 1,
@@ -2669,7 +2659,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       model: externalDraft,
       speculativeConfig: { method: "dspark", num_speculative_tokens: 5 },
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       dpSize: 2,
@@ -2693,7 +2683,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       evaluateDeployPlan({
         model: "glm-5-3-flash",
         cardId: "a3-die64g",
-        version: "v0.30.0",
+        version: "v0.34.0",
         weightPrecision: "w8a8_dynamic",
         tpSize: 8,
         dpSize: 2,
@@ -2739,7 +2729,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
         },
       },
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 8,
       dpSize: 2,
@@ -2762,7 +2752,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const dsU07 = evaluateDeployPlan({
       model: admissionFixture,
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       dpSize: 2,
@@ -2793,7 +2783,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
         },
       },
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 8,
       dpSize: 2,
@@ -2820,7 +2810,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
     const glmDefaultKpoolPlan = evaluateDeployPlan({
       model: { ...glmPreset.config, text_config: glmWithoutKpool },
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 8,
       dpSize: 2,
@@ -2840,7 +2830,7 @@ describe("Wave 7 Precision & Topology Regressions (A.1–A.5)", () => {
       model: externalDraft,
       speculativeConfig: { method: "dspark", num_speculative_tokens: 5 },
       cardId: "a3-die64g",
-      version: "v0.30.0",
+      version: "v0.34.0",
       weightPrecision: "w8a8_dynamic",
       tpSize: 16,
       ppSize: 2,

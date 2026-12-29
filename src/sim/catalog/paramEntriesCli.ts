@@ -11,12 +11,10 @@ import {
   type UnifiedParamVersionSupport,
 } from "./types";
 
-const V030 = VERIFIED_COMMITS.vllmV030;
-const VA030 = VERIFIED_COMMITS.vllmAscendV030;
+const V034 = VERIFIED_COMMITS.vllmV034;
+const VA034 = VERIFIED_COMMITS.vllmAscendV034;
 
 const S_ALL: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
   "v0.34.0": "supported",
   main: "supported",
 };
@@ -24,7 +22,7 @@ const S_ALL: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSuppo
 function dAll(
   val: UnifiedParamDefaultValue,
 ): Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>> {
-  return { "v0.30.0": val, "v0.32.0rc": val, "v0.34.0": val, main: val };
+  return { "v0.34.0": val, main: val };
 }
 
 interface CliParamDef {
@@ -64,7 +62,7 @@ function makeCli(def: CliParamDef): UnifiedAscendParamEntry {
     silentRewriteIds: [],
     couplingPredicateIds: def.couplingPredicateIds ?? [],
     summaryZh: def.summaryZh,
-    sources: [`vllm@${V030}:vllm/engine/arg_utils.py`, `vllm-ascend@${VA030}:vllm_ascend/platform.py`],
+    sources: [`vllm@${V034}:vllm/engine/arg_utils.py`, `vllm-ascend@${VA034}:vllm_ascend/platform.py`],
   };
 }
 
@@ -83,8 +81,6 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     defaultVal: "auto",
     wikiPageId: "kv-cache-quantization",
     allowedValuesByVersion: {
-      "v0.30.0": [...BASE_KV_CACHE_DTYPES],
-      "v0.32.0rc": [...BASE_KV_CACHE_DTYPES],
       "v0.34.0": [
         ...BASE_KV_CACHE_DTYPES,
         "octave_k3v4",

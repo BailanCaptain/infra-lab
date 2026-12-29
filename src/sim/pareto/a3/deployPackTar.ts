@@ -300,7 +300,7 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
   if (c.enableMlapo !== undefined) {
     additionalConfig.enable_mlapo = Boolean(c.enableMlapo);
   }
-  if (c.shortRequestFirst?.enabled) {
+  if (pool !== "decode" && c.shortRequestFirst?.enabled) {
     additionalConfig.scheduler_config = {
       short_request_first_config: {
         enabled: true,
@@ -355,9 +355,6 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
   );
   if (allowLong) {
     roleEnv.VLLM_ALLOW_LONG_MAX_MODEL_LEN = "1";
-  }
-  if (c.useV2ModelRunner !== undefined) {
-    roleEnv.VLLM_USE_V2_MODEL_RUNNER = c.useV2ModelRunner ? "1" : "0";
   }
   const visibleDevices = pool === "decode" ? (c.decodeVisibleDevices ?? c.visibleDevices) : c.visibleDevices;
   if (visibleDevices && visibleDevices.length > 0) {

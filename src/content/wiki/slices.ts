@@ -1,7 +1,7 @@
 /**
  * 外部版本切片（`wiki/slices/<id>.yaml`）单一真相源与纯函数合成器。
  *
- * - 版本窗口与列标签统一派生自 `wiki/versions.json`，消除跨文件硬编码；
+ * - 使用阅读器双版本窗口，列标签来自 `wiki/versions.json`；
  * - 同时支持既有全列 `cells` 格式与稀疏增量（Sparse Delta：`baseline` + `deltas`）格式：
  *   解析时按 `versions` 顺序确定性前向继承未变列（缺失基线前或 `"—"` 延续 `"—"`，非空值延续 `同 <版本>` 且不重复证据角标），
  *   并物化 `row.cells` 以保持全部下游调用方 100% 兼容；无跨版本分叉的页面无需切片文件。
@@ -11,10 +11,11 @@ import { z } from "zod";
 import versionsData from "../../../wiki/versions.json" with { type: "json" };
 import { EVIDENCE_MARK_RE, NUMBERED_EVIDENCE_LEVELS } from "./evidenceMarks";
 import { ID_RE, isSourceRef } from "./schema";
+import { BASELINE_VERIFIED_TAG, WIKI_VERSION_WINDOW } from "./versionWindow";
 
-export const DEFAULT_SLICE_BASELINE: string = versionsData.baseline;
+export const DEFAULT_SLICE_BASELINE: string = BASELINE_VERIFIED_TAG;
 
-export const V2_VERSION_WINDOW: readonly string[] = [...versionsData.activeWindow];
+export const V2_VERSION_WINDOW: readonly string[] = WIKI_VERSION_WINDOW;
 
 const BASE_VERSION_COLUMN_LABELS: Readonly<Record<string, string>> = Object.freeze({
   [versionsData.exceptions.rfork.ref]: versionsData.exceptions.rfork.label,
@@ -42,7 +43,7 @@ export function formatSliceVersionColumn(ref: string, baseline = DEFAULT_SLICE_B
   if (ref === baseline) {
     return `${baseLabel.replace(/（预览）$/, "")}（主基线）`;
   }
-  return baseLabel;
+  return ref === DEFAULT_SLICE_BASELINE ? formatSliceShortLabel(ref) : baseLabel;
 }
 
 export const VERSION_COLUMN_LABELS: Readonly<Record<string, string>> = Object.freeze(

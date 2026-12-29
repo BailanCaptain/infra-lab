@@ -118,18 +118,13 @@ export const DOCTOR_MODEL_TRAIT_JSON_SCHEMA_PROPERTIES = {
  * Re-exported verbatim by `src/sim/rules/types.ts` and `src/sim/rules/index.ts` so there is
  * zero duplication across entry chunks (`sim-trait-contract`) and the rule engine (`sim-rules`).
  */
-export const RULE_VERSIONS = ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] as const;
+export const RULE_VERSIONS = ["v0.34.0", "main", "rfork"] as const;
 
 export type RuleVersion = (typeof RULE_VERSIONS)[number];
 
-export type AscendTargetVersion = Extract<RuleVersion, "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main">;
+export type AscendTargetVersion = Extract<RuleVersion, "v0.34.0" | "main">;
 
-export const ASCEND_TARGET_VERSIONS: readonly AscendTargetVersion[] = [
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-] as const;
+export const ASCEND_TARGET_VERSIONS = ["v0.34.0", "main"] as const;
 
 export function isAscendTargetVersion(value: unknown): value is AscendTargetVersion {
   return typeof value === "string" && (ASCEND_TARGET_VERSIONS as readonly string[]).includes(value);
@@ -215,17 +210,11 @@ export function isWireAscendTargetVersion(value: unknown): value is WireAscendTa
   return value === "v0.30.0" || value === "v0.32.0rc" || value === "v0.34.0" || value === "main";
 }
 
-/** Active baseline version for the given window (`"v0.34.0"` in 2-version mode, `"v0.30.0"` in 4-version mode). */
+/** Prefer the release when the window includes both active targets. */
 export function resolveActiveBaselineVersion(
   activeWindow: readonly string[] = ASCEND_TARGET_VERSIONS,
 ): AscendTargetVersion {
-  if (activeWindow.includes("v0.30.0")) return "v0.30.0" as AscendTargetVersion;
-  if (activeWindow.includes("v0.34.0")) return "v0.34.0";
-  const first = activeWindow[0];
-  if (first === "main" || first === "v0.34.0" || first === "v0.32.0rc" || first === "v0.30.0") {
-    return first as AscendTargetVersion;
-  }
-  return "v0.34.0";
+  return !activeWindow.includes("v0.34.0") && activeWindow.includes("main") ? "main" : "v0.34.0";
 }
 
 function resolveLegacyRedirectTarget(

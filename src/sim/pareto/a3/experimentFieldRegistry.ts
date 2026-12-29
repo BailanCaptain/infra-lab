@@ -16,6 +16,7 @@ import {
 
 export const EXPERIMENT_FORMAT = "infra-lab/workbench-v2@1" as const;
 
+/** hif8 (v0.34.0+) is outside the Workbench KV capacity model. */
 export const KV_CACHE_DTYPES = ["auto", "int8", "mxfp8"] as const;
 export const SUPPORTED_PD_CONNECTORS = [
   "MooncakeConnectorV1",
@@ -238,6 +239,15 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
     allowedValues: WEIGHT_NZ_MODES,
   },
   boolField("enableMlapo"),
+  boolField("batchJobSchedEnabled"),
+  { key: "schedulingPolicy", kind: "string", urlEligible: true, experimentEligible: true },
+  {
+    key: "kvRole",
+    kind: "enum",
+    urlEligible: true,
+    experimentEligible: true,
+    allowedValues: ["kv_producer", "kv_consumer", "kv_both"],
+  },
   boolField("useV2ModelRunner"),
   {
     key: "activationDtype",

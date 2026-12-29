@@ -125,7 +125,7 @@ describe("analyzeKvPerToken", () => {
     const spec3Tp8 = linearStateBytesPerSeqLayer(kdaAttn, 8, 3);
 
     expect(baseTp8.convBytes).toBe(18_432);
-    // vllm@ced6857a:mamba_utils.py#L318: conv window expands to (convKernel - 1 + numSpecTokens) = 6
+    // vllm@62d4bc3c:vllm/model_executor/layers/mamba/mamba_utils.py: conv window expands to (convKernel - 1 + numSpecTokens) = 6
     expect(spec3Tp8.convBytes).toBe(36_864);
     expect(spec3Tp8.recurrentBytes).toBe(baseTp8.recurrentBytes);
     expect(spec3Tp8.stateBlocksPerSeq).toBe(4);

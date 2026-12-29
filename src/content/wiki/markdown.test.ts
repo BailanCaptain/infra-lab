@@ -390,7 +390,7 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
     expect(compiledHtml).toBe(liveHtml);
   });
 
-  it("参数页（A1）：从「对照源码」前置完整四版本演进表，仅折叠源码锚点，并隐藏自动生成的原始扫描代码与重复谱系", async () => {
+  it("参数页（A1）：从「对照源码」前置完整双版本演进表，仅折叠源码锚点，并隐藏自动生成的原始扫描代码与重复谱系", async () => {
     const { compileMarkdown } = await import("../../../scripts/wiki/compile-markdown");
     const md = [
       "## 事实表",
@@ -399,12 +399,12 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
       "",
       "## 对照源码",
       "",
-      "| 版本 | 配置来源 | 旧环境变量 | 演进 |",
+      "| 版本 | 配置来源 | 字段状态 | 演进 |",
       "| --- | --- | --- | --- |",
-      "| `releases/v0.23.0` | `_get_config_value` | 存在，默认 `1` | 早期分支 |",
-      "| `releases/v0.30.0` | `AscendConfig.enable_mlapo` | 已移除 | 新字段校验 |",
+      "| `releases/v0.34.0` | `AscendConfig.enable_mlapo` | 存在，默认 `True` | 主基线 |",
+      "| `main` | `AscendConfig.enable_mlapo` | 存在 | 字段校验 |",
       "",
-      "- `vllm_ascend/ascend_config.py#L606` [C1]",
+      "- `vllm_ascend/ascend_config.py#L720` [C1]",
       "",
       "## 参数定义（自动生成）",
       "",
@@ -419,18 +419,18 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
       "",
       "| 版本 | 定义是否存在 | 固定提交 |",
       "| --- | --- | --- |",
-      "| main | 有 | `8d6180e2` |",
-      "| releases/v0.23.0 | 无 | `2c59ff10` |",
+      "| main | 有 | `d9945916` |",
+      "| releases/v0.34.0 | 有 | `4fdaeb39` |",
       "",
     ].join("\n");
 
     const liveHtml = render(md);
     const versionHeadingPos = liveHtml.indexOf(
-      '<h2 id="四版本演进对照" data-testid="wiki-param-version-matrix"><span id="版本谱系" class="wiki-legacy-anchor" aria-hidden="true"></span>四版本演进对照</h2>',
+      '<h2 id="双版本演进对照" data-testid="wiki-param-version-matrix"><span id="版本谱系" class="wiki-legacy-anchor" aria-hidden="true"></span>双版本演进对照</h2>',
     );
-    const versionTablePos = liveHtml.indexOf('<td>存在，默认 <code class="wiki-nobr">1</code></td>');
+    const versionTablePos = liveHtml.indexOf('<td>存在，默认 <code class="wiki-nobr">True</code></td>');
     const sourcePos = liveHtml.indexOf('data-testid="wiki-source-check"');
-    const sourceBulletPos = liveHtml.indexOf("vllm_ascend/ascend_config.py#L606");
+    const sourceBulletPos = liveHtml.indexOf("vllm_ascend/ascend_config.py#L720");
     expect(versionHeadingPos).toBeGreaterThan(-1);
     expect(versionTablePos).toBeGreaterThan(versionHeadingPos);
     expect(sourcePos).toBeGreaterThan(versionTablePos);
@@ -453,7 +453,7 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
     expect(compiledHtml).toBe(liveHtml);
   });
 
-  it("参数页（A1）：「对照源码」以导语段落加四版本表开头时一并提前展示，普通概念页的对照源码仍整节折叠", () => {
+  it("参数页（A1）：「对照源码」以导语段落加双版本表开头时一并提前展示，普通概念页的对照源码仍整节折叠", () => {
     const paramMd = [
       "## 事实表",
       "",
@@ -461,9 +461,9 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
       "",
       "## 对照源码",
       "",
-      "下表对照四个固定版本快照：",
+      "下表对照两个固定版本快照：",
       "",
-      "| 项 | v0.23.0 | v0.30.0 |",
+      "| 项 | v0.34.0 | main |",
       "| --- | --- | --- |",
       "| 字段 | 无 | 有 |",
       "",
@@ -477,7 +477,7 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
 
     const paramHtml = render(paramMd);
     const versionPos = paramHtml.indexOf('data-testid="wiki-param-version-matrix"');
-    const introPos = paramHtml.indexOf("下表对照四个固定版本快照：");
+    const introPos = paramHtml.indexOf("下表对照两个固定版本快照：");
     const sourcePos = paramHtml.indexOf('data-testid="wiki-source-check"');
     expect(versionPos).toBeGreaterThan(-1);
     expect(introPos).toBeGreaterThan(versionPos);
@@ -491,7 +491,7 @@ describe("知识页正文：页末「对照源码」默认折叠与 raw: 内联�
       "",
       "## 对照源码",
       "",
-      "| 项 | v0.23.0 | v0.30.0 |",
+      "| 项 | v0.34.0 | main |",
       "| --- | --- | --- |",
       "| 行为 | 旧 | 新 |",
       "",

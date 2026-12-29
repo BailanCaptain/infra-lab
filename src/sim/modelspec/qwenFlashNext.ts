@@ -1,6 +1,6 @@
 import type { EngramSpec, LayerSpec } from "./types";
 
-/** vllm@ced6857a models/qwen4_exp/amd/ple_layer.py L146-232.
+/** vllm@62d4bc3c models/qwen4_exp/amd/ple_layer.py L146-232.
  * Consecutive primes are assigned across ALL heads, in dense layer order.
  * Only the final sum per PLE layer is padded. */
 export function pleRows(base: number, heads: number, count: number, alignment: number) {
@@ -128,14 +128,14 @@ export function attachFlashNext(
   };
 }
 
-/** vllm@ced6857a qwen4_exp/amd/ple_layer.py L515–527. Short-conv is TP-replicated. */
+/** vllm@62d4bc3c qwen4_exp/amd/ple_layer.py L515–527. Short-conv is TP-replicated. */
 export function plePageBytes(layer: LayerSpec, hidden: number, k: number) {
   const hc = layer.hyperConnection;
   if (!hc?.ple) return 0;
   return hc.streams * hidden * ((hc.ple.conv - 1) * hc.ple.size + k) * 2;
 }
 
-/** vllm@ced6857a qwen4_exp/common/qsa_cache.py L811–874. Raw BF16 K
+/** vllm@62d4bc3c qwen4_exp/common/qsa_cache.py L811–874. Raw BF16 K
  * and 3 optional int64 MRoPE positions, alongside a compressed K slab. */
 export function qsaRing(q: NonNullable<LayerSpec["attention"]["qsa"]>, k: number) {
   const tokens = q.ratio * Math.ceil((q.ratio + k) / q.ratio);

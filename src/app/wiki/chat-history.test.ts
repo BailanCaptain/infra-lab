@@ -173,8 +173,8 @@ describe("聊天记录持久化（chat-history-runtime 生产真源）", () => {
                   null,
                   {
                     url: "https://docs.example/a",
-                    version: "v0.30.0",
-                    mappings: [null, { matchesPinned: true, localPath: "worker.py", pinnedRef: "v0.30.0" }],
+                    version: "v0.34.0",
+                    mappings: [null, { matchesPinned: true, localPath: "worker.py", pinnedRef: "v0.34.0" }],
                   },
                 ],
                 linkedPrs: [null, { number: 12, url: "https://github.com/x", basis: "ref", versions: null }],

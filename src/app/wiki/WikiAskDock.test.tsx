@@ -15,7 +15,7 @@ const KV_PAGE: AskDockPage = {
   type: "concept",
   title: "KV Cache 显存预算：启动时怎样一项项扣出来",
   aliases: ["gpu_memory_utilization"],
-  sources: ["vllm-ascend@c09d3e20:vllm_ascend/worker/worker_v1.py#L248-L271"],
+  sources: ["vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L248-L271"],
 };
 
 describe("WikiAskDock", () => {

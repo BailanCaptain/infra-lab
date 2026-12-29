@@ -194,8 +194,8 @@ it("collects and validates raw references added only by version slices", async (
     "wiki/slices/a.yaml",
     [
       "pageId: a",
-      "baseline: releases/v0.30.0",
-      "versions: [releases/v0.30.0, main]",
+      "baseline: releases/v0.34.0",
+      "versions: [releases/v0.34.0, main]",
       "matrix: []",
       "notes: 切片引用 [I1]",
       `sources: [raw:${sliceRaw.slice(4)}#L1]`,

@@ -31,10 +31,8 @@ it("retains the projection tag independent of an explicit indexer cache rollback
   }
 });
 it.each([
-  ["glm-5.2", "v0.30.0", 16],
+  ["glm-5.2", "main", 16],
   ["glm-5.2", "v0.34.0", 16],
-  ["glm-5.3", "v0.30.0", 16],
-  ["glm-5.3", "v0.32.0rc", 16],
   ["glm-5.3", "v0.34.0", 21],
   ["glm-5.3", "main", 21],
 ] as const)("checks A3 indexer layout for %s on %s", (id, version, n) => {

@@ -137,7 +137,7 @@ describe("workbenchTrace V23 deterministic simulation engine", () => {
     expect(md).toContain("600");
   });
 
-  it("④ reorders waiting queue under v0.30.0 short-request-first policy (thresholdTokens=1024)", async () => {
+  it("④ reorders waiting queue under v0.34.0 short-request-first policy (thresholdTokens=1024)", async () => {
     const baseRun = await runWorkbenchSimulation({
       overrides: { maxModelLen: 8192 },
     });

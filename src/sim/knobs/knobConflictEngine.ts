@@ -4,14 +4,7 @@ import {
   evaluateUnifiedSilentRewrites,
   UPSTREAM_KV_CACHE_DTYPES_BY_VERSION,
 } from "../catalog/unifiedAscendCatalog";
-import {
-  classifyEnvVar,
-  isV032OrLater,
-  isV034OrMain,
-  type MoeCommMethod,
-  selectMoeCommMethod,
-  VERIFIED_COMMITS,
-} from "../rules";
+import { classifyEnvVar, type MoeCommMethod, selectMoeCommMethod, VERIFIED_COMMITS } from "../rules";
 import { ASCEND_KNOB_CATALOG, getKnobById } from "./ascendKnobCatalog";
 import {
   type ActiveKnobEntry,
@@ -24,9 +17,9 @@ import {
   resolveKnobLifecycle,
 } from "./types";
 
-const VA030 = VERIFIED_COMMITS.vllmAscendV030;
+const VA034 = VERIFIED_COMMITS.vllmAscendV034;
 const VAMAIN = VERIFIED_COMMITS.vllmAscendMain;
-const V030 = VERIFIED_COMMITS.vllmV030;
+const V034 = VERIFIED_COMMITS.vllmV034;
 const MEASURED_DOC_COMMIT = "d1b1a14";
 
 export const URL_SEL_CORRUPT_SENTINEL_PREFIX = "__URL_SEL_CORRUPT__:";
@@ -738,7 +731,7 @@ export function isAllowedEnumValue(
       return UPSTREAM_KV_CACHE_DTYPES_BY_VERSION[version].has(rawVal);
     }
     return (
-      UPSTREAM_KV_CACHE_DTYPES_BY_VERSION["v0.30.0"].has(rawVal) ||
+      UPSTREAM_KV_CACHE_DTYPES_BY_VERSION["v0.34.0"].has(rawVal) ||
       UPSTREAM_KV_CACHE_DTYPES_BY_VERSION.main.has(rawVal)
     );
   }
@@ -746,7 +739,7 @@ export function isAllowedEnumValue(
     ? (spec.recommendedValuesByVersion?.[version] ?? spec.recommendedValues)
     : [
         ...spec.recommendedValues,
-        ...(spec.recommendedValuesByVersion?.["v0.30.0"] ?? []),
+        ...(spec.recommendedValuesByVersion?.["v0.34.0"] ?? []),
         ...(spec.recommendedValuesByVersion?.main ?? []),
       ];
   return candidates.some((rv) => rv.value === rawVal);
@@ -771,13 +764,6 @@ function isStrippedInCommandOutput(
   if (
     spec.id === "env_ascend_rt_visible_devices" &&
     (typeof rawVal !== "string" || !/^\d+(?:,\d+)*$/.test(rawVal))
-  ) {
-    return true;
-  }
-  if (
-    spec.id === "env_vllm_use_v2_model_runner" &&
-    isV034OrMain(version) &&
-    parseBoolLike(rawVal) === false
   ) {
     return true;
   }
@@ -957,9 +943,7 @@ function buildShellOutputs(
     cliArgs.push(`--compilation-config ${shellQuote(JSON.stringify({ cudagraph_mode: context.graphMode }))}`);
   }
 
-  const engramValid =
-    isV034OrMain(context.version) &&
-    isValidJsonKnobPayload({ id: "cfg_shared_engram" }, selections.cfg_shared_engram);
+  const engramValid = isValidJsonKnobPayload({ id: "cfg_shared_engram" }, selections.cfg_shared_engram);
   const engramObj = engramValid ? parseJsonObject(selections.cfg_shared_engram) : undefined;
   const engramActive = engramValid && engramObj !== undefined;
   const engramBackend = typeof engramObj?.backend === "string" ? engramObj.backend : "";
@@ -975,10 +959,7 @@ function buildShellOutputs(
         spec.entryKind === "env" &&
         (spec.statusByVersion[context.version] === "retired" ||
           spec.statusByVersion[context.version] === "absent" ||
-          resolveKnobLifecycle(spec, context.version) === "retired-trap" ||
-          (spec.id === "env_vllm_use_v2_model_runner" &&
-            isV034OrMain(context.version) &&
-            parseBoolLike(rawVal) === false))
+          resolveKnobLifecycle(spec, context.version) === "retired-trap")
       ) {
         retiredEnvNames.push(spec.name);
       }
@@ -1217,7 +1198,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
     }
   }
 
-  if (isV032OrLater(context.version) && Object.hasOwn(selections, "env_kvpool_range_debug")) {
+  if (Object.hasOwn(selections, "env_kvpool_range_debug")) {
     const raw = selections.env_kvpool_range_debug;
     const classified = classifyEnvVar("VLLM_ASCEND_KVPOOL_RANGE_DEBUG", context.version);
     recordSilentOverride(
@@ -1247,7 +1228,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
     });
   }
 
-  if (isV032OrLater(context.version) && Object.hasOwn(selections, "env_rope_ub_size_kb")) {
+  if (Object.hasOwn(selections, "env_rope_ub_size_kb")) {
     recordSilentOverride(
       silentOverrides,
       "env_rope_ub_size_kb",
@@ -1258,13 +1239,12 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
       id: "rule-retired-env-VLLM_ASCEND_ROPE_UB_SIZE_KB",
       severity: "silent-reset",
       title: `${context.version} 已移除 VLLM_ASCEND_ROPE_UB_SIZE_KB（已改用纯自动 UB 探测）`,
-      detail:
-        "v0.30.0 在 envs.py#L89 与 triton_utils.py#L95-L97 读取 VLLM_ASCEND_ROPE_UB_SIZE_KB；v0.32.0rc / v0.34.0 / main 已移除该环境变量并改为全自动 UB 容量推导，继续导出无任何作用。",
+      detail: "两个版本均已移除该环境变量，UB 容量由设备自动推导。",
       affectedKnobIds: ["env_rope_ub_size_kb"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/envs.py#L89`,
-        `vllm-ascend@${VA030}:vllm_ascend/ops/triton/triton_utils.py#L95-L97`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/envs.py#L94`,
+        `vllm-ascend@${VA034}:vllm_ascend/envs.py`,
+        `vllm-ascend@${VA034}:vllm_ascend/ops/triton/triton_utils.py`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/envs.py#L92`,
         `vllm-ascend@${VAMAIN}:vllm_ascend/ops/triton/triton_utils.py#L83-L90`,
       ],
       evidenceLevel: "C",
@@ -1290,7 +1270,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
         severity: "silent-reset",
         title: `已退役环境变量 VLLM_ASCEND_ENABLE_MATMUL_ALLREDUCE 在 ${context.version} 下 0 处读取（静默无效）`,
         detail:
-          "该环境变量在 v0.26.0rc 起已从源码移除，v0.30.0 与 main 的 vllm_ascend/ 及 csrc/ 全仓均 0 处读取，导出不会开启 Matmul+AllReduce 融合。",
+          "该环境变量在 v0.26.0rc 起已从源码移除，v0.34.0 与 main 的 vllm_ascend/ 及 csrc/ 全仓均 0 处读取，导出不会开启 Matmul+AllReduce 融合。",
         affectedKnobIds: ["env_retired_enable_matmul_allreduce"],
         sources: spec.sources,
         evidenceLevel: "C",
@@ -1313,10 +1293,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
         "rule-retired-env-VLLM_ASCEND_BALANCE_SCHEDULING",
       );
       const wantEnabled = parseBoolLike(raw) === true;
-      const canMigrateEnable =
-        wantEnabled &&
-        context.pdRole === "none" &&
-        !(context.version === "v0.30.0" && parseBoolLike(selections.cfg_profiling_chunk) === true);
+      const canMigrateEnable = wantEnabled && context.pdRole === "none";
       const nextSelections: Record<string, string | number | boolean | null> = {
         env_retired_balance_scheduling: null,
         ...(canMigrateEnable && !Object.hasOwn(selections, "cfg_balance_scheduling")
@@ -1342,37 +1319,14 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
     }
   }
 
-  if (
-    isV034OrMain(context.version) &&
-    Object.hasOwn(selections, "env_vllm_use_v2_model_runner") &&
-    parseBoolLike(selections.env_vllm_use_v2_model_runner) === false
-  ) {
-    findings.push({
-      id: "rule-mrv1-removed-in-main",
-      severity: "blocker",
-      title: "main 分支已物理移除 Model Runner V1，设 VLLM_USE_V2_MODEL_RUNNER=0 启动必抛 ValueError",
-      detail:
-        "v0.34.0 / main 已物理移除 Model Runner V1，检测到 VLLM_USE_V2_MODEL_RUNNER=0 时无法回退 V1（过渡提交直接抛 ValueError: Model Runner V1 has been removed from vllm-ascend, so VLLM_USE_V2_MODEL_RUNNER=0 cannot be honored. Unset it to run Model Runner V2.）。",
-      affectedKnobIds: ["env_vllm_use_v2_model_runner"],
-      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/mrv2_utils.py#L29-L86`],
-      evidenceLevel: "C",
-      fixAction: {
-        label: "移除 VLLM_USE_V2_MODEL_RUNNER=0（使用 MRv2）",
-        nextSelections: { env_vllm_use_v2_model_runner: null },
-      },
-    });
-  }
-
   // 2. Version mismatch & retired additional_config keys (extra="forbid")
-  if (context.version === "v0.30.0") {
-    const mainOnlyIds = [
-      "cfg_shared_engram",
-      "cfg_kv_pool_range_debug",
-      "cfg_quantized_all_reduce_config",
-      "cfg_runtime_config_hot_reload",
-      "cfg_finegrained_tp_qkv_iproj",
-      "cfg_gdn_internal_prefill_checkpoints",
-    ].filter((id) => Object.hasOwn(selections, id));
+  if (context.version === "v0.34.0") {
+    const mainOnlyIds = ASCEND_KNOB_CATALOG.filter(
+      (spec) =>
+        spec.statusByVersion["v0.34.0"] === "absent" &&
+        spec.statusByVersion.main === "supported" &&
+        Object.hasOwn(selections, spec.id),
+    ).map((spec) => spec.id);
 
     if (mainOnlyIds.length > 0) {
       const names = mainOnlyIds.map((id) => getKnobById(id)?.name ?? id);
@@ -1380,12 +1334,12 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
       findings.push({
         id: "rule-version-mismatch-main-only",
         severity: "blocker",
-        title: `v0.30.0 AscendConfig(extra="forbid") 拒收 main 专属键：${names.join("、")}`,
-        detail: `以下字段仅存在于 vllm-ascend main (${VAMAIN})，在标准 v0.30.0 (${VA030}) 下直接触发 Pydantic ValidationError: Extra inputs are not permitted。`,
+        title: `v0.34.0 AscendConfig(extra="forbid") 拒收 main 专属键：${names.join("、")}`,
+        detail: `以下字段仅存在于 vllm-ascend main (${VAMAIN})，在标准 v0.34.0 (${VA034}) 下直接触发 Pydantic ValidationError: Extra inputs are not permitted。`,
         affectedKnobIds: mainOnlyIds,
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L562`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L656-L727`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L664`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L683-L757`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -1394,27 +1348,8 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
         },
       });
     }
-
-    if (Object.hasOwn(selections, "env_ascend_buffer_pool")) {
-      const classified = classifyEnvVar("ASCEND_BUFFER_POOL", "v0.30.0");
-      findings.push({
-        id: "rule-version-mismatch-ascend-buffer-pool",
-        severity: "perf-trap",
-        title: "v0.30.0 源码未读取 ASCEND_BUFFER_POOL（仅 main EC Store 路径读取）",
-        detail: `${classified.reason} 若无需 main EC Transfer 行为建议移除以免混淆。`,
-        affectedKnobIds: ["env_ascend_buffer_pool"],
-        sources: [
-          ...classified.sources,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/store_backend.py#L122-L125`,
-        ],
-        evidenceLevel: "C",
-        fixAction: {
-          label: "移除 v0.30.0 未证实读取的 ASCEND_BUFFER_POOL",
-          nextSelections: { env_ascend_buffer_pool: null },
-        },
-      });
-    }
-  } else if (
+  }
+  if (
     Object.hasOwn(selections, "env_ascend_buffer_pool") &&
     String(selections.env_ascend_buffer_pool ?? "").trim().length > 0 &&
     String(selections.env_ascend_enable_use_fabric_mem ?? "").trim() !== "1"
@@ -1422,12 +1357,12 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
     findings.push({
       id: "rule-ascend-buffer-pool-requires-fabric-mem",
       severity: "blocker",
-      title: "main 分支启用 ASCEND_BUFFER_POOL 必须同时开启 ASCEND_ENABLE_USE_FABRIC_MEM=1",
+      title: "启用 ASCEND_BUFFER_POOL 必须同时开启 ASCEND_ENABLE_USE_FABRIC_MEM=1",
       detail:
         "v0.34.0 / main Mooncake EC StoreBackend 在检测到设置 ASCEND_BUFFER_POOL 且未开启 FabricMem 时直接抛 ValueError，必须先设置 ASCEND_ENABLE_USE_FABRIC_MEM=1。",
       affectedKnobIds: ["env_ascend_buffer_pool", "env_ascend_enable_use_fabric_mem"],
       sources: [
-        `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/store_backend.py#L122-L125`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/store_backend.py#L126-L129`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -1435,57 +1370,6 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
         nextSelections: { env_ascend_enable_use_fabric_mem: "1" },
       },
     });
-  }
-
-  if (Object.hasOwn(selections, "cfg_profiling_chunk")) {
-    if (isV034OrMain(context.version)) {
-      findings.push({
-        id: "rule-version-mismatch-v030-only",
-        severity: "blocker",
-        title: "main 分支已移除 profiling_chunk_config（extra='forbid' 启动报错）",
-        detail: `vllm-ascend main (${VAMAIN}) 已删除 SchedulerConfig.profiling_chunk_config，继续传入会在构造阶段抛 ValidationError。`,
-        affectedKnobIds: ["cfg_profiling_chunk"],
-        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L2011-L2017`],
-        evidenceLevel: "C",
-        fixAction: {
-          label: "移除 main 已删除的 profiling_chunk_config",
-          nextSelections: { cfg_profiling_chunk: null },
-        },
-      });
-    } else if (parseBoolLike(selections.cfg_profiling_chunk) === true) {
-      if ((context.ppSize ?? 1) <= 1) {
-        findings.push({
-          id: "rule-v030-profiling-chunk-requires-pp",
-          severity: "blocker",
-          title: `v0.30.0 profiling_chunk_config.enabled=true 要求 PP > 1（当前 PP=${context.ppSize ?? 1}）`,
-          detail:
-            "v0.30.0 ascend_config.py#L724-L728 强校验开启 profiling_chunk_config 时 pipeline_parallel_size 必须大于 1，否则启动直接抛 ValueError。",
-          affectedKnobIds: ["cfg_profiling_chunk"],
-          sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L724-L728`],
-          evidenceLevel: "C",
-          fixAction: {
-            label: "将 PP 提升至 2 以满足 profiling_chunk 要求",
-            nextContextPatch: { ppSize: 2 },
-          },
-        });
-      }
-      if (parseBoolLike(selections.cfg_balance_scheduling) === true) {
-        findings.push({
-          id: "rule-profiling-chunk-balance-sched-mutex",
-          severity: "blocker",
-          title: "v0.30.0 profiling_chunk_config 与 enable_balance_scheduling 互斥（启动 ValueError）",
-          detail:
-            "v0.30.0 ascend_config.py#L712-L736 禁止同时启用 profiling_chunk_config.enabled 与 scheduler_config.enable_balance_scheduling。",
-          affectedKnobIds: ["cfg_profiling_chunk", "cfg_balance_scheduling"],
-          sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L712-L736`],
-          evidenceLevel: "C",
-          fixAction: {
-            label: "关闭互斥的 enable_balance_scheduling",
-            nextSelections: { cfg_balance_scheduling: false },
-          },
-        });
-      }
-    }
   }
 
   if (Object.hasOwn(selections, URL_SEL_PARSE_ERROR_KEY)) {
@@ -1496,7 +1380,7 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
       detail:
         "URL 查询串中的 sel 参数无法解析为合法对象或超出 256 KiB 上限；雷达已阻断命令与 JSON 复制，避免将截断后的不完整配置当作零冲突放行。",
       affectedKnobIds: [],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L562`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L664`],
       evidenceLevel: "C",
       fixAction: {
         label: "清除损坏的分享链接参数",
@@ -1659,11 +1543,11 @@ function evaluateRetiredAndVersionRules(state: EngineEvalState): void {
       severity: "blocker",
       title: `已移除旧键 ${names.join(" / ")} 触发 AscendConfig(extra="forbid") 阻断`,
       detail:
-        "layer_sharding 与 weight_prefetch_config 在 v0.30.0 与 main 均已从 AscendConfig 删除，仅残留在历史教程中；传入会在启动时直接报 Extra inputs are not permitted。",
+        "layer_sharding 与 weight_prefetch_config 在 v0.34.0 与 main 均已从 AscendConfig 删除，仅残留在历史教程中；传入会在启动时直接报 Extra inputs are not permitted。",
       affectedKnobIds: retiredCfgIds,
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L562`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L652`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L664`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L679`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -1721,7 +1605,7 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
         detail:
           "RlConfig.apply() 在平台睡眠校验之前强制重置 weight_nz_mode=0 并调用 _disable_expandable_segments() 移除 expandable_segments:True，从而免除 Sleep Mode 唤醒冲突。",
         affectedKnobIds: affected,
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L362-L394`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L342-L374`],
         evidenceLevel: "C",
         fixAction: {
           label: "显式对齐 RlConfig 覆写后的 weight_nz_mode=0 与分配器配置",
@@ -1744,8 +1628,8 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
       detail: `NPUWorker.wake_up() 在 weight_nz_mode != 0 时直接抛 ValueError 拒绝唤醒（即便 BF16 模型在默认 mode=1 未实际转 NZ 也会触发）；Ascend 910B3 真机实测设 weight_nz_mode=0 后唤醒仅需 2.482s（较 95.83s 冷启动快 38.61×）。`,
       affectedKnobIds: ["cfg_weight_nz_mode"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L279-L299`,
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L615`,
+        `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L729`,
         `infra-lab@${MEASURED_DOC_COMMIT}:docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md#L50`,
       ],
       evidenceLevel: "M",
@@ -1763,8 +1647,8 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
         "虽然 weight_nz_mode=0 可通过 wake_up() 配置检查，但 310P 硬件档案强制启用 WeightLayoutPolicy.FORCE_NZ，睡眠还原稳定性未验证。",
       affectedKnobIds: ["cfg_weight_nz_mode"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/device/hardware_profile.py#L317`,
-        `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L279-L299`,
+        `vllm-ascend@${VA034}:vllm_ascend/device/hardware_profile.py#L484`,
+        `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -1784,8 +1668,8 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
         "rfork/safety.py 的 mutable_weights_bypass_reason() 检测到 enable_sleep_mode=True 时直接跳过内存池注册，RForkLoader 自动回退至默认 auto 加载器，秒级共享拷贝加速失效。",
       affectedKnobIds: [],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/model_loader/rfork/safety.py#L12-L16`,
-        `vllm-ascend@${VA030}:vllm_ascend/model_loader/rfork/rfork_loader.py#L195-L199`,
+        `vllm-ascend@${VA034}:vllm_ascend/model_loader/rfork/safety.py#L12-L16`,
+        `vllm-ascend@${VA034}:vllm_ascend/model_loader/rfork/rfork_loader.py#L309-L313`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -1805,8 +1689,8 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
         "CaMemAllocator.__init__ 在初始化睡眠池时强断言禁止 expandable_segments:True；未剥离时直接触发 AssertionError 崩溃。",
       affectedKnobIds: ["env_pytorch_npu_alloc_conf"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1445-L1481`,
-        `vllm-ascend@${VA030}:vllm_ascend/device_allocator/camem.py#L153-L157`,
+        `vllm-ascend@${VA034}:vllm_ascend/platform.py#L2017-L2053`,
+        `vllm-ascend@${VA034}:vllm_ascend/device_allocator/camem.py#L143-L147`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -1825,7 +1709,7 @@ function evaluateSleepAndMemoryRules(state: EngineEvalState): void {
       detail:
         "shared_engram 共享宿主内存映射租约，与 --enable-sleep-mode 卸载恢复语义互斥（main ascend_config.py 显式抛 ValueError）。",
       affectedKnobIds: ["cfg_shared_engram"],
-      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L807-L808`],
+      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L836-L837`],
       evidenceLevel: "C",
       fixAction: {
         label: "移除与 Sleep Mode 互斥的 shared_engram",
@@ -1858,9 +1742,9 @@ function evaluateRlExtraCleanupRule(state: EngineEvalState): void {
       "worker.py 严格以 rl_config.enabled and rl_config.sleep_mode_extra_cleanup 为门槛；未开 rl_config.enabled 时仅执行常规 CaMemAllocator 睡眠，额外 HCCL/图资源清理不会生效。",
     affectedKnobIds: ["cfg_rl_sleep_mode_extra_cleanup", "cfg_rl_enabled", "cfg_weight_nz_mode"],
     sources: [
-      `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L370-L388`,
-      `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L259-L303`,
-      `vllm-ascend@${VAMAIN}:vllm_ascend/worker/worker.py#L324-L332`,
+      `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L350-L368`,
+      `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py#L373-L442`,
+      `vllm-ascend@${VAMAIN}:vllm_ascend/worker/worker.py#L383-L398`,
     ],
     evidenceLevel: "C",
     fixAction: hasSharedEngram
@@ -1883,54 +1767,24 @@ function evaluateRlExtraCleanupRule(state: EngineEvalState): void {
 }
 
 function evaluateGraphCompilationRules(state: EngineEvalState): void {
-  const { context, selections, findings, silentOverrides, npugraphEx, staticKernel, superKernel } = state;
-  const v034Plus = isV034OrMain(context.version);
-  // v0.34.0 (4fdaeb39) & main (d9945916) preserve npugraph_ex/static_kernel/super_kernel under ordinary PIECEWISE / FULL_AND_PIECEWISE.
-  const graphBreaksFull = v034Plus
-    ? context.graphMode === "NONE"
-    : context.graphMode === "PIECEWISE" ||
-      context.graphMode === "NONE" ||
-      context.graphMode === "FULL_AND_PIECEWISE";
-
-  // 8a. Dependency chain checks (v0.30.0/v0.32.0rc assert static->ex; v0.34.0+ dropped the static=True,ex=False config assertion)
+  const { context, selections, findings, silentOverrides, staticKernel, superKernel } = state;
+  const graphBreaksFull = context.graphMode === "NONE";
   if (context.soc !== "310P") {
-    if (!v034Plus && staticKernel && !npugraphEx) {
-      findings.push({
-        id: "rule-static-kernel-missing-npugraph",
-        severity: "blocker",
-        title:
-          "enable_static_kernel=true 缺少前置 enable_npugraph_ex=true（v0.30.0 / v0.32.0rc 启动 AssertionError）",
-        detail:
-          "v0.30.0 / v0.32.0rc 的 AscendCompilationConfig 在 A2/A3/A5 上强检 npugraph_ex -> static_kernel 依赖链（v0.34.0 / main 已移除该启动期断言）。",
-        affectedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_npugraph_ex"],
-        sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L165-L169`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L129-L169`,
-        ],
-        evidenceLevel: "C",
-        fixAction: {
-          label: "同步开启 enable_npugraph_ex = true",
-          nextSelections: { cfg_enable_npugraph_ex: true },
-        },
-      });
-    }
-
-    if (superKernel && (!npugraphEx || !staticKernel)) {
+    if (superKernel && !staticKernel) {
       findings.push({
         id: "rule-super-kernel-missing-prereq",
         severity: "blocker",
-        title: "enable_super_kernel=true 缺少前置 static_kernel / npugraph_ex（启动 AssertionError）",
-        detail:
-          "AscendCompilationConfig 校验 Super Kernel 必须建立在 enable_static_kernel=true 与 enable_npugraph_ex=true 之上，单独开启直接抛 AssertionError。",
-        affectedKnobIds: ["cfg_enable_super_kernel", "cfg_enable_static_kernel", "cfg_enable_npugraph_ex"],
+        title: "enable_super_kernel=true 缺少前置 static_kernel（启动 AssertionError）",
+        detail: "Super Kernel 要求 enable_static_kernel=true。",
+        affectedKnobIds: ["cfg_enable_super_kernel", "cfg_enable_static_kernel"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L165-L169`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L172-L176`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L139-L170`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L167-L169`,
         ],
         evidenceLevel: "C",
         fixAction: {
-          label: "补齐前置依赖 enable_npugraph_ex=true 与 enable_static_kernel=true",
-          nextSelections: { cfg_enable_npugraph_ex: true, cfg_enable_static_kernel: true },
+          label: "开启 enable_static_kernel",
+          nextSelections: { cfg_enable_static_kernel: true },
         },
       });
     }
@@ -1959,7 +1813,7 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
       detail:
         "310P 硬件档案不含 NPUGRAPH_EX 能力位，AscendCompilationConfig 后置校验会告警并将三项开关全部重置为 False。",
       affectedKnobIds: affected,
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L149-L164`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`],
       evidenceLevel: "C",
       fixAction: {
         label: "显式关闭 310P 不支持的 npugraph_ex / static_kernel / super_kernel",
@@ -2006,8 +1860,8 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
       detail: `platform._setup_compile_backend 仅在 FULL 或 FULL_DECODE_ONLY 下保留整图编译后端；${context.graphMode} 下分段或 Eager 执行会静默清空 static_kernel 与 super_kernel。`,
       affectedKnobIds: affected,
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1313-L1352`,
-        `vllm@${V030}:vllm/config/compilation.py#L77-L91`,
+        `vllm-ascend@${VA034}:vllm_ascend/platform.py#L1708-L1752`,
+        `vllm@${V034}:vllm/config/compilation.py#L153-L167`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2024,8 +1878,8 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
         "Atlas A3 单卡对应双 Die 逻辑进程（8 卡展开为 16 进程），compiler_interface.py 会按实际本地进程数设置 LOCAL_WORLD_SIZE 并为解码图档位触发静态编译与析构卸载脚本，冷启动耗时明显拉长。",
       affectedKnobIds: ["cfg_enable_static_kernel"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/compilation/compiler_interface.py#L83-L160`,
-        `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L198-L235`,
+        `vllm-ascend@${VA034}:vllm_ascend/compilation/compiler_interface.py`,
+        `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py#L263-L345`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2057,9 +1911,9 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
         "prepare_engram_inputs 仅在单步 cg_mode 为 NONE 或 FULL（含 FULL_DECODE_ONLY）时启用辅助流重叠；PIECEWISE 分段边界破坏跨流事件链并静默退回串行。",
       affectedKnobIds: ["cfg_multistream_engram_overlap"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L567-L573`,
-        `vllm-ascend@${VA030}:vllm_ascend/models/deepseek_v41/model.py#L1433`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1546`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L670-L677`,
+        `vllm-ascend@${VA034}:vllm_ascend/models/deepseek_v41/model.py#L1834`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1883`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2085,8 +1939,8 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
           "ascend_config.py 校验开启 xlite_graph_config 时 pipeline_parallel_size 必须为 1，否则直接抛 RuntimeError: xlite graph is not compatible with pipeline parallelism. Please set pipeline_parallel_size to 1.",
         affectedKnobIds: ["cfg_xlite_enabled"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1464-L1468`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1596-L1600`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1672-L1676`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1698-L1702`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -2102,10 +1956,10 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
         title:
           "xlite_graph_config.enabled=true 与 --kv-cache-dtype turboquant_4bit_nc 互斥（启动 ValueError）",
         detail:
-          "turboquant/config.py#L36-L42 校验 packed SFA 路径禁止开启 xlite_graph_config.enabled=true，启动直接抛 ValueError: turboquant_4bit_nc does not support xLite graph mode。",
+          "turboquant/config.py 校验 packed SFA 路径禁止开启 xlite_graph_config.enabled=true，启动直接抛 ValueError: turboquant_4bit_nc does not support xLite graph mode。",
         affectedKnobIds: ["cfg_xlite_enabled", "cli_kv_cache_dtype"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L36-L42`,
+          `vllm-ascend@${VA034}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L36-L42`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L36-L42`,
         ],
         evidenceLevel: "C",
@@ -2125,8 +1979,8 @@ function evaluateGraphCompilationRules(state: EngineEvalState): void {
       detail: "xlite_graph_config.enabled 默认 false，未启用 xLite 图运行时不会消费 full_mode 预分配策略。",
       affectedKnobIds: ["cfg_xlite_full_mode", "cfg_xlite_enabled"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1450-L1455`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1582-L1587`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1656-L1661`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1682-L1687`,
       ],
       evidenceLevel: "C",
       fixAction: canEnableXlite
@@ -2147,22 +2001,19 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
   const epWorldSize = context.tpSize * context.dpSize;
   const isMoeModel = context.modelKind !== "dense";
 
-  // 9a. enable_fused_mc2=3 only valid on main + A5
-  if (fusedLevel === 3 && (context.version === "v0.30.0" || context.soc !== "A5")) {
+  // MegaMoE supports A3 INT8 and A5 MXFP.
+  if (fusedLevel === 3 && context.soc !== "A5" && context.soc !== "A3") {
     findings.push({
       id: "rule-fused-mc2-level3-blocker",
       severity: "blocker",
-      title: "enable_fused_mc2=3（MegaMoe+共享专家融合）仅支持 main 分支 Ascend A5",
-      detail:
-        context.version === "v0.30.0"
-          ? "v0.30.0 尚未引入 MegaMoe 共享专家融合级别 3，校验将直接拒绝。"
-          : `main 分支显式拒绝在 ${context.soc} 上设置 enable_fused_mc2=3（仅 A5 支持）。`,
+      title: "enable_fused_mc2=3 仅支持 A3 INT8 或 A5 MXFP",
+      detail: `当前芯片 ${context.soc} 不支持 MegaMoE 共享专家融合。`,
       affectedKnobIds: ["cfg_enable_fused_mc2"],
-      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1117-L1127`],
+      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1161-L1169`],
       evidenceLevel: "C",
       fixAction: {
-        label: context.soc === "A3" ? "降级为 enable_fused_mc2 = 2" : "关闭 enable_fused_mc2 = 0",
-        nextSelections: { cfg_enable_fused_mc2: context.soc === "A3" ? 2 : 0 },
+        label: "关闭 enable_fused_mc2 = 0",
+        nextSelections: { cfg_enable_fused_mc2: 0 },
       },
     });
   } else if (fusedLevel > 0) {
@@ -2231,8 +2082,8 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         affectedKnobIds: ["cfg_enable_fused_mc2"],
         sources: [
           ...moeResult.sources,
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_forward_context.py#L87-L97`,
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_forward_context.py#L396-L404`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_forward_context.py#L87-L97`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_forward_context.py#L437-L445`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -2247,8 +2098,7 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
 
   // 9b. enable_fused_mc2 vs multistream_overlap_shared_expert
   const overlapShared = parseBoolLike(selections.cfg_multistream_overlap_shared_expert) === true;
-  const fusedClearsOverlap =
-    fusedLevel === 1 || fusedLevel === 2 || (isV034OrMain(context.version) && fusedLevel > 0);
+  const fusedClearsOverlap = fusedLevel > 0;
   if (overlapShared && fusedClearsOverlap) {
     recordSilentOverride(
       silentOverrides,
@@ -2264,8 +2114,8 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         "AscendConfig 在开启 Fused MC2 时打印告警并将 multistream_overlap_shared_expert 强制重置为 False。",
       affectedKnobIds: ["cfg_enable_fused_mc2", "cfg_multistream_overlap_shared_expert"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L850-L854`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L919-L923`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L925-L929`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L943-L947`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2299,8 +2149,8 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         ...(effectiveMultistreamOverlap ? ["cfg_multistream_overlap_shared_expert"] : []),
       ],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1045-L1048`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1163-L1166`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1179-L1182`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1205-L1208`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2326,8 +2176,8 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         "w8a8_dynamic.py 在未命中融合算子且走 MC2 路径时执行 npu_grouped_matmul(..., output_dtype=torch.int32) 再做反量化/SwiGLU/量化；源码注明该中间激活张量显存翻倍（非整卡翻倍）。",
       affectedKnobIds: ["cfg_fusion_ops_gmmswigluquant", "cli_quantization"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L413-L453`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L421-L461`,
+        `vllm-ascend@${VA034}:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L433-L472`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L443-L482`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2342,9 +2192,7 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
   const isBuffOverflow = explicitBuff !== undefined && explicitBuff > 65535;
   const effectiveBuff = explicitBuff === undefined ? 200 : isBuffOverflow ? 200 : explicitBuff;
   const requiredWindowMiB = computeRequiredMc2BuffSizeMiB(context, selections, fusedLevel);
-  const megaMoeRequested = isV034OrMain(context.version)
-    ? fusedLevel === 2 || fusedLevel === 3
-    : fusedLevel === 2;
+  const megaMoeRequested = fusedLevel === 2 || fusedLevel === 3;
   const megaMoeActive =
     megaMoeRequested &&
     isMoeModel &&
@@ -2382,7 +2230,7 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         "dispatch_ffn_combine_tiling.cpp#L63-L84 以 uint16_t defaultWindowSize=200 读取 HCCL_BUFFSIZE；超过 65535 时打印 OP_LOGW(... out of range, using default.) 并按 200 MiB 检查窗口（大批易爆 EI0002）。",
       affectedKnobIds: ["env_hccl_buffsize", ...(overflowFixesMc2 ? ["cfg_enable_fused_mc2"] : [])],
       sources: [
-        `vllm-ascend@${VA030}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
+        `vllm-ascend@${VA034}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
         `vllm-ascend@${VAMAIN}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
       ],
       evidenceLevel: "C",
@@ -2426,8 +2274,8 @@ function evaluateFusedMc2AndCommRules(state: EngineEvalState): void {
         ...(Object.hasOwn(selections, "cli_max_num_batched_tokens") ? ["cli_max_num_batched_tokens"] : []),
       ],
       sources: [
-        `vllm-ascend@${VA030}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
-        `vllm-ascend@${VA030}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L288-L293`,
+        `vllm-ascend@${VA034}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
+        `vllm-ascend@${VA034}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L288-L293`,
       ],
       evidenceLevel: "C",
       fixAction: disableMc2ForOverflow
@@ -2462,9 +2310,9 @@ function evaluateRuntimeAndEnvTraps(state: EngineEvalState): void {
         "worker.py:762-772 每步 execute_model 查询 torch.npu.memory_reserved()/allocated() 并刷写千行日志，acl_graph.py:275-282 逐张量校验 data_ptr()；910B3 TP=8 c=1 实测 TTFT 从 139.07 ms 恶化至 193.98 ms（+39.48%）。",
       affectedKnobIds: ["env_vllm_logging_level"],
       sources: [
-        `vllm@${V030}:vllm/envs.py#L834`,
-        `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L762-L772`,
-        `vllm-ascend@${VA030}:vllm_ascend/compilation/acl_graph.py#L275-L282`,
+        `vllm@${V034}:vllm/envs.py#L911`,
+        `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py#L950-L960`,
+        `vllm-ascend@${VA034}:vllm_ascend/compilation/acl_graph.py#L281-L288`,
         `infra-lab@${MEASURED_DOC_COMMIT}:docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md#L49`,
       ],
       evidenceLevel: "M",
@@ -2504,9 +2352,9 @@ function evaluateRuntimeAndEnvTraps(state: EngineEvalState): void {
         severity: "silent-reset",
         title: "VLLM_BATCH_INVARIANT=1 强制覆写 weight_nz_mode=0 与 HCCL_DETERMINISTIC=strict",
         detail:
-          "batch_invariant.py#L102-L115 运行期强制重置 weight_nz_mode=0 并注入 HCCL_DETERMINISTIC='strict' 与 LCCL_DETERMINISTIC='1'，手设的非确定值会被覆盖。",
+          "batch_invariant.py 运行期强制重置 weight_nz_mode=0 并注入 HCCL_DETERMINISTIC='strict' 与 LCCL_DETERMINISTIC='1'，手设的非确定值会被覆盖。",
         affectedKnobIds: ["env_vllm_batch_invariant", "cfg_weight_nz_mode", "env_hccl_deterministic"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/batch_invariant.py#L102-L115`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/batch_invariant.py#L127-L144`],
         evidenceLevel: "C",
         fixAction: {
           label: "显式对齐 weight_nz_mode=0 与 HCCL_DETERMINISTIC=strict",
@@ -2527,9 +2375,9 @@ function evaluateRuntimeAndEnvTraps(state: EngineEvalState): void {
           "开启后启用 torch.use_deterministic_algorithms(True) 与 HCCL_DETERMINISTIC=strict，在 main A5 下还会关闭自定义算子并限制异步并发重叠收益；仅建议精度对标排障期间启用。",
         affectedKnobIds: ["env_vllm_batch_invariant"],
         sources: [
-          `vllm@${V030}:vllm/envs.py#L619`,
-          `vllm-ascend@${VA030}:vllm_ascend/batch_invariant.py#L102-L115`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/utils.py#L583-L590`,
+          `vllm@${V034}:vllm/envs.py#L681`,
+          `vllm-ascend@${VA034}:vllm_ascend/batch_invariant.py#L127-L144`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/utils.py#L638-L645`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -2552,7 +2400,7 @@ function evaluateRuntimeAndEnvTraps(state: EngineEvalState): void {
       detail:
         "官方 Dockerfile 默认开启 TASK_QUEUE_ENABLE=1；设为 0 会迫使 Host 侧同步等待/串行下发算子，大幅拉高单步调度开销。",
       affectedKnobIds: ["env_task_queue_enable"],
-      sources: [`vllm-ascend@${VA030}:Dockerfile#L55-L57`],
+      sources: [`vllm-ascend@${VA034}:Dockerfile#L66-L68`],
       evidenceLevel: "C",
       fixAction: {
         label: "恢复 TASK_QUEUE_ENABLE = 1",
@@ -2570,7 +2418,7 @@ function evaluateRuntimeAndEnvTraps(state: EngineEvalState): void {
       title: `OMP_NUM_THREADS=${ompThreads} 过高，多 Worker 进程将严重争抢宿主 CPU 核`,
       detail: `当前 TP×DP=${context.tpSize * context.dpSize} 个独立 Worker 各自派生 ${ompThreads} 个 OpenMP 线程；官方 Dockerfile 推荐设为 1（多卡一般不超过 1~10）。`,
       affectedKnobIds: ["env_omp_num_threads"],
-      sources: [`vllm-ascend@${VA030}:Dockerfile#L55-L57`],
+      sources: [`vllm-ascend@${VA034}:Dockerfile#L66-L68`],
       evidenceLevel: "C",
       fixAction: {
         label: "将 OMP_NUM_THREADS 收敛至 1",
@@ -2589,8 +2437,8 @@ function evaluateFinegrainedTpAndOffloadRules(
   const oprojTp = parseStrictIntLike(selections.cfg_finegrained_tp_oproj);
   const mlpTp = parseStrictIntLike(selections.cfg_finegrained_tp_mlp);
   const qkvIprojTp = parseStrictIntLike(selections.cfg_finegrained_tp_qkv_iproj);
-  const disabledTpVal = isV034OrMain(context.version) ? 1 : 0;
-  const activeThreshold = isV034OrMain(context.version) ? 1 : 0;
+  const disabledTpVal = 1;
+  const activeThreshold = 1;
   const oprojValidInt = oprojTp !== undefined;
   const mlpValidInt = mlpTp !== undefined;
   const oprojActive = oprojValidInt && oprojTp > activeThreshold;
@@ -2630,7 +2478,7 @@ function evaluateFinegrainedTpAndOffloadRules(
         severity: "blocker",
         title: `finegrained_tp_config (oproj/mlp > ${activeThreshold}) 前置条件不满足：${problems.join("；")}`,
         detail:
-          "v0.30.0 对 > 0（含 1）检查 MoE、DP 整除与 recompute_scheduler_enable=true（PD D 节点）；两版对真实分片 > 1 进一步强制要求 TP=1、图模式(非 NONE) 与 PreemptOffloadConnector（否则抛 ValueError / AssertionError）。",
+          "切分数大于 1 要求 MoE、DP 整除、重算调度、PD D 节点、TP=1、图模式与 PreemptOffloadConnector。",
         affectedKnobIds: [
           ...(oprojActive ? ["cfg_finegrained_tp_oproj"] : []),
           ...(mlpActive ? ["cfg_finegrained_tp_mlp"] : []),
@@ -2638,11 +2486,11 @@ function evaluateFinegrainedTpAndOffloadRules(
           ...(Object.hasOwn(selections, "cli_kv_transfer_connector") ? ["cli_kv_transfer_connector"] : []),
         ],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L830-L837`,
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1358-L1434`,
-          `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1148-L1160`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1489-L1566`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/platform.py#L1320-L1332`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1562-L1640`,
+          `vllm-ascend@${VA034}:vllm_ascend/platform.py#L1486-L1498`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1648-L1666`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/platform.py#L1557-L1569`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -2683,8 +2531,8 @@ function evaluateFinegrainedTpAndOffloadRules(
           detail: `ascend_config.py 计算 max_step=min(max_num_batched_tokens, max_num_seqs*(1+n_spec))=${maxStep}；默认图捕获上界 512 不足时打印告警并将 oproj 与 mlp 一起回写为 ${disabledTpVal}。`,
           affectedKnobIds: affected,
           sources: [
-            `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1383-L1409`,
-            `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1515-L1540`,
+            `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1584-L1610`,
+            `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1611-L1638`,
           ],
           evidenceLevel: "C",
           fixAction: {
@@ -2696,7 +2544,7 @@ function evaluateFinegrainedTpAndOffloadRules(
     }
   }
 
-  if (isV034OrMain(context.version) && qkvIprojTp !== undefined && qkvIprojTp > 1) {
+  if (qkvIprojTp !== undefined && qkvIprojTp > 1) {
     const qkvProblems: string[] = [
       "仅支持 model_type in ('glm5_next', 'glm5_next_text') 且 linear_num_heads 整除路数（当前 4 类沙盘模型均非 GLM5-Next）",
     ];
@@ -2714,11 +2562,11 @@ function evaluateFinegrainedTpAndOffloadRules(
       severity: "blocker",
       title: `qkv_iproj_tensor_parallel_size=${qkvIprojTp} 前置条件不满足：${qkvProblems.join("；")}`,
       detail:
-        "main ascend_config.py#L1483-L1488 与 #L1550-L1566 仅允许 glm5_next / glm5_next_text、PD Decode 节点、TP=PCP=PP=1 且整除 KDA linear_num_heads 与 DP（沙盘预设模型启动必抛 AssertionError）。",
+        "main ascend_config.py 与 #L1550-L1566 仅允许 glm5_next / glm5_next_text、PD Decode 节点、TP=PCP=PP=1 且整除 KDA linear_num_heads 与 DP（沙盘预设模型启动必抛 AssertionError）。",
       affectedKnobIds: ["cfg_finegrained_tp_qkv_iproj"],
       sources: [
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1473-L1488`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1550-L1566`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1545-L1561`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1648-L1666`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2749,10 +2597,10 @@ function evaluateFinegrainedTpAndOffloadRules(
         "SparseKVOffloadConfig._validate_values 始终要求 topk_buffer_size 为 -1 或正整数；启用 enabled=true 后，_validate_preconditions 与 SparseKVOffloadManager 进一步强制 >= model.index_topk (2048) 且整除 SFA block_size (128)，否则启动抛 ValueError（生成命令已剥离该无效项）。",
       affectedKnobIds: ["cfg_sparse_kv_offload_topk_buffer_size"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1702-L1771`,
-        `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L770-L775`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1800-L1865`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L806-L809`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1903-L1950`,
+        `vllm-ascend@${VA034}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L852-L857`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1916-L1973`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L855-L858`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -2804,13 +2652,13 @@ function evaluateFinegrainedTpAndOffloadRules(
           ...(hasPreemptOffload ? ["cli_kv_transfer_connector"] : []),
         ],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1012-L1016`,
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1716-L1771`,
-          `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1483-L1486`,
-          `vllm-ascend@${VA030}:vllm_ascend/models/deepseek_v41/model.py#L519`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1130-L1135`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1813-L1850`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1520-L1521`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1903-L1950`,
+          `vllm-ascend@${VA034}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2179-L2182`,
+          `vllm-ascend@${VA034}:vllm_ascend/models/deepseek_v41/model.py#L614`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1174-L1177`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1929-L1966`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2183-L2184`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -2827,8 +2675,8 @@ function evaluateFinegrainedTpAndOffloadRules(
           "SparseKVOffloadConfig 警告：开启 keep_device_kv_cache 仍会在设备侧分配完整 KV Pool，无法延长上下文或放大并发 batch_size；生产请改用 PD Decode 节点并关闭该开关。",
         affectedKnobIds: ["cfg_sparse_kv_offload_keep_device_kv_cache", "cfg_sparse_kv_offload_enabled"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1744-L1750`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1841-L1848`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1931-L1937`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1957-L1964`,
         ],
         evidenceLevel: "C",
         fixAction:
@@ -2868,8 +2716,8 @@ function evaluateFinegrainedTpAndOffloadRules(
           ...(Object.hasOwn(selections, "cli_max_num_batched_tokens") ? ["cli_max_num_batched_tokens"] : []),
         ],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L52-L73`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L53-L70`,
+          `vllm-ascend@${VA034}:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L50-L71`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L54-L71`,
         ],
         evidenceLevel: "C",
         fixAction:
@@ -2907,7 +2755,7 @@ function evaluateFinegrainedTpAndOffloadRules(
           "KVPPConfig.validate 在 size=TP×PCP > 1 时禁止 Mooncake Decode-only 节点（KVPP must be disabled on the decode-only node）、FULL_* 图模式与非 MLA 模型，违规启动即抛 ValueError。",
         affectedKnobIds: ["cfg_enable_kvpp"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L70-L109`,
+          `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L75-L117`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L74-L116`,
         ],
         evidenceLevel: "C",
@@ -2917,34 +2765,6 @@ function evaluateFinegrainedTpAndOffloadRules(
         },
       });
     }
-  }
-
-  // v0.30.0 MooncakeConnectorV2 ignores use_layerwise=true
-  if (context.version === "v0.30.0" && parseBoolLike(selections.cli_kv_transfer_use_layerwise) === true) {
-    recordSilentOverride(
-      silentOverrides,
-      "cli_kv_transfer_use_layerwise",
-      false,
-      "rule-v030-mooncake-v2-ignores-use-layerwise",
-    );
-    findings.push({
-      id: "rule-v030-mooncake-v2-ignores-use-layerwise",
-      severity: "silent-reset",
-      title: "v0.30.0 MooncakeConnectorV2 注册到 MooncakePullConnector，忽略 use_layerwise=true",
-      detail:
-        "v0.30.0 kv_transfer/__init__.py 将 MooncakeConnectorV2 映射到 MooncakePullConnector（Push 实现仍抛 NotImplementedError）；v0.30.0 逐层 P2P 需改用 MooncakeLayerwiseConnector，或升级 main 使用 MooncakeConnectorV2。",
-      affectedKnobIds: ["cli_kv_transfer_use_layerwise"],
-      sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/__init__.py#L55-L89`,
-        `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L256-L269`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L297-L313`,
-      ],
-      evidenceLevel: "C",
-      fixAction: {
-        label: "在 v0.30.0 MooncakeConnectorV2 下关闭 use_layerwise=false",
-        nextSelections: { cli_kv_transfer_use_layerwise: false },
-      },
-    });
   }
 }
 
@@ -2960,15 +2780,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     effectiveNz,
   } = state;
 
-  // 15a. Dynamic EPLB, STAIR, & legacy V1 EPLB env branching by version & Model Runner
-  // v0.30.0 defaults to MRv1 when VLLM_USE_V2_MODEL_RUNNER is unset (patch_use_v2_model_runner.py#L27-L30).
-  const explicitV2Runner = Object.hasOwn(selections, "env_vllm_use_v2_model_runner")
-    ? parseBoolLike(selections.env_vllm_use_v2_model_runner)
-    : undefined;
-  const isMrv2 = isV034OrMain(context.version) || explicitV2Runner === true;
-  const isV030Mrv1 = context.version === "v0.30.0" && !isMrv2;
-  const isV030ExplicitMrv2 = context.version === "v0.30.0" && explicitV2Runner === true;
-
+  // MRV2 ignores legacy EPLB controls.
   const hasDynamicEplbKey = Object.hasOwn(selections, "cfg_eplb_dynamic_eplb");
   const dynamicEplbCfg = parseBoolLike(selections.cfg_eplb_dynamic_eplb) === true;
   const hasExpertMapRecordPath = Object.hasOwn(selections, "cfg_eplb_expert_map_record_path");
@@ -2985,8 +2797,6 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
   const expertMapRecordEnvTruthy =
     expertMapRecordRaw !== undefined &&
     (String(expertMapRecordRaw).trim().toLowerCase() === "true" || String(expertMapRecordRaw).trim() === "1");
-  const expertMapRecordExactLowerTrue =
-    expertMapRecordRaw !== undefined && String(expertMapRecordRaw) === "true";
   const hasAnyLegacyEplbControl =
     hasDynamicEplbKey || hasExpertMapRecordPath || dynamicEplbEnvTruthy || expertMapRecordEnvTruthy;
   const wantsEplbViaLegacy =
@@ -2997,49 +2807,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     context.tpSize * context.dpSize > 1 &&
     parseBoolLike(selections.cli_enable_eplb) !== true;
 
-  if (isV030ExplicitMrv2 && hasAnyLegacyEplbControl) {
-    const affected: string[] = [];
-    const nextSelections: Record<string, string | number | boolean | null> = {};
-    if (hasDynamicEplbKey) {
-      affected.push("cfg_eplb_dynamic_eplb");
-      nextSelections.cfg_eplb_dynamic_eplb = null;
-    }
-    if (hasExpertMapRecordPath) {
-      affected.push("cfg_eplb_expert_map_record_path");
-      nextSelections.cfg_eplb_expert_map_record_path = null;
-    }
-    if (dynamicEplbEnvTruthy) {
-      affected.push("env_dynamic_eplb");
-      nextSelections.env_dynamic_eplb = null;
-    }
-    if (expertMapRecordEnvTruthy) {
-      affected.push("env_expert_map_record");
-      nextSelections.env_expert_map_record = null;
-    }
-    if (canMigrateToUpstreamEplb) {
-      nextSelections.cli_enable_eplb = true;
-    }
-    findings.push({
-      id: "rule-eplb-v1-controls-in-mrv2",
-      severity: "blocker",
-      title: "v0.30.0 MRv2 拒绝旧 EPLB 键与环境变量（请改用 --enable-eplb 或切回 V1）",
-      detail:
-        "v0.30.0 在 VLLM_USE_V2_MODEL_RUNNER=1 下 _validate_eplb_config 仅接受 eplb_config.{load_collection_phase, stair_config}（即使 dynamic_eplb=false 或传 expert_map_record_path 只要键存在即报错），且严禁 DYNAMIC_EPLB / EXPERT_MAP_RECORD 设为 true/1。",
-      affectedKnobIds: affected,
-      sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L974-L995`,
-        `vllm-ascend@${VA030}:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L27-L30`,
-      ],
-      evidenceLevel: "C",
-      fixAction: {
-        label: canMigrateToUpstreamEplb
-          ? "清除旧 V1 EPLB 项并迁移启用 --enable-eplb"
-          : "清除旧 V1 EPLB 键与环境变量",
-        nextSelections,
-        ...(canMigrateToUpstreamEplb && !context.epEnabled ? { nextContextPatch: { epEnabled: true } } : {}),
-      },
-    });
-  } else if (isV034OrMain(context.version) && hasAnyLegacyEplbControl) {
+  if (hasAnyLegacyEplbControl) {
     const affected: string[] = [];
     const nextSelections: Record<string, string | number | boolean | null> = {};
     if (hasDynamicEplbKey) {
@@ -3048,7 +2816,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       recordSilentOverride(
         silentOverrides,
         "cfg_eplb_dynamic_eplb",
-        "main MRv2 已过滤",
+        "MRV2 已过滤",
         "rule-eplb-v1-controls-ignored-in-main",
       );
     }
@@ -3058,7 +2826,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       recordSilentOverride(
         silentOverrides,
         "cfg_eplb_expert_map_record_path",
-        "main MRv2 已过滤",
+        "MRV2 已过滤",
         "rule-eplb-v1-controls-ignored-in-main",
       );
     }
@@ -3068,7 +2836,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       recordSilentOverride(
         silentOverrides,
         "env_dynamic_eplb",
-        "main MRv2 已忽略",
+        "MRV2 已忽略",
         "rule-eplb-v1-controls-ignored-in-main",
       );
     }
@@ -3078,7 +2846,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       recordSilentOverride(
         silentOverrides,
         "env_expert_map_record",
-        "main MRv2 已忽略",
+        "MRV2 已忽略",
         "rule-eplb-v1-controls-ignored-in-main",
       );
     }
@@ -3090,91 +2858,18 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       severity: "silent-reset",
       title: "main 分支 MRv2 会自动过滤旧 eplb_config 字段并告警忽略 DYNAMIC_EPLB / EXPERT_MAP_RECORD",
       detail:
-        "v0.34.0 / main platform.py#L1129-L1165 在 MRv2 下仅保留 load_collection_phase 与 stair_config，直接过滤 dynamic_eplb / expert_map_record_path 并打印警告忽略旧版环境变量（应改用 --enable-eplb）。",
+        "v0.34.0 / main platform.py 在 MRv2 下仅保留 load_collection_phase 与 stair_config，直接过滤 dynamic_eplb / expert_map_record_path 并打印警告忽略旧版环境变量（应改用 --enable-eplb）。",
       affectedKnobIds: affected,
-      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/platform.py#L1129-L1165`],
+      sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/platform.py`],
       evidenceLevel: "C",
       fixAction: {
         label: canMigrateToUpstreamEplb
           ? "清理已忽略的旧 V1 EPLB 项并迁移启用 --enable-eplb"
-          : "清理已被 main MRv2 忽略的旧 V1 EPLB 键与环境变量",
+          : "清理已被 MRV2 忽略的旧 V1 EPLB 键与环境变量",
         nextSelections,
         ...(canMigrateToUpstreamEplb && !context.epEnabled ? { nextContextPatch: { epEnabled: true } } : {}),
       },
     });
-  } else if (isV030Mrv1) {
-    if (expertMapRecordPathActive && String(expertMapRecordPathRaw).trim().slice(-5) !== ".json") {
-      findings.push({
-        id: "rule-eplb-record-path-not-json",
-        severity: "blocker",
-        title: `expert_map_record_path=${JSON.stringify(expertMapRecordPathRaw)} 非 .json 后缀（启动 TypeError）`,
-        detail:
-          'EplbConfig._validate_config 严格检查 expert_map_record_path[-5:] == ".json"，否则启动直接抛 TypeError: The expert_map_record_path is not json.。',
-        affectedKnobIds: ["cfg_eplb_expert_map_record_path"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L308-L312`],
-        evidenceLevel: "C",
-        fixAction: {
-          label: '将记录路径后缀改为 ".json"（/tmp/expert_map.json）',
-          nextSelections: { cfg_eplb_expert_map_record_path: "/tmp/expert_map.json" },
-        },
-      });
-    }
-    const effectiveMrv1DynamicEplb = dynamicEplbCfg || expertMapRecordPathActive;
-    if (effectiveMrv1DynamicEplb && !dynamicEplbEnvTruthy && !expertMapRecordExactLowerTrue) {
-      const hasNonExactRecord =
-        expertMapRecordRaw !== undefined &&
-        (String(expertMapRecordRaw).trim() === "1" ||
-          String(expertMapRecordRaw).trim().toLowerCase() === "true");
-      findings.push({
-        id: "rule-dynamic-eplb-missing-env",
-        severity: "blocker",
-        title: hasNonExactRecord
-          ? `EXPERT_MAP_RECORD="${String(expertMapRecordRaw)}" 不满足 MRv1 精确小写 "true" 断言（启动 AssertionError）`
-          : "v0.30.0 MRv1 下启用 dynamic_eplb / expert_map_record_path 缺少 DYNAMIC_EPLB=true / EXPERT_MAP_RECORD=true",
-        detail:
-          'v0.30.0 EplbConfig._validate_config 在设 dynamic_eplb=True 或非空 expert_map_record_path 时断言 os.getenv("DYNAMIC_EPLB","false").lower() in ("true","1") or os.getenv("EXPERT_MAP_RECORD","false") == "true"（EXPERT_MAP_RECORD 设 "1" 或 "True" 均触发 AssertionError）。',
-        affectedKnobIds: [
-          ...(hasDynamicEplbKey ? ["cfg_eplb_dynamic_eplb"] : []),
-          ...(expertMapRecordPathActive ? ["cfg_eplb_expert_map_record_path"] : []),
-          hasNonExactRecord ? "env_expert_map_record" : "env_dynamic_eplb",
-        ],
-        sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L308-L326`,
-          `vllm-ascend@${VA030}:vllm_ascend/envs.py#L78`,
-        ],
-        evidenceLevel: "C",
-        fixAction: hasNonExactRecord
-          ? {
-              label: '将 EXPERT_MAP_RECORD 改为精确小写 "true"',
-              nextSelections: { env_expert_map_record: "true" },
-            }
-          : {
-              label: "补全环境变量 DYNAMIC_EPLB = true",
-              nextSelections: { env_dynamic_eplb: "true" },
-            },
-      });
-    } else if (
-      !effectiveMrv1DynamicEplb &&
-      expertMapRecordRaw !== undefined &&
-      !expertMapRecordExactLowerTrue &&
-      (String(expertMapRecordRaw).trim() === "1" ||
-        String(expertMapRecordRaw).trim().toLowerCase() === "true")
-    ) {
-      findings.push({
-        id: "rule-mrv1-expert-map-record-case-trap",
-        severity: "perf-trap",
-        title: `MRv1 下 EXPERT_MAP_RECORD="${String(expertMapRecordRaw)}" 未设为精确小写 "true"（开启记录路径将断言失败）`,
-        detail:
-          'EplbConfig._validate_config 仅对精确小写 EXPERT_MAP_RECORD=="true" 放行，设为 "1" 或大写在配置 expert_map_record_path 时会直接抛 AssertionError。',
-        affectedKnobIds: ["env_expert_map_record"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L308-L326`],
-        evidenceLevel: "C",
-        fixAction: {
-          label: '将 EXPERT_MAP_RECORD 设为精确小写 "true"',
-          nextSelections: { env_expert_map_record: "true" },
-        },
-      });
-    }
   }
 
   // MRv2 STAIR EPLB & --enable-eplb validation
@@ -3205,8 +2900,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         ...(invalidCrossLimit ? ["cfg_eplb_stair_cross_node_transfer_limit"] : []),
       ],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L248-L251`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L238-L258`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L249-L252`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L231-L251`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -3216,73 +2911,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     });
   }
 
-  const hasStairCfg =
-    Object.hasOwn(selections, "cfg_eplb_stair_rank_transfer_limit") ||
-    Object.hasOwn(selections, "cfg_eplb_stair_cross_node_transfer_limit");
-  if (isV030Mrv1 && hasStairCfg) {
-    findings.push({
-      id: "rule-stair-config-requires-mrv2",
-      severity: "blocker",
-      title: "v0.30.0 MRv1 拒绝 additional_config.eplb_config.stair_config（仅支持 MRv2）",
-      detail:
-        "platform.py#L1011-L1015 与 patch_use_v2_model_runner.py：v0.30.0 未显式设 VLLM_USE_V2_MODEL_RUNNER=1 时按 MRv1 运行，传入 stair_config 直接抛 ValueError。",
-      affectedKnobIds: [
-        ...(Object.hasOwn(selections, "cfg_eplb_stair_rank_transfer_limit")
-          ? ["cfg_eplb_stair_rank_transfer_limit"]
-          : []),
-        ...(Object.hasOwn(selections, "cfg_eplb_stair_cross_node_transfer_limit")
-          ? ["cfg_eplb_stair_cross_node_transfer_limit"]
-          : []),
-      ],
-      sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1011-L1015`,
-        `vllm-ascend@${VA030}:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L27-L30`,
-      ],
-      evidenceLevel: "C",
-      fixAction: hasAnyLegacyEplbControl
-        ? {
-            label: "移除 MRv1 不兼容的 stair_config 子项",
-            nextSelections: {
-              ...(Object.hasOwn(selections, "cfg_eplb_stair_rank_transfer_limit")
-                ? { cfg_eplb_stair_rank_transfer_limit: null }
-                : {}),
-              ...(Object.hasOwn(selections, "cfg_eplb_stair_cross_node_transfer_limit")
-                ? { cfg_eplb_stair_cross_node_transfer_limit: null }
-                : {}),
-            },
-          }
-        : {
-            label: "设置 VLLM_USE_V2_MODEL_RUNNER = 1 以启用 MRv2 STAIR EPLB",
-            nextSelections: { env_vllm_use_v2_model_runner: "1" },
-          },
-    });
-  }
-
   if (parseBoolLike(selections.cli_enable_eplb) === true) {
-    if (isV030Mrv1) {
-      findings.push({
-        id: "rule-enable-eplb-requires-mrv2",
-        severity: "blocker",
-        title: "v0.30.0 MRv1 下禁用上游 --enable-eplb（必须显式设 VLLM_USE_V2_MODEL_RUNNER=1）",
-        detail:
-          "v0.30.0 platform.py#L1016-L1017 在 use_v2_model_runner=False（含未设环境变量）时直接抛 ValueError: Upstream EPLB is only supported by Model Runner V2 on Ascend.。",
-        affectedKnobIds: ["cli_enable_eplb", "env_vllm_use_v2_model_runner"],
-        sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1016-L1017`,
-          `vllm-ascend@${VA030}:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L27-L30`,
-        ],
-        evidenceLevel: "C",
-        fixAction: hasAnyLegacyEplbControl
-          ? {
-              label: "关闭 MRv1 冲突的上游 --enable-eplb",
-              nextSelections: { cli_enable_eplb: false },
-            }
-          : {
-              label: "设置 VLLM_USE_V2_MODEL_RUNNER = 1 启用 MRv2",
-              nextSelections: { env_vllm_use_v2_model_runner: "1" },
-            },
-      });
-    }
     if (context.modelKind === "dense" || !context.epEnabled || context.tpSize * context.dpSize <= 1) {
       const canEnableEp = context.modelKind !== "dense" && context.tpSize * context.dpSize > 1;
       findings.push({
@@ -3292,8 +2921,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         detail: "上游异步 EPLB 需要 MoE 专家并行（--enable-expert-parallel）且总卡数 TP×DP > 1。",
         affectedKnobIds: ["cli_enable_eplb"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/platform.py#L994-L1010`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/platform.py#L1172-L1188`,
+          `vllm-ascend@${VA034}:vllm_ascend/platform.py#L1334-L1347`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/platform.py#L1405-L1418`,
         ],
         evidenceLevel: "C",
         fixAction: canEnableEp
@@ -3309,28 +2938,6 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     }
   }
 
-  // 15b. enable_force_eplb + dynamic_eplb mutex (v0.30.0 derive_and_validate)
-  if (
-    context.version === "v0.30.0" &&
-    parseBoolLike(selections.cfg_enable_force_eplb) === true &&
-    dynamicEplbCfg &&
-    context.modelKind !== "dense"
-  ) {
-    findings.push({
-      id: "rule-force-eplb-dynamic-eplb-mutex",
-      severity: "blocker",
-      title: "enable_force_eplb 与 eplb_config.dynamic_eplb 互斥（启动 ValueError）",
-      detail: "derive_and_validate() 禁止在 MoE 模型上同时启用强制均匀模拟与动态重排 EPLB。",
-      affectedKnobIds: ["cfg_enable_force_eplb", "cfg_eplb_dynamic_eplb"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L690-L696`],
-      evidenceLevel: "C",
-      fixAction: {
-        label: "关闭压测开关 enable_force_eplb",
-        nextSelections: { cfg_enable_force_eplb: false },
-      },
-    });
-  }
-
   // 15c. mlapo_keep_prefill_weights preconditions
   const mlapoKeep = parseBoolLike(selections.cfg_mlapo_keep_prefill_weights) === true;
   const mlapoEnabled = parseBoolLike(selections.cfg_enable_mlapo) ?? true;
@@ -3342,7 +2949,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       title: "mlapo_keep_prefill_weights=true 前置条件不满足（启动 ValueError）",
       detail: "仅限 MLA 模型且 enable_mlapo=true 时允许开启 mlapo_keep_prefill_weights。",
       affectedKnobIds: ["cfg_mlapo_keep_prefill_weights", "cfg_enable_mlapo"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L866-L877`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L941-L952`],
       evidenceLevel: "C",
       fixAction: {
         label: isMlaModel ? "同步开启 enable_mlapo=true" : "关闭 mlapo_keep_prefill_weights",
@@ -3358,9 +2965,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       severity: "blocker",
       title: "enable_kv_nz=true 仅支持 MLA 模型与 PD Decode 节点（启动报错）",
       detail:
-        "ascend_config.py#L900-L912 对非 MLA 模型抛 RuntimeError，对非 kv_consumer (PD D 节点) 抛 NotImplementedError。",
+        "ascend_config.py 对非 MLA 模型抛 RuntimeError，对非 kv_consumer (PD D 节点) 抛 NotImplementedError。",
       affectedKnobIds: ["cfg_enable_kv_nz"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L900-L912`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L975-L987`],
       evidenceLevel: "C",
       fixAction: {
         label: isMlaModel ? "将 PD 角色切为 Decode 节点" : "关闭 enable_kv_nz",
@@ -3380,9 +2987,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         id: "rule-recompute-scheduler-mixed-blocker",
         severity: "blocker",
         title: "recompute_scheduler_enable 仅限 PD D 节点（混部模式启动抛 ValueError）",
-        detail: "platform.py#L1134-L1138 校验非 kv_consumer 且非 P 节点时直接拒收启动。",
+        detail: "platform.py 校验非 kv_consumer 且非 P 节点时直接拒收启动。",
         affectedKnobIds: ["cfg_recompute_scheduler"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/platform.py#L1117-L1138`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/platform.py#L1455-L1476`],
         evidenceLevel: "C",
         fixAction: {
           label: "关闭 recompute_scheduler_enable",
@@ -3401,9 +3008,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "silent-reset",
         title: "recompute_scheduler_enable 在 PD Prefill 节点被静默置为 False",
         detail:
-          "platform.py#L1120-L1133 打印警告并写回 additional_config.scheduler_config.recompute_scheduler_enable=False。",
+          "platform.py 打印警告并写回 additional_config.scheduler_config.recompute_scheduler_enable=False。",
         affectedKnobIds: ["cfg_recompute_scheduler"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/platform.py#L1120-L1133`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/platform.py#L1458-L1471`],
         evidenceLevel: "C",
         fixAction: {
           label: "从 Prefill 节点关闭 recompute_scheduler_enable",
@@ -3413,18 +3020,18 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     }
   }
 
-  // 15f-2. --quantization modelslim trap, FP8 KV non-A5 blocker, v0.30.0 & MLAPO checks
+  // 15f-2. --quantization modelslim trap, FP8 KV non-A5 blocker, v0.34.0 & MLAPO checks
   if (String(selections.cli_quantization ?? "").trim() === "modelslim") {
     findings.push({
       id: "rule-quantization-modelslim-blocker",
       severity: "blocker",
       title: "--quantization modelslim 为非法参数值，昇腾量化必须传 --quantization ascend",
       detail:
-        "vllm-ascend platform.py#L322-L329 仅向 QuantizationConfig 注册了 'ascend'，传入 modelslim 将在参数校验阶段失败；开启 ascend 时模型目录须含 quant_model_description.json。",
+        "vllm-ascend platform.py 仅向 QuantizationConfig 注册了 'ascend'，传入 modelslim 将在参数校验阶段失败；开启 ascend 时模型目录须含 quant_model_description.json。",
       affectedKnobIds: ["cli_quantization"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L322-L329`,
-        `vllm-ascend@${VA030}:vllm_ascend/quantization/configs/modelslim_config.py#L941-L945`,
+        `vllm-ascend@${VA034}:vllm_ascend/platform.py#L544-L556`,
+        `vllm-ascend@${VA034}:vllm_ascend/quantization/configs/modelslim_config.py#L1137-L1141`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -3467,7 +3074,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
           ...(hasSchedBatched ? ["cli_max_num_batched_tokens"] : []),
           ...(hasSchedSeqs ? ["cli_max_num_seqs"] : []),
         ],
-        sources: [`vllm@${V030}:vllm/config/scheduler.py#L309-L315`],
+        sources: [`vllm@${V034}:vllm/config/scheduler.py#L375-L381`],
         evidenceLevel: "C",
         fixAction: {
           label: `将 --max-num-batched-tokens 提升至 ${targetBatchedBig}`,
@@ -3489,36 +3096,17 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "blocker",
         title: `--kv-cache-dtype turboquant_4bit_nc 不支持 ${context.soc}（仅限 A2 / A3 BF16）`,
         detail:
-          "turboquant/config.py#L15-L21 校验硬件能力 TURBOQUANT_4BIT_NC_CACHE 与 bfloat16；A5 与 310P 均不具备该能力，启动直接抛 ValueError: Ascend turboquant_4bit_nc is only supported on Ascend A2/A3。",
+          "turboquant/config.py 校验硬件能力 TURBOQUANT_4BIT_NC_CACHE 与 bfloat16；A5 与 310P 均不具备该能力，启动直接抛 ValueError: Ascend turboquant_4bit_nc is only supported on Ascend A2/A3。",
         affectedKnobIds: ["cli_kv_cache_dtype"],
         sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L21`,
-          `vllm-ascend@${VA030}:vllm_ascend/device/hardware_profile.py#L291-L303`,
+          `vllm-ascend@${VA034}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L21`,
+          `vllm-ascend@${VA034}:vllm_ascend/device/hardware_profile.py#L455-L468`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L21`,
         ],
         evidenceLevel: "C",
         fixAction: {
           label: "将 --kv-cache-dtype 恢复为 auto",
           nextSelections: { cli_kv_cache_dtype: "auto" },
-        },
-      });
-    } else if (isV030Mrv1) {
-      findings.push({
-        id: "rule-kv-cache-turboquant-mrv1-blocker",
-        severity: "blocker",
-        title: "v0.30.0 MRv1 下 DeepSeek V4 TurboQuant 必须显式设 VLLM_USE_V2_MODEL_RUNNER=1",
-        detail:
-          "v0.30.0 patch_use_v2_model_runner.py#L27-L30 未设或设 0 均走 MRv1，turboquant/config.py#L64-L65 对 DeepSeek V4 压缩缓存路径显式检查 use_v2_model_runner，将抛 ValueError: DeepSeek V4 TurboQuant requires VLLM_USE_V2_MODEL_RUNNER=1。",
-        affectedKnobIds: ["cli_kv_cache_dtype", "env_vllm_use_v2_model_runner"],
-        sources: [
-          `vllm-ascend@${VA030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L64-L65`,
-          `vllm-ascend@${VA030}:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L27-L30`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L56-L65`,
-        ],
-        evidenceLevel: "C",
-        fixAction: {
-          label: "设置 VLLM_USE_V2_MODEL_RUNNER = 1（启用 MRv2）",
-          nextSelections: { env_vllm_use_v2_model_runner: "1" },
         },
       });
     }
@@ -3531,12 +3119,12 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       severity: "blocker",
       title: `--kv-cache-dtype ${kvCacheDtype} 在 ${context.soc} 上不支持（缺少 A5 FP8 / MXFP8 硬件能力，启动报错）`,
       detail:
-        "platform.py#L511-L512、platform.py#L682 与 attention_c8_mxfp.py 对 fp8 / fp8_e4m3 / mxfp8 依赖 HardwareCapability.FP8_ATTENTION 及 A5 MXFP8 算子能力，A2/A3/310P 不具备该硬件能力，启动或推理直接报错。",
+        "platform.py、platform.py 与 attention_c8_mxfp.py 对 fp8 / fp8_e4m3 / mxfp8 依赖 HardwareCapability.FP8_ATTENTION 及 A5 MXFP8 算子能力，A2/A3/310P 不具备该硬件能力，启动或推理直接报错。",
       affectedKnobIds: ["cli_kv_cache_dtype"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L511-L512`,
-        `vllm-ascend@${VA030}:vllm_ascend/platform.py#L682`,
-        `vllm-ascend@${VA030}:vllm_ascend/attention/attention_c8_mxfp.py#L899-L929`,
+        `vllm-ascend@${VA034}:vllm_ascend/platform.py#L811-L812`,
+        `vllm-ascend@${VA034}:vllm_ascend/platform.py#L982`,
+        `vllm-ascend@${VA034}:vllm_ascend/attention/attention_c8_mxfp.py#L893-L923`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -3564,7 +3152,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "vllm-ascend 虽保留了上游 CacheDType 联合类型（以兼容 argparse/schema 重建），但仅实现了 auto/float16/bfloat16(非 310P)、int8、turboquant_4bit_nc(A2/A3) 以及 A5 上的 fp8/fp8_e4m3/mxfp8；其他 GPU/HPU 专属枚举会在后端选择或注意力初始化时抛异常。",
       affectedKnobIds: ["cli_kv_cache_dtype"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/patch/platform/patch_kv_cache_dtype.py#L48-L75`,
+        `vllm-ascend@${VA034}:vllm_ascend/core/kv_cache_dtype_handlers.py#L21-L81`,
         `vllm-ascend@${VAMAIN}:vllm_ascend/core/kv_cache_dtype_handlers.py#L22-L72`,
       ],
       evidenceLevel: "C",
@@ -3580,9 +3168,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "blocker",
         title: "GQA 模型在 PD 分离（MooncakeConnector）下不支持 --kv-cache-dtype int8（启动报错）",
         detail:
-          "ascend_config.py#L1020-L1043 限制非 MLA（GQA）模型配合 Mooncake KV 传输时不可启用 C8 (int8) KV Cache 量化。",
+          "ascend_config.py 限制非 MLA（GQA）模型配合 Mooncake KV 传输时不可启用 C8 (int8) KV Cache 量化。",
         affectedKnobIds: ["cli_kv_cache_dtype"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1020-L1043`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1154-L1177`],
         evidenceLevel: "C",
         fixAction: {
           label: "将 --kv-cache-dtype 恢复为 auto",
@@ -3599,8 +3187,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
           "昇腾 int8 (C8) KV Cache 依赖 ModelSlim 导出的 KV 量化缩放因子（quant_model_description.json）；普通 BF16/FP16 权重直接开启会因缺失 scale 报错。",
         affectedKnobIds: ["cli_kv_cache_dtype", "cli_quantization"],
         sources: [
-          `vllm@${V030}:vllm/engine/arg_utils.py#L1275`,
-          `vllm-ascend@${VA030}:vllm_ascend/quantization/configs/modelslim_config.py#L941-L945`,
+          `vllm@${V034}:vllm/engine/arg_utils.py#L1416`,
+          `vllm-ascend@${VA034}:vllm_ascend/quantization/configs/modelslim_config.py#L1137-L1141`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -3611,35 +3199,14 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     }
   }
 
-  if (context.version === "v0.30.0" && Object.hasOwn(selections, "cfg_mega_moe_max_tokens")) {
-    const megaMaxTokens = parseStrictIntLike(selections.cfg_mega_moe_max_tokens);
-    if (megaMaxTokens !== undefined && megaMaxTokens <= 0) {
-      findings.push({
-        id: "rule-v030-mega-moe-max-tokens-positive",
-        severity: "blocker",
-        title: `v0.30.0 下 mega_moe_max_tokens=${megaMaxTokens} 必须 > 0（启动 ValueError）`,
-        detail:
-          "v0.30.0 ascend_config.py#L952-L953 强校验 mega_moe_max_tokens > 0（0 值自动推导仅在 main 分支支持）。",
-        affectedKnobIds: ["cfg_mega_moe_max_tokens"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L952-L953`],
-        evidenceLevel: "C",
-        fixAction: {
-          label: "恢复 v0.30.0 默认上限 mega_moe_max_tokens = 65536",
-          nextSelections: { cfg_mega_moe_max_tokens: 65536 },
-        },
-      });
-    }
-  }
-
   if (String(selections.cfg_mc2_comm_alg ?? "").trim() === "fullmesh_v2" && context.soc !== "A3") {
     findings.push({
       id: "rule-mc2-fullmesh-v2-requires-a3",
       severity: "blocker",
       title: `mc2_comm_alg="fullmesh_v2" 仅支持 Ascend A3（当前 ${context.soc} 启动 ValueError）`,
-      detail:
-        "ascend_config.py#L984-L987 校验仅 A3 的 MC2_FULLMESH_V2_COMM 允许配置 fullmesh_v2，其他芯片将拒绝启动。",
+      detail: "ascend_config.py 校验仅 A3 的 MC2_FULLMESH_V2_COMM 允许配置 fullmesh_v2，其他芯片将拒绝启动。",
       affectedKnobIds: ["cfg_mc2_comm_alg"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L984-L987`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1090-L1093`],
       evidenceLevel: "C",
       fixAction: {
         label: "将 mc2_comm_alg 重置为自动默认",
@@ -3663,9 +3230,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       severity: "silent-reset",
       title: "enable_shared_expert_dp=true 在非 (MoE + EP + TP>1) 条件下被静默置为 False",
       detail:
-        "ascend_config.py#L741-L745 按 enable_expert_parallel && tensor_parallel_size > 1 门控开启共享专家 DP；条件不满足时静默回落 False。",
+        "ascend_config.py 按 enable_expert_parallel && tensor_parallel_size > 1 门控开启共享专家 DP；条件不满足时静默回落 False。",
       affectedKnobIds: ["cfg_enable_shared_expert_dp"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L741-L745`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L842-L846`],
       evidenceLevel: "C",
       fixAction: {
         label: "关闭当前未生效的 enable_shared_expert_dp",
@@ -3684,8 +3251,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "enable_mlapo 仅作用于 DeepSeek MLA / SFA 注意力前序融合算子（aclnnMlaProlog）；Qwen3 等标准 GQA 模型不会进入 MLA 前序分支。",
       affectedKnobIds: ["cfg_enable_mlapo"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L606`,
-        `vllm-ascend@${VA030}:vllm_ascend/attention/mla_v1.py#L1040-L1044`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L720`,
+        `vllm-ascend@${VA034}:vllm_ascend/attention/mla_v1.py#L1158-L1173`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -3704,9 +3271,9 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
       severity: "silent-reset",
       title: `${context.soc} 非 Decode-only 实例中 enable_mlapo=true 被静默禁用（需 PD Decode 节点或 A5）`,
       detail:
-        "attention/utils.py#L665-L675 在无 UNRESTRICTED_MLAPO 能力的 A2/A3 上仅对 PD Decode 节点启用 MLAPO，混部或 Prefill 节点自动回退普通路径。",
+        "attention/utils.py 在无 UNRESTRICTED_MLAPO 能力的 A2/A3 上仅对 PD Decode 节点启用 MLAPO，混部或 Prefill 节点自动回退普通路径。",
       affectedKnobIds: ["cfg_enable_mlapo"],
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/attention/utils.py#L665-L675`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/attention/utils.py#L796-L806`],
       evidenceLevel: "C",
       fixAction: {
         label: isMlaModel ? "将 PD 角色切为 Decode 节点以激活 MLAPO" : "关闭 enable_mlapo",
@@ -3717,9 +3284,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     });
   }
 
-  // 15g. main shared_engram & quantized_all_reduce preconditions
+  // 15g. shared_engram & quantized_all_reduce preconditions
   if (
-    isV034OrMain(context.version) &&
     Object.hasOwn(selections, "cfg_shared_engram") &&
     isValidJsonKnobPayload({ id: "cfg_shared_engram" }, selections.cfg_shared_engram)
   ) {
@@ -3771,12 +3337,12 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "blocker",
         title: `shared_engram (main) 前置约束未满足：${problems.join("；")}`,
         detail:
-          "main ascend_config.py#L797-L819、engram/parallel.py#L27-L29 与 deepseek_v41/model.py#L1057-L1065 校验不通过将直接抛 ValueError。",
+          "main ascend_config.py、engram/parallel.py 与 deepseek_v41/model.py 校验不通过将直接抛 ValueError。",
         affectedKnobIds: ["cfg_shared_engram", "cli_shutdown_timeout"],
         sources: [
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L797-L819`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L828-L847`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/engram/parallel.py#L27-L29`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1057-L1065`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1312-L1320`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -3814,8 +3380,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "ascend_config.py 在配置派生阶段执行 enable_flashcomm1 or os.getenv('VLLM_ASCEND_ENABLE_FLASHCOMM1','0').lower() in ('1','true')，环境变量为真仍会打开 FlashComm1。",
       affectedKnobIds: ["env_enable_flashcomm1", "cfg_enable_flashcomm1"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L747-L769`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L844-L861`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L849-L863`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L865-L882`,
       ],
       evidenceLevel: "C",
       fixAction: {
@@ -3825,7 +3391,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
     });
   }
 
-  if (isV034OrMain(context.version) && Object.hasOwn(selections, "cfg_quantized_all_reduce_config")) {
+  if (Object.hasOwn(selections, "cfg_quantized_all_reduce_config")) {
     const qObj = parseJsonObject(selections.cfg_quantized_all_reduce_config);
     const qEnabled =
       qObj !== undefined
@@ -3854,15 +3420,15 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "silent-reset",
         title: "quantized_all_reduce_config 在 TP/硬件校验前已被 MoE FlashComm1 SP 静默关闭",
         detail:
-          "main ascend_config.py#L873-L884 在 derive_and_validate() 内先于 TP<=8 检查将 quantized_all_reduce_config.enable 置为 False（含通过 VLLM_ASCEND_ENABLE_FLASHCOMM1 激活的 MoE SP；Dense 不触发）。",
+          "main ascend_config.py 在 derive_and_validate() 内先于 TP<=8 检查将 quantized_all_reduce_config.enable 置为 False（含通过 VLLM_ASCEND_ENABLE_FLASHCOMM1 激活的 MoE SP；Dense 不触发）。",
         affectedKnobIds: [
           "cfg_quantized_all_reduce_config",
           ...(Object.hasOwn(selections, "cfg_enable_flashcomm1") ? ["cfg_enable_flashcomm1"] : []),
           ...(Object.hasOwn(selections, "env_enable_flashcomm1") ? ["env_enable_flashcomm1"] : []),
         ],
         sources: [
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L844-L884`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L2044-L2049`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L865-L905`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L2163-L2168`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/patch/platform/patch_parallel_config.py#L7-L28`,
         ],
         evidenceLevel: "C",
@@ -3882,11 +3448,11 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         severity: "blocker",
         title: `quantized_all_reduce_config 仅支持 v0.34.0 / main Ascend A2 或 A5 且 TP<=8（当前 ${context.soc} / TP=${context.tpSize}）`,
         detail:
-          "v0.34.0 / main ascend_config.py#L376-L452 放行 AscendDeviceType.A2（默认 int8）与 AscendDeviceType.A5（默认 mxfp8），且在 TP>8 或 A3/310P 时报错。",
+          "v0.34.0 / main ascend_config.py 放行 AscendDeviceType.A2（默认 int8）与 AscendDeviceType.A5（默认 mxfp8），且在 TP>8 或 A3/310P 时报错。",
         affectedKnobIds: ["cfg_quantized_all_reduce_config"],
         sources: [
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L376-L452`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/device_communicators/quantized_all_reduce.py#L75-L95`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L339-L441`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L165-L177`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -3907,7 +3473,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         detail:
           "v0.34.0 / main 在 A5 上默认使用 mxfp8（32 MiB 门限）；若显式切换为 int8 且未提供 min_numel，ascend_config.py 校验将失败。",
         affectedKnobIds: ["cfg_quantized_all_reduce_config"],
-        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L376-L452`],
+        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L339-L441`],
         evidenceLevel: "C",
         fixAction: {
           label: "改用 A5 默认 mxfp8（或显式补齐 min_numel）",
@@ -3932,8 +3498,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "910B3 [M] 微基准实测未融合独立 DynamicQuant (31.79 µs) 会把 W8A8 纯 GEMM 1.312× 提速拉低至 1.128×；仅对 BF16/FP16 且所有层均不含 W4A4_DYNAMIC / W4A4_FLATQUANT_DYNAMIC 的模型在 FX 图编译（非 Eager）下注册 AddRMSNorm+Quant 融合（若制品任一层含 W4A4 INT4 则跳过整个 Pass）。",
       affectedKnobIds: ["cfg_fuse_norm_quant", "cli_quantization"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/compilation/graph_fusion_pass_manager.py#L58-L63`,
-        `vllm-ascend@${VA030}:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L349-L386`,
+        `vllm-ascend@${VA034}:vllm_ascend/compilation/graph_fusion_pass_manager.py#L59-L64`,
+        `vllm-ascend@${VA034}:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L414-L457`,
         `vllm-ascend@${VAMAIN}:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L413-L457`,
         `infra-lab@${MEASURED_DOC_COMMIT}:docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md#L19`,
       ],
@@ -3958,7 +3524,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "显式设 weight_nz_mode=0 并避开 expandable_segments:True 后，NPUWorker.wake_up() 顺利放行；910B3 真机实测唤醒仅需 2.482s（较 95.83s 冷启动快 38.61×）。",
       affectedKnobIds: ["cfg_weight_nz_mode", "env_pytorch_npu_alloc_conf"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/worker/worker.py#L279-L299`,
+        `vllm-ascend@${VA034}:vllm_ascend/worker/worker.py`,
         `infra-lab@${MEASURED_DOC_COMMIT}:docs/benchmarks/2026-11-23-ascend-910b3-measured-evidence.md#L50`,
       ],
       evidenceLevel: "M",
@@ -3980,8 +3546,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "Decode 整图档位同时享受到静态 Shape 编译免推导与相邻子 kernel 合并优化，最大限度压低单步发射气泡。",
       affectedKnobIds: ["cfg_enable_npugraph_ex", "cfg_enable_static_kernel", "cfg_enable_super_kernel"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L131-L169`,
-        `vllm-ascend@${VA030}:vllm_ascend/compilation/compiler_interface.py#L146-L160`,
+        `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L139-L170`,
+        `vllm-ascend@${VA034}:vllm_ascend/compilation/compiler_interface.py#L123-L149`,
       ],
       evidenceLevel: "C",
     });
@@ -4001,8 +3567,8 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         "prepare_engram_inputs 在 FULL_DECODE_ONLY / NONE 单步将 Engram 哈希检索与宿主查表下沉至辅助流，与主计算流并发隐藏通信与访存时延。",
       affectedKnobIds: ["cfg_multistream_engram_overlap"],
       sources: [
-        `vllm-ascend@${VA030}:vllm_ascend/models/deepseek_v41/model.py#L1433`,
-        `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1546`,
+        `vllm-ascend@${VA034}:vllm_ascend/models/deepseek_v41/model.py#L1834`,
+        `vllm-ascend@${VAMAIN}:vllm_ascend/models/deepseek_v41/model.py#L1883`,
       ],
       evidenceLevel: "C",
     });

@@ -326,7 +326,7 @@ export function computeAclGraphRange(params: {
       ? graphPoolTransfer(effectiveCount)
       : undefined;
   const lowBytes = reference ? reference.low : Math.round((200 + effectiveCount * perGraphLowMiB) * MIB);
-  // All ACL graphs share a graph pool (vllm-ascend c09d3e20, compilation/acl_graph.py).
+  // All ACL graphs share a graph pool (vllm-ascend 4fdaeb39, compilation/acl_graph.py).
   // Within the measured Qwen3 GQA envelope use a single retained-pool high
   // and one transient, not one independent workspace for each descriptor.
   // FULL may reserve the shared workspace even with a small list.

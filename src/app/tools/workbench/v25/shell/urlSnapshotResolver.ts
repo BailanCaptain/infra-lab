@@ -577,7 +577,7 @@ export function resolveWorkbenchUrlSnapshot(
     ? {
         ...(primaryAudit.extractedOverrides.enableEp === undefined ? { enableEp: false } : {}),
         ...(extraOverrides.version === undefined && parsed.initialOverridesA.version === undefined
-          ? { version: "v0.30.0" as const }
+          ? { version: "v0.34.0" as const }
           : {}),
       }
     : {};

@@ -15,7 +15,7 @@ export interface V4Layout {
   c128StateBlock: number;
 }
 
-/** vLLM@ced6857a kv_cache_utils._approximate_gcd. Ties take the larger group. */
+/** vLLM@62d4bc3c kv_cache_utils._approximate_gcd. Ties take the larger group. */
 function target(layers: number[], lower: number) {
   let width = lower,
     best = Infinity;
@@ -74,7 +74,7 @@ export function v4Layout(
   };
 }
 
-/** vLLM@ced6857a v1/kv_cache_interface.py SlidingWindowSpec. A partial
+/** vLLM@62d4bc3c v1/kv_cache_interface.py SlidingWindowSpec. A partial
  * window can straddle a page, so the admission calculation reserves one
  * extra page. Recompute it for each candidate prompt length, including auto.
  */

@@ -414,10 +414,13 @@ export async function assertDiagramSvgsClean(page: Page, pageId: string): Promis
   expect(report.collisions, `${pageId}: SVG text collisions`).toEqual([]);
 }
 
-/**
- * Expands the collapsed `对照源码` details section and asserts the 4-version matrix
- * (`v0.30.0`, `v0.32.0rc`, `v0.34.0`, `main`) renders inside a valid table.
- */
+/** One aspect column followed by exactly two active version columns. */
+export async function assertActiveVersionMatrix(table: Locator): Promise<void> {
+  await expect(table).toBeVisible();
+  await expect(table.locator("thead th")).toHaveText([/\S/, /^v0\.34\.0(?:（主基线）)?$/, "main"]);
+  await expect(table).not.toContainText(/v0\.(?:30\.0|32\.0rc)/);
+}
+
 export async function expandAndVerifySourceMatrix(page: Page, pageId: string): Promise<Locator> {
   const details = page
     .locator("details")
@@ -430,11 +433,7 @@ export async function expandAndVerifySourceMatrix(page: Page, pageId: string): P
     await summary.click();
   }
   await expect(details, `${pageId}: 对照源码 expanded`).toHaveAttribute("open", "");
-  await expect(details, `${pageId}: contains v0.30.0`).toContainText("v0.30.0");
-  await expect(details, `${pageId}: contains v0.32.0rc`).toContainText("v0.32.0rc");
-  await expect(details, `${pageId}: contains v0.34.0`).toContainText("v0.34.0");
-  await expect(details, `${pageId}: contains main`).toContainText("main");
-  const versionMatrixCount = await details.locator("table").filter({ hasText: "v0.30.0" }).count();
-  expect(versionMatrixCount, `${pageId}: expected 4-column version matrix table`).toBeGreaterThan(0);
+  const matrix = details.locator("table").filter({ has: page.locator("th", { hasText: "v0.34.0" }) });
+  await assertActiveVersionMatrix(matrix.first());
   return details;
 }

@@ -3,7 +3,6 @@ import {
   type CouplingCheckInput,
   type CouplingRule,
   DEFAULT_RULE_VERSION,
-  isV034OrMain,
   isVersionSupported,
   type RuleMatch,
   type RuleVersion,
@@ -32,12 +31,12 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "张量并行（TP）All-Reduce / All-Gather 依赖机内 HCCS/UB 互联",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/model_executor/layers/linear.py#L608-L610`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/model_executor/layers/linear.py#L1775-L1776`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/model_executor/layers/vocab_parallel_embedding.py#L548-L555`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/model_executor/layers/logits_processor.py#L124-L134`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/model_executor/layers/linear.py#L628-L630`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/model_executor/layers/linear.py#L1850-L1851`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/model_executor/layers/vocab_parallel_embedding.py#L562-L568`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/model_executor/layers/logits_processor.py#L124-L134`,
     ],
     description:
       "ColumnParallel/RowParallel 层每层触发 2 次阻塞式 All-Reduce，并伴随词表与 logits All-Gather，要求高带宽机内 HCCS/UB 互联。",
@@ -64,8 +63,8 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "流水线并行（PP）采用异步 P2P Send/Recv 级间通信",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
-    sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/distributed/parallel_state.py#L1067-L1346`],
+    versions: ["v0.34.0", "main", "rfork"],
+    sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/distributed/parallel_state.py#L1087-L1366`],
     description:
       "Pipeline Parallelism 通过非阻塞 torch.distributed isend/irecv 张量字典在相邻 stage 间传递激活。",
     rationale: "P2P 级间通信比 TP All-Reduce 更耐受跨机 RoCE，但需要合理调优微批与分块以抑制流水线气泡。",
@@ -86,67 +85,19 @@ export const domain1Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d1-sp-pp-rms-norm-rewrite",
-    domain: "parallelism-moe",
-    title: "SP + PP>1 静默追加 +rms_norm 自定义算子（v0.30.0）",
-    judgment: "silent-rewrite",
-    evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "rfork"],
-    sources: [
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/vllm.py#L1877-L1899`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/compilation/passes/fusion/sequence_parallelism.py#L162-L179`,
-    ],
-    description:
-      "在 v0.30.0 (vllm@ced6857a) 中，PassConfig.enable_sp 与 PP>1 组合时会静默向 compilation_config.custom_ops 追加 '+rms_norm'（若显式禁用 '-rms_norm' 则告警可能报错）。",
-    rationale:
-      "SequenceParallelismPass 将 all_reduce -> rms_norm 改写为 reduce_scatter -> rms_norm -> all_gather，跨 PP 阶段依赖自定义 rms_norm。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      const pp = Math.max(1, input.ppSize ?? 1);
-      if (!input.enableSp || pp <= 1) return null;
-      const customOps = input.customOps ?? [];
-      if (customOps.includes("-rms_norm")) {
-        return {
-          ruleId: this.id,
-          domain: this.domain,
-          title: this.title,
-          version,
-          judgment: "warn",
-          evidenceLevel: this.evidenceLevel,
-          sources: this.sources,
-          message:
-            "PassConfig.enable_sp 叠加 PP>1 且 custom_ops 包含 '-rms_norm'，原生 rms_norm 不支持该组合，运行时极可能报错。",
-          remediation: "从 compilation_config.custom_ops 移除 '-rms_norm'，或关闭 SP / PP。",
-        };
-      }
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: "silent-rewrite",
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message:
-          "PassConfig.enable_sp 与 PP>1 组合时，框架会静默向 compilation_config.custom_ops 追加 '+rms_norm'。",
-        effectiveMutation: { customOpsAppended: "+rms_norm" },
-      };
-    },
-  },
-  {
     id: "d1-sp-pp-removed-in-main",
     domain: "parallelism-moe",
-    title: "上游 PassConfig.enable_sp 已在 main 分支移除",
+    title: "上游 PassConfig.enable_sp 已移除",
     judgment: "warn",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
-      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/compilation.py#L204-L237`,
-      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L859`,
+      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/compilation.py#L238-L271`,
+      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L979-L990`,
     ],
     description:
-      "上游 vllm@ba15685a (main) 已移除 PassConfig.enable_sp 与 SequenceParallelismPass (+rms_norm 改写)，仅保留 parallel_config.use_sequence_parallel_moe 与昇腾 FlashComm1。",
-    rationale: "v0.30.0 的 PassConfig.enable_sp 及 +rms_norm 注入规则在 main 分支不再适用。",
+      "上游已移除 PassConfig.enable_sp 与 SequenceParallelismPass，仅保留 parallel_config.use_sequence_parallel_moe 与昇腾 FlashComm1。",
+    rationale: "原有 +rms_norm 注入规则已不再适用。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (!input.enableSp) return null;
@@ -159,7 +110,7 @@ export const domain1Rules: readonly CouplingRule[] = [
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
         message:
-          "上游 vLLM main 已移除 PassConfig.enable_sp 及 PP>1 下的 '+rms_norm' 改写，请改用 use_sequence_parallel_moe 或昇腾 FlashComm1。",
+          "上游 vLLM 已移除 PassConfig.enable_sp 及 PP>1 下的 '+rms_norm' 改写，请改用 use_sequence_parallel_moe 或昇腾 FlashComm1。",
       };
     },
   },
@@ -169,12 +120,12 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "昇腾序列并行（SP）要求 tp_size > 1",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1437-L1439`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1071-L1083`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1724-L1726`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1050-L1080`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2009-L2011`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1132`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2083-L2085`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1133-L1163`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L758-L761`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
     ],
@@ -192,23 +143,24 @@ export const domain1Rules: readonly CouplingRule[] = [
         !input.useSequenceParallelMoe &&
         !isFlashcomm1Supported(input)
       ) {
-        // FlashComm1 alone logs warning and disables itself when unsupported in v0.30.0/main.
+        // FlashComm1 alone logs warning and disables itself when unsupported in v0.34.0/main.
         return null;
       }
-      const sources = isV034OrMain(version)
-        ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1724-L1726`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1050-L1080`,
-          ]
-        : version === "rfork"
+      const sources =
+        version === "main"
           ? [
-              `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L758-L761`,
-              `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2083-L2085`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1133-L1163`,
             ]
-          : [
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1437-L1439`,
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1071-L1083`,
-            ];
+          : version === "rfork"
+            ? [
+                `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L758-L761`,
+                `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
+              ]
+            : [
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2009-L2011`,
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1132`,
+              ];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -228,12 +180,12 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "MoE 模型开启昇腾序列并行要求 enable_expert_parallel=True",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1441-L1442`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1071-L1083`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1727-L1729`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1050-L1080`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2013-L2014`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1132`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2087-L2088`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1133-L1163`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L763-L765`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
     ],
@@ -246,20 +198,21 @@ export const domain1Rules: readonly CouplingRule[] = [
       const spActive =
         version === "rfork" ? Boolean(input.enableFlashcomm1) : Boolean(input.useSequenceParallelMoe);
       if (!spActive) return null;
-      const sources = isV034OrMain(version)
-        ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1727-L1729`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1050-L1080`,
-          ]
-        : version === "rfork"
+      const sources =
+        version === "main"
           ? [
-              `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L763-L765`,
-              `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L2087-L2088`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1133-L1163`,
             ]
-          : [
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1441-L1442`,
-              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1071-L1083`,
-            ];
+          : version === "rfork"
+            ? [
+                `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/platform.py#L763-L765`,
+                `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/utils.py#L861-L889`,
+              ]
+            : [
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L2013-L2014`,
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1132`,
+              ];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -279,11 +232,11 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "FlashComm1 不满足拓扑条件时告警并静默关闭",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L765-L780`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1031-L1068`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L865-L871`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L859-L874`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/patch/worker/patch_qwen3_5.py#L76-L116`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L877-L892`,
     ],
     description:
       "FlashComm1 仅在 MoE+EP (tp_size > 1，不限 pp_size) 或 Qwen3.5 Dense (tp_size > 1 且 pp_size == 1) 生效；否则告警并静默关闭。",
@@ -308,19 +261,19 @@ export const domain1Rules: readonly CouplingRule[] = [
   {
     id: "d1-flashcomm1-disables-quantized-ar",
     domain: "parallelism-moe",
-    title: "FlashComm1/SP 静默关闭 quantized_all_reduce_config（main）",
+    title: "FlashComm1/SP 静默关闭 quantized_all_reduce_config",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L856-L884`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L876-L887`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L877-L905`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/patch/platform/patch_parallel_config.py#L7-L28`,
-      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L229`,
-      `vllm@${VERIFIED_COMMITS.vllmMainFetched}:vllm/config/parallel.py#L128-L146`,
-      `vllm@${VERIFIED_COMMITS.vllmMainFetched}:vllm/config/parallel.py#L332`,
+      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L128-L146`,
+      `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L332`,
     ],
     description:
-      "vllm-ascend main (8d6180e2) 下激活 FlashComm1 + use_sequence_parallel_moe（含 DP=1，不限 pp_size）会静默将 quantized_all_reduce_config.enable 置为 False。",
+      "v0.34.0 与 main 下激活 FlashComm1 + use_sequence_parallel_moe（含 DP=1，不限 pp_size）会静默将 quantized_all_reduce_config.enable 置为 False。",
     rationale:
       "序列并行以 Reduce-Scatter/All-Gather 取代 TP All-Reduce，int8 量化 All-Reduce 包装器不会被触发。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
@@ -353,10 +306,10 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "跨机 RoCE 下 MoE 禁止同时开启 PP>1 与 DP>1（无启动校验）",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L438-L440`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L430-L432`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L421-L423`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:docs/source/user_guide/feature_guide/pipeline_parallel.md#L421-L423`,
     ],
     description:
       "跨机 RoCE 部署 MoE 时，MoeDistributeDispatch 不支持同时开启 PP > 1 与 DP > 1，且无 Python 启动期校验。",
@@ -389,14 +342,14 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "MegaMoe 配置不满足约束时 `enable_fused_mc2` 静默重置为 0",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L664-L670`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L856-L859`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_forward_context.py#L87-L97`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L781-L798`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L931-L935`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_forward_context.py#L87-L97`,
     ],
     description:
-      "当请求 MegaMoe（enable_fused_mc2=2，或 main 分支为 3）且硬件支持 is_mega_moe_supported()，但 _is_megamoe_supported_by_config(vc) 为 False 时，AscendConfig 静默将 enable_fused_mc2 重置为 0。",
+      "当请求 MegaMoe（enable_fused_mc2=2 或 3）且硬件支持 is_mega_moe_supported()，但 _is_megamoe_supported_by_config(vc) 为 False 时，AscendConfig 静默将 enable_fused_mc2 重置为 0。",
     rationale: "在不兼容配置形态下静默回退 MegaMoe 融合 MC2，避免直接触发启动报错。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
@@ -415,53 +368,21 @@ export const domain1Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d1-fused-mc2-3-main-only",
-    domain: "parallelism-moe",
-    title: "enable_fused_mc2=3 仅限 main 分支（v0.30.0 启动断言报错）",
-    judgment: "error",
-    evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "rfork"],
-    sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L664-L670`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L841`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L774-L789`,
-    ],
-    description:
-      "v0.30.0（c09d3e20）中 enable_fused_mc2 仅允许 0、1（dispatch_ffn_combine）或 2（MegaMoe）；传入 3 会触发 assert self.enable_fused_mc2 in (0, 1)。模式 3（MegaMoe + 共享专家融合）仅在 main@8d6180e2 支持。",
-    rationale: "防止将 main 分支的 enable_fused_mc2=3 配方迁移到 v0.30.0 时在启动阶段抛出 AssertionError。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      if (input.enableFusedMc2 !== 3) return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message: `AssertionError: ${version} 不支持 enable_fused_mc2=3（仅允许 0 / 1[dispatch_ffn_combine] / 2[MegaMoe]，取值 3 的共享专家融合仅限 main@8d6180e2）。`,
-        remediation:
-          "在 v0.30.0 中改用 enable_fused_mc2=2（MegaMoe）或 1（dispatch_ffn_combine），或切换到 main 分支。",
-      };
-    },
-  },
-  {
     id: "d1-dp-ep-moe-comm-strategy",
     domain: "parallelism-moe",
     title: "DP + EP 四族昇腾硬件 MoE 通信策略分派",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L281-L342`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_forward_context.py#L243-L414`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_forward_context.py#L259-L461`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L428-L519`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_forward_context.py#L240-L455`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_forward_context.py#L240-L455`,
     ],
     description:
       "按硬件族（A2 / A3 / 310P / A5）、LoRA 覆写、动态 MC2 容量上限与版本差异选择 ALLGATHER / MC2 / FUSED_MC2 / ALLTOALL。",
     rationale:
-      "v0.30.0 的 A5 误用含 PP 的 world_size_across_dp，main 已修正为 world_size_across_dp // pp_size。",
+      "rfork 的 A5 误用含 PP 的 world_size_across_dp，社区版已修正为 world_size_across_dp // pp_size。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (!input.isMoe) return null;
@@ -475,7 +396,7 @@ export const domain1Rules: readonly CouplingRule[] = [
         evidenceLevel: this.evidenceLevel,
         sources: result.sources,
         message: result.usedWorldSizeAcrossDpBug
-          ? `${result.reason}（注意：v0.30.0 A5 误用含 PP 的 world_size_across_dp；main 已修正为 world_size_across_dp // pp_size。）`
+          ? `${result.reason}（注意：rfork A5 误用含 PP 的 world_size_across_dp；社区版已修正为 world_size_across_dp // pp_size。）`
           : result.reason,
         effectiveMutation: {
           moeCommMethod: result.method,
@@ -490,12 +411,12 @@ export const domain1Rules: readonly CouplingRule[] = [
     title: "空闲 DP 组须执行 Dummy Batch 集合通信同步",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/v1/engine/core.py#L2204-L2227`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/parallel.py#L770-L779`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py#L1278-L1281`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L194-L197`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/v1/engine/core.py#L2774-L2797`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L951-L959`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py#L1398-L1403`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/developer_guide/Design_Documents/balance_schedule_refactor.md#L198-L201`,
     ],
     description:
       "dp_size > 1 且任一 DP 组存在未完成请求时，空闲 DP rank 必须执行 execute_dummy_batch() (_dummy_run) 以防止 EP/DP 集合通信死锁。",
@@ -519,17 +440,19 @@ export const domain1Rules: readonly CouplingRule[] = [
   {
     id: "d1-quantized-ar-constraints",
     domain: "parallelism-moe",
-    title: "quantized_all_reduce_config 仅支持 Atlas A2、tp_size <= 8 且 min_numel >= 1（main）",
+    title: "量化 All-Reduce 的设备、TP 规模与 min_numel 约束",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L427-L454`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L2047`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/distributed/device_communicators/quantized_all_reduce.py#L87-L96`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L401-L451`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L2166`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L402-L452`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L106-L113`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L166-L173`,
     ],
     description:
-      "main@8d6180e2 中 QuantizedAllReduceConfig 要求 min_numel >= 1 且启用时 tensor_parallel_size <= 8（否则抛 ValueError），并在构造 QuantizedAllReduce 时要求设备为 Atlas A2（否则抛 RuntimeError）。",
+      "QuantizedAllReduceConfig 要求 min_numel >= 1，int8 模式要求 TP <= 8，MXFP8 模式要求 Atlas A5。",
     rationale:
       "对称 int8 规约防溢出量化预算为 max_q = 127 // world_size（TP>8 动态范围不足），且收支平衡仅在 Atlas A2 HCCS 上完成标定。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
@@ -553,15 +476,22 @@ export const domain1Rules: readonly CouplingRule[] = [
             tp > 1,
         );
         if (!moeSpSilentlyDisables) {
-          if (tp > 8) {
-            errors.push(
-              `ValueError: quantized_all_reduce_config 仅支持 tensor_parallel_size <= 8（当前 TP=${tp}，127 // world_size 有效量化台阶不足）`,
-            );
-          }
-          if (input.hardwareFamily !== undefined && input.hardwareFamily !== "A2") {
-            errors.push(
-              `RuntimeError: quantized_all_reduce_config 在 main@8d6180e2 仅支持 Atlas A2，当前硬件族 ${input.hardwareFamily} 实例化通信器时会直接报错`,
-            );
+          const dtype = input.quantizedAllReduceDtype ?? (input.hardwareFamily === "A5" ? "mxfp8" : "int8");
+          if (dtype === "mxfp8") {
+            if (input.hardwareFamily && input.hardwareFamily !== "A5") {
+              errors.push("ValueError: quant_dtype='mxfp8' 要求 Atlas A5");
+            }
+            if (![1, 2, 4, 8].includes(tp)) errors.push(`ValueError: MXFP8 要求 TP=1/2/4/8（当前 TP=${tp}）`);
+          } else {
+            if (tp > 8) errors.push(`ValueError: int8 要求 tensor_parallel_size <= 8（当前 TP=${tp}）`);
+            if (input.hardwareFamily === "A5" && input.quantizedAllReduceMinNumel === undefined) {
+              errors.push("ValueError: Atlas A5 的 int8 模式要求显式设置 min_numel");
+            }
+            if (input.hardwareFamily && !["A2", "A5"].includes(input.hardwareFamily)) {
+              errors.push(
+                `RuntimeError: int8 量化规约仅支持 Atlas A2/A5，当前硬件族为 ${input.hardwareFamily}`,
+              );
+            }
           }
         }
       }
@@ -575,8 +505,7 @@ export const domain1Rules: readonly CouplingRule[] = [
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
         message: `${errors.join("；")}。`,
-        remediation:
-          "仅在 Atlas A2 且 TP <= 8、min_numel >= 1（推荐默认 16777216 即 32 MiB，仅含 enable 与 min_numel 两个子键）下启用 quantized_all_reduce_config。",
+        remediation: "请按硬件选择量化类型与 TP 规模，或关闭 quantized_all_reduce_config.enable。",
       };
     },
   },
@@ -590,9 +519,9 @@ export const domain1Rules: readonly CouplingRule[] = [
     versions: ["v0.34.0", "main"],
     sources: [
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L733`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L939-L1090`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1146-L1176`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1056`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1140-L1177`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ops/fused_moe/shared_experts.py#L270-L297`,
     ],
     description:
       "enable_fused_mc2=3 先将 megamoe_shared_expert_fusion 置为 True（enable_fused_mc2=2 则将其覆写回 False），在不支持 CANN_MEGAMOE_SHARED_EXPERT_FUSION 的硬件（Atlas A2 / 310P）或含 routed_expert_hidden_size 的 Latent-MoE 上（即使缺少 cann_ops_transformer）仍直接抛 NotImplementedError；在 A5 (MXFP) / A3 (INT8) 且 TP>1 未开 enable_shared_expert_dp 时回退独立共享专家前向。",

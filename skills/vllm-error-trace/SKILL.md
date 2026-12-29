@@ -16,7 +16,7 @@ description: 排查 vLLM 和 vllm-ascend 的报错：支持零克隆独立模式
     - `wiki_search` / `wiki_get_page` / `wiki_neighbors`：查询源码钉点知识库与版本边界；
     - `ascend_lint_serve_cmd`：对用户 `vllm serve` 命令做单机或 P/D 静态体检；
     - `ascend_reconcile_startup_log`：把实机启动日志与理论显存预算逐项对账；
-    - `ascend_evaluate_workbench` / `ascend_plan_deploy`：核验多卡并行、显存余量与 4 版本官方支持矩阵。
+    - `ascend_evaluate_workbench` / `ascend_plan_deploy`：核验多卡并行、显存余量与双版本官方支持矩阵。
   - 若当前环境未位于 `infra-lab` 仓库中，在线检索 GitHub issue / PR 与版本核验可使用本机可用的只读工具（例如 `gh` CLI 或只读 web 查询），同样遵守下文的证据完整性、脱敏与版本祖先判准。
 - **模式 B · 仓内模式（检测到本地 `infra-lab` 仓库时启用）**：
   - 先检查当前工作目录（或可选向上查找目录树）是否存在 `package.json` 且含 `wiki/github-trace.config.json`；切勿因找不到仓库根而直接放弃排障，找不到时自动切回模式 A！
@@ -39,6 +39,10 @@ description: 排查 vLLM 和 vllm-ascend 的报错：支持零克隆独立模式
 8. **形成结论。** 给出最可能原因及匹配条件、已证实的解决办法或绕过、PR 和版本核验、仍缺的现场信息。只有社区建议就明确标为建议；不自动执行升级、打补丁或修改服务参数。
 
 ## 版本核验
+
+知识库的活跃双版本窗口以 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`）为基线，以 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）为滚动对照。`v0.34.0` 起无条件使用 Model Runner V2（MRV2），无需建议用户切换执行器。旧链接或工作台输入自动转至基线时，按来源提示保留原版本，排障仍以用户实际构建为准。
+
+RFork（例外 A）区分 `main@d9945916` 与归档快照 `9228f19e`。GLM-5.3-Flash 绑定算例（例外 B）沿用 `vllm-ascend@db701c1f` 和 `vllm@0fc695fc`。例外 C（`ascend-910b3-measured`）的 `wiki/sources/ascend-910b3-measured-baseline.md` 保持 `verified: []`，Stage 4 复测前，910B3 实测数字和图表仅可作为原测试环境的证据。
 
 仓内使用 `verify --repo <仓库> --fix <完整修复SHA> --target <准确tag或commit> --refresh`；独立模式使用 GitHub compare API / `git merge-base --is-ancestor` 等价核验。优先用户运行构建的 commit；`vllm` 的 PR 只和 `vllm` 的版本比较，不能拿 `vllm-ascend` 的同号版本代替。
 

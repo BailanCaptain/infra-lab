@@ -5,8 +5,8 @@
  *   - 全部原样（位置没变，或整段挪了行号）→ 低风险，但仍要人扫一眼（数出来的 [D] 结论不在所引行里）；
  *   - 有一条变了或文件没了 → 列进清单，要人对着新版本的源码看。
  * 看完、该写的版本差异写进正文之后，用 `--mark <id,id>` 把 --to 记进这些页的 `verified`，页头才显示这个版本。
- * 默认比的是 vllm-ascend 的 releases/v0.30.0 → releases/v0.32.0rc，以及与之配套的上游
- * vLLM releases/v0.30.0 → releases/v0.32.0。
+ * 默认比的是 vllm-ascend 的 releases/v0.34.0 → main，以及与之配套的上游
+ * vLLM releases/v0.34.0 → main。
  * `--ignore-verified`：忽略 frontmatter `verified` 跳过列表（例如升级 `main` 钉点后重检全库已标 `main` 的页面）。
  * `--init`：把每页来源里已经引用到的版本记进 `verified`（一页引了哪个版本的源码，就是对过哪个版本）。
  * 它只看所引的源码行：新版本**新增**的行为它看不见，文档 URL 也不比。
@@ -27,8 +27,8 @@ const many = (name: string) =>
 const root = process.cwd();
 const roots = configuredRepoRoots(root);
 const refs = configuredRefs(root);
-const primaryFrom = one("--from") ?? "releases/v0.30.0";
-const primaryTo = one("--to") ?? "releases/v0.32.0rc";
+const primaryFrom = one("--from") ?? "releases/v0.34.0";
+const primaryTo = one("--to") ?? "main";
 
 function companionVllmRef(ascendRef: string): string | undefined {
   const vllmRefs = refs.vllm ?? {};

@@ -757,13 +757,13 @@ describe("retrieve · 口语化症状查询召回与参数/报错无回退", () 
         text: "## 一句话\n配置 --kv-cache-dtype int8。",
       },
       {
-        id: "profiling-chunk-config",
-        title: "profiling_chunk_config",
+        id: "dynamic-chunked-pp",
+        title: "动态分块流水线并行",
         aliases: ["CPP"],
-        summary: "长序列激活探测分块。",
+        summary: "按流水线负载动态分块。",
         chapters: ["11"],
         evidence: "C",
-        text: "## 一句话\n自动探测分块预算。",
+        text: "## 一句话\n调节流水线分块预算。",
       },
       {
         id: "mooncake-connector",
@@ -816,7 +816,7 @@ describe("retrieve · 口语化症状查询召回与参数/报错无回退", () 
       "W1123 07:23:51.968192 7379 transfer_executor_base.cpp:64] Dest buffer device_id=1 >= endpoint count 1";
     const adxlHits = retrieve(adxlLog, alignIdx);
     expect(adxlHits[0]?.id).toBe("mooncake-connector");
-    expect(retrieve("CPP 分块配置是什么", alignIdx)[0]?.id).toBe("profiling-chunk-config");
+    expect(retrieve("CPP 分块配置是什么", alignIdx)[0]?.id).toBe("dynamic-chunked-pp");
     expect(retrieve(adxlLog, restored)).toEqual(adxlHits);
 
     // 3. 初学者大白话查询（第一个字慢后面吐字快、凑批 vs 温度 0 凑批差异）精准分流且前后端一致
@@ -1358,11 +1358,11 @@ describe("S1：独立 2 字母领域缩写召回、短词主概念页 #1 排序�
   it("Track-A Red-Team 回归：P1-2 无标点断言/版本号澄清、P2-6 >8 页词首截断、P2-7 w8/fp/bf/mx 精度短词、P2-8 全角与零宽字符", () => {
     // P1-2: 无句尾标点的陈述断言必须判未引用，含版本号点号的纯澄清问句放行
     expect(citationCheck("TP 将一个张量分片")).toMatchObject({ cited: false, selfDeclaredUncovered: false });
-    expect(citationCheck("What does v0.30 mean?")).toMatchObject({
+    expect(citationCheck("What does v0.34 mean?")).toMatchObject({
       cited: true,
       selfDeclaredUncovered: false,
     });
-    expect(citationCheck("你是想看 v0.30.0 的实现，还是 main 分支？")).toMatchObject({
+    expect(citationCheck("你是想看 v0.34.0 的实现，还是 main 分支？")).toMatchObject({
       cited: true,
       selfDeclaredUncovered: false,
     });
@@ -1528,7 +1528,7 @@ describe("search index fast envelope validation & named-topic substring pre-chec
     expect(shouldPruneBodyOnlyTerm("脊点")).toBe(false);
     expect(shouldPruneBodyOnlyTerm("0x26")).toBe(false);
     expect(shouldPruneBodyOnlyTerm("507015")).toBe(false);
-    expect(shouldPruneBodyOnlyTerm("c09d3e20")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("4fdaeb39")).toBe(false);
     expect(shouldPruneBodyOnlyTerm("w8")).toBe(false);
     expect(shouldPruneBodyOnlyTerm("l1")).toBe(false);
 

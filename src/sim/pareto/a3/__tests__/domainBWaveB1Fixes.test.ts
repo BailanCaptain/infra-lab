@@ -222,7 +222,7 @@ describe("Domain B Wave B1/B2 Core Regressions", () => {
       overrides: {
         topology: "mixed",
         cardId: "a2-64g",
-        version: "v0.30.0",
+        version: "main",
         tpSize: 1,
         totalDeviceGiB: 60.96,
       },
@@ -236,7 +236,7 @@ describe("Domain B Wave B1/B2 Core Regressions", () => {
         model: a.model.displayName,
         topology: "mixed",
         card_id: "a3-die64g",
-        version: "v0.30.0",
+        version: "main",
         total_device_gib: 60.96,
         boundary: "client",
         quantile: "linear",
@@ -355,5 +355,93 @@ describe("Domain B Wave B1/B2 Core Regressions", () => {
     const ctxAct1 = buildMeasurementContext(act1, load, rtJobs);
     const ctxAct2 = buildMeasurementContext(act2, load);
     expect(ctxAct1.fingerprint).toBe(ctxAct2.fingerprint);
+  });
+});
+
+describe("Ascend scheduler and runner constraints", () => {
+  const axis = { kind: "closed", concurrency: 4 } as const;
+  const model = { presetId: "qwen3-8b" };
+  const serve = "vllm serve Qwen/Qwen3-8B --max-model-len 8192";
+  const scheduler = (batch: boolean) =>
+    ` --additional-config '{"scheduler_config":{"short_request_first_config":{"enabled":true},"batch_job_sched_config":{"enabled":${batch}}}}'`;
+
+  it.each(["v0.34.0", "main"] as const)("checks SRF at deployment and sweep on %s", (version) => {
+    for (const [option, batch, reason] of [
+      ["--scheduling-policy priority", false, "FCFS"],
+      ["", true, "batch_job_sched_config"],
+      [`--kv-transfer-config '{"kv_role":"kv_consumer"}'`, false, "kv_consumer"],
+    ] as const) {
+      const report = evaluateWorkbenchDeployment({
+        model,
+        scriptText: serve + scheduler(batch) + " " + option,
+        overrides: { version },
+      });
+      expect(report.canBoot).toBe(false);
+      expect(report.blockerKind).toBe("boot-config");
+      expect(report.blockerHeadline).toContain(reason);
+      const cap = resolveCapability(report, axis);
+      expect(cap.kind).toBe("blocked");
+      expect(cap.reasons).toContain(report.blockerHeadline);
+    }
+    for (const role of ["kv_producer", "kv_both"]) {
+      const scriptText =
+        serve + scheduler(false) + ` --scheduling-policy fcfs --kv-transfer-config '{"kv_role":"${role}"}'`;
+      const report = evaluateWorkbenchDeployment({ model, scriptText, overrides: { version } });
+      expect(report.effectiveConfig.shortRequestFirst?.enabled).toBe(true);
+      expect(report.canBoot).toBe(true);
+      expect(resolveCapability(report, axis).kind).not.toBe("blocked");
+    }
+  });
+
+  it("resolves top-level scheduler fallbacks and gives nested config precedence", () => {
+    const legacy = {
+      short_request_first_config: { enabled: true },
+      batch_job_sched_config: { enabled: true },
+    };
+    const fromConfig = (config: object) =>
+      evaluateWorkbenchDeployment({
+        model,
+        scriptText: `${serve} --additional-config '${JSON.stringify(config)}'`,
+      });
+    expect(fromConfig(legacy).blockerHeadline).toContain("batch_job_sched_config");
+    const disabled = fromConfig({
+      ...legacy,
+      scheduler_config: { short_request_first_config: { enabled: false } },
+    });
+    expect(disabled.canBoot).toBe(true);
+    expect(disabled.effectiveConfig.shortRequestFirst?.enabled).toBe(false);
+    expect(resolveCapability(disabled, axis).kind).not.toBe("blocked");
+  });
+
+  it.each(["0", "1"])("ignores legacy runner=%s and reports the HIF8 capacity fallback", (value) => {
+    const audit = parseWorkbenchScript(
+      `export VLLM_USE_V2_MODEL_RUNNER=${value}\n${serve} --kv-cache-dtype hif8`,
+    );
+    expect(audit.warnings.join(" ")).toMatch(/VLLM_USE_V2_MODEL_RUNNER.*v0.34.0.*MRV2/);
+    expect(audit.warnings.join(" ")).toMatch(/hif8.*KV.*auto/);
+    expect(audit.extractedOverrides.useV2ModelRunner).toBeUndefined();
+    expect(audit.extractedOverrides.kvCacheDtype).toBe("auto");
+  });
+
+  it("omits the runner toggle from every pack file and SRF from decode", () => {
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: GLM52_CHALLENGE_ID },
+      overrides: { ...DEPLOYMENT_DEFAULTS, ...DUAL_DECODE, shortRequestFirst: { enabled: true } },
+    });
+    for (const useV2ModelRunner of [false, true]) {
+      const files = unpackTar(
+        deployPackTar({ ...report, effectiveConfig: { ...report.effectiveConfig, useV2ModelRunner } }),
+      );
+      expect([...files.values()].join(" ")).not.toContain("VLLM_USE_V2_MODEL_RUNNER");
+      const motor = JSON.parse(files.get("motor/user_config.json")!);
+      expect(
+        motor.motor_engine_prefill_config.engine_config.additional_config.scheduler_config
+          .short_request_first_config.enabled,
+      ).toBe(true);
+      expect(
+        motor.motor_engine_decode_config.engine_config.additional_config?.scheduler_config
+          ?.short_request_first_config,
+      ).toBeUndefined();
+    }
   });
 });

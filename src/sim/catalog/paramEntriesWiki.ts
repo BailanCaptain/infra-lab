@@ -11,53 +11,28 @@ import {
   type UnifiedParamVersionSupport,
 } from "./types";
 
-const VA030 = VERIFIED_COMMITS.vllmAscendV030;
-const VA032 = VERIFIED_COMMITS.vllmAscendV032;
 const VA034 = VERIFIED_COMMITS.vllmAscendV034;
 const VAMAIN = VERIFIED_COMMITS.vllmAscendMain;
 
 const ALL_SUPPORTED = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
-  "v0.34.0": "supported",
-  main: "supported",
-} as const satisfies Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>;
-
-const V032_PLUS = {
-  "v0.30.0": "absent",
-  "v0.32.0rc": "supported",
-  "v0.34.0": "supported",
-  main: "supported",
-} as const satisfies Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>;
-
-const V034_PLUS = {
-  "v0.30.0": "absent",
-  "v0.32.0rc": "absent",
   "v0.34.0": "supported",
   main: "supported",
 } as const satisfies Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>;
 
 const MAIN_ONLY = {
-  "v0.30.0": "absent",
-  "v0.32.0rc": "absent",
   "v0.34.0": "absent",
   main: "supported",
 } as const satisfies Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>;
 
-const V030_V032_ONLY = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
-  "v0.34.0": "absent",
+const RELEASE_ONLY = {
+  "v0.34.0": "supported",
   main: "absent",
 } as const satisfies Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>;
-
 function uniformDefaults(
   status: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>>,
   value: UnifiedParamDefaultValue,
 ): Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>> {
   return {
-    "v0.30.0": status["v0.30.0"] === "supported" ? value : null,
-    "v0.32.0rc": status["v0.32.0rc"] === "supported" ? value : null,
     "v0.34.0": status["v0.34.0"] === "supported" ? value : null,
     main: status.main === "supported" ? value : null,
   };
@@ -149,12 +124,12 @@ function makeStairParam(
     defaultVal,
     ...(opts?.silentRewriteIds ? { silentRewriteIds: opts.silentRewriteIds } : {}),
     summaryZh,
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L215-L230`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L216-L231`,
   });
 }
 
 /**
- * Canonical definitions for all 45 dedicated parameter reference pages in `wiki/params/*.md`.
+ * Canonical definitions for all 54 dedicated parameter reference pages in `wiki/params/*.md`.
  * Every entry's version support, default expression, owner class, and config path are
  * locked 1-to-1 against `wiki/params/*.md` by `unifiedAscendCatalog.test.ts`.
  */
@@ -178,7 +153,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: 0,
     summaryZh: "MoE 非融合 MC2 combine 阶段通信量化模式覆盖开关（0/2/3/4）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L588`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L691`,
   }),
   makeStairParam(
     "cross_node_transfer_limit",
@@ -203,7 +178,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: true,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
     summaryZh: "NPU Worker 启动期基于硬件 NUMA 亲和性执行 CPU 绑核（默认 True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L565`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L667`,
   }),
   buildEntry({
     canonicalName: "additional_config.enable_force_eplb",
@@ -216,7 +191,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     summaryZh: "压测专用：丢弃真实路由 topk_ids 改为按 ep_rank 轮转（破坏精度，严禁生产开启）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L579`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L684`,
   }),
   buildEntry({
     canonicalName: "additional_config.enable_fused_mc2",
@@ -232,7 +207,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     couplingPredicateIds: ["cp-fused-mc2-3-a5-only", "cp-mc2-hierarchy-fused-mutex"],
     summaryZh:
       "MoE 通算融合大算子开关（0 关闭；1 DispatchFFNCombine；2 MegaMoE；3 A5 MXFP / A3 INT8 共享专家融合）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L604`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L715`,
   }),
   buildEntry({
     canonicalName: "additional_config.enable_mlapo",
@@ -245,7 +220,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: true,
     summaryZh: "DeepSeek MLA / SFA 前序融合大算子 MLAPO（aclnnMlaProlog）主开关（默认 True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L608`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L720`,
   }),
   buildEntry({
     canonicalName: "additional_config.ascend_compilation_config.enable_npugraph_ex",
@@ -259,9 +234,9 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: true,
     supportedSocs: NPU_HIGH_END_SOCS,
     silentRewriteIds: ["sr-npugraph-ex-graph-or-310p"],
-    couplingPredicateIds: ["cp-npugraph-ex-downgrade", "cp-static-kernel-requires-npugraph-ex"],
-    summaryZh: "启用 NPUGraphEx FX 整图编译与 ACLGraph 协同（默认 True；非全图或 310P 静默置 False）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L122`,
+    couplingPredicateIds: ["cp-npugraph-ex-downgrade"],
+    summaryZh: "启用 NPUGraphEx FX 整图编译与 ACLGraph 协同（默认 True；NONE 或 310P 静默置 False）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L130`,
   }),
   buildEntry({
     canonicalName: "additional_config.enable_pcp_embedding_lmhead_weight_sharding",
@@ -274,7 +249,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: true,
     summaryZh: "PCP > 1 时按 TP × PCP 网格切分 embed_tokens 与 lm_head 词表权重（默认 True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L583`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L686`,
   }),
   buildEntry({
     canonicalName: "additional_config.enable_pcp_o_proj_weight_sharding",
@@ -286,7 +261,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: true,
     summaryZh: "PCP > 1 时按 PCP 组切分 o_proj 权重，每卡常驻 1/pcp_size（默认 True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L582`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L685`,
   }),
   buildEntry({
     canonicalName: "additional_config.ascend_compilation_config.enable_static_kernel",
@@ -300,9 +275,9 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: false,
     supportedSocs: NPU_HIGH_END_SOCS,
     silentRewriteIds: ["sr-static-kernel-cleared-without-full-graph"],
-    couplingPredicateIds: ["cp-static-kernel-requires-npugraph-ex"],
-    summaryZh: "ACLGraph 捕获期预编译 Static Kernel 静态二进制算子（依赖 enable_npugraph_ex=True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L123`,
+    couplingPredicateIds: ["cp-super-kernel-requires-static"],
+    summaryZh: "ACLGraph 捕获期预编译 Static Kernel 静态二进制算子。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L131`,
   }),
   buildEntry({
     canonicalName: "additional_config.ascend_compilation_config.enable_super_kernel",
@@ -316,8 +291,9 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: false,
     supportedSocs: NPU_HIGH_END_SOCS,
     silentRewriteIds: ["sr-super-kernel-inherits-static"],
+    couplingPredicateIds: ["cp-super-kernel-requires-static"],
     summaryZh: "第三级图编译融合 Super Kernel（省略时继承 enable_static_kernel）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L124`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L132`,
   }),
   buildEntry({
     canonicalName: "additional_config.expert_offload_config",
@@ -326,11 +302,11 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "expert_offload_config",
     ownerClass: "AscendConfig",
     valueType: "json",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: "ExpertOffloadConfig()",
     supportedSocs: ["950DT"],
     summaryZh: "v0.34.0+ 单卡 MoE 专家权重卸载配置（支持 Ascend 950DT）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L640`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L749`,
   }),
   buildEntry({
     canonicalName: "additional_config.eplb_config.expert_placement_path",
@@ -340,10 +316,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     ownerClass: "EplbConfig",
     valueType: "string",
     schemaFieldSpec: "optStr",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: null,
     summaryZh: "v0.34.0+ EPLB 专家摆放快照 JSON 文件路径（dynamic 导出 / static 导入）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L258`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L299`,
   }),
   buildEntry({
     canonicalName: "additional_config.finegrained_tp_config",
@@ -355,7 +331,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: "FinegrainedTPConfig()",
     summaryZh: "MoE PD 解码节点细粒度按模块张量并行子配置对象。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L622`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L744`,
   }),
   buildEntry({
     canonicalName: "additional_config.fp8_mode",
@@ -365,11 +341,11 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     ownerClass: "AscendConfig",
     valueType: "enum",
     schemaFieldSpec: ["mxfp8", "native"],
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: "mxfp8",
     supportedSocs: ["950DT"],
     summaryZh: "v0.34.0+ Ascend 950 原生分块 FP8 检查点执行模式（mxfp8 / native）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L636`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L730`,
   }),
   buildEntry({
     canonicalName: "additional_config.ascend_compilation_config.fuse_norm_quant",
@@ -383,7 +359,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: true,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
     summaryZh: "FX 图 Pass 融合 AddRMSNorm 与激活量化算子（默认 True）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L125`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L133`,
   }),
   buildEntry({
     canonicalName: "additional_config.gdn_internal_prefill_checkpoints",
@@ -393,10 +369,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "gdn_internal_prefill_checkpoints",
     ownerClass: "AscendConfig",
     valueType: "bool",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     summaryZh: "v0.34.0+ 门控增量网络（GDN）Prefill 内部检查点开关（默认 False）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L634`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L754`,
   }),
   buildEntry({
     canonicalName: "additional_config.kv_pool_range_debug",
@@ -406,10 +382,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "kv_pool_range_debug",
     ownerClass: "AscendConfig",
     valueType: "bool",
-    statusByVersion: V032_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
-    summaryZh: "v0.32.0rc+ KV Pool 逐层区间审计日志开关（替代旧 VLLM_ASCEND_KVPOOL_RANGE_DEBUG）。",
-    source: `vllm-ascend@${VA032}:vllm_ascend/ascend_config.py#L618`,
+    summaryZh: "KV Pool 逐层区间审计日志开关（替代旧 VLLM_ASCEND_KVPOOL_RANGE_DEBUG）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L682`,
   }),
   buildEntry({
     canonicalName: "derived.kvpp_config",
@@ -423,7 +399,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: "KVPPConfig(size=1)",
     summaryZh: "由 enable_kvpp 与 TP×PCP 自动派生的只读内部子配置（手写会被工厂剥离）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L630`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L748`,
   }),
   makeStairParam(
     "load_risk_quantile",
@@ -449,13 +425,13 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     isInternalDerived: true,
     valueType: "bool",
     schemaFieldSpec: "bool",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     supportedSocs: ["950DT", "A3"],
     couplingPredicateIds: ["cp-fused-mc2-3-a5-only"],
     summaryZh:
       "v0.34.0+ 内部派生布尔标志：由 enable_fused_mc2=3 自动置真（支持 Atlas A5 MXFP 与 Atlas A3 INT8）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L631`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L719`,
   }),
   buildEntry({
     canonicalName: "additional_config.eplb_config.mode",
@@ -465,10 +441,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     ownerClass: "EplbConfig",
     valueType: "enum",
     schemaFieldSpec: ["dynamic", "static"],
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: "dynamic",
     summaryZh: "v0.34.0+ EPLB 运行模式开关（dynamic 在线重排 / static 离线快照摆放）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L256`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L297`,
   }),
   buildEntry({
     canonicalName: "additional_config.multistream_engram_overlap",
@@ -482,7 +458,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: "A5:true / others:false",
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
     summaryZh: "Engram 条件记忆查表与通信辅助流异步重叠（A5 默认 True，其余默认 False）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L567-L573`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L673`,
   }),
   buildEntry({
     canonicalName: "additional_config.multistream_overlap_shared_expert",
@@ -497,7 +473,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     silentRewriteIds: ["sr-multistream-shared-expert-disabled-by-fused-mc2"],
     couplingPredicateIds: ["cp-multistream-shared-expert-mix-placement-mutex"],
     summaryZh: "MoE 共享专家拆分到辅助流与路由专家通信并行重叠（默认 False）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L575`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L679`,
   }),
   buildEntry({
     canonicalName: "additional_config.npu_op_timeout_seconds",
@@ -510,7 +486,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: 60,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
     summaryZh: "main 分支容错模式下 NPU 算子与 HCCL 通信超时秒数（默认 60，下限 1）。",
-    source: `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L698`,
+    source: `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L748`,
   }),
   makeStairParam(
     "placement_search_backtrack_limit",
@@ -520,18 +496,143 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     "STAIR 约束 LPT 摆放回溯预算上限（默认 32，范围 0–64）。",
   ),
   buildEntry({
-    canonicalName: "additional_config.scheduler_config.profiling_chunk_config.enabled",
-    name: "profiling_chunk_config",
-    knobId: "cfg_profiling_chunk",
-    wikiParamPageId: "profiling-chunk-config",
-    additionalConfigPath: "scheduler_config.profiling_chunk_config.enabled",
-    ownerClass: "ProfilingChunkConfig",
-    valueType: "bool",
+    canonicalName: "additional_config.ascend_compilation_config",
+    name: "ascend_compilation_config",
+    wikiParamPageId: "ascend-compilation-config-96a1ca690f23",
+    additionalConfigPath: "ascend_compilation_config",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "图编译与 FX 融合子配置对象（AscendCompilationConfig）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L733`,
+    valueType: "json",
+    defaultVal: null,
     omitSchemaType: true,
-    statusByVersion: V030_V032_ONLY,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.ascend_warmup_config",
+    name: "ascend_warmup_config",
+    wikiParamPageId: "ascend-warmup-config-67c96ed9ab5c",
+    additionalConfigPath: "ascend_warmup_config",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "启动期预热子配置对象（AscendWarmupConfig）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L735`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.kv_trace",
+    name: "kv_trace",
+    wikiParamPageId: "kv-trace-7927dd9521ca",
+    additionalConfigPath: "kv_trace",
+    ownerClass: "AscendConfig",
+    statusByVersion: RELEASE_ONLY,
+    summaryZh: "v0.34.0 专属 KV Trace 诊断子配置。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L681`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.runtime_config_path",
+    name: "runtime_config_path",
+    wikiParamPageId: "runtime-config-path-e23e596c2a2e",
+    additionalConfigPath: "runtime_config_path",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "Runtime Guard 配置文件路径。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L708`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.mc2_comm_alg",
+    name: "mc2_comm_alg",
+    wikiParamPageId: "mc2-comm-alg-c644846386be",
+    additionalConfigPath: "mc2_comm_alg",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "MC2 通信算法选择（fullmesh / hierarchy / fullmesh_v2）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L712`,
+    knobId: "cfg_mc2_comm_alg",
+    valueType: "enum",
+    defaultVal: "",
+    couplingPredicateIds: ["cp-mc2-hierarchy-fused-mutex"],
+    schemaFieldSpec: ["", "fullmesh", "hierarchy", "fullmesh_v2"],
+  }),
+  buildEntry({
+    canonicalName: "additional_config.enable_prefill_mc2",
+    name: "enable_prefill_mc2",
+    wikiParamPageId: "enable-prefill-mc2-82966213202e",
+    additionalConfigPath: "enable_prefill_mc2",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "在 Prefill 阶段也按 max_num_batched_tokens 保留 MC2 通信缓冲区。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L678`,
+    knobId: "cfg_enable_prefill_mc2",
+    valueType: "bool",
     defaultVal: false,
-    summaryZh: "动态切块配置（v0.30.0 / v0.32.0rc 支持且要求 PP>1；v0.34.0 / main 已移除）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L540`,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.enable_shared_expert_dp",
+    name: "enable_shared_expert_dp",
+    wikiParamPageId: "enable-shared-expert-dp-e8a35741ca23",
+    additionalConfigPath: "enable_shared_expert_dp",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "MoE 共享专家按 DP 全量复制开关（需 EP=true 且 TP>1）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L755`,
+    knobId: "cfg_enable_shared_expert_dp",
+    valueType: "bool",
+    defaultVal: false,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.sparse_kv_offload_config",
+    name: "sparse_kv_offload_config",
+    wikiParamPageId: "sparse-kv-offload-config-81220056e53e",
+    additionalConfigPath: "sparse_kv_offload_config",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "稀疏注意力 KV 主机卸载子配置对象。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L747`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.rl_config",
+    name: "rl_config",
+    wikiParamPageId: "rl-config-53bb8010d58c",
+    additionalConfigPath: "rl_config",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "强化学习推理模式子配置对象（RLConfig）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L738`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
+  }),
+  buildEntry({
+    canonicalName: "additional_config.xlite_graph_config",
+    name: "xlite_graph_config",
+    wikiParamPageId: "xlite-graph-config-cd5386561912",
+    additionalConfigPath: "xlite_graph_config",
+    ownerClass: "AscendConfig",
+    statusByVersion: ALL_SUPPORTED,
+    summaryZh: "xLite 轻量计算图子配置对象（XliteGraphConfig）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L743`,
+    valueType: "json",
+    defaultVal: null,
+    omitSchemaType: true,
+    supportedSocs: ALL_ASCEND_SOC_PROFILES,
   }),
   buildEntry({
     canonicalName: "additional_config.quantized_all_reduce_config",
@@ -541,12 +642,12 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "quantized_all_reduce_config",
     ownerClass: "AscendConfig",
     valueType: "json",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: "QuantizedAllReduceConfig()",
     supportedSocs: ["910B2/B3", "950DT"],
     silentRewriteIds: ["sr-quantized-ar-disabled-by-flashcomm1"],
     summaryZh: "v0.34.0+ 低精度规约配置（A2 对称 int8 / A5 MXFP8；受 FlashComm1 静默关闭）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L633`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L739`,
   }),
   makeStairParam(
     "rank_transfer_limit",
@@ -591,11 +692,11 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "runtime_config",
     ownerClass: "AscendConfig",
     valueType: "json",
-    statusByVersion: V032_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: null,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
-    summaryZh: "v0.32.0rc+ Runtime Guard 在线控制面启动覆盖字典。",
-    source: `vllm-ascend@${VA032}:vllm_ascend/ascend_config.py#L620`,
+    summaryZh: "Runtime Guard 在线控制面启动覆盖字典。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L711`,
   }),
   buildEntry({
     canonicalName: "additional_config.runtime_config_hot_reload",
@@ -606,11 +707,11 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     ownerClass: "AscendConfig",
     valueType: "bool",
     omitSchemaType: true,
-    statusByVersion: V032_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     supportedSocs: ALL_ASCEND_SOC_PROFILES,
-    summaryZh: "v0.32.0rc+ Runtime Guard 3 秒周期热重载开关（默认 False）。",
-    source: `vllm-ascend@${VA032}:vllm_ascend/ascend_config.py#L621`,
+    summaryZh: "Runtime Guard 3 秒周期热重载开关（默认 False）。",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L709`,
   }),
   buildEntry({
     canonicalName: "additional_config.sfa_dcp_force_tmajor_restore",
@@ -622,7 +723,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     summaryZh: "SFA-DCP 解码路径 query gather 后强制调用 .contiguous() 还原 t-major 存储。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L578`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L683`,
   }),
   buildEntry({
     canonicalName: "additional_config.shared_engram",
@@ -632,10 +733,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "shared_engram",
     ownerClass: "AscendConfig",
     valueType: "json",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: null,
     summaryZh: "v0.34.0+ 跨实例共享主机 Engram 词表池配置（A3 MemFabric / A2·A5 HIXL）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L656`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L668`,
   }),
   buildEntry({
     canonicalName: "derived.kvpp_config.size",
@@ -648,7 +749,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: 1,
     summaryZh: "KVPPConfig 内部派生字段：单 PP stage 层缓存切分卡数（由 TP×PCP 派生，只读）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L630`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L70-L73`,
   }),
   buildEntry({
     canonicalName: "additional_config.eplb_config.stair_config",
@@ -660,7 +761,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: "StairConfig()",
     summaryZh: "Model Runner V2 动态 EPLB 算法 STAIR 的嵌套调参字典（含 10 个数值键）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L215`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L298`,
   }),
   buildEntry({
     canonicalName: "additional_config.sparse_kv_offload_config.store_port_base",
@@ -669,10 +770,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     additionalConfigPath: "sparse_kv_offload_config.store_port_base",
     ownerClass: "SparseKVOffloadConfig",
     valueType: "int",
-    statusByVersion: V034_PLUS,
+    statusByVersion: ALL_SUPPORTED,
     defaultVal: 8500,
     summaryZh: "v0.34.0+ Sparse KV Offload MemFabric 共享存储基准 TCP 端口（默认 8500）。",
-    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1692`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1878`,
   }),
   buildEntry({
     canonicalName: "additional_config.sparse_kv_offload_config.use_fused_overlap",
@@ -684,7 +785,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: false,
     summaryZh: "Sparse KV Offload 融合重叠 decode 开关（默认 False）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1695`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1880`,
   }),
   buildEntry({
     canonicalName: "kv_transfer_config.kv_connector_extra_config.use_layerwise",
@@ -700,7 +801,7 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     defaultVal: false,
     silentRewriteIds: ["sr-kv-transfer-use-layerwise-forces-piecewise"],
     summaryZh: "AscendStoreConnector / Yuanrong 逐层 KV 存取开关（开启后整图回落 PIECEWISE）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25`,
   }),
   buildEntry({
     canonicalName: "additional_config.weight_nz_mode",
@@ -717,6 +818,6 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     silentRewriteIds: ["sr-weight-nz-forced-zero-on-rl-or-batch-invariant"],
     couplingPredicateIds: ["cp-weight-nz-sleep-mode-conflict"],
     summaryZh: "权重 FRACTAL_NZ 分形排布模式（0 禁用 / 1 仅量化 / 2 含浮点；Sleep Mode 须置 0）。",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L615`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L729`,
   }),
 ];

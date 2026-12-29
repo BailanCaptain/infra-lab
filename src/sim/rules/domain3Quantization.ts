@@ -2,7 +2,6 @@ import {
   type CouplingCheckInput,
   type CouplingRule,
   DEFAULT_RULE_VERSION,
-  isV034OrMain,
   isVersionSupported,
   type RuleMatch,
   type RuleVersion,
@@ -16,9 +15,9 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "原生 FP8 缺少 weight_block_size 会抛 NotImplementedError",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/configs/fp8_config.py#L45-L54`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/configs/fp8_config.py#L101-L110`,
     ],
     description:
       "缺少 quantization_config.weight_block_size 的原生 FP8（per-tensor/per-channel）在昇腾无执行路径，加载即抛 NotImplementedError。",
@@ -48,9 +47,9 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "原生分块 FP8 要求 activation_scheme='dynamic'",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/configs/fp8_config.py#L55-L59`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/configs/fp8_config.py#L111-L115`,
     ],
     description: "原生分块 FP8 权重若 activation_scheme != 'dynamic'，配置校验直接抛 NotImplementedError。",
     rationale: "昇腾原生 FP8 校验路径不支持静态激活缩放。",
@@ -84,11 +83,11 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "Ascend 950 加载分块原生 FP8 时重定量化为 MXFP8（kv_b_proj 及非 32 对齐层除外）",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L34`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L229`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L77-L78`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L37`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L242-L313`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w8a8/w8a8_mxfp8.py#L82-L83`,
     ],
     description:
       "在 Ascend 950 (A5) 上，原生分块 FP8 权重加载时重定量化为 MXFP8（每 32 元素 1B E8M0 scale，约 1 B/elem）；kv_b_proj 或 in_features % 32 != 0 的层回退为稠密 model_dtype。",
@@ -135,57 +134,21 @@ export const domain3Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d3-fp8-block-non950-bf16-v030",
-    domain: "quantization",
-    title: "Atlas A2/A3 上分块原生 FP8 静默反量化回 BF16（2× 显存，v0.30.0）",
-    judgment: "silent-rewrite",
-    evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc"],
-    sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L341-L349`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L281-L309`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L29-L34`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L229`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L272-L355`,
-    ],
-    description:
-      "v0.30.0 在 Atlas A2/A3（STANDARD 量化后端）部署原生分块 FP8 权重时，会静默反量化为 model_dtype（通常 BF16，约 2 B/elem），权重显存翻倍（310P 不适用）。",
-    rationale: "Atlas A2/A3 无硬件 FP8 矩阵乘，v0.30.0 展开权重为 model_dtype 并执行非量化 GEMM。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      if (input.quantMethod !== "fp8" || input.hasWeightBlockSize === false) return null;
-      if (input.activationScheme !== undefined && input.activationScheme !== "dynamic") return null;
-      const family = input.hardwareFamily ?? "A3";
-      if (family !== "A2" && family !== "A3") return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message: `v0.30.0 在 ${family}（STANDARD 量化后端）加载分块 FP8 时会静默反量化为 ${input.modelDtype ?? "bfloat16"}（约 2 B/elem，显存翻倍）并走非量化 GEMM。`,
-        effectiveMutation: { resolvedWeightFormat: input.modelDtype ?? "bfloat16", bytesPerElemApprox: 2 },
-      };
-    },
-  },
-  {
     id: "d3-fp8-block-non950-error-main",
     domain: "quantization",
-    title: "Atlas A2/A3 直接拦截分块原生 FP8 并抛 NotImplementedError（main）",
+    title: "Atlas A2/A3 直接拦截分块原生 FP8 并抛 NotImplementedError",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L425-L433`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L375-L416`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L114-L128`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L207-L212`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L339-L353`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L605-L613`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L428-L476`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/configs/fp8_config.py#L24-L38`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/configs/fp8_config.py#L172-L179`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/configs/fp8_config.py#L24-L38`,
     ],
     description:
-      "vllm-ascend main (8d6180e2) 移除 A2/A3 的静默反量化回退，缺少 WeightFormat.FP8 时 _require_fp8_weight_matmul() 直接抛 NotImplementedError。",
+      "v0.34.0 与 main 移除 A2/A3 的静默反量化回退，缺少 WeightFormat.FP8 时 _require_fp8_weight_matmul() 直接抛 NotImplementedError。",
     rationale: "避免在 A2/A3 上加载 FP8 权重时发生意料之外的 2× 显存 OOM。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
@@ -201,7 +164,7 @@ export const domain3Rules: readonly CouplingRule[] = [
         judgment: this.judgment,
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
-        message: `NotImplementedError: main 分支下原生分块 FP8 仅支持 Ascend 950，${family} 无硬件 FP8 矩阵乘。`,
+        message: `NotImplementedError: ${version} 下原生分块 FP8 仅支持 Ascend 950，${family} 无硬件 FP8 矩阵乘。`,
         remediation: "改用 BF16 权重，或通过 ModelSlim / llm-compressor 重新量化。",
       };
     },
@@ -212,12 +175,12 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "Ascend 310P 不支持原生 FP8（COMPATIBILITY 后端未注册 AscendFp8Config）",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L341-L349`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L310-L332`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L425-L433`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L417-L440`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L568-L576`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L477-L500`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L605-L613`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L477-L501`,
     ],
     description:
       "Ascend 310P 使用 QuantizationBackendFamily.COMPATIBILITY（仅 FP16，不支持 BF16），不注册 AscendFp8Config，原生 FP8 无执行路径。",
@@ -225,15 +188,16 @@ export const domain3Rules: readonly CouplingRule[] = [
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (input.quantMethod !== "fp8" || input.hardwareFamily !== "310P") return null;
-      const versionSources = isV034OrMain(version)
-        ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L425-L433`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L417-L440`,
-          ]
-        : [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L341-L349`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L310-L332`,
-          ];
+      const versionSources =
+        version === "main"
+          ? [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L605-L613`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L477-L501`,
+            ]
+          : [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L568-L576`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L477-L500`,
+            ];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -255,13 +219,13 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "W8A8_MIX 按节点角色分派：D 端静态 W8A8，P 端/混部动态 W8A8",
     judgment: "warn",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"],
+    versions: ["v0.34.0", "main", "rfork"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
       `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/quantization/methods/w8a8_pdmix.py#L37-L93`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L12`,
-      `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L150-L152`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L12`,
+      `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L155-L157`,
     ],
     description:
       "注册方案名为 'W8A8_MIX'（而非 'W8A8_PDMIX'）：始终加载静态 W8A8 scale，并在 D 端 / kv_both 走静态 AscendW8A8LinearMethod，P 端/混部走动态 AscendW8A8DynamicLinearMethod。",
@@ -272,19 +236,19 @@ export const domain3Rules: readonly CouplingRule[] = [
         version === "rfork"
           ? [
               `rfork@${VERIFIED_COMMITS.rforkMain}:vllm_ascend/quantization/methods/w8a8_pdmix.py#L37-L93`,
-              `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L12`,
-              `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L150-L152`,
+              `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L12`,
+              `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L155-L157`,
             ]
-          : isV034OrMain(version)
+          : version === "main"
             ? [
                 `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
-                `vllm@${VERIFIED_COMMITS.vllmMainFetched}:vllm/config/kv_transfer.py#L12`,
-                `vllm@${VERIFIED_COMMITS.vllmMainFetched}:vllm/config/kv_transfer.py#L155-L157`,
+                `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/kv_transfer.py#L12`,
+                `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/kv_transfer.py#L155-L157`,
               ]
             : [
-                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
-                `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L12`,
-                `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L150-L152`,
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L93`,
+                `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L12`,
+                `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L155-L157`,
               ];
       if (input.quantScheme === "W8A8_PDMIX") {
         return {
@@ -324,11 +288,11 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "MXFP8 C8 KV Cache 要求 block_size 为 512 的整数倍",
     judgment: "silent-rewrite",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1446-L1461`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/utils.py#L1509-L1515`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1502-L1508`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1528-L1540`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1584-L1590`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1615-L1621`,
     ],
     description:
       "当 cache_dtype='mxfp8' 时，block_size 必须为 512 的倍数：用户显式传入非法 --block-size 会抛 ValueError，自动选择时静默改写为 block_size=512。",
@@ -370,10 +334,10 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "TurboQuant 4-bit KV 要求 BF16 与 Ascend A2/A3",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L21`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L291-L303`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L15-L21`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L455-L468`,
     ],
     description: "turboquant_4bit_nc KV Cache 要求模型精度为 torch.bfloat16 且硬件为 Ascend A2 或 A3。",
     rationale: "TurboQuant 算子仅在 A2/A3 上为 BF16 注册，不支持 310P 或 A5/950。",
@@ -406,9 +370,9 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "TurboQuant Route A（SFA Packed Cache）约束校验",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L24-L53`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L24-L53`,
     ],
     description:
       "TurboQuant Route A（model_uses_sfa_sparse=True）禁止 enable_sparse_sfa_c8 与 xlite_graph_config，要求 kv_lora_rank=512 与 qk_rope_head_dim=64，且支持 CP。",
@@ -444,10 +408,10 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "TurboQuant Route B（DeepSeek V4 压缩缓存）约束校验",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L56-L95`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L56-L94`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L56-L93`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L56-L93`,
     ],
     description:
       "TurboQuant Route B（压缩缓存）要求 model_type='deepseek_v4'、head_dim=512、qk_rope_head_dim=64、index_topk ∈ {512,1024}、indexer_kv_dtype='int8'、num_attention_heads % (4*tp)==0，且不支持 CP（pcp=dcp=1）、KVPP、kv_transfer，并需 libnnopbase 符号 NnopbaseSupportTensorV2。",
@@ -501,46 +465,15 @@ export const domain3Rules: readonly CouplingRule[] = [
     },
   },
   {
-    id: "d3-turboquant-route-b-mrv2-v030",
-    domain: "quantization",
-    title: "TurboQuant Route B 要求 use_v2_model_runner（仅 v0.30.0）",
-    judgment: "error",
-    evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc"],
-    sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L64-L65`,
-    ],
-    description:
-      "v0.30.0 下 TurboQuant Route B（DeepSeek V4 压缩缓存）显式要求 use_v2_model_runner（VLLM_USE_V2_MODEL_RUNNER=1）；main 分支已移除此校验。",
-    rationale: "main 分支中 ModelRunner V2 已成为唯一执行器，移除了旧版 V1 守卫。",
-    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
-      if (!isVersionSupported(this, version)) return null;
-      if (input.cacheDtype !== "turboquant_4bit_nc" || input.usesSfaSparse) return null;
-      if (input.useV2ModelRunner !== false) return null;
-      return {
-        ruleId: this.id,
-        domain: this.domain,
-        title: this.title,
-        version,
-        judgment: this.judgment,
-        evidenceLevel: this.evidenceLevel,
-        sources: this.sources,
-        message:
-          "ValueError: v0.30.0 下 DeepSeek V4 TurboQuant Route B 要求开启 use_v2_model_runner（VLLM_USE_V2_MODEL_RUNNER=1）。",
-        remediation: "导出环境变量 VLLM_USE_V2_MODEL_RUNNER=1。",
-      };
-    },
-  },
-  {
     id: "d3-gqa-c8-requires-quant-weights",
     domain: "quantization",
     title: "GQA C8 KV Cache（--kv-cache-dtype int8）要求 ModelSlim 量化权重",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L570-L587`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L614-L631`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L586-L603`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L620-L637`,
     ],
     description:
       "标准 GQA 注意力（attention_v1.py）使用静态 C8 KV 量化：当 --kv-cache-dtype 设为 int8（或其他非 MXFP8 量化精度）但未使用带 enable_c8_quant=True 的 ModelSlim --quantization ascend 权重时，直接抛 ValueError。",
@@ -561,9 +494,12 @@ export const domain3Rules: readonly CouplingRule[] = [
         return null;
       }
       if (input.enableC8Quant === true) return null;
-      const versionSources = isV034OrMain(version)
-        ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L614-L631`]
-        : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L570-L587`];
+      const versionSources =
+        version === "main"
+          ? [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L620-L637`]
+          : [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L586-L603`,
+            ];
       if (input.enableC8Quant === false || input.quantMethod !== "ascend") {
         return {
           ruleId: this.id,
@@ -598,13 +534,13 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "Ascend 310P（Atlas 300I DUO）不支持 BF16，必须显式传入 --dtype float16",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L16`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/tutorials/models/Qwen3-Dense.md#L270-L293`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L310-L332`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L417-L440`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L3-L16`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/tutorials/models/Qwen3-Dense.md#L232-L252`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L477-L500`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L477-L501`,
       `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
     ],
     description:
@@ -614,17 +550,18 @@ export const domain3Rules: readonly CouplingRule[] = [
       if (!isVersionSupported(this, version)) return null;
       if (input.hardwareFamily !== "310P") return null;
       if (input.modelDtype !== "bfloat16") return null;
-      const versionSources = isV034OrMain(version)
-        ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L417-L440`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
-          ]
-        : [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L16`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/tutorials/models/Qwen3-Dense.md#L270-L293`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/device/hardware_profile.py#L310-L332`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
-          ];
+      const versionSources =
+        version === "main"
+          ? [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L477-L501`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
+            ]
+          : [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L3-L16`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/tutorials/models/Qwen3-Dense.md#L232-L252`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L477-L500`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/_310p/quantization/methods/w8a8_base.py#L25-L34`,
+            ];
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -645,12 +582,12 @@ export const domain3Rules: readonly CouplingRule[] = [
     title: "GQA C8 INT8 KV Cache 要求 block_size 为 32 的整数倍",
     judgment: "error",
     evidenceLevel: "C",
-    versions: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main"],
+    versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L1560-L1561`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L1608-L1611`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1648`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1696-L1698`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L1688-L1689`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L1736-L1739`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1723`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1771-L1773`,
     ],
     description:
       "GQA C8 INT8 分页 KV 解码与分块 Prefill 路径在构造 npu_fused_infer_attention_score 的 NZ 5D 视图前，会断言 block_size % 32 == 0。",
@@ -663,15 +600,16 @@ export const domain3Rules: readonly CouplingRule[] = [
       const c8Int8Active = cacheDtype === "int8" || Boolean(input.enableC8Quant);
       if (!c8Int8Active) return null;
       if (input.blockSize === undefined || input.blockSize % 32 === 0) return null;
-      const versionSources = isV034OrMain(version)
-        ? [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1648`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1696-L1698`,
-          ]
-        : [
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L1560-L1561`,
-            `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/attention/attention_v1.py#L1608-L1611`,
-          ];
+      const versionSources =
+        version === "main"
+          ? [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1723`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_v1.py#L1771-L1773`,
+            ]
+          : [
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L1688-L1689`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_v1.py#L1736-L1739`,
+            ];
       return {
         ruleId: this.id,
         domain: this.domain,

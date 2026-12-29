@@ -37,6 +37,7 @@ export {
   getAscendCalcCard,
   getCardMaxRanksPerNode,
 };
+/** hif8 (v0.34.0+) is outside the Workbench KV capacity model. */
 export type KvCacheDtype = "auto" | "int8" | "mxfp8";
 export type Wave4Feature = "MLA" | "CSA2" | "KDA" | "Engram";
 /** Backward-compatible alias (Wave 4 features are now unlocked in Tool ①). */

@@ -4793,7 +4793,7 @@ export async function integrateDrop(
     }
     const v4FactClause =
       session.protocol === 4
-        ? "editorial/supersede 按五出口守恒闭合每条事实及限定条件（retained 保留、superseded 声明替代、migrated 同批迁页带锚点、moved-to-slice 迁入可选 slice 切片、retired-window 仅限退市 v0.23/v0.26/rc2），禁静默删减；写法 1A 边界表置于对照源码前，四版矩阵可由可选字段 slice（wiki/slices/<id>.yaml）输出。advisoryRules 仅作建议，勿为凑比例删条件；正文引快照写 ../raw/sha256-...md。"
+        ? "editorial/supersede 按五出口守恒闭合每条事实及限定条件（retained 保留、superseded 声明替代、migrated 同批迁页带锚点、moved-to-slice 迁入可选 slice 切片、retired-window 仅限退市版本，禁止丢弃现役 releases/v0.34.0 与 main 的事实），禁静默删减；写法 1A 边界表置于对照源码前，双版本矩阵可由可选字段 slice（wiki/slices/<id>.yaml）输出。advisoryRules 仅作建议，勿为凑比例删条件；正文引快照写 ../raw/sha256-...md。"
         : "";
     const targetFormat =
       session.protocol === 3

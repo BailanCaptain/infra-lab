@@ -36,8 +36,8 @@ function makeTempRepo(): string {
     url: https://github.com/vllm-project/vllm
     path: tools/repos/vllm
     refs:
-      main: "c410543d9ffff03f5f6c4a8c0ae1d3ad082c4a15"
-      "releases/v0.30.0": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+      main: "65ada0c40e18d1100deee9c3deb351326a309e82"
+      "releases/v0.34.0": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
     pins:
       glm-5-3-flash-vllm: "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665"
 features: []
@@ -58,7 +58,7 @@ order: 10
 sources:
   - "https://docs.vllm.ai/projects/ascend/en/latest/index.html"
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: "S"
 relations: []
 updated: "2026-12-02"
@@ -78,25 +78,19 @@ updated: "2026-12-02"
 `;
 
 const DEMO_SLICE_YAML = `pageId: demo-slice
-baseline: releases/v0.30.0
+baseline: releases/v0.34.0
 versions:
-  - releases/v0.30.0
-  - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-summary: "主基线为 v0.30.0，v0.34.0 启用全新 SliceOnlyTokenX 路径 [S1]。"
+summary: "主基线 v0.34.0 启用全新 SliceOnlyTokenX 路径 [S1]。"
 matrix:
   - aspect: "执行路径"
     cells:
-      "releases/v0.30.0": "旧路径"
-      "releases/v0.32.0rc": "双路径兜底"
       "releases/v0.34.0": "SliceOnlyTokenX 独占 [S1]"
       main: "同 v0.34.0 [S1]"
 sources:
   - "https://docs.vllm.ai/projects/ascend/en/latest/user_guide/index.html"
 verified:
-  - releases/v0.32.0rc
-  - releases/v0.34.0
   - main
 `;
 
@@ -117,7 +111,7 @@ describe("version slices end-to-end integration", () => {
     expect(loaded.problems).toEqual([]);
     expect(loaded.pages[0]!.fm.sources).toHaveLength(2);
     expect(loaded.pages[0]!.body).toContain("SliceOnlyTokenX 独占 [S2]");
-    expect(buildRegistry(loaded.pages).pages[0]!.verified).toContain("releases/v0.34.0");
+    expect(buildRegistry(loaded.pages).pages[0]!.verified).toEqual(["releases/v0.34.0", "main"]);
 
     const snap = await readKnowledgeSnapshot(root);
     // Raw pageTexts stays byte-identical to disk .md (protects answers.ts CAS!)
@@ -206,7 +200,7 @@ describe("version slices end-to-end integration", () => {
   });
 
   it("hoists sliced param matrix while preserving #版本差异, #版本谱系, and data-testid", () => {
-    const paramBody = `## 事实表\n\n值。\n\n## 对照源码\n\n### 版本差异\n\n摘要。\n\n| 维度 | v0.30.0（主基线） | main |\n| --- | --- | --- |\n| 默认值 | 1 | 2 |\n\n- 源码 [C1]\n\n## 参数定义（自动生成）\n\n- def [C1]\n`;
+    const paramBody = `## 事实表\n\n值。\n\n## 对照源码\n\n### 版本差异\n\n摘要。\n\n| 维度 | v0.34.0（主基线） | main |\n| --- | --- | --- |\n| 默认值 | 1 | 2 |\n\n- 源码 [C1]\n\n## 参数定义（自动生成）\n\n- def [C1]\n`;
     const ast = compileMarkdown(paramBody);
     const json = JSON.stringify(ast);
     expect(json).toContain("wiki-param-version-matrix");
@@ -252,7 +246,7 @@ describe("version slices end-to-end integration", () => {
         context: "历史版本差异",
         outlet: "retired-window",
         verification: "semantic-check",
-        reason: "v0.23.0 已退出四版窗口",
+        reason: "v0.23.0 已退出双版本窗口",
       },
       {
         pageId: "demo-slice",
@@ -263,7 +257,7 @@ describe("version slices end-to-end integration", () => {
         outlet: "moved-to-slice",
         verification: "semantic-check",
         targetQuote: "SliceOnlyTokenX 独占 [S1]",
-        reason: "四版差异迁入外部切片",
+        reason: "双版本差异迁入外部切片",
       },
     ]);
     expect(entries.some((e) => e.outlet === "retired-window")).toBe(true);
@@ -280,7 +274,7 @@ describe("version slices end-to-end integration", () => {
           context: "历史版本差异",
           outlet: "retired-window",
           verification: "semantic-check",
-          reason: "v0.23.0 已退出四版窗口",
+          reason: "v0.23.0 已退出双版本窗口",
         },
         {
           pageId: "demo-slice",

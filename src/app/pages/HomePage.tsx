@@ -127,8 +127,8 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
   },
 ];
 
-/** Keep HomePage decoupled from the heavy 249-knob simulator catalog chunk; parity-checked in MonographLedger.test.tsx. */
-const UNIFIED_CATALOG_PARAM_COUNT = 249;
+/** Keep HomePage decoupled from the heavy 235-entry simulator catalog chunk; parity-checked in MonographLedger.test.tsx. */
+const UNIFIED_CATALOG_PARAM_COUNT = 235;
 
 /** Track visited Home location keys so browser Back (POP) preserves ScrollRestoration. */
 const visitedHomeLocationKeys = new Set<string>();
@@ -568,7 +568,7 @@ export function HomePage() {
         )}
 
         <header className="city-intro">
-          <p className="home-cover-kicker">INFRA-LAB · VLLM &amp; VLLM-ASCEND · v0.30 → main</p>
+          <p className="home-cover-kicker">INFRA-LAB · VLLM &amp; VLLM-ASCEND · v0.34 → main</p>
           <h1 className="home-cover-title">
             <span className="home-cover-title-line">大模型</span>
             <span className="home-cover-title-line">推理之旅</span>
@@ -687,7 +687,7 @@ export function HomePage() {
 
           <div className="city-footer">
             <span className="home-metric-lbl">
-              四幕两馆 · {toc.length} 章 · {pages.length} 篇 · {catalogParamCount} 项昇腾参数 · v0.30.0 → main
+              四幕两馆 · {toc.length} 章 · {pages.length} 篇 · {catalogParamCount} 项昇腾参数 · v0.34.0 → main
             </span>
             {sceneStatus === "ready" ? (
               <span className="city-interaction-hint">

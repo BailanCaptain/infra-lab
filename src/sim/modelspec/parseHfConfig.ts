@@ -1132,7 +1132,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
   const baseAttentionForLayer = (layerIdx: number): AttentionSpec => {
     if (!linearAttention) return fullAttention;
     if (isGlm5NextArch) {
-      // vllm_ascend/models/glm5next/config.py#L240-L245: is_kda_layer checks layer_idx < len(layer_types) without modulo wrap
+      // vllm_ascend/models/glm5next/model.py#L10#L240-L245: is_kda_layer checks layer_idx < len(layer_types) without modulo wrap
       return rawLayerTypes !== null &&
         layerIdx < rawLayerTypes.length &&
         rawLayerTypes[layerIdx] === "linear_attention"
@@ -1589,18 +1589,13 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
     }
   }
 
-  // vllm@ced6857a deepseek_v2.py L1136–1187. For GLM-5.2 / GLM-5.3
+  // vllm@62d4bc3c deepseek_v2.py L1136–1187. For GLM-5.2 / GLM-5.3
   // indexer_types describes the tensors actually present, while the
   // upstream module constructor uses the explicit pattern or freq/offset.
   if (
-    [
-      "glm_moe_dsa",
-      "glm_loop_text",
-      "mistral_large4_text",
-      "hy_v4",
-      "deepseek_v32",
-      "deepseek_v3",
-    ].includes(modelTypeLower) &&
+    ["glm_moe_dsa", "glm_loop_text", "mistral_large4_text", "hy_v4", "deepseek_v32", "deepseek_v3"].includes(
+      modelTypeLower,
+    ) &&
     (cfg.index_topk_freq !== undefined ||
       cfg.index_topk_pattern != null ||
       cfg.indexer_types != null ||
@@ -1670,7 +1665,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
     isGlm5NextArch && cfg.num_nextn_predict_layers === undefined
       ? 1
       : assertBoundedInt(
-          // vllm@ced6857a qwen3_next_mtp.py defaults to one draft layer.
+          // vllm@62d4bc3c qwen3_next_mtp.py defaults to one draft layer.
           // The 80B checkpoint has mtp.* tensors but omits both layer counts.
           num(
             cfg,
@@ -2187,7 +2182,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
 
   const startupConfigErrors: NonNullable<ModelSpec["startupConfigErrors"]>[number][] = [];
   if (modelTypeLower === "glm5_next" || modelTypeLower === "glm5_next_text") {
-    const glmCfgSrc = "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/config.py#L110-L158";
+    const glmCfgSrc = "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L10";
     if (cfg.index_topk !== undefined && cfg.index_topk !== null) {
       const dsaUseLayernorm = cfg.index_dsa_use_layernorm === undefined ? true : cfg.index_dsa_use_layernorm;
       if (dsaUseLayernorm !== true) {
@@ -2209,7 +2204,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
             "Glm5NextTextConfig / Glm5NextModel 校验：启用 index_topk 时要求 index_kpool_compress=True 且模型级缓冲区 index_kpool 不能为 null，否则冷启动直接失败。",
           remediation:
             "将 index_kpool_compress 设为 true 并为 index_kpool 指定正整数（默认 4），或将 index_topk 设为 null。",
-          source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L561-L568",
+          source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L611-L618",
         });
       }
       const kpoolSelectTail =
@@ -2270,7 +2265,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         title: "GLM-5.3 MLP / MoE 仅支持 silu 激活函数",
         message: `Glm5NextMLP / Glm5NextMoE 校验：hidden_act=${String(rawGlmHiddenAct)} 不受支持，当前仅支持 "silu"。`,
         remediation: '将 hidden_act 恢复为 "silu"。',
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L125-L165",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L154-L194",
       });
     }
     const hasGlmMlaLayer = layers.some((l) => l.attention.kind !== "linear_kda");
@@ -2282,7 +2277,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         title: "GLM-5.3 RMSNorm 要求非空 rms_norm_eps",
         message: "Glm5NextDecoderLayer 校验：rms_norm_eps 不能为 null。",
         remediation: "将 rms_norm_eps 恢复为正浮点数（默认 1e-5）。",
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L343",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L373",
       });
     }
     if (hasGlmDenseLayer && cfg.intermediate_size === null) {
@@ -2292,7 +2287,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         message:
           "Glm5NextMLP 校验：存在稠密 MLP 层（如前 3 层 dense）时，intermediate_size=null 会直接导致线性投影初始化失败。",
         remediation: "将 intermediate_size 恢复为正整数（默认 12288）或移除 null 覆盖。",
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L335-L342",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L365-L372",
       });
     }
     if (hasGlmMoeLayer) {
@@ -2302,7 +2297,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           title: "GLM-5.3 稀疏 MoE 层要求 n_routed_experts >= 1",
           message: `Glm5NextMoE 校验：存在 sparse 层且 n_routed_experts=${String(glmMoeExpertCountRaw ?? cfg.n_routed_experts)} <= 0，路由器与专家组无法构造。`,
           remediation: "将 n_routed_experts 设为正整数（默认 288），或设为 null 切换为全稠密模型。",
-          source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L168-L216",
+          source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L197-L245",
         });
       } else if (
         typeof glmMoeTopKRaw !== "number" ||
@@ -2315,7 +2310,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           title: "GLM-5.3 MoE 激活专家数 num_experts_per_tok 越界或为空",
           message: `Glm5NextMoE 校验：num_experts_per_token=${String(glmMoeTopKRaw)} 不满足 1 <= top_k <= n_routed_experts (${glmMoeExpertCountRaw})。`,
           remediation: `显式设置满足 1 <= num_experts_per_tok <= ${glmMoeExpertCountRaw} 的正整数。`,
-          source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L196-L216",
+          source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L225-L245",
         });
       }
       if (cfg.moe_intermediate_size === null) {
@@ -2324,7 +2319,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           title: "GLM-5.3 稀疏 MoE 层要求非空 moe_intermediate_size",
           message: "Glm5NextMoE 校验：存在 sparse 层时 moe_intermediate_size 不能为 null。",
           remediation: "将 moe_intermediate_size 恢复为正整数（默认 2048）或移除 null 覆盖。",
-          source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L180-L205",
+          source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L209-L234",
         });
       }
     }
@@ -2345,7 +2340,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           "Glm5NextAttention / Indexer 断言失败：存在 MLA 层且启用 index_topk 时，index_n_heads、index_head_dim、q_lora_rank 不能缺失或为 null。",
         remediation:
           "为稀疏索引器补充有效的整数维度（如 index_n_heads=32, index_head_dim=128, q_lora_rank=1536）。",
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L254-L265",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L261-L268",
       });
     }
     if (
@@ -2359,7 +2354,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         title: "GLM-5.3 稀疏索引器要求正整数 index_topk",
         message: `Glm5Next Indexer / KPool 校验：index_topk=${String(cfg.index_topk)} 非法（非 null 时会启用稀疏索引器，要求正整数且可被 index_kpool 整除）。`,
         remediation: "将 index_topk 设为正整数（如 2048），或设为 null 关闭稀疏索引器。",
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L258",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L265",
       });
     }
     if (
@@ -2376,11 +2371,11 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           "Glm5NextDecoderLayer 断言失败：存在 MLA 注意力层时，v_head_dim、kv_lora_rank、qk_nope_head_dim 与 qk_rope_head_dim 不能为 null。",
         remediation:
           "为 MLA 注意力恢复有效维度（如 kv_lora_rank=512, v_head_dim=256, qk_nope_head_dim=256, qk_rope_head_dim=0）。",
-        source: "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L304-L305",
+        source: "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/model.py#L334-L335",
       });
     }
     if (layers.some((l) => l.attention.kind === "linear_kda")) {
-      const glmKdaSrc = "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L148-L162";
+      const glmKdaSrc = "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kda.py#L394-L422";
       if (
         typeof rawGlmLinearNumHeads !== "number" ||
         !Number.isSafeInteger(rawGlmLinearNumHeads) ||
@@ -2459,7 +2454,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       message,
       remediation,
       source: isGlm5NextArch
-        ? "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L232-L265"
+        ? "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L248-L268"
         : source,
     });
   };
@@ -2483,7 +2478,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       "RoPE 参数对象不能为 null",
       "Glm5NextAttention / Indexer 断言失败：启用 MLA RoPE 或稀疏索引器时 rope_parameters 不能为 null。",
       "恢复合法的 rope_parameters 字典对象（如 rope_type='default', partial_rotary_factor=0.5）。",
-      "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L235-L265",
+      "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L248-L268",
     );
   }
   const validateSingleRopeSubdict = (ropeRec: Json, checkRotarySlice: boolean): void => {
@@ -2498,7 +2493,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "RoPE rope_type 必须为字符串",
         "patch_rope_parameters 校验：rope_type / type 必须为字符串。",
         "将 rope_type 设为合法字符串（如 'default'、'linear'、'yarn'）。",
-        "vllm@ced6857a:vllm/transformers_utils/config.py#L575-L607",
+        "vllm@62d4bc3c:vllm/transformers_utils/config.py#L715-L747",
       );
       return;
     }
@@ -2512,7 +2507,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "RoPE rope_type 与 type 冲突",
         `patch_rope_parameters 校验：同时提供且不一致的 rope_type=${String(ropeRec.rope_type)} 与 type=${String(ropeRec.type)}。`,
         "统一 rope_type 与 type，或仅保留 rope_type。",
-        "vllm@ced6857a:vllm/transformers_utils/config.py#L575-L580",
+        "vllm@62d4bc3c:vllm/transformers_utils/config.py#L715-L720",
       );
       return;
     }
@@ -2528,7 +2523,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "mrope 缺少 mrope_section / xdrope_section",
         "patch_rope_parameters 校验：rope_type='mrope' 时必须提供 mrope_section 或 xdrope_section。",
         "补充合法的 mrope_section 整数数组或将 rope_type 改为 'default'。",
-        "vllm@ced6857a:vllm/transformers_utils/config.py#L596-L600",
+        "vllm@62d4bc3c:vllm/transformers_utils/config.py#L736-L740",
       );
     }
     if (Object.hasOwn(ropeRec, "factor") && ropeRec.factor !== undefined && ropeRec.factor !== null) {
@@ -2539,7 +2534,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           "RoPE scaling factor 必须为正数",
           `_get_and_verify_max_len 校验：factor=${String(f)} 非法，必须为大于 0 的有限浮点数。`,
           "将 rope_parameters.factor 设为大于 0 的数值（如 2.0），或移除该字段。",
-          "vllm@ced6857a:vllm/config/model.py#L2476-L2480",
+          "vllm@62d4bc3c:vllm/config/model.py#L2662-L2666",
         );
       }
     } else if (
@@ -2552,7 +2547,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "非 default RoPE 缺少 factor",
         `Glm5NextAttention 校验：rope_type=${rawRt} 且启用 YaRN 缩放时必须提供正数 factor。`,
         "补充正数 factor 或将 rope_type 设为 'default'。",
-        "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L244-L262",
+        "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/attention.py#L254-L268",
       );
     }
     if (!checkRotarySlice) return;
@@ -2572,7 +2567,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "RoPE rope_dim 必须为正整数",
         `get_rope 校验：rope_dim=${String(rawRopeDim)} 非法，冷启动初始化旋转位置编码将直接失败。`,
         "将 rope_dim 设为合法正整数或移除该字段。",
-        "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L65-L72",
+        "vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L66-L73",
       );
     } else if (
       !hasTruthyRopeDim &&
@@ -2586,7 +2581,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           "RoPE partial_rotary_factor 须满足 0 < partial_rotary_factor <= 1",
           `get_rope 校验：partial_rotary_factor=${String(prf)} 超出 (0.0, 1.0] 允许区间，vLLM 启动即抛出 ValueError。`,
           "将 partial_rotary_factor 设为 (0.0, 1.0] 内的浮点数（默认 1.0），或移除该字段。",
-          "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L68-L71",
+          "vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L69-L72",
         );
       }
     }
@@ -2601,7 +2596,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         "RoPE 参数对象类型非法",
         `get_rope 校验：rope_parameters / rope_scaling 必须为 JSON 对象或 null（收到 ${Array.isArray(effectiveRopeDictSource) ? "array" : typeof effectiveRopeDictSource}）。`,
         "将 rope_parameters / rope_scaling 恢复为合法字典对象或移除该字段。",
-        "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L43-L72",
+        "vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L44-L73",
       );
     } else if (isNestedRopeMap(effectiveRopeDictSource)) {
       for (const sub of Object.values(effectiveRopeDictSource)) {

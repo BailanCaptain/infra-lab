@@ -1,11 +1,7 @@
 import type { ModelSpec } from "./types";
 
-/** MRv1's idle DP follows the padded token count. The MTP dummy_run clamps
- * requests during profiling only. Scope: one draft slot per request, normal
- * TP all-gather without reduce-sampling, 16-bit logits.
- * Ascend c09d3e20 worker/model_runner_v1.py:4283 and spec_decode/
- * llm_base_proposer.py:941–990. Upstream all_gather uses movedim + reshape.
- */
+/** Historical DP padding diagnostic for imported logs. Assumes one draft
+ * slot per request, TP all-gather and 16-bit logits. Excluded from MRV2 plans. */
 export function draftGatherPressure(
   spec: ModelSpec,
   budget: number,

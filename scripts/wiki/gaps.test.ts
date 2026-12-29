@@ -100,7 +100,7 @@ describe("findGaps", () => {
 
   it("版本串、分支名、源码文件名、双下划线/私有方法与类方法片段不当概念", () => {
     const codeNoise = [
-      "`v0.30.0` `v0.26.0rc` `v0.23.0` `v0.26` `v0.23` `main`",
+      "`v0.34.0` `v0.26.0rc` `v0.23.0` `v0.26` `v0.23` `main`",
       "`model_runner_v1.py` `ascend_config.py` `worker.py` `kernel.cc` `ops.h` `sampler.rs` `README.md` `config.json`",
       "`__init__` `_dummy_run` `Scheduler.schedule` `NPUWorker.__init__` `PassConfig.enable_sp`",
     ].join(" ");

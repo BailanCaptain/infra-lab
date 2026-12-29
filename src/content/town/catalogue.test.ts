@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { UNIFIED_ASCEND_CATALOG } from "../../sim/catalog/unifiedAscendCatalog";
+import { markers } from "../../sim/town/markers";
 import { pavilionById } from "../../sim/town/pavilions";
 import { experts, inspect, instrument, mills, probePoint } from "../../viz2d/town/probe";
 import { pavilionProjectedCenter, pickGuildPavilionAt } from "../../viz2d/town/villageProps";
 import { PRIMARY_READING_STOP_IDS } from "../wiki/reading-paths";
 import registryJson from "../wiki/registry.json";
 import { registrySchema } from "../wiki/schema";
-import { buildToc } from "../wiki/toc";
+import { buildToc, CURATED_PAGE_IDS } from "../wiki/toc";
 import { catalogue, matches, siteAt, siteOf, sites } from "./catalogue";
 import { chapterAt } from "./course";
 import { guildSlotForPage } from "./guildPavilions";
@@ -47,10 +49,28 @@ describe("八幕知识索引", () => {
       expect(state(1)).toContain("完成");
     }
   });
+  it("54 枚参数阀与昇腾参数页逐一对应，新增探针读数不重复", () => {
+    const valves = sites.filter((site) => site.kind === "param_valve");
+    const ids = UNIFIED_ASCEND_CATALOG.flatMap((entry) =>
+      entry.wikiParamPageId ? [entry.wikiParamPageId] : [],
+    );
+    expect(new Set(ids).size).toBe(54);
+    expect(valves.map((site) => site.id).sort()).toEqual(ids.sort());
+    expect(valves.every((site) => CURATED_PAGE_IDS.has(site.id))).toBe(true);
+    const facts = new Set<string>();
+    for (const site of valves) {
+      const key = markers[site.probe.index]!.key;
+      if (key !== "V41" && Number(key.slice(1)) < 46) continue;
+      const reading = inspectReading(site.probe, 0);
+      expect(reading.source).toBe(site.id);
+      facts.add(reading.fact);
+    }
+    expect(facts.size).toBe(10);
+  });
   it("目录与四类实体严格双射，阅读路径逐章对齐", () => {
     const ids = buildToc(pages).flatMap((p) => p.sections.flatMap((s) => s.pages.map((p) => p.id)));
-    expect(ids).toHaveLength(203);
-    expect(new Set(ids).size).toBe(203);
+    expect(ids).toHaveLength(212);
+    expect(new Set(ids).size).toBe(212);
     const bindings = sites.map((s) => s.id);
     expect(bindings).toHaveLength(ids.length);
     expect(bindings.slice().sort()).toEqual(ids.slice().sort());
@@ -62,9 +82,9 @@ describe("八幕知识索引", () => {
         sites.filter((s) => s.kind === k).length,
       ]),
     );
-    expect(counts).toEqual({ court: 40, wiki_lectern: 116, param_valve: 45, archive_board: 2 });
+    expect(counts).toEqual({ court: 40, wiki_lectern: 116, param_valve: 54, archive_board: 2 });
   });
-  it("40 主院与 2 档案屏实景命中，160 路旁木台/参数阀收编入八幕行会藏书亭且草地零幽灵命中", () => {
+  it("40 主院与 2 档案屏实景命中，170 路旁木台/参数阀收编入八幕行会藏书亭且草地零幽灵命中", () => {
     for (const site of sites) {
       expect(siteAt(site.id)).toBe(site);
       expect(chapterAt(site.chapter)).toBeDefined();
@@ -84,7 +104,7 @@ describe("八幕知识索引", () => {
         expect(ghost?.kind === "anchor" ? siteOf(ghost).id : null).not.toBe(site.id);
       }
     }
-    expect(new Set(sites.map((s) => JSON.stringify(s.probe.position))).size).toBe(203);
+    expect(new Set(sites.map((s) => JSON.stringify(s.probe.position))).size).toBe(212);
   });
   it("搜索覆盖原名、别名、参数显示名与旧标识", () => {
     for (const { tokens, page, title } of index) {

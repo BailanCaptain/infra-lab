@@ -187,7 +187,7 @@ export const TOOLS = [
   {
     name: "ascend_evaluate_workbench",
     description:
-      "Run the exact infra-lab Inference Workbench evaluator for colocated (mixed) or Prefill/Decode (pd) topologies across all 18 catalog presets or a custom HuggingFace config.json. Returns per-rank HBM ledger (weight/activation/KV/reserve), 4-version ascendSupport() compatibility matrix (v0.30.0/v0.32.0rc/v0.34.0/main), simulation eligibility, and CLI/export blockers.",
+      "Run the exact infra-lab Inference Workbench evaluator for colocated (mixed) or Prefill/Decode (pd) topologies across all 18 catalog presets or a custom HuggingFace config.json. Returns per-rank HBM ledger (weight/activation/KV/reserve), 2-version ascendSupport() compatibility matrix (v0.34.0/main), simulation eligibility, and CLI/export blockers.",
     inputSchema: {
       type: "object",
       properties: WORKBENCH_INPUT_JSON_SCHEMA_PROPERTIES,
@@ -387,7 +387,7 @@ export function handleRpc(msg: RpcMessage, wikiSource: AgentWikiSource): RpcRepl
       capabilities: { tools: {} },
       serverInfo: { name: "infra-lab", version: "0.1.0" },
       instructions:
-        "Read-only vLLM & Huawei Ascend (vLLM-Ascend) knowledge and deterministic inference engineering server (7 tools: 3 wiki tools + 4 deterministic Ascend calculators). For HBM accounting, 4-version compatibility, PD topology, serve CLI linting, or startup log reconciliation across all 18 catalog models or custom HF config.json, call ascend_plan_deploy, ascend_evaluate_workbench, ascend_lint_serve_cmd, or ascend_reconcile_startup_log first. For mechanisms, parameters, version differences, and multi-card troubleshooting, call wiki_search, wiki_get_page, and wiki_neighbors and preserve pinned commit anchors and version boundaries.",
+        "Read-only vLLM & Huawei Ascend (vLLM-Ascend) knowledge and deterministic inference engineering server (7 tools: 3 wiki tools + 4 deterministic Ascend calculators). For HBM accounting, 2-version compatibility, PD topology, serve CLI linting, or startup log reconciliation across all 18 catalog models or custom HF config.json, call ascend_plan_deploy, ascend_evaluate_workbench, ascend_lint_serve_cmd, or ascend_reconcile_startup_log first. For mechanisms, parameters, version differences, and multi-card troubleshooting, call wiki_search, wiki_get_page, and wiki_neighbors and preserve pinned commit anchors and version boundaries.",
     });
   }
   if (msg.method === "ping") return reply({});

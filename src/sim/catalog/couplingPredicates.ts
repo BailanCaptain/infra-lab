@@ -11,12 +11,11 @@ import {
   type UnifiedSilentRewriteRule,
 } from "./types";
 
-const VA030 = VERIFIED_COMMITS.vllmAscendV030;
 const VA034 = VERIFIED_COMMITS.vllmAscendV034;
 const VAMAIN = VERIFIED_COMMITS.vllmAscendMain;
 
 /**
- * Single-source upstream vLLM `--kv-cache-dtype` allowlists across the 4-version Ascend window.
+ * Single-source upstream vLLM `--kv-cache-dtype` allowlists across the 2-version Ascend window.
  * Consumed directly by `knobConflictEngine.ts` and `unifiedAscendCatalog.ts`.
  */
 export const BASE_KV_CACHE_DTYPES = [
@@ -53,8 +52,6 @@ const V034_MAIN_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([
 export const UPSTREAM_KV_CACHE_DTYPES_BY_VERSION: Readonly<
   Record<UnifiedParamTargetVersion, ReadonlySet<string>>
 > = {
-  "v0.30.0": new Set(BASE_KV_CACHE_DTYPES),
-  "v0.32.0rc": new Set(BASE_KV_CACHE_DTYPES),
   "v0.34.0": V034_MAIN_KV_CACHE_DTYPES,
   main: V034_MAIN_KV_CACHE_DTYPES,
 };
@@ -95,28 +92,24 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
   {
     id: "sr-npugraph-ex-graph-or-310p",
     paramCanonicalName: "additional_config.ascend_compilation_config.enable_npugraph_ex",
-    conditionSummary: "图模式为 PIECEWISE / FULL_AND_PIECEWISE / NONE，或硬件为 310P 时静默置 False",
+    conditionSummary: "图模式为 NONE 或硬件为 310P 时静默置 False",
     fromPattern: "true",
     toEffectiveValue: false,
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: ALL_ASCEND_SOC_PROFILES,
-    predicate: (ctx) =>
-      ctx.soc === "310P" ||
-      ctx.graphMode === "PIECEWISE" ||
-      ctx.graphMode === "FULL_AND_PIECEWISE" ||
-      ctx.graphMode === "NONE",
-    source: `vllm-ascend@${VA030}:vllm_ascend/platform.py#L1306-L1352`,
+    predicate: (ctx) => ctx.soc === "310P" || ctx.graphMode === "NONE",
+    source: `vllm-ascend@${VA034}:vllm_ascend/platform.py#L1702-L1752`,
   },
   {
     id: "sr-static-kernel-cleared-without-full-graph",
     paramCanonicalName: "additional_config.ascend_compilation_config.enable_static_kernel",
-    conditionSummary: "非全图模式或 310P 硬件上 enable_static_kernel 随 enable_npugraph_ex 一并静默置 False",
+    conditionSummary: "NONE 模式或 310P 硬件上 enable_static_kernel 随 enable_npugraph_ex 一并静默置 False",
     fromPattern: "true",
     toEffectiveValue: false,
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: ALL_ASCEND_SOC_PROFILES,
-    predicate: (ctx) => ctx.soc === "310P" || ctx.graphMode !== "FULL_DECODE_ONLY",
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L149-L169`,
+    predicate: (ctx) => ctx.soc === "310P" || ctx.graphMode === "NONE",
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L158-L170`,
   },
   {
     id: "sr-super-kernel-inherits-static",
@@ -129,7 +122,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     predicate: (ctx) =>
       !Object.hasOwn(ctx.selections, "cfg_enable_super_kernel") &&
       readBool(ctx.selections.cfg_enable_static_kernel) === true,
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L149-L169`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L158-L170`,
   },
   {
     id: "sr-weight-nz-forced-zero-on-rl-or-batch-invariant",
@@ -142,7 +135,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     predicate: (ctx) =>
       readBool(ctx.selections.cfg_rl_enabled) === true ||
       readBool(ctx.selections.env_vllm_batch_invariant) === true,
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L615`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L729`,
   },
   {
     id: "sr-multistream-shared-expert-disabled-by-fused-mc2",
@@ -155,7 +148,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     predicate: (ctx) =>
       readBool(ctx.selections.cfg_multistream_overlap_shared_expert) === true &&
       (readNum(ctx.selections.cfg_enable_fused_mc2) ?? 0) > 0,
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L850-L854`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L925-L929`,
   },
   {
     id: "sr-hccl-buffsize-uint16-overflow",
@@ -167,7 +160,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: ALL_ASCEND_SOC_PROFILES,
     predicate: (ctx) => (readNum(ctx.selections.env_hccl_buffsize) ?? 0) > 65535,
-    source: `vllm-ascend@${VA030}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
+    source: `vllm-ascend@${VA034}:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L84`,
   },
   {
     id: "sr-hccl-deterministic-batch-invariant",
@@ -178,7 +171,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: ALL_ASCEND_SOC_PROFILES,
     predicate: (ctx) => readBool(ctx.selections.env_vllm_batch_invariant) === true,
-    source: `vllm-ascend@${VA030}:vllm_ascend/batch_invariant.py#L102-L115`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/batch_invariant.py#L127-L144`,
   },
   {
     id: "sr-quantized-ar-disabled-by-flashcomm1",
@@ -204,7 +197,7 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     toEffectiveValue: 1,
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: NPU_HIGH_END_SOCS,
-    source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L221`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L222`,
   },
   {
     id: "sr-kv-transfer-use-layerwise-forces-piecewise",
@@ -216,14 +209,14 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
     appliesToSocs: NPU_HIGH_END_SOCS,
     predicate: (ctx) =>
       readBool(ctx.selections.cli_kv_transfer_use_layerwise) === true && ctx.graphMode === "FULL_DECODE_ONLY",
-    source: `vllm-ascend@${VA030}:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20`,
+    source: `vllm-ascend@${VA034}:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25`,
   },
 ];
 
 export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = [
   {
     id: "cp-npugraph-ex-downgrade",
-    title: "enable_npugraph_ex 在非全图模式或 310P 上会被静默置 False",
+    title: "enable_npugraph_ex 在NONE 模式或 310P 上会被静默置 False",
     severity: "silent-reset",
     involvedCanonicalNames: ["additional_config.ascend_compilation_config.enable_npugraph_ex"],
     involvedKnobIds: ["cfg_enable_npugraph_ex"],
@@ -231,7 +224,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
     socs: ALL_ASCEND_SOC_PROFILES,
     evaluate: (ctx) => {
       if (readBool(ctx.selections.cfg_enable_npugraph_ex) !== true) return null;
-      if (ctx.soc !== "310P" && ctx.graphMode === "FULL_DECODE_ONLY") return null;
+      if (ctx.soc !== "310P" && ctx.graphMode !== "NONE") return null;
       return {
         predicateId: "cp-npugraph-ex-downgrade",
         severity: "silent-reset",
@@ -243,35 +236,35 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
         affectedCanonicalNames: ["additional_config.ascend_compilation_config.enable_npugraph_ex"],
         affectedKnobIds: ["cfg_enable_npugraph_ex"],
         effectiveOverride: { knobId: "cfg_enable_npugraph_ex", value: false },
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/platform.py#L1306-L1352`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/platform.py#L1702-L1752`],
       };
     },
   },
   {
-    id: "cp-static-kernel-requires-npugraph-ex",
-    title: "enable_static_kernel=True 硬依赖 enable_npugraph_ex=True",
+    id: "cp-super-kernel-requires-static",
+    title: "Super Kernel 要求开启 Static Kernel",
     severity: "blocker",
     involvedCanonicalNames: [
       "additional_config.ascend_compilation_config.enable_static_kernel",
-      "additional_config.ascend_compilation_config.enable_npugraph_ex",
+      "additional_config.ascend_compilation_config.enable_super_kernel",
     ],
-    involvedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_npugraph_ex"],
+    involvedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_super_kernel"],
     versions: UNIFIED_PARAM_VERSIONS,
     socs: ALL_ASCEND_SOC_PROFILES,
     evaluate: (ctx) => {
-      if (readBool(ctx.selections.cfg_enable_static_kernel) !== true) return null;
-      if (readBool(ctx.selections.cfg_enable_npugraph_ex) !== false) return null;
+      if (ctx.soc === "310P" || readBool(ctx.selections.cfg_enable_super_kernel) !== true) return null;
+      if (readBool(ctx.selections.cfg_enable_static_kernel) === true) return null;
       return {
-        predicateId: "cp-static-kernel-requires-npugraph-ex",
+        predicateId: "cp-super-kernel-requires-static",
         severity: "blocker",
-        title: "enable_static_kernel 开启时禁止关闭 enable_npugraph_ex",
-        detail: "AscendCompilationConfig 内置断言 assert self.enable_npugraph_ex，否则冷启动直接失败。",
+        title: "Super Kernel 要求开启 Static Kernel",
+        detail: "AscendCompilationConfig 校验 enable_super_kernel 开启时 enable_static_kernel 必须为 True。",
         affectedCanonicalNames: [
           "additional_config.ascend_compilation_config.enable_static_kernel",
-          "additional_config.ascend_compilation_config.enable_npugraph_ex",
+          "additional_config.ascend_compilation_config.enable_super_kernel",
         ],
-        affectedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_npugraph_ex"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L149-L169`],
+        affectedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_super_kernel"],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L158-L170`],
       };
     },
   },
@@ -295,7 +288,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
         detail: "FRACTAL_NZ 权重在 Sleep Mode 显存卸载/重映射唤醒阶段不兼容，须显式设置 weight_nz_mode=0。",
         affectedCanonicalNames: ["additional_config.weight_nz_mode", "cli.--enable-sleep-mode"],
         affectedKnobIds: ["cfg_weight_nz_mode"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L615`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L729`],
       };
     },
   },
@@ -310,22 +303,19 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
     evaluate: (ctx) => {
       const fused = readNum(ctx.selections.cfg_enable_fused_mc2);
       if (fused !== 3) return null;
-      const unsupportedVersion = ctx.version === "v0.30.0" || ctx.version === "v0.32.0rc";
       const unsupportedSoc = ctx.soc !== "A5" && ctx.soc !== "A3";
-      if (!unsupportedVersion && !unsupportedSoc) return null;
+      if (!unsupportedSoc) return null;
       return {
         predicateId: "cp-fused-mc2-3-a5-only",
         severity: "blocker",
         title: "enable_fused_mc2=3 要求 v0.34.0+/main 且硬件为 Atlas A5 (MXFP) 或 Atlas A3 (INT8)",
-        detail: unsupportedVersion
-          ? `${ctx.version} 不支持 enable_fused_mc2=3（仅 v0.34.0 / main 引入 MegaMoE 共享专家融合）。`
-          : `当前芯片 ${ascendFamilyToSocProfile(ctx.soc)} 不支持 enable_fused_mc2=3（仅 Atlas A5 MXFP 与 Atlas A3 INT8 支持）。`,
+        detail: `当前芯片 ${ascendFamilyToSocProfile(ctx.soc)} 不支持 enable_fused_mc2=3（仅 Atlas A5 MXFP 与 Atlas A3 INT8 支持）。`,
         affectedCanonicalNames: [
           "additional_config.enable_fused_mc2",
           "derived.megamoe_shared_expert_fusion",
         ],
         affectedKnobIds: ["cfg_enable_fused_mc2"],
-        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1146-L1176`],
+        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1188-L1226`],
       };
     },
   },
@@ -364,7 +354,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
           label: "关闭 enable_fused_mc2=0 以保留 hierarchy 通信",
           nextSelections: { cfg_enable_fused_mc2: 0 },
         },
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1005-L1010`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1107-L1112`],
       };
     },
   },
@@ -396,7 +386,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
           "additional_config.mix_placement",
         ],
         affectedKnobIds: ["cfg_multistream_overlap_shared_expert", "cfg_mix_placement"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L1045-L1048`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L1179-L1182`],
       };
     },
   },
@@ -422,7 +412,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
           : "xLite 自定义图执行内核不支持 turboquant_4bit_nc KV 格式。",
         affectedCanonicalNames: ["additional_config.xlite_graph_config.enabled", "cli.--kv-cache-dtype"],
         affectedKnobIds: ["cfg_xlite_enabled", "cli_kv_cache_dtype"],
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L780-L810`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`],
       };
     },
   },
@@ -451,7 +441,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
             label: "关闭 enable_balance_scheduling",
             nextSelections: { cfg_balance_scheduling: false },
           },
-          sources: [`vllm-ascend@${VA030}:vllm_ascend/platform.py#L1037-L1045`],
+          sources: [`vllm-ascend@${VA034}:vllm_ascend/platform.py#L1387-L1395`],
         };
       }
       if (readBool(ctx.selections.cfg_recompute_scheduler) === true && ctx.pdRole !== "decode") {
@@ -462,7 +452,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
           detail: `当前 pdRole=${ctx.pdRole}，非 PD Decode 角色开启将违反调度器契约。`,
           affectedCanonicalNames: ["additional_config.scheduler_config.recompute_scheduler_enable"],
           affectedKnobIds: ["cfg_recompute_scheduler"],
-          sources: [`vllm-ascend@${VA030}:vllm_ascend/platform.py#L1037-L1055`],
+          sources: [`vllm-ascend@${VA034}:vllm_ascend/platform.py#L1387-L1406`],
         };
       }
       return null;

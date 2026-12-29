@@ -171,7 +171,7 @@ describe("superseded stays the evidence-backed correction path", () => {
 
 describe("Wave-4 Round-2 hard-fact guard, heading-chain protection, schema & bijective verdicts", () => {
   it.each([
-    ["v0.30.0 semver", "先打个比方，在 v0.30.0 里像排队买票。", "版本号"],
+    ["v0.34.0 semver", "先打个比方，在 v0.34.0 里像排队买票。", "版本号"],
     ["v0.15.0 semver", "早期 v0.15.0 写法好比旧账本。", "版本号"],
     ["CANN 8.5 software version", "把 CANN 8.5 想成底层的厨具。", "软件版本"],
     ["910B3 hardware model", "在 910B3 上就像两条车道。", "硬件型号"],
@@ -190,7 +190,7 @@ describe("Wave-4 Round-2 hard-fact guard, heading-chain protection, schema & bij
     ["multi-line display math", "展开看：\n$$\nI(M) = \\frac{M d}{d + 2M}\n$$", "块级公式"],
     [
       "GPT combined repro paragraph",
-      "先打个比方。v0.30.0 在 Atlas A2 上由 Scheduler.schedule 读取 max_num_seqs，block_size=128。",
+      "先打个比方。v0.34.0 在 Atlas A2 上由 Scheduler.schedule 读取 max_num_seqs，block_size=128。",
       "版本号",
     ],
   ])("rejects pruning %s via verifyFactDispositions", (_name, fact, expectedLabel) => {

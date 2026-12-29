@@ -3,14 +3,12 @@ import {
   type BatchTokensResolution,
   type CouplingCheckInput,
   classifyEnvVar,
-  DEFAULT_RULE_VERSION,
   type EnvVarClassification,
   type EvidenceLevel,
   estimateHcclDomainMemory,
   evaluateCouplingRules,
   getCouplingRuleById,
   type HcclMemoryEstimate,
-  isV034OrMain,
   type KvRole,
   type MoeCommSelectionResult,
   type MutationValue,
@@ -22,7 +20,13 @@ import {
   selectMoeCommMethod,
   VERIFIED_COMMITS,
 } from "../rules";
-import { checkMrv2SpeculativeSupport, type ParsedVllmServeCommand, parseVllmServeCommand } from "./cliParser";
+import type { WireRuleVersion } from "../shared/doctorTraitContract";
+import {
+  checkMrv2SpeculativeSupport,
+  type ParsedVllmServeCommand,
+  parseVllmServeCommand,
+  resolveDoctorVersion,
+} from "./cliParser";
 
 export type DoctorMode = "minimal" | "full";
 export type DoctorScope = "single" | "prefill" | "decode" | "cross-instance";
@@ -86,7 +90,7 @@ export interface EffectiveRewriteRow {
 export interface SingleDoctorOptions {
   mode: DoctorMode;
   hardwareFamily: AscendFamily;
-  version?: RuleVersion | undefined;
+  version?: WireRuleVersion | undefined;
   crossNodeRoce?: boolean | undefined;
   modelTraitOverride?: Partial<CouplingCheckInput> | undefined;
   resolveDeepLink?: DoctorDeepLinkResolver | undefined;
@@ -117,7 +121,7 @@ export interface SingleConfigDoctorReport {
 export interface PdDoctorOptions {
   hardwareFamily: AscendFamily;
   decodeHardwareFamily?: AscendFamily | undefined;
-  version?: RuleVersion | undefined;
+  version?: WireRuleVersion | undefined;
   crossNodeRoce?: boolean | undefined;
   modelTraitOverride?: Partial<CouplingCheckInput> | undefined;
   prefillTraitOverride?: Partial<CouplingCheckInput> | undefined;
@@ -154,6 +158,8 @@ export const HIGH_GPU_MEMORY_UTILIZATION_THRESHOLD = 0.95;
  */
 export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWikiRef[]>> = {
   // Parse & CLI / Env diagnostics
+  "parse-ignored-eplb-fields": [{ pageId: "ascend-config-system" }],
+  "parse-engram-endpoint-alias": [{ pageId: "engram-conditional-memory" }],
   "parse-empty-command": [{ pageId: "ascend-env-and-serve" }],
   "parse-unterminated-quote": [{ pageId: "ascend-env-and-serve" }],
   "parse-invalid-json": [{ pageId: "ascend-env-and-serve" }, { pageId: "ascend-config-system" }],
@@ -177,7 +183,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   // Domain 1: Parallelism & MoE
   "d1-tp-collective-pattern": [{ pageId: "tensor-parallel" }, { pageId: "collective-communication" }],
   "d1-pp-async-send-recv": [{ pageId: "pipeline-parallel" }],
-  "d1-sp-pp-rms-norm-rewrite": [{ pageId: "sequence-parallel" }, { pageId: "pipeline-parallel" }],
   "d1-sp-pp-removed-in-main": [{ pageId: "sequence-parallel" }],
   "d1-ascend-sp-tp-gt-1": [{ pageId: "sequence-parallel" }, { pageId: "tensor-parallel" }],
   "d1-ascend-sp-moe-requires-ep": [{ pageId: "sequence-parallel" }, { pageId: "expert-parallel" }],
@@ -189,7 +194,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "expert-parallel" },
   ],
   "d1-fused-mc2-silent-reset": [{ pageId: "expert-parallel" }, { pageId: "core-cli-params" }],
-  "d1-fused-mc2-3-main-only": [{ pageId: "expert-parallel" }, { pageId: "core-cli-params" }],
   "d1-dp-ep-moe-comm-strategy": [{ pageId: "expert-parallel" }, { pageId: "data-parallel" }],
   "d1-idle-dp-dummy-batch": [{ pageId: "data-parallel" }],
   "d1-quantized-ar-constraints": [{ pageId: "collective-communication" }, { pageId: "tensor-parallel" }],
@@ -213,7 +217,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   "d2-cpp-requires-pp-gt-1": [{ pageId: "dynamic-chunked-pp" }, { pageId: "pipeline-parallel" }],
   "d2-cpp-balance-mutex": [{ pageId: "dynamic-chunked-pp" }, { pageId: "balance-scheduling" }],
   "d2-cpp-min-chunk-clamp": [{ pageId: "dynamic-chunked-pp" }, { pageId: "core-cli-params" }],
-  "d2-cpp-quadratic-chunk-2x-4x": [{ pageId: "dynamic-chunked-pp" }, { pageId: "core-cli-params" }],
   "d2-cpp-removed-in-main": [{ pageId: "dynamic-chunked-pp" }],
   "d2-batched-tokens-lt-max-seqs": [{ pageId: "core-cli-params" }, { pageId: "continuous-batching" }],
 
@@ -221,11 +224,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   "d3-fp8-missing-weight-block-size": [{ pageId: "quantization" }, { pageId: "low-precision-formats" }],
   "d3-fp8-non-dynamic-activation": [{ pageId: "quantization" }, { pageId: "low-precision-formats" }],
   "d3-fp8-block-950-mxfp8": [{ pageId: "quantization" }, { pageId: "ascend-950-architecture" }],
-  "d3-fp8-block-non950-bf16-v030": [
-    { pageId: "quantization" },
-    { pageId: "low-precision-formats" },
-    { pageId: "ascend-model-onboarding" },
-  ],
   "d3-fp8-block-non950-error-main": [{ pageId: "quantization" }, { pageId: "low-precision-formats" }],
   "d3-fp8-310p-unsupported": [{ pageId: "quantization" }, { pageId: "hardware-devices" }],
   "d3-w8a8-mix-pd-dispatch": [{ pageId: "quantization" }, { pageId: "pd-disaggregation" }],
@@ -237,7 +235,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   "d3-turboquant-common-preconditions": [{ pageId: "kv-cache-quantization" }, { pageId: "hardware-devices" }],
   "d3-turboquant-route-a-sfa": [{ pageId: "kv-cache-quantization" }, { pageId: "sparse-attention" }],
   "d3-turboquant-route-b-dsa": [{ pageId: "kv-cache-quantization" }, { pageId: "sparse-attention" }],
-  "d3-turboquant-route-b-mrv2-v030": [{ pageId: "kv-cache-quantization" }],
   "d3-gqa-c8-requires-quant-weights": [
     { pageId: "kv-cache" },
     { pageId: "gqa" },
@@ -256,10 +253,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
 
   // Domain 4: CP & PD
   "d4-ulysses-ring-no-runtime-flags": [{ pageId: "context-parallel" }],
-  "d4-pcp-requires-mrv2": [{ pageId: "context-parallel" }, { pageId: "core-cli-params" }],
   "d4-pcp-full-cudagraph-unsupported": [{ pageId: "context-parallel" }, { pageId: "acl-graph" }],
-  "d4-dsa-cp-pcp-mutex": [{ pageId: "context-parallel" }],
-  "d4-dsa-cp-mrv2-v030": [{ pageId: "context-parallel" }],
   "d4-pcp-dcp-sizing": [{ pageId: "context-parallel" }, { pageId: "gqa" }],
   "d4-kv-connector-missing-kv-role": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
   "d4-kv-role-invalid-literal": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
@@ -315,7 +309,6 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "short-request-first" },
     { pageId: "batch-job-aware-scheduler" },
   ],
-  "d5-dyntra-lb-profiling-chunk-mutex": [{ pageId: "dyntra-lb" }, { pageId: "dynamic-chunked-pp" }],
   "d5-scheduler-override-chain-v030": [
     { pageId: "core-cli-params" },
     { pageId: "batch-job-aware-scheduler" },
@@ -335,10 +328,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "ascend-env-and-serve" },
     { pageId: "sequence-parallel" },
   ],
-  "d5-main-only-additional-config-keys": [
-    { pageId: "ascend-config-system" },
-    { pageId: "v030-release-baseline" },
-  ],
+  "d5-main-only-additional-config-keys": [{ pageId: "ascend-config-system" }],
   "d5-shared-engram-constraints": [{ pageId: "engram-conditional-memory" }, { pageId: "model-runner-v2" }],
   "d5-multistream-engram-overlap-cudagraph-gate": [
     { pageId: "engram-conditional-memory" },
@@ -525,8 +515,8 @@ function buildEffectiveRewrites(
       userInput: "(省略)",
       effectiveValue: `${DEFAULT_GPU_MEMORY_UTILIZATION}（源码默认；生产食谱常显式传 0.90 留足录图余量）`,
       kind: "default",
-      reason: "vLLM v0.30.0 CacheConfig.gpu_memory_utilization 默认值为 0.92，而非旧 FAQ 沿写的 0.90。",
-      source: `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/cache.py#L103-L106`,
+      reason: "vLLM CacheConfig.gpu_memory_utilization 默认值为 0.92，而非旧 FAQ 沿写的 0.90。",
+      source: `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/cache.py#L186`,
     });
   }
 
@@ -541,7 +531,7 @@ function buildEffectiveRewrites(
         "参数解析早于 torch_npu 初始化，get_device_total_memory() 抛 NotImplementedError 使 device_memory 归零，vllm serve 回落 2048 基线后再走 6 分支推导。",
       source:
         batchRes.sources[0] ??
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L231-L244`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L397-L410`,
       ruleId: "d2-default-batch-tokens-early-fallback",
     });
   }
@@ -560,7 +550,9 @@ function buildEffectiveRewrites(
       reason: f.message,
       source:
         f.sources[0] ??
-        `vllm-ascend@${isV034OrMain(version) ? VERIFIED_COMMITS.vllmAscendMain : VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L1313-L1352`,
+        (version === "main"
+          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1779-L1823`
+          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1708-L1752`),
       ruleId: f.id,
     });
   }
@@ -573,7 +565,6 @@ const MINIMAL_ALLOWED_RULE_IDS: ReadonlySet<string> = new Set([
   "d3-fp8-missing-weight-block-size",
   "d3-fp8-non-dynamic-activation",
   "d3-fp8-block-950-mxfp8",
-  "d3-fp8-block-non950-bf16-v030",
   "d3-fp8-block-non950-error-main",
   "d3-fp8-310p-unsupported",
   "d3-gqa-c8-requires-quant-weights",
@@ -598,18 +589,40 @@ function evaluateCommonCliAndEnvFindings(
 
   // 1. Parse diagnostics (broken JSON, bad numbers, unterminated quotes, VLLM_PORT URI)
   for (const diag of parsed.parseDiagnostics) {
+    const source = (() => {
+      if (diag.code === "parse-ignored-eplb-fields") {
+        return version === "main"
+          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1353-L1375`
+          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1282-L1304`;
+      }
+      if (diag.code === "parse-engram-endpoint-alias") {
+        return `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L466-L478`;
+      }
+      if (diag.flag?.startsWith("additional_config.")) {
+        return version === "main"
+          ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L2137-L2159`
+          : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L2111-L2133`;
+      }
+      if (diag.code === "parse-invalid-vllm-port") {
+        return version === "main"
+          ? `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/envs.py#L559-L585`
+          : `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/envs.py#L551-L577`;
+      }
+      return version === "main"
+        ? `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/engine/arg_utils.py#L1981-L1992`
+        : `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/engine/arg_utils.py#L2003-L2014`;
+    })();
     const { wikiRefs, deepLinks } = resolveWikiRefs(diag.code, resolver);
     findings.push({
       id: diag.code,
       scope,
       category: diag.code.includes("port") || diag.code.includes("visible") ? "env" : "syntax",
-      title: diag.flag ? `参数解析异常：${diag.flag}` : "命令行语法解析异常",
+      title: diag.flag
+        ? `${diag.severity === "warn" ? "配置兼容提示" : "参数解析异常"}：${diag.flag}`
+        : "命令行语法解析异常",
       judgment: diag.severity === "error" ? "error" : "warn",
       evidenceLevel: "C",
-      sources:
-        diag.code === "parse-invalid-vllm-port"
-          ? [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/envs.py#L710`]
-          : [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L94-L98`],
+      sources: [source],
       message: diag.message,
       remediation: diag.remediation,
       wikiRefs,
@@ -630,7 +643,7 @@ function evaluateCommonCliAndEnvFindings(
       title: "昇腾切卡变量应为 ASCEND_RT_VISIBLE_DEVICES（非 CUDA_VISIBLE_DEVICES）",
       judgment: "warn",
       evidenceLevel: "C",
-      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L94-L98`],
+      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L240-L244`],
       message:
         "检测到 CUDA_VISIBLE_DEVICES，昇腾 NPUPlatform.device_control_env_var 仅读取 ASCEND_RT_VISIBLE_DEVICES。",
       remediation: "改用 export ASCEND_RT_VISIBLE_DEVICES=0,1,... 指定可见 NPU 卡号。",
@@ -656,8 +669,8 @@ function evaluateCommonCliAndEnvFindings(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/platform.py#L94-L98`,
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/cpu_binding.py#L24-L26`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L240-L244`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/cpu_binding.py#L24-L25`,
       ],
       message: `ASCEND_RT_VISIBLE_DEVICES 仅暴露 ${parsed.visibleDevices.length} 张设备，但当前并行拓扑需要 TP(${tp}) × PP(${pp}) × DP(${dpLocal})${pcp > 1 ? ` × PCP(${pcp})` : ""} = ${requiredLocalRanks} 个本地 rank。`,
       remediation: `请补足 ASCEND_RT_VISIBLE_DEVICES 至少 ${requiredLocalRanks} 张卡，或调低并行度。`,
@@ -680,8 +693,8 @@ function evaluateCommonCliAndEnvFindings(
       judgment: "warn",
       evidenceLevel: "C",
       sources: [
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/cache.py#L103-L106`,
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/worker.py#L601-L634`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/cache.py#L186`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/worker.py#L792-L831`,
       ],
       message: `当前 --gpu-memory-utilization=${parsed.gpuMemoryUtilization}（默认 0.92），剩余预算外余量仅 ${(1 - parsed.gpuMemoryUtilization).toFixed(2)}；ACL Graph 录图发生在切完 KV 块之后，拉太满极易在 capture_model() 阶段 OOM。`,
       remediation: "建议回调至 0.90（或默认 0.92）以保留足够录图与运行期显存余量。",
@@ -701,8 +714,8 @@ function evaluateCommonCliAndEnvFindings(
       judgment: "silent-rewrite",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L145-L165`,
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L16`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L153-L167`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L3-L16`,
       ],
       message: "Ascend 310P 不具备 NPUGRAPH_EX 能力，启动时会告警并静默将 enable_npugraph_ex 置为 False。",
       remediation: `建议显式传入 --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false}}'。`,
@@ -724,8 +737,8 @@ function evaluateCommonCliAndEnvFindings(
       judgment: "warn",
       evidenceLevel: "C",
       sources: [
-        `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/envs.py#L834`,
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/compilation/acl_graph.py#L275-L282`,
+        `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/envs.py#L911`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/compilation/acl_graph.py#L281-L288`,
         "wiki:ascend-910b3-measured-baseline",
       ],
       message: graphReplayDisabled
@@ -740,7 +753,7 @@ function evaluateCommonCliAndEnvFindings(
 
   // 7. GLM-5.3-Flash (glm5_next) AscendC KDA startup constraints (BF16 activations, TP head divisibility, spec <= 7)
   if ((input.modelType ?? "").toLowerCase().startsWith("glm5_next") && input.hasKda !== false) {
-    const kdaSrc = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/models/glm5next/kda.py#L148-L162`;
+    const kdaSrc = `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/models/glm5next/kda.py#L394-L422`;
     if (input.modelDtype === "float16" || input.modelDtype === "float32" || input.hardwareFamily === "310P") {
       const { wikiRefs, deepLinks } = resolveWikiRefs("linear-attention", resolver);
       findings.push({
@@ -792,8 +805,8 @@ function evaluateCommonCliAndEnvFindings(
     }
   }
 
-  // 8. Model Runner V2 speculative method dispatcher check (NotImplementedError in v0.30.0 vs main)
-  const effectiveUseV2 = input.useV2ModelRunner ?? version !== "v0.30.0";
+  // 8. Model Runner V2 speculative method dispatcher
+  const effectiveUseV2 = version !== "rfork" || input.useV2ModelRunner === true;
   const hasSpecActive =
     Boolean(input.hasSpeculativeConfig) || (input.numSpecTokens !== undefined && input.numSpecTokens > 0);
   const mrv2Unsupported = hasSpecActive
@@ -807,9 +820,9 @@ function evaluateCommonCliAndEnvFindings(
   if (mrv2Unsupported) {
     const { wikiRefs, deepLinks } = resolveWikiRefs("doc-mrv2-spec-method-unsupported", resolver);
     const mrv2Src =
-      version === "v0.30.0"
-        ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/worker/v2/spec_decode/__init__.py#L25-L78`
-        : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/v2/spec_decode/__init__.py#L29-L90`;
+      version !== "main"
+        ? `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L117`
+        : `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L117`;
     findings.push({
       id: "doc-mrv2-spec-method-unsupported",
       scope,
@@ -818,12 +831,8 @@ function evaluateCommonCliAndEnvFindings(
       judgment: "error",
       evidenceLevel: "C",
       sources: [mrv2Src],
-      message: `NotImplementedError: ${mrv2Unsupported.methodLabel} is not supported yet.（${version} 下开启 VLLM_USE_V2_MODEL_RUNNER=1 时 init_speculator 直接抛 NotImplementedError）。`,
-      remediation:
-        version === "v0.30.0" &&
-        (mrv2Unsupported.methodLabel === "ngram" || mrv2Unsupported.methodLabel === "ngram_gpu")
-          ? "在 v0.30.0 上关闭 MRV2（设 VLLM_USE_V2_MODEL_RUNNER=0），或升级至已合入 NgramGPUSpeculator 的 main 基线。"
-          : "改用 MRV2 已适配的 mtp / dspark / eagle / eagle3 / dflash 投机方法，或在 v0.30.0 下切回 V1 Model Runner。",
+      message: `NotImplementedError: ${version} 的 init_speculator 暂不支持 ${mrv2Unsupported.methodLabel}。`,
+      remediation: "改用 MRV2 已适配的 mtp / dspark / eagle / eagle3 / dflash 投机方法。",
       wikiRefs,
       deepLinks,
     });
@@ -842,7 +851,7 @@ function collectRelatedWikiIds(findings: readonly DoctorFinding[]): string[] {
 
 const STRICT_VALID_KV_ROLES: ReadonlySet<string> = new Set(["kv_producer", "kv_consumer", "kv_both"]);
 
-const KV_TRANSFER_ROLE_SOURCE = `vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L130-L140`;
+const KV_TRANSFER_ROLE_SOURCE = `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L135-L145`;
 
 interface RawKvTransferRoleAudit {
   connector?: string | undefined;
@@ -877,7 +886,7 @@ export function runSingleConfigDoctor(
   commandText: string,
   opts: SingleDoctorOptions,
 ): SingleConfigDoctorReport {
-  const version = opts.version ?? DEFAULT_RULE_VERSION;
+  const version = resolveDoctorVersion(opts.version);
   const vllmOmniAvailable =
     opts.modelTraitOverride?.vllmOmniAvailable === true ||
     opts.modelTraitOverride?.envFacts?.vllmOmniAvailable === true;
@@ -950,6 +959,7 @@ export function runSingleConfigDoctor(
     const fullEval = evaluateCouplingRules(batchInput, version);
     for (const m of fullEval.matches) {
       const isSchemaOrTypeBlocker =
+        m.ruleId === "d2-cpp-removed-in-main" ||
         (m.ruleId === "d1-quantized-ar-constraints" && Boolean(batchInput.quantizedAllReduceInvalidReason)) ||
         (m.ruleId === "d5-shared-engram-constraints" && Boolean(batchInput.sharedEngramInvalidReason)) ||
         (m.ruleId === "d5-runtime-config-constraints" &&
@@ -1072,7 +1082,7 @@ export function runPdConfigDoctor(
   decodeCommandText: string,
   opts: PdDoctorOptions,
 ): PdConfigDoctorReport {
-  const version = opts.version ?? DEFAULT_RULE_VERSION;
+  const version = resolveDoctorVersion(opts.version);
   const prefillHardwareFamily = opts.hardwareFamily;
   const decodeHardwareFamily = opts.decodeHardwareFamily ?? opts.hardwareFamily;
 
@@ -1189,7 +1199,7 @@ export function runPdConfigDoctor(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2151-L2157`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2191-L2197`,
       ],
       message: `${missing.join("与")}未配置 --kv-transfer-config.kv_connector，无法建立跨实例 KV 传输链路。`,
       remediation: `在 P/D 两侧均传入一致的 --kv-transfer-config（例如 MooncakeConnectorV1，P 端 kv_producer、D 端 kv_consumer）。`,
@@ -1239,7 +1249,7 @@ export function runPdConfigDoctor(
       title: "P/D 节点 kv_role 角色配置颠倒",
       judgment: "error",
       evidenceLevel: "C",
-      sources: [`vllm@${VERIFIED_COMMITS.vllmV030}:vllm/config/kv_transfer.py#L12`],
+      sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/kv_transfer.py#L12`],
       message: `Prefill 端应为 kv_producer（当前 ${pInput.kvRole ?? "未指定"}），Decode 端应为 kv_consumer（当前 ${dInput.kvRole ?? "未指定"}）。`,
       remediation: "将 Prefill 实例设为 kv_role='kv_producer'，Decode 实例设为 kv_role='kv_consumer'。",
       wikiRefs,
@@ -1259,7 +1269,7 @@ export function runPdConfigDoctor(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2226-L2241`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2273-L2288`,
       ],
       message: `Prefill 使用 '${pConn}'，Decode 使用 '${dConn}'，两侧 KV 传输连接器协议不匹配。`,
       remediation:
@@ -1334,7 +1344,7 @@ export function runPdConfigDoctor(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2212`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2259`,
       ],
       message: `Prefill 生效 block_size=${pBlockSize}，Decode 生效 block_size=${dBlockSize}，分页块大小不一致会导致跨实例块映射错位。`,
       remediation: "将 P/D 两侧显式统一为相同的 --block-size（常规 128，MXFP8 需为 512 倍数）。",
@@ -1356,7 +1366,7 @@ export function runPdConfigDoctor(
       title: "Prefill 与 Decode 的 kv_cache_dtype 不兼容",
       judgment: "error",
       evidenceLevel: "C",
-      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L1019-L1043`],
+      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1153-L1177`],
       message: `Prefill 侧 KV 精度为 '${pCacheDtype}'，Decode 侧为 '${dCacheDtype}'，跨实例直传会导致字节布局或位宽不匹配。`,
       remediation:
         "统一 P/D 两侧 --kv-cache-dtype，或按量化方案切换为支持传输前逐层量化的 MooncakeLayerwiseConnector。",
@@ -1376,7 +1386,7 @@ export function runPdConfigDoctor(
       title: "Prefill 与 Decode 的模型计算精度 (--dtype) 不一致",
       judgment: "error",
       evidenceLevel: "C",
-      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/ascend_config.py#L1019-L1043`],
+      sources: [`vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L1153-L1177`],
       message: `Prefill 侧 --dtype=${pInput.modelDtype} 与 Decode 侧 --dtype=${dInput.modelDtype} 不一致。`,
       remediation: "保持 P/D 双实例采用一致的模型精度（如两侧均为 bfloat16）。",
       wikiRefs,
@@ -1412,7 +1422,7 @@ export function runPdConfigDoctor(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2212`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2259`,
       ],
       message: `Prefill 侧模型 '${parsedP.model ?? pModelKey}' (${parsedP.inferredHints.matchedPresetName ?? pModelKey}) 与 Decode 侧模型 '${parsedD.model ?? dModelKey}' (${parsedD.inferredHints.matchedPresetName ?? dModelKey}) 规格不同，层数与隐藏维度不一致无法跨实例传递 KV Cache。`,
       remediation: "确保 Prefill 与 Decode 池加载同一基座模型权重的兼容检查点。",
@@ -1492,7 +1502,7 @@ export function runPdConfigDoctor(
       judgment: "error",
       evidenceLevel: "C",
       sources: [
-        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV030}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2151-L2241`,
+        `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2191-L2288`,
       ],
       message: `${extraMismatches.join("；")}。握手端口与块映射按 extra_config 声明跨度计算，与实例真实 TP/DP/PP 不一致会导致连接失败或切块错位。`,
       remediation:

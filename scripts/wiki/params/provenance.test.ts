@@ -111,7 +111,7 @@ it("recovers class-rooted pinned parameter identity when single-file scan emits 
     });
     const pinnedPage = buildParamPage({
       repo: "vllm-ascend",
-      ref: "releases/v0.30.0rc2",
+      ref: "releases/v0.34.0",
       commit,
       entry: { ...scanned!, json_path: 'YuanrongConfig["use_layerwise"]' },
       date: "2026-11-03",

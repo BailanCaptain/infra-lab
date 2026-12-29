@@ -12,37 +12,31 @@ import {
 
 describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
   it("detects TP AllReduce/AllGather and PP async send/recv", () => {
-    const matches = evaluateDomain1Rules({ tpSize: 8, ppSize: 2 }, "v0.30.0");
+    const matches = evaluateDomain1Rules({ tpSize: 8, ppSize: 2 }, "v0.34.0");
     expect(matches.some((m) => m.ruleId === "d1-tp-collective-pattern")).toBe(true);
     expect(matches.some((m) => m.ruleId === "d1-pp-async-send-recv")).toBe(true);
   });
 
-  it("handles SP + PP>1 +rms_norm rewrite in v0.30.0 vs removal in main", () => {
-    const v030Rewrite = evaluateDomain1Rules({ tpSize: 4, ppSize: 2, enableSp: true }, "v0.30.0");
-    const rewriteMatch = v030Rewrite.find((m) => m.ruleId === "d1-sp-pp-rms-norm-rewrite");
-    expect(rewriteMatch?.judgment).toBe("silent-rewrite");
-    expect(rewriteMatch?.effectiveMutation?.customOpsAppended).toBe("+rms_norm");
-
-    const v030Warn = evaluateDomain1Rules(
-      { tpSize: 4, ppSize: 2, enableSp: true, customOps: ["-rms_norm"] },
-      "v0.30.0",
-    );
-    expect(v030Warn.find((m) => m.ruleId === "d1-sp-pp-rms-norm-rewrite")?.judgment).toBe("warn");
-
-    const mainMatches = evaluateDomain1Rules({ tpSize: 4, ppSize: 2, enableSp: true }, "main");
-    expect(mainMatches.some((m) => m.ruleId === "d1-sp-pp-rms-norm-rewrite")).toBe(false);
-    expect(mainMatches.some((m) => m.ruleId === "d1-sp-pp-removed-in-main")).toBe(true);
-  });
+  it.each(["v0.34.0", "main"] as const)(
+    "reports removed enable_sp without injecting rms_norm on %s",
+    (version) => {
+      const matches = evaluateDomain1Rules({ tpSize: 4, ppSize: 2, enableSp: true }, version);
+      expect(matches.some((m) => m.ruleId === "d1-sp-pp-removed-in-main" && m.judgment === "warn")).toBe(
+        true,
+      );
+      expect(matches.some((m) => m.effectiveMutation?.customOpsAppended)).toBe(false);
+    },
+  );
 
   it("enforces Ascend SP preconditions and main FlashComm1/quantized_all_reduce exclusion", () => {
-    // ADV-2a/2b: PassConfig.enable_sp does NOT activate vllm_ascend.utils.enable_sp() in v0.30.0 or rfork.
-    const passSpV030 = evaluateDomain1Rules({ tpSize: 1, enableSp: true }, "v0.30.0");
-    expect(passSpV030.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1")).toBe(false);
+    // ADV-2a/2b: PassConfig.enable_sp does NOT activate vllm_ascend.utils.enable_sp() in v0.34.0 or rfork.
+    const passSpV034 = evaluateDomain1Rules({ tpSize: 1, enableSp: true }, "v0.34.0");
+    expect(passSpV034.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1")).toBe(false);
     const passSpRfork = evaluateDomain1Rules({ tpSize: 1, enableSp: true }, "rfork");
     expect(passSpRfork.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1")).toBe(false);
 
-    const tp1V030 = evaluateDomain1Rules({ tpSize: 1, useSequenceParallelMoe: true }, "v0.30.0");
-    expect(tp1V030.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1" && m.judgment === "error")).toBe(true);
+    const tp1V034 = evaluateDomain1Rules({ tpSize: 1, useSequenceParallelMoe: true }, "v0.34.0");
+    expect(tp1V034.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1" && m.judgment === "error")).toBe(true);
     const tp1Main = evaluateDomain1Rules({ tpSize: 1, useSequenceParallelMoe: true }, "main");
     expect(tp1Main.some((m) => m.ruleId === "d1-ascend-sp-tp-gt-1" && m.judgment === "error")).toBe(true);
     const tp1Rfork = evaluateDomain1Rules({ tpSize: 1, enableFlashcomm1: true }, "rfork");
@@ -55,13 +49,13 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
 
     const moeNoEp = evaluateDomain1Rules(
       { tpSize: 4, isMoe: true, enableExpertParallel: false, useSequenceParallelMoe: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(moeNoEp.some((m) => m.ruleId === "d1-ascend-sp-moe-requires-ep")).toBe(true);
     expect(
       evaluateDomain1Rules(
         { tpSize: 4, isMoe: true, enableExpertParallel: false, enableSp: true },
-        "v0.30.0",
+        "v0.34.0",
       ).some((m) => m.ruleId === "d1-ascend-sp-moe-requires-ep"),
     ).toBe(false);
     expect(
@@ -79,13 +73,13 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
 
     const flashDisabled = evaluateDomain1Rules(
       { tpSize: 4, ppSize: 2, isQwen35Dense: true, enableFlashcomm1: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(flashDisabled.some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable")).toBe(true);
     expect(
       evaluateDomain1Rules(
         { tpSize: 4, ppSize: 2, isMoe: true, enableExpertParallel: true, enableFlashcomm1: true },
-        "v0.30.0",
+        "v0.34.0",
       ).some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable"),
     ).toBe(false);
     expect(
@@ -111,11 +105,11 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
 
     // P3-2: d1-ascend-sp-tp-gt-1 and d1-ascend-sp-moe-requires-ep emit strictly version-scoped sources
     const expectedSpPrefix = {
-      "v0.30.0": "vllm-ascend@c09d3e20:",
-      main: "vllm-ascend@8d6180e2:",
+      "v0.34.0": "vllm-ascend@4fdaeb39:",
+      main: "vllm-ascend@d9945916:",
       rfork: "rfork@3284850b:",
     } as const;
-    for (const version of ["v0.30.0", "main", "rfork"] as const) {
+    for (const version of ["v0.34.0", "main", "rfork"] as const) {
       const tp1Sp = evaluateDomain1Rules(
         version === "rfork"
           ? { tpSize: 1, enableFlashcomm1: true }
@@ -141,7 +135,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
   it("flags cross-node RoCE PP>1 & DP>1 MoE exclusion while noting no startup Python check", () => {
     const crossNode = evaluateDomain1Rules(
       { isMoe: true, ppSize: 2, dpSize: 2, crossNodeRoce: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     const err = crossNode.find((m) => m.ruleId === "d1-roce-pp-dp-moe-exclusion");
     expect(err?.judgment).toBe("error");
@@ -149,7 +143,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
 
     const singleNode = evaluateDomain1Rules(
       { isMoe: true, ppSize: 2, dpSize: 2, crossNodeRoce: false },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(singleNode.some((m) => m.ruleId === "d1-roce-pp-dp-moe-exclusion")).toBe(false);
   });
@@ -234,7 +228,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
           dpSize: 2,
           enableFusedMc2: 1,
         },
-        "v0.30.0",
+        "v0.34.0",
       ).method,
     ).toBe("FUSED_MC2");
     expect(
@@ -258,12 +252,12 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
         isMegaMoeSupportedByModel: true,
         isMegaMoeSupportedByConfig: false,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(resetMatches.some((m) => m.ruleId === "d1-fused-mc2-silent-reset")).toBe(true);
 
-    // A5 / 950: v0.30.0 uses world_size_across_dp (with PP), main uses world_size_across_dp // pp
-    const a5V030 = selectMoeCommMethod(
+    // A5 / 950: v0.34.0 uses world_size_across_dp (with PP), main uses world_size_across_dp // pp
+    const a5V034 = selectMoeCommMethod(
       {
         hardwareFamily: "A5",
         isMoe: true,
@@ -275,11 +269,11 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
         maxCudagraphCaptureSize: 256,
         numTokens: 9999,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
-    // world_size_across_dp = 8 > 6 -> ALLTOALL in v0.30.0
-    expect(a5V030.usedWorldSizeAcrossDpBug).toBe(true);
-    expect(a5V030.method).toBe("ALLTOALL");
+    // PP is excluded from the expert group on both targets.
+    expect(a5V034.usedWorldSizeAcrossDpBug).toBe(false);
+    expect(a5V034.method).toBe("ALLGATHER");
 
     const a5Main = selectMoeCommMethod(
       {
@@ -300,7 +294,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
     expect(a5Main.method).toBe("ALLGATHER");
   });
 
-  it("calculates dynamic MC2 capacity across v0.30.0, main decode shapes, and rfork 4096 limit", () => {
+  it("calculates dynamic MC2 capacity across v0.34.0, main decode shapes, and rfork 4096 limit", () => {
     const capMain = calculateMc2TokensCapacity(
       {
         hardwareFamily: "A5",
@@ -319,7 +313,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
     expect(capMain.usedDecodeRequestShapes).toBe(true);
     expect(capMain.mc2TokensCapacity).toBe(128);
 
-    const capV030Mega = calculateMc2TokensCapacity(
+    const capV034Mega = calculateMc2TokensCapacity(
       {
         hardwareFamily: "A3",
         isMoe: true,
@@ -329,9 +323,9 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
         dpSize: 2,
         maxNumBatchedTokens: 131072,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(capV030Mega.perRankLimit).toBe(16384);
+    expect(capV034Mega.perRankLimit).toBe(16384);
 
     const capRfork = calculateMc2TokensCapacity(
       {
@@ -352,7 +346,7 @@ describe("Domain 1: Parallelism & 4-Family MoE Strategy", () => {
   });
 
   it("flags idle DP dummy batch synchronization when dpSize > 1", () => {
-    const matches = evaluateDomain1Rules({ dpSize: 4, isMoe: true }, "v0.30.0");
+    const matches = evaluateDomain1Rules({ dpSize: 4, isMoe: true }, "v0.34.0");
     expect(matches.some((m) => m.ruleId === "d1-idle-dp-dummy-batch")).toBe(true);
   });
 });
@@ -433,13 +427,13 @@ describe("Domain 2: max_num_batched_tokens (P1-4 #1) & PP / CPP", () => {
     expect(spPcp.spPcpDivisor).toBe(12);
     expect(spPcp.finalMaxNumBatchedTokens).toBe(2052);
 
-    // ADV-2c/2d: PassConfig.enable_sp alone must not trigger SP+PCP rounding in v0.30.0 or rfork
-    const passSpV030 = resolveDefaultBatchTokens(
+    // ADV-2c/2d: PassConfig.enable_sp alone must not trigger SP+PCP rounding in v0.34.0 or rfork
+    const passSpV034 = resolveDefaultBatchTokens(
       { tpSize: 4, pcpSize: 3, enableSp: true, maxNumBatchedTokens: 2050 },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(passSpV030.spPcpRounded).toBe(false);
-    expect(passSpV030.finalMaxNumBatchedTokens).toBe(2050);
+    expect(passSpV034.spPcpRounded).toBe(false);
+    expect(passSpV034.finalMaxNumBatchedTokens).toBe(2050);
 
     const passSpRfork = resolveDefaultBatchTokens(
       { tpSize: 4, pcpSize: 3, enableSp: true, maxNumBatchedTokens: 2050 },
@@ -450,28 +444,27 @@ describe("Domain 2: max_num_batched_tokens (P1-4 #1) & PP / CPP", () => {
 
     const denseDsaCpOnly = resolveDefaultBatchTokens(
       { tpSize: 4, pcpSize: 3, isQwen35Dense: true, enableDsaCp: true, maxNumBatchedTokens: 2050 },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(denseDsaCpOnly.spPcpRounded).toBe(false);
   });
 
-  it("handles chunked-prefill decode budget, PP non-last reduction, and CPP v0.30.0 vs main", () => {
-    const chunked = evaluateDomain2Rules({ maxNumBatchedTokens: 2048, numSpecTokens: 3 }, "v0.30.0");
+  it("handles chunked-prefill decode budget, PP non-last reduction, and CPP v0.34.0 vs main", () => {
+    const chunked = evaluateDomain2Rules({ maxNumBatchedTokens: 2048, numSpecTokens: 3 }, "v0.34.0");
     const chunkedMatch = chunked.find((m) => m.ruleId === "d2-chunked-prefill-decode-budget");
     expect(chunkedMatch?.effectiveMutation?.perDecodeTokenDeduction).toBe(4);
 
-    const pp = evaluateDomain2Rules({ ppSize: 4 }, "v0.30.0");
+    const pp = evaluateDomain2Rules({ ppSize: 4 }, "v0.34.0");
     expect(pp.some((m) => m.ruleId === "d2-pp-non-last-stage-memory-reduction")).toBe(true);
 
-    const cppPp1 = evaluateDomain2Rules({ profilingChunkEnabled: true, ppSize: 1 }, "v0.30.0");
-    expect(cppPp1.some((m) => m.ruleId === "d2-cpp-requires-pp-gt-1" && m.judgment === "error")).toBe(true);
+    const cppPp1 = evaluateDomain2Rules({ profilingChunkEnabled: true, ppSize: 1 }, "v0.34.0");
+    expect(cppPp1.find((m) => m.ruleId === "d2-cpp-removed-in-main")?.judgment).toBe("error");
 
     const cppClamp = evaluateDomain2Rules(
       { profilingChunkEnabled: true, ppSize: 2, maxNumBatchedTokens: 2048, profilingMinChunk: 4096 },
-      "v0.30.0",
+      "rfork",
     );
     expect(cppClamp.some((m) => m.ruleId === "d2-cpp-min-chunk-clamp")).toBe(true);
-    expect(cppClamp.some((m) => m.ruleId === "d2-cpp-quadratic-chunk-2x-4x")).toBe(true);
 
     const cppMain = evaluateDomain2Rules({ profilingChunkEnabled: true, ppSize: 2 }, "main");
     expect(cppMain.some((m) => m.ruleId === "d2-cpp-removed-in-main" && m.judgment === "error")).toBe(true);
@@ -480,24 +473,24 @@ describe("Domain 2: max_num_batched_tokens (P1-4 #1) & PP / CPP", () => {
 
 describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
   it("rejects native FP8 without weight_block_size or with non-dynamic activation_scheme", () => {
-    const noBlock = evaluateDomain3Rules({ quantMethod: "fp8", hasWeightBlockSize: false }, "v0.30.0");
+    const noBlock = evaluateDomain3Rules({ quantMethod: "fp8", hasWeightBlockSize: false }, "v0.34.0");
     expect(
       noBlock.some((m) => m.ruleId === "d3-fp8-missing-weight-block-size" && m.judgment === "error"),
     ).toBe(true);
 
     const staticAct = evaluateDomain3Rules(
       { quantMethod: "fp8", hasWeightBlockSize: true, activationScheme: "static" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       staticAct.some((m) => m.ruleId === "d3-fp8-non-dynamic-activation" && m.judgment === "error"),
     ).toBe(true);
   });
 
-  it("models block-wise FP8 on 950 vs A2/A3 silent-rewrite (v0.30.0) / error (main) vs 310P unsupported", () => {
+  it("models block-wise FP8 on 950 vs A2/A3 error on both active versions vs 310P unsupported", () => {
     const a5Normal = evaluateDomain3Rules(
       { quantMethod: "fp8", hasWeightBlockSize: true, hardwareFamily: "A5", inFeatures: 4096 },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       a5Normal.find((m) => m.ruleId === "d3-fp8-block-950-mxfp8")?.effectiveMutation?.resolvedWeightFormat,
@@ -505,21 +498,19 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
 
     const a5Kvb = evaluateDomain3Rules(
       { quantMethod: "fp8", hasWeightBlockSize: true, hardwareFamily: "A5", isKvBProj: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(
       a5Kvb.find((m) => m.ruleId === "d3-fp8-block-950-mxfp8")?.effectiveMutation?.bytesPerElemApprox,
     ).toBe(2);
 
     for (const family of ["A2", "A3"] as const) {
-      const v030Matches = evaluateDomain3Rules(
+      const v034Matches = evaluateDomain3Rules(
         { quantMethod: "fp8", hasWeightBlockSize: true, hardwareFamily: family },
-        "v0.30.0",
+        "v0.34.0",
       );
-      const dequantMatch = v030Matches.find((m) => m.ruleId === "d3-fp8-block-non950-bf16-v030");
-      expect(dequantMatch?.judgment).toBe("silent-rewrite");
-      expect(dequantMatch?.effectiveMutation?.resolvedWeightFormat).toBe("bfloat16");
-      expect(dequantMatch?.effectiveMutation?.bytesPerElemApprox).toBe(2);
+      expect(v034Matches.find((m) => m.ruleId === "d3-fp8-block-non950-error-main")?.judgment).toBe("error");
+      expect(v034Matches.some((m) => m.judgment === "silent-rewrite")).toBe(false);
 
       const mainMatches = evaluateDomain3Rules(
         { quantMethod: "fp8", hasWeightBlockSize: true, hardwareFamily: family },
@@ -532,20 +523,19 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
 
     // P2-1: 310P uses QuantizationBackendFamily.COMPATIBILITY (does not register AscendFp8Config; FP16 dtype),
     // so native FP8 has no Ascend execution path and is unsupported (never silently dequantized to BF16).
-    const p310V030 = evaluateDomain3Rules(
+    const p310V034 = evaluateDomain3Rules(
       { quantMethod: "fp8", hasWeightBlockSize: true, hardwareFamily: "310P" },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(p310V030.some((m) => m.ruleId === "d3-fp8-block-non950-bf16-v030")).toBe(false);
-    expect(p310V030.some((m) => m.judgment === "silent-rewrite")).toBe(false);
-    const p310V030Err = p310V030.find((m) => m.ruleId === "d3-fp8-310p-unsupported");
-    expect(p310V030Err?.judgment).toBe("error");
-    expect(p310V030Err?.message).toContain("COMPATIBILITY");
-    expect(p310V030Err?.message).toContain("AscendFp8Config");
-    expect(p310V030Err?.message).toContain("FP16");
-    expect(p310V030Err?.sources).toContain("vllm-ascend@c09d3e20:vllm_ascend/platform.py#L341-L349");
-    expect(p310V030Err?.sources).toContain(
-      "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L332",
+    expect(p310V034.some((m) => m.judgment === "silent-rewrite")).toBe(false);
+    const p310V034Err = p310V034.find((m) => m.ruleId === "d3-fp8-310p-unsupported");
+    expect(p310V034Err?.judgment).toBe("error");
+    expect(p310V034Err?.message).toContain("COMPATIBILITY");
+    expect(p310V034Err?.message).toContain("AscendFp8Config");
+    expect(p310V034Err?.message).toContain("FP16");
+    expect(p310V034Err?.sources).toContain("vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L568-L576");
+    expect(p310V034Err?.sources).toContain(
+      "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L477-L500",
     );
 
     const p310Main = evaluateDomain3Rules(
@@ -555,15 +545,15 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
     expect(p310Main.some((m) => m.ruleId === "d3-fp8-block-non950-error-main")).toBe(false);
     const p310MainErr = p310Main.find((m) => m.ruleId === "d3-fp8-310p-unsupported");
     expect(p310MainErr?.judgment).toBe("error");
-    expect(p310MainErr?.sources).toContain("vllm-ascend@8d6180e2:vllm_ascend/platform.py#L425-L433");
+    expect(p310MainErr?.sources).toContain("vllm-ascend@d9945916:vllm_ascend/platform.py#L605-L613");
     expect(p310MainErr?.sources).toContain(
-      "vllm-ascend@8d6180e2:vllm_ascend/device/hardware_profile.py#L417-L440",
+      "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L501",
     );
 
     // 310P rejects native FP8 via COMPATIBILITY backend even without weight_block_size or with static activation
     const p310NoBlock = evaluateDomain3Rules(
       { quantMethod: "fp8", hasWeightBlockSize: false, activationScheme: "static", hardwareFamily: "310P" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(p310NoBlock).toHaveLength(1);
     expect(p310NoBlock[0]?.ruleId).toBe("d3-fp8-310p-unsupported");
@@ -571,27 +561,27 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
   });
 
   it("validates W8A8_MIX scheme and MXFP8 C8 KV 512-multiple block_size", () => {
-    const dNode = evaluateDomain3Rules({ quantScheme: "W8A8_MIX", kvRole: "kv_consumer" }, "v0.30.0");
+    const dNode = evaluateDomain3Rules({ quantScheme: "W8A8_MIX", kvRole: "kv_consumer" }, "v0.34.0");
     expect(dNode[0]?.effectiveMutation?.w8a8MixRuntimePath).toBe("static-w8a8");
 
-    const typo = evaluateDomain3Rules({ quantScheme: "W8A8_PDMIX" }, "v0.30.0");
+    const typo = evaluateDomain3Rules({ quantScheme: "W8A8_PDMIX" }, "v0.34.0");
     expect(typo[0]?.judgment).toBe("error");
 
     const c8UserErr = evaluateDomain3Rules(
       { cacheDtype: "mxfp8", blockSize: 128, userSpecifiedBlockSize: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(c8UserErr[0]?.judgment).toBe("error");
 
     const c8AutoRewrite = evaluateDomain3Rules(
       { cacheDtype: "mxfp8", blockSize: 128, userSpecifiedBlockSize: false },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(c8AutoRewrite[0]?.judgment).toBe("silent-rewrite");
     expect(c8AutoRewrite[0]?.effectiveMutation?.blockSize).toBe(512);
   });
 
-  it("checks TurboQuant 4-bit Route A (SFA) and Route B (DeepSeek V4) across v0.30.0 and main", () => {
+  it("checks TurboQuant 4-bit Route A (SFA) and Route B (DeepSeek V4) across v0.34.0 and main", () => {
     // Route A: CP allowed, rejects enableSparseSfaC8 & xlite
     const routeAGood = evaluateDomain3Rules(
       {
@@ -603,7 +593,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         qkRopeHeadDim: 64,
         pcpSize: 2,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(routeAGood.length).toBe(0);
 
@@ -616,13 +606,13 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         enableSparseSfaC8: true,
         xliteEnabled: true,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(routeABad.some((m) => m.ruleId === "d3-turboquant-common-preconditions")).toBe(true);
     expect(routeABad.some((m) => m.ruleId === "d3-turboquant-route-a-sfa")).toBe(true);
 
-    // Route B: MRV2 required in v0.30.0, removed in main
-    const routeBV030 = evaluateDomain3Rules(
+    // Route B: MRV2 required in v0.34.0, removed in main
+    const routeBV034 = evaluateDomain3Rules(
       {
         cacheDtype: "turboquant_4bit_nc",
         hardwareFamily: "A2",
@@ -637,9 +627,9 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         tpSize: 4,
         useV2ModelRunner: false,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(routeBV030.some((m) => m.ruleId === "d3-turboquant-route-b-mrv2-v030")).toBe(true);
+    expect(routeBV034.filter((m) => m.judgment === "error")).toEqual([]);
 
     const routeBMain = evaluateDomain3Rules(
       {
@@ -704,7 +694,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
     );
 
     const mixMain = evaluateDomain3Rules({ quantScheme: "W8A8_MIX", kvRole: "kv_consumer" }, "main");
-    expect(mixMain[0]?.sources).toContain("vllm@c84273be:vllm/config/kv_transfer.py#L155-L157");
+    expect(mixMain[0]?.sources).toContain("vllm@65ada0c4:vllm/config/kv_transfer.py#L155-L157");
   });
 
   it("remediates P1/P2 findings in Domains 1–3 and MoE comm selection", () => {
@@ -720,7 +710,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
           numExperts: 399,
           numTokens: 64,
         },
-        "v0.30.0",
+        "v0.34.0",
       ).method,
     ).toBe("MC2");
 
@@ -735,10 +725,10 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
       dpSize: 2,
       numTokens: 64,
     };
-    expect(isFusedMc2SilentlyReset(a5ResetInput, "v0.30.0")).toBe(true);
-    expect(selectMoeCommMethod(a5ResetInput, "v0.30.0").method).toBe("MC2");
+    expect(isFusedMc2SilentlyReset(a5ResetInput, "v0.34.0")).toBe(true);
+    expect(selectMoeCommMethod(a5ResetInput, "v0.34.0").method).toBe("MC2");
     expect(
-      evaluateDomain1Rules(a5ResetInput, "v0.30.0").some((m) => m.ruleId === "d1-fused-mc2-silent-reset"),
+      evaluateDomain1Rules(a5ResetInput, "v0.34.0").some((m) => m.ruleId === "d1-fused-mc2-silent-reset"),
     ).toBe(true);
     expect(
       selectMoeCommMethod(
@@ -883,7 +873,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         maxNumBatchedTokens: 2050,
       }).spPcpRounded,
     ).toBe(true);
-    const dp1V030 = resolveDefaultBatchTokens(
+    const dp1V034 = resolveDefaultBatchTokens(
       {
         tpSize: 4,
         dpSize: 1,
@@ -893,10 +883,10 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         useSequenceParallelMoe: true,
         maxNumBatchedTokens: 2050,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(dp1V030.spPcpRounded).toBe(true);
-    expect(dp1V030.finalMaxNumBatchedTokens).toBe(2052);
+    expect(dp1V034.spPcpRounded).toBe(true);
+    expect(dp1V034.finalMaxNumBatchedTokens).toBe(2052);
 
     const dp1Main = resolveDefaultBatchTokens(
       {
@@ -923,7 +913,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         enableFlashcomm1: true,
         maxNumBatchedTokens: 2050,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(tpZeroBatch.spPcpRounded).toBe(false);
     expect(tpZeroBatch.finalMaxNumBatchedTokens).toBe(2050);
@@ -941,7 +931,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         maxNumBatchedTokens: 2050,
         profilingMinChunk: 2051,
       },
-      "v0.30.0",
+      "rfork",
     );
     expect(
       cppPreSpClamp.find((m) => m.ruleId === "d2-cpp-min-chunk-clamp")?.effectiveMutation?.profilingMinChunk,
@@ -950,7 +940,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
     // P2-4: W8A8_MIX treats kv_both as static-w8a8 (is_kv_consumer)
     const kvBothMix = evaluateDomain3Rules(
       { quantScheme: "W8A8_MIX", kvConnector: "MooncakeConnector", kvRole: "kv_both" },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(kvBothMix[0]?.effectiveMutation?.w8a8MixRuntimePath).toBe("static-w8a8");
 
@@ -963,24 +953,24 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
       tpSize: 0,
       dpSize: 16,
     };
-    expect(isMegaMoeActive(tpZeroInput, "v0.30.0")).toBe(true);
-    expect(selectMoeCommMethod(tpZeroInput, "v0.30.0").method).toBe("FUSED_MC2");
+    expect(isMegaMoeActive(tpZeroInput, "v0.34.0")).toBe(true);
+    expect(selectMoeCommMethod(tpZeroInput, "v0.34.0").method).toBe("FUSED_MC2");
 
     const blockZeroErr = evaluateDomain3Rules(
       { cacheDtype: "mxfp8", blockSize: 0, userSpecifiedBlockSize: true },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(blockZeroErr.some((m) => m.ruleId === "d3-mxfp8-c8-kv-block-size" && m.judgment === "error")).toBe(
       true,
     );
 
-    const zeroModelLen = resolveDefaultBatchTokens({ maxModelLen: 0 }, "v0.30.0");
+    const zeroModelLen = resolveDefaultBatchTokens({ maxModelLen: 0 }, "v0.34.0");
     expect(zeroModelLen.finalMaxNumBatchedTokens).toBe(2048);
     expect(zeroModelLen.finalMaxNumSeqs).toBe(256);
   });
 
   it("Wave 3 review fixes: supports enableFusedMc2=2/3 (MegaMoe) and enforces GQA C8 INT8 block_size % 32 == 0", () => {
-    // P2-4: enable_fused_mc2=2 (v0.30.0 & main) and 3 (main) trigger MegaMoe / FUSED_MC2 and silent reset checks
+    // P2-4: enable_fused_mc2=2 (v0.34.0 & main) and 3 (main) trigger MegaMoe / FUSED_MC2 and silent reset checks
     const a3Mc2Mode2 = selectMoeCommMethod(
       {
         hardwareFamily: "A3",
@@ -990,7 +980,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         dpSize: 2,
         enableFusedMc2: 2,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(a3Mc2Mode2.method).toBe("FUSED_MC2");
     expect(
@@ -1002,7 +992,7 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
           enableFusedMc2: 2,
           isMegaMoeSupportedByConfig: false,
         },
-        "v0.30.0",
+        "v0.34.0",
       ),
     ).toBe(true);
 
@@ -1019,25 +1009,25 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
     );
     expect(a5Mc2Mode3.method).toBe("FUSED_MC2");
 
-    // P3-2: GQA C8 INT8 requires block_size % 32 == 0 (attention_v1.py#L1560-L1561, #L1608-L1611)
+    // P3-2: GQA C8 INT8 requires block_size % 32 == 0 (attention_v1.py#L1688-L1689, #L1608-L1611)
     const badC8Block = evaluateDomain3Rules(
       { useMla: false, cacheDtype: "int8", quantMethod: "ascend", enableC8Quant: true, blockSize: 16 },
-      "v0.30.0",
+      "v0.34.0",
     );
     const blockErr = badC8Block.find((m) => m.ruleId === "d3-gqa-c8-block-size-multiple-32");
     expect(blockErr?.judgment).toBe("error");
     expect(blockErr?.sources).toContain(
-      "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1560-L1561",
+      "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1688-L1689",
     );
 
     const goodC8Block = evaluateDomain3Rules(
       { useMla: false, cacheDtype: "int8", quantMethod: "ascend", enableC8Quant: true, blockSize: 64 },
-      "v0.30.0",
+      "v0.34.0",
     );
     expect(goodC8Block.some((m) => m.ruleId === "d3-gqa-c8-block-size-multiple-32")).toBe(false);
   });
 
-  it("Audit Wave 6 regressions: separates enable_fused_mc2=1 from MegaMoe (=2/=3), rejects =3 on v0.30.0, and allows MoE+EP FlashComm1 with pp>1", () => {
+  it("Audit Wave 6 regressions: separates enable_fused_mc2=1 from MegaMoe (=2/=3), accepts =3 on v0.34.0, and allows MoE+EP FlashComm1 with pp>1", () => {
     // Bug 1: enable_fused_mc2=1 is dispatch_ffn_combine (_MEGA_MOE_SUPPORTED=False), NOT MegaMoe
     const mc2OneA3Ep16 = {
       hardwareFamily: "A3" as const,
@@ -1048,20 +1038,20 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
       dpSize: 2,
       maxNumBatchedTokens: 131072,
     };
-    expect(isMegaMoeActive(mc2OneA3Ep16, "v0.30.0")).toBe(false);
+    expect(isMegaMoeActive(mc2OneA3Ep16, "v0.34.0")).toBe(false);
     expect(isMegaMoeActive(mc2OneA3Ep16, "main")).toBe(false);
-    expect(isFusedMc2SilentlyReset({ ...mc2OneA3Ep16, isMegaMoeSupportedByConfig: false }, "v0.30.0")).toBe(
+    expect(isFusedMc2SilentlyReset({ ...mc2OneA3Ep16, isMegaMoeSupportedByConfig: false }, "v0.34.0")).toBe(
       false,
     );
-    const capOne = calculateMc2TokensCapacity(mc2OneA3Ep16, "v0.30.0");
+    const capOne = calculateMc2TokensCapacity(mc2OneA3Ep16, "v0.34.0");
     expect(capOne.usedMegaMoeLimit).toBe(false);
     expect(capOne.perRankLimit).toBe(512);
     // A3 ep=16 <= 32 -> dispatch_ffn_combine FUSED_MC2; A3 ep=64 > 32 -> falls back to MC2/ALLTOALL (NOT MegaMoe)
-    expect(selectMoeCommMethod(mc2OneA3Ep16, "v0.30.0").method).toBe("FUSED_MC2");
+    expect(selectMoeCommMethod(mc2OneA3Ep16, "v0.34.0").method).toBe("FUSED_MC2");
     expect(
       selectMoeCommMethod(
         { ...mc2OneA3Ep16, tpSize: 8, dpSize: 8, maxCudagraphCaptureSize: 128, numTokens: 1024 },
-        "v0.30.0",
+        "v0.34.0",
       ).method,
     ).toBe("ALLTOALL");
     // A5 with enable_fused_mc2=1: _MEGA_MOE_SUPPORTED=False -> does NOT enter A5 FUSED_MC2
@@ -1076,12 +1066,12 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
           dpSize: 2,
           numTokens: 64,
         },
-        "v0.30.0",
+        "v0.34.0",
       ).method,
     ).toBe("MC2");
-    // MegaMoe (=2 on v0.30.0/main, =3 on main) activates 16384/rank, silent reset, and A5 FUSED_MC2
-    expect(isMegaMoeActive({ ...mc2OneA3Ep16, enableFusedMc2: 2 }, "v0.30.0")).toBe(true);
-    expect(calculateMc2TokensCapacity({ ...mc2OneA3Ep16, enableFusedMc2: 2 }, "v0.30.0").perRankLimit).toBe(
+    // MegaMoe (=2 on v0.34.0/main, =3 on main) activates 16384/rank, silent reset, and A5 FUSED_MC2
+    expect(isMegaMoeActive({ ...mc2OneA3Ep16, enableFusedMc2: 2 }, "v0.34.0")).toBe(true);
+    expect(calculateMc2TokensCapacity({ ...mc2OneA3Ep16, enableFusedMc2: 2 }, "v0.34.0").perRankLimit).toBe(
       16384,
     );
     expect(
@@ -1095,12 +1085,12 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
           dpSize: 2,
           numTokens: 64,
         },
-        "v0.30.0",
+        "v0.34.0",
       ).method,
     ).toBe("FUSED_MC2");
 
-    // Bug 3: enable_fused_mc2=3 is main-only; rejected on v0.30.0 (and rfork)
-    const mc2ThreeV030 = evaluateDomain1Rules(
+    // Both active Ascend targets support fused MC2 mode 3.
+    const mc2ThreeV034 = evaluateDomain1Rules(
       {
         hardwareFamily: "A5",
         isMoe: true,
@@ -1109,11 +1099,9 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
         tpSize: 4,
         dpSize: 2,
       },
-      "v0.30.0",
+      "v0.34.0",
     );
-    expect(mc2ThreeV030.some((m) => m.ruleId === "d1-fused-mc2-3-main-only" && m.judgment === "error")).toBe(
-      true,
-    );
+    expect(mc2ThreeV034.some((m) => m.ruleId === "d1-fused-mc2-3-main-only")).toBe(false);
     expect(
       isMegaMoeActive(
         {
@@ -1124,9 +1112,9 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
           tpSize: 4,
           dpSize: 2,
         },
-        "v0.30.0",
+        "v0.34.0",
       ),
-    ).toBe(false);
+    ).toBe(true);
     const mc2ThreeMain = evaluateDomain1Rules(
       {
         hardwareFamily: "A5",
@@ -1144,19 +1132,19 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
     expect(
       evaluateDomain1Rules(
         { tpSize: 4, ppSize: 2, isMoe: true, enableExpertParallel: true, enableFlashcomm1: true },
-        "v0.30.0",
+        "v0.34.0",
       ).some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable"),
     ).toBe(false);
     expect(
       evaluateDomain1Rules(
         { tpSize: 4, ppSize: 2, isQwen35Dense: true, enableFlashcomm1: true },
-        "v0.30.0",
+        "v0.34.0",
       ).some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable"),
     ).toBe(true);
     expect(
       evaluateDomain1Rules(
         { tpSize: 4, ppSize: 1, isQwen35Dense: true, enableFlashcomm1: true },
-        "v0.30.0",
+        "v0.34.0",
       ).some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable"),
     ).toBe(false);
   });

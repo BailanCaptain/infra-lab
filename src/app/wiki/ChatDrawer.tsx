@@ -819,7 +819,7 @@ function ChatTranscriptArea({
               把报错查到底。
             </h2>
             <p className="w-note">
-              每条结论均对照已核实词条与四版本固定提交源码；直接粘贴 CANN / HCCL 报错堆栈，自动关联社区讨论。
+              每条结论均对照已核实词条与双版本固定提交源码；直接粘贴 CANN / HCCL 报错堆栈，自动关联社区讨论。
             </p>
             {!isBackendUnavailable ? (
               <ul className="w-list wiki-chat-starters" data-testid="chat-starter-list">

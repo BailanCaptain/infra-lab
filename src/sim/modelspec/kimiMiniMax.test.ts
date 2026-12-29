@@ -80,16 +80,13 @@ it("overlays KDA states on MLA pages but reserves independent DSA index pages ac
   ]);
 });
 it("only counts PCP shards on backends that use head parallelism", () => {
-  for (const [id, old, modern] of [
-    ["glm-5-3-flash", 1152, 384],
-    ["kimi-k3.1-pro", 1536, 384],
-  ] as const) {
+  for (const id of ["glm-5-3-flash", "kimi-k3.1-pro"] as const) {
     const opts = { tpSize: 4, dpSize: 4, pcpSize: 4, useV2ModelRunner: true };
-    const before = plan(id, { ...opts, version: "v0.30.0" });
+    const main = plan(id, { ...opts, version: "main" });
     const after = plan(id, opts);
-    expect(before.fourQuestions.q2Capacity.effectiveBlockSize).toBe(old);
-    expect(after.fourQuestions.q2Capacity.effectiveBlockSize).toBe(modern);
-    expect(after.weightAnatomy.attentionBytes).toBeLessThan(before.weightAnatomy.attentionBytes);
+    expect(main.fourQuestions.q2Capacity.effectiveBlockSize).toBe(384);
+    expect(after.fourQuestions.q2Capacity.effectiveBlockSize).toBe(384);
+    expect(after.weightAnatomy.attentionBytes).toBe(main.weightAnatomy.attentionBytes);
   }
   const bad = evaluateDeployFit({
     model: spec("kimi-k3.1-pro"),

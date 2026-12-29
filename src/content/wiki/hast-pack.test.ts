@@ -230,7 +230,7 @@ describe("hast-pack lossless tuple codec", () => {
     );
   });
 
-  it("全库 202 篇真实知识页 v2 字典打包严格 100% 比特无损还原", () => {
+  it("全库真实知识页 v2 字典打包严格 100% 比特无损还原", () => {
     const repoRoot = process.cwd();
     const wikiRoot = join(repoRoot, "wiki");
     const rawItems = registry.pages.map((page) => {

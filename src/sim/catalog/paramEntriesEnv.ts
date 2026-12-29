@@ -10,48 +10,18 @@ import {
   type UnifiedParamVersionSupport,
 } from "./types";
 
-const VA030 = VERIFIED_COMMITS.vllmAscendV030;
+const VA034 = VERIFIED_COMMITS.vllmAscendV034;
 const VAMAIN = VERIFIED_COMMITS.vllmAscendMain;
 
 const S_ALL: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
   "v0.34.0": "supported",
   main: "supported",
-};
-const S_V34: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "absent",
-  "v0.32.0rc": "absent",
-  "v0.34.0": "supported",
-  main: "supported",
-};
-const S_V30_RET: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "retired",
-  "v0.34.0": "retired",
-  main: "retired",
-};
-const S_V30_V32_RET: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
-  "v0.34.0": "retired",
-  main: "retired",
-};
-const S_V30_V32_ABS: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "supported",
-  "v0.32.0rc": "supported",
-  "v0.34.0": "absent",
-  main: "absent",
 };
 const S_RET: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "retired",
-  "v0.32.0rc": "retired",
   "v0.34.0": "retired",
   main: "retired",
 };
 const S_ABS: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>> = {
-  "v0.30.0": "absent",
-  "v0.32.0rc": "absent",
   "v0.34.0": "absent",
   main: "absent",
 };
@@ -61,8 +31,6 @@ function makeDefaults(
   val: UnifiedParamDefaultValue,
 ): Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>> {
   return {
-    "v0.30.0": status["v0.30.0"] === "supported" ? val : null,
-    "v0.32.0rc": status["v0.32.0rc"] === "supported" ? val : null,
     "v0.34.0": status["v0.34.0"] === "supported" ? val : null,
     main: status.main === "supported" ? val : null,
   };
@@ -190,7 +158,7 @@ const ENV_TUPLES: readonly EnvTuple[] = [
     "env_ascend_buffer_pool",
     "ASCEND_BUFFER_POOL",
     "string",
-    S_V34,
+    S_ALL,
     null,
     "epd-disaggregation",
     "v0.34.0+ EC Mooncake Store 缓冲池配置（要求 FabricMem=1）。",
@@ -223,25 +191,25 @@ const ENV_TUPLES: readonly EnvTuple[] = [
     "cpu-binding",
     "OpenMP 主机线程数（容器默认 1）。",
   ],
-  ["env_dynamic_eplb", "DYNAMIC_EPLB", "enum", S_ALL, "false", "eplb", "MRv1 动态 EPLB 环境变量门控开关。"],
+  ["env_dynamic_eplb", "DYNAMIC_EPLB", "enum", S_ALL, "false", "eplb", "旧版 动态 EPLB 环境变量门控开关。"],
   [
     "env_kvpool_range_debug",
     "VLLM_ASCEND_KVPOOL_RANGE_DEBUG",
     "enum",
-    S_V30_RET,
+    S_RET,
     "0",
     "kv-pool-range-debug-83e8b165addd",
-    "v0.30.0 KVPool 区间审计旧环境变量（v0.32+ 迁至 additional_config.kv_pool_range_debug）。",
+    "KVPool 区间审计旧环境变量（已迁至 additional_config.kv_pool_range_debug）。",
     { replacedByCanonicalName: "additional_config.kv_pool_range_debug" },
   ],
   [
     "env_vllm_use_v2_model_runner",
     "VLLM_USE_V2_MODEL_RUNNER",
     "enum",
-    S_ALL,
-    "0(v0.30)/1(main)",
+    S_RET,
+    null,
     "model-runner-v2",
-    "启用 Model Runner V2 执行器（main 默认 V2 且移除 V1）。",
+    "MRV2 固定启用，旧环境变量已失效。",
   ],
   [
     "env_vllm_worker_multiproc_method",
@@ -323,10 +291,10 @@ const ENV_TUPLES: readonly EnvTuple[] = [
     "env_rope_ub_size_kb",
     "VLLM_ASCEND_ROPE_UB_SIZE_KB",
     "int",
-    S_V30_RET,
+    S_RET,
     0,
     "ops-and-kernels",
-    "v0.30.0 RoPE UB 缓存上限（KB，v0.32+ 移除改自动探测）。",
+    "RoPE UB 缓存上限（KB，已移除改自动探测）。",
   ],
   [
     "env_mooncake_config_path",
@@ -369,10 +337,10 @@ const ENV_TUPLES: readonly EnvTuple[] = [
     "env_expert_map_record",
     "EXPERT_MAP_RECORD",
     "enum",
-    S_V30_V32_RET,
+    S_RET,
     "false",
     "eplb",
-    "MRv1 专家热力映射记录开关（v0.34+ 退役）。",
+    "旧版 专家热力映射记录开关（v0.34+ 退役）。",
   ],
   [
     "env_retired_enable_matmul_allreduce",
@@ -380,7 +348,7 @@ const ENV_TUPLES: readonly EnvTuple[] = [
     "enum",
     S_RET,
     null,
-    "v030-release-baseline",
+    "ascend-config-system",
     "已退役环境变量（v0.26.0rc 起移除）。",
   ],
   [
@@ -408,7 +376,6 @@ type ExtraCfgTuple = readonly [
     socs?: readonly AscendSocProfile[];
     couplingPredicateIds?: readonly string[];
     replacedByCanonicalName?: string;
-    defaultByVersion?: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>>;
     schemaFieldSpec?: AscendFieldPrimitiveSpec;
   },
 ];
@@ -425,34 +392,10 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     "开启 MLAPO 时保留 Prefill 侧未合并权重副本。",
   ],
   [
-    "cfg_mc2_comm_alg",
-    "mc2_comm_alg",
-    "enum",
-    S_ALL,
-    "",
-    "moe-comm-dispatch",
-    "AscendConfig",
-    "MC2 通信算法选择（fullmesh / hierarchy / fullmesh_v2）。",
-    {
-      couplingPredicateIds: ["cp-mc2-hierarchy-fused-mutex"],
-      schemaFieldSpec: ["", "fullmesh", "hierarchy", "fullmesh_v2"],
-    },
-  ],
-  [
-    "cfg_enable_prefill_mc2",
-    "enable_prefill_mc2",
-    "bool",
-    S_ALL,
-    false,
-    "moe-comm-dispatch",
-    "AscendConfig",
-    "在 Prefill 阶段也按 max_num_batched_tokens 保留 MC2 通信缓冲区。",
-  ],
-  [
     "cfg_enable_mc2_hierarchy_comm",
     "enable_mc2_hierarchy_comm",
     "bool",
-    S_V30_V32_ABS,
+    S_ABS,
     false,
     "large-scale-ep",
     "AscendConfig",
@@ -467,11 +410,10 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     "mega_moe_max_tokens",
     "int",
     S_ALL,
-    65536,
+    0,
     "moe-comm-dispatch",
     "AscendConfig",
     "Fused MC2 / MegaMoe 单卡 token 工作区上限。",
-    { defaultByVersion: { "v0.30.0": 65536, "v0.32.0rc": 65536, "v0.34.0": 0, main: 0 } },
   ],
   [
     "cfg_enable_kv_nz",
@@ -482,16 +424,6 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     "tensor-layout",
     "AscendConfig",
     "PD Decode 节点非稀疏 MLA KV 缓存 NZ 排布开关。",
-  ],
-  [
-    "cfg_enable_shared_expert_dp",
-    "enable_shared_expert_dp",
-    "bool",
-    S_ALL,
-    false,
-    "expert-parallel",
-    "AscendConfig",
-    "MoE 共享专家按 DP 全量复制开关（需 EP=true 且 TP>1）。",
   ],
   [
     "cfg_enable_flashcomm1",
@@ -551,7 +483,7 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     false,
     "eplb",
     "EplbConfig",
-    "MRv1 动态 EPLB 开关（v0.34+/main 走 --enable-eplb 与 eplb_config.mode）。",
+    "旧版 动态 EPLB 开关（v0.34+/main 走 --enable-eplb 与 eplb_config.mode）。",
   ],
   [
     "cfg_xlite_enabled",
@@ -625,7 +557,7 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     null,
     "ascend-config-system",
     "AscendConfig",
-    "已移除旧键（v0.26.0rc 起移除，v0.30+ Pydantic extra='forbid' 拒收）。",
+    "已移除旧键（v0.26.0rc 起移除，Pydantic extra='forbid' 拒收）。",
   ],
   [
     "cfg_retired_weight_prefetch_config",
@@ -635,35 +567,33 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     null,
     "ascend-config-system",
     "AscendConfig",
-    "已移除旧键（v0.26.0rc 起移除，v0.30+ Pydantic extra='forbid' 拒收）。",
+    "已移除旧键（v0.26.0rc 起移除，Pydantic extra='forbid' 拒收）。",
   ],
   [
     "cfg_finegrained_tp_oproj",
     "finegrained_tp_config.oproj_tensor_parallel_size",
     "int",
     S_ALL,
-    0,
+    1,
     "fine-grained-tp",
     "FinegrainedTPConfig",
     "细粒度 o_proj 张量并行切分数。",
-    { defaultByVersion: { "v0.30.0": 0, "v0.32.0rc": 1, "v0.34.0": 1, main: 1 } },
   ],
   [
     "cfg_finegrained_tp_mlp",
     "finegrained_tp_config.mlp_tensor_parallel_size",
     "int",
     S_ALL,
-    0,
+    1,
     "fine-grained-tp",
     "FinegrainedTPConfig",
     "细粒度稠密 MLP 张量并行切分数。",
-    { defaultByVersion: { "v0.30.0": 0, "v0.32.0rc": 1, "v0.34.0": 1, main: 1 } },
   ],
   [
     "cfg_finegrained_tp_qkv_iproj",
     "finegrained_tp_config.qkv_iproj_tensor_parallel_size",
     "int",
-    S_V34,
+    S_ALL,
     1,
     "fine-grained-tp",
     "FinegrainedTPConfig",
@@ -708,7 +638,7 @@ const EXTRA_CFG_TUPLES: readonly ExtraCfgTuple[] = [
     null,
     "eplb",
     "EplbConfig",
-    "MRv1 专家映射导出 JSON 路径（后缀必须为 .json）。",
+    "旧版 专家映射导出 JSON 路径（后缀必须为 .json）。",
     { schemaFieldSpec: "optStr" },
   ],
   [
@@ -761,7 +691,7 @@ export const RUNTIME_ENV_AND_EXTRA_CFG_ENTRIES: readonly UnifiedAscendParamEntry
       couplingPredicateIds: [],
       ...(opts?.replacedByCanonicalName ? { replacedByCanonicalName: opts.replacedByCanonicalName } : {}),
       summaryZh,
-      sources: [`vllm-ascend@${VA030}:vllm_ascend/envs.py`, `vllm-ascend@${VAMAIN}:vllm_ascend/envs.py`],
+      sources: [`vllm-ascend@${VA034}:vllm_ascend/envs.py`, `vllm-ascend@${VAMAIN}:vllm_ascend/envs.py`],
     }),
   ),
   ...EXTRA_CFG_TUPLES.map(
@@ -802,13 +732,13 @@ export const RUNTIME_ENV_AND_EXTRA_CFG_ENTRIES: readonly UnifiedAscendParamEntry
         valueType,
         ...(inferredSchema !== undefined ? { schemaFieldSpec: inferredSchema } : {}),
         statusByVersion,
-        defaultByVersion: opts?.defaultByVersion ?? makeDefaults(statusByVersion, defaultVal),
+        defaultByVersion: makeDefaults(statusByVersion, defaultVal),
         supportedSocs: opts?.socs ?? NPU_HIGH_END_SOCS,
         silentRewriteIds: [],
         couplingPredicateIds: opts?.couplingPredicateIds ?? [],
         ...(opts?.replacedByCanonicalName ? { replacedByCanonicalName: opts.replacedByCanonicalName } : {}),
         summaryZh,
-        sources: [`vllm-ascend@${VA030}:vllm_ascend/ascend_config.py`],
+        sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`],
       };
     },
   ),

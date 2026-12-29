@@ -27,6 +27,7 @@ import {
   maxBlocksAcrossPagedStages,
 } from "../workbenchV2Deployment";
 import { parseWorkbenchScript, resolveWorkbenchModel } from "./scriptParser";
+import { shortRequestFirstBlocker } from "./srfConstraints";
 import {
   MAX_WORKBENCH_AGGREGATE_RANK_BINDINGS,
   MAX_WORKBENCH_INSTANCES_PER_ROLE,
@@ -274,15 +275,7 @@ export function checkWorkbenchDeploymentBounds(input?: WorkbenchDeploymentInput)
     const sc = scriptAudit?.extractedOverrides ?? {};
     const ov = input?.overrides ?? {};
     const cardId: AscendCalcCardId = ov.cardId ?? sc.cardId ?? "a3-die64g";
-    const version: RuleVersion =
-      ov.version ??
-      sc.version ??
-      (model.isChallengePreset ||
-      scriptAudit ||
-      ov.shortRequestFirst?.enabled ||
-      sc.shortRequestFirst?.enabled
-        ? "v0.30.0"
-        : "v0.34.0");
+    const version: RuleVersion = ov.version ?? sc.version ?? "v0.34.0";
     const cat = getCatalogModel(model.id);
     const fallbackPrecision: WeightPrecision =
       model.quantHint?.suggestedPrecision ?? (cat && cat.backbone > 100e9 ? "w8a8_dynamic" : "bf16");
@@ -400,12 +393,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     rawTotalDeviceGiB !== undefined && validDeviceTotal(cardId, rawTotalDeviceGiB)
       ? rawTotalDeviceGiB
       : undefined;
-  const version: RuleVersion =
-    ov.version ??
-    sc.version ??
-    (model.isChallengePreset || scriptAudit || ov.shortRequestFirst?.enabled || sc.shortRequestFirst?.enabled
-      ? "v0.30.0"
-      : "v0.34.0");
+  const version: RuleVersion = ov.version ?? sc.version ?? "v0.34.0";
   const cat = getCatalogModel(model.id);
   const fallbackPrecision: WeightPrecision =
     model.quantHint?.suggestedPrecision ?? (cat && cat.backbone > 100e9 ? "w8a8_dynamic" : "bf16");
@@ -846,7 +834,13 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   let blockerKind: WorkbenchDeploymentReport["blockerKind"] = null;
   let blockerHeadline: string | null = null;
   let canBoot = true;
-  if (visibleInsufficient) {
+  const srfBlocker = shortRequestFirstBlocker(effectiveConfig);
+  const srfInvalid = srfBlocker !== null;
+  if (srfInvalid) {
+    canBoot = false;
+    blockerKind = "boot-config";
+    blockerHeadline = srfBlocker;
+  } else if (visibleInsufficient) {
     canBoot = false;
     blockerKind = "boot-config";
     blockerHeadline = `无法启动：ASCEND_RT_VISIBLE_DEVICES 仅声明 ${effectiveConfig.visibleDevices!.length} 个逻辑设备，少于并行需求 ${tpSize * dpSize * ppSize * pcpSize} 个。`;
@@ -892,7 +886,6 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   const traceExceedsBlocks =
     blocksNeededForLongestJob > q2.usableBlocksPoint ||
     (decodeQ2 !== undefined && decodeBlocksNeededForLongestJob > decodeQ2.usableBlocksPoint);
-  const srfInvalid = Boolean(shortRequestFirst?.enabled) && version !== "v0.30.0";
 
   const unsupportedSupportEntry =
     (primarySupport?.unsupported ? primarySupport : null) ??
@@ -916,10 +909,6 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
       canSimulateLive = false;
       blockerKind = "tight-budget-risk";
       blockerHeadline = "显存余量处于紧预算区间风险带；确认按点估条件进入或上调并行度后再进入推理现场。";
-    } else if (srfInvalid) {
-      canSimulateLive = false;
-      blockerKind = "boot-config";
-      blockerHeadline = "短请求优先队列重排仅在 vLLM-Ascend v0.30.0 规则下核对生效。";
     } else if (unsupportedSupportEntry) {
       canSimulateLive = false;
       blockerKind = "boot-config";
@@ -1176,8 +1165,12 @@ export function resolveEffectiveScriptEntryValue(
         : entry.scriptValue;
     case "HCCL_BUFFSIZE":
       return cfg.hcclBuffsizeMiB ?? entry.scriptValue;
-    case "VLLM_USE_V2_MODEL_RUNNER":
-      return cfg.useV2ModelRunner ?? entry.scriptValue;
+    case "--scheduling-policy":
+      return cfg.schedulingPolicy ?? "fcfs";
+    case "--additional-config.scheduler_config.batch_job_sched_config.enabled":
+      return cfg.batchJobSchedEnabled ?? false;
+    case "--kv-transfer-config.kv_role":
+      return cfg.kvRole ?? entry.scriptValue;
     case "ASCEND_RT_VISIBLE_DEVICES":
       return cfg.visibleDevices ? cfg.visibleDevices.join(",") : entry.scriptValue;
     default:

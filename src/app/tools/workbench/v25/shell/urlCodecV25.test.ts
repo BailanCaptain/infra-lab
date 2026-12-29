@@ -766,7 +766,7 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       totalDeviceGiB: 60.96,
       weightPrecision: "w8a8" as const,
       gpuMemoryUtilization: 0.85,
-      version: "v0.30.0" as const,
+      version: "v0.34.0" as const,
       cudagraphMode: "PIECEWISE" as const,
       kvConnector: "NixlConnector" as const,
       decodeTpSize: 4,
@@ -779,7 +779,7 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       totalDeviceGiB: 60.96,
       weightPrecision: "w8a8",
       gpuMemoryUtilization: 0.85,
-      version: "v0.30.0",
+      version: "v0.34.0",
       cudagraphMode: "PIECEWISE",
     });
     expect(toMixed.kvConnector).toBeUndefined();
@@ -792,7 +792,7 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       totalDeviceGiB: 60.96,
       weightPrecision: "w8a8",
       gpuMemoryUtilization: 0.85,
-      version: "v0.30.0",
+      version: "v0.34.0",
       cudagraphMode: "PIECEWISE",
     });
     expect(backToPd.kvConnector).toBeUndefined();

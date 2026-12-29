@@ -543,7 +543,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
       expect(modeHtml).toContain('data-testid="wiki-constellation-stage"');
     }
 
-    // Obsidian-grade 6-sector constellation layout across real 202-page snapshot
+    // Obsidian-grade 6-sector constellation layout across the live snapshot
     const realState = getReaderState();
     const realToc = buildToc(realState.pages);
     const realGraph = await ensureWikiGraph();
@@ -704,13 +704,13 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     ).toBeNull();
   });
 
-  it("verifies SVG arrow orientation (upstream -> active -> downstream), non-directional conflict dashes, default 47 reference hiding + auto-reveal, visible notes, 4-item legend, and 0 directed cycles", async () => {
+  it("verifies SVG arrow orientation (upstream -> active -> downstream), non-directional conflict dashes, default reference hiding + auto-reveal, visible notes, 4-item legend, and 0 directed cycles", async () => {
     const realState = getReaderState();
     const realToc = buildToc(realState.pages);
     const realGraph = await ensureWikiGraph();
     const layout = buildConstellationLayout(realState.pages, realToc, realGraph.edges, PARAM_HUB_IDS);
 
-    // 1) Tarjan SCC across all 202 real pages on builds-on + variant-of must find 0 cycles (size >= 2)
+    // 1) Tarjan SCC across all real pages on builds-on + variant-of must find 0 cycles (size >= 2)
     const adj = new Map<string, string[]>();
     for (const p of realState.pages) adj.set(p.id, []);
     for (const e of realGraph.edges) {
@@ -773,7 +773,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     const moeDispatchCausal = buildCausalNeighborhood("moe-comm-dispatch", realGraph.edges);
     expect(moeDispatchCausal.foundations.some((f) => f.id === "moe")).toBe(true);
 
-    // 2) Default Tab 1 hides the 47 param & archive/source dots, displays toggle button (47) and 4-item legend
+    // 2) Default Tab 1 hides the param & archive/source dots, displays toggle button and 4-item legend
     const defaultTab1Html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -896,7 +896,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     expect(conflictEdgeMatch![0]).toContain('stroke-dasharray="4 3"');
     expect(checkedConflict + 1).toBeGreaterThan(0);
 
-    // 4) Toggling showReferenceNodes={true} reveals all 47 param & archive/source dots (total 202 stars)
+    // 4) Toggling showReferenceNodes={true} reveals all param & archive/source dots
     const expandedStageHtml = renderToStaticMarkup(
       createElement(CausalConstellationStage, {
         pages: realState.pages,
