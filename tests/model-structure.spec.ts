@@ -778,8 +778,9 @@ test("目录 URL 同步、24-rank 无损交接、导入模型跨导航保留、�
   await locateBtn.click();
   const rankDialog = page.locator("dialog.st-rank-dialog");
   await expect(rankDialog).toBeVisible();
-  const hwHref =
-    (await rankDialog.getByRole("link", { name: /打开 3D 硬件舞台/ }).getAttribute("href")) ?? "";
+  const hwLink = rankDialog.getByRole("link", { name: /打开 3D 硬件舞台/ });
+  await expect(hwLink).toHaveAttribute("href", /[?&]deploy=/);
+  const hwHref = (await hwLink.getAttribute("href")) ?? "";
   const hwQuery = new URLSearchParams(hwHref.split("?")[1] ?? "");
   expect(hwQuery.get("level")).toBe("2");
   expect(hwQuery.get("rank")).toBe("23");

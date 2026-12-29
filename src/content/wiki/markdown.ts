@@ -296,6 +296,30 @@ export function rehypeStandaloneMath() {
 const SKIP_NOUN_GUARD = new Set(["pre", "code", "script", "style", "math"]);
 
 /**
+ * 中文顿号/逗号/分号/冒号后紧跟以 `-` 开头的行内代码或专名（如 `` `--headless`、`--data-parallel-start-rank` ``）时，
+ * Unicode UAX #14 的 LB21（`× HY`）会禁止在连字符前折行，把前一个标点和后面的长参数粘成不可拆的一整串。
+ * 在标点之后补一个 `<wbr>`，恢复标点后的正常断行机会，既不改变复制文本，也不破坏标点禁则。
+ */
+function withPunctHyphenBreaks(nodes: HastNode[]): HastNode[] {
+  const out: HastNode[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const cur = nodes[i]!;
+    out.push(cur);
+    const next = nodes[i + 1];
+    if (
+      cur.type === "text" &&
+      /[、，；：]$/.test(cur.value ?? "") &&
+      next?.type === "element" &&
+      (next.tagName === "code" || hasClass(next, "wiki-nobr")) &&
+      textOf(next).startsWith("-")
+    ) {
+      out.push({ ...WBR });
+    }
+  }
+  return out;
+}
+
+/**
  * 行内代码只在 codeBreakPoints 处断行（插 `<wbr>`，复制出来的文字不变），短的整段不断；
  * 正文里的专名整体不断。代码块（pre 里的）与 KaTeX 公式子树两者都不动。
  */
@@ -307,7 +331,9 @@ export function rehypeCodeBreaks() {
     }
     const kids = node.children ?? [];
     for (const child of kids) walk(child);
-    if (kids.some((c) => c.type === "text")) node.children = kids.flatMap(withNounGuards);
+    if (kids.some((c) => c.type === "text")) {
+      node.children = withPunctHyphenBreaks(kids.flatMap(withNounGuards));
+    }
   };
   return walk;
 }

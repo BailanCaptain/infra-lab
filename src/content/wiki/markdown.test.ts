@@ -126,6 +126,13 @@ describe("知识页正文：标识符放得进一行就整个不断（P4 验收�
       '<code><span class="wiki-nobr">--tensor-parallel-size</span> 8 <span class="wiki-nobr">--data-parallel-size</span> 2 <span class="wiki-nobr">--data-parallel-size-local</span> 1</code>',
     );
   });
+
+  it("中文顿号/逗号后紧跟以连字符开头的参数代码时补 <wbr>，既允许顿号后换行又不拆前括号", () => {
+    const html = render("参数一致（`--headless`、`--data-parallel-start-rank`）");
+    expect(html).toContain(
+      '（<code class="wiki-nobr">--headless</code>、<wbr/><code class="wiki-nobr">--data-parallel-start-rank</code>）',
+    );
+  });
 });
 
 describe("知识页正文：表格首列的标签不被挤碎（P3 验收：「router 打/分」「Q、K、V 投/影」）", () => {

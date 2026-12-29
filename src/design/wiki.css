@@ -1175,28 +1175,33 @@
 :is(.wiki-body, .wiki-chat-prose) .wiki-nobr {
   white-space: nowrap;
 }
-:is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, td, th) code {
+:is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, summary, h1, h2, h3, h4, dt, figcaption) code,
+.wiki-chat-prose :is(td, th) code {
   overflow-wrap: break-word;
 }
-:is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, td, th) code.wiki-nobr {
+:is(.wiki-body, .wiki-chat-prose)
+  :is(p, li, blockquote, dd, summary, h1, h2, h3, h4, dt, figcaption)
+  code.wiki-nobr,
+.wiki-chat-prose :is(td, th) code.wiki-nobr {
   display: inline-block;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
-:is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, td, th) code .wiki-code-long {
+.wiki-body :is(td, th) code.wiki-nobr {
+  white-space: nowrap;
+}
+:is(.wiki-body, .wiki-chat-prose) :not(pre) > code .wiki-code-long {
   display: inline-block;
   max-width: 100%;
+  overflow-wrap: break-word;
 }
 .wiki-body td.is-label {
-  white-space: normal;
-  min-width: 9.5em;
-  max-width: 15em;
-  word-break: keep-all;
+  white-space: nowrap;
 }
 .wiki-body td:first-child:not(.is-label) {
-  min-width: 10em;
+  min-width: 14em;
   word-break: keep-all;
 }
 .wiki-body pre {
@@ -1267,7 +1272,7 @@
 }
 .wiki-body > .wiki-table-scroll {
   width: 100%;
-  max-width: var(--wiki-prose-measure);
+  max-width: var(--wiki-measure);
   margin: 18px auto 22px;
 }
 .wiki-body table {
@@ -1276,7 +1281,7 @@
   font: 0.88em / 1.62 var(--font-sans);
 }
 .wiki-body :is(th, td) {
-  min-width: 5.5em;
+  min-width: 8.5em;
   padding: 10px 14px;
   text-align: left;
   vertical-align: top;

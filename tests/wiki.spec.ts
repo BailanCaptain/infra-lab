@@ -130,7 +130,8 @@ test.describe("知识库阅读页", () => {
       "真机实测与全案来源基线",
     ]);
     await expect(toc).not.toContainText("未归章");
-    await page.getByTestId("toc-models").locator("summary").click();
+    // request-overview 位于第 01 章（toc-models），首屏自动展开当前页所在章
+    await expect(page.getByTestId("toc-models")).toHaveAttribute("open", "");
     await expect(page.getByTestId("toc-models").getByRole("link", { name: /^GQA/ })).toBeVisible();
     await expect(page.getByTestId("toc-models").getByRole("link", { name: /^MLA/ })).toHaveCount(0);
     await page.getByTestId("toc-inference").locator("summary").click();
@@ -272,25 +273,31 @@ test.describe("知识库阅读页", () => {
     expect(bolds).toBeGreaterThan(0);
   });
 
-  test("事实表是给学习者看的：带「意味着什么」列、不超过十行、没有来源列", async ({ page }) => {
+  test("教学对比表面向学习者：按主题自拟表头、不超过十行、无来源列与机器角标且不横向溢出", async ({
+    page,
+  }) => {
     await page.goto("/#/wiki/block-table");
-    const wrap = page
-      .getByTestId("wiki-body")
-      .locator(".wiki-table-scroll")
-      .filter({ has: page.locator("th", { hasText: "意味着什么" }) })
-      .first();
-    await expect(wrap).toBeVisible();
+    const tables = page.getByTestId("wiki-body").locator(":scope > .wiki-table-scroll");
+    await expect(tables.first()).toBeVisible();
+    const count = await tables.count();
+    expect(count).toBeGreaterThanOrEqual(1);
 
-    const headers = await wrap.locator("th").allInnerTexts();
-    // 版本不同的行分版本列，所以是三列或四列；「来源」列已经去掉
-    expect(headers.length).toBeGreaterThanOrEqual(3);
-    expect(headers).not.toContain("来源");
-    expect(headers[headers.length - 1]).toBe("意味着什么");
+    for (let i = 0; i < count; i++) {
+      const wrap = tables.nth(i);
+      await expect(wrap).toBeVisible();
 
-    expect(await wrap.locator("tbody tr").count()).toBeLessThanOrEqual(10);
-    // 不横向溢出——去掉来源列与侧栏之后应该整屏放得下
-    const [clientW, scrollW] = await wrap.evaluate((el) => [el.clientWidth, el.scrollWidth]);
-    expect(scrollW).toBeLessThanOrEqual(clientW + 1);
+      const headers = (await wrap.locator("th").allInnerTexts()).map((h) => h.trim());
+      // 反八股自适应（docs/wiki-writing-standard.md）：按主题自拟三列及以上清晰表头，不设「来源」列或正文机器角标
+      expect(headers.length).toBeGreaterThanOrEqual(3);
+      for (const h of headers) expect(h.length).toBeGreaterThan(0);
+      expect(headers).not.toContain("来源");
+      await expect(wrap.locator("span.wiki-evidence")).toHaveCount(0);
+
+      expect(await wrap.locator("tbody tr").count()).toBeLessThanOrEqual(10);
+      // 不横向溢出——去掉来源列与侧栏之后应该整屏放得下
+      const [clientW, scrollW] = await wrap.evaluate((el) => [el.clientWidth, el.scrollWidth]);
+      expect(scrollW).toBeLessThanOrEqual(clientW + 1);
+    }
   });
 
   test("正文里指向其它页的链接可跳转", async ({ page }) => {
@@ -361,10 +368,12 @@ test.describe("知识库阅读页", () => {
     await expect(link.locator("span.wiki-evidence")).toHaveText(/^[SCM]$/);
   });
 
-  // 图曾用满整幅阅读栏（980px），正文散文只有 72ch（约 636px），并排看图明显比正文宽一截
-  // 正文栏原来只有 980px，两边空着一大片，而手写 spec 的画布最宽 1000px；
-  // 一度改成把图缩到正文宽，图里的字掉到 8.7px。现在反过来：图保持 1:1，正文栏加宽到放得下图。
-  test("阅读栏限宽，图保留原字号，图、表、算式和正文对齐且不溢出", async ({ page }) => {
+  // Silicon Monograph 三档光学度量（docs/DESIGN.md §2）：
+  // 正文与图注遵循 --wiki-prose-measure（1440px 下 680px），常规表格遵循 --wiki-measure（752px），
+  // 静态架构图在 article（<= 1080px）内围绕正文中心轴对称破栏并保持可读字号（>= 0.84x，空间足够时 1:1），超宽时仅在图内横滚。
+  test("阅读栏三档光学度量对齐：图保留可读比例、居中破栏不越界，表、代码与算式对齐且页面不横滚", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     for (const id of ["one-request", "glm-5-3-flash", "request-call-chain", "glm-5-3-flash-two-node"]) {
       await page.goto(`/#/wiki/${id}`);
@@ -373,49 +382,84 @@ test.describe("知识库阅读页", () => {
       await page.evaluate(() => document.fonts?.ready);
 
       const report = await body.evaluate((el) => {
+        const articleEl = el.closest("article.wiki-article") as HTMLElement;
+        const article = articleEl.getBoundingClientRect();
+        const cs = getComputedStyle(articleEl);
+        const proseMeasure = Number.parseFloat(cs.getPropertyValue("--wiki-prose-measure")) || 680;
+        const tableMeasure = Number.parseFloat(cs.getPropertyValue("--wiki-measure")) || 752;
         // 正文栏：正文里第一个散文段落的左右边界
         const prose = el.querySelector(":scope > p") as HTMLElement;
         const column = prose.getBoundingClientRect();
+        const spineCenter = (column.left + column.right) / 2;
         const scaled: string[] = [];
         const spill: string[] = [];
         const misaligned: string[] = [];
-        const check = (node: Element, what: string) => {
+        const checkProse = (node: Element, what: string) => {
           const b = node.getBoundingClientRect();
           if (b.width === 0) return;
           if (b.right > column.right + 1 || b.left < column.left - 1) misaligned.push(what);
+        };
+        const checkCenteredWithin = (node: Element, maxWidth: number, what: string) => {
+          const b = node.getBoundingClientRect();
+          if (b.width === 0) return;
+          const center = (b.left + b.right) / 2;
+          if (
+            b.left < article.left - 1 ||
+            b.right > article.right + 1 ||
+            b.width > maxWidth + 2 ||
+            Math.abs(center - spineCenter) > 1.5
+          ) {
+            misaligned.push(what);
+          }
         };
         for (const fig of el.querySelectorAll("figure.wiki-diagram")) {
           const name = (fig as HTMLElement).dataset.diagram ?? "?";
           const svg = fig.querySelector("svg") as SVGSVGElement | null;
           if (svg) {
-            // 1:1：画出来的宽度就是 viewBox 的宽度
+            const vbW = svg.viewBox.baseVal.width;
             const drawn = svg.getBoundingClientRect().width;
-            const scale = drawn / svg.viewBox.baseVal.width;
-            if (Math.abs(scale - 1) > 0.01) scaled.push(`${name} 缩放 ${scale.toFixed(3)}`);
-            // 放不下的图只能在自己的容器里横滚，不许顶出正文栏
+            const scale = drawn / vbW;
             const canvas = fig.querySelector(".wiki-diagram-svg") as HTMLElement;
+            // 容器放得下原图时保持 1:1；超宽图最低限制在 0.84 可读下限并在画布内横滚
+            const minScale = vbW <= canvas.clientWidth + 1 ? 0.99 : 0.835;
+            if (scale < minScale || scale > 1.01) {
+              scaled.push(`${name} 缩放 ${scale.toFixed(3)}`);
+            }
             const inside = drawn <= canvas.clientWidth + 1;
             const scrolls = getComputedStyle(canvas).overflowX === "auto";
             if (!inside && !scrolls) spill.push(name);
-            check(canvas, `canvas ${name}`);
+            checkCenteredWithin(canvas, article.width, `canvas ${name}`);
           }
-          check(fig, `figure ${name}`);
+          checkCenteredWithin(fig, article.width, `figure ${name}`);
           const cap = fig.querySelector("figcaption");
-          if (cap) check(cap, `figcaption ${name}`);
+          if (cap) checkProse(cap, `figcaption ${name}`);
         }
-        for (const t of el.querySelectorAll(".wiki-table-scroll")) check(t, "table");
-        for (const pre of el.querySelectorAll("pre")) check(pre, "pre");
-        for (const calc of el.querySelectorAll("figure.wiki-calc")) check(calc, "calc");
-        return { column: Math.round(column.width), scaled, spill, misaligned };
+        for (const t of el.querySelectorAll(":scope > .wiki-table-scroll")) {
+          checkCenteredWithin(t, tableMeasure, "table");
+        }
+        for (const pre of el.querySelectorAll(":scope > pre, :scope > .wt-wiki-codeblock > pre")) {
+          checkProse(pre, "pre");
+        }
+        for (const calc of el.querySelectorAll(":scope > figure.wiki-calc")) {
+          checkProse(calc, "calc");
+        }
+        return {
+          column: Math.round(column.width),
+          proseMeasure: Math.round(proseMeasure),
+          articleWidth: Math.round(article.width),
+          scaled,
+          spill,
+          misaligned,
+        };
       });
 
-      expect(report.scaled, `${id} 这些图被缩小了`).toEqual([]);
+      expect(report.scaled, `${id} 这些图低于可读缩放下限`).toEqual([]);
       expect(report.spill, `${id} 这些图既放不下又不能横滚`).toEqual([]);
-      expect(report.misaligned, `${id} 这些块没和正文对齐（栏宽 ${report.column}）`).toEqual([]);
-      expect(report.column, `${id} 正文栏应适合连续阅读`).toBeGreaterThanOrEqual(720);
-      expect(report.column, `${id} 正文栏不超过 --wiki-measure（最宽 1200）`).toBeLessThanOrEqual(1200);
+      expect(report.misaligned, `${id} 这些块没和正文中心轴对齐（栏宽 ${report.column}）`).toEqual([]);
+      expect(report.column, `${id} 正文栏应匹配 --wiki-prose-measure`).toBe(report.proseMeasure);
+      expect(report.articleWidth, `${id} 文章容器不超过 --wiki-article-measure`).toBeLessThanOrEqual(1080);
     }
-    // 加宽之后页面本身仍不横滚
+    // 破栏图解之后页面本身仍不横滚
     const [clientW, scrollW] = await page.evaluate(() => [
       document.documentElement.clientWidth,
       document.documentElement.scrollWidth,
@@ -554,507 +598,524 @@ function sse(frames: [string, unknown][]): string {
 }
 
 test.describe("问答抽屉", () => {
-  test("Codex 显示请求模型，不伪造实际模型回执或硬编码账户额度文案", async ({ page }) => {
-    await page.route("**/api/wiki/chat", (route) => {
-      expect(route.request().headers()["x-wiki-review"]).toBe("1");
-      return route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["text", { text: "见 [Sleep Mode](concepts/sleep-mode.md)。" }],
-          ["model", { provider: "codex", requested: "gpt-6.1-sol", switched: false, switches: [] }],
-          ["cite", { cited: true, selfDeclaredUncovered: false }],
-          ["done", { answerId: "a".repeat(64) }],
-        ]),
-      });
+  test.describe("在线流式问答与保存审阅（本地 dev 服务）", () => {
+    test.skip(
+      process.env.PLAYWRIGHT_PREVIEW === "1",
+      "纯静态预览构建直开离线证据面板并隐藏在线问答输入框，/api/wiki/* 流式问答由本地 dev 模式覆盖",
+    );
+
+    test.beforeEach(async ({ page }) => {
+      await page.route("**/api/wiki/health", (route) => route.fulfill({ json: { ok: true } }));
+      await page.route("**/api/wiki/pages", (route) => route.fulfill({ status: 304 }));
+      await page.route("**/api/wiki/reviews", (route) => route.fulfill({ json: { reviews: [] } }));
+      await page.route("**/api/wiki/status", (route) =>
+        route.fulfill({ json: { models: { chatProvider: "claude" } } }),
+      );
     });
-    await page.route("**/api/wiki/status", (route) =>
-      route.fulfill({ json: { models: { chatProvider: "codex" } } }),
-    );
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("Sleep Mode？");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-model")).toContainText("请求模型 gpt-6.1-sol");
-    await expect(page.getByTestId("chat-model")).not.toContainText("Codex 账户额度");
-    await expect(page.getByTestId("chat-model")).toContainText("CLI 未返回实际模型回执");
-    await page.getByRole("button", { name: "存进 Wiki", exact: true }).click();
-    await expect(page.getByText(/将本条回答与引用快照整理为待审草稿/)).toBeVisible();
-    await expect(page.getByText(/最多尝试两次；生成后需在审阅页确认才会写入知识库/)).toBeVisible();
-    await expect(page.getByRole("spinbutton")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "生成待审草稿" })).toBeEnabled();
-  });
 
-  test("保存结果被退回或失败耗尽时：保留退回记录可看、普通查看不重跑，仅主动点击「重新生成待审稿」发 newAttempt 并提示消耗额度", async ({
-    page,
-  }) => {
-    const rejectedAnswerId = "c".repeat(64);
-    const exhaustedAnswerId = "e".repeat(64);
-    const rejectedReviewId = "b".repeat(64);
-    const nextReviewId = "d".repeat(64);
-    const exhaustedRecoveredReviewId = "9".repeat(64);
-    const rejectedSaveCalls: unknown[] = [];
-    const exhaustedSaveCalls: unknown[] = [];
+    test("Codex 显示请求模型，不伪造实际模型回执或硬编码账户额度文案", async ({ page }) => {
+      await page.route("**/api/wiki/chat", (route) => {
+        expect(route.request().headers()["x-wiki-review"]).toBe("1");
+        return route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["text", { text: "见 [Sleep Mode](concepts/sleep-mode.md)。" }],
+            ["model", { provider: "codex", requested: "gpt-6.1-sol", switched: false, switches: [] }],
+            ["cite", { cited: true, selfDeclaredUncovered: false }],
+            ["done", { answerId: "a".repeat(64) }],
+          ]),
+        });
+      });
+      await page.route("**/api/wiki/status", (route) =>
+        route.fulfill({ json: { models: { chatProvider: "codex" } } }),
+      );
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("Sleep Mode？");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-model")).toContainText("请求模型 gpt-6.1-sol");
+      await expect(page.getByTestId("chat-model")).not.toContainText("Codex 账户额度");
+      await expect(page.getByTestId("chat-model")).toContainText("CLI 未返回实际模型回执");
+      await page.getByRole("button", { name: "存进 Wiki", exact: true }).click();
+      await expect(page.getByText(/将本条回答与引用快照整理为待审草稿/)).toBeVisible();
+      await expect(page.getByText(/最多尝试两次；生成后需在审阅页确认才会写入知识库/)).toBeVisible();
+      await expect(page.getByRole("spinbutton")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "生成待审草稿" })).toBeEnabled();
+    });
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(
-      ({ a1, a2 }) => {
-        localStorage.setItem(
-          "wiki-chat-history-v1",
-          JSON.stringify({
-            version: 1,
-            input: "",
-            msgs: [
-              { key: "u1", role: "user", text: "被退回的保存测试" },
+    test("保存结果被退回或失败耗尽时：保留退回记录可看、普通查看不重跑，仅主动点击「重新生成待审稿」发 newAttempt 并提示消耗额度", async ({
+      page,
+    }) => {
+      const rejectedAnswerId = "c".repeat(64);
+      const exhaustedAnswerId = "e".repeat(64);
+      const rejectedReviewId = "b".repeat(64);
+      const nextReviewId = "d".repeat(64);
+      const exhaustedRecoveredReviewId = "9".repeat(64);
+      const rejectedSaveCalls: unknown[] = [];
+      const exhaustedSaveCalls: unknown[] = [];
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(
+        ({ a1, a2 }) => {
+          localStorage.setItem(
+            "wiki-chat-history-v1",
+            JSON.stringify({
+              version: 1,
+              input: "",
+              msgs: [
+                { key: "u1", role: "user", text: "被退回的保存测试" },
+                {
+                  key: "a1",
+                  role: "agent",
+                  text: "第一条完整回答，待保存审阅。",
+                  status: "complete",
+                  answerId: a1,
+                },
+                { key: "u2", role: "user", text: "失败耗尽的保存测试" },
+                {
+                  key: "a2",
+                  role: "agent",
+                  text: "第二条完整回答，模拟失败耗尽恢复。",
+                  status: "complete",
+                  answerId: a2,
+                },
+              ],
+            }),
+          );
+        },
+        { a1: rejectedAnswerId, a2: exhaustedAnswerId },
+      );
+
+      await page.route("**/api/wiki/status", (route) =>
+        route.fulfill({ json: { models: { chatProvider: "codex" } } }),
+      );
+      await page.route("**/api/wiki/reviews", (route) =>
+        route.fulfill({
+          json: {
+            reviews: [
               {
-                key: "a1",
-                role: "agent",
-                text: "第一条完整回答，待保存审阅。",
-                status: "complete",
-                answerId: a1,
+                id: rejectedReviewId,
+                state: "rejected",
+                files: [`wiki/sources/answer-${rejectedAnswerId}.md`],
+                reason: "P1：原问答核心缺失，已整组退回",
               },
-              { key: "u2", role: "user", text: "失败耗尽的保存测试" },
-              {
-                key: "a2",
-                role: "agent",
-                text: "第二条完整回答，模拟失败耗尽恢复。",
-                status: "complete",
-                answerId: a2,
-              },
+              ...(rejectedSaveCalls.length >= 2
+                ? [
+                    {
+                      id: nextReviewId,
+                      state: "pending",
+                      files: [`wiki/sources/answer-${rejectedAnswerId}.md`],
+                    },
+                  ]
+                : []),
             ],
-          }),
-        );
-      },
-      { a1: rejectedAnswerId, a2: exhaustedAnswerId },
-    );
-
-    await page.route("**/api/wiki/status", (route) =>
-      route.fulfill({ json: { models: { chatProvider: "codex" } } }),
-    );
-    await page.route("**/api/wiki/reviews", (route) =>
-      route.fulfill({
-        json: {
-          reviews: [
-            {
+          },
+        }),
+      );
+      await page.route(`**/api/wiki/reviews/${rejectedReviewId}`, (route) =>
+        route.fulfill({
+          json: {
+            review: {
               id: rejectedReviewId,
               state: "rejected",
-              files: [`wiki/sources/answer-${rejectedAnswerId}.md`],
               reason: "P1：原问答核心缺失，已整组退回",
+              payload: { writes: [] },
             },
-            ...(rejectedSaveCalls.length >= 2
-              ? [
-                  {
-                    id: nextReviewId,
-                    state: "pending",
-                    files: [`wiki/sources/answer-${rejectedAnswerId}.md`],
-                  },
-                ]
-              : []),
+            diff: "",
+          },
+        }),
+      );
+      await page.route(`**/api/wiki/reviews/${nextReviewId}`, (route) =>
+        route.fulfill({
+          json: {
+            review: {
+              id: nextReviewId,
+              state: "pending",
+              payload: { writes: [] },
+            },
+            diff: "",
+          },
+        }),
+      );
+      await page.route(`**/api/wiki/reviews/${exhaustedRecoveredReviewId}`, (route) =>
+        route.fulfill({
+          json: {
+            review: {
+              id: exhaustedRecoveredReviewId,
+              state: "pending",
+              payload: { writes: [] },
+            },
+            diff: "",
+          },
+        }),
+      );
+      await page.route(`**/api/wiki/answers/${rejectedAnswerId}/save`, (route) => {
+        const body = JSON.parse(route.request().postData() ?? "{}") as { newAttempt?: boolean };
+        rejectedSaveCalls.push(body);
+        if (body.newAttempt) {
+          return route.fulfill({
+            json: { jobId: "2".repeat(64), reviewId: nextReviewId, state: "pending" },
+          });
+        }
+        return route.fulfill({
+          json: { jobId: "1".repeat(64), reviewId: rejectedReviewId, state: "rejected" },
+        });
+      });
+      await page.route(`**/api/wiki/answers/${exhaustedAnswerId}/save`, (route) => {
+        const body = JSON.parse(route.request().postData() ?? "{}") as {
+          retry?: boolean;
+          newAttempt?: boolean;
+        };
+        exhaustedSaveCalls.push(body);
+        if (exhaustedSaveCalls.length === 1) {
+          return route.fulfill({
+            status: 409,
+            json: { error: "Error: 编译草稿 schema 无效", canNewAttempt: false },
+          });
+        }
+        if (exhaustedSaveCalls.length === 2) {
+          return route.fulfill({
+            status: 409,
+            json: { error: "Error: 已达到尝试次数上限", canNewAttempt: true },
+          });
+        }
+        return route.fulfill({
+          json: { jobId: "3".repeat(64), reviewId: exhaustedRecoveredReviewId, state: "pending" },
+        });
+      });
+
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      expect(rejectedSaveCalls).toEqual([]);
+      expect(exhaustedSaveCalls).toEqual([]);
+
+      const agentCards = page.locator(".wiki-chat-msg.is-agent");
+      const firstCard = agentCards.nth(0);
+      const secondCard = agentCards.nth(1);
+
+      // 1. 被退回审阅：展开并被动查询得到 rejected，不跳走、同时展示「查看保存结果」与「重新生成待审稿」及额度消耗提示
+      await firstCard.getByRole("button", { name: "存进 Wiki", exact: true }).click();
+      expect(rejectedSaveCalls).toEqual([]);
+      await firstCard.getByRole("button", { name: "生成待审草稿", exact: true }).click();
+      expect(rejectedSaveCalls).toEqual([{ retry: false }]);
+
+      await expect(firstCard.getByRole("button", { name: "查看保存结果", exact: true })).toBeVisible();
+      await expect(firstCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toBeVisible();
+      await expect(firstCard).toContainText("调用当前已配置的模型（最多尝试两次）");
+
+      // 点击「查看保存结果」查看退回原因，绝不自动重跑
+      await firstCard.getByRole("button", { name: "查看保存结果", exact: true }).click();
+      await expect(page.getByTestId("chat-drawer")).toContainText("P1：原问答核心缺失，已整组退回");
+      expect(rejectedSaveCalls).toHaveLength(1);
+
+      // 切回问答页签，主动点击「重新生成待审稿」才发送 newAttempt: true
+      await page.getByRole("tab", { name: "问答", exact: true }).click();
+      expect(rejectedSaveCalls).toHaveLength(1);
+      await firstCard.getByRole("button", { name: "重新生成待审稿", exact: true }).click();
+      expect(rejectedSaveCalls).toEqual([{ retry: false }, { newAttempt: true }]);
+
+      await page.getByRole("tab", { name: "问答", exact: true }).click();
+      await expect(firstCard.getByRole("button", { name: "查看保存结果", exact: true })).toBeVisible();
+      await expect(firstCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toHaveCount(0);
+
+      // 2. 失败耗尽恢复：1/2 普通重试 -> 2/2 耗尽后露出同一个「重新生成待审稿」入口
+      await secondCard.getByRole("button", { name: "存进 Wiki", exact: true }).click();
+      await secondCard.getByRole("button", { name: "生成待审草稿", exact: true }).click();
+      await expect(secondCard.getByRole("button", { name: "查看状态 / 重试", exact: true })).toBeVisible();
+      await secondCard.getByRole("button", { name: "查看状态 / 重试", exact: true }).click();
+      await expect(secondCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toBeVisible();
+      await expect(secondCard).toContainText("调用当前已配置的模型（最多尝试两次）");
+      await secondCard.getByRole("button", { name: "重新生成待审稿", exact: true }).click();
+      expect(exhaustedSaveCalls).toEqual([{ retry: false }, { retry: true }, { newAttempt: true }]);
+    });
+    test("标出实际作答模型；换了模型时说清谁拒答、谁接手（2026-09-23 问答全被换成 Opus 5）", async ({
+      page,
+    }, info) => {
+      const answer = "默认值为 1，见 [A](sources/a.md)。";
+      const turns = [
+        {
+          requested: "claude-opus-5-5[1m]",
+          answeredBy: "claude-opus-5",
+          switched: true,
+          switches: [
+            {
+              event: "model_refusal_fallback",
+              from: "claude-opus-5-5[1m]",
+              to: "claude-opus-5",
+              reason: "frontier_llm",
+            },
           ],
         },
-      }),
-    );
-    await page.route(`**/api/wiki/reviews/${rejectedReviewId}`, (route) =>
-      route.fulfill({
-        json: {
-          review: {
-            id: rejectedReviewId,
-            state: "rejected",
-            reason: "P1：原问答核心缺失，已整组退回",
-            payload: { writes: [] },
-          },
-          diff: "",
-        },
-      }),
-    );
-    await page.route(`**/api/wiki/reviews/${nextReviewId}`, (route) =>
-      route.fulfill({
-        json: {
-          review: {
-            id: nextReviewId,
-            state: "pending",
-            payload: { writes: [] },
-          },
-          diff: "",
-        },
-      }),
-    );
-    await page.route(`**/api/wiki/reviews/${exhaustedRecoveredReviewId}`, (route) =>
-      route.fulfill({
-        json: {
-          review: {
-            id: exhaustedRecoveredReviewId,
-            state: "pending",
-            payload: { writes: [] },
-          },
-          diff: "",
-        },
-      }),
-    );
-    await page.route(`**/api/wiki/answers/${rejectedAnswerId}/save`, (route) => {
-      const body = JSON.parse(route.request().postData() ?? "{}") as { newAttempt?: boolean };
-      rejectedSaveCalls.push(body);
-      if (body.newAttempt) {
-        return route.fulfill({
-          json: { jobId: "2".repeat(64), reviewId: nextReviewId, state: "pending" },
-        });
-      }
-      return route.fulfill({
-        json: { jobId: "1".repeat(64), reviewId: rejectedReviewId, state: "rejected" },
-      });
-    });
-    await page.route(`**/api/wiki/answers/${exhaustedAnswerId}/save`, (route) => {
-      const body = JSON.parse(route.request().postData() ?? "{}") as {
-        retry?: boolean;
-        newAttempt?: boolean;
-      };
-      exhaustedSaveCalls.push(body);
-      if (exhaustedSaveCalls.length === 1) {
-        return route.fulfill({
-          status: 409,
-          json: { error: "Error: 编译草稿 schema 无效", canNewAttempt: false },
-        });
-      }
-      if (exhaustedSaveCalls.length === 2) {
-        return route.fulfill({
-          status: 409,
-          json: { error: "Error: 已达到尝试次数上限", canNewAttempt: true },
-        });
-      }
-      return route.fulfill({
-        json: { jobId: "3".repeat(64), reviewId: exhaustedRecoveredReviewId, state: "pending" },
-      });
+        { requested: "claude-opus-5-5[1m]", answeredBy: "claude-opus-5-5", switched: false, switches: [] },
+      ];
+      let turn = 0;
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await page.route("**/api/wiki/chat", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["knowledge", { revision: "a".repeat(64), sessionId: "s-1", online: true }],
+            ["text", { text: answer }],
+            ["model", turns[turn++]],
+            ["cite", { cited: true, selfDeclaredUncovered: false }],
+            ["done", {}],
+          ]),
+        }),
+      );
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("A 的默认值？");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-model").first()).toContainText("claude-opus-5");
+      const notice = page.getByTestId("chat-model-notice");
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toContainText("claude-opus-5-5");
+      await expect(notice).toContainText("拒答");
+      await expect(notice).toContainText("frontier_llm");
+      await expect(notice).toContainText("claude-opus-5 作答");
+      await page.screenshot({ path: info.outputPath("model-switch-desktop.png"), fullPage: true });
+
+      await page.getByTestId("chat-input").fill("再问一次");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-model")).toHaveCount(2);
+      await expect(page.getByTestId("chat-model").nth(1)).toContainText("claude-opus-5-5");
+      // 没换模型就不报警
+      await expect(page.getByTestId("chat-model-notice")).toHaveCount(1);
     });
 
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    expect(rejectedSaveCalls).toEqual([]);
-    expect(exhaustedSaveCalls).toEqual([]);
+    test("知识库内没有相关页面的真实拒答不会显示无引用警告", async ({ page }, info) => {
+      const answer = "知识库内没有任何页面涉及 profiling_chunk_config，无法比较两个版本的配置解析行为。";
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await page.route("**/api/wiki/chat", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["knowledge", { revision: "a".repeat(64), sessionId: "s-1", online: true }],
+            ["text", { text: answer }],
+            ["cite", checkAnswerCitations(answer, [])],
+            [
+              "notice",
+              {
+                kind: "offline-claim",
+                message:
+                  "服务端本轮已启用联网工具，但未记录到联网调用。回答中“工具不可用”的说法尚未核实，外部结论尚未完成联网核对。",
+              },
+            ],
+            ["done", {}],
+          ]),
+        }),
+      );
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("比较 profiling_chunk_config 的版本差异");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-log")).toContainText(answer);
+      await expect(page.getByTestId("chat-uncited")).toHaveCount(0);
+      // 2026-09-23：读者要看得到这一轮有没有联网工具，以及模型说「联不了网」却没用工具的情况
+      await expect(page.getByTestId("chat-online")).toContainText("本轮可联网");
+      await expect(page.getByTestId("chat-tool-notice")).toContainText("未记录到联网调用");
+      // F001 AC7：不报警，但要标成未收录，不能看起来像知识库结论
+      await expect(page.getByTestId("chat-uncovered")).toContainText("未收录");
+      await page.screenshot({ path: info.outputPath("honest-abstention-desktop.png"), fullPage: true });
+    });
 
-    const agentCards = page.locator(".wiki-chat-msg.is-agent");
-    const firstCard = agentCards.nth(0);
-    const secondCard = agentCards.nth(1);
-
-    // 1. 被退回审阅：展开并被动查询得到 rejected，不跳走、同时展示「查看保存结果」与「重新生成待审稿」及额度消耗提示
-    await firstCard.getByRole("button", { name: "存进 Wiki", exact: true }).click();
-    expect(rejectedSaveCalls).toEqual([]);
-    await firstCard.getByRole("button", { name: "生成待审草稿", exact: true }).click();
-    expect(rejectedSaveCalls).toEqual([{ retry: false }]);
-
-    await expect(firstCard.getByRole("button", { name: "查看保存结果", exact: true })).toBeVisible();
-    await expect(firstCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toBeVisible();
-    await expect(firstCard).toContainText("调用当前已配置的模型（最多尝试两次）");
-
-    // 点击「查看保存结果」查看退回原因，绝不自动重跑
-    await firstCard.getByRole("button", { name: "查看保存结果", exact: true }).click();
-    await expect(page.getByTestId("chat-drawer")).toContainText("P1：原问答核心缺失，已整组退回");
-    expect(rejectedSaveCalls).toHaveLength(1);
-
-    // 切回问答页签，主动点击「重新生成待审稿」才发送 newAttempt: true
-    await page.getByRole("tab", { name: "问答", exact: true }).click();
-    expect(rejectedSaveCalls).toHaveLength(1);
-    await firstCard.getByRole("button", { name: "重新生成待审稿", exact: true }).click();
-    expect(rejectedSaveCalls).toEqual([{ retry: false }, { newAttempt: true }]);
-
-    await page.getByRole("tab", { name: "问答", exact: true }).click();
-    await expect(firstCard.getByRole("button", { name: "查看保存结果", exact: true })).toBeVisible();
-    await expect(firstCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toHaveCount(0);
-
-    // 2. 失败耗尽恢复：1/2 普通重试 -> 2/2 耗尽后露出同一个「重新生成待审稿」入口
-    await secondCard.getByRole("button", { name: "存进 Wiki", exact: true }).click();
-    await secondCard.getByRole("button", { name: "生成待审草稿", exact: true }).click();
-    await expect(secondCard.getByRole("button", { name: "查看状态 / 重试", exact: true })).toBeVisible();
-    await secondCard.getByRole("button", { name: "查看状态 / 重试", exact: true }).click();
-    await expect(secondCard.getByRole("button", { name: "重新生成待审稿", exact: true })).toBeVisible();
-    await expect(secondCard).toContainText("调用当前已配置的模型（最多尝试两次）");
-    await secondCard.getByRole("button", { name: "重新生成待审稿", exact: true }).click();
-    expect(exhaustedSaveCalls).toEqual([{ retry: false }, { retry: true }, { newAttempt: true }]);
-  });
-  test("标出实际作答模型；换了模型时说清谁拒答、谁接手（2026-09-23 问答全被换成 Opus 5）", async ({
-    page,
-  }, info) => {
-    const answer = "默认值为 1，见 [A](sources/a.md)。";
-    const turns = [
-      {
-        requested: "claude-opus-5-5[1m]",
-        answeredBy: "claude-opus-5",
-        switched: true,
-        switches: [
+    test("贴报错时显示 GitHub 在线候选与本地版本核对；搜索失败时如实说失败（F003 AC4 聊天层接入）", async ({
+      page,
+    }, info) => {
+      const REPO = "vllm-project/vllm-ascend";
+      const trace = {
+        status: "done",
+        scope: {
+          repos: [REPO, "vllm-project/vllm"],
+          since: "2025-09-23",
+          terms: ["RuntimeError collective failed"],
+        },
+        candidates: [
           {
-            event: "model_refusal_fallback",
-            from: "claude-opus-5-5[1m]",
-            to: "claude-opus-5",
-            reason: "frontier_llm",
+            repo: REPO,
+            number: 15815,
+            kind: "issue",
+            url: `https://github.com/${REPO}/issues/15815`,
+            title: "RuntimeError: collective failed on 8 cards",
+            state: "closed",
+            updatedAt: "2026-09-12T00:00:00Z",
+            matchedQueries: 2,
+            linkedPrs: [
+              {
+                number: 15981,
+                url: `https://github.com/${REPO}/pull/15981`,
+                basis: "GitHub cross-referenced 事件；不是修复证明",
+                versions: {
+                  status: "found",
+                  commit: "a".repeat(40),
+                  pins: [
+                    { ref: "main", commit: "b".repeat(40), contains: true },
+                    {
+                      ref: "releases/v0.23.0",
+                      commit: "c".repeat(40),
+                      contains: false,
+                      sameNumberCommit: "d".repeat(40),
+                    },
+                    { ref: "releases/v0.26.0rc", commit: "e".repeat(40), contains: false },
+                  ],
+                  tags: ["v0.27.0rc1"],
+                  moreTags: 0,
+                },
+              },
+            ],
           },
         ],
-      },
-      { requested: "claude-opus-5-5[1m]", answeredBy: "claude-opus-5-5", switched: false, switches: [] },
-    ];
-    let turn = 0;
-    await page.setViewportSize({ width: 1280, height: 844 });
-    await page.route("**/api/wiki/chat", (route) =>
-      route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["knowledge", { revision: "a".repeat(64), sessionId: "s-1", online: true }],
-          ["text", { text: answer }],
-          ["model", turns[turn++]],
-          ["cite", { cited: true, selfDeclaredUncovered: false }],
-          ["done", {}],
-        ]),
-      }),
-    );
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("A 的默认值？");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-model").first()).toContainText("claude-opus-5");
-    const notice = page.getByTestId("chat-model-notice");
-    await expect(notice).toHaveCount(1);
-    await expect(notice).toContainText("claude-opus-5-5");
-    await expect(notice).toContainText("拒答");
-    await expect(notice).toContainText("frontier_llm");
-    await expect(notice).toContainText("claude-opus-5 作答");
-    await page.screenshot({ path: info.outputPath("model-switch-desktop.png"), fullPage: true });
-
-    await page.getByTestId("chat-input").fill("再问一次");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-model")).toHaveCount(2);
-    await expect(page.getByTestId("chat-model").nth(1)).toContainText("claude-opus-5-5");
-    // 没换模型就不报警
-    await expect(page.getByTestId("chat-model-notice")).toHaveCount(1);
-  });
-
-  test("知识库内没有相关页面的真实拒答不会显示无引用警告", async ({ page }, info) => {
-    const answer = "知识库内没有任何页面涉及 profiling_chunk_config，无法比较两个版本的配置解析行为。";
-    await page.setViewportSize({ width: 1280, height: 844 });
-    await page.route("**/api/wiki/chat", (route) =>
-      route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["knowledge", { revision: "a".repeat(64), sessionId: "s-1", online: true }],
-          ["text", { text: answer }],
-          ["cite", checkAnswerCitations(answer, [])],
-          [
-            "notice",
-            {
-              kind: "offline-claim",
-              message:
-                "服务端本轮已启用联网工具，但未记录到联网调用。回答中“工具不可用”的说法尚未核实，外部结论尚未完成联网核对。",
-            },
-          ],
-          ["done", {}],
-        ]),
-      }),
-    );
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("比较 profiling_chunk_config 的版本差异");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-log")).toContainText(answer);
-    await expect(page.getByTestId("chat-uncited")).toHaveCount(0);
-    // 2026-09-23：读者要看得到这一轮有没有联网工具，以及模型说「联不了网」却没用工具的情况
-    await expect(page.getByTestId("chat-online")).toContainText("本轮可联网");
-    await expect(page.getByTestId("chat-tool-notice")).toContainText("未记录到联网调用");
-    // F001 AC7：不报警，但要标成未收录，不能看起来像知识库结论
-    await expect(page.getByTestId("chat-uncovered")).toContainText("未收录");
-    await page.screenshot({ path: info.outputPath("honest-abstention-desktop.png"), fullPage: true });
-  });
-
-  test("贴报错时显示 GitHub 在线候选与本地版本核对；搜索失败时如实说失败（F003 AC4 聊天层接入）", async ({
-    page,
-  }, info) => {
-    const REPO = "vllm-project/vllm-ascend";
-    const trace = {
-      status: "done",
-      scope: {
-        repos: [REPO, "vllm-project/vllm"],
-        since: "2025-09-23",
-        terms: ["RuntimeError collective failed"],
-      },
-      candidates: [
-        {
-          repo: REPO,
-          number: 15815,
-          kind: "issue",
-          url: `https://github.com/${REPO}/issues/15815`,
-          title: "RuntimeError: collective failed on 8 cards",
-          state: "closed",
-          updatedAt: "2026-09-12T00:00:00Z",
-          matchedQueries: 2,
-          linkedPrs: [
-            {
-              number: 15981,
-              url: `https://github.com/${REPO}/pull/15981`,
-              basis: "GitHub cross-referenced 事件；不是修复证明",
-              versions: {
-                status: "found",
-                commit: "a".repeat(40),
-                pins: [
-                  { ref: "main", commit: "b".repeat(40), contains: true },
-                  {
-                    ref: "releases/v0.23.0",
-                    commit: "c".repeat(40),
-                    contains: false,
-                    sameNumberCommit: "d".repeat(40),
-                  },
-                  { ref: "releases/v0.26.0rc", commit: "e".repeat(40), contains: false },
+        omitted: 0,
+        complete: true,
+        problems: [],
+        requests: 4,
+        cacheHits: 0,
+      };
+      let failed = false;
+      await page.route("**/api/wiki/chat", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse(
+            failed
+              ? [
+                  ["trace", { status: "searching" }],
+                  ["trace", { status: "failed", reason: "GitHub rate-limit (403)" }],
+                  ["text", { text: "在线搜索暂时失败。" }],
+                  ["cite", { cited: false, selfDeclaredUncovered: true }],
+                  ["done", {}],
+                ]
+              : [
+                  ["trace", { status: "searching" }],
+                  ["trace", trace],
+                  ["text", { text: "社区里有人报过同样的错。" }],
+                  ["cite", { cited: false, selfDeclaredUncovered: true }],
+                  ["done", {}],
                 ],
-                tags: ["v0.27.0rc1"],
-                moreTags: 0,
-              },
-            },
-          ],
-        },
-      ],
-      omitted: 0,
-      complete: true,
-      problems: [],
-      requests: 4,
-      cacheHits: 0,
-    };
-    let failed = false;
-    await page.route("**/api/wiki/chat", (route) =>
-      route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse(
-          failed
-            ? [
-                ["trace", { status: "searching" }],
-                ["trace", { status: "failed", reason: "GitHub rate-limit (403)" }],
-                ["text", { text: "在线搜索暂时失败。" }],
-                ["cite", { cited: false, selfDeclaredUncovered: true }],
-                ["done", {}],
-              ]
-            : [
-                ["trace", { status: "searching" }],
-                ["trace", trace],
-                ["text", { text: "社区里有人报过同样的错。" }],
-                ["cite", { cited: false, selfDeclaredUncovered: true }],
-                ["done", {}],
-              ],
-        ),
-      }),
-    );
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("RuntimeError: collective failed on 8 cards");
-    await page.getByTestId("chat-send").click();
+          ),
+        }),
+      );
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("RuntimeError: collective failed on 8 cards");
+      await page.getByTestId("chat-send").click();
 
-    const found = page.getByTestId("chat-trace");
-    await expect(found).toContainText("GitHub 上的相关讨论");
-    await found.locator("summary").click();
-    await expect(found).toContainText("不是已确认的修复");
-    await expect(found.getByRole("link", { name: /vllm-ascend issue #15815/ })).toHaveAttribute(
-      "href",
-      `https://github.com/${REPO}/issues/15815`,
-    );
-    await expect(found.getByRole("link", { name: /PR #15981/ })).toHaveAttribute(
-      "href",
-      `https://github.com/${REPO}/pull/15981`,
-    );
-    await expect(found).toContainText("main 含");
-    await expect(found).toContainText("v0.23.0 不含原提交，有同号提交");
-    await expect(found).toContainText("v0.26.0rc 不含");
-    await expect(found).toContainText("v0.27.0rc1");
-    await page.getByTestId("chat-log").screenshot({ path: info.outputPath("github-trace.png") });
+      const found = page.getByTestId("chat-trace");
+      await expect(found).toContainText("GitHub 上的相关讨论");
+      await found.locator("summary").click();
+      await expect(found).toContainText("不是已确认的修复");
+      await expect(found.getByRole("link", { name: /vllm-ascend issue #15815/ })).toHaveAttribute(
+        "href",
+        `https://github.com/${REPO}/issues/15815`,
+      );
+      await expect(found.getByRole("link", { name: /PR #15981/ })).toHaveAttribute(
+        "href",
+        `https://github.com/${REPO}/pull/15981`,
+      );
+      await expect(found).toContainText("main 含");
+      await expect(found).toContainText("v0.23.0 不含原提交，有同号提交");
+      await expect(found).toContainText("v0.26.0rc 不含");
+      await expect(found).toContainText("v0.27.0rc1");
+      await page.getByTestId("chat-log").screenshot({ path: info.outputPath("github-trace.png") });
 
-    failed = true;
-    await page.getByTestId("chat-input").fill("RuntimeError: collective failed");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-trace-status").last()).toContainText("在线搜索失败");
-    await expect(page.getByTestId("chat-trace-status").last()).toContainText("rate-limit");
-  });
-
-  test("声明未收录后接着讲模型自己的知识：标成未收录，不伪装成知识库结论", async ({ page }) => {
-    const answer = "知识库里还没有 X 的页面。不过 X 默认开启，阈值是 0.9。";
-    await page.route("**/api/wiki/chat", (route) =>
-      route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["text", { text: answer }],
-          ["cite", checkAnswerCitations(answer, [])],
-          ["done", {}],
-        ]),
-      }),
-    );
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("X 默认开吗");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-uncovered")).toContainText("模型自身知识");
-  });
-
-  test("发问后流式渲染，答案里的页面链接可跳转", async ({ page }) => {
-    await page.route("**/api/wiki/chat", async (route) => {
-      await route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["tool", { name: "Read", target: "wiki/concepts/kv-cache.md" }],
-          ["text", { text: "KV Cache 缓存每层的 K 与 V，见 " }],
-          ["text", { text: "[Block Table](concepts/block-table.md)。" }],
-          ["cite", { cited: true, selfDeclaredUncovered: false }],
-          ["done", { sessionId: "s-1" }],
-        ]),
-      });
+      failed = true;
+      await page.getByTestId("chat-input").fill("RuntimeError: collective failed");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-trace-status").last()).toContainText("在线搜索失败");
+      await expect(page.getByTestId("chat-trace-status").last()).toContainText("rate-limit");
     });
 
-    await page.goto("/#/wiki/block-table");
-    await page.getByTestId("chat-open").click();
-    await expect(page.getByTestId("chat-drawer")).toBeVisible();
-
-    await page.getByTestId("chat-input").fill("KV Cache 是什么");
-    await page.getByTestId("chat-send").click();
-
-    const log = page.getByTestId("chat-log");
-    await expect(log).toContainText("KV Cache 缓存每层的 K 与 V");
-    await log.locator(".wiki-chat-meta summary").click();
-    await expect(log).toContainText("已读取：kv-cache.md");
-
-    const link = log.locator('a[href="#/wiki/block-table"]');
-    await expect(link).toBeVisible();
-  });
-
-  test("回答没有引用任何页时给出明确提示，不伪装成知识库结论", async ({ page }) => {
-    await page.route("**/api/wiki/chat", async (route) => {
-      await route.fulfill({
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-        body: sse([
-          ["text", { text: "这个参数默认是开启的。" }],
-          [
-            "cite",
-            { cited: false, selfDeclaredUncovered: false, reason: "回答里有断言但没有引用任何知识库页面" },
-          ],
-          ["done", {}],
-        ]),
-      });
+    test("声明未收录后接着讲模型自己的知识：标成未收录，不伪装成知识库结论", async ({ page }) => {
+      const answer = "知识库里还没有 X 的页面。不过 X 默认开启，阈值是 0.9。";
+      await page.route("**/api/wiki/chat", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["text", { text: answer }],
+            ["cite", checkAnswerCitations(answer, [])],
+            ["done", {}],
+          ]),
+        }),
+      );
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("X 默认开吗");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-uncovered")).toContainText("模型自身知识");
     });
 
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("enable_super_kernel 默认开吗");
-    await page.getByTestId("chat-send").click();
+    test("发问后流式渲染，答案里的页面链接可跳转", async ({ page }) => {
+      await page.route("**/api/wiki/chat", async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["tool", { name: "Read", target: "wiki/concepts/kv-cache.md" }],
+            ["text", { text: "KV Cache 缓存每层的 K 与 V，见 " }],
+            ["text", { text: "[Block Table](concepts/block-table.md)。" }],
+            ["cite", { cited: true, selfDeclaredUncovered: false }],
+            ["done", { sessionId: "s-1" }],
+          ]),
+        });
+      });
 
-    await expect(page.getByTestId("chat-uncited")).toBeVisible();
-    await expect(page.getByTestId("chat-uncited")).toContainText("未经本库核对");
-  });
+      await page.goto("/#/wiki/block-table");
+      await page.getByTestId("chat-open").click();
+      await expect(page.getByTestId("chat-drawer")).toBeVisible();
+      await page.getByRole("tab", { name: "问答", exact: true }).click();
 
-  test("服务未启动时给出错误提示而不是静默失败", async ({ page }) => {
-    await page.route("**/api/wiki/status", (route) =>
-      route.fulfill({ json: { models: { chatProvider: "claude" } } }),
-    );
-    await page.route("**/api/wiki/chat", (route) => route.fulfill({ status: 502, body: "bad gateway" }));
-    await page.goto("/#/wiki");
-    await page.getByTestId("chat-open").click();
-    await page.getByTestId("chat-input").fill("x");
-    await page.getByTestId("chat-send").click();
-    await expect(page.getByTestId("chat-service-down-notice")).toContainText("本地问答服务未启动");
+      await page.getByTestId("chat-input").fill("KV Cache 是什么");
+      await page.getByTestId("chat-send").click();
+
+      const log = page.getByTestId("chat-log");
+      await expect(log).toContainText("KV Cache 缓存每层的 K 与 V");
+      await log.locator(".wiki-chat-meta summary").click();
+      await expect(log).toContainText("已读取：kv-cache.md");
+
+      const link = log.locator('a[href="#/wiki/block-table"]');
+      await expect(link).toBeVisible();
+    });
+
+    test("回答没有引用任何页时给出明确提示，不伪装成知识库结论", async ({ page }) => {
+      await page.route("**/api/wiki/chat", async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+          body: sse([
+            ["text", { text: "这个参数默认是开启的。" }],
+            [
+              "cite",
+              { cited: false, selfDeclaredUncovered: false, reason: "回答里有断言但没有引用任何知识库页面" },
+            ],
+            ["done", {}],
+          ]),
+        });
+      });
+
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("enable_super_kernel 默认开吗");
+      await page.getByTestId("chat-send").click();
+
+      await expect(page.getByTestId("chat-uncited")).toBeVisible();
+      await expect(page.getByTestId("chat-uncited")).toContainText("未经本库核对");
+    });
+
+    test("服务未启动时给出错误提示而不是静默失败", async ({ page }) => {
+      await page.route("**/api/wiki/status", (route) =>
+        route.fulfill({ json: { models: { chatProvider: "claude" } } }),
+      );
+      await page.route("**/api/wiki/chat", (route) => route.fulfill({ status: 502, body: "bad gateway" }));
+      await page.goto("/#/wiki");
+      await page.getByTestId("chat-open").click();
+      await page.getByTestId("chat-input").fill("x");
+      await page.getByTestId("chat-send").click();
+      await expect(page.getByTestId("chat-service-down-notice")).toContainText("本地问答服务未启动");
+    });
   });
 
   test("关闭后按钮回到浮标状态", async ({ page }) => {
@@ -1067,6 +1128,16 @@ test.describe("问答抽屉", () => {
 });
 
 test.describe("状态页签", () => {
+  test.skip(
+    process.env.PLAYWRIGHT_PREVIEW === "1",
+    "纯静态预览构建隐藏后端专属状态页签，/api/wiki/status 由本地 dev 模式覆盖",
+  );
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/wiki/health", (route) => route.fulfill({ json: { ok: true } }));
+    await page.route("**/api/wiki/pages", (route) => route.fulfill({ status: 304 }));
+    await page.route("**/api/wiki/reviews", (route) => route.fulfill({ json: { reviews: [] } }));
+  });
   const status = (over: { paused?: boolean } = {}) => ({
     budget: {
       limitUsd: 100,
@@ -1376,9 +1447,15 @@ test.describe("P4 最终验收：桌面", () => {
             while (starts[k] > i) k--;
             return [nodes[k], i - starts[k]];
           };
-          const block = code.closest("td, th, p, li, blockquote, dd") as HTMLElement;
+          const block = code.closest(
+            "td, th, p, li, blockquote, dd, summary, h1, h2, h3, h4, dt, figcaption, .wiki-sidenote-body",
+          ) as HTMLElement | null;
+          if (!block) {
+            out.push(`未知容器：${text}`);
+            continue;
+          }
           const inTable = block.matches("td, th");
-          for (const m of all.matchAll(/\S+/g)) {
+          for (const m of all.matchAll(/[^\s\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]+/g)) {
             const range = document.createRange();
             range.setStart(...at(m.index));
             range.setEnd(...at(m.index + m[0].length - 1));
@@ -1456,7 +1533,7 @@ test.describe("P4 最终验收：桌面", () => {
     }
     await open(page, "tensor-parallel");
     const label = page.locator("[data-testid=wiki-body] td:first-child", {
-      hasText: "总 attention 头数不能被 TP 整除",
+      hasText: "注意力总头数不能被 TP 整除",
     });
     await expect(label).toHaveCount(1);
     const lines = await label.evaluate((td) => {
