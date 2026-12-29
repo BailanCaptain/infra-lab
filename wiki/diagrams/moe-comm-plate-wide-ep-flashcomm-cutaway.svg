@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="Wide-EP 与多通道 MoE 通信域立体剖面图：四角为 4 张 NPU 专家并行卡槽（内含琥珀路由专家叶片与青色共享专家条），中央紫色八角核为 MC2 / MegaMoe 对称缓冲融合引擎，外环青色通道为大批 AllToAll 点对点总线，右侧钴蓝滑轨仓为 WeightSwitchMixin 运行期共享池" font-family="var(--font-sans)">
+  <title>Wide-EP 多卡专家域、MC2 / MegaMoe 融合核与 WeightSwitchMixin 立体剖面</title>
+  <desc>关联源码符号：MoECommType, select_moe_comm_method, set_mc2_tokens_capacity, AlltoAllCommImpl, MC2CommImpl, FusedMC2CommImpl, WeightSwitchMixin</desc>
+
+  <image href="./wiki-illustrations/moe-wide-ep-flashcomm-cutaway.webp" x="150" y="128" width="600" height="385" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 顶部引线 -->
+  <line x1="268" y1="114" x2="268" y2="295" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="268" cy="295" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="268" cy="295" r="2.5" fill="#c78300"/>
+
+  <line x1="448" y1="114" x2="448" y2="275" stroke="#9a4b86" stroke-width="1.6"/>
+  <circle cx="448" cy="275" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="448" cy="275" r="2.5" fill="#9a4b86"/>
+
+  <line x1="665" y1="114" x2="665" y2="305" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="665" cy="305" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="665" cy="305" r="2.5" fill="#4c65b6"/>
+
+  <!-- 底部引线 -->
+  <line x1="322" y1="538" x2="322" y2="395" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="322" cy="395" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="322" cy="395" r="2.5" fill="#087f73"/>
+
+  <line x1="472" y1="538" x2="472" y2="418" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="472" cy="418" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="472" cy="418" r="2.5" fill="#c78300"/>
+
+  <!-- 顶部三栏直标 -->
+  <g id="callout-ep-ranks">
+    <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="22" cy="26" r="3.2" fill="#c78300"/>
+    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">Wide-EP 路由与共享专家槽</text>
+    <text x="38" y="55" font-size="13" fill="#4d5652">各 EP 卡分持路由专家权重叶片</text>
+    <text x="38" y="78" font-size="13" fill="#4d5652">边缘青条为全 token 必经共享专家</text>
+    <text x="38" y="101" font-size="13" fill="#936300">档位 3 在 A3/A5 可合入 MegaMoe</text>
+  </g>
+
+  <g id="callout-mc2-hub">
+    <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="314" cy="26" r="3.2" fill="#9a4b86"/>
+    <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">中心 MC2 / MegaMoe 融合核</text>
+    <text x="330" y="55" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">MC2CommImpl</tspan> 吃 HCCL 缓冲（512）</text>
+    <text x="330" y="78" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">FusedMC2CommImpl</tspan> 走对称内存</text>
+    <text x="330" y="101" font-size="13" fill="#7a3a6a">发-算-收压进核内，压低小批延迟</text>
+  </g>
+
+  <g id="callout-weight-switch">
+    <circle cx="606" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="606" cy="26" r="3.2" fill="#4c65b6"/>
+    <text x="622" y="31" font-size="14.5" font-weight="700" fill="#17211f">WeightSwitchMixin 共享池</text>
+    <text x="622" y="55" font-size="13" fill="#4d5652">加载期按大并行域二次切分省显存</text>
+    <text x="622" y="78" font-size="13" fill="#4d5652">前向异步拉齐并 <tspan font-family="var(--font-mono)" font-weight="700">set_()</tspan> 零拷贝切换</text>
+    <text x="622" y="101" font-size="13" fill="#3a4f93">跨层复用同一块全量目标缓冲池</text>
+  </g>
+
+  <!-- 底部两栏直标 -->
+  <g id="callout-alltoall-ring">
+    <circle cx="24" cy="560" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="24" cy="560" r="3.2" fill="#087f73"/>
+    <text x="40" y="565" font-size="14.5" font-weight="700" fill="#17211f">外环 AllToAll 大批点对点直通总线</text>
+    <text x="40" y="590" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">AlltoAllCommImpl</tspan> 仅发目标专家卡，免全量复制</text>
+    <text x="40" y="614" font-size="13" fill="#065f56">批长超限或开启 LoRA（EP &gt; 1）时由闸门自动切入</text>
+  </g>
+
+  <g id="callout-state-machine">
+    <circle cx="464" cy="560" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="464" cy="560" r="3.2" fill="#c78300"/>
+    <text x="480" y="565" font-size="14.5" font-weight="700" fill="#17211f">硬件画像与动态容量门槛实时裁决</text>
+    <text x="480" y="590" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">select_moe_comm_method</tspan> 按 A2 / A3 / A5 与批长选路</text>
+    <text x="480" y="614" font-size="13" fill="#936300"><tspan font-family="var(--font-mono)" font-weight="700">set_mc2_tokens_capacity</tspan> 随 TP 与算子上限动态伸缩</text>
+  </g>
+</svg>

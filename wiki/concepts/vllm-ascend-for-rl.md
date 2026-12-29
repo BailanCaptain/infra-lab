@@ -116,6 +116,12 @@ file: vllm-ascend-for-rl-cycle
 
 ## 异步 RL 下的版本错位账：`W0 → W1` 策略版本与 KV 缓存一致性
 
+把异步强化学习的四站闭环——Rollout 生成与 KV 隔离、训练端更新 $W_0 \to W_1$、安全暂停与二级休眠排空、打包换权注入——合到一张环状立体剖面上，就能看清哪一环拦住策略撕裂：
+
+```wiki-diagram
+file: rl-plate-async-weight-ring-cutaway
+```
+
 在同步 RL 里，一轮 rollout 全部写完才更新权重；但在长思维链与 Agentic 多步交互场景下，等待整批最长尾样本收尾会让训练卡长时间空转，因此越来越多框架切入**异步 RL（Async RL）**：推理引擎持续流式产出样本，训练端凑够一批就更新策略 $W_0 \to W_1$ 并把新权重推回推理端。这时必须把**策略版本（policy version）**与 **KV cache 版本**画在同一条时间线上对账：
 
 | 时刻与动作 | 策略权重版本 | 显存中 KV cache 归属 | 样本与重要性采样比值 $\rho_t$ 状态 |

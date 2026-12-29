@@ -1,0 +1,12 @@
+mode: native-svg
+id: block-alloc-plate-radix-hbm-cutaway
+caption: >-
+  多轮 Agent 前缀树如何经引用计数与零拷贝指针映射到 HBM 物理块池：共享满块只加 ref_cnt 不复制显存，0 号空块永不外借，释放后的带哈希块排回 LRU 队尾保护复用。
+size: [900, 660]
+pins:
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L107-L169
+    symbols: [BlockPool]
+  - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L774-L844
+    symbols: [touch, free_blocks]
+  - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L291-L349
+    symbols: [allocate_slots]

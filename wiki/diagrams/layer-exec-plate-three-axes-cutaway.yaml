@@ -1,0 +1,10 @@
+mode: native-svg
+id: layer-exec-plate-three-axes-cutaway
+caption: >-
+  物理权重架、循环前向轨道与解耦缓存池不再三数合一：同一套中间权重可循环执行多轮，全网可只由少数源层持有长历史 KV 供下游借读，其余层则退为定长递推态或主机查表。
+size: [900, 680]
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/cache_config.py#L148-L240
+    symbols: [get_layer_tuples, group_cache_specs]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/cache_config.py#L47-L260
+    symbols: [CacheOwner, Qwen4KVCacheLayout, build_qwen4_kv_cache_layout]

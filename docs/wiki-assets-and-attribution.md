@@ -12,8 +12,8 @@
 
 | 资产类别 | 生成与组织方式 | 仓内位置 / 授权条件 |
 |---|---|---|
-| 知识库 2D 矢量图（`683` 套） | 包含 `layout: figure` 规格渲染图与 `mode: "native-svg"` 手写原生暖矿物色矢量图，全部由本站根据固定模型配置、源码逻辑与手算推导绘制 | `wiki/diagrams/*.yaml` 与同名 `*.svg` 入库（MIT）；不外链第三方页面截图 |
-| 立体剖面与趣味场景插画（`39` 张 `PLATE`） | 为核心全景页、架构页与抽象工程机制页制作的透明去底紧裁 `.webp` 立体拆解剖面与微缩场景底图，外层中文引线与源码 `pins` 由伴生 `native-svg` 矢量承载 | `public/wiki-illustrations/*.webp`（共 `39` 张）及对应 `wiki/diagrams/*plate*.svg`（MIT） |
+| 知识库 2D 矢量图（`690` 套） | 包含 `layout: figure` 规格渲染图与 `mode: "native-svg"` 手写原生暖矿物色矢量图，全部由本站根据固定模型配置、源码逻辑与手算推导绘制 | `wiki/diagrams/*.yaml` 与同名 `*.svg` 入库（MIT）；不外链第三方页面截图 |
+| 立体剖面与趣味场景插画（`45` 张 `PLATE`） | 为核心全景页、架构页与抽象工程机制页制作的透明去底紧裁 `.webp` 立体拆解剖面与微缩场景底图（含 2026 Q4 增补的 6 张三轴解耦 / 前缀树块池 / 950PR·DT 超节点 / 逐层双缓冲 / 异步 RL 换权环 / Wide-EP 通信域剖面），外层中文引线与源码 `pins` 由伴生 `native-svg` 矢量承载 | `public/wiki-illustrations/*.webp`（共 `45` 张）及对应 `wiki/diagrams/*plate*.svg`（MIT） |
 | 推理工作台、模型目录、溪谷工坊、MCP 包与教学交互组件 | 本地 React/TypeScript 实现的 8 座 SHA-256 锁定 2D 交互沙盘、16 处 `wiki-scene`（9 处 WebGL 3D + 7 处精密 2D DOM/SVG）、`#/tools` 统一两幕推理工作台（`01 物理部署 · 02 运行与性能`）、`#/model?catalog=1` 独立模型结构目录、`#/journey` 溪谷推理工坊与零克隆独立 `@infra-lab/mcp` 包 | `src/content/wiki/`、`src/app/tools/workbench/`、`src/app/model/`、`src/{app,content,sim,viz2d,design}/town/`、`src/sim/`、`experiences/`、`packages/mcp/`（MIT）；离线自包含，无外部运行时请求 |
 | 首页城市与硬件 3D 资产 | 首页服务器城市模型、硬件 5 级钻取探索 `.glb` 资产与 Draco 解码器 | `public/models/`、`assets/city/`（贴图与建模说明）、`public/experiences/`（MIT）；`public/draco/` 遵循 `public/draco/LICENSE`（**Apache-2.0**） |
 | 论文与官方模型材料 | 正文引用公开论文、官方文档与模型结构配置（`Qwen3-8B`、`Qwen3-30B-A3B`、`GLM-5.3-Flash`、`DeepSeek-V4.1-Flash`），固定出处记录在 `sources` | 仅引用机制、公式与公开配置数值，未打包分发任何模型权重 |

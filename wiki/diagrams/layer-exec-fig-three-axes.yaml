@@ -1,0 +1,12 @@
+mode: native-svg
+id: layer-exec-fig-three-axes
+caption: >-
+  六款真实配置在物理权重层数、前向执行步数与独立长历史 KV 层数三条轴上的比例对照（BF16、TP=1、单序列静态理论下界，横条按同轴真实数值缩放）。
+size: [900, 520]
+pins:
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/deepseek_v41/model.py#L500-L660
+    symbols: [DeepseekV41LayerRole, DeepseekV41Topology]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/qwen4_exp/model.py#L202-L234
+    symbols: [AscendQwen4ExpForCausalLM, get_mamba_specs_from_config]
+  - source: vllm@62d4bc3c:vllm/models/hy_v4/nvidia/model.py#L88-L275
+    symbols: [HYV4DecoderLayer, HYV4Model]
