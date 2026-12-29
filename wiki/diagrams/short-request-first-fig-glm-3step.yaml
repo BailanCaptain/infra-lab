@@ -6,5 +6,5 @@ size: [900, 360]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/short_request_first_scheduler.py#L148-L183'
     symbols: ['_select_schedulable_queue', '_short_queue', '_long_queue']
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L202-L205'
-    symbols: ['waiting', 'skipped_waiting']
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L229-L241'
+    symbols: [waiting, deferred_waiting, kv_holding_waiting]

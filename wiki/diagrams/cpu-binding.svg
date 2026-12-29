@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 708" width="1160" height="708" role="img" aria-label="CPU 绑核全链路架构蓝图：顶部双行节点与通道图例；上层为 Worker 启动收尾入口、架构守卫、DeviceInfo 拓扑采集、HardwareProfile 正交扇出与只读容器边界 STATE；下层为 A2/310P 拓扑亲和补池、A3 与容器回退 global-slice 共同汇入角色切分，Ascend 950 整簇直入线程与迁页落地并跳过角色切分与 IRQ 绑核" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.30.0 主基线）</title>
+  <title>CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.34.0 主基线）</title>
   <desc>T1 架构蓝图：NPUWorker 在启动收尾阶段按 enable_cpu_binding 与 is_arm_cpu 守卫调用 bind_cpus，经 DeviceInfo 采集 cpuset、npu-smi 拓扑与 lscpu NUMA 表后，由 HardwareProfile 正交扇出至三路建池分支：A2/310P 拓扑亲和（单节点触发 extend_numa 补池，缺失拓扑回退 global-slice）与 A3 全局设备号均分共同汇入 _allocate_default_roles 切片为 2 核 IRQ、主线程池与末 2 核 acl/release 后台线程，再依次执行 taskset、migratepages 与仅 A2/A3/310P 的 /proc/irq 掩码写入；Ascend 950 整组 8/16 核簇与主机 UVB 绑定则正交直入线程与迁页落地，跳过角色切片与 IRQ 绑核。</desc>
   <defs>
     <marker id="cb-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title & Subtitle -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.34.0 主基线）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Worker 启动收尾触发 · 仅 ARM 生效 · 异常转告警不拦启动</text>
 
   <!-- Two-Row Semantic Legend Strip -->

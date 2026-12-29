@@ -53,31 +53,31 @@ chapters:
   - '08'
 order: 125
 sources:
-  - 'vllm-ascend@c09d3e20:Dockerfile#L53-L68'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L515-L543'
+  - 'vllm-ascend@4fdaeb39:Dockerfile#L61-L68'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L815-L844'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1259-L1267'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2053'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/device/device_op.py#L1315-L1321'
   - 'vllm-ascend@4fdaeb39:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L28-L66'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L103'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L420-L488'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L615-L760'
-  - 'vllm@ced6857a:vllm/config/cache.py#L100-L108'
-  - 'vllm@ced6857a:vllm/envs.py#L240-L245'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L51-L106'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L540-L625'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L807-L948'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L186-L227'
+  - 'vllm@62d4bc3c:vllm/envs.py#L260-L266'
   - 'https://github.com/Ascend/pytorch/blob/8751b36d5d6959e499e6bf6530c1928060ced030/torch_npu/csrc/core/npu/NPUCachingAllocator.cpp'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L64-L224'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.2.md#L869-L880'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Dots3-Note.md#L130-L205'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/Kimi-K3.md#L800-L812'
-  - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4-Flash.md#L975-L988'
-  - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation.md#L49-L71'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L58-L222'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.2.md#L837-L855'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Dots3-Note.md#L132-L184'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/Kimi-K3.md#L703-L715'
+  - 'vllm-ascend@4fdaeb39:docs/source/tutorials/models/DeepSeek-V4-Flash.md#L2028-L2029'
+  - 'vllm-ascend@4fdaeb39:docs/source/getting_started/installation.md#L54-L76'
   - 'https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclenvref_07_0009.html'
   - 'https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/900beta2/commlib/hcclug/hcclenvref_07_0003.html'
   - 'https://www.hiascend.com/document/detail/en/CANNCommunityEdition/850/commlib/hcclug/hcclug_000073.html'
   - 'https://www.hiascend.com/doc_center/source/zh/CANNCommunityEdition/910beta1/API/hcclug/hcclcpp_07_0047.html'
   - 'https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/910/API/runtimeapi/aclcppdevg_03_1345.html'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: op-to-ai-core
@@ -102,7 +102,7 @@ relations:
     kind: builds-on
     note: 环境安装与 vllm_ascend/envs.py 变量表在那一页讲，本页深入底层 CANN/TorchNPU/HCCL 与内核调优
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 ---
 
 服务已经跑通，命令行参数也按规范配齐了，但压测时依然可能撞上三类怪现象：监控里 `AICore(%)` 不满却拖慢延迟、变长请求或多流重叠莫名触发显存溢出、多卡集群在冷启动或高负载下偶发卡死超时。
@@ -168,7 +168,7 @@ file: ascend-task-queue-pipeline
 - **热路径 `VLLM_LOGGING_LEVEL=DEBUG` 拖慢**：`DEBUG` 日志会在 `NPUWorker` 与 `acl_graph` 热路径每步查询 `memory_reserved` / `memory_allocated`（`TP=8` 打出 `3,312` 行）并遍历校验图输入指针，导致 910B3 `TP=8 c=1` 的 `TTFT` 从 **`139.07 ms` 恶化到 `193.98 ms`（`+39.48%`）**。压测与生产务必保持 `INFO`。
 
 在官方模型食谱与系统调优指南里，通常还会配齐两组不在 `vllm_ascend/envs.py` 中、由底层 `torch_npu` / CANN / Linux 内核直接消费的 Host 侧调优项：
-- **用户态运行时变量**：`ACL_OP_INIT_MODE=1`（开启昇腾算子初始化与编译加速模式，配合持久化缓存减少冷启动停顿）、`CPU_AFFINITY_CONF=1`（打开 `torch_npu` 底层粗粒度 CPU 亲和绑定，把下发线程钉在离目标 NPU 最近的 NUMA 节点，与 `vllm-ascend` 的 `enable_cpu_binding` 互补；见[CPU 绑核](cpu-binding.md)），以及主机侧内存分配器 `LD_PRELOAD` 加载 `libtcmalloc.so`（降低多线程锁竞争；注意官方系统调优指南在 `v0.30.0` 起就仅推荐 `TCMalloc` 而不再推荐 `jemalloc`，个别旧模型教程里残留的 `libjemalloc.so.2` 也在 `v0.32.0rc` 起清理完毕）。
+- **用户态运行时变量**：`ACL_OP_INIT_MODE=1`（开启昇腾算子初始化与编译加速模式，配合持久化缓存减少冷启动停顿）、`CPU_AFFINITY_CONF=1`（打开 `torch_npu` 底层粗粒度 CPU 亲和绑定，把下发线程钉在离目标 NPU 最近的 NUMA 节点，与 `vllm-ascend` 的 `enable_cpu_binding` 互补；见[CPU 绑核](cpu-binding.md)），以及主机侧内存分配器 `LD_PRELOAD` 加载 `libtcmalloc.so`（降低多线程锁竞争；当前官方系统调优指南推荐 TCMalloc）。
 - **宿主机 OS 内核 4 项稳态配置**（须在宿主机 root 权限下执行，不能在容器内设置）：
 
 ```bash
@@ -212,7 +212,7 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 
 1. **`Health` 与温度/功耗**：正常须为 `OK`。若出现 `Warning` 或 `Alarm`，先跑 `npu-smi info -t health -i <id>` 排除光模块故障或过热降频，别在软件参数里白费功夫。
 2. **`AICore(%)`**：芯片计算核瞬时忙碌度。如果压测吞吐上不去，同时百分比长期偏低且呈锯齿抖动，十有八九卡在 **CPU 喂活断流（Host-bound 气泡）** 或多卡通信卡等。
-3. **`HBM-Usage(MB)`（或 `Memory-Usage`）**：驱动层真实划出去的板级设备显存。注意它和 vLLM 算预算用的基数不同——910B3 真机上 `npu-smi 25.5.0` 报板级总量 **`65,536 MB`**（按二进制 MiB 计，即 $65{,}536 \div 1024 = 64.00\text{ GiB}$；空载已被底层占走 `3,426~3,453 MB`），而 `acl.rt.get_mem_info` 返回给进程的可用总量是 **`60.96 GiB`**（两者相差 `3.04 GiB` 底层预留差额）。vLLM V1 冷启动试跑后，会按 `--gpu-memory-utilization`（`v0.30.0` 默认 `0.92`，实战常设 `0.85~0.90`）总预算先扣掉 `non_kv_cache_memory`（含权重、激活峰值与非 PyTorch 占用），再把余额提前划成固定 KV cache 分页池[^kv-multi-group]；因此空闲时稳稳占在 `90%` 上下属正常池化预留而非显存泄漏，真实剩余请求容量要看引擎启动日志的 KV token 槽位数与实时块使用率指标。
+3. **`HBM-Usage(MB)`（或 `Memory-Usage`）**：驱动层真实划出去的板级设备显存。注意它和 vLLM 算预算用的基数不同——910B3 真机上 `npu-smi 25.5.0` 报板级总量 **`65,536 MB`**（按二进制 MiB 计，即 $65{,}536 \div 1024 = 64.00\text{ GiB}$；空载已被底层占走 `3,426~3,453 MB`），而 `acl.rt.get_mem_info` 返回给进程的可用总量是 **`60.96 GiB`**（两者相差 `3.04 GiB` 底层预留差额）。vLLM V1 冷启动试跑后，会按 `--gpu-memory-utilization`（常规路径解析为 `0.92`，实战常设 `0.85~0.90`）总预算先扣掉 `non_kv_cache_memory`（含权重、激活峰值与非 PyTorch 占用），再把余额提前划成固定 KV cache 分页池[^kv-multi-group]；因此空闲时稳稳占在 `90%` 上下属正常池化预留而非显存泄漏，真实剩余请求容量要看引擎启动日志的 KV token 槽位数与实时块使用率指标。
 4. **底部 `Process` 进程表**：专门查有没有上一次强杀（`kill -9`）留下的僵尸 Worker 进程还死占显存，导致新服务启动就报显存不足。
 
 [^kv-multi-group]: **多组 KV 布局缩减分支**：遇到多组 KV 布局且未命中 `DeepSeek V4` 或共享底层存储豁免时，还会先经 `_scale_kv_cache_memory_for_multi_group` 按最大组页字节占总页字节的比例缩减预算后再划池。
@@ -232,8 +232,8 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 3. **三套各自独立计时的超时闹钟防误杀**：
    排查集群卡死或超时报错时，必须先分清**三层独立超时**（完整调用链见[请求调用链「超时参数、崩溃冒泡与线上排障边界」](request-call-chain.md#超时参数崩溃冒泡与线上排障边界)）：
    - **主机多进程 RPC 超时（`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS`）**：上游 `vllm` 默认 `300` 秒；昇腾平台在初始化校验中发现其 `< 1836` 秒时，会自动把 Python 模块属性抬升至 **`3000` 秒**，防止主机 RPC 抢在 HCCL 默认执行超时之前误杀 Worker。
-   - **HCCL 启动建链超时（`HCCL_CONNECT_TIMEOUT`，秒）**：管启动阶段各节点用 Socket 握手建通信组的最长等待，CANN 常见默认 `120` 秒；超大模型多机冷启动读盘快慢不均时，`DeepSeek-V4-Flash` 等食谱会放宽到 `1200` 秒，避免把慢热节点当失联误杀。
-   - **HCCL 运行期执行超时（`HCCL_EXEC_TIMEOUT`，秒）**：管运行期硬件执行流死等对端通信同步的最长秒数，默认值随 CANN 版本、卡型与展开模式变化（例如 A3 在特定版本下 AICPU 默认 `1836` 秒、AIV 默认 `1091` 秒）；`DeepSeek-V4-Flash` 快速失败配方会将其收紧到 `204` 秒，让真正掉线的卡尽早暴露。另外在 `main` 分支开启 `--enable-fault-tolerance` 容错模式时，平台会统一读取 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md)（默认 `60` 秒），主动覆盖 `HCCL_EXEC_TIMEOUT=T` 与 `HCCL_EVENT_TIMEOUT=T+1`（并强设 `TASK_QUEUE_ENABLE=0`）。
+   - **HCCL 启动建链超时（`HCCL_CONNECT_TIMEOUT`，秒）**：管启动阶段各节点用 Socket 握手建通信组的最长等待，CANN 常见默认 `120` 秒；超大模型多机冷启动读盘快慢不均时，`DeepSeek-V4-Flash` 等食谱会放宽到 `6000` 秒，避免把慢热节点当失联误杀。
+   - **HCCL 运行期执行超时（`HCCL_EXEC_TIMEOUT`，秒）**：管运行期硬件执行流死等对端通信同步的最长秒数，默认值随 CANN 版本、卡型与展开模式变化（例如 A3 在特定版本下 AICPU 默认 `1836` 秒、AIV 默认 `1091` 秒）；`DeepSeek-V4-Flash` 的一组部署示例设为 `3600` 秒，不能直接当作平台默认值。另外在 `main` 分支开启 `--enable-fault-tolerance` 容错模式时，平台会统一读取 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md)（默认 `60` 秒），主动覆盖 `HCCL_EXEC_TIMEOUT=T` 与 `HCCL_EVENT_TIMEOUT=T+1`（并强设 `TASK_QUEUE_ENABLE=0`）。
 
 ## 运行时调优硬边界与报错核对
 
@@ -243,7 +243,7 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 |---|---|---|---|
 | **静默拖慢（热路径）** | 压测或线上残留 `VLLM_LOGGING_LEVEL=DEBUG`，或宿主机未关自动 NUMA 迁移 / 未锁 `performance` 调频 | `910B3` `TP=8 c=1` `TTFT` 实测恶化 `+39.48%`（`139.07 → 193.98 ms`），或高并发尾延迟锯齿抖动 | 压测与生产严格保持 `INFO`；宿主机应用 4 项内核稳态调优并检查 CPU 绑核策略 |
 | **静默覆写（配置顺序）** | 只开 `rl_config.enabled=true` 未开 `--enable-sleep-mode`；或在 `main` 开启 `--enable-fault-tolerance` 同时手写 `TASK_QUEUE_ENABLE=1` / `HCCL_EXEC_TIMEOUT` | 前者第 5 步剥离后会在第 10 步被重注回 `expandable_segments:True`；后者平台强设 `TASK_QUEUE_ENABLE=0` 并按 `npu_op_timeout_seconds` 覆盖 HCCL 双超时 | RL 需物理卸载显存时显式配 `--enable-sleep-mode`；容错模式统一用 `npu_op_timeout_seconds` 管理超时 |
-| **运行期炸雷（显存与超时）** | 显存紧平衡时开 `TASK_QUEUE_ENABLE=2`，或超大模型多机冷启动读盘慢于 `HCCL_CONNECT_TIMEOUT`（常见默认 `120s`） | 前者拉长在途激活寿命触发频繁回收或 `NPU out of memory`；后者启动通信组握手超时退出 | 回退 `TASK_QUEUE_ENABLE=1`；多机冷启动按食谱放宽 `HCCL_CONNECT_TIMEOUT`（如 `1200` 秒）并查慢盘节点 |
+| **运行期炸雷（显存与超时）** | 显存紧平衡时开 `TASK_QUEUE_ENABLE=2`，或超大模型多机冷启动读盘慢于 `HCCL_CONNECT_TIMEOUT`（常见默认 `120s`） | 前者拉长在途激活寿命触发频繁回收或 `NPU out of memory`；后者启动通信组握手超时退出 | 回退 `TASK_QUEUE_ENABLE=1`；多机冷启动按食谱放宽 `HCCL_CONNECT_TIMEOUT`（如 `6000` 秒）并查慢盘节点 |
 | **启动期硬拦截（图捕获与分配器）** | 开启 ACL Graph 图捕获遇 `TASK_QUEUE_ENABLE=2`；`PYTORCH_NPU_ALLOC_CONF` 混写互斥项；或单开 `--enable-sleep-mode` 时 shell 残留 `expandable_segments:True` | 图捕获抛 `RuntimeError: Do not support TASK_QUEUE_ENABLE = 2 during NPU graph capture, please export TASK_QUEUE_ENABLE=1/0.`；睡眠模式在分配器处断言失败 | 图模式保持 `TASK_QUEUE_ENABLE=1`（排障同步切 `0`）；单开睡眠前清空手工导出的 `expandable_segments:True` |
 | **启动期硬拦截（容器设备与 HAL）** | 漏挂 `/dev/davinci_manager`、`/dev/davinci0..N`（A3 需成对挂 `0..15`）或宿主机 `driver/lib64`（`libascend_hal.so`） | `No such file or directory` / `Permission denied`、`libascend_hal.so: cannot open shared object file` 或 `undefined symbol` | 补齐四件套设备透传与驱动只读挂载，确保宿主机驱动与容器 CANN 版本匹配 |
 | **诊断误判防坑（Runtime 返回码）** | `drvGetDevInfo`、`aclrtSetDevice`、`rtSetDevice` 或 `aclrtGetPhyDevIdByUserDevId` 调用失败 | 返回 `507008`（`ACL_ERROR_RT_SOC_VERSION`，取芯片型号失败）或 `107002`（`ACL_ERROR_RT_CONTEXT_NULL`，当前上下文为空） | **切勿单凭这两个返回码直接断定容器漏挂卡**：遇 `107002` 先查 API 阶段与 `aclrtSetCurrentContext` / `aclrtSetDevice` 绑定，遇 `507008` 先核驱动版本与初始化状态，再查设备节点与 HAL |
@@ -253,13 +253,13 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 
 ### 怎么开与机制入口
 
-本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，四版本演进差异由上方版本切片自动合并呈现：
+昇腾插件的 `envs.py` 只登记 11 项，系统变量还要查 torch-npu 或 CANN。
 
-- **下发队列、主机亲和与内核调优**：官方 `Dockerfile` 默认写入 `TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`[C1]；底层变量（`TASK_QUEUE_ENABLE`、`CPU_AFFINITY_CONF`、`ACL_OP_INIT_MODE`）不登记在 `vllm_ascend/envs.py` 插件表中，由 `torch_npu` 与 CANN 直读[C7]。`TCMalloc`、`PYTORCH_NPU_ALLOC_CONF` 互斥提示、`TASK_QUEUE_ENABLE=2` 显存提示与宿主机 4 项内核调优见官方调优指南[S13]；`CPU_AFFINITY_CONF=1`、`ACL_OP_INIT_MODE=1`、A3 `davinci0..15` 容器透传与标准安装挂载口径见官方模型食谱与安装指南[S14][S18]。
-- **显存分配器注入与剥离顺序**：`NPUPlatform.check_and_update_config` 第 5 步 `init_ascend_config`（RL 路径调 `_disable_expandable_segments()`）早于第 10 步 `_set_pytorch_npu_alloc_env()`（非睡眠模式自动注入/追加 `expandable_segments:True` 且避开 `max_split_size_mb` 与 `garbage_collection_threshold`）[C2][C4]；底层设备缓存分配器实现见 `torch_npu` `NPUCachingAllocator.cpp`[C12]。上游 `--gpu-memory-utilization` 默认 `0.92` 定义于 `cache.py`[C10]；`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 上游默认 `300` 秒见 `vllm/envs.py`[C11]，昇腾平台 `< 1836` 秒自动抬至 `3000` 秒见 `platform.py#L942-L950`[C3]。
-- **多卡通信展开、缓冲与双超时**：`device_op.py` 读取 `HCCL_OP_EXPANSION_MODE=="CCU_SCHED"` 切换 `comm_mode="ccu"`[C5]，MC2 融合算子 C++ `tiling` 读取 `HCCL_BUFFSIZE`[C6]。`Kimi-K3` A3 / `950DT` 分阶段配方与 `DeepSeek-V4-Flash` `1200s` / `204s` 双超时配方见[S16][S17]；CANN 官方文档关于 `HCCL_OP_EXPANSION_MODE` 分卡型默认与限制、`HCCL_CONNECT_TIMEOUT`、`HCCL_EXEC_TIMEOUT` 及 RDMA `TC/SL` 见同页来源索引[S19][S21]。
+- **下发队列、主机亲和与内核调优**：官方 `Dockerfile` 默认写入 `TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`[C1]；底层变量（`TASK_QUEUE_ENABLE`、`CPU_AFFINITY_CONF`、`ACL_OP_INIT_MODE`）不登记在 `vllm_ascend/envs.py` 插件表中，由 `torch_npu` 与 CANN 直读[C7]。`TCMalloc`、`PYTORCH_NPU_ALLOC_CONF` 互斥提示、`TASK_QUEUE_ENABLE=2` 显存提示与宿主机 4 项内核调优见官方调优指南[S13]；`CPU_AFFINITY_CONF=1`、`ACL_OP_INIT_MODE=1`、A3 容器设备选择与标准安装挂载口径见官方模型食谱与安装指南[S14][S18]。
+- **显存分配器注入与剥离顺序**：`NPUPlatform.check_and_update_config` 第 5 步 `init_ascend_config`（RL 路径调 `_disable_expandable_segments()`）早于第 10 步 `_set_pytorch_npu_alloc_env()`（非睡眠模式自动注入/追加 `expandable_segments:True` 且避开 `max_split_size_mb` 与 `garbage_collection_threshold`）[C2][C4]；底层设备缓存分配器实现见 `torch_npu` `NPUCachingAllocator.cpp`[C12]。上游 `--gpu-memory-utilization` 默认 `0.92` 定义于 `cache.py`[C10]；`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 上游默认 `300` 秒见 `vllm/envs.py`[C11]，昇腾平台 `< 1836` 秒自动抬至 `3000` 秒见 `platform.py#L1259-L1267`[C3]。
+- **多卡通信展开、缓冲与双超时**：`device_op.py` 读取 `HCCL_OP_EXPANSION_MODE=="CCU_SCHED"` 切换 `comm_mode="ccu"`[C5]，MC2 融合算子 C++ `tiling` 读取 `HCCL_BUFFSIZE`[C6]。`Kimi-K3` A3 / `950DT` 分阶段配方与 `DeepSeek-V4-Flash` `6000s` / `3600s` 双超时配方见[S16][S17]；CANN 官方文档关于 `HCCL_OP_EXPANSION_MODE` 分卡型默认与限制、`HCCL_CONNECT_TIMEOUT`、`HCCL_EXEC_TIMEOUT` 及 RDMA `TC/SL` 见同页来源索引[S19][S21]。
 
 ### 源码位置与实测边界
 
-- **Worker 越界守卫、显存预留扣减与返回码**：Worker 三段可见设备边界校验位于 `worker.py#L420-L436` 与 `#L475-L488`[C8]；总预算、`non_kv_cache_memory` 扣减及 `_scale_kv_cache_memory_for_multi_group` 位于 `worker.py#L615-L760`[C9]；CANN 9.1.0 Runtime 返回码 `507008` 与 `107002` 见官方 API 参考[S23]。
+- **Worker 越界守卫、显存预留扣减与返回码**：Worker 三段可见设备边界校验位于 `worker.py#L540-L625`[C8]；总预算、`non_kv_cache_memory` 扣减及 `_scale_kv_cache_memory_for_multi_group` 位于 `worker.py#L807-L948`[C9]；CANN 9.1.0 Runtime 返回码 `507008` 与 `107002` 见官方 API 参考[S23]。
 - **实测与推演边界**：`Ascend 910B3` 可见显存 `60.96 GiB`（对比 `npu-smi` `65,536 MB`）、`MatMulV3` `256.61 µs`、`TP=4` HCCS `hcom_allReduce_` `522.66~525.10 µs`、`.pyc` 导入 `24.311s → 12.598s`、`npu_format_cast(NZ)` `7.1618s → 0.0007s` 与 `DEBUG` 热路径 `+39.48%` 实测均采自[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；文中 $M = 300$ 步单步耗时下界公式属单硬件流顺序下发/执行下的教学示意推算[D]；闭源 `libhccl.so` 在特定固件/驱动组合下的未公开默认参数仍须结合现场日志核验[I]。

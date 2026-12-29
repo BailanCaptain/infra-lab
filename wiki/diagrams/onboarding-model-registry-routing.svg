@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 506" width="900" height="506" role="img" aria-label="ModelRegistry 三路模型类解析决策树" font-family="var(--font-sans)">
-  <title>ModelRegistry 三路模型类解析决策树：强制 transformers、vllm-ascend 29 项注册覆写、上游 vLLM 原生内置与回退报错</title>
-  <desc>开放画布展示 vllm 读取 config.json 的 architectures 与可选 hf_overrides 后，由 ModelRegistry.resolve_model_cls 按 model_impl 分流：显式 transformers 走路径 C（配 trust_remote_code）；默认 auto 依次查 vllm-ascend register_model 29 项（DeepseekV4ForCausalLM、Glm5NextForCausalLM、Qwen3_5ForConditionalGeneration、Qwen3_5MoeForConditionalGeneration）、上游 _VLLM_MODELS / _TEXT_GENERATION_MODELS（Qwen3ForCausalLM、Qwen3MoeForCausalLM），未命中且 convert_type=none 时调 _try_resolve_transformers 或由 _raise_for_unsupported 抛 ValueError。</desc>
+  <title>ModelRegistry 三路模型类解析决策树：强制 transformers、vllm-ascend 40 项注册覆写、上游 vLLM 原生内置与回退报错</title>
+  <desc>开放画布展示 vllm 读取 config.json 的 architectures 与可选 hf_overrides 后，由 ModelRegistry.resolve_model_cls 按 model_impl 分流：显式 transformers 走路径 C（配 trust_remote_code）；默认 auto 依次查 vllm-ascend register_model 40 项（DeepseekV4ForCausalLM、Glm5NextForCausalLM、Qwen3_5ForConditionalGeneration、Qwen3_5MoeForConditionalGeneration）、上游 _VLLM_MODELS / _TEXT_GENERATION_MODELS（Qwen3ForCausalLM、Qwen3MoeForCausalLM），未命中且 convert_type=none 时调 _try_resolve_transformers 或由 _raise_for_unsupported 抛 ValueError。</desc>
   <defs>
     <marker id="mr-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
@@ -56,7 +56,7 @@
 
   <g role="group" aria-label="分支二：默认 auto 三步匹配">
     <rect x="244" y="152" width="254" height="76" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-    <text x="258" y="181" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#936300">① 查昇腾注册表 (29 项)</text>
+    <text x="258" y="181" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#936300">① 查插件注册的键</text>
     <text x="258" y="210" font-family="var(--font-sans)" font-size="13.5" font-weight="600" fill="#936300">插件注册专有与覆写架构</text>
 
     <path d="M 498 190 L 542 190" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#mr-arr-amber)"/>
@@ -70,7 +70,7 @@
     <text x="384" y="252" font-family="var(--font-sans)" font-size="13.5" font-weight="600" fill="#66716d">未命中</text>
 
     <rect x="244" y="270" width="254" height="76" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-    <text x="258" y="299" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#065f56">② 查上游 vLLM 内置表</text>
+    <text x="258" y="299" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#065f56">② 查同表的上游键</text>
     <text x="258" y="328" font-family="var(--font-sans)" font-size="13.5" font-weight="600" fill="#065f56">上游内置文本与多模态架构表</text>
 
     <path d="M 498 308 L 542 308" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#mr-arr-cyan)"/>

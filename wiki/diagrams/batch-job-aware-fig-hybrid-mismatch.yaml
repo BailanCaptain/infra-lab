@@ -8,3 +8,5 @@ pins:
     symbols: ['get_num_free_blocks', 'block_size']
   - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L332-L378'
     symbols: ['_ascend_resolve_kv_cache_block_sizes']
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/kv_cache.py#L187-L217
+    symbols: [KpoolTailManager]

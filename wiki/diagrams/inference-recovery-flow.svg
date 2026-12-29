@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 790" width="1160" height="790" role="img" aria-label="计划摘流与突然故障双路径恢复时序图：左栏为双场景判据、探针与退出码速查梯及流式交付与四项验收契约，右栏为 LB/编排控制面、API Server、EngineCore/Worker 与监控探针四角色生命线时序" font-family="var(--font-sans)">
-  <title>计划摘流 vs 突然故障：双路径恢复时序、探针状态码与回滚边界（v0.30.0 主基线）</title>
+  <title>计划摘流 vs 突然故障：双路径恢复时序、探针状态码与回滚边界（v0.34.0 主基线）</title>
   <desc>T2 双栏协议时序图：左栏对比计划下线与突然故障判据，列出 /health 200、准入/核心挂 503、EngineDeadError 500 与 SIGTERM 超时强杀四档速查梯，以及流式半截输出二选一契约与四项恢复验收标准；右栏以 LB/编排控制面、API Server、EngineCore/Worker、监控探针四条纵轴生命线、彩色激活柱、四段编号阶段色带、实线同步与虚线异步箭头，呈现优雅摘流、迁移接管同步屏障、死信上报隔离、续传/限流重试分支与两级恢复里程碑全链路。</desc>
   <defs>
     <marker id="irf-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Title & Compact Semantic Legend -->
-  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">计划摘流 vs 突然故障：双路径恢复时序、探针与回滚边界（v0.30.0 主基线）</text>
+  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">计划摘流 vs 突然故障：双路径恢复时序、探针与回滚边界（v0.34.0 主基线）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12" fill="#66716d">左栏速查判据与状态码 · 右栏 4 角色控制面/数据面生命线</text>
 
   <rect x="14" y="34" width="1132" height="26" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
@@ -56,7 +56,7 @@
   <text x="36" y="260" font-size="12" fill="#4d5652">查异地/持久化态：续传、限流重试或返错</text>
 
   <!-- Section Title: 4-Rung Probe / Admission / Exit Ladder -->
-  <text x="26" y="294" font-size="12.5" font-weight="700" fill="#17211f">探针、准入与退出信号速查梯（v0.30.0）：</text>
+  <text x="26" y="294" font-size="12.5" font-weight="700" fill="#17211f">探针、准入与退出信号速查梯（v0.34.0）：</text>
 
   <!-- Rung 1: 200 -->
   <rect x="26" y="304" width="326" height="56" rx="7" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.2"/>
@@ -105,7 +105,7 @@
   <rect x="378" y="68" width="768" height="32" rx="9" fill="#ece9df"/>
   <rect x="378" y="88" width="768" height="12" fill="#ece9df"/>
   <line x1="378" y1="100" x2="1146" y2="100" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="392" y="89" font-size="14" font-weight="700" fill="#17211f">(b) 计划摘流与突然故障双路径恢复时序（4 角色生命线 · v0.30.0 主基线）</text>
+  <text x="392" y="89" font-size="14" font-weight="700" fill="#17211f">(b) 计划摘流与突然故障双路径恢复时序（4 角色生命线 · v0.34.0 主基线）</text>
 
   <!-- Phase Background Bands (drawn behind lifelines for clean layering) -->
   <rect x="388" y="164" width="748" height="136" rx="7" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>

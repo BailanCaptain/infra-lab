@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="推理性能四象限几何特征归因图：主机喂活慢气泡、算力撞顶平顶、显存搬运慢带宽斜坡与跨卡通信慢卡拖累" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>设备到底在算还是在等：四象限几何特征与首查证据地图</title>
-  <desc>Four geometric bottleneck signatures (Host-bound trace_view.json / _prepare_inputs / ACLGraph bubbles, Compute-bound Roofline plateau T=2048 kernel_details.csv Cube/GEMM, Memory-bound HBM Roofline bandwidth ramp T=1 W8A8/MTP, and Comm/Straggler rank 0 waiting 150ms for rank 1 with DP/EPLB/MC2)</desc>
+  <desc>Four geometric bottleneck signatures (Host-bound trace_view.json / prepare_inputs / ACLGraph bubbles, Compute-bound Roofline plateau T=2048 kernel_details.csv Cube/GEMM, Memory-bound HBM Roofline bandwidth ramp T=1 W8A8/MTP, and Comm/Straggler rank 0 waiting 150ms for rank 1 with DP/EPLB/MC2)</desc>
   <defs>
     <marker id="fq-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>

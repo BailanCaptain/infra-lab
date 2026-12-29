@@ -1,10 +1,11 @@
 layout: figure
 id: platform-check-order
-caption: v0.30.0 主基线 check_and_update_config 内部六段执行顺序：先完成早退检查，再连跑七项前置组合拦截（任一不通过即当场报错），随后识别量化与缓存精度、建立昇腾配置对象并核对预填充/解码分离角色，最后敲定编译图模式、按芯片档案指派执行器并调整缓存块长。
+caption: >-
+  平台校验与改写依次检查设备和模型、并行组合、量化与 KV 精度，再建立昇腾配置、选择编译后端并按硬件档案指派 Worker。
 size: [900, 650]
 items:
   - { at: [24, 70], size: [264, 58], text: '一、配置日志与两道早退', sub: '非昇腾设备或缺模型配置直接跳过', tone: control }
-  - { at: [24, 152], size: [264, 58], text: '二、七项前置组合体检', sub: '不合法的并行或运行器组合当场拦截', tone: danger }
+  - { at: [24, 152], size: [264, 58], text: '二、检查并行组合', sub: '目标 DCP 与自适应验证不符即拦截', tone: danger }
   - { at: [24, 240], size: [264, 58], text: '三、识别量化与校验缓存精度', sub: '自动识别量化；8 位浮点须芯片支持', tone: control }
   - { at: [24, 324], size: [264, 58], text: '四、修正开关并建昇腾配置', sub: '清理 GPU 专属项、建单例、核分离角色', tone: control }
   - { at: [24, 408], size: [264, 58], text: '五、定编译后端与执行图档位', sub: '关闭默认 Inductor，挂昇腾编译器', tone: comm }
@@ -15,7 +16,7 @@ layers:
     h: 34
     gap: 6
     bands:
-      - { text: '一代运行器禁用预填充上下文并行', tone: danger, style: solid }
+      - { text: 'GQA / MQA 目标模型不支持 DCP', tone: danger, style: solid }
       - { text: '独立草稿上下文并行：核对头数整除', tone: danger, style: plain }
       - { text: '索引器流水线、路由回放与条件记忆', tone: danger, style: faded }
   - at: [336, 476]
@@ -25,7 +26,7 @@ layers:
     bands:
       - { text: '常规 A2 / A3 / A5：指派 NPUWorker', tone: weight, style: solid }
       - { text: '推理卡 310P：切换 NPUWorker310', tone: weight, style: plain }
-      - { text: '开启 Xlite 轻图：选 XliteWorker', tone: weight, style: plain }
+      - { text: '启用且硬件支持：选 XliteWorker', tone: weight, style: plain }
 links:
   - { from: [156, 128], to: [156, 152], tone: control }
   - { from: [156, 210], to: [156, 240], tone: danger }
@@ -35,15 +36,19 @@ links:
   - { from: [288, 181], to: [336, 181], tone: danger }
   - { from: [288, 521], to: [336, 521], tone: weight }
 texts:
-  - { at: [24, 36], text: 'v0.30.0 平台校验与改写的六段推进顺序（check_and_update_config）', strong: true }
+  - { at: [24, 36], text: 'v0.34.0 平台校验与改写的六段推进顺序（check_and_update_config）', strong: true }
   - { at: [662, 154], text: '早发现早报错：任一组合不兼容立刻退出，避免浪费时间建通信组或加载权重', width: 214, size: 14 }
-  - { at: [662, 338], text: '预填充节点开启重算调度会被静默关掉；均衡调度禁止显式指定单边角色', width: 214, size: 14 }
-  - { at: [662, 488], text: '普通非混合模型把块长由 16 改为 128；混合注意力模型豁免，保留补丁算出的块长', width: 214, size: 14 }
+  - { at: [662, 338], text: '预填充节点开启重算调度会被关闭并告警；均衡调度禁止显式指定单边角色', width: 214, size: 14 }
+  - { at: [662, 488], text: '普通模型开启前缀缓存或分块预填充时，块长调为 128。混合模型保留专用块长。', width: 214, size: 14 }
   - { at: [24, 608], text: '注：校验与就地改写在同一函数内交替推进；若后段报错，进程直接中止，前段写回不再生效', note: true, width: 840 }
 pins:
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L542
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L758-L843
     symbols: [check_and_update_config, maybe_auto_detect_quantization, init_ascend_config]
-  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1378
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1755-L1776
     symbols: [_setup_worker_and_scheduler, refresh_block_size, default_worker_cls]
   - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1454-L1484
     symbols: [recompute_scheduler_enable]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2448-L2566
+    symbols: [_validate_target_dcp_config]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1629
+    symbols: [refresh_block_size, is_hybrid, enable_prefix_caching, enable_chunked_prefill]

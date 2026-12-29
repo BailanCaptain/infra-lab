@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 548" width="900" height="548" role="img" aria-label="vllm-ascend 补丁机制趣味微缩场景图：左侧石砌车站原装铁轨通向封闭铁门，右侧在不拆原车站墙体的前提下加装黄铜扳道器将列车平滑改道至青色昇腾旋转转盘与高速弯轨" font-family="var(--font-sans)">
   <title>不拆原站房的外挂黄铜扳道器：直观理解 vllm-ascend 如何在运行期用两阶段猴子补丁无侵入接管上游 vLLM 关键路径。</title>
-  <desc>关联源码符号：patch_use_v2_model_runner, patch_engine_core, STANDARD_MAMBA_PATCH, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler</desc>
+  <desc>关联源码符号：patch_kv_cache_admission, patch_engine_core, STANDARD_MAMBA_PATCH, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler</desc>
   <image href="./wiki-illustrations/ascend-patch-rail-switch-scene.webp" x="130" y="128" width="641" height="322" preserveAspectRatio="xMidYMid meet"/>
   <line x1="171" y1="112" x2="232" y2="222" stroke="#4c65b6" stroke-width="1.6"/>
   <circle cx="232" cy="222" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>

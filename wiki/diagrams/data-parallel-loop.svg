@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 610" width="900" height="610" role="img" aria-label="MoE 数据并行 DPEngineCoreProc 主循环：队列唤醒、真实步或 4-token dummy batch 陪跑、每 32 步 sync_dp_state 停波共识与 GLM 宽度对齐实例" font-family="var(--font-sans)">
 <title>MoE DP 引擎主循环（run_busy_loop）：陪跑分支、32 步停波检查与宽度补齐实例</title>
-<desc>左侧展示 DPEngineCoreProc 每转一圈的四阶段状态流转（输入队列/START_DP_WAVE、真实前向 vs execute_dummy_batch、每 32 步 sync_dp_state 全局检查、续跑或停波 wave+1）；右侧对照 GLM 双机 R1 与 M′ 的宽度对齐及 v0.30.0 节拍差异。</desc>
+<desc>左侧展示 DPEngineCoreProc 每转一圈的四阶段状态流转（输入队列/START_DP_WAVE、真实前向 vs execute_dummy_batch、每 32 步 sync_dp_state 全局检查、续跑或停波 wave+1）；右侧对照 GLM 双机 R1 与 M′ 的宽度对齐及 v0.34.0 节拍差异。</desc>
 <defs>
   <marker id="dpl-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
@@ -99,7 +99,7 @@
 <text x="743" y="398" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">停波节拍跨版本差异</text>
 <text x="628" y="422" font-size="12" fill="#17211f">• 固定 GLM 快照 (0fc695fc)：</text>
 <text x="628" y="443" font-size="12" fill="#66716d">  每 32 步查，尾段最多空跑 31 步</text>
-<text x="628" y="467" font-size="12" fill="#065f56">• v0.30.0 / main 主基线：</text>
+<text x="628" y="467" font-size="12" fill="#065f56">• v0.34.0 默认设置：</text>
 <text x="628" y="488" font-size="12" fill="#065f56">  第 1 步及每 16 步查（尾段 ≤15）</text>
 <text x="628" y="513" font-size="12" fill="#4d5652">• 非 MoE 组按 DP=1 跑，无此陪跑</text>
 

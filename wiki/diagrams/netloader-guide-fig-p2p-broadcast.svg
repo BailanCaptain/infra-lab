@@ -39,7 +39,7 @@
   <rect x="278" y="44" width="344" height="68" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
   <text x="450" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">第 1 步 · 网络握手校验（不校文件内容哈希）</text>
   <text x="450" y="85" text-anchor="middle" font-size="12" fill="#17211f">核对：进程号 / 路径文本 / 张量并行 / 流水并行</text>
-  <text x="450" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">v0.30.0 至 main 增：缓存模式与张量形状清单</text>
+  <text x="450" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">v0.34.0 / main：缓存模式与张量形状清单</text>
 
   <rect x="278" y="122" width="344" height="68" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="450" y="143" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">第 2 步 · 临时双卡高速通信组搬运</text>
@@ -68,7 +68,7 @@
   <text x="56" y="274" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">不留副本</text>
   <path d="M 98 269 L 122 269" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#nl-arr-t)"/>
   <rect x="128" y="246" width="308" height="46" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
-  <text x="140" y="266" font-size="12.5" font-weight="700" fill="#065f56">v0.30.0 至 main：直传后处理推理布局与清单</text>
+  <text x="140" y="266" font-size="12.5" font-weight="700" fill="#065f56">v0.34.0 至 main：直传后处理推理布局与清单</text>
   <text x="140" y="285" font-size="12" fill="#4d5652">（省双份显存；早期旧版不含此直传协议）</text>
 
   <rect x="14" y="302" width="84" height="48" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
@@ -101,7 +101,7 @@
 
   <path d="M 675 352 L 675 364" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#nl-arr-t)"/>
   <rect x="466" y="368" width="418" height="64" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="675" y="388" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">v0.30.0 回退配置过滤与显存回收</text>
+  <text x="675" y="388" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">v0.34.0 回退配置过滤与显存回收</text>
   <text x="675" y="407" text-anchor="middle" font-size="12.5" fill="#4d5652">保留多线程读盘等 3 项通用键，剔除专有键</text>
   <text x="675" y="424" text-anchor="middle" font-size="12.5" fill="#4d5652">主模型回退后草稿通道自动跳过网络直传</text>
 

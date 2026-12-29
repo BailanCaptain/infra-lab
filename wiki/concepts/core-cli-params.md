@@ -35,29 +35,44 @@ chapters:
   - '08'
 order: 1
 sources:
-  - 'vllm@ced6857a:vllm/config/cache.py#L103-L110'
-  - 'vllm@ced6857a:vllm/config/cache.py#L228-L240'
-  - 'vllm@ced6857a:vllm/config/model.py#L2497-L2544'
-  - 'vllm@ced6857a:vllm/config/scheduler.py#L42-L86'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L186-L227'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L386-L393'
+  - 'vllm@62d4bc3c:vllm/config/model.py#L2683-L2728'
+  - 'vllm@62d4bc3c:vllm/config/scheduler.py#L40-L116'
   - 'vllm@62d4bc3c:vllm/config/compilation.py#L136-L187'
   - 'vllm@62d4bc3c:vllm/config/vllm.py#L336-L346'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2701-L2792'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2977-L3076'
   - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L3188-L3274'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L581-L665'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L735-L864'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L397-L411'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1313-L1408'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1650-L1701'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L131-L170'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L697-L839'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1706-L1794'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2448-L2487'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L130-L170'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L829-L908'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1153-L1177'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L601-L638'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L843'
   - 'vllm-ascend@4fdaeb39:docs/source/faqs.md#L167-L171'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L170-L247'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/pipeline_parallel.md#L420-L423'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/flash_attention.md#L40-L145'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L196-L208'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1365-L1484'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/hif8_c8.py#L12-L26'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1543-L1554'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1146-L1151'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L1387-L1393'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L234'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L87-L96'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1077'
+  - 'vllm@62d4bc3c:vllm/config/cache.py#L495-L501'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L79'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L421-L572'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L676-L695'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L537-L542'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/core/kv_cache_dtype_handlers.py#L77-L87'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: ascend-model-onboarding
@@ -79,14 +94,14 @@ relations:
     kind: builds-on
     note: P/D 分离两侧不对称并行目标与 Mooncake 传输约束是双实例联检的架构前提
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 ---
 
 很多人在昇腾上第一次调 `vllm serve`，都有过这种挫败感：加卡做张量并行，吐字反而变慢；把显存水位调到 `0.95`，服务没接一条请求就先爆了显存；明明写上了图融合开关，压测吞吐却纹丝不动。
 
 问题往往不在某一个参数填错了，而在于**调参的顺序反了**。一张昇腾卡的显存、带宽和每一步计算额度紧紧咬在一起：权重怎么切、KV 缓存留多大、算子怎么录图、每步塞多少请求、跨实例怎么接力，每一步都卡着下一步的脖子。
 
-下面基于全站默认的 `vLLM Ascend v0.30.0` 基线，结合 `Ascend 910B3` 上稠密模型 `Qwen3-8B` 与混合专家模型（**MoE**）`Qwen3-30B-A3B` 的真机实测，带你按真实上线顺序理顺这盘棋。
+参数规则以 `vLLM Ascend v0.34.0` 为准。稠密模型 `Qwen3-8B` 与混合专家模型（MoE）`Qwen3-30B-A3B` 的数字来自 [910B3 历史实测](../sources/ascend-910b3-measured-baseline.md)，用于说明预算怎么算。上线前请用目标镜像复测。
 
 ## 第一步到第五步：昇腾 `vllm serve` 完整参数决策地图
 
@@ -98,7 +113,7 @@ updated: '2026-12-12'
 | **第 2 步 · 切显存** | 剩下显存怎么分给 KV、通信和录图？ | `--gpu-memory-utilization`、`--kv-cache-memory-bytes`、`--max-model-len`、`--kv-cache-dtype`、`--block-size`、`--prefill-context-parallel-size`（PCP）、`--decode-context-parallel-size`（DCP）、`HCCL_BUFFSIZE*`、`PYTORCH_NPU_ALLOC_CONF` | 决定单卡能切出多少 **KV cache** 块与安全余量；见[显存预算](kv-cache-memory-profiling.md)、[KV 量化](kv-cache-quantization.md)、[Context Parallel](context-parallel.md) |
 | **第 3 步 · 跑得快** | 算子怎么打包下发、历史能不能复用？ | `--enforce-eager`、`--compilation-config`（`cudagraph_mode` / 捕获档位）、`--additional-config`（`ascend_compilation_config` 三级融合）、`--async-scheduling`、`--enable-prefix-caching` | 决定下发开销、预算外**录图显存**与前缀跳过；见[ACL Graph](acl-graph.md)、[npugraph_ex](npugraph-ex.md)、[异步调度](async-scheduling.md)、[Prefix Caching](prefix-caching.md) |
 | **第 4 步 · 稳并发** | 每一步塞多少条对话、多少词进前向？ | `--max-num-seqs`、`--max-num-batched-tokens`、`--performance-mode`、`--enable-chunked-prefill` / `--no-enable-chunked-prefill` | 决定试跑**激活峰值**，以及首字 **TTFT** 与吐字 **ITL** 的平衡；见[Chunked Prefill](chunked-prefill.md) |
-| **第 5 步 · 拆池定制** | 要做 P/D 分离或专用调度策略吗？ | `--kv-transfer-config`（Mooncake）、`--additional-config`（`scheduler_config`、`profiling_chunk_config`） | 涉及跨实例拓扑配比与调度器优先级；见[PD 分离](pd-disaggregation.md)、[Mooncake](mooncake-connector.md)、[配置体系](ascend-config-system.md) |
+| **第 5 步 · 拆池定制** | 要做 P/D 分离或专用调度策略吗？ | `--kv-transfer-config`（Mooncake）、`--additional-config`（`scheduler_config`） | 涉及跨实例拓扑配比与调度器优先级；见[PD 分离](pd-disaggregation.md)、[Mooncake](mooncake-connector.md)、[配置体系](ascend-config-system.md) |
 
 摸清这张总地图后，真正决定上线顺不顺手的，是后面三件最容易算糊涂的事：**单卡显存到底怎么分、单步批预算为什么默认退回 `2048`、以及哪些参数组合会悄悄失效或当场拦停**。
 
@@ -106,7 +121,7 @@ updated: '2026-12-12'
 
 **动手调任何显存参数前，先记住一个和 NVIDIA 不同的基数：昇腾 `910B3` 板卡标称 `64 GiB`，但启动时 `acl.rt.get_mem_info` 返回给进程的可用总量是 `60.96 GiB`。**
 
-如果不手传固定字节数 `--kv-cache-memory-bytes`（注意启动日志里的建议文案仍印成 `--kv-cache-memory=...`），`NPUWorker` 会拿这个进程可见总量 $M_{\text{total}}$ 乘以水位比例 `--gpu-memory-utilization`（$u$，源码默认 **`0.92`**，部分旧 FAQ 残留的 `0.9` 文案已过时），划出本实例允许使用的预算线 `requested_memory`。随后，引擎用假输入跑一遍摸底前向 `profile_run()`，从预算里扣掉常驻权重、试跑激活峰值以及非 PyTorch 底噪，剩下的才一次性切成基础 KV 池：
+如果不手传固定字节数 `--kv-cache-memory-bytes`（注意启动日志里的建议文案仍印成 `--kv-cache-memory=...`），`NPUWorker` 会拿这个进程可见总量 $M_{\text{total}}$ 乘以水位比例 `--gpu-memory-utilization`（$u$，字段默认 `None`，`resolved_gpu_memory_utilization` 在常规模式取 **`0.92`**，可扩展 KV 池取 `1.0`，部分旧 FAQ 残留的 `0.9` 文案已过时），划出本实例允许使用的预算线 `requested_memory`。随后，引擎用假输入跑一遍摸底前向 `profile_run()`，从预算里扣掉常驻权重、试跑激活峰值以及非 PyTorch 底噪，剩下的才一次性切成基础 KV 池：
 
 $$M_{\text{KV,base}} = M_{\text{total}} \times u - \bigl(M_{\text{weights}} + M_{\text{act}}(B_{\text{tokens}}) + M_{\text{non-torch}}\bigr)$$
 
@@ -131,9 +146,11 @@ file: core-cli-four-knobs
 
 **第一，压缩和拆权重，稠密看量化与 TP，MoE 关键看 EP。** 同样是 `Qwen3-30B-A3B`，4 卡 `TP=4+EP=4` 每张卡要扛 `14.27 GiB` 权重；扩到 8 卡 `DP=2+TP=4+EP=8` 后，路由专家均摊到 8 张卡上，单卡权重直接腰斩到 `7.52 GiB`，单卡可用 KV 池立刻多出 `6.48 GiB`。反过来，如果你在 Atlas A3 或昇腾 950 上开了带非零 `num_redundant_experts` 的 EPLB，每卡多出来的冗余专家副本会反向吃掉权重显存（Atlas A2 不支持冗余专家，必须保持为 `0`）。
 
-**第二，加 TP 首先换来的是容量，不保证单请求更快。** 网上很多教程习惯把“加 TP”和“降延迟”画等号，但这组 `910B3` 实测给出了相反的结果：`Qwen3-8B` 从单卡扩到八卡，总 KV 容量涨了十倍（单卡可用 KV 池也从 `36.29 GiB` 涨到 `49.27 GiB`），单请求吐字间隔 `TPOT` 却从 `78.54 ms` 一路拖慢到 `94.42 ms`。原因很实在——每一层前向多出两次跨卡 `All-Reduce` 同步，叠加一项候选因素：`v0.30.0` 非连续 KV 视图在 Eager 解码实测中会触发整池复制，若线上 `FULL` 图同样重放该复制（尚待线上设备时间线实测），每卡缓存池变大还会加重这项开销。所以记住一条朴素原则：**单卡装得下且 KV 够用时，优先用多副本（独立实例或 DP）扩吞吐；装不下或真需要海量 KV 时再加 TP 与 EP。**
+**第二，加 TP 首先换来的是容量，不保证单请求更快。** 网上很多教程习惯把“加 TP”和“降延迟”画等号，但这组 `910B3` 实测给出了相反的结果：`Qwen3-8B` 从单卡扩到八卡，总 KV 容量涨了十倍（单卡可用 KV 池也从 `36.29 GiB` 涨到 `49.27 GiB`），单请求吐字间隔 `TPOT` 却从 `78.54 ms` 一路拖慢到 `94.42 ms`。原因很实在——每一层前向多出两次跨卡 `All-Reduce` 同步，叠加一项候选因素：历史镜像中的非连续 KV 视图在 Eager 解码实测中会触发整池复制，若线上 `FULL` 图同样重放该复制（尚待线上设备时间线实测），每卡缓存池变大还会加重这项开销。所以记住一条朴素原则：**单卡装得下且 KV 够用时，优先用多副本（独立实例或 DP）扩吞吐；装不下或真需要海量 KV 时再加 TP 与 EP。**
 
 **第三，KV 池吃紧时，先压单条占用，别急着猛拉 `u`。** 最立竿见影的办法是按业务截短 `--max-model-len`。这个参数默认取模型 `config.json` 上限（比如 `40960`），传 `-1` 则按剩余显存自动收敛；启动校验会先预留 `1` 个永久空块，确认至少装得下 `1` 条满长序列，如果超过模型训练上限且没设 `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` 会直接抛 `ValueError`。如果业务确实需要长上下文，还可以叠加 `--kv-cache-dtype`（用 C8［INT8 8 位整数 KV 缓存量化］或 `mxfp8` 压低每词字节数）或者跨卡上下文并行 `PCP / DCP`，都比把水位拉到极限安全得多。
+
+**`--kv-cache-dtype hif8` 只适用于满足条件的稀疏 MLA 路径。** 需要昇腾 950PR/950DT 和 ModelSlim `QK_HIF8_PER_TENSOR` 配方，PCP 与 DCP 都须为 1，也不能同时开稀疏 KV 卸载。不要直接套到上面的 Qwen3 例子。显式指定 KV 字节数仍要执行 `profile_run`，还可能按多组缓存布局缩放。
 
 **第四，昇腾先切 KV 池，再录图。** 切完 KV 池后，名义预算外空间是 $(1-u) \times M_{\text{total}}$，但真机上启动前已有约 `0.37~0.39 GiB` 初始上下文占用，因此**真正留给录图的空闲余量是 $F - u \times M_{\text{total}}$**（$F$ 为启动初始空闲显存，详见[推理排障总纲](inference-troubleshooting.md)）。按下图 `910B3` 进程可见总量 $T = 60.96\text{ GiB}$、启动空闲 $F \approx 60.57\text{–}60.59\text{ GiB}$ 核算：默认 `u = 0.92` 对应名义余量 `4.88 GiB`（实际初始空闲余量仅 **`4.49 GiB`**）；改成 `0.90` 后，实例预算为 `54.86 GiB`，名义余量 `6.10 GiB`（实际空闲余量 **`5.71 GiB`**）；若拉到 `0.96`，名义余量仅剩 `2.44 GiB`（实际约 `2.05 GiB`）。
 
@@ -169,7 +186,7 @@ file: core-cli-batch-tokens-tree
 - **第二档（`70 GiB` 到 `< 160 GiB`，且卡名不含 `"a100"`）**：在线 `8192`、离线 `16384`，并发上限 `1024`。
 - **第三档（`< 70 GiB` 含 `64 GiB`、`70~<160 GiB` 但名含 `"a100"`，或查询失败归零）**：在线 `2048`、离线 `8192`，并发上限 **`256`**；如果调用入口未标注在线/离线场景，就退回最保守常量 `2048` 和并发 **`128`**。
 
-问题恰好卡在**启动时序**上。标准 `vllm serve` 解析命令行参数时，还没开始派生 Worker 子进程，底层的 `torch_npu` 运行时也还没初始化（完整顺序见 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）。如果这时候强行去读 NPU 显存，就会提前拉起全局设备上下文，干扰后面的多卡子进程派生。所以 `v0.30.0` 的昇腾平台干脆在 `torch_npu` 未初始化时主动抛出 `NotImplementedError`。上游捕获这个异常后，会把显存记成 `0`、卡名记成空串，于是所有标准命令行启动都稳稳落进了第三档 **`2048`**。
+问题恰好卡在**启动时序**上。标准 `vllm serve` 解析命令行参数时，还没开始派生 Worker 子进程，底层的 `torch_npu` 运行时也还没初始化（完整顺序见 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）。如果这时候强行去读 NPU 显存，就会提前拉起全局设备上下文，干扰后面的多卡子进程派生。所以 `v0.34.0` 的昇腾平台干脆在 `torch_npu` 未初始化时主动抛出 `NotImplementedError`。上游捕获这个异常后，会把显存记成 `0`、卡名记成空串，于是所有标准命令行启动都稳稳落进了第三档 **`2048`**。
 
 > **自写 Python 脚本的小差异**：如果你的外层脚本在构造引擎参数前就已经初始化了 `torch.npu`，查询就能拿到真实容量和卡名。此时 `64 GiB` 卡因为 `< 70 GiB` 依然落回 `2048`，但 `128 GiB` 卡（卡名不含 `"a100"`）会直接命中第二档 **`8192`**。想确认真实生效值，可以临时加一次 `VLLM_LOGGING_LEVEL=DEBUG`，在启动日志里搜 `Defaulting max_num_batched_tokens to`，查完记得切回 `INFO`。
 
@@ -194,11 +211,11 @@ $$B'_{\text{tokens}} = \left\lceil \frac{B_{\text{tokens}}}{\text{TP} \times \te
 
 比如 `TP = 8, PCP = 2`，对齐粒度就是 `16`。如果你手传 `--max-num-batched-tokens 2050`，因为 $\lceil 2050 / 16 \rceil = 129$，启动日志会打一条告警，然后把实际批预算静默改成 `2064`。
 
-反过来，什么时候最值得**主动把 `--max-num-batched-tokens` 调大**？单机跑长文时，把 `2048` 提到 `4096 ~ 16384` 能减少分块刀数、把矩阵计算单元喂饱。如果你还开了**流水线并行**（**PP**，`PP > 1`，把模型按层纵切到多张卡，见 [Pipeline Parallel](pipeline-parallel.md)），单卡会额外空出三块余量，调大批预算更划算：
+反过来，什么时候最值得**主动把 `--max-num-batched-tokens` 调大**？单机跑长文时，把 `2048` 提到 `4096 ~ 16384` 能减少分块刀数、把矩阵计算单元喂饱。如果你还开了**流水线并行**（**PP**，`PP > 1`，把模型按层纵切到多张卡，见 [Pipeline Parallel](pipeline-parallel.md)），先估算各段的权重、缓存和词表投影峰值，再决定批预算。
 
 - **权重和 KV 按段均摊**：$N$ 层 Transformer 分给 `PP` 段，每张卡只背大约 $1/\text{PP}$ 的层权重和每词 KV 缓存。
 - **前 `PP - 1` 段省下词表头峰值**：除了最后一段，前面各段都把输出词表投影 `lm_head` 换成了空占位层，摸底试跑也跟着跳过全词表（如 Qwen3 的 `151936` 词表）采样投影。总层数不能被 `PP` 整除时，框架默认从倒数第二段往前分配余数层，专门给背着词表头的末段留喘息空间（`PP > 2` 且余数不超过 `PP - 2` 时还会避开带词嵌入表的首段，也可以用 `VLLM_PP_LAYER_PARTITION` 手动划层）。
-- **叠加动态分块流水（CPP）建议放大 `2~4` 倍**：开启 [`profiling_chunk_config`](../params/profiling-chunk-config.md) 后，调度器以 `max_num_batched_tokens` 为基准拟合二次耗时曲线并切出等时分块，官方指南建议设成固定分块时的 `2~4` 倍（例如 64K 配 `20480`、128K 配 `32768`，详见 [Dynamic Chunked PP](dynamic-chunked-pp.md)）。注意它要求 `PP > 1` 且不能和均衡调度同开；填的 `min_chunk` 超过取整前批预算上限时会告警截断。
+- **按实测调整分块**。固定输入长度与到达速率，逐档调大批预算，同时看首词、逐词延迟和激活峰值。沿用旧流水线脚本时先看[动态分块流水迁移说明](dynamic-chunked-pp.md)，不要直接套用旧的放大倍数。
 
 ## 按危害等级排雷：静默失效、运行期炸雷与启动硬拦截
 
@@ -212,34 +229,37 @@ file: core-cli-graph-sched-matrix
 
 ### 1. 第一档（最危险）：不报错的静默失效与后写覆盖
 
-这一档最容易让人白忙活——进程正常起来、监控也不报错，可你以为开着的加速开关早被后台悄悄关掉了。
+图能回放、算子能融合、某个调度器最终获选，分别由不同的配置决定。
 
-**最隐蔽的一颗雷在默认图模式里。** 昇腾图加速分两层：外层用 `cudagraph_mode` 决定“录哪些图”（见 [ACL Graph](acl-graph.md)），内层是三级单向依赖 `enable_npugraph_ex → enable_static_kernel → enable_super_kernel`（决定是否整图下沉融合，省略 `super` 时随 `static` 自动打开，见 [npugraph_ex](npugraph-ex.md)）。但只有外层选 **`FULL_DECODE_ONLY`** 或 **`FULL`** 时，这三项融合才会被保留；一旦外层是 `NONE`、`PIECEWISE`（未设 `VLLM_USE_BREAKABLE_CUDAGRAPH` 时须配 `CompilationMode.VLLM_COMPILE`）或 `FULL_AND_PIECEWISE`，平台在配置编译后端时会**不报错地把三项全部刷回 `False`**。最坑的是：**不传 `--compilation-config` 时，上游默认 `cudagraph_mode` 正是 `FULL_AND_PIECEWISE`**。也就是说，哪怕 `enable_npugraph_ex` 字段默认值是 `True`，只要你没显式指定 `FULL_DECODE_ONLY` 或 `FULL`，它启动时依然会被悄悄关掉。
+用 `cudagraph_mode` 选择[录图范围](acl-graph.md)。默认 `FULL_AND_PIECEWISE` 中的分段路径保留用户设置，常规分段编译要求 `VLLM_COMPILE`，按段运行融合。`NONE` 才会清空三项开关。`enable_super_kernel` 依赖 `enable_static_kernel`，省略前者时它跟随后者。关闭 [`enable_npugraph_ex`](npugraph-ex.md) 后仍可在预热期编译静态核。Breakable ACLGraph 默认关闭，显式设 `VLLM_USE_BREAKABLE_CUDAGRAPH=1` 后走运行时断图路径并关闭 `enable_npugraph_ex`。
 
-**硬件型号与特殊模式也会触发四处后台改写：**
+**再核对硬件与特殊模式。**
 
 - **Atlas 300I DUO（`310P`）**：芯片不支持整图融合，启动打告警并把三级融合全置 `False`。
-- **`Ascend 950`（`v0.30.0`）**：暂缺运行时自定义算子能力位，会静默关闭 `vllm_ascend_C`（`v0.34.0` 起恢复）。
-- **序列并行 `PassConfig.enable_sp` + `PP > 1`**：只要没手动禁用 `-rms_norm`，上游会自动往 `custom_ops` 里追加 `+rms_norm`。
+- **昇腾 950** 的硬件档案包含 `RUNTIME_CUSTOM_OPS`，可加载自定义算子库。批不变模式仍会关闭该入口。
+- **序列并行**通过 FlashComm1 等路径生效。上游已移除 `PassConfig.enable_sp`。序列并行生效时会告警并关闭 `quantized_all_reduce_config` 中的量化 All-Reduce。
 - **强化学习模式 `rl_config.enabled: true`**（见 [vLLM-Ascend 用于 RL](vllm-ascend-for-rl.md)）：会强制把 `weight_nz_mode` 刷回 `0` 并先剥离 `expandable_segments`；如果没同时开 `--enable-sleep-mode` 且没有互斥项，后续初始化又会把 `expandable_segments:True` 补回来。
 
-**多扩展调度器同时开启时，遵循「最后一个胜出」。** `additional_config.scheduler_config` 下所有扩展调度器都往同一个类名槽位里写值。如果预填充端（`kv_producer`）误开了 `recompute_scheduler_enable: true`，系统会告警并悄悄刷回 `False`。通过前置门禁后，`v0.30.0` 会按「动态负载均衡 `dyntra_lb_config`（未开重算时）→ 动态分块流水 `profiling_chunk_config` → 批作业感知 `batch_job_sched_config`」的顺序逐一覆写（再随 `async_scheduling` 选同步或异步子类）。只要把 `batch_job_sched_config` 打开，前面几个调度器就会被无声顶掉。
+**多个扩展调度器共用一个 `scheduler_cls`。** 预填充端误开重算时平台会告警并关闭它。通过前置校验后，未开重算时可由 `dyntra_lb_config` 选择动态负载均衡调度器。随后若开启 `batch_job_sched_config`，批作业调度器会覆盖前序结果，具体子类取决于 `async_scheduling`。
 
 ### 2. 第二档：启动不拦、跑起来才炸的运行期雷区
 
-- **跨机 RoCE 跑 MoE 时同开 `PP > 1` 与 `DP > 1`**：底层通信分发算子不支持，而且 `v0.30.0` **没有 Python 启动期断言拦截**，会在运行期卡死或报错。跨机 RoCE 部署 MoE 务必固定 `PP=1` 或 `DP=1`。
-- **在 A2/A3 上直接加载原生分块 `FP8`**：`v0.30.0` 只在 `950` 上重定量为 `MXFP8`（约 `1 B`/参），在 A2/A3 上会静默反量化回 `BF16` 让权重显存翻倍（`v0.34.0` 起改为直接抛 `NotImplementedError`），`310P` 不支持。A2/A3 优先选用 ModelSlim `W8A8` 或 `W4A8`（`--quantization ascend`）。
+- **跨机 RoCE 跑 MoE 时同开 `PP > 1` 与 `DP > 1`**：底层通信分发算子不支持，而且 `v0.34.0` **没有 Python 启动期断言拦截**，会在运行期卡死或报错。跨机 RoCE 部署 MoE 务必固定 `PP=1` 或 `DP=1`。
+
 - **录图期 OOM 与 `DEBUG` 热路径拖慢**：水位 `u` 过高会在切完 KV 后的录图期直接爆显存；压测或生产忘了关 `VLLM_LOGGING_LEVEL=DEBUG`，热路径的高频显存查询与图指针校验会把 `910B3` TP8 的 TTFT 拖慢 **`+39.48%`**。
 
 ### 3. 第三档：启动期直接抛异常的硬拦截与 P/D 联检表
 
-| 联检维度 | `v0.30.0` 启动期硬性拦截规则 | 修正动作 |
+- **权重格式**。A2/A3 加载原生分块 FP8 会抛 `NotImplementedError`。可改用 BF16 或 ModelSlim 重新导出的适配权重。950 的 `fp8_mode` 默认 `mxfp8`，`native` 要求 128×128 分块且不能叠加动态 EPLB 或融合 MC2。
+- **容错**。上游注册了 `--enable-fault-tolerance`，但基线 NPUWorker 拒绝 GPU sentinel，启动抛 `NotImplementedError`。`main` 的 NPU 超时联动见[容量与可靠性](inference-capacity-and-reliability.md)。
+
+| 联检维度 | `v0.34.0` 启动期硬性拦截规则 | 修正动作 |
 |---|---|---|
-| **三级融合跳级与 `FA3`** | A2/A3/950 缺前置单开 `static_kernel` 或 `super_kernel` 抛 `AssertionError`；未开 `--enforce-eager` 的 `FA3`（第三代闪电注意力适配层）配 `FULL_DECODE_ONLY` 抛 `ValueError`；开 `PCP > 1` 不支持 `FULL` 全路径录图 | 按 `npugraph_ex → static_kernel → super_kernel` 补齐；用 `FA3` 则换回默认 `FIA`（昇腾融合推理注意力）、改 `PIECEWISE` 或加 `--enforce-eager` |
-| **调度器角色与互斥门禁** | 单机混部开重算调度抛 `ValueError`；细粒度 TP（`finegrained_tp_config` 投影或前馈并行 >0）漏开重算调度报错；`short_request_first` 禁与 `batch_job_sched` 同开且禁用于解码端；`dyntra_lb` 限单机 `DP > 1` 解码端，禁与均衡调度或动态分块流水同开 | 单实例只保留一种扩展调度策略，并核对角色（`kv_producer` / `kv_consumer`） |
+| **三级融合跳级与 `FA3`** | A2/A3/950 只开 `super_kernel` 却关闭 `static_kernel` 抛 `AssertionError`；未开 `--enforce-eager` 的 `FA3`（第三代闪电注意力适配层）配 `FULL_DECODE_ONLY` 抛 `ValueError`；开 `PCP > 1` 不支持 `FULL` 全路径录图 | 先开启 `enable_static_kernel`；用 `FA3` 则换回默认 `FIA`（昇腾融合推理注意力）、改 `PIECEWISE` 或加 `--enforce-eager` |
+| **调度器角色与互斥门禁** | 单机混部开重算调度抛 `ValueError`；细粒度 TP（`finegrained_tp_config` 投影或前馈并行 >0）漏开重算调度报错；`short_request_first` 禁与 `batch_job_sched` 同开且禁用于解码端；`dyntra_lb` 限单机 `DP > 1` 解码端，禁与均衡调度同开 | 单实例只保留一种扩展调度策略，并核对角色（`kv_producer` / `kv_consumer`） |
 | **P/D 双端并行拓扑配比** | D 端强制 **`PP_D == 1`** 且 **`PCP_D == 1`**；任意一端禁同开 `PP > 1` 与 `PCP > 1`；非 MLA 普通分离模式须满足 **`TP_P % TP_D == 0`** | D 端保持 `PP=1, PCP=1`，靠 `DP + EP` 扩吞吐；令 P 端 TP 为 D 端整数倍 |
 | **GQA 配 C8 与混合量化** | `MooncakeConnector` / `V1` / `V2` 在 GQA 模型开 `enable_c8_quant: true` 抛 `ValueError`（P 端裸存 `BF16`、D 端按 `INT8` 读会字节错位） | 改用 `MooncakeLayerwiseConnector` 或关 C8；另注意 P 动 D 静注册名为 `W8A8_MIX`（非 `W8A8_PDMIX`），`cache_dtype="mxfp8"` 要求 `block_size` 为 `512` 倍数 |
-| **上下文并行与 MRV2** | 开 `PCP > 1` 必须显式导出 `VLLM_USE_V2_MODEL_RUNNER=1`（不会自动代开 MRV2 二代模型运行器）；SFA（稀疏闪电注意力）复制索引器 DCP 路径只允许 `dcp_size ∈ {PCP, TP×PCP}`；GQA/MQA 同开 `PCP > 1` 与 `DCP > 1` 强制 `PCP == DCP`（草稿模型另须 `DCP <= draft_TP // total_num_kv_heads`） | 开上下文并行前先导出二代执行器变量并核对 PCP/DCP 整除关系 |
+| **上下文并行与 MRV2** | 昇腾统一使用二代模型运行器 MRV2；SFA（稀疏闪电注意力）复制索引器 DCP 路径只允许 `dcp_size ∈ {PCP, TP×PCP}`；GQA/MQA 同开 `PCP > 1` 与 `DCP > 1` 强制 `PCP == DCP`（草稿模型另须 `DCP <= draft_TP // total_num_kv_heads`） | 开上下文并行前核对 PCP/DCP 整除关系 |
 
 动手上线前，可直接打开 [推理工作台](#/tools?stage=deploy&preset=qwen3-30b-a3b&tp=4&ep=1) 导入启动命令、试算单实例或 P/D 分离的并行拓扑与显存水位；想按目标查阅环境变量与 JSON 开关体系，可对照 [昇腾附加配置体系](ascend-config-system.md)。
 
@@ -265,7 +285,7 @@ vllm serve /path/to/Qwen3-8B \
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true}}'
 ```
 
-- **为什么这样配**：单卡装得下就不拆 TP，避开 `910B3` 的 TP 负扩展；水位压在 `0.85`，为切完 KV 后的录图留足 `9.14 GiB` 名义预算外空间（扣除约 `0.38 GiB` 启动初始占用后实际空闲余量约 `8.76 GiB`）；`--max-model-len` 按业务截短到 `16384`、批预算放宽到 `4096` 减少长文分块；显式指定 `FULL_DECODE_ONLY` 确保三级整图融合真正生效。
+- **为什么这样配**：单卡装得下就不拆 TP，避开 `910B3` 的 TP 负扩展；水位压在 `0.85`，为切完 KV 后的录图留足 `9.14 GiB` 名义预算外空间（扣除约 `0.38 GiB` 启动初始占用后实际空闲余量约 `8.76 GiB`）；`--max-model-len` 按业务截短到 `16384`、批预算放宽到 `4096` 减少长文分块；显式指定 `FULL_DECODE_ONLY` 只对解码录整图，再用时间线确认融合效果。
 
 **配方 B：四卡 MoE `Qwen3-30B-A3B`（W8A8 + `TP4+EP4` 均衡生产主力）**
 
@@ -286,7 +306,7 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true}}'
 ```
 
-- **为什么这样配**：先用 ModelSlim `W8A8`（`--quantization ascend`）压低权重和带宽压力，再用 `TP=4` 配 `--enable-expert-parallel` 把路由专家均摊到四张卡；四卡权重变轻后，水位设 `0.88` 留出约 `7.32 GiB` 名义预算外空间（实际初始空闲余量约 `6.9 GiB`），同时把批预算放到 `8192` 压低长提示词首字时延。如果后续扩到八卡扛高并发或超长上下文，**须先将可见卡扩为 `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7`**，再在配方 B 上加 `--data-parallel-size 2`（升级为 `DP2+TP4+EP8` 把单卡路由专家权重再腰斩，注意低并发下跨 DP 通信会略抬高单请求 `TPOT`），或叠加 `--kv-cache-dtype` / `PCP` 并先导出 `VLLM_USE_V2_MODEL_RUNNER=1`。
+- **为什么这样配**：先用 ModelSlim `W8A8`（`--quantization ascend`）压低权重和带宽压力，再用 `TP=4` 配 `--enable-expert-parallel` 把路由专家均摊到四张卡；四卡权重变轻后，水位设 `0.88` 留出约 `7.32 GiB` 名义预算外空间（实际初始空闲余量约 `6.9 GiB`），同时把批预算放到 `8192` 压低长提示词首字时延。如果后续扩到八卡扛高并发或超长上下文，**须先将可见卡扩为 `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7`**，再在配方 B 上加 `--data-parallel-size 2`（升级为 `DP2+TP4+EP8` 把单卡路由专家权重再腰斩，注意低并发下跨 DP 通信会略抬高单请求 `TPOT`），或另测模型支持的 KV 量化及上下文并行。
 
 **配方 C：上线核验命令（核对默认批预算、四项显存实测与最终 KV 块数）**
 
@@ -296,12 +316,12 @@ grep -E "Defaulting max_num_batched_tokens|Actual usage:|Available KV cache memo
 
 ## 线上调参异常与配置边界核对
 
-| 线上现象 / 调参目标 | `v0.30.0` 物理根因与触发边界 | 推荐核查与处置动作 |
+| 线上现象 / 调参目标 | `v0.34.0` 物理根因与触发边界 | 推荐核查与处置动作 |
 |---|---|---|
 | **切完 KV 之后录图阶段直接 OOM** | 源码默认 `gpu_memory_utilization=0.92`（在 `910B3` 可见 `60.96 GiB` 下名义余量 `4.88 GiB`，扣除启动初始占用后实际空闲余量仅约 `4.49 GiB`），图捕获在切完 KV 后占用预算外空间 | 下调 `--gpu-memory-utilization` 至 `0.85~0.90`（`FULL` 图大档位可低至 `0.82`），或收窄 `cudagraph_capture_sizes` |
 | **MoE 模型四卡显存吃紧，单调 `u` 救不回来** | 权重和专家路由占了大头，调高 `u` 只会挤爆录图区 | 优先上 ModelSlim `W8A8` 量化，或扩 `DP + EP` 均摊路由专家权重（如 `30B-A3B` 单卡权重 `14.27 → 7.52 GiB`） |
-| **单卡装得下却拉高 `TP`，低并发吐字反而变慢** | 每层前向多出 2 次跨卡 All-Reduce，叠加候选因素——`v0.30.0` 非连续 KV 视图整池复制（Eager 实测坐实，线上 `FULL` 图重放属待测候选）随每卡池变大加重（`910B3` `Qwen3-8B` `TP=1→8` `TPOT` `78.54→94.42 ms`） | 单卡够放时保持 `TP=1`，改用多副本独立实例或 DP 扩整机吞吐 |
-| **开了 `enable_super_kernel` 或默认 `npugraph_ex` 毫无加速** | 未传 `--compilation-config` 默认走 `FULL_AND_PIECEWISE`，或手配了 `PIECEWISE`/`NONE`，或硬件是 `310P`，平台静默清空三级融合 | 显式加 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'`（若用 `FA3` 则避开该模式），并用 [推理工作台](#/tools) 复核 |
+| **单卡装得下却拉高 `TP`，低并发吐字反而变慢** | 每层前向多出 2 次跨卡 All-Reduce，叠加候选因素——历史镜像中的非连续 KV 视图整池复制（Eager 实测坐实，线上 `FULL` 图重放属待测候选）随每卡池变大加重（`910B3` `Qwen3-8B` `TP=1→8` `TPOT` `78.54→94.42 ms`） | 单卡够放时保持 `TP=1`，改用多副本独立实例或 DP 扩整机吞吐 |
+| **开了 `enable_super_kernel` 却无加速** | `NONE` 或硬件不支持时三项关闭，普通分段编译则保留配置 | 先确认实际图模式和静态核编译日志，再比较相同批次的算子耗时 |
 | **调大 `--max-num-batched-tokens` 后并发上限骤降** | 启动试跑 `profile_run()` 按批预算构造假输入，激活与工作区峰值上涨后从固定预算池等量挖走 KV 池 | 先按业务截短 `--max-model-len` 或压低单条 KV 占用，并用启动日志 `Actual usage` 核对实际扣减 |
 | **压测开 `VLLM_LOGGING_LEVEL=DEBUG` 导致 TTFT 暴涨** | `DEBUG` 在热路径触发高频显存查询与图指针校验（`910B3` TP8 实测 TTFT 恶化 `+39.48%`） | 压测与生产严格保持 `INFO`，仅单次核对默认求值树时短时切 `DEBUG` |
 | **脚本含 `HCCL_BUFFSIZE_EP` 等在 `vllm_ascend/envs.py` 搜不到的变量** | Python 侧 `envs.py` 仅登记框架直接读取的少量变量，其余 `HCCL_*` 与 `ASCEND_*` 可能由底层 `libhccl.so` 或 CANN 运行时直接消费 | 核对目标版本 CANN 官方手册与模型部署指南确认，勿仅凭 Python 仓未命中随手误删 |
@@ -312,15 +332,16 @@ grep -E "Defaulting max_num_batched_tokens|Actual usage:|Available KV cache memo
 
 | 触发场景 | 现象（异常或静默改写） | 源码根因与修法 |
 |---|---|---|
-| A2/A3/950 单开 `enable_super_kernel: true` 未开 `enable_static_kernel` | 启动抛 `AssertionError: Super kernel generation requires static kernel to be enabled.` | 补齐 `enable_npugraph_ex: true` 与 `enable_static_kernel: true`，且保持 `FULL_DECODE_ONLY` / `FULL` [C13] |
+| A2/A3/950 单开 `enable_super_kernel: true` 未开 `enable_static_kernel` | 启动抛 `AssertionError: Super kernel generation requires static kernel to be enabled.` | 启用 `enable_static_kernel`，核对芯片能力 [C13] |
 | `FA3`（未开 `--enforce-eager`）配 `cudagraph_mode: "FULL_DECODE_ONLY"` | 启动抛 `ValueError` 拒绝在 `FULL_DECODE_ONLY` 下录图 | 改用默认 FIA 后端、改为 `"PIECEWISE"` 或加 `--enforce-eager` [S20] |
-| `PCP > 1` 未导出 `VLLM_USE_V2_MODEL_RUNNER=1` | 启动抛 `ValueError`（`v0.30.0` 不会静默代开 MRV2） | 启动前设置 `export VLLM_USE_V2_MODEL_RUNNER=1` [C12] |
+| SFA 复制索引器路径的 DCP 大小越界 | 平台并行配置校验失败 | 核对 PCP 或 TP×PCP 的约束 [C12] |
 | 多扩展调度器同时开启（如 `recompute_scheduler` + `batch_job_sched`） | 不报错，`scheduler_cls` 被后写者静默覆盖为 `BatchJobAwareScheduler`（与 `short_request_first` 同开抛 `ValueError`） | 单实例只保留一种扩展调度策略 [C11] |
 | `MooncakeConnectorV1` 在 GQA 开 C8，或 D 端 `PP > 1` / `PCP > 1` | GQA+C8 抛 `ValueError`；D 端 `PP > 1` 抛 `AssertionError`、`PCP > 1` 抛 `ValueError`；跨机 RoCE MoE 同开 `PP > 1` + `DP > 1` 无启动守卫但在运行期失败 | GQA+C8 换 `MooncakeLayerwiseConnector` [C15]；D 端固定 `PP=1`、`PCP=1` 且跨机 RoCE MoE 固定 `PP=1` 或 `DP=1` [S19] |
 
 ### 源码位置
 
-- **显存水位、定额参数、句长与调度常量**：`CacheConfig.gpu_memory_utilization` 默认 `0.92` [C1]（`faqs.md` 仍残留 `0.9` 旧文案 [S17]），显存定额参数名为 `--kv-cache-memory-bytes`（`kv_cache_memory_bytes`）[C2]；`--max-model-len` 默认推导与越界检查见 `model.py` [C3]；`NPUWorker.determine_available_memory` 扣减权重、激活峰值与非 Torch 增量见 `worker.py` [C16]；调度默认常量 `2048` / `256` / `128` 与 `max_num_queued_reqs` 见 `scheduler.py` [C4]，V1 调度器先扣 `RUNNING` 请求见 `v1/core/sched/scheduler.py` [C9]。
-- **批预算 6 分支与并行联动**：`NPUPlatform.get_device_total_memory()` 在 `torch_npu` 未初始化时抛 `NotImplementedError` [C10]，触发 `EngineArgs.get_batch_defaults()` 显存归零与三档查表 [C7]，随后由 `_set_default_max_num_seqs_and_batched_tokens_args()` 顺序走完 6 分支 [C8]。开启 `PP > 1` 的层段与末段 `lm_head` 划分见官方文档 [S18]，叠加动态分块 `CPP` 放大 `2~4` 倍见官方指南 [S21]；`SP + PCP` 向上取整写回与 `CPP`/细粒度 TP 校验见 `ascend_config.py` [C14]。
-- **图编译、调度覆盖与跨实例护栏**：`CUDAGraphMode` 枚举与分段判定见 `compilation.py` [C5]，上游默认 `cudagraph_mode = FULL_AND_PIECEWISE` 见 `vllm.py` [C6]；三级图融合依赖、非完整图重置、扩展调度器后写覆盖链、`PCP/DCP` 与 `MRV2` 门禁、以及 Mooncake GQA+C8 拦截见上方报错对照表对应源码锚点。
-- **实测与待核边界**：`Ascend 910B3` 可见显存 `60.96 GiB`、`Qwen3-8B` `TP=1..8` 与 `Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 实测对账及 `Qwen3-0.6B` 录图 OOM 均来自[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；放大批预算后的具体激活增幅随模型维度与算子而变，自定义外层 Python 脚本是否提前初始化 `torch_npu` 及未在 `envs.py` 注册的 `HCCL_*` / `ASCEND_*` 变量是否被目标版本 CANN 消费，需结合实机日志与 CANN 手册确认 [I]。
+- **显存水位、定额参数、句长与调度常量**：常规模式下水位解析为 `0.92` [C31] [C1]（`faqs.md` 仍残留 `0.9` 旧文案 [S17]），显存定额参数名为 `--kv-cache-memory-bytes`（`kv_cache_memory_bytes`）[C2]；`--max-model-len` 默认推导与越界检查见 `model.py` [C3]；`NPUWorker.determine_available_memory` 扣减权重、激活峰值与非 Torch 增量见 `worker.py` [C16]；调度默认常量 `2048` / `256` / `128` 与 `max_num_queued_reqs` 见 `scheduler.py` [C4]，V1 调度器先扣 `RUNNING` 请求见 `v1/core/sched/scheduler.py` [C9]。
+- **批预算 6 分支与并行联动**：`NPUPlatform.get_device_total_memory()` 在 `torch_npu` 未初始化时抛 `NotImplementedError` [C10]，触发 `EngineArgs.get_batch_defaults()` 显存归零与三档查表 [C7]，随后由 `_set_default_max_num_seqs_and_batched_tokens_args()` 顺序走完 6 分支 [C8]。开启 `PP > 1` 的层段与末段 `lm_head` 划分见官方文档 [S18]，调度策略联检见 [C21]；`SP + PCP` 向上取整写回及量化通信互斥见 `ascend_config.py` [C14]。
+- **图编译、调度覆盖与跨实例护栏**：`CUDAGraphMode` 枚举与分段判定见 `compilation.py` [C5]，上游默认 `cudagraph_mode = FULL_AND_PIECEWISE` 见 `vllm.py` [C6]；融合依赖、分段编译与关闭图模式时的重置、扩展调度器后写覆盖链、`PCP/DCP` 约束、以及 Mooncake GQA+C8 拦截见上方报错对照表对应源码锚点。
+- HIF8 的平台注册见 [C36]，配方和互斥条件见 [C22][C24]，容错开关与 Worker 拒绝分支见 [C26]。Breakable 路径见 [C30]，FP8 与设备能力见 [C32]。
+- **实测与待核边界**：`Ascend 910B3` 可见显存 `60.96 GiB`、`Qwen3-8B` `TP=1..8` 与 `Qwen3-30B-A3B` `TP4+EP4 / DP2+TP4+EP8` 实测对账及 Qwen3-0.6B 录图 OOM 均来自历史镜像的[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)。名义余量按可见总量与水位计算 [D]。放大批预算后的具体激活增幅随模型维度与算子而变，自定义外层 Python 脚本是否提前初始化 `torch_npu` 及未在 `envs.py` 注册的 `HCCL_*` / `ASCEND_*` 变量是否被目标版本 CANN 消费，需结合实机日志与 CANN 手册确认 [I]。

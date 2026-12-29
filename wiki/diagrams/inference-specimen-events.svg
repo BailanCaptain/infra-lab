@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 846" width="1040" height="846" role="img" aria-label="五层首响时钟边界与引擎内部事件双栏协议时序图：左栏列出三套独立时钟、TTFB 到 TTFA 五层首响口径与引擎单调钟六项账目速查梯；右栏沿客户端、LB 网关、API Server、EngineCore 与 NPUWorker 五条生命线展示各层精确停表点与 0 至 200 ms 抢占示例" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>五层首响时钟边界与引擎内部事件双栏协议时序（v0.30.0 基线）</title>
+  <title>五层首响时钟边界与引擎内部事件双栏协议时序（v0.34.0 基线）</title>
   <desc>双栏协议时序图：左栏明确客户端 perf_counter、API Server 墙钟 time.time() 与 EngineCore 单调钟 time.monotonic() 三套不可跨套相减的时钟，并按 L1 TTFB、L2 引擎 TTFT、L3 压测客户端 TTFT、L4 TTFC/TTFVT、L5 TTFA 给出起止点与排障判据，附 0/20/100/120/180/200 ms 引擎单调事件六项账目；右栏沿五角色生命线、彩色激活柱、抢占斜线等待窗与六段编号阶段色带，标出每项计时指标的精确停表位置。</desc>
   <defs>
     <marker id="ime-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -14,7 +14,7 @@
   </defs>
 
   <!-- Header -->
-  <text x="12" y="24" font-size="16" font-weight="700" fill="#17211f">五层首响时钟边界与引擎内部事件双栏协议时序（v0.30.0 基线）</text>
+  <text x="12" y="24" font-size="16" font-weight="700" fill="#17211f">五层首响时钟边界与引擎内部事件双栏协议时序（v0.34.0 基线）</text>
   <text x="12" y="44" font-size="12" fill="#66716d">左栏为五层首响口径、三套独立时钟与单调事件六项账目速查梯；右栏为五角色生命线、激活柱、精确停表点与 0→200 ms 教学示意</text>
 
   <!-- Compact Semantic Legend Strip -->
@@ -74,7 +74,7 @@
   <text x="288" y="397" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">perf_counter</text>
   <text x="28" y="418" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">vllm bench serve / AISBench</text>
   <text x="28" y="438" font-size="12" fill="#17211f">起：实发请求 → 止：首个含 choices 帧</text>
-  <text x="28" y="457" font-size="12" fill="#4d5652">v0.30.0 含纯 role 空首包；v0.34+ 过滤</text>
+  <text x="28" y="457" font-size="12" fill="#4d5652">跳过纯 role 首包，思考增量也计时</text>
 
   <!-- Layer 4: TTFC / TTFVT (y=474, h=86) -->
   <rect x="20" y="474" width="318" height="86" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>

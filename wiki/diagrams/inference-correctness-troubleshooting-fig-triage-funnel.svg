@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 828" width="1160" height="828" role="img" aria-label="输出异常六步二分隔离与取证决策全景：顶部双行图例说明节点角色与决策流向；上区为步骤 1 输入词元编号对齐与步骤 2 贪心锁首次分歧，右侧接两处提前拦停出口；中区为步骤 3 至 4 五路单变量受控隔离矩阵（关图 Eager、关前缀缓存、批不变、拆并行与量化、PD 跨机双时点核对）；下区分流步骤 5A 离线 MSProbe 逐层二分与步骤 5B 线上 Runtime Guard 监测取证，并收束于步骤 6 生产回切复验与跨版本红线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>输出异常六步二分隔离与取证决策全景（v0.30.0 主基线 → v0.32.0rc+ 线上守卫）</title>
-  <desc>T1/T8 排障决策架构蓝图：沿步骤 1 输入编号对齐与步骤 2 贪心首次分歧（含两处提前拦停出口）、步骤 3-4 五路单变量对照隔离（--enforce-eager、--no-enable-prefix-caching、VLLM_BATCH_INVARIANT、TP/精度分离、PD 双时点核对），分流至步骤 5A 离线 MSProbe 逐层二分与步骤 5B v0.32.0rc+ 二代运行器 Runtime Guard 在线监测取证，最终以步骤 6 回切生产复验闭环。</desc>
+  <title>输出异常六步二分隔离与取证决策全景（v0.34.0 / main）</title>
+  <desc>T1/T8 排障决策架构蓝图：沿步骤 1 输入编号对齐与步骤 2 贪心首次分歧（含两处提前拦停出口）、步骤 3-4 五路单变量对照隔离（--enforce-eager、--no-enable-prefix-caching、VLLM_BATCH_INVARIANT、TP/精度分离、PD 双时点核对），分流至步骤 5A 离线 MSProbe 逐层二分与步骤 5B MRV2 Runtime Guard 在线监测取证，最终以步骤 6 回切生产复验闭环。</desc>
   <defs>
     <marker id="ict-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">输出异常六步二分隔离与取证决策全景（v0.30.0 主基线 → v0.32.0rc+ 线上守卫）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">输出异常六步二分隔离与取证决策全景（v0.34.0 / main）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">先锁输入与首次分歧 · 再做五路单变量隔离 · 最后离线 MSProbe / 线上 Runtime Guard 取证</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -77,7 +77,7 @@
   <rect x="696" y="134" width="44" height="17" rx="4" fill="#c78300"/>
   <text x="718" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤2</text>
   <text x="418" y="148" font-size="13" font-weight="700" fill="#936300">锁贪心并冻结首次分歧共同前缀</text>
-  <text x="418" y="174" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">temperature &lt; 1e-5 (all_greedy)</text>
+  <text x="418" y="174" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">temperature = 0 (greedy)</text>
   <text x="418" y="198" font-size="12" fill="#17211f">同截 ① 原始 logits 与 ② 惩罚/掩码后分数</text>
   <text x="418" y="222" font-size="12" fill="#4d5652">按引擎最终接受 token ID 对齐（含投机/MTP）</text>
   <text x="418" y="246" font-size="12" fill="#66716d">切忌拿分叉后滚雪球的长段译文直接对比</text>
@@ -137,7 +137,7 @@
   <text x="501" y="406" font-size="13" font-weight="700" fill="#7a3a6a">3C. 批形状与批不变</text>
   <text x="501" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">VLLM_BATCH_INVARIANT=1</text>
   <text x="501" y="458" font-size="12" fill="#4d5652">单条独跑 ⇄ 混批对照</text>
-  <text x="501" y="484" font-size="12" fill="#4d5652">v0.30 需扩展 · v0.34 级3</text>
+  <text x="501" y="484" font-size="12" fill="#4d5652">算子后端 + 确定性等级 3</text>
   <text x="501" y="512" font-size="12" fill="#66716d">离线关多进程改随机态</text>
 
   <!-- Card B4: TP/EP and Quant (x=710, w=203) -->
@@ -173,7 +173,7 @@
   <!-- Left Card: Step 5A MSProbe -->
   <rect x="16" y="616" width="552" height="198" rx="10" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.6"/>
   <rect x="502" y="623" width="54" height="18" rx="4" fill="#087f73"/>
-  <text x="529" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">全四版</text>
+  <text x="529" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">两版</text>
   <text x="28" y="638" font-size="13.5" font-weight="700" fill="#065f56">步骤 5A · 离线稳定复现 → MSProbe 逐层二分定位首错算子</text>
   <text x="28" y="662" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">dump_config: task="statistics" → "tensor" (L0 / L1 / mix)</text>
   <text x="28" y="688" font-size="12" fill="#17211f">先用 L1 statistics 找首错层，再缩范围切 tensor 录值（msprobe ≥ v26.2.0）</text>
@@ -187,14 +187,14 @@
   <!-- Right Card: Step 5B Runtime Guard -->
   <rect x="592" y="616" width="552" height="198" rx="10" fill="#fff0e9" fill-opacity="0.45" stroke="#b54237" stroke-width="1.6"/>
   <rect x="1038" y="623" width="94" height="18" rx="4" fill="#b54237"/>
-  <text x="1085" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">v0.32rc+ MRV2</text>
+  <text x="1085" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">MRV2</text>
   <text x="604" y="638" font-size="13.5" font-weight="700" fill="#8f3229">步骤 5B · 线上偶发 → Runtime Guard 监测与限额转储</text>
   <text x="604" y="662" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">runtime_config: token_repeat · logits_finite · spec_acceptance</text>
   <text x="604" y="688" font-size="12" fill="#17211f">先只开报告拿请求号与触发步，怀疑历史坏块再开 dump_kv（核实落盘文件）</text>
   <text x="604" y="712" font-size="12" fill="#4d5652">manual_dump 为递增水位（1→2→3），切忌一次写 100 导致连续追赶写盘</text>
-  <text x="604" y="736" font-size="12" font-weight="700" fill="#8f3229">边界：v0.30.0 无此功能；仅覆末 PP 阶段全 TP 卡；异步模式易混入掩码 -inf</text>
+  <text x="604" y="736" font-size="12" font-weight="700" fill="#8f3229">覆盖范围：仅覆末 PP 阶段全 TP 卡；异步模式易混入掩码 -inf</text>
 
   <rect x="604" y="752" width="528" height="50" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 2"/>
-  <text x="616" y="773" font-size="12" font-weight="700" fill="#8f3229">跨版本核对红线：同步记录运行器代际（v0.30 MRV1 / v0.32+ MRV2）</text>
+  <text x="616" y="773" font-size="12" font-weight="700" fill="#8f3229">复验时记录 MRV2 图模式、批形状与并行度</text>
   <text x="616" y="793" font-size="12" fill="#4d5652">明确区分「逐位一致 / token ID 一致 / 评测集任务得分达标」三档验收目标</text>
 </svg>

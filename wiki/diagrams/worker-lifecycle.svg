@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 636" width="900" height="636" role="img" aria-label="NPUWorker 六步冷启动双驱动时序、两道跨卡栅栏、加载期重叠预热与 310P 差异" font-family="var(--font-sans)">
-  <title>NPUWorker 冷启动六步双驱动泳道、两道跨卡栅栏与 310P 定制边界</title>
-  <desc>WorkerProc drives steps 1-3 with optional early NZ/Triton warmup overlap; EngineCore broadcasts steps 4-6 with min_num_blocks shrink, KV pool sleep-tag split, 1-u ACLGraph capture and post-capture ATB warmup; NPUWorker310 differences at bottom.</desc>
+  <title>WorkerProc 依次构造 Worker、绑卡建组、加载权重，可将首次 NZ 转换与读盘重叠。EngineCore 汇总预算取最小块数，分配物理 KV 池，再触发 JIT 预热和图捕获。</title>
+  <desc>WorkerProc 依次构造 Worker、绑卡建组、加载权重，可将首次 NZ 转换与读盘重叠。EngineCore 汇总预算取最小块数，分配物理 KV 池，再触发 JIT 预热和图捕获。</desc>
   <defs>
     <marker id="wl-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
     <marker id="wl-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
@@ -60,7 +60,7 @@
   <rect x="604" y="186" width="280" height="98" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="5 3"/>
   <text x="618" y="212" font-size="14" font-weight="700" fill="#065f56">可选后台重叠线程（与读盘并行）</text>
   <text x="618" y="238" font-size="13" fill="#4d5652">• 早期分形 NZ：掩盖首次转布局耗时</text>
-  <text x="618" y="264" font-size="13.5" fill="#065f56" font-weight="600">• 早期核预热：后台编 Triton → 汇合</text>
+  <text x="618" y="264" font-size="13.5" fill="#065f56" font-weight="600">• 返回前等待 NZ 线程结束</text>
 
   <!-- Divider between WorkerProc and EngineCore -->
   <line x1="16" y1="298" x2="884" y2="298" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -130,7 +130,7 @@
   <text x="616" y="504" text-anchor="middle" font-size="13.5" fill="#3a4f93">u 预算（权重+激活+KV）</text>
   <rect x="724" y="484" width="148" height="30" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="798" y="504" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">1−u 录图余量</text>
-  <text x="510" y="538" font-size="13.5" fill="#065f56" font-weight="600">预热 → 录图 → 加速库 ATB 收尾 → 绑核</text>
+  <text x="510" y="538" font-size="13.5" fill="#065f56" font-weight="600">JIT 预热 → 录图 → 按需预热 ATB → 绑核</text>
 
   <!-- Bottom 310P Delta Strip -->
   <rect x="16" y="566" width="868" height="58" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>

@@ -1,6 +1,7 @@
 layout: figure
 id: plugin-registration
-caption: 装包时写入的扩展清单在启动期被按组名读出：平台组只交回昇腾平台类的路径字符串，选中后再导入；通用组当场逐个执行四个登记函数。两组之间没有固定先后，任一通用函数抛错都会直接中断启动。
+caption: >-
+  装包时写入的扩展清单在启动期被按组名读出：平台组只交回昇腾平台类的路径字符串，选中后再导入；通用组当场逐个执行四个登记函数。两组之间没有固定先后，任一通用函数抛错都会直接中断启动。
 size: [880, 420]
 items:
   - { at: [20, 168], size: [164, 76], text: 包里的扩展清单, sub: 安装元数据入口点, tone: control }
@@ -25,6 +26,6 @@ texts:
   - { at: [20, 312], text: 新进程各自扫描, size: 13 }
   - { at: [20, 402], text: 每个新启动的 Python 进程独立扫描；进程内防重标记不代表全部执行成功, note: true }
 pins:
-  - { source: 'vllm-ascend@c09d3e20:setup.py#L506-L517', symbols: [entry_points] }
+  - { source: 'vllm-ascend@4fdaeb39:setup.py#L506-L517', symbols: [entry_points] }
   - { source: 'vllm@62d4bc3c:vllm/plugins/__init__.py#L36-L91', symbols: [load_plugins_by_group, load_general_plugins] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L40', symbols: [register_model] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/models/__init__.py#L1-L149', symbols: [register_model] }

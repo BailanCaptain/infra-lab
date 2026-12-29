@@ -23,12 +23,15 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/ascend_config.py#L78-L256'
   - 'vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1880-L2105'
   - 'vllm-ascend@db701c1f:vllm_ascend/platform.py#L805-L920'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L1-L160'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L1-L220'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1415'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1030-L1165'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L88-L139'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L407-L459'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1465-L1535'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1278-L1302'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L865-L888'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L76-L117'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/attention/indexer_kpool.py#L812-L824'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: collective-communication
@@ -95,7 +98,7 @@ relations:
     kind: builds-on
     note: 承接多请求场景 M 的跨 DP 对齐、128 门槛切换 AllGather（55.1 MiB → 6.09 GiB）与 EPLB 负载均衡推导
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-29'
 ---
 
 仅路由专家就高达 `290.25 GiB`（含第 `45` 层 MTP）的 INT8 权重单卡装不下，双机 `16` 张 Atlas 800 A2 因此叠用了 `TP8 / DP2 / EP16`。本分册沿用例外 B 历史绑定案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`，默认关闭序列并行 SP、平衡调度与 EPLB，部署前提见[我们的部署](glm-5-3-flash-two-node.md#部署前提)），集中核算三大通信域、载荷切换公式与高阶并行耦合边界。
@@ -191,23 +194,27 @@ file: expert-parallel-split
 file: fine-grained-tp-fig-oproj-and-glm
 ```
 
-3. **流水线并行（PP=2）与动态分块（CPP）**：双机主线固定 `PP=1`（故直接开 CPP 报 `ValueError`）。`glm5_next.py` 声明 `SupportsPP`，若将 `45` 层强切 `PP=2` 得 `[0, 23)` 与 `[23, 45)`（前 `3` 层稠密 + 后 `42` 层异构致两段并不匀称，且 `16` 卡下 `PP2 × TP8` 令 DP 由 `2` 降至 `1`），段间交接因 mHC 四流残差且 `residual=None` 仅随元数据传，每 token 跨段传输 **`32 KiB`**（R1 `4` 行 `128 KiB`）；叠加 CPP 时因逻辑块 `640` 令 `min_chunk = 4096` 向上凑整到 `4,480`，在 `12` 条 decode 占 `48` 格后可调区间缩窄为 `[4,480, 8,144]`，且混合层耗时不服从稠密 `1:3:5:7` 比例：
+3. **流水线并行（PP=2）与动态分块（CPP）**：历史双机镜像固定 `PP=1`（故直接开 CPP 报 `ValueError`）。`glm5_next.py` 声明 `SupportsPP`，若将 `45` 层强切 `PP=2` 得 `[0, 23)` 与 `[23, 45)`（前 `3` 层稠密 + 后 `42` 层异构致两段并不匀称，且 `16` 卡下 `PP2 × TP8` 令 DP 由 `2` 降至 `1`），段间交接因 mHC 四流残差且 `residual=None` 仅随元数据传，每 token 跨段传输 **`32 KiB`**（R1 `4` 行 `128 KiB`）；叠加 CPP 时因逻辑块 `640` 令 `min_chunk = 4096` 向上凑整到 `4,480`，在 `12` 条 decode 占 `48` 格后可调区间缩窄为 `[4,480, 8,144]`，且混合层耗时不服从稠密 `1:3:5:7` 比例：
 
 ```wiki-diagram
 file: pipeline-parallel
 ```
 
-4. **上下文并行（PCP / DCP，预填充/解码上下文并行）**：稀疏 MLA 在 TP8 间逐卡复制 `13,056 B/tok`（满长 `1.619 GiB`）；按「主 KV 切 `8` 份（`128 B`）+ 索引复制（`64 B`）」量级示意，`DCP=8` 可把 `12` 层满长压缩至 **`292.5 MiB/卡`**。但历史镜像撞上三道门：① KDA prefill 遇 `PCP > 1` 抛 `NotImplementedError`；② KPool 后端绕过普通 SFA 的 DCP builder 且 `return_lse=False`（不返回 **LSE**，即跨卡分段合并所需的 Softmax 分母对数和；`v0.30.0` 显式拒 PCP/DCP，`v0.34.0/main` 放开 PCP 但仍拒 DCP）；③ 开启前缀缓存的混合协调器强制 `PCP=DCP=1`。
+4. **上下文并行（PCP / DCP，预填充/解码上下文并行）**：稀疏 MLA 在 TP8 间逐卡复制 `13,056 B/tok`（满长 `1.619 GiB`）；按「主 KV 切 `8` 份（`128 B`）+ 索引复制（`64 B`）」量级示意，`DCP=8` 可把 `12` 层满长压缩至 **`292.5 MiB/卡`**。但历史镜像撞上三道门：① KDA prefill 遇 `PCP > 1` 抛 `NotImplementedError`；② KPool 后端绕过普通 SFA 的 DCP builder 且 `return_lse=False`（不返回 **LSE**，即跨卡分段合并所需的 Softmax 分母对数和；`v0.34.0/main` 放开 PCP 但仍拒 DCP）；③ 开启前缀缓存的混合协调器强制 `PCP=DCP=1`。
 5. **KVPP（跨卡分片逐层广播的 KV 流水线并行）边界**：KVPP 要求全模型单一 `FullAttentionSpec` 且不支持全图 Decode 回放，启动直接报 `KVPP currently supports only non-hybrid MLA models.` 拒绝 GLM。即便按 `11` 层主干 MLA + `1` 层 MTP 静态推演，最满 `3` 张卡（`2` 常驻 + `1` MTP + `2` 暂存）每 token 从 `13,056 B` 降至 `5,440 B`，但按 `3,855` 块计单层广播体量高达 **`2.50 GiB`**（每卡每步收 `9–10` 层达 **`22.5–25 GiB`**，与本步 token 数无关）。
+
+**`v0.34.0` 的通信选择先看执行条件。** MRV2 下未启用 EP 或 EP 组只有一张卡时，MoE 走 AllGather。多卡 EP 同开 LoRA 时，`select_moe_comm_method` 先选 All-to-All，再往后的硬件策略才需要结合步宽和 MC2 容量判断。开启序列并行时，配置会关闭与之互斥的量化 All-Reduce。
+
+细粒度 TP 的输出、词表头、嵌入、MLP、共享专家、QKV 输入和门投影七个分片数默认都是 `1`。其中 `qkv_iproj_tensor_parallel_size > 1` 要求 PD 解码端、`TP = PCP = PP = 1`，且分片数整除 KDA 头数。它沿 DP 方向分投影，不能直接叠加在历史 TP8 上。历史 CPP 参数也已移除，现役入口见[动态分块预填充](dynamic-chunked-pp.md)。
 
 ## 生产边界与防坑速查表
 
 调整双机 `TP8/DP2/EP16` 组网或叠加 SP/细粒度 TP/PP/DCP/KVPP 等高阶并行特性前，务必逐项对照下表门禁（跨实例 PD 分离与分级卸载约束见[分册五](glm-5-3-flash-pd-and-offload.md)）：
 
-| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.30.0+` 社区演进 | 工程处置要点 |
+| 场景 / 常见坑点 | 历史绑定基线（`db701c1f`） | `v0.34.0` 社区演进 | 工程处置要点 |
 | --- | --- | --- | --- |
-| **跨节点 RoCE 下同时开 `PP > 1` 与 `DP > 1`** | `MoeDistributeDispatch` 不支持且无 Python 启动拦截 | 延续该硬件/算子限制，无启动报错直接运行期挂死 | 跨机 RoCE 跑 MoE 务必固定 `PP=1` 或 `DP=1` |
-| **误以为每台机器是完整模型副本或单机 EP8 能用 MC2** | EP16 两机各持一半专家；单机 EP8 每卡 `36 > 24` 专家失去 MC2 | `select_moe_comm_method` 按四族硬件动态算门槛，A2 仍要求专家密度与 EP 规模 | 双机任一空闲组必走 `dummy batch` 陪跑，切勿强行单机 1P1D 硬拆 |
+| **跨节点 RoCE 下同时开 `PP > 1` 与 `DP > 1`** | `MoeDistributeDispatch` 不支持且无 Python 启动拦截 | 延续该硬件/算子限制，需检查运行期集合通信能否配对 | 跨机 RoCE 跑 MoE 务必固定 `PP=1` 或 `DP=1` |
+| **误以为每台机器是完整模型副本或单机 EP8 能用 MC2** | EP16 两机各持一半专家；单机 EP8 每卡 `36 > 24` 专家失去 MC2 | `select_moe_comm_method` 按硬件策略选择通信方式，A2 仍要求专家密度与 EP 规模 | 双机任一空闲组必走 `dummy batch` 陪跑，切勿强行单机 1P1D 硬拆 |
 | **混淆 `HCCL_BUFFSIZE` 与逐组 `hccl_buffer_size` 或误用 `HCCL_BUFFSIZE_EP`** | `world/tp/ep=200M`、`dp=50M`、`mc2` 留空走 `HCCL_BUFFSIZE=1024`（双向 `2 GiB`）；`HCCL_BUFFSIZE_EP` 全仓无读取 | 新增 `sleep_lifecycle_anchor=1M`、`edp/etp=200M` | 调 MC2 窗口改 `HCCL_BUFFSIZE`，实际显存看 profiling 非 torch 增量 |
 | **在 `TP8 + DP2` 上强开细粒度 TP 或在混合模型上强开 KVPP/DCP** | 细粒度 TP2 反而使 `lm_head` 权重增至 `4×` 并跨机通信；KDA/KPool 拒 CP | `v0.34.0/main` 放开 GLM PCP，但 DCP 与混合 KVPP 仍显式拒启 | 细粒度 TP 仅用于 `TP=1` 纯 DP 解码节点；混合模型暂禁 DCP/KVPP |
 
@@ -217,5 +224,5 @@ file: pipeline-parallel
 
 - **通信组、缓冲与 DP 同步**：并行组划分与 DP 元数据/全局 `32` 步停机检查见 `vllm@0fc695fc` `parallel_state.py` 与 `core.py`[C2][C3]；昇腾 HCCL 逐组缓冲分派（`200M / 50M / mc2=None`）与扩展组见 `vllm_ascend/distributed/parallel_state.py`[C4]。
 - **MoE 选路、并行配置与 GLM 耦合点**：A2 `MC2`（`<=24` 专家、`EP>=16`、`<=128` 步宽）与 `AllGather` 选路见 `moe_comm_method.py`[C5]；`BalanceScheduling`、细粒度 TP、SP（`enable_sp`）与 `profiling_chunk_config` 校验见 `ascend_config.py` 与 `platform.py`[C6][C8]；`SupportsPP` 分段、KDA/MLA 切分与 mHC 四流残差见 `glm5_next.py`[C7]。
-- **`v0.30.0+` 社区演进**：`v0.30.0`（`c09d3e20`）收敛 `select_moe_comm_method` 四族硬件策略、新增 `edp` / `sleep_lifecycle_anchor` 缓冲域、改绑细粒度 TP `oproj/mlp` 守卫并删除 `VLLM_ASCEND_BALANCE_SCHEDULING`[C9]–[C12]；四版本完整演进矩阵由外部切片合成呈现。
+- **`v0.34.0`** 的 `etp`、`edp` 建组及 `select_moe_comm_method` 见 [C9][C10]。七个分片字段、QKV 守卫与 MRV2 的 STAIR 配置见 [C11][C12]。SP 与量化归约、KVPP 与混合模型、KPool 与 DCP 的互斥条件分别见来源 13–15。
 - **推导与待核边界**：`218` 边界、`3.21 / 3.32 MiB`、`4.20 GiB`、`55.1 MiB → 6.09 GiB`（`113×`）、`22.32 / 20.58 / 19.72 GiB` TP 档位、`1,488 MiB` EPLB、`605 MiB` 细粒度反例、`32 KiB/tok` PP 交接、`292.5 MiB` DCP 量级与 `2.50 GiB/层` KVPP 广播均为源码与配置静态推算[D]；`R1` 与场景 `M` 为教学设定[A]。待核：双机 A2 上 HCCS/RoCE 实际链路收发字节、热点专家真实峰均比、EPLB 搬运与 `BalanceScheduling` 落闸实测收益尚缺现场设备 trace[I]。

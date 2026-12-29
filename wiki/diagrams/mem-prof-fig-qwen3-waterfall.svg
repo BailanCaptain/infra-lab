@@ -28,24 +28,24 @@
 <line x1="20" y1="312" x2="880" y2="312" stroke="#b8bcb5" stroke-width="1.4"/>
 <text x="20" y="340" font-size="15" font-weight="700" fill="#17211f">HCCL 域去重账本（张量 TP4 + 专家 EP4，数据并行 DP=1 · 0 号卡）与录图 150 MiB 安全裕度</text>
 <rect x="20" y="356" width="276" height="184" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-<text x="32" y="384" font-size="13.5" font-weight="700" fill="#7a3a6a">① 共享域去重 (_HCCL_PG_REGISTRY)</text>
-<text x="32" y="412" font-size="13" fill="#17211f">全局 [0..3]：200M（张量/专家复用）</text>
-<text x="32" y="438" font-size="12.5" fill="#17211f">0 号卡单卡组：200M（解/预/流复用）</text>
-<text x="32" y="464" font-size="13" fill="#17211f">0 号卡数据并行：保底 50 MiB 缓冲池</text>
-<text x="32" y="492" font-size="13" font-weight="700" fill="#7a3a6a">v0.30.0 含 group_name：1,250 MiB</text>
-<text x="32" y="518" font-size="12.5" fill="#4d5652">（跨组名复用理论下界 = 450 MiB）</text>
+<text x="34" y="384" font-size="14" font-weight="700" fill="#7a3a6a">① 共享域去重 (_HCCL_PG_REGISTRY)</text>
+<text x="34" y="412" font-size="13" fill="#17211f">全局 [0..3]：200M（张量/专家复用）</text>
+<text x="34" y="438" font-size="12.5" fill="#17211f">0 号卡单卡组：200M（解/预/流复用）</text>
+<text x="34" y="464" font-size="13" fill="#17211f">0 号卡数据并行：保底 50 MiB 缓冲池</text>
+<text x="34" y="492" font-size="13" font-weight="700" fill="#7a3a6a">v0.34.0 含 group_name：1,250 MiB</text>
+<text x="34" y="518" font-size="12.5" fill="#4d5652">（跨组名复用理论下界 = 450 MiB）</text>
 <rect x="312" y="356" width="276" height="184" rx="7" fill="#fff0e9" stroke="#d88c82" stroke-width="1.3"/>
-<text x="324" y="384" font-size="14" font-weight="700" fill="#8f3229">② 融合通信 MC2 与试跑重叠关系</text>
-<text x="324" y="412" font-size="13" fill="#17211f">融合通信 MC2 组未设选项（None）</text>
-<text x="324" y="438" font-size="13" fill="#17211f">缓冲由 CANN HCCL_BUFFSIZE 管</text>
-<text x="324" y="464" font-size="13" fill="#17211f">加跑 MC2 小档触发通信域落地</text>
-<text x="324" y="492" font-size="13.5" font-weight="700" fill="#8f3229">全落入 non_torch_increase</text>
-<text x="324" y="518" font-size="13.5" fill="#4d5652">对账时不可在试跑外重复扣减</text>
+<text x="326" y="384" font-size="14" font-weight="700" fill="#8f3229">② 融合通信 MC2 与试跑重叠关系</text>
+<text x="326" y="412" font-size="13" fill="#17211f">融合通信 MC2 组未设选项（None）</text>
+<text x="326" y="438" font-size="13" fill="#17211f">缓冲由 CANN HCCL_BUFFSIZE 管</text>
+<text x="326" y="464" font-size="13" fill="#17211f">加跑 MC2 小档触发通信域落地</text>
+<text x="326" y="492" font-size="13" font-weight="700" fill="#8f3229">全落入 non_torch_increase</text>
+<text x="326" y="518" font-size="13" fill="#4d5652">对账时不可在试跑外重复扣减</text>
 <rect x="604" y="356" width="276" height="184" rx="7" fill="#ddf4ef" stroke="#79aaa1" stroke-width="1.3"/>
-<text x="616" y="384" font-size="14.5" font-weight="700" fill="#065f56">③ 录图与 150 MiB 安全裕度</text>
-<text x="616" y="412" font-size="13.5" fill="#17211f">切完 KV 才调 capture_model()</text>
-<text x="616" y="438" font-size="13.5" fill="#17211f">图显存由预算外 1−u 余量承担</text>
-<text x="616" y="464" font-size="13.5" fill="#17211f">建议值 = 预算 − 四项 − 150 MiB</text>
-<text x="616" y="492" font-size="13.5" font-weight="700" fill="#065f56">兜底 ACL/HCCL/驱动层低估</text>
-<text x="616" y="518" font-size="13.5" fill="#4d5652">填回 --kv-cache-memory-bytes</text>
+<text x="618" y="384" font-size="14" font-weight="700" fill="#065f56">③ 录图与 150 MiB 安全裕度</text>
+<text x="618" y="412" font-size="13" fill="#17211f">切完 KV 才调 capture_model()</text>
+<text x="618" y="438" font-size="13" fill="#17211f">图显存由预算外 1−u 余量承担</text>
+<text x="618" y="464" font-size="13" fill="#17211f">建议值 = 预算 − 四项 − 150 MiB</text>
+<text x="618" y="492" font-size="13" font-weight="700" fill="#065f56">兜底 ACL/HCCL/驱动层低估</text>
+<text x="618" y="518" font-size="13" fill="#4d5652">填回 --kv-cache-memory-bytes</text>
 </svg>

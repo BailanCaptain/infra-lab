@@ -40,20 +40,21 @@ chapters:
   - '08'
 order: 2
 sources:
-  - 'vllm@ced6857a:vllm/benchmarks/serve.py#L568-L658'
-  - 'vllm@ced6857a:vllm/benchmarks/serve.py#L401-L476'
-  - 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L402-L434'
-  - 'vllm@ced6857a:vllm/v1/metrics/stats.py#L430-L584'
-  - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1240-L1255'
+  - 'vllm@62d4bc3c:vllm/benchmarks/serve.py#L602-L693'
+  - 'vllm@62d4bc3c:vllm/benchmarks/serve.py#L431-L509'
+  - 'vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L514'
+  - 'vllm@62d4bc3c:vllm/v1/metrics/stats.py#L477-L642'
+  - 'vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L731-L803'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1608-L1627'
   - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L930-L1024'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1255'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1366'
   - 'https://docs.vllm.ai/en/latest/benchmarking/cli/'
   - 'https://docs.vllm.ai/en/latest/usage/metrics/'
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/README.md'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
-  - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806'
+  - 'vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L892-L924'
   - 'vllm@62d4bc3c:vllm/benchmarks/serve.py#L1238-L1331'
+  - 'vllm@62d4bc3c:vllm/config/observability.py#L72-L82'
 relations:
   - to: request-journey
     kind: builds-on
@@ -74,10 +75,10 @@ relations:
     kind: builds-on
     note: 开启自动前缀缓存时重复提示词会压低（虚低）TTFT 并虚高吞吐，设计压测负载须区分冷暖缓存状态
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: I
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 ---
 
 在[停顿贯穿样例](inference-performance-walkthrough.md#同一组请求比较两种设置)里，把长提示词切块以后，正在吐字的请求 D 中途卡顿减半，新请求 N 却晚了 40 ms 才拿到首词——这项改动算优化吗？
@@ -100,7 +101,7 @@ file: inference-benchmarking-intuition
 | --- | --- | --- |
 | **`TTFB`**（首字节时延） | 客户端发出 HTTP 请求 → 客户端收到 HTTP 响应的第一个字节 | 建立连接后还要等响应。代理或服务可能先发响应头，此时模型可能还在计算 Prefill |
 | **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | `API Server` 收到请求开始渲染 → 前端收到包含首个输出 token 的批次 | 推理引擎标准的 **TTFT（Time to First Token，首词元时延）**：覆盖模板分词、首次排队与 NPU 预填充出首词；**早于反分词、SSE 打包与网络回传**，不含公网/外部业务网关 RTT |
-| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 压测端实际发出请求 → 收到首个计入首词的 SSE 片段 | 在服务端 `TTFT` 之上叠加机房内网收发、增量反分词与 SSE 发送。注意 `v0.30.0` 的 `vllm bench serve` 在 `/v1/chat/completions` 上跳过 `:` 保活帧后，**首个带 `choices` 的 `data:` 帧即停表**（即使该帧只声明 `role`、正文为空）；`v0.34.0` 起才新增空增量过滤跳过纯 `role` 首包 |
+| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 压测端实际发出请求 → 收到首个计入首词的 SSE 片段 | 在服务端 `TTFT` 之上叠加机房内网收发、增量反分词与 SSE 发送。`vllm bench serve` 的 Chat 分支跳过纯 `role` 首包和心跳，用首个符合 `_choice_has_streamed_output` 的增量停表 |
 | **`TTFC` / `TTFVT`**（首可见字符时延） | 用户敲下回车 → 屏幕渲染出第 1 个非空可见字符 | 在客户端 `TTFT` 之外，跳过仅声明 `role` 的空首包、等齐多字节 UTF-8 汉字字节，并叠加公网/业务网关 RTT 与前端页面渲染耗时 |
 | **`TTFA`**（首答案时延） | 用户敲下回车 → 屏幕出现第 1 个正式回答可见词 | 面向 `Qwen3`、`DeepSeek` 等思考模型：即便 `TTFT` 与 `TTFC` 已很快停表并开始输出 `<think>...</think>`，用户看到正文答案仍要等到思考结束的 `TTFA`（语音输出另看首段音频可播时延） |
 
@@ -114,7 +115,7 @@ file: inference-benchmarking-intuition
 
 工程落地时还有两处细节必须盯紧：
 
-- **流式分包与空首包边界**：线上走 **SSE**（服务端单向流式推送）时，单个 `data:` 包可能合并了多个 token，拿不到逐 token 时刻时应诚实标注为“有效文本片段间隔”（见 [流式输出](streaming-output.md)）。此外，`v0.30.0` 客户端按非空 `choices` 停表 TTFT（含仅带 `role` 的空首包），而 `v0.34.0+` 改由 `_choice_has_streamed_output` 过滤空增量首包；横向对比两版本压测结果时，请用同一版本的压测客户端，避免把客户端口径变动误判成服务端变慢。
+- **流式分包与空首包边界**：线上走 **SSE**（服务端单向流式推送）时，单个 `data:` 包可能合并了多个 token，拿不到逐 token 时刻时应诚实标注为“有效文本片段间隔”（见 [流式输出](streaming-output.md)）。Chat 客户端还接受不带 `role` 的 `content=""`，因为特殊词元可能解码成空串。思考、工具和函数调用增量也算输出，因此客户端 TTFT 可能早于屏幕上首个正文字符。
 - **尾部 `usage` 包与单字回答边界**：`vllm bench serve` 只让带有效输出片的包推进结束时间，忽略末尾纯 `usage` 统计包；若第三方脚本拿整条 HTTP 连接关闭时刻减 `TTFT` 算 `TPOT`，会把 `TPOT` 平白拉高。此外，当回答只有 `1` 个词时不存在后续词间隔，`vllm bench serve` 的普通 `TPOT` 列表会排除这类样本，而 Goodput 达标判定则把它的 `TPOT` 按 `0` 处理。
 
 ## 服务里的同名指标，和客户端在量同一段吗
@@ -188,6 +189,8 @@ file: inference-benchmarking-fig-goodput-weighting
 ```
 
 ## 怎样让两次压测真正可比
+
+先对齐统计口径。服务端可通过 `--custom-histogram-buckets` 按指标族设置直方图桶上界。合并多个实例的分位数前，先确认桶边界一致，再合并各桶的计数。需要定位设备耗时时，提前配置剖析器。MRV2 的 Worker 在首次启动采集时创建剖析器，可用 `delay_iterations` 跳过预热，用 `max_iterations` 限定采集步数。正式压测时关闭采集。
 
 很多时候两份压测报告互相打架，并不是引擎行为变了，而是**压测端自己的发压方式把真实排队藏起来了**。这在性能工程里叫做 **Coordinated Omission（协调遗漏）**：
 
@@ -265,10 +268,10 @@ $$\text{TPS}_{\text{全接受}} = 100 \times 2 \times (1 + 3) = 800\text{ token/
 
 ### 源码位置
 
-本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，跨 `v0.32.0rc`、`v0.34.0` 与 `main` 的四版本演进差异由上方版本切片自动合并呈现：
+两版都用 MRV2 执行模型。先选定客户端时钟或引擎时钟，再对照相应的事件。
 
-- **压测客户端发压、计时与聚合统计**：`calculate_metrics` 负责成功样本筛选、普通 TPOT（要求输出 `>1`）与 Goodput 达标判定（未配 `goodput_config_dict` 时不输出控制台 Goodput 行、JSON 记 `request_goodput: null`，见 `serve.py#L1205-L1298`）[C1][C14]；`get_request` 实现开环 `request_rate` 与 `burstiness`（`1.0` 泊松 / Gamma 分布）到达排期[C2]；`async_request_openai_chat_completions` 在 `v0.30.0` 中按非空 `choices` 推进流式计时（忽略尾部纯 `usage` 块），无有效块时抛出 `Never received a valid chunk to calculate TTFT.` 并记失败[C3]。
-- **服务内部事件与指标定义**：`Scheduler` 在每次调度（含抢占恢复）时发出 `SCHEDULED` 单调事件（并分别发出 `QUEUED` 与 `PREEMPTED` 事件）[C6]；`IterationStats.update_from_events` 通过 `scheduled_ts == 0.0` 过滤仅保留首次调度时刻，并据此推导排队、Prefill、Decode、Inference 与请求级 `mean_time_per_output_token`（不足两词记 `0`）[C4]；前端收到整批输出时先记录墙上时钟 `iteration_timestamp`，再拆批交给 `OutputProcessor`[C13][C5]。服务端 TTFT 和 E2E 分别用首词批次和完成批次的时间减去 `arrival_time`[C4]；`loggers.py` 注册 Prometheus `time_to_first_token_seconds`、`inter_token_latency_seconds` 与 `request_num_preemptions` 直方图[C7]；昇腾设备侧剖析入口位于 `NPUWorker.profile`[C8]。
+- **压测客户端发压、计时与聚合统计**：`calculate_metrics` 负责成功样本筛选、普通 TPOT（要求输出 `>1`）与 Goodput 达标判定（未配 `goodput_config_dict` 时不输出控制台 Goodput 行、JSON 记 `request_goodput: null`，见 `serve.py#L1238-L1331`）[C1][C14]；`get_request` 实现开环 `request_rate` 与 `burstiness`（`1.0` 泊松 / Gamma 分布）到达排期[C2]；`async_request_openai_chat_completions` 用 `_choice_has_streamed_output(choices[0])` 推进流式计时（忽略尾部纯 `usage` 块），无有效块时抛出 `Never received a valid chunk to calculate TTFT.` 并记失败[C3]。
+- **服务内部事件与指标定义**：`Scheduler` 在每次调度（含抢占恢复）时发出 `SCHEDULED` 单调事件（并分别发出 `QUEUED` 与 `PREEMPTED` 事件）[C6]；`IterationStats.update_from_events` 通过 `scheduled_ts == 0.0` 过滤仅保留首次调度时刻，并据此推导排队、Prefill、Decode、Inference 与请求级 `mean_time_per_output_token`（不足两词记 `0`）[C4]；前端收到整批输出时先记录墙上时钟 `iteration_timestamp`，再拆批交给 `OutputProcessor`[C13][C5]。服务端 TTFT 和 E2E 分别用首词批次和完成批次的时间减去 `arrival_time`[C4]；`loggers.py` 注册 Prometheus `time_to_first_token_seconds`、`inter_token_latency_seconds` 与 `request_num_preemptions` 直方图[C7]，自定义桶见 [C15]；昇腾设备侧剖析入口位于 `NPUWorker.profile`[C8]。
 - **外部基准、实测与示意边界**：官方压测与指标文档见 CLI 基准指南[S9]与指标说明[S10]，DeepInfer 离线分段采样、全接受步速换算与排除负载统计窗口约定见固定快照[S11]，`Ascend 910B3` 跨接口长度差异、八卡 `TP=2→4→8` 实测与 `DEBUG` `+39.48%` 延迟开销见实测基线[M12]。正文中 24 条请求 10 秒窗口、两请求 TPOT/ITL 权重对比、引擎 `0/20/100/120/180/200 ms` 事件轴与 `800/400` 步速例均为教学示意[A]，算式是在指定统计口径下的精确推导[D]，压测三段隔离与对比框架为本站工程方法[I]。
 
 ### 压测排查与口径核对要点

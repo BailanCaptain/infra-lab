@@ -11,7 +11,7 @@ pins:
       - get_idle_time_seconds
       - get_reuse_gaps_seconds
       - KVCacheMetricsCollector
-  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L1017-L1179'
+  - source: 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L1138-L1330'
     symbols:
       - gauge_kv_cache_usage
       - counter_prefix_cache_queries

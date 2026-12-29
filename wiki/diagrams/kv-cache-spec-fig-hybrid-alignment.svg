@@ -69,6 +69,6 @@
   <text x="736" y="364" font-size="13.5" fill="#4d5652">非每步步长上限</text>
 
   <rect x="12" y="390" width="876" height="54" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="26" y="413" font-size="13.5" fill="#17211f"><tspan font-size="14" font-weight="700" fill="#8f3229">字段回写与 v0.30.0 演进：</tspan>旧镜像初始化后将 cache_config.block_size 回写为 min(640, 4, 133120) = 4（非逻辑块）；</text>
-  <text x="26" y="434" font-size="13.5" fill="#4d5652">v0.30.0 / main 先按 is_prefix_cacheable 剔除私有尾状态组再算回写与哈希粒度，避免被 4 干扰。</text>
+  <text x="26" y="413" font-size="13.5" fill="#17211f"><tspan font-size="14" font-weight="700" fill="#8f3229">字段回写：</tspan>历史镜像把 cache_config.block_size 回写为 min(640, 4, 133120) = 4。它与调度器的逻辑块长不同。</text>
+  <text x="26" y="434" font-size="13.5" fill="#4d5652">v0.34.0 的前缀协调器用 is_prefix_cacheable 筛选参与哈希对齐检查的组，私有尾环不共享。</text>
 </svg>

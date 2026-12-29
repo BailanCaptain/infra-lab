@@ -1,6 +1,7 @@
 layout: figure
 id: platform-startup-contract
-caption: 服务启动阶段平台与执行器的交接顺序：先选定平台并完成补丁与选项登记，再校验并补齐汇总配置；组合不兼容则在初始化加速卡前当场报错退出，通过后由单卡执行器初始化设备、加载权重、微调缓存块并按模式预热或录制执行图。
+caption: >-
+  服务启动阶段平台与执行器的交接顺序：先选定平台并完成补丁与选项登记，再校验并补齐汇总配置；组合不兼容则在初始化加速卡前当场报错退出，通过后由单卡执行器初始化设备、加载权重、微调缓存块并按模式预热或录制执行图。
 size: [880, 670]
 items:
   - { at: [80, 50], size: [500, 62], text: 选定当前硬件平台, sub: 首次访问平台单例 → 仲裁出唯一实现并缓存, tone: control }
@@ -26,7 +27,7 @@ texts:
   - { at: [30, 24], text: 服务冷启动的平台交接链路（每一步都在正式接客之前完成） }
   - { at: [30, 621], text: 就绪接客 → 接收请求 → 调度分批 → 送入各层完成矩阵与注意力计算 }
 pins:
-  - { source: 'vllm@ced6857a:vllm/config/vllm.py#L1838-L1872', symbols: [check_and_update_config] }
+  - { source: 'vllm@62d4bc3c:vllm/config/vllm.py#L1975-L2071', symbols: [check_and_update_config] }
   - { source: 'vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L827-L847', symbols: [update_block_size_for_backend] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1375', symbols: [default_worker_cls, refresh_block_size] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1755-L1773', symbols: [default_worker_cls, refresh_block_size] }
   - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1067-L1087', symbols: [compile_or_warm_up_model] }

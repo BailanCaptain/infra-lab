@@ -4,10 +4,10 @@ caption: >-
   Ascend 910B3（进程可见 T=60.96 GiB、启动初始空闲 F≈60.57 GiB）三档显存水位（u=0.90 / 默认 0.92 / 0.96）的名义预算外余量 (1−u)T 与真实初始空闲录图余量 F−uT 对照，及 Qwen3-0.6B 录图 OOM 实测边界。
 size: [900, 264]
 pins:
-  - source: "vllm@ced6857a:vllm/config/cache.py#L103-L110"
+  - source: "vllm@62d4bc3c:vllm/config/cache.py#L186-L227"
     symbols:
       - gpu_memory_utilization
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L601-L638"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L843"
     symbols:
       - determine_available_memory
       - requested_memory

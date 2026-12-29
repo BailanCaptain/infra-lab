@@ -94,9 +94,9 @@
 <text x="800" y="289" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">第 2 维：4 + 2 = 6</text>
 <text x="800" y="311" text-anchor="middle" font-size="12" fill="#4d5652">同批可混跑多适配器</text>
 
-<!-- Bottom Parameter & v0.30.0 Rule Strip -->
+<!-- Bottom Parameter & v0.34.0 Rule Strip -->
 <rect x="14" y="428" width="872" height="78" rx="9" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
 <text x="450" y="451" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">参数账：本例仅需 r×(d_in+d_out) = 7 个参数 vs 完整更新 12 个（Qwen3-8B 单层 4096×4096, r=16 仅占 0.78%）</text>
-<text x="450" y="474" text-anchor="middle" font-size="12" fill="#17211f">昇腾 v0.30.0 规则：① 显存按「并发名额 × 最大秩」预付；原生算子覆盖秩 8–64，配置 ≥128 静默退纯 PyTorch</text>
+<text x="450" y="474" text-anchor="middle" font-size="12" fill="#17211f">昇腾 v0.34.0 规则：① 显存按「并发名额 × 最大秩」预付；原生算子覆盖秩 8–64，配置 ≥128 静默退纯 PyTorch</text>
 <text x="450" y="494" text-anchor="middle" font-size="12" fill="#4d5652">② A2/A3 单名额（max_loras=1）优先走 Triton 融合快路，否则退独立矩阵乘或 SGMV/BGMV；专家并行 EP&gt;1 强制切 ALLTOALL</text>
 </svg>

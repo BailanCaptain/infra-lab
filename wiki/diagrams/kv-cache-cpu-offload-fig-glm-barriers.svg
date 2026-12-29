@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" role="img" aria-label="GLM 双机释放池容量与实际传输载荷区分及钉住快照三道启动拦截墙图" font-family="var(--font-sans)">
   <title>GLM 双机释放池容量 vs 实际恢复载荷，以及钉住快照三层碰壁</title>
-  <desc>上半区展示被抢占请求在 DP0 8 卡释放约 7.5 GiB 池容量经默认仅存 prompt、5 组页布局与留档边界过滤后并不等于实际拷贝字节；下半区按序展示钉住 GLM 快照开启 CPU offload 的三层阻碍（导入失败、单组断言、旧 K/V 张量与 KDA 对齐）与 v0.30.0 规范字节视图演进。</desc>
+  <desc>上半区展示被抢占请求在 DP0 8 卡释放约 7.5 GiB 池容量经默认仅存 prompt、5 组页布局与留档边界过滤后并不等于实际拷贝字节；下半区按序展示钉住 GLM 快照开启 CPU offload 的三层阻碍（导入失败、单组断言、旧 K/V 张量与 KDA 对齐）与 v0.34.0 规范字节视图演进。</desc>
   <defs>
     <marker id="kco-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#b54237"/>
@@ -66,6 +66,6 @@
 
   <!-- Bottom evolution note -->
   <rect x="16" y="312" width="868" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="30" y="335" font-size="14" font-weight="700" fill="#065f56">v0.30.0 / main 演进：原生 offload 已改写为按缓存组与页的规范字节视图搬运，解除「一层两张量」限制</text>
+  <text x="30" y="335" font-size="14" font-weight="700" fill="#065f56">v0.34.0 按缓存组和页的字节视图组织搬运。混合模型还要核对各组的状态边界。</text>
   <text x="30" y="356" font-size="13.5" fill="#4d5652">每卡 3,855 块缓存池大小仍不变；GLM 5 组恢复字节、有效带宽与设备正确性尚需独立实跑验收</text>
 </svg>

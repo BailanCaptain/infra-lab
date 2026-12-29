@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 564" width="900" height="564" role="img" aria-label="v0.30.0 跨子系统三大护栏机制图：图模式三级融合决策树、调度器单槽后写覆盖链与 P/D 分离秩对齐传输管线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>v0.30.0 跨子系统三大护栏：图融合决策树、调度器单槽后写链与 P/D 秩对齐管线</title>
-  <desc>Three v0.30.0 cross-subsystem guardrail mechanisms: (1) cudagraph_mode and HardwareProfile decision tree for 3-tier fusion (npugraph_ex -> static_kernel -> super_kernel), silent zeroing under FULL_AND_PIECEWISE/310P, and FA3+FULL_DECODE_ONLY ValueError; (2) scheduler_cls Last-Writer-Wins slot overwrite pipeline with mutual-exclusion walls; (3) P-to-D Mooncake rank-alignment pipe illustrating TP_P % TP_D == 0, PP_D=1/PCP_D=1 lock, and GQA+C8 Layerwise bypass.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 564" width="900" height="564" role="img" aria-label="v0.34.0 跨子系统三大护栏机制图：图模式三级融合决策树、调度器单槽后写覆盖链与 P/D 分离秩对齐传输管线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>v0.34.0 跨子系统三大护栏：图融合决策树、调度器单槽后写链与 P/D 秩对齐管线</title>
+  <desc>Three v0.34.0 cross-subsystem guardrail mechanisms: (1) cudagraph_mode and HardwareProfile decision tree for 3-tier fusion (npugraph_ex -> static_kernel -> super_kernel), per-piece compilation and NONE reset, and FA3+FULL_DECODE_ONLY ValueError; (2) scheduler_cls Last-Writer-Wins slot overwrite pipeline with mutual-exclusion walls; (3) P-to-D Mooncake rank-alignment pipe illustrating TP_P % TP_D == 0, PP_D=1/PCP_D=1 lock, and GQA+C8 Layerwise bypass.</desc>
   <defs>
     <marker id="cg-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- ==================== ZONE 1: GRAPH FUSION DECISION TREE (y=12..216) ==================== -->
-  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">一、图模式 × 三级融合决策树（v0.30.0：整图保留阶梯 vs 默认模式静默清空 vs FA3 硬拦停）</text>
+  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">一、图模式 × 三级融合决策树（v0.34.0：分段编译保留设置，按硬件和模式检查）</text>
 
   <!-- Root Gate Node -->
   <rect x="16" y="68" width="172" height="114" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
@@ -34,33 +34,33 @@
 
   <!-- Branch 1 (Top Green): 3-Tier Dependency Staircase (y=42..96) -->
   <rect x="236" y="42" width="194" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="333" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">A2/A3/950 + 整图模式</text>
-  <text x="333" y="84" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">FULL / FULL_DECODE_ONLY</text>
+  <text x="333" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">A2/A3/950 · 常规编译</text>
+  <text x="333" y="84" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">整图或逐段编译</text>
 
   <line x1="430" y1="69" x2="446" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
   <rect x="448" y="45" width="124" height="48" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
   <text x="510" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">① npugraph_ex</text>
-  <text x="510" y="84" text-anchor="middle" font-size="12" fill="#4d5652">整图扩展前置</text>
+  <text x="510" y="84" text-anchor="middle" font-size="12" fill="#4d5652">编译路径</text>
 
   <line x1="572" y1="69" x2="590" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
   <rect x="592" y="45" width="128" height="48" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
   <text x="656" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">② static_kernel</text>
-  <text x="656" y="84" text-anchor="middle" font-size="12" fill="#4d5652">缺①抛 Assertion</text>
+  <text x="656" y="84" text-anchor="middle" font-size="12" fill="#4d5652">也可预热时编译</text>
 
   <line x1="720" y1="69" x2="738" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
   <rect x="740" y="45" width="144" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="812" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">③ super_kernel</text>
-  <text x="812" y="84" text-anchor="middle" font-size="12" fill="#065f56">随②省略自动开</text>
+  <text x="812" y="84" text-anchor="middle" font-size="12" fill="#065f56">省略时跟随②</text>
 
   <!-- Branch 2 (Middle Amber): Silent Zeroing Bypass (y=104..152) -->
   <rect x="236" y="104" width="324" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="398" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">NONE / PIECEWISE / 默认 FULL_AND_PIECEWISE</text>
+  <text x="398" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">NONE 或不支持的图模式</text>
   <text x="398" y="143" text-anchor="middle" font-size="12" fill="#4d5652">或 Atlas 300I DUO（310P 无整图融合能力位）</text>
 
   <line x1="560" y1="128" x2="588" y2="128" stroke="#c78300" stroke-width="1.8" marker-end="url(#cg-arr-a)"/>
   <rect x="592" y="104" width="292" height="48" rx="6" fill="#faeab8" stroke="#c78300" stroke-width="1.5"/>
   <text x="738" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">⚠ 三级全刷 False（310P 请求时打告警）</text>
-  <text x="738" y="143" text-anchor="middle" font-size="12" fill="#4d5652">950 在 v0.30.0 另静默关闭自研算子库</text>
+  <text x="738" y="143" text-anchor="middle" font-size="12" fill="#4d5652">950 具备自研算子库能力</text>
 
   <!-- Branch 3 (Bottom Red): Hard Abort Wall (y=162..210) -->
   <rect x="236" y="162" width="324" height="48" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
@@ -75,13 +75,13 @@
   <line x1="16" y1="224" x2="884" y2="224" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
 
   <!-- ==================== ZONE 2: SCHEDULER SINGLE-SLOT LWW OVERWRITE (y=234..372) ==================== -->
-  <text x="16" y="248" font-size="15.5" font-weight="700" fill="#17211f">二、单槽 scheduler_cls「后写覆盖前写」静默顶替链与互斥红墙（v0.30.0）</text>
+  <text x="16" y="248" font-size="15.5" font-weight="700" fill="#17211f">二、扩展调度器共用一个 scheduler_cls，后写覆盖前写（v0.34.0）</text>
 
   <!-- Slot Write 1 -->
   <rect x="16" y="262" width="256" height="104" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="28" y="284" font-size="13" font-weight="700" fill="#3a4f93">写槽 1 · 前序候选</text>
   <text x="28" y="306" font-size="12" fill="#17211f">重算调度（仅 D 端；P 端静默置假）</text>
-  <text x="28" y="327" font-size="12" fill="#17211f">DyntraLB（仅单机多 DP 解码端）</text>
+  <text x="28" y="327" font-size="12" fill="#17211f">重算可组合动态负载均衡</text>
   <text x="28" y="348" font-size="12" fill="#4d5652">ShortReqFirst（禁用于解码端）</text>
 
   <!-- Overwrite Arrow 1 -> 2 -->
@@ -90,11 +90,11 @@
 
   <!-- Slot Write 2 -->
   <rect x="314" y="262" width="260" height="104" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="326" y="284" font-size="13" font-weight="700" fill="#936300">写槽 2 · 中段顶替（v0.30/32rc）</text>
-  <text x="326" y="306" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#936300">ProfilingChunkScheduler</text>
-  <text x="326" y="328" font-size="12" fill="#17211f">静默顶掉前序重算调度器（须 PP&gt;1）</text>
+  <text x="326" y="284" font-size="13" font-weight="700" fill="#936300">第 2 步 · 未开重算时</text>
+  <text x="326" y="306" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#936300">dyntra_lb_config.enabled</text>
+  <text x="326" y="328" font-size="12" fill="#17211f">按异步开关选 DyntraLB 调度器</text>
   <rect x="326" y="338" width="236" height="20" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
-  <text x="444" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">红墙：⊥ DyntraLB / 均衡调度抛异常</text>
+  <text x="444" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">限单机多 DP 解码端，禁均衡调度</text>
 
   <!-- Overwrite Arrow 2 -> 3 -->
   <line x1="574" y1="304" x2="612" y2="304" stroke="#c78300" stroke-width="2.2" marker-end="url(#cg-arr-a)"/>
@@ -104,9 +104,9 @@
   <rect x="616" y="262" width="268" height="104" rx="8" fill="#faeab8" stroke="#c78300" stroke-width="1.8"/>
   <rect x="816" y="268" width="60" height="18" rx="4" fill="#c78300"/>
   <text x="846" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">最终胜出</text>
-  <text x="628" y="284" font-size="13" font-weight="700" fill="#936300">写槽 3 · 末位无条件覆写</text>
+  <text x="628" y="284" font-size="13" font-weight="700" fill="#936300">第 3 步 · 启用批作业调度时</text>
   <text x="628" y="306" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#17211f">BatchJobAwareScheduler</text>
-  <text x="628" y="328" font-size="12" fill="#17211f">无条件覆盖前述所有调度器类</text>
+  <text x="628" y="328" font-size="12" fill="#17211f">覆盖前序类，异步另选对应子类</text>
   <rect x="628" y="338" width="244" height="20" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
   <text x="750" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">红墙：⊥ ShortReqFirst 启动提前报错</text>
 
@@ -131,7 +131,7 @@
     <text x="200" y="470.5">P3</text>
   </g>
   <text x="28" y="502" font-size="12" font-weight="700" fill="#8f3229">✗ 禁 PP&gt;1 与 PCP&gt;1 同开</text>
-  <text x="28" y="522" font-size="12" fill="#4d5652">开 PCP&gt;1 须显式切 MRV2</text>
+  <text x="28" y="522" font-size="12" fill="#4d5652">MRV2 统一执行 PCP</text>
   <text x="28" y="542" font-size="12" fill="#4d5652">GQA 默认存 BF16 浮点缓存</text>
 
   <!-- Center: Mooncake Shard-Alignment & C8 Bypass Pipe (x=256..644) -->

@@ -1,6 +1,7 @@
 mode: native-svg
 id: onboarding-plate-five-dims
-caption: 五维配套拆解剖面与中文引线直标：四层软件栈 ABI 咬合、check_ascend_device_type 启动门禁与四大硬件族分流
+caption: >-
+  五维配套拆解剖面与中文引线直标：四层软件栈 ABI 咬合、check_ascend_device_type 启动门禁与四大硬件族分流
 size: [900, 668]
 pins:
   - source: "vllm-ascend@4fdaeb39:setup.py#L141-L165"
@@ -14,13 +15,17 @@ pins:
       - get_soc_version
       - device_type_from_runtime_soc
       - RuntimeError
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L160"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L186-L226"
     symbols:
       - NPUWorker
       - check_ascend_device_type
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L283-L387"
+  - source: "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L431-L577"
     symbols:
       - HardwareProfile
       - NPUWorker310
       - FP8_OPTIMIZED
       - CANN_MEGAMOE_MXFP
+  - source: "vllm-ascend@4fdaeb39:requirements.txt#L16-L41"
+    symbols: [torch-npu, triton-ascend]
+  - source: "vllm-ascend@4fdaeb39:Dockerfile#L17-L78"
+    symbols: [VLLM_TAG]

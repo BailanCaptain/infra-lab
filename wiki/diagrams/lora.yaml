@@ -6,5 +6,5 @@ size: [900, 520]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/lora/punica_npu.py#L16-L70'
     symbols: [PunicaWrapperNPU, LORA_CUSTOM_OPS, max_loras]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/lora/lora_ops.py#L30-L70'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/lora/lora_ops.py#L32-L73'
     symbols: [bgmv_shrink, bgmv_expand]

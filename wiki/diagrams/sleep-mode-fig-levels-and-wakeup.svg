@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 688" width="1160" height="688" role="img" aria-label="睡眠模式双层显存交接、分阶段唤醒与通信锚点协议时序：左侧对比主机内存与昇腾卡显存示意账及两条硬前提，右侧展示训练控制器、工作进程、睡眠分配器与额外清理管理器的四阶段交互" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（一级 vs 二级 · v0.30.0 基线）</title>
+  <title>睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（一级 vs 二级 · v0.34.0 基线）</title>
   <desc>Dual-panel T2 protocol diagram: left panel compares Host DRAM pinned backup vs proportional NPU HBM stacked bars (1 GiB = 22px) for Running, parallel Level 1 vs Level 2 sleep, and 2-stage wake_up plus expandable_segments and weight_nz_mode guardrails; right panel shows 4-actor vertical lifeline sequence with continuous lifecycle anchor bridge.</desc>
   <defs>
     <marker id="sm-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -20,7 +20,7 @@
   </defs>
 
   <!-- Header -->
-  <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（v0.30.0 基线）</text>
+  <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（v0.34.0 基线）</text>
   <text x="16" y="46" font-size="12.5" fill="#66716d">左侧为主机内存与昇腾卡显存示意账（1 GiB = 22 px）及两条硬前提；右侧为 4 角色休眠释放、训练借卡、分阶段唤醒与锚点桥接时序</text>
 
   <!-- ==================== LEFT PANEL: DUAL-PLANE MEMORY & GUARDRAILS ==================== -->

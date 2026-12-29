@@ -27,22 +27,24 @@ chapters:
   - '08'
 order: 35
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/netloader.md#L7-L98'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/netloader.md#L7-L98'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L102-L205'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L432-L725'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L435-L735'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L742-L780'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/utils.py#L24-L57'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/load.py#L25-L99'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/interaction/elastic.py#L315-L525'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L144-L280'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L106-L259'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L363-L505'
-  - 'vllm@ced6857a:vllm/config/load.py#L26-L49'
-  - 'vllm@ced6857a:vllm/distributed/device_communicators/shm_broadcast.py#L110-L165'
+  - 'vllm@62d4bc3c:vllm/config/load.py#L25-L47'
+  - 'vllm@62d4bc3c:vllm/distributed/device_communicators/shm_broadcast.py#L121-L177'
   - 'https://www.hiascend.com/doc_center/source/zh/canncommercial/900/API/hcclug/hcclenvref_07_0005.html'
   - 'https://github.com/vllm-project/vllm/pull/16226'
   - 'https://github.com/vllm-project/vllm/commit/6f0dd93801163a6418695c6dc0b43c516261f55a'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L72-L94'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L362-L371'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: cluster-infrastructure-and-storage
@@ -76,7 +78,7 @@ relations:
     kind: alternative-to
     note: 对比 NetLoader 直接开放监听端口与 RFork 租约归还后才发布为 seed 的生命周期保护
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 origin: gap
 ---
 
@@ -98,10 +100,10 @@ file: netloader-guide-intuition
 
 ## 新卡怎样接收这 10 字节的权重
 
-把几十上百 GiB 的数字从一张热卡直接搬进一张空卡，听起来很玄乎，其实和「按货单对暗号、排好队一箱箱搬进空货架」完全一样。在 `v0.30.0` 主基线下，单卡 `Qwen3-8B` 或多卡并行模型每对同分片进程都严格走完四步：
+把几十上百 GiB 的数字从一张热卡直接搬进一张空卡，听起来很玄乎，其实和「按货单对暗号、排好队一箱箱搬进空货架」完全一样。在 `v0.34.0` 主基线下，单卡 `Qwen3-8B` 或多卡并行模型每对同分片进程都严格走完四步：
 
 1. **先按配置搭好空货架，认准自己的分片编号**：新实例里每个负责执行模型的 **Worker**（挂载昇腾芯片的工作进程）先在本地显存里按模型结构建好同形状的参数空位。分布式通信里每个进程都有一个全局编号 **rank**（通信进程号），它和宿主机上看到的物理设备号是两回事——同构扩容时，新实例的 `rank 0` 只找旧实例的 `rank 0`，`rank k` 只找旧实例的 `rank k`，绝不跨分片错拿。
-2. **用常规网络发消息对暗号与核清单**：接收方先通过 **TCP**（传输控制协议，常规主机网络连接）连上供方开放的监听端口，报出四项身份信息：自己的 `rank`、模型路径精确字符串、**TP**（张量并行，把单个大矩阵拆给多卡合算，见 [张量并行](tensor-parallel.md)）大小和 **PP**（流水线并行，把模型不同层分给不同机器，见 [流水线并行](pipeline-parallel.md)）大小。在 `v0.30.0` 及后续版本中，只要两端走默认推理布局直传，供方还会同步核对缓存模式，并在握手应答里回传一份 **transfer manifest**（张量形状清单），让接收方在真正建高速通道之前先核对每个张量的名字和元素总数（自 `v0.34.0` 起进一步校验张量总数与顺序完全一致）。
+2. **用常规网络发消息对暗号与核清单**：接收方先通过 **TCP**（传输控制协议，常规主机网络连接）连上供方开放的监听端口，报出四项身份信息：自己的 `rank`、模型路径精确字符串、**TP**（张量并行，把单个大矩阵拆给多卡合算，见 [张量并行](tensor-parallel.md)）大小和 **PP**（流水线并行，把模型不同层分给不同机器，见 [流水线并行](pipeline-parallel.md)）大小。在 两版中，只要两端走默认推理布局直传，供方还会同步核对缓存模式，并在握手应答里回传一份 **transfer manifest**（张量形状清单），让接收方在真正建高速通道之前先核对每个张量的名字和元素总数（自 `v0.34.0` 起进一步校验张量总数与顺序完全一致）。
 3. **拉起临时双卡高速通道，按序直传并同步**：核对放行后，供需双方临时组建一个只含这 `2` 个进程的 **HCCL**（华为集合通信库，负责昇腾芯片间高速传数据）通信组，按照完全一致的参数遍历顺序，逐张量把数据直接发送进新卡显存。对于昇腾硬件常用的分形排布（**NZ**，面向矩阵计算单元的分块排布）张量，发送与接收两侧会自动先转成常规多维排布（**ND**）过通信通道，收到后再原地还原回 `NZ` 排布。全部张量发完后双方执行一次 **barrier**（双端同步栅栏，确保两边都收齐才撤掉临时通道），随后拆除这个临时通信组。
 4. **新卡落位后立刻开监听，接力喂下一批实例**：权重收齐的新实例不会干等着——它自己也会开放监听端口，摇身变成新的权重源。这样第一波扩容完成之后，第二波新实例就能同时从多台热实例分流拉取，把「单点读盘」变成「多点接力」。
 
@@ -131,12 +133,12 @@ $$V_{\text{payload}} = (2 \times 3 \times 1\text{ B}) + (2 \times 2\text{ B}) = 
 
 如果你把供方已经加工过一遍的权重原封不动发给接收方，而接收方又傻乎乎地再跑一遍加载后处理，矩阵就会被重复转置或二次加工，结果直接算歪。围绕 `INT8_CACHE`（默认均为 `"no"`），NetLoader 提供了三条处理路径：
 
-1. **默认 `INT8_CACHE="no"`（`v0.30.0` 及后续版本推荐：推理布局直传）**：供方做完加载后处理后，把卡上已经就绪的推理张量登记进形状清单，直接通过卡间网络发给接收方，接收方收齐后不再重复做加载后处理，按清单核对形状视图即可投入使用。这样**既省下了额外的原始权重显存副本，也省了接收端的后处理时间**（早期历史版本不含此直传协议，切勿跨大版本混接）。
+1. **默认 `INT8_CACHE="no"`（推荐：推理布局直传）**：供方做完加载后处理后，把卡上已经就绪的推理张量登记进形状清单，直接通过卡间网络发给接收方，接收方收齐后不再重复做加载后处理，按清单核对形状视图即可投入使用。这样**既省下了额外的原始权重显存副本，也省了接收端的后处理时间**（早期历史版本不含此直传协议，切勿跨大版本混接）。
 2. **`INT8_CACHE="hbm"`（显存保留原始 8 位副本）**：供方在量化后处理之前，先把命中 `INT8_CACHE_NAME`（按子串匹配参数名）筛选规则的原始 8 位整数参数另存一份在 NPU 显存 **HBM** 里；对外发权重时改发这份原始副本，接收方收齐后再自己跑加载后处理。代价是供方显存要额外扛一份原始参数占用（复制显存不足时会尝试降级到主机内存）。
 3. **`INT8_CACHE="dram"`（宿主机内存保留原始 8 位副本）**：把这份原始副本改存到 **DRAM**（宿主机内存，跨总线带宽边界见 [主机内存与大页](host-memory-and-hugepages.md)），省下了供方 NPU 显存的常驻占用，但每次给新实例发权重前都要先把数据从主机内存搬回 NPU 显存（即 **H2D**，主机到设备搬运），增加发送时延。
 
 除了缓存副本，还要算清三笔容易被忽略的运行代价：
-- **通信缓冲要按两倍留余量**：建立临时通信组需要预留额外片上显存。**CANN**（昇腾异构计算架构）9.0 文档中该环境变量的正确拼写是 `HCCL_BUFFSIZE`（默认 `200 MB`），每条通信域的收发缓冲合计按配置值的两倍计算，若通过域级配置覆盖则以域级为准。早期 `v0.30.0` / `v0.32.0rc` 指南里曾误拼成 `HCCL_BUFFERSIZE`，照抄不会生效。
+- **通信缓冲要按两倍留余量**：建立临时通信组需要预留额外片上显存。**CANN**（昇腾异构计算架构）9.0 文档中该环境变量的正确拼写是 `HCCL_BUFFSIZE`（默认 `200 MB`），每条通信域的收发缓冲合计按配置值的两倍计算，若通过域级配置覆盖则以域级为准。不要误写成 `HCCL_BUFFERSIZE`。
 - **后台发权重会和在线推理抢带宽**：供方用后台子线程一边发权重、一边继续接在线请求，但两者共用同一张 NPU 的显存带宽和通信链路；高并发下会产生带宽争用，若同时有多个新实例向同一个 rank 拉取，供方监听线程还会串行排队。
 - **接收端并不会省掉自己的权重显存**：新实例依然要把完整一份本分片权重保存在自己卡上，NetLoader 省的是「重复读共享存储的时间」，不是显存容量。
 
@@ -170,17 +172,19 @@ file: netloader-guide-fig-p2p-broadcast
 
 ## 如何定位分片配对和传输故障
 
-上线前建议先用 [推理工作台](#/tools) 核对启动参数、端口范围与四版本行为边界；若扩容期出现握手拒收、清单失配或回退读盘，可结合日志对照 [推理排障总纲](inference-troubleshooting.md) 定位。下表汇总了五个阶段的真实错误边界与常见误区：
+上线前建议先用 [推理工作台](#/tools) 核对启动参数、端口范围与版本行为边界；若扩容期出现握手拒收、清单失配或回退读盘，可结合日志对照 [推理排障总纲](inference-troubleshooting.md) 定位。下表汇总了五个阶段的真实错误边界与常见误区：
 
 | 场景与典型误区 | 真实运行时行为与代码门禁 | 推荐处理与验证动作 |
 | --- | --- | --- |
 | 装了插件就自动走网络加载？ | 错。插件注册只让加载器可选（见 [平台插件注册](platform-plugin-registration.md)），必须显式传 `--load-format netloader`；未配 `SOURCE` 的首个供方会正常打印提示并走读盘 | 首个冷启动实例不配 `SOURCE` 作为初始权重源，后续扩容实例再填供方地址 |
 | 外层配置格式写错或漏写 `"sources"` 键 | `--model-loader-extra-config` 不是 **JSON**（键值对文本配置）对象时构造阶段直接抛 `RuntimeError`；匹配了 `device_id` 却漏写 `"sources"` 键会在进入异常捕获前直接抛 `KeyError` | 配置务必写成标准 JSON 对象，每条来源对象同时保留 `device_id` 与列表型 `sources` |
-| 握手失败 vs 卡间传输失败，都会重试下一候选吗？ | **不会！** 仅在 TCP 握手连接或校验失败时继续轮询同一 rank 的下一个候选源；一旦选定供方并结束握手（包括在建 HCCL 前的张量清单校验阶段、以及进入 HCCL 传输后的任意失败），**均不再试剩余候选**，直接清理显存快照并回退 `DefaultModelLoader`（`v0.30.0` 保留 `enable_multithread_load` 等 `3` 项多线程读盘键），且主模型回退后草稿通道自动跳过网络直传 | 为高可用配置多个候选地址应对供方下线，同时把磁盘多线程加载参数一起配好兜底 |
+| 握手失败 vs 卡间传输失败，都会重试下一候选吗？ | **不会！** 仅在 TCP 握手连接或校验失败时继续轮询同一 rank 的下一个候选源；一旦选定供方并结束握手（包括在建 HCCL 前的张量清单校验阶段、以及进入 HCCL 传输后的任意失败），**均不再试剩余候选**，直接清理显存快照并回退 `DefaultModelLoader`（`v0.34.0` 保留 `enable_multithread_load` 等 `3` 项多线程读盘键），且主模型回退后草稿通道自动跳过网络直传 | 为高可用配置多个候选地址应对供方下线，同时把磁盘多线程加载参数一起配好兜底 |
 | 开启专家动态负载均衡（`EPLB`）时叠加 NetLoader | 在 `v0.34.0` 与 `main` 中，由于 `EPLB` 在线重绑专家权重会使供方清单失效，入口检测到 `enable_eplb=True` 会**直接禁用网络直传并自动回退读盘** | 开启 `EPLB` 的 MoE 集群预期会走本地/共享读盘，不要误判为网络故障 |
 | 照抄旧教程加 `VLLM_SLEEP_WHEN_IDLE=1` 或 `HCCL_BUFFERSIZE` | `VLLM_SLEEP_WHEN_IDLE` 已在上游 PR #28053 中删除并改由 **ZeroMQ**（轻量消息队列）通知等待；缓冲变量正确拼写是 `HCCL_BUFFSIZE`（按收发两倍计） | 删掉过时的空闲等待环境变量；按实测通信域数用 `HCCL_BUFFSIZE` 与 `--gpu-memory-utilization` 留足余量 |
 | `MODEL` 能给不同路径起别名 / `CONFIG_FILE` 会合并命令行参数？ | 均不成立。握手实际比对的是 `model_config.model` 精确路径字符串而非 `MODEL`；`CONFIG_FILE` 读到非空 JSON 对象会**整份替换**命令行配置（不逐键合并），读失败或为 `null` 才回退命令行 | 供需两端保持完全一致的模型路径挂载点；使用配置文件时把全部所需字段写全 |
 | 服务启动成功 = P2P 加载成功？ | 错。网络拉取失败后会自动回退读盘并把服务拉起来；且供方监听启动失败不影响供方自身推理 | 必须核对 `Netloader P2P load time` 与回退告警日志，并用 **temperature=0**（贪心采样）比对供需两端输出一致性 |
+
+官方已测模型包括 `Deepseek-V4-Flash-w8a8-mtp`。传输前的量化处理兼容 `quant_method` 与 `_quant_method` 两种属性名。回退读盘时只在包装器提供 `cleanup()` 时清理编译钩子。遇到 EPLB 导致的主动回退，先核对部署条件，再查网络。
 
 ## 对照源码
 
@@ -188,7 +192,7 @@ file: netloader-guide-fig-p2p-broadcast
 
 用 `--load-format netloader` 显式选中加载器（默认加载格式仍为 `"auto"`），参数通过 JSON 字符串传入 `--model-loader-extra-config`（不属于 `additional_config`）。`--port` 是对外推理服务端口，`LISTEN_PORT` 才是权重监听基础端口。
 
-下面以 `v0.30.0` 主基线的单卡 `Qwen3-8B` 展示供需两端的标准配置形式（假定两进程各占一张独立 NPU 且挂载相同路径 `/models/Qwen3-8B`，未开启草稿模型；`<供方IP>` 替换为供方实际地址，不含已废弃的 `VLLM_SLEEP_WHEN_IDLE=1`）：
+下面以 `v0.34.0` 主基线的单卡 `Qwen3-8B` 展示供需两端的标准配置形式（假定两进程各占一张独立 NPU 且挂载相同路径 `/models/Qwen3-8B`，未开启草稿模型；`<供方IP>` 替换为供方实际地址，不含已废弃的 `VLLM_SLEEP_WHEN_IDLE=1`）：
 
 ```bash
 # 供方（初始权重源）：物理卡 0；不配 SOURCE，先从磁盘加载并在 19000 端口监听
@@ -204,7 +208,7 @@ vllm serve /models/Qwen3-8B --tensor-parallel-size 1 --enforce-eager \
   --model-loader-extra-config '{"SOURCE":[{"device_id":0,"sources":["<供方IP>:19000"]}],"LISTEN_PORT":20000}'
 ```
 
-| 配置字段 | 默认值与 `v0.30.0` 实际代码行为 |
+| 配置字段 | 默认值与 `v0.34.0` 实际代码行为 |
 | --- | --- |
 | `SOURCE` | 默认无来源；数组元素含 `device_id`（对应 `torch.distributed.get_rank()`）与候选地址列表 `sources`，未匹配或为空则走默认读盘 |
 | `MODEL` | 默认取模型路径并用于日志；握手与服务端实际比对 `model_config.model` 精确路径，不能靠它给不同路径起别名 |
@@ -216,24 +220,24 @@ vllm serve /models/Qwen3-8B --tensor-parallel-size 1 --enforce-eager \
 
 ### 会报什么错
 
-下表列出 `v0.30.0`（`c09d3e20`）加载器构造、握手、清单校验与收发阶段的精确日志与源码定位：
+下表列出 `v0.34.0`（`4fdaeb39`）加载器构造、握手、清单校验与收发阶段的精确日志与源码定位：
 
-| 日志或异常原文 | 文件与行号（`c09d3e20`） | 触发条件与后续行为 |
+| 日志或异常原文 | 文件与行号（`4fdaeb39`） | 触发条件与后续行为 |
 | --- | --- | --- |
 | `NetLoader requires --model-loader-extra-config to be a JSON object.` | `netloader.py:132–135` | 外层额外配置不是字典，构造阶段直接抛 `RuntimeError`，尚未进入回退 |
 | `CONFIG_FILE not found` / `CONFIG_FILE is not a valid JSON file` | `netloader.py:143–145` | 配置文件缺失或 JSON 解码失败，打印错误后回退读取命令行配置 |
-| `Did not get valid source info, use DefaultModelLoader` | `netloader.py:485` | 当前 rank 无有效来源；首个冷启动供方也会正常打印此告警并读盘 |
+| `Did not get valid source info, use DefaultModelLoader` | `netloader.py:495` | 当前 rank 无有效来源；首个冷启动供方也会正常打印此告警并读盘 |
 | `Received int8_cache ... does not consist with this server ...` / `Received data ... does not consist with this server ...` | `interaction/elastic.py:466, 487` | 缓存模式或 rank/路径/TP/PP 不一致，供方拒收，接收方续试下一候选地址 |
-| `Processed-layout P2P send requires registered transfer items.` | `executor/elastic_load.py:269–273` | 推理布局直传发送前未登记张量清单，抛出 `RuntimeError` |
-| `[netloader_p2p] abort recv before HCCL due to numel/manifest mismatch` | `executor/elastic_load.py:439–445` | 建 HCCL 前清单元素数（`v0.34.0+` 含总数与键序）不匹配，中止接收返回失败 |
-| `[netloader_p2p] recv failed ...` / `Netloader load failed, fallback to DefaultModelLoader` | `executor/elastic_load.py:472, 516`、`netloader.py:559–563` | 建组、传输或视图重整失败，回收失败模型显存后回退 `DefaultModelLoader` |
-| `Failed to start Netloader server for rank: %s, details: %s` | `netloader.py:714` | 监听绑定或服务构造失败；本实例已加载权重继续提供推理，但不对外供权 |
+| `Processed-layout P2P send requires registered transfer items.` | `executor/elastic_load.py:249` | 推理布局直传发送前未登记张量清单，抛出 `RuntimeError` |
+| `[netloader_p2p] abort recv before HCCL due to numel/manifest mismatch` | `executor/elastic_load.py:419–420` | 建 HCCL 前清单元素数（`v0.34.0` 含总数与键序）不匹配，中止接收返回失败 |
+| `[netloader_p2p] recv failed ...` / `Netloader load failed, fallback to DefaultModelLoader` | `executor/elastic_load.py:451, 495`、`netloader.py:570` | 建组、传输或视图重整失败，回收失败模型显存后回退 `DefaultModelLoader` |
+| `Failed to start Netloader server for rank: %s, details: %s` | `netloader.py:724` | 监听绑定或服务构造失败；本实例已加载权重继续提供推理，但不对外供权 |
 
 接收成功时外层打印 `Netloader P2P load time: %s, device_id: %s, group: %s`（`load.py:90–95`），主模型匹配 `device_id` 却漏写 `"sources"` 键的访问位于 `try` 之外（`load.py:55`）会直接抛 `KeyError`。
 
 ### 源码位置与核验索引
 
-- **官方指南、默认格式与空闲等待演进**：`v0.30.0` 官方指南的配置表、草稿端口上界及已测模型列表（`DeepSeek-V3.1-w8a8-mtp`、`Deepseekv4-flash-w8a8-mtp`、`DeepSeek-V4-Pro-w4a8`、`GLM-5.1-w4a8`、`GLM-5.1-w8a8`）见 [S1]；上游 vLLM 默认 `load_format="auto"` 见 [C10]；`VLLM_SLEEP_WHEN_IDLE` 由 PR #16226 引入 [S13]、由提交 `6f0dd938`（PR #28053）删除并改用 ZeroMQ 通知等待 [S14][C11]；CANN 9.0 `HCCL_BUFFSIZE` 默认 `200 MB`、收发双倍缓冲与域级覆盖规则见 [S12]。
+- **官方指南、默认格式与空闲等待演进**：`v0.34.0` 官方指南的配置表、草稿端口上界及已测模型列表（`DeepSeek-V3.1-w8a8-mtp`、`Deepseek-V4-Flash-w8a8-mtp`、`DeepSeek-V4-Pro-w4a8`、`GLM-5.1-w4a8`、`GLM-5.1-w8a8`）见 [S1]；上游 vLLM 默认 `load_format="auto"` 见 [C10]；`VLLM_SLEEP_WHEN_IDLE` 由 PR #16226 引入 [S13]、由提交 `6f0dd938`（PR #28053）删除并改用 ZeroMQ 通知等待 [S14][C11]；CANN 9.0 `HCCL_BUFFSIZE` 默认 `200 MB`、收发双倍缓冲与域级覆盖规则见 [S12]。
 - **核心加载、回退保留与端口逻辑**：`ModelNetLoaderElastic` 的配置解析、`_is_draft_model`、草稿强制 `hbm`、失败快照回收、显式/随机端口与 `+10000` 校验及供方监听启动见 `netloader.py` [C2][C3]；`revert_to_default` 与 `disk_fallback_loader_extra_config` 保留 `enable_multithread_load` / `num_threads` / `enable_weights_track` 三项键见 `netloader.py` 与 `utils.py` [C4][C5]；`elastic_load` 的来源筛选与耗时日志见 `load.py` [C6]。
 - **握手清单与卡间传输执行**：`ElasticServer` 的 `int8_cache` 正则筛选、TCP 四项身份与缓存模式核对及 `JOIN_ACK` 携带 `transfer_shapes` 清单见 `interaction/elastic.py` [C7]；推理布局张量登记、元素数核对、非连续视图重整与未登记异常见 `executor/elastic_load.py` [C8]；`P2PLoad.load` 的 `ND/NZ` 临时转换、2 进程临时 HCCL 组收发、`barrier` 同步与清理见 `executor/elastic_load.py` [C9]。
 - **推导与待核边界**：开篇 `120 GiB / 10 GiB/s / 20 实例` 扩容惊群算术与 `[2, 3]` INT8 + `[2]` FP16 合计 `10 B` 传输量为教学示意静态推导 [D]；待核：实机集群下不同规模模型（`Qwen3-8B` / `Qwen3-30B-A3B`）的 NetLoader 逐阶段实测耗时对比、供方在线推理并发时的带宽干扰幅度，以及多通信域叠加后的实际片上显存峰值尚缺真机基准数据 [I]。

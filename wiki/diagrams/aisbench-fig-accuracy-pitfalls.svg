@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 448" width="900" height="448" role="img" aria-label="AISBench 与 EvalScope 精度基线四类高频掉点陷阱图解：长思维链截断、未剥离思考标签、小样本采样起伏与镜像环境变量分流" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>精度评测四类非算子掉点陷阱可视化自检板</title>
-  <desc>Four accuracy-drop pitfalls: CoT truncation bar vs max_model_len > 35000, think-tag regex false extraction vs extract_non_reasoning_content, AIME 2024 small-sample variance temp=0.6 vs temp=0, and VLLM_USE_MODELSCOPE vs HF_ENDPOINT routing</desc>
+  <desc>Four accuracy-drop pitfalls: CoT truncation bar vs max_model_len ≥ 35000, think-tag regex false extraction vs extract_non_reasoning_content, AIME 2024 small-sample variance temp=0.6 vs temp=0, and VLLM_USE_MODELSCOPE vs HF_ENDPOINT routing</desc>
   <defs>
     <marker id="ap-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
@@ -21,7 +21,7 @@
   <line x1="244" y1="96" x2="244" y2="136" stroke="#b54237" stroke-width="2.4"/>
   <text x="252" y="121" font-size="13" font-weight="700" fill="#8f3229">被截断 → 无答案</text>
   <!-- Good bar -->
-  <text x="30" y="158" font-size="13" fill="#065f56">✓ 上下文上限 &gt; 35000 · 输出上限 32768</text>
+  <text x="30" y="158" font-size="13" fill="#065f56">✓ 上下文上限 ≥ 35000 · 输出上限 32768</text>
   <rect x="30" y="166" width="60" height="24" rx="3" fill="#e8edff" stroke="#4c65b6"/>
   <text x="60" y="183" text-anchor="middle" font-size="13" fill="#3a4f93">输入</text>
   <rect x="92" y="166" width="224" height="24" rx="3" fill="#fff4cf" stroke="#c78300"/>

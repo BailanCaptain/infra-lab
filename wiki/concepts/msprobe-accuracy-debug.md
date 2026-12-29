@@ -31,19 +31,20 @@ chapters:
   - '08'
 order: 7
 sources:
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L170'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L240-L310'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L170'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L240-L310'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L45'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1313-L1340'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L350-L375'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L430-L450'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L379-L393'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L102-L189'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L556-L565'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1674-L1687'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L341-L409'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L433-L449'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L127-L226'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L624-L642'
   - 'https://gitcode.com/Ascend/msprobe'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L808-L818'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: inference-correctness-troubleshooting
@@ -62,7 +63,7 @@ relations:
     kind: builds-on
     note: 一代与二代执行器在模型加载与采样出口均内建了等价的 msprobe 启停钩子
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-29'
 ---
 
 假设你已经顺着 [输出异常排查](inference-correctness-troubleshooting.md) 排除了聊天模板、分词器和随机采样的干扰——喂给 CPU/GPU 标杆与昇腾 NPU 的 **token ID（词元编号）** 一模一样，采样也锁死为贪心解码（`temperature=0`），但 NPU 依然吐出乱码、出现 `NaN/Inf`（无效数值或无穷大），或者在 [AISBench / EvalScope](aisbench-and-evalscope.md) 评测集上相比标杆大幅掉点。
@@ -95,11 +96,11 @@ file: msprobe-fig-layer-isolation
 
 | 工具 | 适用场景与阶段 | 它帮你回答什么问题 | 运行开销与使用副作用 |
 |---|---|---|---|
-| **Runtime Guard（在线异常守卫）** | 生产环境实时监控（`v0.32.0rc+` 起合入二代执行器 MRV2，默认关闭，支持 `runtime_config.json` 热更新） | 在线捕获**偶发性**重复生成（`token_repeat`）、非有限 `logits`（`logits_finite`）与投机接受率异常（`spec_acceptance`）；默认仅落盘结构化报告（`save_sensitive_info=false` 不保存原始提示词/词元，`dump.auto_max_times=0` 不自动转储 KV），显式开启配额后才可转储最后 PP 阶段的 KV 切片（`dump_kv`） | 检测关闭时开销近乎为零；不改动模型执行路径，但仅覆盖最后 PP 阶段且止于请求/KV 级，不拆解单层内部算子 |
-| **`batch_invariant`（批不变确定性模式）** | 离线对照实验（`v0.30.0` 起支持 `VLLM_BATCH_INVARIANT=1` 及 `rl_config.enable_batch_invariant` 联动，需已安装开源算子编译器 Triton 或昇腾原生 AscendC 批不变算子库） | 判断异常是否源于**并发批大小或请求排布变化引发的浮点累加顺序漂移**（原理见[批不变性](batch-invariance.md)） | 会强制关闭权重分形排布（`weight_nz_mode=0`）并让 `enable_custom_op()` 返回 `False`（同步关掉受该门禁控制的 `vllm_ascend_C` 自定义核），吞吐会下降；打开后若恢复正常，须继续拆分究竟是批漂移还是自定义核缺陷 |
-| **`msprobe` 逐层精度比对** | 离线隔离环境精确定位（`v0.30.0` 在初代 MRV1 与二代 MRV2 均内建钩子，`v0.32.0rc` 默认切 MRV2 且 V1 迁至 `worker/v1/` 兜底，`v0.34.0+` 物理移除 V1 由 MRV2 唯一承接） | 针对**单条能稳定复现的错题**，逐模块（`L0`）或逐算子（`L1`/`mix`）抓统计摘要与原始张量，与标杆逐站比对锁定**第一处分歧算子** | 磁盘与推理耗时开销大，严禁直接开在生产高并发节点；须用单条固定请求、关闭干扰特性后在隔离环境运行 |
+| **Runtime Guard（在线异常守卫）** | 生产环境实时监控（运行在 MRV2 上，默认关闭，支持 `runtime_config.json` 热更新） | 在线捕获**偶发性**重复生成（`token_repeat`）、非有限 `logits`（`logits_finite`）与投机接受率异常（`spec_acceptance`）；默认仅落盘结构化报告（`save_sensitive_info=false` 不保存原始提示词/词元，`dump.auto_max_times=0` 不自动转储 KV），显式开启配额后才可转储最后 PP 阶段的 KV 切片（`dump_kv`） | 检测关闭时开销近乎为零；不改动模型执行路径，但仅覆盖最后 PP 阶段且止于请求/KV 级，不拆解单层内部算子 |
+| **`batch_invariant`（批不变确定性模式）** | 离线对照实验（支持 `VLLM_BATCH_INVARIANT=1` 及 `rl_config.enable_batch_invariant` 联动，需已安装开源算子编译器 Triton 或昇腾原生 AscendC 批不变算子库） | 判断异常是否源于**并发批大小或请求排布变化引发的浮点累加顺序漂移**（原理见[批不变性](batch-invariance.md)） | 会强制关闭权重分形排布（`weight_nz_mode=0`）并让 `enable_custom_op()` 返回 `False`（同步关掉受该门禁控制的 `vllm_ascend_C` 自定义核），吞吐会下降；打开后若恢复正常，须继续拆分究竟是批漂移还是自定义核缺陷 |
+| **`msprobe` 逐层精度比对** | 离线隔离环境精确定位（MRV2 按图模式选择采集后端） | 针对**单条能稳定复现的错题**，逐模块（`L0`）或逐算子（`L1`/`mix`）抓统计摘要与原始张量，与标杆逐站比对锁定**第一处分歧算子** | 磁盘与推理耗时开销大，严禁直接开在生产高并发节点；须用单条固定请求、关闭干扰特性后在隔离环境运行 |
 
-顺着这套分层分工，现场排障只要走三步：第一，在 `v0.32.0rc+` 线上集群先开 **Runtime Guard** 抓出偶发异常的请求报告定位触发条件（如需保留原始输入词元或转储最后 PP 阶段 KV，须按需显式打开 `save_sensitive_info` 与 `dump_kv` 限额；`v0.30.0` 基线则直接从离线受控复现起步）；第二，在隔离测试机分别跑 `--enforce-eager`（关图模式）和 `VLLM_BATCH_INVARIANT=1` 做对照，几分钟就能切分出问题是否与整图捕获、自定义核或批形状有关；第三，一旦拿到**单条请求稳定必现**的最小样本，就祭出 **`msprobe`** 逐层定位首个分歧算子。
+顺着这套分层分工，现场排障只要走三步：第一，在 线上集群先开 **Runtime Guard** 抓出偶发异常的请求报告定位触发条件（如需保留原始输入词元或转储最后 PP 阶段 KV，须按需显式打开 `save_sensitive_info` 与 `dump_kv` 限额）；第二，在隔离测试机分别跑 `--enforce-eager`（关图模式）和 `VLLM_BATCH_INVARIANT=1` 做对照，几分钟就能切分出问题是否与整图捕获、自定义核或批形状有关；第三，一旦拿到**单条请求稳定必现**的最小样本，就祭出 **`msprobe`** 逐层定位首个分歧算子。
 
 ## 逐算子模式与图模式如何接入，以及由粗到细四步定位法
 
@@ -110,12 +111,12 @@ file: msprobe-fig-layer-isolation
 - **逐算子模式（`--enforce-eager`）像人工逐行单步执行**：Python 每跑一步调度迭代，都会把算子逐个下发到 NPU，因此 `PrecisionDebugger` 可以从容地在每一步真实推理前启动、推理后收尾，完整支持按迭代步 `step`、起止范围 `scope`、算子清单 `list`、异步落盘 `async_dump` 和动态开关 `dump_enable` 做精细过滤。
 - **图模式（ACL Graph）像把整段算子录制成一份固定录像带反复回放**：引擎在加载完权重（`load_model()`）后就会提前把计算图录下来，运行时 NPU 直接按图回放，不再每步回到 Python 逐个调算子。因此图模式必须换用 `AclGraphDumper`，而且要在**图捕获开始前**提前启动插桩；相应地，回放期无法按 `step`、`scope`、`async_dump` 或 `dump_enable` 动态启停，只能靠 `list` 收窄需要抓取的算子名。
 
-在 `v0.30.0` 基线下，初代执行器（MRV1）与二代执行器（[Model Runner V2](model-runner-v2.md)，跨版本代际演进见文末「对照源码 · [版本差异](#版本差异)」）均已对等接入这两套后端：
+昇腾统一经 [Model Runner V2](model-runner-v2.md) 接入两套后端，选择依据是实际图模式。
 
 | 执行器与模式组合 | 所需安装包 | 实例化的调试器 | 启停时机与过滤边界 |
 |---|---|---|---|
-| **MRV1 / MRV2 + 逐算子模式**（`--enforce-eager`） | 标准 `pip install mindstudio-probe`（须 `>= v26.2.0`） | `PrecisionDebugger` | 每个真实调度步执行一轮 `start → forward → stop → step`，在 `sample_tokens()` / `pool()` 等出口收尾；完整支持 `step`、`async_dump`、`scope`、`list`、`dump_enable` |
-| **MRV1 / MRV2 + 图模式**（`FULL` / `FULL_DECODE_ONLY` / `PIECEWISE`） | 须从 `msprobe` 源码执行 `python3 build.py -e include-mod=aclgraph_dump -e no-check=true` 编译并安装 `.whl` | `AclGraphDumper` | 在 `load_model()` 末尾、**图捕获开始前**提前启动插桩；**不支持** `step`、`async_dump`、`scope`、`dump_enable` 四项，仅靠 `list` 收窄算子 |
+| **MRV2 + 逐算子模式**（`--enforce-eager`） | 标准 `pip install mindstudio-probe`（须 `>= v26.2.0`） | `PrecisionDebugger` | 每个真实调度步执行一轮 `start → forward → stop → step`，在 `sample_tokens()` / `pool()` 等出口收尾；完整支持 `step`、`async_dump`、`scope`、`list`、`dump_enable` |
+| **MRV2 + 图模式**（`FULL` / `FULL_DECODE_ONLY` / `PIECEWISE`） | 须从 `msprobe` 源码执行 `python3 build.py -e include-mod=aclgraph_dump -e no-check=true` 编译并安装 `.whl` | `AclGraphDumper` | 在 `load_model()` 末尾、**图捕获开始前**提前启动插桩；**不支持** `step`、`async_dump`、`scope`、`dump_enable` 四项，仅靠 `list` 收窄算子 |
 
 选定后端后，千万不要一上来就对整张模型开 `task: "tensor"`，走完下面由粗到细的四步法即可把几十层模型收敛到单个算子：
 
@@ -176,7 +177,7 @@ tensorboard --logdir /data/msprobe_dump/vis_out --bind_all --port 6006
 |---|---|---|
 | `--additional-config` 同时传入 `dump_config` 与 `dump_config_path` | `ValueError: Only one of additional_config.dump_config_path or additional_config.dump_config can be set.` | 仅保留其中一项，推荐直接传内联 `dump_config` |
 | 开启图模式但仅用 `pip install mindstudio-probe` 安装标准包 | `RuntimeError: Failed to import AclGraphDumper from msprobe.` | 加 `--enforce-eager` 退回 `PrecisionDebugger`，或执行 `python3 build.py -e include-mod=aclgraph_dump -e no-check=true` 源码编译安装 |
-| `v0.30.0+` 下安装的 `mindstudio-probe` 版本低于 `v26.2.0` | `TypeError: PrecisionDebugger.start() got an unexpected keyword argument 'scheduled_tokens'` | 升级 `mindstudio-probe >= v26.2.0` 以匹配新版每步 `scheduled_tokens` 传参 |
+| `v0.34.0+` 下安装的 `mindstudio-probe` 版本低于 `v26.2.0` | `TypeError: PrecisionDebugger.start() got an unexpected keyword argument 'scheduled_tokens'` | 升级 `mindstudio-probe >= v26.2.0` 以匹配新版每步 `scheduled_tokens` 传参 |
 | 需退回逐算子模式却误留图捕获模式 | `RuntimeError: Please enforce eager mode` | 重启 `vllm serve` 并显式追加 `--enforce-eager` |
 
 ## 图转储扩展、过滤配置与批不变对照边界
@@ -187,15 +188,17 @@ tensorboard --logdir /data/msprobe_dump/vis_out --bind_all --port 6006
 | **“单卡调试时，`dump_config` 里把 `rank` 写成 `[0]` 更保险”** | 官方指南明确要求单卡非分布式任务必须把 `"rank"` 设为 `[]`（空列表）；误填 `[0]` 会导致数据被全部过滤、目录为空 | 单卡一律填 `"rank": []`；多卡分布式需要所有卡落盘时再按卡号配置并确认各节点目录可写 |
 | **“打开 `VLLM_BATCH_INVARIANT=1` 后回答恢复正常，说明只是浮点随机漂移，不是算子 bug”** | 该开关除了启用确定性规约核并强制 `weight_nz_mode=0`，还会让 `enable_custom_op()` 返回 `False`，同步禁掉 `vllm_ascend_C` 自定义核 | 务必再做「单独关闭自定义核」与「仅改批大小」的拆开对照，避免把自定义核缺陷误判为浮点抖动 |
 | **“切第二轮抓真实张量时，只把顶层 `task` 改成 `tensor` 就行”** | `msprobe` 按顶层 `task` 名读取同名子配置块；若下方键名仍保留 `"statistics"`，圈定单层的 `scope` / `list` 过滤会失效或触发全量落盘 | 改 `"task": "tensor"` 时同步把子字典键名替换为 `"tensor": {"scope": [...], "list": [...], "data_mode": ["all"]}` |
-| **“在线上高并发生产节点直接挂 `msprobe` 等复现”** | 逐层转储会大幅拖慢推理并迅速写爆磁盘，且多请求混批会让张量步序交错难以对齐 | `v0.32.0rc+` 线上偶发异常先用 **Runtime Guard** 拦样本和 KV 现场，或先按[推理排障总纲](inference-troubleshooting.md)锁定首错卡，拿到单条稳定复现样本后再在隔离环境开 `msprobe` |
-| **“`scope` 只填一个算子名，或者旧版 `mindstudio-probe` 报错”** | `scope` 必须传入首尾成对的两个名称（不能只填单元素）；`v0.30.0+` 每步向 `PrecisionDebugger.start()` 传入 `scheduled_tokens`，低于 `v26.2.0` 会直接报 `TypeError` | 单算子精确过滤改用 `"list"`（或 `"level": "mix"` + `"list"`），并将 `mindstudio-probe` 升级到 `>= v26.2.0` |
+| **“在线上高并发生产节点直接挂 `msprobe` 等复现”** | 逐层转储会大幅拖慢推理并迅速写爆磁盘，且多请求混批会让张量步序交错难以对齐 | 线上偶发异常先用 **Runtime Guard** 拦样本和 KV 现场，或先按[推理排障总纲](inference-troubleshooting.md)锁定首错卡，拿到单条稳定复现样本后再在隔离环境开 `msprobe` |
+| **“`scope` 只填一个算子名，或者旧版 `mindstudio-probe` 报错”** | `scope` 必须传入首尾成对的两个名称（不能只填单元素）；`v0.34.0+` 每步向 `PrecisionDebugger.start()` 传入 `scheduled_tokens`，低于 `v26.2.0` 会直接报 `TypeError` | 单算子精确过滤改用 `"list"`（或 `"level": "mix"` + `"list"`），并将 `mindstudio-probe` 升级到 `>= v26.2.0` |
+
+做批不变对照时，检查 torch-npu ≥ 2.10.0.post7、CANN ≥ 9.2.0。两版均调用 `set_deterministic_level(3)`，注册算子时先拆分 `npu_add_rms_norm`。因此一次开关实验还改变了算子路径，不能直接据此定位某个融合核。
 
 ## 对照源码
 
 ### 源码位置
 
-四版本（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）MRV1 → MRV2 钩子收敛、Runtime Guard 在线异常守卫与 `batch_invariant` 切至 `set_deterministic_level(3)` 演进见上方版本切片；下述基线源码与文档均核验自 `v0.30.0`：
+两版的 MRV2 都在模型运行器内控制采集的开始与结束。
 
-- **配置落盘与双后端启停（`v0.30.0`）**：`AscendConfig._resolve_dump_config_path` 强制校验 `dump_config` 与 `dump_config_path` 互斥，并将内联字典写入 `.vllm_ascend/msprobe/msprobe_dump_config.json`[C4]。在 `v0.30.0` 基线的 MRV1（`model_runner_v1.py`）[C6] 与 MRV2（`worker/v2/model_runner.py`）[C7][C8] 中，当 `cudagraph_mode == CUDAGraphMode.NONE` 时实例化 `PrecisionDebugger`，每真实调度步传入 `scheduled_tokens` 启动并在 `sample_tokens()` / `pool()` 等出口调 `_finalize_dump_data()` 收尾；开启图模式则导入 `AclGraphDumper` 并在 `load_model()` 末尾、图捕获前提前启动。
-- **采集级别、可视化比对与批不变联动（`v0.30.0`）**：官方 `msprobe_guide.md` 与上游仓库定义了 `L0`/`L1`/`mix` 三级粒度、图模式源码构建命令、Eager 与图模式字段支持表、单卡 `rank: []`、`mindstudio-probe >= v26.2.0` 要求，以及 `msprobe graph_visualize` 与 TensorBoard（`tb_graph_ascend`）双侧可视化比对命令[S1][S2][S11]。`RLConfig.apply()` 在 `rl_config.enabled` 与 `enable_batch_invariant` 同时开启时设置 `VLLM_BATCH_INVARIANT=1` 并强制 `weight_nz_mode=0`[C5]；`init_batch_invariance()` 在 Triton 或 AscendC 批不变核就绪时覆写确定性环境并注册批不变算子[S3][C9]，同时 `enable_custom_op()` 返回 `False` 禁用 `vllm_ascend_C` 自定义核[C10]。
+- **配置落盘与双后端启停（`v0.34.0`）**：`AscendConfig._resolve_dump_config_path` 强制校验 `dump_config` 与 `dump_config_path` 互斥，并将内联字典写入 `.vllm_ascend/msprobe/msprobe_dump_config.json`[C4]。在 MRV2 [C6]（`worker/v2/model_runner.py`）[C7][C8] 中，当 `cudagraph_mode == CUDAGraphMode.NONE` 时实例化 `PrecisionDebugger`，每真实调度步传入 `scheduled_tokens` 启动并在 `sample_tokens()` / `pool()` 等出口调 `_finalize_dump_data()` 收尾；开启图模式则导入 `AclGraphDumper` 并在 `load_model()` 末尾、图捕获前提前启动。
+- **采集级别、可视化比对与批不变联动（`v0.34.0`）**：官方 `msprobe_guide.md` 与上游仓库定义了 `L0`/`L1`/`mix` 三级粒度、图模式源码构建命令、Eager 与图模式字段支持表、单卡 `rank: []`、`mindstudio-probe >= v26.2.0` 要求，以及 `msprobe graph_visualize` 与 TensorBoard（`tb_graph_ascend`）双侧可视化比对命令[S1][S2][S11]。`RlConfig.apply()` 在 `rl_config.enabled` 与 `enable_batch_invariant` 同时开启时设置 `VLLM_BATCH_INVARIANT=1` 并强制 `weight_nz_mode=0`[C5]；`init_batch_invariance()` 在 Triton 或 AscendC 批不变核就绪时覆写确定性环境并注册批不变算子[S3][C9]，同时 `enable_custom_op()` 返回 `False` 禁用 `vllm_ascend_C` 自定义核[C10]。
 - **示意与实机核验边界**：`[1.0, 2.0, 3.0]` 对 `[2.0, 4.0, 6.0]` 倍乘误差示例与逐层余弦断崖曲线均为教学示意[A]；余弦相似度与绝对误差的业务验收阈值需结合量化位宽（BF16 / W8A8 / FP8）及评测基线实测确定[I]，且 `msprobe` 采集耗时、磁盘体积与余弦比对目前暂无本站 `Ascend 910B3` 真机实测记录。

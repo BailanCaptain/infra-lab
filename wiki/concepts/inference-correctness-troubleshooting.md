@@ -40,16 +40,22 @@ chapters:
   - '08'
 order: 6
 sources:
-  - 'vllm@ced6857a:vllm/renderers/hf.py#L753-L868'
-  - 'vllm@ced6857a:vllm/v1/sample/sampler.py#L18-L305'
-  - 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L80-L165'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L130-L170'
-  - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L366-L420'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
-  - 'vllm@ced6857a:docs/usage/reproducibility.md#L1-L41'
+  - 'vllm@62d4bc3c:vllm/renderers/hf.py#L854-L923'
+  - 'vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L140-L317'
+  - 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L82-L178'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L136-L179'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L403-L458'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L93-L226'
+  - 'vllm@62d4bc3c:docs/usage/reproducibility.md#L1-L41'
   - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/batch_invariance.md#L1-L80'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L296'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L296'
   - 'https://huggingface.co/docs/transformers/chat_templating'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L30-L35'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L870-L876'
+  - 'vllm@62d4bc3c:vllm/sampling_params.py#L564-L572'
+  - 'vllm@62d4bc3c:vllm/tool_parsers/__init__.py#L25-L277'
+  - 'vllm@62d4bc3c:vllm/reasoning/__init__.py#L23-L199'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/observability/ms_metrics/config/runtime_guard_metrics.yaml#L1-L4'
 relations:
   - to: inference-troubleshooting
     kind: builds-on
@@ -67,10 +73,10 @@ relations:
     kind: builds-on
     note: 输入与采样固定后，检查批形状对数值及输出的影响
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: I
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-29'
 ---
 
 输出异常排查的核心，不是一看到乱码、复读或答非所问就怀疑「量化坏了」或「卡算错了」，而是沿着「文字变成词元编号 → 前向计算打出候选分 → 采样选出编号 → 编号拼回文字」的链路，一层一层把问题拦在最早出错的边界。若手头已经有报错堆栈、跨卡挂起日志或可疑启动参数，可以先按 [推理排障总纲](inference-troubleshooting.md) 查首错节点，或先用 [推理工作台](#/tools) 排除跨版本参数冲突，再按本页流程做受控对照。
@@ -87,7 +93,7 @@ file: inference-correctness-layers
 
 图里把同一条消息经过 A、B 两套模板后的结果并排摆开：服务 A 送进模型的是 `[11, 23, 7]`，服务 B 却多塞进了一个编号 `9`，变成了 `[11, 23, 9, 7]`（教学示意编号）。入口就已经变样，后面再怎么比较答案或转储权重都是白费功夫。
 
-进入逐关细讲前，先用下面这张六步二分隔离全景图摸清全局路线：**顶部**是前两关（对齐输入 token ID、切贪心锁首次分歧）以及右侧两处提前拦停出口（输入层修复、解码与解析器排查）；**中区**是五路单变量受控隔离（关静态图转 Eager、关前缀缓存、批不变对照、拆分并行与量化、PD 跨机双时点核对）；**底部**按离线稳定复现与线上偶发分流至 **MSProbe** 逐层二分与 `v0.32.0rc+` 二代运行器 **Runtime Guard** 监测取证，最后切回原目标生产配置完成闭环复验：
+进入逐关细讲前，先用下面这张六步二分隔离全景图摸清全局路线：**顶部**是前两关（对齐输入 token ID、切贪心锁首次分歧）以及右侧两处提前拦停出口（输入层修复、解码与解析器排查）；**中区**是五路单变量受控隔离（关静态图转 Eager、关前缀缓存、批不变对照、拆分并行与量化、PD 跨机双时点核对）；**底部**按离线稳定复现与线上偶发分流至 **MSProbe** 逐层二分与 二代运行器 **Runtime Guard** 监测取证，最后切回原目标生产配置完成闭环复验：
 
 ```wiki-diagram
 file: inference-correctness-troubleshooting-fig-triage-funnel
@@ -99,7 +105,7 @@ file: inference-correctness-troubleshooting-fig-triage-funnel
 
 在示意里，A 收到 `[11, 23, 7]`，B 收到 `[11, 23, 9, 7]`。从第 0 位逐格对照，前两位一致，第 2 位已经不同且 B 多出一格。这时立刻停在输入层，展开模板文本一查，果然发现 B 在用户消息末尾多插了一段控制标记，分词后正好就是那个多余的 `9`。
 
-还有一个很容易踩中、却经常被忽略的坑来自底层库升级：Transformers v5 把聊天模板调用的 `return_dict` 默认值改成了 `true`。开启分词后，模板不再直接返回一维整数列表，而是返回一个打包字典对象（`BatchEncoding`）。在 `v0.30.0` 基线的渲染层里，vLLM 做了兜底兼容：只要启用了分词且调用方没显式传 `return_dict`，就自动补上 `return_dict=False`；但如果你显式传了该选项，它会原样保留。所以对比两套服务时，除了核对编号内容，还得顺手记下 Transformers 版本和实际返回的对象类型。
+还有一个很容易踩中、却经常被忽略的坑来自底层库升级：Transformers v5 把聊天模板调用的 `return_dict` 默认值改成了 `true`。开启分词后，模板不再直接返回一维整数列表，而是返回一个打包字典对象（`BatchEncoding`）。在 `v0.34.0` 基线的渲染层里，vLLM 做了兜底兼容：只要启用了分词且调用方没显式传 `return_dict`，就自动补上 `return_dict=False`；但如果你显式传了该选项，它会原样保留。所以对比两套服务时，除了核对编号内容，还得顺手记下 Transformers 版本和实际返回的对象类型。
 
 接下来做一次干净的受控复现——两边都固定选分数最高的词元，保持权重、分词器、硬件和并发不变，**只对齐模板与渲染选项**，并且故意把旧模板切回去看故障会不会重现：
 
@@ -120,10 +126,10 @@ file: inference-correctness-troubleshooting-fig-triage-funnel
 
 排查时千万别只看客户端发出去的请求 JSON！请求里省略的字段，会被模型自带的 `generation_config.json` 和服务端默认值悄悄补全。务必捞出引擎里**最终生效**的整套采样配置：温度（`temperature`）、停止条件（`stop` / `stop_token_ids`）、输出上限（`max_tokens`）、重复惩罚，以及会在选词前屏蔽非法候选的**结构化输出（structured output，如 JSON Schema 或正则语法约束）**。
 
-在 `v0.30.0` 基线代码里，还有两处细节容易让人误判：
+开启 NaN 统计时，采样器在应用惩罚和温度缩放前就记录 `num_nans`。定位异常时还要留意两处细节：
 
-- **贪心门槛不是死等 `0`，而是小于 `1e-5`**：混合采样分支以 `temperature < 0.00001` 作为切入贪心结果的门槛，不能只肉眼检查参数是不是恰好写了 `0`。
-- **全批贪心会走提前返回捷径**：当一整批请求都是贪心时，采样器在 `sample` 方法里直接沿词表维度取最大值编号就返回了，跳过后续的温度缩放、`top-k` 和 `top-p` 筛选。但要注意，**这并不代表分数在进 `sample` 之前没有被惩罚项或语法掩码改过**！需要开启随机采样验证业务分布时，再固定随机种子（`seed`）并按多样本统计评价；记住种子只固定伪随机数起点，抹不掉底层计算差异（详细规则见 [采样](sampling.md) 与 [结构化输出](structured-output.md)）。
+- **明确设 `temperature=0`。** `SamplingParams` 用小于 `1e-5` 的有效温度判定贪心，但会先把大于 0 且小于 `0.01` 的输入提升到 `0.01`。传一个很小的正数仍会引入随机性。
+- **贪心取的是处理后的最高分。** 惩罚项和语法掩码都可能改变赢家。要检验随机采样下的业务分布，再固定种子（`seed`）并比较多条样本。种子只能固定伪随机数的起点，详见[采样](sampling.md)和[结构化输出](structured-output.md)。
 
 ## 为什么只找第一次分歧
 
@@ -159,7 +165,7 @@ file: inference-correctness-first-difference
 - **eager（逐算子急切执行）** 与 **graph mode（静态图模式）**：前者每步由主机逐条下发算子指令，后者提前把一串固定形状的算子录成一张静态执行图（昇腾上由 **ACLGraph** 承接）反复回放。
 - **量化（quantization）**：用更少比特（如 8 位或 4 位）外加缩放系数（scale）来存权重或算激活，换取更省显存和更快带宽。
 
-做复现实验前还要分清**离线**与**在线**两条路：在 `v0.30.0` 基线对应的上游说明里，离线脚本可以选关闭 V1 多进程（`VLLM_ENABLE_V1_MULTIPROCESSING=0`）让调度确定化，或开启批不变性；而在线服务只能走批不变性——而且两者的可复现承诺都只限于**同一套硬件和同一个 vLLM 版本**。特别留意一个小陷阱：离线关闭 V1 多进程会连带改变构造 `LLM` 对象那段外围用户代码的随机数生成器内部状态，对照时必须同步记录，别误以为其他条件一模一样。
+做复现实验前还要分清**离线**与**在线**两条路：在 `v0.34.0` 基线对应的上游说明里，离线脚本可以选关闭 V1 多进程（`VLLM_ENABLE_V1_MULTIPROCESSING=0`）让调度确定化，或开启批不变性；而在线服务只能走批不变性——而且两者的可复现承诺都只限于**同一套硬件和同一个 vLLM 版本**。特别留意一个小陷阱：离线关闭 V1 多进程会连带改变构造 `LLM` 对象那段外围用户代码的随机数生成器内部状态，对照时必须同步记录，别误以为其他条件一模一样。
 
 下面这张单变量隔离表，可以直接当成现场排查清单逐项打钩：
 
@@ -177,6 +183,8 @@ file: inference-correctness-first-difference
 
 ## 四类高频怪象（乱码、复读、空输出、NaN）快速分诊
 
+若原始词元正常，先看流式响应中的字段。两个版本都登记了 62 个工具解析器名称和 44 个推理解析器名称，别名也计入其中。按模型输出标签核对所选解析器，再看客户端是否展示了对应字段。
+
 前面讲的是通用二分漏斗；如果现场一上来就撞见**乱码、死循环复读、空输出或 `NaN`（非数字，即无效浮点运算结果）**这四大高频症状，先扫一眼下面这张「症状切入点地图」，30 秒内就能判断该去查客户端、解码解析层，还是扎进模型算子内部：
 
 ```wiki-diagram
@@ -190,10 +198,12 @@ file: inference-correctness-fig-symptom-routing
 
 ## 第四步：稳定复现用 MSProbe，线上偶发用 Runtime Guard
 
+线上开启监控后，`runtime_guard_metrics.yaml` 按异常类型统计告警。先用它定位异常时段，再对照守卫报告查请求。离线用批不变模式复现时，还要记录 `npu_add_rms_norm` 的替换情况，避免把算子路径变化误判为模型退化。
+
 把输入、采样和单变量开关都过完一遍后，如果确实锁定是模型前向算错了，就该请出专业取证工具。两条路分工非常清楚——但先记一条前提：**无论是逐层转储张量还是开同步有限性检查，都会改变设备流水线和显存回传主机（D2H）的时序，因此绝不能拿开着取证工具的运行结果去测吞吐或时延**（运行时边界见 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）：
 
 - **离线能稳定复现 → MSProbe 逐层二分对齐**：输入和共同前缀对齐后，用昇腾 MindStudio 提供的 **MSProbe**（逐层精度比对与张量转储工具）揪出「第一次在哪一层、哪一个算子产生数值分歧」。实战切忌一上来全网落盘原始张量：先用 `statistics` 模式只记最大值、最小值等轻量摘要定位首错层，再把范围缩小到那几层切 `tensor` 保存完整数值；粒度上 `L0` 按模块、`L1` 按算子 API、`mix` 两者都留。务必先固定同一条请求、同一份共同前缀、同一个 `step` 和 `rank`，避免把不同计算阶段的两个张量硬相减（完整命令与图比对实操见 [msprobe 逐层精度对齐与输出异常定位](msprobe-accuracy-debug.md)）。
-- **线上偶发抓不到 → Runtime Guard 在线监测与取证（`v0.32.0rc+` 二代运行器专属）**：在 `v0.32.0rc` 及以上版本切到二代模型运行器（**MRV2**，`VLLM_USE_V2_MODEL_RUNNER=1`）时，可以打开 **Runtime Guard**（运行期异常监测与现场留存层）。它像行车记录仪一样在解码途中盯信号、写报告并按配额转储该请求的 KV 缓存，**不会自动修正模型回答，也不能替代前面的输入对齐与首次分歧分析**。用好它记住四条硬规则：
+- **线上偶发抓不到 → Runtime Guard 在线监测与取证**。两版均由 MRV2 执行，可以打开 **Runtime Guard**（运行期异常监测与现场留存层）。它像行车记录仪一样在解码途中盯信号、写报告并按配额转储该请求的 KV 缓存，**不会自动修正模型回答，也不能替代前面的输入对齐与首次分歧分析**。用好它记住四条硬规则：
   1. **三类检测器各盯不同站**：复读检测（`token_repeat`）盯已经采样的词元序列；有限性检测（`logits_finite`）盯采样前的 logits 是否冒出 `NaN/Inf`（注意默认异步模式下会回收采样后结果，可能混入语法约束掩码写入的 `-inf`，需严格判别模型前向溢出时须显式设 `item_sync: true` 且禁止用于性能验收）；投机接受检测（`spec_acceptance`）盯草稿接受率突变。看到复读不等于 KV 已损坏，接受率跌了也可能是业务输入变了，先按报告指向的信号回到前文对应分支。
   2. **先只写报告，再限额转储 KV**：比如线上偶尔吐出复读片段，先只开 `token_repeat` 写报告，拿到请求号、配置与触发步；确实怀疑历史状态异常时，再配有限次数的 KV 转储（`dump_kv`）把现场带回离线环境对照。报告里写着 `dump_attempted: true` 只代表发起了动作，不等于文件已安全落盘，必须核对实际产物文件、`rank` 与波次。
   3. **认清覆盖范围与请求结束态**：检测与写报告由最后流水线并行（PP）阶段的 `TP0` 负责，`dump_kv` 覆盖最后 PP 阶段的所有张量并行（TP）卡，**拿不到前面 PP 阶段的历史**；此外若产物带 `request_finished_at_dump` 标记，说明触发瞬间请求已结束、KV 块可能已被释放或复用，不能直接当异常前的干净现场。
@@ -201,7 +211,7 @@ file: inference-correctness-fig-symptom-routing
 
 ## 对照隔离与取证启动配方（复制即跑）
 
-以下三条单条命令分别对应「最小隔离基准」「离线 MSProbe 逐层二分」与「`v0.32.0rc+` 线上 Runtime Guard 监测」，按排查阶段逐级选用（请替换模型路径与并行度）：
+以下三条单条命令分别对应「最小隔离基准」「离线 MSProbe 逐层二分」与「线上 Runtime Guard 监测」，按排查阶段逐级选用（请替换模型路径与并行度）：
 
 **配方 1：最小单卡隔离基准（关静态图 + 关前缀缓存，配贪心请求做对照）**
 
@@ -213,9 +223,9 @@ vllm serve /models/Qwen3-8B \
   --no-enable-prefix-caching
 ```
 
-> 请求侧固定 `temperature=0`、`seed=0` 单条发压以锁定首次分歧；需要叠加批不变对照时，须额外设置 `VLLM_BATCH_INVARIANT=1` 并同时传入 `--no-enable-chunked-prefill --block-size 128`（保留上面的 `--no-enable-prefix-caching`，并控制并发避免 KV 满载引发抢占，详见[批不变性](batch-invariance.md)）。不论 `v0.30.0` 还是 `v0.34.0+`，批不变模式均依赖 `batch_invariant_ops` AscendC 扩展或 Triton 确定性后端（`v0.34.0+` 额外将全局确定性调用切至 `set_deterministic_level(3)` 并校验 FIA 工作区查询入口，详见**文末「对照源码 · [版本差异](#版本差异)」**）。采样与最小复现材料务必直接从引擎渲染入口与已接受输出编号采集，切勿在客户端把回复重新分词反推引擎选择。
+> 请求侧固定 `temperature=0`、`seed=0` 单条发压以锁定首次分歧；需要叠加批不变对照时，须额外设置 `VLLM_BATCH_INVARIANT=1` 并同时传入 `--no-enable-chunked-prefill --block-size 128`（保留上面的 `--no-enable-prefix-caching`，并控制并发避免 KV 满载引发抢占，详见[批不变性](batch-invariance.md)）。批不变模式均依赖 `batch_invariant_ops` AscendC 扩展或 Triton 确定性后端（全局确定性调用为 `set_deterministic_level(3)` 并校验 FIA 工作区查询入口，见[批不变性的版本差异](batch-invariance.md#版本差异)）。采样与最小复现材料务必直接从引擎渲染入口与已接受输出编号采集，切勿在客户端把回复重新分词反推引擎选择。
 
-**配方 2：离线稳定复现启用 MSProbe（`v0.30.0` 及全四版，先录 `L1 statistics` 摘要）**
+**配方 2：离线稳定复现启用 MSProbe（先录 `L1 statistics` 摘要）**
 
 ```bash
 vllm serve /models/Qwen3-8B \
@@ -225,18 +235,18 @@ vllm serve /models/Qwen3-8B \
   --additional-config '{"dump_config":{"task":"statistics","level":"L1","dump_path":"/data/msprobe","rank":[],"statistics":{"list":[]}}}'
 ```
 
-> 须安装 `mindstudio-probe >= v26.2.0`（兼容 `v0.30.0+` 向 `start()` 传入 `scheduled_tokens`；指南亦保留旧入口 `dump_config_path`），单卡调试 `rank` 设为 `[]` 且确保 `dump_path` 可写。核对按 `step`/`rank` 分组的 `dump.json` 与 `stack.json` 定位首错层后再缩范围切 `tensor`；急切（eager）模式支持按 `step`、`scope`、`async_dump` 和动态 `dump_enable` 过滤，静态图模式不支持这四项且图转储须源码编译带 `aclgraph_dump` 的包。`L0`/`mix` 会生成 `construct.json`，可用 `msprobe graph_visualize -tp /path/to/problem -gp /path/to/baseline -o /path/to/compare` 配合 `tb_graph_ascend` 查看对比图。
+> 须安装 `mindstudio-probe >= v26.2.0`（支持向 `start()` 传入 `scheduled_tokens`；指南亦保留旧入口 `dump_config_path`），单卡调试 `rank` 设为 `[]` 且确保 `dump_path` 可写。核对按 `step`/`rank` 分组的 `dump.json` 与 `stack.json` 定位首错层后再缩范围切 `tensor`；急切（eager）模式支持按 `step`、`scope`、`async_dump` 和动态 `dump_enable` 过滤，静态图模式不支持这四项且图转储须源码编译带 `aclgraph_dump` 的包。`L0`/`mix` 会生成 `construct.json`，可用 `msprobe graph_visualize -tp /path/to/problem -gp /path/to/baseline -o /path/to/compare` 配合 `tb_graph_ascend` 查看对比图。
 
-**配方 3：线上偶发取证启用 Runtime Guard（`v0.32.0rc+` 二代运行器专属，仅写报告）**
+**配方 3：线上偶发取证启用 Runtime Guard（二代运行器专属，仅写报告）**
 
 ```bash
-VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
+vllm serve /models/Qwen3-8B \
   --tensor-parallel-size 1 \
   --gpu-memory-utilization 0.85 \
   --additional-config '{"runtime_config_hot_reload":true,"runtime_config":{"detector":{"token_repeat":{"enabled":true},"logits_finite":{"enabled":true}}}}'
 ```
 
-> 启动时会用默认值加 `runtime_config` overlay 覆写目标 JSON（默认当前工作目录 `runtime/config/runtime_config.json`，可用 `runtime_config_path` 修改；`runtime_config_hot_reload` 为启动项而非 live JSON 字段），因此务必先启动再改 live 文件。需自动转储时在对应检测器配 `on_trigger: ["report", "dump_kv"]` 并设正数 `dump.auto_max_times`（默认 `0` 关闭，冷却 `auto_cooldown_seconds` 默认 `300` 秒）；手动抓取把 live 文件里 `dump.manual_dump` 依次由 `1` 升至 `2`、`3`；敏感词元保存由 `report.save_sensitive_info` 控制（默认关闭）。完整四版演进见**文末「对照源码 · [版本差异](#版本差异)」**。
+> 启动时会用默认值加 `runtime_config` overlay 覆写目标 JSON（默认当前工作目录 `runtime/config/runtime_config.json`，可用 `runtime_config_path` 修改；`runtime_config_hot_reload` 为启动项而非 live JSON 字段），因此务必先启动再改 live 文件。需自动转储时在对应检测器配 `on_trigger: ["report", "dump_kv"]` 并设正数 `dump.auto_max_times`（默认 `0` 关闭，冷却 `auto_cooldown_seconds` 默认 `300` 秒）；手动抓取把 live 文件里 `dump.manual_dump` 依次由 `1` 升至 `2`、`3`；敏感词元保存由 `report.save_sensitive_info` 控制（默认关闭）。两版对照见**文末「对照源码 · [版本差异](#版本差异)」**。
 
 需要把报错日志映射到具体组件和首错卡位置时，对照 [推理排障总纲](inference-troubleshooting.md) 与 [请求调用链](request-call-chain.md)；不确定某条启动项在当前版本是否受支持时，先用 [推理工作台](#/tools) 核验。
 
@@ -246,23 +256,23 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
 
 | 常见误区或现场陷阱 | 真实边界与原因 | 推荐核验与处理方式 |
 | --- | --- | --- |
-| **以为 `temperature=0` 就能保证任何批次结果一模一样** | 贪心只消除了随机抽签，浮点累加顺序仍受批形状、并发与并行归约影响；且采样器贪心门槛是 `< 1e-5` 而非只判 `== 0` | 固定共同前缀记录原始 logits 与后处理分数，必要时按批不变条件做单变量对照 |
+| **以为 `temperature=0` 就能保证任何批次结果一模一样** | 贪心只消除了随机抽签，浮点累加顺序仍受批形状、并发与并行归约影响。传极小正温度还会被调高到 `0.01` | 固定共同前缀记录原始 logits 与后处理分数，必要时按批不变条件做单变量对照 |
 | **看到两套服务文字一样，就断言中间数值逐位相同** | 只要候选分数第一名的排序没翻车，哪怕 logits 有明显偏差也能吐出完全相同的文本 | 精度验收明确区分「逐位一致 / token ID 一致 / 固定评测集任务得分达标」三档目标 |
 | **关掉前缀缓存或静态图后正常，就断定缓存或图模式损坏** | 关开关同时改了批形状、算子路径与时序，只能算缩小范围的线索 | 在同输入同前缀下补取缓存块内容或首次分歧层的张量证据，并在目标生产配置下复验 |
 | **同时把 `TP4` 改回 `TP1` 并把 `W8A8` 换回 `BF16`** | 并行拓扑改变跨卡归约顺序，换精度改变数值表示，两个变量混在一起永远分不清根因 | 严守单变量对照：先同精度比 `TP1` 与 `TP4`，再同拓扑比 `W8A8` 与 `BF16` |
 | **看到「换高精度正常了」就直接合入上线** | 跳过了根因定位，可能掩盖模板错位、布局错读或算子边界，还白白付掉显存与吞吐代价 | 先定位首次分歧来源，确认业务质量目标、显存容量与延迟预算都可接受后再定方案 |
-| **`v0.30.0` 设 `VLLM_BATCH_INVARIANT=1` 却静默跳过未生效** | 批不变模式在全四版均依赖 Triton 或自编译 AscendC `batch_invariant_ops` 扩展，预编译 wheel 不含 `csrc`，缺依赖仅打告警跳过 | 核对启动日志确认扩展已注册，或从匹配源码安装 AscendC 算子包（`v0.34.0+` 额外切换为 `set_deterministic_level(3)` 且仍需上述算子后端） |
+| **`v0.34.0` 设 `VLLM_BATCH_INVARIANT=1` 却静默跳过未生效** | 批不变模式依赖 Triton 或自编译 AscendC `batch_invariant_ops` 扩展，预编译 wheel 不含 `csrc`，缺依赖仅打告警跳过 | 核对启动日志确认扩展已注册，或从匹配源码安装 AscendC 算子包（已调用 `set_deterministic_level(3)` 且仍需上述算子后端） |
 | **默认异步 `logits_finite` 命中后直接判定是模型前向溢出** | 默认异步模式在采样后回收结果，此时 logits 可能已被语法约束掩码写入 `-inf` | 需严格区分采样前 `NaN/Inf` 与后续掩码时显式设 `item_sync: true`，且禁止拿取证模式跑性能验收 |
 | **手动转储把 `manual_dump` 一次写成 `100`，或迷信 `dump_attempted`** | `manual_dump` 是递增水位而非剩余次数，写 `100` 会连续追赶写盘；`dump_attempted` 不保证异步落盘成功 | 每次只加 `1`（`1 → 2 → 3`），核对磁盘实际产物、波次号与 `request_finished_at_dump` 标记，公开提单先脱敏 |
-| **把 `v0.32.0rc+` 的 `runtime_config` 配置直接拷给 `v0.30.0`** | `v0.30.0` 尚无 Runtime Guard 相关配置键，严格配置解析会直接启动硬拦截拒收 | 启动前用 [推理工作台](#/tools) 核对版本键名；`v0.30.0` 离线对齐优先走 MSProbe |
+| **把 Runtime Guard 的告警当作首错层** | 守卫报告只能定位触发条件，不能证明哪一层先算错 | 保留请求与批次条件，在隔离环境用 MSProbe 逐层二分 |
 
 ## 对照源码
 
 ### 源码位置
 
-- **四版本演进对照**：`v0.30.0` → `v0.32.0rc`（落地 MRV2 专属 `Runtime Guard` 与递增水位转储）→ `v0.34.0`（上游采样器迁至 `worker/gpu/sample/sampler.py` 并采样前先统计 `num_nans`；批不变改走 `set_deterministic_level(3)` 与 `npu_add_rms_norm` 补丁；工具/思考解析器映射扩至 `62/44`）→ `main` 的逐项变化见**上方版本切片**。
-- **输入渲染与聊天模板**：`vllm@ced6857a:vllm/renderers/hf.py#L753-L868`（`safe_apply_chat_template` 及 Transformers v5 下 `tokenize=True` 且未显式指定时强制补 `return_dict=False`）[C1]；聊天模板规范见 [Transformers 官方文档](https://huggingface.co/docs/transformers/chat_templating) [S10]。
-- **贪心采样与提前返回**：`vllm@ced6857a:vllm/v1/sample/sampler.py#L18-L305`（`_SAMPLING_EPS = 1e-5` 混合采样阈值、`greedy_sample` 以及 `all_greedy` 提前返回路径）[C2]。
-- **反分词、停止串缓冲与解析器透传**：`vllm@ced6857a:vllm/v1/engine/detokenizer.py#L80-L165`（`stop_buffer_length = max(len(s)) - 1`、`num_output_tokens() > min_tokens` 判停及 `finished` 时缓冲归零）[C3]；`vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L130-L170`（`tool_parser` / `reasoning_parser` 接线与参数透传）[C4]。
-- **跨实例 KV 交接边界、批不变性与 MSProbe**：`vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L366-L420`（`wait_for_save`、`get_transfer_results`、`get_block_ids_with_load_errors` 均不做块内容摘要校验）[C5]；`vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189` 与 Ascend 批不变指南 [C6][S8]；上游可复现性在线/离线路径及 `VLLM_ENABLE_V1_MULTIPROCESSING=0` 随机状态警告见 `docs/usage/reproducibility.md` [S7]；MSProbe 指南见 `msprobe_guide.md` [S9]。
+- MRV2 的 Runtime Guard 支持递增水位转储，`ms_metrics` 还提供 `runtime_guard_metrics.yaml` [C16]。先核对守卫报告，再看原始分数和解析结果。
+- **输入渲染与聊天模板**：`vllm@62d4bc3c:vllm/renderers/hf.py#L854-L923`（`safe_apply_chat_template` 及 Transformers v5 下 `tokenize=True` 且未显式指定时强制补 `return_dict=False`）[C1]；聊天模板规范见 [Transformers 官方文档](https://huggingface.co/docs/transformers/chat_templating) [S10]。
+- **采样顺序**。`SamplingParams` 定义 `_SAMPLING_EPS = 1e-5` 和贪心判据 [C11][C12]，正温度下限见 [C13]。上游 `vllm/v1/worker/gpu/sample/sampler.py` 在启用统计时先计算 `num_nans`，随后才做惩罚和温度缩放 [C2]。
+- **反分词、停止串缓冲与解析器透传**：`vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L82-L178`（`stop_buffer_length = max(len(s)) - 1`、`num_output_tokens() > min_tokens` 判停及 `finished` 时缓冲归零）[C3]；`vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L136-L179`（`tool_parser` / `reasoning_parser` 接线与参数透传）[C4]。工具和推理解析器的注册表见 [C14][C15]。
+- **跨实例 KV 交接边界、批不变性与 MSProbe**：`vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/base.py#L403-L458`（`wait_for_save`、`get_transfer_results`、`get_block_ids_with_load_errors` 均不做块内容摘要校验）[C5]；`vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L93-L226` 与 Ascend 批不变指南 [C6][S8]；上游可复现性在线/离线路径及 `VLLM_ENABLE_V1_MULTIPROCESSING=0` 随机状态警告见 `docs/usage/reproducibility.md` [S7]；MSProbe 指南见 `msprobe_guide.md` [S9]。
 - **推导、示意与实测边界**：文中 A/B 编号（`[11, 23, 7]` / `[11, 23, 9, 7]`）、候选分数（`8.0001` / `8.0000`）与首次分歧示例为教学假设 [A]，分数翻转分析为静态推导 [D]；本站 `Ascend 910B3` 真机实测基线暂未收录输出精度异常复现率、余弦相似度或评测集分数对照实测，文中六步隔离顺序与跨实例双时点取样为基于源码的工程诊断方法，不含现场异常触发或硬件转储实测 [I]。

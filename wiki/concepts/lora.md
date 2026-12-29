@@ -49,19 +49,22 @@ sources:
   - 'https://arxiv.org/abs/2106.09685'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/lora.md#L1-L78'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lora.md#L1-L78'
   - 'vllm@62d4bc3c:docs/features/lora.md#L1-L240'
-  - 'vllm@ced6857a:vllm/config/lora.py#L26-L120'
-  - 'vllm@ced6857a:vllm/lora/layers/base_linear.py#L104-L162'
-  - 'vllm@ced6857a:vllm/lora/model_manager.py#L305-L355'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L895-L915'
+  - 'vllm@62d4bc3c:vllm/config/lora.py#L25-L152'
+  - 'vllm@62d4bc3c:vllm/lora/layers/base_linear.py#L104-L162'
+  - 'vllm@62d4bc3c:vllm/lora/model_manager.py#L345-L402'
+  - 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1128-L1146'
   - 'vllm@62d4bc3c:vllm/lora/worker_manager.py#L245-L307'
-  - 'vllm@ced6857a:vllm/entrypoints/openai/models/serving.py#L282-L344'
+  - 'vllm@62d4bc3c:vllm/entrypoints/openai/models/serving.py#L303-L366'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/punica_npu.py#L23-L105'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/lora/lora_ops.py#L334-L505'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/lora_ops.py#L340-L516'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L437-L447'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/fused_moe.py#L171-L189'
+  - 'vllm@62d4bc3c:vllm/lora/layers/custom_layer.py#L27-L40'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/lora/quant_moe.py#L178-L184'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: matmul-and-weights
@@ -83,7 +86,7 @@ relations:
     kind: builds-on
     note: 多适配器混批与单槽快路会随批形状切核，做逐位复现验证时须对照批不变边界。
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 origin: gap
 ---
 
@@ -130,7 +133,7 @@ file: lora
 1. **装权重阶段就按上限把槽位“盖好房子”**：ModelRunner 加载完基座权重后，会立刻在同一个显存统计块里把每个目标线性层替换成带 LoRA 旁路的包装层，并直接按 **`--max-loras`（同批最大活跃适配器名额，默认 `1`）× `--max-lora-rank`（允许的最大秩，默认 `16`）** 在高带宽显存（HBM）里分配全零张量池。哪怕你实际只挂了 `1` 个秩 `8` 的适配器，甚至启动后一个适配器也没加载，只要配置写了 `--max-loras 8 --max-lora-rank 64`，显存就按 `8 × 64` 整块锁死，多出来的行填着零也照样占地。
 2. **显存试跑阶段按满额假批扣激活峰值**：紧接着冷启动执行空载试跑（`profile_run`）时，引擎会刻意激活 `max_loras` 个占位适配器，跑一遍最大预算假前向，把低秩旁路的中间缩窄缓冲（`行数 × max_lora_rank` 的 FP32 临时空间）与峰值激活一并扣除，剩下的 HBM 才会切给 KV cache。
 
-把 `v0.30.0` 主基线的两款标尺模型（BF16 精度，单卡未切分口径下的静态权重槽位估算）列成静态槽位对照表，立刻能看出 Dense 模型与 MoE 模型的显存量级差异：
+把 `v0.34.0` 主基线的两款标尺模型（BF16 精度，单卡未切分口径下的静态权重槽位估算）列成静态槽位对照表，立刻能看出 Dense 模型与 MoE 模型的显存量级差异：
 
 | 标尺模型与挂接范围（BF16，静态槽位理论推算） | 单槽 `r = 16` 参数量 | 单槽 `r = 16` HBM 占用 | 改配 `--max-loras 8 --max-lora-rank 64`（`32×`） | 工程选型直觉 |
 | --- | --- | --- | --- | --- |
@@ -159,7 +162,7 @@ file: lora
 - **SGMV（Segmented Gather Matrix-Vector，按段聚集乘）**：把相邻且同槽的行合成一段，整段一起压窄（`sgmv_shrink`）和抬回（`sgmv_expand`）；上游 V1 映射恒定标记 `is_prefill=True`，因此普通线性层在 decode 阶段默认也走 SGMV，相邻同适配器请求会自动并段。
 - **BGMV（Batched Gather Matrix-Vector，按行聚集乘）**：不要求相邻分段，每行按各自槽号直接取矩阵压窄（`bgmv_shrink`）和抬回（`bgmv_expand`）；MoE 专家层、分类/输出头（`logits`）以及 Atlas 300I Duo（310P）图捕获场景直接走这一路。
 
-下面这张图把槽号混批几何、昇腾 `PunicaWrapperNPU` 在 `v0.30.0` 上的三条快慢执行路径以及 MoE 专家并行通信锁收在一屏里：
+下面这张图把槽号混批几何、昇腾 `PunicaWrapperNPU` 在 `v0.34.0` 上的三条快慢执行路径以及 MoE 专家并行通信锁收在一屏里：
 
 ```wiki-diagram
 file: lora-fig-punica-paths
@@ -168,17 +171,19 @@ file: lora-fig-punica-paths
 沿图盯紧三处实战最容易踩中的执行边界：
 1. **单槽快路只认配置名额，不认当前批实际个数**：在 Atlas A2/A3 上，必须配置 `--max-loras 1` 且关闭 `--fully-sharded-loras`，才会开启 `lora_linear` 单槽快路（哪怕配置 `--max-loras 4` 时本步恰好只有 `1` 个适配器在跑，也不会进快路）。快路优先尝试 Triton 分块压窄（Split-K，把长输入维拆给更多计算核吃满小批）加融合抬回，要求处于图捕获上下文、连续 BF16 打包权重、`r ∈ {8, 16, 32, 64}` 且总 token 数 $\le 128$（输出宽 $\ge 5120$ 且 $r \ge 16$ 时收紧至 $\le 64$；输出宽 $\ge 8192$ 时 $r \le 16$ 收紧至 $\le 32$、其余 $\le 64$）。不满足 Triton 门槛时，已打包权重退回独立 `matmul`，未打包则回常规 SGMV/BGMV 核。
 2. **秩 `≥ 128` 或缺能力位会静默退回纯 PyTorch**：芯片硬件档案未声明 `LORA_CUSTOM_OPS` 或配置 `--max-lora-rank >= 128` 时，`PunicaWrapperNPU` 会直接把 SGMV/BGMV 绑定到上游纯 PyTorch 实现，且**不打印专门的降级告警日志**，线上一旦误配 `128`，吞吐会无声掉档。
-3. **ACL Graph（昇腾静态图）按适配器状态分桶**：每步批描述符会记录「本批带不带 LoRA（`has_lora`）」和「活跃适配器数（`num_active_loras`）」。开启图专化后会分别录制纯基座与带适配器两套图；只有进一步打开 `specialize_active_lora`，才会按活跃适配器数的 2 的幂次继续细分录图（`v0.30.0` 起昇腾 `GraphParams` 保持单表，不再按 `has_lora` 拆表，图模式原理见[ACL Graph](acl-graph.md)）。若运行期找不到匹配图且不允许退回普通 eager 模式，会直接触发断言报错。
+3. **ACL Graph（昇腾静态图）按适配器状态分桶**：每步批描述符会记录「本批带不带 LoRA（`has_lora`）」和「活跃适配器数（`num_active_loras`）」。开启图专化后会分别录制纯基座与带适配器两套图；只有进一步打开 `specialize_active_lora`，才会按活跃适配器数的 2 的幂次继续细分录图（昇腾 `GraphParams` 保持单表，不再按 `has_lora` 拆表，图模式原理见[ACL Graph](acl-graph.md)）。若运行期找不到匹配图且不允许退回普通 eager 模式，会直接触发断言报错。
 
 ## 低秩适配怎样改变量化专家的通信路径
 
-把 LoRA 挂到 `Qwen3-30B-A3B` 这类 **MoE（混合专家）** 模型上时，难度会陡增一级：每个 token 不仅要查自己挂了哪一个适配器槽号，还要叠加路由器选中的专家编号（见 [MoE](moe.md)），形成“槽号 × 专家”双层索引。在昇腾 `v0.30.0` 上评估 MoE + LoRA，务必先过三道硬检查：
+把 LoRA 挂到 `Qwen3-30B-A3B` 这类 **MoE（混合专家）** 模型上时，难度会陡增一级：每个 token 不仅要查自己挂了哪一个适配器槽号，还要叠加路由器选中的专家编号（见 [MoE](moe.md)），形成“槽号 × 专家”双层索引。在昇腾 `v0.34.0` 上评估 MoE + LoRA，务必先过三道硬检查：
 
-1. **量化与并行支持边界**：`v0.30.0` 官方矩阵支持**非量化**和 **W8A8 动态量化** 搭配张量并行 `AllGather` 或专家并行 `All-to-All` 这四格组合；其他量化方案一律不支持。
-2. **`LoRA + EP > 1` 强制改走 `ALLTOALL`，严禁 MC2 与 EPLB**：专家并行（`ep_size > 1`）在小批 decode 平时依赖昇腾融合 **MC2（通信计算融合大核）** 压低跨卡延迟，但 MC2 是整体封装的融合算子，中途无法插入低秩旁路。因此只要同时开了 `--enable-lora` 与 `--enable-expert-parallel` 且 `ep_size > 1`，引擎会在按硬件挑路之前（包括冷启动 `profile_run`）把通信强制切为 **`ALLTOALL`**（仅 `ep_size == 1` 走 `AllGather`），并且直接断言拒绝 `enable_fused_mc2` 与专家负载均衡 **EPLB**（`v0.30.0` 拦截动态 EPLB，`v0.34.0+` 进一步拦截全部静/动态 EPLB，因为重排或迁移专家会打乱逐专家 LoRA 权重布局）。
+1. **量化与并行支持边界**：`v0.34.0` 官方矩阵支持**非量化**和 **W8A8 动态量化** 搭配张量并行 `AllGather` 或专家并行 `All-to-All` 这四格组合；其他量化方案一律不支持。
+2. **`LoRA + EP > 1` 强制改走 `ALLTOALL`，严禁 MC2 与 EPLB**：专家并行（`ep_size > 1`）在小批 decode 平时依赖昇腾融合 **MC2（通信计算融合大核）** 压低跨卡延迟，但 MC2 是整体封装的融合算子，中途无法插入低秩旁路。因此只要同时开了 `--enable-lora` 与 `--enable-expert-parallel` 且 `ep_size > 1`，引擎会在按硬件挑路之前（包括冷启动 `profile_run`）把通信强制切为 **`ALLTOALL`**（仅 `ep_size == 1` 走 `AllGather`），并且直接断言拒绝 `enable_fused_mc2` 与专家负载均衡 **EPLB**（静态、动态 EPLB 均不支持，因为重排或迁移专家会打乱逐专家 LoRA 权重布局）。
 3. **MoE 权重 2D / 3D 格式声明错了不会立刻报错**：逐专家分别存各投影权重是 2D 格式（`is_3d_lora_weight: false`），把全部专家堆叠成融合张量是 3D 格式（`is_3d_lora_weight: true`）。打开 `--enable-mixed-moe-lora-format` 后，同一引擎可以混接两类格式，在加载期按声明统一转换；但引擎**盲信你传的布尔标志而不先检验权重文件布局**——一旦标反，加载可能照常成功，却把权重塞进错位缓冲，导致生成乱码。若权重本身是跨专家共享外层的精简布局（`w1/w3` 的 $A$ 与 `w2` 的 $B$ 跨专家共享 1 份），则需启用 `--enable-moe-shared-loras`。
 
 历史双机异构算例 `GLM-5.3-Flash`（`EP16` + `W8A8`）为何默认未开启 LoRA、改道 `ALLTOALL` 的影响以及实测缺口，已独立归档至[GLM-5.3-Flash 分册六：双机 EP16 与量化下的 LoRA 边界](glm-5-3-flash-ascend-runtime.md#双机-ep16-与量化下的-lora-边界)。
+
+量化 MoE 的某个专家并行秩即使没有分到词元，也要参加周围的 All-to-All 通信。它跳过空张量计算，但会记录一个流同步事件，供共享激活分支等待。看性能轨迹时，这种空秩仍有同步记录是正常现象。
 
 ## 请求只写适配器名，服务怎样找到权重？
 
@@ -207,14 +212,16 @@ file: lora-resolver-loading
 | 没打算挂适配器却随手开了 `--enable-lora`，或把 `--max-loras` / `--max-lora-rank` 写得过大 | 冷启动加载与 `profile_run` 按上限全额静态预扣 HBM，直接挤掉大量 KV cache 块（如 `Qwen3-8B` `8×64` 预占 `2.60 GiB`） | 不挂适配器别开总开关；多租户长尾靠调大 `--max-cpu-loras` 缓存，HBM 名额按单步真实并发种数紧配 |
 | `--max-lora-rank` 配成 `128` 及以上 | `PunicaWrapperNPU` 静默退回上游纯 PyTorch 实现且无告警日志，吞吐断崖下降 | 昇腾生产将 `--max-lora-rank` 锁定在 `8/16/32/64` 原生核函数覆盖档位 |
 | 配了 `--max-loras 4` 却期待只有 1 个请求时命中单槽 Triton 快路 | 单槽快路在初始化期按配置 `max_loras == 1` 且未开 `fully_sharded_loras` 锁死，与当前批实时个数无关 | 单适配器极致延迟场景专设 `--max-loras 1` 并保持 BF16 打包；大秩/长序列大 TP 再评估 `--fully-sharded-loras` |
-| MoE 模型同时开 LoRA 与 `EP > 1` / `enable_fused_mc2` / `enable_eplb` | `EP > 1` 强制改走 `ALLTOALL` 绕开 MC2；Fused MC2 与 EPLB（`v0.34.0+` 含静态）直接触发断言报错 | 保持非量化或 W8A8 动态量化，关闭 `enable_fused_mc2` 与 `--enable-eplb`，评估 `ALLTOALL` 跨卡带宽开销 |
+| MoE 模型同时开 LoRA 与 `EP > 1` / `enable_fused_mc2` / `enable_eplb` | `EP > 1` 强制改走 `ALLTOALL` 绕开 MC2；Fused MC2 与 EPLB（含静态模式）直接触发断言报错 | 保持非量化或 W8A8 动态量化，关闭 `enable_fused_mc2` 与 `--enable-eplb`，评估 `ALLTOALL` 跨卡带宽开销 |
 | 开启 `--enable-mixed-moe-lora-format` 后输出乱码却没报错 | 引擎完全信任 `is_3d_lora_weight` 布尔值，不校验文件布局，标反会写错缓冲 | 逐专家 key 填 `false`，融合堆叠 key（如 `experts.gate_up_proj`）填 `true`，上线前用固定提示词核对输出 |
 | 直接覆写磁盘上的适配器文件或用 `VLLM_PLUGINS` 只写 Hub resolver | 前端已登记名不再重扫磁盘；`VLLM_PLUGINS` 白名单会抹掉昇腾平台默认插件 | 更新权重走 `/v1/unload_lora_adapter` 再 `/v1/load_lora_adapter`；设 `VLLM_PLUGINS` 时必须保留昇腾平台既有入口 |
 | 压测时发现超额适配器请求时延飙升但没报错 | 调度器将超出 `--max-loras` 的新适配器请求放入跳过队列排队；若设 `--max-cpu-loras < --max-loras` 则启动直接抛 `ValueError` | 按真实并发活跃租户数调大 `--max-loras` 并使 `--max-cpu-loras >= --max-loras` |
 
+加载前先确认模型实现 `SupportsLoRA`，并避开 MegaMoE 后端。分类头有 FP32 的完整线性层路径，需另核对 `max_lora_cls_labels`。特殊投影还要检查 `custom_layer.py` 中的模型适配层，如 DeepSeek V4 的分组输出投影。包装器表 `_LORA_WRAPPERS` 使用 `WeakValueDictionary`，实例释放后再用旧句柄会抛 `RuntimeError`。比较编译缓存时，`compile_factors()` 不计 `max_cpu_loras`、`default_mm_loras` 和 `specialize_active_lora`。
+
 ## 对照源码
 
-### 启动与调用示例（`v0.30.0` 基线 `Qwen3-8B`）
+### 启动与调用示例（`v0.34.0` 基线 `Qwen3-8B`）
 
 `--lora-modules` 里的 `name` 是客户端请求时填在 `model` 字段里的名字；`base_model_name` 只用于 `/v1/models` 展示归属关系，不作为客户端选名也不替代权重兼容校验（下方为配置形式示例，未在实机运行）[S4][S5]：
 
@@ -235,5 +242,5 @@ vllm serve Qwen/Qwen3-8B \
 - **原理解析与模型标尺**：低秩分解原论文见 Hu et al. [S1]；正文 `Qwen3-8B`（`36` 层、`h=4096`、`inter=12288`）与 `Qwen3-30B-A3B`（`48` 层、`h=2048`、`128` 专家、`moe_inter=768`）配置与静态槽位显存推算分别基于两份官方 `config.json` [S2][S3] 与静态公式推导 [D]。
 - **配置项与冷启动预分配**：`LoRAConfig` 默认值（`max_loras=1`、`max_lora_rank=16`、`max_cpu_loras` 校验、多模态与 MoE 开关）定义在 `vllm/config/lora.py` [C6]；线性层按 `(max_loras, max_lora_rank)` 静态预分配 HBM 及 `fully_sharded_loras` 切分见 `vllm/lora/layers/base_linear.py` [C7]。
 - **槽位激活、调度闸门与 LRU 缓存**：适配器槽位分配与 `No free lora slots` 检查见 `vllm/lora/model_manager.py` [C8]；调度器按 `max_loras` 跳过超额请求见 `vllm/v1/core/sched/scheduler.py` [C9]；主机 CPU 侧 `LRUCacheWorkerLoRAManager` 先加载后淘汰机制见 `vllm/lora/worker_manager.py` [C10]；前端同名并发锁与 Resolver `404/400` 分流见 `vllm/entrypoints/openai/models/serving.py` [C11]。
-- **昇腾核函数分派与 MoE 通信锁**：`vllm_ascend/lora/punica_npu.py` 实现 `HardwareCapability.LORA_CUSTOM_OPS` 与 `max_lora_rank >= 128` 静默退 PyTorch、单槽掩码及 310P `_use_sgmv()` 切 BGMV [C12]；`vllm_ascend/lora/lora_ops.py` 实现 `_try_lora_linear_triton` 分块压/融合抬门槛与 `lora_linear` 自定义算子 [C13]；`vllm_ascend/ascend_forward_context.py` 在 `LoRA + EP > 1` 时强制切换 `MoECommType.ALLTOALL` [C14]。
+- **昇腾核函数分派与 MoE 通信锁**：`vllm_ascend/lora/punica_npu.py` 实现 `HardwareCapability.LORA_CUSTOM_OPS` 与 `max_lora_rank >= 128` 静默退 PyTorch、单槽掩码及 310P `_use_sgmv()` 切 BGMV [C12]；`vllm_ascend/lora/lora_ops.py` 实现 `_try_lora_linear_triton` 分块压/融合抬门槛与 `lora_linear` 自定义算子 [C13]；`vllm_ascend/ascend_forward_context.py` 在 `LoRA + EP > 1` 时强制切换 `MoECommType.ALLTOALL` [C14]。模型专用层和量化空秩的同步事件见 [C16][C17]。
 - **待核边界**：`Qwen3-8B` 与 `Qwen3-30B-A3B` 挂接多槽位 LoRA 在 Atlas A2/A3 上的单槽 Triton vs SGMV/BGMV 实测时延曲线，以及 `ALLTOALL` 替代 `MC2` 后的实机吞吐折损，尚缺本仓库同口径实测数据 [I]。

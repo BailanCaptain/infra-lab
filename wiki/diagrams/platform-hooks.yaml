@@ -1,6 +1,7 @@
 layout: figure
 id: platform-hooks
-caption: 同一套“启动问卷”，英伟达 GPU 与昇腾 NPU 各交一份答卷：上游 vLLM 核心只负责按统一接口提问，换一种芯片只需替换右侧答卷列，上游调用代码一行不改。
+caption: >-
+  同一套“启动问卷”，英伟达 GPU 与昇腾 NPU 各交一份答卷：上游 vLLM 核心只负责按统一接口提问，换一种芯片只需替换右侧答卷列，上游调用代码一行不改。
 size: [880, 408]
 items:
   - { at: [24, 44], size: [196, 64], text: 上游 vLLM 主流程, sub: 构造配置与装配组件, tone: control, style: plain }
@@ -39,6 +40,6 @@ texts:
   - { at: [44, 345], text: 多卡通信找谁传数据？ }
   - { at: [24, 394], text: 注：多卡底层通信库名 hccl 由 NPUWorker 在建通信组时直接传入，平台负责交出通信器类路径, note: true }
 pins:
-  - { source: 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L320', symbols: [resolve_current_platform_cls_qualname, _current_platform] }
+  - { source: 'vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L326', symbols: [resolve_current_platform_cls_qualname, _current_platform] }
   - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L235-L254', symbols: [NPUPlatform] }
-  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1280-L1292', symbols: [init_distributed_environment] }
+  - { source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1402-L1414', symbols: [init_distributed_environment] }

@@ -82,7 +82,7 @@
 
   <!-- COLUMN 3: Mode 3 (Intra-Node POSIX /dev/shm) -->
   <text x="598" y="116" text-anchor="middle" font-size="12.5" fill="#5b6763">— 单机内 —</text>
-  <text x="598" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">主机协调 · 缺 --ipc=host 报错</text>
+  <text x="598" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">主机协调 · 共享段须可见</text>
   <rect x="514" y="184" width="168" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
   <text x="598" y="207" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">1 份共享内存（仅占 1E）</text>
   <path d="M 552 220 L 552 258" fill="none" stroke="#087f73" stroke-width="1.9" marker-end="url(#ego-arr-t)"/>
@@ -109,7 +109,7 @@
   <rect x="798" y="264" width="76" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
   <text x="836" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">解码节点</text>
   <text x="790" y="316" text-anchor="middle" font-size="12" fill="#4d5652">有界缓冲 ≤262,144 行</text>
-  <text x="790" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">A3 须 MRV2 · 须设退出超时</text>
+  <text x="790" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">A2/A5 须设正退出超时</text>
 
   <!-- BAND 2: 4xA3 Measured Backing Memory Proportion Bar -->
   <line x1="14" y1="364" x2="886" y2="364" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>

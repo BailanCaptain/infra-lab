@@ -1,14 +1,16 @@
 mode: native-svg
 id: patch-binding
 caption: >-
-  Python 模块符号表改写与 from-import 副本滞留对比：左侧展示 global patch（patch/platform）与 worker patch（patch/worker）分别改写模块级符号绑定，后续按「模块.名字」查表即转向昇腾实现（均衡开关关闭时 BalanceScheduler.schedule 转调父类）；右侧展示上游模块早先执行 from ... import ... 复制走引用后，仅改源模块会留下旧引用，必须同步覆写消费方模块副本。
+  模块属性每次按名查找，提前导入的副本则保留旧对象。以 310P 为例，投机解码需要同时替换两个模块保存的图管理器类。
 size: [900, 456]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L62'
-    symbols: [patch_use_v2_model_runner, patch_engine_core]
-  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_balance_schedule.py#L661-L718'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L15-L115'
+    symbols: [patch_kv_cache_admission, patch_engine_core, STANDARD_MAMBA_PATCH]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_balance_schedule.py#L960-L971'
     symbols: [BalanceScheduler]
-  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/worker/patch_distributed.py#L268-L268'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/patch_distributed.py#L254-L262'
     symbols: [GroupCoordinatorPatch]
-  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L811-L831'
-    symbols: [resolve_kv_cache_block_sizes, _ascend_resolve_kv_cache_block_sizes]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/__init__.py#L67-L78'
+    symbols: [AutoRegressiveAclGraphManager310, _ar_spec.SpeculatorCudaGraphManager, _shared_ar_spec.SpeculatorCudaGraphManager]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_kv_cache_admission.py#L1-L71'
+    symbols: [SlidingWindowManager, ChunkedLocalAttentionManager]

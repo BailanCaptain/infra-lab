@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 656" width="1160" height="656" role="img" aria-label="msprobe 精度排障全链路蓝图：上区展示 dump_config 互斥落盘、逐算子 PrecisionDebugger 与图模式 AclGraphDumper 双后端接入并统一落盘至 step/rank 目录；下区展示 Pass 1 全层 statistics 摘要断崖定位与 Pass 2 单层单步 tensor 聚焦及双侧 graph_visualize 三尺比对" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>msprobe 精度排障全链路：双后端接入、两轮由粗到细隔离与双侧比对（v0.30.0）</title>
-  <desc>展示 vllm-ascend v0.30.0 中 msprobe 从 AscendConfig._resolve_dump_config_path 互斥校验落盘、按 cudagraph_mode 分派 PrecisionDebugger（Eager 每步 start/forward/_finalize_dump_data）与 AclGraphDumper（图模式 load_model 捕图前提前启动）并统一写入 step/rank 目录树，到 Pass 1 全层 statistics 摘要断崖定位、Pass 2 单层单步 tensor 落盘与双侧 graph_visualize 三尺联合比对。</desc>
+  <title>msprobe 精度排障全链路：双后端接入、两轮由粗到细隔离与双侧比对（v0.34.0）</title>
+  <desc>展示 vllm-ascend v0.34.0 中 msprobe 从 AscendConfig._resolve_dump_config_path 互斥校验落盘、按 cudagraph_mode 分派 PrecisionDebugger（Eager 每步 start/forward/_finalize_dump_data）与 AclGraphDumper（图模式 load_model 捕图前提前启动）并统一写入 step/rank 目录树，到 Pass 1 全层 statistics 摘要断崖定位、Pass 2 单层单步 tensor 落盘与双侧 graph_visualize 三尺联合比对。</desc>
   <defs>
     <marker id="mp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">msprobe 精度排障全链路：双后端接入、两轮隔离与双侧比对（v0.30.0 主基线）</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">msprobe 精度排障全链路：双后端接入、两轮隔离与双侧比对（v0.34.0 主基线）</text>
   <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">单请求锁温度 0 · 先全层摘要找断崖，再单层切张量</text>
 
   <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -67,7 +67,7 @@
   <text x="324" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">cudagraph_mode</text>
   <text x="324" y="201" font-size="12" fill="#065f56">NONE（Eager）→ 上支</text>
   <text x="324" y="224" font-size="12" fill="#7a3a6a">FULL / PIECE → 下支</text>
-  <text x="324" y="247" font-size="12" fill="#4d5652">MRV1 / MRV2 双轨等价</text>
+  <text x="324" y="247" font-size="12" fill="#4d5652">MRV2 按图模式选后端</text>
 
   <!-- Branch arrows from A2 to A3a / A3b -->
   <line x1="516" y1="162" x2="550" y2="162" stroke="#087f73" stroke-width="2" marker-end="url(#mp-arr-teal)"/>

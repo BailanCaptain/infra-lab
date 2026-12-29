@@ -41,21 +41,21 @@ chapters:
 order: 120
 sources:
   - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1154-L1168'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L563-L568'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L665-L671'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1203-L1237'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L250-L356'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L412-L572'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L14-L52'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L255-L625'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L639-L802'
-  - 'vllm@ced6857a:vllm/config/parallel.py#L292-L315'
-  - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/cpu_binding.md#L1-L149'
-  - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/cpu_binding.md#L168-L260'
-  - 'https://github.com/vllm-project/vllm-ascend/blob/921ccc52c6d8c9864190b981792318a489aeadf4/docs/source/user_guide/feature_guide/cpu_binding.md'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L639-L803'
+  - 'vllm@62d4bc3c:vllm/config/parallel.py#L346-L389'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/cpu_binding.md#L1-L149'
+  - 'vllm-ascend@4fdaeb39:docs/source/developer_guide/Design_Documents/cpu_binding.md#L168-L260'
+  - 'vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/cpu_binding.md#L93-L120'
   - 'raw:sha256-50b8c0905108e9ea033cbf7d6b2f1f82849f87c45f2fc7fc4bdc10599bd3a63e.md#L1-L645'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L966-L1042'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1712-L1719'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: engine-processes
@@ -77,7 +77,7 @@ relations:
     kind: alternative-to
     note: 另一条减少主机侧下发开销的路；两者管同一段主机时间，可以同时开
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-29'
 origin: gap
 rawSources:
   - >-
@@ -109,7 +109,7 @@ file: cpu-binding-plate-numa-cutaway
 - **CPU 亲和性（CPU affinity）**：允许某条线程落在哪些逻辑 CPU 上运行的集合。绑核只是限制“自己能去哪”，**不会**把这些核变成本进程独占（真正隔离同机其他进程需靠容器 `cpuset` 或整机编排）。
 - **cpuset**：容器（如 Docker / Kubernetes）或作业调度器划给本进程的允许 CPU 范围。绑核永远只能在 `cpuset` 圈定的笼子里挑核，越不出边界。
 - **ACL 线程与 release 线程**：ACL（Ascend Computing Language）是昇腾底层设备接口层。运行时会自动拉起两条后台线程——`acl_thread` 专管向设备提交接口调用，`release_thread` 专管异步回收资源。在 Atlas A2/A3/310P 上，绑核会把它们各单独钉在一个核上。
-- **页迁移开关（`migrate_memory`）**：绑核默认会尝试调用 `migratepages` 把进程已经分配出来的主机内存页搬到就近 NUMA 节点；在 `v0.30.0` 起，如果开启了 [Engram 条件记忆](engram-conditional-memory.md) 的主机内存卸载，Worker 会主动传 `migrate_memory=False`，跳过全进程迁页，以免破坏已经钉死的统一虚拟寻址锁页共享区（`HOST_UVA`）。
+- **页迁移开关（`migrate_memory`）**：绑核默认会尝试调用 `migratepages` 把进程已经分配出来的主机内存页搬到就近 NUMA 节点；如果开启了 [Engram 条件记忆](engram-conditional-memory.md) 的主机内存卸载，Worker 会主动传 `migrate_memory=False`，跳过全进程迁页，以免破坏已经钉死的统一虚拟寻址锁页共享区（`HOST_UVA`）。
 
 这件事刻意安排在 **Worker 启动的最后一步**——等权重加载完、显存摸底测完、decode 图捕获完、ATB（昇腾加速库）算子预热结束后、正式对外接请求之前执行（完整冷启动顺序见 [NPU Worker 生命周期](npu-worker-lifecycle.md)）。这样可以让热路径上的主机内存先全部分配定型，再一次性完成页迁移与线程钉核。绑核只管主机侧节奏，不改变设备侧算子实现与模型权重数值（未开启 [批不变性](batch-invariance.md) 的在线服务中，只有当主机喂活节奏间接改变动态合批形状时，才可能连带出现批次相关的浮点末位差异）。
 
@@ -227,7 +227,7 @@ file: cpu-binding-fig-numa-topology
 
 在 ARM 昇腾服务器上，`additional_config.enable_cpu_binding` 自 `v0.18.0rc1` 起默认就是 `True`，常规单机或多机部署无需手动开启（参数定义与默认值谱系见 [enable_cpu_binding 参数页](../params/enable-cpu-binding-f0fbd89fe35b.md)）。部署前先理清四类常见变量与工具的真实分工：
 
-- **唯一原生开关（无同名环境变量）**：`v0.30.0` 到 `main` 均**不存在** `VLLM_ASCEND_ENABLE_CPU_BINDING` 环境变量，开关统一由 `--additional-config '{"enable_cpu_binding": true/false}'` 控制；若误传上游 GPU 参数 `--numa-bind`，昇腾平台层会自动将其置 `False` 并用 `setdefault("enable_cpu_binding", True)` 兜底（保留用户显式传入的 `false`），同时清空忽略 `--numa-bind-nodes` 与 `--numa-bind-cpus`。
+- **唯一原生开关（无同名环境变量）**：`v0.34.0` 到 `main` 均**不存在** `VLLM_ASCEND_ENABLE_CPU_BINDING` 环境变量，开关统一由 `--additional-config '{"enable_cpu_binding": true/false}'` 控制；若误传上游 GPU 参数 `--numa-bind`，昇腾平台层会自动将其置 `False` 并用 `setdefault("enable_cpu_binding", True)` 兜底（保留用户显式传入的 `false`），同时清空忽略 `--numa-bind-nodes` 与 `--numa-bind-cpus`。
 - **与 `OMP_NUM_THREADS` / `CPU_AFFINITY_CONF` 的叠加**：`OMP_NUM_THREADS` 决定 PyTorch/OpenMP CPU 线程池并发度，若在容器窄核池里未加限制、让 OpenMP 按整机核数拉满线程，反而会在被钉死的少数核上互相抢占；`CPU_AFFINITY_CONF=1` 是 `torch_npu` 底层粗粒度亲和变量，可与 `vllm-ascend` 的分角色细粒度绑核叠加使用（详参 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）。
 - **与 `ASCEND_RT_VISIBLE_DEVICES`、`taskset` 及容器 `cpuset` 的交互**：容器 `cpuset` 与外层预包 `taskset` 共同构成 `/proc/self/status` 中的 `Cpus_allowed_list` 硬天花板，`bind_cpus` 只能在交集内再挑核；在 `global-slice` 模式下，多进程隔离高度依赖各实例看到一致的 `cpuset` 与全局卡数视角（由 `ASCEND_RT_VISIBLE_DEVICES` 与 `npu-smi info -m` 映射决定）。
 - **主机工具与 950 容器依赖**：完整执行依赖 `taskset`（`util-linux`）、`migratepages`（`numactl`）、`ps`（`procps`）、`lscpu` 与 `npu-smi`（缺 `numactl` 仅跳过迁页）；Ascend 950 容器还需加 `--pid=host` 才能发现并绑定宿主机 `uvb_poll_window_thread`。
@@ -277,7 +277,7 @@ grep -H Cpus_allowed_list /proc/<worker-pid>/task/*/status
 | 误配 `VLLM_ASCEND_ENABLE_CPU_BINDING` 或在窄核池放任 `OMP_NUM_THREADS` 过大 | 该环境变量在源码中不存在不会生效；过多 OpenMP 线程挤在少量绑定核上引发调度争抢 | 改用 `--additional-config '{"enable_cpu_binding": ...}'`，并按每卡主线程池核数收紧 `OMP_NUM_THREADS` |
 | 容器 `cpuset` 给得过窄（A2/A3/310P 每卡 `< 5` 核） | 抛核数不足异常后被 Worker 捕获转警告，服务照常启动但未完成绑核 | 扩容容器 `cpuset`（尽量按 NUMA 节点均衡分配），或显式设 `enable_cpu_binding: false` 交由外部编排 |
 | 自建镜像漏装 `numactl`（缺少 `migratepages`） | 仅跳过已有内存页迁移，线程仍会钉核，但跨节点冷页留在远端拉低局部性 | 补装 `numactl`（官方镜像自 `v0.18.0rc1` 起已预装），并用页分布工具复核落地结果 |
-| 普通容器无 `/proc/irq` 写权限，或宿主机正运行 `irqbalance` | 无写权限时跳过中断绑核（`v0.34.0+` 已移去 `--privileged=true` 宽权提示）；有权限且可用 `systemctl` 时会自动停掉整机 `irqbalance` 服务 | 多业务混部机器谨慎授予中断写权限；容器内无 `systemctl` 且看重中断局部性时由宿主机统一规划 |
+| 普通容器无 `/proc/irq` 写权限，或宿主机正运行 `irqbalance` | 无写权限时跳过中断绑核，仅在需要时由宿主机管理员配置 `smp_affinity`；有权限且可用 `systemctl` 时会自动停掉整机 `irqbalance` 服务 | 多业务混部机器谨慎授予中断写权限；容器内无 `systemctl` 且看重中断局部性时由宿主机统一规划 |
 | 在 x86 主机上开启 `enable_cpu_binding` | 入口检测到非 ARM 架构后打一条跳过日志直接返回，不做任何绑核 | 无需折腾该参数，x86 侧按宿主机 `numactl` / `taskset` 外部编排 |
 | 开启 Engram 主机内存卸载（`cpu_offload=true`） | Worker 自动传 `migrate_memory=False`，保留线程与适用 IRQ 绑核但跳过全进程迁页以保护 `HOST_UVA` 锁页区 | 属于预期保护行为，勿手动强行对 Worker 进程执行全量 `migratepages` |
 | Ascend 950 容器未加 `--pid=host` 或核簇不完整 | 找不到宿主机 `uvb_poll_window_thread` 而跳过轮询线程绑核；无拓扑或无完整 8/16 核簇时跳过 Worker 绑核（不退回 `global_slice`） | 重建容器加入 `--pid=host` 并按 8/16 核整簇校验亲和节点内的 `cpuset` |
@@ -287,7 +287,7 @@ grep -H Cpus_allowed_list /proc/<worker-pid>/task/*/status
 
 ### 源码位置
 
-按「谁触发 → 谁选模式 → 谁建池切角色 → 谁落线程/迁页/绑中断」对照 `v0.30.0` 主基线源码（`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本差异矩阵见上方版本切片）：
+按 Worker 入口、硬件分派、分核与迁页顺序追踪绑定。
 
 | 要核对的内容 | 固定源码与官方文档锚点 |
 | --- | --- |
@@ -297,7 +297,7 @@ grep -H Cpus_allowed_list /proc/<worker-pid>/task/*/status
 | 最低核数常量（5 / 3 核）、8 核簇与 `is_arm_cpu` 守卫 | `vllm_ascend/cpu_binding.py` 顶部常量与架构检查 [C5] |
 | `extend_numa`、`average_distribute`、A2/A3/950 建池与 `_allocate_default_roles` / `_allocate_ascend_950_roles` | `vllm_ascend/cpu_binding.py` 建池与分角色方法 [C6] |
 | `bind_memory`（锚点 `cpu_pool[0]`）、`bind_threads`、`bind_npu_irq`（SQ/CQ 中断与 `irqbalance`）、`run_all` 与 `bind_cpus` | `vllm_ascend/cpu_binding.py` 执行落地段 [C7] |
-| 默认启用动机、工具依赖、A2 `144-167`/`168-191` 与 A3 `640` 核设计算例、950 说明与归档参考 | 官方用户指南 [S9]、设计文档 [S10]、950 官方固定快照 [S11] 与本地归档参考 [S12] |
+| 默认启用动机、工具依赖、A2 `144-167`/`168-191` 与 A3 `640` 核设计算例、950 说明与归档参考 | 官方用户指南 [S9]、设计文档 [S10]、950 官方指南 [S11] 与本地归档参考 [S12] |
 | `Ascend 910B3` 8 卡 `Qwen3-30B-A3B` 与单卡 `16 vCPUs` 回退 `global-slice` 实机日志标本 | 910B3 实测快照 8 卡回退段 [M13]、单卡 6 步绑定与降级日志段 [M14] |
 
 **推导与待核边界**：上文 A2 `24 → 48 → 20` 核算法算例与 950 `2 × 8 = 16` 核需求为基于源码与设计文档的静态推导 [D]，具体拓扑核号属于算法教学示意设定 [A]。**待核三项**：① 具体机房服务器的真实 NUMA 拓扑与每卡亲和核（缺现场 `lscpu` 与 `npu-smi info -t topo` 输出）；② 开关绑核的端到端 A/B 延迟与吞吐对照实测数据（本站 `Ascend 910B3` 基线尚未收录开/关绑核同条件对照实验）；③ 现场容器对 `/proc/irq` 的写权限及停用 `irqbalance` 对同机其他业务的实际影响 [I]。

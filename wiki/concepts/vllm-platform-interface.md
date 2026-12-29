@@ -10,7 +10,7 @@ legacyAnchors:
   复杂异构实战对照glm-双机启动时的平台问答: 启动时平台如何把配置交给执行器
   本部署里-npuplatform-具体回答了哪几件事: npuplatform-在启动链路里具体交出什么
 summary: >-
-  Platform 约定上游 vLLM 怎样询问硬件能力、校验配置并索要执行组件；本页以 v0.30.0 主基线沿服务启动全流程分清平台、Worker 与模型的职责，理清惰性仲裁规则及主机内存、设备显存与 token 预算的区别。
+  Platform 约定上游 vLLM 怎样询问硬件能力、校验配置并索要执行组件；本页以 v0.34.0 主基线沿服务启动全流程分清平台、Worker 与模型的职责，理清惰性仲裁规则及主机内存、设备显存与 token 预算的区别。
 aliases:
   - Platform
   - current_platform
@@ -24,22 +24,22 @@ chapters:
   - '07'
 order: 70
 sources:
-  - 'https://docs.vllm.ai/en/v0.23.0/design/plugin_system/'
+  - 'vllm@62d4bc3c:docs/design/plugin_system.md#L1-L114'
   - >-
     raw:sha256-40eab395fbb374101ebfaf76ed8f1ca73256d795704965948146abde69fc2992.md#L1-L1384
-  - 'vllm@ced6857a:vllm/platforms/__init__.py#L176-L320'
-  - 'vllm@ced6857a:vllm/platforms/interface.py#L134-L1337'
-  - 'vllm@ced6857a:vllm/platforms/cuda.py#L225-L615'
-  - 'vllm@ced6857a:vllm/config/vllm.py#L1842-L1865'
+  - 'vllm@62d4bc3c:vllm/platforms/__init__.py#L174-L326'
+  - 'vllm@62d4bc3c:vllm/platforms/interface.py#L137-L1526'
+  - 'vllm@62d4bc3c:vllm/platforms/cuda.py#L262-L626'
+  - 'vllm@62d4bc3c:vllm/config/vllm.py#L1979-L2015'
   - 'vllm@62d4bc3c:vllm/v1/executor/multiproc_executor.py#L832-L844'
-  - 'vllm@ced6857a:vllm/engine/arg_utils.py#L2719-L2760'
+  - 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2995-L3044'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/__init__.py#L72-L76'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L535'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1036-L1380'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L1292'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L42-L52'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L235-L835'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1386-L1778'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L1414'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L647-L695'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: vllm-v1-shape
@@ -58,7 +58,7 @@ relations:
     kind: builds-on
     note: 分清主机内存与设备显存的账目边界，理解设备总内存查询与运行时显存画像的分工
 contradicts: []
-updated: '2026-12-03'
+updated: '2026-12-29'
 origin: gap
 rawSources:
   - >-
@@ -92,7 +92,7 @@ file: platform-hooks
 
 顺手提醒一个读源码时极易踩空的细节：上游 `Platform` 基类里留了 `dist_backend`（分布式通信后端名称）这个属性，CUDA 平台直接填了 `nccl`；而昇腾 `NPUPlatform` 并没有填这个属性，`"hccl"` 这个名字是由 `NPUWorker` 在初始化通信组时直接传进去的，平台只负责交出 `NPUCommunicator` 类路径。判断某个硬件行为归谁管，别凭直觉猜，要分清它是平台属性、平台返回的类路径，还是 Worker 自己传入的参数。
 
-**这层抽象真正的代价不在推理耗时，而在版本兼容与调用时序。** 平台回答组件路径时只返回字符串或修改配置对象，本身不会触发任何卡间通信或矩阵计算；真正的通信和等待发生在后续 Worker 建组与模型前向阶段（完整调用链见[请求调用链](request-call-chain.md#vllm-ascend-从六个口子接进-vllm)）。它的代价是契约会随上游演进不断长高——在 `v0.30.0` 主基线下，`Platform` 基类已有 `84` 个方法、上游引用点多达 `1,498` 行（跨越 `496` 个文件），到了 `main`（`vllm@65ada0c4`）更扩至 `101` 个方法、`2,154` 行引用（`714` 个文件）。只要上游改了方法签名、调用先后或返回值约定，外部硬件插件就必须同步对齐。
+**这层抽象真正的代价不在推理耗时，而在版本兼容与调用时序。** 平台回答组件路径时只返回字符串或修改配置对象，本身不会触发任何卡间通信或矩阵计算；真正的通信和等待发生在后续 Worker 建组与模型前向阶段（完整调用链见[请求调用链](request-call-chain.md#vllm-ascend-从六个口子接进-vllm)）。基线 `Platform` 有 93 个方法，645 个文件共 1,918 行引用 `current_platform.`。接口签名和调用顺序都影响插件能否工作。
 
 | 组件 | 在推理链路里负责什么 |
 |---|---|
@@ -107,7 +107,7 @@ file: platform-hooks
 
 真实部署环境里经常会出现尴尬局面：机器上插着昇腾卡、却想临时跑纯 CPU 单元测试；或者同一个 Python 环境里不小心装了两套硬件插件；又或者干脆在一台没有加速卡的普通笔记本上导入了 `vllm`。如果选平台没有铁律，引擎要么报错不明不白，要么悄悄选错硬件。
 
-**常规启动时，上游会先看你有没有强制点名跑 CPU；若没有，就在同一轮里逐个探测 `5` 个内置硬件候选（`tpu / cuda / rocm / xpu / cpu`，对应谷歌 TPU、英伟达 CUDA、AMD ROCm、英特尔 XPU 与通用 CPU）以及全部已安装的外部硬件插件，再按固定优先级仲裁出唯一赢家。** 在 `v0.30.0` 主基线下，只要环境变量显式设了 `VLLM_TARGET_DEVICE="cpu"`，就会跳过加速卡探测直接选中 CPU 平台（在装有 `zentorch` 加速库的 AMD Zen 处理器上会选 `ZenCpuPlatform`，否则选 `CpuPlatform`）。
+**常规启动时，上游会先看你有没有强制点名跑 CPU；若没有，就在同一轮里逐个探测 `5` 个内置硬件候选（`tpu / cuda / rocm / xpu / cpu`，对应谷歌 TPU、英伟达 CUDA、AMD ROCm、英特尔 XPU 与通用 CPU）以及全部已安装的外部硬件插件，再按固定优先级仲裁出唯一赢家。** 在 `v0.34.0` 主基线下，只要环境变量显式设了 `VLLM_TARGET_DEVICE="cpu"`，就会跳过加速卡探测直接选中 CPU 平台（在装有 `zentorch` 加速库的 AMD Zen 处理器上会选 `ZenCpuPlatform`，否则选 `CpuPlatform`）。 内置探测异常记 `debug`，外部硬件插件探测异常记 `warning`。
 
 ```wiki-diagram
 file: vllm-platform-interface-fig-contract
@@ -140,13 +140,13 @@ file: vllm-platform-interface-fig-contract
 
 说到这里，就能彻底解开一个高频疑惑：**为什么服务刚解析命令行参数时，向昇腾平台询问“一张卡总共有多少显存”会故意报错？**
 
-原因是硬件运行库有个脾气：如果在主进程解析参数的极早期就去查 NPU 显存，会顺手把只允许初始化一次的底层 `torch_npu` 运行库提前唤醒，而此时多进程 Worker 甚至还没拉起来，极易引发后续多卡上下文冲突。因此 `v0.30.0` 下的 `NPUPlatform` 做了**守卫式查询**：
+原因是硬件运行库有个脾气：如果在主进程解析参数的极早期就去查 NPU 显存，会顺手把只允许初始化一次的底层 `torch_npu` 运行库提前唤醒，而此时多进程 Worker 甚至还没拉起来，极易引发后续多卡上下文冲突。因此 `v0.34.0` 下的 `NPUPlatform` 做了**守卫式查询**： 上游还单独把 GB10（算力 12.1）排除在 70 GiB 中档之外。查询失败时按零容量取小档，在线服务起点是 2,048 个 token。
 
 - **初始化之前故意拒答**：只要 `torch.npu` 还没初始化，调用 `get_device_total_memory()` 就主动抛出 `NotImplementedError`，提醒上游“现在别碰 NPU 驱动”。
 - **上游捕错后只用于挑默认预算档位**：参数解析层捕获这个异常后，把显存临时记成占位值 `0`，顺着三档显存阶梯落入小档默认值（在线 API 服务默认 `2,048` token、离线批量接口默认 `8,192` token；回退档推导见 [NPUPlatform 页](npu-platform.md#默认预算为何不能只看一个数字)）。注意**这只影响你没传 `--max-num-batched-tokens` 时的兜底值**——只要你在命令行显式传了预算值，常规场景下你的设置会原样保留（仅开启序列并行 SP 且 `PCP > 1` 时，`ascend_config.py` 会将显式预算向上取整到 `TP × PCP` 的整数倍）。
 - **初始化之后恢复真查询**：等 Worker 把 `torch.npu` 正常初始化完毕，再调同一个接口就会安全读取 `torch.npu.mem_get_info`，返回这张卡真实的显存总字节数（运行时显存调优见[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。而真正分给 KV cache 的块数，永远是在 Worker 加载完权重并实测激活峰值之后才算定，跟早期占位值 `0` 毫无关系。
 
-把这套问答落到 `v0.30.0` 单机启动标准 **`Qwen3-8B`**（`36` 层分组查询注意力 GQA，16 位脑浮点 BF16）上走一遍，画面立刻清晰：进程首次访问 `current_platform` 时，昇腾外部插件作为唯一激活候选胜出并实例化 `NPUPlatform`；解析命令行参数前，准备钩子给全局打好补丁并把 `ascend` 加入 `--quantization` 合法候选；进入配置汇总后，校验钩子对照当前卡的芯片硬件档案（`HardwareProfile`）核对并行与图模式，把自动单卡执行器定为 `NPUWorker`、同构默认缓存块长补齐为 `128`；最后搭建模型 `36` 层网络时，每一层向平台询问注意力后端，平台查通用表统一答复标准昇腾实现 `AscendAttentionBackend`。
+把这套问答落到 `v0.34.0` 单机启动标准 **`Qwen3-8B`**（`36` 层分组查询注意力 GQA，16 位脑浮点 BF16）上走一遍，画面立刻清晰：进程首次访问 `current_platform` 时，昇腾外部插件作为唯一激活候选胜出并实例化 `NPUPlatform`；解析命令行参数前，准备钩子给全局打好补丁并把 `ascend` 加入 `--quantization` 合法候选；进入配置汇总后，校验钩子对照当前卡的芯片硬件档案（`HardwareProfile`）核对并行与图模式，把自动单卡执行器定为 `NPUWorker`、同构默认缓存块长补齐为 `128`；最后搭建模型 `36` 层网络时，每一层向平台询问注意力后端，平台查通用表统一答复标准昇腾实现 `AscendAttentionBackend`。
 
 ## 启动时平台如何把配置交给执行器
 
@@ -174,7 +174,7 @@ file: platform-startup-contract
 
 把上面抽象的启动问卷落到昇腾平台的具体答复上，每个问题的归属一目了然：
 
-| 上游问的问题 | `NPUPlatform` 在 `v0.30.0` 交出的答案 |
+| 上游问的问题 | `NPUPlatform` 在 `v0.34.0` 交出的答案 |
 |---|---|
 | 平台身份与设备类型 | 外部硬件插件（`PlatformEnum.OOT`），设备类型 `npu`；PyTorch 算子分派键 `PrivateUse1` |
 | 限制可见卡的环境变量 | `ASCEND_RT_VISIBLE_DEVICES`（划定当前进程可见的本机卡编号列表） |
@@ -184,13 +184,13 @@ file: platform-startup-contract
 | 设备总显存有多少 | `torch.npu` 未初始化前主动抛 `NotImplementedError` 防止误唤醒；初始化后读 `torch.npu.mem_get_info` 返回真实字节数 |
 | 注意力后端用哪个 | 按是否多头潜在注意力（MLA，把键值压成低维潜向量再算注意力）、稀疏与压缩条件查通用表返回昇腾后端类路径 |
 
-拿不准手里的启动参数组合会不会在平台体检期被拦下或被静默改写，可以直接把命令带入[推理工作台](#/tools)做四版本冲突预检。
+拿不准手里的启动参数组合会不会在平台体检期被拦下或被静默改写，可以直接把命令带入[推理工作台](#/tools)做跨版本冲突预检。
 
 ### 校验通过后，配置仍可能继续变化
 
-**千万别以为平台校验钩子一返回，整份配置就彻底冻住了。** 在 `v0.30.0` 上游 `VllmConfig` 构造的后半段，`current_platform.check_and_update_config` 跑完之后，引擎还会紧接着依次做完五件事：归一化分段执行图模式、解析并核对多模态输入处理器与视频解码设备、按运行器代际分流执行二代（V2）或一代（V1）模型运行器专属校验（其中 `v0.30.0` 昇腾补丁会在不支持标准 Worker 补丁的兼容硬件档案上直接跳过 V2 校验）、核对性能剖析与采样选项、最后重算编译区间。等 Worker 进程真正把模型载进显存后，还会再触发一次按注意力后端调整块大小的钩子。
+**平台校验返回后，上游仍会修改配置。** 昇腾入口先规范睡眠后端，并在需要时从层类型与压缩率恢复 `compress_ratios`。平台选好 Worker 后，上游还要核对多模态设备、统一调用 `_validate_model_runner()` 并重算编译区间。标准生成任务由 `NPUWorker` 直接创建 MRV2，装载后还可能按注意力后端调整块长。
 
-因此排查任何启动参数，脑子里一定要分清三份快照：**你在命令行写的值**、**平台校验刚结束时 `VllmConfig` 里的值**、以及**最终被 Worker 和 Runner 吃进去的值**。平台方法里既有只读属性查询，也有带副作用的补丁与选项注册、原地改写配置对象、以及返回类路径——把它们全当成无副作用的只读查询，排障时一定会漏掉真正改写行为的地方。
+因此排查任何启动参数，脑子里一定要分清三份快照：**你在命令行写的值**、**平台校验刚结束时 `VllmConfig` 里的值**、以及**最终被 Worker 和 Runner 吃进去的值**。平台方法里既有只读属性查询，也有带副作用的补丁与选项注册、原地改写配置对象、以及返回类路径——把它们全当成无副作用的只读查询，排障时一定会漏掉真正改写行为的地方。 例如后端自己声明了可用 KV 精度，平台就调用 `supports_kv_cache_dtype` 校验。没有声明或导入缺依赖时，这一步先返回路径，依赖问题留到实际加载时报告。
 
 ### 从平台选择走到一个 token 的计算
 
@@ -200,7 +200,7 @@ file: platform-startup-contract
 
 ## 平台校验之后谁还会改配置
 
-平台提供 Python 接口，实际执行算子的是 Worker 和设备后端。基类定义的方法可能留空或抛出不支持异常，要查当前平台的实现。`torch.npu` 初始化前，`v0.30.0` 平台还会主动拒绝总显存查询，以免在主进程提前初始化设备。
+平台提供 Python 接口，实际执行算子的是 Worker 和设备后端。基类定义的方法可能留空或抛出不支持异常，要查当前平台的实现。`torch.npu` 初始化前，`v0.34.0` 平台还会主动拒绝总显存查询，以免在主进程提前初始化设备。
 
 通过校验后，上游仍会归一化图模式、校验运行器并重算编译范围。Worker 加载模型后还会调用 `update_block_size_for_backend`。核对稀疏索引器和线性注意力时，要继续查层内绑定的专用后端。
 
@@ -208,10 +208,10 @@ file: platform-startup-contract
 
 启动期遇到平台选错、配置拒收或预算缩水，按表定位第一落点（遇到多卡报错日志可对照[推理排障总纲](inference-troubleshooting.md)定位首错节点，改配前可用[推理工作台](#/tools)预检）：
 
-| 线上现象 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与处置方式 |
+| 线上现象 / 高频踩坑 | 真实根因与边界条件（`v0.34.0` 主基线） | 排查顺序与处置方式 |
 |---|---|---|
 | **启动直接报 `Only one platform plugin can be activated`** | 环境里同时激活了 `2` 个及以上外部硬件插件（或无外部插件时激活了 `2` 个及以上内置候选），触发平台仲裁硬拦截 | 检查报错列表里的插件名，卸载多余硬件插件，或通过 `VLLM_PLUGINS` 白名单只放行 `ascend` |
-| **没有报插件冲突，但后续设备调用全失败** | 外部与内置加起来 `0` 个候选激活，仲裁静默退回空设备占位类 `UnspecifiedPlatform` | 依次核对 `vllm-ascend` 是否正确安装、`entry_points` 元数据是否存在、`VLLM_PLUGINS` 是否误过滤，以及启动 `debug` 日志里是否有探测异常 |
+| **没有报插件冲突，但后续设备调用全失败** | 外部与内置加起来 `0` 个候选激活，仲裁静默退回空设备占位类 `UnspecifiedPlatform` | 依次核对 `vllm-ascend` 是否正确安装、`entry_points` 元数据是否存在、`VLLM_PLUGINS` 是否误过滤，以及启动 日志中的外部 `warning` 和内置 `debug`里是否有探测异常 |
 | **未传预算参数时单步吞吐偏低（默认跌到 `2,048`）** | 启动早期 `torch.npu` 未初始化，`get_device_total_memory()` 故意抛 `NotImplementedError`，上游捕获后落入小档默认预算 `2,048`（API 服务） | 生产环境显式传入 `--max-num-batched-tokens`（显式值会覆盖回退档，不受早期异常影响） |
 | **PD 分离节点开启 `enable_balance_scheduling` 直接启动失败** | 平台校验限定均衡调度仅支持未配 KV 传输或 `kv_both` 混合模式，显式 `kv_producer` / `kv_consumer` 角色直接抛 `ValueError` | PD 分离部署关闭 `enable_balance_scheduling`，仅在混合节点按需开启 |
 | **查 `NPUPlatform` 源码找不到 `dist_backend = "hccl"`** | 昇腾不在平台属性里填 `dist_backend`，而是由 `NPUWorker` 建分布式通信组时直接传入 `"hccl"`，平台只交出 `NPUCommunicator` | 追通信器看 `NPUPlatform.get_device_communicator_cls()`，追后端名看 `NPUWorker.init_distributed_environment()` |
@@ -223,11 +223,11 @@ file: platform-startup-contract
 
 Platform 属于框架基础设施，没有独立的性能开关：安装与上游版本匹配的 `vllm-ascend` 后，进程首次访问 `current_platform` 即按惰性解析自动选中 `NPUPlatform`（`PlatformEnum.OOT`、`device_type="npu"`、`dispatch_key="PrivateUse1"`）。
 
-| 契约接口或调用点 | `v0.30.0` 主基线职责 | 对应实现与调用 |
+| 契约接口或调用点 | `v0.34.0` 主基线职责 | 对应实现与调用 |
 |---|---|---|
 | `resolve_current_platform_cls_qualname()` | 显式 `VLLM_TARGET_DEVICE="cpu"` 直通 `CpuPlatform`/`ZenCpuPlatform`，其余同轮探测 5 个内置候选与外部插件，单外部优先 | `vllm/platforms/__init__.py` [C3] |
 | `pre_register_and_update(parser)` | 配置构造或命令行解析前准备；昇腾执行全局补丁并向 `--quantization` 注入 `ascend` 等候选 | `interface.py` [C4] / `platform.py` [C10] |
-| `check_and_update_config(vllm_config)` | 昇腾按 7 步辅助流水线校验并就地改写配置，随后上游继续归一化分段图、校多模态设备、分流 V2/V1 校验并重算编译区间 | `vllm.py` [C6] / `patch_use_v2_model_runner.py` [C13] |
+| `check_and_update_config(vllm_config)` | 平台先改写配置，上游再统一校验运行器。Worker 创建 MRV2 | 上游配置[C6]、平台入口[C10]、Worker[C13] |
 | `get_device_total_memory(device_id)` | 未初始化 `torch.npu` 时主动抛 `NotImplementedError`（上游捕错落小档默认预算），初始化后读 `torch.npu.mem_get_info` 返回字节数 | `arg_utils.py` [C8] |
 | `get_attn_backend_cls(...)` | 按注意力选择条件查表返回昇腾后端类路径 | `interface.py` / `platform.py`（见上） |
 | `get_device_communicator_cls()` | 返回设备通信器类路径：CUDA 给 `CudaCommunicator`（平台属性 `dist_backend="nccl"`），昇腾给 `NPUCommunicator`（`"hccl"` 由 `NPUWorker` 传入） | `cuda.py` [C5] |
@@ -236,11 +236,11 @@ Platform 属于框架基础设施，没有独立的性能开关：安装与上�
 ### 会报什么错
 
 - **平台仲裁冲突**：`>=2` 个外部插件激活（或无外部插件时 `>=2` 个内置候选激活）抛 `RuntimeError: Only one platform plugin can be activated, but got: [...]` 直接停机；`0` 候选激活退回 `UnspecifiedPlatform` 占位类，后续设备相关调用才失败。昇腾入口 `register()` 无条件返回类路径字符串，选中后二次调用、导入或实例化若报错会直接抛出，不再被首轮探测捕获 [C9]。
-- **早期总显存查询拒答**：`v0.30.0` 在 `torch.npu` 未初始化时抛 `NotImplementedError("NPU total memory is unavailable before torch_npu initialization")`；`arg_utils.py` 的默认预算路径会捕获并落回 `2048` / `8192` 小档，其他无回退调用点会原样传播。
+- **早期总显存查询拒答**：`v0.34.0` 在 `torch.npu` 未初始化时抛 `NotImplementedError("NPU total memory is unavailable before torch_npu initialization")`；`arg_utils.py` 的默认预算路径会捕获并落回 `2048` / `8192` 小档，其他无回退调用点会原样传播。
 - **配置组合非法**：例如开启 `enable_balance_scheduling` 但 `kv_transfer_config.kv_role` 为 `kv_producer` 或 `kv_consumer` 时抛 `ValueError`；`HardwareProfile` 还会按卡型与 `xlite_graph_config` 决定自动 `worker_cls` 选 `NPUWorker` 还是专用 Worker [C11]。
 
 ### 源码位置与口径说明
 
 - **官方设计指南与离线快照**：vLLM 官方 Plugin System 平台插件约束（继承、多进程加载与插件解耦、通用插件与平台插件不依赖固定初始化顺序）见官方文档 [S1]，离线核验底稿见快照 [S2]。
 - **显存分配与启动顺序**：`NPUWorker.determine_available_memory` 在载权重后试跑量激活峰值，随后才切 KV cache 并进入 `compile_or_warm_up_model`（`enforce_eager` 跳过录图），通信组建立时由 Worker 传入 `"hccl"`，故录图显存不含在试跑峰值内 [C12][D]。
-- **静态统计与边界**：`Platform` 基类四版本方法数（`v0.30.0` `84` → `v0.32.0rc` `89` → `v0.34.0` `93` → `main@65ada0c4` `101`，按 `class Platform:` 至 `class UnspecifiedPlatform` 间四空格 `def` 实点）及 `vllm/` 下 `current_platform.` 引用规模（`1,498` 行 / `496` 文件 → `2,154` 行 / `714` 文件）为源码静态计数 [D]；`Qwen3-8B` 单机启动问答串讲为教学基准设定 [A]。待核：本页聚焦固定提交下的软件接口与调用链，不包含实机 NPU 驱动钩子耗时或主机/设备运行期峰值日志 [I]。
+- 在 `Platform` 类内统计四空格缩进的 `def`，在 `vllm/` 内按 `current_platform.` 统计引用行。基线为 93 个方法、1,918 行、645 个文件，主线为 101 个方法、2,154 行、714 个文件[D]。静态引用数不能推导设备调用耗时。

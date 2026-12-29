@@ -1,16 +1,11 @@
 mode: native-svg
 id: env-serve-container-mounts
-caption: 昇腾容器挂载与双层卡号隔离解剖：宿主机设备/驱动直通、A3 双裸片成对映射与容器内可见卡切分
+caption: >-
+  容器创建时由 Ascend Docker Runtime 选择设备和挂载驱动，也可手动核对设备节点。A3 一张物理卡对应两颗裸片，进程内再按可见卡号选卡。
 size: [900, 500]
 pins:
-  - source: "vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L28-L55"
-    symbols:
-      - davinci0
-      - davinci1
-      - davinci_manager
-      - devmm_svm
-      - hisi_hdc
-      - dcmi
+  - source: "vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L25-L45"
+    symbols: [ASCEND_VISIBLE_DEVICES, dual-DIE, MODEL_CACHE]
   - source: "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L240-L244"
     symbols:
       - device_control_env_var
@@ -18,3 +13,5 @@ pins:
   - source: "vllm-ascend@4fdaeb39:docs/source/getting_started/quick_start/ascend_image/verify_container.inc.md#L1-L16"
     symbols:
       - is_available
+  - source: "vllm-ascend@4fdaeb39:Dockerfile#L17-L78"
+    symbols: ['cann:9.3.0_20261128161700-910b-ubuntu22.04-py3.12']

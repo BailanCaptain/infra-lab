@@ -1,14 +1,14 @@
 mode: native-svg
 id: core-cli-batch-tokens-tree
 caption: >-
-  昇腾 v0.30.0 上 max_num_batched_tokens 的早退回落（device_memory 置 0）、未手传时的 6 分支蛇形顺序求值流水线（手传则跳过 6 分支），以及最后必经的 AscendConfig SP+PCP 静默向上取整（以 TP=8, PCP=2, 2050→2064 示意）。
+  昇腾 v0.34.0 上 max_num_batched_tokens 的早退回落（device_memory 置 0）、未手传时的 6 分支蛇形顺序求值流水线（手传则跳过 6 分支），以及最后必经的 AscendConfig SP+PCP 静默向上取整（以 TP=8, PCP=2, 2050→2064 示意）。
 size: [900, 590]
 pins:
   - source: "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L397-L410"
     symbols:
       - get_device_total_memory
       - NotImplementedError
-  - source: "vllm@ced6857a:vllm/engine/arg_utils.py#L2701-L2760"
+  - source: "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2977-L3044"
     symbols:
       - get_batch_defaults
       - device_memory

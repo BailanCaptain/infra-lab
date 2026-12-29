@@ -4,19 +4,19 @@ caption: >-
   跨仓 5 步源码走读双泳道图：上游 vllm 框架仓与昇腾插件仓 vllm-ascend 上下对照，用数据流、配置流、实现流三条色线直观标出「① 锁版本入口 → ② 配置与补丁写回 → ③ 运行器拼张量 → ④ 6 路扩展拦截 → ⑤ 设备核与流同步冒泡」的跨仓边界。
 size: [900, 472]
 pins:
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L72-L110'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/__init__.py#L72-L118'
     symbols:
       - register
       - register_model
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L401'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L309-L591'
     symbols:
       - HardwareProfile
       - get_current_hardware_profile
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L819-L905'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L896-L984'
     symbols:
       - register_ascend_customop
       - REGISTERED_ASCEND_OPS
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L35'
-    symbols:
-      - _patched_use_v2_model_runner
-      - VLLM_USE_V2_MODEL_RUNNER
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L647-L695'
+    symbols: [NPUModelRunner, vllm_ascend.worker.v2.model_runner]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1340'
+    symbols: [apply_grammar_bitmask]

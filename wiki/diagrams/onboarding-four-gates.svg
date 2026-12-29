@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="昇腾新模型上线四道顺序门禁与失败短路分支图：五维卡型锁死、52 篇指南过滤、三路注册表解析与四类权重代际分流" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾新模型上线四道顺序门禁与失败短路出口（v0.30.0 主基线）</title>
-  <desc>Four sequential onboarding gates with green pass spine and red short-circuit failure branches: Gate 1 five-dimension version &amp; SoC lock (check_ascend_device_type, get_soc_version, HardwareProfile), Gate 2 proportional 25 maintained vs 27 discontinued recipe filter, Gate 3 three-path ModelRegistry resolution (register_model Qwen3_5*, vLLM builtin, transformers fallback or ValueError), Gate 4 maybe_auto_detect_quantization and FP8_BLOCK hardware divergence (950DT MXFP8 1B vs A2/A3 v0.30 silent BF16 2x vs 310P float16 only).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="昇腾新模型上线四道顺序门禁与失败短路分支图：五维卡型锁死、57 篇指南过滤、三路注册表解析与四类权重代际分流" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>新模型上线依次核对软件与卡型、57 篇文档的维护状态、模型类解析和权重格式。A2/A3 无法加载原生分块 FP8。</title>
+  <desc>新模型上线依次核对软件与卡型、57 篇文档的维护状态、模型类解析和权重格式。A2/A3 无法加载原生分块 FP8。</desc>
   <defs>
     <marker id="og-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
@@ -11,7 +11,7 @@
   </defs>
 
   <!-- Title -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">昇腾新模型上线四道顺序门禁：上行绿色放行主链 vs 下行红色短路踩坑出口（v0.30.0）</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">昇腾新模型上线四道顺序门禁：上行绿色放行主链 vs 下行红色短路踩坑出口（v0.34.0）</text>
 
   <!-- ==================== TOP HAPPY-PATH GATE SPINE (y=46..218) ==================== -->
   <!-- Gate 1: 5D Lock (x=16..206, w=190) -->
@@ -20,9 +20,9 @@
   <rect x="16" y="66" width="190" height="12" fill="#4c65b6"/>
   <text x="111" y="67" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">① 五维版本与卡型锁死</text>
   <rect x="26" y="88" width="170" height="24" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
-  <text x="111" y="104" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#3a4f93">vllm / ascend 0.30.0</text>
+  <text x="111" y="104" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#3a4f93">vllm / ascend 0.34.0</text>
   <rect x="26" y="118" width="170" height="24" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
-  <text x="111" y="134" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#4d5652">CANN 9.2.1 · npu 2.10</text>
+  <text x="111" y="134" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#4d5652">CANN 9.3.0 · npu 2.13</text>
   <rect x="26" y="148" width="170" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
   <text x="111" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">四族：A2 / A3 / 310P / 950</text>
   <text x="111" y="202" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#3a4f93">HardwareProfile</text>
@@ -31,18 +31,18 @@
   <line x1="206" y1="132" x2="234" y2="132" stroke="#087f73" stroke-width="2.2" marker-end="url(#og-arr-g)"/>
   <text x="220" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">✓</text>
 
-  <!-- Gate 2: 52 Recipes Filter (x=236..426, w=190) -->
+  <!-- Gate 2: 57 Recipes Filter (x=236..426, w=190) -->
   <rect x="236" y="46" width="190" height="172" rx="9" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.5"/>
   <rect x="236" y="46" width="190" height="32" rx="9" fill="#087f73"/>
   <rect x="236" y="66" width="190" height="12" fill="#087f73"/>
-  <text x="331" y="67" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">② 52 篇食谱去伪存真</text>
-  <text x="331" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">models/ 共 52 篇比例筛</text>
-  <!-- Exact Proportional Bar: 25/52 = 48.1% (82px) vs 27/52 = 51.9% (88px), total 170px -->
-  <rect x="246" y="110" width="82" height="28" rx="4" fill="#087f73"/>
-  <text x="287" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">25 维护</text>
-  <rect x="330" y="110" width="86" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="373" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">27 停护</text>
-  <text x="331" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">锁定 20 标准 + 5 专属镜像</text>
+  <text x="331" y="67" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">② 57 篇食谱去伪存真</text>
+  <text x="331" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">models/ 共 57 篇比例筛</text>
+  <!-- Exact Proportional Bar: 30/57 vs 27/57, total 170px -->
+  <rect x="246" y="110" width="89" height="28" rx="4" fill="#087f73"/>
+  <text x="290" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">30 维护</text>
+  <rect x="337" y="110" width="79" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="376" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">27 停护</text>
+  <text x="331" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">区分标准与专用镜像</text>
   <text x="331" y="182" text-anchor="middle" font-size="12" fill="#4d5652">先核对应发布分支的</text>
   <text x="331" y="202" text-anchor="middle" font-size="12" fill="#4d5652">启动脚本与镜像标签</text>
 
@@ -56,7 +56,7 @@
   <rect x="456" y="66" width="190" height="12" fill="#c78300"/>
   <text x="551" y="67" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">③ 注册表三路找代码</text>
   <rect x="466" y="88" width="170" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
-  <text x="551" y="103" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">B. 昇腾 29 项覆写</text>
+  <text x="551" y="103" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">B. 昇腾 40 次注册</text>
   <text x="551" y="118" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#4d5652">Qwen3_5* / DeepSeek</text>
   <rect x="466" y="128" width="170" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="551" y="143" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">A. 上游内置 + NPU 算子</text>
@@ -76,7 +76,7 @@
   <text x="780" y="67" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">④ 权重探测与代际分流</text>
   <text x="780" y="99" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#7a3a6a">maybe_auto_detect</text>
   <rect x="686" y="108" width="188" height="28" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="780" y="126.5" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">ascend → compressed → fp8</text>
+  <text x="780" y="126.5" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">上游识别后补查 ModelSlim</text>
   <rect x="686" y="144" width="188" height="28" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <text x="780" y="162.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">950DT：FP8 → MXFP8 (1 B)</text>
   <rect x="686" y="180" width="188" height="28" rx="5" fill="#087f73"/>
@@ -122,7 +122,7 @@
   <text x="248" y="395" font-size="12" fill="#17211f">GLM5.md 文档分叉：</text>
   <text x="248" y="416" font-size="12" font-weight="700" fill="#8f3229">GLM-5 已停止维护</text>
   <text x="248" y="438" font-size="12" font-weight="700" fill="#065f56">仅 GLM-5.1 仍在维护</text>
-  <text x="248" y="460" font-size="12" fill="#4d5652">5 篇模型须拉专属镜像</text>
+  <text x="248" y="460" font-size="12" fill="#4d5652">核对专用镜像标签</text>
 
   <!-- Exit 3 -->
   <rect x="456" y="266" width="190" height="214" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
@@ -142,10 +142,10 @@
   <!-- Mini proportional 1x vs 2x bar -->
   <text x="688" y="314" font-size="12" font-weight="700" fill="#936300">A2/A3 读分块 FP8：</text>
   <rect x="688" y="322" width="76" height="18" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
-  <text x="726" y="335" text-anchor="middle" font-size="12" fill="#065f56">磁盘 1×</text>
+  <text x="726" y="335" text-anchor="middle" font-size="12" fill="#065f56">缺矩阵核</text>
   <rect x="688" y="344" width="152" height="18" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="764" y="357" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">v0.30 反量化 BF16 2×</text>
-  <text x="688" y="382" font-size="12" fill="#8f3229">v0.34.0+ 改为启动直拒</text>
+  <text x="764" y="357" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">启动拒载原生 FP8</text>
+  <text x="688" y="382" font-size="12" fill="#8f3229">改用 BF16 或重新量化</text>
   <line x1="688" y1="396" x2="872" y2="396" stroke="#e0b5ad" stroke-width="1"/>
   <text x="688" y="418" font-size="12" font-weight="700" fill="#7a3a6a">310P (300I DUO)：</text>
   <text x="688" y="439" font-size="12" fill="#17211f">不支持 BF16 与 FP8</text>

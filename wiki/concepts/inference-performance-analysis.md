@@ -55,16 +55,16 @@ sources:
   - 'https://github.com/prometheus/docs/blob/cc0672badce86173b9afaa95a59904576bcd6d6a/docs/practices/histograms.md'
   - 'https://github.com/prometheus/client_python/blob/e2f2bf9dcb49b8e8c0bc7fc089ff550edd9d286d/docs/content/multiprocess/_index.md'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L260-L950'
-  - 'vllm@ced6857a:vllm/v1/engine/core.py#L630-L715'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1260'
+  - 'vllm@62d4bc3c:vllm/v1/engine/core.py#L758-L842'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1369'
   - 'vllm-ascend@4fdaeb39:vllm_ascend/profiler/torch_npu_profiler.py#L29-L74'
-  - 'vllm@ced6857a:vllm/entrypoints/serve/profile/api_router.py#L16-L46'
-  - 'vllm@ced6857a:vllm/envs.py#L828-L855'
-  - 'vllm@ced6857a:vllm/logger.py#L175-L218'
+  - 'vllm@62d4bc3c:vllm/entrypoints/serve/profile/api_router.py#L19-L68'
+  - 'vllm@62d4bc3c:vllm/envs.py#L905-L934'
+  - 'vllm@62d4bc3c:vllm/logger.py#L210-L278'
   - 'vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L924-L1024'
   - 'vllm@62d4bc3c:vllm/v1/core/kv_cache_metrics.py#L16-L96'
-  - 'vllm@ced6857a:vllm/config/observability.py#L18-L70'
-  - 'vllm@ced6857a:vllm/entrypoints/llm.py#L843-L855'
+  - 'vllm@62d4bc3c:vllm/config/observability.py#L22-L86'
+  - 'vllm@62d4bc3c:vllm/entrypoints/llm.py#L911-L919'
 relations:
   - to: roofline-and-metrics
     kind: builds-on
@@ -82,10 +82,10 @@ relations:
     kind: builds-on
     note: 核对多卡交换的具体操作和依赖
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: I
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-29'
 ---
 
 流式回答中间停了 `240 ms`。这段时间，计算卡在做矩阵乘、搬运数据，还是等别的卡？如果计算卡早已结束这一轮，下一步就该去查前端和网络。
@@ -155,7 +155,7 @@ file: inference-analysis-critical-path
 
 注意这里两个反直觉的教训：第一，**不能把 `6 ms + 5 ms = 11 ms` 简单相加**，因为 `3–6 ms` 它们是在并行重叠干活；第二，如果你辛辛苦苦把矩阵计算从 `6 ms` 压到 `4 ms`，通信依然 `8 ms` 才结束，下一段开工时间纹丝不动。相反，如果通信必须等矩阵算完才能发车，整条路径就会变成串行。
 
-这套“算子流量 + 关键路径重叠”视角，能直接照出真实真机上的隐蔽坑点。取自[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)的同一组 `v0.30.0` Profiler 快照里，就有两个极具教学价值的真实标本：
+这套“算子流量 + 关键路径重叠”视角，能直接照出真实真机上的隐蔽坑点。取自[Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)的同一组历史 Profiler 快照里，就有两个极具教学价值的真实标本：
 
 - **切卡反而变慢的通信反噬**：单卡执行 `M=2048, K=4096, N=4096` 的 BF16 `MatMulV3` 耗时 **`256.61 µs`**，此时片上矩阵算力利用率 `aic_mac_ratio` 高达 `95.4%`、HBM 搬运流水线 `aic_mte2_ratio` 达 `82.4%`，算和搬高度重叠。切到四卡张量并行（`TP=4`）后，单卡矩阵计算确实缩到 **`70.57 µs`**（省了约 `186 µs`），可紧随其后的串行跨卡归约 `hcom_allReduce_` 吃掉了 **`522.66 ~ 525.10 µs`**（零重叠，串行总长 **`593.23 ~ 595.67 µs`**），关键路径反而拉长了一倍多。
 - **被整池拷贝吞掉的 Decode 时间**：在同机 `Qwen3-8B`（36 层）Eager 3 步采样（1 步 Prefill + 2 步 Decode）中，非连续共享 KV 视图在每个 Decode 步触发 `72` 次整池切片搬运 `aclnnContiguous_SliceAiCore_Slice`（每步耗掉 **`46.16 ms`**，2 个 Decode 步共 `144` 次、`92.31 ms`，占 3 步设备算子总耗时的 **`62.220%`**）；而真正算注意力的 `FusedInferAttentionScore` 在 3 步中累计跑了 `108` 次（`36 × 3`），总计却只有 **`2.356 ms`**。不翻时间线和算子明细，很容易白费力气去折腾注意力算子。需要说明的是，线上 `FULL` 静态图模式下的设备 kernel 剖析时间线，以及 `torch_npu.profiler`、`msprof`、`msserviceprofiler` 各自开启时的额外开销占比，目前均暂无本站 `Ascend 910B3` 真机实测数据。
@@ -240,7 +240,7 @@ file: inference-performance-analysis-fig-metrics-lifecycle
 
 ## 哪些因素会改变算术强度估计
 
-前面用 BF16 `4096 × 4096` 稠密矩阵乘讲透了算术强度与四象限归因；但在 `v0.30.0` 生产部署（例如 `Qwen3-30B-A3B` W8A8 混合专家模型开启图模式与投机解码）里，估算前还要额外修正三处现实边界：
+前面用 BF16 `4096 × 4096` 稠密矩阵乘讲透了算术强度与四象限归因；但在 `v0.34.0` 生产部署（例如 `Qwen3-30B-A3B` W8A8 混合专家模型开启图模式与投机解码）里，估算前还要额外修正三处现实边界：
 
 1. **低比特量化不是简单“字节减半”**：W8A8 把权重和激活压成 8 位整数后，主矩阵从 HBM 搬运的字节数确实减半，但同时会引入缩放因子（scale/offset）读取以及动态量化、反量化算子开销；不同层哪些量化、哪些留浮点必须按[量化总览](quantization.md)逐层核对。
 2. **MoE 专家触达行数不等于整批总 token 数**：混合专家模型每个 token 只激活少数几个专家，整批虽然塞进了 `512` 个 token，单个冷门专家实际只分到几个 token（瞬间跌回访存受限），而热门专家所在卡则可能严重超时变成拖慢全组的慢卡。请求分流与专家负载是两层独立问题，分别查[DP 请求路由](dp-request-routing.md)与[专家负载均衡 EPLB](eplb.md)。
@@ -250,7 +250,7 @@ file: inference-performance-analysis-fig-metrics-lifecycle
 
 ### 1. 设备算子与多轨时间轴采集（`torch_npu.profiler` / `msprof` / `msserviceprofiler`）
 
-先按定位目标选工具：查设备算子、片上流水线占比与 CPU/NPU 气泡用内置 Ascend PyTorch Profiler（`torch_npu.profiler`）；单算子底层微秒体检用 CANN 自带的 `msprof op`；补齐服务框架请求/批次/KV 缓存关联用 `msserviceprofiler`。在 `v0.30.0` 下，直接用下面这条单命令起服（关闭 `torch_profiler_with_stack` 压低采集扰动；旧环境变量 `VLLM_TORCH_PROFILER_DIR` 在 `v0.30.0` 起已移除，须用 `--profiler-config`）：
+先按定位目标选工具：查设备算子、片上流水线占比与 CPU/NPU 气泡用内置 Ascend PyTorch Profiler（`torch_npu.profiler`）；单算子底层微秒体检用 CANN 自带的 `msprof op`；补齐服务框架请求/批次/KV 缓存关联用 `msserviceprofiler`。在 `v0.34.0` 下，直接用下面这条单命令起服（关闭 `torch_profiler_with_stack` 压低采集扰动；旧环境变量 `VLLM_TORCH_PROFILER_DIR` 已移除，须用 `--profiler-config`）：
 
 ```bash
 vllm serve Qwen/Qwen3-8B \
@@ -258,7 +258,7 @@ vllm serve Qwen/Qwen3-8B \
   --profiler-config '{"profiler":"torch","torch_profiler_dir":"/data/profile","torch_profiler_with_stack":false}'
 ```
 
-服务稳定后按短窗口触发启停（地址与端口替换为实际实例；PD 分离须分别请求 P 与 D 各自端口并配置不同目录，停止后核对每个 rank 产物完整；`v0.34.0+` 支持在 `/start_profile` 请求体中传 `delay_iterations` 与 `max_iterations` 精确控步，详见文末「对照源码 · [版本差异](#版本差异)」）：
+服务稳定后按短窗口触发启停（地址与端口替换为实际实例；PD 分离须分别请求 P 与 D 各自端口并配置不同目录，停止后核对每个 rank 产物完整；MRV2 的 `NPUWorker.profile` 接收 `profiler_kwargs`，也支持在 `/start_profile` 请求体中传 `delay_iterations` 与 `max_iterations` 精确控步，详见文末「对照源码 · [版本差异](#版本差异)」）：
 
 ```bash
 curl -X POST http://127.0.0.1:8000/start_profile
@@ -291,6 +291,8 @@ for metric in snapshot:
 ```
 
 ### 4. Prometheus `/metrics` 常用指标与 PromQL 查询
+
+跨实例合并直方图时，先检查各实例的桶上界是否一致。`custom_histogram_buckets` 可按指标族替换默认上界，数值必须为有限、严格递增的正数。每多设一个桶，每组标签就会多一条时间序列。
 
 先用 `curl http://127.0.0.1:8000/metrics` 核对实际 `HELP`、`TYPE` 与标签（默认抓取配置与 Grafana 模板见官方文档；注意示例里 `scrape_interval=5s` 非 vLLM 打印间隔，且官方模板部分面板直接对 `sum` 求 `rate`，不能误读为请求均值）：
 
@@ -339,7 +341,7 @@ vllm serve Qwen/Qwen3-8B \
 | **“显存还剩一半，肯定不是内存瓶颈”** | 显存容量回答“放不放得下”，HBM 带宽回答“搬得够不够快”，二者独立 | 小批 Decode 核查算术强度、有效并发宽度、历史 KV 长度与量化位宽 |
 | **“通信区间很长，该换更快的网卡”** | 多卡集合通信里包含早到卡干等迟到卡（Straggler）的时间，并非一定是网络慢 | 在 MindStudio Insight 对比全部 rank 进入通信的到达时刻，先排除 DP 偏斜、MoE 热点或 CPU 抖动 |
 | **“某个核心算子提速一倍，服务就会快一倍”** | 只有落在关键路径上的阶段才会直接缩短端到端等待，且原瓶颈消除后常出现新瓶颈 | 先在时间轴确认该算子占关键路径的比例，改完后必须关掉采集做同口径压测验收 |
-| **调 `/start_profile` 返回 `404 Not Found`** | 启动服务时未配置非空的 `--profiler-config`（旧环境变量 `VLLM_TORCH_PROFILER_DIR` 在 `v0.30.0` 起已移除），路由根本未注册 | 启动命令补齐 `--profiler-config`，确认与 `additional_config.msmonitor_use_daemon` 不同时开启 |
+| **调 `/start_profile` 返回 `404 Not Found`** | 启动服务时未配置非空的 `--profiler-config`（旧环境变量 `VLLM_TORCH_PROFILER_DIR` 已移除），路由根本未注册 | 启动命令补齐 `--profiler-config`，确认与 `additional_config.msmonitor_use_daemon` 不同时开启 |
 | **开启 `torch_profiler_with_stack=true` 后延迟畸高** | 昇腾 `TorchNPUProfilerWrapper` 将该选项映射为 `with_modules`（显式关闭 `with_stack`），仍会带来明显采集开销 | 日常定位保持 `"torch_profiler_with_stack": false`，且正式基准测试前务必彻底关闭采集 |
 | **PD 分离集群只向代理发了一次 `/start_profile`** | 普通 PD 负载均衡代理不会转发剖析端点（仅 EPD layerwise 示例代理支持广播） | 在 Prefill 与 Decode 实例各自配置独立输出目录，分别直连两端的 HTTP 端口启停采集并对齐时钟 |
 | **为了清日志噪声加了 `--disable-log-stats`，结果 Prometheus 引擎指标全停更** | 无自定义统计插件时，`disable_log_stats=true` 会跳过构造 `StatLoggerManager`，连带停掉默认 Prometheus 引擎收集器；且开启 OTLP 请求 span 时会在输出统计断言处失败 | 想降日志噪声请调 `VLLM_LOGGING_LEVEL` 或拉长 `VLLM_LOG_STATS_INTERVAL`，不要滥用 `--disable-log-stats` |
@@ -352,9 +354,9 @@ vllm serve Qwen/Qwen3-8B \
 
 ### 源码位置
 
-本节汇总 `v0.30.0` 主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）中对应多轨剖析器、日志统计开关、Prometheus 直方图与 KV 块抽样的源码与真机锚点（`v0.30.0` 到 `main` 的 `custom_histogram_buckets`、`StartProfileRequest` 与 `delay_iterations`/`max_iterations` 演进见上方版本切片）：
+MRV2 的设备时间线、服务端指标与历史实测各有自己的时钟。对照前先按请求、步号和 rank 对齐。
 
 - **Roofline 模型、服务剖析文档与 910B3 真机快照**：Roofline 算力/带宽上限模型见 Berkeley Lab 原作者说明[S1]；昇腾服务剖析与 `msserviceprofiler` 流程见官方剖析指南[S2]；Prometheus / OTLP 指标接口与默认抓取模板见官方指标文档[S3]、直方图聚合实践[S4]与多进程目录规范[S5]；`Ascend 910B3` 单卡 `MatMulV3`（`256.61 µs`，`aic_mac_ratio 95.4%`、`aic_mte2_ratio 82.4%`）、`TP=4` 串行 `hcom_allReduce_`（`522.66 ~ 525.10 µs`）及 `Qwen3-8B` Eager 3 步采样整池 `aclnnContiguous_SliceAiCore_Slice`（每 Decode 步 `72` 次、`46.16 ms`，2 步共 `144` 次、`92.31 ms`，占 3 步设备算子总耗时 `62.220%`）与 `FusedInferAttentionScore`（3 步共 `108` 次、`2.356 ms`）取自本地固化实测快照[M6]。
-- **批次队列与昇腾剖析器（`v0.30.0`）**：`EngineCore.step_with_batch_queue` 异步批次队列提前返回路径见 `core.py`[C7]；昇腾 `NPUWorker.profile` 惰性初始化与 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`AiCMetrics.PipeUtilization`，将 `torch_profiler_with_stack` 映射为 `with_modules` 而 `with_stack` 显式置 `False`，并与 `msmonitor_use_daemon` 互斥校验）见 `worker.py`[C8] 与 `torch_npu_profiler.py`[C9]；`/start_profile` / `/stop_profile` 端点条件注册见 `api_router.py`[C10]。
+- **批次队列与昇腾剖析器（`v0.34.0`）**：`EngineCore.step_with_batch_queue` 异步批次队列提前返回路径见 `core.py`[C7]；昇腾 `NPUWorker.profile` 惰性初始化与 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`AiCMetrics.PipeUtilization`，将 `torch_profiler_with_stack` 映射为 `with_modules` 而 `with_stack` 显式置 `False`，并与 `msmonitor_use_daemon` 互斥校验）见 `worker.py`[C8] 与 `torch_npu_profiler.py`[C9]；`/start_profile` / `/stop_profile` 端点条件注册见 `api_router.py`[C10]。
 - **日志开关、监控直方图、KV 块生命周期与离线快照**：日志与统计环境变量定义见 `envs.py`[C11] 与 `logger.py`[C12]；Prometheus 指标记录与标签定义见 `loggers.py`[C13]；被抽中 KV 块的 `BlockMetricsState`（`deque(maxlen=4)`、淘汰时发布 `Lifetime / Idle / ReuseGaps`）与 `KVCacheMetricsCollector` 实现见 `kv_cache_metrics.py`[C14]；KV 抽样率 `(0, 1]` 与 OTLP 配置校验见 `observability.py`[C15]；离线 `LLM.get_metrics()` 快照入口见 `llm.py`[C16]。
 - **口径与待核边界**：文中 `4096×4096` 矩阵、教学芯片 `100 TFLOP/s` 与 `1 TB/s`、`0–6 ms / 3–8 ms` 重叠、Rank 0/1 `450/600/620 ms`、Counter `100→140` 与 KV 块 `0→2→5→9 s` 为教学假设[A]，对应算术强度、时间下界与生命周期时长为静态推导[D]；四象限归因流程与可证伪实验表为本站教学编排，且线上 `FULL` 静态图设备 kernel 时间线与 `torch_npu.profiler`/`msprof`/`msserviceprofiler` 自身采集开销占比目前暂无本站 `Ascend 910B3` 真机实测[I]。

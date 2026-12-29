@@ -1,18 +1,27 @@
 mode: native-svg
 id: onboarding-fig-recipes-funnel
-caption: v0.30.0 模型部署指南 52 篇筛选漏斗：剔除 27 篇 3 行停止维护公告、分清 20+5 仍维护指南与 GLM5.md 同文件分叉陷阱
+caption: >-
+  57 篇模型文档中有 27 篇停护公告、30 篇部署指南。先按具体型号查维护状态，再确认指南要求的镜像，尤其要区分同页的 GLM-5 与 GLM-5.1。
 size: [900, 500]
 pins:
-  - source: "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.md#L1-L15"
-    symbols:
-      - discontinued
-      - v0.30.0
-      - v0.23.0
-      - transformers
-  - source: "vllm-ascend@c09d3e20:docs/source/user_guide/support_matrix/supported_models.md#L11-L69"
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/GLM5.md#L1-L15"
+    symbols: [discontinued, GLM-5.1, transformers]
+  - source: "vllm-ascend@4fdaeb39:docs/source/user_guide/support_matrix/supported_models.md#L1-L157"
     symbols:
       - Supported
       - Experimental
       - Unverified
       - Unmaintained
       - Unsupported
+  - source: "vllm-ascend@4fdaeb39:docs/source/user_guide/support_matrix/supported_models.md#L1-L157"
+    symbols: [GLM-5.1]
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3.8-2.4T-A95B.md#L78-L99"
+    symbols: [qwen3.8-a3, qwen3.8-a2]
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Dots3-Note.md#L102-L115"
+    symbols: [dots3-note-prev-a3-openeuler]
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Hy4-preview.md#L15-L21"
+    symbols: [hy4-a3]
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/HY4-Flash.md#L46-L55"
+    symbols: [hy4-flash-a5]
+  - source: "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Step-5-Preview.md#L80-L95"
+    symbols: [nightly-releases-v0.34.0rc1-a5]

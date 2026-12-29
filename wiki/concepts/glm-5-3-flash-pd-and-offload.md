@@ -23,11 +23,19 @@ sources:
   - 'vllm-ascend@db701c1f:vllm_ascend/ascend_config.py#L78-L256'
   - 'vllm-ascend@db701c1f:vllm_ascend/platform.py#L805-L920'
   - 'vllm@0fc695fc:vllm/v1/core/kv_cache_manager.py#L198-L269'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L1-L140'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1030-L1165'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1627-L1704'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L746-L818'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1426-L1484'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1795-L1842'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1950'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L100-L145'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/cache_planner.py#L302-L327'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_reuse.py#L17-L24'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L616-L624'
+  - 'vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L1567-L1579'
+  - 'vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/worker.py#L167-L220'
 verified:
-  - releases/v0.30.0
+  - releases/v0.34.0
 evidence: C
 relations:
   - to: pd-disaggregation
@@ -70,7 +78,7 @@ relations:
     kind: builds-on
     note: 承接多请求场景下为避免 6,000 token 长提示词拖慢 decode 组而拆分 PD 分离的异构五组账本
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-29'
 ---
 
 标准全注意力模型只有单一缓存组，而 `GLM-5.3-Flash` 把 `12` 层稀疏 MLA、索引器尾状态与 `34` 层 KDA 递推状态装进了 `5` 个异构缓存组。官方历史双机配方（`vllm@0fc695fc` + `vllm-ascend@db701c1f`，两台 Atlas 800 A2、`TP8 / DP2 / EP16`、`W8A8`，见[我们的部署](glm-5-3-flash-two-node.md#部署前提)）采用共置混部、未配置任何 KV 传输；本分册基于源码推演 PD 拆分、三级卸载、外部缓存池与重算/水位调度边界。
@@ -95,19 +103,19 @@ file: pd-fig-glm-fullgroup-mismatch
 
 三条本机向宿主机 **DRAM**（动态随机存取内存，即主机内存）借容量/带宽的路径，在双机 `GLM-5.3-Flash` 上各自呈现清晰的结构门槛：
 
-1. **CPU Offload（本机冷前缀备份）**：混部下 `32` 条请求跑到约 `67,000` 位置触发抢占时，被逐请求每卡归还 `120–121` 块（`956–964 MiB`，单机 8 卡池容量合计 **`7.47–7.53 GiB`**，重算需约 `9` 步；注意释放池容量不等于实际传输有效字节，且默认只存 prompt 不存 decode）。在历史镜像 `db701c1f` 上强开 CPU Offload 会连续撞上三道墙：① `NPUOffloadingSpec` 引用的旧上游模块在 `0fc695fc` 已删导致导入失败；② 仅接受单一缓存组，拦截 GLM 的 `5` 个组；③ 按“每层一对 K/V 张量”分配主机缓冲，与 GLM `24` 片共享显存及 KDA 块边界状态对齐不兼容（`v0.30.0+` 已改按缓存组页字节视图搬运，但 GLM 仍需独立验收）：
+1. **CPU Offload（本机冷前缀备份）**：混部下 `32` 条请求跑到约 `67,000` 位置触发抢占时，被逐请求每卡归还 `120–121` 块（`956–964 MiB`，单机 8 卡池容量合计 **`7.47–7.53 GiB`**，重算需约 `9` 步；注意释放池容量不等于实际传输有效字节，且默认只存 prompt 不存 decode）。在历史镜像 `db701c1f` 上强开 CPU Offload 会连续撞上三道墙：① `NPUOffloadingSpec` 引用的旧上游模块在 `0fc695fc` 已删导致导入失败；② 仅接受单一缓存组，拦截 GLM 的 `5` 个组；③ 按“每层一对 K/V 张量”分配主机缓冲，与 GLM `24` 片共享显存及 KDA 块边界状态对齐不兼容（`v0.34.0` 已改按缓存组页字节视图搬运，但 GLM 仍需独立验收）：
 
 ```wiki-diagram
 file: kv-cache-cpu-offload-fig-glm-barriers
 ```
 
-2. **Layerwise 分层卸载（边算边搬）**：GLM 的 `12` 层稀疏 MLA（第 `3, 7, ..., 43` 层 + 第 `45` 层 MTP）每层每块 `640 × 1,088 B = 680 KiB`。以 `67,000` 位置占 `105` 块推算，全量取回单层 MLA 约 **`69.7 MiB`**、`12` 层合计 **`836.7 MiB/卡`**（两层 MLA 之间夹着 `3` 层 KDA 计算窗口可提供掩盖机会；单层 KDA 基线预留页为 `4 × 640 KiB = 2.5 MiB`）。但在 `db701c1f` 中，34 层 KDA 未调用逐层等待/存出入口导致层号计数错位；在 `v0.30.0+` 中，**`memcache`**（昇腾分层共享内存缓存后端）共享槽模式仍显式拒绝含 KDA 的混合模型：
+2. **Layerwise 分层卸载（边算边搬）**：GLM 的 `12` 层稀疏 MLA（第 `3, 7, ..., 43` 层 + 第 `45` 层 MTP）每层每块 `640 × 1,088 B = 680 KiB`。以 `67,000` 位置占 `105` 块推算，全量取回单层 MLA 约 **`69.7 MiB`**、`12` 层合计 **`836.7 MiB/卡`**（两层 MLA 之间夹着 `3` 层 KDA 计算窗口可提供掩盖机会；单层 KDA 基线预留页为 `4 × 640 KiB = 2.5 MiB`）。但在 `db701c1f` 中，34 层 KDA 未调用逐层等待/存出入口导致层号计数错位。`v0.34.0` 的 `glm5_next_text` 共享缓冲规划允许 Memcache 或 Mooncake。若复用的是递推状态，必须使用 `align` 模式且预填充检查点块数为零。`cache_reuse.py` 还把索引器尾环排除在复用范围之外。配置通过后仍要验证实际传输。
 
 ```wiki-diagram
 file: kv-cache-layerwise-offload-fig-glm-cadence
 ```
 
-3. **Sparse 稀疏卸载（全历史留主机、按需搬热行）**：历史镜像 `db701c1f` 无此功能；即便升至 `v0.30.0 / main`，在双机 A2 上也会被**四项代码报错检查与一项验证范围**拦下——① 硬件仅放行 **Atlas A3**（非 A3 抛 `RuntimeError`）；② 必须是 PD 分离的 **D 端**（`kv_consumer`）；③ 仅支持单一缓存组与统一块长，拒 GLM `5` 组；④ 常规路径热缓冲须整除逻辑块 `640`（最小合法值 `2,560`，旧默认 `4,096` 与自动 `8,192` 均不整除）；此外官方验证清单只列 GLM-5.1/5.2 与 DeepSeek-V3.2。若假设放开限制按 `2,560` 槽、满载 `128` 查询行估算，`12` 层固定热缓冲需 **`3.75 GiB/卡`**（把 `32` 条满长主 KV 约 `48.8 GiB` 卸至默认 `110 GiB` 主机池，设备仅留索引器与尾状态），全不命中单步最多从主机搬 `3 GiB` 主体 + `4.5 MiB` 尾部：
+3. **Sparse 稀疏卸载（全历史留主机、按需搬热行）**：历史镜像 `db701c1f` 无此功能；即便升至 `v0.34.0 / main`，在双机 A2 上也会被**四项代码报错检查与一项验证范围**拦下——① 硬件仅放行 **Atlas A3**（非 A3 抛 `RuntimeError`）；② 真正释放设备缓存须在 PD 分离的 **D 端**（`kv_consumer`），`keep_device_kv_cache` 只供调试；③ 目标和草稿各组须同块长，且恰好一组驻主机；历史五组的块长不同；④ 常规路径热缓冲须整除逻辑块 `640`（最小合法值 `2,560`，3 个草稿令自动值为 `8,192`，无法整除）；此外官方验证清单只列 GLM-5.1/5.2 与 DeepSeek-V3.2。若假设放开限制按 `2,560` 槽、满载 `128` 查询行估算，`12` 层固定热缓冲需 **`3.75 GiB/卡`**（把 `32` 条满长主 KV 约 `48.8 GiB` 卸至默认 `110 GiB` 主机池，设备仅留索引器与尾状态），全不命中单步最多从主机搬 `3 GiB` 主体 + `4.5 MiB` 尾部：
 
 ```wiki-diagram
 file: kv-cache-sparse-offload-fig-glm-gates
@@ -144,7 +152,11 @@ file: ucm-fig-k8s-and-glm-hla
 $$N_{\text{cpu\_blk}} = \left\lfloor \frac{1{,}024}{7.969} \right\rfloor - 1 = \mathbf{127\text{ 块}}$$
 
 对照混部场景下一条跑到 `67,000` 位置的请求就占用 `120–121` 块，这 `127` 块**只够兜住 1 条被抢占的长请求**，第二条就会直接穿透回退重算——要发挥作用必须按并发规模显著上调主机内存预算。
-3. **DyntraLB（基于 KV 水位的动态负载均衡）**：DyntraLB 在源码中要求 **D 端角色 + 单机多 DP + MoE 架构**，而官方双机混部每台机器只挂 `1` 个 DP 组（跨两台机共 `DP2`），天然不满足单机多 DP 前提。更深层的是块长结构约束：DyntraLB 的 `dynamic` 动态唤醒门槛按逻辑块数判定（默认 **`700` 块**），而 GLM 的单块容量是普通模型的 `5` 倍（`640` vs `128`），一条跑满 `133,120` 上限的请求也仅占 $133{,}120 \div 640 = \mathbf{208\text{ 块}} < 700$，因此即便在多 DP 节点强行配置默认门槛，`dynamic` 模式也永远不会被单条长请求自动唤醒。此外，历史 `v0.29` 曾存在把全量和尾状态组重复累加的 `4 + 3 = 7` 计数缺陷，到 `v0.30.0+` 已改为跳过尾状态组按实际主缓存组计数。
+3. **DyntraLB（基于 KV 水位的动态负载均衡）**：DyntraLB 在源码中要求 **D 端角色 + 单机多 DP + MoE 架构**，而官方双机混部每台机器只挂 `1` 个 DP 组（跨两台机共 `DP2`），天然不满足单机多 DP 前提。更深层的是块长结构约束：DyntraLB 的 `dynamic` 动态唤醒门槛按逻辑块数判定（默认 **`700` 块**），而 GLM 的单块容量是普通模型的 `5` 倍（`640` vs `128`），一条跑满 `133,120` 上限的请求也仅占 $133{,}120 \div 640 = \mathbf{208\text{ 块}} < 700$，因此即便在多 DP 节点强行配置默认门槛，`dynamic` 模式也永远不会被单条长请求自动唤醒。核对当前水位时，要按主缓存组计数，避免将私有尾状态重复计入。
+
+在 `v0.34.0` 的 MRV2 部署中，先核对 Mooncake 注册的传输组，再看每组是否完成，不能仅凭一组命中就放行解码。逐层池的 PP 分段须覆盖每个缓存组，DCP 会拒绝 `align` 递推状态。Sparse Offload 的 `store_port_base` 默认 `8500`，同一网络命名空间的独立服务要错开端口范围。
+
+调度器还会改变回放行为。`DyntraLB` 与均衡调度互斥；重算调度、动态水位路由或均衡调度生效时，平台会关闭 SWA 有界回放。诊断重算量时应检查最终配置。
 
 ## 生产边界与防坑速查表
 
@@ -153,16 +165,16 @@ $$N_{\text{cpu\_blk}} = \left\lfloor \frac{1{,}024}{7.969} \right\rfloor - 1 = \
 | 场景与动作 | GLM-5.3-Flash 实际表现与代码门禁 | 推荐处理策略 |
 | --- | --- | --- |
 | 仅用两台 8 卡 A2 硬拆 `1P1D` | 每侧 `EP16` 退回 `EP8`，每卡权重由 `20.58 GiB` 涨至 `38.72 GiB`，KV 块减半至 `1,577` 块，并彻底失去 MC2 快路径 | 两台 A2 保持混部；要做 PD 分离至少准备 `4` 台机器（每侧保 `EP16`） |
-| 历史镜像 `db701c1f` 开 `MooncakeConnectorV1` | full 组压缩比被索引器 `4` 覆盖，提示词超过 `641` token 少算块数（如 `2,000` token 误算 `1` 块而非 `4` 块） | 切至 `v0.30.0+` 混合状态交接路径，并确保双端 `prefill_tp % decode_tp == 0` |
-| 历史镜像开启本机 CPU Offload / Layerwise | CPU Offload 撞旧模块导入、单组限制与 24 片共享显存三道墙；Layerwise 撞单层三名断言与 KDA 缺逐层钩子 | 勿在历史绑定镜像硬开本机卸载；升级 `v0.30.0+` 后按缓存组与非 `memcache` 路径验证 |
-| 双机 Atlas 800 A2 开启 Sparse Offload | 被硬件（仅限 Atlas A3）、角色（仅限 D 端）、单缓存组与 `640` 块整除热缓冲四道门禁拦截 | A2 与多组混合模型勿开 Sparse Offload；A3 单组纯 MLA 场景方可启用 |
+| 历史镜像 `db701c1f` 开 `MooncakeConnectorV1` | full 组压缩比被索引器 `4` 覆盖，提示词超过 `641` token 少算块数（如 `2,000` token 误算 `1` 块而非 `4` 块） | 按 `v0.34.0` 教程核对两端并行度及各组传输计划 |
+| 历史镜像开启本机 CPU Offload / Layerwise | CPU Offload 撞旧模块导入、单组限制与 24 片共享显存三道墙；Layerwise 撞单层三名断言与 KDA 缺逐层钩子 | 勿在历史绑定镜像硬开本机卸载；升级 `v0.34.0` 后逐组检查复用条件与后端 |
+| 双机 Atlas 800 A2 开启 Sparse Offload | 设备、解码端角色、主机组数与块长、热槽对齐均需核对 | A2 不适用。A3 还要保证各组同块长、只有一个主机组，热槽数是块长的整数倍 |
 | 只开 KV Pool 或 UCM 不开前缀缓存 | KDA 停在 `none` 模式令对齐段长落到 `133,120`，所有常规请求均无法读写外部缓存池 | 必须同时开启前缀缓存，将 KDA 切至 `align` 模式把段长收敛到 `640` |
 | D 端按默认 `8 GiB` 开重算 CPU 卸载或 `700` 块开 DyntraLB | `1 GiB/卡` 仅得 `127` 块（勉强存 `1` 条 `67K` 请求）；`640` 块下满长 `208 < 700` 永远不唤醒动态水位 | 按每条长请求 `1 GiB/卡` 放大主机预算；启用 DyntraLB 时须按 `640` 块长等比下调块数门槛 |
 
 ## 对照源码
 
 - 官方历史双机 GLM-5.3-Flash 启动教程明确采用共置混部，未启用 KV 传输、CPU 卸载或外部缓存池 [S1]。
-- 历史镜像 `db701c1f` 的 `MooncakeConnector` 与 `MooncakeLayerwiseConnector` 分别保留了 full 组压缩比顺次读取、KDA 有效块挑拣及单层单缓存名断言逻辑 [C2][C3]；`v0.30.0` 起二者演进为放开多组与混合递推交接及 `V2` 单角色校验 [C10]。
+- 历史镜像 `db701c1f` 的 `MooncakeConnector` 与 `MooncakeLayerwiseConnector` 分别保留了 full 组压缩比顺次读取、KDA 有效块挑拣及单层单缓存名断言逻辑 [C2][C3]。`v0.34.0` 的混合缓存注册与完成通知见 [C10][C11]，调度互斥、回放降级和稀疏卸载条件见来源 12–14。逐层复用、主机组检查和按页搬运见来源 15–20。
 - 混合模型五组布局、24 片共享显存切分与 KDA `none/align` 状态边界由平台补丁 `patch_kv_cache_utils.py` 与 `patch_mamba_config.py` 协同定义 [C4][C5]，并与上游 `KVCacheManager` 块对齐接口联动 [C9]。
 - `RecomputeScheduler` 角色校验、重算配置项与平台连接器/硬件能力门禁分布于 `recompute_scheduler.py`、`ascend_config.py` 与 `platform.py` [C6][C12]。
-- **推导与待核边界**：硬拆 `1P1D` 退回 `EP8`（`38.72 GiB` / `1,577` 块）、V1 `2,000` token 误算 `4 → 1` 块、R1 搬运（每卡 `7.97 + 18.20 = 26.16 MiB/卡`，8 卡总计 `63.75 + 145.56 = 209.31 MiB`，不含尾状态）、CPU 卸载释放 `7.47–7.53 GiB`、Layerwise `69.7 MiB/层`、Sparse 假设热缓冲 `3.75 GiB`、重算 CPU 卸载 `127` 块与 DyntraLB `208 < 700` 均由源码与显存账静态推出 [D]；`R1` 及 `67,000` 位置抢占点为教学设定 [A]。待核：升级 `v0.30.0+` 后 GLM-5.3-Flash 端到端跨机 PD 传输吞吐、UCM HLA 实测延迟与各级卸载带宽收益尚缺双机 A2 真机压测 [I]。
+- **推导与待核边界**：硬拆 `1P1D` 退回 `EP8`（`38.72 GiB` / `1,577` 块）、V1 `2,000` token 误算 `4 → 1` 块、R1 搬运（每卡 `7.97 + 18.20 = 26.16 MiB/卡`，8 卡总计 `63.75 + 145.56 = 209.31 MiB`，不含尾状态）、CPU 卸载释放 `7.47–7.53 GiB`、Layerwise `69.7 MiB/层`、Sparse 假设热缓冲 `3.75 GiB`、重算 CPU 卸载 `127` 块与 DyntraLB `208 < 700` 均由源码与显存账静态推出 [D]；`R1` 及 `67,000` 位置抢占点为教学设定 [A]。待核：升级 `v0.34.0` 后 GLM-5.3-Flash 端到端跨机 PD 传输吞吐、UCM HLA 实测延迟与各级卸载带宽收益尚缺双机 A2 真机压测 [I]。

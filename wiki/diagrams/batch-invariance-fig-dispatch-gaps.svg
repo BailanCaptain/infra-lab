@@ -17,7 +17,7 @@
   <text x="30" y="112" font-size="12.5" fill="#17211f">跳过底层自定义融合扩展库加载</text>
   <text x="30" y="135" font-size="12.5" fill="#17211f">关闭权重分形加速排布（回标准排布）</text>
   <text x="30" y="158" font-size="12.5" fill="#17211f">锁跨卡归约：HCCL 严格 / LCCL 开启</text>
-  <text x="30" y="182" font-size="12" font-weight="700" fill="#3a4f93">v0.30.0 / v0.32.0rc：告警级确定性模式</text>
+  <text x="30" y="182" font-size="12" font-weight="700" fill="#3a4f93">torch-npu ≥ 2.10.0.post7，CANN ≥ 9.2.0</text>
   <text x="30" y="204" font-size="12" font-weight="700" fill="#3a4f93">v0.34.0 / main：三级严格确定性模式</text>
 
   <line x1="292" y1="130" x2="320" y2="130" stroke="#4d5652" stroke-width="1.7" marker-end="url(#dg-arr)"/>
@@ -25,7 +25,7 @@
   <!-- Right: npu_add_rms_norm split + Dual Supply Dispatch Matrix (x=324..884) -->
   <rect x="324" y="42" width="560" height="46" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="338" y="61" font-size="13" font-weight="700" fill="#7a3a6a">残差归一化拆分：把融合核拆成「先加残差，再单独归一化」</text>
-  <text x="338" y="80" font-size="12" fill="#7a3a6a">v0.30.0 / v0.32.0rc 仅在 AscendC 分支拆；v0.34.0 / main 提到入口顶部无条件拆</text>
+  <text x="338" y="80" font-size="12" fill="#7a3a6a">进入算子注册后先拆分 npu_add_rms_norm，再按可用后端分派</text>
 
   <rect x="324" y="95" width="560" height="58" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="338" y="117" font-size="13.5" font-weight="700" fill="#065f56">优先级 1 · AscendC 批不变库（在场时接管主算子，不单独挂线性层）</text>
@@ -43,7 +43,7 @@
   <!-- Coverage Split Bar -->
   <rect x="16" y="280" width="448" height="50" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="240" y="301" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">已覆盖路径：标准稠密与混合专家（MoE）模型（Qwen3）</text>
-  <text x="240" y="321" text-anchor="middle" font-size="12.5" fill="#17211f">矩阵乘、融合注意力拆分、残差拆分、采样退回上游实现</text>
+  <text x="240" y="321" text-anchor="middle" font-size="12.5" fill="#17211f">矩阵乘、融合注意力拆分、残差拆分、随机采样另固定种子</text>
 
   <rect x="476" y="280" width="408" height="50" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.6" stroke-dasharray="6 3"/>
   <text x="680" y="301" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">未覆盖缺口：专有线性注意力核与绕过门禁扩展</text>

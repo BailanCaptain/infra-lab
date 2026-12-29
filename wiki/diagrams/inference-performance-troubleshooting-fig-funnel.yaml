@@ -4,16 +4,16 @@ caption: >-
   性能排障诊断分诊树：顶栏先将单请求端到端等待拆为排队、设备执行与响应返回三段，两端直入排队主导（①）与返回卡顿（⑥）旁路，中段顺设备执行干线按时间轴与监控症状分流至单步长批（②）、主机气泡（③）、缓存抢占（④）与多卡同步（⑤）四条单变量实验路径。
 size: [900, 532]
 pins:
-  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L555-L625'
+  - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L710-L824'
     symbols:
       - schedule
       - token_budget
       - max_num_scheduled_tokens
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L495-L670'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L644-L847'
     symbols:
       - determine_available_memory
-      - use_v2_model_runner
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1225-L1260'
+      - _make_model_runner
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1325-L1369'
     symbols:
       - profile
       - TorchNPUProfilerWrapper

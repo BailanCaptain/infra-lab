@@ -1,16 +1,20 @@
 mode: native-svg
 id: npu-platform-fig-override-cascade
 caption: >-
-  NPUPlatform 两条启动时间线的因果链：上轨 T1（参数解析阶段，早于加速卡运行库初始化）展示查询单卡总显存因尚未初始化而拒答 → 上游吞错按 0 字节落入小档默认起点 2048（离线库调用 8192、批式数据并行 MoE 256）→ 经两道独立用户参数闸门（显式传入保留原值，未传项才接受翻倍与收窄）；下轨 T2（汇总配置构造后段）展示前置校验拦截与五处常见就地改写（含块长 16→128 与混合模型豁免、执行器选类、编译与图模式独立控制、缓存精度断言与预填充/解码分离角色收口）。
+  早期查询显存失败会让在线预算从 2048 起算。配置汇总后，平台检查目标 DCP 和缓存精度，再确定 MRV2 所用 Worker、图模式与块长。
 size: [900, 536]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L398-L411'
     symbols: [get_device_total_memory, NotImplementedError, mem_get_info]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L525'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L758-L826'
     symbols: [check_and_update_config, init_ascend_config]
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1360-L1375'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1758-L1773'
     symbols: [default_worker_cls, STANDARD_WORKER_PATCHES]
-  - source: 'vllm-ascend@8b228fa5:vllm_ascend/platform.py#L574-L590'
-    symbols: [check_and_update_config, apply_v2_model_runner_config_patch]
-  - source: 'vllm@ced6857a:vllm/engine/arg_utils.py#L2701-L2759'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L647-L695'
+    symbols: [NPUModelRunner, vllm_ascend.worker.v2.model_runner]
+  - source: 'vllm@62d4bc3c:vllm/engine/arg_utils.py#L2977-L3043'
     symbols: [get_batch_defaults]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2448-L2566'
+    symbols: [_validate_target_dcp_config]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1629'
+    symbols: [refresh_block_size, is_hybrid, enable_prefix_caching, enable_chunked_prefill]

@@ -1,6 +1,7 @@
 layout: figure
 id: plugin-io-processing
-caption: 输入输出（IO）插件可以把一份应用数据展开成多个模型子输入。在线服务按输入编号收齐结果后再交给插件拼回完整输出；图以方形影像切片示意，不表示四片必须同时计算，常规对话生成模型（如 Qwen3）也不走此入口。
+caption: >-
+  输入输出（IO）插件可以把一份应用数据展开成多个模型子输入。在线服务按输入编号收齐结果后再交给插件拼回完整输出；图以方形影像切片示意，不表示四片必须同时计算，常规对话生成模型（如 Qwen3）也不走此入口。
 size: [860, 660]
 items:
   - { at: [230, 20], size: [400, 60], text: 应用提交一张完整图, sub: 插件校验数据并切成四块（示意）, tone: token }
@@ -32,7 +33,7 @@ links:
   - { from: [530, 480], to: [530, 525] }
   - { from: [730, 480], via: [[730, 525]], to: [430, 525] }
 pins:
-  - source: vllm@ced6857a:vllm/entrypoints/pooling/pooling/io_processor.py#L48-L130
+  - source: vllm@62d4bc3c:vllm/entrypoints/pooling/pooling/io_processor.py#L36-L130
     symbols: [PluginWithIOProcessorPlugins, get_request_factory_online, post_process_online]
-  - source: vllm@ced6857a:vllm/entrypoints/pooling/base/serving.py#L140-L210
+  - source: vllm@62d4bc3c:vllm/entrypoints/pooling/base/serving.py#L141-L213
     symbols: [_prepare_generators, _collect_batch]
