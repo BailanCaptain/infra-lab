@@ -129,6 +129,21 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
 
 /** Keep HomePage decoupled from the heavy 235-entry simulator catalog chunk; parity-checked in MonographLedger.test.tsx. */
 const UNIFIED_CATALOG_PARAM_COUNT = 235;
+const HERO_INTERSECTION_THRESHOLD = 0.05;
+
+/**
+ * Require both `isIntersecting` AND `intersectionRatio >= 0.05` so initial `/?section=toc` scroll
+ * (which leaves an 8px = ~0.93% margin sliver above `#book-directory`) never activates the offscreen 3D hero.
+ */
+export function isHeroEntryVisible(
+  entry:
+    | (Pick<IntersectionObserverEntry, "isIntersecting"> & { readonly intersectionRatio?: number })
+    | undefined,
+): boolean {
+  if (!entry?.isIntersecting) return false;
+  const ratio = typeof entry.intersectionRatio === "number" ? entry.intersectionRatio : 1;
+  return ratio >= HERO_INTERSECTION_THRESHOLD;
+}
 
 /** Track visited Home location keys so browser Back (POP) preserves ScrollRestoration. */
 const visitedHomeLocationKeys = new Set<string>();
@@ -410,14 +425,15 @@ export function HomePage() {
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        const isVisible = entries[0]?.isIntersecting ?? false;
+        const entry = entries[entries.length - 1];
+        const isVisible = isHeroEntryVisible(entry);
         heroVisibleRef.current = isVisible;
         if (isVisible) {
           setHeroActivated(true);
         }
         syncSceneSuspend();
       },
-      { rootMargin: "-44px 0px 0px 0px", threshold: 0.05 },
+      { rootMargin: "-44px 0px 0px 0px", threshold: HERO_INTERSECTION_THRESHOLD },
     );
     if (sectionParam === "toc") {
       heroVisibleRef.current = false;

@@ -2108,5 +2108,59 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(new URLSearchParams(navigated[0]!.split("?")[1] ?? "").get("ver")).toBe("main");
     expect(navigated[0]).not.toContain("SECRET");
     ctl.dispose();
+
+    // 4. Dotted `--additional-config.<path>` overrides earlier `--additional-config '{...}'` JSON (matching cliParser.ts)
+    const dottedOverrideCmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true}}' --additional-config.npu_op_timeout_seconds 120`;
+    expect(resolveQuickSearchCommandVersion(dottedOverrideCmd)).toBe("main");
+    const dottedOverrideIntent = detectOmniboxIntent(dottedOverrideCmd);
+    expect(new URLSearchParams(dottedOverrideIntent!.route.split("?")[1] ?? "").get("ver")).toBe("main");
+    const dottedOverrideActions = matchQuickSearchActionItems(dottedOverrideCmd);
+    expect(new URLSearchParams(dottedOverrideActions[0]!.route!.split("?")[1] ?? "").get("ver")).toBe("main");
+
+    // Multiple `--additional-config` JSON flags keep only the last object
+    const multiJsonOverrideCmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true}}' --additional-config '{"npu_op_timeout_seconds": 120}'`;
+    expect(resolveQuickSearchCommandVersion(multiJsonOverrideCmd)).toBe("main");
+
+    // 5. Delayed intent-card AST redaction never navigates with a stale command after close + reopen
+    let resolveDelayedAst!: (mod: {
+      sanitizeDiagnosticText: (raw: string) => { sanitized: string; redactionCount: number };
+    }) => void;
+    resetYamlAstRedactorForTest(
+      () =>
+        new Promise((resolve) => {
+          resolveDelayedAst = resolve;
+        }),
+    );
+    const raceNavs: string[] = [];
+    const raceCtl = createQuickSearchController({
+      search: async () => [],
+      getPages: () => [],
+      onNavigate: (route) => raceNavs.push(route),
+    });
+    const staleIntentCmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"npu_op_timeout_seconds": 120}'\napi_key: SECRET`;
+    raceCtl.openSearch(staleIntentCmd);
+    const staleCard = detectOmniboxIntent(staleIntentCmd);
+    expect(staleCard?.commandAction?.kind).toBe("doctor-handoff");
+    raceCtl.pickIntent(staleCard!);
+
+    // Close and reopen QuickSearch with a release-only command before AST redactor finishes
+    raceCtl.closeSearch();
+    const freshCmd = `vllm serve Qwen/Qwen3-8B --additional-config '{"kv_trace":{"enabled":true}}'`;
+    raceCtl.openSearch(freshCmd);
+
+    resolveDelayedAst({
+      sanitizeDiagnosticText: (raw) => ({
+        sanitized: raw.replace("SECRET", "[REDACTED]"),
+        redactionCount: 1,
+      }),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Stale intent-card redaction must NOT navigate or close the new QuickSearch session
+    expect(raceNavs).toEqual([]);
+    expect(raceCtl.getState().open).toBe(true);
+    expect(raceCtl.getState().query).toBe(freshCmd);
+    raceCtl.dispose();
+    resetYamlAstRedactorForTest();
   });
 });

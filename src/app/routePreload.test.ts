@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   prewarmHomeRoute,
@@ -69,7 +71,10 @@ describe("routePreload: P2-05 offscreen Home 3D guard & P3-06 resolveModelEditio
     ).toBe(true);
   });
 
-  it("P3-06: prewarmJourneyRoute & /journey hash/nav prewarm run cleanly and honor Save-Data", () => {
+  it("P3-06: prewarmJourneyRoute & /journey hash/SiteNav prewarm run cleanly and honor Save-Data", () => {
+    const siteNavSource = readFileSync(resolve(import.meta.dirname, "SiteNav.tsx"), "utf8");
+    expect(siteNavSource).not.toContain('targetTo.startsWith("/journey")');
+
     vi.stubGlobal("window", { location: { href: "http://localhost/" } });
     vi.stubGlobal("navigator", { connection: { saveData: true } });
 

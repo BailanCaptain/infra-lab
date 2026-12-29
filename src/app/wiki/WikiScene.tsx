@@ -195,8 +195,13 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   );
   const workbench = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement | null>(null);
+  const hostDetachCleanupRef = useRef<((detachingEl: HTMLDivElement) => void) | null>(null);
   const [hostEl, setHostEl] = useState<HTMLDivElement | null>(null);
   const bindHost = useCallback((node: HTMLDivElement | null) => {
+    const prev = host.current;
+    if (prev && prev !== node) {
+      hostDetachCleanupRef.current?.(prev);
+    }
     host.current = node;
     setHostEl(node);
   }, []);
@@ -532,6 +537,12 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           }
         });
     };
+    const handleHostDetaching = (detachingEl: HTMLDivElement) => {
+      if (detachingEl === element) {
+        teardown(false, true, false);
+      }
+    };
+    hostDetachCleanupRef.current = handleHostDetaching;
     wakeMountRef.current = startMount;
     let preloadIntersecting = false;
     const preloadObserver = new IntersectionObserver(
@@ -558,6 +569,9 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     keepaliveObserver.observe(element);
     return () => {
       effectDisposed = true;
+      if (hostDetachCleanupRef.current === handleHostDetaching) {
+        hostDetachCleanupRef.current = null;
+      }
       wakeMountRef.current = null;
       preloadObserver.disconnect();
       keepaliveObserver.disconnect();

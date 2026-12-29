@@ -88,13 +88,25 @@ export async function inferenceSceneKit(
   let geometry: T.BoxGeometry | undefined;
   let tileGeometry: T.BoxGeometry | undefined;
   let cellEdges: T.EdgesGeometry | undefined;
-  const unbindOrbitControlKeydown = (ctrl: ReturnType<typeof createOrbitCamera>["controls"] | undefined) => {
+  const unbindOrbitControlKeys = (ctrl: ReturnType<typeof createOrbitCamera>["controls"] | undefined) => {
     if (!ctrl) return;
-    const interceptControlDown = (ctrl as typeof ctrl & { _interceptControlDown?: EventListener })
-      ._interceptControlDown;
-    if (interceptControlDown) {
-      controlsConnectedRoot?.removeEventListener("keydown", interceptControlDown, { capture: true });
-      ctrl.domElement?.ownerDocument?.removeEventListener("keydown", interceptControlDown, { capture: true });
+    const orbitPriv = ctrl as typeof ctrl & {
+      _interceptControlDown?: EventListener;
+      _interceptControlUp?: EventListener;
+    };
+    if (orbitPriv._interceptControlDown) {
+      controlsConnectedRoot?.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+        capture: true,
+      });
+      ctrl.domElement?.ownerDocument?.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+        capture: true,
+      });
+    }
+    if (orbitPriv._interceptControlUp) {
+      controlsConnectedRoot?.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+      ctrl.domElement?.ownerDocument?.removeEventListener("keyup", orbitPriv._interceptControlUp, {
+        capture: true,
+      });
     }
   };
   try {
@@ -782,7 +794,7 @@ export async function inferenceSceneKit(
           controls: activeControls,
           extraResources: [activeGeometry, activeTileGeometry, activeCellEdges],
         });
-        unbindOrbitControlKeydown(activeControls);
+        unbindOrbitControlKeys(activeControls);
         activeOverlay.remove();
         for (const [k, prev] of savedHostVars) {
           if (prev) host.style.setProperty(k, prev);
@@ -804,7 +816,7 @@ export async function inferenceSceneKit(
       controls,
       extraResources,
     });
-    unbindOrbitControlKeydown(controls);
+    unbindOrbitControlKeys(controls);
     overlay?.remove();
     for (const [k, prev] of savedHostVars) {
       if (prev) host.style.setProperty(k, prev);

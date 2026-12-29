@@ -176,4 +176,66 @@ describe("WikiScene, inferenceSceneKit & canvasSlotPool lifecycle invariants", (
     expect(rawCancels.length).toBe(3);
     expect(guardedCancels.length).toBe(3);
   });
+
+  it("WZ1 P2-03: rendererLifecycle createOrbitCamera + unbindOrbitControlsDocumentListeners unbind both keydown & keyup across portal dock/undock detachments", async () => {
+    const { createOrbitCamera, unbindOrbitControlsDocumentListeners } = await import(
+      "./scene-engine/rendererLifecycle"
+    );
+
+    const activeKeydown = new Set<EventListenerOrEventListenerObject>();
+    const activeKeyup = new Set<EventListenerOrEventListenerObject>();
+    class DocRoot extends EventTarget {
+      override addEventListener(
+        t: string,
+        cb: EventListenerOrEventListenerObject | null,
+        opts?: AddEventListenerOptions | boolean,
+      ) {
+        const cap = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+        if (cap && cb) {
+          if (t === "keydown") activeKeydown.add(cb);
+          if (t === "keyup") activeKeyup.add(cb);
+        }
+        super.addEventListener(t, cb, opts);
+      }
+      override removeEventListener(
+        t: string,
+        cb: EventListenerOrEventListenerObject | null,
+        opts?: EventListenerOptions | boolean,
+      ) {
+        const cap = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+        if (cap && cb) {
+          if (t === "keydown") activeKeydown.delete(cb);
+          if (t === "keyup") activeKeyup.delete(cb);
+        }
+        super.removeEventListener(t, cb, opts);
+      }
+    }
+    const doc = new DocRoot();
+
+    for (let dockSwitch = 0; dockSwitch < 3; dockSwitch++) {
+      class PortalCanvas extends EventTarget {
+        style: Record<string, string> = {};
+        parentNode: EventTarget | null = doc;
+        readonly ownerDocument = doc;
+        getRootNode(): EventTarget {
+          return this.parentNode ?? this;
+        }
+      }
+      const canvas = new PortalCanvas();
+      const { controls } = createOrbitCamera(canvas as unknown as HTMLElement, { frustum: [8, 8] });
+      expect(activeKeydown.size).toBe(1);
+
+      // Press Control while docked, then detach portal subtree BEFORE controls.dispose() runs
+      const ev = new Event("keydown") as Event & { key: string };
+      ev.key = "Control";
+      doc.dispatchEvent(ev);
+      expect(activeKeyup.size).toBe(1);
+
+      canvas.parentNode = null;
+      controls.dispose();
+      unbindOrbitControlsDocumentListeners(controls);
+      expect(activeKeydown.size).toBe(0);
+      expect(activeKeyup.size).toBe(0);
+    }
+  });
 });

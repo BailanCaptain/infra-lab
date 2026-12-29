@@ -1029,11 +1029,21 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       controls.removeEventListener("end", onControlsEnd);
       controls.removeEventListener("change", invalidate);
       controls.dispose();
-      const interceptControlDown = (controls as OrbitControls & { _interceptControlDown?: EventListener })
-        ._interceptControlDown;
-      if (interceptControlDown) {
-        controlsConnectedRoot.removeEventListener("keydown", interceptControlDown, { capture: true });
-        renderer.domElement.ownerDocument?.removeEventListener("keydown", interceptControlDown, {
+      const orbitPriv = controls as OrbitControls & {
+        _interceptControlDown?: EventListener;
+        _interceptControlUp?: EventListener;
+      };
+      if (orbitPriv._interceptControlDown) {
+        controlsConnectedRoot.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+        renderer.domElement.ownerDocument?.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+      }
+      if (orbitPriv._interceptControlUp) {
+        controlsConnectedRoot.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+        renderer.domElement.ownerDocument?.removeEventListener("keyup", orbitPriv._interceptControlUp, {
           capture: true,
         });
       }

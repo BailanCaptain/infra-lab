@@ -6,10 +6,11 @@ import { MemoryRouter } from "react-router";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HomePage } from "./HomePage";
+import { HomePage, isHeroEntryVisible } from "./HomePage";
 
 class TrackedRoot extends EventTarget {
   readonly activeKeydownCapture = new Set<EventListenerOrEventListenerObject>();
+  readonly activeKeyupCapture = new Set<EventListenerOrEventListenerObject>();
 
   override addEventListener(
     type: string,
@@ -17,8 +18,9 @@ class TrackedRoot extends EventTarget {
     options?: AddEventListenerOptions | boolean,
   ): void {
     const capture = typeof options === "boolean" ? options : Boolean(options?.capture);
-    if (type === "keydown" && capture && callback) {
-      this.activeKeydownCapture.add(callback);
+    if (capture && callback) {
+      if (type === "keydown") this.activeKeydownCapture.add(callback);
+      if (type === "keyup") this.activeKeyupCapture.add(callback);
     }
     super.addEventListener(type, callback, options);
   }
@@ -29,8 +31,9 @@ class TrackedRoot extends EventTarget {
     options?: EventListenerOptions | boolean,
   ): void {
     const capture = typeof options === "boolean" ? options : Boolean(options?.capture);
-    if (type === "keydown" && capture && callback) {
-      this.activeKeydownCapture.delete(callback);
+    if (capture && callback) {
+      if (type === "keydown") this.activeKeydownCapture.delete(callback);
+      if (type === "keyup") this.activeKeyupCapture.delete(callback);
     }
     super.removeEventListener(type, callback, options);
   }
@@ -81,16 +84,33 @@ describe("HomePage & cityScene P2-03 OrbitControls document listener cleanup and
       const controls = new OrbitControls(camera, canvas as unknown as HTMLElement);
       expect(fakeDoc.activeKeydownCapture.size).toBe(1);
 
-      // Simulate React 19 detaching host before dispose()
+      // Simulate holding Control before teardown (registers `_interceptControlUp` on connected root)
+      const ctrlDown = new Event("keydown") as Event & { key: string };
+      ctrlDown.key = "Control";
+      fakeDoc.dispatchEvent(ctrlDown);
+      expect(fakeDoc.activeKeyupCapture.size).toBe(1);
+
+      // Simulate React 19 detaching host before dispose() while Control is still held
       canvas.parentNode = null;
       controls.dispose();
-      const interceptControlDown = (controls as OrbitControls & { _interceptControlDown?: EventListener })
-        ._interceptControlDown;
-      if (interceptControlDown) {
-        controlsConnectedRoot.removeEventListener("keydown", interceptControlDown, { capture: true });
-        canvas.ownerDocument.removeEventListener("keydown", interceptControlDown, { capture: true });
+      const orbitPriv = controls as OrbitControls & {
+        _interceptControlDown?: EventListener;
+        _interceptControlUp?: EventListener;
+      };
+      if (orbitPriv._interceptControlDown) {
+        controlsConnectedRoot.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+        canvas.ownerDocument.removeEventListener("keydown", orbitPriv._interceptControlDown, {
+          capture: true,
+        });
+      }
+      if (orbitPriv._interceptControlUp) {
+        controlsConnectedRoot.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
+        canvas.ownerDocument.removeEventListener("keyup", orbitPriv._interceptControlUp, { capture: true });
       }
       expect(fakeDoc.activeKeydownCapture.size).toBe(0);
+      expect(fakeDoc.activeKeyupCapture.size).toBe(0);
     }
   });
 
@@ -109,8 +129,17 @@ describe("HomePage & cityScene P2-03 OrbitControls document listener cleanup and
     // Verify cityScene records controlsConnectedRoot before `new OrbitControls` and removes `_interceptControlDown` on dispose
     expect(citySource).toContain("const controlsConnectedRoot = renderer.domElement.getRootNode();");
     expect(citySource).toContain(
-      'controlsConnectedRoot.removeEventListener("keydown", interceptControlDown, { capture: true });',
+      'controlsConnectedRoot.removeEventListener("keydown", orbitPriv._interceptControlDown',
     );
+    expect(citySource).toContain(
+      'controlsConnectedRoot.removeEventListener("keyup", orbitPriv._interceptControlUp',
+    );
+
+    // Sub-threshold 8px margin overlap (0.93% < 5%) on `/?section=toc` must NOT activate offscreen 3D hero
+    expect(isHeroEntryVisible({ isIntersecting: true, intersectionRatio: 0.0093 })).toBe(false);
+    expect(isHeroEntryVisible({ isIntersecting: true, intersectionRatio: 0.049 })).toBe(false);
+    expect(isHeroEntryVisible({ isIntersecting: true, intersectionRatio: 0.05 })).toBe(true);
+    expect(isHeroEntryVisible({ isIntersecting: false, intersectionRatio: 0.2 })).toBe(false);
 
     // SSR render at `/?section=toc` renders directory cleanly with 0 WebGL / cityScene execution
     const tocHtml = renderToStaticMarkup(
