@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 664" width="900" height="664" role="img" aria-label="整套大模型推理系统三层协同全景立体剖面图：左下为在线请求入口与 EngineCore 并发排班台，左上为按块借还的分页 KV 块池机柜，中部为多层模型主干、顶层输出头 lm_head 打分与采样器选词及透明回流管，右下为宿主机 Host CPU、NPU 片旁 HBM 显存与 4x4 AI Core 硬件底座，最右侧为双紫色多卡并行与 PD 分离扩展桥" font-family="var(--font-sans)">
+  <title>整套大模型推理系统三层协同全景：在线服务排班、模型多层主干与昇腾主机/NPU 硬件分工及多卡扩展</title>
+  <desc>关联源码符号：step, schedule, execute_model, num_computed_tokens, forward, kv_cache, attn_metadata, logits_indices, compute_sample_logits, sample, apply_temperature, apply_top_k_top_p, check_stop, max_tokens, compute_logits, sampler</desc>
+
+  <!-- 紧裁零白边等距立体剖面主图（1216x683 -> 760x427，aspect 误差 0.06px << 1.5px，零外框直浮画布） -->
+  <image href="./wiki-illustrations/request-overview-grand-map-cutaway.webp" x="70" y="114" width="760" height="427" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 顶部三条零交叉引线（左到右严格对齐顶栏三列） -->
+  <!-- 顶左：分页 KV 块池（靛蓝 #4c65b6 -> 正交折入左上钴蓝 KV 块柜，避开所有画面元素） -->
+  <path d="M 168 108 V 126 H 298 V 214" fill="none" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="298" cy="214" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="298" cy="214" r="2.5" fill="#4c65b6"/>
+
+  <!-- 顶中：模型多层主干与两阶段闭环（青绿 #087f73 -> 直落中央模型塔顶输出头平台，避开顶部玻璃弯管） -->
+  <line x1="496" y1="108" x2="496" y2="170" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="496" cy="170" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="496" cy="170" r="2.5" fill="#087f73"/>
+
+  <!-- 顶右：单卡之外的量化、多卡并行与 PD 分离扩展（梅紫 #9a4b86 -> 最右双紫色高速互联桥） -->
+  <line x1="736" y1="108" x2="736" y2="336" stroke="#9a4b86" stroke-width="1.6"/>
+  <circle cx="736" cy="336" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="736" cy="336" r="2.5" fill="#9a4b86"/>
+
+  <!-- 底部两条零交叉垂直圆点引线（左到右严格对齐底栏两列） -->
+  <!-- 底左：第 1 层在线服务与并发排班（青绿 #087f73 -> 左下多路合流传送带与排班台） -->
+  <line x1="250" y1="550" x2="250" y2="411" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="250" cy="411" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="250" cy="411" r="2.5" fill="#087f73"/>
+
+  <!-- 底右：第 3 层昇腾主机与 NPU 三地盘（琥珀 #c78300 -> 右下 HBM + 4x4 AI Core + Host 底座） -->
+  <line x1="640" y1="550" x2="640" y2="417" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="640" cy="417" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="640" cy="417" r="2.5" fill="#c78300"/>
+
+  <!-- 顶部三栏开放式矢量直标（标题 15px 粗体，正文 13.5px，点睛 13px，零边框卡片） -->
+  <g id="callout-kv-pool">
+    <circle cx="24" cy="24" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="24" cy="24" r="3.2" fill="#4c65b6"/>
+    <text x="40" y="29" font-size="15" font-weight="700" fill="#17211f">分页 KV 块池 · 按块借还</text>
+    <text x="40" y="53" font-size="13.5" fill="#4d5652">常规模型在昇腾默认 <tspan font-family="var(--font-mono)" font-weight="700">128</tspan> 词/块</text>
+    <text x="40" y="75" font-size="13.5" fill="#4d5652">各层借槽存历史键值，双向读写</text>
+    <text x="40" y="97" font-size="13" fill="#3a4f93">请求结束释放引用，空块限制并发</text>
+  </g>
+
+  <g id="callout-model-tower">
+    <circle cx="322" cy="24" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="322" cy="24" r="3.2" fill="#087f73"/>
+    <text x="338" y="29" font-size="15" font-weight="700" fill="#17211f">第 2 层 · 模型主干与两阶段闭环</text>
+    <text x="338" y="53" font-size="13.5" fill="#4d5652">经多层注意力与前馈（如 36/48 层）</text>
+    <text x="338" y="75" font-size="13.5" fill="#4d5652">输出头 <tspan font-family="var(--font-mono)" font-weight="700">lm_head</tspan> 打分，采样器选词</text>
+    <text x="338" y="97" font-size="13" fill="#065f56">Prefill 产首词 → 回流管逐词 Decode</text>
+  </g>
+
+  <g id="callout-scale-out">
+    <circle cx="624" cy="24" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="624" cy="24" r="3.2" fill="#9a4b86"/>
+    <text x="640" y="29" font-size="15" font-weight="700" fill="#17211f">单卡之外 · 量化与多卡扩展</text>
+    <text x="640" y="53" font-size="13.5" fill="#4d5652">按显存、算力或干扰瓶颈选手段</text>
+    <text x="640" y="75" font-size="13.5" fill="#4d5652">量化压显存，多卡切分权重与专家</text>
+    <text x="640" y="97" font-size="13" fill="#7a3a6a">高并发可拆预填充/解码池传 KV</text>
+  </g>
+
+  <!-- 底部两栏开放式矢量直标 -->
+  <g id="callout-serving-layer">
+    <circle cx="24" cy="574" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="24" cy="574" r="3.2" fill="#087f73"/>
+    <text x="40" y="579" font-size="15" font-weight="700" fill="#17211f">第 1 层 · 在线推理服务与并发排班（vLLM 主控）</text>
+    <text x="40" y="604" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">API Server</tspan> 接多路请求，套模板并切分 token 编号</text>
+    <text x="40" y="627" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">EngineCore</tspan> 按步核对预算，动态拼批同算</text>
+    <text x="40" y="650" font-size="13" fill="#065f56">判停回收资源，开启流式后增量反分词推回屏幕</text>
+  </g>
+
+  <g id="callout-ascend-hardware">
+    <circle cx="464" cy="574" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="464" cy="574" r="3.2" fill="#c78300"/>
+    <text x="480" y="579" font-size="15" font-weight="700" fill="#17211f">第 3 层 · 昇腾主机与设备三地盘（卡侧 vllm-ascend）</text>
+    <text x="480" y="604" font-size="13.5" fill="#4d5652">宿主机 Host CPU 负责分词排班、算子下发与判停</text>
+    <text x="480" y="627" font-size="13.5" fill="#4d5652">NPU 片旁 HBM 显存常驻权重并动态承载分页 KV 池</text>
+    <text x="480" y="650" font-size="13" fill="#936300">AI Core 算矩阵/向量：长输入偏算力，小批续写偏带宽</text>
+  </g>
+</svg>

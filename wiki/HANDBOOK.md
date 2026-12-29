@@ -27,7 +27,7 @@ updated: 2026-11-19
 
 frontmatter 的 `summary` 用白话写，给初学者看。检索按字段加权：标题和别名权重 5，摘要 2.5，正文 1，只在正文里出现的词权重有上限；所以摘要改成白话后，读者可能会搜的技术词（英文名、缩写、参数名）要放进 `aliases`。
 
-全站共 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线），配套 691 套图、44 张剖面插画与 9 座 2D 交互沙盘。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。教学标尺采用 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE），以 `src/sim/modelspec/` 与基线源码为准。使用“请求 A”“当前批次”等明确对象。
+全站共 213 篇正式页（157 篇概念与特性页、54 篇参数页、2 篇来源基线），配套 692 套图、45 张剖面插画与 9 座 2D 交互沙盘。默认基线为 `releases/v0.34.0`（`vllm-ascend@4fdaeb39` + `vllm@62d4bc3c`），滚动对照为 `main`（`vllm-ascend@d9945916` + `vllm@65ada0c4`）。教学标尺采用 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE），以 `src/sim/modelspec/` 与基线源码为准。使用“请求 A”“当前批次”等明确对象。
 
 按[正式写作标准](../docs/wiki-writing-standard.md)与[版本登记表](versions.json)区分以下三类证据。首次贡献可参照[快速流程](../docs/CONTRIBUTE-WIKI.md)。
 
