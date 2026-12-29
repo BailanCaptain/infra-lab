@@ -264,7 +264,7 @@ describe("Domain 5: Graph Compilation, Scheduler Overrides, RLConfig & P1-4 #2 E
       soloSuper.some((m) => m.ruleId === "d5-solo-super-or-static-kernel-error" && m.judgment === "error"),
     ).toBe(true);
 
-    const piecewiseReset = evaluateDomain5Rules(
+    const piecewisePreserved = evaluateDomain5Rules(
       {
         hardwareFamily: "A3",
         enableNpugraphEx: true,
@@ -274,7 +274,19 @@ describe("Domain 5: Graph Compilation, Scheduler Overrides, RLConfig & P1-4 #2 E
       },
       "v0.34.0",
     );
-    expect(piecewiseReset.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(true);
+    expect(piecewisePreserved.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(false);
+
+    const noneReset = evaluateDomain5Rules(
+      {
+        hardwareFamily: "A3",
+        enableNpugraphEx: true,
+        enableStaticKernel: true,
+        enableSuperKernel: true,
+        cudagraphMode: "NONE",
+      },
+      "v0.34.0",
+    );
+    expect(noneReset.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(true);
 
     const fullPreserved = evaluateDomain5Rules(
       {
@@ -553,8 +565,15 @@ describe("P1-4 #3: Full HCCL Domain Accounting & profile_run Overlap", () => {
       { hardwareFamily: "A3", enableNpugraphEx: true, enableStaticKernel: true, cudagraphMode: "PIECEWISE" },
       "v0.34.0",
     );
-    expect(staticPiecewise.some((m) => m.ruleId === "d5-static-kernel-defaults-super-kernel")).toBe(false);
-    expect(staticPiecewise.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(true);
+    expect(staticPiecewise.some((m) => m.ruleId === "d5-static-kernel-defaults-super-kernel")).toBe(true);
+    expect(staticPiecewise.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(false);
+
+    const staticNone = evaluateDomain5Rules(
+      { hardwareFamily: "A3", enableNpugraphEx: true, enableStaticKernel: true, cudagraphMode: "NONE" },
+      "v0.34.0",
+    );
+    expect(staticNone.some((m) => m.ruleId === "d5-static-kernel-defaults-super-kernel")).toBe(false);
+    expect(staticNone.some((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex")).toBe(true);
 
     const srfBatchConflict = evaluateDomain5Rules(
       { shortRequestFirstEnabled: true, batchJobSchedEnabled: true },
@@ -670,5 +689,158 @@ describe("P1-4 #3: Full HCCL Domain Accounting & profile_run Overlap", () => {
     const retiredFused = classifyEnvVar("VLLM_ASCEND_ENABLE_FUSED_MC2", "v0.34.0");
     expect(retiredFused.replacement).toContain("3");
     expect(retiredFused.replacement).toContain("v0.34.0 / main");
+  });
+
+  it("covers WZ2 Domain 4/5 & HCCL regressions: A5 hierarchy MC2, BreakableACLGraph, standalone static_kernel, scheduler blockers, xlite/KVPP, MooncakeV1 kv_both, fine-grained TP & HCCL group sizing", () => {
+    // 1. P2-12: Atlas A5 supports mc2_comm_alg='hierarchy' (<=512 experts, enable_fused_mc2=0), while 310P rejects it
+    expect(
+      evaluateDomain4Rules(
+        { hardwareFamily: "A5", mc2CommAlg: "hierarchy", numExperts: 256, enableFusedMc2: 0 },
+        "v0.34.0",
+      ),
+    ).toEqual([]);
+    expect(
+      evaluateDomain4Rules({ hardwareFamily: "310P", mc2CommAlg: "hierarchy" }, "v0.34.0").some(
+        (m) => m.ruleId === "d4-ascend-config-pd-mla-preconditions" && m.judgment === "error",
+      ),
+    ).toBe(true);
+
+    // 2. P2-11: enable_static_kernel=true with enable_npugraph_ex=false is allowed; BreakableACLGraph resets ONLY enableNpugraphEx
+    expect(
+      evaluateDomain5Rules(
+        {
+          hardwareFamily: "A3",
+          enableNpugraphEx: false,
+          enableStaticKernel: true,
+          enableSuperKernel: false,
+          cudagraphMode: "PIECEWISE",
+        },
+        "v0.34.0",
+      ).filter((m) => m.judgment === "error"),
+    ).toEqual([]);
+
+    const breakable = evaluateDomain5Rules(
+      {
+        hardwareFamily: "A3",
+        breakableCudagraph: true,
+        enableNpugraphEx: true,
+        enableStaticKernel: true,
+        enableSuperKernel: true,
+        cudagraphMode: "PIECEWISE",
+      },
+      "v0.34.0",
+    );
+    const brMatch = breakable.find((m) => m.ruleId === "d5-graph-mode-resets-npugraph-ex");
+    expect(brMatch?.effectiveMutation).toEqual({ enableNpugraphEx: false });
+
+    // 3. P2-19: short_request_first + priority, dyntra_lb + DP=1, balance_scheduling + kv_producer
+    expect(
+      evaluateDomain5Rules({ shortRequestFirstEnabled: true, schedulingPolicy: "priority" }, "v0.34.0").some(
+        (m) => m.ruleId === "d5-short-request-first-scheduler-mutex",
+      ),
+    ).toBe(true);
+    expect(
+      evaluateDomain5Rules(
+        { dyntraLbEnabled: true, dpSize: 1, kvConnector: "MooncakeConnectorV1", kvRole: "kv_consumer" },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d5-dyntra-lb-constraints"),
+    ).toBe(true);
+    expect(
+      evaluateDomain5Rules(
+        { enableBalanceScheduling: true, kvConnector: "MooncakeConnectorV1", kvRole: "kv_producer" },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d5-balance-scheduling-pd-disagg-error"),
+    ).toBe(true);
+
+    // 4. P2-20 & P2-21: xlite PP>1 & ngram errors + full_mode -> NONE; KVPP constraints; MooncakeV1 kv_both & non-MLA AscendStore TP_P % TP_D
+    expect(
+      evaluateDomain5Rules({ xliteEnabled: true, ppSize: 2, speculativeMethod: "ngram" }, "v0.34.0").some(
+        (m) => m.ruleId === "d5-xlite-graph-constraints",
+      ),
+    ).toBe(true);
+    expect(
+      evaluateDomain5Rules(
+        { xliteEnabled: true, xliteFullMode: true, cudagraphMode: "FULL_DECODE_ONLY" },
+        "v0.34.0",
+      ).find((m) => m.ruleId === "d5-xlite-full-mode-forces-eager")?.effectiveMutation,
+    ).toEqual({ cudagraphMode: "NONE", enforceEager: true });
+    expect(
+      evaluateDomain4Rules(
+        {
+          enableKvpp: true,
+          tpSize: 4,
+          dcpSize: 2,
+          useMla: false,
+          cudagraphMode: "FULL_DECODE_ONLY",
+          kvConnector: "MooncakeConnectorV2",
+          kvRole: "kv_consumer",
+        },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d4-kvpp-constraints"),
+    ).toBe(true);
+    expect(
+      evaluateDomain4Rules({ kvConnector: "MooncakeConnectorV1", kvRole: "kv_both" }, "v0.34.0").some(
+        (m) => m.ruleId === "d4-mooncake-v1-kv-both-forbidden",
+      ),
+    ).toBe(true);
+    expect(
+      evaluateDomain4Rules(
+        { kvConnector: "AscendStoreConnector", useMla: false, prefillTpSize: 4, decodeTpSize: 3 },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d4-mooncake-tp-p-divisible-tp-d"),
+    ).toBe(true);
+
+    // 5. P2-18 & P3-09: HCCL p_tp_0 sub_tp size (TP=8, TP_D=2, H_kv=8 -> [0..3] rankCount=4), size-keyed _group_cache across 7 fine-grained TP fields, and Engram etp==tp alias
+    const pdHccl = estimateHcclDomainMemory(
+      { tpSize: 8, decodeTpSize: 2, numKvHeads: 8, kvRole: "kv_producer" },
+      "v0.34.0",
+    );
+    const pTp0 = pdHccl.logicalGroups.find((g) => g.groupName === "p_tp_0");
+    expect(pTp0?.rankCount).toBe(4);
+    expect(pTp0?.ranksSignature).toBe("[0..3]");
+    expect(pdHccl.conditionalReuseFloorMiB).toBe(pdHccl.conditionalReuseLowerBoundMiB);
+
+    const fgHccl = estimateHcclDomainMemory(
+      {
+        tpSize: 1,
+        dpSize: 8,
+        oprojTensorParallelSize: 2,
+        lmheadTensorParallelSize: 2, // same size=2 -> cached in Python _group_cache, NOT pushed twice
+        embeddingTensorParallelSize: 4,
+        sharedExpertTensorParallelSize: 8,
+        gprojTensorParallelSize: 4, // same size=4 -> cached in Python _group_cache
+      },
+      "v0.34.0",
+    );
+    const fgNames = fgHccl.logicalGroups.map((g) => g.groupName);
+    expect(fgNames).toContain("otp");
+    expect(fgNames).toContain("emtp");
+    expect(fgNames).toContain("shared_expert_tp");
+    expect(fgNames).not.toContain("lmheadtp");
+    expect(fgNames).not.toContain("gproj_tp");
+
+    const engramSameTp = estimateHcclDomainMemory(
+      {
+        tpSize: 4,
+        dpSize: 1,
+        pcpSize: 1,
+        engramEnabled: true,
+        etpSize: 4,
+        preserveNestedGroupNameInKey: true,
+      },
+      "v0.34.0",
+    );
+    const aliasedEtp = engramSameTp.logicalGroups.find((g) => g.groupName === "etp");
+    expect(aliasedEtp?.bufferSizeMiB).toBeNull();
+    expect(aliasedEtp?.deduplicatedInto).toBe("tp");
+    expect(engramSameTp.logicalGroups.some((g) => g.groupName === "edp")).toBe(false);
+    // Even with preserveNestedGroupNameInKey=true, aliased _ETP = _TP adds 0 MiB and 0 configured PGs
+    const baseNoEngram = estimateHcclDomainMemory(
+      { tpSize: 4, dpSize: 1, pcpSize: 1, preserveNestedGroupNameInKey: true },
+      "v0.34.0",
+    );
+    expect(engramSameTp.configuredGroupCount).toBe(baseNoEngram.configuredGroupCount);
+    expect(engramSameTp.totalConfiguredMiB).toBe(baseNoEngram.totalConfiguredMiB);
+    expect(engramSameTp.totalMaterializedMiB).toBe(baseNoEngram.totalMaterializedMiB);
   });
 });

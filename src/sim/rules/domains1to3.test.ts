@@ -1148,4 +1148,273 @@ describe("Domain 3: Native FP8 / MXFP8 & Hybrid KV Quantization", () => {
       ).some((m) => m.ruleId === "d1-flashcomm1-unsupported-disable"),
     ).toBe(false);
   });
+
+  it("covers WZ2/WZ6 regressions: A2 MegaMoE, A5 draft MXFP whitelist & topK=1, kv_consumer/PCP capacity, all2all-backend, force_eplb, pre-padding scheduler checks, TP pad_num_tokens, fp8_mode='native', C8_MXFP CP/PD, and non-A5 microblock gates", () => {
+    // 1. P2-12: Atlas A2 supports CANN_MEGAMOE (enable_fused_mc2=2) and dispatch_ffn_combine (=1)
+    expect(
+      selectMoeCommMethod(
+        {
+          hardwareFamily: "A2",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 4,
+          dpSize: 2,
+          numExperts: 256,
+          enableFusedMc2: 2,
+        },
+        "v0.34.0",
+      ).method,
+    ).toBe("FUSED_MC2");
+    // Non-divisible experts (256 % 6 != 0) silently reset MegaMoE
+    expect(
+      isFusedMc2SilentlyReset(
+        {
+          hardwareFamily: "A3",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 6,
+          dpSize: 1,
+          numExperts: 256,
+          enableFusedMc2: 2,
+        },
+        "v0.34.0",
+      ),
+    ).toBe(true);
+
+    // 2. P2-12: A5 draft MegaMoE strictly requires {W4A4MXFP, W4A8MXFP, W8A8MXFP} (unspecified NONE or w8a8_dynamic rejected)
+    expect(
+      isMegaMoeActive(
+        {
+          hardwareFamily: "A5",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 4,
+          dpSize: 1,
+          enableFusedMc2: 2,
+          isDraftModel: true,
+        },
+        "v0.34.0",
+      ),
+    ).toBe(false);
+    expect(
+      isMegaMoeActive(
+        {
+          hardwareFamily: "A5",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 4,
+          dpSize: 1,
+          enableFusedMc2: 2,
+          isDraftModel: true,
+          draftMoeQuantType: "w8a8_dynamic",
+        },
+        "v0.34.0",
+      ),
+    ).toBe(false);
+    expect(
+      isMegaMoeActive(
+        {
+          hardwareFamily: "A5",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 4,
+          dpSize: 1,
+          enableFusedMc2: 2,
+          isDraftModel: true,
+          draftMoeQuantType: "W4A8MXFP",
+        },
+        "v0.34.0",
+      ),
+    ).toBe(true);
+    // A5 fallback top_k defaults to 1 (not 8): ep=4 > top_k=1 exceeding capacity -> ALLTOALL
+    expect(
+      selectMoeCommMethod(
+        {
+          hardwareFamily: "A5",
+          isMoe: true,
+          enableExpertParallel: true,
+          tpSize: 4,
+          dpSize: 1,
+          maxCudagraphCaptureSize: 64,
+          numTokens: 512,
+        },
+        "v0.34.0",
+      ).method,
+    ).toBe("ALLTOALL");
+
+    // 3. P2-12/P2-13: kv_consumer MegaMoE reserves max_num_batched_tokens; PCP-local profile capacity gives 672 under TP4 PCP2 m=1024 seqs=64
+    const kvConsumerMegaCap = calculateMc2TokensCapacity(
+      {
+        hardwareFamily: "A3",
+        isMoe: true,
+        enableExpertParallel: true,
+        enableFusedMc2: 2,
+        isDecodeOnlyNode: true,
+        tpSize: 4,
+        dpSize: 2,
+        maxNumBatchedTokens: 4096,
+        maxCudagraphCaptureSize: 256,
+      },
+      "v0.34.0",
+    );
+    expect(kvConsumerMegaCap.mc2TokensCapacity).toBe(4096);
+
+    const pcpCap = calculateMc2TokensCapacity(
+      {
+        hardwareFamily: "A3",
+        isMoe: true,
+        enableExpertParallel: true,
+        enablePrefillMc2: true,
+        tpSize: 4,
+        pcpSize: 2,
+        maxNumBatchedTokens: 1024,
+        maxNumSeqs: 64,
+        cudagraphMode: "NONE",
+      },
+      "v0.34.0",
+    );
+    expect(pcpCap.mc2TokensCapacity).toBe(672);
+
+    // Speculative eager decode capacity uses uniformDecodeQueryLen = 1 + k (64 * 4 = 256)
+    const specEagerCap = calculateMc2TokensCapacity(
+      {
+        hardwareFamily: "A3",
+        isMoe: true,
+        enableExpertParallel: true,
+        tpSize: 4,
+        maxNumSeqs: 64,
+        numSpecTokens: 3,
+        cudagraphMode: "NONE",
+      },
+      "v0.34.0",
+    );
+    expect(specEagerCap.mc2TokensCapacity).toBe(256);
+
+    // 4. P2-15 & P2-17: all2allBackend batched DP default 256 + flashinfer_all2allv SP exclusion + enable_force_eplb warn
+    expect(
+      resolveDefaultBatchTokens(
+        { enableExpertParallel: true, dpSize: 2, all2allBackend: "deepep_low_latency" },
+        "v0.34.0",
+      ).finalMaxNumBatchedTokens,
+    ).toBe(256);
+    expect(
+      resolveDefaultBatchTokens(
+        { enableExpertParallel: true, dpSize: 2, all2allBackend: "alltoall_batched" },
+        "main",
+      ).finalMaxNumBatchedTokens,
+    ).toBe(256);
+    expect(
+      evaluateDomain1Rules(
+        {
+          tpSize: 4,
+          isMoe: true,
+          enableExpertParallel: true,
+          enableFlashcomm1: true,
+          all2allBackend: "flashinfer_all2allv",
+          quantizedAllReduceEnabled: true,
+        },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d1-flashcomm1-disables-quantized-ar"),
+    ).toBe(false);
+    expect(
+      evaluateDomain1Rules({ enableForceEplb: true }, "v0.34.0").some(
+        (m) => m.ruleId === "d1-force-eplb-destroys-accuracy" && m.judgment === "warn",
+      ),
+    ).toBe(true);
+
+    // 5. P2-19: SchedulerConfig validates BEFORE SP+PCP ceiling (255 < 256 errors even when TP2*PCP2 would round 255->256), and TP pad_num_tokens pads 2049->2052 at PCP=1
+    const prePadErr = evaluateDomain2Rules(
+      {
+        tpSize: 2,
+        pcpSize: 2,
+        isMoe: true,
+        enableExpertParallel: true,
+        enableFlashcomm1: true,
+        maxNumBatchedTokens: 255,
+        maxNumSeqs: 256,
+      },
+      "v0.34.0",
+    );
+    expect(
+      prePadErr.some((m) => m.ruleId === "d2-batched-tokens-lt-max-seqs" && m.judgment === "error"),
+    ).toBe(true);
+    const noChunkedLtModelLen = evaluateDomain2Rules(
+      { enableChunkedPrefill: false, maxNumBatchedTokens: 2048, maxModelLen: 4096 },
+      "v0.34.0",
+    );
+    expect(
+      noChunkedLtModelLen.some(
+        (m) => m.ruleId === "d2-batched-tokens-lt-max-model-len-no-chunked" && m.judgment === "error",
+      ),
+    ).toBe(true);
+    const tpPadPcp1 = resolveDefaultBatchTokens(
+      {
+        tpSize: 4,
+        pcpSize: 1,
+        isMoe: true,
+        enableExpertParallel: true,
+        enableFlashcomm1: true,
+        maxNumBatchedTokens: 2049,
+      },
+      "v0.34.0",
+    );
+    expect(tpPadPcp1.finalMaxNumBatchedTokens).toBe(2052);
+    expect(tpPadPcp1.logicalMaxNumScheduledTokens).toBe(2049);
+
+    // 6. P2-23, P1-05 & P2-09: fp8_mode='native' bypasses MXFP8 rewrite & blocks EPLB/fused_mc2; C8_MXFP blocks PCP/DCP & non-MooncakeV1; non-A5 blocks mxfp8/mxfp4/hif8
+    const fp8NativeOk = evaluateDomain3Rules(
+      {
+        hardwareFamily: "A5",
+        quantMethod: "fp8",
+        fp8Mode: "native",
+        hasWeightBlockSize: true,
+        weightBlockSize: [128, 128],
+        isMoe: true,
+        enableFusedMc2: 0,
+      },
+      "v0.34.0",
+    );
+    expect(fp8NativeOk.some((m) => m.ruleId === "d3-fp8-block-950-mxfp8")).toBe(false);
+    expect(fp8NativeOk.filter((m) => m.judgment === "error")).toEqual([]);
+
+    const fp8NativeBad = evaluateDomain3Rules(
+      {
+        hardwareFamily: "A5",
+        quantMethod: "fp8",
+        fp8Mode: "native",
+        hasWeightBlockSize: true,
+        isMoe: true,
+        enableEplb: true,
+        enableFusedMc2: 2,
+      },
+      "v0.34.0",
+    );
+    expect(
+      fp8NativeBad.some((m) => m.ruleId === "d3-fp8-native-mode-constraints" && m.judgment === "error"),
+    ).toBe(true);
+
+    expect(
+      evaluateDomain3Rules(
+        { hardwareFamily: "A5", cacheDtype: "mxfp8", blockSize: 512, dcpSize: 2 },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d3-c8-mxfp-cp-pd-constraints"),
+    ).toBe(true);
+    expect(
+      evaluateDomain3Rules(
+        {
+          hardwareFamily: "A5",
+          cacheDtype: "mxfp8",
+          blockSize: 512,
+          kvConnector: "MooncakeLayerwiseConnector",
+          kvRole: "kv_consumer",
+        },
+        "v0.34.0",
+      ).some((m) => m.ruleId === "d3-c8-mxfp-cp-pd-constraints"),
+    ).toBe(true);
+    expect(
+      evaluateDomain3Rules({ hardwareFamily: "A2", cacheDtype: "hif8" }, "v0.34.0").some(
+        (m) => m.ruleId === "d3-non-a5-microblock-format-unsupported",
+      ),
+    ).toBe(true);
+  });
 });

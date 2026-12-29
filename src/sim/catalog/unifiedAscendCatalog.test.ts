@@ -10,6 +10,7 @@ import {
   evaluateKnobRecipe,
 } from "../knobs/knobConflictEngine";
 import { DEFAULT_SANDBOX_CONTEXT } from "../knobs/types";
+import { resolveParamRuleVersion } from "../shared/paramVersionResolver";
 import {
   ALL_ASCEND_SOC_PROFILES,
   ascendFamilyToSocProfile,
@@ -314,7 +315,7 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
       expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[ver].has("ascend_compilation_config")).toBe(true);
       expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET[ver].has("weight_nz_mode")).toBe(true);
     }
-    expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["main"].has("enable_mc2_hierarchy_comm")).toBe(false);
+    expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET.main.has("enable_mc2_hierarchy_comm")).toBe(false);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.34.0"].has("enable_mc2_hierarchy_comm")).toBe(false);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET["v0.34.0"].has("kv_trace")).toBe(true);
     expect(UNIFIED_VALID_TOP_LEVEL_KEYS_BY_TARGET.main.has("operator_timeout_ms")).toBe(true);
@@ -344,5 +345,63 @@ describe("Single-Source Unified Ascend Parameter & Coupling Catalog", () => {
       selections: { cfg_enable_npugraph_ex: true },
     });
     expect(srMatches.some((m) => m.rule.id === "sr-npugraph-ex-graph-or-310p")).toBe(true);
+
+    // WZ2 P3-01..P3-04 & P3-08 catalog & version-resolver regressions:
+    // (a) Retired EPLB V1 controls marked retired; runtime_config_path typed as string; schema defaults populated
+    expect(getUnifiedParamByKnobId("env_dynamic_eplb")?.statusByVersion).toEqual({
+      "v0.34.0": "retired",
+      main: "retired",
+    });
+    expect(getUnifiedParamByAdditionalConfigPath("eplb_config.expert_map_path")?.statusByVersion).toEqual({
+      "v0.34.0": "retired",
+      main: "retired",
+    });
+    expect(getUnifiedParamByCanonicalName("additional_config.runtime_config_path")?.valueType).toBe("string");
+    expect(resolveUnifiedDefault("additional_config.multistream_dsv4_dsa_overlap", "v0.34.0")).toBe(true);
+    expect(resolveUnifiedDefault("additional_config.operator_timeout_ms", "main")).toBe(0);
+
+    // (b) mxfp4_mla is main-only in UPSTREAM_KV_CACHE_DTYPES_BY_VERSION; operator_timeout_ms resolves to main in resolveParamRuleVersion
+    expect(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION["v0.34.0"].has("mxfp4_mla")).toBe(false);
+    expect(UPSTREAM_KV_CACHE_DTYPES_BY_VERSION.main.has("mxfp4_mla")).toBe(true);
+    expect(
+      resolveParamRuleVersion({
+        commandText: `vllm serve Qwen/Qwen3-8B --additional-config '{"operator_timeout_ms":5000}'`,
+      }).version,
+    ).toBe("main");
+
+    // (c) sr-kv-transfer-use-layerwise-forces-piecewise fires ONLY for AscendStoreConnector/MooncakeLayerwiseConnector under FULL / FULL_AND_PIECEWISE (never FULL_DECODE_ONLY or MooncakeConnectorV2)
+    expect(
+      evaluateUnifiedSilentRewrites({
+        ...DEFAULT_SANDBOX_CONTEXT,
+        ppSize: 1,
+        graphMode: "FULL_AND_PIECEWISE",
+        selections: {
+          cli_kv_transfer_connector: "AscendStoreConnector",
+          cli_kv_transfer_use_layerwise: true,
+        },
+      }).some((m) => m.rule.id === "sr-kv-transfer-use-layerwise-forces-piecewise"),
+    ).toBe(true);
+    expect(
+      evaluateUnifiedSilentRewrites({
+        ...DEFAULT_SANDBOX_CONTEXT,
+        ppSize: 1,
+        graphMode: "FULL_DECODE_ONLY",
+        selections: {
+          cli_kv_transfer_connector: "AscendStoreConnector",
+          cli_kv_transfer_use_layerwise: true,
+        },
+      }).some((m) => m.rule.id === "sr-kv-transfer-use-layerwise-forces-piecewise"),
+    ).toBe(false);
+    expect(
+      evaluateUnifiedSilentRewrites({
+        ...DEFAULT_SANDBOX_CONTEXT,
+        ppSize: 1,
+        graphMode: "FULL",
+        selections: {
+          cli_kv_transfer_connector: "MooncakeConnectorV2",
+          cli_kv_transfer_use_layerwise: true,
+        },
+      }).some((m) => m.rule.id === "sr-kv-transfer-use-layerwise-forces-piecewise"),
+    ).toBe(false);
   });
 });

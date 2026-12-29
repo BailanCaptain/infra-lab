@@ -1,3 +1,4 @@
+import { doesAll2AllBackendSupportMoeSp } from "./domain1Parallelism";
 import {
   type CouplingCheckInput,
   type CouplingRule,
@@ -23,15 +24,26 @@ export interface BatchTokensResolution {
   afterMultimodalFloor: number;
   afterModelLimitCap: number;
   beforeSpPcpMaxNumBatchedTokens: number;
+  logicalMaxNumScheduledTokens?: number;
   finalMaxNumBatchedTokens: number;
   finalMaxNumSeqs: number;
   spPcpRounded: boolean;
+  tpSpPadded?: boolean;
   spPcpDivisor: number | null;
   sources: readonly string[];
 }
 
 function cdiv(a: number, b: number): number {
   return Math.floor((a + b - 1) / b);
+}
+
+function isBatchedDpMoeActive(input: CouplingCheckInput, version: RuleVersion): boolean {
+  if (input.useBatchedDpMoe !== undefined) return input.useBatchedDpMoe;
+  if (!input.enableExpertParallel || (input.dpSize ?? 1) <= 1) return false;
+  const backend = input.all2allBackend;
+  if (backend === "deepep_low_latency" || backend === "nixl_ep") return true;
+  if (version === "main" && backend === "alltoall_batched") return true;
+  return false;
 }
 
 function isSpActiveForBatchTokens(input: CouplingCheckInput, version: RuleVersion): boolean {
@@ -46,6 +58,7 @@ function isSpActiveForBatchTokens(input: CouplingCheckInput, version: RuleVersio
     Boolean(input.isMoe) &&
     Boolean(input.enableExpertParallel) &&
     input.useSequenceParallelMoe !== false &&
+    doesAll2AllBackendSupportMoeSp(input.all2allBackend) &&
     (Boolean(input.useSequenceParallelMoe) || effectiveFlashcomm);
   const denseSpActive = pp === 1 && Boolean(input.isQwen35Dense) && Boolean(input.enableFlashcomm1);
   return moeSpActive || denseSpActive;
@@ -116,7 +129,7 @@ export function resolveDefaultBatchTokens(
   let curBatched: number;
   if (origBatched !== undefined) {
     curBatched = origBatched;
-  } else if (input.useBatchedDpMoe) {
+  } else if (isBatchedDpMoeActive(input, version)) {
     curBatched = DEFAULT_MAX_NUM_BATCHED_TOKENS_FOR_BATCHED_DP;
   } else {
     curBatched = initialBatchedTokens;
@@ -163,17 +176,28 @@ export function resolveDefaultBatchTokens(
 
   const beforeSpPcpMaxNumBatchedTokens = curBatched;
 
-  // AscendConfig silent SP + PCP ceiling writeback
+  // AscendConfig silent SP + PCP ceiling writeback & NPUPlatform.pad_num_tokens (PCP == 1)
   const tp = Math.max(1, input.tpSize ?? 1);
   const pcp = Math.max(1, input.pcpSize ?? 1);
   let spPcpRounded = false;
+  let tpSpPadded = false;
+  let logicalMaxNumScheduledTokens: number | undefined;
   let spPcpDivisor: number | null = null;
-  if (pcp > 1 && isSpActiveForBatchTokens(input, version)) {
+  const spActive = isSpActiveForBatchTokens(input, version);
+  const effectiveSedp = Boolean(input.enableSharedExpertDp && input.enableExpertParallel && tp > 1);
+  if (pcp > 1 && spActive) {
     const tpPcpSize = tp * pcp;
     spPcpDivisor = tpPcpSize;
     if (curBatched % tpPcpSize !== 0) {
       curBatched = cdiv(curBatched, tpPcpSize) * tpPcpSize;
       spPcpRounded = true;
+    }
+  } else if (version !== "rfork" && pcp === 1 && tp > 1 && (spActive || effectiveSedp)) {
+    spPcpDivisor = tp;
+    if (curBatched % tp !== 0) {
+      logicalMaxNumScheduledTokens = curBatched;
+      curBatched = cdiv(curBatched, tp) * tp;
+      tpSpPadded = true;
     }
   }
 
@@ -188,9 +212,11 @@ export function resolveDefaultBatchTokens(
     afterMultimodalFloor,
     afterModelLimitCap,
     beforeSpPcpMaxNumBatchedTokens,
+    ...(logicalMaxNumScheduledTokens !== undefined ? { logicalMaxNumScheduledTokens } : {}),
     finalMaxNumBatchedTokens: curBatched,
     finalMaxNumSeqs: curSeqs,
     spPcpRounded,
+    ...(tpSpPadded ? { tpSpPadded } : {}),
     spPcpDivisor,
     sources: getBatchTokenSources(version),
   };
@@ -260,14 +286,13 @@ export const domain2Rules: readonly CouplingRule[] = [
     rationale: "序列并行与 Prefill 上下文并行要求每步 token 分片在 tp*pcp 张卡间均分。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
-      const pcp = Math.max(1, input.pcpSize ?? 1);
-      if (pcp <= 1 || !isSpActiveForBatchTokens(input, version)) return null;
       const resolved = resolveDefaultBatchTokens(input, version);
-      if (!resolved.spPcpRounded || resolved.spPcpDivisor === null) return null;
+      if ((!resolved.spPcpRounded && !resolved.tpSpPadded) || resolved.spPcpDivisor === null) return null;
       const versionSource =
         version === "main"
           ? [
               `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L877-L918`,
+              `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/platform.py#L1762-L1769`,
               `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/utils.py#L1133-L1163`,
               `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/patch/platform/patch_parallel_config.py#L7-L28`,
               `vllm@${VERIFIED_COMMITS.vllmMainVerified}:vllm/config/parallel.py#L128-L146`,
@@ -281,10 +306,27 @@ export const domain2Rules: readonly CouplingRule[] = [
             : [
                 `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L848-L874`,
                 `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/ascend_config.py#L888-L900`,
-                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1132`,
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/platform.py#L1691-L1698`,
+                `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/utils.py#L1102-L1145`,
                 `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/patch/platform/patch_parallel_config.py#L7-L28`,
                 `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/parallel.py#L229`,
               ];
+      if (resolved.tpSpPadded) {
+        return {
+          ruleId: this.id,
+          domain: this.domain,
+          title: this.title,
+          version,
+          judgment: this.judgment,
+          evidenceLevel: this.evidenceLevel,
+          sources: versionSource,
+          message: `SP / enable_shared_expert_dp 在 TP=${resolved.spPcpDivisor} (PCP=1) 下通过 pad_num_tokens 将物理 max_num_batched_tokens 从 ${resolved.beforeSpPcpMaxNumBatchedTokens} 向上对齐至 ${resolved.finalMaxNumBatchedTokens}（逻辑调度上限 max_num_scheduled_tokens 保持 ${resolved.beforeSpPcpMaxNumBatchedTokens}）。`,
+          effectiveMutation: {
+            maxNumBatchedTokens: resolved.finalMaxNumBatchedTokens,
+            maxNumScheduledTokens: resolved.beforeSpPcpMaxNumBatchedTokens,
+          },
+        };
+      }
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -497,7 +539,7 @@ export const domain2Rules: readonly CouplingRule[] = [
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       const resolved = resolveDefaultBatchTokens(input, version);
-      if (resolved.finalMaxNumBatchedTokens >= resolved.finalMaxNumSeqs) return null;
+      if (resolved.beforeSpPcpMaxNumBatchedTokens >= resolved.finalMaxNumSeqs) return null;
       return {
         ruleId: this.id,
         domain: this.domain,
@@ -506,8 +548,38 @@ export const domain2Rules: readonly CouplingRule[] = [
         judgment: this.judgment,
         evidenceLevel: this.evidenceLevel,
         sources: this.sources,
-        message: `ValueError: 有效 max_num_batched_tokens (${resolved.finalMaxNumBatchedTokens}) 小于有效 max_num_seqs (${resolved.finalMaxNumSeqs})，vLLM SchedulerConfig 初始化会直接拒绝启动。`,
-        remediation: `将 --max-num-batched-tokens 调高至 >= ${resolved.finalMaxNumSeqs}，或将 --max-num-seqs 调低至 <= ${resolved.finalMaxNumBatchedTokens}。`,
+        message: `ValueError: SchedulerConfig 初始化校验（先于 SP/PCP 对齐回写执行）要求 max_num_batched_tokens (${resolved.beforeSpPcpMaxNumBatchedTokens}) >= max_num_seqs (${resolved.finalMaxNumSeqs})，将直接拒绝启动。`,
+        remediation: `将 --max-num-batched-tokens 调高至 >= ${resolved.finalMaxNumSeqs}，或将 --max-num-seqs 调低至 <= ${resolved.beforeSpPcpMaxNumBatchedTokens}。`,
+      };
+    },
+  },
+  {
+    id: "d2-batched-tokens-lt-max-model-len-no-chunked",
+    domain: "batch-tokens",
+    title: "关闭 Chunked Prefill 时 max_num_batched_tokens 小于 max_model_len 抛 ValueError",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main", "rfork"],
+    sources: [`vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/scheduler.py#L361-L373`],
+    description:
+      "当 enable_chunked_prefill=False 时，SchedulerConfig 校验（先于 SP/PCP 对齐回写）要求 max_num_batched_tokens >= max_model_len，否则单条最长提示词无法在一次非分块步内完成调度。",
+    rationale: "非分块 Prefill 要求单步 token 预算完整容纳整条 max_model_len 序列。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.enableChunkedPrefill !== false) return null;
+      if (input.maxModelLen === undefined || input.maxModelLen <= 0) return null;
+      const resolved = resolveDefaultBatchTokens(input, version);
+      if (resolved.beforeSpPcpMaxNumBatchedTokens >= input.maxModelLen) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `ValueError: 已关闭 Chunked Prefill（--no-enable-chunked-prefill），但 max_num_batched_tokens (${resolved.beforeSpPcpMaxNumBatchedTokens}) 小于 max_model_len (${input.maxModelLen})，SchedulerConfig 初始化直接抛 ValueError。`,
+        remediation: `开启 Chunked Prefill（默认），或将 --max-num-batched-tokens 调高至 >= ${input.maxModelLen}。`,
       };
     },
   },

@@ -373,20 +373,20 @@ const ENV_KNOBS_PART2: readonly AscendKnobSpec[] = [
     entryKind: "env",
     goals: ["comm", "tpot"],
     statusByVersion: {
-      "v0.34.0": "supported",
-      main: "supported",
+      "v0.34.0": "retired",
+      main: "retired",
     },
     valueType: "enum",
-    defaultSummary: "false",
+    defaultSummary: "已退役（v0.34.0+/main 请改用 --enable-eplb）",
     recommendedValues: [
       { label: "开启动态 EPLB (true)", value: "true" },
       { label: "关闭 (false)", value: "false" },
     ],
-    summaryZh: "控制 MoE 动态专家负载均衡（Dynamic EPLB）环境开关，与 eplb_config.dynamic_eplb 联动。",
+    summaryZh: "旧版 MoE 动态专家负载均衡（Dynamic EPLB）环境变量（v0.34.0+ 已随 MRV2 EPLB V2 退役）。",
     mechanismZh:
-      "EplbConfig._validate_config 在 dynamic_eplb=True 时强断言 DYNAMIC_EPLB 或 EXPERT_MAP_RECORD 为 true，且多创建 100 MiB dynamic_eplb HCCL 域。",
+      "v0.34.0 / main 已移除 DYNAMIC_EPLB 读取点；现役 MRV2 通过 --enable-eplb 创建 200 MiB eplb HCCL 通信域。",
     tradeoffZh:
-      "只配 eplb_config.dynamic_eplb=true 而不设 DYNAMIC_EPLB=true 会在启动校验直接 AssertionError。",
+      "继续导出 DYNAMIC_EPLB 会被静默忽略，请迁移至 --enable-eplb 与 additional_config.eplb_config。",
     wikiPageId: "eplb",
     sources: [
       `vllm-ascend@${VA034}:vllm_ascend/envs.py`,
@@ -1621,19 +1621,19 @@ const ADDITIONAL_CONFIG_KNOBS_PART3: readonly AscendKnobSpec[] = [
     jsonPath: "eplb_config.dynamic_eplb",
     goals: ["comm", "tpot", "pitfall"],
     statusByVersion: {
-      "v0.34.0": "supported",
-      main: "supported",
+      "v0.34.0": "retired",
+      main: "retired",
     },
     valueType: "bool",
-    defaultSummary: "false（开启时硬性依赖环境变量 DYNAMIC_EPLB=true）",
+    defaultSummary: "已退役（v0.34.0+/main 被 MRV2 过滤忽略，请改用 --enable-eplb）",
     recommendedValues: [
       { label: "开启动态 EPLB (true)", value: true },
       { label: "关闭 (false)", value: false },
     ],
-    summaryZh: "启用 MoE 运行时动态热点专家重排与冗余专家迁移。",
+    summaryZh: "旧版 EPLB V1 动态热点专家重排开关（v0.34.0+ 已被 MRV2 过滤忽略）。",
     mechanismZh:
-      "ascend_config.py 校验开启时必须设置 DYNAMIC_EPLB=true，且禁止与 enable_force_eplb=true 混用。",
-    tradeoffZh: "额外建立 100 MiB dynamic_eplb HCCL 通信域并周期触发专家权重搬移。",
+      "v0.34.0 / main NPUPlatform 在构造 AscendConfig 前自动过滤旧 V1 eplb_config 字段；现役 MRV2 通过 --enable-eplb 创建 200 MiB eplb HCCL 通信域。",
+    tradeoffZh: "继续传入 eplb_config.dynamic_eplb 会触发告警并被剥离，请改用 --enable-eplb。",
     wikiPageId: "eplb",
     sources: [`vllm-ascend@${VA034}:vllm_ascend/ascend_config.py`],
     evidenceLevel: "C",
@@ -2161,8 +2161,8 @@ const ADDITIONAL_CONFIG_KNOBS_PART3: readonly AscendKnobSpec[] = [
     jsonPath: "eplb_config.expert_map_record_path",
     goals: ["comm", "pitfall"],
     statusByVersion: {
-      "v0.34.0": "supported",
-      main: "supported",
+      "v0.34.0": "retired",
+      main: "retired",
     },
     valueType: "string",
     defaultSummary: "已退役",

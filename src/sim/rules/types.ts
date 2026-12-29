@@ -120,6 +120,7 @@ export interface CouplingCheckInput {
   dcpSize?: number;
   kvppSize?: number;
   enableExpertParallel?: boolean;
+  all2allBackend?: string;
   useBatchedDpMoe?: boolean;
   useSequenceParallelMoe?: boolean;
   enableSp?: boolean;
@@ -138,10 +139,17 @@ export interface CouplingCheckInput {
   mlpTensorParallelSize?: number;
   embeddingTensorParallelSize?: number;
   lmheadTensorParallelSize?: number;
+  sharedExpertTensorParallelSize?: number;
   qkvIprojTensorParallelSize?: number;
+  gprojTensorParallelSize?: number;
+  enableKvpp?: boolean;
   enableKvNz?: boolean;
   enableMlapo?: boolean;
   mlapoKeepPrefillWeights?: boolean;
+  enableEplb?: boolean;
+  eplbMode?: string;
+  eplbExpertPlacementPath?: string;
+  eplbLoadCollectionPhase?: string;
   enableForceEplb?: boolean;
   dynamicEplb?: boolean;
   numRedundantExperts?: number;
@@ -208,6 +216,8 @@ export interface CouplingCheckInput {
   profilingChunkConfigured?: boolean;
   profilingChunkEnabled?: boolean;
   profilingMinChunk?: number;
+  enforceEager?: boolean;
+  schedulingPolicy?: string;
   enableBalanceScheduling?: boolean;
   batchJobSchedEnabled?: boolean;
   dyntraLbEnabled?: boolean;
@@ -217,7 +227,9 @@ export interface CouplingCheckInput {
   // Quantization & KV cache
   quantMethod?: string;
   quantScheme?: string;
+  fp8Mode?: string;
   hasWeightBlockSize?: boolean;
+  weightBlockSize?: readonly [number, number];
   activationScheme?: ActivationScheme | string;
   inFeatures?: number;
   isKvBProj?: boolean;
@@ -228,6 +240,7 @@ export interface CouplingCheckInput {
   enableSparseSfaC8?: boolean;
   indexerKvDtype?: string;
   xliteEnabled?: boolean;
+  xliteFullMode?: boolean;
 
   // PD & KV transfer
   kvConnector?: string;
@@ -241,6 +254,7 @@ export interface CouplingCheckInput {
   // Graph compilation, RL & env vars
   attentionBackend?: string;
   cudagraphMode?: CudaGraphMode;
+  breakableCudagraph?: boolean;
   enableNpugraphEx?: boolean;
   enableStaticKernel?: boolean;
   enableSuperKernel?: boolean;

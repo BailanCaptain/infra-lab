@@ -61,6 +61,11 @@ export const PATH_AWARE_PARAM_VERSION_RULES: Readonly<Record<string, PathVersion
     main: true,
     note: "npu_op_timeout_seconds 在 Dec 6 锁定窗口中仅存在于 main",
   },
+  operator_timeout_ms: {
+    v034: false,
+    main: true,
+    note: "operator_timeout_ms 在 Dec 6 锁定窗口中仅存在于 main",
+  },
   // shared_engram: v0.34.0 uses singular `endpoint`; main adds `endpoints` while keeping `endpoint` as compat alias
   shared_engram: { v034: true, main: true, note: "shared_engram 自 v0.34.0 起可用" },
   "shared_engram.endpoint": {
@@ -91,7 +96,11 @@ const V034_SUPPORTED_FALLBACK_KEYS = new Set<string>([
   "kv_trace",
 ]);
 
-const MAIN_ONLY_FALLBACK_KEYS = new Set<string>(["npu_op_timeout_seconds", "shared_engram.endpoints"]);
+const MAIN_ONLY_FALLBACK_KEYS = new Set<string>([
+  "npu_op_timeout_seconds",
+  "operator_timeout_ms",
+  "shared_engram.endpoints",
+]);
 
 const JSON_PROP_KEY_RE = /["']([a-zA-Z_][a-zA-Z0-9_.]*)["']\s*:/g;
 const ENABLE_FUSED_MC2_MODE3_RE = /["']enable_fused_mc2["']\s*:\s*3\b/;
@@ -120,6 +129,7 @@ export function extractAdditionalConfigPaths(commandText: string): {
 } {
   const paths = new Set<string>();
   let enableFusedMc2Value: number | undefined;
+  let enableFusedMc2Pos = -1;
 
   // 1. Dotted CLI flags: `--additional-config.shared_engram.endpoints '[...]'` or `--additional-config.shared_engram '{"endpoints":[...]}'`
   const dottedRe = /(?:^|[\s;|&])--additional[-_]config\.([a-zA-Z_][a-zA-Z0-9_.]*)(?:=|\s+)?/g;
@@ -213,7 +223,10 @@ export function extractAdditionalConfigPaths(commandText: string): {
       const scalarMatch = /^([^\s;|&]+)/.exec(commandText.slice(valIdx));
       if (scalarMatch?.[1]) {
         const parsedNum = Number(scalarMatch[1].replace(/^['"]|['"]$/g, ""));
-        if (Number.isFinite(parsedNum)) enableFusedMc2Value = parsedNum;
+        if (Number.isFinite(parsedNum) && dottedMatch.index >= enableFusedMc2Pos) {
+          enableFusedMc2Value = parsedNum;
+          enableFusedMc2Pos = dottedMatch.index;
+        }
       }
     }
     dottedMatch = dottedRe.exec(commandText);
@@ -294,8 +307,9 @@ export function extractAdditionalConfigPaths(commandText: string): {
           if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
             const rec = parsed as Record<string, unknown>;
             for (const p of flattenObjectPaths(rec)) paths.add(p);
-            if (typeof rec.enable_fused_mc2 === "number") {
+            if (typeof rec.enable_fused_mc2 === "number" && flagMatch.index >= enableFusedMc2Pos) {
               enableFusedMc2Value = rec.enable_fused_mc2;
+              enableFusedMc2Pos = flagMatch.index;
             }
           }
         } catch {
@@ -306,8 +320,9 @@ export function extractAdditionalConfigPaths(commandText: string): {
             if (m[1]) paths.add(m[1]);
             m = JSON_PROP_KEY_RE.exec(rawSlice);
           }
-          if (enableFusedMc2Value === undefined && ENABLE_FUSED_MC2_MODE3_RE.test(rawSlice)) {
+          if (flagMatch.index >= enableFusedMc2Pos && ENABLE_FUSED_MC2_MODE3_RE.test(rawSlice)) {
             enableFusedMc2Value = 3;
+            enableFusedMc2Pos = flagMatch.index;
           }
         }
       }
@@ -347,6 +362,7 @@ export function isCatalogEntryV034Plus(entry: ParamVersionCatalogEntryLike): boo
 
 export interface ResolveParamRuleVersionInput {
   readonly commandText: string;
+  readonly rawInput?: string | undefined;
   readonly page?: ParamVersionPageLike | undefined;
   readonly coupling?: ParsedServeCouplingHint | undefined;
   readonly catalog?: ParamVersionCatalogLookup | undefined;
@@ -367,7 +383,8 @@ export interface ResolveParamRuleVersionResult {
 export function resolveParamRuleVersion(input: ResolveParamRuleVersionInput): ResolveParamRuleVersionResult {
   const activeWindow = input.activeWindow ?? ASCEND_TARGET_VERSIONS;
   const baseline = resolveActiveBaselineVersion(activeWindow);
-  const { paths, enableFusedMc2Value } = extractAdditionalConfigPaths(input.commandText);
+  const effectiveCommandText = input.commandText ?? input.rawInput ?? "";
+  const { paths, enableFusedMc2Value } = extractAdditionalConfigPaths(effectiveCommandText);
   const fusedMc2 = input.coupling?.enableFusedMc2 ?? enableFusedMc2Value;
 
   let requiresV034Only = false;

@@ -184,6 +184,8 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
       ...DEFAULT_SANDBOX_CONTEXT,
       soc: "A3" as const,
       modelKind: "moe" as const,
+      tpSize: 1 as const,
+      dpSize: 2 as const,
       epEnabled: true,
     };
     const epRaiseFix = assertFixActionResolvesFinding(
@@ -351,9 +353,9 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
       "rule-batch-invariant-throughput-tradeoff",
     );
 
-    // 13. HCCL_BUFFSIZE < 64
+    // 13. HCCL_BUFFSIZE < 34 MiB at TP=1, DP=2 (localTokens=256)
     const fBuff = assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, epEnabled: true },
+      { ...DEFAULT_SANDBOX_CONTEXT, tpSize: 1, dpSize: 2, epEnabled: true },
       { env_hccl_buffsize: 32, cfg_enable_fused_mc2: 1 },
       "rule-hccl-buffsize-too-small",
     );
@@ -425,9 +427,6 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
       ascend_warmup_config: {
         enable_early_nz_warmup: true,
       },
-      eplb_config: {
-        dynamic_eplb: false,
-      },
       xlite_graph_config: {
         enabled: false,
       },
@@ -437,7 +436,7 @@ describe("Ascend Knob Conflict Engine Rules & Fix Convergence", () => {
     });
     expect(evalResult.envExports).toEqual(["export TASK_QUEUE_ENABLE=1"]);
     expect(evalResult.shellCommand).toContain(
-      "# 已自动剥离当前版本不支持或已退役项: VLLM_ASCEND_ENABLE_NZ, HCCL_BUFFSIZE_EP, layer_sharding",
+      "# 已自动剥离当前版本不支持或已退役项: VLLM_ASCEND_ENABLE_NZ, HCCL_BUFFSIZE_EP, eplb_config.dynamic_eplb, layer_sharding",
     );
     expect(evalResult.shellCommand).toContain("unset VLLM_ASCEND_ENABLE_NZ HCCL_BUFFSIZE_EP");
     const servePart = evalResult.shellCommand.slice(evalResult.shellCommand.indexOf("vllm serve"));
@@ -752,7 +751,7 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
       ),
     ).toBe(false);
 
-    // P2-9 ①②: dynamic m=2048 plain dispatch_ffn_combine window (> 200 MiB default) + MegaMoe skips HCCL_BUFFSIZE + ASCEND_BUFFER_POOL requires FabricMem=1
+    // P2-9 ①②: dynamic m=8192 at TP=4 (localTokens=2048 -> 202 MiB > 200 MiB default) plain dispatch_ffn_combine window + MegaMoe skips HCCL_BUFFSIZE + ASCEND_BUFFER_POOL requires FabricMem=1
     assertFixActionResolvesFinding(
       {
         ...DEFAULT_SANDBOX_CONTEXT,
@@ -763,7 +762,7 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
         dpSize: 2,
         pdRole: "none",
       },
-      { cfg_enable_fused_mc2: 1, cfg_enable_prefill_mc2: true, cli_max_num_batched_tokens: 2048 },
+      { cfg_enable_fused_mc2: 1, cfg_enable_prefill_mc2: true, cli_max_num_batched_tokens: 8192 },
       "rule-hccl-buffsize-too-small",
     );
     expect(
@@ -998,28 +997,48 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       ).blockers,
     ).toHaveLength(0);
 
-    // 48 MiB satisfies moe (hidden=4096 -> 34 MiB), while mla_moe (hidden=7168 -> 52 MiB) blocks at 48 MiB and passes at 52 MiB
+    // At TP=1, DP=2 (localTokens=256), 48 MiB satisfies moe (hidden=4096 -> 34 MiB), while mla_moe (hidden=7168 -> 52 MiB) blocks at 48 MiB and passes at 52 MiB; at TP=4 (localTokens=512 for m=2048), mla_moe requires 94 MiB <= 200 MiB
+    expect(
+      evaluateKnobRecipe(
+        {
+          ...DEFAULT_SANDBOX_CONTEXT,
+          soc: "A3",
+          modelKind: "mla_moe",
+          tpSize: 4,
+          dpSize: 2,
+          epEnabled: true,
+        },
+        { cfg_enable_fused_mc2: 1, cfg_enable_prefill_mc2: true, cli_max_num_batched_tokens: 2048 },
+      ).blockers.some((b) => b.id === "rule-hccl-buffsize-too-small"),
+    ).toBe(false);
     const ok48Eval = evaluateKnobRecipe(
-      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3", modelKind: "moe", epEnabled: true },
+      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3", modelKind: "moe", tpSize: 1, dpSize: 2, epEnabled: true },
       { cfg_enable_fused_mc2: 1, env_hccl_buffsize: 48 },
     );
     expect(ok48Eval.findings.some((f) => f.id === "rule-hccl-buffsize-too-small")).toBe(false);
     expect(ok48Eval.blockers).toHaveLength(0);
 
     const mla48Blocker = assertFixActionResolvesFinding(
-      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3", modelKind: "mla_moe", epEnabled: true },
+      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3", modelKind: "mla_moe", tpSize: 1, dpSize: 2, epEnabled: true },
       { cfg_enable_fused_mc2: 1, env_hccl_buffsize: 48 },
       "rule-hccl-buffsize-too-small",
     );
     expect(mla48Blocker.title).toContain("52 MiB");
     expect(
       evaluateKnobRecipe(
-        { ...DEFAULT_SANDBOX_CONTEXT, soc: "A3", modelKind: "mla_moe", epEnabled: true },
+        {
+          ...DEFAULT_SANDBOX_CONTEXT,
+          soc: "A3",
+          modelKind: "mla_moe",
+          tpSize: 1,
+          dpSize: 2,
+          epEnabled: true,
+        },
         { cfg_enable_fused_mc2: 1, env_hccl_buffsize: 52 },
       ).blockers,
     ).toHaveLength(0);
 
-    // HCCL_BUFFSIZE > 65535 silently falls back to 200 MiB and triggers DispatchFFNCombine window blocker
+    // HCCL_BUFFSIZE > 65535 silently falls back to 200 MiB and triggers DispatchFFNCombine window blocker when localTokens=2048 (m=8192 at TP=4)
     const overflowCtx = {
       ...DEFAULT_SANDBOX_CONTEXT,
       soc: "A3" as const,
@@ -1030,7 +1049,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       env_hccl_buffsize: 65536,
       cfg_enable_fused_mc2: 1,
       cfg_enable_prefill_mc2: true,
-      cli_max_num_batched_tokens: 2048,
+      cli_max_num_batched_tokens: 8192,
     };
     const overflowEval = evaluateKnobRecipe(overflowCtx, overflowSel);
     expect(overflowEval.silentResets.some((f) => f.id === "rule-hccl-buffsize-uint16-overflow-reset")).toBe(
@@ -1059,7 +1078,7 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       env_hccl_buffsize: 65536,
       cfg_enable_fused_mc2: 1,
       cfg_enable_prefill_mc2: true,
-      cli_max_num_batched_tokens: 1048576,
+      cli_max_num_batched_tokens: 4194304,
     };
     for (let step = 0; step < 3; step += 1) {
       const ev = evaluateKnobRecipe(hugeCtx, hugeSel);
@@ -1760,6 +1779,61 @@ describe("Ascend Knob Wave-4 Deep-Audit Additions & Rules", () => {
       spaceBoolRes.blockers.some((b) => b.id === "rule-invalid-bool-knob-cfg_sparse_kv_offload_enabled"),
     ).toBe(true);
     expect(spaceBoolRes.additionalConfigObj.sparse_kv_offload_config).toBeUndefined();
+
+    // WZ2 P2-12, P2-14 & P2-20 KnobRadar regressions:
+    // (a) Atlas A2 supports enable_fused_mc2=2 (MegaMoE) without silent reset
+    const a2MegaEval = evaluateKnobRecipe(
+      { ...DEFAULT_SANDBOX_CONTEXT, soc: "A2", modelKind: "moe", tpSize: 4, dpSize: 2, epEnabled: true },
+      { cfg_enable_fused_mc2: 2 },
+    );
+    expect(a2MegaEval.silentResets.some((f) => f.id === "rule-fused-mc2-silent-reset")).toBe(false);
+    expect(a2MegaEval.blockers).toHaveLength(0);
+
+    // (b) main shared_engram accepts endpoints list while v0.34.0 rejects endpoints
+    expect(
+      evaluateKnobRecipe(
+        { ...mainA3EngramCtx, version: "main" },
+        { cfg_shared_engram: '{"backend":"a3","endpoints":["10.0.0.1:50051","10.0.0.2:50051"]}' },
+      ).blockers,
+    ).toHaveLength(0);
+    expect(
+      evaluateKnobRecipe(
+        { ...mainA3EngramCtx, version: "v0.34.0" },
+        { cfg_shared_engram: '{"backend":"a3","endpoints":["10.0.0.1:50051"]}' },
+      ).blockers.some((b) => b.id === "rule-invalid-json-knob-cfg_shared_engram"),
+    ).toBe(true);
+
+    // (c) quantized_all_reduce_config rejects quant_dtype:null, allows min_numel:null, and blocks quant_dtype:'mxfp8' on A2
+    expect(
+      evaluateKnobRecipe(mainA2DenseCtx, {
+        cfg_quantized_all_reduce_config: '{"enable":true,"quant_dtype":null}',
+      }).blockers.some((b) => b.id === "rule-invalid-json-knob-cfg_quantized_all_reduce_config"),
+    ).toBe(true);
+    expect(
+      evaluateKnobRecipe(mainA2DenseCtx, {
+        cfg_quantized_all_reduce_config: '{"enable":true,"min_numel":null}',
+      }).blockers,
+    ).toHaveLength(0);
+    expect(
+      evaluateKnobRecipe(mainA2DenseCtx, {
+        cfg_quantized_all_reduce_config: '{"enable":true,"quant_dtype":"mxfp8"}',
+      }).blockers.some((b) => b.id === "rule-quantized-ar-a2-tp8-blocker"),
+    ).toBe(true);
+
+    // (d) enable_kvpp allows AscendStoreConnector on Decode + PIECEWISE MLA while blocking MooncakeConnectorV2 on Decode
+    expect(
+      evaluateKnobRecipe(
+        {
+          ...DEFAULT_SANDBOX_CONTEXT,
+          soc: "A3",
+          modelKind: "mla_moe",
+          tpSize: 4,
+          pdRole: "decode",
+          graphMode: "PIECEWISE",
+        },
+        { cfg_enable_kvpp: true, cli_kv_transfer_connector: "AscendStoreConnector" },
+      ).blockers.some((b) => b.id === "rule-kvpp-constraints-blocker"),
+    ).toBe(false);
 
     const boolSpecs = ASCEND_KNOB_CATALOG.filter((k) => k.valueType === "bool");
     for (const version of ["v0.34.0", "main"] as const) {

@@ -204,6 +204,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "moe-comm-dispatch" },
     { pageId: "ascend-950-architecture" },
   ],
+  "d1-force-eplb-destroys-accuracy": [{ pageId: "expert-parallel" }, { pageId: "ascend-config-system" }],
 
   // Domain 2: Batch tokens & PP / CPP
   "d2-default-batch-tokens-early-fallback": [{ pageId: "core-cli-params" }, { pageId: "chunked-prefill" }],
@@ -222,6 +223,10 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   "d2-cpp-min-chunk-clamp": [{ pageId: "dynamic-chunked-pp" }, { pageId: "core-cli-params" }],
   "d2-cpp-removed-in-main": [{ pageId: "dynamic-chunked-pp" }],
   "d2-batched-tokens-lt-max-seqs": [{ pageId: "core-cli-params" }, { pageId: "continuous-batching" }],
+  "d2-batched-tokens-lt-max-model-len-no-chunked": [
+    { pageId: "core-cli-params" },
+    { pageId: "chunked-prefill" },
+  ],
 
   // Domain 3: Quantization & KV cache
   "d3-fp8-missing-weight-block-size": [{ pageId: "quantization" }, { pageId: "low-precision-formats" }],
@@ -253,6 +258,17 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "kv-cache-quantization" },
     { pageId: "paged-attention" },
   ],
+  "d3-fp8-native-mode-constraints": [{ pageId: "quantization" }, { pageId: "ascend-950-architecture" }],
+  "d3-c8-mxfp-cp-pd-constraints": [
+    { pageId: "kv-cache-quantization" },
+    { pageId: "context-parallel" },
+    { pageId: "mooncake-connector" },
+  ],
+  "d3-non-a5-microblock-format-unsupported": [
+    { pageId: "ascend-950-architecture" },
+    { pageId: "low-precision-formats" },
+    { pageId: "hardware-devices" },
+  ],
 
   // Domain 4: CP & PD
   "d4-ulysses-ring-no-runtime-flags": [{ pageId: "context-parallel" }],
@@ -264,6 +280,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
   "d4-mooncake-decode-pcp-eq-1": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
   "d4-mooncake-pp-pcp-mutex": [{ pageId: "mooncake-connector" }, { pageId: "context-parallel" }],
   "d4-mooncake-tp-p-divisible-tp-d": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
+  "d4-mooncake-v1-kv-both-forbidden": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
   "d4-mooncake-gqa-c8-forbidden": [
     { pageId: "mooncake-connector" },
     { pageId: "kv-cache-quantization" },
@@ -278,6 +295,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "pd-disaggregation" },
   ],
   "d4-finegrained-tp-requires-recompute": [{ pageId: "fine-grained-tp" }, { pageId: "recompute-scheduler" }],
+  "d4-finegrained-tp-capture-bound-downgrade": [{ pageId: "fine-grained-tp" }, { pageId: "acl-graph" }],
   "d4-sparse-kv-offload-constraints": [
     { pageId: "kv-cache-sparse-offload" },
     { pageId: "pd-disaggregation" },
@@ -287,6 +305,7 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "pd-disaggregation" },
     { pageId: "fine-grained-tp" },
   ],
+  "d4-kvpp-constraints": [{ pageId: "kvpp" }, { pageId: "context-parallel" }],
 
   // Domain 5: Graph, Schedulers, RL & Env
   "d5-fused-mc2-clears-overlap-shared-expert": [
@@ -344,6 +363,13 @@ export const DOCTOR_RULE_WIKI_LINKS: Readonly<Record<string, readonly DoctorWiki
     { pageId: "vllm-ascend-for-rl" },
     { pageId: "tensor-layout" },
   ],
+  "d5-dyntra-lb-constraints": [{ pageId: "dyntra-lb" }, { pageId: "pd-disaggregation" }],
+  "d5-balance-scheduling-pd-disagg-error": [
+    { pageId: "balance-scheduling" },
+    { pageId: "pd-disaggregation" },
+  ],
+  "d5-xlite-graph-constraints": [{ pageId: "acl-graph" }, { pageId: "ascend-config-system" }],
+  "d5-xlite-full-mode-forces-eager": [{ pageId: "acl-graph" }],
 
   // Cross-instance P/D consistency diagnostics
   "pd-missing-kv-transfer-config": [{ pageId: "pd-disaggregation" }, { pageId: "mooncake-connector" }],
@@ -462,9 +488,20 @@ function detectDeferredAdvancedFeatures(parsed: ParsedVllmServeCommand, input: C
     (input.mlpTensorParallelSize ?? 0) > 0 ||
     (input.embeddingTensorParallelSize ?? 0) > 0 ||
     (input.lmheadTensorParallelSize ?? 0) > 0 ||
-    (input.qkvIprojTensorParallelSize ?? 0) > 0
+    (input.sharedExpertTensorParallelSize ?? 0) > 0 ||
+    (input.qkvIprojTensorParallelSize ?? 0) > 0 ||
+    (input.gprojTensorParallelSize ?? 0) > 0
   ) {
     deferred.push("finegrained_tp_config (细粒度 TP)");
+  }
+  if (input.enableKvpp) {
+    deferred.push("enable_kvpp (KVPP 层间并行)");
+  }
+  if (input.xliteEnabled) {
+    deferred.push("xlite_graph_config (Xlite 计算图下沉)");
+  }
+  if (input.enableEplb) {
+    deferred.push("--enable-eplb (专家负载均衡)");
   }
   if (input.enableKvNz) {
     deferred.push("enable_kv_nz (PD Decode MLA KV NZ)");
@@ -565,11 +602,16 @@ function buildEffectiveRewrites(
 
 const MINIMAL_ALLOWED_RULE_IDS: ReadonlySet<string> = new Set([
   "d2-default-batch-tokens-early-fallback",
+  "d2-batched-tokens-lt-max-seqs",
+  "d2-batched-tokens-lt-max-model-len-no-chunked",
   "d3-fp8-missing-weight-block-size",
   "d3-fp8-non-dynamic-activation",
   "d3-fp8-block-950-mxfp8",
   "d3-fp8-block-non950-error-main",
   "d3-fp8-310p-unsupported",
+  "d3-fp8-native-mode-constraints",
+  "d3-c8-mxfp-cp-pd-constraints",
+  "d3-non-a5-microblock-format-unsupported",
   "d3-gqa-c8-requires-quant-weights",
   "d3-gqa-c8-block-size-multiple-32",
   "d3-310p-requires-float16",
@@ -925,6 +967,7 @@ export function runSingleConfigDoctor(
   // Upstream vLLM ModelConfig/CompilationConfig: --enforce-eager unconditionally forces cudagraph_mode = NONE
   if (parsed.enforceEager) {
     effectiveInput.cudagraphMode = "NONE";
+    effectiveInput.enforceEager = true;
   }
 
   // On 310P, when --dtype is omitted or 'auto' and no explicit modelDtype override was given,
@@ -1130,6 +1173,9 @@ export function runPdConfigDoctor(
     version,
     crossNodeRoce: opts.crossNodeRoce,
     modelTraitOverride: {
+      ...(parsedP.couplingInput.decodeTpSize === undefined
+        ? { decodeTpSize: Math.max(1, parsedD.couplingInput.tpSize ?? 1) }
+        : {}),
       ...(opts.modelTraitOverride ?? {}),
       ...(opts.prefillTraitOverride ?? {}),
       ...(prefillExplicitRole !== undefined ? { kvRole: prefillExplicitRole } : {}),
@@ -1295,12 +1341,13 @@ export function runPdConfigDoctor(
     });
   }
 
-  // 4. Mooncake TP_P % TP_D == 0 via domain4 rule
+  // 4. Mooncake / non-MLA AscendStore TP_P % TP_D == 0 via domain4 rule
   const tpRule = getCouplingRuleById("d4-mooncake-tp-p-divisible-tp-d");
   if (tpRule && effectiveConnector) {
     const tpMatch = tpRule.evaluate(
       {
         kvConnector: effectiveConnector,
+        useMla: Boolean(pInput.useMla || dInput.useMla),
         prefillTpSize: Math.max(1, pInput.tpSize ?? 1),
         decodeTpSize: Math.max(1, dInput.tpSize ?? 1),
       },

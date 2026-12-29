@@ -19,12 +19,6 @@ const S_ALL: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSuppo
   main: "supported",
 };
 
-function dAll(
-  val: UnifiedParamDefaultValue,
-): Readonly<Record<UnifiedParamTargetVersion, UnifiedParamDefaultValue>> {
-  return { "v0.34.0": val, main: val };
-}
-
 interface CliParamDef {
   readonly canonicalName: string;
   readonly name: string;
@@ -35,6 +29,7 @@ interface CliParamDef {
   readonly isNoArgBoolCliFlag?: boolean;
   readonly additionalConfigPath?: string;
   readonly valueType: UnifiedAscendParamEntry["valueType"];
+  readonly statusByVersion?: Readonly<Record<UnifiedParamTargetVersion, UnifiedParamVersionSupport>>;
   readonly defaultVal: UnifiedParamDefaultValue;
   readonly wikiPageId: string;
   readonly socs?: readonly AscendSocProfile[];
@@ -44,6 +39,7 @@ interface CliParamDef {
 }
 
 function makeCli(def: CliParamDef): UnifiedAscendParamEntry {
+  const statusByVersion = def.statusByVersion ?? S_ALL;
   return {
     canonicalName: def.canonicalName,
     name: def.name,
@@ -55,8 +51,11 @@ function makeCli(def: CliParamDef): UnifiedAscendParamEntry {
     ...(def.isNoArgBoolCliFlag ? { isNoArgBoolCliFlag: true } : {}),
     ...(def.additionalConfigPath ? { additionalConfigPath: def.additionalConfigPath } : {}),
     valueType: def.valueType,
-    statusByVersion: S_ALL,
-    defaultByVersion: dAll(def.defaultVal),
+    statusByVersion,
+    defaultByVersion: {
+      "v0.34.0": statusByVersion["v0.34.0"] === "absent" ? null : def.defaultVal,
+      main: statusByVersion.main === "absent" ? null : def.defaultVal,
+    },
     supportedSocs: def.socs ?? ALL_ASCEND_SOC_PROFILES,
     ...(def.allowedValuesByVersion ? { allowedValuesByVersion: def.allowedValuesByVersion } : {}),
     silentRewriteIds: [],
@@ -88,7 +87,14 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
         "octave_k3v3_compact",
         "ultraquant_4bit",
       ],
-      main: [...BASE_KV_CACHE_DTYPES, "octave_k3v4", "octave_k3v3", "octave_k3v3_compact", "ultraquant_4bit"],
+      main: [
+        ...BASE_KV_CACHE_DTYPES,
+        "octave_k3v4",
+        "octave_k3v3",
+        "octave_k3v3_compact",
+        "ultraquant_4bit",
+        "mxfp4_mla",
+      ],
     },
     couplingPredicateIds: ["cp-xlite-pp-blocker"],
     summaryZh: "KV Cache 量化存储格式（auto / int8 / mxfp8 / turboquant_4bit_nc 等）。",
@@ -227,7 +233,7 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     canonicalName: "cli.--prefill-context-parallel-size",
     name: "--prefill-context-parallel-size",
     cliFlag: "--prefill-context-parallel-size",
-    cliAliases: ["--pcp-size"],
+    cliAliases: ["-pcp", "--pcp-size"],
     valueType: "int",
     defaultVal: 1,
     wikiPageId: "context-parallel",
@@ -237,7 +243,7 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     canonicalName: "cli.--decode-context-parallel-size",
     name: "--decode-context-parallel-size",
     cliFlag: "--decode-context-parallel-size",
-    cliAliases: ["--dcp-size"],
+    cliAliases: ["-dcp", "--dcp-size"],
     valueType: "int",
     defaultVal: 1,
     wikiPageId: "context-parallel",
@@ -247,7 +253,8 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     canonicalName: "cli.--enable-expert-parallel",
     name: "--enable-expert-parallel",
     cliFlag: "--enable-expert-parallel",
-    cliAliases: ["--no-enable-expert-parallel"],
+    cliAliases: ["-ep", "--no-enable-expert-parallel"],
+    isNoArgBoolCliFlag: true,
     valueType: "bool",
     defaultVal: false,
     wikiPageId: "expert-parallel",
@@ -302,6 +309,7 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     canonicalName: "cli.--speculative-config",
     name: "--speculative-config",
     cliFlag: "--speculative-config",
+    cliAliases: ["-sc"],
     valueType: "json",
     defaultVal: null,
     wikiPageId: "speculative-decoding",
@@ -427,9 +435,10 @@ export const CLI_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] = [
     cliFlag: "--disable-cascade-attn",
     isNoArgBoolCliFlag: true,
     valueType: "bool",
+    statusByVersion: { "v0.34.0": "deprecated", main: "absent" },
     defaultVal: false,
     wikiPageId: "paged-attention",
-    summaryZh: "禁用级联注意力（Cascade Attention）。",
+    summaryZh: "禁用级联注意力（v0.34.0 已弃用，main 已移除）。",
   }),
   makeCli({
     canonicalName: "cli.--enable-auto-tool-choice",

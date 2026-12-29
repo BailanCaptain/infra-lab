@@ -6,6 +6,7 @@ import {
   type ToolEvidenceMetricValue,
 } from "../../../server/tool-evidence";
 import { describeModel, getCatalogModel, type Model } from "../../../src/sim/modelspec/catalog";
+import { tryGetWeightCatalog } from "../../../src/sim/modelspec/modelslim";
 import {
   type DeployPlanInput,
   type DeployPlanReport,
@@ -445,6 +446,12 @@ export function evaluateWorkbenchMcpTool(
 ): Record<string, unknown> {
   const checked = workbenchEvalInputSchema.parse(rawArgs);
   const engine = getWorkbenchEngine();
+  // Hydrate bundled modelslim.json synchronously in Node so weightRevision binds verified checkpoints.
+  try {
+    tryGetWeightCatalog();
+  } catch {
+    // Graceful fallback when modelslim dataset is unavailable in custom harnesses.
+  }
 
   let modelInput: WorkbenchModelInput;
   let catalogModel: Model | undefined;
@@ -456,7 +463,10 @@ export function evaluateWorkbenchMcpTool(
         `Unknown model preset; pass one of the ${CATALOG_PRESET_ID_SET.size} catalog presets (or ${GLM52_CHALLENGE_ID}) or a HuggingFace config.json object.`,
       );
     }
-    modelInput = { presetId };
+    modelInput = {
+      presetId,
+      ...(checked.weightRevision !== undefined ? { weightRevision: checked.weightRevision } : {}),
+    };
     catalogModel =
       getCatalogModel(presetId) ?? (presetId === GLM52_CHALLENGE_ID ? GLM52_SUPPORT_MODEL : undefined);
   } else {
@@ -468,7 +478,13 @@ export function evaluateWorkbenchMcpTool(
     modelInput = { configJson: evidence.sanitizedInput.model as Record<string, unknown> };
   }
 
-  const { model: _m, includeVisionEncoder: rawIncludeVision, version: rawVersion, ...restOverrides } = checked;
+  const {
+    model: _m,
+    weightRevision: _wr,
+    includeVisionEncoder: rawIncludeVision,
+    version: rawVersion,
+    ...restOverrides
+  } = checked;
   const verNorm =
     rawVersion !== undefined
       ? normalizeVersionInput(rawVersion, {
@@ -535,8 +551,15 @@ export function evaluateWorkbenchMcpTool(
   const cliCommands: { mixed?: string; prefill?: string; decode?: string } = {};
   if (report.pdPlan) {
     const pdCmds = buildPdServeCliCommands(report.pdPlan);
-    cliCommands.prefill = redactSensitiveText(pdCmds.prefillCommand);
-    cliCommands.decode = redactSensitiveText(pdCmds.decodeCommand);
+    const excludeVisionBudget =
+      (Boolean(report.model.spec.visionSpec) && !cfg.includeVisionEncoder) ||
+      report.primaryPlan.visionEncoderLedger?.includedInBudget === false;
+    const appendExcludeMm = (cmd: string): string =>
+      excludeVisionBudget && !cmd.includes("--limit-mm-per-prompt")
+        ? `${cmd} --limit-mm-per-prompt '{"image":0,"video":0}'`
+        : cmd;
+    cliCommands.prefill = redactSensitiveText(appendExcludeMm(pdCmds.prefillCommand));
+    cliCommands.decode = redactSensitiveText(appendExcludeMm(pdCmds.decodeCommand));
   } else if (report.roles[0]) {
     try {
       cliCommands.mixed = redactSensitiveText(engine.buildRoleServeCommand(report, report.roles[0]));
@@ -560,6 +583,7 @@ export function evaluateWorkbenchMcpTool(
       isMoe: report.model.isMoe,
       originRepo: report.model.originRepo ?? null,
       originRevision: report.model.originRevision ?? null,
+      weightRevision: report.model.weightRevision ?? null,
       quantSource: report.model.quantSource ?? "uniform-estimate",
     },
     effectiveConfig: {

@@ -339,5 +339,14 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
       { ...DEFAULT_SANDBOX_CONTEXT, modelKind: "moe", tpSize: 4, epEnabled: true },
     );
     expect(epFixed.commandText).toContain("--enable-expert-parallel");
+
+    // 5. P2-21: Missing kv_role in base --kv-transfer-config marks kvChanged=true and writes back synthesized kv_role
+    const kvRoleSynthesized = mergeKnobsIntoBaseCommand(
+      `vllm serve /models/Qwen3-8B --kv-transfer-config '{"kv_connector":"MooncakeConnectorV2"}'`,
+      { cli_kv_transfer_connector: "MooncakeConnectorV2" },
+      { ...DEFAULT_SANDBOX_CONTEXT, pdRole: "decode" },
+    );
+    const reparsedKv = parseVllmServeCommand(kvRoleSynthesized.commandText, { version: "v0.34.0" });
+    expect(reparsedKv.kvTransferConfig?.kv_role).toBe("kv_consumer");
   });
 });

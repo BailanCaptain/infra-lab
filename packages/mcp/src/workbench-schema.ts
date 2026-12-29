@@ -176,6 +176,12 @@ export const WORKBENCH_INPUT_JSON_SCHEMA_PROPERTIES = {
   payloadGiBps: { type: "number", minimum: 0.5, maximum: 1600 },
   allowTightBudgetConditional: { type: "boolean" },
   includeVisionEncoder: { type: "boolean" },
+  weightRevision: {
+    type: "string",
+    maxLength: 128,
+    description:
+      "Optional verified ModelSlim checkpoint revision from modelslim.json (empty string \"\" explicitly unbinds to uniform-estimate).",
+  },
 } as const;
 
 export const workbenchEvalInputSchema = z
@@ -235,6 +241,7 @@ export const workbenchEvalInputSchema = z
     payloadGiBps: z.number().finite().min(0.5).max(1600).optional(),
     allowTightBudgetConditional: z.boolean().optional(),
     includeVisionEncoder: z.boolean().optional(),
+    weightRevision: z.string().trim().max(128).optional(),
   })
   .strict();
 

@@ -94,6 +94,7 @@ export const domain3Rules: readonly CouplingRule[] = [
     rationale: "在 950 上启用原生 npu_quant_matmul 1 字节权重，同时保证矩阵吸收与非对齐投影兼容。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
+      if (input.fp8Mode === "native") return null;
       if (
         input.quantMethod !== "fp8" ||
         input.hasWeightBlockSize === false ||
@@ -620,6 +621,164 @@ export const domain3Rules: readonly CouplingRule[] = [
         sources: versionSources,
         message: `AssertionError: C8 INT8 KV Cache 要求 block_size 为 32 的整数倍（当前为 ${input.blockSize}）。`,
         remediation: "将 --block-size 设为 32 的整数倍（例如 64 或 128）。",
+      };
+    },
+  },
+  {
+    id: "d3-fp8-native-mode-constraints",
+    domain: "quantization",
+    title: "fp8_mode='native' 要求 [128,128] 块尺寸，且与动态 EPLB / MegaMoE (enable_fused_mc2>0) 互斥",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/configs/fp8_config.py#L42-L79`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/quantization/configs/fp8_config.py#L171-L179`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/quantization/configs/fp8_config.py#L42-L79`,
+    ],
+    description:
+      "Ascend 950 开启 additional_config.fp8_mode='native'（绕过重定量化为 MXFP8）时，要求 weight_block_size == [128, 128]，且禁止同时启用 --enable-eplb 或 MoE 融合通信（enable_fused_mc2 > 0）。",
+    rationale: "原生 128x128 分块 FP8 线性/MoE 算子不支持动态专家重排或 MegaMoE/Fused MC2 量化通路。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.fp8Mode !== "native") return null;
+      const errors: string[] = [];
+      if (input.hardwareFamily !== undefined && input.hardwareFamily !== "A5") {
+        errors.push(`fp8_mode='native' 仅支持 Ascend 950 (A5)，当前硬件族为 ${input.hardwareFamily}`);
+      }
+      if (input.hasWeightBlockSize === false) {
+        errors.push("fp8_mode='native' 要求 weight_block_size == [128, 128]（当前缺少 weight_block_size）");
+      } else if (
+        input.weightBlockSize !== undefined &&
+        (input.weightBlockSize[0] !== 128 || input.weightBlockSize[1] !== 128)
+      ) {
+        errors.push(
+          `fp8_mode='native' 要求 weight_block_size == [128, 128]（当前为 [${input.weightBlockSize[0]}, ${input.weightBlockSize[1]}]）`,
+        );
+      }
+      if (input.enableEplb === true) {
+        errors.push("fp8_mode='native' 与动态专家负载均衡（--enable-eplb）互斥");
+      }
+      if (input.isMoe !== false && (input.enableFusedMc2 ?? 0) > 0) {
+        errors.push(
+          `fp8_mode='native' 在 MoE 模型上不支持融合 MC2 / MegaMoE（当前 enable_fused_mc2=${input.enableFusedMc2}）`,
+        );
+      }
+      if (errors.length === 0) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `ValueError: ${errors.join("；")}。`,
+        remediation:
+          "将 additional_config.fp8_mode 改回默认 'mxfp8'，或在 Ascend 950 上使用 [128,128] 分块权重并关闭 --enable-eplb 与 enable_fused_mc2。",
+      };
+    },
+  },
+  {
+    id: "d3-c8-mxfp-cp-pd-constraints",
+    domain: "quantization",
+    title: "C8_MXFP（--kv-cache-dtype mxfp8）不支持 PCP/DCP 上下文并行及非 MooncakeV1/AscendStore 连接器",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_c8_mxfp.py#L396-L404`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_c8_mxfp.py#L873-L885`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_c8_mxfp.py#L396-L404`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/attention/attention_c8_mxfp.py#L873-L885`,
+    ],
+    description:
+      "AscendC8MxfpAttentionBackendImpl 在 PCP > 1 或 DCP > 1 时直接抛 NotImplementedError，且启用 KV 传输时仅支持 MooncakeConnector / MooncakeConnectorV1 或 AscendStoreConnector。",
+    rationale:
+      "C8_MXFP 注意力内核尚未实现跨卡 PCP/DCP 上下文切分，且远端传输仅适配双平面 KV+scale 的 MooncakeV1 与 AscendStore。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      if (input.cacheDtype?.toLowerCase() !== "mxfp8") return null;
+      const pcp = input.pcpSize ?? 1;
+      const dcp = input.dcpSize ?? 1;
+      const errors: string[] = [];
+      if (pcp > 1 || dcp > 1) {
+        errors.push(`C8_MXFP attention 暂不支持上下文并行 PCP/DCP（当前 PCP=${pcp}, DCP=${dcp}）`);
+      }
+      if (
+        input.kvConnector !== undefined &&
+        input.kvConnector !== "MooncakeConnector" &&
+        input.kvConnector !== "MooncakeConnectorV1" &&
+        input.kvConnector !== "AscendStoreConnector"
+      ) {
+        errors.push(
+          `C8_MXFP KV 传输仅支持 MooncakeConnectorV1（或 AscendStoreConnector），不支持 kv_connector='${input.kvConnector}'`,
+        );
+      }
+      if (errors.length === 0) return null;
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `NotImplementedError: ${errors.join("；")}。`,
+        remediation:
+          "在 --kv-cache-dtype mxfp8 下保持 PCP=1、DCP=1（PD 分离请使用 MooncakeConnectorV1），或改用 auto/bfloat16 KV Cache。",
+      };
+    },
+  },
+  {
+    id: "d3-non-a5-microblock-format-unsupported",
+    domain: "quantization",
+    title: "MXFP8 / MXFP4 / HiF8 微块权重与 KV Cache 仅支持 Ascend 950 (A5)",
+    judgment: "error",
+    evidenceLevel: "C",
+    versions: ["v0.34.0", "main"],
+    sources: [
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/device/hardware_profile.py#L428-L565`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendV034}:vllm_ascend/attention/attention_c8_mxfp.py#L384-L395`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/device/hardware_profile.py#L428-L566`,
+    ],
+    description:
+      "Atlas A2 (910B)、Atlas A3 与 Ascend 310P 不具备 MXFP8 / MXFP4 / HiF8 微块张量核与 KV Cache 能力，配置对应 KV dtype 或微块量化权重将直接启动报错。",
+    rationale: "微块 E8M0 共享指数（MXFP8/MXFP4）与 HiF8 硬件指令仅存在于 Ascend 950 (A5) 架构。",
+    evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
+      if (!isVersionSupported(this, version)) return null;
+      const family = input.hardwareFamily;
+      if (family === undefined || family === "A5") return null;
+
+      const cacheLower = input.cacheDtype?.toLowerCase();
+      const a5OnlyKv =
+        cacheLower === "mxfp8" ||
+        cacheLower === "mxfp4" ||
+        cacheLower === "mxfp4_mla" ||
+        cacheLower === "hif8";
+
+      const schemeRaw = `${input.quantScheme ?? ""} ${input.quantMethod ?? ""}`.toLowerCase();
+      const a5OnlyWeight = /\bmxfp[48]\b|w4a4[_-]?mxfp|w4a8[_-]?mxfp|w8a8[_-]?mxfp|\bhif8\b|hifloat8/.test(
+        schemeRaw,
+      );
+
+      if (!a5OnlyKv && !a5OnlyWeight) return null;
+      const details: string[] = [];
+      if (a5OnlyKv) details.push(`--kv-cache-dtype ${input.cacheDtype}`);
+      if (a5OnlyWeight) {
+        details.push(`微块/HiF8 权重格式 (${input.quantScheme ?? input.quantMethod})`);
+      }
+      return {
+        ruleId: this.id,
+        domain: this.domain,
+        title: this.title,
+        version,
+        judgment: this.judgment,
+        evidenceLevel: this.evidenceLevel,
+        sources: this.sources,
+        message: `NotImplementedError: ${details.join(" 与 ")} 仅支持 Ascend 950 (A5)，当前硬件族 ${family} 无对应硬件支持。`,
+        remediation:
+          "切换到 Ascend 950 (A5) 设备，或在 Atlas A2/A3 上改用 BF16 / INT8 (W8A8 / W4A8 / C8 INT8) 格式。",
       };
     },
   },

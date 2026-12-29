@@ -41,7 +41,7 @@ export const BASE_KV_CACHE_DTYPES = [
   "nvfp4_4over6",
 ] as const;
 
-const V034_MAIN_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([
+const V034_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([
   ...BASE_KV_CACHE_DTYPES,
   "octave_k3v4",
   "octave_k3v3",
@@ -49,11 +49,13 @@ const V034_MAIN_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([
   "ultraquant_4bit",
 ]);
 
+const MAIN_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([...V034_KV_CACHE_DTYPES, "mxfp4_mla"]);
+
 export const UPSTREAM_KV_CACHE_DTYPES_BY_VERSION: Readonly<
   Record<UnifiedParamTargetVersion, ReadonlySet<string>>
 > = {
-  "v0.34.0": V034_MAIN_KV_CACHE_DTYPES,
-  main: V034_MAIN_KV_CACHE_DTYPES,
+  "v0.34.0": V034_KV_CACHE_DTYPES,
+  main: MAIN_KV_CACHE_DTYPES,
 };
 
 /** KV cache dtypes with concrete Ascend kernel implementations (not merely upstream CLI accepted). */
@@ -65,6 +67,7 @@ export const ASCEND_IMPLEMENTED_KV_CACHE_DTYPES: ReadonlySet<string> = new Set([
   "fp8",
   "fp8_e4m3",
   "mxfp8",
+  "mxfp4_mla",
   "turboquant_4bit_nc",
 ]);
 
@@ -202,14 +205,22 @@ export const UNIFIED_SILENT_REWRITE_RULES: readonly UnifiedSilentRewriteRule[] =
   {
     id: "sr-kv-transfer-use-layerwise-forces-piecewise",
     paramCanonicalName: "kv_transfer_config.kv_connector_extra_config.use_layerwise",
-    conditionSummary: "AscendStoreConnector 开启 use_layerwise=true 后，全图模式会被降级改走 PIECEWISE",
-    fromPattern: "FULL_DECODE_ONLY",
+    conditionSummary:
+      "AscendStoreConnector（use_layerwise=true）或 MooncakeLayerwiseConnector 会将 FULL / FULL_AND_PIECEWISE 图模式降级为 PIECEWISE",
+    fromPattern: "FULL | FULL_AND_PIECEWISE",
     toEffectiveValue: "PIECEWISE",
     appliesToVersions: UNIFIED_PARAM_VERSIONS,
     appliesToSocs: NPU_HIGH_END_SOCS,
-    predicate: (ctx) =>
-      readBool(ctx.selections.cli_kv_transfer_use_layerwise) === true && ctx.graphMode === "FULL_DECODE_ONLY",
-    source: `vllm-ascend@${VA034}:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25`,
+    predicate: (ctx) => {
+      if (ctx.graphMode !== "FULL" && ctx.graphMode !== "FULL_AND_PIECEWISE") return false;
+      const connector = String(ctx.selections.cli_kv_transfer_connector ?? "").trim();
+      if (connector === "MooncakeLayerwiseConnector") return true;
+      if (connector === "AscendStoreConnector" || connector === "LMCacheConnectorV1") {
+        return readBool(ctx.selections.cli_kv_transfer_use_layerwise) === true;
+      }
+      return false;
+    },
+    source: `vllm@${VERIFIED_COMMITS.vllmV034}:vllm/config/vllm.py#L1890-L1913`,
   },
 ];
 
@@ -232,7 +243,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
         detail:
           ctx.soc === "310P"
             ? "Atlas 310P 不具备 NPUGRAPH_EX 硬件能力，启动阶段将静默关闭 enable_npugraph_ex。"
-            : `当前图模式为 ${ctx.graphMode}（非 FULL / FULL_DECODE_ONLY），platform.py 会将 enable_npugraph_ex 静默置 False。`,
+            : `当前图模式为 ${ctx.graphMode}（Eager 模式），platform.py 会将 enable_npugraph_ex 静默置 False。`,
         affectedCanonicalNames: ["additional_config.ascend_compilation_config.enable_npugraph_ex"],
         affectedKnobIds: ["cfg_enable_npugraph_ex"],
         effectiveOverride: { knobId: "cfg_enable_npugraph_ex", value: false },
