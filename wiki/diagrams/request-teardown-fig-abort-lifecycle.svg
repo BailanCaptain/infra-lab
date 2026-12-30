@@ -58,7 +58,7 @@
 
   <rect x="24" y="224" width="560" height="44" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1.1"/>
   <text x="36" y="242" font-size="14.3" font-weight="600" fill="#111315">_process_aborts_queue 优先清 aborts_queue；普通队排新增后保序</text>
-  <text x="36" y="262" font-size="14.3" font-weight="400" fill="#4e555e">重复或未知 ID 幂等跳过；waiting 中止移出等待队（无块可还）</text>
+  <text x="36" y="262" font-size="14.3" font-weight="400" fill="#4e555e">重复或未知 ID 幂等跳过；waiting 中止移出等待队（无 KV connector 时无块可还）</text>
 
   <line x1="766" y1="246" x2="592" y2="246" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
   <polygon points="594,241 586,246 594,251" fill="#08786f"/>
@@ -67,8 +67,8 @@
 
   <!-- Phase 3: Unified Release & Reverse Block Free (y=284..376) -->
   <rect x="16" y="284" width="848" height="92" rx="6" fill="#ddf3ed" fill-opacity="0.35" stroke="#08786f" stroke-width="1"/>
-  <rect x="22" y="290" width="490" height="22" rx="4" fill="#fcfbf9"/>
-  <text x="34" y="306" font-size="14.3" font-weight="700" fill="#08786f">3 · 统一释放（引擎判停直入）：_free_request_blocks / _free_blocks</text>
+  <rect x="22" y="290" width="606" height="22" rx="4" fill="#fcfbf9"/>
+  <text x="34" y="306" font-size="14.3" font-weight="700" fill="#08786f">3 · 统一释放（引擎判停直入）：_free_request → _free_request_blocks / _free_blocks</text>
 
   <line x1="406" y1="342" x2="306" y2="342" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
   <polygon points="308,337 300,342 308,347" fill="#08786f"/>

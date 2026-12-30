@@ -1,7 +1,7 @@
 mode: native-svg
 id: async-scheduling-flow
 caption: >-
-  异步调度跨进程占位、卡上补值与销账协议时序（v0.34.0 主基线，站号对应「请求调用链」七站）：左栏给出普通 Decode 占位递推（已知 + 占位 − 已算）、投机解码 K=2/A=1 乐观加账与两笔销账闭环（总减账 (K−A)+(1+A)=1+K），以及前缀缓存登记上限（已算 − 在途输入）、抢占过期输出（num_stale_output_tokens 与清缓存 drop_stale_output）、结构化输出推迟采样、ACLGraph FULL 当前流 synchronize()（ENPU/EAGLE 草稿豁免）与两种队列深度公式；右栏沿 EngineCore、Worker 主线程（NPUModelRunner）、NPU 主计算流与 D2H 异步拷贝流四条生命线展开非阻塞提交、主机记草稿占位 与设备侧直抄 last_sampled_tokens、双路分流（留卡 + output_copy_stream 异步回传）及队列满阻塞 pop 最老批次销账推前端的完整协议闭环。
+  异步调度跨进程占位、卡上补值与销账协议时序（v0.34.0 主基线，站号对应「请求调用链」七站）：上区沿 EngineCore、Worker 主线程（NPUModelRunner）、NPU 主计算流与 D2H 异步拷贝流四条生命线展开非阻塞提交、主机记草稿占位与设备侧直抄 last_sampled_tokens、双路分流（留卡 + output_copy_stream 异步回传）及队列满阻塞 pop 最老批次销账推前端的完整协议闭环；下区汇总普通 Decode 占位递推（已知 + 占位 − 已算）、投机解码 K=2/A=1 乐观加账与两笔销账闭环（总减账 (K−A)+(1+A)=1+K），以及前缀缓存登记上限（已算 − 在途输入）、抢占过期输出（num_stale_output_tokens 与强制清缓存/KV 移交未完 drop_stale_output）、结构化输出推迟采样与 ACLGraph FULL 当前流 synchronize()（ENPU/EAGLE 草稿豁免）。
 size: [880, 788]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/core/sched/async_scheduler.py#L10-L45'

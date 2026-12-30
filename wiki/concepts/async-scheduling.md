@@ -139,7 +139,7 @@ file: async-scheduling-fig-overlap-placeholder
 - **主机记数量，设备填真值**。调度器给计划中的草稿位置填 `-1`。MRV2 用 `async_copy_to_gpu` 异步上传请求索引和分段边界，设备按请求索引从 `last_sampled_tokens` 取出上一步的真词，再接上草稿。这样重排批次也不会串词。
 - **独立拷贝流异步回传（D2H，Device-to-Host）**：采样本身仍在主计算流紧接前向执行，只是采样结果另走专用拷贝流 `output_copy_stream` 异步拷回主机内存并记录完成事件；[EngineCore](vllm-engine-core.md) 在下一圈 `pop` 最老批次并等待该事件收齐结果、核销占位并推送前端。异步改变的是“何时等待”，并未省掉回传本身。
 
-下面这张双栏协议时序图把[请求调用链](request-call-chain.md#七站分在三种进程里)（引擎内部第 2 站调度至第 7 站回传）拆成左右两栏：右栏沿 `EngineCore`、`Worker 主线程`、`NPU 主计算流` 与 `D2H 异步拷贝流` 四条生命线展开非阻塞提交、卡上补值与占位核销闭环；左栏除汇总上述普通 Decode 占位计数外，还把紧接后两节将逐一拆开的**投机解码乐观两步扣减（`K=2/A=1`）**、**抢占过期输出分流（`num_stale_output_tokens` / `drop_stale_output`）**、**结构化输出推迟采样**与 **`ACLGraph FULL` 当前流同步（`ENPU`/`EAGLE` 豁免）**集中列成速查边界，初读先抓主线、细节随后文对照即可：
+下面这张上下双区协议时序图把[请求调用链](request-call-chain.md#七站分在三种进程里)（引擎内部第 2 站调度至第 7 站回传）拆成上下两区：上区沿 `EngineCore`、`Worker 主线程`、`NPU 主计算流` 与 `D2H 异步拷贝流` 四条生命线展开非阻塞提交、卡上补值与占位核销闭环；下区除汇总上述普通 Decode 占位计数外，还把紧接后两节将逐一拆开的**投机解码乐观两步扣减（`K=2/A=1`）**、**抢占过期输出分流（`num_stale_output_tokens` / `drop_stale_output`）**、**结构化输出推迟采样**与 **`ACLGraph FULL` 当前流同步（`ENPU`/`EAGLE` 豁免）**集中列成速查边界，初读先抓主线、细节随后文对照即可：
 
 ```wiki-diagram
 file: async-scheduling-flow

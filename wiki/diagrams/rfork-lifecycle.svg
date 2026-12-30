@@ -41,8 +41,8 @@
   <!-- Connector 4 -> 5 (y=130 -> 150 -> x=466 -> 166) -->
   <path d="M 757 130 L 757 150 L 466 150 L 466 164" fill="none" stroke="#08786f" stroke-width="1.8"/>
   <polygon points="461,162 466,170 471,162" fill="#08786f"/>
-  <rect x="526" y="138" width="212" height="22" rx="4" fill="#fcfbf9"/>
-  <text x="632" y="154" text-anchor="middle" font-size="14.3" font-weight="600" fill="#08786f">读后按需重登（或磁盘直达）</text>
+  <rect x="502" y="138" width="256" height="22" rx="4" fill="#fcfbf9"/>
+  <text x="630" y="154" text-anchor="middle" font-size="14.3" font-weight="600" fill="#08786f">读后按需重登（磁盘回退亦须重登）</text>
 
   <!-- Left Hub: State 8 CLEANUP_REQUIRED (x=34..376, y=168..272) -->
   <rect x="34" y="168" width="342" height="104" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
@@ -149,13 +149,13 @@
   <!-- Phase 3: Deferred Promotion to SERVING (y=676..738) -->
   <line x1="326" y1="686" x2="758" y2="686" stroke="#8036a7" stroke-width="2"/>
   <polygon points="756,681 764,686 756,691" fill="#8036a7"/>
-  <rect x="382" y="672" width="328" height="24" rx="4" fill="#fcfbf9"/>
-  <text x="546" y="689" text-anchor="middle" font-size="14.3" font-weight="700" fill="#8036a7">归还线程原地补办：起本地源服务入 SERVING</text>
+  <rect x="366" y="672" width="360" height="24" rx="4" fill="#fcfbf9"/>
+  <text x="546" y="689" text-anchor="middle" font-size="14.3" font-weight="700" fill="#8036a7">起本地源服务并首次 /add_seed → 入 SERVING</text>
 
   <line x1="766" y1="720" x2="558" y2="720" stroke="#3658d8" stroke-width="1.8" stroke-dasharray="5 3"/>
   <polygon points="560,715 552,720 560,725" fill="#3658d8"/>
   <rect x="572" y="706" width="184" height="24" rx="4" fill="#fcfbf9"/>
-  <text x="664" y="723" text-anchor="middle" font-size="14.3" font-weight="700" fill="#3658d8">首次 /add_seed + 心跳</text>
+  <text x="664" y="723" text-anchor="middle" font-size="14.3" font-weight="700" fill="#3658d8">心跳睡满 30s 后首报</text>
 
   <!-- Footer Constant Bar (y=746..780) -->
   <rect x="16" y="746" width="848" height="34" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>

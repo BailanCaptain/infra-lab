@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 796" width="880" height="796" role="img" aria-label="输出异常六步二分隔离与取证决策全景：上区为步骤 1 输入词元编号对齐与步骤 2 贪心锁首次分歧及两处提前拦停出口；中区为步骤 3 至 4 五路单变量受控隔离矩阵（关图 Eager、关前缀缓存、批不变、拆并行与量化、PD 双时点核对）；下区分流离线 MSProbe 与线上 MRV2 Runtime Guard 取证，最后步骤 6 生产回切复验" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 824" width="880" height="824" role="img" aria-label="输出异常六步二分隔离与取证决策全景：上区为步骤 1 输入词元编号对齐与步骤 2 贪心锁首次分歧及两处提前拦停出口；中区为步骤 3 至 4 五路单变量受控隔离矩阵（关图 Eager、关前缀缓存、批不变、拆并行与量化、PD 双时点核对）；下区按可复现性统一分流离线 MSProbe 与线上 MRV2 Runtime Guard 取证，最后步骤 6 生产回切复验" font-family="var(--font-sans)">
   <title>输出异常六步二分隔离与取证决策全景（v0.34.0 / main）</title>
-  <desc>六步二分排查蓝图：先过步骤 1（safe_apply_chat_template 与 return_dict=False）和步骤 2（_SAMPLING_EPS、_verify_greedy_sampling 贪心锁首次分歧），右侧分流输入层与反分词/解析器出口（stop_buffer_length、min_tokens、tool_parser、reasoning_parser）；原始 logits 分歧后进五路单变量隔离（含 enable_batch_invariant_mode、set_deterministic_level、npu_add_rms_norm），再分流离线 MSProbe 与线上 Runtime Guard（DetectorManager、runtime_guard_step、runtime_guard_sample_tokens），最终回切生产复验。</desc>
+  <desc>六步二分排查蓝图：先过步骤 1（safe_apply_chat_template 与 return_dict=False）和步骤 2（_SAMPLING_EPS、_verify_greedy_sampling 贪心锁首次分歧），右侧分流输入层与反分词/解析器出口（stop_buffer_length、min_tokens、tool_parser、reasoning_parser）；原始 logits 分歧后进五路单变量隔离（含 VLLM_BATCH_INVARIANT、enable_batch_invariant_mode、set_deterministic_level、npu_add_rms_norm），再统一按可复现性分流离线 MSProbe 与线上 Runtime Guard（DetectorManager、runtime_guard_step、runtime_guard_sample_tokens），最终回切生产复验。</desc>
 
-  <rect x="0" y="0" width="880" height="796" fill="#fcfbf9"/>
+  <rect x="0" y="0" width="880" height="824" fill="#fcfbf9"/>
 
   <!-- Header -->
   <text x="16" y="26" font-size="16" font-weight="700" fill="#111315">输出异常六步二分隔离与取证决策全景</text>
@@ -78,7 +78,7 @@
   <text x="317" y="388" font-size="14.3" font-weight="600" fill="#b54237">显示命中 ≠ 块内容正确</text>
 
   <rect x="590" y="296" width="274" height="98" rx="7" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.3"/>
-  <text x="604" y="320" font-size="14.5" font-weight="700" fill="#8036a7">3C · 批形状与批不变</text>
+  <text x="604" y="320" font-size="14.5" font-weight="700" fill="#8036a7">3C · VLLM_BATCH_INVARIANT</text>
   <text x="604" y="344" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">enable_batch_invariant_mode</text>
   <text x="604" y="368" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">set_deterministic_level(3)</text>
   <text x="604" y="388" font-size="14.3" font-weight="400" fill="#4e555e">核对 npu_add_rms_norm 替换</text>
@@ -94,33 +94,40 @@
   <text x="462" y="454" font-size="14.3" font-weight="600" fill="#111315">P 算完未复用 ⇄ D 收完未使用（按逻辑位置比摘要）</text>
   <text x="462" y="480" font-size="14.3" font-weight="400" fill="#4e555e">传输成功 ≠ 块内容无错；先判 P 端算错还是传输错位</text>
 
-  <!-- Dual Bridges to Tier 3 (y=500..526) -->
-  <line x1="224" y1="500" x2="224" y2="520" stroke="#08786f" stroke-width="2"/>
-  <polygon points="219,518 224,526 229,518" fill="#08786f"/>
-  <line x1="656" y1="500" x2="656" y2="520" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
-  <polygon points="651,518 656,526 661,518" fill="#b54237"/>
+  <!-- Unified Reproducibility Split from 5-Way Isolation -> 5A / 5B (y=500..554) -->
+  <line x1="440" y1="500" x2="440" y2="514" stroke="#8036a7" stroke-width="2"/>
+  <line x1="224" y1="514" x2="656" y2="514" stroke="#8036a7" stroke-width="1.8"/>
+  <line x1="224" y1="514" x2="224" y2="548" stroke="#08786f" stroke-width="2"/>
+  <polygon points="219,546 224,554 229,546" fill="#08786f"/>
+  <rect x="116" y="518" width="216" height="24" rx="4" fill="#fcfbf9" stroke="#08786f" stroke-width="1"/>
+  <text x="224" y="535" text-anchor="middle" font-size="14.3" font-weight="700" fill="#08786f">离线稳定复现 → 步骤 5A</text>
 
-  <!-- ==================== TIER 3: STEP 5A MSPROBE VS STEP 5B RUNTIME GUARD (y=528..720) ==================== -->
+  <line x1="656" y1="514" x2="656" y2="548" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="651,546 656,554 661,546" fill="#b54237"/>
+  <rect x="548" y="518" width="216" height="24" rx="4" fill="#fcfbf9" stroke="#b54237" stroke-width="1"/>
+  <text x="656" y="535" text-anchor="middle" font-size="14.3" font-weight="700" fill="#b54237">线上偶发难复现 → 步骤 5B</text>
+
+  <!-- ==================== TIER 3: STEP 5A MSPROBE VS STEP 5B RUNTIME GUARD (y=556..748) ==================== -->
   <!-- Step 5A: Offline MSProbe (x=16..432, w=416) -->
-  <rect x="16" y="528" width="416" height="192" rx="8" fill="#ddf3ed" fill-opacity="0.45" stroke="#08786f" stroke-width="1.5"/>
-  <text x="30" y="553" font-size="14.5" font-weight="700" fill="#08786f">步骤 5A · 离线稳定复现 → MSProbe 逐层二分</text>
-  <text x="30" y="579" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">task="statistics" -&gt; "tensor" (L0/L1/mix)</text>
-  <text x="30" y="605" font-size="14.3" font-weight="400" fill="#111315">先用 L1 statistics 定首错层，再缩范围录 tensor</text>
-  <text x="30" y="631" font-size="14.3" font-weight="400" fill="#4e555e">固定同请求、同前缀、同 step/rank（≥ v26.2.0）</text>
-  <text x="30" y="657" font-size="14.3" font-weight="400" fill="#4e555e">L0 / mix 支持 graph_visualize 对比视图</text>
-  <text x="30" y="685" font-size="14.3" font-weight="600" fill="#b54237">静态图禁 step/scope 过滤；图转储须 aclgraph_dump</text>
+  <rect x="16" y="556" width="416" height="192" rx="8" fill="#ddf3ed" fill-opacity="0.45" stroke="#08786f" stroke-width="1.5"/>
+  <text x="30" y="581" font-size="14.5" font-weight="700" fill="#08786f">步骤 5A · 离线稳定复现 → MSProbe 逐层二分</text>
+  <text x="30" y="607" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">task="statistics" -&gt; "tensor" (L0/L1/mix)</text>
+  <text x="30" y="633" font-size="14.3" font-weight="400" fill="#111315">先用 L1 statistics 定首错层，再缩范围录 tensor</text>
+  <text x="30" y="659" font-size="14.3" font-weight="400" fill="#4e555e">固定同请求、同前缀、同 step/rank（≥ v26.2.0）</text>
+  <text x="30" y="685" font-size="14.3" font-weight="400" fill="#4e555e">L0 / mix 支持 graph_visualize 对比视图</text>
+  <text x="30" y="713" font-size="14.3" font-weight="600" fill="#b54237">静态图禁 step/scope 过滤；图转储须 aclgraph_dump</text>
 
   <!-- Step 5B: Online Runtime Guard (x=448..864, w=416) -->
-  <rect x="448" y="528" width="416" height="192" rx="8" fill="#fff0e9" fill-opacity="0.5" stroke="#b54237" stroke-width="1.5"/>
-  <text x="462" y="553" font-size="14.5" font-weight="700" fill="#b54237">步骤 5B · 线上偶发 → MRV2 Runtime Guard</text>
-  <text x="462" y="579" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">DetectorManager · runtime_guard_step</text>
-  <text x="462" y="605" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">runtime_guard_sample_tokens</text>
-  <text x="462" y="631" font-size="14.3" font-weight="400" fill="#111315">先只写报告，再限额 dump_kv（manual 递增水位）</text>
-  <text x="462" y="657" font-size="14.3" font-weight="400" fill="#4e555e">三检测：token_repeat / logits_finite / spec_acceptance</text>
-  <text x="462" y="685" font-size="14.3" font-weight="600" fill="#b54237">仅覆末 PP 全 TP 卡；异步易混掩码 −inf（item_sync）</text>
+  <rect x="448" y="556" width="416" height="192" rx="8" fill="#fff0e9" fill-opacity="0.5" stroke="#b54237" stroke-width="1.5"/>
+  <text x="462" y="581" font-size="14.5" font-weight="700" fill="#b54237">步骤 5B · 线上偶发 → MRV2 Runtime Guard</text>
+  <text x="462" y="607" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">DetectorManager · runtime_guard_step</text>
+  <text x="462" y="633" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">runtime_guard_sample_tokens</text>
+  <text x="462" y="659" font-size="14.3" font-weight="400" fill="#111315">先只写报告，再限额 dump_kv（manual 递增水位）</text>
+  <text x="462" y="685" font-size="14.3" font-weight="400" fill="#4e555e">三检测：token_repeat / logits_finite / spec_acceptance</text>
+  <text x="462" y="713" font-size="14.3" font-weight="600" fill="#b54237">检测在末 PP TP0；dump_kv 覆全 TP；异步易混 −inf</text>
 
-  <!-- ==================== TIER 4: STEP 6 PRODUCTION CLOSURE (y=732..782) ==================== -->
-  <rect x="16" y="732" width="848" height="50" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.2"/>
-  <text x="440" y="754" text-anchor="middle" font-size="14.3" font-weight="700" fill="#111315">步骤 6 · 修复后必须切回原目标生产配置复验（关取证转储 / 恢复图模式与并发）</text>
-  <text x="440" y="775" text-anchor="middle" font-size="14.3" font-weight="400" fill="#4e555e">区分「逐位一致 / token ID 一致 / 固定评测集得分」三档目标；禁拿取证模式跑性能验收</text>
+  <!-- ==================== TIER 4: STEP 6 PRODUCTION CLOSURE (y=760..810) ==================== -->
+  <rect x="16" y="760" width="848" height="50" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.2"/>
+  <text x="440" y="782" text-anchor="middle" font-size="14.3" font-weight="700" fill="#111315">步骤 6 · 修复后必须切回原目标生产配置复验（关取证转储 / 恢复图模式与并发）</text>
+  <text x="440" y="803" text-anchor="middle" font-size="14.3" font-weight="400" fill="#4e555e">区分「逐位一致 / token ID 一致 / 固定评测集得分」三档目标；禁拿取证模式跑性能验收</text>
 </svg>

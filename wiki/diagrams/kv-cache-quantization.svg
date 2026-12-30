@@ -30,7 +30,7 @@
   <text x="306" y="99" text-anchor="middle" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#965600">2</text>
   <text x="326" y="99" font-size="14.5" font-weight="700" fill="#965600">逐通道量化成 INT8</text>
   <text x="298" y="126" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">_quantize_kv_to_int8</text>
-  <text x="298" y="149" font-size="14.3" font-weight="400" fill="#4e555e">乘倒数加偏移截断 [-128,127]</text>
+  <text x="298" y="149" font-size="14.3" font-weight="400" fill="#4e555e">乘倒数加偏移、取整截断 [-128,127]</text>
   <text x="298" y="171" font-size="14.3" font-weight="600" fill="#b54237">分页读不减 offset，须零偏移</text>
 
   <line x1="568" y1="127" x2="580" y2="127" stroke="#08786f" stroke-width="2"/>
@@ -50,9 +50,9 @@
   <polygon points="720,196 725,204 730,196" fill="#08786f"/>
 
   <!-- Full-Width Paged INT8 HBM Pool Bar (x=16..864, y=206..286) -->
-  <rect x="16" y="206" width="848" height="80" rx="7" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="30" y="232" font-size="14.5" font-weight="700" fill="#08786f">分页 INT8 缓存池（HBM 常驻 · key_cache / value_cache · 2 B → 1 B）</text>
-  <text x="850" y="232" text-anchor="end" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#08786f">block_size % 32 == 0</text>
+  <rect x="16" y="206" width="848" height="80" rx="7" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="30" y="232" font-size="14.5" font-weight="700" fill="#3658d8">分页 INT8 缓存池（HBM 常驻 · key_cache / value_cache · 2 B → 1 B）</text>
+  <text x="850" y="232" text-anchor="end" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#3658d8">block_size % 32 == 0</text>
   <text x="30" y="260" font-size="14.3" font-weight="400" fill="#111315">PD 守卫 _check_mooncake_c8_kv_cache_quant：GQA C8 禁普通 MooncakeConnector（改逐层量化）</text>
 
   <!-- ==================== BRIDGE ARROWS TO THREE READ PATHS (y=286..332) ==================== -->
@@ -83,7 +83,7 @@
   <text x="30" y="392" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">PrefillNoCache</text>
   <text x="30" y="422" font-size="14.3" font-weight="400" fill="#111315">• 直用 ① 手中浮点 k、v</text>
   <text x="30" y="450" font-size="14.3" font-weight="400" fill="#4e555e">• 不回读分页池，零反量化</text>
-  <text x="30" y="478" font-size="14.3" font-weight="400" fill="#4e555e">• 混合批须本批全无历史</text>
+  <text x="30" y="478" font-size="14.3" font-weight="400" fill="#4e555e">• 混合批预填充子批须全无历史</text>
   <text x="30" y="514" font-size="14.3" font-weight="600" fill="#3658d8">布局：TND 浮点直算</text>
   <text x="30" y="540" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">block_table=None</text>
 

@@ -79,7 +79,7 @@
   <text x="30" y="423" font-size="14.3" font-weight="700" fill="#8036a7">上限挤压：non_torch_increase 扣 KV 预算</text>
 
   <text x="30" y="454" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">determine_available_memory()</text>
-  <text x="30" y="476" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">MemoryProfilingResult (worker.py)</text>
+  <text x="30" y="476" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">MemoryProfilingResult (mem_utils.py)</text>
 
   <rect x="28" y="488" width="388" height="48" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
   <text x="40" y="509" font-size="14.3" font-weight="600" fill="#111315">before_create → 建组+权重+试跑 → 算增量</text>
@@ -88,20 +88,20 @@
   <text x="30" y="560" font-size="14.3" font-weight="700" fill="#8036a7">昇腾 910B3 历史实测（CANN 9.1 · 含运行时）</text>
 
   <text x="30" y="586" font-size="14.3" font-weight="400" fill="#111315">Qwen3-8B TP1</text>
-  <rect x="196" y="575" width="8" height="12" rx="3" fill="#777f89"/>
-  <text x="212" y="586" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#4e555e">0.03 GiB</text>
+  <rect x="196" y="575" width="7" height="12" rx="3" fill="#777f89"/>
+  <text x="211" y="586" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#4e555e">0.03 GiB</text>
 
   <text x="30" y="614" font-size="14.3" font-weight="400" fill="#111315">Qwen3-8B TP2/4/8</text>
-  <rect x="196" y="603" width="102" height="12" rx="3" fill="#8036a7"/>
-  <text x="306" y="614" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">0.43~0.44G</text>
+  <rect x="196" y="603" width="84" height="12" rx="3" fill="#8036a7"/>
+  <text x="288" y="614" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">0.43~0.44 GiB</text>
 
   <text x="30" y="642" font-size="14.3" font-weight="400" fill="#111315">30B TP4+EP4</text>
-  <rect x="196" y="631" width="106" height="12" rx="3" fill="#965600"/>
-  <text x="310" y="642" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#965600">0.45 GiB</text>
+  <rect x="196" y="631" width="88" height="12" rx="3" fill="#965600"/>
+  <text x="292" y="642" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#965600">0.45 GiB</text>
 
   <text x="30" y="670" font-size="14.3" font-weight="400" fill="#111315">30B DP2+TP4+EP8</text>
-  <rect x="196" y="659" width="130" height="12" rx="3" fill="#b54237"/>
-  <text x="334" y="670" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#b54237">0.55 GiB</text>
+  <rect x="196" y="659" width="108" height="12" rx="3" fill="#b54237"/>
+  <text x="312" y="670" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#b54237">0.55 GiB</text>
 
   <line x1="30" y1="688" x2="414" y2="688" stroke="#efece6" stroke-width="1.2"/>
   <text x="30" y="710" font-size="14.3" font-weight="400" fill="#4e555e">注：不同 HCCL_BUFFSIZE 扫参暂无本站实测；</text>
@@ -118,7 +118,7 @@
 
   <rect x="464" y="518" width="388" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <text x="478" y="542" font-size="14.3" font-weight="700" fill="#111315">enable_fused_mc2=1 窗口硬公式（单位 MiB）：</text>
-  <text x="478" y="568" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#b54237">(m*k*topK*1B)*3 + 10 MiB &lt;= BUFFSIZE</text>
+  <text x="478" y="568" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#b54237">(m*k*topK*1B)*3+10 MiB &lt;= HCCL_BUFFSIZE</text>
   <text x="478" y="592" font-size="14.3" font-weight="400" fill="#4e555e">源码细节：报错写 "+ 3MB"，实际按 + 10 MiB 判</text>
 
   <rect x="464" y="614" width="388" height="118" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
