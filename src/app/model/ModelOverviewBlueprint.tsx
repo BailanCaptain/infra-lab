@@ -13,6 +13,8 @@ import {
   buildWholeModelLedger,
 } from "./modelBlueprint";
 
+const HAS_CJK_RE = /[\u4e00-\u9fff]/;
+
 function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection; hatchId: string }) {
   if (cross.attentionKind === "linear") {
     const convGroup = overviewConvGrouping(Math.max(1, cross.convKernel), 8);
@@ -273,7 +275,7 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
         <text x="270" y="29" textAnchor="middle" className="mx-svg-ink-y">
           {cross.numQueryHeads}Q : {cross.numKvHeads}KV ({cross.gqaGroupSize}:1)
         </text>
-        <text x="270" y="46" textAnchor="middle" className="mx-svg-mono">
+        <text x="270" y="46" textAnchor="middle" className="mx-svg-stat">
           头维 {cross.queryHeadDim} · {fmtBytes(cross.kvBytesPerToken)}/tok
         </text>
         <text x="270" y="61" textAnchor="middle" className="mx-svg-sub">
@@ -757,7 +759,7 @@ export function ModelOverviewBlueprint({
                   onClick={() => onPickOp(b.opIndex)}
                 >
                   <b>{b.shortLabel}</b>
-                  <small>{b.shapeLabel}</small>
+                  <small data-cjk={HAS_CJK_RE.test(b.shapeLabel) || undefined}>{b.shapeLabel}</small>
                 </button>
               ))}
             </fieldset>
@@ -782,7 +784,7 @@ export function ModelOverviewBlueprint({
                   onClick={() => onPickOp(b.opIndex)}
                 >
                   <b>{b.shortLabel}</b>
-                  <small>{b.shapeLabel}</small>
+                  <small data-cjk={HAS_CJK_RE.test(b.shapeLabel) || undefined}>{b.shapeLabel}</small>
                 </button>
               ))}
             </fieldset>
@@ -874,10 +876,17 @@ export function ModelOverviewBlueprint({
                       </span>
                     </div>
                     <div className="mx-bp-slot-slices">
-                      <code>
+                      <code
+                        data-cjk={HAS_CJK_RE.test(`${slot.qShardLabel} ${slot.kvShardLabel}`) || undefined}
+                      >
                         {slot.qShardLabel} · {slot.kvShardLabel}
                       </code>
-                      <b className="mx-bp-slot-ffn">{slot.ffnShardLabel}</b>
+                      <b
+                        className="mx-bp-slot-ffn"
+                        data-cjk={HAS_CJK_RE.test(slot.ffnShardLabel) || undefined}
+                      >
+                        {slot.ffnShardLabel}
+                      </b>
                     </div>
                   </button>
                 ))}

@@ -217,6 +217,8 @@ describe("Silicon Monograph 2D Quantitative Model Blueprint (modelBlueprint & Mo
     );
     expect(layerHtml).toContain('data-testid="mx-layer-blueprint"');
     expect(layerHtml).toContain("mHC 残差混合");
+    expect(layerHtml).toContain("P<sub>r</sub>");
+    expect(layerHtml).not.toContain("\u1d63");
     expect(layerHtml).not.toContain("<canvas");
 
     // Slot grouping helper conservation

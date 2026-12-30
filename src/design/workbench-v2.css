@@ -221,7 +221,7 @@
   border-radius: 6px;
   background: var(--color-surface-elevated);
   font-size: var(--wb-text-control);
-  font-weight: 530;
+  font-weight: 600;
 }
 .wb2-brand .wb2-back-link {
   display: inline-flex;
@@ -236,6 +236,7 @@
 .wb2-brand small {
   border: 0;
   font-size: var(--wb-text-micro);
+  font-weight: 400;
   padding: 3px 8px;
   background: var(--color-surface-sunken);
   color: var(--color-ink-muted);
@@ -283,7 +284,7 @@
   margin-right: 0.36em;
 }
 .wb2-bar .wb2-enter {
-  font-weight: 640;
+  font-weight: 600;
   border-color: var(--wb-stroke);
 }
 .wb2-bar .wb2-enter:disabled {
@@ -299,7 +300,7 @@
   overflow-x: auto;
   scrollbar-width: thin;
   font-size: clamp(12px, 0.8vw, 14px);
-  font-weight: 520;
+  font-weight: 400;
 }
 .wb2-summary button,
 .wb2-summary select {
@@ -433,7 +434,7 @@
   background: var(--wb-pane);
   color: var(--color-ink);
   font-size: 12px;
-  font-weight: 580;
+  font-weight: 600;
   gap: 4px;
 }
 .wb2-tree-action-btn:hover {
@@ -473,7 +474,7 @@
   background: var(--color-surface-sunken);
   color: var(--color-ink);
   font-size: 12px;
-  font-weight: 680;
+  font-weight: 700;
   white-space: nowrap;
 }
 .wb2-tree-scope.is-prefill {
@@ -496,7 +497,7 @@
   background-color: var(--color-surface);
   color: var(--color-ink);
   font-size: 12px;
-  font-weight: 620;
+  font-weight: 600;
   line-height: 22px;
   appearance: none;
   display: block;
@@ -510,6 +511,9 @@
     calc(100% - 4px) 52%;
   background-size: 4px 4px;
   background-repeat: no-repeat;
+}
+.wb2 .wb2-tree-select.wb2-mono {
+  font-weight: 500;
 }
 .wb2 .wb2-tree-select.is-card {
   flex: 1 1 0;
@@ -533,11 +537,18 @@
   background: var(--color-surface);
   color: var(--color-ink-muted);
   font-size: 12px;
-  font-weight: 640;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   white-space: nowrap;
+}
+.wb2-tree-ep-btn {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.wb2-tree-ranks-chip {
+  font-weight: 500;
 }
 .wb2-tree-ep-btn[aria-pressed="true"] {
   background: var(--wb-sand-soft);
@@ -559,7 +570,7 @@
 .wb2-pools b,
 .wb2-layer > b {
   font-size: 1.06em;
-  font-weight: 670;
+  font-weight: 700;
 }
 .wb2-pools [aria-pressed="true"] {
   background: linear-gradient(110deg, color-mix(in srgb, var(--wb-sand) 32%, transparent), transparent);
@@ -614,8 +625,10 @@
   font-weight: 700;
 }
 .wb2-moe-tag {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
+  font-weight: 400;
   color: var(--color-ink-muted);
   white-space: nowrap;
 }
@@ -648,10 +661,10 @@
 }
 .wb2-metric-pill {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--wb-sand-strong);
   background: var(--wb-sand-soft);
   border: 1px solid var(--wb-sand-border);
@@ -773,6 +786,8 @@
   color: var(--color-ink-muted);
 }
 .wb2-matrix-caption .wb2-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--color-ink);
   font-weight: 600;
 }
@@ -783,8 +798,13 @@
   gap: 8px;
   padding: 5px 8px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--color-ink-muted);
+}
+.wb2-shared .wb2-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 .wb2-shared strong {
   color: var(--color-ink);
@@ -816,7 +836,7 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 500;
   line-height: 1.1;
   color: var(--color-ink);
 }
@@ -830,7 +850,7 @@
 }
 .wb2-ep-cell[aria-pressed="true"] .wb2-ep-label {
   color: var(--wb-sand-strong);
-  font-weight: 750;
+  font-weight: 700;
 }
 .wb2-ep-cell[aria-pressed="true"] .wb2-ep-sub {
   color: var(--wb-sand-ink);
@@ -897,7 +917,7 @@
   border: 1px solid var(--wb-rule);
   box-shadow: none;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   min-height: clamp(22px, 2.5vh, 27px);
   background: var(--color-surface);
@@ -928,6 +948,9 @@
   color: var(--wb-sand-strong);
 }
 .wb2-ep-range {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   background: var(--wb-pane);
   border: 1px solid var(--wb-sand-border);
   border-radius: 4px;
@@ -995,7 +1018,7 @@
   background: var(--color-surface);
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-ink);
 }
 .wb2-pool-chip-btn {
@@ -1041,7 +1064,7 @@
 }
 .wb2-interconnect {
   font-size: max(12px, 0.9em);
-  font-weight: 580;
+  font-weight: 600;
 }
 .wb2-host-group[data-linked="true"] .wb2-interconnect {
   color: color-mix(in srgb, var(--color-ink) 55%, var(--wb-comm));
@@ -1051,7 +1074,7 @@
   align-self: center;
   max-width: 100%;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.25;
   padding: 2px 8px;
   border-radius: 6px;
@@ -1160,7 +1183,7 @@
   left: 0;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-weight: 660;
+  font-weight: 700;
   font-size: var(--wb-text-micro);
   line-height: 1.1;
   text-align: center;
@@ -1173,7 +1196,7 @@
 .wb2-hardware[data-single="false"] .wb2-labels [data-card] {
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: 0;
   padding: 1px 4px;
   border-radius: 3px;
@@ -1460,7 +1483,7 @@
   background: transparent;
   color: var(--color-ink-muted);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 400;
   transition:
     background 120ms ease,
     border-color 120ms ease,
@@ -1476,7 +1499,7 @@
 }
 .wb2-spot-btn b {
   font-family: var(--font-mono);
-  font-weight: 650;
+  font-weight: 700;
   color: inherit;
 }
 .wb2-spot-btn[data-active="true"],
@@ -1485,7 +1508,7 @@
   background: var(--color-surface-elevated);
   border-color: var(--color-ink);
   color: var(--color-ink);
-  font-weight: 650;
+  font-weight: 600;
   box-shadow: 0 1px 2px rgba(17, 19, 21, 0.06);
 }
 .wb2-ruler {
@@ -1513,7 +1536,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--color-ink-muted);
   white-space: nowrap;
 }
@@ -1523,7 +1546,7 @@
   gap: 4px;
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-ink-muted);
   padding: 1px 5px;
   border-radius: 5px;
@@ -1582,7 +1605,7 @@
 .wb2-ticks .wb2-budget,
 .wb2-ticks .wb2-hard-limit {
   color: var(--color-ink);
-  font-weight: 650;
+  font-weight: 700;
 }
 .wb2-track {
   background: var(--wb-paper);
@@ -1668,7 +1691,7 @@ button.wb2-seg-label {
   justify-content: space-between;
   flex-wrap: wrap;
   font-size: var(--wb-text-micro);
-  font-weight: 450;
+  font-weight: 400;
   color: var(--color-ink-muted);
 }
 .wb2-breakdown strong {
@@ -1678,7 +1701,7 @@ button.wb2-seg-label {
 }
 .wb2-breakdown .wb2-formula {
   font-size: inherit;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--color-ink-muted);
 }
 .wb2-breakdown > span:first-child {
@@ -1735,7 +1758,7 @@ button.wb2-seg-label {
   gap: 8px;
   justify-content: space-between;
   font-size: var(--wb-text-control);
-  font-weight: 500;
+  font-weight: 400;
 }
 .wb2 > .wb2-foot {
   padding-inline: var(--wb-gap);
@@ -1995,14 +2018,14 @@ button.wb2-seg-label {
   filter: saturate(0.18) brightness(0.72);
 }
 .wb2-seg-label[data-causal-active="true"] {
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 .wb2-causal-readout {
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--color-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -2011,7 +2034,7 @@ button.wb2-seg-label {
 }
 .wb2-causal-readout strong {
   color: var(--color-kv-ink);
-  font-weight: 650;
+  font-weight: 600;
 }
 .wb2-tree [data-causal-active="true"] {
   border-color: var(--wb-selection);
@@ -2040,7 +2063,7 @@ button.wb2-seg-label {
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--color-ink-muted);
   border: 1px solid transparent;
   background: transparent;
@@ -2051,5 +2074,5 @@ button.wb2-seg-label {
   background: var(--color-surface-elevated);
   border-color: var(--wb-stroke);
   color: var(--color-ink);
-  font-weight: 650;
+  font-weight: 600;
 }

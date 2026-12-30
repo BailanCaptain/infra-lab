@@ -1,5 +1,5 @@
 import { Play } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { fmtBytes, fmtCount } from "../../sim/modelspec/analyze";
 import type { Model } from "../../sim/modelspec/catalog";
 import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
@@ -7,10 +7,16 @@ import type { LayerGraph } from "../../sim/modelspec/graph";
 import type { ComputeRole } from "./layerIdentity";
 import { buildLayerTensorBlueprint, type LayerOpBlueprint, type MatrixGlyphSpec } from "./modelBlueprint";
 
-const ROLE_GLYPH_TAG: Record<ComputeRole, string> = {
+const HAS_CJK_RE = /[\u4e00-\u9fff]/;
+
+const ROLE_GLYPH_TAG: Record<ComputeRole, ReactNode> = {
   input: "X",
   weight: "W",
-  partial: "Pᵣ",
+  partial: (
+    <span className="mx-sub-sym">
+      P<sub>r</sub>
+    </span>
+  ),
   kv: "KV",
   comm: "Comm",
   output: "Y",
@@ -140,7 +146,9 @@ function OpRowCard({
             )}
           </div>
           <div className="mx-ltb-op-sub">
-            <code className="mx-ltb-out-shape">→ {op.outputShape}</code>
+            <code className="mx-ltb-out-shape" data-cjk={HAS_CJK_RE.test(op.outputShape) || undefined}>
+              → {op.outputShape}
+            </code>
             {op.shardBadge && <span className="mx-ltb-shard-pill">{op.shardBadge}</span>}
           </div>
         </div>
@@ -286,7 +294,9 @@ export function LayerTensorBlueprint({
             </span>
             <span data-role="partial">
               <i />
-              Pᵣ 中间态
+              <span className="mx-sub-sym">
+                P<sub>r</sub> 中间态
+              </span>
             </span>
             <span data-role="kv">
               <i />

@@ -157,7 +157,8 @@
 }
 .st .mx-identity small {
   margin-top: 4px;
-  font: 500 12px / 1.5 var(--font-mono);
+  font: 400 12px / 1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 .mx-identity span {
   margin-inline: 3px;
@@ -170,9 +171,10 @@
   padding: 2px 7px;
   border-radius: var(--radius-sm, 4px);
   font-style: normal;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 600;
   color: var(--color-weight-ink);
   background: var(--color-weight-soft);
   border: 1px solid color-mix(in srgb, var(--color-weight-ink) 28%, transparent);
@@ -193,7 +195,8 @@
   border: 1px dashed var(--control-edge);
   background: var(--color-surface-sunken);
   color: var(--dim);
-  font: 600 12px / 1.4 var(--font-mono);
+  font: 600 12px / 1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -254,7 +257,7 @@
   padding: 6px 11px;
   color: var(--color-ink-muted);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 400;
   line-height: 1.5;
   border-radius: var(--radius-sm);
 }
@@ -495,7 +498,7 @@
   font-size: 19px;
   line-height: 1.35;
   margin-top: 3px;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--color-ink);
   letter-spacing: -0.025em;
 }
@@ -538,7 +541,8 @@
   margin-bottom: 5px;
 }
 .st .mx-matrix-weights .st-row strong {
-  font: 620 13px var(--font-mono);
+  font: 600 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--color-ink);
 }
 .st .mx-matrix-weights small {
@@ -698,7 +702,8 @@
   overflow-wrap: anywhere;
 }
 .st .mx-kicker {
-  font: 600 12px var(--font-mono);
+  font: 600 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--color-ink-muted);
   margin-bottom: 8px;
 }
@@ -1733,28 +1738,28 @@
 .mx-svg-head {
   fill: var(--color-ink);
   font-family: var(--font-sans);
-  font-weight: 620;
+  font-weight: 600;
 }
 .mx-svg-sub,
 .mx-svg-muted {
   fill: var(--color-ink-muted);
   font-family: var(--font-sans);
-  font-weight: 500;
+  font-weight: 400;
 }
 .mx-svg-mono {
   fill: var(--color-ink);
   font-family: var(--font-mono);
-  font-weight: 550;
+  font-weight: 500;
 }
 .mx-svg-rank {
   fill: var(--color-ink);
   font-family: var(--font-mono);
-  font-weight: 620;
+  font-weight: 700;
 }
 .mx-svg-ink {
   fill: var(--color-ink);
   font-family: var(--font-sans);
-  font-weight: 580;
+  font-weight: 600;
 }
 .mx-svg-w-ink {
   fill: var(--mx-role-w-ink);
@@ -1850,7 +1855,7 @@
   gap: 6px 14px;
   padding-top: 6px;
   border-top: 1px solid var(--hairline);
-  font: 500 12px / 1.35 var(--font-sans);
+  font: 400 12px / 1.35 var(--font-sans);
   color: var(--color-ink-muted);
 }
 .mx-role-legend > span {

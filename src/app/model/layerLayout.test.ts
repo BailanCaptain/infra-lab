@@ -244,13 +244,23 @@ describe("Phase 3 Slice D — write-phase outgoing state & 3D maquette geometry"
     expect(banksAt(3)).toEqual(["Q", "K/V", "缓存", "聚合", "门控", "输出"]);
   });
 
-  it("enforces >= 12px typography floor and zero rogue #179888 hexes in tensors.css & structure.css", () => {
+  it("enforces >= 12px typography floor, supported static font weights, and zero rogue #179888 hexes in tensors.css & structure.css", () => {
     for (const file of ["tensors.css", "structure.css"]) {
       const css = readFileSync(resolve(here, file), "utf8");
       expect(css).not.toContain("#179888");
       const matches = [...css.matchAll(/font(?:-size)?\s*:[^;]*?\b(\d+(?:\.\d+)?)px\b/g)];
       const sub12 = matches.map((m) => Number(m[1])).filter((px) => px > 0 && px < 12);
       expect(sub12, `${file} has sub-12px font rules: ${sub12.join(", ")}`).toEqual([]);
+    }
+    for (const relPath of ["tensors.css", "../../design/workbench-v2.css"]) {
+      const css = readFileSync(resolve(here, relPath), "utf8");
+      const fractionalWeights = [
+        ...css.matchAll(/\bfont-weight\s*:\s*(\d{3})\b/g),
+        ...css.matchAll(/\bfont\s*:\s*(\d{3})\s+\d/g),
+      ]
+        .map((m) => Number(m[1]))
+        .filter((w) => w !== 400 && w !== 500 && w !== 600 && w !== 700);
+      expect(fractionalWeights, `${relPath} has non-standard font weights`).toEqual([]);
     }
     const structCss = readFileSync(resolve(here, "structure.css"), "utf8");
     const shapeBlock = structCss.match(/\.st\s+\.mx-op\s+small\s*\{([^}]+)\}/)?.[1] ?? "";

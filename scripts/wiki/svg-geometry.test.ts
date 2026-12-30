@@ -1,17 +1,32 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { auditSvgBatch, buildObsidianRuntimeScript, buildThemeTokensCss } from "../wiki-svg-geometry";
+import {
+  auditSvgBatch,
+  buildObsidianRuntimeScript,
+  buildStageHtml,
+  buildThemeTokensCss,
+} from "../wiki-svg-geometry";
 
 describe("wiki-svg-geometry dual-theme (Porcelain + Basalt) pixel-contrast gate", () => {
   const repoRoot = process.cwd();
 
-  it("extracts real theme tokens and transpiles syncObsidianSvgDom cleanly", () => {
+  it("extracts real theme tokens, aligns stage font stacks 1:1 with font-families.css, and transpiles syncObsidianSvgDom cleanly", () => {
     const { css, colorVarNames } = buildThemeTokensCss(repoRoot);
     expect(css).toContain(":root {");
     expect(css).toContain(':root[data-theme="basalt"]');
     expect(colorVarNames).toContain("--color-ink");
     expect(colorVarNames).toContain("--color-token-soft");
+
+    const { html } = buildStageHtml(repoRoot);
+    expect(html).toContain("font-synthesis-weight: none");
+    expect(html).toContain("@fontsource/noto-sans-sc/600.css");
+    expect(html).toContain("@fontsource/jetbrains-mono/500.css");
+    expect(html).toContain('"Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC"');
+    // CJK sans families must precede Consolas/Menlo in --journey-font-mono so Windows monospace never hijacks symbols/arrows
+    const monoMatch = html.match(/--journey-font-mono:\s*([^;]+);/);
+    expect(monoMatch).not.toBeNull();
+    expect(monoMatch![1]!.indexOf('"Noto Sans SC"')).toBeLessThan(monoMatch![1]!.indexOf('"Consolas"'));
 
     const js = buildObsidianRuntimeScript(repoRoot);
     expect(js).toContain("window.syncObsidianSvgDom = syncObsidianSvgDom");

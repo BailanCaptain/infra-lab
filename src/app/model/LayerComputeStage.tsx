@@ -497,7 +497,7 @@ export const LayerComputeStage = memo(
 
             {/* Zone column headers */}
             <text x={LEFT_X} y={24} className="mx-svg-head" fontSize={15}>
-              Ⅰ {step.inputRole === "partial" ? "局部和 Pᵣ" : "输入激活 X"}
+              Ⅰ {step.inputRole === "partial" ? "局部和 P_r" : "输入激活 X"}
             </text>
             <text x={LEFT_X} y={44} className="mx-svg-sub" fontSize={14}>
               {isPrefill ? `Prefill T=${plan.effectiveTokens}` : `Decode B=${plan.decodeBatch}×1`}
@@ -1219,7 +1219,9 @@ export const LayerComputeStage = memo(
             </span>
             <span>
               <i data-role="pr" />
-              局部和 Pᵣ（虚框）
+              <span className="mx-sub-sym">
+                局部和 P<sub>r</sub>（虚框）
+              </span>
             </span>
             <span>
               <i data-role="y" />

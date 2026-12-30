@@ -844,15 +844,24 @@ export function buildStageHtml(repoRoot: string): { html: string; colorVarNames:
   const html = `<!doctype html><html><head><meta charset="utf-8">
     <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource-variable/inter/index.css")}">
     <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/400.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/500.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/600.css")}">
     <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/700.css")}">
     <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/400.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/500.css")}">
     <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/700.css")}">
     <style>
       ${tokensCss}
       :root {
-        --font-sans: "Inter Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-        --font-mono: "JetBrains Mono", "Consolas", "Menlo", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+        font-synthesis-weight: none;
+        --journey-font-sans:
+          "Inter Variable", "Inter", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC",
+          "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+        --journey-font-mono:
+          "JetBrains Mono", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC",
+          "Noto Sans SC", "Cascadia Code", "SF Mono", "Menlo", "Consolas", "Microsoft YaHei", ui-monospace,
+          monospace;
+        --font-sans: var(--journey-font-sans);
+        --font-mono: var(--journey-font-mono);
       }
       *, *::before, *::after { transition: none !important; animation: none !important; }
       body { margin: 0; padding: 0; background: ${PORCELAIN_PAPER_HEX}; color: var(--color-ink); font-family: var(--font-sans); }
