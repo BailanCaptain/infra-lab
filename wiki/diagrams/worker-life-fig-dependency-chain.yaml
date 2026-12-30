@@ -2,7 +2,7 @@ mode: native-svg
 id: worker-life-fig-dependency-chain
 caption: >-
   六步冷启动的依赖关系与三种耗时示意。NZ 预热可与读盘重叠，Triton 和 TileLang 由注册表在录图前预热，手填 KV 字节仍要试跑。
-size: [900, 584]
+size: [880, 652]
 pins:
   - source: "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L186-L265"
     symbols:

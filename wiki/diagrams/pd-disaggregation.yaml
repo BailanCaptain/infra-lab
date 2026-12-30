@@ -2,7 +2,7 @@ mode: native-svg
 id: pd-disaggregation
 caption: >-
   以 Mooncake V1 为例，代理把同一请求先发给 P，再连同块号和地址转给 D。D 从 P 拉取历史状态，读完或失败都要通知 P 放块。只有读成功，D 才能直接从末位接着算。
-size: [1160, 656]
+size: [880, 688]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2044-L2110
     symbols: [request_finished]

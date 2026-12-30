@@ -1,309 +1,204 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 846" width="1040" height="846" role="img" aria-label="五层首响时钟边界与引擎内部事件双栏协议时序图：左栏列出三套独立时钟、TTFB 到 TTFA 五层首响口径与引擎单调钟六项账目速查梯；右栏沿客户端、LB 网关、API Server、EngineCore 与 NPUWorker 五条生命线展示各层精确停表点与 0 至 200 ms 抢占示例" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>五层首响时钟边界与引擎内部事件双栏协议时序（v0.34.0 基线）</title>
-  <desc>双栏协议时序图：左栏明确客户端 perf_counter、API Server 墙钟 time.time() 与 EngineCore 单调钟 time.monotonic() 三套不可跨套相减的时钟，并按 L1 TTFB、L2 引擎 TTFT、L3 压测客户端 TTFT、L4 TTFC/TTFVT、L5 TTFA 给出起止点与排障判据，附 0/20/100/120/180/200 ms 引擎单调事件六项账目；右栏沿五角色生命线、彩色激活柱、抢占斜线等待窗与六段编号阶段色带，标出每项计时指标的精确停表位置。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 916" width="880" height="916" role="img" aria-label="五层首响时钟边界与引擎内部单调事件时序图：展示客户端 perf_counter、API Server 墙钟与 EngineCore 单调钟三套时钟边界、L1 TTFB 至 L5 TTFA 停表点，以及 0 至 200 ms 抢占示例的六项单调钟账目" font-family="var(--font-sans)">
+  <title>五层首响时钟边界与引擎内部事件协议时序（v0.34.0 基线）</title>
+  <desc>上部沿客户端、LB 网关、API Server、EngineCore 与 NPUWorker 五条生命线标注 L1 TTFB、L2 引擎 TTFT、L3 压测客户端 TTFT、L4 TTFC、L5 TTFA、引擎 E2E 与客户端 E2EL 的精确停表点，并演示 0/20/100/120/180/200 ms 抢占示例；下部并列五层首响口径速查与 EngineCore 单调钟六项账目。</desc>
   <defs>
-    <marker id="ime-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
-    </marker>
-    <marker id="ime-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
-    </marker>
     <pattern id="ime-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="7" stroke="#b54237" stroke-width="2" stroke-opacity="0.42"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#b54237" stroke-width="2" stroke-opacity="0.45"/>
     </pattern>
   </defs>
 
-  <!-- Header -->
-  <text x="12" y="24" font-size="16" font-weight="700" fill="#17211f">五层首响时钟边界与引擎内部事件双栏协议时序（v0.34.0 基线）</text>
-  <text x="12" y="44" font-size="12" fill="#66716d">左栏为五层首响口径、三套独立时钟与单调事件六项账目速查梯；右栏为五角色生命线、激活柱、精确停表点与 0→200 ms 教学示意</text>
+  <!-- Title & Three-Clock Warning Subtitle -->
+  <text x="16" y="28" font-size="17" font-weight="700" fill="#111315">五层首响时钟边界与引擎单调事件时序（0 → 200 ms 示意）</text>
+  <text x="16" y="50" font-size="14.5" font-weight="600" fill="#8f3229">三套时钟严禁跨套相减：客户端 perf_counter · API Server time.time() · EngineCore monotonic()</text>
+  <line x1="16" y1="62" x2="864" y2="62" stroke="#b9bec5" stroke-width="1"/>
 
-  <!-- Compact Semantic Legend Strip -->
-  <rect x="12" y="54" width="1016" height="28" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
-  <line x1="22" y1="68" x2="46" y2="68" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="52" y="72" font-size="12" fill="#3a4f93">同步请求 / 跨进程下发</text>
-  <line x1="188" y1="68" x2="212" y2="68" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="218" y="72" font-size="12" fill="#065f56">异步回传 / SSE 推帧</text>
-  <rect x="350" y="61" width="15" height="14" rx="2" fill="url(#ime-hatch)" stroke="#b54237" stroke-width="1.2"/>
-  <text x="371" y="72" font-size="12" fill="#8f3229">排队 / 抢占等待窗（非算子）</text>
-  <rect x="546" y="60" width="40" height="16" rx="4" fill="#b54237"/>
-  <text x="566" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停表</text>
-  <text x="592" y="72" font-size="12" fill="#4d5652">各层指标停表点</text>
-  <circle cx="696" cy="68" r="9" fill="#4c65b6"/>
-  <text x="696" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">n</text>
-  <text x="711" y="72" font-size="12" fill="#4d5652">阶段序号（0→200 ms 教学示意，非等比）</text>
+  <!-- ==================== PART (a): 5-ACTOR SEQUENCE TIMELINE (y=74..672) ==================== -->
+  <!-- 5 Actor Headers (centers: 120, 275, 434, 606, 782) -->
+  <rect x="46" y="74" width="148" height="48" rx="7" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="120" y="95" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">客户端 / UI</text>
+  <text x="120" y="115" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="400" fill="#4e555e">perf_counter</text>
 
-  <!-- ==================== LEFT PANEL: 5-LAYER LADDER & 3 CLOCKS (x=12..346, w=334) ==================== -->
-  <rect x="12" y="92" width="334" height="740" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
-  <rect x="12" y="92" width="334" height="30" rx="9" fill="#ece9df"/>
-  <rect x="12" y="110" width="334" height="12" fill="#ece9df"/>
-  <line x1="12" y1="122" x2="346" y2="122" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="22" y="112" font-size="13" font-weight="700" fill="#17211f">(a) 五层首响口径、三套时钟与排障梯</text>
+  <rect x="208" y="74" width="134" height="48" rx="7" fill="#f0f1f3" stroke="#596577" stroke-width="1.5"/>
+  <text x="275" y="95" text-anchor="middle" font-size="14.5" font-weight="700" fill="#111315">LB / 网关</text>
+  <text x="275" y="115" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">转发 / SSE 头</text>
 
-  <!-- Three Independent Clocks Warning Banner -->
-  <rect x="20" y="130" width="318" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="28" y="149" font-size="12" font-weight="700" fill="#8f3229">三套独立时钟，原始时间戳严禁跨套相减：</text>
-  <text x="28" y="167" font-size="12" fill="#17211f">客 perf_counter · 前端 time.time · 核 monotonic</text>
+  <rect x="356" y="74" width="156" height="48" rx="7" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="434" y="95" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3658d8">API Server</text>
+  <text x="434" y="115" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="400" fill="#4e555e">time.time()</text>
 
-  <!-- Layer 1: TTFB (y=184, h=86) -->
-  <rect x="20" y="184" width="318" height="86" rx="7" fill="#ffffff" stroke="#66716d" stroke-width="1.3"/>
-  <rect x="28" y="192" width="28" height="18" rx="4" fill="#66716d"/>
-  <text x="42" y="205" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">L1</text>
-  <text x="62" y="205" font-size="12.5" font-weight="700" fill="#17211f">TTFB（首字节时延）</text>
-  <rect x="264" y="192" width="66" height="18" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1"/>
-  <text x="297" y="205" text-anchor="middle" font-size="12" font-weight="700" fill="#4d5652">客户端/LB</text>
-  <text x="28" y="229" font-size="12" fill="#17211f">起：发 HTTP → 止：收到响应首字节</text>
-  <text x="28" y="252" font-size="12" fill="#8f3229">判据：TTFB 快 ≠ 出首词，模型仍在 Prefill</text>
+  <rect x="526" y="74" width="160" height="48" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="606" y="95" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">EngineCore</text>
+  <text x="606" y="115" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="400" fill="#4e555e">monotonic()</text>
 
-  <!-- Layer 2: Engine TTFT (y=278, h=90) -->
-  <rect x="20" y="278" width="318" height="90" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="28" y="286" width="28" height="18" rx="4" fill="#4c65b6"/>
-  <text x="42" y="299" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">L2</text>
-  <text x="62" y="299" font-size="12.5" font-weight="700" fill="#3a4f93">推理服务端 TTFT</text>
-  <rect x="268" y="286" width="62" height="18" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
-  <text x="299" y="299" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">API 墙钟</text>
-  <text x="28" y="320" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">vllm:time_to_first_token_seconds</text>
-  <text x="28" y="340" font-size="12" fill="#17211f">起：arrival_time → 止：前端收到首词批</text>
-  <text x="28" y="359" font-size="12" fill="#4d5652">边界：早于增量反分词、SSE 打包与回传</text>
+  <rect x="700" y="74" width="164" height="48" rx="7" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
+  <text x="782" y="95" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">NPUWorker</text>
+  <text x="782" y="115" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">前向 / 采样计算</text>
 
-  <!-- Layer 3: Benchmark Client TTFT (y=376, h=90) -->
-  <rect x="20" y="376" width="318" height="90" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="28" y="384" width="28" height="18" rx="4" fill="#087f73"/>
-  <text x="42" y="397" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">L3</text>
-  <text x="62" y="397" font-size="12.5" font-weight="700" fill="#065f56">压测客户端 TTFT</text>
-  <rect x="246" y="384" width="84" height="18" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
-  <text x="288" y="397" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">perf_counter</text>
-  <text x="28" y="418" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">vllm bench serve / AISBench</text>
-  <text x="28" y="438" font-size="12" fill="#17211f">起：实发请求 → 止：首个含 choices 帧</text>
-  <text x="28" y="457" font-size="12" fill="#4d5652">跳过纯 role 首包，思考增量也计时</text>
-
-  <!-- Layer 4: TTFC / TTFVT (y=474, h=86) -->
-  <rect x="20" y="474" width="318" height="86" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
-  <rect x="28" y="482" width="28" height="18" rx="4" fill="#c78300"/>
-  <text x="42" y="495" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">L4</text>
-  <text x="62" y="495" font-size="12.5" font-weight="700" fill="#936300">TTFC / TTFVT（首可见字）</text>
-  <rect x="272" y="482" width="58" height="18" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
-  <text x="301" y="495" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">终端 UI</text>
-  <text x="28" y="519" font-size="12" fill="#17211f">起：用户回车 → 止：屏幕渲染首可见字</text>
-  <text x="28" y="542" font-size="12" fill="#4d5652">叠加：跳空首包 + 齐多字节 UTF-8 + 渲染</text>
-
-  <!-- Layer 5: TTFA (y=568, h=86) -->
-  <rect x="20" y="568" width="318" height="86" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="28" y="576" width="28" height="18" rx="4" fill="#9a4b86"/>
-  <text x="42" y="589" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">L5</text>
-  <text x="62" y="589" font-size="12.5" font-weight="700" fill="#7a3a6a">TTFA（首正式答案）</text>
-  <rect x="268" y="576" width="62" height="18" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1"/>
-  <text x="299" y="589" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">思考模型</text>
-  <text x="28" y="613" font-size="12" fill="#17211f">起：用户回车 → 止：&lt;/think&gt; 后首正文词</text>
-  <text x="28" y="636" font-size="12" fill="#4d5652">适用：Qwen3 / DeepSeek 思考段不计正文</text>
-
-  <!-- Engine Monotonic 6-Metric Verification Box (y=664..822, h=158) -->
-  <rect x="20" y="664" width="318" height="158" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="20" y="664" width="318" height="26" rx="7" fill="#e8edff"/>
-  <rect x="20" y="680" width="318" height="10" fill="#e8edff"/>
-  <line x1="20" y1="690" x2="338" y2="690" stroke="#c3cde8" stroke-width="1"/>
-  <text x="28" y="682" font-size="12.5" font-weight="700" fill="#3a4f93">EngineCore 单调钟 6 账目（0→200 ms）</text>
-  <text x="28" y="712" font-size="12" fill="#17211f">• queue_time = 20 − 0 = 20 ms（仅首排）</text>
-  <text x="28" y="735" font-size="12" fill="#17211f">• prefill_time = 100 − 20 = 80 ms（首词前）</text>
-  <text x="28" y="758" font-size="12" fill="#8f3229">• decode_time = 200−100 = 100ms（含抢占）</text>
-  <text x="28" y="781" font-size="12" fill="#17211f">• inference_time = 200−20 = 180ms（含等）</text>
-  <text x="28" y="804" font-size="12" font-weight="700" fill="#3a4f93">• ITL = 100 ms（1次）≠ TPOT = 33.33 ms</text>
-
-  <!-- ==================== RIGHT PANEL: 5-ACTOR CLOCK BOUNDARIES & EVENTS (x=356..1028, w=672) ==================== -->
-  <rect x="356" y="92" width="672" height="740" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
-  <rect x="356" y="92" width="672" height="30" rx="9" fill="#ece9df"/>
-  <rect x="356" y="110" width="672" height="12" fill="#ece9df"/>
-  <line x1="356" y1="122" x2="1028" y2="122" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="366" y="112" font-size="13" font-weight="700" fill="#17211f">(b) 五角色时钟边界与单条请求事件时序（L1–L5 停表 + 0→200 ms 引擎单调事件）</text>
-
-  <!-- 5 Actor Headers (y=130..176, x=392..1018) -->
-  <rect x="392" y="130" width="110" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="447" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">客户端 / UI</text>
-  <text x="447" y="168" text-anchor="middle" font-size="12" fill="#4d5652">perf_counter</text>
-
-  <rect x="510" y="130" width="102" height="46" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
-  <text x="561" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">LB / 网关</text>
-  <text x="561" y="168" text-anchor="middle" font-size="12" fill="#4d5652">转发 / SSE 头</text>
-
-  <rect x="620" y="130" width="116" height="46" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="678" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">API Server</text>
-  <text x="678" y="168" text-anchor="middle" font-size="12" fill="#4d5652">time.time() 钟</text>
-
-  <rect x="744" y="130" width="130" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="809" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">EngineCore</text>
-  <text x="809" y="168" text-anchor="middle" font-size="12" fill="#4d5652">monotonic() 钟</text>
-
-  <rect x="882" y="130" width="136" height="46" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
-  <text x="950" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">NPUWorker</text>
-  <text x="950" y="168" text-anchor="middle" font-size="12" fill="#4d5652">前向 / 采样计算</text>
-
-  <!-- 6 Numbered Phase Bands (Background Layer) -->
-  <rect x="364" y="184" width="656" height="90" rx="6" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="377" cy="206" r="10.5" fill="#087f73"/>
-  <text x="377" y="210" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
-
-  <rect x="364" y="280" width="656" height="86" rx="6" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="377" cy="302" r="10.5" fill="#c78300"/>
-  <text x="377" y="306" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
-
-  <rect x="364" y="372" width="656" height="86" rx="6" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="377" cy="394" r="10.5" fill="#4c65b6"/>
-  <text x="377" y="398" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
-
-  <rect x="364" y="464" width="656" height="140" rx="6" fill="#ddf4ef" fill-opacity="0.36" stroke="#087f73" stroke-opacity="0.40" stroke-width="1"/>
-  <circle cx="377" cy="486" r="10.5" fill="#087f73"/>
-  <text x="377" y="490" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
-
-  <rect x="364" y="610" width="656" height="124" rx="6" fill="#f7e7f2" fill-opacity="0.30" stroke="#9a4b86" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="377" cy="632" r="10.5" fill="#9a4b86"/>
-  <text x="377" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
-
-  <rect x="364" y="740" width="656" height="84" rx="6" fill="#e8edff" fill-opacity="0.32" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="377" cy="762" r="10.5" fill="#4c65b6"/>
-  <text x="377" y="766" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+  <!-- Phase Background Bands -->
+  <rect x="16" y="130" width="848" height="82" rx="6" fill="#ddf3ed" fill-opacity="0.22" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="16" y="218" width="848" height="72" rx="6" fill="#fbf0d9" fill-opacity="0.28" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="16" y="296" width="848" height="74" rx="6" fill="#ebeef9" fill-opacity="0.26" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="16" y="376" width="848" height="114" rx="6" fill="#ddf3ed" fill-opacity="0.28" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="16" y="496" width="848" height="86" rx="6" fill="#f7e7f2" fill-opacity="0.24" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="16" y="588" width="848" height="80" rx="6" fill="#ebeef9" fill-opacity="0.24" stroke="#b9bec5" stroke-width="1"/>
 
   <!-- Vertical Lifelines -->
-  <line x1="447" y1="176" x2="447" y2="824" stroke="#087f73" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
-  <line x1="561" y1="176" x2="561" y2="824" stroke="#66716d" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
-  <line x1="678" y1="176" x2="678" y2="824" stroke="#4c65b6" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
-  <line x1="809" y1="176" x2="809" y2="824" stroke="#c78300" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
-  <line x1="950" y1="176" x2="950" y2="824" stroke="#9a4b86" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="120" y1="122" x2="120" y2="668" stroke="#08786f" stroke-opacity="0.42" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="275" y1="122" x2="275" y2="668" stroke="#596577" stroke-opacity="0.42" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="434" y1="122" x2="434" y2="668" stroke="#3658d8" stroke-opacity="0.42" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="606" y1="122" x2="606" y2="668" stroke="#965600" stroke-opacity="0.42" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="782" y1="122" x2="782" y2="668" stroke="#8036a7" stroke-opacity="0.42" stroke-width="1.5" stroke-dasharray="5 5"/>
 
-  <!-- Colored Activation Bars & Hatched Wait Segments -->
-  <!-- Client (cx=447) -->
-  <rect x="441" y="196" width="12" height="68" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="441" y="550" width="12" height="46" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="441" y="782" width="12" height="36" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <!-- Step Badges (left rail x=30) -->
+  <circle cx="30" cy="154" r="10.5" fill="#08786f"/>
+  <text x="30" y="159" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">1</text>
+  <circle cx="30" cy="242" r="10.5" fill="#fbf0d9" stroke="#965600" stroke-width="1.6"/>
+  <text x="30" y="247" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">2</text>
+  <circle cx="30" cy="320" r="10.5" fill="#3658d8"/>
+  <text x="30" y="325" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">3</text>
+  <circle cx="30" cy="400" r="10.5" fill="#08786f"/>
+  <text x="30" y="405" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">4</text>
+  <circle cx="30" cy="520" r="10.5" fill="#8036a7"/>
+  <text x="30" y="525" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">5</text>
+  <circle cx="30" cy="612" r="10.5" fill="#3658d8"/>
+  <text x="30" y="617" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">6</text>
 
-  <!-- LB / Gateway (cx=561) -->
-  <rect x="555" y="200" width="12" height="44" rx="2" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
-  <rect x="555" y="546" width="12" height="18" rx="2" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
-  <rect x="555" y="781" width="12" height="16" rx="2" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <!-- Hatched Wait Segments on EngineCore (cx=606) -->
+  <rect x="600" y="226" width="12" height="28" rx="2" fill="url(#ime-hatch)" stroke="#b54237" stroke-width="1.2"/>
+  <rect x="600" y="502" width="12" height="36" rx="2" fill="url(#ime-hatch)" stroke="#b54237" stroke-width="1.2"/>
 
-  <!-- API Server (cx=678) -->
-  <rect x="672" y="200" width="12" height="114" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="672" y="482" width="12" height="82" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="672" y="756" width="12" height="40" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <!-- ==================== PHASE 1: HTTP ENTRY & L1 TTFB ==================== -->
+  <line x1="120" y1="152" x2="267" y2="152" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="274,152 265,147 265,157" fill="#3658d8"/>
+  <text x="197" y="146" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">POST 起表</text>
 
-  <!-- EngineCore (cx=809) -->
-  <rect x="803" y="302" width="12" height="32" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <rect x="803" y="304" width="12" height="28" rx="2" fill="url(#ime-hatch)" stroke="#b54237" stroke-width="1.2"/>
-  <rect x="803" y="384" width="12" height="110" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <rect x="803" y="618" width="12" height="106" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <rect x="803" y="622" width="12" height="48" rx="2" fill="url(#ime-hatch)" stroke="#b54237" stroke-width="1.2"/>
-  <rect x="803" y="746" width="12" height="24" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <line x1="275" y1="152" x2="426" y2="152" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="433,152 424,147 424,157" fill="#3658d8"/>
+  <text x="354" y="146" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">转发 /v1/chat</text>
 
-  <!-- NPUWorker (cx=950) -->
-  <rect x="944" y="388" width="12" height="62" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="944" y="680" width="12" height="42" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="448" y="138" width="276" height="28" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.2"/>
+  <text x="586" y="157" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3658d8">记 arrival_time = time.time()</text>
 
-  <!-- ==================== PHASE 1: HTTP ENTRY & TTFB STOP ==================== -->
-  <line x1="453" y1="208" x2="553" y2="208" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="503" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">POST 起表 st</text>
+  <line x1="434" y1="176" x2="128" y2="176" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="121,176 130,171 130,181" fill="#08786f"/>
+  <text x="275" y="170" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">200 SSE 响应头 → HTTP 首字节</text>
 
-  <line x1="567" y1="208" x2="670" y2="208" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="618" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">转发 /v1/chat</text>
-
-  <rect x="690" y="194" width="224" height="24" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="802" y="210" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">记 arrival_time = time.time()</text>
-
-  <line x1="672" y1="238" x2="569" y2="238" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="620" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">200 SSE 头</text>
-
-  <line x1="555" y1="238" x2="455" y2="238" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="505" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">HTTP 首字节</text>
-
-  <rect x="458" y="246" width="210" height="22" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <rect x="461" y="249" width="32" height="16" rx="3" fill="#b54237"/>
-  <text x="477" y="261" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停表</text>
-  <text x="498" y="261" font-size="12" font-weight="700" fill="#8f3229">L1 TTFB（首词未出）</text>
+  <rect x="134" y="182" width="320" height="24" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="294" y="199" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">停表 L1 TTFB（仅首字节，首词未出）</text>
 
   <!-- ==================== PHASE 2: QUEUED -> FIRST SCHEDULED (0 -> 20 ms) ==================== -->
-  <line x1="684" y1="305" x2="801" y2="305" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="742" y="298" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">ZMQ → QUEUED</text>
+  <line x1="434" y1="242" x2="594" y2="242" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="600,242 591,237 591,247" fill="#3658d8"/>
+  <text x="514" y="235" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">ZMQ → QUEUED</text>
 
-  <rect x="822" y="295" width="192" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="918" y="312" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">0→20 ms：queue_time</text>
+  <rect x="622" y="226" width="234" height="28" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="739" y="245" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">0→20 ms：queue = 20 ms</text>
 
-  <rect x="690" y="334" width="324" height="24" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
-  <text x="852" y="350" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">20 ms 首次 SCHEDULED（scheduled_ts 仅记一次）</text>
+  <rect x="448" y="258" width="408" height="26" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1.3"/>
+  <text x="652" y="276" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">20 ms 首次 SCHEDULED（scheduled_ts 仅记这一次）</text>
 
   <!-- ==================== PHASE 3: PREFILL -> FIRST TOKEN (20 -> 100 ms) ==================== -->
-  <line x1="815" y1="392" x2="942" y2="392" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="878" y="385" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM 广播首步 Prefill</text>
+  <line x1="606" y1="312" x2="774" y2="312" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="781,312 772,307 772,317" fill="#3658d8"/>
+  <text x="694" y="307" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">SHM 首步 Prefill</text>
 
-  <rect x="888" y="401" width="126" height="22" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
-  <text x="951" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">NPU 预填充 + 采样</text>
+  <rect x="720" y="319" width="136" height="24" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.2"/>
+  <text x="788" y="336" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">NPU 预填充采样</text>
 
-  <line x1="944" y1="448" x2="817" y2="448" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="880" y="441" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">1st token (100 ms)</text>
+  <line x1="782" y1="364" x2="614" y2="364" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="607,364 616,359 616,369" fill="#08786f"/>
+  <text x="678" y="358" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">100 ms 第 1 词</text>
 
-  <rect x="634" y="408" width="164" height="40" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="716" y="424" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">first_token_ts = 100ms</text>
-  <text x="716" y="441" text-anchor="middle" font-size="12" fill="#4d5652">prefill_time = 80 ms</text>
+  <rect x="356" y="312" width="242" height="48" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="477" y="333" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#3658d8">first_token_ts = 100ms</text>
+  <text x="477" y="353" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">prefill_time = 80 ms</text>
 
-  <!-- ==================== PHASE 4: L2 ENGINE TTFT vs L3/L4/L5 CLIENT STOPS ==================== -->
-  <line x1="803" y1="488" x2="686" y2="488" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="744" y="481" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">ZMQ 回传第 1 词</text>
+  <!-- ==================== PHASE 4: L2 ENGINE TTFT vs L3 / L4 / L5 ==================== -->
+  <line x1="606" y1="398" x2="442" y2="398" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="435,398 444,393 444,403" fill="#08786f"/>
+  <text x="520" y="392" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">ZMQ 回传首词</text>
 
-  <rect x="690" y="494" width="324" height="28" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <rect x="695" y="500" width="32" height="16" rx="3" fill="#b54237"/>
-  <text x="711" y="512" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停表</text>
-  <text x="732" y="512" font-size="12" font-weight="700" fill="#8f3229">L2 引擎 TTFT：先整批取时再拆批记账</text>
+  <rect x="448" y="406" width="408" height="28" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="652" y="425" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">停表 L2 引擎 TTFT（整批先取时，早于反分词/发包）</text>
 
-  <rect x="690" y="532" width="324" height="26" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="852" y="549" text-anchor="middle" font-size="12" fill="#3a4f93">step 2 增量反分词 + SSE 打包（不计引擎 TTFT）</text>
+  <line x1="434" y1="444" x2="128" y2="444" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="121,444 130,439 130,449" fill="#08786f"/>
+  <text x="278" y="438" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">增量反分词 + SSE data: 帧回传</text>
 
-  <line x1="672" y1="555" x2="569" y2="555" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="620" y="548" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">SSE data: 帧</text>
+  <!-- Progressive L3 -> L4 -> L5 Client Stop Chain -->
+  <rect x="134" y="454" width="228" height="28" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="248" y="473" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">L3 压测 TTFT (首有效帧)</text>
 
-  <line x1="555" y1="555" x2="455" y2="555" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="505" y="548" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">经网关回传</text>
+  <text x="374" y="473" text-anchor="middle" font-size="14.5" font-weight="700" fill="#596577">→</text>
+  <rect x="386" y="454" width="226" height="28" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.3"/>
+  <text x="499" y="473" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">L4 TTFC (去空包+首字)</text>
 
-  <!-- Progressive L3 / L4 / L5 Client/UI Stop Chain -->
-  <line x1="453" y1="583" x2="458" y2="583" stroke="#087f73" stroke-width="1.8"/>
-  <rect x="458" y="570" width="176" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="546" y="587" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">L3 压测 TTFT（首帧）</text>
-
-  <text x="642" y="587" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">→</text>
-  <rect x="650" y="570" width="176" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="738" y="587" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">L4 TTFC（去空包+首字）</text>
-
-  <text x="834" y="587" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">→</text>
-  <rect x="842" y="570" width="172" height="26" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="928" y="587" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">L5 TTFA（&lt;/think&gt;后）</text>
+  <text x="624" y="473" text-anchor="middle" font-size="14.5" font-weight="700" fill="#596577">→</text>
+  <rect x="636" y="454" width="220" height="28" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
+  <text x="746" y="473" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">L5 TTFA (&lt;/think&gt;后)</text>
 
   <!-- ==================== PHASE 5: PREEMPTION & FINAL 3 TOKENS (100 -> 200 ms) ==================== -->
-  <rect x="458" y="620" width="338" height="48" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="627" y="639" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">120ms PREEMPTED → 180ms 恢复（等 60 ms）</text>
-  <text x="627" y="659" text-anchor="middle" font-size="12" fill="#4d5652">不重置首次 scheduled_ts；等待全计入 decode_time</text>
+  <rect x="134" y="502" width="456" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="362" y="521" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">120 ms PREEMPTED → 180 ms 恢复（等 60 ms）</text>
+  <text x="362" y="541" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">不重置首次 scheduled_ts；等待全计入 decode_time</text>
 
-  <line x1="815" y1="684" x2="942" y2="684" stroke="#4c65b6" stroke-width="2" marker-end="url(#ime-arr-i)"/>
-  <text x="878" y="677" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">恢复后跑末步 Decode</text>
+  <line x1="612" y1="538" x2="774" y2="538" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="781,538 772,533 772,543" fill="#3658d8"/>
+  <text x="696" y="531" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">恢复跑末步 Decode</text>
 
-  <line x1="944" y1="718" x2="817" y2="718" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="880" y="711" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">200 ms 交回余下 3 词</text>
+  <line x1="782" y1="568" x2="614" y2="568" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="607,568 616,563 616,573" fill="#08786f"/>
+  <text x="696" y="562" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">200 ms 交回余 3 词</text>
 
-  <rect x="458" y="688" width="338" height="36" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="627" y="710" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">decode = 100ms · ITL 100ms ≠ TPOT 33.33ms</text>
+  <text x="362" y="571" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">decode = 100 ms · ITL 100 ms ≠ TPOT 33.33 ms</text>
 
-  <!-- ==================== PHASE 6: SERVER E2E & CLIENT E2EL STOP ==================== -->
-  <line x1="803" y1="762" x2="686" y2="762" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="744" y="755" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">ZMQ 末批 3 词</text>
+  <!-- ==================== PHASE 6: SERVER E2E & CLIENT E2EL ==================== -->
+  <line x1="606" y1="608" x2="442" y2="608" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="435,608 444,603 444,613" fill="#08786f"/>
+  <text x="520" y="602" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">ZMQ 末批 3 词</text>
 
-  <rect x="690" y="774" width="324" height="44" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="695" y="780" width="32" height="16" rx="3" fill="#b54237"/>
-  <text x="711" y="792" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停表</text>
-  <text x="732" y="792" font-size="12" font-weight="700" fill="#3a4f93">API Server 记引擎 E2E（arrival→末批）</text>
-  <text x="695" y="811" font-size="12" fill="#4d5652">同时聚合单调钟 inference_time = 180 ms</text>
+  <rect x="448" y="616" width="408" height="44" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="652" y="635" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3658d8">停表 引擎 E2E（arrival→末批）· inference = 180 ms</text>
+  <text x="652" y="655" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">API Server 墙钟记 E2E，EngineCore 聚合单调钟账目</text>
 
-  <line x1="672" y1="789" x2="569" y2="789" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="620" y="782" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">末有效 SSE 帧</text>
+  <line x1="434" y1="628" x2="128" y2="628" stroke="#08786f" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="121,628 130,623 130,633" fill="#08786f"/>
+  <text x="278" y="622" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">末有效 SSE 帧回传</text>
 
-  <line x1="555" y1="789" x2="455" y2="789" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ime-arr-t)"/>
-  <text x="505" y="782" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">经网关回传</text>
+  <rect x="134" y="636" width="290" height="24" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="279" y="653" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">停表 客户端 E2EL（跳纯 usage）</text>
 
-  <rect x="458" y="798" width="210" height="22" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <rect x="461" y="801" width="32" height="16" rx="3" fill="#b54237"/>
-  <text x="477" y="813" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">停表</text>
-  <text x="498" y="813" font-size="12" font-weight="700" fill="#8f3229">客户端 E2EL（跳纯 usage）</text>
+  <!-- ==================== PART (b): BOTTOM VERIFICATION LEDGER (y=684..902) ==================== -->
+  <line x1="16" y1="680" x2="864" y2="680" stroke="#b9bec5" stroke-width="1"/>
+
+  <!-- Left Card: L1-L5 Nested Boundary Ladder -->
+  <rect x="16" y="692" width="424" height="210" rx="8" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.3"/>
+  <text x="30" y="718" font-size="15" font-weight="700" fill="#111315">(b1) 五层首响口径速查（L1 → L5 嵌套）</text>
+  <line x1="30" y1="728" x2="426" y2="728" stroke="#d5d8de" stroke-width="1"/>
+
+  <text x="30" y="754" font-size="14.5" font-weight="700" fill="#4e555e">L1 TTFB</text>
+  <text x="148" y="754" font-size="14.5" font-weight="400" fill="#111315">发 HTTP → 收响应首字节（不等出词）</text>
+
+  <text x="30" y="786" font-size="14.5" font-weight="700" fill="#3658d8">L2 引擎 TTFT</text>
+  <text x="148" y="786" font-size="14.5" font-weight="400" fill="#111315">arrival → 前端收首词批（API 墙钟）</text>
+
+  <text x="30" y="818" font-size="14.5" font-weight="700" fill="#08786f">L3 压测 TTFT</text>
+  <text x="148" y="818" font-size="14.5" font-weight="400" fill="#111315">实发 → 首个有效 choices 流式帧</text>
+
+  <text x="30" y="850" font-size="14.5" font-weight="700" fill="#965600">L4 TTFC</text>
+  <text x="148" y="850" font-size="14.5" font-weight="400" fill="#111315">回车 → 屏幕首可见字（含 UTF-8）</text>
+
+  <text x="30" y="882" font-size="14.5" font-weight="700" fill="#8036a7">L5 TTFA</text>
+  <text x="148" y="882" font-size="14.5" font-weight="400" fill="#111315">回车 → &lt;/think&gt; 后首正式答案词</text>
+
+  <!-- Right Card: EngineCore Monotonic 6-Metric Verification -->
+  <rect x="454" y="692" width="410" height="210" rx="8" fill="#ebeef9" fill-opacity="0.45" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="468" y="718" font-size="15" font-weight="700" fill="#3658d8">(b2) EngineCore 单调钟 6 项账目</text>
+  <line x1="468" y1="728" x2="850" y2="728" stroke="#b9bec5" stroke-width="1"/>
+
+  <text x="468" y="754" font-size="14.5" font-weight="400" fill="#111315">• queue_time = 20 − 0 = 20 ms（仅首排）</text>
+  <text x="468" y="786" font-size="14.5" font-weight="400" fill="#111315">• prefill_time = 100 − 20 = 80 ms</text>
+  <text x="468" y="818" font-size="14.5" font-weight="600" fill="#8f3229">• decode_time = 200 − 100 = 100 ms（含抢占）</text>
+  <text x="468" y="850" font-size="14.5" font-weight="400" fill="#111315">• inference_time = 200 − 20 = 180 ms（含等）</text>
+  <text x="468" y="882" font-size="14.5" font-weight="700" fill="#3658d8">• ITL = 100 ms（1 批 3 词）≠ TPOT 33.33 ms</text>
 </svg>

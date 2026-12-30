@@ -2,7 +2,7 @@ mode: native-svg
 id: pd-fig-nixl-lease-and-reroute
 caption: >-
   上游 NIXL 默认给 P 的源块 30 秒初始租约，每次心跳取原到期时间与心跳后 20 秒中的较晚值。跨轮复用另有两只钟，代理记住路由 450 秒，旧 D 保留块 480 秒。图中读前 5 秒余量对应 v0.34.0。
-size: [1160, 640]
+size: [880, 796]
 pins:
   - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L82-L90
     symbols: [_kv_lease_duration, _heartbeat_interval]
