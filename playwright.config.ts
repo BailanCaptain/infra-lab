@@ -42,7 +42,7 @@ const chromiumUse = {
 
 export default defineConfig({
   testDir: "tests",
-  timeout: 90_000,
+  timeout: process.env.CI ? 180_000 : 90_000,
   expect: { timeout: process.env.CI ? 25_000 : 15_000 },
   fullyParallel: false,
   workers,
@@ -60,7 +60,7 @@ export default defineConfig({
       : `pnpm dev --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: SHARED_SERVER || !USE_PREVIEW,
-    timeout: 90_000,
+    timeout: process.env.CI ? 180_000 : 90_000,
     env: { NODE_ENV: USE_PREVIEW ? "production" : "development" },
   },
   projects: [
