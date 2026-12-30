@@ -58,7 +58,7 @@ const MODEL_DEVICE_SPECS = {
     deviceWord: 'Rank',
     memoryKind: '高速内存',
     splitAxis: 'none',
-    dieCentersZ: [-0.05],
+    dieCentersZ: [-0.02],
     splitThreshold: 0,
     centerX: 0,
     footprintW: 0.4,
@@ -118,9 +118,10 @@ export function resolveDeviceAnchor(modelKey, slotIndex, deviceIndex, topY, opts
   const footprintD = embedded ? spec.embeddedFootprintD : spec.footprintD;
   const maxSlabH = computeProportionalSlabMaxH(footprintW, footprintD);
 
-  const lx = spec.centerX;
+  const packageCenter = spec.deviceKind === 'package' ? opts.ihs : null;
+  const lx = packageCenter?.x ?? spec.centerX;
   const ly = (Number.isFinite(topY) ? topY : 0.62) + spec.clearPlanePadY;
-  const lz = spec.dieCentersZ[dIdx];
+  const lz = packageCenter?.z ?? spec.dieCentersZ[dIdx];
 
   // Communication port relative to colGroup origin (sits neatly on pedestal edge)
   const portZ = isPcie
@@ -172,7 +173,7 @@ export function pickDeviceIndexOnPart(modelKey, localPoint, deviceCount = 2) {
 
 /**
  * Architectural Clay (Porcelain) & Anodized Basalt (Night) material palette.
- * Calibrated across both Atlas servers, the 3000, and the two 950 teaching carriers.
+ * Calibrated across the Atlas servers, the legacy 3000 and both 950 packages.
  */
 export const DEPLOY_CLAY_PALETTE = {
   porcelain: {
@@ -239,7 +240,6 @@ function cloneAndSnapshotMeshMaterial(mesh) {
         mesh.userData.ownMat = true;
       }
       mesh.userData.deployMatCloned = true;
-      mesh.userData.ownGeo = false;
       mesh.userData.origClaySnapshots = mesh.material.map((m) => captureMatSnapshot(m));
     }
     return;
@@ -250,7 +250,6 @@ function cloneAndSnapshotMeshMaterial(mesh) {
       mesh.userData.ownMat = true;
     }
     mesh.userData.deployMatCloned = true;
-    mesh.userData.ownGeo = false;
     mesh.userData.origClaySnapshot = captureMatSnapshot(mesh.material);
     if (mesh.userData.origEmissive === undefined && mesh.material.emissive) {
       mesh.userData.origEmissive = mesh.material.emissive.getHex();

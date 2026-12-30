@@ -440,30 +440,32 @@ export function viewerDeployment(session) {
   return { ...session, targetModel: pool.targetModel, pool };
 }
 
+export const is950Model = key => key === "ascend-950dt" || key === "ascend-950pr";
+
 function ascend950(sku) {
   const pr = sku === "950PR";
   const count = pr ? 8 : 4;
   const bandwidth = pr ? "1.6 TB/s" : "4 TB/s";
   return {
     vendor: "ascend",
-    short: `昇腾 ${sku}`,
-    name: `昇腾 ${sku} 架构节点`,
-    tag: `UMA · ${count} 个内存模块`,
-    badge: "白皮书架构 · 教学机箱",
+    short: pr ? "昇腾 950PR" : "昇腾 950",
+    name: `昇腾 ${sku} · NPU 计算刀片`,
+    tag: "44OU 液冷计算柜 · 1OU 刀片",
+    badge: "1OU · 液冷刀片",
     slots: 8,
     chip: "NPU",
-    moduleNav: "950 示意模组",
-    accelSummary: `8 颗 ${sku} 的教学载体`,
+    moduleNav: "NPU 模组",
+    accelSummary: `4 组双模组 · 8 颗 ${sku}`,
     accelNodeLabel: `昇腾 ${sku} ×8（示例）`,
     interconnectShort: "单芯片支持 18 个可复用 UB 端口",
-    netShort: "机箱互联示意",
-    netSub: "不指定外部接口数量",
-    psuSub: "教学机箱供电示例",
-    serverDesc: "用这台 4U 教学机箱观察八个设备如何分担计算。机箱外形、散热方案和面板接口按示意绘制。",
+    netShort: "正交互联",
+    netSub: "4 个 Phoenix 接口",
+    psuSub: "柜内母排供电",
+    serverDesc: "一块 NPU 刀片占 1 OU，四组双模组各共用一块液冷板。",
     insideDesc: `每颗 ${sku} 含 2 个 AI Die、2 个 IO Die 和 ${count} 个高速内存模块。选择任一模组查看封装。`,
     dieTitle: `昇腾 ${sku} 白皮书 UMA 封装示意`,
     describe(plan) {
-      const memory = pr ? "128 GB" : plan?.cardGiB === 144 ? "144 GB" : "144 / 96 GB";
+      const memory = pr ? "128 GB" : "96 GB";
       const legacy = !pr && plan?.cardGiB === 128;
       return {
         memory,

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fabricCallouts } from "./pod-fabric.js";
 
 const unitScale = new THREE.Vector3(1, 1, 1);
 const separation = .96;
@@ -193,7 +194,7 @@ function moduleLabels(focus, source) {
       anchor:o,point:new THREE.Vector3(0,.08,.33),
       jump:o.userData.kind==="npu"?{part:source.children.find(part=>part.name===o.name)}:null,
       title:o.userData.kind==="cooler"?"共用液冷板":"NPU"+o.userData.module,
-      sub:o.userData.kind==="cooler"?"覆盖两颗 950DT":"Slot ID "+o.userData.slot,
+      sub:o.userData.kind==="cooler"?"覆盖两颗 "+source.parent.userData.sku:"Slot ID "+o.userData.slot,
       side:i%2,
     }));
   }
@@ -239,7 +240,10 @@ export function createFocusLabels(ctx, follow) {
     fixed = [];
     if (ctx.pod) {
       meshes.push(...ctx.pod.targets);
-    } else if(ctx.level===2 && ctx.rootEl.dataset.pod) {
+    } else if(ctx.fabric && (ctx.level===1||ctx.level===2)) {
+      fixed=fabricCallouts(ctx.parts);
+      meshes.push(...ctx.pickables);
+    } else if(ctx.level===2 && ctx.rootEl.dataset.pod && !ctx.isDeployOverlayActive()) {
       fixed=computerLabels(ctx);
       meshes.push(...ctx.pickables);
     } else {
@@ -272,9 +276,11 @@ export function createFocusLabels(ctx, follow) {
     const {camera} = ctx.runtime;
     const top = hud + (ctx.plate ? 53 : 8);
     if (ctx.plate) ctx.$("#local-switch").style.top = (hud+9)+"px";
-    const rows = ctx.pod ? ctx.pod.annotations(camera.position.z < 0) : ctx.plate ? ctx.plate.annotations(ctx.localSpread) : fixed;
+    const rows = ctx.pod ? ctx.pod.annotations(camera.position.z < 0)
+      : ctx.fabric && ctx.level<=2 ? fabricCallouts(ctx.parts,camera.position.z<0,ctx.level===1)
+      : ctx.plate ? ctx.plate.annotations(ctx.localSpread) : fixed;
     const gap = Math.min(48, (h-top)/3);
-    const subject = ctx.pod?.root ?? (ctx.level===2?ctx.server:ctx.focused);
+    const subject = ctx.pod?.root ?? (ctx.level<=2?ctx.server:ctx.focused);
     if (!subject) return;
     camera.updateMatrixWorld();
     subject.updateWorldMatrix(true,true);

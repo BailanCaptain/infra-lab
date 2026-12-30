@@ -3,7 +3,7 @@ import {NVL_CONTACTS,PCIE_CONTACT} from './model-catalog.js';
 
 export const NS='http://www.w3.org/2000/svg';
 
-export const ASCEND_KEYS=['atlas-800t-a2','atlas-800i-a3','atlas-800-3000','ascend-950dt','ascend-950pr'];
+export const ASCEND_KEYS=['atlas-800t-a2','atlas-800i-a3','ascend-950dt'];
 export const NVIDIA_KEYS=['dgx-h100','dgx-b200','gb200-nvl72','h100-nvl-pcie'];
 
 export const DIE_FLOW_MODES=['off','decode','l2','interconnect'];

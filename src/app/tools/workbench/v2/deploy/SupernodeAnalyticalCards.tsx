@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   type CollectiveKind,
@@ -5,42 +6,62 @@ import {
   type SupernodeCard,
 } from "@/sim/modelspec/supernodeCards";
 
-function DomainDetails({ card }: { card: SupernodeCard }) {
+const comparisonTitle = "超节点互联对比";
+const architecture950 =
+  "https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/昇腾950%20NPU架构白皮书.pdf#page=15";
+
+function DomainDetails({ card, standalone }: { card: SupernodeCard; standalone: boolean }) {
   if (card.id === "cloudmatrix-384")
     return (
       <>
         <p>
-          {card.logicalDies} 个 {card.architecture} 逻辑 Die 在同一 UB-Mesh 域内互联，大规模专家并行参考上限为
-          EP{card.maxEp}。
+          48 个节点各装 8 颗昇腾 910C，共 384 颗。每颗有两个计算晶粒，各配 64 GB 内存，带宽最高{" "}
+          <span>{card.hbmBandwidthGBs / 1000} TB/s</span>。
         </p>
+        <p>每个晶粒通过 7 条 224 Gbit/s 链路接入灵衢总线（UB）。两个晶粒合计单向 392 GB/s。</p>
         <p>
-          每个 Die 配备 {card.hbmGiBPerDie} GiB HBM，内存带宽 {card.hbmBandwidthGBs / 1000} TB/s。
+          <a href="https://arxiv.org/pdf/2506.12708v2#page=11" target="_blank" rel="noreferrer">
+            华为云论文
+          </a>
+          中的 EP{card.maxEp} 用了 20 个节点、320 个计算晶粒。
         </p>
-        <p>链路按单 Die 的 {card.fabric} 双向参考值计算。</p>
       </>
     );
   return (
     <>
-      {card.devices.map((x) => (
-        <p key={x.name}>
-          <strong>
-            {x.role} · {x.name}
-          </strong>
-          <br />
-          {x.memory} {x.gb} GB / {x.gib} GiB · {(x.hbmBandwidthGBs / 1000).toFixed(1)} TB/s
+      {standalone ? (
+        <p>
+          <a href="https://www.hiascend.com/hardware/cluster?tag=900ai" target="_blank" rel="noreferrer">
+            液冷超节点
+          </a>
+          的 16 个计算柜共装 1,024 颗昇腾 950DT。每颗配备 96 GB 内存，内存带宽最高 4 TB/s。单柜双向互联上限为{" "}
+          <span>64 × 1.68 TB/s</span>。
         </p>
-      ))}
-      <p>
-        {card.fabric} · {card.lanes}×{card.laneGbps} Gbps · {card.ports} 个端口
-        <br />
-        {card.sharedPorts.map((p) => (
-          <span key={p.interface}>
-            {p.interface} 共享 {p.ports} 个端口
+      ) : (
+        card.devices.map((x) => (
+          <p key={x.name}>
+            <strong>
+              {x.role} · {x.name}
+            </strong>
             <br />
-          </span>
-        ))}
+            {x.memory} {x.gb} GB / {x.gib} GiB · {(x.hbmBandwidthGBs / 1000).toFixed(1)} TB/s
+          </p>
+        ))
+      )}
+      <p>
+        本次按{" "}
+        <a href={architecture950} target="_blank" rel="noreferrer">
+          950 架构白皮书表 3-1
+        </a>
+        的单芯片峰值计算。{card.ports} 个 <span>UB 2.0</span> 端口共 {card.lanes} 条通道，每条最高{" "}
+        <span>{card.laneGbps} Gbit/s</span>。
       </p>
-      <p>{card.capabilities.join(" · ")}</p>
+      <p>
+        <span>{card.sharedPorts[0].interface}</span> 与 UB 共享 {card.sharedPorts[0].ports} 个端口。
+        <br />
+        <span>{card.sharedPorts[1].interface}</span>（双向）与 UB 共享 {card.sharedPorts[1].ports} 个端口。
+      </p>
+      {!standalone && <p>{card.capabilities.join(" · ")}</p>}
     </>
   );
 }
@@ -51,6 +72,8 @@ export function SupernodeAnalyticalCards({ standalone = false }: { standalone?: 
   const [ranks, setRanks] = useState(8);
   const [kind, setKind] = useState<CollectiveKind>("all-reduce");
   const envelope = computeSupernodeEnvelope(payload, kind, ranks);
+  const sentMiB = envelope.bytesPerRank / 2 ** 20;
+  const displayedMiB = sentMiB.toFixed(3);
   const longest = Math.max(...envelope.domains.map((d) => d.idealTransferFloorMs));
   return (
     <>
@@ -58,14 +81,14 @@ export function SupernodeAnalyticalCards({ standalone = false }: { standalone?: 
         className="sn-trigger"
         type="button"
         aria-haspopup="dialog"
-        aria-label="SuperNode 对比 (analytical)"
         onClick={() => dialog.current?.showModal()}
       >
-        SuperNode 对比{standalone && <span>analytical</span>}
+        <ArrowLeftRight size={16} aria-hidden="true" />
+        {comparisonTitle}
       </button>
-      <dialog className="sn-dialog" ref={dialog} aria-label="SuperNode 对比">
+      <dialog className="sn-dialog" ref={dialog} aria-label={comparisonTitle}>
         <div className="sn-heading">
-          <strong>超节点互联对比</strong>
+          <strong>{comparisonTitle}</strong>
           <button type="button" onClick={() => dialog.current?.close()}>
             关闭
           </button>
@@ -91,7 +114,7 @@ export function SupernodeAnalyticalCards({ standalone = false }: { standalone?: 
             </select>
           </label>
           <label>
-            参与 Rank
+            参与 Rank 数
             <select value={ranks} onChange={(e) => setRanks(Number(e.target.value))}>
               {[2, 4, 8, 16, 32, 64, 128, 256, 320, 384].map((v) => (
                 <option key={v}>{v}</option>
@@ -103,26 +126,35 @@ export function SupernodeAnalyticalCards({ standalone = false }: { standalone?: 
           {envelope.domains.map(({ card, oneWayGBs, idealTransferFloorMs }) => (
             <article key={card.id}>
               <div className="sn-name">
-                <strong>{card.name}</strong>
-                <span>{card.provenance}</span>
+                <strong>
+                  {standalone && card.id === "ascend-950-superpod" ? "Atlas 950 SuperPoD" : card.name}
+                </strong>
+                <span>{standalone ? "理论估算" : card.provenance}</span>
               </div>
               <p>
-                双向 {card.bidirectionalGBs} GB/s · 单向上限 {oneWayGBs} GB/s
+                <strong>
+                  每个 Rank 对应{card.id === "cloudmatrix-384" ? "一个 910C 计算晶粒" : "一颗昇腾 950 芯片"}
+                </strong>
+                <br />
+                双向峰值 <b>{card.bidirectionalGBs} GB/s</b> · 单向上限 <b>{oneWayGBs} GB/s</b>
               </p>
               <div className="sn-result">
-                理想传输下界 <output>{(idealTransferFloorMs * 1000).toFixed(2)} μs</output>
+                传输时间下界 <output>{(idealTransferFloorMs * 1000).toFixed(2)} μs</output>
               </div>
-              <div className="sn-track">
-                <div style={{ width: (100 * idealTransferFloorMs) / longest + "%" }} />
+              <div className="sn-track" aria-hidden="true">
+                <div style={{ width: `${(100 * idealTransferFloorMs) / longest}%` }} />
               </div>
-              <DomainDetails card={card} />
+              <DomainDetails card={card} standalone={standalone} />
             </article>
           ))}
         </div>
         <div className="sn-notes">
           <strong>
-            每 Rank 发送 {payload} MiB × {envelope.passes} × {ranks - 1}/{ranks} ={" "}
-            {(envelope.bytesPerRank / 2 ** 20).toFixed(3)} MiB
+            每个 Rank 发送{" "}
+            <b>
+              {payload} MiB × {envelope.passes} × {ranks - 1}/{ranks}{" "}
+              {Number(displayedMiB) === sentMiB ? "=" : "≈"} {displayedMiB} MiB
+            </b>
           </strong>
           <p>
             {kind === "all-gather"

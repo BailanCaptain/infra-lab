@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { addComputePanel, envelopes, liquidCouplings, liquidDrawers, liquidPorts } from "./cabinet-bank.js";
+import { addComputePanel, envelopes, liquidCouplings, liquidDrawers, liquidPorts, phoenixOffsets } from "./cabinet-bank.js";
 import { addDisposableMesh, addInstancedBoxes } from "./level-builders.js";
 
 // Installed equipment uses mm, just as in cabinet-bank. Convert once at the
@@ -11,7 +11,7 @@ const sides = [-1, 1];
 const offsets = (n, step) => Array.from({length:n}, (_, i) => (i - (n-1)/2)*step);
 const childOf = (root, kind) => root.children.find(n => n.userData.kind === kind);
 
-function part(parent, name, kind, label, description, at, travel, data) {
+export function part(parent, name, kind, label, description, at, travel, data) {
   const group = new THREE.Group();
   group.name = name;
   group.position.set(...at.map(dm));
@@ -22,7 +22,7 @@ function part(parent, name, kind, label, description, at, travel, data) {
 
 // Each movable part owns its own instance batches. Small components such
 // as fasteners and combs do not turn into thousands of separate draw calls.
-function workshop(template, resources) {
+export function workshop(template, resources) {
   const finishes = new Map();
   const pieces = new Map();
   template.traverse(o => {
@@ -294,7 +294,7 @@ function bladeBack(root,kit) {
   const {boxes,resources} = kit;
   const tray = part(root,"Blade-tray","bus","高速线缆托架",
     "四个 Phoenix 接头与柜内互联刀片盲插。SHLM 连接管理链路。由背面看，右侧延伸的供电接头接到机柜母排。",
-    [0,22,-390],[0,0,-90],{exterior:true});
+    [0,22,-390],[0,0,-90],{exterior:true,panelSide:-1,ports:phoenixOffsets.map(x=>[dm(x),0,0])});
   boxes(tray,"carbon",[0,-8,38,420,23,48]);
   addComputePanel(tray,resources,"mates");
   // Separate management, coolant and power from the data connector planes.
@@ -455,13 +455,14 @@ function npuBlade(root,kit) {
     for(const dx of offsets(5,8))boxes(root,"contact",[x+dx,13,-103,4,3,442]);
   }
   bladeFront(root,kit);
-  const modules = [...pieces.values()].filter(o=>o.userData.variant==="950dt");
+  const sku=root.userData.sku;
+  const modules = [...pieces.values()].filter(o=>o.userData.variant===sku.toLowerCase());
   for (let i=0;i<4;i++) {
     const x = i%2===0?-122:88;
     const z = i<2?-171:84;
     const first = 2*i+1;
     const pair = part(root,"2P-"+(i+1),"board","2P 组 "+(i+1)+" · NPU"+first+" / "+(first+1),
-      "两个 HiAM 模组各含一颗 950DT，拆开后可以看到一块液冷散热器的两个接触面。组内排位为示意。",
+      "两个模组各含一颗 "+sku+"，拆开后可以看到一块液冷散热器的两个接触面。组内排位为示意。",
       [x,14,z], [i%2?41:-41,i<2?74:44,i<2?-28:19], {pair:i+1});
     for (const [j,dx] of [-50,50].entries()) {
       const number = first+j, slot=number-1;
@@ -471,16 +472,16 @@ function npuBlade(root,kit) {
       // 46.5 mm blade and must not come along in either focus or die views.
       unit.remove(childOf(unit,"cooler"));
       unit.position.set(dm(dx),0,0);
-      unit.name = "DT-NPU"+number;
+      unit.name = sku.slice(3)+"-NPU"+number;
       Object.assign(unit.userData,{
         module:number, slot, sharedCooling:true, travel:[0,.32,0],
-        label:"NPU"+number+" · 950DT",
-        description:"NPU"+number+" 对应本刀片的 Slot ID "+slot+"。每个 HiAM 模组集成一颗 950DT，两个模组共用一个液冷散热器。",
+        label:"NPU"+number+" · "+sku,
+        description:"NPU"+number+" 对应本刀片的 Slot ID "+slot+"。每个模组集成一颗 "+sku+"，两个模组共用一个液冷散热器。",
       });
       pair.add(unit);
     }
     const cold = part(pair,"DT-plate-"+(i+1),"cooler","2P 共用液冷板",
-      "一块液冷散热器覆盖两颗 950DT。", [0,17.1,0],[0,126,0]);
+      "一块液冷散热器覆盖两颗 "+sku+"。", [0,17.1,0],[0,126,0]);
     for (const dx of [-50,50]) {
       solid(cold,"copper",dx,1.5,-2,61,3,68,1);
       solid(cold,"skin",dx,7,0,87,6,127);
@@ -524,7 +525,10 @@ export function buildPodComputer(spec, template, resources, bladeType="npu") {
   if (blade) {
     bladeShell(root,kit);
     if(cpu)cpuBlade(root,kit);
-    else npuBlade(root,kit);
+    else {
+      root.userData.sku=spec.componentModel==="ascend-950pr"?"950PR":"950DT";
+      npuBlade(root,kit);
+    }
   } else liquidNode(root,kit);
   kit.flush();
   return root;

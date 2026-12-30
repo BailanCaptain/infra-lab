@@ -61,6 +61,10 @@ export const SUPERPODS = {
 // Reserve a 1U cable space above each 2U LingQu 630 V1 chassis.
 export const A3_EXAMPLE = {
   key: "atlas-800i-a3", name: "Atlas 800I A3 超节点",
+  componentModel: "atlas-800i-a3",
+  source: "https://e.huawei.com/cn/documents/products/computing/5f99170196404c5f90a7d0638c613652",
+  sourceLabel: "800I A3 白皮书 · 图 1-3、2-1、4-2",
+  productUrl: "https://e.huawei.com/cn/products/computing/ascend/atlas-800i-a3",
   // Cabinet pitch leaves clearance beside the 626 mm roof of cabinet-42u.glb.
   // A3 rows read their actual mount heights and front plane from that GLB.
   width: 640, height: 2000, depth: 1120, units: 42, pitch: 44.45, unit: "U",
@@ -115,11 +119,13 @@ export function podLocation(key, params) {
     const n = Number(params.get(field));
     return Number.isInteger(n) && n >= 1 && n <= max ? n : fallback;
   };
-  const blade = key === "atlas-950" ? (params.get("blade") === "cpu" ? "cpu" : "npu") : undefined;
-  const level = Math.min(number("level", 4, 0), blade === "cpu" ? 3 : 4);
-  if (!level && !params.has("rack")) return null;
-  const selected = {type:"compute", index:number("rack", spec.wings*2)-1};
-  const devices = spec === A3_EXAMPLE ? spec.compute : rackDevices(spec,"compute");
+  const fabric = params.get("rackView") === "fabric";
+  const blade = fabric ? (key === "atlas-950" ? "link" : "lingqu")
+    : key === "atlas-950" ? (params.get("blade") === "cpu" ? "cpu" : "npu") : undefined;
+  const level = Math.min(number("level", 4, 0), fabric ? 2 : blade === "cpu" ? 3 : 4);
+  if (!fabric && !level && !params.has("rack")) return null;
+  const selected = {type:fabric?"fabric":"compute", index:number("rack", fabric ? spec.middle : spec.wings*2)-1};
+  const devices = spec === A3_EXAMPLE && !fabric ? spec.compute : rackDevices(spec,selected.type);
   const index = number("device",devices.length)-1;
   const module = blade === "cpu" ? (params.get("processor")==="1"?2:1) : number("module",8);
   return {spec,selected,device:devices[index],index,level,module,blade,plane:number("plane",7)-1};

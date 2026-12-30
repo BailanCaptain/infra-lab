@@ -86,7 +86,7 @@ export function buildSuperpod(spec, resources, selected = null) {
     blade:spec.key==="atlas-950" && selected?.type==="compute"?"npu":undefined,
     device: null,
     unmount(index, kind="npu") {
-      const slot = devices[index].slots.find(s=>s.part==="node" || s.part===kind);
+      const slot = devices[index].slots.find(s=>s.part==="node" || s.part===kind || selected.type==="fabric");
       releaseTray(slot);
       highlights.visible=false;
       const [height,,depth] = envelopes[slot.part];
@@ -128,13 +128,12 @@ export function buildSuperpod(spec, resources, selected = null) {
           hoverBox: { anchor: root, center, size },
         };
       }
-      const canExtract = selected.type === "compute";
       const name = item.label + (bladeType[blade] ? " · " + bladeType[blade] + " 刀片" : "") + ` (${unitSlot})`;
       return {
         device: deviceIndex,
         blade,
-        extract: canExtract,
-        hoverText: name + (canExtract ? " · 单击抽出拆解 →" : item === this.device ? " · 取消定位" : " · 点击定位"),
+        extract: true,
+        hoverText: name + " · 单击抽出拆解 →",
         hoverBox: { anchor: root, center, size },
       };
     },
@@ -205,19 +204,25 @@ export function buildSuperpod(spec, resources, selected = null) {
         return label(0, title, sub, point, side);
       };
       const a5 = spec.key === "atlas-950";
-      if (this.device && !rear) {
+      if (this.device && (!rear || selected.type==="fabric")) {
         const { slots, label: name } = this.device;
         return slots.map(slot => {
           const side = slot.part === "npu" ? 1 : 0;
-          const point = new THREE.Vector3(side ? 118 : -118, slotCenter(spec,slot), faceDepth(spec) + 14);
+          const point = new THREE.Vector3(side ? 118 : -118, slotCenter(spec,slot),
+            rear ? rearDepth(spec,selected.type,slot.part)-14 : faceDepth(spec)+14);
           const title = bladeType[slot.part] ? bladeType[slot.part] + " 刀片" : name;
           const shared = slot.part === "io" ? " · 供 4 个节点共用" : "";
           const pin=label(0, title, slotName(slot,spec.unit) + shared, point, side);
-          if(selected.type==="compute"&&slot.part!=="io")pin.jump={device:devices.indexOf(this.device),blade:slot.part};
+          if(slot.part!=="io")pin.jump={device:devices.indexOf(this.device),blade:slot.part};
           return pin;
         });
       }
       if (selected.type === "fabric") {
+        if (spec.key === "atlas-800i-a3") return [
+          pin("lingqu", 9, "LingQu 630 V1 × 14", rear ? "风扇与双电源" : "每台 48 个光口", 1, 97),
+          rear ? pin("lingqu", 4, "管理板", "与电源分列两侧", 0, 188)
+            : pin("guide", 4, "理线框 × 14", "每台上方预留 1U", 0),
+        ];
         return a5 ? [
           pin("power", 0, "电源框", "6 个电源模块", 0),
           pin("link", 2, "灵衢互联设备 × 4", rear ? "共 512 个光口" : "每台 6 个风扇", 1, 107, 53),
@@ -248,7 +253,7 @@ export function buildSuperpod(spec, resources, selected = null) {
         pin("power", 1, "电源框 × 3", "共 18 个电源模块", 0),
         ...(rear ? [pin("npu", 4, "灵衢互联刀片 × 4", "后插 · 每片 2 个平面", 1, 135)] : [
           pin("cpu", 5, "CPU 计算刀片 × 8", "单片 2 颗鲲鹏 950", 1),
-          pin("npu", 4, "NPU 计算刀片 × 8", "单片 8 颗 950DT", 0),
+          pin("npu", 4, "NPU 计算刀片 × 8", spec.componentModel==="ascend-950pr"?"单片 8 个模组位":"单片 8 颗 950DT", 0),
           pin("io", 0, "灵衢 IO 转换刀片 × 2", "13、27 OU", 1),
         ]),
       ];
@@ -258,6 +263,7 @@ export function buildSuperpod(spec, resources, selected = null) {
 
 export function renderSuperpod($, pod, focus) {
   const { spec, selected } = pod;
+  const pr = spec.componentModel === "ascend-950pr";
   const { height, width, depth, units, unit, fabricName, wings, middle, chip } = spec;
   const a5 = spec.key === "atlas-950";
   const type = selected?.type ?? "row";
@@ -265,12 +271,13 @@ export function renderSuperpod($, pod, focus) {
   const capacity = a5 ? "1,024" : "384";
   const total = wings * 2 + middle;
   const role = selected ? rackName(spec,type) + " " + serial(selected.index) : "整组机柜";
-  const name = a5 ? "Atlas 950" : "Atlas 900 A3";
+  const example = spec.key === "atlas-800i-a3";
+  const name = a5 ? "Atlas 950" : example ? "800I A3" : "Atlas 900 A3";
   const title = selected ? name + " · " + role : spec.name;
   const cooling = a5 ? "计算柜和灵衢互联柜都采用液冷。" : "计算柜采用液冷，总线设备柜采用风冷。";
-  const intro = a5
+  const intro = pr ? "950PR 仅采用芯片参数，机柜和刀片沿用 Atlas 950 作示意。" : a5
     ? "每个计算柜有 8 块 NPU 计算刀片，每块搭载 8 颗 950DT。"
-    : "每个计算柜有 4 台 8U 计算节点，每台搭载 8 个昇腾 910 模组。";
+    : example ? "每柜示例安装 3 台 10U 服务器。" : "每个计算柜有 4 台 8U 计算节点，每台搭载 8 个昇腾 910 模组。";
   const interconnect = a5
     ? "每个灵衢互联柜有 4 台互联设备，连接各计算柜背面的灵衢互联刀片。"
     : "每个总线设备柜配置 14 台 LingQu 630 V1。图中采用 1U 理线框配置。";
@@ -289,12 +296,15 @@ export function renderSuperpod($, pod, focus) {
   ]) : (a5 ? [
     ["灵衢互联设备", "4 台"], ["800G 光口", "512 个"], ["电源模块", "6 个"], ["整组互联设备", "16 台"],
   ] : [
-    ["LingQu 630 V1", "14 × 2U"], ["理线框", "7 × 1U"], ["每台光口", "48 个"], ["整组总线设备", "56 台"],
+    ["LingQu 630 V1", "14 × 2U"], ["理线框", example ? "14 × 1U" : "7 × 1U"], ["每台光口", "48 个"], ["整组总线设备", "56 台"],
   ]);
   $("#facts").innerHTML = rows.map(([k,v]) => "<div><small>" + k + "</small><b>" + v + "</b></div>").join("");
-  $("#boundary").textContent = "单柜高 × 宽 × 深为 " + [height, width, depth].join(" × ") +
-    " mm。图中省略可选柜门。" + (a5 ? "刀片位置按 950 白皮书表 4-6。整排位置和接口间距为示意，背面省略管线和供电母排。"
-      : "柜位按 900 A3 白皮书图 4-2、5-2，选装 GE 交换机，管路和线缆省略。");
+  $("#boundary").textContent = example
+    ? "按 800I A3 白皮书图 2-1 的 7 平面组网，示例每平面在本柜放 2 台。42U 柜数、理线框及柜位仅作教学示意。"
+    : "单柜高 × 宽 × 深为 " + [height, width, depth].join(" × ") + " mm。省略可选柜门。" +
+      (a5 ? "950 白皮书表 4-6、5-15 与第 10、11 章。互联设备具体柜位、管线与接口间距为示意。"
+      : "900 A3 白皮书图 4-2、5-2。选装 S5736-S48T4XC，管线为示意。");
+  if (pr) $("#boundary").textContent += "此处不代表已发布的 950PR 整机配置。";
   $("#source").href = spec.source;
   $("#source").textContent = spec.sourceLabel + " ↗";
   const suffix = pod.resume ? " " + serial(pod.resume.rack) : "";
@@ -329,19 +339,26 @@ export function renderSuperpod($, pod, focus) {
       id: "level:3",
       code: "04",
       label: "NPU 模组与冷板拆解",
-      sub: a5 ? "单颗 950DT HiAM 模组 · 96 GB 高速内存" : "对置昇腾 910 模组与抽屉共用液冷板",
+      sub: pr ? "950PR 芯片示意 · 128 GB 高速内存" : a5 ? "单颗 950DT HiAM 模组 · 96 GB 高速内存" : "对置昇腾 910 模组与抽屉共用液冷板",
       role: "gold",
     },
     {
       id: "level:4",
       code: "05",
       label: "芯片封装与晶粒 (Die)",
-      sub: a5 ? "2 颗计算晶粒 + 2 颗通信晶粒 + 4 个内存模块" : "双逻辑设备计算区、HBM 与片上数据流",
+      sub: a5 ? `2 颗计算晶粒 + 2 颗通信晶粒 + ${pr ? 8 : 4} 个内存模块` : "双逻辑设备计算区、HBM 与片上数据流",
       role: "violet",
     },
   ];
+  const fabric = type === "fabric";
+  const path = fabric ? [
+    ...nodes.slice(0,3),
+    { id:"level:1", code:"02", label:a5?"抽出 LingQu 550L Box":"抽出 LingQu 630 V1",
+      sub:a5?"5OU · 背面 128 个 OSFP-RHS 光口":"2U · 正面 48 个 QSFP-DD 光口",role:"copper" },
+    { id:"level:2", code:"03", label:"展开内部结构", sub:a5?"双互联芯片、冷板与风扇":"双交换芯片、散热器与双电源",role:"sage" },
+  ] : nodes;
   drawDiagram($("#diagram"), {
-    title: "从超节点整列到晶粒 · 点击直达", nodes, selected: { id: type }, onPick: focus,
+    title: fabric?"从互联柜到交换芯片":"从超节点整列到晶粒 · 点击直达", nodes:path, selected: { id: type }, onPick: focus,
   });
 }
 

@@ -39,7 +39,7 @@ test("另一平台加载失败可以重试，不必刷新整个页面", async ({
   expect(attempts).toBe(2);
 });
 
-test("昇腾五款机型按需懒加载，并支持从机柜连续深入到第五层封装晶粒", async ({ page }) => {
+test("昇腾三代按需加载，950 从 44OU 计算柜连续深入到第五层封装晶粒", async ({ page }) => {
   const models: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith(".glb")) models.push(request.url().split("/").at(-1)!);
@@ -65,34 +65,55 @@ test("昇腾五款机型按需懒加载，并支持从机柜连续深入到第�
   await expect(hardware.locator("#title")).toHaveText("华为 Atlas 800I A3");
   expect(models).toContain("atlas-800i-a3.glb");
 
-  await hardware.locator('[data-model-key="atlas-800-3000"]').click();
-  await expect(hardware.locator("#loading")).toBeHidden();
-  await expect(hwRoot).toHaveAttribute("data-model", "atlas-800-3000");
-  await expect(hardware.locator("#title")).toHaveText("华为 Atlas 800 (型号 3000)");
-  expect(models).toContain("atlas-800-3000.glb");
+  await expect(hardware.locator("#modelgrid button b")).toHaveText([
+    "Atlas 800T A2",
+    "Atlas 800I A3",
+    "昇腾 950",
+  ]);
+  expect(models).not.toContain("atlas-800-3000.glb");
 
   await hardware.locator('[data-model-key="ascend-950dt"]').click();
   await expect(hardware.locator("#loading")).toBeHidden();
   await expect(hwRoot).toHaveAttribute("data-model", "ascend-950dt");
-  await expect(hardware.locator("#title")).toHaveText("昇腾 950DT 架构节点");
+  await expect(hardware.locator("#title")).toHaveText("Atlas 950 · 计算柜 01");
+  await expect(hwRoot).toHaveAttribute("data-pod", "atlas-950");
+  await expect(hardware.locator("#formfactor")).toContainText("44OU");
+  await expect(hardware.locator("#rack-device option")).toHaveCount(9);
+  await hardware.locator("#rack-drill").click();
+  await expect(hardware.locator("#title")).toContainText("NPU 计算刀片");
+  await hardware.locator("#next").click();
+  await expect(hardware.locator("#components")).toContainText("NPU8 · 950DT");
   expect(models).toContain("ascend-950dt.glb");
 
   // Enter Level 4 (封装晶粒) and verify 3D pin callouts
   await hardware.locator('[data-level="4"]').click();
   await expect(hwRoot).toHaveAttribute("data-level", "4");
-  await expect(hardware.locator("#title")).toContainText("昇腾 950DT 白皮书 UMA 封装示意");
+  await expect(hardware.locator("#title")).toContainText("昇腾 950DT · UMA 封装");
   await expect(hardware.locator("#callouts .callout-tag")).toHaveCount(4);
 
   expect(models).not.toContain("ascend-950pr.glb");
-  await hardware.locator('[data-model-key="ascend-950pr"]').click();
+  await page.goto("/#/hardware?vendor=ascend&model=ascend-950pr&level=4");
   await expect(hwRoot).toHaveAttribute("data-model", "ascend-950pr");
-  await expect(hardware.locator("#title")).toContainText("昇腾 950PR 白皮书 UMA 封装示意");
+  await expect(hardware.locator("#title")).toContainText("昇腾 950PR · UMA 封装");
+  await expect(hardware.locator("#boundary")).toContainText("机柜和刀片沿用 Atlas 950");
   await expect(hardware.locator("#callouts")).toContainText("高速内存模块 ×8");
   await expect(hardware.locator("#facts")).toContainText("1.6 TB/s");
   expect(models).toContain("ascend-950pr.glb");
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-950&rack=11&device=6&level=2");
+  await expect(hwRoot).toHaveAttribute("data-model", "atlas-950");
+  await expect(hardware.locator('[data-pod-key="atlas-950"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(hardware.locator("#drill-cabinet")).toContainText("11");
+  await expect(hardware.locator("#title")).toContainText("950DT");
   await hardware.locator('[data-model-key="ascend-950dt"]').click();
+  await expect(hwRoot).toHaveAttribute("data-level", "0");
+  await hardware.locator('[data-level="4"]').click();
   await expect(hardware.locator("#callouts")).toContainText("高速内存模块 ×4");
   await expect(hardware.locator("#facts")).toContainText("4 TB/s");
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-800-3000&level=1");
+  await expect(hwRoot).toHaveAttribute("data-model", "atlas-800-3000");
+  await expect(hardware.locator("#title")).toHaveText("华为 Atlas 800 (型号 3000)");
+  expect(models).toContain("atlas-800-3000.glb");
+  await expect(hardware.locator("#modelgrid button")).toHaveCount(3);
 });
 
 test("NVIDIA 四机型谱系按需加载并支持五层封装晶粒透视与平台记忆", async ({ page }) => {
@@ -334,6 +355,163 @@ test("A3 互联标注随窗口布局和旋转视角避开连接器", async ({ pa
   }
 });
 
+for (const [key, label, size, last] of [
+  ["atlas-800i-a3-384", "LingQu 630 V1", "42U", 14],
+  ["atlas-900-a3", "LingQu 630 V1", "47U", 14],
+  ["atlas-950", "LingQu 550L Box", "44OU", 4],
+] as const) {
+  test(`${key} 整排点选总线柜，末柜末台抽出、翻面、拆解与复位`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/#/hardware?vendor=ascend&model=${key}&level=0`);
+    const hw = page.locator(".hw-root");
+    const click = (id: string) => hw.locator(`#${id}`).click();
+    if (key === "atlas-800i-a3-384") {
+      await hw.locator("#pod-node").selectOption({ label: "48" });
+      await hw.locator("#pod-plane").selectOption({ label: "7" });
+      await expect(hw.locator("#pod-node")).toHaveValue("47");
+      await expect(hw.locator("#pod-plane")).toHaveValue("6");
+    }
+    await click("pod-front");
+    const stage = (await hw.locator("#stage").boundingBox())!;
+    const hit = (x: number, y: number) =>
+      page.mouse.click(stage.x + stage.width * x, stage.y + stage.height * y);
+    await hit(0.47, 0.55);
+    await expect(hw).toHaveAttribute("data-rack-view", "fabric");
+    await expect(hw.locator("#formfactor")).toContainText(size);
+    await expect(hw.locator("#rack-device option")).toHaveCount(last + 1);
+    await hw.locator('[data-rack-view="compute"]').click();
+    await expect(hw).toHaveAttribute("data-rack-view", "compute");
+    await hw.locator('[data-rack-view="fabric"]').click();
+    await hw.locator("#rack-index").selectOption("4");
+    await hw.locator("#rack-device").selectOption(String(last - 1));
+    await click("rearview");
+    await expect(hw.locator("#rack-device")).toHaveValue(String(last - 1));
+    await click("rack-drill");
+    await expect(hw.locator("#title")).toContainText(label);
+    await expect(hw.locator("#drill-device")).toContainText(`设备 ${last}`);
+    await expect(hw.locator("#facts")).toContainText(last === 4 ? "128 口" : "48 × 400G");
+    await expect(hw.locator('[data-level="4"]')).toBeHidden();
+    await click("rearview");
+    await expect(hw.locator("#local-pins .local-pin:visible").first()).toBeVisible();
+    await click("next");
+    await expect(hw.locator("#title")).toContainText("内部结构");
+    for (const ratio of ["0", "0.25", "1", "0.65"]) {
+      await hw.locator("#spread").fill(ratio);
+      await expect(hw.locator("#amount")).toHaveText(`${Number(ratio) * 100}%`);
+    }
+    await expect(hw.locator("#components button")).toHaveCount(8);
+    await hw.locator("#components button").filter({ hasText: /光口/ }).click();
+    await expect(hw.locator("#title")).toContainText(last === 4 ? "OSFP-RHS" : "QSFP-DD");
+    await expect(hw.locator("#boundary")).toContainText("教学示意");
+    await click("next");
+    await click("previous");
+    await click("previous");
+    await expect(hw.locator("#rack-index")).toHaveValue("4");
+    await expect(hw.locator("#rack-device")).toHaveValue(String(last - 1));
+    await click("pod-front");
+    // The same screen position can be a 1U cable guide on either A3 rack.
+    // Click the 3D face under the actual last switch's projected anchor.
+    const pin = hw.locator("#local-pins circle:visible").first();
+    await expect(pin).toBeVisible();
+    const dot = (await pin.boundingBox())!;
+    await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await expect(hw).toHaveAttribute("data-level", "1");
+    await expect(hw.locator("#drill-device")).toContainText(`设备 ${last}`);
+    await click("drill-row");
+    await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
+    if (key === "atlas-800i-a3-384") {
+      await expect(hw.locator("#pod-node")).toHaveValue("47");
+      await expect(hw.locator("#pod-plane")).toHaveValue("6");
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const [id, memory] of [
+  ["950dt-128g", 4],
+  ["950pr-128g", 8],
+] as const) {
+  test(`${id} 的八个 Rank 落在 1OU 刀片上，选末位进入相应封装`, async ({ page }) => {
+    const encoded = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        m: "qwen3-8b",
+        c: id,
+        tp: 8,
+        pp: 1,
+        dp: 1,
+        ep: 0,
+        r: 8,
+        cg: memory === 4 ? 144 : 119.21,
+        u: 0.92,
+        w: 7.629,
+        kv: 19.762,
+        rt: 3.588,
+        oom: "fits",
+      }),
+    ).toString("base64url");
+    await page.goto(`/#/hardware?vendor=ascend&model=ascend-950dt&level=2&deploy=${encoded}`);
+    const hw = page.locator(".hw-root");
+    await expect(hw.locator(".deploy-rank-tag")).toHaveCount(8);
+    await expect(hw.locator("#formfactor")).toContainText("1 OU");
+    await expect(hw.locator("#components")).toContainText("2P 组 4");
+    await hw.locator('.deploy-rank-tag[data-rank="7"]').click();
+    await hw.locator('[data-level="4"]').click();
+    await expect(hw.locator("#title")).toContainText("NPU8");
+    await expect(hw.locator("#callouts")).toContainText(`高速内存模块 ×${memory}`);
+    for (const flow of ["decode", "l2", "interconnect"]) {
+      await hw.locator(`[data-flow-mode="${flow}"]`).click();
+      await hw.locator("#dieflowscrub").fill("100");
+      await expect(hw.locator("#dieflowpct")).toHaveText("100%");
+    }
+    await hw.locator('[data-level="0"]').click();
+    await expect(hw.locator("#formfactor")).toContainText("44OU");
+    await expect(hw.locator("#deploy-labels")).toBeHidden();
+    await expect(hw.locator(".deploy-rank-tag")).toHaveCount(0);
+    if (memory === 8) await expect(hw.locator("#description")).toContainText("950PR");
+    await hw.getByTestId("deploy-rank-pill-3").click();
+    await expect(hw.locator(".deploy-rank-tag")).toHaveCount(8);
+    await hw.locator('[data-level="4"]').click();
+    await expect(hw.locator("#title")).toContainText("NPU4");
+  });
+}
+
+test("950 集群的第二个节点回到对应 44OU 槽位，从柜内再选 Rank 能直达封装", async ({ page }) => {
+  const encoded = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      m: "qwen3-32b",
+      c: "950dt-128g",
+      tp: 8,
+      pp: 1,
+      dp: 2,
+      ep: 0,
+      r: 16,
+      cg: 144,
+      u: 0.92,
+      w: 7.629,
+      kv: 19.762,
+      rt: 3.588,
+      oom: "fits",
+    }),
+  ).toString("base64url");
+  await page.goto(`/#/hardware?vendor=ascend&model=ascend-950dt&level=cluster&deploy=${encoded}`);
+  const hw = page.locator(".hw-root");
+  await expect(hw.locator("#cabinetlabel")).toContainText("44OU");
+  await expect(hw.locator("#facts")).toContainText("1OU");
+  await expect(hw.locator("#diagram")).toContainText("1OU · 8 颗 950DT");
+  await hw.getByTestId("deploy-node-pill-1").click();
+  await expect(hw.locator(".deploy-rank-tag")).toHaveCount(8);
+  await expect(hw.getByTestId("deploy-roce-exit-0")).toContainText("Phoenix");
+  await hw.locator('[data-level="0"]').click();
+  await expect(hw.locator("#rack-device")).toHaveValue("1");
+  await hw.getByTestId("deploy-rank-pill-15").click();
+  await hw.locator('[data-level="4"]').click();
+  await expect(hw.locator("#title")).toContainText("NPU8");
+});
+
 test("旧 950PR 部署链接只加载 PR 模型，八块内存与读取动画保持一致", async ({ page }) => {
   const files: string[] = [];
   page.on("request", (req) => {
@@ -385,7 +563,8 @@ test("从任意昇腾单机直接选整柜产品，计算柜和互联柜可各�
   await expect(hw.locator("#modelgrid [aria-pressed=true]")).toHaveCount(0);
   await expect(hw.locator("#title")).toHaveText("Atlas 950 SuperPoD");
   await expect(hw.locator(".dock:visible")).toHaveCount(1);
-  await expect(hw.getByRole("navigation", { name: "超节点观察范围" })).toBeVisible();
+  await expect(hw.getByRole("navigation", { name: "观察层级" })).toBeVisible();
+  await expect(hw.getByRole("navigation", { name: "超节点机柜角色切换" })).toBeHidden();
   await expect(hw.locator("#level-dock")).toBeVisible();
   await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
   await expect(hw.locator("#formfactor")).toHaveText("1,024 卡 · 20 柜");
@@ -432,11 +611,11 @@ test("从任意昇腾单机直接选整柜产品，计算柜和互联柜可各�
   await expect(hw.locator(".local-pin:visible").filter({ hasText: "GE 交换机" })).toContainText("3U · 可选");
   await expect(hw.locator("#rack-device option")).toHaveCount(15);
   await expect(hw.locator("#rack-device")).toHaveValue("-1");
-  await hw.locator('[data-model-key="ascend-950pr"]').click();
+  await hw.locator('[data-model-key="atlas-800t-a2"]').click();
   await expect(hw.locator("#pod-controls")).toBeHidden();
   await expect(hw.locator("#rack-scope")).toBeHidden();
   await expect(hw.getByRole("navigation", { name: "观察层级" })).toBeVisible();
-  await expect(hw.locator("#title")).toContainText("950PR");
+  await expect(hw.locator("#title")).toContainText("800T A2");
 });
 
 test("整柜直达链接独立加载，浏览器后退还原型号，不下载其他机型 GLB", async ({ page }) => {
@@ -602,8 +781,8 @@ for (const dt of [false, true]) {
     await click("drill-row");
     await expect(hw).toHaveAttribute("data-rack-view", "row");
     await expect(hw.locator("#drill-path")).toBeHidden();
-    await hw.locator('[data-model-key="ascend-950pr"]').click();
-    await expect(hw).toHaveAttribute("data-model", "ascend-950pr");
+    await hw.locator('[data-model-key="atlas-800t-a2"]').click();
+    await expect(hw).toHaveAttribute("data-model", "atlas-800t-a2");
     await expect(hw.locator("#source-alt")).toBeHidden();
     await expect(hw).not.toHaveAttribute("data-module", /.+/);
     expect(errors).toEqual([]);
@@ -745,6 +924,27 @@ test("900 A3 深链落在指定 ACU，K 抽屉和 A1 抽屉只进入各自的芯
   await expect(hw.locator("#rack-device option:checked")).toHaveText("计算节点 4");
   await hw.locator("#rack-drill").click();
   await expect(hw.locator("#drill-module")).toHaveValue("8");
+});
+
+test("退出 A3 组网后连续钻入，路由回传不重置刚展开的抽屉", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-800i-a3-384&level=0");
+  const hw = page.locator(".hw-root");
+  await expect(hw).toHaveAttribute("data-pod", "atlas-800i-a3");
+  // Dispatch the next steps before React can replay the level=0 navigation.
+  await hw.evaluate(async (root) => {
+    for (const button of ["#pod-exit", '[data-level="1"]', '[data-level="2"]']) {
+      root.querySelector<HTMLButtonElement>(button)!.click();
+    }
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
+  await expect(page).toHaveURL(/model=atlas-800i-a3&level=0/);
+  await expect(hw).toHaveAttribute("data-level", "2");
+  await hw.locator("#components").getByText("A2 抽屉 · LAAC", { exact: true }).click();
+  await expect(hw.locator("#local-switch")).toBeVisible();
+  await page.goBack();
+  await expect(hw).toHaveAttribute("data-pod", "atlas-800i-a3");
+  await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
 });
 
 test("统一六级尺度栏支持超节点一键直达晶粒、全层级 3D 单击钻入与静止 0.0 Hz 休眠", async ({ page }) => {

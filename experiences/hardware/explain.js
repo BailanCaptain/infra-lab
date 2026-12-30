@@ -8,37 +8,30 @@ export function hardwareDiagram(host, { level, model, spec, selected, plan, plat
   const a3 = model === "atlas-800i-a3";
   const gb = model === "gb200-nvl72";
   const accel = ["gpu", "npu"].includes(selected?.kind);
-  const rack = gb ? "48U 参考机柜" : "42U 展示机柜";
-  const unit = gb ? "计算托盘" : "整机";
+  const blade = model === "ascend-950dt" || model === "ascend-950pr";
+  const rack = blade ? "44OU 液冷计算柜" : gb ? "48U 参考机柜" : "42U 展示机柜";
+  const unit = blade ? "NPU 计算刀片" : gb ? "计算托盘" : "整机";
   let current, title, note;
   if (pod) {
     title = "384 超节点 · 从整列到晶粒";
     add("row", "384 超节点整列", "16 座计算柜 + 4 座总线设备柜", "paper", "00");
     add("scope", pod.selected?"返回整排":"查看所在计算柜", "42U 教学机柜 · 每柜展示 3 台 10U 服务器", "copper", "01");
+    add("fabric", "总线设备柜", "4 座示例柜 · 每柜 14 台 LingQu 630 V1", "sage", "01");
     add("level:1", "抽出一台 800I A3", "8 个 NPU 模组 · 16 个逻辑设备", "gold", "02");
     add("level:2", "展开三抽屉内部", "上下 A2 / A1 NPU 抽屉与中层 K 抽屉", "sage", "03");
     add("level:3", "NPU 模组与共用冷板", "拆解上下对置模组与 LAAC 液冷板", "gold", "04");
     add("level:4", "双设备封装晶粒 (Die)", "计算区、128 GB 显存与片上数据流", "violet", "05");
     current = pod.selected ? "scope" : "row";
-    note = pod.selected ? "单击柜中任一服务器即可直接抽出拆解。" : "点选服务器或总线设备查看光纤平面，或直接点击上方任一层级一键钻入。";
+    note = pod.selected ? "单击柜中任一服务器即可直接抽出拆解。" : "选择服务器与平面追踪 8 路光纤。点击中间任一柜可抽出总线设备。";
   } else if (level < 2) {
     title = "从机柜到晶粒 · 点击直达";
     const summary = plan ? `本方案 ${plan.nodeCount} 个节点` : `展示 ${spec.slots} 台${unit}`;
     if (offerPod) add("scope", "384 超节点整列 (同款 42U×20)", "16 座同款 42U 计算柜 + 4 座总线柜", "sage", "00");
     add("level:0", rack, summary, "copper", "01");
-    add("level:1", spec.short, `${spec.u}U · ${spec.accelSummary}`, "paper", "02");
-    add("level:2", unit + "内部", a3 ? "上、下 NPU 抽屉与中间 CPU 抽屉" : "计算、网络、散热与供电", "sage", "03");
+    add("level:1", spec.short, blade ? `1OU · 8 颗 ${spec.sku}` : `${spec.u}U · ${spec.accelSummary}`, "paper", "02");
+    add("level:2", unit + "内部", blade ? "四组双模组与共用冷板" : a3 ? "上、下 NPU 抽屉与中间 CPU 抽屉" : "计算、网络、散热与供电", "sage", "03");
     add("level:3", spec.moduleNav, a3 ? "提起顶盖，观察模组内的计算区" : "拆解散热器和封装盖", "gold", "04");
     add("level:4", "计算晶粒与内存", spec.dieShort, "violet", "05");
-    if (!plan && spec.vendor === "ascend" && model === "ascend-950dt") {
-      add(
-        "pod:atlas-950",
-        "切换至 Atlas 950 超节点专柜 (44OU液冷×20)",
-        "离开当前 4U 教学示意载体，查看白皮书 1OU 液冷刀片与 20 柜组网",
-        "sage",
-        "↗",
-      );
-    }
     current = `level:${level}`;
     note = gb
       ? "18 个计算托盘通过 9 个交换托盘组成 72 个 GPU 的 NVLink 域。"

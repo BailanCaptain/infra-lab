@@ -12,6 +12,21 @@ import {
 } from "./testing/glbNodeDecoder";
 import { islands } from "./testing/hardwareGeometry";
 
+it("昇腾选择器只列三代，旧部署可继续解析独立的芯片资源", async () => {
+  const hardware = (file: string) => import(pathToFileURL(resolve("experiences/hardware", file)).href);
+  const { ASCEND_KEYS } = await hardware("hardware-specs.js");
+  const { MODELS } = await hardware("model-catalog.js");
+  expect(ASCEND_KEYS).toEqual(["atlas-800t-a2", "atlas-800i-a3", "ascend-950dt"]);
+  expect(ASCEND_KEYS.map((id: string) => MODELS[id].short)).toEqual([
+    "Atlas 800T A2",
+    "Atlas 800I A3",
+    "昇腾 950",
+  ]);
+  expect(MODELS["ascend-950dt"].tag).toContain("1OU");
+  expect(MODELS["ascend-950pr"].serverDesc).not.toContain("4U");
+  expect(MODELS["atlas-800-3000"].vendor).toBe("ascend");
+});
+
 it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一共享 three 且零 iframe 外壳", () => {
   const pubRoot = "public/experiences";
   expect(existsSync(join(pubRoot, "vendor"))).toBe(false);
