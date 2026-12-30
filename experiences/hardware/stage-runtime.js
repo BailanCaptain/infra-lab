@@ -443,6 +443,15 @@ export function createHardwareStageRuntime(ctx){
  }
 
  let cameraView='front';
+ let activePoseFar=96;
+ function syncCameraFar(){
+  const dist=camera.position.distanceTo(controls.target);
+  const minFar=Math.max(activePoseFar,dist+28,ctx.pod?controls.maxDistance+40:0);
+  if(Math.abs(camera.far-minFar)>0.5){
+   camera.far=minFar;
+   camera.updateProjectionMatrix();
+  }
+ }
  function frame({view='front',keepDirection=false,immediate=false}={}){
   if(!ctx.server&&!ctx.pod)return;
   const pose=cameraPose(view,keepDirection);
@@ -456,19 +465,24 @@ export function createHardwareStageRuntime(ctx){
   }
   ctx.syncTopFaceBtn?.();
   const {pos,target,near,far,fov=34}=pose;
+  activePoseFar=far;
   controls.maxDistance=ctx.pod?Math.max(72,pos.distanceTo(target)*1.6):72;
   camera.near=near;
-  camera.far=ctx.pod?Math.max(far,controls.maxDistance+40):far;
   camera.fov=fov;
-  camera.updateProjectionMatrix();
   updateShadowFrustum(target);
   if(immediate||ctx.reduceMotion){
    ctx.animation=null;
    camera.position.copy(pos);
    controls.target.copy(target);
    controls.update();
+   syncCameraFar();
+   camera.updateProjectionMatrix();
    camera.updateMatrixWorld(true);
   }else{
+   const startDist=camera.position.distanceTo(controls.target);
+   const endDist=pos.distanceTo(target);
+   camera.far=Math.max(far,startDist+28,endDist+28,ctx.pod?controls.maxDistance+40:0);
+   camera.updateProjectionMatrix();
    const from=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
    const to=new THREE.Spherical().setFromVector3(pos.clone().sub(target));
    to.theta=from.theta+Math.atan2(Math.sin(to.theta-from.theta),Math.cos(to.theta-from.theta));
@@ -494,7 +508,7 @@ export function createHardwareStageRuntime(ctx){
   stage.invalidate(shadows);
  }
 
- const onControlsChange=()=>invalidate();
+ const onControlsChange=()=>{syncCameraFar();invalidate();};
  const onControlsStart=()=>{ctx.animation=null;};
  controls.addEventListener('change',onControlsChange);
  controls.addEventListener('start',onControlsStart);
@@ -616,25 +630,30 @@ export function createHardwareStageRuntime(ctx){
  }
  function raycastPod(e){
   pointerRay(e);
+  const targets=ctx.pod.pickTargets??ctx.pod.targets;
+  const primaryHits=ray.intersectObjects(targets,false);
+  const firstPrimary=primaryHits[0];
   let maxPickDist=Infinity;
+  let blockedPrimary=false;
   if(ctx.pod.opaqueTargets?.length){
    const firstOpaque=ray.intersectObjects(ctx.pod.opaqueTargets,false)[0];
-   if(firstOpaque){
+   if(firstOpaque&&(!firstPrimary||firstOpaque.distance<=firstPrimary.distance+0.02)){
     const direct=ctx.pod.pickOpaquePoint?.(firstOpaque.point);
-    if(direct?.blocked)return null;
-    if(direct)return direct;
+    if(direct?.blocked)blockedPrimary=true;
+    else if(direct)return direct;
     maxPickDist=firstOpaque.distance+(ctx.pod.opaqueOcclusionPadding??0.26);
    }
   }
-  const targets=ctx.pod.pickTargets??ctx.pod.targets;
-  for(const hit of ray.intersectObjects(targets,false)){
-   if(hit.distance>maxPickDist)break;
-   const picked=ctx.pod.pick(hit);
-   if(picked)return picked;
-  }
-  if(ctx.pod.fallbackPickTargets?.length){
-   for(const hit of ray.intersectObjects(ctx.pod.fallbackPickTargets,false)){
+  if(!blockedPrimary){
+   for(const hit of primaryHits){
     if(hit.distance>maxPickDist)break;
+    const picked=ctx.pod.pick(hit);
+    if(picked)return picked;
+   }
+  }
+  if(ctx.pod.fallbackPickTargets?.length&&(!blockedPrimary||ctx.pod.allowFallbackBehindOpaque)){
+   for(const hit of ray.intersectObjects(ctx.pod.fallbackPickTargets,false)){
+    if(!ctx.pod.allowFallbackBehindOpaque&&hit.distance>maxPickDist)break;
     const picked=ctx.pod.pick(hit);
     if(picked)return picked;
    }
@@ -644,7 +663,37 @@ export function createHardwareStageRuntime(ctx){
  function raycastRackSlot(e){
   if(!ctx.cabinetRoot?.visible||!ctx.rackSlots?.length)return null;
   pointerRay(e);
-  return raycastLocalBoxes(ctx.cabinetRoot,ctx.rackSlots);
+  ctx.cabinetRoot.updateWorldMatrix(true,false);
+  _invMat.copy(ctx.cabinetRoot.matrixWorld).invert();
+  _localRay.copy(ray.ray).applyMatrix4(_invMat);
+  let best=null,bestDistSq=Infinity;
+  for(const entry of ctx.rackSlots){
+   if(!entry.box)continue;
+   if(_localRay.intersectBox(entry.box,_hitPt)){
+    _worldPt.copy(_hitPt).applyMatrix4(ctx.cabinetRoot.matrixWorld);
+    const dSq=_worldPt.distanceToSquared(ray.ray.origin);
+    if(dSq<bestDistSq){bestDistSq=dSq;best=entry;}
+   }
+  }
+  if(!best)return null;
+  if(ctx.cabinet){
+   const slotDist=Math.sqrt(bestDistSq);
+   const slotBase=ctx.cabinet.userData?.slotBase??0.55;
+   const slotTop=slotBase+(ctx.cabinet.userData?.units??42)*(ctx.cabinet.userData?.pitch??0.4445);
+   const shellHits=ray.intersectObject(ctx.cabinet,true);
+   for(const hit of shellHits){
+    if(hit.distance>=slotDist-0.02)break;
+    if(!hit.object.isMesh||!visibleMesh(hit.object))continue;
+    let inDoor=false;
+    for(let n=hit.object;n&&n!==ctx.cabinet;n=n.parent){
+     if(n.userData?.kind==='door'){inDoor=true;break;}
+    }
+    if(inDoor)continue;
+    const lp=ctx.cabinet.worldToLocal(_worldPt.copy(hit.point));
+    if(Math.abs(lp.x)>=2.68||lp.y<=slotBase||lp.y>=slotTop)return null;
+   }
+  }
+  return best;
  }
  function raycastDieRegion(e){
   if(ctx.level!==4||!ctx.focused||!ctx.dieRegions?.length)return null;

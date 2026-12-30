@@ -395,24 +395,37 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
 
  async function enterMacroOverview(macroOpts){
-  if(!deploySession)return;
-  ctx.selectedDeployRank=null;
+  if(!deploySession||ctx.viewerDisposed)return;
+  const plan=getActiveDeployPlan();
+  const targetModel=plan?.targetModel&&MODELS[plan.targetModel]?plan.targetModel:ctx.currentModel;
+  const needRebuildHost=ctx.currentModel!==targetModel||!ctx.server;
+  const nextLevel=deploySession.mode==='pd'
+   ?'pd-overview'
+   :(deploySession.pool.nodeCount>1?'cluster':2);
+  const keys=new Set(['cabinet',rackKey(targetModel),targetModel]);
   if(deploySession.mode==='pd'){
-   ctx.level='pd-overview';
-   const keys=['cabinet',deploySession.prefill.targetModel,deploySession.decode.targetModel].filter(Boolean);
-   ctx.activeLoadNeeded=new Set(keys);
-   await Promise.all(keys.map(k=>runtime.loadTemplate(k)));
-   if(ctx.viewerDisposed)return;
-  }else if(deploySession.pool.nodeCount>1){
-   ctx.level='cluster';
-   const keys=['cabinet',deploySession.pool.targetModel].filter(Boolean);
-   ctx.activeLoadNeeded=new Set(keys);
-   await Promise.all(keys.map(k=>runtime.loadTemplate(k)));
-   if(ctx.viewerDisposed)return;
-  }else{
-   ctx.level=2;
+   if(deploySession.prefill.targetModel)keys.add(deploySession.prefill.targetModel);
+   if(deploySession.decode.targetModel)keys.add(deploySession.decode.targetModel);
+  }else if(deploySession.pool.targetModel){
+   keys.add(deploySession.pool.targetModel);
   }
-  applyLevel();
+  const reqSeq=modelLoadSeq;
+  ctx.activeLoadNeeded=new Set(keys);
+  try{
+   await Promise.all([...keys].map(k=>runtime.loadTemplate(k)));
+  }catch(err){
+   console.error(err);
+   return;
+  }
+  if(ctx.viewerDisposed||reqSeq!==modelLoadSeq)return;
+  ctx.selectedDeployRank=null;
+  ctx.currentModel=targetModel;
+  ctx.platform=MODELS[targetModel].vendor;
+  if(ctx.platform==='ascend')lastAscendModel=targetModel;
+  else lastNvidiaModel=targetModel;
+  ctx.level=nextLevel;
+  if(needRebuildHost)rebuild();
+  else applyLevel();
   if(macroOpts?.rear){
    runtime.frame({view:'rear',immediate:true});
    runtime.invalidate();
@@ -660,7 +673,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }else{
    ctx.parts=[];
    ctx.pickables=[];
+   ctx.level=0;
   }
+  focusLabels.reset();
  }
  function mountComputer(drill){
   const computer=buildPodComputer(drill.spec,ctx.templates[drill.spec.componentModel],resources,drill.blade);
@@ -682,7 +697,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   ctx.activeAcu=ctx.selection;
   applyLevel();
  }
- function extractDevice(level=1,module,blade=ctx.pod?.blade){
+ function extractDevice(level=1,module,explicitBlade){
   const pod=ctx.pod;
   if(!pod||!ctx.ready)return;
   if(!pod.spec){
@@ -702,8 +717,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   const bladeDefault=isCompute
    ?(pod.blade??(memMatchesRack?mem.blade:undefined)??'npu')
    :(mem?.blade??'npu');
-  let resolvedBlade=pod.key==='atlas-950'?(blade&&blade!=='io'?blade:bladeDefault):undefined;
-  if(level===4&&resolvedBlade==='cpu')resolvedBlade='npu';
+  let resolvedBlade=pod.key==='atlas-950'?(explicitBlade&&explicitBlade!=='io'?explicitBlade:bladeDefault):undefined;
+  if((level===4||(level===3&&!explicitBlade))&&resolvedBlade==='cpu')resolvedBlade='npu';
   const rememberedModule=isCompute
    ?(liveIdx>=0?(pod.blade===resolvedBlade?pod.module:undefined)??(memMatchesRack&&mem.index===liveIdx&&mem.blade===resolvedBlade?mem.module:undefined):1)
    :(memMatchesRack&&mem.blade===resolvedBlade?mem.module:undefined);
@@ -814,15 +829,16 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   syncPodControls();
  }
 
- function openPod(key,selected=null,position=null){
+ function openPod(key,selected=null,position=null,fromLoadModel=false){
   if(opts.embedded||deploySession||ctx.viewerDisposed)return;
   lastAscendPod=key;
   releaseComputer();
   if(key===exampleKey&&(!ctx.server||ctx.currentModel!==exampleKey)){
+   ctx.level=0;
    loadModel(exampleKey,exampleKey);
    return;
   }
-  cancelPendingModelLoad();
+  if(!fromLoadModel&&hasLoadedOnce)cancelPendingModelLoad();
   const previous=position??(ctx.pod?.key===exampleKey?{node:ctx.pod.node,plane:ctx.pod.plane}:(key===exampleKey?podBack:podMemory[key]??null));
   closePod();
   ctx.level=0;
@@ -862,11 +878,11 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   // take precedence, even when the selected cabinet is the first one.
   const devIdx=pod.devices.indexOf(pod.device);
   const resume=pod.spec&&pod.selected?.type==='compute'
-   ? (devIdx>=0?{rack:pod.selected.index,index:devIdx,blade:pod.blade,module:pod.module}:null)
+   ? {rack:pod.selected.index,index:devIdx,blade:pod.blade??'npu',module:devIdx>=0?(pod.module??1):1}
    : (pod.resume??podMemory[pod.key]);
-  if(resume&&resume.index>=0)podMemory[pod.key]=resume;
+  if(resume)podMemory[pod.key]=resume;
   const rack=index??(type==='compute'?resume?.rack:0)??0;
-  openPod(pod.key,type==='row'?null:{type,index:rack},resume&&type==='compute'&&rack===resume.rack?resume:null);
+  openPod(pod.key,type==='row'?null:{type,index:rack},resume&&type==='compute'&&rack===resume.rack&&resume.index>=0?resume:null);
  }
  function exampleCabinet(){
   focusRack('compute',Math.floor(ctx.pod.node/3));
@@ -880,8 +896,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    if(index<0){
     ctx.pod.module=1;
     if(ctx.pod.selected.type==='compute'){
-     if(ctx.pod.resume?.rack===ctx.pod.selected.index)ctx.pod.resume=null;
-     if(podMemory[ctx.pod.key]?.rack===ctx.pod.selected.index)delete podMemory[ctx.pod.key];
+     const cleared={rack:ctx.pod.selected.index,index:-1,blade:blade??'npu',module:1};
+     ctx.pod.resume=cleared;
+     podMemory[ctx.pod.key]=cleared;
     }
    }else if(ctx.pod.devices.indexOf(ctx.pod.device)!==index||ctx.pod.blade!==blade){
     ctx.pod.module=1;
@@ -1236,7 +1253,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }
   hardwareDiagram($('#diagram'),
    {model:ctx.currentModel,level:ctx.isMacroLevel()?0:ctx.level,spec:p,selected:ctx.selection?.userData,
-    plate:ctx.plate,pod:ctx.pod,offerPod:canShowPod(),plan:ctx.isMacroLevel()?getActiveDeployPlan():null},
+    plate:ctx.plate,pod:ctx.pod,offerPod:canShowPod(),plan:getActiveDeployPlan()},
    onPick);
 
  }
@@ -1500,7 +1517,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    rv.textContent='背面';
    rv.setAttribute('aria-pressed',String(ctx.isRearView));
    rv.classList.toggle('active',ctx.isRearView);
-   $('#stagecode').textContent='01 / A3 · 384';
+   $('#stagecode').textContent='00 / A3 · 384';
    $('#stepnote').textContent='8 路光纤示意 · 再点服务器看整机。';
    syncPodControls();
   }else if(ctx.plate){
@@ -1819,13 +1836,25 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    else if(pick.cabinetIndex!==undefined)focusRack('compute',pick.cabinetIndex);
    else if(pick.rearInterconnect)runtime.frame({view:'front'});
    else if(pick.device!==undefined){
-    const blade=pick.blade==='cpu'?'cpu':'npu';
-    if(pick.extract&&ctx.pod.selected?.type==='compute'){
-     selectRackDevice(pick.device,false,blade);
-     extractDevice(1,undefined,blade);
+    if(pick.blade==='io'){
+     const curIdx=ctx.pod.devices.indexOf(ctx.pod.device);
+     const startIdx=pick.groupStartIdx??pick.device;
+     const keepBlade=ctx.pod.blade||'npu';
+     if(curIdx>=startIdx&&curIdx<startIdx+4){
+      $('#stepnote').textContent=`共享 IO 转换刀片 · 当前所选逻辑节点 ${curIdx+1} 与节点 ${startIdx+1}–${startIdx+4} 共用此刀片。`;
+      runtime.invalidate(false);
+     }else{
+      selectRackDevice(startIdx,false,keepBlade);
+     }
     }else{
-     const same=ctx.pod.devices[pick.device]===ctx.pod.device;
-     selectRackDevice(same?-1:pick.device,false,blade);
+     const blade=pick.blade==='cpu'?'cpu':'npu';
+     if(pick.extract&&ctx.pod.selected?.type==='compute'){
+      selectRackDevice(pick.device,false,blade);
+      extractDevice(1,undefined,blade);
+     }else{
+      const same=ctx.pod.devices[pick.device]===ctx.pod.device;
+      selectRackDevice(same?-1:pick.device,false,blade);
+     }
     }
    }
    else if(pick.node===ctx.pod.node)setLevel(1);
@@ -1922,12 +1951,12 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   const {selected,level,index,module,plane,blade,spec}=location;
   if(spec.key===exampleKey){
    const previous={selected,node:selected.index*spec.compute.length+index,plane};
-   if(!level){openPod(exampleKey,selected,previous);return;}
+   if(!level){openPod(exampleKey,selected,previous,true);return;}
    podBack=previous;
    ctx.activeAcu=ctx.selection=ctx.parts.find(o=>moduleId(o)===module);
    setLevel(level);
   }else{
-   openPod(spec.key,selected);
+   openPod(spec.key,selected,null,true);
    selectRackDevice(index,false,blade);
    ctx.pod.module=module;
   }
@@ -1987,7 +2016,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    else{
     if(!rackProduct)rebuild();
     if(location)restorePodLocation(location);
-    else if(podKey)openPod(podKey);
+    else if(podKey)openPod(podKey,null,null,true);
    }
    if(location||(rackProduct&&!drill))runtime.frame({immediate:true});
    const useRear=pendingRearView;

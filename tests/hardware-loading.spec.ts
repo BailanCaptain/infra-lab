@@ -886,3 +886,84 @@ test("统一六级尺度栏支持超节点一键直达晶粒、全层级 3D 单�
   });
   expect(idleStats).toEqual({ draws: 0, rafs: 0 });
 });
+
+test("超节点 rear=1 深链、冷启动跨机型切换、CPU->04 NPU 跳转与多机部署跨厂商切回保持状态一致", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  // 1. P1-1: rear=1 SuperPoD deep-link preserves rear camera orientation
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-950&rack=2&device=3&level=0&rear=1");
+  const hw = page.locator(".experience-frame .hw-root");
+  await expect(hw).toHaveAttribute("data-pod", "atlas-950");
+  await expect(hw.locator("#rearview")).toHaveAttribute("aria-pressed", "true");
+  await expect(hw.locator("#hud-face-btn")).toContainText("视角 · 背面");
+
+  // 2. P1-3 + P2-3 + P2-2 + P2-6: cold-boot 950 CPU blade level=3 -> 01 -> 04 NPU module -> cabinet 02 -> 00 row -> 800I A3 with auto-rotate
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-950&rack=16&device=5&blade=cpu&processor=1&level=3");
+  await expect(hw).toHaveAttribute("data-blade", "cpu");
+  await expect(hw.locator("#title")).toContainText("鲲鹏 950");
+  await hw.locator('button[data-level="0"]').click();
+  await expect(hw).toHaveAttribute("data-level", "0");
+  await hw.locator('button[data-level="3"]').click();
+  await expect(hw).toHaveAttribute("data-blade", "npu");
+  await expect(hw.locator("#title")).toContainText("NPU1 · 950DT");
+
+  await hw.locator('button[data-level="0"]').click();
+  await hw.locator("#rack-index").selectOption("2");
+  await expect(hw.locator("#rack-device")).toHaveValue("-1");
+  await hw.locator("#scale-row-btn").click();
+  await expect(hw).toHaveAttribute("data-rack-view", "row");
+  await hw.locator('button[data-level="0"]').click();
+  await expect(hw.locator("#rack-index")).toHaveValue("2");
+
+  // Cold switch from 950 level=3 with autoRotate active to uncached 800I A3 · 384 without null crash
+  await hw.locator('button[data-level="3"]').click();
+  await expect(hw).toHaveAttribute("data-level", "3");
+  await hw.locator("#rotate").click();
+  await hw.locator('[data-pod-key="atlas-800i-a3"]').click();
+  await expect(hw).toHaveAttribute("data-pod", "atlas-800i-a3", { timeout: 30_000 });
+  await expect(hw.locator("#stagecode")).toHaveText("00 / A3 · 384");
+  await hw.locator("#rotate").click();
+  expect(pageErrors).toEqual([]);
+
+  // 3. P1-2: Multi-node ?deploy=... switching vendor to NVIDIA then clicking 00 cluster -> 03 restores targetModel
+  const multiDeploy = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      m: "qwen3-32b",
+      c: "a2-64g",
+      tp: 8,
+      pp: 1,
+      dp: 2,
+      ep: 0,
+      r: 16,
+      cg: 64,
+      u: 0.9,
+      w: 7.78,
+      kv: 44.0,
+      rt: 3.2,
+      oom: "fits",
+      mn: "Qwen/Qwen3-32B",
+      pr: "bf16",
+      ml: 8192,
+    }),
+    "utf8",
+  ).toString("base64url");
+  await page.goto(`/#/hardware?vendor=ascend&model=atlas-800t-a2&level=cluster&deploy=${multiDeploy}`);
+  await expect(hw).toHaveAttribute("data-level", "cluster");
+  await hw.locator('[data-vendor="nvidia"]').click();
+  await expect(hw).toHaveAttribute("data-model", "dgx-h100");
+  await hw.locator("#scale-row-btn").click();
+  await expect(hw).toHaveAttribute("data-level", "cluster");
+  await expect(hw).toHaveAttribute("data-model", "atlas-800t-a2");
+  await expect(hw.locator("#facts")).toContainText("800T A2");
+  await hw.locator('button[data-level="2"]').click();
+  await expect(hw).toHaveAttribute("data-level", "2");
+  await expect(hw).toHaveAttribute("data-model", "atlas-800t-a2");
+  await expect(hw.locator(".deploy-rank-tag").first()).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});

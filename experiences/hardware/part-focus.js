@@ -274,8 +274,10 @@ export function createFocusLabels(ctx, follow) {
     if (ctx.plate) ctx.$("#local-switch").style.top = (hud+9)+"px";
     const rows = ctx.pod ? ctx.pod.annotations(camera.position.z < 0) : ctx.plate ? ctx.plate.annotations(ctx.localSpread) : fixed;
     const gap = Math.min(48, (h-top)/3);
+    const subject = ctx.pod?.root ?? (ctx.level===2?ctx.server:ctx.focused);
+    if (!subject) return;
     camera.updateMatrixWorld();
-    (ctx.pod?.root ?? (ctx.level===2?ctx.server:ctx.focused)).updateWorldMatrix(true,true);
+    subject.updateWorldMatrix(true,true);
     const projected = [[],[]];
     let lastCrown = -Infinity;
     for (const [i,label] of labels.entries()) {

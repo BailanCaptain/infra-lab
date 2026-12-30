@@ -117,9 +117,11 @@ export function buildSuperpod(spec, resources, selected = null) {
       const blade = slot.part;
       const unitSlot = slotName(slot, spec.unit);
       if (blade === "io") {
-        const groupStart = Math.floor(deviceIndex / 4) * 4 + 1;
+        const groupStartIdx = Math.floor(deviceIndex / 4) * 4;
+        const groupStart = groupStartIdx + 1;
         return {
           device: deviceIndex,
+          groupStartIdx,
           blade: "io",
           extract: false,
           hoverText: `共享 IO 转换刀片 (${unitSlot}) · 逻辑节点 ${groupStart}–${groupStart + 3} 共用 · 点击定位`,

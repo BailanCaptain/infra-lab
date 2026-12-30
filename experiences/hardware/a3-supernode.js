@@ -89,7 +89,11 @@ export function buildA3Supernode(server, rack, resources, previous) {
   root.scale.setScalar(.2);
   const bank = buildBank(spec, resources);
   bank.root.scale.setScalar(.01);
-  root.add(populateA3Row(rack,server,layout), bank.root);
+  const rowGroup = populateA3Row(rack,server,layout);
+  root.add(rowGroup, bank.root);
+  const a3CabinetMeshes = (rowGroup.getObjectByName("42U cabinets")?.children ?? []).filter(o => o.isMesh);
+  const rowSlotBase = rack.userData.slotBase ?? 0.55;
+  const rowSlotTop = rowSlotBase + (rack.userData.units ?? 42) * (rack.userData.pitch ?? 0.4445);
   const fillers = rackFillers(rack, server, spec.compute.length);
   const blanks = layout.row.filter(r => r.type === "compute").flatMap(r =>
     fillers.map(([x,...rest]) => [r.x / 100 + x, ...rest]));
@@ -120,6 +124,19 @@ export function buildA3Supernode(server, rack, resources, previous) {
     targets:[nodeMesh,switchMesh],
     pickTargets:[nodeMesh,switchPickMesh],
     fallbackPickTargets:[cabinetPickMesh],
+    opaqueTargets:a3CabinetMeshes,
+    allowFallbackBehindOpaque:true,
+    pickOpaquePoint(worldPoint){
+      if (!worldPoint) return null;
+      const lp = root.worldToLocal(worldPoint.clone());
+      let minDx = Infinity;
+      for (const r of layout.row) {
+        const dx = Math.abs(lp.x - r.x / 100);
+        if (dx < minDx) minDx = dx;
+      }
+      if (minDx >= 2.68 || lp.y <= rowSlotBase || lp.y >= rowSlotTop) return { blocked: true };
+      return null;
+    },
     node:previous?.node ?? 19,
     plane:previous?.plane ?? 3,
     pick(hit){
@@ -224,8 +241,19 @@ export function buildA3Cabinet(server, rack, resources, previous, selected) {
   const first = selected.index*count;
   const marker = new THREE.Group();
   root.add(marker);
+  const shellMeshes = [];
+  shell.traverse(o => { if (o.isMesh) shellMeshes.push(o); });
+  const slotBase = rack.userData.slotBase ?? 0.55;
+  const slotTop = slotBase + (rack.userData.units ?? 42) * (rack.userData.pitch ?? 0.4445);
   const state = {
     key:A3_EXAMPLE.key, root, selected, targets:[pick], plane:previous.plane,
+    opaqueTargets: shellMeshes,
+    pickOpaquePoint(worldPoint) {
+      if (!worldPoint) return null;
+      const lp = shell.worldToLocal(worldPoint.clone());
+      if (Math.abs(lp.x) >= 2.68 || lp.y <= slotBase || lp.y >= slotTop) return { blocked: true };
+      return null;
+    },
     unmount(index) {
       for(const mesh of group.children) removeInstances(mesh,index,1);
       // The removed tray's data and power leads must be disconnected.

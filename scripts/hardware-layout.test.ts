@@ -1372,27 +1372,66 @@ it("超节点单柜代理体按真实安装深度拾取：950 斜视上缘不串
   ray.set(camRear, rearRailPt.clone().sub(camRear).normalize());
   expect(pickWithOcclusion(pod950)).toBeNull();
 
-  // 5. 800I A3 · 384 SuperPoD row: all 48 server centers and all 56 switch centers win over fallback cabinet proxies
-  const { a3FabricLayout, buildA3Supernode } = await import(
+  // 5. 800I A3 · 384 SuperPoD row & single 42U cabinet: all 48 server centers and all 56 switch centers win,
+  // while oblique rays hitting solid cabinet side walls do not X-ray into interior servers!
+  const { a3FabricLayout, buildA3Cabinet, buildA3Supernode } = await import(
     pathToFileURL(resolve("experiences/hardware/a3-supernode.js")).href
   );
   const serverA3 = (await model("atlas-800i-a3")).hierarchy(true);
   const rack42 = (await model("cabinet-42u")).hierarchy(true);
   const layoutA3 = a3FabricLayout(serverA3, rack42);
-  const podA3 = buildA3Supernode(serverA3, rack42, {
+  const a3Res = {
     unitBox: new BoxGeometry(),
-    rackMats: { dark: new MeshBasicMaterial() },
+    rackMats: {
+      dark: new MeshBasicMaterial(),
+      steel: new MeshBasicMaterial(),
+      copper: new MeshBasicMaterial(),
+      slate: new MeshBasicMaterial(),
+    },
     deployMats: { weight: new MeshBasicMaterial(), dpArc: new MeshBasicMaterial() },
-  });
+  };
+  const podA3 = buildA3Supernode(serverA3, rack42, a3Res);
   podA3.root.updateMatrixWorld(true);
-  const pickA3 = () => {
-    for (const hit of ray.intersectObjects(podA3.pickTargets, false)) {
-      const picked = podA3.pick(hit);
-      if (picked) return picked;
+  interface PodPickResult {
+    blocked?: boolean;
+    node?: number;
+    plane?: number;
+    extract?: boolean;
+    cabinetIndex?: number;
+  }
+  interface PodPickable {
+    targets: Object3D[];
+    pickTargets?: Object3D[];
+    fallbackPickTargets?: Object3D[];
+    opaqueTargets?: Object3D[];
+    allowFallbackBehindOpaque?: boolean;
+    pickOpaquePoint?: (pt: Vector3) => PodPickResult | null;
+    pick: (hit: unknown) => PodPickResult | null;
+  }
+  const pickPodRuntime = (pod: PodPickable): PodPickResult | null => {
+    const targets = pod.pickTargets ?? pod.targets;
+    const primaryHits = ray.intersectObjects(targets, false);
+    const firstPrimary = primaryHits[0];
+    let blockedPrimary = false;
+    if (pod.opaqueTargets?.length) {
+      const firstOpaque = ray.intersectObjects(pod.opaqueTargets, false)[0];
+      if (firstOpaque && (!firstPrimary || firstOpaque.distance <= firstPrimary.distance + 0.02)) {
+        const direct = pod.pickOpaquePoint?.(firstOpaque.point);
+        if (direct?.blocked) blockedPrimary = true;
+        else if (direct) return direct;
+      }
     }
-    for (const hit of ray.intersectObjects(podA3.fallbackPickTargets ?? [], false)) {
-      const picked = podA3.pick(hit);
-      if (picked) return picked;
+    if (!blockedPrimary) {
+      for (const hit of primaryHits) {
+        const picked = pod.pick(hit);
+        if (picked) return picked;
+      }
+    }
+    if (pod.fallbackPickTargets?.length && (!blockedPrimary || pod.allowFallbackBehindOpaque)) {
+      for (const hit of ray.intersectObjects(pod.fallbackPickTargets, false)) {
+        const picked = pod.pick(hit);
+        if (picked) return picked;
+      }
     }
     return null;
   };
@@ -1403,12 +1442,31 @@ it("超节点单柜代理体按真实安装深度拾取：950 斜视上缘不串
       new Vector3(p.x, p.y + layoutA3.height / 2, p.z + layoutA3.depth / 2),
     );
     ray.set(camA3, target.clone().sub(camA3).normalize());
-    expect(pickA3()?.node).toBe(i);
+    expect(pickPodRuntime(podA3)?.node).toBe(i);
   }
   for (let i = 0; i < layoutA3.switches.length; i++) {
     const sw = layoutA3.switches[i];
     const target = podA3.root.localToWorld(new Vector3(sw.x, sw.y, sw.z + 3));
     ray.set(camA3, target.clone().sub(camA3).normalize());
-    expect(pickA3()?.plane).toBe(Math.floor(i / 8));
+    expect(pickPodRuntime(podA3)?.plane).toBe(Math.floor(i / 8));
   }
+
+  // Single 42U A3 cabinet: front ray extracts server 1, oblique side-wall ray at x=+3.04 is blocked
+  const cabA3 = buildA3Cabinet(serverA3, rack42, a3Res, { node: 0, plane: 0 }, { type: "compute", index: 0 });
+  cabA3.root.updateMatrixWorld(true);
+  const cabFrontServer = cabA3.root.localToWorld(new Vector3(0, 6.5, 4.4));
+  const camCabFront = new Vector3(0, 8, 24);
+  ray.set(camCabFront, cabFrontServer.clone().sub(camCabFront).normalize());
+  expect(pickPodRuntime(cabA3)?.extract).toBe(true);
+  const cabSideWall = cabA3.root.localToWorld(new Vector3(3.04, 8.0, 0.5));
+  const camCabSide = new Vector3(14, 9, 8);
+  ray.set(camCabSide, cabSideWall.clone().sub(camCabSide).normalize());
+  expect(pickPodRuntime(cabA3)).toBeNull();
+
+  // Row rightmost cabinet outer side wall: blocks X-ray into nodeMesh, falls back to cabinetIndex 15
+  const rightRackX = layoutA3.row[layoutA3.row.length - 1].x / 100;
+  const rowOuterWall = podA3.root.localToWorld(new Vector3(rightRackX + 3.04, 8.0, 0));
+  const camRowRight = podA3.root.localToWorld(new Vector3(rightRackX + 20, 9.0, 5));
+  ray.set(camRowRight, rowOuterWall.clone().sub(camRowRight).normalize());
+  expect(pickPodRuntime(podA3)).toMatchObject({ cabinetIndex: 15 });
 });
