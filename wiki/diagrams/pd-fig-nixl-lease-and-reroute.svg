@@ -76,13 +76,13 @@
 
   <rect x="532" y="278" width="332" height="84" rx="7" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
   <text x="546" y="304" font-size="15" font-weight="700" fill="#3658d8">③ 旧 D 固定留块：480 s</text>
-  <text x="546" y="328" font-size="14.5" font-weight="400" fill="#111315">无心跳 · 读前留 5 s · &lt;64 词重算</text>
+  <text x="546" y="328" font-size="14.5" font-weight="400" fill="#111315">无心跳 · 读前 5 s · 待复用 &lt;64 重算</text>
   <text x="546" y="350" font-family="var(--font-mono)" font-size="14.5" font-weight="400" fill="#3658d8">decoder_kv_blocks_ttl = 480</text>
 
   <line x1="16" y1="378" x2="864" y2="378" stroke="#b9bec5" stroke-width="1"/>
 
   <!-- ==================== SECTION (b): 4-ACTOR MULTI-TURN REUSE SEQUENCE (y=390..784) ==================== -->
-  <text x="16" y="406" font-size="15.5" font-weight="700" fill="#111315">(b) 跨轮双向复用四角色时序（旧 D → 多轮代理 → P 节点 → 新 D）</text>
+  <text x="16" y="406" font-size="15.5" font-weight="700" fill="#111315">(b) 跨轮双向复用 (<tspan font-family="var(--font-mono)" font-weight="700">bidirectional_kv_xfer</tspan>)：旧 D → 代理 → P → 新 D</text>
 
   <!-- 4 Actor Headers (y=418..466) -->
   <rect x="96" y="418" width="152" height="48" rx="7" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
@@ -105,7 +105,7 @@
   <g stroke="#b9bec5" stroke-width="1.5" stroke-dasharray="5 4">
     <line x1="172" y1="466" x2="172" y2="780"/>
     <line x1="366" y1="466" x2="366" y2="780"/>
-    <line x1="562" y1="466" x2="562" y2="780"/>
+    <line x1="562" y1="466" x2="562" y2="718"/>
     <line x1="776" y1="466" x2="776" y2="780"/>
   </g>
 
@@ -134,8 +134,8 @@
 
   <line x1="172" y1="600" x2="554" y2="600" stroke="#8036a7" stroke-width="2.2"/>
   <polygon points="561,600 551,595 551,605" fill="#8036a7"/>
-  <rect x="200" y="576" width="332" height="24" rx="4" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.2"/>
-  <text x="366" y="593" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">P 读旧 D 历史 KV（余量 &gt;5 s，≥64 词）</text>
+  <rect x="180" y="574" width="372" height="24" rx="4" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.2"/>
+  <text x="366" y="591" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">P 读旧 D 历史 KV（余量 &gt;5 s，待复用 ≥64 词）</text>
 
   <rect x="578" y="554" width="274" height="58" rx="6" fill="#fcfbf9" stroke="#965600" stroke-width="1.3"/>
   <text x="715" y="578" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">P 算本轮新增后缀</text>
@@ -169,9 +169,10 @@
   <text x="32" y="757" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">4</text>
   <text x="48" y="757" font-size="14.5" font-weight="700" fill="#8036a7">闭环</text>
 
-  <line x1="654" y1="758" x2="374" y2="758" stroke="#8036a7" stroke-width="2" stroke-dasharray="5 3"/>
-  <polygon points="367,758 376,753 376,763" fill="#8036a7"/>
-  <text x="514" y="749" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">回写新 D 定位，闭合下轮复用</text>
+  <line x1="654" y1="762" x2="374" y2="762" stroke="#8036a7" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="367,762 376,757 376,767" fill="#8036a7"/>
+  <rect x="394" y="732" width="242" height="24" rx="4" fill="#fcfbf9"/>
+  <text x="515" y="749" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">回写新 D 定位，闭合下轮复用</text>
 
   <rect x="654" y="732" width="198" height="40" rx="6" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.4"/>
   <text x="753" y="757" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8036a7">补算解码 · 留 480 s</text>

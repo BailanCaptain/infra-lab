@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 716" width="880" height="716" role="img" aria-label="MoE 专家并行 4 卡 8 路由专家流转蓝图：展示源 token 路由、7 份跨卡与 1 份本卡 token_dispatch、各卡本地分组计算与 E3 热点卡 1 瓶颈，以及 token_combine 回源累加结果 7、8、15、14" font-family="var(--font-sans)">
-  <title>MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡 8 专家示意）</title>
+  <title>MoE 专家并行（EP）分发 / 计算 / 聚合架构蓝图（4 卡示意 + v0.34.0 基线）</title>
   <desc>4 张 NPU 虚线卡域呈现 8 个常驻路由专家（E0/E6 未选中灰框、选中琥珀框、E3 热点红框）、源 token 路由、跨卡 token_dispatch（7 份跨卡 + 吃→E2 留卡 1 本卡直达）、本地计算负载不均（N0=1, N1=4, N2=2, N3=1）与 token_combine 回源累加输出 7/8/15/14。</desc>
 
   <!-- Title & Subtitle -->
@@ -117,15 +117,15 @@
 
   <!-- Card 1 Compute (Hotspot Bottleneck) -->
   <rect x="236" y="302" width="194" height="28" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="246" y="321" font-size="14.5" font-weight="700" fill="#8f3229">② 本地算</text>
-  <text x="420" y="321" text-anchor="end" font-size="14.5" font-weight="700" fill="#8f3229">N1=4 瓶颈</text>
+  <text x="244" y="321" font-size="14.5" font-weight="700" fill="#8f3229">② 算</text>
+  <text x="422" y="321" text-anchor="end" font-size="14.5" font-weight="700" fill="#8f3229">N1=4 (半批瓶颈)</text>
 
   <rect x="236" y="338" width="194" height="54" rx="6" fill="#fcfbf9" stroke="#965600" stroke-width="1.3"/>
   <text x="333" y="361" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">本卡直达：吃(5)</text>
   <text x="333" y="383" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">E2(×2)×0.6 = 6</text>
 
   <rect x="236" y="400" width="194" height="112" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
-  <text x="333" y="422" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">E3 热点归组 (占半批)</text>
+  <text x="333" y="422" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">E3 热点归组 (3/8 负载)</text>
   <text x="333" y="447" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">我(2)·×3×0.5 = 3</text>
   <text x="333" y="472" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">了(3)·×3×0.5 = 4.5</text>
   <text x="333" y="497" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">苹果(4)·×3×0.75=9</text>

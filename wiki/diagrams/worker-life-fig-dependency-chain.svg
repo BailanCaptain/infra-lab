@@ -102,9 +102,9 @@
   <text x="751" y="224" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">⑥录图</text>
   <rect x="788" y="202" width="76" height="34" rx="4" fill="#fcfbf9" stroke="#08786f" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="826" y="224" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">省等待</text>
-  <!-- Background parallel NZ bar -->
-  <rect x="490" y="242" width="150" height="30" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="565" y="262" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">后台：早期 NZ 预热</text>
+  <!-- Background parallel NZ bar (joins before load_model returns, aligned with x=490..608) -->
+  <rect x="490" y="242" width="118" height="30" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="549" y="262" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">后台 NZ 预热</text>
 
   <!-- Track C: RFork Hot Start -->
   <text x="456" y="300" font-size="14.5" font-weight="700" fill="#3658d8">C. RFork 借权重 + 收敛录图档位</text>
