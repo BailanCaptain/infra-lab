@@ -1,73 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" width="900" height="650" role="img" aria-label="逐层 KV 卸载与双共享槽流水立体剖面图：左侧为外部 Mooncake / AscendStore KV 存储架，青色预取带将下一层历史送入中央 NPU 双共享缓冲槽 S0 与 S1，琥珀 Cube 矩阵核同步计算当前层，前排陶红双闸门守护槽位覆写并经紫色通道写回右侧远端池" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 573" width="880" height="573" role="img" aria-label="逐层 KV 卸载与双共享槽流水立体剖面图" font-family="var(--font-sans)">
   <title>逐层 KV 卸载与共享槽双缓冲流水立体剖面</title>
-  <desc>关联源码符号：wait_for_layer_load, save_kv_layer, wait_for_save, LayerwiseCacheConfig, _NUM_SHARED_BUFFERS, _PREFETCH_LAYERS, AscendMultiConnector</desc>
+  <desc>wait_for_layer_load, save_kv_layer, wait_for_save, LayerwiseCacheConfig, _NUM_SHARED_BUFFERS, _PREFETCH_LAYERS, AscendMultiConnector</desc>
 
-  <image href="./wiki-illustrations/layerwise-double-buffer-cutaway.webp" x="140" y="126" width="620" height="405" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/layerwise-double-buffer-cutaway.webp" x="132" y="82" width="616" height="403" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 顶部引线 -->
-  <line x1="278" y1="114" x2="278" y2="215" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="278" cy="215" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="278" cy="215" r="2.5" fill="#4c65b6"/>
+  <g fill="none" stroke-width="1.6">
+    <line x1="269" y1="70" x2="269" y2="171" stroke="#3658d8"/>
+    <line x1="406" y1="70" x2="406" y2="187" stroke="#08786f"/>
+    <path d="M 624 70 V 140 H 495 V 211" stroke="#965600"/>
+    <line x1="388" y1="499" x2="388" y2="353" stroke="#c04420"/>
+    <line x1="508" y1="499" x2="508" y2="307" stroke="#8036a7"/>
+  </g>
 
-  <line x1="416" y1="114" x2="416" y2="232" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="416" cy="232" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="416" cy="232" r="2.5" fill="#087f73"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="269" cy="171" r="5.5" stroke="#3658d8"/>
+    <circle cx="406" cy="187" r="5.5" stroke="#08786f"/>
+    <circle cx="495" cy="211" r="5.5" stroke="#965600"/>
+    <circle cx="388" cy="353" r="5.5" stroke="#c04420"/>
+    <circle cx="508" cy="307" r="5.5" stroke="#8036a7"/>
+  </g>
+  <circle cx="269" cy="171" r="2.5" fill="#3658d8"/>
+  <circle cx="406" cy="187" r="2.5" fill="#08786f"/>
+  <circle cx="495" cy="211" r="2.5" fill="#965600"/>
+  <circle cx="388" cy="353" r="2.5" fill="#c04420"/>
+  <circle cx="508" cy="307" r="2.5" fill="#8036a7"/>
 
-  <path d="M 614 114 V 192 H 505 V 256" fill="none" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="505" cy="256" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="505" cy="256" r="2.5" fill="#c78300"/>
-
-  <!-- 底部引线 -->
-  <line x1="398" y1="544" x2="398" y2="398" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="398" cy="398" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="398" cy="398" r="2.5" fill="#b54237"/>
-
-  <line x1="518" y1="544" x2="518" y2="352" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="518" cy="352" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="518" cy="352" r="2.5" fill="#9a4b86"/>
-
-  <!-- 顶部三栏直标 -->
   <g id="callout-ext-vault">
-    <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="22" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">外部 KV 池按层读取源</text>
-    <text x="38" y="55" font-size="13" fill="#4d5652">Memcache / Mooncake 存全层前缀</text>
-    <text x="38" y="78" font-size="13" fill="#4d5652">命中后按单层切片顺序拉回 NPU</text>
-    <text x="38" y="101" font-size="13" fill="#3a4f93">避免首层开算前干等全模型搬完</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">外部 KV 池按层读取源</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">Memcache/Mooncake 逐层拉取</text>
   </g>
 
   <g id="callout-pingpong">
-    <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="314" cy="26" r="3.2" fill="#087f73"/>
-    <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">预取轨与双共享槽 (S0 / S1)</text>
-    <text x="330" y="55" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">layerwise_prefetch_layers</tspan> ≥ 2</text>
-    <text x="330" y="78" font-size="13" fill="#4d5652">一层算 <tspan font-family="var(--font-mono)" font-weight="700">S0</tspan> 同时另一槽预装下层</text>
-    <text x="330" y="101" font-size="13" fill="#065f56">按 <tspan font-family="var(--font-mono)" font-weight="700">k mod N</tspan> 轮用压低显存占位</text>
+    <circle cx="294" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="294" cy="24" r="3.2" fill="#08786f"/>
+    <text x="310" y="29" font-size="15.5" font-weight="700" fill="#111315">预取轨与双共享槽 (S0/S1)</text>
+    <text x="310" y="54" font-size="14.5" font-weight="400" fill="#4e555e">预取 ≥ 2 掩延迟；配共享槽 <tspan font-family="var(--font-mono)" font-weight="500">k mod N</tspan> 省显存</text>
   </g>
 
   <g id="callout-npu-cube">
-    <circle cx="606" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="606" cy="26" r="3.2" fill="#c78300"/>
-    <text x="622" y="31" font-size="14.5" font-weight="700" fill="#17211f">NPU 计算流与逐层钩子</text>
-    <text x="622" y="55" font-size="13" fill="#4d5652">层前 <tspan font-family="var(--font-mono)" font-weight="700">wait_for_layer_load</tspan> 同步</text>
-    <text x="622" y="78" font-size="13" fill="#4d5652">长前缀配大段新词可完全遮住搬运</text>
-    <text x="622" y="101" font-size="13" fill="#936300">层后 <tspan font-family="var(--font-mono)" font-weight="700">save_kv_layer</tspan> 记事件写出</text>
+    <circle cx="614" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="614" cy="24" r="3.2" fill="#965600"/>
+    <text x="630" y="29" font-size="15.5" font-weight="700" fill="#111315">NPU 计算流与逐层钩子</text>
+    <text x="630" y="54" font-size="14.5" font-weight="400" fill="#4e555e">层前等加载，层后 <tspan font-family="var(--font-mono)" font-weight="500">save_kv_layer</tspan></text>
   </g>
 
-  <!-- 底部两栏直标 -->
   <g id="callout-dual-fence">
-    <circle cx="24" cy="566" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="24" cy="566" r="3.2" fill="#b54237"/>
-    <text x="40" y="571" font-size="14.5" font-weight="700" fill="#17211f">L0 独立槽与双完成栅栏门</text>
-    <text x="40" y="596" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">AscendMultiConnector</tspan> 协调外部池与 PD 共读</text>
-    <text x="40" y="620" font-size="13" fill="#8f3229">须同时等「存池完成 + 远端 D 读完」才放行换层覆写</text>
+    <circle cx="22" cy="523" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="22" cy="523" r="3.2" fill="#c04420"/>
+    <text x="38" y="528" font-size="15.5" font-weight="700" fill="#111315">L0 独立槽与双完成栅栏门</text>
+    <text x="38" y="553" font-size="14.5" font-weight="400" fill="#4e555e">L0 独占；联用 PD 时共享槽须过存池+D 读双门</text>
   </g>
 
   <g id="callout-put-push">
-    <circle cx="464" cy="566" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="464" cy="566" r="3.2" fill="#9a4b86"/>
-    <text x="480" y="571" font-size="14.5" font-weight="700" fill="#17211f">后台存出与 RD2H / P2P 推送桥</text>
-    <text x="480" y="596" font-size="13" fill="#4d5652">独立发送线程等计算事件后将新 KV 写回外部池或 D 侧</text>
-    <text x="480" y="620" font-size="13" fill="#7a3a6a">末层经 <tspan font-family="var(--font-mono)" font-weight="700">wait_for_save</tspan> 排空队列再释放本步块</text>
+    <circle cx="456" cy="523" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="456" cy="523" r="3.2" fill="#8036a7"/>
+    <text x="472" y="528" font-size="15.5" font-weight="700" fill="#111315">后台存出与异步写回推送桥</text>
+    <text x="472" y="553" font-size="14.5" font-weight="400" fill="#4e555e">独立线程等事件写出，末层 <tspan font-family="var(--font-mono)" font-weight="500">wait_for_save</tspan> 排空</text>
   </g>
 </svg>

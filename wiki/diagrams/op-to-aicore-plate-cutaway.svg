@@ -1,69 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 588" width="860" height="588" role="img" aria-label="主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。以带残差的归一化为例，融合可以复用中间值，仍需写回残差。" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 580" width="880" height="580" role="img" aria-label="主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。" font-family="var(--font-sans)">
   <title>从主机算子调用落到 AI Core 执行的四级立体剖面：Host 侧 op_host 先按片上可用缓冲（如扣除 UB_USED 预留开销后的 UB 容量）完成分块规划与 tilingKey 选择，将任务描述符推入异步 TASK STREAM；设备侧按分块从 GM TILES 分流搬入 L1/L0 → CUBE（经 L0C → FixPipe → GM 写回）或 UB → VECTOR（经 UB → MTE3 → GM 写回，图中以 MTE OUT 统一示意 CopyOut 写出阶段）。</title>
-  <desc>主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。以带残差的归一化为例，融合可以复用中间值，仍需写回残差。</desc>
+  <desc>forward_oot, UB_USED</desc>
 
-  <image href="./wiki-illustrations/op-to-aicore-cutaway.webp" x="121" y="130" width="619" height="317" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/op-to-aicore-cutaway.webp" x="40" y="82" width="800" height="410" preserveAspectRatio="xMidYMid meet"/>
 
-  <line x1="150" y1="114" x2="202" y2="242" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="202" cy="242" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="202" cy="242" r="2.5" fill="#c78300"/>
+  <g fill="none" stroke-width="1.6">
+    <line x1="144" y1="70" x2="144" y2="227" stroke="#965600"/>
+    <line x1="538" y1="70" x2="538" y2="336" stroke="#3658d8"/>
+    <line x1="712" y1="70" x2="712" y2="258" stroke="#08786f"/>
+    <line x1="323" y1="506" x2="323" y2="250" stroke="#965600"/>
+    <line x1="760" y1="506" x2="760" y2="325" stroke="#3658d8"/>
+  </g>
 
-  <line x1="462" y1="114" x2="506" y2="326" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="506" cy="326" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="506" cy="326" r="2.5" fill="#4c65b6"/>
-
-  <line x1="664" y1="114" x2="664" y2="244" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="664" cy="244" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="664" cy="244" r="2.5" fill="#087f73"/>
-
-  <line x1="340" y1="476" x2="340" y2="260" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="340" cy="260" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="340" cy="260" r="2.5" fill="#c78300"/>
-
-  <line x1="712" y1="476" x2="678" y2="318" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="678" cy="318" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="678" cy="318" r="2.5" fill="#4c65b6"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="144" cy="227" r="5.5" stroke="#965600"/>
+    <circle cx="538" cy="336" r="5.5" stroke="#3658d8"/>
+    <circle cx="712" cy="258" r="5.5" stroke="#08786f"/>
+    <circle cx="323" cy="250" r="5.5" stroke="#965600"/>
+    <circle cx="760" cy="325" r="5.5" stroke="#3658d8"/>
+  </g>
+  <circle cx="144" cy="227" r="2.5" fill="#965600"/>
+  <circle cx="538" cy="336" r="2.5" fill="#3658d8"/>
+  <circle cx="712" cy="258" r="2.5" fill="#08786f"/>
+  <circle cx="323" cy="250" r="2.5" fill="#965600"/>
+  <circle cx="760" cy="325" r="2.5" fill="#3658d8"/>
 
   <g id="callout-tiling">
-    <circle cx="23" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="23" cy="26" r="3.2" fill="#c78300"/>
-    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">Host Tiling（op_host）</text>
-    <text x="38" y="55" font-size="12.5" fill="#4d5652">按形状与 UB 容量切核数块长</text>
-    <text x="38" y="77" font-size="12.5" fill="#4d5652">选定 tilingKey，打包 TilingData</text>
-    <text x="38" y="99" font-size="12.5" fill="#936300">在 Host 定分工，不替设备算张量</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#965600"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">Host Tiling (<tspan font-family="var(--font-mono)" font-weight="500">op_host</tspan>)</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">按形状与 UB 定分块与 tilingKey</text>
   </g>
 
   <g id="callout-gm">
-    <circle cx="303" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="303" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">GM TILES 全局显存分片</text>
-    <text x="318" y="55" font-size="12.5" fill="#4d5652">大张量驻 GM，超 UB 分批搬入</text>
-    <text x="318" y="77" font-size="12.5" fill="#4d5652">未融合算子须写回 GM 再重读</text>
-    <text x="318" y="99" font-size="12.5" fill="#3a4f93">AddRMSNorm 在同次核内复用行</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">GM TILES 全局显存分片</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">超 UB 分批搬入；融合复用免回读</text>
   </g>
 
   <g id="callout-aicore-pipe">
-    <circle cx="583" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="583" cy="26" r="3.2" fill="#087f73"/>
-    <text x="598" y="31" font-size="14" font-weight="700" fill="#17211f">AI Core 双路片上缓冲</text>
-    <text x="598" y="55" font-size="12" fill="#4d5652">矩阵路：L1 → L0A/L0B → Cube</text>
-    <text x="598" y="77" font-size="12" fill="#4d5652">向量路：UB → Vector（逐元素归约）</text>
-    <text x="598" y="99" font-size="12.5" fill="#065f56">双缓冲让搬运与计算时间重叠</text>
+    <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="598" cy="24" r="3.2" fill="#08786f"/>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">AI Core 双路片上缓冲</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">L1/L0→Cube，UB→Vector 双缓冲</text>
   </g>
 
   <g id="callout-stream">
-    <circle cx="23" cy="500" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="23" cy="500" r="3.2" fill="#c78300"/>
-    <text x="38" y="505" font-size="14" font-weight="700" fill="#17211f">异步 TASK STREAM 下发</text>
-    <text x="38" y="529" font-size="12.5" fill="#4d5652">Host 把核启动描述符排进设备流后立即继续</text>
-    <text x="38" y="552" font-size="12.5" fill="#936300">算子融合把两次独立下发合并成一次核启动</text>
+    <circle cx="22" cy="530" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="530" r="3.2" fill="#965600"/>
+    <text x="38" y="535" font-size="15.5" font-weight="700" fill="#111315">异步 TASK STREAM 下发</text>
+    <text x="38" y="560" font-size="14.5" font-weight="400" fill="#4e555e">Host 入队描述符即继续；融合合两次下发为一次</text>
   </g>
 
   <g id="callout-mte">
-    <circle cx="435" cy="500" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="435" cy="500" r="3.2" fill="#4c65b6"/>
-    <text x="450" y="505" font-size="14" font-weight="700" fill="#17211f">CopyIn / Compute / CopyOut 写回</text>
-    <text x="450" y="529" font-size="12" fill="#4d5652">L0C → FixPipe → GM 或 UB → MTE3 → GM</text>
-    <text x="450" y="552" font-size="12.5" fill="#3a4f93">图中 MTE OUT 概括写出段；残差仍照常写回 GM</text>
+    <circle cx="456" cy="530" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="456" cy="530" r="3.2" fill="#3658d8"/>
+    <text x="472" y="535" font-size="15.5" font-weight="700" fill="#111315">CopyIn / Compute / CopyOut 写回</text>
+    <text x="472" y="560" font-size="14.5" font-weight="400" fill="#4e555e">L0C→FixPipe 或 UB→MTE3 写出；残差仍写回 GM</text>
   </g>
 </svg>

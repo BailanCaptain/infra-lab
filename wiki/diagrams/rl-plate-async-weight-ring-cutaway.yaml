@@ -2,7 +2,7 @@ mode: native-svg
 id: rl-plate-async-weight-ring-cutaway
 caption: >-
   异步 RL 训推协同换权闭环立体剖面：Rollout 产出轨迹与路由信号，训练端推进 W0 → W1，安全闸门排空休眠腾出显存并清空旧版 KV，再经打包 HCCL / npu_ipc 换权桥注入新权重恢复生成。
-size: [900, 660]
+size: [880, 569]
 pins:
   - source: vllm@62d4bc3c:vllm/entrypoints/rl/online/api_router.py#L29-L79
     symbols: [pause_generation]
