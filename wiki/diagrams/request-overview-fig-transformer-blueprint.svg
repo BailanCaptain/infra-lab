@@ -1,155 +1,147 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 516" width="1040" height="516" role="img" aria-label="一条请求穿过 Transformer 整座模型七大站蓝图：顶部展示分词与嵌入入口、输出头与采样判停出口及自回归循环；下区展示重复层主干内的 RMSNorm、QKV 与 RoPE、GQA 与常驻 KV Cache、以及 Dense SwiGLU 与 MoE 替换点" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>一条请求穿过 Transformer 整座模型七大站：张量形状与 Dense/MoE 替换点</title>
-  <desc>主机先分词并检查长度和编号。设备查表得到初始向量，在每一层完成归一化、投影、旋转、注意力和前馈。末层归一化后只取示例中要预测下一词的那一行打分。采样后若未满足停止条件，就把新编号送回查表，复用各层已有的键和值。</desc>
-  <defs>
-    <marker id="ro-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
-    </marker>
-    <marker id="ro-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
-    </marker>
-    <marker id="ro-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
-    </marker>
-    <marker id="ro-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 572" width="880" height="572" role="img" aria-label="Transformer 七站主干与 Dense/MoE 替换点蓝图（880×572 Silicon Monograph v2）：上区为 ① 分词与校验 → ② Embedding [M, H]，经 × L 重复层后出 ⑥ Final Norm + lm_head 切末行打分 → ⑦ 采样判停（Decode 未停仅回送新 1 词至 ②）；下区为 × L 重复层与显式残差直通公路（+）：③ RMSNorm/QKV/RoPE → ④ GQA 注意力 + O_proj（配常驻 HBM KV Cache 读写）→ 残差加 → ⑤ Post-RMSNorm + 前馈网络（Qwen3-8B Dense SwiGLU 与 Qwen3-30B-A3B Sparse MoE 替换点）→ 残差加。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>一条请求穿过 Transformer 整座模型七大站：残差主干、KV 读写与 Dense/MoE 替换点</title>
+  <desc>主机完成 ① 分词与校验后，设备经 ② Embedding 查表得 [M, H]，穿过 L 层重复主干（Qwen3-8B 36 层 / Qwen3-30B-A3B 48 层），每层由 ③ RMSNorm+QKV+RoPE、④ GQA 注意力读写常驻 HBM KV Cache 与 O_proj 加残差、⑤ Post-RMSNorm + Dense SwiGLU 或 Sparse MoE 加残差组成；末层经 ⑥ Final Norm 与 lm_head 切末行打分、⑦ Sampler 采样与 check_stop 判停，未停时仅送新 1 词回 ② 进入 Decode（M=1）。</desc>
 
-  <!-- Title and Two-Row Semantic Legend -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">一条请求穿过 Transformer 整座模型七大站：张量形状与 Dense/MoE 替换点</text>
-  <text x="1024" y="25" text-anchor="end" font-size="12" fill="#66716d">Qwen3-8B（Dense）vs Qwen3-30B-A3B（MoE）</text>
+  <!-- ==================== 0. HEADER STRIP ==================== -->
+  <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">Transformer 七站主干：残差公路与 Dense / MoE 替换点</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">Qwen3-8B（36 层）· Qwen3-30B-A3B（48 层）</text>
+  <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <rect x="16" y="34" width="1008" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
-  <rect x="96" y="42" width="15" height="12" rx="3" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
-  <text x="117" y="53" font-size="12" fill="#4d5652">主机侧分词 / 判停</text>
-  <rect x="240" y="42" width="15" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="261" y="53" font-size="12" fill="#3a4f93">词表查表 / 输出打分</text>
-  <rect x="400" y="42" width="15" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="421" y="53" font-size="12" fill="#936300">×L 重复层主干</text>
-  <rect x="524" y="42" width="15" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="545" y="53" font-size="12" fill="#065f56">常驻 HBM KV Cache</text>
-  <rect x="684" y="42" width="15" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
-  <text x="705" y="53" font-size="12" fill="#7a3a6a">Dense ↔ MoE 替换点</text>
+  <!-- ==================== 1. AUTOREGRESSIVE FEEDBACK RAIL ==================== -->
+  <path d="M778 96 V72 H302 V88" fill="none" stroke="#965600" stroke-width="1.85" stroke-dasharray="6 4"/>
+  <polygon points="302 94 298 86 306 86" fill="#965600"/>
+  <text x="540" y="65" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">Decode 未停回流：仅送新 1 词回站 ②（M = 1）</text>
 
-  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
-  <line x1="96" y1="69" x2="120" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
-  <text x="126" y="73" font-size="12" fill="#3a4f93">主干隐藏张量流 [M, H]</text>
-  <line x1="272" y1="69" x2="296" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
-  <text x="302" y="73" font-size="12" fill="#065f56">每层写入 / 读取 KV Cache</text>
-  <line x1="468" y1="69" x2="496" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#ro-arr-plum)" marker-end="url(#ro-arr-plum)"/>
-  <text x="502" y="73" font-size="12" fill="#7a3a6a">Dense 与 MoE 替换对照</text>
-  <line x1="658" y1="69" x2="682" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ro-arr-amber)"/>
-  <text x="688" y="73" font-size="12" fill="#936300">自回归反馈（Decode M=1 回站 2）</text>
+  <!-- ==================== 2. UPPER DECK: ENTRY ①② & EXIT ⑥⑦ ==================== -->
+  <!-- Station 1: Host Tokenizer -->
+  <rect x="18" y="96" width="166" height="92" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.4"/>
+  <text x="32" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">① 分词与校验</text>
+  <text x="32" y="146" font-size="14.3" fill="#4e555e" text-anchor="start">Host 模板切号</text>
+  <text x="32" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">IDs [P] / [1]</text>
 
-  <!-- AUTOREGRESSIVE FEEDBACK RAIL -->
-  <path d="M904 118 V100 H321 V114" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ro-arr-amber)"/>
-  <rect x="424" y="90" width="380" height="20" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
-  <text x="614" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">自回归 Decode 循环：未命中停止符时仅送新 1 词回站 ②（M = 1）</text>
+  <!-- Arrow ① -> ② -->
+  <line x1="186" y1="142" x2="206" y2="142" stroke="#111315" stroke-width="2"/>
+  <polygon points="212 142 204 138 204 146" fill="#111315"/>
 
-  <!-- ROW A: ENTRY STATIONS 1-2 & EXIT STATIONS 6-7 (x=16..1024) -->
-  <rect x="16" y="118" width="184" height="106" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
-  <rect x="150" y="125" width="40" height="17" rx="4" fill="#66716d"/>
-  <text x="170" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 1</text>
-  <text x="26" y="140" font-size="13" font-weight="700" fill="#17211f">① 分词与校验</text>
-  <text x="26" y="164" font-size="12" fill="#4d5652">文本 → token_ids</text>
-  <text x="26" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">Host: [P] / [1]</text>
-  <text x="26" y="210" font-size="12" fill="#3a4f93">导览：token.md</text>
+  <!-- Station 2: Embedding (X rose with left input bracket) -->
+  <path d="M219 96 H214 V188 H219" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="220" y="96" width="168" height="92" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
+  <text x="234" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">② Embedding</text>
+  <text x="234" y="146" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">V = 151,936</text>
+  <text x="234" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[M, 4096/2048]</text>
 
-  <line x1="200" y1="171" x2="224" y2="171" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+  <!-- Center M-row note (borderless) -->
+  <text x="438" y="126" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">每步行数 M</text>
+  <text x="438" y="150" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Prefill: P</text>
+  <text x="438" y="174" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Decode: 1</text>
 
-  <rect x="226" y="118" width="190" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <rect x="366" y="125" width="40" height="17" rx="4" fill="#4c65b6"/>
-  <text x="386" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 2</text>
-  <text x="236" y="140" font-size="13" font-weight="700" fill="#3a4f93">② Embedding</text>
-  <text x="236" y="164" font-size="12" fill="#4d5652">查表 E[151936, H]</text>
-  <text x="236" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">[M, 4096 / 2048]</text>
-  <text x="236" y="210" font-size="12" fill="#3a4f93">导览：embedding.md</text>
+  <!-- Station 6: Final Norm + lm_head (amber weight top-bar) -->
+  <line x1="488" y1="92" x2="668" y2="92" stroke="#965600" stroke-width="2"/>
+  <rect x="488" y="96" width="180" height="92" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="502" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">⑥ Norm + lm_head</text>
+  <text x="502" y="146" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">仅切末行 [1, H]</text>
+  <text x="502" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">logits [1,151936]</text>
 
-  <rect x="430" y="130" width="102" height="82" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
-  <text x="481" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">两轮行数 M</text>
-  <text x="481" y="176" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">Prefill: P</text>
-  <text x="481" y="198" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">Decode: 1</text>
+  <!-- Arrow ⑥ -> ⑦ -->
+  <line x1="670" y1="142" x2="690" y2="142" stroke="#111315" stroke-width="2"/>
+  <polygon points="696 142 688 138 688 146" fill="#111315"/>
 
-  <rect x="546" y="118" width="210" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <rect x="706" y="125" width="40" height="17" rx="4" fill="#4c65b6"/>
-  <text x="726" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 6</text>
-  <text x="556" y="140" font-size="13" font-weight="700" fill="#3a4f93">⑥ Norm + lm_head</text>
-  <text x="556" y="164" font-size="12" fill="#4d5652">全行 Norm→切末行 [1, H]</text>
-  <text x="556" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">logits [1, 151936]</text>
-  <text x="556" y="210" font-size="12" fill="#3a4f93">导览：lm-head.md</text>
+  <!-- Station 7: Sampler & check_stop (token teal) -->
+  <rect x="698" y="96" width="164" height="92" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="712" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">⑦ 采样与判停</text>
+  <text x="712" y="146" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">Sampler 选词号</text>
+  <text x="712" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">check_stop</tspan> 推屏</text>
 
-  <line x1="756" y1="171" x2="780" y2="171" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+  <!-- ==================== 3. VERTICAL BRIDGES INTO / OUT OF ×L BLOCK ==================== -->
+  <line x1="302" y1="188" x2="302" y2="230" stroke="#a63860" stroke-width="2"/>
+  <polygon points="302 236 298 228 306 228" fill="#a63860"/>
+  <text x="290" y="218" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="end">入第 0 层 [M, H]</text>
 
-  <rect x="782" y="118" width="242" height="106" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <rect x="974" y="125" width="40" height="17" rx="4" fill="#087f73"/>
-  <text x="994" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 7</text>
-  <text x="792" y="140" font-size="13" font-weight="700" fill="#065f56">⑦ 采样选词与判停反分词</text>
-  <text x="792" y="164" font-size="12" fill="#17211f">Sampler 选号 → check_stop</text>
-  <text x="792" y="186" font-size="12" fill="#4d5652">停机返文字；未停进 Decode</text>
-  <text x="792" y="210" font-size="12" fill="#065f56">导览：sampling.md</text>
+  <line x1="580" y1="236" x2="580" y2="195" stroke="#a63860" stroke-width="2"/>
+  <polygon points="580 189 576 197 584 197" fill="#a63860"/>
+  <text x="592" y="218" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="start">末层输出 [M, H]</text>
 
-  <!-- VERTICAL BRIDGE ROW A <-> ROW B -->
-  <line x1="321" y1="224" x2="321" y2="256" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ro-arr-blue)"/>
-  <text x="334" y="246" font-size="12" font-weight="700" fill="#3a4f93">送入第 0 层 [M, H]</text>
+  <!-- ==================== 4. LOWER DECK: ×L REPEATED BLOCK WITH RESIDUAL HIGHWAY (+) ==================== -->
+  <rect x="18" y="238" width="844" height="320" rx="6" fill="none" stroke="#965600" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="32" y="262" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">重复层主干 × L（8B: 36 层 · 30B-A3B: 48 层）</text>
+  <text x="848" y="262" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="end">残差直通公路（+ 跨子层相加）</text>
 
-  <line x1="651" y1="260" x2="651" y2="228" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ro-arr-blue)"/>
-  <text x="664" y="246" font-size="12" font-weight="700" fill="#3a4f93">末层输出 [M, H]</text>
+  <!-- Explicit Residual Highway #1 (bypasses ③ + ④ into + #1 at cx=438, cy=358) -->
+  <path d="M26 358 H40 M36 358 V284 H438 V338" fill="none" stroke="#a63860" stroke-width="1.75"/>
+  <polygon points="45 358 38 354 38 362" fill="#a63860"/>
+  <polygon points="438 344 434 336 442 336" fill="#a63860"/>
 
-  <!-- ROW B: xL REPEATED TRANSFORMER BLOCK (y=260..502) -->
-  <rect x="16" y="260" width="1008" height="242" rx="10" fill="#fff4cf" fill-opacity="0.22" stroke="#c78300" stroke-width="1.6" stroke-dasharray="6 4"/>
-  <text x="28" y="281" font-size="13.5" font-weight="700" fill="#936300">重复层主干（Qwen3-8B 共 L=36 层 · Qwen3-30B-A3B 共 L=48 层 · 含残差连接与每层 KV 读写）</text>
+  <!-- Explicit Residual Highway #2 (bypasses ⑤ into + #2 at cx=838, cy=358) -->
+  <path d="M452 358 H458 V284 H838 V338" fill="none" stroke="#a63860" stroke-width="1.75"/>
+  <polygon points="838 344 834 336 842 336" fill="#a63860"/>
 
-  <rect x="28" y="294" width="220" height="110" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="198" y="301" width="40" height="17" rx="4" fill="#c78300"/>
-  <text x="218" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 3</text>
-  <text x="38" y="316" font-size="12.5" font-weight="700" fill="#936300">③ Norm+QKV+RoPE</text>
-  <text x="38" y="340" font-size="12" fill="#17211f">归一化并投影出 Q、K、V</text>
-  <text x="38" y="362" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">8B:32Q/8KV · 30B:32/4</text>
-  <text x="38" y="388" font-size="12" fill="#3a4f93">导览：matmul · rope.md</text>
+  <!-- Station 3: RMSNorm + QKV + RoPE (x=46..218, y=308..412) -->
+  <line x1="46" y1="304" x2="218" y2="304" stroke="#965600" stroke-width="2"/>
+  <rect x="46" y="308" width="172" height="104" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="60" y="333" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ Norm+QKV+RoPE</text>
+  <text x="60" y="357" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">8B: 32Q / 8KV</text>
+  <text x="60" y="380" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">30B: 32Q / 4KV</text>
+  <text x="60" y="403" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">head_dim = 128</text>
 
-  <line x1="248" y1="349" x2="272" y2="349" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+  <!-- Arrow ③ -> ④ -->
+  <line x1="220" y1="358" x2="236" y2="358" stroke="#111315" stroke-width="2"/>
+  <polygon points="242 358 234 354 234 362" fill="#111315"/>
 
-  <rect x="274" y="294" width="230" height="110" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
-  <rect x="454" y="301" width="40" height="17" rx="4" fill="#087f73"/>
-  <text x="474" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 4</text>
-  <text x="284" y="316" font-size="12.5" font-weight="700" fill="#065f56">④ GQA 注意力 + O 投影</text>
-  <text x="284" y="340" font-size="12" fill="#17211f">因果掩码打分 + 加权汇合 V</text>
-  <text x="284" y="362" font-size="12" fill="#4d5652">O_proj 回 [M, H] + 残差</text>
-  <text x="284" y="388" font-size="12" fill="#065f56">导览：attention-qkv · gqa</text>
+  <!-- Station 4: GQA Attention + O_proj (x=244..408, y=308..412) -->
+  <rect x="244" y="308" width="164" height="104" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
+  <text x="258" y="333" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">④ GQA + O_proj</text>
+  <text x="258" y="362" font-size="14.3" fill="#4e555e" text-anchor="start">因果打分与汇合 V</text>
+  <text x="258" y="391" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">O_proj → [M, H]</text>
 
-  <line x1="504" y1="349" x2="528" y2="349" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+  <!-- Arrow ④ -> Residual Add #1 (+) -->
+  <line x1="410" y1="358" x2="420" y2="358" stroke="#a63860" stroke-width="2"/>
+  <circle cx="438" cy="358" r="13" fill="#fcfbf9" stroke="#a63860" stroke-width="1.75"/>
+  <text x="438" y="364" font-size="16" fill="#a63860" font-weight="700" text-anchor="middle">+</text>
 
-  <line x1="354" y1="404" x2="354" y2="430" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
-  <text x="342" y="422" text-anchor="end" font-size="12" font-weight="700" fill="#065f56">写入新 K/V</text>
-  <line x1="426" y1="432" x2="426" y2="406" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
-  <text x="438" y="422" font-size="12" font-weight="700" fill="#065f56">通读历史</text>
+  <!-- KV Cache Read/Write Arrows between ④ and HBM KV Cache Strip -->
+  <line x1="290" y1="414" x2="290" y2="452" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="290 458 286 450 294 450" fill="#3658d8"/>
+  <text x="278" y="440" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end">写新 K/V</text>
 
-  <rect x="28" y="432" width="476" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <rect x="432" y="439" width="62" height="17" rx="4" fill="#087f73"/>
-  <text x="463" y="451.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">常驻 KV</text>
-  <text x="38" y="453" font-size="12" font-weight="700" fill="#065f56">每层常驻 HBM：KV Cache（Prefill 写 P 格 · Decode 追 1 格）</text>
-  <text x="38" y="476" font-size="12" fill="#4d5652">8B: 144 KiB/tok（36 层 8 KV）· 30B-A3B: 96 KiB/tok（48 层 4 KV）</text>
+  <line x1="364" y1="458" x2="364" y2="420" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="364 414 360 422 368 422" fill="#3658d8"/>
+  <text x="376" y="440" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">读历史</text>
 
-  <rect x="530" y="294" width="482" height="194" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="5 3"/>
-  <rect x="962" y="301" width="40" height="17" rx="4" fill="#9a4b86"/>
-  <text x="982" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 5</text>
-  <text x="542" y="316" font-size="12.5" font-weight="700" fill="#7a3a6a">⑤ Post-RMSNorm + 前馈（Dense ↔ MoE 替换点）+ 残差</text>
+  <!-- Resident HBM KV Cache Strip (cobalt) -->
+  <rect x="46" y="460" width="388" height="82" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="60" y="486" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">每层常驻 HBM KV Cache（Prefill 写 P · Decode 追 1）</text>
+  <text x="60" y="512" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">8B: 144 KiB/tok (36层)</text>
+  <text x="60" y="534" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">30B-A3B: 96 KiB/tok (48层)</text>
 
-  <rect x="542" y="328" width="218" height="146" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="552" y="349" font-size="12.5" font-weight="700" fill="#3a4f93">Dense SwiGLU（8B）</text>
-  <text x="552" y="373" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">4096 → 12288 → 4096</text>
-  <text x="552" y="397" font-size="12" fill="#4d5652">• SiluAndMul 门控激活</text>
-  <text x="552" y="421" font-size="12" fill="#4d5652">• 单词激活全量 8.19B</text>
-  <text x="552" y="454" font-size="12" font-weight="700" fill="#3a4f93">导览：mlp-residual-norm</text>
+  <!-- Station 5: Post-RMSNorm + FFN (Dense <-> MoE Swap Frame, x=466..816, y=308..542) -->
+  <line x1="452" y1="358" x2="464" y2="358" stroke="#a63860" stroke-width="2"/>
+  <rect x="466" y="308" width="350" height="234" rx="4" fill="none" stroke="#8036a7" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="480" y="333" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">⑤ Post-RMSNorm + 前馈（替换点）</text>
 
-  <line x1="762" y1="401" x2="782" y2="401" stroke="#9a4b86" stroke-width="2" stroke-dasharray="3 2" marker-start="url(#ro-arr-plum)" marker-end="url(#ro-arr-plum)"/>
+  <!-- Dense SwiGLU (Qwen3-8B) -->
+  <line x1="478" y1="348" x2="628" y2="348" stroke="#965600" stroke-width="1.8"/>
+  <rect x="478" y="352" width="150" height="176" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="492" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Dense SwiGLU</text>
+  <text x="492" y="402" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">Qwen3-8B</text>
+  <text x="492" y="432" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">4096→12288</text>
+  <text x="492" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">→ 4096</text>
+  <text x="492" y="484" font-size="14.3" fill="#4e555e" text-anchor="start">SiluAndMul</text>
+  <text x="492" y="512" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">激活 8.19B</text>
 
-  <rect x="784" y="328" width="218" height="146" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 2"/>
-  <text x="794" y="349" font-size="12.5" font-weight="700" fill="#7a3a6a">Sparse MoE（30B-A3B）</text>
-  <text x="794" y="373" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">Router 128 选 Top-8</text>
-  <text x="794" y="397" font-size="12" fill="#4d5652">• 单专家 2048→768→2048</text>
-  <text x="794" y="421" font-size="12" fill="#4d5652">• 总 30.53B · 激活 3.35B</text>
-  <text x="794" y="454" font-size="12" font-weight="700" fill="#7a3a6a">导览：moe · expert-parallel</text>
+  <!-- Swap symbol between Dense and MoE -->
+  <text x="641" y="446" font-size="16" fill="#8036a7" font-weight="700" text-anchor="middle">↔</text>
+
+  <!-- Sparse MoE (Qwen3-30B-A3B) -->
+  <rect x="654" y="352" width="150" height="176" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35" stroke-dasharray="4 2"/>
+  <text x="668" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Sparse MoE</text>
+  <text x="668" y="402" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">30B-A3B · 128选8</text>
+  <text x="668" y="432" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2048→768</text>
+  <text x="668" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">→ 2048</text>
+  <text x="668" y="484" font-size="14.3" fill="#4e555e" text-anchor="start">总参 30.53B</text>
+  <text x="668" y="512" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">激活 3.35B</text>
+
+  <!-- Arrow ⑤ -> Residual Add #2 (+) -->
+  <line x1="816" y1="358" x2="824" y2="358" stroke="#a63860" stroke-width="2"/>
+  <circle cx="838" cy="358" r="13" fill="#fcfbf9" stroke="#a63860" stroke-width="1.75"/>
+  <text x="838" y="364" font-size="16" fill="#a63860" font-weight="700" text-anchor="middle">+</text>
 </svg>

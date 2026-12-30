@@ -1,168 +1,117 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 620" width="1040" height="620" role="img" aria-label="vLLM V1 跨进程文本到整数与流式反分词全景蓝图：上区为 API Server 主机进程内的四级 chat_template 渲染与一步分词、InputProcessor 长度与词表双界门禁、AsyncLLM 登记与常驻 OutputProcessor 增量反分词 STATE；桥接带为 ZMQ 请求与结果跨进程双向通道；下区为 EngineCore 调度与整数判停、SHM 广播至 NPUWorker 设备张量准备与 VocabParallelEmbedding 查表" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>vLLM V1 分词与流式反分词跨进程全景：API Server 编解码 ↔ ZMQ 编号与元数据 ↔ NPU 查表打分（v0.34.0）</title>
-  <desc>前端处理文本模板、分词和增量反分词。普通请求以编号表示提示词，同时传送请求 ID 与采样参数。EngineCore 调度，设备查表和打分。</desc>
-  <defs>
-    <marker id="tk-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
-    </marker>
-    <marker id="tk-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
-    </marker>
-    <marker id="tk-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
-    </marker>
-    <marker id="tk-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 584" width="880" height="584" role="img" aria-label="vLLM V1 对话模板渲染、字节级 BPE 编码、跨进程整数传递与流式反分词蓝图（880×584 Silicon Monograph v2）：上区 API Server 完成 ChatML 模板与字节 BPE 一步直出 prompt_token_ids（如 151644/9123/40517/151645）、长度与词表双界校验（0 ≤ id ≤ max(max_id, 151935)）及常驻 FastIncrementalDetokenizer UTF-8 半字暂存拼字；中区 ZMQ 跨进程下行传递编号与采样参数、上行回传新整数 token_id；下区 EngineCore 按完整模板长度调度并在步末 check_stop 判停，经 SHM 与 NPUWorker 准备 1D input_ids/positions、查 HBM 词表并采样。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>vLLM V1 模板分词、跨进程传递与流式反分词全景（v0.34.0）</title>
+  <desc>API Server 通过 resolve_chat_template 与 safe_apply_chat_template（return_dict=False）一步产出 prompt_token_ids，经 _validate_prompt_len 与 validate_token_ids 校验后向 OutputProcessor 建档并经 ZMQ 下发 EngineCore；EngineCore 调度并经 SHM 驱动 NPUWorker 填入 input_buffers（input_ids/positions）查表打分，步末经 check_stop 核对 eos_token_id/stop_token_ids 并推回新整数 ID 至 FastIncrementalDetokenizer（update/decode_next）按 UTF-8 缓冲拼字推送 SSE。</desc>
 
-  <rect x="0" y="0" width="1040" height="620" fill="#fbfaf6"/>
+  <!-- ==================== 0. HEADER STRIP ==================== -->
+  <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">模板分词、跨进程整数流转与流式反分词</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">API Server ↔ EngineCore ↔ NPUWorker · v0.34.0</text>
+  <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <!-- Header -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM V1 分词与流式反分词跨进程全景：API Server ↔ EngineCore ↔ NPUWorker（v0.34.0）</text>
-  <text x="1024" y="25" text-anchor="end" font-size="12" fill="#66716d">普通文本走前端分词 · 结构化输出可在引擎侧用分词器</text>
+  <!-- ==================== 1. UPPER TERRITORY: API SERVER (HOST CPU) ==================== -->
+  <text x="18" y="66" font-size="15" fill="#111315" font-weight="700" text-anchor="start">进程 1 · API Server（Host CPU 文本编解码与双界门禁）</text>
+  <line x1="18" y1="75" x2="862" y2="75" stroke="#b9bec5" stroke-width="1"/>
 
-  <!-- Two-Row Semantic Legend -->
-  <rect x="16" y="34" width="1008" height="48" rx="7" fill="#ece9df" fill-opacity="0.58" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">进程与角色：</text>
-  <rect x="106" y="42" width="15" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="127" y="53" font-size="12" fill="#3a4f93">API Server 文本编解码与门禁</text>
-  <rect x="308" y="42" width="15" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="329" y="53" font-size="12" fill="#065f56">常驻状态（反分词缓冲 / HBM 词表）</text>
-  <rect x="554" y="42" width="15" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="575" y="53" font-size="12" fill="#936300">EngineCore 整数调度</text>
-  <rect x="714" y="42" width="15" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="735" y="53" font-size="12" fill="#7a3a6a">NPUWorker 设备查表打分</text>
+  <!-- Stage ①: ChatML Template + Byte-BPE Token Strip (x=18..568) -->
+  <text x="18" y="99" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#965600">messages[]</tspan> → ChatML 模板 + UTF-8 字节 BPE 一步直出</text>
 
-  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
-  <line x1="100" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
-  <text x="130" y="73" font-size="12" fill="#3a4f93">前向编码 / ZMQ 下行与 SHM 广播</text>
-  <line x1="338" y1="69" x2="364" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#tk-arr-t)" marker-end="url(#tk-arr-t)"/>
-  <text x="370" y="73" font-size="12" fill="#065f56">登记与回传新 token_id → 增量拼字</text>
-  <line x1="586" y1="69" x2="610" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#tk-arr-a)"/>
-  <text x="616" y="73" font-size="12" fill="#936300">整数判停（eos / stop_token_ids）</text>
-  <line x1="834" y1="69" x2="858" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#tk-arr-p)"/>
-  <text x="864" y="73" font-size="12" fill="#7a3a6a">NPU 查表、打分与采样</text>
+  <!-- Concrete 5-Cell ChatML & BPE Token ID Strip (118 + 86 + 114 + 114 + 118 = 550px; tspan splits <| and |> to prevent JetBrains Mono triangle ligatures) -->
+  <rect x="18" y="110" width="118" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="77" y="132" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">&lt;|im_start|&gt;</text>
+  <text x="77" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">151644</text>
 
-  <!-- ROW A: API SERVER PROCESS (HOST CPU) -->
-  <rect x="16" y="94" width="1008" height="180" rx="10" fill="#eef1fb" fill-opacity="0.38" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#3a4f93">进程 1：前端 API Server（Host CPU 处理文本 — 左：模板渲染、BPE 编码与门禁 / 右：常驻流式反分词 STATE）</text>
+  <rect x="136" y="110" width="86" height="52" fill="#efece6" stroke="#777f89" stroke-width="1.25"/>
+  <text x="179" y="132" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">user</text>
+  <text x="179" y="153" font-size="14.3" fill="#111315" text-anchor="middle">角色行</text>
 
-  <rect x="28" y="124" width="206" height="136" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="38" y="144" font-size="13" font-weight="700" fill="#3a4f93">① 模板解析与一步分词</text>
-  <text x="38" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">renderers/hf.py</text>
-  <text x="38" y="182" font-size="12" fill="#17211f">四级回落 chat_template</text>
-  <text x="38" y="200" font-size="12" fill="#4d5652">safe_apply (tokenize=True)</text>
-  <text x="38" y="218" font-size="12" fill="#4d5652">return_dict=False 直出 IDs</text>
-  <text x="38" y="236" font-size="12" fill="#065f56">&lt;|im_start|&gt; 151644（非 BOS）</text>
-  <text x="38" y="255" font-size="12" fill="#8f3229">ChatTemplateResolutionError</text>
+  <rect x="222" y="110" width="114" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="279" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">推理 · 6B</text>
+  <text x="279" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">9123</text>
 
-  <line x1="234" y1="192" x2="252" y2="192" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
+  <rect x="336" y="110" width="114" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="393" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">引擎 · 6B</text>
+  <text x="393" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">40517</text>
 
-  <rect x="254" y="124" width="218" height="136" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
-  <text x="264" y="144" font-size="13" font-weight="700" fill="#936300">② 长度与词表双界门禁</text>
-  <text x="264" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">input_processor.py</text>
-  <text x="264" y="182" font-size="12" fill="#17211f">0 &lt; prompt &lt; max_model_len</text>
-  <text x="264" y="200" font-size="12" fill="#4d5652">truncate_prompt_tokens 默认关</text>
-  <text x="264" y="218" font-size="12" font-weight="600" fill="#3a4f93">0 ≤ id ≤ max(max_id,151935)</text>
-  <text x="264" y="236" font-size="12" fill="#8f3229">拦负数与超界防嵌入误查</text>
-  <text x="264" y="253" font-size="12" fill="#66716d">BaseRenderer 校验编号</text>
+  <rect x="450" y="110" width="118" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="509" y="132" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">&lt;|im_end|&gt;</text>
+  <text x="509" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">151645</text>
 
-  <line x1="472" y1="192" x2="490" y2="192" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
+  <text x="18" y="182" font-size="14.3" fill="#4e555e" text-anchor="start">四级回落模板 · <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">return_dict=False</tspan>（9123/40517 示意；无模板抛错）</text>
 
-  <rect x="492" y="124" width="206" height="136" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="502" y="144" font-size="13" font-weight="700" fill="#3a4f93">③ 先登记、再发引擎</text>
-  <text x="502" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">AsyncLLM.add_request</text>
-  <text x="502" y="182" font-size="12" fill="#17211f">1. 向 OutputProcessor 建档</text>
-  <text x="502" y="200" font-size="12" fill="#4d5652">2. 打包 prompt_token_ids</text>
-  <text x="502" y="218" font-size="12" fill="#4d5652">   与 stop_token_ids 下发</text>
-  <text x="502" y="236" font-size="12" fill="#4d5652">3. 后台收编号推 SSE</text>
-  <text x="502" y="253" font-size="12" fill="#66716d">skip_tokenizer_init 跳编解码</text>
+  <!-- Stage ②: Bounds Gate & AsyncLLM Registration (y=198..272) -->
+  <rect x="18" y="198" width="292" height="74" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="32" y="222" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">② 长度与词表双界门禁</text>
+  <text x="32" y="244" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0 &lt; prompt_len &lt; max_len</text>
+  <text x="32" y="264" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0 ≤ id ≤ max(max_id,151935)</text>
 
-  <line x1="700" y1="192" x2="722" y2="192" stroke="#087f73" stroke-width="2" marker-start="url(#tk-arr-t)" marker-end="url(#tk-arr-t)"/>
+  <line x1="312" y1="235" x2="332" y2="235" stroke="#111315" stroke-width="2"/>
+  <polygon points="338 235 330 231 330 239" fill="#111315"/>
 
-  <rect x="724" y="124" width="288" height="136" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <rect x="954" y="130" width="48" height="17" rx="4" fill="#087f73"/>
-  <text x="978" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
-  <text x="734" y="144" font-size="13" font-weight="700" fill="#065f56">常驻流式增量反分词器</text>
-  <text x="734" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">FastIncrementalDetokenizer</text>
-  <text x="734" y="183" font-size="12" fill="#17211f">• UTF-8 缓冲：半字片段攒齐再吐</text>
-  <text x="734" y="201" font-size="12" fill="#4d5652">• stop 停止串：按配置暂扣末尾字符</text>
-  <text x="734" y="219" font-size="12" fill="#8f3229">• EOS=151645 默认跳字照记 id</text>
-  <text x="734" y="237" font-size="12" fill="#4d5652">• special=false 新增符保留给解析器</text>
-  <text x="734" y="255" font-size="12" font-weight="600" fill="#065f56">→ SSE 增量推送可见文字给客户端</text>
+  <rect x="340" y="198" width="228" height="74" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="354" y="222" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ 建档并打包下发</text>
+  <text x="354" y="244" font-size="14.3" fill="#4e555e" text-anchor="start">向 OutputProcessor 登记</text>
+  <text x="354" y="264" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AsyncLLM.add_request</text>
 
-  <!-- BRIDGE BAND: ZMQ CROSS-PROCESS BOUNDARY -->
-  <path d="M 587 260 V 286 H 192 V 340" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
-  <rect x="210" y="276" width="360" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
-  <text x="390" y="290" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">ZMQ 下行：prompt_token_ids、请求 ID、采样参数</text>
+  <!-- Registration bidirectional link ③ <-> Detokenizer -->
+  <line x1="570" y1="235" x2="588" y2="235" stroke="#08786f" stroke-width="2"/>
+  <polygon points="594 235 586 231 586 239" fill="#08786f"/>
 
-  <path d="M 432 342 V 316 H 862 V 262" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#tk-arr-t)"/>
-  <rect x="462" y="306" width="376" height="20" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
-  <text x="650" y="320" text-anchor="middle" font-size="12" font-weight="600" fill="#065f56">ZMQ 上行：EngineCore 判停后推回新整数 token_id</text>
+  <!-- Right Column: Persistent FastIncrementalDetokenizer STATE (x=596..862, y=88..272) -->
+  <rect x="596" y="88" width="266" height="184" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="610" y="114" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">常驻流式增量反分词</text>
+  <text x="610" y="137" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FastIncrementalDetokenizer</text>
+  <line x1="610" y1="147" x2="848" y2="147" stroke="#08786f" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="610" y="170" font-size="14.3" fill="#111315" text-anchor="start">148201 (<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">E7 8A</tspan>) 暂存防乱码</text>
+  <text x="610" y="195" font-size="14.3" fill="#111315" text-anchor="start">+ 135 (<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">87</tspan>) → 吐出「犇」</text>
+  <text x="610" y="220" font-size="14.3" fill="#4e555e" text-anchor="start">EOS 151645 隐字照记 id</text>
+  <text x="610" y="254" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">→ SSE 增量推送可见文字</text>
 
-  <!-- ROW B: ENGINECORE & NPUWORKER -->
-  <rect x="16" y="342" width="454" height="266" rx="10" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="28" y="363" font-size="13.5" font-weight="700" fill="#936300">进程 2：引擎核心 EngineCore（按编号调度与判停）</text>
+  <!-- ==================== 2. ZMQ CROSS-PROCESS BOUNDARY (ZERO CROSSING) ==================== -->
+  <!-- Downward ZMQ: ③ -> EngineCore -->
+  <path d="M446 272 V304 H196 V358" fill="none" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="196 364 192 356 200 356" fill="#3658d8"/>
+  <text x="18" y="299" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">ZMQ 下行：prompt_token_ids · 请求 ID · 采样参数</text>
 
-  <rect x="28" y="376" width="430" height="98" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
-  <text x="38" y="396" font-size="13" font-weight="700" fill="#936300">④ 调度预算与整数块号记账</text>
-  <text x="38" y="415" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">Scheduler.schedule · BlockPool</text>
-  <text x="38" y="436" font-size="12" fill="#17211f">• prompt_len 按套完模板后的完整编号长度计账</text>
-  <text x="38" y="456" font-size="12" fill="#4d5652">• 按 block_size=128 分配物理块号；下发调度清单</text>
+  <!-- Upward ZMQ: EngineCore check_stop -> Detokenizer -->
+  <path d="M372 366 V336 H728 V280" fill="none" stroke="#08786f" stroke-width="2"/>
+  <polygon points="728 274 724 282 732 282" fill="#08786f"/>
+  <text x="716" y="328" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="end">ZMQ 上行：步末判停后推回新整数 token_id</text>
 
-  <rect x="28" y="492" width="430" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <text x="38" y="512" font-size="13" font-weight="700" fill="#065f56">⑦ 步末整数判停与推回前端</text>
-  <text x="38" y="531" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">sched/utils.py · check_stop</text>
-  <text x="38" y="552" font-size="12" fill="#17211f">• 核对 eos_token_id (151645) / stop_token_ids / max_tokens</text>
-  <text x="38" y="572" font-size="12" fill="#4d5652">• 字符串 stop 留给前端；每步立即推回新 token_id</text>
-  <text x="38" y="589" font-size="12" fill="#936300">• 完结当步释块退场，不等客户端反分词</text>
+  <!-- ==================== 3. LOWER TERRITORY: ENGINECORE <-> NPUWORKER ==================== -->
+  <!-- Process 2: EngineCore (x=18..424, y=366..570) -->
+  <text x="18" y="388" font-size="15" fill="#111315" font-weight="700" text-anchor="start">进程 2 · EngineCore（整数调度与判停）</text>
+  <line x1="18" y1="397" x2="424" y2="397" stroke="#965600" stroke-width="1.5"/>
 
-  <line x1="243" y1="474" x2="243" y2="490" stroke="#c78300" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#tk-arr-a)"/>
+  <rect x="18" y="406" width="406" height="72" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="32" y="430" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">④ 调度预算与物理块号配账</text>
+  <text x="32" y="454" font-size="14.3" fill="#4e555e" text-anchor="start">按套模板后完整 prompt_len 计账配块（128/块）</text>
 
-  <!-- Inter-Process Connectors: EngineCore <-> NPUWorker -->
-  <line x1="470" y1="424" x2="514" y2="424" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
-  <rect x="472" y="400" width="42" height="19" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
-  <text x="493" y="413.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM</text>
+  <rect x="18" y="494" width="406" height="76" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="32" y="518" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑦ 步末整数判停（<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#08786f">check_stop</tspan>）</text>
+  <text x="32" y="542" font-size="14.3" fill="#111315" text-anchor="start">核对 eos(151645) / stop_token_ids / max_tokens</text>
+  <text x="32" y="562" font-size="14.3" fill="#4e555e" text-anchor="start">完结当步释块退场，不等前端反分词</text>
 
-  <line x1="516" y1="544" x2="472" y2="544" stroke="#087f73" stroke-width="2" marker-end="url(#tk-arr-t)"/>
-  <rect x="472" y="520" width="42" height="19" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
-  <text x="493" y="533.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">新 id</text>
+  <!-- Inter-process SHM & New ID arrows (x=426..484) -->
+  <line x1="426" y1="442" x2="478" y2="442" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="484 442 476 438 476 446" fill="#3658d8"/>
+  <text x="454" y="432" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">SHM</text>
 
-  <!-- Right Process 3: NPUWorker (x=516..1024) -->
-  <rect x="516" y="342" width="508" height="266" rx="10" fill="#f7e7f2" fill-opacity="0.30" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="528" y="363" font-size="13.5" font-weight="700" fill="#7a3a6a">进程 3：昇腾工作进程 NPUWorker（HBM 词表查表、前向与采样）</text>
+  <line x1="484" y1="532" x2="432" y2="532" stroke="#08786f" stroke-width="2"/>
+  <polygon points="426 532 434 528 434 536" fill="#08786f"/>
+  <text x="455" y="522" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">新 id</text>
 
-  <rect x="528" y="376" width="258" height="100" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="538" y="396" font-size="13" font-weight="700" fill="#7a3a6a">⑤ 设备整数张量准备</text>
-  <text x="538" y="415" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">NPUModelRunner.prepare_inputs</text>
-  <text x="538" y="436" font-size="12" fill="#17211f">• 拷贝一维 input_ids 与 positions</text>
-  <text x="538" y="454" font-size="12" fill="#4d5652">• 填入 input_buffers</text>
-  <text x="538" y="472" font-size="12" fill="#66716d">• 编号仅作行索引，不做算术运算</text>
+  <!-- Process 3: NPUWorker (x=486..862, y=366..570) -->
+  <text x="486" y="388" font-size="15" fill="#111315" font-weight="700" text-anchor="start">进程 3 · NPUWorker（HBM 查表打分）</text>
+  <line x1="486" y1="397" x2="862" y2="397" stroke="#8036a7" stroke-width="1.5"/>
 
-  <rect x="528" y="492" width="258" height="104" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="538" y="512" font-size="13" font-weight="700" fill="#7a3a6a">⑥ 嵌入查表、打分与采样</text>
-  <text x="538" y="531" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">VocabParallelEmbedding · lm_head</text>
-  <text x="538" y="552" font-size="12" fill="#17211f">• 按 padded_vocab_size 沿 TP 切表</text>
-  <text x="538" y="570" font-size="12" fill="#8f3229">• TP&gt;1 越界掩码置零（靠②拦截）</text>
-  <text x="538" y="588" font-size="12" fill="#065f56">• 采样器选 1 个整数 id 回传引擎</text>
+  <rect x="486" y="406" width="376" height="72" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="500" y="430" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑤ 设备 1D 整数张量准备</text>
+  <text x="500" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">input_buffers: input_ids, positions</text>
 
-  <line x1="657" y1="476" x2="657" y2="490" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#tk-arr-p)"/>
+  <line x1="674" y1="478" x2="674" y2="488" stroke="#8036a7" stroke-width="1.8"/>
+  <polygon points="674 494 670 486 678 486" fill="#8036a7"/>
 
-  <rect x="796" y="376" width="216" height="220" rx="8" fill="#ddf4ef" fill-opacity="0.62" stroke="#087f73" stroke-width="1.4"/>
-  <rect x="958" y="382" width="46" height="17" rx="4" fill="#087f73"/>
-  <text x="981" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">HBM</text>
-  <text x="806" y="396" font-size="12.5" font-weight="700" fill="#065f56">卡上常驻词表与状态</text>
-
-  <rect x="804" y="408" width="200" height="78" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
-  <text x="812" y="427" font-size="12" font-weight="700" fill="#065f56">Qwen3-8B 首尾词表矩阵</text>
-  <text x="812" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">151,936 × 4,096 BF16</text>
-  <text x="812" y="464" font-size="12" fill="#4d5652">tie=false：embed+lm_head</text>
-  <text x="812" y="482" font-size="12" fill="#4d5652">双表 1.24B ≈ 2.32 GiB</text>
-
-  <rect x="804" y="496" width="200" height="88" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
-  <text x="812" y="515" font-size="12" font-weight="700" fill="#065f56">显存与主机分账边界</text>
-  <text x="812" y="534" font-size="12" fill="#4d5652">• 主机仅存文本与整数</text>
-  <text x="812" y="552" font-size="12" fill="#4d5652">• HBM 存权重/激活/KV</text>
-  <text x="812" y="570" font-size="12" fill="#4d5652">• 每 token 144 KiB (8B)</text>
+  <rect x="486" y="494" width="376" height="76" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="500" y="518" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑥ HBM 词表查表、打分与采样</text>
+  <text x="500" y="542" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">双表 2×151,936×4,096 ≈ 2.32 GiB</text>
+  <text x="500" y="562" font-size="14.3" fill="#4e555e" text-anchor="start">编号仅作行索引，选 1 个整数 id 回传</text>
 </svg>
