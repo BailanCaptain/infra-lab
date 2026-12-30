@@ -50,9 +50,9 @@
   <!-- Return path from Worker 0 (output_rank) routed cleanly above pills -->
   <path d="M204 356 V270 H472 V264" fill="none" stroke="#08786f" stroke-width="2.2"/>
   <polygon points="472,257 467,266 477,266" fill="#08786f"/>
-  <rect x="16" y="278" width="388" height="44" rx="6" fill="#fcfbf9" stroke="#08786f" stroke-width="1.2"/>
-  <text x="210" y="298" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">本步结果（默认仅 output_rank = TP0 回传）</text>
-  <text x="210" y="317" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">无 PP / KV connector 且 PCP=1（否则按规则汇总）</text>
+  <rect x="16" y="278" width="400" height="44" rx="6" fill="#fcfbf9" stroke="#08786f" stroke-width="1.2"/>
+  <text x="216" y="298" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">本步结果（默认仅 output_rank = TP0 回传）</text>
+  <text x="216" y="317" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">KV connector 全员回传汇总；开 PP 改由末段 TP0 回</text>
 
   <!-- Broadcast path to Worker 0 & Worker 1 routed cleanly below pills at y=336 -->
   <path d="M648 256 V336 H348 V348" fill="none" stroke="#3658d8" stroke-width="2.2"/>
@@ -115,5 +115,5 @@
   <text x="731" y="613" text-anchor="middle" font-size="14.5" font-weight="600" fill="#111315">前端边界独立判定</text>
   <text x="731" y="634" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">仍由客户端模式决定</text>
 
-  <text x="30" y="672" font-size="14.5" font-weight="400" fill="#4e555e">单卡 vllm serve 占 2 进程（API + 内置 Worker）；离线置 VLLM_ENABLE_V1_MULTIPROCESSING=0 可缩为 1 进程</text>
+  <text x="30" y="672" font-size="14.5" font-weight="400" fill="#4e555e">单卡 vllm serve 占 2 进程（API + EngineCore 内置 Worker）；离线设 VLLM_ENABLE_V1_MULTIPROCESSING=0 缩为 1 进程</text>
 </svg>

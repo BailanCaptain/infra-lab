@@ -68,13 +68,14 @@
   <rect x="44" y="258" width="468" height="24" rx="4" fill="#fcfbf9"/>
   <text x="50" y="275" font-size="14.5" font-weight="700" fill="#08786f">在线服务期（build_and_serve 开启 HTTP · 就绪与存活探针接管）</text>
 
-  <line x1="120" y1="304" x2="298" y2="304" stroke="#08786f" stroke-width="2"/>
-  <polygon points="305,304 296,299 296,309" fill="#08786f"/>
-  <text x="213" y="297" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#08786f">GET /health</text>
+  <line x1="120" y1="302" x2="298" y2="302" stroke="#08786f" stroke-width="2"/>
+  <polygon points="305,302 296,297 296,307" fill="#08786f"/>
+  <text x="213" y="295" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#08786f">GET /health</text>
 
-  <line x1="306" y1="304" x2="540" y2="304" stroke="#08786f" stroke-width="2"/>
-  <polygon points="547,304 538,299 538,309" fill="#08786f"/>
-  <text x="427" y="297" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#08786f">check_health()</text>
+  <line x1="306" y1="302" x2="318" y2="302" stroke="#08786f" stroke-width="1.8" stroke-dasharray="3 2"/>
+  <rect x="318" y="284" width="216" height="52" rx="6" fill="#fcfbf9" stroke="#08786f" stroke-width="1.2"/>
+  <text x="426" y="306" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">check_health() 查本地状态</text>
+  <text x="426" y="328" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">读 AsyncLLM errored 标志</text>
 
   <line x1="306" y1="332" x2="128" y2="332" stroke="#08786f" stroke-width="1.8" stroke-dasharray="5 3"/>
   <polygon points="121,332 130,327 130,337" fill="#08786f"/>
@@ -153,7 +154,7 @@
 
   <!-- Card 4 -->
   <rect x="448" y="764" width="416" height="94" rx="7" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
-  <text x="462" y="789" font-size="14.5" font-weight="700" fill="#8036a7">4. 原地停流维护（POST /pause）</text>
-  <text x="462" y="815" font-size="14.5" font-weight="400" fill="#111315">换权重选 mode=wait / abort 并清前缀缓存</text>
-  <text x="462" y="841" font-size="14.5" font-weight="400" fill="#4e555e">禁选 keep（仅限不变权重与缓存的原地冻结）</text>
+  <text x="462" y="789" font-size="14.5" font-weight="700" fill="#8036a7">4. 原地停流（已挂载控制面路由：/pause · /resume）</text>
+  <text x="462" y="815" font-size="14.5" font-weight="400" fill="#111315">换权重用 POST /pause (wait/abort) 并清缓存</text>
+  <text x="462" y="841" font-size="14.5" font-weight="400" fill="#4e555e">禁选 keep（仅不变权重与缓存时冻结，完后 /resume）</text>
 </svg>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 738" width="880" height="738" role="img" aria-label="Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图：上层为 EngineCore 调度侧只记账钩子与常驻押块账本，下层为每卡 Worker 侧热路径钩子、后台收发线程、TransferEngine 与常驻显存地址簿" font-family="var(--font-sans)">
   <title>Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图（v0.34.0）</title>
-  <desc>同一个 Mooncake 连接器类在 EngineCore 调度进程（KVConnectorRole.SCHEDULER，只管块号账本不碰显存）与每张昇腾卡 Worker 进程（KVConnectorRole.WORKER，持有已注册 KV 显存池与地址簿）各实例化一份。展示调度侧 ①–③ / ⑦–⑧ 钩子与常驻挂起/押块账本，经 SHM 桥接至 Worker 侧 ④ start_load_kv、⑤ save_kv_layer、⑥ wait_for_save / get_finished 与后台 KVCacheRecvingThread / KVCacheSendingThread 驱动 TransferEngine 经 ADXL / RDMA / HIXL 单边读写。</desc>
+  <desc>同一个 Mooncake 连接器类在 EngineCore 调度进程（KVConnectorRole.SCHEDULER，只管块号账本不碰显存）与每张昇腾卡 Worker 进程（KVConnectorRole.WORKER，持有已注册 KV 显存池与地址簿）各实例化一份。展示调度侧 ①–③ / ⑦–⑧ 钩子与常驻挂起/押块账本，经 SHM 桥接至 Worker 侧 ④ start_load_kv、⑤ save_kv_layer、⑥ get_finished / get_transfer_results 与后台 KVCacheRecvingThread / KVCacheSendingThread 驱动 TransferEngine 经 ADXL / RDMA / HIXL 单边读写。</desc>
 
   <!-- Title & Subtitle -->
   <text x="16" y="28" font-size="17" font-weight="700" fill="#111315">Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子</text>
@@ -78,42 +78,45 @@
   <text x="28" y="388" font-size="15" font-weight="700" fill="#3658d8">每卡 Worker 进程（KVConnectorRole.WORKER · 持有已注册 KV 显存池与地址簿）</text>
 
   <!-- Left Hot-Path Hooks Row (x=28..582, y=400..492) -->
-  <rect x="28" y="400" width="174" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="115" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">④ 前向前拉块</text>
-  <text x="115" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">start_load_kv</text>
-  <text x="115" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">V1 异步读 / LW 等层</text>
+  <rect x="28" y="400" width="154" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="105" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">④ 前向前拉块</text>
+  <text x="105" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">start_load_kv</text>
+  <text x="105" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">V1 异步读/LW 等层</text>
 
-  <line x1="202" y1="446" x2="215" y2="446" stroke="#596577" stroke-width="1.8"/>
-  <polygon points="221,446 213,441 213,451" fill="#596577"/>
+  <line x1="182" y1="446" x2="189" y2="446" stroke="#596577" stroke-width="1.8"/>
+  <polygon points="195,446 187,441 187,451" fill="#596577"/>
 
-  <rect x="222" y="400" width="178" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="311" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">⑤ 逐层执行</text>
-  <text x="311" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">save_kv_layer</text>
-  <text x="311" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">V1 空 / LW Event 推</text>
+  <rect x="196" y="400" width="156" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="274" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">⑤ 逐层执行</text>
+  <text x="274" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">save_kv_layer</text>
+  <text x="274" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">V1 空/LW Event 推</text>
 
-  <line x1="400" y1="446" x2="413" y2="446" stroke="#596577" stroke-width="1.8"/>
-  <polygon points="419,446 411,441 411,451" fill="#596577"/>
+  <line x1="352" y1="446" x2="359" y2="446" stroke="#596577" stroke-width="1.8"/>
+  <polygon points="365,446 357,441 357,451" fill="#596577"/>
 
-  <rect x="420" y="400" width="162" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="501" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">⑥ 步末收尾</text>
-  <text x="501" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">get_finished</text>
-  <text x="501" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">wait_for_save 回报</text>
+  <rect x="366" y="400" width="216" height="92" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="474" y="423" text-anchor="middle" font-size="14.5" font-weight="700" fill="#965600">⑥ 步末 get_finished</text>
+  <text x="474" y="447" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#111315">get_transfer_results</text>
+  <text x="474" y="473" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">两端汇总收发 (LW 仅 D)</text>
 
   <!-- Internal Async Queue Bridge (y=492..546) -->
-  <line x1="115" y1="492" x2="115" y2="539" stroke="#3658d8" stroke-width="2"/>
-  <polygon points="115,545 110,536 120,536" fill="#3658d8"/>
-  <rect x="44" y="505" width="142" height="24" rx="12" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.1"/>
-  <text x="115" y="522" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">投递 Recv 队列</text>
+  <line x1="105" y1="492" x2="105" y2="539" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="105,545 100,536 110,536" fill="#3658d8"/>
+  <rect x="34" y="499" width="142" height="24" rx="12" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.1"/>
+  <text x="105" y="516" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">投递 Recv 队列</text>
 
-  <line x1="311" y1="492" x2="311" y2="539" stroke="#3658d8" stroke-width="2"/>
-  <polygon points="311,545 306,536 316,536" fill="#3658d8"/>
-  <rect x="234" y="505" width="154" height="24" rx="12" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.1"/>
-  <text x="311" y="522" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">LW 投递逐层推</text>
+  <line x1="332" y1="492" x2="332" y2="539" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="332,545 327,536 337,536" fill="#3658d8"/>
+  <rect x="255" y="499" width="154" height="24" rx="12" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.1"/>
+  <text x="332" y="516" text-anchor="middle" font-size="14.5" font-weight="600" fill="#3658d8">LW 投递逐层推</text>
 
-  <line x1="501" y1="546" x2="501" y2="499" stroke="#08786f" stroke-width="2"/>
-  <polygon points="501,493 496,502 506,502" fill="#08786f"/>
-  <rect x="430" y="505" width="142" height="24" rx="12" fill="#fcfbf9" stroke="#08786f" stroke-width="1.1"/>
-  <text x="501" y="522" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">汇总完成/失败</text>
+  <!-- Both D recv thread and P send thread report completion/failure into ⑥ -->
+  <path d="M236 546 V535 H326 A6 6 0 0 1 338 535 H503" fill="none" stroke="#08786f" stroke-width="2"/>
+  <line x1="503" y1="546" x2="503" y2="499" stroke="#08786f" stroke-width="2"/>
+  <circle cx="503" cy="535" r="3" fill="#08786f"/>
+  <polygon points="503,493 498,502 508,502" fill="#08786f"/>
+  <rect x="432" y="499" width="142" height="24" rx="12" fill="#fcfbf9" stroke="#08786f" stroke-width="1.1"/>
+  <text x="503" y="516" text-anchor="middle" font-size="14.5" font-weight="600" fill="#08786f">汇总完成/失败</text>
 
   <!-- Background Threads Row (x=28..582, y=546..630) -->
   <rect x="28" y="546" width="270" height="84" rx="7" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
