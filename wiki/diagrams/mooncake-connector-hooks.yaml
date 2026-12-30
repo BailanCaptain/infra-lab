@@ -2,7 +2,7 @@ mode: native-svg
 id: mooncake-connector-hooks
 caption: >-
   调度进程登记块号，构造本步的传输清单。每卡 Worker 用已注册的显存地址搬运 KV，再把完成与失败信息交还调度器。V1 在 D 端批量读，Layerwise 在 P 端逐层写。
-size: [1160, 662]
+size: [880, 738]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L266-L440
     symbols: [KVCacheSendingThread, KVCacheRecvingThread]
