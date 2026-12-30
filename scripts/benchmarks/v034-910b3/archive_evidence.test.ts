@@ -253,12 +253,15 @@ describe("v0.34.0 Ascend 910B3 bench-kit", () => {
           "-c",
           `export PATH="${bashStubDir}:$PATH"; export PYTHON_BIN=${JSON.stringify(py)}; ` +
             `source "${bashSuiteDir}/common.sh"; ` +
-            `NO_PROXY='*' no_proxy='' configure_loopback_no_proxy '10.0.0.8'; ` +
+            `unset NO_PROXY no_proxy; configure_loopback_no_proxy '10.0.0.8'; ` +
+            `printf 'NO_PROXY_UNSET=%s\\n' "$NO_PROXY"; ` +
+            `export NO_PROXY='*'; export no_proxy=''; configure_loopback_no_proxy '10.0.0.8'; ` +
             `printf 'NO_PROXY=%s\\n' "$NO_PROXY"; ` +
             `wait_for_npu_hbm_release 0 8192 2 && echo HBM_IDLE_OK`,
         ],
         { encoding: "utf8" },
       );
+      expect(bashOut).toContain("NO_PROXY_UNSET=127.0.0.1,localhost,::1,10.0.0.8");
       expect(bashOut).toContain("NO_PROXY=127.0.0.1,localhost,::1,10.0.0.8,*");
       expect(bashOut).toContain("HBM_IDLE_OK");
     }
