@@ -111,7 +111,7 @@
 
   <rect x="514" y="418" width="348" height="64" rx="5" fill="#f0f1f3" stroke="#777f89" stroke-width="1.3" stroke-dasharray="4 3"/>
   <text x="528" y="444" font-size="14.3" fill="#596577" font-weight="700" text-anchor="start">IFA 零生产调用 · PFA 仅视觉残留</text>
-  <text x="528" y="468" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">head=512 回退 npu_fusion_attention</text>
+  <text x="528" y="468" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">head=512 Prefill 回退 npu_fusion_attention</text>
 
   <!-- ==================== 4. SHARED ON-CHIP TILING FOOTER ==================== -->
   <rect x="18" y="502" width="844" height="48" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>

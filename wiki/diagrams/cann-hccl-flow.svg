@@ -64,7 +64,7 @@
   <!-- L2 Card B (Middle): Standard Device Communicator (plum comm per DESIGN.md §1.1) (x=398..662, w=264) -->
   <rect x="398" y="178" width="264" height="88" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
   <text x="410" y="201" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">设备通信器 · torch.distributed</text>
-  <text x="410" y="225" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">All-Reduce / Gather / All-to-All</text>
+  <text x="410" y="225" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">All-Reduce / All-Gather / All-to-All</text>
   <text x="410" y="249" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">W8A8 TP 仍传 BF16（2 B）</text>
 
   <!-- L2 Card C (Right): Independent MC2 / HIXL Bypass (x=678..862, w=184) -->
