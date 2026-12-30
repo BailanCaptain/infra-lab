@@ -129,5 +129,6 @@ describe("WikiAskDock", () => {
     expect(hiddenDimmedHtml).toContain('aria-hidden="true"');
     expect(YIELD_TARGET_SELECTOR).toContain(".ls-trench");
     expect(YIELD_TARGET_SELECTOR).toContain(".wiki-scene-player");
+    expect(YIELD_TARGET_SELECTOR).toContain(".wiki-diagram");
   });
 });

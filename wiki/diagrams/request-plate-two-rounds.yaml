@@ -1,7 +1,7 @@
 mode: native-svg
 id: request-plate-two-rounds
-caption: 示意：提示词「我喜欢」经两轮四步生成「猫。」的纯矢量机制全景图。每轮依次执行 ① 查表 → ② 前向与注意力写 KV → ③ 打分采样 → ④ 判停：第 1 轮（Prefill）并行送入 [0, 2]，在注意力阶段写出 K₀,V₀ 与 K₁,V₁（h₀ 本轮不送输出头），由末行 h₁ 乘 W_head 选出 3 号「猫」；第 2 轮（Decode）仅送 [3]，q₂ 读旧 2 格 KV 并写新 K₂,V₂，选出 5 号「。」触达 max_tokens=2 停机（完整 4 词对应 prompt_len + completion_tokens − 1 = 3 格 KV）。
-size: [900, 660]
+caption: 示意：两轮张量推演（V=6, d=4, L=1, greedy, max_tokens=2）。第 1 轮 Prefill 查表 E[0,2] 得 [2,4]，经 2×2 因果注意力写 KV 槽 0「我」与槽 1「喜欢」，舍弃 h₀ 仅取末行 h₁ [1,4] 乘 W_head [4,6] 得 logits₁ 选出 3「猫」；第 2 轮 Decode 仅查 E[3] 得 [1,4]，q₂ 读旧 2 格 KV 并追写槽 2 K₂,V₂，经 h₂ 乘 W_head 得 logits₂ 选出 5「。」触达 max_tokens=2 停机，槽 3 留空（全文 4 词对应 3 格 KV）。
+size: [880, 524]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L743'
     symbols: ['step', 'execute_model']

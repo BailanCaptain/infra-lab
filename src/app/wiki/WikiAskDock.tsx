@@ -6,7 +6,7 @@ import { canSubmitLiveWikiChat, type OpenChatOptions } from "./assistant-context
 import { requestOpenQuickSearch } from "./quickSearchEvents";
 
 export const YIELD_TARGET_SELECTOR =
-  '.wiki-scene-player, .wiki-scene-workbench, .ls-trench, [data-testid="lab-specimen-root"], .lab-specimen';
+  '.wiki-scene-player, .wiki-scene-workbench, .ls-trench, [data-testid="lab-specimen-root"], .lab-specimen, .wiki-diagram';
 
 export type AskDockPage = Pick<RegistryEntry, "id" | "type" | "title" | "aliases" | "sources">;
 
@@ -134,9 +134,9 @@ export function WikiAskDock({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [hidden, offline, onOpenChat]);
 
-  // Yield smoothly whenever a 3D scene player or caliper specimen occupies the bottom 96px viewport band.
-  // Maintains observed yield targets incrementally across DOM mutations instead of disconnecting and
-  // re-querying the entire article body on every interactive tick.
+  // Yield smoothly whenever a 3D scene player, caliper specimen, or wiki diagram figure occupies
+  // the bottom 96px viewport band. Maintains observed yield targets incrementally across DOM
+  // mutations instead of disconnecting and re-querying the entire article body on every tick.
   useEffect(() => {
     if (hidden) {
       setYielding(false);
