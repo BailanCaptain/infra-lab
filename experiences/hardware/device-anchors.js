@@ -56,7 +56,7 @@ const MODEL_DEVICE_SPECS = {
   'ascend-950dt': {
     deviceKind: 'package',
     deviceWord: 'Rank',
-    memoryKind: 'HBM',
+    memoryKind: '高速内存',
     splitAxis: 'none',
     dieCentersZ: [-0.05],
     splitThreshold: 0,
@@ -69,6 +69,8 @@ const MODEL_DEVICE_SPECS = {
   },
 };
 
+// Both packages occupy one device anchor. The memory layout is SKU-specific.
+MODEL_DEVICE_SPECS['ascend-950pr'] = MODEL_DEVICE_SPECS['ascend-950dt'];
 const DEFAULT_DEVICE_SPEC = MODEL_DEVICE_SPECS['atlas-800t-a2'];
 
 /**
@@ -97,7 +99,7 @@ export function resolveDeviceCapacityGiB(plan) {
   if (typeof plan.cardGiB === 'number' && Number.isFinite(plan.cardGiB) && plan.cardGiB > 0) {
     return plan.cardGiB;
   }
-  if (plan.cardId === '950pr-128g') return 119.21;
+  if (plan.targetModel === 'ascend-950pr' || plan.cardId === '950pr-128g') return 119.21;
   if (plan.targetModel === 'ascend-950dt' || plan.cardId === '950dt-128g') return 144;
   if (plan.targetModel === 'atlas-800-3000' || plan.cardId === '310p-24g') return 24;
   return 64;
@@ -170,7 +172,7 @@ export function pickDeviceIndexOnPart(modelKey, localPoint, deviceCount = 2) {
 
 /**
  * Architectural Clay (Porcelain) & Anodized Basalt (Night) material palette.
- * Calibrated across all 4 Ascend GLBs (atlas-800t-a2, atlas-800i-a3, atlas-800-3000, ascend-950dt).
+ * Calibrated across both Atlas servers, the 3000, and the two 950 teaching carriers.
  */
 export const DEPLOY_CLAY_PALETTE = {
   porcelain: {

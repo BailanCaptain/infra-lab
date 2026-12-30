@@ -6,7 +6,7 @@ export const rackKey = (key) => (key === "gb200-nvl72" ? "cabinet-48u" : "cabine
 
 // The isolated part is recentered, so use the original connector face or
 // mounting position before the drawer moves. +Z front, -Z rear, 0 internal.
-const panelKinds = new Set(["intake", "drives", "fans", "psu", "network"]);
+const panelKinds = new Set(["intake", "drives", "fans", "psu", "network", "riser"]);
 const optionalPanels = new Set(["io", "nvswitch", "bus", "cooling"]);
 export function panelSide(part) {
   if (!part) return 0;
@@ -45,8 +45,13 @@ export function rackLeads(rack, model, positions) {
   const { mountZ, computeUnits, outletY, outletX, outletZ, trunkX, trunkZ } = rack.userData;
   if (computeUnits) return []; // The 48U system uses fixed blind mates.
   const { network, power } = ports(model);
+  // The rear-panel numbering may run right to left in model coordinates.
+  // Choose the physical ends for cable routing without changing port IDs.
+  const leftToRight = (a, b) => a.x - b.x;
+  network.sort(leftToRight);
+  power.sort(leftToRight);
   const leads = [];
-  for (const at of positions) {
+  for (const [index,at] of positions.entries()) {
     for (const sign of [-1, 1]) {
       const ac = sign < 0 ? power[0] : power.at(-1);
       if (ac) {
@@ -54,7 +59,7 @@ export function rackLeads(rack, model, positions) {
         const endY = outletY.reduce((a, b) => (Math.abs(pin.y - a) < Math.abs(pin.y - b) ? a : b));
         const depth = Math.min(pin.z - 0.31, outletZ - 0.22);
         leads.push({
-          power: true,
+          index, power: true,
           sign,
           points: [
             pin,
@@ -69,7 +74,7 @@ export function rackLeads(rack, model, positions) {
       const front = pin.z > 0,
         z = front ? mountZ + 0.57 : trunkZ - 0.18;
       leads.push({
-        power: false,
+        index, power: false,
         sign,
         points: [
           pin,
@@ -102,21 +107,39 @@ export function pruneShell(root) {
 // One draw call per exterior mesh for all copies of a tray in the rack.
 export function populateRack(rack, model, count) {
   const positions = Array.from({ length: count }, (_, i) => mountPosition(rack, model, i));
+  const group = instanceShells(pruneShell(model.clone(true)), positions, true);
+  return { group, positions };
+}
+
+// Both the single-rack view and the 48-server view use the *same* mesh,
+// materials, and local transforms. Never edit or re-parent a cached GLB.
+export function instanceShells(shell, positions, castShadow = false) {
   const group = new THREE.Group();
-  const shell = pruneShell(model.clone(true));
   shell.updateMatrixWorld(true);
   const transform = new THREE.Matrix4();
-  shell.traverse((node) => {
+  shell.traverseVisible((node) => {
     if (!node.isMesh) return;
-    const mesh = new THREE.InstancedMesh(node.geometry, node.material, count);
+    const mesh = new THREE.InstancedMesh(node.geometry, node.material, positions.length);
+    mesh.name = node.name;
     mesh.receiveShadow = true;
-    mesh.castShadow = true;
+    mesh.castShadow = castShadow;
     for (const [i, position] of positions.entries()) {
       mesh.setMatrixAt(i, transform.makeTranslation(position).multiply(node.matrixWorld));
     }
     group.add(mesh);
   });
-  return { group, positions };
+  return group;
+}
+
+// A single-use service view can remove a contiguous set of instances
+// without cloning any geometry or masking adjacent equipment.
+export function removeInstances(mesh, start, count) {
+  const matrices = mesh.instanceMatrix;
+  const stride = matrices.itemSize;
+  matrices.array.copyWithin(start * stride, (start + count) * stride, mesh.count * stride);
+  mesh.count -= count;
+  matrices.needsUpdate = true;
+  mesh.boundingBox = mesh.boundingSphere = null;
 }
 
 // Tight architectural deploy clearance envelope above chassis top (eliminates sky-high y=8.22 floating spread).

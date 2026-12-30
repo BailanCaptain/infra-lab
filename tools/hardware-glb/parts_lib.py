@@ -149,6 +149,7 @@ def build_host_board(
     travel: Sequence[float] = (0, 3.5, -1),
     half_populated: bool = False,
     cpu_offset: int = 0,
+    cpu_order: Sequence[int] = (),
     board_z: float = 2.70,
     cooler_h: float = 0.30,
 ) -> NodeBuilder:
@@ -184,11 +185,15 @@ def build_host_board(
             "source": source,
         },
     )
+    # Keep board locations independent of physical designators. Different
+    # products number the same two-column layout in different directions.
+    order = cpu_order or range(1, cpu_count + 1)
+    assert sorted(order) == list(range(1, cpu_count + 1))
     if cpu_count == 4:
         # Atlas 800T A2, fig. 2-21. The two CPU rows are staggered.
         socket_coords = [(1.10, -0.81), (-0.74, -0.81), (0.78, 0.81), (-1.06, 0.81)]
         for ci, (cx, cz) in enumerate(socket_coords):
-            build_cpu_socket(host, prefix, cpu_offset + ci + 1, cx, 0.050, cz, cpu_tag, cpu_desc, source, cooler_h=cooler_h)
+            build_cpu_socket(host, prefix, cpu_offset + order[ci], cx, 0.050, cz, cpu_tag, cpu_desc, source, cooler_h=cooler_h)
             # 6-phase VRM choke + capacitor bank north/south of each CPU (clear of rear connectors)
             vrm_z = cz + (0.44 if cz > 0 else -0.40)
             chokes = np.array([[cx + (k - 2.5) * 0.095, 0.072, vrm_z] for k in range(6)], dtype=np.float32)
@@ -213,7 +218,7 @@ def build_host_board(
         # Two CPUs between banks of 8, 16 and 8 sockets (fig. 2-30 on A3).
         socket_coords = [(-0.98, 0.08), (0.98, 0.08)]
         for ci, (cx, cz) in enumerate(socket_coords):
-            build_cpu_socket(host, prefix, cpu_offset + ci + 1, cx, 0.050, cz, cpu_tag, cpu_desc, source, cooler_h=cooler_h)
+            build_cpu_socket(host, prefix, cpu_offset + order[ci], cx, 0.050, cz, cpu_tag, cpu_desc, source, cooler_h=cooler_h)
             chokes = np.array([[cx + (k - 3.5) * 0.088, 0.072, cz + 0.56] for k in range(8)], dtype=np.float32)
             host.add_boxes_grid(M_CHARCOAL, chokes, 0.065, 0.044, 0.065)
             for sign in (-1, 1):
@@ -414,7 +419,7 @@ def build_oam_module(
     idx_1based: int = 1,
 ) -> NodeBuilder:
     """
-    Builds an accelerator module ('910b', 'a3_dual', '950dt', 'h100_sxm5', 'b200_sxm', or 'b200_coldplate').
+    Builds an accelerator module ('910b', 'a3_dual', '950dt', '950pr', 'h100_sxm5', 'b200_sxm', or 'b200_coldplate').
     Preserves exact 910b footprint [-0.455, 0.455] x [-0.725, 0.725] when variant == '910b'.
     """
     hz = 0.90 if variant in ("h100_sxm5", "b200_sxm") else 0.725
@@ -431,7 +436,8 @@ def build_oam_module(
             "source": source,
         },
     )
-    vrm_n = 8 if variant in ("b200_sxm", "b200_coldplate") else (7 if variant in ("a3_dual", "950dt", "h100_sxm5") else 6)
+    is_950 = variant in ("950dt", "950pr")
+    vrm_n = 8 if variant in ("b200_sxm", "b200_coldplate") else (7 if is_950 or variant in ("a3_dual", "h100_sxm5") else 6)
     # The A3 reference uses two rows of six board-to-board connectors.
     _add_module_base_pcb(mod, hx=hx, hz=hz, vrm_phases=vrm_n, connector_count=0 if variant == "a3_dual" else 3)
     if variant == "a3_dual":
@@ -454,7 +460,7 @@ def build_oam_module(
     pz = -0.02
     if variant in ("b200_sxm", "b200_coldplate"):
         sub_w, sub_d = (0.60, 0.68)
-    elif variant in ("a3_dual", "950dt", "h100_sxm5"):
+    elif is_950 or variant in ("a3_dual", "h100_sxm5"):
         sub_w, sub_d = (0.58, 0.66)
     else:
         sub_w, sub_d = (0.54, 0.58)
@@ -491,19 +497,22 @@ def build_oam_module(
                 mod.add_chamfer_box(M_SILICON, sx, 0.107, sz, 0.062, 0.020, 0.084, bevel=0.004)
                 mod.add_box(M_COOLANT, sx, 0.1205, sz, 0.046, 0.007, 0.068)
         ihs_text = f"A3-128G {idx_1based}"
-    elif variant == "950dt":
-        # Schematic based on the 950DT white paper, fig. 3-1: 2 Central AI Dies + 2 North/South IO Dies + 4 HBM Modules
+    elif is_950:
+        # 950 NPU architecture paper, fig. 3-1 rotated 90°. Its text specifies
+        # four memory modules for DT and eight for PR.
         for sz in (pz - 0.082, pz + 0.082):
             mod.add_chamfer_box(M_SILICON, 0.0, 0.108, sz, 0.235, 0.022, 0.145, bevel=0.005)
             _add_die_core_grid(mod, 0.0, 0.119, sz, 0.215, 0.125, rows=2, cols=6, spine=True)
         for sz in (pz - 0.205, pz + 0.205):
             mod.add_chamfer_box(M_SILICON, 0.0, 0.107, sz, 0.34, 0.020, 0.068, bevel=0.004)
             mod.add_box(M_COPPER, 0.0, 0.1205, sz, 0.30, 0.007, 0.042)
-        for sx in (-0.168, 0.168):
-            for sz in (pz - 0.082, pz + 0.082):
-                mod.add_chamfer_box(M_SILICON, sx, 0.107, sz, 0.068, 0.020, 0.125, bevel=0.004)
-                mod.add_box(M_BRASS, sx, 0.1205, sz, 0.050, 0.007, 0.102)
-        ihs_text = f"950DT {idx_1based}"
+        rows, depth = (4, .066) if variant == "950pr" else (2, .125)
+        for sx in (-.168, .168):
+            for k in range(rows):
+                sz = pz + (k - (rows - 1) / 2) * .328 / rows
+                mod.add_chamfer_box(M_SILICON, sx, .107, sz, .068, .020, depth, bevel=.004)
+                mod.add_box(M_BRASS, sx, .1205, sz, .050, .007, depth - .023)
+        ihs_text = f"{variant.upper()} {idx_1based}"
     elif variant in ("b200_sxm", "b200_coldplate"):
         # Blackwell B200 CoWoS-L: Dual reticle-limit dies + central 10 TB/s NV-HBI bridge + 8x HBM3e stacks
         for sz in (pz - 0.108, pz + 0.108):
@@ -516,15 +525,17 @@ def build_oam_module(
                 mod.add_chamfer_box(M_SILICON, sx, 0.107, sz, 0.062, 0.020, 0.084, bevel=0.004)
                 mod.add_box(M_CHAMPAGNE, sx, 0.1205, sz, 0.048, 0.007, 0.068)
         ihs_text = f"GPU {idx_1based}" if variant == "b200_coldplate" else f"B200 {idx_1based}"
-    else:
-        # GH100 and HBM3 regions. Do not single out a physical spare location.
+    elif variant == "h100_sxm5":
+        # H100 SXM5 80 GB uses five active stacks. Aggregate into two
+        # regions so the schematic cannot identify a fictitious spare.
         mod.add_chamfer_box(M_SILICON, 0.0, 0.108, pz, 0.235, 0.022, 0.34, bevel=0.005)
         _add_die_core_grid(mod, 0.0, 0.119, pz, 0.21, 0.31, rows=4, cols=2, spine=True)
         for sx in (-0.165, 0.165):
-            for sz in (pz - 0.115, pz, pz + 0.115):
-                mod.add_chamfer_box(M_SILICON, sx, 0.107, sz, 0.064, 0.020, 0.092, bevel=0.004)
-                mod.add_box(M_CHAMPAGNE, sx, 0.1205, sz, 0.048, 0.007, 0.074)
+            mod.add_chamfer_box(M_SILICON, sx, .107, pz, .064, .020, .322, bevel=.004)
+            mod.add_box(M_CHAMPAGNE, sx, .1205, pz, .048, .007, .304)
         ihs_text = f"GH100 {idx_1based}"
+    else:
+        raise ValueError(f"Unknown module variant: {variant}")
 
     # Removable / liftable IHS heatspreader lid (kind='ihs') — y in [0.137, 0.171] <= 0.180 when closed!
     ihs = mod.child(
@@ -572,7 +583,7 @@ def build_oam_module(
             cl.add_cylinder(accent, sx, 0.062, 0.46, 0.028, 0.028, 0.064, axis="z", segs=10)
             cl.add_cylinder(M_BRASS, sx, 0.062, 0.51, 0.020, 0.020, 0.036, axis="z", segs=10)
     else:
-        fin_h = {"b200_sxm": 1.40, "h100_sxm5": 1.06, "950dt": .44}.get(variant, .50)
+        fin_h = .44 if is_950 else {"b200_sxm": 1.40, "h100_sxm5": 1.06}.get(variant, .50)
         fin_d = 1.57 if variant in ("h100_sxm5", "b200_sxm") else 1.02
         cl.add_chamfer_box(M_COPPER, 0.0, 0.020, 0.02, 0.78, 0.038, fin_d * 0.92, bevel=0.008)
         hp_xs = (-0.30, -0.18, -0.06, 0.06, 0.18, 0.30) if variant in ("h100_sxm5", "b200_sxm") else (-0.26, -0.09, 0.09, 0.26)
@@ -602,9 +613,9 @@ def build_oam_module(
             cl.add_chamfer_box(M_SILVER, 0.0, fin_h + 0.056, 0.02, 0.80, 0.030, fin_d * 0.92, bevel=0.008)
             cl.add_chamfer_box(M_CHAMPAGNE, 0.0, fin_h + 0.081, 0.02, 0.66, 0.020, fin_d * 0.76, bevel=0.006)
             cl.add_text(M_CHARCOAL, "B200 SXM", 0.0, fin_h + 0.091, 0.02, height=0.055, thickness=0.008, plane="xz")
-        elif variant == "950dt":
+        elif is_950:
             cl.add_chamfer_box(M_SAGE, 0.0, fin_h + 0.053, 0.02, 0.80, 0.028, fin_d * 0.94, bevel=0.008)
-            cl.add_text(M_CREAM, "950DT", 0.0, fin_h + 0.067, 0.22, height=0.062, thickness=0.008, plane="xz")
+            cl.add_text(M_CREAM, variant.upper(), 0.0, fin_h + 0.067, 0.22, height=0.062, thickness=0.008, plane="xz")
         else:
             # Atlas 800T A2 fig. 2-18: four transverse openings in the shroud.
             for sz in (-.45, -.215, .02, .255, .49):
@@ -615,18 +626,23 @@ def build_oam_module(
     return mod
 
 
-# PB-11773-001, fig. 5. Locate the x16 key relative to the I/O bracket
-# at -Z. Both cards and their riser sockets use this same reference.
-PCIE_KEY_Z = -2.667 / 2 - .015 + .5905
+# H100 NVL PB-11773-001, fig. 5. The key is 209.55 mm from the tail.
+# The same full-height envelope fits Duo WP v12 table 3-1, but only the
+# NVL drawing specifies the split between cover and insertion edge.
+PCIE_LENGTH = 2.667
+PCIE_BODY = .979
+PCIE_EDGE = .1325
+PCIE_KEY_Z = PCIE_LENGTH / 2 - 2.0955
 PCIE_SLOT_Z = PCIE_KEY_Z + .30
+PCIE_TIP_X = -PCIE_BODY / 2 - PCIE_EDGE
 
 
-def _add_pcie_edge(card: NodeBuilder, width: float) -> None:
+def _add_pcie_edge(card: NodeBuilder) -> None:
     # 11 short-side contacts and 71 long-side contacts on each face.
-    x = -width / 2 - .042
+    x = PCIE_TIP_X + .045
     for side, count in ((-1, 11), (1, 71)):
         z = PCIE_KEY_Z + side * (.010 + count * .005)
-        card.add_box(M_PCB, x, .026, z, .09, .030, count * .010)
+        card.add_box(M_PCB, PCIE_TIP_X + PCIE_EDGE/2, .026, z, PCIE_EDGE, .030, count * .010)
         pts = [[x, y, PCIE_KEY_Z + side * (.015 + i * .010)] for i in range(count) for y in (.0075, .0445)]
         card.add_boxes_grid(M_BRASS, np.array(pts, np.float32), .066, .007, .006)
 
@@ -657,10 +673,11 @@ def build_pcie_300i_duo_card(
             "source": source,
         },
     )
-    card_w, card_l = 1.01, 2.667
+    # Duo WP v12 table 3-1. Exclude the retention tab and rear bracket.
+    card_w, card_l = PCIE_BODY, PCIE_LENGTH
     # Jade PCIe PCB: y in [0.005, 0.047]
     card.add_chamfer_box(M_PCB, 0.0, 0.026, 0.0, card_w, 0.042, card_l, bevel=0.008)
-    _add_pcie_edge(card, card_w)
+    _add_pcie_edge(card)
 
     # Stainless Rear PCIe Full-Height I/O Bracket at -Z end
     bz = -card_l * 0.5 - 0.02
@@ -722,20 +739,21 @@ def build_pcie_300i_duo_card(
         },
     )
     cl.add_chamfer_box(M_COPPER, 0.04, 0.006, -0.04, 0.56, 0.010, 1.56, bevel=0.006)
+    # Allow for the raised lettering inside the 18.46 mm envelope.
     # Longitudinal flow-through fins (14 fins running front-to-back along Z!)
     fin_xs = np.linspace(-0.34, 0.36, 14)
     cl.add_boxes_grid(
         M_SILVER,
-        np.array([[x, 0.026, 0.0] for x in fin_xs], dtype=np.float32),
+        np.array([[x, 0.0233, 0.0] for x in fin_xs], dtype=np.float32),
         0.012,
-        0.030,
+        0.0246,
         2.54,
     )
     # Anodized charcoal & satin-silver top shroud cover + Atlas vermilion accent bar
-    cl.add_chamfer_box(M_CHARCOAL, 0.0, 0.047, 0.0, card_w * 0.96, 0.012, 2.58, bevel=0.008)
-    cl.add_chamfer_box(M_SILVER, -0.16, 0.057, 0.0, 0.42, 0.008, 2.46, bevel=0.004)
-    cl.add_box(M_VERMILION, 0.28, 0.057, 0.0, 0.055, 0.008, 2.48)
-    cl.add_text(M_CREAM, "ATLAS 300I DUO", -0.16, 0.061, 0.0, height=0.048, thickness=0.007, plane="xz")
+    cl.add_chamfer_box(M_CHARCOAL, 0.0, 0.0416, 0.0, card_w * 0.96, 0.012, 2.58, bevel=0.008)
+    cl.add_chamfer_box(M_SILVER, -0.16, 0.0516, 0.0, 0.42, 0.008, 2.46, bevel=0.004)
+    cl.add_box(M_VERMILION, 0.28, 0.0516, 0.0, 0.055, 0.008, 2.48)
+    cl.add_text(M_CREAM, "ATLAS 300I DUO", -0.16, 0.0556, 0.0, height=0.048, thickness=0.007, plane="xz")
     return card
 
 
@@ -786,11 +804,16 @@ def build_grace_superchip_cpu(
     cl.add_chamfer_box(M_COPPER, 0.0, 0.018, 0.0, 0.62, 0.032, 0.64, bevel=0.006)
     cl.add_chamfer_box(M_SILVER, 0.0, 0.052, 0.0, 0.68, 0.034, 0.68, bevel=0.006)
     cl.add_text(M_CHARCOAL, f"GRACE {idx_1based}", 0.0, 0.069, 0.0, height=0.042, thickness=0.007, plane="xz")
+    for dx in (-.135, .135):
+        cl.add_cylinder(M_BRASS, dx, .087, .234, .040, .040, .036, axis="y")
     return c
 
 
 # PB-11773-001 fig. 4. Both sides of a joint use these same coordinates.
-NVL_PCB_WIDTH = 1.00
+# The three edge tabs are part of the full-height envelope, not an
+# extra strip added above it (PB-11773-001 figs. 4–5).
+NVL_TAB_HEIGHT = .078
+NVL_TAB_BASE = PCIE_BODY / 2 - NVL_TAB_HEIGHT
 NVL_TABS = (-0.96, -0.40, 0.16)
 NVL_PITCH = 2 * 0.2032
 
@@ -817,15 +840,15 @@ def build_pcie_h100_nvl_card(
             "source": source,
         },
     )
-    card_w, card_l = NVL_PCB_WIDTH, 2.667
-    card.add_chamfer_box(M_PCB, 0.0, 0.026, 0.0, card_w, 0.042, card_l, bevel=0.008)
+    card_w, card_l = PCIE_BODY, PCIE_LENGTH
+    card.add_chamfer_box(M_PCB, -NVL_TAB_HEIGHT/2, .026, 0, card_w - NVL_TAB_HEIGHT, .042, card_l, bevel=.008)
 
-    _add_pcie_edge(card, card_w)
+    _add_pcie_edge(card)
 
     # Top (+X) 3x NVLink 4 edge bridge finger tabs (paired cards link across these 3 tabs!)
     for tz_tab in NVL_TABS:
-        card.add_box(M_PCB, card_w * 0.5 + 0.038, 0.026, tz_tab, 0.080, 0.030, 0.42)
-        nv_pts = np.array([[card_w * 0.5 + 0.040, 0.026, z] for z in np.linspace(tz_tab - 0.17, tz_tab + 0.17, 7)], dtype=np.float32)
+        card.add_box(M_PCB, NVL_TAB_BASE + NVL_TAB_HEIGHT/2, .026, tz_tab, NVL_TAB_HEIGHT, 0.030, 0.42)
+        nv_pts = np.array([[NVL_TAB_BASE + .040, .026, z] for z in np.linspace(tz_tab - 0.17, tz_tab + 0.17, 7)], dtype=np.float32)
         card.add_boxes_grid(M_BRASS, nv_pts, 0.056, 0.044, 0.016)
 
     # Dual-slot stainless rear I/O bracket (-Z) with honeycomb exhaust vents
@@ -835,10 +858,14 @@ def build_pcie_h100_nvl_card(
     vents = np.array([[x, y, bz - 0.019] for x in np.linspace(-0.30, 0.34, 8) for y in (0.07, 0.15, 0.23, 0.30)], dtype=np.float32)
     card.add_boxes_grid(M_RECESS, vents, 0.058, 0.044, 0.010)
 
-    # Rear/tail (+Z) 16-pin 12VHPWR PCIe Gen5 power receptacle + 10-phase VRM bank
-    card.add_chamfer_box(M_CHARCOAL, 0.22, 0.080, 1.26, 0.18, 0.066, 0.12, bevel=0.004)
-    card.add_box(M_RECESS, 0.22, 0.080, 1.326, 0.14, 0.040, 0.012)
-    card.add_box(M_BRASS, 0.22, 0.080, 1.336, 0.11, 0.014, 0.010)
+    # 12V-2x6 receptacle on the east edge, figs. 6–7. Two rows of six
+    # and four sense contacts. Pad shapes and the VRM bank are schematic.
+    card.add_chamfer_box(M_CHARCOAL, .309, .088, 1.26, .206, .082, .12, bevel=.004)
+    card.add_box(M_RECESS, .309, .088, 1.3235, .186, .073, .007)
+    pins = [[.309 + (i-2.5)*.029, y, 1.330] for y in (.081, .109) for i in range(6)]
+    sense = [[.309 + (i-1.5)*.022, .060, 1.330] for i in range(4)]
+    card.add_boxes_grid(M_BRASS, np.array(pins, np.float32), .016, .016, .006)
+    card.add_boxes_grid(M_BRASS, np.array(sense, np.float32), .011, .006, .006)
     vrms = np.array([[x, 0.072, 0.64] for x in np.linspace(-0.32, 0.32, 8)], dtype=np.float32)
     card.add_boxes_grid(M_CHARCOAL, vrms, 0.058, 0.050, 0.058)
 

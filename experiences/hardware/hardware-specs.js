@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import {NVL_CONTACTS,PCIE_CONTACT} from './model-catalog.js';
 
 export const NS='http://www.w3.org/2000/svg';
 
-export const ASCEND_KEYS=['atlas-800t-a2','atlas-800i-a3','atlas-800-3000','ascend-950dt'];
+export const ASCEND_KEYS=['atlas-800t-a2','atlas-800i-a3','atlas-800-3000','ascend-950dt','ascend-950pr'];
 export const NVIDIA_KEYS=['dgx-h100','dgx-b200','gb200-nvl72','h100-nvl-pcie'];
 
 export const DIE_FLOW_MODES=['off','decode','l2','interconnect'];
@@ -12,7 +13,7 @@ export const DIE_FLOW_LABELS={weight:'权重',kv:'KV 状态',act:'激活 / 核�
 export const DIE_STAGE_WINDOWS=[[0,.34],[.34,.68],[.68,1.0]];
 
 export const GUIDE_KINDS=new Set([
- 'drawer','intake','io','host','board','cooling','nvswitch','bridge','fans','drives','network','psu','bus'
+ 'drawer','intake','io','riser','host','board','cooling','nvswitch','bridge','fans','drives','network','psu','bus'
 ]);
 
 export const WEIGHT_ANATOMY_BUCKETS=[
@@ -142,6 +143,7 @@ export function createHardwareSharedResources(embedded){
  dieFlowRingGeo.rotateX(-Math.PI/2);
 
  const rackMats={
+  steel:new THREE.MeshStandardMaterial({color:'#c1c9c7',roughness:.58,metalness:.26}),
   dark:new THREE.MeshStandardMaterial({color:'#1c2622',roughness:.62,metalness:.16}),
   copper:new THREE.MeshStandardMaterial({color:'#9b573b',roughness:.42,metalness:.52}),
   slate:new THREE.MeshStandardMaterial({color:'#416876',roughness:.48,metalness:.25})
@@ -230,21 +232,21 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
  const seg=(from,to,kind,stage,arch=.022,count=2)=>({from,to,kind,stage,arch,count});
  const legendOf=tracks=>[...new Set(tracks.map(t=>t.kind))];
 
- if(modelKey==='ascend-950dt'){
-  const hbms=[[-.168,yM,pz-.082],[.168,yM,pz-.082],[-.168,yM,pz+.082],[.168,yM,pz+.082]];
+ if(modelKey==='ascend-950dt'||modelKey==='ascend-950pr'){
+  const offsets=modelKey==='ascend-950pr'?[-.123,-.041,.041,.123]:[-.082,.082];
+  const hbms=offsets.flatMap(dz=>[[-.168,yM,pz+dz],[.168,yM,pz+dz]]);
   const dies=[[0,yS,pz-.082],[0,yS,pz+.082]];
   const cores=[[-.072,yS,pz-.082],[.072,yS,pz-.082],[-.072,yS,pz+.082],[.072,yS,pz+.082]];
   const ios=[[0,yM,pz-.205],[0,yM,pz+.205]];
   if(mode==='decode'){
    const tracks=[
-    seg(hbms[0],dies[0],'weight',0,.020),seg(hbms[1],dies[0],'weight',0,.020),
-    seg(hbms[2],dies[1],'weight',0,.020),seg(hbms[3],dies[1],'kv',0,.020),
+    ...hbms.map((point,i)=>seg(point,dies[Number(point[2]>pz)],i===hbms.length-1?'kv':'weight',0,.020)),
     seg(dies[0],cores[0],'act',1,.016),seg(dies[0],cores[1],'act',1,.016),
     seg(dies[1],cores[2],'act',1,.016),seg(dies[1],cores[3],'act',1,.016),
-    seg(cores[1],dies[0],'act',2,.018,1),seg(cores[3],hbms[3],'kv',2,.018,1)
+    seg(cores[1],dies[0],'act',2,.018,1),seg(cores[3],hbms.at(-1),'kv',2,.018,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    `① 四个高速内存模块（${memoryLabel}）向计算区提供权重和历史 KV`,
+    `① ${hbms.length} 个高速内存模块（${memoryLabel}）向计算区提供权重和历史 KV`,
     '② 两颗 AI Die 采用 CV 融合（1 Cube + 2 Vector，L0C→UB 片上直通）执行矩阵与向量运算',
     '③ 示例将本步中间结果经片上通路汇聚，并将新增 KV 写回高速内存'
    ]};
@@ -383,7 +385,7 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
  }
 
  if(modelKey==='atlas-800-3000'){
-  const d0=[.06,yS,-.48],d1=[.06,yS,.36],br=[-.22,.090,-.06],pcie=[-.547,.05,-.458];
+  const d0=[.06,yS,-.48],d1=[.06,yS,.36],br=[-.22,.090,-.06],pcie=PCIE_CONTACT;
   if(mode==='decode'){
    const tracks=[
     seg([-.18,yM,-.57],d0,'weight',0,.018),seg([.30,yM,-.39],d0,'kv',0,.018),
@@ -422,25 +424,25 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
  }
 
  const isNvl=modelKey==='h100-nvl-pcie';
- const hx=isNvl?.155:.165,hzStep=isNvl?.11:.115;
- const hbms=[
-  [-hx,yM,pz-hzStep],[-hx,yM,pz],[-hx,yM,pz+hzStep],
-  [hx,yM,pz-hzStep],[hx,yM,pz],[hx,yM,pz+hzStep]
- ];
+ // SXM5 groups its five active stacks into the two illustrated banks.
+ // Only the separate NVL board has six individually drawn regions.
+ const hbms=isNvl
+  ?[-.155,.155].flatMap(x=>[-.11,0,.11].map(dz=>[x,yM,pz+dz]))
+  :[[-.165,yM,pz],[.165,yM,pz]];
  const l2=[[0,yS,pz-.06],[0,yS,pz+.06]];
  const gpcs=[[-.068,yS,pz-.08],[.068,yS,pz-.08],[-.068,yS,pz+.08],[.068,yS,pz+.08]];
  if(mode==='decode'){
   const tracks=[
-   seg(hbms[0],l2[0],'weight',0,.020),seg(hbms[1],l2[0],'weight',0,.020),
-   seg(hbms[2],l2[1],'kv',0,.020),seg(hbms[3],l2[0],'weight',0,.020),
-   seg(hbms[4],l2[1],'weight',0,.020),
-   seg(hbms[5],l2[1],'kv',0,.020),
+   ...hbms.map((point,i)=>{
+    const kv=isNvl?i%3===2:i===1;
+    return seg(point,l2[Number(kv||i===4)],kv?'kv':'weight',0,.020);
+   }),
    seg(l2[0],gpcs[0],'act',1,.015),seg(l2[0],gpcs[1],'act',1,.015),
    seg(l2[1],gpcs[2],'act',1,.015),seg(l2[1],gpcs[3],'act',1,.015),
-   seg(gpcs[2],hbms[2],'kv',2,.022,1)
+   seg(gpcs[2],hbms[isNvl?2:0],'kv',2,.022,1)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   isNvl?'① 单卡 94 GB HBM3，权重和历史 KV 由显存读入片上缓存':'① 单卡 80 GB HBM3，权重和历史 KV 由显存读入片上缓存',
+   isNvl?'① 单卡 94 GB HBM3，权重和历史 KV 由显存读入片上缓存':'① 80 GB HBM3 的 5 个有效堆栈按两侧合并示意，读入权重和历史 KV',
    '② SM 分块读取数据，使用共享内存和 Tensor Core 进行计算',
    '③ 将当前步的新增 KV 写回显存'
   ]};
@@ -460,11 +462,11 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
  }
  if(isNvl){
   const tracks=[
-   seg([-.542,.05,-.458],l2[1],'weight',0,.032,2),
-   seg(l2[0],[.54,.05,-.96],'comm',1,.034,2),
-   seg(l2[0],[.54,.05,-.40],'comm',1,.032,2),
-   seg(l2[1],[.54,.05,.16],'comm',1,.034,2),
-   seg([.54,.05,-.40],l2[0],'comm',2,.036,2)
+   seg(PCIE_CONTACT,l2[1],'weight',0,.032,2),
+   seg(l2[0],NVL_CONTACTS[0],'comm',1,.034,2),
+   seg(l2[0],NVL_CONTACTS[1],'comm',1,.032,2),
+   seg(l2[1],NVL_CONTACTS[2],'comm',1,.034,2),
+   seg(NVL_CONTACTS[1],l2[0],'comm',2,.036,2)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
    '① 主机通过 PCIe 5.0 ×16 传入模型数据',

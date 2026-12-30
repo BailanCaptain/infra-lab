@@ -2,7 +2,7 @@
 import numpy as np
 
 from assembly import (
-    GB_COUPLER_X, GB_DEPTH, GB_PORT_Y, chassis, console, drives, fan_wall,
+    FRONT_HANDLE, GB_COUPLER_X, GB_DEPTH, GB_PORT_Y, PSU_HANDLE, chassis, console, drives, fan_wall,
     grille, m2, part, pcb, power,
 )
 from glb_core import (
@@ -10,7 +10,7 @@ from glb_core import (
     M_PCB, M_RECESS, M_SAGE, M_SILVER, M_VERMILION,
 )
 from parts_lib import (
-    NVL_PCB_WIDTH, NVL_PITCH, NVL_TABS, PCIE_SLOT_Z, add_osfp_bank, add_qsfp_bank,
+    NVL_TAB_BASE, NVL_PITCH, NVL_TABS, PCIE_SLOT_Z, PCIE_TIP_X, add_osfp_bank, add_qsfp_bank,
     build_grace_superchip_cpu, build_host_board, build_oam_module,
     build_pcie_h100_nvl_card,
 )
@@ -37,7 +37,7 @@ def _dgx_front(root, b200, front):
         root.add_box(M_CHAMPAGNE, 1.297, .727, front + .01, 1.314, .033, .02)
     drives(root, "U.2 数据盘 ×8", "前部两侧各四个 U.2 NVMe 盘位，中间为控制台。系统从独立的 M.2 启动。",
            (0, 0, front), [(y, [-1.675, -.816, .816, 1.675]) for y in (.173, .394)],
-           .811, .198, 1.216, (0, .41, 2.265), M_CHAMPAGNE)
+           .811, .198, 1.216, (0, 0, 2.265), M_CHAMPAGNE)
 
 
 def _dgx_host(root, b200, rear):
@@ -47,6 +47,7 @@ def _dgx_host(root, b200, rear):
                             ddr5=True, travel=(0, 1.24, .67), board_z=2.73, cooler_h=.436)
     host.extras.update(label="主板托盘 · 双路 Xeon", description="位于 GPU 托盘和电源之间。两颗 Xeon、32 根 DDR5 内存条，前部为计算网卡模组，后部为存储与管理卡。")
     host.add_chamfer_box(M_SILVER, 0, -.05, -.067, 4.261, .064, 6.05, .008)
+    pos_z = rear + .477
     # Two interposer modules each group four single-port ConnectX-7 cards.
     cx = part(host, "nic", "两组 ConnectX-7 ×4", "两组各四张单口网卡。每两路连接到一个双路 OSFP 物理接口。",
               (0, .075, 2.404), (0, .446, 0))
@@ -58,11 +59,15 @@ def _dgx_host(root, b200, rear):
             cx.add_chamfer_box(M_CHARCOAL, x, .209, 0, .381, .15, .81, .006)
             fins = [[x + off, .38, 0] for off in np.linspace(-.162, .162, 7)]
             cx.add_boxes_grid(M_SILVER, np.array(fins, np.float32), .02, .191, .75)
-        for x in (.146, .433):
-            host.add_tube(M_COOLANT, [(side*x, .093, 1.89), (side*1.969, .154, 1.15),
-                                     (side*1.98, .14, -1.03), (side*x, .191, -2.686)], .021)
+        # Leave the CX7 interposer at its rear edge, not through the area
+        # swept by the card when lifted. Terminate below the OSFP PCB.
+        for i, x in enumerate((.143, .429)):
+            lane = side * (1.97 + i * .062)
+            host.add_tube(M_COOLANT, [(side*x, .098, 1.568), (side*x, .098, 1.505),
+                                     (lane, .152, 1.12+i*.095),
+                                     (lane, .152, -1.18-i*.095), (side*x, .256, -2.285-i*.095),
+                                     (side*x, .355, pos_z+1.307)], .019)
     # Keep the central cluster OSFP cages distinct from the storage risers.
-    pos_z = rear + .477
     network = part(host, "network", "计算网络 · 4 个双路 OSFP",
                    "主板托盘后部中央的四个 OSFP 插口各承载两路 400 Gb/s，接入八张单口 ConnectX-7。",
                    (0, .498, pos_z), (0, .517, -1.48), ports=[])
@@ -76,12 +81,12 @@ def _dgx_host(root, b200, rear):
         riser = part(host, "io", f"Riser {i+1} · {storage}",
                      f"下层是{storage}。上层安装" + ("100G 以太网卡。" if i == 0 else "两块 M.2 启动盘。"),
                      (x, .478, pos_z), (0, .514, -1.48), name=f"{root.name}_io{i}", exterior=True)
-        riser.add_box(M_PCB, 0, -.111, .741, 1.348, .034, 1.46)
+        riser.add_box(M_PCB, 0, -.111, .7725, 1.348, .034, 1.397)
         riser.add_chamfer_box(M_SILVER, 0, -.004, .037, 1.392, .232, .074, .005)
         add_qsfp_bank(riser, [-.155, .155], [0], -.024, .243, .119, tab_mat=M_COOLANT)
         riser.add_box(M_CHARCOAL, 0, -.023, .946, .51, .14, .358)
         grille(riser, 0, .238, .004, 1.394, .207)
-        grille(riser, 0, -.192, .025, 1.393, .128, pitch=.08)
+        grille(riser, 0, -.152, .025, 1.393, .040, pitch=.08)
         if b200:
             # BlueField-3 remote management LAN beside its storage ports.
             riser.add_box(M_SILVER, -.486, 0, -.016, .182, .143, .049)
@@ -146,11 +151,15 @@ def _dgx_gpu(root, b200):
 def dgx(b200=False):
     model = "B200" if b200 else "H100"
     src = f"https://docs.nvidia.com/dgx/dgx{model.lower()}-user-guide/introduction-to-dgx{model.lower()}.html"
-    height = 4.44 if b200 else 3.55
-    root = chassis(f"DGX_{model}", f"NVIDIA DGX {model}", src, "nvidia", 10 if b200 else 8, height, 8.971,
+    # H100: use 14 inches (8U = 355.6 mm), reported as 356 mm rounded.
+    height = 4.44 if b200 else 3.556
+    # Both DGX user guides specify the *maximum*, including protrusions.
+    depth = 8.971 - FRONT_HANDLE - PSU_HANDLE
+    root = chassis(f"DGX_{model}", f"NVIDIA DGX {model}", src, "nvidia", 10 if b200 else 8, height, depth,
+                   overallDepth=8.971,
                    cpuCount=2, dimmCount=32, acceleratorCount=8, nvswitchCount=2 if b200 else 4,
                    fanCount=20 if b200 else 12, psuCount=6, driveCount=8)
-    rear = -8.971 / 2
+    rear = -depth / 2
     _dgx_gpu(root, b200)
     _dgx_host(root, b200, rear)
     _dgx_front(root, b200, -rear)
@@ -171,7 +180,7 @@ def _gb200_front(root, front):
                    (0, .304, front), (0, .88, .636), exterior=True)
     for sign in (-1, 1):
         x = sign * 1.498
-        storage.add_box(M_PCB, x, -.056, -.756, 1.06, .026, 1.42)
+        storage.add_box(M_PCB, x, -.066, -.7455, 1.04, .024, 1.399)
         for dx, width in ((-.513, .143), (.409, .36)):
             grille(storage, x + dx, 0, -.018, width, .165, front=True, pitch=.048, frame=M_CHAMPAGNE)
         storage.add_box(M_SILVER, x - .347, .008, -.012, .179, .132, .039)
@@ -199,7 +208,9 @@ def _gb200_front(root, front):
         add_osfp_bank(nic, xs, [0], .026, .289, .118, facing_front=True, dual=False)
         nic.extras["ports"].extend([[x, 0, .052] for x in xs])
         for x in xs:
-            nic.add_box(M_PCB, x, -.067, -.994, .445, .027, 1.827)
+            # Stop the PCB at the connector face so it cannot catch the fixed
+            # cable when the front bank rises over the handles.
+            nic.add_box(M_PCB, x, -.067, -.973, .445, .027, 1.785)
             nic.add_box(M_CHARCOAL, x, 0, -.437, .215, .088, .176)
             nic.add_box(M_CHARCOAL, x, -.018, -1.81, .331, .061, .119)
         if sign < 0:
@@ -232,9 +243,14 @@ def _gb200_nics(root):
             cards.add_boxes_grid(M_SILVER, np.array(fins, np.float32), .021, .085, .562)
             cards.add_box(M_CHAMPAGNE, x, .243, -.065, .499, .048, .25)
             lane = sign * (.833 + .086 * i)
-            # The harness remains clipped to the tray as the NIC is lifted.
-            root.add_tube(M_CHARCOAL, [(x, .142, -.45), (lane, .17, -.28), (lane, .17, .654),
-                                      (lane, .149, 1.945), (sign * (1.263 + .523 * i), .105, 2.603)], .032)
+            # Jog sideways in the gap between the fans and DPU supports, then
+            # run straight into the connector face. The harness stays on the tray.
+            port_x = sign * (1.263 + .523 * i)
+            # The plug travels with the card; the harness begins beyond the PCB.
+            cards.add_box(M_RECESS, x, .085, .336, .107, .076, .081)
+            root.add_tube(M_CHARCOAL, [(x, .142, -.3105), (x, .142, -.255), (lane, .17, -.228),
+                                      (lane, .17, .813-i*.085), (port_x, .149, 1.437-i*.115),
+                                      (port_x, .105, 2.465), (port_x, .105, 2.5505)], .032)
     # The boot device fits in the strip next to the NICs, between
     # the rear compute board and the front fan wall.
     root.add_box(M_PCB, 1.981, .022, -.623, .264, .012, .878)
@@ -276,20 +292,26 @@ def _gb200_compute(root, rear):
     cooling = part(board, "cooling", "液冷支路与后置快接",
                    "从后部进出水接头通向 CPU 和 GPU 冷板。软管走向简化，网卡和盘位由风扇散热。",
                    (0, GB_PORT_Y - .028, -1.892), (0, 1.066, 0), exterior=True)
-    for side, mat in ((-1, M_COOLANT), (1, M_VERMILION)):
+    # DGX GB200 guide fig. 9: inlet on -X, return on +X. Keep the
+    # supply behind the CX7 fins and the return above their top plates.
+    # Relative to the rear quick-connects; opposite circuits never share a tee.
+    headers = ((-1, M_COOLANT, .070, 3.284), (1, M_VERMILION, .141, 3.452))
+    for side, mat, y, z in headers:
         x = side * GB_COUPLER_X
         cooling.add_cylinder(M_SILVER, x, 0, -.021, .094, .094, .224, axis="z")
         cooling.add_cylinder(mat, x, 0, -.163, .103, .103, .06, axis="z")
         cooling.add_cylinder(M_BRASS, x, 0, -.224, .068, .068, .062, axis="z")
-        cooling.add_tube(mat, [(x, 0, .071), (x, .034, .36), (x, .055, 3.327),
-                               (x*.856, .061, 3.521 + side * .053), (-x*.867, .061, 3.521 + side * .053)], .034)
-    for x in (-1.507, -.555, .555, 1.507):
-        for dx, mat in ((-.18, M_VERMILION), (.18, M_COOLANT)):
-            cooling.add_tube(mat, [(x+dx, .092, 1.811), (x+dx, .138, 2.066),
-                                   (x+dx*.814, .138, 2.807), (x+dx*.794, .066, 3.521 + (.053 if dx < 0 else -.053))], .023)
-    for x in (-1.034,1.034):
-        for dx, mat in ((-.135,M_VERMILION),(.135,M_COOLANT)):
-            cooling.add_tube(mat, [(x+dx, .005, 2.94), (x+dx, .061, 3.12), (x+dx, .061, 3.521 + (.053 if dx < 0 else -.053))], .031)
+        cooling.add_tube(mat, [(x, 0, .091), (x, .034, .36), (x, y, z-.24),
+                               (x*.856, y, z), (-x*.867, y, z)], .034)
+        for gpu_x in (-1.507, -.555, .555, 1.507):
+            dx = -side * .18
+            end_x = gpu_x+dx*.794
+            cooling.add_tube(mat, [(gpu_x+dx, .092, 1.818), (gpu_x+dx, .138, 2.066),
+                                   (gpu_x+dx*.814, .138, 2.807), (end_x, y, 3.192), (end_x, y, z)], .023)
+        for cpu_x in (-1.034, 1.034):
+            port_x = cpu_x-side*.135
+            cooling.add_tube(mat, [(port_x, .048, 2.94), (port_x, .070, 2.94),
+                                   (port_x, y, 3.152), (port_x, y, z)], .031)
 
 
 def gb200():
@@ -317,18 +339,18 @@ def gb200():
 def _nvl_pair(board, pair, x, source):
     """Three separate U-shaped bridges across the two stacked dual-slot boards."""
     y = .064
-    board.add_box(M_PCB, x - .622, .356, 0, .026, .812, 2.31)
+    board.add_box(M_PCB, x + PCIE_TIP_X - .030, .356, 0, .026, .812, 2.31)
     for index in (0, 1):
         i = pair * 2 + index
         offset = y + index * NVL_PITCH
-        board.add_box(M_CHARCOAL, x - .583, offset + .026, PCIE_SLOT_Z, .051, .084, .892)
+        board.add_box(M_CHARCOAL, x + PCIE_TIP_X + .0085, offset + .026, PCIE_SLOT_Z, .051, .084, .892)
         gpu = build_pcie_h100_nvl_card(board, f"H100_NVL_card{i}", i+1, x, offset, 0, source)
-        gpu.extras.update(travel=[0, .42 + index * .485, 0], exterior=True)
+        gpu.extras.update(travel=[.05, .42 + index * .485, 0], releaseFirst=True, exterior=True)
     # The shoes grip the brass pads, not just the outer tip of the PCB.
     bridges = part(board, "bridge", f"第 {pair+1} 对 · NVLink 桥 ×3",
                    "三只独立桥接器连接同一对相邻双槽卡。每只桥跨两个 PCIe 槽位。",
-                   (x + NVL_PCB_WIDTH / 2, y + .026, 0), (.346, .658, 0),
-                   name=f"NVL_pair{pair+1}")
+                   (x + NVL_TAB_BASE, y + .026, 0), (.346, .658, 0),
+                   name=f"NVL_pair{pair+1}", releaseFirst=True)
     for z in NVL_TABS:
         for dy in (0, NVL_PITCH):
             bridges.add_box(M_BRASS, .071, dy, z, .046, .057, .391)
@@ -345,7 +367,7 @@ def h100_nvl():
                    fanCount=8, psuCount=4, driveCount=10)
     board = part(root, "board", "PCIe 转接框 · 两组双卡",
                  "示例机箱装入四张 H100 NVL。每对两张双槽卡通过三只独立的 NVLink 桥连接。",
-                 (0, .789, -2.755), (0, 2.05, -.482), name="H100_NVL_riser_board")
+                 (0, .789, -2.755), (0, 2.05, 0), name="H100_NVL_riser_board")
     board.add_chamfer_box(M_SILVER, 0, -.078, .022, 4.217, .054, 2.625, .007)
     for i,x in enumerate((-1.169, .722)):
         _nvl_pair(board, i, x, source)
@@ -353,14 +375,14 @@ def h100_nvl():
                      cpu_desc="双路主机示例。实际 NUMA 归属和 PCIe 拓扑由所用服务器决定。",
                      board_z=2.654, cooler_h=.307, travel=(0, 1.52, .172))
     drives(root, "前置盘位示意", "通用载体的盘托排列，具体选件以整机为准。", (0, .282, 4.12),
-           [(0, [(i-4.5)*.419 for i in range(10)])], .393, .388, 1.173, (0, .611, 2.121), M_CHAMPAGNE)
+           [(0, [(i-4.5)*.419 for i in range(10)])], .393, .388, 1.173, (0, 0, 2.121), M_CHAMPAGNE)
     fan_wall(root, "机箱风扇示意", (0, 0, 2.711),
              [(y, [-1.523, -.507, .507, 1.523]) for y in (.429, 1.254)],
              .752, .749, (0, 1.304, .609), intake=False)
     grille(root, 0, 1.096, 4.12, 4.29, 1.113, front=True, pitch=.125)
     root.add_chamfer_box(M_CHARCOAL, 0, 1.14, 4.164, 2.426, .354, .056, .009)
     root.add_text(M_CHAMPAGNE, "H100 NVL PCIE", 0, 1.14, 4.192, .123, plane="xy")
-    power(root, .711, .354, -4.12, 4, 2.77, .552, 2.078, (0, .642, -3.553), label="示意电源组")
+    power(root, .711, .354, -4.12, 4, 2.77, .552, 2.078, (0, 0, -3.553), label="示意电源组")
     network = part(root, "network", "网络接口示意", "示例主机的网络接口。NVLink 桥位于机箱内部。",
                    (-1.465, .352, -4.12), (0, .595, -1.74), ports=[])
     xs = [-.46,-.154,.154,.46]

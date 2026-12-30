@@ -1,0 +1,231 @@
+import * as THREE from "three";
+import { instanceShells, mountPosition, populateRack, pruneShell, removeInstances } from "./assembly-layout.js";
+import { addInstancedBoxes, buildRackAccessories, disposeGroup, rackFillers } from "./level-builders.js";
+import { buildBank, faceDepth, lingQuFace } from "./cabinet-bank.js";
+import { A3_EXAMPLE, cabinetRow, slotCenter } from "./superpod-catalog.js";
+
+// Atlas 800I A3 WP 07, figs. 2-1 and 5-2. Cabinet positions are illustrative.
+// The example shares a physical 42U row across all seven logical planes.
+export const A3_FABRIC = { servers: 48, modules: 8, planes: 7, devicesPerPlane: 8, ports: 48 };
+
+export function a3FabricLayout(server, rack) {
+  const network = server.children.find(o=>o.userData.kind==="network");
+  const face = (p) => new THREE.Vector3(...p).add(network.position);
+  const fabric = network.userData.fabricPorts.map(face);
+  const roce = network.userData.ports.map(face);
+  const {servers,planes,devicesPerPlane} = A3_FABRIC;
+  const {height,depth} = server.userData;
+  const spec = {
+    ...A3_EXAMPLE, pitch:rack.userData.pitch*100, slotBase:rack.userData.slotBase*100, mountZ:rack.userData.mountZ*100,
+  };
+  const row = cabinetRow(spec);
+  const cabinets = row.filter(r => r.type === "compute");
+  const interconnect = row.filter(r => r.type === "fabric");
+  const serverSlots = spec.compute.filter(s => s.part === "server");
+  const busSlots = spec.fabric.filter(s => s.part === "lingqu");
+  // The GLB uses decimetres. Keep the mount plane and true port positions.
+  const front = faceDepth(spec) / 100;
+  const nodes = Array.from({length:servers},(_,i)=>{
+    const cabinet = cabinets[Math.floor(i / serverSlots.length)];
+    const at = mountPosition(rack, server, i % serverSlots.length);
+    at.x += cabinet.x / 100;
+    return at;
+  });
+  // Two switches per plane per cabinet. The switch index is a logical ID,
+  // never the x coordinate of a fictitious "plane rack".
+  const switches = Array.from({length:planes*devicesPerPlane},(_,i)=>{
+    const cabinet = interconnect[Math.floor((i % devicesPerPlane) / 2)];
+    const slot = busSlots[Math.floor(i / devicesPerPlane) * 2 + i % 2];
+    return new THREE.Vector3(cabinet.x / 100, slotCenter(spec,slot) / 100, front - 3);
+  });
+  const ports = lingQuFace();
+  const sockets = ports.sockets.map(([x,y]) => new THREE.Vector3(x/100,y/100,3.04));
+  const switchRear = {
+    fans:ports.fans.map(x=>new THREE.Vector3(x/100,0,-3.15)),
+    power:ports.power.map(y=>new THREE.Vector3(-1.875,y/100,-3.08)),
+    management:new THREE.Vector3(1.875,0,-3.08),
+  };
+
+  function links(node,plane) {
+    return Array.from({length:devicesPerPlane},(_,i)=>{
+      const index = plane*devicesPerPlane+i;
+      return {
+        // A one-to-one example, not a field cabling schedule. Never take
+        // these endpoints from the separate parameter-network port array.
+        start: nodes[node].clone().add(fabric[index]),
+        end: switches[index].clone().add(sockets[node]),
+      };
+    });
+  }
+  return {spec,row,height,depth,nodes,switches,sockets,switchRear,fabric,roce,links};
+}
+
+// The upper switches belong only in compute racks. Omit doors across the
+// row to expose the very same ports that are picked in the single server.
+export function populateA3Row(rack, server, layout) {
+  const root = new THREE.Group();
+  const { row, nodes } = layout;
+  const frames = rack.clone(true);
+  const tor = new THREE.Group();
+  for (const child of [...frames.children]) {
+    if (child.userData.kind === "door") frames.remove(child);
+    if (child.userData.kind === "tor") tor.add(child);
+  }
+  const origin = r => new THREE.Vector3(r.x / 100, 0, 0);
+  const cabinets = instanceShells(frames, row.map(origin));
+  const switches = instanceShells(tor, row.filter(r => r.type === "compute").map(origin));
+  const servers = instanceShells(pruneShell(server.clone(true)), nodes);
+  cabinets.name = "42U cabinets";
+  servers.name = "10U servers";
+  root.add(cabinets, switches, servers);
+  return root;
+}
+
+export function buildA3Supernode(server, rack, resources, previous) {
+  const layout = a3FabricLayout(server, rack);
+  const {spec,height,depth,nodes,switches} = layout;
+  const root = new THREE.Group();
+  root.name = "Atlas_800I_A3_384";
+  root.scale.setScalar(.2);
+  const bank = buildBank(spec, resources);
+  bank.root.scale.setScalar(.01);
+  root.add(populateA3Row(rack,server,layout), bank.root);
+  const fillers = rackFillers(rack, server, spec.compute.length);
+  const blanks = layout.row.filter(r => r.type === "compute").flatMap(r =>
+    fillers.map(([x,...rest]) => [r.x / 100 + x, ...rest]));
+  addInstancedBoxes(root, resources.rackMats.dark, blanks, resources.unitBox);
+  const {unitBox,deployMats} = resources;
+  const {weight,dpArc} = deployMats;
+  const front = depth/2;
+  const pickMat = new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
+  const nodeMesh = addInstancedBoxes(root,pickMat,
+    nodes.map(p=>[p.x,p.y+height/2,p.z,4.79,height,depth+.2]),unitBox);
+  const switchMesh = addInstancedBoxes(root,pickMat,
+    switches.map(p=>[p.x,p.y,p.z,4.42,.881,6]),unitBox);
+  nodeMesh.userData.ownMat=switchMesh.userData.ownMat=true;
+  const highlights = new THREE.Group();
+  root.add(highlights);
+  const state = {
+    key:A3_EXAMPLE.key,
+    root,
+    targets:[nodeMesh,switchMesh],
+    node:previous?.node ?? 19,
+    plane:previous?.plane ?? 3,
+    pick(hit){
+      if (hit?.object===nodeMesh) return {node:hit.instanceId,
+        hoverText:"计算柜 "+(Math.floor(hit.instanceId/3)+1)+" · 服务器 "+(hit.instanceId+1)+
+          (hit.instanceId===this.node?" · 查看整机":" · 查看连线")};
+      if (hit?.object===switchMesh) return {plane:Math.floor(hit.instanceId/A3_FABRIC.devicesPerPlane)};
+      return null;
+    },
+    annotations(){
+      const which=this.plane*A3_FABRIC.devicesPerPlane+(this.node<24?6:0);
+      return [
+        {
+          anchor:root, point:switches[which].clone().add(new THREE.Vector3(0,0,3)), object:switchMesh, instanceId:which,
+          title:"互联平面 "+(this.plane+1), sub:"跨 4 柜 · 8 台设备", crown:"fabric", roof:20,
+        },
+        {
+          anchor:root, point:nodes[this.node].clone().add(new THREE.Vector3(0,height/2,front)),
+          object:nodeMesh, instanceId:this.node,
+          title:"服务器 "+(this.node+1), sub:"8 个 NPU 模组", crown:"compute", roof:20,
+        },
+      ];
+    },
+    select(node,plane){
+      this.node=node;
+      this.plane=plane;
+      disposeGroup(highlights);
+      const n=nodes[node];
+      const frames=[];
+      const outline=(x,y,z,w,h)=>{
+        for(const side of [-1,1]){
+          frames.push([x+side*w/2,y,z,.142,h+.14,.116]);
+          frames.push([x,y+side*h/2,z,w,.14,.116]);
+        }
+      };
+      outline(n.x,n.y+height/2,n.z+front+.2,4.78,height);
+      for(const sw of switches.slice(plane*8,plane*8+8))outline(sw.x,sw.y,sw.z+3.12,4.56,.93);
+      addInstancedBoxes(highlights,weight,frames,unitBox);
+      const sign=node<24?1:-1;
+      for(const [i,{start,end}] of layout.links(node,plane).entries()){
+        const lane=i-3.5;
+        const z=n.z+front+1.15+i*.09;
+        const y=n.y+height+.18+i*.30;
+        const nearX=n.x+sign*(2.53+lane*.075);
+        const farX=switches[plane*8+i].x-sign*(2.42+i%2*.17);
+        const curve = new THREE.CatmullRomCurve3([
+          start, start.clone().add(new THREE.Vector3(0,0,.6)),
+          new THREE.Vector3(nearX,start.y,z), new THREE.Vector3(nearX,y,z),
+          new THREE.Vector3(farX,y,z), new THREE.Vector3(farX,end.y,z),
+          end.clone().add(new THREE.Vector3(0,0,.6)), end,
+        ]);
+        const wire=new THREE.Mesh(new THREE.TubeGeometry(curve,64,.058,6,false),dpArc);
+        wire.userData.ownGeo=true;
+        highlights.add(wire);
+      }
+    },
+  };
+  state.select(state.node,state.plane);
+  return state;
+}
+
+// Exactly the same 42U assembly as the independent hardware viewer,
+// with the front door removed for service and a pick target at each tray.
+export function buildA3Cabinet(server, rack, resources, previous, selected) {
+  const count = A3_EXAMPLE.compute.length;
+  const { height, depth } = server.userData;
+  const { group, positions } = populateRack(rack,server,count);
+  const root = new THREE.Group();
+  root.name = "800I-42U-"+selected.index;
+  root.scale.setScalar(.8);
+  const shell = rack.clone(true);
+  shell.remove(shell.children.find(o => o.userData.kind === "door"));
+  const accessories=buildRackAccessories(rack,server,positions,resources);
+  root.add(shell,group,accessories);
+  const pick = addInstancedBoxes(root,new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),
+    positions.map(p=>[p.x,p.y+height/2,p.z,4.79,height,depth+.2]), resources.unitBox);
+  pick.userData.ownMat = true;
+  const first = selected.index*count;
+  const marker = new THREE.Group();
+  root.add(marker);
+  const state = {
+    key:A3_EXAMPLE.key, root, selected, targets:[pick], plane:previous.plane,
+    unmount(index) {
+      for(const mesh of group.children) removeInstances(mesh,index,1);
+      // The removed tray's data and power leads must be disconnected.
+      for(const o of accessories.children) if(o.userData.rackDevice===index)o.visible=false;
+      marker.visible=false;
+      return {origin:positions[index].clone(),scale:root.scale.x};
+    },
+    devices:positions.map((_,i)=>({label:"服务器 "+(first+i+1), slots:[A3_EXAMPLE.compute[i]]})),
+    selectDevice(index) {
+      this.device = this.devices[index];
+      this.node = first+index;
+      const p = positions[index];
+      const z = rack.userData.mountZ+.21;
+      const edges=[];
+      for (const sign of [-1,1]) {
+        edges.push([sign*2.395,p.y+height/2,z,.085,height,.045]);
+        edges.push([0,p.y+(sign+1)*height/2,z,4.84,.065,.045]);
+      }
+      disposeGroup(marker);
+      addInstancedBoxes(marker,resources.deployMats.weight,edges,resources.unitBox);
+    },
+    pick(hit) {
+      if (!hit) return null;
+      const device = hit.instanceId;
+      return {device, hoverText:this.devices[device].label + (first+device===this.node?" · 抽出整机":" · 定位")};
+    },
+    annotations(rear) {
+      return positions.map((p,i)=>({
+        anchor:root, object:pick, instanceId:i,
+        point:p.clone().add(new THREE.Vector3(0,height/2,(rear?-1:1)*(depth/2+.1))),
+        jump:{device:i}, title:this.devices[i].label, sub:(i*10+1)+"–"+(i*10+10)+" U"+(this.node===first+i?" · 已选":""),
+        side:i%2,
+      }));
+    },
+  };
+  state.selectDevice(previous.node % count);
+  return state;
+}

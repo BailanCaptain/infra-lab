@@ -260,7 +260,16 @@ export function createHardwareStageRuntime(ctx){
   }
   deployPlinthRoot.visible=false;
   groundUmbra.visible=false;
-  if(ctx.isMacroLevel()){
+  if(ctx.pod){
+   const single=Boolean(ctx.pod.selected);
+   ground.scale.set(single?.65:2.12,single?1.12:.56,1);
+   ground.position.set(0,-.05,0);
+   groundMat.opacity=isBasalt?.41:.23;
+   groundUmbra.visible=true;
+   groundUmbra.position.set(0,-.015,0);
+   groundUmbra.scale.set(single?6.8:ctx.pod.key==='atlas-900-a3'?28:35,single?13:3.9,1);
+   groundUmbraMat.opacity=isBasalt?.6:.34;
+  }else if(ctx.isMacroLevel()){
    ground.scale.set(2.4,2.0,1);
    ground.position.set(0,-.16,0);
    groundMat.opacity=isBasalt?.34:.16;
@@ -339,10 +348,10 @@ export function createHardwareStageRuntime(ctx){
  function sampleRange(measure){
   const pose=ctx.level===2?ctx.builders.positionServer:ctx.builders.positionFocus;
   try{
-   pose(0);measure();
-   pose(1);measure();
+   pose(0,true);measure();
+   pose(1,true);measure();
   }finally{
-   pose(ctx.spread);
+   pose(ctx.level===3?ctx.localSpread:ctx.spread);
    (ctx.level===2?ctx.server:ctx.focused).updateWorldMatrix(true,true);
   }
  }
@@ -364,35 +373,48 @@ export function createHardwareStageRuntime(ctx){
   }
   const board=overlayBoard();
   const embeddedBoard=embedded&&board;
-  const slim=ctx.server.userData.rackUnits<=2;
+  const slim=ctx.server?.userData.rackUnits<=2;
   const panel=ctx.level===3?panelSide(ctx.selection)*(rear?-1:1):0;
   const direction=keepDirection?camera.position.clone().sub(controls.target)
    :top?new THREE.Vector3(0,1,.001)
    :embeddedBoard?new THREE.Vector3(.32,ctx.currentModel==='atlas-800-3000'?.98:.82,1)
    :board?new THREE.Vector3(...(rear?[-.38,.78,-1]:[.42,.88,1]))
+   :ctx.pod?new THREE.Vector3(...(view==='straight'?[0,.012,1]:rear?[-.08,.045,-1]:
+     ctx.pod.selected?[.26,.135,1]:ctx.pod.spec?[-.55,.26,1]:[-.37,.255,1]))
    :ctx.level===0?new THREE.Vector3(...(rear?[-.45,.174,-1]:[.68,.32,1]))
    :ctx.level===1?new THREE.Vector3(...(rear?[-.43,slim?.20:.27,-1]:[.55,slim?.26:.34,1]))
    :ctx.level===2?new THREE.Vector3(...(rear?[-.60,.72,-1]:[.68,.81,1]))
+   :ctx.plate?new THREE.Vector3(...(view==='straight'?[0,.05,1]:[.34,.48,1]))
    :panel?new THREE.Vector3(.46*panel,.37,panel)
    :ctx.level===3?new THREE.Vector3(.72,.79,1)
    :new THREE.Vector3(.72,1.08,1.22);
   if(ctx.level===4){
-   const pci=ctx.currentModel==='atlas-800-3000'||ctx.currentModel==='h100-nvl-pcie';
-   const sxm=ctx.currentModel==='dgx-h100'||ctx.currentModel==='dgx-b200';
+   const pci=ctx.componentKey==='atlas-800-3000'||ctx.componentKey==='h100-nvl-pcie';
+   const sxm=ctx.componentKey==='dgx-h100'||ctx.componentKey==='dgx-b200';
    const target=new THREE.Vector3(0,.33,pci?-.08:sxm?.04:-.02);
    const pins=ctx.currentSpec().dieCallouts.map(item=>item.pos);
-   for(const {from,to} of getDieFlowSpec(ctx.currentModel,'interconnect',ctx.currentSpec().memory).tracks)pins.push(from,to);
+   for(const {from,to} of getDieFlowSpec(ctx.componentKey,'interconnect',ctx.currentSpec().memory).tracks)pins.push(from,to);
    const distance=Math.max(
     (pci?2.58:sxm?2.28:1.95)*Math.max(1,1.08*h/Math.max(1,w)),
     detailDistance(pins,direction,target.clone().sub(ctx.dieFlowRoot.position),w,h,hudHeight(),34)
    );
    return {target,pos:target.clone().add(direction.setLength(distance)),near:.05,far:18};
   }
-  const subject=embeddedBoard||[ctx.cabinetRoot,ctx.server,ctx.server,ctx.focused][ctx.level];
+  const subject=ctx.pod?.root||embeddedBoard||[ctx.cabinetRoot,ctx.server,ctx.server,ctx.focused][ctx.level];
   if(!subject)return null;
   const margin=Math.min(h*.113,ctx.level===1?87:ctx.level===3?75:62);
   const deployFullBoard=Boolean(board&&!embedded);
-  const options=embeddedBoard?{}:deployFullBoard?{
+  const options=ctx.pod?{
+   fitCorners:true,
+   side:w*(ctx.pod.selected?.2:.065),
+   top:Math.min(h*.36,hudHeight()+(ctx.pod.selected?24:66)),
+   bottom:Math.min(h*.1,48),
+  }:ctx.plate?{
+   side:Math.min(w*.18,116),
+   top:Math.min(h*.42,hudHeight()+65),
+   bottom:Math.min(h*.065,35),
+   sample:sampleRange
+  }:embeddedBoard?{}:deployFullBoard?{
    side:w*.055,
    top:Math.min(h*.28,hudHeight()+24),
    bottom:Math.min(h*.14,74),
@@ -404,7 +426,7 @@ export function createHardwareStageRuntime(ctx){
    bottom:margin,
    sample:ctx.level===2||ctx.level===3?sampleRange:null
   };
-  const fov=embeddedBoard?14:34;
+  const fov=ctx.pod?26:embeddedBoard?14:34;
   const pose=boardPose(subject,board?ctx.deployColEntries:[],ctx.deploymentLayer,w,h,direction,fov,options);
   if(!pose)return null;
   return {...pose,fov,near:ctx.level===0?.55:ctx.level===3?.065:.23,far:ctx.level===0?155:96};
@@ -412,7 +434,7 @@ export function createHardwareStageRuntime(ctx){
 
  let cameraView='front';
  function frame({view='front',keepDirection=false,immediate=false}={}){
-  if(!ctx.server)return;
+  if(!ctx.server&&!ctx.pod)return;
   const pose=cameraPose(view,keepDirection);
   if(!pose)return;
   cameraView=view;
@@ -423,8 +445,9 @@ export function createHardwareStageRuntime(ctx){
    rv.classList.toggle('active',ctx.isRearView);
   }
   const {pos,target,near,far,fov=34}=pose;
+  controls.maxDistance=ctx.pod?Math.max(72,pos.distanceTo(target)*1.6):72;
   camera.near=near;
-  camera.far=far;
+  camera.far=ctx.pod?Math.max(far,controls.maxDistance+40):far;
   camera.fov=fov;
   camera.updateProjectionMatrix();
   updateShadowFrustum(target);
@@ -443,6 +466,18 @@ export function createHardwareStageRuntime(ctx){
   invalidate(true);
  }
 
+ // Showing the path bar changes the space available for the device.
+ // Refit the end pose without cutting the rack-to-device motion short.
+ function refit(){
+  const previous=ctx.animation;
+  frame({view:cameraView,keepDirection:!previous,immediate:!previous?.pull});
+  if(previous?.pull&&ctx.animation){
+   previous.to=ctx.animation.to;
+   previous.toT=ctx.animation.toT;
+   ctx.animation=previous;
+  }
+ }
+
  function invalidate(shadows=false){
   if(ctx.viewerDisposed)return;
   stage.invalidate(shadows);
@@ -458,7 +493,7 @@ export function createHardwareStageRuntime(ctx){
   for(let n=o;n;n=n.parent)if(!n.visible)return false;
   return true;
  }
- function raycastPart(e){
+ function pointerRay(e){
   const rect=renderer.domElement.getBoundingClientRect();
   ray.setFromCamera(
    new THREE.Vector2(
@@ -467,6 +502,17 @@ export function createHardwareStageRuntime(ctx){
    ),
    camera
   );
+ }
+ function raycastFocus(e){
+  pointerRay(e);
+  return ray.intersectObject(ctx.focused,true).find(hit=>hit.object.isMesh&&visibleMesh(hit.object));
+ }
+ function raycastPod(e){
+  pointerRay(e);
+  return ctx.pod.pick(ray.intersectObjects(ctx.pod.targets,false)[0]);
+ }
+ function raycastPart(e){
+  pointerRay(e);
   for(const hit of ray.intersectObjects(ctx.pickables,false)){
    if(!visibleMesh(hit.object))continue;
    let o=hit.object;
@@ -534,13 +580,13 @@ export function createHardwareStageRuntime(ctx){
   cachedStageMetrics={w,h,hud:curHudH};
   const hudChanged=Math.abs(curHudH-lastHudH)>=2;
   lastHudH=curHudH;
-  const reframing=ctx.parts.length>0&&(Math.abs(camera.aspect-w/h)>.002||hudChanged);
+  const reframing=(ctx.parts.length>0||ctx.pod)&&(Math.abs(camera.aspect-w/h)>.002||hudChanged);
   stage.syncSize();
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
   ctx.builders.invalidateCalloutMetrics?.();
   ctx.deployMacro.invalidateLabelSizes?.();
-  if(reframing)frame({view:cameraView,keepDirection:!ctx.animation,immediate:true});
+  if(reframing)refit();
   ctx.builders.projectCallouts();
   if(ctx.isMacroLevel())ctx.deployMacro.projectLabels();
   else ctx.overlay.projectDeployLabels();
@@ -556,7 +602,7 @@ export function createHardwareStageRuntime(ctx){
    if(Math.abs(nextHudH-lastHudH)>=2){
     lastHudH=nextHudH;
     invalidateStageLayoutMetrics();
-    if(ctx.parts.length>0||ctx.isMacroLevel())frame({view:cameraView,keepDirection:!ctx.animation,immediate:true});
+    if(ctx.parts.length>0||ctx.isMacroLevel()||ctx.pod)refit();
     if(ctx.isMacroLevel())ctx.deployMacro.projectLabels();
     else ctx.overlay.projectDeployLabels();
    }
@@ -706,6 +752,8 @@ export function createHardwareStageRuntime(ctx){
   resize,
   zoom,
   raycastPart,
+  raycastFocus,
+  raycastPod,
   raycastDeployRank,
   raycastMacroAt,
   touchTemplateLru,

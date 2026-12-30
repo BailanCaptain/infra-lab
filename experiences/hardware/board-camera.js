@@ -52,11 +52,29 @@ export function boardPose(board, entries, layer, width, height, direction, fov, 
   let zMin = Infinity,
     zMax = -Infinity;
   const pins = [];
+  const corner = new THREE.Vector3();
   const include = (mesh) => {
     if (!mesh.isMesh || !mesh.geometry) return;
     const bounds = mesh.isInstancedMesh ? mesh : mesh.geometry;
     if (!bounds.boundingBox) bounds.computeBoundingBox();
     local.multiplyMatrices(basis, mesh.matrixWorld);
+    // The nearest corner and the widest point can be metres apart on a
+    // long cabinet row. Keep the depth of each actual corner for the fit.
+    if (options.fitCorners) {
+      const { min, max } = bounds.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        const { x, y, z } = corner
+          .set(i & 1 ? min.x : max.x, i & 2 ? min.y : max.y, i & 4 ? min.z : max.z)
+          .applyMatrix4(local);
+        x1 = Math.max(x1, -x + z * sx);
+        x2 = Math.max(x2, x + z * sx);
+        y1 = Math.max(y1, -y + z * lower);
+        y2 = Math.max(y2, y + z * upper);
+        zMin = Math.min(zMin, z);
+        zMax = Math.max(zMax, z);
+      }
+      return;
+    }
     box.copy(bounds.boundingBox).applyMatrix4(local);
     const { min, max } = box;
     x1 = Math.max(x1, -min.x + max.z * sx);

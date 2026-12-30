@@ -237,7 +237,7 @@ export function createDeployHud(ctx){
    mid.append(sum);
   }
 
-  if(plan.cardId==='950pr-128g')left.prepend(makeBadge('950PR · analytical · 950DT 机箱','deploy-pr-analytical'));
+  if(plan.cardId==='950pr-128g')left.prepend(makeBadge('950PR · 128 GB · 教学机箱','deploy-pr-analytical'));
   if(plan.q1Blocked)mid.append(makeStatus('配置阻断',true));
   else if(health.isOom)mid.append(makeStatus('OOM',true));
   else if(health.isWarn)mid.append(makeStatus('告警',false));
@@ -528,7 +528,7 @@ export function createDeployHud(ctx){
   const show=ctx.level===4;
   bar.hidden=!show;
   if(!show)return;
-  const is950=ctx.currentModel==='ascend-950dt';
+  const is950=ctx.componentKey==='ascend-950dt'||ctx.componentKey==='ascend-950pr';
   const modeDefs=[
    ['off','静态结构'],
    ['decode','Decode 读权重'],

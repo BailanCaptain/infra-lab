@@ -93,7 +93,7 @@ it("三维模型直接启用精修定稿，对齐 MTP 末列输入、MLA 低秩�
   expect(kvStep.merged).not.toContain("省 64 倍显存");
 });
 
-it("全部十套硬件三维 GLB 资产完整保留，具备合法二进制头与分层语义节点", () => {
+it("全部十一套硬件三维 GLB 资产具备合法二进制头与分层语义节点", () => {
   const root = "public/experiences";
   const expected: [string, string, number][] = [
     ["whole/assets/cabinet-42u.glb", "rack", 1],
@@ -102,6 +102,7 @@ it("全部十套硬件三维 GLB 资产完整保留，具备合法二进制头�
     ["whole/assets/atlas-800i-a3.glb", "npu", 8],
     ["whole/assets/atlas-800-3000.glb", "npu", 4],
     ["whole/assets/ascend-950dt.glb", "npu", 8],
+    ["whole/assets/ascend-950pr.glb", "npu", 8],
     ["whole/assets/dgx-h100.glb", "gpu", 8],
     ["whole/assets/dgx-b200.glb", "gpu", 8],
     ["whole/assets/gb200-nvl72.glb", "gpu", 4],
@@ -138,7 +139,7 @@ it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮�
   const serverGlbs = readdirSync(join(root, "whole/assets")).filter(
     (name) => name.endsWith(".glb") && !name.startsWith("cabinet-"),
   );
-  expect(serverGlbs).toHaveLength(8);
+  expect(serverGlbs).toHaveLength(9);
   for (const name of serverGlbs) {
     const relPath = join("whole/assets", name);
     const buf = readFileSync(join(root, relPath));
@@ -208,7 +209,7 @@ it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮�
   }
 });
 
-it("十套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", async () => {
+it("十一套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", async () => {
   const root = "public/experiences/whole/assets";
   const draco = await getNodeDracoModule();
   const files = [
@@ -218,11 +219,14 @@ it("十套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
     "atlas-800i-a3.glb",
     "atlas-800-3000.glb",
     "ascend-950dt.glb",
+    "ascend-950pr.glb",
     "dgx-h100.glb",
     "dgx-b200.glb",
     "gb200-nvl72.glb",
     "h100-nvl-pcie.glb",
   ];
+
+  const { offsetPart } = await import(pathToFileURL(resolve("experiences/hardware/level-builders.js")).href);
 
   type MeshWorldItem = {
     nodePath: string;
@@ -247,7 +251,7 @@ it("十套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
       if (mode === "exploded" && n.extras?.kind === "lid") return;
       const travel = n.extras?.travel as number[] | undefined;
       const offset = new Vector3(...(n.translation ?? [0, 0, 0]));
-      if (mode === "exploded" && travel) offset.addScaledVector(new Vector3(...travel), spread);
+      if (mode === "exploded" && travel) offsetPart({ position: offset, userData: n.extras }, spread);
       const world = parent
         .clone()
         .multiply(
@@ -482,7 +486,7 @@ it("三维矿物色盘与二维架构令牌 1:1 对齐，激活/权重保持严�
   }
 });
 
-it("全套八款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 404 断链", async () => {
+it("全套九款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 404 断链", async () => {
   const { MODELS } = await import(pathToFileURL(resolve("experiences/hardware/model-catalog.js")).href);
   const wikiFiles = readdirSync("wiki", { recursive: true })
     .map((p) => String(p).replace(/\\/g, "/"))
@@ -490,7 +494,7 @@ it("全套八款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 
   const validSlugs = new Set(wikiFiles.map((p) => p.split("/").pop()!.replace(/\.md$/, "")));
 
   const models = Object.keys(MODELS);
-  expect(models).toHaveLength(8);
+  expect(models).toHaveLength(9);
   const missing: string[] = [];
   for (const model of models) {
     const links = MODELS[model].wiki;

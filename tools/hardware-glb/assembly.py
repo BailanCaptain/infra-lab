@@ -17,6 +17,8 @@ WIDTH = 4.47
 GB_DEPTH = 8.84
 GB_COUPLER_X = 2.04
 GB_PORT_Y = .216
+FRONT_HANDLE = .103
+PSU_HANDLE = .136
 
 
 def part(parent, kind, title, description, position, travel=(0, 0, 0), *, name=None, **extra):
@@ -27,7 +29,8 @@ def part(parent, kind, title, description, position, travel=(0, 0, 0), *, name=N
     })
 
 
-def chassis(name, title, source, platform, units, height, depth, *, illustrative=False, cutaway=False, **counts):
+def chassis(name, title, source, platform, units, height, depth, *, illustrative=False, cutaway=False,
+            handle_depth=FRONT_HANDLE, **counts):
     """Enclosure without a solid front or back. The field replaceable parts form both faces."""
     assert height <= units * U
     accent = M_CHAMPAGNE if platform == "nvidia" else M_VERMILION
@@ -58,7 +61,8 @@ def chassis(name, title, source, platform, units, height, depth, *, illustrative
             root.add_cylinder(M_CHARCOAL, sign * POST_X, y, half + .018, .036, .036, .036, axis="z", segs=10)
             root.add_cylinder(M_SILVER, sign * POST_X, y, half + .044, .022, .022, .016, axis="z", segs=8)
         if not thin:
-            root.add_chamfer_box(M_CHARCOAL, sign * 2.39, height / 2, half + .048, .036, height * .36, .11, .006)
+            root.add_chamfer_box(M_CHARCOAL, sign * 2.39, height / 2, half + (handle_depth - .007)/2,
+                                 .036, height * .36, handle_depth + .007, .006)
         root.add_box(accent, sign * POST_X, height - .066, half + .007, .108, .022, .014)
 
     lid = part(root, "lid", "机箱上盖", "在展开内部视图中移除。", (0, height - roof, 0))
@@ -151,7 +155,8 @@ def drives(parent, title, desc, position, rows, width, height, depth, travel, ac
     return bank
 
 
-def power(parent, x, y, z, count, width, height, depth, travel, *, dual=False, label=None):
+def power(parent, x, y, z, count, width, height, depth, travel, *, dual=False, label=None,
+          handle_depth=PSU_HANDLE):
     """Rear bay. Store actual inlet coordinates for both rack and deployment views."""
     title = label or f"热插拔电源 ×{count}"
     psu = part(parent, "psu", title, f"背面有 {count} 个电源模组，" +
@@ -172,9 +177,10 @@ def power(parent, x, y, z, count, width, height, depth, travel, *, dual=False, l
                 psu.add_box(M_BRASS, sx + dx * sw, sy + (.02 if dx == 0 else -.01), -.050, .015, .033, .016)
             psu.extras["inlets"].append([sx, sy, -.058])
         hy = -height * .30
+        grip = handle_depth - .032
         for sign in (-1, 1):
-            psu.add_box(M_CHARCOAL, px + sign * .27 * pitch, hy, -.062, .024, .031, .084)
-        psu.add_chamfer_box(M_SILVER, px, hy, -.12, .54 * pitch + .025, .034, .032, .005)
+            psu.add_box(M_CHARCOAL, px + sign * .27 * pitch, hy, -(grip+.020)/2, .024, .031, grip-.020)
+        psu.add_chamfer_box(M_SILVER, px, hy, -grip-.016, .54 * pitch + .025, .034, .032, .005)
         psu.add_box(M_VERMILION, px + .37 * pitch, hy, -.042, .036, .05, .044)
         psu.add_box(M_MOSS, px + .38 * pitch, height * .35, -.028, .028, .022, .016)
         if height > .5:

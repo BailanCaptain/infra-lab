@@ -9,7 +9,7 @@ import struct
 import tempfile
 from typing import Dict, Optional
 
-from atlas import ascend_950dt, atlas_3000, atlas_a2, atlas_a3
+from atlas import ascend_950, atlas_3000, atlas_a2, atlas_a3
 from glb_core import export_glb
 from nvidia import dgx, gb200, h100_nvl
 from rack import cabinet
@@ -22,7 +22,8 @@ MODELS = {
     "atlas-800t-a2": (atlas_a2, "npu", 8),
     "atlas-800i-a3": (atlas_a3, "npu", 8),
     "atlas-800-3000": (atlas_3000, "npu", 4),
-    "ascend-950dt": (ascend_950dt, "npu", 8),
+    "ascend-950dt": (lambda: ascend_950("950dt"), "npu", 8),
+    "ascend-950pr": (lambda: ascend_950("950pr"), "npu", 8),
     "dgx-h100": (dgx, "gpu", 8),
     "dgx-b200": (lambda: dgx(b200=True), "gpu", 8),
     "gb200-nvl72": (gb200, "gpu", 4),

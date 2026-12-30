@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {MODELS} from './model-catalog.js';
+import {buildPlateFocus, isPairedCooling, updateGuideDistances} from './part-focus.js';
 import {DEPLOY_CHASSIS_CLEARANCE_Y,deployTravelScale,rackLeads,unfoldDrawers,unfoldRisers} from './assembly-layout.js';
 import {
  DIE_FLOW_COLORS,
@@ -100,6 +101,7 @@ export function addInstancedBoxes(parent,mat,specs,unitBox,castShadow=false){
  im.userData.ownGeo=false;
  im.userData.ownMat=false;
  parent.add(im);
+ return im;
 }
 
 export function addDisposableMesh(parent,geom,mat,pos,rot){
@@ -114,21 +116,27 @@ export function addDisposableMesh(parent,geom,mat,pos,rot){
  return m;
 }
 
+export function rackFillers(rack,model,count){
+ const {slotBase,pitch,mountZ}=rack.userData;
+ const fillers=[];
+ for(let unit=count*model.userData.rackUnits;unit<39;unit++){
+  fillers.push([0,slotBase+(unit+.5)*pitch,mountZ-.024,4.79,pitch-.032,.048]);
+ }
+ return fillers;
+}
+
 export function buildRackAccessories(rack,model,positions,resources){
  const acc=new THREE.Group();
  const {slotBase,pitch,mountZ,computeUnits,trunkX}=rack.userData;
  // The 48U asset includes the rear blind mates, manifolds and power shelves.
  if(computeUnits)return acc;
- const fillers=[];
- for(let unit=positions.length*model.userData.rackUnits;unit<39;unit++){
-  fillers.push([0,slotBase+(unit+.5)*pitch,mountZ-.024,4.79,pitch-.032,.048]);
- }
- addInstancedBoxes(acc,resources.rackMats.dark,fillers,resources.unitBox,true);
+ addInstancedBoxes(acc,resources.rackMats.dark,rackFillers(rack,model,positions.length),resources.unitBox,true);
  const leads=rackLeads(rack,model,positions);
- for(const {points,power,sign} of leads){
+ for(const {index,points,power,sign} of leads){
   const curve=new THREE.CatmullRomCurve3(points);
   const mat=power?resources.rackMats.dark:sign<0?resources.rackMats.copper:resources.rackMats.slate;
-  addDisposableMesh(acc,new THREE.TubeGeometry(curve,16,power?.027:.022,7,false),mat);
+  const lead=addDisposableMesh(acc,new THREE.TubeGeometry(curve,16,power?.027:.022,7,false),mat);
+  lead.userData.rackDevice=index;
  }
  if(leads.some(lead=>!lead.power&&lead.points[0].z>0)){
   for(const sign of [-1,1]){
@@ -150,13 +158,17 @@ export function restorePart(o){
 export function offsetPart(o,ratio){
  const move=o.userData.travel;
  if(!move)return;
- o.position.x+=move[0]*ratio;
- o.position.y+=move[1]*ratio;
+ // A stacked PCIe card comes out of the side socket before rising. The
+ // NVLink bridge slides farther in the same phase to clear both tabs.
+ const unplug=o.userData.releaseFirst;
+ o.position.x+=move[0]*(unplug?Math.min(1,ratio/.2):ratio);
+ o.position.y+=move[1]*(unplug?Math.max(0,(ratio-.2)/.8):ratio);
  o.position.z+=move[2]*ratio;
 }
 
 export function canDisassemble(part){
  if(!part)return false;
+ if(isPairedCooling(part))return true;
  if(['gpu','npu'].includes(part.userData.kind))return true;
  return part.children.some(o=>o.userData.kind==='cooler'||o.userData.travel?.some(Boolean));
 }
@@ -175,9 +187,20 @@ export function createLevelBuilders(ctx){
  }
 
  function defaultModule(){
-  const kind=MODELS[ctx.currentModel].chip.toLowerCase();
+  if(ctx.plate&&isPairedCooling(ctx.selection)){
+   ctx.selection=ctx.plate.source;
+   return;
+  }
+  const kind=ctx.cpuBlade?"cpu":MODELS[ctx.componentKey??ctx.currentModel].chip.toLowerCase();
   const modules=ctx.parts.filter(o=>o.userData.kind===kind);
   const ranked=ctx.deployColEntries.find(c=>c.active&&c.rank===ctx.selectedDeployRank)?.part;
+  if(ctx.drill){
+   if(modules.includes(ctx.selection))return;
+   const local=modules.filter(o=>o.parent===ctx.selection||o.parent.parent===ctx.selection);
+   const pool=local.length?local:modules;
+   ctx.selection=pool.includes(ctx.activeAcu)?ctx.activeAcu:pool[0];
+   return;
+  }
   let drawer=ctx.level===3?ctx.selection:null;
   while(drawer&&!drawer.userData.drawer)drawer=drawer.parent;
   const local=drawer?modules.filter(o=>o.parent.parent===drawer):[];
@@ -185,13 +208,21 @@ export function createLevelBuilders(ctx){
   else ctx.selection=ranked||(modules.includes(ctx.selection)?ctx.selection:modules[0])||ctx.parts[0];
  }
 
+ // Spread the 10U server's two NPU drawers to either side of the
+ // optical backplane. Keep the middle CPU drawer visible from above.
+ const exampleTravel={A2:[0,4.9,-1.1],A1:[5.7,1.3,.1],K:[-6.6,1.2,.75]};
  function positionServer(ratio){
   const exploded=ctx.level===2&&!ctx.opts.embedded;
   const deployCompact=exploded&&ctx.isDeployOverlayActive();
   ctx.server.traverse(o=>{
    restorePart(o);
    if(exploded){
-    if(deployCompact&&o.userData.travel){
+    const delta=ctx.viewingExampleServer&&exampleTravel[o.userData.drawer];
+    if(delta){
+     o.position.x+=delta[0]*ratio;
+     o.position.y+=delta[1]*ratio;
+     o.position.z+=delta[2]*ratio;
+    }else if(deployCompact&&o.userData.travel){
      const [sx,sy,sz]=deployTravelScale(ctx.currentModel,o);
      o.position.x+=o.userData.travel[0]*ratio*sx;
      o.position.y+=o.userData.travel[1]*ratio*sy;
@@ -217,10 +248,14 @@ export function createLevelBuilders(ctx){
   }
  }
 
- function positionFocus(ratio){
+ function positionFocus(ratio,sampleAll=false){
+  if(ctx.plate){
+   ctx.plate.position(ratio,sampleAll);
+   return;
+  }
   const focused=ctx.focused;
   const accel=['npu','gpu'].includes(focused.userData.kind);
-  const shared=focused.userData.variant==='a3_dual';
+  const shared=focused.userData.sharedCooling||focused.userData.variant==='a3_dual';
   focused.traverse(o=>{
    if(o===focused)return;
    restorePart(o);
@@ -285,7 +320,7 @@ export function createLevelBuilders(ctx){
    guideDotsMesh.instanceMatrix.needsUpdate=true;
    posAttr.needsUpdate=true;
    guideLinesObj.geometry.setDrawRange(0,count*2);
-   guideLinesObj.computeLineDistances();
+   updateGuideDistances(guideLinesObj.geometry,count);
   }
  }
 
@@ -294,7 +329,12 @@ export function createLevelBuilders(ctx){
   disposeGroup(ctx.focusRoot,false,ctx.resources.proceduralTextures);
   ctx.focused=part.clone(true);
   ctx.focused.traverse(restorePart);
-  ctx.focused.position.set(0,.23,0);
+  if(part.userData.variant==='a3_dual'||part.userData.module)ctx.activeAcu=part;
+  if(ctx.level===3&&isPairedCooling(part)){
+   ctx.plate=buildPlateFocus(part,ctx.focused,ctx.activeAcu,restorePart,ctx.resources.guideLineMat);
+   ctx.localSpread=.85;
+  }
+  ctx.focused.position.set(0,ctx.plate?1.46:.23,0);
   ctx.focused.quaternion.identity();
   configure(ctx.focused,true);
   ctx.focusRoot.add(ctx.focused);
@@ -307,7 +347,6 @@ export function createLevelBuilders(ctx){
     }
    }
   });
-  ctx.applySpread();
  }
 
  let calloutEpoch=0;
@@ -459,7 +498,7 @@ export function createLevelBuilders(ctx){
    ctx.dieFlowRoot.visible=false;
    return;
   }
-  ctx.dieFlowSpec=getDieFlowSpec(ctx.currentModel,ctx.dieFlowMode,ctx.currentSpec().memory);
+  ctx.dieFlowSpec=getDieFlowSpec(ctx.componentKey,ctx.dieFlowMode,ctx.currentSpec().memory);
   if(!ctx.dieFlowSpec){
    ctx.dieFlowRoot.visible=false;
    return;
