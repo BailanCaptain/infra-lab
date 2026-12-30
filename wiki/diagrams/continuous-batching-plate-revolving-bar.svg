@@ -35,7 +35,7 @@
     <circle cx="306" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="306" cy="24" r="3.2" fill="#965600"/>
     <text x="322" y="29" font-size="15.5" font-weight="700" fill="#111315">最慢请求拖死整桌</text>
-    <text x="322" y="54" font-size="14.5" font-weight="400" fill="#4e555e">全员结束前不翻台，尾时延双双恶化</text>
+    <text x="322" y="54" font-size="14.5" font-weight="400" fill="#4e555e">全员结束前不翻台，显存与尾时延双双恶化</text>
   </g>
 
   <g id="callout-iter-batch">

@@ -7,7 +7,7 @@
   <g fill="none" stroke-width="1.6">
     <line x1="164" y1="70" x2="164" y2="229" stroke="#965600"/>
     <line x1="462" y1="70" x2="462" y2="190" stroke="#8036a7"/>
-    <line x1="740" y1="70" x2="740" y2="229" stroke="#3658d8"/>
+    <line x1="612" y1="70" x2="612" y2="222" stroke="#3658d8"/>
     <line x1="207" y1="463" x2="207" y2="287" stroke="#965600"/>
     <line x1="683" y1="463" x2="683" y2="313" stroke="#08786f"/>
   </g>
@@ -15,13 +15,13 @@
   <g fill="#ffffff" stroke-width="2">
     <circle cx="164" cy="229" r="5.5" stroke="#965600"/>
     <circle cx="462" cy="190" r="5.5" stroke="#8036a7"/>
-    <circle cx="740" cy="229" r="5.5" stroke="#3658d8"/>
+    <circle cx="612" cy="222" r="5.5" stroke="#3658d8"/>
     <circle cx="207" cy="287" r="5.5" stroke="#965600"/>
     <circle cx="683" cy="313" r="5.5" stroke="#08786f"/>
   </g>
   <circle cx="164" cy="229" r="2.5" fill="#965600"/>
   <circle cx="462" cy="190" r="2.5" fill="#8036a7"/>
-  <circle cx="740" cy="229" r="2.5" fill="#3658d8"/>
+  <circle cx="612" cy="222" r="2.5" fill="#3658d8"/>
   <circle cx="207" cy="287" r="2.5" fill="#965600"/>
   <circle cx="683" cy="313" r="2.5" fill="#08786f"/>
 

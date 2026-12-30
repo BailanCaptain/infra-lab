@@ -31,42 +31,42 @@
   <g id="callout-enter">
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
-    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">敲下回车：流式请求发出</text>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">① 敲下回车：流式请求发出</text>
     <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">发起 <tspan font-family="var(--font-mono)" font-weight="500">stream=true</tspan>，客户端首响起表</text>
   </g>
 
   <g id="callout-api">
     <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
-    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">API Server：套模板分词</text>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">② API Server：套模板分词</text>
     <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">校验分词建异步队，服务端 TTFT 起计</text>
   </g>
 
   <g id="callout-batch">
     <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="598" cy="24" r="3.2" fill="#965600"/>
-    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">连续批处理：多单同车排班</text>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">③ 连续批处理：多单同车排班</text>
     <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">按步核对预算，长短请求拆步拼车</text>
   </g>
 
   <g id="callout-sse">
     <circle cx="22" cy="532" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
     <circle cx="22" cy="532" r="3.2" fill="#8036a7"/>
-    <text x="38" y="537" font-size="15.5" font-weight="700" fill="#111315">SSE 流式回传与判停还块</text>
+    <text x="38" y="537" font-size="15.5" font-weight="700" fill="#111315">⑥ SSE 流式回传与判停还块</text>
     <text x="38" y="562" font-size="14.5" font-weight="400" fill="#4e555e">反分词推 SSE，判停还块并收尾</text>
   </g>
 
   <g id="callout-kv">
     <circle cx="308" cy="532" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="308" cy="532" r="3.2" fill="#3658d8"/>
-    <text x="324" y="537" font-size="15.5" font-weight="700" fill="#111315">分页 KV 显存池：按块借还</text>
+    <text x="324" y="537" font-size="15.5" font-weight="700" fill="#111315">④ 分页 KV 显存池：按块借还</text>
     <text x="324" y="562" font-size="14.5" font-weight="400" fill="#4e555e">按 128 词切物理块，块满排队抢占</text>
   </g>
 
   <g id="callout-npu">
     <circle cx="598" cy="532" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="598" cy="532" r="3.2" fill="#965600"/>
-    <text x="614" y="537" font-size="15.5" font-weight="700" fill="#111315">昇腾 NPU AI Core：算首词</text>
+    <text x="614" y="537" font-size="15.5" font-weight="700" fill="#111315">⑤ 昇腾 NPU AI Core：算首词</text>
     <text x="614" y="562" font-size="14.5" font-weight="400" fill="#4e555e">Prefill 出首词，Decode 逐词同批</text>
   </g>
 </svg>

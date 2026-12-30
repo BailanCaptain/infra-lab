@@ -26,7 +26,7 @@
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
     <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">四族通信选路：何时进 MC2</text>
-    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">A2/A3/950 按容量与密度选 MC2，310P 全收集</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">A2/A3/950 按各自策略选 MC2/Fused，310P 全收集</text>
   </g>
 
   <g id="mc2-callout-dispatch">
@@ -40,7 +40,7 @@
     <circle cx="22" cy="522" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="22" cy="522" r="3.2" fill="#3658d8"/>
     <text x="38" y="527" font-size="15.5" font-weight="700" fill="#111315">返程汇总 <tspan font-family="var(--font-mono)" font-weight="500">combine</tspan> (模式 0)</text>
-    <text x="38" y="552" font-size="14.5" font-weight="400" fill="#4e555e">专家加权归约默认回传 BF16，仅 MXFP 走 4</text>
+    <text x="38" y="552" font-size="14.5" font-weight="400" fill="#4e555e">默认回传 BF16（MXFP 默认 4，可显式覆盖）</text>
   </g>
 
   <g id="mc2-callout-expert">

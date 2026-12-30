@@ -60,7 +60,7 @@
     <circle cx="328" cy="523" r="7.5" fill="#ffffff" stroke="#4e555e" stroke-width="2.2"/>
     <circle cx="328" cy="523" r="3.2" fill="#4e555e"/>
     <text x="344" y="528" font-size="15.5" font-weight="700" fill="#111315">A2 机内 HCCS 互联</text>
-    <text x="344" y="553" font-size="14.5" font-weight="400" fill="#4e555e">8 模组两两直连，聚合峰值 392 GB/s</text>
+    <text x="344" y="553" font-size="14.5" font-weight="400" fill="#4e555e">8 模组两两直连，单卡聚合 392 GB/s</text>
   </g>
 
   <g id="callout-a2-roce">

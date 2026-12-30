@@ -12,9 +12,9 @@
   <circle cx="311" cy="216" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
   <circle cx="311" cy="216" r="2.5" fill="#3658d8"/>
 
-  <path d="M 612 70 V 96 H 533 V 183" fill="none" stroke="#8036a7" stroke-width="1.6"/>
-  <circle cx="533" cy="183" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
-  <circle cx="533" cy="183" r="2.5" fill="#8036a7"/>
+  <path d="M 612 70 V 96 H 476 V 178" fill="none" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="476" cy="178" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="476" cy="178" r="2.5" fill="#8036a7"/>
 
   <path d="M 272 489 V 468 H 436 V 297" fill="none" stroke="#08786f" stroke-width="1.6"/>
   <circle cx="436" cy="297" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
@@ -60,7 +60,7 @@
     <circle cx="310" cy="513" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="310" cy="513" r="3.2" fill="#965600"/>
     <text x="326" y="518" font-size="15.5" font-weight="700" fill="#111315">配菜台 = 显存 HBM</text>
-    <text x="326" y="543" font-size="14.5" font-weight="400" fill="#4e555e">TB/s 级宽带宽，常驻权重与历史 KV</text>
+    <text x="326" y="543" font-size="14.5" font-weight="400" fill="#4e555e">TB/s 级高带宽，常驻权重与历史 KV</text>
   </g>
 
   <g id="callout-sram">

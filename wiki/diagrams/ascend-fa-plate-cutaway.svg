@@ -28,14 +28,14 @@
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
     <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">左侧 HBM 流式读块</text>
-    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">凭 <tspan font-family="var(--font-mono)" font-weight="500">block_table</tspan> 分块读 <tspan font-family="var(--font-mono)" font-weight="500">Q / K / V</tspan></text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">分块读 <tspan font-family="var(--font-mono)" font-weight="500">Q</tspan>，凭 <tspan font-family="var(--font-mono)" font-weight="500">block_table</tspan> 取 <tspan font-family="var(--font-mono)" font-weight="500">K/V</tspan></text>
   </g>
 
   <g id="callout-no-nxn">
     <circle cx="306" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
     <circle cx="306" cy="24" r="3.2" fill="#c04420"/>
     <text x="322" y="29" font-size="15.5" font-weight="700" fill="#111315">不落盘 N×N 分数表</text>
-    <text x="322" y="54" font-size="14.5" font-weight="400" fill="#4e555e">32K 单层省去 64 GiB 显存往返</text>
+    <text x="322" y="54" font-size="14.5" font-weight="400" fill="#4e555e">32K 单层免存 64 GiB 分数表</text>
   </g>
 
   <g id="callout-online-softmax">

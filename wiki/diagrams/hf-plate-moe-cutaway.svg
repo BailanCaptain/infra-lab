@@ -50,14 +50,14 @@
     <circle cx="444" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="444" cy="24" r="3.2" fill="#08786f"/>
     <text x="460" y="29" font-size="15.5" font-weight="700" fill="#111315">单步点亮 top-8</text>
-    <text x="444" y="54" font-size="14.5" font-weight="400" fill="#4e555e">128 选 8，仅激活 3.35B</text>
+    <text x="444" y="54" font-size="14.5" font-weight="400" fill="#4e555e">128 选 8（图 8×8），激活 3.35B</text>
   </g>
 
   <g id="callout-pool">
     <circle cx="656" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="656" cy="24" r="3.2" fill="#965600"/>
     <text x="672" y="29" font-size="15.5" font-weight="700" fill="#111315">常驻 128 专家池</text>
-    <text x="656" y="54" font-size="14.5" font-weight="400" fill="#4e555e">总重 56.87 GiB 超单卡预算</text>
+    <text x="656" y="54" font-size="14.5" font-weight="400" fill="#4e555e">总重 56.87 GiB 超 64G 单卡预算</text>
   </g>
 
   <g id="callout-qwen8b">

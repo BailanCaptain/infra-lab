@@ -4,60 +4,60 @@
 
   <image href="./wiki-illustrations/hf-folder-cutaway.webp" x="160" y="82" width="560" height="424" preserveAspectRatio="xMidYMid meet"/>
 
-  <path d="M 156 70 V 116 H 256 V 249" fill="none" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="256" cy="249" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="256" cy="249" r="2.5" fill="#3658d8"/>
+  <path d="M 156 70 V 116 H 265 V 250" fill="none" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="265" cy="250" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="265" cy="250" r="2.5" fill="#3658d8"/>
 
-  <line x1="304" y1="70" x2="304" y2="240" stroke="#c04420" stroke-width="1.6"/>
-  <circle cx="304" cy="240" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
-  <circle cx="304" cy="240" r="2.5" fill="#c04420"/>
+  <line x1="308" y1="70" x2="308" y2="272" stroke="#c04420" stroke-width="1.6"/>
+  <circle cx="308" cy="272" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
+  <circle cx="308" cy="272" r="2.5" fill="#c04420"/>
 
-  <path d="M 480 70 V 96 H 340 V 258" fill="none" stroke="#8036a7" stroke-width="1.6"/>
-  <circle cx="340" cy="258" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
-  <circle cx="340" cy="258" r="2.5" fill="#8036a7"/>
+  <path d="M 480 70 V 96 H 336 V 290" fill="none" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="336" cy="290" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="336" cy="290" r="2.5" fill="#8036a7"/>
 
-  <path d="M 696 70 V 112 H 379 V 277" fill="none" stroke="#965600" stroke-width="1.6"/>
-  <circle cx="379" cy="277" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
-  <circle cx="379" cy="277" r="2.5" fill="#965600"/>
+  <line x1="655" y1="70" x2="655" y2="314" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="655" cy="314" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="655" cy="314" r="2.5" fill="#965600"/>
 
-  <path d="M 240 520 V 496 H 416 V 344" fill="none" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="416" cy="344" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="416" cy="344" r="2.5" fill="#3658d8"/>
+  <path d="M 240 520 V 496 H 416 V 376" fill="none" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="416" cy="376" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="416" cy="376" r="2.5" fill="#3658d8"/>
 
-  <line x1="506" y1="520" x2="506" y2="243" stroke="#965600" stroke-width="1.6"/>
-  <circle cx="506" cy="243" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
-  <circle cx="506" cy="243" r="2.5" fill="#965600"/>
+  <line x1="506" y1="520" x2="506" y2="286" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="506" cy="286" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="506" cy="286" r="2.5" fill="#965600"/>
 
-  <line x1="609" y1="520" x2="609" y2="248" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="609" cy="248" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="609" cy="248" r="2.5" fill="#08786f"/>
+  <path d="M 616 520 V 496 H 572 V 296" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="572" cy="296" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="572" cy="296" r="2.5" fill="#08786f"/>
 
   <g id="callout-config">
-    <circle cx="20" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
-    <circle cx="20" cy="24" r="3.2" fill="#3658d8"/>
-    <text x="36" y="29" font-size="15.5" font-weight="700" fill="#111315">config.json 蓝图</text>
-    <text x="20" y="54" font-size="14.5" font-weight="400" fill="#4e555e">定架构层数与 <tspan font-family="var(--font-mono)" font-weight="500">head_dim</tspan></text>
+    <circle cx="16" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="16" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="32" y="29" font-size="15.5" font-weight="700" fill="#111315">config.json 蓝图</text>
+    <text x="16" y="54" font-size="14.5" font-weight="400" fill="#4e555e">定架构层数与 <tspan font-family="var(--font-mono)" font-weight="500">head_dim</tspan></text>
   </g>
 
   <g id="callout-tokenizer">
-    <circle cx="232" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
-    <circle cx="232" cy="24" r="3.2" fill="#c04420"/>
-    <text x="248" y="29" font-size="15.5" font-weight="700" fill="#111315">tokenizer 分词</text>
-    <text x="232" y="54" font-size="14.5" font-weight="400" fill="#4e555e">缺模板报错，pooling 取 min</text>
+    <circle cx="202" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="202" cy="24" r="3.2" fill="#c04420"/>
+    <text x="218" y="29" font-size="15.5" font-weight="700" fill="#111315">tokenizer 分词</text>
+    <text x="202" y="54" font-size="14.5" font-weight="400" fill="#4e555e">缺模板报错；绝对位置 pooling 取 min</text>
   </g>
 
   <g id="callout-generation">
-    <circle cx="444" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
-    <circle cx="444" cy="24" r="3.2" fill="#8036a7"/>
-    <text x="460" y="29" font-size="15.5" font-weight="700" fill="#111315">generation 采样</text>
-    <text x="444" y="54" font-size="14.5" font-weight="400" fill="#4e555e">静默接管默认采样与停词</text>
+    <circle cx="470" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="470" cy="24" r="3.2" fill="#8036a7"/>
+    <text x="486" y="29" font-size="15.5" font-weight="700" fill="#111315">generation 采样</text>
+    <text x="470" y="54" font-size="14.5" font-weight="400" fill="#4e555e">静默接管默认采样与停词</text>
   </g>
 
   <g id="callout-quant">
-    <circle cx="656" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
-    <circle cx="656" cy="24" r="3.2" fill="#965600"/>
-    <text x="672" y="29" font-size="15.5" font-weight="700" fill="#111315">昇腾量化门禁</text>
-    <text x="656" y="54" font-size="14.5" font-weight="400" fill="#4e555e">ModelSlim 自动认，FP8 须分块</text>
+    <circle cx="658" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="658" cy="24" r="3.2" fill="#965600"/>
+    <text x="674" y="29" font-size="15.5" font-weight="700" fill="#111315">昇腾量化门禁</text>
+    <text x="658" y="54" font-size="14.5" font-weight="400" fill="#4e555e">ModelSlim 自动认，FP8 须分块</text>
   </g>
 
   <g id="callout-unpack">
