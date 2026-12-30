@@ -2,7 +2,7 @@ mode: native-svg
 id: inference-correctness-troubleshooting-fig-triage-funnel
 caption: >-
   输出异常六步二分隔离与取证决策全景（v0.34.0 / main）：上区为步骤 1 输入词元编号对齐（safe_apply_chat_template 与 return_dict=False）和步骤 2 贪心锁首次分歧（temperature = 0、同截原始 logits 与后处理分数），并在右侧设两处提前拦停出口（输入层修复与反分词/解析器排查）；中区为步骤 3–4 五路单变量受控隔离矩阵（--enforce-eager 关静态图、--no-enable-prefix-caching 关前缀缓存、VLLM_BATCH_INVARIANT 批不变、拆分 TP/EP 并行与量化变量、PD 跨机双时点核对）；下区按离线稳定复现与线上偶发分流至步骤 5A MSProbe 逐层二分（L1 statistics → tensor）与步骤 5B MRV2 Runtime Guard（token_repeat / logits_finite / spec_acceptance 与递增水位 dump_kv），并收束于步骤 6 生产回切复验与跨版本红线。
-size: [1160, 828]
+size: [880, 824]
 pins:
   - source: 'vllm@62d4bc3c:vllm/renderers/hf.py#L854-L923'
     symbols:
