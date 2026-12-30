@@ -1,80 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" width="900" height="650" role="img" aria-label="从昇腾模组到整机和机柜的设备映射图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 573" width="880" height="573" role="img" aria-label="从昇腾模组到整机和机柜的设备映射图" font-family="var(--font-sans)">
   <title>从模组和服务器推算可见设备数</title>
-  <desc>左侧比较 A2 和 A3 的封装示意，中央是打开的 Atlas 800T A2，右侧是机柜后部。 DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD, card_id, chip_id, NPUPlatform, ASCEND_RT_VISIBLE_DEVICES</desc>
+  <desc>左侧比较 A2 和 A3 的封装示意，中央是打开的 Atlas 800T A2，右侧是机柜后部。DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD, card_id, chip_id, NPUPlatform, ASCEND_RT_VISIBLE_DEVICES</desc>
 
-  <image href="./wiki-illustrations/ascend-four-hardware-cutaway.webp" x="111" y="135" width="678" height="369" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/ascend-four-hardware-cutaway.webp" x="70" y="82" width="740" height="403" preserveAspectRatio="xMidYMid meet"/>
 
-  <g fill="none" stroke-width="1.6">
-    <polyline points="207,114 207,217" stroke="#087f73"/>
-    <polyline points="389,114 389,220" stroke="#9a4b86"/>
-    <polyline points="747,114 747,217" stroke="#4c65b6"/>
-    <polyline points="205,528 205,406" stroke="#c78300"/>
-    <polyline points="483,528 483,351" stroke="#66716d"/>
-    <polyline points="637,528 637,384" stroke="#b54237"/>
+  <line x1="175" y1="70" x2="175" y2="172" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="175" cy="172" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="175" cy="172" r="2.5" fill="#08786f"/>
+
+  <line x1="373" y1="70" x2="373" y2="175" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="373" cy="175" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="373" cy="175" r="2.5" fill="#8036a7"/>
+
+  <line x1="764" y1="70" x2="764" y2="172" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="764" cy="172" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="764" cy="172" r="2.5" fill="#3658d8"/>
+
+  <line x1="173" y1="499" x2="173" y2="378" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="173" cy="378" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="173" cy="378" r="2.5" fill="#965600"/>
+
+  <line x1="476" y1="499" x2="476" y2="318" stroke="#4e555e" stroke-width="1.6"/>
+  <circle cx="476" cy="318" r="5.5" fill="#ffffff" stroke="#4e555e" stroke-width="2"/>
+  <circle cx="476" cy="318" r="2.5" fill="#4e555e"/>
+
+  <line x1="644" y1="499" x2="644" y2="354" stroke="#c04420" stroke-width="1.6"/>
+  <circle cx="644" cy="354" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
+  <circle cx="644" cy="354" r="2.5" fill="#c04420"/>
+
+  <g id="callout-a2-module">
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">Atlas A2 单芯模组</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">1 模组 = 1 设备，<tspan font-family="var(--font-mono)" font-weight="500">DIRECT</tspan> 直寻址</text>
   </g>
 
-  <g fill="#ffffff" stroke-width="2">
-    <circle cx="207" cy="217" r="5.5" stroke="#087f73"/>
-    <circle cx="389" cy="220" r="5.5" stroke="#9a4b86"/>
-    <circle cx="747" cy="217" r="5.5" stroke="#4c65b6"/>
-    <circle cx="205" cy="406" r="5.5" stroke="#c78300"/>
-    <circle cx="483" cy="351" r="5.5" stroke="#66716d"/>
-    <circle cx="637" cy="384" r="5.5" stroke="#b54237"/>
-  </g>
-    <circle cx="207" cy="217" r="2.5" fill="#087f73"/>
-    <circle cx="389" cy="220" r="2.5" fill="#9a4b86"/>
-    <circle cx="747" cy="217" r="2.5" fill="#4c65b6"/>
-    <circle cx="205" cy="406" r="2.5" fill="#c78300"/>
-    <circle cx="483" cy="351" r="2.5" fill="#66716d"/>
-    <circle cx="637" cy="384" r="2.5" fill="#b54237"/>
-
-  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
-    <circle cx="27" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="27" cy="28" r="3.2" fill="#087f73"/>
-    <circle cx="321" cy="28" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="321" cy="28" r="3.2" fill="#9a4b86"/>
-    <circle cx="601" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="601" cy="28" r="3.2" fill="#4c65b6"/>
-    <circle cx="27" cy="548" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="27" cy="548" r="3.2" fill="#c78300"/>
-    <circle cx="331" cy="548" r="7.5" fill="#ffffff" stroke="#66716d" stroke-width="2.2"/>
-    <circle cx="331" cy="548" r="3.2" fill="#66716d"/>
-    <circle cx="601" cy="548" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="601" cy="548" r="3.2" fill="#b54237"/>
+  <g id="callout-host-cpu">
+    <circle cx="310" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="310" cy="24" r="3.2" fill="#8036a7"/>
+    <text x="326" y="29" font-size="15.5" font-weight="700" fill="#111315">主机 CPU 与内存</text>
+    <text x="326" y="54" font-size="14.5" font-weight="400" fill="#4e555e">4 颗鲲鹏与主存条，与显存分账计量</text>
   </g>
 
-  <g font-size="15" font-weight="700" fill="#17211f">
-    <text x="44" y="33">Atlas A2 模组和显存</text>
-    <text x="338" y="33">主机 CPU 和内存</text>
-    <text x="618" y="33">42U 机柜背面</text>
-    <text x="44" y="553">Atlas A3 模组和逻辑设备</text>
-    <text x="348" y="553">A2 机内互联</text>
-    <text x="618" y="553">A2 跨机网络</text>
+  <g id="callout-rack-rear">
+    <circle cx="600" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="600" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="616" y="29" font-size="15.5" font-weight="700" fill="#111315">42U 机柜背面</text>
+    <text x="616" y="54" font-size="14.5" font-weight="400" fill="#4e555e">示意 8 台 4U 机箱，两侧配电理线</text>
   </g>
 
-  <g font-size="13.5" fill="#4d5652">
-    <text x="44" y="57">一个模组对应一个 <tspan font-family="var(--font-mono)" font-weight="700">davinci</tspan> 设备</text>
-    <text x="44" y="80">设备档案采用 <tspan font-family="var(--font-mono)" font-weight="700">DIRECT</tspan> 寻址</text>
-    <text x="44" y="103" fill="#66716d">HBM 区域示意权重和 KV 的存放位置</text>
+  <g id="callout-a3-module">
+    <circle cx="22" cy="523" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="523" r="3.2" fill="#965600"/>
+    <text x="38" y="528" font-size="15.5" font-weight="700" fill="#111315">Atlas A3 双芯模组</text>
+    <text x="38" y="553" font-size="14.5" font-weight="400" fill="#4e555e"><tspan font-family="var(--font-mono)" font-weight="500">DUAL_CHIP_CARD</tspan> 按 <tspan font-family="var(--font-mono)" font-weight="500">npu//2</tspan> 配双设备</text>
+  </g>
 
-    <text x="338" y="57">上层主板有 4 颗鲲鹏 CPU</text>
-    <text x="338" y="80">主机内存条分布在处理器两侧</text>
-    <text x="338" y="103" fill="#7a3a6a">主机内存与设备显存分别计量</text>
+  <g id="callout-a2-hccs">
+    <circle cx="328" cy="523" r="7.5" fill="#ffffff" stroke="#4e555e" stroke-width="2.2"/>
+    <circle cx="328" cy="523" r="3.2" fill="#4e555e"/>
+    <text x="344" y="528" font-size="15.5" font-weight="700" fill="#111315">A2 机内 HCCS 互联</text>
+    <text x="344" y="553" font-size="14.5" font-weight="400" fill="#4e555e">8 模组两两直连，单卡聚合 392 GB/s</text>
+  </g>
 
-    <text x="618" y="57">图中装入 8 台 4U 服务器</text>
-    <text x="618" y="80">两侧布置配电单元和理线通道</text>
-    <text x="618" y="103" fill="#3a4f93">实际台数受供电、散热和网络限制</text>
-
-    <text x="44" y="577">每个模组对应两个逻辑设备</text>
-    <text x="44" y="600"><tspan font-family="var(--font-mono)" font-weight="700">DUAL_CHIP_CARD</tspan> 按 <tspan font-family="var(--font-mono)" font-weight="700">npu//2</tspan> 取卡号</text>
-    <text x="44" y="623" fill="#936300">同卡挂载 <tspan font-family="var(--font-mono)" font-weight="700">davinci0 和 davinci1</tspan></text>
-
-    <text x="348" y="577">下层载板有两排模组，每排 4 个</text>
-    <text x="348" y="600">每个模组通过 HCCS 连接其余 7 个</text>
-    <text x="348" y="623" fill="#66716d">单芯片互联峰值为 392 GB/s</text>
-
-    <text x="618" y="577">后面板下部有 4 张双口接口卡</text>
-    <text x="618" y="600">每个参数面接口速率为 200 Gb/s</text>
-    <text x="618" y="623" fill="#8f3229">仅画出部分电源线和网络线</text>
+  <g id="callout-a2-roce">
+    <circle cx="608" cy="523" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="608" cy="523" r="3.2" fill="#c04420"/>
+    <text x="624" y="528" font-size="15.5" font-weight="700" fill="#111315">A2 跨机 RoCE 网络</text>
+    <text x="624" y="553" font-size="14.5" font-weight="400" fill="#4e555e">4 张双口卡，单参数口 200 Gb/s</text>
   </g>
 </svg>

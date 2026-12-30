@@ -2,7 +2,7 @@ mode: native-svg
 id: hf-plate-folder-cutaway
 caption: >-
   HuggingFace 模型目录立体拆解剖面：轻量 JSON 配置蓝图与数十 GiB safetensors 权重金库的空间分工。
-size: [900, 660]
+size: [880, 594]
 pins:
   - source: 'vllm@62d4bc3c:vllm/transformers_utils/config.py#L924-L1027'
     symbols: ['get_config', 'architectures', 'model_type']

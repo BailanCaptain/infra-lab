@@ -2,7 +2,7 @@ mode: native-svg
 id: pd-plate-mooncake-cutaway
 caption: >-
   P 处理提示词，D 把历史状态接入自己的块池后逐词生成。V1 整批拉取需要 P 保留源块，逐层推送需要 D 提前分好目的块。两种方式都要为跨实例传输留出时间和显存。
-size: [900, 590]
+size: [880, 537]
 pins:
   - source: vllm@62d4bc3c:vllm/config/kv_transfer.py#L85-L157
     symbols: [KVTransferConfig, kv_connector, kv_role, is_kv_producer, is_kv_consumer]

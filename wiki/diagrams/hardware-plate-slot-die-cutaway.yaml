@@ -2,7 +2,7 @@ mode: native-svg
 id: hardware-plate-slot-die-cutaway
 caption: >-
   左侧 800T A2 的 8 个模组对应 8 个逻辑设备。中间从背面看 800I A3，两个抽屉各 4 个模组，共 16 个逻辑设备。右侧 3000 机箱示例装有 4 张 300I Duo，共 8 个逻辑设备。三机缩放比例不同。
-size: [900, 645]
+size: [880, 583]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L278-L288
     symbols: [DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD]

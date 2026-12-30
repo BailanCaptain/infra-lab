@@ -1,71 +1,72 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 690" width="900" height="690" role="img" aria-label="64 GiB 昇腾 HBM 七级显存预算拆解剖面图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 602" width="880" height="602" role="img" aria-label="64 GiB 昇腾 HBM 七级显存预算拆解剖面图" font-family="var(--font-sans)">
   <title>64 GiB 昇腾 HBM 七级显存预算拆解剖面</title>
-  <desc>init_snapshot, requested_memory, gpu_memory_utilization, _init_worker_distributed_environment, determine_available_memory, memory_profiling, profile_run, non_torch_increase, available_kv_cache_memory_bytes, capture_model, redundancy_buffer, npugraph_memory_bytes</desc>
-  <image href="./wiki-illustrations/worker-memory-seven-stages-cutaway.webp" x="90" y="130" width="720" height="432" preserveAspectRatio="xMidYMid meet"/>
-  <line x1="119" y1="114" x2="256" y2="294" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="256" cy="294" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="256" cy="294" r="2.5" fill="#4c65b6"/>
-  <line x1="442" y1="114" x2="424" y2="274" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="424" cy="274" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="424" cy="274" r="2.5" fill="#b54237"/>
-  <line x1="762" y1="114" x2="612" y2="236" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="612" cy="236" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="612" cy="236" r="2.5" fill="#087f73"/>
-  <line x1="262" y1="568" x2="296" y2="428" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="296" cy="428" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="296" cy="428" r="2.5" fill="#c78300"/>
-  <line x1="448" y1="568" x2="376" y2="416" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="376" cy="416" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="376" cy="416" r="2.5" fill="#9a4b86"/>
-  <line x1="756" y1="568" x2="572" y2="384" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="572" cy="384" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="572" cy="384" r="2.5" fill="#4c65b6"/>
-  <g id="c1">
-    <circle cx="29" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="29" cy="28" r="3.2" fill="#4c65b6"/>
-    <text x="46" y="33" font-size="14.5" font-weight="700" fill="#17211f">整卡显存（HBM）与快照</text>
-    <text x="46" y="58" font-size="13.5" fill="#4d5652">建通信组前拍 init_snapshot</text>
-    <text x="46" y="81" font-size="13.5" fill="#4d5652">预算 = total_memory × u (默认 0.92)</text>
-    <text x="46" y="104" font-size="13.5" fill="#66716d">启动空闲不足预算则当场报错退出</text>
+  <desc>关联源码符号：init_snapshot, requested_memory, gpu_memory_utilization, _init_worker_distributed_environment, determine_available_memory, memory_profiling, profile_run, non_torch_increase, available_kv_cache_memory_bytes, capture_model, redundancy_buffer, npugraph_memory_bytes</desc>
+
+  <image href="./wiki-illustrations/worker-memory-seven-stages-cutaway.webp" x="175" y="82" width="530" height="432" preserveAspectRatio="xMidYMid meet"/>
+
+  <line x1="246" y1="70" x2="246" y2="246" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="246" cy="246" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="246" cy="246" r="2.5" fill="#3658d8"/>
+
+  <line x1="414" y1="70" x2="414" y2="226" stroke="#c04420" stroke-width="1.6"/>
+  <circle cx="414" cy="226" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
+  <circle cx="414" cy="226" r="2.5" fill="#c04420"/>
+
+  <line x1="602" y1="70" x2="602" y2="188" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="602" cy="188" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="602" cy="188" r="2.5" fill="#08786f"/>
+
+  <line x1="286" y1="528" x2="286" y2="380" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="286" cy="380" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="286" cy="380" r="2.5" fill="#965600"/>
+
+  <line x1="366" y1="528" x2="366" y2="368" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="366" cy="368" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="366" cy="368" r="2.5" fill="#8036a7"/>
+
+  <path d="M 608 528 V 496 H 562 V 336" fill="none" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="562" cy="336" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="562" cy="336" r="2.5" fill="#3658d8"/>
+
+  <g id="callout-snapshot">
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">整卡显存与启动快照</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">建组前拍快照，预算 = 总显存 × u</text>
   </g>
-  <g id="c2">
-    <circle cx="313" cy="28" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="313" cy="28" r="3.2" fill="#b54237"/>
-    <text x="330" y="33" font-size="15" font-weight="700" fill="#17211f">试跑扣减与重叠禁区</text>
-    <text x="330" y="58" font-size="13.5" fill="#4d5652">profile_run 量出激活工作区峰值</text>
-    <text x="330" y="81" font-size="13.5" fill="#4d5652">连同 non_torch_increase 一并扣除</text>
-    <text x="330" y="104" font-size="13.5" fill="#b54237">HCCL 已含在差值内，禁二次重扣</text>
+
+  <g id="callout-profile">
+    <circle cx="310" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="310" cy="24" r="3.2" fill="#c04420"/>
+    <text x="326" y="29" font-size="15.5" font-weight="700" fill="#111315">试跑峰值与重叠禁区</text>
+    <text x="326" y="54" font-size="14.5" font-weight="400" fill="#4e555e">扣激活峰值与非 Torch，禁重扣 HCCL</text>
   </g>
-  <g id="c3">
-    <circle cx="617" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="617" cy="28" r="3.2" fill="#087f73"/>
-    <text x="634" y="33" font-size="15" font-weight="700" fill="#17211f">预算外 1−u 余量区</text>
-    <text x="634" y="58" font-size="13.5" fill="#4d5652">装快照前占用 + 静态图 ACLGraph</text>
-    <text x="634" y="81" font-size="13.5" fill="#4d5652">切完 KV 后才调 capture_model()</text>
-    <text x="634" y="104" font-size="13.5" fill="#66716d">建议值另扣 150 MiB 防非 Torch 低估</text>
+
+  <g id="callout-headroom">
+    <circle cx="600" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="600" cy="24" r="3.2" fill="#08786f"/>
+    <text x="616" y="29" font-size="15.5" font-weight="700" fill="#111315">预算外 1−u 余量区</text>
+    <text x="616" y="54" font-size="14.5" font-weight="400" fill="#4e555e">兜底录图，建议值另扣 150 MiB</text>
   </g>
-  <g id="c4">
-    <circle cx="29" cy="590" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="29" cy="590" r="3.2" fill="#c78300"/>
-    <text x="46" y="595" font-size="15" font-weight="700" fill="#17211f">常驻模型权重（分形 NZ）</text>
-    <text x="46" y="620" font-size="13.5" fill="#4d5652">load_model 前后分配峰值之差</text>
-    <text x="46" y="643" font-size="13.5" fill="#4d5652">含 FRACTAL_NZ 分块重排与量化</text>
-    <text x="46" y="666" font-size="13.5" fill="#66716d">缩放系数副本，常驻不随请求释放</text>
+
+  <g id="callout-weights">
+    <circle cx="22" cy="552" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="552" r="3.2" fill="#965600"/>
+    <text x="38" y="557" font-size="15.5" font-weight="700" fill="#111315">常驻权重（FRACTAL_NZ）</text>
+    <text x="38" y="582" font-size="14.5" font-weight="400" fill="#4e555e">含 NZ 分块与量化缩放，服务期常驻</text>
   </g>
-  <g id="c5">
-    <circle cx="313" cy="590" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="313" cy="590" r="3.2" fill="#9a4b86"/>
-    <text x="330" y="595" font-size="15" font-weight="700" fill="#17211f">HCCL 通信缓冲 (按域去重)</text>
-    <text x="330" y="620" font-size="13.5" fill="#4d5652">建组晚于快照，落入非 Torch 增量</text>
-    <text x="330" y="643" font-size="13.5" fill="#4d5652">共享域按 (ranks, size) 复用句柄</text>
-    <text x="330" y="666" font-size="13" fill="#66716d">200 MiB 默认 / 数据并行 DP 50M</text>
+
+  <g id="callout-hccl">
+    <circle cx="310" cy="552" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="310" cy="552" r="3.2" fill="#8036a7"/>
+    <text x="326" y="557" font-size="15.5" font-weight="700" fill="#111315">HCCL 缓冲（按域去重）</text>
+    <text x="326" y="582" font-size="14.5" font-weight="400" fill="#4e555e">建组晚于快照，已含在非 Torch 增量</text>
   </g>
-  <g id="c6">
-    <circle cx="611" cy="590" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="611" cy="590" r="3.2" fill="#4c65b6"/>
-    <text x="628" y="595" font-size="14.5" font-weight="700" fill="#17211f">分页 KV 块池（128 词元/块）</text>
-    <text x="628" y="620" font-size="13.5" fill="#4d5652">剩余预算按每块字节切物理块</text>
-    <text x="628" y="643" font-size="13.5" fill="#4d5652">引擎取各卡 min(num_blocks) 对齐</text>
-    <text x="628" y="666" font-size="13.5" fill="#66716d">预留 1 个空块后按需借还给请求</text>
+
+  <g id="callout-kvpool">
+    <circle cx="600" cy="552" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="600" cy="552" r="3.2" fill="#3658d8"/>
+    <text x="616" y="557" font-size="15.5" font-weight="700" fill="#111315">分页 KV 块池（128 词/块）</text>
+    <text x="616" y="582" font-size="14.5" font-weight="400" fill="#4e555e">尾款切物理块，多卡取 min 对齐</text>
   </g>
 </svg>

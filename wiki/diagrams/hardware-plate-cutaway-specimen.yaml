@@ -2,7 +2,7 @@ mode: native-svg
 id: hardware-plate-cutaway-specimen
 caption: >-
   A2 模组对应一个逻辑设备，A3 模组对应两个。清点机柜时先数服务器和模组，再按运行时可见列表确认进程能使用的设备。
-size: [900, 650]
+size: [880, 573]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L278-L288
     symbols: [DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD]

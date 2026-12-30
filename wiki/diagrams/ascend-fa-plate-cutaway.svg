@@ -1,68 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 625" width="900" height="625" role="img" aria-label="FlashAttention 片上分块与在线 Softmax 立体拆解直觉图：左侧显存 HBM 流式读取 Q 与 K/V 分块，取消 N×N 显存落盘，片上缓冲执行在线 Softmax 重标定，右侧显存仅写回 O 分块">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 572" width="880" height="572" role="img" aria-label="FlashAttention 片上分块与在线 Softmax 立体拆解直觉图：左侧显存 HBM 流式读取 Q 与 K/V 分块，取消 N×N 显存落盘，片上缓冲执行在线 Softmax 重标定，右侧显存仅写回 O 分块" font-family="var(--font-sans)">
   <title>FlashAttention 如何在片上更新分数与输出</title>
   <desc>关联源码符号：npu_fused_infer_attention_score, query, key_cache, value_cache, block_table, attn_output</desc>
 
-  <image href="./wiki-illustrations/flash-attention-sram-cutaway.webp" x="55" y="120" width="790" height="382" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/flash-attention-sram-cutaway.webp" x="60" y="82" width="760" height="402" preserveAspectRatio="xMidYMid meet"/>
 
-  <line x1="137" y1="112" x2="137" y2="248" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="137" cy="248" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="137" cy="248" r="2.5" fill="#4c65b6"/>
+  <line x1="111" y1="70" x2="111" y2="217" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="111" cy="217" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="111" cy="217" r="2.5" fill="#3658d8"/>
 
-  <line x1="348" y1="112" x2="346" y2="212" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="346" cy="212" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="346" cy="212" r="2.5" fill="#b54237"/>
+  <line x1="331" y1="70" x2="331" y2="179" stroke="#c04420" stroke-width="1.6"/>
+  <circle cx="331" cy="179" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
+  <circle cx="331" cy="179" r="2.5" fill="#c04420"/>
 
-  <line x1="636" y1="112" x2="548" y2="300" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="548" cy="300" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="548" cy="300" r="2.5" fill="#c78300"/>
+  <path d="M 606 70 V 112 H 543 V 271" fill="none" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="543" cy="271" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="543" cy="271" r="2.5" fill="#965600"/>
 
-  <line x1="360" y1="522" x2="434" y2="392" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="434" cy="392" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="434" cy="392" r="2.5" fill="#c78300"/>
+  <line x1="423" y1="498" x2="423" y2="368" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="423" cy="368" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="423" cy="368" r="2.5" fill="#965600"/>
 
-  <line x1="748" y1="522" x2="763" y2="355" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="763" cy="355" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="763" cy="355" r="2.5" fill="#087f73"/>
+  <line x1="769" y1="498" x2="769" y2="329" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="769" cy="329" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="769" cy="329" r="2.5" fill="#08786f"/>
 
   <g id="callout-hbm-in">
-    <circle cx="29" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="29" cy="28" r="3.2" fill="#4c65b6"/>
-    <text x="46" y="33" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">左侧显存 HBM：按块流式读取</text>
-    <text x="46" y="58" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">查询按行切块，历史键值 K/V 逐块流过</text>
-    <text x="46" y="81" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">分页态凭块表 block_table 直读分页缓存</text>
-    <text x="46" y="104" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">无需先拼回连续长张量即可分块计算</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">左侧 HBM 流式读块</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">分块读 <tspan font-family="var(--font-mono)" font-weight="500">Q</tspan>，凭 <tspan font-family="var(--font-mono)" font-weight="500">block_table</tspan> 取 <tspan font-family="var(--font-mono)" font-weight="500">K/V</tspan></text>
   </g>
 
   <g id="callout-no-nxn">
-    <circle cx="313" cy="28" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="313" cy="28" r="3.2" fill="#b54237"/>
-    <text x="330" y="33" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">不写回 N×N 分数表</text>
-    <text x="330" y="58" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">32K 序列单层分数表 S 达 64 GiB</text>
-    <text x="330" y="81" font-family="var(--font-sans)" font-size="13.5" fill="#b54237">彻底省去 S 与 P 的显存往返读写</text>
+    <circle cx="306" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="306" cy="24" r="3.2" fill="#c04420"/>
+    <text x="322" y="29" font-size="15.5" font-weight="700" fill="#111315">不落盘 N×N 分数表</text>
+    <text x="322" y="54" font-size="14.5" font-weight="400" fill="#4e555e">32K 单层免存 64 GiB 分数表</text>
   </g>
 
   <g id="callout-online-softmax">
-    <circle cx="605" cy="28" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="605" cy="28" r="3.2" fill="#c78300"/>
-    <text x="622" y="33" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">在线 Softmax 动态重标定</text>
-    <text x="622" y="58" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">维护当前最大分 m 与分母累加和 l</text>
-    <text x="622" y="81" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">新块更大时同乘 exp(m_old - m_new)</text>
-    <text x="622" y="104" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">无需预知整行全局最大值</text>
+    <circle cx="584" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="584" cy="24" r="3.2" fill="#965600"/>
+    <text x="600" y="29" font-size="15.5" font-weight="700" fill="#111315">在线 Softmax 重标定</text>
+    <text x="600" y="54" font-size="14.5" font-weight="400" fill="#4e555e">维护 <tspan font-family="var(--font-mono)" font-weight="500">m, l</tspan>，遇大值重标定旧和</text>
   </g>
 
   <g id="callout-onchip-ub">
-    <circle cx="29" cy="542" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="29" cy="542" r="3.2" fill="#c78300"/>
-    <text x="46" y="547" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">片上高速缓冲：打分与汇合闭环</text>
-    <text x="46" y="573" font-family="var(--font-sans)" font-size="14" fill="#4d5652">矩阵核 AIC 乘加与向量缓冲 UB 归约接力</text>
-    <text x="46" y="598" font-family="var(--font-sans)" font-size="14" fill="#4d5652">全部分块流过后再做一次除 l 精确归一化</text>
+    <circle cx="22" cy="522" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="522" r="3.2" fill="#965600"/>
+    <text x="38" y="527" font-size="15.5" font-weight="700" fill="#111315">片上高速缓冲闭环</text>
+    <text x="38" y="552" font-size="14.5" font-weight="400" fill="#4e555e">AIC 乘加与 UB 归约接力，末块除 <tspan font-family="var(--font-mono)" font-weight="500">l</tspan> 归一</text>
   </g>
 
   <g id="callout-hbm-out">
-    <circle cx="475" cy="542" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="475" cy="542" r="3.2" fill="#087f73"/>
-    <text x="492" y="547" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">右侧显存 HBM：仅写回输出 O 分块</text>
-    <text x="492" y="573" font-family="var(--font-sans)" font-size="14" fill="#4d5652">输出体积与输入 Q 同阶 (32K 仅 256 MiB)</text>
-    <text x="492" y="598" font-family="var(--font-sans)" font-size="14" fill="#4d5652">与全量 Softmax 严格代数等价，零稀疏近似</text>
+    <circle cx="454" cy="522" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="454" cy="522" r="3.2" fill="#08786f"/>
+    <text x="470" y="527" font-size="15.5" font-weight="700" fill="#111315">右侧 HBM 仅写回 O 分块</text>
+    <text x="470" y="552" font-size="14.5" font-weight="400" fill="#4e555e">32K 仅写 256 MiB，代数等价零近似</text>
   </g>
 </svg>

@@ -2,7 +2,7 @@ mode: native-svg
 id: memory-hierarchy-plate-kitchen
 caption: >-
   冷库、货架、配菜台、保温架和手边的小碗对应五级存储。工作台空间有限，必须分批备料，才能让计算持续进行。
-size: [900, 665]
+size: [880, 563]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L744-L787
     symbols: [determine_available_memory]

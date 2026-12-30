@@ -2,7 +2,7 @@ mode: native-svg
 id: hf-plate-moe-cutaway
 caption: >-
   Qwen3-30B-A3B 立体拆解剖面：128 间常驻专家机房与单 token 仅点亮 8 间的显存与算力反差。
-size: [900, 645]
+size: [880, 580]
 pins:
   - source: 'vllm@62d4bc3c:vllm/transformers_utils/model_arch_config_convertor.py#L31-L119'
     symbols: ['ModelArchConfigConvertorBase', 'get_head_size', 'head_dim']

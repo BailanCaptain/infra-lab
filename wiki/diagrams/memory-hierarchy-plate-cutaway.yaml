@@ -2,7 +2,7 @@ mode: native-svg
 id: memory-hierarchy-plate-cutaway
 caption: >-
   权重从 NVMe 读入主机 DRAM，经 PCIe DMA 进入设备 HBM。片上 L2 可复用近期数据，搬运引擎再按块装入核内缓冲。
-size: [900, 620]
+size: [880, 519]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L303-L307
     symbols: [is_pin_memory_available]

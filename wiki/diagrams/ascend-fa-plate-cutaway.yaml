@@ -2,7 +2,7 @@ mode: native-svg
 id: ascend-fa-plate-cutaway
 caption: >-
   每次从 HBM 搬入一块 Q 和一块 K/V。片上边打分边更新最大值、分母和加权和，最后写回输出，无需把整张分数表放进 HBM。
-size: [900, 625]
+size: [880, 572]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1088-L1112
     symbols: [npu_fused_infer_attention_score, query, key_cache, value_cache, block_table, attn_output]
