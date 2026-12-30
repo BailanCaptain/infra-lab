@@ -2,7 +2,7 @@ mode: native-svg
 id: hardware-device-startup
 caption: >-
   先核对设备可见性与芯片家族，再看本地设备绑定和显存快照。分布式建组成功后，Worker 才能完成模型加载和服务准备。
-size: [1040, 568]
+size: [880, 574]
 
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L540-L697
