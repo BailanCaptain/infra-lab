@@ -664,6 +664,8 @@
   padding: 5px 12px 8px;
 }
 .wb5-legend {
+  flex-wrap: wrap;
+  row-gap: 2px;
   padding: 4px 6px 7px;
   font-size: max(12px, 0.91em);
 }
@@ -884,10 +886,17 @@
     padding-inline: 6px;
   }
   .wb5-switch,
-  .wb5-legend,
   .wb5-report footer {
     font-size: 12px;
     gap: 5px;
+  }
+  .wb5-legend {
+    font-size: 12px;
+    gap: 2px 4px;
+    padding-inline: 2px;
+  }
+  .wb5-charts {
+    padding-inline: 8px;
   }
   .wb5-table :is(td, th) {
     padding-block: 3px;

@@ -619,4 +619,27 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
     );
     expect(kvppFullGraph.findings.some((f) => f.id === "rule-kvpp-constraints-blocker")).toBe(true);
   });
+
+  it("SSR renders left-rail deployment quick controls without 2D Elevation loading flash and caps >128-rank options", () => {
+    const html = renderWorkbenchSsr(
+      "/tools?preset=qwen3-30b-a3b&topology=mixed&card=a2-64g&tp=4&dp=4&pp=4&ep=1",
+    );
+    expect(html).toContain('data-testid="wb2-tree-quick-controls"');
+    expect(html).toContain('data-testid="wb2-tree-card-select"');
+    expect(html).toContain('data-testid="wb2-tree-version-select"');
+    expect(html).toContain('data-testid="wb2-tree-tp-select"');
+    expect(html).toContain('data-testid="wb2-tree-dp-select"');
+    expect(html).toContain('data-testid="wb2-tree-pp-select"');
+    expect(html).toContain('data-testid="wb2-tree-ep-toggle"');
+    expect(html).toContain('data-testid="wb2-tree-open-settings"');
+    expect(html).toContain('data-testid="wb2-tree-open-script"');
+    expect(html).toMatch(/<option value="16" disabled="">TP16<\/option>/);
+    expect(html).not.toContain('class="wb2-elevation"');
+    expect(html).not.toContain("载入三维剖面");
+
+    // Inherited script TP16 (GLM-5.2) + URL ?topology=mixed&dp=4&knob=pp: SettingsDrawer disables PP4 (16*4*4 = 256 > 128)
+    const glmDrawerHtml = renderWorkbenchSsr("/tools?topology=mixed&dp=4&knob=pp");
+    expect(glmDrawerHtml).toContain('data-testid="wb25-pp-select"');
+    expect(glmDrawerHtml).toMatch(/<option value="4" disabled="">4<\/option>/);
+  });
 });

@@ -52,6 +52,8 @@ export type SettingsDrawerTabId = "model" | "slo" | "import";
 export interface SettingsDrawerProps {
   readonly isOpen: boolean;
   readonly initialTab?: SettingsDrawerTabId;
+  readonly initialPool?: PdPoolRole;
+  readonly focusTarget?: "default" | "script";
   readonly highlightedKnobId?: string | null;
   readonly returnFocusRef?: React.RefObject<HTMLButtonElement | null>;
   readonly modelPresets: readonly WorkbenchModelPresetOption[];
@@ -136,6 +138,8 @@ function ensureFloatOption(presets: readonly number[], current: number, epsilon 
 export function SettingsDrawer({
   isOpen,
   initialTab = "model",
+  initialPool,
+  focusTarget = "default",
   highlightedKnobId = null,
   returnFocusRef,
   modelPresets,
@@ -159,19 +163,21 @@ export function SettingsDrawer({
   onImportAisBench,
 }: SettingsDrawerProps): React.ReactElement | null {
   const [tab, setTab] = useState<SettingsDrawerTabId>(initialTab);
-  const [editPool, setEditPool] = useState<PdPoolRole>("prefill");
+  const [editPool, setEditPool] = useState<PdPoolRole>(initialPool ?? "prefill");
   const [modelslimReady, setModelslimReady] = useState<boolean>(() => isModelslimLoaded());
   const [resolvedKnob, setResolvedKnob] = useState<AscendKnobSpec | null>(null);
   const [knobLookupState, setKnobLookupState] = useState<"idle" | "loading" | "found" | "not-found">("idle");
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef<boolean>(false);
+  const pendingOpenFocusRef = useRef<"default" | "script" | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setTab(initialTab);
+      if (initialPool) setEditPool(initialPool);
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, initialPool]);
 
   useEffect(() => {
     if (!isOpen || modelslimReady) return;
@@ -232,15 +238,29 @@ export function SettingsDrawer({
       if (!wasOpenRef.current) {
         const active = typeof document !== "undefined" ? document.activeElement : null;
         previousFocusRef.current = active instanceof HTMLElement ? active : null;
+        wasOpenRef.current = true;
+        pendingOpenFocusRef.current =
+          focusTarget === "script" && initialTab === "import" ? "script" : "default";
       }
-      wasOpenRef.current = true;
+      const pending = pendingOpenFocusRef.current;
       const dialog = dialogRef.current;
-      if (dialog) {
+      if (pending && dialog) {
+        if (pending === "script") {
+          if (tab !== "import") return;
+          const scriptBox = dialog.querySelector<HTMLElement>('[data-testid="wb25-script-textarea"]');
+          if (scriptBox) {
+            pendingOpenFocusRef.current = null;
+            scriptBox.focus();
+            return;
+          }
+        }
+        pendingOpenFocusRef.current = null;
         const focusables = dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
         focusables[0]?.focus();
       }
     } else if (wasOpenRef.current) {
       wasOpenRef.current = false;
+      pendingOpenFocusRef.current = null;
       const target =
         previousFocusRef.current && previousFocusRef.current.isConnected
           ? previousFocusRef.current
@@ -248,7 +268,7 @@ export function SettingsDrawer({
       previousFocusRef.current = null;
       target?.focus();
     }
-  }, [isOpen, returnFocusRef]);
+  }, [isOpen, returnFocusRef, focusTarget, initialTab, tab]);
 
   useEffect(() => {
     if (!isOpen || typeof window === "undefined") return;
@@ -771,7 +791,11 @@ export function SettingsDrawer({
                     onChange={(e) => patchActivePool({ tpSize: Number(e.target.value) })}
                   >
                     {tpOptions.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== poolTp && n * poolDp * poolPp * poolPcp > 128}
+                      >
                         {n}
                       </option>
                     ))}
@@ -787,7 +811,11 @@ export function SettingsDrawer({
                     onChange={(e) => patchActivePool({ dpSize: Number(e.target.value) })}
                   >
                     {dpOptions.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== poolDp && poolTp * n * poolPp * poolPcp > 128}
+                      >
                         {n}
                       </option>
                     ))}
@@ -803,7 +831,11 @@ export function SettingsDrawer({
                     onChange={(e) => patchActivePool({ ppSize: Number(e.target.value) })}
                   >
                     {ppOptions.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== poolPp && poolTp * poolDp * n * poolPcp > 128}
+                      >
                         {n}
                       </option>
                     ))}
@@ -834,7 +866,11 @@ export function SettingsDrawer({
                     onChange={(e) => patchActivePool({ pcpSize: Number(e.target.value) })}
                   >
                     {pcpOptions.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== poolPcp && poolTp * poolDp * poolPp * n > 128}
+                      >
                         PCP{n}
                       </option>
                     ))}

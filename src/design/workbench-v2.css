@@ -400,10 +400,150 @@
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: clamp(6px, 0.95vh, 11px);
+  gap: clamp(5px, 0.85vh, 9px);
   border-right: 1px solid var(--wb-rule);
   overflow: auto;
   scrollbar-width: thin;
+}
+.wb2-tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  flex: none;
+}
+.wb2-tree-head > h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb2-tree-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.wb2-tree-action-btn {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 5px;
+  background: var(--wb-pane);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 580;
+  gap: 4px;
+}
+.wb2-tree-action-btn:hover {
+  border-color: var(--wb-stroke);
+}
+.wb2-tree-quick {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 7px;
+  background: var(--wb-pane);
+}
+.wb2-tree-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.wb2-tree-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+.wb2-tree-scope {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--wb-rule);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 680;
+  white-space: nowrap;
+}
+.wb2-tree-scope.is-prefill {
+  background: var(--wb-sand-soft);
+  border-color: var(--wb-sand-border);
+  color: var(--wb-sand-strong);
+}
+.wb2-tree-scope.is-decode {
+  background: var(--wb-ice-soft);
+  border-color: var(--wb-ice-border);
+  color: var(--wb-ice-strong);
+}
+.wb2 .wb2-tree-select {
+  height: 24px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 15px 0 5px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 4px;
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 22px;
+  appearance: none;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 8px) 52%,
+    calc(100% - 4px) 52%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+.wb2 .wb2-tree-select.is-card {
+  flex: 1 1 0;
+}
+.wb2 .wb2-tree-select.is-version {
+  flex: 0 0 auto;
+  width: auto;
+  padding-right: 17px;
+}
+.wb2 .wb2-tree-select option {
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+}
+.wb2-tree-ep-btn,
+.wb2-tree-ranks-chip {
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--wb-rule);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  font-size: 12px;
+  font-weight: 640;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.wb2-tree-ep-btn[aria-pressed="true"] {
+  background: var(--wb-sand-soft);
+  border-color: var(--wb-selection);
+  color: var(--wb-sand-strong);
+  font-weight: 700;
 }
 .wb2-pools {
   flex: 0 0 auto;
@@ -433,11 +573,19 @@
   flex: 0 0 auto;
   border: 1px solid var(--wb-stroke);
   border-radius: 7px;
-  padding: 3px 6px;
+  padding: 3px 8px;
   text-align: center;
   display: flex;
   flex-direction: column;
   justify-content: center;
+}
+.wb2-layer:not(.wb2-layer-main) {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+.wb2-layer:not(.wb2-layer-main) > span {
+  color: var(--color-ink-muted);
 }
 .wb2-layer + .wb2-layer::before {
   content: "↓";
@@ -488,7 +636,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 5px;
 }
 .wb2-matrix-head strong {
@@ -496,6 +644,7 @@
   font-weight: 700;
   color: var(--color-ink);
   min-width: 0;
+  text-wrap: pretty;
 }
 .wb2-metric-pill {
   flex: none;
@@ -507,7 +656,7 @@
   background: var(--wb-sand-soft);
   border: 1px solid var(--wb-sand-border);
   border-radius: 4px;
-  padding: 1px 6px;
+  padding: 1px 5px;
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -982,10 +1131,20 @@
   cursor: grab;
   touch-action: none;
 }
-.wb2-hardware[data-mode="fallback"] canvas,
-.wb2-hardware:not([data-mode="webgl"]) .wb2-labels,
-.wb2-deploy:has(.wb2-hardware:not([data-mode="webgl"])) .wb2-leader {
+.wb2-hardware[data-mode="fallback"] canvas {
+  visibility: hidden;
+  pointer-events: none;
+}
+.wb2-hardware[data-mode="fallback"] .wb2-labels {
+  visibility: hidden;
+  pointer-events: none;
+}
+.wb2-deploy:has(.wb2-hardware[data-mode="fallback"]) .wb2-leader {
   display: none;
+}
+.wb2-hardware[data-mode="loading"] .wb2-labels,
+.wb2-deploy:has(.wb2-hardware[data-mode="loading"]) .wb2-leader {
+  visibility: hidden;
 }
 .wb2-labels {
   z-index: 2;
@@ -1618,19 +1777,46 @@ button.wb2-seg-label {
 }
 @media (max-height: 820px), (max-width: 1350px) {
   .wb2-tree {
-    padding: 8px 10px;
-    gap: 6px;
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .wb2-tree-action-btn,
+  .wb2-tree-scope,
+  .wb2 .wb2-tree-select,
+  .wb2-tree-ep-btn,
+  .wb2-tree-ranks-chip {
+    height: 22px;
+    line-height: 20px;
+  }
+  .wb2-tree-quick {
+    padding: 4px 5px;
+    gap: 3px;
+  }
+  .wb2-pools button {
+    padding: 3px 3px;
+    gap: 1px;
   }
   .wb2-layer {
-    padding-block: 3px;
+    padding-block: 2px;
+  }
+  .wb2-layer + .wb2-layer::before {
+    font-size: 12px;
+    transform: translate(-50%, -76%);
   }
   .wb2-matrix,
   .wb2-shared {
     padding: 4px 5px;
   }
+  .wb2-matrix-head {
+    margin-bottom: 3px;
+  }
+  .wb2-ep-grid[data-dense="true"] .wb2-ep-cell {
+    padding: 2px 1px;
+    min-height: 21px;
+  }
   .wb2-layer-main {
-    gap: 4px;
-    padding: 5px 0.5em;
+    gap: 3px;
+    padding: 4px 0.5em;
   }
   .wb2-tp-callout-rail {
     height: 22px;

@@ -1,13 +1,42 @@
+import { Settings2, Terminal } from "lucide-react";
+import { ASCEND_CALC_CARDS, type AscendCalcCardId } from "@/sim/modelspec/deployCards";
 import { computeEpExpertRange } from "@/sim/modelspec/placement";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { formatExpertRangeTag } from "@/sim/modelspec/workbenchPlacement";
+import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
+import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import type { RoleDeployment } from "@/sim/pareto/a3/workbenchContracts";
 import {
   type DeploymentDie,
   type DeploymentPlanSnapshot,
   defaultDie,
 } from "@/sim/pareto/a3/workbenchSnapshots";
+import { ASCEND_TARGET_VERSIONS, type RuleVersion } from "@/sim/rules/types";
+import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
+
+function compactCardLabel(cardId: AscendCalcCardId, fallbackShortName: string): string {
+  switch (cardId) {
+    case "a3-die64g":
+      return "A3 · 64G/Die";
+    case "a2-64g":
+      return "A2 (910B) · 64G";
+    case "a2-32g":
+      return "A2 (910B4) · 32G";
+    case "310p-24g":
+      return "310P · 24G/Die";
+    case "950dt-128g":
+      return "950DT · 144G";
+    case "950pr-128g":
+      return "950PR · 128GB";
+    default:
+      return fallbackShortName;
+  }
+}
+
+function ensureNumChoices(presets: readonly number[], current: number): readonly number[] {
+  return presets.includes(current) ? presets : [...presets, current].sort((a, b) => a - b);
+}
 
 export function parallelLabel(role: RoleDeployment) {
   return (
@@ -25,12 +54,20 @@ export function ModelParallelTree({
   onPick,
   activeSegment = null,
   onHoverSegment,
+  onPatch,
+  onOpenSettings,
 }: {
   plan: DeploymentPlanSnapshot;
   selected: DeploymentDie;
   onPick: (die: DeploymentDie) => void;
   activeSegment?: HbmCausalSegment | null;
   onHoverSegment?: (seg: HbmCausalSegment | null) => void;
+  onPatch?: (patch: WorkbenchConfigOverrides) => void;
+  onOpenSettings?: (opts?: {
+    readonly tab?: SettingsDrawerTabId;
+    readonly pool?: "prefill" | "decode";
+    readonly focus?: "default" | "script";
+  }) => void;
 }) {
   const { spec } = plan.report.model;
   const role = plan.report.roles.find((r) => r.role === selected.role)!;
@@ -280,7 +317,44 @@ export function ModelParallelTree({
         onHoverSegment(null);
       }}
     >
-      <h2>模型结构与并行切分</h2>
+      <div className="wb2-tree-head">
+        <h2>模型结构与并行切分</h2>
+        {onOpenSettings && (
+          <div className="wb2-tree-actions">
+            <button
+              type="button"
+              className="wb2-tree-action-btn"
+              data-testid="wb2-tree-open-settings"
+              title="打开全部部署参数（含 S1–S5 基准场景、ModelSlim 检查点、PCP/DCP、批预算与网关策略）"
+              onClick={() =>
+                onOpenSettings({
+                  tab: "model",
+                  pool: selected.role === "decode" ? "decode" : "prefill",
+                })
+              }
+            >
+              <Settings2 size={12} aria-hidden="true" />
+              <span>参数</span>
+            </button>
+            <button
+              type="button"
+              className="wb2-tree-action-btn"
+              data-testid="wb2-tree-open-script"
+              title="导入或反算 vllm serve 启动脚本、config.json 与真机遥测"
+              onClick={() =>
+                onOpenSettings({
+                  tab: "import",
+                  pool: selected.role === "decode" ? "decode" : "prefill",
+                  focus: "script",
+                })
+              }
+            >
+              <Terminal size={12} aria-hidden="true" />
+              <span>脚本</span>
+            </button>
+          </div>
+        )}
+      </div>
       {plan.report.roles.length > 1 ? (
         <div className="wb2-pools">
           {plan.report.roles.map((r) => (
@@ -299,17 +373,146 @@ export function ModelParallelTree({
             </button>
           ))}
         </div>
-      ) : (
+      ) : !onPatch ? (
         <div className="wb2-sub">
           混部 · {parallelLabel(role)} · {group.length} Ranks
         </div>
-      )}
+      ) : null}
+      {onPatch &&
+        (() => {
+          const isPd = plan.report.roles.length > 1;
+          const poolKey = selected.role === "decode" ? "decode" : "prefill";
+          const scopeLabel = isPd ? (poolKey === "decode" ? "D 池" : "P 池") : "混部";
+          const MAX_POOL_RANKS = 128;
+          const rolePcp =
+            poolKey === "decode" ? (plan.config.decodePcpSize ?? plan.config.pcpSize) : plan.config.pcpSize;
+          const tpChoices = ensureNumChoices([1, 2, 4, 8, 16], role.tpSize);
+          const dpChoices = ensureNumChoices([1, 2, 4, 8], role.dpSize);
+          const ppChoices = ensureNumChoices([1, 2, 4], role.ppSize);
+          const exceedsRankCap = (nextTp: number, nextDp: number, nextPp: number) =>
+            nextTp * nextDp * rolePcp * nextPp > MAX_POOL_RANKS;
+          const patchCurrentPool = (patch: Parameters<typeof buildPoolPatch>[2]) => {
+            const nextTp = patch.tpSize ?? role.tpSize;
+            const nextDp = patch.dpSize ?? role.dpSize;
+            const nextPp = patch.ppSize ?? role.ppSize;
+            if (exceedsRankCap(nextTp, nextDp, nextPp)) return;
+            onPatch(buildPoolPatch(plan.report, poolKey, patch));
+          };
+          return (
+            <div className="wb2-tree-quick" data-testid="wb2-tree-quick-controls">
+              <div className="wb2-tree-quick-row">
+                <span className={`wb2-tree-scope is-${role.role}`}>{scopeLabel}</span>
+                <select
+                  className="wb2-tree-select is-card"
+                  data-testid="wb2-tree-card-select"
+                  aria-label={isPd ? `${scopeLabel}机型` : "部署机型"}
+                  title={`当前${scopeLabel}昇腾计算卡：${role.plan.card.name}`}
+                  value={role.plan.card.id}
+                  onChange={(e) => patchCurrentPool({ cardId: e.target.value as AscendCalcCardId })}
+                >
+                  {ASCEND_CALC_CARDS.map((card) => (
+                    <option key={card.id} value={card.id}>
+                      {compactCardLabel(card.id, card.shortName)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="wb2-tree-select is-version wb2-mono"
+                  data-testid="wb2-tree-version-select"
+                  aria-label="左栏 vLLM-Ascend 版本"
+                  title="全局 vLLM-Ascend 版本基线与支持矩阵规则"
+                  value={plan.config.version}
+                  onChange={(e) => onPatch({ version: e.target.value as RuleVersion })}
+                >
+                  {ASCEND_TARGET_VERSIONS.map((ver) => (
+                    <option key={ver} value={ver}>
+                      {ver}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="wb2-tree-quick-grid">
+                <select
+                  className="wb2-tree-select wb2-mono"
+                  data-testid="wb2-tree-tp-select"
+                  aria-label={`左栏 ${scopeLabel} TP`}
+                  title={`${scopeLabel}张量并行度 TP`}
+                  value={role.tpSize}
+                  onChange={(e) => patchCurrentPool({ tpSize: Number(e.target.value) })}
+                >
+                  {tpChoices.map((n) => (
+                    <option
+                      key={n}
+                      value={n}
+                      disabled={n !== role.tpSize && exceedsRankCap(n, role.dpSize, role.ppSize)}
+                    >
+                      TP{n}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="wb2-tree-select wb2-mono"
+                  data-testid="wb2-tree-dp-select"
+                  aria-label={`左栏 ${scopeLabel} DP`}
+                  title={`${scopeLabel}数据并行度 DP`}
+                  value={role.dpSize}
+                  onChange={(e) => patchCurrentPool({ dpSize: Number(e.target.value) })}
+                >
+                  {dpChoices.map((n) => (
+                    <option
+                      key={n}
+                      value={n}
+                      disabled={n !== role.dpSize && exceedsRankCap(role.tpSize, n, role.ppSize)}
+                    >
+                      DP{n}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="wb2-tree-select wb2-mono"
+                  data-testid="wb2-tree-pp-select"
+                  aria-label={`左栏 ${scopeLabel} PP`}
+                  title={`${scopeLabel}流水线并行度 PP`}
+                  value={role.ppSize}
+                  onChange={(e) => patchCurrentPool({ ppSize: Number(e.target.value) })}
+                >
+                  {ppChoices.map((n) => (
+                    <option
+                      key={n}
+                      value={n}
+                      disabled={n !== role.ppSize && exceedsRankCap(role.tpSize, role.dpSize, n)}
+                    >
+                      PP{n}
+                    </option>
+                  ))}
+                </select>
+                {moe ? (
+                  <button
+                    type="button"
+                    className="wb2-tree-ep-btn wb2-mono"
+                    data-testid="wb2-tree-ep-toggle"
+                    aria-pressed={role.enableEp}
+                    title={`切换${scopeLabel}专家并行（EP 派生规模 = DP × TP）`}
+                    onClick={() => patchCurrentPool({ enableEp: !role.enableEp })}
+                  >
+                    {role.enableEp ? `EP${inputSummary.epWorldSize}` : "EP关"}
+                  </button>
+                ) : (
+                  <span className="wb2-tree-ranks-chip wb2-mono" title={`${scopeLabel}单实例总 Rank 数`}>
+                    {group.length}R
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       <div
         className="wb2-layer"
         data-causal-seg="weight"
         data-causal-active={activeSegment === "weight" ? "true" : undefined}
       >
-        <b>Embedding</b>词表嵌入
+        <b>Embedding</b>
+        <span>词表嵌入</span>
       </div>
       {dense > 0 && (
         <div
@@ -317,7 +520,8 @@ export function ModelParallelTree({
           data-causal-seg="weight"
           data-causal-active={activeSegment === "weight" ? "true" : undefined}
         >
-          <b>{firstMoe === dense ? `L0–L${dense - 1}` : "Dense"}</b>Dense 层（×{dense}）
+          <b>{firstMoe === dense ? `L0–L${dense - 1}` : "Dense"}</b>
+          <span>Dense 层（×{dense}）</span>
         </div>
       )}
       <div className="wb2-layer wb2-layer-main">
@@ -432,7 +636,8 @@ export function ModelParallelTree({
           data-causal-seg="weight"
           data-causal-active={activeSegment === "weight" ? "true" : undefined}
         >
-          <b>L{spec.numLayers} MTP</b>多词预测层（×{spec.numMtpLayers}）
+          <b>L{spec.numLayers} MTP</b>
+          <span>多词预测层（×{spec.numMtpLayers}）</span>
         </div>
       )}
       <div
@@ -440,7 +645,8 @@ export function ModelParallelTree({
         data-causal-seg="weight"
         data-causal-active={activeSegment === "weight" ? "true" : undefined}
       >
-        <b>LM Head</b>输出头
+        <b>LM Head</b>
+        <span>输出头</span>
       </div>
     </aside>
   );

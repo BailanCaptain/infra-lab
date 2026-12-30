@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import { resolveLegacyPresetRedirect } from "../../../../../sim/modelspec/legacyRedirects";
@@ -35,6 +35,12 @@ import {
 import { workbenchSessionKey } from "../../sessionKey";
 import type { HbmCausalSegment } from "../../v2/deploy/causalHover";
 import type { ModelSelection } from "../../v2/deploy/ModelImportDrawer";
+import {
+  getLoadedDeploymentScene,
+  hasDeploymentSceneLoadFailed,
+  hasWebGL2Support,
+  isSaveDataActive,
+} from "../../v2/scene/deploymentSceneLoader";
 import {
   buildClassifiedScriptParams,
   checkWorkbenchDeploymentBounds,
@@ -79,6 +85,7 @@ import { formatDefaultScriptForPreset } from "./workbenchV25State";
 export function useWorkbenchController(prefetchers: {
   readonly loadRuntimeStage: () => Promise<unknown>;
   readonly loadSettingsDrawer: () => Promise<unknown>;
+  readonly loadDeploymentScene?: () => Promise<unknown>;
 }) {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,6 +147,19 @@ export function useWorkbenchController(prefetchers: {
   const stage = view.stage;
   const panel = view.stage === "live" ? view.panel : undefined;
   const setStage = useCallback((nextStage: "deploy" | "live") => {
+    if (
+      nextStage === "deploy" &&
+      typeof window !== "undefined" &&
+      import.meta.env.MODE !== "test" &&
+      hasWebGL2Support() &&
+      !getLoadedDeploymentScene() &&
+      !hasDeploymentSceneLoadFailed()
+    ) {
+      startTransition(() => {
+        setView({ surface: "modern", stage: nextStage });
+      });
+      return;
+    }
     setView({ surface: "modern", stage: nextStage });
   }, []);
   const [loadDraft, setLoadDraft] = useState<RuntimeLoad | null>(() => initialSnapshot.loadDraft);
@@ -169,9 +189,25 @@ export function useWorkbenchController(prefetchers: {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(() => Boolean(initialParsed.knobId));
   const [settingsMounted, setSettingsMounted] = useState<boolean>(() => Boolean(initialParsed.knobId));
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsDrawerTabId>("model");
+  const [settingsInitialPool, setSettingsInitialPool] = useState<"prefill" | "decode">("prefill");
+  const [settingsFocusTarget, setSettingsFocusTarget] = useState<"default" | "script">("default");
+  const openSettingsDrawer = useCallback(
+    (opts?: {
+      readonly tab?: SettingsDrawerTabId;
+      readonly pool?: "prefill" | "decode";
+      readonly focus?: "default" | "script";
+    }) => {
+      setSettingsInitialTab(opts?.tab ?? "model");
+      if (opts?.pool) setSettingsInitialPool(opts.pool);
+      setSettingsFocusTarget(opts?.focus ?? "default");
+      setSettingsOpen(true);
+    },
+    [],
+  );
   const paramsButtonRef = useRef<HTMLButtonElement | null>(null);
   const prefetchedRuntimeRef = useRef<boolean>(false);
   const prefetchedSettingsRef = useRef<boolean>(false);
+  const prefetchedDeploySceneRef = useRef<boolean>(false);
   const [modelDrawer, showModelDrawer] = useState(false);
   const [measurement, setMeasurement] = useState<Measurement | null>(null);
 
@@ -195,7 +231,22 @@ export function useWorkbenchController(prefetchers: {
       if (!(target instanceof Element)) return;
       if (target.closest('[data-testid="wb25-tab-live"], [data-testid="wb25-enter-live-btn"]'))
         prefetchRuntime();
-      if (!prefetchedSettingsRef.current && target.closest('[data-testid="wb25-open-settings"]')) {
+      if (
+        !prefetchedDeploySceneRef.current &&
+        prefetchers.loadDeploymentScene &&
+        hasWebGL2Support() &&
+        !isSaveDataActive() &&
+        target.closest('[data-testid="wb25-tab-deploy"]')
+      ) {
+        prefetchedDeploySceneRef.current = true;
+        void prefetchers.loadDeploymentScene().catch(() => {});
+      }
+      if (
+        !prefetchedSettingsRef.current &&
+        target.closest(
+          '[data-testid="wb25-open-settings"], [data-testid="wb2-tree-open-settings"], [data-testid="wb2-tree-open-script"]',
+        )
+      ) {
         prefetchedSettingsRef.current = true;
         void prefetchers.loadSettingsDrawer();
       }
@@ -718,7 +769,20 @@ export function useWorkbenchController(prefetchers: {
         });
       } else {
         setRestoreState({ kind: "ready" });
-        setView(snap.view);
+        if (
+          snap.view.stage === "deploy" &&
+          typeof window !== "undefined" &&
+          import.meta.env.MODE !== "test" &&
+          hasWebGL2Support() &&
+          !getLoadedDeploymentScene() &&
+          !hasDeploymentSceneLoadFailed()
+        ) {
+          startTransition(() => {
+            setView(snap.view);
+          });
+        } else {
+          setView(snap.view);
+        }
         setPdCmdMismatchWarning(snap.pdCmdMismatchWarning);
         setUrlNotice(snap.urlNotice);
         setInitialRank(parsed.initialRank);
@@ -1159,6 +1223,10 @@ export function useWorkbenchController(prefetchers: {
     settingsMounted,
     settingsInitialTab,
     setSettingsInitialTab,
+    settingsInitialPool,
+    setSettingsInitialPool,
+    settingsFocusTarget,
+    openSettingsDrawer,
     paramsButtonRef,
     modelDrawer,
     showModelDrawer,

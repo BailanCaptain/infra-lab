@@ -3,10 +3,20 @@ import "../../../design/workbench-v2.css";
 import type React from "react";
 import { lazy, Suspense } from "react";
 import { DeploymentStage } from "./v2/deploy/DeploymentStage";
+import { hasWebGL2Support, isSaveDataActive, preloadDeploymentScene } from "./v2/scene/deploymentSceneLoader";
 import { useWorkbenchController } from "./v25/shell/useWorkbenchController";
 import { GLM52_CHALLENGE_ID } from "./workbenchDeployBridge";
 
 export type { WorkbenchView } from "./v25/shell/urlSnapshotResolver";
+
+if (
+  typeof window !== "undefined" &&
+  import.meta.env.MODE !== "test" &&
+  hasWebGL2Support() &&
+  !isSaveDataActive()
+) {
+  void preloadDeploymentScene().catch(() => {});
+}
 
 const loadRuntimeStage = () => import("./v2/runtime/RuntimeStage").then((m) => ({ default: m.RuntimeStage }));
 const loadSettingsDrawer = () =>
@@ -27,7 +37,11 @@ if (import.meta.env.MODE === "test") {
   EagerSettingsDrawer = settingsMod.SettingsDrawer;
 }
 
-const PREFETCHERS = { loadRuntimeStage, loadSettingsDrawer } as const;
+const PREFETCHERS = {
+  loadRuntimeStage,
+  loadSettingsDrawer,
+  loadDeploymentScene: preloadDeploymentScene,
+} as const;
 
 export function InferenceWorkbench(): React.ReactElement {
   const wb = useWorkbenchController(PREFETCHERS);
@@ -117,8 +131,11 @@ export function InferenceWorkbench(): React.ReactElement {
             onSelectPrescription={wb.handleSelectPrescription}
             onSettings={() => {
               wb.showModelDrawer(false);
-              wb.setSettingsInitialTab("model");
-              wb.setSettingsOpen(true);
+              wb.openSettingsDrawer({ tab: "model" });
+            }}
+            onOpenSettings={(opts) => {
+              wb.showModelDrawer(false);
+              wb.openSettingsDrawer(opts);
             }}
             onSwitchTopology={wb.handleSwitchTopology}
             onPatch={wb.handlePatchDraftB}
@@ -147,6 +164,8 @@ export function InferenceWorkbench(): React.ReactElement {
           <ResolvedSettingsDrawer
             isOpen={wb.settingsOpen}
             initialTab={wb.settingsInitialTab}
+            initialPool={wb.settingsInitialPool}
+            focusTarget={wb.settingsFocusTarget}
             highlightedKnobId={wb.highlightedKnobId}
             returnFocusRef={wb.paramsButtonRef}
             modelPresets={wb.modelPresets}

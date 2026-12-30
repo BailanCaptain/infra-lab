@@ -275,6 +275,8 @@ test("部署、运行、追踪及算子 · 五档桌面视口与昼夜", async (
   await expect(id("2-repair")).toBeVisible();
   await inspect(page, "1B");
   await page.reload();
+  await expect(id("25-unrecoverable-reset")).toBeVisible();
+  await id("25-unrecoverable-reset").click();
   await id("25-tab-live").click();
   await expect(id("2-plot-throughput")).toHaveAttribute("data-ready", "7", { timeout: 50000 });
   await inspect(page, "2A");

@@ -1,13 +1,19 @@
 import "@/design/supernode-cards.css";
 import { Activity, ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
-import { lazy, type RefObject, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/trace/types";
-import { DUAL_DECODE, defaultDie, deploymentSnapshot, LARGE_EP } from "@/sim/pareto/a3/workbenchSnapshots";
+import {
+  type DeploymentDie,
+  DUAL_DECODE,
+  defaultDie,
+  deploymentSnapshot,
+  LARGE_EP,
+} from "@/sim/pareto/a3/workbenchSnapshots";
 import type { DeploymentPrescriptionV25 } from "@/sim/pareto/a3/workbenchV25Contracts";
 import {
   formatVersionProvenanceNotice,
@@ -15,6 +21,7 @@ import {
   type VersionProvenance,
 } from "@/sim/rules/versionNormalization";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
+import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
 import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchDeployBridge";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 import { LoadControl, type LoadProps } from "../LoadControl";
@@ -65,6 +72,11 @@ interface Props extends LoadProps {
   onPatch: (patch: WorkbenchConfigOverrides) => void;
   onImport: (input: ModelSelection) => void;
   onSettings: () => void;
+  onOpenSettings?: (opts?: {
+    readonly tab?: SettingsDrawerTabId;
+    readonly pool?: "prefill" | "decode";
+    readonly focus?: "default" | "script";
+  }) => void;
   onEnter: () => void;
   onAccept: () => void;
   onRevert: () => void;
@@ -124,14 +136,36 @@ export function DeploymentStage(props: Props) {
   const [key, select] = useState(
     () => pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool) ?? "",
   );
+  const [preferredRole, setPreferredRole] = useState<"prefill" | "decode" | "mixed">(() => {
+    const initialKey = pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool);
+    const initialHost = initialKey ? plan.hosts.find((h) => h.dies.some((d) => d.key === initialKey)) : null;
+    return initialHost?.role.role ?? props.initialPool ?? "prefill";
+  });
+  const appliedInitialTargetRef = useRef(`${props.initialPool ?? ""}:${props.initialRank ?? ""}`);
+  const selectDie = (die: DeploymentDie) => {
+    select(die.key);
+    setPreferredRole(die.role);
+  };
   useEffect(() => {
+    const targetSig = `${props.initialPool ?? ""}:${props.initialRank ?? ""}`;
+    if (targetSig === appliedInitialTargetRef.current) return;
+    appliedInitialTargetRef.current = targetSig;
     const matched = pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool);
-    if (matched) select(matched);
+    if (matched) {
+      select(matched);
+      const matchedHost = plan.hosts.find((h) => h.dies.some((d) => d.key === matched));
+      if (matchedHost) setPreferredRole(matchedHost.role.role);
+    } else if (props.initialPool) {
+      select("");
+      setPreferredRole(props.initialPool);
+    }
   }, [props.initialRank, props.initialPool, plan.hosts]);
   const { drawer, open } = props;
   const c = plan.config;
   const pd = c.topology === "pd";
-  const host = plan.hosts.find((h) => h.dies.some((d) => d.key === key)) ?? plan.hosts[0];
+  const roleHosts = plan.hosts.filter((h) => h.role.role === preferredRole);
+  const scopedHosts = roleHosts.length > 0 ? roleHosts : plan.hosts;
+  const host = scopedHosts.find((h) => h.dies.some((d) => d.key === key)) ?? scopedHosts[0];
   const selected = host && (host.dies.find((d) => d.key === key) ?? defaultDie(host));
   const other = plan.hosts.find((h) => h.role !== host?.role);
   const block = !report.canBoot;
@@ -145,6 +179,18 @@ export function DeploymentStage(props: Props) {
       ? "decode"
       : "prefill"
     : undefined;
+  const activeSettingsPool: "prefill" | "decode" = host?.role.role === "decode" ? "decode" : "prefill";
+  const openDrawer = (opts?: {
+    readonly tab?: SettingsDrawerTabId;
+    readonly pool?: "prefill" | "decode";
+    readonly focus?: "default" | "script";
+  }) => {
+    if (props.onOpenSettings) {
+      props.onOpenSettings({ pool: activeSettingsPool, ...opts });
+    } else {
+      onSettings();
+    }
+  };
   const hardware3dQuery = useMemo(
     () =>
       buildNativeHardwareOverlayParams(report, {
@@ -403,7 +449,7 @@ export function DeploymentStage(props: Props) {
           ref={props.trigger}
           data-testid="wb25-open-settings"
           title={`${cardFullTitle} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
-          onClick={onSettings}
+          onClick={() => openDrawer({ tab: "model", pool: activeSettingsPool })}
         >
           {!isHeteroCluster && card?.endsWith(" A3") ? (
             <>
@@ -667,7 +713,9 @@ export function DeploymentStage(props: Props) {
             selected={selected}
             activeSegment={activeCausalSegment}
             onHoverSegment={setHoveredSegment}
-            onPick={(die) => select(die.key)}
+            onPick={selectDie}
+            onPatch={onPatch}
+            onOpenSettings={openDrawer}
           />
           <div className="wb2-stage" data-docked={withDrawer}>
             {drawer && (
@@ -675,9 +723,10 @@ export function DeploymentStage(props: Props) {
                 <ResolvedModelImportDrawer
                   report={report}
                   onClose={() => open(false)}
-                  onSettings={onSettings}
+                  onSettings={() => openDrawer({ tab: "model", pool: activeSettingsPool })}
                   onImport={(input) => {
                     select("");
+                    setPreferredRole("prefill");
                     props.onImport(input);
                   }}
                 />
@@ -687,7 +736,7 @@ export function DeploymentStage(props: Props) {
               plan={plan}
               selected={selected}
               causalSegment={activeCausalSegment}
-              onPick={(die) => select(die.key)}
+              onPick={selectDie}
               onPatch={onPatch}
               night={night}
             />

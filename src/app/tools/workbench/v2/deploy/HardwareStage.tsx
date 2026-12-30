@@ -17,8 +17,17 @@ import {
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
 import { formatPrecisionLabel } from "../../workbenchDeployBridge";
+import {
+  getLoadedDeploymentScene,
+  hasDeploymentSceneLoadFailed,
+  hasWebGL2Support,
+  preloadDeploymentScene,
+} from "../scene/deploymentSceneLoader";
 import type { DeploymentScene } from "../scene/mountDeploymentScene";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const CANVAS_ARIA_LABEL = "物理部署三维剖面，拖动旋转，滚轮缩放，左栏按分片选择";
 
 interface Props {
   plan: DeploymentPlanSnapshot;
@@ -141,36 +150,51 @@ function Elevation({
 }
 
 export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSegment = null }: Props) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  if (
+    typeof window !== "undefined" &&
+    import.meta.env.MODE !== "test" &&
+    hasWebGL2Support() &&
+    !getLoadedDeploymentScene() &&
+    !hasDeploymentSceneLoadFailed()
+  ) {
+    throw preloadDeploymentScene().catch(() => null);
+  }
+  const hardwareRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scene = useRef<DeploymentScene | null>(null);
   const leaderGeomRef = useRef<CachedLeaderGeometry | null>(null);
+  const lastLeaderEndRef = useRef<Point | null>(null);
   const geomDirtyRef = useRef(true);
-  const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
+  const appliedRef = useRef<{
+    plan: DeploymentPlanSnapshot;
+    night: boolean;
+    selectedKey: string;
+    causalSegment: HbmCausalSegment | null;
+  } | null>(null);
+  const [mode, setMode] = useState<"loading" | "webgl" | "fallback">(() => {
+    if (typeof window !== "undefined" && (!hasWebGL2Support() || hasDeploymentSceneLoadFailed())) {
+      return "fallback";
+    }
+    return "loading";
+  });
   const latest = useRef({ plan, night, onPick, selected, causalSegment });
-  useLayoutEffect(() => {
-    const node = canvas.current;
-    if (!node || mode === "fallback" || plan.hosts.length === 0 || !selected.key) return;
-    geomDirtyRef.current = true;
-    leaderGeomRef.current = measureLeaderGeometry(node);
-    geomDirtyRef.current = false;
-  }, [plan.hosts.length, selected.key, mode]);
-  useEffect(() => {
-    latest.current = { plan, night, onPick, selected, causalSegment };
-    scene.current?.update(plan, night);
-    scene.current?.select(selected.key);
-    scene.current?.highlightSegment?.(causalSegment);
-  }, [plan, night, onPick, selected, causalSegment]);
-  useLayoutEffect(() => {
-    const node = canvas.current!;
-    const root = node.closest<HTMLElement>(".wb2-deploy");
-    const markGeomDirty = () => {
+  latest.current = { plan, night, onPick, selected, causalSegment };
+
+  useIsomorphicLayoutEffect(() => {
+    const stageEl = hardwareRef.current;
+    if (!stageEl) return;
+    const root = stageEl.closest<HTMLElement>(".wb2-deploy");
+    const syncDirtyLeader = () => {
       geomDirtyRef.current = true;
+      const node = canvasRef.current;
+      const end = lastLeaderEndRef.current;
+      if (node && end) {
+        leaderGeomRef.current = measureLeaderGeometry(node);
+        geomDirtyRef.current = false;
+        drawLeaderWithGeometry(leaderGeomRef.current, end);
+      }
     };
-    const refreshGeom = () => {
-      leaderGeomRef.current = measureLeaderGeometry(node);
-      geomDirtyRef.current = false;
-    };
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(markGeomDirty) : null;
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(syncDirtyLeader) : null;
     if (ro && root) {
       ro.observe(root);
       const treeEl = root.querySelector<HTMLElement>(".wb2-tree");
@@ -178,66 +202,152 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
       const controlsEl = root.querySelector<HTMLElement>(".wb2-controls");
       if (controlsEl) ro.observe(controlsEl);
     }
-    const mo = typeof MutationObserver === "function" && root ? new MutationObserver(markGeomDirty) : null;
+    const mo =
+      typeof MutationObserver === "function" && root
+        ? new MutationObserver((records) => {
+            const relevant = records.some((rec) => {
+              const t = rec.target instanceof Element ? rec.target : null;
+              return !t || (!t.closest(".wb2-labels") && !t.closest(".wb2-leader"));
+            });
+            if (relevant) syncDirtyLeader();
+          })
+        : null;
     if (mo && root) {
       mo.observe(root, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["class", "hidden", "data-open"],
+        attributeFilter: ["class", "data-open", "data-docked"],
       });
     }
     const treeEl = root?.querySelector<HTMLElement>(".wb2-tree") ?? null;
-    treeEl?.addEventListener("scroll", markGeomDirty, { passive: true });
-    let stopped = false;
-    async function start() {
-      if (typeof window.WebGL2RenderingContext !== "function") {
-        setMode("fallback");
-        return;
-      }
-      const { mountDeploymentScene } = await import("../scene/mountDeploymentScene");
-      if (stopped) return;
-      refreshGeom();
-      const current = mountDeploymentScene(node, {
-        onPick: (die) => latest.current.onPick(die),
-        onFrame: (p) => {
-          if (!leaderGeomRef.current || geomDirtyRef.current) {
-            leaderGeomRef.current = measureLeaderGeometry(node);
-            geomDirtyRef.current = false;
-          }
-          drawLeaderWithGeometry(leaderGeomRef.current, p);
-        },
-        onContext: (ok) => setMode(ok ? "webgl" : "fallback"),
-      });
-      scene.current = current;
-      current.update(latest.current.plan, latest.current.night);
-      current.select(latest.current.selected.key);
-      current.highlightSegment?.(latest.current.causalSegment);
-    }
-    void start().catch((error) => {
-      if (stopped) return;
-      console.warn("部署舞台已切换至正视图", error);
-      scene.current?.dispose();
-      scene.current = null;
+    treeEl?.addEventListener("scroll", syncDirtyLeader, { passive: true });
+    if (!hasWebGL2Support()) {
       setMode("fallback");
-    });
+      return () => {
+        ro?.disconnect();
+        mo?.disconnect();
+        treeEl?.removeEventListener("scroll", syncDirtyLeader);
+      };
+    }
+    let stopped = false;
+    let mountedCanvas: HTMLCanvasElement | null = null;
+    let currentScene: DeploymentScene | null = null;
+
+    const mountWithFactory = (
+      factory: typeof import("../scene/mountDeploymentScene").mountDeploymentScene,
+    ) => {
+      if (stopped) return;
+      const node = document.createElement("canvas");
+      node.dataset.testid = "wb2-canvas";
+      node.setAttribute("aria-label", CANVAS_ARIA_LABEL);
+      stageEl.appendChild(node);
+      mountedCanvas = node;
+      canvasRef.current = node;
+      try {
+        leaderGeomRef.current = measureLeaderGeometry(node);
+        geomDirtyRef.current = false;
+        const inst = factory(node, {
+          onPick: (die) => latest.current.onPick(die),
+          onFrame: (p) => {
+            lastLeaderEndRef.current = p;
+            if (!leaderGeomRef.current || geomDirtyRef.current) {
+              leaderGeomRef.current = measureLeaderGeometry(node);
+              geomDirtyRef.current = false;
+            }
+            drawLeaderWithGeometry(leaderGeomRef.current, p);
+          },
+          onContext: (ok) => {
+            if (!stopped) setMode(ok ? "webgl" : "fallback");
+          },
+        });
+        currentScene = inst;
+        scene.current = inst;
+        const snap = latest.current;
+        inst.update(snap.plan, snap.night);
+        inst.select(snap.selected.key);
+        inst.highlightSegment?.(snap.causalSegment);
+        appliedRef.current = {
+          plan: snap.plan,
+          night: snap.night,
+          selectedKey: snap.selected.key,
+          causalSegment: snap.causalSegment,
+        };
+        inst.flush();
+      } catch (error) {
+        console.warn("部署舞台已切换至正视图", error);
+        currentScene?.dispose();
+        currentScene = null;
+        if (scene.current) scene.current = null;
+        appliedRef.current = null;
+        node.remove();
+        mountedCanvas = null;
+        if (canvasRef.current === node) canvasRef.current = null;
+        if (!stopped) setMode("fallback");
+      }
+    };
+
+    const cachedFactory = getLoadedDeploymentScene();
+    if (cachedFactory) {
+      mountWithFactory(cachedFactory);
+    } else {
+      void preloadDeploymentScene()
+        .then((factory) => mountWithFactory(factory))
+        .catch((error) => {
+          if (stopped) return;
+          console.warn("部署舞台已切换至正视图", error);
+          setMode("fallback");
+        });
+    }
+
     return () => {
       stopped = true;
       ro?.disconnect();
       mo?.disconnect();
-      treeEl?.removeEventListener("scroll", markGeomDirty);
+      treeEl?.removeEventListener("scroll", syncDirtyLeader);
       leaderGeomRef.current = null;
+      lastLeaderEndRef.current = null;
       geomDirtyRef.current = true;
-      scene.current?.dispose();
-      scene.current = null;
+      appliedRef.current = null;
+      if (scene.current === currentScene) scene.current = null;
+      currentScene?.dispose();
+      currentScene = null;
+      if (mountedCanvas) {
+        if (canvasRef.current === mountedCanvas) canvasRef.current = null;
+        mountedCanvas.remove();
+        mountedCanvas = null;
+      }
     };
   }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    const inst = scene.current;
+    const node = canvasRef.current;
+    if (!inst || !node || mode === "fallback") return;
+    const prev = appliedRef.current;
+    const planOrThemeChanged = !prev || prev.plan !== plan || prev.night !== night;
+    const selChanged = !prev || prev.selectedKey !== selected.key;
+    const segChanged = !prev || prev.causalSegment !== causalSegment;
+    if (!planOrThemeChanged && !selChanged && !segChanged) return;
+    geomDirtyRef.current = true;
+    if (planOrThemeChanged) inst.update(plan, night);
+    if (planOrThemeChanged || selChanged) inst.select(selected.key);
+    if (planOrThemeChanged || segChanged) inst.highlightSegment?.(causalSegment);
+    appliedRef.current = {
+      plan,
+      night,
+      selectedKey: selected.key,
+      causalSegment,
+    };
+    inst.flush();
+  }, [plan, night, selected.key, causalSegment, mode]);
   const pd = plan.config.topology === "pd";
   const single = plan.hosts.length === 1;
   const host = plan.hosts.find((h) => h.id === selected.physicalHostId)!;
   const links = plan.links.some((l) => l.from === host.id || l.to === host.id);
   return (
     <div
+      ref={hardwareRef}
       className="wb2-hardware"
       data-testid="wb2-hardware"
       data-mode={mode}
@@ -282,6 +392,9 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
         const dpChoices = [...new Set([1, 2, 4, role.dpSize])].sort((a, b) => a - b);
         const instChoices = [...new Set([1, 2, 3, 4, role.instanceCount])].sort((a, b) => a - b);
         const poolRoleKey = isDecodeRole ? "decode" : "prefill";
+        const poolPcp = isDecodeRole
+          ? (plan.config.decodePcpSize ?? plan.config.pcpSize)
+          : plan.config.pcpSize;
         return (
           <section key={role.role} className={`wb2-host-group is-${role.role}`} data-linked={cross}>
             <div className="wb2-host-group-head">
@@ -319,7 +432,11 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     }
                   >
                     {tpChoices.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== role.tpSize && n * role.dpSize * poolPcp * role.ppSize > 128}
+                      >
                         TP{n}
                       </option>
                     ))}
@@ -332,7 +449,11 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     }
                   >
                     {dpChoices.map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={n !== role.dpSize && role.tpSize * n * poolPcp * role.ppSize > 128}
+                      >
                         DP{n}
                       </option>
                     ))}
@@ -407,7 +528,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     </button>
                   )}
                   <div data-host={h.id}>
-                    {mode !== "webgl" && (
+                    {mode === "fallback" && (
                       <Elevation host={h} selected={selected} causalSegment={causalSegment} onPick={onPick} />
                     )}
                   </div>
@@ -475,11 +596,6 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
           </section>
         );
       })}
-      <canvas
-        ref={canvas}
-        aria-label="物理部署三维剖面，拖动旋转，滚轮缩放，左栏按分片选择"
-        data-testid="wb2-canvas"
-      />
       {plan.hosts.map((h) => (
         <div className="wb2-labels" key={h.id} data-card-labels={h.id} hidden={h.id !== host.id}>
           {[...new Set(h.dies.map((d) => d.cardIndex))].map((card) => {
@@ -533,9 +649,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
           </button>
         ) : mode === "fallback" ? (
           "正视图 · WebGL 不可用"
-        ) : (
-          "载入三维剖面…"
-        )}
+        ) : null}
       </div>
       <span className="wb2-sr" aria-live="polite">
         {pd ? host.label : "混部"} · Rank {selected.rank}

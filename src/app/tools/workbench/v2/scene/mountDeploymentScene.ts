@@ -20,6 +20,7 @@ export interface DeploymentScene {
   update: (plan: DeploymentPlanSnapshot, night: boolean) => void;
   select: (key: string) => void;
   highlightSegment?: (segment: HbmCausalSegment | null) => void;
+  flush: () => void;
   reset: () => void;
   dispose: () => void;
 }
@@ -60,7 +61,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     canvas.dataset.textures = String(renderer.info.memory.textures);
     canvas.dataset.disposed = String(disposed);
   }
-  const stage = canvas.parentElement!;
+  const stage = canvas.closest<HTMLElement>(".wb2-hardware") ?? canvas.parentElement!;
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
@@ -105,9 +106,14 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   let frame = 0,
     disposed = false,
     lost = false,
-    visible = true;
+    visible = true,
+    contextReady = false;
   let width = 1,
-    height = 1;
+    height = 1,
+    appliedWidth = 0,
+    appliedHeight = 0,
+    appliedPixelRatio = 0,
+    lastLayoutSig = "";
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
   const origin = new T.Vector3(),
@@ -120,7 +126,16 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   function invalidate() {
     if (!frame && !disposed && !lost && visible && !document.hidden) frame = requestAnimationFrame(draw);
   }
-  function reset() {
+  function flush() {
+    if (disposed || lost) return;
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    if (!visible || document.hidden) return;
+    draw(performance.now());
+  }
+  function reset(schedule = true) {
     const single = views.length === 1;
     const azimuth = lowBack ? 0 : single ? -0.052 : -0.69;
     // Drop residual orbit inertia before restoring the canonical pose.
@@ -139,21 +154,36 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     camera.updateProjectionMatrix();
     controls.target.set(0, 0, 0);
     controls.update();
-    invalidate();
+    if (schedule) invalidate();
   }
-  function resize() {
-    if (disposed) return;
-    width = Math.max(1, canvas.clientWidth);
-    height = Math.max(1, canvas.clientHeight);
-    pixelRatio = Math.min(devicePixelRatio || 1, 2.5);
-    renderer.setPixelRatio(pixelRatio);
-    renderer.setSize(width, height, false);
+  function syncLayout(): boolean {
+    if (disposed) return false;
+    const nextWidth = Math.max(1, canvas.clientWidth);
+    const nextHeight = Math.max(1, canvas.clientHeight);
+    const nextPixelRatio = Math.min(devicePixelRatio || 1, 2.5);
+    const bufferChanged =
+      nextWidth !== appliedWidth || nextHeight !== appliedHeight || nextPixelRatio !== appliedPixelRatio;
+    width = nextWidth;
+    height = nextHeight;
+    pixelRatio = nextPixelRatio;
+    if (bufferChanged) {
+      appliedWidth = nextWidth;
+      appliedHeight = nextHeight;
+      appliedPixelRatio = nextPixelRatio;
+      if (typeof renderer.setDrawingBufferSize === "function") {
+        renderer.setDrawingBufferSize(nextWidth, nextHeight, nextPixelRatio);
+      } else {
+        if (renderer.getPixelRatio() !== nextPixelRatio) renderer.setPixelRatio(nextPixelRatio);
+        renderer.setSize(nextWidth, nextHeight, false);
+      }
+    }
     camera.left = -width / 2;
     camera.right = width / 2;
     camera.top = height / 2;
     camera.bottom = -height / 2;
     camera.updateProjectionMatrix();
     const stageRect = canvas.getBoundingClientRect();
+    const sigParts: string[] = [`${width}x${height}@${pixelRatio}`];
     for (const view of views) {
       const slot = stage.querySelector<HTMLElement>(`[data-host="${view.root.name}"]`);
       if (!slot) continue;
@@ -177,17 +207,24 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
           (box.top - stageRect.top + box.height / 2) -
           ((lowBack ? 1.64 : 1.52) + maxOverflow / 2) * scale,
       };
+      sigParts.push(
+        `${view.root.name}:${view.scale.toFixed(3)}:${view.center.x.toFixed(2)}:${view.center.y.toFixed(2)}`,
+      );
     }
     const cRect = canvas.getBoundingClientRect();
     cachedObstacles = [...stage.querySelectorAll(".wb2-host-title,.wb2-host-group h3,.wb2-interconnect")].map(
       (n) => {
         const r = n.getBoundingClientRect();
-        return {
+        const item = {
           left: r.left - cRect.left,
           right: r.right - cRect.left,
           top: r.top - cRect.top,
           bottom: r.bottom - cRect.top,
         };
+        sigParts.push(
+          `o:${item.left.toFixed(1)},${item.top.toFixed(1)},${item.right.toFixed(1)},${item.bottom.toFixed(1)}`,
+        );
+        return item;
       },
     );
     cachedHostCells = new Map();
@@ -203,9 +240,22 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
         });
       }
     }
-    cachedLabelSizes = new WeakMap();
-    cachedDieLabelSizes = new WeakMap();
-    invalidate();
+    const nextSig = sigParts.join("|");
+    const layoutChanged = nextSig !== lastLayoutSig;
+    if (layoutChanged) {
+      lastLayoutSig = nextSig;
+      cachedLabelSizes = new WeakMap();
+      cachedDieLabelSizes = new WeakMap();
+    }
+    return bufferChanged || layoutChanged;
+  }
+  function resize() {
+    if (disposed) return;
+    if (syncLayout()) {
+      // Repaint synchronously when ResizeObserver modifies buffer or slot layout so a wiped canvas never flashes blank.
+      if (views.length > 0) flush();
+      else invalidate();
+    }
   }
   function draw(now: number) {
     frame = 0;
@@ -518,6 +568,10 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     canvas.dataset.frame = String(renderer.info.render.frame);
     canvas.dataset.renderer = "webgl";
     if (leader) options.onFrame(leader);
+    if (!contextReady) {
+      contextReady = true;
+      options.onContext(true);
+    }
     if (moving && controls.enableDamping) invalidate();
   }
   function applyCausalSegmentHighlight(seg: HbmCausalSegment | null) {
@@ -650,9 +704,9 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
         links.push({ a, b, pipe, offset });
       }
     }
-    if (recenter) reset();
-    resize();
-    options.onContext(true);
+    if (recenter) reset(false);
+    syncLayout();
+    invalidate();
   }
   function pick(e: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
@@ -691,12 +745,17 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   const onLost = (e: Event) => {
     e.preventDefault();
     lost = true;
+    contextReady = false;
     canvas.dataset.renderer = "lost";
     options.onContext(false);
   };
   const onRestore = () => {
     if (disposed || !plan) return;
     lost = false;
+    appliedWidth = 0;
+    appliedHeight = 0;
+    appliedPixelRatio = 0;
+    lastLayoutSig = "";
     env.dispose();
     env = environment(renderer);
     const previous = plan;
@@ -704,40 +763,68 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     lastGeometryKey = "";
     material = undefined;
     update(previous, night);
+    flush();
   };
   const abort = new AbortController();
   const listeners = { signal: abort.signal };
-  canvas.addEventListener("pointerdown", onDown, listeners);
-  canvas.addEventListener("pointerup", onUp, listeners);
-  canvas.addEventListener("pointermove", onMove, listeners);
-  canvas.addEventListener("pointerleave", onLeave, listeners);
-  canvas.addEventListener("webglcontextlost", onLost, listeners);
-  canvas.addEventListener("webglcontextrestored", onRestore, listeners);
-  const onScroll = (e: Event) => {
-    const target = e.target;
-    if (target instanceof Element && target.closest(".wb25-drawer, .wb2-drawer, dialog")) {
-      return;
-    }
-    invalidate();
+  let size: ResizeObserver | null = null;
+  let intersection: IntersectionObserver | null = null;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    abort.abort();
+    size?.disconnect();
+    intersection?.disconnect();
+    controls.removeEventListener("change", invalidate);
+    controls.dispose();
+    cancelAnimationFrame(frame);
+    clearScene();
+    env.dispose();
+    renderer.dispose();
+    recordResources();
+    if (!lost) renderer.forceContextLoss();
   };
-  document.addEventListener("visibilitychange", invalidate, listeners);
-  window.addEventListener("scroll", onScroll, { ...listeners, capture: true });
-  controls.addEventListener("change", invalidate);
-  const size = new ResizeObserver(resize);
-  size.observe(canvas);
-  size.observe(stage.closest(".wb2-deploy")!);
-  const intersection = new IntersectionObserver((entries) => {
-    visible = !!entries[0]?.isIntersecting;
-    invalidate();
-  });
-  intersection.observe(canvas);
-  if (typeof document !== "undefined" && "fonts" in document && document.fonts?.ready) {
-    void document.fonts.ready.then(() => {
-      if (disposed) return;
-      cachedLabelSizes = new WeakMap();
-      cachedDieLabelSizes = new WeakMap();
+  try {
+    canvas.addEventListener("pointerdown", onDown, listeners);
+    canvas.addEventListener("pointerup", onUp, listeners);
+    canvas.addEventListener("pointermove", onMove, listeners);
+    canvas.addEventListener("pointerleave", onLeave, listeners);
+    canvas.addEventListener("webglcontextlost", onLost, listeners);
+    canvas.addEventListener("webglcontextrestored", onRestore, listeners);
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (target instanceof Element && target.closest(".wb25-drawer, .wb2-drawer, dialog")) {
+        return;
+      }
       invalidate();
-    });
+    };
+    document.addEventListener("visibilitychange", invalidate, listeners);
+    window.addEventListener("scroll", onScroll, { ...listeners, capture: true });
+    controls.addEventListener("change", invalidate);
+    if (typeof ResizeObserver === "function") {
+      size = new ResizeObserver(resize);
+      size.observe(canvas);
+      const deployRoot = stage.closest(".wb2-deploy");
+      if (deployRoot) size.observe(deployRoot);
+    }
+    if (typeof IntersectionObserver === "function") {
+      intersection = new IntersectionObserver((entries) => {
+        visible = !!entries[0]?.isIntersecting;
+        invalidate();
+      });
+      intersection.observe(canvas);
+    }
+    if (typeof document !== "undefined" && "fonts" in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (disposed) return;
+        cachedLabelSizes = new WeakMap();
+        cachedDieLabelSizes = new WeakMap();
+        invalidate();
+      });
+    }
+  } catch (error) {
+    dispose();
+    throw error;
   }
   return {
     update,
@@ -752,20 +839,8 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       applyCausalSegmentHighlight(segment);
       invalidate();
     },
-    reset,
-    dispose() {
-      disposed = true;
-      abort.abort();
-      size.disconnect();
-      intersection.disconnect();
-      controls.removeEventListener("change", invalidate);
-      controls.dispose();
-      cancelAnimationFrame(frame);
-      clearScene();
-      env.dispose();
-      renderer.dispose();
-      recordResources();
-      if (!lost) renderer.forceContextLoss();
-    },
+    flush,
+    reset: () => reset(true),
+    dispose,
   };
 }

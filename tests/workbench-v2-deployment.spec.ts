@@ -148,6 +148,58 @@ test("1B 拖放与粘贴、脚本覆盖、未知项、OOM 预览与回滚", asyn
   expect(errors).toEqual([]);
 });
 
+test("左栏部署快捷控制区 · 混部原地调参、双池独立隔离、抽屉池同步及脚本直达", async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/tools");
+
+  const quick = page.getByTestId("wb2-tree-quick-controls");
+  await expect(quick).toBeVisible();
+  await expect(quick).toContainText("P 池");
+
+  // Select Decode pool + a 2nd-node Decode die (EP31), then shrink TP16 -> TP8:
+  // active logical pool must remain D 池 (never fall back to Prefill P01), and P 池 stays untouched
+  await page.getByTestId("wb25-pool-decode").click();
+  await expect(quick).toContainText("D 池");
+  await page.getByTestId("wb2-ep31").click();
+  await page.getByTestId("wb2-tree-tp-select").selectOption("8");
+  await expect(quick).toContainText("D 池");
+  await expect(page.getByTestId("wb25-pool-decode")).toContainText("TP8");
+  await expect(page.getByTestId("wb25-pool-prefill")).toContainText("TP16");
+
+  // Clicking 参数 from left rail opens SettingsDrawer pre-focused on Decode pool
+  await page.getByTestId("wb2-tree-open-settings").click();
+  await expect(page.getByTestId("wb25-settings-drawer")).toBeVisible();
+  await expect(page.getByTestId("wb25-edit-pool-decode")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("wb2-tree-open-settings")).toBeFocused();
+
+  // Clicking 脚本 opens import tab and focuses startup script textarea directly
+  await page.getByTestId("wb2-tree-open-script").click();
+  await expect(page.getByTestId("wb25-drawer-import-panel")).toBeVisible();
+  await expect(page.getByTestId("wb25-script-textarea")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("wb2-tree-open-script")).toBeFocused();
+
+  // Switch to Mixed mode -> left rail provides 1-click TP/DP/PP/EP/card/version controls, caps >128-rank options, and reverts cleanly
+  await page.getByTestId("wb2-mixed").click();
+  await expect(quick).toContainText("混部");
+  await page.getByTestId("wb2-tree-tp-select").selectOption("8");
+  await expect(page.getByTestId("wb2-ruler-mixed")).toContainText("TP8");
+  await page.getByTestId("wb2-tree-dp-select").selectOption("4");
+  await page.getByTestId("wb2-tree-pp-select").selectOption("4");
+  await expect(page.getByTestId("wb2-tree-tp-select").locator('option[value="16"]')).toBeDisabled();
+  await page.getByTestId("wb2-tree-version-select").selectOption("main");
+  await expect(page.getByTestId("wb2-tree-version-select")).toHaveValue("main");
+  await page.getByTestId("wb2-tree-open-settings").click();
+  await expect(page.getByTestId("wb25-version-select")).toHaveValue("main");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("wb25-revert-b").click();
+  await expect(page.getByTestId("wb2-ruler-decode")).toContainText("EP32");
+  await assertNoHorizontalOverflow(page, "left-quick-controls@1440");
+  expect(errors).toEqual([]);
+});
+
 test("独立硬件页与退役深链统一安全回落到 v25 推理工作台", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.goto("/#/tools");

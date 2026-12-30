@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { startTransition, useCallback, useRef } from "react";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
 import type { Job } from "../../../../../sim/pareto/a3/events";
@@ -20,8 +20,14 @@ import type {
 import type { VersionProvenance } from "../../../../../sim/rules/versionNormalization";
 import type { ExperimentActions } from "../../v2/ExperimentMenu";
 import {
+  getLoadedDeploymentScene,
+  hasDeploymentSceneLoadFailed,
+  hasWebGL2Support,
+} from "../../v2/scene/deploymentSceneLoader";
+import {
   buildCleanTopologySwitchOverrides,
   buildPdGatewayAbOverrides,
+  checkWorkbenchDeploymentBounds,
   evaluateWorkbenchDeployment,
   extractCleanPdPoolOverrides,
 } from "../../workbenchDeployBridge";
@@ -146,6 +152,20 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     (nextStage: "deploy" | "live") => {
       if (restoreState.kind === "unrecoverable") return;
       if (nextStage === "live" && !canEnterLiveFromDeploy) return;
+      if (
+        nextStage === "deploy" &&
+        typeof window !== "undefined" &&
+        import.meta.env.MODE !== "test" &&
+        hasWebGL2Support() &&
+        !getLoadedDeploymentScene() &&
+        !hasDeploymentSceneLoadFailed()
+      ) {
+        startTransition(() => {
+          setStage(nextStage);
+          syncUrl({ stage: nextStage }, "push");
+        });
+        return;
+      }
       setStage(nextStage);
       syncUrl({ stage: nextStage }, "push");
     },
@@ -160,8 +180,6 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
 
   const handlePatchDraftB = useCallback(
     (patch: Partial<WorkbenchConfigOverrides>) => {
-      setImportedAisBench(null);
-      setActiveRecipe(null);
       const prevBase = overridesB ?? overridesA;
       const rawMerged = { ...prevBase, ...patch } as Record<string, unknown>;
       for (const [k, v] of Object.entries(patch)) {
@@ -169,6 +187,19 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       }
       const merged = rawMerged as WorkbenchConfigOverrides;
       const nextB = areOverridesEqual(overridesA, merged) ? null : merged;
+      if (
+        nextB !== null &&
+        (validateDeploymentBounds(nextB) !== null ||
+          checkWorkbenchDeploymentBounds({
+            model: modelInput,
+            scriptText,
+            overrides: nextB,
+          }) !== null)
+      ) {
+        return;
+      }
+      setImportedAisBench(null);
+      setActiveRecipe(null);
       let accepted = acceptTightBudgetRisk;
       if (acceptTightBudgetRisk && nextB !== null && validateDeploymentBounds(nextB) === null) {
         try {

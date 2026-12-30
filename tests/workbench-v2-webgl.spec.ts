@@ -190,6 +190,114 @@ test("1B 两个 Die 独立射线拾取、实物溢出笼、修复和重建", asy
   expect(errors).toEqual([]);
 });
 
+test("首帧零闪烁契约 · 首次进入、切幕返回与昼夜切换均零正视图占位闪烁且同帧同步", async ({ page }) => {
+  const errors = attachErrorCollector(page);
+  await page.setViewportSize({ width: 1672, height: 941 });
+  await page.addInitScript(() => {
+    type FrameSample = {
+      hasDeploy: boolean;
+      hwMode: string | null;
+      elevs: number;
+      triangles: number;
+      canvasNight: string | null;
+      docTheme: string;
+      leaderLen: number;
+      untransformedLabels: number;
+    };
+    const samples: FrameSample[] = [];
+    let remaining = 240;
+    let rafId = 0;
+    function record() {
+      rafId = 0;
+      const deploy = document.querySelector('[data-testid="wb2-deployment"]');
+      const hw = document.querySelector('[data-testid="wb2-hardware"]');
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="wb2-canvas"]');
+      const elevs = document.querySelectorAll(".wb2-elevation").length;
+      const leaderLen = document.querySelector("[data-leader-line]")?.getAttribute("d")?.length ?? 0;
+      const labels = [...document.querySelectorAll<HTMLElement>(".wb2-labels span")].filter(
+        (s) => !s.hidden && !s.parentElement?.hidden && getComputedStyle(s).visibility !== "hidden",
+      );
+      samples.push({
+        hasDeploy: !!deploy,
+        hwMode: hw?.getAttribute("data-mode") ?? null,
+        elevs,
+        triangles: canvas ? Number(canvas.dataset.triangles ?? 0) : 0,
+        canvasNight: canvas?.dataset.night ?? null,
+        docTheme: document.documentElement.dataset.theme ?? "porcelain",
+        leaderLen,
+        untransformedLabels: labels.filter((s) => !s.style.transform).length,
+      });
+      if (--remaining > 0) rafId = requestAnimationFrame(record);
+    }
+    rafId = requestAnimationFrame(record);
+    Object.assign(window, {
+      __wbGetSamples: () => samples.slice(),
+      __wbResetSamples: () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        samples.length = 0;
+        remaining = 180;
+        rafId = requestAnimationFrame(record);
+      },
+    });
+  });
+
+  await page.goto("/#/tools");
+  const canvas = page.getByTestId("wb2-canvas");
+  await expect(canvas).toHaveAttribute("data-renderer", "webgl");
+  await verifyProjection(page, "zero-flash cold entry");
+
+  type Sample = {
+    hasDeploy: boolean;
+    hwMode: string | null;
+    elevs: number;
+    triangles: number;
+    canvasNight: string | null;
+    docTheme: string;
+    leaderLen: number;
+    untransformedLabels: number;
+  };
+  const readSamples = () =>
+    page.evaluate(() => (window as unknown as { __wbGetSamples: () => Sample[] }).__wbGetSamples());
+  const resetSamples = () =>
+    page.evaluate(() => (window as unknown as { __wbResetSamples: () => void }).__wbResetSamples());
+
+  const coldDeployFrames = (await readSamples()).filter((f) => f.hasDeploy);
+  expect(coldDeployFrames.length).toBeGreaterThan(0);
+  for (const f of coldDeployFrames) {
+    expect(f.elevs).toBe(0);
+    expect(f.hwMode).toBe("webgl");
+    expect(f.triangles).toBeGreaterThan(0);
+    expect(f.leaderLen).toBeGreaterThan(0);
+    expect(f.untransformedLabels).toBe(0);
+  }
+
+  // Act 01 -> Act 02 -> Act 01 round-trip must mount WebGL synchronously on Frame 1 with zero Elevation flash
+  await page.getByTestId("wb25-tab-live").click();
+  await expect(page.getByTestId("wb2-pd-flow")).toBeVisible({ timeout: 30000 });
+  await resetSamples();
+  await page.getByTestId("wb25-tab-deploy").click();
+  await expect(canvas).toHaveAttribute("data-renderer", "webgl");
+  const tabDeployFrames = (await readSamples()).filter((f) => f.hasDeploy);
+  expect(tabDeployFrames.length).toBeGreaterThan(0);
+  for (const f of tabDeployFrames) {
+    expect(f.elevs).toBe(0);
+    expect(f.hwMode).toBe("webgl");
+    expect(f.triangles).toBeGreaterThan(0);
+    expect(f.leaderLen).toBeGreaterThan(0);
+  }
+
+  // Theme toggle Porcelain <-> Basalt must update DOM theme and WebGL night lighting in the exact same frame
+  await resetSamples();
+  await setThemeMode(page, "basalt");
+  await expect(canvas).toHaveAttribute("data-night", "true");
+  await setThemeMode(page, "porcelain");
+  await expect(canvas).toHaveAttribute("data-night", "false");
+  for (const f of (await readSamples()).filter((s) => s.hasDeploy)) {
+    expect(f.canvasNight).toBe(String(f.docTheme === "basalt"));
+  }
+  expect(errors).toEqual([]);
+});
+
 test("WebGL 不可用时仍可用正视图与分片树完成选卡", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.addInitScript(() =>

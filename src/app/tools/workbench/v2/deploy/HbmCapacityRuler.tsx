@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { blocksAtLength } from "@/sim/modelspec/kvAdmission";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import type { DeploymentDie, DeploymentHost } from "@/sim/pareto/a3/workbenchSnapshots";
 import { HBM_RULER_HEIGHT, placeRulerLabels, rulerSegments } from "@/viz2d/workbench/v2/rulerGeometry";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 import { parallelLabel } from "./ModelParallelTree";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 const gib = (n: number) => (n / GIB).toFixed(2);
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -34,9 +36,16 @@ export function HbmCapacityRuler({
   const rootRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [width, resize] = useState(800);
-  useEffect(() => {
-    const node = ref.current!;
-    const observer = new ResizeObserver(() => resize(Math.max(1, node.clientWidth)));
+  useIsomorphicLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const syncWidth = () => {
+      const next = node.clientWidth;
+      if (next > 0) resize((prev) => (prev === next ? prev : next));
+    };
+    syncWidth();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(syncWidth);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
