@@ -30,6 +30,7 @@ const ALLOWED_PRECISIONS = WEIGHT_PRECISION_ID_SET;
 export const DEFAULT_CATALOG_VERSION: AscendTargetVersion = "v0.34.0";
 export const MAX_CUSTOM_CONFIG_BYTES = 1024 * 1024;
 export const MAX_CATALOG_WORKBENCH_URL_CHARS = 3600;
+export const MAX_CATALOG_WORLD_SIZE = 1024;
 const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
 const UNSAFE_ANCHOR_RE = /[\r\n\0/\\]/;
 
@@ -55,6 +56,12 @@ export interface CatalogDeploySettings {
   readonly pcpSize?: number | undefined;
   readonly dcpSize?: number | undefined;
   readonly enableEp: boolean;
+  readonly enableSharedExpertDp?: boolean | undefined;
+  readonly enableEplb?: boolean | undefined;
+  readonly dynamicEplb?: boolean | undefined;
+  readonly numRedundantExperts?: number | undefined;
+  readonly numSpecTokens?: number | undefined;
+  readonly speculativeMethod?: string | undefined;
   readonly cudagraphMode: CudaGraphMode;
   readonly maxCudagraphCaptureSize?: number | undefined;
   readonly useV2ModelRunner?: boolean | undefined;
@@ -106,6 +113,12 @@ function toPoolInput(s: CatalogDeploySettings): PoolDeployInput {
     pcpSize: s.pcpSize ?? 1,
     dcpSize: s.dcpSize ?? 1,
     enableEp: s.enableEp,
+    ...(s.enableSharedExpertDp !== undefined ? { enableSharedExpertDp: s.enableSharedExpertDp } : {}),
+    ...(s.enableEplb !== undefined ? { enableEplb: s.enableEplb } : {}),
+    ...(s.dynamicEplb !== undefined ? { dynamicEplb: s.dynamicEplb } : {}),
+    ...(s.numRedundantExperts !== undefined ? { numRedundantExperts: s.numRedundantExperts } : {}),
+    ...(s.numSpecTokens !== undefined ? { numSpecTokens: s.numSpecTokens } : {}),
+    ...(s.speculativeMethod ? { speculativeConfig: { method: s.speculativeMethod } } : {}),
     gpuMemoryUtilization: 0.9,
     maxModelLen: s.maxModelLen,
     maxNumBatchedTokens: 8192,
@@ -135,6 +148,12 @@ function toDeployInput(m: Model, s: CatalogDeploySettings): DeployPlanInput {
     pcpSize: s.pcpSize ?? 1,
     dcpSize: s.dcpSize ?? 1,
     enableEp: s.enableEp,
+    ...(s.enableSharedExpertDp !== undefined ? { enableSharedExpertDp: s.enableSharedExpertDp } : {}),
+    ...(s.enableEplb !== undefined ? { enableEplb: s.enableEplb } : {}),
+    ...(s.dynamicEplb !== undefined ? { dynamicEplb: s.dynamicEplb } : {}),
+    ...(s.numRedundantExperts !== undefined ? { numRedundantExperts: s.numRedundantExperts } : {}),
+    ...(s.numSpecTokens !== undefined ? { numSpecTokens: s.numSpecTokens } : {}),
+    ...(s.speculativeMethod ? { speculativeConfig: { method: s.speculativeMethod } } : {}),
     gpuMemoryUtilization: 0.9,
     maxModelLen: s.maxModelLen,
     maxNumBatchedTokens: 8192,
@@ -261,7 +280,27 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
   const pcp = parsePositiveInt(params.get("pcp"), 1, 64);
   const dcp = parsePositiveInt(params.get("dcp"), 1, 64);
   const ep = parseBoolParam(params.get("ep"));
+  const sharedExpertDp = parseBoolParam(params.get("sharedExpertDp") ?? params.get("sharedEpDp"));
+  const eplb = parseBoolParam(params.get("eplb"));
+  const dynamicEplb = parseBoolParam(params.get("dynamic"));
+  const redundantExperts = parsePositiveInt(
+    params.get("redundantExperts") ?? params.get("eplbRedundant"),
+    0,
+    4096,
+  );
+  const specTokens = parsePositiveInt(params.get("specTokens"), 0, 64);
+  const rawSpecMethod = params.get("specMethod")?.trim();
+  const specMethod = rawSpecMethod && /^[a-z0-9_-]{1,32}$/i.test(rawSpecMethod) ? rawSpecMethod : undefined;
   const vit = parseBoolParam(params.get("vit"));
+
+  const candTp = tp ?? starter.tpSize;
+  const candPp = pp ?? starter.ppSize;
+  const candDp = dp ?? starter.dpSize;
+  const candPcp = pcp ?? starter.pcpSize ?? 1;
+  const candWorld = candTp * candPp * candDp * candPcp;
+  const withinWorldCap =
+    Number.isSafeInteger(candWorld) && candWorld >= 1 && candWorld <= MAX_CATALOG_WORLD_SIZE;
+
   const settings: CatalogDeploySettings = {
     ...starter,
     ...(kv ? { kvCacheDtype: kv } : {}),
@@ -273,12 +312,18 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
     ...(hcclBuff !== null ? { hcclBuffsizeMiB: hcclBuff } : {}),
     ...(graphMax !== null ? { maxCudagraphCaptureSize: graphMax } : {}),
     ...(v2 !== null ? { useV2ModelRunner: v2 } : {}),
-    ...(tp !== null ? { tpSize: tp } : {}),
-    ...(pp !== null ? { ppSize: pp } : {}),
-    ...(dp !== null ? { dpSize: dp } : {}),
-    ...(pcp !== null ? { pcpSize: pcp } : {}),
+    ...(withinWorldCap && tp !== null ? { tpSize: tp } : {}),
+    ...(withinWorldCap && pp !== null ? { ppSize: pp } : {}),
+    ...(withinWorldCap && dp !== null ? { dpSize: dp } : {}),
+    ...(withinWorldCap && pcp !== null ? { pcpSize: pcp } : {}),
     ...(dcp !== null ? { dcpSize: dcp } : {}),
     ...(ep !== null ? { enableEp: ep } : {}),
+    ...(sharedExpertDp !== null ? { enableSharedExpertDp: sharedExpertDp } : {}),
+    ...(eplb !== null ? { enableEplb: eplb } : {}),
+    ...(dynamicEplb !== null ? { dynamicEplb } : {}),
+    ...(redundantExperts !== null ? { numRedundantExperts: redundantExperts } : {}),
+    ...(specTokens !== null ? { numSpecTokens: specTokens } : {}),
+    ...(specMethod ? { speculativeMethod: specMethod } : {}),
     ...(maxLen !== null ? { maxModelLen: maxLen } : {}),
     ...(vit !== null ? { includeVisionEncoder: vit } : {}),
   };
@@ -382,6 +427,10 @@ export function appendCatalogWorkbenchPlanParams(
   const preservedSpecTokens = parsePositiveInt(preserveParams?.get("specTokens") ?? null, 0, 64);
   if (preservedSpecTokens !== null && preservedSpecTokens > 0) {
     next.set("specTokens", String(preservedSpecTokens));
+  }
+  const preservedSpecMethod = preserveParams?.get("specMethod")?.trim();
+  if (preservedSpecMethod && /^[a-z0-9_-]{1,32}$/i.test(preservedSpecMethod)) {
+    next.set("specMethod", preservedSpecMethod);
   }
   const preservedEager = parseBoolParam(preserveParams?.get("eager") ?? null);
   if (preservedEager !== null && !next.has("eager")) next.set("eager", preservedEager ? "1" : "0");

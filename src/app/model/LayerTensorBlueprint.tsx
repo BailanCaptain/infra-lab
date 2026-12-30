@@ -303,7 +303,7 @@ export function LayerTensorBlueprint({
 
           <button type="button" className="mx-ltb-play-jump" onClick={() => onOpenCompute(selected)}>
             <Play />
-            在计算演示中播放第 {String(selected + 1).padStart(2, "0")} 步
+            在计算演示中定位算子 #{bp.ops[selected]?.ordinal ?? String(selected + 1).padStart(2, "0")}
           </button>
         </div>
       </header>

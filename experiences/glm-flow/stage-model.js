@@ -75,6 +75,15 @@ export function mountGlmModelStage({
   const LI = rawLI >= 0 && rawLI <= N ? rawLI : 3;
   const WB = L.blocks.map(toWorld);
   const B = Object.fromEntries(WB.map((b) => [b.id, b]));
+  const box = (bs) => ({
+    x0: Math.min(...bs.map((b) => b.x0)),
+    x1: Math.max(...bs.map((b) => b.x1)),
+    y0: Math.min(...bs.map((b) => b.y0)),
+    y1: Math.max(...bs.map((b) => b.y1)),
+    z0: Math.min(...bs.map((b) => b.z0)),
+    z1: 0,
+  });
+  const all = box(WB);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -95,7 +104,7 @@ export function mountGlmModelStage({
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
 
-  const viewApi = makeView({ host: stageEl, W, H, camera, controls });
+  const viewApi = makeView({ host: stageEl, W, H, camera, controls, sceneBounds: all });
   const { V, label, labels, place, hideUnderUI, fit, settle, title } = viewApi;
   const look = makeFlowLook({
     px: renderer.getPixelRatio(),
@@ -150,16 +159,7 @@ export function mountGlmModelStage({
     arrowBatch.syncDim(keepA, pageCol, 0.82);
   }
 
-  const box = (bs) => ({
-    x0: Math.min(...bs.map((b) => b.x0)),
-    x1: Math.max(...bs.map((b) => b.x1)),
-    y0: Math.min(...bs.map((b) => b.y0)),
-    y1: Math.max(...bs.map((b) => b.y1)),
-    z0: Math.min(...bs.map((b) => b.z0)),
-    z1: 0,
-  });
   const layerBlocks = (i) => WB.filter((b) => b.layer === i);
-  const all = box(WB);
   const IN = box([
     B.ids,
     B.W_embed,

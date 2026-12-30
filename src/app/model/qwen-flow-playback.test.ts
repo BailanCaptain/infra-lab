@@ -7,7 +7,6 @@ import {
   solvePerspectiveSafeFit,
   syncOrbitDistanceLimits,
   syncPerspectiveClipPlanes,
-  // @ts-expect-error Pure ESM experience module exercised directly for deterministic camera projection verification
 } from "../../../experiences/glm-flow/camera-profiles.js";
 import {
   buildStackLayerPlan,

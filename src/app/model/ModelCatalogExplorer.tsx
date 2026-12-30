@@ -185,6 +185,14 @@ export function ModelCatalogExplorer() {
     params.get("pcp") ?? "",
     params.get("dcp") ?? "",
     params.get("ep") ?? "",
+    params.get("sharedExpertDp") ?? "",
+    params.get("sharedEpDp") ?? "",
+    params.get("eplb") ?? "",
+    params.get("dynamic") ?? "",
+    params.get("redundantExperts") ?? "",
+    params.get("eplbRedundant") ?? "",
+    params.get("specTokens") ?? "",
+    params.get("specMethod") ?? "",
     params.get("vit") ?? "",
   ].join("\0");
   // biome-ignore lint/correctness/useExhaustiveDependencies: deployPlanKey captures every URL parameter read by resolveCatalogDeployPlan so layer/rank changes skip re-evaluating deployment

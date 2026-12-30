@@ -166,11 +166,30 @@ export function syncPerspectiveClipPlanes(camera, target, sceneBounds) {
 }
 
 /**
- * Ensures `OrbitControls` distance limits never clamp telephoto camera distances (`FOV = 8°`)
- * during preset fits, smooth camera animations, or user wheel zoom.
+ * Computes the safe telephoto minimum camera distance floor from the 3D slab depth envelope
+ * (`sceneBounds`) so panning onto any slab and zooming to `controls.minDistance` keeps
+ * `camera.position` outside every matrix `Box3`.
  */
-export function syncOrbitDistanceLimits(controls, fitDistance) {
+export function resolveTelephotoMinDistance(sceneBounds = null, fallbackMin = 96) {
+  const zSpan =
+    sceneBounds &&
+    Number.isFinite(sceneBounds.z0) &&
+    Number.isFinite(sceneBounds.z1)
+      ? Math.abs(sceneBounds.z1 - sceneBounds.z0)
+      : 0;
+  return Math.max(fallbackMin, zSpan * 1.45 + 36);
+}
+
+/**
+ * Ensures `OrbitControls` distance limits never clamp telephoto camera distances (`FOV = 8°`)
+ * during preset fits, smooth camera animations, or user wheel zoom, while keeping `minDistance`
+ * outside the 3D matrix slab depth envelope and `maxDistance` strictly finite.
+ */
+export function syncOrbitDistanceLimits(controls, fitDistance, sceneBounds = null) {
   if (!controls || !Number.isFinite(fitDistance) || fitDistance <= 0) return;
-  controls.minDistance = 16;
-  controls.maxDistance = Math.max(controls.maxDistance || 0, fitDistance * 4.2, 18000);
+  const slabFloor = resolveTelephotoMinDistance(sceneBounds, 96);
+  const depthFloor = Math.max(slabFloor, Math.min(fitDistance * 0.28, 360));
+  controls.minDistance = Math.min(depthFloor, Math.max(64, fitDistance * 0.9));
+  const prevMax = Number.isFinite(controls.maxDistance) ? controls.maxDistance : 0;
+  controls.maxDistance = Math.max(prevMax, fitDistance * 4.2, 18000);
 }

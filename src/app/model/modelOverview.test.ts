@@ -1,10 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { catalog, getCatalogModel } from "../../sim/modelspec/catalog";
+import {
+  resolveTelephotoMinDistance,
+  syncOrbitDistanceLimits,
+} from "../../../experiences/glm-flow/camera-profiles.js";
+import { catalog, describeModel, getCatalogModel } from "../../sim/modelspec/catalog";
 import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
 import { buildLayerGraph } from "../../sim/modelspec/graph";
-import { resolveCatalogDeployPlan } from "./catalogPlanLite";
+import {
+  buildBuiltinCatalogWorkbenchHandoff,
+  MAX_CATALOG_WORLD_SIZE,
+  resolveCatalogDeployPlan,
+} from "./catalogPlanLite";
 import { convTapGrouping, overviewConvGrouping, routeSlotGrouping } from "./layerIdentity";
 import ModelScene from "./ModelScene";
 import {
@@ -243,13 +251,12 @@ describe("Silicon Monograph 2D Blueprint — edge-case accounting & sharding reg
     expect(qwenL0Bp.rankStateBytesPerSeq).toBe(1_067_008);
   });
 
-  it("keeps replicated sparse index bytes separate from sharded KV across TP/DCP and avoids double counting", () => {
-    const minimax = getCatalogModel("minimax-m3-1-flash");
-    if (minimax) {
-      const mmPlan = resolveCatalogDeployPlan(minimax, new URLSearchParams("tp=16&pp=1&dp=1"));
-      const mmL3 = buildLayerTensorBlueprint(minimax, mmPlan, buildLayerGraph(minimax.spec, 3), 3, 0);
-      expect(mmL3.rankKvBytesPerToken).toBe(768);
-    }
+  it("keeps replicated sparse index bytes separate from sharded KV across TP/DCP and honors CED hardware-fixed cache ABI", () => {
+    const minimax = getCatalogModel("minimax-m3.1-flash");
+    expect(minimax).toBeDefined();
+    const mmPlan = resolveCatalogDeployPlan(minimax!, new URLSearchParams("tp=16&pp=1&dp=1"));
+    const mmL3 = buildLayerTensorBlueprint(minimax!, mmPlan, buildLayerGraph(minimax!.spec, 3), 3, 0);
+    expect(mmL3.rankKvBytesPerToken).toBe(768);
 
     const dsv32 = getCatalogModel("deepseek-v3.2")!;
     const dsv32Plan = resolveCatalogDeployPlan(dsv32, new URLSearchParams("tp=16&pp=1&dp=1&dcp=16"));
@@ -257,29 +264,67 @@ describe("Silicon Monograph 2D Blueprint — edge-case accounting & sharding reg
     expect(dsv32L0.rankKvBytesPerToken).toBe(328);
 
     const qwen4 = getCatalogModel("qwen4-35b-a3b");
-    if (qwen4) {
-      const q4Plan = resolveCatalogDeployPlan(qwen4, new URLSearchParams());
-      const q4L3 = buildLayerTensorBlueprint(qwen4, q4Plan, buildLayerGraph(qwen4.spec, 3), 3, 0);
-      const idxOp = q4L3.ops.find((o) => o.id.endsWith(".self_attn.index"));
-      expect(idxOp?.memorySlot?.secondaryLabel).toContain("+64 B/tok");
-    }
+    expect(qwen4).toBeDefined();
+    const q4Plan = resolveCatalogDeployPlan(qwen4!, new URLSearchParams());
+    const q4L3 = buildLayerTensorBlueprint(qwen4!, q4Plan, buildLayerGraph(qwen4!.spec, 3), 3, 0);
+    const idxOp = q4L3.ops.find((o) => o.id.endsWith(".self_attn.index"));
+    expect(idxOp?.memorySlot?.secondaryLabel).toContain("+64 B/tok");
 
+    // DeepSeek-V4.1 CED uses hardware-fixed cache ABI: A3 (even with kv=int8) = 512 + 65 = 577 B/tok; A5 = 160 + 34 = 194 B/tok
     const ds = getCatalogModel("deepseek-v4-1-flash")!;
-    const dsPlan = resolveCatalogDeployPlan(ds, new URLSearchParams());
-    const dsL14 = buildLayerTensorBlueprint(ds, dsPlan, buildLayerGraph(ds.spec, 14), 14, 0);
-    expect(dsL14.rankKvBytesPerToken).toBe(577);
-    const cacheSlot = dsL14.ops.find((o) => o.id.endsWith(".self_attn.cache"))?.memorySlot;
-    const indexSlot = dsL14.ops.find((o) => o.id.endsWith(".self_attn.index"))?.memorySlot;
-    expect(cacheSlot?.secondaryLabel).toContain("512 B");
-    expect(indexSlot?.secondaryLabel).toContain("+65 B/tok");
+    const dsA3Int8Plan = resolveCatalogDeployPlan(ds, new URLSearchParams("card=a3-die64g&kv=int8"));
+    const dsL14A3 = buildLayerTensorBlueprint(ds, dsA3Int8Plan, buildLayerGraph(ds.spec, 14), 14, 0);
+    expect(dsL14A3.rankKvBytesPerToken).toBe(577);
+    expect(dsL14A3.ops.find((o) => o.id.endsWith(".self_attn.cache"))?.memorySlot?.secondaryLabel).toContain(
+      "512 B",
+    );
+    expect(dsL14A3.ops.find((o) => o.id.endsWith(".self_attn.index"))?.memorySlot?.secondaryLabel).toContain(
+      "+65 B/tok",
+    );
+
+    const dsA5Plan = resolveCatalogDeployPlan(ds, new URLSearchParams("card=950dt-128g"));
+    const dsL14A5 = buildLayerTensorBlueprint(ds, dsA5Plan, buildLayerGraph(ds.spec, 14), 14, 0);
+    expect(dsL14A5.rankKvBytesPerToken).toBe(194);
+    expect(dsL14A5.ops.find((o) => o.id.endsWith(".self_attn.cache"))?.memorySlot?.secondaryLabel).toContain(
+      "160 B",
+    );
+    expect(dsL14A5.ops.find((o) => o.id.endsWith(".self_attn.index"))?.memorySlot?.secondaryLabel).toContain(
+      "+34 B/tok",
+    );
+
+    // Pure local SWA layers (e.g. DeepSeek-V4.1 L00) omit global sparse Top-K budget in cross-section & SVG
+    const dsL0Cross = buildActiveLayerCrossSection(ds, buildLayerGraph(ds.spec, 0), 0);
+    expect(dsL0Cross.sparseTopK).toBeNull();
+    const dsL0Html = renderToStaticMarkup(
+      createElement(ModelScene, {
+        m: ds,
+        plan: dsA3Int8Plan,
+        graph: buildLayerGraph(ds.spec, 0),
+        overview: true,
+        layer: 0,
+        selected: 0,
+        rank: 0,
+        expert: null,
+        pick: () => {},
+        onSelectRank: () => {},
+        onOpenLayerView: () => {},
+        onOpenCompute: () => {},
+        onLocateHardware: () => {},
+      }),
+    );
+    expect(dsL0Html).not.toContain("Top ≤");
+    expect(dsL0Html).toContain("滑窗 128");
   });
 
-  it("handles off-stage PP ranks, disabled-EP MoE divisor, DSpark/DFLY draft experts, and exact grouped matrices", () => {
+  it("handles off-stage PP ranks, disabled-EP MoE divisor, DSpark/DFLY draft experts, and exact grouped/KDA/GDN matrices", () => {
     const q30 = getCatalogModel("qwen3-30b-a3b")!;
     const pp2Plan = resolveCatalogDeployPlan(q30, new URLSearchParams("tp=4&pp=2&dp=3&ep=1"));
     const l0OnR4 = buildLayerTensorBlueprint(q30, pp2Plan, buildLayerGraph(q30.spec, 0), 0, 4);
     expect(l0OnR4.rankOnLayerStage).toBe(false);
     expect(l0OnR4.rankKvBytesPerToken).toBe(0);
+    const r4CacheSlot = l0OnR4.ops.find((o) => o.id.endsWith(".self_attn.cache"))?.memorySlot;
+    expect(r4CacheSlot?.secondaryLabel).toContain("R4 不承载本层");
+    expect(r4CacheSlot?.secondaryLabel).toContain("0 B/tok");
     const mapOnR4 = buildRankShardingMap(pp2Plan, 0, 4, null, 16);
     const slotR4 = mapOnR4.visibleCards.flatMap((c) => c.slots).find((s) => s.rank === 4)!;
     expect(slotR4.qShardLabel).toBe("非本层流水段");
@@ -288,6 +333,51 @@ describe("Silicon Monograph 2D Blueprint — edge-case accounting & sharding reg
     const noEpL0 = buildLayerTensorBlueprint(q30, noEpPlan, buildLayerGraph(q30.spec, 0), 0, 0);
     const expOp = noEpL0.ops.find((o) => o.id.endsWith(".mlp.experts"))!;
     expect(expOp.shardBadge).toBe("专家 ÷4");
+
+    // Exact KDA & GDN projection matrices (zero rounded total/H fake matrices)
+    const glm53 = getCatalogModel("glm-5-3-flash")!;
+    const glmL0 = buildLayerTensorBlueprint(
+      glm53,
+      resolveCatalogDeployPlan(glm53, new URLSearchParams()),
+      buildLayerGraph(glm53.spec, 0),
+      0,
+      0,
+    );
+    const glmGate = glmL0.ops.find((o) => o.id.endsWith(".linear_attn.gate"))!;
+    expect(glmGate.matrices.map((mat) => mat.label)).toEqual(["b_proj", "f_a", "f_b", "g_a", "g_b"]);
+    expect(glmGate.matrices.reduce((sum, mat) => sum + mat.rows * mat.cols * mat.multiplicity, 0)).toBe(
+      glmGate.totalParams,
+    );
+
+    const kimi = getCatalogModel("kimi-k3.1-pro");
+    expect(kimi).toBeDefined();
+    const kimiL0 = buildLayerTensorBlueprint(
+      kimi!,
+      resolveCatalogDeployPlan(kimi!, new URLSearchParams()),
+      buildLayerGraph(kimi!.spec, 0),
+      0,
+      0,
+    );
+    const kimiGate = kimiL0.ops.find((o) => o.id.endsWith(".linear_attn.gate"))!;
+    expect(kimiGate.matrices.map((mat) => mat.label)).toEqual(["b_proj", "f_a", "f_b", "g_proj"]);
+    expect(kimiGate.matrices.reduce((sum, mat) => sum + mat.rows * mat.cols * mat.multiplicity, 0)).toBe(
+      kimiGate.totalParams,
+    );
+    expect(kimiGate.totalParams).toBe(91_258_880);
+
+    const qwen35 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const qwen35L0 = buildLayerTensorBlueprint(
+      qwen35,
+      resolveCatalogDeployPlan(qwen35, new URLSearchParams()),
+      buildLayerGraph(qwen35.spec, 0),
+      0,
+      0,
+    );
+    const gdnGate = qwen35L0.ops.find((o) => o.id.endsWith(".linear_attn.gate"))!;
+    expect(gdnGate.matrices.map((mat) => mat.label)).toEqual(["in_proj_z", "in_proj_ba"]);
+    expect(gdnGate.matrices.reduce((sum, mat) => sum + mat.rows * mat.cols * mat.multiplicity, 0)).toBe(
+      gdnGate.totalParams,
+    );
 
     // DeepSeek-V4.1 DSpark L40 has 128 draft experts (not backbone L39's 384) and exact L14 grouped output matrices
     const ds = getCatalogModel("deepseek-v4-1-flash")!;
@@ -303,17 +393,154 @@ describe("Silicon Monograph 2D Blueprint — edge-case accounting & sharding reg
 
     // HY4-Flash DFLY draft layer tag
     const hy4 = getCatalogModel("hy4-flash");
-    if (hy4) {
-      const hy4Plan = resolveCatalogDeployPlan(hy4, new URLSearchParams());
-      const hy4DraftIdx = hy4.spec.numLayers;
-      const hy4Draft = buildLayerTensorBlueprint(
-        hy4,
-        hy4Plan,
-        buildLayerGraph(hy4.spec, hy4DraftIdx),
-        hy4DraftIdx,
-        0,
-      );
-      expect(hy4Draft.draftTag).toBe("DFLY 草稿层");
-    }
+    expect(hy4).toBeDefined();
+    const hy4Plan = resolveCatalogDeployPlan(hy4!, new URLSearchParams());
+    const hy4DraftIdx = hy4!.spec.numLayers;
+    const hy4Draft = buildLayerTensorBlueprint(
+      hy4!,
+      hy4Plan,
+      buildLayerGraph(hy4!.spec, hy4DraftIdx),
+      hy4DraftIdx,
+      0,
+    );
+    expect(hy4Draft.draftTag).toBe("DFLY 草稿层");
+  });
+
+  it("guards unbounded worldSize URLs, wires specTokens/eplb/sharedExpertDp deep-links, renders grouped custom configs, and bounds telephoto OrbitControls", () => {
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const dosPlan = resolveCatalogDeployPlan(qwen8b, new URLSearchParams("tp=64&pp=64&dp=64&pcp=64"));
+    expect(dosPlan.fourQuestions.q2Capacity.currentTotalCards).toBeLessThanOrEqual(MAX_CATALOG_WORLD_SIZE);
+
+    // Lazy O(cardsPerPage) pagination even if handed a synthetic 1,000,000-rank DeployPlanReport
+    const basePlan = resolveCatalogDeployPlan(qwen8b, new URLSearchParams("tp=4&pp=2&dp=1"));
+    const hugeWorld = 1_000_000;
+    const hugePlan = {
+      ...basePlan,
+      inputSummary: { ...basePlan.inputSummary, tpSize: 4, ppSize: 2, dpSize: 125_000, pcpSize: 1 },
+      placement: { ...basePlan.placement, nodes: 62_500, cards: 500_000 },
+      fourQuestions: {
+        ...basePlan.fourQuestions,
+        q2Capacity: { ...basePlan.fourQuestions.q2Capacity, currentTotalCards: hugeWorld },
+      },
+    };
+    const t0 = performance.now();
+    const pagedHuge = buildRankShardingMap(hugePlan, 0, 777_777, null, 16);
+    const elapsedMs = performance.now() - t0;
+    expect(elapsedMs).toBeLessThan(40);
+    expect(pagedHuge.visibleCards.flatMap((c) => c.slots).length).toBeLessThanOrEqual(16);
+    expect(pagedHuge.visibleCards.flatMap((c) => c.slots).some((s) => s.rank === 777_777)).toBe(true);
+
+    // specTokens, eplb, redundantExperts, and sharedExpertDp deep-link wiring
+    const qwen35 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const specParams = new URLSearchParams(
+      "specTokens=2&specMethod=mtp&eplb=1&redundantExperts=8&sharedExpertDp=1",
+    );
+    const specPlan = resolveCatalogDeployPlan(qwen35, specParams);
+    expect(specPlan.inputSummary.numSpecTokens).toBe(2);
+    expect(specPlan.inputSummary.enableEplb).toBe(true);
+    expect(specPlan.inputSummary.numRedundantExperts).toBe(8);
+    expect(specPlan.inputSummary.enableSharedExpertDp).toBe(true);
+    const handoff = buildBuiltinCatalogWorkbenchHandoff(qwen35, specPlan, specParams, 3);
+    expect(handoff.href).toContain("specTokens=2");
+    expect(handoff.href).toContain("specMethod=mtp");
+    expect(handoff.href).toContain("eplb=1");
+
+    const qwen35SpecL0 = buildLayerTensorBlueprint(qwen35, specPlan, buildLayerGraph(qwen35.spec, 0), 0, 0);
+    expect(qwen35SpecL0.rankStateBytesPerSeq).toBeGreaterThan(3_000_000);
+    const eplbShard = buildRankShardingMap(specPlan, 3, 3, 211, 16);
+    expect(eplbShard.expertOwnerRank).toBeNull();
+    expect(eplbShard.placementNote).toContain("expert_map");
+    expect(qwen35SpecL0.ops.find((o) => o.id.endsWith(".mlp.shared"))?.shardBadge).toBe("DP 复制");
+
+    // Custom configs with convKernel=19, 24Q:8KV (exact 3:1), and topK=19 preserve exact grouping in rendered SVG/slots
+    const customSpec = {
+      ...qwen35.spec,
+      numLayers: 2,
+      layers: [
+        {
+          ...qwen35.spec.layers[0]!,
+          index: 0,
+          attention: { ...qwen35.spec.layers[0]!.attention, linearConvKernelDim: 19 },
+          mlp:
+            qwen35.spec.layers[0]!.mlp.kind === "moe"
+              ? { ...qwen35.spec.layers[0]!.mlp, topK: 19 }
+              : qwen35.spec.layers[0]!.mlp,
+        },
+        {
+          ...qwen35.spec.layers[3]!,
+          index: 1,
+          attention: { ...qwen35.spec.layers[3]!.attention, numHeads: 24, numKvHeads: 8 },
+        },
+      ],
+    };
+    const customModel = describeModel(
+      "local-custom-test",
+      { ...qwen35.source, tier: "hf-config-json", spec: customSpec, displayName: "Custom-Hybrid" },
+      { kind: "local" },
+      {},
+    );
+    const customPlan = resolveCatalogDeployPlan(customModel, new URLSearchParams());
+    const customL0Html = renderToStaticMarkup(
+      createElement(ModelScene, {
+        m: customModel,
+        plan: customPlan,
+        graph: buildLayerGraph(customModel.spec, 0),
+        overview: true,
+        layer: 0,
+        selected: 0,
+        rank: 0,
+        expert: null,
+        pick: () => {},
+        onSelectRank: () => {},
+        onOpenLayerView: () => {},
+        onOpenCompute: () => {},
+        onLocateHardware: () => {},
+      }),
+    );
+    expect(customL0Html).toContain("短卷积 (19阶)");
+    expect(customL0Html).toContain(overviewConvGrouping(19, 8).groupLabel!);
+    expect(customL0Html).toContain(routeSlotGrouping(19).groupLabel!);
+
+    const customL0LayerBp = buildLayerTensorBlueprint(
+      customModel,
+      customPlan,
+      buildLayerGraph(customModel.spec, 0),
+      0,
+      0,
+    );
+    const convSlot = customL0LayerBp.ops.find((o) => o.id.endsWith(".linear_attn.conv"))?.memorySlot;
+    expect(convSlot?.slotSegments.at(-1)?.label).toContain("t−1");
+    expect(convSlot?.slotSegments.reduce((s, seg) => s + seg.flex, 0)).toBe(18);
+
+    const customL1Html = renderToStaticMarkup(
+      createElement(ModelScene, {
+        m: customModel,
+        plan: customPlan,
+        graph: buildLayerGraph(customModel.spec, 1),
+        overview: true,
+        layer: 1,
+        selected: 0,
+        rank: 0,
+        expert: null,
+        pick: () => {},
+        onSelectRank: () => {},
+        onOpenLayerView: () => {},
+        onOpenCompute: () => {},
+        onLocateHardware: () => {},
+      }),
+    );
+    const qTickMatches = customL1Html.match(/class="mx-svg-role-x"/g) ?? [];
+    const kvTickMatches = customL1Html.match(/class="mx-svg-role-kv"/g) ?? [];
+    expect(qTickMatches.length).toBe(24);
+    expect(kvTickMatches.length).toBe(8);
+
+    // Telephoto 3D OrbitControls limits: finite maxDistance even from OrbitControls default Infinity, and minDistance outside slab depth
+    const mockControls = { minDistance: 0, maxDistance: Number.POSITIVE_INFINITY };
+    const slabBounds = { x0: -120, x1: 120, y0: -160, y1: 160, z0: -90, z1: 0 };
+    syncOrbitDistanceLimits(mockControls, 1400, slabBounds);
+    expect(Number.isFinite(mockControls.maxDistance)).toBe(true);
+    expect(mockControls.maxDistance).toBeGreaterThanOrEqual(18000);
+    expect(mockControls.minDistance).toBeGreaterThanOrEqual(resolveTelephotoMinDistance(slabBounds, 96));
+    expect(mockControls.minDistance * 0.95).toBeGreaterThan(90);
   });
 });

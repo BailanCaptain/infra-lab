@@ -104,6 +104,17 @@ test("二维定量蓝图在多档桌面宽屏与双主题下保持零重叠、�
     await assertNoHorizontalOverflow(page);
   }
 
+  // Also verify narrow split-pane stage width (>=12px scaled SVG text via getScreenCTM) with WikiPanel open
+  await page.setViewportSize({ width: 1179, height: 768 });
+  const wikiToggle = page.getByRole("button", { name: /源码与问答/ }).first();
+  if (await wikiToggle.isVisible()) {
+    await wikiToggle.click();
+    await inspectBlueprintLayout(page);
+    await assertNoHorizontalOverflow(page);
+    await wikiToggle.click();
+  }
+  await page.setViewportSize({ width: 1280, height: 768 });
+
   // Switch between physical per-rank weight ledger and logical parameter ledger
   await button(page, "逻辑参数").click();
   await expect(button(page, "逻辑参数")).toHaveAttribute("aria-pressed", "true");

@@ -4,6 +4,7 @@ import { fmtBytes, fmtCount } from "../../sim/modelspec/analyze";
 import type { Model } from "../../sim/modelspec/catalog";
 import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
 import type { LayerGraph } from "../../sim/modelspec/graph";
+import { overviewConvGrouping, routeSlotGrouping } from "./layerIdentity";
 import {
   type ActiveLayerCrossSection,
   buildActiveLayerCrossSection,
@@ -14,7 +15,21 @@ import {
 
 function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection; hatchId: string }) {
   if (cross.attentionKind === "linear") {
-    const tapCount = Math.min(8, Math.max(2, cross.convKernel));
+    const convGroup = overviewConvGrouping(Math.max(1, cross.convKernel), 8);
+    const totalSpan = Math.max(1, convGroup.semanticCount);
+    const gapCount = Math.max(0, convGroup.groupCounts.length - 1);
+    const availW = 86 - gapCount * 3;
+    let curX = 103;
+    const tapBars = convGroup.groupCounts.map((span, idx) => {
+      const w =
+        idx === convGroup.groupCounts.length - 1
+          ? Math.max(4, 189 - curX)
+          : Math.max(4, Math.round((availW * span) / totalSpan));
+      const bar = { id: `tap-${curX}-${span}`, x: curX, w };
+      curX += w + 3;
+      return bar;
+    });
+    const hasConvGroupNote = Boolean(convGroup.groupLabel);
     return (
       <svg
         className="mx-bp-mech-svg"
@@ -33,15 +48,33 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
         <line x1="78" y1="39" x2="94" y2="39" className="mx-svg-struct" />
 
         <g>
-          <rect x="94" y="10" width="104" height="58" rx="3" className="mx-svg-role-pr" />
-          <text x="146" y="29" textAnchor="middle" className="mx-svg-ink">
+          <rect
+            x="94"
+            y={hasConvGroupNote ? "8" : "10"}
+            width="104"
+            height={hasConvGroupNote ? "62" : "58"}
+            rx="3"
+            className="mx-svg-role-pr"
+          />
+          <text x="146" y={hasConvGroupNote ? "25" : "29"} textAnchor="middle" className="mx-svg-ink">
             短卷积 ({cross.convKernel}阶)
           </text>
-          {["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7"].slice(0, tapCount).map((tapKey, i) => {
-            const w = Math.floor(84 / tapCount) - 3;
-            const x = 104 + i * (w + 3);
-            return <rect key={tapKey} x={x} y="39" width={w} height="18" rx="2" className="mx-svg-role-kv" />;
-          })}
+          {tapBars.map((bar) => (
+            <rect
+              key={bar.id}
+              x={bar.x}
+              y={hasConvGroupNote ? "32" : "39"}
+              width={bar.w}
+              height={hasConvGroupNote ? "13" : "18"}
+              rx="2"
+              className="mx-svg-role-kv"
+            />
+          ))}
+          {convGroup.groupLabel && (
+            <text x="146" y="61" textAnchor="middle" className="mx-svg-sub">
+              {convGroup.groupLabel}
+            </text>
+          )}
         </g>
 
         <line x1="198" y1="39" x2="214" y2="39" className="mx-svg-struct" />
@@ -66,8 +99,8 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
     const latent = cross.kvLoraRank ?? 512;
     const rope = cross.qkRopeHeadDim;
     const hasDonor = cross.kvSharedSourceLayer !== null;
-    const latentW = rope > 0 ? 86 : 122;
-    const ropeW = rope > 0 ? 34 : 0;
+    const latentW = rope > 0 ? 80 : 122;
+    const ropeW = rope > 0 ? 40 : 0;
     return (
       <svg
         className="mx-bp-mech-svg"
@@ -121,9 +154,9 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
                   width={ropeW}
                   height="44"
                   rx="3"
-                  className="mx-svg-role-w"
+                  className="mx-svg-role-kv"
                 />
-                <text x={104 + latentW + 2 + ropeW / 2} y="36" textAnchor="middle" className="mx-svg-ink-w">
+                <text x={104 + latentW + 2 + ropeW / 2} y="36" textAnchor="middle" className="mx-svg-ink-kv">
                   RoPE
                 </text>
                 <text x={104 + latentW + 2 + ropeW / 2} y="53" textAnchor="middle" className="mx-svg-mono">
@@ -156,12 +189,43 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
     );
   }
 
-  // Standard MHA / GQA / MQA head-grouping schematic
-  const qTicks = Math.min(16, Math.max(1, cross.numQueryHeads));
-  const kvTicks = Math.min(qTicks, Math.max(1, Math.round(qTicks / Math.max(1, cross.gqaGroupSize))));
-  const qSlotW = 122 / qTicks;
-  const kvSlotW = 122 / kvTicks;
-  const qSlots = Array.from({ length: qTicks }, (_, idx) => ({ id: `q-${idx}`, x: 46 + idx * qSlotW + 1 }));
+  // Standard MHA / GQA / MQA head-grouping schematic (exact integer multiple qTicks = kvTicks * groupShown)
+  const rawKv = Math.max(1, cross.numKvHeads);
+  const exactGroup = Math.max(1, cross.gqaGroupSize);
+  const maxQTicks = 24;
+  let groupShown = exactGroup;
+  let kvTicks = 1;
+  let gqaCombDisclosure: string | null = null;
+  if (exactGroup <= 12) {
+    const maxKv = Math.max(1, Math.floor(maxQTicks / exactGroup));
+    if (rawKv <= maxKv) {
+      kvTicks = rawKv;
+    } else {
+      let bestDiv = 0;
+      for (let d = maxKv; d >= 2; d--) {
+        if (rawKv % d === 0) {
+          bestDiv = d;
+          break;
+        }
+      }
+      kvTicks = bestDiv > 0 ? bestDiv : maxKv;
+      gqaCombDisclosure =
+        rawKv % kvTicks === 0
+          ? `${kvTicks} 组示意 × ${rawKv / kvTicks} KV`
+          : `示意 ${kvTicks}/${rawKv} 组 KV`;
+    }
+  } else {
+    kvTicks = Math.min(rawKv, 2);
+    groupShown = Math.max(4, Math.floor(maxQTicks / kvTicks));
+    gqaCombDisclosure = `每 KV 共享 ${exactGroup} Q`;
+  }
+  const qTicks = kvTicks * groupShown;
+  const qSlotW = 120 / qTicks;
+  const kvSlotW = 120 / kvTicks;
+  const qSlots = Array.from({ length: qTicks }, (_, idx) => ({
+    id: `q-${idx}`,
+    x: 46 + idx * qSlotW + 0.75,
+  }));
   const kvSlots = Array.from({ length: kvTicks }, (_, idx) => ({
     id: `kv-${idx}`,
     x0: 46 + idx * kvSlotW + 2,
@@ -174,7 +238,7 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
       aria-label={`${cross.attentionTitle} 查询头与 KV 头分组共享示意图`}
     >
       <g>
-        <text x="6" y="24" className="mx-svg-ink">
+        <text x="6" y="24" className="mx-svg-ink-x">
           Q头
         </text>
         <text x="6" y="60" className="mx-svg-ink-kv">
@@ -185,10 +249,10 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
             key={slot.id}
             x={slot.x}
             y="10"
-            width={Math.max(3, qSlotW - 2)}
+            width={Math.max(2.6, qSlotW - 1.5)}
             height="19"
             rx="1.5"
-            className="mx-svg-role-w"
+            className="mx-svg-role-x"
           />
         ))}
         {kvSlots.map((slot) => {
@@ -205,15 +269,15 @@ function AttentionCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossS
       </g>
 
       <g>
-        <rect x="178" y="10" width="188" height="58" rx="3" className="mx-svg-role-y" />
-        <text x="272" y="29" textAnchor="middle" className="mx-svg-ink-y">
+        <rect x="174" y="10" width="192" height="58" rx="3" className="mx-svg-role-y" />
+        <text x="270" y="29" textAnchor="middle" className="mx-svg-ink-y">
           {cross.numQueryHeads}Q : {cross.numKvHeads}KV ({cross.gqaGroupSize}:1)
         </text>
-        <text x="272" y="46" textAnchor="middle" className="mx-svg-mono">
+        <text x="270" y="46" textAnchor="middle" className="mx-svg-mono">
           头维 {cross.queryHeadDim} · {fmtBytes(cross.kvBytesPerToken)}/tok
         </text>
-        <text x="272" y="61" textAnchor="middle" className="mx-svg-sub">
-          {cross.sparseTopK ? `稀疏预算 ≤${cross.sparseTopK}` : "未分片 BF16 KV 基准"}
+        <text x="270" y="61" textAnchor="middle" className="mx-svg-sub">
+          {cross.sparseTopK ? `稀疏预算 ≤${cross.sparseTopK}` : (gqaCombDisclosure ?? "未分片 BF16 KV 基准")}
         </text>
       </g>
     </svg>
@@ -230,12 +294,12 @@ function FfnCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection
         role="img"
         aria-label={`稠密前馈网络 ${cross.hiddenSize} 到 ${cross.denseIntermediate} 维度扩张示意图`}
       >
-        <rect x="6" y="19" width="68" height="36" rx="3" className="mx-svg-role-x" />
-        <text x="40" y="42" textAnchor="middle" className="mx-svg-mono">
+        <rect x="6" y="19" width="70" height="36" rx="3" className="mx-svg-role-x" />
+        <text x="41" y="42" textAnchor="middle" className="mx-svg-mono">
           H={cross.hiddenSize}
         </text>
 
-        <polygon points="78,19 102,7 102,67 78,55" className="mx-svg-funnel-fill" />
+        <polygon points="80,19 102,7 102,67 80,55" className="mx-svg-funnel-fill" />
 
         <rect x="102" y="7" width="168" height="60" rx="3" className="mx-svg-role-w" />
         <text x="186" y="26" textAnchor="middle" className="mx-svg-ink-w">
@@ -248,10 +312,10 @@ function FfnCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection
           {cross.denseAct} · 100% 参与
         </text>
 
-        <polygon points="270,7 294,19 294,55 270,67" className="mx-svg-funnel-fill" />
+        <polygon points="270,7 292,19 292,55 270,67" className="mx-svg-funnel-fill" />
 
-        <rect x="298" y="19" width="68" height="36" rx="3" className="mx-svg-role-y" />
-        <text x="332" y="42" textAnchor="middle" className="mx-svg-mono">
+        <rect x="296" y="19" width="70" height="36" rx="3" className="mx-svg-role-y" />
+        <text x="331" y="42" textAnchor="middle" className="mx-svg-mono">
           H={cross.hiddenSize}
         </text>
       </svg>
@@ -259,6 +323,7 @@ function FfnCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection
   }
 
   const routedRatio = cross.moeNumExperts > 0 ? cross.moeTopK / cross.moeNumExperts : 0;
+  const routeGroup = routeSlotGrouping(cross.moeTopK);
   const hasShared = cross.moeNumSharedExperts > 0;
   const trackW = hasShared ? 236 : 356;
   const activeW = Math.max(3, Math.min(trackW, trackW * routedRatio));
@@ -270,7 +335,9 @@ function FfnCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection
       aria-label={`混合专家 ${cross.moeNumExperts} 选 ${cross.moeTopK} 稀疏激活比例示意图`}
     >
       <text x="8" y="20" className="mx-svg-ink-w">
-        路由 {cross.moeTopK}/{cross.moeNumExperts} 激活 ({(routedRatio * 100).toFixed(2)}%)
+        {routeGroup.groupLabel
+          ? `路由 ${cross.moeTopK}/${cross.moeNumExperts} (${routeGroup.groupLabel})`
+          : `路由 ${cross.moeTopK}/${cross.moeNumExperts} 激活 (${(routedRatio * 100).toFixed(2)}%)`}
       </text>
       <rect
         x="8"
@@ -288,14 +355,14 @@ function FfnCrossSectionSvg({ cross, hatchId }: { cross: ActiveLayerCrossSection
 
       {hasShared && (
         <g>
-          <rect x="254" y="10" width="112" height="58" rx="3" className="mx-svg-role-y" />
-          <text x="310" y="29" textAnchor="middle" className="mx-svg-ink-y">
+          <rect x="252" y="10" width="114" height="58" rx="3" className="mx-svg-role-w" />
+          <text x="309" y="29" textAnchor="middle" className="mx-svg-ink-w">
             共享 ×{cross.moeNumSharedExperts}
           </text>
-          <text x="310" y="46" textAnchor="middle" className="mx-svg-mono">
+          <text x="309" y="46" textAnchor="middle" className="mx-svg-mono">
             {cross.hiddenSize}×{cross.moeSharedIntermediate}
           </text>
-          <text x="310" y="61" textAnchor="middle" className="mx-svg-sub">
+          <text x="309" y="61" textAnchor="middle" className="mx-svg-sub">
             {fmtCount(cross.moeSharedTotalParams)} 常驻
           </text>
         </g>

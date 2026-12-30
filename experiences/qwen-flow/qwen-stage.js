@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   NATIVE_CAMERA_FOV,
   QWEN_DEFAULT_DIR,
+  resolveTelephotoMinDistance,
   solvePerspectiveSafeFit,
   syncOrbitDistanceLimits,
   syncPerspectiveClipPlanes,
@@ -334,7 +335,7 @@ export function mountQwenStage({
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.85;
   controls.minPolarAngle = Math.PI * 0.12;
-  controls.minDistance = 16;
+  controls.minDistance = resolveTelephotoMinDistance(data.bounds, 96);
   controls.maxDistance = 24000;
 
   const look = makeFlowLook({ px: dpr, pal: 'user', minPx: 1.5, viewH: H, slabs: 'gap', lines: 'band', prism: true });
@@ -1090,9 +1091,9 @@ export function mountQwenStage({
       vCenter: ndcCy,
       uHalf: mx,
       vHalf: my,
-      minDistance: 18,
+      minDistance: resolveTelephotoMinDistance(data.bounds, 96),
     });
-    syncOrbitDistanceLimits(controls, solved.distance);
+    syncOrbitDistanceLimits(controls, solved.distance, data.bounds);
     return { p: solved.position, t: solved.target };
   }
 

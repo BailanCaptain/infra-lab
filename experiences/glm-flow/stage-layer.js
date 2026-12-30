@@ -48,6 +48,18 @@ export function mountGlmLayerStage({
   const L = layoutFlow(spec, { heads: 'z', gap: HEAD_GAP });
   const WB = L.blocks.map(toWorld);
   const B = Object.fromEntries(WB.map((b) => [b.id, b]));
+  const box = (ids) => {
+    const bs = ids.filter((i) => B[i]).map((i) => B[i]);
+    return {
+      x0: Math.min(...bs.map((b) => b.x0)),
+      x1: Math.max(...bs.map((b) => b.x1)),
+      y0: Math.min(...bs.map((b) => b.y0)),
+      y1: Math.max(...bs.map((b) => b.y1)),
+      z0: Math.min(...bs.map((b) => b.z0)),
+      z1: 0,
+    };
+  };
+  const all = box(WB.map((b) => b.id));
   const LN = `L${String(LI).padStart(2, '0')}`;
   const KIND = spec.mtp
     ? 'MTP 投机草拟层（稀疏 MLA + MoE，单路残差）'
@@ -78,7 +90,7 @@ export function mountGlmLayerStage({
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
 
-  const viewApi = makeView({ host: stageEl, W, H, camera, controls });
+  const viewApi = makeView({ host: stageEl, W, H, camera, controls, sceneBounds: all });
   const { V, label, labels, place, hideUnderUI, fit, settle, title } = viewApi;
   const look = makeFlowLook({
     px: renderer.getPixelRatio(),
@@ -111,19 +123,7 @@ export function mountGlmLayerStage({
     }),
   );
 
-  const box = (ids) => {
-    const bs = ids.filter((i) => B[i]).map((i) => B[i]);
-    return {
-      x0: Math.min(...bs.map((b) => b.x0)),
-      x1: Math.max(...bs.map((b) => b.x1)),
-      y0: Math.min(...bs.map((b) => b.y0)),
-      y1: Math.max(...bs.map((b) => b.y1)),
-      z0: Math.min(...bs.map((b) => b.z0)),
-      z1: 0,
-    };
-  };
   const half = (h) => WB.filter((b) => spec.steps.some((s) => s.half === h && [...s.writes, ...s.params].includes(b.id))).map((b) => b.id);
-  const all = box(WB.map((b) => b.id));
   const ATTN = half('attn').concat(['residual_in', 'residual_mid']);
   const FFN = half('ffn').concat(['residual_out']);
   const GROUP = WB.filter((b) => b.grp)

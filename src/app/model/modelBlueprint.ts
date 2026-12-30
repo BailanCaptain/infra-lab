@@ -31,6 +31,7 @@ import {
   attentionFamily,
   type ComputeRole,
   computeRole,
+  convTapGrouping,
   opNumber,
 } from "./layerIdentity";
 
@@ -820,7 +821,10 @@ export function buildActiveLayerCrossSection(
     kvSharedSourceLayer,
     reusedIndexSourceLayer,
     slidingWindow: a.slidingWindow ?? null,
-    sparseTopK: a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : null),
+    sparseTopK:
+      a.v4?.ratio === 0 || (a.isKvSource === false && a.kvSourceLayer === undefined)
+        ? null
+        : (a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : null)),
     indexPoolRatio: Math.max(1, a.compressedIndexer?.ratio ?? a.indexKpool ?? a.qsa?.ratio ?? 1),
     kvCompressRatio: Math.max(1, a.v4?.ratio ?? a.kvCompressRatio ?? 1),
     linearValueHeads: a.linearNumValueHeads ?? a.numHeads,
@@ -993,9 +997,57 @@ export function buildRankShardingMap(
     expert !== null && mlp.kind === "moe" && expert >= 0 && expert < mlp.numExperts ? expert : null;
   const expertOwnerRank = validExpert !== null && placement.rankFor ? placement.rankFor(validExpert) : null;
   const dieUnitLabel: "Die" | "Chip" = plan.card.family === "310P" ? "Chip" : "Die";
+  const dies = Math.max(1, plan.card.diesPerPhysicalCard);
+  const perNode = Math.max(1, plan.placement.perNode);
+  const nodes = Math.max(1, Math.ceil(worldSize / perNode));
+  const order = plan.placement.order;
 
-  const slots: RankSlotBlueprint[] = [];
-  for (let r = 0; r < worldSize; r++) {
+  // Build O(perNode <= 16) card layout template so pagination never materializes all worldSize ranks.
+  const buildNodeCardTemplate = (rankCount: number) => {
+    const map = new Map<number, Array<{ localIdx: number; die: number }>>();
+    for (let lr = 0; lr < rankCount; lr++) {
+      const phys = order?.[lr] ?? lr;
+      const card = Math.floor(phys / dies);
+      const die = phys % dies;
+      const arr = map.get(card);
+      if (arr) arr.push({ localIdx: lr, die });
+      else map.set(card, [{ localIdx: lr, die }]);
+    }
+    return [...map.entries()].map(([card, entries]) => ({
+      card,
+      entries: entries.sort((x, y) => x.die - y.die || x.localIdx - y.localIdx),
+    }));
+  };
+
+  const fullNodeRankCount = Math.min(worldSize, perNode);
+  const fullTemplate = buildNodeCardTemplate(fullNodeRankCount);
+  const lastNodeRankCount = nodes > 1 ? worldSize - (nodes - 1) * perNode : fullNodeRankCount;
+  const lastTemplate = nodes > 1 ? buildNodeCardTemplate(lastNodeRankCount) : fullTemplate;
+  const fullCardsPerNode = Math.max(1, fullTemplate.length);
+  const totalPhysicalCards =
+    nodes > 1 ? (nodes - 1) * fullCardsPerNode + lastTemplate.length : fullTemplate.length;
+
+  const safeCap = Math.max(2, maxRanksPerPage);
+  const cardsPerPage = Math.max(1, Math.floor(safeCap / dies));
+  const totalPages = Math.max(1, Math.ceil(totalPhysicalCards / cardsPerPage));
+  const focusTargetRank = expertOwnerRank ?? clampedRank;
+  const focusNode = Math.floor(focusTargetRank / perNode);
+  const focusLocal = focusTargetRank % perNode;
+  const focusTpl = nodes > 1 && focusNode === nodes - 1 ? lastTemplate : fullTemplate;
+  const focusCardInNode = Math.max(
+    0,
+    focusTpl.findIndex((c) => c.entries.some((e) => e.localIdx === focusLocal)),
+  );
+  const focusCardIdx = focusNode * fullCardsPerNode + focusCardInNode;
+  const autoPage = Math.floor(focusCardIdx / cardsPerPage);
+  const pageIndex =
+    requestedPage !== null && requestedPage >= 0 && requestedPage < totalPages ? requestedPage : autoPage;
+
+  const startCardIdx = pageIndex * cardsPerPage;
+  const endCardIdx = Math.min(totalPhysicalCards, startCardIdx + cardsPerPage);
+  const moeFlatDiv = Math.max(1, s.tpSize * s.dpSize * s.pcpSize);
+
+  const buildSlotForRank = (r: number): RankSlotBlueprint => {
     const loc = rankLocation(plan, r);
     const onStage = loc.pp === activeLayerPpStage;
     const stageRange = loc.stage
@@ -1005,7 +1057,6 @@ export function buildRankShardingMap(
       ? describeAttentionShards(plan.spec, plan.version, a, s.tpSize, loc.tp, s.pcpSize, loc.pcp)
       : { qShardLabel: "非本层流水段", kvShardLabel: `PP${loc.pp}` };
     const range = placement.rangeFor?.(r) ?? null;
-    const moeFlatDiv = Math.max(1, s.tpSize * s.dpSize * s.pcpSize);
     let ffnShardLabel: string;
     if (!onStage) {
       ffnShardLabel = `承载 ${stageRange}`;
@@ -1021,7 +1072,7 @@ export function buildRankShardingMap(
       ffnShardLabel = s.tpSize > 1 ? `FFN ÷TP${s.tpSize}` : `FFN 全量`;
     }
 
-    slots.push({
+    return {
       rank: r,
       node: loc.node,
       card: loc.card,
@@ -1039,41 +1090,26 @@ export function buildRankShardingMap(
       expertRange: range,
       isSelectedRank: r === clampedRank,
       isExpertOwner: expertOwnerRank === r,
+    };
+  };
+
+  const visibleCards: PhysicalCardEnclosure[] = [];
+  for (let cardIdx = startCardIdx; cardIdx < endCardIdx; cardIdx++) {
+    const node = Math.floor(cardIdx / fullCardsPerNode);
+    const cardOffset = cardIdx % fullCardsPerNode;
+    const tpl = nodes > 1 && node === nodes - 1 ? lastTemplate : fullTemplate;
+    const specCard = tpl[cardOffset];
+    if (!specCard) continue;
+    const cardSlots = specCard.entries.map((e) => buildSlotForRank(node * perNode + e.localIdx));
+    const pps = [...new Set(cardSlots.map((sl) => `PP${sl.pp}`))];
+    visibleCards.push({
+      key: `n${node}-c${specCard.card}`,
+      node,
+      card: specCard.card,
+      ppStagesLabel: pps.join("/"),
+      slots: cardSlots,
     });
   }
-
-  // Group into physical card enclosures in deterministic (node, card) order
-  const cardMap = new Map<string, RankSlotBlueprint[]>();
-  for (const slot of slots) {
-    const key = `n${slot.node}-c${slot.card}`;
-    const arr = cardMap.get(key);
-    if (arr) arr.push(slot);
-    else cardMap.set(key, [slot]);
-  }
-  const allCards: PhysicalCardEnclosure[] = [...cardMap.entries()].map(([key, cardSlots]) => {
-    const sorted = [...cardSlots].sort((x, y) => x.die - y.die || x.rank - y.rank);
-    const pps = [...new Set(sorted.map((sl) => `PP${sl.pp}`))];
-    return {
-      key,
-      node: sorted[0]!.node,
-      card: sorted[0]!.card,
-      ppStagesLabel: pps.join("/"),
-      slots: sorted,
-    };
-  });
-
-  const safeCap = Math.max(2, maxRanksPerPage);
-  const cardsPerPage = Math.max(1, Math.floor(safeCap / Math.max(1, plan.card.diesPerPhysicalCard)));
-  const totalPages = Math.max(1, Math.ceil(allCards.length / cardsPerPage));
-  const focusTargetRank = expertOwnerRank ?? clampedRank;
-  const focusCardIdx = Math.max(
-    0,
-    allCards.findIndex((c) => c.slots.some((sl) => sl.rank === focusTargetRank)),
-  );
-  const autoPage = Math.floor(focusCardIdx / cardsPerPage);
-  const pageIndex =
-    requestedPage !== null && requestedPage >= 0 && requestedPage < totalPages ? requestedPage : autoPage;
-  const visibleCards = allCards.slice(pageIndex * cardsPerPage, (pageIndex + 1) * cardsPerPage);
 
   let expertOwnerLocationLabel: string | null = null;
   if (validExpert !== null && expertOwnerRank !== null) {
@@ -1181,6 +1217,7 @@ function computeLocalLayerCacheBytes(
   kvCacheDtype: DeployPlanReport["inputSummary"]["kvCacheDtype"],
   tpSize: number,
   dcpSize: number,
+  hardwareFamily: DeployPlanReport["card"]["family"],
 ): { mainKvBytes: number; indexBytes: number; totalBytes: number } {
   if (a.kind === "linear_kda") {
     return { mainKvBytes: 0, indexBytes: 0, totalBytes: 0 };
@@ -1200,8 +1237,13 @@ function computeLocalLayerCacheBytes(
     if (!a.isKvSource) return { mainKvBytes: 0, indexBytes: 0, totalBytes: 0 };
     const ratio = Math.max(1, a.kvCompressRatio ?? 1);
     const kvWidth = Math.max(1, a.kvHeadDim ?? a.kvLoraRank ?? 512);
-    const mainKvBytes = (kvWidth * kvElemBytes) / (ratio * safeDcp);
-    const indexBytes = a.kind === "dsa" ? Math.max(0, indexerBytesPerTokenLayer(a)) / ratio : 0;
+    const usesA5 = hardwareFamily === "A5";
+    const mlaStateBytes = usesA5 ? Math.floor(kvWidth / 2) + Math.floor(kvWidth / 16) * 2 : kvWidth * 2;
+    const idxDim = a.indexHeadDim ?? 128;
+    const idxStateBytes =
+      a.kind === "dsa" ? (usesA5 ? Math.floor(idxDim / 2) + Math.floor(idxDim / 32) : idxDim + 2) : 0;
+    const mainKvBytes = mlaStateBytes / (ratio * safeDcp);
+    const indexBytes = idxStateBytes / ratio;
     return { mainKvBytes, indexBytes, totalBytes: mainKvBytes + indexBytes };
   }
 
@@ -1273,8 +1315,50 @@ function inferOpRawMatrices(
     case "linear_attn.gate": {
       const total = op.weights.reduce((s, w) => s + w.count, 0);
       if (total <= 0) return [];
-      const approxOut = Math.max(16, Math.round(total / Math.max(1, H)));
-      return [{ id: "gate", label: "Gate", rows: H, cols: approxOut, multiplicity: 1, active: true }];
+      if (a.linearVariant === "kda") {
+        const n = a.numHeads;
+        const d = a.headDim;
+        const w = n * d;
+        const mats = [
+          { id: "kda_beta", label: "b_proj", rows: H, cols: n, multiplicity: 1, active: true },
+          { id: "kda_f_a", label: "f_a", rows: H, cols: d, multiplicity: 1, active: true },
+          { id: "kda_f_b", label: "f_b", rows: d, cols: w, multiplicity: 1, active: true },
+        ];
+        if (a.separateGate) {
+          mats.push({
+            id: "g_proj",
+            label: "g_proj",
+            rows: H,
+            cols: n * (a.vHeadDim ?? d),
+            multiplicity: 1,
+            active: true,
+          });
+        } else {
+          mats.push(
+            { id: "kda_g_a", label: "g_a", rows: H, cols: d, multiplicity: 1, active: true },
+            { id: "kda_g_b", label: "g_b", rows: d, cols: w, multiplicity: 1, active: true },
+          );
+        }
+        return mats;
+      }
+      const nv = a.linearNumValueHeads ?? a.numHeads;
+      const dv = a.linearValueHeadDim ?? a.headDim;
+      if (a.linearVariant === "gdn") {
+        return [
+          { id: "in_proj_z", label: "in_proj_z", rows: H, cols: nv * dv, multiplicity: 1, active: true },
+          { id: "in_proj_ba", label: "in_proj_ba", rows: H, cols: 2 * nv, multiplicity: 1, active: true },
+        ];
+      }
+      return [
+        {
+          id: "gate_beta",
+          label: "gate_beta",
+          rows: H,
+          cols: nv * dv + nv,
+          multiplicity: 1,
+          active: true,
+        },
+      ];
     }
     case "linear_attn.conv": {
       const nk = a.linearNumKeyHeads ?? a.numHeads;
@@ -1344,18 +1428,23 @@ function inferOpRawMatrices(
       return [];
     }
     case "self_attn.gate": {
-      const total = op.weights.reduce((s, w) => s + w.count, 0);
-      if (total <= 0) return [];
-      return [
-        {
-          id: "attn_gate",
-          label: "W_gate",
-          rows: H,
-          cols: Math.max(16, Math.round(total / Math.max(1, H))),
-          multiplicity: 1,
-          active: true,
-        },
-      ];
+      const out: Array<{
+        id: string;
+        label: string;
+        rows: number;
+        cols: number;
+        multiplicity: number;
+        active: boolean;
+      }> = [];
+      if (op.weights.some((w) => w.id === "output_gate")) {
+        const qd = a.numHeads * (mla ? (a.qkNopeHeadDim ?? 128) + (a.qkRopeHeadDim ?? 0) : a.headDim);
+        out.push({ id: "output_gate", label: "W_gate", rows: H, cols: qd, multiplicity: 1, active: true });
+      }
+      if (op.weights.some((w) => w.id === "g_proj")) {
+        const gd = a.numHeads * (a.vHeadDim ?? a.headDim);
+        out.push({ id: "g_proj", label: "g_proj", rows: H, cols: gd, multiplicity: 1, active: true });
+      }
+      return out;
     }
     case "attn.o_proj": {
       const gp = a.v4 ?? a.v41;
@@ -1449,6 +1538,9 @@ function buildOpMemorySlot(
   resolvedLayer: LayerSpec,
   spec: ModelSpec,
   plan: DeployPlanReport,
+  clampedRank: number,
+  rankOnLayerStage: boolean,
+  layerPpStage: number,
 ): MemorySlotSpec | null {
   const a = resolvedLayer.attention;
   const key = op.id.replace(/^layers\.\d+\./, "");
@@ -1456,7 +1548,9 @@ function buildOpMemorySlot(
   const tp = Math.max(1, s.tpSize);
   const dcp = Math.max(1, s.dcpSize);
   const kvElemBytes = kvDtypeBytes(s.kvCacheDtype, plan.wave4Arch.hasMla);
-  const localCache = computeLocalLayerCacheBytes(a, kvElemBytes, s.kvCacheDtype, tp, dcp);
+  const localCache = computeLocalLayerCacheBytes(a, kvElemBytes, s.kvCacheDtype, tp, dcp, plan.card.family);
+  const offStageKvNote = `R${clampedRank} 不承载本层 (本层在 PP${layerPpStage}，单卡 0 B/tok)`;
+  const offStageStateNote = `R${clampedRank} 不承载本层 (本层在 PP${layerPpStage}，单卡 0 B/序列)`;
 
   if (key === "engram" && spec.engram?.enabled) {
     const offloaded = resolveEngramHostOffload(spec, plan);
@@ -1465,7 +1559,9 @@ function buildOpMemorySlot(
       primaryLabel: `${spec.engram.kind === "ple" ? "PLE" : "Engram"} 记忆表`,
       secondaryLabel: offloaded
         ? `Host DRAM 查表 · 宽 ${spec.engram.hiddenSize}`
-        : `NPU HBM 常驻 · 宽 ${spec.engram.hiddenSize}`,
+        : rankOnLayerStage
+          ? `NPU HBM 常驻 · 宽 ${spec.engram.hiddenSize}`
+          : `R${clampedRank} 不承载本层 (本层在 PP${layerPpStage}，单卡 0 B)`,
       slotSegments: [
         { label: offloaded ? "Host Table" : "HBM Table", flex: 3, dashed: offloaded },
         { label: `×${spec.engram.hiddenSize}`, flex: 1 },
@@ -1484,21 +1580,35 @@ function buildOpMemorySlot(
     const blocksTag = st.stateBlocksPerSeq > 1 ? ` (含 ×${st.stateBlocksPerSeq} 投机块)` : "";
     if (key === "linear_attn.conv") {
       const totalConvBytes = st.convBytes * st.stateBlocksPerSeq;
+      const tapGroup = convTapGrouping(convW, 6);
+      let cursor = convW;
+      const tapSegments = tapGroup.groupCounts.map((span) => {
+        const hi = cursor;
+        const lo = cursor - span + 1;
+        cursor -= span;
+        return {
+          label: span === 1 ? `t−${hi}` : `t−${hi}..t−${lo}`,
+          flex: span,
+        };
+      });
       return {
         kind: "linear_state",
-        primaryLabel: `短卷积历史窗 (${convW} 步)`,
-        secondaryLabel: `单卡 ${fmtBytes(totalConvBytes)} / 序列${blocksTag}`,
-        slotSegments: Array.from({ length: Math.min(6, convW) }, (_, i) => ({
-          label: `t−${convW - i}`,
-          flex: 1,
-        })),
+        primaryLabel: tapGroup.groupLabel
+          ? `短卷积历史窗 (${convW} 步 · ${tapGroup.groupLabel})`
+          : `短卷积历史窗 (${convW} 步)`,
+        secondaryLabel: rankOnLayerStage
+          ? `单卡 ${fmtBytes(totalConvBytes)} / 序列${blocksTag}`
+          : offStageStateNote,
+        slotSegments: tapSegments,
       };
     }
     const totalRecurrentBytes = st.recurrentBytes * st.stateBlocksPerSeq;
     return {
       kind: "linear_state",
       primaryLabel: `固定递推态 S [${localV} × ${dV} × ${dK}]`,
-      secondaryLabel: `单卡 ${fmtBytes(totalRecurrentBytes)} / 序列${blocksTag} · O(1) 不随上下文增长`,
+      secondaryLabel: rankOnLayerStage
+        ? `单卡 ${fmtBytes(totalRecurrentBytes)} / 序列${blocksTag} · O(1) 不随上下文增长`
+        : offStageStateNote,
       slotSegments: [
         { label: `S (${localV}头)`, flex: 3 },
         { label: `${dV}×${dK}`, flex: 2 },
@@ -1516,7 +1626,11 @@ function buildOpMemorySlot(
       kind: "sparse_index",
       primaryLabel: isReused ? `复用 L${reused} 候选索引` : `Top ≤${topK} 稀疏筛选`,
       secondaryLabel:
-        isReused || idxBytes <= 0 ? "本层新增索引缓存 0 B/tok" : `索引键 +${fmtIdx} B/tok (TP 复制)`,
+        isReused || idxBytes <= 0
+          ? "本层新增索引缓存 0 B/tok"
+          : rankOnLayerStage
+            ? `索引键 +${fmtIdx} B/tok (TP 复制)`
+            : offStageKvNote,
       slotSegments: [
         { label: isReused ? `来自 L${reused}` : "索引键", flex: 2, dashed: isReused },
         { label: `≤${topK}`, flex: 1 },
@@ -1553,7 +1667,9 @@ function buildOpMemorySlot(
       return {
         kind: "kv_ced",
         primaryLabel: `${titlePrefix} (${ratio}:1 写入)`,
-        secondaryLabel: `主 KV +${fmtBytes(perTok)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`,
+        secondaryLabel: rankOnLayerStage
+          ? `主 KV +${fmtBytes(perTok)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`
+          : offStageKvNote,
         slotSegments: [
           { label: `主 KV (${ratio}:1)`, flex: 3 },
           { label: `窗 ${a.slidingWindow ?? 128}`, flex: 1 },
@@ -1583,7 +1699,9 @@ function buildOpMemorySlot(
       return {
         kind: "kv_mla",
         primaryLabel: rope > 0 ? `MLA 潜向量 [${latent} + ${rope}]` : `MLA 潜向量 [${latent}]`,
-        secondaryLabel: `单卡主 KV +${fmtBytes(slotBytes)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`,
+        secondaryLabel: rankOnLayerStage
+          ? `单卡主 KV +${fmtBytes(slotBytes)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`
+          : offStageKvNote,
         slotSegments: segments,
       };
     }
@@ -1594,7 +1712,9 @@ function buildOpMemorySlot(
     return {
       kind: "kv_gqa",
       primaryLabel: `K · V 缓存槽 (${kvLayout.localKvHeads} 头 × ${a.headDim})`,
-      secondaryLabel: `单卡主 KV +${fmtBytes(localBytes)} / tok${replicated ? " (含 KV 复制)" : ""}`,
+      secondaryLabel: rankOnLayerStage
+        ? `单卡主 KV +${fmtBytes(localBytes)} / tok${replicated ? " (含 KV 复制)" : ""}`
+        : offStageKvNote,
       slotSegments: [
         { label: `K (${kvLayout.localKvHeads}×${a.headDim})`, flex: 1 },
         { label: `V (${kvLayout.localKvHeads}×${a.headDim})`, flex: 1 },
@@ -1761,7 +1881,15 @@ export function buildLayerTensorBlueprint(
       activeFractionWithinOp: totalOpParams > 0 ? activeOpParams / totalOpParams : 1,
       shardBadge: describeOpShardBadge(op, resolved.layer, plan, clampedRank, rankOnLayerStage, layerPpStage),
       matrices,
-      memorySlot: buildOpMemorySlot(op, resolved.layer, spec, plan),
+      memorySlot: buildOpMemorySlot(
+        op,
+        resolved.layer,
+        spec,
+        plan,
+        clampedRank,
+        rankOnLayerStage,
+        layerPpStage,
+      ),
       residualTap,
       inputIndices,
       consumerIndices,
@@ -1783,7 +1911,7 @@ export function buildLayerTensorBlueprint(
   const tp = Math.max(1, s.tpSize);
   const dcp = Math.max(1, s.dcpSize);
   const shards = Math.max(1, linearShards(spec, plan.version, tp, s.pcpSize));
-  const localCache = computeLocalLayerCacheBytes(a, kvElemBytes, s.kvCacheDtype, tp, dcp);
+  const localCache = computeLocalLayerCacheBytes(a, kvElemBytes, s.kvCacheDtype, tp, dcp, plan.card.family);
   const rankKvBytesPerToken = rankOnLayerStage ? Math.round(localCache.totalBytes) : 0;
   const rankStateBytesPerSeq =
     rankOnLayerStage && a.kind === "linear_kda"

@@ -3,6 +3,7 @@
 // legend strip. Strict 4-step Read -> Project -> Write frame phase avoids per-frame forced synchronous DOM reflow.
 import * as THREE from 'three';
 import {
+  resolveTelephotoMinDistance,
   solvePerspectiveSafeFit,
   syncOrbitDistanceLimits,
   syncPerspectiveClipPlanes,
@@ -348,6 +349,7 @@ export function makeView({ host, W: initW, H: initH, camera, controls, sceneBoun
     }
     const cy = 1 - (top + bot) / H, hy = Math.max(.18, (bot - top) / H), sy = cy + shift[1] * hy;
     const mx = Math.max(.08, (margin - Math.abs(shift[0])) * sh), my = Math.max(.08, (.94 - Math.abs(shift[1])) * hy * sh);
+    const envBounds = sceneBounds || box;
     const solved = solvePerspectiveSafeFit({
       camera,
       box,
@@ -356,9 +358,9 @@ export function makeView({ host, W: initW, H: initH, camera, controls, sceneBoun
       vCenter: sy,
       uHalf: mx,
       vHalf: my,
-      minDistance: 16,
+      minDistance: resolveTelephotoMinDistance(envBounds, 96),
     });
-    syncOrbitDistanceLimits(controls, solved.distance);
+    syncOrbitDistanceLimits(controls, solved.distance, envBounds);
     camera.position.copy(solved.position);
     controls.target.copy(solved.target);
     camera.lookAt(controls.target);
