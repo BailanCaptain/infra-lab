@@ -36,7 +36,7 @@ export const PERF_SPEC_PATTERNS = [
 const chromiumUse = {
   browserName: "chromium" as const,
   launchOptions: {
-    args: ["--proxy-bypass-list=<-loopback>"],
+    args: ["--proxy-bypass-list=<-loopback>", "--enable-unsafe-swiftshader"],
   },
 };
 
@@ -47,7 +47,7 @@ export default defineConfig({
   fullyParallel: false,
   workers,
   retries: process.env.CI ? 1 : 0,
-  reporter: [["list"]],
+  reporter: process.env.GITHUB_ACTIONS ? [["github"], ["list"]] : [["list"]],
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 800 },
