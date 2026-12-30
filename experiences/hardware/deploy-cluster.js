@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {mountPosition, ports, pruneShell} from './assembly-layout.js';
+import {addComputePanel, buildBank, envelopes, faceDepth, phoenixOffsets} from './cabinet-bank.js';
+import {is950Model} from './model-catalog.js';
+import {SUPERPODS, slotCenter} from './superpod-catalog.js';
 import {
   applyArchitecturalClay,
   createChamferedPlinth,
@@ -10,6 +13,17 @@ import {
 import { DEPLOY_CARDS } from './deploy-protocol.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+
+// Cabinet coordinates are mm. The macro scene and extracted blades use dm.
+const rack950 = SUPERPODS['atlas-950'];
+const npuSlots = rack950.compute.filter(slot => slot.part === 'npu');
+const [bladeHeight, bladeWidth, bladeDepth] = envelopes.npu.map(mm => mm / 100);
+const blade950 = {height:bladeHeight, width:bladeWidth, depth:bladeDepth, rackUnits:1};
+const phoenixY = .22;
+// Four blind mates on the inside of the rack, matching bladeMates in cabinet-bank.
+function phoenixPorts() {
+  return phoenixOffsets.map(x => new THREE.Vector3(x / 100, phoenixY, -bladeDepth / 2));
+}
 
 export function evaluateStageOomState(pool, stageBar) {
   const C = pool.totalDeviceGiB ?? pool.cardGiB;
@@ -307,6 +321,7 @@ export function createDeployMacroController(ctx) {
   const {
     scene,
     camera,
+    resources,
     MODELS,
     configure,
     disposeGroup,
@@ -330,6 +345,7 @@ export function createDeployMacroController(ctx) {
   const BEAD_GEO = new THREE.CylinderGeometry(0.028, 0.028, 0.22, 7);
 
   const MATS = {
+    slotPick: new THREE.MeshBasicMaterial({visible:false}),
     trackBg: new THREE.MeshStandardMaterial({ color: '#262C36', roughness: 0.78, metalness: 0.08 }),
     weight: new THREE.MeshStandardMaterial({ color: '#D48814', roughness: 0.48, metalness: 0.08 }),
     kv: new THREE.MeshStandardMaterial({ color: '#3658D8', roughness: 0.46, metalness: 0.08 }),
@@ -617,9 +633,30 @@ export function createDeployMacroController(ctx) {
     return p;
   }
 
+  // A free-standing pool needs just the NPU blade exterior. The cabinet
+  // builder already draws these same faces on all eight installed blades.
+  function makeBladeExterior() {
+    const shell = new THREE.Group();
+    shell.name = 'atlas-950-npu-blade';
+    shell.userData = {...blade950};
+    addBox(shell, bladeWidth, bladeHeight - .01, bladeDepth - .02,
+      resources.cabinetMats?.plate ?? MATS.torBody, 0, bladeHeight / 2, 0);
+    const front = new THREE.Group();
+    front.position.set(0, bladeHeight / 2, bladeDepth / 2);
+    addComputePanel(front, resources, 'npu');
+    const back = new THREE.Group();
+    back.position.set(0, phoenixY, -bladeDepth / 2);
+    addComputePanel(back, resources, 'mates');
+    addComputePanel(back, resources, 'water');
+    shell.add(front, back);
+    return shell;
+  }
+
   function buildCluster(pool, templates, spec) {
     clearMacro();
-    if (!pool || !templates.cabinet || !templates[pool.targetModel]) return false;
+    if (!pool) return false;
+    const blade = is950Model(pool.targetModel);
+    if (!blade && (!templates.cabinet || !templates[pool.targetModel])) return false;
     const modelSpec = MODELS[pool.targetModel];
     if (!modelSpec) return false;
     mode = 'cluster';
@@ -630,7 +667,7 @@ export function createDeployMacroController(ctx) {
     if (labelsHost) labelsHost.replaceChildren();
     if (linesSvg) linesSvg.replaceChildren();
 
-    const perRackCap = Math.max(1, Math.min(8, modelSpec.slots));
+    const perRackCap = blade ? npuSlots.length : Math.max(1, Math.min(8, modelSpec.slots));
     const maxRenderNodes = Math.min(pool.nodeCount, Math.min(8, perRackCap * 2));
     const hasSplitRack =
       Boolean(pool.twoPoolRacks) ||
@@ -643,7 +680,14 @@ export function createDeployMacroController(ctx) {
     const rackXs = racksToRender === 1 ? [0] : [-rackSpacing * 0.5, rackSpacing * 0.5];
 
     if (!pool.hideCabinets) {
-      for (const rx of rackXs) {
+      for (const [index, rx] of rackXs.entries()) {
+        if (blade) {
+          const {root} = buildBank(rack950, resources, {type:'compute', index});
+          root.scale.setScalar(.01);
+          root.position.x = rx;
+          macroRoot.add(root);
+          continue;
+        }
         const cab = configure(templates.cabinet.clone(true), true);
         cab.position.set(rx, 0, 0);
         cab.traverse((o) => {
@@ -653,8 +697,9 @@ export function createDeployMacroController(ctx) {
       }
     }
 
-    const model = templates[pool.targetModel];
-    const {network, schematic} = ports(model);
+    const model = blade ? null : templates[pool.targetModel];
+    const {height, depth, rackUnits} = blade ? blade950 : model.userData;
+    const {network, schematic} = blade ? {network:phoenixPorts()} : ports(model);
     const port = network[Math.floor(network.length/2)] ?? schematic;
     const face = Math.sign(port.z);
     const nodePorts = [];
@@ -673,39 +718,50 @@ export function createDeployMacroController(ctx) {
           : n
         : n % perRackCap;
       const rx = rackXs[rIdx];
-      const {y: trayY, z: trayZ} = mountPosition(templates.cabinet, model, slotInRack);
-      rackTopHeights[rIdx] = Math.max(rackTopHeights[rIdx], trayY + model.userData.height);
+      const {y: trayY, z: trayZ} = blade ? {
+        y: slotCenter(rack950, npuSlots[slotInRack]) / 100 - height / 2,
+        z: faceDepth(rack950) / 100 - depth / 2,
+      } : mountPosition(templates.cabinet, model, slotInRack);
+      rackTopHeights[rIdx] = Math.max(rackTopHeights[rIdx], trayY + height);
 
       const nodeGroup = new THREE.Group();
       nodeGroup.position.set(rx, trayY, trayZ);
-      const shell = retainFullSection ? model.clone(true) : pruneShell(model.clone(true));
-      configure(shell, true);
-      applyArchitecturalClay(shell, activeTheme);
-      clayShells.push(shell);
-      nodeGroup.add(shell);
+      if (blade && !pool.hideCabinets) {
+        // Only this node's front face is selectable. A full-depth hit box
+        // would also pick through the vertical interconnects at the rear.
+        addBox(nodeGroup, bladeWidth, height, .04, MATS.slotPick, 0, height / 2, depth / 2 + .12);
+      } else if (blade) {
+        nodeGroup.add(makeBladeExterior());
+      } else {
+        const shell = retainFullSection ? model.clone(true) : pruneShell(model.clone(true));
+        configure(shell, true);
+        applyArchitecturalClay(shell, activeTheme);
+        clayShells.push(shell);
+        nodeGroup.add(shell);
+      }
 
       const hostSlice = Array.isArray(pool.hosts) && pool.hosts[n] ? pool.hosts[n] : null;
       const stats = computeNodeOverviewStats(hostSlice || pool, hostSlice ? 0 : n, spec);
       // Crisp 3D HBM status bar mounted on chassis front-lower bezel strip
-      const barY = Math.min(model.userData.height * 0.24, 0.42);
-      const barH = model.userData.rackUnits >= 8 ? 0.34 : 0.26;
-      addNodeHbmBar(nodeGroup, stats, 0.12, barY, model.userData.depth/2 + .173, 3.8, barH, 0.09);
+      const barY = blade ? height / 2 : Math.min(height * 0.24, 0.42);
+      const barH = blade ? .20 : rackUnits >= 8 ? 0.34 : 0.26;
+      addNodeHbmBar(nodeGroup, stats, 0.12, barY, depth / 2 + (blade ? .34 : .173), 3.8, barH, 0.09);
 
       // Hover highlight bounding box around chassis
       const halo = addEdges(
         nodeGroup,
-        5.22,
-        Math.max(0.75, model.userData.height + 0.06),
-        model.userData.depth+.26,
+        blade ? bladeWidth : 5.22,
+        blade ? height : Math.max(0.75, height + 0.06),
+        blade ? .08 : depth + .26,
         MATS.hoverBox,
         0,
-        model.userData.height * 0.5,
-        0,
+        height * 0.5,
+        blade ? depth / 2 + .32 : 0,
         false,
       );
       halo.visible = false;
 
-      // Mark the model's actual network face (a logical zone on the 950DT carrier).
+      // A 950 network path starts at an internal Phoenix blind mate.
       const portDot = new THREE.Mesh(PORT_GEO, stats.isOom ? MATS.oomLed : MATS.epArc);
       portDot.position.copy(port);
       portDot.position.z += face * .033;
@@ -723,9 +779,10 @@ export function createDeployMacroController(ctx) {
         sideDir,
         group: nodeGroup,
         halo,
-        anchorWorld: new THREE.Vector3(rx + sideDir * 2.68, trayY + model.userData.height * 0.52, 4.35),
+        anchorWorld: new THREE.Vector3(rx + sideDir * 2.68, trayY + height * (blade ? .5 : .52),
+          blade ? trayZ + depth / 2 + .32 : 4.35),
         stats,
-        hoverText: `Node #${n} (${stats.ppBadge} · ${stats.usedGiB.toFixed(1)}/${stats.C} GiB) · 点击钻入单机拆解`,
+        hoverText: `Node #${n} (${stats.ppBadge} · ${stats.usedGiB.toFixed(1)}/${stats.C} GiB) · ${blade ? npuSlots[slotInRack].at + ' OU · 点击查看 NPU 刀片' : '点击钻入单机拆解'}`,
       };
 
       nodeGroup.traverse((m) => {
@@ -777,14 +834,15 @@ export function createDeployMacroController(ctx) {
       if (!uniqueLinkLabels.includes(lk.label)) uniqueLinkLabels.push(lk.label);
       const sameRack = a.rackIdx === b.rackIdx;
       const laneIdx = idx % 3;
-      const bowZ = face * (5.93 + laneIdx * .54 + (sameRack ? 0 : .75));
+      const exitZ = face * (blade ? rack950.depth / 200 + .1 : 5.5);
+      const bowZ = exitZ + face * (.43 + laneIdx * .54 + (sameRack ? 0 : .75));
       const sideX = sameRack ? a.rx + 3.95 + laneIdx * 0.54 : (a.rx + b.rx) * 0.5;
       const p0 = new THREE.Vector3(a.x, a.y, a.z);
       const p3 = new THREE.Vector3(b.x, b.y, b.z);
       const p1 = new THREE.Vector3(sameRack ? sideX : a.rx, a.y, bowZ);
       const p2 = new THREE.Vector3(sameRack ? sideX : b.rx, b.y, bowZ);
       const curve = new THREE.CatmullRomCurve3([
-        p0, new THREE.Vector3(a.x,a.y,face*5.5), p1, p2, new THREE.Vector3(b.x,b.y,face*5.5), p3,
+        p0, new THREE.Vector3(a.x,a.y,exitZ), p1, p2, new THREE.Vector3(b.x,b.y,exitZ), p3,
       ]);
       if (!primaryArcApex) primaryArcApex = curve.getPointAt(0.5);
       const mat =
@@ -816,7 +874,7 @@ export function createDeployMacroController(ctx) {
       const roceBadge = document.createElement('div');
       roceBadge.className = 'deploy-macro-badge';
       roceBadge.dataset.testid = 'cluster-roce-badge';
-      roceBadge.innerHTML = `<b>${schematic ? '跨机通信示意' : face > 0 ? '前面板跨机互联' : '后面板跨机互联'}</b><span>${uniqueLinkLabels.slice(0, 2).join(' · ')}</span>`;
+      roceBadge.innerHTML = `<b>${blade ? '柜内 Phoenix 互联示意' : schematic ? '跨机通信示意' : face > 0 ? '前面板跨机互联' : '后面板跨机互联'}</b><span>${uniqueLinkLabels.slice(0, 2).join(' · ')}</span>`;
       labelsHost.append(roceBadge);
       staticBadges.push({
         anchorWorld: primaryArcApex.clone().add(new THREE.Vector3(0.45, 0.25, 0.1)),
@@ -892,7 +950,8 @@ export function createDeployMacroController(ctx) {
     const dPool = pdPlan.decode;
     const pModelSpec = MODELS[pPool.targetModel];
     const dModelSpec = MODELS[dPool.targetModel];
-    if (!pModelSpec || !dModelSpec || !templates[pPool.targetModel] || !templates[dPool.targetModel]) {
+    const available = pool => is950Model(pool.targetModel) || templates[pool.targetModel];
+    if (!pModelSpec || !dModelSpec || !available(pPool) || !available(dPool)) {
       return false;
     }
     mode = 'pd-overview';
@@ -926,7 +985,12 @@ export function createDeployMacroController(ctx) {
 
       const { instCount, diesPerCard, totalFleetDies, totalFleetCards } = computePoolFleetCards(pool);
       const totalPoolNodes = Math.max(1, pool.nodeCount * instCount);
-      const {height, rackUnits} = templates[pool.targetModel].userData;
+      const blade = is950Model(pool.targetModel);
+      const model = blade ? null : templates[pool.targetModel];
+      const {height, rackUnits, depth} = blade ? blade950 : model.userData;
+      // The power connector projects 185 mm behind the Phoenix plane.
+      // Center the full 965 mm envelope over the plinth.
+      const trayZ = blade ? (9.65 - depth) / 2 : 0;
       const maxVisualStack = rackUnits >= 8 ? 2 : 4;
       const visualCount = Math.min(totalPoolNodes, maxVisualStack);
       const stepY = height + 0.22;
@@ -937,16 +1001,18 @@ export function createDeployMacroController(ctx) {
 
       for (let i = 0; i < visualCount; i += 1) {
         const trayY = plinthH + 0.04 + i * stepY;
-        const shell = pruneShell(templates[pool.targetModel].clone(true));
-        shell.position.set(0, trayY, 0);
-        configure(shell, true);
-        applyArchitecturalClay(shell, activeTheme);
-        clayShells.push(shell);
+        const shell = blade ? makeBladeExterior() : pruneShell(model.clone(true));
+        shell.position.set(0, trayY, trayZ);
+        if (!blade) {
+          configure(shell, true);
+          applyArchitecturalClay(shell, activeTheme);
+          clayShells.push(shell);
+        }
         poolGroup.add(shell);
 
         // Front HBM status LED bar per chassis
-        const barY = trayY + Math.min(height * 0.22, 0.36);
-        addNodeHbmBar(poolGroup, stats, 0.12, barY, shell.userData.depth/2 + .173, 3.6, 0.20, 0.075);
+        const barY = trayY + (blade ? height / 2 : Math.min(height * 0.22, 0.36));
+        addNodeHbmBar(poolGroup, stats, 0.12, barY, trayZ + depth / 2 + (blade ? .34 : .173), 3.6, 0.20, 0.075);
       }
 
       const stackTop = plinthH + 0.04 + visualCount * stepY;
@@ -957,7 +1023,7 @@ export function createDeployMacroController(ctx) {
         poolGroup,
         5.5,
         Math.max(1.2, stackTop - 0.18),
-        9.1,
+        blade ? 10.5 : 9.1,
         MATS.hoverBox,
         0,
         0.24 + (stackTop - 0.18) * 0.5,
@@ -967,7 +1033,7 @@ export function createDeployMacroController(ctx) {
       halo.visible = false;
 
       // Route three restrained Monograph RDMA streams from the chassis network face smoothly into the center channel
-      const {network, schematic} = ports(templates[pool.targetModel]);
+      const {network, schematic} = blade ? {network:phoenixPorts()} : ports(model);
       const sign = role === 'prefill' ? 1 : -1;
       const portMat = pdPlan.pdCrossBlocked ? MATS.corridorBlocked : MATS.corridorOk;
       const anchors = network.length ? network : [schematic];
@@ -975,6 +1041,7 @@ export function createDeployMacroController(ctx) {
       poolPortAnchors[role] = [-1, 0, 1].map((lane, i) => {
         const index = Math.max(0, Math.floor((anchors.length - 3) / 2)) + i;
         const pin = anchors[index % anchors.length].clone();
+        pin.z += trayZ;
         pin.y += plinthH + 0.04 + (visualCount - 1) * stepY;
         const face = Math.sign(pin.z);
         const dot = new THREE.Mesh(PORT_GEO, portMat);
@@ -985,6 +1052,16 @@ export function createDeployMacroController(ctx) {
         const exitZ = face * (Math.abs(pin.z) + 0.42 + lane * 0.1);
         const channelY = Math.min(stackTop * 0.52, 2.75) + lane * 0.24;
         const shoulderX = sign * (3.15 + lane * 0.12);
+        if (blade) {
+          // The three logical streams clear the rear power tongue before
+          // curving around the blade, never crossing the blade housing.
+          const z = -5.3 + lane * .12;
+          return [
+            pin, new THREE.Vector3(pin.x, pin.y, z),
+            new THREE.Vector3(shoulderX, pin.y, z),
+            new THREE.Vector3(sign * 3.55, channelY, lane * .18),
+          ].map(point => point.applyMatrix4(poolGroup.matrixWorld));
+        }
         return [
           pin,
           new THREE.Vector3(pin.x * 0.35 + shoulderX * 0.65, pin.y * 0.6 + channelY * 0.4, exitZ * 0.72),
@@ -1003,7 +1080,8 @@ export function createDeployMacroController(ctx) {
       const topoBrief = formatPoolTopoBrief(pool);
       const poolSkuShort = pool.cardId === '950pr-128g' ? '昇腾 950PR' : MODELS[pool.targetModel].short;
       const isRep = visualCount < totalPoolNodes;
-      const fleetTag = `${isRep ? '代表机框 · ' : ''}共 ${instCount}${roleLetter} (${totalFleetCards} 卡${diesPerCard > 1 ? ` / ${totalFleetDies} Die` : ''})`;
+      const form = blade ? (pool.targetModel === 'ascend-950pr' ? '1OU 刀片示意 · ' : '1OU 刀片 · ') : isRep ? '代表机框 · ' : '';
+      const fleetTag = `${form}共 ${instCount}${roleLetter} (${totalFleetCards} 卡${diesPerCard > 1 ? ` / ${totalFleetDies} Die` : ''})`;
       const ppLimitTxt = stats.hasMultiplePp ? ` · PP${stats.limitingStageIdx} 瓶颈` : '';
       const entryRef = {
         kind: 'pool',
@@ -1013,7 +1091,7 @@ export function createDeployMacroController(ctx) {
         halo,
         anchorWorld: new THREE.Vector3(x * 0.92, stackTop + 0.72, 0.8),
         stats,
-        hoverText: `${title} · ${fleetTag} · ${poolSkuShort} (${topoBrief}) · 点击钻入单机内部拆解`,
+        hoverText: `${title} · ${fleetTag} · ${poolSkuShort} (${topoBrief}) · ${blade ? 'Phoenix 内部互联示意 · 点击查看刀片' : '点击钻入单机内部拆解'}`,
       };
 
       poolGroup.traverse((m) => {

@@ -153,7 +153,7 @@ export function createDeployHud(ctx){
    return s;
   };
 
-  const skuLabel=pool=>pool.cardId==='950pr-128g'?'950PR · analytical':MODELS[pool.targetModel]?.short||pool.cardId;
+  const skuLabel=pool=>pool.cardId==='950pr-128g'?'950PR · 芯片示意':MODELS[pool.targetModel]?.short||pool.cardId;
   const left=document.createElement('nav');
   left.className='deploy-capsule-group';
   left.dataset.testid='deploy-breadcrumbs';
@@ -237,7 +237,7 @@ export function createDeployHud(ctx){
    mid.append(sum);
   }
 
-  if(plan.cardId==='950pr-128g')left.prepend(makeBadge('950PR · 128 GB · 教学机箱','deploy-pr-analytical'));
+  if(plan.cardId==='950pr-128g')left.prepend(makeBadge('950PR · 128 GB · 刀片示意','deploy-pr-analytical'));
   if(plan.q1Blocked)mid.append(makeStatus('配置阻断',true));
   else if(health.isOom)mid.append(makeStatus('OOM',true));
   else if(health.isWarn)mid.append(makeStatus('告警',false));
@@ -384,10 +384,10 @@ export function createDeployHud(ctx){
   const resolvedCap=resolveDeviceCapacityGiB(plan);
   const dualTxt=plan.diesPerSlot>1?` · 单槽双${plan.dieWord}`:'';
   const mapText=plan.totalRanks>plan.ranksPerNode
-   ?(ctx.level==='cluster'?`${plan.nodeCount} 台整机 · 共 ${plan.totalRanks} Ranks`:`Node #${safeNode} · R${nStart}–R${nEnd-1} / ${plan.totalRanks}R`)
+   ?(ctx.level==='cluster'?`${plan.nodeCount} 个节点 · 共 ${plan.totalRanks} Ranks`:`Node #${safeNode} · R${nStart}–R${nEnd-1} / ${plan.totalRanks}R`)
    :`${plan.totalRanks}/${plan.ranksPerNode}R · 激活 ${plan.activePhysicalSlots}/${plan.physicalSlots} 槽${dualTxt}`;
   grid.append(
-   makeStat(plan.totalDeviceGiB!==undefined?`单 Rank 可见 ${memKind}`:`单 Rank ${memKind}`,`${resolvedCap} GiB (u=${plan.u.toFixed(2)})`),
+   makeStat(plan.targetModel==='ascend-950dt'?'单 Rank 显存预算':plan.totalDeviceGiB!==undefined?`单 Rank 可见 ${memKind}`:`单 Rank ${memKind}`,`${resolvedCap} GiB (u=${plan.u.toFixed(2)})`),
    makeStat('常驻权重',`${plan.weightGiB.toFixed(2)} GiB`),
    makeStat('可用 KV Cache',`${plan.kvGiB.toFixed(2)} GiB`),
    makeStat('运行态/图/HCCL',`${plan.runtimeGiB.toFixed(2)} GiB${plan.postKvGiB===undefined?'':`（含录图和裕度 ${plan.postKvGiB.toFixed(2)} GiB）`}`),

@@ -114,7 +114,10 @@ const HARDWARE_TEMPLATE_HTML = `
       <span class="model-picker-label" id="modelpickerlabel">单机与芯片节点 · 点击切换机型</span>
       <div class="model-grid" id="modelgrid"></div>
       <div id="pod-picker" role="group" aria-label="昇腾超节点" hidden>
-        <div class="pod-heading"><b>超节点组网</b><span>灵衢 SuperPoD</span></div>
+        <div class="pod-heading">
+          <b>超节点组网</b>
+          <div class="hw-supernode"></div>
+        </div>
         <div class="pod-stack">
           <button type="button" id="pod-toggle" data-pod-key="atlas-800i-a3" aria-pressed="false">
             <div class="pod-card-top">
@@ -209,10 +212,7 @@ export async function mountHardwareExperience(host, opts) {
   const viewer = mountHardwareViewer(shadowRoot, rootEl, opts, styleEl);
   if (opts.embedded) return viewer;
 
-  const slot = document.createElement("div");
-  slot.className = "hw-supernode";
-  rootEl.querySelector("#modelpicker").after(slot);
-  const comparison = createRoot(slot);
+  const comparison = createRoot(rootEl.querySelector(".hw-supernode"));
   comparison.render(createElement(SupernodeAnalyticalCards, { standalone: true }));
   return {
     ...viewer,

@@ -10,6 +10,7 @@ const panelKinds = new Set(["intake", "drives", "fans", "psu", "network", "riser
 const optionalPanels = new Set(["io", "nvswitch", "bus", "cooling"]);
 export function panelSide(part) {
   if (!part) return 0;
+  if (part.userData.panelSide) return part.userData.panelSide;
   const { kind, exterior, ports, inlets, schematicExit, home } = part.userData;
   if (!panelKinds.has(kind) && !(exterior && optionalPanels.has(kind))) return 0;
   const anchor = ports?.[0] ?? inlets?.[0] ?? schematicExit;

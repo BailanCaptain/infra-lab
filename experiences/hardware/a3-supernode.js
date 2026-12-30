@@ -3,6 +3,12 @@ import { instanceShells, mountPosition, populateRack, pruneShell, removeInstance
 import { addInstancedBoxes, buildRackAccessories, disposeGroup, rackFillers } from "./level-builders.js";
 import { buildBank, faceDepth, lingQuFace } from "./cabinet-bank.js";
 import { A3_EXAMPLE, cabinetRow, slotCenter } from "./superpod-catalog.js";
+import { buildSuperpod } from "./superpod.js";
+
+function mountedSpec(rack) {
+  const {pitch, slotBase, mountZ} = rack.userData;
+  return {...A3_EXAMPLE, pitch:pitch*100, slotBase:slotBase*100, mountZ:mountZ*100};
+}
 
 // Atlas 800I A3 WP 07, figs. 2-1 and 5-2. Cabinet positions are illustrative.
 // The example shares a physical 42U row across all seven logical planes.
@@ -15,9 +21,7 @@ export function a3FabricLayout(server, rack) {
   const roce = network.userData.ports.map(face);
   const {servers,planes,devicesPerPlane} = A3_FABRIC;
   const {height,depth} = server.userData;
-  const spec = {
-    ...A3_EXAMPLE, pitch:rack.userData.pitch*100, slotBase:rack.userData.slotBase*100, mountZ:rack.userData.mountZ*100,
-  };
+  const spec = mountedSpec(rack);
   const row = cabinetRow(spec);
   const cabinets = row.filter(r => r.type === "compute");
   const interconnect = row.filter(r => r.type === "fabric");
@@ -111,9 +115,8 @@ export function buildA3Supernode(server, rack, resources, previous) {
   // solely as fallback targets when no server or switch is hit.
   const switchPickMesh = addInstancedBoxes(root,pickMat,
     switches.map(p=>[p.x,p.y+.22,p.z,4.82,1.32,6.3]),unitBox);
-  const computeCabinets = layout.row.filter(r=>r.type==="compute");
   const cabinetPickMesh = addInstancedBoxes(root,pickMat,
-    computeCabinets.map(r=>[r.x/100,10,0,spec.width/100,20,spec.depth/100]),unitBox);
+    layout.row.map(r=>[r.x/100,10,0,spec.width/100,20,spec.depth/100]),unitBox);
   nodeMesh.userData.ownMat=true;
   const highlights = new THREE.Group();
   root.add(highlights);
@@ -152,18 +155,19 @@ export function buildA3Supernode(server, rack, resources, previous) {
       if (hit?.object===switchPickMesh || hit?.object===switchMesh) {
         const pl=Math.floor(hit.instanceId/A3_FABRIC.devicesPerPlane);
         const p=switches[hit.instanceId];
+        const index=Math.floor((hit.instanceId%A3_FABRIC.devicesPerPlane)/2);
         return {
-          plane:pl,
-          hoverText:"灵衢互联平面 "+(pl+1)+" · 单击切换跨 4 柜 8 台总线设备连线",
+          plane:pl, rack:{type:"fabric",index}, device:pl*2+hit.instanceId%2,
+          hoverText:"总线设备柜 "+serial(index)+" · 平面 "+(pl+1)+" · 单击进入单柜 →",
           hoverBox:{anchor:root,center:[p.x,p.y,p.z],size:[4.86,1.26,6.25]},
         };
       }
       if (hit?.object===cabinetPickMesh) {
-        const r=computeCabinets[hit.instanceId];
+        const r=layout.row[hit.instanceId];
         if (r) {
           return {
-            cabinetIndex:r.index,
-            hoverText:"计算柜 "+serial(r.index)+" · 单击放大查看 42U 单柜 →",
+            rack:r, cabinetIndex:r.index,
+            hoverText:(r.type==="fabric"?spec.fabricName:"计算柜")+" "+serial(r.index)+" · 单击放大查看 42U 单柜 →",
             hoverBox:{anchor:root,center:[r.x/100,10,0],size:[spec.width/100+.14,20.14,spec.depth/100+.14]},
           };
         }
@@ -225,6 +229,17 @@ export function buildA3Supernode(server, rack, resources, previous) {
 // Exactly the same 42U assembly as the independent hardware viewer,
 // with the front door removed for service and a pick target at each tray.
 export function buildA3Cabinet(server, rack, resources, previous, selected) {
+  if (selected.type === "fabric") {
+    const shell = rack.clone(true);
+    shell.remove(...shell.children.filter(o=>["door","tor"].includes(o.userData.kind)));
+    shell.scale.setScalar(100);
+    const pod = buildSuperpod(mountedSpec(rack),resources,selected);
+    pod.root.add(shell);
+    shell.traverse(o=>{ if(o.isMesh) pod.opaqueTargets.push(o); });
+    pod.node=previous?.node??19;
+    pod.plane=previous?.plane??3;
+    return pod;
+  }
   const count = A3_EXAMPLE.compute.length;
   const { height, depth } = server.userData;
   const { group, positions } = populateRack(rack,server,count);

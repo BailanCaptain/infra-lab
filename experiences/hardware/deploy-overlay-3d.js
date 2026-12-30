@@ -321,7 +321,7 @@ export function createDeployOverlay3D(ctx){
   const nodeLocalRanks=Math.max(0,nodeEnd-nodeStart);
   const npuParts=ctx.parts.filter(o=>o.userData.kind==='npu').map(o=>{
    const m=o.name.match(/(?:npu|card)(\d+)$/i);
-   return {part:o,idx:m?Number(m[1]):999};
+   return {part:o,idx:o.userData.slot!=null&&o.parent.userData.pair?o.userData.slot:m?Number(m[1]):999};
   }).sort((a,b)=>a.idx-b.idx);
   const labelsHost=ctx.$('#deploy-label-tags')||ctx.$('#deploy-labels'),linesSvg=ctx.$('#deploy-label-lines');
   const memKind=getMemoryKindForModel(ctx.currentModel);
@@ -375,7 +375,8 @@ export function createDeployOverlay3D(ctx){
     const localR=mappedLocal??physUnit;
     const rank=nodeStart+localR;
     if(!active&&!slotHasActive)continue;
-    const anchor=resolveDeviceAnchor(ctx.currentModel,slot,d,topY,{embedded:ctx.opts.embedded});
+    const ihs=part.children.find(o=>o.userData.kind==='ihs');
+    const anchor=resolveDeviceAnchor(ctx.currentModel,slot,d,topY,{embedded:ctx.opts.embedded,ihs:ihs?.position});
     const isPcie=anchor.isPcie;
     const [lx,ly,lz]=anchor.allocationSurface.center;
     const colW=anchor.allocationSurface.footprintW;
@@ -514,7 +515,8 @@ export function createDeployOverlay3D(ctx){
   ctx.opts.onGroups?.([...new Set(ctx.deployArcEntries.map(arc=>arc.kind))]);
   const rearExits=ctx.opts.embedded?[]:ctx.computeRearCrossNodeExits(plan,safeNode,ctx.deploySession);
   if(rearExits.length){
-   const netPart=ctx.parts.find(o=>o.userData.kind==='network')||ctx.server;
+   const netPart=ctx.parts.find(o=>o.userData.kind==='network'||o.userData.schematicExit||
+    (o.userData.kind==='bus'&&o.userData.ports?.length))||ctx.server;
    const nCount=rearExits.length;
    rearExits.forEach((ex,idx)=>{
     const mat=ex.kind==='oom'?deployMats.oom:(ex.kind==='pp'?deployMats.ppArc:(ex.kind==='ep'||ex.kind==='pd'?deployMats.epArc:(ex.kind==='dp'?deployMats.dpArc:(ex.kind==='pcp'?deployMats.cpArc:deployMats.tpArc))));
@@ -534,7 +536,7 @@ export function createDeployOverlay3D(ctx){
      tagEl=document.createElement('div');
      tagEl.className=`deploy-roce-tag is-${ex.kind}`;
      tagEl.dataset.testid=`deploy-roce-exit-${idx}`;
-     tagEl.textContent=ex.label;
+     tagEl.textContent=netPart.name==='Blade-tray'?ex.label.replace('RoCE','Phoenix ·'):ex.label;
      labelsHost.append(tagEl);
      if(linesSvg){
       tickEl=document.createElementNS(NS,'path');

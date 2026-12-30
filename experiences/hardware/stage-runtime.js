@@ -189,7 +189,8 @@ export function createHardwareStageRuntime(ctx){
 
  function overlayBoard(){
   if(ctx.level!==2||!ctx.isDeployOverlayActive())return null;
-  return ctx.currentModel==='atlas-800i-a3'?ctx.server:ctx.parts.find(o=>o.userData.kind==='board');
+  return ctx.currentModel==='atlas-800i-a3'||ctx.server.userData.bladeType==='npu'
+   ?ctx.server:ctx.parts.find(o=>o.userData.kind==='board');
  }
 
  function visibleBounds(object){
@@ -197,8 +198,9 @@ export function createHardwareStageRuntime(ctx){
   const box=new THREE.Box3(),sub=new THREE.Box3();
   object.traverseVisible(o=>{
    if(!o.isMesh)return;
-   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
-   box.union(sub.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+   const bounds=o.isInstancedMesh?o:o.geometry;
+   if(!bounds.boundingBox)bounds.computeBoundingBox();
+   box.union(sub.copy(bounds.boundingBox).applyMatrix4(o.matrixWorld));
   });
   return box;
  }

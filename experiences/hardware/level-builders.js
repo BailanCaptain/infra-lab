@@ -217,6 +217,7 @@ export function createLevelBuilders(ctx){
  }
 
  function defaultModule(){
+  if(ctx.fabric)return;
   if(ctx.plate&&isPairedCooling(ctx.selection)){
    ctx.selection=ctx.plate.source;
    return;
@@ -225,6 +226,7 @@ export function createLevelBuilders(ctx){
   const modules=ctx.parts.filter(o=>o.userData.kind===kind);
   const ranked=ctx.deployColEntries.find(c=>c.active&&c.rank===ctx.selectedDeployRank)?.part;
   if(ctx.drill){
+   if(ctx.level===2&&modules.includes(ranked)){ctx.selection=ranked;return;}
    if(modules.includes(ctx.selection))return;
    const local=modules.filter(o=>o.parent===ctx.selection||o.parent.parent===ctx.selection);
    const pool=local.length?local:modules;
@@ -249,11 +251,21 @@ export function createLevelBuilders(ctx){
  function positionServer(ratio,sampleAll=false){
   const exploded=ctx.level===2&&!ctx.opts.embedded;
   const deployCompact=exploded&&ctx.isDeployOverlayActive();
+  const blade=ctx.server.userData.bladeType==='npu';
+  const mounted=blade&&ctx.isDeployOverlayActive();
   ctx.server.traverse(o=>{
    restorePart(o);
+   // Lift the four shared plates out of the deployment view. Keep all
+   // eight packages on their actual board and never lift pair 1 alone.
+   if(blade&&o.userData.kind==='cooler')o.visible=!mounted;
    if(exploded){
     const delta=ctx.viewingExampleServer&&exampleTravel[o.userData.drawer];
-    if(delta){
+    if(ctx.fabric){
+     const lid=o.userData.kind==='lid';
+     offsetPart(o,THREE.MathUtils.smoothstep(ratio,lid?0:.15,lid?.35:1));
+    }else if(mounted){
+     if(o.userData.pair)offsetPart(o,ratio);
+    }else if(delta){
      o.position.x+=delta[0]*ratio;
      o.position.y+=delta[1]*ratio;
      o.position.z+=delta[2]*ratio;
@@ -266,10 +278,10 @@ export function createLevelBuilders(ctx){
      offsetPart(o,ratio);
     }
    }
-   if(o.userData.kind==='lid')o.visible=ctx.level!==2;
+   if(o.userData.kind==='lid')o.visible=ctx.level!==2||Boolean(ctx.fabric&&ratio<.35);
   });
   ctx.runtime.isolateBoard();
-  if(ctx.isDeployOverlayActive()){
+  if(ctx.isDeployOverlayActive()&&!blade){
    if(ctx.currentModel==='atlas-800i-a3'){
     unfoldDrawers(ctx.server,ctx.opts.embedded,ratio);
    }else{

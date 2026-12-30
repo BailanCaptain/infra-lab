@@ -611,7 +611,7 @@ it.each([42, 48])("%iU 柜四根立柱每 U 三孔，组内和跨组间距不同
     }
 });
 
-it("所有机型按 U 位装入机柜，部件镜头和线束跟随接口所在面", async () => {
+it("独立 GLB 的部件镜头和线束跟随接口所在面，950 只校验来源模组", async () => {
   const { mountPosition, panelSide, ports, rackKey, rackLeads } = await import(
     pathToFileURL(resolve("experiences/hardware/assembly-layout.js")).href
   );
@@ -647,6 +647,9 @@ it("所有机型按 U 位装入机柜，部件镜头和线束跟随接口所在�
     if (key === "ascend-950dt" || key === "ascend-950pr") {
       expect(schematic?.z).toBeLessThan(0);
       expect(network).toHaveLength(0);
+      // Both GLBs donate parts only. The physical mounts and deployment
+      // surfaces are tested against all four pairs on the 1OU blade below.
+      continue;
     } else {
       expect(network.length).toBeGreaterThan(0);
       for (const point of network) expect(Math.sign(point.z)).toBe(front ? 1 : -1);
@@ -1076,6 +1079,113 @@ function panelInstances(root: Object3D, scale: number, offset: Vector3) {
   return values;
 }
 
+for (const [asset, variant] of [
+  ["ascend-950dt", "950dt"],
+  ["ascend-950pr", "950pr"],
+] as const) {
+  it(`${variant} 的八个 Rank 锚点逐一跟随 1OU 刀片的 IHS 中心，不抬高单独一组`, async () => {
+    const hardware = (file: string) => import(pathToFileURL(resolve("experiences/hardware", file)).href);
+    const { buildPodComputer } = await hardware("pod-computer.js");
+    const { SUPERPODS } = await hardware("superpod-catalog.js");
+    const { configure, createLevelBuilders } = await hardware("level-builders.js");
+    const { resolveDeviceAnchor } = await hardware("device-anchors.js");
+    const spec = { ...SUPERPODS["atlas-950"], componentModel: asset };
+    const resources = { unitBox: new BoxGeometry() };
+    const blade = configure(buildPodComputer(spec, (await model(asset)).hierarchy(true), resources));
+    expect(blade.userData).toMatchObject({
+      height: 0.465,
+      width: 5.3,
+      depth: 7.8,
+      powerDepth: 9.65,
+      rackUnits: 1,
+    });
+    const modules = allParts(blade, "npu");
+    expect(modules.map((o) => o.userData.slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const ctx = {
+      server: blade,
+      level: 2,
+      opts: {},
+      resources,
+      currentModel: asset,
+      parts: modules,
+      isDeployOverlayActive: () => true,
+      runtime: { isolateBoard: () => {}, overlayBoard: () => modules[0].parent },
+    };
+    const builders = createLevelBuilders(ctx);
+    for (const ratio of [0, 0.45, 1, 0]) {
+      builders.positionServer(ratio);
+      blade.updateMatrixWorld(true);
+      expect(allParts(blade, "cooler").filter((o) => o.visible)).toHaveLength(0);
+      const centers = new Set<string>();
+      for (const [slot, unit] of modules.entries()) {
+        expect(unit.userData.variant).toBe(variant);
+        const ihs = allParts(unit, "ihs")[0];
+        const top = new Box3().setFromObject(ihs).max.y - unit.getWorldPosition(new Vector3()).y;
+        const anchor = resolveDeviceAnchor(asset, slot, 0, top, { ihs: ihs.position });
+        const world = unit.localToWorld(new Vector3(...anchor.allocationSurface.center));
+        const cover = ihs.getWorldPosition(new Vector3());
+        expect(world.x).toBeCloseTo(cover.x, 6);
+        expect(world.z).toBeCloseTo(cover.z, 6);
+        expect(world.y).toBeCloseTo(unit.getWorldPosition(new Vector3()).y + top + 0.016, 6);
+        expect(unit.parent!.position.y).toBeCloseTo(0.14 + (slot < 4 ? 0.74 : 0.44) * ratio, 6);
+        centers.add(world.toArray().join(","));
+      }
+      expect(centers.size).toBe(8);
+    }
+  });
+}
+
+it.each([
+  ["atlas-900-a3", "lingqu", 48, 4],
+  ["atlas-950", "link", 128, 6],
+] as const)(
+  "%s 柜内与独立交换机逐实例同面板，端口、主板、散热与供电独立拆解",
+  async (key, kind, count, fans) => {
+    const hardware = (file: string) => import(pathToFileURL(resolve("experiences/hardware", file)).href);
+    const { SUPERPODS, slotCenter } = await hardware("superpod-catalog.js");
+    const { buildBank, faceDepth, envelopes } = await hardware("cabinet-bank.js");
+    const { buildPodFabric, fabricCallouts } = await hardware("pod-fabric.js");
+    const spec = SUPERPODS[key];
+    const resources = { unitBox: new BoxGeometry() };
+    const rack = buildBank(spec, resources, { type: "fabric", index: 3 });
+    const device = buildPodFabric(
+      spec,
+      (await model(spec.componentModel)).hierarchy(true),
+      resources,
+    ) as Object3D;
+    expect(device.userData).toMatchObject({
+      bladeType: kind,
+      switchCount: 2,
+      portCount: count,
+      fanCount: fans,
+    });
+    const [height, width, depth] = envelopes[kind];
+    expect([device.userData.height, device.userData.width, device.userData.depth]).toEqual([
+      height / 100,
+      width / 100,
+      depth / 100,
+    ]);
+    const shell = panelInstances(rack.root, 1, new Vector3());
+    for (const slot of spec.fabric.filter((s: { part: string }) => s.part === kind)) {
+      const origin = new Vector3(0, slotCenter(spec, slot) - height / 2, faceDepth(spec) - depth / 2);
+      const installed = panelInstances(device, 100, origin);
+      expect(installed.size).toBeGreaterThan(count * 3);
+      expect([...installed].filter((x) => !shell.has(x))).toEqual([]);
+    }
+    const ports = allParts(device, "network")[0].userData.ports as number[][];
+    expect(ports).toHaveLength(count);
+    expect(new Set(ports.map(([x]) => x)).size).toBe(16);
+    expect(new Set(ports.map(([, y]) => y)).size).toBe(count / 16);
+    const kinds = ["board", "bus", "cooling", "fans", "management", "network", "power", "switch"];
+    const pins = fabricCallouts(device.children) as { anchor: Object3D; jump: { part: Object3D } }[];
+    expect(pins.map((p) => p.anchor.userData.kind).sort()).toEqual(kinds);
+    for (const pin of pins) {
+      expect(pin.jump.part).toBe(pin.anchor);
+      expect(pin.anchor.userData.travel.some(Boolean)).toBe(true);
+    }
+  },
+);
+
 for (const [key, asset, variant, part] of [
   ["atlas-900-a3", "atlas-800i-a3", "a3_dual", "node"],
   ["atlas-950", "ascend-950dt", "950dt", "npu"],
@@ -1284,6 +1394,27 @@ it("从原柜位抽出机框时只移走目标，按原位置起步，先越过�
     motion.dispose();
     expect(pod.root.children).toHaveLength(0);
   }
+});
+
+it.each([
+  ["atlas-800i-a3", "lingqu", 14],
+  ["atlas-900-a3", "lingqu", 14],
+  ["atlas-950", "link", 4],
+] as const)("%s 总线柜逐槽正背面均可直接抽出，复核链接精确定位末柜末台", async (key, blade, count) => {
+  const { SUPERPODS, A3_EXAMPLE, podLocation } = await import(
+    pathToFileURL(resolve("experiences/hardware/superpod-catalog.js")).href
+  );
+  const { buildSuperpod } = await import(pathToFileURL(resolve("experiences/hardware/superpod.js")).href);
+  const spec = SUPERPODS[key] ?? A3_EXAMPLE;
+  const selected = { type: "fabric", index: 3 };
+  const pod = buildSuperpod(spec, { unitBox: new BoxGeometry() }, selected);
+  expect(pod.devices).toHaveLength(count);
+  for (let i = 0; i < 2 * count; i++) {
+    const hit = pod.pick({ object: pod.pickTargets[0], instanceId: i });
+    expect(hit).toMatchObject({ device: Math.floor(i / 2), blade, extract: true });
+  }
+  const params = new URLSearchParams(`rackView=fabric&rack=4&device=${count}&level=2`);
+  expect(podLocation(key, params)).toMatchObject({ selected, index: count - 1, blade, level: 2 });
 });
 
 it("超节点单柜代理体按真实安装深度拾取：950 斜视上缘不串刀片、背面识别竖插互联刀片、900 A3 背面可直接抽出节点", async () => {
