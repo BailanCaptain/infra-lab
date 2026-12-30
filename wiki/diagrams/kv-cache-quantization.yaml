@@ -2,7 +2,7 @@ mode: native-svg
 id: kv-cache-quantization
 caption: >-
   单实例以 BF16 输入，按静态尺度把 K/V 写进 INT8 缓存。纯解码可直接读取分页数据，预填充接历史则要按块表收拢并展开临时副本。
-size: [1160, 606]
+size: [880, 688]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1475-L1533
     symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8, _reshape_and_cache, _forward_c8_decode, _forward_c8_chunked_prefill]
