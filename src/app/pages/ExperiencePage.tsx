@@ -5,7 +5,6 @@ import "../../design/studio.css";
 import { getTheme, subscribeTheme } from "../../design/theme";
 import type { MountExperienceOptions, MountedExperience } from "../experiences/types";
 import {
-  buildCatalogHrefFromNative,
   buildHardwareNonDeployParams,
   buildModelExperienceParams,
   buildModelSwitchTo,
@@ -14,6 +13,7 @@ import {
   parseLegacyGlmSegment,
   parseQwenStep,
   type QwenVariant,
+  resolveCatalogReturn,
   resolveLiteExperienceBackTarget,
   resolveLiteExperienceWikiContextLink,
   resolveModelEdition,
@@ -21,7 +21,9 @@ import {
   syncGlmSegmentSearchParams,
   syncQwenStepSearchParams,
   syncQwenVariantSearchParams,
+  withModelStageContext,
 } from "../model/experienceFrameLite";
+import { ModelExperienceHeader } from "../model/ModelExperienceHeader";
 import { preloadGlmChain, preloadGlmOfficialConfig, prewarmDracoDecoder } from "../routePreload";
 
 type DeployFrameModule = typeof import("../model/qwen-frame");
@@ -175,14 +177,9 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
     reloadNonce,
   });
 
-  const title =
-    kind === "model"
-      ? edition === "glm-5-3-flash"
-        ? "GLM-5.3-Flash 模型计算"
-        : qwenVariant === "30b-a3b"
-          ? "Qwen3-30B-A3B 模型计算"
-          : "Qwen3-8B 模型计算"
-      : "硬件 3D";
+  const stageName =
+    edition === "glm-5-3-flash" ? "GLM-5.3-Flash" : qwenVariant === "30b-a3b" ? "Qwen3-30B-A3B" : "Qwen3-8B";
+  const title = kind === "model" ? `${stageName} 模型计算` : "硬件 3D";
   const viewTitle = kind === "model" ? view.title : "机柜与整机";
   const frameTitle = `${title} · ${viewTitle}`;
   const base = `/${kind}`;
@@ -201,9 +198,9 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
         : resolveLiteExperienceWikiContextLink({ kind, params, backTarget }),
     [deployFrameMod, hasHardwareDeploy, kind, params, backTarget],
   );
-  const catalogHref = useMemo(
-    () => buildCatalogHrefFromNative({ edition, variant: qwenVariant, params }),
-    [edition, qwenVariant, params],
+  const catalogReturn = useMemo(
+    () => (kind === "model" ? resolveCatalogReturn({ edition, variant: qwenVariant, params }) : null),
+    [kind, edition, qwenVariant, params],
   );
 
   const hostRef = useRef<HTMLElement | null>(null);
@@ -233,19 +230,16 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   const handleNavigate = useCallback(
     (href: string) => {
       if (!href) return;
-      if (href.startsWith("#/")) {
-        void navigate(href.slice(1));
-        return;
-      }
-      if (href.startsWith("/")) {
-        void navigate(href);
+      if (href.startsWith("#/") || href.startsWith("/")) {
+        const to = href.startsWith("#/") ? href.slice(1) : href;
+        void navigate(kind === "model" ? withModelStageContext(to, params) : to);
         return;
       }
       if (/^https?:\/\//i.test(href)) {
         window.open(href, "_blank", "noopener,noreferrer");
       }
     },
-    [navigate],
+    [kind, navigate, params],
   );
   handleNavigateRef.current = handleNavigate;
 
@@ -535,15 +529,10 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   return (
     <div className="reader-experience">
       <main className={`experience-page experience-${kind}`} id="main-content" tabIndex={-1}>
+        {catalogReturn && <ModelExperienceHeader {...catalogReturn} stageName={stageName} />}
         <header className="experience-toolbar">
           <div className="experience-heading">
             <div className="experience-heading-links">
-              {kind === "model" && (
-                <Link to={catalogHref}>
-                  <Layers size={14} />
-                  模型目录
-                </Link>
-              )}
               <Link
                 to={backTarget.to}
                 state={params.has("studio") ? location.state : undefined}
@@ -572,7 +561,7 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
                 </Link>
               )}
             </div>
-            <h1>{kind === "model" ? "模型探索" : "硬件探索"}</h1>
+            {kind === "hardware" && <h1>硬件探索</h1>}
           </div>
           {kind === "hardware" && (
             <span className="studio-telemetry-chip">单击 3D 部件逐级拆解 · 拖拽旋转 · 滚轮缩放</span>

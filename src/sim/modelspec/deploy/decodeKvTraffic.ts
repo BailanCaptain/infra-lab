@@ -1,10 +1,11 @@
 import type { AscendFamily } from "../../rules/types";
 import { indexerBytesPerTokenLayer, linearStateBytesPerSeqLayer, mlaSlotBytes } from "../analyze";
+import { cedRows } from "../deepseekV41";
 import { layerVisitCount } from "../executionSchedule";
 import { linearShards } from "../hybridCache";
 import { type KvCacheDtype, kvDtypeBytes } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
-import type { AttentionSpec, LayerSpec, ModelSpec } from "../types";
+import type { LayerSpec, ModelSpec } from "../types";
 import { extractWave4FeaturesFromSpec } from "./presetsGate";
 import type { DeployPlanReport } from "./types";
 
@@ -36,18 +37,6 @@ export interface DecodeKvReadBreakdown {
   /** Index scans performed (e.g. GLM-5.4 = 21 + 7 = 28 at PP=1). */
   indexScans: number;
   totalBytes: number;
-}
-
-/** V4.1 hardware-selected CED cache rows (vllm-ascend models/deepseek_v41/cache_config.py L38–115):
- * A5 packs FP4 main + BF16 scales, a 4-bit index and an MXFP8 SWA row; A2/A3 keep BF16 + INT8. */
-function cedRows(a: AttentionSpec, a5: boolean) {
-  const width = a.kvHeadDim ?? a.kvLoraRank ?? 512;
-  const idx = a.indexHeadDim ?? 128;
-  return {
-    main: a5 ? Math.floor(width / 2) + Math.floor(width / 16) * 2 : width * 2,
-    index: a5 ? Math.floor(idx / 2) + Math.floor(idx / 32) : idx + 2,
-    swa: a5 ? width + Math.floor(width / 32) * 2 : width * 2,
-  };
 }
 
 /** Per-sequence HBM bytes read in one Decode step, summed per executed layer.

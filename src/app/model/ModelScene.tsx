@@ -13,7 +13,8 @@ export interface ModelBlueprintStageProps {
   readonly selected: number;
   readonly rank: number;
   readonly expert: number | null;
-  readonly pick: (type: "op" | "layer" | "expert", n: number) => void;
+  readonly pick: (type: "op" | "layer" | "expert", n: number, target?: number) => void;
+  readonly onClearExpert?: () => void;
   readonly onSelectRank: (r: number) => void;
   readonly onOpenLayerView: () => void;
   readonly onOpenCompute: (stepIndex: number) => void;
@@ -30,6 +31,7 @@ export default function ModelScene({
   rank,
   expert,
   pick,
+  onClearExpert,
   onSelectRank,
   onOpenLayerView,
   onOpenCompute,
@@ -45,6 +47,7 @@ export default function ModelScene({
         rank={rank}
         expert={expert}
         onPickLayer={(n) => pick("layer", n)}
+        onPickExpert={(n, target) => (n === null ? onClearExpert?.() : pick("expert", n, target))}
         onPickOp={(stepIndex) => pick("op", stepIndex)}
         onSelectRank={onSelectRank}
         onOpenLayerView={onOpenLayerView}

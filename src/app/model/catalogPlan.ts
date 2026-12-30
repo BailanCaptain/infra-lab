@@ -14,13 +14,16 @@ import {
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
 import { rankLocation } from "../../sim/modelspec/placement";
 import { isAscendTargetVersion } from "../../sim/rules/types";
+import { type CatalogPlan, safeSpeculativeConfig, safeWeightRevision } from "./catalogDeploymentParams";
 import {
   appendCatalogWorkbenchPlanParams,
   buildBuiltinCatalogWorkbenchHandoff,
   type CatalogDeploySettings,
+  type CatalogModelResolution,
   type CatalogWorkbenchHandoff,
   copySafeWikiContextParams,
   DEFAULT_CATALOG_VERSION,
+  isBuiltinCatalogModel,
   MAX_CATALOG_WORKBENCH_URL_CHARS,
   MAX_CUSTOM_CONFIG_BYTES,
   parseBoolParam,
@@ -31,6 +34,7 @@ import {
 } from "./catalogPlanLite";
 import {
   buildHardwareDeployHrefV2,
+  buildOverlayV2FromPdReport,
   buildOverlayV2FromSinglePlan,
   CARD_TO_3D_HARDWARE_MAP,
   type DeployOverlayModelKey,
@@ -63,13 +67,14 @@ export function importCustomCatalogModel(rawText: string, customName?: string): 
   return describeModel(id, result.resolved, { kind: "local" }, rawObj);
 }
 
-export function resolveCatalogModelFromParams(params: URLSearchParams): {
-  model: Model;
-  error: string;
-} {
+export function resolveCatalogModelFromParams(params: URLSearchParams): CatalogModelResolution {
   const customRaw = params.get("customModel")?.trim();
-  if (customRaw) {
+  if (params.has("customModel")) {
     try {
+      if (!customRaw) throw new Error("链接中的自定义配置为空，请重新导入 config.json。");
+      if (new TextEncoder().encode(customRaw).byteLength > 64 * 1024) {
+        throw new Error("链接中的自定义配置超过 64 KiB，请重新导入 config.json。");
+      }
       return {
         model: importCustomCatalogModel(customRaw, params.get("name") ?? undefined),
         error: "",
@@ -78,6 +83,7 @@ export function resolveCatalogModelFromParams(params: URLSearchParams): {
       const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
       return {
         model: fallback,
+        blocked: true,
         error: err instanceof Error ? err.message : "链接中的自定义 config.json 无效。",
       };
     }
@@ -97,8 +103,7 @@ export function buildCatalogWorkbenchHandoff(
   preserveParams?: URLSearchParams,
   rank?: number,
 ): CatalogWorkbenchHandoff {
-  const isCatalogModel = catalog.some((c) => c.id === m.id);
-  if (isCatalogModel) {
+  if (isBuiltinCatalogModel(m)) {
     return buildBuiltinCatalogWorkbenchHandoff(m, plan, preserveParams, rank);
   }
 
@@ -155,7 +160,7 @@ function resolveOverlayModelKeyForCatalogModel(m: Model): DeployOverlayModelKey 
  */
 export function buildCatalogHardwareHref(
   m: Model,
-  plan: DeployPlanReport,
+  plan: CatalogPlan,
   rank: number,
   preserveParams?: URLSearchParams,
 ): string {
@@ -170,13 +175,16 @@ export function buildCatalogHardwareHref(
   }
 
   const modelKey = resolveOverlayModelKeyForCatalogModel(m);
-  const customModelCompact = modelKey.startsWith("custom-")
+  const isCatalogModel = isBuiltinCatalogModel(m);
+  const customModelCompact = !isCatalogModel
     ? (m.source.compactConfigJson ??
       (m.raw && typeof m.raw === "object" ? JSON.stringify(extractStructuralHfConfig(m.raw)) : null))
     : null;
 
   try {
-    const isCatalogModel = catalog.some((c) => c.id === m.id);
+    const primary = plan.pdPlan?.prefillPlan ?? plan;
+    const p = primary.inputSummary;
+    const d = plan.pdPlan?.decodePlan.inputSummary;
     const preservedBs = parsePositiveInt(preserveParams?.get("bs") ?? null, 16, 1024);
     const preservedHcclBuff = parsePositiveInt(preserveParams?.get("hcclBuff") ?? null, 1, 65_536);
     const preservedGraphMax = parsePositiveInt(preserveParams?.get("graphMax") ?? null, 1, 1_048_576);
@@ -184,27 +192,44 @@ export function buildCatalogHardwareHref(
     const rawPolicy = preserveParams?.get("pdGatewayPolicy")?.trim();
     const preservedPolicy: DeployOverlayPdGatewayPolicy | undefined =
       rawPolicy === "round-robin-proxy" || rawPolicy === "motor-kv-aware" ? rawPolicy : undefined;
-    const v2 = buildOverlayV2FromSinglePlan(plan, {
+    const options = {
       modelKey,
       modelDisplayName: m.name,
       calc: {
         ...(isCatalogModel ? { presetId: m.id } : {}),
-        weightPrecision: s.weightPrecision,
-        kvCacheDtype: s.kvCacheDtype,
-        weightNzMode: s.weightNzMode,
+        weightPrecision: p.weightPrecision,
+        kvCacheDtype: p.kvCacheDtype,
+        weightNzMode: p.weightNzMode,
+        weightRevision: safeWeightRevision(preserveParams?.get("weightRev")),
+        totalDeviceGiB: p.totalDeviceGiB,
+        activationDtype: p.activationDtype,
+        pcp: p.pcpSize,
+        dcp: p.dcpSize,
+        dpLocal: p.dpLocalSize,
+        enableSharedExpertDp: p.enableSharedExpertDp || d?.enableSharedExpertDp,
+        enableEplb: p.enableEplb || d?.enableEplb,
+        dynamicEplb: parseBoolParam(preserveParams?.get("dynamic") ?? null) ?? undefined,
+        numRedundantExperts: p.numRedundantExperts ?? d?.numRedundantExperts,
+        enableMlapo: p.enableMlapo,
+        numSpecTokens: d ? undefined : p.numSpecTokens,
+        speculativeConfig: safeSpeculativeConfig((d ?? p).speculativeConfig),
         ...(preservedBs !== null ? { blockSize: preservedBs } : {}),
         ...(preservedHcclBuff !== null ? { hcclBuffsizeMiB: preservedHcclBuff } : {}),
-        maxModelLen: s.maxModelLen,
-        maxNumBatchedTokens: s.maxNumBatchedTokens,
-        maxNumSeqs: s.maxNumSeqs,
-        cudagraphMode: s.cudagraphMode,
+        maxModelLen: p.maxModelLen,
+        maxNumBatchedTokens: p.maxNumBatchedTokens,
+        maxNumSeqs: p.maxNumSeqs,
+        cudagraphMode: p.cudagraphMode,
+        enforceEager: p.enforceEager,
         ...(preservedGraphMax !== null ? { maxCudagraphCaptureSize: preservedGraphMax } : {}),
         ...(preservedV2 !== null ? { useV2ModelRunner: preservedV2 } : {}),
-        ...(s.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+        ...(p.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
         ...(preservedPolicy ? { pdGatewayPolicy: preservedPolicy } : {}),
         version: isAscendTargetVersion(plan.version) ? plan.version : DEFAULT_CATALOG_VERSION,
       },
-    });
+    };
+    const v2 = plan.pdPlan
+      ? buildOverlayV2FromPdReport(plan.pdPlan, options)
+      : buildOverlayV2FromSinglePlan(plan, options);
     const rawHref = buildHardwareDeployHrefV2(v2, preserveParams, customModelCompact);
     const routePath = rawHref.startsWith("#/") ? rawHref.slice(1) : rawHref;
     const idx = routePath.indexOf("?");
@@ -212,6 +237,10 @@ export function buildCatalogHardwareHref(
     if (!parseHardwareDeployOverlayAny(sp.get("deploy"))) return fallback;
     sp.set("level", "2");
     sp.set("rank", String(clampedRank));
+    if (plan.selectedPool) {
+      sp.set("pool", plan.selectedPool);
+      sp.set("model", fallbackModel);
+    }
     const loc = rankLocation(plan, clampedRank);
     if (loc.node > 0) sp.set("node", String(loc.node));
     return `/hardware?${sp.toString()}`;

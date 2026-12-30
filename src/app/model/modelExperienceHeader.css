@@ -1,0 +1,188 @@
+.model-experience-header {
+  flex: none;
+  container: model-header / inline-size;
+  background: var(--color-canvas);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink);
+  font: 13px / 1.5 var(--font-sans);
+}
+
+.model-experience-row,
+.model-experience-modes,
+.model-experience-source,
+.model-experience-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+}
+
+.model-experience-row {
+  max-width: 1248px;
+  margin-inline: auto;
+  padding-inline: 24px;
+  column-gap: 28px;
+}
+
+.model-experience-row h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.model-experience-header .model-experience-row .model-experience-modes > :where(button, a, span),
+.model-experience-header .model-experience-row .model-experience-tools :where(button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 2px 0;
+  min-height: 39px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.model-experience-modes [aria-hidden] {
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-experience-row .model-experience-example {
+  padding: 1px 5px;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+
+.model-experience-header .model-experience-row :is(a, button:enabled):hover {
+  color: var(--color-ink);
+  background: transparent;
+  border-color: var(--color-line-strong);
+}
+
+.model-experience-header .model-experience-row :is([aria-current="page"], [aria-pressed="true"]) {
+  color: var(--color-ink);
+  border-bottom-color: currentColor;
+  font-weight: 650;
+}
+
+.model-experience-row :is(button, a):focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
+.model-experience-source,
+.model-experience-tools {
+  margin-inline-start: auto;
+  gap: 0 14px;
+  color: var(--color-ink-muted);
+}
+
+.model-experience-source {
+  padding-block: 5px;
+  overflow-wrap: anywhere;
+}
+
+.model-experience-source a {
+  color: var(--color-ink);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+}
+
+/* Keep the existing native model selector and its four independent views legible. */
+.reader-experience .experience-model .experience-heading-links {
+  padding-left: 0;
+  border-left: none;
+}
+
+.reader-experience .experience-model .experience-model-switch a {
+  font-size: clamp(12px, 0.65vw, 14px);
+}
+
+.reader-experience .experience-model .experience-tabs a[aria-current="page"] {
+  border-bottom-color: var(--color-ink);
+}
+
+.reader-experience .experience-model .experience-tabs a[aria-current="page"] svg {
+  color: currentColor;
+}
+
+/* The inspector overlays the native canvas. Keep both navigation rows outside its bounds. */
+.knowledge-reader.is-panel-open .experience-model > :is(.model-experience-header, .experience-toolbar) {
+  margin-inline-end: var(--reader-assistant-size, 420px);
+}
+
+.knowledge-reader.is-panel-open .experience-model .experience-toolbar {
+  container: model-tools / inline-size;
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 3px;
+  gap: 2px 8px;
+}
+
+.knowledge-reader.is-panel-open .experience-model .experience-heading {
+  flex-basis: 200px;
+}
+
+.knowledge-reader.is-panel-open .experience-model .experience-toolbar-controls {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+@container model-tools (max-width: 1140px) {
+  .experience-model .experience-model-switch .experience-model-role {
+    display: none;
+  }
+}
+
+@container model-tools (max-width: 880px) {
+  .experience-model .experience-toolbar-controls .experience-model-switch a {
+    padding-inline: 5px;
+  }
+
+  .experience-model .experience-toolbar-controls .experience-tabs {
+    gap: 6px;
+  }
+
+  .experience-model .experience-toolbar-controls .experience-tabs svg {
+    display: none;
+  }
+}
+
+@container model-header (max-width: 980px) {
+  .model-experience-row {
+    padding-inline: 14px;
+    column-gap: 16px;
+  }
+
+  .model-experience-modes,
+  .model-experience-tools {
+    column-gap: 12px;
+  }
+
+  .model-experience-source {
+    font-size: 12px;
+    flex-direction: column;
+    padding-block: 1px;
+  }
+}
+
+@container model-header (max-width: 680px) {
+  .model-experience-modes [aria-hidden],
+  .model-experience-tools svg {
+    display: none;
+  }
+
+  .model-experience-source {
+    margin-inline-start: 0;
+  }
+}

@@ -1,4 +1,5 @@
 import { kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
+import { cedRows } from "./deepseekV41";
 import type { DeployPlanReport } from "./deployCalculator";
 import { blocksAtLength } from "./kvAdmission";
 import type { PdDeployPlanReport } from "./pdDeployCalculator";
@@ -32,15 +33,11 @@ export function globalKvLayout(plan: GlobalKvLayoutSource, elem: number) {
     } else if (a.isKvSource !== undefined) {
       // vllm-ascend models/deepseek_v41/cache_config.py L42–60: all 40 backbone
       // layers keep an AscendSlidingWindowMLASpec window (BF16 on A2/A3, MXFP8 on A5).
-      const width = a.kvHeadDim ?? a.kvLoraRank ?? 512;
-      const swaRow = a5 ? width + Math.floor(width / 32) * 2 : width * 2;
+      const rows = cedRows(a, a5);
       const size = a.slidingWindow ?? 128;
-      windows.set(size, (windows.get(size) ?? 0) + swaRow);
+      windows.set(size, (windows.get(size) ?? 0) + rows.swa);
       if (!a.isKvSource) continue;
-      const index = a.indexHeadDim ?? 128;
-      const main = a5 ? Math.floor(width / 2) + Math.floor(width / 16) * 2 : width * 2;
-      const idx = a5 ? Math.floor(index / 2) + Math.floor(index / 32) : index + 2;
-      kvBytesPerTokenGlobal += (main + idx) / (a.kvCompressRatio ?? 1);
+      kvBytesPerTokenGlobal += (rows.main + rows.index) / (a.kvCompressRatio ?? 1);
     } else if (a.v4) {
       const size = a.slidingWindow ?? 128;
       const main = a5 && elem === 1 ? 608 : 1024;

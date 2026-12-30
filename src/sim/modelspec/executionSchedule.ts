@@ -1,5 +1,13 @@
 import type { LayerSpec, ModelSpec } from "./types";
 
+/** Fraction of routed experts touched at least once by independent uniform top-k selections. */
+export function expectedExpertCoverage(topK: number, experts: number, tokens: number): number {
+  if (tokens <= 0 || topK <= 0 || experts <= 0) return 0;
+  if (topK >= experts) return 1;
+  if (tokens === 1) return topK / experts;
+  return -Math.expm1(tokens * Math.log1p(-topK / experts));
+}
+
 /** Runtime execution order of the physical layers. Looped checkpoints such as
  * GLM-5.4 run `prelude + cycles × loopLayers + coda` decoder steps over a
  * smaller set of physical layers (26 + 28 × 2 + 24 = 106 over 78). Each

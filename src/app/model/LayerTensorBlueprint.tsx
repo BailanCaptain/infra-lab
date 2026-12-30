@@ -112,7 +112,7 @@ function OpRowCard({
       <span className="mx-ltb-tap-node" aria-hidden="true" data-tap={op.residualTap ?? undefined} />
       <button
         type="button"
-        className="mx-ltb-op"
+        className="mx-ltb-op mx-layer-op"
         data-testid="mx-layer-op"
         data-ordinal={op.ordinal}
         data-role={op.role}
@@ -174,10 +174,17 @@ function OpRowCard({
                 <div className="mx-ltb-mem-bars" aria-hidden="true">
                   {op.memorySlot.slotSegments.map((seg) => (
                     <span key={seg.label} style={{ flex: seg.flex }} data-dashed={seg.dashed || undefined}>
-                      {seg.label}
+                      {op.memorySlot?.kind === "kv_mla" ? null : seg.label}
                     </span>
                   ))}
                 </div>
+                {op.memorySlot.kind === "kv_mla" && (
+                  <div className="mx-ltb-mem-labels">
+                    {op.memorySlot.slotSegments.map((seg) => (
+                      <code key={seg.label}>{seg.label}</code>
+                    ))}
+                  </div>
+                )}
                 <div className="mx-ltb-mem-labels">
                   <strong>{op.memorySlot.primaryLabel}</strong>
                   <small>{op.memorySlot.secondaryLabel}</small>
@@ -275,10 +282,12 @@ export function LayerTensorBlueprint({
               {!bp.rankOnLayerStage
                 ? `R${rank} 位于 PP${bp.rankPpStage} (本层在 PP${bp.layerPpStage})`
                 : bp.rankKvBytesPerToken > 0
-                  ? `单卡 KV +${fmtBytes(bp.rankKvBytesPerToken)}/tok`
+                  ? `单卡长期 KV +${fmtBytes(bp.rankKvBytesPerToken)}/tok`
                   : bp.rankStateBytesPerSeq > 0
                     ? `单卡固定状态 ${fmtBytes(bp.rankStateBytesPerSeq)}/序列`
-                    : "局部窗口 / 0 全局 KV"}
+                    : "长期 KV 增量 0"}
+              {bp.rankWindow &&
+                ` · 滑窗 ${bp.rankWindow.size} 封顶 ${fmtBytes(bp.rankWindow.size * bp.rankWindow.bytesPerToken)}`}
             </span>
             <span>{bp.residualMechanismLabel}</span>
           </div>

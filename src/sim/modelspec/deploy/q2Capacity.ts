@@ -1,6 +1,7 @@
 import type { AscendFamily } from "../../rules/types";
 import { indexerBytesPerTokenLayer, linearStateBytesPerSeqLayer, mlaSlotBytes } from "../analyze";
 import { type V4Layout, v4Layout } from "../deepseekV4Cache";
+import { cedRows } from "../deepseekV41";
 import { mtpWeights } from "../draftWeights";
 import { fullPageToken, hybridLayout, projectGroups, qsaLayout, sharedStatePool } from "../hybridCache";
 import { type BlockLayout, blocksAtLength } from "../kvAdmission";
@@ -343,10 +344,7 @@ export function computePerRankKvAndState(params: {
       sourceLayers.length > 0 ? sourceLayers : remoteMirrorSource ? [remoteMirrorSource] : [];
     const sampleA = (activeCedSources[0] ?? cedLayers[0])!.attention;
     const kvWidth = sampleA.kvHeadDim ?? sampleA.kvLoraRank ?? 512;
-    const mlaStateBytes = usesA5 ? Math.floor(kvWidth / 2) + Math.floor(kvWidth / 16) * 2 : kvWidth * 2;
-    const idxDim = sampleA.indexHeadDim ?? 128;
-    const idxStateBytes = usesA5 ? Math.floor(idxDim / 2) + Math.floor(idxDim / 32) : idxDim + 2;
-    const swaRowBytes = usesA5 ? kvWidth + Math.floor(kvWidth / 32) * 2 : kvWidth * 2;
+    const { main: mlaStateBytes, index: idxStateBytes, swa: swaRowBytes } = cedRows(sampleA, usesA5);
     const swaPageBytes = blockSize * swaRowBytes;
     const stateRingBytes = 32 * (2 * kvWidth) * 4;
     const foldedCandidateBytes = Math.floor(virtualBlockTokens / 8) * (8 * idxStateBytes);
