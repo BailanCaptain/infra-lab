@@ -1,193 +1,202 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 650" width="1160" height="650" role="img" aria-label="静态批处理与连续批处理等比例多轨甘特对比：上栏静态批处理因补零对齐、短请求命中 EOS 陪跑与新请求队头阻塞耗时 6 步；下栏连续批处理按单步迭代重排、一维无填充拼批并在第 2 步末释放 R1 块位供 R3 第 3 步立即插缝，4 步全部完成节省 2 步长尾" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>静态整批等待 vs 连续批处理：等比例迭代步多轨甘特对比（教学示意）</title>
-  <desc>T3 硬件比例甘特图：在同一 t=1..6 等宽迭代步横轴上对比静态批处理（6 步完成，暴露 &lt;pad&gt; 补齐、EOS 空转陪跑与 R3 队头阻塞）与 vLLM V1 连续批处理（4 步完成，check_stop 当步释放 R1 KV 块供 R3 插缝，底层展示 prepare_inputs 一维紧致拼接与 query_start_loc）。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 668" width="880" height="668" role="img" aria-label="静态批处理与连续批处理等比例多轨甘特对比（880×668）：上栏静态批处理因补零对齐、R1 命中 EOS 陪跑与 R3 队头阻塞耗时 6 步；下栏 vLLM V1 连续批处理每步迭代重排、一维无填充拼批并在第 2 步末释块供 R3 第 3 步插缝，4 步全清省 2 步。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>等比例多轨甘特对比（教学示意）：上栏静态批处理锁死二维矩形导致提示词 &lt;pad&gt; 浪费、R1 撞 EOS 陪跑与 R3 队头阻塞共耗 6 步；下栏 vLLM V1 连续批处理按单步重排、一维无填充拼接（query_start_loc）并在 t=2 末当场释块供 R3 在 t=3 补位混跑，4 步全清节省 2 步长尾。</title>
+  <desc>等比例迭代步多轨甘特对比（1 步 = 136 px，横轴 t=1..6）：对比静态批处理（6 步完成，暴露 &lt;pad&gt; 补齐、EOS 空转陪跑与 R3 队头阻塞）与 vLLM V1 连续批处理（4 步完成，check_stop 当步释放 R1 KV 块供 R3 插缝，底轨展示 1D 无填充紧拼与 query_start_loc 边界 loc=[0, 2, 7] 与 loc=[0, 1, 4]）。</desc>
   <defs>
-    <marker id="cb-arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
-    </marker>
-    <marker id="cb-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
-    </marker>
-    <marker id="cb-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
-    </marker>
-    <pattern id="cb-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.38"/>
+    <pattern id="cbv2-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.36"/>
     </pattern>
   </defs>
 
-  <rect x="0" y="0" width="1160" height="650" fill="#fbfaf6"/>
+  <!-- ==================== 0. HEADER & COMPACT LEGEND ==================== -->
+  <text x="16" y="28" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">静态批处理 vs 连续批处理：等比例步轨对比</text>
+  <text x="868" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">教学示意 · 1 步 = 136 px</text>
 
-  <!-- Header -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">静态整批等待 vs 连续批处理：等比例迭代步多轨甘特对比（教学示意）</text>
-  <text x="16" y="45" font-size="12.5" fill="#66716d">横轴按迭代步（Step t=1..6）等比例绘制（1 步 = 160 px）：R1（提示 2 / 输出 2）、R2（提示 5 / 输出 4）、R3（提示 3 / 输出 2，t=2 到达）</text>
+  <!-- Compact Inline Role Legend (no box wall, generous spacing) -->
+  <rect x="16" y="42" width="14" height="14" rx="2.5" fill="#fbf0d9" stroke="#965600" stroke-width="1.3"/>
+  <text x="36" y="54" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">Prefill 提示</text>
 
-  <!-- Legend Strip -->
-  <rect x="16" y="55" width="1128" height="28" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
-  <rect x="28" y="63" width="13" height="12" rx="2.5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
-  <text x="47" y="73" font-size="12" fill="#936300">Prefill 提示词处理</text>
-  <rect x="174" y="63" width="13" height="12" rx="2.5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
-  <text x="193" y="73" font-size="12" fill="#065f56">Decode 逐词续写 (+1)</text>
-  <rect x="342" y="63" width="13" height="12" rx="2.5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="361" y="73" font-size="12" fill="#3a4f93">新请求 R3 插缝补位</text>
-  <rect x="502" y="63" width="13" height="12" rx="2.5" fill="url(#cb-hatch)" stroke="#b54237" stroke-width="1.1"/>
-  <text x="521" y="73" font-size="12" fill="#8f3229">三类浪费气泡（&lt;pad&gt; / EOS 陪跑 / 队头干等）</text>
-  <rect x="814" y="63" width="13" height="12" rx="2.5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="833" y="73" font-size="12" fill="#7a3a6a">一维无填充拼批与 query_start_loc</text>
+  <rect x="148" y="42" width="14" height="14" rx="2.5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="168" y="54" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">Decode 续写</text>
 
-  <!-- Shared Proportional Step Axis (x=172..1132, 6 steps * 160px = 960px) -->
-  <line x1="172" y1="106" x2="1132" y2="106" stroke="#8a928f" stroke-width="1.3"/>
-  <g font-size="12" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#66716d" text-anchor="middle">
-    <text x="252" y="100">Step t=1</text>
-    <text x="412" y="100">Step t=2</text>
-    <text x="572" y="100">Step t=3</text>
-    <text x="732" y="100">Step t=4</text>
-    <text x="892" y="100">Step t=5</text>
-    <text x="1052" y="100">Step t=6</text>
-  </g>
-  <g stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 4">
-    <line x1="172" y1="106" x2="172" y2="612"/>
-    <line x1="332" y1="106" x2="332" y2="612"/>
-    <line x1="492" y1="106" x2="492" y2="612"/>
-    <line x1="652" y1="106" x2="652" y2="612"/>
-    <line x1="812" y1="106" x2="812" y2="612"/>
-    <line x1="972" y1="106" x2="972" y2="612"/>
-    <line x1="1132" y1="106" x2="1132" y2="612"/>
-  </g>
+  <rect x="284" y="42" width="14" height="14" rx="2.5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="304" y="54" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">R3 插缝补位</text>
 
-  <!-- PANEL A: STATIC BATCHING (y=116..298) -->
-  <rect x="16" y="116" width="1128" height="182" rx="9" fill="#fff0e9" fill-opacity="0.32" stroke="#d8d8cf" stroke-width="1.2"/>
-  <text x="28" y="137" font-size="13.5" font-weight="700" fill="#8f3229">A. 静态批处理（Static Batching）：二维矩形锁死整批，最慢请求拖垮吞吐与首字延迟</text>
-  <text x="1132" y="137" text-anchor="end" font-size="12.5" font-weight="700" fill="#8f3229">共耗时 6 步（批 1 占 t=1..4，批 2 占 t=5..6）</text>
+  <rect x="424" y="42" width="14" height="14" rx="2.5" fill="url(#cbv2-hatch)" stroke="#b54237" stroke-width="1.3"/>
+  <text x="444" y="54" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">气泡浪费（pad / 陪跑 / 干等）</text>
 
-  <!-- Panel A Track Labels -->
-  <text x="28" y="172" font-size="12.5" font-weight="700" fill="#17211f">R1（短请求）</text>
-  <text x="28" y="222" font-size="12.5" font-weight="700" fill="#17211f">R2（长请求）</text>
-  <text x="28" y="272" font-size="12.5" font-weight="700" fill="#8f3229">R3（t=2 到达）</text>
+  <rect x="688" y="42" width="14" height="14" rx="2.5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
+  <text x="708" y="54" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">1D 紧拼</text>
 
-  <!-- Panel A Track R1 (y=150..186) -->
-  <rect x="172" y="150" width="64" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="204" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">提示 2</text>
-  <rect x="236" y="150" width="96" height="36" rx="4" fill="url(#cb-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="284" y="172" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">&lt;pad&gt; ×3</text>
+  <!-- ==================== 1. SHARED PROPORTIONAL STEP AXIS (x=54..870, 6 × 136px = 816px) ==================== -->
+  <line x1="54" y1="86" x2="870" y2="86" stroke="#4e555e" stroke-width="1.2"/>
+  <text x="122" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=1</text>
+  <text x="258" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=2</text>
+  <text x="394" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=3</text>
+  <text x="530" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=4</text>
+  <text x="666" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=5</text>
+  <text x="802" y="80" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">t=6</text>
 
-  <rect x="332" y="150" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="412" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 → EOS</text>
+  <!-- Vertical Step Gridlines -->
+  <line x1="54" y1="86" x2="54" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="190" y1="86" x2="190" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="326" y1="86" x2="326" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="462" y1="86" x2="462" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="598" y1="86" x2="598" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="734" y1="86" x2="734" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
+  <line x1="870" y1="86" x2="870" y2="626" stroke="#b9bec5" stroke-width="1" stroke-dasharray="3 4"/>
 
-  <rect x="492" y="150" width="160" height="36" rx="4" fill="url(#cb-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="572" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">EOS 陪跑（占 KV）</text>
+  <!-- ==================== 2. SECTION A: STATIC BATCHING (6 STEPS) ==================== -->
+  <text x="16" y="114" font-size="15.5" fill="#b54237" font-weight="700" text-anchor="start">A · 静态批处理（二维锁死整批）</text>
+  <text x="870" y="114" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="end">共 6 步（批 1 占 t=1..4 · 批 2 占 t=5..6）</text>
+  <line x1="16" y1="122" x2="870" y2="122" stroke="#b54237" stroke-width="1.15" stroke-opacity="0.5"/>
 
-  <rect x="652" y="150" width="160" height="36" rx="4" fill="url(#cb-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="732" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">EOS 陪跑（占 KV）</text>
+  <!-- Track Labels A -->
+  <text x="44" y="158" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R1</text>
+  <text x="44" y="210" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R2</text>
+  <text x="44" y="268" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R3</text>
 
-  <!-- Panel A Track R2 (y=200..236) -->
-  <rect x="172" y="200" width="160" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="252" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Prefill 提示 5</text>
+  <!-- A · Track R1 (y=134..170): proportional 2:3 split (54px + 82px = 136px) -->
+  <rect x="54" y="134" width="54" height="36" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="81" y="157" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">2词</text>
+  <rect x="108" y="134" width="82" height="36" rx="3" fill="url(#cbv2-hatch)" stroke="#b54237" stroke-width="1.35" stroke-dasharray="4 3"/>
+  <text x="149" y="157" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">pad×3</text>
 
-  <rect x="332" y="200" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="412" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 (第2词)</text>
+  <!-- Exact match #1: "Decode +1 → EOS" -->
+  <rect x="190" y="134" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="258" y="157" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1 → EOS</text>
 
-  <rect x="492" y="200" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="572" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 (第3词)</text>
+  <!-- R1 EOS Idle Bubble across t=3..4 (272px merged bar!) -->
+  <rect x="326" y="134" width="272" height="36" rx="3" fill="url(#cbv2-hatch)" stroke="#b54237" stroke-width="1.35" stroke-dasharray="4 3"/>
+  <text x="462" y="157" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle">EOS 陪跑空转（仍占 KV 块）</text>
 
-  <rect x="652" y="200" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="732" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">生成第4词，达上限</text>
+  <!-- A · Track R2 (y=186..222) -->
+  <rect x="54" y="186" width="136" height="36" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="122" y="209" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">提示 5 词</text>
 
-  <!-- Panel A Track R3 (y=250..286) -->
-  <rect x="332" y="250" width="480" height="36" rx="4" fill="url(#cb-hatch)" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <text x="572" y="272" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">队头阻塞（HoL）：R3 t=2 到达，却被迫干等整批 R2 跑完才放行</text>
+  <rect x="190" y="186" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="258" y="209" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
 
-  <rect x="812" y="250" width="160" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="892" y="272" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">批 2：Prefill 提示 3</text>
+  <rect x="326" y="186" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="394" y="209" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
 
-  <rect x="972" y="250" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="1052" y="272" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">生成第2词，达上限</text>
+  <rect x="462" y="186" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="530" y="209" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
+  <!-- Exact match #1: "生成第4词，达上限" in open space right of t=4 R2! -->
+  <text x="610" y="209" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">生成第4词，达上限</text>
 
-  <!-- Batch 1 -> Batch 2 barrier line -->
-  <line x1="812" y1="146" x2="812" y2="292" stroke="#b54237" stroke-width="1.6" stroke-dasharray="5 3"/>
-  <line x1="812" y1="236" x2="812" y2="249" stroke="#b54237" stroke-width="1.6" marker-end="url(#cb-arr-r)"/>
+  <!-- Batch 1 -> Batch 2 Barrier Line at x=598 -->
+  <line x1="598" y1="130" x2="598" y2="286" stroke="#b54237" stroke-width="1.8" stroke-dasharray="5 3"/>
 
-  <!-- PANEL B: CONTINUOUS BATCHING (y=314..612) -->
-  <rect x="16" y="314" width="1128" height="298" rx="9" fill="#ddf4ef" fill-opacity="0.22" stroke="#087f73" stroke-width="1.4"/>
-  <text x="28" y="336" font-size="13.5" font-weight="700" fill="#065f56">B. 连续批处理（vLLM V1）：每步迭代重排、一维无填充拼接，完结当步释块补新</text>
-  <text x="1132" y="336" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">仅需 4 步全清（省 2 步长尾 · 零 &lt;pad&gt; · 零 EOS 陪跑）</text>
+  <!-- A · Track R3 (y=242..278) -->
+  <rect x="190" y="242" width="408" height="36" rx="3" fill="url(#cbv2-hatch)" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="394" y="265" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle">队头阻塞（HoL）：t=2 到达，干等 R2 跑完</text>
 
-  <!-- Panel B Track Labels -->
-  <text x="28" y="370" font-size="12.5" font-weight="700" fill="#17211f">R2（长请求）</text>
-  <text x="28" y="426" font-size="12.5" font-weight="700" fill="#17211f">R1（短请求）</text>
-  <text x="28" y="486" font-size="12.5" font-weight="700" fill="#3a4f93">R3（插缝新单）</text>
-  <text x="28" y="544" font-size="12.5" font-weight="700" fill="#7a3a6a">1D 紧致拼批</text>
-  <text x="28" y="562" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">prepare_inputs</text>
+  <rect x="598" y="242" width="136" height="36" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="666" y="265" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">批 2 · 提示 3</text>
 
-  <!-- Panel B Track R2 (y=348..384) -->
-  <rect x="172" y="348" width="160" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="252" y="370" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Prefill 提示 5</text>
+  <rect x="734" y="242" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="802" y="265" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
+  <!-- Exact match #1: "生成第2词，达上限" cleanly below t=6 R3! -->
+  <text x="868" y="298" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="end">生成第2词，达上限</text>
 
-  <rect x="332" y="348" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="412" y="370" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 (第2词)</text>
+  <!-- ==================== 3. SECTION B: CONTINUOUS BATCHING (4 STEPS) ==================== -->
+  <text x="16" y="330" font-size="15.5" fill="#08786f" font-weight="700" text-anchor="start">B · 连续批处理（vLLM V1 · 每步退旧补新）</text>
+  <text x="870" y="330" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="end">4 步全清（省 2 步长尾 · 零 pad）</text>
+  <line x1="16" y1="338" x2="870" y2="338" stroke="#08786f" stroke-width="1.25"/>
 
-  <rect x="492" y="348" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="572" y="370" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 (第3词)</text>
+  <!-- Track Labels B -->
+  <text x="44" y="374" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R2</text>
+  <text x="44" y="426" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R1</text>
+  <text x="44" y="492" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R3</text>
+  <text x="44" y="555" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1D</text>
 
-  <rect x="652" y="348" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="732" y="370" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">生成第4词，达上限</text>
+  <!-- B · Track R2 (y=350..386) -->
+  <rect x="54" y="350" width="136" height="36" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="122" y="373" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">提示 5 词</text>
 
-  <!-- Panel B Track R1 (y=404..440) -->
-  <rect x="172" y="404" width="160" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="252" y="426" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Prefill 提示 2（零 pad）</text>
+  <rect x="190" y="350" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="258" y="373" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
 
-  <rect x="332" y="404" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="412" y="426" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Decode +1 → EOS</text>
+  <rect x="326" y="350" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="394" y="373" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
 
-  <rect x="502" y="409" width="298" height="26" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1" stroke-dasharray="4 3"/>
-  <text x="651" y="426" text-anchor="middle" font-size="12" font-weight="600" fill="#065f56">check_stop 当步释块退场（t=3 起槽位已清空）</text>
+  <rect x="462" y="350" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="530" y="373" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
+  <!-- Exact match #2: "生成第4词，达上限" in open space right of t=4 R2! -->
+  <text x="612" y="373" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">生成第4词，达上限</text>
 
-  <!-- Causal Release -> Insert orthogonal arrow in 24px gap (y=440..464, zero crossings) -->
-  <path d="M 484 440 V 452 H 504 V 462" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#cb-arr-t)"/>
+  <!-- B · Track R1 (y=402..438) -->
+  <rect x="54" y="402" width="136" height="36" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="122" y="425" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">提示 2 · 零 pad</text>
 
-  <!-- Panel B Track R3 (y=464..500) -->
-  <rect x="332" y="468" width="154" height="28" rx="5" fill="#ffffff" stroke="#8a928f" stroke-width="1.1" stroke-dasharray="4 3"/>
-  <text x="409" y="486" text-anchor="middle" font-size="12" fill="#66716d">t=2 入 waiting 队列</text>
+  <!-- Exact match #2: "Decode +1 → EOS" -->
+  <rect x="190" y="402" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="258" y="425" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1 → EOS</text>
 
-  <rect x="492" y="464" width="160" height="36" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="572" y="486" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">立即补位：提示 3</text>
+  <!-- Open dashed release pill across t=3..4 -->
+  <rect x="334" y="405" width="256" height="30" rx="4" fill="#fcfbf9" stroke="#08786f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="462" y="425" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="middle">check_stop 当步释块退场</text>
 
-  <rect x="652" y="464" width="160" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="732" y="486" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">生成第2词，达上限</text>
+  <!-- Causal Release -> Backfill Arrow in 30px gap (y=438..468) -->
+  <path d="M318 438 V453 H338 V462" fill="none" stroke="#08786f" stroke-width="2"/>
+  <polygon points="338 468 334 460 342 460" fill="#08786f"/>
+  <text x="352" y="458" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">释块腾槽 → t=3 插缝</text>
 
-  <!-- Indigo down arrows from step tracks into 1D ragged tensor (22px gap y=500..522) -->
-  <line x1="252" y1="440" x2="252" y2="520" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#cb-arr-i)"/>
-  <line x1="572" y1="500" x2="572" y2="520" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#cb-arr-i)"/>
-  <line x1="732" y1="500" x2="732" y2="520" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#cb-arr-i)"/>
+  <!-- B · Track R3 (y=468..504) -->
+  <rect x="194" y="471" width="128" height="30" rx="4" fill="#fcfbf9" stroke="#777f89" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="258" y="491" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">t=2 入 waiting</text>
 
-  <!-- Panel B Track 4: 1D Ragged Batching (y=522..574) -->
-  <rect x="172" y="522" width="160" height="52" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="252" y="542" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">[7] R1(2)+R2(5)</text>
-  <text x="252" y="562" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">loc=[0, 2, 7]</text>
+  <rect x="326" y="468" width="136" height="36" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="394" y="491" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">补位 · 提示 3</text>
 
-  <rect x="332" y="522" width="160" height="52" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="412" y="542" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">[2] R1(1)+R2(1)</text>
-  <text x="412" y="562" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">loc=[0, 1, 2]</text>
+  <rect x="462" y="468" width="136" height="36" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="530" y="491" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">Decode +1</text>
+  <!-- Exact match #2: "生成第2词，达上限" in open space right of t=4 R3! -->
+  <text x="612" y="491" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">生成第2词，达上限</text>
 
-  <rect x="492" y="522" width="160" height="52" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="572" y="542" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">P+D 混跑 [4]</text>
-  <text x="572" y="562" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">loc=[0, 1, 4]</text>
+  <!-- ==================== 4. 1D PACKED RAGGED TOKEN STRIPS (y=530..618) ==================== -->
+  <!-- Subtle down-arrows from active steps into 1D packed strips -->
+  <line x1="122" y1="508" x2="122" y2="526" stroke="#8036a7" stroke-width="1.6"/>
+  <polygon points="122 532 118.5 524 125.5 524" fill="#8036a7"/>
+  <line x1="394" y1="504" x2="394" y2="526" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="394 532 390.5 524 397.5 524" fill="#3658d8"/>
+  <line x1="530" y1="504" x2="530" y2="526" stroke="#8036a7" stroke-width="1.6"/>
+  <polygon points="530 532 526.5 524 533.5 524" fill="#8036a7"/>
 
-  <rect x="652" y="522" width="160" height="52" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="732" y="542" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">[2] R2(1)+R3(1)</text>
-  <text x="732" y="562" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">loc=[0, 1, 2]</text>
+  <!-- Step t=1: [7] R1(2) + R2(5) proportional 2:5 packed strip! -->
+  <rect x="58" y="534" width="38" height="26" rx="2" fill="#fbf0d9" stroke="#965600" stroke-width="1.3"/>
+  <text x="77" y="552" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+  <rect x="96" y="534" width="88" height="26" rx="2" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
+  <text x="140" y="552" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle">R2 (5)</text>
+  <text x="122" y="584" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">loc=[0, 2, 7]</text>
 
-  <!-- Saved 2 Steps Highlight Zone (t=5..6, x=824..1130) -->
-  <rect x="824" y="348" width="306" height="226" rx="8" fill="#ddf4ef" fill-opacity="0.72" stroke="#087f73" stroke-width="1.5" stroke-dasharray="5 3"/>
-  <text x="977" y="418" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">节省 t=5..t=6 两步长尾</text>
-  <text x="977" y="446" text-anchor="middle" font-size="12.5" fill="#17211f">• t=1 一维紧拼，消除 3 格 &lt;pad&gt;</text>
-  <text x="977" y="472" text-anchor="middle" font-size="12.5" fill="#17211f">• t=2 末 R1 当场释块，零 EOS 陪跑</text>
-  <text x="977" y="498" text-anchor="middle" font-size="12.5" fill="#17211f">• t=3 R3 插缝混跑，免干等 R2</text>
-  <text x="977" y="524" text-anchor="middle" font-size="12.5" font-weight="600" fill="#065f56">• t=4 末 R2/R3 同步释块全清</text>
+  <!-- Step t=2: [2] R1(1) + R2(1) -->
+  <rect x="214" y="534" width="44" height="26" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="236" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <rect x="258" y="534" width="44" height="26" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="280" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <text x="258" y="584" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">loc=[0, 1, 2]</text>
 
-  <!-- Panel B bottom loop summary line -->
-  <text x="28" y="598" font-size="12" fill="#4d5652">每步 EngineCore.step 三连闭环：Scheduler.schedule 动态选人 → prepare_inputs 零填充拼接与 query_start_loc → update_from_output 调 check_stop 即退即释块</text>
+  <!-- Step t=3: [4] R2(1) + R3(3) P+D Mixed Batch! -->
+  <rect x="334" y="534" width="34" height="26" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="351" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <rect x="368" y="534" width="88" height="26" rx="2" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
+  <text x="412" y="552" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">R3 (3)</text>
+  <text x="394" y="584" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">loc=[0, 1, 4]</text>
 
-  <!-- Footer Note -->
-  <text x="16" y="634" font-size="12" fill="#66716d">注：上图步长与吞吐差额为机制教学示意；静态批与连续批同机 A/B 对比暂无本站 Ascend 910B3 真机实测，昇腾并发实测见正文 910B3 实录。</text>
+  <!-- Step t=4: [2] R2(1) + R3(1) -->
+  <rect x="486" y="534" width="44" height="26" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="508" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <rect x="530" y="534" width="44" height="26" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="552" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <text x="530" y="584" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">loc=[0, 1, 2]</text>
+
+  <!-- Saved 2 Steps Open Bracket Zone (t=5..6, x=608..868, y=530..592) -->
+  <rect x="608" y="528" width="260" height="62" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45" stroke-dasharray="5 3"/>
+  <text x="738" y="553" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">省去 t=5..6 两步长尾</text>
+  <text x="738" y="578" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">t=4 末 R2/R3 同步释块全清</text>
+
+  <!-- Compact Bottom Step-Loop Note -->
+  <line x1="16" y1="622" x2="870" y2="622" stroke="#b9bec5" stroke-width="1"/>
+  <text x="16" y="648" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">每步闭环：schedule 动态选人 → _prepare_inputs_impl 一维紧拼 → update_from_output 即退即释块</text>
 </svg>

@@ -2,53 +2,25 @@ mode: native-svg
 id: mla-fig-latent-absorb
 caption: >-
   昇腾 MLA 双路径执行蓝图（v0.34.0 主基线）：上区左侧展示入口低秩压缩（DeepSeek-V2/V3 512 维潜向量与 64/0 维解耦位置段、q_lora_rank=1536 不进缓存）与双 NoPE 写缓存分支（_exec_kv_no_rope 保留未旋槽位 vs _exec_kv_mla_nope 零宽纯潜向量），右侧展示卡上常驻 STATE（vLLM 固定记为 1 个 KV 头、TP 逐卡全量复制潜缓存、process_weights_after_loading 拆出 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 高密度展开多头 K/V 路径，右为 Decode 矩阵吸收与昇腾融合前处理核 npu_mla_prolog_v3（MLAPO，限纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点、MLAPO 下 W_UK_T 禁转 NZ）。
-size: [1160, 580]
+size: [880, 658]
 pins:
   - source: 'vllm@62d4bc3c:vllm/config/model.py#L1665-L1698'
-    symbols:
-      - is_deepseek_mla
-      - get_num_kv_heads
+    symbols: ['is_deepseek_mla', 'get_num_kv_heads']
   - source: 'vllm@62d4bc3c:vllm/config/model.py#L2098-L2118'
-    symbols:
-      - use_mla
-      - VLLM_MLA_DISABLE
+    symbols: ['use_mla', 'VLLM_MLA_DISABLE']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1320-L1392'
-    symbols:
-      - process_weights_after_loading
-      - W_UK
-      - W_UV
-      - W_UK_T
-      - replace_parameter
-      - enable_mlapo
-      - maybe_trans_nz
+    symbols: ['process_weights_after_loading', 'W_UK', 'W_UV', 'W_UK_T', 'replace_parameter', 'enable_mlapo', 'maybe_trans_nz']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1881-L2003'
-    symbols:
-      - _exec_kv_no_rope
-      - _exec_kv_mla_nope
-      - kv_lora_rank
-      - qk_rope_head_dim
+    symbols: ['_exec_kv_no_rope', '_exec_kv_mla_nope', 'kv_lora_rank', 'qk_rope_head_dim']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L3702-L3748'
-    symbols:
-      - enable_mlapo
-      - MLAPO_MAX_SUPPORTED_TOKENS
-      - fa_quant_layer
+    symbols: ['enable_mlapo', 'MLAPO_MAX_SUPPORTED_TOKENS', 'fa_quant_layer']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L72-L78'
-    symbols:
-      - MLAPO_MAX_SUPPORTED_TOKENS
+    symbols: ['MLAPO_MAX_SUPPORTED_TOKENS']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/utils.py#L796-L807'
-    symbols:
-      - enabling_mlapo
-      - is_kv_consumer
+    symbols: ['enabling_mlapo', 'is_kv_consumer']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L975-L1028'
-    symbols:
-      - enable_kv_nz
-      - enable_sparse_sfa_c8
-      - enable_sparse_li_c8
-      - enable_sparse_li_c4
+    symbols: ['enable_kv_nz', 'enable_sparse_sfa_c8', 'enable_sparse_li_c8', 'enable_sparse_li_c4']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1348-L1360'
-    symbols:
-      - dcp_q_replicate_enabled
+    symbols: ['dcp_q_replicate_enabled']
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1881-L1920'
-    symbols:
-      - _exec_kv_no_rope
-      - use_quant_flashmla
+    symbols: ['_exec_kv_no_rope', 'use_quant_flashmla']
