@@ -1,69 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 684" width="860" height="684" role="img" aria-label="昇腾 950 芯片两路关键数据通路立体拆解剖面图：矩阵输入经 L1 与 L0A/L0B 送入 CUBE 并在 L0C 产出后直通向量侧 UB 与 VECTOR；非连续张量则由 NDDMA 从全局内存直接多维重排进向量侧 UB" font-family="var(--font-sans)">
-  <title>950 的矩阵向量交接与低比特数据通路</title>
-  <desc>关联源码符号：HardwareCapability, QuantizationBackendFamily, process_weights_after_loading</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 602" width="880" height="602" role="img" aria-label="昇腾 950 芯片两路关键数据通路立体拆解剖面图：矩阵输入经 L1 与 L0A/L0B 送入 Cube 并在 L0C 产出后直通向量侧 UB 与 Vector；非连续张量则由 NDDMA 从全局内存直接多维重排进向量侧 UB" font-family="var(--font-sans)">
+  <title>昇腾 950 矩阵向量交接与低比特数据通路</title>
+  <desc>矩阵输入经 L1、L0A/L0B 送入原生支持 FP8/MXFP8 的 Cube 核，累加落入 L0C 后经 CV 核间直通交向量缓冲 UB（BufferID 保序），省去主存往返；非连续张量由 NDDMA 按最多五维跨度直接重排进 UB 并归并为 128 B 内存事务。关联源码符号：HardwareCapability, QuantizationBackendFamily, process_weights_after_loading</desc>
 
-  <image href="./wiki-illustrations/ascend-950-die-cutaway.webp" x="98" y="128" width="663" height="435" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/ascend-950-die-cutaway.webp" x="108" y="82" width="663" height="435" preserveAspectRatio="xMidYMid meet"/>
 
-  <line x1="194" y1="114" x2="194" y2="248" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="194" cy="248" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="194" cy="248" r="2.5" fill="#4c65b6"/>
+  <!-- 顶部三路正交引线 -->
+  <line x1="204" y1="66" x2="204" y2="202" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="204" cy="202" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="204" cy="202" r="2.5" fill="#3658d8"/>
 
-  <line x1="416" y1="114" x2="416" y2="268" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="416" cy="268" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="416" cy="268" r="2.5" fill="#c78300"/>
+  <line x1="426" y1="66" x2="426" y2="222" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="426" cy="222" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="426" cy="222" r="2.5" fill="#965600"/>
 
-  <path d="M 640 114 V 142 H 510 V 364" fill="none" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="510" cy="364" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="510" cy="364" r="2.5" fill="#087f73"/>
+  <path d="M 650 66 V 96 H 520 V 318" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="520" cy="318" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="520" cy="318" r="2.5" fill="#08786f"/>
 
-  <line x1="290" y1="576" x2="290" y2="364" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="290" cy="364" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="290" cy="364" r="2.5" fill="#9a4b86"/>
+  <!-- 底部两路正交引线 -->
+  <line x1="300" y1="530" x2="300" y2="318" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="300" cy="318" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="300" cy="318" r="2.5" fill="#8036a7"/>
 
-  <line x1="590" y1="576" x2="590" y2="372" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="590" cy="372" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="590" cy="372" r="2.5" fill="#087f73"/>
+  <line x1="600" y1="530" x2="600" y2="326" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="600" cy="326" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="600" cy="326" r="2.5" fill="#08786f"/>
 
+  <!-- 顶部三栏精简直标 -->
   <g id="callout-hbm">
-    <circle cx="23" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="23" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">全局显存层次 (HBM / L2)</text>
-    <text x="38" y="55" font-size="12.5" fill="#4d5652">存放权重、KV 与输入输出大张量</text>
-    <text x="38" y="77" font-size="12.5" fill="#4d5652">未融合时中间结果须写出主存 GM 重读</text>
-    <text x="38" y="99" font-size="12.5" fill="#3a4f93">逻辑主存访存受片上二级缓存 L2 影响</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">全局显存（HBM / L2）</text>
+    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">存权重、KV 与大张量，受 L2 缓存影响</text>
   </g>
 
   <g id="callout-cube">
-    <circle cx="303" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="303" cy="26" r="3.2" fill="#c78300"/>
-    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">矩阵乘与累加 (L1 → CUBE)</text>
-    <text x="318" y="55" font-size="12.5" fill="#4d5652">经 <tspan font-family="var(--font-mono)" font-weight="700">L1 → L0A/L0B</tspan> 喂入 Cube 乘加</text>
-    <text x="318" y="77" font-size="12.5" fill="#4d5652">950 原生支持 <tspan font-family="var(--font-mono)" font-weight="700">FP8 / MXFP8</tspan> 通路</text>
-    <text x="318" y="99" font-size="12.5" fill="#936300">分块累加结果先落入片上 <tspan font-family="var(--font-mono)" font-weight="700">L0C</tspan></text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#965600"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">矩阵乘累加（L1→Cube）</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原生 <tspan font-family="var(--font-mono)" font-weight="500">FP8/MXFP8</tspan>，经 L0A/B 累入 L0C</text>
   </g>
 
   <g id="callout-cv-direct">
-    <circle cx="583" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="583" cy="26" r="3.2" fill="#087f73"/>
-    <text x="598" y="31" font-size="13.5" font-weight="700" fill="#17211f">核间直通 CV（L0C → 向量缓冲 UB）</text>
-    <text x="598" y="55" font-size="12.5" fill="#4d5652">矩阵累加结果沿内部通路直交向量缓冲</text>
-    <text x="598" y="77" font-size="12.5" fill="#4d5652">省去绕行主存写读（另含 <tspan font-family="var(--font-mono)" font-weight="700">L1 ↔ UB</tspan>）</text>
-    <text x="598" y="99" font-size="12.5" fill="#065f56">缓冲号牌 <tspan font-family="var(--font-mono)" font-weight="700">BufferID</tspan> 守住读写次序</text>
+    <circle cx="596" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="596" cy="24" r="3.2" fill="#08786f"/>
+    <text x="612" y="29" font-size="15.5" font-weight="700" fill="#111315">核间直通 CV（L0C→UB）</text>
+    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">免绕主存（含 L1↔UB），BufferID 保序</text>
   </g>
 
+  <!-- 底部两栏精简直标 -->
   <g id="callout-nddma">
-    <circle cx="23" cy="600" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="23" cy="600" r="3.2" fill="#9a4b86"/>
-    <text x="38" y="605" font-size="13.5" font-weight="700" fill="#17211f">多维搬运专道 NDDMA（主存 GM → 缓冲 UB）</text>
-    <text x="38" y="629" font-size="12.5" fill="#4d5652">面向向量侧：按最多五维跨度将 GM 非连续切片重排进 <tspan font-family="var(--font-mono)" font-weight="700">UB</tspan></text>
-    <text x="38" y="652" font-size="12.5" fill="#7a3a6a">内置缓存可将零散元素级读取归并为 128 B 内存事务</text>
+    <circle cx="22" cy="552" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="22" cy="552" r="3.2" fill="#8036a7"/>
+    <text x="38" y="557" font-size="15.5" font-weight="700" fill="#111315">多维搬运专道 NDDMA（GM → UB）</text>
+    <text x="38" y="581" font-size="14.5" font-weight="400" fill="#4e555e">按最多五维跨度重排非连续切片，归并为 128 B 事务</text>
   </g>
 
   <g id="callout-vector">
-    <circle cx="449" cy="600" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="449" cy="600" r="3.2" fill="#087f73"/>
-    <text x="464" y="605" font-size="14" font-weight="700" fill="#17211f">统一缓冲与向量段 (UB · SIMD / SIMT)</text>
-    <text x="464" y="629" font-size="12.5" fill="#4d5652">紧贴 <tspan font-family="var(--font-mono)" font-weight="700">UB</tspan> 完成激活、归一化、Softmax 与反量化</text>
-    <text x="464" y="652" font-size="12.5" fill="#4d5652">直通省去中间绕路，最终跨算子输出仍按需写回保存</text>
+    <circle cx="454" cy="552" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="454" cy="552" r="3.2" fill="#08786f"/>
+    <text x="470" y="557" font-size="15.5" font-weight="700" fill="#111315">统一缓冲与向量段（UB · SIMD/SIMT）</text>
+    <text x="470" y="581" font-size="14.5" font-weight="400" fill="#4e555e">紧贴 <tspan font-family="var(--font-mono)" font-weight="500">UB</tspan> 完成激活、Norm、Softmax 与反量化</text>
   </g>
 </svg>

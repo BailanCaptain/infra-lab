@@ -2,7 +2,7 @@ mode: native-svg
 id: epd-plate-three-pool-cutaway
 caption: >-
   示例代理将 image_url、audio_url 和 input_audio 请求送往 E。纯文本和只含 video_url 的请求跳过 E，仍与多模态请求共享 P。图中 P 选择逐层推送 KV，D 收到后解码。
-size: [860, 588]
+size: [880, 482]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L49-L149
     symbols: [ECMemcacheConnector, _get_recv_buffer_tokens]
