@@ -1,7 +1,7 @@
 id: sampling-fig-temp-and-axis
 mode: native-svg
-size: [900, 540]
-caption: 同一组 6 词分数在 T=0.5、1、2 下的概率分布重塑（尾部随温度升高显著增厚，词序不变），以及 top_k=3、top_p=0.8 截断后的 [0,1] 区间抽签直觉与数学等价的指数噪声法 argmax(p_i / q_i)对照。
+size: [880, 580]
+caption: 同一组 6 词分数在 T=0.5、1、2 下的概率分布重塑（尾部随温度升高显著增厚，词序不变），以及 top_k=3、top_p=0.8 截断后的 [0,1] 区间抽签直觉与数学等价的指数噪声法 argmax(p_i / q_i) 对照。
 pins:
   - source: vllm@62d4bc3c:vllm/sampling_params.py#L560-L773
     symbols: [temperature, _MAX_TEMP, _SAMPLING_EPS]

@@ -1,135 +1,142 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 536" width="900" height="536" role="img" aria-label="Qwen3-30B-A3B 纯路由 MoE 架构对照与模块化交接 Standard 对 BatchedExperts 24 槽位矩阵图" font-family="var(--font-sans)">
-  <title>Qwen3-30B-A3B 纯路由 MoE（128 选 8、0 共享专家）与通信/计算交接布局图：左侧 Standard [M=4, K=4] 4 条去重 token 行（本地展开 6 个配对）对比右侧 BatchedExperts [E=3, T=8, K=4] 共 24 预留槽位（6 个实色有效配对格 + 18 个虚框空槽，BF16 输入区 192 B）。</title>
-  <desc>Qwen3-30B-A3B 从 128 个专家中选 8 个并重归一化，没有额外共享专家。下图用卡 A 的三个本地专家说明两种布局。4 行输入展开为 6 个词与专家的配对，负载分别为 1、4、1。每位专家预留 8 个位置时，24 个槽里有 18 个空槽。</desc>
-  <defs>
-    <marker id="moeq-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
-    </marker>
-    <marker id="moeq-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
-    </marker>
-    <marker id="moeq-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 588" width="880" height="588" role="img" aria-label="Qwen3-30B-A3B 纯路由 MoE（128 选 8、0 共享专家）与模块化交接 Standard 对 BatchedExperts 24 槽位排布蓝图（880×588 Silicon Monograph v2）：上半区展示单支 Softmax Top-8 重归一路径与 DeepSeek-V3 / GLM-5.3-Flash 双支变体对照；下半区左侧展示 Standard 紧凑行 [M=4, K=4]（4 条去重 token 展开 6 配对），右侧展示 BatchedExperts [E=3, T=8, K=4] 共 24 预留槽位（专家 1–3 有效负载 [1, 4, 1] 共 6 格实色 + 18 格虚框空槽，BF16 输入区 192B）。" font-family="var(--font-sans)">
+  <title>Qwen3-30B-A3B 纯路由 MoE 与模块化交接 Standard vs BatchedExperts 排布</title>
+  <desc>Qwen3-30B-A3B 全 48 层为纯路由稀疏 MoE，FP32 Softmax 从 128 专家中选 8 个并重归一到 1.0，无共享专家。下半区以卡 A 持本地专家 1–3、实际负载 [1, 4, 1]、单专家预留容量 T=8 为例：左侧 Standard [M=4, K=4] 传 4 条去重 token 行并附 topk_ids/topk_weights 展开 6 配对（支持延后量化）；右侧 BatchedExperts [E=3, T=8, K=4] 预留 24 槽（6 有效格 25% + 18 空槽 75%，BF16 输入区 192 B，拒绝延后量化）。</desc>
 
-  <text x="14" y="26" font-size="16" font-weight="700" fill="#17211f">一、Qwen3-30B-A3B 纯路由单支（128 选 8、0 共享专家）与双支变体边界</text>
-  <line x1="12" y1="38" x2="888" y2="38" stroke="#b8bcb5" stroke-width="1.3"/>
+  <!-- ==================== 0. HEADER STRIP ==================== -->
+  <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">Qwen3-30B-A3B 纯路由 MoE 与模块化交接双排布</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">128 选 8 · 0 共享专家 · v0.34.0</text>
+  <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <rect x="12" y="50" width="132" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="78" y="77" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">输入隐藏态</text>
-  <text x="78" y="102" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">x [T, 2048]</text>
-  <text x="78" y="124" text-anchor="middle" font-size="13.5" fill="#4d5652">单支直入路由</text>
+  <!-- ==================== 1. UPPER HALF: PURE ROUTED FLOW & VARIANT BOUNDARY ==================== -->
+  <text x="18" y="68" font-size="15" fill="#111315" font-weight="700" text-anchor="start">一、纯路由单支路径与双支异构变体对照</text>
 
-  <path d="M 144 92 L 172 92" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#moeq-arr-a)"/>
+  <!-- Input x -->
+  <path d="M23 80 H18 V164 H23" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="24" y="80" width="128" height="84" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
+  <text x="88" y="105" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">输入隐藏态</text>
+  <text x="88" y="130" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x [T, 2048]</text>
+  <text x="88" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">单支直入路由</text>
 
-  <rect x="178" y="50" width="246" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="192" y="75" font-size="14.5" font-weight="700" fill="#936300">1. Softmax Router（128 选 8）</text>
-  <text x="192" y="99" font-size="13.5" fill="#17211f">FP32 Softmax → Top-8 归一到 <tspan font-family="var(--font-mono)" font-weight="700" fill="#065f56">1.0</tspan></text>
-  <text x="192" y="122" font-size="13.5" fill="#66716d">无校正偏置 bias，无额外缩放因子</text>
+  <line x1="154" y1="122" x2="172" y2="122" stroke="#111315" stroke-width="2"/>
+  <polygon points="178 122 170 118 170 126" fill="#111315"/>
 
-  <path d="M 424 92 L 452 92" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#moeq-arr-p)"/>
+  <!-- 1. Router (amber W) -->
+  <line x1="180" y1="76" x2="416" y2="76" stroke="#965600" stroke-width="2"/>
+  <rect x="180" y="80" width="236" height="84" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="194" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">1. Softmax Router（128 选 8）</text>
+  <text x="194" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">FP32 Softmax → 归一到 <tspan font-family="var(--font-mono)" font-weight="700">1.0</tspan></text>
+  <text x="194" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">无校正偏置 bias，无缩放 r</text>
 
-  <rect x="458" y="50" width="250" height="84" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
-  <text x="472" y="75" font-size="14.5" font-weight="700" fill="#7a3a6a">2. 路由专家池（EP 跨卡驻留）</text>
-  <text x="472" y="99" font-size="13.5" fill="#17211f">SwiGLU <tspan font-family="var(--font-mono)" fill="#7a3a6a">2048→768</tspan> · 仅乘 1 次权重</text>
-  <text x="472" y="122" font-size="13.5" fill="#66716d">prepare / experts / finalize 成对交接</text>
+  <line x1="418" y1="122" x2="436" y2="122" stroke="#8036a7" stroke-width="2"/>
+  <polygon points="442 122 434 118 434 126" fill="#8036a7"/>
 
-  <path d="M 708 92 L 734 92" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#moeq-arr-t)"/>
+  <!-- 2. Routed Expert Pool (plum EP) -->
+  <rect x="444" y="80" width="246" height="84" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="458" y="105" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="start">2. 路由专家池（EP 跨卡驻留）</text>
+  <text x="458" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">SwiGLU <tspan font-family="var(--font-mono)" font-weight="500">2048→768</tspan> · 仅乘 1 次</text>
+  <text x="458" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">prepare / experts / finalize 契约</text>
 
-  <rect x="740" y="50" width="148" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
-  <text x="814" y="77" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">本层输出</text>
-  <text x="814" y="102" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">y = y_routed</text>
-  <text x="814" y="124" text-anchor="middle" font-size="13.5" fill="#4d5652">0 共享专家直出</text>
+  <line x1="692" y1="122" x2="710" y2="122" stroke="#08786f" stroke-width="2"/>
+  <polygon points="716 122 708 118 708 126" fill="#08786f"/>
 
-  <rect x="12" y="146" width="876" height="44" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="5 3"/>
-  <text x="26" y="173" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#3a4f93">异构变体对照（DeepSeek-V3 / GLM-5）：</tspan>改用 <tspan font-family="var(--font-mono)" fill="#3a4f93">sigmoid + bias</tspan> 选人，原分数按需归一后乘 <tspan font-family="var(--font-mono)" fill="#3a4f93">r</tspan>，并另加 <tspan font-family="var(--font-mono)" fill="#3a4f93">y_shared</tspan> 支路</text>
+  <!-- Output y_routed (teal) -->
+  <rect x="718" y="80" width="144" height="84" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="790" y="105" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">本层输出</text>
+  <text x="790" y="130" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">y = y_routed</text>
+  <text x="790" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">0 共享专家直出</text>
 
-  <text x="14" y="226" font-size="16" font-weight="700" fill="#17211f">二、通信与计算交接的两种张量排布（卡 A 持专家 1–3，实际命中 [1, 4, 1]，每专家容量 T = 8）</text>
-  <line x1="12" y1="238" x2="888" y2="238" stroke="#b8bcb5" stroke-width="1.3"/>
+  <!-- Heterogeneous Variant Strip -->
+  <rect x="18" y="178" width="844" height="40" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="32" y="203" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start"><tspan fill="#3658d8" font-weight="700">异构双支（DeepSeek-V3 / GLM-5.3-Flash）：</tspan><tspan font-family="var(--font-mono)" font-weight="500">sigmoid + bias</tspan> 选人，原分数按需归一乘 <tspan font-family="var(--font-mono)" font-weight="500">r</tspan>，另加 <tspan font-family="var(--font-mono)" font-weight="500">y_shared</tspan></text>
 
-  <text x="14" y="264" font-size="15" font-weight="700" fill="#3a4f93">Standard 紧凑行：<tspan font-family="var(--font-mono)">[M=4, K=4]</tspan></text>
-  <text x="14" y="285" font-size="13.5" fill="#66716d">高吞吐路径 · 到卡 4 条去重 token → 展开 6 配对</text>
+  <!-- ==================== 2. LOWER HALF: STANDARD VS BATCHEDEXPERTS ==================== -->
+  <line x1="18" y1="236" x2="862" y2="236" stroke="#111315" stroke-width="1.4"/>
+  <text x="18" y="262" font-size="15" fill="#111315" font-weight="700" text-anchor="start">二、通信与计算交接的两种张量排布（卡 A 持专家 1–3，命中 [1, 4, 1]，预留 T = 8）</text>
 
-  <rect x="14" y="298" width="168" height="30" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="98" y="318" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">row 0 · 我 → E1, E2</text>
-  <rect x="14" y="334" width="168" height="30" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="98" y="354" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">row 1 · 吃 → E2</text>
-  <rect x="14" y="370" width="168" height="30" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="98" y="390" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">row 2 · 了 → E2, E3</text>
-  <rect x="14" y="406" width="168" height="30" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="98" y="426" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">row 3 · 苹 → E2</text>
-  <rect x="14" y="444" width="168" height="30" rx="4" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="98" y="464" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">展开得 6 个本地配对</text>
+  <line x1="342" y1="276" x2="342" y2="572" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="5 4"/>
 
-  <rect x="192" y="298" width="128" height="176" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
-  <text x="256" y="324" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">配套元数据</text>
-  <text x="256" y="350" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">topk_ids</text>
-  <text x="256" y="374" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">topk_weights</text>
-  <text x="256" y="398" text-anchor="middle" font-size="13.5" fill="#4d5652">全局→本地映射</text>
-  <text x="256" y="424" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">支持延后量化</text>
-  <text x="256" y="446" text-anchor="middle" font-size="12.5" fill="#4d5652">4 去重 token</text>
-  <text x="256" y="465" text-anchor="middle" font-size="12.5" fill="#66716d">→ 6 本地配对</text>
+  <!-- Left: Standard [M=4, K=4] (x=18..330) -->
+  <text x="18" y="294" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="start">Standard 紧凑行：<tspan font-family="var(--font-mono)" font-weight="700">[M=4, K=4]</tspan></text>
+  <text x="18" y="317" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">高吞吐 · 4 条去重行 → 展开 6 配对</text>
 
-  <line x1="342" y1="252" x2="342" y2="522" stroke="#d8d8cf" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="18" y="330" width="166" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="101" y="351" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">r0 · 我 → E1, E2</text>
+  <rect x="18" y="368" width="166" height="32" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="101" y="389" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">r1 · 吃 → E2</text>
+  <rect x="18" y="406" width="166" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="101" y="427" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">r2 · 了 → E2, E3</text>
+  <rect x="18" y="444" width="166" height="32" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="101" y="465" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">r3 · 苹 → E2</text>
+  <rect x="18" y="484" width="166" height="32" rx="4" fill="#efece6" stroke="#777f89" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="101" y="505" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle">展开得 6 本地配对</text>
 
-  <text x="362" y="264" font-size="15" font-weight="700" fill="#936300">BatchedExperts 预留槽：<tspan font-family="var(--font-mono)">[E=3, T=8, K=4]</tspan>（共 24 槽）</text>
-  <text x="362" y="285" font-size="13.5" fill="#66716d">低时延路径（拒绝延后量化）· 2 派发端 × 4 行上限 = 每专家预留 8 槽</text>
+  <!-- Metadata Box (x=194..332, w=138) -->
+  <rect x="194" y="330" width="138" height="186" rx="4" fill="#efece6" stroke="#777f89" stroke-width="1.3"/>
+  <text x="263" y="357" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">配套元数据</text>
+  <text x="263" y="385" font-size="14.3" fill="#3658d8" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">topk_ids</text>
+  <text x="263" y="410" font-size="14.3" fill="#3658d8" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">topk_weights</text>
+  <text x="263" y="438" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">全局→本地映射</text>
+  <text x="263" y="466" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">支持延后量化</text>
+  <text x="263" y="498" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">4 去重→6 配对</text>
 
-  <text x="444" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">0</text>
-  <text x="492" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">1</text>
-  <text x="540" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">2</text>
-  <text x="588" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">3</text>
-  <text x="636" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">4</text>
-  <text x="684" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">5</text>
-  <text x="732" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">6</text>
-  <text x="780" y="308" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">7</text>
-  <text x="846" y="308" text-anchor="middle" font-size="13" font-weight="700" fill="#4d5652">有效/容量</text>
+  <text x="18" y="556" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">组合权重仅在专家或 <tspan font-family="var(--font-mono)" font-weight="500" fill="#111315">combine</tspan> 乘 1 次</text>
 
-  <text x="362" y="341" font-size="14" font-weight="700" fill="#065f56">专家 1</text>
-  <rect x="422" y="318" width="44" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
-  <text x="444" y="340" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">我</text>
-  <rect x="470" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="518" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="566" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="614" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="662" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="710" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="758" y="318" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="846" y="340" text-anchor="middle" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#065f56">1 / 8</text>
+  <!-- Right: BatchedExperts [E=3, T=8, K=4] (x=358..862) -->
+  <text x="358" y="294" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">BatchedExperts 预留槽：<tspan font-family="var(--font-mono)" font-weight="700">[E=3, T=8, K=4]</tspan>（24 槽）</text>
+  <text x="358" y="317" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">低时延（拒绝延后量化）· 2 派发端 × 4 上限 = 8 槽/专家</text>
 
-  <text x="362" y="385" font-size="14" font-weight="700" fill="#936300">专家 2</text>
-  <rect x="422" y="362" width="44" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <text x="444" y="384" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">我</text>
-  <rect x="470" y="362" width="44" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <text x="492" y="384" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">吃</text>
-  <rect x="518" y="362" width="44" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <text x="540" y="384" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">了</text>
-  <rect x="566" y="362" width="44" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <text x="588" y="384" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">苹</text>
-  <rect x="614" y="362" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="662" y="362" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="710" y="362" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="758" y="362" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="846" y="384" text-anchor="middle" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#936300">4 / 8</text>
+  <!-- Column Indices 0..7 -->
+  <g font-size="14.3" font-family="var(--font-mono)" font-weight="400" text-anchor="middle" fill="#4e555e">
+    <text x="439" y="344">0</text><text x="485" y="344">1</text><text x="531" y="344">2</text><text x="577" y="344">3</text>
+    <text x="623" y="344">4</text><text x="669" y="344">5</text><text x="715" y="344">6</text><text x="761" y="344">7</text>
+  </g>
+  <text x="826" y="344" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">有效/容量</text>
 
-  <text x="362" y="429" font-size="14" font-weight="700" fill="#3a4f93">专家 3</text>
-  <rect x="422" y="406" width="44" height="34" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
-  <text x="444" y="428" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">了</text>
-  <rect x="470" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="518" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="566" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="614" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="662" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="710" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <rect x="758" y="406" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="846" y="428" text-anchor="middle" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">1 / 8</text>
+  <!-- Expert 1 (1 / 8) -->
+  <text x="358" y="378" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">专家 1</text>
+  <rect x="418" y="355" width="42" height="34" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="439" y="377" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">我</text>
+  <g fill="#efece6" stroke="#777f89" stroke-width="1.15" stroke-dasharray="4 3">
+    <rect x="464" y="355" width="42" height="34" rx="4"/><rect x="510" y="355" width="42" height="34" rx="4"/>
+    <rect x="556" y="355" width="42" height="34" rx="4"/><rect x="602" y="355" width="42" height="34" rx="4"/>
+    <rect x="648" y="355" width="42" height="34" rx="4"/><rect x="694" y="355" width="42" height="34" rx="4"/>
+    <rect x="740" y="355" width="42" height="34" rx="4"/>
+  </g>
+  <text x="826" y="377" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">1 / 8</text>
 
-  <rect x="362" y="454" width="131" height="28" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="427" y="473" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">6 有效格 (25%)</text>
-  <rect x="497" y="454" width="391" height="28" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="692" y="473" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">18 预留空槽（不计有效算力，但仍占容量）</text>
+  <!-- Expert 2 (4 / 8) -->
+  <text x="358" y="422" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">专家 2</text>
+  <rect x="418" y="399" width="42" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="439" y="421" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">我</text>
+  <rect x="464" y="399" width="42" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="485" y="421" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">吃</text>
+  <rect x="510" y="399" width="42" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="531" y="421" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">了</text>
+  <rect x="556" y="399" width="42" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="577" y="421" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">苹</text>
+  <g fill="#efece6" stroke="#777f89" stroke-width="1.15" stroke-dasharray="4 3">
+    <rect x="602" y="399" width="42" height="34" rx="4"/><rect x="648" y="399" width="42" height="34" rx="4"/>
+    <rect x="694" y="399" width="42" height="34" rx="4"/><rect x="740" y="399" width="42" height="34" rx="4"/>
+  </g>
+  <text x="826" y="421" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">4 / 8</text>
 
-  <text x="362" y="508" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#8f3229">三笔账：</tspan>预留区 <tspan font-family="var(--font-mono)" font-weight="700">3×8×4×2B=192B</tspan> · 实算 <tspan font-family="var(--font-mono)" font-weight="700">6</tspan> 行 · 临时区复用</text>
-  <text x="14" y="508" font-size="13.5" fill="#4d5652">组合权重仅在专家或 <tspan font-family="var(--font-mono)">combine</tspan> 乘 1 次</text>
+  <!-- Expert 3 (1 / 8) -->
+  <text x="358" y="466" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">专家 3</text>
+  <rect x="418" y="443" width="42" height="34" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="439" y="465" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">了</text>
+  <g fill="#efece6" stroke="#777f89" stroke-width="1.15" stroke-dasharray="4 3">
+    <rect x="464" y="443" width="42" height="34" rx="4"/><rect x="510" y="443" width="42" height="34" rx="4"/>
+    <rect x="556" y="443" width="42" height="34" rx="4"/><rect x="602" y="443" width="42" height="34" rx="4"/>
+    <rect x="648" y="443" width="42" height="34" rx="4"/><rect x="694" y="443" width="42" height="34" rx="4"/>
+    <rect x="740" y="443" width="42" height="34" rx="4"/>
+  </g>
+  <text x="826" y="465" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">1 / 8</text>
+
+  <!-- Proportional 6/24 vs 18/24 Occupancy Strip -->
+  <rect x="358" y="490" width="134" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
+  <text x="425" y="511" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">6 有效 (25%)</text>
+  <rect x="498" y="490" width="364" height="32" rx="4" fill="#efece6" stroke="#777f89" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="680" y="511" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle">18 预留空槽（不计有效算力，但仍占容量）</text>
+
+  <text x="358" y="556" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start"><tspan fill="#a63860" font-weight="700">三笔账：</tspan>预留区 <tspan font-family="var(--font-mono)" font-weight="700">3×8×4×2B=192B</tspan> · 实算 <tspan font-family="var(--font-mono)" font-weight="700">6</tspan> 行 · 临时区复用</text>
 </svg>

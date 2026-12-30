@@ -1,8 +1,8 @@
 mode: native-svg
 id: rope-fig-pairing-freq-partial
 caption: >-
-  RoPE 内部机制三图合一：上半区以 4 维向量对比相邻配对（GPT-J：(x₀,x₁)/(x₂,x₃)）与前后半区配对（GPT-NeoX：(x₀,x₂)/(x₁,x₃)，Qwen3 采用）及逐元素直算公式；下半区以 8 维单头（θ=10000）展示从秒针到时针的四对转速表盘，以及 partial_rotary_factor=0.5 时未旋转灰槽原样直通拼接的旁路。
-size: [900, 476]
+  RoPE 内部机制三图合一：上半区以 4 维向量对比相邻配对（GPT-J：(x0,x1)/(x2,x3)）与前后半区配对（GPT-NeoX：(x0,x2)/(x1,x3)，Qwen3 采用）及逐元素直算公式；下半区以 8 维单头（θ=10000）展示从秒针到时针的四对转速表盘，以及 partial_rotary_factor=0.5 时未旋转灰槽原样直通拼接的旁路。
+size: [880, 540]
 pins:
   - source: 'vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72'
     symbols: ['get_rope', 'rope_theta', 'partial_rotary_factor']
