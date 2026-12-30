@@ -2,7 +2,7 @@ mode: native-svg
 id: request-journey-plate-enter-to-screen
 caption: >-
   敲下回车之后：一条在线聊天请求穿过推理服务的等距立体拆解剖面。① 敲下回车发送 POST /v1/chat/completions；② vLLM API Server 前端进程校验参数、套模板分词并建异步队列；③ Continuous Batching 连续批处理把多条长短请求动态拼车；④ PagedAttention 分页显存池按 128 词物理块借还历史 KV；⑤ 昇腾 NPU AI Core 完成整段 Prefill 出首词与逐词 Decode；⑥ 增量反分词经 SSE 流式传送带逐字推回用户屏幕，引擎判停即归还块引用并由前端发 [DONE] 收尾。
-size: [900, 660]
+size: [880, 582]
 pins:
   - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/api_router.py#L59-L85'
     symbols: ['create_chat_completion', 'StreamingResponse']

@@ -1,101 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="HuggingFace 模型目录五类文件拆解剖面与开放式引线直标图" font-family="var(--font-sans)">
-  <title>HuggingFace 模型目录立体拆解剖面：轻量 JSON 配置蓝图与数十 GiB safetensors 权重金库的空间分工。</title>
-  <desc>开放画布拆解 HuggingFace 目录五类文件与源码入口：get_config 读取 config.json 的 architectures 与 model_type，get_hf_text_config 解包 text_config 并由 ModelArchitectureConfig 与 ModelArchConfigConvertorBase.get_head_size 转换；resolve_chat_template 与 _get_and_verify_max_len 读取 tokenizer_config.json 及 model_max_length；try_get_generation_config 读取 generation_config.json；maybe_auto_detect_quantization、detect_quantization_method 与 AscendFp8Config 检查 weight_block_size（不满足抛 NotImplementedError）；DefaultModelLoader 与 filter_duplicate_safetensors_files 按 weight_map 加载权重分片。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 594" width="880" height="594" role="img" aria-label="HuggingFace 模型目录五类文件拆解剖面与开放式引线直标图" font-family="var(--font-sans)">
+  <title>HuggingFace 模型目录立体拆解剖面：轻量 JSON 配置蓝图与数十 GiB safetensors 权重金库</title>
+  <desc>关联源码符号：get_config, architectures, model_type, get_hf_text_config, text_config, ModelArchitectureConfig, ModelArchConfigConvertorBase, get_head_size, resolve_chat_template, _get_and_verify_max_len, model_max_length, try_get_generation_config, maybe_auto_detect_quantization, detect_quantization_method, AscendFp8Config, weight_block_size, DefaultModelLoader, filter_duplicate_safetensors_files, weight_map</desc>
 
-  <!-- Large Tight-Cropped Transparent Cutaway Illustration -->
-  <image href="./wiki-illustrations/hf-folder-cutaway.webp" x="175" y="116" width="550" height="438" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/hf-folder-cutaway.webp" x="160" y="82" width="560" height="424" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- Leader Lines & Clean Ring Target Dots (Zero Crossing) -->
-  <!-- 1: Top-Col 1 -> Blue JSON Blueprint Folder (269, 291) -->
-  <line x1="145" y1="92" x2="269" y2="291" stroke="#4c65b6" stroke-width="1.7"/>
-  <circle cx="269" cy="291" r="6" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="269" cy="291" r="2.8" fill="#4c65b6"/>
+  <path d="M 156 70 V 116 H 256 V 249" fill="none" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="256" cy="249" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="256" cy="249" r="2.5" fill="#3658d8"/>
 
-  <!-- 2: Top-Col 2 -> Teal TOKEN Card (310, 245) -->
-  <line x1="295" y1="92" x2="316" y2="282" stroke="#b54237" stroke-width="1.7"/>
-  <circle cx="316" cy="282" r="6" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="316" cy="282" r="2.8" fill="#b54237"/>
+  <line x1="304" y1="70" x2="304" y2="240" stroke="#c04420" stroke-width="1.6"/>
+  <circle cx="304" cy="240" r="5.5" fill="#ffffff" stroke="#c04420" stroke-width="2"/>
+  <circle cx="304" cy="240" r="2.5" fill="#c04420"/>
 
-  <!-- 3: Top-Col 3 -> Purple GEN Dial Card (354, 219) -->
-  <line x1="495" y1="92" x2="352" y2="300" stroke="#9a4b86" stroke-width="1.7"/>
-  <circle cx="352" cy="300" r="6" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="352" cy="300" r="2.8" fill="#9a4b86"/>
+  <path d="M 480 70 V 96 H 340 V 258" fill="none" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="340" cy="258" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="340" cy="258" r="2.5" fill="#8036a7"/>
 
-  <!-- 4: Top-Col 4 -> Amber QUANT Gauge Folder (403, 193) -->
-  <line x1="695" y1="92" x2="390" y2="318" stroke="#c78300" stroke-width="1.7"/>
-  <circle cx="390" cy="318" r="6" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="390" cy="318" r="2.8" fill="#c78300"/>
+  <path d="M 696 70 V 112 H 379 V 277" fill="none" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="379" cy="277" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="379" cy="277" r="2.5" fill="#965600"/>
 
-  <!-- 5: Bottom-Col 1 -> Center Rolled Blueprint + Brass Magnifier (426, 384) -->
-  <line x1="235" y1="564" x2="426" y2="384" stroke="#4c65b6" stroke-width="1.7"/>
-  <circle cx="426" cy="384" r="6" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="426" cy="384" r="2.8" fill="#4c65b6"/>
+  <path d="M 240 520 V 496 H 416 V 344" fill="none" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="416" cy="344" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="416" cy="344" r="2.5" fill="#3658d8"/>
 
-  <!-- 6: Bottom-Col 2 -> SAFETENSORS Gold Weight Ingots in Vault (515, 285) -->
-  <line x1="485" y1="564" x2="515" y2="285" stroke="#c78300" stroke-width="1.7"/>
-  <circle cx="515" cy="285" r="6" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="515" cy="285" r="2.8" fill="#c78300"/>
+  <line x1="506" y1="520" x2="506" y2="243" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="506" cy="243" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="506" cy="243" r="2.5" fill="#965600"/>
 
-  <!-- 7: Bottom-Col 3 -> INDEX Ledger Book inside Vault Wall (616, 290) -->
-  <line x1="720" y1="564" x2="616" y2="290" stroke="#087f73" stroke-width="1.7"/>
-  <circle cx="616" cy="290" r="6" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="616" cy="290" r="2.8" fill="#087f73"/>
+  <line x1="609" y1="520" x2="609" y2="248" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="609" cy="248" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="609" cy="248" r="2.5" fill="#08786f"/>
 
-  <!-- Top Open Band: 4 Borderless Callouts -->
-  <g>
-    <circle cx="29" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="29" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="44" y="31" font-size="15" font-weight="700" fill="#17211f">核心蓝图 config.json</text>
-    <text x="14" y="56" font-size="13.5" fill="#4d5652">启动先读取架构与层数</text>
-    <text x="14" y="78" font-size="13.5" fill="#4d5652">定 head_dim 与 torch_dtype</text>
+  <g id="callout-config">
+    <circle cx="20" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="20" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="36" y="29" font-size="15.5" font-weight="700" fill="#111315">config.json 蓝图</text>
+    <text x="20" y="54" font-size="14.5" font-weight="400" fill="#4e555e">定架构层数与 <tspan font-family="var(--font-mono)" font-weight="500">head_dim</tspan></text>
   </g>
 
-  <g>
-    <circle cx="249" cy="26" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="249" cy="26" r="3.2" fill="#b54237"/>
-    <text x="264" y="31" font-size="15" font-weight="700" fill="#17211f">分词配置 tokenizer</text>
-    <text x="234" y="56" font-size="13.5" font-weight="600" fill="#b54237">缺对话模板请求即报错</text>
-    <text x="234" y="78" font-size="13.5" fill="#4d5652">绝对位置 pooling 取 min</text>
+  <g id="callout-tokenizer">
+    <circle cx="232" cy="24" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="232" cy="24" r="3.2" fill="#c04420"/>
+    <text x="248" y="29" font-size="15.5" font-weight="700" fill="#111315">tokenizer 分词</text>
+    <text x="232" y="54" font-size="14.5" font-weight="400" fill="#4e555e">缺模板报错，pooling 取 min</text>
   </g>
 
-  <g>
-    <circle cx="473" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="473" cy="26" r="3.2" fill="#9a4b86"/>
-    <text x="488" y="31" font-size="15" font-weight="700" fill="#17211f">默认采样 generation</text>
-    <text x="458" y="56" font-size="13.5" fill="#4d5652">启动期读取出厂采样超参</text>
-    <text x="458" y="78" font-size="13.5" font-weight="600" fill="#9a4b86">静默接管默认采样与停词</text>
+  <g id="callout-generation">
+    <circle cx="444" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="444" cy="24" r="3.2" fill="#8036a7"/>
+    <text x="460" y="29" font-size="15.5" font-weight="700" fill="#111315">generation 采样</text>
+    <text x="444" y="54" font-size="14.5" font-weight="400" fill="#4e555e">静默接管默认采样与停词</text>
   </g>
 
-  <g>
-    <circle cx="697" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="697" cy="26" r="3.2" fill="#c78300"/>
-    <text x="712" y="31" font-size="15" font-weight="700" fill="#17211f">昇腾量化识别门禁</text>
-    <text x="682" y="56" font-size="13.5" fill="#4d5652">ModelSlim 自动转 ascend</text>
-    <text x="682" y="78" font-size="13.5" font-weight="600" fill="#936300">原生 fp8 按硬件与分块门禁</text>
+  <g id="callout-quant">
+    <circle cx="656" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="656" cy="24" r="3.2" fill="#965600"/>
+    <text x="672" y="29" font-size="15.5" font-weight="700" fill="#111315">昇腾量化门禁</text>
+    <text x="656" y="54" font-size="14.5" font-weight="400" fill="#4e555e">ModelSlim 自动认，FP8 须分块</text>
   </g>
 
-  <!-- Bottom Open Band: 3 Wide Borderless Callouts -->
-  <g>
-    <circle cx="29" cy="584" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="29" cy="584" r="3.2" fill="#4c65b6"/>
-    <text x="44" y="589" font-size="15" font-weight="700" fill="#17211f">多模态剥壳与尺寸转换</text>
-    <text x="14" y="614" font-size="13.5" fill="#4d5652">自动剥出语言主干子配置</text>
-    <text x="14" y="636" font-size="13.5" fill="#4d5652">优先换算显式注意力头维度</text>
+  <g id="callout-unpack">
+    <circle cx="22" cy="544" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="544" r="3.2" fill="#3658d8"/>
+    <text x="38" y="549" font-size="15.5" font-weight="700" fill="#111315">多模态剥壳与转换</text>
+    <text x="38" y="574" font-size="14.5" font-weight="400" fill="#4e555e">解包 <tspan font-family="var(--font-mono)" font-weight="500">text_config</tspan>，优先显式头维</text>
   </g>
 
-  <g>
-    <circle cx="323" cy="584" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="323" cy="584" r="3.2" fill="#c78300"/>
-    <text x="338" y="589" font-size="15" font-weight="700" fill="#17211f">权重金库 *.safetensors</text>
-    <text x="308" y="614" font-size="13.5" fill="#4d5652">按分片映射装载权重张量</text>
-    <text x="308" y="636" font-size="13.5" fill="#4d5652">漏写精度时扫文件头推断 dtype</text>
+  <g id="callout-safetensors">
+    <circle cx="310" cy="544" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="310" cy="544" r="3.2" fill="#965600"/>
+    <text x="326" y="549" font-size="15.5" font-weight="700" fill="#111315">权重金库 *.safetensors</text>
+    <text x="326" y="574" font-size="14.5" font-weight="400" fill="#4e555e">按映射装张量，漏写精度扫头推断</text>
   </g>
 
-  <g>
-    <circle cx="617" cy="584" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="617" cy="584" r="3.2" fill="#087f73"/>
-    <text x="632" y="589" font-size="15" font-weight="700" fill="#17211f">分片索引与防重复加载</text>
-    <text x="602" y="614" font-size="13.5" font-weight="600" fill="#b54237">weight_map 缺片立抛异常</text>
-    <text x="602" y="636" font-size="13.5" fill="#4d5652">靠 index.json 剔除合并重复文件</text>
+  <g id="callout-index">
+    <circle cx="600" cy="544" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="600" cy="544" r="3.2" fill="#08786f"/>
+    <text x="616" y="549" font-size="15.5" font-weight="700" fill="#111315">index.json 分片索引</text>
+    <text x="616" y="574" font-size="14.5" font-weight="400" fill="#4e555e"><tspan font-family="var(--font-mono)" font-weight="500">weight_map</tspan> 缺片报错并去重</text>
   </g>
 </svg>

@@ -2,7 +2,7 @@ mode: native-svg
 id: quantization-plate-mc2-dispatch
 caption: >-
   以 MC2 的整数派发为例，quant_mode=2 把隐藏向量压为 INT8，每个副本另带 4 B 的 FP32 尺度。返程 combine 的精度独立决定。
-size: [900, 640]
+size: [880, 572]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L428-L571
     symbols: [CAPACITY_AND_EXPERT_DENSITY, FUSED_OR_CAPACITY, ALLGATHER, CAPACITY_AND_WORLD_SIZE]
