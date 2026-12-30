@@ -75,8 +75,12 @@ export function RuntimeHeader({
         </select>
         <button
           type="button"
+          className="wb2-tool"
           data-testid="wb25-open-settings"
           aria-label="参数设置"
+          aria-haspopup="dialog"
+          aria-expanded={wb.settingsOpen}
+          title="参数设置"
           ref={wb.paramsButtonRef}
           onClick={() => {
             pause();
@@ -85,6 +89,7 @@ export function RuntimeHeader({
           }}
         >
           <Settings2 size={16} />
+          <span>参数</span>
         </button>
       </div>
       <nav data-testid="wb25-stage-tabs" aria-label="工作台视图">
@@ -118,6 +123,7 @@ export function RuntimeHeaderTransport({
     <div className="wb2-transport">
       <button
         type="button"
+        className="wb2-primary"
         data-testid="wb2-play"
         aria-label={playing ? "暂停" : "播放"}
         disabled={!hasSource}
@@ -142,6 +148,7 @@ export function RuntimeHeaderTransport({
       />
       <button
         type="button"
+        className="wb2-tool"
         disabled={!hasSource || clockMs >= durationMs}
         onClick={() => {
           onSeek(nextStepAt(steps, clockMs));
@@ -152,6 +159,7 @@ export function RuntimeHeaderTransport({
       </button>
       <button
         type="button"
+        className="wb2-tool"
         aria-label="播放倍速"
         onClick={() => clockStore.setSpeed((cur) => (cur === 4 ? 0.25 : cur * 2))}
       >

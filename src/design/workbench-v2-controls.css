@@ -1,4 +1,4 @@
-/* Shared Act 01 / Act 02 Workbench Controls: LoadControl dialog & ExperimentMenu popover */
+/* Shared deployment and runtime controls */
 .wb2 {
   position: relative;
   --wb5-sheet: var(--wb-pane);
@@ -22,29 +22,219 @@
   --wb5-warm: var(--wb-raised);
   --wb5-stone: #888785;
 }
+/* Only style the controls on the two rails. Popovers keep their own button hierarchy. */
+.wb2-bar,
+.wb2-summary {
+  --wb-key-pad: 9px;
+  --wb-key-height: 30px;
+}
+.wb2 :is(.wb2-tool, .wb2-primary, .wb2-back-link, .wb2-jump),
+.wb2 .wb5-menu > button,
+.wb2 .wb2-runtime-picker,
+.wb2 :is(.wb2-summary-group, .wb2-live-tools) > :is(button, select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--wb-key-height, 26px);
+  padding: 0 var(--wb-key-pad, 7px);
+  border: 1px solid var(--wb-stroke);
+  border-radius: 8px;
+  background-color: var(--wb-raised);
+  box-shadow: var(--wb-shadow);
+  color: var(--color-ink);
+  font-size: var(--wb-text-control);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-decoration: none;
+  transition:
+    background-color 140ms,
+    border-color 140ms,
+    box-shadow 140ms,
+    transform 90ms;
+}
+.wb2 :is(.wb2-summary-group, .wb2-live-tools) > :is(button, select) {
+  font-size: inherit;
+}
+.wb2 .wb2-runtime-picker,
+.wb2 :is(.wb2-summary-group, .wb2-live-tools) > select {
+  display: block;
+  appearance: none;
+  field-sizing: content;
+  width: auto;
+  padding-right: 23px;
+  background-image:
+    linear-gradient(45deg, transparent 49%, var(--color-ink-muted) 50% 66%, transparent 67%),
+    linear-gradient(135deg, transparent 33%, var(--color-ink-muted) 34% 50%, transparent 51%);
+  background-position:
+    calc(100% - 12px) 54%,
+    calc(100% - 8px) 54%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.wb2 :is(.wb2-summary, .wb2-bar) option {
+  color: var(--color-ink);
+  background: var(--wb-raised);
+}
+.wb2 .wb5-menu > button svg,
+.wb2 :is(.wb2-summary-group, .wb2-live-tools) > button[aria-expanded] svg,
+.wb2 .wb2-caret {
+  flex: none;
+  color: var(--color-ink-muted);
+  transition: transform 160ms;
+}
+.wb2 .wb2-tool,
+.wb2 .wb2-live-tools > .wb2-plain,
+.wb2 .wb2-bar > .wb2-plain {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--wb-stroke);
+}
+.wb2 .wb2-tree-actions .wb2-tool {
+  font-size: var(--wb-text-micro);
+  border-radius: 4px;
+}
+.wb2 :is(.wb2-tool, .wb2-runtime-picker):where(:enabled):hover,
+.wb2 .wb5-menu > button:where(:enabled):hover,
+.wb2 :is(.wb2-summary-group, .wb2-live-tools) > :is(button, select):where(:enabled):hover {
+  background-color: var(--color-surface-floating);
+  border-color: var(--color-ink-muted);
+  box-shadow: 0 2px 5px var(--wb-rule);
+}
+.wb2 :is(.wb2-bar, .wb2-summary) :is(button[aria-expanded="true"], select:open) {
+  border-color: var(--color-ink);
+  background-color: var(--color-surface-sunken);
+  box-shadow: inset 0 1px 2px var(--wb-rule);
+}
+.wb2 :is(.wb2-bar, .wb2-summary) button[aria-expanded="true"] .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.wb2 .wb2-primary {
+  background: var(--wb-primary);
+  border-color: var(--wb-primary);
+  color: var(--wb-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+}
+.wb2 .wb2-enter {
+  padding-inline: 12px;
+  gap: 8px;
+}
+.wb2 .wb2-primary:enabled:hover {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+}
+.wb2 :is(.wb2-bar nav, .wb2-toggle) {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--wb-rule);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 2px var(--wb-grid);
+}
+.wb2 :is(.wb2-bar nav, .wb2-toggle) button {
+  height: calc(var(--wb-key-height) - 4px);
+  padding: 0 var(--wb-key-pad);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--color-ink-muted);
+  font-weight: 600;
+  transition:
+    color 140ms,
+    background-color 140ms,
+    transform 90ms;
+}
+.wb2 :is(.wb2-bar nav, .wb2-toggle) button:where(:enabled):hover {
+  color: var(--color-ink);
+  background-color: var(--wb-paper);
+}
+.wb2 :is(.wb2-bar nav, .wb2-toggle) button:is([aria-current], [aria-pressed="true"]) {
+  color: var(--tab-active-ink);
+  background: var(--tab-active-bg);
+  box-shadow: var(--tab-active-shadow);
+  border-color: var(--tab-active-border);
+}
+.wb2 :is(.wb2-bar nav, .wb2-toggle) button:is([aria-current], [aria-pressed="true"])::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 1px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.wb2 :is(.wb2-back-link, .wb2-jump) {
+  gap: 3px;
+  color: var(--color-ink-muted);
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+}
+.wb2 :is(.wb2-back-link, .wb2-jump):hover {
+  color: var(--color-ink);
+  background-color: var(--color-surface-sunken);
+}
+.wb2-jump svg {
+  transition: transform 140ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wb2-jump:hover svg {
+    transform: translate(1px, -1px);
+  }
+  .wb2 :is(.wb2-bar, .wb2-summary, .wb2-tree-actions) :is(button, select):enabled:active {
+    transform: translateY(0.5px);
+  }
+}
+.wb2 :is(.wb2-bar, .wb2-summary) a:focus-visible {
+  outline: 2px solid var(--wb-kv);
+  outline-offset: 1px;
+}
+.wb2 :is(.wb2-bar, .wb2-summary) :is(button, select):disabled {
+  cursor: not-allowed;
+  color: var(--btn-disabled-ink);
+  background-color: var(--btn-disabled-bg);
+  border-color: var(--btn-disabled-border);
+  box-shadow: none;
+}
+.wb2 .wb2-bar .wb2-enter:disabled {
+  color: var(--wb-critical-ink);
+  background-color: var(--wb-critical-wash);
+  border-color: var(--wb-critical);
+}
+@media (max-width: 1660px) {
+  .wb2-bar,
+  .wb2-summary {
+    --wb-key-pad: 6px;
+    --wb-key-height: 28px;
+  }
+}
 .wb2 .wb2-load-dialog {
+  --load-width: 350px;
   position: absolute;
-  top: 92px;
-  right: var(--wb-gap);
+  top: calc(100% + 9px);
+  left: min(0px, 100% - var(--load-width));
   z-index: 10;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  width: 300px;
+  width: var(--load-width);
   padding: 16px;
   background: var(--color-surface-elevated);
   border: 1px solid var(--wb-rule);
-  box-shadow: 0 8px 22px #0001;
-  border-radius: 7px;
+  box-shadow: var(--shadow-floating);
+  border-radius: 12px;
+  white-space: normal;
   font-size: 14px;
+  font-weight: 500;
 }
-.wb2-load-dialog[data-live="true"] {
-  right: auto;
+.wb2 .wb2-load-dialog[data-live="true"] {
   left: var(--wb-gap);
 }
 .wb2-load-dialog label {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 .wb2 .wb2-load-dialog :is(input, select, button) {
   width: 120px;
@@ -58,6 +248,9 @@
 .wb2 .wb2-load-dialog button {
   width: auto;
 }
+.wb2 .wb2-load-dialog button:hover {
+  background-color: var(--color-surface-sunken);
+}
 .wb2 .wb2-load-dialog select {
   appearance: auto;
   background-image: none;
@@ -67,12 +260,18 @@
   z-index: 21;
 }
 .wb2 .wb5-menu > button {
-  display: inline-flex;
-  max-width: 15vw;
-  align-items: center;
+  position: relative;
+  display: block;
+  max-width: max(15vw, 150px);
+  padding-right: 26px;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  gap: 4px;
+}
+.wb2 .wb5-menu > button svg {
+  position: absolute;
+  right: 7px;
+  top: calc(50% - 7px);
 }
 .wb5-pop {
   position: absolute;

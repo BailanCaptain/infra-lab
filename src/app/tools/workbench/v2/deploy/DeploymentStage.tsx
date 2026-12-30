@@ -1,5 +1,12 @@
-import "@/design/supernode-cards.css";
-import { Activity, ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  ArrowUpRight,
+  Box,
+  ChevronDown,
+  ChevronLeft,
+  TriangleAlert,
+} from "lucide-react";
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
@@ -33,7 +40,6 @@ import { HardwareStage } from "./HardwareStage";
 import { HbmCapacityRuler } from "./HbmCapacityRuler";
 import type { ModelSelection } from "./ModelImportDrawer";
 import { ModelParallelTree } from "./ModelParallelTree";
-import { SupernodeAnalyticalCards } from "./SupernodeAnalyticalCards";
 
 const AnomalyLab = lazy(() => import("../AnomalyLab"));
 
@@ -403,13 +409,8 @@ export function DeploymentStage(props: Props) {
             02 运行与性能
           </button>
         </nav>
-        <div className="sn-actions">
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            className="sn-trigger"
-            onClick={() => setLabOpen(true)}
-          >
+        <div className="wb2-actions">
+          <button type="button" aria-haspopup="dialog" className="wb2-tool" onClick={() => setLabOpen(true)}>
             <Activity size={15} />
             异常档案
           </button>
@@ -424,11 +425,10 @@ export function DeploymentStage(props: Props) {
               <AnomalyLab onClose={() => setLabOpen(false)} />
             </Suspense>
           )}
-          <SupernodeAnalyticalCards />
           <button
             type="button"
             data-testid="wb25-enter-live-btn"
-            className="wb2-enter"
+            className="wb2-primary wb2-enter"
             disabled={blocked}
             onClick={onEnter}
           >
@@ -439,204 +439,222 @@ export function DeploymentStage(props: Props) {
         </div>
       </header>
       <div className="wb2-summary">
-        <button
-          type="button"
-          data-testid="wb2-model"
-          aria-expanded={drawer}
-          title={`${report.model.displayName}（${report.model.spec.numLayers} 层${report.model.isMoe ? " MoE" : ""}${isVlmTextOnly ? " · 仅文本主干，不含视觉编码器 ViT 显存" : ""}）`}
-          onClick={() => open(!drawer)}
-        >
-          <span className="wb2-long">模型 · </span>
-          {report.model.displayName}（{report.model.spec.numLayers} 层{report.model.isMoe ? " MoE" : ""}）
-          <ChevronDown size={13} />
-        </button>
-        <button
-          type="button"
-          ref={props.trigger}
-          data-testid="wb25-open-settings"
-          title={`${cardFullTitle} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
-          onClick={() => openDrawer({ tab: "model", pool: activeSettingsPool })}
-        >
-          {!isHeteroCluster && card?.endsWith(" A3") ? (
-            <>
-              <span className="wb2-long">{card.slice(0, -2)}</span>A3
-            </>
-          ) : (
-            card
-          )}{" "}
-          · {plan.hosts.length}台{count}卡/{report.rankBindings.length}Die
-          <ChevronDown size={13} className="wb2-caret" aria-hidden="true" />
-        </button>
-        {hardware3dQuery && (
-          <Link
-            className="wb2-back-link"
-            to={`/hardware?${hardware3dQuery}`}
-            data-testid="wb2-open-3d-hardware"
-            title="在 3D 硬件装机视图中查看当前物理部署拓扑"
-          >
-            <span className="wb2-long">3D 硬件装机视图</span>
-            <span className="wb2-short">3D 装机</span> ↗
-          </Link>
-        )}
-        <Link
-          className="wb2-back-link"
-          to={modelCatalogHref}
-          data-testid="wb2-open-model-catalog"
-          title="在模型库与结构透视中核对当前模型规格、算子与官方支持矩阵"
-        >
-          <span className="wb2-long">模型库透视</span>
-          <span className="wb2-short">模型库</span> ↗
-        </Link>
-        <div className="wb2-toggle">
+        <fieldset className="wb2-summary-group" aria-label="模型与硬件">
           <button
             type="button"
-            data-testid="wb2-mixed"
-            aria-pressed={!pd}
-            onClick={() => {
-              if (pd) {
-                if (onSwitchTopology) onSwitchTopology("mixed");
-                else onPatch({ topology: "mixed", instanceCount: 1 });
-              }
-            }}
+            data-testid="wb2-model"
+            aria-expanded={drawer}
+            title={`${report.model.displayName}（${report.model.spec.numLayers} 层${report.model.isMoe ? " MoE" : ""}${isVlmTextOnly ? " · 仅文本主干，不含视觉编码器 ViT 显存" : ""}）`}
+            onClick={() => open(!drawer)}
           >
-            单机混部
+            <span className="wb2-long wb2-prefix">模型</span>
+            <span className="wb2-model-name">
+              {report.model.displayName}（{report.model.spec.numLayers} 层{report.model.isMoe ? " MoE" : ""}）
+            </span>
+            <ChevronDown size={13} />
           </button>
           <button
             type="button"
-            data-testid="wb2-pd"
-            aria-pressed={pd}
-            onClick={() => {
-              if (!pd) {
-                if (onSwitchTopology) onSwitchTopology("pd");
-                else onPatch({ topology: "pd", prefillInstances: 3, ...LARGE_EP });
-              }
-            }}
+            ref={props.trigger}
+            data-testid="wb25-open-settings"
+            aria-haspopup="dialog"
+            title={`${cardFullTitle} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
+            onClick={() => openDrawer({ tab: "model", pool: activeSettingsPool })}
           >
-            {pd ? (
+            <span className="wb2-long wb2-prefix">硬件</span>
+            {!isHeteroCluster && card?.endsWith(" A3") ? (
               <>
-                <span className="wb2-long">
-                  P/D 分离 {prefillInstanceCount}P+{decodeInstanceCount}D
-                </span>
-                <span className="wb2-short">
-                  P/D {prefillInstanceCount}P+{decodeInstanceCount}D
-                </span>
+                <span className="wb2-long">{card.slice(0, -2)}</span>A3
               </>
             ) : (
-              "P/D 分离"
-            )}
+              card
+            )}{" "}
+            · {plan.hosts.length}台{count}卡/{report.rankBindings.length}Die
+            <ChevronDown size={13} className="wb2-caret" aria-hidden="true" />
           </button>
-        </div>
-        {supportVerdict && (
-          <span
-            className="wb2-check"
-            data-testid="wb2-ascend-support-badge"
-            data-unsupported={supportVerdict.unsupported ? "true" : undefined}
-            title={`vLLM-Ascend ${supportVerdict.version} · ${supportVerdict.hardware} 支持矩阵：${supportVerdict.unsupported ? "含明确不支持项（仅容量推演，阻止导出部署包）" : supportVerdict.state}`}
-          >
-            {supportVerdict.version} ·{" "}
-            {supportVerdict.unsupported
-              ? "矩阵不支持"
-              : supportVerdict.a2Restricted
-                ? "仅 A3 验证"
-                : supportVerdict.state === "yes"
-                  ? "官方支持"
-                  : supportVerdict.state === "experimental"
-                    ? "实验支持"
-                    : "未核验"}
-          </span>
-        )}
-        {props.versionProvenance &&
-          (props.versionProvenance.wasLegacyRedirect ||
-            props.versionProvenance.versionSource !== "default") && (
-            <span
-              className="wb2-check wb2-version-provenance"
-              data-testid="wb2-version-provenance-pill"
-              data-legacy-redirect={props.versionProvenance.wasLegacyRedirect ? "true" : undefined}
-              data-version-source={props.versionProvenance.versionSource}
-              title={
-                formatVersionProvenanceNotice(props.versionProvenance) ??
-                `版本来源：${formatVersionProvenanceSource(props.versionProvenance.versionSource)}（${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}）`
+        </fieldset>
+        <fieldset className="wb2-summary-group" aria-label="部署拓扑与显存预算">
+          <div className="wb2-toggle">
+            <button
+              type="button"
+              data-testid="wb2-mixed"
+              aria-pressed={!pd}
+              onClick={() => {
+                if (pd) {
+                  if (onSwitchTopology) onSwitchTopology("mixed");
+                  else onPatch({ topology: "mixed", instanceCount: 1 });
+                }
+              }}
+            >
+              单机混部
+            </button>
+            <button
+              type="button"
+              data-testid="wb2-pd"
+              aria-pressed={pd}
+              onClick={() => {
+                if (!pd) {
+                  if (onSwitchTopology) onSwitchTopology("pd");
+                  else onPatch({ topology: "pd", prefillInstances: 3, ...LARGE_EP });
+                }
+              }}
+            >
+              {pd ? (
+                <>
+                  <span className="wb2-long">
+                    P/D 分离 {prefillInstanceCount}P+{decodeInstanceCount}D
+                  </span>
+                  <span className="wb2-short">
+                    P/D {prefillInstanceCount}P+{decodeInstanceCount}D
+                  </span>
+                </>
+              ) : (
+                "P/D 分离"
+              )}
+            </button>
+          </div>
+          {pd && (
+            <select
+              aria-label="Decode 并行方案"
+              value={dMode}
+              onChange={(e) =>
+                onPatch(
+                  e.target.value === "dual"
+                    ? DUAL_DECODE
+                    : e.target.value === "dp4"
+                      ? { ...LARGE_EP, decodeTpSize: 8, decodeDpSize: 4, decodeDpLocalSize: 2 }
+                      : LARGE_EP,
+                )
               }
             >
-              {props.versionProvenance.wasLegacyRedirect
-                ? `${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}`
-                : `${props.versionProvenance.effectiveVersion} · ${formatVersionProvenanceSource(props.versionProvenance.versionSource)}`}
-            </span>
+              {dMode === "custom" && <option value="custom">自定义 D 池</option>}
+              <option value="dp2">DP2·TP16·EP32</option>
+              <option value="dp4">DP4·TP8·EP32</option>
+              <option value="dual">双实例 TP16·EP16</option>
+            </select>
           )}
-        {c.totalDeviceGiB !== undefined && (
-          <span
-            className="wb2-check"
-            data-testid="wb2-visible-hbm-badge"
-            title="已按实机 OS 可见显存上限核算，独立于 gpu_memory_utilization"
-          >
-            可见 {c.totalDeviceGiB.toFixed(2)}G
-          </span>
-        )}
-        {pd && effectiveConnectorLabel && (
-          <span
-            className="wb2-check"
-            data-testid="wb2-connector-note"
-            title={`当前生效 KV Connector：${effectiveConnectorLabel}`}
-          >
-            {effectiveConnectorLabel}
-          </span>
-        )}
-        {pd && (
           <select
-            aria-label="Decode 并行方案"
-            value={dMode}
-            onChange={(e) =>
-              onPatch(
-                e.target.value === "dual"
-                  ? DUAL_DECODE
-                  : e.target.value === "dp4"
-                    ? { ...LARGE_EP, decodeTpSize: 8, decodeDpSize: 4, decodeDpLocalSize: 2 }
-                    : LARGE_EP,
-              )
-            }
+            aria-label="权重量化"
+            value={c.weightPrecision}
+            onChange={(e) => onPatch({ weightPrecision: e.target.value as typeof c.weightPrecision })}
           >
-            {dMode === "custom" && <option value="custom">自定义 D 池</option>}
-            <option value="dp2">DP2·TP16·EP32</option>
-            <option value="dp4">DP4·TP8·EP32</option>
-            <option value="dual">双实例 TP16·EP16</option>
+            {precisionOptions.map((p) => (
+              <option key={p} value={p}>
+                {formatPrecisionOptionLabel(p)}
+              </option>
+            ))}
           </select>
-        )}
-        <select
-          aria-label="权重量化"
-          value={c.weightPrecision}
-          onChange={(e) => onPatch({ weightPrecision: e.target.value as typeof c.weightPrecision })}
-        >
-          {precisionOptions.map((p) => (
-            <option key={p} value={p}>
-              {formatPrecisionOptionLabel(p)}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="最大上下文长度"
-          value={c.maxModelLen}
-          onChange={(e) => onPatch({ maxModelLen: Number(e.target.value) })}
-        >
-          {maxLenOptions.map((n) => (
-            <option key={n} value={n}>
-              上下文 {n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US")}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="显存比例"
-          value={
-            memUtilOptions.find((v) => Math.abs(v - c.gpuMemoryUtilization) < 1e-4) ?? c.gpuMemoryUtilization
-          }
-          onChange={(e) => onPatch({ gpuMemoryUtilization: Number(e.target.value) })}
-        >
-          {memUtilOptions.map((v) => (
-            <option key={v} value={v}>
-              u={v.toFixed(2)}
-            </option>
-          ))}
-        </select>
-        <LoadControl load={c.load} onLoad={props.onLoad} custom={props.custom} />
+          <select
+            aria-label="最大上下文长度"
+            value={c.maxModelLen}
+            onChange={(e) => onPatch({ maxModelLen: Number(e.target.value) })}
+          >
+            {maxLenOptions.map((n) => (
+              <option key={n} value={n}>
+                上下文 {n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US")}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="显存比例"
+            value={
+              memUtilOptions.find((v) => Math.abs(v - c.gpuMemoryUtilization) < 1e-4) ??
+              c.gpuMemoryUtilization
+            }
+            onChange={(e) => onPatch({ gpuMemoryUtilization: Number(e.target.value) })}
+          >
+            {memUtilOptions.map((v) => (
+              <option key={v} value={v}>
+                u={v.toFixed(2)}
+              </option>
+            ))}
+          </select>
+        </fieldset>
+        <div className="wb2-summary-tail">
+          <fieldset className="wb2-summary-group" aria-label="业务负载与支持矩阵">
+            <LoadControl load={c.load} onLoad={props.onLoad} custom={props.custom} />
+            {supportVerdict && (
+              <span
+                className="wb2-check"
+                data-testid="wb2-ascend-support-badge"
+                data-unsupported={supportVerdict.unsupported ? "true" : undefined}
+                data-verified={supportVerdict.state === "yes" && !supportVerdict.a2Restricted}
+                title={`vLLM-Ascend ${supportVerdict.version} · ${supportVerdict.hardware} 支持矩阵：${supportVerdict.unsupported ? "含明确不支持项（仅容量推演，阻止导出部署包）" : supportVerdict.state}`}
+              >
+                {supportVerdict.version} ·{" "}
+                {supportVerdict.unsupported
+                  ? "矩阵不支持"
+                  : supportVerdict.a2Restricted
+                    ? "仅 A3 验证"
+                    : supportVerdict.state === "yes"
+                      ? "官方支持"
+                      : supportVerdict.state === "experimental"
+                        ? "实验支持"
+                        : "未核验"}
+              </span>
+            )}
+            {props.versionProvenance &&
+              (props.versionProvenance.wasLegacyRedirect ||
+                props.versionProvenance.versionSource !== "default") && (
+                <span
+                  className="wb2-check wb2-version-provenance"
+                  data-testid="wb2-version-provenance-pill"
+                  data-legacy-redirect={props.versionProvenance.wasLegacyRedirect ? "true" : undefined}
+                  data-version-source={props.versionProvenance.versionSource}
+                  title={
+                    formatVersionProvenanceNotice(props.versionProvenance) ??
+                    `版本来源：${formatVersionProvenanceSource(props.versionProvenance.versionSource)}（${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}）`
+                  }
+                >
+                  {props.versionProvenance.wasLegacyRedirect
+                    ? `${props.versionProvenance.requestedVersion} → ${props.versionProvenance.effectiveVersion}`
+                    : `${props.versionProvenance.effectiveVersion} · ${formatVersionProvenanceSource(props.versionProvenance.versionSource)}`}
+                </span>
+              )}
+            {c.totalDeviceGiB !== undefined && (
+              <span
+                className="wb2-check"
+                data-testid="wb2-visible-hbm-badge"
+                title="已按实机 OS 可见显存上限核算，独立于 gpu_memory_utilization"
+              >
+                可见 {c.totalDeviceGiB.toFixed(2)}G
+              </span>
+            )}
+            {pd && effectiveConnectorLabel && (
+              <span
+                className="wb2-check"
+                data-testid="wb2-connector-note"
+                title={`当前生效 KV Connector：${effectiveConnectorLabel}`}
+              >
+                {effectiveConnectorLabel}
+              </span>
+            )}
+          </fieldset>
+          <nav className="wb2-jumps" aria-label="硬件与模型视图">
+            {hardware3dQuery && (
+              <Link
+                className="wb2-jump"
+                to={`/hardware?${hardware3dQuery}`}
+                data-testid="wb2-open-3d-hardware"
+                title="在 3D 硬件装机视图中查看当前物理部署拓扑"
+              >
+                <span className="wb2-long">3D 硬件装机视图</span>
+                <span className="wb2-short">3D 装机</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+            <Link
+              className="wb2-jump"
+              to={modelCatalogHref}
+              data-testid="wb2-open-model-catalog"
+              title="在模型库与结构透视中核对当前模型规格、算子与官方支持矩阵"
+            >
+              <span className="wb2-long">模型库透视</span>
+              <span className="wb2-short">模型库</span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
+          </nav>
+        </div>
       </div>
       {(isVlmTextOnly || (visionAvailable && visionLedger)) && (
         <div
