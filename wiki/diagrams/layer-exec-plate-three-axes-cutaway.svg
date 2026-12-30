@@ -1,70 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 634" width="880" height="634" role="img" aria-label="物理权重层、前向执行步与独立 KV 存储层三轴解耦及旁路主机查表概念立体剖面图：后排琥珀架代表物理权重层（轴一），中排青绿轨道与循环门架代表前向执行步（轴二），前排左钴蓝抽屉与紫色跨层桥代表少数共享长历史 KV 源层及借读/滑窗关系（轴三左），前排右青绿圆筒代表定长线性递推态（轴三右），底右查表条代表属静态参数旁路卸载至宿主机 DRAM 的只读查表层" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 603" width="880" height="603" role="img" aria-label="物理权重层、前向执行步与独立 KV 存储层三轴解耦及旁路主机查表概念立体剖面图" font-family="var(--font-sans)">
   <title>物理权重层、前向执行步与独立 KV 存储层三轴解耦概念剖面</title>
-  <desc>三轴解耦概念剖面图（不混拼各模型具体层数）：轴一物理权重层决定静态参数占位；轴二前向执行步因循环层使算力与通信步数不等同于物理层数；轴三独立 KV 存储层拆分为长历史主 KV 源层、借读消费层、局部滑窗层（SWA）与定长线性递推态；巨型只读查表层属静态参数旁路卸载宿主机 DRAM，不属于序列历史状态。关联源码符号：get_layer_tuples, group_cache_specs, CacheOwner, Qwen4KVCacheLayout, build_qwen4_kv_cache_layout</desc>
+  <desc>get_layer_tuples, group_cache_specs, CacheOwner, Qwen4KVCacheLayout, build_qwen4_kv_cache_layout, SlabRegion</desc>
 
-  <image href="./wiki-illustrations/layer-exec-three-axes-cutaway.webp" x="190" y="106" width="500" height="420" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/layer-exec-three-axes-cutaway.webp" x="183" y="82" width="515" height="433" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 顶部引线（左到右严格对齐三栏直标） -->
-  <path d="M 264 96 V 180 H 340 V 206" fill="none" stroke="#8036a7" stroke-width="1.6"/>
-  <circle cx="340" cy="206" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
-  <circle cx="340" cy="206" r="2.5" fill="#8036a7"/>
+  <g fill="none" stroke-width="1.6">
+    <path d="M 264 70 V 148 H 337 V 185" stroke="#8036a7"/>
+    <line x1="453" y1="70" x2="453" y2="175" stroke="#08786f"/>
+    <line x1="612" y1="70" x2="612" y2="251" stroke="#965600"/>
+    <line x1="335" y1="529" x2="335" y2="337" stroke="#3658d8"/>
+    <line x1="477" y1="529" x2="477" y2="402" stroke="#08786f"/>
+  </g>
 
-  <line x1="452" y1="96" x2="452" y2="196" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="452" cy="196" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="452" cy="196" r="2.5" fill="#08786f"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="337" cy="185" r="5.5" stroke="#8036a7"/>
+    <circle cx="453" cy="175" r="5.5" stroke="#08786f"/>
+    <circle cx="612" cy="251" r="5.5" stroke="#965600"/>
+    <circle cx="335" cy="337" r="5.5" stroke="#3658d8"/>
+    <circle cx="477" cy="402" r="5.5" stroke="#08786f"/>
+  </g>
+  <circle cx="337" cy="185" r="2.5" fill="#8036a7"/>
+  <circle cx="453" cy="175" r="2.5" fill="#08786f"/>
+  <circle cx="612" cy="251" r="2.5" fill="#965600"/>
+  <circle cx="335" cy="337" r="2.5" fill="#3658d8"/>
+  <circle cx="477" cy="402" r="2.5" fill="#08786f"/>
 
-  <line x1="606" y1="96" x2="606" y2="270" stroke="#965600" stroke-width="1.6"/>
-  <circle cx="606" cy="270" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
-  <circle cx="606" cy="270" r="2.5" fill="#965600"/>
-
-  <!-- 底部引线（左到右严格对齐两栏直标） -->
-  <line x1="338" y1="540" x2="338" y2="353" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="338" cy="353" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="338" cy="353" r="2.5" fill="#3658d8"/>
-
-  <line x1="475" y1="540" x2="475" y2="416" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="475" cy="416" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="475" cy="416" r="2.5" fill="#08786f"/>
-
-  <!-- 顶部三栏开放式直标（纯概念三轴定义，字号 >= 14.3px 满足 739px 阅读栏 >= 12 CSS px） -->
   <g id="callout-cross-bridge">
-    <circle cx="22" cy="28" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
-    <circle cx="22" cy="28" r="3.2" fill="#8036a7"/>
-    <text x="38" y="33" font-size="15.5" font-weight="700" fill="#111315">跨层借读与草稿锚定桥</text>
-    <text x="38" y="58" font-size="14.3" font-weight="400" fill="#4e555e">消费层直读源层长历史 KV</text>
-    <text x="38" y="82" font-size="14.3" font-weight="400" fill="#8036a7">仅留局部滑窗，长历史零增量</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#8036a7"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">跨层借读与草稿锚定桥</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">消费层直读源层主 KV，长历史零增量</text>
   </g>
 
   <g id="callout-exec-loop">
-    <circle cx="306" cy="28" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
-    <circle cx="306" cy="28" r="3.2" fill="#08786f"/>
-    <text x="322" y="33" font-size="15.5" font-weight="700" fill="#111315">轴二：前向执行步</text>
-    <text x="322" y="58" font-size="14.3" font-weight="400" fill="#4e555e">循环门架使同组权重走多轮</text>
-    <text x="322" y="82" font-size="14.3" font-weight="400" fill="#08786f">算力与通信步数 ≠ 物理层数</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">轴二：前向执行步</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">循环复用权重，算力步数 ≠ 物理层数</text>
   </g>
 
   <g id="callout-phys-weights">
-    <circle cx="602" cy="28" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
-    <circle cx="602" cy="28" r="3.2" fill="#965600"/>
-    <text x="618" y="33" font-size="15.5" font-weight="700" fill="#111315">轴一：物理权重层</text>
-    <text x="618" y="58" font-size="14.3" font-weight="400" fill="#4e555e">决定磁盘与 HBM 静态占位</text>
-    <text x="618" y="82" font-size="14.3" font-weight="400" fill="#965600">不等同前向步数或 KV 份数</text>
+    <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="598" cy="24" r="3.2" fill="#965600"/>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">轴一：物理权重层</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">定静态占位，不等同步数或 KV 份数</text>
   </g>
 
-  <!-- 底部两栏开放式直标（明确区分轴三历史序列状态 vs 静态参数旁路主机查表） -->
   <g id="callout-kv-sources">
-    <circle cx="22" cy="564" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
-    <circle cx="22" cy="564" r="3.2" fill="#3658d8"/>
-    <text x="38" y="569" font-size="15.5" font-weight="700" fill="#111315">轴三（左）：共享 KV 源层</text>
-    <text x="38" y="594" font-size="14.3" font-weight="400" fill="#4e555e">少数源层随长度 S 独占长历史主 KV</text>
-    <text x="38" y="618" font-size="14.3" font-weight="400" fill="#3658d8">借读消费层或局部滑窗，长历史零增量</text>
+    <circle cx="22" cy="553" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="553" r="3.2" fill="#3658d8"/>
+    <text x="38" y="558" font-size="15.5" font-weight="700" fill="#111315">轴三（左）：共享 KV 源层</text>
+    <text x="38" y="583" font-size="14.5" font-weight="400" fill="#4e555e">少数源层随长度 S 独占长历史，消费/滑窗零增量</text>
   </g>
 
   <g id="callout-fixed-state">
-    <circle cx="454" cy="564" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
-    <circle cx="454" cy="564" r="3.2" fill="#08786f"/>
-    <text x="470" y="569" font-size="15.5" font-weight="700" fill="#111315">轴三（右）：定长递推态 · 旁路主机查表</text>
-    <text x="470" y="594" font-size="14.3" font-weight="400" fill="#4e555e">线性层占每序列定长态，不随长度 S 涨</text>
-    <text x="470" y="618" font-size="14.3" font-weight="400" fill="#08786f">只读大表属静态参数旁路，卸载主机 DRAM</text>
+    <circle cx="456" cy="553" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="456" cy="553" r="3.2" fill="#08786f"/>
+    <text x="472" y="558" font-size="15.5" font-weight="700" fill="#111315">轴三（右）：定长递推态 · 旁路查表</text>
+    <text x="472" y="583" font-size="14.5" font-weight="400" fill="#4e555e">线性层占定长态；只读大表属静态参数卸载 DRAM</text>
   </g>
 </svg>

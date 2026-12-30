@@ -2,7 +2,7 @@ mode: native-svg
 id: op-to-aicore-plate-cutaway
 caption: >-
   主机按形状和可用片上空间确定分块，选择执行模板并异步下发。设备侧分别画出矩阵计算和向量计算的数据通路。以带残差的归一化为例，融合可以复用中间值，仍需写回残差。
-size: [860, 588]
+size: [880, 580]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L88-L113
     symbols: [forward_oot]

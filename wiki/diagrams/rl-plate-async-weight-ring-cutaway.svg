@@ -1,73 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="异步 RL 训推协同休眠、换权与恢复环立体剖面图：顶部青蓝舱为 Rollout 推理与 KV 缓存，右侧琥珀双塔为训练端更新 W0 到 W1，底部金属陶红闸门为 pause 与二级 sleep 排空室，左侧紫色桥仓为 packed HCCL 与 npu_ipc 打包换权通路" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 569" width="880" height="569" role="img" aria-label="异步 RL 训推协同休眠、换权与恢复环立体剖面图" font-family="var(--font-sans)">
   <title>异步 RL Rollout、暂停休眠与打包换权闭环立体剖面</title>
-  <desc>关联源码符号：pause_generation, RlConfig, HCCLWeightTransferEngine, init_transfer_engine, receive_weights</desc>
+  <desc>pause_generation, RlConfig, HCCLWeightTransferEngine, init_transfer_engine, receive_weights</desc>
 
-  <image href="./wiki-illustrations/rl-async-weight-ring-cutaway.webp" x="150" y="128" width="600" height="399" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/rl-async-weight-ring-cutaway.webp" x="140" y="82" width="600" height="399" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 顶部引线 -->
-  <path d="M 280 114 V 162 H 398 V 185" fill="none" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="398" cy="185" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="398" cy="185" r="2.5" fill="#087f73"/>
+  <g fill="none" stroke-width="1.6">
+    <path d="M 268 70 V 110 H 388 V 139" stroke="#08786f"/>
+    <line x1="458" y1="70" x2="458" y2="186" stroke="#3658d8"/>
+    <line x1="618" y1="70" x2="618" y2="249" stroke="#965600"/>
+    <line x1="258" y1="495" x2="258" y2="286" stroke="#8036a7"/>
+    <line x1="462" y1="495" x2="462" y2="366" stroke="#c04420"/>
+  </g>
 
-  <line x1="468" y1="114" x2="468" y2="232" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="468" cy="232" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="468" cy="232" r="2.5" fill="#4c65b6"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="388" cy="139" r="5.5" stroke="#08786f"/>
+    <circle cx="458" cy="186" r="5.5" stroke="#3658d8"/>
+    <circle cx="618" cy="249" r="5.5" stroke="#965600"/>
+    <circle cx="258" cy="286" r="5.5" stroke="#8036a7"/>
+    <circle cx="462" cy="366" r="5.5" stroke="#c04420"/>
+  </g>
+  <circle cx="388" cy="139" r="2.5" fill="#08786f"/>
+  <circle cx="458" cy="186" r="2.5" fill="#3658d8"/>
+  <circle cx="618" cy="249" r="2.5" fill="#965600"/>
+  <circle cx="258" cy="286" r="2.5" fill="#8036a7"/>
+  <circle cx="462" cy="366" r="2.5" fill="#c04420"/>
 
-  <line x1="628" y1="114" x2="628" y2="295" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="628" cy="295" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="628" cy="295" r="2.5" fill="#c78300"/>
-
-  <!-- 底部引线 -->
-  <line x1="268" y1="542" x2="268" y2="332" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="268" cy="332" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="268" cy="332" r="2.5" fill="#9a4b86"/>
-
-  <line x1="472" y1="542" x2="472" y2="412" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="472" cy="412" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="472" cy="412" r="2.5" fill="#b54237"/>
-
-  <!-- 顶部三栏直标 -->
   <g id="callout-rollout">
-    <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="22" cy="26" r="3.2" fill="#087f73"/>
-    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">Rollout 推理舱与信号采集</text>
-    <text x="38" y="55" font-size="13" fill="#4d5652">常驻进程免去反复重建 HCCL / 图</text>
-    <text x="38" y="78" font-size="13" fill="#4d5652">直返 <tspan font-family="var(--font-mono)" font-weight="700">token_ids</tspan>、<tspan font-family="var(--font-mono)" font-weight="700">logprobs</tspan> 与 R3</text>
-    <text x="38" y="101" font-size="13" fill="#065f56">持续向训练端输送带版本号样本</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">Rollout 推理舱与信号采集</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">常驻免重建 HCCL/图，直返词元概率</text>
   </g>
 
   <g id="callout-kv-fence">
-    <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="314" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">KV 与策略版本隔离门禁</text>
-    <text x="330" y="55" font-size="13" fill="#4d5652">严禁单条轨迹混用 <tspan font-family="var(--font-mono)" font-weight="700">W0</tspan> KV 与 <tspan font-family="var(--font-mono)" font-weight="700">W1</tspan></text>
-    <text x="330" y="78" font-size="13" fill="#4d5652">换权须同步清空前缀缓存防误命中</text>
-    <text x="330" y="101" font-size="13" fill="#3a4f93">避免重要性采样比值发生系统漂移</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">KV 与策略版本隔离门禁</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">禁同轨迹混 W0 KV 与 W1，清前缀</text>
   </g>
 
   <g id="callout-trainer">
-    <circle cx="606" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="606" cy="26" r="3.2" fill="#c78300"/>
-    <text x="622" y="31" font-size="14.5" font-weight="700" fill="#17211f">训练端异步更新 W0 → W1</text>
-    <text x="622" y="55" font-size="13" fill="#4d5652">PPO / GRPO 凑批反传更新参数</text>
-    <text x="622" y="78" font-size="13" fill="#4d5652">支持 FSDP / Megatron 独立并行拓扑</text>
-    <text x="622" y="101" font-size="13" fill="#936300">按标准检查点名流式导出待重分片</text>
+    <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="598" cy="24" r="3.2" fill="#965600"/>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">训练端异步更新 W0 → W1</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">PPO/GRPO 反传更新，流式导出重分片</text>
   </g>
 
-  <!-- 底部两栏直标 -->
   <g id="callout-weight-bridge">
-    <circle cx="24" cy="566" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="24" cy="566" r="3.2" fill="#9a4b86"/>
-    <text x="40" y="571" font-size="14.5" font-weight="700" fill="#17211f">打包换权桥（hccl / npu_ipc）与 ND 护栏</text>
-    <text x="40" y="596" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">RlConfig</tspan> 自动清零 <tspan font-family="var(--font-mono)" font-weight="700">weight_nz_mode=0</tspan> 守住精度</text>
-    <text x="40" y="620" font-size="13" fill="#7a3a6a">跨卡走 <tspan font-family="var(--font-mono)" font-weight="700">HCCLWeightTransferEngine</tspan>，同卡走 <tspan font-family="var(--font-mono)" font-weight="700">receive_weights</tspan></text>
+    <circle cx="22" cy="519" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="22" cy="519" r="3.2" fill="#8036a7"/>
+    <text x="38" y="524" font-size="15.5" font-weight="700" fill="#111315">打包换权桥（hccl / npu_ipc）与 ND 护栏</text>
+    <text x="38" y="549" font-size="14.5" font-weight="400" fill="#4e555e"><tspan font-family="var(--font-mono)" font-weight="500">RlConfig</tspan> 清零 <tspan font-family="var(--font-mono)" font-weight="500">weight_nz_mode=0</tspan>；跨卡 HCCL、同卡 IPC</text>
   </g>
 
   <g id="callout-pause-sleep">
-    <circle cx="464" cy="566" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="464" cy="566" r="3.2" fill="#b54237"/>
-    <text x="480" y="571" font-size="14.5" font-weight="700" fill="#17211f">安全换装室：pause 与二级 sleep 排空</text>
-    <text x="480" y="596" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">pause_generation</tspan> 选 <tspan font-family="var(--font-mono)" font-weight="700">wait / abort</tspan> 切开换权边界</text>
-    <text x="480" y="620" font-size="13" fill="#8f3229">同卡轮占先 <tspan font-family="var(--font-mono)" font-weight="700">sleep(level=2)</tspan> 腾显存，装完新权再唤 KV</text>
+    <circle cx="456" cy="519" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="456" cy="519" r="3.2" fill="#c04420"/>
+    <text x="472" y="524" font-size="15.5" font-weight="700" fill="#111315">安全换装室：pause 与二级 sleep 排空</text>
+    <text x="472" y="549" font-size="14.5" font-weight="400" fill="#4e555e"><tspan font-family="var(--font-mono)" font-weight="500">pause</tspan> 选 wait/abort；同卡先 <tspan font-family="var(--font-mono)" font-weight="500">sleep(2)</tspan> 腾卡装权再唤 KV</text>
   </g>
 </svg>

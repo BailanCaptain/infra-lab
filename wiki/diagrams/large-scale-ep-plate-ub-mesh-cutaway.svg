@@ -1,82 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 672" width="900" height="672" role="img" aria-label="昇腾超节点（CloudMatrix 384 / Atlas A3 SuperPoD）两级物理边界立体拆解：左侧超节点 Pod A 内部通过高基数 Unified Bus（UB / UB-Mesh）交换背板与宽幅高速通道直连 384 颗 910C（单卡单向 392 GB/s，单 die 196 GB/s），可将 EP320 整组完整留在域内实现零跨域流量；右侧跨 Pod 切面回落至 400 Gbps（50 GB/s）RoCEv2 Spine/Leaf 网络（带宽相差约 7.84×），构成跨 Pod 专家派发与 P↔D KV 传输的 B_cross-domain 瓶颈边界" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 570" width="880" height="570" role="img" aria-label="昇腾超节点 CloudMatrix 384 两级物理边界立体拆解：域内 UB-Mesh 392 GB/s 与跨 Pod RoCEv2 50 GB/s" font-family="var(--font-sans)">
   <title>昇腾超节点（CloudMatrix 384 / Atlas A3 SuperPoD）两级物理边界立体拆解：左侧超节点 Pod A 内部通过高基数 Unified Bus（UB / UB-Mesh）交换背板与宽幅高速通道直连 384 颗 910C（单卡单向 392 GB/s，单 die 196 GB/s），可将 EP320 整组完整留在域内实现零跨域流量；右侧跨 Pod 切面回落至 400 Gbps（50 GB/s）RoCEv2 Spine/Leaf 网络（带宽相差约 7.84×），构成跨 Pod 专家派发与 P↔D KV 传输的 B_cross-domain 瓶颈边界。</title>
-  <desc>关联源码符号：select_moe_comm_method, should_skip_allreduce_across_dp_group</desc>
+  <desc>select_moe_comm_method, should_skip_allreduce_across_dp_group</desc>
 
-  <!-- 顶部无边框开放式标题与细分隔线 -->
-  <text x="16" y="25" font-size="15.5" font-weight="700" fill="#17211f">超节点两级物理边界：域内高基数 UB-Mesh（392 GB/s）vs 跨 Pod RoCEv2 切面（50 GB/s · 7.84×）</text>
-  <line x1="16" y1="36" x2="884" y2="36" stroke="#d8d8cf" stroke-width="1"/>
+  <image href="./wiki-illustrations/cloudmatrix-384-ub-mesh-cutaway.webp" x="46" y="82" width="788" height="400" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 紧裁零白边透明底立体拆解剖面插画（1249x634 -> 820x416，meet 留白 0.23px） -->
-  <image href="./wiki-illustrations/cloudmatrix-384-ub-mesh-cutaway.webp" x="40" y="152" width="820" height="416" preserveAspectRatio="xMidYMid meet"/>
+  <g fill="none" stroke-width="1.6">
+    <line x1="203" y1="70" x2="203" y2="203" stroke="#965600"/>
+    <line x1="369" y1="70" x2="369" y2="307" stroke="#08786f"/>
+    <line x1="740" y1="70" x2="740" y2="255" stroke="#3658d8"/>
+    <line x1="234" y1="496" x2="234" y2="363" stroke="#08786f"/>
+    <line x1="559" y1="496" x2="559" y2="347" stroke="#8036a7"/>
+  </g>
 
-  <!-- 极简 1px 垂直引线与双环靶点（零斜线、零交叉） -->
-  <!-- 1 -> 高基数 UB-Mesh 交换背板 -->
-  <line x1="204" y1="142" x2="204" y2="278" stroke="#c78300" stroke-width="1.2"/>
-  <circle cx="204" cy="278" r="4.8" fill="#ffffff" stroke="#c78300" stroke-width="1.8"/>
-  <circle cx="204" cy="278" r="2.2" fill="#c78300"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="203" cy="203" r="5.5" stroke="#965600"/>
+    <circle cx="369" cy="307" r="5.5" stroke="#08786f"/>
+    <circle cx="740" cy="255" r="5.5" stroke="#3658d8"/>
+    <circle cx="234" cy="363" r="5.5" stroke="#08786f"/>
+    <circle cx="559" cy="347" r="5.5" stroke="#8036a7"/>
+  </g>
+  <circle cx="203" cy="203" r="2.5" fill="#965600"/>
+  <circle cx="369" cy="307" r="2.5" fill="#08786f"/>
+  <circle cx="740" cy="255" r="2.5" fill="#3658d8"/>
+  <circle cx="234" cy="363" r="2.5" fill="#08786f"/>
+  <circle cx="559" cy="347" r="2.5" fill="#8036a7"/>
 
-  <!-- 2 -> 域内高密 Ascend 910C 计算刀片 -->
-  <line x1="376" y1="142" x2="376" y2="386" stroke="#087f73" stroke-width="1.2"/>
-  <circle cx="376" cy="386" r="4.8" fill="#ffffff" stroke="#087f73" stroke-width="1.8"/>
-  <circle cx="376" cy="386" r="2.2" fill="#087f73"/>
-
-  <!-- 3 -> 对端超节点 Pod B -->
-  <line x1="762" y1="142" x2="762" y2="332" stroke="#4c65b6" stroke-width="1.2"/>
-  <circle cx="762" cy="332" r="4.8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.8"/>
-  <circle cx="762" cy="332" r="2.2" fill="#4c65b6"/>
-
-  <!-- 4 -> 超节点域内宽幅 UB-Mesh 总线与计算阵 -->
-  <line x1="236" y1="576" x2="236" y2="444" stroke="#087f73" stroke-width="1.2"/>
-  <circle cx="236" cy="444" r="4.8" fill="#ffffff" stroke="#087f73" stroke-width="1.8"/>
-  <circle cx="236" cy="444" r="2.2" fill="#087f73"/>
-
-  <!-- 5 -> 跨 Pod RoCEv2 Spine/Leaf 切面 -->
-  <line x1="574" y1="576" x2="574" y2="428" stroke="#9a4b86" stroke-width="1.2"/>
-  <circle cx="574" cy="428" r="4.8" fill="#ffffff" stroke="#9a4b86" stroke-width="1.8"/>
-  <circle cx="574" cy="428" r="2.2" fill="#9a4b86"/>
-
-  <!-- 顶部开放式无边框矢量编号直标 -->
   <g id="callout-ub-backplane">
-    <circle cx="23" cy="60" r="6.8" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-    <circle cx="23" cy="60" r="2.8" fill="#c78300"/>
-    <text x="37" y="65" font-size="15" font-weight="700" fill="#17211f">高基数 UB 交换背板</text>
-    <text x="37" y="88" font-size="13" fill="#4d5652">384 颗 910C 全对等直连（48×8 节点）</text>
-    <text x="37" y="109" font-size="13" fill="#4d5652">单卡单向 <tspan font-family="var(--font-mono)" font-weight="700" fill="#936300">392 GB/s</tspan>（单 die 196 GB/s）</text>
-    <text x="37" y="130" font-size="13" fill="#936300">UB-Mesh 分层局域 FullMesh 控跳数</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#965600"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">高基数 UB 交换背板</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">384 颗 910C 直连，单卡单向 392 GB/s</text>
   </g>
 
   <g id="callout-ub-blades">
-    <circle cx="315" cy="60" r="6.8" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-    <circle cx="315" cy="60" r="2.8" fill="#087f73"/>
-    <text x="329" y="65" font-size="15" font-weight="700" fill="#17211f">域内高密计算刀片（EP320）</text>
-    <text x="329" y="88" font-size="13" fill="#4d5652">超大解码专家组完整装入单个超节点</text>
-    <text x="329" y="109" font-size="13" fill="#4d5652">每层派发/收回全程留高速 UB 域</text>
-    <text x="329" y="130" font-size="13" fill="#065f56">跨域占比 <tspan font-family="var(--font-mono)" font-weight="700">p_cross = 0%</tspan> → <tspan font-family="var(--font-mono)" font-weight="700">0 B/层</tspan></text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">域内计算刀片（EP320）</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">整组留 UB 域，<tspan font-family="var(--font-mono)" font-weight="500">p_cross=0%</tspan> 零跨域</text>
   </g>
 
   <g id="callout-peer-pod">
-    <circle cx="615" cy="60" r="6.8" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-    <circle cx="615" cy="60" r="2.8" fill="#4c65b6"/>
-    <text x="629" y="65" font-size="15" font-weight="700" fill="#17211f">对端超节点（跨 Pod / P↔D）</text>
-    <text x="629" y="88" font-size="13" fill="#4d5652">跨两 Pod 均放：50% → 16.0 MiB/层</text>
-    <text x="629" y="109" font-size="13" fill="#4d5652">拓扑感知热专家聚合：15% → 4.8 MiB/层</text>
-    <text x="629" y="130" font-size="13" fill="#3a4f93">超节点硬件域与 EPLB 搬运限流协同</text>
+    <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="598" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">对端超节点（跨 Pod / P↔D）</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">均放 50%→16 MiB；聚合 15%→4.8 MiB</text>
   </g>
 
-  <!-- 底部开放式无边框矢量编号直标 -->
   <g id="callout-ub-domain">
-    <circle cx="23" cy="600" r="6.8" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-    <circle cx="23" cy="600" r="2.8" fill="#087f73"/>
-    <text x="37" y="605" font-size="15" font-weight="700" fill="#17211f">域内宽幅 UB-Mesh 平面（高频 All-to-All）</text>
-    <text x="37" y="629" font-size="13" fill="#4d5652">消除传统 8 卡机内 HCCS 跨到多机 RDMA 的带宽悬崖</text>
-    <text x="37" y="652" font-size="13" fill="#065f56">单向带宽约为跨 Pod RDMA 的 <tspan font-family="var(--font-mono)" font-weight="700">7.84×</tspan>，稳保解码通算融合</text>
+    <circle cx="22" cy="520" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="520" r="3.2" fill="#08786f"/>
+    <text x="38" y="525" font-size="15.5" font-weight="700" fill="#111315">域内宽幅 UB-Mesh 平面（高频 All-to-All）</text>
+    <text x="38" y="550" font-size="14.5" font-weight="400" fill="#4e555e">单向带宽约跨 Pod RDMA 的 7.84×，稳保解码融合</text>
   </g>
 
   <g id="callout-roce-cut">
-    <circle cx="458" cy="600" r="6.8" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-    <circle cx="458" cy="600" r="2.8" fill="#9a4b86"/>
-    <text x="472" y="605" font-size="15" font-weight="700" fill="#17211f">跨 Pod RoCEv2 Spine/Leaf 瓶颈切面</text>
-    <text x="472" y="629" font-size="13" fill="#4d5652">回落至 <tspan font-family="var(--font-mono)" font-weight="700" fill="#7a3a6a">400 Gbps (50 GB/s)</tspan>；按 <tspan font-family="var(--font-mono)" font-weight="700">p_cross</tspan> 计 <tspan font-family="var(--font-mono)" font-weight="700">B_cross-domain</tspan></text>
-    <text x="472" y="652" font-size="13" fill="#7a3a6a">P/D 跨超节点搬 KV 或跨 Pod 专家派发均受此窄口约束</text>
+    <circle cx="456" cy="520" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="456" cy="520" r="3.2" fill="#8036a7"/>
+    <text x="472" y="525" font-size="15.5" font-weight="700" fill="#111315">跨 Pod RoCEv2 Spine/Leaf 切面</text>
+    <text x="472" y="550" font-size="14.5" font-weight="400" fill="#4e555e">回落至 400 Gbps (50 GB/s)，约束跨域派发与 P↔D</text>
   </g>
 </svg>

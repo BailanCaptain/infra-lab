@@ -2,7 +2,7 @@ mode: native-svg
 id: onboarding-plate-weight-fork
 caption: >-
   上游已确定的量化方法优先，昇腾插件补查 ModelSlim。950DT 默认转 MXFP8，A2/A3 拒载原生分块 FP8，310P 使用专用路径。
-size: [900, 646]
+size: [880, 593]
 pins:
   - source: "vllm-ascend@4fdaeb39:vllm_ascend/quantization/utils.py#L141-L259"
     symbols: [maybe_auto_detect_quantization, ASCEND_QUANTIZATION_METHOD, detect_quantization_method]

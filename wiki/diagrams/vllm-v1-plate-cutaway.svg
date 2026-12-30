@@ -1,80 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-label="前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 569" width="880" height="569" role="img" aria-label="前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。" font-family="var(--font-sans)">
   <title>vLLM V1 三角色立体拆解直觉：API Server（AsyncLLM）承接文本收发与分词反分词，经 ZMQ IPC 轻消息双管与 EngineCore（Scheduler）解耦；EngineCore 维护 WAITING / RUNNING 队列并按步产出轻量调度计划，交由各卡 NPU Worker（NPUModelRunner）就地操作常驻 HBM 的权重与 KV cache。</title>
-  <desc>前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。</desc>
+  <desc>AsyncLLM, InputProcessor, OutputProcessor, EngineCoreClient, step, schedule, execute_model, sample_tokens, update_from_output, NPUModelRunner, scheduled_new_reqs, PREEMPTED</desc>
 
-  <!-- 紧裁透明底等距拆解剖面主图（零外层底框、零网格笼，大尺寸直浮画布） -->
-  <image href="./wiki-illustrations/vllm-v1-three-process-cutaway.webp" x="141" y="132" width="617" height="324" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/vllm-v1-three-process-cutaway.webp" x="60" y="82" width="760" height="399" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 零交叉垂直引线与双环靶点 -->
-  <!-- 1 -> API SERVER 顶部剖面 -->
-  <line x1="248" y1="112" x2="236" y2="268" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="236" cy="268" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="236" cy="268" r="2.5" fill="#087f73"/>
+  <g fill="none" stroke-width="1.6">
+    <line x1="177" y1="70" x2="177" y2="249" stroke="#08786f"/>
+    <line x1="463" y1="70" x2="463" y2="277" stroke="#965600"/>
+    <line x1="740" y1="70" x2="740" y2="246" stroke="#3658d8"/>
+    <line x1="377" y1="495" x2="377" y2="242" stroke="#8036a7"/>
+    <line x1="672" y1="495" x2="672" y2="270" stroke="#3658d8"/>
+  </g>
 
-  <!-- 2 -> ENGINE CORE WAITING / RUNNING 调度仓 -->
-  <line x1="508" y1="112" x2="468" y2="290" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="468" cy="290" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="468" cy="290" r="2.5" fill="#c78300"/>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="177" cy="249" r="5.5" stroke="#08786f"/>
+    <circle cx="463" cy="277" r="5.5" stroke="#965600"/>
+    <circle cx="740" cy="246" r="5.5" stroke="#3658d8"/>
+    <circle cx="377" cy="242" r="5.5" stroke="#8036a7"/>
+    <circle cx="672" cy="270" r="5.5" stroke="#3658d8"/>
+  </g>
+  <circle cx="177" cy="249" r="2.5" fill="#08786f"/>
+  <circle cx="463" cy="277" r="2.5" fill="#965600"/>
+  <circle cx="740" cy="246" r="2.5" fill="#3658d8"/>
+  <circle cx="377" cy="242" r="2.5" fill="#8036a7"/>
+  <circle cx="672" cy="270" r="2.5" fill="#3658d8"/>
 
-  <!-- 3 -> NPU WORKER 顶盖 -->
-  <line x1="718" y1="112" x2="718" y2="265" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="718" cy="265" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="718" cy="265" r="2.5" fill="#4c65b6"/>
-
-  <!-- 4 -> ZMQ IPC 双向轻消息管道 -->
-  <line x1="380" y1="474" x2="398" y2="262" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="398" cy="262" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="398" cy="262" r="2.5" fill="#9a4b86"/>
-
-  <!-- 5 -> NPU WORKER HBM 显存抽屉 -->
-  <line x1="732" y1="474" x2="638" y2="224" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="638" cy="224" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="638" cy="224" r="2.5" fill="#4c65b6"/>
-
-  <!-- 顶部开放式无边框矢量编号直标（标题 15px，说明 13.5px） -->
   <g id="callout-frontend">
-    <circle cx="27" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="27" cy="28" r="3.2" fill="#087f73"/>
-    <text x="44" y="33" font-size="15" font-weight="700" fill="#17211f">API Server 前端 (<tspan font-family="var(--font-mono)">AsyncLLM</tspan>)</text>
-    <text x="44" y="58" font-size="13.5" fill="#4d5652">承接 HTTP 请求与流式反分词吐出</text>
-    <text x="44" y="81" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">InputProcessor</tspan> 将文本切为编号</text>
-    <text x="44" y="104" font-size="13.5" fill="#065f56">前端只管文字，不碰卡上任何张量</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">API Server 前端 (<tspan font-family="var(--font-mono)" font-weight="500">AsyncLLM</tspan>)</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">管 HTTP 与分词反分词，不碰张量</text>
   </g>
 
   <g id="callout-engine-core">
-    <circle cx="319" cy="28" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="319" cy="28" r="3.2" fill="#c78300"/>
-    <text x="336" y="33" font-size="15" font-weight="700" fill="#17211f">EngineCore 调度忙循环</text>
-    <text x="336" y="58" font-size="13.5" fill="#4d5652">维护 WAITING 与 RUNNING 队列</text>
-    <text x="336" y="81" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">step</tspan> 每步排计划并管 KV 整数块号</text>
-    <text x="336" y="104" font-size="13.5" fill="#936300">拿回新 token 经 <tspan font-family="var(--font-mono)" font-weight="700">update_from_output</tspan></text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#965600"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">EngineCore 调度忙循环</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">每步排计划并管 KV 块号，按结果推进</text>
   </g>
 
   <g id="callout-worker">
-    <circle cx="611" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="611" cy="28" r="3.2" fill="#4c65b6"/>
-    <text x="628" y="33" font-size="15" font-weight="700" fill="#17211f">NPU Worker 执行侧 (每卡一个)</text>
-    <text x="628" y="58" font-size="13.5" fill="#4d5652">经 <tspan font-family="var(--font-mono)" font-weight="700">NPUModelRunner</tspan> 展开输入张量</text>
-    <text x="628" y="81" font-size="13.5" fill="#4d5652">按步执行 <tspan font-family="var(--font-mono)" font-weight="700">execute_model</tspan> 与采样</text>
-    <text x="628" y="104" font-size="13.5" fill="#3a4f93">vllm-ascend 主体接在执行边界之下</text>
+    <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="598" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">NPU Worker 执行侧 (每卡)</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e"><tspan font-family="var(--font-mono)" font-weight="500">NPUModelRunner</tspan> 展开张量前向采样</text>
   </g>
 
-  <!-- 底部开放式无边框矢量编号直标 -->
   <g id="callout-ipc">
-    <circle cx="31" cy="494" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="31" cy="494" r="3.2" fill="#9a4b86"/>
-    <text x="48" y="499" font-size="15" font-weight="700" fill="#17211f">轻消息双管边界 (ZMQ IPC · 共享内存广播)</text>
-    <text x="48" y="525" font-size="14" fill="#4d5652">前端 ↔ EngineCore 走 ZMQ 传请求编号与新 token 列表</text>
-    <text x="48" y="550" font-size="14" fill="#4d5652">EngineCore → Worker 发送计划，连续请求传增量，抢占恢复重发</text>
-    <text x="48" y="575" font-size="13.5" fill="#7a3a6a">收请求、排计划与卡上计算三路交叠，代价是跨进程打包与双份缓存</text>
+    <circle cx="22" cy="519" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="22" cy="519" r="3.2" fill="#8036a7"/>
+    <text x="38" y="524" font-size="15.5" font-weight="700" fill="#111315">轻消息双管边界 (ZMQ IPC · 共享内存)</text>
+    <text x="38" y="549" font-size="14.5" font-weight="400" fill="#4e555e">前端走 ZMQ；引擎传增量计划，抢占恢复重发全量</text>
   </g>
 
   <g id="callout-hbm">
-    <circle cx="475" cy="494" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="475" cy="494" r="3.2" fill="#4c65b6"/>
-    <text x="492" y="499" font-size="15" font-weight="700" fill="#17211f">重资产留卡不动 (HBM MEMORY 权重与 KV 池)</text>
-    <text x="492" y="525" font-size="14" fill="#4d5652">启动时即装好权重并切出物理 KV 张量，跨请求全程常驻</text>
-    <text x="492" y="550" font-size="14" fill="#4d5652">EngineCore 只握整数块号，Worker 查块表落到实际显存格</text>
-    <text x="492" y="575" font-size="13.5" fill="#3a4f93">每步只交接轻账本与采样结果，避免 GB 级权重跨越进程边界</text>
+    <circle cx="456" cy="519" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="456" cy="519" r="3.2" fill="#3658d8"/>
+    <text x="472" y="524" font-size="15.5" font-weight="700" fill="#111315">重资产留卡不动 (HBM 权重与 KV 池)</text>
+    <text x="472" y="549" font-size="14.5" font-weight="400" fill="#4e555e">权重与 KV 常驻卡上，每步仅交接轻账本与结果</text>
   </g>
 </svg>

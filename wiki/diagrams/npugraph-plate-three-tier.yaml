@@ -2,7 +2,7 @@ mode: native-svg
 id: npugraph-plate-three-tier
 caption: >-
   图融合减少中间读写，静态核为固定形状预编译，超核合并已编译的子核。只有超核依赖静态核，关闭外部图编译时仍可在预热期准备静态核。
-size: [900, 596]
+size: [880, 489]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L121-L171
     symbols: [AscendCompilationConfig, enable_npugraph_ex, enable_static_kernel, enable_super_kernel]

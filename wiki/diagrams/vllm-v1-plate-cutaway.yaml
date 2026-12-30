@@ -2,7 +2,7 @@ mode: native-svg
 id: vllm-v1-plate-cutaway
 caption: >-
   前端负责文本与流式返回，EngineCore 决定本步算谁。普通生成由每卡的 NPUModelRunner 先执行前向，再按本批选行采样。权重与缓存留在设备上，连续请求只传增量，抢占恢复时会重发完整资料。
-size: [900, 600]
+size: [880, 569]
 pins:
   - source: vllm@62d4bc3c:vllm/v1/engine/async_llm.py#L94-L200
     symbols: [AsyncLLM, InputProcessor, OutputProcessor, EngineCoreClient]

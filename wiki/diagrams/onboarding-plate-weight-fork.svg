@@ -1,62 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 646" width="900" height="646" role="img" aria-label="权重探测与硬件代际转换拆解剖面与开放式中文引线直标图" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 593" width="880" height="593" role="img" aria-label="权重探测与硬件代际转换拆解剖面与开放式中文引线直标图" font-family="var(--font-sans)">
   <title>上游已确定的量化方法优先，昇腾插件补查 ModelSlim。950DT 默认转 MXFP8，A2/A3 拒载原生分块 FP8，310P 使用专用路径。</title>
-  <desc>上游已确定的量化方法优先，昇腾插件补查 ModelSlim。950DT 默认转 MXFP8，A2/A3 拒载原生分块 FP8，310P 使用专用路径。</desc>
+  <desc>maybe_auto_detect_quantization, ASCEND_QUANTIZATION_METHOD, detect_quantization_method, AscendFp8Config, AscendModelSlimConfig310, _require_fp8_weight_matmul, _use_native_fp8</desc>
 
-  <!-- Large 820px Tight-Cropped Transparent Cutaway Illustration -->
-  <image href="./wiki-illustrations/onboarding-weight-fork-cutaway.webp" x="40" y="120" width="820" height="411" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/onboarding-weight-fork-cutaway.webp" x="55" y="82" width="770" height="423" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- Leader Lines & Ring Target Dots -->
-  <!-- 1: 4-Tier Isometric Scanner -->
-  <line x1="210" y1="100" x2="253" y2="284" stroke="#4c65b6" stroke-width="1.8"/>
-  <circle cx="253" cy="284" r="6" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="253" cy="284" r="2.8" fill="#4c65b6"/>
-
-  <!-- 2: 950DT -> MXFP8 30GB Branch -->
-  <line x1="655" y1="100" x2="600" y2="212" stroke="#087f73" stroke-width="1.8"/>
-  <circle cx="600" cy="212" r="6" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="600" cy="212" r="2.8" fill="#087f73"/>
-
-  <!-- 3: 310P Red Barrier Gate (routed cleanly right of BF16 block & above 310P label) -->
-  <polyline points="872,544 872,282 688,282 688,340" fill="none" stroke="#c78300" stroke-width="1.8"/>
-  <circle cx="688" cy="340" r="6" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="688" cy="340" r="2.8" fill="#c78300"/>
-
-  <!-- 4: A2/A3 -> BF16 60GB (2X) Expansion Block (clean direct line through open margin) -->
-  <line x1="420" y1="544" x2="568" y2="396" stroke="#b54237" stroke-width="2"/>
-  <circle cx="568" cy="396" r="6.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="568" cy="396" r="3" fill="#b54237"/>
-
-  <!-- Top Open Band: 2 Wide Borderless Callouts -->
-  <g>
-    <circle cx="29" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="29" cy="28" r="3.2" fill="#4c65b6"/>
-    <text x="46" y="34" font-size="15" font-weight="700" fill="#17211f">加载前先确定量化后端</text>
-    <text x="14" y="62" font-size="14" fill="#4d5652">上游：<tspan font-family="var(--font-mono)" font-weight="600">compressed-tensors / fp8</tspan> 等</text>
-    <text x="14" y="88" font-size="13.5" font-weight="600" fill="#3a4f93">补查 <tspan font-family="var(--font-mono)">quant_model_description.json</tspan> → ascend</text>
+  <g fill="none" stroke-width="1.6">
+    <line x1="237" y1="70" x2="237" y2="251" stroke="#3658d8"/>
+    <line x1="594" y1="70" x2="594" y2="177" stroke="#08786f"/>
+    <path d="M 420 519 V 488 H 561 V 366" stroke="#c04420"/>
+    <line x1="704" y1="519" x2="704" y2="308" stroke="#965600"/>
   </g>
 
-  <g>
-    <circle cx="481" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="481" cy="28" r="3.2" fill="#087f73"/>
-    <text x="498" y="34" font-size="15" font-weight="700" fill="#17211f">950DT（A5）：默认重排为 MXFP8</text>
-    <text x="466" y="62" font-size="14" font-weight="700" fill="#065f56">在线转微缩放格式，保持 ~1 字节/参数（30B≈30GB）</text>
-    <text x="466" y="88" font-size="13.5" fill="#4d5652">原生块路径需 128×128，另查融合与均衡设置</text>
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="237" cy="251" r="5.5" stroke="#3658d8"/>
+    <circle cx="594" cy="177" r="5.5" stroke="#08786f"/>
+    <circle cx="561" cy="366" r="5.5" stroke="#c04420"/>
+    <circle cx="704" cy="308" r="5.5" stroke="#965600"/>
+  </g>
+  <circle cx="237" cy="251" r="2.5" fill="#3658d8"/>
+  <circle cx="594" cy="177" r="2.5" fill="#08786f"/>
+  <circle cx="561" cy="366" r="2.5" fill="#c04420"/>
+  <circle cx="704" cy="308" r="2.5" fill="#965600"/>
+
+  <g id="callout-detect">
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">加载前先确定量化后端</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">上游识别优先；空时补查 ModelSlim 描述 → ascend</text>
   </g>
 
-  <!-- Bottom Open Band: 2 Wide Borderless Callouts (clockwise 4 left, 3 right for zero-crossing leaders) -->
-  <g>
-    <circle cx="29" cy="562" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="29" cy="562" r="3.2" fill="#b54237"/>
-    <text x="46" y="568" font-size="15" font-weight="700" fill="#8f3229">A2 / A3：缺少原生 FP8 矩阵核</text>
-    <text x="14" y="596" font-size="14" font-weight="700" fill="#b54237">加载原生分块权重时抛 NotImplementedError</text>
-    <text x="14" y="622" font-size="13.5" fill="#4d5652">可改用 BF16 或 ModelSlim <tspan font-family="var(--font-mono)" font-weight="600">W8A8 / W4A8</tspan> 权重</text>
+  <g id="callout-950dt">
+    <circle cx="456" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="456" cy="24" r="3.2" fill="#08786f"/>
+    <text x="472" y="29" font-size="15.5" font-weight="700" fill="#111315">950DT（A5）：默认重排为 MXFP8</text>
+    <text x="472" y="54" font-size="14.5" font-weight="400" fill="#4e555e">在线微缩放约 1 B/参；native 需 128×128 块</text>
   </g>
 
-  <g>
-    <circle cx="481" cy="562" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="481" cy="562" r="3.2" fill="#c78300"/>
-    <text x="498" y="568" font-size="15" font-weight="700" fill="#936300">310P（兼容模式）：不支持原生 FP8</text>
-    <text x="466" y="596" font-size="13.5" fill="#4d5652">仅启用 310P 专属量化路径，不注册原生 FP8 配置</text>
-    <text x="466" y="622" font-size="14" font-weight="600" fill="#936300">浮点必传 <tspan font-family="var(--font-mono)">--dtype float16</tspan> 或选 <tspan font-family="var(--font-mono)">W8A8-310P</tspan></text>
+  <g id="callout-a2a3">
+    <circle cx="22" cy="543" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
+    <circle cx="22" cy="543" r="3.2" fill="#c04420"/>
+    <text x="38" y="548" font-size="15.5" font-weight="700" fill="#111315">A2 / A3：缺原生 FP8 矩阵核</text>
+    <text x="38" y="573" font-size="14.5" font-weight="400" fill="#4e555e">原生分块抛 NotImplementedError，改 BF16 或 ModelSlim</text>
+  </g>
+
+  <g id="callout-310p">
+    <circle cx="456" cy="543" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="456" cy="543" r="3.2" fill="#965600"/>
+    <text x="472" y="548" font-size="15.5" font-weight="700" fill="#111315">310P（兼容模式）：不支持原生 FP8</text>
+    <text x="472" y="573" font-size="14.5" font-weight="400" fill="#4e555e">不注册原生 FP8，必传 <tspan font-family="var(--font-mono)" font-weight="500">--dtype float16</tspan> 或 W8A8-310P</text>
   </g>
 </svg>
