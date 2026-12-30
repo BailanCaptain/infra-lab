@@ -1,4 +1,5 @@
 import { Settings2, Terminal } from "lucide-react";
+import { useState } from "react";
 import { ASCEND_CALC_CARDS, type AscendCalcCardId } from "@/sim/modelspec/deployCards";
 import { computeEpExpertRange } from "@/sim/modelspec/placement";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
@@ -114,6 +115,15 @@ export function ModelParallelTree({
   const attnGiB = (weights.attentionBytes / GIB).toFixed(1);
   const selectedEpRange = expertRangeObj(selected.memory.ep);
   const selectedEpCount = selectedEpRange ? selectedEpRange.endExpert - selectedEpRange.startExpert + 1 : 0;
+  const [hoveredTreeNode, setHoveredTreeNode] = useState<string | null>(null);
+  const causalActiveAttr = (nodeId: string, matchesExternalSegment: boolean): "true" | undefined =>
+    hoveredTreeNode !== null
+      ? hoveredTreeNode === nodeId
+        ? "true"
+        : undefined
+      : matchesExternalSegment
+        ? "true"
+        : undefined;
 
   const renderFallbackSlices = (items: DeploymentDie[], kind: "tp" | "ep") => (
     <div
@@ -302,20 +312,23 @@ export function ModelParallelTree({
       aria-label="模型结构与并行切分"
       data-causal-segment={activeSegment ?? ""}
       onPointerOver={(e) => {
-        if (!onHoverSegment) return;
-        const target = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
-        onHoverSegment(toHbmCausalSegment(target?.getAttribute("data-causal-seg")));
+        const segEl = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
+        setHoveredTreeNode(segEl?.getAttribute("data-tree-node") ?? null);
+        onHoverSegment?.(toHbmCausalSegment(segEl?.getAttribute("data-causal-seg")));
       }}
-      onPointerLeave={() => onHoverSegment?.(null)}
+      onPointerLeave={() => {
+        setHoveredTreeNode(null);
+        onHoverSegment?.(null);
+      }}
       onFocus={(e) => {
-        if (!onHoverSegment) return;
-        const target = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
-        onHoverSegment(toHbmCausalSegment(target?.getAttribute("data-causal-seg")));
+        const segEl = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
+        setHoveredTreeNode(segEl?.getAttribute("data-tree-node") ?? null);
+        onHoverSegment?.(toHbmCausalSegment(segEl?.getAttribute("data-causal-seg")));
       }}
       onBlur={(e) => {
-        if (!onHoverSegment) return;
         if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
-        onHoverSegment(null);
+        setHoveredTreeNode(null);
+        onHoverSegment?.(null);
       }}
     >
       <div className="wb2-tree-head">
@@ -509,8 +522,9 @@ export function ModelParallelTree({
         })()}
       <div
         className="wb2-layer"
+        data-tree-node="embed"
         data-causal-seg="weight"
-        data-causal-active={activeSegment === "weight" ? "true" : undefined}
+        data-causal-active={causalActiveAttr("embed", activeSegment === "weight")}
       >
         <b>Embedding</b>
         <span>词表嵌入</span>
@@ -518,8 +532,9 @@ export function ModelParallelTree({
       {dense > 0 && (
         <div
           className="wb2-layer"
+          data-tree-node="dense"
           data-causal-seg="weight"
-          data-causal-active={activeSegment === "weight" ? "true" : undefined}
+          data-causal-active={causalActiveAttr("dense", activeSegment === "weight")}
         >
           <b>{firstMoe === dense ? `L0–L${dense - 1}` : "Dense"}</b>
           <span>Dense 层（×{dense}）</span>
@@ -540,8 +555,9 @@ export function ModelParallelTree({
         )}
         <div
           className="wb2-matrix"
+          data-tree-node="attn"
           data-causal-seg="weight"
-          data-causal-active={activeSegment === "weight" || activeSegment === "kv" ? "true" : undefined}
+          data-causal-active={causalActiveAttr("attn", activeSegment === "weight" || activeSegment === "kv")}
         >
           <div className="wb2-matrix-head">
             <strong>
@@ -570,8 +586,9 @@ export function ModelParallelTree({
         {moe && moe.numSharedExperts > 0 && (
           <div
             className="wb2-shared"
+            data-tree-node="shared"
             data-causal-seg="weight"
-            data-causal-active={activeSegment === "weight" ? "true" : undefined}
+            data-causal-active={causalActiveAttr("shared", activeSegment === "weight")}
           >
             <span>
               <strong>共享专家 FFN</strong> · 全芯协同
@@ -582,10 +599,12 @@ export function ModelParallelTree({
         {moe && (
           <div
             className="wb2-matrix"
+            data-tree-node="router"
             data-causal-seg="weight"
-            data-causal-active={
-              activeSegment === "weight" || activeSegment === "activation" ? "true" : undefined
-            }
+            data-causal-active={causalActiveAttr(
+              "router",
+              activeSegment === "weight" || activeSegment === "activation",
+            )}
           >
             <div className="wb2-matrix-head">
               <strong>
@@ -606,7 +625,8 @@ export function ModelParallelTree({
           data-selected-shard="true"
           data-testid="wb2-binding"
           data-causal-active={
-            activeSegment === "kv" || activeSegment === "activation" || activeSegment === "reserve"
+            hoveredTreeNode === null &&
+            (activeSegment === "kv" || activeSegment === "activation" || activeSegment === "reserve")
               ? "true"
               : undefined
           }
@@ -634,8 +654,9 @@ export function ModelParallelTree({
       {spec.numMtpLayers > 0 && (
         <div
           className="wb2-layer"
+          data-tree-node="mtp"
           data-causal-seg="weight"
-          data-causal-active={activeSegment === "weight" ? "true" : undefined}
+          data-causal-active={causalActiveAttr("mtp", activeSegment === "weight")}
         >
           <b>L{spec.numLayers} MTP</b>
           <span>多词预测层（×{spec.numMtpLayers}）</span>
@@ -643,8 +664,9 @@ export function ModelParallelTree({
       )}
       <div
         className="wb2-layer"
+        data-tree-node="lmhead"
         data-causal-seg="weight"
-        data-causal-active={activeSegment === "weight" ? "true" : undefined}
+        data-causal-active={causalActiveAttr("lmhead", activeSegment === "weight")}
       >
         <b>LM Head</b>
         <span>输出头</span>
