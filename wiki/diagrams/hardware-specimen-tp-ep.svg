@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 552" width="880" height="552" role="img" aria-label="双机 Atlas 800 A2 典型部署 TP8、DP2、EP16 流量分工：左右两台 8 卡节点各在机内 HCCS 全互联域承载 TP8 全归约，中间通过 200GE RoCE 直连网卡按路由跨机执行 EP16 专家 Dispatch 与 Combine；底部说明 init_distributed_environment 与 HardwareProfile 的 A3 DUAL_CHIP_CARD 及 A5 FP8_OPTIMIZED 演进边界" font-family="var(--font-sans)">
-  <title>双机 Atlas 800 A2 典型部署：TP8 / DP2 / EP16 流量分工</title>
+  <title>机内张量并行与跨机专家通信</title>
   <desc>展示双机 16 卡 Atlas 800 A2 的典型并行分工：每台机内 8 卡通过 HCCS Full Mesh 承载高频 TP8 同步，两台机间通过 200GE RoCE 仅收发远程专家激活，并区分 392 GB/s 机内聚合与 25 GB/s 单口线速的不同口径及 A3/A5 单域演进条件。</desc>
 
   <rect x="0" y="0" width="880" height="552" fill="#fcfbf9"/>
@@ -58,7 +58,7 @@
   <text x="440" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">Combine</text>
 
   <text x="440" y="316" text-anchor="middle" font-size="14.3" font-weight="600" fill="#b54237">若改全收集</text>
-  <text x="440" y="338" text-anchor="middle" font-size="14.3" font-weight="400" fill="#4e555e">跨机量陡增</text>
+  <text x="440" y="338" text-anchor="middle" font-size="14.3" font-weight="400" fill="#4e555e">收发扩至整组</text>
 
   <!-- Right Node: Node 1 (x=518..864, w=346, y=54..376) -->
   <rect x="518" y="54" width="346" height="322" rx="8" fill="#fcfbf9" stroke="#08786f" stroke-width="1.4"/>

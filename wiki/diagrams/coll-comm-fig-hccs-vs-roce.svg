@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 716" width="880" height="716" role="img" aria-label="五大集合通信原语与昇腾 HCCS、RoCE 物理承载全景：上区按完整张量 S 口径对比 all_reduce、reduce_scatter、all_gather、All-to-All 与 P2P 收发的单卡发送量及并行映射；中桥给出 select_moe_comm_method 与 MoECommType 选路；下区对比机内 HCCS 7 链 392 GB/s 与跨机 200GE RoCE 25 GB/s 的十倍以上悬崖及实测口径" font-family="var(--font-sans)">
-  <title>五大集合通信原语与昇腾 HCCS / RoCE 承载全景（v0.34.0）</title>
+  <title>五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.34.0）</title>
   <desc>通信原语与物理互联全景图：上区按完整张量 S 换算五大原语单卡发送量与相对标尺；中桥衔接 select_moe_comm_method 与 MoECommType；下区区分机内 HCCS/UB 高速域与跨机 200GE RoCE/Gloo 网络域，并给出 Ascend 910B3 TP=4 16 MiB 实测墙钟带宽。</desc>
 
   <rect x="0" y="0" width="880" height="716" fill="#fcfbf9"/>
@@ -13,49 +13,49 @@
   <text x="16" y="64" font-size="14.5" font-weight="700" fill="#3658d8">1 · 五大原语单卡发送量（统一完整张量 S）与并行映射</text>
 
   <text x="28" y="88" font-size="14.3" font-weight="700" fill="#4e555e">原语与入口</text>
-  <text x="234" y="88" font-size="14.3" font-weight="700" fill="#4e555e">单卡发量（完整 S）</text>
-  <text x="410" y="88" font-size="14.3" font-weight="700" fill="#4e555e">标尺</text>
+  <text x="206" y="88" font-size="14.3" font-weight="700" fill="#4e555e">单卡发量（完整 S）</text>
+  <text x="426" y="88" font-size="14.3" font-weight="700" fill="#4e555e">标尺</text>
   <text x="504" y="88" font-size="14.3" font-weight="700" fill="#4e555e">推理并行映射与昇腾用法</text>
   <line x1="16" y1="96" x2="864" y2="96" stroke="#b9bec5" stroke-width="1.1"/>
 
   <!-- Row 1: All-Reduce -->
   <rect x="16" y="102" width="848" height="38" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.1"/>
   <text x="30" y="126" font-size="14.3" font-weight="700" fill="#08786f">all_reduce 全归约</text>
-  <text x="234" y="126" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">2(N−1)/N · S</text>
-  <rect x="410" y="116" width="76" height="10" rx="5" fill="#fcfbf9" stroke="#08786f" stroke-width="1"/>
-  <rect x="410" y="116" width="76" height="10" rx="5" fill="#08786f"/>
+  <text x="206" y="126" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">2(N−1)/N · S</text>
+  <rect x="426" y="116" width="64" height="10" rx="5" fill="#fcfbf9" stroke="#08786f" stroke-width="1"/>
+  <rect x="426" y="116" width="64" height="10" rx="5" fill="#08786f"/>
   <text x="504" y="126" font-size="14.3" font-weight="400" fill="#111315">TP 每层 2× 归约；DP Gloo 4B / 8B</text>
 
   <!-- Row 2: Reduce-Scatter -->
   <rect x="16" y="145" width="848" height="38" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.1"/>
   <text x="30" y="169" font-size="14.3" font-weight="700" fill="#3658d8">reduce_scatter 归约分散</text>
-  <text x="234" y="169" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">(N−1)/N · S</text>
-  <rect x="410" y="159" width="76" height="10" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1"/>
-  <rect x="410" y="159" width="38" height="10" rx="5" fill="#3658d8"/>
+  <text x="206" y="169" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">(N−1)/N · S</text>
+  <rect x="426" y="159" width="64" height="10" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1"/>
+  <rect x="426" y="159" width="32" height="10" rx="5" fill="#3658d8"/>
   <text x="504" y="169" font-size="14.3" font-weight="400" fill="#111315">SP 行切后归约留片（半量同步）</text>
 
   <!-- Row 3: All-Gather -->
   <rect x="16" y="188" width="848" height="38" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.1"/>
   <text x="30" y="212" font-size="14.3" font-weight="700" fill="#3658d8">all_gather 全收集</text>
-  <text x="234" y="212" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">(N−1)/N · S</text>
-  <rect x="410" y="202" width="76" height="10" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1"/>
-  <rect x="410" y="202" width="38" height="10" rx="5" fill="#3658d8"/>
+  <text x="206" y="212" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">(N−1)/N · S</text>
+  <rect x="426" y="202" width="64" height="10" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1"/>
+  <rect x="426" y="202" width="32" height="10" rx="5" fill="#3658d8"/>
   <text x="504" y="212" font-size="14.3" font-weight="400" fill="#111315">TP 词表出口 / SP 恢复 / MoE ALLGATHER</text>
 
   <!-- Row 4: All-to-All / V -->
   <rect x="16" y="231" width="848" height="38" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.1"/>
   <text x="30" y="255" font-size="14.3" font-weight="700" fill="#8036a7">All-to-All / V 全互换</text>
-  <text x="234" y="255" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">(N−1)/N · S</text>
-  <rect x="410" y="245" width="76" height="10" rx="5" fill="#fcfbf9" stroke="#8036a7" stroke-width="1"/>
-  <rect x="410" y="245" width="38" height="10" rx="5" fill="#8036a7"/>
+  <text x="206" y="255" font-size="14.3" font-weight="700" fill="#111315">等分 (N−1)/N·S（V 按路由）</text>
+  <rect x="426" y="245" width="64" height="10" rx="5" fill="#fcfbf9" stroke="#8036a7" stroke-width="1"/>
+  <rect x="426" y="245" width="32" height="10" rx="5" fill="#8036a7"/>
   <text x="504" y="255" font-size="14.3" font-weight="400" fill="#111315">EP 变长路由派发与收回（MC2 / ALLTOALL）</text>
 
   <!-- Row 5: Broadcast / P2P -->
   <rect x="16" y="274" width="848" height="38" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.1"/>
   <text x="30" y="298" font-size="14.3" font-weight="700" fill="#965600">Broadcast / P2P 收发</text>
-  <text x="234" y="298" font-size="14.3" font-weight="700" fill="#111315">单链 M / 均 (N−1)/N·S</text>
-  <rect x="410" y="288" width="76" height="10" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1"/>
-  <rect x="410" y="288" width="38" height="10" rx="5" fill="#965600"/>
+  <text x="206" y="298" font-size="14.3" font-weight="700" fill="#111315">均 (N−1)/N·S · P2P 单发 M</text>
+  <rect x="426" y="288" width="64" height="10" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1"/>
+  <rect x="426" y="288" width="32" height="10" rx="5" fill="#965600"/>
   <text x="504" y="298" font-size="14.3" font-weight="400" fill="#111315">PP 段间点对点交接 / 广播状态</text>
 
   <!-- MoE Routing Bridge (y=322..354) -->
@@ -72,14 +72,14 @@
   <rect x="32" y="432" width="354" height="10" rx="5" fill="#08786f"/>
   <line x1="32" y1="454" x2="386" y2="454" stroke="#b9bec5" stroke-width="1"/>
 
-  <text x="32" y="476" font-size="14.3" font-weight="700" fill="#08786f">TP / SP 逐层高频同步（必须锁机内）</text>
+  <text x="32" y="476" font-size="14.3" font-weight="700" fill="#08786f">TP / SP 逐层高频同步（宜锁机内，忌跨机）</text>
   <text x="32" y="500" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">tensor_model_parallel_all_reduce</text>
   <text x="32" y="523" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">tensor_model_parallel_all_gather</text>
   <text x="32" y="546" font-size="14.3" font-weight="400" fill="#4e555e">Qwen3-8B 主干 72 次归约；SP 拆 RS+AG 省显存</text>
 
   <line x1="32" y1="560" x2="386" y2="560" stroke="#b9bec5" stroke-width="1"/>
   <text x="32" y="582" font-size="14.3" font-weight="700" fill="#3658d8">域内 MC2 / FUSED_MC2（A3 16 die / UB）</text>
-  <text x="32" y="606" font-size="14.3" font-weight="400" fill="#111315">dispatch→GMM→combine 融合重叠</text>
+  <text x="32" y="606" font-size="14.3" font-weight="400" fill="#111315">MC2 分段协同；FUSED_MC2 单算子融合</text>
   <text x="32" y="629" font-size="14.3" font-weight="400" fill="#4e555e">单域可纳 EP≥16；A2 EP≥16 须跨机（见右）</text>
 
   <!-- Center Cliff Barrier (x=406..474, cx=440) -->
@@ -101,7 +101,7 @@
   <text x="494" y="476" font-size="14.3" font-weight="700" fill="#8036a7">跨机 EP：A2 EP≥16 横跨 HCCS + RoCE</text>
   <text x="494" y="500" font-size="14.3" font-weight="400" fill="#111315">ALLGATHER 按对齐批宽发（dp&gt;1 走 2AG+1RS）</text>
   <text x="494" y="523" font-size="14.3" font-weight="400" fill="#4e555e">ALLTOALL 按路由定变长发量；忌跨机切 TP/SP</text>
-  <text x="494" y="546" font-size="14.3" font-weight="400" fill="#4e555e">4 卡 DP=1 可跳过跨 DP 集合通信</text>
+  <text x="494" y="546" font-size="14.3" font-weight="600" fill="#b54237">跨机 RoCE MoE 禁 PP&gt;1 同开 DP&gt;1</text>
 
   <line x1="494" y1="560" x2="848" y2="560" stroke="#b9bec5" stroke-width="1"/>
   <text x="494" y="582" font-size="14.3" font-weight="700" fill="#965600">PP 点对点与 DP 控制面（低频可跨机）</text>
@@ -110,5 +110,5 @@
 
   <!-- Footer Microbenchmark Reality Bar (y=656..702) -->
   <rect x="16" y="656" width="848" height="46" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
-  <text x="440" y="684" text-anchor="middle" font-size="14.3" font-weight="600" fill="#111315">实测（910B3 TP=4 · 16 MiB）：HCCS 墙钟 ~47.93 GB/s（单链 ~17.7 GB/s），远低于 392 GB/s 峰值</text>
+  <text x="440" y="684" text-anchor="middle" font-size="14.3" font-weight="600" fill="#111315">历史微基准（910B3 CANN 9.1 · TP=4 All-Reduce 16 MiB）：HCCS 墙钟 ~47.93 GB/s（单链 ~17.7 GB/s）</text>
 </svg>

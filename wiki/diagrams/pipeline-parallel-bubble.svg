@@ -5,7 +5,7 @@
   <rect x="0" y="0" width="880" height="596" fill="#fcfbf9"/>
 
   <!-- Header -->
-  <text x="16" y="27" font-size="16.5" font-weight="700" fill="#111315">4 段流水线忙闲时序：单请求气泡（25%）vs 四微批填满（≈81%）</text>
+  <text x="16" y="27" font-size="16" font-weight="700" fill="#111315">4 段流水线等时忙闲：单请求利用率 25%（气泡 75%）vs 四微批 ≈81%</text>
   <text x="864" y="27" text-anchor="end" font-size="14.5" font-weight="400" fill="#4e555e">PP = 4 · 8 格（32 卡·格）</text>
   <line x1="16" y1="40" x2="864" y2="40" stroke="#b9bec5" stroke-width="1"/>
 

@@ -81,7 +81,7 @@
   <rect x="28" y="376" width="392" height="114" rx="7" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.2"/>
   <text x="42" y="402" font-size="14.3" font-weight="700" fill="#8036a7">每卡权重：8 层 × 1/4 = 2 层量（4 卡同算）</text>
   <text x="42" y="428" font-size="14.3" font-weight="400" fill="#111315">通信：每层 Attn + MLP 各归约 1 次 → 共 16 次</text>
-  <text x="42" y="454" font-size="14.3" font-weight="400" fill="#4e555e">4 卡高频同步等待，必须锁在单机 HCCS 域内</text>
+  <text x="42" y="454" font-size="14.3" font-weight="400" fill="#4e555e">4 卡高频同步等待，宜锁单机 HCCS（忌跨机）</text>
   <text x="42" y="479" font-size="14.3" font-weight="400" fill="#4e555e">注：真实模型另含入口/出口、复制层或 MoE</text>
 
   <!-- Right Panel: PP = 4 (x=448..864, w=416, y=52..504) -->
@@ -92,9 +92,9 @@
 
   <!-- Stage 0 -->
   <rect x="462" y="98" width="388" height="54" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2"/>
-  <text x="476" y="130" font-size="14.3" font-weight="700" fill="#08786f">段 0 · 卡 0</text>
+  <text x="476" y="120" font-size="14.3" font-weight="700" fill="#08786f">段 0 · 卡 0</text>
   <text x="568" y="120" font-size="14.3" font-weight="700" fill="#111315">完整 层 0–1 + 对应 KV</text>
-  <text x="568" y="143" font-size="14.3" font-weight="400" fill="#08786f">+ embed_tokens / PPMissingLayer</text>
+  <text x="476" y="143" font-size="14.3" font-weight="400" fill="#08786f">+ embed_tokens（各段余层均为 PPMissingLayer）</text>
 
   <line x1="518" y1="152" x2="518" y2="170" stroke="#8036a7" stroke-width="1.8"/>
   <polygon points="513,168 518,175 523,168" fill="#8036a7"/>

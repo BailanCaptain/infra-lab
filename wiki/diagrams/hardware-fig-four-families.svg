@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 680" width="880" height="680" role="img" aria-label="昇腾四族硬件档案与编译期到运行期双检链：顶部展示 device_type_from_soc_version 与 device_type_from_runtime_soc 经双检门控生成 HardwareProfile；中部按 A2、A3、310P、A5 四行对比芯片家族、寻址模式、权重排布与原生精度边界及镜像实测范围；底部标注 _require_fp8_weight_matmul 原生分块 FP8 拒载规则" font-family="var(--font-sans)">
-  <title>昇腾四族硬件档案与编译—运行双检链（v0.34.0）</title>
+  <title>昇腾四族硬件、设备寻址与权重格式</title>
   <desc>四族硬件档案全景：先核对编译目标与运行期 SoC 是否同族，再通过 get_current_hardware_profile() 读取 A2、A3、310P、A5 的 DeviceAddressingMode、WeightLayoutPolicy 与 WeightFormat 能力边界，明确 A2/A3/310P 拒载原生分块 FP8，仅 A5 开放原生 FP8 矩阵乘。</desc>
 
   <rect x="0" y="0" width="880" height="680" fill="#fcfbf9"/>
@@ -29,7 +29,7 @@
   <rect x="640" y="50" width="224" height="76" rx="7" fill="#fcfbf9" stroke="#b54237" stroke-width="1.4"/>
   <text x="654" y="73" font-size="14.5" font-weight="700" fill="#b54237">双检门控（必同族）</text>
   <text x="654" y="96" font-size="14.3" font-weight="600" fill="#b54237">不一致 → RuntimeError</text>
-  <text x="654" y="116" font-size="14.3" font-weight="600" fill="#08786f">通过 → 加载硬件档案</text>
+  <text x="654" y="116" font-size="14.3" font-weight="600" fill="#08786f">通过 → 放行当前硬件档案</text>
 
   <!-- Bridge Connector to Profile Matrix -->
   <line x1="752" y1="126" x2="752" y2="158" stroke="#08786f" stroke-width="1.6"/>
@@ -44,16 +44,16 @@
   <!-- Stage 2: 4-Family Profile Ledger (y=200..594) -->
   <text x="28" y="208" font-size="14.3" font-weight="700" fill="#4e555e">芯片家族 / SoC</text>
   <text x="190" y="208" font-size="14.3" font-weight="700" fill="#4e555e">寻址与拓扑</text>
-  <text x="404" y="208" font-size="14.3" font-weight="700" fill="#4e555e">权重排布与精度边界</text>
-  <text x="646" y="208" font-size="14.3" font-weight="700" fill="#4e555e">镜像与运行参考</text>
+  <text x="430" y="208" font-size="14.3" font-weight="700" fill="#4e555e">权重排布与精度边界</text>
+  <text x="654" y="208" font-size="14.3" font-weight="700" fill="#4e555e">镜像与运行参考</text>
   <line x1="16" y1="216" x2="864" y2="216" stroke="#b9bec5" stroke-width="1.2"/>
 
   <!-- Row 1: A2 (y=222..308) -->
   <rect x="16" y="222" width="848" height="86" rx="6" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.1"/>
   <rect x="16" y="222" width="5" height="86" rx="2" fill="#08786f"/>
-  <line x1="176" y1="230" x2="176" y2="300" stroke="#efece6" stroke-width="1.2"/>
-  <line x1="390" y1="230" x2="390" y2="300" stroke="#efece6" stroke-width="1.2"/>
-  <line x1="632" y1="230" x2="632" y2="300" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="178" y1="230" x2="178" y2="300" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="418" y1="230" x2="418" y2="300" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="642" y1="230" x2="642" y2="300" stroke="#efece6" stroke-width="1.2"/>
 
   <text x="32" y="248" font-size="15" font-weight="700" fill="#08786f">A2 主力卡</text>
   <text x="32" y="272" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">soc 220..225</text>
@@ -63,20 +63,20 @@
   <text x="190" y="272" font-size="14.3" font-weight="400" fill="#111315">1 Die = 1 davinci</text>
   <text x="190" y="295" font-size="14.3" font-weight="400" fill="#4e555e">800T 7链 HCCS 392GB/s</text>
 
-  <text x="404" y="248" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">BF16 / FP16 / W8A8</text>
-  <text x="404" y="272" font-size="14.3" font-weight="600" fill="#b54237">原生块 FP8 拒载</text>
-  <text x="404" y="295" font-size="14.3" font-weight="400" fill="#4e555e">权重排布 DEFAULT</text>
+  <text x="430" y="248" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">BF16 / FP16 / W8A8</text>
+  <text x="430" y="272" font-size="14.3" font-weight="600" fill="#b54237">原生块 FP8 拒载</text>
+  <text x="430" y="295" font-size="14.3" font-weight="400" fill="#4e555e">权重排布 CONFIGURABLE</text>
 
-  <text x="646" y="248" font-size="14.3" font-weight="600" fill="#111315">默认轮包与标准镜像</text>
-  <text x="646" y="272" font-size="14.3" font-weight="400" fill="#4e555e">Qwen3-8B ~15.26 GiB</text>
-  <text x="646" y="295" font-size="14.3" font-weight="400" fill="#4e555e">跨机 200GE RoCE 25GB/s</text>
+  <text x="654" y="248" font-size="14.3" font-weight="600" fill="#111315">默认轮包与标准镜像</text>
+  <text x="654" y="272" font-size="14.3" font-weight="400" fill="#4e555e">Qwen3-8B ~15.26 GiB</text>
+  <text x="654" y="295" font-size="14.3" font-weight="400" fill="#4e555e">跨机 200GE RoCE 25GB/s</text>
 
   <!-- Row 2: A3 (y=316..402) -->
   <rect x="16" y="316" width="848" height="86" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
   <rect x="16" y="316" width="5" height="86" rx="2" fill="#3658d8"/>
-  <line x1="176" y1="324" x2="176" y2="394" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="390" y1="324" x2="390" y2="394" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="632" y1="324" x2="632" y2="394" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="178" y1="324" x2="178" y2="394" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="418" y1="324" x2="418" y2="394" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="642" y1="324" x2="642" y2="394" stroke="#b9bec5" stroke-width="1"/>
 
   <text x="32" y="342" font-size="15" font-weight="700" fill="#3658d8">A3 双芯模组</text>
   <text x="32" y="366" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">soc 250..256</text>
@@ -84,24 +84,24 @@
 
   <text x="190" y="342" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">DUAL_CHIP_CARD</text>
   <text x="190" y="366" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#111315">card=n//2, chip=n%2</text>
-  <text x="190" y="389" font-size="14.3" font-weight="400" fill="#4e555e">须成对挂载 0,1 + 超节点</text>
+  <text x="190" y="389" font-size="14.3" font-weight="400" fill="#4e555e">同卡双芯须成对挂载（支持超节点）</text>
 
-  <text x="404" y="342" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">BF16 / FP16 / W8A8</text>
-  <text x="404" y="366" font-size="14.3" font-weight="600" fill="#b54237">原生块 FP8 拒载</text>
-  <text x="404" y="389" font-size="14.3" font-weight="400" fill="#4e555e">支持 CANN_MEGAMOE</text>
+  <text x="430" y="342" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#111315">BF16 / FP16 / W8A8</text>
+  <text x="430" y="366" font-size="14.3" font-weight="600" fill="#b54237">原生块 FP8 拒载</text>
+  <text x="430" y="389" font-size="14.3" font-weight="400" fill="#4e555e">支持 CANN_MEGAMOE</text>
 
-  <text x="646" y="342" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#3658d8">:v0.34.0-a3</text>
-  <text x="646" y="366" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">MemFabric / MemCache</text>
-  <text x="646" y="389" font-size="14.3" font-weight="400" fill="#4e555e">16 逻辑卡单域可纳 EP16</text>
+  <text x="654" y="342" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#3658d8">:v0.34.0-a3</text>
+  <text x="654" y="366" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">MemFabric / MemCache</text>
+  <text x="654" y="389" font-size="14.3" font-weight="400" fill="#4e555e">16 逻辑卡单域可纳 EP16</text>
 
   <!-- Row 3: 310P (y=410..496) -->
   <rect x="16" y="410" width="848" height="86" rx="6" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.1"/>
   <rect x="16" y="410" width="5" height="86" rx="2" fill="#965600"/>
-  <line x1="176" y1="418" x2="176" y2="488" stroke="#efece6" stroke-width="1.2"/>
-  <line x1="390" y1="418" x2="390" y2="488" stroke="#efece6" stroke-width="1.2"/>
-  <line x1="632" y1="418" x2="632" y2="488" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="178" y1="418" x2="178" y2="488" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="418" y1="418" x2="418" y2="488" stroke="#efece6" stroke-width="1.2"/>
+  <line x1="642" y1="418" x2="642" y2="488" stroke="#efece6" stroke-width="1.2"/>
 
-  <text x="32" y="436" font-size="15" font-weight="700" fill="#965600">310P 边缘卡</text>
+  <text x="32" y="436" font-size="15" font-weight="700" fill="#965600">310P (_310P)</text>
   <text x="32" y="460" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">soc 200..205</text>
   <text x="32" y="483" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">NPUWorker310</text>
 
@@ -109,20 +109,20 @@
   <text x="190" y="460" font-size="14.3" font-weight="400" fill="#4e555e">无 NPUGRAPH_EX / triton</text>
   <text x="190" y="483" font-size="14.3" font-weight="400" fill="#4e555e">MoE 走 ALLGATHER</text>
 
-  <text x="404" y="436" font-size="14.3" font-weight="700" fill="#b54237">仅 FP16 · 不支持 BF16</text>
-  <text x="404" y="460" font-size="14.3" font-weight="600" fill="#111315">FORCE_NZ 强制排布</text>
-  <text x="404" y="483" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">W8A8SC / QuaRot-310</text>
+  <text x="430" y="436" font-size="14.3" font-weight="700" fill="#b54237">仅 FP16 · 不支持 BF16</text>
+  <text x="430" y="460" font-size="14.3" font-weight="600" fill="#111315">FORCE_NZ 强制排布</text>
+  <text x="430" y="483" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#4e555e">W8A8SC / QuaRot-310</text>
 
-  <text x="646" y="436" font-size="14.3" font-weight="700" fill="#965600">必传 --dtype float16</text>
-  <text x="646" y="460" font-size="14.3" font-weight="400" fill="#4e555e">独立 310P 镜像路径</text>
-  <text x="646" y="483" font-size="14.3" font-weight="400" fill="#4e555e">上下文上限 &lt;= 16k</text>
+  <text x="654" y="436" font-size="14.3" font-weight="700" fill="#965600">必传 --dtype float16</text>
+  <text x="654" y="460" font-size="14.3" font-weight="400" fill="#4e555e">独立 310P 镜像路径</text>
+  <text x="654" y="483" font-size="14.3" font-weight="400" fill="#4e555e">30B QuaRot TP2 ≤ 16k</text>
 
   <!-- Row 4: A5 (y=504..590) -->
   <rect x="16" y="504" width="848" height="86" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
   <rect x="16" y="504" width="5" height="86" rx="2" fill="#8036a7"/>
-  <line x1="176" y1="512" x2="176" y2="582" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="390" y1="512" x2="390" y2="582" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="632" y1="512" x2="632" y2="582" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="178" y1="512" x2="178" y2="582" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="418" y1="512" x2="418" y2="582" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="642" y1="512" x2="642" y2="582" stroke="#b9bec5" stroke-width="1"/>
 
   <text x="32" y="530" font-size="15" font-weight="700" fill="#8036a7">A5 950 系列</text>
   <text x="32" y="554" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">soc == 260</text>
@@ -132,13 +132,13 @@
   <text x="190" y="554" font-family="var(--font-mono)" font-size="14.3" font-weight="400" fill="#111315">950PR / 950DT</text>
   <text x="190" y="577" font-size="14.3" font-weight="400" fill="#4e555e">L0C→UB 向量融合架构</text>
 
-  <text x="404" y="530" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">FP8_OPTIMIZED</text>
-  <text x="404" y="554" font-size="14.3" font-weight="600" fill="#111315">原生 FP8 / HiF8 / MXFP</text>
-  <text x="404" y="577" font-size="14.3" font-weight="400" fill="#4e555e">支持 WeightFormat 切换</text>
+  <text x="430" y="530" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">FP8_OPTIMIZED</text>
+  <text x="430" y="554" font-size="14.3" font-weight="600" fill="#111315">原生 FP8 / HiF8 / MXFP</text>
+  <text x="430" y="577" font-size="14.3" font-weight="400" fill="#4e555e">支持 WeightFormat 切换</text>
 
-  <text x="646" y="530" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">RUNTIME_CUSTOM_OPS</text>
-  <text x="646" y="554" font-size="14.3" font-weight="400" fill="#4e555e">独立 A5 镜像构建</text>
-  <text x="646" y="577" font-size="14.3" font-weight="400" fill="#4e555e">尚无本站 Qwen3 实测</text>
+  <text x="654" y="530" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">RUNTIME_CUSTOM_OPS</text>
+  <text x="654" y="554" font-size="14.3" font-weight="400" fill="#4e555e">独立 A5 镜像构建</text>
+  <text x="654" y="577" font-size="14.3" font-weight="400" fill="#4e555e">尚无本站 Qwen3 实测</text>
 
   <!-- Footer Guardrail Strip: _require_fp8_weight_matmul (y=604..666) -->
   <rect x="16" y="604" width="848" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>

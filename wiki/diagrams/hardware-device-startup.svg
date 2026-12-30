@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 574" width="880" height="574" role="img" aria-label="Worker 硬件启动四道门控与典型报错边界：依次经过可见设备与 check_ascend_device_type 双检、_init_device 本地绑卡与显存水位校验、HCCL 分布式建组以及 NPUModelRunner 权重加载与 profile_run 建池捕图；右侧对照各阶段失败或卡死形态" font-family="var(--font-sans)">
-  <title>Worker 硬件启动四道门控与典型报错边界</title>
+  <title>NPU Worker 从选卡到服务就绪</title>
   <desc>四阶段顺序诊断脊线：门控 1 校设备可见性与芯片家族（不匹配抛 RuntimeError）；门控 2 绑卡并核对初始空闲显存快照（定额 KV 仍校）；门控 3 建 HCCL 通信组（网卡不齐静默卡死）；门控 4 由 NPUModelRunner 载权重、建 KV 块池并捕图就绪。</desc>
 
   <rect x="0" y="0" width="880" height="574" fill="#fcfbf9"/>
@@ -63,8 +63,8 @@
   <polygon points="596,374 604,379 596,384" fill="#965600"/>
   <rect x="606" y="336" width="258" height="86" rx="7" fill="#fbf0d9" stroke="#965600" stroke-width="1.3"/>
   <text x="622" y="362" font-size="14.5" font-weight="700" fill="#965600">极易静默卡死（Hang）</text>
-  <text x="622" y="386" font-size="14.3" font-weight="400" fill="#111315">网卡/网段不一致或少卡</text>
-  <text x="622" y="409" font-size="14.3" font-weight="400" fill="#4e555e">对端久等超时且少显性日志</text>
+  <text x="622" y="386" font-size="14.3" font-weight="400" fill="#111315">对端 rank 缺席或网卡不通</text>
+  <text x="622" y="409" font-size="14.3" font-weight="400" fill="#4e555e">防火墙拦截或久等静默超时</text>
 
   <!-- Connector 3 -> 4 -->
   <line x1="290" y1="430" x2="290" y2="447" stroke="#8036a7" stroke-width="1.8"/>
@@ -75,13 +75,13 @@
   <circle cx="42" cy="505" r="14" fill="#fcfbf9" stroke="#08786f" stroke-width="2"/>
   <text x="42" y="510" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#08786f">4</text>
   <text x="70" y="482" font-size="15" font-weight="700" fill="#08786f">权重载入、显存画像与图捕获</text>
-  <text x="70" y="508" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">NPUModelRunner -&gt; profile_run() -&gt; KV Pool</text>
-  <text x="70" y="534" font-size="14.3" font-weight="400" fill="#111315">载权重（Qwen3-8B ~15.26 GiB；310P 传 float16）→ 捕图</text>
+  <text x="70" y="508" font-size="14.3" font-weight="600" fill="#111315">NPUModelRunner → profile_run() → KV 块池</text>
+  <text x="70" y="534" font-size="14.3" font-weight="400" fill="#111315">载权重（Qwen3-8B BF16 ~15.26 GiB；310P 传 float16）</text>
 
   <line x1="564" y1="505" x2="598" y2="505" stroke="#08786f" stroke-width="1.8"/>
   <polygon points="596,500 604,505 596,510" fill="#08786f"/>
   <rect x="606" y="462" width="258" height="86" rx="7" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
   <text x="622" y="488" font-size="14.5" font-weight="700" fill="#08786f">服务就绪（Serve Ready）</text>
-  <text x="622" y="512" font-size="14.3" font-weight="400" fill="#111315">KV 块池与计算图捕获完成</text>
-  <text x="622" y="535" font-size="14.3" font-weight="400" fill="#4e555e">310P 漏传 float16 在此报错</text>
+  <text x="622" y="512" font-size="14.3" font-weight="400" fill="#111315">KV 块池就绪（默认捕图）</text>
+  <text x="622" y="535" font-size="14.3" font-weight="400" fill="#4e555e">eager 模式跳过图捕获直出</text>
 </svg>
