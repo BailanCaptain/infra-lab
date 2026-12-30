@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 584" width="880" height="584" role="img" aria-label="vLLM V1 对话模板渲染、字节级 BPE 编码、跨进程整数传递与流式反分词蓝图（880×584 Silicon Monograph v2）：上区 API Server 完成 ChatML 模板与字节 BPE 一步直出 prompt_token_ids（如 151644/9123/40517/151645）、长度与词表双界校验（0 ≤ id ≤ max(max_id, 151935)）及常驻 FastIncrementalDetokenizer UTF-8 半字暂存拼字；中区 ZMQ 跨进程下行传递编号与采样参数、上行回传新整数 token_id；下区 EngineCore 按完整模板长度调度并在步末 check_stop 判停，经 SHM 与 NPUWorker 准备 1D input_ids/positions、查 HBM 词表并采样。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 584" width="880" height="584" role="img" aria-label="vLLM V1 对话模板渲染、字节级 BPE 编码、跨进程整数传递与流式反分词蓝图（880×584 Silicon Monograph v2）：上区 API Server 完成 ChatML 模板与字节 BPE 一步直出 prompt_token_ids（如 151644/9123/40517/151645）、长度与词表双界校验（0 ≤ id ≤ max(max_id, 151935)）及常驻 FastIncrementalDetokenizer UTF-8 半字暂存拼字；中区 ZMQ 跨进程下行传递编号与采样参数、上行回传新整数 token_id；下区 EngineCore 按完整模板长度调度并在步末 check_stop 判停，经 SHM 与 NPUWorker 准备 1D input_ids/positions、查 HBM 词表并采样。" font-family="var(--font-sans)">
   <title>vLLM V1 模板分词、跨进程传递与流式反分词全景（v0.34.0）</title>
   <desc>API Server 通过 resolve_chat_template 与 safe_apply_chat_template（return_dict=False）一步产出 prompt_token_ids，经 _validate_prompt_len 与 validate_token_ids 校验后向 OutputProcessor 建档并经 ZMQ 下发 EngineCore；EngineCore 调度并经 SHM 驱动 NPUWorker 填入 input_buffers（input_ids/positions）查表打分，步末经 check_stop 核对 eos_token_id/stop_token_ids 并推回新整数 ID 至 FastIncrementalDetokenizer（update/decode_next）按 UTF-8 缓冲拼字推送 SSE。</desc>
 
   <!-- ==================== 0. HEADER STRIP ==================== -->
   <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">模板分词、跨进程整数流转与流式反分词</text>
-  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">API Server ↔ EngineCore ↔ NPUWorker · v0.34.0</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">API Server ↔ EngineCore ↔ NPUWorker · v0.34.0</text>
   <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- ==================== 1. UPPER TERRITORY: API SERVER (HOST CPU) ==================== -->
@@ -12,57 +12,57 @@
   <line x1="18" y1="75" x2="862" y2="75" stroke="#b9bec5" stroke-width="1"/>
 
   <!-- Stage ①: ChatML Template + Byte-BPE Token Strip (x=18..568) -->
-  <text x="18" y="99" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#965600">messages[]</tspan> → ChatML 模板 + UTF-8 字节 BPE 一步直出</text>
+  <text x="18" y="99" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① <tspan font-family="var(--font-mono)" font-weight="700" fill="#965600">messages[]</tspan> → ChatML 模板 + UTF-8 字节 BPE 一步直出</text>
 
-  <!-- Concrete 5-Cell ChatML & BPE Token ID Strip (118 + 86 + 114 + 114 + 118 = 550px; tspan splits <| and |> to prevent JetBrains Mono triangle ligatures) -->
-  <rect x="18" y="110" width="118" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="77" y="132" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">&lt;|im_start|&gt;</text>
-  <text x="77" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">151644</text>
+  <!-- Concrete 5-Cell ChatML & BPE Token ID Strip (128 + 78 + 112 + 112 + 128 = 558px; sans control tags avoid mono ligatures) -->
+  <rect x="18" y="110" width="128" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="82" y="132" font-size="14.3" fill="#965600" font-weight="600" text-anchor="middle" font-family="var(--font-sans)">&lt;|im_start|&gt;</text>
+  <text x="82" y="153" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">151644</text>
 
-  <rect x="136" y="110" width="86" height="52" fill="#efece6" stroke="#777f89" stroke-width="1.25"/>
-  <text x="179" y="132" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">user</text>
-  <text x="179" y="153" font-size="14.3" fill="#111315" text-anchor="middle">角色行</text>
+  <rect x="146" y="110" width="78" height="52" fill="#efece6" stroke="#777f89" stroke-width="1.25"/>
+  <text x="185" y="132" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">user</text>
+  <text x="185" y="153" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">角色行</text>
 
-  <rect x="222" y="110" width="114" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="279" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">推理 · 6B</text>
-  <text x="279" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">9123</text>
+  <rect x="224" y="110" width="112" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="280" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">推理 · 6B</text>
+  <text x="280" y="153" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">9123</text>
 
-  <rect x="336" y="110" width="114" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="393" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">引擎 · 6B</text>
-  <text x="393" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">40517</text>
+  <rect x="336" y="110" width="112" height="52" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="392" y="132" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">引擎 · 6B</text>
+  <text x="392" y="153" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">40517</text>
 
-  <rect x="450" y="110" width="118" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="509" y="132" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">&lt;|im_end|&gt;</text>
-  <text x="509" y="153" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">151645</text>
+  <rect x="448" y="110" width="128" height="52" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="512" y="132" font-size="14.3" fill="#965600" font-weight="600" text-anchor="middle" font-family="var(--font-sans)">&lt;|im_end|&gt;</text>
+  <text x="512" y="153" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">151645</text>
 
-  <text x="18" y="182" font-size="14.3" fill="#4e555e" text-anchor="start">四级回落模板 · <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">return_dict=False</tspan>（9123/40517 示意；无模板抛错）</text>
+  <text x="18" y="182" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">四级回落模板 · <tspan font-family="var(--font-mono)" font-weight="400">return_dict=False</tspan>（9123/40517 示意；无模板抛错）</text>
 
   <!-- Stage ②: Bounds Gate & AsyncLLM Registration (y=198..272) -->
-  <rect x="18" y="198" width="292" height="74" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <rect x="18" y="198" width="306" height="74" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
   <text x="32" y="222" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">② 长度与词表双界门禁</text>
-  <text x="32" y="244" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0 &lt; prompt_len &lt; max_len</text>
-  <text x="32" y="264" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0 ≤ id ≤ max(max_id,151935)</text>
+  <text x="32" y="244" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">0 &lt; prompt_len &lt; max_model_len</text>
+  <text x="32" y="264" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="start" font-family="var(--font-mono)">0 ≤ id ≤ max(max_id,151935)</text>
 
-  <line x1="312" y1="235" x2="332" y2="235" stroke="#111315" stroke-width="2"/>
-  <polygon points="338 235 330 231 330 239" fill="#111315"/>
+  <line x1="326" y1="235" x2="344" y2="235" stroke="#111315" stroke-width="2"/>
+  <polygon points="350 235 342 231 342 239" fill="#111315"/>
 
-  <rect x="340" y="198" width="228" height="74" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
-  <text x="354" y="222" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ 建档并打包下发</text>
-  <text x="354" y="244" font-size="14.3" fill="#4e555e" text-anchor="start">向 OutputProcessor 登记</text>
-  <text x="354" y="264" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AsyncLLM.add_request</text>
+  <rect x="352" y="198" width="224" height="74" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="366" y="222" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ 建档并打包下发</text>
+  <text x="366" y="244" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">向 OutputProcessor 登记</text>
+  <text x="366" y="264" font-size="14.3" fill="#3658d8" font-weight="500" text-anchor="start" font-family="var(--font-mono)">AsyncLLM.add_request</text>
 
-  <!-- Registration bidirectional link ③ <-> Detokenizer -->
-  <line x1="570" y1="235" x2="588" y2="235" stroke="#08786f" stroke-width="2"/>
-  <polygon points="594 235 586 231 586 239" fill="#08786f"/>
+  <!-- Registration link ③ -> Detokenizer -->
+  <line x1="578" y1="235" x2="590" y2="235" stroke="#08786f" stroke-width="2"/>
+  <polygon points="595 235 588 231 588 239" fill="#08786f"/>
 
   <!-- Right Column: Persistent FastIncrementalDetokenizer STATE (x=596..862, y=88..272) -->
   <rect x="596" y="88" width="266" height="184" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
   <text x="610" y="114" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">常驻流式增量反分词</text>
-  <text x="610" y="137" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FastIncrementalDetokenizer</text>
+  <text x="610" y="137" font-size="14.3" fill="#08786f" font-weight="500" text-anchor="start" font-family="var(--font-mono)">FastIncrementalDetokenizer</text>
   <line x1="610" y1="147" x2="848" y2="147" stroke="#08786f" stroke-width="1" stroke-dasharray="3 2"/>
-  <text x="610" y="170" font-size="14.3" fill="#111315" text-anchor="start">148201 (<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">E7 8A</tspan>) 暂存防乱码</text>
-  <text x="610" y="195" font-size="14.3" fill="#111315" text-anchor="start">+ 135 (<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">87</tspan>) → 吐出「犇」</text>
-  <text x="610" y="220" font-size="14.3" fill="#4e555e" text-anchor="start">EOS 151645 隐字照记 id</text>
+  <text x="610" y="170" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">示意 148201 (<tspan font-family="var(--font-mono)" font-weight="400">E7 8A</tspan>) 暂存</text>
+  <text x="610" y="195" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">+ 135 (<tspan font-family="var(--font-mono)" font-weight="400">87</tspan>) → 吐出「犇」</text>
+  <text x="610" y="220" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">EOS 151645 默认隐字照记 id</text>
   <text x="610" y="254" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">→ SSE 增量推送可见文字</text>
 
   <!-- ==================== 2. ZMQ CROSS-PROCESS BOUNDARY (ZERO CROSSING) ==================== -->
@@ -83,17 +83,17 @@
 
   <rect x="18" y="406" width="406" height="72" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
   <text x="32" y="430" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">④ 调度预算与物理块号配账</text>
-  <text x="32" y="454" font-size="14.3" fill="#4e555e" text-anchor="start">按套模板后完整 prompt_len 计账配块（128/块）</text>
+  <text x="32" y="454" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">按套模板后完整 prompt_len 计账配块（128/块）</text>
 
   <rect x="18" y="494" width="406" height="76" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="32" y="518" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑦ 步末整数判停（<tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#08786f">check_stop</tspan>）</text>
-  <text x="32" y="542" font-size="14.3" fill="#111315" text-anchor="start">核对 eos(151645) / stop_token_ids / max_tokens</text>
-  <text x="32" y="562" font-size="14.3" fill="#4e555e" text-anchor="start">完结当步释块退场，不等前端反分词</text>
+  <text x="32" y="518" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑦ 步末整数判停（<tspan font-family="var(--font-mono)" font-weight="700" fill="#08786f">check_stop</tspan>）</text>
+  <text x="32" y="542" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">核对 eos(151645) / stop_token_ids / max_tokens</text>
+  <text x="32" y="562" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">完结当步释块退场，不等前端反分词</text>
 
   <!-- Inter-process SHM & New ID arrows (x=426..484) -->
   <line x1="426" y1="442" x2="478" y2="442" stroke="#3658d8" stroke-width="2"/>
   <polygon points="484 442 476 438 476 446" fill="#3658d8"/>
-  <text x="454" y="432" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">SHM</text>
+  <text x="454" y="432" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">SHM</text>
 
   <line x1="484" y1="532" x2="432" y2="532" stroke="#08786f" stroke-width="2"/>
   <polygon points="426 532 434 528 434 536" fill="#08786f"/>
@@ -105,13 +105,13 @@
 
   <rect x="486" y="406" width="376" height="72" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
   <text x="500" y="430" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑤ 设备 1D 整数张量准备</text>
-  <text x="500" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">input_buffers: input_ids, positions</text>
+  <text x="500" y="454" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">input_buffers: input_ids, positions</text>
 
   <line x1="674" y1="478" x2="674" y2="488" stroke="#8036a7" stroke-width="1.8"/>
   <polygon points="674 494 670 486 678 486" fill="#8036a7"/>
 
   <rect x="486" y="494" width="376" height="76" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
   <text x="500" y="518" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">⑥ HBM 词表查表、打分与采样</text>
-  <text x="500" y="542" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">双表 2×151,936×4,096 ≈ 2.32 GiB</text>
-  <text x="500" y="562" font-size="14.3" fill="#4e555e" text-anchor="start">编号仅作行索引，选 1 个整数 id 回传</text>
+  <text x="500" y="542" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">双表 <tspan font-family="var(--font-mono)" font-weight="500">2×151,936×4,096×2B ≈ 2.32 GiB</tspan></text>
+  <text x="500" y="562" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">编号仅作行索引，选 1 个整数 id 回传</text>
 </svg>

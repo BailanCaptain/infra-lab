@@ -1,51 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 544" width="880" height="544" role="img" aria-label="两轮四步张量推演（V=6, d=4, L=1, greedy, max_tokens=2）：第 1 轮 Prefill ① 查表 E[0,2] 得 [2,4] → ② 2×2 因果掩码写 KV 槽 0「我」与槽 1「喜欢」并过 MLP（弃 h₀ 取 h₁）→ ③ 乘 W_head 得 logits₁ 选 3「猫」→ ④ 1&lt;2 回送次轮；第 2 轮 Decode ① 仅查 E[3] 得 [1,4] → ② 读旧 KV 并追写槽 2「猫」→ ③ 乘 W_head 得 logits₂ 选 5「。」→ ④ 达上限停机，槽 3 留空（4 词写 3 格 KV）。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 544" width="880" height="544" role="img" aria-label="两轮四步张量推演（V=6, d=4, L=1, greedy, max_tokens=2）：第 1 轮 Prefill ① 查表 E[0,2] 得 [2,4] → ② 2×2 因果掩码写 KV 槽 0「我」与槽 1「喜欢」并过 MLP（弃 h0 取 h1）→ ③ 乘 W_head 得 logits1 选 3「猫」→ ④ 1&lt;2 回送次轮；第 2 轮 Decode ① 仅查 E[3] 得 [1,4] → ② 读旧 KV 并追写槽 2「猫」→ ③ 乘 W_head 得 logits2 选 5「。」→ ④ 达上限停机，槽 3 留空（4 词写 3 格 KV）。" font-family="var(--font-sans)">
   <title>两轮四步张量推演：「我喜欢」→「猫。」（V=6, d=4, L=1, greedy, max_tokens=2；全文 4 词对应 3 格 KV）</title>
   <desc>EngineCore.step 驱动 schedule（维护 num_computed_tokens）与 execute_model；每轮对应正文四件事：① 查表 E、② 前向计算与读写 KV（注意力 + MLP）、③ 按 logits_indices 取末行经 compute_sample_logits 乘 W_head 打分选词、④ check_stop 判停。首轮 1&lt;2 回送 3「猫」进第 2 轮 Decode，次轮选出 5「。」触达 max_tokens=2 停机，槽 3 留空。</desc>
 
   <!-- ==================== 0. HEADER & SPEC STRIP ==================== -->
   <text x="18" y="29" font-size="18" fill="#111315" font-weight="700" text-anchor="start">两轮四步张量推演：「我喜欢」→「猫。」</text>
-  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">V=6 · d=4 · L=1 · greedy · max_tokens=2</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end" font-family="var(--font-mono)">V=6 · d=4 · L=1 · greedy · max_tokens=2</text>
   <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- ==================== 1. ROUND 1: PREFILL ==================== -->
   <text x="18" y="68" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">第 1 轮 · Prefill</text>
-  <text x="154" y="68" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">并行算 2 个提示词位置 · 写 KV 槽 0, 1 · 仅取末行 h₁ 产首词</text>
+  <text x="154" y="68" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">并行算 2 个提示词位置 · 写 KV 槽 0, 1 · 仅取末行 h1 产首词</text>
 
   <!-- Round 1 Stage Headings (① Lookup | ② Attention + MLP | ③ W_head -> logits) -->
-  <text x="18" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① 查表 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#a63860">E[0,2]</tspan></text>
+  <text x="18" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① 查表 <tspan font-family="var(--font-mono)" font-weight="700" fill="#a63860">E[0,2]</tspan></text>
   <text x="270" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">② 2×2 因果掩码</text>
   <text x="427" y="96" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">MLP 隐态</text>
-  <text x="538" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#965600">h₁ × W_head [4,6]</tspan> → <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">logits₁</tspan></text>
+  <text x="538" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ <tspan font-family="var(--font-mono)" font-weight="700" fill="#965600">h1 × W_head [4,6]</tspan> → <tspan font-family="var(--font-mono)" font-weight="700">logits1</tspan></text>
 
   <!-- R1 Stage 1: Input tokens [0|我], [2|喜欢] -> Rose Activation Matrix [2, 4] -->
   <rect x="18" y="124" width="62" height="25" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
-  <text x="29" y="142" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0</text>
+  <text x="29" y="142" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">0</text>
   <line x1="40" y1="128" x2="40" y2="145" stroke="#08786f" stroke-width="1"/>
   <text x="60" y="142" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">我</text>
 
   <rect x="18" y="155" width="62" height="25" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
-  <text x="28" y="173" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+  <text x="28" y="173" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">2</text>
   <line x1="38" y1="159" x2="38" y2="176" stroke="#08786f" stroke-width="1"/>
   <text x="59" y="173" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">喜欢</text>
 
   <!-- Left Rose Row Labels + Input Bracket & Clean [2, 4] Gridded Activation Matrix -->
-  <text x="93" y="142" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">x₀</text>
-  <text x="93" y="172" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">x₁</text>
+  <text x="93" y="142" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x0</text>
+  <text x="93" y="172" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x1</text>
   <path d="M107 123 H103 V181 H107" fill="none" stroke="#a63860" stroke-width="1.6"/>
   <rect x="109" y="123" width="64" height="58" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
   <path d="M125 123 V181 M141 123 V181 M157 123 V181" fill="none" stroke="#a63860" stroke-width="0.85"/>
   <line x1="109" y1="152" x2="173" y2="152" stroke="#a63860" stroke-width="1.3"/>
-  <text x="141" y="203" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">X [2, 4]</text>
+  <text x="141" y="203" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">X [2, 4]</text>
 
   <!-- Arrow R1 S1 -> S2 -->
   <line x1="175" y1="152" x2="198" y2="152" stroke="#111315" stroke-width="2"/>
   <polygon points="204 152 196 148 196 156" fill="#111315"/>
 
   <!-- R1 Stage 2: 2×2 Causal Attention Mask -->
-  <text x="251" y="117" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">k₀</text>
-  <text x="289" y="117" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">k₁</text>
-  <text x="218" y="143" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">q₀</text>
-  <text x="218" y="172" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">q₁</text>
+  <text x="251" y="117" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">k0</text>
+  <text x="289" y="117" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">k1</text>
+  <text x="218" y="143" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">q0</text>
+  <text x="218" y="172" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">q1</text>
 
   <rect x="232" y="123" width="38" height="29" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
   <text x="251" y="143" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">✓</text>
@@ -62,10 +62,10 @@
 
   <!-- R1 Stage 2b: MLP Hidden States (h0 discarded, h1 sliced to W_head) -->
   <rect x="376" y="123" width="102" height="27" fill="none" stroke="#777f89" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="427" y="142" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">h₀ 不送头</text>
+  <text x="427" y="142" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">h0 不送头</text>
 
   <rect x="376" y="156" width="102" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
-  <text x="427" y="175" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">h₁ [1, 4]</text>
+  <text x="427" y="175" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">h1 [1, 4]</text>
 
   <!-- Arrow R1 h1 -> logits1 (Amber weight multiplication) -->
   <line x1="480" y1="170" x2="530" y2="170" stroke="#965600" stroke-width="2"/>
@@ -89,7 +89,7 @@
     <text x="784" y="137" fill="#4e555e" font-weight="600">4看</text>
     <text x="836" y="137" fill="#4e555e" font-weight="600">5。</text>
   </g>
-  <g font-size="14.3" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">
+  <g font-size="14.3" text-anchor="middle" font-family="var(--font-mono)" font-weight="400">
     <text x="563.5" y="169" fill="#111315">−0.4</text>
     <text x="614.5" y="169" fill="#111315">−0.5</text>
     <text x="673" y="169" fill="#111315">0.2</text>
@@ -103,7 +103,7 @@
   <!-- Solid Cobalt KV Write: R1 Attention -> Shared KV Vault Slot 0/1 -->
   <line x1="270" y1="182" x2="270" y2="255" stroke="#3658d8" stroke-width="2"/>
   <polygon points="270 261 266 253 274 253" fill="#3658d8"/>
-  <text x="280" y="210" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">写 K₀,V₀, K₁,V₁</text>
+  <text x="280" y="210" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">写 <tspan font-family="var(--font-mono)" font-weight="700">K0,V0, K1,V1</tspan></text>
 
   <!-- Step ④ Dashed Feedback Bus from 3「猫」 to R2 Input (clean schematic break around x=270) -->
   <path d="M732 182 V228 H278" fill="none" stroke="#4e555e" stroke-width="1.8" stroke-dasharray="6 4"/>
@@ -113,59 +113,59 @@
 
   <!-- ==================== 3. SHARED 4-SLOT KV CACHE VAULT ==================== -->
   <text x="286" y="253" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">共享 KV cache（4 槽 · 仅写前 3 格）</text>
-  <text x="862" y="253" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">prompt_len + completion − 1 = 3</text>
+  <text x="862" y="253" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end" font-family="var(--font-mono)">prompt_len + completion − 1 = 3</text>
 
   <!-- Slot 0: 我 -->
   <rect x="222" y="264" width="148" height="62" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="296" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">槽0 · K₀, V₀</text>
+  <text x="296" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">槽 0 · <tspan font-family="var(--font-mono)" font-weight="700">K0, V0</tspan></text>
   <text x="296" y="314" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle">「我」· 轮 1 写</text>
 
   <!-- Slot 1: 喜欢 -->
   <rect x="386" y="264" width="148" height="62" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="460" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">槽1 · K₁, V₁</text>
+  <text x="460" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">槽 1 · <tspan font-family="var(--font-mono)" font-weight="700">K1, V1</tspan></text>
   <text x="460" y="314" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle">「喜欢」· 轮 1 写</text>
 
   <!-- Slot 2: 猫 (written in Round 2) -->
   <rect x="550" y="264" width="148" height="62" fill="#ebeef9" stroke="#3658d8" stroke-width="1.85"/>
-  <text x="624" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">槽2 · K₂, V₂</text>
+  <text x="624" y="290" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">槽 2 · <tspan font-family="var(--font-mono)" font-weight="700">K2, V2</tspan></text>
   <text x="624" y="314" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">「猫」· 轮 2 追写</text>
 
   <!-- Slot 3: Empty Open-Corner Receiver Slot (#777f89 per DESIGN.md §1.1) -->
   <path d="M726 264 H714 V276 M714 314 V326 H726 M850 264 H862 V276 M862 314 V326 H850" fill="none" stroke="#777f89" stroke-width="1.5"/>
-  <text x="788" y="290" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">槽3 · 空</text>
-  <text x="788" y="314" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">「。」停机不写</text>
+  <text x="788" y="290" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">槽 3 · 空</text>
+  <text x="788" y="314" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">「。」停机不写</text>
 
   <!-- ==================== 4. KV READ / WRITE CORRIDOR FOR ROUND 2 ==================== -->
   <!-- Dashed Cobalt KV Read: Slots 0 & 1 -> Round 2 q2 Attention -->
   <path d="M416 326 V341 H272 V434" fill="none" stroke="#3658d8" stroke-width="1.85" stroke-dasharray="5 3"/>
   <line x1="272" y1="326" x2="272" y2="341" stroke="#3658d8" stroke-width="1.85" stroke-dasharray="5 3"/>
   <polygon points="272 440 268 432 276 432" fill="#3658d8"/>
-  <text x="260" y="362" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">读 K₀,V₀, K₁,V₁</text>
+  <text x="260" y="362" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end">读 <tspan font-family="var(--font-mono)" font-weight="700">K0,V0, K1,V1</tspan></text>
 
   <!-- Solid Cobalt KV Write: Round 2 K2 -> Slot 2 -->
   <path d="M331 441 V362 H624 V333" fill="none" stroke="#3658d8" stroke-width="2"/>
   <polygon points="624 327 620 335 628 335" fill="#3658d8"/>
-  <text x="480" y="382" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">追写 K₂,V₂</text>
+  <text x="480" y="382" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">追写 <tspan font-family="var(--font-mono)" font-weight="700">K2,V2</tspan></text>
 
   <!-- ==================== 5. ROUND 2: DECODE ==================== -->
   <text x="64" y="398" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">第 2 轮 · Decode</text>
 
   <!-- Round 2 Stage Headings -->
-  <text x="64" y="423" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① 仅查 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#a63860">E[3]</tspan></text>
+  <text x="64" y="423" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">① 仅查 <tspan font-family="var(--font-mono)" font-weight="700" fill="#a63860">E[3]</tspan></text>
   <text x="427" y="423" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">MLP 隐态</text>
-  <text x="538" y="423" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#965600">h₂ × W_head [4,6]</tspan> → <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">logits₂</tspan></text>
+  <text x="538" y="423" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ <tspan font-family="var(--font-mono)" font-weight="700" fill="#965600">h2 × W_head [4,6]</tspan> → <tspan font-family="var(--font-mono)" font-weight="700">logits2</tspan></text>
 
   <!-- R2 Stage 1: Input token [3|猫] -> Rose Activation Vector [1, 4] -->
   <rect x="18" y="442" width="62" height="29" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
-  <text x="29" y="462" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+  <text x="29" y="462" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">3</text>
   <line x1="40" y1="446" x2="40" y2="467" stroke="#08786f" stroke-width="1"/>
   <text x="60" y="462" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">猫</text>
 
-  <text x="93" y="462" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">x₂</text>
+  <text x="93" y="462" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x2</text>
   <path d="M107 442 H103 V471 H107" fill="none" stroke="#a63860" stroke-width="1.6"/>
   <rect x="109" y="442" width="64" height="29" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
   <path d="M125 442 V471 M141 442 V471 M157 442 V471" fill="none" stroke="#a63860" stroke-width="0.85"/>
-  <text x="141" y="493" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">X [1, 4]</text>
+  <text x="141" y="493" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">X [1, 4]</text>
   <text x="141" y="515" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">p0, p1 免重算</text>
 
   <!-- Arrow R2 S1 -> S2 -->
@@ -174,15 +174,15 @@
 
   <!-- R2 Stage 2: q2 Attention over K0, K1 (read) + K2 (write) -->
   <rect x="204" y="441" width="30" height="31" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
-  <text x="219" y="462" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">q₂</text>
+  <text x="219" y="462" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">q2</text>
 
   <rect x="236" y="441" width="38" height="31" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="255" y="462" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">K₀</text>
+  <text x="255" y="462" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">K0</text>
   <rect x="274" y="441" width="38" height="31" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="293" y="462" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">K₁</text>
+  <text x="293" y="462" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">K1</text>
   <rect x="312" y="441" width="38" height="31" fill="#ebeef9" stroke="#3658d8" stroke-width="1.85"/>
-  <text x="331" y="462" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">K₂</text>
-  <text x="277" y="493" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">② q₂ 注意力</text>
+  <text x="331" y="462" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">K2</text>
+  <text x="277" y="493" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">② q2 注意力</text>
   <text x="277" y="515" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">读 2 旧 + 写 1 新</text>
 
   <!-- Arrow R2 S2 -> MLP -->
@@ -191,13 +191,13 @@
 
   <!-- R2 Stage 2b: h2 [1, 4] -->
   <rect x="376" y="443" width="102" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
-  <text x="427" y="462" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">h₂ [1, 4]</text>
+  <text x="427" y="462" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">h2 [1, 4]</text>
   <text x="427" y="493" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="middle">单行直出</text>
 
   <!-- Arrow R2 h2 -> logits2 -->
   <line x1="480" y1="456" x2="530" y2="456" stroke="#965600" stroke-width="2"/>
   <polygon points="536 456 528 452 528 460" fill="#965600"/>
-  <text x="507" y="446" font-size="14.3" fill="#965600" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_head</text>
+  <text x="507" y="446" font-size="14.3" fill="#965600" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">W_head</text>
 
   <!-- R2 Stage 3: Amber Weight Rule + 6-Vocab Logits2 Matrix -->
   <line x1="538" y1="433" x2="862" y2="433" stroke="#965600" stroke-width="2"/>
@@ -216,7 +216,7 @@
     <text x="784" y="460" fill="#4e555e" font-weight="600">4看</text>
     <text x="836" y="460" fill="#08786f" font-weight="700">5。</text>
   </g>
-  <g font-size="14.3" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">
+  <g font-size="14.3" text-anchor="middle" font-family="var(--font-mono)" font-weight="400">
     <text x="563.5" y="492" fill="#111315">−0.8</text>
     <text x="614.5" y="492" fill="#111315">−1.3</text>
     <text x="673" y="492" fill="#111315">0.0</text>

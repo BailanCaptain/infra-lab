@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 572" width="880" height="572" role="img" aria-label="Transformer 七站主干与 Dense/MoE 替换点蓝图（880×572 Silicon Monograph v2）：上区为 ① 分词与校验 → ② Embedding [M, H]，经 × L 重复层后出 ⑥ Final Norm + lm_head 切末行打分 → ⑦ 采样判停（Decode 未停仅回送新 1 词至 ②）；下区为 × L 重复层与显式残差直通公路（+）：③ RMSNorm/QKV/RoPE → ④ GQA 注意力 + O_proj（配常驻 HBM KV Cache 读写）→ 残差加 → ⑤ Post-RMSNorm + 前馈网络（Qwen3-8B Dense SwiGLU 与 Qwen3-30B-A3B Sparse MoE 替换点）→ 残差加。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 572" width="880" height="572" role="img" aria-label="Transformer 七站主干与 Dense/MoE 替换点蓝图（880×572 Silicon Monograph v2）：上区为 ① 分词与校验 → ② Embedding [M, H]，经 × L 重复层后出 ⑥ Final Norm + lm_head 切末行打分 → ⑦ 采样判停（Decode 未停仅回送新 1 词至 ②）；下区为 × L 重复层与显式残差直通公路（+）：③ RMSNorm/QKV/RoPE → ④ GQA 注意力 + O_proj（配常驻 HBM KV Cache 读写）→ 残差加 → ⑤ Post-RMSNorm + 前馈网络（Qwen3-8B Dense SwiGLU 与 Qwen3-30B-A3B Sparse MoE 替换点）→ 残差加。" font-family="var(--font-sans)">
   <title>一条请求穿过 Transformer 整座模型七大站：残差主干、KV 读写与 Dense/MoE 替换点</title>
   <desc>主机完成 ① 分词与校验后，设备经 ② Embedding 查表得 [M, H]，穿过 L 层重复主干（Qwen3-8B 36 层 / Qwen3-30B-A3B 48 层），每层由 ③ RMSNorm+QKV+RoPE、④ GQA 注意力读写常驻 HBM KV Cache 与 O_proj 加残差、⑤ Post-RMSNorm + Dense SwiGLU 或 Sparse MoE 加残差组成；末层经 ⑥ Final Norm 与 lm_head 切末行打分、⑦ Sampler 采样与 check_stop 判停，未停时仅送新 1 词回 ② 进入 Decode（M=1）。</desc>
 
   <!-- ==================== 0. HEADER STRIP ==================== -->
   <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">Transformer 七站主干：残差公路与 Dense / MoE 替换点</text>
-  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">Qwen3-8B（36 层）· Qwen3-30B-A3B（48 层）</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">Qwen3-8B（36 层）· Qwen3-30B-A3B（48 层）</text>
   <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- ==================== 1. AUTOREGRESSIVE FEEDBACK RAIL ==================== -->
@@ -16,8 +16,8 @@
   <!-- Station 1: Host Tokenizer -->
   <rect x="18" y="96" width="166" height="92" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.4"/>
   <text x="32" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">① 分词与校验</text>
-  <text x="32" y="146" font-size="14.3" fill="#4e555e" text-anchor="start">Host 模板切号</text>
-  <text x="32" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">IDs [P] / [1]</text>
+  <text x="32" y="146" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">Host 模板切号</text>
+  <text x="32" y="172" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">IDs [P] / [1]</text>
 
   <!-- Arrow ① -> ② -->
   <line x1="186" y1="142" x2="206" y2="142" stroke="#111315" stroke-width="2"/>
@@ -27,20 +27,20 @@
   <path d="M219 96 H214 V188 H219" fill="none" stroke="#a63860" stroke-width="1.6"/>
   <rect x="220" y="96" width="168" height="92" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
   <text x="234" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">② Embedding</text>
-  <text x="234" y="146" font-size="14.3" fill="#a63860" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">V = 151,936</text>
-  <text x="234" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[M, 4096/2048]</text>
+  <text x="234" y="146" font-size="14.3" fill="#a63860" font-weight="500" text-anchor="start" font-family="var(--font-mono)">V = 151,936</text>
+  <text x="234" y="172" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">[M, 4096/2048]</text>
 
   <!-- Center M-row note (borderless) -->
   <text x="438" y="126" font-size="14.3" fill="#4e555e" font-weight="700" text-anchor="middle">每步行数 M</text>
-  <text x="438" y="150" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Prefill: P</text>
-  <text x="438" y="174" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Decode: 1</text>
+  <text x="438" y="150" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">Prefill: P</text>
+  <text x="438" y="174" font-size="14.3" fill="#3658d8" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">Decode: 1</text>
 
   <!-- Station 6: Final Norm + lm_head (amber weight top-bar) -->
   <line x1="488" y1="92" x2="668" y2="92" stroke="#965600" stroke-width="2"/>
   <rect x="488" y="96" width="180" height="92" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
   <text x="502" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">⑥ Norm + lm_head</text>
   <text x="502" y="146" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">仅切末行 [1, H]</text>
-  <text x="502" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">logits [1,151936]</text>
+  <text x="502" y="172" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">logits [1,151936]</text>
 
   <!-- Arrow ⑥ -> ⑦ -->
   <line x1="670" y1="142" x2="690" y2="142" stroke="#111315" stroke-width="2"/>
@@ -50,7 +50,7 @@
   <rect x="698" y="96" width="164" height="92" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
   <text x="712" y="121" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">⑦ 采样与判停</text>
   <text x="712" y="146" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">Sampler 选词号</text>
-  <text x="712" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">check_stop</tspan> 推屏</text>
+  <text x="712" y="172" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start"><tspan font-family="var(--font-mono)" font-weight="500">check_stop</tspan> 推屏</text>
 
   <!-- ==================== 3. VERTICAL BRIDGES INTO / OUT OF ×L BLOCK ==================== -->
   <line x1="302" y1="188" x2="302" y2="230" stroke="#a63860" stroke-width="2"/>
@@ -79,9 +79,9 @@
   <line x1="46" y1="304" x2="218" y2="304" stroke="#965600" stroke-width="2"/>
   <rect x="46" y="308" width="172" height="104" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="60" y="333" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">③ Norm+QKV+RoPE</text>
-  <text x="60" y="357" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">8B: 32Q / 8KV</text>
-  <text x="60" y="380" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">30B: 32Q / 4KV</text>
-  <text x="60" y="403" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">head_dim = 128</text>
+  <text x="60" y="357" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">8B: 32Q / 8KV</text>
+  <text x="60" y="380" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">30B: 32Q / 4KV</text>
+  <text x="60" y="403" font-size="14.3" fill="#965600" font-weight="500" text-anchor="start" font-family="var(--font-mono)">head_dim = 128</text>
 
   <!-- Arrow ③ -> ④ -->
   <line x1="220" y1="358" x2="236" y2="358" stroke="#111315" stroke-width="2"/>
@@ -90,8 +90,8 @@
   <!-- Station 4: GQA Attention + O_proj (x=244..408, y=308..412) -->
   <rect x="244" y="308" width="164" height="104" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
   <text x="258" y="333" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">④ GQA + O_proj</text>
-  <text x="258" y="362" font-size="14.3" fill="#4e555e" text-anchor="start">因果打分与汇合 V</text>
-  <text x="258" y="391" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">O_proj → [M, H]</text>
+  <text x="258" y="362" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">因果打分与汇合 V</text>
+  <text x="258" y="391" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">O_proj → [M, H]</text>
 
   <!-- Arrow ④ -> Residual Add #1 (+) -->
   <line x1="410" y1="358" x2="420" y2="358" stroke="#a63860" stroke-width="2"/>
@@ -110,8 +110,8 @@
   <!-- Resident HBM KV Cache Strip (cobalt) -->
   <rect x="46" y="460" width="388" height="82" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
   <text x="60" y="486" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">每层常驻 HBM KV Cache（Prefill 写 P · Decode 追 1）</text>
-  <text x="60" y="512" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">8B: 144 KiB/tok (36层)</text>
-  <text x="60" y="534" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">30B-A3B: 96 KiB/tok (48层)</text>
+  <text x="60" y="512" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">8B · 36 层 BF16：<tspan fill="#111315" font-family="var(--font-mono)" font-weight="700">144 KiB/tok</tspan></text>
+  <text x="60" y="534" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">30B-A3B · 48 层 BF16：<tspan fill="#111315" font-family="var(--font-mono)" font-weight="700">96 KiB/tok</tspan></text>
 
   <!-- Station 5: Post-RMSNorm + FFN (Dense <-> MoE Swap Frame, x=466..816, y=308..542) -->
   <line x1="452" y1="358" x2="464" y2="358" stroke="#a63860" stroke-width="2"/>
@@ -119,26 +119,26 @@
   <text x="480" y="333" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">⑤ Post-RMSNorm + 前馈（替换点）</text>
 
   <!-- Dense SwiGLU (Qwen3-8B) -->
-  <line x1="478" y1="348" x2="628" y2="348" stroke="#965600" stroke-width="1.8"/>
-  <rect x="478" y="352" width="150" height="176" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="492" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Dense SwiGLU</text>
-  <text x="492" y="402" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">Qwen3-8B</text>
-  <text x="492" y="432" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">4096→12288</text>
-  <text x="492" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">→ 4096</text>
-  <text x="492" y="484" font-size="14.3" fill="#4e555e" text-anchor="start">SiluAndMul</text>
-  <text x="492" y="512" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">激活 8.19B</text>
+  <line x1="476" y1="348" x2="628" y2="348" stroke="#965600" stroke-width="1.8"/>
+  <rect x="476" y="352" width="152" height="176" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="490" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Dense SwiGLU</text>
+  <text x="490" y="402" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">Qwen3-8B</text>
+  <text x="490" y="432" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">4096→12288</text>
+  <text x="490" y="454" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">→ 4096</text>
+  <text x="490" y="484" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start" font-family="var(--font-mono)">SiluAndMul</text>
+  <text x="490" y="512" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="start">全模激活 <tspan fill="#111315" font-weight="700">8.19B</tspan></text>
 
   <!-- Swap symbol between Dense and MoE -->
-  <text x="641" y="446" font-size="16" fill="#8036a7" font-weight="700" text-anchor="middle">↔</text>
+  <text x="640" y="446" font-size="16" fill="#8036a7" font-weight="700" text-anchor="middle">↔</text>
 
   <!-- Sparse MoE (Qwen3-30B-A3B) -->
-  <rect x="654" y="352" width="150" height="176" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35" stroke-dasharray="4 2"/>
-  <text x="668" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Sparse MoE</text>
-  <text x="668" y="402" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">30B-A3B · 128选8</text>
-  <text x="668" y="432" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2048→768</text>
-  <text x="668" y="454" font-size="14.3" fill="#111315" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">→ 2048</text>
-  <text x="668" y="484" font-size="14.3" fill="#4e555e" text-anchor="start">总参 30.53B</text>
-  <text x="668" y="512" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">激活 3.35B</text>
+  <rect x="652" y="352" width="156" height="176" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35" stroke-dasharray="4 2"/>
+  <text x="664" y="378" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">Sparse MoE</text>
+  <text x="664" y="402" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">30B-A3B · 128选8</text>
+  <text x="664" y="432" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">2048→768</text>
+  <text x="664" y="454" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start" font-family="var(--font-mono)">→ 2048</text>
+  <text x="664" y="484" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="start">全模总参 <tspan fill="#111315" font-weight="700">30.53B</tspan></text>
+  <text x="664" y="512" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="start">全模激活 <tspan fill="#111315" font-weight="700">3.35B</tspan></text>
 
   <!-- Arrow ⑤ -> Residual Add #2 (+) -->
   <line x1="816" y1="358" x2="824" y2="358" stroke="#a63860" stroke-width="2"/>
