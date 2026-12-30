@@ -1,5 +1,5 @@
 /* ==========================================================================
-   In-Place Pixel RPG Resident Dialogue & Micro-Interaction HUD
+   In-place artisan insights
    Porcelain Day / Basalt Night semantic tokens exclusively; all text >= 12px.
    ========================================================================== */
 
@@ -19,15 +19,16 @@
   --rpg-y: 0px;
   position: absolute;
   left: 50%;
-  bottom: 96px;
+  bottom: 76px;
   z-index: 30;
-  width: min(472px, calc(100% - 32px));
-  max-height: min(560px, calc(100dvh - 140px));
-  overflow-y: auto;
+  width: min(496px, calc(100% - 32px));
+  max-height: min(640px, calc(100% - 140px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  outline: none;
   overscroll-behavior: contain;
   display: grid;
-  gap: 10px;
-  padding: 13px 15px;
+  padding: 0;
   border-radius: var(--radius-lg, 12px);
   border: 1.5px solid var(--journal-brass-strong, var(--color-line-strong));
   background: color-mix(in srgb, var(--journal-paper, var(--color-surface-elevated)) 96%, transparent);
@@ -58,16 +59,10 @@
 .town-rpg-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-}
-
-.town-rpg-persona {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--journal-brass-soft);
+  background: var(--journal-paper-deep);
 }
 
 .town-rpg-seal {
@@ -93,6 +88,8 @@
 }
 
 .town-rpg-solved-pill {
+  margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -123,162 +120,125 @@
   border-color: var(--journal-brass-strong, var(--color-line-strong));
 }
 
-.town-rpg-speech {
-  margin: 0;
-  font: 520 14.5px / 1.58 var(--font-sans);
-  color: var(--journal-ink, var(--color-ink));
-}
-
-.town-rpg-toy {
-  display: grid;
-  gap: 7px;
-  padding: 10px 11px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--journal-brass-soft, var(--color-line));
-  background: var(--journal-paper-deep, var(--color-surface-sunken));
-}
-
-.town-rpg-toy-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font: 650 12px / 1.35 var(--font-sans);
-  color: var(--journal-ink-muted, var(--color-ink-muted));
-}
-
-.town-rpg-options {
-  display: grid;
-  gap: 6px;
-}
-
-.town-rpg-opt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--journal-brass-strong, var(--color-line-strong));
-  background: var(--journal-paper-card, var(--color-surface));
-  color: var(--journal-ink, var(--color-ink));
-  font: 600 13px / 1.4 var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease;
-}
-
-.town-rpg-opt:is(:hover, :focus-visible) {
-  background: var(--journal-paper, var(--color-surface-elevated));
-  border-color: var(--color-ink);
-}
-
-.town-rpg-opt[aria-pressed="true"] {
-  border-width: 1.5px;
-  border-color: var(--color-kv);
-  background: var(--color-kv-soft);
-  color: var(--color-ink);
-}
-
-.town-rpg-opt[aria-pressed="true"][data-tone="success"],
-.town-rpg-opt[aria-pressed="true"][data-tone="token"] {
-  border-color: var(--color-token);
-  background: var(--color-token-soft);
-}
-
-.town-rpg-opt[aria-pressed="true"][data-tone="danger"] {
-  border-color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.town-rpg-opt-main {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.town-rpg-kbd {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: var(--radius-sm, 4px);
-  border: 1px solid var(--journal-brass-strong, var(--color-line-strong));
-  background: var(--journal-paper-deep, var(--color-surface-sunken));
-  color: var(--journal-ink, var(--color-ink));
-  font: 700 12px / 1 var(--font-mono);
-}
-
-.town-rpg-opt-tag {
-  flex: none;
-  font: 600 12px / 1.3 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--journal-ink-muted, var(--color-ink-muted));
-}
-
-.town-rpg-readout {
-  display: grid;
-  gap: 4px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--journal-brass-soft, var(--color-line));
-  background: var(--journal-paper-card, var(--color-surface));
-}
-
-.town-rpg-readout code {
-  font: 650 12px / 1.45 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--journal-ink, var(--color-ink));
+.town-rpg-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 12px 16px;
   overflow-wrap: anywhere;
 }
 
-.town-rpg-readout[data-tone="success"] code,
-.town-rpg-readout[data-tone="token"] code {
-  color: var(--color-token-ink);
+.town-rpg-speech {
+  margin: 0 0 12px;
+  color: var(--journal-ink-muted);
+  font: 500 14px / 1.6 var(--font-sans);
 }
 
-.town-rpg-readout[data-tone="danger"] code {
-  color: var(--color-danger-ink);
-}
-
-.town-rpg-feedback {
+.town-rpg-takeaway h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  font: 500 12.5px / 1.5 var(--font-sans);
-  color: var(--journal-ink-muted, var(--color-ink-muted));
+  color: var(--journal-ink);
+  font: 750 16px / 1.4 var(--font-sans);
 }
 
-.town-rpg-takeaway {
-  display: grid;
-  gap: 4px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md, 8px);
-  border-left: 3px solid var(--color-token);
-  background: color-mix(
-    in srgb,
-    var(--color-token-soft) 58%,
-    var(--journal-paper-card, var(--color-surface))
-  );
+.town-rpg-takeaway h2 svg,
+.town-rpg-takeaway h2 span {
+  color: var(--journal-walnut);
+}
+
+.town-rpg-takeaway h2 span {
+  padding-left: 9px;
+  margin-left: 3px;
+  border-left: 1px solid var(--journal-brass-strong);
+  font: 650 14px / 1.35 var(--font-sans);
 }
 
 .town-rpg-takeaway p {
-  margin: 0;
-  font: 550 12.5px / 1.52 var(--font-sans);
-  color: var(--journal-ink, var(--color-ink));
+  margin: 5px 0 10px;
+  font: 540 14px / 1.65 var(--font-sans);
 }
 
-.town-rpg-takeaway code {
-  font: 600 12px / 1.4 var(--font-mono);
+.town-rpg-ledger {
+  display: grid;
+  margin: 0;
+  background: var(--journal-paper-card);
+  border: 1px solid var(--journal-brass-strong);
+  border-radius: 8px 8px 0 0;
+}
+
+.town-rpg-ledger[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.town-rpg-ledger > div {
+  min-width: 0;
+  padding: 9px 12px;
+}
+
+.town-rpg-ledger[data-columns="2"] > div + div {
+  border-left: 1px solid var(--journal-brass-soft);
+}
+
+.town-rpg-ledger[data-columns="1"] > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 28%) 1fr;
+  gap: 8px;
+}
+
+.town-rpg-ledger[data-columns="1"] > div + div {
+  border-top: 1px solid var(--journal-brass-soft);
+}
+
+.town-rpg-ledger dt {
+  font: 700 13px / 1.55 var(--font-sans);
+}
+
+.town-rpg-ledger dd {
+  margin: 0;
+  color: var(--journal-ink-muted);
+  font: 500 13px / 1.5 var(--font-sans);
+}
+
+.town-rpg-body code {
+  display: block;
+  font: 600 12.5px / 1.55 var(--font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--journal-ink-muted, var(--color-ink-muted));
+}
+
+.town-rpg-ledger code {
+  margin: 1px 0 3px;
+  color: var(--color-token-ink);
+}
+
+.town-rpg-formula {
+  padding: 8px 12px;
+  background: var(--journal-paper-deep);
+  border: 1px solid var(--journal-brass-strong);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+}
+
+.town-rpg-section {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  font: 650 13px / 1.5 var(--font-sans);
+  color: var(--journal-walnut);
+  text-decoration: underline;
+  text-decoration-color: var(--journal-brass-strong);
+  text-underline-offset: 3px;
+}
+
+.town-rpg-card svg {
+  flex: none;
 }
 
 .town-rpg-related {
+  margin-top: 7px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -294,7 +254,8 @@
   border: 1px solid var(--journal-brass-soft, var(--color-line));
   background: var(--journal-paper-card, var(--color-surface));
   color: var(--journal-ink-muted, var(--color-ink-muted));
-  font: 600 12px / 1.3 var(--font-mono);
+  font: 550 12px / 1.45 var(--font-sans);
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
@@ -305,6 +266,9 @@
 }
 
 .town-rpg-actions {
+  border-top: 1px solid var(--journal-brass-soft);
+  padding: 11px 16px;
+  background: var(--journal-paper);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -312,11 +276,12 @@
 }
 
 .town-rpg-btn {
+  flex: 1 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 32px;
+  height: 36px;
   padding: 0 11px;
   border-radius: var(--radius-md, 8px);
   border: 1px solid var(--journal-brass-strong, var(--color-line-strong));
@@ -332,6 +297,7 @@
 }
 
 .town-rpg-btn--primary {
+  flex-grow: 2;
   border-color: transparent;
   background: var(--journal-walnut, var(--color-ink));
   color: var(--journal-walnut-ink, var(--color-ink-inverse));

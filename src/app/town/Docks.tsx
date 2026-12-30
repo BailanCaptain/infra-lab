@@ -4,6 +4,7 @@ import {
   Check,
   ChevronRight,
   Lock,
+  MessageSquare,
   Microscope,
   Pin,
   Play,
@@ -29,6 +30,7 @@ import {
 import { LessonPanel } from "./LessonPanel";
 import { Article, Citations, IndexButton, Library, sourceFor, Transfer } from "./Library";
 import { activeChapterFor, type Guided, studies, type TourState } from "./tour";
+import "./town-practice.css";
 
 export function WikiLink({ id, label }: { id: string; label: string }) {
   return (
@@ -146,107 +148,112 @@ function Evidence({
   tour,
   learningIntent,
 }: Guided & { learningIntent?: LabLearningIntentV1 | null | undefined }) {
-  const site = s.pin!;
+  const pin = s.pin!;
+  const site = siteOf(pin);
   const chapter = chapterAt(site.chapter);
-  const linkedPage = sourceFor(site);
-  const wikiId = linkedPage?.id ?? siteOf(site).id;
-  const wikiTo = wikiBackLink(wikiId, learningIntent);
+  const linkedPage = sourceFor(pin);
+  const reading = inspectReading(pin, tour.projection?.time ?? 0, studies(s)[0], linkedPage);
+  const court = courtName(site.chapter);
+  const isCourt = site.kind === "court";
+  const artisan = anchorForChapter(site.chapter);
 
-  if (site.kind === "anchor") {
-    return (
-      <div className="town-journal-stack">
-        <div className="town-plaque-header">
-          <span className="town-plaque-medal">
-            第 {chapter.act} 幕 · #{String(site.chapter).padStart(2, "0")}
-          </span>
-          <span className="town-plaque-court">{signs[siteOf(site).kind]}</span>
+  return (
+    <div className="town-journal-stack">
+      <div className="town-plaque-header">
+        <span className="town-plaque-medal">
+          第 {chapter.act} 幕 · #{String(site.chapter).padStart(2, "0")} {court}
+        </span>
+        <span className="town-plaque-court">{isCourt ? actNames[chapter.act - 1] : signs[site.kind]}</span>
+      </div>
+      {isCourt ? (
+        <section className="town-analogy-card" aria-label="眼前溪谷机关与大模型推理机制对照">
+          <div className="town-analogy-grid">
+            <div className="town-analogy-col">
+              <span className="town-analogy-kicker">眼前溪谷机关</span>
+              <strong>{reading.label}</strong>
+            </div>
+            <span className="town-analogy-bridge" aria-hidden="true">
+              ↔
+            </span>
+            <div className="town-analogy-col">
+              <span className="town-analogy-kicker">大模型推理机制</span>
+              <strong>{chapter.shortTitle ?? chapter.title.split("：")[0]}</strong>
+            </div>
+          </div>
+          <p className="town-analogy-fact">{reading.fact}</p>
+        </section>
+      ) : (
+        <div className="town-archive-intro">
+          <h2>{reading.label}</h2>
+          <p>{reading.fact}</p>
         </div>
-        <Article tour={tour} s={s} compact learningIntent={learningIntent} />
+      )}
+
+      <div className="town-workshop-links">
+        <Transfer site={site} learningIntent={learningIntent} />
         <div className="town-evidence-actions">
           <button
             type="button"
-            className="town-action town-action-primary"
-            onClick={() => tour.visit(site.chapter, true)}
+            className="town-action town-action-secondary"
+            onClick={() => tour.openNpc(artisan.id, site.chapter)}
           >
-            <Play size={14} />
-            原地看动画
+            <MessageSquare size={14} />
+            {artisan.name}的知识点
           </button>
-          <Link className="town-action town-action-ghost" to={wikiTo}>
+          <Link className="town-action town-action-ghost" to={wikiBackLink(site.id, learningIntent)}>
             <BookOpen size={14} />
             完整词条
           </Link>
         </div>
       </div>
-    );
-  }
-
-  const reading = inspectReading(site, tour.projection?.time ?? 0, studies(s)[0], linkedPage);
-  const court = courtName(site.chapter);
-  const mechanismTitle = chapter.shortTitle ?? chapter.title.split("：")[0] ?? chapter.title;
-
-  return (
-    <div className="town-journal-stack">
-      {/* ① 幕章铜铭牌头 */}
-      <div className="town-plaque-header">
-        <span className="town-plaque-medal">
-          第 {chapter.act} 幕 · #{String(site.chapter).padStart(2, "0")} {court}
-        </span>
-        <span className="town-plaque-court">{actNames[chapter.act - 1]}</span>
-      </div>
-      <h2 className="town-journal-title">{reading.label}</h2>
-
-      {/* ② 眼前溪谷机关 ↔ 大模型推理机制直觉对照卡 */}
-      <section className="town-analogy-card" aria-label="眼前溪谷机关与大模型推理机制对照">
-        <div className="town-analogy-grid">
-          <div className="town-analogy-col">
-            <span className="town-analogy-kicker">眼前溪谷机关</span>
-            <strong>{court}</strong>
-          </div>
-          <span className="town-analogy-bridge" aria-hidden="true">
-            ↔
-          </span>
-          <div className="town-analogy-col">
-            <span className="town-analogy-kicker">大模型推理机制</span>
-            <strong>{mechanismTitle}</strong>
-          </div>
+      <section className="town-workshop-chapters">
+        <div>
+          <h3>本幕章节与匠人</h3>
+          <button type="button" onClick={() => tour.visit(site.chapter, true)}>
+            <Play size={13} />
+            原地看动画
+          </button>
         </div>
-        <p className="town-analogy-fact">{reading.fact}</p>
+        <nav aria-label="本幕匠人知识点">
+          {actAt(chapter.act).stops.map((stop) => {
+            const npc = anchorForChapter(stop.num);
+            const completed = isChapterCompleted(s.progression, stop.num);
+            return (
+              <button
+                type="button"
+                key={stop.id}
+                title={stop.title}
+                aria-current={stop.num === site.chapter ? "location" : undefined}
+                onClick={() => tour.openNpc(npc.id, stop.num)}
+              >
+                <span>
+                  #{String(stop.num).padStart(2, "0")} · {npc.name}
+                  {completed && <Check size={13} aria-label="已研习" />}
+                </span>
+                {stop.shortTitle ?? stop.title.split("：")[0]}
+              </button>
+            );
+          })}
+        </nav>
       </section>
-
-      {/* ③ 实时探针读数与紧凑公式/源码溯源 */}
-      <section className="town-probe-meter" aria-label="实时探针读数与源码溯源">
-        <div className="town-meter-head">
-          <span className="town-meter-dot" aria-hidden="true" />
-          <span>实时探针读数</span>
-        </div>
-        <code className="town-meter-value">{reading.value}</code>
-        <div className="town-meter-formula">
-          <span className="town-meter-formula-label">
-            <Sparkles size={13} />
-            推演公式与源码依据
-          </span>
-          <p>{reading.formula}</p>
-          <Citations id={reading.source} mini />
-        </div>
-      </section>
-
-      {/* ④ 一体式双联动作钮 */}
-      <div className="town-evidence-actions">
-        <button
-          type="button"
-          className="town-action town-action-primary"
-          onClick={() => tour.visit(site.chapter, true)}
-        >
-          <Play size={14} />
-          原地看动画
-        </button>
-        <Link className="town-action town-action-ghost" to={wikiTo}>
-          <BookOpen size={14} />
-          完整词条
-        </Link>
-      </div>
-
-      <Article s={s} tour={tour} compact learningIntent={learningIntent} />
+      {isCourt && (
+        <section className="town-probe-meter" aria-label="实时探针读数与源码溯源">
+          <div className="town-meter-head">
+            <span className="town-meter-dot" aria-hidden="true" />
+            <span>实时探针读数</span>
+          </div>
+          <code className="town-meter-value">{reading.value}</code>
+          <div className="town-meter-formula">
+            <span className="town-meter-formula-label">
+              <Sparkles size={13} />
+              推演公式与源码依据
+            </span>
+            <p>{reading.formula}</p>
+            <Citations id={reading.source} mini />
+          </div>
+        </section>
+      )}
+      <Article s={s} tour={tour} />
     </div>
   );
 }
@@ -326,7 +333,9 @@ export function Docks({
         {s.panel === "probe" && s.pin && <Evidence s={s} tour={tour} learningIntent={learningIntent} />}
         {s.panel === "details" && (s.mode === "lesson" ? <LessonDetails s={s} /> : <MainDetails s={s} />)}
         {s.panel === "experiment" && <LessonPanel tour={tour} s={s} />}
-        {s.panel !== "contents" && s.panel !== "index" && <Transfer s={s} learningIntent={learningIntent} />}
+        {(s.panel === "details" || s.panel === "experiment") && (
+          <Transfer s={s} learningIntent={learningIntent} />
+        )}
       </div>
     </aside>
   );

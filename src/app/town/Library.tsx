@@ -1,12 +1,4 @@
-import {
-  ArrowUpRight,
-  ChevronRight,
-  Footprints,
-  ListFilter,
-  MapPin,
-  Search,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ArrowUpRight, ChevronRight, Footprints, ListFilter, MapPin, Microscope, Search } from "lucide-react";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import {
@@ -19,13 +11,12 @@ import {
   siteOf,
   sites,
 } from "../../content/town/catalogue";
-import { courtName } from "../../content/town/courts";
-import { type WorkshopLinkOverrides, workshopLink } from "../../content/town/handoff";
+import { sitePracticeDestination } from "../../content/town/handoff";
 import { lessonSites } from "../../content/town/lessons";
 import { sourceHref, sourceLabel, sourcesFor } from "../../content/town/sources";
 import { ensurePageEvidence, getPageEvidence, getReaderState, subscribeReader } from "../../content/wiki";
 import type { EvidenceEntry } from "../../content/wiki/evidence-schema";
-import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
+import type { LabLearningIntentV1 } from "../../content/wiki/labLearningIntent";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { Probe } from "../../viz2d/town/probe";
 import { activeChapterFor, type Guided, type TourState } from "./tour";
@@ -184,30 +175,18 @@ export const Citations = memo(function Citations({ id, mini = false }: { id: str
     </div>
   );
 });
-export function Article({
-  s,
-  tour,
-  compact = false,
-  learningIntent,
-}: Guided & { compact?: boolean; learningIntent?: LabLearningIntentV1 | null | undefined }) {
+export function Article({ s, tour }: Guided) {
   const pin = s.pin!;
   const site = siteOf(pin);
   const page = sourceFor(pin);
   if (!page) return <p role="alert">当前知识库版本未收录此页。</p>;
   return (
     <section data-node={site.id} data-kind={site.kind} className="town-article">
-      {!compact && (
-        <p className="town-scope">
-          {signs[site.kind]}　·　#{site.chapter} {courtName(site.chapter)}
-        </p>
-      )}
-      <h2>{pageDisplayTitle(page)}</h2>
-      <p>{page.summary}</p>
-      {!compact && (
-        <Link className="town-link" to={wikiBackLink(page.id, learningIntent)}>
-          打开知识库正文
-          <ArrowUpRight size={15} />
-        </Link>
+      {site.kind === "court" && (
+        <>
+          <h2>{pageDisplayTitle(page)}</h2>
+          <p>{page.summary}</p>
+        </>
       )}
       <div className="town-actions">
         <button type="button" onClick={() => tour.walk(site)}>
@@ -226,41 +205,48 @@ export function Article({
   );
 }
 
+type PracticeProps = { learningIntent?: LabLearningIntentV1 | null | undefined } & (
+  | { s: TourState; site?: never }
+  | { site: Site; s?: never }
+);
+
 export function Transfer({
   s,
   site: siteProp,
   learningIntent,
-}: {
-  s?: TourState;
-  site?: Site;
-  learningIntent?: LabLearningIntentV1 | null | undefined;
-}) {
+  inline = false,
+}: PracticeProps & { inline?: boolean }) {
   const lesson = s && s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
   const site =
-    siteProp ?? (s?.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : activeChapterFor(s!)));
-  const overrides: WorkshopLinkOverrides | undefined =
-    learningIntent && learningIntent.pageId === site.id
-      ? {
-          version: learningIntent.targetVersion,
-          ...(learningIntent.presetId ? { preset: learningIntent.presetId } : {}),
-        }
-      : undefined;
-  const url = workshopLink(site, lesson, overrides);
-  const p = new URLSearchParams(url.split("?")[1]);
-  const connector = p.get("connector");
+    siteProp ?? (s.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : activeChapterFor(s)));
+  const intent = learningIntent?.pageId === site.id ? learningIntent : undefined;
+  const { href, label } = sitePracticeDestination(
+    site,
+    intent
+      ? { version: intent.targetVersion, ...(intent.presetId ? { preset: intent.presetId } : {}) }
+      : undefined,
+    lesson,
+  );
+  const link = (
+    <a className={inline ? "town-rpg-btn town-rpg-btn--primary" : "town-link"} href={href}>
+      <Microscope size={15} />
+      {label}
+      <ArrowUpRight size={14} />
+    </a>
+  );
+  if (inline) return link;
+  const params = new URLSearchParams(href.split("?")[1]);
   return (
     <section className="town-transfer">
-      <a className="town-link" href={url}>
-        <SlidersHorizontal size={15} />
-        带参打开推理工作台
-        <ArrowUpRight size={14} />
-      </a>
-      <small>
-        {p.get("preset")}　·　
-        {p.get("topology") === "pd"
-          ? `1P ${p.get("dCount")}D${connector ? ` · ${connector}` : ""}`
-          : `TP ${p.get("tp")} / PP ${p.get("pp")} / DP ${p.get("dp")}`}
-      </small>
+      {link}
+      {params.has("stage") && (
+        <small>
+          {params.get("preset")} ·{" "}
+          {params.get("topology") === "pd"
+            ? `1P ${params.get("dCount")}D · ${params.get("connector")}`
+            : `TP ${params.get("tp")} / PP ${params.get("pp")} / DP ${params.get("dp")}`}
+        </small>
+      )}
       {lesson && (
         <p className="town-scope">
           沿用可部署的模型预设。

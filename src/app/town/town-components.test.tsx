@@ -4,12 +4,13 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { mainSite, siteAt } from "../../content/town/catalogue";
 import { GUILD_PAVILION_LORE, guildSlotForPage } from "../../content/town/guildPavilions";
-import { workshopLink } from "../../content/town/handoff";
+import { sitePracticeDestination, workshopLink } from "../../content/town/handoff";
+import { insightSections } from "../../content/town/insightSections";
 import { lessonNames, lessonSites } from "../../content/town/lessons";
-import { stationById } from "../../content/town/npcCatalog";
+import { NPC_STATIONS, stationById } from "../../content/town/npcCatalog";
+import { headingSlug } from "../../content/wiki/anchors";
 import { wikiBackLink } from "../../content/wiki/labLearningIntent";
 import { shotSeconds } from "../../sim/town/demonstration";
-import { createRpgSession, stepRpgStation } from "../../sim/town/rpgStation";
 import { defaults } from "../../sim/town/samples";
 import { instrumentViews } from "../../sim/town/world";
 import type { TownStage } from "../../viz2d/town/stage";
@@ -90,6 +91,78 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     }
   });
 
+  it("查看建筑保留未研习进度，共用匠人的两座工位分别进入运行和显存实验", () => {
+    const tour = new Tour(initial());
+    tour.setFreeRoam(true);
+    for (const chapter of [13, 14]) {
+      tour.showBuilding(chapter);
+      const state = tour.get();
+      const html = renderInRouter(createElement(Docks, { tour, s: state }));
+      expect(state.progression.completedChapters).toHaveLength(0);
+      expect(state.activeNpcId).toBeNull();
+      expect(html).toContain("本幕章节与匠人");
+      expect(html).toContain("town-analogy-fact");
+      expect(html).toContain("town-meter-formula");
+      expect(html).toContain(chapter === 13 ? "stage=live" : "stage=deploy");
+      expect(html).toContain(`fromPage=${mainSite(chapter).id}`);
+    }
+  });
+
+  it("同篇异常档案的预设、版本与回读锚点在建筑、人物、藏书亭保持一致，跨篇不串参", () => {
+    const learningIntent = {
+      version: 1,
+      pageId: "tensor-parallel",
+      targetVersion: "main",
+      anchor: "切开以后要付的代价",
+      caseId: "tp4-allreduce",
+      presetId: "qwen3-32b",
+    } as const;
+    const tour = new Tour(initial());
+    tour.setFreeRoam(true);
+    tour.showBuilding(31);
+    const building = () => renderInRouter(createElement(Docks, { tour, s: tour.get(), learningIntent }));
+    const npc = renderInRouter(
+      createElement(RpgDialogueHud, { stationId: "npc-a7-tp", onClose: vi.fn(), learningIntent }),
+    );
+    const shelf = renderInRouter(
+      createElement(GuildPavilionDrawer, {
+        open: true,
+        pavilionId: "G7",
+        initialPageId: learningIntent.pageId,
+        onClose: vi.fn(),
+        learningIntent,
+      }),
+    );
+    for (const html of [building(), npc, shelf]) {
+      expect(html).toContain("version=main&amp;preset=qwen3-32b");
+      expect(html).toContain("stage=deploy");
+      expect(html).toContain(wikiBackLink(learningIntent.pageId, learningIntent));
+    }
+    tour.showBuilding(30);
+    expect(building()).not.toContain("preset=qwen3-32b");
+    expect(building()).toContain("stage=live");
+  });
+
+  it("每位匠人及支线一次呈现全部算例、公式和关联小节，合站跟随实际入口章", () => {
+    for (const station of NPC_STATIONS) {
+      for (const chapter of station.spineChapters.length ? station.spineChapters : [station.primaryChapter]) {
+        const site = station.spineChapters.length ? mainSite(chapter) : siteAt(station.primaryWikiId)!;
+        const html = renderInRouter(
+          createElement(RpgDialogueHud, { station, chapter, onClose: vi.fn(), onOpenPavilion: vi.fn() }),
+        );
+        expect(html, station.id).toContain("推理小知识点");
+        expect(html).toContain("已研习");
+        expect(html).toContain('class="town-rpg-formula"');
+        expect(html).toContain(
+          `href="/wiki/${site.id}#${encodeURIComponent(headingSlug(insightSections[site.id]!))}"`,
+        );
+        expect(html).toContain(sitePracticeDestination(site).href.replaceAll("&", "&amp;"));
+        expect(html).not.toMatch(/rpg-opt|键 1|aria-pressed|选择定界/);
+        expect(html.match(/<dt>/g)).toHaveLength(station.comparisons.length);
+      }
+    }
+  });
+
   it("RpgDialogueHud displays human-readable page titles instead of raw hashed param slugs and renders all related chips (P2-7)", () => {
     // npc-a6-flash has hashed param slugs (`enable-mlapo-e6204d2b22cd`, `weight-nz-mode-b9cf06865b95`)
     const flash = stationById("npc-a6-flash")!;
@@ -135,8 +208,8 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     expect(html).toContain("西湾铜坊藏书亭");
     expect(html).not.toContain("东坡铜坊");
     expect(html).not.toContain("东岭铜坊");
-    // P2-01: GuildPavilionDrawer exposes <Transfer> workbench handoff for archived pages
-    expect(html).toContain("带参打开推理工作台");
+    expect(html).toContain('class="town-transfer"');
+    expect(html).not.toContain("带参打开推理工作台");
   });
 
   it("回归锁死 P1-05/P2-02/P2-03/P2-06/P2-07/P2-09/P2-12/P2-13/P3-01/P3-07 跨层与交互契约", () => {
@@ -164,36 +237,25 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     expect(closedBench).not.toContain("load.qps=");
     expect(closedBench).toContain("load.concurrency=4");
 
-    // P2-07: RPG tuned values (#20 batchTokens=1024/16384 -> stage=live, #37 u=0.85 -> deploy, #04 -> /model step=4)
+    // Read-only examples launch a reproducible baseline.
     const loom = stationById("npc-a1-loom")!;
     const loomHtml = renderInRouter(createElement(RpgDialogueHud, { station: loom, onClose: vi.fn() }));
     expect(loomHtml).toContain("模型计算演示");
     expect(loomHtml).toContain("#/model?");
-    expect(loomHtml).toContain("step=4");
+    expect(loomHtml).toContain("step=10");
     expect(loomHtml).toContain("fromPage=matmul-and-weights");
 
     const op = stationById("npc-a5-operator")!;
-    const opSession = stepRpgStation(op.mechanic, createRpgSession(op.id, op.mechanic), {
-      type: "select",
-      index: 1,
-    }).state;
-    const opHtml = renderInRouter(
-      createElement(RpgDialogueHud, { station: op, session: opSession, onClose: vi.fn() }),
-    );
-    expect(opHtml).toContain("batchTokens=1024");
+    const opHtml = renderInRouter(createElement(RpgDialogueHud, { station: op, onClose: vi.fn() }));
+    expect(opHtml).toContain("batchTokens=256");
     expect(opHtml).toContain("stage=live");
     expect(opHtml).toContain("运行性能仿真");
 
     const harbor = stationById("npc-a8-harbormaster")!;
-    const harborSession = stepRpgStation(harbor.mechanic, createRpgSession(harbor.id, harbor.mechanic), {
-      type: "select",
-      index: 1,
-    }).state;
-    const harborHtml = renderInRouter(
-      createElement(RpgDialogueHud, { station: harbor, session: harborSession, onClose: vi.fn() }),
-    );
-    expect(harborHtml).toContain("u=0.85");
-    expect(harborHtml).toContain("部署与显存试算");
+    const harborHtml = renderInRouter(createElement(RpgDialogueHud, { station: harbor, onClose: vi.fn() }));
+    expect(harborHtml).toContain("u=0.92");
+    expect(harborHtml).toContain("stage=deploy");
+    expect(harborHtml).toContain("显存与部署试算");
 
     // P1-05: wikiBackLink preserves ?ver= & #anchor on matching pageId
     expect(
@@ -205,18 +267,6 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
         caseId: "tp4-allreduce",
       }),
     ).toBe(`/wiki/tensor-parallel?ver=v0.34.0#${encodeURIComponent("切开以后要付的代价")}`);
-
-    // P3-01: Pin-routing solved latch retains solved=true while coloring wrong option danger
-    const patcher = stationById("npc-a5-patcher")!;
-    const sSolved = stepRpgStation(patcher.mechanic, createRpgSession(patcher.id, patcher.mechanic), {
-      type: "select",
-      index: 1,
-    });
-    expect(sSolved.solved).toBe(true);
-    expect(sSolved.tone).toBe("success");
-    const sWrongAfter = stepRpgStation(patcher.mechanic, sSolved.state, { type: "select", index: 0 });
-    expect(sWrongAfter.solved).toBe(true);
-    expect(sWrongAfter.tone).toBe("danger");
 
     // P2-03, P2-09, P2-12, P2-13: Tour contracts
     const tour = new Tour({ ...initial() });
@@ -237,14 +287,12 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
       frameEnclave,
     } as unknown as TownStage;
 
-    // P2-12: Same-act visible NPC (#02) quiz completion persists even when unlockedChapter === 1
+    // P2-12: Same-act visible NPC (#02) immediate completion persists even when unlockedChapter === 1
     tour.openNpc("npc-a1-carver");
-    tour.stepRpg({ type: "select", index: 1 });
     expect(tour.get().progression.completedChapters).toContain(2);
     expect(tour.get().progression.unlockedChapter).toBe(1);
     // Completing #01 afterwards smoothly advances unlockedChapter past already-completed #02 to #03!
     tour.openNpc("npc-a1-courier");
-    tour.stepRpg({ type: "select", index: 1 });
     expect(tour.get().progression.completedChapters).toEqual([1, 2]);
     expect(tour.get().progression.unlockedChapter).toBe(3);
 
