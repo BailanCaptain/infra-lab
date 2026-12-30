@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 608" width="880" height="608" role="img" aria-label="Model Runner 架构对照账本：按状态驻留、缓冲与块表、步间重叠与模块边界四个水平阶段，并排对比左侧传统逐帧拼装设计与右侧 v0.34.0 默认唯一的 MRV2 常驻架构（AscendRequestState 固定行与 idx_mapping 异步索引上传、AscendInputBuffers 固定地址与 query_start_loc +2 FIA 尾格、AscendBlockTables 与 2 MiB 共享 KV 底板、CPU 与 NPU 步间重叠，以及 AscendPCPManager 与 AscendEPLBController 等模块化边界）。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 608" width="880" height="608" role="img" aria-label="Model Runner 架构对照账本：按状态驻留、缓冲与块表、步间重叠与模块边界四个水平阶段，并排对比左侧传统逐帧拼装设计与右侧 v0.34.0 默认唯一的 MRV2 常驻架构（AscendRequestState 固定行与 idx_mapping 异步索引上传、AscendInputBuffers 固定地址与 query_start_loc +2 FIA 尾格、AscendBlockTables 与 2 MiB 共享 KV 底板、CPU 与 NPU 步间重叠，以及 AscendPCPManager 与 AscendEPLBController 等模块化边界）。" font-family="var(--font-sans)">
   <title>Model Runner V2 的常驻设备缓冲</title>
   <desc>Model Runner V2 是 v0.34.0 普通生成唯一的默认执行架构。左侧逐帧拼装仅作设计对照，右侧展示固定请求行、异步索引上传、常驻输入缓冲与分组块表。</desc>
 
@@ -23,7 +23,7 @@
   <!-- ==================== ROW 1: 01 STATE RESIDENCY (y=86..204) ==================== -->
   <text x="18" y="114" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">01</text>
   <text x="18" y="138" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">状态驻留</text>
-  <text x="18" y="162" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">换序与同步</text>
+  <text x="18" y="162" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">换序与同步</text>
 
   <!-- Left R1: V1 CPU Rebuild -->
   <rect x="122" y="88" width="160" height="44" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.35" stroke-dasharray="4 3"/>
@@ -32,17 +32,17 @@
   <polygon points="316 110 308 106 308 114" fill="#b54237"/>
   <rect x="318" y="88" width="154" height="44" rx="4" fill="#efece6" stroke="#b54237" stroke-width="1.3"/>
   <text x="395" y="115" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle">每步全量 H2D</text>
-  <text x="122" y="158" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">请求换序需在主机搬动整行历史</text>
+  <text x="122" y="158" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">请求换序需在主机搬动整行历史</text>
   <text x="122" y="182" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">每帧重新组装编号、位置与长度</text>
 
   <!-- Right R1: MRV2 Fixed Row + idx_mapping -->
   <rect x="494" y="88" width="144" height="44" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
-  <text x="566" y="115" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行2:C · 行7:A</text>
+  <text x="566" y="115" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">行2:C · 行7:A</text>
   <line x1="638" y1="110" x2="660" y2="110" stroke="#08786f" stroke-width="2"/>
   <polygon points="666 110 658 106 658 114" fill="#08786f"/>
   <rect x="668" y="88" width="194" height="44" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="765" y="115" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">idx_mapping=[2,7]</text>
-  <text x="494" y="158" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendRequestState (UVA) · async_copy</text>
+  <text x="765" y="115" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">idx_mapping=[2,7]</text>
+  <text x="494" y="158" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">AscendRequestState (UVA) · async_copy</text>
   <text x="494" y="182" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">固定行不搬家 · num_computed 零拷贝视图</text>
 
   <line x1="18" y1="202" x2="862" y2="202" stroke="#b9bec5" stroke-width="1"/>
@@ -50,20 +50,20 @@
   <!-- ==================== ROW 2: 02 BUFFERS & BLOCK TABLES (y=212..334) ==================== -->
   <text x="18" y="242" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">02</text>
   <text x="18" y="266" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">缓冲块表</text>
-  <text x="18" y="290" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">显存与图址</text>
+  <text x="18" y="290" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">显存与图址</text>
 
   <!-- Left R2: V1 Per-Step Pack -->
   <rect x="122" y="218" width="350" height="44" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.35" stroke-dasharray="4 3"/>
   <text x="297" y="245" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle">逐帧重拼输入张量与整批块表</text>
-  <text x="122" y="288" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">每步分配/拷入全表，CPU 组批开销高</text>
+  <text x="122" y="288" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">每步分配/拷入全表，CPU 组批开销高</text>
   <text x="122" y="314" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">地址易变 · 难以直接复用于整图回放</text>
 
   <!-- Right R2: MRV2 AscendInputBuffers + FIA +2 + AscendBlockTables -->
   <rect x="494" y="218" width="234" height="44" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="611" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">query_start_loc[上限]</text>
+  <text x="611" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">query_start_loc[上限]</text>
   <rect x="734" y="218" width="128" height="44" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.55"/>
   <text x="798" y="245" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">+2 FIA 尾格</text>
-  <text x="494" y="288" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendInputBuffers · seq_lens_cpu</text>
+  <text x="494" y="288" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">AscendInputBuffers · seq_lens_cpu</text>
   <text x="494" y="314" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">AscendBlockTables 增量 · 2 MiB 共池底板</text>
 
   <line x1="18" y1="334" x2="862" y2="334" stroke="#b9bec5" stroke-width="1"/>
@@ -71,7 +71,7 @@
   <!-- ==================== ROW 3: 03 STEP OVERLAP & ASYNC PREP (y=344..464) ==================== -->
   <text x="18" y="374" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">03</text>
   <text x="18" y="398" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">步间重叠</text>
-  <text x="18" y="422" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">流水与空等</text>
+  <text x="18" y="422" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">流水与空等</text>
 
   <!-- Left R3: Serial Step Timeline with Bubble -->
   <rect x="122" y="352" width="100" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
@@ -80,7 +80,7 @@
   <text x="293" y="374" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle">等回 CPU 拼帧</text>
   <rect x="364" y="352" width="108" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
   <text x="418" y="374" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">下步前向</text>
-  <text x="122" y="416" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">刚产出的词先回主机，再拼好下发</text>
+  <text x="122" y="416" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">刚产出的词先回主机，再拼好下发</text>
   <text x="122" y="442" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">NPU 需等上轮结果回拷后才开下一步</text>
 
   <!-- Right R3: Overlapped 2-Track CPU || NPU -->
@@ -102,26 +102,26 @@
   <!-- ==================== ROW 4: 04 MODULAR BOUNDARIES (y=472..594) ==================== -->
   <text x="18" y="502" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">04</text>
   <text x="18" y="526" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">模块边界</text>
-  <text x="18" y="550" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">并行与扩展</text>
+  <text x="18" y="550" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">并行与扩展</text>
 
   <!-- Left R4: Monolithic Coupling -->
   <rect x="122" y="480" width="350" height="54" rx="4" fill="#efece6" stroke="#777f89" stroke-width="1.35" stroke-dasharray="4 3"/>
   <text x="297" y="504" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">单体运行器内耦合多类逻辑</text>
-  <text x="297" y="526" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">状态、组批、并行与采样混在一处</text>
-  <text x="122" y="562" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">新模型状态与并行策略难以隔离演进</text>
+  <text x="297" y="526" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">状态、组批、并行与采样混在一处</text>
+  <text x="122" y="562" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">新模型状态与并行策略难以隔离演进</text>
 
   <!-- Right R4: Modular Slots under GPUModelRunner / NPUModelRunner -->
   <rect x="494" y="480" width="178" height="38" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="583" y="504" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendPCPManager</text>
+  <text x="583" y="504" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">AscendPCPManager</text>
 
   <rect x="684" y="480" width="178" height="38" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
-  <text x="773" y="504" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendEPLB</text>
+  <text x="773" y="504" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">AscendEPLB</text>
 
   <rect x="494" y="526" width="178" height="38" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="583" y="550" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">spec_decode · 采样</text>
+  <text x="583" y="550" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">spec_decode · 采样</text>
 
   <rect x="684" y="526" width="178" height="38" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="773" y="550" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">model_states/</text>
+  <text x="773" y="550" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">model_states/</text>
 
-  <text x="494" y="590" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">继承 GPUModelRunner · 纯编码器分流 MMEncoder</text>
+  <text x="494" y="590" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">继承 GPUModelRunner · 纯编码器分流 MMEncoder</text>
 </svg>
