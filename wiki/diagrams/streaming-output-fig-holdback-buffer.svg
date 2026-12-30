@@ -133,5 +133,5 @@
   <text x="458" y="496" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">· 副作用 1：有解析器时连带清空答案 logprobs</text>
   <text x="458" y="522" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">  并停止返回整段 token_ids</text>
   <text x="458" y="554" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">· 副作用 2：叠结构化输出向引擎传 reasoning_ended=True</text>
-  <text x="458" y="588" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· 真正少思考须走 reasoning_effort / thinking_token_budget</text>
+  <text x="458" y="588" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· 控思考：enable_thinking / reasoning_effort / budget</text>
 </svg>

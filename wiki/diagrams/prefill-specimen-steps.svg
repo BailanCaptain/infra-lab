@@ -95,7 +95,7 @@
   <rect x="310" y="340" width="94" height="44" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
   <text x="357" y="367" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">3: K3V3</text>
 
-  <text x="16" y="414" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">生 200 词 = 1 步 Prefill + 199 步 Decode</text>
+  <text x="16" y="414" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">常规生 200 词 = 1 步 Prefill + 199 步 Decode</text>
 
   <!-- ==================== 2. CENTER HANDOFF CORRIDOR ==================== -->
   <!-- Handoff 1: First Token y0 -->
