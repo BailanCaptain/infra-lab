@@ -11,7 +11,6 @@ import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } 
 import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
-import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/trace/types";
 import {
   type DeploymentDie,
@@ -30,6 +29,7 @@ import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
 import {
   buildIsolatedPoolPatch,
+  buildModelCatalogHref,
   buildNativeHardwareOverlayParams,
   formatPrecisionLabel,
 } from "../../workbenchDeployBridge";
@@ -212,90 +212,15 @@ export function DeploymentStage(props: Props) {
       }),
     [report, props.preserveParams, selectedPoolFor3d, selected?.rank],
   );
-  const modelCatalogHref = useMemo(() => {
-    const p = new URLSearchParams();
-    p.set("catalog", "1");
-    if (report.model.id === GLM52_CHALLENGE_ID) {
-      p.set("id", "glm-5.4");
-    } else if (!report.model.source.rawConfigJson && report.model.id !== "custom-hf-config") {
-      p.set("id", report.model.id);
-    }
-    p.set("card", c.cardId);
-    p.set("precision", c.weightPrecision);
-    if (c.kvCacheDtype !== "auto") p.set("kv", c.kvCacheDtype);
-    p.set("tp", String(c.tpSize));
-    if (c.ppSize > 1) p.set("pp", String(c.ppSize));
-    if (c.dpSize > 1) p.set("dp", String(c.dpSize));
-    if (c.dpLocalSize !== undefined) p.set("dpLocal", String(c.dpLocalSize));
-    if (c.pcpSize > 1) p.set("pcp", String(c.pcpSize));
-    if (c.dcpSize > 1) p.set("dcp", String(c.dcpSize));
-    p.set("ep", c.enableEp ? "1" : "0");
-    if (c.enableSharedExpertDp) p.set("sharedExpertDp", "1");
-    if (c.enableEplb) p.set("eplb", "1");
-    if (c.dynamicEplb) p.set("dynamic", "1");
-    if (c.numRedundantExperts !== undefined && c.numRedundantExperts > 0) {
-      p.set("redundantExperts", String(c.numRedundantExperts));
-    }
-    if (c.enableMlapo !== undefined) p.set("mlapo", c.enableMlapo ? "1" : "0");
-    p.set("maxLen", String(c.maxModelLen));
-    p.set("batchTokens", String(c.maxNumBatchedTokens));
-    p.set("maxSeqs", String(c.maxNumSeqs));
-    p.set("u", String(Number(c.gpuMemoryUtilization.toFixed(4))));
-    if (c.totalDeviceGiB !== undefined) p.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
-    if (c.cudagraphMode) p.set("cudagraph", c.cudagraphMode);
-    if (c.enforceEager) p.set("eager", "1");
-    if (c.numSpecTokens !== undefined && c.numSpecTokens > 0) {
-      p.set("specTokens", String(c.numSpecTokens));
-    }
-    if (c.includeVisionEncoder) p.set("vit", "1");
-    if (c.topology === "pd") {
-      p.set("topology", "pd");
-      p.set("pCount", String(c.prefillInstances));
-      p.set("dCount", String(c.decodeInstances));
-      if (c.decodeCardId) p.set("d.card", c.decodeCardId);
-      if (c.decodeWeightPrecision) p.set("d.precision", c.decodeWeightPrecision);
-      if (c.decodeTpSize !== undefined) p.set("d.tp", String(c.decodeTpSize));
-      if (c.decodeDpSize !== undefined) p.set("d.dp", String(c.decodeDpSize));
-      if (c.decodeDpLocalSize !== undefined) p.set("d.dpLocal", String(c.decodeDpLocalSize));
-      if (c.decodePpSize !== undefined) p.set("d.pp", String(c.decodePpSize));
-      if (c.decodePcpSize !== undefined) p.set("d.pcp", String(c.decodePcpSize));
-      if (c.decodeDcpSize !== undefined) p.set("d.dcp", String(c.decodeDcpSize));
-      if (c.decodeEnableEp !== undefined) p.set("d.ep", c.decodeEnableEp ? "1" : "0");
-      if (c.decodeMaxModelLen !== undefined) p.set("d.maxLen", String(c.decodeMaxModelLen));
-      if (c.decodeMaxNumBatchedTokens !== undefined)
-        p.set("d.batchTokens", String(c.decodeMaxNumBatchedTokens));
-      if (c.decodeMaxNumSeqs !== undefined) p.set("d.maxSeqs", String(c.decodeMaxNumSeqs));
-      if (c.decodeGpuMemoryUtilization !== undefined) {
-        p.set("d.u", String(Number(c.decodeGpuMemoryUtilization.toFixed(4))));
-      }
-      if (c.decodeTotalDeviceGiB !== undefined) {
-        p.set("d.hbm", String(Number(c.decodeTotalDeviceGiB.toFixed(4))));
-      }
-      if (c.decodeCudagraphMode) p.set("d.cudagraph", c.decodeCudagraphMode);
-      if (c.decodeEnforceEager !== undefined) p.set("d.eager", c.decodeEnforceEager ? "1" : "0");
-      if (c.decodeNumSpecTokens !== undefined && c.decodeNumSpecTokens > 0) {
-        p.set("d.specTokens", String(c.decodeNumSpecTokens));
-      } else if (c.decodeNumSpecTokens === 0 && (c.numSpecTokens ?? 0) > 0) {
-        p.set("d.specTokens", "0");
-      }
-      const rawConnector = props.preserveParams?.get("connector")?.trim();
-      const effectiveConn = rawConnector || c.kvConnector;
-      if (effectiveConn && /^[A-Za-z0-9._-]{1,64}$/.test(effectiveConn)) {
-        p.set("connector", effectiveConn);
-      }
-      if (c.pdGatewayPolicy) p.set("pdGatewayPolicy", c.pdGatewayPolicy);
-      if (c.pdGatewayApiReplicas !== undefined) p.set("pdGatewayApiReplicas", String(c.pdGatewayApiReplicas));
-      if (c.payloadGiBps !== undefined) p.set("payloadGiBps", String(c.payloadGiBps));
-    }
-    const blockers = c.exportBlockReasons ?? [];
-    if (blockers.length > 0) {
-      const compact = blockers.slice(0, 8).map((r) => (r.length > 160 ? `${r.slice(0, 159)}…` : r));
-      const encoded = JSON.stringify(compact);
-      if (encoded.length <= 1600) p.set("wb.blockers", encoded);
-    }
-    p.set("version", c.version);
-    return `/model?${p.toString()}`;
-  }, [report.model.id, report.model.source.rawConfigJson, c, props.preserveParams]);
+  const modelCatalogHref = useMemo(
+    () =>
+      buildModelCatalogHref(report, {
+        preserveParams: props.preserveParams,
+        selectedPool: selectedPoolFor3d,
+        selectedRank: selected?.rank,
+      }),
+    [report, props.preserveParams, selectedPoolFor3d, selected?.rank],
+  );
   const visionAvailable = Boolean(report.primaryPlan.visionEncoderAvailable);
   const visionLedger = report.primaryPlan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(c.includeVisionEncoder && visionAvailable);
