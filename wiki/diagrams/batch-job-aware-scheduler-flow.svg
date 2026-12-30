@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 492" width="880" height="492" role="img" aria-label="Batch-Job-Aware Scheduler waiting 逐条准入与动态扣减闭环：01 块预留闸门拆出预留 P 与可用余量算出 Budget；02 新非空桶头 3 条冷启动快道直达上游；03 按 Budget > 4096 或 ≤ 4096 翻转长短桶序并用 Best-Fit 选 1 条；04 交回上游借块入 running 并累加 R、扣减 F 回流 01；05 FINISHED_STOPPED 更新 EWMA。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 488" width="880" height="488" role="img" aria-label="Batch-Job-Aware Scheduler waiting 逐条准入与动态扣减闭环：01 块预留闸门算出 Budget；02 新非空桶头 3 条冷启动快道直达上游；03 按 Budget > 4096 或 ≤ 4096 排定 #1 首桶，再统一走 Best-Fit 挑提示词 ≤ Budget 最长条；04 交回上游借块入 running 并增量更新 R+=ΔR(≥0)、F↓ 回流 01；05 FINISHED_STOPPED 首样本直赋后 α=0.1 更新 EWMA。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>调度阶段，上游先排完 running，再扫 waiting；每接一条之前都问批作业感知队列「有能接的吗」。队列先算准入预算，为 0 就答「没有」；否则冷启动请求优先，其次按作业的长短和预算大小排先后，在排第一的作业桶里挑一条交回上游。上游照常截断、借块，这条进 running 后，预留器把它的下一步需求加进预留，再问下一条。请求自然结束时，它的输出长度更新所属作业的估计。</title>
-  <desc>Batch-Job-Aware Scheduler 仅替换连续批处理中的 waiting 队列。每条新请求准入前：01 RunningBlockReserver 扣除预留块 P 算出准入预算 Budget（归零停接）；02 检查新非空作业桶头 3 条冷启动快道；03 按 Budget &gt; 4096 长优先（LPT）或 ≤ 4096 短优先排定作业桶，并在首桶内用 Best-Fit 标尺选出 1 条；04 交回上游截断借块并转入 running，同步将新条下一步跨块需求累加至 R、扣减 F 并回流 01 问下一条；05 仅在 FINISHED_STOPPED 自然结束时更新 EWMA 估计。</desc>
+  <desc>Batch-Job-Aware Scheduler 仅替换连续批处理中的 waiting 队列。每条新请求准入前：01 RunningBlockReserver 扣除预留块 P 算出准入预算 Budget（归零停接）；02 检查新非空作业桶头 3 条冷启动快道；03 按 Budget &gt; 4096 长优先（LPT，共存各降序·单类降序）或 ≤ 4096 短优先（共存各降序·单类升序）选出排第一的 #1 首桶，再统一进入下方 Best-Fit 标尺挑出提示词 ≤ Budget 的最长一条（全超额则挑最短一条）；04 交回上游截断借块入 running，预留器增量更新 R += ΔR (≥0) 与 F ↓ 回流 01 问下一条；05 仅在 FINISHED_STOPPED 自然结束时更新 EWMA（无样本初值 128、首样本直赋、后续 α=0.1、满 10 样本冻结）。</desc>
 
   <!-- ==================== 0. HEADER ==================== -->
   <text x="18" y="29" font-size="18" fill="#111315" font-weight="700" text-anchor="start">Batch-Job-Aware waiting 逐条准入与动态扣减闭环</text>
@@ -9,149 +9,159 @@
   <text x="862" y="28" font-size="13.5" fill="#08786f" font-weight="700" text-anchor="end">仅替换 waiting 队列</text>
 
   <!-- ==================== 1. THREE TERRITORY HEADINGS ==================== -->
-  <text x="38" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 块预留与预算闸门</text>
+  <text x="38" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 块预留闸门 &amp; 05 估计回写</text>
   <line x1="38" y1="68" x2="248" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <text x="282" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">02 冷启动快道 &amp; 03 阈值分桶 + Best-Fit</text>
+  <text x="282" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">02 冷启动快道 &amp; 03 排首桶 → Best-Fit</text>
   <line x1="282" y1="68" x2="616" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <text x="648" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">04 接纳扣减 &amp; 05 回写</text>
-  <line x1="648" y1="68" x2="848" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="648" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">04 · 上游接纳与动态扣减</text>
+  <line x1="648" y1="68" x2="852" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <!-- ==================== 2. LEFT: 01 BLOCK POOL GAUGE & BUDGET GATE ==================== -->
-  <text x="38" y="90" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">空闲块 F = 预留 P + 可用余量</text>
+  <!-- ==================== 2. LEFT TOP: 01 BLOCK POOL GAUGE & BUDGET GATE ==================== -->
+  <text x="38" y="89" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">空闲块 F = 预留 P + 可用余量</text>
 
-  <!-- Proportional KV Pool Gauge Bar (x=38..248, y=100..136) -->
-  <rect x="38" y="100" width="84" height="36" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.45" stroke-dasharray="4 3"/>
-  <text x="80" y="123" font-size="13" fill="#596577" font-weight="700" text-anchor="middle">预留 P</text>
+  <!-- Proportional KV Pool Gauge Bar -->
+  <rect x="38" y="98" width="84" height="34" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.45" stroke-dasharray="4 3"/>
+  <text x="80" y="120" font-size="13" fill="#596577" font-weight="700" text-anchor="middle">预留 P</text>
 
-  <rect x="126" y="100" width="122" height="36" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
-  <text x="187" y="123" font-size="13.5" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">余量 F − P</text>
+  <rect x="126" y="98" width="122" height="34" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="187" y="120" font-size="13.5" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">余量 F − P</text>
 
-  <!-- Formulas & Semantic Note -->
-  <text x="38" y="158" font-size="13" fill="#4e555e" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">P = min(R + m, M)</text>
-  <text x="38" y="179" font-size="13" fill="#3658d8" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget = max(0,(F−P)×B)</text>
-  <text x="38" y="200" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">留块不真借走 · 仅作选单标尺</text>
+  <!-- Formulas -->
+  <text x="38" y="152" font-size="13" fill="#4e555e" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">P = min(R + m, M)</text>
+  <text x="38" y="172" font-size="13" fill="#3658d8" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget = max(0,(F−P)×B)</text>
 
   <!-- Down Arrow to Budget Gate -->
-  <line x1="143" y1="210" x2="143" y2="232" stroke="#111315" stroke-width="1.85"/>
-  <polygon points="143 238 139 230 147 230" fill="#111315"/>
+  <line x1="143" y1="180" x2="143" y2="194" stroke="#111315" stroke-width="1.8"/>
+  <polygon points="143 200 139 192 147 192" fill="#111315"/>
 
-  <!-- Budget Gate Box (x=54..232, y=240..280) -->
-  <rect x="54" y="240" width="178" height="40" rx="5" fill="#fcfbf9" stroke="#111315" stroke-width="1.6"/>
-  <text x="143" y="265" font-size="14" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget &gt; 0 ?</text>
+  <!-- Budget Gate Box -->
+  <rect x="54" y="201" width="178" height="36" rx="5" fill="#fcfbf9" stroke="#111315" stroke-width="1.6"/>
+  <text x="143" y="224" font-size="14" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget &gt; 0 ?</text>
 
   <!-- Gate = 0 Stop Branch (Down) -->
-  <line x1="143" y1="280" x2="143" y2="318" stroke="#b54237" stroke-width="1.85"/>
-  <polygon points="143 324 139 316 147 316" fill="#b54237"/>
-  <text x="154" y="305" font-size="13" fill="#b54237" font-weight="700" text-anchor="start">= 0</text>
+  <line x1="143" y1="237" x2="143" y2="255" stroke="#b54237" stroke-width="1.8"/>
+  <polygon points="143 261 139 253 147 253" fill="#b54237"/>
+  <text x="154" y="253" font-size="13" fill="#b54237" font-weight="700" text-anchor="start">= 0</text>
 
-  <rect x="38" y="326" width="210" height="58" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
-  <text x="143" y="350" font-size="14" fill="#b54237" font-weight="700" text-anchor="middle">答「没有」· 停止本步接纳</text>
-  <text x="143" y="372" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">保留余量防下一步抢占重算</text>
+  <rect x="38" y="262" width="210" height="46" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="143" y="282" font-size="13.5" fill="#b54237" font-weight="700" text-anchor="middle">答「没有」· 停止本步接纳</text>
+  <text x="143" y="301" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">留块不真借 · 防下步抢占</text>
 
   <!-- Gate > 0 Branch rising cleanly to Center 02 -->
-  <path d="M232 260 H264 V120 H276" fill="none" stroke="#111315" stroke-width="2"/>
-  <polygon points="282 120 274 116 274 124" fill="#111315"/>
-  <text x="248" y="250" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">&gt; 0</text>
+  <path d="M232 219 H264 V118 H276" fill="none" stroke="#111315" stroke-width="2"/>
+  <polygon points="282 118 274 114 274 122" fill="#111315"/>
+  <text x="248" y="209" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">&gt; 0</text>
 
-  <!-- ==================== 3. CENTER TOP: 02 COLD-START FAST BYPASS ==================== -->
-  <rect x="282" y="84" width="334" height="72" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
-  <text x="296" y="106" font-size="14" fill="#965600" font-weight="700" text-anchor="start">02 · 冷启动快道（新非空桶头 3 条入队）</text>
+  <!-- ==================== 3. LEFT BOTTOM: 05 ASYNC EWMA OBSERVE (PLANAR FEEDBACK TO 03!) ==================== -->
+  <rect x="38" y="324" width="210" height="90" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="52" y="346" font-size="13.5" fill="#3658d8" font-weight="700" text-anchor="start">05 · 自然结束回写 EWMA</text>
+  <text x="52" y="366" font-size="13" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FINISHED_STOPPED</text>
+  <text x="52" y="386" font-size="13" fill="#111315" font-weight="500" text-anchor="start">初值 128 · 首样本直赋</text>
+  <text x="52" y="404" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">后续 α=0.1 · 满 10 冻结</text>
 
-  <!-- 3 Mini Cold-Start Slot Chips -->
-  <rect x="296" y="116" width="24" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
-  <text x="308" y="134" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
-  <rect x="325" y="116" width="24" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
-  <text x="337" y="134" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
-  <rect x="354" y="116" width="24" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
-  <text x="366" y="134" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+  <!-- Zero-crossing dashed feedback arrow 05 -> 03 Bucket Ranking (stays below y=219!) -->
+  <path d="M248 352 H264 V266 H276" fill="none" stroke="#3658d8" stroke-width="1.75" stroke-dasharray="4 3"/>
+  <polygon points="282 266 274 262 274 270" fill="#3658d8"/>
 
-  <text x="390" y="128" font-size="13" fill="#111315" font-weight="600" text-anchor="start">预算 &gt; 0 直接放行（不限提示词）</text>
-  <text x="390" y="146" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">加速产出样本 · 桶空后计数清零</text>
+  <!-- ==================== 4. CENTER TOP: 02 COLD-START FAST BYPASS ==================== -->
+  <rect x="282" y="82" width="334" height="72" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="296" y="104" font-size="14" fill="#965600" font-weight="700" text-anchor="start">02 · 冷启动快道（新非空桶头 3 条入队）</text>
+
+  <!-- 3 Widened Cold-Start Slot Chips (width=30 for generous Linux CJK margin) -->
+  <rect x="296" y="114" width="30" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
+  <text x="311" y="132" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <rect x="331" y="114" width="30" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
+  <text x="346" y="132" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+  <rect x="366" y="114" width="30" height="26" rx="3" fill="#fcfbf9" stroke="#965600" stroke-width="1.35"/>
+  <text x="381" y="132" font-size="13" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+
+  <text x="406" y="126" font-size="13" fill="#111315" font-weight="600" text-anchor="start">预算 &gt; 0 直接放行（不限长）</text>
+  <text x="406" y="144" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">加速产出样本 · 桶空清零</text>
 
   <!-- Fast Bypass Arrow 02 -> 04 -->
-  <line x1="616" y1="120" x2="642" y2="120" stroke="#965600" stroke-width="2"/>
-  <polygon points="648 120 640 116 640 124" fill="#965600"/>
-  <text x="632" y="111" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">命中</text>
+  <line x1="616" y1="118" x2="642" y2="118" stroke="#965600" stroke-width="2"/>
+  <polygon points="648 118 640 114 640 122" fill="#965600"/>
+  <text x="632" y="109" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">命中</text>
 
   <!-- Down Arrow 02 -> 03 (No Cold Start) -->
-  <line x1="449" y1="156" x2="449" y2="174" stroke="#111315" stroke-width="1.85"/>
-  <polygon points="449 180 445 172 453 172" fill="#111315"/>
-  <text x="460" y="172" font-size="13" fill="#4e555e" font-weight="600" text-anchor="start">无冷启动</text>
+  <line x1="449" y1="154" x2="449" y2="172" stroke="#111315" stroke-width="1.85"/>
+  <polygon points="449 178 445 170 453 170" fill="#111315"/>
+  <text x="460" y="170" font-size="13" fill="#4e555e" font-weight="600" text-anchor="start">无冷启动</text>
 
-  <!-- ==================== 4. CENTER LOWER: 03 DUAL BUCKETS & BEST-FIT RULER ==================== -->
-  <!-- Section Subheader -->
-  <text x="282" y="203" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">03 · 预算 4,096 翻转（int(ewma) &gt;32 长 / ≤32 短）</text>
+  <!-- ==================== 5. CENTER MID: 03 RANKED JOB BUCKETS (ALWAYS PICKS #1 TOP BUCKET!) ==================== -->
+  <text x="282" y="199" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">03 · 预算 4,096 排桶序（int(ewma)&gt;32 长/短）</text>
 
-  <!-- Left Bucket: Budget > 4096 (Long First / LPT) -->
-  <rect x="282" y="213" width="160" height="106" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1.45"/>
-  <rect x="282" y="213" width="160" height="28" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.25"/>
-  <text x="362" y="232" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">&gt; 4096 · 长优先 LPT</text>
-  <!-- Mini proportional prompt bars inside Long Bucket -->
-  <rect x="294" y="249" width="118" height="10" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
-  <rect x="294" y="264" width="92" height="10" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <rect x="294" y="279" width="52" height="10" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
-  <text x="396" y="273" font-size="13" fill="#08786f" font-weight="700" text-anchor="start">选</text>
-  <text x="362" y="309" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">共存各降序 · 单类降序</text>
+  <!-- Left Bucket Order: Budget > 4096 (Long First / LPT) -->
+  <rect x="282" y="208" width="160" height="98" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1.45"/>
+  <rect x="282" y="208" width="160" height="27" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.25"/>
+  <text x="362" y="226" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">&gt; 4096 · 长优先 LPT</text>
+  <!-- Ranked Job Buckets: #1 TOP bucket highlighted! -->
+  <rect x="294" y="242" width="96" height="12" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="398" y="253" font-size="13" fill="#08786f" font-weight="700" text-anchor="start">#1 首桶</text>
+  <rect x="294" y="259" width="76" height="9" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="294" y="272" width="52" height="9" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
+  <text x="362" y="298" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">共存各降序 · 单类降序</text>
 
-  <!-- Right Bucket: Budget <= 4096 (Short First) -->
-  <rect x="456" y="213" width="160" height="106" rx="5" fill="#fcfbf9" stroke="#08786f" stroke-width="1.45"/>
-  <rect x="456" y="213" width="160" height="28" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.25"/>
-  <text x="536" y="232" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">≤ 4096 · 短优先还块</text>
-  <!-- Mini proportional prompt bars inside Short Bucket -->
-  <rect x="468" y="249" width="94" height="10" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
-  <rect x="468" y="264" width="74" height="10" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <rect x="468" y="279" width="38" height="10" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
-  <text x="552" y="273" font-size="13" fill="#08786f" font-weight="700" text-anchor="start">选</text>
-  <text x="536" y="309" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">单类升序 · 非空必选</text>
+  <!-- Right Bucket Order: Budget <= 4096 (Short First) -->
+  <rect x="456" y="208" width="160" height="98" rx="5" fill="#fcfbf9" stroke="#08786f" stroke-width="1.45"/>
+  <rect x="456" y="208" width="160" height="27" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.25"/>
+  <text x="536" y="226" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">≤ 4096 · 短优先还块</text>
+  <!-- Ranked Job Buckets: #1 TOP bucket highlighted! -->
+  <rect x="468" y="242" width="96" height="12" rx="2" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="572" y="253" font-size="13" fill="#08786f" font-weight="700" text-anchor="start">#1 首桶</text>
+  <rect x="468" y="259" width="74" height="9" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
+  <rect x="468" y="272" width="46" height="9" rx="2" fill="#efece6" stroke="#b9bec5" stroke-width="1"/>
+  <text x="536" y="298" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">共存各降序 · 单类升序</text>
 
-  <!-- Best-Fit Ruler Strip (y=330..398) -->
-  <text x="282" y="342" font-size="13" fill="#111315" font-weight="700" text-anchor="start">首桶 Best-Fit 标尺（不防后桶饿死）</text>
-  <line x1="286" y1="377" x2="612" y2="377" stroke="#4e555e" stroke-width="1.3"/>
+  <!-- Both Bucket Branches Merge Down Into Shared Best-Fit Stage -->
+  <path d="M362 306 V316 H536 V306" fill="none" stroke="#111315" stroke-width="1.5"/>
+  <line x1="449" y1="316" x2="449" y2="326" stroke="#111315" stroke-width="1.75"/>
+  <polygon points="449 332 445 324 453 324" fill="#111315"/>
+
+  <!-- ==================== 6. CENTER BOTTOM: SHARED BEST-FIT STAGE (EXITS TO 04!) ==================== -->
+  <rect x="282" y="334" width="334" height="80" rx="5" fill="#fcfbf9" stroke="#08786f" stroke-width="1.45"/>
+  <text x="296" y="354" font-size="13" fill="#111315" font-weight="700" text-anchor="start">首桶内 Best-Fit 标尺（非空必选 1 条 · 不防后桶饿死）</text>
+  <line x1="296" y1="389" x2="602" y2="389" stroke="#4e555e" stroke-width="1.3"/>
   <!-- Budget Cut Line -->
-  <line x1="486" y1="348" x2="486" y2="383" stroke="#3658d8" stroke-width="1.6" stroke-dasharray="3 2"/>
-  <text x="486" y="399" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget</text>
-  <!-- Picked bar <= Budget -->
-  <rect x="286" y="350" width="194" height="22" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="383" y="366" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">≤ Budget 最长条</text>
-  <!-- Fallback bar > Budget -->
-  <rect x="494" y="350" width="118" height="22" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
-  <text x="553" y="366" font-size="13" fill="#596577" font-weight="600" text-anchor="middle">全超则挑最短</text>
+  <line x1="484" y1="360" x2="484" y2="395" stroke="#3658d8" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <text x="484" y="409" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Budget</text>
+  <!-- Picked bar: 提示词 ≤ Budget 最长条 -->
+  <rect x="296" y="363" width="182" height="22" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="387" y="379" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">提示词 ≤ Budget 最长条</text>
+  <!-- Fallback bar: 全超则挑最短 -->
+  <rect x="492" y="363" width="110" height="22" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="547" y="379" font-size="13" fill="#596577" font-weight="600" text-anchor="middle">全超则挑最短</text>
 
-  <!-- Output Arrow 03 -> 04 (Right from y=224 -> 04 left edge) -->
-  <path d="M616 264 H632 V174 H642" fill="none" stroke="#08786f" stroke-width="2"/>
-  <polygon points="648 174 640 170 640 178" fill="#08786f"/>
+  <!-- Shared Best-Fit Output Arrow -> 04 (ZERO CROSSINGS!) -->
+  <path d="M616 374 H632 V176 H642" fill="none" stroke="#08786f" stroke-width="2"/>
+  <polygon points="648 176 640 172 640 180" fill="#08786f"/>
 
-  <!-- ==================== 5. RIGHT TOP: 04 UPSTREAM ADMIT & DYNAMIC DEDUCTION ==================== -->
-  <rect x="648" y="84" width="200" height="122" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.65"/>
-  <text x="662" y="108" font-size="14" fill="#08786f" font-weight="700" text-anchor="start">04 · 交回上游进入 running</text>
-  <text x="662" y="132" font-size="13" fill="#111315" font-weight="500" text-anchor="start">· 照常截断并向 KV 池借块</text>
-  <text x="662" y="154" font-size="13" fill="#111315" font-weight="500" text-anchor="start">· 正式加入 running 批处理</text>
-  <text x="662" y="176" font-size="13" fill="#08786f" font-weight="600" text-anchor="start">· 预留器增量写入该条需求</text>
+  <!-- ==================== 7. RIGHT: 04 UPSTREAM ADMIT & DYNAMIC DEDUCTION ==================== -->
+  <rect x="648" y="82" width="204" height="126" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.65"/>
+  <text x="662" y="106" font-size="14" fill="#08786f" font-weight="700" text-anchor="start">04 · 交回上游进入 running</text>
+  <text x="662" y="130" font-size="13" fill="#111315" font-weight="500" text-anchor="start">· 照常截断并向 KV 池借块</text>
+  <text x="662" y="152" font-size="13" fill="#111315" font-weight="500" text-anchor="start">· 正式加入 running 批处理</text>
+  <text x="662" y="174" font-size="13" fill="#08786f" font-weight="600" text-anchor="start">· 预留器增量写入该条需求</text>
   <text x="662" y="196" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">_cached_predict_blocks</text>
 
-  <!-- Delta Pill below 04 -->
-  <rect x="648" y="216" width="200" height="32" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
-  <text x="748" y="237" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R ↑ · F ↓ → 问下一条</text>
+  <!-- Delta Pill below 04 (accurate R += ΔR (≥0) · F ↓) -->
+  <rect x="648" y="220" width="204" height="44" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="750" y="240" font-size="13" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">R += ΔR (≥0) · F ↓</text>
+  <text x="750" y="257" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">重算 Budget → 问下一条</text>
 
-  <!-- ==================== 6. RIGHT BOTTOM: 05 ASYNC EWMA OBSERVE ==================== -->
-  <rect x="648" y="286" width="200" height="104" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4" stroke-dasharray="5 3"/>
-  <text x="662" y="309" font-size="13.5" fill="#3658d8" font-weight="700" text-anchor="start">05 · 自然结束回写估计</text>
-  <text x="662" y="331" font-size="13" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FINISHED_STOPPED</text>
-  <text x="662" y="353" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">EWMA: α=0.1 · 初值 128</text>
-  <text x="662" y="375" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">满 10 样本冻结（截断不计）</text>
+  <!-- Compact Upstream Invariant Note Box (Right Bottom, balanced whitespace) -->
+  <rect x="648" y="286" width="204" height="128" rx="5" fill="#efece6" stroke="#b9bec5" stroke-width="1.2"/>
+  <text x="662" y="309" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">上游沿用默认逻辑</text>
+  <text x="662" y="332" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">· kv_holding_waiting</text>
+  <text x="662" y="354" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">· token_budget</text>
+  <text x="662" y="376" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">· max_num_active_reqs</text>
+  <text x="662" y="399" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">截断/取消请求不计 EWMA</text>
 
-  <!-- Dashed Async Feedback Arrow 05 -> 03 -->
-  <line x1="648" y1="316" x2="624" y2="316" stroke="#3658d8" stroke-width="1.7" stroke-dasharray="4 3"/>
-  <polygon points="618 316 626 312 626 320" fill="#3658d8"/>
-
-  <!-- ==================== 7. PLANAR CLOCKWISE DEDUCTION RETURN LOOP (04 -> BOTTOM -> 01) ==================== -->
-  <path d="M848 232 H866 V436 H18 V118 H32" fill="none" stroke="#8036a7" stroke-width="2.1"/>
-  <polygon points="38 118 30 114 30 122" fill="#8036a7"/>
-  <rect x="206" y="422" width="468" height="28" rx="4" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.25"/>
-  <text x="440" y="441" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">动态扣减闭环：增量更新 R 与空闲块 F → 重算 Budget → 回来再问下一条</text>
-
-  <!-- Bottom Footnote -->
-  <text x="18" y="478" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">注：上游持块挂起队列 kv_holding_waiting 与本步 token_budget / max_num_active_reqs 均沿用默认逻辑，不经本队列改写。</text>
+  <!-- ==================== 8. PLANAR CLOCKWISE DEDUCTION RETURN LOOP (04 -> BOTTOM -> 01) ==================== -->
+  <path d="M852 242 H868 V454 H18 V115 H32" fill="none" stroke="#8036a7" stroke-width="2.1"/>
+  <polygon points="38 115 30 111 30 119" fill="#8036a7"/>
+  <rect x="196" y="440" width="488" height="28" rx="4" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.25"/>
+  <text x="440" y="459" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">动态扣减闭环：累加下一步新块 ΔR (≥0) 并扣减 F → 重算 Budget 再问下一条</text>
 </svg>

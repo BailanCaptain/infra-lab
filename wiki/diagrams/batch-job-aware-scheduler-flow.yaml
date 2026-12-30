@@ -2,7 +2,7 @@ mode: native-svg
 id: batch-job-aware-scheduler-flow
 caption: >-
   调度阶段，上游先排完 running，再扫 waiting；每接一条之前都问批作业感知队列「有能接的吗」。队列先算准入预算，为 0 就答「没有」；否则冷启动请求优先，其次按作业的长短和预算大小排先后，在排第一的作业桶里挑一条交回上游。上游照常截断、借块，这条进 running 后，预留器把它的下一步需求加进预留，再问下一条。请求自然结束时，它的输出长度更新所属作业的估计。
-size: [880, 492]
+size: [880, 488]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/core/batch_job_aware_scheduler.py#L512-L547'
     symbols: ['_admission_budget', '_find_admittable', '_get_cold_start_request', '_try_schedule_by_available_tokens']
