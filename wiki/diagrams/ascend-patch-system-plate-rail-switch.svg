@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 488" width="880" height="488" role="img" aria-label="vllm-ascend 补丁机制微缩场景图：左侧石砌车站原装铁轨通向封闭铁门，右侧在不拆原车站墙体的前提下加装黄铜扳道器将列车平滑改道至青色昇腾旋转转盘与高速弯轨" font-family="var(--font-sans)">
   <title>不拆原站房的外挂黄铜扳道器：vllm-ascend 两阶段运行时补丁无侵入接管上游 vLLM 关键路径</title>
-  <desc>在不动磁盘上游 vLLM 源码的前提下，vllm-ascend 通过平台级与工作进程级两阶段幂等猴子补丁将调用改道至昇腾自定义调度、通信与算子；注意仅生效于当前进程，from import 提前绑定旧引用或 spawn 子进程未重扳将失效。关联源码符号：patch_kv_cache_admission, patch_engine_core, STANDARD_MAMBA_PATCH, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler</desc>
+  <desc>在不动磁盘上游 vLLM 源码的前提下，vllm-ascend 通过平台级与工作进程级两阶段入口去重猴子补丁将调用改道至昇腾自定义调度、通信与算子；注意仅生效于当前进程，from import 提前绑定旧引用会绕过补丁，spawn 子进程未重扳将失效。关联源码符号：patch_kv_cache_admission, patch_engine_core, STANDARD_MAMBA_PATCH, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler</desc>
 
   <image href="./wiki-illustrations/ascend-patch-rail-switch-scene.webp" x="120" y="82" width="641" height="322" preserveAspectRatio="xMidYMid meet"/>
 
@@ -38,7 +38,7 @@
     <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="308" cy="24" r="3.2" fill="#965600"/>
     <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">两级扳道器（全局 + Worker）</text>
-    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">引擎前与 Worker 构造入口幂等挂入</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">引擎前与 Worker 构造入口去重挂入</text>
   </g>
 
   <g id="callout-3">
@@ -53,7 +53,7 @@
     <circle cx="22" cy="438" r="7.5" fill="#ffffff" stroke="#a63860" stroke-width="2.2"/>
     <circle cx="22" cy="438" r="3.2" fill="#a63860"/>
     <text x="38" y="443" font-size="15.5" font-weight="700" fill="#111315">早绑定旧引用或未重扳会撞门</text>
-    <text x="38" y="467" font-size="14.5" font-weight="400" fill="#4e555e">提前绑定旧引用无效；spawn 子进程须各自重扳一次</text>
+    <text x="38" y="467" font-size="14.5" font-weight="400" fill="#4e555e">早绑旧引用致补丁失效；spawn 子进程须各重扳一次</text>
   </g>
 
   <g id="callout-5">

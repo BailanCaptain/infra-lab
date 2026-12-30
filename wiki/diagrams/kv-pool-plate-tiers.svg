@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 596" width="880" height="596" role="img" aria-label="KV Pool 多级存储剖面立体拆解图：展示 NPU HBM、HOST DRAM 与 SHARED KV POOL（含 SSD 扩展层）之间的分级搬运与显存直传关系" font-family="var(--font-sans)">
   <title>KV Pool 多级存储与跨实例共享池立体拆解</title>
-  <desc>本地 NPU HBM 缓存热点前缀，HOST DRAM 承载本机贡献池段与按卡累加的私有操作缓冲，SHARED KV POOL 将跨实例 DRAM 与 SSD（上游默认暂存预算 1,280 MiB）拼成统一外部前缀池，由昇腾存储连接器仅补「池命中 − 本地命中」整段（MLA 跨卡存一份，GQA 按卡分存）。关联源码符号：AscendStoreConnector, SupportsHMA, MooncakeStoreConnector, get_num_new_matched_tokens</desc>
+  <desc>本地 NPU HBM 缓存热点前缀，HOST DRAM 承载本机贡献池段与按卡累加的私有操作缓冲，SHARED KV POOL 将跨实例 DRAM 与 SSD（上游默认暂存预算 1,280 MiB）拼成统一外部前缀池，由昇腾存储连接器仅补「池连续命中 − 本地命中」整段（MLA 跨卡存一份，GQA 按卡分存）。关联源码符号：AscendStoreConnector, SupportsHMA, MooncakeStoreConnector, get_num_new_matched_tokens</desc>
 
   <image href="./wiki-illustrations/kv-pool-tiers-cutaway.webp" x="114" y="82" width="652" height="429" preserveAspectRatio="xMidYMid meet"/>
 
@@ -53,7 +53,7 @@
     <circle cx="22" cy="546" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
     <circle cx="22" cy="546" r="3.2" fill="#8036a7"/>
     <text x="38" y="551" font-size="15.5" font-weight="700" fill="#111315">已登记显存区间直传（昇腾存储连接器）</text>
-    <text x="38" y="575" font-size="14.5" font-weight="400" fill="#4e555e">仅补「池命中 − 本地」整段；MLA 存一份、GQA 按卡存</text>
+    <text x="38" y="575" font-size="14.5" font-weight="400" fill="#4e555e">仅补「池连续命中 − 本地」整段；MLA 存一份、GQA 按卡存</text>
   </g>
 
   <g id="callout-ssd">

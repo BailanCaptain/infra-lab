@@ -45,7 +45,7 @@
     <circle cx="596" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="596" cy="24" r="3.2" fill="#08786f"/>
     <text x="612" y="29" font-size="15.5" font-weight="700" fill="#111315">整串连烧回放（Replay）</text>
-    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原地刷参后一次提交，减少逐算空等</text>
+    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原地刷参后一次提交，省逐算子空等</text>
   </g>
 
   <!-- 底部两栏精简直标 -->

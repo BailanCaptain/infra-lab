@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 484" width="880" height="484" role="img" aria-label="现代大规模推理集群机房物理空间解剖：左侧 42U 算力机柜承载多台 AI 服务器与机顶 ToR 交换机，中央经物理隔离的 Rail Leaf / Spine RDMA 参数网与前端业务网向外互联，右侧对接并行条带存储（如 Lustre / 3FS）、单网关 NAS 与冷源对象存储" font-family="var(--font-sans)">
   <title>现代大规模推理集群机房立体解剖图</title>
-  <desc>机房物理三段分工：左侧 42U 算力机柜与机顶 ToR（双路 PDU + 冷热通道，TP 锁机内高速域）；中央参数面 RoCEv2 分轨叶脊网与物理隔离的业务/管理网；右侧并行条带存储（Lustre/3FS）、通用 NAS 与冷源对象存储。关联源码符号：NPUCommunicator, AscendStoreConnector</desc>
+  <desc>机房物理三段分工：左侧 42U 算力机柜与机顶 ToR（双路 PDU + 冷热通道，TP 锁机内 HCCS / 超节点 UB 域）；中央参数面 RoCEv2 分轨叶脊网（承载 EP/PP/KV）与物理隔离的业务/管理网；右侧并行条带存储（Lustre/3FS）、通用 NAS 与冷源对象存储。关联源码符号：NPUCommunicator, AscendStoreConnector</desc>
 
   <image href="./wiki-illustrations/cluster-datacenter-cutaway.webp" x="25" y="82" width="830" height="316" preserveAspectRatio="xMidYMid meet"/>
 
@@ -42,7 +42,7 @@
     <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
     <circle cx="308" cy="24" r="3.2" fill="#8036a7"/>
     <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">参数面轨优化（Leaf+Spine）</text>
-    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">无损 RoCEv2 分轨直连，专跑 EP/KV</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">无损 RoCEv2 分轨，承载 EP/PP/KV</text>
   </g>
 
   <g id="callout-pfs">
@@ -57,7 +57,7 @@
     <circle cx="22" cy="434" r="7.5" fill="#ffffff" stroke="#4e555e" stroke-width="2.2"/>
     <circle cx="22" cy="434" r="3.2" fill="#4e555e"/>
     <text x="38" y="439" font-size="15.5" font-weight="700" fill="#111315">供电散热与机内高速域</text>
-    <text x="38" y="463" font-size="14.5" font-weight="400" fill="#4e555e">双路 PDU + 冷热道，TP 锁机内高速域</text>
+    <text x="38" y="463" font-size="14.5" font-weight="400" fill="#4e555e">双路 PDU + 冷热道，TP 锁机内/超节点</text>
   </g>
 
   <g id="callout-biz">

@@ -18,9 +18,9 @@
   <circle cx="564" cy="224" r="2.5" fill="#965600"/>
 
   <!-- 底部两路正交引线 -->
-  <line x1="328" y1="486" x2="328" y2="340" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="328" cy="340" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="328" cy="340" r="2.5" fill="#08786f"/>
+  <line x1="388" y1="486" x2="388" y2="284" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="388" cy="284" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="388" cy="284" r="2.5" fill="#08786f"/>
 
   <line x1="552" y1="486" x2="552" y2="370" stroke="#3658d8" stroke-width="1.6"/>
   <circle cx="552" cy="370" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
@@ -31,7 +31,7 @@
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
     <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">就近挑核与迁页（NUMA 0）</text>
-    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">A2 亲和迁页，A3 均分，950 整组分配</text>
+    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">A2 就近可迁页，A3 均分，950 整簇</text>
   </g>
 
   <g id="callout-cross-numa">
@@ -45,7 +45,7 @@
     <circle cx="596" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="596" cy="24" r="3.2" fill="#965600"/>
     <text x="612" y="29" font-size="15.5" font-weight="700" fill="#111315">补池与角色切分（NUMA 1）</text>
-    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">首 2 核 IRQ、尾 2 核后台，中核喂活</text>
+    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">A2/A3：首 2 核 IRQ、尾 2 核后台</text>
   </g>
 
   <!-- 底部两栏精简直标 -->

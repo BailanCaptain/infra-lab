@@ -45,7 +45,7 @@
     <circle cx="584" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="584" cy="24" r="3.2" fill="#965600"/>
     <text x="600" y="29" font-size="15.5" font-weight="700" fill="#111315">Cube 微块低精度通路</text>
-    <text x="600" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原生 FP8/MXFP4（DT 1946 TFLOPS）</text>
+    <text x="600" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原生 FP8；DT MXFP4 达 1946 TFLOPS</text>
   </g>
 
   <!-- 底部两栏精简直标 -->

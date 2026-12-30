@@ -13,9 +13,9 @@
   <circle cx="426" cy="222" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
   <circle cx="426" cy="222" r="2.5" fill="#965600"/>
 
-  <path d="M 650 66 V 96 H 520 V 318" fill="none" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="520" cy="318" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="520" cy="318" r="2.5" fill="#08786f"/>
+  <path d="M 650 66 V 96 H 520 V 337" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="520" cy="337" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="520" cy="337" r="2.5" fill="#08786f"/>
 
   <!-- 底部两路正交引线 -->
   <line x1="300" y1="530" x2="300" y2="318" stroke="#8036a7" stroke-width="1.6"/>

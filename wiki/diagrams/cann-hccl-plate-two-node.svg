@@ -13,18 +13,18 @@
   <circle cx="440" cy="305" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
   <circle cx="440" cy="305" r="2.5" fill="#8036a7"/>
 
-  <line x1="639" y1="66" x2="639" y2="212" stroke="#965600" stroke-width="1.6"/>
-  <circle cx="639" cy="212" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
-  <circle cx="639" cy="212" r="2.5" fill="#965600"/>
+  <line x1="639" y1="66" x2="639" y2="200" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="639" cy="200" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="639" cy="200" r="2.5" fill="#965600"/>
 
   <!-- 底部两路垂直引线 -->
   <line x1="358" y1="396" x2="358" y2="271" stroke="#8036a7" stroke-width="1.6"/>
   <circle cx="358" cy="271" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
   <circle cx="358" cy="271" r="2.5" fill="#8036a7"/>
 
-  <line x1="686" y1="396" x2="686" y2="233" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="686" cy="233" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="686" cy="233" r="2.5" fill="#3658d8"/>
+  <line x1="672" y1="396" x2="672" y2="252" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="672" cy="252" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="672" cy="252" r="2.5" fill="#3658d8"/>
 
   <!-- 顶部三栏精简直标 -->
   <g id="callout-node0">

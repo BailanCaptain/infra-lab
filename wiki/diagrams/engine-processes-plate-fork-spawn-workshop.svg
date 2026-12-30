@@ -13,9 +13,9 @@
   <circle cx="330" cy="275" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
   <circle cx="330" cy="275" r="2.5" fill="#08786f"/>
 
-  <line x1="655" y1="66" x2="655" y2="250" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="655" cy="250" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="655" cy="250" r="2.5" fill="#3658d8"/>
+  <line x1="655" y1="66" x2="655" y2="194" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="655" cy="194" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="655" cy="194" r="2.5" fill="#3658d8"/>
 
   <!-- 底部两路垂直引线 -->
   <line x1="294" y1="470" x2="294" y2="304" stroke="#965600" stroke-width="1.6"/>

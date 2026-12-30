@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 596" width="880" height="596" role="img" aria-label="Engram 条件记忆开启主机卸载（未开时驻留显存）与跨实例共享池的两级物理存储立体拆解剖面图" font-family="var(--font-sans)">
   <title>Engram 条件记忆开启主机卸载（cpu_offload=True）与跨实例共享池（v0.34.0 / main）的两级物理存储拆解</title>
-  <desc>开启 cpu_offload=True 时将低频只读 Engram 大表移出 HBM 存入宿主机内存及跨实例共享池（v0.34.0 起支持），由短词窗哈希点亮命中行后经本机 UVA / A3 全局地址或 A2/A5 跨机拉取按行直读，卡上分组反量化并经轻量门控加回残差流，腾出昂贵 HBM 专供主干权重与长文 KV。关联源码符号：AscendParallelEngramEmbedding, AscendEngram, forward, HostUvaBuffer</desc>
+  <desc>开启 cpu_offload=True 时将低频只读 Engram 大表移出 HBM 存入宿主机内存，v0.34.0 起亦支持独立 Owner 跨实例共享池（shared_engram），由短词窗哈希点亮命中行后经本机 UVA / A3 全局地址或 A2/A5 跨机拉取按行直读，卡上分组反量化并经轻量门控加回残差流，腾出昂贵 HBM 专供主干权重与长文 KV。关联源码符号：AscendParallelEngramEmbedding, AscendEngram, forward, HostUvaBuffer</desc>
 
   <image href="./wiki-illustrations/engram-dram-cutaway.webp" x="150" y="82" width="580" height="429" preserveAspectRatio="xMidYMid meet"/>
 
@@ -9,9 +9,9 @@
   <circle cx="264" cy="231" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
   <circle cx="264" cy="231" r="2.5" fill="#3658d8"/>
 
-  <line x1="418" y1="66" x2="418" y2="187" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="418" cy="187" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="418" cy="187" r="2.5" fill="#08786f"/>
+  <line x1="400" y1="66" x2="400" y2="159" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="400" cy="159" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="400" cy="159" r="2.5" fill="#08786f"/>
 
   <path d="M 630 66 V 74 H 470 V 293" fill="none" stroke="#08786f" stroke-width="1.6"/>
   <circle cx="470" cy="293" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
@@ -38,7 +38,7 @@
     <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
     <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">相邻短词哈希点亮</text>
-    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">短词窗算哈希命行，只扩记忆不增算</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">算哈希定位命中行，不增主干矩阵乘</text>
   </g>
 
   <g id="callout-pinned-dma">
