@@ -11,6 +11,7 @@ const slotName = ({ at, size }, unit) => (size > 1 ? at + "–" + (at + size - 1
 
 export function buildSuperpod(spec, resources, selected = null) {
   const { root, row, releaseTray } = buildBank(spec, resources, selected);
+  const opaqueTargets = selected ? [...root.children] : null;
   const { width, height, depth, wings, middle } = spec;
   root.scale.setScalar(selected ? .007 : .002);
   const devices = selected ? rackDevices(spec, selected.type) : [];
@@ -23,11 +24,65 @@ export function buildSuperpod(spec, resources, selected = null) {
     row.map(r => [r.x, height / 2, 0, width, height, depth]), resources.unitBox);
   pickMesh.userData.ownMat = true;
   pickMesh.name = "cabinet-pick";
+
+  // In single-cabinet mode, build thin face-mounted picking plates right at
+  // the exposed front/rear mounting planes (checked against opaqueTargets for
+  // physical cabinet occlusion) so oblique rays never parallax-shift into
+  // adjacent 1OU blades or select hidden blades through solid cabinet walls.
+  const slotEntries = [];
+  const uniqueSlots = [];
+  const slotBoxes = [];
+  if (selected) {
+    const seenSlots = new Set();
+    for (const [deviceIndex, item] of devices.entries()) {
+      for (const slot of item.slots) {
+        const key = `${slot.part}:${slot.at}`;
+        if (seenSlots.has(key)) continue;
+        seenSlots.add(key);
+        const cy = slotCenter(spec, slot);
+        const h = slot.size * spec.pitch;
+        const plateH = Math.max(12, h - 1.5);
+        const w = slot.part === "lingqu" ? 482 : 534;
+        const zFront = faceDepth(spec);
+        const hasRearL1 = spec.key === "atlas-950" && selected.type === "compute";
+        const zRear = hasRearL1
+          ? zFront - envelopes[slot.part][2]
+          : rearDepth(spec, selected.type, slot.part);
+        const czFull = (zFront + zRear) / 2;
+        const dzFull = Math.max(40, Math.abs(zFront - zRear));
+        const entry = { deviceIndex, item, slot, cy, h, zFront, zRear, hasRearL1, center: [0, cy, czFull], size: [w + 8, h, dzFull] };
+        uniqueSlots.push(entry);
+        slotEntries.push(entry);
+        slotBoxes.push([0, cy, zFront + 5, w, plateH, 10]);
+        if (!hasRearL1) {
+          slotEntries.push(entry);
+          slotBoxes.push([0, cy, zRear - 5, w, plateH, 10]);
+        }
+      }
+    }
+  }
+  const slotPickMesh = slotBoxes.length ? addInstancedBoxes(root, pickMat, slotBoxes, resources.unitBox) : null;
+  if (slotPickMesh) slotPickMesh.name = "cabinet-slot-pick";
+
+  let rearL1PickMesh = null;
+  const rearL1Boxes = [];
+  const rearL1Hover = [];
+  if (selected && spec.key === "atlas-950" && selected.type === "compute") {
+    const zBack = rearDepth(spec, "compute", "npu");
+    for (const dx of [-135, -45, 45, 135]) {
+      rearL1Boxes.push([dx, height / 2, zBack - 8, 78, 1018, 14]);
+      rearL1Hover.push([dx, height / 2, zBack + 180, 86, 1024, 386]);
+    }
+    rearL1PickMesh = addInstancedBoxes(root, pickMat, rearL1Boxes, resources.unitBox);
+    if (rearL1PickMesh) rearL1PickMesh.name = "cabinet-rear-l1-pick";
+  }
+  const pickTargets = selected ? [rearL1PickMesh, slotPickMesh].filter(Boolean) : [pickMesh];
   const label = (instanceId, title, sub, point, side) =>
     ({ anchor: root, object: pickMesh, instanceId, title, sub, point, side });
 
   return {
-    key: spec.key, spec, root, selected, devices, targets: [pickMesh],
+    key: spec.key, spec, root, selected, devices, targets: [pickMesh], pickTargets,
+    opaqueTargets, opaqueOcclusionPadding: 0.26,
     blade:spec.key==="atlas-950" && selected?.type==="compute"?"npu":undefined,
     device: null,
     unmount(index, kind="npu") {
@@ -57,23 +112,75 @@ export function buildSuperpod(spec, resources, selected = null) {
       }
       addInstancedBoxes(highlights, resources.deployMats.weight, frames, resources.unitBox);
     },
+    formatEntryPick(entry) {
+      const { deviceIndex, item, slot, center, size } = entry;
+      const blade = slot.part;
+      const unitSlot = slotName(slot, spec.unit);
+      if (blade === "io") {
+        const groupStart = Math.floor(deviceIndex / 4) * 4 + 1;
+        return {
+          device: deviceIndex,
+          blade: "io",
+          extract: false,
+          hoverText: `共享 IO 转换刀片 (${unitSlot}) · 逻辑节点 ${groupStart}–${groupStart + 3} 共用 · 点击定位`,
+          hoverBox: { anchor: root, center, size },
+        };
+      }
+      const canExtract = selected.type === "compute";
+      const name = item.label + (bladeType[blade] ? " · " + bladeType[blade] + " 刀片" : "") + ` (${unitSlot})`;
+      return {
+        device: deviceIndex,
+        blade,
+        extract: canExtract,
+        hoverText: name + (canExtract ? " · 单击抽出拆解 →" : item === this.device ? " · 取消定位" : " · 点击定位"),
+        hoverBox: { anchor: root, center, size },
+      };
+    },
+    formatRearL1Pick(idx) {
+      const [cx, cy, cz, sx, sy, sz] = rearL1Hover[idx];
+      return {
+        rearInterconnect: idx + 1,
+        hoverText: `后插灵衢互联刀片 ${idx + 1} · 8 组 × 4 个灵衢光口（点击切回正面选计算刀片）`,
+        hoverBox: { anchor: root, center: [cx, cy, cz], size: [sx, sy, sz] },
+      };
+    },
+    pickOpaquePoint(worldPoint) {
+      if (!selected || !worldPoint) return null;
+      const p = root.worldToLocal(worldPoint.clone());
+      if (Math.abs(p.x) > 270) return { blocked: true };
+      if (rearL1PickMesh) {
+        const zBack = rearDepth(spec, "compute", "npu");
+        if (p.z <= zBack + 20) {
+          const dxs = [-135, -45, 45, 135];
+          const idx = dxs.findIndex(dx => Math.abs(p.x - dx) <= 42 && Math.abs(p.y - height / 2) <= 512);
+          return idx >= 0 ? this.formatRearL1Pick(idx) : { blocked: true };
+        }
+      }
+      for (const entry of uniqueSlots) {
+        if (Math.abs(p.y - entry.cy) <= entry.h / 2) {
+          const onFront = Math.abs(p.z - entry.zFront) <= 34;
+          const onRear = !entry.hasRearL1 && Math.abs(p.z - entry.zRear) <= 34;
+          if (onFront || onRear) return this.formatEntryPick(entry);
+        }
+      }
+      return { blocked: true };
+    },
     pick(hit) {
       if (!hit) return null;
       if (selected) {
-        if (hit.face.normal.z !== 1) return null;
-        const point = root.worldToLocal(hit.point.clone());
-        if (Math.abs(point.x) > 268) return null;
-        const device = devices.findIndex(({ slots }) => slots.some(slot =>
-          slot.part !== "io" && Math.abs(slotCenter(spec,slot) - point.y) < spec.pitch * slot.size / 2
-        ));
-        if (device === -1) return null;
-        const item = devices[device];
-        const blade = item.slots.find(slot=>Math.abs(slotCenter(spec,slot)-point.y)<slot.size*spec.pitch/2).part;
-        const name = item.label+(bladeType[blade]?" · "+bladeType[blade]+" 刀片":"");
-        return {device, blade, hoverText:name+(item===this.device?selected.type==="compute"?" · 抽出":" · 取消定位":" · 定位")};
+        if (rearL1PickMesh && hit.object === rearL1PickMesh) {
+          return this.formatRearL1Pick(hit.instanceId ?? 0);
+        }
+        const entry = hit.object === slotPickMesh ? slotEntries[hit.instanceId] : null;
+        return entry ? this.formatEntryPick(entry) : null;
       }
       const rack = row[hit.instanceId];
-      return { rack, hoverText: rackName(spec,rack.type) + " " + serial(rack.index) + " · 查看单柜" };
+      if (!rack) return null;
+      return {
+        rack,
+        hoverText: rackName(spec,rack.type) + " " + serial(rack.index) + " · 单击放大单柜 →",
+        hoverBox: { anchor: root, center: [rack.x, height / 2, 0], size: [width + 14, height + 14, depth + 14] },
+      };
     },
     annotations(rear) {
       const z = (rear ? -1 : 1) * depth / 2;
@@ -199,12 +306,40 @@ export function renderSuperpod($, pod, focus) {
   $("#rearview").textContent = "背面";
   $("#wikilinks").replaceChildren();
   const nodes = [
-    { id: "row", label: "整组机柜", sub: total + " 柜 · " + capacity + " 颗" + chip, role: "paper" },
-    { id: "compute", label: "计算柜", sub: intro, role: "gold" },
-    { id: "fabric", label: fabricName, sub: interconnect, role: "sage" },
+    { id: "row", code: "00", label: "超节点整组机柜", sub: total + " 柜 · " + capacity + " 颗" + chip, role: "paper" },
+    { id: "compute", code: "01", label: "单座计算柜", sub: intro, role: "gold" },
+    { id: "fabric", code: "01", label: fabricName, sub: interconnect, role: "sage" },
+    {
+      id: "level:1",
+      code: "02",
+      label: a5 ? "抽出 1 OU 计算刀片" : "抽出 8U 液冷计算节点",
+      sub: a5 ? "可分别抽出配对的 NPU 刀片与鲲鹏 CPU 刀片" : "前部三排风扇与盘位，背面灵衢 PIC 总线板",
+      role: "copper",
+    },
+    {
+      id: "level:2",
+      code: "03",
+      label: "展开内部主板与液冷",
+      sub: a5 ? "四组 2P 双模组与共用液冷散热器" : "A2、A1 两个 NPU 抽屉与下层 K 抽屉",
+      role: "sage",
+    },
+    {
+      id: "level:3",
+      code: "04",
+      label: "NPU 模组与冷板拆解",
+      sub: a5 ? "单颗 950DT HiAM 模组 · 96 GB 高速内存" : "对置昇腾 910 模组与抽屉共用液冷板",
+      role: "gold",
+    },
+    {
+      id: "level:4",
+      code: "05",
+      label: "芯片封装与晶粒 (Die)",
+      sub: a5 ? "2 颗计算晶粒 + 2 颗通信晶粒 + 4 个内存模块" : "双逻辑设备计算区、HBM 与片上数据流",
+      role: "violet",
+    },
   ];
   drawDiagram($("#diagram"), {
-    title: "从整排到单柜", nodes, selected: { id: type }, onPick: focus,
+    title: "从超节点整列到晶粒 · 点击直达", nodes, selected: { id: type }, onPick: focus,
   });
 }
 

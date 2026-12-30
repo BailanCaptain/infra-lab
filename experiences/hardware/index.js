@@ -16,26 +16,38 @@ const HARDWARE_TEMPLATE_HTML = `
 
   <header class="hw-top-hud">
     <nav class="dock" id="level-dock" aria-label="观察层级">
-      <button type="button" data-level="0" class="active"><span>01</span><b>整座机柜</b></button>
-      <button type="button" data-level="1"><span>02</span><b>抽出整机</b></button>
-      <button type="button" data-level="2"><span>03</span><b>展开内部</b></button>
+      <button type="button" data-scale="row" id="scale-row-btn"><span>00</span><b id="macroscale-label">超节点</b></button>
+      <button type="button" data-level="0" class="active"><span>01</span><b id="cabinetlabel">整座机柜</b></button>
+      <button type="button" data-level="1"><span>02</span><b id="serverlabel">抽出整机</b></button>
+      <button type="button" data-level="2"><span>03</span><b id="boardlabel">主板内部</b></button>
       <button type="button" data-level="3"><span>04</span><b id="modulelabel">NPU 模组</b></button>
       <button type="button" data-level="4"><span>05</span><b>封装晶粒</b></button>
-    </nav>
-    <nav class="dock" id="rack-dock" aria-label="超节点观察范围" hidden>
-      <button type="button" data-rack-view="row"><span>01</span><b>整组机柜</b></button>
-      <button type="button" data-rack-view="compute"><span>02</span><b>计算柜</b></button>
-      <button type="button" data-rack-view="fabric"><span>03</span><b id="rack-fabric-name">互联柜</b></button>
     </nav>
     <span class="hud-sep" aria-hidden="true"></span>
     <div class="vendors" role="group" aria-label="硬件平台">
       <button type="button" data-vendor="nvidia" aria-pressed="false">NVIDIA</button>
       <button type="button" data-vendor="ascend" class="active" aria-pressed="true">华为 ASCEND</button>
     </div>
+    <button type="button" class="hud-quick-face" id="hud-face-btn" hidden>背面</button>
+    <div class="rack-scope" id="rack-scope" role="navigation" aria-label="超节点观察范围" hidden>
+      <span class="rack-scope-caption">超节点系统</span>
+      <div class="rack-scope-pods" role="group" aria-label="超节点架构快切">
+        <button type="button" data-hud-pod="atlas-800i-a3">800I A3 · 42U同款柜×20</button>
+        <button type="button" data-hud-pod="atlas-900-a3">900 A3 · 47U专柜×16</button>
+        <button type="button" data-hud-pod="atlas-950">Atlas 950 · 44OU液冷柜×20</button>
+      </div>
+      <span class="hud-sep" id="rack-scope-sep" aria-hidden="true"></span>
+      <div class="rack-scope-views" id="rack-scope-views" role="group" aria-label="机柜角色切换">
+        <button type="button" data-rack-view="row">整列全景</button>
+        <button type="button" data-rack-view="compute">计算柜</button>
+        <button type="button" data-rack-view="fabric"><b id="rack-fabric-name">互联柜</b></button>
+      </div>
+    </div>
     <nav id="drill-path" aria-label="当前芯片所属硬件" hidden>
       <button type="button" id="drill-row"></button>
       <span>›</span><button type="button" id="drill-cabinet"></button>
       <span>›</span><button type="button" id="drill-device"></button>
+      <button type="button" id="drill-blade-toggle" class="drill-blade-btn" hidden></button>
       <span>›</span><select id="drill-module" aria-label="选择当前设备的 NPU 模组"></select>
     </nav>
   </header>

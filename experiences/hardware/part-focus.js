@@ -105,13 +105,14 @@ export function buildPlateFocus(part, focus, preferred, restore, guideMaterial) 
     // Each pick is a hit on a real visible mesh. Avoid selecting the module
     // behind the radiator, or the wrong half after a camera rotation.
     pick(hit) {
-      if (!hit) return null;
+      if (!hit?.object) return null;
       let node = hit.object;
-      while (node && node !== focus && node.userData.variant !== "a3_dual") node = node.parent;
+      while (node && node !== focus && node.userData?.variant !== "a3_dual") node = node.parent;
       for (const [index, pair] of pairs.entries()) {
         const member = pair.members.find((m) => m.module === node);
         if (member) return { index, source: member.source };
-        if (node !== focus || !hit.object.material.name.includes("Copper")) continue;
+        const matName = hit.object.material?.name;
+        if (node !== focus || typeof matName !== "string" || !matName.includes("Copper")) continue;
         const p = focus.worldToLocal(hit.point.clone()).sub(pair.center);
         if (Math.abs(p.x) < width / 2 + .001 && Math.abs(p.z) < depth / 2 + .001) return {index};
       }
@@ -201,7 +202,12 @@ function moduleLabels(focus, source) {
   const ihs = focus.children.find((o) => o.userData.kind === "ihs");
   const card = variant === "300i_duo" || variant === "h100_nvl";
   const point = new THREE.Vector3(0, .04, card ? .85 : kind === "cpu" ? .25 : .45);
-  const items = [{anchor:focus,point,title:kind === "cpu" ? "处理器" : card ? "PCIe 板卡" : "模组基板"}];
+  const items = [{
+    anchor:focus,
+    point,
+    title:kind === "cpu" ? "处理器" : card ? "PCIe 板卡" : "模组基板",
+    ...(kind !== "cpu" ? { sub: "点击进入晶粒层", jump: { toDie: true, always: true } } : {}),
+  }];
   if (ihs) items.push({anchor:ihs,point:new THREE.Vector3(0,0,variant === "300i_duo" ? .42 : .14), title:"封装盖"});
   if (cooler) items.push({
     anchor:cooler, point:new THREE.Vector3(0,.04,.14),
@@ -242,7 +248,9 @@ export function createFocusLabels(ctx, follow) {
       if (!ctx.plate && !fixed.length) return;
       ctx.focused.traverseVisible((o) => { if (o.isMesh) meshes.push(o); });
     }
-    const count = ctx.pod ? ctx.pod.annotations(false).length : ctx.plate ? 4 : fixed.length;
+    const count = ctx.pod
+      ? Math.max(ctx.pod.annotations(false).length, ctx.pod.annotations(true).length)
+      : ctx.plate ? 4 : fixed.length;
     for (let i=0; i<count; i++) {
       const tag = document.createElement("div");
       const title = document.createElement("b");
@@ -300,6 +308,18 @@ export function createFocusLabels(ctx, follow) {
                 v.copy(item.point).setY(item.roof).applyMatrix4(item.anchor.matrixWorld).project(camera);
                 ty=Math.max(top+26,(1-v.y)*h/2-72);
               }
+              const crownAction = item.jump && (ctx.drill || ctx.rootEl.dataset.pod || item.jump.always) ? item.jump : null;
+              if (Boolean(crownAction) !== Boolean(label.jump)) {
+                const tag = document.createElement(crownAction ? "button" : "div");
+                if (crownAction) {
+                  tag.type = "button";
+                  tag.onclick = () => follow(label.jump);
+                }
+                tag.append(label.title, label.sub);
+                label.tag.replaceWith(tag);
+                label.tag = tag;
+              }
+              label.jump = crownAction;
               label.tag.className="local-pin pod-crown "+item.crown;
               if(label.title.textContent!==item.title)label.title.textContent=item.title;
               if(label.sub.textContent!==item.sub)label.sub.textContent=item.sub;
@@ -326,7 +346,7 @@ export function createFocusLabels(ctx, follow) {
         // A label can change when the rack is rotated. Only real
         // destinations are buttons, and they follow the same selection
         // code as a click on the corresponding mesh.
-        const action = item.jump && (ctx.drill || ctx.rootEl.dataset.pod) ? item.jump : null;
+        const action = item.jump && (ctx.drill || ctx.rootEl.dataset.pod || item.jump.always) ? item.jump : null;
         if (Boolean(action)!==Boolean(label.jump)) {
           const tag=document.createElement(action?"button":"div");
           if(action){

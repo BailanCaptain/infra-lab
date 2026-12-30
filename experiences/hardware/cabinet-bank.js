@@ -4,12 +4,13 @@ import { removeInstances } from "./assembly-layout.js";
 import { cabinetRow, slotCenter } from "./superpod-catalog.js";
 
 // Millimetres. Every detail of the same finish shares a single instanced
-// draw call across the row. No GLB from a different model is used here.
+// draw call across the row, calibrated 1:1 to our single-rack GLB finishes
+// (Recess, Charcoal, Lid / sage grey, Silver / warm satin, Copper, Contacts).
 const finishes = {
-  void: 0x10161e, body: 0x252d37, edge: 0x424c59, plate: 0x333b46,
-  rim: 0x63707c, alloy: 0x9eabb4, nickel: 0xc2cacc, grip: 0x833e34,
-  copper: 0xa76a48, supply: 0x367d9e, return: 0xa44d3e,
-  latch: 0xabb45b, link: 0x51c8ad, ferrule: 0xcaa062,
+  void: 0x1f2725, body: 0x333d3a, edge: 0x4a5753, plate: 0x7e8e87,
+  rim: 0x9aa39f, alloy: 0xb8beb8, nickel: 0xccd1cc, grip: 0xac4c3e,
+  copper: 0xbb7f60, supply: 0x4d8398, return: 0xa65243,
+  latch: 0x8fa352, link: 0x1f9e8e, ferrule: 0xb89960,
 };
 const offsets = (count, pitch) =>
   Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * pitch);
@@ -25,7 +26,8 @@ export function lingQuFace() {
   return { sockets, fans: offsets(4, 78.4), power: [19.8, -19.8] };
 }
 
-function batch(root, unitBox) {
+function batch(root, resources) {
+  const { unitBox, cabinetMats } = resources;
   const jobs = new Map();
   const trays = new Map();
   let current;
@@ -49,18 +51,19 @@ function batch(root, unitBox) {
     const materials = new Map();
     for (const job of jobs.values()) {
       const { finish, shape, boxes } = job;
-      if (!materials.has(finish)) {
+      const shared = cabinetMats?.[finish];
+      if (!shared && !materials.has(finish)) {
         const mat = new THREE.MeshStandardMaterial({
-          color: finishes[finish], roughness: .65, metalness: .18,
+          color: finishes[finish], roughness: .60, metalness: .22,
           emissive: finish === "link" || finish === "latch" ? finishes[finish] : 0,
           emissiveIntensity: .46,
         });
         materials.set(finish, mat);
       }
-      const mesh = addInstancedBoxes(root, materials.get(finish), boxes, shape === "disk" ? disk : unitBox);
+      const mesh = addInstancedBoxes(root, shared ?? materials.get(finish), boxes, shape === "disk" ? disk : unitBox);
       mesh.name = "cabinet-" + finish + "-" + shape;
       mesh.userData.ownGeo = shape === "disk";
-      mesh.userData.ownMat = true;
+      mesh.userData.ownMat = !shared;
       job.mesh=mesh;
       job.boxes.length=0;
     }
@@ -457,7 +460,7 @@ export const envelopes = {
 // Shells use mm. A local conversion keeps original decimetre GLB transforms
 // unscaled on both the released drawer and its children.
 export function addComputePanel(group, resources, panel) {
-  const { add, draw } = batch(group, resources.unitBox);
+  const { add, draw } = batch(group, resources);
   const rear = panel === "rear";
   const local = face((finish, shape, xyz) => add(finish, shape, xyz.map(v => v / 100)),
     0, 0, 0, rear ? -1 : 1);
@@ -482,7 +485,7 @@ export function rearDepth(spec, type, part) {
 export function buildBank(spec, resources, selected = null) {
   const root = new THREE.Group();
   root.name = spec.key + (selected ? "-" + selected.type + "-" + selected.index : "-row");
-  const { add, draw, beginTray, releaseTray } = batch(root, resources.unitBox);
+  const { add, draw, beginTray, releaseTray } = batch(root, resources);
   const row = selected ? [{ ...selected, x: 0 }] : cabinetRow(spec);
   const is950 = spec.key === "atlas-950";
   const detailed = Boolean(selected);

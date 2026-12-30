@@ -323,15 +323,25 @@ export function createHardwareStageRuntime(ctx){
 
  let cachedStageMetrics=null;
 
+ function syncDeployBannerOffset(){
+  if(embedded)return;
+  const hud=ctx.$('.hw-top-hud'),banner=ctx.$('#deploy-banner');
+  if(!hud||!banner||banner.hidden)return;
+  const nextTop=`${hud.offsetTop+hud.offsetHeight+8}px`;
+  if(banner.style.top!==nextTop)banner.style.top=nextTop;
+ }
+
  function invalidateStageLayoutMetrics(){
   cachedStageMetrics=null;
+  syncDeployBannerOffset();
  }
 
  function hudHeight(){
   if(embedded)return 0;
   const hud=ctx.$('.hw-top-hud'),banner=ctx.$('#deploy-banner');
-  const bottom=Math.max(hud.offsetTop+hud.offsetHeight,banner.hidden?0:banner.offsetTop+banner.offsetHeight);
-  return Math.max(0,bottom-stageEl.offsetTop);
+  const hudBottom=hud.offsetTop+hud.offsetHeight;
+  const bannerBottom=banner.hidden?0:Math.max(banner.offsetTop,hudBottom+8)+banner.offsetHeight;
+  return Math.max(0,Math.max(hudBottom,bannerBottom)-stageEl.offsetTop);
  }
 
  function getStageLayoutMetrics(){
@@ -444,6 +454,7 @@ export function createHardwareStageRuntime(ctx){
    rv.setAttribute('aria-pressed',String(ctx.isRearView));
    rv.classList.toggle('active',ctx.isRearView);
   }
+  ctx.syncTopFaceBtn?.();
   const {pos,target,near,far,fov=34}=pose;
   controls.maxDistance=ctx.pod?Math.max(72,pos.distanceTo(target)*1.6):72;
   camera.near=near;
@@ -489,6 +500,69 @@ export function createHardwareStageRuntime(ctx){
  controls.addEventListener('start',onControlsStart);
 
  const ray=new THREE.Raycaster();
+ const _localRay=new THREE.Ray();
+ const _invMat=new THREE.Matrix4();
+ const _hitPt=new THREE.Vector3();
+ const _worldPt=new THREE.Vector3();
+ const _boxCenter=new THREE.Vector3();
+ const _boxSize=new THREE.Vector3();
+
+ // Lightweight reusable 3D hover frame (12 edges + subtle tint volume) that
+ // snaps to any hovered rack, cabinet, blade, part, module, or silicon region
+ // without cloning materials or keeping RAF alive when stationary.
+ const hoverBoxEdgesGeo=new THREE.EdgesGeometry(ctx.resources.unitBox);
+ const hoverBoxLines=new THREE.LineSegments(hoverBoxEdgesGeo,ctx.resources.hoverLineMat);
+ const hoverBoxFill=new THREE.Mesh(ctx.resources.unitBox,ctx.resources.hoverFillMat);
+ hoverBoxLines.renderOrder=8;
+ hoverBoxFill.renderOrder=7;
+ const hoverBoxGroup=new THREE.Group();
+ hoverBoxGroup.name='monograph-hover-outline';
+ hoverBoxGroup.visible=false;
+ hoverBoxGroup.matrixAutoUpdate=false;
+ hoverBoxGroup.add(hoverBoxFill,hoverBoxLines);
+ scene.add(hoverBoxGroup);
+ let lastHoverKey='';
+
+ function setHoverBox(spec){
+  if(!spec){
+   return clearHoverBox();
+  }
+  const anchor=spec.anchor;
+  let cx=0,cy=0,cz=0,sx=1,sy=1,sz=1;
+  if(spec.box){
+   spec.box.getCenter(_boxCenter);
+   spec.box.getSize(_boxSize);
+   cx=_boxCenter.x;cy=_boxCenter.y;cz=_boxCenter.z;
+   sx=Math.max(.02,_boxSize.x);sy=Math.max(.02,_boxSize.y);sz=Math.max(.02,_boxSize.z);
+  }else if(spec.center&&spec.size){
+   [cx,cy,cz]=spec.center;
+   [sx,sy,sz]=spec.size;
+  }else{
+   return clearHoverBox();
+  }
+  anchor?.updateWorldMatrix?.(true,false);
+  const key=`${anchor?.uuid||'w'}:${cx.toFixed(3)},${cy.toFixed(3)},${cz.toFixed(3)}:${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)}`;
+  const changed=!hoverBoxGroup.visible||key!==lastHoverKey;
+  lastHoverKey=key;
+  hoverBoxGroup.visible=true;
+  hoverBoxGroup.matrix.compose(
+   new THREE.Vector3(cx,cy,cz),
+   new THREE.Quaternion(),
+   new THREE.Vector3(sx,sy,sz)
+  );
+  if(anchor)hoverBoxGroup.matrix.premultiply(anchor.matrixWorld);
+  hoverBoxGroup.matrixWorld.copy(hoverBoxGroup.matrix);
+  hoverBoxGroup.matrixWorldNeedsUpdate=false;
+  return changed;
+ }
+
+ function clearHoverBox(){
+  if(!hoverBoxGroup.visible)return false;
+  hoverBoxGroup.visible=false;
+  lastHoverKey='';
+  return true;
+ }
+
  function visibleMesh(o){
   for(let n=o;n;n=n.parent)if(!n.visible)return false;
   return true;
@@ -502,23 +576,151 @@ export function createHardwareStageRuntime(ctx){
    ),
    camera
   );
+  return rect;
+ }
+ function raycastLocalBoxes(anchor,entries){
+  if(!anchor||!entries?.length)return null;
+  anchor.updateWorldMatrix(true,false);
+  _invMat.copy(anchor.matrixWorld).invert();
+  _localRay.copy(ray.ray).applyMatrix4(_invMat);
+  let best=null,bestDist=Infinity;
+  for(const entry of entries){
+   if(!entry.box)continue;
+   if(_localRay.intersectBox(entry.box,_hitPt)){
+    _worldPt.copy(_hitPt).applyMatrix4(anchor.matrixWorld);
+    const d=_worldPt.distanceToSquared(ray.ray.origin);
+    if(d<bestDist){bestDist=d;best=entry;}
+   }
+  }
+  return best;
  }
  function raycastFocus(e){
+  if(!ctx.focused)return null;
   pointerRay(e);
-  return ray.intersectObject(ctx.focused,true).find(hit=>hit.object.isMesh&&visibleMesh(hit.object));
+  const exact=ray.intersectObject(ctx.focused,true).find(hit=>hit.object.isMesh&&visibleMesh(hit.object));
+  if(exact)return exact;
+  ctx.focused.updateWorldMatrix(true,true);
+  let bestObj=null,bestDist=Infinity;
+  const bestPt=new THREE.Vector3();
+  ctx.focused.traverse(o=>{
+   if((ctx.plate&&o===ctx.focused)||!o.userData?.localProxyBox||!visibleMesh(o))return;
+   _invMat.copy(o.matrixWorld).invert();
+   _localRay.copy(ray.ray).applyMatrix4(_invMat);
+   if(_localRay.intersectBox(o.userData.localProxyBox,_hitPt)){
+    _worldPt.copy(_hitPt).applyMatrix4(o.matrixWorld);
+    const d=_worldPt.distanceToSquared(ray.ray.origin);
+    if(d<bestDist){bestDist=d;bestObj=o;bestPt.copy(_worldPt);}
+   }
+  });
+  return bestObj?{object:bestObj,point:bestPt,proxy:true}:null;
  }
  function raycastPod(e){
   pointerRay(e);
-  return ctx.pod.pick(ray.intersectObjects(ctx.pod.targets,false)[0]);
+  let maxPickDist=Infinity;
+  if(ctx.pod.opaqueTargets?.length){
+   const firstOpaque=ray.intersectObjects(ctx.pod.opaqueTargets,false)[0];
+   if(firstOpaque){
+    const direct=ctx.pod.pickOpaquePoint?.(firstOpaque.point);
+    if(direct?.blocked)return null;
+    if(direct)return direct;
+    maxPickDist=firstOpaque.distance+(ctx.pod.opaqueOcclusionPadding??0.26);
+   }
+  }
+  const targets=ctx.pod.pickTargets??ctx.pod.targets;
+  for(const hit of ray.intersectObjects(targets,false)){
+   if(hit.distance>maxPickDist)break;
+   const picked=ctx.pod.pick(hit);
+   if(picked)return picked;
+  }
+  if(ctx.pod.fallbackPickTargets?.length){
+   for(const hit of ray.intersectObjects(ctx.pod.fallbackPickTargets,false)){
+    if(hit.distance>maxPickDist)break;
+    const picked=ctx.pod.pick(hit);
+    if(picked)return picked;
+   }
+  }
+  return null;
  }
- function raycastPart(e){
+ function raycastRackSlot(e){
+  if(!ctx.cabinetRoot?.visible||!ctx.rackSlots?.length)return null;
   pointerRay(e);
-  for(const hit of ray.intersectObjects(ctx.pickables,false)){
+  return raycastLocalBoxes(ctx.cabinetRoot,ctx.rackSlots);
+ }
+ function raycastDieRegion(e){
+  if(ctx.level!==4||!ctx.focused||!ctx.dieRegions?.length)return null;
+  const rect=pointerRay(e);
+  const lx=e.clientX-rect.left,ly=e.clientY-rect.top;
+  let nearestDot=null,bestDotPx=20*20;
+  for(const region of ctx.dieRegions){
+   const d2=(region.sx-lx)**2+(region.sy-ly)**2;
+   if(d2<bestDotPx){bestDotPx=d2;nearestDot=region;}
+  }
+  if(nearestDot)return nearestDot;
+  const byBox=raycastLocalBoxes(ctx.focused,ctx.dieRegions);
+  if(byBox)return byBox;
+  let nearest=null,bestPx=30*30;
+  for(const region of ctx.dieRegions){
+   const d2=(region.sx-lx)**2+(region.sy-ly)**2;
+   if(d2<bestPx){bestPx=d2;nearest=region;}
+  }
+  return nearest;
+ }
+ function raycastPart(e,allowServerFallback=false){
+  pointerRay(e);
+  const rawHits=ray.intersectObjects(ctx.pickables,false);
+  if(allowServerFallback&&ctx.level===1){
+   for(const hit of rawHits){
+    if(visibleMesh(hit.object))return ctx.server;
+   }
+   if(ctx.server?.userData?.localProxyBox&&visibleMesh(ctx.server)){
+    ctx.server.updateWorldMatrix(true,false);
+    _invMat.copy(ctx.server.matrixWorld).invert();
+    _localRay.copy(ray.ray).applyMatrix4(_invMat);
+    if(_localRay.intersectBox(ctx.server.userData.localProxyBox,_hitPt))return ctx.server;
+   }
+   return null;
+  }
+  let nearestOpaqueDist=Infinity;
+  let blockedByNonPart=false;
+  for(const hit of rawHits){
    if(!visibleMesh(hit.object))continue;
+   if(hit.distance<nearestOpaqueDist)nearestOpaqueDist=hit.distance;
    let o=hit.object;
    while(o&&!o.userData.kind)o=o.parent;
    while(o&&['cooler','ihs','memory'].includes(o.userData.kind))o=o.parent;
    if(o&&ctx.parts.includes(o))return o;
+   const mat=hit.object.material;
+   const isTranslucent=mat?.transparent&&typeof mat.opacity==='number'&&mat.opacity<0.5;
+   if(!isTranslucent){
+    blockedByNonPart=true;
+    break;
+   }
+  }
+  if(!blockedByNonPart&&ctx.server&&ctx.parts.length){
+   ctx.server.updateWorldMatrix(true,true);
+   let bestPart=null,bestDist=Infinity;
+   const maxProxyDist=Number.isFinite(nearestOpaqueDist)?(nearestOpaqueDist+0.18)**2:Infinity;
+   for(const part of ctx.parts){
+    const box=part.userData?.localProxyBox;
+    if(!box||!visibleMesh(part))continue;
+    _invMat.copy(part.matrixWorld).invert();
+    _localRay.copy(ray.ray).applyMatrix4(_invMat);
+    if(_localRay.intersectBox(box,_hitPt)){
+     _worldPt.copy(_hitPt).applyMatrix4(part.matrixWorld);
+     const d2=_worldPt.distanceToSquared(ray.ray.origin);
+     if(d2<bestDist&&d2<=maxProxyDist){
+      bestDist=d2;
+      bestPart=part;
+     }
+    }
+   }
+   if(bestPart)return bestPart;
+  }
+  if(allowServerFallback&&ctx.server?.userData?.localProxyBox&&visibleMesh(ctx.server)){
+   ctx.server.updateWorldMatrix(true,false);
+   _invMat.copy(ctx.server.matrixWorld).invert();
+   _localRay.copy(ray.ray).applyMatrix4(_invMat);
+   if(_localRay.intersectBox(ctx.server.userData.localProxyBox,_hitPt))return ctx.server;
   }
   return null;
  }
@@ -598,6 +800,10 @@ export function createHardwareStageRuntime(ctx){
  if(!embedded&&typeof ResizeObserver==='function'){
   hudResizeObserver=new ResizeObserver(()=>{
    if(ctx.viewerDisposed)return;
+   requestAnimationFrame(()=>{
+    if(ctx.viewerDisposed)return;
+    syncDeployBannerOffset();
+   });
    const nextHudH=hudHeight();
    if(Math.abs(nextHudH-lastHudH)>=2){
     lastHudH=nextHudH;
@@ -666,7 +872,13 @@ export function createHardwareStageRuntime(ctx){
      enhanceTemplateMaterials(mesh,ctx.resources.surfaceTex);
      ctx.templates[keyName]=mesh;
      touchTemplateLru(keyName);
-     const keep=new Set([keyName,ctx.currentModel,rackKey(ctx.currentModel),...ctx.activeLoadNeeded].filter(Boolean));
+     const keep=new Set([
+      keyName,
+      ctx.currentModel,
+      rackKey(ctx.currentModel),
+      ctx.drill?.spec?.componentModel,
+      ...ctx.activeLoadNeeded
+     ].filter(Boolean));
      evictViewerTemplates(keep);
      return ctx.templates[keyName];
     }).catch(error=>{
@@ -723,6 +935,7 @@ export function createHardwareStageRuntime(ctx){
   ground.material?.dispose();
   groundUmbra.geometry?.dispose();
   groundUmbra.material?.dispose();
+  hoverBoxEdgesGeo.dispose();
   plinth.geometry?.dispose();
   plinth.material?.dispose();
   stage.dispose({forceContextLoss:true});
@@ -751,7 +964,11 @@ export function createHardwareStageRuntime(ctx){
   frame,
   resize,
   zoom,
+  setHoverBox,
+  clearHoverBox,
   raycastPart,
+  raycastRackSlot,
+  raycastDieRegion,
   raycastFocus,
   raycastPod,
   raycastDeployRank,

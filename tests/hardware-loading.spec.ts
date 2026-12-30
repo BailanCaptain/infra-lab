@@ -386,7 +386,8 @@ test("从任意昇腾单机直接选整柜产品，计算柜和互联柜可各�
   await expect(hw.locator("#title")).toHaveText("Atlas 950 SuperPoD");
   await expect(hw.locator(".dock:visible")).toHaveCount(1);
   await expect(hw.getByRole("navigation", { name: "超节点观察范围" })).toBeVisible();
-  await expect(hw.locator("#level-dock")).toBeHidden();
+  await expect(hw.locator("#level-dock")).toBeVisible();
+  await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
   await expect(hw.locator("#formfactor")).toHaveText("1,024 卡 · 20 柜");
   await expect(hw.locator("#facts")).toContainText("昇腾 950DT");
   await expect(hw.locator("#facts")).not.toContainText("950PR");
@@ -433,7 +434,7 @@ test("从任意昇腾单机直接选整柜产品，计算柜和互联柜可各�
   await expect(hw.locator("#rack-device")).toHaveValue("-1");
   await hw.locator('[data-model-key="ascend-950pr"]').click();
   await expect(hw.locator("#pod-controls")).toBeHidden();
-  await expect(hw.locator("#rack-dock")).toBeHidden();
+  await expect(hw.locator("#rack-scope")).toBeHidden();
   await expect(hw.getByRole("navigation", { name: "观察层级" })).toBeVisible();
   await expect(hw.locator("#title")).toContainText("950PR");
 });
@@ -744,4 +745,144 @@ test("900 A3 深链落在指定 ACU，K 抽屉和 A1 抽屉只进入各自的芯
   await expect(hw.locator("#rack-device option:checked")).toHaveText("计算节点 4");
   await hw.locator("#rack-drill").click();
   await expect(hw.locator("#drill-module")).toHaveValue("8");
+});
+
+test("统一六级尺度栏支持超节点一键直达晶粒、全层级 3D 单击钻入与静止 0.0 Hz 休眠", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const glbs: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith(".glb")) glbs.push(r.url().split("/").pop()!);
+  });
+
+  // 1. 00 SuperPoD row -> 1-click jump straight to 05 Die
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-950&level=0");
+  const hw = page.locator(".experience-frame .hw-root");
+  await expect(hw).toHaveAttribute("data-pod", "atlas-950");
+  await expect(hw.locator("#level-dock")).toBeVisible();
+  await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
+  expect(glbs).toEqual([]);
+
+  await hw.locator('button[data-level="4"]').click();
+  await expect(hw).toHaveAttribute("data-level", "4", { timeout: 30_000 });
+  await expect(hw.locator("#title")).toContainText("NPU1 · 昇腾 950DT");
+  await expect(hw.locator("#drill-path")).toBeVisible();
+  expect(glbs).toEqual(["ascend-950dt.glb"]);
+
+  // Clickable callout tag AND direct 3D canvas click on Ascend 950DT Communication Die (index 1) anchor dot!
+  const firstCallout = hw.locator("#callouts .callout-tag").first();
+  await firstCallout.click();
+  await expect(firstCallout).toHaveClass(/is-selected/);
+  const commDot = await hw.locator("#callout-lines circle").nth(1).boundingBox();
+  expect(commDot).not.toBeNull();
+  await page.mouse.click(commDot!.x + commDot!.width / 2, commDot!.y + commDot!.height / 2);
+  await expect(hw.locator('#callouts .callout-tag[data-die-index="1"]')).toHaveClass(/is-selected/);
+
+  await hw.locator("#drill-blade-toggle").click();
+  await expect(hw).toHaveAttribute("data-blade", "cpu");
+  await expect(hw).toHaveAttribute("data-level", "3");
+  await expect(hw.locator("#title")).toContainText("鲲鹏 950");
+  await hw.locator("#drill-blade-toggle").click();
+  await expect(hw).toHaveAttribute("data-blade", "npu");
+
+  // 1-click return to 01 single compute cabinet, switch cabinet 01 -> 02 (全部设备) and verify extraction matches 18 OU NPU
+  await hw.locator('button[data-level="0"]').click();
+  await expect(hw).toHaveAttribute("data-level", "0");
+  await expect(hw).toHaveAttribute("data-rack-view", "compute");
+  await hw.locator("#hud-face-btn").click();
+  await expect(hw.locator("#rearview")).toHaveAttribute("aria-pressed", "true");
+  await expect(hw.locator("#hud-face-btn")).toHaveAttribute("aria-pressed", "true");
+  await hw.locator("#hud-face-btn").click();
+  await expect(hw.locator("#rearview")).toHaveAttribute("aria-pressed", "false");
+  await expect(hw.locator("#hud-face-btn")).toHaveAttribute("aria-pressed", "false");
+
+  await hw.locator("#rack-device").selectOption("4");
+  await hw.locator("#rack-index").selectOption("2");
+  await expect(hw.locator("#rack-device")).toHaveValue("-1");
+  await expect(hw.locator("#next")).toContainText("抽出 18 OU NPU");
+  await hw.locator("#rack-drill").click();
+  await expect(hw).toHaveAttribute("data-level", "1");
+  await expect(hw.locator("#drill-cabinet")).toContainText("02");
+  await expect(hw.locator("#drill-device")).toContainText("18 OU");
+
+  // Return to cabinet and test 1-click 3D extraction directly on cabinet face
+  await hw.locator('button[data-level="0"]').click();
+  await hw.locator("#pod-front").click();
+  const stageRect = (await hw.locator("#stage").boundingBox())!;
+  await page.mouse.click(stageRect.x + stageRect.width * 0.5, stageRect.y + stageRect.height * 0.5);
+  await expect(hw).toHaveAttribute("data-level", "1");
+
+  // 2. Standalone 42U rack lineage: non-SuperPoD models hide fake 00 parent; 800I A3 links 00 -> 800I A3 · 384 (same 42U GLB)
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  await hw.locator('[data-model-key="atlas-800t-a2"]').click();
+  await expect(hw).toHaveAttribute("data-model", "atlas-800t-a2");
+  await expect(hw.locator("#scale-row-btn")).toBeHidden();
+  await expect(hw.locator("#diagram")).not.toContainText("Atlas 900 A3");
+  await expect(hw.locator("#pod-picker")).toBeVisible();
+
+  await hw.locator('[data-model-key="atlas-800i-a3"]').click();
+  await expect(hw).toHaveAttribute("data-model", "atlas-800i-a3");
+  await expect(hw).toHaveAttribute("data-level", "0");
+  await expect(hw.locator("#scale-row-btn")).toBeVisible();
+  await hw.locator("#scale-row-btn").click();
+  await expect(hw).toHaveAttribute("data-pod", "atlas-800i-a3");
+  await hw.locator('button[data-level="0"]').click();
+  await expect(hw).toHaveAttribute("data-rack-view", "compute");
+  await hw.locator("#pod-exit").click();
+  await hw.locator("#pod-exit").click();
+  await expect(hw).not.toHaveAttribute("data-pod", /.+/);
+  await page.mouse.click(stageRect.x + stageRect.width * 0.46, stageRect.y + stageRect.height * 0.52);
+  await expect(hw).toHaveAttribute("data-level", "1");
+  await page.mouse.click(stageRect.x + stageRect.width * 0.46, stageRect.y + stageRect.height * 0.52);
+  await expect(hw).toHaveAttribute("data-level", "2");
+  await hw.locator("#components").getByText("A2 抽屉 · LAAC", { exact: true }).click();
+  await expect(hw).toHaveAttribute("data-level", "3");
+  await expect(hw.locator("#local-switch")).toBeVisible();
+  // Sweep pointer across shared cold-plate focus scene to verify zero proxy/material TypeErrors
+  for (const fx of [0.38, 0.5, 0.62]) {
+    for (const fy of [0.42, 0.52, 0.62]) {
+      await page.mouse.move(stageRect.x + stageRect.width * fx, stageRect.y + stageRect.height * fy);
+    }
+  }
+  expect(pageErrors).toEqual([]);
+  await hw.locator("#components").getByText("A2 · ACU1（上）", { exact: true }).click();
+  await expect(hw).toHaveAttribute("data-level", "3");
+  await page.mouse.click(stageRect.x + stageRect.width * 0.5, stageRect.y + stageRect.height * 0.52);
+  await expect(hw).toHaveAttribute("data-level", "4");
+
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(300);
+  const idleStats = await page.evaluate(async () => {
+    let draws = 0;
+    let rafs = 0;
+    const orig = WebGL2RenderingContext.prototype.drawElements;
+    const origInst = WebGL2RenderingContext.prototype.drawElementsInstanced;
+    const origArrays = WebGL2RenderingContext.prototype.drawArrays;
+    const origRaf = window.requestAnimationFrame;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      draws += 1;
+      return orig.apply(this, args);
+    };
+    WebGL2RenderingContext.prototype.drawElementsInstanced = function (...args) {
+      draws += 1;
+      return origInst.apply(this, args);
+    };
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      draws += 1;
+      return origArrays.apply(this, args);
+    };
+    window.requestAnimationFrame = (cb) => {
+      rafs += 1;
+      return origRaf.call(window, cb);
+    };
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    WebGL2RenderingContext.prototype.drawElements = orig;
+    WebGL2RenderingContext.prototype.drawElementsInstanced = origInst;
+    WebGL2RenderingContext.prototype.drawArrays = origArrays;
+    window.requestAnimationFrame = origRaf;
+    return { draws, rafs };
+  });
+  expect(idleStats).toEqual({ draws: 0, rafs: 0 });
 });

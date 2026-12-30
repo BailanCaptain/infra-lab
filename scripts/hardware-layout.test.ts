@@ -1285,3 +1285,130 @@ it("从原柜位抽出机框时只移走目标，按原位置起步，先越过�
     expect(pod.root.children).toHaveLength(0);
   }
 });
+
+it("超节点单柜代理体按真实安装深度拾取：950 斜视上缘不串刀片、背面识别竖插互联刀片、900 A3 背面可直接抽出节点", async () => {
+  const { Raycaster } = await import("three");
+  const { buildSuperpod } = await import(pathToFileURL(resolve("experiences/hardware/superpod.js")).href);
+  const { SUPERPODS, slotCenter } = await import(
+    pathToFileURL(resolve("experiences/hardware/superpod-catalog.js")).href
+  );
+  const { faceDepth, rearDepth } = await import(
+    pathToFileURL(resolve("experiences/hardware/cabinet-bank.js")).href
+  );
+  const resources = { unitBox: new BoxGeometry(), deployMats: { weight: new MeshBasicMaterial() } };
+
+  // 1. Atlas 950 oblique ray aimed at upper edge of 23 OU (Logical Node 5 NPU blade, index 4)
+  const spec950 = SUPERPODS["atlas-950"];
+  const pod950 = buildSuperpod(spec950, resources, { type: "compute", index: 15 });
+  pod950.root.updateMatrixWorld(true);
+  const slot23 = { part: "npu", at: 23, size: 1 };
+  const target23Upper = pod950.root.localToWorld(
+    new Vector3(0, slotCenter(spec950, slot23) + spec950.pitch * 0.36, faceDepth(spec950)),
+  );
+  const camFrontOblique = pod950.root.localToWorld(new Vector3(680, 2550, 3200));
+  const ray = new Raycaster(camFrontOblique, target23Upper.clone().sub(camFrontOblique).normalize());
+  const hit950Front = ray.intersectObjects(pod950.pickTargets, false)[0];
+  const pick950Front = pod950.pick(hit950Front);
+  expect(pick950Front).toMatchObject({ device: 4, blade: "npu", extract: true });
+
+  // 2. Atlas 950 rear ray hits vertical rear LingQu interconnect blade rather than front horizontal blades
+  const target950Rear = pod950.root.localToWorld(
+    new Vector3(-45, spec950.height / 2, rearDepth(spec950, "compute", "npu")),
+  );
+  const camRear = pod950.root.localToWorld(new Vector3(-200, spec950.height / 2 + 180, -3400));
+  ray.set(camRear, target950Rear.clone().sub(camRear).normalize());
+  const pick950Rear = pod950.pick(ray.intersectObjects(pod950.pickTargets, false)[0]);
+  expect(pick950Rear?.rearInterconnect).toBe(2);
+
+  // 3. Atlas 900 A3 rear ray onto 33–40 U PIC panel picks Compute Node 4 (index 3) with extract:true
+  const spec900 = SUPERPODS["atlas-900-a3"];
+  const pod900 = buildSuperpod(spec900, resources, { type: "compute", index: 11 });
+  pod900.root.updateMatrixWorld(true);
+  const slot33 = { part: "node", at: 33, size: 8 };
+  const target900Rear = pod900.root.localToWorld(
+    new Vector3(0, slotCenter(spec900, slot33), rearDepth(spec900, "compute", "node")),
+  );
+  const cam900Rear = pod900.root.localToWorld(new Vector3(-240, 1800, -3200));
+  ray.set(cam900Rear, target900Rear.clone().sub(cam900Rear).normalize());
+  const pick900Rear = pod900.pick(ray.intersectObjects(pod900.pickTargets, false)[0]);
+  expect(pick900Rear).toMatchObject({ device: 3, blade: "node", extract: true });
+
+  // 4. Negative occlusion probes + steep-overhead 24 OU handle probe:
+  // solid side cabinet plate, 22 OU cable guide, and rear rail never falsely pick NPU blades;
+  // hitting 24 OU's protruding front handle from steep overhead picks 24 OU (device 5) rather than 23 OU!
+  const pickWithOcclusion = (pod: ReturnType<typeof buildSuperpod>) => {
+    const firstOpaque = ray.intersectObjects(pod.opaqueTargets ?? [], false)[0];
+    if (firstOpaque) {
+      const direct = pod.pickOpaquePoint?.(firstOpaque.point);
+      if (direct?.blocked) return null;
+      if (direct) return direct;
+    }
+    const maxDist = firstOpaque ? firstOpaque.distance + (pod.opaqueOcclusionPadding ?? 0.26) : Infinity;
+    for (const hit of ray.intersectObjects(pod.pickTargets, false)) {
+      if (hit.distance > maxDist) break;
+      const picked = pod.pick(hit);
+      if (picked) return picked;
+    }
+    return null;
+  };
+  const camSteepHandle = pod950.root.localToWorld(new Vector3(500, 4400, 2950));
+  const handle24Pt = pod950.root.localToWorld(new Vector3(50, 1192, 676.5));
+  ray.set(camSteepHandle, handle24Pt.clone().sub(camSteepHandle).normalize());
+  expect(pickWithOcclusion(pod950)).toMatchObject({ device: 5, blade: "npu", extract: true });
+
+  const camIso = pod950.root.localToWorld(new Vector3(950, 1450, 3100));
+  // Solid right cabinet wall at [300, 1245, 400]
+  const rightWallPt = pod950.root.localToWorld(new Vector3(300, 1245, 400));
+  ray.set(camIso, rightWallPt.clone().sub(camIso).normalize());
+  expect(pickWithOcclusion(pod950)).toBeNull();
+  // 22 OU horizontal cable guide front face
+  const guide22Pt = pod950.root.localToWorld(
+    new Vector3(0, slotCenter(spec950, { part: "guide", at: 22, size: 1 }), faceDepth(spec950) + 6),
+  );
+  ray.set(camIso, guide22Pt.clone().sub(camIso).normalize());
+  expect(pickWithOcclusion(pod950)).toBeNull();
+  // Rear structural rail at [283, 1245, -674]
+  const rearRailPt = pod950.root.localToWorld(new Vector3(283, 1245, -674));
+  ray.set(camRear, rearRailPt.clone().sub(camRear).normalize());
+  expect(pickWithOcclusion(pod950)).toBeNull();
+
+  // 5. 800I A3 · 384 SuperPoD row: all 48 server centers and all 56 switch centers win over fallback cabinet proxies
+  const { a3FabricLayout, buildA3Supernode } = await import(
+    pathToFileURL(resolve("experiences/hardware/a3-supernode.js")).href
+  );
+  const serverA3 = (await model("atlas-800i-a3")).hierarchy(true);
+  const rack42 = (await model("cabinet-42u")).hierarchy(true);
+  const layoutA3 = a3FabricLayout(serverA3, rack42);
+  const podA3 = buildA3Supernode(serverA3, rack42, {
+    unitBox: new BoxGeometry(),
+    rackMats: { dark: new MeshBasicMaterial() },
+    deployMats: { weight: new MeshBasicMaterial(), dpArc: new MeshBasicMaterial() },
+  });
+  podA3.root.updateMatrixWorld(true);
+  const pickA3 = () => {
+    for (const hit of ray.intersectObjects(podA3.pickTargets, false)) {
+      const picked = podA3.pick(hit);
+      if (picked) return picked;
+    }
+    for (const hit of ray.intersectObjects(podA3.fallbackPickTargets ?? [], false)) {
+      const picked = podA3.pick(hit);
+      if (picked) return picked;
+    }
+    return null;
+  };
+  const camA3 = new Vector3(-8, 7.5, 26);
+  for (let i = 0; i < layoutA3.nodes.length; i++) {
+    const p = layoutA3.nodes[i];
+    const target = podA3.root.localToWorld(
+      new Vector3(p.x, p.y + layoutA3.height / 2, p.z + layoutA3.depth / 2),
+    );
+    ray.set(camA3, target.clone().sub(camA3).normalize());
+    expect(pickA3()?.node).toBe(i);
+  }
+  for (let i = 0; i < layoutA3.switches.length; i++) {
+    const sw = layoutA3.switches[i];
+    const target = podA3.root.localToWorld(new Vector3(sw.x, sw.y, sw.z + 3));
+    ray.set(camA3, target.clone().sub(camA3).normalize());
+    expect(pickA3()?.plane).toBe(Math.floor(i / 8));
+  }
+});

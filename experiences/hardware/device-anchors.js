@@ -234,18 +234,22 @@ function cloneAndSnapshotMeshMaterial(mesh) {
   if (!mesh.material) return;
   if (Array.isArray(mesh.material)) {
     if (!mesh.userData.deployMatCloned) {
-      mesh.material = mesh.material.map((m) => (m ? m.clone() : m));
+      if (!mesh.userData.ownMat) {
+        mesh.material = mesh.material.map((m) => (m ? m.clone() : m));
+        mesh.userData.ownMat = true;
+      }
       mesh.userData.deployMatCloned = true;
-      mesh.userData.ownMat = true;
       mesh.userData.ownGeo = false;
       mesh.userData.origClaySnapshots = mesh.material.map((m) => captureMatSnapshot(m));
     }
     return;
   }
   if (!mesh.userData.deployMatCloned) {
-    mesh.material = mesh.material.clone();
+    if (!mesh.userData.ownMat) {
+      mesh.material = mesh.material.clone();
+      mesh.userData.ownMat = true;
+    }
     mesh.userData.deployMatCloned = true;
-    mesh.userData.ownMat = true;
     mesh.userData.ownGeo = false;
     mesh.userData.origClaySnapshot = captureMatSnapshot(mesh.material);
     if (mesh.userData.origEmissive === undefined && mesh.material.emissive) {

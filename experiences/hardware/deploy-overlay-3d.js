@@ -149,9 +149,11 @@ const DEPLOY_SHARD_CSS=`
 
 function ensureCloneMat(mesh){
  if(!mesh.userData.deployMatCloned&&mesh.material){
-  mesh.material=mesh.material.clone();
+  if(!mesh.userData.ownMat){
+   mesh.material=mesh.material.clone();
+   mesh.userData.ownMat=true;
+  }
   mesh.userData.deployMatCloned=true;
-  mesh.userData.ownMat=true;
   mesh.userData.ownGeo=false;
   if(mesh.userData.origEmissive===undefined&&mesh.material.emissive){
    mesh.userData.origEmissive=mesh.material.emissive.getHex();

@@ -47,7 +47,7 @@ export function drawDiagram(host, { title, note, nodes, selected, onPick }) {
 
     const indexEl = document.createElement('span');
     indexEl.className = 'arch-step-idx';
-    indexEl.textContent = String(idx + 1).padStart(2, '0');
+    indexEl.textContent = n.code ?? String(idx + 1).padStart(2, '0');
 
     const body = document.createElement('span');
     body.className = 'arch-step-body';

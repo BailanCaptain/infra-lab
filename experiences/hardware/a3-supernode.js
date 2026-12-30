@@ -102,20 +102,55 @@ export function buildA3Supernode(server, rack, resources, previous) {
     nodes.map(p=>[p.x,p.y+height/2,p.z,4.79,height,depth+.2]),unitBox);
   const switchMesh = addInstancedBoxes(root,pickMat,
     switches.map(p=>[p.x,p.y,p.z,4.42,.881,6]),unitBox);
-  nodeMesh.userData.ownMat=switchMesh.userData.ownMat=true;
+  // Gap-free 3U plane bands eliminate 2px switch dead zones while keeping
+  // servers & switches at top picking priority; compute-cabinet frames act
+  // solely as fallback targets when no server or switch is hit.
+  const switchPickMesh = addInstancedBoxes(root,pickMat,
+    switches.map(p=>[p.x,p.y+.22,p.z,4.82,1.32,6.3]),unitBox);
+  const computeCabinets = layout.row.filter(r=>r.type==="compute");
+  const cabinetPickMesh = addInstancedBoxes(root,pickMat,
+    computeCabinets.map(r=>[r.x/100,10,0,spec.width/100,20,spec.depth/100]),unitBox);
+  nodeMesh.userData.ownMat=true;
   const highlights = new THREE.Group();
   root.add(highlights);
+  const serial = n => String(n + 1).padStart(2, "0");
   const state = {
     key:A3_EXAMPLE.key,
     root,
     targets:[nodeMesh,switchMesh],
+    pickTargets:[nodeMesh,switchPickMesh],
+    fallbackPickTargets:[cabinetPickMesh],
     node:previous?.node ?? 19,
     plane:previous?.plane ?? 3,
     pick(hit){
-      if (hit?.object===nodeMesh) return {node:hit.instanceId,
-        hoverText:"计算柜 "+(Math.floor(hit.instanceId/3)+1)+" · 服务器 "+(hit.instanceId+1)+
-          (hit.instanceId===this.node?" · 查看整机":" · 查看连线")};
-      if (hit?.object===switchMesh) return {plane:Math.floor(hit.instanceId/A3_FABRIC.devicesPerPlane)};
+      if (hit?.object===nodeMesh) {
+        const p=nodes[hit.instanceId];
+        return {
+          node:hit.instanceId,
+          hoverText:"计算柜 "+serial(Math.floor(hit.instanceId/3))+" · 服务器 "+(hit.instanceId+1)+
+            (hit.instanceId===this.node?" · 单击进入整机拆解 →":" · 单击查看光纤连线（再点进整机）"),
+          hoverBox:{anchor:root,center:[p.x,p.y+height/2,p.z],size:[4.9,height+.14,depth+.28]},
+        };
+      }
+      if (hit?.object===switchPickMesh || hit?.object===switchMesh) {
+        const pl=Math.floor(hit.instanceId/A3_FABRIC.devicesPerPlane);
+        const p=switches[hit.instanceId];
+        return {
+          plane:pl,
+          hoverText:"灵衢互联平面 "+(pl+1)+" · 单击切换跨 4 柜 8 台总线设备连线",
+          hoverBox:{anchor:root,center:[p.x,p.y,p.z],size:[4.86,1.26,6.25]},
+        };
+      }
+      if (hit?.object===cabinetPickMesh) {
+        const r=computeCabinets[hit.instanceId];
+        if (r) {
+          return {
+            cabinetIndex:r.index,
+            hoverText:"计算柜 "+serial(r.index)+" · 单击放大查看 42U 单柜 →",
+            hoverBox:{anchor:root,center:[r.x/100,10,0],size:[spec.width/100+.14,20.14,spec.depth/100+.14]},
+          };
+        }
+      }
       return null;
     },
     annotations(){
@@ -127,8 +162,8 @@ export function buildA3Supernode(server, rack, resources, previous) {
         },
         {
           anchor:root, point:nodes[this.node].clone().add(new THREE.Vector3(0,height/2,front)),
-          object:nodeMesh, instanceId:this.node,
-          title:"服务器 "+(this.node+1), sub:"8 个 NPU 模组", crown:"compute", roof:20,
+          object:nodeMesh, instanceId:this.node, jump:{extractServer:true},
+          title:"服务器 "+(this.node+1), sub:"8 个 NPU 模组 · 点击拆解", crown:"compute", roof:20,
         },
       ];
     },
@@ -215,7 +250,13 @@ export function buildA3Cabinet(server, rack, resources, previous, selected) {
     pick(hit) {
       if (!hit) return null;
       const device = hit.instanceId;
-      return {device, hoverText:this.devices[device].label + (first+device===this.node?" · 抽出整机":" · 定位")};
+      const p = positions[device];
+      return {
+        device,
+        extract: true,
+        hoverText: this.devices[device].label + " · 单击抽出整机拆解 →",
+        hoverBox: p ? { anchor: root, center: [p.x, p.y + height / 2, p.z], size: [4.88, height + .08, depth + .24] } : null,
+      };
     },
     annotations(rear) {
       return positions.map((p,i)=>({

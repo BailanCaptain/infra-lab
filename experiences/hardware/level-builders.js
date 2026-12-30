@@ -177,11 +177,41 @@ export function createLevelBuilders(ctx){
  const tmpM4=new THREE.Matrix4(),tmpQuat=new THREE.Quaternion(),tmpScl=new THREE.Vector3(1,1,1);
  let guideDotsMesh=null,guideLinesObj=null;
 
+ function computeLocalPartBox(part,pad=0.048){
+  part.updateWorldMatrix(true,true);
+  const inv=part.matrixWorld.clone().invert();
+  const box=new THREE.Box3(),sub=new THREE.Box3(),mat=new THREE.Matrix4();
+  let hasMesh=false;
+  part.traverse(o=>{
+   if(!o.isMesh||!o.geometry)return;
+   for(let n=o;n&&n!==part;n=n.parent){if(!n.visible)return;}
+   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+   mat.multiplyMatrices(inv,o.matrixWorld);
+   if(o.isInstancedMesh){
+    const im=new THREE.Matrix4(),cm=new THREE.Matrix4();
+    for(let i=0;i<o.count;i++){
+     o.getMatrixAt(i,im);
+     cm.multiplyMatrices(mat,im);
+     box.union(sub.copy(o.geometry.boundingBox).applyMatrix4(cm));
+     hasMesh=true;
+    }
+   }else{
+    box.union(sub.copy(o.geometry.boundingBox).applyMatrix4(mat));
+    hasMesh=true;
+   }
+  });
+  return hasMesh?box.expandByScalar(pad):null;
+ }
+
  function collect(){
   ctx.parts=[];
   ctx.server.traverse(o=>{
-   if(o.userData.kind&&!['cooler','ihs','lid','memory'].includes(o.userData.kind))ctx.parts.push(o);
+   if(o.userData.kind&&!['cooler','ihs','lid','memory'].includes(o.userData.kind)){
+    o.userData.localProxyBox=computeLocalPartBox(o,0.048);
+    ctx.parts.push(o);
+   }
   });
+  ctx.server.userData.localProxyBox=computeLocalPartBox(ctx.server,0.06);
   ctx.pickables=[];
   ctx.server.traverse(o=>{if(o.isMesh)ctx.pickables.push(o);});
  }
@@ -211,7 +241,12 @@ export function createLevelBuilders(ctx){
  // Spread the 10U server's two NPU drawers to either side of the
  // optical backplane. Keep the middle CPU drawer visible from above.
  const exampleTravel={A2:[0,4.9,-1.1],A1:[5.7,1.3,.1],K:[-6.6,1.2,.75]};
- function positionServer(ratio){
+ function refreshServerProxyBoxes(){
+  if(!ctx.server)return;
+  for(const part of ctx.parts)part.userData.localProxyBox=computeLocalPartBox(part,0.048);
+  ctx.server.userData.localProxyBox=computeLocalPartBox(ctx.server,0.06);
+ }
+ function positionServer(ratio,sampleAll=false){
   const exploded=ctx.level===2&&!ctx.opts.embedded;
   const deployCompact=exploded&&ctx.isDeployOverlayActive();
   ctx.server.traverse(o=>{
@@ -234,23 +269,31 @@ export function createLevelBuilders(ctx){
    if(o.userData.kind==='lid')o.visible=ctx.level!==2;
   });
   ctx.runtime.isolateBoard();
-  if(!ctx.isDeployOverlayActive())return;
-  if(ctx.currentModel==='atlas-800i-a3'){
-   unfoldDrawers(ctx.server,ctx.opts.embedded,ratio);
-  }else{
-   const board=ctx.runtime.overlayBoard();
-   if(ctx.currentModel==='atlas-800-3000')unfoldRisers(board);
-   if(!ctx.opts.embedded&&board){
-    const baseClear=ctx.currentModel==='atlas-800-3000'?0.28:0.34;
-    const maxClear=ctx.currentModel==='atlas-800-3000'?1.4:DEPLOY_CHASSIS_CLEARANCE_Y;
-    board.position.y=ctx.server.userData.height+baseClear+ratio*(maxClear-baseClear);
+  if(ctx.isDeployOverlayActive()){
+   if(ctx.currentModel==='atlas-800i-a3'){
+    unfoldDrawers(ctx.server,ctx.opts.embedded,ratio);
+   }else{
+    const board=ctx.runtime.overlayBoard();
+    if(ctx.currentModel==='atlas-800-3000')unfoldRisers(board);
+    if(!ctx.opts.embedded&&board){
+     const baseClear=ctx.currentModel==='atlas-800-3000'?0.28:0.34;
+     const maxClear=ctx.currentModel==='atlas-800-3000'?1.4:DEPLOY_CHASSIS_CLEARANCE_Y;
+     board.position.y=ctx.server.userData.height+baseClear+ratio*(maxClear-baseClear);
+    }
    }
   }
+  if(!sampleAll)refreshServerProxyBoxes();
  }
 
  function positionFocus(ratio,sampleAll=false){
   if(ctx.plate){
    ctx.plate.position(ratio,sampleAll);
+   if(!sampleAll){
+    for(const pair of ctx.plate.pairs){
+     for(const m of pair.members)m.module.userData.localProxyBox=computeLocalPartBox(m.module,0.036);
+    }
+    ctx.focused.userData.localProxyBox=computeLocalPartBox(ctx.focused,0.055);
+   }
    return;
   }
   const focused=ctx.focused;
@@ -271,6 +314,7 @@ export function createLevelBuilders(ctx){
     }
    }
   });
+  if(!sampleAll)focused.userData.localProxyBox=computeLocalPartBox(focused,0.055);
  }
 
  function hideGuides(){
@@ -347,6 +391,12 @@ export function createLevelBuilders(ctx){
     }
    }
   });
+  ctx.focused.userData.localProxyBox=computeLocalPartBox(ctx.focused,0.055);
+  ctx.focused.traverse(o=>{
+   if(o!==ctx.focused&&o.userData.kind&&!['cooler','ihs','lid','memory'].includes(o.userData.kind)){
+    o.userData.localProxyBox=computeLocalPartBox(o,0.048);
+   }
+  });
  }
 
  let calloutEpoch=0;
@@ -375,6 +425,7 @@ export function createLevelBuilders(ctx){
   tagsHost.replaceChildren();
   linesSvg.replaceChildren();
   ctx.activeCallouts=[];
+  ctx.dieRegions=[];
   calloutEpoch+=1;
   lastCalloutProjKey='';
   if(ctx.level!==4||!ctx.showCallouts||!ctx.focused){
@@ -383,10 +434,14 @@ export function createLevelBuilders(ctx){
   }
   ctx.$('#callouts').hidden=false;
   const cc=getDieCalloutColors(ctx.currentTheme);
-  for(const item of ctx.currentSpec().dieCallouts){
-   const tag=document.createElement('div');
+  const calloutList=ctx.currentSpec().dieCallouts;
+  for(const [idx,item] of calloutList.entries()){
+   const tag=document.createElement('button');
+   tag.type='button';
    tag.className='callout-tag';
+   tag.dataset.dieIndex=String(idx);
    tag.innerHTML=`<b>${item.title}</b><small>${item.sub}</small>`;
+   tag.onclick=()=>ctx.selectDieRegion?.(idx);
    tagsHost.append(tag);
    const path=document.createElementNS(NS,'path');
    path.setAttribute('fill','none');
@@ -394,11 +449,30 @@ export function createLevelBuilders(ctx){
    path.setAttribute('stroke-width','1.4');
    path.setAttribute('stroke-dasharray','3 2.5');
    const dot=document.createElementNS(NS,'circle');
-   dot.setAttribute('r','3.2');
+   dot.setAttribute('r','3.6');
    dot.setAttribute('fill',cc.dotFill);
    dot.setAttribute('stroke',cc.dotStroke);
    dot.setAttribute('stroke-width','1.2');
    linesSvg.append(path,dot);
+   const center=new THREE.Vector3(item.pos[0],item.pos[1],item.pos[2]);
+   let minNeighbor=Infinity;
+   for(let j=0;j<calloutList.length;j++){
+    if(j===idx)continue;
+    const other=calloutList[j].pos;
+    const d=Math.hypot(item.pos[0]-other[0],item.pos[2]-other[2]);
+    if(d>1e-4&&d<minNeighbor)minNeighbor=d;
+   }
+   const halfSpan=Number.isFinite(minNeighbor)?Math.max(0.036,Math.min(0.14,minNeighbor*0.33)):0.12;
+   const size=new THREE.Vector3(halfSpan*2,0.08,halfSpan*2);
+   ctx.dieRegions.push({
+    index:idx,
+    item,
+    center,
+    size,
+    box:new THREE.Box3().setFromCenterAndSize(center,size),
+    sx:0,
+    sy:0
+   });
    ctx.activeCallouts.push({item,tag,path,dot,halfW:-1,halfH:-1,contentKey:`${item.title}\0${item.sub}`});
   }
   projectCallouts();
@@ -430,15 +504,21 @@ export function createLevelBuilders(ctx){
   // Step 3 (Pure JS 3D Projection & 2D Collision Solve)
   cam.updateMatrixWorld();
   ctx.focused.updateMatrixWorld(true);
-  const positions=ctx.activeCallouts.map((c)=>{
+  const positions=ctx.activeCallouts.map((c,idx)=>{
    _calloutVec.set(c.item.pos[0],c.item.pos[1],c.item.pos[2]).applyMatrix4(ctx.focused.matrixWorld).project(cam);
+   const sx=(_calloutVec.x*.5+.5)*w;
+   const sy=(-_calloutVec.y*.5+.5)*h;
+   if(ctx.dieRegions[idx]){
+    ctx.dieRegions[idx].sx=sx;
+    ctx.dieRegions[idx].sy=sy;
+   }
    return {
     item:c.item,
     tag:c.tag,
     path:c.path,
     dot:c.dot,
-    sx:(_calloutVec.x*.5+.5)*w,
-    sy:(-_calloutVec.y*.5+.5)*h,
+    sx,
+    sy,
     halfW:c.halfW,
     halfH:c.halfH,
    };

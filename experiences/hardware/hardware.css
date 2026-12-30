@@ -284,6 +284,17 @@ button.local-pin:focus-visible {
   backdrop-filter: blur(10px);
   border: 1px solid var(--hairline-strong);
   transform: translate(-50%, -50%);
+  pointer-events: auto;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    box-shadow 120ms ease;
+}
+.callout-tag:hover {
+  border-color: var(--ink-secondary);
+  background: var(--bg-elevated);
 }
 .callout-tag.is-selected {
   border-color: var(--ink-primary);
@@ -319,19 +330,19 @@ button.local-pin:focus-visible {
   z-index: 6;
 }
 
-/* Top Floating 36px Level & Vendor HUD */
+/* Top Floating Unified 6-Scale Monograph HUD */
 .hw-top-hud {
   position: absolute;
   top: 12px;
   left: 14px;
   max-width: calc(100% - 28px);
-  min-height: 36px;
-  padding: 4px 6px;
+  min-height: 40px;
+  padding: 4px 7px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  gap: 5px 6px;
+  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
   backdrop-filter: blur(12px);
   border: 1px solid var(--hairline-strong);
   border-radius: 8px;
@@ -344,13 +355,20 @@ button.local-pin:focus-visible {
   flex-wrap: wrap;
 }
 .dock[hidden],
-.dock button[hidden] {
-  display: none;
+.dock button[hidden],
+.hud-quick-face[hidden],
+.rack-scope[hidden],
+.rack-scope-views[hidden],
+.rack-scope button[hidden],
+.hud-sep[hidden],
+.drill-blade-btn[hidden] {
+  display: none !important;
 }
 .dock button {
-  height: 28px;
+  height: 31px;
   padding: 0 9px;
-  border-radius: 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -360,6 +378,7 @@ button.local-pin:focus-visible {
   white-space: nowrap;
   transition:
     background 120ms ease,
+    border-color 120ms ease,
     color 120ms ease;
 }
 .dock button span {
@@ -374,6 +393,7 @@ button.local-pin:focus-visible {
 .dock button:hover {
   color: var(--ink-primary);
   background: var(--bg-recess);
+  border-color: var(--hairline-strong);
 }
 .dock button.active {
   background: var(--tab-active-bg);
@@ -384,6 +404,34 @@ button.local-pin:focus-visible {
 .dock button.active span,
 .dock button.active b {
   color: var(--tab-active-ink);
+  font-weight: 600;
+}
+.hud-quick-face {
+  height: 31px;
+  padding: 0 9px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-recess);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
+}
+.hud-quick-face:hover {
+  border-color: var(--ink-secondary);
+  color: var(--ink-primary);
+  background: var(--bg-elevated);
+}
+.hud-quick-face.active,
+.hud-quick-face[aria-pressed="true"] {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-ink);
+  border-color: var(--tab-active-border);
+  box-shadow: var(--tab-active-shadow);
   font-weight: 600;
 }
 .hud-sep {
@@ -1040,31 +1088,93 @@ button.local-pin:focus-visible {
   font-size: 12px;
   white-space: nowrap;
 }
-.hw-top-hud:has(#drill-path:not([hidden])) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  width: max-content;
-}
-#drill-path:not([hidden]) {
-  grid-column: 1 / -1;
+.rack-scope:not([hidden]) {
+  flex: 1 0 100%;
+  width: 100%;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  width: 100%;
+  gap: 6px;
   border-top: 1px solid var(--hairline-strong);
-  padding: 4px 3px 0;
+  padding: 5px 2px 1px;
+}
+.rack-scope-caption {
+  font: 600 12px / 1 var(--mono);
+  color: var(--ink-secondary);
+  padding: 0 2px;
+  white-space: nowrap;
+}
+.rack-scope-pods,
+.rack-scope-views {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.rack-scope button {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-recess);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
+}
+.rack-scope button b {
+  font-weight: inherit;
+}
+.rack-scope button:hover:not(.active) {
+  border-color: var(--ink-secondary);
+  color: var(--ink-primary);
+  background: var(--bg-elevated);
+}
+.rack-scope button.active {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-ink);
+  border-color: var(--tab-active-border);
+  box-shadow: var(--tab-active-shadow);
+  font-weight: 600;
+}
+#drill-path:not([hidden]) {
+  flex: 1 0 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--hairline-strong);
+  padding: 5px 3px 1px;
   gap: 5px;
   color: var(--ink-secondary);
   font-size: 12px;
 }
 #drill-path button {
   color: var(--ink-primary);
-  padding: 4px;
+  padding: 4px 6px;
   border-radius: 4px;
+  font-weight: 500;
 }
 #drill-path button:hover {
   background: var(--bg-recess);
   text-decoration: underline;
+}
+#drill-path button.drill-blade-btn {
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-recess);
+  color: var(--ch-token);
+  font: 600 12px var(--mono);
+  text-decoration: none;
+  padding: 3px 8px;
+}
+#drill-path button.drill-blade-btn:hover {
+  border-color: var(--ch-token);
+  background: var(--bg-elevated);
+  text-decoration: none;
 }
 .pod-controls button {
   padding: 5px 9px;
@@ -1242,7 +1352,7 @@ input[type="range"]::-webkit-slider-thumb {
 /* Deploy Banner & Rank Rail Chips */
 #deploy-banner {
   position: absolute;
-  top: 58px;
+  top: 60px;
   left: 14px;
   z-index: 11;
   display: inline-flex;

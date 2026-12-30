@@ -149,6 +149,52 @@ export function createHardwareSharedResources(embedded){
   slate:new THREE.MeshStandardMaterial({color:'#416876',roughness:.48,metalness:.25})
  };
 
+ const surfaceTex=createSurfaceTextures();
+
+ // Unified Monograph PBR material bank shared by SuperPoD 47U / 44OU cabinets,
+ // LingQu bus racks, and extracted liquid nodes/blades — calibrated 1:1 in
+ // linear RGB, roughness, metalness, and bump maps to tools/hardware-glb/glb_core.py.
+ const makeCabMat=(rgbLinear,roughness,metalness,bump=null,bumpScale=0,emissive=0x000000,emissiveIntensity=0)=>{
+  const m=new THREE.MeshStandardMaterial({
+   roughness,
+   metalness,
+   emissive,
+   emissiveIntensity,
+   side:THREE.DoubleSide
+  });
+  m.color.setRGB(rgbLinear[0],rgbLinear[1],rgbLinear[2],THREE.LinearSRGBColorSpace);
+  if(bump&&surfaceTex[bump]){
+   m.bumpMap=surfaceTex[bump];
+   m.bumpScale=bumpScale;
+  }
+  return m;
+ };
+ const cabinetMats={
+  void:makeCabMat([0.016,0.024,0.022],.72,.08),
+  body:makeCabMat([0.036,0.050,0.045],.62,.15,'powder',.003),
+  plate:makeCabMat([0.2307,0.3005,0.2664],.62,.14,'powder',.003),
+  edge:makeCabMat([0.036,0.050,0.045],.62,.15,'powder',.003),
+  rim:makeCabMat([0.505,0.528,0.488],.46,.38,'brushed',.004),
+  alloy:makeCabMat([0.505,0.528,0.488],.46,.38,'brushed',.004),
+  nickel:makeCabMat([0.505,0.528,0.488],.46,.38,'brushed',.004),
+  grip:makeCabMat([0.4125,0.0723,0.0482],.56,.14),
+  copper:makeCabMat([0.495,0.212,0.116],.35,.58,'brushed',.004),
+  supply:makeCabMat([0.132,0.262,0.312],.46,.22),
+  return:makeCabMat([0.4125,0.0723,0.0482],.56,.14),
+  latch:makeCabMat([0.1981,0.2874,0.0844],.58,.14,null,0,0x1f3620,.36),
+  link:makeCabMat([0.0545,0.1590,0.1170],.58,.12,null,0,0x0b877d,.56),
+  ferrule:makeCabMat([0.465,0.320,0.125],.38,.54,'brushed',.004)
+ };
+
+ const hoverLineMat=new THREE.LineBasicMaterial({color:'#0b877d',transparent:true,opacity:.92});
+ const hoverFillMat=new THREE.MeshBasicMaterial({
+  color:'#0b877d',
+  transparent:true,
+  opacity:.08,
+  depthWrite:false,
+  side:THREE.DoubleSide
+ });
+
  const deployMats={
   reserve:new THREE.MeshStandardMaterial({color:'#c8c4bc',roughness:.62,metalness:.06}),
   weight:new THREE.MeshStandardMaterial({color:'#D48814',roughness:.50,metalness:.08}),
@@ -171,8 +217,6 @@ export function createHardwareSharedResources(embedded){
   tpPort:new THREE.MeshBasicMaterial({color:'#3658D8'})
  };
 
- const surfaceTex=createSurfaceTextures();
-
  return {
   unitBox,
   guideDotGeo,
@@ -182,11 +226,17 @@ export function createHardwareSharedResources(embedded){
   dieFlowPktGeo,
   dieFlowRingGeo,
   rackMats,
+  cabinetMats,
+  hoverLineMat,
+  hoverFillMat,
   deployMats,
   surfaceTex,
   proceduralTextures:surfaceTex.textures,
   applyTheme(theme){
    const isBasalt=theme==='basalt';
+   hoverLineMat.color.set(isBasalt?'#38D6C4':'#0B877D');
+   hoverFillMat.color.set(isBasalt?'#38D6C4':'#0B877D');
+   hoverFillMat.opacity=isBasalt?.11:.07;
    deployMats.weight.color.set(isBasalt?'#F0A93B':'#D48814');
    deployMats.runtime.color.set(isBasalt?'#8E99AB':'#596270');
    deployMats.kv.color.set(isBasalt?'#6C9BFF':'#3658D8');
@@ -215,6 +265,9 @@ export function createHardwareSharedResources(embedded){
    dieFlowPktGeo.dispose();
    dieFlowRingGeo.dispose();
    for(const mat of Object.values(rackMats))mat.dispose();
+   for(const mat of Object.values(cabinetMats))mat.dispose();
+   hoverLineMat.dispose();
+   hoverFillMat.dispose();
    for(const mat of Object.values(deployMats))mat.dispose();
    for(const tex of surfaceTex.textures)tex.dispose();
    surfaceTex.textures.length=0;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {SUPERPODS,cabinetRow,podLocation} from './superpod-catalog.js';
+import {SUPERPODS,cabinetRow,podLocation,rackDevices} from './superpod-catalog.js';
 import {buildSuperpod,locateDevice,renderSuperpod} from './superpod.js';
 import {beginExtraction} from './pod-extraction.js';
 import {buildPodComputer} from './pod-computer.js';
@@ -153,6 +153,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   selection:null,
   parts:[],
   pickables:[],
+  rackSlots:[],
+  dieRegions:[],
+  selectedDieIndex:null,
   hoveredPart:null,
   animation:null,
   ready:false,
@@ -204,6 +207,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   enterDeployClusterNode:n=>enterDeployClusterNode(n),
   enterDeployPoolSingleNode:(role,n)=>enterDeployPoolSingleNode(role,n),
   setDieFlowMode:m=>setDieFlowMode(m),
+  selectDieRegion:idx=>selectDieRegion(idx),
  };
 
  if(initialPlan){
@@ -218,13 +222,17 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  const builders=createLevelBuilders(ctx);
  const focusLabels=createFocusLabels(ctx,jump=>{
   if(!ctx.ready||!jump)return;
-  if(jump.part){
+  if(jump.toDie){
+   setLevel(4);
+  }else if(jump.extractServer){
+   setLevel(1);
+  }else if(jump.part){
    ctx.selection=jump.part;
    setLevel(3);
   }else if(jump.pair!==undefined)choosePair(jump.pair);
   else if(jump.device!==undefined&&ctx.pod){
    selectRackDevice(jump.device,false,jump.blade);
-   extractDevice();
+   extractDevice(1,undefined,jump.blade);
   }
  });
  let localMotion=null;
@@ -288,7 +296,25 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   doorButton.setAttribute('aria-expanded',String(ctx.doorOpen));
  };
 
+ function showHoverPill(text,clientX,clientY){
+  const pill=$('#hover-pill');
+  if(!text){
+   pill.hidden=true;
+   runtime.renderer.domElement.style.cursor='';
+   return;
+  }
+  runtime.renderer.domElement.style.cursor='pointer';
+  const rect=$('#stage').getBoundingClientRect();
+  pill.textContent=text;
+  const x=Math.max(76,Math.min(Math.max(76,rect.width-76),clientX-rect.left));
+  const y=Math.max(44,clientY-rect.top);
+  pill.style.left=`${x}px`;
+  pill.style.top=`${y}px`;
+  pill.hidden=false;
+ }
+
  function clearHover(){
+  let changed=runtime.clearHoverBox();
   if(ctx.hoveredPart){
    ctx.hoveredPart.traverse(o=>{
     if(o.isMesh&&o.userData.origEmissive!==undefined){
@@ -297,16 +323,27 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
     }
    });
    ctx.hoveredPart=null;
+   changed=true;
   }
   runtime.renderer.domElement.style.cursor='';
   $('#hover-pill').hidden=true;
+  if(changed)runtime.invalidate(false);
  }
 
- function setHover(part,clientX,clientY){
+ function setHover(part,clientX,clientY,customLabel=null,boxSpec=null){
+  let changed=false;
   if(ctx.hoveredPart!==part){
-   clearHover();
+   if(ctx.hoveredPart){
+    ctx.hoveredPart.traverse(o=>{
+     if(o.isMesh&&o.userData.origEmissive!==undefined){
+      const targetHex=o.userData.deployEmissive!==undefined?o.userData.deployEmissive:o.userData.origEmissive;
+      o.material.emissive?.setHex(targetHex);
+     }
+    });
+    changed=true;
+   }
    ctx.hoveredPart=part;
-   if(part){
+   if(part&&part!==ctx.server){
     part.traverse(o=>{
      if(o.isMesh&&o.material?.emissive){
       if(o.userData.origEmissive===undefined){
@@ -318,18 +355,43 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
       o.material.emissive.setHex(0x1f362a);
      }
     });
-    runtime.invalidate();
+    changed=true;
    }
   }
-  const pill=$('#hover-pill');
-  if(part){
-   runtime.renderer.domElement.style.cursor='pointer';
-   const rect=$('#stage').getBoundingClientRect();
-   pill.textContent=`${part.userData.label} · 点击观察`;
-   pill.style.left=`${clientX-rect.left}px`;
-   pill.style.top=`${clientY-rect.top}px`;
-   pill.hidden=false;
+  const outlineSpec=boxSpec??(part?.userData?.localProxyBox?{anchor:part,box:part.userData.localProxyBox}:null);
+  if(runtime.setHoverBox(outlineSpec))changed=true;
+  if(part||outlineSpec){
+   showHoverPill(customLabel||(part?`${part.userData.label} · 单击拆解观察`:''),clientX,clientY);
+  }else{
+   showHoverPill(null,0,0);
   }
+  if(changed)runtime.invalidate(false);
+ }
+
+ function selectDieRegion(index,reframe=false){
+  if(ctx.level!==4)return;
+  if(!ctx.showCallouts){
+   ctx.showCallouts=true;
+   builders.buildDieCallouts();
+   updateUI();
+  }
+  const valid=Number.isInteger(index)&&index>=0&&index<ctx.activeCallouts.length?index:null;
+  ctx.selectedDieIndex=valid;
+  ctx.activeCallouts.forEach(({tag,dot,path},i)=>{
+   const highlight=i===valid;
+   tag.classList.toggle('is-selected',highlight);
+   tag.setAttribute('aria-pressed',String(highlight));
+   dot.setAttribute('r',highlight?'5.8':'3.6');
+   path.setAttribute('stroke-width',highlight?'2.4':'1.4');
+  });
+  for(const row of $$('#diagram [data-diagram-id^="die:"]')){
+   const on=valid!==null&&row.dataset.diagramId===`die:${valid}`;
+   row.classList.toggle('is-selected',on);
+   if(on)row.setAttribute('aria-current','step');
+   else row.removeAttribute('aria-current');
+  }
+  if(reframe)runtime.frame();
+  else runtime.invalidate(false);
  }
 
  async function enterMacroOverview(macroOpts){
@@ -622,18 +684,42 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
  function extractDevice(level=1,module,blade=ctx.pod?.blade){
   const pod=ctx.pod;
-  if(!pod?.selected||pod.selected.type!=='compute'||!ctx.ready)return;
-  if(!pod.spec){setLevel(level);return;}
-  const index=Math.max(0,pod.devices.indexOf(pod.device));
-  const chip=module??(pod.blade===blade?pod.module:undefined)??1;
-  const drill={spec:pod.spec,blade,selected:pod.selected,device:pod.devices[index],index,level,module:chip};
+  if(!pod||!ctx.ready)return;
+  if(!pod.spec){
+   if((level===3||level===4)&&!['npu','gpu'].includes(ctx.selection?.userData.kind))builders.defaultModule();
+   setLevel(level);
+   return;
+  }
+  const mem=pod.resume??podMemory[pod.key];
+  const isCompute=pod.selected?.type==='compute';
+  const rackIdx=isCompute?pod.selected.index:(mem?.rack??0);
+  const computeDevices=isCompute?pod.devices:rackDevices(pod.spec,'compute');
+  const liveIdx=isCompute?pod.devices.indexOf(pod.device):-1;
+  const memMatchesRack=Boolean(mem&&mem.rack===rackIdx&&mem.index>=0&&mem.index<computeDevices.length);
+  const index=isCompute
+   ?(liveIdx>=0?liveIdx:0)
+   :(memMatchesRack?mem.index:0);
+  const bladeDefault=isCompute
+   ?(pod.blade??(memMatchesRack?mem.blade:undefined)??'npu')
+   :(mem?.blade??'npu');
+  let resolvedBlade=pod.key==='atlas-950'?(blade&&blade!=='io'?blade:bladeDefault):undefined;
+  if(level===4&&resolvedBlade==='cpu')resolvedBlade='npu';
+  const rememberedModule=isCompute
+   ?(liveIdx>=0?(pod.blade===resolvedBlade?pod.module:undefined)??(memMatchesRack&&mem.index===liveIdx&&mem.blade===resolvedBlade?mem.module:undefined):1)
+   :(memMatchesRack&&mem.blade===resolvedBlade?mem.module:undefined);
+  const chip=module??rememberedModule??1;
+  const selected={type:'compute',index:rackIdx};
+  podMemory[pod.key]={rack:rackIdx,index,blade:resolvedBlade,module:chip};
+  const drill={spec:pod.spec,blade:resolvedBlade,selected,device:computeDevices[index],index,level,module:chip};
   loadModel(ctx.currentModel,pod.key,drill);
  }
  function backToRack(row=false){
   if(ctx.drill){
    const {spec,selected,index,blade}=ctx.drill;
    const module=moduleId(ctx.plate?.source||ctx.activeAcu);
-   openPod(spec.key,row?null:selected,{rack:selected.index,index,blade,module});
+   const saved={rack:selected.index,index,blade,module};
+   podMemory[spec.key]=saved;
+   openPod(spec.key,row?null:selected,saved);
   }else if(podBack){
    const selected=row?null:{type:'compute',index:Math.floor(podBack.node/3)};
    openPod(exampleKey,selected);
@@ -641,8 +727,36 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
 
  let podBack=null;
+ let lastAscendPod='atlas-900-a3';
+ const podMemory={};
  const exampleKey='atlas-800i-a3';
  const exampleRoute='atlas-800i-a3-384';
+ function resolveDefaultAscendPodKey(){
+  if(ctx.pod?.key)return ctx.pod.key;
+  if(ctx.drill?.spec?.key)return ctx.drill.spec.key;
+  if(podBack||ctx.currentModel===exampleKey)return exampleKey;
+  return null;
+ }
+ function cancelPendingModelLoad(){
+  ++modelLoadSeq;
+  pendingNavigationParams=null;
+  pendingRearView=false;
+  ctx.activeLoadNeeded.clear();
+  if(loadingDelayTimer){clearTimeout(loadingDelayTimer);loadingDelayTimer=0;}
+  const loadingEl=$('#loading');
+  if(hasLoadedOnce){
+   ctx.ready=true;
+   delete loadingEl.dataset.mode;
+   loadingEl.hidden=true;
+  }
+ }
+ function activatePodProduct(key){
+  if((!hasLoadedOnce&&!ctx.ready)||opts.embedded||deploySession||ctx.viewerDisposed)return;
+  lastAscendPod=key;
+  const route=key===exampleKey?exampleRoute:key;
+  openPod(key,null,podMemory[key]??null);
+  navigateModel(route,0);
+ }
  function podFromRoute(raw){
   if(opts.embedded||deploySession)return null;
   return raw===exampleRoute?exampleKey:Object.hasOwn(SUPERPODS,raw)?raw:null;
@@ -702,12 +816,14 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
 
  function openPod(key,selected=null,position=null){
   if(opts.embedded||deploySession||ctx.viewerDisposed)return;
+  lastAscendPod=key;
   releaseComputer();
   if(key===exampleKey&&(!ctx.server||ctx.currentModel!==exampleKey)){
    loadModel(exampleKey,exampleKey);
    return;
   }
-  const previous=position??(ctx.pod?.key===exampleKey?{node:ctx.pod.node,plane:ctx.pod.plane}:podBack);
+  cancelPendingModelLoad();
+  const previous=position??(ctx.pod?.key===exampleKey?{node:ctx.pod.node,plane:ctx.pod.plane}:(key===exampleKey?podBack:podMemory[key]??null));
   closePod();
   ctx.level=0;
   if(key===exampleKey){
@@ -721,27 +837,36 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    ctx.pod=build(ctx.templates[exampleKey],ctx.templates.cabinet,resources,previous,selected);
   }else{
    ctx.pod=buildSuperpod(SUPERPODS[key],resources,selected);
-   ctx.pod.resume=position;
+   ctx.pod.resume=position??podMemory[key]??null;
   }
   for(const child of cabinetRoot.children)child.visible=false;
   cabinetRoot.add(ctx.pod.root);
   applyLevel();
-  if(ctx.pod.resume&&selected?.type==='compute'&&selected.index===position.rack){
-   selectRackDevice(position.index,true,position.blade);
-   ctx.pod.module=position.module;
+  const res=ctx.pod.resume;
+  if(res&&Number.isInteger(res.index)&&res.index>=0&&selected?.type==='compute'&&selected.index===res.rack&&position){
+   selectRackDevice(res.index,true,res.blade);
+   ctx.pod.module=res.module;
   }
  }
 
  function focusRack(type,index){
   const pod=ctx.pod;
   if(!pod)return;
+  if(!pod.spec){
+   if(type==='row')openPod(exampleKey,null);
+   else if(type==='compute')openPod(exampleKey,{type:'compute',index:index??Math.floor((pod.node??0)/3)});
+   else openPod(exampleKey,null);
+   return;
+  }
   // Retain only identifiers across scene disposal. Explicit cabinet picks
   // take precedence, even when the selected cabinet is the first one.
+  const devIdx=pod.devices.indexOf(pod.device);
   const resume=pod.spec&&pod.selected?.type==='compute'
-   ? {rack:pod.selected.index,index:pod.devices.indexOf(pod.device),blade:pod.blade,module:pod.module}
-   : pod.resume;
+   ? (devIdx>=0?{rack:pod.selected.index,index:devIdx,blade:pod.blade,module:pod.module}:null)
+   : (pod.resume??podMemory[pod.key]);
+  if(resume&&resume.index>=0)podMemory[pod.key]=resume;
   const rack=index??(type==='compute'?resume?.rack:0)??0;
-  openPod(pod.key,type==='row'?null:{type,index:rack},resume);
+  openPod(pod.key,type==='row'?null:{type,index:rack},resume&&type==='compute'&&rack===resume.rack?resume:null);
  }
  function exampleCabinet(){
   focusRack('compute',Math.floor(ctx.pod.node/3));
@@ -751,7 +876,16 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   if(!ctx.pod?.selected)return;
   if(ctx.pod.spec){
    if(ctx.pod.key!=='atlas-950'||ctx.pod.selected.type!=='compute')blade=undefined;
-   if(ctx.pod.devices.indexOf(ctx.pod.device)!==index||ctx.pod.blade!==blade)ctx.pod.module=1;
+   ctx.pod.lastDeviceIndex=index>=0?index:-1;
+   if(index<0){
+    ctx.pod.module=1;
+    if(ctx.pod.selected.type==='compute'){
+     if(ctx.pod.resume?.rack===ctx.pod.selected.index)ctx.pod.resume=null;
+     if(podMemory[ctx.pod.key]?.rack===ctx.pod.selected.index)delete podMemory[ctx.pod.key];
+    }
+   }else if(ctx.pod.devices.indexOf(ctx.pod.device)!==index||ctx.pod.blade!==blade){
+    ctx.pod.module=1;
+   }
    ctx.pod.blade=blade;
    locateDevice($,ctx.pod,index);
    updateExtraction($,ctx.pod);
@@ -770,6 +904,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   if(ctx.pod.selected){focusRack('row');return;}
   const goBack=podFromRoute(entry.get('model'));
   if(!ctx.server){chooseModel(ctx.currentModel);return;}
+  cancelPendingModelLoad();
   closePod();
   applyLevel();
   if(goBack)navigateModel(ctx.currentModel,0);
@@ -811,13 +946,39 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
     glyph.append(bar);
    }
   }
-  button.onclick=()=>{
-   if(!ctx.ready||opts.embedded||deploySession)return;
-   const route=key===exampleKey?exampleRoute:key;
-   openPod(key);
-   navigateModel(route,0);
-  };
+  button.onclick=()=>activatePodProduct(key);
  }
+ for(const button of $$('[data-hud-pod]')){
+  button.onclick=()=>activatePodProduct(button.dataset.hudPod);
+ }
+ $('#scale-row-btn').onclick=()=>{
+  if(!ctx.ready)return;
+  if(deploySession){
+   if(deploySession.mode==='pd'||deploySession.pool.nodeCount>1)enterMacroOverview();
+   return;
+  }
+  if(ctx.drill||podBack){
+   backToRack(true);
+   return;
+  }
+  if(ctx.pod){
+   if(ctx.pod.selected)focusRack('row');
+   return;
+  }
+  if(ctx.platform==='ascend'){
+   const targetPod=resolveDefaultAscendPodKey();
+   if(targetPod)activatePodProduct(targetPod);
+  }
+ };
+ $('#drill-blade-toggle').onclick=()=>{
+  if(!ctx.ready||ctx.drill?.spec?.key!=='atlas-950')return;
+  const nextBlade=ctx.cpuBlade?'npu':'cpu';
+  const nextLevel=nextBlade==='cpu'&&ctx.level===4?3:Math.max(1,ctx.level);
+  const drill={...ctx.drill,blade:nextBlade,level:nextLevel,module:1};
+  podMemory['atlas-950']={rack:drill.selected.index,index:drill.index,blade:nextBlade,module:1};
+  mountComputer(drill);
+ };
+ $('#hud-face-btn').onclick=()=>$('#rearview').click();
  for(const button of $$('[data-rack-view]'))button.onclick=()=>focusRack(button.dataset.rackView);
  $('#pod-cabinet').onclick=exampleCabinet;
  $('#drill-row').onclick=()=>backToRack(true);
@@ -861,6 +1022,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   overlay.clearDeployLabels();
   ctx.deployColEntries=[];ctx.deployArcEntries=[];ctx.deployRearExits=[];
   ctx.activeDeployPartSet=new Set();ctx.deployPickables=[];
+  ctx.rackSlots=[];ctx.dieRegions=[];ctx.selectedDieIndex=null;
   builders.hideGuides();
   ctx.cabinet=configure(ctx.templates[rackKey(ctx.currentModel)].clone(true),true);
   cabinetRoot.add(ctx.cabinet);
@@ -892,7 +1054,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   if(ctx.pod&&(ctx.level!==0||deploySession)){
    if(!deploySession&&!ctx.pod.spec)podBack={node:ctx.pod.node,plane:ctx.pod.plane,selected:ctx.pod.selected};
    if(!reduceMotion&&ctx.level===1&&!deploySession&&ctx.pod.selected?.type==='compute'){
-    const index=ctx.drill?.index??ctx.pod.devices.indexOf(ctx.pod.device);
+    const index=Math.max(0,ctx.drill?.index??ctx.pod.devices.indexOf(ctx.pod.device));
     pull=beginExtraction(ctx.pod,index,ctx.server,runtime.camera.fov);
    }
    closePod(Boolean(pull));
@@ -941,8 +1103,37 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   if(!SITE)runtime.plinth.visible=!ctx.pod;
   if(!ctx.pod&&ctx.level===0&&cabinetRoot.children.length===1){
    const model=ctx.templates[ctx.currentModel];
-   const {group,positions}=populateRack(ctx.cabinet,model,MODELS[ctx.currentModel].slots);
+   const specMeta=MODELS[ctx.currentModel];
+   const {group,positions}=populateRack(ctx.cabinet,model,specMeta.slots);
    cabinetRoot.add(group,buildRackAccessories(ctx.cabinet,model,positions,resources));
+   const mw=(model.userData.width||4.8)+.10,mh=model.userData.height||1.75,md=(model.userData.depth||8)+.14;
+   const computeUnits=ctx.cabinet.userData.computeUnits;
+   const unitWord=ctx.currentModel==='gb200-nvl72'?'计算托盘':'整机节点';
+   ctx.rackSlots=positions.map((pos,idx)=>{
+    const startU=computeUnits?computeUnits[idx]:idx*(model.userData.rackUnits||4)+1;
+    const endU=startU+(model.userData.rackUnits||4)-1;
+    const uTag=startU===endU?`${startU}U`:`${startU}–${endU}U`;
+    return {
+     index:idx,
+     extract:true,
+     hoverText:`${specMeta.short} · ${unitWord} #${idx+1} (${uTag}) · 单击抽出整机 →`,
+     box:new THREE.Box3(
+      new THREE.Vector3(pos.x-mw/2,pos.y-.02,pos.z-md/2),
+      new THREE.Vector3(pos.x+mw/2,pos.y+mh+.02,pos.z+md/2)
+     )
+    };
+   });
+   if(ctx.currentModel==='gb200-nvl72'&&positions.length>=9){
+    const swMinY=positions[7].y+mh+0.025;
+    const swMaxY=positions[8].y-0.025;
+    ctx.rackSlots.push({
+     index:-1,
+     extract:false,
+     infoNote:'19–27U 为 9 台 NVLink 交换托盘，组成 72 GPU 全互联域；单击上/下排 1U 计算托盘可抽出拆解。',
+     hoverText:'NVLink 交换托盘 ×9 (19–27U) · 机柜级 72 GPU 互联域',
+     box:new THREE.Box3(new THREE.Vector3(-mw/2,swMinY,-md/2),new THREE.Vector3(mw/2,swMaxY,md/2))
+    });
+   }
   }
   cabinetRoot.visible=ctx.level===0;
   serverRoot.visible=ctx.level===1||ctx.level===2;
@@ -984,6 +1175,15 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
 
  function updateDiagram(p){
   const onPick=id=>{
+    if(id==='row'){
+     if(ctx.pod?.selected)focusRack('row');
+     else if(ctx.drill||podBack)backToRack(true);
+     return;
+    }
+    if(id.startsWith('pod:')){
+     activatePodProduct(id.slice(4));
+     return;
+    }
     if(id==='scope'){
      if(ctx.pod&&!ctx.pod.selected)exampleCabinet();
      else togglePod();
@@ -996,6 +1196,10 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
     }
     if(id.startsWith('level:')){
      const n=Number(id.split(':')[1]);
+     if(ctx.pod){
+      extractDevice(n);
+      return;
+     }
      if((n===3||n===4)&&!['npu','gpu'].includes(ctx.selection?.userData.kind))builders.defaultModule();
      setLevel(n);
      return;
@@ -1014,16 +1218,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
      return;
     }
     if(type==='die'){
-     if(!ctx.showCallouts){
-      ctx.showCallouts=true;builders.buildDieCallouts();updateUI();
-     }
-     ctx.activeCallouts.forEach(({tag,dot,path},i)=>{
-      const highlight=i===Number(value);
-      tag.classList.toggle('is-selected',highlight);
-      dot.setAttribute('r',highlight?'5.5':'3.2');
-      path.setAttribute('stroke-width',highlight?'2.4':'1.4');
-     });
-     runtime.frame();return;
+     selectDieRegion(Number(value),true);
+     return;
     }
     const kind=id==='board'?'board':value;
     const drawer=ctx.selection?.userData.drawer?ctx.selection:ctx.selection?.parent?.userData.drawer?ctx.selection.parent:ctx.selection?.parent?.parent;
@@ -1045,6 +1241,29 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
 
  }
 
+ function syncTopFaceBtn(){
+  const rvEl=$('#rearview'),hf=$('#hud-face-btn');
+  if(!hf||!rvEl)return;
+  hf.hidden=rvEl.hidden||Boolean(opts.embedded);
+  if(!hf.hidden){
+   const system=ctx.pod?.spec;
+   if(!system&&!ctx.pod&&ctx.level===4){
+    hf.textContent=ctx.showCallouts?'标注 · 显示':'标注 · 隐藏';
+   }else if(!system&&!ctx.pod&&ctx.plate){
+    hf.textContent='视角 · 正视';
+   }else if(!system&&!ctx.pod&&ctx.level===3&&panelSide(ctx.selection)){
+    hf.textContent=ctx.isRearView?'视角 · 内侧':'视角 · 外侧';
+   }else{
+    hf.textContent=ctx.isRearView?'视角 · 背面':'视角 · 正面';
+   }
+   const pressed=rvEl.getAttribute('aria-pressed');
+   if(pressed!==null)hf.setAttribute('aria-pressed',pressed);
+   else hf.removeAttribute('aria-pressed');
+   hf.classList.toggle('active',rvEl.classList.contains('active'));
+  }
+ }
+ ctx.syncTopFaceBtn=syncTopFaceBtn;
+
  function updateUI(){
   const p=ctx.pod?.spec?null:ctx.currentSpec();
   const activePlan=getActiveDeployPlan();
@@ -1059,12 +1278,48 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   else delete rootEl.dataset.blade;
   ctx.platform=system?'ascend':p.vendor;
   $('#pod-picker').hidden=ctx.platform!=='ascend'||!!deploySession||!!opts.embedded;
-  $('#level-dock').hidden=Boolean(system);
-  $('#rack-dock').hidden=!system;
+  $('#level-dock').hidden=false;
+  const hasDeployMacro=Boolean(deploySession&&(deploySession.mode==='pd'||deploySession.pool.nodeCount>1));
+  const nativePodKey=!deploySession?resolveDefaultAscendPodKey():null;
+  const showMacroScaleBtn=!opts.embedded&&(hasDeployMacro||Boolean(nativePodKey));
+  const scaleRowBtn=$('#scale-row-btn');
+  const isPodRow=Boolean(ctx.pod&&!ctx.pod.selected&&!deploySession);
+  const isMacroActive=macro||isPodRow;
+  scaleRowBtn.hidden=!showMacroScaleBtn;
+  $('#macroscale-label').textContent=deploySession
+   ?(deploySession.mode==='pd'?'双池全景':'集群全景')
+   :(nativePodKey==='atlas-800i-a3'?'384超节点':'超节点整列');
+  scaleRowBtn.classList.toggle('active',isMacroActive);
+  scaleRowBtn.setAttribute('aria-current',isMacroActive?'step':'false');
+
+  const rackScope=$('#rack-scope');
+  rackScope.hidden=!ctx.pod||Boolean(deploySession||opts.embedded);
+  const scopeSep=$('#rack-scope-sep'),scopeViews=$('#rack-scope-views');
+  if(scopeSep)scopeSep.hidden=!ctx.pod;
+  if(scopeViews)scopeViews.hidden=!ctx.pod;
+  for(const b of $$('[data-hud-pod]')){
+   const on=b.dataset.hudPod===currentPod;
+   b.classList.toggle('active',on);
+   b.setAttribute('aria-pressed',String(on));
+  }
+  const fabricScopeBtn=$('[data-rack-view="fabric"]');
+  if(fabricScopeBtn)fabricScopeBtn.hidden=Boolean(ctx.pod&&!system);
+  $('#rack-fabric-name').textContent=system?system.fabricName:'总线设备柜';
+
   $('#rack-controls').hidden=!ctx.pod?.selected;
   if(ctx.pod?.selected)renderCabinetControls($,ctx.pod);
-  $('button[data-level="0"] b').textContent=ctx.pod&&!system&&!ctx.pod.selected?'384 组网':currentPod?'计算柜':'整座机柜';
-  $('button[data-level="1"] b').textContent=ctx.drill?ctx.drill.spec.key==='atlas-950'?'抽出刀片':'抽出节点':'抽出整机';
+  const is950Scope=currentPod==='atlas-950';
+  const is900Scope=currentPod==='atlas-900-a3';
+  const is800PodScope=currentPod==='atlas-800i-a3';
+  const rackTag=is950Scope?'44OU':is900Scope?'47U':ctx.currentModel==='gb200-nvl72'?'48U':'42U';
+  const cabText=ctx.pod?.selected
+   ?(ctx.pod.selected.type==='fabric'?`${rackTag} ${system?.fabricName||'总线柜'}`:`${rackTag} 计算柜`)
+   :(currentPod?`${rackTag} 计算柜`:`${rackTag} 整座机柜`);
+  $('#cabinetlabel').textContent=cabText;
+  $('#serverlabel').textContent=is950Scope?'1OU 计算刀片':is900Scope?'8U 计算节点':is800PodScope?'10U 整机':'抽出整机';
+  $('#boardlabel').textContent=is950Scope||is900Scope?'主板与液冷':'展开内部';
+  if(system)$('#modulelabel').textContent='NPU 模组';
+
   $('#pod-front').hidden=!ctx.pod;
   $('#pod-exit').hidden=!ctx.pod||(!ctx.server&&!ctx.pod.selected);
   $('#pod-exit').textContent=ctx.pod?.selected?'返回整排':system?'回到 '+MODELS[ctx.currentModel].short:'返回单柜';
@@ -1080,7 +1335,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    b.setAttribute('aria-pressed',String(on));
   }
   $$('[data-level]').forEach(b=>{
-   const on=!macro&&+b.dataset.level===ctx.level;
+   const lv=+b.dataset.level;
+   const on=!isMacroActive&&(lv===0?ctx.level===0&&(!ctx.pod||Boolean(ctx.pod.selected)):lv===ctx.level);
    b.classList.toggle('active',on);
    b.setAttribute('aria-current',on?'step':'false');
   });
@@ -1098,6 +1354,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   });
 
   rootEl.dataset.level=String(ctx.level);
+  rootEl.dataset.scale=isPodRow?'row':String(ctx.level);
   rootEl.dataset.platform=ctx.platform;
   rootEl.dataset.model=system?.key??ctx.drill?.spec.key??ctx.currentModel;
   if(currentPod)rootEl.dataset.pod=currentPod;
@@ -1112,8 +1369,18 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    $('#previous').disabled=false;
    hud.renderDieFlowUI();
    delete rootEl.dataset.module;
-   renderSuperpod($,ctx.pod,focusRack);
+   renderSuperpod($,ctx.pod,targetId=>{
+    if(typeof targetId==='string'&&targetId.startsWith('level:')){
+     extractDevice(Number(targetId.split(':')[1]));
+    }else{
+     focusRack(targetId);
+    }
+   });
+   const sysRv=$('#rearview');
+   sysRv.setAttribute('aria-pressed',String(ctx.isRearView));
+   sysRv.classList.toggle('active',ctx.isRearView);
    updateExtraction($,ctx.pod);
+   syncTopFaceBtn();
    runtime.invalidateStageLayoutMetrics?.();
    return;
   }
@@ -1231,6 +1498,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   if(ctx.pod){
    rv.hidden=!ctx.pod.selected;
    rv.textContent='背面';
+   rv.setAttribute('aria-pressed',String(ctx.isRearView));
+   rv.classList.toggle('active',ctx.isRearView);
    $('#stagecode').textContent='01 / A3 · 384';
    $('#stepnote').textContent='8 路光纤示意 · 再点服务器看整机。';
    syncPodControls();
@@ -1299,6 +1568,15 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
     :`${p.name} · ${['整柜','整机','内部','部件','晶粒'][numLvl]}`);
   if(ctx.drill)showReferences($,ctx.drill.spec,ctx.cpuBlade?1:ctx.level,ctx.templates[ctx.drill.spec.componentModel].userData.source);
   updateChipPath(ctx,podBack);
+  const bladeToggle=$('#drill-blade-toggle');
+  if(bladeToggle){
+   const canSwitchBlade=ctx.drill?.spec?.key==='atlas-950'&&ctx.level>=1;
+   bladeToggle.hidden=!canSwitchBlade;
+   if(canSwitchBlade){
+    bladeToggle.textContent=ctx.cpuBlade?'切至 NPU 刀片':'切至 CPU 刀片';
+   }
+  }
+  syncTopFaceBtn();
   hud.updateDeployBanner();
   runtime.invalidateStageLayoutMetrics?.();
   builders.invalidateCalloutMetrics?.();
@@ -1376,7 +1654,19 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   setLevel(Math.max(ctx.level-1,0));
  };
  $$('[data-level]').forEach(b=>b.onclick=()=>{
+  if(!ctx.ready)return;
   const targetLevel=+b.dataset.level;
+  if(ctx.pod){
+   if(targetLevel===0){
+    if(!ctx.pod.selected){
+     if(ctx.pod.spec)focusRack('compute');
+     else exampleCabinet();
+    }
+    return;
+   }
+   extractDevice(targetLevel);
+   return;
+  }
   if((targetLevel===4||(targetLevel===3&&ctx.level!==3))&&!['npu','gpu'].includes(ctx.selection?.userData.kind))builders.defaultModule();
   setLevel(targetLevel);
  });
@@ -1408,62 +1698,104 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   $('#rotate').setAttribute('aria-pressed',String(runtime.controls.autoRotate));
  };
 
- const onPointerDown=e=>{down=[e.clientX,e.clientY];};
+ const onPointerDown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  down=[e.clientX,e.clientY,e.pointerId];
+ };
+ const onPointerCancel=()=>{down=null;clearHover();deployMacro.clearHover();};
  const onPointerMove=e=>{
   if(ctx.viewerDisposed||!ctx.ready||down)return;
   if(ctx.pod){
    const pick=runtime.raycastPod(e);
-   runtime.renderer.domElement.style.cursor=pick?'pointer':'';
-   const pill=$('#hover-pill');
-   pill.hidden=!pick?.hoverText;
-   if(pick?.hoverText){
-    const rect=$('#stage').getBoundingClientRect();
-    pill.textContent=pick.hoverText;
-    pill.style.left=(e.clientX-rect.left)+'px';
-    pill.style.top=(e.clientY-rect.top)+'px';
-   }
-   return;
-  }
-  if(ctx.level===3){
-   const hit=runtime.raycastFocus(e);
-   const clickable=ctx.plate?ctx.plate.pick(hit):focusChild(hit);
-   runtime.renderer.domElement.style.cursor=clickable?'pointer':'';
+   const changed=runtime.setHoverBox(pick?.hoverBox??null);
+   showHoverPill(pick?.hoverText??null,e.clientX,e.clientY);
+   if(changed)runtime.invalidate(false);
    return;
   }
   if(ctx.isMacroLevel()){
    const hit=runtime.raycastMacroAt(e);
    const changed=deployMacro.setHoverEntry(hit);
-   const pill=$('#hover-pill');
-   if(hit){
-    runtime.renderer.domElement.style.cursor='pointer';
-    if(pill){
-     const rect=$('#stage').getBoundingClientRect();
-     pill.textContent=hit.hoverText;
-     pill.style.left=`${e.clientX-rect.left}px`;
-     pill.style.top=`${e.clientY-rect.top}px`;
-     pill.hidden=false;
-    }
+   showHoverPill(hit?.hoverText??null,e.clientX,e.clientY);
+   if(changed)runtime.invalidate(false);
+   return;
+  }
+  if(ctx.level===0){
+   const slot=runtime.raycastRackSlot(e);
+   const changed=runtime.setHoverBox(slot?{anchor:cabinetRoot,box:slot.box}:null);
+   showHoverPill(slot?.hoverText??null,e.clientX,e.clientY);
+   if(changed)runtime.invalidate(false);
+   return;
+  }
+  if(ctx.level===1){
+   const part=runtime.raycastPart(e,true);
+   if(part&&part!==ctx.server){
+    setHover(part,e.clientX,e.clientY,`${part.userData.label} · 单击展开机箱内部 →`);
+   }else if(part===ctx.server){
+    setHover(
+     ctx.server,
+     e.clientX,
+     e.clientY,
+     `${ctx.currentSpec().short} · 单击打开机箱查看内部 →`,
+     {anchor:ctx.server,box:ctx.server.userData.localProxyBox}
+    );
    }else{
-    runtime.renderer.domElement.style.cursor='';
-    if(pill)pill.hidden=true;
+    clearHover();
    }
-   if(changed)runtime.invalidate();
+   return;
+  }
+  if(ctx.level===3){
+   const hit=runtime.raycastFocus(e);
+   if(ctx.plate){
+    const pick=ctx.plate.pick(hit);
+    if(pick){
+     const memberObj=pick.source?ctx.plate.selected.members.find(m=>m.source===pick.source)?.module:null;
+     const changed=runtime.setHoverBox(memberObj?.userData?.localProxyBox?{anchor:memberObj,box:memberObj.userData.localProxyBox}:{anchor:ctx.focused,box:ctx.focused.userData.localProxyBox});
+     const lbl=pick.source?`ACU${pick.source.userData.acu} · 单击查看该模组 →`:'共用冷板 · 单击切换此对模组';
+     showHoverPill(lbl,e.clientX,e.clientY);
+     if(changed)runtime.invalidate(false);
+    }else{
+     clearHover();
+    }
+    return;
+   }
+   const child=focusChild(hit);
+   if(child){
+    const focusObj=ctx.focused.getObjectByName(child.name)||ctx.focused;
+    const changed=runtime.setHoverBox(focusObj.userData?.localProxyBox?{anchor:focusObj,box:focusObj.userData.localProxyBox}:null);
+    showHoverPill(`${child.userData.label} · 单击聚焦观察 →`,e.clientX,e.clientY);
+    if(changed)runtime.invalidate(false);
+   }else if(hit&&['npu','gpu'].includes(ctx.selection?.userData.kind)&&!ctx.cpuBlade){
+    const changed=runtime.setHoverBox({anchor:ctx.focused,box:ctx.focused.userData.localProxyBox});
+    showHoverPill(`${ctx.selection.userData.label} · 单击透视封装晶粒 (Die) →`,e.clientX,e.clientY);
+    if(changed)runtime.invalidate(false);
+   }else if(hit&&detailDestination(ctx)?.part){
+    const dest=detailDestination(ctx);
+    const changed=runtime.setHoverBox({anchor:ctx.focused,box:ctx.focused.userData.localProxyBox});
+    showHoverPill(`单击查看 ${dest.label} →`,e.clientX,e.clientY);
+    if(changed)runtime.invalidate(false);
+   }else{
+    clearHover();
+   }
+   return;
+  }
+  if(ctx.level===4){
+   const reg=runtime.raycastDieRegion(e);
+   const changed=runtime.setHoverBox(reg?{anchor:ctx.focused,box:reg.box}:null);
+   showHoverPill(reg?`${reg.item.title} · 单击高亮定位`:null,e.clientX,e.clientY);
+   if(changed)runtime.invalidate(false);
    return;
   }
   if(ctx.level!==2)return;
   const dr=runtime.raycastDeployRank(e);
   const activePlan=getActiveDeployPlan();
   if(dr){
-   setHover(dr.part,e.clientX,e.clientY);
-   const pill=$('#hover-pill');
-   if(pill&&activePlan){
-    const sub=activePlan.diesPerSlot>1?` · ${activePlan.dieWord} ${dr.deviceIndex}`:'';
-    pill.textContent=`Rank ${dr.rank} (${dr.part?.userData.label||'NPU'}${sub}) · 点击查看单卡切分`;
-    pill.hidden=false;
-   }
+   const sub=activePlan?.diesPerSlot>1?` · ${activePlan.dieWord} ${dr.deviceIndex}`:'';
+   setHover(dr.part,e.clientX,e.clientY,`Rank ${dr.rank} (${dr.part?.userData.label||'NPU'}${sub}) · 点击查看单卡切分`);
    return;
   }
-  setHover(runtime.raycastPart(e),e.clientX,e.clientY);
+  const part=runtime.raycastPart(e,false);
+  if(part)setHover(part,e.clientX,e.clientY);
+  else clearHover();
  };
  const onPointerLeave=()=>{clearHover();deployMacro.clearHover();};
  function focusChild(hit){
@@ -1477,31 +1809,27 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
  const onPointerUp=e=>{
   const start=down;
+  if(start&&e.pointerId!==start[2])return;
   down=null;
-  if(ctx.viewerDisposed||!ctx.ready||!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>5)return;
+  if(ctx.viewerDisposed||!ctx.ready||!start||e.button!==0||Math.hypot(e.clientX-start[0],e.clientY-start[1])>6)return;
   if(ctx.pod){
    const pick=runtime.raycastPod(e);
    if(!pick)return;
    if(pick.rack)focusRack(pick.rack.type,pick.rack.index);
+   else if(pick.cabinetIndex!==undefined)focusRack('compute',pick.cabinetIndex);
+   else if(pick.rearInterconnect)runtime.frame({view:'front'});
    else if(pick.device!==undefined){
-    const same=ctx.pod.devices[pick.device]===ctx.pod.device;
     const blade=pick.blade==='cpu'?'cpu':'npu';
-    if(same&&ctx.pod.selected.type==='compute')extractDevice(1,undefined,blade);
-    else selectRackDevice(same?-1:pick.device,false,blade);
+    if(pick.extract&&ctx.pod.selected?.type==='compute'){
+     selectRackDevice(pick.device,false,blade);
+     extractDevice(1,undefined,blade);
+    }else{
+     const same=ctx.pod.devices[pick.device]===ctx.pod.device;
+     selectRackDevice(same?-1:pick.device,false,blade);
+    }
    }
    else if(pick.node===ctx.pod.node)setLevel(1);
    else if(pick)selectPod(pick);
-   return;
-  }
-  if(ctx.level===3){
-   const hit=runtime.raycastFocus(e);
-   if(ctx.plate){
-    const pick=ctx.plate.pick(hit);
-    if(pick)choosePair(pick.index,pick.source);
-   }else{
-    const part=focusChild(hit);
-    if(part){ctx.selection=part;setLevel(3);}
-   }
    return;
   }
   if(ctx.isMacroLevel()){
@@ -1512,13 +1840,55 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    }
    return;
   }
+  if(ctx.level===0){
+   const slot=runtime.raycastRackSlot(e);
+   if(slot?.extract)setLevel(1);
+   else if(slot?.infoNote)$('#stepnote').textContent=slot.infoNote;
+   return;
+  }
+  if(ctx.level===1){
+   const hit=runtime.raycastPart(e,true);
+   if(hit)setLevel(2);
+   return;
+  }
+  if(ctx.level===3){
+   const hit=runtime.raycastFocus(e);
+   if(ctx.plate){
+    const pick=ctx.plate.pick(hit);
+    if(pick){
+     if(pick.source&&ctx.plate.selected===ctx.plate.pairs[pick.index]){
+      ctx.selection=pick.source;
+      setLevel(3);
+     }else{
+      choosePair(pick.index,pick.source);
+     }
+    }
+   }else{
+    const part=focusChild(hit);
+    if(part){
+     ctx.selection=part;
+     setLevel(3);
+    }else if(hit&&['npu','gpu'].includes(ctx.selection?.userData.kind)&&!ctx.cpuBlade){
+     setLevel(4);
+    }else if(hit&&detailDestination(ctx)?.part){
+     ctx.selection=detailDestination(ctx).part;
+     setLevel(3);
+    }
+   }
+   return;
+  }
+  if(ctx.level===4){
+   const reg=runtime.raycastDieRegion(e);
+   if(reg)selectDieRegion(reg.index,false);
+   return;
+  }
   if(ctx.level!==2)return;
   const dr=runtime.raycastDeployRank(e);
   if(dr){
    selectDeployRank(ctx.selectedDeployRank===dr.rank?null:dr.rank);
    return;
   }
-  const picked=runtime.raycastPart(e);
+  const picked=runtime.raycastPart(e,false);
   if(picked){
    ctx.selection=picked;
    setLevel(3);
@@ -1527,6 +1897,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  runtime.renderer.domElement.addEventListener('pointerdown',onPointerDown,{signal});
  runtime.renderer.domElement.addEventListener('pointermove',onPointerMove,{signal});
  runtime.renderer.domElement.addEventListener('pointerleave',onPointerLeave,{signal});
+ runtime.renderer.domElement.addEventListener('pointercancel',onPointerCancel,{signal});
  runtime.renderer.domElement.addEventListener('pointerup',onPointerUp,{signal});
 
  runtime.resize();
@@ -1574,7 +1945,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }
   ctx.activeLoadNeeded=new Set(needed);
   const cached=[...needed].every(k=>Boolean(ctx.templates[k]));
-  if(ctx.ready&&ctx.server&&nextKey===ctx.currentModel&&cached&&!rackProduct&&!location)return;
+  if(ctx.ready&&ctx.server&&nextKey===ctx.currentModel&&cached&&!rackProduct&&!location&&!drill&&!ctx.drill&&!ctx.pod)return;
   const request=++modelLoadSeq;
   runtime.cancelFirstFrame();
   const loadingEl=$('#loading');
