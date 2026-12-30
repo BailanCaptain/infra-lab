@@ -1,6 +1,6 @@
 mode: native-svg
 id: attention-qkv-specimen-qwen3
-caption: Qwen3-8B 单层标准注意力四阶段张量全链路（TP=1, d_h=128）：QKVParallelLinear 无偏置合并投影 → Q/K 逐头 128 维独立 q_norm/k_norm 与全维 RoPE、V 旁路直通 → reshape_and_cache 写入 HBM KV STATE（单层 4 KiB/tok、36 层 144 KiB/tok）与昇腾 FIA（1/√128 缩放、sparse_mode=3 右下因果掩码）原地跨块计算 → RowParallelLinear o_proj 与 TP 行并行 All-Reduce。
+caption: Qwen3-8B 单层标准注意力五站张量全链路（TP=1, d_h=128）：① QKVParallelLinear 无偏置合并投影 → ② Q/K 逐头 128 维独立 q_norm/k_norm 与全维 RoPE、V 旁路直通 → ③ reshape_and_cache 写入 HBM KV STATE（单层 4 KiB/tok、36 层 144 KiB/tok）→ ④ 昇腾 FIA（1/√128 缩放、预填充/混批 sparse_mode=3，纯 Decode 满足条件可走 PA）原地跨块计算 → ⑤ RowParallelLinear o_proj 与 TP 行并行 All-Reduce。
 size: [880, 540]
 pins:
   - source: 'vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L65-L173'

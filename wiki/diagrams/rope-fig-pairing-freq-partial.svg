@@ -29,7 +29,7 @@
   <text x="356" y="171" font-size="15" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">x3</text>
 
   <text x="18" y="212" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">RoFormer 原论文：相邻两维组成旋转平面</text>
-  <text x="18" y="234" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">昇腾分派 <tspan font-family="var(--font-mono)" font-weight="500" fill="#111315">FUSED_ROTARY_MUL_INTERLEAVE</tspan></text>
+  <text x="18" y="234" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">昇腾按能力 <tspan font-family="var(--font-mono)" font-weight="500" fill="#111315">FUSED_ROTARY_MUL_INTERLEAVE</tspan> 分派</text>
 
   <!-- Right: GPT-NeoX Half-Split -->
   <text x="458" y="94" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="start">前后半区 · GPT-NeoX（<tspan font-family="var(--font-mono)" font-weight="500">is_neox_style=True</tspan>）</text>

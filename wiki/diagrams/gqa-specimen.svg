@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 548" width="880" height="548" role="img" aria-label="MHA、GQA 与 MQA 三种注意力头分组的 KV cache 结构与容量比例对照（880×548 Silicon Monograph v2）：3 个历史位置、4 个查询头 Q0..Q3、单头宽度 d_h=2，对比 MHA（4 组 48 格，100%）、GQA（2 组 24 格，50%）与 MQA（1 组 12 格，25%）的 KV 存储体积与查询头共读映射，揭示单词 KV 容量公式仅取决于 n_kv 而与 n_q 无关。" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 548" width="880" height="548" role="img" aria-label="MHA、GQA 与 MQA 三种注意力头分组的 KV cache 结构与容量比例对照（880×548 Silicon Monograph v2）：3 个历史位置、4 个查询头 Q0..Q3、单头宽度 d_h=2，对比 MHA（4 组 48 数，100%）、GQA（2 组 24 数，50%）与 MQA（1 组 12 数，25%）的 KV 存储体积与查询头共读映射，揭示单词 KV 容量公式仅取决于 n_kv 而与 n_q 无关。" font-family="var(--font-sans)">
   <title>MHA vs GQA vs MQA：4 个查询头共读不同数量 KV 组的缓存压缩比</title>
-  <desc>3 个历史位置、4 个查询头 Q0..Q3、每头 2 维示意：查询头数恒为 4，仅将 KV 组数从 MHA（4 组、单位置 16 数、3 位置 48 格）依次缩至 GQA（2 组、单位置 8 数、3 位置 24 格，容量 50%）与 MQA（1 组、单位置 4 数、3 位置 12 格，容量 25%）；单位置 KV 容量公式 KV_bytes = n_kv × (d_k + d_v) × bytes 与查询头数 n_q 无关。</desc>
+  <desc>3 个历史位置、4 个查询头 Q0..Q3、每头 2 维示意：查询头数恒为 4，仅将 KV 组数从 MHA（4 组、单位置 16 数、3 位置共 48 数）依次缩至 GQA（2 组、单位置 8 数、3 位置共 24 数，容量 50%）与 MQA（1 组、单位置 4 数、3 位置共 12 数，容量 25%）；单位置 KV 容量公式 KV_bytes = n_kv × (d_k + d_v) × bytes 与查询头数 n_q 无关。</desc>
 
   <!-- ==================== 0. HEADER STRIP ==================== -->
   <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">同一层 KV Cache 容量对照：Q 头恒为 4，体积仅随 n_kv 缩放</text>
@@ -42,7 +42,7 @@
 
   <!-- Right Metric Column: 48 cells (100%) -->
   <rect x="542" y="94" width="320" height="96" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.35"/>
-  <text x="558" y="119" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">16</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">48</tspan> 格</text>
+  <text x="558" y="119" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">16</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">48</tspan> 数</text>
   <rect x="558" y="132" width="240" height="20" fill="#a63860"/>
   <text x="808" y="147" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">100%</text>
   <text x="558" y="177" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">长上下文显存与带宽开销最大</text>
@@ -76,11 +76,11 @@
 
   <!-- Right Metric Column: 24 cells (50%) -->
   <rect x="542" y="254" width="320" height="96" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="558" y="279" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">8</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">24</tspan> 格</text>
+  <text x="558" y="279" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">8</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">24</tspan> 数</text>
   <rect x="558" y="292" width="240" height="20" fill="#fcfbf9" stroke="#777f89" stroke-width="1.15" stroke-dasharray="4 3"/>
   <rect x="558" y="292" width="120" height="20" fill="#08786f"/>
   <text x="808" y="307" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">50%</text>
-  <text x="558" y="337" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">体积减半（质量与速度最佳折中）</text>
+  <text x="558" y="337" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">体积减半（保多头表达，降 KV 容量）</text>
 
   <!-- ==================== 3. TIER 3: MQA (4Q : 1KV, 12 CELLS, 25%) ==================== -->
   <line x1="18" y1="374" x2="862" y2="374" stroke="#3658d8" stroke-width="2"/>
@@ -105,7 +105,7 @@
 
   <!-- Right Metric Column: 12 cells (25%) -->
   <rect x="542" y="414" width="320" height="96" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
-  <text x="558" y="439" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">4</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">12</tspan> 格</text>
+  <text x="558" y="439" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">单位置 <tspan font-family="var(--font-mono)" font-weight="700">4</tspan> 数 · 3 位置共 <tspan font-family="var(--font-mono)" font-weight="700">12</tspan> 数</text>
   <rect x="558" y="452" width="240" height="20" fill="#fcfbf9" stroke="#777f89" stroke-width="1.15" stroke-dasharray="4 3"/>
   <rect x="558" y="452" width="60" height="20" fill="#3658d8"/>
   <text x="808" y="467" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">25%</text>

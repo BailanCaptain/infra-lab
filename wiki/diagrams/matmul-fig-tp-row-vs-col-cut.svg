@@ -27,20 +27,20 @@
   <rect x="112" y="126" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.8"/>
   <text x="130" y="145" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">1</text>
   <rect x="148" y="126" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="166" y="145" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">0</text>
+  <text x="166" y="145" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">0</text>
   <rect x="184" y="126" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="202" y="145" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">2</text>
+  <text x="202" y="145" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">2</text>
   <rect x="220" y="126" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="238" y="145" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
+  <text x="238" y="145" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
 
   <rect x="112" y="154" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.8"/>
   <text x="130" y="173" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">0</text>
   <rect x="148" y="154" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="166" y="173" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">3</text>
+  <text x="166" y="173" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">3</text>
   <rect x="184" y="154" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="202" y="173" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
+  <text x="202" y="173" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
   <rect x="220" y="154" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="238" y="173" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">2</text>
+  <text x="238" y="173" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">2</text>
 
   <line x1="258" y1="154" x2="278" y2="154" stroke="#596577" stroke-width="1.8"/>
   <polygon points="284 154 276 150 276 158" fill="#596577"/>
@@ -64,11 +64,11 @@
   <rect x="112" y="234" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.8"/>
   <text x="130" y="253" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">2</text>
   <rect x="148" y="234" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="166" y="253" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
+  <text x="166" y="253" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
   <rect x="184" y="234" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="202" y="253" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">0</text>
+  <text x="202" y="253" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">0</text>
   <rect x="220" y="234" width="36" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.15"/>
-  <text x="238" y="253" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
+  <text x="238" y="253" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle" font-family="var(--font-mono)">1</text>
 
   <line x1="258" y1="248" x2="278" y2="248" stroke="#596577" stroke-width="1.8"/>
   <polygon points="284 248 276 244 276 252" fill="#596577"/>
@@ -105,22 +105,22 @@
   <text x="551" y="171" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">3</text>
   <text x="586" y="172" font-size="15" fill="#4e555e" font-weight="700" text-anchor="middle">×</text>
 
-  <!-- Column-Split W: Card A (Cols 0-1) | Cut | Card B (Cols 2-3) -->
-  <text x="652" y="123" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">卡 A（前 2 列）</text>
+  <!-- Column-Split W: Card A (Cols 0-1) | Cut | Card B (Cols 2-3), both amber W per DESIGN.md §1.1 -->
+  <text x="652" y="123" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">卡 A（前 2 列）</text>
   <text x="796" y="123" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">卡 B（后 2 列）</text>
 
   <!-- Col 0-1 -->
-  <rect x="612" y="132" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="612" y="132" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="632" y="151" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">1</text>
-  <rect x="652" y="132" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="652" y="132" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="672" y="151" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">0</text>
-  <rect x="612" y="160" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="612" y="160" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="632" y="179" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">0</text>
-  <rect x="652" y="160" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="652" y="160" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="672" y="179" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">3</text>
-  <rect x="612" y="188" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="612" y="188" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="632" y="207" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">2</text>
-  <rect x="652" y="188" width="40" height="28" fill="#fbf0d9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="652" y="188" width="40" height="28" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="672" y="207" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">1</text>
 
   <!-- Vertical Cut Line -->

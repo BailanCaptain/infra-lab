@@ -12,38 +12,38 @@
 
   <!-- Input x -->
   <path d="M23 80 H18 V164 H23" fill="none" stroke="#a63860" stroke-width="1.6"/>
-  <rect x="24" y="80" width="128" height="84" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
-  <text x="88" y="105" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">输入隐藏态</text>
-  <text x="88" y="130" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x [T, 2048]</text>
-  <text x="88" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">单支直入路由</text>
+  <rect x="24" y="80" width="116" height="84" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
+  <text x="82" y="105" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">输入隐藏态</text>
+  <text x="82" y="130" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">x [T, 2048]</text>
+  <text x="82" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">单支直入路由</text>
 
-  <line x1="154" y1="122" x2="172" y2="122" stroke="#111315" stroke-width="2"/>
-  <polygon points="178 122 170 118 170 126" fill="#111315"/>
+  <line x1="142" y1="122" x2="154" y2="122" stroke="#111315" stroke-width="2"/>
+  <polygon points="160 122 152 118 152 126" fill="#111315"/>
 
   <!-- 1. Router (amber W) -->
-  <line x1="180" y1="76" x2="416" y2="76" stroke="#965600" stroke-width="2"/>
-  <rect x="180" y="80" width="236" height="84" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
-  <text x="194" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">1. Softmax Router（128 选 8）</text>
-  <text x="194" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">FP32 Softmax → 归一到 <tspan font-family="var(--font-mono)" font-weight="700">1.0</tspan></text>
-  <text x="194" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">无校正偏置 bias，无缩放 r</text>
+  <line x1="162" y1="76" x2="398" y2="76" stroke="#965600" stroke-width="2"/>
+  <rect x="162" y="80" width="236" height="84" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="176" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">1. Softmax Router（128 选 8）</text>
+  <text x="176" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">FP32 Softmax → 归一到 <tspan font-family="var(--font-mono)" font-weight="700">1.0</tspan></text>
+  <text x="176" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">无校正偏置 bias，无缩放 r</text>
 
-  <line x1="418" y1="122" x2="436" y2="122" stroke="#8036a7" stroke-width="2"/>
-  <polygon points="442 122 434 118 434 126" fill="#8036a7"/>
+  <line x1="400" y1="122" x2="412" y2="122" stroke="#8036a7" stroke-width="2"/>
+  <polygon points="418 122 410 118 410 126" fill="#8036a7"/>
 
   <!-- 2. Routed Expert Pool (plum EP) -->
-  <rect x="444" y="80" width="246" height="84" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
-  <text x="458" y="105" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="start">2. 路由专家池（EP 跨卡驻留）</text>
-  <text x="458" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">SwiGLU <tspan font-family="var(--font-mono)" font-weight="500">2048→768</tspan> · 仅乘 1 次</text>
-  <text x="458" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">prepare / experts / finalize 契约</text>
+  <rect x="420" y="80" width="282" height="84" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="434" y="105" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="start">2. 路由专家池（EP · SwiGLU）</text>
+  <text x="434" y="130" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start"><tspan font-family="var(--font-mono)" font-weight="500">2048→768→2048</tspan> · 权重仅乘 1 次</text>
+  <text x="434" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">prepare / experts / finalize 契约</text>
 
-  <line x1="692" y1="122" x2="710" y2="122" stroke="#08786f" stroke-width="2"/>
-  <polygon points="716 122 708 118 708 126" fill="#08786f"/>
+  <line x1="704" y1="122" x2="716" y2="122" stroke="#08786f" stroke-width="2"/>
+  <polygon points="722 122 714 118 714 126" fill="#08786f"/>
 
   <!-- Output y_routed (teal) -->
-  <rect x="718" y="80" width="144" height="84" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="790" y="105" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">本层输出</text>
-  <text x="790" y="130" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">y = y_routed</text>
-  <text x="790" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">0 共享专家直出</text>
+  <rect x="724" y="80" width="138" height="84" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="793" y="105" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">本层输出</text>
+  <text x="793" y="130" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">y = y_routed</text>
+  <text x="793" y="153" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">0 共享专家直出</text>
 
   <!-- Heterogeneous Variant Strip -->
   <rect x="18" y="178" width="844" height="40" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3" stroke-dasharray="5 3"/>

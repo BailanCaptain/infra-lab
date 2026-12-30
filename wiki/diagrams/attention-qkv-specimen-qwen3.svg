@@ -94,8 +94,8 @@
   <text x="268" y="356" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">④ 昇腾融合注意力核（FIA）</text>
   <text x="268" y="381" font-size="14.3" fill="#965600" font-weight="500" text-anchor="start" font-family="var(--font-mono)">npu_fused_infer_attention_score</text>
   <text x="268" y="408" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">• 缩放：<tspan font-family="var(--font-mono)" font-weight="500">Q·K^T × 1/√128 (0.0884)</tspan></text>
-  <text x="268" y="435" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">• 因果：<tspan font-family="var(--font-mono)" font-weight="500">sparse_mode=3</tspan>（右下对齐）</text>
-  <text x="268" y="462" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">• 片上在线 Softmax + V 汇合（免落盘）</text>
+  <text x="268" y="435" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">• 预填充/混批：<tspan font-family="var(--font-mono)" font-weight="500">sparse_mode=3</tspan></text>
+  <text x="268" y="462" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">• 片上 Softmax + V（纯 Decode 可 PA）</text>
   <text x="268" y="489" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">• 拼回 <tspan font-family="var(--font-mono)" font-weight="700" fill="#111315">[T, 32, 128] → [T, 4096]</tspan></text>
 
   <!-- Arrow ④ -> ⑤ -->
