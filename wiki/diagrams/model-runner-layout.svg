@@ -1,251 +1,161 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 832" width="1160" height="832" role="img" aria-label="NPUModelRunner 的两次调用。A 续算一词，C 新算三词。第一次调用保留四行隐藏向量和批次，第二次按索引取第 0、3 行算分，应用掩码、采样并按需草拟。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 624" width="880" height="624" role="img" aria-label="NPUModelRunner 缓冲到执行解剖图（示意批 A 续算 a5，C 新来 c0..c2 共 4 行）：顶部展示跨步常驻 AscendRequestState、AscendInputBuffers 与 HBM 权重和 KV 池；中上段 RPC 1 execute_model 经异步 H2D 拼出 4 行输入激活 X 并经 ACLGraph FULL 或 PIECEWISE 或 Eager 前向读 W、写 4 行 KV，保留 4 行隐藏状态并回传 None；中下段单槽 ExecuteModelState 与 CPU 并行语法掩码窗交接；底段 RPC 2 sample_tokens 清空单槽后按 logits_indices=[0,3] 仅切 2 行乘 W_head 算分、叠掩码、采样并输出 A→a6 与 C→c3。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>NPUModelRunner 单步执行与持久状态</title>
   <desc>NPUModelRunner 的两次调用。A 续算一词，C 新算三词。第一次调用保留四行隐藏向量和批次，第二次按索引取第 0、3 行算分，应用掩码、采样并按需草拟。</desc>
-  <defs>
-    <marker id="mr-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
-    </marker>
-    <marker id="mr-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
-    </marker>
-    <marker id="mr-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
-    </marker>
-    <marker id="mr-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
-    </marker>
-    <marker id="mr-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
-    </marker>
-  </defs>
 
-  <!-- Title and Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">NPUModelRunner 单步执行与持久状态（v0.34.0）</text>
-  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">跨步常驻 STATE · RPC 1 execute_model · 单槽 ExecuteModelState · RPC 2 sample_tokens</text>
+  <!-- ==================== 0. HEADER ==================== -->
+  <text x="18" y="29" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">NPUModelRunner 缓冲到执行解剖：A(a₅) + C(c₀..c₂)</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="end">玫瑰 X · 琥珀 W · 钴蓝 KV · 青输出 Y</text>
+  <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.2"/>
 
-  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
-  <!-- Legend Row 1: Node Roles -->
-  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
-  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="118" y="53" font-size="12" fill="#065f56">跨步/服务期常驻 STATE</text>
-  <rect x="256" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="278" y="53" font-size="12" fill="#3a4f93">RPC 1 组批与前向</text>
-  <rect x="394" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="416" y="53" font-size="12" fill="#936300">单槽暂存 ExecuteModelState</text>
-  <rect x="594" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="616" y="53" font-size="12" fill="#7a3a6a">RPC 2 采样与按需草拟</text>
-  <rect x="756" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
-  <text x="778" y="53" font-size="12" fill="#8f3229">引擎并行窗口与护栏</text>
+  <!-- ==================== 1. BAND 01: PERSISTENT STATE & HBM BUFFERS (y=56..140) ==================== -->
+  <text x="18" y="64" font-size="15.5" fill="#08786f" font-weight="700" text-anchor="start">01 · 卡上常驻缓冲与状态表（跨步/服务期）</text>
+  <text x="862" y="64" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">普通生成走 NPUModelRunner</text>
 
-  <!-- Legend Row 2: Edge Semantics -->
-  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">调用与流向：</text>
-  <line x1="108" y1="69" x2="134" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#mr-arr-blue)"/>
-  <text x="140" y="73" font-size="12" fill="#3a4f93">RPC 1 步内主干</text>
-  <line x1="242" y1="69" x2="268" y2="69" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-teal)"/>
-  <text x="274" y="73" font-size="12" fill="#065f56">读写跨步常驻 STATE</text>
-  <line x1="404" y1="69" x2="430" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#mr-arr-amber)"/>
-  <text x="436" y="73" font-size="12" fill="#936300">单槽状态写入与取出</text>
-  <line x1="564" y1="69" x2="590" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#mr-arr-plum)"/>
-  <text x="596" y="73" font-size="12" fill="#7a3a6a">RPC 2 采样与回传</text>
-  <line x1="714" y1="69" x2="740" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-red)"/>
-  <text x="746" y="73" font-size="12" fill="#8f3229">并行下发允许词表掩码</text>
+  <!-- 3 Clean Persistent Strips -->
+  <rect x="18" y="76" width="276" height="58" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="34" y="100" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendRequestState</text>
+  <text x="34" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">固定行历史 · 增量增删改</text>
 
-  <!-- Row A: Persistent Cross-Step and Service-Lifetime STATE (y=96..244) -->
-  <rect x="16" y="96" width="1128" height="148" rx="10" fill="#ddf4ef" fill-opacity="0.42" stroke="#087f73" stroke-width="1.5"/>
-  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#065f56">卡上跨步常驻 STATE 区（不随单次调用清空 · 服务期对象与跨步增量台账）</text>
+  <rect x="310" y="76" width="270" height="58" rx="5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="326" y="100" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendInputBuffers</text>
+  <text x="326" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">input_ids · positions</text>
 
-  <rect x="28" y="128" width="264" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="240" y="134" width="44" height="17" rx="4" fill="#087f73"/>
-  <text x="262" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">跨步</text>
-  <text x="40" y="148" font-size="13" font-weight="700" fill="#065f56">固定行请求状态</text>
-  <text x="40" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">AscendRequestState</text>
-  <text x="40" y="196" font-size="12" fill="#4d5652">记录在跑请求行号、已算位置与块表</text>
-  <text x="40" y="218" font-size="12" fill="#66716d">每步只按调度增量增删改有变化的请求</text>
+  <rect x="596" y="76" width="266" height="58" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="612" y="100" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">HBM 权重 W · KV 池 · 图档</text>
+  <text x="612" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">kv_caches · block_table</text>
 
-  <rect x="308" y="128" width="264" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="514" y="134" width="50" height="17" rx="4" fill="#087f73"/>
-  <text x="539" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">服务期</text>
-  <text x="320" y="148" font-size="13" font-weight="700" fill="#065f56">物理 KV Cache 池</text>
-  <text x="320" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">kv_caches + slot_mapping</text>
-  <text x="320" y="196" font-size="12" fill="#4d5652">冷启动一次分配，按层与缓存组切分</text>
-  <text x="320" y="218" font-size="12" fill="#66716d">前向 4 行全部写入对应物理 KV 槽位</text>
+  <!-- Vertical feeds from Band 01 down to Band 02 (ALL strictly right of Band 02 title x=18..252!) -->
+  <path d="M276 134 V180 H126 V186" fill="none" stroke="#08786f" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <polygon points="126 192 122 184 130 184" fill="#08786f"/>
+  <line x1="354" y1="134" x2="354" y2="184" stroke="#a63860" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <polygon points="354 190 350 182 358 182" fill="#a63860"/>
+  <line x1="636" y1="134" x2="636" y2="184" stroke="#3658d8" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <polygon points="636 190 632 182 640 182" fill="#3658d8"/>
 
-  <rect x="588" y="128" width="264" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="794" y="134" width="50" height="17" rx="4" fill="#087f73"/>
-  <text x="819" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">服务期</text>
-  <text x="600" y="148" font-size="13" font-weight="700" fill="#065f56">模型权重与 ACLGraph 缓冲</text>
-  <text x="600" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">model + aclgraph buffers</text>
-  <text x="600" y="196" font-size="12" fill="#4d5652">普通推理全程复用权重与静态图档位</text>
-  <text x="600" y="218" font-size="12" fill="#8f3229">下次图回放会原地覆写静态输出缓冲</text>
+  <!-- ==================== 2. BAND 02: RPC 1 execute_model (y=154..360) ==================== -->
+  <line x1="18" y1="150" x2="862" y2="150" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="18" y="172" font-size="15.5" fill="#3658d8" font-weight="700" text-anchor="start">02 · RPC 1 execute_model()</text>
+  <text x="862" y="172" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">异步组装 → 前向写 KV</text>
 
-  <rect x="868" y="128" width="264" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="1080" y="134" width="44" height="17" rx="4" fill="#087f73"/>
-  <text x="1102" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">跨步</text>
-  <text x="880" y="148" font-size="13" font-weight="700" fill="#065f56">跨步进度与采样结果</text>
-  <text x="880" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">num_computed_tokens</text>
-  <text x="880" y="196" font-size="12" fill="#4d5652">记录异步调度乐观占位与上步真实补账</text>
-  <text x="880" y="218" font-size="12" fill="#66716d">投机拒绝后按实际结果更新进度</text>
+  <!-- Step 1: Host/UVA Prep & Async H2D -->
+  <rect x="18" y="194" width="212" height="148" rx="5" fill="#fcfbf9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="32" y="218" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="start">增量更新 + 异步 H2D</text>
+  <text x="32" y="242" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">prepare_inputs</text>
+  <text x="32" y="266" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">idx_mapping</text>
+  <text x="32" y="290" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">slot_mapping + 补齐</text>
+  <text x="32" y="314" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">attn_metadata</text>
+  <text x="32" y="334" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">DP 按需同步图档步宽</text>
 
-  <!-- Bridge Band 1: Persistent STATE to RPC 1 Stages (y=244..304, height=60) -->
-  <line x1="268" y1="244" x2="268" y2="302" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-teal)"/>
-  <rect x="188" y="262" width="160" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-  <text x="268" y="277" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">增量更新请求状态</text>
+  <!-- Arrow Step 1 -> 4-row Input Matrix X -->
+  <line x1="230" y1="268" x2="248" y2="268" stroke="#111315" stroke-width="2"/>
+  <polygon points="254 268 246 264 246 272" fill="#111315"/>
 
-  <line x1="520" y1="244" x2="520" y2="302" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-teal)"/>
-  <rect x="434" y="262" width="172" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-  <text x="520" y="277" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">按块表算 slot_mapping</text>
+  <!-- Step 2: 4-Row Flattened Activation Matrix X [4, d] (Rose #a63860 per DESIGN.md §1.1) -->
+  <text x="327" y="210" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">X [4, d]</text>
+  <path d="M264 220 H258 V328 H264" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="266" y="220" width="122" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.6"/>
+  <text x="327" y="239" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行0 · a₅ ★</text>
 
-  <line x1="752" y1="244" x2="752" y2="302" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-teal)"/>
-  <rect x="659" y="262" width="186" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-  <text x="752" y="277" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">读权重 · 写 KV · 回放图</text>
+  <rect x="266" y="247" width="122" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <text x="327" y="266" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行1 · c₀</text>
 
-  <line x1="1012" y1="244" x2="1012" y2="302" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-teal)"/>
-  <rect x="932" y="262" width="160" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
-  <text x="1012" y="277" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">采样与进度</text>
+  <rect x="266" y="274" width="122" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <text x="327" y="293" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行2 · c₁</text>
 
-  <!-- Row B: RPC 1 execute_model Five-Step Pipeline (y=304..468) -->
-  <rect x="16" y="304" width="1128" height="164" rx="10" fill="#e8edff" fill-opacity="0.24" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="28" y="324" font-size="13.5" font-weight="700" fill="#3a4f93">第一次调用 RPC 1：execute_model() — 以示意批次 A（续算 1 词 a₅）+ C（新来 3 词 c₀..c₂）为例，常规返回 None</text>
+  <rect x="266" y="301" width="122" height="27" fill="#f8e8ee" stroke="#a63860" stroke-width="1.6"/>
+  <text x="327" y="320" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行3 · c₂ ★</text>
+  <text x="327" y="350" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">4 行全过模型</text>
 
-  <!-- Card R1-0: Plan Entry Gate -->
-  <rect x="28" y="336" width="170" height="120" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="148" y="342" width="44" height="17" rx="4" fill="#4c65b6"/>
-  <text x="170" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">入口闸</text>
-  <text x="38" y="356" font-size="13" font-weight="700" fill="#3a4f93">收到调度计划</text>
-  <text x="38" y="380" font-size="12" font-weight="700" fill="#17211f">A 算 1 · C 算 3</text>
-  <text x="38" y="402" font-size="12" fill="#8f3229">读本步请求与块号</text>
-  <text x="38" y="424" font-size="12" fill="#4d5652">空步仍可有 KV 传输</text>
-  <text x="38" y="446" font-size="12" fill="#66716d">生成步继续向下</text>
+  <!-- Arrow X -> Forward Dispatch -->
+  <line x1="390" y1="268" x2="408" y2="268" stroke="#111315" stroke-width="2"/>
+  <polygon points="414 268 406 264 406 272" fill="#111315"/>
 
-  <line x1="198" y1="396" x2="220" y2="396" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#mr-arr-blue)"/>
+  <!-- Step 3: Forward Execution Dispatch (ACLGraph FULL/PIECEWISE vs Eager, Weight W Amber + KV Write Cobalt) -->
+  <line x1="416" y1="194" x2="668" y2="194" stroke="#965600" stroke-width="2"/>
+  <rect x="416" y="198" width="252" height="66" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="542" y="224" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle">ACLGraph 静态图回放</text>
+  <text x="542" y="250" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FULL / PIECEWISE</text>
 
-  <!-- Card R1-1: Update States -->
-  <rect x="222" y="336" width="184" height="120" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="358" y="342" width="42" height="17" rx="4" fill="#4c65b6"/>
-  <text x="379" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤1</text>
-  <text x="232" y="356" font-size="13" font-weight="700" fill="#3a4f93">更新请求状态</text>
-  <text x="232" y="380" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">add_requests</text>
-  <text x="232" y="402" font-size="12" fill="#4d5652">A 续第 5 位 · C 占新行</text>
-  <text x="232" y="424" font-size="12" fill="#4d5652">释放已结束请求的行</text>
-  <text x="232" y="446" font-size="12" fill="#66716d">提交增量块号</text>
+  <rect x="416" y="276" width="252" height="66" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.35" stroke-dasharray="4 3"/>
+  <text x="542" y="302" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">Eager 逐算子前向</text>
+  <text x="542" y="328" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle">读 W · 4 行全部写入 KV 池</text>
 
-  <line x1="406" y1="396" x2="428" y2="396" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#mr-arr-blue)"/>
+  <!-- Arrow Forward -> Hidden States [4, d] -->
+  <line x1="668" y1="268" x2="690" y2="268" stroke="#111315" stroke-width="2"/>
+  <polygon points="696 268 688 264 688 272" fill="#111315"/>
 
-  <!-- Card R1-2: Prepare Inputs and DP Sync -->
-  <rect x="430" y="336" width="182" height="120" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="564" y="342" width="42" height="17" rx="4" fill="#4c65b6"/>
-  <text x="585" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤2</text>
-  <text x="440" y="356" font-size="13" font-weight="700" fill="#3a4f93">DP 对齐与拼输入</text>
-  <text x="440" y="380" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">prepare_inputs</text>
-  <text x="440" y="402" font-size="12" fill="#4d5652">拍平 4 行：a₅ c₀ c₁ c₂</text>
-  <text x="440" y="424" font-size="12" fill="#4d5652">按需同步步宽与图档</text>
-  <text x="440" y="446" font-size="12" fill="#66716d">按行索引取常驻状态</text>
+  <!-- Step 4: Hidden States Output [4, d] (Rows 0, 3 selected for logits; Rows 1, 2 skip lm_head) -->
+  <text x="780" y="210" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">hidden_states</text>
+  <rect x="698" y="220" width="164" height="27" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
+  <text x="780" y="239" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行0 (A) → 选行</text>
 
-  <line x1="612" y1="396" x2="634" y2="396" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#mr-arr-blue)"/>
+  <rect x="698" y="247" width="164" height="27" fill="#f0f1f3" stroke="#777f89" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="780" y="266" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">行1 · 仅写 KV</text>
 
-  <!-- Card R1-3: Forward Context and Model Forward -->
-  <rect x="636" y="336" width="232" height="120" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="820" y="342" width="42" height="17" rx="4" fill="#4c65b6"/>
-  <text x="841" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤3</text>
-  <text x="646" y="356" font-size="13" font-weight="700" fill="#3a4f93">前向上下文与跑模型</text>
-  <text x="646" y="380" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">GPUModelRunner.execute_model</text>
-  <text x="646" y="402" font-size="12" fill="#4d5652">按缓存组与后端建注意力元数据</text>
-  <text x="646" y="424" font-size="12" fill="#4d5652">4 行全过前向（ACLGraph / Eager）</text>
-  <text x="646" y="446" font-size="12" fill="#66716d">PP 非末段传递中间张量</text>
+  <rect x="698" y="274" width="164" height="27" fill="#f0f1f3" stroke="#777f89" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="780" y="293" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">行2 · 仅写 KV</text>
 
-  <line x1="868" y1="396" x2="890" y2="396" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#mr-arr-blue)"/>
+  <rect x="698" y="301" width="164" height="27" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
+  <text x="780" y="320" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">行3 (C) → 选行</text>
+  <text x="780" y="350" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">存单槽 · 回 None</text>
 
-  <!-- Card R1-4: Select Rows and Compute Logits -->
-  <rect x="892" y="336" width="240" height="120" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="1084" y="342" width="42" height="17" rx="4" fill="#4c65b6"/>
-  <text x="1105" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤4</text>
-  <text x="902" y="356" font-size="13" font-weight="700" fill="#3a4f93">发布前向状态</text>
-  <text x="902" y="380" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">logits_indices = [0, 3]</text>
-  <text x="902" y="402" font-size="12" fill="#4d5652">4 行隐藏向量留在设备</text>
-  <text x="902" y="424" font-size="12" fill="#4d5652">批次保留待选行号</text>
-  <text x="902" y="446" font-size="12" font-weight="700" fill="#936300">注意力元数据随状态交接</text>
+  <!-- ==================== 3. BAND 03: INTER-RPC HANDOFF SLOT & GRAMMAR WINDOW (y=364..448) ==================== -->
+  <!-- Handoff arrow from hidden_states down to ExecuteModelState -->
+  <path d="M780 356 V368 H256 V376" fill="none" stroke="#965600" stroke-width="2"/>
+  <polygon points="256 382 252 374 260 374" fill="#965600"/>
 
-  <!-- Upper Middle Bus: Card R1-4 writes ExecuteModelState (y=468..516, orthogonal zero crossing) -->
-  <path d="M1012 456 V492 H224 V514" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#mr-arr-amber)"/>
-  <rect x="520" y="481" width="268" height="22" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
-  <text x="654" y="496" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">写入状态，末段 RPC 1 返回 None</text>
+  <!-- Single-Slot ExecuteModelState -->
+  <rect x="18" y="384" width="496" height="64" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.6"/>
+  <text x="34" y="408" font-size="14.5" fill="#965600" font-weight="700" text-anchor="start">单槽 ExecuteModelState（RPC 1 → RPC 2 交接）</text>
+  <text x="34" y="434" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">input_batch · hidden_states · logits_indices=[0,3]</text>
 
-  <!-- Middle Inter-RPC Band (y=516..608): ExecuteModelState + Grammar Window + Version Scale -->
-  <rect x="28" y="516" width="392" height="92" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <rect x="366" y="522" width="46" height="17" rx="4" fill="#c78300"/>
-  <text x="389" y="534.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">单槽</text>
-  <text x="40" y="536" font-size="13" font-weight="700" fill="#936300">ExecuteModelState（两次调用之间）</text>
-  <text x="40" y="560" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">input_batch · hidden_states · dp_sync_state</text>
-  <text x="40" y="582" font-size="12" fill="#4d5652">层槽位与草稿数随批次交接，图输出下步原地覆写</text>
-  <text x="40" y="600" font-size="12" font-weight="700" fill="#8f3229">下次回放前读取本批数据，避免覆盖仍需使用的缓冲</text>
+  <!-- Parallel CPU Grammar Mask Window -->
+  <rect x="534" y="384" width="328" height="64" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.45" stroke-dasharray="4 3"/>
+  <text x="550" y="408" font-size="14.5" fill="#b54237" font-weight="700" text-anchor="start">并行窗：CPU 编译语法掩码</text>
+  <text x="550" y="434" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">grammar_output → bitmask</text>
 
-  <rect x="444" y="516" width="336" height="92" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <rect x="720" y="522" width="52" height="17" rx="4" fill="#b54237"/>
-  <text x="746" y="534.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">并行窗</text>
-  <text x="456" y="536" font-size="13" font-weight="700" fill="#8f3229">引擎并行窗口 · 允许词表位掩码</text>
-  <text x="456" y="560" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">grammar_output → bitmask</text>
-  <text x="456" y="582" font-size="12" fill="#4d5652">趁 NPU 前向时由引擎 CPU 编译结构化语法掩码</text>
-  <text x="456" y="600" font-size="12" fill="#8f3229">在选行投影后、采样前应用掩码</text>
+  <!-- Down Arrows into RPC 2 (routed cleanly between title x=18..252 and right subtitle x=680..862!) -->
+  <path d="M312 448 V494 H116 V500" fill="none" stroke="#965600" stroke-width="2"/>
+  <polygon points="116 506 112 498 120 498" fill="#965600"/>
 
-  <rect x="804" y="516" width="328" height="92" rx="8" fill="#ece9df" stroke="#17211f" stroke-width="1.4"/>
-  <rect x="1076" y="522" width="48" height="17" rx="4" fill="#4c65b6"/>
-  <text x="1100" y="534.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">分流</text>
-  <text x="816" y="536" font-size="13" font-weight="700" fill="#17211f">Worker 按任务选择执行对象</text>
-  <text x="816" y="560" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">NPUWorker._make_model_runner</text>
-  <text x="816" y="582" font-size="12" fill="#4d5652">普通生成 → NPUModelRunner</text>
-  <text x="816" y="600" font-size="12" fill="#66716d">纯编码器 → MMEncoderModelRunner</text>
+  <path d="M610 448 V494 H348 V500" fill="none" stroke="#b54237" stroke-width="1.9" stroke-dasharray="4 3"/>
+  <polygon points="348 506 344 498 352 498" fill="#b54237"/>
 
-  <!-- Lower Bridge Arrows into RPC 2 (y=608..642) -->
-  <line x1="157" y1="608" x2="157" y2="640" stroke="#c78300" stroke-width="2" marker-end="url(#mr-arr-amber)"/>
-  <line x1="500" y1="608" x2="500" y2="640" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mr-arr-red)"/>
+  <!-- ==================== 4. BAND 04: RPC 2 sample_tokens (y=462..612) ==================== -->
+  <line x1="18" y1="464" x2="862" y2="464" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="18" y="486" font-size="15.5" fill="#8036a7" font-weight="700" text-anchor="start">03 · RPC 2 sample_tokens()</text>
+  <text x="862" y="486" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">清槽选 2 行算分 → 采样</text>
 
-  <!-- Row C: RPC 2 sample_tokens Four-Step Pipeline (y=642..818) -->
-  <rect x="16" y="642" width="1128" height="176" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="28" y="662" font-size="13.5" font-weight="700" fill="#7a3a6a">第二次调用 RPC 2：sample_tokens(grammar_output) — 消费单槽完成采样、可选投机草拟并按请求交回新 token</text>
+  <!-- Step A: Pop & Clear Slot -->
+  <rect x="18" y="508" width="200" height="96" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="118" y="534" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="middle">取槽并立即置 None</text>
+  <text x="118" y="560" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">execute_model_state</text>
+  <text x="118" y="586" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">空槽直接返回 None</text>
 
-  <!-- Card R2-1: Pop and Clear State -->
-  <rect x="28" y="674" width="258" height="130" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="236" y="680" width="42" height="17" rx="4" fill="#9a4b86"/>
-  <text x="257" y="692.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤5</text>
-  <text x="38" y="694" font-size="13" font-weight="700" fill="#7a3a6a">取出并立即清空单槽</text>
-  <text x="38" y="718" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">state = self.execute_model_state</text>
-  <text x="38" y="742" font-size="12" fill="#4d5652">取出引用后将槽置 None</text>
-  <text x="38" y="766" font-size="12" fill="#4d5652">空槽直接返回 None</text>
-  <text x="38" y="790" font-size="12" fill="#66716d">后续步骤全部改用局部变量引用</text>
+  <line x1="218" y1="556" x2="232" y2="556" stroke="#8036a7" stroke-width="1.9"/>
+  <polygon points="238 556 230 552 230 560" fill="#8036a7"/>
 
-  <line x1="286" y1="739" x2="308" y2="739" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#mr-arr-plum)"/>
+  <!-- Step B: Slice 2 Rows & lm_head + bitmask -->
+  <rect x="240" y="508" width="214" height="96" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="347" y="534" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle">选 [0, 3] 行 × W_head</text>
+  <text x="347" y="560" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">compute_sample_logits</text>
+  <text x="347" y="586" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="middle">仅 2 行算分 · 叠掩码</text>
 
-  <!-- Card R2-2: Grammar Mask and Sampling -->
-  <rect x="310" y="674" width="260" height="130" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="520" y="680" width="42" height="17" rx="4" fill="#9a4b86"/>
-  <text x="541" y="692.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤6</text>
-  <text x="320" y="694" font-size="13" font-weight="700" fill="#7a3a6a">选行算分与采样验证</text>
-  <text x="320" y="718" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">sample → compute_sample_logits</text>
-  <text x="320" y="742" font-size="12" fill="#4d5652">取第 0、3 行，按需套语法掩码</text>
-  <text x="320" y="766" font-size="12" fill="#4d5652">无草稿直接采，有草稿逐位核验</text>
-  <text x="320" y="790" font-size="12" fill="#66716d">记录采样数与拒绝数</text>
+  <line x1="454" y1="556" x2="468" y2="556" stroke="#8036a7" stroke-width="1.9"/>
+  <polygon points="474 556 466 552 466 560" fill="#8036a7"/>
 
-  <line x1="570" y1="739" x2="592" y2="739" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#mr-arr-plum)"/>
+  <!-- Step C: Sampler & Postprocess / Propose -->
+  <rect x="476" y="508" width="202" height="96" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="577" y="534" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="middle">采样 · 后处理 · 草拟</text>
+  <text x="577" y="560" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">postprocess_sampled</text>
+  <text x="577" y="586" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">可选 propose 猜下轮</text>
 
-  <!-- Card R2-3: Bookkeeping and Optional Draft -->
-  <rect x="594" y="674" width="260" height="130" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="804" y="680" width="42" height="17" rx="4" fill="#9a4b86"/>
-  <text x="825" y="692.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤7</text>
-  <text x="604" y="694" font-size="13" font-weight="700" fill="#7a3a6a">整理结果与按需投机草拟</text>
-  <text x="604" y="718" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">postprocess_sampled → propose</text>
-  <text x="604" y="742" font-size="12" fill="#4d5652">丢弃未完分块预填充的过渡采样</text>
-  <text x="604" y="766" font-size="12" fill="#4d5652">开 MTP/投机时读隐藏态猜 k 词</text>
-  <text x="604" y="790" font-size="12" fill="#66716d">结果异步回拷可与草拟重叠</text>
+  <line x1="678" y1="556" x2="692" y2="556" stroke="#08786f" stroke-width="2"/>
+  <polygon points="698 556 690 552 690 560" fill="#08786f"/>
 
-  <line x1="854" y1="739" x2="876" y2="739" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#mr-arr-plum)"/>
-
-  <!-- Card R2-4: Accepted Count and Return -->
-  <rect x="878" y="674" width="254" height="130" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="1082" y="680" width="42" height="17" rx="4" fill="#9a4b86"/>
-  <text x="1103" y="692.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤8</text>
-  <text x="888" y="694" font-size="13" font-weight="700" fill="#7a3a6a">按请求交回结果</text>
-  <text x="888" y="718" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">A → a₆ · C → c₃</text>
-  <text x="888" y="742" font-size="12" fill="#4d5652">实际进度写回固定状态行</text>
-  <text x="888" y="766" font-size="12" fill="#4d5652">异步调度交回 AsyncOutput 句柄</text>
-  <text x="888" y="790" font-size="12" font-weight="700" fill="#7a3a6a">多卡 TP 仅由 output_rank 回传</text>
+  <!-- Step D: Output Tokens A->a6, C->c3 (Teal Y) -->
+  <rect x="700" y="508" width="162" height="96" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
+  <text x="781" y="534" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">按请求交回新词</text>
+  <text x="781" y="561" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">A → a₆ · C → c₃</text>
+  <text x="781" y="588" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="middle">仅 output_rank 回</text>
 </svg>

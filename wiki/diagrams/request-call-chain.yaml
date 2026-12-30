@@ -2,7 +2,7 @@ mode: native-svg
 id: request-call-chain
 caption: >-
   前端接入与推流，EngineCore 排步、更新并管理块号，各卡 Worker 保存请求状态、权重和 KV。跨组专家并行时，空闲组按需执行假批次。
-size: [1160, 612]
+size: [880, 588]
 pins:
   - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L288-L380'
     symbols: [create_chat_completion]

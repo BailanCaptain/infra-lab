@@ -2,7 +2,7 @@ mode: native-svg
 id: model-runner-layout
 caption: >-
   NPUModelRunner 的两次调用。A 续算一词，C 新算三词。第一次调用保留四行隐藏向量和批次，第二次按索引取第 0、3 行算分，应用掩码、采样并按需草拟。
-size: [1160, 832]
+size: [880, 624]
 pins:
   - source: vllm@62d4bc3c:vllm/v1/worker/gpu/model_runner.py#L2547-L2559
     symbols: [ExecuteModelState, hidden_states, input_batch]

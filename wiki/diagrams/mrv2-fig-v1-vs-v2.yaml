@@ -2,7 +2,7 @@ mode: native-svg
 id: mrv2-fig-v1-vs-v2
 caption: >-
   Model Runner V2 是 v0.34.0 普通生成唯一的默认执行架构。左侧逐帧拼装仅作设计对照，右侧展示固定请求行、异步索引上传、常驻输入缓冲与分组块表。
-size: [1160, 650]
+size: [880, 608]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/input_batch.py#L29-L80
     symbols: [AscendInputBuffers, AscendInputBatch, query_start_loc, seq_lens_cpu]
