@@ -43,9 +43,9 @@
   <rect x="92" y="142" width="24" height="18" rx="2" fill="#ffffff" stroke="#c78300" stroke-width="1" />
   <rect x="120" y="142" width="24" height="18" rx="2" fill="#ffffff" stroke="#c78300" stroke-width="1" />
 
-  <text x="92" y="190" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#17211f">Qwen2.5-VL p=14: 256 tok</text>
-  <text x="92" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#4d5652">Qwen3-VL p=16: 196 tok</text>
-  <text x="92" y="230" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#936300">2 MiB vs 1.53 MiB</text>
+  <text x="100" y="190" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#17211f">Qwen2.5-VL p=14: 256 tok</text>
+  <text x="100" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">Qwen3-VL p=16: 196 tok</text>
+  <text x="100" y="230" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">2 MiB vs 1.53 MiB</text>
 
   <!-- Arrow Patch -> Overwrite -->
   <line x1="164" y1="118" x2="196" y2="118" stroke="#c78300" stroke-width="2" marker-end="url(#arr-a)" />

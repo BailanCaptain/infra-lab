@@ -73,16 +73,16 @@ links:
   - { from: [544, 462], to: [826, 420], via: [[544, 441], [826, 441]], tone: comm }
   - { from: [284, 462], to: [180, 420], via: [[284, 448], [180, 448]], tone: comm }
   - { from: [86, 462], to: [500, 420], via: [[86, 455], [500, 455]], tone: danger }
-  - { from: [300, 545], to: [340, 545], tone: comm }
-  - { from: [520, 545], to: [560, 545], tone: danger }
+  - { from: [344, 545], to: [384, 545], tone: comm }
+  - { from: [564, 545], to: [604, 545], tone: danger }
 texts:
   - { at: [24, 20], text: 专家并行 EP4：一台机器，4 张卡，每卡 2 个专家, strong: true }
   - { at: [876, 20], text: 最忙的卡 4 份 · 平均 2 份 · 跨机 0 份, anchor: end }
   - { at: [24, 290], text: 专家并行 EP8：两台机器，8 张卡，每卡 1 个专家, strong: true }
   - { at: [876, 290], text: 最忙的卡 3 份 · 平均 1 份 · 跨机 3 份, anchor: end, tone: danger }
   - { at: [44, 550], text: 一份工作对应一个 token 与一个专家的配对 }
-  - { at: [348, 550], text: 派发 · 同一台机器内 }
-  - { at: [568, 550], text: 派发 · 跨机器 }
+  - { at: [392, 550], text: 派发 · 同一台机器内 }
+  - { at: [612, 550], text: 派发 · 跨机器 }
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L246-L356'
     symbols: [token_dispatch, token_combine]

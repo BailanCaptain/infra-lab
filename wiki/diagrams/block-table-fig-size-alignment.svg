@@ -90,9 +90,9 @@
   <text x="423" y="453" text-anchor="middle" font-size="13" fill="#4d5652">512..639</text>
 
   <!-- Fold-back arrow for indexer K -->
-  <path d="M 70 460 L 70 478 L 106 478" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#bt-arr-p)"/>
-  <rect x="112" y="466" width="354" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="289" y="485" text-anchor="middle" font-size="12.5" fill="#7a3a6a">GLM KPool 索引：<tspan font-family="var(--font-mono)" font-weight="700">table[:, ::5]//5 → b</tspan>（4词/池·160池）</text>
+  <path d="M 46 460 L 46 480 L 66 480" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#bt-arr-p)"/>
+  <rect x="72" y="466" width="398" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="271" y="485" text-anchor="middle" font-size="12" fill="#7a3a6a">GLM KPool 索引：<tspan font-family="var(--font-mono)" font-weight="700">table[:, ::5]//5 → b</tspan>（4词/池·160池）</text>
 
   <text x="247" y="518" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">槽位恒等：slot(p) = 640b + (p mod 640)</text>
 
