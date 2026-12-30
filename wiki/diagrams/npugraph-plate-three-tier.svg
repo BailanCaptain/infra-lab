@@ -5,7 +5,7 @@
   <image href="./wiki-illustrations/npugraph-three-tier-cutaway.webp" x="36" y="82" width="808" height="319" preserveAspectRatio="xMidYMid meet"/>
 
   <g fill="none" stroke-width="1.6">
-    <line x1="168" y1="70" x2="168" y2="281" stroke="#08786f"/>
+    <line x1="168" y1="70" x2="168" y2="300" stroke="#08786f"/>
     <line x1="446" y1="70" x2="446" y2="231" stroke="#965600"/>
     <line x1="727" y1="70" x2="727" y2="191" stroke="#3658d8"/>
     <line x1="293" y1="415" x2="293" y2="383" stroke="#c04420"/>
@@ -13,13 +13,13 @@
   </g>
 
   <g fill="#ffffff" stroke-width="2">
-    <circle cx="168" cy="281" r="5.5" stroke="#08786f"/>
+    <circle cx="168" cy="300" r="5.5" stroke="#08786f"/>
     <circle cx="446" cy="231" r="5.5" stroke="#965600"/>
     <circle cx="727" cy="191" r="5.5" stroke="#3658d8"/>
     <circle cx="293" cy="383" r="5.5" stroke="#c04420"/>
     <circle cx="564" cy="380" r="5.5" stroke="#8036a7"/>
   </g>
-  <circle cx="168" cy="281" r="2.5" fill="#08786f"/>
+  <circle cx="168" cy="300" r="2.5" fill="#08786f"/>
   <circle cx="446" cy="231" r="2.5" fill="#965600"/>
   <circle cx="727" cy="191" r="2.5" fill="#3658d8"/>
   <circle cx="293" cy="383" r="2.5" fill="#c04420"/>

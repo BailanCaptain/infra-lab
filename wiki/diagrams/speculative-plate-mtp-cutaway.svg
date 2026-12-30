@@ -7,7 +7,7 @@
   <g fill="none" stroke-width="1.6">
     <line x1="172" y1="70" x2="172" y2="239" stroke="#08786f"/>
     <line x1="506" y1="70" x2="506" y2="178" stroke="#965600"/>
-    <line x1="654" y1="70" x2="654" y2="330" stroke="#3658d8"/>
+    <line x1="622" y1="70" x2="622" y2="353" stroke="#3658d8"/>
     <line x1="244" y1="500" x2="244" y2="340" stroke="#08786f"/>
     <line x1="725" y1="500" x2="725" y2="271" stroke="#c04420"/>
   </g>
@@ -15,13 +15,13 @@
   <g fill="#ffffff" stroke-width="2">
     <circle cx="172" cy="239" r="5.5" stroke="#08786f"/>
     <circle cx="506" cy="178" r="5.5" stroke="#965600"/>
-    <circle cx="654" cy="330" r="5.5" stroke="#3658d8"/>
+    <circle cx="622" cy="353" r="5.5" stroke="#3658d8"/>
     <circle cx="244" cy="340" r="5.5" stroke="#08786f"/>
     <circle cx="725" cy="271" r="5.5" stroke="#c04420"/>
   </g>
   <circle cx="172" cy="239" r="2.5" fill="#08786f"/>
   <circle cx="506" cy="178" r="2.5" fill="#965600"/>
-  <circle cx="654" cy="330" r="2.5" fill="#3658d8"/>
+  <circle cx="622" cy="353" r="2.5" fill="#3658d8"/>
   <circle cx="244" cy="340" r="2.5" fill="#08786f"/>
   <circle cx="725" cy="271" r="2.5" fill="#c04420"/>
 
@@ -36,7 +36,7 @@
     <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="308" cy="24" r="3.2" fill="#965600"/>
     <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">主模型并行验 1 + K 格</text>
-    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">并排验 T0 与 D1..D3，一读服 4 行</text>
+    <text x="324" y="54" font-size="14.5" font-weight="400" fill="#4e555e">并排验 T0 与 D1..D3，读一次权重算 4 行</text>
   </g>
 
   <g id="callout-accepted">
@@ -57,6 +57,6 @@
     <circle cx="456" cy="524" r="7.5" fill="#ffffff" stroke="#c04420" stroke-width="2.2"/>
     <circle cx="456" cy="524" r="3.2" fill="#c04420"/>
     <text x="472" y="529" font-size="15.5" font-weight="700" fill="#111315">首个错位重采样 RESAMPLED（共出 3 新词）</text>
-    <text x="472" y="554" font-size="14.5" font-weight="400" fill="#4e555e">D3 错位改写主模型答案；标准拒绝采样分布等价</text>
+    <text x="472" y="554" font-size="14.5" font-weight="400" fill="#4e555e">D3 拒后重采/修正；同参拒绝采样与主模型同分布</text>
   </g>
 </svg>

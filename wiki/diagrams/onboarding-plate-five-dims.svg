@@ -52,8 +52,8 @@
   <g id="callout-torchnpu">
     <circle cx="22" cy="541" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
     <circle cx="22" cy="541" r="3.2" fill="#965600"/>
-    <text x="38" y="546" font-size="15.5" font-weight="700" fill="#111315">扩展层：torch_npu 2.13.0</text>
-    <text x="38" y="571" font-size="14.5" font-weight="400" fill="#4e555e">配 post1 与 triton；310P 禁装 triton</text>
+    <text x="38" y="546" font-size="15.5" font-weight="700" fill="#111315">扩展层：torch_npu 2.13.0.post1</text>
+    <text x="38" y="571" font-size="14.5" font-weight="400" fill="#4e555e">配 <tspan font-family="var(--font-mono)" font-weight="500">triton-ascend</tspan>，310P 两包均禁装</text>
   </g>
 
   <g id="callout-cann">

@@ -8,19 +8,19 @@
     <line x1="237" y1="70" x2="237" y2="251" stroke="#3658d8"/>
     <line x1="594" y1="70" x2="594" y2="177" stroke="#08786f"/>
     <path d="M 420 519 V 488 H 561 V 366" stroke="#c04420"/>
-    <line x1="704" y1="519" x2="704" y2="308" stroke="#965600"/>
+    <line x1="704" y1="519" x2="704" y2="356" stroke="#965600"/>
   </g>
 
   <g fill="#ffffff" stroke-width="2">
     <circle cx="237" cy="251" r="5.5" stroke="#3658d8"/>
     <circle cx="594" cy="177" r="5.5" stroke="#08786f"/>
     <circle cx="561" cy="366" r="5.5" stroke="#c04420"/>
-    <circle cx="704" cy="308" r="5.5" stroke="#965600"/>
+    <circle cx="704" cy="356" r="5.5" stroke="#965600"/>
   </g>
   <circle cx="237" cy="251" r="2.5" fill="#3658d8"/>
   <circle cx="594" cy="177" r="2.5" fill="#08786f"/>
   <circle cx="561" cy="366" r="2.5" fill="#c04420"/>
-  <circle cx="704" cy="308" r="2.5" fill="#965600"/>
+  <circle cx="704" cy="356" r="2.5" fill="#965600"/>
 
   <g id="callout-detect">
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>

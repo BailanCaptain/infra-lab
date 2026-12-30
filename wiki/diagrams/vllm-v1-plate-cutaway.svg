@@ -9,7 +9,7 @@
     <line x1="463" y1="70" x2="463" y2="277" stroke="#965600"/>
     <line x1="740" y1="70" x2="740" y2="246" stroke="#3658d8"/>
     <line x1="377" y1="495" x2="377" y2="242" stroke="#8036a7"/>
-    <line x1="672" y1="495" x2="672" y2="270" stroke="#3658d8"/>
+    <line x1="672" y1="495" x2="672" y2="195" stroke="#3658d8"/>
   </g>
 
   <g fill="#ffffff" stroke-width="2">
@@ -17,19 +17,19 @@
     <circle cx="463" cy="277" r="5.5" stroke="#965600"/>
     <circle cx="740" cy="246" r="5.5" stroke="#3658d8"/>
     <circle cx="377" cy="242" r="5.5" stroke="#8036a7"/>
-    <circle cx="672" cy="270" r="5.5" stroke="#3658d8"/>
+    <circle cx="672" cy="195" r="5.5" stroke="#3658d8"/>
   </g>
   <circle cx="177" cy="249" r="2.5" fill="#08786f"/>
   <circle cx="463" cy="277" r="2.5" fill="#965600"/>
   <circle cx="740" cy="246" r="2.5" fill="#3658d8"/>
   <circle cx="377" cy="242" r="2.5" fill="#8036a7"/>
-  <circle cx="672" cy="270" r="2.5" fill="#3658d8"/>
+  <circle cx="672" cy="195" r="2.5" fill="#3658d8"/>
 
   <g id="callout-frontend">
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#08786f"/>
     <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">API Server 前端 (<tspan font-family="var(--font-mono)" font-weight="500">AsyncLLM</tspan>)</text>
-    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">管 HTTP 与分词反分词，不碰张量</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">管 HTTP 与分词反分词，不碰卡上张量</text>
   </g>
 
   <g id="callout-engine-core">

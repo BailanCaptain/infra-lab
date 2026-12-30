@@ -43,7 +43,7 @@
     <circle cx="598" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="598" cy="24" r="3.2" fill="#3658d8"/>
     <text x="614" y="29" font-size="15.5" font-weight="700" fill="#111315">对端超节点（跨 Pod / P↔D）</text>
-    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">均放 50%→16 MiB；聚合 15%→4.8 MiB</text>
+    <text x="614" y="54" font-size="14.5" font-weight="400" fill="#4e555e">每层专家跨域：均放 16 / 聚合 4.8 MiB</text>
   </g>
 
   <g id="callout-ub-domain">

@@ -57,6 +57,6 @@
     <circle cx="456" cy="461" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
     <circle cx="456" cy="461" r="3.2" fill="#08786f"/>
     <text x="472" y="466" font-size="15.5" font-weight="700" fill="#111315">插槽热装叠加：先 A 压窄再 B 抬回</text>
-    <text x="472" y="491" font-size="14.5" font-weight="400" fill="#4e555e">按 token 槽号分组算旁路增量，加回主路并入前缀哈希</text>
+    <text x="472" y="491" font-size="14.5" font-weight="400" fill="#4e555e">按槽分组算增量加回主路；适配器标识并入前缀哈希</text>
   </g>
 </svg>
