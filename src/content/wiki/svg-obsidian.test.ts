@@ -227,4 +227,44 @@ describe("svg-obsidian DOM remapper", () => {
     expect(pastelAmber.style.fill ?? "").toBe("");
     expect(mixedGroup.style.fill ?? "").toBe("");
   });
+
+  it("maps DESIGN.md §1 & §1.1 Silicon Monograph & matrix tokens to exact Basalt pairs", () => {
+    // Paper surface
+    expect(remapHexForObsidian("#fcfbf9", "fill-shape")).toBe("#111418");
+    expect(remapHexForObsidian("#fcfbf9", "fill-text")).toBe("#FCFBF9");
+    expect(remapHexForObsidian("#fcfbf9", "stroke")).toBe("#111418");
+    // Lines, rails & control neutral tones
+    expect(remapHexForObsidian("#e2e0da", "stroke")).toBe("#262C36");
+    expect(remapHexForObsidian("#e2e0da", "fill-shape")).toBe("#232830");
+    expect(remapHexForObsidian("#b9bec5", "stroke")).toBe("#3A4352");
+    expect(remapHexForObsidian("#777f89", "stroke")).toBe("#8895A8");
+    expect(remapHexForObsidian("#777f89", "fill-text")).toBe("#9AA3AE");
+    expect(remapHexForObsidian("#4e555e", "stroke")).toBe("#9AA3AE");
+    expect(remapHexForObsidian("#4e555e", "fill-shape")).toBe("#9AA3AE");
+    expect(remapHexForObsidian("#4e555e", "fill-text")).toBe("#B4BDC8");
+    // Activation X (§1.1)
+    expect(remapHexForObsidian("#f8e8ee", "fill-shape")).toBe("#37212D");
+    expect(remapHexForObsidian("#a63860", "stroke")).toBe("#FF98BD");
+    expect(remapHexForObsidian("#a63860", "fill-text")).toBe("#FF98BD");
+    // Weight W (§1.1)
+    expect(remapHexForObsidian("#fbf0d9", "fill-shape")).toBe("#342916");
+    expect(remapHexForObsidian("#965600", "stroke")).toBe("#F4BA55");
+    expect(remapHexForObsidian("#965600", "fill-shape")).toBe("#C88A24");
+    expect(remapHexForObsidian("#965600", "fill-text")).toBe("#F4BA55");
+    // KV Cache (§1.1)
+    expect(remapHexForObsidian("#ebeef9", "fill-shape")).toBe("#161E38");
+    expect(remapHexForObsidian("#3658d8", "stroke")).toBe("#8EA9FF");
+    expect(remapHexForObsidian("#3658d8", "fill-shape")).toBe("#4A6BE0");
+    expect(remapHexForObsidian("#3658d8", "fill-text")).toBe("#8EA9FF");
+    // Comm (§1.1)
+    expect(remapHexForObsidian("#8036a7", "stroke")).toBe("#CD9AF4");
+    expect(remapHexForObsidian("#8036a7", "fill-shape")).toBe("#9B4DCA");
+    expect(remapHexForObsidian("#8036a7", "fill-text")).toBe("#CD9AF4");
+    // Local contribution P_r, reduced output Y & focus (§1.1)
+    expect(remapHexForObsidian("#f0f1f3", "fill-shape")).toBe("#232A35");
+    expect(remapHexForObsidian("#596577", "stroke")).toBe("#B7C2D2");
+    expect(remapHexForObsidian("#ddf3ed", "fill-shape")).toBe("#103731");
+    expect(remapHexForObsidian("#08786f", "stroke")).toBe("#38D6C4");
+    expect(remapHexForObsidian("#c04420", "stroke")).toBe("#FF936E");
+  });
 });

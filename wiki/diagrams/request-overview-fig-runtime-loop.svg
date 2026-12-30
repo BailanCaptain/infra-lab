@@ -1,0 +1,274 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 564" width="1080" height="564" role="img" aria-label="从「我喜欢」到「猫。」：一条请求在推理系统里的两轮闭环，顺时针展示 Host CPU 侧上游 vLLM 的 API Server 接入分词、EngineCore 连续批处理按步排班与 KV 块分配、vllm-ascend 主机侧 NPU Worker 进程算子下发与图回放，驱动昇腾 NPU AI Core 复用同一套模型执行首轮 Prefill [2×d] 与次轮 Decode [1×d]，片旁 HBM 常驻模型权重与同一分页 KV 块池（全文 4 个 token，KV 只写 3 个位置），以及每轮采样回传 Host 判停、仅未停新词回送排班与流式反分词推送" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>顺时针两轮运行闭环：每轮采样后回 Host 判停，仅未停的「猫」继续参与下步排班，达上限的「。」只输出不再写入 KV 缓存</title>
+  <desc>宿主机 Host CPU 上游 vLLM 完成 API Server 接入分词、EngineCore 连续批处理排班与 KV 块分配（登记 block_table），再由 vllm-ascend 主机侧 NPU Worker 进程组装输入与块表槽位并下发算子或图回放；驱动昇腾 NPU AI Core 复用同一套模型与片旁 HBM 常驻权重先后执行首轮 Prefill（输入 [0, 2] 查表得 [2×d]，向分页 KV 块池写入位置 0、1，取末行经 lm_head 采样得 3「猫」）与次轮 Decode（仅送新词 [3] 查表得 [1×d]，通读旧 KV 位置 0、1 并追写位置 2，采样得 5「。」）；两轮词号回传 Host 判停：首轮 1&lt;2 未达 max_tokens=2 时继续参与下步排班并流式推送首词「猫」（首词延迟 TTFT），次轮 2=2 达上限后停止并释放块引用、推送续词「。」（词间耗时 TPOT），末词「。」不再回送前向故不写入 KV（全文 4 个 token，KV 只写 2+1=3 个位置）。</desc>
+
+  <!-- Title & Teaching Setting -->
+  <text x="24" y="33" font-size="18" fill="#111315" font-weight="700" text-anchor="start">从「我喜欢」到「猫。」：一条请求在推理系统里的两轮闭环</text>
+  <text x="778" y="32" font-size="14" fill="#4e555e" font-weight="500" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">max_tokens = 2</text>
+  <line x1="798" y1="18" x2="798" y2="35" stroke="#e2e0da" stroke-width="1"/>
+  <text x="1056" y="32" font-size="15" fill="#111315" font-weight="600" text-anchor="end">全文 4 个 token，KV 只写 3 个位置</text>
+
+  <!-- Territory Headers & Hairline Rules -->
+  <text x="24" y="68" font-size="16" fill="#111315" font-weight="700" text-anchor="start">Host CPU · vLLM 主控与昇腾适配</text>
+  <line x1="24" y1="79" x2="505" y2="79" stroke="#e2e0da" stroke-width="1"/>
+  <text x="530" y="68" font-size="16" fill="#111315" font-weight="700" text-anchor="start">昇腾 NPU · AI Core</text>
+  <line x1="530" y1="79" x2="770" y2="79" stroke="#e2e0da" stroke-width="1"/>
+  <text x="854" y="68" font-size="16" fill="#111315" font-weight="700" text-anchor="start">片旁 HBM</text>
+  <line x1="854" y1="79" x2="1056" y2="79" stroke="#e2e0da" stroke-width="1"/>
+
+  <!-- Upper Deck Stage Headings -->
+  <text x="24" y="105" font-size="15" fill="#111315" font-weight="700" text-anchor="start">API Server</text>
+  <text x="24" y="127" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">HTTP「我喜欢」</text>
+  <text x="24" y="147" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">对话模板 + 分词器</text>
+
+  <text x="196" y="105" font-size="15" fill="#111315" font-weight="700" text-anchor="start">EngineCore</text>
+  <text x="196" y="127" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">按步排班，分配 KV 块</text>
+  <text x="196" y="147" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">登记 block_table</text>
+
+  <text x="382" y="105" font-size="15" fill="#111315" font-weight="700" text-anchor="start">NPU Worker</text>
+  <text x="382" y="127" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">vllm-ascend 进程</text>
+  <text x="382" y="147" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">组装输入与块表槽位</text>
+
+  <text x="530" y="105" font-size="15" fill="#111315" font-weight="700" text-anchor="start">同一套模型</text>
+  <text x="530" y="127" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">两轮共用一份权重</text>
+  <text x="530" y="147" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">首轮送 [0, 2]，次轮只送 [3]</text>
+
+  <!-- Segmented Upper Rail: 01 -> [0|我] -> [2|喜欢] -> 02 -> batching slots -> 03 -> 04 -->
+  <line x1="50" y1="178" x2="55.5" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <rect x="56" y="165" width="52" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.25"/>
+  <text x="68" y="183" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0</text>
+  <line x1="79" y1="170" x2="79" y2="186" stroke="#087f73" stroke-width="1"/>
+  <text x="93.5" y="183" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">我</text>
+  <line x1="108.5" y1="178" x2="113.5" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <rect x="114" y="165" width="60" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.25"/>
+  <text x="126" y="183" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+  <line x1="137" y1="170" x2="137" y2="186" stroke="#087f73" stroke-width="1"/>
+  <text x="155.5" y="183" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">喜欢</text>
+  <line x1="174.5" y1="178" x2="187" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="193 178 185 174 185 182" fill="#4e555e"/>
+  <text x="115" y="209" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">词号与文本</text>
+
+  <line x1="223" y1="178" x2="235.5" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <rect x="236" y="170" width="30" height="16" rx="3" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <line x1="243" y1="178" x2="259" y2="178" stroke="#b9bec5" stroke-width="2"/>
+  <line x1="266.5" y1="178" x2="271.5" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <rect x="272" y="170" width="30" height="16" rx="3" fill="#fcfbf9" stroke="#087f73" stroke-width="1.25"/>
+  <rect x="276" y="174" width="22" height="8" rx="1" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <line x1="302.5" y1="178" x2="307.5" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <rect x="308" y="170" width="30" height="16" rx="3" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <line x1="315" y1="178" x2="331" y2="178" stroke="#b9bec5" stroke-width="2"/>
+  <line x1="338.5" y1="178" x2="368" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="374 178 366 174 366 182" fill="#4e555e"/>
+  <text x="287" y="209" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">多请求连续批处理</text>
+
+  <line x1="404" y1="178" x2="519" y2="178" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="525 178 517 174 517 182" fill="#4e555e"/>
+  <text x="464" y="209" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">算子下发 / 图回放</text>
+
+  <!-- 04 -> Embedding -> Prefill [2×d] (solid) & Decode [1×d] (dashed) -> Transformer × L -->
+  <line x1="541" y1="192" x2="541" y2="256" stroke="#4e555e" stroke-width="2"/>
+  <circle cx="541" cy="256" r="3" fill="#4e555e"/>
+  <line x1="541" y1="256" x2="554" y2="256" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="560 256 552 252 552 260" fill="#4e555e"/>
+  <path d="M541 259 V332 H554" fill="none" stroke="#4e555e" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="560 332 552 328 552 336" fill="#4e555e"/>
+
+  <text x="564" y="177" font-size="14" fill="#111315" font-weight="600" text-anchor="start">Embedding</text>
+  <text x="564" y="198" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">按词号查表</text>
+
+  <!-- Round 1 Prefill Activation Matrix [2×d] -->
+  <text x="559" y="226" font-size="14" fill="#111315" font-weight="600" text-anchor="start">首轮 Prefill</text>
+  <text x="689" y="226" font-size="14" fill="#111315" font-weight="500" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[2×d]</text>
+  <rect x="597" y="241" width="92" height="30" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
+  <path d="M608.5 241 V271 M620 241 V271 M631.5 241 V271 M643 241 V271 M654.5 241 V271 M666 241 V271 M677.5 241 V271" fill="none" stroke="#a63860" stroke-width="0.75"/>
+  <line x1="597" y1="256" x2="689" y2="256" stroke="#a63860" stroke-width="1.25"/>
+  <path d="M595 241 H591 V271 H595" fill="none" stroke="#a63860" stroke-width="1.5"/>
+  <text x="575" y="253" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0</text>
+  <text x="575" y="268" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+
+  <!-- Round 2 Decode Activation Vector [1×d] -->
+  <text x="559" y="305" font-size="14" fill="#111315" font-weight="600" text-anchor="start">次轮 Decode</text>
+  <text x="689" y="305" font-size="14" fill="#111315" font-weight="500" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[1×d]</text>
+  <rect x="597" y="324.5" width="92" height="15" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
+  <path d="M608.5 324.5 V339.5 M620 324.5 V339.5 M631.5 324.5 V339.5 M643 324.5 V339.5 M654.5 324.5 V339.5 M666 324.5 V339.5 M677.5 324.5 V339.5" fill="none" stroke="#a63860" stroke-width="0.75"/>
+  <path d="M595 324.5 H591 V339.5 H595" fill="none" stroke="#a63860" stroke-width="1.5"/>
+  <text x="575" y="337" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+
+  <!-- Arrows into Transformer × L Layer Plates -->
+  <line x1="690" y1="256" x2="704" y2="256" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="710 256 702 252 702 260" fill="#4e555e"/>
+  <line x1="690" y1="332" x2="704" y2="332" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="710 332 702 328 702 336" fill="#4e555e"/>
+
+  <text x="769" y="177" font-size="14" fill="#111315" font-weight="600" text-anchor="end">Transformer</text>
+  <text x="740" y="198" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">× L</text>
+
+  <!-- 4 Staggered Transformer Layer Plates with Rose Activation Traces -->
+  <rect x="713" y="221" width="11" height="139" rx="1" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <path d="M714.5 251 H722.5 M714.5 260 H722.5 M714.5 332 H722.5" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="727" y="218" width="11" height="139" rx="1" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <path d="M728.5 251 H736.5 M728.5 260 H736.5 M728.5 332 H736.5" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="741" y="215" width="11" height="139" rx="1" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <path d="M742.5 251 H750.5 M742.5 260 H750.5 M742.5 332 H750.5" fill="none" stroke="#a63860" stroke-width="1.6"/>
+  <rect x="755" y="212" width="11" height="139" rx="1" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.25"/>
+  <path d="M756.5 251 H764.5 M756.5 260 H764.5 M756.5 332 H764.5" fill="none" stroke="#a63860" stroke-width="1.6"/>
+
+  <!-- Return Rail (y=400) & Segmented Ascending Feedback Rail (x=209) -->
+  <line x1="741" y1="356" x2="741" y2="387" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="741 393 745 385 737 385" fill="#4e555e"/>
+  <circle cx="741" cy="400" r="3.5" fill="#4e555e"/>
+  <line x1="741" y1="400" x2="232" y2="400" stroke="#4e555e" stroke-width="2.25"/>
+  <polygon points="225 400 234 404.5 234 395.5" fill="#4e555e"/>
+  <polygon points="485 400 494 404.5 494 395.5" fill="#4e555e"/>
+  <text x="720" y="385" font-size="14" fill="#111315" font-weight="600" text-anchor="end">每轮取末行 → lm_head → 采样</text>
+  <text x="300" y="385" font-size="14" fill="#4e555e" font-weight="500" text-anchor="middle">词号回传 Host</text>
+
+  <line x1="195" y1="400" x2="58" y2="400" stroke="#4e555e" stroke-width="2"/>
+  <polygon points="52 400 60 404 60 396" fill="#4e555e"/>
+  <text x="122" y="385" font-size="14" fill="#4e555e" font-weight="500" text-anchor="middle">两轮均推送</text>
+
+  <line x1="209" y1="386" x2="209" y2="296.5" stroke="#4e555e" stroke-width="2.25"/>
+  <polygon points="209 340 204.5 349 213.5 349" fill="#4e555e"/>
+  <rect x="183" y="270" width="52" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.25"/>
+  <text x="195" y="288" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+  <line x1="206" y1="275" x2="206" y2="291" stroke="#087f73" stroke-width="1"/>
+  <text x="220.5" y="288" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">猫</text>
+  <line x1="209" y1="269.5" x2="209" y2="201" stroke="#4e555e" stroke-width="2.25"/>
+  <polygon points="209 194 204.5 203 213.5 203" fill="#4e555e"/>
+  <text x="167" y="278" font-size="14" fill="#111315" font-weight="600" text-anchor="end">首轮未停</text>
+  <text x="167" y="299" font-size="13" fill="#4e555e" font-weight="400" text-anchor="end">下一步只送新词</text>
+
+  <!-- Step Badges 01..06 (rendered cleanly above all segmented rails) -->
+  <circle cx="36" cy="178" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="36" y="183" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">01</text>
+  <circle cx="209" cy="178" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="209" y="183" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">02</text>
+  <circle cx="390" cy="178" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="390" y="183" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">03</text>
+  <circle cx="541" cy="178" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="541" y="183" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">04</text>
+  <circle cx="209" cy="400" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="209" y="405" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">05</text>
+  <circle cx="36" cy="400" r="13" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.65"/>
+  <text x="36" y="405" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">06</text>
+
+  <!-- HBM Column: Resident Weights (Amber W) -->
+  <text x="854" y="105" font-size="15" fill="#111315" font-weight="700" text-anchor="start">常驻权重</text>
+  <rect x="855" y="121" width="35" height="25" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <line x1="855" y1="117" x2="890" y2="117" stroke="#965600" stroke-width="1.5"/>
+  <text x="872.5" y="138" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">E</text>
+  <rect x="899" y="121" width="72" height="25" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <line x1="899" y1="117" x2="971" y2="117" stroke="#965600" stroke-width="1.5"/>
+  <text x="935" y="138" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">各层 W</text>
+  <rect x="980" y="121" width="76" height="25" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <line x1="980" y1="117" x2="1056" y2="117" stroke="#965600" stroke-width="1.5"/>
+  <text x="1018" y="138" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_head</text>
+  <line x1="844" y1="134" x2="742" y2="134" stroke="#965600" stroke-width="1.7"/>
+  <polygon points="736 134 744 138 744 130" fill="#965600"/>
+  <text x="792" y="123" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">读权重</text>
+
+  <!-- HBM Column: Paged KV Block Pool Dual-Snapshot Proof -->
+  <text x="854" y="177" font-size="15" fill="#111315" font-weight="700" text-anchor="start">同一分页 KV 块池</text>
+  <text x="854" y="198" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">常规模型 128 token / 块</text>
+
+  <text x="845" y="226" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">位置</text>
+  <text x="893" y="226" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">0</text>
+  <text x="934" y="226" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1</text>
+  <text x="975" y="226" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2</text>
+  <text x="1016" y="226" font-size="13" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+
+  <!-- Snapshot 1 (after Round 1 Prefill: positions 0, 1 filled; 2, 3 open corners) -->
+  <path d="M854 236 H849 V275 H854" fill="none" stroke="#4e555e" stroke-width="1.3"/>
+  <text x="864" y="249" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">K</text>
+  <rect x="876" y="236" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="917" y="236" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <path d="M963 236 H958 V240 M958 249 V253 H963 M987 236 H992 V240 M992 249 V253 H987" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <path d="M1004 236 H999 V240 M999 249 V253 H1004 M1028 236 H1033 V240 M1033 249 V253 H1028" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <text x="864" y="271" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">V</text>
+  <rect x="876" y="258" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="917" y="258" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <path d="M963 258 H958 V262 M958 271 V275 H963 M987 258 H992 V262 M992 271 V275 H987" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <path d="M1004 258 H999 V262 M999 271 V275 H1004 M1028 258 H1033 V262 M1033 271 V275 H1028" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <text x="1042" y="260" font-size="15" fill="#4e555e" font-weight="400" text-anchor="start">…</text>
+
+  <!-- Snapshot 2 (after Round 2 Decode: positions 0, 1, 2 filled; 3 remains open) -->
+  <path d="M854 312 H849 V351 H854" fill="none" stroke="#4e555e" stroke-width="1.3"/>
+  <text x="864" y="325" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">K</text>
+  <rect x="876" y="312" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="917" y="312" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="958" y="312" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <path d="M1004 312 H999 V316 M999 325 V329 H1004 M1028 312 H1033 V316 M1033 325 V329 H1028" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <text x="864" y="347" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">V</text>
+  <rect x="876" y="334" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="917" y="334" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <rect x="958" y="334" width="34" height="17" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <path d="M1004 334 H999 V338 M999 347 V351 H1004 M1028 334 H1033 V338 M1033 347 V351 H1028" fill="none" stroke="#777f89" stroke-width="1.25"/>
+  <text x="1042" y="336" font-size="15" fill="#4e555e" font-weight="400" text-anchor="start">…</text>
+
+  <text x="893" y="372" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">我</text>
+  <text x="934" y="372" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">喜欢</text>
+  <text x="975" y="372" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">猫</text>
+  <text x="1016" y="372" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">空</text>
+
+  <!-- KV Read / Write Arrows -->
+  <line x1="773" y1="256" x2="838" y2="256" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="844 256 836 252 836 260" fill="#3658d8"/>
+  <text x="808" y="247" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">写 0, 1</text>
+
+  <line x1="844" y1="323" x2="779" y2="323" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="773 323 781 327 781 319" fill="#3658d8"/>
+  <text x="808" y="314" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">读 0, 1</text>
+
+  <line x1="773" y1="341" x2="838" y2="341" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="844 341 836 337 836 345" fill="#3658d8"/>
+  <text x="808" y="360" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">追写 2</text>
+
+  <text x="854" y="402" font-size="16" fill="#111315" font-weight="700" text-anchor="start">2 + 1 = 3 个位置</text>
+
+  <!-- Aligned Two-Round Comparison Table (y=434..504) -->
+  <text x="24" y="434" font-size="15" fill="#111315" font-weight="700" text-anchor="start">流式反分词 · UTF-8</text>
+  <text x="196" y="434" font-size="15" fill="#111315" font-weight="700" text-anchor="start">判停与状态更新</text>
+  <text x="322" y="434" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">EOS / max_tokens</text>
+  <text x="530" y="434" font-size="15" fill="#111315" font-weight="700" text-anchor="start">两轮的性能特征</text>
+  <text x="854" y="434" font-size="15" fill="#111315" font-weight="700" text-anchor="start">只有输入才写入 KV</text>
+
+  <!-- Round 1 Row -->
+  <text x="24" y="462" font-size="13" fill="#111315" font-weight="400" text-anchor="start">「猫」首词延迟</text>
+  <text x="128" y="462" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">TTFT</text>
+  <text x="196" y="462" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">首轮</text>
+  <rect x="237" y="444" width="52" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.25"/>
+  <text x="249" y="462" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">3</text>
+  <line x1="260" y1="449" x2="260" y2="465" stroke="#087f73" stroke-width="1"/>
+  <text x="274.5" y="462" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">猫</text>
+  <text x="328" y="462" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">1 &lt; 2</text>
+  <text x="366" y="462" font-size="14" fill="#111315" font-weight="400" text-anchor="start">继续排班</text>
+  <text x="530" y="462" font-size="14" fill="#111315" font-weight="600" text-anchor="start">Prefill</text>
+  <text x="596" y="462" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">多行并行，长输入常受算力限制</text>
+  <text x="854" y="462" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">首轮写入「我」「喜欢」</text>
+
+  <!-- Round 2 Row -->
+  <text x="24" y="496" font-size="13" fill="#111315" font-weight="400" text-anchor="start">「。」词间耗时</text>
+  <text x="128" y="496" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">TPOT</text>
+  <text x="196" y="496" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">次轮</text>
+  <rect x="237" y="478" width="52" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.25"/>
+  <text x="249" y="496" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">5</text>
+  <line x1="260" y1="483" x2="260" y2="499" stroke="#087f73" stroke-width="1"/>
+  <text x="277.5" y="496" font-size="14" fill="#111315" font-weight="600" text-anchor="middle">。</text>
+  <text x="328" y="496" font-size="14" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">2 = 2</text>
+  <text x="366" y="496" font-size="14" fill="#111315" font-weight="400" text-anchor="start">停止，释放块引用</text>
+  <text x="530" y="496" font-size="14" fill="#111315" font-weight="600" text-anchor="start">Decode</text>
+  <text x="596" y="496" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">搬权重与旧 KV，小批量常受带宽限制</text>
+  <text x="854" y="496" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">次轮追加「猫」，「。」不回送</text>
+
+  <!-- Quiet Bottom Marginal Reference Line -->
+  <line x1="24" y1="520" x2="1056" y2="520" stroke="#e2e0da" stroke-width="1"/>
+  <text x="24" y="546" font-size="14" fill="#111315" font-weight="700" text-anchor="start">执行与调度</text>
+  <text x="114" y="546" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">下发开销 → ACLGraph</text>
+  <text x="278" y="546" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">长输入 → 分块 / PD 分离</text>
+  <text x="530" y="546" font-size="14" fill="#111315" font-weight="700" text-anchor="start">显存与多卡</text>
+  <text x="620" y="546" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">容量不足 → 量化 / TP · EP</text>
+  <line x1="826" y1="541" x2="848" y2="541" stroke="#8036a7" stroke-width="1.5"/>
+  <circle cx="826" cy="541" r="2.5" fill="#8036a7"/>
+  <circle cx="848" cy="541" r="2.5" fill="#8036a7"/>
+  <text x="862" y="546" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">跨卡同步 → HCCL</text>
+</svg>
