@@ -2,14 +2,22 @@ import { WAVE4_DEMO_PRESET_DEFAULTS } from "../../sim/modelspec/demoPresets";
 import { retry, startup } from "../../sim/town/examples";
 import type { Inputs } from "../../sim/town/samples";
 import { wikiTargetVersion } from "../wiki/versionWindow";
+import { binding } from "./binding";
 import type { Site } from "./catalogue";
 import type { Lesson } from "./lessons";
 
 function example(id: string) {
   const preset =
-    id.startsWith("glm-") || id === "linear-attention" || id === "sparse-attention"
+    id.startsWith("glm-") ||
+    id === "linear-attention" ||
+    id === "sparse-attention" ||
+    id === "one-request" ||
+    id === "concurrent-requests"
       ? "glm-5-3-flash"
-      : id.startsWith("deepseek-") || id === "engram-conditional-memory"
+      : id.startsWith("deepseek-") ||
+          id === "engram-conditional-memory" ||
+          id === binding.V29 ||
+          id === binding.V30
         ? "deepseek-v4-1-flash"
         : id === "mla"
           ? "deepseek-v3-mla"
@@ -24,13 +32,11 @@ export interface WorkshopLinkOverrides {
   readonly preset?: string;
 }
 
+type LessonContext = { key: Lesson; inputs: Inputs };
+
 // Never forward arbitrary search params or a command. Only fields accepted by
 // the workbench's calculator and workload readers cross the route boundary.
-export function workshopLink(
-  site: Site,
-  lesson?: { key: Lesson; inputs: Inputs },
-  overrides?: WorkshopLinkOverrides,
-) {
+export function workshopLink(site: Site, lesson?: LessonContext, overrides?: WorkshopLinkOverrides) {
   // The town catalogue already binds canonical IDs, even before the reader snapshot loads.
   const canonicalId = site.id;
   const n = site.chapter;
@@ -38,7 +44,10 @@ export function workshopLink(
   const multimodal =
     !lesson && (canonicalId === "multimodal-inference" || canonicalId === "multimodal-encoder-cache");
   const pd =
-    (n === 35 && canonicalId !== "netloader-guide") ||
+    canonicalId === "pd-disaggregation" ||
+    canonicalId === "mooncake-connector" ||
+    canonicalId === "epd-disaggregation" ||
+    canonicalId === "dyntra-lb" ||
     canonicalId === "glm-5-3-flash-pd-and-offload" ||
     canonicalId === "deepseek-serving-case";
   const moe = n === 34 || n === 10;
@@ -100,6 +109,7 @@ export function workshopLink(
     switch (lesson.key) {
       case "benchmark":
         load(benchmark.input, benchmark.output, benchmark.limit);
+        cfg.set("wb.axis", benchmark.closed ? "closed" : "open");
         if (!benchmark.closed) set("load.qps", benchmark.rate);
         break;
       case "hardware":
@@ -129,93 +139,292 @@ export function workshopLink(
   return `#/tools?${cfg}`;
 }
 
-const CHAPTER_QWEN_STEP: Readonly<Record<number, number>> = {
-  1: 16, // 两轮前向 Prefill → Decode 循环
-  2: 1, // BPE 分词与 Token ID
-  3: 2, // Embedding 按行查表
-  4: 4, // Y = XW 批量线性投影矩阵乘
-  5: 8, // QKV 分组注意力打分与因果掩码
-  6: 6, // RoPE 旋转位置编码
-  7: 4, // GQA 多查询头共享 K/V 投影
-  8: 12, // SwiGLU 门控前馈与残差
-  9: 14, // 多层同构残差递推
-  10: 12, // 稀疏 MoE Top-k 路由与加权归约
-  11: 15, // 末行隐藏态与独立 lm_head
-  12: 16, // Softmax 温度与选词采样
+const stageLabels = {
+  deploy: "显存与部署试算",
+  live: "运行性能仿真",
+  perf: "压测曲线仿真",
+} as const;
+type Stage = keyof typeof stageLabels;
+
+const lessonStages: Record<Lesson, Stage> = {
+  request: "live",
+  network: "live",
+  hardware: "deploy", // The memory budget lesson hands precision and context length to the calculator.
+  benchmark: "perf",
 };
 
-const RUNTIME_STAGE_CHAPTERS: ReadonlySet<number> = new Set([
-  13, // Prefill 与 Decode 算力/带宽瓶颈
-  15, // 在线请求旅程与 TTFT 口径
-  16, // 流式增量反分词与 SSE
-  17, // Continuous Batching 步级调度
-  18, // PagedAttention 等长物理块
-  19, // Block Table 逻辑到物理映射
-  20, // Chunked Prefill 分块混排
-  21, // Prefix Caching 前缀命中
-  22, // Scheduler 预算、复用与抢占
-  25, // Roofline 算力墙 vs 带宽墙
-  27, // 存储层级与分块搬运
-  28, // AI Core 双缓冲流水
-  29, // FlashAttention 在线 Softmax
-  30, // 集合通信原语与带宽
-]);
+type Practice =
+  | Stage
+  | { step: number; variant?: "30b-a3b" }
+  | { catalog: string }
+  | { model: "atlas-800t-a2" | "atlas-800i-a3" | "atlas-950"; level: string; flow?: "interconnect" };
 
-export interface RpgPracticeLink {
+const glm = { catalog: "glm-5-3-flash" };
+const deepseek = { catalog: "deepseek-v4-1-flash" };
+
+// A chapter sets the physical location. Only the page ID tells us which experiment to open.
+// Keep this lightweight so entering the town never loads the model catalog or workbench.
+const practiceById: Readonly<Record<string, Practice>> = {
+  // Spine-40
+  "request-overview": { step: 16 },
+  token: { step: 1 },
+  embedding: { step: 2 },
+  "matmul-and-weights": { step: 10 }, // Output projection Ctx · W_o, linked back by the model player.
+  "attention-qkv": { step: 8 },
+  rope: { step: 6 },
+  gqa: { step: 4 },
+  "mlp-residual-norm": { step: 12 },
+  "layers-and-hidden": { step: 14 },
+  moe: { step: 12, variant: "30b-a3b" },
+  "lm-head": { step: 15 },
+  sampling: { step: 16 },
+  prefill: "live",
+  "kv-cache": "deploy",
+  "request-journey": "live",
+  "streaming-output": "live",
+  "continuous-batching": "live",
+  "paged-attention": "live",
+  "block-table": "live",
+  "chunked-prefill": "live",
+  "prefix-caching": "live",
+  "vllm-scheduler": "live",
+  "hf-model-anatomy": { catalog: "qwen3-8b" },
+  quantization: "deploy",
+  "roofline-and-metrics": "live",
+  "hardware-devices": { model: "atlas-800t-a2", level: "2" },
+  "memory-hierarchy-and-data-movement": "live",
+  "ai-core": "live",
+  "ascend-flash-attention": "live",
+  "collective-communication": "live",
+  "tensor-parallel": "deploy",
+  "pipeline-parallel": "deploy",
+  "data-parallel": "deploy",
+  "expert-parallel": "deploy",
+  "pd-disaggregation": "deploy",
+  "npu-worker-lifecycle": "deploy",
+  "kv-cache-memory-profiling": "deploy",
+  "ascend-env-and-serve": "deploy",
+  "inference-benchmarking": "perf",
+  "inference-troubleshooting": "deploy",
+
+  // Model structures and case studies, including the two archive boards.
+  "multimodal-inference": { catalog: "qwen3-vl-8b-instruct" },
+  "multimodal-encoder-cache": "deploy",
+  "sampling-advanced": { step: 16 },
+  "structured-output": { step: 16 },
+  "pooling-and-non-ar": "live",
+  mla: { catalog: "deepseek-v3-mla" },
+  "sparse-attention": glm,
+  "linear-attention": glm,
+  "glm-5-3-flash": glm,
+  "glm-5-3-flash-baseline": glm,
+  "glm-5-3-flash-two-node": "deploy",
+  "one-request": "live",
+  "concurrent-requests": "live",
+  "glm-5-3-flash-attention-and-dsa": glm,
+  "glm-5-3-flash-mhc-and-moe": glm,
+  "glm-5-3-flash-kv-and-mtp": glm,
+  "glm-5-3-flash-parallel-comm": "deploy",
+  "glm-5-3-flash-pd-and-offload": "deploy",
+  "glm-5-3-flash-ascend-runtime": "live",
+  "deepseek-serving-case": "deploy",
+  "deepseek-v4-1-flash": deepseek,
+  "engram-conditional-memory": deepseek,
+  "layer-execution-and-kv-ownership": { catalog: "glm-5.4" },
+  "ascend-910b3-measured-baseline": "perf",
+
+  // Request execution, scheduling and device kernels.
+  "request-teardown": "live",
+  "swa-bounded-replay": "live",
+  "speculative-decoding": "live",
+  dspark: "live",
+  "async-scheduling": "live",
+  "short-request-first": "live",
+  "batch-job-aware-scheduler": "live",
+  "vllm-v1-shape": "live",
+  "engine-processes": "live",
+  "api-server-entry": "live",
+  "vllm-engine-core": "live",
+  "vllm-kv-block-allocation": "live",
+  "request-call-chain": "live",
+  "prepare-inputs-flow": "live",
+  "npu-model-runner": "live",
+  "model-runner-v2": "live",
+  "attention-backend-family": "live",
+  "ops-and-kernels": "live",
+  "op-to-ai-core": "live",
+  "graph-mode-layer": "live",
+  "acl-graph": "live",
+  "npugraph-ex": "live",
+  "tensor-layout": "live",
+  "attention-cost": "live",
+
+  // Hardware, memory and distributed deployment.
+  "ascend-950-architecture": { model: "atlas-950", level: "4" },
+  "ascend-950-execution-interconnect": { model: "atlas-950", level: "4", flow: "interconnect" },
+  "ai-qos": { model: "atlas-800i-a3", level: "4", flow: "interconnect" },
+  "cluster-infrastructure-and-storage": { model: "atlas-800i-a3", level: "0" },
+  "kv-cache-spec": "deploy",
+  "device-memory": "deploy",
+  "low-precision-formats": "deploy",
+  "quantization-methods": "deploy",
+  "kv-cache-quantization": "deploy",
+  "quantization-evaluation": "deploy",
+  "host-memory-and-hugepages": "deploy",
+  "cann-hccl": "live",
+  "sequence-parallel": "deploy",
+  "fine-grained-tp": "deploy",
+  "dynamic-chunked-pp": "deploy",
+  "hccl-buffer": "deploy",
+  "large-scale-ep": "deploy",
+  "moe-comm-dispatch": "live",
+  "context-parallel": "deploy",
+  kvpp: "deploy",
+  "dp-request-routing": "live",
+  "balance-scheduling": "live",
+  eplb: "deploy",
+  "kv-cache-cpu-offload": "deploy",
+  "kv-cache-layerwise-offload": "deploy",
+  "kv-cache-sparse-offload": "deploy",
+  "mooncake-connector": "deploy",
+  "epd-disaggregation": "deploy",
+  "dyntra-lb": "live",
+  "recompute-scheduler": "live",
+  "recompute-cpu-offload": "deploy",
+  "kv-pool": "deploy",
+  lmcache: "deploy",
+  ucm: "deploy",
+
+  // Platform, serving, performance and recovery.
+  "ascend-model-onboarding": "deploy",
+  "vllm-ascend-overview": "live",
+  "platform-plugin-registration": "deploy",
+  "vllm-platform-interface": "deploy",
+  "npu-platform": "deploy",
+  "ascend-patch-system": "live",
+  "ascend-config-system": "deploy",
+  "vllm-ascend-repo-map": "live",
+  "reading-vllm-ascend": "live",
+  "dev-new-model-and-custom-op": "live",
+  "core-cli-params": "deploy",
+  "v034-release-baseline": "deploy",
+  "cpu-binding": "live",
+  "ascend-runtime-and-tuning": "live",
+  "inference-performance-walkthrough": "live",
+  "inference-capacity-and-reliability": "perf",
+  "aisbench-and-evalscope": "perf",
+  "inference-performance-analysis": "live",
+  "inference-performance-troubleshooting": "live",
+  "batch-invariance": "live",
+  "inference-correctness-troubleshooting": "live",
+  "msprobe-accuracy-debug": "live",
+  "cluster-serving": "deploy",
+  lora: "deploy",
+  "sleep-mode": "deploy",
+  "vllm-ascend-for-rl": "live",
+  "netloader-guide": "deploy",
+  rfork: "deploy",
+  "rfork-startup": "deploy",
+  "rfork-identity": "deploy",
+  "rfork-layout": "deploy",
+  "rfork-transfer": "deploy",
+  "rfork-lifecycle": "deploy",
+  "rfork-config": "deploy",
+  "rfork-troubleshooting": "deploy",
+  "rfork-maintenance": "deploy",
+  "moe-fault-recovery": "deploy",
+
+  // Parameter pages have generated IDs. Resolve their stable valve keys via the catalogue binding.
+  [binding.V1]: "live", // NPU graph
+  [binding.V2]: "live", // static kernel
+  [binding.V3]: "live", // super kernel
+  [binding.V4]: "live", // fused norm + quant
+  [binding.V5]: "live", // MLA prolog
+  [binding.V6]: "deploy", // quantization mode
+  [binding.V7]: "live", // SFA-DCP layout
+  [binding.V8]: "live", // GDN prefill checkpoints
+  [binding.V9]: "deploy", // weight layout
+  [binding.V10]: "deploy", // FP8 mode
+  [binding.V11]: "live", // fused MC2
+  [binding.V12]: "live", // shared expert fusion
+  [binding.V13]: "deploy", // expert offload
+  [binding.V14]: "perf", // forced balanced routing for throughput tests
+  [binding.V15]: "deploy", // EPLB placement and STAIR tuning (V15–V27)
+  [binding.V16]: "deploy",
+  [binding.V17]: "deploy",
+  [binding.V18]: "deploy",
+  [binding.V19]: "deploy",
+  [binding.V20]: "deploy",
+  [binding.V21]: "deploy",
+  [binding.V22]: "deploy",
+  [binding.V23]: "deploy",
+  [binding.V24]: "deploy",
+  [binding.V25]: "deploy",
+  [binding.V26]: "deploy",
+  [binding.V27]: "deploy",
+  [binding.V28]: "live", // expert stream overlap
+  [binding.V29]: "live", // Engram stream overlap
+  [binding.V30]: "deploy", // shared Engram
+  [binding.V31]: "live", // quantized AllReduce
+  [binding.V32]: "deploy", // fine-grained TP
+  [binding.V33]: "live", // fused overlap
+  [binding.V34]: "deploy", // KV offload store
+  [binding.V35]: "deploy", // PCP sharding
+  [binding.V36]: "deploy",
+  [binding.V37]: "deploy", // KVPP
+  [binding.V38]: "deploy",
+  [binding.V39]: "deploy", // layerwise transfer
+  [binding.V40]: "deploy", // KV pool
+  [binding.V41]: "deploy", // startup warmup
+  [binding.V42]: "live", // CPU binding
+  [binding.V43]: "live", // op timeout
+  [binding.V44]: "live", // runtime configuration
+  [binding.V45]: "live", // hot reload
+  [binding.V46]: "live", // compilation
+  [binding.V47]: "live", // XLite graph
+  [binding.V48]: "live", // MC2
+  [binding.V49]: "live",
+  [binding.V50]: "deploy", // shared expert DP
+  [binding.V51]: "live", // KV trace
+  [binding.V52]: "deploy", // sparse KV offload
+  [binding.V53]: "live", // runtime config path
+  [binding.V54]: "live", // RL
+};
+
+export interface PracticeDestination {
   readonly href: string;
   readonly label: string;
 }
 
-/**
- * Topic-matched interactive lab target for RPG NPC dialogue cards:
- * - Ch 01–12 (Acts 1–3 single-layer tensor/matrix mechanics): Qwen3 step-by-step compute player (`/#/model`)
- * - Ch 26 (Ascend hardware hierarchy): 3D hardware anatomy viewer (`/#/hardware`)
- * - Ch 39 (Inference benchmarking): Workbench Act 02 performance sweep (`stage=perf`)
- * - Runtime scheduling / Roofline / latency chapters: Workbench Act 02 live simulation (`stage=live`)
- * - Memory capacity / quantization / multi-card parallel & PD deployment: Workbench Act 01 (`stage=deploy`)
- */
-export function rpgPracticeLink(site: Site, overrides?: WorkshopLinkOverrides): RpgPracticeLink {
-  const n = site.chapter;
-  const qwenStep = CHAPTER_QWEN_STEP[n];
-  if (qwenStep !== undefined) {
-    const sp = new URLSearchParams({
+export function sitePracticeDestination(
+  site: Site,
+  overrides?: WorkshopLinkOverrides,
+  lesson?: LessonContext,
+): PracticeDestination {
+  const fromPage = site.id;
+  const target = lesson ? lessonStages[lesson.key] : practiceById[fromPage];
+  if (!target) throw new Error(`未配置工坊实践入口：${fromPage}`);
+  if (typeof target === "string") {
+    return {
+      href: `${workshopLink(site, lesson, overrides)}&stage=${target}`,
+      label: stageLabels[target],
+    };
+  }
+  if ("step" in target) {
+    const params = new URLSearchParams({
+      step: String(target.step),
       model: "qwen3-8b",
-      variant: n === 10 ? "30b-a3b" : "8b",
+      variant: target.variant ?? "8b",
       view: "play",
-      step: String(qwenStep),
-      fromPage: site.id,
+      fromPage,
     });
-    return {
-      href: `#/model?${sp}`,
-      label: "模型计算演示",
-    };
+    return { href: `#/model?${params}`, label: "模型计算演示" };
   }
-  if (n === 26 && site.id === "hardware-devices") {
-    const sp = new URLSearchParams({
-      vendor: "ascend",
-      level: "2",
-      fromPage: site.id,
-    });
-    return {
-      href: `#/hardware?${sp}`,
-      label: "3D 硬件拆解",
-    };
+  if ("catalog" in target) {
+    const params = new URLSearchParams({ catalog: "1", id: target.catalog, fromPage });
+    if (overrides?.version) params.set("version", overrides.version);
+    return { href: `#/model?${params}`, label: "模型架构图谱" };
   }
-  const baseHref = workshopLink(site, undefined, overrides);
-  if (n === 39) {
-    return {
-      href: `${baseHref}&stage=perf`,
-      label: "压测曲线仿真",
-    };
-  }
-  if (RUNTIME_STAGE_CHAPTERS.has(n)) {
-    return {
-      href: `${baseHref}&stage=live`,
-      label: "运行性能仿真",
-    };
-  }
-  return {
-    href: baseHref,
-    label: "部署与显存试算",
-  };
+  const params = new URLSearchParams({ vendor: "ascend", ...target, fromPage });
+  return { href: `#/hardware?${params}`, label: "3D 硬件拆解" };
 }

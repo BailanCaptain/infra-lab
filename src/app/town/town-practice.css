@@ -1,0 +1,131 @@
+.town-workshop-links {
+  display: grid;
+  gap: 8px;
+}
+
+.town-workshop-links .town-transfer,
+.town-pavilion-actions .town-transfer {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.town-workshop-links .town-transfer small {
+  margin: 5px 0 0;
+  text-align: center;
+}
+
+.town-transfer .town-link {
+  margin: 0;
+  justify-content: center;
+  background: var(--journal-walnut);
+  color: var(--journal-walnut-ink);
+  border: 1px solid var(--journal-walnut);
+  font: 650 14px / 1.45 var(--font-sans);
+}
+
+.town-transfer .town-link:is(:hover, :focus-visible) {
+  background: var(--journal-walnut-hover);
+}
+
+.town-workshop-links .town-action {
+  flex: 1 0 auto;
+}
+
+.town-workshop-chapters > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.town-workshop-chapters h3 {
+  margin: 0;
+}
+
+.town-workshop-chapters > div button {
+  font: 600 13px / 1.5 var(--font-sans);
+  color: var(--journal-walnut);
+  padding: 4px 0 4px 6px;
+}
+
+.town-workshop-chapters nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.town-workshop-chapters nav button {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  background: var(--journal-paper-card);
+  border: 1px solid var(--journal-brass-soft);
+  font: 650 13px / 1.5 var(--font-sans);
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+
+.town-workshop-chapters nav span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--journal-ink-muted);
+  font: 550 12px / 1.5 var(--font-mono);
+}
+
+.town-workshop-chapters nav svg {
+  color: var(--journal-emerald);
+}
+
+.town-workshop-chapters nav button[aria-current] {
+  border-color: var(--journal-gold-border);
+  background: var(--journal-gold-soft);
+}
+
+.town-journal-stack {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.town-journal-stack .town-analogy-fact,
+.town-archive-intro p {
+  margin: 0;
+}
+
+.town-pavilion-body .town-pavilion-detail {
+  max-height: min(60%, calc(100% - 94px));
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+
+.town-pavilion-body .town-pavilion-list {
+  min-height: min(94px, 40%);
+}
+
+.town-pavilion-actions .town-transfer {
+  flex: 1 0 auto;
+}
+
+.town-pavilion-actions .town-transfer small {
+  display: none;
+}
+
+.town-pavilion-actions .town-pavilion-cta {
+  background: var(--journal-paper-card);
+  border-color: var(--journal-brass-strong);
+  color: var(--journal-ink);
+}
+
+.town-pavilion-actions .town-pavilion-cta:is(:hover, :focus-visible) {
+  background: var(--journal-paper);
+  border-color: var(--journal-brass);
+}
+
+.town-pavilion-actions .town-link,
+.town-pavilion-actions .town-pavilion-cta {
+  padding: 7px 12px;
+  font: 650 13px / 1.4 var(--font-sans);
+}

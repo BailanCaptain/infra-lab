@@ -9,7 +9,7 @@ import {
 import { stationForChapter } from "../../content/town/npcCatalog";
 import { shotSeconds } from "../../sim/town/demonstration";
 import type { ActId } from "../../sim/town/districts";
-import { INITIAL_PROGRESSION } from "../../sim/town/progression";
+import { INITIAL_PROGRESSION, unlockedActFor } from "../../sim/town/progression";
 import type { TownStage } from "../../viz2d/town/stage";
 import { progressKey, remember, restore } from "./progress";
 import { duration, hasFilm, isPlaying, Tour } from "./tour";
@@ -33,6 +33,33 @@ function attachStageSpy(tour: Tour) {
 }
 
 describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG 互动状态机", () => {
+  it("逐幕交谈即点亮 40 章，同幕倒序拜访、合站、重访都不会卡住下一站与渡口", () => {
+    const tour = new Tour();
+    const { setProgression } = attachStageSpy(tour);
+    const unlocked = vi.fn();
+    tour.onChapterUnlocked = unlocked;
+    tour.openNpc(stationForChapter(5).id);
+    expect(tour.activeNpcId()).toBeNull();
+    for (const act of acts) {
+      expect(unlockedActFor(tour.get().progression)).toBe(act.act);
+      for (const stop of [...act.stops].reverse()) {
+        const npc = stationForChapter(stop.num);
+        tour.openNpc(npc.id, stop.num);
+        expect(tour.get().chapter).toBe(stop.num);
+        expect(tour.get().progression.completedChapters).toEqual(
+          expect.arrayContaining([...npc.spineChapters]),
+        );
+        tour.escape();
+        tour.openNpc(npc.id);
+        tour.closeNpc();
+      }
+      const next = Math.min(act.act + 1, 8);
+      expect(setProgression).toHaveBeenLastCalledWith(next, false);
+    }
+    expect(unlocked).toHaveBeenCalledTimes(40);
+    expect(tour.get().progression.completedChapters).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  });
+
   it("新访客默认出生在 #01，循序点亮章节并支持老手自由探索开关", () => {
     const tour = new Tour();
     expect(tour.get().chapter).toBe(1);
@@ -106,7 +133,6 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     expect(tour.get().panel).toBeNull();
     expect(tour.get().pin).toBeNull();
     expect(tour.get().activeNpcId).toBeNull();
-    expect(tour.get().rpg).toBeNull();
     expect(tour.get().progression).toEqual(INITIAL_PROGRESSION);
   });
 
@@ -238,16 +264,6 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     expect(hasFilm(tour.get())).toBe(false);
     expect(select).not.toHaveBeenCalled();
 
-    // Selecting wrong option gives diegetic alarm reaction without completing #01
-    expect(tour.npcReaction("npc-a1-courier")).toBe("active");
-    const miss = tour.stepRpg({ type: "select", index: 0 });
-    expect(miss?.solved).toBe(false);
-    expect(tour.npcReaction("npc-a1-courier")).toBe("alarm");
-    expect(tour.get().progression.completedChapters).toEqual([]);
-
-    // Selecting right option solves station, celebrates in 3D, & unlocks #02 with 0 camera cuts
-    const hit = tour.stepRpg({ type: "select", index: 1 });
-    expect(hit?.solved).toBe(true);
     expect(tour.npcReaction("npc-a1-courier")).toBe("celebrate");
     expect(tour.get().progression.completedChapters).toEqual([1]);
     expect(tour.get().progression.unlockedChapter).toBe(2);
@@ -256,7 +272,6 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     // Escape closes RPG card in place without touching camera
     tour.escape();
     expect(tour.get().activeNpcId).toBeNull();
-    expect(tour.get().rpg).toBeNull();
     expect(tour.activeNpcId()).toBeNull();
     expect(select).not.toHaveBeenCalled();
 
@@ -267,8 +282,7 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     tour.openNpc(act2MultiNpc.id, 5);
     expect(tour.get().chapter).toBe(5);
     expect(tour.activeNpcId()).toBe(act2MultiNpc.id);
-    expect(tour.npcReaction(act2MultiNpc.id)).toBe("active");
-    tour.stepRpg({ type: "select", index: 1 });
+    expect(tour.get().progression.completedChapters).toEqual([1, 5, 6]);
     expect(tour.npcReaction(act2MultiNpc.id)).toBe("celebrate");
     tour.closeNpc();
   });
@@ -281,27 +295,15 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     expect(tour.activePropPatch()).toBeUndefined();
 
     tour.openNpc("npc-a5-operator");
-    expect(tour.activePropPatch()).toBeUndefined();
-    tour.stepRpg({ type: "select", index: 2 });
     expect(tour.activePropPatch()).toEqual({ act: 5, valveIndex: 2 });
 
     tour.openNpc("npc-a5-patcher");
-    expect(tour.activePropPatch()).toBeUndefined();
-    tour.stepRpg({ type: "select", index: 0 });
-    expect(tour.activePropPatch()).toMatchObject({ act: 5, activePin: 0, loomRow: 1, crystalsLit: [4, 1] });
-    tour.stepRpg({ type: "select", index: 1 });
-    expect(tour.activePropPatch()).toMatchObject({
-      act: 5,
-      activePin: 1,
-      loomRow: 2,
-      crystalsLit: [4, 1, 3],
-    });
+    expect(tour.activePropPatch()).toMatchObject({ act: 5, crystalsLit: [4, 1, 3] });
 
+    const completed = tour.get().progression;
     tour.openNpc("npc-a5-shiba");
-    expect(tour.activePropPatch()).toBeUndefined();
-    tour.stepRpg({ type: "confirm" });
     expect(tour.activePropPatch()).toEqual({ act: 5, purrHearts: 1 });
-
+    expect(tour.get().progression).toBe(completed);
     tour.closeNpc();
     expect(tour.activePropPatch()).toBeUndefined();
   });
@@ -405,7 +407,6 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
       expect(lockTour.get().activeNpcId).toBe("npc-a5-patcher");
       lockTour.setFreeRoam(false);
       expect(lockTour.get().activeNpcId).toBeNull();
-      expect(lockTour.get().rpg).toBeNull();
       expect(lockTour.get().chapter).toBe(1);
       disposeRemember();
     } finally {

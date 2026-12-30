@@ -1,6 +1,6 @@
 import type { ActId } from "../../sim/town/districts";
 import { ENCLAVES_BY_ACT } from "../../sim/town/enclaves";
-import type { RpgEmoteKind, RpgMechanicSpec, RpgSpriteId } from "../../sim/town/rpgStation";
+import type { RpgEmoteKind, RpgPropPatch, RpgSpriteId } from "../../sim/town/rpgStation";
 import type { NpcVisualAnchor } from "../../viz2d/town/npcStations";
 import type { Lesson } from "./lessons";
 
@@ -31,7 +31,7 @@ export const DEFAULT_ENCLAVE_CENTERS: Readonly<Record<ActId, EnclaveOrigin>> = {
 
 /**
  * Lightweight visual & routing metadata needed on cold Workshop mount.
- * Full RPG dialogue trees and quiz mechanics live in lazy-loaded `npcDialogue.ts`.
+ * Full insights and examples live in lazy-loaded `npcDialogue.ts`.
  */
 export interface NpcAnchorMeta {
   readonly id: string;
@@ -53,15 +53,23 @@ export interface NpcAnchorMeta {
   readonly headgear?: NpcHeadgearId;
   readonly handProp?: NpcHandPropId;
   readonly idleRecipe?: NpcIdleRecipeId;
+  readonly propPatch?: Omit<RpgPropPatch, "act">;
 }
 
-export interface NpcStationDef extends NpcAnchorMeta {
+export type NpcStationDef = NpcAnchorMeta & NpcInsight;
+
+export interface NpcInsight {
   readonly propLabel: string;
   readonly relatedWikiIds: readonly string[];
   readonly greeting: string;
   readonly takeaway: string;
   readonly formulaMono: string;
-  readonly mechanic: RpgMechanicSpec;
+  readonly comparisonLabel: string;
+  readonly comparisons: readonly {
+    readonly label: string;
+    readonly value: string;
+    readonly detail: string;
+  }[];
   readonly triggersFlagship?: boolean;
   readonly lessonKey?: Lesson;
 }
@@ -346,6 +354,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a5-patcher",
+    propPatch: { crystalsLit: [4, 1, 3] },
     act: 5,
     name: "阿织",
     roleTitle: "晶格块表织线匠",
@@ -365,6 +374,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a5-operator",
+    propPatch: { valveIndex: 2 },
     act: 5,
     name: "阿轮",
     roleTitle: "分块水车调速工",
@@ -384,6 +394,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a5-lotus",
+    propPatch: { crystalsLit: [4, 1] },
     act: 5,
     name: "荷衣",
     roleTitle: "莲池盖印女学者",
@@ -421,6 +432,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a5-cat",
+    propPatch: { purrHearts: 1 },
     act: 5,
     name: "橘猫团子",
     roleTitle: "樱畔留声机守望喵",
@@ -440,6 +452,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a5-shiba",
+    propPatch: { purrHearts: 1 },
     act: 5,
     name: "小柴",
     roleTitle: "溪谷巡桥犬",
@@ -722,6 +735,7 @@ export const NPC_ANCHORS: readonly NpcAnchorMeta[] = [
   },
   {
     id: "npc-a8-watchkeeper",
+    propPatch: { highlightRank: 3 },
     act: 8,
     name: "溯光",
     roleTitle: "首错灯塔守望员",
@@ -829,14 +843,4 @@ export function toNpcVisualAnchor(
     ...(station.idleRecipe ? { idleRecipe: station.idleRecipe } : {}),
     ...(useExistingBody ? { existingBody: true } : {}),
   };
-}
-
-let loadedStationLookup: ((id: string) => NpcStationDef | undefined) | null = null;
-
-export function registerNpcStationLookup(fn: (id: string) => NpcStationDef | undefined): void {
-  loadedStationLookup = fn;
-}
-
-export function getLoadedNpcStation(id: string): NpcStationDef | undefined {
-  return loadedStationLookup?.(id);
 }

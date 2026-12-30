@@ -1,91 +1,39 @@
-import { ArrowUpRight, BookOpen, Check, Library, Microscope, Play, SlidersHorizontal, X } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { ArrowUpRight, BookOpen, Check, Library, Lightbulb, Play, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { siteAt } from "../../content/town/catalogue";
+import { mainSite, siteAt } from "../../content/town/catalogue";
+import { chapterAt } from "../../content/town/course";
 import { actNames } from "../../content/town/courts";
 import { guildSlotForPage } from "../../content/town/guildPavilions";
-import { rpgPracticeLink, type WorkshopLinkOverrides } from "../../content/town/handoff";
+import { insightSections } from "../../content/town/insightSections";
 import { type Lesson, lessons } from "../../content/town/lessons";
 import { type NpcStationDef, toNpcVisualAnchor } from "../../content/town/npcAnchors";
 import { stationById } from "../../content/town/npcDialogue";
 import { getReaderState, subscribeReader } from "../../content/wiki";
+import { headingSlug } from "../../content/wiki/anchors";
+import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { ActId } from "../../sim/town/districts";
-import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { type GuildPavilionId, pavilionForAct } from "../../sim/town/pavilions";
-import {
-  createRpgSession,
-  evaluateRpgSession,
-  formatMathMinus,
-  mechanicOptionCount,
-  type RpgEvalResult,
-  type RpgInput,
-  type RpgMechanicSpec,
-  type RpgSessionState,
-  stepRpgStation,
-} from "../../sim/town/rpgStation";
+import { formatMathMinus } from "../../sim/town/rpgStation";
 import type { ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import type { View } from "../../viz2d/town/camera";
 import { npcScreenAnchor } from "../../viz2d/town/npcStations";
+import { Transfer } from "./Library";
 import type { Tour } from "./tour";
 import "../../design/town-rpg.css";
 
 export interface RpgDialogueHudProps {
   readonly station?: NpcStationDef | null;
   readonly stationId?: string | null;
-  readonly session?: RpgSessionState | null;
+  readonly chapter?: number;
+  readonly learningIntent?: LabLearningIntentV1 | null;
   readonly tour?: Tour;
   readonly enclaveCenter?: { readonly x: number; readonly z: number };
-  readonly onInput?: (input: RpgInput, result: RpgEvalResult) => void;
   readonly onPlayActFlagship?: (act: ActId) => void;
   readonly onOpenLesson?: (lesson: Lesson) => void;
   readonly onOpenPavilion?: (pavilionId: GuildPavilionId, pageId?: string) => void;
-  readonly onCompleteChapters?: (chapters: readonly number[]) => void;
   readonly onClose: () => void;
-}
-
-interface RenderedOption {
-  readonly id: string;
-  readonly label: string;
-  readonly tag: string;
-}
-
-function optionsOf(spec: RpgMechanicSpec): { heading: string; list: RenderedOption[] } {
-  switch (spec.kind) {
-    case "tile-slot":
-      return {
-        heading: `榫卯拼槽 · ${spec.trayLabel}`,
-        list: spec.options.map((o) => ({ id: o.id, label: o.label, tag: formatMathMinus(o.monoTag) })),
-      };
-    case "valve-tune":
-      return {
-        heading: `黄铜调谐阀 · ${spec.knobLabel}`,
-        list: spec.stops.map((s) => ({ id: s.id, label: s.label, tag: formatMathMinus(s.valueMono) })),
-      };
-    case "pin-routing":
-      return {
-        heading: `引线插销板 · ${spec.boardLabel}`,
-        list: spec.pins.map((p) => ({ id: p.id, label: p.label, tag: formatMathMinus(p.routeMono) })),
-      };
-    case "beat-forensic":
-      return {
-        heading: "现场取证 · 选择定界线索",
-        list: spec.suspects.map((s) => ({ id: s.id, label: s.label, tag: formatMathMinus(s.logMono) })),
-      };
-    case "cozy-companion":
-      return {
-        heading: `溪谷小憩 · ${spec.companionName}`,
-        list: spec.actions.map((a) => ({ id: a.id, label: a.label, tag: "按 E 互动" })),
-      };
-  }
 }
 
 function computeAnchoredPlacement(
@@ -97,8 +45,8 @@ function computeAnchoredPlacement(
 ) {
   const anchor = npcScreenAnchor(toNpcVisualAnchor(station, enclaveCenter), view, shiba);
   if (!anchor.visible || view.w < 640 || view.h < 480) return null;
-  const cardW = Math.min(472, view.w - 32);
-  const estH = Math.min(view.h - 140, Math.max(320, measuredHeight ?? 360));
+  const cardW = Math.min(496, view.w - 32);
+  const estH = Math.min(view.h - 140, measuredHeight ?? 480);
   const minimapClearX = view.w >= 1800 ? 336 : 254;
   const minimapClearY = view.w >= 1800 ? 250 : 192;
   const preferRight = anchor.x < view.w * 0.52;
@@ -106,7 +54,8 @@ function computeAnchoredPlacement(
   x = Math.max(16, Math.min(view.w - cardW - 16, x));
   let y = Math.max(64, Math.min(view.h - estH - 76, anchor.y - 44));
   if (x < minimapClearX && y < minimapClearY) {
-    y = Math.max(64, Math.min(view.h - estH - 76, minimapClearY + 12));
+    if (view.h - estH - 76 > minimapClearY) y = minimapClearY + 8;
+    else x = minimapClearX;
   }
   return { x: Math.round(x), y: Math.round(y) };
 }
@@ -114,159 +63,59 @@ function computeAnchoredPlacement(
 export function RpgDialogueHud({
   station: stationProp,
   stationId,
-  session: controlledSession,
+  chapter,
+  learningIntent,
   tour,
   enclaveCenter,
-  onInput,
   onPlayActFlagship,
   onOpenLesson,
   onOpenPavilion,
-  onCompleteChapters,
   onClose,
 }: RpgDialogueHudProps) {
-  const station = useMemo(
-    () => stationProp ?? (stationId ? (stationById(stationId) ?? null) : null),
-    [stationProp, stationId],
-  );
+  const station = stationProp ?? (stationId ? stationById(stationId) : null);
   const { pages } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
   const pageTitleById = useMemo(() => new Map(pages.map((p) => [p.id, pageDisplayTitle(p)])), [pages]);
   const cardRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const cardHeightRef = useRef<number | undefined>(undefined);
   const lastViewRef = useRef<View | null>(null);
-  const lastAnchorPosRef = useRef<string>("");
-  const completedNotifiedRef = useRef<string | null>(null);
-  const [internalSession, setInternalSession] = useState<RpgSessionState | null>(() =>
-    station ? createRpgSession(station.id, station.mechanic) : null,
-  );
+  const lastAnchorPosRef = useRef("");
 
   useEffect(() => {
-    if (!station) {
-      setInternalSession(null);
-      completedNotifiedRef.current = null;
-      return;
-    }
-    setInternalSession((prev) =>
-      prev?.stationId === station.id ? prev : createRpgSession(station.id, station.mechanic),
-    );
-  }, [station]);
-
-  const activeSession = useMemo(() => {
-    if (!station) return null;
-    if (controlledSession && controlledSession.stationId === station.id) return controlledSession;
-    if (internalSession && internalSession.stationId === station.id) return internalSession;
-    return createRpgSession(station.id, station.mechanic);
-  }, [controlledSession, internalSession, station]);
-
-  const evalResult = useMemo(
-    () => (station && activeSession ? evaluateRpgSession(station.mechanic, activeSession) : null),
-    [activeSession, station],
-  );
-
-  const dispatch = useCallback(
-    (input: RpgInput) => {
-      if (!station || !activeSession) return;
-      if (tour && (controlledSession || tour.get().activeNpcId === station.id)) {
-        const next = tour.stepRpg(input);
-        if (next) {
-          onInput?.(input, next);
-        }
-        return;
-      }
-      const next = stepRpgStation(station.mechanic, activeSession, input);
-      setInternalSession(next.state);
-      onInput?.(input, next);
-      if (next.solved && station.spineChapters.length > 0 && completedNotifiedRef.current !== station.id) {
-        completedNotifiedRef.current = station.id;
-        onCompleteChapters?.(station.spineChapters);
-      }
-    },
-    [activeSession, controlledSession, onCompleteChapters, onInput, station, tour],
-  );
-
-  const dispatchRef = useRef(dispatch);
-  dispatchRef.current = dispatch;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!station || !activeSession) return;
-    const count = mechanicOptionCount(station.mechanic);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (!station) return;
+    const card = cardRef.current;
+    const previousFocus = document.activeElement;
+    card?.focus({ preventScroll: true });
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      if (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")) {
+      if (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]"))
         return;
-      }
-      if (e.code === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      const digit = /^Digit([1-9])$/.exec(e.code);
-      if (digit) {
-        e.preventDefault();
-        e.stopPropagation();
-        const idx = Number(digit[1]) - 1;
-        if (idx < count) {
-          dispatchRef.current({ type: "select", index: idx });
-        }
-        return;
-      }
-      if (
-        e.code === "KeyW" ||
-        e.code === "KeyA" ||
-        e.code === "KeyS" ||
-        e.code === "KeyD" ||
-        e.code === "ArrowUp" ||
-        e.code === "ArrowDown"
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
-      if (e.code === "ArrowLeft") {
-        e.preventDefault();
-        e.stopPropagation();
-        dispatchRef.current({ type: "step", delta: -1 });
-      } else if (e.code === "ArrowRight") {
-        e.preventDefault();
-        e.stopPropagation();
-        dispatchRef.current({ type: "step", delta: 1 });
-      } else if (e.code === "KeyE") {
-        if (e.repeat) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-        if (e.target instanceof HTMLButtonElement && e.target.classList.contains("town-rpg-opt")) {
-          const optIdx = Number(e.target.dataset.optIndex);
-          if (Number.isInteger(optIdx) && optIdx >= 0 && optIdx < count) {
-            e.preventDefault();
-            e.stopPropagation();
-            dispatchRef.current({ type: "select", index: optIdx });
-          }
-          return;
-        }
-        const isUnrelatedControl =
-          e.target instanceof HTMLAnchorElement || e.target instanceof HTMLButtonElement;
-        if (!isUnrelatedControl) {
-          e.preventDefault();
-          e.stopPropagation();
-          dispatchRef.current({ type: "confirm" });
-        }
-      } else if (
-        (e.code === "Space" || e.code === "Enter") &&
-        !(e.target instanceof HTMLAnchorElement || e.target instanceof HTMLButtonElement)
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        dispatchRef.current({ type: "confirm" });
+      if (e.code === "Escape" || e.code === "KeyE") {
+        if (!e.repeat) onClose();
+      } else if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+        bodyRef.current?.scrollBy({ top: e.code === "ArrowUp" ? -64 : 64 });
+      } else if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
+        const actions = card?.querySelectorAll<HTMLElement>("footer a, footer button");
+        if (!actions?.length) return;
+        const current =
+          document.activeElement instanceof HTMLElement
+            ? Array.from(actions).indexOf(document.activeElement)
+            : -1;
+        const next = e.code === "ArrowRight" ? current + 1 : Math.max(0, current) - 1;
+        actions[(next + actions.length) % actions.length]?.focus();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      if (document.activeElement === document.body && previousFocus instanceof HTMLElement) {
+        previousFocus.focus({ preventScroll: true });
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [station, activeSession]);
+  }, [station, onClose]);
 
   useLayoutEffect(() => {
     if (!station || !tour) return;
@@ -316,33 +165,18 @@ export function RpgDialogueHud({
     };
   }, [enclaveCenter, station, tour]);
 
-  if (!station || !activeSession || !evalResult) return null;
-
-  const { heading, list } = optionsOf(station.mechanic);
-  const chapterBadge = station.spineChapters.length
-    ? station.spineChapters.map((n) => `#${String(n).padStart(2, "0")}`).join("·")
-    : `第${station.act}幕`;
-  const primarySite = siteAt(station.primaryWikiId);
-  let rpgOverrides: WorkshopLinkOverrides | undefined;
-  if (station.mechanic.kind === "valve-tune" && activeSession.interactionCount > 0) {
-    const selectedStop = station.mechanic.stops[activeSession.selectedIndex];
-    if (station.id === "npc-a5-operator" && selectedStop) {
-      const batchTokens =
-        selectedStop.id === "chunk256"
-          ? 256
-          : selectedStop.id === "chunk1024"
-            ? 1024
-            : selectedStop.id === "chunk8k"
-              ? 16384
-              : undefined;
-      if (batchTokens !== undefined) rpgOverrides = { batchTokens };
-    } else if (station.id === "npc-a8-harbormaster" && selectedStop) {
-      const u = selectedStop.id === "u085" ? 0.85 : selectedStop.id === "u092" ? 0.92 : undefined;
-      if (u !== undefined) rpgOverrides = { u };
-    }
-  }
-  const practice = primarySite ? rpgPracticeLink(primarySite, rpgOverrides) : null;
-  const pavilionId = pavilionForAct(station.act).id;
+  if (!station) return null;
+  const site =
+    chapter && station.spineChapters.includes(chapter) ? mainSite(chapter) : siteAt(station.primaryWikiId)!;
+  const pavilionId = guildSlotForPage(site.id)?.pavilionId ?? pavilionForAct(station.act).id;
+  const topic = chapterAt(site.chapter);
+  const title =
+    site.kind === "court" ? (topic.shortTitle ?? topic.title.split("：")[0]) : pageTitleById.get(site.id);
+  const chapters = station.spineChapters.map((n) => `#${String(n).padStart(2, "0")}`).join(" · ");
+  const related = station.relatedWikiIds.map((id) => (id === site.id ? station.primaryWikiId : id));
+  const section = insightSections[site.id];
+  const wikiTo = wikiBackLink(site.id, learningIntent);
+  const rows = station.comparisons;
 
   return (
     <section
@@ -350,157 +184,122 @@ export function RpgDialogueHud({
       className="town-rpg-card"
       data-testid="rpg-dialogue-hud"
       data-station={station.id}
-      data-solved={evalResult.solved || undefined}
-      aria-label={`${station.roleTitle} ${station.name} 互动对话`}
+      tabIndex={-1}
+      aria-label={`${station.roleTitle} ${station.name} · 推理小知识点`}
     >
       <header className="town-rpg-head">
-        <div className="town-rpg-persona">
-          <span className="town-rpg-seal">
-            0{station.act} {ACT_ENCLAVES[station.act - 1]?.name ?? actNames[station.act - 1]} · {chapterBadge}
-          </span>
-          <strong className="town-rpg-name">{station.name}</strong>
-          <span className="town-rpg-role">
-            {station.roleTitle} · {station.propLabel}
-          </span>
-          {evalResult.solved && (
-            <span className="town-rpg-solved-pill" data-testid="rpg-solved-badge">
-              <Check size={12} strokeWidth={2.8} />
-              已悟透
-            </span>
-          )}
-        </div>
+        <span className="town-rpg-seal">
+          {actNames[station.act - 1]} {chapters}
+        </span>
+        <strong className="town-rpg-name">{station.name}</strong>
+        <span className="town-rpg-role" title={station.propLabel}>
+          {station.roleTitle}
+        </span>
+        <span className="town-rpg-solved-pill" data-testid="rpg-solved-badge">
+          <Check size={13} strokeWidth={2.8} />
+          已研习
+        </span>
         <button
           type="button"
           className="town-rpg-close"
           aria-label="结束交谈"
-          title="关闭 · Esc"
+          title="关闭 · Esc / E"
           onClick={onClose}
         >
-          <X size={15} />
+          <X size={16} />
         </button>
       </header>
 
-      <p className="town-rpg-speech">{station.greeting}</p>
-
-      <div className="town-rpg-toy">
-        <div className="town-rpg-toy-head">
-          <span>
-            <SlidersHorizontal size={12} style={{ verticalAlign: "-1px", marginRight: 5 }} />
-            {heading}
-          </span>
-          <span>键 1–{list.length} / E</span>
-        </div>
-        <div className="town-rpg-options">
-          {list.map((opt, idx) => {
-            const selected = activeSession.interactionCount > 0 && activeSession.selectedIndex === idx;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className="town-rpg-opt"
-                data-opt-index={idx}
-                data-testid={`rpg-option-${idx + 1}`}
-                data-tone={selected ? evalResult.tone : undefined}
-                aria-pressed={selected}
-                onClick={() => dispatch({ type: "select", index: idx })}
-              >
-                <span className="town-rpg-opt-main">
-                  <kbd className="town-rpg-kbd">{idx + 1}</kbd>
-                  <span>{opt.label}</span>
-                </span>
-                <span className="town-rpg-opt-tag">{opt.tag}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="town-rpg-readout" data-tone={evalResult.tone} data-testid="rpg-live-readout">
-          <code>{evalResult.readoutMono}</code>
-          <p className="town-rpg-feedback">{evalResult.feedbackText}</p>
-        </div>
-      </div>
-
-      {evalResult.solved && (
+      <div ref={bodyRef} className="town-rpg-body" key={site.id}>
+        <p className="town-rpg-speech">{station.greeting}</p>
         <div className="town-rpg-takeaway" data-testid="rpg-takeaway">
+          <h2>
+            <Lightbulb size={16} />
+            推理小知识点 <span>{title}</span>
+          </h2>
           <p>{station.takeaway}</p>
-          <code>{formatMathMinus(station.formulaMono)}</code>
         </div>
-      )}
-
-      {station.relatedWikiIds.length > 0 && (
+        <dl
+          className="town-rpg-ledger"
+          aria-label={station.comparisonLabel}
+          data-columns={rows.length === 2 ? 2 : 1}
+        >
+          {rows.map(({ label, value, detail }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <code>{formatMathMinus(value)}</code>
+                <span>{detail}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <code className="town-rpg-formula">{formatMathMinus(station.formulaMono)}</code>
+        {section && (
+          <Link
+            className="town-rpg-section"
+            to={`${wikiTo.split("#")[0]}#${encodeURIComponent(headingSlug(section))}`}
+          >
+            <BookOpen size={14} />
+            {section}
+            <ArrowUpRight size={13} />
+          </Link>
+        )}
         <nav className="town-rpg-related" aria-label="关联延伸馆藏">
-          {station.relatedWikiIds.map((wikiId) => {
-            const targetPavilionId = guildSlotForPage(wikiId)?.pavilionId ?? pavilionId;
-            const label = pageTitleById.get(wikiId) ?? wikiId;
+          {related.map((id) => {
+            const label = pageTitleById.get(id) ?? id;
             return onOpenPavilion ? (
               <button
-                key={wikiId}
+                key={id}
                 type="button"
                 className="town-rpg-chip"
                 title={label}
-                onClick={() => onOpenPavilion(targetPavilionId, wikiId)}
+                onClick={() => onOpenPavilion(guildSlotForPage(id)?.pavilionId ?? pavilionId, id)}
               >
-                <Library size={11} />
+                <Library size={12} />
                 {label}
               </button>
             ) : (
-              <Link key={wikiId} className="town-rpg-chip" to={`/wiki/${wikiId}`} title={label}>
-                <Library size={11} />
+              <Link key={id} className="town-rpg-chip" to={wikiBackLink(id, learningIntent)}>
                 {label}
               </Link>
             );
           })}
         </nav>
-      )}
-
+        {(station.triggersFlagship || station.lessonKey) && (
+          <div className="town-rpg-related">
+            {onPlayActFlagship && station.triggersFlagship && (
+              <button
+                type="button"
+                className="town-rpg-chip"
+                data-testid="rpg-play-flagship"
+                onClick={() => onPlayActFlagship(station.act)}
+              >
+                <Play size={13} />
+                本幕主装置动画
+              </button>
+            )}
+            {onOpenLesson && station.lessonKey && (
+              <button
+                type="button"
+                className="town-rpg-chip"
+                data-testid="rpg-open-lesson"
+                onClick={() => onOpenLesson(station.lessonKey!)}
+              >
+                专题实验 · {lessons[station.lessonKey].title}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       <footer className="town-rpg-actions">
-        {onPlayActFlagship && station.triggersFlagship && (
-          <button
-            type="button"
-            className="town-rpg-btn town-rpg-btn--primary"
-            data-testid="rpg-play-flagship"
-            onClick={() => onPlayActFlagship(station.act)}
-          >
-            <Play size={13} />
-            本幕主装置动画
-          </button>
-        )}
-        {onOpenLesson && station.lessonKey && (
-          <button
-            type="button"
-            className="town-rpg-btn"
-            data-testid="rpg-open-lesson"
-            onClick={() => onOpenLesson(station.lessonKey!)}
-          >
-            <Microscope size={13} />
-            专题实验：{lessons[station.lessonKey].title}
-          </button>
-        )}
-        <Link
-          className={`town-rpg-btn${!station.triggersFlagship ? " town-rpg-btn--primary" : ""}`}
-          to={`/wiki/${station.primaryWikiId}`}
-        >
-          <BookOpen size={13} />
-          阅读正文
-          <ArrowUpRight size={13} />
+        <Transfer site={site} learningIntent={learningIntent} inline />
+        <Link className="town-rpg-btn" to={wikiTo}>
+          阅读正文 <ArrowUpRight size={13} />
         </Link>
-        {practice && (
-          <a className="town-rpg-btn" href={practice.href}>
-            {practice.label}
-            <ArrowUpRight size={13} />
-          </a>
-        )}
         {onOpenPavilion && (
-          <button
-            type="button"
-            className="town-rpg-btn"
-            onClick={() =>
-              onOpenPavilion(
-                guildSlotForPage(station.primaryWikiId)?.pavilionId ?? pavilionId,
-                station.primaryWikiId,
-              )
-            }
-          >
+          <button type="button" className="town-rpg-btn" onClick={() => onOpenPavilion(pavilionId, site.id)}>
+            <Library size={14} />
             藏书亭
           </button>
         )}

@@ -745,22 +745,23 @@ test("方案 A 循序主线与原地像素 RPG：出生 #01 源流、匠人互�
   await expect(page.getByRole("button", { name: /闯关|街机/ })).toHaveCount(0);
   await expect(page.locator(".town-arcade-cabinet")).toHaveCount(0);
 
-  // 2. Activating mainline #01 opens in-place RpgDialogueHud (0 cuts); solving option 2 lights #01 & unlocks #02
+  // 2. Activating mainline #01 opens in-place RpgDialogueHud (0 cuts); reading immediately lights #01 & unlocks #02
   await guideBtn.click();
   const rpgHud = page.getByTestId("rpg-dialogue-hud");
   await expect(rpgHud).toBeVisible();
   await expect(rpgHud).toHaveAttribute("data-station", "npc-a1-courier");
-  await rpgHud.getByTestId("rpg-option-1").click();
-  await expect(rpgHud.getByTestId("rpg-solved-badge")).toHaveCount(0);
-  await expect(hudRoam).toContainText("循序主线 (0/40)");
-  await rpgHud.getByTestId("rpg-option-2").click();
+  await expect(rpgHud).toContainText("推理小知识点");
+  await expect(rpgHud.locator("dt")).toHaveCount(2);
+  await expect(rpgHud.locator("[data-testid^=rpg-option]")).toHaveCount(0);
   await expect(rpgHud.getByTestId("rpg-solved-badge")).toBeVisible();
   const unlockToast = page.getByTestId("chapter-unlock-toast");
   await expect(unlockToast).toBeVisible();
   await expect(unlockToast).toContainText("已点亮 #01 源流递信台");
   await expect(unlockToast).toContainText("下一站解锁：#02");
   await expect(hudRoam).toContainText("循序主线 (1/40)");
-  await button(page, "结束交谈").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(rpgHud.getByRole("link", { name: "模型计算演示" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(rpgHud).toHaveCount(0);
   await expect(guideBtn).toContainText(/前往下一站 #02|开启本站 #02/);
 
@@ -831,6 +832,34 @@ test("方案 A 循序主线与原地像素 RPG：出生 #01 源流、匠人互�
   await probeDock.getByRole("link", { name: /完整词条/ }).click();
   await expect(page).toHaveURL(/#\/wiki\/inference-troubleshooting/);
   await expect(page.locator("main")).toContainText(/推理排障|最后正常点/);
+});
+
+test("从匠人跨亭搜索保留目标文章，压测站直接进入曲线子页", async ({ page }) => {
+  await open(page, "?chapter=4", true);
+  const card = page.getByTestId("rpg-dialogue-hud");
+  await expect(card.getByRole("link", { name: "模型计算演示" })).toHaveAttribute(
+    "href",
+    /#\/model\?step=10&/,
+  );
+  await card.getByRole("button", { name: "藏书亭", exact: true }).click();
+  const drawer = page.locator(".town-pavilion-drawer");
+  await drawer.getByLabel("搜索藏书亭词条").fill("PagedAttention");
+  await drawer
+    .locator(".town-pavilion-item")
+    .filter({ hasText: /PagedAttention/ })
+    .first()
+    .click();
+  await expect(drawer.locator(".town-pavilion-detail")).toHaveAttribute("data-page", "paged-attention");
+  await expect(drawer.getByRole("link", { name: "运行性能仿真" })).toHaveAttribute(
+    "href",
+    /fromPage=paged-attention&.*stage=live/,
+  );
+
+  await open(page, "?node=aisbench-and-evalscope", true);
+  await page.getByRole("link", { name: "压测曲线仿真" }).click();
+  await expect(page).toHaveURL(/fromPage=aisbench-and-evalscope&.*stage=perf/);
+  await expect(page.getByTestId("wb2-runtime")).toHaveAttribute("data-panel", "perf");
+  await expect(page.getByTestId("wb25-perf-mode-curves")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("五层导航与 213 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({
@@ -943,7 +972,7 @@ test("五层导航与 213 篇藏书亭：1 鸟瞰/滚轮直达全园鸟瞰不弹
   await page.getByTestId("article-open-journey").click();
   await expect(page.locator(".town-article")).toHaveAttribute("data-node", "paged-attention");
   await page.locator(".town-transfer a").click();
-  await expect(page).toHaveURL(/#\/tools\?.*fromPage=paged-attention/);
+  await expect(page).toHaveURL(/#\/tools\?.*fromPage=paged-attention&.*stage=live/);
 
   // Ctrl+K quick search jumps directly back into Journey
   await page.keyboard.press("Control+k");

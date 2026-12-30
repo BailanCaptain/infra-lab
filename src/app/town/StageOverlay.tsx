@@ -58,8 +58,6 @@ export interface StageOverlayProps {
   readonly cameraMode?: Distance;
   readonly hoveredNpcId?: string | null;
   readonly heroPosition?: { readonly x: number; readonly z: number } | null;
-  readonly onSelectChapter?: (chapter: number) => void;
-  readonly onPlayActFlagship?: (act: ActId) => void;
   readonly onOpenPavilion?: (id: GuildPavilionId) => void;
   readonly onOpenNpc?: (stationId: string) => void;
   readonly onDuelBarHeightChange?: ((heightPx: number) => void) | undefined;
@@ -436,8 +434,6 @@ export function StageOverlay({
   cameraMode,
   hoveredNpcId = null,
   heroPosition = null,
-  onSelectChapter,
-  onPlayActFlagship,
   onOpenPavilion,
   onOpenNpc,
   onDuelBarHeightChange,
@@ -671,7 +667,7 @@ export function StageOverlay({
         npcPromptRef.current.hidden = true;
       }
 
-      // Priority 1: At most 1 Centerpiece Stage Plaque (`[▶ 播放本幕动画]`) per Enclave
+      // Keep the workshop plaque clear of the resident and nearby controls.
       for (let i = 0; i < CENTERPIECE_ANCHORS.length; i++) {
         const item = CENTERPIECE_ANCHORS[i]!;
         const pt = screenPoint(item.point, view);
@@ -755,25 +751,17 @@ export function StageOverlay({
                 title={
                   actLocked
                     ? `${ACT_CN[item.act - 1]} · 主装置 #${String(item.chapter).padStart(2, "0")} ${item.name}（待解锁）`
-                    : `${ACT_CN[item.act - 1]} · #${String(item.chapter).padStart(2, "0")} ${item.name} · 点击播放本幕唯一主动画`
+                    : `${ACT_CN[item.act - 1]} · #${String(item.chapter).padStart(2, "0")} ${item.name} · 查看工坊、匠人和实验`
                 }
-                onClick={() => {
-                  if (actLocked) {
-                    tour.onLockedBoundary?.(item.act);
-                    return;
-                  }
-                  if (onPlayActFlagship) onPlayActFlagship(item.act);
-                  else if (onSelectChapter) onSelectChapter(item.chapter);
-                  else tour.playAct(item.act, { play: true });
-                }}
+                onClick={() => tour.showBuilding(item.chapter)}
               >
                 <span className="town-scene-seal-num">
                   0{item.act} · #{String(item.chapter).padStart(2, "0")}
                 </span>
                 <span className="town-scene-seal-name">{item.name}</span>
                 <span className="town-scene-seal-cta">
-                  {actLocked ? <Lock size={10} /> : <Play size={10} />}
-                  播放本幕动画
+                  {actLocked ? <Lock size={12} /> : <BookOpen size={12} />}
+                  查看工坊
                 </span>
                 {completed && (
                   <span className="town-scene-seal-check" aria-hidden="true">
@@ -880,7 +868,7 @@ export function StageOverlay({
         <DuelTransportBar tour={tour} s={s} onHeightChange={onDuelBarHeightChange} />
       )}
 
-      {pin && !s.trial && !s.pin && (
+      {pin && !suppressed && !s.trial && !s.pin && (
         <div ref={probeBox} className="town-note town-hover-plaque" data-edge="left" data-testid="probe">
           <TownLazyBoundary resetKey={`${pin.kind}:${pin.chapter}`}>
             <Suspense fallback={null}>

@@ -233,7 +233,7 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     expect(walkHtml).not.toContain("world-chapter-badge-");
     expect(walkHtml).toContain('data-testid="overview-flow-ribbon"');
     expect(walkHtml).toContain('data-testid="overview-district-badge-1"');
-    expect(walkHtml).toContain("播放本幕动画");
+    expect(walkHtml).toContain("查看工坊");
     expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G1);
     expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G6);
     expect(BOOKHOUSE_BADGE_TITLES.G6).toBe("西湾铜坊藏书亭");

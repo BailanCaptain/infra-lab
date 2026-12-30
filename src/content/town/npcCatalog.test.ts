@@ -1,9 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { posts } from "../../sim/town/community";
 import { clearSegment } from "../../sim/town/navigation";
 import { plots } from "../../sim/town/park";
 import { courtyardWallFootprints, GUILD_PAVILIONS } from "../../sim/town/pavilions";
-import { createRpgSession, stepRpgStation } from "../../sim/town/rpgStation";
 import { SIGNPOSTS } from "../../sim/town/signposts";
 import { STORYBOOK_LANDMARKS, VALLEY_VEGETABLE_GARDENS } from "../../sim/town/storybookWorld";
 import { WAYPOINTS } from "../../sim/town/waypoints";
@@ -11,6 +11,7 @@ import { crossings, east, makeWorld, point, south, TILE, walkable, wet } from ".
 import { siteAt } from "./catalogue";
 import { chapters } from "./course";
 import { ALL_GUILD_SLOTS } from "./guildPavilions";
+import { insightSections } from "./insightSections";
 import {
   DEFAULT_ENCLAVE_CENTERS,
   NPC_ANCHORS,
@@ -25,6 +26,29 @@ import {
 } from "./npcCatalog";
 
 describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
+  it("links every chapter and side character to an existing wiki section", () => {
+    const pageIds = new Set([...chapters.map((c) => c.id), ...NPC_STATIONS.map((s) => s.primaryWikiId)]);
+    expect(new Set(Object.keys(insightSections))).toEqual(pageIds);
+    for (const id of pageIds) {
+      const page = readFileSync(new URL(`../../../wiki/concepts/${id}.md`, import.meta.url), "utf8");
+      expect(page.split(/\r?\n/), id).toContain(`## ${insightSections[id]}`);
+    }
+  });
+
+  it("presents the examples directly without questions, quiz instructions or answer markers", () => {
+    for (const station of NPC_STATIONS) {
+      const text = JSON.stringify([
+        station.greeting,
+        station.takeaway,
+        station.formulaMono,
+        station.comparisonLabel,
+        station.comparisons,
+      ]);
+      expect(text, station.id).not.toMatch(/[？?✓✕]|猜猜|请选择|按 E|点击|答对|再试|选项/);
+      expect(station.formulaMono, station.id).not.toMatch(/(^|[\s=(])-([\d∞]|\s)/);
+    }
+  });
+
   it("stations 3 to 6 resident D7 pixel artisans around every Act Enclave (plus cozy companions) and covers all 40 Spine chapters", () => {
     for (let act = 1; act <= 8; act++) {
       const list = stationsForAct(act).filter((s) => !s.isCozyEasterEgg);
@@ -53,7 +77,7 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     expect(ALL_GUILD_SLOTS.filter((s) => s.shelf === "valve")).toHaveLength(54);
     const quartermaster = stationById("npc-a8-quartermaster")!;
     expect(quartermaster.relatedWikiIds).toContain("v034-release-baseline");
-    expect(JSON.stringify(quartermaster.mechanic)).toContain("54 枚铜轮");
+    expect(quartermaster.comparisonLabel).toContain("54 枚铜轮");
 
     for (const s of NPC_STATIONS) {
       expect(validPages.has(s.primaryWikiId), `${s.id} primaryWikiId ${s.primaryWikiId}`).toBe(true);
@@ -68,17 +92,13 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
       const anchor = toNpcVisualAnchor(s);
       expect(anchor.stationId).toBe(s.id);
 
-      // Every station's micro-mechanic reaches solved === true cleanly via deterministic inputs
-      let session = createRpgSession(s.id, s.mechanic);
-      let solved = false;
-      for (let idx = 0; idx < 4; idx++) {
-        const res = stepRpgStation(s.mechanic, session, { type: "select", index: idx });
-        session = res.state;
-        // No raw ASCII negative numbers (-digit) in formatted mono readouts
-        expect(res.readoutMono).not.toMatch(/(^|[\s=(])-\d/);
-        if (res.solved) solved = true;
+      expect(s).not.toHaveProperty("mechanic");
+      expect(s.comparisons.length, s.id).toBeGreaterThanOrEqual(2);
+      expect(new Set(s.comparisons.map((row) => row.label)).size).toBe(s.comparisons.length);
+      for (const row of s.comparisons) {
+        expect(row.value, s.id).not.toMatch(/(^|[\s=(])-\d/);
+        expect(row.detail.length).toBeGreaterThan(0);
       }
-      expect(solved, `${s.id} solvable`).toBe(true);
     }
 
     // Synced 1:1 with 3-2-3 ACT_ENCLAVES (Act 5 center = (+1.0, +2.5)) & sacred Act 5 coordinates
@@ -98,10 +118,7 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     expect(shiba.isCozyEasterEgg).toBe(true);
     expect(shiba.existingBody).toBe(true);
     expect(shiba.primaryWikiId).toBe("async-scheduling");
-    expect(shiba.mechanic.kind).toBe("cozy-companion");
-    if (shiba.mechanic.kind === "cozy-companion") {
-      expect(shiba.mechanic.actions).toHaveLength(3);
-    }
+    expect(shiba.comparisons).toHaveLength(3);
     expect(resolveNpcWorldCoord(shiba)).toEqual({ x: -5.9, z: 3.4 });
 
     // Verified wiki factual guardrails: APC N-1 128t block boundary, W8A8 vs Ping-Pong separation, Mooncake D-Pull vs Layerwise
@@ -115,11 +132,18 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
 
     // Wave 6 + Wave 8 Codex Track B wiki factual & terminology guardrails
     expect(stationById("npc-a1-courier")?.takeaway).toContain("max_tokens=2");
+    const loom = stationForChapter(4);
+    expect(loom.takeaway).toContain("显存带宽");
+    expect(loom.takeaway).toContain("复用权重");
+    expect(loom.comparisons).toMatchObject([
+      { label: "单行 GEMV · S = 1", value: "1×6 · 6×4 → 1×4" },
+      { label: "批量 GEMM · S = 3", value: "3×6 · 6×4 → 3×4" },
+    ]);
     expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("v0.34.0");
     expect(stationById("npc-a4-timekeeper")?.takeaway).toContain("142 ms 收到「。」才记 TTFT");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("U+FFFD");
-    expect(JSON.stringify(stationById("npc-a5-operator")?.mechanic)).toContain("16384");
-    expect(JSON.stringify(stationById("npc-a5-operator")?.mechanic)).toContain("8193");
+    expect(JSON.stringify(stationById("npc-a5-operator")?.comparisons)).toContain("16384");
+    expect(JSON.stringify(stationById("npc-a5-operator")?.comparisons)).toContain("8193");
     expect(stationById("npc-a5-operator")?.takeaway).toContain("33");
     expect(stationById("npc-a5-scheduler")?.takeaway).toContain("跳过接纳");
     expect(stationById("npc-a6-flash")?.takeaway).not.toContain("降为 O(S)");
@@ -128,14 +152,14 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     expect(JSON.stringify(NPC_STATIONS)).not.toContain("满园通关");
 
     // Stage-1 factual guardrails & npcAnchors <-> npcDialogue 1:1 parity
-    expect(JSON.stringify(stationById("npc-a3-sampler")?.mechanic)).toContain("94.3%");
-    expect(JSON.stringify(stationById("npc-a3-sampler")?.mechanic)).not.toContain("99.4%");
+    expect(JSON.stringify(stationById("npc-a3-sampler")?.comparisons)).toContain("94.3%");
+    expect(JSON.stringify(stationById("npc-a3-sampler")?.comparisons)).not.toContain("99.4%");
     expect(stationById("npc-a8-buoy")?.greeting).toContain("2050ms");
-    expect(JSON.stringify(stationById("npc-a8-buoy")?.mechanic)).toContain("2050ms");
+    expect(JSON.stringify(stationById("npc-a8-buoy")?.comparisons)).toContain("2050ms");
     expect(stationById("npc-a6-aicore")?.takeaway).toContain("292.44μs");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("\uFFFD");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("猫");
-    expect(JSON.stringify(stationById("npc-a8-quartermaster")?.mechanic)).toContain("全园藏书亭");
+    expect(quartermaster.comparisonLabel).toContain("全园藏书亭");
     expect(NPC_ANCHORS).toHaveLength(NPC_STATIONS.length);
     for (let i = 0; i < NPC_STATIONS.length; i++) {
       const a = NPC_ANCHORS[i]!;

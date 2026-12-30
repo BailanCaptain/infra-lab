@@ -1,5 +1,14 @@
-import { ArrowUpRight, BookOpen, Compass, Footprints, Search, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Compass,
+  Footprints,
+  MessageSquare,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { siteAt } from "../../content/town/catalogue";
 import {
@@ -10,10 +19,12 @@ import {
   type GuildShelfKind,
   guildSlotForPage,
 } from "../../content/town/guildPavilions";
+import { anchorForChapter, NPC_ANCHORS } from "../../content/town/npcAnchors";
 import { getReaderState, subscribeReader } from "../../content/wiki";
 import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import type { GuildPavilionId } from "../../sim/town/pavilions";
 import { Citations, Transfer } from "./Library";
+import "./town-practice.css";
 
 function GuildPavilionCrestSvg() {
   return (
@@ -53,7 +64,8 @@ export interface GuildPavilionDrawerProps {
   pavilionId: GuildPavilionId;
   initialPageId?: string | null;
   learningIntent?: LabLearningIntentV1 | null;
-  onSelectPavilion?: (id: GuildPavilionId) => void;
+  onSelectPavilion?: (id: GuildPavilionId, pageId?: string) => void;
+  onOpenNpc?: (stationId: string, chapter: number) => void;
   onLocateCourt?: (chapter: number, item: GuildCatalogueItem) => void;
   onWalkToPavilion?: (pavilionId: GuildPavilionId, item?: GuildCatalogueItem) => void;
   onClose: () => void;
@@ -66,6 +78,7 @@ export function GuildPavilionDrawer({
   learningIntent,
   onSelectPavilion,
   onLocateCourt,
+  onOpenNpc,
   onWalkToPavilion,
   onClose,
 }: GuildPavilionDrawerProps) {
@@ -78,19 +91,12 @@ export function GuildPavilionDrawer({
   const [selectedPageId, setSelectedPageId] = useState<string | null>(initialPageId ?? null);
 
   useEffect(() => {
-    setActiveId(pavilionId);
-  }, [pavilionId]);
-
-  useEffect(() => {
-    if (!initialPageId) return;
-    const slot = guildSlotForPage(initialPageId);
-    if (slot) {
-      setQuery("");
-      setActiveId(slot.pavilionId);
-      setShelf(slot.shelf);
-      setSelectedPageId(slot.pageId);
-    }
-  }, [initialPageId]);
+    const slot = initialPageId ? guildSlotForPage(initialPageId) : undefined;
+    setActiveId(slot?.pavilionId ?? pavilionId);
+    setSelectedPageId(slot?.pageId ?? null);
+    setShelf(slot?.shelf ?? "all");
+    setQuery("");
+  }, [initialPageId, pavilionId]);
 
   const current = useMemo(
     () => catalogues.find((c) => c.pavilion.id === activeId) ?? catalogues[0],
@@ -138,6 +144,20 @@ export function GuildPavilionDrawer({
     [selectedItem],
   );
 
+  const selectedTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && current) selectedTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open, current]);
+  const selectedBook = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && selectedItem) selectedBook.current?.scrollIntoView({ block: "nearest" });
+  }, [open, selectedItem]);
+
+  const artisan =
+    selectedItem &&
+    (NPC_ANCHORS.find((npc) => npc.primaryWikiId === selectedItem.pageId) ??
+      anchorForChapter(selectedItem.chapter));
+
   if (!open || !current) return null;
 
   const totalAcrossPark = catalogues.reduce((sum, c) => sum + c.allItems.length, 0);
@@ -177,6 +197,7 @@ export function GuildPavilionDrawer({
           <button
             key={cat.pavilion.id}
             type="button"
+            ref={cat.pavilion.id === current.pavilion.id ? selectedTab : null}
             role="tab"
             className="town-pavilion-pill"
             aria-selected={cat.pavilion.id === current.pavilion.id}
@@ -262,7 +283,7 @@ export function GuildPavilionDrawer({
                     setActiveId(targetPav);
                     setShelf(item.shelf);
                     setSelectedPageId(item.pageId);
-                    onSelectPavilion?.(targetPav);
+                    onSelectPavilion?.(targetPav, item.pageId);
                   }}
                 >
                   <span className="town-pavilion-badge" data-shelf={item.shelf}>
@@ -279,6 +300,7 @@ export function GuildPavilionDrawer({
                 <button
                   key={item.pageId}
                   type="button"
+                  ref={active ? selectedBook : null}
                   role="option"
                   aria-selected={active}
                   data-shelf={item.shelf}
@@ -303,7 +325,7 @@ export function GuildPavilionDrawer({
         </div>
 
         {selectedItem && (
-          <section className="town-pavilion-detail" data-page={selectedItem.pageId}>
+          <section key={selectedItem.pageId} className="town-pavilion-detail" data-page={selectedItem.pageId}>
             <div className="town-pavilion-detail-meta">
               <span>
                 #{selectedItem.chapter} {selectedItem.chapterName}
@@ -311,12 +333,25 @@ export function GuildPavilionDrawer({
               <span>· {GUILD_SHELF_LABELS[selectedItem.shelf]}</span>
             </div>
             <h3>{selectedItem.title}</h3>
-            <p className="town-pavilion-summary">{selectedItem.page.summary}</p>
             <div className="town-pavilion-actions">
+              {selectedSite && <Transfer site={selectedSite} learningIntent={learningIntent} />}
               <Link className="town-pavilion-cta" to={wikiBackLink(selectedItem.pageId, learningIntent)}>
                 阅读正文
                 <ArrowUpRight size={14} />
               </Link>
+            </div>
+            <p className="town-pavilion-summary">{selectedItem.page.summary}</p>
+            <div className="town-pavilion-actions">
+              {onOpenNpc && artisan && (
+                <button
+                  type="button"
+                  className="town-pavilion-btn"
+                  onClick={() => onOpenNpc(artisan.id, selectedItem.chapter)}
+                >
+                  <MessageSquare size={14} />
+                  {artisan.name}的知识点
+                </button>
+              )}
               {onLocateCourt && (
                 <button
                   type="button"
@@ -338,7 +373,6 @@ export function GuildPavilionDrawer({
                 </button>
               )}
             </div>
-            {selectedSite && <Transfer site={selectedSite} learningIntent={learningIntent} />}
             <div className="town-pavilion-citations">
               <Citations key={selectedItem.pageId} id={selectedItem.pageId} mini />
             </div>

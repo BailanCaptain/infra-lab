@@ -1,4 +1,4 @@
-import type { Site } from "../../content/town/catalogue";
+import { mainSite, type Site } from "../../content/town/catalogue";
 import {
   actAt,
   actCenterpieceChapter,
@@ -15,7 +15,7 @@ import {
   trialsAt,
 } from "../../content/town/course";
 import { experiment, type Lesson, lessonSites, lessons } from "../../content/town/lessons";
-import { anchorById, getLoadedNpcStation, type NpcStationDef } from "../../content/town/npcAnchors";
+import { anchorById } from "../../content/town/npcAnchors";
 import { fraction, type Study, shotSeconds, type Trial } from "../../sim/town/demonstration";
 import type { DistrictBannerSignal, HeroTelemetry } from "../../sim/town/districts";
 import { type EnclaveActId, enclaveForAct } from "../../sim/town/enclaves";
@@ -24,22 +24,13 @@ import {
   completeChapter,
   INITIAL_PROGRESSION,
   isActUnlocked,
-  isChapterCompleted,
   isChapterUnlocked,
   type ProgressionState,
   setFreeRoam as setFreeRoamState,
   unlockedActFor,
   unlockUpToChapter,
 } from "../../sim/town/progression";
-import {
-  createRpgSession,
-  evaluateRpgSession,
-  type RpgEvalResult,
-  type RpgInput,
-  type RpgPropPatch,
-  type RpgSessionState,
-  stepRpgStation,
-} from "../../sim/town/rpgStation";
+import type { RpgPropPatch } from "../../sim/town/rpgStation";
 import { defaults, type Inputs } from "../../sim/town/samples";
 import type { StepStageScript } from "../../sim/town/stagecraft";
 import type { WaypointId } from "../../sim/town/waypoints";
@@ -80,7 +71,6 @@ export type TourState = {
   pin: Probe | null;
   hover: Probe | null;
   activeNpcId: string | null;
-  rpg: RpgSessionState | null;
   seen: number[];
   progression: ProgressionState;
   persistedProgression?: ProgressionState | null;
@@ -104,7 +94,6 @@ export function initial(): TourState {
     pin: null,
     hover: null,
     activeNpcId: null,
-    rpg: null,
     seen: [],
     progression: INITIAL_PROGRESSION,
     lesson: "request",
@@ -222,26 +211,15 @@ export class Tour implements TownGuide {
   onDismissSignpost: (() => void) | undefined;
   onPickNpc: ((stationId: string) => void) | undefined;
   onHoverNpc: ((stationId: string | null) => void) | undefined;
+  allowProbeHover?: () => boolean;
   onInteractNearby: ((stationId: string) => void) | undefined;
   activeNpcId = () => this.state.activeNpcId;
-  npcReaction = (stationId: string): NpcReactionMode | undefined => {
-    const s = this.state;
-    if (s.activeNpcId !== stationId || !s.rpg) return undefined;
-    const station = getLoadedNpcStation(stationId);
-    if (!station) return "active";
-    if (s.rpg.interactionCount === 0) return "active";
-    const res = evaluateRpgSession(station.mechanic, s.rpg);
-    if (res.npcPose === "celebrate") return "celebrate";
-    if (res.npcPose === "alarm") return "alarm";
-    return "active";
-  };
+  npcReaction = (stationId: string): NpcReactionMode | undefined =>
+    this.state.activeNpcId === stationId ? "celebrate" : undefined;
   activePropPatch = (): RpgPropPatch | undefined => {
-    const s = this.state;
-    if (!s.activeNpcId || !s.rpg || s.rpg.interactionCount === 0) return undefined;
-    const station = getLoadedNpcStation(s.activeNpcId);
-    if (!station) return undefined;
-    const patch = evaluateRpgSession(station.mechanic, s.rpg).propPatch;
-    return { act: station.act, ...patch };
+    const id = this.state.activeNpcId;
+    const anchor = id && anchorById(id);
+    return anchor && anchor.propPatch ? { act: anchor.act, ...anchor.propPatch } : undefined;
   };
   onTelemetry: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
   onDistrictBanner: ((signal: DistrictBannerSignal) => void) | undefined;
@@ -255,7 +233,6 @@ export class Tour implements TownGuide {
   } | null = null;
   private loadingStageScripts = false;
   private awaitingStageScripts = false;
-  private loadingNpcDialogue = false;
   private ensureStageScripts() {
     if (this.stageScriptsApi || this.loadingStageScripts) return;
     this.loadingStageScripts = true;
@@ -269,31 +246,6 @@ export class Tour implements TownGuide {
       () => {
         this.loadingStageScripts = false;
         this.awaitingStageScripts = false;
-      },
-    );
-  }
-  private ensureNpcStationLoaded(stationId: string) {
-    if (getLoadedNpcStation(stationId) || this.loadingNpcDialogue) return;
-    this.loadingNpcDialogue = true;
-    void import("../../content/town/npcDialogue").then(
-      ({ stationById }) => {
-        this.loadingNpcDialogue = false;
-        const activeId = this.state.activeNpcId;
-        if (!activeId || this.state.rpg) return;
-        const loaded: NpcStationDef | undefined = stationById(activeId);
-        if (!loaded) return;
-        const alreadySolved =
-          loaded.spineChapters.length > 0 &&
-          loaded.spineChapters.every((ch) => isChapterCompleted(this.state.progression, ch));
-        const base = createRpgSession(loaded.id, loaded.mechanic);
-        this.update({ rpg: alreadySolved ? { ...base, solved: true } : base }, true);
-      },
-      () => {
-        this.loadingNpcDialogue = false;
-        const activeId = this.state.activeNpcId;
-        if (activeId && !this.state.rpg && !getLoadedNpcStation(activeId)) {
-          this.closeNpc();
-        }
       },
     );
   }
@@ -483,7 +435,6 @@ export class Tour implements TownGuide {
     }
     if (npcLocked) {
       patch.activeNpcId = null;
-      patch.rpg = null;
     }
     if (pinLocked) {
       patch.pin = null;
@@ -558,7 +509,6 @@ export class Tour implements TownGuide {
         pin: null,
         hover: null,
         activeNpcId: null,
-        rpg: null,
         trial: null,
         film: false,
       },
@@ -573,19 +523,6 @@ export class Tour implements TownGuide {
       this.onLockedBoundary?.(anchor.act);
       return;
     }
-    const loaded = getLoadedNpcStation(anchor.id);
-    const alreadySolved =
-      loaded !== undefined &&
-      loaded.spineChapters.length > 0 &&
-      loaded.spineChapters.every((ch) => isChapterCompleted(this.state.progression, ch));
-    const rpg =
-      this.state.rpg?.stationId === anchor.id
-        ? this.state.rpg
-        : loaded
-          ? alreadySolved
-            ? { ...createRpgSession(loaded.id, loaded.mechanic), solved: true }
-            : createRpgSession(loaded.id, loaded.mechanic)
-          : null;
     const seen = this.state.seen.includes(anchor.act) ? this.state.seen : [...this.state.seen, anchor.act];
     const chapter =
       requestedChapter !== undefined && anchor.spineChapters.includes(requestedChapter)
@@ -608,7 +545,6 @@ export class Tour implements TownGuide {
         main: nextMain,
         seen,
         activeNpcId: anchor.id,
-        rpg,
         panel: null,
         pin: null,
         hover: null,
@@ -617,26 +553,11 @@ export class Tour implements TownGuide {
       },
       true,
     );
-    if (!loaded) {
-      this.ensureNpcStationLoaded(anchor.id);
-    }
-  };
-  stepRpg = (input: RpgInput): RpgEvalResult | null => {
-    const station = this.state.activeNpcId ? getLoadedNpcStation(this.state.activeNpcId) : undefined;
-    if (!station) return null;
-    const currentRpg = this.state.rpg ?? createRpgSession(station.id, station.mechanic);
-    const res = stepRpgStation(station.mechanic, currentRpg, input);
-    this.update({ rpg: res.state }, true);
-    if (res.solved) {
-      for (const ch of station.spineChapters) {
-        this.applyChapterCompletion(ch, true);
-      }
-    }
-    return res;
+    // The lightweight anchor owns progress, even on a cold first interaction.
+    for (const ch of anchor.spineChapters) this.applyChapterCompletion(ch, true);
   };
   closeNpc = () => {
-    if (!this.state.activeNpcId && !this.state.rpg) return;
-    this.update({ activeNpcId: null, rpg: null }, true);
+    if (this.state.activeNpcId) this.update({ activeNpcId: null });
   };
   roam = () => {
     if (this.state.mode === "walk" && !this.state.panel && !this.state.trial && !this.state.activeNpcId)
@@ -650,7 +571,6 @@ export class Tour implements TownGuide {
         pin: null,
         hover: null,
         activeNpcId: null,
-        rpg: null,
         trial: null,
       },
       false,
@@ -692,7 +612,6 @@ export class Tour implements TownGuide {
         pin: null,
         hover: null,
         activeNpcId: null,
-        rpg: null,
         trial: null,
       },
       false,
@@ -744,7 +663,6 @@ export class Tour implements TownGuide {
         pin: null,
         hover: null,
         activeNpcId: null,
-        rpg: null,
         trial: null,
       },
       false,
@@ -772,6 +690,15 @@ export class Tour implements TownGuide {
   toggleFilm = () => {
     if (canToggleFilm(this.state)) this.update({ film: !this.state.film });
   };
+  showBuilding = (chapter: number) => {
+    const act = chapterAt(chapter).act;
+    if (!isActUnlocked(this.state.progression, act)) {
+      this.onLockedBoundary?.(act);
+      return;
+    }
+    this.roam();
+    this.update({ panel: "probe", pin: mainSite(chapter).probe, hover: null });
+  };
   fly = (site: Site) => {
     const pin = site.probe;
     this.update(
@@ -782,7 +709,6 @@ export class Tour implements TownGuide {
         panel: "probe",
         pin,
         activeNpcId: null,
-        rpg: null,
         trial: null,
         hover: null,
       },
@@ -800,11 +726,12 @@ export class Tour implements TownGuide {
     const s = this.state;
     if (s.trial) return;
     if (!pin) {
+      if (target && (s.activeNpcId || this.allowProbeHover?.() === false)) return;
       if (!s.panel && target !== s.hover) this.update({ hover: target }, false);
       return;
     }
     if (target) {
-      this.update({ panel: "probe", pin: target, hover: null, activeNpcId: null, rpg: null }, false);
+      this.update({ panel: "probe", pin: target, hover: null, activeNpcId: null }, false);
       if (target.kind === "anchor") this.stage?.select("focus", target.position);
       else this.aimInstrument(target.chapter);
     } else if (s.panel || s.hover) this.close();
@@ -823,7 +750,7 @@ export class Tour implements TownGuide {
         panel,
         pin: null,
         hover: null,
-        ...(panel ? { activeNpcId: null, rpg: null } : {}),
+        ...(panel ? { activeNpcId: null } : {}),
       },
       !refocus,
     );
@@ -899,10 +826,7 @@ export class Tour implements TownGuide {
       sync: s.trial?.sync ?? ("ms" as const),
     };
     this.ensureStageScripts();
-    this.update(
-      { trial, hover: null, pin: null, panel: null, activeNpcId: null, rpg: null, paused: false },
-      true,
-    );
+    this.update({ trial, hover: null, pin: null, panel: null, activeNpcId: null, paused: false }, true);
     const pair = compare(trial.origin, trial);
     if (pair[0] && (s.mode === "walk" || pair[0].chapter !== origin.chapter)) {
       this.aim(pair[0].chapter);
@@ -925,7 +849,6 @@ export class Tour implements TownGuide {
         pin: null,
         hover: null,
         activeNpcId: null,
-        rpg: null,
         paused: false,
       },
       false,
