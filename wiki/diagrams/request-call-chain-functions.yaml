@@ -2,7 +2,7 @@ mode: native-svg
 id: request-call-chain-functions
 caption: >-
   七站调用中，第一次 RPC 在各卡准备输入、运行前向并保留隐藏状态。第二次 RPC 选行、计算分数与采样，结果经引擎回到前端。
-size: [880, 704]
+size: [880, 736]
 pins:
   - source: 'vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L288-L380'
     symbols: [create_chat_completion, render_chat_request]

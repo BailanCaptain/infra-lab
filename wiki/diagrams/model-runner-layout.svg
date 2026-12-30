@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 624" width="880" height="624" role="img" aria-label="NPUModelRunner 缓冲到执行解剖图（示意批 A 续算 a5，C 新来 c0..c2 共 4 行）：顶部展示跨步常驻 AscendRequestState、AscendInputBuffers 与 HBM 权重和 KV 池；中上段 RPC 1 execute_model 经异步 H2D 拼出 4 行输入激活 X 并经 ACLGraph FULL 或 PIECEWISE 或 Eager 前向读 W、写 4 行 KV，保留 4 行隐藏状态并回传 None；中下段单槽 ExecuteModelState 与 CPU 并行语法掩码窗交接；底段 RPC 2 sample_tokens 清空单槽后按 logits_indices=[0,3] 仅切 2 行乘 W_head 算分、叠掩码、采样并输出 A→a6 与 C→c3。" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 624" width="880" height="624" role="img" aria-label="NPUModelRunner 缓冲到执行解剖图（示意批 A 续算 a5，C 新来 c0..c2 共 4 行）：顶部展示跨步常驻 AscendRequestState、AscendInputBuffers 与分离的琥珀常驻权重 W 和钴蓝物理 KV 池；中上段 RPC 1 execute_model 经异步 H2D 拼出 4 行输入激活 X 并经 ACLGraph FULL 或 PIECEWISE 或 Eager 前向读 W、写 4 行 KV，保留 4 行隐藏状态并回传 None；中下段单槽 ExecuteModelState 与 CPU 并行语法掩码窗交接；底段 RPC 2 sample_tokens 清空单槽后按 logits_indices=[0,3] 仅切 2 行乘 W_head 算分、叠掩码、采样并输出 A→a6 与 C→c3。" font-family="var(--font-sans)">
   <title>NPUModelRunner 单步执行与持久状态</title>
   <desc>NPUModelRunner 的两次调用。A 续算一词，C 新算三词。第一次调用保留四行隐藏向量和批次，第二次按索引取第 0、3 行算分，应用掩码、采样并按需草拟。</desc>
 
@@ -11,26 +11,32 @@
   <text x="18" y="64" font-size="15.5" fill="#08786f" font-weight="700" text-anchor="start">01 · 卡上常驻缓冲与状态表（跨步/服务期）</text>
   <text x="862" y="64" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">普通生成走 NPUModelRunner</text>
 
-  <!-- 3 Clean Persistent Strips -->
-  <rect x="18" y="76" width="276" height="58" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <!-- 4 Clean Orthogonal Persistent Strips (RequestState teal, InputBuffers rose, Weights amber, KV cobalt) -->
+  <rect x="18" y="76" width="268" height="58" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
   <text x="34" y="100" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">AscendRequestState</text>
   <text x="34" y="123" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">固定行历史 · 增量增删改</text>
 
-  <rect x="310" y="76" width="270" height="58" rx="5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
-  <text x="326" y="100" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="start" font-family="var(--font-mono)">AscendInputBuffers</text>
-  <text x="326" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">input_ids · positions</text>
+  <rect x="298" y="76" width="266" height="58" rx="5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="314" y="100" font-size="14.3" fill="#a63860" font-weight="700" text-anchor="start" font-family="var(--font-mono)">AscendInputBuffers</text>
+  <text x="314" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">input_ids · positions</text>
 
-  <rect x="596" y="76" width="266" height="58" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
-  <text x="612" y="100" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">HBM 权重 W · KV 池 · 图档</text>
-  <text x="612" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">kv_caches · block_table</text>
+  <rect x="576" y="76" width="128" height="58" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="640" y="100" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">常驻权重 W</text>
+  <text x="640" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">ACLGraph</text>
+
+  <rect x="716" y="76" width="146" height="58" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="789" y="100" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">物理 KV 池</text>
+  <text x="789" y="123" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">block_table</text>
 
   <!-- Vertical feeds from Band 01 down to Band 02 -->
-  <path d="M276 134 V180 H126 V186" fill="none" stroke="#08786f" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <path d="M272 134 V180 H126 V186" fill="none" stroke="#08786f" stroke-width="1.8" stroke-dasharray="4 3"/>
   <polygon points="126 192 122 184 130 184" fill="#08786f"/>
   <line x1="354" y1="134" x2="354" y2="184" stroke="#a63860" stroke-width="1.8" stroke-dasharray="4 3"/>
   <polygon points="354 190 350 182 358 182" fill="#a63860"/>
-  <line x1="636" y1="134" x2="636" y2="184" stroke="#3658d8" stroke-width="1.8" stroke-dasharray="4 3"/>
-  <polygon points="636 190 632 182 640 182" fill="#3658d8"/>
+  <line x1="616" y1="134" x2="616" y2="184" stroke="#965600" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <polygon points="616 190 612 182 620 182" fill="#965600"/>
+  <path d="M740 134 V182 H652 V186" fill="none" stroke="#3658d8" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <polygon points="652 192 648 184 656 184" fill="#3658d8"/>
 
   <!-- ==================== 2. BAND 02: RPC 1 execute_model (y=154..360) ==================== -->
   <line x1="18" y1="150" x2="862" y2="150" stroke="#b9bec5" stroke-width="1.15"/>
@@ -70,7 +76,7 @@
   <line x1="390" y1="268" x2="408" y2="268" stroke="#111315" stroke-width="2"/>
   <polygon points="414 268 406 264 406 272" fill="#111315"/>
 
-  <!-- Step 3: Forward Execution Dispatch (ACLGraph FULL/PIECEWISE vs Eager, Weight W Amber + KV Write Cobalt) -->
+  <!-- Step 3: Forward Execution Dispatch (ACLGraph FULL/PIECEWISE vs Eager, orthogonal W amber & KV cobalt) -->
   <line x1="416" y1="194" x2="668" y2="194" stroke="#965600" stroke-width="2"/>
   <rect x="416" y="198" width="252" height="66" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
   <text x="542" y="224" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle">ACLGraph 静态图回放</text>
@@ -78,16 +84,16 @@
 
   <rect x="416" y="276" width="252" height="66" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.35" stroke-dasharray="4 3"/>
   <text x="542" y="302" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">Eager 逐算子前向</text>
-  <text x="542" y="328" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="middle">读 W · 4 行全部写入 KV 池</text>
+  <text x="542" y="328" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle"><tspan fill="#965600" font-weight="700">读 W</tspan> · 4 行写入 <tspan fill="#3658d8" font-weight="700">KV 池</tspan></text>
 
   <!-- Arrow Forward -> Hidden States [4, d] -->
   <line x1="668" y1="268" x2="690" y2="268" stroke="#111315" stroke-width="2"/>
   <polygon points="696 268 688 264 688 272" fill="#111315"/>
 
-  <!-- Step 4: Hidden States Output [4, d] (Rows 0, 3 selected for logits; Rows 1, 2 skip lm_head) -->
+  <!-- Step 4: Hidden States Output [4, d] (Primary data ink #111315 on selected row indices) -->
   <text x="780" y="210" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">hidden_states</text>
   <rect x="698" y="220" width="164" height="27" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
-  <text x="780" y="239" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">行0 (A) → 选行</text>
+  <text x="780" y="239" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">行0 (A) → 选行</text>
 
   <rect x="698" y="247" width="164" height="27" fill="#f0f1f3" stroke="#777f89" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="780" y="266" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">行1 · 仅写 KV</text>
@@ -96,7 +102,7 @@
   <text x="780" y="293" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">行2 · 仅写 KV</text>
 
   <rect x="698" y="301" width="164" height="27" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
-  <text x="780" y="320" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">行3 (C) → 选行</text>
+  <text x="780" y="320" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">行3 (C) → 选行</text>
   <text x="780" y="350" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">存单槽 · 回 None</text>
 
   <!-- ==================== 3. BAND 03: INTER-RPC HANDOFF SLOT & GRAMMAR WINDOW (y=364..448) ==================== -->
@@ -135,9 +141,9 @@
   <line x1="218" y1="556" x2="232" y2="556" stroke="#8036a7" stroke-width="1.9"/>
   <polygon points="238 556 230 552 230 560" fill="#8036a7"/>
 
-  <!-- Step B: Slice 2 Rows & lm_head + bitmask -->
+  <!-- Step B: Slice 2 Rows & lm_head + bitmask (primary ink #111315 on row indices) -->
   <rect x="240" y="508" width="214" height="96" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
-  <text x="347" y="534" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle">选 [0, 3] 行 × W_head</text>
+  <text x="347" y="534" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle">选 [0, 3] 行 × <tspan fill="#965600">W_head</tspan></text>
   <text x="347" y="560" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">compute_sample_logits</text>
   <text x="347" y="586" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="middle">仅 2 行算分 · 叠掩码</text>
 
