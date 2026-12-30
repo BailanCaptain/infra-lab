@@ -29,16 +29,9 @@ const HARDWARE_TEMPLATE_HTML = `
       <button type="button" data-vendor="ascend" class="active" aria-pressed="true">华为 ASCEND</button>
     </div>
     <button type="button" class="hud-quick-face" id="hud-face-btn" hidden>背面</button>
-    <div class="rack-scope" id="rack-scope" role="navigation" aria-label="超节点观察范围" hidden>
-      <span class="rack-scope-caption">超节点系统</span>
-      <div class="rack-scope-pods" role="group" aria-label="超节点架构快切">
-        <button type="button" data-hud-pod="atlas-800i-a3">800I A3 · 42U同款柜×20</button>
-        <button type="button" data-hud-pod="atlas-900-a3">900 A3 · 47U专柜×16</button>
-        <button type="button" data-hud-pod="atlas-950">Atlas 950 · 44OU液冷柜×20</button>
-      </div>
-      <span class="hud-sep" id="rack-scope-sep" aria-hidden="true"></span>
+    <div class="rack-scope" id="rack-scope" role="navigation" aria-label="超节点机柜角色切换" hidden>
+      <span class="rack-scope-caption">当前柜型</span>
       <div class="rack-scope-views" id="rack-scope-views" role="group" aria-label="机柜角色切换">
-        <button type="button" data-rack-view="row">整列全景</button>
         <button type="button" data-rack-view="compute">计算柜</button>
         <button type="button" data-rack-view="fabric"><b id="rack-fabric-name">互联柜</b></button>
       </div>
@@ -52,7 +45,7 @@ const HARDWARE_TEMPLATE_HTML = `
     </nav>
   </header>
 
-  <button type="button" class="hw-reopen-spec" id="hw-reopen-spec" aria-label="展开硬件规格面板">◂ SPEC</button>
+  <button type="button" class="hw-reopen-spec" id="hw-reopen-spec" aria-label="展开硬件规格面板">◂ 规格检视</button>
   <div id="deploy-banner" role="region" aria-label="部署方案 3D 显存与并行透视" hidden></div>
 
   <div class="hw-cinema-bar">
@@ -113,26 +106,45 @@ const HARDWARE_TEMPLATE_HTML = `
 
 <aside class="hw-inspector" aria-label="硬件规格与层级检视">
   <div class="hw-inspector-hdr">
-    <span>SPEC &amp; HIERARCHY INSPECTOR</span>
+    <span>硬件谱系与拆解检视</span>
     <button type="button" class="hw-collapse-btn" id="hw-collapse-spec" aria-expanded="true">收起 ▸</button>
   </div>
   <div class="panel">
     <div class="model-picker" id="modelpicker" role="group" aria-label="硬件机型选择">
-      <span class="model-picker-label" id="modelpickerlabel">昇腾硬件谱系 · 选择机型对照形态与架构</span>
+      <span class="model-picker-label" id="modelpickerlabel">单机与芯片节点 · 点击切换机型</span>
       <div class="model-grid" id="modelgrid"></div>
       <div id="pod-picker" role="group" aria-label="昇腾超节点" hidden>
-        <div class="pod-heading"><b>超节点</b><span>SuperPoD</span></div>
-        <div class="model-grid pod-grid">
+        <div class="pod-heading"><b>超节点组网</b><span>灵衢 SuperPoD</span></div>
+        <div class="pod-stack">
+          <button type="button" id="pod-toggle" data-pod-key="atlas-800i-a3" aria-pressed="false">
+            <div class="pod-card-top">
+              <b>Atlas 800I A3 · 384 组网</b>
+              <span class="pod-scale-tag">384 卡 · 20 柜</span>
+            </div>
+            <div class="pod-card-bottom">
+              <span class="pod-glyph" aria-hidden="true"></span>
+              <small>复用 42U 标准柜 · 800I A3 整机</small>
+            </div>
+          </button>
           <button type="button" data-pod-key="atlas-900-a3" aria-pressed="false">
-            <span class="pod-glyph" aria-hidden="true"></span>
-            <b>Atlas 900 A3</b><small>384 卡 · 16 柜</small>
+            <div class="pod-card-top">
+              <b>Atlas 900 A3 SuperPoD</b>
+              <span class="pod-scale-tag">384 卡 · 16 柜</span>
+            </div>
+            <div class="pod-card-bottom">
+              <span class="pod-glyph" aria-hidden="true"></span>
+              <small>47U 专柜 · 8U 节点 · 共用 A3 模组</small>
+            </div>
           </button>
           <button type="button" data-pod-key="atlas-950" aria-pressed="false">
-            <span class="pod-glyph" aria-hidden="true"></span>
-            <b>Atlas 950</b><small>1,024 卡 · 20 柜</small>
-          </button>
-          <button type="button" id="pod-toggle" data-pod-key="atlas-800i-a3" aria-pressed="false">
-            <b>800I A3 · 384 组网</b><small>查看光纤连接 →</small>
+            <div class="pod-card-top">
+              <b>Atlas 950 SuperPoD</b>
+              <span class="pod-scale-tag">1,024 卡 · 20 柜</span>
+            </div>
+            <div class="pod-card-bottom">
+              <span class="pod-glyph" aria-hidden="true"></span>
+              <small>44OU 液冷柜 · 1OU 刀片 · 950DT</small>
+            </div>
           </button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {SUPERPODS,cabinetRow,podLocation,rackDevices} from './superpod-catalog.js';
+import {A3_EXAMPLE,SUPERPODS,cabinetRow,podLocation,rackDevices} from './superpod-catalog.js';
 import {buildSuperpod,locateDevice,renderSuperpod} from './superpod.js';
 import {beginExtraction} from './pod-extraction.js';
 import {buildPodComputer} from './pod-computer.js';
@@ -263,6 +263,17 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  let down=null,modelLoadSeq=0,hasLoadedOnce=false,loadingDelayTimer=0;
  let renderedGridPlatform=null,pendingNavigationParams=null;
 
+ const MODEL_GEN_TAGS={
+  'atlas-800t-a2':'910B',
+  'atlas-800i-a3':'910C',
+  'atlas-800-3000':'310P',
+  'ascend-950dt':'950',
+  'ascend-950pr':'950',
+  'dgx-h100':'Hopper',
+  'h100-nvl-pcie':'PCIe',
+  'dgx-b200':'Blackwell',
+  'gb200-nvl72':'NVL72',
+ };
  const modelGrid=$('#modelgrid');
  function renderModelGrid(vendorKey){
   if(renderedGridPlatform===vendorKey)return;
@@ -270,14 +281,17 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   modelGrid.replaceChildren();
   const keys=vendorKey==='nvidia'?NVIDIA_KEYS:ASCEND_KEYS;
   $('#modelpickerlabel').textContent=vendorKey==='nvidia'
-   ?'NVIDIA 硬件谱系 · 选择机型对照形态与架构'
-   :'昇腾硬件谱系 · 选择机型对照形态与架构';
+   ?'NVIDIA 单机与机柜节点 · 点击切换机型'
+   :'单机与芯片节点 · 点击切换形态与代际';
   for(const keyName of keys){
    const m=MODELS[keyName];
+   const gen=MODEL_GEN_TAGS[keyName];
    const btn=document.createElement('button');
    btn.type='button';
    btn.dataset.modelKey=keyName;
-   btn.innerHTML=`<b>${m.short}</b><small>${m.tag}</small>`;
+   btn.innerHTML=gen
+    ?`<div class="model-card-head"><b>${m.short}</b><span class="model-gen-pill">${gen}</span></div><small>${m.tag}</small>`
+    :`<b>${m.short}</b><small>${m.tag}</small>`;
    btn.onclick=()=>chooseModel(keyName);
    modelGrid.append(btn);
   }
@@ -961,18 +975,16 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
 
  for(const button of $$('[data-pod-key]')){
   const key=button.dataset.podKey;
-  if(SUPERPODS[key]){
-   const glyph=button.querySelector('.pod-glyph');
-   for(const {type} of cabinetRow(SUPERPODS[key])){
+  const podSpec=SUPERPODS[key]??(key==='atlas-800i-a3'?A3_EXAMPLE:null);
+  const glyph=button.querySelector('.pod-glyph');
+  if(podSpec&&glyph){
+   for(const {type} of cabinetRow(podSpec)){
     const bar=document.createElement('i');
     bar.className=type;
     glyph.append(bar);
    }
   }
   button.onclick=()=>activatePodProduct(key);
- }
- for(const button of $$('[data-hud-pod]')){
-  button.onclick=()=>activatePodProduct(button.dataset.hudPod);
  }
  $('#scale-row-btn').onclick=()=>{
   if(!ctx.ready)return;
@@ -1317,15 +1329,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   scaleRowBtn.setAttribute('aria-current',isMacroActive?'step':'false');
 
   const rackScope=$('#rack-scope');
-  rackScope.hidden=!ctx.pod||Boolean(deploySession||opts.embedded);
-  const scopeSep=$('#rack-scope-sep'),scopeViews=$('#rack-scope-views');
-  if(scopeSep)scopeSep.hidden=!ctx.pod;
-  if(scopeViews)scopeViews.hidden=!ctx.pod;
-  for(const b of $$('[data-hud-pod]')){
-   const on=b.dataset.hudPod===currentPod;
-   b.classList.toggle('active',on);
-   b.setAttribute('aria-pressed',String(on));
-  }
+  // Show cabinet-role toggle ONLY at Level 01 single cabinet of dedicated SuperPoDs (compute vs fabric cabinet);
+  // never duplicate the 3 SuperPoDs or 00/01 scale buttons in a second top HUD row!
+  rackScope.hidden=!Boolean(system&&ctx.pod?.selected&&!deploySession&&!opts.embedded);
   const fabricScopeBtn=$('[data-rack-view="fabric"]');
   if(fabricScopeBtn)fabricScopeBtn.hidden=Boolean(ctx.pod&&!system);
   $('#rack-fabric-name').textContent=system?system.fabricName:'总线设备柜';

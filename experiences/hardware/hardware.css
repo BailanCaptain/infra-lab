@@ -78,7 +78,7 @@ button:disabled {
   margin: 0;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 328px;
+  grid-template-columns: minmax(0, 1fr) 348px;
   grid-template-rows: minmax(0, 1fr);
   background: var(--bg-canvas);
   color: var(--ink-primary);
@@ -592,13 +592,34 @@ button.local-pin:focus-visible {
 }
 .model-grid button {
   text-align: left;
-  padding: 7px 8px;
-  border-radius: 4px;
+  padding: 6px 8px;
+  border-radius: 5px;
   border: 1px solid var(--hairline-strong);
   background: var(--bg-recess);
   transition:
     border-color 120ms ease,
     background 120ms ease;
+}
+.model-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.model-gen-pill {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font: 500 12px / 1.2 var(--mono);
+  letter-spacing: -0.02em;
+}
+.model-grid button.active .model-gen-pill {
+  border-color: color-mix(in srgb, var(--ink-primary) 38%, var(--hairline-strong));
+  color: var(--ink-primary);
 }
 .model-grid button:hover:not(.active) {
   border-color: var(--ink-secondary);
@@ -637,9 +658,9 @@ button.local-pin:focus-visible {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  margin: 11px 0 6px;
+  margin: 10px 0 6px;
   color: var(--ink-primary);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .pod-heading span {
   color: var(--ink-secondary);
@@ -651,41 +672,96 @@ button.local-pin:focus-visible {
   align-self: center;
   border-top: 1px solid var(--hairline);
 }
-.pod-grid button {
-  background: var(--bg-elevated);
-  border-color: var(--hairline-strong);
-}
-.pod-grid .pod-glyph {
+.pod-stack {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pod-stack button {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    box-shadow 120ms ease;
+}
+.pod-stack button:hover:not(.active) {
+  border-color: var(--ink-secondary);
+  background: var(--bg-sheet);
+}
+.pod-stack button.active {
+  border-color: var(--ink-primary);
+  background: color-mix(in srgb, var(--ch-token) 8%, var(--bg-elevated));
+  box-shadow: inset 0 0 0 1px var(--ink-primary);
+}
+.pod-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.pod-card-top b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pod-scale-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-recess);
+  border: 1px solid var(--hairline-strong);
+  font: 500 12px / 1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+.pod-stack button.active .pod-scale-tag {
+  color: var(--ink-primary);
+  border-color: color-mix(in srgb, var(--ch-token) 45%, var(--hairline-strong));
+}
+.pod-card-bottom {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.pod-stack .pod-glyph {
+  flex: none;
+  display: inline-flex;
   align-items: stretch;
-  width: max-content;
-  height: 14px;
+  height: 10px;
   gap: 1px;
-  margin-bottom: 6px;
 }
 .pod-glyph i {
-  width: 4px;
-  background: var(--ink-secondary);
+  width: 2.5px;
+  background: color-mix(in srgb, var(--ink-secondary) 72%, transparent);
   border-radius: 1px;
 }
 .pod-glyph .fabric {
   background: var(--ch-token);
 }
-.pod-grid button.active {
-  background: color-mix(in srgb, var(--ch-token) 7%, var(--bg-elevated));
-}
-.pod-grid button.active .pod-glyph i:not(.fabric) {
+.pod-stack button.active .pod-glyph i:not(.fabric) {
   background: var(--ink-primary);
 }
-#pod-toggle {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-#pod-toggle small {
-  margin: 0;
+.pod-card-bottom small {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hw-root[data-pod] .actions {
   order: 3;
@@ -858,6 +934,17 @@ button.local-pin:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.arch-stepper.is-compact-scale {
+  gap: 3px;
+}
+.arch-stepper.is-compact-scale .arch-step-row {
+  padding: 4px 8px;
+}
+.arch-stepper.is-compact-scale .arch-step-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .arch-step-row {
   --dot: var(--ink-tertiary);
@@ -1089,14 +1176,11 @@ button.local-pin:focus-visible {
   white-space: nowrap;
 }
 .rack-scope:not([hidden]) {
-  flex: 1 0 100%;
-  width: 100%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  border-top: 1px solid var(--hairline-strong);
-  padding: 5px 2px 1px;
+  gap: 5px;
+  padding-left: 6px;
+  border-left: 1px solid var(--hairline-strong);
 }
 .rack-scope-caption {
   font: 600 12px / 1 var(--mono);

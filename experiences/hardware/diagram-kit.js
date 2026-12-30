@@ -16,18 +16,19 @@ export function drawDiagram(host, { title, note, nodes, selected, onPick }) {
   if (!host) return;
   host.replaceChildren();
 
+  const isScaleIndex = nodes.some((n) => typeof n.code === 'string' && /^\d{2}$/.test(n.code));
   const heading = document.createElement('div');
   heading.className = 'diagram-heading';
   const headingText = document.createElement('span');
-  headingText.textContent = title || 'ARCHITECTURAL HIERARCHY';
+  headingText.textContent = title || '硬件拆解层级';
   const countTag = document.createElement('span');
   countTag.className = 'diagram-count';
-  countTag.textContent = `${nodes.length} NODES`;
+  countTag.textContent = isScaleIndex ? `${nodes.length} 级直达` : `${nodes.length} 项部件`;
   heading.append(headingText, countTag);
   host.append(heading);
 
   const list = document.createElement('div');
-  list.className = 'arch-stepper';
+  list.className = isScaleIndex ? 'arch-stepper is-compact-scale' : 'arch-stepper';
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', title || '硬件层级结构');
 
