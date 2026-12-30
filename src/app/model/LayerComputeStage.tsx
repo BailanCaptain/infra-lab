@@ -1,6 +1,8 @@
 import {
+  Fragment,
   forwardRef,
   memo,
+  type ReactNode,
   useEffect,
   useId,
   useImperativeHandle,
@@ -94,6 +96,29 @@ function packetStyle(role: MatrixRole): {
 
 function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
+}
+
+/** Replaces Unicode subscript `Pᵣ` (`U+1D63`) with crisp ASCII `P_r` for SVG `<text>` / `title` tooltips. */
+function stripUnicodePr(raw: string): string {
+  return raw.replaceAll("P\u1d63", "P_r");
+}
+
+/** Renders `"Pᵣ"` (`U+1D63`) in HTML strings as real `<span class="mx-sub-sym">P<sub>r</sub></span>`. */
+function renderWithHtmlPr(raw: string): ReactNode {
+  if (!raw.includes("P\u1d63")) return raw;
+  const parts = raw.split("P\u1d63");
+  return parts.map((part, idx) =>
+    idx === 0 ? (
+      part
+    ) : (
+      <Fragment key={`pr-${String(idx)}`}>
+        <span className="mx-sub-sym">
+          P<sub>r</sub>
+        </span>
+        {part}
+      </Fragment>
+    ),
+  );
 }
 
 /**
@@ -421,7 +446,7 @@ export const LayerComputeStage = memo(
               data-unit={s.unit}
               data-comm={s.isCommStep || undefined}
               data-done={s.stepIndex < safeIdx || undefined}
-              title={`${s.stepIndex + 1}. ${s.name} · ${s.localOutputShape}`}
+              title={`${s.stepIndex + 1}. ${s.name} · ${stripUnicodePr(s.localOutputShape)}`}
               onClick={() => onSelectStep(s.stepIndex)}
             >
               <span className="mx-step-num">{String(s.stepIndex + 1).padStart(2, "0")}</span>
@@ -614,8 +639,8 @@ export const LayerComputeStage = memo(
                 className="mx-svg-mono"
                 fontSize={14}
               >
-                <title>{step.localInputShape}</title>
-                {fitSvgLabel(step.localInputShape, LEFT_W - 4)}
+                <title>{stripUnicodePr(step.localInputShape)}</title>
+                {fitSvgLabel(stripUnicodePr(step.localInputShape), LEFT_W - 4)}
               </text>
               <text
                 x={LEFT_X + LEFT_W * 0.5}
@@ -867,7 +892,7 @@ export const LayerComputeStage = memo(
                                   x={outX + outW * 0.5}
                                   y={ly + lh - 12}
                                   textAnchor="middle"
-                                  className="mx-svg-mono"
+                                  className="mx-svg-ink"
                                   fontSize={14}
                                 >
                                   E{lane.expertRange.start}–{lane.expertRange.end} ·{" "}
@@ -890,14 +915,14 @@ export const LayerComputeStage = memo(
                               {lh >= 72
                                 ? isPartial
                                   ? `局部和 P${lane.rankIndex}`
-                                  : lane.sliceLabel
-                                : lane.outputLabel}
+                                  : stripUnicodePr(lane.sliceLabel)
+                                : stripUnicodePr(lane.outputLabel)}
                             </title>
                             {lh >= 72
                               ? isPartial
                                 ? `局部和 P${lane.rankIndex}`
-                                : fitSvgLabel(lane.sliceLabel, outW, 8.6)
-                              : fitSvgLabel(lane.outputLabel, outW, 8.2)}
+                                : fitSvgLabel(stripUnicodePr(lane.sliceLabel), outW, 8.6)
+                              : fitSvgLabel(stripUnicodePr(lane.outputLabel), outW, 8.2)}
                           </text>
                           {lh >= 72 && (
                             <text
@@ -907,8 +932,8 @@ export const LayerComputeStage = memo(
                               className="mx-svg-mono"
                               fontSize={14}
                             >
-                              <title>{lane.outputLabel}</title>
-                              {fitSvgLabel(lane.outputLabel, outW, 8.2)}
+                              <title>{stripUnicodePr(lane.outputLabel)}</title>
+                              {fitSvgLabel(stripUnicodePr(lane.outputLabel), outW, 8.2)}
                             </text>
                           )}
                         </>
@@ -1057,7 +1082,7 @@ export const LayerComputeStage = memo(
                 x={RIGHT_X + RIGHT_W * 0.5}
                 y={tankTop + tankH + 20}
                 textAnchor="middle"
-                className="mx-svg-mono"
+                className="mx-svg-ink"
                 fontSize={14}
               >
                 {fmtBytes(step.residentBytesPerRank)}/卡
@@ -1175,11 +1200,11 @@ export const LayerComputeStage = memo(
             <span className="mx-bottleneck-chip" data-bottleneck={step.bottleneck}>
               {step.comm === "h2d_gather" ? "Host→NPU 搬运受限" : BOTTLENECK_LABEL[step.bottleneck]}
             </span>
-            <p className="mx-telemetry-summary">{step.summary}</p>
+            <p className="mx-telemetry-summary">{renderWithHtmlPr(step.summary)}</p>
           </div>
           <div className="mx-telemetry-metrics">
             <span>
-              单卡输出 <code>{step.localOutputShape}</code>
+              单卡输出 <code>{renderWithHtmlPr(step.localOutputShape)}</code>
             </span>
             <span>
               权重读 <code>{fmtBytes(step.weightReadBytes)}</code>
@@ -1200,13 +1225,11 @@ export const LayerComputeStage = memo(
             {step.commBytes > 0 && (
               <span className="mx-comm-stat">
                 {step.comm === "h2d_gather" ? "Host → NPU (PCIe/HCCS)" : "HCCL 通信"}{" "}
-                <code>
-                  {fmtBytes(step.commBytes)}
-                  {step.comm === "h2d_gather" ? "" : "/卡"}
-                </code>
+                <code>{fmtBytes(step.commBytes)}</code>
+                {step.comm === "h2d_gather" ? "" : "/卡"}
               </span>
             )}
-            <span className="mx-shard-note">{step.shardNote}</span>
+            <span className="mx-shard-note">{renderWithHtmlPr(step.shardNote)}</span>
           </div>
           <div className="mx-role-legend">
             <span>

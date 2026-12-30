@@ -8,11 +8,13 @@ import {
 import { catalog, describeModel, getCatalogModel } from "../../sim/modelspec/catalog";
 import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
 import { buildLayerGraph } from "../../sim/modelspec/graph";
+import { buildLayerExecution } from "../../sim/modelspec/layerExecution";
 import {
   buildBuiltinCatalogWorkbenchHandoff,
   MAX_CATALOG_WORLD_SIZE,
   resolveCatalogDeployPlan,
 } from "./catalogPlanLite";
+import { LayerComputeStage } from "./LayerComputeStage";
 import { convTapGrouping, overviewConvGrouping, routeSlotGrouping } from "./layerIdentity";
 import ModelScene from "./ModelScene";
 import {
@@ -220,6 +222,32 @@ describe("Silicon Monograph 2D Quantitative Model Blueprint (modelBlueprint & Mo
     expect(layerHtml).toContain("P<sub>r</sub>");
     expect(layerHtml).not.toContain("\u1d63");
     expect(layerHtml).not.toContain("<canvas");
+
+    // LayerComputeStage on TP=4 row-parallel + AllReduce steps renders crisp SVG P_r & HTML P<sub>r</sub> with zero U+1D63
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const tp4Exec = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "prefill",
+      prefillTokens: 32,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+    });
+    for (const step of tp4Exec.steps.filter((s) => s.outputRole === "partial" || s.comm === "allreduce")) {
+      const computeHtml = renderToStaticMarkup(
+        createElement(LayerComputeStage, {
+          plan: tp4Exec,
+          stepIndex: step.stepIndex,
+          initialFraction: 0.6,
+          inspectedRank: 0,
+          onSelectStep: () => {},
+        }),
+      );
+      expect(computeHtml).not.toContain("\u1d63");
+      expect(computeHtml).toContain("P<sub>r</sub>");
+    }
 
     // Slot grouping helper conservation
     expect(routeSlotGrouping(17).groupCounts.reduce((a, b) => a + b, 0)).toBe(17);

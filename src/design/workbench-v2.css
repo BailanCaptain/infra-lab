@@ -592,7 +592,7 @@
   justify-content: center;
   white-space: nowrap;
 }
-.wb2-tree-ep-btn {
+.wb2 .wb2-tree-ep-btn {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -600,7 +600,7 @@
 .wb2-tree-ranks-chip {
   font-weight: 500;
 }
-.wb2-tree-ep-btn[aria-pressed="true"] {
+.wb2 .wb2-tree-ep-btn[aria-pressed="true"] {
   background: var(--wb-sand-soft);
   border-color: var(--wb-selection);
   color: var(--wb-sand-strong);

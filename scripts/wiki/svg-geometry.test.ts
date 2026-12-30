@@ -26,6 +26,7 @@ describe("wiki-svg-geometry dual-theme (Porcelain + Basalt) pixel-contrast gate"
     // CJK sans families must precede Consolas/Menlo in --journey-font-mono so Windows monospace never hijacks symbols/arrows
     const monoMatch = html.match(/--journey-font-mono:\s*([^;]+);/);
     expect(monoMatch).not.toBeNull();
+    expect(monoMatch![1]!.indexOf('"Noto Sans SC"')).toBeGreaterThanOrEqual(0);
     expect(monoMatch![1]!.indexOf('"Noto Sans SC"')).toBeLessThan(monoMatch![1]!.indexOf('"Consolas"'));
 
     const js = buildObsidianRuntimeScript(repoRoot);

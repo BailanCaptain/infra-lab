@@ -252,7 +252,7 @@ describe("Phase 3 Slice D — write-phase outgoing state & 3D maquette geometry"
       const sub12 = matches.map((m) => Number(m[1])).filter((px) => px > 0 && px < 12);
       expect(sub12, `${file} has sub-12px font rules: ${sub12.join(", ")}`).toEqual([]);
     }
-    for (const relPath of ["tensors.css", "../../design/workbench-v2.css"]) {
+    for (const relPath of ["tensors.css", "structure.css", "../../design/workbench-v2.css"]) {
       const css = readFileSync(resolve(here, relPath), "utf8");
       const fractionalWeights = [
         ...css.matchAll(/\bfont-weight\s*:\s*(\d{3})\b/g),
