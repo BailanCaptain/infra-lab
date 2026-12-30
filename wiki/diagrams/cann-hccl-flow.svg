@@ -1,106 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 580" width="880" height="580" role="img" aria-label="CANN 与 HCCL 四层调用链、通信域与物理链路蓝图（880×580 Silicon Monograph v2）：第 1 层 vLLM / vllm-ascend 展示启动期选 hccl 建组（TP/PP/DP/EP/CP 与宿主机 Gloo）、昇腾扩展域（edp/kvpp/mc2/_ETP 及 MRV2 pp_broadcast）与前向触发（如 Qwen3-8B TP=2 RowParallelLinear 输出 [T, 4096] BF16 部分和）；第 2 层 PyTorch / torch_npu 区分设备通信器（All-Reduce、All-Gather、变长 All-to-All）与 CPU Gloo 控制面隔离；第 3 层 CANN / HCCL 展示 HCCL_OP_EXPANSION_MODE 算子展开路径（AIV/AI_CPU/HOST/CCU_SCHED）、MC2 通算融合与 HIXL 端点传输及三层超时守卫；第 4 层下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB 物理互联平面。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 580" width="880" height="580" role="img" aria-label="CANN 与 HCCL 四层调用链、通信域与物理链路蓝图（880×580）：第 1 层 vLLM/vllm-ascend 区分启动建组、常规集合部分和 P_r（RowParallelLinear）与融合/直连入口；第 2 层 PyTorch/torch_npu 隔离双平面 STATE（HCCL 与 Gloo）、常规设备通信器与绕过 torch.distributed 的独立通道；第 3 层 CANN/HCCL 分流算子展开（HCCL_OP_EXPANSION_MODE）与 MC2/HIXL 及三层超时守卫；第 4 层下沉 HCCS/UB、RoCEv2 与 950DT UB（urma_admin / urma_ping）。" font-family="var(--font-sans)">
   <title>昇腾 HCCL 通信底座全景：多通信域初始化、算子展开模式与机内/跨机链路（v0.34.0 主基线）</title>
-  <desc>四层架构蓝图：展示 vLLM / vllm-ascend 启动期建组与前向 RowParallelLinear 触发（如单机 Qwen3-8B TP=2 All-Reduce）、PyTorch / torch_npu 设备通信器与 Gloo 控制面隔离、CANN Runtime &amp; HCCL 算子展开分流（AIV/AI_CPU/HOST/CCU_SCHED）、MC2/HIXL 及三层超时守卫，最终下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB 物理平面。</desc>
+  <desc>四层架构蓝图：展示 vLLM / vllm-ascend 启动建组与扩展域、前向 RowParallelLinear 部分和 P_r（如 Qwen3-8B TP=2 All-Reduce）经 PyTorch / torch_npu 设备通信器走 HCCL_OP_EXPANSION_MODE 算子展开（AIV/AI_CPU/HOST/CCU_SCHED），以及 MC2 通算融合与 HIXL 端点直传独立于 torch.distributed 的专用调用路径，配合三层超时守卫下沉机内 HCCS/UB、跨机 RoCEv2 与 950DT UB（urma_admin / urma_ping）。</desc>
 
   <!-- ==================== 0. HEADER ==================== -->
   <text x="18" y="29" font-size="17" fill="#111315" font-weight="700" text-anchor="start">CANN 与 HCCL 四层调用链、通信域与物理链路</text>
-  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">v0.34.0 · 逻辑域与物理链路解耦</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">v0.34.0 · 逻辑域与物理链路解耦</text>
   <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.2"/>
 
-  <!-- ==================== LAYER 1: vLLM / vllm-ascend (y=56..148) ==================== -->
+  <!-- ==================== LAYER 1: vLLM / vllm-ascend (y=56..146) ==================== -->
   <line x1="20" y1="60" x2="20" y2="144" stroke="#111315" stroke-width="3"/>
   <text x="30" y="79" font-size="15" fill="#111315" font-weight="700" text-anchor="start">01 框架层</text>
-  <text x="30" y="104" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">vLLM /</text>
-  <text x="30" y="126" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">vllm-ascend</text>
+  <text x="30" y="104" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">vLLM /</text>
+  <text x="30" y="126" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">vllm-ascend</text>
 
-  <!-- L1 Card A: Startup Group Init -->
-  <rect x="148" y="58" width="222" height="88" rx="5" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.35"/>
-  <text x="162" y="81" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">① 启动建组初始化</text>
-  <text x="162" y="104" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">worker.py → hccl</text>
-  <text x="162" y="128" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">TP/PP/DP/EP + Gloo</text>
+  <!-- L1 Card A: Startup Group Init & Ascend Domains (x=148..388, w=240) -->
+  <rect x="148" y="58" width="240" height="88" rx="5" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.35"/>
+  <text x="162" y="81" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">① 启动建组与扩展域</text>
+  <text x="162" y="104" font-size="14.3" fill="#3658d8" font-weight="500" text-anchor="start" font-family="var(--font-mono)">worker.py → hccl</text>
+  <text x="162" y="128" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">TP/PP/DP/EP · edp/kvpp</text>
 
-  <line x1="370" y1="102" x2="388" y2="102" stroke="#111315" stroke-width="1.9"/>
-  <polygon points="394 102 386 98 386 106" fill="#111315"/>
+  <!-- L1 Card B: Forward Partial Sum P_r (DESIGN.md §1.1 slate dashed) (x=408..648, w=240) -->
+  <rect x="408" y="58" width="240" height="88" rx="5" fill="#f0f1f3" stroke="#596577" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="422" y="81" font-size="14.5" fill="#596577" font-weight="700" text-anchor="start">② 常规集合（例 TP=2）</text>
+  <text x="422" y="104" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">RowParallelLinear</text>
+  <text x="422" y="128" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">部分和 P_r [T,4096] BF16</text>
 
-  <!-- L1 Card B: Ascend Extended Domains -->
-  <rect x="396" y="58" width="222" height="88" rx="5" fill="#fcfbf9" stroke="#4e555e" stroke-width="1.35"/>
-  <text x="410" y="81" font-size="14.5" fill="#111315" font-weight="700" text-anchor="start">② 昇腾扩展通信域</text>
-  <text x="410" y="104" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">edp/kvpp/mc2/_ETP</text>
-  <text x="410" y="128" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">MRV2 配 pp_broadcast</text>
+  <!-- L1 Card C: Independent MC2 / HIXL Entry (x=668..862, w=194) -->
+  <rect x="668" y="58" width="194" height="88" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
+  <text x="682" y="81" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="start">③ 融合 / 直连入口</text>
+  <text x="682" y="104" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">MoE 派发与 PD 搬运</text>
+  <text x="682" y="128" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">独立专用接口</text>
 
-  <line x1="618" y1="102" x2="636" y2="102" stroke="#111315" stroke-width="1.9"/>
-  <polygon points="642 102 634 98 634 106" fill="#111315"/>
+  <!-- Connectors L1 -> L2 (3 cleanly separated vertical lanes, zero crossings) -->
+  <line x1="258" y1="146" x2="258" y2="170" stroke="#08786f" stroke-width="2"/>
+  <polygon points="258 176 254 168 262 168" fill="#08786f"/>
+  <text x="270" y="166" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">注册常驻域</text>
 
-  <!-- L1 Card C: Forward Call Example (Qwen3-8B TP=2) -->
-  <rect x="644" y="58" width="218" height="88" rx="5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.5"/>
-  <text x="658" y="81" font-size="14.5" fill="#a63860" font-weight="700" text-anchor="start">③ 前向调用（TP=2）</text>
-  <text x="658" y="104" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">RowParallelLinear</text>
-  <text x="658" y="128" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">部分和 [T,4096] BF16</text>
+  <line x1="528" y1="146" x2="528" y2="170" stroke="#8036a7" stroke-width="2"/>
+  <polygon points="528 176 524 168 532 168" fill="#8036a7"/>
+  <text x="540" y="166" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">提交归约</text>
 
-  <!-- Connectors L1 -> L2 (semantically grounded: ①/② register STATE left; ③ submits to device communicator right) -->
-  <line x1="316" y1="146" x2="316" y2="170" stroke="#08786f" stroke-width="2"/>
-  <polygon points="316 176 312 168 320 168" fill="#08786f"/>
-  <text x="328" y="166" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">启动注册常驻域</text>
-
-  <line x1="704" y1="146" x2="704" y2="170" stroke="#3658d8" stroke-width="2"/>
-  <polygon points="704 176 700 168 708 168" fill="#3658d8"/>
-  <text x="716" y="166" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">按通信组提交</text>
+  <line x1="765" y1="146" x2="765" y2="170" stroke="#8036a7" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="765 176 761 168 769 168" fill="#8036a7"/>
+  <text x="777" y="166" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">独立调用</text>
 
   <!-- ==================== LAYER 2: PyTorch / torch_npu (y=178..266) ==================== -->
   <line x1="20" y1="180" x2="20" y2="262" stroke="#3658d8" stroke-width="3"/>
   <text x="30" y="199" font-size="15" fill="#3658d8" font-weight="700" text-anchor="start">02 适配层</text>
-  <text x="30" y="224" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">PyTorch /</text>
-  <text x="30" y="246" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">torch_npu</text>
+  <text x="30" y="224" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">PyTorch /</text>
+  <text x="30" y="246" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">torch_npu</text>
 
-  <!-- L2 Card A (Left): State Isolation -->
-  <rect x="148" y="178" width="330" height="88" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
-  <text x="162" y="201" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="start">双平面 STATE · 设备域 vs CPU Gloo</text>
-  <text x="162" y="225" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">HCCL 域：承接设备张量与通信缓冲</text>
-  <text x="162" y="249" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">Gloo 组：宿主机同步请求与暂停标志</text>
+  <!-- L2 Card A (Left): State Isolation (x=148..366, w=218) -->
+  <rect x="148" y="178" width="218" height="88" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
+  <text x="160" y="201" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="start">双平面 STATE</text>
+  <text x="160" y="225" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">HCCL：设备域与缓冲</text>
+  <text x="160" y="249" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">Gloo：主机控制标志</text>
 
-  <!-- Bidirectional Query Arrow between Device Communicator and STATE -->
-  <line x1="480" y1="222" x2="508" y2="222" stroke="#08786f" stroke-width="1.9"/>
-  <polygon points="478 222 486 218 486 226" fill="#08786f"/>
-  <polygon points="510 222 502 218 502 226" fill="#08786f"/>
+  <!-- Bidirectional Query Arrow between STATE and Device Communicator -->
+  <line x1="368" y1="222" x2="394" y2="222" stroke="#08786f" stroke-width="1.9"/>
+  <polygon points="366 222 374 218 374 226" fill="#08786f"/>
+  <polygon points="396 222 388 218 388 226" fill="#08786f"/>
 
-  <!-- L2 Card B (Right): Device Communicator -->
-  <rect x="512" y="178" width="350" height="88" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="526" y="201" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="start">设备通信器 · torch.distributed (hccl)</text>
-  <text x="526" y="225" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">All-Reduce / All-Gather / 变长 All-to-All</text>
-  <text x="526" y="249" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">W8A8 TP 仍传 BF16；MoE 派发传 INT8+缩放</text>
+  <!-- L2 Card B (Middle): Standard Device Communicator (plum comm per DESIGN.md §1.1) (x=398..662, w=264) -->
+  <rect x="398" y="178" width="264" height="88" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
+  <text x="410" y="201" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">设备通信器 · torch.distributed</text>
+  <text x="410" y="225" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">All-Reduce / Gather / All-to-All</text>
+  <text x="410" y="249" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">W8A8 TP 仍传 BF16（2 B）</text>
 
-  <!-- Connectors L2 -> L3 (Device Communicator branches cleanly to Expansion Mode & MC2/HIXL) -->
-  <path d="M688 266 V279 H324 V290" fill="none" stroke="#965600" stroke-width="2"/>
+  <!-- L2 Card C (Right): Independent MC2 / HIXL Bypass (x=678..862, w=184) -->
+  <rect x="678" y="178" width="184" height="88" rx="5" fill="#fcfbf9" stroke="#8036a7" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="690" y="201" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">绕过 torch.distributed</text>
+  <text x="690" y="225" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">MC2 原生融合算子</text>
+  <text x="690" y="249" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">HIXL 端点直传库</text>
+
+  <!-- Connectors L2 -> L3 (strictly decoupled: torch.distributed -> Expansion Mode; Bypass -> MC2 & HIXL) -->
+  <path d="M528 266 V279 H324 V290" fill="none" stroke="#965600" stroke-width="2"/>
   <polygon points="324 296 320 288 328 288" fill="#965600"/>
-  <line x1="688" y1="279" x2="688" y2="290" stroke="#8036a7" stroke-width="2"/>
-  <circle cx="688" cy="279" r="3" fill="#3658d8"/>
-  <polygon points="688 296 684 288 692 288" fill="#8036a7"/>
-  <text x="158" y="286" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">按环境变量展开任务</text>
-  <text x="700" y="286" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">通算融合与点对点</text>
+  <text x="158" y="286" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">常规集合按模式展开</text>
+
+  <line x1="765" y1="266" x2="765" y2="290" stroke="#8036a7" stroke-width="2" stroke-dasharray="4 3"/>
+  <polygon points="765 296 761 288 769 288" fill="#8036a7"/>
+  <text x="752" y="286" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="end">独立融合 / 直连通道</text>
 
   <!-- ==================== LAYER 3: CANN Runtime & HCCL (y=298..434) ==================== -->
   <line x1="20" y1="300" x2="20" y2="430" stroke="#965600" stroke-width="3"/>
   <text x="30" y="320" font-size="15" fill="#965600" font-weight="700" text-anchor="start">03 通信库</text>
-  <text x="30" y="345" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">CANN /</text>
-  <text x="30" y="367" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">HCCL /</text>
-  <text x="30" y="389" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">HIXL</text>
+  <text x="30" y="345" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">CANN /</text>
+  <text x="30" y="367" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">HCCL /</text>
+  <text x="30" y="389" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">HIXL</text>
 
-  <!-- L3 Card A: Expansion Mode -->
+  <!-- L3 Card A: Expansion Mode (x=148..500, w=352) -->
   <rect x="148" y="298" width="352" height="88" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
-  <text x="162" y="321" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">HCCL_OP_EXPANSION_MODE 展开</text>
-  <text x="162" y="345" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">AIV 向量核 · AI_CPU 默认 · HOST 主机</text>
-  <text x="162" y="369" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">CCU_SCHED：切 mm_rs 为 comm_mode=ccu</text>
+  <text x="162" y="321" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">HCCL_OP_EXPANSION_MODE 展开</text>
+  <text x="162" y="345" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">AIV 向量核 · AI_CPU 默认 · HOST 主机</text>
+  <text x="162" y="369" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">CCU_SCHED：切 mm_rs 为 comm_mode=ccu</text>
 
-  <!-- L3 Card B: MC2 & HIXL -->
+  <!-- L3 Card B: MC2 & HIXL (x=518..862, w=344) -->
   <rect x="518" y="298" width="344" height="88" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.45"/>
   <text x="532" y="321" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="start">MC2 通算融合与 HIXL 传输</text>
-  <text x="532" y="345" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">MC2 矩阵乘与归约分块重叠（受窗限）</text>
-  <text x="532" y="369" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">HIXL：PD/KV 池直传（9.2 自动端点）</text>
+  <text x="532" y="345" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">MC2/SP 派发传 INT8+缩放（受窗限）</text>
+  <text x="532" y="369" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">HIXL：PD/KV 池直传（9.2 自动端点）</text>
 
   <!-- L3 Timeout Guard Strip -->
   <rect x="148" y="396" width="714" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="162" y="419" font-size="14.3" fill="#8f3229" font-weight="700" text-anchor="start">三层超时守卫：</text>
-  <text x="270" y="419" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">CONNECT 建链 · EXEC 算子 · EVENT 事件（main 容错覆写后两项）</text>
+  <text x="270" y="419" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">CONNECT 建链 · EXEC 算子 · EVENT 事件（main 容错覆写后两项）</text>
 
   <!-- Connectors L3 -> L4 -->
   <line x1="260" y1="432" x2="260" y2="462" stroke="#8036a7" stroke-width="2.1"/>
@@ -113,24 +117,24 @@
   <!-- ==================== LAYER 4: PHYSICAL INTERCONNECT PLANE (y=470..566) ==================== -->
   <line x1="20" y1="472" x2="20" y2="558" stroke="#8036a7" stroke-width="3"/>
   <text x="30" y="492" font-size="15" fill="#8036a7" font-weight="700" text-anchor="start">04 物理链</text>
-  <text x="30" y="517" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">HCCS /</text>
-  <text x="30" y="539" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">RoCE / UB</text>
+  <text x="30" y="517" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">HCCS /</text>
+  <text x="30" y="539" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start" font-family="var(--font-mono)">RoCE / UB</text>
 
   <!-- L4 Card A: Intra-Node HCCS / UB -->
   <rect x="148" y="470" width="226" height="90" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
   <text x="261" y="495" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="middle">机内 HCCS / UB</text>
-  <text x="261" y="520" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">承接 TP 逐层 All-Reduce</text>
-  <text x="261" y="544" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">高带宽低时延片间互联</text>
+  <text x="261" y="520" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">承接 TP 逐层 All-Reduce</text>
+  <text x="261" y="544" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">高带宽低时延片间互联</text>
 
   <!-- L4 Card B: Inter-Node RoCEv2 -->
   <rect x="394" y="470" width="226" height="90" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
   <text x="507" y="495" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="middle">跨机 RoCEv2</text>
-  <text x="507" y="520" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">承接跨节点 DP / EP</text>
-  <text x="507" y="544" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">A2 用 hccn_tool 预检</text>
+  <text x="507" y="520" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">承接跨节点 DP / EP</text>
+  <text x="507" y="544" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">A2 用 hccn_tool 预检</text>
 
   <!-- L4 Card C: 950DT UB & A3 AI QoS -->
   <rect x="640" y="470" width="222" height="90" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
   <text x="751" y="495" font-size="14.5" fill="#8036a7" font-weight="700" text-anchor="middle">950DT UB / A3 QoS</text>
-  <text x="751" y="520" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">A3 另配交换机 VL 优先级</text>
-  <text x="751" y="544" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">urma_admin / ping</text>
+  <text x="751" y="520" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">A3 另配交换机 VL 优先级</text>
+  <text x="751" y="544" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">urma_admin / urma_ping</text>
 </svg>

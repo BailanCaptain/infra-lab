@@ -2,7 +2,7 @@ mode: native-svg
 id: ascend-fa-operator-routing
 caption: >-
   图中展示常见路径。密集注意力通常用 FIA，满足分页解码条件时可转 PA。训推一致 FA3 由 RL 配置选择，符合条件的草稿层和生态 FA3 另走独立分支。
-size: [880, 548]
+size: [880, 566]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L413-L512'
     symbols: [get_attn_backend_cls, _validate_fa3_backend, AscendFABackend, AscendAttentionBackend]

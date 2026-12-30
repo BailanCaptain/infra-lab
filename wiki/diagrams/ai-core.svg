@@ -1,58 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 588" width="880" height="588" role="img" aria-label="昇腾 AI Core 片上存储与计算流水、双缓冲重叠及 910B3 真机实测蓝图（880×588 Silicon Monograph v2）：第 1 区展示核外 HBM/GM 与 L2 经 MTE2、L1、MTE1、L0A/L0B、Cube、L0C、FixPipe 及 UB、Vector、MTE3 的完整数据通路，对比 910B 经 GM/L2 交接与昇腾 950 的 L0C 直通 UB；第 2 区展示 CopyIn、Compute、CopyOut 双缓冲 Ping-Pong 重叠（实测 MAC 95.4% + MTE2 82.4% = 177.8%）；第 3 区对照 910B3 上 Qwen3-8B [2048, 4096] BF16（320.19 µs）与 W8A8（292.45 µs）实测耗时及 3 步 Eager 中 144 次整池 Slice 占 62.22% 对 108 次 FIA（2.36 ms）反面实证。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 588" width="880" height="588" role="img" aria-label="昇腾 AI Core 片上存储与计算流水、双缓冲重叠及 910B3 真机实测蓝图（880×588 Silicon Monograph v2）：第 1 区展示核外 HBM/GM 与 L2 经 MTE2、L1、MTE1、L0A/L0B、Cube、L0C、FixPipe 及 UB、Vector、MTE3 的完整数据通路，对比 910B 经 GM/L2 交接与昇腾 950 的 L0C 直通 UB；第 2 区展示 CopyIn、Compute、CopyOut 双缓冲 Ping-Pong 重叠（实测 MAC 95.4% + MTE2 82.4% = 177.8%）；第 3 区对照 910B3 上 Qwen3-8B [2048, 4096] BF16（320.19 µs）与 W8A8（292.45 µs）实测耗时及 3 步 Eager 中 144 次整池 Slice 占 62.22% 对 108 次 FIA（2.36 ms）反面实证。" font-family="var(--font-sans)">
   <title>昇腾 AI Core 数据通路与 910B3 历史实测</title>
-  <desc>上图对照 910B 经 GM/L2 交接与 950 的 L0C→UB 直通，并展示 CopyIn / Compute / CopyOut 双缓冲流水重叠。下图为昇腾 910B3 历史实测基线，BF16 与 W8A8 全段分别为 320.19 µs 和 292.45 µs；三步 Eager 有 108 次 FIA（2.36 ms），两步解码的 144 次整池 Slice（92.31 ms）占算子时间 62.22%。</desc>
+  <desc>上图对照 910B 经 GM/L2 交接与 950 的 L0C→UB 直通（L0C 对 BF16 采用 FP32 累加、对 INT8 采用 INT32 累加），并展示 CopyIn / Compute / CopyOut 双缓冲流水重叠。下图为昇腾 910B3 历史实测基线，BF16 与 W8A8 全段分别为 320.19 µs 和 292.45 µs；三步 Eager 有 108 次 FIA（2.36 ms），两步解码的 144 次整池 Slice（92.31 ms）占算子时间 62.22%。</desc>
 
   <!-- ==================== 0. HEADER ==================== -->
   <text x="18" y="29" font-size="17" fill="#111315" font-weight="700" text-anchor="start">昇腾 AI Core 数据通路与 910B3 实测</text>
-  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">AIC : AIV = 1 : 2 · 910B3（20 AIC / 40 AIV）</text>
+  <text x="862" y="28" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">AIC : AIV = 1 : 2 · 910B3（20 AIC / 40 AIV）</text>
   <line x1="18" y1="42" x2="862" y2="42" stroke="#b9bec5" stroke-width="1.2"/>
 
   <!-- ==================== 1. MEMORY & COMPUTE PIPELINE (y=54..286) ==================== -->
   <text x="18" y="66" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 核内存储与计算通路</text>
-  <text x="862" y="66" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">琥珀 AIC 矩阵 · 青 AIV 向量 · 蓝 MTE 搬运 · 紫 950 直通</text>
+  <text x="862" y="66" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">琥珀 AIC 矩阵 · 青 AIV 向量 · 蓝 MTE 搬运 · 紫 950 直通</text>
 
   <!-- Left Territory: Off-Core HBM / GM & Shared L2 -->
   <rect x="18" y="80" width="128" height="196" rx="5" fill="#efece6" stroke="#4e555e" stroke-width="1.4"/>
-  <text x="82" y="102" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">HBM / GM</text>
-  <text x="82" y="123" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">权重 NZ 排布</text>
-  <text x="82" y="143" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">KV / 激活</text>
+  <text x="82" y="102" font-size="14.5" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">HBM / GM</text>
+  <text x="82" y="123" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">权重 NZ 排布</text>
+  <text x="82" y="143" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">KV / 激活</text>
   <line x1="28" y1="156" x2="136" y2="156" stroke="#b9bec5" stroke-width="1.1"/>
   <rect x="26" y="164" width="112" height="102" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.25" stroke-dasharray="4 3"/>
   <text x="82" y="186" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle">核外共享 L2</text>
-  <text x="82" y="208" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">910B 跨侧</text>
-  <text x="82" y="229" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">GM 中转区</text>
-  <text x="82" y="254" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">限单卡内</text>
+  <text x="82" y="208" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">910B 跨侧</text>
+  <text x="82" y="229" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">GM 中转区</text>
+  <text x="82" y="254" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">限单卡内</text>
 
   <!-- Upper Track: AIC Matrix Core (HBM -> MTE2 -> L1 -> MTE1 -> L0A/L0B -> Cube/L0C -> FixPipe) -->
   <line x1="146" y1="112" x2="198" y2="112" stroke="#3658d8" stroke-width="2.1"/>
   <polygon points="204 112 196 108 196 116" fill="#3658d8"/>
-  <text x="175" y="102" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">MTE2</text>
+  <text x="175" y="102" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">MTE2</text>
 
   <rect x="206" y="80" width="96" height="64" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="254" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle">L1 缓冲</text>
-  <text x="254" y="128" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">分块复用</text>
+  <text x="254" y="128" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">分块复用</text>
 
   <line x1="302" y1="112" x2="350" y2="112" stroke="#3658d8" stroke-width="2.1"/>
   <polygon points="356 112 348 108 348 116" fill="#3658d8"/>
-  <text x="329" y="102" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">MTE1</text>
+  <text x="329" y="102" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">MTE1</text>
 
   <rect x="358" y="80" width="120" height="64" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="418" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L0A / L0B</text>
-  <text x="418" y="128" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">16×16 NZ</text>
+  <text x="418" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L0A / L0B</text>
+  <text x="418" y="128" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">16×16 NZ</text>
 
   <line x1="478" y1="112" x2="496" y2="112" stroke="#965600" stroke-width="2.1"/>
   <polygon points="502 112 494 108 494 116" fill="#965600"/>
 
   <rect x="504" y="80" width="184" height="64" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.8"/>
-  <text x="596" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">Cube → L0C</text>
-  <text x="596" y="128" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">BF16/INT8 · FP32 累</text>
+  <text x="596" y="105" font-size="14.5" fill="#965600" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">Cube → L0C</text>
+  <text x="596" y="128" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">FP32 / INT32 累加</text>
 
   <line x1="688" y1="112" x2="706" y2="112" stroke="#965600" stroke-width="2.1"/>
   <polygon points="712 112 704 108 704 116" fill="#965600"/>
 
   <rect x="714" y="80" width="148" height="64" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="788" y="105" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FixPipe</text>
-  <text x="788" y="128" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">量化 / 排布写出</text>
+  <text x="788" y="105" font-size="14.5" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">FixPipe</text>
+  <text x="788" y="128" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">量化 / 排布写出</text>
 
   <!-- Inter-Core Handoff Corridor (y=144..210, strictly planar, zero crossings) -->
   <!-- 910B (A2/A3): FixPipe -> GM/L2 -->
@@ -68,15 +68,15 @@
   <!-- Lower Track: AIV Vector Core (HBM <-> MTE2/MTE3 <-> UB <-> Vector) -->
   <line x1="146" y1="230" x2="198" y2="230" stroke="#3658d8" stroke-width="2.1"/>
   <polygon points="204 230 196 226 196 234" fill="#3658d8"/>
-  <text x="175" y="222" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">MTE2</text>
+  <text x="175" y="222" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">MTE2</text>
 
   <line x1="204" y1="258" x2="152" y2="258" stroke="#08786f" stroke-width="2.1"/>
   <polygon points="146 258 154 254 154 262" fill="#08786f"/>
-  <text x="175" y="276" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">MTE3</text>
+  <text x="175" y="276" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">MTE3</text>
 
   <rect x="206" y="214" width="238" height="62" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.45"/>
   <text x="325" y="239" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">UB 统一片上缓冲</text>
-  <text x="325" y="262" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">TQue 双缓冲 · 950 2×256 KB</text>
+  <text x="325" y="262" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">TQue 双缓冲 · 950 2×256 KB</text>
 
   <line x1="446" y1="245" x2="492" y2="245" stroke="#08786f" stroke-width="2"/>
   <polygon points="444 245 452 241 452 249" fill="#08786f"/>
@@ -85,19 +85,19 @@
 
   <rect x="500" y="214" width="216" height="62" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.8"/>
   <text x="608" y="239" font-size="14.5" fill="#08786f" font-weight="700" text-anchor="middle">Vector 向量核（×2）</text>
-  <text x="608" y="262" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle">Norm · Softmax · 量化</text>
+  <text x="608" y="262" font-size="14.3" fill="#111315" font-weight="400" text-anchor="middle">Norm · Softmax · 量化</text>
 
   <rect x="730" y="214" width="132" height="62" rx="5" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.3"/>
   <text x="796" y="239" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">独立 Scalar</text>
-  <text x="796" y="262" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle">寻址与同步</text>
+  <text x="796" y="262" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">寻址与同步</text>
 
   <!-- ==================== 2. DOUBLE-BUFFER PING-PONG OVERLAP (y=292..416) ==================== -->
   <line x1="18" y1="292" x2="862" y2="292" stroke="#b9bec5" stroke-width="1.15"/>
   <text x="18" y="314" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">02 · 双缓冲（Ping-Pong）流水重叠</text>
-  <text x="862" y="314" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">910B3 MatMulV3：MAC 95.4% + MTE2 82.4% = 177.8%</text>
+  <text x="862" y="314" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">910B3 MatMulV3：MAC 95.4% + MTE2 82.4% = 177.8%</text>
 
   <!-- 5-Step Ping-Pong Grid (x=172..862 => 5 cols * 138px = 690px) -->
-  <g font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">
+  <g font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">
     <text x="241" y="335">T0</text>
     <text x="379" y="335">T1</text>
     <text x="517" y="335">T2</text>
@@ -149,25 +149,25 @@
   <!-- ==================== 3. 910B3 MEASURED BASELINE & ANTI-EXAMPLE (y=438..578) ==================== -->
   <line x1="18" y1="438" x2="862" y2="438" stroke="#b9bec5" stroke-width="1.15"/>
   <text x="18" y="460" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">03 · Ascend 910B3 历史实测（Qwen3-8B [2048, 4096]）</text>
-  <text x="862" y="460" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end">等比例耗时条 · 3 次采样均值</text>
+  <text x="862" y="460" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="end">等比例耗时条 · 3 次采样均值</text>
 
   <!-- Left Half: BF16 vs W8A8 (scale: 0.92 px/us -> 320.19 us = 295px) -->
-  <text x="18" y="497" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">BF16</text>
+  <text x="18" y="497" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">BF16</text>
   <rect x="74" y="478" width="58" height="28" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
-  <text x="103" y="497" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">63.6</text>
+  <text x="103" y="497" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">63.6</text>
   <rect x="132" y="478" width="236" height="28" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.3"/>
   <text x="250" y="497" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">MatMulV3 256.61 µs</text>
-  <text x="376" y="497" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">320.19 µs</text>
+  <text x="376" y="497" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">320.19 µs</text>
 
-  <text x="18" y="534" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W8A8</text>
+  <text x="18" y="534" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">W8A8</text>
   <rect x="74" y="515" width="60" height="28" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
-  <text x="104" y="534" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">65.0</text>
+  <text x="104" y="534" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">65.0</text>
   <rect x="134" y="515" width="29" height="28" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
   <rect x="163" y="515" width="180" height="28" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
   <text x="253" y="534" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">QuantBMM 195.61</text>
-  <text x="351" y="534" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">292.45 µs</text>
+  <text x="351" y="534" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">292.45 µs</text>
 
-  <text x="18" y="569" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">紫 DynQuant 31.8 µs · 提速 1.312× → 1.128× → 1.095×</text>
+  <text x="18" y="569" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">紫 DynQuant 31.8 µs · 提速 1.312× → 1.128× → 1.095×</text>
 
   <!-- Vertical Divider -->
   <line x1="482" y1="474" x2="482" y2="574" stroke="#b9bec5" stroke-width="1.2"/>
@@ -180,6 +180,6 @@
   <rect x="731" y="504" width="131" height="28" rx="4" fill="#efece6" stroke="#777f89" stroke-width="1.2"/>
   <text x="796.5" y="523" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="middle">其余含 FIA</text>
 
-  <text x="498" y="553" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">Slice 92.31 ms vs 108 次 FIA 仅 2.36 ms</text>
-  <text x="498" y="573" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">排布连续性与融合优先于单纯追峰值算力</text>
+  <text x="498" y="553" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">Slice 92.31 ms vs 108 次 FIA 仅 2.36 ms</text>
+  <text x="498" y="573" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">排布连续性与融合优先于单纯追峰值算力</text>
 </svg>
