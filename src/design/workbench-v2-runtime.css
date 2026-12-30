@@ -10,18 +10,6 @@
   font-size: var(--wb-text-body);
   min-height: 700px;
 }
-.wb2-live .wb2-brand > button {
-  max-width: 14vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-flex;
-  flex-wrap: nowrap;
-}
-.wb2-live .wb2-brand > button svg {
-  flex: none;
-  vertical-align: middle;
-}
 .wb2-plot svg path {
   fill: none;
 }
@@ -71,10 +59,9 @@
   gap: 0.6em;
 }
 .wb2-transport {
-  margin-left: auto;
   justify-content: end;
-  gap: clamp(6px, 1vw, 20px);
-  font-size: 1.08em;
+  gap: 8px;
+  font-size: var(--wb-text-control);
   font-weight: 550;
 }
 .wb2-transport output {
@@ -88,11 +75,10 @@
   height: 4px;
 }
 .wb2-transport button {
-  min-height: 30px;
-  min-width: 25px;
+  min-width: 30px;
 }
 .wb2-transport button:last-child {
-  min-width: 3em;
+  min-width: 4.2em;
 }
 .wb2 .wb2-plain {
   border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
@@ -103,30 +89,11 @@
   background: var(--wb-pane);
 }
 .wb2 .wb2-live-tools {
-  font-size: var(--wb-text-control);
-  gap: 10px;
+  position: relative;
+  gap: 8px;
 }
-.wb2-live-tools .wb2-plain {
-  padding: 5px 0.85em;
-}
-.wb2-live-tools > button:first-child {
-  background: transparent;
-}
-.wb2-summary.wb2-live-tools select {
-  border: 0;
-  padding-left: 1em;
-  background-image:
-    radial-gradient(circle at 2px 52%, currentColor 1.1px, transparent 1.5px),
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-size:
-    5px 100%,
-    4px 4px,
-    4px 4px;
-  background-position:
-    left center,
-    calc(100% - 6px) 52%,
-    calc(100% - 2px) 52%;
+.wb2-live-tools > .wb2-plain:not(:first-child, .wb2-plain + .wb2-plain) {
+  margin-left: auto;
 }
 .wb2-conserved {
   padding: 4px 9px;
@@ -1690,9 +1657,6 @@
     --wb-gap: 10px;
     font-size: clamp(12px, 0.85vw, 14px);
   }
-  .wb2-summary.wb2-live-tools select {
-    padding-left: 0.75em;
-  }
   .wb2 .wb2-live-tools {
     gap: 4px;
     font-size: var(--wb-text-micro);
@@ -1781,6 +1745,12 @@
 @media (max-width: 1280px) {
   .wb2-live .wb2-transport {
     gap: 5px;
+  }
+  .wb2-live-tools > .wb2-conserved {
+    flex: 1 1 180px;
+    white-space: normal;
+    text-wrap: balance;
+    text-align: center;
   }
   .wb2 .wb2-live-tools .wb2-plain {
     padding-inline: 0.4em;
@@ -2110,22 +2080,6 @@
   background: var(--wb-teal);
 }
 
-.wb2-live .wb2-bar nav {
-  position: static;
-  transform: none;
-  flex: none;
-  margin: 0 auto;
-}
-.wb2-live .wb2-transport {
-  margin-left: 0;
-}
-.wb2-live .wb2-runtime-picker {
-  width: 108px;
-  border: var(--wb-hair);
-  background: var(--wb-pane);
-  padding: 4px;
-  font-size: var(--wb-text-control);
-}
 .wb2 .wb2-evidence-cell {
   color: inherit;
   font: inherit;
@@ -2152,7 +2106,7 @@
 }
 @media (min-width: 1024px) and (max-width: 1340px) {
   .wb2-live .wb2-runtime-brand,
-  .wb2-live .wb2-brand small {
+  .wb2-live .wb2-brand .wb2-tool span {
     display: none;
   }
   .wb2-live .wb2-brand {

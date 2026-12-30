@@ -337,7 +337,8 @@ export function ModelParallelTree({
           <div className="wb2-tree-actions">
             <button
               type="button"
-              className="wb2-tree-action-btn"
+              className="wb2-tool"
+              aria-haspopup="dialog"
               data-testid="wb2-tree-open-settings"
               title="打开全部部署参数（含 S1–S5 基准场景、ModelSlim 检查点、PCP/DCP、批预算与网关策略）"
               onClick={() =>
@@ -352,7 +353,8 @@ export function ModelParallelTree({
             </button>
             <button
               type="button"
-              className="wb2-tree-action-btn"
+              className="wb2-tool"
+              aria-haspopup="dialog"
               data-testid="wb2-tree-open-script"
               title="导入或重新解析整套基线 vllm serve 启动脚本（覆盖当前草稿）、config.json 与真机遥测"
               onClick={() =>

@@ -33,6 +33,9 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(home).toContain('data-stage="deploy"');
     expect(home).toContain('data-testid="wb2-deployment"');
     expect(home).toContain('data-testid="wb25-workbench-bar"');
+    expect(home).toContain("异常档案");
+    expect(home).not.toContain("SuperNode 对比");
+    expect(home).toMatch(/wb2-load"[\s\S]*wb2-open-3d-hardware"[\s\S]*wb2-open-model-catalog"/);
     expect(home).toContain("01 物理部署");
     expect(home).toContain("02 运行与性能");
     expect(home).toContain('data-testid="wb2-ruler-prefill"');
@@ -61,6 +64,7 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(liveModern).toContain('data-testid="tools-workbench"');
     expect(liveModern).toContain('data-stage="live"');
     expect(liveModern).toContain('data-testid="wb2-runtime"');
+    expect(liveModern).not.toContain("SuperNode 对比");
 
     const liveModernPd = await renderWorkbench("http://localhost/tools?stage=live&topology=pd");
     expect(liveModernPd).toContain('data-stage="live"');
