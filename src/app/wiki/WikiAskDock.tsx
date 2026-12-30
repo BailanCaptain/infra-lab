@@ -90,6 +90,141 @@ export function shouldIgnoreSlashShortcut(target: EventTarget | null, hasModalOp
   return false;
 }
 
+export function resolveAskDockFocusOrigin<T>(trigger: T | null, yielding: boolean): T | null {
+  return yielding ? null : trigger;
+}
+
+export function blurFocusedElementInside(
+  container: { contains(node: unknown): boolean } | null,
+  activeElement: unknown,
+): boolean {
+  if (!container || !activeElement) return false;
+  const focusable = activeElement as { blur?: unknown };
+  if (typeof focusable.blur !== "function") return false;
+  if (!container.contains(activeElement)) return false;
+  (focusable as { blur(): void }).blur();
+  return true;
+}
+
+interface YieldObserverHost {
+  readonly bodyEl: Pick<Element, "querySelectorAll">;
+  readonly onYieldChange: (yielding: boolean) => void;
+  readonly getViewportHeight?: () => number;
+  readonly createIntersectionObserver?: (
+    callback: (entries: ReadonlyArray<{ target: Element; isIntersecting: boolean }>) => void,
+    options: IntersectionObserverInit,
+  ) => Pick<IntersectionObserver, "observe" | "unobserve" | "disconnect">;
+  readonly createMutationObserver?: (
+    callback: MutationCallback,
+  ) => Pick<MutationObserver, "observe" | "disconnect"> | null;
+  readonly addResizeListener?: (listener: () => void) => void;
+  readonly removeResizeListener?: (listener: () => void) => void;
+}
+
+export function attachYieldObserver({
+  bodyEl,
+  onYieldChange,
+  getViewportHeight = () => window.innerHeight,
+  createIntersectionObserver = (cb, opts) => new IntersectionObserver(cb, opts),
+  createMutationObserver = (cb) =>
+    typeof MutationObserver !== "undefined" ? new MutationObserver(cb) : null,
+  addResizeListener = (fn) => window.addEventListener("resize", fn, { passive: true }),
+  removeResizeListener = (fn) => window.removeEventListener("resize", fn),
+}: YieldObserverHost): () => void {
+  let observer: Pick<IntersectionObserver, "observe" | "unobserve" | "disconnect"> | null = null;
+  const observed = new Set<Element>();
+  const intersecting = new Set<Element>();
+  let currentTopInset = -1;
+
+  const createObserverForInset = (topInset: number) => {
+    observer?.disconnect();
+    intersecting.clear();
+    currentTopInset = topInset;
+    observer = createIntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            intersecting.add(entry.target);
+          } else {
+            intersecting.delete(entry.target);
+          }
+        }
+        onYieldChange(intersecting.size > 0);
+      },
+      { root: null, rootMargin: `-${topInset}px 0px 0px 0px`, threshold: 0 },
+    );
+    for (const el of [...observed]) {
+      if (!el.isConnected) {
+        observed.delete(el);
+        continue;
+      }
+      observer.observe(el);
+    }
+    if (observed.size === 0) {
+      onYieldChange(false);
+    }
+  };
+
+  const registerTargetsInSubtree = (node: Node) => {
+    if (node.nodeType !== 1) return;
+    const rootEl = node as Element;
+    if (rootEl.matches(YIELD_TARGET_SELECTOR) && !observed.has(rootEl)) {
+      observed.add(rootEl);
+      observer?.observe(rootEl);
+    }
+    for (const child of rootEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+      if (!observed.has(child)) {
+        observed.add(child);
+        observer?.observe(child);
+      }
+    }
+  };
+
+  for (const el of bodyEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+    observed.add(el);
+  }
+  createObserverForInset(Math.max(0, getViewportHeight() - 96));
+
+  const mutationObserver = createMutationObserver((records) => {
+    let hadRemovals = false;
+    for (const record of records) {
+      for (const added of record.addedNodes) {
+        registerTargetsInSubtree(added);
+      }
+      for (const removed of record.removedNodes) {
+        if (removed.nodeType === 1) hadRemovals = true;
+      }
+    }
+    if (hadRemovals && observed.size > 0) {
+      let intersectingChanged = false;
+      for (const tracked of [...observed]) {
+        if (!tracked.isConnected) {
+          observer?.unobserve(tracked);
+          observed.delete(tracked);
+          if (intersecting.delete(tracked)) intersectingChanged = true;
+        }
+      }
+      if (intersectingChanged) {
+        onYieldChange(intersecting.size > 0);
+      }
+    }
+  });
+  mutationObserver?.observe(bodyEl as unknown as Node, { childList: true, subtree: true });
+
+  const onResize = () => {
+    const nextTopInset = Math.max(0, getViewportHeight() - 96);
+    if (nextTopInset === currentTopInset) return;
+    createObserverForInset(nextTopInset);
+  };
+  addResizeListener(onResize);
+
+  return () => {
+    observer?.disconnect();
+    mutationObserver?.disconnect();
+    removeResizeListener(onResize);
+  };
+}
+
 export interface WikiAskDockProps {
   page: AskDockPage;
   hidden?: boolean | undefined;
@@ -111,10 +246,17 @@ export function WikiAskDock({
   onOpenChat,
   onOpenEvidence,
 }: WikiAskDockProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [yielding, setYielding] = useState(false);
   const offline = isOfflineAskMode(backendAvailable, readerMode);
   const example = useMemo(() => pickAskDockExample(page), [page]);
+
+  // Blur any focused control inside the dock when it yields or hides so focus never stays on a hidden control.
+  useEffect(() => {
+    if (!hidden && !yielding) return;
+    blurFocusedElementInside(wrapRef.current, document.activeElement);
+  }, [hidden, yielding]);
 
   // Global `/` shortcut on /wiki/* articles (guarded against editable fields, IME & open dialogs)
   useEffect(() => {
@@ -124,15 +266,16 @@ export function WikiAskDock({
       const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
       if (shouldIgnoreSlashShortcut(event.target, modalOpen)) return;
       event.preventDefault();
+      const focusOrigin = resolveAskDockFocusOrigin(triggerRef.current, yielding);
       if (offline) {
-        requestOpenQuickSearch({ origin: triggerRef.current });
+        requestOpenQuickSearch({ origin: focusOrigin });
       } else {
-        onOpenChat({ trigger: triggerRef.current });
+        onOpenChat({ trigger: focusOrigin });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hidden, offline, onOpenChat]);
+  }, [hidden, offline, onOpenChat, yielding]);
 
   // Yield smoothly whenever a 3D scene player, caliper specimen, or wiki diagram figure occupies
   // the bottom 96px viewport band. Maintains observed yield targets incrementally across DOM
@@ -144,100 +287,7 @@ export function WikiAskDock({
     }
     const bodyEl = bodyRef.current;
     if (!bodyEl || typeof IntersectionObserver === "undefined") return;
-
-    let observer: IntersectionObserver | null = null;
-    const observed = new Set<Element>();
-    const intersecting = new Set<Element>();
-    let currentTopInset = -1;
-
-    const createObserverForInset = (topInset: number) => {
-      observer?.disconnect();
-      intersecting.clear();
-      currentTopInset = topInset;
-      observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              intersecting.add(entry.target);
-            } else {
-              intersecting.delete(entry.target);
-            }
-          }
-          setYielding(intersecting.size > 0);
-        },
-        { root: null, rootMargin: `-${topInset}px 0px 0px 0px`, threshold: 0 },
-      );
-      for (const el of [...observed]) {
-        if (!el.isConnected) {
-          observed.delete(el);
-          continue;
-        }
-        observer.observe(el);
-      }
-      setYielding(false);
-    };
-
-    const registerTargetsInSubtree = (node: Node) => {
-      if (node.nodeType !== 1) return;
-      const rootEl = node as Element;
-      if (rootEl.matches(YIELD_TARGET_SELECTOR) && !observed.has(rootEl)) {
-        observed.add(rootEl);
-        observer?.observe(rootEl);
-      }
-      for (const child of rootEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
-        if (!observed.has(child)) {
-          observed.add(child);
-          observer?.observe(child);
-        }
-      }
-    };
-
-    for (const el of bodyEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
-      observed.add(el);
-    }
-    createObserverForInset(Math.max(0, window.innerHeight - 96));
-
-    const mutationObserver =
-      typeof MutationObserver !== "undefined"
-        ? new MutationObserver((records) => {
-            let hadRemovals = false;
-            for (const record of records) {
-              for (const added of record.addedNodes) {
-                registerTargetsInSubtree(added);
-              }
-              for (const removed of record.removedNodes) {
-                if (removed.nodeType === 1) hadRemovals = true;
-              }
-            }
-            if (hadRemovals && observed.size > 0) {
-              let intersectingChanged = false;
-              for (const tracked of [...observed]) {
-                if (!tracked.isConnected) {
-                  observer?.unobserve(tracked);
-                  observed.delete(tracked);
-                  if (intersecting.delete(tracked)) intersectingChanged = true;
-                }
-              }
-              if (intersectingChanged) {
-                setYielding(intersecting.size > 0);
-              }
-            }
-          })
-        : null;
-    mutationObserver?.observe(bodyEl, { childList: true, subtree: true });
-
-    const onResize = () => {
-      const nextTopInset = Math.max(0, window.innerHeight - 96);
-      if (nextTopInset === currentTopInset) return;
-      createObserverForInset(nextTopInset);
-    };
-    window.addEventListener("resize", onResize, { passive: true });
-
-    return () => {
-      observer?.disconnect();
-      mutationObserver?.disconnect();
-      window.removeEventListener("resize", onResize);
-    };
+    return attachYieldObserver({ bodyEl, onYieldChange: setYielding });
   }, [hidden, bodyRef]);
 
   const wrapClass = [
@@ -251,6 +301,7 @@ export function WikiAskDock({
 
   return (
     <div
+      ref={wrapRef}
       className={wrapClass}
       data-testid="wiki-ask-dock"
       data-mode={offline ? "offline" : "online"}

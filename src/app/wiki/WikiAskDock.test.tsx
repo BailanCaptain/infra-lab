@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   type AskDockPage,
+  attachYieldObserver,
+  blurFocusedElementInside,
   isOfflineAskMode,
   pickAskDockExample,
+  resolveAskDockFocusOrigin,
   shouldIgnoreSlashShortcut,
   WikiAskDock,
   YIELD_TARGET_SELECTOR,
@@ -130,5 +133,80 @@ describe("WikiAskDock", () => {
     expect(YIELD_TARGET_SELECTOR).toContain(".ls-trench");
     expect(YIELD_TARGET_SELECTOR).toContain(".wiki-scene-player");
     expect(YIELD_TARGET_SELECTOR).toContain(".wiki-diagram");
+  });
+
+  it("avoids resize flicker over a diagram and drops hidden focus origins while yielding", () => {
+    const diagramEl = { isConnected: true } as unknown as Element;
+    const yieldStates: boolean[] = [];
+    const callbacks: Array<(entries: ReadonlyArray<{ target: Element; isIntersecting: boolean }>) => void> =
+      [];
+    const rootMargins: string[] = [];
+    const resizeListeners: Array<() => void> = [];
+    let viewportHeight = 900;
+
+    const cleanup = attachYieldObserver({
+      bodyEl: {
+        querySelectorAll: () => [diagramEl] as unknown as NodeListOf<Element>,
+      },
+      onYieldChange: (next) => yieldStates.push(next),
+      getViewportHeight: () => viewportHeight,
+      createIntersectionObserver: (cb, opts) => {
+        callbacks.push(cb);
+        rootMargins.push(opts.rootMargin ?? "");
+        return {
+          observe: () => {},
+          unobserve: () => {},
+          disconnect: () => {},
+        };
+      },
+      createMutationObserver: () => null,
+      addResizeListener: (fn) => {
+        resizeListeners.push(fn);
+      },
+      removeResizeListener: (fn) => {
+        const idx = resizeListeners.indexOf(fn);
+        if (idx >= 0) resizeListeners.splice(idx, 1);
+      },
+    });
+
+    expect(rootMargins).toEqual(["-804px 0px 0px 0px"]);
+    // Initial observer reports diagram intersecting bottom 96px band -> yielding = true
+    callbacks[0]?.([{ target: diagramEl, isIntersecting: true }]);
+    expect(yieldStates).toEqual([true]);
+
+    // Window height resizes while still overlapping the diagram -> must NOT flash false before new observer reports
+    viewportHeight = 820;
+    for (const listener of resizeListeners) listener();
+    expect(rootMargins).toEqual(["-804px 0px 0px 0px", "-724px 0px 0px 0px"]);
+    expect(yieldStates).toEqual([true]);
+
+    // New observer reports still intersecting -> stays true, then clears cleanly once scrolled away
+    callbacks[1]?.([{ target: diagramEl, isIntersecting: true }]);
+    expect(yieldStates).toEqual([true, true]);
+    callbacks[1]?.([{ target: diagramEl, isIntersecting: false }]);
+    expect(yieldStates).toEqual([true, true, false]);
+    cleanup();
+
+    // Hidden-origin focus guard & blur helper
+    const triggerEl = {
+      blurred: false,
+      blur() {
+        this.blurred = true;
+      },
+    };
+    const outsideEl = {
+      blurred: false,
+      blur() {
+        this.blurred = true;
+      },
+    };
+    expect(resolveAskDockFocusOrigin(triggerEl, true)).toBeNull();
+    expect(resolveAskDockFocusOrigin(triggerEl, false)).toBe(triggerEl);
+
+    const dockContainer = { contains: (node: unknown) => node === triggerEl };
+    expect(blurFocusedElementInside(dockContainer, outsideEl)).toBe(false);
+    expect(outsideEl.blurred).toBe(false);
+    expect(blurFocusedElementInside(dockContainer, triggerEl)).toBe(true);
+    expect(triggerEl.blurred).toBe(true);
   });
 });

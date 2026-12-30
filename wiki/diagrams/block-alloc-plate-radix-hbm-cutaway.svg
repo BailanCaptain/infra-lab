@@ -1,70 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 620" width="880" height="620" role="img" aria-label="CPU 元数据前缀树与 HBM 物理 KV 块池映射剖面图：左上平台为 CPU 前缀树（共享满块与分叉叶块），紫色连杆代表纯 CPU 逻辑块号指针（命中仅使 ref_cnt: 1→2 零拷贝共指同一 HBM 块，不沿管线拷贝 KV 数据），右下平台为原地驻留的 HBM 物理块池与 0 号 null_block，前轨仅示意 CPU free_block_queue 队头与队尾逻辑链表顺序" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>CPU 前缀树、零拷贝 ref_cnt 指针与 HBM 物理块池映射剖面</title>
-  <desc>前缀命中只改 CPU 块号表与引用计数（ref_cnt: 1→2 零拷贝共指同一 HBM 物理块），不搬运设备显存；前轨仅示意 CPU free_block_queue 双向链表逻辑顺序而非 HBM 物理搬移。关联源码符号：BlockPool, touch, free_blocks, allocate_slots</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 634" width="880" height="634" role="img" aria-label="CPU 元数据前缀树与 HBM 物理 KV 块池映射剖面图：左上平台为 CPU 前缀树（共享满块与分叉叶块），紫色连杆代表纯 CPU 块号表映射与整数引用计数 ref_cnt（容量够才调用 touch：在用共享 1→2，空闲缓存摘出 0→1，共指同一 HBM 物理块绝不拷贝显存），右下平台为原地驻留的 HBM 物理块池与 0 号 null_block，前轨仅示意 CPU free_block_queue 队头与队尾逻辑链表顺序" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>CPU 前缀树、零拷贝块号映射与 HBM 物理块池剖面</title>
+  <desc>前缀命中在原子容量核验通过后调用 touch 更新 CPU 块表与整数引用计数 ref_cnt（在用共享 1→2、空闲缓存摘出 0→1），共指同一 HBM 物理块绝不拷贝显存；前轨仅示意 CPU free_block_queue 双向链表逻辑顺序而非 HBM 物理搬移。关联源码符号：BlockPool, touch, free_blocks, allocate_slots</desc>
 
-  <image href="./wiki-illustrations/block-alloc-radix-hbm-cutaway.webp" x="170" y="102" width="540" height="417" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/block-alloc-radix-hbm-cutaway.webp" x="170" y="106" width="540" height="417" preserveAspectRatio="xMidYMid meet"/>
 
   <!-- 顶部引线（左到右严格对齐三栏直标） -->
-  <path d="M 268 92 V 126 H 342 V 152" fill="none" stroke="#08786f" stroke-width="1.6"/>
-  <circle cx="342" cy="152" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
-  <circle cx="342" cy="152" r="2.5" fill="#08786f"/>
+  <path d="M 230 96 V 130 H 342 V 156" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="342" cy="156" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="342" cy="156" r="2.5" fill="#08786f"/>
 
-  <line x1="458" y1="92" x2="458" y2="208" stroke="#8036a7" stroke-width="1.6"/>
-  <circle cx="458" cy="208" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
-  <circle cx="458" cy="208" r="2.5" fill="#8036a7"/>
+  <line x1="458" y1="96" x2="458" y2="212" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="458" cy="212" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="458" cy="212" r="2.5" fill="#8036a7"/>
 
-  <line x1="626" y1="92" x2="626" y2="332" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="626" cy="332" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="626" cy="332" r="2.5" fill="#3658d8"/>
+  <line x1="626" y1="96" x2="626" y2="336" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="626" cy="336" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="626" cy="336" r="2.5" fill="#3658d8"/>
 
   <!-- 底部引线（左到右严格对齐两栏直标） -->
-  <line x1="372" y1="532" x2="372" y2="368" stroke="#965600" stroke-width="1.6"/>
-  <circle cx="372" cy="368" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
-  <circle cx="372" cy="368" r="2.5" fill="#965600"/>
+  <line x1="372" y1="540" x2="372" y2="372" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="372" cy="372" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="372" cy="372" r="2.5" fill="#965600"/>
 
-  <line x1="486" y1="532" x2="486" y2="428" stroke="#3658d8" stroke-width="1.6"/>
-  <circle cx="486" cy="428" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
-  <circle cx="486" cy="428" r="2.5" fill="#3658d8"/>
+  <line x1="486" y1="540" x2="486" y2="432" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="486" cy="432" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="486" cy="432" r="2.5" fill="#3658d8"/>
 
-  <!-- 顶部三栏直标 -->
+  <!-- 顶部三栏直标（字号 >= 14.3px 满足 739px 阅读栏 >= 12 CSS px） -->
   <g id="callout-prefix-tree">
-    <circle cx="26" cy="28" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
-    <circle cx="26" cy="28" r="3.2" fill="#08786f"/>
-    <text x="42" y="33" font-size="15" font-weight="700" fill="#111315">CPU 前缀树与分叉</text>
-    <text x="42" y="57" font-size="13.5" fill="#4e555e">青色满块登记公共前缀哈希</text>
-    <text x="42" y="79" font-size="13.5" fill="#08786f">琥珀叶块为各请求独有新分叉</text>
+    <circle cx="22" cy="28" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="28" r="3.2" fill="#08786f"/>
+    <text x="38" y="33" font-size="15.5" font-weight="700" fill="#111315">CPU 前缀树与分叉</text>
+    <text x="38" y="58" font-size="14.3" fill="#4e555e">青色满块登记公共前缀哈希</text>
+    <text x="38" y="82" font-size="14.3" fill="#08786f">琥珀叶块为各请求独有分叉</text>
   </g>
 
   <g id="callout-ref-pointer">
-    <circle cx="312" cy="28" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
-    <circle cx="312" cy="28" r="3.2" fill="#8036a7"/>
-    <text x="328" y="33" font-size="15" font-weight="700" fill="#111315">零拷贝指针 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#8036a7">ref_cnt: 1→2</tspan></text>
-    <text x="328" y="57" font-size="13.5" fill="#4e555e">命中调 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">touch</tspan> 共指同一 HBM 块</text>
-    <text x="328" y="79" font-size="13.5" fill="#8036a7">纯 CPU 块号表映射，绝不拷显存</text>
+    <circle cx="272" cy="28" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="272" cy="28" r="3.2" fill="#8036a7"/>
+    <text x="288" y="33" font-size="15.5" font-weight="700" fill="#111315">零拷贝块号映射与 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#8036a7">ref_cnt</tspan></text>
+    <text x="288" y="58" font-size="14.3" fill="#4e555e">容量够才 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">touch</tspan>：在用 1→2，空闲摘出 0→1</text>
+    <text x="288" y="82" font-size="14.3" fill="#8036a7">纯 CPU 块表共指同一 HBM 块，绝不拷显存</text>
   </g>
 
   <g id="callout-hbm-bank">
-    <circle cx="598" cy="28" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
-    <circle cx="598" cy="28" r="3.2" fill="#3658d8"/>
-    <text x="614" y="33" font-size="15" font-weight="700" fill="#111315">HBM 物理块池与 0 号块</text>
-    <text x="614" y="57" font-size="13.5" fill="#4e555e"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">BlockPool</tspan> 启动切定物理抽屉</text>
-    <text x="614" y="79" font-size="13.5" fill="#3658d8">陶红立柱为 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">null_block</tspan> 永不外借</text>
+    <circle cx="614" cy="28" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="614" cy="28" r="3.2" fill="#3658d8"/>
+    <text x="630" y="33" font-size="15.5" font-weight="700" fill="#111315">HBM 物理块池与 0 号块</text>
+    <text x="630" y="58" font-size="14.3" fill="#4e555e"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">BlockPool</tspan> 启动切定物理抽屉</text>
+    <text x="630" y="82" font-size="14.3" fill="#3658d8">陶红立柱为 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">null_block</tspan> 永不借</text>
   </g>
 
   <!-- 底部两栏直标（明确区分 CPU 链表逻辑顺序 vs HBM 原地物理槽） -->
   <g id="callout-lru-head">
-    <circle cx="26" cy="554" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
-    <circle cx="26" cy="554" r="3.2" fill="#965600"/>
-    <text x="42" y="559" font-size="15" font-weight="700" fill="#111315">CPU 空闲队头（链表逻辑顺序）</text>
-    <text x="42" y="583" font-size="13.5" fill="#4e555e">仅示意 CPU <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">free_block_queue</tspan> 队头，非 HBM 移槽</text>
-    <text x="42" y="605" font-size="13.5" fill="#965600">无哈希尾块归零后前插队头，优先再借且不清零</text>
+    <circle cx="22" cy="564" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="22" cy="564" r="3.2" fill="#965600"/>
+    <text x="38" y="569" font-size="15.5" font-weight="700" fill="#111315">CPU 空闲队头（链表逻辑顺序）</text>
+    <text x="38" y="594" font-size="14.3" fill="#4e555e">示意 CPU <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">free_block_queue</tspan> 队头，非 HBM 移槽</text>
+    <text x="38" y="618" font-size="14.3" fill="#965600">无哈希尾块归零前插队头，优先再借不清零</text>
   </g>
 
   <g id="callout-lru-tail">
-    <circle cx="464" cy="554" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
-    <circle cx="464" cy="554" r="3.2" fill="#3658d8"/>
-    <text x="480" y="559" font-size="15" font-weight="700" fill="#111315">CPU 空闲队尾（带哈希缓驱逐）</text>
-    <text x="480" y="583" font-size="13.5" fill="#4e555e"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">free_blocks</tspan> 倒序将带哈希满块排至链表队尾</text>
-    <text x="480" y="605" font-size="13.5" fill="#3658d8">KV 仍留 HBM 原位，未覆写前新请求可 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">touch</tspan> 命中</text>
+    <circle cx="454" cy="564" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="454" cy="564" r="3.2" fill="#3658d8"/>
+    <text x="470" y="569" font-size="15.5" font-weight="700" fill="#111315">CPU 空闲队尾（带哈希缓驱逐）</text>
+    <text x="470" y="594" font-size="14.3" fill="#4e555e"><tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">free_blocks</tspan> 倒序将带哈希满块排至队尾</text>
+    <text x="470" y="618" font-size="14.3" fill="#3658d8">KV 留 HBM 原位，未覆写前可 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="600">touch</tspan> 摘出复用</text>
   </g>
 </svg>

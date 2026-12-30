@@ -1,8 +1,8 @@
 mode: native-svg
 id: block-alloc-plate-radix-hbm-cutaway
 caption: >-
-  CPU 元数据前缀树与 HBM 物理块池的零拷贝映射剖面：前缀命中仅调 touch 使 ref_cnt: 1 → 2 共指同一 HBM 物理块、绝不沿管线拷贝显存，0 号 null_block 永不外借；前轨仅示意 CPU free_block_queue 的逻辑队列顺序（无哈希块插队头、带哈希块排队尾），物理槽内 KV 原地不动。
-size: [880, 620]
+  CPU 元数据前缀树与 HBM 物理块池的零拷贝映射剖面：原子容量核验通过后调用 touch 更新块表与整数计数 ref_cnt（在用共享 1 → 2，空闲缓存摘出 0 → 1），共指同一 HBM 物理块绝不拷贝显存，0 号 null_block 永不外借；前轨仅示意 CPU free_block_queue 的逻辑队列顺序（无哈希块插队头、带哈希块排队尾），物理槽内 KV 原地不动。
+size: [880, 634]
 pins:
   - source: vllm@62d4bc3c:vllm/v1/core/block_pool.py#L107-L169
     symbols: [BlockPool]

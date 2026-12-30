@@ -1,7 +1,7 @@
 mode: native-svg
 id: request-plate-two-rounds
-caption: 示意：两轮张量推演（V=6, d=4, L=1, greedy, max_tokens=2）。第 1 轮 Prefill 查表 E[0,2] 得 [2,4]，经 2×2 因果注意力写 KV 槽 0「我」与槽 1「喜欢」，舍弃 h₀ 仅取末行 h₁ [1,4] 乘 W_head [4,6] 得 logits₁ 选出 3「猫」；第 2 轮 Decode 仅查 E[3] 得 [1,4]，q₂ 读旧 2 格 KV 并追写槽 2 K₂,V₂，经 h₂ 乘 W_head 得 logits₂ 选出 5「。」触达 max_tokens=2 停机，槽 3 留空（全文 4 词对应 3 格 KV）。
-size: [880, 524]
+caption: 示意：两轮四步张量推演（V=6, d=4, L=1, greedy, max_tokens=2）。每轮依次执行 ① 查表 → ② 前向读写 KV（注意力 + MLP） → ③ 末行乘 W_head 打分选词 → ④ 判停：第 1 轮 Prefill 查 E[0,2] 得 [2,4]，经 2×2 因果掩码写 KV 槽 0「我」与槽 1「喜欢」，弃 h₀ 切末行 h₁ [1,4] 得 logits₁ 选 3「猫」，1<2 回送次轮；第 2 轮 Decode 仅查 E[3] 得 [1,4]，q₂ 读旧 2 格 KV 并追写槽 2 K₂,V₂，经 h₂ 得 logits₂ 选 5「。」触达 max_tokens=2 停机，槽 3 留空（全文 4 词对应 3 格 KV）。
+size: [880, 544]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L743'
     symbols: ['step', 'execute_model']
