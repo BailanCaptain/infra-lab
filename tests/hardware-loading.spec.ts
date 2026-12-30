@@ -920,10 +920,11 @@ test("超节点 rear=1 深链、冷启动跨机型切换、CPU->04 NPU 跳转与
   await hw.locator('button[data-level="0"]').click();
   await expect(hw.locator("#rack-index")).toHaveValue("2");
 
-  // Cold switch from 950 level=3 with autoRotate active to uncached 800I A3 · 384 without null crash
+  // Cold switch from 950 level=3 mid-localMotion + autoRotate to uncached 800I A3 · 384 without null crash
   await hw.locator('button[data-level="3"]').click();
   await expect(hw).toHaveAttribute("data-level", "3");
   await hw.locator("#rotate").click();
+  await hw.locator("#presets button").last().click();
   await hw.locator('[data-pod-key="atlas-800i-a3"]').click();
   await expect(hw).toHaveAttribute("data-pod", "atlas-800i-a3", { timeout: 30_000 });
   await expect(hw.locator("#stagecode")).toHaveText("00 / A3 · 384");

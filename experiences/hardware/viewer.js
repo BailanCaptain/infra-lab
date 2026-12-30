@@ -394,6 +394,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   else runtime.invalidate(false);
  }
 
+ let macroLoadSeq=0;
+ let replayingPendingNav=false;
  async function enterMacroOverview(macroOpts){
   if(!deploySession||ctx.viewerDisposed)return;
   const plan=getActiveDeployPlan();
@@ -410,6 +412,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    keys.add(deploySession.pool.targetModel);
   }
   const reqSeq=modelLoadSeq;
+  const reqMacroSeq=++macroLoadSeq;
   ctx.activeLoadNeeded=new Set(keys);
   try{
    await Promise.all([...keys].map(k=>runtime.loadTemplate(k)));
@@ -417,7 +420,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    console.error(err);
    return;
   }
-  if(ctx.viewerDisposed||reqSeq!==modelLoadSeq)return;
+  if(ctx.viewerDisposed||reqSeq!==modelLoadSeq||reqMacroSeq!==macroLoadSeq)return;
   ctx.selectedDeployRank=null;
   ctx.currentModel=targetModel;
   ctx.platform=MODELS[targetModel].vendor;
@@ -656,6 +659,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  function releaseComputer(){
   if(!ctx.drill)return;
   const {host,selection,active,spread}=ctx.drill.restore;
+  localMotion=null;
   clearHover();
   serverRoot.remove(ctx.server);
   disposeGroup(focusRoot);
@@ -831,6 +835,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
 
  function openPod(key,selected=null,position=null,fromLoadModel=false){
   if(opts.embedded||deploySession||ctx.viewerDisposed)return;
+  ++macroLoadSeq;
   lastAscendPod=key;
   releaseComputer();
   if(key===exampleKey&&(!ctx.server||ctx.currentModel!==exampleKey)){
@@ -838,7 +843,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    loadModel(exampleKey,exampleKey);
    return;
   }
-  if(!fromLoadModel&&hasLoadedOnce)cancelPendingModelLoad();
+  if(!fromLoadModel&&!replayingPendingNav&&hasLoadedOnce)cancelPendingModelLoad();
   const previous=position??(ctx.pod?.key===exampleKey?{node:ctx.pod.node,plane:ctx.pod.plane}:(key===exampleKey?podBack:podMemory[key]??null));
   closePod();
   ctx.level=0;
@@ -939,6 +944,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
 
  function chooseModel(model){
+  ++macroLoadSeq;
   if(ctx.isMacroLevel())ctx.level=2;
   if(ctx.pod||ctx.drill||podBack||podFromRoute(entry.get('model'))){
    releaseComputer();
@@ -1180,6 +1186,7 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
  }
 
  function setLevel(n){
+  ++macroLoadSeq;
   if(ctx.cpuBlade&&n===4)n=3;
   if(n===0&&(ctx.drill||podBack)){backToRack();return;}
   if(n==='cluster'||n==='pd-overview'){
@@ -2031,7 +2038,12 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    if(pendingNavigationParams){
     const queued=pendingNavigationParams;
     pendingNavigationParams=null;
-    syncNavigation(queued);
+    replayingPendingNav=true;
+    try{
+     syncNavigation(queued);
+    }finally{
+     replayingPendingNav=false;
+    }
     if(request!==modelLoadSeq||!ctx.ready)return;
    }
    if(ctx.animation?.pull){
@@ -2319,8 +2331,15 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
      loadPodLocation(podKey,params);
      return true;
     }
-    if((ctx.pod?.key??ctx.drill?.spec.key??(podBack&&exampleKey))!==podKey||(wasLocated&&changed))openPod(podKey);
-    if(params.get('rear')==='1'&&ctx.ready)runtime.frame({view:'rear'});
+    const wantPodRear=params.get('rear')==='1';
+    if((ctx.pod?.key??ctx.drill?.spec.key??(podBack&&exampleKey))!==podKey||(wasLocated&&changed)){
+     pendingRearView=wantPodRear;
+     openPod(podKey);
+    }
+    if(wantPodRear&&ctx.ready){
+     pendingRearView=false;
+     runtime.frame({view:'rear'});
+    }
     return true;
    }
    if(ctx.drill){

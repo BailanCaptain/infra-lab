@@ -297,6 +297,7 @@ export function createLevelBuilders(ctx){
    return;
   }
   const focused=ctx.focused;
+  if(!focused)return;
   const accel=['npu','gpu'].includes(focused.userData.kind);
   const shared=focused.userData.sharedCooling||focused.userData.variant==='a3_dual';
   focused.traverse(o=>{
