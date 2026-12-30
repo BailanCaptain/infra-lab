@@ -73,13 +73,13 @@
   <text x="20" y="310" font-size="15" font-weight="700" fill="#17211f">服务端时钟 vs 客户端时钟对齐（引擎统计早于反分词与网络回传）</text>
 
   <!-- Server TTFT top bracket (x=136..584) -->
-  <path d="M136 346 V332 H584 V346" fill="none" stroke="#087f73" stroke-width="1.8"/>
-  <rect x="190" y="321" width="340" height="22" rx="4" fill="#ffffff"/>
+  <path d="M136 346 V332 H164 M556 332 H584 V346" fill="none" stroke="#087f73" stroke-width="1.8"/>
+  <rect x="162" y="318" width="396" height="26" rx="4" fill="#ffffff"/>
   <text x="360" y="337" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">推理服务端 TTFT（vllm:time_to_first_token_seconds）</text>
 
   <!-- Decode event interval bracket (x=590..914) -->
-  <path d="M590 346 V332 H914 V346" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
-  <rect x="644" y="321" width="216" height="22" rx="4" fill="#ffffff"/>
+  <path d="M590 346 V332 H624 M880 332 H914 V346" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
+  <rect x="622" y="318" width="260" height="26" rx="4" fill="#ffffff"/>
   <text x="752" y="337" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">事件间隔 ITL / 均摊 TPOT</text>
 
   <!-- Timeline Segments (y=352..416) -->

@@ -97,17 +97,17 @@
   <text x="758" y="73" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">MHA 对照 (36 层 32 头)</text>
   <text x="758" y="91" text-anchor="middle" font-size="12" fill="#8f3229">10.7K 即破 6 GiB（32K 达 18 GiB）</text>
 
-  <rect x="698" y="113" width="174" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
-  <text x="866" y="128" text-anchor="end" font-size="13" font-weight="700" fill="#936300">Qwen3-8B GQA：4.50 GiB</text>
+  <rect x="640" y="109" width="232" height="26" rx="4" fill="#fbfaf6"/>
+  <text x="866" y="127" text-anchor="end" font-size="13" font-weight="700" fill="#936300">Qwen3-8B GQA：4.50 GiB</text>
 
-  <rect x="650" y="178" width="222" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
-  <text x="866" y="193" text-anchor="end" font-size="13" font-weight="700" fill="#3a4f93">Qwen3-30B-A3B (整模)：3.00 GiB</text>
+  <rect x="600" y="174" width="272" height="26" rx="4" fill="#fbfaf6"/>
+  <text x="866" y="192" text-anchor="end" font-size="13" font-weight="700" fill="#3a4f93">Qwen3-30B-A3B (整模)：3.00 GiB</text>
 
-  <rect x="636" y="254" width="236" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
-  <text x="866" y="269" text-anchor="end" font-size="12.5" font-weight="700" fill="#7a3a6a">同 36 层 MLA (576d 示意)：1.27 GiB</text>
+  <rect x="580" y="250" width="292" height="26" rx="4" fill="#fbfaf6"/>
+  <text x="866" y="268" text-anchor="end" font-size="12.5" font-weight="700" fill="#7a3a6a">同 36 层 MLA (576d 示意)：1.27 GiB</text>
 
-  <rect x="724" y="305" width="146" height="18" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
-  <text x="866" y="319" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">线性 O(1)（示意高度）</text>
+  <rect x="676" y="301" width="196" height="24" rx="4" fill="#fbfaf6"/>
+  <text x="866" y="318" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">线性 O(1)（示意高度）</text>
 
   <!-- Bottom takeaway strip -->
   <rect x="16" y="394" width="868" height="50" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
