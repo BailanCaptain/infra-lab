@@ -29,7 +29,7 @@
     <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
     <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
     <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">外部 KV 池按层读取源</text>
-    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">Memcache/Mooncake 按层拉取免整批等</text>
+    <text x="38" y="54" font-size="14.5" font-weight="400" fill="#4e555e">Memcache/Mooncake 逐层拉取</text>
   </g>
 
   <g id="callout-pingpong">
