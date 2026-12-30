@@ -481,11 +481,11 @@ export function mountShibaCompanion3D(k: Kit): void {
   });
 }
 
-const SEAT_W = 56;
-const SEAT_H = 92;
+const SEAT_W = 58;
+const SEAT_H = 96;
 const SEAT_STRIP_W = SEAT_W * 4;
-const SEAT_HIP_FROM_BOTTOM = 24;
-const SEAT_HIP_Y_TOP = SEAT_H - 1 - SEAT_HIP_FROM_BOTTOM; // row 67 = 3D seatTopY (dy === 0)
+const SEAT_HIP_FROM_BOTTOM = 22;
+const SEAT_HIP_Y_TOP = SEAT_H - 1 - SEAT_HIP_FROM_BOTTOM; // row 73 = 3D seatTopY (dy === 0)
 
 /**
  * Shared 76-texel/m seated angler rod-grip socket in metres relative to `(seat.hipX, seat.hipY, seat.hipZ)`
@@ -493,8 +493,8 @@ const SEAT_HIP_Y_TOP = SEAT_H - 1 - SEAT_HIP_FROM_BOTTOM; // row 67 = 3D seatTop
  * directly through the angler's hands across east, west, and diagonal piers.
  */
 export const ANGLER_ROD_GRIP = {
-  forwardDxM: (43.5 - SEAT_W * 0.5) / CHAR_TEXELS_PER_METRE,
-  riseDyM: (SEAT_HIP_Y_TOP - 50) / CHAR_TEXELS_PER_METRE,
+  forwardDxM: (44.5 - SEAT_W * 0.5) / CHAR_TEXELS_PER_METRE,
+  riseDyM: (SEAT_HIP_Y_TOP - 59) / CHAR_TEXELS_PER_METRE,
   depthBiasM: 0.18,
 } as const;
 
@@ -536,25 +536,25 @@ const SEAT_TROUSERS: readonly (readonly [
   readonly [number, number, number],
 ])[] = [
   [
-    [102, 86, 72],
-    [78, 64, 54],
-    [58, 47, 40],
-  ],
+    [94, 118, 148],
+    [70, 90, 118],
+    [52, 66, 88],
+  ], // storybook indigo workpants
   [
-    [78, 92, 112],
-    [58, 70, 88],
-    [44, 53, 68],
-  ],
+    [134, 96, 68],
+    [104, 72, 50],
+    [76, 52, 38],
+  ], // warm chestnut breeches
   [
-    [116, 98, 74],
-    [90, 74, 56],
-    [66, 54, 42],
-  ],
+    [98, 118, 86],
+    [74, 92, 64],
+    [54, 68, 48],
+  ], // mossy olive trousers
   [
-    [86, 82, 76],
-    [66, 62, 58],
-    [49, 46, 43],
-  ],
+    [122, 98, 74],
+    [94, 74, 56],
+    [68, 54, 42],
+  ], // toasted walnut canvas
 ];
 
 function clampSeatByte(n: number): number {
@@ -649,22 +649,25 @@ function outlineRegionBuffer(buf: Uint8ClampedArray, yMin = 1, yMax = SEAT_H - 2
 }
 
 const ANGLER_STRAW_HAT_ROWS = [
-  ".......OOOOOOOOOO.......",
-  ".....OOHHHHHHHHHHOO.....",
-  "....OHHHSSSSSSSSHHHO....",
-  "....OHHSSSSSSSSSSHHO....",
-  "....ORRRRRRRRRRRRRRO....",
-  ".OOOHHHHHHHHHHHHHHHHOOO.",
-  "OHHHHHSSSSSSSSSSSSHHHHHO",
-  "OOOOOOOOOOOOOOOOOOOOOOOO",
+  "..........OOOOOOOOOOOOOOOOOOOO..........",
+  ".......OOOHHHHHHHHHHHHHHHHHHHHOOO.......",
+  ".....OOHHHHHHMMMMMMMMMMMMMMHHHHHHOO.....",
+  "....OHHHHMMMMMMMMMMMMMMMMMMMMMMHHHHO....",
+  "....OHHMMMMMMSSSSSSSSSSSSSSMMMMMMHHO....",
+  "...OORRRRRRRRRRRRRRRRRRRRRRRRRRRRRROO...",
+  ".OOOHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHOOO",
+  "OHHHHHMMMMMMMMMMMMMMMMMMMMMMMMMMMMHHHHHO",
+  "OOOOOOMMMMMMSSSSSSSSSSSSSSSSMMMMMMOOOOOO",
+  "......OOOOOOOOOOOOOOOOOOOOOOOOOOOO......",
 ] as const;
 
 function stampStrawHat(buf: Uint8ClampedArray, centerX: number, crownTopY: number, ribbonAlt: boolean): void {
   const pal: Record<string, readonly [number, number, number]> = {
     O: SEAT_INK,
-    H: [242, 206, 128],
-    S: [214, 168, 88],
-    R: ribbonAlt ? [62, 112, 134] : [188, 74, 54],
+    H: [248, 218, 142],
+    M: [232, 190, 108],
+    S: [198, 152, 78],
+    R: ribbonAlt ? [62, 116, 142] : [192, 74, 54],
   };
   const sw = ANGLER_STRAW_HAT_ROWS[0]!.length;
   const ox = Math.round(centerX - sw * 0.5);
@@ -715,6 +718,33 @@ function readCompanionSheetPixels(source: HTMLImageElement | HTMLCanvasElement):
   return built;
 }
 
+function fillRoundedBox(
+  buf: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  bw: number,
+  bh: number,
+  col: readonly [number, number, number],
+): void {
+  for (let dy = 0; dy < bh; dy++) {
+    const y = y0 + dy;
+    if (y < 0 || y >= h) continue;
+    const edgeRow = (dy === 0 || dy === bh - 1) && bw >= 5 && bh >= 4;
+    for (let dx = 0; dx < bw; dx++) {
+      if (edgeRow && (dx === 0 || dx === bw - 1)) continue;
+      const x = x0 + dx;
+      if (x < 0 || x >= w) continue;
+      const i = (y * w + x) * 4;
+      buf[i] = col[0];
+      buf[i + 1] = col[1];
+      buf[i + 2] = col[2];
+      buf[i + 3] = 255;
+    }
+  }
+}
+
 function paintSeatedLowerAndArms(
   buf: Uint8ClampedArray,
   seat: SeatAnchor,
@@ -731,95 +761,100 @@ function paintSeatedLowerAndArms(
   action: boolean,
 ): void {
   const [pantsHi, pantsMid, pantsLo] = trouser;
-  const bootHi: readonly [number, number, number] = [108, 76, 56];
-  const bootMid: readonly [number, number, number] = [78, 54, 42];
-  const bootSole: readonly [number, number, number] = [48, 35, 31];
-  const cuffCol: readonly [number, number, number] = [142, 126, 104];
+  const bootHi: readonly [number, number, number] = [138, 96, 66];
+  const bootMid: readonly [number, number, number] = [98, 66, 46];
+  const bootSole: readonly [number, number, number] = [56, 38, 32];
+  const cuffCol: readonly [number, number, number] = [232, 218, 192];
 
   if (seat.activity === "angler") {
-    // 1. 3/4 far leg (offset +2px forward & -1px higher so both seated legs read cleanly)
-    fillBox(buf, SEAT_W, SEAT_H, 27, 60, 16, 6, pantsLo);
-    fillBox(buf, SEAT_W, SEAT_H, 40, 65, 4, 14, pantsLo);
-    fillBox(buf, SEAT_W, SEAT_H, 40, 79, 6, 4, bootSole);
+    // 1. Far chibi leg peeking +2px forward & -1px higher in warm shaded cloth
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 28, 69, 14, 7, pantsLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 37, 74, 7, 10, pantsLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 38, 84, 9, 5, bootSole);
 
-    // 2. Seated hip/pelvis planted on stool top (row 67) + horizontal forward thigh + 90-deg knee
-    fillBox(buf, SEAT_W, SEAT_H, 20, 61, 21, 7, pantsMid);
-    fillBox(buf, SEAT_W, SEAT_H, 22, 61, 19, 2, pantsHi);
-    fillBox(buf, SEAT_W, SEAT_H, 20, 67, 15, 2, pantsLo);
-    fillBox(buf, SEAT_W, SEAT_H, 36, 62, 6, 8, pantsMid);
-    fillBox(buf, SEAT_W, SEAT_H, 37, 62, 4, 3, pantsHi);
+    // 2. Plump chibi seated thigh planted on stool top (`SEAT_HIP_Y_TOP = 73`) + rounded bent knee
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 20, 70, 21, 8, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 22, 70, 17, 2, pantsHi);
+    fillBox(buf, SEAT_W, SEAT_H, 20, 76, 14, 2, pantsLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 34, 71, 8, 8, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 36, 71, 5, 3, pantsHi);
 
-    // 3. Vertical lower shin + rolled trouser cuff + angler leather boot hanging above pier deck
-    fillBox(buf, SEAT_W, SEAT_H, 36, 69, 5, 11, pantsMid);
-    fillBox(buf, SEAT_W, SEAT_H, 38, 69, 3, 10, pantsHi);
-    fillBox(buf, SEAT_W, SEAT_H, 35, 79, 7, 2, cuffCol);
-    fillBox(buf, SEAT_W, SEAT_H, 36, 81, 9, 4, bootMid);
-    fillBox(buf, SEAT_W, SEAT_H, 39, 82, 5, 2, bootHi);
-    fillBox(buf, SEAT_W, SEAT_H, 36, 85, 9, 1, bootSole);
+    // 3. Compact chibi lower leg + cream rolled sock cuff + chubby rounded storybook leather boot
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 34, 77, 7, 9, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 37, 77, 3, 8, pantsHi);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 33, 84, 9, 3, cuffCol);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 34, 86, 11, 5, bootMid);
+    fillBox(buf, SEAT_W, SEAT_H, 38, 87, 6, 2, bootHi);
+    fillBox(buf, SEAT_W, SEAT_H, 35, 90, 9, 1, bootSole);
 
-    // 4. Belt & tunic lap hem
-    fillBox(buf, SEAT_W, SEAT_H, 20, 59 + breathUp, 12, 3, tunicLo);
-    fillBox(buf, SEAT_W, SEAT_H, 20, 61 + breathUp, 12, 2, [118, 76, 46]);
-    fillBox(buf, SEAT_W, SEAT_H, 28, 61 + breathUp, 2, 2, [224, 180, 92]);
+    // 4. Draped chibi tunic coat skirt flaring softly over hip/thigh junction + warm leather belt
+    const tunicMid: readonly [number, number, number] = [
+      Math.round((tunicHi[0] + tunicLo[0]) * 0.5),
+      Math.round((tunicHi[1] + tunicLo[1]) * 0.5),
+      Math.round((tunicHi[2] + tunicLo[2]) * 0.5),
+    ];
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 18, 65 + breathUp, 17, 9, tunicLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 20, 66 + breathUp, 14, 6, tunicMid);
+    fillBox(buf, SEAT_W, SEAT_H, 19, 64 + breathUp, 15, 2, [118, 76, 46]);
+    fillBox(buf, SEAT_W, SEAT_H, 29, 64 + breathUp, 3, 2, [232, 188, 96]);
 
-    // 5. Extended sleeve + elbow + forearm + two hands locked onto ANGLER_ROD_GRIP (43.5, 50)
+    // 5. Curved chibi sleeve + forearm + two rounded hands locked onto ANGLER_ROD_GRIP (44.5, 59)
     const armShift = action ? -1 : 0;
-    fillBox(buf, SEAT_W, SEAT_H, 24, 44 + breathUp, 5, 6, tunicLo);
-    fillBox(buf, SEAT_W, SEAT_H, 27, 47 + breathUp, 6, 5, tunicHi);
-    fillBox(buf, SEAT_W, SEAT_H, 32, 49 + armShift, 6, 4, tunicHi);
-    fillBox(buf, SEAT_W, SEAT_H, 32, 52 + armShift, 5, 1, tunicLo);
-    // Rear supporting hand + front rod-gripping fist around (43.5, 50)
-    fillBox(buf, SEAT_W, SEAT_H, 36, 51 + armShift, 4, 3, skinLo);
-    fillBox(buf, SEAT_W, SEAT_H, 41, 48, 4, 4, skin);
-    fillBox(buf, SEAT_W, SEAT_H, 41, 51, 4, 1, skinLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 23, 52 + breathUp, 8, 7, tunicLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 27, 55 + breathUp, 8, 6, tunicHi);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 33, 57 + armShift, 8, 5, tunicHi);
+    fillBox(buf, SEAT_W, SEAT_H, 34, 61 + armShift, 6, 1, tunicLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 38, 58 + armShift, 5, 4, skinLo);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 42, 57, 5, 5, skin);
+    fillBox(buf, SEAT_W, SEAT_H, 42, 61, 5, 1, skinLo);
     return;
   }
 
-  // Front-seated cozy south-facing posture (`tea` / `read`)
-  fillBox(buf, SEAT_W, SEAT_H, 20, 62, 16, 6, pantsLo);
-  // Left & right forward-foreshortened thighs with sunlit bent knees
-  fillBox(buf, SEAT_W, SEAT_H, 19, 63, 8, 9, pantsMid);
-  fillBox(buf, SEAT_W, SEAT_H, 30, 63, 8, 9, pantsMid);
-  fillBox(buf, SEAT_W, SEAT_H, 20, 65, 6, 4, pantsHi);
-  fillBox(buf, SEAT_W, SEAT_H, 31, 65, 6, 4, pantsHi);
-  // Left & right vertical shins + rolled cuffs
-  fillBox(buf, SEAT_W, SEAT_H, 20, 72, 6, 9, pantsMid);
-  fillBox(buf, SEAT_W, SEAT_H, 31, 72, 6, 9, pantsMid);
-  fillBox(buf, SEAT_W, SEAT_H, 19, 81, 7, 2, cuffCol);
-  fillBox(buf, SEAT_W, SEAT_H, 30, 81, 7, 2, cuffCol);
-  // Left & right boots planted cleanly forward
-  fillBox(buf, SEAT_W, SEAT_H, 19, 83, 7, 4, bootMid);
-  fillBox(buf, SEAT_W, SEAT_H, 31, 83, 7, 4, bootMid);
-  fillBox(buf, SEAT_W, SEAT_H, 20, 84, 5, 2, bootHi);
-  fillBox(buf, SEAT_W, SEAT_H, 32, 84, 5, 2, bootHi);
-  fillBox(buf, SEAT_W, SEAT_H, 19, 87, 7, 1, bootSole);
-  fillBox(buf, SEAT_W, SEAT_H, 31, 87, 7, 1, bootSole);
+  // Front-seated cozy south-facing chibi posture (`tea` / `read`)
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 19, 71, 20, 7, pantsLo);
+  // Left & right plump foreshortened chibi knees
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 19, 72, 9, 8, pantsMid);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 30, 72, 9, 8, pantsMid);
+  fillBox(buf, SEAT_W, SEAT_H, 21, 73, 5, 4, pantsHi);
+  fillBox(buf, SEAT_W, SEAT_H, 32, 73, 5, 4, pantsHi);
+  // Compact chibi shins + cream rolled cuffs + chubby rounded boots
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 20, 79, 7, 7, pantsMid);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 31, 79, 7, 7, pantsMid);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 19, 84, 9, 3, cuffCol);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 30, 84, 9, 3, cuffCol);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 19, 86, 9, 5, bootMid);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 30, 86, 9, 5, bootMid);
+  fillBox(buf, SEAT_W, SEAT_H, 21, 87, 5, 2, bootHi);
+  fillBox(buf, SEAT_W, SEAT_H, 32, 87, 5, 2, bootHi);
+  fillBox(buf, SEAT_W, SEAT_H, 20, 90, 7, 1, bootSole);
+  fillBox(buf, SEAT_W, SEAT_H, 31, 90, 7, 1, bootSole);
 
-  // Belt & tunic lap drape
-  fillBox(buf, SEAT_W, SEAT_H, 20, 59 + breathUp, 16, 3, tunicLo);
-  fillBox(buf, SEAT_W, SEAT_H, 20, 61 + breathUp, 16, 2, [118, 76, 46]);
-  fillBox(buf, SEAT_W, SEAT_H, 27, 61 + breathUp, 2, 2, [224, 180, 92]);
+  // Draped chibi coat hem & leather belt over bench seat
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 19, 67 + breathUp, 20, 6, tunicLo);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 20, 67 + breathUp, 18, 4, tunicHi);
+  fillBox(buf, SEAT_W, SEAT_H, 20, 66 + breathUp, 18, 2, [118, 76, 46]);
+  fillBox(buf, SEAT_W, SEAT_H, 28, 66 + breathUp, 3, 2, [232, 188, 96]);
 
-  // Inward-bent sleeves & cozy handheld prop
-  fillBox(buf, SEAT_W, SEAT_H, 17, 45 + breathUp, 4, 9, tunicLo);
-  fillBox(buf, SEAT_W, SEAT_H, 35, 45 + breathUp, 4, 9, tunicHi);
+  // Rounded inward-bent chibi sleeves & cozy handheld prop
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 17, 52 + breathUp, 5, 10, tunicLo);
+  fillRoundedBox(buf, SEAT_W, SEAT_H, 36, 52 + breathUp, 5, 10, tunicHi);
   if (seat.activity === "tea") {
-    const cy = (action ? 47 : 51) + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, 22, cy + 2, 4, 3, skin);
-    fillBox(buf, SEAT_W, SEAT_H, 30, cy + 2, 4, 3, skin);
-    fillBox(buf, SEAT_W, SEAT_H, 25, cy - 2, 6, 6, [248, 242, 228]);
-    fillBox(buf, SEAT_W, SEAT_H, 26, cy - 1, 4, 2, [98, 182, 124]);
-    fillBox(buf, SEAT_W, SEAT_H, 27, cy - 5, 1, 2, [246, 244, 236]);
-    fillBox(buf, SEAT_W, SEAT_H, 29, cy - (action ? 7 : 6), 1, 2, [246, 244, 236]);
+    const cy = (action ? 54 : 58) + breathUp;
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 22, cy + 1, 5, 4, skin);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 31, cy + 1, 5, 4, skin);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 26, cy - 2, 6, 6, [248, 242, 228]);
+    fillBox(buf, SEAT_W, SEAT_H, 27, cy - 1, 4, 2, [98, 182, 124]);
+    fillBox(buf, SEAT_W, SEAT_H, 28, cy - 5, 1, 2, [246, 244, 236]);
+    fillBox(buf, SEAT_W, SEAT_H, 30, cy - (action ? 7 : 6), 1, 2, [246, 244, 236]);
   } else {
-    const by = (action ? 50 : 52) + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, 21, by, 14, 7, [126, 76, 48]);
-    fillBox(buf, SEAT_W, SEAT_H, 22, by + 1, 6, 5, [246, 238, 216]);
-    fillBox(buf, SEAT_W, SEAT_H, 28, by + (action ? 0 : 1), 6, 5, [252, 246, 228]);
-    fillBox(buf, SEAT_W, SEAT_H, 23, by + 3, 4, 1, [148, 122, 96]);
-    fillBox(buf, SEAT_W, SEAT_H, 29, by + 3, 4, 1, [148, 122, 96]);
-    fillBox(buf, SEAT_W, SEAT_H, 19, by + 2, 3, 3, skin);
-    fillBox(buf, SEAT_W, SEAT_H, 34, by + 2, 3, 3, skin);
+    const by = (action ? 57 : 59) + breathUp;
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 22, by, 14, 7, [126, 76, 48]);
+    fillBox(buf, SEAT_W, SEAT_H, 23, by + 1, 6, 5, [246, 238, 216]);
+    fillBox(buf, SEAT_W, SEAT_H, 29, by + (action ? 0 : 1), 6, 5, [252, 246, 228]);
+    fillBox(buf, SEAT_W, SEAT_H, 24, by + 3, 4, 1, [148, 122, 96]);
+    fillBox(buf, SEAT_W, SEAT_H, 30, by + 3, 4, 1, [148, 122, 96]);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 20, by + 2, 4, 4, skin);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, 34, by + 2, 4, 4, skin);
   }
 }
 
@@ -832,7 +867,7 @@ function buildSeatedVillagerPixels(
   const trouser = SEAT_TROUSERS[idx % SEAT_TROUSERS.length]!;
   const skinBase: readonly [number, number, number] = idx % 2 === 0 ? [238, 194, 160] : [230, 182, 146];
   const skinShade: readonly [number, number, number] = [206, 158, 126];
-  const spineX = seat.activity === "angler" ? 26 : 28;
+  const spineX = seat.activity === "angler" ? 27 : 29;
   const wearStrawHat = seat.activity === "angler" || seat.id === "seat-a3-pergola-tea";
 
   const compSheet = getKitCompanionsSheet(k);
@@ -878,7 +913,8 @@ function buildSeatedVillagerPixels(
       }
     }
     const bodySpan = Math.max(24, botSy - topSy + 1);
-    const waistSy = Math.min(botSy, topSy + Math.round(bodySpan * 0.58));
+    // Preserve full 2-head-tall chibi head (rows 0..37) AND full painted chibi coat torso (rows 38..64)
+    const waistSy = Math.min(botSy, topSy + Math.round(bodySpan * 0.68));
     let sumX = 0;
     let countX = 0;
     for (let sy = topSy; sy <= waistSy; sy++) {
@@ -892,7 +928,7 @@ function buildSeatedVillagerPixels(
       }
     }
     const srcCenterX = countX > 0 ? Math.round(sumX / countX) : Math.floor(rw * 0.5);
-    const targetWaistY = SEAT_HIP_Y_TOP - 4; // row 63
+    const targetWaistY = SEAT_HIP_Y_TOP - 2; // row 71
 
     const upperBase = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
     const skinMask = new Uint8Array(SEAT_W * SEAT_H);
@@ -906,11 +942,11 @@ function buildSeatedVillagerPixels(
       for (let sx = 0; sx < rw; sx++) {
         const dx = spineX + (sx - srcCenterX);
         if (dx < 2 || dx >= SEAT_W - 2) continue;
-        // Trim hanging standing-pose side arms on lower torso before painting seated arms
-        if (seat.activity === "angler" && relTorso > 0.58 && (dx > spineX + 5 || dx < spineX - 6)) {
+        // Trim ONLY hanging standing-pose side arms well below head/hair (`relTorso > 0.72` = below neck)
+        if (seat.activity === "angler" && relTorso > 0.72 && (dx > spineX + 6 || dx < spineX - 7)) {
           continue;
         }
-        if (seat.activity !== "angler" && relTorso > 0.64 && Math.abs(dx - spineX) > 7) {
+        if (seat.activity !== "angler" && relTorso > 0.74 && Math.abs(dx - spineX) > 8) {
           continue;
         }
         const si = (srcY * sheet.width + (rx + sx)) * 4;
@@ -929,7 +965,7 @@ function buildSeatedVillagerPixels(
           g = clampSeatByte(g * skG);
           b = clampSeatByte(b * skB);
         } else if (maxC > 60 && minC < 228) {
-          if (relTorso >= 0.52) {
+          if (relTorso >= 0.56) {
             [r, g, b] = dyeSeatCloth(r, g, b, tunicRgb, dyeMix);
           } else if (relTorso <= 0.24 && !wearStrawHat) {
             [r, g, b] = dyeSeatCloth(r, g, b, accentRgb, dyeMix * 0.45);
@@ -944,13 +980,8 @@ function buildSeatedVillagerPixels(
       }
     }
 
-    if (wearStrawHat && topPlacedY < SEAT_H - 10) {
-      stampStrawHat(
-        upperBase,
-        spineX + (seat.activity === "angler" ? 1 : 0),
-        Math.max(3, topPlacedY - 2),
-        idx % 2 === 1,
-      );
+    if (wearStrawHat && topPlacedY < SEAT_H - 12) {
+      stampStrawHat(upperBase, spineX, Math.max(1, topPlacedY + 1), idx % 2 === 1);
     }
 
     const eyeIndices: number[] = [];
@@ -1002,9 +1033,10 @@ function buildSeatedVillagerPixels(
       }
 
       // Paint crisp seated thighs, bent knees, vertical shins, boots & active arms, then cel-outline
-      const limbBuf = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
+      // only against empty silhouette air (preserving seamless cloth join with painted upper torso).
+      const limbShapes = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
       paintSeatedLowerAndArms(
-        limbBuf,
+        limbShapes,
         seat,
         dyedTunicHi,
         dyedTunicLo,
@@ -1014,9 +1046,15 @@ function buildSeatedVillagerPixels(
         breathUp,
         action,
       );
-      outlineRegionBuffer(limbBuf, 40, SEAT_H - 2);
+      const limbBuf = new Uint8ClampedArray(limbShapes);
+      outlineRegionBuffer(limbBuf, 48, SEAT_H - 2);
       for (let i = 0; i < limbBuf.length; i += 4) {
-        if (limbBuf[i + 3]! > 0) {
+        if (limbShapes[i + 3]! > 0) {
+          cell[i] = limbShapes[i]!;
+          cell[i + 1] = limbShapes[i + 1]!;
+          cell[i + 2] = limbShapes[i + 2]!;
+          cell[i + 3] = 255;
+        } else if (limbBuf[i + 3]! > 0 && cell[i + 3]! < 116) {
           cell[i] = limbBuf[i]!;
           cell[i + 1] = limbBuf[i + 1]!;
           cell[i + 2] = limbBuf[i + 2]!;
@@ -1043,7 +1081,7 @@ function buildSeatedVillagerPixels(
     };
   }
 
-  // Headless / procedural fallback matching identical 56x92 hip-anchored seated proportions
+  // Headless / procedural fallback matching identical 58x96 hip-anchored chibi seated proportions
   const hair: readonly [number, number, number] = idx % 3 === 0 ? [92, 58, 40] : [68, 48, 38];
   const out = new Uint8Array(SEAT_STRIP_W * SEAT_H * 4);
 
@@ -1054,15 +1092,15 @@ function buildSeatedVillagerPixels(
     const action = f === 3;
     const sideProfile = seat.activity === "angler";
 
-    const ty = 43 + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, ty, 12, 17, fallbackTunicHi);
-    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, ty + 11, 12, 6, fallbackTunicLo);
+    const ty = 48 + breathUp;
+    fillRoundedBox(buf, SEAT_W, SEAT_H, spineX - 9, ty, 18, 21, fallbackTunicHi);
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 9, ty + 13, 18, 8, fallbackTunicLo);
 
-    const hy = 27 + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, hy, 13, 15, skinBase);
-    fillBox(buf, SEAT_W, SEAT_H, spineX - 7, hy - 3, 15, 5, hair);
-    fillBox(buf, SEAT_W, SEAT_H, spineX - 7, hy + 1, 3, 10, hair);
-    if (!sideProfile) fillBox(buf, SEAT_W, SEAT_H, spineX + 5, hy + 1, 3, 10, hair);
+    const hy = 24 + breathUp;
+    fillRoundedBox(buf, SEAT_W, SEAT_H, spineX - 11, hy, 22, 24, skinBase);
+    fillRoundedBox(buf, SEAT_W, SEAT_H, spineX - 13, hy - 4, 26, 8, hair);
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 13, hy + 2, 5, 16, hair);
+    if (!sideProfile) fillBox(buf, SEAT_W, SEAT_H, spineX + 8, hy + 2, 5, 16, hair);
 
     if (blink) {
       fillBox(buf, SEAT_W, SEAT_H, sideProfile ? spineX + 2 : spineX - 4, hy + 8, 3, 1, [68, 46, 40]);

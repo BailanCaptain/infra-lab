@@ -77,6 +77,14 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
       expect(shoreHit?.id, `${pierId} shore bell`).toBe(pierId);
       expect(boatHit?.id, `${pierId} moored boat`).toBe(pierId);
     }
+
+    // Wooden pier W1: clicking actual planks or bell post hits W1, while adjacent empty meadow grass misses
+    const w1 = WAYPOINTS.find((w) => w.id === "W1")!;
+    const w1MidX = (w1.x + w1.mooringX) * 0.5;
+    const w1DeckY = Math.max(waterLine(w1.mooringX, w1.mooringZ), land(w1.x, w1.z) - 0.24) + 0.38;
+    expect(pickFerryPierAt(point(w1MidX, w1.z * sin - w1DeckY * cos))?.id).toBe("W1");
+    expect(pickFerryPierAt(point(-39.2, -22.0 * sin - land(-39.2, -22.0) * cos))).toBeNull();
+    expect(pickFerryPierAt(point(-39.6, -20.3 * sin - land(-39.6, -20.3) * cos))).toBeNull();
     expect(UNIT).toBe(50);
   });
 

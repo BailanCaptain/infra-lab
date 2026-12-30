@@ -259,7 +259,7 @@ export const VALLEY_VEGETABLE_GARDENS: readonly VegetableGardenPatch[] = [
  * dry shore seat >= 0.55m inland, horizontal rod extension |waterX - bankX| >= 1.45m over bridge-free open water (>= 2.2m from all crossings).
  */
 export const VALLEY_ANGLER_SPOTS: readonly AnglerSpot[] = [
-  { id: "ang-a1", act: 1, bankX: -40.2, bankZ: -21.2, waterX: -42.8, waterZ: -21.2 },
+  { id: "ang-a1", act: 1, bankX: -40.2, bankZ: -30.4, waterX: -42.8, waterZ: -30.4 },
   { id: "ang-a2", act: 2, bankX: -8.8, bankZ: -29.2, waterX: -11.0, waterZ: -29.2 },
   { id: "ang-a3", act: 3, bankX: 35.8, bankZ: -17.6, waterX: 38.5, waterZ: -17.6 },
   { id: "ang-a4", act: 4, bankX: 35.8, bankZ: -9.4, waterX: 38.2, waterZ: -8.6 },

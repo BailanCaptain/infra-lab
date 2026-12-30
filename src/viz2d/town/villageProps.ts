@@ -771,8 +771,6 @@ export function pickFerryPierAt(
 ): WaypointNode | null {
   const cx = east(projectedCursor);
   const cy = south(projectedCursor);
-  const halfW = 1.75;
-  const halfH = 1.35;
 
   for (const wp of waypoints) {
     const landY = land(wp.x, wp.z);
@@ -780,15 +778,44 @@ export function pickFerryPierAt(
     const wy = Math.max(waterY, landY - 0.24);
     const mx = (wp.x + wp.mooringX) * 0.5;
     const mz = (wp.z + wp.mooringZ) * 0.5;
-    const midY = mz * sin - (wy + 0.85) * cos;
-    // Hit-test shore bell-post, moored water skiff, AND midpoint jetty so wide piers
-    // like W7 (6.4m shore-to-mooring span) and W8 are clickable on both bell and boat in 3D & L3.
-    const shoreY = wp.z * sin - (landY + 0.55) * cos;
-    const boatY = wp.mooringZ * sin - (waterY + 0.35) * cos;
+    const onBridgeOrDeck =
+      wp.act === 8 || nearBridge(mx, mz, 2.2) || deck(mx, mz) > 0 || deck(wp.mooringX, wp.mooringZ) > 0;
+
+    if (onBridgeOrDeck) {
+      // Bridge/harbor quays (e.g. W7, W8, W8b) render a compact shore signpost at (wp.x, wp.z)
+      // and moor at (wp.mooringX, wp.mooringZ) rather than a 2.85m timber deck.
+      const shoreFootY = wp.z * sin - (landY - 0.08) * cos;
+      const shoreTopY = wp.z * sin - (landY + 2.05) * cos;
+      const boatY = wp.mooringZ * sin - (waterY + 0.35) * cos;
+      if (
+        (Math.abs(cx - wp.x) <= 0.72 && cy >= shoreTopY && cy <= shoreFootY) ||
+        (Math.abs(cx - wp.mooringX) <= 1.05 && Math.abs(cy - boatY) <= 0.85)
+      ) {
+        return wp;
+      }
+      continue;
+    }
+
+    // Wooden ferry bell-piers (W1..W7): bound strictly to the 2.85m x 1.65m 3D plank deck + corner bell post
+    // and the shore-to-mooring jetty axis (for N-S bay piers like W7) without bleeding onto inland meadow grass.
+    const deckY = wy + 0.38;
+    const spanMinX = Math.min(mx - 1.44, Math.min(wp.x, wp.mooringX) - 0.18);
+    const spanMaxX = Math.max(mx + 1.44, Math.max(wp.x, wp.mooringX) + 0.16);
+    const deckMinCy = Math.min(
+      (mz - 0.84) * sin - (deckY + 0.42) * cos,
+      (Math.min(wp.z, wp.mooringZ) - 0.32) * sin - (Math.max(landY, deckY) + 0.62) * cos,
+    );
+    const deckMaxCy = Math.max(
+      (mz + 0.84) * sin - (deckY - 0.14) * cos,
+      (Math.max(wp.z, wp.mooringZ) + 0.32) * sin - Math.min(waterY, deckY - 0.14) * cos,
+    );
+    const bx = mx - 2.85 * 0.36;
+    const bz = mz - 1.65 * 0.32;
+    const bellMinCy = bz * sin - (deckY + 1.88) * cos;
+    const bellMaxCy = bz * sin - deckY * cos;
     if (
-      (Math.abs(cx - mx) <= halfW && Math.abs(cy - midY) <= halfH) ||
-      (Math.abs(cx - wp.x) <= 1.65 && Math.abs(cy - shoreY) <= 1.45) ||
-      (Math.abs(cx - wp.mooringX) <= 1.65 && Math.abs(cy - boatY) <= 1.45)
+      (cx >= spanMinX && cx <= spanMaxX && cy >= deckMinCy && cy <= deckMaxCy) ||
+      (cx >= bx - 0.24 && cx <= bx + 0.78 && cy >= bellMinCy && cy <= bellMaxCy)
     ) {
       return wp;
     }
@@ -796,8 +823,10 @@ export function pickFerryPierAt(
 
   for (const boat of tourBoats) {
     const wy = waterLine(boat.x, boat.z);
-    const midY = boat.z * sin - (wy + 0.85) * cos;
-    if (Math.abs(cx - boat.x) <= 1.65 && Math.abs(cy - midY) <= 1.35) {
+    const halfBoatW = boat.spriteOrientation === "horizontal" ? 1.28 : 1.05;
+    const boatMinCy = (boat.z - 0.56) * sin - (wy + 1.32) * cos;
+    const boatMaxCy = (boat.z + 0.56) * sin - (wy - 0.08) * cos;
+    if (Math.abs(cx - boat.x) <= halfBoatW && cy >= boatMinCy && cy <= boatMaxCy) {
       const wp = waypoints.find((w) => w.id === boat.pierId);
       if (wp) return wp;
     }

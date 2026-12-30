@@ -164,7 +164,14 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
     expect(closedBench).not.toContain("load.qps=");
     expect(closedBench).toContain("load.concurrency=4");
 
-    // P2-07: RPG tuned values (#20 batchTokens=1024/16384, #37 u=0.85) flow into Workbench handoff
+    // P2-07: RPG tuned values (#20 batchTokens=1024/16384 -> stage=live, #37 u=0.85 -> deploy, #04 -> /model step=4)
+    const loom = stationById("npc-a1-loom")!;
+    const loomHtml = renderInRouter(createElement(RpgDialogueHud, { station: loom, onClose: vi.fn() }));
+    expect(loomHtml).toContain("模型计算演示");
+    expect(loomHtml).toContain("#/model?");
+    expect(loomHtml).toContain("step=4");
+    expect(loomHtml).toContain("fromPage=matmul-and-weights");
+
     const op = stationById("npc-a5-operator")!;
     const opSession = stepRpgStation(op.mechanic, createRpgSession(op.id, op.mechanic), {
       type: "select",
@@ -174,6 +181,8 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
       createElement(RpgDialogueHud, { station: op, session: opSession, onClose: vi.fn() }),
     );
     expect(opHtml).toContain("batchTokens=1024");
+    expect(opHtml).toContain("stage=live");
+    expect(opHtml).toContain("运行性能仿真");
 
     const harbor = stationById("npc-a8-harbormaster")!;
     const harborSession = stepRpgStation(harbor.mechanic, createRpgSession(harbor.id, harbor.mechanic), {
@@ -184,6 +193,7 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
       createElement(RpgDialogueHud, { station: harbor, session: harborSession, onClose: vi.fn() }),
     );
     expect(harborHtml).toContain("u=0.85");
+    expect(harborHtml).toContain("部署与显存试算");
 
     // P1-05: wikiBackLink preserves ?ver= & #anchor on matching pageId
     expect(

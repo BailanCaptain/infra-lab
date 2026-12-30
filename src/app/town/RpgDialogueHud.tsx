@@ -12,7 +12,7 @@ import { Link } from "react-router";
 import { siteAt } from "../../content/town/catalogue";
 import { actNames } from "../../content/town/courts";
 import { guildSlotForPage } from "../../content/town/guildPavilions";
-import { type WorkshopLinkOverrides, workshopLink } from "../../content/town/handoff";
+import { rpgPracticeLink, type WorkshopLinkOverrides } from "../../content/town/handoff";
 import { type Lesson, lessons } from "../../content/town/lessons";
 import { type NpcStationDef, toNpcVisualAnchor } from "../../content/town/npcAnchors";
 import { stationById } from "../../content/town/npcDialogue";
@@ -341,7 +341,7 @@ export function RpgDialogueHud({
       if (u !== undefined) rpgOverrides = { u };
     }
   }
-  const toolsHref = primarySite ? workshopLink(primarySite, undefined, rpgOverrides) : null;
+  const practice = primarySite ? rpgPracticeLink(primarySite, rpgOverrides) : null;
   const pavilionId = pavilionForAct(station.act).id;
 
   return (
@@ -484,9 +484,9 @@ export function RpgDialogueHud({
           阅读正文
           <ArrowUpRight size={13} />
         </Link>
-        {toolsHref && (
-          <a className="town-rpg-btn" href={toolsHref}>
-            工作台试算
+        {practice && (
+          <a className="town-rpg-btn" href={practice.href}>
+            {practice.label}
             <ArrowUpRight size={13} />
           </a>
         )}

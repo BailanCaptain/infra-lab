@@ -290,6 +290,16 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
       expect(minCrossingGap(a.waterX, a.waterZ), `${a.id} clear of all crossings`).toBeGreaterThanOrEqual(
         2.2,
       );
+      for (const wp of WAYPOINTS) {
+        const pierMidX = (wp.x + wp.mooringX) * 0.5;
+        const pierMidZ = (wp.z + wp.mooringZ) * 0.5;
+        const angMidX = (a.bankX + a.waterX) * 0.5;
+        const angMidZ = (a.bankZ + a.waterZ) * 0.5;
+        expect(
+          Math.hypot(angMidX - pierMidX, angMidZ - pierMidZ),
+          `${a.id} clear of ferry pier ${wp.id}`,
+        ).toBeGreaterThanOrEqual(2.6);
+      }
     }
 
     // Collect all river/shore rock footprints (creekStones, shelves, ledges, ridges, rimStones)
