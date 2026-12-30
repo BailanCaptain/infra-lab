@@ -75,6 +75,7 @@ export interface TownGuide {
   onPickPier?: ((id: WaypointId) => void) | undefined;
   onPickSignpost?: ((id: string) => void) | undefined;
   onHoverSignpost?: ((id: string | null) => void) | undefined;
+  onDismissSignpost?: (() => void) | undefined;
   onPickNpc?: ((stationId: string) => void) | undefined;
   onHoverNpc?: ((stationId: string | null) => void) | undefined;
   onInteractNearby?: ((stationId: string) => void) | undefined;
@@ -340,14 +341,31 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     }
     return st;
   }
+  function computeBackendDpr(w: number, h: number, activeTier: typeof tier): number {
+    const rawDpr = options.recommendedDpr(activeTier);
+    const maxPixels =
+      activeTier === "L3"
+        ? 2_200_000
+        : activeTier === "L2"
+          ? 2_800_000
+          : activeTier === "L1"
+            ? 3_100_000
+            : 5_600_000;
+    // Cap HiDPI (>1x) oversampling so 2K/4K Retina displays do not allocate 14M-33M px HalfFloat FBOs,
+    // while preserving crisp 1:1 CSS resolution whenever rawDpr >= 1.
+    const hiDpiAreaCap = Math.max(1, Math.sqrt(maxPixels / Math.max(1, w * h)));
+    const maxTex = 8192;
+    return Math.max(0.5, Math.min(rawDpr, hiDpiAreaCap, maxTex / Math.max(1, w), maxTex / Math.max(1, h)));
+  }
   function resizeBackend() {
     if (evicted || !active) return;
-    const dpr = options.recommendedDpr(active === cpu ? "L3" : tier);
+    const activeTier = active === cpu ? "L3" : tier;
+    const dpr = computeBackendDpr(camera.w, camera.h, activeTier);
     if (
       active === lastResizeBackend &&
       camera.w === lastResizeW &&
       camera.h === lastResizeH &&
-      dpr === lastResizeDpr
+      Math.abs(dpr - lastResizeDpr) < 1e-4
     ) {
       return;
     }
@@ -355,6 +373,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     lastResizeW = camera.w;
     lastResizeH = camera.h;
     lastResizeDpr = dpr;
+    warmupFramesLeft = Math.max(warmupFramesLeft, 3);
+    lastDrawEndMs = 0;
     active.resize(camera.w, camera.h, dpr);
   }
   let hostRectLeft = 0;
@@ -369,7 +389,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let drag: { id: number; point: Point } | undefined;
   let hover = -1;
   let spare: Point[] = [];
-  let warming = true;
+  let warmupFramesLeft = 3;
+  let lastDrawEndMs = 0;
   let tracking = true;
 
   function setCursor(p?: Point) {
@@ -588,7 +609,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
           notifyLockedBoundary(nextAct);
         }
       }
-      if (hero.walking && tracking && !drag) camera.follow(projected(hero));
+      const heroMoved = hero.walking || hero.x !== prevX || hero.y !== prevY;
+      if (heroMoved && tracking && !drag) camera.follow(projected(hero));
       const banner = districtTracker.update(east(hero), south(hero), dt, performance.now() / 1000);
       if (banner) guide?.onDistrictBanner?.(banner);
     }
@@ -607,24 +629,41 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     }
     const start = performance.now();
     draw();
+    const end = performance.now();
     if (active === gl && (tier === "L0" || tier === "L1")) {
-      // Shader compilation and the first atlas upload are not recurring frame costs.
-      const next = warming ? tier : options.onFrame(performance.now() - start);
-      warming = false;
-      if (next !== tier) {
-        tier = next;
-        gl?.setTier?.(next);
-        resizeBackend();
-        host.dataset.tier = next;
-        report();
+      // Measure delivered frame cadence + one-shot async GPU timer query (excluding cold shader
+      // compile, resize, and multi-second tab-sleep wake gaps while still catching 2-10 FPS severe lag).
+      const cpuMs = end - start;
+      const wallIntervalMs = lastDrawEndMs > 0 ? end - lastDrawEndMs : 0;
+      lastDrawEndMs = end;
+      const gpuMs = gl?.lastGpuFrameMs?.() ?? 0;
+      if (warmupFramesLeft > 0) {
+        warmupFramesLeft--;
+      } else {
+        const cadenceMs = wallIntervalMs > 0 && wallIntervalMs <= 1000 ? wallIntervalMs : 0;
+        const sampleMs = Math.max(cpuMs, gpuMs, cadenceMs);
+        if (sampleMs > 0) {
+          const next = options.onFrame(sampleMs);
+          if (next !== tier) {
+            tier = next;
+            warmupFramesLeft = 3;
+            lastDrawEndMs = 0;
+            gl?.setTier?.(next);
+            resizeBackend();
+            host.dataset.tier = next;
+            report();
+          }
+        }
       }
     }
     if (playing || wasRiding || ferry.active || hero.walking || hero.path.length || x || y) return true;
-    return moving || ferry.hasActiveRipples() ? ("settling" as const) : false;
+    const keepSettling = moving || ferry.hasActiveRipples();
+    return keepSettling ? ("settling" as const) : false;
   }
   const clock = frameClock(
     tick,
     (value) => {
+      if (value === 0) lastDrawEndMs = 0;
       hz = value;
       report();
     },
@@ -648,7 +687,12 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const canvas = existingCanvas ?? document.createElement("canvas");
     let context: WebGL2RenderingContext | null = null;
     try {
-      context = canvas.getContext("webgl2", { antialias: false, alpha: false });
+      context =
+        canvas.getContext("webgl2", {
+          antialias: false,
+          alpha: false,
+          powerPreference: "high-performance",
+        }) ?? canvas.getContext("webgl2", { antialias: false, alpha: false });
     } catch {
       // WebGL-disabled browsers can throw instead of returning a null context.
     }
@@ -746,7 +790,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         fallback(true);
         return false;
       }
-      warming = true;
+      warmupFramesLeft = 3;
+      lastDrawEndMs = 0;
       active = gl;
       resizeBackend();
       render(gl!);
@@ -786,7 +831,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         fallback(true);
         return;
       }
-      warming = true;
+      warmupFramesLeft = 3;
+      lastDrawEndMs = 0;
       active = gl;
       resizeBackend();
       render(gl!);
@@ -804,8 +850,13 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     syncHostRect();
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
-    const dpr = active ? options.recommendedDpr(active === cpu ? "L3" : tier) : -1;
-    if (w === camera.w && h === camera.h && active === lastResizeBackend && dpr === lastResizeDpr) {
+    const dpr = active ? computeBackendDpr(w, h, active === cpu ? "L3" : tier) : -1;
+    if (
+      w === camera.w &&
+      h === camera.h &&
+      active === lastResizeBackend &&
+      Math.abs(dpr - lastResizeDpr) < 1e-4
+    ) {
       return;
     }
     camera.resize(w, h);
@@ -1093,12 +1144,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       const proj = camera.project(p);
       const pav = pickGuildPavilionAt(proj);
       if (pav && guide.onPickPavilion) {
+        guide.onDismissSignpost?.();
         explore();
         guide.onPickPavilion(pav.id);
         return;
       }
       const npcHit = pickNpcStationAt(proj, npcAnchors, state.residents, liveShiba);
       if (npcHit) {
+        guide.onDismissSignpost?.();
         explore();
         resetKeys();
         hero.path.length = 0;
@@ -1120,6 +1173,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
       const stationHit = activeLegacyStation(proj);
       if (stationHit) {
+        guide.onDismissSignpost?.();
         explore();
         resetKeys();
         hero.path.length = 0;
@@ -1135,6 +1189,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
       const pier = pickFerryPierAt(proj);
       if (pier && guide.onPickPier) {
+        guide.onDismissSignpost?.();
         explore();
         guide.onPickPier(pier.id);
         return;
@@ -1145,6 +1200,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         guide.onPickSignpost(post.id);
         return;
       }
+      guide.onDismissSignpost?.();
       const target = inspect(proj, sceneTime, currentStudy, state.residents, npcAnchors.length > 0);
       explore();
       guide.probe(target, true);
@@ -1152,7 +1208,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         const landing = parkLandings[target.chapter];
         if (landing && !paused && !currentStudy) {
           const distM = Math.hypot(east(hero) - east(landing), south(hero) - south(landing));
-          if (distM > 0.8 && distM < 28) {
+          if (distM > 0.8 && distM <= 4.2) {
             walkTo(landing);
             tracking = false;
           }
@@ -1161,12 +1217,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
     }
     if (e.button === 1 || e.button === 2 || keys.has("Space")) {
+      guide?.onDismissSignpost?.();
       explore();
       setCursor();
       drag = { point: p, id: e.pointerId };
       tracking = false;
       host.setPointerCapture(e.pointerId);
     } else if (e.button === 0) {
+      guide?.onDismissSignpost?.();
       guide?.roam();
       if (paused) return;
       setCursor(e.pointerType === "mouse" ? p : undefined);
@@ -1194,6 +1252,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     syncHostRect();
     const p = local(e);
     if (split) return;
+    guide?.onDismissSignpost?.();
     explore();
     tracking = false;
     camera.wheel(p, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? camera.h : 1));
@@ -1349,6 +1408,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     setNight(value: boolean) {
       if (value === night) return;
       night = value;
+      warmupFramesLeft = Math.max(warmupFramesLeft, 2);
+      lastDrawEndMs = 0;
       invalidate();
     },
     evict,

@@ -15,7 +15,7 @@ import {
 } from "../../sim/town/storybookWorld";
 import { cos, meadowHeight, seeded, sin } from "../../sim/town/world";
 import { type Kit, pair, pi } from "./scene";
-import { mountSeatedResidentsAndAnglers3D, mountShibaCompanion3D } from "./shibaRig";
+import { ANGLER_ROD_GRIP, mountSeatedResidentsAndAnglers3D, mountShibaCompanion3D } from "./shibaRig";
 
 function villageZone(
   kit: Kit,
@@ -753,44 +753,241 @@ export interface MooredTourBoatSpec {
   flipX?: boolean;
 }
 
+interface LoftRingSample {
+  readonly z: number;
+  readonly y: number;
+  readonly rx: number;
+  readonly ry: number;
+  readonly flattenBottom?: number;
+}
+
+function buildLoftedOrganicGeometry(
+  name: string,
+  tipFront: { readonly z: number; readonly y: number },
+  rings: readonly LoftRingSample[],
+  tipBack: { readonly z: number; readonly y: number },
+  sides: number,
+  modifyVertex?: (p: { x: number; y: number; z: number }, ringIdx: number, theta: number) => void,
+): T.BufferGeometry {
+  const ringCount = rings.length;
+  const vertCount = 2 + ringCount * sides;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+
+  positions[0] = 0;
+  positions[1] = tipFront.y;
+  positions[2] = tipFront.z;
+  uvs[0] = 0.5;
+  uvs[1] = 1;
+
+  const backIdx = vertCount - 1;
+  positions[backIdx * 3] = 0;
+  positions[backIdx * 3 + 1] = tipBack.y;
+  positions[backIdx * 3 + 2] = tipBack.z;
+  uvs[backIdx * 2] = 0.5;
+  uvs[backIdx * 2 + 1] = 0;
+
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let r = 0; r < ringCount; r++) {
+    const ring = rings[r]!;
+    const vCoord = 1 - (r + 1) / (ringCount + 1);
+    for (let s = 0; s < sides; s++) {
+      const theta = (s / sides) * pi * 2;
+      const ct = Math.cos(theta);
+      const st = Math.sin(theta);
+      let dy = st * ring.ry;
+      if (dy < 0 && ring.flattenBottom) dy *= 1 - ring.flattenBottom;
+      pt.x = ct * ring.rx;
+      pt.y = ring.y + dy;
+      pt.z = ring.z;
+      modifyVertex?.(pt, r, theta);
+      const vi = 1 + r * sides + s;
+      positions[vi * 3] = pt.x;
+      positions[vi * 3 + 1] = pt.y;
+      positions[vi * 3 + 2] = pt.z;
+      uvs[vi * 2] = s / sides;
+      uvs[vi * 2 + 1] = vCoord;
+    }
+  }
+
+  const triCount = sides * 2 + (ringCount - 1) * sides * 2;
+  const indices = new Uint16Array(triCount * 3);
+  let ptr = 0;
+
+  for (let s = 0; s < sides; s++) {
+    const next = (s + 1) % sides;
+    indices[ptr++] = 0;
+    indices[ptr++] = 1 + s;
+    indices[ptr++] = 1 + next;
+  }
+  for (let r = 0; r < ringCount - 1; r++) {
+    const a0 = 1 + r * sides;
+    const b0 = 1 + (r + 1) * sides;
+    for (let s = 0; s < sides; s++) {
+      const next = (s + 1) % sides;
+      indices[ptr++] = a0 + s;
+      indices[ptr++] = b0 + s;
+      indices[ptr++] = a0 + next;
+      indices[ptr++] = a0 + next;
+      indices[ptr++] = b0 + s;
+      indices[ptr++] = b0 + next;
+    }
+  }
+  const lastBase = 1 + (ringCount - 1) * sides;
+  for (let s = 0; s < sides; s++) {
+    const next = (s + 1) % sides;
+    indices[ptr++] = lastBase + s;
+    indices[ptr++] = backIdx;
+    indices[ptr++] = lastBase + next;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.name = name;
+  geo.setAttribute("position", new T.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function getKoiBodyGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:koi-body", () =>
+    buildLoftedOrganicGeometry(
+      "organic:koi-body",
+      { z: 0.205, y: -0.004 },
+      [
+        { z: 0.175, y: -0.002, rx: 0.032, ry: 0.026, flattenBottom: 0.15 },
+        { z: 0.12, y: 0.004, rx: 0.056, ry: 0.042, flattenBottom: 0.18 },
+        { z: 0.062, y: 0.008, rx: 0.064, ry: 0.048, flattenBottom: 0.2 },
+        { z: 0.004, y: 0.006, rx: 0.055, ry: 0.044, flattenBottom: 0.18 },
+        { z: -0.05, y: 0.003, rx: 0.042, ry: 0.037, flattenBottom: 0.12 },
+        { z: -0.085, y: 0.001, rx: 0.032, ry: 0.03, flattenBottom: 0.1 },
+      ],
+      { z: -0.105, y: 0 },
+      8,
+      (pt, r, theta) => {
+        // Integrated swept pectoral fin lobes at chest ring (eliminates 2 extra fin geometries & draws per zone)
+        if ((r === 1 || r === 2) && Math.abs(Math.sin(theta)) < 0.45) {
+          const side = Math.cos(theta) >= 0 ? 1 : -1;
+          pt.x += side * (r === 2 ? 0.048 : 0.026);
+          pt.y -= 0.012;
+          pt.z -= r === 2 ? 0.024 : 0.008;
+        }
+      },
+    ),
+  );
+}
+
+function getKoiTailGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:koi-tail", () =>
+    buildLoftedOrganicGeometry(
+      "organic:koi-tail",
+      { z: 0.03, y: 0 },
+      [
+        { z: 0.005, y: 0.001, rx: 0.032, ry: 0.03 },
+        { z: -0.045, y: 0, rx: 0.022, ry: 0.025 },
+        { z: -0.095, y: 0.002, rx: 0.013, ry: 0.022 },
+        { z: -0.145, y: 0.008, rx: 0.01, ry: 0.052 },
+        { z: -0.195, y: 0.012, rx: 0.007, ry: 0.072 },
+      ],
+      { z: -0.185, y: 0.01 },
+      8,
+      (pt, r, theta) => {
+        if (r >= 3) {
+          const lobe = Math.abs(Math.sin(theta));
+          pt.z -= lobe * (r === 4 ? 0.042 : 0.018);
+        }
+      },
+    ),
+  );
+}
+
+function getDuckBodyGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:duck-body", () =>
+    buildLoftedOrganicGeometry(
+      "organic:duck-body",
+      { z: 0.19, y: 0.062 },
+      [
+        { z: 0.15, y: 0.064, rx: 0.082, ry: 0.058, flattenBottom: 0.28 },
+        { z: 0.075, y: 0.066, rx: 0.118, ry: 0.074, flattenBottom: 0.34 },
+        { z: -0.015, y: 0.068, rx: 0.122, ry: 0.076, flattenBottom: 0.34 },
+        { z: -0.105, y: 0.076, rx: 0.094, ry: 0.062, flattenBottom: 0.26 },
+        { z: -0.175, y: 0.094, rx: 0.052, ry: 0.038, flattenBottom: 0.15 },
+      ],
+      { z: -0.235, y: 0.122 },
+      8,
+      (pt, r, theta) => {
+        // Integrated folded flank wing ridge
+        if ((r === 1 || r === 2 || r === 3) && Math.sin(theta) > -0.1 && Math.abs(Math.cos(theta)) > 0.7) {
+          pt.x *= 1.08;
+          pt.y += 0.008;
+        }
+      },
+    ),
+  );
+}
+
 /**
- * Articulated 3D 3-segment Kohaku (red-white) & gold-calico koi submerged 22cm beneath
- * `waterLine` in `kit.solid` with 4% calm / 10% dart traveling S-wave (< 12%) + effortless glide pauses.
+ * Sculpted fusiform Kohaku (red-white) & gold-calico koi submerged 20cm beneath `waterLine`
+ * in `kit.solid` with C-infinity integrated tail phase (zero frequency-step snapping, 2 draws/zone).
  */
 function buildFishSchools3D(kit: Kit, schools: readonly FishSchoolSpec[]): void {
-  const koiSubmergeY = 0.22;
-  const koiLenM = 0.46;
+  const koiSubmergeY = 0.2;
+  const koiLenM = 0.44;
+  const bodyGeo = getKoiBodyGeo(kit);
+  const tailGeo = getKoiTailGeo(kit);
+
   for (const s of schools) {
     villageZone(kit, s.x, s.z, s.rx + 1.2, s.rz + 1.2, 0.5, () => {
       const initWy = waterLine(s.x, s.z);
       for (let i = 0; i < s.count; i++) {
         const kohaku = s.palette === "koi" ? i % 2 === 0 : i % 2 === 1;
         const bodyCol = kohaku ? 0xfff5e8 : 0xf4b63c;
-        const spotCol = kohaku ? 0xe5462c : 0xd84b2a;
+        const spotCol = kohaku ? 0xe64a2e : 0xd84e2a;
+        const finCol = kohaku ? 0xffefe0 : 0xf9cf70;
+        const scale = 0.92 + (i % 3) * 0.11;
         const fish = kit.pivot(s.x, initWy - koiSubmergeY, s.z);
-        // 1. Steady head & pectoral fins (+z forward)
-        kit.box("plain", bodyCol, 0, 0, 0.1, 0.118, 0.084, 0.14, 0, 0, 0, fish);
-        kit.box("plain", spotCol, 0, 0.042, 0.1, 0.092, 0.024, 0.09, 0, 0, 0, fish);
-        for (const sx of pair) {
-          kit.box("plain", bodyCol, sx * 0.084, -0.01, 0.08, 0.08, 0.02, 0.07, 0, -sx * 0.38, 0, fish);
-        }
-        // 2. Mid-body waist segment (~28% amplitude)
-        const waistPivot = kit.pivot(0, 0, 0.02, fish);
-        kit.box("plain", bodyCol, 0, 0, -0.055, 0.106, 0.08, 0.125, 0, 0, 0, waistPivot);
-        if (!kohaku) {
-          kit.box("plain", 0x2c2f38, 0.022, 0.041, -0.05, 0.052, 0.022, 0.07, 0, 0, 0, waistPivot);
-        }
-        // 3. Caudal peduncle + fin segment (traveling wave lag, <= 10% lateral amplitude)
-        const tailPivot = kit.pivot(0, 0, -0.11, waistPivot);
-        kit.box("plain", spotCol, 0, 0, -0.06, 0.078, 0.068, 0.12, 0, 0, 0, tailPivot);
-        kit.box("plain", bodyCol, 0, 0.008, -0.15, 0.034, 0.095, 0.095, 0.2, 0, 0, tailPivot);
+
+        kit.add(bodyGeo, "plain", bodyCol, 0, 0, 0.02, scale, scale, scale, 0, 0, 0, fish);
+        kit.add(
+          bodyGeo,
+          "plain",
+          spotCol,
+          kohaku ? 0 : 0.006,
+          0.022 * scale,
+          0.03 * scale,
+          scale * 0.56,
+          scale * 0.48,
+          scale * 0.58,
+          0,
+          0,
+          0,
+          fish,
+        );
+
+        const tailPivot = kit.pivot(0, 0, -0.065 * scale, fish);
+        kit.add(
+          tailGeo,
+          "plain",
+          kohaku ? spotCol : finCol,
+          0,
+          0,
+          0,
+          scale,
+          scale,
+          scale,
+          0,
+          0,
+          0,
+          tailPivot,
+        );
 
         const offset = (i / Math.max(1, s.count)) * pi * 2;
         const radial = 0.65 + (i % 3) * 0.16;
+        const cycleW = (2 * pi) / 5.6;
         const swimTime = (t: number) => {
-          // 5.6s swim/dart/glide cycle: smooth C1 pace modulation (brief dart -> calm cruise -> coasting glide)
           const c = t + i * 1.43 + s.phase;
-          return t + 0.18 * Math.sin((c * 2 * pi) / 5.6);
+          return t + 0.18 * Math.sin(c * cycleW);
         };
         kit.motion.push(({ state, reduced }) => {
           const effT = reduced ? 0 : swimTime(state.time);
@@ -800,26 +997,23 @@ function buildFishSchools3D(kit: Kit, schools: readonly FishSchoolSpec[]): void 
           const vx = -Math.sin(a) * s.rx;
           const vz = Math.cos(a) * s.rz;
           const wy = waterLine(fx, fz);
+          const baseYaw = Math.atan2(vx, vz);
           fish.position.set(fx, wy - koiSubmergeY, fz);
-          fish.rotation.y = Math.atan2(vx, vz);
 
           if (reduced) {
-            waistPivot.position.x = 0;
-            waistPivot.rotation.y = 0;
+            fish.rotation.y = baseYaw;
             tailPivot.position.x = 0;
             tailPivot.rotation.y = 0;
             return;
           }
-          const cyc = (state.time + i * 1.43 + s.phase) % 5.6;
-          // 0..1.1s dart (10% body bend), 1.1..4.1s calm cruise (4% bend), 4.1..5.6s coasting glide (1.5% bend)
-          const ampFrac = cyc < 1.1 ? 0.1 : cyc < 4.1 ? 0.042 : 0.015;
-          const freq = cyc < 1.1 ? 10.5 : cyc < 4.1 ? 6.2 : 3.2;
-          const maxLat = koiLenM * ampFrac;
-          const ph = state.time * freq + i * 1.7 + s.phase;
-          waistPivot.position.x = Math.sin(ph - 0.65) * maxLat * 0.28;
-          waistPivot.rotation.y = Math.sin(ph - 0.65) * ampFrac * 1.35;
-          tailPivot.position.x = Math.sin(ph - 1.45) * maxLat * 0.62;
-          tailPivot.rotation.y = Math.sin(ph - 1.45) * ampFrac * 2.15;
+          const u = state.time + i * 1.43 + s.phase;
+          const effort = 0.5 + 0.5 * Math.cos(u * cycleW);
+          const ampFrac = 0.022 + 0.068 * effort * effort;
+          const ph = 6.4 * u + (3.1 / cycleW) * Math.sin(u * cycleW) + i * 1.7;
+          const headSway = Math.sin(ph) * ampFrac * 0.42;
+          fish.rotation.y = baseYaw + headSway;
+          tailPivot.position.x = Math.sin(ph - 1.25) * koiLenM * ampFrac * 0.36;
+          tailPivot.rotation.y = Math.sin(ph - 1.25) * ampFrac * 2.35;
         });
       }
     });
@@ -827,10 +1021,13 @@ function buildFishSchools3D(kit: Kit, schools: readonly FishSchoolSpec[]): void 
 }
 
 /**
- * True-3D pixel-sculpted Mother Ducks + independently trailing Ducklings (`0.28s` & `0.56s`
- * path-history lag + periodic `1.4s` dabble/look-around pause so chicks catch up naturally!).
+ * Sculpted buoyant Mother Ducks + independently trailing Ducklings (`0.34s` & `0.66s`
+ * path-history lag + periodic `1.4s` dabble/look-around pause, reusing `koi-body` ellipsoid for heads/bills).
  */
 function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[]): void {
+  const duckBodyGeo = getDuckBodyGeo(kit);
+  const ovalGeo = getKoiBodyGeo(kit);
+
   for (const f of flocks) {
     villageZone(kit, f.x, f.z, f.rx + 1.2, f.rz + 1.2, 0.8, () => {
       const initWy = waterLine(f.x, f.z);
@@ -838,43 +1035,25 @@ function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[]): void {
       for (let i = 0; i < groupCount; i++) {
         const duck = kit.pivot(f.x, initWy - 0.015, f.z);
         const mallard = i % 2 === 0;
-        const plumage = mallard ? 0xf7f1e3 : 0xd8c3a5;
-        const headCol = mallard ? 0x1e6f56 : 0xf7f1e3;
-        kit.box("plain", plumage, 0, 0.055, -0.02, 0.23, 0.14, 0.36, 0, 0, 0, duck);
-        for (const sx of pair) {
-          kit.box(
-            "plain",
-            mallard ? 0xd9cfc0 : 0xb89c78,
-            sx * 0.118,
-            0.072,
-            -0.03,
-            0.035,
-            0.095,
-            0.24,
-            0,
-            0,
-            0,
-            duck,
-          );
-        }
-        kit.box("plain", plumage, 0, 0.11, -0.21, 0.13, 0.08, 0.09, -0.35, 0, 0, duck);
-        const neckHead = kit.pivot(0, 0.15, 0.13, duck);
-        kit.box("plain", plumage, 0, 0, 0, 0.11, 0.12, 0.11, 0, 0, 0, neckHead);
-        kit.box("plain", headCol, 0, 0.08, 0.02, 0.135, 0.125, 0.145, 0, 0, 0, neckHead);
-        kit.box("plain", 0xf08c28, 0, 0.06, 0.12, 0.085, 0.042, 0.09, 0, 0, 0, neckHead);
+        const plumage = mallard ? 0xf7f1e3 : 0xdcc7a8;
+        const headCol = mallard ? 0x1f7358 : 0xf7f1e3;
 
-        // Unwelded world-space duckling pivots trailing along Mother Duck's delayed trajectory
+        kit.add(duckBodyGeo, "plain", plumage, 0, 0, 0, 1, 1, 1, 0, 0, 0, duck);
+        const neckHead = kit.pivot(0, 0.14, 0.125, duck);
+        kit.add(ovalGeo, "plain", plumage, 0, 0.01, -0.01, 0.54, 1.15, 0.38, -1.2, 0, 0, neckHead);
+        kit.add(ovalGeo, "plain", headCol, 0, 0.078, 0.01, 0.78, 1.32, 0.54, 0, 0, 0, neckHead);
+        kit.add(ovalGeo, "plain", 0xf08c28, 0, 0.062, 0.088, 0.48, 0.36, 0.38, 0.08, 0, 0, neckHead);
+
         const chicks = [-1, 1].map(() => {
-          const c = kit.pivot(f.x, initWy - 0.015, f.z);
-          kit.box("plain", 0xf7cf46, 0, 0.035, 0, 0.115, 0.085, 0.155, 0, 0, 0, c);
-          kit.box("plain", 0xffe066, 0, 0.098, 0.055, 0.088, 0.082, 0.088, 0, 0, 0, c);
-          kit.box("plain", 0xf08222, 0, 0.088, 0.11, 0.052, 0.028, 0.052, 0, 0, 0, c);
+          const c = kit.pivot(f.x, initWy - 0.012, f.z);
+          kit.add(duckBodyGeo, "plain", 0xf7cf46, 0, 0, 0, 0.52, 0.58, 0.48, 0, 0, 0, c);
+          kit.add(ovalGeo, "plain", 0xffe26a, 0, 0.102, 0.055, 0.52, 0.88, 0.36, 0, 0, 0, c);
+          kit.add(ovalGeo, "plain", 0xf08222, 0, 0.092, 0.1, 0.32, 0.24, 0.25, 0.08, 0, 0, c);
           return c;
         });
 
         const offset = (i / groupCount) * pi * 2;
         const radial = 0.56 + (i % 3) * 0.18;
-        // Smooth monotonic path clock with 1.4s pause-and-dabble plateau every 7.2s
         const duckPathAngle = (rawT: number) => {
           const u = Math.max(0, rawT + i * 2.15 + f.phase);
           const period = 7.2;
@@ -909,7 +1088,6 @@ function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[]): void {
           const bob = reduced ? 0 : Math.sin(t * 2.7 + i * 1.9 + f.phase) * 0.012;
           duck.position.set(mom.x, wy - 0.015 + bob, mom.z);
           duck.rotation.y = mom.yaw;
-          // Mother duck gently looks left/right or dabbles during pause window
           neckHead.rotation.y = !reduced && mom.paused ? Math.sin(t * 3.4 + i) * 0.34 : 0;
           neckHead.rotation.x = !reduced && mom.paused ? 0.16 * Math.max(0, Math.sin(t * 4.2)) : 0;
 
@@ -919,7 +1097,7 @@ function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[]): void {
             const cp = evalDuckPose(reduced ? -lags[ci]! : t - lags[ci]!, sides[ci]!);
             const cwy = waterLine(cp.x, cp.z);
             const cbob = reduced ? 0 : Math.sin(t * 3.6 + ci * 1.7 + i) * 0.01;
-            chicks[ci]!.position.set(cp.x, cwy - 0.015 + cbob, cp.z);
+            chicks[ci]!.position.set(cp.x, cwy - 0.012 + cbob, cp.z);
             chicks[ci]!.rotation.y = cp.yaw;
           }
         });
@@ -928,9 +1106,186 @@ function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[]): void {
   }
 }
 
+function buildPolarSculptGeometry(
+  name: string,
+  rings: number,
+  sectors: number,
+  evalPoint: (u: number, theta: number, out: { x: number; y: number; z: number }) => void,
+): T.BufferGeometry {
+  const vertCount = 1 + rings * sectors + 1;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const pt = { x: 0, y: 0, z: 0 };
+
+  evalPoint(0, 0, pt);
+  positions[0] = pt.x;
+  positions[1] = pt.y;
+  positions[2] = pt.z;
+  uvs[0] = 0.5;
+  uvs[1] = 0.5;
+
+  for (let r = 1; r <= rings; r++) {
+    const u = r / rings;
+    for (let s = 0; s < sectors; s++) {
+      const theta = (s / sectors) * pi * 2;
+      evalPoint(u, theta, pt);
+      const vi = 1 + (r - 1) * sectors + s;
+      positions[vi * 3] = pt.x;
+      positions[vi * 3 + 1] = pt.y;
+      positions[vi * 3 + 2] = pt.z;
+      uvs[vi * 2] = 0.5 + pt.x * 0.85;
+      uvs[vi * 2 + 1] = 0.5 + pt.z * 0.85;
+    }
+  }
+
+  const botIdx = vertCount - 1;
+  evalPoint(1, 0, pt);
+  positions[botIdx * 3] = 0;
+  positions[botIdx * 3 + 1] = Math.min(0, pt.y);
+  positions[botIdx * 3 + 2] = 0;
+  uvs[botIdx * 2] = 0.5;
+  uvs[botIdx * 2 + 1] = 0.5;
+
+  const triCount = sectors + (rings - 1) * sectors * 2 + sectors;
+  const indices = new Uint16Array(triCount * 3);
+  let ptr = 0;
+
+  for (let s = 0; s < sectors; s++) {
+    const next = (s + 1) % sectors;
+    indices[ptr++] = 0;
+    indices[ptr++] = 1 + next;
+    indices[ptr++] = 1 + s;
+  }
+  for (let r = 0; r < rings - 1; r++) {
+    const a0 = 1 + r * sectors;
+    const b0 = 1 + (r + 1) * sectors;
+    for (let s = 0; s < sectors; s++) {
+      const next = (s + 1) % sectors;
+      indices[ptr++] = a0 + s;
+      indices[ptr++] = b0 + next;
+      indices[ptr++] = b0 + s;
+      indices[ptr++] = a0 + s;
+      indices[ptr++] = a0 + next;
+      indices[ptr++] = b0 + next;
+    }
+  }
+  const outerBase = 1 + (rings - 1) * sectors;
+  for (let s = 0; s < sectors; s++) {
+    const next = (s + 1) % sectors;
+    indices[ptr++] = outerBase + s;
+    indices[ptr++] = outerBase + next;
+    indices[ptr++] = botIdx;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.name = name;
+  geo.setAttribute("position", new T.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function getGardenPillowGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:garden-pillow", () =>
+    buildPolarSculptGeometry("organic:garden-pillow", 4, 16, (u, theta, out) => {
+      const ct = Math.cos(theta);
+      const st = Math.sin(theta);
+      const superR = (Math.abs(ct) ** 2.6 + Math.abs(st) ** 2.6) ** (-1 / 2.6);
+      const rad = Math.sin(u * pi * 0.5) * superR;
+      out.x = ct * rad * 0.54;
+      out.z = st * rad * 0.36;
+      const dome = Math.cos(u * pi * 0.5) ** 0.72;
+      const furrow = 1 + 0.14 * Math.cos(out.z * 17) * (1 - u * 0.65);
+      out.y = Math.max(0, dome * 0.088 * furrow);
+    }),
+  );
+}
+
+function getCabbageRosetteGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:cabbage-rosette", () =>
+    buildPolarSculptGeometry("organic:cabbage-rosette", 3, 14, (u, theta, out) => {
+      const lobe = 1 + 0.22 * Math.cos(theta * 7);
+      const r = u * 0.158 * lobe;
+      out.x = Math.cos(theta) * r;
+      out.z = Math.sin(theta) * r;
+      out.y = u < 0.25 ? 0.018 : 0.016 + Math.sin(u * pi * 0.82) * 0.058 * lobe;
+    }),
+  );
+}
+
+function getCabbageHeartGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:cabbage-heart", () =>
+    buildPolarSculptGeometry("organic:cabbage-heart", 4, 10, (u, theta, out) => {
+      const fold = 1 + 0.08 * Math.cos(theta * 5 + u * 2.2);
+      const lat = u * pi * 0.92;
+      const r = Math.sin(lat) * 0.078 * fold;
+      out.x = Math.cos(theta) * r;
+      out.z = Math.sin(theta) * r;
+      out.y = (Math.cos(lat) * 0.5 + 0.5) * 0.098;
+    }),
+  );
+}
+
+function getPumpkinGourdGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:pumpkin-gourd", () =>
+    buildPolarSculptGeometry("organic:pumpkin-gourd", 5, 14, (u, theta, out) => {
+      const rib = 1 + 0.135 * Math.cos(theta * 9);
+      const lat = u * pi * 0.94;
+      const r = Math.sin(lat) * 0.142 * rib;
+      const crownIndent = u < 0.22 ? (0.22 - u) * 0.14 : 0;
+      out.x = Math.cos(theta) * r;
+      out.z = Math.sin(theta) * r;
+      out.y = Math.max(0, (Math.cos(lat) * 0.5 + 0.48) * 0.195 - crownIndent);
+    }),
+  );
+}
+
+function getCarrotCrownGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:carrot-crown", () =>
+    buildPolarSculptGeometry("organic:carrot-crown", 3, 8, (u, theta, out) => {
+      const lat = u * pi * 0.85;
+      const r = Math.sin(lat) * 0.048;
+      out.x = Math.cos(theta) * r;
+      out.z = Math.sin(theta) * r;
+      out.y = Math.max(0, Math.cos(lat) * 0.056 + 0.032);
+    }),
+  );
+}
+
+function getSunflowerCorollaGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:sunflower-corolla", () =>
+    buildPolarSculptGeometry("organic:sunflower-corolla", 3, 14, (u, theta, out) => {
+      const petal = 1 + 0.26 * Math.max(-0.45, Math.cos(theta * 14));
+      const r = u * 0.148 * (u < 0.35 ? 1 : petal);
+      out.x = Math.cos(theta) * r;
+      out.y = Math.sin(theta) * r;
+      out.z = (1 - u * u) * 0.022;
+    }),
+  );
+}
+
+function getLeafBladeGeo(kit: Kit): T.BufferGeometry {
+  return kit.outcropPool("organic:leaf-blade", () =>
+    buildLoftedOrganicGeometry(
+      "organic:leaf-blade",
+      { z: 0.155, y: -0.014 },
+      [
+        { z: 0.115, y: 0.006, rx: 0.034, ry: 0.008 },
+        { z: 0.065, y: 0.016, rx: 0.048, ry: 0.009 },
+        { z: 0.022, y: 0.01, rx: 0.028, ry: 0.007 },
+      ],
+      { z: 0, y: 0 },
+      6,
+    ),
+  );
+}
+
 /**
- * Raised 3D cedar-plank vegetable garden beds with furrowed dark soil ridges, 3D cabbages,
- * golden pumpkins, leafy carrots, tall 3D sunflowers, and hooped wooden rainwater barrel.
+ * Cohesive sun-warmed pastoral kitchen garden strictly within `(g.w = 2.8m, g.d = 2.0m)`:
+ * mossy river-flagstone center path, low split-cedar & cobble border, sculpted sienna-loam pillows,
+ * cupped botanical cabbage rosettes, fluted harvest pumpkins, tapered carrots, curved sunflowers,
+ * and a tucked rainwater barrel & watering can clear of neighboring pavilion roofs.
  */
 function buildVegetableGarden3D(
   kit: Kit,
@@ -939,137 +1294,214 @@ function buildVegetableGarden3D(
   clump: T.BufferGeometry,
 ): void {
   const baseY = meadowHeight(g.x, g.z);
-  kit.withFrame(g.x, baseY, g.z, 0, g.yaw, 0, () => {
-    // Low rustic cedar paddock rail cleanly behind the north crop beds (>= 0.066m thickness for crisp 2+ texels @ 38/m & 53 deg)
-    const railZ = -1.26;
-    for (let p = -2; p <= 2; p++) {
-      kit.box("trim", 0x7d5536, p * 0.58, 0.21, railZ, 0.085, 0.44, 0.085);
-    }
-    kit.box("cedar", 0xc89a68, 0, 0.17, railZ, 2.44, 0.072, 0.066);
-    kit.box("cedar", 0xd6a976, 0, 0.34, railZ, 2.44, 0.072, 0.066);
+  const pillowGeo = getGardenPillowGeo(kit);
+  const rosetteGeo = getCabbageRosetteGeo(kit);
+  const heartGeo = getCabbageHeartGeo(kit);
+  const pumpkinGeo = getPumpkinGourdGeo(kit);
+  const carrotGeo = getCarrotCrownGeo(kit);
+  const corollaGeo = getSunflowerCorollaGeo(kit);
+  const leafGeo = getLeafBladeGeo(kit);
 
-    const bedCoords: readonly [number, number, "cabbage" | "carrot" | "sunflower" | "pumpkin"][] = [
-      [-0.88, -0.5, "cabbage"],
-      [-0.88, 0.58, "carrot"],
-      [0.88, -0.5, "sunflower"],
-      [0.88, 0.58, index % 2 === 0 ? "pumpkin" : "cabbage"],
+  kit.withFrame(g.x, baseY, g.z, 0, g.yaw, 0, () => {
+    // 1. Grounded warm earth apron & irregular mossy flagstone footpath (all strictly within 2.8m x 2.0m)
+    kit.box("warmSandTrail", 0xc4a47c, -0.08, 0.016, 0.02, 2.48, 0.034, 1.72);
+    for (const [sx, sz, sw, sd, syaw] of [
+      [-0.08, -0.58, 0.34, 0.26, 0.12],
+      [-0.05, -0.2, 0.38, 0.28, -0.16],
+      [-0.1, 0.2, 0.35, 0.27, 0.18],
+      [-0.06, 0.58, 0.36, 0.25, -0.1],
+      [1.06, 0.04, 0.34, 0.32, 0.22],
+    ] as const) {
+      kit.cyl("flagstone", 0xdad0bc, sx, 0.03, sz, sw, 0.038, sd, 0, syaw, 0);
+    }
+
+    // 2. Low split-cedar & river-stone garden border + back rustic trellis rail at z = -0.88m
+    const railZ = -0.88;
+    for (const px of [-1.18, -0.58, 0.02, 0.62, 1.18] as const) {
+      kit.cyl("trim", 0x7d5536, px, 0.19, railZ, 0.078, 0.38, 0.078);
+    }
+    kit.box("cedar", 0xc89a68, 0, 0.15, railZ, 2.38, 0.064, 0.064);
+    kit.box("cedar", 0xd9ad7a, 0, 0.29, railZ, 2.38, 0.064, 0.064);
+    kit.add(clump, "lime", 0x6ca84f, -0.58, 0.24, railZ + 0.04, 0.3, 0.24, 0.22, -0.35, 0.4);
+    kit.add(clump, "lime", 0x74b255, 0.62, 0.22, railZ + 0.04, 0.28, 0.22, 0.2, -0.35, -0.5);
+
+    // Warm honey-cedar & river-cobble low curb stones framing the planting beds (never dark boxes)
+    for (const [bx, bz, bw, bd, byaw] of [
+      [-0.72, 0.87, 1.08, 0.08, 0.02],
+      [0.52, 0.87, 0.98, 0.08, -0.02],
+      [-1.3, 0.02, 0.08, 1.56, 0],
+    ] as const) {
+      kit.box("cedar", 0xc49360, bx, 0.052, bz, bw, 0.078, bd, 0, byaw, 0);
+    }
+    for (const [cx, cz] of [
+      [-1.28, -0.78],
+      [-1.28, 0.84],
+      [-0.18, 0.85],
+      [1.04, 0.84],
+    ] as const) {
+      kit.cyl("stone", WARM_STONE, cx, 0.055, cz, 0.15, 0.09, 0.13, 0, cx + cz, 0);
+    }
+
+    // 3. Four sculpted sienna-loam soil pillows (`warmSandTrail` warm terracotta-earth, zero black bark)
+    const beds: readonly [number, number, number, "cabbage" | "carrot" | "sunflower" | "pumpkin"][] = [
+      [-0.72, -0.42, 0.03, "cabbage"],
+      [-0.72, 0.44, -0.03, "carrot"],
+      [0.52, -0.42, -0.02, "sunflower"],
+      [0.52, 0.44, 0.04, index % 2 === 0 ? "pumpkin" : "cabbage"],
     ];
 
-    for (const [lx, lz, crop] of bedCoords) {
-      kit.withFrame(lx, 0, lz, 0, 0, 0, () => {
-        // Raised cedar timber frame + furrowed rich soil mounds
-        kit.box("wetWood", TIMBER_MID, 0, 0.075, 0, 1.32, 0.16, 0.84);
-        kit.box("bark", 0x4f3825, 0, 0.145, 0, 1.2, 0.07, 0.72);
-        for (const rz of [-0.2, 0.2]) {
-          kit.box("bark", 0x5d422c, 0, 0.18, rz, 1.12, 0.055, 0.22);
-        }
+    for (const [lx, lz, lyaw, crop] of beds) {
+      kit.withFrame(lx, 0.024, lz, 0, lyaw, 0, () => {
+        kit.add(pillowGeo, "warmSandTrail", 0x9b734e, 0, 0, 0, 1, 1, 1);
 
         if (crop === "cabbage") {
-          for (const cx of [-0.36, 0, 0.36]) {
-            for (const cz of [-0.19, 0.19]) {
-              // Layered crinkled leaf rosette + 4 splayed outer pixel leaf plates (zero smooth plastic spheres)
-              for (let li = 0; li < 4; li++) {
-                const la = (li * pi) / 2 + (cx + cz) * 0.8;
-                kit.box(
-                  "turf",
-                  0x4d8d40,
-                  cx + Math.cos(la) * 0.085,
-                  0.225,
-                  cz + Math.sin(la) * 0.085,
-                  0.14,
-                  0.04,
-                  0.11,
-                  0.38,
-                  -la,
-                );
-              }
-              kit.add(clump, "lime", 0x76b858, cx, 0.255, cz, 0.26, 0.15, 0.26, -0.46, cx * 2.1 + cz);
-              kit.box("plain", 0xb4e48a, cx, 0.275, cz, 0.12, 0.095, 0.12, 0.14, 0.65, 0.1);
-            }
+          for (const [cx, cz, sc, rot] of [
+            [-0.31, -0.14, 1.04, 0.2],
+            [0.02, -0.17, 0.96, 1.15],
+            [0.32, -0.11, 1.02, 2.3],
+            [-0.17, 0.15, 1.06, 0.85],
+            [0.18, 0.16, 0.98, 1.9],
+          ] as const) {
+            kit.add(rosetteGeo, "plain", 0x4c9042, cx, 0.072, cz, sc, sc, sc, 0, rot, 0);
+            kit.add(
+              rosetteGeo,
+              "plain",
+              0x6db357,
+              cx,
+              0.088,
+              cz,
+              sc * 0.76,
+              sc * 0.92,
+              sc * 0.76,
+              0,
+              rot + 0.48,
+              0,
+            );
+            kit.add(heartGeo, "plain", 0xc4ec98, cx, 0.094, cz, sc, sc, sc, 0.06, rot * 0.7, 0);
           }
         } else if (crop === "pumpkin") {
-          for (const [cx, cz, sc] of [
-            [-0.34, -0.16, 1],
-            [0.06, 0.18, 1.12],
-            [0.38, -0.14, 0.92],
+          for (const [cx, cz, sc, col, tiltZ] of [
+            [-0.27, -0.11, 1.02, 0xee8a28, 0.1],
+            [0.07, 0.13, 1.14, 0xe37a1e, -0.08],
+            [0.33, -0.1, 0.88, 0xf39b36, 0.12],
           ] as const) {
-            // 3 crossed/rotated ribbed pixel box segments (0°, 60°, 120°) forming a 6-ribbed golden pumpkin
-            for (let ri = 0; ri < 3; ri++) {
-              const ribCol = ri % 2 === 0 ? 0xea8626 : 0xd8721b;
-              kit.box(
+            kit.add(pumpkinGeo, "plain", col, cx, 0.072, cz, sc, sc, sc, 0.05, cx * 3.1, tiltZ);
+            kit.rod(
+              "cedar",
+              0x5e813a,
+              cx,
+              0.072 + 0.175 * sc,
+              cz,
+              cx + 0.028,
+              0.072 + 0.24 * sc,
+              cz - 0.018,
+              0.036,
+            );
+            for (const va of [-0.7, 0.5, 1.8] as const) {
+              kit.add(
+                leafGeo,
                 "plain",
-                ribCol,
-                cx,
-                0.275,
-                cz,
-                0.29 * sc,
-                0.21 * sc,
-                0.165 * sc,
+                0x649f46,
+                cx + Math.cos(va) * 0.11 * sc,
+                0.085,
+                cz + Math.sin(va) * 0.11 * sc,
+                0.95,
+                1,
+                0.95,
+                -0.18,
+                va,
                 0,
-                (ri * pi) / 3 + cx * 0.4,
               );
             }
-            kit.box("cedar", 0x5c7d38, cx + 0.015, 0.4, cz, 0.048, 0.085, 0.048, 0.18, 0, -0.22);
-            kit.add(clump, "lime", 0x719e51, cx - 0.13, 0.23, cz, 0.32, 0.18, 0.32, -0.4, cx);
           }
+          kit.add(clump, "lime", 0x73aa52, -0.06, 0.11, -0.14, 0.28, 0.16, 0.28, -0.45, 0.6);
         } else if (crop === "carrot") {
-          for (const cx of [-0.42, -0.14, 0.14, 0.42]) {
-            for (const cz of [-0.19, 0.19]) {
-              kit.box("plain", 0xf07826, cx, 0.205, cz, 0.082, 0.08, 0.082, 0, 0.4);
-              kit.add(clump, "lime", 0x7cb356, cx, 0.31, cz, 0.24, 0.26, 0.24, -0.55, cx * 2);
-            }
+          for (const [cx, cz, sc, yawOff] of [
+            [-0.36, -0.13, 1.0, 0.1],
+            [-0.12, -0.16, 0.94, 1.2],
+            [0.13, -0.12, 1.05, 2.1],
+            [0.36, -0.15, 0.96, 0.7],
+            [-0.25, 0.14, 1.04, 1.7],
+            [0.02, 0.16, 0.98, 2.8],
+            [0.27, 0.13, 1.02, 0.4],
+          ] as const) {
+            kit.add(carrotGeo, "plain", 0xf27e28, cx, 0.068, cz, sc, sc, sc, 0, yawOff, 0);
+            kit.add(
+              kit.tuft,
+              "plain",
+              0x6bae4a,
+              cx,
+              0.105,
+              cz,
+              0.18 * sc,
+              0.22 * sc,
+              0.18 * sc,
+              0,
+              yawOff,
+              0,
+            );
+            kit.add(
+              clump,
+              "lime",
+              0x82bd5c,
+              cx,
+              0.18,
+              cz,
+              0.19 * sc,
+              0.18 * sc,
+              0.19 * sc,
+              -0.5,
+              yawOff + 0.8,
+            );
           }
         } else {
-          for (const cx of [-0.36, 0, 0.36]) {
-            const h = cx === 0 ? 0.88 : 0.78;
-            kit.cyl("cedar", 0x59883d, cx, 0.18 + h * 0.5, -0.04, 0.055, h, 0.055);
+          for (const [cx, cz, h, leanX, yawFace] of [
+            [-0.32, -0.08, 0.72, -0.03, 0.16],
+            [-0.08, 0.05, 0.84, 0.02, -0.08],
+            [0.15, -0.1, 0.78, 0.03, 0.12],
+            [0.35, 0.04, 0.68, -0.02, -0.15],
+          ] as const) {
+            const midX = cx + leanX * 0.6;
+            const topX = cx + leanX;
+            const topY = 0.08 + h;
+            const topZ = cz + 0.035;
+            kit.rod("cedar", 0x588a3c, cx, 0.075, cz, midX, 0.075 + h * 0.52, cz + 0.014, 0.044);
+            kit.rod("cedar", 0x689e47, midX, 0.075 + h * 0.5, cz + 0.014, topX, topY, topZ, 0.038);
             for (const side of pair) {
-              kit.box(
-                "turf",
-                0x679e47,
-                cx + side * 0.09,
-                0.46,
-                -0.02,
-                0.15,
-                0.032,
-                0.09,
-                0.2,
+              kit.add(
+                leafGeo,
+                "plain",
+                0x67a147,
+                midX,
+                0.08 + h * (side > 0 ? 0.48 : 0.36),
+                cz + 0.02,
+                1.05,
+                1,
+                1.05,
+                -0.25,
+                side * 1.25 + yawFace,
                 0,
-                side * 0.35,
               );
             }
-            kit.withFrame(cx, 0.18 + h, 0.015, -0.34, 0, 0, () => {
-              for (let piIdx = 0; piIdx < 8; piIdx++) {
-                const ang = (piIdx / 8) * pi * 2;
-                kit.box(
-                  "plain",
-                  piIdx % 2 === 0 ? 0xffcf3b : 0xf2b324,
-                  Math.cos(ang) * 0.105,
-                  Math.sin(ang) * 0.105,
-                  0,
-                  0.068,
-                  0.11,
-                  0.026,
-                  0,
-                  0,
-                  ang - pi * 0.5,
-                );
-              }
-              kit.cyl("bark", 0x462b18, 0, 0, 0.018, 0.145, 0.044, 0.145, pi * 0.5);
+            kit.withFrame(topX, topY, topZ + 0.015, -0.36, yawFace, 0, () => {
+              kit.add(corollaGeo, "plain", 0xffcf38, 0, 0, 0, 1, 1, 1);
+              kit.add(corollaGeo, "plain", 0xf4b522, 0, 0, -0.004, 0.88, 0.88, 1, 0, 0, pi / 14);
+              kit.add(heartGeo, "bark", 0x5a3820, 0, 0, 0.008, 0.82, 0.42, 0.82, pi * 0.5, 0, 0);
             });
           }
         }
       });
     }
 
-    // Hooped wooden rainwater barrel, brass watering can & leaning garden hoe
-    kit.cyl("wetWood", TIMBER_MID, 1.72, 0.28, -0.25, 0.48, 0.56, 0.48);
-    kit.cyl("brass", BRASS_WARM, 1.72, 0.42, -0.25, 0.5, 0.04, 0.5);
-    kit.cyl("sluice", 0x4bc4b8, 1.72, 0.55, -0.25, 0.4, 0.03, 0.4);
+    // 4. Tucked rainwater barrel & watering can strictly inside x <= 1.33m (zero roof collision)
+    kit.cyl("wetWood", TIMBER_MID, 1.14, 0.24, -0.54, 0.36, 0.46, 0.36);
+    kit.cyl("brass", BRASS_WARM, 1.14, 0.35, -0.54, 0.38, 0.034, 0.38);
+    kit.cyl("sluice", 0x4bc4b8, 1.14, 0.46, -0.54, 0.3, 0.024, 0.3);
     if (g.hasFarmer) {
-      kit.cyl("brassPlate", GOLD_BRIGHT, 1.68, 0.14, 0.28, 0.24, 0.26, 0.24);
-      kit.rod("brass", GOLD_BRIGHT, 1.68, 0.16, 0.34, 1.68, 0.32, 0.54, 0.066);
-      kit.rod("cedar", CEDAR_HONEY, 1.92, 0.02, -0.05, 1.76, 0.94, -0.22, 0.066);
+      kit.cyl("brassPlate", GOLD_BRIGHT, 1.13, 0.13, 0.48, 0.2, 0.22, 0.2);
+      kit.rod("brass", GOLD_BRIGHT, 1.13, 0.15, 0.53, 1.13, 0.28, 0.69, 0.052);
+      kit.cyl("cedar", CEDAR_HONEY, 1.14, 0.1, 0.08, 0.28, 0.16, 0.24);
+      kit.add(pumpkinGeo, "plain", 0xef8b28, 1.14, 0.16, 0.08, 0.56, 0.56, 0.56);
     }
   });
 }
@@ -1084,11 +1516,15 @@ function buildAnglerSpot3D(kit: Kit, spot: AnglerSpotSpec): void {
   const dx = spot.waterX - spot.bankX;
   const dz = spot.waterZ - spot.bankZ;
   const yaw = Math.atan2(dx, dz);
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
 
   const deckY = Math.max(by + 0.06, wy + 0.26);
   const pileBottom = Math.min(by, wy) - 0.55;
   const pileH = deckY + 0.04 - pileBottom;
   const pileLocalY = pileBottom - deckY + pileH * 0.5;
+  // Place wicker fish creel on the north/rear corner of the pier so it never occludes seated shins
+  const creelLocalX = sinY >= 0 ? 0.36 : -0.36;
 
   kit.withFrame(spot.bankX, deckY, spot.bankZ, 0, yaw, 0, () => {
     for (const sx of pair) {
@@ -1102,21 +1538,33 @@ function buildAnglerSpot3D(kit: Kit, spot: AnglerSpotSpec): void {
       kit.box("wetWood", col, 0, 0, -0.14 + bi * 0.19, 1.12, 0.075, 0.175);
     }
 
-    // Wooden angler stool (`seatTopY = deckY + 0.28m`) & wicker fish creel; angler body is mounted as a
-    // 76 texels/m L-bent seated pixel sprite in `mountSeatedResidentsAndAnglers3D` (`hipY === deckY + 0.28m`)!
+    // Wooden angler stool (`seatTopY = deckY + 0.28m`) & north-side wicker fish creel
     kit.box("cedar", CEDAR_HONEY, 0, 0.16, 0.2, 0.34, 0.24, 0.28);
-    kit.cyl("cedar", 0xc49254, -0.34, 0.15, 0.24, 0.22, 0.22, 0.22);
-    // Crisp >= 0.056m tapered 3D bamboo fishing rod extending from seated pixel angler's grip toward rod tip
-    kit.rod("cedar", 0xc9a356, 0.06, 0.44, 0.34, 0.12, 1.08, 1.18, 0.056);
+    kit.cyl("cedar", 0xc49254, creelLocalX, 0.15, -0.04, 0.22, 0.22, 0.22);
   });
 
-  const cosY = Math.cos(yaw);
-  const sinY = Math.sin(yaw);
-  const localTipX = 0.12;
-  const localTipZ = 1.18;
-  const tipX = spot.bankX + localTipX * cosY + localTipZ * sinY;
-  const tipY = deckY + 1.08;
-  const tipZ = spot.bankZ - localTipX * sinY + localTipZ * cosY;
+  // Compute exact world-space rod grip directly from the seated angler's 53-deg camera-basis hand socket
+  const hipX = spot.bankX + 0.2 * sinY;
+  const hipY = deckY + 0.28;
+  const hipZ = spot.bankZ + 0.2 * cosY;
+  const facingSign = spot.waterX >= spot.bankX ? 1 : -1;
+  const rodDepth = ANGLER_ROD_GRIP.depthBiasM + 0.012;
+  const handX = hipX + facingSign * ANGLER_ROD_GRIP.forwardDxM;
+  const handY = hipY + ANGLER_ROD_GRIP.riseDyM * cos + rodDepth * sin;
+  const handZ = hipZ - ANGLER_ROD_GRIP.riseDyM * sin + rodDepth * cos;
+
+  const tipX = spot.bankX + 1.22 * sinY;
+  const tipY = deckY + 1.06;
+  const tipZ = spot.bankZ + 1.22 * cosY;
+  const rvx = tipX - handX;
+  const rvy = tipY - handY;
+  const rvz = tipZ - handZ;
+  const rLen = Math.max(0.1, Math.hypot(rvx, rvy, rvz));
+  const buttBack = 0.095 / rLen;
+  const buttX = handX - rvx * buttBack;
+  const buttY = handY - rvy * buttBack;
+  const buttZ = handZ - rvz * buttBack;
+  kit.rod("cedar", 0xc9a356, buttX, buttY, buttZ, tipX, tipY, tipZ, 0.056);
 
   villageZone(kit, spot.waterX, spot.waterZ, 2.4, 2.4, 1.8, () => {
     const bobber = kit.pivot(spot.waterX, wy + 0.01, spot.waterZ);

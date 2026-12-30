@@ -4,7 +4,7 @@ import type { SeatAnchor } from "../../sim/town/storybookWorld";
 import { cos, east, height, incline, sin, south } from "../../sim/town/world";
 import { pixelFilter, spriteShader } from "./atlas";
 import { lambertLamps, lampUniforms } from "./lanterns";
-import { buildNpcPaperdollPixels, packPaperdollAtlas } from "./npcPaperdoll";
+import { packPaperdollAtlas } from "./npcPaperdoll";
 import { NPC_OUTFIT_PALETTES } from "./npcStations";
 import { createContactOvalMaterial, getKitCompanionsSheet } from "./people";
 import type { Kit } from "./scene";
@@ -481,39 +481,122 @@ export function mountShibaCompanion3D(k: Kit): void {
   });
 }
 
-const SEAT_W = 36;
-const SEAT_H = 58;
+const SEAT_W = 56;
+const SEAT_H = 92;
 const SEAT_STRIP_W = SEAT_W * 4;
+const SEAT_HIP_FROM_BOTTOM = 24;
+const SEAT_HIP_Y_TOP = SEAT_H - 1 - SEAT_HIP_FROM_BOTTOM; // row 67 = 3D seatTopY (dy === 0)
+
+/**
+ * Shared 76-texel/m seated angler rod-grip socket in metres relative to `(seat.hipX, seat.hipY, seat.hipZ)`
+ * along the 53-deg orthographic camera basis (`right`, `up`, `front`), keeping 3D bamboo rods locked
+ * directly through the angler's hands across east, west, and diagonal piers.
+ */
+export const ANGLER_ROD_GRIP = {
+  forwardDxM: (43.5 - SEAT_W * 0.5) / CHAR_TEXELS_PER_METRE,
+  riseDyM: (SEAT_HIP_Y_TOP - 50) / CHAR_TEXELS_PER_METRE,
+  depthBiasM: 0.18,
+} as const;
+
+const SEAT_INK: readonly [number, number, number] = [36, 26, 24];
 
 const SEAT_TUNICS: readonly (readonly [
   readonly [number, number, number],
   readonly [number, number, number],
 ])[] = [
   [
-    [76, 124, 92],
-    [56, 94, 70],
+    [84, 132, 98],
+    [60, 98, 72],
   ], // sage herb
   [
-    [66, 98, 146],
-    [48, 72, 112],
+    [72, 106, 154],
+    [50, 76, 116],
   ], // royal cobalt
   [
-    [168, 84, 62],
-    [128, 62, 46],
+    [174, 90, 66],
+    [132, 66, 48],
   ], // terracotta
   [
-    [182, 134, 58],
-    [142, 102, 42],
+    [188, 138, 62],
+    [146, 104, 44],
   ], // warm ochre
   [
-    [112, 78, 118],
-    [84, 56, 90],
+    [118, 82, 124],
+    [88, 58, 94],
   ], // dusk plum
   [
-    [58, 112, 112],
-    [42, 84, 86],
+    [62, 118, 118],
+    [44, 88, 90],
   ], // pine teal
 ];
+
+const SEAT_TROUSERS: readonly (readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+])[] = [
+  [
+    [102, 86, 72],
+    [78, 64, 54],
+    [58, 47, 40],
+  ],
+  [
+    [78, 92, 112],
+    [58, 70, 88],
+    [44, 53, 68],
+  ],
+  [
+    [116, 98, 74],
+    [90, 74, 56],
+    [66, 54, 42],
+  ],
+  [
+    [86, 82, 76],
+    [66, 62, 58],
+    [49, 46, 43],
+  ],
+];
+
+function clampSeatByte(n: number): number {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+function liftSeatNonBlack(r: number, g: number, b: number): readonly [number, number, number] {
+  const m = Math.max(r, g, b);
+  if (m >= 26) return [r, g, b];
+  const d = 26 - m;
+  return [clampSeatByte(r + d + 2), clampSeatByte(g + d), clampSeatByte(b + d + 1)];
+}
+
+function hexToSeatRgb(hex: number): readonly [number, number, number] {
+  return [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
+}
+
+function isSeatSkinPixel(r: number, g: number, b: number): boolean {
+  return r >= 148 && g >= 102 && b >= 68 && r > g + 16 && g > b + 8 && b / Math.max(1, r) > 0.36;
+}
+
+function dyeSeatCloth(
+  r: number,
+  g: number,
+  b: number,
+  targetRgb: readonly [number, number, number],
+  mix: number,
+): readonly [number, number, number] {
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const qLuma = Math.max(0.18, Math.round(luma * 5) / 5);
+  const tLuma = Math.max(0.22, (0.299 * targetRgb[0] + 0.587 * targetRgb[1] + 0.114 * targetRgb[2]) / 255);
+  const gain = qLuma / tLuma;
+  const hi = Math.max(0, (qLuma - tLuma * 1.05) * 90);
+  const dr = clampSeatByte(targetRgb[0] * gain + hi);
+  const dg = clampSeatByte(targetRgb[1] * gain + hi);
+  const db = clampSeatByte(targetRgb[2] * gain + hi);
+  return liftSeatNonBlack(
+    clampSeatByte(r * (1 - mix) + dr * mix),
+    clampSeatByte(g * (1 - mix) + dg * mix),
+    clampSeatByte(b * (1 - mix) + db * mix),
+  );
+}
 
 function fillBox(
   buf: Uint8ClampedArray,
@@ -538,7 +621,7 @@ function fillBox(
   }
 }
 
-function outlineSeatBuffer(buf: Uint8ClampedArray): void {
+function outlineRegionBuffer(buf: Uint8ClampedArray, yMin = 1, yMax = SEAT_H - 2): void {
   const copy = new Uint8ClampedArray(buf);
   const dirs = [
     [-1, 0],
@@ -546,15 +629,17 @@ function outlineSeatBuffer(buf: Uint8ClampedArray): void {
     [0, -1],
     [0, 1],
   ] as const;
-  for (let y = 1; y < SEAT_H - 1; y++) {
+  const lo = Math.max(1, yMin);
+  const hi = Math.min(SEAT_H - 2, yMax);
+  for (let y = lo; y <= hi; y++) {
     for (let x = 1; x < SEAT_W - 1; x++) {
       const i = (y * SEAT_W + x) * 4;
       if (copy[i + 3]! > 0) continue;
       for (const [dx, dy] of dirs) {
         if (copy[((y + dy) * SEAT_W + (x + dx)) * 4 + 3]! > 0) {
-          buf[i] = 38;
-          buf[i + 1] = 27;
-          buf[i + 2] = 24;
+          buf[i] = SEAT_INK[0];
+          buf[i + 1] = SEAT_INK[1];
+          buf[i + 2] = SEAT_INK[2];
           buf[i + 3] = 255;
           break;
         }
@@ -563,59 +648,403 @@ function outlineSeatBuffer(buf: Uint8ClampedArray): void {
   }
 }
 
+const ANGLER_STRAW_HAT_ROWS = [
+  ".......OOOOOOOOOO.......",
+  ".....OOHHHHHHHHHHOO.....",
+  "....OHHHSSSSSSSSHHHO....",
+  "....OHHSSSSSSSSSSHHO....",
+  "....ORRRRRRRRRRRRRRO....",
+  ".OOOHHHHHHHHHHHHHHHHOOO.",
+  "OHHHHHSSSSSSSSSSSSHHHHHO",
+  "OOOOOOOOOOOOOOOOOOOOOOOO",
+] as const;
+
+function stampStrawHat(buf: Uint8ClampedArray, centerX: number, crownTopY: number, ribbonAlt: boolean): void {
+  const pal: Record<string, readonly [number, number, number]> = {
+    O: SEAT_INK,
+    H: [242, 206, 128],
+    S: [214, 168, 88],
+    R: ribbonAlt ? [62, 112, 134] : [188, 74, 54],
+  };
+  const sw = ANGLER_STRAW_HAT_ROWS[0]!.length;
+  const ox = Math.round(centerX - sw * 0.5);
+  for (let ry = 0; ry < ANGLER_STRAW_HAT_ROWS.length; ry++) {
+    const py = crownTopY + ry;
+    if (py < 1 || py >= SEAT_H - 1) continue;
+    const row = ANGLER_STRAW_HAT_ROWS[ry]!;
+    for (let rx = 0; rx < sw; rx++) {
+      const ch = row[rx]!;
+      if (ch === ".") continue;
+      const px = ox + rx;
+      if (px < 1 || px >= SEAT_W - 1) continue;
+      const col = pal[ch]!;
+      const di = (py * SEAT_W + px) * 4;
+      buf[di] = col[0];
+      buf[di + 1] = col[1];
+      buf[di + 2] = col[2];
+      buf[di + 3] = 255;
+    }
+  }
+}
+
+interface CompanionPixelSheet {
+  readonly data: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+}
+
+const seatedSheetCache = new WeakMap<HTMLImageElement | HTMLCanvasElement, CompanionPixelSheet>();
+
+function readCompanionSheetPixels(source: HTMLImageElement | HTMLCanvasElement): CompanionPixelSheet | null {
+  const cached = seatedSheetCache.get(source);
+  if (cached) return cached;
+  const sw = source.width;
+  const sh = source.height;
+  if (!(sw > 0 && sh > 0) || typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  canvas.width = 0;
+  canvas.height = 0;
+  const built: CompanionPixelSheet = { data, width: sw, height: sh };
+  seatedSheetCache.set(source, built);
+  return built;
+}
+
+function paintSeatedLowerAndArms(
+  buf: Uint8ClampedArray,
+  seat: SeatAnchor,
+  tunicHi: readonly [number, number, number],
+  tunicLo: readonly [number, number, number],
+  trouser: readonly [
+    readonly [number, number, number],
+    readonly [number, number, number],
+    readonly [number, number, number],
+  ],
+  skin: readonly [number, number, number],
+  skinLo: readonly [number, number, number],
+  breathUp: number,
+  action: boolean,
+): void {
+  const [pantsHi, pantsMid, pantsLo] = trouser;
+  const bootHi: readonly [number, number, number] = [108, 76, 56];
+  const bootMid: readonly [number, number, number] = [78, 54, 42];
+  const bootSole: readonly [number, number, number] = [48, 35, 31];
+  const cuffCol: readonly [number, number, number] = [142, 126, 104];
+
+  if (seat.activity === "angler") {
+    // 1. 3/4 far leg (offset +2px forward & -1px higher so both seated legs read cleanly)
+    fillBox(buf, SEAT_W, SEAT_H, 27, 60, 16, 6, pantsLo);
+    fillBox(buf, SEAT_W, SEAT_H, 40, 65, 4, 14, pantsLo);
+    fillBox(buf, SEAT_W, SEAT_H, 40, 79, 6, 4, bootSole);
+
+    // 2. Seated hip/pelvis planted on stool top (row 67) + horizontal forward thigh + 90-deg knee
+    fillBox(buf, SEAT_W, SEAT_H, 20, 61, 21, 7, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 22, 61, 19, 2, pantsHi);
+    fillBox(buf, SEAT_W, SEAT_H, 20, 67, 15, 2, pantsLo);
+    fillBox(buf, SEAT_W, SEAT_H, 36, 62, 6, 8, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 37, 62, 4, 3, pantsHi);
+
+    // 3. Vertical lower shin + rolled trouser cuff + angler leather boot hanging above pier deck
+    fillBox(buf, SEAT_W, SEAT_H, 36, 69, 5, 11, pantsMid);
+    fillBox(buf, SEAT_W, SEAT_H, 38, 69, 3, 10, pantsHi);
+    fillBox(buf, SEAT_W, SEAT_H, 35, 79, 7, 2, cuffCol);
+    fillBox(buf, SEAT_W, SEAT_H, 36, 81, 9, 4, bootMid);
+    fillBox(buf, SEAT_W, SEAT_H, 39, 82, 5, 2, bootHi);
+    fillBox(buf, SEAT_W, SEAT_H, 36, 85, 9, 1, bootSole);
+
+    // 4. Belt & tunic lap hem
+    fillBox(buf, SEAT_W, SEAT_H, 20, 59 + breathUp, 12, 3, tunicLo);
+    fillBox(buf, SEAT_W, SEAT_H, 20, 61 + breathUp, 12, 2, [118, 76, 46]);
+    fillBox(buf, SEAT_W, SEAT_H, 28, 61 + breathUp, 2, 2, [224, 180, 92]);
+
+    // 5. Extended sleeve + elbow + forearm + two hands locked onto ANGLER_ROD_GRIP (43.5, 50)
+    const armShift = action ? -1 : 0;
+    fillBox(buf, SEAT_W, SEAT_H, 24, 44 + breathUp, 5, 6, tunicLo);
+    fillBox(buf, SEAT_W, SEAT_H, 27, 47 + breathUp, 6, 5, tunicHi);
+    fillBox(buf, SEAT_W, SEAT_H, 32, 49 + armShift, 6, 4, tunicHi);
+    fillBox(buf, SEAT_W, SEAT_H, 32, 52 + armShift, 5, 1, tunicLo);
+    // Rear supporting hand + front rod-gripping fist around (43.5, 50)
+    fillBox(buf, SEAT_W, SEAT_H, 36, 51 + armShift, 4, 3, skinLo);
+    fillBox(buf, SEAT_W, SEAT_H, 41, 48, 4, 4, skin);
+    fillBox(buf, SEAT_W, SEAT_H, 41, 51, 4, 1, skinLo);
+    return;
+  }
+
+  // Front-seated cozy south-facing posture (`tea` / `read`)
+  fillBox(buf, SEAT_W, SEAT_H, 20, 62, 16, 6, pantsLo);
+  // Left & right forward-foreshortened thighs with sunlit bent knees
+  fillBox(buf, SEAT_W, SEAT_H, 19, 63, 8, 9, pantsMid);
+  fillBox(buf, SEAT_W, SEAT_H, 30, 63, 8, 9, pantsMid);
+  fillBox(buf, SEAT_W, SEAT_H, 20, 65, 6, 4, pantsHi);
+  fillBox(buf, SEAT_W, SEAT_H, 31, 65, 6, 4, pantsHi);
+  // Left & right vertical shins + rolled cuffs
+  fillBox(buf, SEAT_W, SEAT_H, 20, 72, 6, 9, pantsMid);
+  fillBox(buf, SEAT_W, SEAT_H, 31, 72, 6, 9, pantsMid);
+  fillBox(buf, SEAT_W, SEAT_H, 19, 81, 7, 2, cuffCol);
+  fillBox(buf, SEAT_W, SEAT_H, 30, 81, 7, 2, cuffCol);
+  // Left & right boots planted cleanly forward
+  fillBox(buf, SEAT_W, SEAT_H, 19, 83, 7, 4, bootMid);
+  fillBox(buf, SEAT_W, SEAT_H, 31, 83, 7, 4, bootMid);
+  fillBox(buf, SEAT_W, SEAT_H, 20, 84, 5, 2, bootHi);
+  fillBox(buf, SEAT_W, SEAT_H, 32, 84, 5, 2, bootHi);
+  fillBox(buf, SEAT_W, SEAT_H, 19, 87, 7, 1, bootSole);
+  fillBox(buf, SEAT_W, SEAT_H, 31, 87, 7, 1, bootSole);
+
+  // Belt & tunic lap drape
+  fillBox(buf, SEAT_W, SEAT_H, 20, 59 + breathUp, 16, 3, tunicLo);
+  fillBox(buf, SEAT_W, SEAT_H, 20, 61 + breathUp, 16, 2, [118, 76, 46]);
+  fillBox(buf, SEAT_W, SEAT_H, 27, 61 + breathUp, 2, 2, [224, 180, 92]);
+
+  // Inward-bent sleeves & cozy handheld prop
+  fillBox(buf, SEAT_W, SEAT_H, 17, 45 + breathUp, 4, 9, tunicLo);
+  fillBox(buf, SEAT_W, SEAT_H, 35, 45 + breathUp, 4, 9, tunicHi);
+  if (seat.activity === "tea") {
+    const cy = (action ? 47 : 51) + breathUp;
+    fillBox(buf, SEAT_W, SEAT_H, 22, cy + 2, 4, 3, skin);
+    fillBox(buf, SEAT_W, SEAT_H, 30, cy + 2, 4, 3, skin);
+    fillBox(buf, SEAT_W, SEAT_H, 25, cy - 2, 6, 6, [248, 242, 228]);
+    fillBox(buf, SEAT_W, SEAT_H, 26, cy - 1, 4, 2, [98, 182, 124]);
+    fillBox(buf, SEAT_W, SEAT_H, 27, cy - 5, 1, 2, [246, 244, 236]);
+    fillBox(buf, SEAT_W, SEAT_H, 29, cy - (action ? 7 : 6), 1, 2, [246, 244, 236]);
+  } else {
+    const by = (action ? 50 : 52) + breathUp;
+    fillBox(buf, SEAT_W, SEAT_H, 21, by, 14, 7, [126, 76, 48]);
+    fillBox(buf, SEAT_W, SEAT_H, 22, by + 1, 6, 5, [246, 238, 216]);
+    fillBox(buf, SEAT_W, SEAT_H, 28, by + (action ? 0 : 1), 6, 5, [252, 246, 228]);
+    fillBox(buf, SEAT_W, SEAT_H, 23, by + 3, 4, 1, [148, 122, 96]);
+    fillBox(buf, SEAT_W, SEAT_H, 29, by + 3, 4, 1, [148, 122, 96]);
+    fillBox(buf, SEAT_W, SEAT_H, 19, by + 2, 3, 3, skin);
+    fillBox(buf, SEAT_W, SEAT_H, 34, by + 2, 3, 3, skin);
+  }
+}
+
 function buildSeatedVillagerPixels(
   k: Kit,
   seat: SeatAnchor,
   idx: number,
 ): { pixels: Uint8Array; stripW: number; cellW: number; cellH: number; widthM: number; heightM: number } {
+  const [fallbackTunicHi, fallbackTunicLo] = SEAT_TUNICS[idx % SEAT_TUNICS.length]!;
+  const trouser = SEAT_TROUSERS[idx % SEAT_TROUSERS.length]!;
+  const skinBase: readonly [number, number, number] = idx % 2 === 0 ? [238, 194, 160] : [230, 182, 146];
+  const skinShade: readonly [number, number, number] = [206, 158, 126];
+  const spineX = seat.activity === "angler" ? 26 : 28;
+  const wearStrawHat = seat.activity === "angler" || seat.id === "seat-a3-pergola-tea";
+
   const compSheet = getKitCompanionsSheet(k);
-  if (compSheet && compSheet.width > 0) {
+  const sheet = compSheet && compSheet.width > 0 ? readCompanionSheetPixels(compSheet) : null;
+  if (sheet) {
     const poseKey =
       seat.activity === "angler"
-        ? idx % 2 === 0
-          ? "side_idle"
-          : "scholar_side_idle"
-        : seat.activity === "read"
-          ? idx % 2 === 0
-            ? "scholar_notes"
-            : "scholar_down_idle"
-          : idx % 2 === 0
-            ? "scholar_down_idle"
-            : "down_idle";
-    const frame = companions.frames[poseKey];
+        ? "scholar_side_idle"
+        : seat.activity === "read" && idx % 2 === 0
+          ? "scholar_notes"
+          : "scholar_down_idle";
+    const [rx, ry, rw, rh] = companions.frames[poseKey].rect;
     const palette = NPC_OUTFIT_PALETTES[(idx + 1) % NPC_OUTFIT_PALETTES.length]!;
-    const headgear =
-      seat.activity === "angler" || seat.id === "seat-a3-pergola-tea"
-        ? "straw_hat"
-        : seat.activity === "tea"
-          ? "scarf"
-          : "none";
-    const handProp = seat.activity === "tea" ? "teacup" : seat.activity === "read" ? "ledger" : "none";
-    const recipe = seat.activity === "tea" ? "tea" : seat.activity === "read" ? "read" : "watch";
-    const built = buildNpcPaperdollPixels({
-      source: compSheet,
-      rect: frame.rect,
-      mirror: false,
-      dye: palette,
-      headgear,
-      handProp,
-      recipe,
-    });
+    const tunicRgb = palette.mix > 0.01 ? hexToSeatRgb(palette.tunicHex) : fallbackTunicHi;
+    const accentRgb = palette.mix > 0.01 ? hexToSeatRgb(palette.accentHex) : fallbackTunicLo;
+    const dyeMix = Math.max(0.68, palette.mix);
+    const [skR, skG, skB] = palette.skinShift;
+    const dyedTunicHi = dyeSeatCloth(196, 196, 196, tunicRgb, 0.92);
+    const dyedTunicLo = dyeSeatCloth(132, 132, 132, tunicRgb, 0.92);
+    const dyedSkin = liftSeatNonBlack(
+      clampSeatByte(skinBase[0] * skR),
+      clampSeatByte(skinBase[1] * skG),
+      clampSeatByte(skinBase[2] * skB),
+    );
+    const dyedSkinLo = liftSeatNonBlack(
+      clampSeatByte(skinShade[0] * skR),
+      clampSeatByte(skinShade[1] * skG),
+      clampSeatByte(skinShade[2] * skB),
+    );
+
+    let topSy = rh - 1;
+    let botSy = 0;
+    for (let sy = 0; sy < rh; sy++) {
+      const srcY = ry + sy;
+      if (srcY < 0 || srcY >= sheet.height) continue;
+      for (let sx = 0; sx < rw; sx++) {
+        const srcX = rx + sx;
+        if (srcX < 0 || srcX >= sheet.width) continue;
+        if (sheet.data[(srcY * sheet.width + srcX) * 4 + 3]! >= 116) {
+          if (sy < topSy) topSy = sy;
+          if (sy > botSy) botSy = sy;
+        }
+      }
+    }
+    const bodySpan = Math.max(24, botSy - topSy + 1);
+    const waistSy = Math.min(botSy, topSy + Math.round(bodySpan * 0.58));
+    let sumX = 0;
+    let countX = 0;
+    for (let sy = topSy; sy <= waistSy; sy++) {
+      const srcY = ry + sy;
+      for (let sx = 0; sx < rw; sx++) {
+        const srcX = rx + sx;
+        if (sheet.data[(srcY * sheet.width + srcX) * 4 + 3]! >= 116) {
+          sumX += sx;
+          countX++;
+        }
+      }
+    }
+    const srcCenterX = countX > 0 ? Math.round(sumX / countX) : Math.floor(rw * 0.5);
+    const targetWaistY = SEAT_HIP_Y_TOP - 4; // row 63
+
+    const upperBase = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
+    const skinMask = new Uint8Array(SEAT_W * SEAT_H);
+    let topPlacedY = SEAT_H - 1;
+
+    for (let sy = topSy; sy <= waistSy; sy++) {
+      const dy = targetWaistY - (waistSy - sy);
+      if (dy < 3 || dy >= SEAT_H - 2) continue;
+      const srcY = ry + sy;
+      const relTorso = (sy - topSy) / Math.max(1, waistSy - topSy);
+      for (let sx = 0; sx < rw; sx++) {
+        const dx = spineX + (sx - srcCenterX);
+        if (dx < 2 || dx >= SEAT_W - 2) continue;
+        // Trim hanging standing-pose side arms on lower torso before painting seated arms
+        if (seat.activity === "angler" && relTorso > 0.58 && (dx > spineX + 5 || dx < spineX - 6)) {
+          continue;
+        }
+        if (seat.activity !== "angler" && relTorso > 0.64 && Math.abs(dx - spineX) > 7) {
+          continue;
+        }
+        const si = (srcY * sheet.width + (rx + sx)) * 4;
+        if (sheet.data[si + 3]! < 116) continue;
+        if (dy < topPlacedY) topPlacedY = dy;
+
+        let r = sheet.data[si]!;
+        let g = sheet.data[si + 1]!;
+        let b = sheet.data[si + 2]!;
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const di = dy * SEAT_W + dx;
+        if (isSeatSkinPixel(r, g, b)) {
+          skinMask[di] = 1;
+          r = clampSeatByte(r * skR);
+          g = clampSeatByte(g * skG);
+          b = clampSeatByte(b * skB);
+        } else if (maxC > 60 && minC < 228) {
+          if (relTorso >= 0.52) {
+            [r, g, b] = dyeSeatCloth(r, g, b, tunicRgb, dyeMix);
+          } else if (relTorso <= 0.24 && !wearStrawHat) {
+            [r, g, b] = dyeSeatCloth(r, g, b, accentRgb, dyeMix * 0.45);
+          }
+        }
+        [r, g, b] = liftSeatNonBlack(r, g, b);
+        const oi = di * 4;
+        upperBase[oi] = r;
+        upperBase[oi + 1] = g;
+        upperBase[oi + 2] = b;
+        upperBase[oi + 3] = 255;
+      }
+    }
+
+    if (wearStrawHat && topPlacedY < SEAT_H - 10) {
+      stampStrawHat(
+        upperBase,
+        spineX + (seat.activity === "angler" ? 1 : 0),
+        Math.max(3, topPlacedY - 2),
+        idx % 2 === 1,
+      );
+    }
+
+    const eyeIndices: number[] = [];
+    const eyeTop = Math.max(4, topPlacedY + 6);
+    const eyeBot = Math.min(SEAT_HIP_Y_TOP - 14, topPlacedY + 28);
+    for (let y = eyeTop; y <= eyeBot; y++) {
+      for (let x = Math.max(2, spineX - 11); x <= Math.min(SEAT_W - 3, spineX + 12); x++) {
+        const idxCell = y * SEAT_W + x;
+        const p = idxCell * 4;
+        if (upperBase[p + 3]! < 200 || skinMask[idxCell]) continue;
+        const maxC = Math.max(upperBase[p]!, upperBase[p + 1]!, upperBase[p + 2]!);
+        const minC = Math.min(upperBase[p]!, upperBase[p + 1]!, upperBase[p + 2]!);
+        if (maxC >= 88 && minC <= 220) continue;
+        if (
+          skinMask[idxCell - 1] ||
+          skinMask[idxCell + 1] ||
+          skinMask[idxCell + SEAT_W] ||
+          skinMask[idxCell - SEAT_W]
+        ) {
+          eyeIndices.push(idxCell);
+        }
+      }
+    }
+
+    const out = new Uint8Array(SEAT_STRIP_W * SEAT_H * 4);
+    for (let f = 0; f < 4; f++) {
+      const cell = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
+      const breathUp = f === 1 || f === 3 ? -1 : 0;
+      const blink = f === 2;
+      const action = f === 3;
+
+      for (let y = 1; y < SEAT_H - 1; y++) {
+        const dstY = y + breathUp;
+        if (dstY < 1 || dstY >= SEAT_H - 1) continue;
+        const srcOff = y * SEAT_W * 4;
+        const dstOff = dstY * SEAT_W * 4;
+        cell.set(upperBase.subarray(srcOff, srcOff + SEAT_W * 4), dstOff);
+      }
+
+      if (blink) {
+        for (const ei of eyeIndices) {
+          const p = (ei + breathUp * SEAT_W) * 4;
+          const lower = skinMask[ei + SEAT_W] === 1;
+          cell[p] = lower ? 78 : dyedSkin[0];
+          cell[p + 1] = lower ? 52 : dyedSkin[1];
+          cell[p + 2] = lower ? 44 : dyedSkin[2];
+          cell[p + 3] = 255;
+        }
+      }
+
+      // Paint crisp seated thighs, bent knees, vertical shins, boots & active arms, then cel-outline
+      const limbBuf = new Uint8ClampedArray(SEAT_W * SEAT_H * 4);
+      paintSeatedLowerAndArms(
+        limbBuf,
+        seat,
+        dyedTunicHi,
+        dyedTunicLo,
+        trouser,
+        dyedSkin,
+        dyedSkinLo,
+        breathUp,
+        action,
+      );
+      outlineRegionBuffer(limbBuf, 40, SEAT_H - 2);
+      for (let i = 0; i < limbBuf.length; i += 4) {
+        if (limbBuf[i + 3]! > 0) {
+          cell[i] = limbBuf[i]!;
+          cell[i + 1] = limbBuf[i + 1]!;
+          cell[i + 2] = limbBuf[i + 2]!;
+          cell[i + 3] = 255;
+        }
+      }
+
+      for (let yTop = 0; yTop < SEAT_H; yTop++) {
+        const outRow = SEAT_H - 1 - yTop;
+        out.set(
+          cell.subarray(yTop * SEAT_W * 4, (yTop + 1) * SEAT_W * 4),
+          (outRow * SEAT_STRIP_W + f * SEAT_W) * 4,
+        );
+      }
+    }
+
     return {
-      pixels: built.pixels,
-      stripW: built.stripW,
-      cellW: built.cellW,
-      cellH: built.cellH,
-      widthM: built.widthMetres,
-      heightM: built.heightMetres,
+      pixels: out,
+      stripW: SEAT_STRIP_W,
+      cellW: SEAT_W,
+      cellH: SEAT_H,
+      widthM: SEAT_W / CHAR_TEXELS_PER_METRE,
+      heightM: SEAT_H / CHAR_TEXELS_PER_METRE,
     };
   }
 
-  const [tunicHi, tunicLo] = SEAT_TUNICS[idx % SEAT_TUNICS.length]!;
-  const skin: readonly [number, number, number] = idx % 2 === 0 ? [238, 194, 160] : [230, 182, 146];
+  // Headless / procedural fallback matching identical 56x92 hip-anchored seated proportions
   const hair: readonly [number, number, number] = idx % 3 === 0 ? [92, 58, 40] : [68, 48, 38];
-  const pants: readonly [number, number, number] = [74, 62, 54];
-  const boot: readonly [number, number, number] = [52, 38, 32];
   const out = new Uint8Array(SEAT_STRIP_W * SEAT_H * 4);
 
   for (let f = 0; f < 4; f++) {
@@ -625,64 +1054,45 @@ function buildSeatedVillagerPixels(
     const action = f === 3;
     const sideProfile = seat.activity === "angler";
 
-    fillBox(buf, SEAT_W, SEAT_H, 13, 45, 4, 9, pants);
-    fillBox(buf, SEAT_W, SEAT_H, 19, 45, 4, 9, pants);
-    fillBox(buf, SEAT_W, SEAT_H, 13, 53, 4, 3, boot);
-    fillBox(buf, SEAT_W, SEAT_H, 19, 53, 4, 3, boot);
-    fillBox(buf, SEAT_W, SEAT_H, 12, 35, 12, 10, pants);
+    const ty = 43 + breathUp;
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, ty, 12, 17, fallbackTunicHi);
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, ty + 11, 12, 6, fallbackTunicLo);
 
-    const ty = 21 + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, 12, ty, 12, 14, tunicHi);
-    fillBox(buf, SEAT_W, SEAT_H, 12, ty + 9, 12, 5, tunicLo);
-    fillBox(buf, SEAT_W, SEAT_H, 12, ty + 11, 12, 2, [118, 76, 46]);
-    fillBox(buf, SEAT_W, SEAT_H, 10, ty + 2, 3, 9, tunicLo);
-    fillBox(buf, SEAT_W, SEAT_H, 23, ty + 2, 3, 9, tunicHi);
-
-    const hy = 9 + breathUp;
-    fillBox(buf, SEAT_W, SEAT_H, 12, hy, 12, 11, skin);
-    fillBox(buf, SEAT_W, SEAT_H, 11, hy - 2, 14, 4, hair);
-    fillBox(buf, SEAT_W, SEAT_H, 11, hy + 1, 2, 7, hair);
-    fillBox(buf, SEAT_W, SEAT_H, 23, hy + 1, 2, 7, hair);
+    const hy = 27 + breathUp;
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 6, hy, 13, 15, skinBase);
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 7, hy - 3, 15, 5, hair);
+    fillBox(buf, SEAT_W, SEAT_H, spineX - 7, hy + 1, 3, 10, hair);
+    if (!sideProfile) fillBox(buf, SEAT_W, SEAT_H, spineX + 5, hy + 1, 3, 10, hair);
 
     if (blink) {
-      fillBox(buf, SEAT_W, SEAT_H, sideProfile ? 19 : 14, hy + 6, 3, 1, [68, 46, 40]);
-      if (!sideProfile) fillBox(buf, SEAT_W, SEAT_H, 20, hy + 6, 3, 1, [68, 46, 40]);
+      fillBox(buf, SEAT_W, SEAT_H, sideProfile ? spineX + 2 : spineX - 4, hy + 8, 3, 1, [68, 46, 40]);
+      if (!sideProfile) fillBox(buf, SEAT_W, SEAT_H, spineX + 2, hy + 8, 3, 1, [68, 46, 40]);
     } else if (sideProfile) {
-      fillBox(buf, SEAT_W, SEAT_H, 20, hy + 4, 2, 3, [42, 29, 28]);
-      fillBox(buf, SEAT_W, SEAT_H, 20, hy + 4, 1, 1, [255, 252, 245]);
+      fillBox(buf, SEAT_W, SEAT_H, spineX + 3, hy + 6, 2, 3, [42, 29, 28]);
+      fillBox(buf, SEAT_W, SEAT_H, spineX + 3, hy + 6, 1, 1, [255, 252, 245]);
     } else {
-      for (const ex of [14, 20]) {
-        fillBox(buf, SEAT_W, SEAT_H, ex, hy + 4, 2, 3, [42, 29, 28]);
-        fillBox(buf, SEAT_W, SEAT_H, ex, hy + 4, 1, 1, [255, 252, 245]);
+      for (const ex of [spineX - 4, spineX + 2]) {
+        fillBox(buf, SEAT_W, SEAT_H, ex, hy + 6, 2, 3, [42, 29, 28]);
+        fillBox(buf, SEAT_W, SEAT_H, ex, hy + 6, 1, 1, [255, 252, 245]);
       }
     }
 
-    if (seat.activity === "angler" || seat.id === "seat-a3-pergola-tea") {
-      fillBox(buf, SEAT_W, SEAT_H, 11, hy - 4, 14, 3, [224, 182, 102]);
-      fillBox(buf, SEAT_W, SEAT_H, 12, hy - 2, 12, 1, [186, 74, 54]);
-      fillBox(buf, SEAT_W, SEAT_H, 7, hy - 1, 22, 2, [238, 202, 122]);
+    paintSeatedLowerAndArms(
+      buf,
+      seat,
+      fallbackTunicHi,
+      fallbackTunicLo,
+      trouser,
+      skinBase,
+      skinShade,
+      breathUp,
+      action,
+    );
+    outlineRegionBuffer(buf, 1, SEAT_H - 2);
+    if (wearStrawHat) {
+      stampStrawHat(buf, spineX + (sideProfile ? 1 : 0), hy - 6, idx % 2 === 1);
     }
 
-    if (seat.activity === "tea") {
-      const cy = action ? hy + 8 : ty + 6;
-      fillBox(buf, SEAT_W, SEAT_H, 15, cy + 2, 6, 3, skin);
-      fillBox(buf, SEAT_W, SEAT_H, 15, cy - 2, 6, 5, [248, 242, 228]);
-      fillBox(buf, SEAT_W, SEAT_H, 16, cy - 2, 4, 2, [96, 182, 124]);
-      fillBox(buf, SEAT_W, SEAT_H, 17, cy - 5, 1, 2, [246, 244, 236]);
-      if (action) fillBox(buf, SEAT_W, SEAT_H, 19, cy - 7, 1, 2, [246, 244, 236]);
-    } else if (seat.activity === "read") {
-      const by = action ? ty + 5 : ty + 7;
-      fillBox(buf, SEAT_W, SEAT_H, 12, by, 12, 6, [126, 76, 48]);
-      fillBox(buf, SEAT_W, SEAT_H, 13, by + 1, 5, 4, [246, 238, 216]);
-      fillBox(buf, SEAT_W, SEAT_H, 18, by + (action ? 0 : 1), 5, 4, [252, 246, 228]);
-      fillBox(buf, SEAT_W, SEAT_H, 11, by + 2, 2, 3, skin);
-      fillBox(buf, SEAT_W, SEAT_H, 23, by + 2, 2, 3, skin);
-    } else {
-      const gy = action ? ty + 5 : ty + 7;
-      fillBox(buf, SEAT_W, SEAT_H, 22, gy, 5, 3, skin);
-    }
-
-    outlineSeatBuffer(buf);
     for (let yTop = 0; yTop < SEAT_H; yTop++) {
       const outRow = SEAT_H - 1 - yTop;
       out.set(
@@ -727,7 +1137,7 @@ export function mountSeatedResidentsAndAnglers3D(k: Kit, seats: readonly SeatAnc
   });
 
   const atlas = packPaperdollAtlas(builtStrips, 1024);
-  const template = new T.PlaneGeometry(1, 1, 8, 18).translate(0, 0.5, 0);
+  const template = new T.PlaneGeometry(1, 1, 4, 8).translate(0, 0.5, 0);
   const tPos = template.getAttribute("position");
   const tIdx = template.getIndex()!;
   const vPerSeat = tPos.count;
@@ -740,43 +1150,27 @@ export function mountSeatedResidentsAndAnglers3D(k: Kit, seats: readonly SeatAnc
   const seatMeta = new Float32Array(count * vPerSeat * 2); // [seatIndex, mirror]
   const indices = new Uint32Array(count * iPerSeat);
 
-  const lapDrop = 0.065;
+  const hipV = SEAT_HIP_FROM_BOTTOM / SEAT_H;
   for (let idx = 0; idx < count; idx++) {
     const seat = seats[idx]!;
     const strip = builtStrips[idx]!;
     const rect = atlas.rects[idx]!;
-    const torsoH = strip.heightM * 0.64;
-    const footDrop = Math.max(-0.42, Math.min(-0.18, seat.footY - seat.hipY + 0.015));
-    const fwdX = Math.sin(seat.yaw) * seat.kneeForwardM;
-    const fwdZ = Math.cos(seat.yaw) * seat.kneeForwardM;
     const mirror = seat.facing === "west" ? 1 : 0;
+    const depthBias = seat.kind === "pier_stool" ? ANGLER_ROD_GRIP.depthBiasM : 0.24;
     const vBase = idx * vPerSeat;
 
     for (let i = 0; i < vPerSeat; i++) {
       const bx = tPos.getX(i);
       const v = tPos.getY(i);
-      let x = bx * strip.widthM;
-      let y = 0;
-      let z = 0;
-      if (v >= 0.36) {
-        const s = (v - 0.36) / 0.64;
-        z = -0.04 * s;
-        y = 0.012 + (s * (torsoH - 0.04 * sin)) / cos;
-      } else if (v >= 0.18) {
-        const s = (0.36 - v) / 0.18;
-        y = 0.012 - lapDrop * s;
-        z = fwdZ * s;
-        x += fwdX * s;
-      } else {
-        const s = (0.18 - v) / 0.18;
-        y = 0.012 - lapDrop + (footDrop + lapDrop) * s;
-        z = fwdZ;
-        x += fwdX;
-      }
+      // Place vertices in the 53-deg orthographic camera basis (`right=(1,0,0)`, `up=(0,cos,-sin)`,
+      // `front=(0,sin,cos)`): projected `(X, Y)` stays locked to `(seat.hipX, seat.hipY, seat.hipZ)`
+      // at `v === hipV` (0.000px drift), while `depthBias` clears the stool/chair seat top cleanly.
+      const dx = bx * strip.widthM;
+      const dy = (v - hipV) * strip.heightM;
       const vi = vBase + i;
-      positions[vi * 3] = seat.hipX + x;
-      positions[vi * 3 + 1] = seat.hipY + y;
-      positions[vi * 3 + 2] = seat.hipZ + z;
+      positions[vi * 3] = seat.hipX + dx;
+      positions[vi * 3 + 1] = seat.hipY + dy * cos + depthBias * sin;
+      positions[vi * 3 + 2] = seat.hipZ - dy * sin + depthBias * cos;
       normals[vi * 3] = 0;
       normals[vi * 3 + 1] = sin;
       normals[vi * 3 + 2] = cos;

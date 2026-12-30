@@ -1,6 +1,9 @@
 import { center, cos, height, type Point, sin, UNIT, WORLD_H, WORLD_W } from "../../sim/town/world";
 
 export const MAX_VIEW_METRES = 128;
+export const DEFAULT_NEIGHBORHOOD_METRES = 38.5;
+export const DEFAULT_STROLL_METRES = 29.2;
+export const DEFAULT_FOCUS_METRES = 16.65;
 export const ENCLAVE_STAY_RADIUS_METRES = 2.5;
 const DEFAULT_ENCLAVE_SPAN_X_METRES = 13.6;
 const DEFAULT_ENCLAVE_SPAN_Z_METRES = 9.6;
@@ -30,9 +33,9 @@ export function zooms(w: number, h: number) {
   const overview = Math.max(width / (MAX_VIEW_METRES * UNIT), safeH / (WORLD_H * sin));
   return {
     overview,
-    neighborhood: Math.max(overview, width / (35.5 * UNIT)),
-    stroll: Math.max(overview, width / (24.2 * UNIT)),
-    focus: Math.max(overview, width / (16.65 * UNIT)),
+    neighborhood: Math.max(overview, width / (DEFAULT_NEIGHBORHOOD_METRES * UNIT)),
+    stroll: Math.max(overview, width / (DEFAULT_STROLL_METRES * UNIT)),
+    focus: Math.max(overview, width / (DEFAULT_FOCUS_METRES * UNIT)),
   };
 }
 export type View = { x: number; y: number; w: number; h: number; z: number };
@@ -371,14 +374,8 @@ export class Camera {
     this.activeEnclave = null;
     this.anchor = null;
     const off = this.insetOffset(this.target.z);
-    const fx = p.x + off.x;
-    const fy = p.y + off.y;
-    const visW = Math.max(this.w * 0.3, this.w - this.insets.left - this.insets.right);
-    const visH = Math.max(this.h * 0.3, this.h - this.insets.bottom);
-    const sx = (visW / this.target.z) * 0.19,
-      sy = (visH / this.target.z) * 0.21;
-    this.target.x = clamp(this.target.x, fx - sx, fx + sx);
-    this.target.y = clamp(this.target.y, fy - sy, fy + sy);
+    this.target.x = p.x + off.x;
+    this.target.y = p.y + off.y;
     this.bound(this.target);
   }
   finish() {
@@ -389,7 +386,7 @@ export class Camera {
   }
   tick(dt: number) {
     const response = 1 - Math.exp(-dt * 11);
-    const t = this.following ? 1 - Math.exp(-dt * 6.4) : response;
+    const t = this.following ? 1 - Math.exp(-dt * 8.5) : response;
     this.z += (this.target.z - this.z) * response;
     if (this.anchor && Math.abs(this.target.z - this.z) <= 0.0001) {
       this.z = this.target.z;

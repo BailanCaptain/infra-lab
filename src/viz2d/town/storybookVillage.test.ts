@@ -73,13 +73,43 @@ describe("HD-2D 纯 3D 像素建筑群与鲜活生态奇观渲染器 (storybookV
     const plainMat = kit.material("plain");
     const turfMat = kit.material("turf");
     const barkMat = kit.material("bark");
+    const loftedChecked = new Set<string>();
     for (const child of kit.solid.children) {
       if (child instanceof T.InstancedMesh && child.geometry === kit.ball) {
         expect(child.material !== plainMat && child.material !== turfMat && child.material !== barkMat).toBe(
           true,
         );
       }
+      if (
+        child instanceof T.InstancedMesh &&
+        ["organic:koi-body", "organic:koi-tail", "organic:duck-body", "organic:leaf-blade"].includes(
+          child.geometry.name,
+        ) &&
+        !loftedChecked.has(child.geometry.name)
+      ) {
+        loftedChecked.add(child.geometry.name);
+        const pos = child.geometry.getAttribute("position");
+        const idx = child.geometry.getIndex()!;
+        let vol6 = 0;
+        for (let t = 0; t < idx.count; t += 3) {
+          const ia = idx.getX(t);
+          const ib = idx.getX(t + 1);
+          const ic = idx.getX(t + 2);
+          const ax = pos.getX(ia),
+            ay = pos.getY(ia),
+            az = pos.getZ(ia);
+          const bx = pos.getX(ib),
+            by = pos.getY(ib),
+            bz = pos.getZ(ib);
+          const cx = pos.getX(ic),
+            cy = pos.getY(ic),
+            cz = pos.getZ(ic);
+          vol6 += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+        }
+        expect(vol6, `${child.geometry.name} outward front-face winding`).toBeGreaterThan(0);
+      }
     }
+    expect(loftedChecked.size).toBe(4);
 
     const camera = new Camera();
     camera.resize(2560, 1440);

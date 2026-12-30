@@ -88,9 +88,9 @@ export function warmPatrolIdle(world: World): () => void {
   const scheduleNext = () => {
     if (cancelled || circuits.has(world)) return;
     if (typeof g.requestIdleCallback === "function") {
-      idleHandle = g.requestIdleCallback(step, { timeout: 300 });
+      idleHandle = g.requestIdleCallback(step, { timeout: 1800 });
     } else {
-      timerHandle = setTimeout(() => step(), 16);
+      timerHandle = setTimeout(() => step(), 24);
     }
   };
 
@@ -98,22 +98,27 @@ export function warmPatrolIdle(world: World): () => void {
     idleHandle = null;
     timerHandle = null;
     if (cancelled || circuits.has(world)) return;
-    const budget = deadline?.timeRemaining ? Math.max(4, Math.min(8, deadline.timeRemaining() - 1)) : 8;
-    if (!stepPrepareRoutes(world, budget)) {
+    const rem = deadline?.timeRemaining?.();
+    if (rem !== undefined && rem < 1.8) {
       scheduleNext();
       return;
     }
-    const start = now();
+    const totalBudget = rem !== undefined ? Math.min(7, Math.max(2, rem - 0.8)) : 6;
+    const sliceStart = now();
+    if (!stepPrepareRoutes(world, totalBudget)) {
+      scheduleNext();
+      return;
+    }
     while (legIndex <= patrol.length) {
+      if (now() - sliceStart >= totalBudget) {
+        scheduleNext();
+        return;
+      }
       const leg = route(world, from, patrol[legIndex % patrol.length]!);
       if (!leg.length) throw Error(`Disconnected patrol waypoint ${legIndex}`);
       loop.push(...leg);
       from = leg[leg.length - 1]!;
       legIndex++;
-      if (legIndex <= patrol.length && now() - start >= budget) {
-        scheduleNext();
-        return;
-      }
     }
     circuits.set(world, loop);
   };

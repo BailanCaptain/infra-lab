@@ -328,10 +328,71 @@ export function webgl(
   screen.frustumCulled = false;
   full.add(screen);
   let cold = true;
+
+  // Non-blocking WebGL2 GPU frame timer query ring so gpuFuse detects GPU-bound integrated GPUs
+  // without ever stalling the driver pipeline via gl.finish().
+  const timerExt = context.getExtension("EXT_disjoint_timer_query_webgl2") as {
+    readonly TIME_ELAPSED_EXT: number;
+    readonly GPU_DISJOINT_EXT: number;
+  } | null;
+  const pendingTimerQueries: WebGLQuery[] = [];
+  let latestGpuMs: number | null = null;
+  function pollGpuTimers() {
+    if (!timerExt || !pendingTimerQueries.length) return;
+    if (context.getParameter(timerExt.GPU_DISJOINT_EXT)) {
+      latestGpuMs = null;
+      while (pendingTimerQueries.length) {
+        const q = pendingTimerQueries.shift()!;
+        context.deleteQuery(q);
+      }
+      return;
+    }
+    while (pendingTimerQueries.length) {
+      const head = pendingTimerQueries[0]!;
+      const available = context.getQueryParameter(head, context.QUERY_RESULT_AVAILABLE);
+      if (!available) break;
+      pendingTimerQueries.shift();
+      const ns = Number(context.getQueryParameter(head, context.QUERY_RESULT));
+      context.deleteQuery(head);
+      if (Number.isFinite(ns) && ns > 0) latestGpuMs = ns / 1e6;
+    }
+  }
+
   function pass(rt: T.WebGLRenderTarget | null, m: T.ShaderMaterial) {
     renderer.setRenderTarget(rt);
     screen.material = m;
     renderer.render(full, identity);
+  }
+  function copyBackgroundToMain(width: number, height: number) {
+    // Ensure Three.js has allocated main's underlying WebGLFramebuffer before native DMA blit.
+    renderer.setRenderTarget(main);
+    const bgProps = renderer.properties.get(background) as { __webglFramebuffer?: WebGLFramebuffer | null };
+    const mainProps = renderer.properties.get(main) as { __webglFramebuffer?: WebGLFramebuffer | null };
+    const srcFbo = bgProps.__webglFramebuffer;
+    const dstFbo = mainProps.__webglFramebuffer;
+    const stateWithBind = renderer.state as unknown as {
+      bindFramebuffer?: (target: number, framebuffer: WebGLFramebuffer | null) => void;
+    };
+    if (srcFbo && dstFbo && typeof stateWithBind.bindFramebuffer === "function") {
+      stateWithBind.bindFramebuffer(context.READ_FRAMEBUFFER, srcFbo);
+      stateWithBind.bindFramebuffer(context.DRAW_FRAMEBUFFER, dstFbo);
+      context.blitFramebuffer(
+        0,
+        0,
+        width,
+        height,
+        0,
+        0,
+        width,
+        height,
+        context.COLOR_BUFFER_BIT | context.DEPTH_BUFFER_BIT,
+        context.NEAREST,
+      );
+      stateWithBind.bindFramebuffer(context.READ_FRAMEBUFFER, null);
+      stateWithBind.bindFramebuffer(context.FRAMEBUFFER, dstFbo);
+      return;
+    }
+    pass(main, blit);
   }
   function fitTargets(
     { background, main, soft }: ReturnType<typeof surfaces>,
@@ -408,7 +469,7 @@ export function webgl(
     renderer.setClearColor(0x20392f);
     renderer.clear();
     renderer.render(scene, cam);
-    pass(main, blit);
+    copyBackgroundToMain(width, height);
     renderer.render(water.scene, cam);
     renderer.render(kit.air, cam);
     pass(soft, atmosphere);
@@ -430,11 +491,26 @@ export function webgl(
       if (width !== canvas.width || height !== canvas.height) renderer.setSize(width, height, false);
     },
     draw(frame, twin) {
+      pollGpuTimers();
+      let activeQuery: WebGLQuery | null = null;
+      if (timerExt && !cold && pendingTimerQueries.length < 4) {
+        activeQuery = context.createQuery();
+        if (activeQuery) context.beginQuery(timerExt.TIME_ELAPSED_EXT, activeQuery);
+      }
       const width = twin ? Math.ceil(canvas.width / 2) : canvas.width;
       panel(frame, 0, width);
       // An odd canvas leaves the right lens one pixel narrower. Clip its
       // last column instead of reallocating all targets twice per frame.
       if (twin) panel(twin, width, width);
+      if (timerExt && activeQuery) {
+        context.endQuery(timerExt.TIME_ELAPSED_EXT);
+        pendingTimerQueries.push(activeQuery);
+      }
+    },
+    lastGpuFrameMs: () => {
+      const ms = latestGpuMs;
+      latestGpuMs = null;
+      return ms;
     },
     setTier(nextTier) {
       if (nextTier === activeTier) return;
@@ -451,6 +527,10 @@ export function webgl(
       npcRig.setAnchors(anchors);
     },
     dispose(lose = true) {
+      while (pendingTimerQueries.length) {
+        const q = pendingTimerQueries.shift()!;
+        if (!context.isContextLost()) context.deleteQuery(q);
+      }
       npcRig.dispose();
       water.dispose();
       kit.dispose();

@@ -269,10 +269,10 @@ export function route(
     out.length = 1;
     return out;
   }
-  // Search towards the end with the nearest known distance field. This
-  // works in both directions because walking costs are symmetric. Only the
-  // two strongest forward bounds need to be sampled in the heap's hot loop.
-  const net = prepareRoutes(active);
+  // Search towards the end with whatever landmark distance fields are already warmed.
+  // Octile distance remains 100% admissible before idle warmup finishes, avoiding ~90ms
+  // synchronous Dijkstra stalls on cold first walk or signpost distance queries.
+  const net = initNetwork(active);
   const { fields, offset, paths } = net;
   const origin = paths.get(start),
     tree = origin ?? paths.get(goal);
@@ -288,7 +288,7 @@ export function route(
     left = Math.min(left, field[u]!);
     right = Math.min(right, field[v]!);
   }
-  const backwards = left < right;
+  const backwards = fields.length > 0 && left < right;
   const a = backwards ? goal : start,
     b = backwards ? start : goal;
   let first = fields[0],

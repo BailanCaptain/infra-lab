@@ -3,7 +3,8 @@ import { cos, east, height, type Point, point, sin, south, UNIT } from "../../si
 import type { View } from "./camera";
 
 const tilt = cos / sin;
-const SIGNPOST_TOP_PROJ_M = 1.75;
+/** Physical 53-deg projected top of the brass finial cap in `buildWoodSignpost3D` (~1.394m). */
+export const SIGNPOST_TOP_PROJ_M = 1.4;
 
 export function signpostTopProjected(post: SignpostNode): Point {
   const groundY = height(post.x, post.z);
@@ -13,72 +14,83 @@ export function signpostTopProjected(post: SignpostNode): Point {
 export function signpostScreenAnchor(
   post: SignpostNode,
   view: View,
-): { x: number; y: number; visible: boolean } {
-  const p = signpostTopProjected(post);
-  const x = (p.x - view.x) * view.z;
-  const y = (p.y - view.y) * view.z;
-  const pad = 24;
-  const visible = x >= -pad && x <= view.w + pad && y >= -pad && y <= view.h + pad;
-  return { x, y, visible };
+): { x: number; y: number; footY: number; visible: boolean } {
+  const groundY = height(post.x, post.z);
+  const footProj = point(post.x, post.z * sin - groundY * cos);
+  const topProj = point(post.x, south(footProj) * 1 - SIGNPOST_TOP_PROJ_M);
+  const x = (topProj.x - view.x) * view.z;
+  const y = (topProj.y - view.y) * view.z;
+  const footY = (footProj.y - view.y) * view.z;
+  const pad = 42;
+  const visible = x >= -pad && x <= view.w + pad && footY >= -pad && y <= view.h + pad;
+  return { x, y, footY, visible };
 }
 
 /**
  * Hit-tests whether a camera-projected world cursor point hovers a crossroads wooden signpost.
- * Contoured T-profile: narrow post stem (+/-0.24m below 0.78m) and full arrow board (+/-0.72m above 0.78m).
+ * Matches `buildWoodSignpost3D` (alternating `dirA` upper/lower cedar arrow blades, hanging trail
+ * lantern, and narrow lower upright stem so adjacent trail clicks pass through cleanly).
  */
 export function pickSignpostAt(projectedCursor: Point): SignpostNode | null {
   const cx = east(projectedCursor);
   const cy = south(projectedCursor);
-  for (const post of SIGNPOSTS) {
+  for (let idx = 0; idx < SIGNPOSTS.length; idx++) {
+    const post = SIGNPOSTS[idx]!;
     const baseY = height(post.x, post.z);
     const footProjY = post.z * sin - baseY * cos;
-    const topProjY = footProjY - SIGNPOST_TOP_PROJ_M;
-    if (cy < topProjY - 0.12 || cy > footProjY + 0.12) continue;
     const rise = footProjY - cy;
-    const halfW = rise >= 0.74 ? 0.72 : 0.24;
-    if (Math.abs(cx - post.x) <= halfW) {
-      return post;
-    }
+    if (rise < -0.1 || rise > SIGNPOST_TOP_PROJ_M + 0.08) continue;
+    const dirA = idx % 2 === 0 ? 1 : -1;
+    const orientedDx = (cx - post.x) * dirA;
+
+    // Central timber upright & brass cap
+    if (Math.abs(cx - post.x) <= 0.24) return post;
+    // Upper directional blade (`x + dirA * 0.4`, width `0.92`, projected rise ~0.91..1.16m)
+    if (rise >= 0.86 && rise <= 1.24 && orientedDx >= -0.14 && orientedDx <= 0.92) return post;
+    // Lower directional blade (`x - dirA * 0.36`, width `0.84`, projected rise ~0.70..0.94m)
+    if (rise >= 0.64 && rise <= 0.98 && orientedDx >= -0.84 && orientedDx <= 0.14) return post;
+    // Hanging brass trail lantern (`x + dirA * 0.36`, projected rise ~0.40..0.72m)
+    if (rise >= 0.38 && rise <= 0.74 && orientedDx >= 0.16 && orientedDx <= 0.5) return post;
   }
   return null;
 }
 
 /**
- * Canvas2D (L3 overhead map) renderer for the 12 physical wooden crossroads signposts.
+ * Canvas2D (L3 overhead map) renderer for the 12 physical wooden crossroads signposts,
+ * scaled to match the 3D WebGL projected silhouette (`SIGNPOST_TOP_PROJ_M / sin = 1.75` row units).
  */
 export function drawSignposts2D(
   g: CanvasRenderingContext2D,
   night: boolean,
   activeSignpostId: string | null,
 ): void {
-  for (const post of SIGNPOSTS) {
+  const stemRows = SIGNPOST_TOP_PROJ_M / sin;
+  for (let idx = 0; idx < SIGNPOSTS.length; idx++) {
+    const post = SIGNPOSTS[idx]!;
     const row = post.z - height(post.x, post.z) * tilt;
     const highlighted = post.id === activeSignpostId;
+    const dirA = idx % 2 === 0 ? 1 : -1;
 
     // Mossy stone plinth
     g.fillStyle = night ? "#4a525d" : "#9aa09a";
-    g.fillRect(post.x - 0.22, row - 0.14, 0.44, 0.28);
+    g.fillRect(post.x - 0.22, row - 0.12, 0.44, 0.24);
 
-    // Timber upright & directional wooden blades
-    g.fillStyle = highlighted ? "#e04f26" : night ? "#8a623e" : "#b9824c";
-    g.fillRect(post.x - 0.07, row - 0.58, 0.14, 0.52);
+    // Timber upright & brass cap
+    g.fillStyle = highlighted ? "#e04f26" : night ? "#8a623e" : "#764f33";
+    g.fillRect(post.x - 0.08, row - stemRows, 0.16, stemRows);
+    g.fillStyle = highlighted ? "#ffe094" : "#dba858";
+    g.fillRect(post.x - 0.11, row - stemRows - 0.08, 0.22, 0.09);
 
-    post.arms.forEach((arm, idx) => {
-      const dx = Math.cos(arm.angleRad) * 0.34;
-      const dz = Math.sin(arm.angleRad) * 0.2 * sin;
-      const yOff = row - 0.5 + idx * 0.11;
-      g.strokeStyle = highlighted ? "#ffd485" : night ? "#a6794e" : "#d49c60";
-      g.lineWidth = 0.09;
-      g.beginPath();
-      g.moveTo(post.x, yOff);
-      g.lineTo(post.x + dx, yOff + dz);
-      g.stroke();
-    });
+    // Upper & lower directional cedar blades matching 3D geometry
+    g.fillStyle = highlighted ? "#ffd485" : night ? "#b88a58" : "#eccd9f";
+    g.fillRect(dirA > 0 ? post.x - 0.06 : post.x - 0.86, row - 1.38, 0.92, 0.18);
+    g.fillStyle = highlighted ? "#f6c46e" : night ? "#a3784a" : "#dfb985";
+    g.fillRect(dirA > 0 ? post.x - 0.78 : post.x - 0.06, row - 1.08, 0.84, 0.17);
 
     // Warm hanging trail lantern dot
     g.fillStyle = night ? "#ffd884" : "#f3c368";
     g.beginPath();
-    g.arc(post.x + 0.16, row - 0.36, 0.065, 0, Math.PI * 2);
+    g.arc(post.x + dirA * 0.36, row - 0.68, 0.085, 0, Math.PI * 2);
     g.fill();
   }
 }

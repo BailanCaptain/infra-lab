@@ -114,15 +114,59 @@ float lattice(vec2 p){
 }`;
 // Distance to a terrace or a bank in metres. Edge noise only displaces
 // material boundaries, so a path cannot change navigation or foot height.
+const TRAIL_SDF_X0 = -70;
+const TRAIL_SDF_Z0 = -58;
+const TRAIL_SDF_SPAN_X = 140;
+const TRAIL_SDF_SPAN_Z = 116;
+const TRAIL_SDF_W = 350;
+const TRAIL_SDF_H = 290;
+const TRAIL_SDF_MAX_D = 3.0;
+
+let cachedTrailSdfBytes: Uint8Array | null = null;
+function getTrailSdfBytes(): Uint8Array {
+  if (cachedTrailSdfBytes) return cachedTrailSdfBytes;
+  const buf = new Uint8Array(TRAIL_SDF_W * TRAIL_SDF_H);
+  const segs = trails.map(([ax, az, bx, bz, inset]) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    return { ax, az, dx, dz, len2: Math.max(1e-8, dx * dx + dz * dz), inset };
+  });
+  for (let iy = 0; iy < TRAIL_SDF_H; iy++) {
+    const pz = TRAIL_SDF_Z0 + ((iy + 0.5) / TRAIL_SDF_H) * TRAIL_SDF_SPAN_Z;
+    for (let ix = 0; ix < TRAIL_SDF_W; ix++) {
+      const px = TRAIL_SDF_X0 + ((ix + 0.5) / TRAIL_SDF_W) * TRAIL_SDF_SPAN_X;
+      let minD = TRAIL_SDF_MAX_D;
+      for (let s = 0; s < segs.length; s++) {
+        const seg = segs[s]!;
+        const ux = px - seg.ax;
+        const uz = pz - seg.az;
+        const t = Math.max(0, Math.min(1, (ux * seg.dx + uz * seg.dz) / seg.len2));
+        const d = seg.inset + Math.hypot(ux - seg.dx * t, uz - seg.dz * t);
+        if (d < minD) minD = d;
+      }
+      buf[iy * TRAIL_SDF_W + ix] = Math.max(0, Math.min(255, Math.round((minD / TRAIL_SDF_MAX_D) * 255)));
+    }
+  }
+  cachedTrailSdfBytes = buf;
+  return buf;
+}
+
+function createTrailSdfTexture(): T.DataTexture {
+  const tex = new T.DataTexture(getTrailSdfBytes(), TRAIL_SDF_W, TRAIL_SDF_H, T.RedFormat);
+  tex.minFilter = T.LinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.wrapS = T.ClampToEdgeWrapping;
+  tex.wrapT = T.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const groundSplat = `
-uniform sampler2D pathMap,pathRelief;
+uniform sampler2D pathMap,pathRelief,trailSdfMap;
 float boxDistance(vec2 p, vec2 c,vec2 halfSize){
  vec2 q=abs(p-c)-halfSize;
  return length(max(q,vec2(0.)))+min(max(q.x,q.y),0.);
-}
-float trail(vec2 p,vec2 a,vec2 b){
- vec2 u=p-a,d=b-a;
- return length(u-d*clamp(dot(u,d)/dot(d,d),0.,1.));
 }`;
 const groundColor = `
  vec2 v=cellCentre(vTown.xz);
@@ -133,8 +177,8 @@ const groundColor = `
  alt.xy=vec2(1.-alt.y,alt.x);
  vec4 relief=mix(tileAt(normalMap,q),alt,mixfield);
  float scatter=.089*sin(v.x*6.1+v.y*3.)+.076*cos(v.y*7.9-v.x*1.23)+.93*(grass.g-.24);
- float d=100.;
- ${trails.map(([x, z, r, b, inset]) => `d=min(d,${inset.toFixed(3)}+trail(v,vec2(${x},${z}),vec2(${r},${b})));`).join("\n")}
+ vec2 trailUv=(v-vec2(${TRAIL_SDF_X0}.,${TRAIL_SDF_Z0}.))/vec2(${TRAIL_SDF_SPAN_X}.,${TRAIL_SDF_SPAN_Z}.);
+ float d=texture2D(trailSdfMap,trailUv).r*${TRAIL_SDF_MAX_D.toFixed(1)};
  float sand=splat(1.-smoothstep(.423,1.448,d+scatter),q);
  float clearing=smoothstep(2.,6.5,v.x)*(1.-smoothstep(9.8,12.5,v.x));
  float forest=smoothstep(.06,2.64,max(max(abs(v.x)-20.,-v.y-4.18-1.84*clearing),v.y-14.3)+scatter*1.77)*(1.-sand*.92);
@@ -474,6 +518,15 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
     if (ground) {
       s.uniforms.pathMap = { value: art.get("warmSandTrail") };
       s.uniforms.pathRelief = { value: art.get("warmSandTrail", true) };
+      if (kind === "meadow") {
+        const trailTex = createTrailSdfTexture();
+        s.uniforms.trailSdfMap = { value: trailTex };
+        const onDispose = () => {
+          m.removeEventListener("dispose", onDispose);
+          trailTex.dispose();
+        };
+        m.addEventListener("dispose", onDispose);
+      }
     }
     if (kind === "upland") {
       s.uniforms.copper = { value: art.get("copperTile") };

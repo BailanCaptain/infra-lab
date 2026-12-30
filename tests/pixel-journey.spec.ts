@@ -13,6 +13,8 @@ import { stationForChapter, stationForGameAlias } from "../src/content/town/npcC
 import { shotSeconds } from "../src/sim/town/demonstration";
 import { enclaveForAct } from "../src/sim/town/enclaves";
 import { actOf } from "../src/sim/town/equipment";
+import { SIGNPOSTS } from "../src/sim/town/signposts";
+import { cos, height, parkLandings, point, projected, sin } from "../src/sim/town/world";
 import { Camera } from "../src/viz2d/town/camera";
 import { experts, instrument, mills } from "../src/viz2d/town/probe";
 
@@ -697,7 +699,8 @@ for (const l3 of [false, true]) {
       await expectIdleSleep(page);
       const rect = (await page.locator(world).boundingBox())!;
       const barHeight = (await page.getByTestId("stage-transport-bar").boundingBox())?.height ?? 0;
-      const camTarget = enclaveCameraTarget(rect, act, barHeight);
+      const bottomInset = barHeight > 0 ? Math.max(84, Math.round(barHeight + 28)) : 0;
+      const camTarget = enclaveCameraTarget(rect, act, bottomInset);
       for (const [index, q] of sites.entries()) {
         await page.mouse.move(
           rect.x + rect.width * 0.5 + (q.x - camTarget.x) * camTarget.z,
@@ -1015,4 +1018,57 @@ test("存储不可用时仍可寻址，L3 Canvas2D 稳定降级", async ({ page 
   await page.keyboard.press("p");
   await expectIdleSleep(page);
   await expect(page.locator(world)).toHaveAttribute("data-backend", "canvas2d");
+});
+
+test("岔路木路牌悬停跨缝交互、远程点击驻留、空白点击收起与人物走动视角中心跟随", async ({ page }) => {
+  await open(page, "?free=1");
+  const canvas = page.locator(world);
+  const box = (await canvas.boundingBox())!;
+
+  // Compute S2's exact 3D upper directional cedar blade screen coordinate in the arrival stroll viewport
+  const s2 = SIGNPOSTS[1]!;
+  const cam = new Camera();
+  cam.resize(box.width, box.height);
+  cam.select("stroll", projected(parkLandings[1]!));
+  cam.finish();
+  const s2BladeProj = point(s2.x - 0.35, s2.z * sin - height(s2.x, s2.z) * cos - 1.02);
+  const hitX = box.x + (s2BladeProj.x - cam.view.x) * cam.view.z;
+  const hitY = box.y + (s2BladeProj.y - cam.view.y) * cam.view.z;
+
+  await page.mouse.move(hitX, hitY);
+  const bubble = page.getByTestId("signpost-bubble-S2");
+  await expect(bubble).toBeVisible();
+
+  // Moving pointer across the 10px gap onto the floating bubble keeps it open for arm clicks
+  const bBox = (await bubble.boundingBox())!;
+  await page.mouse.move(bBox.x + bBox.width * 0.5, bBox.y + bBox.height * 0.5, { steps: 4 });
+  await expect(bubble).toBeVisible();
+
+  // Clicking close button dismisses immediately without re-popping while pointer remains nearby
+  await bubble.getByRole("button", { name: "收起木路牌" }).click();
+  await expect(bubble).toHaveCount(0);
+
+  // Clicking signpost from >2.8m pins it; one tiny keyboard nudge (<3.6m) keeps it pinned,
+  // and clicking empty meadow outside dismisses it cleanly while camera centers back on hero.
+  await page.mouse.move(hitX - 60, hitY);
+  await page.mouse.click(hitX, hitY);
+  await expect(bubble).toHaveAttribute("data-pinned", "true");
+
+  await page.keyboard.down("KeyD");
+  await page.waitForTimeout(90);
+  await page.keyboard.up("KeyD");
+  await expect(bubble).toHaveAttribute("data-pinned", "true");
+
+  await page.mouse.click(box.x + box.width * 0.42, box.y + box.height * 0.55);
+  await expect(bubble).toHaveCount(0);
+
+  // Pan manually, then walk with keyboard and verify camera tracks hero smoothly & sleeps at 0.0 Hz
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.5, { steps: 6 });
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.down("KeyA");
+  await page.waitForTimeout(420);
+  await page.keyboard.up("KeyA");
+  await expectIdleSleep(page);
 });

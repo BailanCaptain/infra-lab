@@ -349,7 +349,12 @@ function TownScene({ retry }: { retry: () => void }) {
   const [openPierId, setOpenPierId] = useState<WaypointId | null>(null);
   const [ridingRoute, setRidingRoute] = useState<ActiveFerryCruise | null>(null);
   const [hoveredSignpostId, setHoveredSignpostId] = useState<string | null>(null);
-  const [pinnedSignpostId, setPinnedSignpostId] = useState<string | null>(null);
+  const [pinnedSignpost, setPinnedSignpost] = useState<{
+    id: string;
+    heroX: number;
+    heroZ: number;
+  } | null>(null);
+  const pinnedSignpostId = pinnedSignpost?.id ?? null;
   const [hoveredNpcId, setHoveredNpcId] = useState<string | null>(null);
   const [banner, setBanner] = useState<DistrictBannerEvent | null>(null);
   const [unlockToast, setUnlockToast] = useState<{
@@ -374,8 +379,45 @@ function TownScene({ retry }: { retry: () => void }) {
   openPierRef.current = openPierId;
   const pavilionOpenRef = useRef(false);
   pavilionOpenRef.current = pavilionDrawer.open;
-  const pinnedSignpostRef = useRef<string | null>(null);
-  pinnedSignpostRef.current = pinnedSignpostId;
+  const pinnedSignpostRef = useRef<{ id: string; heroX: number; heroZ: number } | null>(null);
+  pinnedSignpostRef.current = pinnedSignpost;
+  const rawHoveredSignpostRef = useRef<string | null>(null);
+  const dismissedHoverSignpostRef = useRef<string | null>(null);
+  const signpostBubbleHoverRef = useRef(false);
+  const signpostHoverTimerRef = useRef<number | null>(null);
+
+  const clearSignpostHoverTimer = useCallback(() => {
+    if (signpostHoverTimerRef.current !== null) {
+      window.clearTimeout(signpostHoverTimerRef.current);
+      signpostHoverTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissSignpost = useCallback(
+    (suppressCurrentHover = true) => {
+      clearSignpostHoverTimer();
+      signpostBubbleHoverRef.current = false;
+      if (suppressCurrentHover && rawHoveredSignpostRef.current) {
+        dismissedHoverSignpostRef.current = rawHoveredSignpostRef.current;
+      }
+      setPinnedSignpost(null);
+      setHoveredSignpostId(null);
+    },
+    [clearSignpostHoverTimer],
+  );
+
+  const handleSignpostBubbleHover = useCallback(
+    (hovering: boolean) => {
+      signpostBubbleHoverRef.current = hovering;
+      clearSignpostHoverTimer();
+      if (!hovering && !rawHoveredSignpostRef.current) {
+        setHoveredSignpostId(null);
+      }
+    },
+    [clearSignpostHoverTimer],
+  );
+
+  useEffect(() => () => clearSignpostHoverTimer(), [clearSignpostHoverTimer]);
 
   useLayoutEffect(() => remember(tour), [tour]);
 
@@ -441,19 +483,50 @@ function TownScene({ retry }: { retry: () => void }) {
     tour.interactPier = () =>
       setOpenPierId((prev) => (prev ? null : (stage.current?.getTelemetry().nearPierId ?? null)));
     tour.onPickPavilion = (id) => {
+      dismissSignpost(false);
       tour.close();
       tour.closeNpc();
       setPavilionDrawer({ open: true, pavilionId: id, pageId: null });
     };
     tour.onPickPier = (id) => {
+      dismissSignpost(false);
       tour.roam();
       setOpenPierId(id);
     };
     tour.onPickSignpost = (id) => {
-      setPinnedSignpostId((prev) => (prev === id ? null : id));
+      clearSignpostHoverTimer();
+      if (pinnedSignpostRef.current?.id === id) {
+        dismissSignpost(true);
+        return;
+      }
+      dismissedHoverSignpostRef.current = null;
+      const tel = stage.current?.getTelemetry() ?? liveStore.getTelemetry();
+      setPinnedSignpost({ id, heroX: tel.x, heroZ: tel.z });
     };
-    tour.onHoverSignpost = (id) => setHoveredSignpostId(id);
+    tour.onHoverSignpost = (id) => {
+      rawHoveredSignpostRef.current = id;
+      clearSignpostHoverTimer();
+      if (id !== dismissedHoverSignpostRef.current) {
+        dismissedHoverSignpostRef.current = null;
+      }
+      if (id) {
+        if (id === dismissedHoverSignpostRef.current) return;
+        setHoveredSignpostId(id);
+        return;
+      }
+      if (signpostBubbleHoverRef.current) return;
+      signpostHoverTimerRef.current = window.setTimeout(() => {
+        signpostHoverTimerRef.current = null;
+        if (!signpostBubbleHoverRef.current && !rawHoveredSignpostRef.current) {
+          setHoveredSignpostId(null);
+        }
+      }, 170);
+    };
+    tour.onDismissSignpost = () => {
+      dismissSignpost(false);
+    };
     tour.onPickNpc = (stationId) => {
+      dismissSignpost(false);
       setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
       tour.openNpc(stationId);
     };
@@ -483,8 +556,9 @@ function TownScene({ retry }: { retry: () => void }) {
       ) {
         hasMovedRef.current = true;
       }
-      if (pinnedSignpostRef.current !== null && next.nearSignpostId !== pinnedSignpostRef.current) {
-        setPinnedSignpostId(null);
+      const pinned = pinnedSignpostRef.current;
+      if (pinned !== null && Math.hypot(next.x - pinned.heroX, next.z - pinned.heroZ) > 3.6) {
+        setPinnedSignpost(null);
       }
       if (hasMovedRef.current) {
         tour.markActSeen(next.act);
@@ -504,7 +578,7 @@ function TownScene({ retry }: { retry: () => void }) {
         return { from: pose.from, to: pose.to, mode: pose.mode };
       });
     };
-  }, [liveStore, tour]);
+  }, [clearSignpostHoverTimer, dismissSignpost, liveStore, tour]);
 
   const userActionGenRef = useRef(0);
   const prevUiSigRef = useRef("");
@@ -646,12 +720,13 @@ function TownScene({ retry }: { retry: () => void }) {
     };
   }, [frameActEnclaveOnce, key, liveStore, ready, search, tour]);
 
-  // Enforce strict mutual exclusivity between right-side GuildPavilionDrawer and Docks / stage / C-duel / RPG HUD.
+  // Enforce strict mutual exclusivity between right-side GuildPavilionDrawer / SignpostBubble and Docks / stage / C-duel / RPG HUD.
   useEffect(() => {
     if (s.panel !== null || s.trial !== null || s.activeNpcId !== null || s.mode !== "walk") {
       setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
+      dismissSignpost(false);
     }
-  }, [s.panel, s.trial, s.activeNpcId, s.mode]);
+  }, [dismissSignpost, s.panel, s.trial, s.activeNpcId, s.mode]);
 
   const inStage = s.mode !== "walk" || !!s.trial;
   const showFilm = hasFilm(s);
@@ -922,7 +997,7 @@ function TownScene({ retry }: { retry: () => void }) {
             } else if (pavilionOpenRef.current) {
               setPavilionDrawer((drawer) => ({ ...drawer, open: false }));
             } else if (pinnedSignpostRef.current) {
-              setPinnedSignpostId(null);
+              dismissSignpost(true);
             } else {
               tour.escape();
             }
@@ -1014,7 +1089,7 @@ function TownScene({ retry }: { retry: () => void }) {
       stage.current?.dispose();
       stage.current = null;
     };
-  }, [isDevHarness, liveStore, tour]);
+  }, [dismissSignpost, isDevHarness, liveStore, tour]);
 
   const completedCount = s.progression.completedChapters.length;
 
@@ -1077,16 +1152,39 @@ function TownScene({ retry }: { retry: () => void }) {
                 activeWaypoint={activeWaypoint}
                 mainlineChapter={!s.progression.freeRoam ? mainTargetChapter : undefined}
                 maxUnlockedAct={!s.progression.freeRoam ? unlockedActFor(s.progression) : undefined}
-                suppressed={inStage || worldMap.open || !!ridingRoute || hasActiveNpc || pavilionDrawer.open}
+                freeRoam={s.progression.freeRoam}
+                suppressed={
+                  inStage ||
+                  Boolean(s.panel) ||
+                  worldMap.open ||
+                  !!ridingRoute ||
+                  hasActiveNpc ||
+                  pavilionDrawer.open
+                }
                 onSelectArm={(target, walkNow) => {
-                  setWaypoint(target);
-                  setPinnedSignpostId(null);
-                  if (walkNow) {
-                    tour.roam();
-                    stage.current?.walkTo(target.point);
+                  const prog = tour.get().progression;
+                  const locked = !isActUnlocked(prog, target.act);
+                  if (locked) {
+                    setLockedNotice({ id: ++toastSeq.current, blockedAct: target.act });
+                    return;
                   }
+                  tour.roam();
+                  if (walkNow) {
+                    const cur =
+                      stage.current?.getTelemetry().worldPoint ?? liveStore.getTelemetry().worldPoint;
+                    const alreadyThere =
+                      Math.hypot(east(cur) - east(target.point), south(cur) - south(target.point)) <= 0.85;
+                    const routed = alreadyThere || Boolean(stage.current?.walkTo(target.point));
+                    if (!routed) return;
+                  }
+                  setWaypoint(target);
+                  dismissSignpost(true);
                 }}
-                onClose={() => setPinnedSignpostId(null)}
+                onLockedArm={(blockedAct) => {
+                  setLockedNotice({ id: ++toastSeq.current, blockedAct });
+                }}
+                onBubbleHoverChange={handleSignpostBubbleHover}
+                onClose={() => dismissSignpost(true)}
               />
               {!inStage && (
                 <WaypointIndicator

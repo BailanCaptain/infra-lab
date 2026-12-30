@@ -76,6 +76,7 @@ export interface Backend {
   canvas: HTMLCanvasElement;
   resize: (w: number, h: number, dpr: number) => void;
   draw: (frame: Frame, twin?: Frame) => void;
+  lastGpuFrameMs?: () => number | null;
   setTier?: (tier: "L0" | "L1" | "L2" | "L3") => void;
   setNpcAnchors?: (anchors: readonly NpcVisualAnchor[]) => void;
   dispose: (lose?: boolean) => void;

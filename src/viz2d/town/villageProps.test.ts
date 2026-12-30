@@ -52,10 +52,12 @@ describe("纯 3D HD-2D 聚落基础设施与行会藏书亭渲染器 (villagePro
     const g1FootY = (g1.z + 0.12) * sin - meadowHeight(g1.x, g1.z) * cos;
     expect(pickGuildPavilionAt(point(g1.x - 1.65, g1FootY - 3.65))).toBeNull();
 
-    // S1 signpost contoured T-profile: upper arrow board hits S1, lower transparent flank misses
+    // S1 signpost asymmetric 3D T-profile: upper/lower directional arrow blades hit S1, sky above 1.4m cap & lower flank miss
     const s1 = SIGNPOSTS[0]!;
     const s1FootY = s1.z * sin - height(s1.x, s1.z) * cos;
-    expect(pickSignpostAt(point(east(point(s1.x, s1.z)) + 0.45, s1FootY - 1.5))?.id).toBe(s1.id);
+    expect(pickSignpostAt(point(east(point(s1.x, s1.z)) + 0.45, s1FootY - 1.05))?.id).toBe(s1.id);
+    expect(pickSignpostAt(point(east(point(s1.x, s1.z)) - 0.42, s1FootY - 0.82))?.id).toBe(s1.id);
+    expect(pickSignpostAt(point(east(point(s1.x, s1.z)) + 0.45, s1FootY - 1.65))).toBeNull();
     expect(pickSignpostAt(point(east(point(s1.x, s1.z)) + 0.52, s1FootY - 0.35))).toBeNull();
 
     // Clicking any of the 9 moored canopy wooden tour boats resolves its matching ferry pier

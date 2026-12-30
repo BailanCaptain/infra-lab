@@ -24,7 +24,16 @@ import {
   wheel,
 } from "../../sim/town/world";
 import type { palette } from "./atlas";
-import { Camera, distances, ENCLAVE_STAY_RADIUS_METRES, MAX_VIEW_METRES, zooms } from "./camera";
+import {
+  Camera,
+  DEFAULT_FOCUS_METRES,
+  DEFAULT_NEIGHBORHOOD_METRES,
+  DEFAULT_STROLL_METRES,
+  distances,
+  ENCLAVE_STAY_RADIUS_METRES,
+  MAX_VIEW_METRES,
+  zooms,
+} from "./camera";
 import { frameClock } from "./clock";
 import { controls, operatorFrame, operatorHeight } from "./controls";
 import { watershed } from "./landscape";
@@ -82,7 +91,7 @@ describe("南区三维正交投影", () => {
     [3840, 2104],
     [3440, 1384],
     [1280, 960],
-  ])("%i×%i 四档视距支持滚轮在 35.5m 单幕全院至 1.35× 聚焦间缩放，并可切至 ~128m 鸟瞰全景", (w, h) => {
+  ])("%i×%i 四档视距支持滚轮在 41.6m 单幕全院至 1.35× 聚焦间缩放，并可切至 ~128m 鸟瞰全景", (w, h) => {
     expect(distances).toEqual(["overview", "neighborhood", "stroll", "focus"]);
     expect(MAX_VIEW_METRES).toBe(128);
     const camera = new Camera();
@@ -95,9 +104,9 @@ describe("南区三维正交投影", () => {
     expect(w / stops.overview / UNIT).toBeGreaterThanOrEqual(95);
     expect(w / stops.overview / UNIT).toBeLessThanOrEqual(MAX_VIEW_METRES + 0.1);
     for (const [mode, m] of [
-      ["neighborhood", 35.5],
-      ["stroll", 24.2],
-      ["focus", 16.65],
+      ["neighborhood", DEFAULT_NEIGHBORHOOD_METRES],
+      ["stroll", DEFAULT_STROLL_METRES],
+      ["focus", DEFAULT_FOCUS_METRES],
     ] as const) {
       expect(w / stops[mode] / UNIT).toBeCloseTo(m);
       expect(h / stops[mode]).toBeLessThanOrEqual(WORLD_H * sin + 1e-6);
@@ -208,6 +217,35 @@ describe("南区三维正交投影", () => {
     const v2 = camera.view;
     expect((focusPt.x - v2.x) * v2.z).toBeCloseTo(2560 / 2, 1);
     expect((focusPt.y - v2.y) * v2.z).toBeCloseTo(1384 / 2, 1);
+  });
+
+  it("Camera.follow 无死区滞留：手动拖拽或微幅移动后始终平滑收敛到主角视觉中心并最终静默休眠", () => {
+    const camera = new Camera();
+    camera.resize(1440, 900);
+    const start = projected(point(-28.0, -24.0));
+    camera.select("stroll", start);
+    camera.finish();
+
+    // Small 2.2m walk previously sat completely inside the +-19%x+-21% deadzone with 0px camera follow
+    const stepTarget = projected(point(-25.8, -23.1));
+    camera.follow(stepTarget);
+    expect(camera.target.x).toBeCloseTo(stepTarget.x, 3);
+    expect(camera.target.y).toBeCloseTo(stepTarget.y, 3);
+
+    // Even after manual drag pan, resuming hero movement smoothly returns hero to viewport center
+    camera.pan(260, -140);
+    camera.follow(stepTarget);
+    let settled = false;
+    for (let i = 0; i < 120; i++) {
+      if (!camera.tick(1 / 60)) {
+        settled = true;
+        break;
+      }
+    }
+    expect(settled).toBe(true);
+    const v = camera.view;
+    expect((stepTarget.x - v.x) * v.z).toBeCloseTo(1440 / 2, 1);
+    expect((stepTarget.y - v.y) * v.z).toBeCloseTo(900 / 2, 1);
   });
 
   it("inspect 精准命中核心机关/工匠/灯塔/铭牌，同时不抢占桥面、甲板走道与 40 院落地寻路点击", () => {

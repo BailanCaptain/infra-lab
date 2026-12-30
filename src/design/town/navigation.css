@@ -1022,13 +1022,16 @@
 }
 
 .town-signpost-bubble {
+  --signpost-caret-x: 0px;
   position: absolute;
-  transform: translate(-50%, calc(-100% - 16px));
-  z-index: 6;
+  transform: translate(-50%, calc(-100% - 10px));
+  z-index: 24;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 244px;
+  min-width: 248px;
+  max-width: min(356px, calc(100vw - 28px));
   padding: 9px 11px;
   border-radius: 10px;
   border: 1.5px solid var(--journal-brass);
@@ -1043,7 +1046,7 @@
 .town-signpost-bubble::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--signpost-caret-x, 0px));
   bottom: -8px;
   width: 13px;
   height: 13px;
@@ -1055,7 +1058,7 @@
 }
 
 .town-signpost-bubble[data-placement="below"] {
-  transform: translate(-50%, 18px);
+  transform: translate(-50%, 10px);
 }
 
 .town-signpost-bubble[data-placement="below"]::after {
@@ -1127,6 +1130,20 @@
   background: rgba(224, 159, 62, 0.26);
   border-color: var(--journal-gold);
   color: var(--journal-walnut-cream);
+}
+
+.town-signpost-arm[data-locked="true"] {
+  opacity: 0.72;
+  border-style: dashed;
+  border-color: rgba(197, 149, 85, 0.36);
+  background: rgba(20, 12, 6, 0.24);
+}
+
+.town-signpost-dist--locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--journal-gold);
 }
 
 .town-signpost-dist {

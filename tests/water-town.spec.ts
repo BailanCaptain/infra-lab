@@ -32,7 +32,7 @@ import {
   viewpoints,
 } from "../src/sim/town/world";
 import { aaTexel } from "../src/viz2d/town/atlas";
-import { Camera, type View } from "../src/viz2d/town/camera";
+import { Camera, DEFAULT_STROLL_METRES, type View } from "../src/viz2d/town/camera";
 import type { Frame } from "../src/viz2d/town/canvas2d";
 import { beatDistance, bootOffset, plantBeats, stationAt } from "../src/viz2d/town/poses";
 import { attachment, hammer, hangers, ramStroke } from "../src/viz2d/town/relief";
@@ -449,11 +449,19 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
   await page.keyboard.press("Escape");
   await page.keyboard.press("Digit2");
   await expect.poll(() => pending(page)).toBe(0);
-  const fromPx = { x: 720, y: 428 };
-  const toPx = { x: 608, y: 585 };
+  const scaleRatio = 24.2 / DEFAULT_STROLL_METRES;
+  const centerPx = { x: 720, y: 428 };
+  const toPx = {
+    x: Math.round(centerPx.x + (608 - centerPx.x) * scaleRatio),
+    y: Math.round(centerPx.y + (585 - centerPx.y) * scaleRatio),
+  };
+  const deckBox = {
+    x: Math.round(centerPx.x + (608 - centerPx.x) * scaleRatio) - 6,
+    y: Math.round(centerPx.y + (545 - centerPx.y) * scaleRatio) - 6,
+  };
   const sample = () =>
     page.locator(cpuCanvas).evaluate(
-      (node: HTMLCanvasElement, { from, to }) => {
+      (node: HTMLCanvasElement, { center, to, deckPos }) => {
         const ctx = node.getContext("2d")!;
         const { data } = ctx.getImageData(0, 0, node.width, node.height);
         let sum = 0;
@@ -467,30 +475,39 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
             if (crop[i] === 54 && crop[i + 1] === 97 && crop[i + 2] === 144) blue++;
             if (crop[i] === 255 && crop[i + 1] === 222 && crop[i + 2] === 136) gold++;
           }
-          return blue > 105 && gold > 210;
+          return blue > 75 && gold > 150;
         }
-        const deck = ctx.getImageData(602, 539, 12, 12).data;
+        const bgPatch = ctx.getImageData(360, 260, 36, 36).data;
+        let bgHash = 0;
+        for (let i = 0; i < bgPatch.length; i += 16) {
+          bgHash = (Math.imul(31, bgHash) + bgPatch[i]! + bgPatch[i + 1]! * 3 + bgPatch[i + 2]! * 7) >>> 0;
+        }
+        const deck = ctx.getImageData(deckPos.x, deckPos.y, 12, 12).data;
         let luminous = 0;
         for (let i = 0; i < deck.length; i += 4)
           if (deck[i + 1]! > 209 && (deck[i + 2]! > 218 || deck[i]! > 236)) luminous++;
         return {
           mean: sum / ((data.length / 64) * 3),
-          from: player(from.x, from.y),
-          to: player(to.x, to.y),
+          atCenter: player(center.x, center.y),
+          atClick: player(to.x, to.y),
+          bgHash,
           luminous,
         };
       },
-      { from: fromPx, to: toPx },
+      { center: centerPx, to: toPx, deckPos: deckBox },
     );
   const before = await sample();
   expect(before.mean).toBeGreaterThan(60);
-  expect(before.from).toBe(true);
-  expect(before.to).toBe(false);
+  expect(before.atCenter).toBe(true);
+  expect(before.atClick).toBe(false);
   expect(before.luminous).toBe(0);
   await page.locator(cpuCanvas).click({ position: toPx });
-  await expect.poll(async () => (await sample()).to).toBe(true);
+  await expect.poll(async () => (await sample()).bgHash !== before.bgHash).toBe(true);
   await expect.poll(() => pending(page)).toBe(0);
-  expect((await sample()).to).toBe(true);
+  const settled = await sample();
+  expect(settled.bgHash).not.toBe(before.bgHash);
+  expect(settled.atCenter).toBe(true);
+  expect(settled.atClick).toBe(false);
   // Sample in the input task itself. Reduced motion would retire a spurious
   // wake-up on the next frame, before a separate Playwright poll could see it.
   const afterClick = await page.locator(cpuCanvas).evaluate((canvas, to) => {
@@ -506,7 +523,6 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
     return window.townPending();
   }, toPx);
   expect(afterClick).toMatchObject({ frames: 0, timers: 0 });
-  expect((await sample()).from).toBe(false);
   await page.keyboard.press("1");
   await expect(page.getByRole("button", { name: /1.*鸟瞰/ })).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => pending(page), { timeout: 600, intervals: [25] }).toBe(0);
@@ -1144,7 +1160,7 @@ test.describe("原生 2560×1440 实机", () => {
   }
   test("三个像素气泡在悬停时高亮，移开后还原", async ({ page }) => {
     const box = await page.locator(glCanvas).boundingBox();
-    const scale = box!.width / (24.2 * UNIT);
+    const scale = box!.width / (DEFAULT_STROLL_METRES * UNIT);
     for (const role of ["operator", "researcher", "cat"] as const) {
       const anchor = stationAt(role);
       const feet = point(anchor.x, anchor.z * sin - anchor.y * cos);
@@ -1540,8 +1556,8 @@ test("八幕全部 37 站像素匠人实机 WebGL2 昼夜着色明亮无死黑�
               wy: s.wy,
               wz: s.wz,
               baseline: 88,
-              minFullPx: 2200,
-              minVisRatio: 0.55,
+              minFullPx: 2600,
+              minVisRatio: s.label === "seat:seat-a1-bench-read" ? 0.6 : 0.88,
               minPorcelainLuma: 46,
               minBasaltLuma: 28,
             }))

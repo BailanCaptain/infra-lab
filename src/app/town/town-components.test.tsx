@@ -18,6 +18,7 @@ import { GuildPavilionDrawer } from "./GuildPavilionDrawer";
 import { LessonPanel } from "./LessonPanel";
 import { restore } from "./progress";
 import { RpgDialogueHud } from "./RpgDialogueHud";
+import { computeSignpostPlacement, SignpostBubble } from "./SignpostBubble";
 import { activeChapterFor, initial, Tour } from "./tour";
 
 function renderInRouter(element: ReturnType<typeof createElement>): string {
@@ -269,5 +270,39 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
         expect(html).toContain("TPOT(C)");
       }
     }
+  });
+
+  it("SignpostBubble renders locked-act progression badge, close button, and top-edge below-plinth flip", () => {
+    const s2Html = renderInRouter(
+      createElement(SignpostBubble, {
+        signpostId: "S2",
+        view: { x: 1200, y: 1200, z: 0.9, w: 1440, h: 900 },
+        heroPoint: { x: 1850, y: 1380 },
+        activeWaypoint: null,
+        maxUnlockedAct: 1,
+        freeRoam: false,
+        onSelectArm: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(s2Html).toContain('data-testid="signpost-bubble-S2"');
+    expect(s2Html).toContain('aria-label="收起木路牌"');
+    // Same-act arms (#2 & W1 in Act 1) stay unlocked while cross-act arm (#5 in Act 2) renders locked
+    expect((s2Html.match(/data-locked="true"/g) ?? []).length).toBe(1);
+    expect(s2Html).toContain("第2幕");
+
+    // Top-clipped signpost automatically flips below its stone plinth instead of covering the 3D blades
+    const topClipView = { x: 1880, y: 1315, z: 1.05, w: 1440, h: 900 };
+    const s2 = {
+      id: "S2",
+      act: 1 as const,
+      x: -23.5,
+      z: -25.5,
+      standPoint: { x: 1925, y: 1125 },
+      bounds: [-23.67, -25.67, -23.33, -25.33] as const,
+      arms: [],
+    };
+    const placed = computeSignpostPlacement(s2, 284, 150, topClipView);
+    expect(placed?.flipBelow).toBe(true);
   });
 });

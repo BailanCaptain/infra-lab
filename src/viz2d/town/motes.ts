@@ -113,6 +113,7 @@ export function motes(k: Kit, depthSpan: number) {
     dust.opacity = night ? 0.917 : 0.842;
     halo.opacity = night ? 0.71 : 0.068;
     aura.opacity = night ? 0.679 : 0;
+    aura.visible = night;
     uLightweight.value = lightweight ? 1 : 0;
   });
   for (const lamp of k.lamps) {

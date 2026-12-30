@@ -219,6 +219,7 @@ export class Tour implements TownGuide {
   onPickPier: ((id: WaypointId) => void) | undefined;
   onPickSignpost: ((id: string) => void) | undefined;
   onHoverSignpost: ((id: string | null) => void) | undefined;
+  onDismissSignpost: (() => void) | undefined;
   onPickNpc: ((stationId: string) => void) | undefined;
   onHoverNpc: ((stationId: string | null) => void) | undefined;
   onInteractNearby: ((stationId: string) => void) | undefined;
