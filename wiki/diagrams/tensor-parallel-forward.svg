@@ -1,89 +1,214 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1380" width="900" height="1380" role="img" aria-label="一个 decoder 层的通信边界：attention 后先归约，再按层型选择稠密 MLP 或 MoE。MoE 两栏互斥，共享分支与外层入口的归约位置互补，每条路径只计一次 TP All-Reduce。按默认关闭共享专家多 stream 重叠的顺序画；embedding 和 lm_head 在层外另计。">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 624" width="880" height="624" role="img" aria-label="GLM-5.3-Flash 双机 TP8/DP2/EP16 单层前向通信账：共享注意力主干含第 1 次 TP8 All-Reduce，下段三列并排对照前 3 层稠密 MLP 与后 42 层 MoE（MC2 ≤ 128 与 AllGather > 128）两条互斥路径的归约位置互换，三路均恒定 2 次 TP8 All-Reduce 并汇回 mHC 出口 [T,4,4096]。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>一个 decoder 层的通信边界：attention 后先归约，再按层型选择稠密 MLP 或 MoE。MoE 两栏互斥，共享分支与外层入口的归约位置互补，每条路径只计一次 TP All-Reduce。按默认关闭共享专家多 stream 重叠的顺序画；embedding 和 lm_head 在层外另计。</title>
-  <defs><marker id="tensor-parallel-forward-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
-  <rect x="40" y="450" width="820" height="155" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="56" y="438" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">前 3 层 · 稠密 MLP</text>
-  <rect x="40" y="666" width="820" height="575" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
-  <text x="56" y="654" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">后 42 层 · MoE，按两组最大行数二选一</text>
-  <path d="M450 80 L450 112" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M450 164 L450 196" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M450 248 L450 280" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M450 338 L450 365" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M270 385 L230 385 L230 490" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M630 385 L884 385 L884 731 L610 731" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M290 523 L340 523" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M560 523 L610 523" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M720 556 L720 632 L16 632 L16 1311 L250 1311" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M360 752 L360 766 L60 766 L60 842 L80 842" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M540 752 L540 766 L840 766 L840 842 L820 842" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M255 868 L255 896" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M255 948 L255 976" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M255 1028 L255 1056" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M255 1108 L255 1136" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M255 1200 L255 1260 L370 1260 L370 1285" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M645 868 L645 896" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M645 948 L645 976" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M645 1028 L645 1056" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M645 1108 L645 1136" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <path d="M645 1200 L645 1260 L530 1260 L530 1285" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#tensor-parallel-forward-ah-ink)"/>
-  <rect x="270" y="28" width="360" height="52" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
-  <text x="450" y="59" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">层入口 · 四路 hidden [T,4,4096]</text>
-  <rect x="270" y="112" width="360" height="52" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
-  <text x="450" y="134" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">mHC 入口混合 + 归一化</text>
-  <text x="450" y="153" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">本地得到 [T,4096]</text>
-  <rect x="270" y="196" width="360" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
-  <text x="450" y="218" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">本卡 KDA 或稀疏 MLA</text>
-  <text x="450" y="237" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">各算自己的 8 个头</text>
-  <rect x="270" y="280" width="360" height="58" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="450" y="305" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">输出投影 → TP8 All-Reduce</text>
-  <text x="450" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">每卡 [T,4096] BF16</text>
-  <rect x="270" y="365" width="360" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
-  <text x="450" y="390" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">mHC 出口 → MLP 入口混合与归一化</text>
-  <rect x="70" y="490" width="220" height="66" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
-  <text x="180" y="519" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">升维 → SwiGLU</text>
-  <text x="180" y="538" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">本地 [T,1536]</text>
-  <rect x="340" y="490" width="220" height="66" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
-  <text x="450" y="519" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">降维投影</text>
-  <text x="450" y="538" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">部分和 [T,4096]</text>
-  <rect x="610" y="490" width="220" height="66" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="720" y="519" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">TP8 All-Reduce</text>
-  <text x="720" y="538" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">完整 [T,4096]</text>
-  <rect x="290" y="710" width="320" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
-  <text x="450" y="736" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">选择一种 MoE 通信路径</text>
-  <rect x="80" y="816" width="350" height="52" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
-  <text x="255" y="838" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">路由输入 · 本地补齐并切行</text>
-  <text x="255" y="857" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">R1 每卡 1 行，4 张卡为补齐行</text>
-  <rect x="80" y="896" width="350" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="255" y="918" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">EP16 dispatch → 专家 → combine</text>
-  <text x="255" y="937" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">这两次通信横跨两台机器</text>
-  <rect x="80" y="976" width="350" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="255" y="998" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">TP8 All-Gather · finalize</text>
-  <text x="255" y="1017" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">拼回所有 token 行，去掉补齐</text>
-  <rect x="80" y="1056" width="350" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="255" y="1078" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">共享专家 → TP8 All-Reduce</text>
-  <text x="255" y="1097" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">共享分支在此归约一次</text>
-  <rect x="80" y="1136" width="350" height="64" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
-  <text x="255" y="1164" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">与路由结果相加</text>
-  <text x="255" y="1183" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">外层入口直接返回 · 不再归约</text>
-  <rect x="470" y="816" width="350" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="645" y="838" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">DP2 All-Gather × 2</text>
-  <text x="645" y="857" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">收集 hidden 与 router logits</text>
-  <rect x="470" y="896" width="350" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
-  <text x="645" y="918" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">本卡 18 个路由专家</text>
-  <text x="645" y="937" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">计算本卡专家的贡献</text>
-  <rect x="470" y="976" width="350" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="645" y="998" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">DP2 Reduce-Scatter · 路由结果</text>
-  <text x="645" y="1017" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">归约并还原本组 token 行</text>
-  <rect x="470" y="1056" width="350" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
-  <text x="645" y="1078" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">共享专家 · 完整本组输入</text>
-  <text x="645" y="1097" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">共享分支暂不归约</text>
-  <rect x="470" y="1136" width="350" height="64" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
-  <text x="645" y="1164" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">结果相加 → TP8 All-Reduce</text>
-  <text x="645" y="1183" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">外层入口在此归约一次</text>
-  <rect x="250" y="1285" width="400" height="52" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
-  <text x="450" y="1316" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">mHC 出口混合 → 下一层 [T,4,4096]</text>
-  <text x="66" y="580" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">稠密层：attention 一次归约 + MLP 一次归约</text>
-  <text x="75" y="797" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">MC2 · 最大行数 ≤ 128（R1）</text>
-  <text x="490" y="797" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">AllGather · &gt; 128（场景 M）</text>
-  <text x="205" y="1364" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">两种层型都在第二个子层结束后回到 mHC 出口。</text>
+  <desc>GLM-5.3-Flash 双机 16 卡（TP8 / DP2 / EP16）单个 decoder 层的三路通信账本。上段展示全部 45 层共享的注意力主干与第 1 次 TP8 All-Reduce；下段将前 3 层稠密 MLP 与后 42 层 MoE 两条互斥路径（MC2 ≤ 128 vs AllGather &gt; 128）并排按行对齐，直观对比共享专家分支与外层出口的 TP8 All-Reduce 互换位置，证明三条路径每层均执行 1 次 Attention TP8 All-Reduce + 1 次子层 TP8 All-Reduce，并最终返回四路 mHC 出口 [T,4,4096]。</desc>
+
+  <!-- ==================== 0. HEADER & INVARIANT ==================== -->
+  <text x="18" y="29" font-size="18" fill="#111315" font-weight="700" text-anchor="start">GLM-5.3-Flash 单层通信账（TP8 / DP2 / EP16）</text>
+  <text x="646" y="28" font-size="13.5" fill="#4e555e" font-weight="500" text-anchor="end">默认关共享多流重叠</text>
+  <line x1="658" y1="15" x2="658" y2="32" stroke="#b9bec5" stroke-width="1.1"/>
+  <text x="862" y="28" font-size="14" fill="#8036a7" font-weight="700" text-anchor="end">每层恒定 2 次 TP8 All-Reduce</text>
+
+  <!-- ==================== 1. SHARED UPPER ATTENTION TRUNK (ALL 45 LAYERS) ==================== -->
+  <text x="18" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 共享注意力主干（全部 45 层共用 · 计入 AR #1）</text>
+  <text x="862" y="58" font-size="13" fill="#4e555e" font-weight="500" text-anchor="end">色码：玫瑰=激活 X · 琥珀=权重 W · 虚灰=部分和 P_r · 梅紫=通信 · 青=归约输出 Y</text>
+  <line x1="18" y1="68" x2="862" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
+
+  <!-- Stage A: Layer Input 4-stream mHC [T,4,4096] -->
+  <text x="18" y="90" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">层入口四路 mHC</text>
+  <path d="M23 100 H19 V138 H23" fill="none" stroke="#a63860" stroke-width="1.5"/>
+  <rect x="26" y="100" width="110" height="7" rx="1.5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <rect x="26" y="110" width="110" height="7" rx="1.5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <rect x="26" y="120" width="110" height="7" rx="1.5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <rect x="26" y="130" width="110" height="7" rx="1.5" fill="#f8e8ee" stroke="#a63860" stroke-width="1.2"/>
+  <text x="81" y="156" font-size="13" fill="#a63860" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[T, 4, 4096]</text>
+
+  <!-- Arrow A -> B -->
+  <line x1="138" y1="119" x2="156" y2="119" stroke="#111315" stroke-width="1.9"/>
+  <polygon points="162 119 154 115 154 123" fill="#111315"/>
+
+  <!-- Stage B: mHC Pre-Mix + Norm -> Local [T,4096] -->
+  <text x="166" y="90" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">mHC 混合 · 归一化</text>
+  <path d="M171 106 H167 V132 H171" fill="none" stroke="#a63860" stroke-width="1.5"/>
+  <rect x="174" y="106" width="112" height="26" rx="3" fill="#f8e8ee" stroke="#a63860" stroke-width="1.45"/>
+  <text x="230" y="124" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[T, 4096]</text>
+  <text x="230" y="156" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">本地合并为单流</text>
+
+  <!-- Arrow B -> C -->
+  <line x1="288" y1="119" x2="306" y2="119" stroke="#111315" stroke-width="1.9"/>
+  <polygon points="312 119 304 115 304 123" fill="#111315"/>
+
+  <!-- Stage C: Local KDA or Sparse MLA (8 heads/rank) + O-proj Partial Sum -->
+  <text x="316" y="90" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">本卡 KDA / 稀疏 MLA</text>
+  <line x1="316" y1="100" x2="428" y2="100" stroke="#965600" stroke-width="1.7"/>
+  <rect x="316" y="104" width="112" height="30" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <path d="M330 104 V134 M344 104 V134 M358 104 V134 M372 104 V134 M386 104 V134 M400 104 V134 M414 104 V134" fill="none" stroke="#965600" stroke-width="0.9"/>
+  <text x="372" y="156" font-size="13" fill="#965600" font-weight="600" text-anchor="middle">各算 8 头 → 投影</text>
+
+  <!-- Mini Partial Sum P_r between C and D -->
+  <line x1="430" y1="119" x2="442" y2="119" stroke="#596577" stroke-width="1.7"/>
+  <rect x="444" y="105" width="44" height="28" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="466" y="124" font-size="13" fill="#596577" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">P_r</text>
+  <text x="466" y="156" font-size="13" fill="#596577" font-weight="500" text-anchor="middle">部分和</text>
+
+  <!-- Arrow P_r -> D -->
+  <line x1="490" y1="119" x2="504" y2="119" stroke="#8036a7" stroke-width="2"/>
+  <polygon points="510 119 502 115 502 123" fill="#8036a7"/>
+
+  <!-- Stage D: AR #1 Attention Output TP8 All-Reduce -->
+  <rect x="512" y="96" width="182" height="46" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="2"/>
+  <text x="603" y="116" font-size="14" fill="#8036a7" font-weight="700" text-anchor="middle">AR #1 · TP8 All-Reduce</text>
+  <text x="603" y="135" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">每卡 [T, 4096] BF16</text>
+  <text x="603" y="156" font-size="13" fill="#8036a7" font-weight="600" text-anchor="middle">机内 HCCS 归约</text>
+
+  <!-- Arrow D -> E -->
+  <line x1="696" y1="119" x2="714" y2="119" stroke="#08786f" stroke-width="2"/>
+  <polygon points="720 119 712 115 712 123" fill="#08786f"/>
+
+  <!-- Stage E: Reduced Y -> mHC Exit & MLP Entry Norm -->
+  <text x="724" y="90" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">mHC 出口 → MLP 入口</text>
+  <rect x="724" y="104" width="138" height="30" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="793" y="124" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">完整 [T, 4096]</text>
+  <text x="793" y="156" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">混合归一化后分流</text>
+
+  <!-- ==================== 2. BRANCH MANIFOLD INTO 3 PARALLEL LEDGER COLUMNS ==================== -->
+  <path d="M793 164 V178 H146 V190" fill="none" stroke="#111315" stroke-width="1.8"/>
+  <line x1="440" y1="178" x2="440" y2="190" stroke="#111315" stroke-width="1.8"/>
+  <line x1="734" y1="178" x2="734" y2="190" stroke="#111315" stroke-width="1.8"/>
+  <circle cx="440" cy="178" r="3" fill="#111315"/>
+  <circle cx="734" cy="178" r="3" fill="#111315"/>
+  <polygon points="146 196 142 188 150 188" fill="#111315"/>
+  <polygon points="440 196 436 188 444 188" fill="#111315"/>
+  <polygon points="734 196 730 188 738 188" fill="#111315"/>
+
+  <!-- Column Vertical Dividers -->
+  <line x1="293" y1="202" x2="293" y2="532" stroke="#b9bec5" stroke-width="1.1"/>
+  <line x1="587" y1="202" x2="587" y2="532" stroke="#8036a7" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+  <!-- Column 1 Header: Dense MLP (Layers 0-2) -->
+  <text x="18" y="216" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">前 3 层 · 稠密 MLP</text>
+  <line x1="18" y1="224" x2="274" y2="224" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="18" y="242" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">无路由专家 · 列切后行切</text>
+
+  <!-- Column 2 Header: MoE MC2 (Layers 3-44, max_rows <= 128) -->
+  <text x="312" y="216" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">后 42 层 MoE · MC2</text>
+  <line x1="312" y1="224" x2="568" y2="224" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="312" y="242" font-size="13" fill="#8036a7" font-weight="600" text-anchor="start">最大行数 ≤ 128（R1 · 互斥路径 A）</text>
+
+  <!-- Column 3 Header: MoE AllGather (Layers 3-44, max_rows > 128) -->
+  <text x="606" y="216" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">后 42 层 MoE · AllGather</text>
+  <line x1="606" y1="224" x2="862" y2="224" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="606" y="242" font-size="13" fill="#8036a7" font-weight="600" text-anchor="start">最大行数 &gt; 128（场景 M · 互斥路径 B）</text>
+
+  <!-- ==================== 3. ROW 1: INPUT PREP / UP-PROJECTION (y=254..298) ==================== -->
+  <!-- Col 1: Up-proj -> SwiGLU -->
+  <line x1="18" y1="254" x2="274" y2="254" stroke="#965600" stroke-width="1.6"/>
+  <rect x="18" y="257" width="256" height="41" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="146" y="275" font-size="13.5" fill="#111315" font-weight="700" text-anchor="middle">升维列切 → SwiGLU</text>
+  <text x="146" y="292" font-size="13" fill="#965600" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">本地激活 [T, 1536]</text>
+  <line x1="146" y1="298" x2="146" y2="306" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="146 312 142.5 305 149.5 305" fill="#111315"/>
+
+  <!-- Col 2: MC2 Local Pad & Split -->
+  <rect x="312" y="254" width="256" height="44" rx="4" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="440" y="274" font-size="13.5" fill="#111315" font-weight="700" text-anchor="middle">路由输入 · 本地补齐切行</text>
+  <text x="440" y="291" font-size="13" fill="#a63860" font-weight="600" text-anchor="middle">R1 每卡 1 行（4 张卡为补齐行）</text>
+  <line x1="440" y1="298" x2="440" y2="306" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="440 312 436.5 305 443.5 305" fill="#111315"/>
+
+  <!-- Col 3: AllGather DP2 All-Gather x2 -->
+  <rect x="606" y="254" width="256" height="44" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="734" y="274" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">DP2 All-Gather × 2</text>
+  <text x="734" y="291" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">跨机收集 hidden 与 router logits</text>
+  <line x1="734" y1="298" x2="734" y2="306" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="734 312 730.5 305 737.5 305" fill="#111315"/>
+
+  <!-- ==================== 4. ROW 2: CORE COMPUTE / EP EXCHANGE (y=313..357) ==================== -->
+  <!-- Col 1: Down-proj Partial Sum P_r -->
+  <rect x="18" y="313" width="256" height="44" rx="4" fill="#f0f1f3" stroke="#596577" stroke-width="1.45" stroke-dasharray="4 3"/>
+  <text x="146" y="333" font-size="13.5" fill="#111315" font-weight="700" text-anchor="middle">降维行切 → 部分和 P_r</text>
+  <text x="146" y="350" font-size="13" fill="#596577" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">未归约 [T, 4096]</text>
+  <!-- Col 1 skips Rows 3 & 4 straight down to Row 5 AR #2 -->
+  <line x1="146" y1="357" x2="146" y2="480" stroke="#596577" stroke-width="1.8" stroke-dasharray="5 3"/>
+  <polygon points="146 486 142 478 150 478" fill="#596577"/>
+  <rect x="46" y="400" width="200" height="42" rx="4" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.1"/>
+  <text x="146" y="418" font-size="13" fill="#4e555e" font-weight="600" text-anchor="middle">无路由专家与共享分支</text>
+  <text x="146" y="435" font-size="13" fill="#596577" font-weight="500" text-anchor="middle">直接进入外层 TP8 归约</text>
+
+  <!-- Col 2: EP16 dispatch -> experts -> combine -->
+  <rect x="312" y="313" width="256" height="44" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="440" y="333" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">EP16 dispatch → 专家 → combine</text>
+  <text x="440" y="350" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">这两次 EP 通信横跨两台机器</text>
+  <line x1="440" y1="357" x2="440" y2="365" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="440 371 436.5 364 443.5 364" fill="#111315"/>
+
+  <!-- Col 3: Local 18 Routed Experts -->
+  <line x1="606" y1="313" x2="862" y2="313" stroke="#965600" stroke-width="1.6"/>
+  <rect x="606" y="316" width="256" height="41" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="734" y="334" font-size="13.5" fill="#111315" font-weight="700" text-anchor="middle">本卡 18 个路由专家</text>
+  <text x="734" y="351" font-size="13" fill="#965600" font-weight="600" text-anchor="middle">筛出命中行 · 算本卡专家贡献</text>
+  <line x1="734" y1="357" x2="734" y2="365" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="734 371 730.5 364 737.5 364" fill="#111315"/>
+
+  <!-- ==================== 5. ROW 3: ROUTED RESTORE (y=372..416) ==================== -->
+  <!-- Col 2: TP8 All-Gather finalize -->
+  <rect x="312" y="372" width="256" height="44" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="440" y="392" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">TP8 All-Gather · finalize</text>
+  <text x="440" y="409" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">拼回全部 token 行 · 裁去补齐行</text>
+  <line x1="440" y1="416" x2="440" y2="424" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="440 430 436.5 423 443.5 423" fill="#111315"/>
+
+  <!-- Col 3: DP2 Reduce-Scatter -->
+  <rect x="606" y="372" width="256" height="44" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="734" y="392" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">DP2 Reduce-Scatter</text>
+  <text x="734" y="409" font-size="13" fill="#4e555e" font-weight="500" text-anchor="middle">归约路由贡献并还原本组行</text>
+  <line x1="734" y1="416" x2="734" y2="424" stroke="#111315" stroke-width="1.7"/>
+  <polygon points="734 430 730.5 423 737.5 423" fill="#111315"/>
+
+  <!-- ==================== 6. ROW 4: SHARED EXPERT (REDUCTION POSITION SWAP!) (y=431..476) ==================== -->
+  <!-- Col 2: Shared Expert INSIDE AR #2 -->
+  <rect x="312" y="431" width="256" height="45" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="2"/>
+  <text x="440" y="451" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">AR #2 · 共享专家内 TP8 All-Reduce</text>
+  <text x="440" y="468" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">共享分支在此先归约 1 次</text>
+  <line x1="440" y1="476" x2="440" y2="483" stroke="#08786f" stroke-width="1.8"/>
+  <polygon points="440 489 436.5 482 443.5 482" fill="#08786f"/>
+
+  <!-- Col 3: Shared Expert NO AR YET (stays P_r) -->
+  <rect x="606" y="431" width="256" height="45" rx="4" fill="#f0f1f3" stroke="#596577" stroke-width="1.45" stroke-dasharray="4 3"/>
+  <text x="734" y="451" font-size="13.5" fill="#111315" font-weight="700" text-anchor="middle">共享专家 · 暂不归约（留 P_r）</text>
+  <text x="734" y="468" font-size="13" fill="#596577" font-weight="500" text-anchor="middle">完整本组输入算共享部分和</text>
+  <line x1="734" y1="476" x2="734" y2="483" stroke="#8036a7" stroke-width="1.8"/>
+  <polygon points="734 489 730.5 482 737.5 482" fill="#8036a7"/>
+
+  <!-- ==================== 7. ROW 5: OUTER MERGE & EXIT (y=490..536) ==================== -->
+  <!-- Col 1: AR #2 Outer TP8 All-Reduce -->
+  <rect x="18" y="490" width="256" height="45" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="2"/>
+  <text x="146" y="510" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">AR #2 · TP8 All-Reduce</text>
+  <text x="146" y="527" font-size="13" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">得完整 [T, 4096]</text>
+
+  <!-- Col 2: Direct Add, NO AR at outer exit -->
+  <rect x="312" y="490" width="256" height="45" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
+  <text x="440" y="510" font-size="13.5" fill="#08786f" font-weight="700" text-anchor="middle">与路由结果相加 · 直接返回</text>
+  <text x="440" y="527" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">外层不再归约（AR 已在共享完成）</text>
+
+  <!-- Col 3: Add + AR #2 Outer TP8 All-Reduce -->
+  <rect x="606" y="490" width="256" height="45" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="2"/>
+  <text x="734" y="510" font-size="13.5" fill="#8036a7" font-weight="700" text-anchor="middle">AR #2 · 相加后 TP8 All-Reduce</text>
+  <text x="734" y="527" font-size="13" fill="#111315" font-weight="500" text-anchor="middle">外层出口统一归约 1 次</text>
+
+  <!-- ==================== 8. CONVERGENCE TO mHC EXIT [T,4,4096] ==================== -->
+  <path d="M146 535 V550 H734 V535" fill="none" stroke="#08786f" stroke-width="1.8"/>
+  <line x1="440" y1="535" x2="440" y2="562" stroke="#08786f" stroke-width="1.9"/>
+  <circle cx="440" cy="550" r="3" fill="#08786f"/>
+  <polygon points="440 568 436 560 444 560" fill="#08786f"/>
+
+  <!-- Bottom Exit Bar -->
+  <rect x="18" y="570" width="844" height="42" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <!-- 4-stream output icon on left -->
+  <rect x="30" y="577" width="46" height="5" rx="1" fill="#f8e8ee" stroke="#a63860" stroke-width="1"/>
+  <rect x="30" y="584" width="46" height="5" rx="1" fill="#f8e8ee" stroke="#a63860" stroke-width="1"/>
+  <rect x="30" y="591" width="46" height="5" rx="1" fill="#f8e8ee" stroke="#a63860" stroke-width="1"/>
+  <rect x="30" y="598" width="46" height="5" rx="1" fill="#f8e8ee" stroke="#a63860" stroke-width="1"/>
+  <text x="90" y="596" font-size="14" fill="#111315" font-weight="700" text-anchor="start">mHC 出口混合 → 下一层 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#08786f">[T, 4, 4096]</tspan></text>
+  <line x1="394" y1="581" x2="394" y2="601" stroke="#08786f" stroke-width="1.1"/>
+  <text x="850" y="596" font-size="13.5" fill="#111315" font-weight="600" text-anchor="end">三路皆 Attention AR×1 + 子层 AR×1 · 词表层外另计</text>
 </svg>
