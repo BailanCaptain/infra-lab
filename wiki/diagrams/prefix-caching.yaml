@@ -1,7 +1,7 @@
 mode: native-svg
 id: prefix-caching
 caption: 两条请求开头相同（示意每块 4 位置、共 10 位置，物理块从 Block 1 起避开保留 null_block #0）：请求 A 写满 Block 1 与 Block 2 并登记链式哈希 H₁→H₂，尾巴 2 词写入专属 Block 3；请求 B 进场命中 H₁、H₂ 后由 touch 将引用计数从 1 升到 2，零拷贝共享前 8 个位置（跳过 Prefill 重算），只为自己的最后 2 词分配 Block 4 并执行计算。
-size: [900, 436]
+size: [880, 498]
 pins:
   - source: vllm@62d4bc3c:vllm/v1/core/kv_cache_utils.py#L703-L737
     symbols: [hash_block_tokens]

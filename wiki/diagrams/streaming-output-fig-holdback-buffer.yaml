@@ -1,7 +1,7 @@
 mode: native-svg
 id: streaming-output-fig-holdback-buffer
 caption: 流式输出前端三道缓冲与合并闸门（UTF-8 半字暂扣、停止串尾字扣留、单槽收集器合并），以及跨进程判停分工与 include_reasoning=false 隐藏副作用对照。
-size: [900, 546]
+size: [880, 616]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L109-L164'
     symbols: ['skipped_stop_token_id', 'decode_next', 'check_stop_strings', 'get_next_output_text']

@@ -2,7 +2,7 @@ mode: native-svg
 id: scheduler-specimen-budget
 caption: >-
   调度器先分配位置和缓存块，再发执行计划。连续请求只传增量，抢占恢复按新请求重发。结果回来后按拒绝数修正进度并归还已结束请求的块。
-size: [1040, 606]
+size: [880, 674]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L961'
     symbols: [schedule, num_computed_tokens, num_tokens_with_spec, allocate_slots, token_budget]
