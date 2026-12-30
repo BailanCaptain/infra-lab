@@ -73,7 +73,7 @@ describe("HD-2D 纯 3D 像素建筑群与鲜活生态奇观渲染器 (storybookV
     const plainMat = kit.material("plain");
     const turfMat = kit.material("turf");
     const barkMat = kit.material("bark");
-    const loftedChecked = new Set<string>();
+    const organicChecked = new Set<string>();
     for (const child of kit.solid.children) {
       if (child instanceof T.InstancedMesh && child.geometry === kit.ball) {
         expect(child.material !== plainMat && child.material !== turfMat && child.material !== barkMat).toBe(
@@ -82,12 +82,10 @@ describe("HD-2D 纯 3D 像素建筑群与鲜活生态奇观渲染器 (storybookV
       }
       if (
         child instanceof T.InstancedMesh &&
-        ["organic:koi-body", "organic:koi-tail", "organic:duck-body", "organic:leaf-blade"].includes(
-          child.geometry.name,
-        ) &&
-        !loftedChecked.has(child.geometry.name)
+        child.geometry.name.startsWith("organic:") &&
+        !organicChecked.has(child.geometry.name)
       ) {
-        loftedChecked.add(child.geometry.name);
+        organicChecked.add(child.geometry.name);
         const pos = child.geometry.getAttribute("position");
         const idx = child.geometry.getIndex()!;
         let vol6 = 0;
@@ -109,7 +107,7 @@ describe("HD-2D 纯 3D 像素建筑群与鲜活生态奇观渲染器 (storybookV
         expect(vol6, `${child.geometry.name} outward front-face winding`).toBeGreaterThan(0);
       }
     }
-    expect(loftedChecked.size).toBe(4);
+    expect(organicChecked.size).toBe(10);
 
     const camera = new Camera();
     camera.resize(2560, 1440);

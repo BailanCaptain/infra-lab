@@ -459,9 +459,13 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
     x: Math.round(centerPx.x + (608 - centerPx.x) * scaleRatio) - 6,
     y: Math.round(centerPx.y + (545 - centerPx.y) * scaleRatio) - 6,
   };
-  const sample = () =>
+  // Capture a high-detail 28x28 static landmark patch over the Act 5 crystal pool (east of hero, clear of walkers)
+  const refOrigin = { x: 960, y: 500 };
+  const expectedShiftX = centerPx.x - toPx.x;
+  const expectedShiftY = centerPx.y - toPx.y;
+  const sample = (refPatch?: readonly number[]) =>
     page.locator(cpuCanvas).evaluate(
-      (node: HTMLCanvasElement, { center, to, deckPos }) => {
+      (node: HTMLCanvasElement, { center, to, deckPos, refPos, expShift, prevPatch }) => {
         const ctx = node.getContext("2d")!;
         const { data } = ctx.getImageData(0, 0, node.width, node.height);
         let sum = 0;
@@ -477,10 +481,45 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
           }
           return blue > 75 && gold > 150;
         }
-        const bgPatch = ctx.getImageData(360, 260, 36, 36).data;
-        let bgHash = 0;
-        for (let i = 0; i < bgPatch.length; i += 16) {
-          bgHash = (Math.imul(31, bgHash) + bgPatch[i]! + bgPatch[i + 1]! * 3 + bgPatch[i + 2]! * 7) >>> 0;
+        const patchSize = 28;
+        const curRef = prevPatch
+          ? []
+          : Array.from(ctx.getImageData(refPos.x, refPos.y, patchSize, patchSize).data);
+        let bestDx = 0;
+        let bestDy = 0;
+        let bestMae = Infinity;
+        let unmovedMae = 0;
+        if (prevPatch) {
+          const stride = node.width * 4;
+          const evalAt = (dx: number, dy: number) => {
+            const ox = refPos.x + dx;
+            const oy = refPos.y + dy;
+            let diff = 0;
+            for (let py = 0; py < patchSize; py += 2) {
+              const rowBase = (oy + py) * stride + ox * 4;
+              const refBase = py * patchSize * 4;
+              for (let px = 0; px < patchSize; px += 2) {
+                const a = rowBase + px * 4;
+                const b = refBase + px * 4;
+                diff +=
+                  Math.abs(data[a]! - prevPatch[b]!) +
+                  Math.abs(data[a + 1]! - prevPatch[b + 1]!) +
+                  Math.abs(data[a + 2]! - prevPatch[b + 2]!);
+              }
+            }
+            return diff / (14 * 14 * 3);
+          };
+          unmovedMae = evalAt(0, 0);
+          for (let dy = expShift.y - 12; dy <= expShift.y + 12; dy++) {
+            for (let dx = expShift.x - 12; dx <= expShift.x + 12; dx++) {
+              const mae = evalAt(dx, dy);
+              if (mae < bestMae) {
+                bestMae = mae;
+                bestDx = dx;
+                bestDy = dy;
+              }
+            }
+          }
         }
         const deck = ctx.getImageData(deckPos.x, deckPos.y, 12, 12).data;
         let luminous = 0;
@@ -490,11 +529,22 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
           mean: sum / ((data.length / 64) * 3),
           atCenter: player(center.x, center.y),
           atClick: player(to.x, to.y),
-          bgHash,
+          refPatch: curRef,
+          unmovedMae,
+          bestDx,
+          bestDy,
+          bestMae,
           luminous,
         };
       },
-      { center: centerPx, to: toPx, deckPos: deckBox },
+      {
+        center: centerPx,
+        to: toPx,
+        deckPos: deckBox,
+        refPos: refOrigin,
+        expShift: { x: expectedShiftX, y: expectedShiftY },
+        prevPatch: refPatch ?? null,
+      },
     );
   const before = await sample();
   expect(before.mean).toBeGreaterThan(60);
@@ -502,10 +552,13 @@ test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠",
   expect(before.atClick).toBe(false);
   expect(before.luminous).toBe(0);
   await page.locator(cpuCanvas).click({ position: toPx });
-  await expect.poll(async () => (await sample()).bgHash !== before.bgHash).toBe(true);
-  await expect.poll(() => pending(page)).toBe(0);
-  const settled = await sample();
-  expect(settled.bgHash).not.toBe(before.bgHash);
+  await expect.poll(() => pending(page)).toBeGreaterThan(0);
+  await expect.poll(() => pending(page), { timeout: 15000 }).toBe(0);
+  const settled = await sample(before.refPatch);
+  expect(settled.unmovedMae).toBeGreaterThan(12);
+  expect(settled.bestMae).toBeLessThan(6);
+  expect(Math.abs(settled.bestDx - expectedShiftX)).toBeLessThanOrEqual(10);
+  expect(Math.abs(settled.bestDy - expectedShiftY)).toBeLessThanOrEqual(10);
   expect(settled.atCenter).toBe(true);
   expect(settled.atClick).toBe(false);
   // Sample in the input task itself. Reduced motion would retire a spurious

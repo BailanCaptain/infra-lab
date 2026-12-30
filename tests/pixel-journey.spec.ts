@@ -1048,10 +1048,31 @@ test("岔路木路牌悬停跨缝交互、远程点击驻留、空白点击收�
   await bubble.getByRole("button", { name: "收起木路牌" }).click();
   await expect(bubble).toHaveCount(0);
 
-  // Clicking signpost from >2.8m pins it; one tiny keyboard nudge (<3.6m) keeps it pinned,
-  // and clicking empty meadow outside dismisses it cleanly while camera centers back on hero.
-  await page.mouse.move(hitX - 60, hitY);
-  await page.mouse.click(hitX, hitY);
+  // Pan S2 slightly toward center, open left `导览` dock, and verify clicking exposed S2 closes the dock cleanly
+  await page.mouse.move(box.x + 800, box.y + 420);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(box.x + 540, box.y + 420, { steps: 6 });
+  await page.mouse.up({ button: "right" });
+  cam.pan(-260, 0);
+  await button(page, "导览").click();
+  await expect(page.locator(".town-dock")).toBeVisible();
+  cam.setSafeInsets({ left: Math.round(Math.max(348, Math.min(408, 1440 * 0.26))) + 16 });
+  cam.finish();
+  const dockHitX = box.x + (s2BladeProj.x - cam.view.x) * cam.view.z;
+  const dockHitY = box.y + (s2BladeProj.y - cam.view.y) * cam.view.z;
+  await page.mouse.click(dockHitX, dockHitY);
+  await expect(page.locator(".town-dock")).toHaveCount(0);
+  await expect(bubble).toHaveAttribute("data-pinned", "true");
+  await page.keyboard.press("Escape");
+  await expect(bubble).toHaveCount(0);
+
+  // Reset safe-inset view back to S2 for remote pin + tiny step + outside ground click
+  cam.setSafeInsets({ left: 0 });
+  cam.finish();
+  const pannedHitX = box.x + (s2BladeProj.x - cam.view.x) * cam.view.z;
+  const pannedHitY = box.y + (s2BladeProj.y - cam.view.y) * cam.view.z;
+  await page.mouse.move(pannedHitX - 60, pannedHitY);
+  await page.mouse.click(pannedHitX, pannedHitY);
   await expect(bubble).toHaveAttribute("data-pinned", "true");
 
   await page.keyboard.down("KeyD");

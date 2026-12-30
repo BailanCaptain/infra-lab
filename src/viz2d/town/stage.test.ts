@@ -1,6 +1,6 @@
 import * as T from "three";
 import { describe, expect, it, vi } from "vitest";
-import { community, posts, workPost } from "../../sim/town/community";
+import { advance, community, posts, warmPatrolIdle, workPost } from "../../sim/town/community";
 import { bank, inner } from "../../sim/town/park";
 import { measure } from "../../sim/town/samples";
 import {
@@ -9,6 +9,7 @@ import {
   crossings,
   east,
   height,
+  makeWorld,
   oxbow,
   parkLandings,
   point,
@@ -91,9 +92,12 @@ describe("南区三维正交投影", () => {
     [3840, 2104],
     [3440, 1384],
     [1280, 960],
-  ])("%i×%i 四档视距支持滚轮在 41.6m 单幕全院至 1.35× 聚焦间缩放，并可切至 ~128m 鸟瞰全景", (w, h) => {
+  ])("%i×%i 四档视距支持滚轮在 38.5m 单幕全院至 1.35× 聚焦间缩放，并可切至 ~128m 鸟瞰全景", (w, h) => {
     expect(distances).toEqual(["overview", "neighborhood", "stroll", "focus"]);
     expect(MAX_VIEW_METRES).toBe(128);
+    expect(DEFAULT_NEIGHBORHOOD_METRES).toBe(38.5);
+    expect(DEFAULT_STROLL_METRES).toBe(29.2);
+    expect(DEFAULT_FOCUS_METRES).toBe(16.65);
     const camera = new Camera();
     camera.resize(w, h);
     expect(camera.x).toBe(center.x);
@@ -104,9 +108,9 @@ describe("南区三维正交投影", () => {
     expect(w / stops.overview / UNIT).toBeGreaterThanOrEqual(95);
     expect(w / stops.overview / UNIT).toBeLessThanOrEqual(MAX_VIEW_METRES + 0.1);
     for (const [mode, m] of [
-      ["neighborhood", DEFAULT_NEIGHBORHOOD_METRES],
-      ["stroll", DEFAULT_STROLL_METRES],
-      ["focus", DEFAULT_FOCUS_METRES],
+      ["neighborhood", 38.5],
+      ["stroll", 29.2],
+      ["focus", 16.65],
     ] as const) {
       expect(w / stops[mode] / UNIT).toBeCloseTo(m);
       expect(h / stops[mode]).toBeLessThanOrEqual(WORLD_H * sin + 1e-6);
@@ -892,4 +896,35 @@ it("P1-4 & P2-11 & P3-5: explicit Act 5 stationId binding, station-owned lamp cl
       nearNpcId: "npc-a6-anatomy",
     }),
   ).toEqual({ kind: "npc", id: "npc-a6-anatomy" });
+});
+
+it("warmPatrolIdle 在 requestIdleCallback 持续 didTimeout (timeRemaining=0) 高负载下仍以有界切片完成预热", () => {
+  const prevRic = globalThis.requestIdleCallback;
+  const prevCic = globalThis.cancelIdleCallback;
+  const queue: IdleRequestCallback[] = [];
+  globalThis.requestIdleCallback = (cb: IdleRequestCallback) => {
+    queue.push(cb);
+    return queue.length;
+  };
+  globalThis.cancelIdleCallback = () => {};
+  try {
+    const w = makeWorld();
+    const cancel = warmPatrolIdle(w);
+    let ticks = 0;
+    while (queue.length > 0 && ticks < 200) {
+      const next = queue.shift()!;
+      next({ timeRemaining: () => 0, didTimeout: true });
+      ticks++;
+    }
+    expect(queue.length).toBe(0);
+    expect(ticks).toBeGreaterThan(0);
+    expect(ticks).toBeLessThan(200);
+    const st = community();
+    advance(w, st, 0.5, 0, 0);
+    expect(st.residents[1]!.walking || st.residents[1]!.path.length > 0).toBe(true);
+    cancel();
+  } finally {
+    globalThis.requestIdleCallback = prevRic;
+    globalThis.cancelIdleCallback = prevCic;
+  }
 });

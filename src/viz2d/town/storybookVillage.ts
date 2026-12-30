@@ -1259,7 +1259,7 @@ function getSunflowerCorollaGeo(kit: Kit): T.BufferGeometry {
       const petal = 1 + 0.26 * Math.max(-0.45, Math.cos(theta * 14));
       const r = u * 0.148 * (u < 0.35 ? 1 : petal);
       out.x = Math.cos(theta) * r;
-      out.y = Math.sin(theta) * r;
+      out.y = -Math.sin(theta) * r;
       out.z = (1 - u * u) * 0.022;
     }),
   );

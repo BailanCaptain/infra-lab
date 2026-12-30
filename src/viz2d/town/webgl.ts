@@ -388,7 +388,7 @@ export function webgl(
         context.COLOR_BUFFER_BIT | context.DEPTH_BUFFER_BIT,
         context.NEAREST,
       );
-      stateWithBind.bindFramebuffer(context.READ_FRAMEBUFFER, null);
+      stateWithBind.bindFramebuffer(context.READ_FRAMEBUFFER, dstFbo);
       stateWithBind.bindFramebuffer(context.FRAMEBUFFER, dstFbo);
       return;
     }

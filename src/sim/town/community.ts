@@ -78,7 +78,7 @@ export function warmPatrolIdle(world: World): () => void {
   const loop: Point[] = [];
   const g = globalThis as typeof globalThis & {
     requestIdleCallback?: (
-      cb: (deadline?: { timeRemaining?: () => number }) => void,
+      cb: (deadline?: { timeRemaining?: () => number; didTimeout?: boolean }) => void,
       opts?: { timeout: number },
     ) => number;
     cancelIdleCallback?: (handle: number) => void;
@@ -94,16 +94,17 @@ export function warmPatrolIdle(world: World): () => void {
     }
   };
 
-  const step = (deadline?: { timeRemaining?: () => number }) => {
+  const step = (deadline?: { timeRemaining?: () => number; didTimeout?: boolean }) => {
     idleHandle = null;
     timerHandle = null;
     if (cancelled || circuits.has(world)) return;
     const rem = deadline?.timeRemaining?.();
-    if (rem !== undefined && rem < 1.8) {
+    const timedOut = Boolean(deadline?.didTimeout);
+    if (!timedOut && rem !== undefined && rem < 1.8) {
       scheduleNext();
       return;
     }
-    const totalBudget = rem !== undefined ? Math.min(7, Math.max(2, rem - 0.8)) : 6;
+    const totalBudget = timedOut ? 2.5 : rem !== undefined ? Math.min(7, Math.max(2, rem - 0.8)) : 6;
     const sliceStart = now();
     if (!stepPrepareRoutes(world, totalBudget)) {
       scheduleNext();

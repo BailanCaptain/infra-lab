@@ -379,6 +379,10 @@ function TownScene({ retry }: { retry: () => void }) {
   openPierRef.current = openPierId;
   const pavilionOpenRef = useRef(false);
   pavilionOpenRef.current = pavilionDrawer.open;
+  const worldMapOpenRef = useRef(false);
+  worldMapOpenRef.current = worldMap.open;
+  const ridingRouteRef = useRef(false);
+  ridingRouteRef.current = Boolean(ridingRoute);
   const pinnedSignpostRef = useRef<{ id: string; heroX: number; heroZ: number } | null>(null);
   pinnedSignpostRef.current = pinnedSignpost;
   const rawHoveredSignpostRef = useRef<string | null>(null);
@@ -493,8 +497,27 @@ function TownScene({ retry }: { retry: () => void }) {
       tour.roam();
       setOpenPierId(id);
     };
+    const isSignpostModalBlocked = () => {
+      const snapNow = tour.get();
+      return (
+        snapNow.mode !== "walk" ||
+        snapNow.trial !== null ||
+        snapNow.activeNpcId !== null ||
+        worldMapOpenRef.current ||
+        pavilionOpenRef.current ||
+        openPierRef.current !== null ||
+        ridingRouteRef.current
+      );
+    };
     tour.onPickSignpost = (id) => {
       clearSignpostHoverTimer();
+      if (isSignpostModalBlocked()) {
+        dismissSignpost(false);
+        return;
+      }
+      if (tour.get().panel !== null) {
+        tour.close();
+      }
       if (pinnedSignpostRef.current?.id === id) {
         dismissSignpost(true);
         return;
@@ -506,6 +529,10 @@ function TownScene({ retry }: { retry: () => void }) {
     tour.onHoverSignpost = (id) => {
       rawHoveredSignpostRef.current = id;
       clearSignpostHoverTimer();
+      if (isSignpostModalBlocked() || tour.get().panel !== null) {
+        setHoveredSignpostId(null);
+        return;
+      }
       if (id !== dismissedHoverSignpostRef.current) {
         dismissedHoverSignpostRef.current = null;
       }
@@ -1174,8 +1201,11 @@ function TownScene({ retry }: { retry: () => void }) {
                       stage.current?.getTelemetry().worldPoint ?? liveStore.getTelemetry().worldPoint;
                     const alreadyThere =
                       Math.hypot(east(cur) - east(target.point), south(cur) - south(target.point)) <= 0.85;
-                    const routed = alreadyThere || Boolean(stage.current?.walkTo(target.point));
-                    if (!routed) return;
+                    const routed = Boolean(stage.current?.walkTo(target.point));
+                    if (!routed) {
+                      if (!alreadyThere) return;
+                      stage.current?.stopWalk?.();
+                    }
                   }
                   setWaypoint(target);
                   dismissSignpost(true);

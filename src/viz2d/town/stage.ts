@@ -652,6 +652,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
             resizeBackend();
             host.dataset.tier = next;
             report();
+            draw();
           }
         }
       }
@@ -1388,6 +1389,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       invalidate();
     },
     walkTo,
+    stopWalk() {
+      hero.path.length = 0;
+      hero.walking = false;
+    },
     teleportHero,
     startFerry,
     skipFerry,
