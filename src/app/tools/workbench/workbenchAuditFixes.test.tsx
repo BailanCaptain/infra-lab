@@ -25,8 +25,8 @@ import {
 import { buildParetoDataset } from "../../../viz2d/workbench/v2/paretoGeometry";
 import { encodeDoctorCommandParam } from "../quickDoctorLink";
 import { InferenceWorkbench } from "./InferenceWorkbench";
-import { resolveWorkbenchUrlSnapshot } from "./v25/shell/urlSnapshotResolver";
-import { listWorkbenchModelPresets } from "./workbenchDeployBridge";
+import { matchPresetFromScriptArg, resolveWorkbenchUrlSnapshot } from "./v25/shell/urlSnapshotResolver";
+import { buildIsolatedPoolPatch, listWorkbenchModelPresets } from "./workbenchDeployBridge";
 
 function extractTarTextMap(bytes: Uint8Array): Map<string, string> {
   const dec = new TextDecoder();
@@ -641,5 +641,65 @@ describe("Workbench Audit Fixes (P1-01..P1-04, P2-01..P2-10, P2-18..P2-19, P3-01
     const glmDrawerHtml = renderWorkbenchSsr("/tools?topology=mixed&dp=4&knob=pp");
     expect(glmDrawerHtml).toContain('data-testid="wb25-pp-select"');
     expect(glmDrawerHtml).toMatch(/<option value="4" disabled="">4<\/option>/);
+  });
+
+  it("handles verifier edge-case contracts (GLM-5.2 script re-parse, Decode HBM isolation on Prefill card change, and pool=decode deep-link alignment)", () => {
+    // P2-1: Default GLM-5.2 script arg `/models/GLM-5.2-w8a8` resolves cleanly to challenge preset while unregistered variants reject
+    expect(matchPresetFromScriptArg("/models/GLM-5.2-w8a8", presets)).toBe("glm-5.2-w8a8-challenge");
+    expect(matchPresetFromScriptArg("GLM-5.2", presets)).toBe("glm-5.2-w8a8-challenge");
+    expect(matchPresetFromScriptArg("/models/GLM-5.2-Lite-w8a8", presets)).toBeNull();
+
+    // P1-3 Case A: Both pools on A3 @ 60.96 GiB -> changing Prefill card to A2 preserves Decode's 60.96 GiB visible HBM
+    const sharedHbmPd = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        totalDeviceGiB: 60.96,
+        tpSize: 4,
+        decodeTpSize: 2,
+      },
+    });
+    const patchShared = buildIsolatedPoolPatch(sharedHbmPd, "prefill", { cardId: "a2-64g" });
+    const afterShared = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: { ...sharedHbmPd.effectiveConfig, ...patchShared },
+    });
+    expect(afterShared.decodePlan?.inputSummary.totalDeviceGiB).toBeCloseTo(60.96, 3);
+    expect(afterShared.roles.find((r) => r.role === "decode")?.ranks[0]?.hbmGiB).toBeCloseTo(60.96, 3);
+
+    // P1-3 Case B: Prefill A3 @ 60.96 GiB + Decode A2 @ nominal 64 GiB -> changing Prefill card to A2 preserves Decode's 64 GiB
+    const splitHbmPd = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        totalDeviceGiB: 60.96,
+        tpSize: 4,
+        decodeCardId: "a2-64g",
+        decodeTpSize: 2,
+      },
+    });
+    expect(splitHbmPd.roles.find((r) => r.role === "decode")?.ranks[0]?.hbmGiB).toBe(64);
+    const patchSplit = buildIsolatedPoolPatch(splitHbmPd, "prefill", { cardId: "a2-64g" });
+    const afterSplit = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: { ...splitHbmPd.effectiveConfig, ...patchSplit },
+    });
+    expect(afterSplit.decodePlan?.inputSummary.totalDeviceGiB).toBe(64);
+    expect(afterSplit.roles.find((r) => r.role === "decode")?.ranks[0]?.hbmGiB).toBe(64);
+
+    // P2-2: Deep-link `pool=decode&knob=tp` aligns auto-opened SettingsDrawer with Decode pool,
+    // and out-of-range `pool=decode&rank=5` stays in Decode pool instead of leaking into Prefill Rank 5
+    const decodeKnobHtml = renderWorkbenchSsr(
+      "/tools?preset=qwen3-8b&topology=pd&tp=8&d.tp=2&rank=1&pool=decode&knob=tp",
+    );
+    expect(decodeKnobHtml).toMatch(/aria-pressed="true"[^>]*data-testid="wb25-edit-pool-decode"/);
+    expect(decodeKnobHtml).toContain(">D 池<");
+
+    const outOfRangeDecodeRankHtml = renderWorkbenchSsr(
+      "/tools?preset=qwen3-8b&topology=pd&tp=8&d.tp=2&rank=5&pool=decode",
+    );
+    expect(outOfRangeDecodeRankHtml).toContain(">D 池<");
   });
 });

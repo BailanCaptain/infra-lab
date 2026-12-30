@@ -63,18 +63,28 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   }
   const stage = canvas.closest<HTMLElement>(".wb2-hardware") ?? canvas.parentElement!;
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 8000);
-  const controls = new OrbitControls(camera, canvas);
-  controls.enablePan = false;
-  controls.enableDamping = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dampingAt60Hz = 0.13;
-  controls.dampingFactor = dampingAt60Hz;
   let lastOrbit = 0;
   let pixelRatio = 1;
-  controls.minZoom = 0.83;
-  controls.maxZoom = 1.28;
-  controls.rotateSpeed = 0.52;
-  controls.zoomSpeed = 0.55;
-  let env = environment(renderer);
+  let controls!: OrbitControls;
+  let env!: ReturnType<typeof environment>;
+  try {
+    controls = new OrbitControls(camera, canvas);
+    controls.enablePan = false;
+    controls.enableDamping = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    controls.dampingFactor = dampingAt60Hz;
+    controls.minZoom = 0.83;
+    controls.maxZoom = 1.28;
+    controls.rotateSpeed = 0.52;
+    controls.zoomSpeed = 0.55;
+    env = environment(renderer);
+  } catch (error) {
+    env?.dispose();
+    controls?.dispose();
+    renderer.dispose();
+    if (typeof renderer.forceContextLoss === "function") renderer.forceContextLoss();
+    throw error;
+  }
   let scene = new T.Scene();
   let material: ReturnType<typeof sceneMaterials> | undefined;
   let plan: DeploymentPlanSnapshot | undefined;
@@ -107,7 +117,8 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     disposed = false,
     lost = false,
     visible = true,
-    contextReady = false;
+    contextReady = false,
+    needsFlushOnVisible = false;
   let width = 1,
     height = 1,
     appliedWidth = 0,
@@ -247,13 +258,17 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       cachedLabelSizes = new WeakMap();
       cachedDieLabelSizes = new WeakMap();
     }
-    return bufferChanged || layoutChanged;
+    const changed = bufferChanged || layoutChanged;
+    if (changed && (!visible || document.hidden)) {
+      needsFlushOnVisible = true;
+    }
+    return changed;
   }
   function resize() {
     if (disposed) return;
     if (syncLayout()) {
       // Repaint synchronously when ResizeObserver modifies buffer or slot layout so a wiped canvas never flashes blank.
-      if (views.length > 0) flush();
+      if (views.length > 0 && visible && !document.hidden) flush();
       else invalidate();
     }
   }
@@ -549,6 +564,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     });
     canvas.dataset.bridges = JSON.stringify(bridges);
     renderer.render(scene, camera);
+    needsFlushOnVisible = false;
     recordResources();
     canvas.dataset.triangles = String(renderer.info.render.triangles);
     canvas.dataset.cages = String(
@@ -798,7 +814,12 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       }
       invalidate();
     };
-    document.addEventListener("visibilitychange", invalidate, listeners);
+    const handleVisibilityRestore = () => {
+      if (disposed || lost || !visible || document.hidden) return;
+      if (needsFlushOnVisible && views.length > 0) flush();
+      else invalidate();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityRestore, listeners);
     window.addEventListener("scroll", onScroll, { ...listeners, capture: true });
     controls.addEventListener("change", invalidate);
     if (typeof ResizeObserver === "function") {
@@ -810,7 +831,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     if (typeof IntersectionObserver === "function") {
       intersection = new IntersectionObserver((entries) => {
         visible = !!entries[0]?.isIntersecting;
-        invalidate();
+        if (visible) handleVisibilityRestore();
       });
       intersection.observe(canvas);
     }

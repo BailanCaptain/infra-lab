@@ -3,7 +3,7 @@ import {
   sanitizeSpeculativeConfigRecord,
   type WeightPrecision,
 } from "../../../sim/modelspec/deployCalculator";
-import { ASCEND_CALC_CARDS } from "../../../sim/modelspec/deployCards";
+import { ASCEND_CALC_CARDS, getAscendCalcCard, validDeviceTotal } from "../../../sim/modelspec/deployCards";
 import { blocksAtLength } from "../../../sim/modelspec/kvAdmission";
 import { EXTENDED_MODEL_PRESETS } from "../../../sim/modelspec/modelResolution";
 import {
@@ -11,6 +11,7 @@ import {
   GLM52_CHALLENGE_ID,
   GLM52_SYNTHETIC_TRACE_CSV,
 } from "../../../sim/pareto/a3/glm52ChallengePreset";
+import { buildPoolPatch, type PdPoolRole, type PoolEditablePatch } from "../../../sim/pareto/a3/pdPoolConfig";
 import {
   checkWorkbenchDeploymentBounds,
   clearWorkbenchDeploymentCache,
@@ -134,6 +135,40 @@ export function buildPdGatewayAbOverrides(
     a: { ...shared, pdGatewayPolicy: "round-robin-proxy" },
     b: { ...shared, pdGatewayPolicy: "motor-kv-aware" },
   };
+}
+
+/**
+ * Pool-isolated patch wrapper that preserves Decode's effective visible HBM when Prefill
+ * changes `cardId` while `decodeTotalDeviceGiB` was previously implicit (`undefined`).
+ */
+export function buildIsolatedPoolPatch(
+  report: WorkbenchDeploymentReport,
+  role: PdPoolRole,
+  patch: PoolEditablePatch,
+): Partial<WorkbenchConfigOverrides> {
+  const base = buildPoolPatch(report, role, patch);
+  const cfg = report.effectiveConfig;
+  if (
+    cfg.topology === "pd" &&
+    role === "prefill" &&
+    patch.cardId !== undefined &&
+    cfg.decodeTotalDeviceGiB === undefined &&
+    cfg.totalDeviceGiB !== undefined
+  ) {
+    const decodeCardId = cfg.decodeCardId ?? cfg.cardId;
+    const prevEffectiveDecodeGiB =
+      report.decodePlan?.inputSummary.totalDeviceGiB ??
+      (decodeCardId === cfg.cardId
+        ? cfg.totalDeviceGiB
+        : (report.decodePlan?.card.hbmGiB ?? getAscendCalcCard(decodeCardId).hbmGiB));
+    if (validDeviceTotal(decodeCardId, prevEffectiveDecodeGiB)) {
+      return {
+        ...base,
+        decodeTotalDeviceGiB: prevEffectiveDecodeGiB,
+      };
+    }
+  }
+  return base;
 }
 
 export function buildCleanPdChallengeOverrides(

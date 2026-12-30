@@ -189,7 +189,9 @@ export function useWorkbenchController(prefetchers: {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(() => Boolean(initialParsed.knobId));
   const [settingsMounted, setSettingsMounted] = useState<boolean>(() => Boolean(initialParsed.knobId));
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsDrawerTabId>("model");
-  const [settingsInitialPool, setSettingsInitialPool] = useState<"prefill" | "decode">("prefill");
+  const [settingsInitialPool, setSettingsInitialPool] = useState<"prefill" | "decode">(
+    () => initialParsed.initialPool ?? "prefill",
+  );
   const [settingsFocusTarget, setSettingsFocusTarget] = useState<"default" | "script">("default");
   const openSettingsDrawer = useCallback(
     (opts?: {
@@ -218,7 +220,7 @@ export function useWorkbenchController(prefetchers: {
   const prefetchRuntime = useCallback(() => {
     if (!prefetchedRuntimeRef.current) {
       prefetchedRuntimeRef.current = true;
-      void prefetchers.loadRuntimeStage();
+      void prefetchers.loadRuntimeStage().catch(() => {});
     }
   }, [prefetchers]);
 
@@ -248,7 +250,7 @@ export function useWorkbenchController(prefetchers: {
         )
       ) {
         prefetchedSettingsRef.current = true;
-        void prefetchers.loadSettingsDrawer();
+        void prefetchers.loadSettingsDrawer().catch(() => {});
       }
     },
     [prefetchRuntime, prefetchers],
@@ -529,12 +531,20 @@ export function useWorkbenchController(prefetchers: {
         overrides: {},
       });
     }
-    return evaluateWorkbenchDeployment({
-      model: modelInput,
-      scriptText,
-      overrides: effectiveOverridesA,
-      ...(customJobs ? { jobs: customJobs } : {}),
-    });
+    try {
+      return evaluateWorkbenchDeployment({
+        model: modelInput,
+        scriptText,
+        overrides: effectiveOverridesA,
+        ...(customJobs ? { jobs: customJobs } : {}),
+      });
+    } catch {
+      return evaluateWorkbenchDeployment({
+        model: { presetId: GLM52_CHALLENGE_ID },
+        scriptText: "",
+        overrides: {},
+      });
+    }
   }, [restoreState.kind, modelInput, scriptText, effectiveOverridesA, customJobs, modelslimReady]);
 
   const reportB = useMemo(() => {
@@ -552,12 +562,16 @@ export function useWorkbenchController(prefetchers: {
     ) {
       return null;
     }
-    return evaluateWorkbenchDeployment({
-      model: modelInput,
-      scriptText,
-      overrides: effectiveOverridesB,
-      ...(customJobs ? { jobs: customJobs } : {}),
-    });
+    try {
+      return evaluateWorkbenchDeployment({
+        model: modelInput,
+        scriptText,
+        overrides: effectiveOverridesB,
+        ...(customJobs ? { jobs: customJobs } : {}),
+      });
+    } catch {
+      return null;
+    }
   }, [restoreState.kind, modelInput, scriptText, effectiveOverridesB, customJobs, modelslimReady]);
 
   const hasSideB = overridesB !== null && reportB !== null;
@@ -787,6 +801,7 @@ export function useWorkbenchController(prefetchers: {
         setUrlNotice(snap.urlNotice);
         setInitialRank(parsed.initialRank);
         setInitialPool(parsed.initialPool);
+        setSettingsInitialPool(parsed.initialPool ?? "prefill");
         setHighlightedKnobId(parsed.knobId);
         if (parsed.knobId) setSettingsOpen(true);
         setSide(snap.overridesB ? parsed.side : "A");

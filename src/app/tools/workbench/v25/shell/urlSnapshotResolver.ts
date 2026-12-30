@@ -106,12 +106,21 @@ export function matchPresetFromScriptArg(
   for (const preset of modelPresets) {
     const pid = preset.id.toLowerCase();
     const pidNorm = pid.replace(/[._\s]+/g, "-");
+    const displayLower = preset.displayName.toLowerCase();
+    const baseDisplayLower = displayLower.replace(/\s*[（(].*$/, "").trim();
+    const baseDisplayNorm = baseDisplayLower.replace(/[._\s]+/g, "-");
     if (
       lower === pid ||
       leaf === pid ||
       normalizedLeaf === pid ||
       normalizedLeaf === pidNorm ||
-      lower === preset.displayName.toLowerCase()
+      lower === displayLower ||
+      leaf === displayLower ||
+      (baseDisplayLower.length > 0 &&
+        (lower === baseDisplayLower ||
+          leaf === baseDisplayLower ||
+          normalizedLeaf === baseDisplayLower ||
+          normalizedLeaf === baseDisplayNorm))
     ) {
       return preset.id;
     }

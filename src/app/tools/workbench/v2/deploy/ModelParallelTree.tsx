@@ -3,7 +3,7 @@ import { ASCEND_CALC_CARDS, type AscendCalcCardId } from "@/sim/modelspec/deploy
 import { computeEpExpertRange } from "@/sim/modelspec/placement";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { formatExpertRangeTag } from "@/sim/modelspec/workbenchPlacement";
-import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
+import type { PoolEditablePatch } from "@/sim/pareto/a3/pdPoolConfig";
 import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import type { RoleDeployment } from "@/sim/pareto/a3/workbenchContracts";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import { ASCEND_TARGET_VERSIONS, type RuleVersion } from "@/sim/rules/types";
 import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
+import { buildIsolatedPoolPatch } from "../../workbenchDeployBridge";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
 function compactCardLabel(cardId: AscendCalcCardId, fallbackShortName: string): string {
@@ -340,7 +341,7 @@ export function ModelParallelTree({
               type="button"
               className="wb2-tree-action-btn"
               data-testid="wb2-tree-open-script"
-              title="导入或反算 vllm serve 启动脚本、config.json 与真机遥测"
+              title="导入或重新解析整套基线 vllm serve 启动脚本（覆盖当前草稿）、config.json 与真机遥测"
               onClick={() =>
                 onOpenSettings({
                   tab: "import",
@@ -391,12 +392,12 @@ export function ModelParallelTree({
           const ppChoices = ensureNumChoices([1, 2, 4], role.ppSize);
           const exceedsRankCap = (nextTp: number, nextDp: number, nextPp: number) =>
             nextTp * nextDp * rolePcp * nextPp > MAX_POOL_RANKS;
-          const patchCurrentPool = (patch: Parameters<typeof buildPoolPatch>[2]) => {
+          const patchCurrentPool = (patch: PoolEditablePatch) => {
             const nextTp = patch.tpSize ?? role.tpSize;
             const nextDp = patch.dpSize ?? role.dpSize;
             const nextPp = patch.ppSize ?? role.ppSize;
             if (exceedsRankCap(nextTp, nextDp, nextPp)) return;
-            onPatch(buildPoolPatch(plan.report, poolKey, patch));
+            onPatch(buildIsolatedPoolPatch(plan.report, poolKey, patch));
           };
           return (
             <div className="wb2-tree-quick" data-testid="wb2-tree-quick-controls">

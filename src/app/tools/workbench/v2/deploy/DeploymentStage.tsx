@@ -5,7 +5,6 @@ import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
-import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/trace/types";
 import {
   type DeploymentDie,
@@ -22,7 +21,11 @@ import {
 } from "@/sim/rules/versionNormalization";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
-import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchDeployBridge";
+import {
+  buildIsolatedPoolPatch,
+  buildNativeHardwareOverlayParams,
+  formatPrecisionLabel,
+} from "../../workbenchDeployBridge";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 import { LoadControl, type LoadProps } from "../LoadControl";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "./causalHover";
@@ -90,10 +93,13 @@ function pickDieForInitialTarget(
 ): string | null {
   if (initialRank == null) return null;
   if (initialPool) {
-    for (const h of hosts) {
-      if (h.role.role !== initialPool) continue;
-      const hit = h.dies.find((d) => d.rank === initialRank);
-      if (hit) return hit.key;
+    const poolHosts = hosts.filter((h) => h.role.role === initialPool);
+    if (poolHosts.length > 0) {
+      for (const h of poolHosts) {
+        const hit = h.dies.find((d) => d.rank === initialRank);
+        if (hit) return hit.key;
+      }
+      return null;
     }
   }
   for (const h of hosts) {
@@ -155,9 +161,9 @@ export function DeploymentStage(props: Props) {
       select(matched);
       const matchedHost = plan.hosts.find((h) => h.dies.some((d) => d.key === matched));
       if (matchedHost) setPreferredRole(matchedHost.role.role);
-    } else if (props.initialPool) {
+    } else {
       select("");
-      setPreferredRole(props.initialPool);
+      setPreferredRole(props.initialPool ?? "prefill");
     }
   }, [props.initialRank, props.initialPool, plan.hosts]);
   const { drawer, open } = props;
@@ -814,7 +820,7 @@ export function DeploymentStage(props: Props) {
               onTogglePinSegment={togglePinSegment}
               onChangeUtil={(u) =>
                 onPatch(
-                  buildPoolPatch(report, host.role.role === "decode" ? "decode" : "prefill", {
+                  buildIsolatedPoolPatch(report, host.role.role === "decode" ? "decode" : "prefill", {
                     gpuMemoryUtilization: u,
                   }),
                 )
@@ -832,7 +838,7 @@ export function DeploymentStage(props: Props) {
                 onTogglePinSegment={togglePinSegment}
                 onChangeUtil={(u) =>
                   onPatch(
-                    buildPoolPatch(report, other.role.role === "decode" ? "decode" : "prefill", {
+                    buildIsolatedPoolPatch(report, other.role.role === "decode" ? "decode" : "prefill", {
                       gpuMemoryUtilization: u,
                     }),
                   )

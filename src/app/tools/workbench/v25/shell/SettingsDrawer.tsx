@@ -21,10 +21,10 @@ import type { SlimRecipe } from "../../../../../sim/modelspec/slimRecipe";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
 import type { PdGatewayPolicy } from "../../../../../sim/pareto/a3/pdEvents";
 import {
-  buildPoolPatch,
   buildSmartXpydPatch,
   buildSyncDecodeFromPrefillPatch,
   type PdPoolRole,
+  type PoolEditablePatch,
 } from "../../../../../sim/pareto/a3/pdPoolConfig";
 import { defaultRuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import type {
@@ -39,11 +39,8 @@ import {
   type VersionProvenance,
 } from "../../../../../sim/rules/versionNormalization";
 import type { ClassifiedScriptParam } from "../../types";
-import {
-  ASCEND_CALC_CARDS,
-  formatPrecisionLabel,
-  type WorkbenchModelPresetOption,
-} from "../../workbenchSimBridge";
+import { buildIsolatedPoolPatch, type WorkbenchModelPresetOption } from "../../workbenchDeployBridge";
+import { ASCEND_CALC_CARDS, formatPrecisionLabel } from "../../workbenchSimBridge";
 import { SettingsImportTab, SettingsSloTab } from "./SettingsDrawerTabs";
 import { GOLDEN_RECIPE_CONFIGS_V25, type GoldenRecipeIdV25 } from "./urlCodecV25";
 
@@ -346,8 +343,8 @@ export function SettingsDrawer({
   const prefillInstanceOptions = ensureNumericOption([1, 2, 3, 4], cfg.prefillInstances);
   const decodeInstanceOptions = ensureNumericOption([1, 2, 3, 4], cfg.decodeInstances);
   const bwOptions = ensureNumericOption([10, 20, 40, 80], cfg.payloadGiBps);
-  const patchActivePool = (patch: Parameters<typeof buildPoolPatch>[2]) => {
-    onPatchDraftB(buildPoolPatch(activeReport, editingDecode ? "decode" : "prefill", patch));
+  const patchActivePool = (patch: PoolEditablePatch) => {
+    onPatchDraftB(buildIsolatedPoolPatch(activeReport, editingDecode ? "decode" : "prefill", patch));
   };
 
   return (

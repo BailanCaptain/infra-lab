@@ -3,11 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AscendInterconnectTier } from "@/sim/modelspec/deployCards";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { capacityVolumes, GIB } from "@/sim/modelspec/workbenchCapacity";
-import {
-  buildPoolPatch,
-  buildSmartXpydPatch,
-  buildSyncDecodeFromPrefillPatch,
-} from "@/sim/pareto/a3/pdPoolConfig";
+import { buildSmartXpydPatch, buildSyncDecodeFromPrefillPatch } from "@/sim/pareto/a3/pdPoolConfig";
 import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import {
   type DeploymentDie,
@@ -16,7 +12,7 @@ import {
   defaultDie,
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
-import { formatPrecisionLabel } from "../../workbenchDeployBridge";
+import { buildIsolatedPoolPatch, formatPrecisionLabel } from "../../workbenchDeployBridge";
 import {
   getLoadedDeploymentScene,
   hasDeploymentSceneLoadFailed,
@@ -413,7 +409,9 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     value={role.instanceCount}
                     onChange={(e) =>
                       onPatch(
-                        buildPoolPatch(plan.report, poolRoleKey, { instanceCount: Number(e.target.value) }),
+                        buildIsolatedPoolPatch(plan.report, poolRoleKey, {
+                          instanceCount: Number(e.target.value),
+                        }),
                       )
                     }
                   >
@@ -428,7 +426,9 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     aria-label={`${title} TP`}
                     value={role.tpSize}
                     onChange={(e) =>
-                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { tpSize: Number(e.target.value) }))
+                      onPatch(
+                        buildIsolatedPoolPatch(plan.report, poolRoleKey, { tpSize: Number(e.target.value) }),
+                      )
                     }
                   >
                     {tpChoices.map((n) => (
@@ -445,7 +445,9 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     aria-label={`${title} DP`}
                     value={role.dpSize}
                     onChange={(e) =>
-                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { dpSize: Number(e.target.value) }))
+                      onPatch(
+                        buildIsolatedPoolPatch(plan.report, poolRoleKey, { dpSize: Number(e.target.value) }),
+                      )
                     }
                   >
                     {dpChoices.map((n) => (
@@ -463,7 +465,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     value={poolPrecision}
                     onChange={(e) =>
                       onPatch(
-                        buildPoolPatch(plan.report, poolRoleKey, {
+                        buildIsolatedPoolPatch(plan.report, poolRoleKey, {
                           weightPrecision: e.target.value as typeof poolPrecision,
                         }),
                       )

@@ -290,6 +290,9 @@ export function SettingsImportTab({
         <div className="wb25-subblock-head">
           <strong>启动脚本（已解析 {classifiedParams.length} 项）</strong>
         </div>
+        <p className="wb25-drawer-hint">
+          重新解析将按完整 <code>vllm serve</code> 启动命令重置当前基线配置（清空单池草稿覆盖）。
+        </p>
         <textarea
           className="wb25-textarea wb25-mono"
           rows={5}

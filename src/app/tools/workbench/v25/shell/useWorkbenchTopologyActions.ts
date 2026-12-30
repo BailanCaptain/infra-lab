@@ -178,6 +178,32 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     syncUrl({ stage, acceptTightBudgetRisk: true }, "replace");
   }, [stage, syncUrl, setAcceptTightBudgetRisk, setRevision]);
 
+  const tryEvaluateOverrides = useCallback(
+    (candidate: WorkbenchConfigOverrides): WorkbenchDeploymentReport | null => {
+      if (
+        validateDeploymentBounds(candidate) !== null ||
+        checkWorkbenchDeploymentBounds({
+          model: modelInput,
+          scriptText,
+          overrides: candidate,
+        }) !== null
+      ) {
+        return null;
+      }
+      try {
+        return evaluateWorkbenchDeployment({
+          model: modelInput,
+          scriptText,
+          overrides: candidate,
+          ...(customJobs ? { jobs: customJobs } : {}),
+        });
+      } catch {
+        return null;
+      }
+    },
+    [modelInput, scriptText, customJobs],
+  );
+
   const handlePatchDraftB = useCallback(
     (patch: Partial<WorkbenchConfigOverrides>) => {
       const prevBase = overridesB ?? overridesA;
@@ -187,21 +213,20 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       }
       const merged = rawMerged as WorkbenchConfigOverrides;
       const nextB = areOverridesEqual(overridesA, merged) ? null : merged;
-      if (
-        nextB !== null &&
-        (validateDeploymentBounds(nextB) !== null ||
-          checkWorkbenchDeploymentBounds({
-            model: modelInput,
-            scriptText,
-            overrides: nextB,
-          }) !== null)
-      ) {
-        return;
+      let nextEvalWithoutConsent: WorkbenchDeploymentReport | null = null;
+      if (nextB !== null) {
+        nextEvalWithoutConsent = tryEvaluateOverrides({
+          ...nextB,
+          allowTightBudgetConditional: false,
+        });
+        if (!nextEvalWithoutConsent) {
+          return;
+        }
       }
       setImportedAisBench(null);
       setActiveRecipe(null);
       let accepted = acceptTightBudgetRisk;
-      if (acceptTightBudgetRisk && nextB !== null && validateDeploymentBounds(nextB) === null) {
+      if (acceptTightBudgetRisk && nextB !== null && nextEvalWithoutConsent !== null) {
         try {
           const prevEval = evaluateWorkbenchDeployment({
             model: modelInput,
@@ -209,19 +234,13 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
             overrides: { ...prevBase, allowTightBudgetConditional: false },
             ...(customJobs ? { jobs: customJobs } : {}),
           });
-          const nextEval = evaluateWorkbenchDeployment({
-            model: modelInput,
-            scriptText,
-            overrides: { ...nextB, allowTightBudgetConditional: false },
-            ...(customJobs ? { jobs: customJobs } : {}),
-          });
           const prevKv = prevEval.kvCapacity;
-          const nextKv = nextEval.kvCapacity;
+          const nextKv = nextEvalWithoutConsent.kvCapacity;
           const pressureIncreased =
             nextKv.usableBlocksPerDpLane < prevKv.usableBlocksPerDpLane ||
             nextKv.blocksNeededForMaxModelLen > prevKv.blocksNeededForMaxModelLen ||
             nextKv.singleSeqBlockDeficit > prevKv.singleSeqBlockDeficit ||
-            !nextEval.canBoot;
+            !nextEvalWithoutConsent.canBoot;
           if (pressureIncreased) {
             accepted = false;
           }
@@ -259,6 +278,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setOverridesB,
       setSide,
       setRevision,
+      tryEvaluateOverrides,
     ],
   );
 
@@ -268,6 +288,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       const target: WorkbenchConfigOverrides = rx.targetOverrides
         ? { ...rx.targetOverrides }
         : { ...overridesA, ...rx.patch };
+      if (!tryEvaluateOverrides(target)) return;
       setImportedAisBench(null);
       setActiveRecipe(null);
       if (overridesB && areOverridesEqual(overridesB, target)) {
@@ -290,6 +311,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setOverridesB,
       setSide,
       setRevision,
+      tryEvaluateOverrides,
     ],
   );
 
@@ -362,24 +384,43 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
           ? lastPdPoolRef.current.pool
           : undefined;
       let nextOv = buildCleanTopologySwitchOverrides(topology, preservedMaxLen, current, savedPdPool);
-      if (topology === "pd" && stage === "live") {
-        const directCheck = evaluateWorkbenchDeployment({
-          model: modelInput,
-          scriptText,
-          overrides: nextOv,
-          ...(customJobs ? { jobs: customJobs } : {}),
-        });
-        if (!directCheck.canSimulateLive) {
-          const liveCandidate: WorkbenchConfigOverrides = { ...nextOv, ...DUAL_DECODE };
-          const promotedCheck = evaluateWorkbenchDeployment({
-            model: modelInput,
-            scriptText,
-            overrides: liveCandidate,
-            ...(customJobs ? { jobs: customJobs } : {}),
-          });
-          if (promotedCheck.canSimulateLive) {
-            nextOv = liveCandidate;
-          }
+      let checkedReport = tryEvaluateOverrides(nextOv);
+      if (!checkedReport && topology === "pd") {
+        const pinnedDecode: WorkbenchConfigOverrides = {
+          ...nextOv,
+          decodePpSize: savedPdPool?.decodePpSize ?? 1,
+          decodePcpSize: savedPdPool?.decodePcpSize ?? 1,
+        };
+        checkedReport = tryEvaluateOverrides(pinnedDecode);
+        if (checkedReport) {
+          nextOv = pinnedDecode;
+        }
+      }
+      if (!checkedReport && topology === "pd" && savedPdPool) {
+        const freshPd = buildCleanTopologySwitchOverrides("pd", preservedMaxLen, current, undefined);
+        checkedReport = tryEvaluateOverrides(freshPd);
+        if (checkedReport) {
+          nextOv = freshPd;
+        }
+      }
+      if (!checkedReport) {
+        const resetParallel = buildCleanTopologySwitchOverrides(
+          topology,
+          preservedMaxLen,
+          { ...current, ppSize: 1, pcpSize: 1 },
+          undefined,
+        );
+        checkedReport = tryEvaluateOverrides(resetParallel);
+        if (checkedReport) {
+          nextOv = resetParallel;
+        }
+      }
+      if (!checkedReport) return;
+      if (topology === "pd" && stage === "live" && !checkedReport.canSimulateLive) {
+        const liveCandidate: WorkbenchConfigOverrides = { ...nextOv, ...DUAL_DECODE };
+        const promotedCheck = tryEvaluateOverrides(liveCandidate);
+        if (promotedCheck?.canSimulateLive) {
+          nextOv = liveCandidate;
         }
       }
       setConnectorNote(null);
@@ -399,14 +440,12 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       currentModelKey,
       syncUrl,
       stage,
-      modelInput,
-      scriptText,
-      customJobs,
       setConnectorNote,
       setOverridesB,
       setSide,
       setActiveRecipe,
       setRevision,
+      tryEvaluateOverrides,
     ],
   );
 

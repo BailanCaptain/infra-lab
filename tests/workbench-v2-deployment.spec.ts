@@ -197,6 +197,42 @@ test("左栏部署快捷控制区 · 混部原地调参、双池独立隔离、�
   await page.getByTestId("wb25-revert-b").click();
   await expect(page.getByTestId("wb2-ruler-decode")).toContainText("EP32");
   await assertNoHorizontalOverflow(page, "left-quick-controls@1440");
+
+  // P2-1: Re-parsing default GLM-5.2 `/models/GLM-5.2-w8a8` script succeeds and resets baseline to mixed TP16
+  await page.getByTestId("wb2-tree-open-script").click();
+  await page.getByTestId("wb25-apply-script-btn").click();
+  await expect(page.getByTestId("wb25-drawer-import-panel")).toContainText(
+    "已重新解析启动脚本并更新基线核算",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("wb2-ruler-mixed")).toContainText("TP16");
+
+  // P1-1: Auto-TP card switch at 128-rank boundary rejects out-of-bounds 256-rank derivation without throwing
+  await page.goto("/#/tools?preset=qwen3-30b-a3b&topology=mixed&card=a2-64g&hbm=12&dp=4&pp=4");
+  await expect(page.getByTestId("wb2-tree-card-select")).toHaveValue("a2-64g");
+  await page.getByTestId("wb2-tree-card-select").selectOption("a3-die64g");
+  await expect(page.getByTestId("wb2-tree-card-select")).toHaveValue("a2-64g");
+  await expect(page.getByTestId("wb2-deployment")).toBeVisible();
+
+  // P1-2: PD (64-rank Decode) -> Mixed (PP4) -> PD pins Decode PP1 cleanly and survives reload
+  await page.goto("/#/tools?preset=qwen3-30b-a3b&topology=pd&tp=4&dp=1&d.tp=16&d.dp=4&ep=1&d.ep=1");
+  await page.getByTestId("wb2-mixed").click();
+  await page.getByTestId("wb2-tree-pp-select").selectOption("4");
+  await page.getByTestId("wb2-pd").click();
+  await expect(page.getByTestId("wb25-pool-prefill")).toContainText("PP4");
+  await expect(page.getByTestId("wb25-pool-decode")).toContainText("DP4 · TP16");
+  await page.reload();
+  await expect(page.getByTestId("wb2-deployment")).toBeVisible();
+  await expect(page.getByTestId("wb25-pool-prefill")).toContainText("PP4");
+
+  // P1-3: Changing Prefill card preserves Decode pool's effective visible HBM (60.96 GiB -> 54.86 budget / 61.0 GiB ceiling)
+  await page.goto("/#/tools?preset=qwen3-8b&topology=pd&tp=4&d.tp=2&card=a3-die64g&hbm=60.96");
+  await expect(page.getByTestId("wb2-ruler-decode")).toContainText("54.86");
+  await expect(page.getByTestId("wb2-ruler-decode")).toContainText("61.0 GiB");
+  await page.getByTestId("wb2-tree-card-select").selectOption("a2-64g");
+  await expect(page.getByTestId("wb2-ruler-decode")).toContainText("54.86");
+  await expect(page.getByTestId("wb2-ruler-decode")).toContainText("61.0 GiB");
+
   expect(errors).toEqual([]);
 });
 
