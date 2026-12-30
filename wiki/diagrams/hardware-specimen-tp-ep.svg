@@ -1,123 +1,114 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 544" width="900" height="544" role="img" aria-label="双机拓扑机内 TP HCCS 与跨机 EP RoCE 激活路径及同比例带宽落差对比图" font-family="var(--font-sans)">
-  <title>机内张量并行与跨机专家通信</title>
-  <desc>结合 init_distributed_environment 与 HardwareProfile（DUAL_CHIP_CARD、FP8_OPTIMIZED），以 2×8 双机集群为例画出两台服务器各自机内 TP8 HCCS Full Mesh 闭环（高频 All-Reduce 不出机）与跨机 200GE RoCE（NPU 直出网口）仅转发命中远端专家的 token 激活向量并收回结果，底部按统一比例条对比 Atlas 800T A2 白皮书 7 链聚合 392 GB/s 与单口 RoCE 25 GB/s，并注明 800T A2 与 800I A2 子型号区分及 单机 A3/950DT 部署。</desc>
-  <defs>
-    <marker id="hw-tp-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
-    </marker>
-    <marker id="hw-tp-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 552" width="880" height="552" role="img" aria-label="双机 Atlas 800 A2 典型部署 TP8、DP2、EP16 流量分工：左右两台 8 卡节点各在机内 HCCS 全互联域承载 TP8 全归约，中间通过 200GE RoCE 直连网卡按路由跨机执行 EP16 专家 Dispatch 与 Combine；底部说明 init_distributed_environment 与 HardwareProfile 的 A3 DUAL_CHIP_CARD 及 A5 FP8_OPTIMIZED 演进边界" font-family="var(--font-sans)">
+  <title>双机 Atlas 800 A2 典型部署：TP8 / DP2 / EP16 流量分工</title>
+  <desc>展示双机 16 卡 Atlas 800 A2 的典型并行分工：每台机内 8 卡通过 HCCS Full Mesh 承载高频 TP8 同步，两台机间通过 200GE RoCE 仅收发远程专家激活，并区分 392 GB/s 机内聚合与 25 GB/s 单口线速的不同口径及 A3/A5 单域演进条件。</desc>
 
-  <!-- Zone 1 Title -->
-  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">① 双机拓扑分流：示例将 TP 放在机内，EP 按目的地分组后经 RoCE 收发远端激活</text>
-  <line x1="14" y1="38" x2="886" y2="38" stroke="#b8bcb5" stroke-width="1.4"/>
+  <rect x="0" y="0" width="880" height="552" fill="#fcfbf9"/>
 
-  <!-- Left Node 0 -->
-  <rect x="14" y="50" width="356" height="278" rx="10" fill="#ece9df" fill-opacity="0.55" stroke="#8a928f" stroke-width="1.5"/>
-  <text x="28" y="75" font-size="15" font-weight="700" fill="#17211f">机器 0（数据并行 DP 组 0 · rank 0..7）</text>
-  <text x="28" y="96" font-size="13.5" fill="#4d5652">本地 Device 0..7 · 持有一半路由专家</text>
+  <!-- Header -->
+  <text x="16" y="27" font-size="16.5" font-weight="700" fill="#111315">双机 Atlas 800 A2 典型部署：TP8 / DP2 / EP16 流量分工</text>
+  <text x="864" y="27" text-anchor="end" font-size="14.5" font-weight="400" fill="#4e555e">机内 HCCS 锁 TP8 · 跨机 RoCE 走 EP16</text>
+  <line x1="16" y1="40" x2="864" y2="40" stroke="#b9bec5" stroke-width="1"/>
 
-  <!-- Intra-node HCCS TP8 ring inside Node 0 -->
-  <rect x="28" y="108" width="328" height="148" rx="10" fill="#fff4cf" fill-opacity="0.7" stroke="#c78300" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="192" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">机内 8 卡张量并行 · HCCS 全互联域</text>
+  <!-- Left Node: Node 0 (x=16..362, w=346, y=54..376) -->
+  <rect x="16" y="54" width="346" height="322" rx="8" fill="#fcfbf9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="16" y="54" width="346" height="36" rx="8" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="189" y="77" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">节点 0 · DP 0 · TP8（8 卡机内域）</text>
 
-  <!-- 8 NPU chips in Node 0 (2 rows x 4 cols) -->
-  <g font-family="var(--font-mono)" font-size="13.5" font-weight="700" text-anchor="middle">
-    <rect x="40" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="74" y="162" fill="#17211f">NPU 0</text>
-    <rect x="118" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="152" y="162" fill="#17211f">NPU 1</text>
-    <rect x="196" y="140" width="68" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="2"/>
-    <text x="230" y="162" fill="#065f56">NPU 2</text>
-    <rect x="274" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="308" y="162" fill="#17211f">NPU 3</text>
+  <!-- Node 0 Die Grid (2x4, w=70 h=42, gap=10 -> total 310px, x=34..344) -->
+  <rect x="34" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="69" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R0</text>
+  <rect x="114" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="149" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R1</text>
+  <rect x="194" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="229" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R2</text>
+  <rect x="274" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="309" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R3</text>
 
-    <rect x="40" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="74" y="206" fill="#17211f">NPU 4</text>
-    <rect x="118" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="152" y="206" fill="#17211f">NPU 5</text>
-    <rect x="196" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="230" y="206" fill="#17211f">NPU 6</text>
-    <rect x="274" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="308" y="206" fill="#17211f">NPU 7</text>
-  </g>
-  <text x="192" y="244" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">每层张量并行归约（高频同步全留机内）</text>
+  <rect x="34" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="69" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R4</text>
+  <rect x="114" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="149" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R5</text>
+  <rect x="194" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="229" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R6</text>
+  <rect x="274" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="309" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R7</text>
 
-  <rect x="28" y="266" width="328" height="50" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="40" y="288" font-size="13.5" font-weight="700" fill="#065f56">专家权重常驻持有卡，绝不跨机搬权重</text>
-  <text x="40" y="308" font-size="13.5" fill="#4d5652">仅在 MoE 层外发命中远端专家的激活</text>
+  <!-- Node 0 HCCS Bus -->
+  <rect x="34" y="214" width="310" height="52" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2"/>
+  <text x="189" y="236" text-anchor="middle" font-size="14.3" font-weight="700" fill="#08786f">机内 HCCS Full Mesh · 7 链 392 GB/s</text>
+  <text x="189" y="257" text-anchor="middle" font-size="14.3" font-weight="400" fill="#111315">承载每层 TP8 All-Reduce（锁在单机）</text>
 
-  <!-- Center Cross-Node RoCE Bridge -->
-  <rect x="382" y="128" width="136" height="122" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
-  <text x="450" y="156" text-anchor="middle" font-size="14.5" font-weight="700" fill="#7a3a6a">跨机网络 RoCE</text>
-  <text x="450" y="180" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#7a3a6a">200 Gbit/s</text>
-  <text x="450" y="202" text-anchor="middle" font-size="13.5" fill="#4d5652">每端口（8×200GE）</text>
-  <text x="450" y="224" text-anchor="middle" font-size="13.5" fill="#7a3a6a">NPU 直出网口</text>
+  <!-- Node 0 Expert + NIC Note -->
+  <rect x="34" y="278" width="310" height="82" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
+  <text x="48" y="302" font-size="14.3" font-weight="700" fill="#965600">持专家前半片（EP rank 0..7）</text>
+  <text x="48" y="326" font-size="14.3" font-weight="400" fill="#111315">200GE RoCE 直连网卡 · 单口 25 GB/s</text>
+  <text x="48" y="349" font-size="14.3" font-weight="400" fill="#4e555e">按路由仅收发命中对端专家的激活</text>
 
-  <!-- Dispatch & Combine curved arrows between Node 0 and Node 1 (labels fit strictly inside x=376..524 gap) -->
-  <path d="M 356 156 C 390 100, 510 100, 546 156" fill="none" stroke="#9a4b86" stroke-width="2.4" marker-end="url(#hw-tp-arr-p)"/>
-  <text x="450" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Dispatch 派发</text>
-  <text x="450" y="102" text-anchor="middle" font-size="12.5" fill="#7a3a6a">只发激活向量</text>
+  <!-- Center Cross-Node RoCE Corridor (x=362..518, cx=440) -->
+  <text x="440" y="138" text-anchor="middle" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">Dispatch</text>
+  <line x1="364" y1="152" x2="508" y2="152" stroke="#8036a7" stroke-width="2.2"/>
+  <polygon points="506,146 516,152 506,158" fill="#8036a7"/>
 
-  <path d="M 546 218 C 510 278, 390 278, 356 218" fill="none" stroke="#087f73" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#hw-tp-arr-t)"/>
-  <text x="450" y="282" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">Combine 汇总</text>
-  <text x="450" y="300" text-anchor="middle" font-size="12.5" fill="#065f56">收回本地结果</text>
+  <rect x="372" y="170" width="136" height="62" rx="7" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="440" y="196" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#8036a7">200GE RoCE</text>
+  <text x="440" y="219" text-anchor="middle" font-size="14.3" font-weight="600" fill="#111315">EP16 跨机</text>
 
-  <!-- Right Node 1 -->
-  <rect x="530" y="50" width="356" height="278" rx="10" fill="#ece9df" fill-opacity="0.55" stroke="#8a928f" stroke-width="1.5"/>
-  <text x="544" y="75" font-size="15" font-weight="700" fill="#17211f">机器 1（数据并行 DP 组 1 · rank 8..15）</text>
-  <text x="544" y="96" font-size="13.5" fill="#4d5652">本地 Device 0..7 · 持有另一半路由专家</text>
+  <line x1="516" y1="250" x2="372" y2="250" stroke="#8036a7" stroke-width="2.2"/>
+  <polygon points="374,244 364,250 374,256" fill="#8036a7"/>
+  <text x="440" y="274" text-anchor="middle" font-family="var(--font-mono)" font-size="14.3" font-weight="700" fill="#8036a7">Combine</text>
 
-  <!-- Intra-node HCCS TP8 ring inside Node 1 -->
-  <rect x="544" y="108" width="328" height="148" rx="10" fill="#fff4cf" fill-opacity="0.7" stroke="#c78300" stroke-width="2" stroke-dasharray="6 4"/>
-  <text x="708" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">机内 8 卡张量并行 · HCCS 全互联域</text>
+  <text x="440" y="316" text-anchor="middle" font-size="14.3" font-weight="600" fill="#b54237">若改全收集</text>
+  <text x="440" y="338" text-anchor="middle" font-size="14.3" font-weight="400" fill="#4e555e">跨机量陡增</text>
 
-  <!-- 8 NPU chips in Node 1 -->
-  <g font-family="var(--font-mono)" font-size="13.5" font-weight="700" text-anchor="middle">
-    <rect x="556" y="140" width="68" height="34" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="2"/>
-    <text x="590" y="162" fill="#7a3a6a">NPU 0</text>
-    <rect x="634" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="668" y="162" fill="#17211f">NPU 1</text>
-    <rect x="712" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="746" y="162" fill="#17211f">NPU 2</text>
-    <rect x="790" y="140" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="824" y="162" fill="#17211f">NPU 3</text>
+  <!-- Right Node: Node 1 (x=518..864, w=346, y=54..376) -->
+  <rect x="518" y="54" width="346" height="322" rx="8" fill="#fcfbf9" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="518" y="54" width="346" height="36" rx="8" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="691" y="77" text-anchor="middle" font-size="14.5" font-weight="700" fill="#08786f">节点 1 · DP 1 · TP8（8 卡机内域）</text>
 
-    <rect x="556" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="590" y="206" fill="#17211f">NPU 4</text>
-    <rect x="634" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="668" y="206" fill="#17211f">NPU 5</text>
-    <rect x="712" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="746" y="206" fill="#17211f">NPU 6</text>
-    <rect x="790" y="184" width="68" height="34" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-    <text x="824" y="206" fill="#17211f">NPU 7</text>
-  </g>
-  <text x="708" y="244" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">远端命中专家本地算完即回传</text>
+  <!-- Node 1 Die Grid -->
+  <rect x="536" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="571" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R8</text>
+  <rect x="616" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="651" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R9</text>
+  <rect x="696" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="731" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R10</text>
+  <rect x="776" y="106" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="811" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R11</text>
 
-  <rect x="544" y="266" width="328" height="50" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="556" y="288" font-size="13.5" font-weight="700" fill="#8f3229">两台合持完整专家，非两份独立副本</text>
-  <text x="556" y="308" font-size="13.5" fill="#4d5652">机器 1 即使无本地请求也协算机器 0 激活</text>
+  <rect x="536" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="571" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R12</text>
+  <rect x="616" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="651" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R13</text>
+  <rect x="696" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="731" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R14</text>
+  <rect x="776" y="158" width="70" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.2"/>
+  <text x="811" y="184" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#111315">R15</text>
 
-  <!-- Horizontal divider -->
-  <line x1="14" y1="344" x2="886" y2="344" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <!-- Node 1 HCCS Bus -->
+  <rect x="536" y="214" width="310" height="52" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2"/>
+  <text x="691" y="236" text-anchor="middle" font-size="14.3" font-weight="700" fill="#08786f">机内 HCCS Full Mesh · 7 链 392 GB/s</text>
+  <text x="691" y="257" text-anchor="middle" font-size="14.3" font-weight="400" fill="#111315">承载每层 TP8 All-Reduce（锁在单机）</text>
 
-  <!-- Zone 2: Same-scale bandwidth comparison bar (1 GB/s = 1.15 px starting at x=230) -->
-  <text x="16" y="372" font-size="16" font-weight="700" fill="#17211f">② 同比例带宽落差：为何忌跨机切张量并行 TP（800T A2 白皮书参照，须区分 800I A2）</text>
+  <!-- Node 1 Expert + NIC Note -->
+  <rect x="536" y="278" width="310" height="82" rx="6" fill="#efece6" stroke="#b9bec5" stroke-width="1.1"/>
+  <text x="550" y="302" font-size="14.3" font-weight="700" fill="#965600">持专家后半片（EP rank 8..15）</text>
+  <text x="550" y="326" font-size="14.3" font-weight="400" fill="#111315">两机共持 1 套完整专家（空节点陪跑）</text>
+  <text x="550" y="349" font-size="14.3" font-weight="400" fill="#4e555e">机内 800T A2 与 800I A2 拓扑须先区分</text>
 
-  <text x="16" y="408" font-size="14" font-weight="700" fill="#936300">机内互联 HCCS（7 链）</text>
-  <rect x="230" y="388" width="451" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
-  <text x="455" y="407" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#936300">392 GB/s（Atlas 800T A2，非任意两卡单链）</text>
-  <text x="692" y="407" font-size="13.5" fill="#4d5652">承接每层张量同步</text>
+  <!-- Bottom Dual Reference Panels (y=394..538) -->
+  <rect x="16" y="394" width="414" height="142" rx="7" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.2"/>
+  <rect x="16" y="394" width="5" height="142" rx="2" fill="#3658d8"/>
+  <text x="34" y="420" font-size="14.5" font-weight="700" fill="#3658d8">分布式建组与带宽口径</text>
+  <text x="34" y="446" font-family="var(--font-mono)" font-size="14.3" font-weight="500" fill="#111315">init_distributed_environment()</text>
+  <text x="34" y="472" font-size="14.3" font-weight="400" fill="#111315">392 GB/s 为机内 7 链聚合，25 GB/s 为单口线速</text>
+  <text x="34" y="497" font-size="14.3" font-weight="400" fill="#4e555e">二者口径不同，不可直接相除估算端到端延迟</text>
+  <text x="34" y="521" font-size="14.3" font-weight="400" fill="#4e555e">高频率逐层通信放机内，跨机仅保留稀疏路由</text>
 
-  <text x="16" y="448" font-size="14" font-weight="700" fill="#7a3a6a">跨机网口 RoCE（200G）</text>
-  <rect x="230" y="428" width="29" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
-  <text x="270" y="447" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#7a3a6a">25 GB/s（200 Gbit/s ÷ 8，约 1/16 · 未扣协议头）</text>
-
-  <!-- v0.34.0 Single-node evolution strip -->
-  <rect x="16" y="472" width="868" height="58" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="30" y="497" font-size="14" font-weight="700" fill="#065f56">单节点部署示例：</text>
-  <text x="218" y="497" font-size="13.5" fill="#17211f">单台 16 逻辑设备的 Atlas A3 或 8×96 GB 昇腾 950DT（MXFP8）可单机装下全部专家，</text>
-  <text x="30" y="519" font-size="13.5" fill="#4d5652">消除跨机 RoCE 跳数；现场选型仍须以具体子型号（如 800T A2 vs 800I A2）手册与实测为准。</text>
+  <rect x="450" y="394" width="414" height="142" rx="7" fill="#fcfbf9" stroke="#b9bec5" stroke-width="1.2"/>
+  <rect x="450" y="394" width="5" height="142" rx="2" fill="#8036a7"/>
+  <text x="468" y="420" font-size="14.5" font-weight="700" fill="#8036a7">硬件档案升级边界（HardwareProfile）</text>
+  <text x="468" y="446" font-size="14.3" font-weight="600" fill="#111315">A3（DUAL_CHIP_CARD）：单机 16 逻辑卡</text>
+  <text x="468" y="472" font-size="14.3" font-weight="600" fill="#111315">A5 950DT（FP8_OPTIMIZED）：高密度超节点</text>
+  <text x="468" y="497" font-size="14.3" font-weight="400" fill="#4e555e">仅当完整专家与运行缓存全装入单机高速域时，</text>
+  <text x="468" y="521" font-size="14.3" font-weight="400" fill="#4e555e">才可省去跨机 RoCE 专家收发跳</text>
 </svg>

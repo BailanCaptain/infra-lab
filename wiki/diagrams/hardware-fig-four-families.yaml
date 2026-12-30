@@ -2,7 +2,7 @@ mode: native-svg
 id: hardware-fig-four-families
 caption: >-
   编译目标和运行时 SoC 必须匹配。沿四族硬件档案核对设备寻址、原生精度和镜像。A2/A3 拒载原生分块 FP8，A5 另有权重模式可选。
-size: [1040, 684]
+size: [880, 680]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware.py#L16-L76'
     symbols: [AscendDeviceType, device_type_from_soc_version, device_type_from_runtime_soc]

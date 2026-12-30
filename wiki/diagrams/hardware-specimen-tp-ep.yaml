@@ -2,7 +2,7 @@ mode: native-svg
 id: hardware-specimen-tp-ep
 caption: >-
   双机示例把 TP8 放在一个 HCCS 域内。EP 将激活发往专家所在设备再收回结果，改用全收集会改变跨机流量。
-size: [900, 544]
+size: [880, 552]
 pins:
   - source: 'vllm@62d4bc3c:vllm/distributed/parallel_state.py#L1840-L1938'
     symbols:
