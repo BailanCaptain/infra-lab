@@ -1,6 +1,14 @@
 // Native ShadowRoot 3D Whole-Model stage for GLM-5.3-Flash (standalone `model` view and embedded `play` stage).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  GLM_LAYER_DIR,
+  GLM_SUBVIEW_IN_DIR,
+  GLM_SUBVIEW_OUT_DIR,
+  GLM_WHOLE_DIR,
+  NATIVE_CAMERA_FOV,
+  syncPerspectiveClipPlanes,
+} from './camera-profiles.js';
 import { ACCENTS, DEFAULT_PALETTE, NAMES, arrowColor, mix } from './flow-colors.js';
 import { HEAD_GAP, ptWorld, toWorld } from './flow-layout.js';
 import { makeFlowLook } from './flow-look.js';
@@ -44,7 +52,7 @@ export function mountGlmModelStage({
 }) {
   const VIEW = embed ? 'whole' : ['whole', 'in', 'out', 'layer'].includes(subView) ? subView : 'whole';
   const VOCAB = vocab === 'full' ? 'full' : 'elide';
-  const LI = Number.isInteger(layerIdx) ? layerIdx : 3;
+  const rawLI = Number.isInteger(layerIdx) ? layerIdx : 3;
   const LEGEND = !embed;
 
   let currentTheme = theme === 'basalt' ? 'basalt' : 'porcelain';
@@ -64,6 +72,7 @@ export function mountGlmModelStage({
   const M = modelSpec(cfg, T);
   const L = layoutModel(M, { heads: 'z', elide: VOCAB !== 'full', gap: HEAD_GAP });
   const N = M.dims.N;
+  const LI = rawLI >= 0 && rawLI <= N ? rawLI : 3;
   const WB = L.blocks.map(toWorld);
   const B = Object.fromEntries(WB.map((b) => [b.id, b]));
 
@@ -82,7 +91,7 @@ export function mountGlmModelStage({
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(clearHexOf(currentTheme));
-  const camera = new THREE.PerspectiveCamera(22, W / H, 1, 240000);
+  const camera = new THREE.PerspectiveCamera(NATIVE_CAMERA_FOV, W / H, 1, 480000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
 
@@ -168,25 +177,25 @@ export function mountGlmModelStage({
       all,
       '整个模型 · 一步生成',
       `一句话的 ${T} 个词从左上角的词表进来，复制成 4 路，往下走过 ${N} 层：每 ${P} 层一列（KDA、KDA、KDA、MLA 一个周期），共 ${COLS} 列，同一种层在同一行；一列走完，主干从列底绕到下一列的顶上。最后一列下面：4 路取平均、RMSNorm、输出头，选出下一个词；再下面是 MTP 层，用同一个输出头猜再下一个词。块都是真实大小`,
-      V(0.28, 0.22, 1),
+      GLM_WHOLE_DIR.clone(),
     ],
     in: [
       IN,
       '开头：词 → 词表 → 4 路',
       `输入是上面 ${T} 个词的编号（卡片下那一细条）；词表从左边进（权重）：每个编号在词表里取自己那一行 ${M.dims.C} 个数，放进自己那一列 → 输出是词向量（${T} 列，一个词一列）。词向量复制成 4 份，就是第 0 层的输入（右边紫色那块，4 片往后叠）；第 0 层从它往左读：先算 24 个混合系数，把 4 路合成 1 路，再 RMSNorm`,
-      V(0.5, 0.42, 1),
+      GLM_SUBVIEW_IN_DIR.clone(),
     ],
     out: [
       OUT,
       '结尾：输出头和 MTP',
       `${N} 层的 4 路取平均 → RMSNorm → 输出头给词表里每个词打分（只算最后一个词）→ softmax → 选出下一个词。MTP：句子往后挪一个词再查词表、和主模型的隐藏状态各自归一化、拼起来 → eh_proj → 一层 MLA + MoE（只有 1 路）→ RMSNorm → 同一个输出头 → 草稿`,
-      V(0.4, 0.34, 1),
+      GLM_SUBVIEW_OUT_DIR.clone(),
     ],
     layer: [
       box(layerBlocks(LI)),
       `${lid(LI)} 在整张图里 · ${LI < N ? kindName(LI) : 'MTP 层'}`,
       '和单层页一样的排法；主干从上一层来，往下交给下一层',
-      V(0.5, 0.42, 1),
+      GLM_LAYER_DIR.clone(),
     ],
   };
   const [fbox, tt, sub, dir] = VIEWS[VIEW] || VIEWS.whole;
@@ -488,6 +497,7 @@ export function mountGlmModelStage({
   let firstFrameFired = false;
   function renderFrame() {
     // Unified Read -> Project -> Solve -> Write -> WebGL Render frame phase (zero forced reflow)
+    syncPerspectiveClipPlanes(camera, controls.target, all);
     cull();
     lod();
     viewApi.frameLabels({
@@ -695,6 +705,8 @@ export function mountGlmModelStage({
           setOnResize: (fn) => { onResize = fn; },
           onEvent: (ev) => onPlayerEvent?.(ev),
           pageColor: clearHexOf(currentTheme),
+          sceneBounds: all,
+          resetOverviewFit: () => fit(fbox, dir, 0.9, [0, 0]),
           site: true,
         });
         const pending = queuedCmds;

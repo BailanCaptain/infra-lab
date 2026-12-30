@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { catalog, getCatalogModel } from "../../sim/modelspec/catalog";
 import { buildLayerGraph } from "../../sim/modelspec/graph";
+import { resolveCatalogDeployPlan } from "./catalogPlanLite";
 import { isWriteFraction, layerFlow, stageAt, WRITE_PHASE_START, wireEdgeState } from "./layerFlow";
 import {
   findOrthogonalCrossings,
@@ -12,7 +13,7 @@ import {
   type Point,
   roundedRoute,
 } from "./layerLayout";
-import { inks, layerParts, modelParts, type SceneData } from "./tensorGeometry";
+import { buildActiveLayerCrossSection, buildLayerTensorBlueprint } from "./modelBlueprint";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -226,47 +227,19 @@ describe("Phase 3 Slice D — write-phase outgoing state & 3D maquette geometry"
     expect(remaining).toHaveLength(0);
   });
 
-  it("uses pure #RRGGBB tokens, separates non-pickable clay decks, and preserves Qwen bank labels", () => {
-    for (const dark of [false, true]) {
-      for (const hex of Object.values(inks(dark))) {
-        expect(hex).toMatch(/^#[0-9a-f]{6}$/i);
-      }
-    }
-
+  it("preserves 17-op DeepSeek-V4.1 layer tensor blueprint and canonical Qwen3.5 sublayer bank labels", () => {
     const ds = getCatalogModel("deepseek-v4-1-flash")!;
-    const dsScene: SceneData = {
-      spec: ds.spec,
-      graph: buildLayerGraph(ds.spec, 14),
-      overview: false,
-      selected: 0,
-      expert: null,
-      range: null,
-      pick: () => {},
-    };
-    const single = layerParts(dsScene, true);
-    expect(single.labels.filter((l) => l.key === "op")).toHaveLength(17);
-    expect(single.parts.some((p) => p.pick === null && p.flowDeck === -1 && p.surface === "clay")).toBe(true);
-    expect(single.parts.some((p) => p.pick === null && p.flowDeck === 1 && p.surface === "shadow")).toBe(
-      true,
-    );
-    expect(single.parts.filter((p) => p.pick?.type === "op").length).toBeGreaterThan(17);
+    const dsPlan = resolveCatalogDeployPlan(ds, new URLSearchParams());
+    const single = buildLayerTensorBlueprint(ds, dsPlan, buildLayerGraph(ds.spec, 14), 14, 0);
+    expect(single.ops).toHaveLength(17);
+    expect(single.residualStreams).toBe(4);
+    expect(single.columnOps[0].length + single.columnOps[1].length).toBe(17);
 
     const qwen = getCatalogModel("qwen3.5-397b-a17b")!;
     const banksAt = (layer: number) =>
-      modelParts(
-        {
-          spec: qwen.spec,
-          graph: buildLayerGraph(qwen.spec, layer),
-          overview: true,
-          selected: 0,
-          expert: null,
-          range: { start: 0, end: 63 },
-          pick: () => {},
-        },
-        false,
-      )
-        .labels.filter((l) => l.key === "bank")
-        .map((l) => l.label);
+      buildActiveLayerCrossSection(qwen, buildLayerGraph(qwen.spec, layer), layer).attentionBanks.map(
+        (b) => b.shortLabel,
+      );
     expect(banksAt(0)).toEqual(["QKV", "门控", "卷积", "递推", "输出"]);
     expect(banksAt(3)).toEqual(["Q", "K/V", "缓存", "聚合", "门控", "输出"]);
   });

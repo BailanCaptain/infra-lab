@@ -168,7 +168,27 @@ export function ModelCatalogExplorer() {
   );
   const isCustomHandoffGated = Boolean(customParamKey && (isCustomModelPending || catalogPlanError));
 
-  const plan = useMemo(() => resolveCatalogDeployPlan(m, params), [m, params]);
+  const deployPlanKey = [
+    params.get("card") ?? "",
+    params.get("kv") ?? "",
+    params.get("precision") ?? "",
+    params.get("version") ?? "",
+    params.get("maxLen") ?? "",
+    params.get("nz") ?? "",
+    params.get("bs") ?? "",
+    params.get("hcclBuff") ?? "",
+    params.get("graphMax") ?? "",
+    params.get("v2") ?? "",
+    params.get("tp") ?? "",
+    params.get("pp") ?? "",
+    params.get("dp") ?? "",
+    params.get("pcp") ?? "",
+    params.get("dcp") ?? "",
+    params.get("ep") ?? "",
+    params.get("vit") ?? "",
+  ].join("\0");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deployPlanKey captures every URL parameter read by resolveCatalogDeployPlan so layer/rank changes skip re-evaluating deployment
+  const plan = useMemo(() => resolveCatalogDeployPlan(m, paramsRef.current), [m, deployPlanKey]);
   const totalCards = Math.max(1, plan.fourQuestions.q2Capacity.currentTotalCards);
   const rank = Math.max(0, Math.min(Math.trunc(selectedRank), totalCards - 1));
 

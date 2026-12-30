@@ -31,7 +31,7 @@
   --mx-wire-idle: #68727d;
   --mx-wire-skip: #5d6773;
   --mx-wire-done: #4f6b62;
-  --mx-playhead: #d9381e;
+  --mx-playhead: #c04420;
   --mx-track: #d9d8d3;
   --mx-track-done: #6d747e;
   --mx-fam-attention: #2952c8;
@@ -54,7 +54,7 @@
   --mx-role-kv-bg: #ebeef9;
   --mx-role-comm: #8036a7;
   --mx-role-comm-bg: #f5ecfa;
-  --mx-role-focus: #d9381e;
+  --mx-role-focus: #c04420;
   --mx-struct-line: #b9bec5;
   --mx-role-empty: #777f89;
   display: grid;
@@ -83,7 +83,7 @@
   --mx-wire-idle: #7c899c;
   --mx-wire-skip: #8997ab;
   --mx-wire-done: #7da398;
-  --mx-playhead: #f05d43;
+  --mx-playhead: #ff936e;
   --mx-track: #2b3342;
   --mx-track-done: #7c899c;
   --mx-fam-attention: #6c9bff;
@@ -106,7 +106,7 @@
   --mx-role-kv-bg: #161e38;
   --mx-role-comm: #cd9af4;
   --mx-role-comm-bg: #2a1836;
-  --mx-role-focus: #f05d43;
+  --mx-role-focus: #ff936e;
   --mx-struct-line: #485364;
   --mx-role-empty: #8895a8;
 }

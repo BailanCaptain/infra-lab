@@ -18,7 +18,6 @@ import { expertPlacement, rankLocation } from "../../sim/modelspec/placement";
 import { Architecture } from "./Architecture";
 import { DepthLegend, LayerNavigator } from "./LayerNavigator";
 import { ModelScene, Walkthrough } from "./LayerPlayer";
-import { convTapGrouping, overviewConvGrouping, routeSlotGrouping } from "./layerIdentity";
 import "./structure.css";
 
 const modes = [
@@ -422,27 +421,13 @@ export function ModelStructure({
     }
   }
   const chosen =
-    expert !== null &&
-    mlp.kind === "moe" &&
-    expert < mlp.numExperts &&
-    (!placement.rankFor || placement.rankFor(expert) === rank)
-      ? expert
-      : null;
+    expert !== null && mlp.kind === "moe" && expert >= 0 && expert < mlp.numExperts ? expert : null;
   const attn = resolvedLayer.layer.attention;
   const nHeads = attn.linearNumKeyHeads ?? attn.numHeads;
   const kind = mlp.kind === "moe" ? "MoE" : "Dense";
   const activeRatio = stats.total > 0 ? stats.active / stats.total : 0;
   const expertWidth = mlp.kind === "moe" ? (mlp.routedHidden ?? resolvedLayer.hidden) : 0;
-  const topKGrouping = mlp.kind === "moe" ? routeSlotGrouping(mlp.topK) : null;
   const layerConvTaps = attn.kind === "linear_kda" ? (attn.linearConvKernelDim ?? 4) : 0;
-  const layerConvGrouping = layerConvTaps > 0 ? convTapGrouping(layerConvTaps, 12) : null;
-  const overviewConvTaps =
-    layerConvTaps > 0
-      ? layerConvTaps
-      : (spec.layers.find(
-          (l) => l.attention.kind === "linear_kda" && (l.attention.linearConvKernelDim ?? 4) > 16,
-        )?.attention.linearConvKernelDim ?? 0);
-  const overviewConv = overviewConvTaps > 0 ? overviewConvGrouping(overviewConvTaps, 16) : null;
   return (
     <div className="mx-workspace" ref={workspaceRef}>
       <section className="mx-stage" aria-label="模型结构画布">
@@ -507,14 +492,22 @@ export function ModelStructure({
                 />
               ) : (
                 <ModelScene
-                  spec={spec}
+                  m={m}
+                  plan={plan}
                   graph={graph}
                   overview={view === 0}
+                  layer={layer}
                   selected={active}
                   pick={pick}
                   rank={rank}
                   expert={chosen}
-                  range={range}
+                  onSelectRank={(r) => {
+                    choose(null);
+                    select(r);
+                  }}
+                  onOpenLayerView={() => show(1)}
+                  onOpenCompute={(targetStep) => setFocus((prev) => ({ ...prev, step: targetStep, view: 3 }))}
+                  onLocateHardware={locate}
                 />
               )}
             </Suspense>
@@ -530,15 +523,7 @@ export function ModelStructure({
                   if (n !== layer) pick("layer", n);
                 }}
               />
-              <span>
-                点图例跳层 · 点部件看算子
-                {topKGrouping?.aggregated && topKGrouping.groupLabel
-                  ? ` · Top ${topKGrouping.semanticCount}（3D ${topKGrouping.groupLabel}）`
-                  : ""}
-                {overviewConv?.aggregated && overviewConv.groupLabel
-                  ? ` · 卷积 ${overviewConv.semanticCount} 阶（3D ${overviewConv.groupLabel}）`
-                  : ""}
-              </span>
+              <span>点层序谱系跳层 · 点剖面部件进算子 · 点物理卡切分片</span>
             </>
           ) : (
             <>
@@ -547,14 +532,8 @@ export function ModelStructure({
                   ? "Ⅰ 注意力与状态 → Ⅱ 前馈与残差（自上而下阅读）"
                   : view === 3
                     ? "左：输入激活 X · 中：并行 Rank 计算台 · 右：常驻 HBM 缓存"
-                    : "左台 ↓ 注意力与状态 · 右台 ↑ 前馈与残差"}{" "}
-                · T 为本步 token 数{view === 1 ? " · 台座与卡件对应张量维度" : ""}
-                {view !== 2 && view !== 3 && topKGrouping?.aggregated && topKGrouping.groupLabel
-                  ? ` · Top ${topKGrouping.semanticCount} 按 ${topKGrouping.groupLabel} 分组绘制`
-                  : ""}
-                {view !== 2 && view !== 3 && layerConvGrouping?.aggregated && layerConvGrouping.groupLabel
-                  ? ` · 卷积 ${layerConvGrouping.semanticCount} 阶按 ${layerConvGrouping.groupLabel} 分组绘制`
-                  : ""}
+                    : "左栏 Ⅰ 注意力与状态 · 右栏 Ⅱ 前馈与残差 · 矩阵宽高按维度幂次等比缩放，权重占比条按线性比例"}{" "}
+                · T 为本步 token 数
               </span>
               {view === 3 && (
                 <a
@@ -581,7 +560,7 @@ export function ModelStructure({
               L{String(layer).padStart(2, "0")}
               {resolvedLayer.tag && (
                 <em className="mx-draft-badge" data-testid="mx-draft-layer-badge">
-                  {resolvedLayer.tag}
+                  {spec.bundledDspark?.kind === "dfly" ? "DFLY 草稿层" : resolvedLayer.tag}
                 </em>
               )}{" "}
               <span>·</span> {graph.attention} / {kind}
@@ -623,14 +602,10 @@ export function ModelStructure({
                     {attn.linearNumValueHeads ?? attn.numHeads} × {attn.linearValueHeadDim ?? attn.headDim}
                   </dd>
                 </div>
-                {((view === 0 && overviewConv?.aggregated) ||
-                  (view !== 0 && layerConvGrouping?.aggregated)) && (
+                {layerConvTaps > 0 && (
                   <div>
                     <dt>短卷积核</dt>
-                    <dd>
-                      {layerConvTaps} 阶（3D{" "}
-                      {view === 0 ? overviewConv?.groupLabel : layerConvGrouping?.groupLabel}）
-                    </dd>
+                    <dd>{layerConvTaps} 阶</dd>
                   </div>
                 )}
               </>
@@ -658,9 +633,6 @@ export function ModelStructure({
                 <dt>路由专家</dt>
                 <dd>
                   {mlp.numExperts} 选 {mlp.topK}
-                  {topKGrouping?.aggregated && topKGrouping.groupLabel
-                    ? `（3D ${topKGrouping.groupLabel}）`
-                    : ""}
                 </dd>
               </div>
             ) : (

@@ -1,6 +1,13 @@
 // Three.js WebGL 3D stage & GLM-class step-by-step visual computation lens for Qwen3-8B & Qwen3-30B-A3B.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  NATIVE_CAMERA_FOV,
+  QWEN_DEFAULT_DIR,
+  solvePerspectiveSafeFit,
+  syncOrbitDistanceLimits,
+  syncPerspectiveClipPlanes,
+} from '../glm-flow/camera-profiles.js';
 import { ACCENTS, PALETTES, arrowColor, mix } from '../glm-flow/flow-colors.js';
 import { makeFlowLook } from '../glm-flow/flow-look.js';
 import { makeView } from '../glm-flow/truth-view.js';
@@ -19,7 +26,7 @@ const BASALT_CLEAR_HEX = '#0F1117';
 const BASALT_UPAGE_HEX = '#161A23';
 const srgbVec = (hex) =>
   new THREE.Vector3(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
-const DEFAULT_DIR = new THREE.Vector3(0.32, 0.24, 0.92).normalize();
+const DEFAULT_DIR = QWEN_DEFAULT_DIR;
 const SVGNS = 'http://www.w3.org/2000/svg';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => {
@@ -321,14 +328,14 @@ export function mountQwenStage({
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(currentTheme === 'basalt' ? BASALT_CLEAR_HEX : PORCELAIN_CLEAR_HEX);
-  const camera = new THREE.PerspectiveCamera(34, W / H, 0.5, 4500);
+  const camera = new THREE.PerspectiveCamera(NATIVE_CAMERA_FOV, W / H, 0.5, 32000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.85;
   controls.minPolarAngle = Math.PI * 0.12;
-  controls.minDistance = 24;
-  controls.maxDistance = 1600;
+  controls.minDistance = 16;
+  controls.maxDistance = 24000;
 
   const look = makeFlowLook({ px: dpr, pal: 'user', minPx: 1.5, viewH: H, slabs: 'gap', lines: 'band', prism: true });
   look.palette.layer = [...LAYER_PALETTE];
@@ -379,7 +386,7 @@ export function mountQwenStage({
     }
   }
   const arrowBatch = look.addArrowBatch(scene, arrowDefs);
-  const view = makeView({ host, W, H, camera, controls });
+  const view = makeView({ host, W, H, camera, controls, sceneBounds: data.bounds });
 
   const modeLabel = mode === 'layer' ? '单层结构 (L00)' : mode === 'play' ? '计算演示舞台' : '整模型三维结构';
   view.title(`<b>${spec.name}</b> · ${modeLabel}`, spec.tagline);
@@ -1008,8 +1015,6 @@ export function mountQwenStage({
     return bestPts;
   }
 
-  const _fitC = new THREE.Vector3();
-  const _fitQ = new THREE.Vector3();
   const _camOff0 = new THREE.Vector3();
   const _camOff1 = new THREE.Vector3();
   const _camDir = new THREE.Vector3();
@@ -1070,8 +1075,6 @@ export function mountQwenStage({
 
   function computeFitPose(box, subRect, pad = 0.88) {
     if (!box || W <= 0 || H <= 0) return null;
-    const origP = camera.position.clone();
-    const origT = controls.target.clone();
     const [rx0, ry0, rx1, ry1] = subRect;
     const rw = Math.max(80, rx1 - rx0);
     const rh = Math.max(80, ry1 - ry0);
@@ -1079,43 +1082,18 @@ export function mountQwenStage({
     const ndcCy = 1 - ((ry0 + ry1) / H);
     const mx = Math.max(0.08, (rw / W) * pad);
     const my = Math.max(0.08, (rh / H) * pad);
-    const c = view.V((box.x0 + box.x1) * 0.5, (box.y0 + box.y1) * 0.5, (box.z0 + box.z1) * 0.5);
-    const corners = [];
-    for (const x of [box.x0, box.x1]) {
-      for (const y of [box.y0, box.y1]) {
-        for (const z of [box.z0, box.z1]) corners.push(view.V(x, y, z));
-      }
-    }
-    let d = Math.max(24, Math.max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0) * 2.1);
-    for (let i = 0; i < 16; i++) {
-      camera.position.copy(c).addScaledVector(DEFAULT_DIR, d);
-      camera.lookAt(c);
-      camera.updateMatrixWorld(true);
-      const qc = _fitC.copy(c).project(camera);
-      let m = 0;
-      for (const p of corners) {
-        const q = _fitQ.copy(p).project(camera);
-        m = Math.max(m, Math.abs(q.x - qc.x) / mx, Math.abs(q.y - qc.y) / my);
-      }
-      if (!Number.isFinite(m) || m <= 0 || Math.abs(m - 1) < 1e-4) break;
-      d = Math.max(24, d * m);
-    }
-    camera.position.copy(c).addScaledVector(DEFAULT_DIR, d);
-    camera.lookAt(c);
-    camera.updateMatrixWorld(true);
-    const q = _fitC.copy(c).project(camera);
-    const back = view.V(ndcCx - q.x, ndcCy - q.y, q.z).unproject(camera).sub(c);
-    const toP = camera.position.clone();
-    const toT = c.clone();
-    if ([back.x, back.y, back.z].every(Number.isFinite)) {
-      toP.sub(back);
-      toT.sub(back);
-    }
-    camera.position.copy(origP);
-    controls.target.copy(origT);
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld(true);
-    return { p: toP, t: toT };
+    const solved = solvePerspectiveSafeFit({
+      camera,
+      box,
+      dir: DEFAULT_DIR,
+      uCenter: ndcCx,
+      vCenter: ndcCy,
+      uHalf: mx,
+      vHalf: my,
+      minDistance: 18,
+    });
+    syncOrbitDistanceLimits(controls, solved.distance);
+    return { p: solved.position, t: solved.target };
   }
 
   const cardWidthOf = () => (W < 540 ? Math.min(358, W - 16) : W < 820 ? 304 : 348);
@@ -2682,11 +2660,14 @@ export function mountQwenStage({
     const solveDeterministicDock = (useGoalPose) => {
       const savedP = camera.position.clone();
       const savedT = controls.target.clone();
+      const savedNear = camera.near;
+      const savedFar = camera.far;
       if (useGoalPose && activeCamGoalPose) {
         camera.position.copy(activeCamGoalPose.p);
         controls.target.copy(activeCamGoalPose.t);
         camera.lookAt(controls.target);
         camera.updateMatrixWorld(true);
+        syncPerspectiveClipPlanes(camera, controls.target, data.bounds);
       }
       const keepIdSet = new Set(allKeepBlocks.map((b) => b.id));
       const spineBoxes = [];
@@ -2733,6 +2714,9 @@ export function mountQwenStage({
       if (useGoalPose && activeCamGoalPose) {
         camera.position.copy(savedP);
         controls.target.copy(savedT);
+        camera.near = savedNear;
+        camera.far = savedFar;
+        camera.updateProjectionMatrix();
         camera.lookAt(controls.target);
         camera.updateMatrixWorld(true);
       }
@@ -3501,6 +3485,7 @@ export function mountQwenStage({
     renderer.setSize(W, H, false);
     look.setResolution(nextDpr, H);
     view.resize(W, H);
+    camAnim = null;
     if (lastSegN > 0 && activeFocusBlocks.length) {
       fitSegmentCamera(activeFocusBlocks, true);
     } else {
@@ -3545,6 +3530,7 @@ export function mountQwenStage({
     const moved = controls.update();
     if (camMoving || moved || dirty) {
       // Strict 4-step Read -> Project/Solve -> Write -> WebGL Render phase (zero per-frame forced reflow)
+      syncPerspectiveClipPlanes(camera, controls.target, data.bounds);
       const uiSnapshot = view.snapshotUIRects(QWEN_UI_HIDE_IDS);
       view.frameLabels({
         hideIds: QWEN_UI_HIDE_IDS,

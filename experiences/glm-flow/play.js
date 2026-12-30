@@ -2,6 +2,7 @@
 // chapter.html through postMessage. State is a pure function of (seg, t): apply(seg, t) deterministically derives
 // block uniforms, batched arrow dimming, camera pose, and computation lens overlays with zero per-frame layout thrashing.
 import * as THREE from 'three';
+import { disciplineGlmPoseDir, syncPerspectiveClipPlanes } from './camera-profiles.js';
 import { SEGMENTS, durationOf } from './segments.js';
 import { ACCENTS, PAGE } from './flow-colors.js';
 import { lid } from './model-spec.js';
@@ -11,7 +12,7 @@ import { lessonPosition, lessonProgress } from './lesson-position.js';
 const FADE = .78, OVERVIEW_FADE = .30, CAM_T = 1.4, GO_T = 1.05;
 const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => { v = clamp(v); return v * v * (3 - 2 * v) };
 
-export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, camera, controls, fit, place, hideUnderUI, labels: viewLabels, frame, label, V, host, words, wordIds, demo: initialDemo, demoStore, resizeStage, setAfterRender, setOnResize, onEvent, pageColor = PAGE, site = true }) {
+export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, camera, controls, fit, place, hideUnderUI, labels: viewLabels, frame, label, V, host, words, wordIds, demo: initialDemo, demoStore, resizeStage, setAfterRender, setOnResize, onEvent, pageColor = PAGE, sceneBounds = null, resetOverviewFit = null, site = true }) {
   const isSiteMode = Boolean(site || document.documentElement?.dataset?.site === 'true');
   let demo = initialDemo;
   let cur = null;
@@ -58,6 +59,8 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
     const da = d0.length(), db = d1.length(), dir = d0.normalize().lerp(d1.normalize(), u).normalize();
     camera.position.copy(tg).addScaledVector(dir, Math.exp(Math.log(da) + (Math.log(db) - Math.log(da)) * u));
     controls.target.copy(tg); camera.lookAt(tg);
+    camera.updateMatrixWorld(true);
+    if (sceneBounds) syncPerspectiveClipPlanes(camera, tg, sceneBounds);
   }
 
   // ---- segment names & word column headers
@@ -211,7 +214,7 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
           return p.all || p.allLayer !== undefined || p.ids?.includes(lid0) || p.labels?.includes(lid0);
         });
         for (let k = 0; k < 16; k++) {
-          fit(bx, V(...p.dir), m, sh, true, zoom);
+          fit(bx, disciplineGlmPoseDir(p.dir), m, sh, true, zoom);
           place();
           if (!poseLabels.some(e => cutRect(rectOfLabel(e))) || zoom <= .64) break;
           zoom = Math.max(.64, zoom * .93);
@@ -3318,7 +3321,28 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
       syncHostMetrics();
       syncCompactLabelStyles();
       SPOT.clear(); rawPose.clear(); fittedSegs.clear(); dimsFor = null; geo = null; lastCardSig = '';
-      if (cur) apply(cur, t, follow && !goAnim);
+      goAnim = null;
+      if (resetOverviewFit) {
+        const keep = cur ? snap() : null;
+        resetOverviewFit();
+        start.p.copy(camera.position);
+        start.t.copy(controls.target);
+        if (keep) {
+          camera.position.copy(keep.p);
+          controls.target.copy(keep.t);
+          camera.lookAt(keep.t);
+          camera.updateMatrixWorld(true);
+        }
+      }
+      if (cur) {
+        if (entry) {
+          entry =
+            cur.n === 1 && start.p.lengthSq() > 0
+              ? { p: start.p.clone(), t: start.t.clone() }
+              : getPose(cur, cur.beats[0].cam);
+        }
+        apply(cur, t, follow && !goAnim);
+      }
     });
   }
   const onControlsChange = () => {

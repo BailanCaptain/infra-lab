@@ -2,12 +2,17 @@
 // through the camera on every change, and a camera fit that puts a box into the free band between the title and the
 // legend strip. Strict 4-step Read -> Project -> Write frame phase avoids per-frame forced synchronous DOM reflow.
 import * as THREE from 'three';
+import {
+  solvePerspectiveSafeFit,
+  syncOrbitDistanceLimits,
+  syncPerspectiveClipPlanes,
+} from './camera-profiles.js';
 
 const DEFAULT_HIDE_IDS = ['title', 'legend', 'views', 'hint', 'dotcard', 'dotpill', 'dotsentence', 'bar'];
 
-export function makeView({ host, W: initW, H: initH, camera, controls }) {
+export function makeView({ host, W: initW, H: initH, camera, controls, sceneBounds = null }) {
   let W = initW, H = initH, cachedMode = '';
-  const V = (x, y, z) => new THREE.Vector3(x, y, z), labels = [], _q = new THREE.Vector3(), _c = new THREE.Vector3();
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), labels = [], _q = new THREE.Vector3();
 
   function anchorOf(cl, far) {
     if (far && cl.contains('out-head')) return [-1, 0, 0, 3];
@@ -233,7 +238,7 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
       for (let k = 0; k < 12 && !clear(r, dx, dy); k++) {
         const o = taken.find(t => hit(at(r, dx, dy), t));
         dy = up ? o.top - r.bottom - 3 : o.bottom - r.top + 3;
-        if (Math.abs(dy) > 48) return null;
+        if (Math.abs(dy) > 64) return null;
       }
       return clear(r, dx, dy) ? dy : null;
     };
@@ -343,25 +348,23 @@ export function makeView({ host, W: initW, H: initH, camera, controls }) {
     }
     const cy = 1 - (top + bot) / H, hy = Math.max(.18, (bot - top) / H), sy = cy + shift[1] * hy;
     const mx = Math.max(.08, (margin - Math.abs(shift[0])) * sh), my = Math.max(.08, (.94 - Math.abs(shift[1])) * hy * sh);
-    const c = V((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, (box.z0 + box.z1) / 2), corners = [];
-    for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1]) for (const z of [box.z0, box.z1]) corners.push(V(x, y, z));
-    const n = dir.clone().normalize();
-    let d = Math.max(1, Math.max(box.x1 - box.x0, box.y1 - box.y0, box.z1 - box.z0) * 2);
-    for (let i = 0; i < 16; i++) {
-      camera.position.copy(c).addScaledVector(n, d); camera.lookAt(c); camera.updateMatrixWorld(true);
-      const qc = _c.copy(c).project(camera); let m = 0;
-      for (const p of corners) { const q = _q.copy(p).project(camera); m = Math.max(m, Math.abs(q.x - qc.x) / mx, Math.abs(q.y - qc.y) / my); }
-      if (!Number.isFinite(m) || m <= 0 || Math.abs(m - 1) < 1e-4) break;
-      d = Math.max(1e-2, d * m);
-    }
-    camera.position.copy(c).addScaledVector(n, d); camera.lookAt(c); camera.updateMatrixWorld(true);
-    const q = _c.copy(c).project(camera), back = V(shift[0] - q.x, sy - q.y, q.z).unproject(camera).sub(c);
-    if ([back.x, back.y, back.z].every(Number.isFinite)) {
-      camera.position.sub(back); controls.target.copy(c).sub(back);
-    } else {
-      controls.target.copy(c);
-    }
-    camera.lookAt(controls.target); controls.update();
+    const solved = solvePerspectiveSafeFit({
+      camera,
+      box,
+      dir,
+      uCenter: shift[0],
+      vCenter: sy,
+      uHalf: mx,
+      vHalf: my,
+      minDistance: 16,
+    });
+    syncOrbitDistanceLimits(controls, solved.distance);
+    camera.position.copy(solved.position);
+    controls.target.copy(solved.target);
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld(true);
+    syncPerspectiveClipPlanes(camera, controls.target, sceneBounds || box);
+    controls.update();
   }
 
   function settle(mine = () => true, afterFit = null) {

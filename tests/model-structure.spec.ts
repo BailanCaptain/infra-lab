@@ -4,39 +4,54 @@ import { assertNoHorizontalOverflow, attachErrorCollector } from "./helpers/e2e-
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 const ds = "/#/model?catalog=1&id=deepseek-v4-1-flash&layer=14";
 
-async function inspectLabels(page: Page) {
+async function inspectBlueprintLayout(page: Page) {
   await expect
     .poll(() =>
-      page.locator(".mx-3d").evaluate((el) => {
-        const root = el.getBoundingClientRect();
-        const boxes = [...el.querySelectorAll(".mx-reset,.mx-caption")].map((b) => ({
-          name: b.getAttribute("aria-label") ?? b.textContent,
-          box: b.getBoundingClientRect(),
-          inner: [...b.children].map((c) => c.getBoundingClientRect()),
-        }));
-        if (!boxes.length) return ["loading"];
-        const issues: string[] = [];
-        for (const [i, { name, box: b, inner }] of boxes.entries()) {
-          if (
-            [b, ...inner].some(
-              (a) =>
-                a.left < root.left - 1 ||
-                a.right > root.right + 1 ||
-                a.top < root.top - 1 ||
-                a.bottom > root.bottom + 1,
-            )
-          )
-            issues.push(String(name));
-          for (const { name: other, box: a } of boxes.slice(0, i)) {
-            if (
-              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
-              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
-            )
-              issues.push(name + " / " + other);
+      page
+        .locator('[data-testid="mx-overview-blueprint"], [data-testid="mx-layer-blueprint"]')
+        .first()
+        .evaluate((el) => {
+          const root = el.getBoundingClientRect();
+          const buttons = [
+            ...el.querySelectorAll<HTMLElement>(
+              '.mx-bp-bank-btn, .mx-bp-rank-slot, [data-testid="mx-layer-op"]',
+            ),
+          ].map((b) => ({
+            name: b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "btn",
+            box: b.getBoundingClientRect(),
+          }));
+          if (!buttons.length) return ["loading"];
+          const issues: string[] = [];
+          for (const [i, { name, box: b }] of buttons.entries()) {
+            if (b.left < root.left - 1.5 || b.right > root.right + 1.5) {
+              issues.push(`overflow:${name}`);
+            }
+            for (const { name: other, box: a } of buttons.slice(0, i)) {
+              if (
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+              ) {
+                issues.push(`${name} / ${other}`);
+              }
+            }
           }
-        }
-        return issues;
-      }),
+          for (const textEl of el.querySelectorAll<HTMLElement | SVGTextElement>(
+            "strong, b, small, code, span, em, text",
+          )) {
+            const rect = textEl.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            let px = Number.parseFloat(getComputedStyle(textEl).fontSize || "12");
+            if (textEl instanceof SVGTextElement) {
+              const ctm = textEl.getScreenCTM();
+              if (ctm) px *= Math.hypot(ctm.b, ctm.d);
+            }
+            if (px > 0 && px < 11.9) {
+              issues.push(`sub12px:${textEl.textContent?.slice(0, 18)}(${px.toFixed(2)})`);
+              break;
+            }
+          }
+          return issues;
+        }),
     )
     .toEqual([]);
 }
@@ -59,9 +74,12 @@ test("四路残差穿过同一层图，重排和切视图保留选中算子", as
   await assertNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 768 });
   await button(page, "单层结构").click();
-  await expect(page.locator(".mx-caption[aria-pressed=true]")).toHaveAttribute("aria-label", "mHC 残差混合");
+  await expect(page.locator('[data-testid="mx-layer-op"][aria-pressed="true"]')).toHaveAttribute(
+    "aria-label",
+    "mHC 残差混合",
+  );
   await expect(page.locator(".mx-count")).toContainText("184,320 个元素");
-  await inspectLabels(page);
+  await inspectBlueprintLayout(page);
   await button(page, "计算演示").click();
   await expect(page.locator(".mx-active-op")).toContainText("mHC 残差混合");
   await button(page, "下一步").click();
@@ -72,34 +90,42 @@ test("四路残差穿过同一层图，重排和切视图保留选中算子", as
   expect(errors).toEqual([]);
 });
 
-test("三维标注在桌面多档宽屏、旋转和复位后仍与层、算子一一对应", async ({ page }) => {
+test("二维定量蓝图在多档桌面宽屏与双主题下保持零重叠、零横向溢出且与层算子一一对应", async ({ page }) => {
   test.setTimeout(95000);
   await page.setViewportSize({ width: 1280, height: 800 });
   const errors = attachErrorCollector(page);
   await page.goto(ds);
-  const canvas = page.locator(".mx-3d canvas");
-  const rotate = async () => {
-    await page.locator(".mx-caption").first().waitFor();
-    await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-    const box = (await canvas.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.45);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.72, box.y + box.height * 0.66, { steps: 7 });
-    await page.mouse.up();
-    await inspectLabels(page);
-    await button(page, "复位模型视角").click();
-    await inspectLabels(page);
-  };
-  await rotate();
-  await button(page, "单层结构").click();
-  await rotate();
-  await expect(page.locator('.mx-caption[data-key="op"]')).toHaveCount(17);
+  const overview = page.getByTestId("mx-overview-blueprint");
+  await expect(overview).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 768 });
-    await expect(page.locator(".mx-caption").first()).toBeVisible();
-    await inspectLabels(page);
+    await inspectBlueprintLayout(page);
     await assertNoHorizontalOverflow(page);
   }
+
+  // Switch between physical per-rank weight ledger and logical parameter ledger
+  await button(page, "逻辑参数").click();
+  await expect(button(page, "逻辑参数")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "单卡权重").click();
+  await expect(button(page, "单卡权重")).toHaveAttribute("aria-pressed", "true");
+
+  await button(page, "单层结构").click();
+  await expect(page.getByTestId("mx-layer-blueprint")).toBeVisible();
+  await expect(page.locator('[data-testid="mx-layer-op"]')).toHaveCount(17);
+
+  for (const theme of ["porcelain", "basalt"] as const) {
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+    }, theme);
+    for (const width of [1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expect(page.locator('[data-testid="mx-layer-op"]').first()).toBeVisible();
+      await inspectBlueprintLayout(page);
+      await assertNoHorizontalOverflow(page);
+    }
+  }
+
   await button(page, "计算演示").click();
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 768 });
@@ -170,10 +196,11 @@ test("无 WebGL 时仍能定位层、查看算子并切到同一张二维图", a
     });
   });
   await page.goto("/#/model?catalog=1&id=qwen3-8b");
-  const flat = page.locator(".mx-flat");
-  await flat.getByRole("button", { name: "L3", exact: true }).click();
+  const overview = page.getByTestId("mx-overview-blueprint");
+  await overview.getByRole("button", { name: "L3", exact: true }).click();
   await button(page, "单层结构").click();
-  await flat.getByRole("button", { name: "Key · Value" }).click();
+  const layerSheet = page.getByTestId("mx-layer-blueprint");
+  await layerSheet.getByRole("button", { name: "Key · Value", exact: true }).click();
   await expect(page.locator(".mx-detail")).toContainText("2 × T × 8 × 128");
   await button(page, "二维架构").click();
   await expect(page.locator(".mx-op[aria-pressed=true]")).toHaveAttribute("aria-label", "Key · Value");
@@ -183,7 +210,7 @@ test("无 WebGL 时仍能定位层、查看算子并切到同一张二维图", a
 test("从混合层的真实子图进入同一算子，再定位专家所在的昇腾卡", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.goto("/#/model?catalog=1");
-  const banks = page.locator('.mx-caption[data-key="bank"] b');
+  const banks = page.locator('[data-testid="mx-attn-bank"] b');
   await expect(banks).toHaveText(["QKV", "门控", "卷积", "递推", "输出"]);
   await button(page, "展开 Q · K · V").click();
   await expect(page.locator(".mx-segments")).toContainText("V8192");
@@ -192,7 +219,7 @@ test("从混合层的真实子图进入同一算子，再定位专家所在的�
   await expect(page.getByLabel("层号")).toHaveValue("3");
   await expect(banks).toHaveText(["Q", "K/V", "缓存", "聚合", "门控", "输出"]);
   await button(page, "展开 KV Cache").click();
-  const selected = page.locator(".mx-caption[aria-pressed=true]");
+  const selected = page.locator('[data-testid="mx-layer-op"][aria-pressed="true"]');
   await expect(selected).toHaveAttribute("aria-label", "KV Cache");
   await expect(selected).toHaveAttribute("data-ordinal", "05");
   await button(page, "二维架构").click();
@@ -202,9 +229,10 @@ test("从混合层的真实子图进入同一算子，再定位专家所在的�
   await expect(page.locator(".mx-active-op")).toContainText("KV Cache");
   await button(page, "整个模型").click();
   await page.getByLabel("专家编号").fill("211");
-  const owner = page.locator('.mx-caption[data-key="owner"]');
+  const owner = page.getByTestId("mx-expert-owner-callout");
   await expect(owner).toContainText("E211");
   await expect(owner).toContainText("Rank 3");
+  await expect(page.getByTestId("mx-rank-slot-3")).toHaveAttribute("data-owner", "true");
   await expect(page.locator(".mx-matrix-weights")).toContainText("Gate / Up");
   await button(page, "定位到硬件").click();
   await expect(page.locator(".st-ranks")).toContainText(/R3.*卡 1.*Die 1/);

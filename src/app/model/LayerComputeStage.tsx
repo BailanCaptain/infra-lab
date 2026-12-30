@@ -96,6 +96,19 @@ function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
 }
 
+/**
+ * Formats a tensor shape or slice label to fit cleanly inside `boxWidth` SVG units without
+ * unnecessary truncation: preserves spaced `A × B` whenever width permits, compacts spaces around
+ * operators (`[16×4×5120]`) on narrower boxes, and truncates only when compact form still exceeds capacity.
+ */
+function fitSvgLabel(raw: string, boxWidth: number, charWidth = 8.2): string {
+  const maxChars = Math.max(10, Math.floor((boxWidth - 12) / charWidth));
+  if (raw.length <= maxChars) return raw;
+  const compact = raw.replace(/\s*([×·+/|])\s*/g, "$1");
+  if (compact.length <= maxChars) return compact;
+  return `${compact.slice(0, Math.max(8, maxChars - 1))}…`;
+}
+
 const VB_W = 720;
 const LEFT_X = 12;
 const LEFT_W = 136;
@@ -601,9 +614,8 @@ export const LayerComputeStage = memo(
                 className="mx-svg-mono"
                 fontSize={14}
               >
-                {step.localInputShape.length > 14
-                  ? `${step.localInputShape.slice(0, 13)}…`
-                  : step.localInputShape}
+                <title>{step.localInputShape}</title>
+                {fitSvgLabel(step.localInputShape, LEFT_W - 4)}
               </text>
               <text
                 x={LEFT_X + LEFT_W * 0.5}
@@ -791,11 +803,8 @@ export const LayerComputeStage = memo(
                             className="mx-svg-mono"
                             fontSize={14}
                           >
-                            {step.weightShape
-                              ? step.weightShape.length > 11
-                                ? `${step.weightShape.slice(0, 10)}…`
-                                : step.weightShape
-                              : "常驻权重"}
+                            <title>{step.weightShape || "常驻权重"}</title>
+                            {step.weightShape ? fitSvgLabel(step.weightShape, weightW, 7.9) : "常驻权重"}
                           </text>
                         )}
                       </g>
@@ -847,11 +856,11 @@ export const LayerComputeStage = memo(
                                     width={Math.max(4, cellW)}
                                     height={barH}
                                     rx={2}
-                                    fill={cell.active ? "var(--mx-role-focus)" : "var(--mx-role-w-bg)"}
+                                    fill="var(--mx-role-w-bg)"
                                     stroke={cell.active ? "var(--mx-role-focus)" : "var(--mx-role-empty)"}
-                                    strokeWidth={cell.active ? 1.4 : 0.9}
+                                    strokeWidth={cell.active ? 1.85 : 0.9}
                                     strokeDasharray={cell.active ? undefined : "2 2"}
-                                    opacity={cell.active ? 0.92 : 0.55}
+                                    opacity={cell.active ? 1 : 0.55}
                                   />
                                 ))}
                                 <text
@@ -877,15 +886,18 @@ export const LayerComputeStage = memo(
                             className={lh >= 72 ? "mx-svg-ink" : "mx-svg-mono"}
                             fontSize={14}
                           >
+                            <title>
+                              {lh >= 72
+                                ? isPartial
+                                  ? `局部和 P${lane.rankIndex}`
+                                  : lane.sliceLabel
+                                : lane.outputLabel}
+                            </title>
                             {lh >= 72
                               ? isPartial
                                 ? `局部和 P${lane.rankIndex}`
-                                : lane.sliceLabel.length > 12
-                                  ? `${lane.sliceLabel.slice(0, 11)}…`
-                                  : lane.sliceLabel
-                              : lane.outputLabel.length > 14
-                                ? `${lane.outputLabel.slice(0, 13)}…`
-                                : lane.outputLabel}
+                                : fitSvgLabel(lane.sliceLabel, outW, 8.6)
+                              : fitSvgLabel(lane.outputLabel, outW, 8.2)}
                           </text>
                           {lh >= 72 && (
                             <text
@@ -895,9 +907,8 @@ export const LayerComputeStage = memo(
                               className="mx-svg-mono"
                               fontSize={14}
                             >
-                              {lane.outputLabel.length > 16
-                                ? `${lane.outputLabel.slice(0, 15)}…`
-                                : lane.outputLabel}
+                              <title>{lane.outputLabel}</title>
+                              {fitSvgLabel(lane.outputLabel, outW, 8.2)}
                             </text>
                           )}
                         </>

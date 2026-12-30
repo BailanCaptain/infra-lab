@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import * as T from "three";
 import { describe, expect, it } from "vitest";
-import { catalog, getCatalogModel } from "../../sim/modelspec/catalog";
+import { catalog } from "../../sim/modelspec/catalog";
 import { buildLayerGraph } from "../../sim/modelspec/graph";
 import {
   clipSegmentConvexHull,
@@ -20,7 +19,6 @@ import {
   trimPolylineToSubHulls,
 } from "./layerFlow";
 import { layerLayout } from "./layerLayout";
-import { layerParts } from "./tensorGeometry";
 
 describe("operator playback", () => {
   it("lands on every dependency without crossing a third operation", () => {
@@ -53,6 +51,7 @@ describe("operator playback", () => {
       }
     }
   });
+
   it("keeps the 2D graph connectors clear of all other operators", () => {
     const seen = new Set<string>();
     for (const { spec } of catalog) {
@@ -98,6 +97,7 @@ describe("operator playback", () => {
       }
     }
   });
+
   it("holds the entire input still before processing, and finishes the write before the next step", () => {
     expect(motionAt(0)).toEqual({ read: 0, process: 0, write: 0 });
     expect(motionAt(0.45)).toEqual(motionAt(0.5));
@@ -106,6 +106,7 @@ describe("operator playback", () => {
     expect(motionAt(0.96)).toEqual({ read: 1, process: 1, write: 1 });
     expect(motionAt(1)).toEqual(motionAt(0.96));
   });
+
   it("seeking back and forth never commits a result before all inputs arrive", () => {
     for (let i = 13; i >= 0; i--) {
       expect(stageAt(i + 0.499, 14)).toMatchObject({ index: i, phase: "read", ended: false });
@@ -145,217 +146,46 @@ describe("operator playback", () => {
     expect(Math.hypot(mid.dx, mid.dy)).toBeCloseTo(1, 5);
   });
 
-  it("clips 3D route ports against true projected tensor silhouettes within 0–1px under orbit rotation", () => {
-    const ds = getCatalogModel("deepseek-v4-1-flash")!;
-    const graph = buildLayerGraph(ds.spec, 14);
-    const assembled = layerParts(
-      { spec: ds.spec, graph, selected: 7, expert: null, overview: false, range: null, pick: () => {} },
-      false,
-    );
-    const unit = 50,
-      w = 838,
-      h = 570;
-    const corners: ReadonlyArray<readonly [number, number, number]> = [
-      [-0.5, -0.5, -0.5],
-      [-0.5, -0.5, 0.5],
-      [-0.5, 0.5, -0.5],
-      [-0.5, 0.5, 0.5],
-      [0.5, -0.5, -0.5],
-      [0.5, -0.5, 0.5],
-      [0.5, 0.5, -0.5],
-      [0.5, 0.5, 0.5],
-    ];
+  it("clips route polylines against convex silhouettes and resolves inter-block slits cleanly", () => {
+    const srcHull = convexHull2D([
+      [20, 20],
+      [60, 20],
+      [60, 60],
+      [20, 60],
+    ]);
+    const dstSubA = convexHull2D([
+      [140, 16],
+      [180, 16],
+      [180, 37],
+      [140, 37],
+    ]);
+    const dstSubB = convexHull2D([
+      [140, 43],
+      [180, 43],
+      [180, 64],
+      [140, 64],
+    ]);
+    const cSrc: Point2D = [40, 40];
+    const cDst: Point2D = [160, 40];
 
-    for (const [az, el] of [
-      [0, 0],
-      [0.12, 0.08],
-      [-0.12, -0.07],
-    ] as const) {
-      const cam = new T.OrthographicCamera(
-        -w / (2 * unit),
-        w / (2 * unit),
-        h / (2 * unit),
-        -h / (2 * unit),
-        0.1,
-        120,
-      );
-      cam.position.set(42 * Math.sin(az), 42 * Math.sin(el), 42 * Math.cos(az) * Math.cos(el));
-      cam.lookAt(0, 0, 0);
-      cam.updateProjectionMatrix();
-      cam.updateMatrixWorld();
-      const proj = (v: T.Vector3): Point2D => {
-        const p = v.clone().project(cam);
-        return [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2];
-      };
-      const hullOf = (opIdx: number) => {
-        const pts: Point2D[] = [];
-        for (const b of assembled.parts) {
-          if (
-            !((b.pick?.type === "op" && b.pick.id === opIdx) || (b.surface === "prism" && b.flowOp === opIdx))
-          )
-            continue;
-          for (const [cx, cy, cz] of corners) {
-            pts.push(proj(new T.Vector3(cx, cy, cz).applyMatrix4(b.matrix)));
-          }
-        }
-        return convexHull2D(pts);
-      };
-      const h7 = hullOf(7),
-        h8 = hullOf(8);
-      const c7 = proj(new T.Vector3(assembled.flow.centers[7]![0], -assembled.flow.centers[7]![1], 0));
-      const c8 = proj(new T.Vector3(assembled.flow.centers[8]![0], -assembled.flow.centers[8]![1], 0));
-      const trimmed = trimPolylineToSilhouettes([c7, c8], h7, h8, 0.5, 0.45);
-      const tip = trimmed.at(-1)!;
-      // Tip must sit strictly outside h8 at exact 0–1px clearance from the sloped top silhouette edge at tip.x
-      expect(pointInConvexHull(tip, h8)).toBe(false);
-      const hit = clipSegmentConvexHull(c8, c7, h8)!;
-      const boundaryPt: Point2D = [c8[0] + (c7[0] - c8[0]) * hit[1], c8[1] + (c7[1] - c8[1]) * hit[1]];
-      const gap = Math.hypot(boundaryPt[0] - tip[0], boundaryPt[1] - tip[1]);
-      expect(gap).toBeGreaterThanOrEqual(0.35);
-      expect(gap).toBeLessThanOrEqual(0.95);
-    }
+    const singleTrim = trimPolylineToSilhouettes([cSrc, [160, 26]], srcHull, dstSubA, 0.5, 0.45);
+    const tip = singleTrim.at(-1)!;
+    expect(pointInConvexHull(tip, dstSubA)).toBe(false);
+    const hit = clipSegmentConvexHull([160, 26], cSrc, dstSubA)!;
+    const boundaryPt: Point2D = [160 + (cSrc[0] - 160) * hit[1], 26 + (cSrc[1] - 26) * hit[1]];
+    expect(Math.hypot(boundaryPt[0] - tip[0], boundaryPt[1] - tip[1])).toBeLessThanOrEqual(0.95);
+
+    const slitTrim = trimPolylineToSubHulls([cSrc, cDst], [srcHull], [dstSubA, dstSubB], 0.5, 0.45);
+    const slitTip = slitTrim.at(-1)!;
+    const dstCheck = minDistanceToSubHulls(slitTip, [dstSubA, dstSubB]);
+    expect(dstCheck.insideAny).toBe(false);
+    expect(dstCheck.distance).toBeLessThanOrEqual(1.0);
   });
 
-  it("keeps all 3,100+ receiver endpoints across all deduplicated catalog topologies x 5 orbit angles at 0–1px from real sub-prisms", () => {
-    const corners: ReadonlyArray<readonly [number, number, number]> = [
-      [-0.5, -0.5, -0.5],
-      [-0.5, -0.5, 0.5],
-      [-0.5, 0.5, -0.5],
-      [-0.5, 0.5, 0.5],
-      [0.5, -0.5, -0.5],
-      [0.5, -0.5, 0.5],
-      [0.5, 0.5, -0.5],
-      [0.5, 0.5, 0.5],
-    ];
-    const w = 838,
-      h = 570;
-    const angles: ReadonlyArray<readonly [number, number]> = [
-      [0, 0],
-      [0.135, 0.088],
-      [-0.135, -0.088],
-      [0.135, -0.088],
-      [-0.135, 0.088],
-    ];
-    const seen = new Set<string>();
-    let checkedEndpoints = 0;
-
-    for (const model of catalog) {
-      for (const layer of model.spec.layers) {
-        const graph = buildLayerGraph(model.spec, layer.index);
-        const topoSig = graph.ops
-          .map(
-            (op) =>
-              `${op.kind}:${op.id.split(".").slice(2).join(".")}:${op.inputs.length}:${op.shape?.dims.join("x") ?? ""}`,
-          )
-          .join("|");
-        if (seen.has(topoSig)) continue;
-        seen.add(topoSig);
-
-        const assembled = layerParts(
-          {
-            spec: model.spec,
-            graph,
-            selected: 0,
-            expert: null,
-            overview: false,
-            range: null,
-            pick: () => {},
-          },
-          false,
-        );
-        const flow = assembled.flow;
-        const rows = Math.max(flow.split, flow.centers.length - flow.split);
-        const gutter = 94;
-        const rowPitchPx = rows > 1 ? (h - gutter) / (rows - 1) : h - gutter;
-        const unit = T.MathUtils.clamp(Math.min(114 / 2.08, Math.max(11, (rowPitchPx - 16) / 0.54)), 9, 54);
-        const vertical = (h - gutter) / (2 * flow.half * unit);
-        const corridorTarget = T.MathUtils.clamp(w * 0.185, 142, 166);
-        const tensorPx = 2.08 * unit;
-        const horizontal = T.MathUtils.clamp(
-          (corridorTarget * 0.5 + tensorPx * 0.5) / (3.7 * unit),
-          0.52,
-          1.45,
-        );
-        const dy = -6;
-
-        const plane = ([x, z]: readonly [number, number]) => {
-          const colWorld = 3.7 * horizontal;
-          const corrHalf = Math.max(0.45, colWorld - 1.12);
-          const wx = Math.abs(x) >= 3.69 ? Math.sign(x) * colWorld : x * (corrHalf / 2.58);
-          return new T.Vector3(wx, -z * vertical, 0);
-        };
-
-        const opParts: (typeof assembled.parts)[] = flow.centers.map(() => []);
-        for (const b of assembled.parts) {
-          if (b.pick?.type === "op") opParts[b.pick.id]?.push(b);
-        }
-
-        for (const [az, el] of angles) {
-          const cam = new T.OrthographicCamera(
-            -w / (2 * unit),
-            w / (2 * unit),
-            (h / 2 + dy) / unit,
-            (-h / 2 + dy) / unit,
-            0.1,
-            120,
-          );
-          cam.position.set(42 * Math.sin(az), 42 * Math.sin(el), 42 * Math.cos(az) * Math.cos(el));
-          cam.lookAt(0, 0, 0);
-          cam.updateProjectionMatrix();
-          cam.updateMatrixWorld();
-
-          const proj = (v: T.Vector3): Point2D => {
-            const p = v.clone().project(cam);
-            return [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2];
-          };
-          const subHulls = flow.centers.map(([ox, oz], idx) => {
-            const lift = idx === 0 ? 2 / Math.max(unit, 14) : 0;
-            const dx = ox * (horizontal - 1);
-            const oy = -oz * (vertical - 1) + lift;
-            return (opParts[idx] ?? []).map((b) =>
-              convexHull2D(
-                corners.map(([cx, cy, cz]) => {
-                  const pt = new T.Vector3(cx, cy, cz).applyMatrix4(b.matrix);
-                  pt.x += dx;
-                  pt.y += oy;
-                  return proj(pt);
-                }),
-              ),
-            );
-          });
-
-          for (const trace of flow.traces) {
-            const raw2D = trace.points.map((p) => proj(plane(p)));
-            const trimmed = trimPolylineToSubHulls(
-              raw2D,
-              subHulls[trace.from]!,
-              subHulls[trace.to]!,
-              0.5,
-              0.45,
-            );
-            const sampled = sampleRoundedPolyline(trimmed, T.MathUtils.clamp(unit * 0.22, 4.5, 9.5), 8);
-            if (sampled.totalLength < 2.2) continue;
-            const tipPt = pointAtArcLength(sampled, 1);
-            const { distance, insideAny } = minDistanceToSubHulls([tipPt.x, tipPt.y], subHulls[trace.to]!);
-            checkedEndpoints++;
-            if (insideAny || distance > 1.0) {
-              throw new Error(
-                `${model.id} L${layer.index} [${trace.from + 1}->${trace.to + 1}] angle(${az},${el}) inside=${insideAny} dist=${distance.toFixed(3)}px`,
-              );
-            }
-          }
-        }
-      }
-    }
-    expect(seen.size).toBeGreaterThanOrEqual(31);
-    expect(checkedEndpoints).toBeGreaterThanOrEqual(3100);
-  });
-
-  it("enforces WCAG >= 4.6:1 for 3D ordinals/done titles and >= 3.05:1 for composited 3D dependency wires", () => {
+  it("enforces WCAG >= 4.5:1 contrast across Porcelain & Basalt 4D matrix role tokens and blueprint ordinals", () => {
     const structureCss = readFileSync(resolve(__dirname, "structure.css"), "utf8");
     const tensorsCss = readFileSync(resolve(__dirname, "tensors.css"), "utf8");
-    expect(tensorsCss).toContain("var(--mx-ord-ink");
-    expect(tensorsCss).toContain("var(--mx-done-ink");
+    expect(tensorsCss).toContain("var(--mx-ord-ink)");
 
     const parseVars = (block: string) => {
       const map: Record<string, string> = {};
@@ -380,41 +210,25 @@ describe("operator playback", () => {
       };
       return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     };
-    const contrast = (fgHex: string, bgHex: string, alpha = 1) => {
-      const f = rgb(fgHex),
-        b = rgb(bgHex);
-      const comp: [number, number, number] = [
-        Math.round(alpha * f[0] + (1 - alpha) * b[0]),
-        Math.round(alpha * f[1] + (1 - alpha) * b[1]),
-        Math.round(alpha * f[2] + (1 - alpha) * b[2]),
-      ];
-      const l1 = relLum(comp),
-        l2 = relLum(b);
+    const contrast = (fgHex: string, bgHex: string) => {
+      const l1 = relLum(rgb(fgHex)),
+        l2 = relLum(rgb(bgHex));
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     };
 
-    const wireIdleOpacity = Number(
-      tensorsCss.match(/\.st\s+\.mx-wire\s*\{[^}]*opacity:\s*([0-9.]+)/)?.[1] ?? "1",
-    );
-    const wireDoneOpacity = Number(
-      tensorsCss.match(/\.st\s+\.mx-wire\[data-state="done"\]\s*\{[^}]*opacity:\s*([0-9.]+)/)?.[1] ?? "1",
-    );
-
     for (const vars of [day, night]) {
       const sheet = vars["--mx-sheet"]!;
-      // Text & caption ordinals >= 4.6:1
       expect(contrast(vars["--mx-ord-ink"]!, sheet)).toBeGreaterThanOrEqual(4.6);
       expect(contrast(vars["--mx-ord-ink"]!, vars["--mx-card-bg"]!)).toBeGreaterThanOrEqual(4.6);
-      expect(contrast(vars["--mx-done-ink"]!, sheet)).toBeGreaterThanOrEqual(4.6);
       expect(contrast(vars["--mx-state-in"]!, vars["--mx-in-bg"]!)).toBeGreaterThanOrEqual(4.6);
       expect(contrast(vars["--mx-state-out"]!, vars["--mx-out-bg"]!)).toBeGreaterThanOrEqual(4.6);
       expect(contrast(vars["--mx-state-active"]!, vars["--mx-active-bg"]!)).toBeGreaterThanOrEqual(4.6);
-      // Composited 3D dependency wires >= 3.05:1
-      expect(contrast(vars["--mx-wire-idle"]!, sheet, wireIdleOpacity)).toBeGreaterThanOrEqual(3.05);
-      expect(contrast(vars["--mx-wire-done"]!, sheet, wireDoneOpacity)).toBeGreaterThanOrEqual(3.05);
-      expect(contrast(vars["--mx-wire-skip"]!, sheet, 1)).toBeGreaterThanOrEqual(3.05);
-      expect(contrast(vars["--mx-state-in"]!, sheet, 1)).toBeGreaterThanOrEqual(3.05);
-      expect(contrast(vars["--mx-state-out"]!, sheet, 1)).toBeGreaterThanOrEqual(3.05);
+      expect(contrast(vars["--mx-role-x-ink"]!, vars["--mx-role-x-bg"]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--mx-role-w-ink"]!, vars["--mx-role-w-bg"]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--mx-role-pr-ink"]!, vars["--mx-role-pr-bg"]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--mx-role-kv-ink"]!, vars["--mx-role-kv-bg"]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--mx-role-y-ink"]!, vars["--mx-role-y-bg"]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--mx-role-comm"]!, vars["--mx-role-comm-bg"]!)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

@@ -1,6 +1,7 @@
 // Native ShadowRoot 3D Single-Layer stage for GLM-5.3-Flash (`view=layer`, replaces flow.html).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLM_LAYER_DIR, NATIVE_CAMERA_FOV, syncPerspectiveClipPlanes } from './camera-profiles.js';
 import { ACCENTS, DEFAULT_PALETTE, NAMES, arrowColor, mix } from './flow-colors.js';
 import { HEAD_GAP, layoutFlow, ptWorld, toWorld } from './flow-layout.js';
 import { makeFlowLook } from './flow-look.js';
@@ -73,7 +74,7 @@ export function mountGlmLayerStage({
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(clearHexOf(currentTheme));
-  const camera = new THREE.PerspectiveCamera(22, W / H, 0.5, 60000);
+  const camera = new THREE.PerspectiveCamera(NATIVE_CAMERA_FOV, W / H, 0.5, 240000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
 
@@ -128,7 +129,7 @@ export function mountGlmLayerStage({
   const GROUP = WB.filter((b) => b.grp)
     .map((b) => b.id)
     .concat(['x_attn'], spec.attnKind === 'kda' ? ['core_out', 'state', 'o_normed'] : []);
-  const dir = V(0.5, 0.42, 1);
+  const dir = GLM_LAYER_DIR.clone();
   const SUB = {
     kda: 'x_attn 同时进 6 个投影（一组）：每一行 权重 → 结果 → 自己的小步 → 线上的结果；KDA 从里侧那条道收 Q K V g β 五样；输出门走外侧那条道，到门控归一化',
     mla: 'x_attn 同时进 5 个投影（一组）：K V、Q 各先压小（512 / 1536）再归一化，再展开到 64 个头；索引器给前面的词打分、挑词，做成遮罩；Q·K → 注意力权重 → 乘 V → W_o。右边四条道从里到外：压缩 K → 打分、每头权重 → 总分、K|V 和遮罩 → 注意力权重、K|V → 注意力输出',
@@ -202,7 +203,7 @@ export function mountGlmLayerStage({
   }
   if (named('ffn_out')) {
     const b = B.ffn_out;
-    label('<b>前馈输出</b> <i>[6, 4096]</i>', V((b.x0 + b.x1) / 2, b.y0 - 2.6, 0), 'b', true);
+    label('<b>前馈输出</b> <i>[6, 4096]</i>', V((b.x0 + b.x1) / 2, b.y0 - 4.0, 0), 'b', true);
   }
   leftT('base_attn', '<i>fn：4 路 → 24 个混合系数</i>', 2.6);
   for (const [id, n] of [
@@ -298,10 +299,7 @@ export function mountGlmLayerStage({
   }
   spineRight('e_out', '<b>× 8 个路由权重</b>');
   spineRight('routed', '<b>8 份相加</b>');
-  if (named('s_out')) {
-    const b = B.s_out;
-    label('<b>共享专家输出</b>', V(b.x0 - 1, b.y0 - 2.2, 0), 'br', true);
-  }
+  leftT('s_out', '<b>共享专家输出</b>', 3.0);
   spineRight('logits', '<b>路由</b> <i>288 分数 → 挑 8 个</i>');
 
   const [fbox, tt, sub] = VIEWS[VIEW] || VIEWS.layer;
@@ -441,6 +439,7 @@ export function mountGlmLayerStage({
   let disposed = false;
   let firstFrameFired = false;
   function renderFrame() {
+    syncPerspectiveClipPlanes(camera, controls.target, all);
     lod();
     syncDynamic();
     viewApi.frameLabels({ hideIds: LAYER_UI_HIDE_IDS });

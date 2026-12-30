@@ -111,7 +111,7 @@ export function layerFlow(graph: LayerGraph) {
   function port(i: number, edge: (typeof edges)[number]) {
     const connected = ports[i]!;
     const idx = connected.indexOf(edge);
-    return centers[i]![1] + (idx < 0 ? 0 : (idx - (connected.length - 1) / 2) * 0.42);
+    return centers[i]![1] + (idx < 0 ? 0 : (idx - (connected.length - 1) / 2) * 0.16);
   }
   const traces = edges.map((edge) => {
     const { from, to } = edge;

@@ -1,441 +1,319 @@
-import { expect, it } from "vitest";
-import { catalog, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { catalog, getCatalogModel } from "../../sim/modelspec/catalog";
+import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
 import { buildLayerGraph } from "../../sim/modelspec/graph";
-import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
-import { inks, layerParts, modelParts } from "./tensorGeometry";
+import { resolveCatalogDeployPlan } from "./catalogPlanLite";
+import { convTapGrouping, overviewConvGrouping, routeSlotGrouping } from "./layerIdentity";
+import ModelScene from "./ModelScene";
+import {
+  buildActiveLayerCrossSection,
+  buildArchitectureSpine,
+  buildLayerTensorBlueprint,
+  buildRankShardingMap,
+  buildWholeModelLedger,
+  logMatrixExtent,
+} from "./modelBlueprint";
 
-const qwen = catalog.find((c) => c.name.includes("397B"))!;
-const deepseek = getCatalogModel("deepseek-v4-1-flash")!;
-function inspect(m: Model, index: number, expert: number | null = null) {
-  const graph = buildLayerGraph(m.spec, index);
-  const layer = m.spec.layers[index]!;
-  const scene = modelParts(
-    {
-      graph,
-      spec: m.spec,
-      selected: 0,
-      expert,
-      overview: true,
-      range: layer.mlp.kind === "moe" ? { start: 0, end: 8 } : null,
-      pick: () => {},
-    },
-    false,
-  );
-  const banks = scene.labels.filter((c) => c.key === "bank");
-  const ids = banks.map((c) => graph.ops[c.pick!.id]!.id);
-  return { scene, graph, banks, ids };
-}
+describe("Silicon Monograph 2D Quantitative Model Blueprint (modelBlueprint & ModelScene)", () => {
+  it("conserves physical weight bytes, logical backbone parameters, and active ratios across all catalog presets", () => {
+    expect(catalog.length).toBeGreaterThanOrEqual(15);
+    for (const m of catalog) {
+      const plan = resolveCatalogDeployPlan(m, new URLSearchParams());
+      const ledger = buildWholeModelLedger(m, plan, 0);
 
-it("expands the actual attention operators rather than a fixed four-block picture", () => {
-  const gdn = inspect(qwen, 0);
-  expect(gdn.ids.map((x) => x.split(".").at(-1))).toEqual(["qkv", "gate", "conv", "state", "o_proj"]);
-  const dsa = inspect(deepseek, 14);
-  expect(dsa.ids.some((id) => id.endsWith(".self_attn.index"))).toBe(true);
-  expect(dsa.ids.some((id) => id.endsWith(".self_attn.q_a"))).toBe(true);
-  const sw = inspect(deepseek, 0);
-  expect(sw.ids.some((id) => id.endsWith(".self_attn.index"))).toBe(false);
-  expect(sw.banks.some((b) => b.label.includes("滑窗"))).toBe(true);
-});
+      // Physical weight segments sum strictly to totalPointBytes
+      const physSum = ledger.physicalSegments.reduce((s, seg) => s + seg.value, 0);
+      expect(physSum, `${m.id} physical weight conservation`).toBe(ledger.physicalTotalBytes);
+      const physShareSum = ledger.physicalSegments.reduce((s, seg) => s + seg.share, 0);
+      expect(physShareSum).toBeCloseTo(1, 5);
 
-it("each overview annotation opens a matching operator with a real mesh on every layer family", () => {
-  const seen = new Set<string>();
-  for (const m of catalog) {
-    for (const l of m.spec.layers) {
-      const graph = buildLayerGraph(m.spec, l.index);
-      const sig =
-        graph.attention +
-        "-" +
-        l.mlp.kind +
-        "-" +
-        graph.ops.map((o) => o.id.split(".").slice(2).join(".")).join("|");
-      if (seen.has(sig)) continue;
-      seen.add(sig);
-      const { scene, banks, ids } = inspect(m, l.index);
-      const actual = graph.ops
-        .filter((op) => /\.(?:linear_attn|self_attn|attn)\./.test(op.id))
-        .map((o) => o.id);
-      expect(ids, m.name + " · " + l.index).toEqual(actual);
-      for (const bank of banks) {
-        expect(bank.pick?.type).toBe("op");
-        expect(scene.parts.some((b) => b.pick?.type === "op" && b.pick.id === bank.pick!.id)).toBe(true);
-        expect(bank.pick!.id).toBeGreaterThan(0);
+      // Logical parameter segments sum strictly to m.backbone
+      const logSum = ledger.logicalSegments.reduce((s, seg) => s + seg.value, 0);
+      expect(logSum, `${m.id} logical backbone conservation`).toBe(m.backbone);
+      expect(ledger.activeParams).toBeLessThanOrEqual(m.backbone);
+      expect(ledger.activeRatio).toBeGreaterThan(0);
+      expect(ledger.activeRatio).toBeLessThanOrEqual(1);
+    }
+
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const qwen8bLedger = buildWholeModelLedger(
+      qwen8b,
+      resolveCatalogDeployPlan(qwen8b, new URLSearchParams()),
+      0,
+    );
+    expect(qwen8bLedger.activeRatio).toBeCloseTo(1, 4);
+
+    const qwen35 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const qwen35Ledger = buildWholeModelLedger(
+      qwen35,
+      resolveCatalogDeployPlan(qwen35, new URLSearchParams()),
+      3,
+    );
+    expect(qwen35Ledger.activeRatio).toBeLessThan(0.06);
+    expect(qwen35Ledger.rankKvBytesPerToken).toBeGreaterThan(0);
+    expect(qwen35Ledger.rankStateBytesPerSeq).toBeGreaterThan(0);
+  });
+
+  it("folds heterogeneous layer motifs losslessly across all presets and synthetic 512-layer models", () => {
+    for (const m of catalog) {
+      const spine = buildArchitectureSpine(m.spec);
+      const expanded = spine.motifs.flatMap((g) => g.layerIndices);
+      expect(expanded, `${m.id} lossless motif expansion`).toEqual(
+        Array.from({ length: m.spec.numLayers }, (_, i) => i),
+      );
+      const draftCount = getCatalogDraftLayerCount(m.spec);
+      if (draftCount > 0) {
+        expect(spine.draft?.count).toBe(draftCount);
+        expect(spine.draft?.layerIndices).toEqual(
+          Array.from({ length: draftCount }, (_, i) => m.spec.numLayers + i),
+        );
+      } else {
+        expect(spine.draft).toBeNull();
       }
     }
-  }
-  expect(seen.size).toBeGreaterThan(12);
-});
-it("one expert has its own weight bundle and the label follows the selection", () => {
-  const { scene } = inspect(qwen, 0, 7);
-  const focus = scene.labels.find((x) => x.key === "owner");
-  expect(focus?.label).toContain("E7");
-  const routes = scene.parts.filter((x) => x.pick?.type === "expert");
-  expect(new Set(routes.map((x) => x.pick!.id)).size).toBe(512);
-  expect(routes.filter((x) => x.pick?.id === 6)).toHaveLength(3);
-});
 
-it("scales the packed projection by channel width in both views and counts router results", () => {
-  for (const [m, index] of [
-    [qwen, 0],
-    [deepseek, 14],
-  ] as const) {
-    const { scene, graph } = inspect(m, index);
-    const single = layerParts(
-      { spec: m.spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
+    // Qwen3.5-397B-A17B folds 60 heterogeneous layers into 15 × (3×GDN + GQA) + 1 MTP
+    const qwen35Spine = buildArchitectureSpine(getCatalogModel("qwen3.5-397b-a17b")!.spec);
+    expect(qwen35Spine.motifs).toHaveLength(1);
+    expect(qwen35Spine.motifs[0]!.repeatCount).toBe(15);
+    expect(qwen35Spine.motifs[0]!.period).toBe(4);
+    expect(qwen35Spine.motifs[0]!.title).toContain("15 × (3×GDN + GQA)");
+    expect(qwen35Spine.draft?.kindLabel).toBe("MTP");
+
+    // GLM-5.3-Flash preserves Dense L0–2 prefix, 10 × (DSA + 3×KDA) MoE body, tail, and L45 MTP
+    const glm53Spine = buildArchitectureSpine(getCatalogModel("glm-5-3-flash")!.spec);
+    expect(glm53Spine.motifs[0]!.startLayer).toBe(0);
+    expect(glm53Spine.motifs[0]!.endLayer).toBe(2);
+    expect(glm53Spine.motifs[0]!.subtitle).toContain("Dense");
+    expect(glm53Spine.motifs[1]!.repeatCount).toBe(10);
+    expect(glm53Spine.draft?.startLayer).toBe(45);
+
+    // DeepSeek-V4.1-Flash preserves Engram pins, CED KV sharing, and 3 DSpark draft layers
+    const dsSpine = buildArchitectureSpine(getCatalogModel("deepseek-v4-1-flash")!.spec);
+    expect(dsSpine.motifs.some((g) => g.engramLayers.includes(14))).toBe(true);
+    expect(dsSpine.draft?.count).toBe(3);
+    expect(dsSpine.draft?.kindLabel).toBe("DSpark");
+
+    // Synthetic 512-layer periodic model folds into 1 bounded motif without losing any layer index
+    const baseSpec = getCatalogModel("qwen3.5-397b-a17b")!.spec;
+    const synthLayers = Array.from({ length: 512 }, (_, idx) => ({
+      ...baseSpec.layers[idx % 4]!,
+      index: idx,
+    }));
+    const synthSpine = buildArchitectureSpine({ ...baseSpec, numLayers: 512, layers: synthLayers });
+    expect(synthSpine.motifs).toHaveLength(1);
+    expect(synthSpine.motifs[0]!.repeatCount).toBe(128);
+    expect(synthSpine.motifs[0]!.layerIndices).toHaveLength(512);
+  });
+
+  it("preserves exact zero-RoPE MLA dimensions, GQA head ratios, and physical TP/EP/PP Rank sharding", () => {
+    // GLM-5.3 L3 has qkRopeHeadDim = 0 (must not fall back to 64!)
+    const glm53 = getCatalogModel("glm-5-3-flash")!;
+    const glmL3 = buildActiveLayerCrossSection(glm53, buildLayerGraph(glm53.spec, 3), 3);
+    expect(glmL3.attentionKind).toBe("mla");
+    expect(glmL3.kvLoraRank).toBe(512);
+    expect(glmL3.qkRopeHeadDim).toBe(0);
+
+    // Default Qwen3.5 E211 maps to R3 (Node 0, Card 1, Die 1, E192–255) and KV head replication ×2
+    const qwen35 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const qwenPlan = resolveCatalogDeployPlan(qwen35, new URLSearchParams());
+    const sharding = buildRankShardingMap(qwenPlan, 3, 3, 211, 16);
+    expect(sharding.expertOwnerRank).toBe(3);
+    expect(sharding.expertOwnerLocationLabel).toContain("E211 → Rank 3");
+    expect(sharding.expertOwnerLocationLabel).toContain("卡 1 · Die 1 · E192–255");
+    const r3Slot = sharding.visibleCards.flatMap((c) => c.slots).find((s) => s.rank === 3)!;
+    expect(r3Slot.isExpertOwner).toBe(true);
+    expect(r3Slot.kvShardLabel).toContain("×2");
+
+    // 24-rank TP4 × PP2 × DP3 deployment paginates cleanly and distinguishes off-stage PP ranks
+    const plan24 = resolveCatalogDeployPlan(
+      getCatalogModel("qwen3-30b-a3b")!,
+      new URLSearchParams("card=a3-die64g&tp=4&pp=2&dp=3&ep=1"),
     );
-    const router = graph.ops.findIndex((x) => x.kind === "router");
-    const mlp = m.spec.layers[index]!.mlp;
-    if (mlp.kind !== "moe") throw Error("expected MoE");
-    for (const { parts } of [scene, single]) {
-      expect(parts.filter((x) => x.pick?.type === "op" && x.pick.id === router)).toHaveLength(mlp.topK);
+    const map24 = buildRankShardingMap(plan24, 0, 23, null, 8);
+    expect(map24.worldSize).toBe(24);
+    expect(map24.totalPages).toBe(3);
+    expect(map24.visibleCards.flatMap((c) => c.slots).some((s) => s.rank === 23)).toBe(true);
+    const r23 = map24.visibleCards.flatMap((c) => c.slots).find((s) => s.rank === 23)!;
+    expect(r23.onActiveLayerStage).toBe(false);
+  });
+
+  it("conserves per-operator weights across all inspectable layers and renders ModelScene cleanly in SSR without WebGL", () => {
+    // Monotonic symmetric matrix scaling: [4096 × 12288] is wider than tall; [12288 × 4096] is exact 90-deg transpose
+    const wWide = logMatrixExtent(12288, 12288, 12, 56);
+    const hWide = logMatrixExtent(4096, 12288, 12, 56);
+    expect(wWide).toBeGreaterThan(hWide);
+    expect(logMatrixExtent(4096, 12288, 12, 56)).toBe(hWide);
+
+    let inspectedLayers = 0;
+    for (const m of catalog) {
+      const plan = resolveCatalogDeployPlan(m, new URLSearchParams());
+      const totalInspectable = m.spec.numLayers + getCatalogDraftLayerCount(m.spec);
+      const sampleIndices = new Set([0, Math.min(3, m.spec.numLayers - 1), m.spec.numLayers - 1]);
+      for (let d = m.spec.numLayers; d < totalInspectable; d++) sampleIndices.add(d);
+
+      for (const layerIdx of sampleIndices) {
+        const graph = buildLayerGraph(m.spec, layerIdx);
+        const bp = buildLayerTensorBlueprint(m, plan, graph, layerIdx, 0);
+        expect(bp.ops).toHaveLength(graph.ops.length);
+        const opParamSum = bp.ops.reduce((s, op) => s + op.totalParams, 0);
+        expect(opParamSum, `${m.id} L${layerIdx} op weight sum`).toBe(bp.totalParams);
+        inspectedLayers++;
+      }
     }
-    if (m === qwen) {
-      const proj = graph.ops.findIndex((x) => x.id.endsWith("linear_attn.qkv"));
-      const shape = graph.ops[proj]!.shape!;
-      expect(shape.segments?.map((s) => s.width)).toEqual([2048, 2048, 8192]);
-      const widths = single.parts
-        .filter((x) => x.pick?.type === "op" && x.pick.id === proj)
-        .map((x) => x.matrix)
-        .filter((x) => Math.hypot(...x.elements.slice(4, 7)) > 0.2)
-        .map((x) => Math.hypot(...x.elements.slice(0, 3)));
-      expect(widths).toHaveLength(3);
-      expect(widths[1]! / widths[0]!).toBeCloseTo(1);
-      expect(widths[2]! / widths[0]!).toBeCloseTo(4);
-    }
-  }
-});
+    expect(inspectedLayers).toBeGreaterThanOrEqual(50);
 
-it("renders continuous matrix prisms with per-op individual plinths and zero Vermilion on 3D tensors", () => {
-  for (const dark of [false, true]) {
-    const palette = Object.values(inks(dark)).map((h) => h.toLowerCase());
-    expect(palette).not.toContain("#e04f26");
-    expect(palette).not.toContain("#ff6842");
-  }
-  const graph = buildLayerGraph(deepseek.spec, 14);
-  const single = layerParts(
-    { spec: deepseek.spec, graph, selected: 7, expert: null, overview: false, range: null, pick: () => {} },
-    false,
-  );
-  const pickableOps = single.parts.filter((p) => p.pick?.type === "op");
-  // Continuous prisms replace 600+ LEGO chiclets while preserving multi-part mathematical splits (>17)
-  expect(pickableOps.length).toBeGreaterThan(17);
-  expect(pickableOps.length).toBeLessThan(80);
-  expect(pickableOps.every((p) => p.surface === "prism")).toBe(true);
-  // Every non-pickable plinth/shadow is anchored to an individual flowOp (no full-column opaque tray wall)
-  const deckDecor = single.parts.filter((p) => p.pick === null && p.flowDeck !== undefined);
-  expect(deckDecor.length).toBeGreaterThanOrEqual(graph.ops.length * 2);
-  expect(deckDecor.every((p) => p.flowOp !== undefined)).toBe(true);
-});
-
-it("propagates real Top-K across Router, MoE Expert, and Combine and distinguishes Engram, KV Cache, and ShortConv", () => {
-  for (const [m, layerIdx, expectedK] of [
-    [deepseek, 14, 6],
-    [qwen, 1, 10],
-  ] as const) {
-    const graph = buildLayerGraph(m.spec, layerIdx);
-    const single = layerParts(
-      { spec: m.spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
+    // Pure SSR render of both overview (整个模型) and single-layer (单层结构) blueprints without window/WebGL
+    const ds = getCatalogModel("deepseek-v4-1-flash")!;
+    const dsPlan = resolveCatalogDeployPlan(ds, new URLSearchParams());
+    const dsGraph = buildLayerGraph(ds.spec, 14);
+    const overviewHtml = renderToStaticMarkup(
+      createElement(ModelScene, {
+        m: ds,
+        plan: dsPlan,
+        graph: dsGraph,
+        overview: true,
+        layer: 14,
+        selected: 10,
+        rank: 0,
+        expert: null,
+        pick: () => {},
+        onSelectRank: () => {},
+        onOpenLayerView: () => {},
+        onOpenCompute: () => {},
+        onLocateHardware: () => {},
+      }),
     );
-    const routerIdx = graph.ops.findIndex((o) => o.kind === "router");
-    const expertIdx = graph.ops.findIndex((o) => o.kind === "expert");
-    const combineIdx = graph.ops.findIndex((o) => o.kind === "combine");
+    expect(overviewHtml).toContain('data-testid="mx-overview-blueprint"');
+    expect(overviewHtml).toContain("CSA2 · 写入");
+    expect(overviewHtml).not.toContain("<canvas");
 
-    const routerPrisms = single.parts.filter((p) => p.pick?.type === "op" && p.pick.id === routerIdx);
-    const expertAct = single.parts.find(
-      (p) => p.pick?.type === "op" && p.pick.id === expertIdx && p.role === "act",
+    const layerHtml = renderToStaticMarkup(
+      createElement(ModelScene, {
+        m: ds,
+        plan: dsPlan,
+        graph: dsGraph,
+        overview: false,
+        layer: 14,
+        selected: 10,
+        rank: 0,
+        expert: null,
+        pick: () => {},
+        onSelectRank: () => {},
+        onOpenLayerView: () => {},
+        onOpenCompute: () => {},
+        onLocateHardware: () => {},
+      }),
     );
-    const combineCollector = single.parts.find(
-      (p) => p.pick?.type === "op" && p.pick.id === combineIdx && p.role === "weight",
-    );
+    expect(layerHtml).toContain('data-testid="mx-layer-blueprint"');
+    expect(layerHtml).toContain("mHC 残差混合");
+    expect(layerHtml).not.toContain("<canvas");
 
-    expect([routerPrisms.length, expertAct?.grid?.[0], combineCollector?.grid?.[0]]).toEqual([
-      expectedK,
-      expectedK,
-      expectedK,
-    ]);
-  }
-
-  // Distinct memory operator geometries: Engram vs KV Cache (DeepSeek L14) vs ShortConv (Qwen L0)
-  const dsGraph = buildLayerGraph(deepseek.spec, 14);
-  const dsParts = layerParts(
-    {
-      spec: deepseek.spec,
-      graph: dsGraph,
-      selected: 0,
-      expert: null,
-      overview: false,
-      range: null,
-      pick: () => {},
-    },
-    false,
-  ).parts;
-  const engramIdx = dsGraph.ops.findIndex((o) => o.id.endsWith(".engram"));
-  const cacheIdx = dsGraph.ops.findIndex((o) => o.id.endsWith(".self_attn.cache"));
-  const engramPrisms = dsParts.filter((p) => p.pick?.type === "op" && p.pick.id === engramIdx);
-  const cachePrisms = dsParts.filter((p) => p.pick?.type === "op" && p.pick.id === cacheIdx);
-
-  const qwenGraph = buildLayerGraph(qwen.spec, 0);
-  const qwenParts = layerParts(
-    {
-      spec: qwen.spec,
-      graph: qwenGraph,
-      selected: 0,
-      expert: null,
-      overview: false,
-      range: null,
-      pick: () => {},
-    },
-    false,
-  ).parts;
-  const convIdx = qwenGraph.ops.findIndex((o) => o.id.endsWith(".linear_attn.conv"));
-  const convPrisms = qwenParts.filter((p) => p.pick?.type === "op" && p.pick.id === convIdx);
-
-  expect(engramPrisms).toHaveLength(2);
-  expect(cachePrisms).toHaveLength(3);
-  expect(convPrisms).toHaveLength(5);
-  const tapHeights = convPrisms.slice(1).map((p) => Math.hypot(...p.matrix.elements.slice(4, 7)));
-  expect(tapHeights[3]!).toBeGreaterThan(tapHeights[0]!);
-});
-
-it("maintains monotonic 5-rung grayscale luma separation in both Porcelain and Basalt", () => {
-  const luma = (hex: string) => {
-    const n = Number.parseInt(hex.slice(1), 16);
-    const r = (n >> 16) & 255,
-      g = (n >> 8) & 255,
-      b = n & 255;
-    return 0.299 * r + 0.587 * g + 0.114 * b;
-  };
-  const night = inks(true);
-  expect(Math.abs(luma(night.signal) - luma(night.writeSignal))).toBeGreaterThanOrEqual(20);
-  expect(luma(night.idle)).toBeLessThan(luma(night.done));
-  expect(luma(night.done)).toBeLessThan(luma(night.writeSignal));
-  expect(luma(night.writeSignal)).toBeLessThan(luma(night.signal));
-  expect(luma(night.signal)).toBeLessThan(luma(night.selected));
-
-  const day = inks(false);
-  expect(luma(day.idle) - luma(day.done)).toBeGreaterThanOrEqual(16);
-  expect(luma(day.selected)).toBeLessThan(luma(day.signal));
-  expect(luma(day.signal)).toBeLessThan(luma(day.writeSignal));
-  expect(luma(day.writeSignal)).toBeLessThan(luma(day.done));
-  expect(luma(day.done)).toBeLessThan(luma(day.idle));
+    // Slot grouping helper conservation
+    expect(routeSlotGrouping(17).groupCounts.reduce((a, b) => a + b, 0)).toBe(17);
+    expect(convTapGrouping(19, 12).groupCounts.reduce((a, b) => a + b, 0)).toBe(19);
+    expect(overviewConvGrouping(25, 16).groupCounts.reduce((a, b) => a + b, 0)).toBe(25);
+  });
 });
 
-it("preserves exact or explicitly grouped Top-K and ShortConv counts across parseHfConfig -> buildLayerGraph -> 3D without silent clamping", () => {
-  const mutateQwenRaw = (topK: number, convKernel: number) => {
-    const raw = structuredClone(qwen.raw) as Record<string, unknown>;
-    const target =
-      raw.text_config && typeof raw.text_config === "object"
-        ? (raw.text_config as Record<string, unknown>)
-        : raw;
-    target.num_experts_per_tok = topK;
-    target.linear_conv_kernel_dim = convKernel;
-    return parseHfConfig(raw);
-  };
+describe("Silicon Monograph 2D Blueprint — edge-case accounting & sharding regressions", () => {
+  it("matches simulator multi-PP stage paged KV and PCP/DCP URL topology settings", () => {
+    const ds = getCatalogModel("deepseek-v4-1-flash")!;
+    const dsPp3 = resolveCatalogDeployPlan(ds, new URLSearchParams("tp=4&pp=3&dp=1&ep=1"));
+    const dsR8 = buildWholeModelLedger(ds, dsPp3, 8);
+    expect(dsR8.rankKvBytesPerToken).toBe(1154);
 
-  for (const topK of [1, 6, 10, 16, 48, 64] as const) {
-    const spec = mutateQwenRaw(topK, 4);
-    const graph = buildLayerGraph(spec, 0);
-    const single = layerParts(
-      { spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
+    const qwen35 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const qwenPp2 = resolveCatalogDeployPlan(qwen35, new URLSearchParams("tp=4&pp=2&dp=1&ep=1"));
+    const qwenR0 = buildWholeModelLedger(qwen35, qwenPp2, 0);
+    expect(qwenR0.rankKvBytesPerToken).toBe(8192);
+
+    // PCP=2 URL produces 8 ranks (TP4 × PP1 × DP1 × PCP2), and Qwen3.5 GDN state uses linearShards=4 (16 V heads, not 8)
+    const qwenPcp2 = resolveCatalogDeployPlan(qwen35, new URLSearchParams("tp=4&pp=1&dp=1&pcp=2&ep=1"));
+    expect(qwenPcp2.fourQuestions.q2Capacity.currentTotalCards).toBe(8);
+    const pcpShardMap = buildRankShardingMap(qwenPcp2, 0, 0, null, 16);
+    expect(pcpShardMap.pcpSize).toBe(2);
+    const r0Slots = pcpShardMap.visibleCards.flatMap((c) => c.slots);
+    expect(r0Slots.find((s) => s.rank === 0)?.kvShardLabel).toBe(
+      r0Slots.find((s) => s.rank === 4)?.kvShardLabel,
     );
-    const overview = modelParts(
-      { spec, graph, selected: 0, expert: null, overview: true, range: { start: 0, end: 8 }, pick: () => {} },
-      false,
-    );
+    const qwenL0Bp = buildLayerTensorBlueprint(qwen35, qwenPcp2, buildLayerGraph(qwen35.spec, 0), 0, 0);
+    expect(qwenL0Bp.rankStateBytesPerSeq).toBe(1_067_008);
+  });
 
-    const routerIdx = graph.ops.findIndex((o) => o.kind === "router");
-    const expertIdx = graph.ops.findIndex((o) => o.kind === "expert");
-    const combineIdx = graph.ops.findIndex((o) => o.kind === "combine");
-
-    const singleRouter = single.parts.filter((p) => p.pick?.type === "op" && p.pick.id === routerIdx);
-    const overviewRouter = overview.parts.filter((p) => p.pick?.type === "op" && p.pick.id === routerIdx);
-    const expertAct = single.parts.find(
-      (p) => p.pick?.type === "op" && p.pick.id === expertIdx && p.role === "act",
-    )!;
-    const combineCollector = single.parts.find(
-      (p) => p.pick?.type === "op" && p.pick.id === combineIdx && p.role === "weight",
-    )!;
-
-    expect(single.topKGrouping.semanticCount).toBe(topK);
-    if (topK <= 16) {
-      expect(single.topKGrouping.aggregated).toBe(false);
-      expect(singleRouter).toHaveLength(topK);
-      expect(overviewRouter).toHaveLength(topK);
-      expect(expertAct.grid?.[0]).toBe(topK);
-      expect(combineCollector.grid?.[0]).toBe(topK);
-    } else {
-      const expectedSpan = topK / 16;
-      const expectedLabel = `16 组 × ${expectedSpan}`;
-      expect(single.topKGrouping.aggregated).toBe(true);
-      expect(single.topKGrouping.visualGroups).toBe(16);
-      expect(single.topKGrouping.groupSpan).toBe(expectedSpan);
-      expect(single.topKGrouping.groupLabel).toBe(expectedLabel);
-      expect(singleRouter).toHaveLength(16);
-      expect(overviewRouter).toHaveLength(16);
-      expect(singleRouter.reduce((sum, p) => sum + (p.grid?.[0] ?? 0), 0)).toBe(topK);
-      expect(overviewRouter.reduce((sum, p) => sum + (p.grid?.[0] ?? 0), 0)).toBe(topK);
-      expect((expertAct.grid?.[0] ?? 0) * (expertAct.grid?.[2] ?? 0)).toBe(topK);
-      expect((combineCollector.grid?.[0] ?? 0) * (combineCollector.grid?.[2] ?? 0)).toBe(topK);
-
-      const routerLabel = single.labels.find((l) => l.pick?.type === "op" && l.pick.id === routerIdx);
-      const expertLabel = single.labels.find((l) => l.pick?.type === "op" && l.pick.id === expertIdx);
-      const feedLabel = overview.labels.find((l) => l.key === "feed");
-      expect(routerLabel?.sub).toContain(`${topK} 路 · ${expectedLabel}`);
-      expect(expertLabel?.sub).toContain(`${topK} 路 · ${expectedLabel}`);
-      expect(feedLabel?.sub).toContain(`Top ${topK} · ${expectedLabel}`);
-    }
-  }
-
-  for (const convTaps of [1, 4, 8, 12, 16] as const) {
-    const spec = mutateQwenRaw(10, convTaps);
-    const graph = buildLayerGraph(spec, 0);
-    const single = layerParts(
-      { spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
-    );
-    const convIdx = graph.ops.findIndex((o) => o.id.endsWith(".linear_attn.conv"));
-    const convPrisms = single.parts.filter((p) => p.pick?.type === "op" && p.pick.id === convIdx);
-    const tapPrisms = convPrisms.slice(1);
-    expect(single.convGrouping.semanticCount).toBe(convTaps);
-    if (convTaps <= 12) {
-      expect(single.convGrouping.aggregated).toBe(false);
-      expect(tapPrisms).toHaveLength(convTaps);
-    } else {
-      expect(single.convGrouping.aggregated).toBe(true);
-      expect(tapPrisms.reduce((sum, p) => sum + (p.grid?.[0] ?? 0), 0)).toBe(convTaps);
-      const convLabel = single.labels.find((l) => l.pick?.type === "op" && l.pick.id === convIdx);
-      expect(convLabel?.sub).toContain(`${convTaps} 阶 · ${single.convGrouping.groupLabel}`);
-    }
-  }
-});
-
-it("sweeps all Top-K 1..512 and Conv 1..64 with exact cell sums and pairwise-distinct render digests in both 3D views", () => {
-  const mutateQwenRaw = (topK: number, convKernel: number) => {
-    const raw = structuredClone(qwen.raw) as Record<string, unknown>;
-    const target =
-      raw.text_config && typeof raw.text_config === "object"
-        ? (raw.text_config as Record<string, unknown>)
-        : raw;
-    target.num_experts_per_tok = topK;
-    target.linear_conv_kernel_dim = convKernel;
-    return parseHfConfig(raw);
-  };
-
-  // Metadata-stripped render digest (hashes only GPU-visible matrix, grid, major, role, surface)
-  const renderDigest = (parts: ReturnType<typeof layerParts>["parts"]) =>
-    parts
-      .map(
-        (p) =>
-          `${p.surface}:${p.role ?? ""}:${(p.grid ?? []).join("x")}:${(p.major ?? []).join(",")}:${p.matrix.elements.map((v) => v.toFixed(4)).join(",")}`,
-      )
-      .join("|");
-
-  const expertDigests = new Set<string>();
-  const combineDigests = new Set<string>();
-  const routerDigests = new Set<string>();
-  const overviewRouterDigests = new Set<string>();
-
-  const baseSpec = mutateQwenRaw(10, 4);
-  for (let topK = 1; topK <= 512; topK++) {
-    // Run full parseHfConfig on prime/non-divisible/boundary suite and direct spec clone across all 512 values
-    const spec =
-      topK <= 24 || [31, 32, 47, 48, 63, 64, 65, 127, 128, 255, 256, 511, 512].includes(topK)
-        ? mutateQwenRaw(topK, 4)
-        : {
-            ...baseSpec,
-            layers: baseSpec.layers.map((l, idx) =>
-              idx === 0 && l.mlp.kind === "moe" ? { ...l, mlp: { ...l.mlp, topK } } : l,
-            ),
-          };
-    const graph = buildLayerGraph(spec, 0);
-    const single = layerParts(
-      { spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
-    );
-    const overview = modelParts(
-      { spec, graph, selected: 0, expert: null, overview: true, range: { start: 0, end: 8 }, pick: () => {} },
-      false,
-    );
-
-    const routerIdx = graph.ops.findIndex((o) => o.kind === "router");
-    const expertIdx = graph.ops.findIndex((o) => o.kind === "expert");
-    const combineIdx = graph.ops.findIndex((o) => o.kind === "combine");
-
-    const singleRouter = single.parts.filter((p) => p.pick?.type === "op" && p.pick.id === routerIdx);
-    const overviewRouter = overview.parts.filter((p) => p.pick?.type === "op" && p.pick.id === routerIdx);
-    const expertActParts = single.parts.filter(
-      (p) => p.pick?.type === "op" && p.pick.id === expertIdx && p.role === "act",
-    );
-    const combineCollectors = single.parts.filter(
-      (p) => p.pick?.type === "op" && p.pick.id === combineIdx && p.role === "weight",
-    );
-
-    expect(singleRouter.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 1), 0)).toBe(topK);
-    expect(overviewRouter.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 1), 0)).toBe(topK);
-    expect(expertActParts.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 0), 0)).toBe(topK);
-    expect(combineCollectors.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 0), 0)).toBe(topK);
-
-    if (topK === 17) {
-      expect(single.topKGrouping.groupLabel).toBe("8 组 × 2 + 1");
-      expect(expertActParts).toHaveLength(2);
-      expect(combineCollectors).toHaveLength(2);
+  it("keeps replicated sparse index bytes separate from sharded KV across TP/DCP and avoids double counting", () => {
+    const minimax = getCatalogModel("minimax-m3-1-flash");
+    if (minimax) {
+      const mmPlan = resolveCatalogDeployPlan(minimax, new URLSearchParams("tp=16&pp=1&dp=1"));
+      const mmL3 = buildLayerTensorBlueprint(minimax, mmPlan, buildLayerGraph(minimax.spec, 3), 3, 0);
+      expect(mmL3.rankKvBytesPerToken).toBe(768);
     }
 
-    routerDigests.add(renderDigest(singleRouter));
-    overviewRouterDigests.add(renderDigest(overviewRouter));
-    expertDigests.add(renderDigest(expertActParts));
-    combineDigests.add(renderDigest(combineCollectors));
-  }
+    const dsv32 = getCatalogModel("deepseek-v3.2")!;
+    const dsv32Plan = resolveCatalogDeployPlan(dsv32, new URLSearchParams("tp=16&pp=1&dp=1&dcp=16"));
+    const dsv32L0 = buildLayerTensorBlueprint(dsv32, dsv32Plan, buildLayerGraph(dsv32.spec, 0), 0, 0);
+    expect(dsv32L0.rankKvBytesPerToken).toBe(328);
 
-  expect(routerDigests.size).toBe(512);
-  expect(overviewRouterDigests.size).toBe(512);
-  expect(expertDigests.size).toBe(512);
-  expect(combineDigests.size).toBe(512);
-
-  const singleConvDigests = new Set<string>();
-  const overviewConvDigests = new Set<string>();
-
-  for (let conv = 1; conv <= 64; conv++) {
-    const spec = mutateQwenRaw(10, conv);
-    const graph = buildLayerGraph(spec, 0);
-    const single = layerParts(
-      { spec, graph, selected: 0, expert: null, overview: false, range: null, pick: () => {} },
-      false,
-    );
-    const overview = modelParts(
-      { spec, graph, selected: 0, expert: null, overview: true, range: { start: 0, end: 8 }, pick: () => {} },
-      false,
-    );
-    const convIdx = graph.ops.findIndex((o) => o.id.endsWith(".linear_attn.conv"));
-    const singleTapParts = single.parts
-      .filter((p) => p.pick?.type === "op" && p.pick.id === convIdx)
-      .slice(1);
-    const overviewConvParts = overview.parts.filter((p) => p.pick?.type === "op" && p.pick.id === convIdx);
-
-    expect(singleTapParts.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 1), 0)).toBe(conv);
-    expect(overviewConvParts.reduce((s, p) => s + (p.grid?.[0] ?? 0) * (p.grid?.[2] ?? 0), 0)).toBe(conv);
-
-    const bankLabel = overview.labels.find(
-      (l) => l.key === "bank" && l.pick?.type === "op" && l.pick.id === convIdx,
-    )!;
-    if (conv <= 16) {
-      expect(bankLabel.label).toBe("卷积");
-      expect(bankLabel.sub).toBe("");
-    } else {
-      expect(bankLabel.label).toBe(`卷积·${conv}`);
-      expect(bankLabel.sub.length).toBeGreaterThan(0);
-    }
-    if (conv === 17) {
-      expect(bankLabel.sub).toBe("8×2+1");
-      expect(overviewConvParts).toHaveLength(2);
+    const qwen4 = getCatalogModel("qwen4-35b-a3b");
+    if (qwen4) {
+      const q4Plan = resolveCatalogDeployPlan(qwen4, new URLSearchParams());
+      const q4L3 = buildLayerTensorBlueprint(qwen4, q4Plan, buildLayerGraph(qwen4.spec, 3), 3, 0);
+      const idxOp = q4L3.ops.find((o) => o.id.endsWith(".self_attn.index"));
+      expect(idxOp?.memorySlot?.secondaryLabel).toContain("+64 B/tok");
     }
 
-    singleConvDigests.add(renderDigest(singleTapParts));
-    overviewConvDigests.add(renderDigest(overviewConvParts));
-  }
+    const ds = getCatalogModel("deepseek-v4-1-flash")!;
+    const dsPlan = resolveCatalogDeployPlan(ds, new URLSearchParams());
+    const dsL14 = buildLayerTensorBlueprint(ds, dsPlan, buildLayerGraph(ds.spec, 14), 14, 0);
+    expect(dsL14.rankKvBytesPerToken).toBe(577);
+    const cacheSlot = dsL14.ops.find((o) => o.id.endsWith(".self_attn.cache"))?.memorySlot;
+    const indexSlot = dsL14.ops.find((o) => o.id.endsWith(".self_attn.index"))?.memorySlot;
+    expect(cacheSlot?.secondaryLabel).toContain("512 B");
+    expect(indexSlot?.secondaryLabel).toContain("+65 B/tok");
+  });
 
-  expect(singleConvDigests.size).toBe(64);
-  expect(overviewConvDigests.size).toBe(64);
+  it("handles off-stage PP ranks, disabled-EP MoE divisor, DSpark/DFLY draft experts, and exact grouped matrices", () => {
+    const q30 = getCatalogModel("qwen3-30b-a3b")!;
+    const pp2Plan = resolveCatalogDeployPlan(q30, new URLSearchParams("tp=4&pp=2&dp=3&ep=1"));
+    const l0OnR4 = buildLayerTensorBlueprint(q30, pp2Plan, buildLayerGraph(q30.spec, 0), 0, 4);
+    expect(l0OnR4.rankOnLayerStage).toBe(false);
+    expect(l0OnR4.rankKvBytesPerToken).toBe(0);
+    const mapOnR4 = buildRankShardingMap(pp2Plan, 0, 4, null, 16);
+    const slotR4 = mapOnR4.visibleCards.flatMap((c) => c.slots).find((s) => s.rank === 4)!;
+    expect(slotR4.qShardLabel).toBe("非本层流水段");
+
+    const noEpPlan = resolveCatalogDeployPlan(q30, new URLSearchParams("tp=2&dp=2&pp=1&ep=0"));
+    const noEpL0 = buildLayerTensorBlueprint(q30, noEpPlan, buildLayerGraph(q30.spec, 0), 0, 0);
+    const expOp = noEpL0.ops.find((o) => o.id.endsWith(".mlp.experts"))!;
+    expect(expOp.shardBadge).toBe("专家 ÷4");
+
+    // DeepSeek-V4.1 DSpark L40 has 128 draft experts (not backbone L39's 384) and exact L14 grouped output matrices
+    const ds = getCatalogModel("deepseek-v4-1-flash")!;
+    const dsPlan = resolveCatalogDeployPlan(ds, new URLSearchParams());
+    const dsL40 = buildLayerTensorBlueprint(ds, dsPlan, buildLayerGraph(ds.spec, 40), 40, 0);
+    expect(dsL40.moeNumExperts).toBe(128);
+
+    const dsL14 = buildLayerTensorBlueprint(ds, dsPlan, buildLayerGraph(ds.spec, 14), 14, 0);
+    const oProj = dsL14.ops.find((o) => o.id.endsWith(".attn.o_proj"))!;
+    expect(oProj.matrices.map((mat) => mat.shapeText)).toEqual(["8 × [4096 × 1024]", "[8192 × 5120]"]);
+    const engramOp = dsL14.ops.find((o) => o.id.endsWith(".engram"))!;
+    expect(engramOp.matrices.map((mat) => mat.shapeText)).toEqual(["[6144 × 25600]"]);
+
+    // HY4-Flash DFLY draft layer tag
+    const hy4 = getCatalogModel("hy4-flash");
+    if (hy4) {
+      const hy4Plan = resolveCatalogDeployPlan(hy4, new URLSearchParams());
+      const hy4DraftIdx = hy4.spec.numLayers;
+      const hy4Draft = buildLayerTensorBlueprint(
+        hy4,
+        hy4Plan,
+        buildLayerGraph(hy4.spec, hy4DraftIdx),
+        hy4DraftIdx,
+        0,
+      );
+      expect(hy4Draft.draftTag).toBe("DFLY 草稿层");
+    }
+  });
 });

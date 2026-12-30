@@ -52,6 +52,8 @@ export interface CatalogDeploySettings {
   readonly tpSize: number;
   readonly ppSize: number;
   readonly dpSize: number;
+  readonly pcpSize?: number | undefined;
+  readonly dcpSize?: number | undefined;
   readonly enableEp: boolean;
   readonly cudagraphMode: CudaGraphMode;
   readonly maxCudagraphCaptureSize?: number | undefined;
@@ -101,8 +103,8 @@ function toPoolInput(s: CatalogDeploySettings): PoolDeployInput {
     tpSize: s.tpSize,
     ppSize: s.ppSize,
     dpSize: s.dpSize,
-    pcpSize: 1,
-    dcpSize: 1,
+    pcpSize: s.pcpSize ?? 1,
+    dcpSize: s.dcpSize ?? 1,
     enableEp: s.enableEp,
     gpuMemoryUtilization: 0.9,
     maxModelLen: s.maxModelLen,
@@ -130,8 +132,8 @@ function toDeployInput(m: Model, s: CatalogDeploySettings): DeployPlanInput {
     tpSize: s.tpSize,
     ppSize: s.ppSize,
     dpSize: s.dpSize,
-    pcpSize: 1,
-    dcpSize: 1,
+    pcpSize: s.pcpSize ?? 1,
+    dcpSize: s.dcpSize ?? 1,
     enableEp: s.enableEp,
     gpuMemoryUtilization: 0.9,
     maxModelLen: s.maxModelLen,
@@ -256,6 +258,8 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
   const tp = parsePositiveInt(params.get("tp"), 1, 64);
   const pp = parsePositiveInt(params.get("pp"), 1, 64);
   const dp = parsePositiveInt(params.get("dp"), 1, 64);
+  const pcp = parsePositiveInt(params.get("pcp"), 1, 64);
+  const dcp = parsePositiveInt(params.get("dcp"), 1, 64);
   const ep = parseBoolParam(params.get("ep"));
   const vit = parseBoolParam(params.get("vit"));
   const settings: CatalogDeploySettings = {
@@ -272,6 +276,8 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
     ...(tp !== null ? { tpSize: tp } : {}),
     ...(pp !== null ? { ppSize: pp } : {}),
     ...(dp !== null ? { dpSize: dp } : {}),
+    ...(pcp !== null ? { pcpSize: pcp } : {}),
+    ...(dcp !== null ? { dcpSize: dcp } : {}),
     ...(ep !== null ? { enableEp: ep } : {}),
     ...(maxLen !== null ? { maxModelLen: maxLen } : {}),
     ...(vit !== null ? { includeVisionEncoder: vit } : {}),

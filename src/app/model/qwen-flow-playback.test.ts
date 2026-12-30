@@ -1,4 +1,14 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import {
+  disciplineGlmPoseDir,
+  NATIVE_CAMERA_FOV,
+  QWEN_DEFAULT_DIR,
+  solvePerspectiveSafeFit,
+  syncOrbitDistanceLimits,
+  syncPerspectiveClipPlanes,
+  // @ts-expect-error Pure ESM experience module exercised directly for deterministic camera projection verification
+} from "../../../experiences/glm-flow/camera-profiles.js";
 import {
   buildStackLayerPlan,
   layoutQwenModel,
@@ -342,6 +352,103 @@ describe("Qwen 3D playback sync, anti-flicker, and folded layer stack semantics 
           expect(getStepVisual(16, bi, bf, spec).tray.bars).toHaveLength(5);
         }
       }
+    }
+  });
+
+  it("solves exact off-axis telephoto perspective fits (8° FOV) with <4% full-box depth ratio and unclipped near/far planes", () => {
+    expect(NATIVE_CAMERA_FOV).toBe(8);
+    const model = layoutQwenModel("30b-a3b");
+    const cam = new THREE.PerspectiveCamera(NATIVE_CAMERA_FOV, 960 / 640, 0.5, 4500);
+    const controls = { minDistance: 24, maxDistance: 1600 };
+
+    // Off-center fit (simulating #dotcard occupying the right half of the stage)
+    const uCenter = -0.34,
+      vCenter = 0.08,
+      uHalf = 0.48,
+      vHalf = 0.72;
+    const solved = solvePerspectiveSafeFit({
+      camera: cam,
+      box: model.bounds,
+      dir: QWEN_DEFAULT_DIR,
+      uCenter,
+      vCenter,
+      uHalf,
+      vHalf,
+      minDistance: 18,
+    });
+    syncOrbitDistanceLimits(controls, solved.distance);
+    cam.position.copy(solved.position);
+    cam.lookAt(solved.target);
+    cam.updateMatrixWorld(true);
+    syncPerspectiveClipPlanes(cam, solved.target, model.bounds);
+
+    expect(controls.maxDistance).toBeGreaterThan(solved.distance * 3);
+    expect(cam.far).toBeGreaterThan(solved.distance);
+    expect(cam.far / cam.near).toBeLessThan(40);
+
+    const center = new THREE.Vector3(
+      (model.bounds.x0 + model.bounds.x1) * 0.5,
+      (model.bounds.y0 + model.bounds.y1) * 0.5,
+      (model.bounds.z0 + model.bounds.z1) * 0.5,
+    ).project(cam);
+    expect(center.x).toBeCloseTo(uCenter, 4);
+    expect(center.y).toBeCloseTo(vCenter, 4);
+
+    let minDepth = Infinity;
+    let maxDepth = -Infinity;
+    for (const x of [model.bounds.x0, model.bounds.x1]) {
+      for (const y of [model.bounds.y0, model.bounds.y1]) {
+        for (const z of [model.bounds.z0, model.bounds.z1]) {
+          const p = new THREE.Vector3(x, y, z);
+          const ndc = p.clone().project(cam);
+          expect(ndc.x).toBeGreaterThanOrEqual(uCenter - uHalf - 1e-4);
+          expect(ndc.x).toBeLessThanOrEqual(uCenter + uHalf + 1e-4);
+          expect(ndc.y).toBeGreaterThanOrEqual(vCenter - vHalf - 1e-4);
+          expect(ndc.y).toBeLessThanOrEqual(vCenter + vHalf + 1e-4);
+          expect(ndc.z).toBeGreaterThan(-1);
+          expect(ndc.z).toBeLessThan(1);
+
+          const camPt = p.applyMatrix4(cam.matrixWorldInverse);
+          minDepth = Math.min(minDepth, -camPt.z);
+          maxDepth = Math.max(maxDepth, -camPt.z);
+        }
+      }
+    }
+    // Full-model corner depth ratio stays ultra-flat (< 1.045 vs > 1.38 at 34° FOV)
+    expect(maxDepth / minDepth).toBeLessThan(1.045);
+
+    // Near plane never clips geometry even when camera orbits to 1.0 world unit in front of scene bounds
+    cam.position.set(model.bounds.x1 + 1.0, (model.bounds.y0 + model.bounds.y1) * 0.5, -2.0);
+    const closeTarget = new THREE.Vector3(
+      (model.bounds.x0 + model.bounds.x1) * 0.5,
+      (model.bounds.y0 + model.bounds.y1) * 0.5,
+      -2.0,
+    );
+    cam.lookAt(closeTarget);
+    cam.updateMatrixWorld(true);
+    syncPerspectiveClipPlanes(cam, closeTarget, model.bounds);
+    expect(cam.near).toBeLessThan(0.8);
+
+    // Non-finite/empty bounding boxes never produce NaN camera coordinates
+    const emptySolved = solvePerspectiveSafeFit({
+      camera: cam,
+      box: { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity },
+      dir: QWEN_DEFAULT_DIR,
+    });
+    expect(Number.isFinite(emptySolved.distance)).toBe(true);
+    expect(Number.isFinite(emptySolved.position.x + emptySolved.position.y + emptySolved.position.z)).toBe(
+      true,
+    );
+
+    // GLM pose discipline preserves left/right azimuth sign while keeping combined frontal deviation <= 18°
+    const steepDir = disciplineGlmPoseDir([0.1, 0.75, 1]);
+    const leftDir = disciplineGlmPoseDir([-0.4, 0.45, 1]);
+    const rightDir = disciplineGlmPoseDir([0.32, 0.3, 1]);
+    expect(leftDir.x).toBeLessThan(0);
+    expect(rightDir.x).toBeGreaterThan(0);
+    for (const dVec of [steepDir, leftDir, rightDir]) {
+      const totalAngleDeg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(dVec.z, -1, 1)));
+      expect(totalAngleDeg).toBeLessThanOrEqual(18);
     }
   });
 });

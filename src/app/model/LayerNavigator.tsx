@@ -28,7 +28,7 @@ export function LayerNavigator({
     Math.round((i * lastBackbone) / Math.max(tickCount - 1, 1)),
   );
   const left = (n: number) => ((n + 0.5) * 100) / spec.numLayers + "%";
-  const draftPrefix = spec.bundledDspark ? "DSpark" : "MTP";
+  const draftPrefix = spec.bundledDspark ? (spec.bundledDspark.kind === "dfly" ? "DFLY" : "DSpark") : "MTP";
   return (
     <div className="mx-ruler">
       <div className="mx-jump">
@@ -119,7 +119,7 @@ export function DepthLegend({
   choose: (n: number) => void;
 }) {
   const draftCount = getCatalogDraftLayerCount(spec);
-  const draftPrefix = spec.bundledDspark ? "DSpark" : "MTP";
+  const draftPrefix = spec.bundledDspark ? (spec.bundledDspark.kind === "dfly" ? "DFLY" : "DSpark") : "MTP";
   const families = new Map<string, { ids: number[]; hue: string }>();
   for (const { attention: a, index } of spec.layers) {
     const name = attentionName(a);
