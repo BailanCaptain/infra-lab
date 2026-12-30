@@ -1,4 +1,10 @@
-import { catalog, DEFAULT_MODEL_ID, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
+import {
+  catalog,
+  DEFAULT_MODEL_ID,
+  describeModel,
+  getCatalogModel,
+  type Model,
+} from "../../sim/modelspec/catalog";
 import {
   type DeployPlanInput,
   type DeployPlanReport,
@@ -10,29 +16,47 @@ import {
   ASCEND_CALC_CARD_ID_SET,
   type AscendCalcCardId,
   getCardMaxRanksPerNode,
+  validDeviceTotal,
 } from "../../sim/modelspec/deployCards";
 import {
   formatLegacyPresetRedirectNotice,
   resolveLegacyPresetRedirect,
 } from "../../sim/modelspec/legacyRedirects";
-import type { PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
-import { KV_CACHE_DTYPES, type KvCacheDtype, WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
+import { bindCheckpoint, isModelslimLoaded } from "../../sim/modelspec/modelslim";
+import { evaluatePdDeployPlan, type PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
+import { KV_CACHE_DTYPES, WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
 import { ascendSupport } from "../../sim/modelspec/support";
-import { type AscendTargetVersion, type CudaGraphMode, isAscendTargetVersion } from "../../sim/rules/types";
+import {
+  GLM52_CHALLENGE_ID,
+  GLM52_CHALLENGE_SOURCE_META,
+  GLM52_MODEL_SPEC,
+  GLM52_QUANT_HINT,
+  GLM52_QUANT_PRECISION_MAP,
+  GLM52_RAW_CONFIG,
+  GLM52_RAW_CONFIG_JSON,
+} from "../../sim/pareto/a3/glm52ChallengePreset";
+import { type AscendTargetVersion, CUDA_GRAPH_MODES, type CudaGraphMode } from "../../sim/rules/types";
 import {
   formatVersionProvenanceNotice,
   normalizeAscendTargetVersionInput,
 } from "../../sim/shared/doctorTraitContract";
-import { sanitizeAnchor } from "./experienceFrameLite";
+import {
+  appendDeploymentParams,
+  type CatalogPlan,
+  copySafeWikiContextParams,
+  safeSpeculativeConfig,
+  safeWeightRevision,
+} from "./catalogDeploymentParams";
 
 const ALLOWED_CARD_IDS = ASCEND_CALC_CARD_ID_SET;
 const ALLOWED_PRECISIONS = WEIGHT_PRECISION_ID_SET;
 export const DEFAULT_CATALOG_VERSION: AscendTargetVersion = "v0.34.0";
-export const MAX_CUSTOM_CONFIG_BYTES = 1024 * 1024;
-export const MAX_CATALOG_WORKBENCH_URL_CHARS = 3600;
+export {
+  copySafeWikiContextParams,
+  MAX_CATALOG_WORKBENCH_URL_CHARS,
+  MAX_CUSTOM_CONFIG_BYTES,
+} from "./catalogDeploymentParams";
 export const MAX_CATALOG_WORLD_SIZE = 1024;
-const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
-const UNSAFE_ANCHOR_RE = /[\r\n\0/\\]/;
 
 export const CARD_TO_FALLBACK_3D_HARDWARE: Record<AscendCalcCardId, string> = {
   "a3-die64g": "atlas-800i-a3",
@@ -43,30 +67,18 @@ export const CARD_TO_FALLBACK_3D_HARDWARE: Record<AscendCalcCardId, string> = {
   "950pr-128g": "ascend-950dt",
 };
 
-export interface CatalogDeploySettings {
-  readonly cardId: AscendCalcCardId;
+export interface CatalogDeploySettings extends Omit<DeployPlanInput, "model" | "version"> {
   readonly weightPrecision: WeightPrecision;
-  readonly kvCacheDtype?: KvCacheDtype;
   readonly weightNzMode: 0 | 1 | 2;
-  readonly blockSize?: number | undefined;
-  readonly hcclBuffsizeMiB?: number | undefined;
   readonly tpSize: number;
   readonly ppSize: number;
   readonly dpSize: number;
-  readonly pcpSize?: number | undefined;
-  readonly dcpSize?: number | undefined;
   readonly enableEp: boolean;
-  readonly enableSharedExpertDp?: boolean | undefined;
-  readonly enableEplb?: boolean | undefined;
-  readonly dynamicEplb?: boolean | undefined;
-  readonly numRedundantExperts?: number | undefined;
-  readonly numSpecTokens?: number | undefined;
-  readonly speculativeMethod?: string | undefined;
   readonly cudagraphMode: CudaGraphMode;
-  readonly maxCudagraphCaptureSize?: number | undefined;
-  readonly useV2ModelRunner?: boolean | undefined;
   readonly maxModelLen: number;
-  readonly includeVisionEncoder?: boolean | undefined;
+  readonly gpuMemoryUtilization: number;
+  readonly maxNumBatchedTokens: number;
+  readonly maxNumSeqs: number;
   readonly version: AscendTargetVersion;
 }
 
@@ -89,82 +101,25 @@ export function parseBoolParam(raw: string | null): boolean | null {
   return null;
 }
 
-export function copySafeWikiContextParams(target: URLSearchParams, source?: URLSearchParams): void {
-  if (!source) return;
-  const fromPage = source.get("fromPage")?.trim();
-  if (fromPage && SAFE_WIKI_SLUG_RE.test(fromPage)) {
-    target.set("fromPage", fromPage);
-  }
-  const fromAnchor = sanitizeAnchor(source.get("fromAnchor"));
-  if (fromAnchor && !UNSAFE_ANCHOR_RE.test(fromAnchor)) {
-    target.set("fromAnchor", fromAnchor);
-  }
-}
-
 function toPoolInput(s: CatalogDeploySettings): PoolDeployInput {
   return {
-    cardId: s.cardId,
+    ...s,
     instanceCount: 1,
-    weightPrecision: s.weightPrecision,
     kvCacheDtype: s.kvCacheDtype ?? "auto",
-    tpSize: s.tpSize,
-    ppSize: s.ppSize,
-    dpSize: s.dpSize,
     pcpSize: s.pcpSize ?? 1,
     dcpSize: s.dcpSize ?? 1,
-    enableEp: s.enableEp,
-    ...(s.enableSharedExpertDp !== undefined ? { enableSharedExpertDp: s.enableSharedExpertDp } : {}),
-    ...(s.enableEplb !== undefined ? { enableEplb: s.enableEplb } : {}),
-    ...(s.dynamicEplb !== undefined ? { dynamicEplb: s.dynamicEplb } : {}),
-    ...(s.numRedundantExperts !== undefined ? { numRedundantExperts: s.numRedundantExperts } : {}),
-    ...(s.numSpecTokens !== undefined ? { numSpecTokens: s.numSpecTokens } : {}),
-    ...(s.speculativeMethod ? { speculativeConfig: { method: s.speculativeMethod } } : {}),
-    gpuMemoryUtilization: 0.9,
-    maxModelLen: s.maxModelLen,
-    maxNumBatchedTokens: 8192,
-    maxNumSeqs: 64,
-    cudagraphMode: s.cudagraphMode,
     enforceEager: s.cudagraphMode === "NONE",
   };
 }
 
 function toDeployInput(m: Model, s: CatalogDeploySettings): DeployPlanInput {
-  const matchQuant =
-    Boolean(m.source.quantPrecisionMap) && m.source.quantHint?.suggestedPrecision === s.weightPrecision;
+  const matchQuant = m.source.quantHint?.suggestedPrecision === s.weightPrecision;
   return {
+    ...s,
     model: m.spec,
     cliModelName: "MODEL_PATH",
     isCustomConfigJson: m.source.tier !== "preset",
     quantPrecisionMap: matchQuant ? m.source.quantPrecisionMap : undefined,
-    cardId: s.cardId,
-    weightPrecision: s.weightPrecision,
-    kvCacheDtype: s.kvCacheDtype ?? "auto",
-    weightNzMode: s.weightNzMode,
-    ...(s.blockSize !== undefined ? { blockSize: s.blockSize } : {}),
-    ...(s.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: s.hcclBuffsizeMiB } : {}),
-    tpSize: s.tpSize,
-    ppSize: s.ppSize,
-    dpSize: s.dpSize,
-    pcpSize: s.pcpSize ?? 1,
-    dcpSize: s.dcpSize ?? 1,
-    enableEp: s.enableEp,
-    ...(s.enableSharedExpertDp !== undefined ? { enableSharedExpertDp: s.enableSharedExpertDp } : {}),
-    ...(s.enableEplb !== undefined ? { enableEplb: s.enableEplb } : {}),
-    ...(s.dynamicEplb !== undefined ? { dynamicEplb: s.dynamicEplb } : {}),
-    ...(s.numRedundantExperts !== undefined ? { numRedundantExperts: s.numRedundantExperts } : {}),
-    ...(s.numSpecTokens !== undefined ? { numSpecTokens: s.numSpecTokens } : {}),
-    ...(s.speculativeMethod ? { speculativeConfig: { method: s.speculativeMethod } } : {}),
-    gpuMemoryUtilization: 0.9,
-    maxModelLen: s.maxModelLen,
-    maxNumBatchedTokens: 8192,
-    maxNumSeqs: 64,
-    cudagraphMode: s.cudagraphMode,
-    ...(s.maxCudagraphCaptureSize !== undefined
-      ? { maxCudagraphCaptureSize: s.maxCudagraphCaptureSize }
-      : {}),
-    ...(s.useV2ModelRunner !== undefined ? { useV2ModelRunner: s.useV2ModelRunner } : {}),
-    ...(s.includeVisionEncoder !== undefined ? { includeVisionEncoder: s.includeVisionEncoder } : {}),
-    version: s.version,
   };
 }
 
@@ -180,6 +135,9 @@ export function starterCatalogSettings(m: Model): CatalogDeploySettings {
     cardId: "a3-die64g",
     weightPrecision,
     weightNzMode: 1,
+    gpuMemoryUtilization: 0.9,
+    maxNumBatchedTokens: 8192,
+    maxNumSeqs: 64,
     tpSize: isDefaultQwen || isV41 ? 4 : large ? 16 : m.backbone > 60e9 ? 4 : m.backbone > 20e9 ? 2 : 1,
     ppSize: 1,
     dpSize: isV41 ? 4 : isDefaultQwen ? 2 : 1,
@@ -258,28 +216,101 @@ export function resolveCatalogVersionNotice(params: URLSearchParams): string | n
   });
 }
 
-export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): DeployPlanReport {
+function readSpecConfig(params: URLSearchParams, prefix: "" | "d.") {
+  const json = params.get(`${prefix}specConfig`)?.trim();
+  if (json) {
+    if (json.length > 2048) return undefined;
+    try {
+      return safeSpeculativeConfig(JSON.parse(json));
+    } catch {
+      return undefined;
+    }
+  }
+  const method = params.get(`${prefix}specMethod`)?.trim();
+  return method && /^[a-z0-9_-]{1,32}$/i.test(method) ? { method } : undefined;
+}
+
+function decimal(raw: string | null, min: number, max: number) {
+  if (!raw || !/^(?:\d+\.?\d*|\.\d+)$/.test(raw.trim())) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
+}
+
+function readPool(
+  params: URLSearchParams,
+  base: CatalogDeploySettings,
+  prefix: "" | "d.",
+): CatalogDeploySettings {
+  const get = (key: string) => params.get(prefix + key);
+  const int = (key: string, min: number, max: number) => parsePositiveInt(get(key), min, max);
+  const card = get("card")?.trim() as AscendCalcCardId | undefined;
+  const cardId = card && ALLOWED_CARD_IDS.has(card) ? card : base.cardId;
+  const precision = get("precision")?.trim() as WeightPrecision | undefined;
+  const hbm = decimal(get("hbm"), 0, 1024);
+  const u = decimal(get("u"), 0.1, 1);
+  const tp = int("tp", 1, 128);
+  // A workbench link with an explicit primary TP used to omit degree 1. Only a missing
+  // primary placement asks for recommendations. Decode inherits the solved primary pool.
+  const explicitPlacement = !prefix && tp !== null;
+  const tpSize = tp ?? base.tpSize;
+  const ppSize = int("pp", 1, 128) ?? (explicitPlacement ? 1 : base.ppSize);
+  const dpSize = int("dp", 1, 128) ?? (explicitPlacement ? 1 : base.dpSize);
+  const pcpSize = int("pcp", 1, 128) ?? base.pcpSize ?? 1;
+  const dpLocal = int("dpLocal", 1, 128);
+  const graph = CUDA_GRAPH_MODES.find((mode) => mode === get("cudagraph")?.trim()) ?? base.cudagraphMode;
+  const cudagraphMode = parseBoolParam(get("eager")) ? "NONE" : graph;
+  const specTokens = int("specTokens", 0, 64);
+  const speculativeConfig = readSpecConfig(params, prefix);
+  return {
+    ...base,
+    cardId,
+    totalDeviceGiB:
+      hbm !== undefined && validDeviceTotal(cardId, hbm)
+        ? Number(hbm.toFixed(4))
+        : cardId === base.cardId
+          ? base.totalDeviceGiB
+          : undefined,
+    weightPrecision: precision && ALLOWED_PRECISIONS.has(precision) ? precision : base.weightPrecision,
+    ...(tpSize * ppSize * dpSize * pcpSize <= MAX_CATALOG_WORLD_SIZE
+      ? { tpSize, ppSize, dpSize, pcpSize }
+      : {}),
+    ...(dpLocal !== null ? { dpLocalSize: dpLocal } : {}),
+    dcpSize: int("dcp", 1, 128) ?? base.dcpSize ?? 1,
+    enableEp: parseBoolParam(get("ep")) ?? base.enableEp,
+    gpuMemoryUtilization: u === undefined ? base.gpuMemoryUtilization : Math.min(0.99, Number(u.toFixed(4))),
+    maxModelLen: int("maxLen", 32, 1_048_576) ?? base.maxModelLen,
+    maxNumBatchedTokens: int("batchTokens", 1, 1_048_576) ?? base.maxNumBatchedTokens,
+    maxNumSeqs: int("maxSeqs", 1, 65_536) ?? base.maxNumSeqs,
+    cudagraphMode,
+    enforceEager: cudagraphMode === "NONE",
+    ...(specTokens !== null ? { numSpecTokens: specTokens } : {}),
+    ...(speculativeConfig ? { speculativeConfig } : {}),
+  };
+}
+
+/** UI-only changes should not trigger the topology search. Include new deployment fields by default. */
+export function catalogDeployPlanKey(params: URLSearchParams): string {
+  const key = new URLSearchParams(params);
+  for (const field of ["layer", "rank", "compare", "view", "section", "fromPage", "fromAnchor"])
+    key.delete(field);
+  return key.toString();
+}
+
+export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): CatalogPlan {
   const starter = starterCatalogSettings(m);
-  const rawCard = params.get("card")?.trim() as AscendCalcCardId | undefined;
   const kv = KV_CACHE_DTYPES.find((v) => v === params.get("kv"));
-  const rawPrecision = params.get("precision")?.trim() as WeightPrecision | undefined;
-  const rawVersionRaw = params.get("version")?.trim();
-  const rawVersion = rawVersionRaw ? rawVersionRaw.replace(/^releases\//i, "") : undefined;
+  const rawVersion = params
+    .get("version")
+    ?.trim()
+    .replace(/^releases\//i, "");
   const normalizedVersion = rawVersion
     ? normalizeAscendTargetVersionInput(rawVersion, { source: "url" })
     : null;
-  const maxLen = parsePositiveInt(params.get("maxLen"), 32, 1_048_576);
   const rawNz = parsePositiveInt(params.get("nz"), 0, 2);
   const bs = parsePositiveInt(params.get("bs"), 16, 1024);
   const hcclBuff = parsePositiveInt(params.get("hcclBuff"), 1, 65_536);
   const graphMax = parsePositiveInt(params.get("graphMax"), 1, 1_048_576);
   const v2 = parseBoolParam(params.get("v2"));
-  const tp = parsePositiveInt(params.get("tp"), 1, 64);
-  const pp = parsePositiveInt(params.get("pp"), 1, 64);
-  const dp = parsePositiveInt(params.get("dp"), 1, 64);
-  const pcp = parsePositiveInt(params.get("pcp"), 1, 64);
-  const dcp = parsePositiveInt(params.get("dcp"), 1, 64);
-  const ep = parseBoolParam(params.get("ep"));
   const sharedExpertDp = parseBoolParam(params.get("sharedExpertDp") ?? params.get("sharedEpDp"));
   const eplb = parseBoolParam(params.get("eplb"));
   const dynamicEplb = parseBoolParam(params.get("dynamic"));
@@ -288,53 +319,121 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Dep
     0,
     4096,
   );
-  const specTokens = parsePositiveInt(params.get("specTokens"), 0, 64);
-  const rawSpecMethod = params.get("specMethod")?.trim();
-  const specMethod = rawSpecMethod && /^[a-z0-9_-]{1,32}$/i.test(rawSpecMethod) ? rawSpecMethod : undefined;
-  const vit = parseBoolParam(params.get("vit"));
+  const mlapo = parseBoolParam(params.get("mlapo"));
+  const act = params.get("actDtype");
+  const activationDtype =
+    act === "bf16" || act === "bfloat16"
+      ? "bfloat16"
+      : act === "fp16" || act === "float16"
+        ? "float16"
+        : null;
+  const settings = readPool(
+    params,
+    {
+      ...starter,
+      ...(kv ? { kvCacheDtype: kv } : {}),
+      ...(activationDtype ? { activationDtype } : {}),
+      ...(normalizedVersion?.ok ? { version: normalizedVersion.effectiveVersion } : {}),
+      ...(rawNz !== null ? { weightNzMode: rawNz as 0 | 1 | 2 } : {}),
+      ...(bs !== null ? { blockSize: bs, userSpecifiedBlockSize: true } : {}),
+      ...(hcclBuff !== null ? { hcclBuffsizeMiB: hcclBuff } : {}),
+      ...(graphMax !== null ? { maxCudagraphCaptureSize: graphMax } : {}),
+      ...(v2 !== null ? { useV2ModelRunner: v2 } : {}),
+      ...(mlapo !== null ? { enableMlapo: mlapo } : {}),
+      ...(sharedExpertDp !== null ? { enableSharedExpertDp: sharedExpertDp } : {}),
+      enableEplb: Boolean(eplb || dynamicEplb),
+      ...(dynamicEplb !== null ? { dynamicEplb } : {}),
+      ...(redundantExperts !== null ? { numRedundantExperts: redundantExperts } : {}),
+      includeVisionEncoder: Boolean(parseBoolParam(params.get("vit"))),
+      allowLongMaxModelLen: Boolean(parseBoolParam(params.get("allowLongLen"))),
+    },
+    "",
+  );
+  if (params.get("topology")?.trim().toLowerCase() !== "pd") {
+    return evaluateDeployPlan(toDeployInput(m, settings));
+  }
 
-  const candTp = tp ?? starter.tpSize;
-  const candPp = pp ?? starter.ppSize;
-  const candDp = dp ?? starter.dpSize;
-  const candPcp = pcp ?? starter.pcpSize ?? 1;
-  const candWorld = candTp * candPp * candDp * candPcp;
-  const withinWorldCap =
-    Number.isSafeInteger(candWorld) && candWorld >= 1 && candWorld <= MAX_CATALOG_WORLD_SIZE;
-
-  const settings: CatalogDeploySettings = {
-    ...starter,
-    ...(kv ? { kvCacheDtype: kv } : {}),
-    ...(rawCard && ALLOWED_CARD_IDS.has(rawCard) ? { cardId: rawCard } : {}),
-    ...(rawPrecision && ALLOWED_PRECISIONS.has(rawPrecision) ? { weightPrecision: rawPrecision } : {}),
-    ...(normalizedVersion?.ok ? { version: normalizedVersion.effectiveVersion } : {}),
-    ...(rawNz !== null ? { weightNzMode: rawNz as 0 | 1 | 2 } : {}),
-    ...(bs !== null ? { blockSize: bs } : {}),
-    ...(hcclBuff !== null ? { hcclBuffsizeMiB: hcclBuff } : {}),
-    ...(graphMax !== null ? { maxCudagraphCaptureSize: graphMax } : {}),
-    ...(v2 !== null ? { useV2ModelRunner: v2 } : {}),
-    ...(withinWorldCap && tp !== null ? { tpSize: tp } : {}),
-    ...(withinWorldCap && pp !== null ? { ppSize: pp } : {}),
-    ...(withinWorldCap && dp !== null ? { dpSize: dp } : {}),
-    ...(withinWorldCap && pcp !== null ? { pcpSize: pcp } : {}),
-    ...(dcp !== null ? { dcpSize: dcp } : {}),
-    ...(ep !== null ? { enableEp: ep } : {}),
-    ...(sharedExpertDp !== null ? { enableSharedExpertDp: sharedExpertDp } : {}),
-    ...(eplb !== null ? { enableEplb: eplb } : {}),
-    ...(dynamicEplb !== null ? { dynamicEplb } : {}),
-    ...(redundantExperts !== null ? { numRedundantExperts: redundantExperts } : {}),
-    ...(specTokens !== null ? { numSpecTokens: specTokens } : {}),
-    ...(specMethod ? { speculativeMethod: specMethod } : {}),
-    ...(maxLen !== null ? { maxModelLen: maxLen } : {}),
-    ...(vit !== null ? { includeVisionEncoder: vit } : {}),
-  };
-  return evaluateDeployPlan(toDeployInput(m, settings));
+  // Inherit P settings before applying D overrides. Speculation belongs to D, vision to P.
+  const prefill = toPoolInput(settings);
+  prefill.instanceCount = parsePositiveInt(params.get("pCount"), 1, 16) ?? 2;
+  delete prefill.speculativeConfig;
+  delete prefill.numSpecTokens;
+  const decode = toPoolInput(readPool(params, settings, "d."));
+  decode.instanceCount = parsePositiveInt(params.get("dCount"), 1, 16) ?? 1;
+  decode.includeVisionEncoder = false;
+  if (decode.numSpecTokens === 0) delete decode.speculativeConfig;
+  const connector = params.get("connector");
+  const pdPlan = evaluatePdDeployPlan({
+    model: m.source,
+    version: settings.version,
+    connector:
+      connector === "NixlConnector" || connector === "MooncakeLayerwiseConnector"
+        ? connector
+        : "MooncakeConnectorV1",
+    prefill,
+    decode,
+    skipRecommendation: true,
+  });
+  const selectedPool = params.get("pool") === "decode" ? "decode" : "prefill";
+  const active = selectedPool === "decode" ? pdPlan.decodePlan : pdPlan.prefillPlan;
+  return { ...active, pdPlan, selectedPool };
 }
 
-export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
+export function isBuiltinCatalogModel(model: Model): boolean {
+  return model.id === GLM52_CHALLENGE_ID || Boolean(getCatalogModel(model.id));
+}
+
+function challengeModel(revision?: string): Model {
+  const { displayName, repo, revision: fixedRevision } = GLM52_CHALLENGE_SOURCE_META;
+  const verified = !revision || revision === fixedRevision;
+  return describeModel(
+    GLM52_CHALLENGE_ID,
+    {
+      tier: "hf-config-json",
+      spec: GLM52_MODEL_SPEC,
+      displayName,
+      confidence: "exact-config",
+      presetId: GLM52_CHALLENGE_ID,
+      rawConfigJson: GLM52_RAW_CONFIG_JSON,
+      quantHint: verified ? GLM52_QUANT_HINT : { ...GLM52_QUANT_HINT, precisionMap: undefined },
+      ...(verified ? { quantPrecisionMap: GLM52_QUANT_PRECISION_MAP } : {}),
+      needsWeightConfirmation: !verified,
+    },
+    { kind: "snapshot", repo, revision: fixedRevision },
+    GLM52_RAW_CONFIG,
+  );
+}
+
+export interface CatalogModelResolution {
   model: Model;
   error: string;
-} {
-  const rawId = params.get("id")?.trim() || params.get("preset")?.trim() || DEFAULT_MODEL_ID;
+  blocked?: true;
+}
+
+// Older workbench links omitted both id and customModel for imported configs.
+// Recognize their full deployment payload without changing bare catalog URLs.
+const legacyDeploymentFields = ["card", "precision", "tp", "ep", "maxLen", "batchTokens", "maxSeqs", "u"];
+
+export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): CatalogModelResolution {
+  const identity = params.get("id")?.trim() || params.get("preset")?.trim();
+  const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
+  // The explorer gates model content until the lazy config parser has resolved this payload.
+  if (params.get("customModel")?.trim()) return { model: fallback, error: "" };
+  if (!identity && legacyDeploymentFields.every((key) => params.has(key))) {
+    return {
+      model: fallback,
+      blocked: true,
+      error: "部署链接缺少模型身份和配置。请重新选择原模型，或导入原始 config.json。",
+    };
+  }
+  const rawId = identity || DEFAULT_MODEL_ID;
+  if (params.has("customModel") || rawId.startsWith("local-") || rawId === "custom-hf-config") {
+    return {
+      model: fallback,
+      blocked: true,
+      error: "自定义模型配置未能完整交接，可能已超过链接长度上限或原会话已失效。请重新导入 config.json。",
+    };
+  }
   const redirect = resolveLegacyPresetRedirect(rawId, "catalog");
   const canonicalId =
     rawId === "qwen"
@@ -351,19 +450,20 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
     verNorm?.ok && verNorm.wasLegacyRedirect
       ? `URL 指定的历史版本 ${rawVersionRaw} 已自动归一至当前基线 ${verNorm.effectiveVersion}。`
       : "";
-  const found = getCatalogModel(canonicalId);
+  const revision = redirect ? undefined : safeWeightRevision(params.get("weightRev"));
+  let found = canonicalId === GLM52_CHALLENGE_ID ? challengeModel(revision) : getCatalogModel(canonicalId);
+  if (found && revision && canonicalId !== GLM52_CHALLENGE_ID && isModelslimLoaded()) {
+    try {
+      found = bindCheckpoint(found, revision);
+    } catch {
+      // Unverified revisions stay in the URL for the workbench, without fabricating a precision map.
+    }
+  }
   if (found) {
     const modelNotice = redirect ? formatLegacyPresetRedirectNotice(redirect) : "";
     return {
       model: found,
       error: [modelNotice, versionNotice].filter(Boolean).join(" "),
-    };
-  }
-  const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
-  if (rawId.startsWith("local-")) {
-    return {
-      model: fallback,
-      error: `该链接引用了仅存于原会话的本地导入模型（${rawId}），请重新导入 config.json；当前暂显示默认模型 ${fallback.name}。`,
     };
   }
   return {
@@ -372,132 +472,42 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): {
   };
 }
 
+function readBlockers(raw: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = raw.length <= 2200 ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === "string" && item.trim())) {
+      return parsed;
+    }
+  } catch {
+    // Fail closed when the original diagnostic cannot be reconstructed.
+  }
+  return ["来自工作台的导出阻断条件未能完整还原，已阻止生成部署包"];
+}
+
 export function appendCatalogWorkbenchPlanParams(
   next: URLSearchParams,
-  plan: DeployPlanReport,
+  plan: CatalogPlan,
   preserveParams?: URLSearchParams,
   rank?: number,
 ): void {
-  const s = plan.inputSummary;
-  next.set("card", plan.card.id);
-  next.set("precision", s.weightPrecision);
-  if (s.kvCacheDtype !== "auto") next.set("kv", s.kvCacheDtype);
-  if (s.weightNzMode !== 1) next.set("nz", String(s.weightNzMode));
-  const preservedBs = parsePositiveInt(preserveParams?.get("bs") ?? null, 16, 1024);
-  if (preservedBs !== null) next.set("bs", String(preservedBs));
-  const preservedHcclBuff = parsePositiveInt(preserveParams?.get("hcclBuff") ?? null, 1, 65_536);
-  if (preservedHcclBuff !== null) next.set("hcclBuff", String(preservedHcclBuff));
-  next.set("tp", String(s.tpSize));
-  next.set("pp", String(s.ppSize));
-  next.set("dp", String(s.dpSize));
-  next.set("ep", s.enableEp ? "1" : "0");
-  next.set("maxLen", String(s.maxModelLen));
-  if (s.cudagraphMode) {
-    next.set("cudagraph", s.cudagraphMode);
-    if (s.cudagraphMode === "NONE") next.set("eager", "1");
-  }
-  const preservedGraphMax = parsePositiveInt(preserveParams?.get("graphMax") ?? null, 1, 1_048_576);
-  if (preservedGraphMax !== null) next.set("graphMax", String(preservedGraphMax));
-  const preservedV2 = parseBoolParam(preserveParams?.get("v2") ?? null);
-  if (preservedV2 !== null) next.set("v2", preservedV2 ? "1" : "0");
-  const preservedPolicy = preserveParams?.get("pdGatewayPolicy")?.trim();
-  if (preservedPolicy === "round-robin-proxy" || preservedPolicy === "motor-kv-aware") {
-    next.set("pdGatewayPolicy", preservedPolicy);
-  }
-  const preservedU = preserveParams?.get("u")?.trim();
-  if (preservedU && /^\d+(?:\.\d+)?$/.test(preservedU)) {
-    const numU = Number(preservedU);
-    if (Number.isFinite(numU) && numU >= 0.1 && numU <= 1.0) next.set("u", preservedU);
-  }
-  const preservedHbm = preserveParams?.get("hbm")?.trim();
-  if (preservedHbm && /^\d+(?:\.\d+)?$/.test(preservedHbm)) {
-    const numHbm = Number(preservedHbm);
-    if (Number.isFinite(numHbm) && numHbm > 0 && numHbm <= 1024) next.set("hbm", preservedHbm);
-  }
-  const preservedPcp = parsePositiveInt(preserveParams?.get("pcp") ?? null, 1, 64);
-  if (preservedPcp !== null && preservedPcp > 1) next.set("pcp", String(preservedPcp));
-  const preservedDcp = parsePositiveInt(preserveParams?.get("dcp") ?? null, 1, 64);
-  if (preservedDcp !== null && preservedDcp > 1) next.set("dcp", String(preservedDcp));
-  const preservedDpLocal = parsePositiveInt(preserveParams?.get("dpLocal") ?? null, 1, 64);
-  if (preservedDpLocal !== null) next.set("dpLocal", String(preservedDpLocal));
-  const preservedBatchTokens = parsePositiveInt(preserveParams?.get("batchTokens") ?? null, 1, 1_048_576);
-  if (preservedBatchTokens !== null) next.set("batchTokens", String(preservedBatchTokens));
-  const preservedMaxSeqs = parsePositiveInt(preserveParams?.get("maxSeqs") ?? null, 1, 65_536);
-  if (preservedMaxSeqs !== null) next.set("maxSeqs", String(preservedMaxSeqs));
-  const preservedSpecTokens = parsePositiveInt(preserveParams?.get("specTokens") ?? null, 0, 64);
-  if (preservedSpecTokens !== null && preservedSpecTokens > 0) {
-    next.set("specTokens", String(preservedSpecTokens));
-  }
-  const preservedSpecMethod = preserveParams?.get("specMethod")?.trim();
-  if (preservedSpecMethod && /^[a-z0-9_-]{1,32}$/i.test(preservedSpecMethod)) {
-    next.set("specMethod", preservedSpecMethod);
-  }
-  const preservedEager = parseBoolParam(preserveParams?.get("eager") ?? null);
-  if (preservedEager !== null && !next.has("eager")) next.set("eager", preservedEager ? "1" : "0");
-  const preservedSharedEpDp = parseBoolParam(
-    preserveParams?.get("sharedExpertDp") ?? preserveParams?.get("sharedEpDp") ?? null,
-  );
-  if (preservedSharedEpDp) next.set("sharedExpertDp", "1");
-  const preservedEplb = parseBoolParam(preserveParams?.get("eplb") ?? null);
-  if (preservedEplb) next.set("eplb", "1");
-  const preservedDynamic = parseBoolParam(preserveParams?.get("dynamic") ?? null);
-  if (preservedDynamic) next.set("dynamic", "1");
-  const preservedRedundant = parsePositiveInt(
-    preserveParams?.get("redundantExperts") ?? preserveParams?.get("eplbRedundant") ?? null,
-    1,
-    4096,
-  );
-  if (preservedRedundant !== null) next.set("redundantExperts", String(preservedRedundant));
-  const preservedMlapo = parseBoolParam(preserveParams?.get("mlapo") ?? null);
-  if (preservedMlapo !== null) next.set("mlapo", preservedMlapo ? "1" : "0");
-  const preservedTopo = preserveParams?.get("topology")?.trim().toLowerCase();
-  if (preservedTopo === "pd") {
-    next.set("topology", "pd");
-    const preservedPCount = parsePositiveInt(preserveParams?.get("pCount") ?? null, 1, 256);
-    if (preservedPCount !== null) next.set("pCount", String(preservedPCount));
-    const preservedDCount = parsePositiveInt(preserveParams?.get("dCount") ?? null, 1, 256);
-    if (preservedDCount !== null) next.set("dCount", String(preservedDCount));
-    const preservedConn = preserveParams?.get("connector")?.trim();
-    if (preservedConn && /^[A-Za-z0-9._-]{1,64}$/.test(preservedConn)) next.set("connector", preservedConn);
-    const preservedApiRep = parsePositiveInt(preserveParams?.get("pdGatewayApiReplicas") ?? null, 1, 256);
-    if (preservedApiRep !== null) next.set("pdGatewayApiReplicas", String(preservedApiRep));
-    const preservedBw = preserveParams?.get("payloadGiBps")?.trim();
-    if (preservedBw && /^\d+(?:\.\d+)?$/.test(preservedBw)) {
-      const numBw = Number(preservedBw);
-      if (Number.isFinite(numBw) && numBw > 0 && numBw <= 4096) next.set("payloadGiBps", preservedBw);
-    }
-    if (preserveParams) {
-      for (const [k, v] of preserveParams.entries()) {
-        if (k.startsWith("d.") && v.trim() !== "" && /^[A-Za-z0-9._-]{1,64}$/.test(v.trim())) {
-          next.set(k, v.trim());
-        }
-      }
-    }
-  }
-  const preservedBlockers = preserveParams?.get("wb.blockers")?.trim();
-  if (preservedBlockers && preservedBlockers.length <= 2200) {
-    try {
-      const parsedBlockers: unknown = JSON.parse(preservedBlockers);
-      if (
-        Array.isArray(parsedBlockers) &&
-        parsedBlockers.length > 0 &&
-        parsedBlockers.every((item) => typeof item === "string" && item.trim().length > 0)
-      ) {
-        next.set("wb.blockers", JSON.stringify(parsedBlockers.slice(0, 8)));
-      }
-    } catch {
-      next.set("wb.blockers", JSON.stringify(["来自工作台的导出阻断条件未能完整还原，已阻止生成部署包"]));
-    }
-  }
-  if (isAscendTargetVersion(plan.version)) {
-    next.set("version", plan.version);
-  }
-  if (s.includeVisionEncoder) {
-    next.set("vit", "1");
-  }
-  if (typeof rank === "number" && Number.isSafeInteger(rank) && rank > 0) {
-    next.set("rank", String(rank));
-  }
+  const get = (name: string) => preserveParams?.get(name) ?? null;
+  const rawId = get("id") || get("preset");
+  appendDeploymentParams(next, plan.pdPlan?.prefillPlan ?? plan, plan.pdPlan, {
+    selectedPool: plan.selectedPool,
+    selectedRank: rank ?? parsePositiveInt(get("rank"), 0, MAX_CATALOG_WORLD_SIZE - 1) ?? undefined,
+    weightRevision: rawId && resolveLegacyPresetRedirect(rawId, "catalog") ? undefined : get("weightRev"),
+    dynamicEplb: parseBoolParam(get("dynamic")) ?? undefined,
+    useV2ModelRunner: parseBoolParam(get("v2")) ?? undefined,
+    instanceCount: parsePositiveInt(get("replicas"), 1, 16) ?? undefined,
+    connector: get("connector"),
+    pdGatewayPolicy: get("pdGatewayPolicy"),
+    pdGatewayApiReplicas: parsePositiveInt(get("pdGatewayApiReplicas"), 1, 16) ?? undefined,
+    payloadGiBps: decimal(get("payloadGiBps"), 0, 4096),
+    blockers: readBlockers(get("wb.blockers")),
+  });
+  const layer = parsePositiveInt(get("layer"), 0, 1_048_576);
+  if (layer !== null) next.set("layer", String(layer));
   copySafeWikiContextParams(next, preserveParams);
 }
 

@@ -143,8 +143,9 @@ export function buildHardwareNonDeployParams(params: URLSearchParams): URLSearch
 }
 
 const SAFE_CATALOG_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
-const SAFE_CATALOG_CARD_RE = /^[a-z0-9-]{1,32}$/i;
-const SAFE_CATALOG_PRECISION_RE = /^[a-z0-9_]{1,32}$/i;
+const SAFE_LABEL = /^[\p{L}\p{N} ._+()（）-]{1,80}$/u;
+const NATIVE_VIEW_IDS = ["model", "layer", "arch", "play"] as const;
+export const NATIVE_MODEL_IDS = new Set(["glm-5-3-flash", "qwen3-30b-a3b", "qwen3-8b"]);
 
 function parseBoundedCatalogInt(raw: string | null, min: number, max: number): string | null {
   if (!raw) return null;
@@ -161,30 +162,109 @@ function parseCatalogBoolFlag(raw: string | null): string | null {
   return null;
 }
 
-/** Preserve validated `/model?catalog=1` deployment params when moving between catalog and native 3D teaching views. */
+/** Transport only bounded JSON. The catalog validates the model and resolves deployment settings on return. */
+function safeContextJson(raw: string | undefined, max: number, list = false): string | null {
+  if (!raw || raw.length > max) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw, (key, value: unknown) => {
+      if (
+        /^(?:__proto__|prototype|constructor|token|_name_or_path)$|password|secret|credential|api[_-]?key|access[_-]?token|authorization/i.test(
+          key,
+        ) ||
+        (typeof value === "string" && /[\r\n]|:\/\/|^(?:sk-|hf_|Bearer )/i.test(value)) ||
+        (typeof value === "number" && !Number.isFinite(value))
+      ) {
+        throw new Error("Invalid context");
+      }
+      return value;
+    });
+    if (list) {
+      return Array.isArray(parsed) && parsed.length <= 8 && parsed.every((v) => typeof v === "string")
+        ? raw
+        : null;
+    }
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Both pools use the same allowlist. Never forward arbitrary URL keys to the native stage. */
 export function copyValidatedCatalogContextParams(target: URLSearchParams, source: URLSearchParams): void {
-  const card = source.get("card")?.trim();
-  if (card && SAFE_CATALOG_CARD_RE.test(card)) target.set("card", card);
-  const precision = source.get("precision")?.trim();
-  if (precision && SAFE_CATALOG_PRECISION_RE.test(precision)) target.set("precision", precision);
-  const tp = parseBoundedCatalogInt(source.get("tp"), 1, 64);
-  if (tp !== null) target.set("tp", tp);
-  const pp = parseBoundedCatalogInt(source.get("pp"), 1, 64);
-  if (pp !== null) target.set("pp", pp);
-  const dp = parseBoundedCatalogInt(source.get("dp"), 1, 64);
-  if (dp !== null) target.set("dp", dp);
-  const ep = parseCatalogBoolFlag(source.get("ep"));
-  if (ep !== null) target.set("ep", ep);
-  const rank = parseBoundedCatalogInt(source.get("rank"), 0, 4095);
-  if (rank !== null) target.set("rank", rank);
-  const vit = parseCatalogBoolFlag(source.get("vit"));
-  if (vit !== null) target.set("vit", vit);
+  const put = (key: string, value: string | null) => {
+    if (value !== null) target.set(key, value);
+  };
+  const match = (key: string, pattern: RegExp) => {
+    const raw = source.get(key)?.trim();
+    if (raw && pattern.test(raw)) target.set(key, raw);
+  };
+  const integer = (key: string, min: number, max: number) =>
+    put(key, parseBoundedCatalogInt(source.get(key), min, max));
+  const decimal = (key: string, min: number, max: number) => {
+    const raw = source.get(key)?.trim();
+    if (raw && /^\d+(?:\.\d+)?$/.test(raw) && Number(raw) >= min && Number(raw) <= max) target.set(key, raw);
+  };
+  for (const prefix of ["", "d."]) {
+    match(`${prefix}card`, /^[a-z0-9-]{1,32}$/i);
+    for (const key of ["precision", "kv", "actDtype", "cudagraph", "specMethod"]) {
+      match(prefix + key, /^[a-z0-9_-]{1,32}$/i);
+    }
+    for (const key of ["tp", "pp", "dp", "dpLocal", "pcp", "dcp"]) integer(prefix + key, 1, 128);
+    for (const key of [
+      "ep",
+      "sharedExpertDp",
+      "sharedEpDp",
+      "eplb",
+      "dynamic",
+      "mlapo",
+      "v2",
+      "vit",
+      "eager",
+      "allowLongLen",
+    ]) {
+      put(prefix + key, parseCatalogBoolFlag(source.get(prefix + key)));
+    }
+    integer(`${prefix}nz`, 0, 2);
+    integer(`${prefix}bs`, 16, 1024);
+    integer(`${prefix}hcclBuff`, 1, 65_536);
+    integer(`${prefix}maxSeqs`, 1, 65_536);
+    integer(`${prefix}batchTokens`, 1, 1_048_576);
+    integer(`${prefix}graphMax`, 1, 1_048_576);
+    integer(`${prefix}redundantExperts`, 0, 4096);
+    integer(`${prefix}eplbRedundant`, 0, 4096);
+    integer(`${prefix}specTokens`, 0, 64);
+    const length = `${prefix}maxLen`;
+    if (source.get(length) === "auto") target.set(length, "auto");
+    else integer(length, 32, 1_048_576);
+    decimal(`${prefix}u`, 0.1, 1);
+    decimal(`${prefix}hbm`, Number.MIN_VALUE, 1024);
+    match(`${prefix}weightRev`, /^[a-z0-9._-]{1,128}$/i);
+    put(`${prefix}specConfig`, safeContextJson(source.get(`${prefix}specConfig`)?.trim(), 2048));
+  }
+  integer("rank", 0, 4095);
+  match("topology", /^(pd|single|mixed|colocated)$/);
+  match("pool", /^(decode|prefill|mixed)$/);
+  for (const key of ["pCount", "dCount", "replicas", "pdGatewayApiReplicas"]) integer(key, 1, 256);
+  match("connector", /^[a-z0-9._-]{1,64}$/i);
+  match("pdGatewayPolicy", /^(round-robin-proxy|motor-kv-aware)$/);
+  decimal("payloadGiBps", Number.MIN_VALUE, 4096);
+  match("version", /^(?:releases\/)?[a-z0-9._-]{1,64}$/i);
+  put("wb.blockers", safeContextJson(source.get("wb.blockers")?.trim(), 4096, true));
+  match("compare", SAFE_CATALOG_ID_RE);
+  match("compareCard", /^[a-z0-9-]{1,32}$/i);
   const returnCatalogId = source.get("returnCatalogId")?.trim();
   if (returnCatalogId && SAFE_CATALOG_ID_RE.test(returnCatalogId) && !returnCatalogId.startsWith("local-")) {
     target.set("returnCatalogId", returnCatalogId);
+    match("returnName", SAFE_LABEL);
+    if (returnCatalogId === "custom-hf-config") {
+      put("customModel", safeContextJson(source.get("customModel")?.trim(), 3200));
+      match("name", SAFE_LABEL);
+    }
   }
-  const returnLayer = parseBoundedCatalogInt(source.get("returnLayer"), 1, 512);
-  if (returnLayer !== null) target.set("returnLayer", returnLayer);
+  integer("returnLayer", 0, 512);
+  match("fromPage", /^[a-z0-9][a-z0-9_-]{0,127}$/i);
+  const anchor = sanitizeAnchor(source.get("fromAnchor"));
+  if (anchor && !/[/\\]/.test(anchor)) target.set("fromAnchor", anchor);
 }
 
 function preserveContextParams(
@@ -198,11 +278,63 @@ function preserveContextParams(
   } else if (chapterId) {
     target.set("chapter", chapterId);
   }
-  const fromPage = params.get("fromPage")?.trim();
-  if (fromPage) target.set("fromPage", fromPage);
-  const fromAnchor = sanitizeAnchor(params.get("fromAnchor"));
-  if (fromAnchor) target.set("fromAnchor", fromAnchor);
   copyValidatedCatalogContextParams(target, params);
+}
+
+/** The catalog supplies the structural facts so the shared shell never imports the model registry. */
+interface TeachingModel {
+  id: string;
+  name: string;
+  moe: boolean;
+  spec: { layers: readonly { attention: { kind: string; kvLoraRank?: number | undefined } }[] };
+  source?: { compactConfigJson?: string | undefined };
+}
+
+export function buildNativeTeachingHref(
+  model: TeachingModel,
+  focus: { layer: number; view: number },
+  params = new URLSearchParams(),
+): string {
+  const { id, name, moe, spec } = model;
+  const native = NATIVE_MODEL_IDS.has(id);
+  const glm =
+    id === "glm-5-3-flash" ||
+    (!native &&
+      spec.layers.some(
+        ({ attention }) =>
+          attention.kind === "mla" || attention.kind === "dsa" || attention.kvLoraRank !== undefined,
+      ));
+  const view =
+    id === "glm-5-3-flash" && focus.layer === 45 ? "layer" : (NATIVE_VIEW_IDS[focus.view] ?? "play");
+  const next = new URLSearchParams({ model: glm ? "glm-5-3-flash" : "qwen3-8b" });
+  if (!glm) next.set("variant", moe ? "30b-a3b" : "8b");
+  next.set("view", view);
+  if (id === "glm-5-3-flash" && view === "layer" && [0, 3, 4, 45].includes(focus.layer)) {
+    next.set("layer", String(focus.layer));
+  }
+  copyValidatedCatalogContextParams(next, params);
+  // Derive the return path from the actual selection, never stale return fields on a pasted URL.
+  for (const key of ["returnCatalogId", "returnLayer", "returnName", "customModel", "name"]) next.delete(key);
+  if (!native || focus.layer > 0 || params.has("layer") || params.has("compare") || focus.view === 1) {
+    const local = id.startsWith("local-");
+    if (SAFE_CATALOG_ID_RE.test(id)) next.set("returnCatalogId", local ? "custom-hf-config" : id);
+    if (SAFE_LABEL.test(name)) next.set("returnName", name);
+    next.set("returnLayer", String(focus.layer));
+    if (local) {
+      const compact = safeContextJson(model.source?.compactConfigJson, 3200);
+      if (compact) next.set("customModel", compact);
+      if (SAFE_LABEL.test(name)) next.set("name", name);
+    }
+  }
+  return `/model?${next}`;
+}
+
+/** Native scenes emit bare /model links when drilling into a specific layer or playback step. */
+export function withModelStageContext(href: string, params: URLSearchParams): string {
+  if (!href.startsWith("/model?")) return href;
+  const next = new URLSearchParams(href.slice("/model?".length));
+  copyValidatedCatalogContextParams(next, params);
+  return `/model?${next}`;
 }
 
 /** 构造演示视图 Tab 链接，完整保留模型、变体、GLM 段号与 Wiki 原路返回参数 */
@@ -275,42 +407,41 @@ export function buildModelSwitchTo({
   return `${base}?${next.toString()}`;
 }
 
-/** 从原生 `/model` 教学舞台跳往 `/model?catalog=1` 时完整保留当前/来源目录模型、部署参数、层号与 Wiki 溯源 */
-export function buildCatalogHrefFromNative({
-  edition,
-  variant,
-  params,
-}: {
+interface NativeContext {
   edition: ModelEdition;
   variant: QwenVariant;
   params: URLSearchParams;
-}): string {
+}
+
+/** Build the label and link from the same validated return context. */
+export function resolveCatalogReturn({ edition, variant, params }: NativeContext) {
   const next = new URLSearchParams();
   next.set("catalog", "1");
-  const returnCatalogId = params.get("returnCatalogId")?.trim();
-  const targetId =
-    returnCatalogId && SAFE_CATALOG_ID_RE.test(returnCatalogId) && !returnCatalogId.startsWith("local-")
-      ? returnCatalogId
-      : edition === "glm-5-3-flash"
-        ? "glm-5-3-flash"
-        : variant === "30b-a3b"
-          ? "qwen3-30b-a3b"
-          : "qwen3-8b";
-  next.set("id", targetId);
+  const stageId =
+    edition === "glm-5-3-flash" ? edition : variant === "30b-a3b" ? "qwen3-30b-a3b" : "qwen3-8b";
+  next.set("id", stageId);
   copyValidatedCatalogContextParams(next, params);
+  const returnCatalogId = next.get("returnCatalogId");
+  const name = next.get("returnName") ?? returnCatalogId;
+  if (returnCatalogId) next.set("id", returnCatalogId);
   next.delete("returnCatalogId");
+  next.delete("returnName");
+  const rawReturnLayer = next.get("returnLayer");
   next.delete("returnLayer");
-  const rawLayer = parseBoundedCatalogInt(params.get("layer"), 1, 512);
-  const rawReturnLayer = parseBoundedCatalogInt(params.get("returnLayer"), 1, 512);
-  const resolvedLayer = rawLayer ?? rawReturnLayer;
+  const rawLayer = parseBoundedCatalogInt(params.get("layer"), 0, 512);
+  const resolvedLayer = returnCatalogId ? rawReturnLayer : (rawReturnLayer ?? rawLayer);
   if (resolvedLayer !== null) {
     next.set("layer", resolvedLayer);
   }
-  const fromPage = params.get("fromPage")?.trim();
-  if (fromPage) next.set("fromPage", fromPage);
-  const fromAnchor = sanitizeAnchor(params.get("fromAnchor"));
-  if (fromAnchor) next.set("fromAnchor", fromAnchor);
-  return `/model?${next.toString()}`;
+  const returnLabel =
+    returnCatalogId && returnCatalogId !== stageId
+      ? `${name}${resolvedLayer !== null ? ` · L${resolvedLayer}` : ""}`
+      : null;
+  return { catalogHref: `/model?${next}`, returnLabel };
+}
+
+export function buildCatalogHrefFromNative(context: NativeContext): string {
+  return resolveCatalogReturn(context).catalogHref;
 }
 
 /** 将舞台内部切换的 Qwen3 变体写回父页查询参数（保留其余上下文参数） */

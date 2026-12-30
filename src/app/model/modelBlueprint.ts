@@ -1,5 +1,4 @@
 import {
-  analyzeKvPerToken,
   fmtBytes,
   fmtCount,
   indexerBytesPerTokenLayer,
@@ -8,6 +7,7 @@ import {
   mlaSlotBytes,
 } from "../../sim/modelspec/analyze";
 import type { Model } from "../../sim/modelspec/catalog";
+import { cedRows } from "../../sim/modelspec/deepseekV41";
 import { computePerRankKvAndState } from "../../sim/modelspec/deploy/q2Capacity";
 import {
   type DeployPlanReport,
@@ -18,12 +18,14 @@ import {
   defaultSpeculativeMethod,
   draftAdapterParams,
   draftParameters,
+  getCatalogDraftLabel,
   getCatalogDraftLayerCount,
   type ResolvedCatalogLayer,
   resolveCatalogLayerSpec,
 } from "../../sim/modelspec/draftWeights";
 import { attentionName, type LayerGraph, type Operator } from "../../sim/modelspec/graph";
 import { linearShards } from "../../sim/modelspec/hybridCache";
+import { globalKvLayout } from "../../sim/modelspec/pdPayload";
 import { expertPlacement, rankLocation } from "../../sim/modelspec/placement";
 import type { AttentionSpec, LayerSpec, ModelSpec } from "../../sim/modelspec/types";
 import {
@@ -108,13 +110,7 @@ export function buildWholeModelLedger(m: Model, plan: DeployPlanReport, rank: nu
   const anatomy = stageSlice?.weightAnatomy ?? plan.weightAnatomy;
   const draftLayerCount = getCatalogDraftLayerCount(spec);
   const draftParams = draftParameters(spec);
-  const draftKindLabel = spec.bundledDspark
-    ? spec.bundledDspark.kind === "dfly"
-      ? "DFLY"
-      : "DSpark"
-    : spec.numMtpLayers > 0
-      ? "MTP"
-      : null;
+  const draftKindLabel = getCatalogDraftLabel(spec);
 
   const tableParams = m.tables;
   const tableHostOffloaded = resolveEngramHostOffload(spec, plan);
@@ -268,12 +264,7 @@ export function buildWholeModelLedger(m: Model, plan: DeployPlanReport, rank: nu
   );
 
   const kvElemBytes = kvDtypeBytes(plan.inputSummary.kvCacheDtype, plan.wave4Arch.hasMla);
-  const logicalKv = analyzeKvPerToken(
-    spec,
-    kvElemBytes,
-    plan.inputSummary.numSpecTokens,
-    plan.inputSummary.kvCacheDtype,
-  );
+  const logicalKv = globalKvLayout(plan, kvElemBytes);
 
   const q2 = plan.fourQuestions.q2Capacity;
   const stageStart = stageSlice?.layerStart ?? 0;
@@ -331,8 +322,8 @@ export function buildWholeModelLedger(m: Model, plan: DeployPlanReport, rank: nu
     physicalSegments,
     logicalTotalParams,
     logicalSegments,
-    logicalKvBytesPerToken: logicalKv.bytesPerToken,
-    logicalStateBytesPerSeq: logicalKv.fixedStateBytesPerSeq,
+    logicalKvBytesPerToken: logicalKv.kvBytesPerTokenGlobal,
+    logicalStateBytesPerSeq: logicalKv.fixedLinearStateBytesGlobal + logicalKv.fixedAuxiliaryBytes,
     rankKvBytesPerToken,
     rankStateBytesPerSeq,
     linearStatePooledInBlocks: Boolean(q2.linearStatePooledInBlocks),
@@ -421,6 +412,11 @@ function layerSignature(spec: ModelSpec, l: LayerSpec): string {
     a.numKvHeads,
     a.kvLoraRank ?? 0,
     a.slidingWindow ?? 0,
+    a.reusedIndexFrom === undefined ? "" : l.index - a.reusedIndexFrom,
+    a.v41?.indexLayer === undefined ? "" : l.index - a.v41.indexLayer,
+    a.isCandidateSource,
+    a.kvCompressRatio,
+    a.compressedIndexer?.ratio,
     relDonor,
     mlpSig,
     hasEngram ? "engram" : "",
@@ -499,7 +495,7 @@ function buildMotifsInRegion(
     const patternUnits: MotifUnit[] = slice.slice(0, bestPeriod).map((l) => {
       const { kvRole, donor } = resolveLayerKvRole(l);
       return {
-        attnName: attentionName(l.attention),
+        attnName: attentionName(l.attention) + (l.attention.reusedIndexFrom === undefined ? "" : "·复用"),
         attnHue: attentionColorVars[attentionFamily(l.attention)],
         mlpKind: l.mlp.kind,
         sampleLayer: l.index,
@@ -588,20 +584,16 @@ export function buildArchitectureSpine(spec: ModelSpec): ArchitectureSpine {
 
   const motifs = regions.flatMap((r) => buildMotifsInRegion(spec, r.layers, r.phase, r.cycles));
   const draftCount = getCatalogDraftLayerCount(spec);
-  const draftKindLabel = spec.bundledDspark
-    ? spec.bundledDspark.kind === "dfly"
-      ? "DFLY"
-      : "DSpark"
-    : "MTP";
+  const draftKindLabel = getCatalogDraftLabel(spec);
   const draft: DraftBranchInfo | null =
-    draftCount > 0
+    draftCount > 0 && draftKindLabel
       ? {
           kindLabel: draftKindLabel,
           count: draftCount,
           startLayer: spec.numLayers,
           endLayer: spec.numLayers + draftCount - 1,
           layerIndices: Array.from({ length: draftCount }, (_, i) => spec.numLayers + i),
-          maxDraftTokens: spec.bundledDspark?.maxDraftTokens ?? (draftCount > 0 ? draftCount : null),
+          maxDraftTokens: spec.bundledDspark?.maxDraftTokens ?? null,
         }
       : null;
 
@@ -1205,6 +1197,7 @@ export interface LayerTensorBlueprint {
   readonly rankOnLayerStage: boolean;
   readonly layerPpStage: number;
   readonly rankPpStage: number;
+  readonly rankWindow: { size: number; bytesPerToken: number } | null;
   readonly rankKvBytesPerToken: number;
   readonly rankStateBytesPerSeq: number;
   readonly ops: readonly LayerOpBlueprint[];
@@ -1236,14 +1229,9 @@ function computeLocalLayerCacheBytes(
   if (a.isKvSource !== undefined) {
     if (!a.isKvSource) return { mainKvBytes: 0, indexBytes: 0, totalBytes: 0 };
     const ratio = Math.max(1, a.kvCompressRatio ?? 1);
-    const kvWidth = Math.max(1, a.kvHeadDim ?? a.kvLoraRank ?? 512);
-    const usesA5 = hardwareFamily === "A5";
-    const mlaStateBytes = usesA5 ? Math.floor(kvWidth / 2) + Math.floor(kvWidth / 16) * 2 : kvWidth * 2;
-    const idxDim = a.indexHeadDim ?? 128;
-    const idxStateBytes =
-      a.kind === "dsa" ? (usesA5 ? Math.floor(idxDim / 2) + Math.floor(idxDim / 32) : idxDim + 2) : 0;
-    const mainKvBytes = mlaStateBytes / (ratio * safeDcp);
-    const indexBytes = idxStateBytes / ratio;
+    const rows = cedRows(a, hardwareFamily === "A5");
+    const mainKvBytes = rows.main / (ratio * safeDcp);
+    const indexBytes = rows.index / ratio;
     return { mainKvBytes, indexBytes, totalBytes: mainKvBytes + indexBytes };
   }
 
@@ -1693,14 +1681,16 @@ function buildOpMemorySlot(
         rope > 0
           ? [
               { label: `c_KV ${latent}`, flex: latent },
-              { label: `k_pe ${rope}`, flex: Math.max(rope, Math.round(latent * 0.22)) },
+              { label: `k_pe ${rope}`, flex: rope },
             ]
           : [{ label: `c_KV ${latent}`, flex: 1 }];
       return {
         kind: "kv_mla",
         primaryLabel: rope > 0 ? `MLA 潜向量 [${latent} + ${rope}]` : `MLA 潜向量 [${latent}]`,
         secondaryLabel: rankOnLayerStage
-          ? `单卡主 KV +${fmtBytes(slotBytes)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`
+          ? a.slidingWindow
+            ? `单卡滑窗 ${a.slidingWindow} · 窗内 ${fmtBytes(slotBytes)}/tok · 封顶 ${fmtBytes(slotBytes * a.slidingWindow)}`
+            : `单卡主 KV +${fmtBytes(slotBytes)} / tok${dcp > 1 ? ` (÷DCP${dcp})` : " (TP 复制)"}`
           : offStageKvNote,
         slotSegments: segments,
       };
@@ -1912,7 +1902,15 @@ export function buildLayerTensorBlueprint(
   const dcp = Math.max(1, s.dcpSize);
   const shards = Math.max(1, linearShards(spec, plan.version, tp, s.pcpSize));
   const localCache = computeLocalLayerCacheBytes(a, kvElemBytes, s.kvCacheDtype, tp, dcp, plan.card.family);
-  const rankKvBytesPerToken = rankOnLayerStage ? Math.round(localCache.totalBytes) : 0;
+  const localOnly = a.slidingWindow && !a.v4 && a.isKvSource === undefined;
+  const rankKvBytesPerToken = rankOnLayerStage && !localOnly ? Math.round(localCache.totalBytes) : 0;
+  const rankWindow =
+    rankOnLayerStage && a.slidingWindow
+      ? localOnly
+        ? { size: a.slidingWindow, bytesPerToken: localCache.totalBytes }
+        : (globalKvLayout({ ...plan, spec: { ...spec, layers: [resolved.layer] } }, kvElemBytes).windows[0] ??
+          null)
+      : null;
   const rankStateBytesPerSeq =
     rankOnLayerStage && a.kind === "linear_kda"
       ? linearStateBytesPerSeqLayer(a, shards, s.numSpecTokens).totalBytes
@@ -1933,6 +1931,7 @@ export function buildLayerTensorBlueprint(
     rankOnLayerStage,
     layerPpStage,
     rankPpStage: rankLoc.pp,
+    rankWindow,
     rankKvBytesPerToken,
     rankStateBytesPerSeq,
     ops,

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { fmtCount } from "../../sim/modelspec/analyze";
 import { catalog, type Model } from "../../sim/modelspec/catalog";
 import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
+import { classifyAttentionRecipe } from "../../sim/modelspec/inferenceFingerprint";
 import { rankLocation } from "../../sim/modelspec/placement";
 import { MAX_CUSTOM_CONFIG_BYTES } from "./catalogPlanLite";
 
@@ -81,7 +82,8 @@ export function CatalogModelPicker({
       return (
         item.name.toLowerCase().includes(needle) ||
         item.id.toLowerCase().includes(needle) ||
-        item.spec.modelType.toLowerCase().includes(needle)
+        item.spec.modelType.toLowerCase().includes(needle) ||
+        classifyAttentionRecipe(item.spec).toLowerCase().includes(needle)
       );
     });
   }, [allModels, arch, query]);
@@ -214,7 +216,8 @@ export function CatalogModelPicker({
                     <span className="st-option-id">
                       {item.name}
                       <small>
-                        {item.spec.modelType} · {item.spec.numLayers} 层 · {item.moe ? "MoE" : "Dense"}
+                        {classifyAttentionRecipe(item.spec)} · {item.spec.numLayers} 层 ·{" "}
+                        {item.moe ? "MoE" : "Dense"}
                         {item.spec.visionConfigOmitted ? " · 仅文本主干（不含视觉编码器 ViT）" : ""}
                       </small>
                     </span>

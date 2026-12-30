@@ -4,11 +4,13 @@ import {
   type WeightPrecision,
 } from "../../../sim/modelspec/deployCalculator";
 import { ASCEND_CALC_CARDS, getAscendCalcCard, validDeviceTotal } from "../../../sim/modelspec/deployCards";
+import { classifyAttentionRecipe } from "../../../sim/modelspec/inferenceFingerprint";
 import { blocksAtLength } from "../../../sim/modelspec/kvAdmission";
 import { EXTENDED_MODEL_PRESETS } from "../../../sim/modelspec/modelResolution";
 import {
   GLM52_BASELINE_SCRIPT,
   GLM52_CHALLENGE_ID,
+  GLM52_MODEL_SPEC,
   GLM52_SYNTHETIC_TRACE_CSV,
 } from "../../../sim/pareto/a3/glm52ChallengePreset";
 import { buildPoolPatch, type PdPoolRole, type PoolEditablePatch } from "../../../sim/pareto/a3/pdPoolConfig";
@@ -25,6 +27,12 @@ import {
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../../sim/shared/fastCredentialRedactor";
+import {
+  appendDeploymentParams,
+  copySafeWikiContextParams,
+  MAX_CATALOG_WORKBENCH_URL_CHARS,
+  MAX_CUSTOM_CONFIG_BYTES,
+} from "../../model/catalogDeploymentParams";
 import {
   buildHardwareDeployHrefV2,
   buildOverlayV2FromPdReport,
@@ -61,15 +69,13 @@ export function listWorkbenchModelPresets(): readonly WorkbenchModelPresetOption
   const challenge: WorkbenchModelPresetOption = {
     id: GLM52_CHALLENGE_ID,
     displayName: "GLM-5.2 (W8A8 实测基线包)",
-    badge: "78L · DSA+MoE",
-    numLayers: 78,
+    badge: `${GLM52_MODEL_SPEC.numLayers}L · ${classifyAttentionRecipe(GLM52_MODEL_SPEC)}+MoE`,
+    numLayers: GLM52_MODEL_SPEC.numLayers,
     isMoe: true,
     visionConfigOmitted: false,
   };
   const fromCatalog: WorkbenchModelPresetOption[] = catalog.map((m) => {
-    const firstAtt = m.spec.layers[0]?.attention.kind ?? "gqa";
-    const attTag =
-      firstAtt === "dsa" ? "DSA" : firstAtt === "mla" ? "MLA" : firstAtt === "linear_kda" ? "KDA" : "GQA";
+    const attTag = classifyAttentionRecipe(m.spec);
     const vlm = Boolean(m.spec.visionConfigOmitted);
     return {
       id: m.id,
@@ -333,6 +339,54 @@ export function computePeakWorkloadKvBlocks(report: WorkbenchDeploymentReport): 
     return sawPaged ? maxBlocks : blocksAtLength(slices[0]!.layout, tokens);
   };
   return report.jobs.reduce((sum, job) => sum + blocksForTokens(Math.max(1, job.input + job.output)), 0);
+}
+
+/** Pass the actual selected die and both solved pools, including explicit single-rank dimensions. */
+export function buildModelCatalogHref(
+  report: WorkbenchDeploymentReport,
+  options: {
+    readonly preserveParams?: URLSearchParams | undefined;
+    readonly selectedPool?: "prefill" | "decode" | undefined;
+    readonly selectedRank?: number | undefined;
+  } = {},
+): string {
+  const { model, effectiveConfig: c, primaryPlan, pdPlan } = report;
+  const next = new URLSearchParams({ catalog: "1", id: model.id });
+  const source = options.preserveParams;
+  const rawRank = source?.get("rank");
+  appendDeploymentParams(next, primaryPlan, pdPlan, {
+    selectedPool: options.selectedPool ?? (source?.get("pool") === "decode" ? "decode" : "prefill"),
+    selectedRank:
+      options.selectedRank ?? (rawRank && /^\d{1,4}$/.test(rawRank) ? Number(rawRank) : undefined),
+    weightRevision: c.weightRevision ?? model.weightRevision,
+    dynamicEplb: c.dynamicEplb,
+    useV2ModelRunner: c.useV2ModelRunner,
+    instanceCount: c.instanceCount,
+    connector: source?.get("connector") || c.kvConnector,
+    pdGatewayPolicy: c.pdGatewayPolicy,
+    pdGatewayApiReplicas: c.pdGatewayApiReplicas,
+    payloadGiBps: c.payloadGiBps,
+    blockers: c.exportBlockReasons,
+  });
+  copySafeWikiContextParams(next, source);
+  const layer = source?.get("layer");
+  if (layer && /^\d{1,5}$/.test(layer)) next.set("layer", layer);
+  if (model.id === "custom-hf-config") {
+    const raw = model.source.rawConfigJson ?? model.source.compactConfigJson;
+    const compact =
+      raw && new TextEncoder().encode(raw).byteLength <= MAX_CUSTOM_CONFIG_BYTES
+        ? serializeCustomModelForShareFast(raw)
+        : null;
+    if (compact?.ok) {
+      next.set("customModel", compact.compact);
+      next.set("name", model.displayName.trim().slice(0, 80));
+      if (`/model?${next}`.length > MAX_CATALOG_WORKBENCH_URL_CHARS) next.delete("name");
+      if (`/model?${next}`.length <= MAX_CATALOG_WORKBENCH_URL_CHARS) return `/model?${next}`;
+    }
+    // A missing custom payload is a blocked handoff, never a request for the default preset.
+    return "/model?catalog=1&id=custom-hf-config";
+  }
+  return `/model?${next}`;
 }
 
 export function buildNativeHardwareOverlayParams(

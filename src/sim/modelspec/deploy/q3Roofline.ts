@@ -1,12 +1,13 @@
 import { mlaSlotBytes, mlaSlotFormula } from "../analyze";
-import { layerVisitCount } from "../executionSchedule";
+import { cedRows } from "../deepseekV41";
+import { expectedExpertCoverage, layerVisitCount } from "../executionSchedule";
 import type { KvCacheDtype } from "../precisions";
 import { getWeightPrecisionSpec, isNativeFloat } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
 import { attnQDim, type LayerSpec, type ModelSpec } from "../types";
 import { decodeKvReadPerSeq } from "./decodeKvTraffic";
 import { getMoeInfo } from "./presetsGate";
-import type { WeightBreakdownResult } from "./q1Weights";
+import { computeLinearScaleBytes, type WeightBreakdownResult } from "./q1Weights";
 import type { PerRankKvAndStateResult } from "./q2Capacity";
 import { type AscendCalcCardSpec, MIB, type RooflineAnalysis, type WeightPrecision } from "./types";
 
@@ -67,6 +68,8 @@ export function computeRoofline(params: {
   const hasMla = kvState.localMlaLayerCount > 0;
   const hasCsa2 = kvState.localDsaLayerCount > 0;
   const hasKda = kvState.localLinearLayerCount > 0;
+  const recurrent = kvState.firstLinearAttn?.linearVariant === "gdn" ? "GDN" : "KDA";
+  const ced = a.isKvSource !== undefined ? cedRows(a, card.family === "A5") : null;
 
   const isStaticW8a8UnquantMoe = moe.isMoe && weightPrecision === "w8a8";
   const linearWBytes = weightInfo.effectiveLinearElemBytes;
@@ -145,8 +148,8 @@ export function computeRoofline(params: {
       : moe.numExperts
     : null;
 
-  // MoE router dilution: (DP × B × topK) / E_total rows per expert on average; touched experts process >= 1 row
-  const moeRouterDilutedRows = moe.isMoe ? (dpSize * decodeBatchSize * moe.topK) / moe.numExperts : null;
+  const globalTokens = dpSize * pcpSize * decodeBatchSize;
+  const moeRouterDilutedRows = moe.isMoe ? (globalTokens * moe.topK) / moe.numExperts : null;
   const decodeLinearMEff = moe.isMoe ? Math.max(1, moeRouterDilutedRows!) : decodeBatchSize;
 
   const decodeLinearIntensityFlopsPerByte = gemmArithmeticIntensity(
@@ -178,7 +181,13 @@ export function computeRoofline(params: {
 
   let decodeKvAttnIntensityFlopsPerByte: number;
   let attentionModeLabel: string;
-  if (hasMla) {
+  if (ced) {
+    // Global source attention, QK and AV over the same vector. The local
+    // window uses a different ABI, accounted separately in kvRead below.
+    const width = a.kvHeadDim ?? a.headDim;
+    decodeKvAttnIntensityFlopsPerByte = (4 * effectiveAttnQHeads * width) / ced.main;
+    attentionModeLabel = `CED 全局共享 KV（Top-${sparseTopK}）`;
+  } else if (hasMla) {
     // MLA Decode matrix absorption (mlapo): W_UK absorbed into Q, W_UV into O; all effective Q heads share 1 latent vector (kv_lora_rank + qk_rope_head_dim)
     const kvLora = a.kvLoraRank ?? 512;
     const qkRope = a.qkRopeHeadDim ?? 64;
@@ -186,7 +195,7 @@ export function computeRoofline(params: {
       (2 * effectiveAttnQHeads * (2 * kvLora + qkRope)) /
       mlaSlotBytes(a, kvElemBytes, undefined, params.kvCacheDtype);
     attentionModeLabel = hasCsa2
-      ? `CSA2 稀疏 MLA 吸收 (top-${sparseTopK})`
+      ? `${hasKda ? `${recurrent} 混合栈的 ` : ""}DSA 主 KV（Top-${sparseTopK}）`
       : `MLA 矩阵吸收 mlapo (${effectiveAttnQHeads} Q头共享单潜向量)`;
   } else if (hasKda && kvState.localFullAttnLayerCount === 0) {
     // Pure linear/KDA recurrent state update S_t = alpha * S_{t-1} + k_t v_t^T (read + write S in FP32)
@@ -195,12 +204,12 @@ export function computeRoofline(params: {
     decodeKvAttnIntensityFlopsPerByte = 4 / (2 * stateElem);
     attentionModeLabel = `${lin.linearVariant === "gdn" ? "GDN" : "KDA"} 纯线性递推态 (O(1))`;
   } else {
-    decodeKvAttnIntensityFlopsPerByte = (2 * gqaGroupSize) / kvElemBytes;
+    decodeKvAttnIntensityFlopsPerByte = (2 * gqaGroupSize) / (a.qsa ? 2 : kvElemBytes);
     attentionModeLabel = hasCsa2
       ? `CSA2 稀疏 GQA (top-${sparseTopK})`
       : hasKda
-        ? `${kvState.firstLinearAttn?.linearVariant === "gdn" ? "GDN" : "KDA"} + GQA 混合 (全注意组=${gqaGroupSize})`
-        : `GQA Decode KV (组=${gqaGroupSize})`;
+        ? `${recurrent} 混合栈的 ${a.qsa ? "QSA" : "GQA"} 主 KV（组=${gqaGroupSize}）`
+        : `${a.msa ? "MSA" : "GQA"} Decode KV (组=${gqaGroupSize})`;
   }
 
   const decodeKvAttnRegime =
@@ -226,37 +235,20 @@ export function computeRoofline(params: {
   });
   const decodeKvTrafficBytesPerStep = Math.round(decodeBatchSize * kvRead.totalBytes);
 
-  // Batch-level per-rank HBM weight traffic in one Decode step:
-  // For MoE, activeWeightBytesPerRank reflects a single global token's expected local experts,
-  // whereas a batch of N = dp * pcp * decodeBatchSize global tokens touches U(N) = 1 - (1 - topK/E)^N of local routed experts.
-  let decodeWeightTrafficBytesPerStep = weightInfo.activeWeightBytesPerRank;
-  if (moe.isMoe && moe.numExperts > 0 && moe.topK > 0) {
-    const wa = weightInfo.anatomy;
-    const routedBaseBytes = wa.routedExpertBytes;
-    if (routedBaseBytes > 0) {
-      const totalQuantPool =
-        routedBaseBytes + wa.eplbRedundantBytes + wa.attentionBytes + wa.denseMlpBytes + wa.sharedExpertBytes;
-      const routedScaleBytes =
-        totalQuantPool > 0 ? wa.quantScaleBytes * (routedBaseBytes / totalQuantPool) : 0;
-      const residentRoutedBytes = routedBaseBytes + routedScaleBytes;
-      const singleTokRoutedBytes = residentRoutedBytes * Math.min(1, moe.topK / moe.numExperts);
-      const nonRoutedActiveBytes = Math.max(0, weightInfo.activeWeightBytesPerRank - singleTokRoutedBytes);
-      const globalTokens = Math.max(1, dpSize) * Math.max(1, pcpSize) * Math.max(1, decodeBatchSize);
-      const touchedFrac = 1 - (1 - Math.min(1, moe.topK / moe.numExperts)) ** globalTokens;
-      decodeWeightTrafficBytesPerStep = Math.round(nonRoutedActiveBytes + residentRoutedBytes * touchedFrac);
-    }
+  // A tied tensor has one resident copy but two accesses: input lookup and
+  // final vocabulary projection. Bound the lookup by B distinct local rows.
+  const { embedding, outputBytes, layers } = weightInfo.decodeWeights;
+  const lookupParams = Math.min(decodeBatchSize, Math.ceil(spec.vocab / tpSize)) * spec.hidden;
+  const lookupBytes = embedding
+    ? lookupParams * embedding.elemBytes + computeLinearScaleBytes(lookupParams, spec.hidden, embedding)
+    : 0;
+  let weightRead = lookupBytes + outputBytes;
+  for (const { index, alwaysBytes, routedBytes } of layers) {
+    const m = spec.layers[index]!.mlp;
+    const coverage = m.kind === "moe" ? expectedExpertCoverage(m.topK, m.numExperts, globalTokens) : 0;
+    weightRead += layerVisitCount(spec, index) * (alwaysBytes + routedBytes * coverage);
   }
-  // Shared looped weights are re-read once per visit; only the stage's own layers count.
-  const weightStageLayers = params.stageLayers ?? spec.layers;
-  const weightVisitMultiplier =
-    weightStageLayers.length > 0
-      ? weightStageLayers.reduce((n, l) => n + layerVisitCount(spec, l.index), 0) / weightStageLayers.length
-      : 1;
-  if (weightVisitMultiplier > 1) {
-    const embedBytes = weightInfo.anatomy.embedLmHeadBytes;
-    const layerWeightTraffic = Math.max(0, decodeWeightTrafficBytesPerStep - embedBytes);
-    decodeWeightTrafficBytesPerStep = Math.round(embedBytes + layerWeightTraffic * weightVisitMultiplier);
-  }
+  const decodeWeightTrafficBytesPerStep = Math.round(weightRead);
 
   const prefillAchievedTflops = Math.min(
     linearPeakTflops,
@@ -278,32 +270,37 @@ export function computeRoofline(params: {
       ? `分阶段有效脊点：Prefill 注意力/稠密线性层 I_ridge = ${linearPeakTflops} T / ${(card.hbmBandwidthGBs / 1000).toFixed(2)} TB/s = ${prefillRidgePointFlopsPerByte.toFixed(1)} FLOP/B（${linearPrecisionLabel}）；Decode MoE 专家 I_ridge = ${peakComputeTflops} T / ${(card.hbmBandwidthGBs / 1000).toFixed(2)} TB/s = ${ridgePointFlopsPerByte.toFixed(1)} FLOP/B（BF16/FP16 Cube）。`
       : `硬件脊点 I_ridge = ${peakComputeTflops} T / ${(card.hbmBandwidthGBs / 1000).toFixed(2)} TB/s = ${ridgePointFlopsPerByte.toFixed(1)} FLOP/B（${computePrecisionLabel}）。`,
   ];
-  if (hasMla) {
+  if (ced) {
     notes.push(
-      `MLA Decode 矩阵吸收（mlapo）：${safeDcp > 1 ? `DCP=${safeDcp} 沿头维 all_gather Q 后单卡以 ${effectiveAttnQHeads} 个 Q 头` : `单卡 ${localNumHeads} 个 Q 头`}共用 1 份潜向量 ${mlaSlotFormula(a, kvElemBytes, params.kvCacheDtype)}，注意力算术强度跃升至 ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B（远高于 GQA 的 4–8 FLOP/B）；${safeDcp > 1 ? `已启用 DCP=${safeDcp} 沿序列轴切分潜向量 KV。` : `注意 TP=${tpSize} 无法切分单潜向量头，每卡均持完整潜向量副本，开启 DCP>1 可减半读取。`}`,
+      `CED 跨层共享 ${a.kvHeadDim ?? a.headDim} 维 K/V，位置通道已包含在向量内。${card.family} 全局主 KV 每行 ${ced.main} B，索引每行 ${ced.index} B，局部滑窗每行 ${ced.swa} B。全局主 KV 的计算强度为 ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B。`,
     );
-  } else {
+  } else if (hasMla) {
     notes.push(
-      `GQA Decode KV 读取强度锁定在 2 × (${effectiveAttnQHeads}/${localKvHeads}) / ${kvElemBytes}B = ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B${safeDcp > 1 ? `（DCP=${safeDcp} 沿头维 all_gather Q 将单卡历史注意力 Q 头从 ${localNumHeads} 扩至 ${effectiveAttnQHeads}）` : tpSize > a.numKvHeads ? `（TP=${tpSize} > KV头=${a.numKvHeads} 触发 KV 头复制，单卡有效分组从 ${a.numHeads / Math.max(1, a.numKvHeads)} 降至 ${gqaGroupSize}）` : ""}，不随并发数 B 增长。`,
+      `MLA 矩阵吸收时，${effectiveAttnQHeads} 个 Q 头共用潜向量 ${mlaSlotFormula(a, kvElemBytes, params.kvCacheDtype)}，主 KV 计算强度为 ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B。${safeDcp > 1 ? `DCP=${safeDcp} 沿序列轴切分历史。` : `TP=${tpSize} 时每卡保留完整潜向量。`}`,
+    );
+  } else if (kvState.localFullAttnLayerCount > 0) {
+    notes.push(
+      `GQA 主 KV 计算强度为 2 × (${effectiveAttnQHeads}/${localKvHeads}) / ${a.qsa ? 2 : kvElemBytes} B = ${decodeKvAttnIntensityFlopsPerByte.toFixed(1)} FLOP/B${safeDcp > 1 ? `（DCP=${safeDcp} 沿头维 all_gather Q 将单卡历史注意力 Q 头从 ${localNumHeads} 扩至 ${effectiveAttnQHeads}）` : tpSize > a.numKvHeads ? `（TP=${tpSize} > KV头=${a.numKvHeads} 触发 KV 头复制，单卡有效分组从 ${a.numHeads / Math.max(1, a.numKvHeads)} 降至 ${gqaGroupSize}）` : ""}，不随并发数 B 增长。`,
     );
   }
-  if (hasCsa2 && sparseTopK !== null) {
-    const denseTraffic = decodeBatchSize * decodeContextLen * kvState.perTokenMainKvBytes;
-    const savingsRatio = decodeKvTrafficBytesPerStep > 0 ? denseTraffic / decodeKvTrafficBytesPerStep : 1;
+  if (sparseTopK !== null) {
     notes.push(
-      `CSA2/DSA 稀疏读取：主 KV 每步读取上下文从 ${decodeContextLen} 骤降至 min(${decodeContextLen}, ${sparseTopK}) = ${effectiveDecodeContextLen}（叠加全长轻量索引器扫描后，综合带宽压缩约 ${savingsRatio.toFixed(1)}×）。`,
+      `稀疏层主 KV 读取预算为 Top-${sparseTopK}，保存容量仍按实际历史长度和窗口计算。本段每序列执行 ${kvRead.indexScans} 次索引扫描，约读 ${(kvRead.indexBytes / MIB).toFixed(2)} MiB 索引。`,
     );
   }
   if (hasKda) {
     notes.push(
-      `KDA 混合栈带宽特征：${kvState.localLinearLayerCount} 层线性注意力每步仅读写固定状态 S（单序列 ${(kvState.perSeqFixedLinearStateBytes / MIB).toFixed(2)} MiB，不随上下文长度增长），仅 ${kvState.localFullAttnLayerCount} 层全注意力按 ctx=${decodeContextLen} 扫分页 KV。`,
+      `${recurrent} 的 ${kvState.localLinearLayerCount} 层按序列读写定长状态，每步合计 ${(kvRead.stateBytes / MIB).toFixed(2)} MiB。${kvState.localFullAttnLayerCount ? `另有 ${kvState.localFullAttnLayerCount} 层按各自的注意力机制读取历史。` : ""}`,
     );
   }
   if (moe.isMoe && moeRouterDilutedRows !== null) {
     notes.push(
-      `MoE 路由稀释：单专家平均行数为 (DP=${dpSize} × B=${decodeBatchSize} × topK=${moe.topK}) / ${moe.numExperts} = ${moeRouterDilutedRows.toFixed(2)} 行（单卡本地 ${localExpertsPerRank} 个专家，活跃专家至少 1 行 → M_eff=${decodeLinearMEff.toFixed(2)}）。`,
+      `按均匀独立路由估算，DP × PCP × B = ${globalTokens} 个 token，每个专家平均处理 ${moeRouterDilutedRows.toFixed(2)} 行（本地最多 ${localExpertsPerRank} 个专家，M_eff=${decodeLinearMEff.toFixed(2)}）。`,
     );
   }
+  notes.push(
+    `按容量瓶颈 PP 段的单卡估算主干权重读取。输入词表按最多 ${decodeBatchSize} 行查表，输出词表按完整本地投影计，层权重和量化尺度按实际执行次数累计。未计缓存命中及草稿推理。`,
+  );
   if (weightPrecision === "fp8_block" && (card.family === "A2" || card.family === "A3")) {
     notes.push("注意：原生分块 FP8 在 A2/A3 上被反量化回 2 B BF16，不会获得 1 B 权重右移省带宽增益。");
   }

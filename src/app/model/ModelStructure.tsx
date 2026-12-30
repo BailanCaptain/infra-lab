@@ -12,11 +12,17 @@ import {
 import { fmtBytes, fmtCount, layerParams } from "../../sim/modelspec/analyze";
 import type { Model } from "../../sim/modelspec/catalog";
 import { type DeployPlanReport, GIB } from "../../sim/modelspec/deployCalculator";
-import { draftAdapterParams, resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
+import {
+  draftAdapterParams,
+  getCatalogDraftLabel,
+  getCatalogDraftLayerCount,
+  resolveCatalogLayerSpec,
+} from "../../sim/modelspec/draftWeights";
 import { buildLayerGraph, type LayerGraph, logicalOutput } from "../../sim/modelspec/graph";
 import { expertPlacement, rankLocation } from "../../sim/modelspec/placement";
 import { Architecture } from "./Architecture";
-import { DepthLegend, LayerNavigator } from "./LayerNavigator";
+import { buildNativeTeachingHref, NATIVE_MODEL_IDS } from "./experienceFrameLite";
+import { LayerNavigator } from "./LayerNavigator";
 import { ModelScene, Walkthrough } from "./LayerPlayer";
 import "./structure.css";
 
@@ -192,6 +198,7 @@ export function ModelStructure({
   expand,
   preserveParams,
   hideHeader = false,
+  disableTeaching = false,
 }: {
   m: Model;
   plan: DeployPlanReport;
@@ -203,6 +210,7 @@ export function ModelStructure({
   expand?: (() => void) | undefined;
   preserveParams?: URLSearchParams | undefined;
   hideHeader?: boolean | undefined;
+  disableTeaching?: boolean;
 }) {
   const { view, step, expert, layer } = focus;
   function show(view: number) {
@@ -381,32 +389,11 @@ export function ModelStructure({
     return { index: layer, total, active: activeCount };
   }, [layer, params.perLayer, resolvedLayer, spec]);
   const loc = useMemo(() => rankLocation(plan, rank), [plan, rank]);
-  const native =
-    m.id === "qwen3-30b-a3b"
-      ? "model=qwen3-8b&variant=30b-a3b"
-      : m.id === "qwen3-8b"
-        ? "model=qwen3-8b&variant=8b"
-        : m.id === "glm-5-3-flash"
-          ? "model=glm-5-3-flash"
-          : null;
-  const buildNativeBridgeHash = (targetView: "model" | "layer" | "arch" | "play") => {
-    const sp = new URLSearchParams(native ?? "");
-    const effectiveView = m.id === "glm-5-3-flash" && layer === 45 ? "layer" : targetView;
-    sp.set("view", effectiveView);
-    if (
-      m.id === "glm-5-3-flash" &&
-      effectiveView === "layer" &&
-      (layer === 0 || layer === 3 || layer === 4 || layer === 45)
-    ) {
-      sp.set("layer", String(layer));
-    }
-    const fromPage = preserveParams?.get("fromPage")?.trim();
-    if (fromPage) sp.set("fromPage", fromPage);
-    const fromAnchor = preserveParams?.get("fromAnchor")?.trim();
-    if (fromAnchor) sp.set("fromAnchor", fromAnchor);
-    return `#/model?${sp.toString()}`;
-  };
-  function pick(type: "op" | "layer" | "expert", n: number) {
+  const native = NATIVE_MODEL_IDS.has(m.id);
+  const buildNativeBridgeHash = (target: number) =>
+    `#${buildNativeTeachingHref(m, { layer, view: target }, preserveParams)}`;
+  const draftCount = getCatalogDraftLayerCount(spec);
+  function pick(type: "op" | "layer" | "expert", n: number, target = layer) {
     if (type === "layer") {
       setFocus({ view, layer: n, step: 0, expert: null });
     }
@@ -415,8 +402,8 @@ export function ModelStructure({
       else setStep(n);
     }
     if (type === "expert") {
-      choose(n);
-      const r = placement.rankFor?.(n);
+      setFocus({ layer: target, view, step: target === layer ? step : 0, expert: n });
+      const r = (target === layer ? placement : expertPlacement(plan, target)).rankFor?.(n);
       if (r !== undefined) select(r);
     }
   }
@@ -429,7 +416,7 @@ export function ModelStructure({
   const expertWidth = mlp.kind === "moe" ? (mlp.routedHidden ?? resolvedLayer.hidden) : 0;
   const layerConvTaps = attn.kind === "linear_kda" ? (attn.linearConvKernelDim ?? 4) : 0;
   return (
-    <div className="mx-workspace" ref={workspaceRef}>
+    <div className={view === 0 ? "mx-workspace xr-workspace" : "mx-workspace"} ref={workspaceRef}>
       <section className="mx-stage" aria-label="模型结构画布">
         {!hideHeader && (
           <div className="mx-rail">
@@ -467,18 +454,26 @@ export function ModelStructure({
             )}
           </div>
         )}
-        <LayerNavigator
-          spec={spec}
-          layer={layer}
-          choose={(n) => {
-            if (n !== layer) pick("layer", n);
-          }}
-        />
+        {view !== 0 && (
+          <LayerNavigator
+            spec={spec}
+            layer={layer}
+            choose={(n) => {
+              if (n !== layer) pick("layer", n);
+            }}
+          />
+        )}
         <div className="mx-viewport" data-view={view}>
           {view === 2 ? (
             <Architecture graph={graph} selected={active} choose={setStep} />
           ) : (
-            <Suspense fallback={<div className="mx-3d" />}>
+            <Suspense
+              fallback={
+                <div className="mx-3d">
+                  L{layer} · {resolvedLayer.tag} {graph.attention} · 本层 {fmtCount(stats.total)}
+                </div>
+              }
+            >
               {view === 3 ? (
                 <Walkthrough
                   key={layer}
@@ -501,6 +496,7 @@ export function ModelStructure({
                   pick={pick}
                   rank={rank}
                   expert={chosen}
+                  onClearExpert={() => choose(null)}
                   onSelectRank={(r) => {
                     choose(null);
                     select(r);
@@ -513,299 +509,272 @@ export function ModelStructure({
             </Suspense>
           )}
         </div>
-        <div className="mx-hint">
-          {view === 0 ? (
-            <>
-              <DepthLegend
-                spec={spec}
-                layer={layer}
-                choose={(n) => {
-                  if (n !== layer) pick("layer", n);
-                }}
-              />
-              <span>点层序谱系跳层 · 点剖面部件进算子 · 点物理卡切分片</span>
-            </>
-          ) : (
-            <>
-              <span>
-                {view === 2
-                  ? "Ⅰ 注意力与状态 → Ⅱ 前馈与残差（自上而下阅读）"
-                  : view === 3
-                    ? "左：输入激活 X · 中：并行 Rank 计算台 · 右：常驻 HBM 缓存"
-                    : "左栏 Ⅰ 注意力与状态 · 右栏 Ⅱ 前馈与残差 · 矩阵宽高按维度幂次等比缩放，权重占比条按线性比例"}{" "}
-                · T 为本步 token 数
-              </span>
-              {view === 3 && (
-                <a
-                  className="mx-teach-bridge"
-                  href={buildNativeBridgeHash("play")}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  去 3D 教学舞台看逐元素手算（Qwen3 / GLM-5.3）
-                  <ArrowUpRight />
-                </a>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-      <aside className="mx-info" aria-label="当前层与算子">
         {view !== 0 && (
-          <Operation graph={graph} step={active} totalLayers={spec.numLayers} onJump={jumpToStep} />
-        )}
-        <section className="mx-facts">
-          <div className="st-row">
-            <h2>
-              L{String(layer).padStart(2, "0")}
-              {resolvedLayer.tag && (
-                <em className="mx-draft-badge" data-testid="mx-draft-layer-badge">
-                  {spec.bundledDspark?.kind === "dfly" ? "DFLY 草稿层" : resolvedLayer.tag}
-                </em>
-              )}{" "}
-              <span>·</span> {graph.attention} / {kind}
-            </h2>
-            {view === 0 && (
-              <button type="button" className="st-text" onClick={() => show(1)}>
-                展开 <ChevronRight />
-              </button>
-            )}
-          </div>
-          <div className="mx-metrics">
-            <div>
-              本层参数<b>{fmtCount(stats.total)}</b>
-            </div>
-            <div>
-              每 token 激活<b>{fmtCount(stats.active)}</b>
-            </div>
-          </div>
-          {mlp.kind === "moe" && stats.total > 0 && (
-            <div className="mx-fraction" title="按逻辑参数估算，未计分片和量化">
-              <div>
-                <span style={{ width: `${activeRatio * 100}%` }} />
-              </div>
-              每 token 激活本层约 <b>{(activeRatio * 100).toFixed(2)}%</b> 的参数
-            </div>
-          )}
-          <dl className="mx-ports">
-            {attn.kind === "linear_kda" ? (
-              <>
-                <div>
-                  <dt>K 头 × 维度</dt>
-                  <dd>
-                    {nHeads} × {attn.linearKeyHeadDim ?? attn.headDim}
-                  </dd>
-                </div>
-                <div>
-                  <dt>V 头 × 维度</dt>
-                  <dd>
-                    {attn.linearNumValueHeads ?? attn.numHeads} × {attn.linearValueHeadDim ?? attn.headDim}
-                  </dd>
-                </div>
-                {layerConvTaps > 0 && (
-                  <div>
-                    <dt>短卷积核</dt>
-                    <dd>{layerConvTaps} 阶</dd>
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <div>
-                  <dt>查询头数</dt>
-                  <dd>{attn.numHeads}</dd>
-                </div>
-                {attn.kvLoraRank ? (
-                  <div>
-                    <dt>KV 低秩维度</dt>
-                    <dd>{attn.kvLoraRank}</dd>
-                  </div>
-                ) : (
-                  <div>
-                    <dt>KV 头数</dt>
-                    <dd>{attn.numKvHeads}</dd>
-                  </div>
-                )}
-              </>
-            )}
-            {mlp.kind === "moe" ? (
-              <div>
-                <dt>路由专家</dt>
-                <dd>
-                  {mlp.numExperts} 选 {mlp.topK}
-                </dd>
-              </div>
-            ) : (
-              <div>
-                <dt>前馈宽度</dt>
-                <dd>{mlp.intermediate}</dd>
-              </div>
-            )}
-          </dl>
-          <p>
-            {graph.stateBytesPerSeq > 0
-              ? `每序列递推与卷积状态 ${fmtBytes(graph.stateBytesPerSeq)}`
-              : `每 token 缓存 ${fmtBytes(graph.kvBytesPerToken)}（BF16，未分片）`}
-          </p>
-        </section>
-        {mlp.kind === "moe" && (
-          <section className="mx-place">
-            <div className="st-row">
-              <h3>专家放置</h3>
-              <button type="button" className="st-text" onClick={locate}>
-                {placement.reason || !range ? "查看当前 Rank" : "定位到硬件"}
-                <ChevronRight />
-              </button>
-            </div>
-            <div className="mx-ep">
-              <label>
-                专家 E
-                <input
-                  type="number"
-                  aria-label="专家编号"
-                  min={0}
-                  max={mlp.numExperts - 1}
-                  value={chosen ?? ""}
-                  placeholder={String(range?.start ?? 0)}
-                  onChange={(e) => {
-                    if (!e.target.value) {
-                      choose(null);
-                      return;
-                    }
-                    const n = e.target.valueAsNumber;
-                    if (Number.isInteger(n) && n >= 0 && n < mlp.numExperts) pick("expert", n);
-                  }}
-                />
-              </label>
-              <label className="st-rank-picker">
-                Rank {rank}
-                <input
-                  type="range"
-                  min={0}
-                  max={plan.fourQuestions.q2Capacity.currentTotalCards - 1}
-                  value={rank}
-                  onChange={(e) => {
-                    choose(null);
-                    select(+e.target.value);
-                  }}
-                />
-              </label>
-            </div>
-            {range && (
-              <div className="mx-ranges" title={`E${range.start} – E${range.end}`}>
-                <span
-                  style={{
-                    left: `${(100 * range.start) / mlp.numExperts}%`,
-                    width: `${(100 * (range.end - range.start + 1)) / mlp.numExperts}%`,
-                  }}
-                />
-                {chosen !== null && <b style={{ left: `${(100 * (chosen + 0.5)) / mlp.numExperts}%` }} />}
-              </div>
-            )}
-            {chosen !== null && (
-              <div className="mx-matrix-weights">
-                <div className="st-row">
-                  <strong>E{chosen}</strong>
-                  <code>{fmtCount(3 * expertWidth * mlp.moeIntermediate)} 参数</code>
-                </div>
-                <div>
-                  <span>Gate / Up</span>
-                  <code>
-                    {expertWidth} × {mlp.moeIntermediate}
-                  </code>
-                </div>
-                <div>
-                  <span>Down</span>
-                  <code>
-                    {mlp.moeIntermediate} × {expertWidth}
-                  </code>
-                </div>
-                <small>输入 × 输出，未做分片</small>
-              </div>
-            )}
-            {placement.reason ? (
-              <p>{placement.reason}</p>
-            ) : (
-              <p>
-                <b>
-                  R{rank}　{range ? `E${range.start} – E${range.end}` : "本层无分配"}
-                </b>
-                节点 {loc.node} · 物理卡 {loc.card}
-                {plan.card.diesPerPhysicalCard > 1 &&
-                  ` · ${plan.card.family === "310P" ? "Chip" : "Die"} ${loc.die}`}
-                。按 EP {plan.inputSummary.epWorldSize} 连续放置估算。
-              </p>
-            )}
-            {mlp.numExperts > 1024 && (
-              <p>
-                当前显示专家编号 {Math.floor((chosen ?? range?.start ?? 0) / 1024) * 1024} 起的最多 1024
-                个，输入编号可切换。
-              </p>
-            )}
-          </section>
-        )}
-        <section className="mx-summary">
-          <div className="st-row">
-            <h2>模型规格与配置</h2>
-            <a
-              href={
-                native
-                  ? buildNativeBridgeHash((["model", "layer", "arch", "play"] as const)[view] ?? "play")
-                  : buildNativeBridgeHash("play")
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              {native ? "教学详解" : "3D 教学手算舞台"}
-              <ArrowUpRight />
-            </a>
-          </div>
-          <p>
-            {spec.modelType} · {spec.numLayers} 层
-            {spec.numMtpLayers > 0 ? ` + ${spec.numMtpLayers} 草稿层` : ""}
-            {spec.visionConfigOmitted
-              ? plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
-                ? " · 含 ViT + EC-Cache"
-                : " · 仅文本主干"
-              : ""}
-            {m.url && (
-              <a href={m.url} target="_blank" rel="noreferrer">
-                配置 {m.origin.revision?.slice(0, 8)}
+          <div className="mx-hint">
+            <span>
+              {view === 2
+                ? "Ⅰ 注意力与状态 → Ⅱ 前馈与残差（自上而下阅读）"
+                : view === 3
+                  ? "左：输入激活 X · 中：并行 Rank 计算台 · 右：常驻 HBM 缓存"
+                  : "左栏 Ⅰ 注意力与状态 · 右栏 Ⅱ 前馈与残差 · 矩阵宽高按维度幂次等比缩放，权重占比条按线性比例"}{" "}
+              · T 为本步 token 数
+            </span>
+            {view === 3 && !disableTeaching && (
+              <a className="mx-teach-bridge" href={buildNativeBridgeHash(3)} target="_blank" rel="noreferrer">
+                去 3D 教学舞台看逐元素手算（Qwen3 / GLM-5.3）
                 <ArrowUpRight />
               </a>
             )}
-          </p>
-          <div className="mx-metrics">
-            {[
-              ["主干参数估算", fmtCount(m.backbone)],
-              ["激活参数估算", fmtCount(params.active)],
-              ["隐藏维度", spec.hidden],
-              ["配置上下文", spec.maxPosition],
-            ].map(([label, value]) => (
-              <div key={label}>
-                {label}
-                <b>{value}</b>
-              </div>
-            ))}
           </div>
-          {m.tables > 0 && spec.engram && (
+        )}
+      </section>
+      {view !== 0 && (
+        <aside className="mx-info" aria-label="当前层与算子">
+          <Operation graph={graph} step={active} totalLayers={spec.numLayers} onJump={jumpToStep} />
+          <section className="mx-facts">
+            <div className="st-row">
+              <h2>
+                L{String(layer).padStart(2, "0")}
+                {resolvedLayer.tag && (
+                  <em className="mx-draft-badge" data-testid="mx-draft-layer-badge">
+                    {spec.bundledDspark?.kind === "dfly" ? "DFLY 草稿层" : resolvedLayer.tag}
+                  </em>
+                )}{" "}
+                <span>·</span> {graph.attention} / {kind}
+              </h2>
+            </div>
+            <div className="mx-metrics">
+              <div>
+                本层参数<b>{fmtCount(stats.total)}</b>
+              </div>
+              <div>
+                每 token 激活<b>{fmtCount(stats.active)}</b>
+              </div>
+            </div>
+            {mlp.kind === "moe" && stats.total > 0 && (
+              <div className="mx-fraction" title="按逻辑参数估算，未计分片和量化">
+                <div>
+                  <span style={{ width: `${activeRatio * 100}%` }} />
+                </div>
+                每 token 激活本层约 <b>{(activeRatio * 100).toFixed(2)}%</b> 的参数
+              </div>
+            )}
+            <dl className="mx-ports">
+              {attn.kind === "linear_kda" ? (
+                <>
+                  <div>
+                    <dt>K 头 × 维度</dt>
+                    <dd>
+                      {nHeads} × {attn.linearKeyHeadDim ?? attn.headDim}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>V 头 × 维度</dt>
+                    <dd>
+                      {attn.linearNumValueHeads ?? attn.numHeads} × {attn.linearValueHeadDim ?? attn.headDim}
+                    </dd>
+                  </div>
+                  {layerConvTaps > 0 && (
+                    <div>
+                      <dt>短卷积核</dt>
+                      <dd>{layerConvTaps} 阶</dd>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div>
+                    <dt>查询头数</dt>
+                    <dd>{attn.numHeads}</dd>
+                  </div>
+                  {attn.kvLoraRank ? (
+                    <div>
+                      <dt>KV 低秩维度</dt>
+                      <dd>{attn.kvLoraRank}</dd>
+                    </div>
+                  ) : (
+                    <div>
+                      <dt>KV 头数</dt>
+                      <dd>{attn.numKvHeads}</dd>
+                    </div>
+                  )}
+                </>
+              )}
+              {mlp.kind === "moe" ? (
+                <div>
+                  <dt>路由专家</dt>
+                  <dd>
+                    {mlp.numExperts} 选 {mlp.topK}
+                  </dd>
+                </div>
+              ) : (
+                <div>
+                  <dt>前馈宽度</dt>
+                  <dd>{mlp.intermediate}</dd>
+                </div>
+              )}
+            </dl>
             <p>
-              另有 {fmtCount(m.tables)} 个 {spec.engram.kind === "ple" ? "PLE" : "Engram"} 查表参数，挂接在{" "}
-              {spec.engram.layerIds.map((i) => `L${i}`).join("、")}。按每项 {spec.engram.dtypeBytes}{" "}
-              字节，单份约 {((m.tables * spec.engram.dtypeBytes) / 2 ** 30).toFixed(2)}{" "}
-              GiB，实际占用取决于表精度和共享方式。
+              {graph.stateBytesPerSeq > 0
+                ? `每序列递推与卷积状态 ${fmtBytes(graph.stateBytesPerSeq)}`
+                : attn.slidingWindow
+                  ? `滑窗上限 ${attn.slidingWindow} token · 详见单层缓存槽`
+                  : `每 token 缓存 ${fmtBytes(graph.kvBytesPerToken)}（BF16，未分片）`}
             </p>
+          </section>
+          {mlp.kind === "moe" && (
+            <section className="mx-place">
+              <div className="st-row">
+                <h3>专家放置</h3>
+                <button type="button" className="st-text" onClick={locate}>
+                  {placement.reason || !range ? "查看当前 Rank" : "定位到硬件"}
+                  <ChevronRight />
+                </button>
+              </div>
+              <div className="mx-ep">
+                <label>
+                  专家 E
+                  <input
+                    type="number"
+                    aria-label="专家编号"
+                    min={0}
+                    max={mlp.numExperts - 1}
+                    value={chosen ?? ""}
+                    placeholder={String(range?.start ?? 0)}
+                    onChange={(e) => {
+                      if (!e.target.value) {
+                        choose(null);
+                        return;
+                      }
+                      const n = e.target.valueAsNumber;
+                      if (Number.isInteger(n) && n >= 0 && n < mlp.numExperts) pick("expert", n);
+                    }}
+                  />
+                </label>
+                <label className="st-rank-picker">
+                  Rank {rank}
+                  <input
+                    type="range"
+                    min={0}
+                    max={plan.fourQuestions.q2Capacity.currentTotalCards - 1}
+                    value={rank}
+                    onChange={(e) => {
+                      choose(null);
+                      select(+e.target.value);
+                    }}
+                  />
+                </label>
+              </div>
+              {range && (
+                <div className="mx-ranges" title={`E${range.start} – E${range.end}`}>
+                  <span
+                    style={{
+                      left: `${(100 * range.start) / mlp.numExperts}%`,
+                      width: `${(100 * (range.end - range.start + 1)) / mlp.numExperts}%`,
+                    }}
+                  />
+                  {chosen !== null && <b style={{ left: `${(100 * (chosen + 0.5)) / mlp.numExperts}%` }} />}
+                </div>
+              )}
+              {chosen !== null && (
+                <div className="mx-matrix-weights">
+                  <div className="st-row">
+                    <strong>E{chosen}</strong>
+                    <code>{fmtCount(3 * expertWidth * mlp.moeIntermediate)} 参数</code>
+                  </div>
+                  <div>
+                    <span>Gate / Up</span>
+                    <code>
+                      {expertWidth} × {mlp.moeIntermediate}
+                    </code>
+                  </div>
+                  <div>
+                    <span>Down</span>
+                    <code>
+                      {mlp.moeIntermediate} × {expertWidth}
+                    </code>
+                  </div>
+                  <small>输入 × 输出，未做分片</small>
+                </div>
+              )}
+              {placement.reason ? (
+                <p>{placement.reason}</p>
+              ) : (
+                <p>
+                  <b>
+                    R{rank}　{range ? `E${range.start} – E${range.end}` : "本层无分配"}
+                  </b>
+                  节点 {loc.node} · 物理卡 {loc.card}
+                  {plan.card.diesPerPhysicalCard > 1 &&
+                    ` · ${plan.card.family === "310P" ? "Chip" : "Die"} ${loc.die}`}
+                  。按 EP {plan.inputSummary.epWorldSize} 连续放置估算。
+                </p>
+              )}
+              {mlp.numExperts > 1024 && (
+                <p>
+                  当前显示专家编号 {Math.floor((chosen ?? range?.start ?? 0) / 1024) * 1024} 起的最多 1024
+                  个，输入编号可切换。
+                </p>
+              )}
+            </section>
           )}
-          <details className="mx-raw" onToggle={(e) => setRawOpen(e.currentTarget.open)}>
-            <summary>查看配置字段与估算范围</summary>
+          <section className="mx-summary">
+            <div className="st-row">
+              <h2>模型规格与配置</h2>
+              {!disableTeaching && (
+                <a href={buildNativeBridgeHash(native ? view : 3)} target="_blank" rel="noreferrer">
+                  {native ? "教学详解" : "代表架构 3D 教学"}
+                  <ArrowUpRight />
+                </a>
+              )}
+            </div>
             <p>
-              图中按逻辑算子展开主干。主干参数量不含独立草稿层和视觉分支。Engram、跨层缓存与稀疏层按配置能确定的部分标注。
+              {spec.modelType} · {spec.numLayers} 层
+              {draftCount > 0 && ` + ${getCatalogDraftLabel(spec)} ×${draftCount} 草稿层`}
+              {spec.visionConfigOmitted
+                ? plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
+                  ? " · 含 ViT + EC-Cache"
+                  : " · 仅文本主干"
+                : ""}
+              {m.url && (
+                <a href={m.url} target="_blank" rel="noreferrer">
+                  配置 {m.origin.revision?.slice(0, 8)}
+                  <ArrowUpRight />
+                </a>
+              )}
             </p>
-            {spec.unrecognized.length > 0 && <p>未参与解析的字段　{spec.unrecognized.join("、")}</p>}
-            {rawOpen && <pre>{rawJson}</pre>}
-          </details>
-        </section>
-      </aside>
+            <div className="mx-metrics">
+              {[
+                ["主干参数估算", fmtCount(m.backbone)],
+                ["激活参数估算", fmtCount(params.active)],
+                ["隐藏维度", spec.hidden],
+                ["配置上下文", spec.maxPosition],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  {label}
+                  <b>{value}</b>
+                </div>
+              ))}
+            </div>
+            {m.tables > 0 && spec.engram && (
+              <p>
+                另有 {fmtCount(m.tables)} 个 {spec.engram.kind === "ple" ? "PLE" : "Engram"} 查表参数，挂接在{" "}
+                {spec.engram.layerIds.map((i) => `L${i}`).join("、")}。按每项 {spec.engram.dtypeBytes}{" "}
+                字节，单份约 {((m.tables * spec.engram.dtypeBytes) / 2 ** 30).toFixed(2)}{" "}
+                GiB，实际占用取决于表精度和共享方式。
+              </p>
+            )}
+            <details className="mx-raw" onToggle={(e) => setRawOpen(e.currentTarget.open)}>
+              <summary>查看配置字段与估算范围</summary>
+              <p>
+                图中按逻辑算子展开主干。主干参数量不含独立草稿层和视觉分支。Engram、跨层缓存与稀疏层按配置能确定的部分标注。
+              </p>
+              {spec.unrecognized.length > 0 && <p>未参与解析的字段　{spec.unrecognized.join("、")}</p>}
+              {rawOpen && <pre>{rawJson}</pre>}
+            </details>
+          </section>
+        </aside>
+      )}
     </div>
   );
 }

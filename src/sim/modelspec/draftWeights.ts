@@ -124,13 +124,20 @@ export interface ResolvedCatalogLayer {
   readonly layer: LayerSpec;
   readonly hidden: number;
   readonly isDraft: boolean;
-  readonly draftKind: "mtp" | "dspark" | null;
+  readonly draftKind: "mtp" | "dspark" | "dfly" | null;
   readonly draftOffset: number;
   readonly tag: string | null;
 }
 
 export function getCatalogDraftLayerCount(spec: ModelSpec): number {
   return spec.bundledDspark?.numLayers ?? spec.numMtpLayers;
+}
+
+/** The runtime method "dspark" also serves DFLY. Display the checkpoint architecture. */
+export function getCatalogDraftLabel(spec: ModelSpec) {
+  if (!getCatalogDraftLayerCount(spec)) return null;
+  if (!spec.bundledDspark) return "MTP";
+  return spec.bundledDspark.kind === "dfly" ? "DFLY" : "DSpark";
 }
 
 /**
@@ -160,9 +167,9 @@ export function resolveCatalogLayerSpec(spec: ModelSpec, index: number): Resolve
       layer: { index, attention: ds.attention, mlp: ds.mlp },
       hidden: ds.hidden,
       isDraft: true,
-      draftKind: "dspark",
+      draftKind: ds.kind === "dfly" ? "dfly" : "dspark",
       draftOffset: offset,
-      tag: "DSpark 草稿层",
+      tag: `${getCatalogDraftLabel(spec)} 草稿层`,
     };
   }
   const mtp = mtpWeights(spec, offset);
@@ -183,23 +190,26 @@ export function resolveCatalogLayerSpec(spec: ModelSpec, index: number): Resolve
 export function draftAdapterParams(spec: ModelSpec, resolved: ResolvedCatalogLayer): ParamItem[] {
   if (!resolved.isDraft) return [];
   const items: ParamItem[] = [];
-  if (resolved.draftKind === "dspark" && spec.bundledDspark) {
+  if (spec.bundledDspark) {
     if (resolved.draftOffset === 0) {
       const heads = dsparkHeads(spec.bundledDspark, spec.hidden);
+      const dfly = resolved.draftKind === "dfly";
       if (heads.projectionParams > 0) {
         items.push({
-          id: "dspark_fc",
-          label: "dspark.fc_proj",
-          formula: "k · H × H_draft",
+          id: dfly ? "dfly_fc" : "dspark_fc",
+          label: dfly ? "dfly.mtp_fusion" : "dspark.fc_proj",
+          formula: dfly
+            ? `${spec.bundledDspark.dflyHiddenCorrection ? 7 : 2} · H × H_draft`
+            : "k · H × H_draft",
           count: heads.projectionParams,
           active: true,
         });
       }
       if (heads.normAndHeads > 0) {
         items.push({
-          id: "dspark_heads",
-          label: "dspark.{norms,heads}",
-          formula: "dspark_heads",
+          id: dfly ? "dfly_heads" : "dspark_heads",
+          label: dfly ? "dfly.{norms,heads}" : "dspark.{norms,heads}",
+          formula: dfly ? "dfly_heads" : "dspark_heads",
           count: heads.normAndHeads,
           active: true,
         });

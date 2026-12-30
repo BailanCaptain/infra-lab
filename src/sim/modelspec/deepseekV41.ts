@@ -1,5 +1,17 @@
 import { residualMixers, type Tensor } from "./layerTensors";
-import type { LayerSpec, QuantModuleRole } from "./types";
+import type { AttentionSpec, LayerSpec, QuantModuleRole } from "./types";
+
+/** V4.1 CED cache ABI (vllm-ascend models/deepseek_v41/cache_config.py L38–115).
+ * Row sizes before source compression, shared by logical storage and Decode traffic. */
+export function cedRows(a: AttentionSpec, a5: boolean) {
+  const width = a.kvHeadDim ?? a.kvLoraRank ?? 512;
+  const idx = a.indexHeadDim ?? 128;
+  return {
+    main: a5 ? Math.floor(width / 2) + Math.floor(width / 16) * 2 : width * 2,
+    index: a5 ? Math.floor(idx / 2) + Math.floor(idx / 32) : idx + 2,
+    swa: a5 ? width + Math.floor(width / 32) * 2 : width * 2,
+  };
+}
 
 /** Text attention, residual mixers and the learned part of the Engram path.
  * Tables and FFN/expert tensors are accounted separately. See

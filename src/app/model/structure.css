@@ -1,4 +1,5 @@
 @import "./tensors.css";
+@import "./xray.css";
 
 .st[data-active-tab="model"] .st-middle {
   grid-column: 2 / -1;

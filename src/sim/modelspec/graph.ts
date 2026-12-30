@@ -1,5 +1,11 @@
 import { kvBytesPerTokenLayer, layerParams, linearStateBytesPerSeqLayer, type ParamItem } from "./analyze";
-import { draftAdapterParams, getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
+import {
+  draftAdapterParams,
+  getCatalogDraftLabel,
+  getCatalogDraftLayerCount,
+  type ResolvedCatalogLayer,
+  resolveCatalogLayerSpec,
+} from "./draftWeights";
 import type { AttentionSpec, ModelSpec } from "./types";
 
 export function attentionName(a: AttentionSpec) {
@@ -83,18 +89,20 @@ export interface LayerGraph {
   index: number;
   attention: string;
   ops: readonly Operator[];
+  /** Structural row at 2 B/element, before window caps and hardware-specific packing. */
   kvBytesPerToken: number;
   stateBytesPerSeq: number;
   residualStreams: number;
   isDraft?: boolean;
-  draftKind?: "mtp" | "dspark" | null;
+  draftKind?: ResolvedCatalogLayer["draftKind"];
 }
 
-/** Operator graph of the logical text backbone or bundled MTP/DSpark draft layer, before TP or fusion. T is the number of new tokens. */
+/** Operator graph of the logical text backbone or bundled draft layer, before TP or fusion. T is the number of new tokens. */
 export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
   const resolved = resolveCatalogLayerSpec(spec, index);
   if (!resolved) throw new RangeError("层号超出模型主干与草稿层范围");
   const { layer, hidden: H, isDraft, draftKind, draftOffset } = resolved;
+  const draftLabel = getCatalogDraftLabel(spec);
   const { attention: a, mlp: m } = layer;
   const hidden = shape("T", H);
   const adapterParams = draftAdapterParams(spec, resolved);
@@ -138,7 +146,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
     "input",
     isDraft
       ? draftOffset === 0
-        ? `主干输出 + ${draftKind === "dspark" ? "DSpark" : "MTP"} 拼接`
+        ? `主干输出 + ${draftLabel} 拼接`
         : `L${index - 1} 草稿输出`
       : index === 0
         ? "Embedding"
@@ -147,7 +155,9 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
     residualShape,
     isDraft
       ? draftOffset === 0
-        ? `将主干最后一层 L${spec.numLayers - 1} 隐状态与目标 token 嵌入经 eh_proj / 投影适配后送入独立 ${draftKind === "dspark" ? "DSpark" : "MTP"} 投机草稿层。`
+        ? draftKind === "dspark"
+          ? `将主干${spec.bundledDspark?.targetLayerIds?.length ? ` L${spec.bundledDspark.targetLayerIds.join("、L")}` : ""} 隐状态经投影适配后送入独立 DSpark 投机草稿层。`
+          : `将主干最后一层 L${spec.numLayers - 1} 隐状态与目标 token 嵌入经 eh_proj 投影适配后送入独立 ${draftLabel} 投机草稿层。`
         : `承接前一层草稿层 L${index - 1} 输出，继续预测下一步投机草稿 token。`
       : index === 0
         ? `词表 ${spec.vocab} 行，每个 token 查表得到 ${H} 个通道。` +
@@ -289,7 +299,10 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
       "kv_a_norm",
       "kn",
     );
-    const localOnly = a.v4?.ratio === 0 || (a.isKvSource === false && a.kvSourceLayer === undefined);
+    const localOnly =
+      a.v4?.ratio === 0 ||
+      (a.isKvSource === false && a.kvSourceLayer === undefined) ||
+      (a.kind === "mla" && !!a.slidingWindow);
     const sourceIndex = a.reusedIndexFrom ?? a.v41?.indexLayer;
     const reuseIndex = sourceIndex !== undefined && sourceIndex !== index;
     const sharedKvSource = a.kvSharedFrom ?? (a.isKvSource === false ? a.kvSourceLayer : undefined);
@@ -304,7 +317,7 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
           ? `来源 L${sharedKvSource}`
           : "历史 + 当前",
       localOnly
-        ? "本层只维护局部滑动窗口，不写入全局 KV。"
+        ? `本层只维护最近 ${a.slidingWindow} 个位置的滑动窗口，达到上限后不再增长。`
         : a.kvSharedFrom !== undefined
           ? `直接复用 L${a.kvSharedFrom} 的潜向量 KV 缓存，本层省略 kv_a 压缩投影。`
           : a.isKvSource === false

@@ -3,7 +3,7 @@ import type { RuleVersion } from "../../rules/types";
 import { analyzeParams } from "../analyze";
 import { conditionalMemory } from "../conditionalMemory";
 import { groupedHeadCount } from "../deepseekV41";
-import { dsparkHeads, mtpWeights } from "../draftWeights";
+import { dsparkHeads, getCatalogDraftLabel, mtpWeights } from "../draftWeights";
 import { routedFractions } from "../expertLayout";
 import { linearShards } from "../hybridCache";
 import { outputNormCount } from "../layerTensors";
@@ -51,6 +51,13 @@ export interface WeightBreakdownResult {
   residentScaleBytes: number;
   activeScaleBytes: number;
   activeWeightBytesPerRank: number;
+  /** Target-only reads on this PP stage. Kept separate from physical residency
+   * and from the structural active-weight counter used by other reports. */
+  decodeWeights: {
+    embedding: ModuleQuantProfile | null;
+    outputBytes: number;
+    layers: { index: number; alwaysBytes: number; routedBytes: number }[];
+  };
   effectiveWeightPrecision: string;
   effectiveLinearElemBytes: number;
   /** Native-float tier that runs the plan's GEMMs on A5 when it comes from a
@@ -437,6 +444,8 @@ export function computeWeightsPerRank(params: {
     residentScaleBytes: number;
     activeScaleBytes: number;
     activeQuantWeightBytes: number;
+    activeRoutedBytes: number;
+    routedReadBytes: number;
     unquantLinearNzBytes: number;
     attentionBytes: number;
     denseMlpBytes: number;
@@ -490,6 +499,8 @@ export function computeWeightsPerRank(params: {
     if (ple) normRouterParams += ((ple.size + 2 * ple.heads) * 8) / floatElemBytes;
     let quantWeightBytes = 0;
     let activeQuantWeightBytes = 0;
+    let activeRoutedBytes = 0;
+    let routedReadBytes = 0;
     let nonQuantLinearBytes = 0;
     let activeNonQuantLinearBytes = 0;
     let unquantLinearNzBytes = 0;
@@ -618,24 +629,22 @@ export function computeWeightsPerRank(params: {
         const aParams = activeRoutedParams * fraction;
         const wBytes = rParams * profile.elemBytes;
         const awBytes = aParams * profile.elemBytes;
+        // Only the expert bank is sampled. Routed-space adapters, routers and
+        // shared experts are read every visit, even when k/E is small.
+        const scale = (count: number, slots: number) =>
+          computeMoeExpertScaleBytes(count, slots, localMoeI * gateUp, routedHidden * down, profile);
+        const activeScale = scale(aParams, activeLocalExperts);
+        const residentScale = scale(rParams, totalLocalSlots);
+        activeRoutedBytes += awBytes + activeScale;
+        routedReadBytes +=
+          bParams * profile.elemBytes +
+          (redundantLocalExperts ? scale(bParams, baseLocalExperts) : residentScale);
         if (profile.isQuantized) {
           hasAnyQuantizedWeight = true;
           quantWeightBytes += wBytes;
           activeQuantWeightBytes += awBytes;
-          residentScaleBytes += computeMoeExpertScaleBytes(
-            rParams,
-            totalLocalSlots,
-            localMoeI * gateUp,
-            routedHidden * down,
-            profile,
-          );
-          activeScaleBytes += computeMoeExpertScaleBytes(
-            aParams,
-            activeLocalExperts,
-            localMoeI * gateUp,
-            routedHidden * down,
-            profile,
-          );
+          residentScaleBytes += residentScale;
+          activeScaleBytes += activeScale;
           mxExtraScaleBytes += rParams * profile.mxScaleElemBytes;
         } else {
           nonQuantLinearBytes += wBytes;
@@ -749,6 +758,8 @@ export function computeWeightsPerRank(params: {
       residentScaleBytes,
       activeScaleBytes,
       activeQuantWeightBytes,
+      activeRoutedBytes,
+      routedReadBytes,
       unquantLinearNzBytes,
       attentionBytes,
       denseMlpBytes,
@@ -812,13 +823,13 @@ export function computeWeightsPerRank(params: {
     return prof;
   };
   let embedLmHeadRaw = 0;
-  const addVocabTensor = (role: "embed_tokens" | "lm_head", outCh: number): void => {
+  const addVocabTensor = (role: "embed_tokens" | "lm_head", outCh: number) => {
     const prof = resolveTopLevelProfile(role);
     const wBytes = embedParamsPerRank * prof.elemBytes;
     const anatBytes = embedParamsPerRank * prof.anatomyWeightElemBytes;
     embedLmHeadRaw += anatBytes;
+    const scBytes = computeLinearScaleBytes(embedParamsPerRank, outCh, prof);
     if (prof.isQuantized) {
-      const scBytes = computeLinearScaleBytes(embedParamsPerRank, outCh, prof);
       quantWeightBytes += wBytes;
       activeQuantWeightBytes += wBytes;
       residentScaleBytes += scBytes;
@@ -828,18 +839,14 @@ export function computeWeightsPerRank(params: {
       nonQuantBytes += wBytes;
       activeNonQuantBytes += wBytes;
     }
+    return { prof, bytes: wBytes + scBytes };
   };
-  if (activeStage.stageCount <= 1) {
-    addVocabTensor("embed_tokens", spec.hidden);
-    if (!spec.tieWordEmbeddings) {
-      addVocabTensor("lm_head", spec.vocab / tpSize);
-    }
-  } else {
-    if (isFirstStage) addVocabTensor("embed_tokens", spec.hidden);
-    if (isLastStage) {
-      addVocabTensor(spec.tieWordEmbeddings ? "embed_tokens" : "lm_head", spec.vocab / tpSize);
-    }
-  }
+  const inputVocab = isFirstStage ? addVocabTensor("embed_tokens", spec.hidden) : null;
+  const outputVocab = !isLastStage
+    ? null
+    : spec.tieWordEmbeddings && inputVocab
+      ? inputVocab
+      : addVocabTensor(spec.tieWordEmbeddings ? "embed_tokens" : "lm_head", spec.vocab / tpSize);
   const finalNormBytes =
     (outputNormCount(spec.layers[0]!, spec.hidden) + (spec.topLevelExtraParams ?? 0)) * floatElemBytes +
     4 * groupedHeadCount(spec.layers[0]!, spec.hidden);
@@ -1020,7 +1027,7 @@ export function computeWeightsPerRank(params: {
         .join(" + ");
       specDraftMeta = {
         mode: "bundled_dspark",
-        label: `一体打包 DSpark 草稿 ×${ds.numLayers} 层`,
+        label: `一体打包 ${getCatalogDraftLabel(spec)} 草稿 ×${ds.numLayers} 层`,
         layerCount: ds.numLayers,
         evidenceNote: `驻留 PP 末段：${ds.numLayers} 层草稿主干${headSummary ? ` + ${headSummary}` : ""}（${ds.sharesEmbedTokens && ds.sharesLmHead ? "共享主干 embed/lm_head" : "含独立词表投影"}）；${ds.sourceNote}`,
       };
@@ -1353,6 +1360,16 @@ export function computeWeightsPerRank(params: {
     residentScaleBytes: Math.round(residentScaleBytes),
     activeScaleBytes: Math.round(activeScaleBytes),
     activeWeightBytesPerRank,
+    decodeWeights: {
+      embedding: inputVocab?.prof ?? null,
+      outputBytes: (outputVocab?.bytes ?? 0) + stageFinalNormRaw,
+      layers: rankLayers.map((c, i) => ({
+        index: activeStage.layers[i]!.index,
+        alwaysBytes:
+          c.activeNonQuantBytes + c.activeQuantWeightBytes + c.activeScaleBytes - c.activeRoutedBytes,
+        routedBytes: c.routedReadBytes,
+      })),
+    },
     effectiveWeightPrecision,
     effectiveLinearElemBytes: mapNative ? nativeProfile(mapNative).elemBytes : quantElemBytes,
     ...(mapNative ? { gemmNativeFloat: mapNative } : {}),
