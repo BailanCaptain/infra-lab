@@ -1,69 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 718" width="860" height="718" role="img" aria-label="Engram 条件记忆开启主机卸载（未开时驻留显存）与跨实例共享池的两级物理存储立体拆解剖面图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 596" width="880" height="596" role="img" aria-label="Engram 条件记忆开启主机卸载（未开时驻留显存）与跨实例共享池的两级物理存储立体拆解剖面图" font-family="var(--font-sans)">
   <title>Engram 条件记忆开启主机卸载（cpu_offload=True）与跨实例共享池（v0.34.0 / main）的两级物理存储拆解</title>
-  <desc>关联源码符号：AscendParallelEngramEmbedding, AscendEngram, forward, HostUvaBuffer</desc>
+  <desc>开启 cpu_offload=True 时将低频只读 Engram 大表移出 HBM 存入宿主机内存，v0.34.0 起亦支持独立 Owner 跨实例共享池（shared_engram），由短词窗哈希点亮命中行后经本机 UVA / A3 全局地址或 A2/A5 跨机拉取按行直读，卡上分组反量化并经轻量门控加回残差流，腾出昂贵 HBM 专供主干权重与长文 KV。关联源码符号：AscendParallelEngramEmbedding, AscendEngram, forward, HostUvaBuffer</desc>
 
-  <image href="./wiki-illustrations/engram-dram-cutaway.webp" x="140" y="145" width="580" height="429" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/engram-dram-cutaway.webp" x="150" y="82" width="580" height="429" preserveAspectRatio="xMidYMid meet"/>
 
-  <line x1="254" y1="114" x2="254" y2="294" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="254" cy="294" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="254" cy="294" r="2.5" fill="#4c65b6"/>
+  <!-- 顶部三路正交引线 -->
+  <line x1="264" y1="66" x2="264" y2="231" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="264" cy="231" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="264" cy="231" r="2.5" fill="#3658d8"/>
 
-  <line x1="408" y1="114" x2="408" y2="250" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="408" cy="250" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="408" cy="250" r="2.5" fill="#087f73"/>
+  <line x1="400" y1="66" x2="400" y2="159" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="400" cy="159" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="400" cy="159" r="2.5" fill="#08786f"/>
 
-  <path d="M 620 114 V 136 H 460 V 356" fill="none" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="460" cy="356" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="460" cy="356" r="2.5" fill="#087f73"/>
+  <path d="M 630 66 V 74 H 470 V 293" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="470" cy="293" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="470" cy="293" r="2.5" fill="#08786f"/>
 
-  <path d="M 380 610 V 586 H 624 V 434" fill="none" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="624" cy="434" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="624" cy="434" r="2.5" fill="#c78300"/>
+  <!-- 底部两路正交引线（左->550，右->634，零交叉） -->
+  <path d="M 380 524 V 516 H 550 V 411" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="550" cy="411" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="550" cy="411" r="2.5" fill="#08786f"/>
 
-  <line x1="540" y1="610" x2="540" y2="474" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="540" cy="474" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="540" cy="474" r="2.5" fill="#087f73"/>
+  <line x1="634" y1="524" x2="634" y2="371" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="634" cy="371" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="634" cy="371" r="2.5" fill="#965600"/>
 
+  <!-- 顶部三栏精简直标 -->
   <g id="callout-host-vault">
-    <circle cx="23" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="23" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">宿主机内存与共享池</text>
-    <text x="38" y="55" font-size="12.5" fill="#4d5652">主机卸载存大表（关闭则留显存）</text>
-    <text x="38" y="77" font-size="12.5" fill="#4d5652">同机副本经共享内存合为唯一底存</text>
-    <text x="38" y="99" font-size="12.5" fill="#3a4f93">v0.34.0 起新增跨实例远程共享池</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">宿主机内存与共享池</text>
+    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">卸载存大表，v0.34.0 增跨实例共享</text>
   </g>
 
   <g id="callout-sparse-hit">
-    <circle cx="303" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="303" cy="26" r="3.2" fill="#087f73"/>
-    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">相邻短词哈希点亮</text>
-    <text x="318" y="55" font-size="12.5" fill="#4d5652">按紧邻词元窗口算哈希定位命中行</text>
-    <text x="318" y="77" font-size="12.5" fill="#4d5652">遇图片占位用死标记截断防拼伪词</text>
-    <text x="318" y="99" font-size="12.5" fill="#065f56">只扩记忆容量，不增每步矩阵乘算量</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">相邻短词哈希点亮</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">算哈希定位命中行，不增主干矩阵乘</text>
   </g>
 
   <g id="callout-pinned-dma">
-    <circle cx="583" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="583" cy="26" r="3.2" fill="#087f73"/>
-    <text x="598" y="31" font-size="14" font-weight="700" fill="#17211f">按行直读（统一寻址与跨机拉取）</text>
-    <text x="598" y="55" font-size="12.5" fill="#4d5652">本机统一寻址与 A3 全局地址直读</text>
-    <text x="598" y="77" font-size="12.5" fill="#4d5652">A2/A5 跨机拉行，机内共享免跨副本交换</text>
-    <text x="598" y="99" font-size="12.5" fill="#065f56">数百 GiB 静置主机，每步只取命中行</text>
+    <circle cx="596" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="596" cy="24" r="3.2" fill="#08786f"/>
+    <text x="612" y="29" font-size="15.5" font-weight="700" fill="#111315">按行直读（UVA / 跨机拉取）</text>
+    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">本机 UVA / A3 直读，每步仅取命中行</text>
+  </g>
+
+  <!-- 底部两栏精简直标 -->
+  <g id="callout-gate-add">
+    <circle cx="22" cy="546" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="546" r="3.2" fill="#08786f"/>
+    <text x="38" y="551" font-size="15.5" font-weight="700" fill="#111315">分组反量化与门控融合（加回残差流）</text>
+    <text x="38" y="575" font-size="14.5" font-weight="400" fill="#4e555e">卡上反量化拼齐全部头，经轻量门控权重融回隐藏态</text>
   </g>
 
   <g id="callout-hbm-save">
-    <circle cx="23" cy="634" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="23" cy="634" r="3.2" fill="#c78300"/>
-    <text x="38" y="639" font-size="14" font-weight="700" fill="#17211f">腾出高带宽板载显存（专供主干权重与键值缓存）</text>
-    <text x="38" y="663" font-size="12.5" fill="#4d5652">低频随机读的只读大表移出显存，与动态键值缓存各司其职</text>
-    <text x="38" y="686" font-size="12.5" fill="#936300">昂贵的板载显存专供每步必算的主干权重与长文键值缓存</text>
-  </g>
-
-  <g id="callout-gate-add">
-    <circle cx="445" cy="634" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="445" cy="634" r="3.2" fill="#087f73"/>
-    <text x="460" y="639" font-size="14" font-weight="700" fill="#17211f">分组反量化与门控融合（加回残差流）</text>
-    <text x="460" y="663" font-size="12.5" fill="#4d5652">命中行在卡上反量化（8 位整型或微缩浮点）并拼齐全部头</text>
-    <text x="460" y="686" font-size="12.5" fill="#065f56">经轻量线性投影算出门控权重，按需融回当前层隐藏状态</text>
+    <circle cx="454" cy="546" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="454" cy="546" r="3.2" fill="#965600"/>
+    <text x="470" y="551" font-size="15.5" font-weight="700" fill="#111315">腾出高带宽显存（专供主干与 KV）</text>
+    <text x="470" y="575" font-size="14.5" font-weight="400" fill="#4e555e">低频只读大表移出 HBM，昂贵显存留给权重与长文 KV</text>
   </g>
 </svg>

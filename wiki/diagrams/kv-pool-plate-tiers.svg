@@ -1,80 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 672" width="900" height="672" role="img" aria-label="KV Pool 多级存储剖面立体拆解图：展示 NPU HBM、HOST DRAM 与 SHARED KV POOL（含 SSD 扩展层）之间的分级搬运与显存直传关系" font-family="var(--font-sans)">
-  <title>KV Pool 多级存储与跨实例共享池立体拆解：本地 NPU HBM 缓存热点前缀，HOST DRAM 承载本机内存与私有操作缓冲，SHARED KV POOL 将跨实例 DRAM 与 SSD 拼成统一外部前缀池，由 AscendStore 或上游 MooncakeStore 按内容指纹存取。</title>
-  <desc>AscendStoreConnector, SupportsHMA, MooncakeStoreConnector, get_num_new_matched_tokens</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 596" width="880" height="596" role="img" aria-label="KV Pool 多级存储剖面立体拆解图：展示 NPU HBM、HOST DRAM 与 SHARED KV POOL（含 SSD 扩展层）之间的分级搬运与显存直传关系" font-family="var(--font-sans)">
+  <title>KV Pool 多级存储与跨实例共享池立体拆解</title>
+  <desc>本地 NPU HBM 缓存热点前缀，HOST DRAM 承载本机贡献池段与按卡累加的私有操作缓冲，SHARED KV POOL 将跨实例 DRAM 与 SSD（上游默认暂存预算 1,280 MiB）拼成统一外部前缀池，由昇腾存储连接器仅补「池连续命中 − 本地命中」整段（MLA 跨卡存一份，GQA 按卡分存）。关联源码符号：AscendStoreConnector, SupportsHMA, MooncakeStoreConnector, get_num_new_matched_tokens</desc>
 
-  <!-- 紧裁透明底等距拆解剖面主图（1200x696 -> 740x429，无外层底框、直浮画布） -->
-  <image href="./wiki-illustrations/kv-pool-tiers-cutaway.webp" x="124" y="128" width="652" height="429" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/kv-pool-tiers-cutaway.webp" x="114" y="82" width="652" height="429" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 非交叉矢量引线与双环靶点 -->
-  <!-- 1 -> NPU HBM 顶部块阵 -->
-  <line x1="180" y1="114" x2="180" y2="210" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="180" cy="210" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="180" cy="210" r="2.5" fill="#4c65b6"/>
+  <!-- 顶部三路垂直引线 -->
+  <line x1="170" y1="66" x2="170" y2="164" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="170" cy="164" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="170" cy="164" r="2.5" fill="#3658d8"/>
 
-  <!-- 2 -> HOST DRAM 内存插槽 -->
-  <line x1="448" y1="114" x2="448" y2="246" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="448" cy="246" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="448" cy="246" r="2.5" fill="#087f73"/>
+  <line x1="438" y1="66" x2="438" y2="200" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="438" cy="200" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="438" cy="200" r="2.5" fill="#08786f"/>
 
-  <!-- 3 -> SHARED KV POOL 上排缓存机架（走 SHARED 字样左侧空隙，不遮位图标签） -->
-  <line x1="612" y1="114" x2="612" y2="368" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="612" cy="368" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="612" cy="368" r="2.5" fill="#c78300"/>
+  <line x1="602" y1="66" x2="602" y2="322" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="602" cy="322" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="602" cy="322" r="2.5" fill="#965600"/>
 
-  <!-- 4 -> NPU 与 HOST 之间的传输块通道（走左下空白区 L 型引线，零交叉） -->
-  <path d="M 206 558 V 230 H 276" fill="none" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="276" cy="230" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="276" cy="230" r="2.5" fill="#9a4b86"/>
+  <!-- 底部两路正交引线 -->
+  <path d="M 196 524 V 184 H 266" fill="none" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="266" cy="184" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="266" cy="184" r="2.5" fill="#8036a7"/>
 
-  <!-- 5 -> SHARED KV POOL 内部 SSD 盘位 -->
-  <line x1="576" y1="558" x2="576" y2="468" stroke="#b54237" stroke-width="1.6"/>
-  <circle cx="576" cy="468" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
-  <circle cx="576" cy="468" r="2.5" fill="#b54237"/>
+  <line x1="566" y1="524" x2="566" y2="422" stroke="#a63860" stroke-width="1.6"/>
+  <circle cx="566" cy="422" r="5.5" fill="#ffffff" stroke="#a63860" stroke-width="2"/>
+  <circle cx="566" cy="422" r="2.5" fill="#a63860"/>
 
-  <!-- 顶部开放式无边框矢量编号直标（标题 15px，说明 13.5px） -->
+  <!-- 顶部三栏精简直标 -->
   <g id="callout-hbm">
-    <circle cx="21" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="21" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="36" y="31" font-size="15" font-weight="700" fill="#17211f">设备显存（HBM）本地层</text>
-    <text x="36" y="56" font-size="13.5" fill="#4d5652">最快但容量最小，仅本实例可见</text>
-    <text x="36" y="79" font-size="13.5" fill="#4d5652">调度先查本地前缀缓存</text>
-    <text x="36" y="102" font-size="13.5" fill="#4c65b6">取回的外部块仍占本地块表</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">设备显存（HBM）本地层</text>
+    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">最快仅本实例可见，调度先查本地</text>
   </g>
 
   <g id="callout-dram">
-    <circle cx="317" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="317" cy="26" r="3.2" fill="#087f73"/>
-    <text x="332" y="31" font-size="15" font-weight="700" fill="#17211f">主机内存（DRAM）承载层</text>
-    <text x="332" y="56" font-size="13.5" fill="#4d5652">承载本机贡献的池段或私有缓冲</text>
-    <text x="332" y="79" font-size="13.5" fill="#4d5652">独立池仍须保留私有操作缓冲</text>
-    <text x="332" y="102" font-size="13.5" fill="#087f73">按计算卡累加，不随池外移归零</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#08786f"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">主机内存（DRAM）承载层</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">承本机池段与私有缓冲，按卡累加</text>
   </g>
 
   <g id="callout-pool">
-    <circle cx="611" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="611" cy="26" r="3.2" fill="#c78300"/>
-    <text x="626" y="31" font-size="15" font-weight="700" fill="#17211f">跨实例共享缓存池</text>
-    <text x="626" y="56" font-size="13.5" fill="#4d5652">多机同键共享，消除跨实例落空</text>
-    <text x="626" y="79" font-size="13.5" fill="#4d5652">只认写满整段，全中仍留 1 位自算</text>
-    <text x="626" y="102" font-size="13.5" fill="#4d5652">支持 Mooncake / Memcache / Yuanrong</text>
+    <circle cx="596" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="596" cy="24" r="3.2" fill="#965600"/>
+    <text x="612" y="29" font-size="15.5" font-weight="700" fill="#111315">跨实例共享缓存池</text>
+    <text x="612" y="53" font-size="14.5" font-weight="400" fill="#4e555e">多机共享满段，全中仍留 1 位自算</text>
   </g>
 
-  <!-- 底部开放式无边框矢量编号直标 -->
+  <!-- 底部两栏精简直标 -->
   <g id="callout-transfer">
-    <circle cx="27" cy="580" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="27" cy="580" r="3.2" fill="#9a4b86"/>
-    <text x="44" y="585" font-size="15" font-weight="700" fill="#17211f">已登记显存区间直传（昇腾存储连接器）</text>
-    <text x="44" y="611" font-size="14" fill="#4d5652">启动时登记缓存显存，查询只补「池连续命中 − 本地命中」整段</text>
-    <text x="44" y="636" font-size="14" fill="#4d5652">单头压缩（MLA）跨卡同键存一份；按头切分按卡分存</text>
-    <text x="44" y="660" font-size="13.5" fill="#9a4b86">代价：同步等待计入本步前向；换权重或改张量并行须清空</text>
+    <circle cx="22" cy="546" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="22" cy="546" r="3.2" fill="#8036a7"/>
+    <text x="38" y="551" font-size="15.5" font-weight="700" fill="#111315">已登记显存区间直传（昇腾存储连接器）</text>
+    <text x="38" y="575" font-size="14.5" font-weight="400" fill="#4e555e">仅补「池连续命中 − 本地」整段；MLA 存一份、GQA 按卡存</text>
   </g>
 
   <g id="callout-ssd">
-    <circle cx="479" cy="580" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
-    <circle cx="479" cy="580" r="3.2" fill="#b54237"/>
-    <text x="496" y="585" font-size="15" font-weight="700" fill="#17211f">固态盘（SSD）扩展层与暂存预算边界</text>
-    <text x="496" y="611" font-size="14" fill="#4d5652">固态盘扩充冷前缀容量，读取须经存储端主机暂存中转</text>
-    <text x="496" y="636" font-size="14" fill="#4d5652">上游默认暂存预算为 1,280 MiB</text>
-    <text x="496" y="660" font-size="13.5" fill="#b54237">昇腾存储按全局卡号建子目录，多服务须分设根目录</text>
+    <circle cx="454" cy="546" r="7.5" fill="#ffffff" stroke="#a63860" stroke-width="2.2"/>
+    <circle cx="454" cy="546" r="3.2" fill="#a63860"/>
+    <text x="470" y="551" font-size="15.5" font-weight="700" fill="#111315">固态盘（SSD）扩展与暂存预算边界</text>
+    <text x="470" y="575" font-size="14.5" font-weight="400" fill="#4e555e">扩冷前缀容量须主机暂存中转（上游默认 1,280 MiB）</text>
   </g>
 </svg>

@@ -2,7 +2,7 @@ mode: native-svg
 id: ascend-950-plate-cutaway
 caption: >-
   沿 L1、L0 和 UB 看两条片上通路。矩阵结果可直达向量缓冲，低比特权重则须按实际格式和分组尺度送入矩阵乘。
-size: [860, 684]
+size: [880, 602]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L41-L306
     symbols: [HardwareCapability, QuantizationBackendFamily]

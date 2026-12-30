@@ -2,7 +2,7 @@ mode: native-svg
 id: acl-graph-plate-tape-replay
 caption: >-
   小批解码时，主机逐个下发短任务可能让设备等下一条指令。捕获后可以一次提交整串任务，但要预留图内存并复用固定地址。图中距离和等待时间仅作示意。
-size: [900, 575]
+size: [880, 506]
 pins:
   - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1099-L1144'
     symbols: [capture_model, npugraph_memory_bytes]

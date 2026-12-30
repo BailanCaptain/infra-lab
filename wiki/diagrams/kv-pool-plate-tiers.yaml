@@ -2,7 +2,7 @@ mode: native-svg
 id: kv-pool-plate-tiers
 caption: >-
   NPU 显存保存活跃块。外部池可以使用主机内存和 SSD，私有传输缓冲另计。上游 MooncakeStore 读 SSD 时按存储端暂存预算分批。
-size: [900, 672]
+size: [880, 596]
 pins:
   - source: vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L158-L182
     symbols: [AscendStoreConnector, SupportsHMA]

@@ -1,75 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 690" width="900" height="690" role="img" aria-label="昇腾 950PR 与 950DT 封装及 Unified Bus 2.0 超节点对比立体剖面图：左侧为面向 Prefill 的 950PR 封装（HiBL 128 GB 内存栈与高密 Cube 阵列），中央为 Unified Bus 2.0 片上交换矩阵与 CCU / STARS 2.0 硬件调度卸载核，右侧为面向 Decode 的 950DT 封装（四栈高带宽 144 GB HiZQ 内存塔与宽总线通道）" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 602" width="880" height="602" role="img" aria-label="昇腾 950PR 与 950DT 封装及 Unified Bus 2.0 超节点对比立体剖面图：左侧 950PR 封装配备 128 GB HiBL 内存（1.6 TB/s）面向 Prefill，中央 Unified Bus 2.0 片上交换矩阵与 CCU / STARS 2.0 硬件调度卸载核统一承载 URMA 与 UB Memory，右侧 950DT 封装配备四栈 144 GB HiZQ 内存（4.0 TB/s）面向 Decode" font-family="var(--font-sans)">
   <title>Ascend 950PR / 950DT 封装分工与 Unified Bus 2.0 超节点立体剖面</title>
-  <desc>关联源码符号：HardwareProfile, HardwareCapability, CANN_MEGAMOE_MXFP, DYNAMIC_MX_QUANT_FUSION</desc>
+  <desc>对比 950PR（128 GB HiBL，1.6 TB/s，Prefill 高算力密度）与 950DT（144 GB 四栈 HiZQ，4.0 TB/s，BF16 脊点 121.5 FLOP/B，MXFP4 峰值 1946 TFLOPS），经 Unified Bus 2.0（18 口复用 UBoE/PCIe 不可叠加）及 STARS 2.0 / CCU 硬件卸载构成超节点互联。关联源码符号：HardwareProfile, HardwareCapability, CANN_MEGAMOE_MXFP, DYNAMIC_MX_QUANT_FUSION</desc>
 
-  <image href="./wiki-illustrations/ascend-950-pr-dt-ub-supernode-cutaway.webp" x="120" y="128" width="660" height="436" preserveAspectRatio="xMidYMid meet"/>
+  <image href="./wiki-illustrations/ascend-950-pr-dt-ub-supernode-cutaway.webp" x="110" y="82" width="660" height="436" preserveAspectRatio="xMidYMid meet"/>
 
-  <!-- 顶部引线 -->
-  <line x1="255" y1="114" x2="255" y2="195" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="255" cy="195" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="255" cy="195" r="2.5" fill="#4c65b6"/>
+  <!-- 顶部三路正交引线 -->
+  <line x1="245" y1="66" x2="245" y2="149" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="245" cy="149" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="245" cy="149" r="2.5" fill="#3658d8"/>
 
-  <line x1="468" y1="114" x2="468" y2="262" stroke="#9a4b86" stroke-width="1.6"/>
-  <circle cx="468" cy="262" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
-  <circle cx="468" cy="262" r="2.5" fill="#9a4b86"/>
+  <line x1="458" y1="66" x2="458" y2="216" stroke="#8036a7" stroke-width="1.6"/>
+  <circle cx="458" cy="216" r="5.5" fill="#ffffff" stroke="#8036a7" stroke-width="2"/>
+  <circle cx="458" cy="216" r="2.5" fill="#8036a7"/>
 
-  <line x1="600" y1="114" x2="600" y2="352" stroke="#c78300" stroke-width="1.6"/>
-  <circle cx="600" cy="352" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
-  <circle cx="600" cy="352" r="2.5" fill="#c78300"/>
+  <path d="M 650 66 V 74 H 590 V 306" fill="none" stroke="#965600" stroke-width="1.6"/>
+  <circle cx="590" cy="306" r="5.5" fill="#ffffff" stroke="#965600" stroke-width="2"/>
+  <circle cx="590" cy="306" r="2.5" fill="#965600"/>
 
-  <!-- 底部引线 -->
-  <line x1="388" y1="576" x2="388" y2="375" stroke="#087f73" stroke-width="1.6"/>
-  <circle cx="388" cy="375" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
-  <circle cx="388" cy="375" r="2.5" fill="#087f73"/>
+  <!-- 底部两路正交引线 -->
+  <line x1="378" y1="530" x2="378" y2="329" stroke="#08786f" stroke-width="1.6"/>
+  <circle cx="378" cy="329" r="5.5" fill="#ffffff" stroke="#08786f" stroke-width="2"/>
+  <circle cx="378" cy="329" r="2.5" fill="#08786f"/>
 
-  <line x1="685" y1="576" x2="685" y2="415" stroke="#4c65b6" stroke-width="1.6"/>
-  <circle cx="685" cy="415" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
-  <circle cx="685" cy="415" r="2.5" fill="#4c65b6"/>
+  <line x1="675" y1="530" x2="675" y2="369" stroke="#3658d8" stroke-width="1.6"/>
+  <circle cx="675" cy="369" r="5.5" fill="#ffffff" stroke="#3658d8" stroke-width="2"/>
+  <circle cx="675" cy="369" r="2.5" fill="#3658d8"/>
 
-  <!-- 顶部三栏直标 -->
+  <!-- 顶部三栏精简直标 -->
   <g id="callout-950pr">
-    <circle cx="22" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="22" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="38" y="31" font-size="14.5" font-weight="700" fill="#17211f">Ascend 950PR（Prefill · HiBL）</text>
-    <text x="38" y="55" font-size="13" fill="#4d5652">128 GB HiBL 内存（1.6 TB/s）</text>
-    <text x="38" y="78" font-size="13" fill="#4d5652">面向高算力密度的长提示词预填充</text>
-    <text x="38" y="101" font-size="13" fill="#3a4f93">支持矩阵独立核验，不继承 950DT</text>
+    <circle cx="22" cy="24" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="22" cy="24" r="3.2" fill="#3658d8"/>
+    <text x="38" y="29" font-size="15.5" font-weight="700" fill="#111315">Ascend 950PR（Prefill）</text>
+    <text x="38" y="53" font-size="14.5" font-weight="400" fill="#4e555e">128 GB HiBL（1.6 TB/s），独立核验</text>
   </g>
 
   <g id="callout-ub-switch">
-    <circle cx="314" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
-    <circle cx="314" cy="26" r="3.2" fill="#9a4b86"/>
-    <text x="330" y="31" font-size="14.5" font-weight="700" fill="#17211f">Unified Bus 2.0 超节点交换域</text>
-    <text x="330" y="55" font-size="13" fill="#4d5652">统一承载 <tspan font-family="var(--font-mono)" font-weight="700">URMA</tspan> 与 <tspan font-family="var(--font-mono)" font-weight="700">UB Memory</tspan></text>
-    <text x="330" y="78" font-size="13" fill="#4d5652">IO Die 片上直转不经本卡 DRAM</text>
-    <text x="330" y="101" font-size="13" fill="#7a3a6a">18 物理口复用 UBoE/PCIe 不可叠加</text>
+    <circle cx="308" cy="24" r="7.5" fill="#ffffff" stroke="#8036a7" stroke-width="2.2"/>
+    <circle cx="308" cy="24" r="3.2" fill="#8036a7"/>
+    <text x="324" y="29" font-size="15.5" font-weight="700" fill="#111315">Unified Bus 2.0 交换域</text>
+    <text x="324" y="53" font-size="14.5" font-weight="400" fill="#4e555e">载 URMA / UB Memory，18 口复用</text>
   </g>
 
   <g id="callout-cube-mx">
-    <circle cx="606" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
-    <circle cx="606" cy="26" r="3.2" fill="#c78300"/>
-    <text x="622" y="31" font-size="14.5" font-weight="700" fill="#17211f">Cube 阵列与微块低精度通路</text>
-    <text x="622" y="55" font-size="13" fill="#4d5652">原生支持 <tspan font-family="var(--font-mono)" font-weight="700">FP8 / MXFP8 / MXFP4</tspan></text>
-    <text x="622" y="78" font-size="13" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">DYNAMIC_MX_QUANT_FUSION</tspan> 融合</text>
-    <text x="622" y="101" font-size="13" fill="#936300">950DT 峰值达 1946 TFLOPS MXFP4</text>
+    <circle cx="584" cy="24" r="7.5" fill="#ffffff" stroke="#965600" stroke-width="2.2"/>
+    <circle cx="584" cy="24" r="3.2" fill="#965600"/>
+    <text x="600" y="29" font-size="15.5" font-weight="700" fill="#111315">Cube 微块低精度通路</text>
+    <text x="600" y="53" font-size="14.5" font-weight="400" fill="#4e555e">原生 FP8；DT MXFP4 达 1946 TFLOPS</text>
   </g>
 
-  <!-- 底部两栏直标 -->
+  <!-- 底部两栏精简直标 -->
   <g id="callout-stars-ccu">
-    <circle cx="24" cy="596" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
-    <circle cx="24" cy="596" r="3.2" fill="#087f73"/>
-    <text x="40" y="601" font-size="14.5" font-weight="700" fill="#17211f">STARS 2.0 硬件调度与 CCU 通信卸载引擎</text>
-    <text x="40" y="626" font-size="13" fill="#4d5652">STARS 沿 HSCB 直接派发任务流，压缩主机下发气泡</text>
-    <text x="40" y="650" font-size="13" fill="#4d5652">CCU 独立归约求和，不挤占 AI Vector 向量算力核</text>
-    <text x="40" y="674" font-size="13" fill="#065f56">仍受木桶慢卡 <tspan font-family="var(--font-mono)" font-weight="700">max(t₀, t₁)</tspan> 约束，无法消除负载不均</text>
+    <circle cx="22" cy="552" r="7.5" fill="#ffffff" stroke="#08786f" stroke-width="2.2"/>
+    <circle cx="22" cy="552" r="3.2" fill="#08786f"/>
+    <text x="38" y="557" font-size="15.5" font-weight="700" fill="#111315">STARS 2.0 调度与 CCU 通信卸载</text>
+    <text x="38" y="581" font-size="14.5" font-weight="400" fill="#4e555e">压下发气泡且不挤占 Vector；仍受慢卡 <tspan font-family="var(--font-mono)" font-weight="500">max(t0, t1)</tspan> 约束</text>
   </g>
 
   <g id="callout-950dt">
-    <circle cx="464" cy="596" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
-    <circle cx="464" cy="596" r="3.2" fill="#4c65b6"/>
-    <text x="480" y="601" font-size="14.5" font-weight="700" fill="#17211f">Ascend 950DT（Decode · 144 GB 四栈 HiZQ）</text>
-    <text x="480" y="626" font-size="13" fill="#4d5652">高堆叠 4 栈 HiZQ 内存将访存带宽推升至 4.0 TB/s</text>
-    <text x="480" y="650" font-size="13" fill="#4d5652">专为访存主导的大批 Decode 与长文 KV 吞吐打造</text>
-    <text x="480" y="674" font-size="13" fill="#3a4f93">BF16 脊点压低至 121.5 FLOP/B，加速瘦矩阵解码</text>
+    <circle cx="454" cy="552" r="7.5" fill="#ffffff" stroke="#3658d8" stroke-width="2.2"/>
+    <circle cx="454" cy="552" r="3.2" fill="#3658d8"/>
+    <text x="470" y="557" font-size="15.5" font-weight="700" fill="#111315">Ascend 950DT（Decode · 144 GB HiZQ）</text>
+    <text x="470" y="581" font-size="14.5" font-weight="400" fill="#4e555e">四栈 HiZQ 达 4.0 TB/s，BF16 脊点压低至 121.5 FLOP/B</text>
   </g>
 </svg>

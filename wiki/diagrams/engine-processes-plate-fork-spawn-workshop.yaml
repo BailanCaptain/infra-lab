@@ -2,7 +2,7 @@ mode: native-svg
 id: engine-processes-plate-fork-spawn-workshop
 caption: >-
   fork 让子进程继承父进程当时的内存状态，分叉后的改动互相独立。spawn 从新解释器启动，平台插件、补丁和配置需要在相应的子进程中初始化。CLI 未预设启动方法时选择 spawn。
-size: [900, 640]
+size: [880, 542]
 pins:
   - source: vllm@62d4bc3c:vllm/entrypoints/common/startup.py#L130-L149
     symbols: [VLLM_WORKER_MULTIPROC_METHOD]
