@@ -115,5 +115,5 @@
   <text x="731" y="613" text-anchor="middle" font-size="14.5" font-weight="600" fill="#111315">前端边界独立判定</text>
   <text x="731" y="634" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">仍由客户端模式决定</text>
 
-  <text x="30" y="672" font-size="14.5" font-weight="400" fill="#4e555e">单卡 vllm serve 占 2 进程（API + EngineCore 内置 Worker）；离线设 VLLM_ENABLE_V1_MULTIPROCESSING=0 缩为 1 进程</text>
+  <text x="30" y="672" font-size="14.5" font-weight="400" fill="#4e555e">单卡 serve 占 2 进程（API + EngineCore 含 Worker）；离线设 VLLM_ENABLE_V1_MULTIPROCESSING=0 为 1 进程</text>
 </svg>
