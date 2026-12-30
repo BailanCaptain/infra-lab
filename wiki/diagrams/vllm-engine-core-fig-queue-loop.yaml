@@ -2,7 +2,7 @@ mode: native-svg
 id: vllm-engine-core-fig-queue-loop
 caption: >-
   引擎在执行后先处理取消再更新。单段流水线开启异步调度时，队列容纳两批，可提前排一步。多组专家并行需要空闲组陪跑。
-size: [1160, 704]
+size: [880, 864]
 pins:
   - source: 'vllm@62d4bc3c:vllm/v1/engine/core.py#L708-L837'
     symbols:
