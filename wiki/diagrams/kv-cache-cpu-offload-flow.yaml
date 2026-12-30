@@ -2,7 +2,7 @@ mode: native-svg
 id: kv-cache-cpu-offload-flow
 caption: >-
   调度器为 A 生成保存任务，计算写完后才可复制到主机。所有参与的工作进程回报完成后，B 才能命中这份副本。B 借到空页后先挂起，搬回完成才恢复计算。
-size: [1160, 720]
+size: [880, 760]
 pins:
   - source: vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1359-L1414
     symbols: [get_num_new_matched_tokens]

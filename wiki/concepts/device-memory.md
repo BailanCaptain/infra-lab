@@ -126,7 +126,7 @@ file: device-memory
 | 权重／激活 | 训练后保留的参数／本次计算产生的中间结果？ |
 | HBM／显存 | 内存介质技术名称／设备本地内存的用途统称（部分昇腾设备使用 DDR，查询接口会按硬件转查 DDR）？ |
 
-下面的全景架构蓝图把双侧空间与七层切分合在一幅图里：**顶层**对比 Host DRAM 与 NPU HBM 及 `NPUCachingAllocator`（`reserved` 与 `allocated` 分层、默认注入 `expandable_segments:True`）；**下区**按同比例（`1 GiB = 17 px`）上下对照「标称 `64 GiB` 单卡 `Qwen3-8B` 教学示意」与「`Ascend 910B3` 真机 `TP=4` 可见 `60.96 GiB` 实测切分」：
+下面的全景架构蓝图把双侧空间与七层切分合在一幅图里：**顶层**对比 Host DRAM 与 NPU HBM 及 `NPUCachingAllocator`（`reserved` 与 `allocated` 分层、默认注入 `expandable_segments:True`）；**下区**按同比例（`1 GiB = 12 px`）上下对照「标称 `64 GiB` 单卡 `Qwen3-8B` 教学示意」与「`Ascend 910B3` 真机 `TP=4` 可见 `60.96 GiB` 实测切分」：
 
 ```wiki-diagram
 file: device-memory-specimen-host-vs-hbm

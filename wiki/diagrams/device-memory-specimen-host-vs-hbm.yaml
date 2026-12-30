@@ -1,8 +1,8 @@
 mode: native-svg
 id: device-memory-specimen-host-vs-hbm
 caption: >-
-  主机 DRAM 与设备 HBM 独立计量。上条用单卡 64 GiB、u=0.92 示意分配。下条为昇腾 910B3 历史实测基线，Qwen3-8B TP=4、u=0.85，系统可见 60.96 GiB，KV 池 47.35 GiB，图占 3.10 GiB，实余 5.67 GiB。两条均按每 GiB 17 px 绘制。
-size: [1160, 618]
+  主机 DRAM 与设备 HBM 独立计量。上条用单卡 64 GiB、u=0.92 示意分配。下条为昇腾 910B3 历史实测基线，Qwen3-8B TP=4、u=0.85，系统可见 60.96 GiB，KV 池 47.35 GiB，图占 3.10 GiB，实余 5.67 GiB。两条均按每 GiB 12 px 绘制。
+size: [880, 712]
 pins:
   - source: 'vllm@62d4bc3c:vllm/config/cache.py#L216-L243'
     symbols:
