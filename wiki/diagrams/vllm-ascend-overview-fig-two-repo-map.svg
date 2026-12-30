@@ -64,7 +64,7 @@
   <rect x="24" y="380" width="264" height="78" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="38" y="404" font-size="14.5" font-weight="700" fill="#6e3e00">① Worker 硬件分派</text>
   <text x="38" y="427" font-size="14.5" font-weight="400" fill="#111315">NPUWorker / NPUWorker310</text>
-  <text x="38" y="447" font-size="14.5" font-weight="400" fill="#4e555e">轻量图引擎切 XliteWorker</text>
+  <text x="38" y="447" font-size="14.5" font-weight="400" fill="#4e555e">开 Xlite + 标准补丁切 XliteWorker</text>
 
   <rect x="300" y="380" width="264" height="78" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
   <text x="314" y="404" font-size="14.5" font-weight="700" fill="#6e3e00">NPUModelRunner (MRV2)</text>
@@ -89,7 +89,7 @@
   <rect x="300" y="556" width="264" height="78" rx="6" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
   <text x="314" y="580" font-size="14.5" font-weight="700" fill="#7a1e42">④ NPUCommunicator (HCCL)</text>
   <text x="314" y="603" font-size="14.5" font-weight="400" fill="#111315">TP / EP 多卡集合通信与汇总</text>
-  <text x="314" y="623" font-size="14.5" font-weight="400" fill="#4e555e">MoE 路由分发与 W8A8 融合算子</text>
+  <text x="314" y="623" font-size="14.5" font-weight="400" fill="#4e555e">MoE 分发与 W8A8 融合在算子层</text>
 
   <!-- Right Column: NPU HBM STATE -->
   <rect x="582" y="380" width="274" height="254" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5" stroke-dasharray="5 3"/>

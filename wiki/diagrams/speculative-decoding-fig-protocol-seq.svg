@@ -101,61 +101,61 @@
   <line x1="24" y1="436" x2="856" y2="436" stroke="#b9bec5" stroke-width="1.2"/>
   <text x="24" y="460" font-size="15" font-weight="700" fill="#111315">(b) 四角色单步执行协议时序（先验上轮草稿 → 再起草下轮 → 退回进度）</text>
 
-  <!-- Actors (centers: 120, 326, 534, 742) -->
-  <rect x="34" y="472" width="172" height="36" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
-  <text x="120" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#233c9e">Scheduler</text>
+  <!-- Actors (centers: 108, 300, 562, 756) -->
+  <rect x="24" y="472" width="168" height="36" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="108" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#233c9e">Scheduler</text>
 
-  <rect x="240" y="472" width="172" height="36" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
-  <text x="326" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#6e3e00">主模型前向</text>
+  <rect x="216" y="472" width="168" height="36" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="300" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#6e3e00">主模型前向</text>
 
-  <rect x="448" y="472" width="172" height="36" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
-  <text x="534" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#5f2480">RejectionSampler</text>
+  <rect x="478" y="472" width="168" height="36" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
+  <text x="562" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#5f2480">RejectionSampler</text>
 
-  <rect x="656" y="472" width="172" height="36" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="742" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#065750">草稿器 (MTP/EAGLE)</text>
+  <rect x="668" y="472" width="176" height="36" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="756" y="495" text-anchor="middle" font-size="15" font-weight="700" fill="#065750">草稿器 (MTP/EAGLE)</text>
 
   <!-- Lifelines -->
-  <line x1="120" y1="508" x2="120" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="326" y1="508" x2="326" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="534" y1="508" x2="534" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="742" y1="508" x2="742" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="108" y1="508" x2="108" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="300" y1="508" x2="300" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="562" y1="508" x2="562" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="756" y1="508" x2="756" y2="886" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
 
   <!-- Phase 1: Schedule 1+K -->
-  <line x1="120" y1="542" x2="316" y2="542" stroke="#3658d8" stroke-width="1.6"/>
-  <polygon points="326,542 314,537 314,547" fill="#3658d8"/>
-  <rect x="130" y="518" width="188" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="224" y="533" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">① 排 1+K=4 格 (计 9)</text>
+  <line x1="108" y1="542" x2="290" y2="542" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="300,542 288,537 288,547" fill="#3658d8"/>
+  <rect x="118" y="518" width="172" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="204" y="533" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">① 排 1+K=4 格 (计 9)</text>
 
   <!-- Phase 2: Target forward -->
-  <rect x="206" y="558" width="240" height="44" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="326" y="585" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">② 并行前向写 KV 与 4 份状态槽</text>
+  <rect x="180" y="558" width="240" height="44" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="300" y="585" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">② 并行前向写 KV 与 4 份状态槽</text>
 
   <!-- Phase 3: Send logits to RejectionSampler -->
-  <line x1="326" y1="636" x2="524" y2="636" stroke="#8036a7" stroke-width="1.6"/>
-  <polygon points="534,636 522,631 522,641" fill="#8036a7"/>
-  <rect x="336" y="612" width="188" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="430" y="627" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">③ 交 4 格目标概率 p(x)</text>
+  <line x1="300" y1="636" x2="552" y2="636" stroke="#8036a7" stroke-width="1.6"/>
+  <polygon points="562,636 550,631 550,641" fill="#8036a7"/>
+  <rect x="308" y="612" width="246" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="431" y="627" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">③ 交 4 格 logits（采样器内转概率）</text>
 
   <!-- RejectionSampler decision box -->
-  <rect x="358" y="650" width="352" height="72" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
-  <text x="534" y="672" text-anchor="middle" font-size="14.5" font-weight="700" fill="#5f2480">Greedy 逐位核对 ｜ 随机采样按 min(1, p/q)</text>
-  <text x="534" y="693" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">首个分歧按残差 max(0, p − q) 补抽并停</text>
-  <text x="534" y="714" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">产出 [坐, 在, 垫子]（accepted=2, rejected=1）</text>
+  <rect x="386" y="650" width="352" height="72" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="562" y="672" text-anchor="middle" font-size="14.5" font-weight="700" fill="#5f2480">Greedy 逐位核对 ｜ 随机采样按 min(1, p/q)</text>
+  <text x="562" y="693" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">首个分歧按残差 max(0, p − q) 补抽并停</text>
+  <text x="562" y="714" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">产出 [坐, 在, 垫子]（accepted=2, rejected=1）</text>
 
   <!-- Phase 4: Draft next round -->
-  <line x1="534" y1="756" x2="732" y2="756" stroke="#08786f" stroke-width="1.6"/>
-  <polygon points="742,756 730,751 730,761" fill="#08786f"/>
-  <rect x="546" y="732" width="186" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="639" y="747" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">④ 从「垫子」+ 隐状态起草</text>
+  <line x1="562" y1="756" x2="746" y2="756" stroke="#08786f" stroke-width="1.6"/>
+  <polygon points="756,756 744,751 744,761" fill="#08786f"/>
+  <rect x="570" y="732" width="178" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="659" y="747" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">④ 从「垫子」+ 隐状态起草</text>
 
-  <rect x="634" y="772" width="216" height="40" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="742" y="797" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">下轮候选：[上, 打, 盹]</text>
+  <rect x="646" y="772" width="210" height="40" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="751" y="797" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">下轮候选：[上, 打, 盹]</text>
 
   <!-- Phase 5: Rollback & commit -->
-  <line x1="534" y1="848" x2="130" y2="848" stroke="#3658d8" stroke-width="1.6"/>
-  <polygon points="120,848 132,843 132,853" fill="#3658d8"/>
-  <rect x="148" y="824" width="368" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="332" y="839" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">⑤ 回交 3 词与拒绝数 1 → 进度退回 9 − 1 = 8（异步扣占位）</text>
+  <line x1="562" y1="848" x2="118" y2="848" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="108,848 120,843 120,853" fill="#3658d8"/>
+  <rect x="148" y="824" width="374" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="335" y="839" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">⑤ 回交 3 词 → 调度器算拒 1、退回 9 − 1 = 8</text>
 
   <!-- Footer boundary -->
   <line x1="24" y1="896" x2="856" y2="896" stroke="#d4d7dc" stroke-width="1"/>

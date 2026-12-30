@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 944" width="880" height="944" font-family="var(--font-sans)" role="img" aria-label="计划摘流与突然故障双路径恢复时序、探针状态码与回滚边界示意图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 992" width="880" height="992" font-family="var(--font-sans)" role="img" aria-label="计划摘流与突然故障双路径恢复时序、探针状态码与回滚边界示意图">
   <title>计划摘流 vs 突然故障：双路径恢复时序、探针状态码与回滚边界（v0.34.0 主基线）</title>
-  <rect width="880" height="944" fill="#fcfbf9"/>
+  <rect width="880" height="992" fill="#fcfbf9"/>
 
   <!-- Header -->
   <text x="24" y="30" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#08786f">RECOVERY &amp; FAULT CONTROL · v0.34.0</text>
@@ -24,10 +24,10 @@
   <text x="752" y="128" text-anchor="middle" font-size="15" font-weight="700" fill="#5f2480">监控与探针</text>
 
   <!-- Lifelines -->
-  <line x1="128" y1="142" x2="128" y2="682" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="336" y1="142" x2="336" y2="682" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="544" y1="142" x2="544" y2="682" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="752" y1="142" x2="752" y2="682" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="128" y1="142" x2="128" y2="716" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="336" y1="142" x2="336" y2="716" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="544" y1="142" x2="544" y2="716" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="752" y1="142" x2="752" y2="716" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
 
   <!-- Path A: Planned Drain -->
   <rect x="24" y="156" width="4" height="222" rx="2" fill="#08786f"/>
@@ -58,8 +58,8 @@
   <!-- Step A3: Drain complete / KV migration barrier -->
   <line x1="544" y1="334" x2="138" y2="334" stroke="#08786f" stroke-width="1.6"/>
   <polygon points="128,334 140,329 140,339" fill="#08786f"/>
-  <rect x="164" y="310" width="348" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="338" y="325" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">3. 排空退出（超时强杀；shared_engram 硬要 &gt; 0）</text>
+  <rect x="136" y="310" width="400" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="336" y="325" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">3. 排空退出（超时强杀；A2/A5 shared_engram 硬要 &gt; 0）</text>
 
   <rect x="184" y="344" width="530" height="30" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.2"/>
   <text x="449" y="364" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">迁移铁律：须先收接收方「容量够 · 数据全 · 已接管」回执，才释原 KV 块</text>
@@ -68,7 +68,7 @@
   <line x1="24" y1="390" x2="856" y2="390" stroke="#d4d7dc" stroke-width="1"/>
 
   <!-- Path B: Sudden Fault -->
-  <rect x="24" y="402" width="4" height="278" rx="2" fill="#b54237"/>
+  <rect x="24" y="402" width="4" height="312" rx="2" fill="#b54237"/>
   <rect x="36" y="400" width="376" height="24" rx="4" fill="#fcfbf9"/>
   <text x="40" y="417" font-size="15" font-weight="700" fill="#b54237">路径 B · 突然故障（实例失联，本地显存未必可读）</text>
 
@@ -82,67 +82,71 @@
   <rect x="348" y="464" width="190" height="20" rx="3" fill="#fcfbf9"/>
   <text x="443" y="479" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#8c2c23">4. EngineDeadError</text>
 
-  <!-- Step B3: API -> Monitor (503/500) & API -> LB (5s watchdog) -->
+  <!-- Step B3: API -> Monitor (/health 503), API -> LB (500/stream error), API self watchdog -->
   <line x1="336" y1="528" x2="742" y2="528" stroke="#b54237" stroke-width="1.6"/>
   <polygon points="752,528 740,523 740,533" fill="#b54237"/>
-  <rect x="380" y="504" width="328" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="544" y="519" text-anchor="middle" font-size="14.5" font-weight="600" fill="#8c2c23">/health 返 503 · 非流式 500 · 流式推错帧</text>
+  <rect x="472" y="504" width="144" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="544" y="519" text-anchor="middle" font-size="14.5" font-weight="600" fill="#8c2c23">/health 返 503</text>
 
   <line x1="336" y1="528" x2="138" y2="528" stroke="#b54237" stroke-width="1.6"/>
   <polygon points="128,528 140,523 140,533" fill="#b54237"/>
-  <rect x="148" y="504" width="174" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="235" y="519" text-anchor="middle" font-size="14.5" font-weight="600" fill="#8c2c23">5s 看门狗触发退出</text>
+  <rect x="138" y="504" width="188" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="232" y="519" text-anchor="middle" font-size="14.5" font-weight="600" fill="#8c2c23">非流式 500 · 流式推错帧</text>
+
+  <rect x="224" y="540" width="224" height="26" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="336" y="558" text-anchor="middle" font-size="14.5" font-weight="600" fill="#8c2c23">5s 看门狗 → 接口服务退出</text>
 
   <!-- Step B4: Fault domain isolation -->
-  <rect x="42" y="544" width="490" height="32" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
-  <text x="287" y="565" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">5. LB 按完整 TP / EP 通信域整组隔离（单卡故障整组退出）</text>
+  <rect x="42" y="578" width="490" height="32" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="287" y="599" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">5. LB 按完整 TP / EP 通信域整组隔离（单卡故障整组退出）</text>
 
   <!-- Step B5: Retry / Rebuild -->
-  <line x1="128" y1="608" x2="534" y2="608" stroke="#8036a7" stroke-width="1.6"/>
-  <polygon points="544,608 532,603 532,613" fill="#8036a7"/>
-  <rect x="146" y="584" width="386" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="339" y="599" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">6. 盘点异地缓存 / 退避重试 · 重组新实例走完整就绪关</text>
+  <line x1="128" y1="642" x2="534" y2="642" stroke="#8036a7" stroke-width="1.6"/>
+  <polygon points="544,642 532,637 532,647" fill="#8036a7"/>
+  <rect x="146" y="618" width="386" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="339" y="633" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">6. 盘点异地缓存 / 退避重试 · 重组新实例走完整就绪关</text>
 
   <!-- Step B6: Capacity milestone -->
-  <rect x="242" y="624" width="606" height="46" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
-  <text x="545" y="644" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">新增产能计入起点：路由接入并稳定完成代表性首请求后（非容器分配或探针刚绿）</text>
-  <text x="545" y="663" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">v0.34.0 --enable-fault-tolerance 拒 GPU sentinel 抛错；须按完整通信域配 N+1 热备</text>
+  <rect x="242" y="658" width="606" height="46" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="545" y="678" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">新增产能计入起点：路由接入并稳定完成代表性首请求后（非容器分配或探针刚绿）</text>
+  <text x="545" y="697" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">v0.34.0 --enable-fault-tolerance 拒 GPU sentinel 抛错；须按完整通信域配 N+1 热备</text>
 
   <!-- Section (b): Bottom Dual Ledgers -->
-  <line x1="24" y1="690" x2="856" y2="690" stroke="#b9bec5" stroke-width="1.2"/>
+  <line x1="24" y1="724" x2="856" y2="724" stroke="#b9bec5" stroke-width="1.2"/>
 
   <!-- Left Ledger: Status Ladder -->
-  <text x="24" y="714" font-size="15" font-weight="700" fill="#111315">(b1) 探针状态码与退出语义</text>
+  <text x="24" y="748" font-size="15" font-weight="700" fill="#111315">(b1) 探针状态码与退出语义</text>
 
-  <rect x="24" y="728" width="74" height="40" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="61" y="753" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#065750">200</text>
-  <text x="110" y="753" font-size="14.5" font-weight="400" fill="#111315">引擎核心存活（不代表前缀缓存已温热）</text>
+  <rect x="24" y="762" width="74" height="42" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="61" y="788" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#065750">200</text>
+  <text x="110" y="788" font-size="14.5" font-weight="400" fill="#111315">引擎核心存活（不代表前缀缓存已温热）</text>
 
-  <rect x="24" y="778" width="74" height="40" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
-  <text x="61" y="803" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#6e3e00">503</text>
-  <text x="110" y="803" font-size="14.5" font-weight="400" fill="#111315">准入过载卸荷 或 /health 检测到核心死亡</text>
+  <rect x="24" y="816" width="74" height="42" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="61" y="842" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#6e3e00">503</text>
+  <text x="110" y="842" font-size="14.5" font-weight="400" fill="#111315">准入过载卸荷 或 /health 检测到核心死亡</text>
 
-  <rect x="24" y="828" width="74" height="40" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="61" y="853" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#8c2c23">500</text>
-  <text x="110" y="853" font-size="14.5" font-weight="400" fill="#111315">非流式请求返回 500；流式改为推送错帧</text>
+  <rect x="24" y="870" width="74" height="42" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="61" y="896" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#8c2c23">500</text>
+  <text x="110" y="896" font-size="14.5" font-weight="400" fill="#111315">非流式请求返回 500；流式改为推送错帧</text>
 
-  <rect x="24" y="878" width="74" height="40" rx="5" fill="#f0f1f3" stroke="#596577" stroke-width="1.4"/>
-  <text x="61" y="903" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#374151">KILL</text>
-  <text x="110" y="903" font-size="14.5" font-weight="400" fill="#111315">宽限超时强杀进程树；核心死 5s 后退出</text>
+  <rect x="24" y="924" width="74" height="42" rx="5" fill="#f0f1f3" stroke="#596577" stroke-width="1.4"/>
+  <text x="61" y="950" text-anchor="middle" font-family="var(--font-mono)" font-size="15" font-weight="700" fill="#374151">KILL</text>
+  <text x="110" y="950" font-size="14.5" font-weight="400" fill="#111315">宽限超时强杀进程树；核心死 5s 后退出</text>
 
   <!-- Right Ledger: Contracts & Acceptance -->
-  <line x1="436" y1="704" x2="436" y2="924" stroke="#d4d7dc" stroke-width="1"/>
-  <text x="454" y="714" font-size="15" font-weight="700" fill="#111315">(b2) 流式契约、对端重启与四项验收</text>
+  <line x1="436" y1="738" x2="436" y2="972" stroke="#d4d7dc" stroke-width="1"/>
+  <text x="454" y="748" font-size="15" font-weight="700" fill="#111315">(b2) 流式契约、对端重启与四项验收</text>
 
-  <rect x="454" y="728" width="402" height="58" rx="6" fill="#f8e8ee" stroke="#a63860" stroke-width="1.3"/>
-  <text x="468" y="750" font-size="14.5" font-weight="700" fill="#7a1e42">流式中断契约（禁直接拼接旧字）</text>
-  <text x="468" y="774" font-size="14.5" font-weight="400" fill="#111315">二选一：整次作废重来 或 验证续传；Tool Call 幂等</text>
+  <rect x="454" y="762" width="402" height="58" rx="6" fill="#f8e8ee" stroke="#a63860" stroke-width="1.3"/>
+  <text x="468" y="784" font-size="14.5" font-weight="700" fill="#7a1e42">流式中断契约（禁直接拼接旧字）</text>
+  <text x="468" y="808" font-size="14.5" font-weight="400" fill="#111315">二选一：整次作废重来 或 验证续传；Tool Call 幂等</text>
 
-  <rect x="454" y="794" width="402" height="58" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
-  <text x="468" y="816" font-size="14.5" font-weight="700" fill="#5f2480">P/D 同 IP 重启防旧句柄失效</text>
-  <text x="468" y="840" font-size="14.5" font-weight="400" fill="#111315">新 P 换代标识与显存登记，D 须清旧态重握手验收</text>
+  <rect x="454" y="828" width="402" height="58" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.3"/>
+  <text x="468" y="850" font-size="14.5" font-weight="700" fill="#5f2480">P/D 同 IP 重启防旧句柄失效</text>
+  <text x="468" y="874" font-size="14.5" font-weight="400" fill="#111315">新 P 换代标识与显存登记，D 须清旧态重握手验收</text>
 
-  <rect x="454" y="860" width="402" height="58" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
-  <text x="468" y="882" font-size="14.5" font-weight="700" fill="#233c9e">演练四项闭环验收（非队列归零即达标）</text>
-  <text x="468" y="906" font-size="14.5" font-weight="400" fill="#111315">① 事故超时计损 ② 重试算力 ③ 无截断 ④ 稳态达标</text>
+  <rect x="454" y="894" width="402" height="76" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="468" y="916" font-size="14.5" font-weight="700" fill="#233c9e">演练四项闭环验收（非队列归零即达标）</text>
+  <text x="468" y="939" font-size="14.5" font-weight="400" fill="#111315">① 失败/超时计损  ② 重试算力与缓存读取</text>
+  <text x="468" y="961" font-size="14.5" font-weight="400" fill="#111315">③ 无重复/截断/错乱  ④ 新窗口延迟成功率达标</text>
 </svg>

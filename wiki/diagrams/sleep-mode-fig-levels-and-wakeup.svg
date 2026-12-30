@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 944" width="880" height="944" font-family="var(--font-sans)" role="img" aria-label="睡眠模式一级浅睡与二级深睡显存交接、分阶段唤醒与通信锚点协议时序">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 968" width="880" height="968" font-family="var(--font-sans)" role="img" aria-label="睡眠模式一级浅睡与二级深睡显存交接、分阶段唤醒与通信锚点协议时序">
   <title>睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（一级 vs 二级 · v0.34.0 基线）</title>
-  <rect width="880" height="944" fill="#fcfbf9"/>
+  <rect width="880" height="968" fill="#fcfbf9"/>
 
   <!-- Header -->
   <text x="24" y="30" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#08786f">SLEEP MODE MEMORY &amp; WAKE PROTOCOL · v0.34.0</text>
@@ -21,11 +21,11 @@
   <rect x="191" y="122" width="62" height="36" rx="3" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
   <text x="222" y="114" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#7a1e42">+2048 MiB</text>
 
-  <rect x="281" y="146" width="62" height="12" rx="2" fill="#f0f1f3" stroke="#596577" stroke-width="1.3"/>
-  <text x="312" y="138" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#374151">+16 MiB</text>
+  <rect x="281" y="156" width="62" height="2" rx="1" fill="#596577"/>
+  <text x="312" y="146" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#374151">+16 MiB</text>
 
-  <rect x="371" y="146" width="62" height="12" rx="2" fill="#f0f1f3" stroke="#596577" stroke-width="1.3"/>
-  <text x="402" y="138" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#374151">+16 MiB</text>
+  <rect x="371" y="156" width="62" height="2" rx="1" fill="#596577"/>
+  <text x="402" y="146" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#374151">+16 MiB</text>
 
   <text x="492" y="148" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">L1 留存复用</text>
 
@@ -117,79 +117,84 @@
   <line x1="24" y1="452" x2="856" y2="452" stroke="#b9bec5" stroke-width="1.2"/>
   <text x="24" y="476" font-size="15" font-weight="700" fill="#111315">(b) 四角色休眠—训练—分阶段唤醒时序与通信锚点桥接</text>
 
-  <!-- Actors (centers: 106, 344, 554, 746) -->
+  <!-- Actors (centers: 106, 342, 566, 748) -->
   <rect x="24" y="488" width="164" height="36" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
   <text x="106" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#233c9e">训练控制器</text>
 
-  <rect x="262" y="488" width="164" height="36" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="344" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#065750">卡上工作进程</text>
+  <rect x="260" y="488" width="164" height="36" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="342" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#065750">卡上工作进程</text>
 
-  <rect x="472" y="488" width="164" height="36" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
-  <text x="554" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#6e3e00">CaMemAllocator</text>
+  <rect x="484" y="488" width="164" height="36" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="566" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#6e3e00">CaMemAllocator</text>
 
-  <rect x="664" y="488" width="164" height="36" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
-  <text x="746" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#5f2480">额外清理管理器</text>
+  <rect x="666" y="488" width="164" height="36" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.5"/>
+  <text x="748" y="511" text-anchor="middle" font-size="15" font-weight="700" fill="#5f2480">额外清理管理器</text>
 
   <!-- Lifelines -->
-  <line x1="106" y1="524" x2="106" y2="922" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="344" y1="524" x2="344" y2="922" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="554" y1="524" x2="554" y2="922" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
-  <line x1="746" y1="524" x2="746" y2="922" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="106" y1="524" x2="106" y2="950" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="342" y1="524" x2="342" y2="950" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="566" y1="524" x2="566" y2="950" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="748" y1="524" x2="748" y2="950" stroke="#b9bec5" stroke-width="1.2" stroke-dasharray="4 4"/>
 
   <!-- Continuous sleep_lifecycle_anchor bar -->
-  <rect x="740" y="618" width="12" height="252" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <rect x="758" y="688" width="98" height="62" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2"/>
-  <text x="807" y="709" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">通信锚点</text>
-  <text x="807" y="728" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#065750">anchor</text>
-  <text x="807" y="745" text-anchor="middle" font-size="14.5" font-weight="400" fill="#065750">持续保底</text>
+  <rect x="742" y="618" width="12" height="284" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <rect x="760" y="704" width="96" height="62" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.2"/>
+  <text x="808" y="725" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">通信锚点</text>
+  <text x="808" y="744" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#065750">anchor</text>
+  <text x="808" y="761" text-anchor="middle" font-size="14.5" font-weight="400" fill="#065750">持续保底</text>
 
   <!-- Phase 1: Sleep -->
-  <line x1="106" y1="556" x2="334" y2="556" stroke="#3658d8" stroke-width="1.6"/>
-  <polygon points="344,556 332,551 332,561" fill="#3658d8"/>
-  <rect x="132" y="532" width="186" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="225" y="547" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">1. /sleep?level=1|2</text>
+  <line x1="106" y1="556" x2="332" y2="556" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="342,556 330,551 330,561" fill="#3658d8"/>
+  <rect x="131" y="532" width="186" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="224" y="547" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">1. /sleep?level=1|2</text>
 
-  <line x1="344" y1="590" x2="544" y2="590" stroke="#965600" stroke-width="1.6"/>
-  <polygon points="554,590 542,585 542,595" fill="#965600"/>
-  <rect x="355" y="566" width="188" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="449" y="581" text-anchor="middle" font-size="14.5" font-weight="600" fill="#6e3e00">2. 备份后 Unmap 释物理页</text>
+  <line x1="342" y1="590" x2="556" y2="590" stroke="#965600" stroke-width="1.6"/>
+  <polygon points="566,590 554,585 554,595" fill="#965600"/>
+  <rect x="360" y="566" width="188" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="454" y="581" text-anchor="middle" font-size="14.5" font-weight="600" fill="#6e3e00">2. 备份后 Unmap 释物理页</text>
 
-  <line x1="344" y1="626" x2="730" y2="626" stroke="#8036a7" stroke-width="1.6"/>
-  <polygon points="740,626 728,621 728,631" fill="#8036a7"/>
-  <rect x="374" y="602" width="336" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="542" y="617" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">3. [可选 extra_cleanup] 建锚点 → 拆业务组与图区</text>
+  <line x1="342" y1="626" x2="732" y2="626" stroke="#8036a7" stroke-width="1.6" stroke-dasharray="5 3"/>
+  <polygon points="742,626 730,621 730,631" fill="#8036a7"/>
+  <rect x="394" y="602" width="296" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="542" y="617" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">3. [可选·额外清理] 建锚点 → 拆业务组与图区</text>
 
   <!-- Phase 2: RL Training Window -->
-  <rect x="36" y="646" width="688" height="36" rx="6" fill="#f0f1f3" stroke="#596577" stroke-width="1.3" stroke-dasharray="5 3"/>
-  <text x="380" y="669" text-anchor="middle" font-size="14.5" font-weight="600" fill="#374151">训练阶段：RL 占回释放的 5 GiB HBM 更新参数 · 推理虚拟门牌与锚点组持续保活</text>
+  <rect x="32" y="646" width="698" height="36" rx="6" fill="#f0f1f3" stroke="#596577" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="381" y="669" text-anchor="middle" font-size="14.5" font-weight="600" fill="#374151">训练阶段：RL 占回 5 GiB HBM 更新参数 · 虚拟门牌保活（开额外清理多卡才建锚点）</text>
 
   <!-- Phase 3: Stage 1 Wake weights + Reload Gate -->
-  <line x1="106" y1="714" x2="334" y2="714" stroke="#3658d8" stroke-width="1.6"/>
-  <polygon points="344,714 332,709 332,719" fill="#3658d8"/>
-  <rect x="115" y="690" width="220" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="225" y="705" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">4. /wake_up?tags=weights</text>
+  <line x1="106" y1="714" x2="332" y2="714" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="342,714 330,709 330,719" fill="#3658d8"/>
+  <rect x="114" y="690" width="220" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="224" y="705" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">4. /wake_up?tags=weights</text>
 
-  <line x1="344" y1="748" x2="544" y2="748" stroke="#965600" stroke-width="1.6"/>
-  <polygon points="554,748 542,743 542,753" fill="#965600"/>
-  <rect x="355" y="724" width="188" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="449" y="739" text-anchor="middle" font-size="14.5" font-weight="600" fill="#6e3e00">5. 重映射物理页（L1 拷回）</text>
+  <line x1="342" y1="748" x2="556" y2="748" stroke="#965600" stroke-width="1.6"/>
+  <polygon points="566,748 554,743 554,753" fill="#965600"/>
+  <rect x="360" y="724" width="188" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="454" y="739" text-anchor="middle" font-size="14.5" font-weight="600" fill="#6e3e00">5. 重映射物理页（L1 拷回）</text>
 
   <rect x="90" y="764" width="618" height="34" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <text x="399" y="786" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8c2c23">L2 必经闸门：经 collective_rpc 或 npu_ipc / hccl 灌入兼容新权重并校验键集</text>
 
   <!-- Phase 4: Stage 2 Wake kv_cache & Resume -->
-  <line x1="106" y1="830" x2="334" y2="830" stroke="#3658d8" stroke-width="1.6"/>
-  <polygon points="344,830 332,825 332,835" fill="#3658d8"/>
-  <rect x="112" y="806" width="226" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="225" y="821" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">6. /wake_up?tags=kv_cache</text>
+  <line x1="106" y1="828" x2="332" y2="828" stroke="#3658d8" stroke-width="1.6"/>
+  <polygon points="342,828 330,823 330,833" fill="#3658d8"/>
+  <rect x="111" y="804" width="226" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="224" y="819" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#233c9e">6. /wake_up?tags=kv_cache</text>
 
-  <line x1="344" y1="864" x2="730" y2="864" stroke="#08786f" stroke-width="1.6"/>
-  <polygon points="740,864 728,859 728,869" fill="#08786f"/>
-  <rect x="366" y="840" width="352" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="542" y="855" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">7. 重建空 KV 池（开清理则重建组/图并释锚点）</text>
+  <line x1="342" y1="862" x2="556" y2="862" stroke="#08786f" stroke-width="1.6"/>
+  <polygon points="566,862 554,857 554,867" fill="#08786f"/>
+  <rect x="352" y="838" width="204" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="454" y="853" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">7. 重映射 KV 物理页（空池）</text>
 
-  <line x1="344" y1="904" x2="116" y2="904" stroke="#08786f" stroke-width="1.6"/>
-  <polygon points="106,904 118,899 118,909" fill="#08786f"/>
-  <rect x="134" y="880" width="182" height="20" rx="3" fill="#fcfbf9"/>
-  <text x="225" y="895" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">8. 调度恢复 · 探针后放流</text>
+  <line x1="342" y1="898" x2="732" y2="898" stroke="#8036a7" stroke-width="1.6" stroke-dasharray="5 3"/>
+  <polygon points="742,898 730,893 730,903" fill="#8036a7"/>
+  <rect x="412" y="874" width="260" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="542" y="889" text-anchor="middle" font-size="14.5" font-weight="600" fill="#5f2480">开额外清理：重建组/图并释锚点</text>
+
+  <line x1="342" y1="936" x2="116" y2="936" stroke="#08786f" stroke-width="1.6"/>
+  <polygon points="106,936 118,931 118,941" fill="#08786f"/>
+  <rect x="133" y="912" width="182" height="20" rx="3" fill="#fcfbf9"/>
+  <text x="224" y="927" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">8. 调度恢复 · 探针后放流</text>
 </svg>

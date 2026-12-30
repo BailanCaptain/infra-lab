@@ -17,7 +17,8 @@
   <text x="95" y="192" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">分词与模板</text>
   <text x="95" y="218" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">反分词输出</text>
   <text x="95" y="244" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">流式 SSE</text>
-  <text x="95" y="286" text-anchor="middle" font-size="14.5" font-weight="600" fill="#4e555e">仅传 token ID</text>
+  <text x="95" y="274" text-anchor="middle" font-size="14.5" font-weight="600" fill="#4e555e">传请求/token ID</text>
+  <text x="95" y="295" text-anchor="middle" font-size="14.5" font-weight="600" fill="#4e555e">与采样参数</text>
 
   <!-- ZMQ Queues -->
   <rect x="190" y="108" width="152" height="58" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
