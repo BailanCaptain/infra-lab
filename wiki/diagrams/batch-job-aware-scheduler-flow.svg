@@ -91,7 +91,7 @@
   <text x="453" y="170" font-size="14.3" fill="#4e555e" font-weight="600" text-anchor="start">无冷启动</text>
 
   <!-- ==================== 5. CENTER MID: 03 RANKED JOB BUCKETS ==================== -->
-  <text x="278" y="199" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">03 · 预算 4,096 排桶序（&gt;32 长 / 短）</text>
+  <text x="278" y="199" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">03 · 预算 4,096 排桶序（int(ewma)&gt;32 长/短）</text>
 
   <!-- Left Bucket Order: Budget > 4096 (Long First / LPT) -->
   <rect x="278" y="208" width="158" height="98" rx="5" fill="#fcfbf9" stroke="#965600" stroke-width="1.45"/>

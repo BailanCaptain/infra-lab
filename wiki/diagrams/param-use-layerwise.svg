@@ -64,21 +64,21 @@
 
   <!-- Lane 1: block_key (Mooncake) -->
   <rect x="16" y="302" width="420" height="48" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="30" y="322" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">block_key</text>
-  <text x="120" y="322" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">Mooncake · 块0查 · PCP/DCP 至多一&gt;1</text>
-  <text x="30" y="343" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">同块多层合单对象（降至 1/L）· DCP&gt;1 禁 KVPP</text>
+  <text x="28" y="322" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">block_key</text>
+  <text x="114" y="322" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">Mooncake · 块0查 · PCP/DCP 至多一&gt;1</text>
+  <text x="28" y="343" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">同块多层合单对象（降至 1/L）· DCP&gt;1 禁 KVPP</text>
 
   <!-- Lane 2: gva (Memcache) -->
   <rect x="16" y="356" width="420" height="30" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="30" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start" font-family="var(--font-mono)">gva</text>
-  <text x="120" y="376" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">Memcache · 跳本地前缀（复用从头查）</text>
+  <text x="28" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start" font-family="var(--font-mono)">gva</text>
+  <text x="114" y="376" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">Memcache · 跳本地前缀（复用从头查）</text>
 
   <!-- Lane 3: None (Yuanrong / base) -->
   <rect x="16" y="392" width="420" height="30" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.35"/>
-  <text x="30" y="412" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="start" font-family="var(--font-mono)">None</text>
-  <text x="120" y="412" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">Yuanrong / 基类 → 抛 ValueError 拒绝</text>
+  <text x="28" y="412" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="start" font-family="var(--font-mono)">None</text>
+  <text x="114" y="412" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">Yuanrong / 基类 → 抛 ValueError 拒绝</text>
 
-  <text x="16" y="448" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">Decode 需 save_decode_cache=true；HiSparse 须整块</text>
+  <text x="16" y="448" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">Decode 设 save_decode_cache=true · HiSparse 整块+kv_both</text>
 
   <!-- ==================== RIGHT 03: GRAPH MODE PRECEDENCE OVERRIDE ==================== -->
   <text x="468" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">03 · 图模式覆写优先级（vllm.py）</text>
