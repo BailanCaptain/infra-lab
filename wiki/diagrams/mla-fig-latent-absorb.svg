@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 658" width="880" height="658" role="img" aria-label="昇腾 MLA 双路径执行蓝图（880×658 Silicon Monograph v2）：上区展示入口低秩压缩（c_KV 512 维 + k_R 64/0 维，q_lora_rank=1536 不进缓存）、双 NoPE 写缓存分支及常驻卡上 STATE（1 个 KV 头、TP 全复制、replace_parameter 保址拆分 W_UK_T/W_UV）；下区对比 Prefill 展开与 Decode 矩阵吸收 + MLAPO 融合前处理。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾 MLA 双路径执行蓝图（v0.34.0 主基线）：上区左侧展示入口低秩压缩（DeepSeek-V2/V3 512 维潜向量与 64/0 维解耦位置段、q_lora_rank=1536 不进缓存）与双 NoPE 写缓存分支（_exec_kv_no_rope 保留未旋槽位 vs _exec_kv_mla_nope 零宽纯潜向量），右侧展示卡上常驻 STATE（vLLM 固定记为 1 个 KV 头、TP 逐卡全量复制潜缓存、process_weights_after_loading 拆出 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 高密度展开多头 K/V 路径，右为 Decode 矩阵吸收与昇腾融合前处理核 npu_mla_prolog_v3（MLAPO，限纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点、MLAPO 下 W_UK_T 禁转 NZ）。</title>
-  <desc>昇腾 AscendMLAImpl 在 v0.34.0 下的双路径执行架构：上左展示隐藏态 h_t 经 W_DKV 与 RMSNorm 压缩为 512 维潜向量 c_KV 与 64/0 维解耦位置键 k_R（q_lora_rank=1536 用完即弃不存缓存），以及 _exec_kv_no_rope（含 QuantFlashMLA FP8）与 _exec_kv_mla_nope 双写缓存分支；上右展示常驻 HBM 的打包潜缓存 C（num_kv_heads=1、576×2B=1,152 B/词、TP 各卡全复制）及加载后拆分保址权重 W_UK_T/W_UV（UnquantizedLinear 强断言、replace_parameter 保址刷新、MLAPO/FA 量化下 W_UK_T 禁转 NZ）；下左展示 Prefill 显式展开多头 K/V 路径，下右展示 Decode 矩阵吸收与 MLAPO（npu_mla_prolog_v3，纯 Decode 且 ≤1024 token，A2/A3 默认仅 PD-D，同一潜缓存 C 兼任 K 与 V）。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 700" width="880" height="700" role="img" aria-label="昇腾 MLA 双路径执行蓝图（880×700 Silicon Monograph v2）：上区展示 W_DKV 先投影拆分后仅 c_KV(512) 过 RMSNorm、K_R(64/0) 走 RoPE 或未旋槽位，及常驻 HBM 打包潜缓存 C=[C_KV(512)|K_R(64)] 与 UnquantizedLinearMethod 保址权重拆分；下区对比 Prefill 展开与 Decode 512 维 C_KV 矩阵吸收及 MLAPO。" font-family="var(--font-sans)">
+  <title>昇腾 MLA 双路径执行蓝图（v0.34.0 主基线）：上区左侧展示入口低秩压缩（W_DKV 先投影拆分，仅 c_KV 512 维过 RMSNorm，K_R 64/0 维走 RoPE 或未旋槽位，q_lora_rank=1536 不进缓存）与双 NoPE 写缓存分支（_exec_kv_no_rope 保留未旋槽位 vs _exec_kv_mla_nope 零宽纯潜向量），右侧展示卡上常驻 STATE（打包潜缓存 C = [C_KV(512) | K_R(64)]、num_kv_heads=1、TP 各卡全复制，process_weights_after_loading 断言 UnquantizedLinearMethod 拆出 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 高密度展开多头 K/V 路径，右为 Decode 按 512 维 C_KV 切片矩阵吸收与昇腾融合前处理核 npu_mla_prolog_v3（MLAPO）。</title>
+  <desc>昇腾 AscendMLAImpl 在 v0.34.0 下的双路径执行架构：上左展示隐藏态 h_t 经 W_DKV 先投影拆分，仅 512 维潜向量 c_KV 过 RMSNorm，而 64/0 维解耦位置键 K_R 走 RoPE 或未旋槽位（q_lora_rank=1536 用完即弃不存缓存），以及 _exec_kv_no_rope（含 QuantFlashMLA FP8）与 _exec_kv_mla_nope 双写缓存分支；上右展示常驻 HBM 的打包潜缓存 C = [C_KV(512) | K_R(64)]（零拷贝视图拆分，num_kv_heads=1、576×2B=1,152 B/词、TP 各卡全复制）及加载后拆分保址权重 W_UK_T/W_UV（UnquantizedLinearMethod 强断言、replace_parameter 保址刷新、MLAPO/FA 量化下 W_UK_T 禁转 NZ）；下左展示 Prefill 显式展开多头 K/V 路径（含 A2/A3 PD-D 开 MLAPO 且无 DCP/PCP 且批上限 ≤1024 默认释放预填权重门控），下右展示 Decode 512 维 C_KV 矩阵吸收（q_abs = q_i·W_UK_T，score = q_abs·C_KV^T + q_R·K_R^T，out = (p_i·C_KV)·W_UV -> o_proj）与 MLAPO（npu_mla_prolog_v3，须 W8A8/MXFP8/W8A8_DYNAMIC，A5 原生浮点）。</desc>
 
   <!-- ==================== 0. HEADER ==================== -->
   <text x="16" y="28" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">昇腾 MLA：低秩潜缓存与 Prefill 展开 / Decode 吸收</text>
@@ -10,117 +10,134 @@
   <text x="16" y="60" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 入口低秩压缩与双 NoPE 写缓存</text>
   <line x1="16" y1="69" x2="424" y2="69" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <!-- Tensor Compression Strip: h_t -> W_DKV+Norm -> [c_KV | k_R] -->
-  <path d="M21 88 H17 V126 H21" fill="none" stroke="#a63860" stroke-width="1.5"/>
-  <rect x="24" y="88" width="52" height="38" rx="3" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
-  <text x="50" y="112" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">h_t</text>
+  <!-- Split Compression Geometry: h_t -> W_DKV -> (RMSNorm -> c_KV 512) | (RoPE / 0 -> K_R 64/0) -->
+  <path d="M21 94 H17 V134 H21" fill="none" stroke="#a63860" stroke-width="1.5"/>
+  <rect x="24" y="94" width="46" height="40" rx="3" fill="#f8e8ee" stroke="#a63860" stroke-width="1.4"/>
+  <text x="47" y="119" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">h_t</text>
 
-  <line x1="76" y1="107" x2="90" y2="107" stroke="#111315" stroke-width="1.8"/>
-  <polygon points="96 107 88 103 88 111" fill="#111315"/>
+  <line x1="70" y1="114" x2="80" y2="114" stroke="#111315" stroke-width="1.8"/>
+  <polygon points="86 114 78 110 78 118" fill="#111315"/>
 
-  <line x1="98" y1="84" x2="226" y2="84" stroke="#965600" stroke-width="1.6"/>
-  <rect x="98" y="88" width="128" height="38" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="162" y="112" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_DKV+Norm</text>
+  <line x1="86" y1="90" x2="154" y2="90" stroke="#965600" stroke-width="1.6"/>
+  <rect x="86" y="94" width="68" height="40" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="120" y="119" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">W_DKV</text>
 
-  <line x1="226" y1="107" x2="240" y2="107" stroke="#3658d8" stroke-width="1.8"/>
-  <polygon points="246 107 238 103 238 111" fill="#3658d8"/>
+  <!-- Split connectors: upper c_KV -> RMSNorm, lower K_R -> RoPE / 0 -->
+  <path d="M154 104 H164 V95 H172" fill="none" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="178 95 170 91 170 99" fill="#3658d8"/>
 
-  <!-- Compressed Latent + Decoupled RoPE -->
-  <rect x="248" y="88" width="102" height="38" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
-  <text x="299" y="112" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">c_KV 512</text>
-  <rect x="352" y="88" width="72" height="38" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="388" y="112" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">k_R</text>
+  <path d="M154 124 H164 V133 H172" fill="none" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="178 133 170 129 170 137" fill="#3658d8"/>
 
-  <text x="16" y="152" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">q_lora_rank=1536 独立投影，用完即弃不进缓存</text>
+  <!-- Upper Branch: RMSNorm -> c_KV 512 -->
+  <rect x="178" y="79" width="94" height="32" rx="3" fill="#efece6" stroke="#4e555e" stroke-width="1.3"/>
+  <text x="225" y="100" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">RMSNorm</text>
+  <line x1="272" y1="95" x2="282" y2="95" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="288 95 280 91 280 99" fill="#3658d8"/>
+  <rect x="288" y="79" width="134" height="32" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
+  <text x="355" y="100" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">c_KV 512</text>
+
+  <!-- Lower Branch: RoPE / 0 -> K_R 64/0 (KV cobalt per DESIGN.md §1.1) -->
+  <rect x="178" y="117" width="94" height="32" rx="3" fill="#efece6" stroke="#4e555e" stroke-width="1.3"/>
+  <text x="225" y="138" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">RoPE / 0</text>
+  <line x1="272" y1="133" x2="282" y2="133" stroke="#3658d8" stroke-width="1.65"/>
+  <polygon points="288 133 280 129 280 137" fill="#3658d8"/>
+  <rect x="288" y="117" width="134" height="32" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.45"/>
+  <text x="355" y="138" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">K_R 64/0</text>
+
+  <!-- Merge bracket into HBM Cache C -->
+  <path d="M422 95 H436 V133 H422" fill="none" stroke="#3658d8" stroke-width="1.75"/>
+  <line x1="436" y1="114" x2="452" y2="114" stroke="#3658d8" stroke-width="2"/>
+  <polygon points="458 114 450 110 450 118" fill="#3658d8"/>
+
+  <text x="16" y="172" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">q_lora_rank=1536 独立投影，用完即弃不进缓存</text>
 
   <!-- Dual NoPE Write Branches -->
-  <rect x="16" y="170" width="408" height="62" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="30" y="194" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">_exec_kv_no_rope</text>
-  <text x="30" y="219" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">留未旋槽位 · 支持 QuantFlashMLA FP8</text>
+  <rect x="16" y="188" width="408" height="60" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="30" y="212" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start" font-family="var(--font-mono)">_exec_kv_no_rope</text>
+  <text x="30" y="236" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">留未旋槽位 · 支持 QuantFlashMLA FP8</text>
 
-  <rect x="16" y="242" width="408" height="62" rx="4" fill="#efece6" stroke="#596577" stroke-width="1.3"/>
-  <text x="30" y="266" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">_exec_kv_mla_nope</text>
-  <text x="30" y="291" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">qk_rope_head_dim=0 真零宽纯潜向量</text>
-
-  <!-- Arrow Upper Left -> Upper Right (Write Cache C) -->
-  <line x1="424" y1="107" x2="452" y2="107" stroke="#3658d8" stroke-width="2"/>
-  <polygon points="458 107 450 103 450 111" fill="#3658d8"/>
+  <rect x="16" y="256" width="408" height="60" rx="4" fill="#efece6" stroke="#596577" stroke-width="1.3"/>
+  <text x="30" y="280" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">_exec_kv_mla_nope</text>
+  <text x="30" y="304" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">qk_rope_head_dim=0 真零宽纯潜向量</text>
 
   <!-- ==================== 2. UPPER RIGHT: LONG-LIVED HBM STATE ==================== -->
   <text x="460" y="60" font-size="15.5" fill="#08786f" font-weight="700" text-anchor="start">02 · 常驻卡上 HBM STATE</text>
   <line x1="460" y1="69" x2="864" y2="69" stroke="#08786f" stroke-width="1.2"/>
 
-  <!-- Packed Latent Cache STATE -->
-  <rect x="460" y="82" width="404" height="106" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
-  <text x="474" y="106" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">打包潜缓存 C（num_kv_heads = 1）</text>
-  <text x="474" y="132" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">576 维 × 2B = 1,152 B/词（无 2× K/V）</text>
-  <text x="474" y="156" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">TP 切不开潜向量，各卡存全量</text>
-  <text x="474" y="179" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">enable_kv_nz 限非稀疏 MLA PD-D</text>
+  <!-- Packed Latent Cache STATE (explicit C = [C_KV(512) | K_R(64)] zero-copy view split) -->
+  <rect x="460" y="82" width="404" height="110" rx="5" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="474" y="106" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start">打包潜缓存 C = [C_KV(512) | K_R(64)]</text>
+  <text x="474" y="132" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">num_kv_heads=1 · 576×2B = 1,152 B/词</text>
+  <text x="474" y="156" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">零拷贝视图拆分；TP 切不开各卡全复制</text>
+  <text x="474" y="180" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">enable_kv_nz 限非稀疏 MLA PD-D</text>
 
   <!-- In-Place Split Weights STATE -->
-  <rect x="460" y="198" width="404" height="106" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
-  <text x="474" y="222" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">加载拆分保址权重（UnquantizedLinear）</text>
-  <text x="474" y="248" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">kv_b_proj → W_UK_T, W_UV</text>
-  <text x="474" y="272" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">replace_parameter 保址（图/RL 不失效）</text>
-  <text x="474" y="295" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">MLAPO / FA 量化下 W_UK_T 禁转 NZ</text>
+  <rect x="460" y="204" width="404" height="112" rx="5" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="474" y="228" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">加载拆分保址（UnquantizedLinearMethod）</text>
+  <text x="474" y="254" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">kv_b_proj → W_UK_T, W_UV</text>
+  <text x="474" y="278" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">replace_parameter 保址（图/RL 不失效）</text>
+  <text x="474" y="302" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">MLAPO / FA 量化下 W_UK_T 禁转 NZ</text>
 
   <!-- ==================== 3. BRIDGE ARROWS TO LOWER DUAL PATHS ==================== -->
-  <line x1="216" y1="304" x2="216" y2="334" stroke="#3658d8" stroke-width="1.9"/>
-  <polygon points="216 340 212 332 220 332" fill="#3658d8"/>
-  <text x="228" y="328" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">num_prefills &gt; 0</text>
+  <line x1="216" y1="316" x2="216" y2="346" stroke="#3658d8" stroke-width="1.9"/>
+  <polygon points="216 352 212 344 220 344" fill="#3658d8"/>
+  <text x="228" y="340" font-size="14.3" fill="#3658d8" font-weight="600" text-anchor="start">num_prefills &gt; 0</text>
 
-  <line x1="662" y1="304" x2="662" y2="334" stroke="#8036a7" stroke-width="1.9"/>
-  <polygon points="662 340 658 332 666 332" fill="#8036a7"/>
-  <text x="674" y="328" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">直读潜缓存 C 兼任 K/V</text>
+  <line x1="662" y1="316" x2="662" y2="346" stroke="#8036a7" stroke-width="1.9"/>
+  <polygon points="662 352 658 344 666 344" fill="#8036a7"/>
+  <text x="674" y="340" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="start">零拷贝切 C_KV / K_R</text>
 
   <!-- Vertical Dashed Divider Between Prefill & Decode -->
-  <line x1="436" y1="348" x2="436" y2="640" stroke="#b9bec5" stroke-width="1.15" stroke-dasharray="5 4"/>
+  <line x1="436" y1="360" x2="436" y2="688" stroke="#b9bec5" stroke-width="1.15" stroke-dasharray="5 4"/>
 
   <!-- ==================== 4. LOWER LEFT: 03 PREFILL EXPAND PATH ==================== -->
-  <text x="16" y="366" font-size="15.5" fill="#3658d8" font-weight="700" text-anchor="start">03 · Prefill 展开（新 token 多）</text>
-  <line x1="16" y1="375" x2="420" y2="375" stroke="#3658d8" stroke-width="1.2"/>
+  <text x="16" y="378" font-size="15.5" fill="#3658d8" font-weight="700" text-anchor="start">03 · Prefill 展开（新 token 多）</text>
+  <line x1="16" y1="387" x2="420" y2="387" stroke="#3658d8" stroke-width="1.2"/>
 
   <!-- Step 1: Explicit Expand -->
-  <rect x="16" y="388" width="190" height="72" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
-  <text x="111" y="415" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">还原多头 K / V</text>
-  <text x="111" y="443" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">c_KV·W_UK / W_UV</text>
+  <rect x="16" y="400" width="190" height="72" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="111" y="427" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle">还原多头 K / V</text>
+  <text x="111" y="455" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">c_KV·W_UK / W_UV</text>
 
-  <line x1="206" y1="424" x2="222" y2="424" stroke="#3658d8" stroke-width="1.8"/>
-  <polygon points="228 424 220 420 220 428" fill="#3658d8"/>
+  <line x1="206" y1="436" x2="222" y2="436" stroke="#3658d8" stroke-width="1.8"/>
+  <polygon points="228 436 220 432 220 440" fill="#3658d8"/>
 
   <!-- Step 2: High-density Multi-head Attention -->
-  <rect x="230" y="388" width="190" height="72" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="325" y="415" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">高密度多头注意力</text>
-  <text x="325" y="443" font-size="14.3" fill="#111315" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">chunked_context</text>
+  <rect x="230" y="400" width="190" height="72" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="325" y="427" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">高密度多头注意力</text>
+  <text x="325" y="455" font-size="14.3" fill="#111315" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">chunked_context</text>
 
-  <!-- Open Monograph Technical Notes (no card boxes!) -->
-  <text x="16" y="492" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">· 拼回每头 k_R，大矩阵乘吃满 AI Core</text>
-  <text x="16" y="520" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· Softmax 分母按逻辑头宽 √d_qk（非 √512）</text>
-  <text x="16" y="548" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· DCP 复制查询时加载聚合 w_uk_t</text>
-  <text x="16" y="576" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">· 纯 D 节点开 MLAPO 默认释放预填权重</text>
-  <text x="16" y="602" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· 重算场景须配 mlapo_keep_prefill_weights</text>
-  <text x="16" y="630" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· VLLM_MLA_DISABLE=1 仅核对精度</text>
+  <!-- Open Monograph Technical Notes -->
+  <text x="16" y="502" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">· 拼回每头 K_R，大矩阵乘吃满 AI Core</text>
+  <text x="16" y="530" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· Softmax 分母按逻辑头宽 √d_qk（非 √512）</text>
+  <text x="16" y="558" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· DCP 复制查询时加载聚合 w_uk_t</text>
+  <text x="16" y="586" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">· A2/A3 PD-D 开 MLAPO（无 DCP/PCP</text>
+  <text x="16" y="612" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">  且批上限 ≤1024）默认释放预填权重</text>
+  <text x="16" y="640" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· 重算场景须配 mlapo_keep_prefill_weights</text>
+  <text x="16" y="668" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· VLLM_MLA_DISABLE=1 仅核对精度</text>
 
   <!-- ==================== 5. LOWER RIGHT: 04 DECODE ABSORB + MLAPO ==================== -->
-  <text x="452" y="366" font-size="15.5" fill="#8036a7" font-weight="700" text-anchor="start">04 · Decode 吸收 + 昇腾 MLAPO</text>
-  <line x1="452" y1="375" x2="864" y2="375" stroke="#8036a7" stroke-width="1.2"/>
+  <text x="452" y="378" font-size="15.5" fill="#8036a7" font-weight="700" text-anchor="start">04 · Decode 吸收 + 昇腾 MLAPO</text>
+  <line x1="452" y1="387" x2="864" y2="387" stroke="#8036a7" stroke-width="1.2"/>
 
   <!-- Step A: MLAPO Fused Prolog -->
-  <rect x="452" y="388" width="412" height="66" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
-  <text x="466" y="413" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">MLAPO 融合前处理：npu_mla_prolog_v3</text>
-  <text x="466" y="439" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start">合 Q/KV 投影 + RoPE + 写块（纯 Decode ≤1024）</text>
+  <rect x="452" y="400" width="412" height="66" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.45"/>
+  <text x="466" y="425" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start">MLAPO 融合前处理：npu_mla_prolog_v3</text>
+  <text x="466" y="451" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">合 Q/KV 投影 + RoPE + 写块（纯 Decode ≤1024）</text>
 
-  <line x1="658" y1="454" x2="658" y2="468" stroke="#8036a7" stroke-width="1.9"/>
-  <polygon points="658 474 654 466 662 466" fill="#8036a7"/>
+  <line x1="658" y1="466" x2="658" y2="480" stroke="#8036a7" stroke-width="1.9"/>
+  <polygon points="658 486 654 478 662 478" fill="#8036a7"/>
 
-  <!-- Step B: Matrix Absorption (Core Equation Strip) -->
-  <rect x="452" y="476" width="412" height="90" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.65"/>
-  <text x="466" y="500" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">矩阵吸收直算（免逐历史位置展开 K/V）</text>
-  <text x="466" y="526" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">q̃ = q_i·W_UK_T → q̃·Cᵀ + q_R·k_Rᵀ</text>
-  <text x="466" y="552" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">汇合：(p_i·C)·W_UV → o_proj</text>
+  <!-- Step B: Matrix Absorption (exact 512-dim C_KV slice equations, pure ASCII mono) -->
+  <rect x="452" y="488" width="412" height="116" rx="5" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.65"/>
+  <text x="466" y="512" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="start">矩阵吸收直算（零拷贝切 512 维 C_KV）</text>
+  <text x="466" y="538" font-size="14.3" fill="#111315" font-weight="500" text-anchor="start" font-family="var(--font-mono)">q_abs = q_i·W_UK_T</text>
+  <text x="466" y="564" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start" font-family="var(--font-mono)">score = q_abs·C_KV^T + q_R·K_R^T</text>
+  <text x="466" y="590" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">out = (p_i·C_KV)·W_UV -&gt; o_proj</text>
 
   <!-- Open Gate Notes Below Decode Absorb -->
-  <text x="452" y="592" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="start">· MLAPO：A2/A3 默认仅 PD-D（is_kv_consumer）</text>
-  <text x="452" y="618" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· 须 W8A8/MXFP8/INT8（A5 原生浮点）</text>
-  <text x="452" y="642" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="start">· 草稿 / PCP 分片 / qkv_a_gate_fused 退回常规</text>
+  <text x="452" y="630" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="start">· MLAPO：A2/A3 默认仅 PD-D（is_kv_consumer）</text>
+  <text x="452" y="656" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· 须 W8A8/MXFP8/W8A8_DYNAMIC（A5 原生浮点）</text>
+  <text x="452" y="682" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">· 草稿 / PCP 分片 / qkv_a_gate_fused 退回常规</text>
 </svg>

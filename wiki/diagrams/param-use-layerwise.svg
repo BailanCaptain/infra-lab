@@ -1,211 +1,211 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 482" width="880" height="482" role="img" aria-label="use_layerwise 同名键路由、数据面与图模式覆写门禁，以及逐层 KV 流水为何必须切分 PIECEWISE：左侧展示四处同名键真实归属（YuanrongConfig 须与主入口手动同步且后端为 None 拒启）、block_key/gva/None 数据面校验及含整图强制覆写 PIECEWISE；右侧对比关闭时整趟搬入 FULL 图与开启后逐层流水 PIECEWISE 分段钩子。" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 482" width="880" height="482" role="img" aria-label="use_layerwise 同名键路由、数据面与图模式覆写门禁，以及逐层 KV 流水为何必须切分 PIECEWISE：左侧展示四处同名键真实归属（YuanrongConfig 须与主入口手动同步且后端为 None 拒启）、block_key/gva/None 数据面校验及含整图强制覆写 PIECEWISE；右侧对比关闭时整趟搬入 FULL 图与开启后逐层流水 PIECEWISE 分段钩子。" font-family="var(--font-sans)">
   <title>use_layerwise 四处同名键消歧图与开启后的三类分叉：AscendStoreConnector 主入口位于 --kv-transfer-config 的 kv_connector_extra_config（非 additional_config），默认 false；开启后按数据面选择查询起点、关闭调度侧整批异步加载、路由至 block_key/gva 数据面，并强制把含整图的 cudagraph_mode 改写为 PIECEWISE。</title>
   <desc>左侧解剖 use_layerwise 四处同名配置入口的真实归属（AscendStoreConnector 为唯一进入 LayerwiseKVPoolScheduler 的公共主入口，YuanrongConfig JSON 须与主入口手动同步但后端 layerwise_data_plane 为 None 会抛 ValueError 拒启，sfa_pd_rd2h 属独立 P2P 路径，UCM_CONFIG_FILE 由外部 ucm 包直读）、数据面协议门禁（block_key、gva、None）与含整图（FULL / FULL_DECODE_ONLY）覆写为 PIECEWISE（enforce_eager 收敛 NONE，原 NONE 保持不变）的优先级链；右侧对照关闭时（先整趟搬入、计算录为整张 FULL 图、后台异步提交存出）与开启后（算第 i 层并行预取 i+1 与异步存出 i−1，省去 L1/L2 前置空等），以层间红色虚线钩子直示为何必须退出整图捕获。</desc>
 
   <!-- ==================== 0. HEADER ==================== -->
-  <text x="18" y="29" font-size="18" fill="#111315" font-weight="700" text-anchor="start">use_layerwise：键路由、覆写门禁与逐层 KV 流水边界</text>
-  <text x="698" y="28" font-size="13" fill="#4e555e" font-weight="600" text-anchor="end" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">kv_connector_extra_config</text>
-  <line x1="710" y1="15" x2="710" y2="32" stroke="#b9bec5" stroke-width="1.1"/>
-  <text x="862" y="28" font-size="13.5" fill="#b54237" font-weight="700" text-anchor="end">不在 additional_config</text>
+  <text x="16" y="28" font-size="17.5" fill="#111315" font-weight="700" text-anchor="start">use_layerwise：键路由、覆写门禁与逐层 KV 流水</text>
+  <text x="688" y="28" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="end" font-family="var(--font-mono)">kv_connector_extra_config</text>
+  <line x1="700" y1="14" x2="700" y2="32" stroke="#b9bec5" stroke-width="1.1"/>
+  <text x="864" y="28" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="end">非 additional_config</text>
 
   <!-- ==================== VERTICAL TERRITORY DIVIDER ==================== -->
   <line x1="452" y1="54" x2="452" y2="468" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- ==================== LEFT 01: 4 HOMONYMOUS KEYS -> SUBSYSTEM ROUTING ==================== -->
-  <text x="18" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 四处同名键分流（无自动一致性校验）</text>
-  <line x1="18" y1="68" x2="434" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="16" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">01 · 四处同名键分流（无自动校验）</text>
+  <line x1="16" y1="68" x2="436" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- Key 1: AscendStoreConnector (Primary -> LayerwiseKVPoolScheduler) -->
-  <rect x="18" y="78" width="218" height="44" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
-  <text x="32" y="97" font-size="13" fill="#08786f" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">AscendStoreConnector</text>
-  <text x="32" y="114" font-size="13" fill="#111315" font-weight="500" text-anchor="start">默认 false · 字符串 "false" 判真</text>
+  <rect x="16" y="76" width="224" height="46" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.6"/>
+  <text x="30" y="96" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">AscendStoreConnector</text>
+  <text x="30" y="115" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">默认 false · "false" 判真</text>
 
   <!-- Arrow Key 1 -> LayerwiseKVPoolScheduler (ONLY Key 1 drives scheduler!) -->
-  <line x1="236" y1="100" x2="256" y2="100" stroke="#08786f" stroke-width="1.9"/>
-  <polygon points="262 100 254 96 254 104" fill="#08786f"/>
+  <line x1="240" y1="99" x2="256" y2="99" stroke="#08786f" stroke-width="1.9"/>
+  <polygon points="262 99 254 95 254 103" fill="#08786f"/>
 
   <!-- Target A: LayerwiseKVPoolScheduler -->
-  <rect x="264" y="78" width="170" height="58" rx="4" fill="#efece6" stroke="#111315" stroke-width="1.45"/>
-  <text x="349" y="98" font-size="13" fill="#111315" font-weight="700" text-anchor="middle">外部 KV 池逐层调度</text>
-  <text x="349" y="116" font-size="13" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">load_async = False</text>
-  <text x="349" y="131" font-size="13" fill="#4e555e" font-weight="400" text-anchor="middle">关整批异步加载分支</text>
+  <rect x="264" y="76" width="172" height="62" rx="4" fill="#efece6" stroke="#111315" stroke-width="1.45"/>
+  <text x="350" y="96" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">外部 KV 池逐层调度</text>
+  <text x="350" y="114" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">load_async=False</text>
+  <text x="350" y="132" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="middle">关整批异步加载</text>
 
-  <!-- Vertical Manual Sync Link BETWEEN Key 1 and Key 2 (NOT into scheduler!) -->
-  <line x1="127" y1="122" x2="127" y2="138" stroke="#965600" stroke-width="1.5" stroke-dasharray="3 2"/>
+  <!-- Vertical Manual Sync Link BETWEEN Key 1 and Key 2 -->
+  <line x1="128" y1="122" x2="128" y2="138" stroke="#965600" stroke-width="1.5" stroke-dasharray="3 2"/>
 
-  <!-- Key 2: YuanrongConfig JSON (Manual Sync with Key 1, Rejected at Data-Plane Gate) -->
-  <rect x="18" y="138" width="218" height="42" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
-  <text x="32" y="157" font-size="13" fill="#965600" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">YuanrongConfig JSON</text>
-  <text x="32" y="174" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">默认 false · 自动区钉此</text>
+  <!-- Key 2: YuanrongConfig JSON -->
+  <rect x="16" y="138" width="224" height="46" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.35"/>
+  <text x="30" y="158" font-size="14.3" fill="#965600" font-weight="700" text-anchor="start" font-family="var(--font-mono)">YuanrongConfig JSON</text>
+  <text x="30" y="177" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">默认 false · 自动区钉此</text>
   <!-- Right-side explicit note for Key 2 -->
-  <text x="248" y="156" font-size="13" fill="#965600" font-weight="600" text-anchor="start">须与主入口手动一致</text>
-  <text x="248" y="174" font-size="13" fill="#b54237" font-weight="600" text-anchor="start">后端 None 逐层拒启</text>
+  <text x="252" y="157" font-size="14.3" fill="#965600" font-weight="600" text-anchor="start">须与主入口手动一致</text>
+  <text x="252" y="177" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">后端 None 逐层拒启</text>
 
   <!-- Subtle Separator between KV Pool and P2P/External -->
-  <line x1="18" y1="189" x2="434" y2="189" stroke="#b9bec5" stroke-width="1" stroke-dasharray="4 3"/>
+  <line x1="16" y1="191" x2="436" y2="191" stroke="#b9bec5" stroke-width="1" stroke-dasharray="4 3"/>
 
   <!-- Key 3: SFA P2P -->
-  <rect x="18" y="196" width="166" height="28" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
-  <text x="101" y="215" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">sfa_pd_rd2h</text>
-  <line x1="184" y1="210" x2="212" y2="210" stroke="#3658d8" stroke-width="1.5"/>
-  <polygon points="218 210 211 206.5 211 213.5" fill="#3658d8"/>
-  <text x="224" y="215" font-size="13" fill="#111315" font-weight="500" text-anchor="start">独立 P2P 路径（默认 <tspan font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-weight="700" fill="#3658d8">true</tspan>）</text>
+  <rect x="16" y="198" width="168" height="29" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="100" y="218" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">sfa_pd_rd2h</text>
+  <line x1="184" y1="212" x2="210" y2="212" stroke="#3658d8" stroke-width="1.5"/>
+  <polygon points="216 212 209 208.5 209 215.5" fill="#3658d8"/>
+  <text x="222" y="218" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">独立 P2P（默认 <tspan font-family="var(--font-mono)" font-weight="700" fill="#3658d8">true</tspan>）</text>
 
   <!-- Key 4: External UCM YAML -->
-  <rect x="18" y="230" width="166" height="28" rx="4" fill="#f0f1f3" stroke="#596577" stroke-width="1.25"/>
-  <text x="101" y="249" font-size="13" fill="#596577" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">UCM_CONFIG_FILE</text>
-  <line x1="184" y1="244" x2="212" y2="244" stroke="#596577" stroke-width="1.5"/>
-  <polygon points="218 244 211 240.5 211 247.5" fill="#596577"/>
-  <text x="224" y="249" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">外部 ucm 包直读（仅转发）</text>
+  <rect x="16" y="232" width="168" height="29" rx="4" fill="#f0f1f3" stroke="#596577" stroke-width="1.25"/>
+  <text x="100" y="252" font-size="14.3" fill="#596577" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">UCM_CONFIG_FILE</text>
+  <line x1="184" y1="246" x2="210" y2="246" stroke="#596577" stroke-width="1.5"/>
+  <polygon points="216 246 209 242.5 209 249.5" fill="#596577"/>
+  <text x="222" y="252" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">外部 ucm 直读（仅转发）</text>
 
   <!-- ==================== LEFT 02: DATA PLANE GATE ==================== -->
-  <text x="18" y="283" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">02 · 逐层数据面协议门禁（开启后校验）</text>
-  <line x1="18" y1="292" x2="434" y2="292" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="16" y="286" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">02 · 逐层数据面协议门禁（开启后校验）</text>
+  <line x1="16" y1="295" x2="436" y2="295" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- Lane 1: block_key (Mooncake) -->
-  <rect x="18" y="300" width="416" height="44" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
-  <text x="32" y="319" font-size="13" fill="#08786f" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">block_key</text>
-  <text x="114" y="319" font-size="13" fill="#111315" font-weight="600" text-anchor="start">Mooncake · 块 0 起查 · PCP/DCP 至多其一 &gt; 1</text>
-  <text x="32" y="337" font-size="13" fill="#4e555e" font-weight="500" text-anchor="start">同块多层合单远端对象（对象数降至 1/L）· DCP&gt;1 禁 KVPP</text>
+  <rect x="16" y="302" width="420" height="48" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.35"/>
+  <text x="30" y="322" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start" font-family="var(--font-mono)">block_key</text>
+  <text x="120" y="322" font-size="14.3" fill="#111315" font-weight="600" text-anchor="start">Mooncake · 块0查 · PCP/DCP 至多一&gt;1</text>
+  <text x="30" y="343" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">同块多层合单对象（降至 1/L）· DCP&gt;1 禁 KVPP</text>
 
   <!-- Lane 2: gva (Memcache) -->
-  <rect x="18" y="350" width="416" height="28" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="32" y="369" font-size="13" fill="#3658d8" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">gva</text>
-  <text x="114" y="369" font-size="13" fill="#111315" font-weight="500" text-anchor="start">Memcache · 跳本地前缀（复用层缓冲从头查）</text>
+  <rect x="16" y="356" width="420" height="30" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="30" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="start" font-family="var(--font-mono)">gva</text>
+  <text x="120" y="376" font-size="14.3" fill="#111315" font-weight="400" text-anchor="start">Memcache · 跳本地前缀（复用从头查）</text>
 
   <!-- Lane 3: None (Yuanrong / base) -->
-  <rect x="18" y="384" width="416" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.35"/>
-  <text x="32" y="403" font-size="13" fill="#b54237" font-weight="700" text-anchor="start" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">None</text>
-  <text x="114" y="403" font-size="13" fill="#b54237" font-weight="600" text-anchor="start">Yuanrong / 基类未声明 → 抛 ValueError 拒绝</text>
+  <rect x="16" y="392" width="420" height="30" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.35"/>
+  <text x="30" y="412" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="start" font-family="var(--font-mono)">None</text>
+  <text x="120" y="412" font-size="14.3" fill="#b54237" font-weight="600" text-anchor="start">Yuanrong / 基类 → 抛 ValueError 拒绝</text>
 
-  <text x="18" y="438" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">Decode 需 save_decode_cache=true；HiSparse 须整块+kv_both</text>
+  <text x="16" y="448" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">Decode 需 save_decode_cache=true；HiSparse 须整块</text>
 
   <!-- ==================== RIGHT 03: GRAPH MODE PRECEDENCE OVERRIDE ==================== -->
-  <text x="470" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">03 · 图模式覆写优先级（vllm/config/vllm.py）</text>
-  <line x1="470" y1="68" x2="862" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="468" y="59" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">03 · 图模式覆写优先级（vllm.py）</text>
+  <line x1="468" y1="68" x2="864" y2="68" stroke="#b9bec5" stroke-width="1.15"/>
 
   <!-- Step 1: Configs containing full graph -->
-  <rect x="470" y="80" width="124" height="54" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.3"/>
-  <text x="532" y="102" font-size="13" fill="#111315" font-weight="700" text-anchor="middle">含整图配置</text>
-  <text x="532" y="122" font-size="13" fill="#4e555e" font-weight="600" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">FULL / DECODE</text>
+  <rect x="468" y="78" width="124" height="54" rx="4" fill="#efece6" stroke="#4e555e" stroke-width="1.3"/>
+  <text x="530" y="100" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle">含整图配置</text>
+  <text x="530" y="122" font-size="14.3" fill="#4e555e" font-weight="500" text-anchor="middle" font-family="var(--font-mono)">FULL/DECODE</text>
 
-  <line x1="594" y1="107" x2="610" y2="107" stroke="#965600" stroke-width="1.9"/>
-  <polygon points="616 107 608 103 608 111" fill="#965600"/>
+  <line x1="592" y1="105" x2="606" y2="105" stroke="#965600" stroke-width="1.9"/>
+  <polygon points="612 105 604 101 604 109" fill="#965600"/>
 
   <!-- Step 2: Forced Override to PIECEWISE -->
-  <rect x="618" y="80" width="114" height="54" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.55"/>
-  <text x="675" y="102" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">告警覆写</text>
-  <text x="675" y="122" font-size="13" fill="#111315" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">PIECEWISE</text>
+  <rect x="614" y="78" width="114" height="54" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.55"/>
+  <text x="671" y="100" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">告警覆写</text>
+  <text x="671" y="122" font-size="14.3" fill="#111315" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">PIECEWISE</text>
 
   <!-- Branch to Final Effective Mode -->
-  <path d="M732 107 H744 V92 H750" fill="none" stroke="#08786f" stroke-width="1.7"/>
-  <polygon points="756 92 749 88.5 749 95.5" fill="#08786f"/>
-  <path d="M744 107 V122 H750" fill="none" stroke="#b54237" stroke-width="1.7"/>
-  <polygon points="756 122 749 118.5 749 125.5" fill="#b54237"/>
+  <path d="M728 105 H740 V90 H746" fill="none" stroke="#08786f" stroke-width="1.7"/>
+  <polygon points="752 90 745 86.5 745 93.5" fill="#08786f"/>
+  <path d="M740 105 V122 H746" fill="none" stroke="#b54237" stroke-width="1.7"/>
+  <polygon points="752 122 745 118.5 745 125.5" fill="#b54237"/>
 
   <!-- Final A: PIECEWISE -->
-  <rect x="758" y="78" width="104" height="27" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
-  <text x="810" y="96" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle">生效分段图</text>
+  <rect x="754" y="76" width="110" height="28" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="809" y="95" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle">生效分段图</text>
 
   <!-- Final B: enforce_eager -> NONE -->
-  <rect x="758" y="109" width="104" height="27" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="810" y="127" font-size="13" fill="#b54237" font-weight="700" text-anchor="middle">eager→NONE</text>
+  <rect x="754" y="108" width="110" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="809" y="127" font-size="14.3" fill="#b54237" font-weight="700" text-anchor="middle">eager→NONE</text>
 
-  <text x="470" y="156" font-size="13" fill="#4e555e" font-weight="400" text-anchor="start">原 NONE 不变；传 --enforce-eager 时最终收敛至 NONE（宽归 0）</text>
+  <text x="468" y="156" font-size="14.3" fill="#4e555e" font-weight="400" text-anchor="start">原 NONE 不变；--enforce-eager 终落 NONE（宽归 0）</text>
 
   <!-- ==================== RIGHT 04: LAYERWISE PIPELINE VS WHOLE-FORWARD LOAD ==================== -->
-  <text x="470" y="188" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">04 · 为何改 PIECEWISE：逐层流水 vs 整趟搬入</text>
-  <line x1="470" y1="197" x2="862" y2="197" stroke="#b9bec5" stroke-width="1.15"/>
+  <text x="468" y="188" font-size="15.5" fill="#111315" font-weight="700" text-anchor="start">04 · 为何改 PIECEWISE：逐层 vs 整趟搬入</text>
+  <line x1="468" y1="197" x2="864" y2="197" stroke="#b9bec5" stroke-width="1.15"/>
 
-  <!-- Track Group A: use_layerwise = false (Whole-forward load + FULL Graph + async background save) -->
-  <text x="470" y="218" font-size="13.5" fill="#111315" font-weight="700" text-anchor="start">关闭（false）：先整趟搬入 · 计算可录整图 FULL</text>
+  <!-- Track Group A: use_layerwise = false -->
+  <text x="468" y="218" font-size="14.3" fill="#111315" font-weight="700" text-anchor="start">关闭（false）：先整趟搬入 · 可录整图 FULL</text>
 
-  <text x="510" y="245" font-size="13" fill="#3658d8" font-weight="700" text-anchor="end">搬入</text>
-  <text x="510" y="277" font-size="13" fill="#111315" font-weight="700" text-anchor="end">计算</text>
-  <text x="510" y="309" font-size="13" fill="#8036a7" font-weight="700" text-anchor="end">存出</text>
+  <text x="506" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end">搬入</text>
+  <text x="506" y="277" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end">计算</text>
+  <text x="506" y="309" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="end">存出</text>
 
-  <line x1="518" y1="253" x2="858" y2="253" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="518" y1="285" x2="858" y2="285" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="518" y1="317" x2="858" y2="317" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="253" x2="862" y2="253" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="285" x2="862" y2="285" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="317" x2="862" y2="317" stroke="#b9bec5" stroke-width="1"/>
 
-  <!-- Load L0, L1, L2 (3 × 34px = 102px) -->
-  <rect x="518" y="228" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="535" y="245" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L0</text>
-  <rect x="552" y="228" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="569" y="245" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L1</text>
-  <rect x="586" y="228" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="603" y="245" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L2</text>
+  <!-- Load L0, L1, L2 (3 × 40px = 120px) -->
+  <rect x="514" y="227" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="534" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L0</text>
+  <rect x="554" y="227" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="574" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L1</text>
+  <rect x="594" y="227" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="614" y="245" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L2</text>
 
-  <!-- Compute Track A: Wait for Load + Single Continuous FULL Graph (NO blocking save box on compute!) -->
-  <rect x="518" y="260" width="102" height="24" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
-  <text x="569" y="277" font-size="13" fill="#596577" font-weight="600" text-anchor="middle">等待全量搬入</text>
+  <!-- Compute Track A -->
+  <rect x="514" y="259" width="120" height="25" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="574" y="277" font-size="14.3" fill="#596577" font-weight="600" text-anchor="middle">等全量搬入</text>
 
-  <rect x="620" y="260" width="144" height="24" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.55"/>
-  <text x="692" y="277" font-size="13" fill="#965600" font-weight="700" text-anchor="middle">FULL 整图 L0→L2</text>
+  <rect x="634" y="259" width="146" height="25" rx="3" fill="#fbf0d9" stroke="#965600" stroke-width="1.55"/>
+  <text x="707" y="277" font-size="14.3" fill="#965600" font-weight="700" text-anchor="middle">FULL 整图 L0→L2</text>
 
-  <!-- Async background submit indicator from FULL end to Save track -->
-  <path d="M764 272 H772 V292" fill="none" stroke="#8036a7" stroke-width="1.4" stroke-dasharray="3 2"/>
-  <polygon points="772 296 769 290 775 290" fill="#8036a7"/>
+  <!-- Async background submit indicator -->
+  <path d="M780 271 H792 V287" fill="none" stroke="#8036a7" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <polygon points="792 291 789 285 795 285" fill="#8036a7"/>
 
-  <!-- Background Async Save L0..L2 (off compute critical path) -->
-  <rect x="758" y="292" width="100" height="24" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35" stroke-dasharray="4 3"/>
-  <text x="808" y="309" font-size="13" fill="#8036a7" font-weight="600" text-anchor="middle">后台异步存出</text>
+  <!-- Background Async Save -->
+  <rect x="752" y="291" width="112" height="25" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35" stroke-dasharray="4 3"/>
+  <text x="808" y="309" font-size="14.3" fill="#8036a7" font-weight="600" text-anchor="middle">后台异步存出</text>
 
   <!-- Horizontal Dashed Separator between A & B -->
-  <line x1="470" y1="328" x2="862" y2="328" stroke="#b9bec5" stroke-width="1.15" stroke-dasharray="5 4"/>
+  <line x1="468" y1="328" x2="864" y2="328" stroke="#b9bec5" stroke-width="1.15" stroke-dasharray="5 4"/>
 
-  <!-- Track Group B: use_layerwise = true (Overlapped Compute || Load || Save + PIECEWISE seams) -->
-  <text x="470" y="348" font-size="13.5" fill="#08786f" font-weight="700" text-anchor="start">开启（true）：算第 i 层 ∥ 预取 i+1 ∥ 存出 i−1</text>
+  <!-- Track Group B: use_layerwise = true -->
+  <text x="468" y="348" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">开启（true）：算第 i 层 ∥ 预取 i+1 ∥ 存出 i−1</text>
 
-  <text x="510" y="376" font-size="13" fill="#3658d8" font-weight="700" text-anchor="end">搬入</text>
-  <text x="510" y="408" font-size="13" fill="#111315" font-weight="700" text-anchor="end">计算</text>
-  <text x="510" y="440" font-size="13" fill="#8036a7" font-weight="700" text-anchor="end">存出</text>
+  <text x="506" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="end">搬入</text>
+  <text x="506" y="408" font-size="14.3" fill="#111315" font-weight="700" text-anchor="end">计算</text>
+  <text x="506" y="440" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="end">存出</text>
 
-  <line x1="518" y1="384" x2="858" y2="384" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="518" y1="416" x2="858" y2="416" stroke="#b9bec5" stroke-width="1"/>
-  <line x1="518" y1="448" x2="858" y2="448" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="384" x2="862" y2="384" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="416" x2="862" y2="416" stroke="#b9bec5" stroke-width="1"/>
+  <line x1="514" y1="448" x2="862" y2="448" stroke="#b9bec5" stroke-width="1"/>
 
-  <!-- Load Track B (Overlapped prefetch L1, L2) -->
-  <rect x="518" y="359" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="535" y="376" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L0</text>
-  <rect x="558" y="359" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="575" y="376" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L1</text>
-  <rect x="612" y="359" width="34" height="24" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
-  <text x="629" y="376" font-size="13" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L2</text>
+  <!-- Load Track B -->
+  <rect x="514" y="358" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="534" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L0</text>
+  <rect x="560" y="358" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="580" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L1</text>
+  <rect x="614" y="358" width="40" height="25" rx="3" fill="#ebeef9" stroke="#3658d8" stroke-width="1.35"/>
+  <text x="634" y="376" font-size="14.3" fill="#3658d8" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L2</text>
 
-  <!-- Compute Track B: Short L0 Wait + 3 Widened PIECEWISE Segments (width=46, >=14px padding!) -->
-  <rect x="518" y="391" width="34" height="24" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
-  <text x="535" y="408" font-size="13" fill="#596577" font-weight="600" text-anchor="middle">等</text>
+  <!-- Compute Track B: Short L0 Wait + 3 PIECEWISE Segments -->
+  <rect x="514" y="390" width="40" height="25" rx="3" fill="#f0f1f3" stroke="#596577" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="534" y="408" font-size="14.3" fill="#596577" font-weight="600" text-anchor="middle">等</text>
 
-  <rect x="558" y="391" width="46" height="24" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="581" y="408" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L0</text>
+  <rect x="560" y="390" width="46" height="25" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="583" y="408" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L0</text>
 
-  <rect x="612" y="391" width="46" height="24" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="635" y="408" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L1</text>
+  <rect x="614" y="390" width="46" height="25" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="637" y="408" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L1</text>
 
-  <rect x="666" y="391" width="46" height="24" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
-  <text x="689" y="408" font-size="13" fill="#08786f" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L2</text>
+  <rect x="668" y="390" width="46" height="25" rx="3" fill="#ddf3ed" stroke="#08786f" stroke-width="1.5"/>
+  <text x="691" y="408" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L2</text>
 
-  <!-- Save Track B (Overlapped per-layer async save L0, L1, L2) -->
-  <rect x="612" y="423" width="34" height="24" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
-  <text x="629" y="440" font-size="13" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L0</text>
-  <rect x="666" y="423" width="34" height="24" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
-  <text x="683" y="440" font-size="13" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L1</text>
-  <rect x="720" y="423" width="34" height="24" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
-  <text x="737" y="440" font-size="13" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">L2</text>
+  <!-- Save Track B -->
+  <rect x="614" y="422" width="40" height="25" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="634" y="440" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L0</text>
+  <rect x="668" y="422" width="40" height="25" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="688" y="440" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L1</text>
+  <rect x="722" y="422" width="40" height="25" rx="3" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.35"/>
+  <text x="742" y="440" font-size="14.3" fill="#8036a7" font-weight="700" text-anchor="middle" font-family="var(--font-mono)">L2</text>
 
-  <!-- Vermilion PIECEWISE Async Hook Seams at Every Layer Boundary -->
-  <line x1="555" y1="357" x2="555" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
-  <line x1="608" y1="357" x2="608" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
-  <line x1="662" y1="357" x2="662" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
-  <line x1="716" y1="357" x2="716" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <!-- Vermilion PIECEWISE Async Hook Seams -->
+  <line x1="557" y1="356" x2="557" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <line x1="610" y1="356" x2="610" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <line x1="664" y1="356" x2="664" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <line x1="718" y1="356" x2="718" y2="452" stroke="#c04420" stroke-width="1.6" stroke-dasharray="3 2"/>
 
-  <!-- Accurate Pre-Compute Load-Hiding Callout (comparing FULL end x=764 vs layerwise compute end x=712) -->
-  <line x1="764" y1="386" x2="764" y2="416" stroke="#08786f" stroke-width="1.4" stroke-dasharray="3 2"/>
-  <path d="M720 403 H764" fill="none" stroke="#08786f" stroke-width="1.6"/>
-  <text x="772" y="401" font-size="13" fill="#08786f" font-weight="700" text-anchor="start">省 L1/L2</text>
-  <text x="772" y="417" font-size="13" fill="#08786f" font-weight="600" text-anchor="start">前置空等</text>
+  <!-- Accurate Pre-Compute Load-Hiding Callout -->
+  <line x1="772" y1="386" x2="772" y2="416" stroke="#08786f" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <path d="M722 403 H772" fill="none" stroke="#08786f" stroke-width="1.6"/>
+  <text x="780" y="400" font-size="14.3" fill="#08786f" font-weight="700" text-anchor="start">省 L1/L2</text>
+  <text x="780" y="418" font-size="14.3" fill="#08786f" font-weight="600" text-anchor="start">前置空等</text>
 
-  <!-- Bottom seam explanation cleanly below Save track (zero overlap with L2!) -->
-  <text x="470" y="470" font-size="13" fill="#c04420" font-weight="700" text-anchor="start">红虚线 = 逐层异步钩子（无法进整图 → 必须切分 PIECEWISE）</text>
+  <!-- Bottom seam explanation -->
+  <text x="468" y="471" font-size="14.3" fill="#c04420" font-weight="700" text-anchor="start">红虚线 = 逐层异步钩子（无法进整图 → PIECEWISE）</text>
 </svg>
