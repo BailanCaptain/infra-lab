@@ -1,254 +1,184 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 704" width="1160" height="704" role="img" aria-label="引擎在执行后先处理取消再更新。单段流水线开启异步调度时，队列容纳两批，可提前排一步。多组专家并行需要空闲组陪跑。" font-family="var(--font-sans)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 864" width="880" height="864" font-family="var(--font-sans)" role="img" aria-label="EngineCoreProc 双队列解耦架构蓝图与同步、异步批次队列时间轴对比">
   <title>EngineCoreProc 双队列解耦架构蓝图与同步/异步批次队列时间轴对比</title>
-  <desc>引擎在执行后先处理取消再更新。单段流水线开启异步调度时，队列容纳两批，可提前排一步。多组专家并行需要空闲组陪跑。</desc>
-  <defs>
-    <marker id="ec-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
-    </marker>
-    <marker id="ec-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
-    </marker>
-    <marker id="ec-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
-    </marker>
-    <marker id="ec-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
-    </marker>
-    <pattern id="ec-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.36"/>
-    </pattern>
-  </defs>
+  <rect width="880" height="864" fill="#fcfbf9"/>
 
   <!-- Header -->
-  <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">EngineCoreProc 双队列解耦架构蓝图与同步 / 异步批次队列时间轴对比</text>
-  <text x="16" y="45" font-size="12.5" fill="#66716d">独立进程隔离 HTTP 分词、EngineCore 调度与 NPUWorker 计算；下部对比 step() 与 step_with_batch_queue() 重叠机制</text>
+  <text x="24" y="30" font-family="var(--font-mono)" font-size="14.5" font-weight="500" fill="#08786f">ENGINECORE DUAL-QUEUE &amp; BATCH PIPELINE · v0.34.0</text>
+  <text x="24" y="56" font-size="20" font-weight="700" fill="#111315">EngineCoreProc 双队列解耦架构与同步 / 异步批次时间轴</text>
+  <line x1="24" y1="68" x2="856" y2="68" stroke="#111315" stroke-width="1.2"/>
 
-  <!-- Compact Legend Bar (y=56..82) -->
-  <rect x="14" y="56" width="1132" height="26" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
-  <rect x="26" y="63" width="12" height="12" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
-  <text x="44" y="73" font-size="12" fill="#936300">后台收队列 / 状态 STATE</text>
-  <rect x="196" y="63" width="12" height="12" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="214" y="73" font-size="12" fill="#3a4f93">忙循环 / 调度逻辑</text>
-  <rect x="336" y="63" width="12" height="12" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
-  <text x="354" y="73" font-size="12" fill="#065f56">Executor / 输出队列</text>
-  <rect x="492" y="63" width="12" height="12" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="510" y="73" font-size="12" fill="#7a3a6a">异步预调度占位 / Worker</text>
-  <rect x="668" y="63" width="12" height="12" rx="2" fill="url(#ec-hatch)" stroke="#b54237" stroke-width="1.1"/>
-  <text x="686" y="73" font-size="12" fill="#8f3229">同步跨步 NPU 空档</text>
-  <line x1="816" y1="61" x2="816" y2="77" stroke="#b8bcb5" stroke-width="1"/>
-  <text x="828" y="73" font-size="12" fill="#4d5652">虚线外框 = 独立进程边界（ZMQ / SHM 跨进程）</text>
+  <!-- Section (a): Dual-Queue Process Isolation -->
+  <text x="24" y="92" font-size="15" font-weight="700" fill="#111315">(a) 进程隔离、ZMQ 双队列解耦与 run_busy_loop() 主循环</text>
 
-  <!-- ==================== UPPER ZONE (a): PROCESS ARCHITECTURE BLUEPRINT ==================== -->
-  <!-- Left External Process: API Server -->
-  <rect x="14" y="92" width="170" height="238" rx="10" fill="none" stroke="#8a928f" stroke-width="1.4" stroke-dasharray="6 4"/>
-  <text x="99" y="113" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">API Server 进程</text>
+  <!-- API Server -->
+  <rect x="24" y="108" width="142" height="202" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.5"/>
+  <text x="95" y="136" text-anchor="middle" font-size="15" font-weight="700" fill="#233c9e">API Server</text>
+  <text x="95" y="166" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">HTTP 接入</text>
+  <text x="95" y="192" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">分词与模板</text>
+  <text x="95" y="218" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">反分词输出</text>
+  <text x="95" y="244" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">流式 SSE</text>
+  <text x="95" y="286" text-anchor="middle" font-size="14.5" font-weight="600" fill="#4e555e">仅传 token ID</text>
 
-  <rect x="24" y="124" width="150" height="86" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="99" y="146" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">接入与编码</text>
-  <text x="99" y="168" text-anchor="middle" font-size="12" fill="#4d5652">HTTP / 模板 / 分词</text>
-  <text x="99" y="190" text-anchor="middle" font-size="12" fill="#4d5652">发 token ID + 取消</text>
+  <!-- ZMQ Queues -->
+  <rect x="190" y="108" width="152" height="58" rx="6" fill="#ebeef9" stroke="#3658d8" stroke-width="1.4"/>
+  <text x="266" y="132" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#233c9e">input_queue</text>
+  <text x="266" y="154" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">收线程预处理入队</text>
 
-  <rect x="24" y="222" width="150" height="94" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
-  <text x="99" y="244" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">输出还原与流式</text>
-  <text x="99" y="266" text-anchor="middle" font-size="12" fill="#4d5652">收新 ID 还原文本</text>
-  <text x="99" y="288" text-anchor="middle" font-size="12" fill="#065f56">停词 · SSE 推送</text>
-  <text x="99" y="307" text-anchor="middle" font-size="12" fill="#66716d">（不决定每步算谁）</text>
+  <rect x="190" y="176" width="152" height="58" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="266" y="200" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#8c2c23">aborts_queue</text>
+  <text x="266" y="222" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">双写取消·更新前清</text>
 
-  <!-- Center Process Domain: EngineCoreProc (contains queues, busy loop, scheduler, Executor — NOT NPUWorker) -->
-  <rect x="204" y="92" width="760" height="238" rx="10" fill="none" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="218" y="113" font-size="13" font-weight="700" fill="#3a4f93">(a) EngineCoreProc 独立进程（默认独占 CPU 进程 · 后台双线程 + 主循环 + Executor）</text>
+  <rect x="190" y="252" width="152" height="58" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="266" y="276" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#065750">output_queue</text>
+  <text x="266" y="298" text-anchor="middle" font-size="14.5" font-weight="400" fill="#4e555e">发线程回推新词 ID</text>
 
-  <!-- Sub-col 1: Background I/O Threads & Queues (x=216..420) -->
-  <rect x="216" y="124" width="204" height="106" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="318" y="145" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">收消息后台线程（ZMQ）</text>
-  <text x="226" y="167" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#936300">input_queue</text>
-  <text x="312" y="167" font-size="12" fill="#17211f">建对象/保序</text>
-  <text x="226" y="189" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#8f3229">aborts_queue</text>
-  <text x="320" y="189" font-size="12" fill="#8f3229">双写幂等</text>
-  <text x="226" y="212" font-size="12" fill="#4d5652">更新前清空，不打断在算批</text>
+  <!-- Arrows API <-> Queues -->
+  <line x1="166" y1="137" x2="182" y2="137" stroke="#3658d8" stroke-width="1.5"/>
+  <polygon points="190,137 180,132 180,142" fill="#3658d8"/>
+  <line x1="166" y1="205" x2="182" y2="205" stroke="#b54237" stroke-width="1.5"/>
+  <polygon points="190,205 180,200 180,210" fill="#b54237"/>
+  <line x1="190" y1="281" x2="174" y2="281" stroke="#08786f" stroke-width="1.5"/>
+  <polygon points="166,281 176,276 176,286" fill="#08786f"/>
 
-  <rect x="216" y="240" width="204" height="76" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="318" y="261" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">发输出后台线程（ZMQ）</text>
-  <text x="318" y="283" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#065f56">output_queue</text>
-  <text x="318" y="303" text-anchor="middle" font-size="12" fill="#4d5652">推 token ID 与 Stats</text>
+  <!-- EngineCoreProc Main Thread -->
+  <rect x="366" y="108" width="320" height="62" rx="6" fill="#f0f1f3" stroke="#596577" stroke-width="1.4"/>
+  <text x="380" y="131" font-size="14.5" font-weight="700" fill="#374151">run_busy_loop() 空闲门禁</text>
+  <text x="380" y="156" font-size="14.5" font-weight="400" fill="#111315">三项全空阻塞等；未算有请求 sleep 1ms</text>
 
-  <!-- ZMQ Cross-Process Arrows -->
-  <line x1="184" y1="168" x2="214" y2="168" stroke="#c78300" stroke-width="2" marker-end="url(#ec-arr-a)"/>
-  <line x1="216" y1="274" x2="186" y2="274" stroke="#087f73" stroke-width="2" marker-end="url(#ec-arr-t)"/>
+  <rect x="366" y="180" width="154" height="62" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="443" y="204" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">Scheduler 逻辑</text>
+  <text x="443" y="228" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">排班 · 借还块号</text>
 
-  <!-- Arrows Queues <-> Main Loop -->
-  <line x1="420" y1="168" x2="438" y2="168" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#ec-arr-i)"/>
-  <line x1="440" y1="274" x2="422" y2="274" stroke="#087f73" stroke-width="1.9" marker-end="url(#ec-arr-t)"/>
+  <rect x="530" y="180" width="156" height="62" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="608" y="204" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">STATE 常驻态</text>
+  <text x="608" y="228" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">队列 · BlockPool</text>
 
-  <!-- Sub-col 2: run_busy_loop() + Scheduler Logic vs STATE (x=440..804) -->
-  <rect x="440" y="124" width="364" height="92" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="452" y="144" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">run_busy_loop() 三态闸门（_process_input_queue）</text>
+  <rect x="366" y="252" width="320" height="58" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="380" y="275" font-size="14.5" font-weight="700" fill="#5f2480">Executor + batch_queue 执行枢纽</text>
+  <text x="380" y="298" font-size="14.5" font-weight="400" fill="#111315">③ 发前向/采样 · ④ 先清取消再更新结果</text>
 
-  <rect x="450" y="154" width="106" height="52" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
-  <text x="503" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">全空闲</text>
-  <text x="503" y="196" text-anchor="middle" font-size="12" fill="#4d5652">阻塞让 CPU</text>
+  <!-- Arrows Queues <-> EngineCoreProc -->
+  <line x1="342" y1="137" x2="358" y2="137" stroke="#3658d8" stroke-width="1.5"/>
+  <polygon points="366,137 356,132 356,142" fill="#3658d8"/>
+  <line x1="342" y1="205" x2="358" y2="205" stroke="#b54237" stroke-width="1.5"/>
+  <polygon points="366,205 356,200 356,210" fill="#b54237"/>
+  <line x1="366" y1="281" x2="350" y2="281" stroke="#08786f" stroke-width="1.5"/>
+  <polygon points="342,281 352,276 352,286" fill="#08786f"/>
 
-  <rect x="564" y="154" width="120" height="52" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
-  <text x="624" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">未执行有请求</text>
-  <text x="624" y="196" text-anchor="middle" font-size="12" fill="#4d5652">休眠 1 ms</text>
+  <!-- NPUWorker xR -->
+  <rect x="714" y="108" width="142" height="202" rx="6" fill="#fbf0d9" stroke="#965600" stroke-width="1.5"/>
+  <text x="785" y="136" text-anchor="middle" font-size="15" font-weight="700" fill="#6e3e00">NPUWorker ×R</text>
+  <text x="785" y="168" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">SHM 收计划</text>
+  <text x="785" y="194" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">MRV2 拼输入</text>
+  <text x="785" y="220" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">前向 + 采样</text>
+  <text x="785" y="246" text-anchor="middle" font-size="14.5" font-weight="400" fill="#111315">缓请求资料</text>
+  <text x="785" y="286" text-anchor="middle" font-size="14.5" font-weight="600" fill="#6e3e00">回传新词 ID</text>
 
-  <rect x="692" y="154" width="102" height="52" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
-  <text x="743" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">有活/弹性EP</text>
-  <text x="743" y="196" text-anchor="middle" font-size="12" fill="#065f56">进 step_fn</text>
+  <!-- Arrows EngineCore <-> Worker -->
+  <line x1="686" y1="268" x2="706" y2="268" stroke="#965600" stroke-width="1.6"/>
+  <polygon points="714,268 704,263 704,273" fill="#965600"/>
+  <line x1="714" y1="292" x2="694" y2="292" stroke="#08786f" stroke-width="1.6"/>
+  <polygon points="686,292 696,287 696,297" fill="#08786f"/>
 
-  <!-- Scheduler Logic vs STATE Split (y=224..316) -->
-  <rect x="440" y="224" width="178" height="92" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="529" y="246" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">Scheduler &amp; step</text>
-  <text x="450" y="268" font-size="12" fill="#17211f">• max_concurrent_batches</text>
-  <text x="450" y="287" font-size="12" fill="#3a4f93">• 选 step / batch_queue</text>
-  <text x="450" y="306" font-size="12" fill="#4d5652">• 更新前清 aborts</text>
+  <text x="24" y="336" font-size="14.5" font-weight="400" fill="#4e555e">取消语义：取消不打断卡上在算批次；④ 更新前清空 aborts_queue，跳过已取消请求结果（幂等）</text>
 
-  <rect x="626" y="224" width="178" height="92" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <rect x="752" y="230" width="46" height="17" rx="3" fill="#c78300"/>
-  <text x="775" y="242" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#ffffff">STATE</text>
-  <text x="636" y="246" font-size="12.5" font-weight="700" fill="#936300">常驻调度状态</text>
-  <text x="636" y="268" font-size="12" fill="#17211f">• waiting / running</text>
-  <text x="636" y="287" font-size="12" fill="#4d5652">• BlockPool 块号池</text>
-  <text x="636" y="306" font-size="12" font-weight="700" fill="#936300">• batch_queue 槽位</text>
-
-  <!-- Arrows Main Loop <-> Executor -->
-  <line x1="804" y1="168" x2="820" y2="168" stroke="#087f73" stroke-width="1.9" marker-end="url(#ec-arr-t)"/>
-  <line x1="822" y1="274" x2="806" y2="274" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#ec-arr-i)"/>
-
-  <!-- Sub-col 3 (inside EngineCoreProc): Executor (x=822..954) -->
-  <rect x="822" y="124" width="132" height="192" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="888" y="146" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">Executor 派发</text>
-  <text x="832" y="174" font-size="12" font-family="var(--font-mono)" fill="#065f56">① execute_model</text>
-  <text x="832" y="196" font-size="12" font-family="var(--font-mono)" fill="#065f56">② sample_tokens</text>
-  <text x="832" y="222" font-size="12" fill="#4d5652">首步传全量</text>
-  <text x="832" y="242" font-size="12" fill="#4d5652">续步传差量</text>
-  <text x="832" y="268" font-size="12" fill="#065f56">mp 走 SHM 广播</text>
-  <text x="832" y="288" font-size="12" fill="#66716d">uni 进程内直调</text>
-
-  <!-- Separate External Process Domain: NPUWorker ×R (x=984..1146) -->
-  <rect x="984" y="92" width="162" height="238" rx="10" fill="none" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text x="1065" y="113" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">NPUWorker ×R 进程</text>
-
-  <rect x="994" y="124" width="142" height="192" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="1065" y="146" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">独立子进程（mp）</text>
-  <text x="1004" y="174" font-size="12" fill="#17211f">• NPUModelRunner</text>
-  <text x="1004" y="196" font-size="12" fill="#4d5652">• 前向 + 采样</text>
-  <text x="1004" y="218" font-size="12" fill="#4d5652">• 请求状态缓存</text>
-  <text x="1004" y="240" font-size="12" fill="#7a3a6a">• 异步候选留卡</text>
-  <text x="1004" y="266" font-size="12" fill="#66716d">• 权重与 KV 常驻</text>
-  <text x="1004" y="288" font-size="12" fill="#66716d">（仅 uni 在同进程）</text>
-
-  <!-- Cross-Process SHM Arrows: Executor <-> NPUWorker -->
-  <line x1="954" y1="168" x2="992" y2="168" stroke="#9a4b86" stroke-width="2" marker-end="url(#ec-arr-p)"/>
-  <line x1="994" y1="274" x2="956" y2="274" stroke="#4c65b6" stroke-width="2" marker-end="url(#ec-arr-i)"/>
-
-  <!-- ==================== LOWER ZONE (b): ALIGNED SYNC vs ASYNC TIMELINE ==================== -->
-  <rect x="14" y="340" width="1132" height="284" rx="9" fill="none" stroke="#d8d8cf" stroke-width="1.3"/>
-  <rect x="14" y="340" width="1132" height="28" rx="9" fill="#ece9df"/>
-  <rect x="14" y="356" width="1132" height="12" fill="#ece9df"/>
-  <line x1="14" y1="368" x2="1146" y2="368" stroke="#d8d8cf" stroke-width="1"/>
-  <text x="28" y="359" font-size="13.5" font-weight="700" fill="#17211f">(b) 同时间轴因果对齐对比：同步 step() vs 异步批次队列 step_with_batch_queue()</text>
-  <text x="1134" y="359" text-anchor="end" font-size="12" fill="#66716d">时间推进 t →（示意因果与重叠关系，非实测时长）</text>
+  <!-- Section (b): Sync vs Async Batch Queue Timeline -->
+  <line x1="24" y1="354" x2="856" y2="354" stroke="#b9bec5" stroke-width="1.2"/>
+  <text x="24" y="378" font-size="15" font-weight="700" fill="#111315">(b) 同步 step() vs 异步 step_with_batch_queue() 批次时间轴（PP = 1 示意）</text>
 
   <!-- Track A: Sync step() -->
-  <text x="28" y="391" font-size="13" font-weight="700" fill="#8f3229">A. 同步 step()（batch_queue_size = 1）</text>
-  <text x="1134" y="391" text-anchor="end" font-size="12.5" fill="#8f3229">必须等第 k 步结果更新完才排 k+1 → 跨步产生 NPU 空档</text>
+  <text x="24" y="406" font-size="14.5" font-weight="700" fill="#8c2c23">A 轨 · 同步 step()（batch_queue_size = 1）：等本批更新完才能排下一圈，NPU 出现空档</text>
 
-  <text x="28" y="423" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">CPU 主循环</text>
-  <text x="28" y="465" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">NPU 卡上</text>
-  <line x1="126" y1="400" x2="126" y2="478" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="24" y="440" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#233c9e">CPU</text>
+  <text x="24" y="484" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#6e3e00">NPU</text>
 
-  <!-- Track A CPU Blocks (y=402..434) -->
-  <rect x="136" y="402" width="100" height="32" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="186" y="423" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">Sched k</text>
+  <!-- Sync CPU blocks -->
+  <rect x="74" y="418" width="76" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="112" y="439" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">排 k</text>
 
-  <rect x="242" y="402" width="164" height="32" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="324" y="423" text-anchor="middle" font-size="12" fill="#3a4f93">结构化 bitmask（并行）</text>
+  <rect x="160" y="418" width="136" height="32" rx="4" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="228" y="439" text-anchor="middle" font-size="14.5" font-weight="400" fill="#5f2480">备语法 bitmask</text>
 
-  <rect x="482" y="402" width="164" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="564" y="423" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">清 aborts + Update k</text>
+  <rect x="346" y="418" width="96" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="394" y="439" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">更新 k</text>
 
-  <rect x="652" y="402" width="106" height="32" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="705" y="423" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">Sched k+1</text>
+  <rect x="448" y="418" width="84" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="490" y="439" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">排 k+1</text>
 
-  <rect x="764" y="402" width="164" height="32" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="846" y="423" text-anchor="middle" font-size="12" fill="#3a4f93">结构化 bitmask（并行）</text>
+  <rect x="728" y="418" width="108" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="782" y="439" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">更新 k+1</text>
 
-  <rect x="1008" y="402" width="124" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="1070" y="423" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">Update k+1</text>
+  <!-- Sync NPU blocks + hatched idle gap -->
+  <rect x="152" y="460" width="190" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="247" y="482" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">前向 + 采样 Batch k</text>
 
-  <!-- Track A NPU Blocks (y=444..476) -->
-  <rect x="238" y="444" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="359" y="465" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 执行第 k 步</text>
+  <!-- Hatched Idle Gap (x=346..532, explicit diagonal lines, zero defs) -->
+  <rect x="346" y="460" width="186" height="34" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <line x1="356" y1="494" x2="376" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="382" y1="494" x2="402" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="408" y1="494" x2="428" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="434" y1="494" x2="454" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="460" y1="494" x2="480" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="486" y1="494" x2="506" y2="460" stroke="#e4a9a2" stroke-width="1.1"/>
+  <line x1="512" y1="494" x2="528" y2="467" stroke="#e4a9a2" stroke-width="1.1"/>
+  <rect x="374" y="465" width="130" height="24" rx="4" fill="#fcfbf9"/>
+  <text x="439" y="482" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8c2c23">NPU 空等气泡</text>
 
-  <rect x="484" y="444" width="272" height="32" rx="5" fill="url(#ec-hatch)" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3"/>
-  <text x="620" y="465" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">NPU 空档（等 Update k + Sched k+1）</text>
-
-  <rect x="760" y="444" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="881" y="465" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 执行第 k+1 步</text>
-
-  <rect x="1006" y="444" width="126" height="32" rx="5" fill="url(#ec-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="1069" y="465" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">跨步空档…</text>
-
-  <!-- Track Divider -->
-  <line x1="26" y1="490" x2="1134" y2="490" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <rect x="536" y="460" width="190" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="631" y="482" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">前向 + 采样 Batch k+1</text>
 
   <!-- Track B: Async step_with_batch_queue() -->
-  <text x="28" y="512" font-size="13" font-weight="700" fill="#065f56">B. 异步 step_with_batch_queue()（容量为 pp_size + 1，单段流水线可提前排一步）</text>
-  <text x="1134" y="512" text-anchor="end" font-size="12" fill="#7a3a6a">依赖前批 token 的结构化输出走 deferred_scheduler_output 延迟采样</text>
+  <line x1="24" y1="512" x2="856" y2="512" stroke="#e2e5e9" stroke-width="1"/>
+  <text x="24" y="538" font-size="14.5" font-weight="700" fill="#065750">B 轨 · 异步 step_with_batch_queue()（容量 pp_size + 1 = 2）：下一圈调度与本圈计算叠在一起</text>
 
-  <text x="28" y="544" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">CPU 主循环</text>
-  <text x="28" y="594" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">NPU 卡上</text>
-  <line x1="126" y1="522" x2="126" y2="608" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="24" y="572" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#233c9e">CPU</text>
+  <text x="24" y="616" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#6e3e00">NPU</text>
 
-  <!-- Track B CPU Blocks (y=524..556) -->
-  <rect x="136" y="524" width="100" height="32" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
-  <text x="186" y="545" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">Sched k</text>
+  <!-- Async CPU blocks -->
+  <rect x="74" y="550" width="76" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="112" y="571" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">排 k</text>
 
-  <rect x="242" y="524" width="168" height="32" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="326" y="545" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">Sched k+1（记占位）</text>
+  <rect x="156" y="550" width="154" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="233" y="571" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">排 k+1（记占位）</text>
 
-  <rect x="482" y="524" width="106" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="535" y="545" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">Update k</text>
+  <rect x="346" y="550" width="102" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="397" y="571" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">弹 k·更新</text>
 
-  <rect x="594" y="524" width="130" height="32" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="659" y="545" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">Sched k+2（占位）</text>
+  <rect x="454" y="550" width="80" height="32" rx="4" fill="#ebeef9" stroke="#3658d8" stroke-width="1.3"/>
+  <text x="494" y="571" text-anchor="middle" font-size="14.5" font-weight="600" fill="#233c9e">排 k+2</text>
 
-  <rect x="728" y="524" width="106" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="781" y="545" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">Upd k+1</text>
+  <rect x="540" y="550" width="132" height="32" rx="4" fill="#ddf3ed" stroke="#08786f" stroke-width="1.3"/>
+  <text x="606" y="571" text-anchor="middle" font-size="14.5" font-weight="600" fill="#065750">弹 k+1 · 更新</text>
 
-  <rect x="840" y="524" width="130" height="32" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="905" y="545" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">Sched k+3（占位）</text>
+  <!-- Async NPU back-to-back zero-bubble blocks -->
+  <rect x="152" y="592" width="190" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="247" y="614" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">前向 + 采样 Batch k</text>
 
-  <rect x="974" y="524" width="106" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="1027" y="545" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">Upd k+2</text>
+  <rect x="346" y="592" width="190" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="441" y="614" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">前向 + 采样 Batch k+1</text>
 
-  <!-- Track B NPU Blocks (y=574..606) — BACK-TO-BACK ZERO BUBBLE -->
-  <rect x="238" y="574" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="359" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 执行第 k 步</text>
+  <rect x="540" y="592" width="190" height="34" rx="4" fill="#fbf0d9" stroke="#965600" stroke-width="1.4"/>
+  <text x="635" y="614" text-anchor="middle" font-size="14.5" font-weight="700" fill="#6e3e00">前向 + 采样 Batch k+2</text>
 
-  <rect x="484" y="574" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="605" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">调度及时，NPU 可紧接执行下一步</text>
+  <rect x="740" y="592" width="116" height="34" rx="5" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="798" y="614" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065750">零气泡衔接</text>
 
-  <rect x="730" y="574" width="242" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="851" y="595" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPU 紧接执行第 k+2 步（零空档）</text>
+  <text x="24" y="654" font-size="14.5" font-weight="400" fill="#4e555e">延迟采样例外：结构化输出依赖前批未返 token 时，挂起 deferred_scheduler_output，待前批更新后再补发 sample_tokens</text>
+  <text x="24" y="678" font-size="14.5" font-weight="400" fill="#4e555e">main 演进：队列容量按 async_scheduling_depth − 1 扩展（默认深度 2 时与 v0.34.0 容量相同）</text>
 
-  <rect x="976" y="574" width="156" height="32" rx="5" fill="#ddf4ef" fill-opacity="0.55" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 3"/>
-  <text x="1054" y="595" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">NPU k+3 →</text>
+  <!-- Footer Band: DP+EP Dummy Batch & Ascend Entry Patch -->
+  <line x1="24" y1="700" x2="856" y2="700" stroke="#b9bec5" stroke-width="1.2"/>
+  <text x="24" y="724" font-size="15" font-weight="700" fill="#111315">多组 DP + EP 协同与昇腾入口补丁</text>
 
-  <!-- Causal Submission & Completion Arrows in Track B -->
-  <line x1="234" y1="556" x2="242" y2="572" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#ec-arr-i)"/>
-  <line x1="408" y1="556" x2="482" y2="572" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#ec-arr-p)"/>
-  <line x1="478" y1="574" x2="486" y2="558" stroke="#c78300" stroke-width="1.5" marker-end="url(#ec-arr-a)"/>
-  <line x1="722" y1="556" x2="730" y2="572" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#ec-arr-p)"/>
-  <line x1="724" y1="574" x2="732" y2="558" stroke="#c78300" stroke-width="1.5" marker-end="url(#ec-arr-a)"/>
-  <line x1="968" y1="556" x2="976" y2="572" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#ec-arr-p)"/>
-  <line x1="970" y1="574" x2="978" y2="558" stroke="#c78300" stroke-width="1.5" marker-end="url(#ec-arr-a)"/>
+  <rect x="24" y="738" width="408" height="106" rx="6" fill="#f7e7f2" stroke="#8036a7" stroke-width="1.4"/>
+  <text x="38" y="762" font-size="14.5" font-weight="700" fill="#5f2480">DP + EP 空闲组陪跑（DPEngineCoreProc）</text>
+  <text x="38" y="787" font-size="14.5" font-weight="400" fill="#111315">not executed 且 local_unfinished_reqs 或</text>
+  <text x="38" y="810" font-size="14.5" font-weight="400" fill="#111315">engines_running 为真 → execute_dummy_batch</text>
+  <text x="38" y="833" font-size="14.5" font-weight="400" fill="#4e555e">凑齐跨卡 EP 集合通信；全组皆闲才一起阻塞</text>
 
-  <!-- ==================== BOTTOM CROSS-CUTTING DP+EP & ASCEND PATCH BAR ==================== -->
-  <rect x="14" y="634" width="1132" height="56" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
-  <text x="28" y="657" font-size="12.5" font-weight="700" fill="#7a3a6a">DP + EP 空闲组陪跑：</text>
-  <text x="164" y="657" font-size="12" fill="#17211f">本组 not executed 但存在 local_unfinished_reqs 或他组 engines_running → 跑空批次（dummy batch）凑齐跨卡集合通信</text>
-  <text x="28" y="678" font-size="12.5" font-weight="700" fill="#936300">昇腾 patch_engine_core.py：</text>
-  <text x="196" y="678" font-size="12" fill="#17211f">按需选择 DyntraLB 或 BalanceDP 引擎进程，常规部署沿用上游主循环</text>
+  <rect x="448" y="738" width="408" height="106" rx="6" fill="#ddf3ed" stroke="#08786f" stroke-width="1.4"/>
+  <text x="462" y="762" font-size="14.5" font-weight="700" fill="#065750">昇腾入口补丁（patch_engine_core.py）</text>
+  <text x="462" y="787" font-size="14.5" font-weight="400" fill="#111315">先调 init_ascend_config 初始化昇腾配置</text>
+  <text x="462" y="810" font-size="14.5" font-weight="400" fill="#111315">按配置择机启用 DyntraLB / BalanceDP 包装</text>
+  <text x="462" y="833" font-size="14.5" font-weight="400" fill="#4e555e">未开沿用上游；PP 投机由平台单独导入</text>
 </svg>
