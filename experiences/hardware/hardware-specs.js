@@ -186,14 +186,8 @@ export function createHardwareSharedResources(embedded){
   ferrule:makeCabMat([0.465,0.320,0.125],.38,.54,'brushed',.004)
  };
 
- const hoverLineMat=new THREE.LineBasicMaterial({color:'#0b877d',transparent:true,opacity:.92});
- const hoverFillMat=new THREE.MeshBasicMaterial({
-  color:'#0b877d',
-  transparent:true,
-  opacity:.08,
-  depthWrite:false,
-  side:THREE.DoubleSide
- });
+ const hoverLineMat=new THREE.LineBasicMaterial({color:'#111315',transparent:true,opacity:.92,depthWrite:false});
+ const hoverPlinthMat=new THREE.LineBasicMaterial({color:'#4E555E',transparent:true,opacity:.38,depthWrite:false});
 
  const deployMats={
   reserve:new THREE.MeshStandardMaterial({color:'#c8c4bc',roughness:.62,metalness:.06}),
@@ -213,6 +207,8 @@ export function createHardwareSharedResources(embedded){
   ppArc:new THREE.MeshStandardMaterial({color:'#C07A10',roughness:.42,metalness:.12,emissive:'#332004'}),
   dpArc:new THREE.MeshStandardMaterial({color:'#0B877D',roughness:.40,metalness:.12,emissive:'#042c28'}),
   epArc:new THREE.MeshStandardMaterial({color:'#8036A7',roughness:.42,metalness:.12,emissive:'#240d30'}),
+  fabricArc:new THREE.MeshStandardMaterial({color:'#8F3AB8',roughness:.34,metalness:.20,emissive:'#2B103B'}),
+  fabricPort:new THREE.MeshBasicMaterial({color:'#9C46C7'}),
   cpArc:new THREE.MeshStandardMaterial({color:'#0D7A8C',roughness:.40,metalness:.12,emissive:'#05262c'}),
   tpPort:new THREE.MeshBasicMaterial({color:'#3658D8'})
  };
@@ -228,15 +224,16 @@ export function createHardwareSharedResources(embedded){
   rackMats,
   cabinetMats,
   hoverLineMat,
-  hoverFillMat,
+  hoverPlinthMat,
   deployMats,
   surfaceTex,
   proceduralTextures:surfaceTex.textures,
   applyTheme(theme){
    const isBasalt=theme==='basalt';
-   hoverLineMat.color.set(isBasalt?'#38D6C4':'#0B877D');
-   hoverFillMat.color.set(isBasalt?'#38D6C4':'#0B877D');
-   hoverFillMat.opacity=isBasalt?.11:.07;
+   hoverLineMat.color.set(isBasalt?'#F0F3F8':'#111315');
+   hoverLineMat.opacity=isBasalt?.94:.92;
+   hoverPlinthMat.color.set(isBasalt?'#8E99A8':'#4E555E');
+   hoverPlinthMat.opacity=isBasalt?.40:.38;
    deployMats.weight.color.set(isBasalt?'#F0A93B':'#D48814');
    deployMats.runtime.color.set(isBasalt?'#8E99AB':'#596270');
    deployMats.kv.color.set(isBasalt?'#6C9BFF':'#3658D8');
@@ -254,6 +251,9 @@ export function createHardwareSharedResources(embedded){
    deployMats.ppArc.color.set(isBasalt?'#F0A93B':'#C07A10');
    deployMats.dpArc.color.set(isBasalt?'#38D6C4':'#0B877D');
    deployMats.epArc.color.set(isBasalt?'#BA7CE8':'#8036A7');
+   deployMats.fabricArc.color.set(isBasalt?'#C48DF2':'#8F3AB8');
+   deployMats.fabricArc.emissive.set(isBasalt?'#411B61':'#2B103B');
+   deployMats.fabricPort.color.set(isBasalt?'#DFB8FF':'#9C46C7');
    deployMats.cpArc.color.set(isBasalt?'#38C9DB':'#0D7A8C');
   },
   dispose(){
@@ -267,7 +267,7 @@ export function createHardwareSharedResources(embedded){
    for(const mat of Object.values(rackMats))mat.dispose();
    for(const mat of Object.values(cabinetMats))mat.dispose();
    hoverLineMat.dispose();
-   hoverFillMat.dispose();
+   hoverPlinthMat.dispose();
    for(const mat of Object.values(deployMats))mat.dispose();
    for(const tex of surfaceTex.textures)tex.dispose();
    surfaceTex.textures.length=0;

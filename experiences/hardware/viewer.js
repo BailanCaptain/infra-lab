@@ -325,12 +325,23 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }
   runtime.renderer.domElement.style.cursor='pointer';
   const rect=$('#stage').getBoundingClientRect();
-  pill.textContent=text;
-  const x=Math.max(76,Math.min(Math.max(76,rect.width-76),clientX-rect.left));
-  const y=Math.max(44,clientY-rect.top);
+  const sep=text.indexOf(' · ');
+  if(sep>0){
+   const main=document.createElement('span');
+   main.textContent=text.slice(0,sep);
+   const sub=document.createElement('span');
+   sub.className='hover-pill-sub';
+   sub.textContent=text.slice(sep);
+   pill.replaceChildren(main,sub);
+  }else{
+   pill.textContent=text;
+  }
+  pill.hidden=false;
+  const half=Math.min(220,Math.max(84,(pill.offsetWidth||168)/2+12));
+  const x=Math.max(half,Math.min(Math.max(half,rect.width-half),clientX-rect.left));
+  const y=Math.max(46,clientY-rect.top);
   pill.style.left=`${x}px`;
   pill.style.top=`${y}px`;
-  pill.hidden=false;
  }
 
  function clearHover(){
