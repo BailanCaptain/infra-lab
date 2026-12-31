@@ -241,6 +241,7 @@ export class Tour implements TownGuide {
   } | null = null;
   private loadingStageScripts = false;
   private awaitingStageScripts = false;
+  private stageScriptsDeadline = 0;
   private ensureStageScripts() {
     if (this.stageScriptsApi || this.loadingStageScripts) return;
     this.loadingStageScripts = true;
@@ -249,17 +250,22 @@ export class Tour implements TownGuide {
         this.stageScriptsApi = mod;
         this.loadingStageScripts = false;
         this.awaitingStageScripts = false;
+        this.stageScriptsDeadline = 0;
         this.stage?.invalidate();
       },
       () => {
         this.loadingStageScripts = false;
         this.awaitingStageScripts = false;
+        this.stageScriptsDeadline = 0;
       },
     );
   }
   resolveStageScript = (study: Study): StepStageScript | undefined => {
     if (!this.stageScriptsApi) {
-      this.awaitingStageScripts = true;
+      if (!this.awaitingStageScripts) {
+        this.awaitingStageScripts = true;
+        this.stageScriptsDeadline = performance.now() + 10000;
+      }
       this.ensureStageScripts();
       return undefined;
     }
@@ -301,7 +307,11 @@ export class Tour implements TownGuide {
   private update(patch: Partial<TourState>, redraw = true) {
     const old = this.state;
     this.state = { ...old, ...patch };
-    if (patch.mode === "walk") this.state.film = false;
+    if (patch.mode === "walk") {
+      this.state.film = false;
+      this.awaitingStageScripts = false;
+      this.stageScriptsDeadline = 0;
+    }
     if (old.lesson !== this.state.lesson || old.inputs !== this.state.inputs)
       this.lessonSample = experiment(this.state.lesson, this.state.inputs);
     if (hasFilm(old) !== hasFilm(this.state)) {
@@ -356,10 +366,13 @@ export class Tour implements TownGuide {
   private aimActCenterpiece(act: number) {
     const safeAct = Math.max(1, Math.min(8, Math.trunc(act))) as EnclaveActId;
     const enclave = enclaveForAct(safeAct);
+    const centerpieceCh = actCenterpieceChapter(safeAct);
+    const subject = parkViews[centerpieceCh] ?? instrument(centerpieceCh);
     const [x0, z0, x1, z1] = enclave.plazaBounds;
     if (this.stage?.frameEnclave) {
       this.stage.frameEnclave({
         center: enclave.cameraFocusPoint,
+        subject,
         spanX: x1 - x0,
         spanZ: z1 - z0,
         bounds: enclave.plazaBounds,
@@ -917,8 +930,16 @@ export class Tour implements TownGuide {
     }
     // A late 3D script can catch up on its next submitted frame. The foreground
     // film already rendered its own first frame and can run independently.
-    if (this.awaitingStageScripts && this.loadingStageScripts && !this.stageScriptsApi && !this.filmActive())
-      return true;
+    if (
+      this.awaitingStageScripts &&
+      this.loadingStageScripts &&
+      !this.stageScriptsApi &&
+      !this.filmActive()
+    ) {
+      if (this.stageScriptsDeadline && performance.now() < this.stageScriptsDeadline) return true;
+      this.awaitingStageScripts = false;
+      this.stageScriptsDeadline = 0;
+    }
     const end = duration(s);
     const time = Math.min(c.time + dt, end);
     if (time >= end && s.mode === "main" && s.continuous && !s.trial && !s.panel) {

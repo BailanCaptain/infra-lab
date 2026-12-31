@@ -300,8 +300,8 @@ export function mountFilm(
   let pendingPromise: Promise<void> | null = null;
   let failed: Study | undefined;
   let reportedState: "loading" | "ready" | "error" | null = null;
-  const emitState = (next: "loading" | "ready" | "error") => {
-    if (disposed || reportedState === next) return;
+  const emitState = (next: "loading" | "ready" | "error", force = false) => {
+    if (disposed || (!force && reportedState === next)) return;
     reportedState = next;
     hooks?.onState?.(next);
   };
@@ -309,7 +309,7 @@ export function mountFilm(
     if (pendingPromise === pending) return;
     last = undefined;
     pendingPromise = pending;
-    emitState("loading");
+    emitState("loading", true);
     void pending.then(
       () => {
         if (disposed || pendingPromise !== pending) return;

@@ -262,45 +262,67 @@ function shadowDepthCache(renderer: T.WebGLRenderer, gl: WebGL2RenderingContext,
     depth = undefined;
     cached = undefined;
   }
-  function bindStatic(width: number, height: number) {
-    if (!framebuffer) {
-      depth = new T.DepthTexture(width, height, T.UnsignedIntType);
-      depth.needsUpdate = true;
-      renderer.initTexture(depth);
-      const { __webglTexture } = renderer.properties.get(depth) as { __webglTexture: WebGLTexture };
-      framebuffer = gl.createFramebuffer();
-      if (!framebuffer) throw Error("Cannot allocate town shadow cache");
-      state.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, __webglTexture, 0);
-      gl.drawBuffers([gl.NONE]);
-      gl.readBuffer(gl.NONE);
-    } else {
-      state.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  function ensureStatic(width: number, height: number): boolean {
+    if (framebuffer) return true;
+    const nextDepth = new T.DepthTexture(width, height, T.UnsignedIntType);
+    nextDepth.needsUpdate = true;
+    renderer.initTexture(nextDepth);
+    const { __webglTexture } = renderer.properties.get(nextDepth) as {
+      __webglTexture?: WebGLTexture | null;
+    };
+    const fb = __webglTexture ? gl.createFramebuffer() : null;
+    if (!__webglTexture || !fb) {
+      if (fb) gl.deleteFramebuffer(fb);
+      nextDepth.dispose();
+      return false;
     }
-    gl.clear(gl.DEPTH_BUFFER_BIT);
+    state.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, __webglTexture, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      state.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+      nextDepth.dispose();
+      return false;
+    }
+    depth = nextDepth;
+    framebuffer = fb;
+    return true;
   }
   function render(key: ShadowWindow, world: T.Scene, draw: (scene: T.Scene) => void) {
     const { u, v, du, dv, width, height } = key;
     const clear = renderer.clear;
+    const needsRefresh =
+      !cached ||
+      cached.u !== u ||
+      cached.v !== v ||
+      cached.du !== du ||
+      cached.dv !== dv ||
+      cached.width !== width ||
+      cached.height !== height ||
+      revision !== kit.shadowRevision;
     // WebGLShadowMap explicitly clears its target even with autoClear off.
     // Redirect only that clear, after Three has selected the sun's FBO and
     // before its first caster. Keep Three's frustum, side and cutout logic.
     try {
-      if (
-        !cached ||
-        cached.u !== u ||
-        cached.v !== v ||
-        cached.du !== du ||
-        cached.dv !== dv ||
-        cached.width !== width ||
-        cached.height !== height ||
-        revision !== kit.shadowRevision
-      ) {
+      if (needsRefresh) {
         if (cached && (cached.width !== width || cached.height !== height)) dispose();
-        renderer.clear = () => bindStatic(width, height);
+        if (!ensureStatic(width, height)) {
+          dispose();
+          draw(world);
+          return;
+        }
+        renderer.clear = () => {
+          state.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+        };
         draw(staticWorld);
         cached = key;
         revision = kit.shadowRevision;
+      } else if (!framebuffer) {
+        draw(world);
+        return;
       }
       // Preserve the live scene's visibility and castShadow flags, including
       // any new NPCs mounted since the previous frame.

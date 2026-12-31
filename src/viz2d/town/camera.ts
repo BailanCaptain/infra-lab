@@ -25,6 +25,7 @@ export type EnclaveFrameTarget =
   | Point
   | {
       readonly center: Point;
+      readonly subject?: Point;
       readonly spanX?: number;
       readonly spanZ?: number;
       readonly bounds?: readonly [x0: number, z0: number, x1: number, z1: number];
@@ -91,11 +92,13 @@ export class Camera {
     const ox = clamp((insets.right - insets.left) * 0.5, -maxX, maxX) * weight;
     let oy = clamp(insets.bottom * 0.5, 0, maxY) * weight;
     if (this.activeEnclave && insets.bottom > insets.fitBottom) {
-      // The plaza can be asymmetric. Keep its subject in the middle half of the
-      // exposed strip even when the normal pan limit would leave it under the film.
+      // The plaza can be asymmetric. Keep its actual centerpiece subject inside the
+      // exposed strip above the film even in short windows or near southern cliffs.
       const exposed = Math.max(0, this.h - insets.bottom);
       const subjectY = this.h / 2 + this.activeEnclave.subjectOffsetY * z - oy;
-      oy += subjectY - clamp(subjectY, exposed * 0.25, exposed * 0.75);
+      const minY = Math.min(exposed * 0.5, Math.max(24, exposed * 0.2));
+      const maxYExposed = Math.max(minY, exposed - Math.min(exposed * 0.5, Math.max(20, exposed * 0.22)));
+      oy += subjectY - clamp(subjectY, minY, maxYExposed);
     }
     return { x: ox / z, y: oy / z };
   }
@@ -106,6 +109,7 @@ export class Camera {
     preferredMode: Exclude<Distance, "overview">;
     stayRadiusMetres: number;
     subjectOffsetY: number;
+    aimBase: Point;
   } | null = null;
   getActiveEnclave() {
     return this.activeEnclave ? { ...this.activeEnclave } : null;
@@ -144,11 +148,19 @@ export class Camera {
       return true;
     }
     const nextOff = this.insetOffset(this.target.z, normalized);
-    this.target = {
-      x: this.target.x - prevOff.x + nextOff.x,
-      y: this.target.y - prevOff.y + nextOff.y,
-      z: this.target.z,
-    };
+    if (this.activeEnclave) {
+      this.target = {
+        x: this.activeEnclave.aimBase.x + nextOff.x,
+        y: this.activeEnclave.aimBase.y + nextOff.y,
+        z: this.target.z,
+      };
+    } else {
+      this.target = {
+        x: this.target.x - prevOff.x + nextOff.x,
+        y: this.target.y - prevOff.y + nextOff.y,
+        z: this.target.z,
+      };
+    }
     this.bound(this.target);
     return true;
   }
@@ -260,15 +272,18 @@ export class Camera {
     forceRecompute = false,
   ): boolean {
     const target: Point = "center" in targetInput ? targetInput.center : targetInput;
+    const subject: Point = ("center" in targetInput && targetInput.subject) || target;
     if (!Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
     this.following = false;
     this.anchor = null;
     const current = this.logicalTarget();
+    const preservedBase = this.activeEnclave?.aimBase ?? current;
     this.activeEnclave = {
       targetInput,
       preferredMode,
       stayRadiusMetres,
-      subjectOffsetY: target.y - current.y,
+      subjectOffsetY: subject.y - preservedBase.y,
+      aimBase: preservedBase,
     };
 
     const rawBounds = "center" in targetInput ? targetInput.bounds : undefined;
@@ -319,7 +334,7 @@ export class Camera {
         const safeRight = viewLeft + (this.w - this.insets.right) / this.target.z;
         const safeTop = viewTop;
         const safeBottom = viewTop + (this.h - this.insets.fitBottom) / this.target.z;
-        const subjectY = this.h / 2 + (target.y - this.target.y) * this.target.z;
+        const subjectY = this.h / 2 + (subject.y - this.target.y) * this.target.z;
         const tol = 0.25 * UNIT;
         const fitsSafeViewport =
           boxLeft >= safeLeft - tol &&
@@ -327,7 +342,7 @@ export class Camera {
           boxTop >= safeTop - tol &&
           boxBottom <= safeBottom + tol &&
           (this.insets.bottom <= this.insets.fitBottom ||
-            (subjectY > 0 && subjectY < this.h - this.insets.bottom));
+            (subjectY >= 16 && subjectY < this.h - this.insets.bottom));
         const zoomValid = this.target.z >= stops.neighborhood * 0.78 && this.target.z <= stops.stroll * 1.08;
         const maxStay = rawBounds ? Math.max(stayRadiusMetres, 4.2) : stayRadiusMetres;
         if (distMetres <= maxStay && zoomValid && fitsSafeViewport) {
@@ -341,7 +356,8 @@ export class Camera {
       const desiredZ = stops[preferredMode];
       const fitZ = clamp(Math.min(desiredZ, maxFitZ), stops.overview * 1.08, desiredZ);
       const aimBase = rawBounds ? { x: 0.5 * (boxLeft + boxRight), y: 0.5 * (boxTop + boxBottom) } : target;
-      this.activeEnclave.subjectOffsetY = target.y - aimBase.y;
+      this.activeEnclave.aimBase = aimBase;
+      this.activeEnclave.subjectOffsetY = subject.y - aimBase.y;
       const off = this.insetOffset(fitZ);
       this.target = { x: aimBase.x + off.x, y: aimBase.y + off.y, z: fitZ };
       this.bound(this.target);
@@ -364,8 +380,13 @@ export class Camera {
     this.following = false;
     if (activeEnclave) {
       const input = activeEnclave.targetInput;
-      const subject = "center" in input ? input.center : input;
-      this.activeEnclave = { ...activeEnclave, subjectOffsetY: subject.y - next.y };
+      const centerPt = "center" in input ? input.center : input;
+      const subject = ("center" in input && input.subject) || centerPt;
+      this.activeEnclave = {
+        ...activeEnclave,
+        aimBase: { x: next.x, y: next.y },
+        subjectOffsetY: subject.y - next.y,
+      };
     } else {
       this.activeEnclave = null;
     }

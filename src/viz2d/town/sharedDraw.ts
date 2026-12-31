@@ -72,7 +72,6 @@ export function sharedDraw(parts: T.InstancedMesh[], screenBounds?: ScreenBounds
     let count = 0;
     let colorDirty = false;
     let matrixDirty = false;
-    let poolDirty = false;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!;
       const span = ranges[i]!;
@@ -111,7 +110,6 @@ export function sharedDraw(parts: T.InstancedMesh[], screenBounds?: ScreenBounds
             for (let k = 0; k < 16; k++) matrices.array[dst * 16 + k] = src[j * 16 + k]!;
             if (initialized) addCoalescedRange(matrices, dst * 16, 16);
             matrixDirty = true;
-            poolDirty = true;
           }
         }
         span.first = span.count ? count : -1;
@@ -149,7 +147,7 @@ export function sharedDraw(parts: T.InstancedMesh[], screenBounds?: ScreenBounds
     mesh.count = count;
     // InstancedMesh.raycast tests its cached sphere even with frustumCulled
     // disabled. A reactivated actor can lie outside the original sphere.
-    if (poolDirty && mesh.boundingSphere) mesh.computeBoundingSphere();
+    if (matrixDirty && mesh.boundingSphere) mesh.computeBoundingSphere();
     if (!initialized) {
       if (colorDirty) {
         colors.clearUpdateRanges();

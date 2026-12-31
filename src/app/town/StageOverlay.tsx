@@ -456,15 +456,19 @@ export function StageOverlay({
 
   const activeStudies = studies(s);
   const study = activeStudies[0];
+  const projectedStudy = tour.projection?.study as (typeof study & { actProgress?: number }) | undefined;
+  const displayedStudy = projectedStudy && study && projectedStudy.act === study.act ? projectedStudy : study;
   const pin = s.pin ?? s.hover;
   const showWorldBadges = s.mode === "walk" && !s.trial && !hasFilm(s) && !s.activeNpcId && !suppressed;
   const centerpiece =
-    s.mode === "main" && !s.trial && !hasFilm(s) && !suppressed && study
-      ? CENTERPIECE_ANCHORS[study.act - 1]
+    s.mode === "main" && !s.trial && !hasFilm(s) && !suppressed && displayedStudy
+      ? CENTERPIECE_ANCHORS[displayedStudy.act - 1]
       : undefined;
   const beat =
-    centerpiece && study?.actProgress !== undefined
-      ? ACT_FLAGSHIPS[centerpiece.act].beats[actPhaseAt(centerpiece.act, study.actProgress).beatIndex]
+    centerpiece && displayedStudy?.actProgress !== undefined
+      ? ACT_FLAGSHIPS[centerpiece.act].beats[
+          actPhaseAt(centerpiece.act, displayedStudy.actProgress).beatIndex
+        ]
       : undefined;
   const mainlineAct = !s.progression.freeRoam
     ? (acts.find((a) => a.stops.some((st) => st.num === s.progression.unlockedChapter))?.act ?? 1)

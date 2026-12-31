@@ -603,4 +603,31 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     tour.resume();
     expect(tour.get().main.time).toBe(end);
   });
+
+  it("跨未就绪画卷分块切幕会刷新首帧等待期限，且 3D 脚本未决超过期限不会永久卡死时间轴", () => {
+    let now = 1000;
+    const spy = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      const tour = new Tour();
+      tour.setFreeRoam(true);
+      tour.playFlagship(1);
+      tour.setFilmLoading(true);
+      now = 10900;
+      expect(tour.advance(0.1)).toBe(true);
+      expect(tour.get().main.time).toBe(0);
+
+      // Switching to Act 6 while Act 6 chunk is also loading re-arms a fresh 10s deadline.
+      tour.playFlagship(6);
+      tour.setFilmLoading(true);
+      now = 11050;
+      expect(tour.advance(0.1)).toBe(true);
+      expect(tour.get().main.time).toBe(0);
+
+      now = 21100;
+      expect(tour.advance(0.25)).toBe(true);
+      expect(tour.get().main.time).toBeCloseTo(0.25, 5);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -630,3 +630,24 @@ it("九处以上远距灯火同时着色，熄灭一塔只撤掉它在各地块�
     grid.map.dispose();
   }
 });
+
+it("同一分区内混合内外岸的 fern 静态批次自动按外岸边界拆分，保持各自深度平局规则", () => {
+  const art = { get: vi.fn(() => new T.Texture()), dispose: vi.fn() } as unknown as ReturnType<
+    typeof palette
+  >;
+  const kit = new Kit(art, uniforms());
+  kit.add(kit.plane, "fern", 0xffffff, 10, 0.1, 10, 0.3, 0.3, 1);
+  kit.add(kit.plane, "fern", 0xffffff, 30, 0.1, 10, 0.3, 0.3, 1);
+  kit.material("upland");
+  kit.finish();
+  try {
+    const fernMeshes = (kit.solid.children as T.InstancedMesh[]).filter(
+      (m) => (m.material as T.Material).alphaTest > 0,
+    );
+    expect(fernMeshes).toHaveLength(2);
+    const funcs = fernMeshes.map((m) => (m.material as T.Material).depthFunc).sort((a, b) => a - b);
+    expect(funcs).toEqual([T.LessDepth, T.LessEqualDepth].sort((a, b) => a - b));
+  } finally {
+    kit.dispose();
+  }
+});

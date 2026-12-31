@@ -467,7 +467,23 @@ export class Kit {
             else staticPieces.push(piece);
           }
           const chunks: Piece[][] = [];
-          if (staticPieces.length) chunks.push(...spatialGroups(staticPieces));
+          if (staticPieces.length) {
+            const splitOuterFoliage =
+              Boolean(this.leafKinds.get(material)?.beforeUpland) && this.paints.has("upland");
+            if (splitOuterFoliage) {
+              const innerStatic: Piece[] = [];
+              const outerStatic: Piece[] = [];
+              for (const p of staticPieces) {
+                const { 12: x, 14: z } = p.matrix.elements;
+                if (Math.abs(x) > 24 || z < -16 || z > 20) outerStatic.push(p);
+                else innerStatic.push(p);
+              }
+              if (innerStatic.length) chunks.push(...spatialGroups(innerStatic));
+              if (outerStatic.length) chunks.push(...spatialGroups(outerStatic));
+            } else {
+              chunks.push(...spatialGroups(staticPieces));
+            }
+          }
           if (dynamicPieces.length) chunks.push(dynamicPieces);
           for (const pieces of chunks) {
             const mat = this.batchPaint(material, shape, pieces);
@@ -513,7 +529,8 @@ export class Kit {
             if (batch.changes.length) {
               mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
               mesh.frustumCulled = false;
-              if (zone.id === "study") mesh.userData.instanceVisible = new Uint8Array(mesh.count);
+              if (zone.id === "study" || batch.changes.some(({ piece }) => !piece.parent!.visible))
+                mesh.userData.instanceVisible = new Uint8Array(mesh.count);
             } else {
               mesh.instanceMatrix.setUsage(T.StaticDrawUsage);
               if (mesh.castShadow) {

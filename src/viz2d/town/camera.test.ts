@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { point, sin } from "../../sim/town/world";
+import { actCenterpieceChapter } from "../../content/town/course";
+import { ACT_ENCLAVES } from "../../sim/town/enclaves";
+import { parkViews, point, sin } from "../../sim/town/world";
 import { Camera } from "./camera";
+import { instrument } from "./probe";
 
 const enclave = {
   center: point(-33, -26 * sin),
@@ -63,5 +66,47 @@ describe("画卷与 3D 舞台共用广场取景比例", () => {
     expect(camera.target.z).toBe(original.z);
     camera.setSafeInsets({ bottom: 112 });
     expect(camera.target.z).toBe(original.z);
+  });
+
+  it("真实八幕在矮窗口 (1280×600 / 1440×550) 展开画卷时主装置保持在可见带内，且 1024×960 开合往返零漂移", () => {
+    for (const [w, h, bottom] of [
+      [1280, 600, 424],
+      [1440, 550, 390],
+      [1024, 960, 440],
+    ] as const) {
+      for (const enc of ACT_ENCLAVES) {
+        const ch = actCenterpieceChapter(enc.act);
+        const subject = parkViews[ch] ?? instrument(ch);
+        const [x0, z0, x1, z1] = enc.plazaBounds;
+        const target = {
+          center: enc.cameraFocusPoint,
+          subject,
+          spanX: x1 - x0,
+          spanZ: z1 - z0,
+          bounds: enc.plazaBounds,
+          elevation: enc.elevation,
+        };
+        const camera = new Camera();
+        camera.resize(w, h);
+        camera.setSafeInsets({ bottom: 108 });
+        camera.frameEnclave(target);
+        camera.finish();
+        const before = camera.view;
+
+        camera.setSafeInsets({ bottom, fitBottom: 108 });
+        camera.finish();
+        const open = camera.view;
+        expect(open.z).toBeCloseTo(before.z, 6);
+        const subjectScreenY = (subject.y - open.y) * open.z;
+        expect(subjectScreenY).toBeGreaterThanOrEqual(16);
+        expect(subjectScreenY).toBeLessThan(h - bottom);
+
+        camera.setSafeInsets({ bottom: 108 });
+        camera.finish();
+        expect(camera.view.x).toBeCloseTo(before.x, 6);
+        expect(camera.view.y).toBeCloseTo(before.y, 6);
+        expect(camera.view.z).toBeCloseTo(before.z, 6);
+      }
+    }
   });
 });
