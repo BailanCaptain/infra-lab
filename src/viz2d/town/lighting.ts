@@ -6,29 +6,92 @@ import { lambertLamps, lampUniforms } from "./lanterns";
 import { orderedSplat } from "./terrain";
 import { type Finish, type Leaves, TEXELS_PER_METRE } from "./texels";
 
+// One comparison per unique texel, before the original five interpolations.
+// Keep every swizzle literal: indexing a matrix by a varying pixel coordinate
+// spills to scratch memory on some D3D11 drivers.
+function depthWindow(width: 3 | 4) {
+  const indices = Array.from({ length: width }, (_, i) => i);
+  return indices
+    .map((y) => {
+      const row = indices.map((x) => `texelFetchOffset(depths,base,0,ivec2(${x},${y})).r`);
+      return `vec${width} r${y}=clamp((vec${width}(${row.join(",")})-(p.z+bias))*77800.+.5,0.,1.);`;
+    })
+    .join("\n");
+}
+
 // A screen-rotated kernel sparkles when the camera pans. Keep the same five
 // disk taps fixed in light space. Compare raw depths over a 1 mm interval
 // (77.8 m shadow frustum) so an interpolation ULP cannot flip an entire tap.
-const steadyPCF = `#include <shadowmap_pars_fragment>
+export const steadyPCF = `#include <shadowmap_pars_fragment>
 #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_BASIC) && !defined(getShadow)
+float shadowTap(vec4 lit,vec2 xy){
+ vec2 uv=fract(xy);
+ return mix(mix(lit.x,lit.y,uv.x),mix(lit.z,lit.w,uv.x),uv.y);
+}
+vec4 windowTap(vec3 a,vec3 b,vec3 c,ivec2 k){
+ vec3 top=k.y==0?a:b, bottom=k.y==0?b:c;
+ return k.x==0?vec4(top.xy,bottom.xy):vec4(top.yz,bottom.yz);
+}
 float townShadow(sampler2D depths, vec2 size, float intensity, float bias, float radius, vec4 coord){
  vec3 p=coord.xyz/coord.w;
  if(any(lessThan(p,vec3(0.))) || any(greaterThan(p,vec3(1.))))return 1.;
- float light=0.;
+ vec2 taps[5];
+ #pragma unroll_loop_start
  for(int i=0;i<5;i++){
-  float angle=float(i)*2.39996323;
-  vec2 offset=sqrt((float(i)+.5)/5.)*vec2(cos(angle),sin(angle));
-  vec2 xy=p.xy*size-.5+radius*offset;
-  ivec2 lo=ivec2(floor(xy));
-  vec2 uv=fract(xy);
-  vec4 z=vec4(texelFetch(depths,lo,0).r,texelFetchOffset(depths,lo,0,ivec2(1,0)).r,
-              texelFetchOffset(depths,lo,0,ivec2(0,1)).r,texelFetchOffset(depths,lo,0,ivec2(1,1)).r);
-  vec4 lit=clamp((z-(p.z+bias))*77800.+.5,0.,1.);
-  light+=mix(mix(lit.x,lit.y,uv.x),mix(lit.z,lit.w,uv.x),uv.y);
+  {
+   float angle=float(UNROLLED_LOOP_INDEX)*2.39996323;
+   vec2 offset=sqrt((float(UNROLLED_LOOP_INDEX)+.5)/5.)*vec2(cos(angle),sin(angle));
+   taps[i]=p.xy*size-.5+radius*offset;
+  }
  }
+ #pragma unroll_loop_end
+ float light=0.;
+ if(radius<=1.48){
+  ivec2 a=ivec2(floor(taps[0])), b=ivec2(floor(taps[1])), c=ivec2(floor(taps[2]));
+  ivec2 d=ivec2(floor(taps[3])), e=ivec2(floor(taps[4]));
+  // Tap 4 is leftmost, 2 is lowest and 3 reaches both maxima. Check
+  // the far bilinear corner too: radius alone is insufficient near a seam.
+  ivec2 base=ivec2(e.x,c.y);
+  if(radius<=.72 && all(lessThanEqual(d-base,ivec2(1))) &&
+     all(greaterThanEqual(base,ivec2(0))) && all(lessThanEqual(base+3,ivec2(size)))){
+   ${depthWindow(3)}
+   light+=shadowTap(windowTap(r0,r1,r2,a-base),taps[0]);
+   light+=shadowTap(windowTap(r0,r1,r2,b-base),taps[1]);
+   light+=shadowTap(windowTap(r0,r1,r2,c-base),taps[2]);
+   light+=shadowTap(windowTap(r0,r1,r2,d-base),taps[3]);
+   light+=shadowTap(windowTap(r0,r1,r2,e-base),taps[4]);
+   return mix(1.,light*.2,intensity);
+  }
+  // Align each tap to a fixed 3x3 subwindow. Up to radius 1.48 the
+  // X gaps (1-4,3-2) and Y gaps (4-2,3-0) are all < 1 texel.
+  base=min(base,ivec2(c.x,a.y)-1);
+  if(all(lessThanEqual(d-base,ivec2(2))) &&
+     all(greaterThanEqual(base,ivec2(0))) && all(lessThanEqual(base+4,ivec2(size)))){
+   ${depthWindow(4)}
+   light+=shadowTap(windowTap(r1.yzw,r2.yzw,r3.yzw,a-base-1),taps[0]);
+   light+=shadowTap(windowTap(r1.xyz,r2.xyz,r3.xyz,b-base-ivec2(0,1)),taps[1]);
+   light+=shadowTap(windowTap(r0.yzw,r1.yzw,r2.yzw,c-base-ivec2(1,0)),taps[2]);
+   light+=shadowTap(windowTap(r1.yzw,r2.yzw,r3.yzw,d-base-1),taps[3]);
+   light+=shadowTap(windowTap(r0.xyz,r1.xyz,r2.xyz,e-base),taps[4]);
+   return mix(1.,light*.2,intensity);
+  }
+ }
+ #pragma unroll_loop_start
+ for(int i=0;i<5;i++){
+  {
+   vec2 xy=taps[i];
+   ivec2 lo=ivec2(floor(xy));
+   vec4 z=vec4(texelFetch(depths,lo,0).r,texelFetchOffset(depths,lo,0,ivec2(1,0)).r,
+               texelFetchOffset(depths,lo,0,ivec2(0,1)).r,texelFetchOffset(depths,lo,0,ivec2(1,1)).r);
+   vec4 lit=clamp((z-(p.z+bias))*77800.+.5,0.,1.);
+   light+=shadowTap(lit,xy);
+  }
+ }
+ #pragma unroll_loop_end
  return mix(1.,light*.2,intensity);
 }
-#define getShadow townShadow
+// Lambert's lights_fragment_begin sets geometryNormal after normal mapping.
+#define getShadow(depths,size,intensity,bias,radius,coord) (dot(geometryNormal,directLight.direction)<=0. ? 1. : townShadow(depths,size,intensity,bias,radius,coord))
 #endif
 `;
 // Apply the whole-pixel pan after rounding in world space. A different
@@ -125,26 +188,30 @@ const TRAIL_SDF_MAX_D = 3.0;
 let cachedTrailSdfBytes: Uint8Array | null = null;
 function getTrailSdfBytes(): Uint8Array {
   if (cachedTrailSdfBytes) return cachedTrailSdfBytes;
-  const buf = new Uint8Array(TRAIL_SDF_W * TRAIL_SDF_H);
-  const segs = trails.map(([ax, az, bx, bz, inset]) => {
+  const buf = new Uint8Array(TRAIL_SDF_W * TRAIL_SDF_H).fill(255);
+  const col = (x: number) => ((x - TRAIL_SDF_X0) / TRAIL_SDF_SPAN_X) * TRAIL_SDF_W - 0.5;
+  const row = (z: number) => ((z - TRAIL_SDF_Z0) / TRAIL_SDF_SPAN_Z) * TRAIL_SDF_H - 0.5;
+  for (const [ax, az, bx, bz, inset] of trails) {
+    // Outside this expanded segment box even the nearest point saturates.
+    const reach = TRAIL_SDF_MAX_D - inset;
+    if (reach <= 0) continue;
+    const x0 = Math.max(0, Math.ceil(col(Math.min(ax, bx) - reach)));
+    const x1 = Math.min(TRAIL_SDF_W - 1, Math.floor(col(Math.max(ax, bx) + reach)));
+    const z0 = Math.max(0, Math.ceil(row(Math.min(az, bz) - reach)));
+    const z1 = Math.min(TRAIL_SDF_H - 1, Math.floor(row(Math.max(az, bz) + reach)));
     const dx = bx - ax;
     const dz = bz - az;
-    return { ax, az, dx, dz, len2: Math.max(1e-8, dx * dx + dz * dz), inset };
-  });
-  for (let iy = 0; iy < TRAIL_SDF_H; iy++) {
-    const pz = TRAIL_SDF_Z0 + ((iy + 0.5) / TRAIL_SDF_H) * TRAIL_SDF_SPAN_Z;
-    for (let ix = 0; ix < TRAIL_SDF_W; ix++) {
-      const px = TRAIL_SDF_X0 + ((ix + 0.5) / TRAIL_SDF_W) * TRAIL_SDF_SPAN_X;
-      let minD = TRAIL_SDF_MAX_D;
-      for (let s = 0; s < segs.length; s++) {
-        const seg = segs[s]!;
-        const ux = px - seg.ax;
-        const uz = pz - seg.az;
-        const t = Math.max(0, Math.min(1, (ux * seg.dx + uz * seg.dz) / seg.len2));
-        const d = seg.inset + Math.hypot(ux - seg.dx * t, uz - seg.dz * t);
-        if (d < minD) minD = d;
+    const len2 = Math.max(1e-8, dx * dx + dz * dz);
+    for (let iy = z0; iy <= z1; iy++) {
+      const uz = TRAIL_SDF_Z0 + ((iy + 0.5) / TRAIL_SDF_H) * TRAIL_SDF_SPAN_Z - az;
+      for (let ix = x0; ix <= x1; ix++) {
+        const ux = TRAIL_SDF_X0 + ((ix + 0.5) / TRAIL_SDF_W) * TRAIL_SDF_SPAN_X - ax;
+        const t = Math.max(0, Math.min(1, (ux * dx + uz * dz) / len2));
+        const d = inset + Math.hypot(ux - dx * t, uz - dz * t);
+        const i = iy * TRAIL_SDF_W + ix;
+        // Quantization is monotone, so the minimum can be taken in bytes.
+        buf[i] = Math.min(buf[i]!, Math.max(0, Math.round((d / TRAIL_SDF_MAX_D) * 255)));
       }
-      buf[iy * TRAIL_SDF_W + ix] = Math.max(0, Math.min(255, Math.round((minD / TRAIL_SDF_MAX_D) * 255)));
     }
   }
   cachedTrailSdfBytes = buf;
@@ -168,14 +235,32 @@ float boxDistance(vec2 p, vec2 c,vec2 halfSize){
  vec2 q=abs(p-c)-halfSize;
  return length(max(q,vec2(0.)))+min(max(q.x,q.y),0.);
 }`;
+// pixelFilter gives each colour/relief pair the same dimensions and a
+// single linear level. Resolve all derivatives before testing blend weights.
+const rotatedTiles = `
+ vec2 baseUv=snappedUv(map,q),otherUv=snappedUv(map,other);
+ vec3 baseColor=vec3(0.),altColor=vec3(0.);
+ vec4 baseRelief=vec4(0.),alt=vec4(0.);
+ if(mixfield!=1.){
+  baseColor=textureLod(map,baseUv,0.).rgb;
+  baseRelief=textureLod(normalMap,baseUv,0.);
+ }
+ if(mixfield>0.){
+  altColor=textureLod(map,otherUv,0.).rgb;
+  alt=textureLod(normalMap,otherUv,0.);
+  alt.xy=vec2(1.-alt.y,alt.x);
+ }
+ relief=mix(baseRelief,alt,mixfield);
+ vec3 blended=mix(baseColor,altColor,mixfield);
+`;
 const groundColor = `
  vec2 v=cellCentre(vTown.xz);
  vec2 q=vMapUv, other=vec2(q.y,-q.x)+37.;
+ vec2 pathUv=snappedUv(pathMap,q),mossUv=snappedUv(mossMap,q);
  float mixfield=smoothstep(-.63,.68,sin(v.x*1.97+v.y*1.14)+sin(v.y*1.54-v.x*.54));
- vec3 grass=mix(tileAt(map,q).rgb,tileAt(map,other).rgb,mixfield);
- vec4 alt=tileAt(normalMap,other);
- alt.xy=vec2(1.-alt.y,alt.x);
- vec4 relief=mix(tileAt(normalMap,q),alt,mixfield);
+ vec4 relief;
+ ${rotatedTiles}
+ vec3 grass=blended;
  float scatter=.089*sin(v.x*6.1+v.y*3.)+.076*cos(v.y*7.9-v.x*1.23)+.93*(grass.g-.24);
  vec2 trailUv=(v-vec2(${TRAIL_SDF_X0}.,${TRAIL_SDF_Z0}.))/vec2(${TRAIL_SDF_SPAN_X}.,${TRAIL_SDF_SPAN_Z}.);
  float d=texture2D(trailSdfMap,trailUv).r*${TRAIL_SDF_MAX_D.toFixed(1)};
@@ -183,12 +268,16 @@ const groundColor = `
  float clearing=smoothstep(2.,6.5,v.x)*(1.-smoothstep(9.8,12.5,v.x));
  float forest=smoothstep(.06,2.64,max(max(abs(v.x)-20.,-v.y-4.18-1.84*clearing),v.y-14.3)+scatter*1.77)*(1.-sand*.92);
  forest=splat(forest,q+vec2(1.,2.));
- vec4 debris=tileAt(pathRelief,q),mossy=tileAt(mossRelief,q);
- vec3 earth=tileAt(pathMap,q).rgb;
- grass=grass*mix(vec3(.95,.92,.56),vec3(.996,1.13,1.251),dusk)+mix(vec3(.018,.014,.003),vec3(.024,.035,.018),dusk);
- vec3 soil=mix(grass,earth*mix(vec3(1.08,.94,.72),vec3(.967,1.042,1.145),dusk),sand);
- soil=mix(soil,tileAt(mossMap,q).rgb*mix(vec3(.76,.79,.49),vec3(.716,.898,1.08),dusk),forest);
- relief=mix(mix(relief,debris,sand),mossy,forest);
+ vec3 soil=grass*mix(vec3(.95,.92,.56),vec3(.996,1.13,1.251),dusk)+mix(vec3(.018,.014,.003),vec3(.024,.035,.018),dusk);
+ if(sand>0.){
+  vec3 earth=textureLod(pathMap,pathUv,0.).rgb;
+  soil=mix(soil,earth*mix(vec3(1.08,.94,.72),vec3(.967,1.042,1.145),dusk),sand);
+  relief=mix(relief,textureLod(pathRelief,pathUv,0.),sand);
+ }
+ if(forest>0.){
+  soil=mix(soil,textureLod(mossMap,mossUv,0.).rgb*mix(vec3(.76,.79,.49),vec3(.716,.898,1.08),dusk),forest);
+  relief=mix(relief,textureLod(mossRelief,mossUv,0.),forest);
+ }
  float contact=min(boxDistance(v,vec2(4.27,1.77),vec2(4.28,4.32)),
  min(boxDistance(v,vec2(-5.54,6.73),vec2(3.66,2.65)),boxDistance(v,vec2(-2.825,-1.845),vec2(1.355,.805))));
  contact=min(contact,min(boxDistance(v,vec2(-3.68,1.56),vec2(1.06,2.175)),boxDistance(v,vec2(${footbridge.x},${footbridge.z}),vec2(${footbridge.span / 2},${footbridge.width / 2}))));
@@ -209,12 +298,30 @@ const cliffColor = `
  axis/=max(.001,axis.x+axis.y+axis.z);
  vec3 grid=vTown*${TEXELS_PER_METRE}.;
  vec3 p=(floor(grid)+.5)*(.376/${TEXELS_PER_METRE}.);
- vec3 slate=axis.x*tileAt(map,grid.zy).rgb+axis.y*tileAt(map,grid.xz).rgb+axis.z*tileAt(map,grid.xy).rgb;
- vec4 rx=tileAt(normalMap,grid.zy),ry=tileAt(normalMap,grid.xz),rz=tileAt(normalMap,grid.xy);
- vec3 moss=tileAt(mossMap,grid.xz).rgb;
- vec4 mossN=tileAt(mossRelief,grid.xz);
+ vec2 uvX=snappedUv(map,grid.zy),uvY=snappedUv(map,grid.xz),uvZ=snappedUv(map,grid.xy);
+ vec2 mossUv=snappedUv(mossMap,grid.xz);
+ vec2 capWeight=edgeWeight(grid.xz-.5);
+ float upward=smoothstep(.51,.954,wn.y);
+ vec3 moss=vec3(0.);
+ if(upward>0.)moss=textureLod(mossMap,mossUv,0.).rgb;
  float patchiness=.057*sin(13.*p.z+.89*sin(6.*p.x))+.051*cos(19.*p.x+2.7*p.y);
- float cap=splat(smoothstep(.51,.954,wn.y)*smoothstep(.0,.191,moss.g+patchiness+.112),grid.xz);
+ float cap=splatWeighted(upward*smoothstep(.0,.191,moss.g+patchiness+.112),grid.xz,capWeight);
+ vec3 sx=vec3(0.),sy=vec3(0.),sz=vec3(0.);
+ vec4 rx=vec4(0.),ry=vec4(0.),rz=vec4(0.),mossN=vec4(0.);
+ if(axis.x>0.){
+  sx=textureLod(map,uvX,0.).rgb;
+  rx=textureLod(normalMap,uvX,0.);
+ }
+ if(axis.y>0.){
+  sy=textureLod(map,uvY,0.).rgb;
+  ry=textureLod(normalMap,uvY,0.);
+ }
+ if(axis.z>0.){
+  sz=textureLod(map,uvZ,0.).rgb;
+  rz=textureLod(normalMap,uvZ,0.);
+ }
+ if(cap>0.)mossN=textureLod(mossRelief,mossUv,0.);
+ vec3 slate=axis.x*sx+axis.y*sy+axis.z*sz;
  vec4 relief=mix(axis.x*rx+axis.y*ry+axis.z*rz,mossN,cap);
  // Convert the three tangent perturbations back to their projected world axes.
  vec3 slope=axis.x*vec3(0.,rx.yx-.5)+axis.y*vec3(ry.x-.5,0.,ry.y-.5)+axis.z*vec3(rz.xy-.5,0.);
@@ -232,15 +339,20 @@ transformed.y+=.008*bend*sin(t*2.4+world.z*4.); `;
 // for the original meadow, dither transitions on the 38/m surface grid.
 const uplandColor = `
  vec2 v=cellCentre(vTown.xz),q=vMapUv;
- vec3 grass=tileAt(map,q).rgb;
+ vec2 turned=vec2(q.y,-q.x);
+ vec2 baseUv=snappedUv(map,q),otherUv=snappedUv(map,turned+37.);
+ vec2 pathUv=snappedUv(pathMap,q),mossUv=snappedUv(mossMap,q);
+ vec2 copperUv=snappedUv(copper,q),quayUv=snappedUv(quay,turned);
+ vec2 pavingWeight=edgeWeight(q-.5);
+ vec3 grass=textureLod(map,baseUv,0.).rgb;
  float speck=.048*sin(v.y*9.+v.x*7.)+.044*cos(v.x*5.-v.y*11.)+.65*(grass.g-.25);
  // Feather the forest floor over the fitted meadow boundaries. The same
  // path width, scatter, moss and tree shade meet on either side of the seam.
  float seam=max(abs(v.x)-24.,max(-16.-v.y,v.y-20.));
  float innerShade=1.-smoothstep(.035,2.59,seam+.145*sin(v.x*3.3)*sin(v.y*3.3));
- vec2 other=vec2(q.y,-q.x)+37.;
  float alternate=smoothstep(-.63,.68,sin(v.x*1.97+v.y*1.14)+sin(v.y*1.54-v.x*.54));
- grass=mix(grass,tileAt(map,other).rgb,alternate*innerShade);
+ float grassWeight=alternate*innerShade;
+ if(grassWeight>0.)grass=mix(grass,textureLod(map,otherUv,0.).rgb,grassWeight);
  float scatter=.089*sin(v.x*6.1+v.y*3.)+.076*cos(v.y*7.9-v.x*1.23)+.93*(grass.g-.24);
  float sand=splat(mix(1.-smoothstep(-.31,.29,blade+speck),1.-smoothstep(-.5125,.5125,blade+scatter),innerShade),q);
  float beach=splat(1.-smoothstep(-.48,.43,apron.y+scatter),q+3.);
@@ -248,7 +360,6 @@ const uplandColor = `
  float leaf=smoothstep(.8,2.86,blade+speck);
  float moss=splat(leaf*(1.-beach)*smoothstep(-.72,1.49,sin(v.x*2.5+v.y)+cos(v.y*1.6+v.x*.52)+speck*4.),q+2.);
  moss=mix(moss,splat(1.-sand*.92,q+vec2(1.,2.)),innerShade);
- vec3 earth=tileAt(pathMap,q).rgb;
  // Cozy 4:45 PM golden-hour sunset biome palette by day, preserving dusk palettes.
  float spring=smoothstep(18.,31.,-v.y);
  float rust=smoothstep(23.,32.,v.x)*(1.-smoothstep(14.,23.,abs(v.y+12.)))*(1.-smoothstep(18.,24.,-v.y));
@@ -257,26 +368,36 @@ const uplandColor = `
  heath*=mix(vec3(1.),mix(vec3(.88,.98,.79),vec3(.728,.897,1.24),dusk),spring);
  heath*=mix(vec3(1.),mix(vec3(1.16,.86,.62),vec3(1.126,.811,.736),dusk),rust);
  heath*=mix(vec3(1.),mix(vec3(.95,.96,.82),vec3(.871,.893,1.349),dusk),estuary);
- vec3 trail=earth*mix(vec3(1.07,.93,.72),vec3(.878,.936,.988),dusk);
- vec3 dunewash=earth*mix(mix(vec3(.78,.72,.58),vec3(.59,.734,.86),dusk),mix(vec3(1.12,.98,.76),vec3(1.02,1.052,1.17),dusk),smoothstep(-.05,.69,bank+speck));
- vec3 soil=mix(heath,mix(trail,dunewash,beach),sand);
- soil=mix(soil,tileAt(mossMap,q).rgb*mix(mix(vec3(.76,.80,.50),vec3(.72,.76,.48),innerShade),mix(vec3(.91,1.04,1.11),vec3(.716,.898,1.08),innerShade),dusk),moss);
+ vec3 soil=heath;
+ vec4 relief=textureLod(normalMap,baseUv,0.);
+ if(sand>0.){
+  vec3 earth=textureLod(pathMap,pathUv,0.).rgb;
+  vec3 trail=earth*mix(vec3(1.07,.93,.72),vec3(.878,.936,.988),dusk);
+  vec3 dunewash=earth*mix(mix(vec3(.78,.72,.58),vec3(.59,.734,.86),dusk),mix(vec3(1.12,.98,.76),vec3(1.02,1.052,1.17),dusk),smoothstep(-.05,.69,bank+speck));
+  soil=mix(soil,mix(trail,dunewash,beach),sand);
+  relief=mix(relief,textureLod(pathRelief,pathUv,0.),sand);
+ }
+ if(moss>0.){
+  soil=mix(soil,textureLod(mossMap,mossUv,0.).rgb*mix(mix(vec3(.76,.80,.50),vec3(.72,.76,.48),innerShade),mix(vec3(.91,1.04,1.11),vec3(.716,.898,1.08),innerShade),dusk),moss);
+  relief=mix(relief,textureLod(mossRelief,mossUv,0.),moss);
+ }
  float groundAO=.44+.56*smoothstep(-.17,.19,bank);
- vec4 relief=mix(mix(tileAt(normalMap,q),tileAt(pathRelief,q),sand),tileAt(mossRelief,q),moss);
  // Flush, worn aprons on the two industrial terraces. Break the edge on
  // actual brick boundaries, preserving each paver even at the trail.
  if(apron.x<.48){
    bool hot=v.x>22. && v.y<-.8 && v.y> -20.;
-   vec2 pavingUV=hot?q:vec2(q.y,-q.x);
+   vec2 pavingUV=hot?q:turned;
    float j=floor(pavingUV.y/9.);
    float chip=fract(sin(dot(vec2(floor(pavingUV.x/17.+.5*mod(j,2.)),j),vec2(1.139,3.7)))*137.);
-   float laid=splat(1.-smoothstep(-.23,.18,apron.x+speck*.81+.39*(chip-.41)),q)*smoothstep(.0,.18,bank);
-   vec3 floorTint=hot ? tileAt(copper,q).rgb*vec3(1.03,.93,.84) : tileAt(quay,pavingUV).rgb*vec3(1.03,1.,.94);
-   soil=mix(soil,floorTint,laid);
-   vec4 pavedN=hot ? tileAt(copperN,q) : tileAt(quayN,pavingUV);
-   if(!hot) pavedN.xy=vec2(1.-pavedN.y,pavedN.x);
-   relief=mix(relief,pavedN,laid);
-   leaf*=1.-laid;
+   float laid=splatWeighted(1.-smoothstep(-.23,.18,apron.x+speck*.81+.39*(chip-.41)),q,pavingWeight)*smoothstep(.0,.18,bank);
+   if(laid>0.){
+    vec3 floorTint=hot ? textureLod(copper,copperUv,0.).rgb*vec3(1.03,.93,.84) : textureLod(quay,quayUv,0.).rgb*vec3(1.03,1.,.94);
+    soil=mix(soil,floorTint,laid);
+    vec4 pavedN=hot ? textureLod(copperN,copperUv,0.) : textureLod(quayN,quayUv,0.);
+    if(!hot) pavedN.xy=vec2(1.-pavedN.y,pavedN.x);
+    relief=mix(relief,pavedN,laid);
+    leaf*=1.-laid;
+   }
  }
  float shade=sin(v.x*1.55+1.5*cos(v.y*3.19))+cos(v.y*2.5+sin(v.x*1.7))+speck*3.;
  soil*=mix(vec3(1.),vec3(.54,.56,.51),smoothstep(.04,.99,apron.z+.24*speck));
@@ -477,12 +598,9 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
  if(uPebble>.5){
   vec2 p=cellCentre(vTown.xz);
   vec2 q=vMapUv,other=vec2(q.y,-q.x)+38.;
-  float w=smoothstep(.115,.388,sin(p.x*2.92+.86*cos(p.y*3.))+cos(p.y*2.32+.66*sin(p.x)));
-  vec3 pebbles=mix(tileAt(map,q).rgb,tileAt(map,other).rgb,w);
-  vec4 alt=tileAt(normalMap,other);
-  alt.xy=vec2(1.-alt.y,alt.x);
-  relief=mix(tileAt(normalMap,q),alt,w);
-  diffuseColor.rgb*=pebbles*vec3(.888,.987,1.091);
+  float mixfield=smoothstep(.115,.388,sin(p.x*2.92+.86*cos(p.y*3.))+cos(p.y*2.32+.66*sin(p.x)));
+  ${rotatedTiles}
+  diffuseColor.rgb*=blended*vec3(.888,.987,1.091);
  }else{
   diffuseColor*=tileAt(map,vMapUv);
   relief=tileAt(normalMap,vMapUv);

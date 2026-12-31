@@ -34,6 +34,7 @@ import {
 import { aaTexel } from "../src/viz2d/town/atlas";
 import { Camera, DEFAULT_STROLL_METRES, type View } from "../src/viz2d/town/camera";
 import type { Frame } from "../src/viz2d/town/canvas2d";
+import { steadyPCF } from "../src/viz2d/town/lighting";
 import { beatDistance, bootOffset, plantBeats, stationAt } from "../src/viz2d/town/poses";
 import { attachment, hammer, hangers, ramStroke } from "../src/viz2d/town/relief";
 import type { Kit } from "../src/viz2d/town/scene";
@@ -76,6 +77,7 @@ declare global {
     townProbe: { kit: Kit; frame: Frame };
     readDepth: (view: View & { focus: boolean }, night: boolean) => [Uint32Array, Uint32Array];
     townDepth: {
+      three: typeof import("three");
       kit: Kit;
       frame: Frame;
       renderer: WebGLRenderer;
@@ -90,14 +92,26 @@ declare global {
     townLoss: WEBGL_lose_context;
     townSamples: { mean: number; variance: number }[];
     townFbos: number;
+    townReleased: { programs: number; geometries: number; textures: number };
+    inlineWaves?: boolean;
+    compareWaves: (view: View, night: boolean, t: number) => number;
     townStage: {
       setCrystalActive: (i: number, on: boolean) => void;
       select: (mode: "overview" | "stroll" | "focus", focus?: { x: number; y: number }) => void;
     };
   }
 }
-async function tier(page: Page, value: "L2" | "L3") {
-  await page.addInitScript((t) => sessionStorage.setItem("infra-lab-gpu-tier", t), value);
+async function tier(page: Page, value: "L0" | "L1" | "L2" | "L3") {
+  if (value === "L3") {
+    await page.addInitScript(() => sessionStorage.setItem("infra-lab-gpu-tier", "L3"));
+    return;
+  }
+  // An old L2 storage entry is now re-probed on hardware. Select the
+  // capability explicitly when exercising a particular rendering profile.
+  await page.route("**/gpuFuse.ts*", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: `${await res.text()}\nprobeGpuTier=()=>"${value}";\n` });
+  });
 }
 test("AA-Texel 放大与连续变焦时，只有接缝所在的一个物理像素混色", async ({ page }) => {
   const rows = await page.evaluate(
@@ -271,10 +285,7 @@ for (const [level, dpr] of [
   ["L1", 1.5],
 ] as const) {
   test(`${level} 按物理像素合成，镜头按 CSS 像素定宽`, async ({ page }) => {
-    await page.route("**/gpuFuse.ts*", async (route) => {
-      const res = await route.fetch();
-      await route.fulfill({ response: res, body: `${await res.text()}\nprobeGpuTier=()=>"${level}";\n` });
-    });
+    await tier(page, level);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(town);
     const canvas = page.locator(glCanvas);
@@ -653,13 +664,82 @@ async function openDepthProbe(page: Page) {
       draw +
         `
       if(window.townDepth?.scanning) return;
-      window.townDepth={renderer,background,cam,frame,kit,draw:f=>panel(f,0,f.view.w,0,f.view.h)};`,
+      window.townDepth={three:T,renderer,background,cam,frame,kit,draw:f=>panel(f,0,f.view.w,0,f.view.h)};`,
     );
     await route.fulfill({ response: res, body });
   });
   await page.goto(town);
   await page.waitForFunction(() => !!window.townDepth);
 }
+test("真实 GPU 上六档 PCF 的 65,536 个相位与直接读取 20 个角点逐位相等", async ({ page }) => {
+  await openDepthProbe(page);
+  const rows = await page.evaluate((source) => {
+    const { three: T, renderer, cam } = window.townDepth;
+    const gl = renderer.getContext();
+    const kernel = source.slice(source.indexOf("float shadowTap"), source.indexOf("#define getShadow"));
+    // Force the very same five taps through the original 20-fetch fallback.
+    const direct = kernel
+      .slice(kernel.indexOf("float townShadow"))
+      .replace("townShadow", "directShadow")
+      .replace("if(radius<=1.48)", "if(false)");
+    if (!direct.includes("if(false)")) throw Error("PCF reference path was not selected");
+    const data = Float32Array.from(
+      { length: 2048 ** 2 },
+      (_, i) => 0.5 + (((i * 139) % 317) - 158) / 2 ** 24,
+    );
+    const depths = new T.DataTexture(data, 2048, 2048, T.RedFormat, T.FloatType);
+    depths.needsUpdate = true;
+    const rt = new T.WebGLRenderTarget(256, 256, { depthBuffer: false });
+    const scene = new T.Scene();
+    const geometry = new T.PlaneGeometry(2, 2);
+    const radius = { value: 0 };
+    const material = new T.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { raw: { value: depths }, r: radius },
+      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: `${kernel}
+       ${direct}
+       uniform highp sampler2D raw;
+       uniform float r;
+       void main(){
+         vec4 coord=vec4((vec2(1024.5)+floor(gl_FragCoord.xy)/256.)/2048.,.5,1.);
+         float ref=directShadow(raw,vec2(2048.),.93,0.,r,coord);
+         float opt=townShadow(raw,vec2(2048.),.93,0.,r,coord);
+         // Compare before quantization. Green also proves the probe rendered a non-flat field.
+         gl_FragColor=vec4(float(floatBitsToUint(ref)!=floatBitsToUint(opt)),ref,opt,1.);
+       }`,
+    });
+    const quad = new T.Mesh(geometry, material);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    const previous = renderer.getRenderTarget();
+    const pixels = new Uint8Array(256 * 256 * 4);
+    try {
+      renderer.setRenderTarget(rt);
+      return [0.65, 0.72, 0.914, 1.276, 1.48, 2.058].map((r) => {
+        radius.value = r;
+        renderer.render(scene, cam);
+        gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        let mismatches = 0;
+        let varied = false;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] || pixels[i + 3] !== 255) mismatches++;
+          if (pixels[i + 1] !== pixels[1]) varied = true;
+        }
+        return { r, mismatches, varied, error: gl.getError() };
+      });
+    } finally {
+      renderer.setRenderTarget(previous);
+      material.dispose();
+      geometry.dispose();
+      rt.dispose();
+      depths.dispose();
+    }
+  }, steadyPCF);
+  for (const row of rows) expect(row).toMatchObject({ mismatches: 0, varied: true, error: 0 });
+});
+
 async function inspectArt(page: Page, chapter: 15 | 28) {
   await openDepthProbe(page);
   const plot = plots.find((p) => p.n === chapter)!;
@@ -1383,6 +1463,84 @@ test("2K 驻足逐座核验 8 座行会亭与 22 座故事地标纯 3D 实景，
 
 test.describe("单源几何", () => {
   test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  test("2K 晶格池与港湾的 FP32 世界格和内联水波逐像素相同，卸载回收诊断与上下文", async ({ page }) => {
+    await tier(page, "L0");
+    await page.route("**/town/webgl.ts*", async (route) => {
+      const res = await route.fetch();
+      const draw = "renderer.render(water.scene, cam);";
+      const body = (await res.text())
+        .replace(
+          "renderer.dispose();",
+          `window.townReleased={programs:renderer.info.programs.length,...renderer.info.memory};
+           renderer.dispose();`,
+        )
+        .replace(
+          draw,
+          `
+        const cells=water.scene.children[0].material.uniforms.useGrid;
+        if (window.inlineWaves) cells.value=false;
+        ${draw}
+        window.compareWaves=(view,night,t)=>{
+          const gl=renderer.getContext();
+          function read(inline){
+            window.inlineWaves=inline;
+            panel({...frame,view,night,ambientTime:t},0,view.w,0,view.h);
+            if (cells.value===inline) throw Error("Expected both cached and inline water");
+            const pixels=new Float32Array(view.w*view.h*4);
+            renderer.setRenderTarget(main);
+            gl.readPixels(0,0,view.w,view.h,gl.RGBA,gl.FLOAT,pixels);
+            renderer.setRenderTarget(null);
+            if(gl.getError()!==gl.NO_ERROR) throw Error("Cannot read HDR pixels");
+            return new Uint32Array(pixels.buffer);
+          }
+          try {
+            const cached=read(false), direct=read(true);
+            let changed=0;
+            for(let i=0;i<cached.length;i++) if(cached[i]!==direct[i]) changed++;
+            return changed;
+          } finally { delete window.inlineWaves; }
+        };`,
+        );
+      await route.fulfill({ response: res, body });
+    });
+    await page.goto(`${town}?perf=1`);
+    await page.waitForFunction(() => !!window.compareWaves);
+    expect(await page.evaluate(() => "__TOWN_PERF__" in window)).toBe(true);
+    const attrs = await page.evaluate(() => {
+      const gl = document.querySelector<HTMLCanvasElement>(".town canvas")!.getContext("webgl2")!;
+      window.townGL = gl;
+      return gl.getContextAttributes();
+    });
+    expect(attrs).toMatchObject({ depth: false, stencil: false });
+    for (const [chapter, mode, night, t] of [
+      [18, "focus", false, 2.37],
+      [40, "stroll", true, 3.125],
+    ] as const) {
+      const camera = new Camera();
+      camera.resize(2560, 1384);
+      camera.select(mode, parkViews[chapter]);
+      camera.finish();
+      expect(
+        await page.evaluate(({ view, night, t }) => window.compareWaves(view, night, t), {
+          view: camera.view,
+          night,
+          t,
+        }),
+      ).toBe(0);
+    }
+    await page.evaluate(() => {
+      location.hash = "/dev/town-unmounted";
+    });
+    await expect(page.locator(".town")).toHaveCount(0);
+    expect(await page.evaluate(() => window.townReleased)).toMatchObject({
+      programs: 0,
+      geometries: 0,
+      textures: 0,
+    });
+    expect(await page.evaluate(() => window.townGL.isContextLost() && !("__TOWN_PERF__" in window))).toBe(
+      true,
+    );
+  });
   test("2K 鸟瞰、漫游和八幕驻足在昼夜切换时逐像素深度相同", async ({ page }) => {
     await page.route("**/town/webgl.ts*", async (route) => {
       const res = await route.fetch();

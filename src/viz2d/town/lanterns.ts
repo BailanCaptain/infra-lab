@@ -89,12 +89,13 @@ if(all(greaterThanEqual(tile,ivec2(0)))&&all(lessThan(tile,ivec2(${cols},${rows}
    vec3 delta=origin.xyz-lampPoint;
    float d=length(delta);
    if(d>=origin.w)continue;
+   directLight.direction=mat3(viewMatrix)*delta/max(.0001,d);
+   if(dot(geometryNormal,directLight.direction)<=0.)continue;
    vec4 light=texelFetchOffset(townLamps,loc,0,ivec2(1,0));
    if(light.w==0.)continue;
    float flicker=1.+.034*sin(origin.z+lampTime*4.2);
    float power=light.w*flicker*mix(.30,1.,lampNight);
    directLight.color=light.rgb*power*getDistanceAttenuation(d,origin.w,1.33);
-   directLight.direction=mat3(viewMatrix)*delta/max(.0001,d);
    directLight.visible=true;
    RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
  }

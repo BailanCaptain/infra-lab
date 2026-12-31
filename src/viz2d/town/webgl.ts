@@ -5,6 +5,7 @@ import { type ArtSource, palette } from "./atlas";
 import type { Backend, Frame } from "./canvas2d";
 import { mountFerrySkiff } from "./ferry";
 import { forest } from "./forest";
+import { frameQueue, passTimers } from "./gpuQueue";
 import { copses, watershed } from "./landscape";
 import { faceNormal, labColor, uniforms } from "./lighting";
 import { machines } from "./machines";
@@ -31,16 +32,45 @@ void main(){
  gl_FragDepth=texelFetch(depthMap,pixel,0).r;
  gl_FragColor=texelFetch(colorMap,pixel,0);
 }`;
+// Let the GLSL compiler fold the original expressions. Keep radius * radiusPx
+// separate from direction to preserve the original floating-point operation order.
+function diskLut(count: number) {
+  const taps = Array.from({ length: count }, (_, i) => `${i}.`);
+  const directions = taps.map((i) => `vec2(cos(${i}*2.39996323),sin(${i}*2.39996323))`);
+  return `const vec2 disk[${count}]=vec2[${count}](${directions.join(",")});`;
+}
+function radii(count: number) {
+  const values = Array.from({ length: count }, (_, i) => `sqrt((${i}.+.5)/${count}.)`);
+  return `const float radii${count}[${count}]=float[${count}](${values.join(",")});`;
+}
+// A uniform-indexed LUT can spill to scratch memory on D3D11. Give each
+// tap a literal index and keep the two lens profiles on uniform branches.
+function bokeh(count: 8 | 16) {
+  return `
+   #pragma unroll_loop_start
+   for(int i=0;i<${count};i++){
+    {
+     float rad=radii${count}[i]*radiusPx;
+     vec2 offset=disk[i]*rad*texel;
+     vec3 s=texture2D(colorMap,clamp(v+offset,vec2(.001),vec2(.999))).rgb;
+     float luma=dot(s,vec3(.299,.587,.114));
+     float w=1.+.92*smoothstep(.45,1.25,luma);
+     acc+=s*w;wSum+=w;
+    }
+   }
+   #pragma unroll_loop_end
+  `;
+}
 const optics = `varying vec2 v;uniform sampler2D colorMap,depthMap;
 uniform vec2 dims;uniform vec4 lens;uniform float t,dusk;
+${diskLut(12)}
 void main(){
  float depth=texture2D(depthMap,v).r;
  vec3 bloom=vec3(0.);float occNear=0.,occFar=0.;
  // 12-tap dual-radius Octopath II depth-crevice SSAO + warm golden HDR Bloom.
  for(int i=0;i<12;i++){
   float fi=float(i);
-  float a=fi*2.39996323;
-  vec2 dir=vec2(cos(a),sin(a));
+  vec2 dir=disk[i];
   vec2 nearUv=dir*(1.4+fi*.42)/dims;
   vec2 farUv=dir*(5.5+fi*1.18)/dims;
   vec3 col=texture2D(colorMap,v+farUv*1.22).rgb;
@@ -80,6 +110,9 @@ void main(){
 }`;
 const final = `varying vec2 v;uniform sampler2D colorMap,softMap,depthMap,inkMap;
 uniform vec2 dims;uniform vec4 lens;uniform float dusk,bokehTaps;
+${diskLut(16)}
+${radii(16)}
+${radii(8)}
 ${faceNormal}
 // Subtle micro-crevice depth grounding only (Octopath II relies on deep SSAO, not comic outlines).
 float inkAt(ivec2 pixel,float alpha){
@@ -100,8 +133,12 @@ float inkAt(ivec2 pixel,float alpha){
      edge=max(edge,sil*.65);
      continue;
    }
-   float crease=smoothstep(.16,.68,1.-dot(face,unpackFace(look)));
-   edge=max(edge,max(sil,crease*(i<2?.72:.32)));
+   edge=max(edge,sil);
+   if(edge>=1.)return 1.;
+   if(look!=code){
+     float crease=smoothstep(.16,.68,1.-dot(face,unpackFace(look)));
+     edge=max(edge,crease*(i<2?.72:.32));
+   }
  }
  return edge;
 }
@@ -140,17 +177,7 @@ void main(){
    float radiusPx=mix(0.,2.35,pow(effectiveBlur,1.15));
    vec2 texel=1./vec2(texSize);
    vec3 acc=vec3(0.);float wSum=0.;
-   for(int i=0;i<16;i++){
-     if(float(i)>=bokehTaps)break;
-     float fi=float(i);
-     float ang=fi*2.39996323;
-     float rad=sqrt((fi+.5)/bokehTaps)*radiusPx;
-     vec2 offset=vec2(cos(ang),sin(ang))*rad*texel;
-     vec3 s=texture2D(colorMap,clamp(v+offset,vec2(.001),vec2(.999))).rgb;
-     float luma=dot(s,vec3(.299,.587,.114));
-     float w=1.+.92*smoothstep(.45,1.25,luma);
-     acc+=s*w;wSum+=w;
-   }
+   if(bokehTaps==16.){${bokeh(16)}}else{${bokeh(8)}}
    baseRgb=mix(baseRgb,acc/max(wSum,.001),smoothstep(.0,.28,effectiveBlur));
  }
  float line=inkAt(pixel,original.a)*(1.-effectiveBlur);
@@ -287,6 +314,15 @@ export function webgl(
   }
   const haloDepth = motes(kit, cam.far - cam.near);
   kit.finish();
+  // Three's internal default depth material outlives renderer.dispose().
+  // Own the plain caster variant so its program is released before context loss.
+  const plainDepth = new T.MeshDepthMaterial();
+  scene.traverse((object) => {
+    if (!(object instanceof T.Mesh) || !object.castShadow || object.customDepthMaterial) return;
+    const m = object.material;
+    if (!Array.isArray(m) && !m.alphaTest && !m.alphaToCoverage && !m.displacementMap)
+      object.customDepthMaterial = plainDepth;
+  });
   const fitShadow = sunWindow(sun, kit.shadowTop);
   const hdr = !!context.getExtension("EXT_color_buffer_float");
   const surfaces = () => ({
@@ -298,7 +334,7 @@ export function webgl(
   const { background, main, soft } = primary;
   const dims = new T.Vector2(),
     lens = new T.Vector4();
-  const water = waters(env, background, dims, rivers);
+  const water = waters(env, background, dims, rivers, hdr);
   const quad = new T.PlaneGeometry(2, 2),
     full = new T.Scene(),
     identity = new T.Camera();
@@ -328,35 +364,27 @@ export function webgl(
   screen.frustumCulled = false;
   full.add(screen);
   let cold = true;
+  const queue = frameQueue(context);
+  const timers = passTimers(context);
 
-  // Non-blocking WebGL2 GPU frame timer query ring so gpuFuse detects GPU-bound integrated GPUs
-  // without ever stalling the driver pipeline via gl.finish().
-  const timerExt = context.getExtension("EXT_disjoint_timer_query_webgl2") as {
-    readonly TIME_ELAPSED_EXT: number;
-    readonly GPU_DISJOINT_EXT: number;
-  } | null;
-  const pendingTimerQueries: WebGLQuery[] = [];
-  let latestGpuMs: number | null = null;
-  function pollGpuTimers() {
-    if (!timerExt || !pendingTimerQueries.length) return;
-    if (context.getParameter(timerExt.GPU_DISJOINT_EXT)) {
-      latestGpuMs = null;
-      while (pendingTimerQueries.length) {
-        const q = pendingTimerQueries.shift()!;
-        context.deleteQuery(q);
-      }
-      return;
+  // Three renders shadows inside renderer.render(). Lock Three's own cached
+  // mask through the clear and every depth material, including custom cutouts.
+  const shadowMap = renderer.shadowMap;
+  const renderShadows = shadowMap.render.bind(shadowMap);
+  shadowMap.render = (lights, world, camera) => {
+    if (!lights.length) return;
+    const color = renderer.state.buffers.color;
+    timers?.begin("shadow");
+    color.setMask(false);
+    color.setLocked(true);
+    try {
+      renderShadows(lights, world, camera);
+    } finally {
+      color.setLocked(false);
+      color.setMask(true);
+      timers?.begin("solid");
     }
-    while (pendingTimerQueries.length) {
-      const head = pendingTimerQueries[0]!;
-      const available = context.getQueryParameter(head, context.QUERY_RESULT_AVAILABLE);
-      if (!available) break;
-      pendingTimerQueries.shift();
-      const ns = Number(context.getQueryParameter(head, context.QUERY_RESULT));
-      context.deleteQuery(head);
-      if (Number.isFinite(ns) && ns > 0) latestGpuMs = ns / 1e6;
-    }
-  }
+  };
 
   function pass(rt: T.WebGLRenderTarget | null, m: T.ShaderMaterial) {
     renderer.setRenderTarget(rt);
@@ -420,6 +448,12 @@ export function webgl(
       renderer.compile(scene, cam);
       renderer.compile(kit.air, cam);
       renderer.compile(water.scene, cam);
+      if (hdr) {
+        renderer.setRenderTarget(water.reserve(renderer.capabilities.maxTextureSize));
+        screen.material = water.grid;
+        renderer.compile(full, identity);
+        renderer.setRenderTarget(background);
+      }
       for (const effect of [blit, atmosphere, output]) {
         if (effect === output) renderer.setRenderTarget(null);
         screen.material = effect;
@@ -469,10 +503,17 @@ export function webgl(
     renderer.setClearColor(0x20392f);
     renderer.clear();
     renderer.render(scene, cam);
+    timers?.begin("copy");
     copyBackgroundToMain(width, height);
+    timers?.begin("water");
+    water.prepare(x, z, w, h, pass, renderer.capabilities.maxTextureSize);
+    renderer.setRenderTarget(main);
     renderer.render(water.scene, cam);
+    timers?.begin("air");
     renderer.render(kit.air, cam);
+    timers?.begin("optics");
     pass(soft, atmosphere);
+    timers?.begin("final");
     // Render the complete depth/optics chain in panel-local coordinates.
     // Only the final composite shares the default framebuffer.
     renderer.setRenderTarget(null);
@@ -482,6 +523,7 @@ export function webgl(
     screen.material = output;
     renderer.render(full, identity);
     renderer.setScissorTest(false);
+    timers?.end();
   }
   return {
     canvas,
@@ -490,27 +532,19 @@ export function webgl(
         height = Math.max(1, Math.round(h * dpr));
       if (width !== canvas.width || height !== canvas.height) renderer.setSize(width, height, false);
     },
+    canDraw() {
+      const ready = queue.canDraw();
+      if (!ready && timers) timers.stats.skipped++;
+      return ready;
+    },
     draw(frame, twin) {
-      pollGpuTimers();
-      let activeQuery: WebGLQuery | null = null;
-      if (timerExt && !cold && pendingTimerQueries.length < 4) {
-        activeQuery = context.createQuery();
-        if (activeQuery) context.beginQuery(timerExt.TIME_ELAPSED_EXT, activeQuery);
-      }
+      timers?.poll();
       const width = twin ? Math.ceil(canvas.width / 2) : canvas.width;
       panel(frame, 0, width);
       // An odd canvas leaves the right lens one pixel narrower. Clip its
       // last column instead of reallocating all targets twice per frame.
       if (twin) panel(twin, width, width);
-      if (timerExt && activeQuery) {
-        context.endQuery(timerExt.TIME_ELAPSED_EXT);
-        pendingTimerQueries.push(activeQuery);
-      }
-    },
-    lastGpuFrameMs: () => {
-      const ms = latestGpuMs;
-      latestGpuMs = null;
-      return ms;
+      queue.submitted();
     },
     setTier(nextTier) {
       if (nextTier === activeTier) return;
@@ -527,13 +561,12 @@ export function webgl(
       npcRig.setAnchors(anchors);
     },
     dispose(lose = true) {
-      while (pendingTimerQueries.length) {
-        const q = pendingTimerQueries.shift()!;
-        if (!context.isContextLost()) context.deleteQuery(q);
-      }
+      queue.dispose();
+      timers?.dispose();
       npcRig.dispose();
       water.dispose();
       kit.dispose();
+      plainDepth.dispose();
       sun.shadow.dispose();
       for (const res of [blit, atmosphere, output, quad, ...Object.values(primary)]) res.dispose();
       renderer.dispose();
