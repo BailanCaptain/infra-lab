@@ -61,7 +61,7 @@ export const SUPERPODS = {
 // Reserve a 1U cable space above each 2U LingQu 630 V1 chassis.
 export const A3_EXAMPLE = {
   key: "atlas-800i-a3", name: "Atlas 800I A3 超节点",
-  componentModel: "atlas-800i-a3",
+  componentModel: "atlas-800i-a3", chip: "昇腾 910C",
   source: "https://e.huawei.com/cn/documents/products/computing/5f99170196404c5f90a7d0638c613652",
   sourceLabel: "800I A3 白皮书 · 图 1-3、2-1、4-2",
   productUrl: "https://e.huawei.com/cn/products/computing/ascend/atlas-800i-a3",

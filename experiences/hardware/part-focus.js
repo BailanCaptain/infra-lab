@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fabricCallouts } from "./pod-fabric.js";
+import { fabricCallouts, fabricSwitchCallouts } from "./pod-fabric.js";
 
 const unitScale = new THREE.Vector3(1, 1, 1);
 const separation = .96;
@@ -189,6 +189,7 @@ function computerLabels(ctx) {
 
 function moduleLabels(focus, source) {
   const {kind, variant} = focus.userData;
+  if (kind === "switch") return fabricSwitchCallouts(focus);
   if (focus.userData.pair) {
     return focus.children.filter(n=>n.userData.kind).map((o,i)=>({
       anchor:o,point:new THREE.Vector3(0,.08,.33),
@@ -338,7 +339,7 @@ export function createFocusLabels(ctx, follow) {
               label.dot.setAttribute("cy",y);
             }
           } else if (visible) {
-            const side = item.side ?? (ctx.plate || ctx.pod ? Number(x>w/2) : i%2);
+            const side = item.side ?? (ctx.plate || ctx.pod || ctx.fabric ? Number(x>w/2) : i%2);
             projected[side].push({label,item,x,y});
           }
         }
@@ -369,7 +370,12 @@ export function createFocusLabels(ctx, follow) {
         const {tag,title,sub,line,dot} = label;
         const inset = ctx.pod?.selected ? Math.max(8,(w-814)/2) : 8;
         const edge = side ? w-inset : inset;
-        const ty = Math.max(next,Math.min(h-gap*(entries.length-i-.5),y));
+        // Keep the labels off the chip edges. Ease out the lift near the
+        // horizontal centre, where a rotating package clears both text columns.
+        const lift = (h-top)*.22;
+        const desiredY = item.anchor.userData.switchPin
+          ? y + THREE.MathUtils.clamp(x-w/2,-lift,lift) : y;
+        const ty = Math.max(next,Math.min(h-gap*(entries.length-i-.5),desiredY));
         next = ty+gap;
         if (title.textContent!==item.title) title.textContent=item.title;
         if (sub.textContent!==(item.sub||"")) sub.textContent=item.sub||"";

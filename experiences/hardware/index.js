@@ -70,6 +70,7 @@ const HARDWARE_TEMPLATE_HTML = `
       <label>柜内定位 <select id="rack-device" aria-label="选择柜内设备"></select></label>
       <select id="rack-blade" aria-label="选择要抽出的计算刀片" hidden>
         <option value="npu">NPU 刀片</option><option value="cpu">CPU 刀片</option>
+        <option value="io" disabled hidden>共享 IO 刀片</option>
       </select>
       <button type="button" id="rack-drill">抽出节点 →</button>
     </div>

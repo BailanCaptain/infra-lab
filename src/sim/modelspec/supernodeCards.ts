@@ -4,7 +4,12 @@ export const CLOUDMATRIX_384 = {
   name: "CloudMatrix 384",
   provenance: "analytical",
   architecture: "Atlas A3 / 910C",
+  physicalPackages: 384,
+  physicalComputeDies: 768,
+  // Legacy comparator size. Full-system inventory is recorded above.
   logicalDies: 384,
+  maxComparatorRanks: 384,
+  // EP degree of the paper's decode instance (20 nodes).
   maxEp: 320,
   fabric: "HCCS / UB-Mesh",
   bidirectionalGBs: 392,
@@ -54,9 +59,11 @@ export function computeSupernodeEnvelope(
     payloadMiB < 0 ||
     !Number.isSafeInteger(activeRanks) ||
     activeRanks < 1 ||
-    activeRanks > CLOUDMATRIX_384.logicalDies
+    activeRanks > CLOUDMATRIX_384.maxComparatorRanks
   ) {
-    throw new RangeError("载荷必须为非负有限数，参与 Rank 数为 1–384 的整数");
+    throw new RangeError(
+      `载荷必须为非负有限数，参与 Rank 数为 1–${CLOUDMATRIX_384.maxComparatorRanks} 的整数`,
+    );
   }
   const passes = collectiveKind === "all-reduce" ? 2 : 1;
   const bytesPerRank = payloadMiB * 2 ** 20 * passes * ((activeRanks - 1) / activeRanks);

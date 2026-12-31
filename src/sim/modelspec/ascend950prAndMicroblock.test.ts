@@ -218,6 +218,15 @@ describe("native weight and KV accounting", () => {
   );
 });
 describe("supernode comparison", () => {
+  it("distinguishes the full 910C system from the EP320 example and comparator limit", () => {
+    const [a3] = SUPERNODE_CARDS;
+    expect(a3.physicalPackages).toBe(48 * 8);
+    expect(a3.physicalComputeDies).toBe(a3.physicalPackages * 2);
+    expect(a3.maxEp).toBe(20 * 8 * 2);
+    expect(a3.maxComparatorRanks).toBe(384);
+    expect(computeSupernodeEnvelope(1, "all-reduce", 384).activeRanks).toBe(384);
+    expect(() => computeSupernodeEnvelope(1, "all-reduce", 385)).toThrow(RangeError);
+  });
   it("uses symmetric one-way ceilings without adding shared ports", () => {
     const [a3, a5] = SUPERNODE_CARDS;
     expect(a3).toMatchObject({

@@ -436,6 +436,7 @@ export function createDeployMacroController(ctx) {
 
   let mode = null; // null | 'cluster' | 'pd-overview'
   let pickables = [];
+  let cabinetOccluders = [];
   let nodeEntries = []; // { kind:'node'|'pool', id, nodeIdx?, poolRole?, group, halo, tagEl, tickEl, anchorWorld, labelFull, labelCompact, hoverText }
   let animPackets = []; // { curve, mesh, phaseOffset, speed, reverse }
   let staticBadges = []; // { anchorWorld, tagEl, tickEl, halfW }
@@ -460,6 +461,7 @@ export function createDeployMacroController(ctx) {
     clearHover();
     disposeGroup(macroRoot);
     pickables = [];
+    cabinetOccluders = [];
     nodeEntries = [];
     animPackets = [];
     staticBadges = [];
@@ -652,6 +654,13 @@ export function createDeployMacroController(ctx) {
     return shell;
   }
 
+  function addCabinet(cabinet) {
+    cabinet.traverseVisible((mesh) => {
+      if (mesh.isMesh && mesh.material.visible && !mesh.material.transparent) cabinetOccluders.push(mesh);
+    });
+    macroRoot.add(cabinet);
+  }
+
   function buildCluster(pool, templates, spec) {
     clearMacro();
     if (!pool) return false;
@@ -685,7 +694,7 @@ export function createDeployMacroController(ctx) {
           const {root} = buildBank(rack950, resources, {type:'compute', index});
           root.scale.setScalar(.01);
           root.position.x = rx;
-          macroRoot.add(root);
+          addCabinet(root);
           continue;
         }
         const cab = configure(templates.cabinet.clone(true), true);
@@ -693,7 +702,7 @@ export function createDeployMacroController(ctx) {
         cab.traverse((o) => {
           if (o.userData.kind === 'door') o.visible = false;
         });
-        macroRoot.add(cab);
+        addCabinet(cab);
       }
     }
 
@@ -1235,11 +1244,14 @@ export function createDeployMacroController(ctx) {
 
   function raycastMacro(raycaster) {
     if (!mode || !pickables.length) return null;
-    const hits = raycaster.intersectObjects(pickables, false);
-    for (const h of hits) {
-      if (h.object?.userData?.macroEntry) return h.object.userData.macroEntry;
+    const [hit] = raycaster.intersectObjects(pickables, false);
+    if (!hit) return null;
+    // Only test the instanced rack geometry when the ray would select a node.
+    if (cabinetOccluders.length) {
+      const [blocker] = raycaster.intersectObjects(cabinetOccluders, false);
+      if (blocker && blocker.distance < hit.distance) return null;
     }
-    return null;
+    return hit.object.userData.macroEntry;
   }
 
   const _projVec = new THREE.Vector3();
