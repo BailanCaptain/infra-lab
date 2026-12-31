@@ -422,7 +422,7 @@ function TownScene({ retry }: { retry: () => void }) {
     [clearSignpostHoverTimer],
   );
 
-  useEffect(() => () => clearSignpostHoverTimer(), [clearSignpostHoverTimer]);
+  useLayoutEffect(() => () => clearSignpostHoverTimer(), [clearSignpostHoverTimer]);
 
   useLayoutEffect(() => remember(tour), [tour]);
 

@@ -188,7 +188,10 @@ async function monitor(page: Page) {
     });
   });
   await page.addInitScript(() => {
-    const fromTown = () => new Error().stack?.includes("/town/");
+    const fromTown = () => {
+      const stack = new Error().stack;
+      return Boolean(stack?.includes("/town/") && !stack.includes("/@vite/client"));
+    };
     const raf = new Set<number>(),
       timers = new Set<number>(),
       signals = new Set<AbortSignal>();
