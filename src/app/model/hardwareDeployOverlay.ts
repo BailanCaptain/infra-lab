@@ -27,6 +27,7 @@ import {
 import { rankMemoryBudget } from "../../sim/modelspec/rankMemory";
 import type { SupportedPdConnector } from "../../sim/modelspec/scriptImporter";
 import type { ModelSpec } from "../../sim/modelspec/types";
+import { normalizeSupportedPdConnector } from "../../sim/pareto/a3/trace/types";
 import type { AscendFamily, AscendTargetVersion, CudaGraphMode } from "../../sim/rules/types";
 import {
   normalizeAscendTargetVersionInput,
@@ -35,9 +36,10 @@ import {
 import {
   hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
-  sanitizeDiagnosticConnectorLabel,
 } from "../../sim/shared/fastCredentialRedactor";
 import { sanitizeCompactCustomModelJsonFast as sanitizeCompactCustomModelJson } from "../tools/workbench/workbenchHandoffLite";
+import { safeUrlConnector } from "./catalogConnector";
+import { copyExternalLoad, safeWeightRevision } from "./catalogContext";
 import { type DeployOverlayModelKey, matchDeployPresetModelKey } from "./presetModelMatcher";
 
 export { type DeployOverlayModelKey, matchDeployPresetModelKey };
@@ -454,7 +456,6 @@ const ALLOWED_PD_GATEWAY_POLICIES = new Set<DeployOverlayPdGatewayPolicy>([
 ]);
 const SAFE_PRESET_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const SAFE_RAW_CONNECTOR_RE = /^[A-Za-z0-9._-]{1,64}$/;
-const SAFE_WEIGHT_REVISION_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
 function sanitizeExportBlockReasons(raw: unknown): readonly string[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 8) return null;
@@ -544,11 +545,16 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
     },
   },
   wireIntCodec("bs", "blockSize", 16, 1024),
-  wireIntCodec("st", "numSpecTokens", 1, 64, { encodeMin: 1 }),
+  wireIntCodec("st", "numSpecTokens", 0, 64, { encodeMin: 0 }),
   {
     wireKey: "sc",
     encode: (c, w) => {
-      if (!c.speculativeConfig || hasSpeculativeConfigCredential(c.speculativeConfig)) return;
+      if (
+        c.numSpecTokens === 0 ||
+        !c.speculativeConfig ||
+        hasSpeculativeConfigCredential(c.speculativeConfig)
+      )
+        return;
       const sc = sanitizeSpeculativeConfigRecord(c.speculativeConfig);
       if (sc && !hasSpeculativeConfigCredential(sc)) w.sc = sc;
     },
@@ -556,7 +562,7 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
       if (hasSpeculativeConfigCredential(raw)) return false;
       const sc = sanitizeSpeculativeConfigRecord(raw);
       if (!sc || hasSpeculativeConfigCredential(sc)) return false;
-      out.speculativeConfig = sc;
+      if (out.numSpecTokens !== 0) out.speculativeConfig = sc;
       return true;
     },
   },
@@ -624,13 +630,13 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   {
     wireKey: "wr",
     encode: (c, w) => {
-      const s = c.weightRevision?.trim();
-      if (s && SAFE_WEIGHT_REVISION_RE.test(s)) w.wr = s;
+      const s = safeWeightRevision(c.weightRevision);
+      if (s !== undefined) w.wr = s;
     },
     decode: (raw, out) => {
       if (typeof raw !== "string") return false;
-      const s = raw.trim();
-      if (!SAFE_WEIGHT_REVISION_RE.test(s)) return false;
+      const s = safeWeightRevision(raw);
+      if (s === undefined) return false;
       out.weightRevision = s;
       return true;
     },
@@ -641,14 +647,14 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
     encode: (c, w) => {
       const s = c.rawConnector?.trim();
       if (!s) return;
-      const safe = sanitizeDiagnosticConnectorLabel(s);
+      const safe = safeUrlConnector(s);
       if (SAFE_RAW_CONNECTOR_RE.test(safe)) w.rc = safe;
     },
     decode: (raw, out) => {
       if (typeof raw !== "string") return false;
       const s = raw.trim();
       if (!s || s.length > 128) return false;
-      const safe = sanitizeDiagnosticConnectorLabel(s);
+      const safe = safeUrlConnector(s);
       if (!SAFE_RAW_CONNECTOR_RE.test(safe)) return false;
       out.rawConnector = safe;
       return true;
@@ -1196,6 +1202,7 @@ function assembleHardwareDeployHref(opts: {
     }
   }
   copySafeWikiContext(next, opts.preserveParams);
+  copyExternalLoad(next, opts.preserveParams);
   return `#/hardware?${next.toString()}`;
 }
 
@@ -1223,7 +1230,7 @@ const RETURN_QUERY_STR_FIELDS: readonly (readonly [
   ["kvCacheDtype", "kv"],
   ["weightNzMode", "nz"],
   ["blockSize", "bs"],
-  ["numSpecTokens", "specTokens", (v) => typeof v === "number" && v > 0],
+  ["numSpecTokens", "specTokens", (v) => typeof v === "number" && v >= 0],
 ];
 
 const RETURN_QUERY_TAIL_FIELDS: readonly (readonly [
@@ -1260,6 +1267,7 @@ export function buildCalculatorReturnToFromDeploy(
 ): string {
   const next = new URLSearchParams();
   copySafeWikiContext(next, preserveParams);
+  copyExternalLoad(next, preserveParams);
   const c = payload.calc;
   const safePresetId = c?.presetId && SAFE_PRESET_ID_RE.test(c.presetId) ? c.presetId : undefined;
   if (safePresetId) {
@@ -1273,12 +1281,13 @@ export function buildCalculatorReturnToFromDeploy(
   const safeMn = c?.cliModelName ? sanitizeCliModelName(c.cliModelName) : undefined;
   if (safeMn) next.set("modelName", safeMn);
   next.set("card", payload.cardId);
+  if (payload.visibleDevices?.length) next.set("visibleDevices", payload.visibleDevices.join(","));
   if (c?.weightPrecision) next.set("precision", c.weightPrecision);
   if (c?.activationDtype === "float16") next.set("actDtype", "fp16");
   else if (c?.activationDtype === "bfloat16") next.set("actDtype", "bf16");
   applyReturnQueryFields(c, RETURN_QUERY_STR_FIELDS.slice(1), next);
   const sc =
-    c?.speculativeConfig && !hasSpeculativeConfigCredential(c.speculativeConfig)
+    c?.numSpecTokens !== 0 && c?.speculativeConfig && !hasSpeculativeConfigCredential(c.speculativeConfig)
       ? sanitizeSpeculativeConfigRecord(c.speculativeConfig)
       : undefined;
   if (sc && !hasSpeculativeConfigCredential(sc)) {
@@ -1316,9 +1325,8 @@ export function buildCalculatorReturnToFromDeploy(
   if (c?.totalDeviceGiB !== undefined && Number.isFinite(c.totalDeviceGiB) && c.totalDeviceGiB > 0) {
     next.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
   }
-  if (c?.weightRevision && SAFE_WEIGHT_REVISION_RE.test(c.weightRevision)) {
-    next.set("weightRev", c.weightRevision);
-  }
+  const revision = safeWeightRevision(c?.weightRevision);
+  if (revision !== undefined) next.set("weightRev", revision);
   if (c?.includeVisionEncoder) next.set("vit", "1");
   if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
   if (c?.pdGatewayApiReplicas !== undefined && c.pdGatewayApiReplicas > 1) {
@@ -2516,7 +2524,7 @@ function encodePoolSliceV2Wire(
     wire.cm = pool.cudagraphMode;
   }
   if (pool.enforceEager) wire.ee = 1;
-  if (pool.numSpecTokens !== undefined && pool.numSpecTokens > 0) {
+  if (pool.numSpecTokens !== undefined) {
     wire.st = Math.trunc(pool.numSpecTokens);
   }
   if (pool.totalDeviceGiB !== undefined) wire.vg = pool.totalDeviceGiB;
@@ -2585,9 +2593,9 @@ function buildCompactSafetyCalc(calc: HardwareDeployCalculatorRoundTrip): Hardwa
       ? { payloadGiBps: calc.payloadGiBps }
       : {}),
     ...(calc.totalDeviceGiB !== undefined ? { totalDeviceGiB: calc.totalDeviceGiB } : {}),
-    ...(calc.weightRevision ? { weightRevision: calc.weightRevision } : {}),
+    ...(calc.weightRevision !== undefined ? { weightRevision: calc.weightRevision } : {}),
     ...(calc.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
-    ...(calc.rawConnector ? { rawConnector: sanitizeDiagnosticConnectorLabel(calc.rawConnector) } : {}),
+    ...(calc.rawConnector ? { rawConnector: safeUrlConnector(calc.rawConnector) } : {}),
     ...(compactReasons && compactReasons.length > 0 ? { exportBlockReasons: compactReasons } : {}),
     ...(calc.version ? { version: calc.version } : {}),
   };
@@ -2598,7 +2606,7 @@ export function encodeHardwareDeployOverlayV2(payload: HardwareDeployOverlayPayl
     (payload.calc?.exportBlockReasons && payload.calc.exportBlockReasons.length > 0) ||
       payload.calc?.rawConnector ||
       payload.calc?.totalDeviceGiB !== undefined ||
-      payload.calc?.weightRevision ||
+      payload.calc?.weightRevision !== undefined ||
       payload.pool?.totalDeviceGiB !== undefined ||
       payload.prefill?.totalDeviceGiB !== undefined ||
       payload.decode?.totalDeviceGiB !== undefined,
@@ -2761,7 +2769,7 @@ function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
     ...(weightPrecision !== undefined ? { weightPrecision } : {}),
     ...(cudagraphMode !== undefined ? { cudagraphMode } : {}),
     ...(enforceEager ? { enforceEager: true } : {}),
-    ...(numSpecTokens !== undefined && numSpecTokens > 0 ? { numSpecTokens } : {}),
+    ...(numSpecTokens !== undefined ? { numSpecTokens } : {}),
     tp: core.tp,
     pp: core.pp,
     dp: core.dp,
@@ -2941,7 +2949,7 @@ export function poolSliceV2ToLegacyPayload(
     ...(slice.weightPrecision !== undefined ? { weightPrecision: slice.weightPrecision } : {}),
     ...(slice.cudagraphMode !== undefined ? { cudagraphMode: slice.cudagraphMode } : {}),
     ...(slice.enforceEager !== undefined ? { enforceEager: slice.enforceEager } : {}),
-    ...(slice.numSpecTokens !== undefined && slice.numSpecTokens > 0
+    ...(slice.numSpecTokens !== undefined && (v2.mode === "single" || slice === v2.decode)
       ? { numSpecTokens: slice.numSpecTokens }
       : {}),
     ...(slice.totalDeviceGiB !== undefined ? { totalDeviceGiB: slice.totalDeviceGiB } : {}),
@@ -3035,9 +3043,7 @@ export function buildPoolOverlaySliceFromPlan(
     ...(plan.headroomStatus === "overflow" ? { headroomOverflow: true } : {}),
     ...(plan.headroomStatus === "risk" ? { headroomRisk: true } : {}),
     ...(memStats.q1Blocked ? { q1Blocked: true } : {}),
-    ...(options?.visibleDevices && options.visibleDevices.length > 0
-      ? { visibleDevices: options.visibleDevices }
-      : {}),
+    visibleDevices: options?.visibleDevices ?? plan.placement.order,
   };
 }
 
@@ -3071,6 +3077,7 @@ export function buildOverlayV2FromPdReport(
     readonly modelDisplayName?: string | undefined;
     readonly prefillVisibleDevices?: readonly number[] | undefined;
     readonly decodeVisibleDevices?: readonly number[] | undefined;
+    readonly decodeNumSpecTokens?: number | undefined;
     readonly calc?: HardwareDeployCalculatorRoundTrip | undefined;
   },
 ): HardwareDeployOverlayPayloadV2 {
@@ -3083,15 +3090,21 @@ export function buildOverlayV2FromPdReport(
       instanceCount: report.clusterTotals.prefillInstances,
       visibleDevices: options.prefillVisibleDevices,
     }),
-    decode: buildPoolOverlaySliceFromPlan(report.decodePlan, {
-      instanceCount: report.clusterTotals.decodeInstances,
-      visibleDevices: options.decodeVisibleDevices,
-    }),
+    decode: {
+      ...buildPoolOverlaySliceFromPlan(report.decodePlan, {
+        instanceCount: report.clusterTotals.decodeInstances,
+        visibleDevices: options.decodeVisibleDevices,
+      }),
+      ...(options.decodeNumSpecTokens === 0 ? { numSpecTokens: 0 } : {}),
+    },
     connector: report.connector,
     transferDirection: report.kvHandoffAccounting.transferDirection,
     kvHeadMergeRatio: report.kvHandoffAccounting.kvHeadMergeRatio,
     singleReqTransferMiB: Number(report.kvHandoffAccounting.singleReqTransferMiBAtMaxLen.toFixed(2)),
-    ...(report.crossPoolChecks.verdict === "blocked" ? { pdCrossBlocked: true } : {}),
+    ...(report.crossPoolChecks.verdict === "blocked" ||
+    (options.calc?.rawConnector && !normalizeSupportedPdConnector(options.calc.rawConnector))
+      ? { pdCrossBlocked: true }
+      : {}),
     ...(options.calc ? { calc: options.calc } : {}),
   };
 }
@@ -3162,6 +3175,8 @@ export function buildCalculatorReturnToFromDeployAny(
   if (payload.decode) {
     const d = payload.decode;
     const p = payload.prefill;
+    if (d.visibleDevices || p?.visibleDevices)
+      params.set("d.visibleDevices", d.visibleDevices?.join(",") ?? "");
     params.set("dCount", String(d.instanceCount));
     if (d.cardId !== p?.cardId) params.set("d.card", d.cardId);
     const pPrecision = p?.weightPrecision ?? payload.calc?.weightPrecision;
@@ -3174,13 +3189,13 @@ export function buildCalculatorReturnToFromDeployAny(
     const pEager = Boolean(p?.enforceEager || payload.calc?.enforceEager || pCg === "NONE");
     const dEager = Boolean(d.enforceEager || dCg === "NONE");
     if (dEager !== pEager) params.set("d.eager", dEager ? "1" : "0");
-    if (d.numSpecTokens !== undefined && d.numSpecTokens > 0) {
-      params.set("d.specTokens", String(d.numSpecTokens));
-    } else if (
-      (payload.calc?.speculativeConfig !== undefined || (payload.calc?.numSpecTokens ?? 0) > 0) &&
-      (d.numSpecTokens ?? 0) === 0
+    if (
+      d.numSpecTokens !== undefined ||
+      payload.calc?.speculativeConfig ||
+      payload.calc?.numSpecTokens !== undefined
     ) {
-      params.set("d.specTokens", "0");
+      params.set("d.specTokens", String(d.numSpecTokens ?? 0));
+      if (!d.numSpecTokens) params.delete("specConfig");
     }
     params.set("d.tp", String(d.tp));
     params.set("d.pp", String(d.pp));
@@ -3198,7 +3213,7 @@ export function buildCalculatorReturnToFromDeployAny(
     if (d.maxModelLen !== undefined) params.set("d.maxLen", String(d.maxModelLen));
   }
   const effectiveConnector = payload.calc?.rawConnector
-    ? sanitizeDiagnosticConnectorLabel(payload.calc.rawConnector)
+    ? safeUrlConnector(payload.calc.rawConnector)
     : payload.connector;
   if (effectiveConnector) {
     params.set("connector", effectiveConnector);

@@ -6,6 +6,23 @@ import type { InferenceFingerprint } from "../../sim/modelspec/inferenceFingerpr
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { layerRole } from "./XrayFacts";
 
+export function layerShortcut(
+  event: Pick<KeyboardEvent, "key" | "target">,
+  layer: number,
+  total: number,
+  origin: number | null,
+) {
+  const target = event.target as HTMLElement;
+  if (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return undefined;
+  return {
+    ArrowUp: layer - 1,
+    ArrowDown: layer + 1,
+    Home: 0,
+    End: total - 1,
+    Escape: origin ?? layer,
+  }[event.key];
+}
+
 export function LayerBarcode({
   spec,
   fp,
@@ -43,13 +60,7 @@ export function LayerBarcode({
     choose(i);
   }
   function keys(e: KeyboardEvent<HTMLFieldSetElement>) {
-    const next = {
-      ArrowUp: layer - 1,
-      ArrowDown: layer + 1,
-      Home: 0,
-      End: total - 1,
-      Escape: origin ?? layer,
-    }[e.key];
+    const next = layerShortcut(e, layer, total, origin);
     if (next === undefined) return;
     e.preventDefault();
     const target = Math.min(total - 1, Math.max(0, next));

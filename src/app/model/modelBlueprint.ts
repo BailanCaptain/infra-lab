@@ -155,7 +155,7 @@ export function buildWholeModelLedger(m: Model, plan: DeployPlanReport, rank: nu
       {
         id: "embed",
         label: "词嵌入与输出头",
-        shortLabel: "词表/头",
+        shortLabel: s.pcpSize > 1 ? `词表/头 ÷(TP${s.tpSize} × PCP${s.pcpSize})` : "词表/头",
         value: anatomy.embedLmHeadBytes,
         tone: "embed",
       },
@@ -1748,7 +1748,8 @@ function describeOpShardBadge(
     return `${m.topK} / ${m.numExperts} 激活`;
   }
   if (key === "mlp.shared" && m.kind === "moe") {
-    return s.enableSharedExpertDp ? "DP 复制" : tp > 1 ? `÷TP${tp}` : "全 token 激活";
+    if (tp <= 1) return "全 token 激活";
+    return s.enableEp && s.enableSharedExpertDp ? "DP 复制" : `÷TP${tp}`;
   }
   if (tp <= 1) return null;
   if (key === "self_attn.q_a" || (key === "self_attn.kv" && (mla || a.v4 || a.v41))) {

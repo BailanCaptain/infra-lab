@@ -1,6 +1,7 @@
 import { Settings2, Terminal } from "lucide-react";
 import { useState } from "react";
 import { ASCEND_CALC_CARDS, type AscendCalcCardId } from "@/sim/modelspec/deployCards";
+import { classifyAttentionRecipe } from "@/sim/modelspec/inferenceFingerprint";
 import { computeEpExpertRange } from "@/sim/modelspec/placement";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { formatExpertRangeTag } from "@/sim/modelspec/workbenchPlacement";
@@ -80,12 +81,7 @@ export function ModelParallelTree({
   const moe = layer?.mlp.kind === "moe" ? layer.mlp : null;
   const moeCount = spec.layers.filter((l) => l.mlp.kind === "moe").length;
   const dense = Math.max(0, spec.numLayers - moeCount);
-  const attnKinds = Array.from(
-    new Set(
-      spec.layers.map((l) => (l.attention.kind === "linear_kda" ? "KDA" : l.attention.kind.toUpperCase())),
-    ),
-  );
-  const attentionKindLabel = attnKinds.join(" + ") || (layer?.attention.kind.toUpperCase() ?? "ATTN");
+  const attentionKindLabel = classifyAttentionRecipe(spec);
   const totalExpertsWithEplb = (r: RoleDeployment) => {
     if (!moe) return 0;
     const redundant =

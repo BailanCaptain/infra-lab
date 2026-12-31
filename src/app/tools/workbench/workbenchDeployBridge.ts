@@ -22,14 +22,12 @@ import {
 import { parseWorkbenchScript, parseWorkbenchTrafficCsv } from "../../../sim/pareto/a3/trace/scriptParser";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "../../../sim/pareto/a3/trace/types";
 import { isAscendTargetVersion } from "../../../sim/rules/types";
-import {
-  hasSpeculativeConfigCredential,
-  sanitizeDiagnosticBlockerReasonFast,
-  sanitizeDiagnosticConnectorLabel,
-} from "../../../sim/shared/fastCredentialRedactor";
+import { hasSpeculativeConfigCredential } from "../../../sim/shared/fastCredentialRedactor";
+import { copyExternalLoad, type ExternalLoad } from "../../model/catalogContext";
 import {
   appendDeploymentParams,
   copySafeWikiContextParams,
+  deploymentDiagnostics,
   MAX_CATALOG_WORKBENCH_URL_CHARS,
   MAX_CUSTOM_CONFIG_BYTES,
 } from "../../model/catalogDeploymentParams";
@@ -341,11 +339,18 @@ export function computePeakWorkloadKvBlocks(report: WorkbenchDeploymentReport): 
   return report.jobs.reduce((sum, job) => sum + blocksForTokens(Math.max(1, job.input + job.output)), 0);
 }
 
+function handoffRevision({ effectiveConfig, model }: WorkbenchDeploymentReport) {
+  // The evaluator removes the revision from both objects for uniform estimates.
+  // On the challenge preset omission would silently re-bind its fixed checkpoint.
+  return effectiveConfig.weightRevision ?? model.weightRevision ?? (model.isChallengePreset ? "" : undefined);
+}
+
 /** Pass the actual selected die and both solved pools, including explicit single-rank dimensions. */
 export function buildModelCatalogHref(
   report: WorkbenchDeploymentReport,
   options: {
     readonly preserveParams?: URLSearchParams | undefined;
+    readonly externalWorkload?: ExternalLoad | null | undefined;
     readonly selectedPool?: "prefill" | "decode" | undefined;
     readonly selectedRank?: number | undefined;
   } = {},
@@ -358,7 +363,7 @@ export function buildModelCatalogHref(
     selectedPool: options.selectedPool ?? (source?.get("pool") === "decode" ? "decode" : "prefill"),
     selectedRank:
       options.selectedRank ?? (rawRank && /^\d{1,4}$/.test(rawRank) ? Number(rawRank) : undefined),
-    weightRevision: c.weightRevision ?? model.weightRevision,
+    weightRevision: handoffRevision(report),
     dynamicEplb: c.dynamicEplb,
     useV2ModelRunner: c.useV2ModelRunner,
     instanceCount: c.instanceCount,
@@ -369,6 +374,7 @@ export function buildModelCatalogHref(
     blockers: c.exportBlockReasons,
   });
   copySafeWikiContextParams(next, source);
+  copyExternalLoad(next, source, options.externalWorkload);
   const layer = source?.get("layer");
   if (layer && /^\d{1,5}$/.test(layer)) next.set("layer", layer);
   if (model.id === "custom-hf-config") {
@@ -419,25 +425,14 @@ export function buildNativeHardwareOverlayParams(
             : "custom-dense");
 
     const cfg = report.effectiveConfig;
-    const preserveConnector = options?.preserveParams?.get("connector")?.trim();
-    const unsupportedConnMatch = cfg.exportBlockReasons
-      ?.map((r) => /^不支持的 P\/D KV 连接器 "([^"]+)"/.exec(r)?.[1])
-      .find((x): x is string => Boolean(x));
-    const rawConnectorCandidate = unsupportedConnMatch ?? preserveConnector;
-    const rawConnector = rawConnectorCandidate
-      ? sanitizeDiagnosticConnectorLabel(rawConnectorCandidate)
-      : undefined;
-    const sanitizedBlockReasons = cfg.exportBlockReasons
-      ?.map((r) => sanitizeDiagnosticBlockerReasonFast(r, 240))
-      .filter((r): r is string => Boolean(r));
-    const uniqueBlockReasons = sanitizedBlockReasons
-      ? Array.from(new Set(sanitizedBlockReasons)).slice(0, 8)
-      : undefined;
+    const { rawConnector, exportBlockReasons: uniqueBlockReasons } = deploymentDiagnostics(
+      options?.preserveParams?.get("connector"),
+      cfg.exportBlockReasons,
+    );
+    const weightRevision = handoffRevision(report);
     const decodeSpecActive =
       cfg.topology === "pd" && (report.decodePlan?.inputSummary.numSpecTokens ?? 0) > 0;
-    const mixedSpecActive =
-      cfg.topology !== "pd" &&
-      ((report.primaryPlan.inputSummary.numSpecTokens ?? 0) > 0 || Boolean(cfg.speculativeConfig));
+    const mixedSpecActive = cfg.topology !== "pd" && report.primaryPlan.inputSummary.numSpecTokens > 0;
     const rawSpecConfigForShare = decodeSpecActive
       ? (cfg.decodeSpeculativeConfig ?? cfg.speculativeConfig)
       : mixedSpecActive
@@ -460,7 +455,7 @@ export function buildNativeHardwareOverlayParams(
       ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
       cardId: cfg.cardId,
       ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
-      ...(cfg.weightRevision ? { weightRevision: cfg.weightRevision } : {}),
+      ...(weightRevision !== undefined ? { weightRevision } : {}),
       tpSize: cfg.tpSize,
       ppSize: cfg.ppSize,
       dpSize: cfg.dpSize,
@@ -478,9 +473,7 @@ export function buildNativeHardwareOverlayParams(
       kvCacheDtype: cfg.kvCacheDtype,
       ...(cfg.weightNzMode !== undefined ? { weightNzMode: cfg.weightNzMode } : {}),
       ...(cfg.blockSize !== undefined ? { blockSize: cfg.blockSize } : {}),
-      ...(effectiveNumSpecTokens !== undefined && effectiveNumSpecTokens > 0
-        ? { numSpecTokens: effectiveNumSpecTokens }
-        : {}),
+      ...(effectiveNumSpecTokens !== undefined ? { numSpecTokens: effectiveNumSpecTokens } : {}),
       ...(effectiveSpecConfig ? { speculativeConfig: effectiveSpecConfig } : {}),
       ...(cfg.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: cfg.hcclBuffsizeMiB } : {}),
       ...(cfg.useV2ModelRunner !== undefined ? { useV2ModelRunner: cfg.useV2ModelRunner } : {}),
@@ -515,6 +508,7 @@ export function buildNativeHardwareOverlayParams(
           modelDisplayName: report.model.displayName,
           prefillVisibleDevices: report.primaryPlan.placement.order,
           decodeVisibleDevices: report.decodePlan?.placement.order,
+          decodeNumSpecTokens: cfg.decodeNumSpecTokens,
           calc: calcRoundTrip,
         })
       : buildOverlayV2FromSinglePlan(report.primaryPlan, {
@@ -548,7 +542,7 @@ export function buildNativeHardwareOverlayParams(
     if (rawConnector && verified.calc?.rawConnector !== rawConnector) {
       return null;
     }
-    if (cfg.weightRevision && verified.calc?.weightRevision !== cfg.weightRevision) {
+    if (weightRevision !== undefined && verified.calc?.weightRevision !== weightRevision) {
       return null;
     }
     if (cfg.totalDeviceGiB !== undefined) {

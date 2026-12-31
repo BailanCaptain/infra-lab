@@ -4,6 +4,7 @@
  * non-deploy `/#/hardware` never pull ~1.5 MB of unused simulation or snapshot bundles.
  */
 import { resolveKnownWikiRouteId } from "../../content/wiki/reader-bootstrap";
+import { copyExternalLoad, readDeviceOrder, safeWeightRevision } from "./catalogContext";
 
 export type ModelEdition = "qwen3-8b" | "glm-5-3-flash";
 export type QwenVariant = "8b" | "30b-a3b";
@@ -13,6 +14,7 @@ export type HardwareLevelParam = 0 | 1 | 2 | 3 | 4 | "cluster" | "pd-overview";
 export interface ExperienceBackTarget {
   to: string;
   label: string;
+  deploymentNotice?: string;
   secondary?: { to: string; label: string } | undefined;
 }
 
@@ -238,10 +240,14 @@ export function copyValidatedCatalogContextParams(target: URLSearchParams, sourc
     else integer(length, 32, 1_048_576);
     decimal(`${prefix}u`, 0.1, 1);
     decimal(`${prefix}hbm`, Number.MIN_VALUE, 1024);
-    match(`${prefix}weightRev`, /^[a-z0-9._-]{1,128}$/i);
+    put(`${prefix}weightRev`, safeWeightRevision(source.get(`${prefix}weightRev`)) ?? null);
+    const devices = source.get(`${prefix}visibleDevices`);
+    const order = prefix && devices === "" ? [] : readDeviceOrder(devices);
+    if (order) target.set(`${prefix}visibleDevices`, order.join(","));
     put(`${prefix}specConfig`, safeContextJson(source.get(`${prefix}specConfig`)?.trim(), 2048));
   }
   integer("rank", 0, 4095);
+  copyExternalLoad(target, source);
   match("topology", /^(pd|single|mixed|colocated)$/);
   match("pool", /^(decode|prefill|mixed)$/);
   for (const key of ["pCount", "dCount", "replicas", "pdGatewayApiReplicas"]) integer(key, 1, 256);
@@ -315,16 +321,14 @@ export function buildNativeTeachingHref(
   copyValidatedCatalogContextParams(next, params);
   // Derive the return path from the actual selection, never stale return fields on a pasted URL.
   for (const key of ["returnCatalogId", "returnLayer", "returnName", "customModel", "name"]) next.delete(key);
-  if (!native || focus.layer > 0 || params.has("layer") || params.has("compare") || focus.view === 1) {
-    const local = id.startsWith("local-");
-    if (SAFE_CATALOG_ID_RE.test(id)) next.set("returnCatalogId", local ? "custom-hf-config" : id);
-    if (SAFE_LABEL.test(name)) next.set("returnName", name);
-    next.set("returnLayer", String(focus.layer));
-    if (local) {
-      const compact = safeContextJson(model.source?.compactConfigJson, 3200);
-      if (compact) next.set("customModel", compact);
-      if (SAFE_LABEL.test(name)) next.set("name", name);
-    }
+  const local = id.startsWith("local-");
+  if (SAFE_CATALOG_ID_RE.test(id)) next.set("returnCatalogId", local ? "custom-hf-config" : id);
+  if (SAFE_LABEL.test(name)) next.set("returnName", name);
+  next.set("returnLayer", String(focus.layer));
+  if (local) {
+    const compact = safeContextJson(model.source?.compactConfigJson, 3200);
+    if (compact) next.set("customModel", compact);
+    if (SAFE_LABEL.test(name)) next.set("name", name);
   }
   return `/model?${next}`;
 }

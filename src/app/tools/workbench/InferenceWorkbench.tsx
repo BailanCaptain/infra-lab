@@ -1,8 +1,8 @@
 import "../../../design/workbench-v25.css";
 import "../../../design/workbench-v2.css";
 import type React from "react";
-import { lazy, Suspense } from "react";
-import { DeploymentStage } from "./v2/deploy/DeploymentStage";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { type DeploymentSelection, DeploymentStage } from "./v2/deploy/DeploymentStage";
 import { hasWebGL2Support, isSaveDataActive, preloadDeploymentScene } from "./v2/scene/deploymentSceneLoader";
 import { useWorkbenchController } from "./v25/shell/useWorkbenchController";
 import { GLM52_CHALLENGE_ID } from "./workbenchDeployBridge";
@@ -45,6 +45,17 @@ const PREFETCHERS = {
 
 export function InferenceWorkbench(): React.ReactElement {
   const wb = useWorkbenchController(PREFETCHERS);
+  const [selection, setSelection] = useState<DeploymentSelection>({
+    role: wb.initialPool,
+    rank: wb.initialRank,
+  });
+  const linkedSelection = useRef(selection);
+  useEffect(() => {
+    if (linkedSelection.current.role === wb.initialPool && linkedSelection.current.rank === wb.initialRank)
+      return;
+    linkedSelection.current = { role: wb.initialPool, rank: wb.initialRank };
+    setSelection(linkedSelection.current);
+  }, [wb.initialPool, wb.initialRank]);
   const ResolvedRuntimeStage = EagerRuntimeStage ?? LazyRuntimeStage;
   const ResolvedSettingsDrawer = EagerSettingsDrawer ?? LazySettingsDrawer;
   return (
@@ -104,8 +115,8 @@ export function InferenceWorkbench(): React.ReactElement {
             urlNotice={wb.urlNotice}
             onDismissUrlNotice={() => wb.setUrlNotice(null)}
             versionProvenance={wb.activeVersionProvenance}
-            initialRank={wb.initialRank}
-            initialPool={wb.initialPool}
+            selection={selection}
+            onSelectionChange={setSelection}
             causalSegment={wb.causalSegment}
             onCausalSegmentChange={wb.setCausalSegment}
             experiment={wb.experiment}

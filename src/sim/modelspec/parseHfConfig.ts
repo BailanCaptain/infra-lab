@@ -1566,6 +1566,20 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
       indexSources.some((k) => !cedRatios[k] || k < cedKvSources[0]!)
     )
       throw Error("index_source_layer_ids 必须包含各 KV 来源层且不能落入纯滑窗层。");
+    if (cedCandidateSource === undefined || !indexSources.includes(cedCandidateSource))
+      throw Error("candidate_source_layer_id 必须是索引来源层。");
+    const candidateTopkBlocks = assertBoundedInt(
+      num(cfg, "candidate_topk_blocks", used, 2048),
+      "candidate_topk_blocks",
+      1,
+      1_048_576,
+    );
+    const candidateBlockSize = assertBoundedInt(
+      num(cfg, "candidate_block_size", used, 8),
+      "candidate_block_size",
+      1,
+      1_048_576,
+    );
     if (engram && !engram.numEmbeddings)
       throw Error("V4.1 缺少 engram_num_embeddings，无法确定条件记忆表大小。");
     const columns = engram
@@ -1581,6 +1595,9 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
         groups,
         outputRank,
         streams,
+        candidateSourceLayerId: cedCandidateSource,
+        candidateTopkBlocks,
+        candidateBlockSize,
         visionBias: visionConfigOmitted,
         ...(indexLayer !== undefined ? { indexLayer } : {}),
         ...(engram?.layerIds.includes(layer.index) ? { engramColumns: columns } : {}),
@@ -1868,6 +1885,8 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
           : {}),
         ...(cleanMainAttn.v41
           ? {
+              // DSpark keeps a local SWA window with no global KV source or donor.
+              isKvSource: false,
               v41: {
                 groups: cleanMainAttn.v41.groups,
                 outputRank: cleanMainAttn.v41.outputRank,

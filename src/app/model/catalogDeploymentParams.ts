@@ -3,7 +3,10 @@ import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator"
 import {
   hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
+  sanitizeDiagnosticConnectorLabel,
 } from "../../sim/shared/fastCredentialRedactor";
+import { safeUrlConnector } from "./catalogConnector";
+import { safeWeightRevision } from "./catalogContext";
 import { sanitizeAnchor } from "./experienceFrameLite";
 
 export const MAX_CATALOG_WORKBENCH_URL_CHARS = 3600;
@@ -23,9 +26,23 @@ export type CatalogPlan = DeployPlanReport & {
   readonly selectedPool?: "prefill" | "decode";
 };
 
-export function safeWeightRevision(raw: string | null | undefined): string | undefined {
-  const value = raw?.trim();
-  return value && /^[A-Za-z0-9._-]{1,128}$/.test(value) ? value : undefined;
+/** A solved P/D report only contains supported connectors. Retain the requested one for diagnostics. */
+export function deploymentDiagnostics(connector?: string | null, blockers?: readonly string[]) {
+  const unsupported = blockers
+    ?.map((reason) => /^不支持的 P\/D KV 连接器 "([^"]+)"/.exec(reason)?.[1])
+    .find(Boolean);
+  const requested = connector?.trim();
+  const reasons = blockers?.map(
+    (reason) => sanitizeDiagnosticBlockerReasonFast(reason, 240) || "工作台导出条件未满足",
+  );
+  return {
+    rawConnector: requested
+      ? safeUrlConnector(requested)
+      : unsupported
+        ? sanitizeDiagnosticConnectorLabel(unsupported)
+        : undefined,
+    exportBlockReasons: reasons?.length ? Array.from(new Set(reasons)).slice(0, 8) : undefined,
+  };
 }
 
 export function safeSpeculativeConfig(raw: unknown) {
@@ -58,6 +75,7 @@ function writePool(next: URLSearchParams, prefix: "" | "d.", plan: DeployPlanRep
   for (const [key, value] of Object.entries(values)) {
     if (value !== undefined) next.set(prefix + key, String(value));
   }
+  if (plan.placement.order) next.set(`${prefix}visibleDevices`, plan.placement.order.join(","));
 }
 
 /** Both directions use the same solved settings. In P/D only Decode runs speculative verification. */
@@ -101,22 +119,24 @@ export function appendDeploymentParams(
   next.set("dynamic", options.dynamicEplb ? "1" : "0");
   next.set("redundantExperts", String(s.numRedundantExperts ?? d?.numRedundantExperts ?? 0));
   const revision = safeWeightRevision(options.weightRevision);
-  if (revision) next.set("weightRev", revision);
-  const spec = safeSpeculativeConfig((d ?? s).speculativeConfig);
+  if (revision !== undefined) next.set("weightRev", revision);
+  const active = d ?? s;
+  const spec = active.numSpecTokens > 0 ? safeSpeculativeConfig(active.speculativeConfig) : undefined;
   if (spec) {
     next.set("specConfig", JSON.stringify(spec));
     if (typeof spec.method === "string" && /^[a-z0-9_-]{1,32}$/i.test(spec.method)) {
       next.set("specMethod", spec.method);
     }
   }
+  const { rawConnector, exportBlockReasons } = deploymentDiagnostics(options.connector, options.blockers);
   if (pd) {
     writePool(next, "d.", pd.decodePlan);
+    if (primary.placement.order && !pd.decodePlan.placement.order) next.set("d.visibleDevices", "");
     next.set("topology", "pd");
     next.set("pool", options.selectedPool ?? "prefill");
     next.set("pCount", String(pd.clusterTotals.prefillInstances));
     next.set("dCount", String(pd.clusterTotals.decodeInstances));
-    const connector = options.connector?.trim();
-    next.set("connector", connector && /^[A-Za-z0-9._-]{1,64}$/.test(connector) ? connector : pd.connector);
+    next.set("connector", rawConnector ?? pd.connector);
     const policy = options.pdGatewayPolicy;
     if (policy === "round-robin-proxy" || policy === "motor-kv-aware") next.set("pdGatewayPolicy", policy);
     if (options.pdGatewayApiReplicas) next.set("pdGatewayApiReplicas", String(options.pdGatewayApiReplicas));
@@ -129,10 +149,5 @@ export function appendDeploymentParams(
     const active = pd && options.selectedPool === "decode" ? pd.decodePlan : primary;
     next.set("rank", String(Math.min(rank, active.fourQuestions.q2Capacity.currentTotalCards - 1)));
   }
-  if (options.blockers?.length) {
-    const blockers = options.blockers
-      .slice(0, 8)
-      .map((reason) => sanitizeDiagnosticBlockerReasonFast(reason, 160) || "工作台导出条件未满足");
-    next.set("wb.blockers", JSON.stringify(blockers));
-  }
+  if (exportBlockReasons) next.set("wb.blockers", JSON.stringify(exportBlockReasons));
 }

@@ -5,7 +5,7 @@ import { layerVisitCount } from "../executionSchedule";
 import { linearShards } from "../hybridCache";
 import { type KvCacheDtype, kvDtypeBytes } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
-import type { LayerSpec, ModelSpec } from "../types";
+import type { AttentionSpec, LayerSpec, ModelSpec } from "../types";
 import { extractWave4FeaturesFromSpec } from "./presetsGate";
 import type { DeployPlanReport } from "./types";
 
@@ -37,6 +37,36 @@ export interface DecodeKvReadBreakdown {
   /** Index scans performed (e.g. GLM-5.4 = 21 + 7 = 28 at PP=1). */
   indexScans: number;
   totalBytes: number;
+}
+
+/** A CED refresh after the candidate source narrows the search space for
+ * itself and every layer reusing its selection. The source still scans all rows. */
+export function cedDecodeRows(a: AttentionSpec, source: AttentionSpec, ctx: number) {
+  const ratio = Math.max(1, source.kvCompressRatio ?? 1);
+  const compressed = Math.floor(ctx / ratio);
+  const { indexLayer, candidateSourceLayerId, candidateTopkBlocks, candidateBlockSize } = a.v41 ?? {};
+  const indexRows =
+    indexLayer !== undefined &&
+    candidateSourceLayerId !== undefined &&
+    indexLayer > candidateSourceLayerId &&
+    candidateTopkBlocks !== undefined &&
+    candidateBlockSize !== undefined
+      ? Math.min(compressed, candidateTopkBlocks * candidateBlockSize)
+      : compressed;
+  return { ratio, indexRows, mainRows: Math.min(indexRows, a.sparseTopK ?? 512) };
+}
+
+/** GLM KPool scores only complete pools. The current partial pool is appended
+ * directly to the selected positions without spending the Top-K budget. */
+export function kpoolDecodeRows(a: AttentionSpec, ctx: number) {
+  const pool = a.indexKpool ?? 1;
+  if (a.kind !== "dsa" || pool <= 1) return null;
+  const fullPools = Math.floor(ctx / pool);
+  const maxPools = Math.floor((a.sparseTopK ?? 2048) / pool);
+  return {
+    mainTokens: Math.min(fullPools, maxPools) * pool + (ctx % pool),
+    indexedTokens: fullPools * pool,
+  };
 }
 
 /** Per-sequence HBM bytes read in one Decode step, summed per executed layer.
@@ -75,10 +105,10 @@ export function decodeKvReadPerSeq(p: DecodeKvReadParams): DecodeKvReadBreakdown
       const rows = cedRows(src ?? a, a5);
       window = Math.min(ctx, a.slidingWindow ?? 128) * rows.swa;
       if (src) {
-        const compressed = ctx / Math.max(1, src.kvCompressRatio ?? 1);
-        main = (Math.min(compressed, a.sparseTopK ?? 512) * rows.main) / dcp;
+        const { indexRows, mainRows } = cedDecodeRows(a, src, ctx);
+        main = (mainRows * rows.main) / dcp;
         if (a.v41?.indexLayer === layer.index) {
-          index = compressed * rows.index;
+          index = indexRows * rows.index;
           scans = 1;
         }
       }
@@ -101,10 +131,12 @@ export function decodeKvReadPerSeq(p: DecodeKvReadParams): DecodeKvReadBreakdown
           : 2 * getPerRankKvHeadLayout(src, tpSize).localKvDim * (a.qsa ? 2 : kvElemBytes);
       const cap =
         a.slidingWindow ?? a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined);
-      main = ((cap !== undefined ? Math.min(ctx, cap) : ctx) * slot) / dcp;
+      const kpool = kpoolDecodeRows(a, ctx);
+      const mainTokens = kpool?.mainTokens ?? (cap !== undefined ? Math.min(ctx, cap) : ctx);
+      main = (mainTokens * slot) / dcp;
       if (a.kind === "dsa" && a.reusedIndexFrom === undefined) {
         // Replicated per rank (sfa_cp.py), never sharded by DCP.
-        index = ctx * indexerBytesPerTokenLayer(a);
+        index = (kpool?.indexedTokens ?? ctx) * indexerBytesPerTokenLayer(a);
         scans = 1;
       } else if (a.qsa) {
         index = (ctx / a.qsa.ratio) * a.qsa.dim * 2;

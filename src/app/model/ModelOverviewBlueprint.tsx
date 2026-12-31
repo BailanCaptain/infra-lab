@@ -83,7 +83,13 @@ function Dense({ cross }: { cross: ActiveLayerCrossSection }) {
   );
 }
 
-function ExpertField({ m, plan, expert, layer, onPickExpert }: OverviewProps) {
+function ExpertField({
+  m,
+  sharedExpertDp,
+  expert,
+  layer,
+  onPickExpert,
+}: OverviewProps & { sharedExpertDp: boolean }) {
   const [tokens, setTokens] = useState(1);
   const target =
     m.spec.layers[layer]?.mlp.kind === "moe" ? layer : m.spec.layers.find((l) => l.mlp.kind === "moe")!.index;
@@ -165,8 +171,7 @@ function ExpertField({ m, plan, expert, layer, onPickExpert }: OverviewProps) {
             {shared > 0 ? (
               <>
                 <i className="xr-shared" />
-                常驻共享专家 ×{shared} · {plan.inputSummary.enableSharedExpertDp ? "共享专家 DP" : "TP 路径"}{" "}
-                · 不占 Top-K
+                常驻共享专家 ×{shared} · {sharedExpertDp ? "共享专家 DP" : "TP 路径"} · 不占 Top-K
               </>
             ) : (
               "无共享专家"
@@ -385,7 +390,7 @@ export function ModelOverviewBlueprint(props: OverviewProps) {
           </section>
           <section>
             {fp.experts ? (
-              <ExpertField {...props} />
+              <ExpertField {...props} sharedExpertDp={p.sharedExpertDp} />
             ) : (
               <>
                 <h3>

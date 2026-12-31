@@ -52,6 +52,8 @@ import {
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../../../../sim/shared/fastCredentialRedactor";
+import { safeUrlConnector } from "../../../../model/catalogConnector";
+import { readDeviceOrder, safeWeightRevision } from "../../../../model/catalogContext";
 import { preserveWikiBackParams } from "../../../workbenchHandoffStore";
 import { buildCleanPdChallengeOverrides } from "../../workbenchDeployBridge";
 
@@ -1026,6 +1028,7 @@ const V25_OWNED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "decodeBatch",
   "decodeCtx",
   "devices",
+  "visibleDevices",
   "mid",
   "traits",
   "vit",
@@ -1328,11 +1331,14 @@ function parseExternalDeploymentOverrides(
     }
   }
 
-  const weightRevRaw = params.get("weightRev")?.trim();
-  const weightRevision = weightRevRaw && /^[A-Za-z0-9._-]{1,128}$/.test(weightRevRaw) ? weightRevRaw : null;
-  if (weightRevision) {
-    out.weightRevision = weightRevision;
-  }
+  const revision = safeWeightRevision(params.get("weightRev"));
+  const weightRevision = revision || null;
+  if (revision !== undefined) out.weightRevision = revision;
+  const order = readDeviceOrder(
+    params.get("visibleDevices"),
+    getAscendCalcCard(effectiveCardId).maxRanksPerNode,
+  );
+  if (order) out.visibleDevices = order;
 
   const hcclBuff = parseBoundedInt(params.get("hcclBuff"), 1, 65_536);
   if (hcclBuff !== null) out.hcclBuffsizeMiB = hcclBuff;
@@ -1387,6 +1393,13 @@ function parseExternalDeploymentOverrides(
   if (dEager !== null) out.decodeEnforceEager = dEager;
   const dSpecTokens = parseBoundedInt(params.get("d.specTokens"), 0, 64);
   if (dSpecTokens !== null) out.decodeNumSpecTokens = dSpecTokens;
+  const decodeOrder = params.get("d.visibleDevices");
+  const decodeDevices =
+    decodeOrder === ""
+      ? []
+      : readDeviceOrder(decodeOrder, getAscendCalcCard(decodeCard ?? effectiveCardId).maxRanksPerNode);
+  if (decodeDevices) out.decodeVisibleDevices = decodeDevices;
+  if ((topoRaw === "pd" ? (dSpecTokens ?? specTokens) : specTokens) === 0) delete out.speculativeConfig;
   readBoundedDegree("d.tp", "decodeTpSize");
   readBoundedDegree("d.dp", "decodeDpSize");
   readBoundedDegree("d.dpLocal", "decodeDpLocalSize");
@@ -1432,8 +1445,7 @@ function parseExternalDeploymentOverrides(
   const connectorRaw = params.get("connector")?.trim();
   const safeConnector = connectorRaw && SAFE_CONNECTOR_RE.test(connectorRaw) ? connectorRaw : null;
   const normalizedConnector = safeConnector ? normalizeSupportedPdConnector(safeConnector) : null;
-  const connector =
-    normalizedConnector ?? (connectorRaw ? sanitizeDiagnosticConnectorLabel(connectorRaw) : null);
+  const connector = normalizedConnector ?? (connectorRaw ? safeUrlConnector(connectorRaw) : null);
   if (normalizedConnector) {
     out.kvConnector = normalizedConnector;
   } else if (connectorRaw) {

@@ -5,6 +5,7 @@ import {
   linearStateBytesPerSeqLayer,
   mlaSlotBytes,
 } from "./analyze";
+import { cedDecodeRows, kpoolDecodeRows } from "./deploy/decodeKvTraffic";
 import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import { buildLayerGraph, type LayerGraph, type Operator, type OpKind } from "./graph";
 import { computeEpExpertRange, parallelCoordinates } from "./placement";
@@ -674,6 +675,13 @@ function mapOperatorToSteps(
   const { spec, layer, T, batch, contextLen, effectiveTp, effectiveEp, sharded, weightBytes, actBytes } = ctx;
   const H = spec.hidden;
   const a = layer.attention;
+  const ced =
+    ctx.phase === "decode" &&
+    a.v41 &&
+    a.kvSourceLayer !== undefined &&
+    (op.kind === "index" || op.kind === "attention")
+      ? cedDecodeRows(a, spec.layers[a.kvSourceLayer]?.attention ?? a, contextLen + 1)
+      : null;
   const mlp = layer.mlp;
   const key = op.id.slice(`layers.${layer.index}.`.length);
   const logicalOut = opLogicalShapeString(op, T);
@@ -1014,7 +1022,7 @@ function mapOperatorToSteps(
     const seqCount = ctx.phase === "decode" ? batch : 1;
     const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
     const topK = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : 2048);
-    const topKLabel = a.msa ? `${a.msa.topK} 块 (≤${topK} 槽)` : `${topK}`;
+    const topKLabel = a.msa ? `${a.msa.topK} 块 (≤${topK} 槽)` : `${ced?.mainRows ?? topK}`;
     inputRole = "kv";
     outputRole = "output";
     laneRole = "kv";
@@ -1034,11 +1042,20 @@ function mapOperatorToSteps(
       unit = "mte";
       flops = 0;
       weightReadBytes = 0;
-      kvTrafficBytes = Math.round(T * Math.min(histLen, topK) * 4);
+      kvTrafficBytes = Math.round(T * (ced?.mainRows ?? Math.min(histLen, topK)) * 4);
       kvSummary = `沿用 L${sourceIndex} 候选索引（≤${topKLabel}，零打分计算）`;
       shardNote = `复用 L${sourceIndex} 的稀疏索引结果，仅读取轻量索引表，跳过索引投影与打分`;
       summaryOverride = `本层直接复用 L${sourceIndex} 已筛出的 Top-${topKLabel} 历史位置列表，仅消耗 ${fmtBytes(kvTrafficBytes)} 索引读取带宽，无打分 FLOPs。`;
       sliceFn = () => `复用 L${sourceIndex} 索引`;
+    } else if (ced) {
+      unit = "cube";
+      const rows = ced.indexRows.toLocaleString("en-US");
+      kvTrafficBytes = batch * ced.indexRows * indexerBytesPerTokenLayer(a);
+      flops = 2 * batch * ced.indexRows * (a.indexNumHeads ?? 32) * (a.indexHeadDim ?? 128);
+      kvSummary = `扫描 ${rows} 行索引 K，选出 ${ced.mainRows} 条主 KV`;
+      shardNote = "各 TP Rank 独立扫描来源层的索引 K，复用层沿用本层选中的位置";
+      summaryPrefix = `对 ${rows} 行索引 K 打分，选出 ${ced.mainRows} 条主 KV，`;
+      sliceFn = () => `稀疏筛选 ${ced.mainRows} 条`;
     } else {
       unit = "cube";
       const idxHeads = a.compressedIndexer?.heads ?? a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
@@ -1070,7 +1087,8 @@ function mapOperatorToSteps(
       const tailTokens = histLen % kpool;
       const topKPools = kpool > 1 ? Math.ceil(topK / kpool) : topK;
       const pairs = ctx.phase === "prefill" ? causalPooledPairs(T, kpool) : batch * completePools;
-      kvTrafficBytes = Math.round(histLen * idxSlotBytes * seqCount);
+      const pooled = ctx.phase === "decode" ? kpoolDecodeRows(a, histLen) : null;
+      kvTrafficBytes = Math.round((pooled?.indexedTokens ?? histLen) * idxSlotBytes * seqCount);
       flops = 2 * pairs * idxHeads * idxDim;
       if (kpool > 1) {
         kvSummary = `扫描 ${completePools.toLocaleString("en-US")} 个完整 KPool 池（${kpool}:1，余 ${tailTokens} 尾词直选）筛选 ≤${topKPools} 池（≤${topK} 槽）`;
@@ -1139,11 +1157,13 @@ function mapOperatorToSteps(
       const attnKpool = Math.max(1, a.indexKpool ?? 1);
       const usePooledSparse = ctx.kvMode !== "sliding_window" && Boolean(sparseCap) && attnKpool > 1;
       const topKPools = usePooledSparse ? Math.ceil(sparseCap! / attnKpool) : 0;
-      const effectiveHist =
-        ctx.kvMode === "sliding_window" && winCap
+      // The per-token byte rates below already include the compression ratio.
+      const effectiveHist = ced
+        ? ced.mainRows * ced.ratio
+        : ctx.kvMode === "sliding_window" && winCap
           ? Math.min(histLen, winCap)
           : usePooledSparse
-            ? attnKpool * Math.min(Math.floor(histLen / attnKpool), topKPools) + (histLen % attnKpool)
+            ? (kpoolDecodeRows(a, histLen)?.mainTokens ?? histLen)
             : compressedSparseCap
               ? Math.min(histLen, compressedSparseCap)
               : histLen;
@@ -1194,12 +1214,13 @@ function mapOperatorToSteps(
           : batch * ((attendedSlots - winHist) / dcpDiv + winHist);
       flops = 2 * pairs * localQHeads * (dh + dv);
 
+      const visibleSlots = (ced?.mainRows ?? effectiveHist).toLocaleString("en-US");
       kvSummary =
         ctx.kvMode === "shared_kv"
           ? `读取 L${a.kvSourceLayer} 共享 KV + 本地滑窗（共 ${fmtBytes(kvTrafficBytes)}/Rank）`
           : ctx.phase === "prefill"
             ? `FlashAttention 因果三角分块计算（${effectiveHist} 可见槽，流量 ${fmtBytes(kvTrafficBytes)}）`
-            : `PagedAttention 读取 ${effectiveHist.toLocaleString("en-US")} 历史槽（${fmtBytes(kvTrafficBytes)}/Rank）`;
+            : `PagedAttention 读取 ${visibleSlots} 历史槽（${fmtBytes(kvTrafficBytes)}/Rank）`;
       shardNote =
         sharded && effectiveTp > 1
           ? `各 TP Rank 独立计算本地 ${localQHeads} 个 Query 头，读取对应 KV（零通信）`
@@ -1207,7 +1228,7 @@ function mapOperatorToSteps(
       summaryPrefix =
         ctx.phase === "prefill"
           ? `Prefill 阶段因果三角 Q×Kᵀ（${Math.round(pairs).toLocaleString("en-US")} 有效词对）在片上 SRAM 分块计算，`
-          : `Decode 阶段读取 ${effectiveHist.toLocaleString("en-US")} 个历史 KV 槽（${fmtBytes(kvTrafficBytes)}/卡），`;
+          : `Decode 阶段读取 ${visibleSlots} 个历史 KV 槽（${fmtBytes(kvTrafficBytes)}/卡），`;
       sliceFn = (r) => `本地 ${localQHeads} Q头 (R${r}) 读 KV`;
     }
     outputFn = () => localOut;

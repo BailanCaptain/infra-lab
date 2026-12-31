@@ -9,19 +9,21 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Link, useSearchParams } from "react-router";
 import { catalog, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
 import { GIB } from "../../sim/modelspec/deploy/types";
 import { getCatalogDraftLabel, getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
 import { classifyAttentionRecipe } from "../../sim/modelspec/inferenceFingerprint";
+import { isModelslimLoaded, modelslimLoader } from "../../sim/modelspec/modelslim";
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { CatalogModelPicker, RankLocatorDialog } from "./CatalogModelPicker";
 import {
   buildBuiltinCatalogWorkbenchHandoff,
-  buildCatalogHardwareFallbackHref,
   catalogDeployPlanKey,
   isBuiltinCatalogModel,
+  loadCatalogCheckpoint,
   resolveBuiltinCatalogModelFromParams,
   resolveCatalogDeployPlan,
   resolveCatalogVersionNotice,
@@ -81,6 +83,23 @@ export function ModelCatalogExplorer() {
   const hasCustom = !!params.get("customModel")?.trim();
   const id = params.get("id") || params.get("preset");
   const needsFullCatalogPlan = hasCustom || id?.startsWith("local-") || rankLocatorOpen;
+  const revision = params.get("weightRev");
+  const checkpointReady = useSyncExternalStore(
+    modelslimLoader.subscribe,
+    isModelslimLoaded,
+    isModelslimLoaded,
+  );
+  const [failedRevision, setFailedRevision] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasCustom || checkpointReady) return;
+    let cancelled = false;
+    void loadCatalogCheckpoint(revision)?.catch(() => {
+      if (!cancelled) setFailedRevision(revision);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [revision, hasCustom, checkpointReady]);
   useEffect(() => {
     if (!needsFullCatalogPlan && catalogPlanError) {
       setCatalogPlanError(null);
@@ -120,13 +139,17 @@ export function ModelCatalogExplorer() {
     const p = new URLSearchParams(modelKey);
     const local = imported.find((item) => item.id === p.get("id"));
     if (local && !p.has("customModel")) return { model: local, error: "", blocked: false };
-    return (resolver ?? resolveBuiltinCatalogModelFromParams)(p);
-  }, [modelKey, imported, resolver]);
+    return resolver ? resolver(p) : resolveBuiltinCatalogModelFromParams(p, checkpointReady);
+  }, [modelKey, imported, resolver, checkpointReady]);
   const m = result.model;
   const isCustomModelPending = hasCustom && !resolver && !catalogPlanError;
   const blocked = Boolean(result.blocked || (hasCustom && catalogPlanError));
   const isCustomHandoffGated = blocked || isCustomModelPending;
-  const notice = catalogPlanError || (dismissed === modelKey ? "" : result.error);
+  const checkpointError =
+    !checkpointReady && revision && revision === failedRevision
+      ? "公开权重目录加载失败，当前按未绑定权重估算。请刷新重试。"
+      : "";
+  const notice = catalogPlanError || (dismissed === modelKey ? "" : checkpointError || result.error);
   const deployPlanKey = catalogDeployPlanKey(params);
   const plan = useMemo(
     () => resolveCatalogDeployPlan(m, new URLSearchParams(deployPlanKey)),
@@ -187,14 +210,19 @@ export function ModelCatalogExplorer() {
       if (isCatalogModel) return buildBuiltinCatalogWorkbenchHandoff(m, plan, params, rank);
       if (catalogPlanMod) return catalogPlanMod.buildCatalogWorkbenchHandoff(m, plan, params, rank);
     }
-    return { href: "/tools", customModelOversized: false };
+    return null;
   }, [isCustomHandoffGated, isCatalogModel, catalogPlanMod, m, plan, params, rank]);
+  const handoffNotice =
+    workbenchHandoff?.notice ??
+    (needsFullCatalogPlan && !catalogPlanMod ? (catalogPlanError ?? "正在加载部署交接模块…") : undefined);
+  const workbenchHref =
+    handoffNotice || workbenchHandoff?.customModelOversized ? null : (workbenchHandoff?.href ?? null);
   const hardwareHref = useMemo(
     () =>
-      rankLocatorOpen && catalogPlanMod
+      rankLocatorOpen && catalogPlanMod && workbenchHref
         ? catalogPlanMod.buildCatalogHardwareHref(m, plan, rank, params)
-        : buildCatalogHardwareFallbackHref(plan, rank),
-    [rankLocatorOpen, catalogPlanMod, m, plan, rank, params],
+        : null,
+    [rankLocatorOpen, catalogPlanMod, workbenchHref, m, plan, rank, params],
   );
   const fromPageRaw = params.get("fromPage")?.trim() || "";
   const [fromPageTitle, setFromPageTitle] = useState<string | null>(null);
@@ -229,10 +257,7 @@ export function ModelCatalogExplorer() {
     [params, fromPageTitle],
   );
 
-  const nativeModelHref =
-    isCustomHandoffGated || workbenchHandoff.customModelOversized
-      ? null
-      : buildNativeTeachingHref(m, focus, params);
+  const nativeModelHref = !workbenchHref ? null : buildNativeTeachingHref(m, focus, params);
   const compareId = params.get("compare");
   const choices = useMemo(() => {
     if (!compareId || getCatalogModel(compareId)) return catalog;
@@ -270,7 +295,7 @@ export function ModelCatalogExplorer() {
   const activeNotice =
     notice ||
     (versionRedirectNotice && versionNoticeDismissedFor !== rawVersionParam ? versionRedirectNotice : "") ||
-    (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff.notice ?? ""));
+    (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff?.notice ?? ""));
   const visionAvailable = Boolean(plan.visionEncoderAvailable && plan.visionEncoderLedger);
   const visionLedger = plan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(plan.inputSummary.includeVisionEncoder && visionAvailable);
@@ -375,14 +400,12 @@ export function ModelCatalogExplorer() {
               {comparing ? "退出对比" : "＋ 对比另一模型"}
             </button>
           )}
-          {isCustomHandoffGated ||
-          workbenchHandoff.customModelOversized ||
-          (!isCatalogModel && !catalogPlanMod) ? (
-            <button type="button" className="mc-btn st-save" disabled>
+          {!workbenchHref ? (
+            <button type="button" className="mc-btn st-save" disabled title={handoffNotice}>
               {isCustomModelPending || (!blocked && !catalogPlanMod) ? "解析中…" : "带入不可用"}
             </button>
           ) : (
-            <Link className="mc-btn st-save" to={workbenchHandoff.href}>
+            <Link className="mc-btn st-save" to={workbenchHref}>
               带入工作台
             </Link>
           )}
@@ -529,8 +552,8 @@ export function ModelCatalogExplorer() {
           plan={plan}
           rank={rank}
           hardwareHref={hardwareHref}
-          workbenchHref={workbenchHandoff.href}
-          workbenchNotice={workbenchHandoff.notice}
+          workbenchHref={workbenchHref}
+          workbenchNotice={handoffNotice}
           onSelectRank={handleSelectRank}
           onClose={() => setRankLocatorOpen(false)}
         />

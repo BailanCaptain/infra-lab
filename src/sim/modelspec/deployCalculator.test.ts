@@ -972,9 +972,16 @@ describe("P1 & P2 Source-Verified Regression Suite (vllm-ascend@4fdaeb39 / vllm@
       13.5 * GIB,
     );
     expect(tp2Dp2NoEp.stages[2].pointEstimateBytes).toBe(tp2Dp2Ep.stages[2].pointEstimateBytes);
-    // Adding PCP=2 further halves routed experts from 13.5 GiB to 6.75 GiB (-6.75 GiB)
-    expect(tp2Dp2NoEp.stages[2].pointEstimateBytes - tp2Dp2Pcp2NoEp.stages[2].pointEstimateBytes).toBe(
+    // PCP=2 halves both the routed experts and the TP-local untied BF16 vocabulary tables.
+    const vocabSaved = 2 * 151936 * 2048 * 2 * (1 / 2 - 1 / 4);
+    expect(tp2Dp2NoEp.weightAnatomy.routedExpertBytes - tp2Dp2Pcp2NoEp.weightAnatomy.routedExpertBytes).toBe(
       6.75 * GIB,
+    );
+    expect(tp2Dp2NoEp.weightAnatomy.embedLmHeadBytes - tp2Dp2Pcp2NoEp.weightAnatomy.embedLmHeadBytes).toBe(
+      vocabSaved,
+    );
+    expect(tp2Dp2NoEp.stages[2].pointEstimateBytes - tp2Dp2Pcp2NoEp.stages[2].pointEstimateBytes).toBe(
+      6.75 * GIB + vocabSaved,
     );
     expect(tp2Dp2NoEp.roofline.activeWeightBytesPerRank).toBeLessThan(
       tp2Dp1NoEp.roofline.activeWeightBytesPerRank,

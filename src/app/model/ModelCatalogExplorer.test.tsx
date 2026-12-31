@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MODEL_ID } from "../../sim/modelspec/catalog";
-import { CatalogModelPicker } from "./CatalogModelPicker";
+import { getWeightCatalog, isModelslimLoaded, modelslimLoader } from "../../sim/modelspec/modelslim";
+import { setGlobalSimJsonLoaderOptionsForTest } from "../../sim/shared/simJsonLoader";
+import { CatalogModelPicker, RankLocatorDialog } from "./CatalogModelPicker";
 import {
   buildCatalogHardwareHref,
   buildCatalogWorkbenchHandoff,
@@ -12,6 +14,7 @@ import {
   resolveCatalogDeployPlan,
   resolveCatalogModelFromParams,
 } from "./catalogPlan";
+import { loadCatalogCheckpoint } from "./catalogPlanLite";
 import { buildCatalogHrefFromNative } from "./experienceFrameLite";
 import {
   extractPrimaryOverlayPayload,
@@ -21,6 +24,68 @@ import {
 import { ModelCatalogExplorer } from "./ModelCatalogExplorer";
 
 describe("ModelCatalogExplorer 与 catalogPlan", () => {
+  it("冷启动从公开权重目录加载版本，再次解析使用与热启动相同的量化图", async () => {
+    const recipes = getWeightCatalog();
+    // The Node loader normally rehydrates synchronously on reset. Exercise the browser path.
+    setGlobalSimJsonLoaderOptionsForTest({ fetchImpl: async () => Response.json(recipes) });
+    try {
+      modelslimLoader.resetForTest();
+      const revision = "3121f187149ef2defa15f2b28adad10e272681d9";
+      const params = new URLSearchParams({
+        id: "glm-5-3-flash",
+        weightRev: revision,
+        tp: "8",
+        dp: "2",
+        ep: "1",
+        precision: "w8a8_dynamic",
+      });
+      const weight = () =>
+        resolveCatalogDeployPlan(resolveCatalogModelFromParams(params).model, params).weightAnatomy
+          .totalPointBytes;
+      const cold = weight();
+      expect(isModelslimLoaded()).toBe(false);
+      expect(loadCatalogCheckpoint("")).toBeUndefined();
+      expect(loadCatalogCheckpoint("invalid/revision")).toBeUndefined();
+      await loadCatalogCheckpoint(revision);
+      expect(isModelslimLoaded()).toBe(true);
+      const loaded = weight();
+      expect(cold / 2 ** 30).toBeCloseTo(19.606, 3);
+      expect(loaded / 2 ** 30).toBeCloseTo(20.254, 3);
+      expect(loadCatalogCheckpoint(revision)).toBeUndefined();
+      expect(weight()).toBe(loaded);
+    } finally {
+      setGlobalSimJsonLoaderOptionsForTest(null);
+      modelslimLoader.resetForTest();
+    }
+  });
+
+  it.each(["正在加载部署交接模块…", "自定义配置超过链接长度上限"])(
+    "Rank 定位禁用残缺链接并解释原因：%s",
+    (reason) => {
+      const params = new URLSearchParams("id=qwen3-8b&tp=2&dpLocal=1&visibleDevices=15,2");
+      const plan = resolveCatalogDeployPlan(resolveCatalogModelFromParams(params).model, params);
+      const html = renderToStaticMarkup(
+        <MemoryRouter>
+          <RankLocatorDialog
+            plan={plan}
+            rank={0}
+            hardwareHref={null}
+            workbenchHref={null}
+            workbenchNotice={reason}
+            onSelectRank={() => {}}
+            onClose={() => {}}
+          />
+        </MemoryRouter>,
+      );
+      expect(html).not.toContain("href=");
+      expect(html.match(/disabled=""/g)).toHaveLength(2);
+      expect(html).toContain(reason);
+      expect(html).toContain("R0 · 节点 0 · 卡 7 · Die 1");
+      expect(html).toMatch(/卡 1<\/span><div><button[^>]*>R1<\/button>/);
+      expect(html).toMatch(/卡 7<\/span><div><span><small>空闲<\/small><\/span><button[^>]*>R0<\/button>/);
+    },
+  );
+
   it("resolveCatalogModelFromParams 正确解析默认模型、id/preset、别名、自定义 config.json 与非法兜底", () => {
     const def = resolveCatalogModelFromParams(new URLSearchParams("catalog=1"));
     expect(def.model.id).toBe(DEFAULT_MODEL_ID);
@@ -117,7 +182,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(wbParams.get("fromAnchor")).toBe("ep-layout");
 
     // Rank locator -> 3D hardware stage link preserves full V2 deployment overlay (with per-stage ppStageBars), level=2, rank=23, and node=1
-    const hwHref = buildCatalogHardwareHref(model, plan, 23, rawParams);
+    const hwHref = buildCatalogHardwareHref(model, plan, 23, rawParams)!;
     expect(hwHref.startsWith("/hardware?")).toBe(true);
     const hwParams = new URLSearchParams(hwHref.slice("/hardware?".length));
     expect(hwParams.get("level")).toBe("2");
@@ -188,6 +253,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(oversizedHandoff.customModelOversized).toBe(true);
     expect(oversizedHandoff.href).toBe("/tools");
     expect(oversizedHandoff.notice).toContain("重新粘贴");
+    expect(buildCatalogHardwareHref(oversizedModel, customPlan, 0)).toBeNull();
   });
 
   it("SSR 渲染保留 catalog-explorer、教学模型链接、无损带入工作台链接与无障碍按钮组语义", () => {
@@ -202,7 +268,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(html).toContain('data-native-teaching="true"');
     expect(html).toContain("3D 逐层教学模型");
     expect(html).toContain(
-      'href="/model?model=qwen3-8b&amp;variant=30b-a3b&amp;view=model&amp;card=a3-die64g&amp;tp=4&amp;pp=2&amp;dp=3&amp;ep=1&amp;rank=23"',
+      'href="/model?model=qwen3-8b&amp;variant=30b-a3b&amp;view=model&amp;card=a3-die64g&amp;tp=4&amp;pp=2&amp;dp=3&amp;ep=1&amp;rank=23&amp;returnCatalogId=qwen3-30b-a3b&amp;returnName=Qwen3-30B-A3B&amp;returnLayer=0"',
     );
     expect(html).toContain("preset=qwen3-30b-a3b");
     expect(html).toContain("card=a3-die64g");
