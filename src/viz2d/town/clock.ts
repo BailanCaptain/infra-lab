@@ -57,9 +57,10 @@ export function frameClock(
       return;
     }
     // Keep polling for the final pose even in reduced-motion mode. Only
-    // submitted frames count towards the HUD's rate.
+    // submitted frames count towards the HUD's rate, while a pure-backpressure
+    // window waits for a retiring frame so `status(0)` stays reserved for `stop()`.
     if (motion !== "backpressure") count++;
-    if (now - report >= 500) {
+    if (now - report >= 500 && (count > 0 || motion !== "backpressure")) {
       status((1000 * count) / (now - report));
       count = 0;
       report = now;

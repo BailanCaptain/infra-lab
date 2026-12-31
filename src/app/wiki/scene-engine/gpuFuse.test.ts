@@ -46,11 +46,14 @@ it.each([
   ["SwiftShader", false],
   ["llvmpipe", false],
   ["ANGLE (Intel)", true],
-] as const)("retains software or major caveat L2 for %s", async (name, caveat) => {
-  const { storage, probeGpuTier } = await setup(name, caveat);
+] as const)("retains software or major caveat L2 for %s without re-probing WebGL on repeat calls", async (name, caveat) => {
+  const { storage, getContext, probeGpuTier } = await setup(name, caveat);
   expect(probeGpuTier()).toBe("L2");
   expect(storage.get(key)).toBe("L2");
+  const callsAfterFirst = getContext.mock.calls.length;
   expect(probeGpuTier()).toBe("L2");
+  expect(probeGpuTier()).toBe("L2");
+  expect(getContext.mock.calls.length).toBe(callsAfterFirst);
 });
 
 it("keeps slow-frame fusion local but persists two real context losses", async () => {

@@ -329,7 +329,11 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let lastShibaHoverZ = liveShiba.z;
   function detachBackend(backend: Backend | undefined) {
     if (!backend) return;
-    if (active === backend) active = undefined;
+    if (active === backend) {
+      active = undefined;
+      submittedView = null;
+      lastDrawBackpressured = false;
+    }
     if (lastResizeBackend === backend) lastResizeBackend = undefined;
   }
   function activeLegacyStation(hit: Point): Station | null {
@@ -357,18 +361,21 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const maxTex = 8192;
     return Math.max(0.5, Math.min(rawDpr, hiDpiAreaCap, maxTex / Math.max(1, w), maxTex / Math.max(1, h)));
   }
-  function resizeBackend() {
-    if (evicted || !active) return;
+  function needsBackendResize(): boolean {
+    if (evicted || !active) return false;
     const activeTier = active === cpu ? "L3" : tier;
     const dpr = computeBackendDpr(camera.w, camera.h, activeTier);
-    if (
-      active === lastResizeBackend &&
-      camera.w === lastResizeW &&
-      camera.h === lastResizeH &&
-      Math.abs(dpr - lastResizeDpr) < 1e-4
-    ) {
-      return;
-    }
+    return (
+      active !== lastResizeBackend ||
+      camera.w !== lastResizeW ||
+      camera.h !== lastResizeH ||
+      Math.abs(dpr - lastResizeDpr) >= 1e-4
+    );
+  }
+  function resizeBackend() {
+    if (!needsBackendResize() || !active) return;
+    const activeTier = active === cpu ? "L3" : tier;
+    const dpr = computeBackendDpr(camera.w, camera.h, activeTier);
     lastResizeBackend = active;
     lastResizeW = camera.w;
     lastResizeH = camera.h;
@@ -391,10 +398,22 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let warmupFramesLeft = 3;
   let pendingTier: Tier | undefined;
   let tracking = true;
+  let submittedView: Camera["view"] | null = null;
+  let lastDrawBackpressured = false;
+  function displayedView(): Camera["view"] {
+    return lastDrawBackpressured && submittedView ? { ...submittedView } : camera.view;
+  }
+  function projectDisplayed(p: Point): Point {
+    if (!lastDrawBackpressured || !submittedView) return camera.project(p);
+    const v = submittedView;
+    const sx = v.w / Math.max(1, camera.w);
+    const sy = v.h / Math.max(1, camera.h);
+    return { x: v.x + (p.x * sx) / v.z, y: v.y + (p.y * sy) / v.z };
+  }
 
   function setCursor(p?: Point) {
     cursor = p;
-    const hit = p && camera.project(p);
+    const hit = p && projectDisplayed(p);
     const hasNpcRig = npcAnchors.length > 0;
     const station = hit ? activeLegacyStation(hit) : null;
     const attendant = hit && !hasNpcRig ? hostAt(hit, state.residents)?.chapter : undefined;
@@ -452,6 +471,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let sceneTime = 0;
   let split = false;
   function render(backend: Backend) {
+    const wasBackpressured = lastDrawBackpressured;
+    lastDrawBackpressured = false;
+    submittedView = camera.view;
+    if (wasBackpressured && cursor) setCursor(cursor);
     const view = camera.view;
     const [a, b] = guide?.read() ?? [];
     split = !!b;
@@ -497,17 +520,20 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function draw() {
     if (!document.hidden && !disposed && !evicted && active) {
-      if (active.canDraw?.() === false) return false;
-      // Apply a pending change only when the replacement frame can be drawn.
-      // Resizing earlier would clear the last good canvas while the GPU is busy.
+      if (active.canDraw?.() === false) {
+        lastDrawBackpressured = true;
+        return false;
+      }
+      // Apply a pending tier or deferred canvas resize only when the replacement frame can be drawn.
+      // Resizing earlier would clear the last good canvas while the GPU queue is full.
       if (pendingTier && active === gl) {
         tier = pendingTier;
         pendingTier = undefined;
         active.setTier?.(tier);
-        resizeBackend();
         host.dataset.tier = tier;
         report();
       }
+      resizeBackend();
       render(active);
       if (!patrolWarmed) {
         patrolWarmed = true;
@@ -524,7 +550,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const skipAttendants = npcAnchors.length > 0;
     const next =
       p && !split
-        ? inspect(camera.project(p), sceneTime, currentStudy, state.residents, skipAttendants)
+        ? inspect(projectDisplayed(p), sceneTime, currentStudy, state.residents, skipAttendants)
         : null;
     const same =
       next?.kind === candidate?.kind &&
@@ -542,7 +568,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         dwell = undefined;
         if (disposed || document.hidden || split) return;
         const hit = inspect(
-          camera.project(p),
+          projectDisplayed(p),
           sceneTime,
           currentStudy,
           state.residents,
@@ -651,7 +677,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
     }
     if (playing || wasRiding || ferry.active || hero.walking || hero.path.length || x || y) return true;
-    const keepSettling = (pendingTier && active === gl) || moving || ferry.hasActiveRipples();
+    const keepSettling = (pendingTier && active === gl) || needsBackendResize() || moving || ferry.hasActiveRipples();
     return keepSettling ? ("settling" as const) : false;
   }
   const clock = frameClock(
@@ -855,7 +881,11 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     }
     camera.resize(w, h);
     if (cursor) setCursor(cursor);
-    resizeBackend();
+    if (active?.canDraw?.() !== false) {
+      resizeBackend();
+    } else {
+      lastDrawBackpressured = true;
+    }
     invalidate();
   }
   function select(mode: Distance, targetPoint?: Point) {
@@ -1135,7 +1165,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     host.focus({ preventScroll: true });
     if (split || ferry.active) return;
     if (e.button === 0 && !keys.has("Space") && guide) {
-      const proj = camera.project(p);
+      const proj = projectDisplayed(p);
       const pav = pickGuildPavilionAt(proj);
       if (pav && guide.onPickPavilion) {
         guide.onDismissSignpost?.();
@@ -1222,7 +1252,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       guide?.roam();
       if (paused) return;
       setCursor(e.pointerType === "mouse" ? p : undefined);
-      walkTo(state.hover ?? pickFloor(world, camera.project(p)));
+      walkTo(state.hover ?? pickFloor(world, projectDisplayed(p)));
     }
     clock.wake();
   }
@@ -1349,7 +1379,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     world,
     getTelemetry: () => lastTelemetry,
     getShibaPose: () => liveShiba,
-    getView: () => camera.view,
+    getView: () => displayedView(),
     bookmark() {
       const { mode, target } = camera;
       const { x, y } = camera.logicalTarget();

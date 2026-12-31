@@ -11,6 +11,7 @@ export const SLOW_FRAME_THRESHOLD_MS = 22.22;
 export const SLOW_FRAME_STREAK_LIMIT = 12;
 
 let cachedProbeTier: GpuTier | null = null;
+let legacyL2Verified = false;
 
 function readSessionTier(): GpuTier | null {
   if (typeof window === "undefined") return null;
@@ -67,17 +68,18 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
     const gl = renderer.getContext();
     const rendererStr = inspectGlRendererString(gl);
     if (rendererStr && isSoftwareRendererString(rendererStr)) {
+      legacyL2Verified = true;
       persistGpuTier("L2");
       return "L2";
     }
-    if (stored !== "L2") {
+    if (stored !== "L2" || legacyL2Verified) {
       cachedProbeTier = stored ?? cachedProbeTier ?? "L0";
       return cachedProbeTier;
     }
   }
   // Older sessions also stored runtime slowdowns as L2. Only a strict WebGL2
   // probe can distinguish those from a real major performance caveat.
-  if (cachedProbeTier && stored !== "L2") return cachedProbeTier;
+  if (cachedProbeTier && (stored !== "L2" || legacyL2Verified)) return cachedProbeTier;
   if (typeof document === "undefined") return stored ?? "L0";
 
   let probeCanvas: HTMLCanvasElement | null = null;
@@ -95,7 +97,11 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
   try {
     probeCanvas = document.createElement("canvas");
     hwGl = probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-    if (!hwGl && stored === "L2") return "L2";
+    if (!hwGl && stored === "L2") {
+      legacyL2Verified = true;
+      cachedProbeTier = "L2";
+      return "L2";
+    }
     hwGl ??= probeCanvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
     if (!hwGl) {
       anyGl = probeCanvas.getContext("webgl2") ?? probeCanvas.getContext("webgl");
@@ -103,14 +109,17 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
         persistGpuTier("L3");
         return "L3";
       }
+      legacyL2Verified = true;
       persistGpuTier("L2");
       return "L2";
     }
     const name = inspectGlRendererString(hwGl);
     if (name && isSoftwareRendererString(name)) {
+      legacyL2Verified = true;
       persistGpuTier("L2");
       return "L2";
     }
+    legacyL2Verified = true;
     cachedProbeTier = "L0";
     if (stored === "L2") {
       try {
