@@ -30,7 +30,7 @@ import { shotSeconds } from "../../sim/town/demonstration";
 import type { ActId } from "../../sim/town/districts";
 import { isActUnlocked } from "../../sim/town/progression";
 import { formatMathMinus } from "../../sim/town/rpgStation";
-import { canToggleFilm, clockOf, duration, type Guided, hasFilm, isPlaying } from "./tour";
+import { canToggleFilm, clockOf, duration, type Guided, hasFilm, isPlaying, loadCinema } from "./tour";
 
 const BEAT_NUMS = ["①", "②", "③"] as const;
 
@@ -280,29 +280,34 @@ function FilmProjector({
     const canvas = screen.current;
     if (!canvas) return;
     if (attempt > 0) setReady("loading");
+    tour.setFilmLoading(true);
     let closed = false;
     let dispose: (() => void) | undefined;
-    void import("../../viz2d/town/cinema")
+    void loadCinema()
       .then(({ mountFilm }) => {
         if (closed) return;
         const film = mountFilm(canvas, night ? "basalt" : "porcelain", tour.filmStudy, {
           onState: (next) => {
-            if (!closed) setReady(next);
+            if (closed) return;
+            tour.setFilmLoading(next === "loading");
+            setReady(next);
           },
         });
         tour.onFilm = film.draw;
         dispose = film.dispose;
-        tour.stage?.invalidate();
+        tour.presentFilm();
       })
       .catch((error) => {
         if (!closed) {
           console.error(error);
+          tour.setFilmLoading(false);
           setReady("error");
         }
       });
     return () => {
       closed = true;
       tour.onFilm = null;
+      tour.setFilmLoading(false);
       dispose?.();
     };
   }, [tour, night, attempt]);
@@ -324,7 +329,7 @@ function FilmProjector({
                   tour.onLockedBoundary?.(nextAct);
                   return;
                 }
-                tour.playAct(nextAct, { play: true, film: true });
+                tour.playFlagship(nextAct);
               }}
             >
               {acts.map((item) => {
@@ -341,11 +346,7 @@ function FilmProjector({
           <h2>{title}</h2>
           {!course && !s.trial && (
             <div className="town-playlist">
-              <button
-                type="button"
-                onClick={() => tour.playAct(1, { play: true, film: true })}
-                title="从第一幕开头重新播放"
-              >
+              <button type="button" onClick={() => tour.playFlagship(1)} title="从第一幕开头重新播放">
                 <ListRestart size={14} /> 从头
               </button>
               <label title="本幕播放结束后自动进入下一幕">

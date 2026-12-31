@@ -11,6 +11,21 @@
   overflow: hidden;
 }
 
+.town-stage-beat-callout {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100% - 24px));
+  padding: 6px 12px;
+  border-radius: 16px;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
 /* Duel A/B clean header banner without floating Matrix walls */
 .town-stage-duel-bar {
   position: absolute;
@@ -36,6 +51,10 @@
   max-width: 100%;
   padding: 8px 12px;
   border-radius: 10px;
+}
+
+.town-stage-beat-callout,
+.town-duel-card {
   border: 1.5px solid var(--journal-brass-strong, var(--color-line-strong));
   background: color-mix(in srgb, var(--journal-paper, var(--color-surface-elevated)) 94%, transparent);
   color: var(--journal-ink, var(--color-ink));

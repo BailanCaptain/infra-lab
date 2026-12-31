@@ -350,9 +350,7 @@ test("L3 实机工坊装置随单幕连续推演运动，原位回拨像素完�
   }
 });
 
-test("3D 优先单幕主动画 + 按需载入 2D 原理画卷，支持播放暂停、拖动回拨、选幕连播与直链定位", async ({
-  page,
-}) => {
+test("一键播放本幕画卷，支持仅看 3D、播放暂停、拖动回拨、选幕连播与直链定位", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (r) => requests.push(r.url()));
   await open(page);
@@ -360,17 +358,15 @@ test("3D 优先单幕主动画 + 按需载入 2D 原理画卷，支持播放暂�
     requests.filter((url) => /\/(?:sky-cinema|cinema)(?:-[\w.-]+)?\.(?:[jt]s)$/.test(new URL(url).pathname));
   expect(filmScripts()).toEqual([]);
 
-  // 3D-first stage mode: opens compact StageTransportBar with ZERO 2D cinema chunk fetch!
-  await page.getByTestId("play-nearby-film-btn").click();
-  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
-  expect(filmScripts()).toEqual([]);
-  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
-
-  // Expanding [2D 原理画卷] loads cinema vectors on demand and hides .town-lens (0 overlap)
-  await page.getByTestId("toggle-2d-film-btn").click();
+  const play = page.getByTestId("play-nearby-film-btn");
+  await play.focus();
+  await expect.poll(() => filmScripts().some((url) => url.includes("sky-cinema"))).toBe(true);
+  await play.click();
+  await expect(page.getByTestId("workshop-theater")).toBeVisible();
+  await expect(page.getByTestId("stage-transport-bar")).toHaveCount(0);
   const screen = page.locator(".town-film canvas[data-ready]");
   await expect(screen).toBeVisible();
-  expect(filmScripts().length).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
   await expect(page.locator(".town-lens")).toBeHidden();
 
   // Drag pauses while held and resumes on release
@@ -385,6 +381,15 @@ test("3D 优先单幕主动画 + 按需载入 2D 原理画卷，支持播放暂�
   expect(first.ink).toBeGreaterThan(1200);
   expect(first.density).toBeGreaterThanOrEqual(1.49);
   expect(first.overflow).toBe(0);
+  await page.getByTestId("collapse-2d-film-btn").click();
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
+  await expect(page.getByTestId("stage-beat-callout")).toBeVisible();
+  await expect(slider(page)).toHaveValue("1.04");
+  await page.getByTestId("toggle-2d-film-btn").click();
+  await expect(screen).toBeVisible();
+  await expect(page.getByTestId("stage-beat-callout")).toHaveCount(0);
+  await expect(slider(page)).toHaveValue("1.04");
+  expect(await filmFrame(page)).toEqual(first);
   await setRange(slider(page), 3.6);
   expect((await filmFrame(page)).color).not.toBe(first.color);
   await setRange(slider(page), 1.04);
@@ -426,6 +431,42 @@ test("3D 优先单幕主动画 + 按需载入 2D 原理画卷，支持播放暂�
   await expect(page.locator(".town-film h2")).toHaveText(acts[4]!.steps[2]!.title);
   await open(page, "?act=6&step=99");
   await expect(slider(page)).toHaveValue("0");
+});
+
+test("冷启动等画卷首帧，收起不受迟到的分块影响，切幕载入失败可重试", async ({ page }) => {
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chunk = /\/sky-cinema[^/]*\.[jt]s(?:\?.*)?$/;
+  await page.route(
+    chunk,
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await open(page, "?act=1&film=1&play=1", true);
+    await expect(page.locator(".town-projector [role=status]")).toBeVisible();
+    await page.waitForTimeout(250);
+    await expect(slider(page)).toHaveValue("0");
+    await page.getByTestId("collapse-2d-film-btn").click();
+    await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByTestId("stage-transport-bar")).toBeVisible();
+  await page.getByTestId("toggle-2d-film-btn").click();
+  const screen = page.locator(".town-film canvas[data-ready]");
+  await expect(screen).toBeVisible();
+  await page.route(chunk, (route) => route.abort(), { times: 1 });
+  await page.getByRole("combobox", { name: "选择动画幕" }).selectOption("6");
+  await expect(page.locator(".town-projector [role=alert]")).toBeVisible();
+  await button(page, "重试").click();
+  await expect(screen).toBeVisible();
+  await expect(page.locator(".town-film h2")).toHaveText(acts[5]!.steps[0]!.title);
 });
 
 test("原画抽帧覆盖 31 步、16 段专题与 12 组对照图，专题调参实时重绘", async ({ page }) => {

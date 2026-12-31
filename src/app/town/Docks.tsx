@@ -51,7 +51,7 @@ function Contents({ tour, s }: Guided) {
         已点亮 {progression.completedChapters.length} / {TOTAL_CHAPTERS} 院　·　已访 {s.seen.length} / 8 幕
       </p>
       <IndexButton tour={tour} />
-      <button type="button" className="town-link" onClick={() => tour.visit(unlockedCh, true)}>
+      <button type="button" className="town-link" onClick={() => tour.playChapterFilm(unlockedCh)}>
         {progression.freeRoam
           ? "从第 1 章源流开始"
           : `前往主线 #${String(unlockedCh).padStart(2, "0")} ${courtName(unlockedCh)}`}
@@ -224,7 +224,7 @@ function Evidence({
       <section className="town-workshop-chapters">
         <div>
           <h3>本幕章节与匠人</h3>
-          <button type="button" onClick={() => tour.visit(site.chapter, true)}>
+          <button type="button" onClick={() => tour.playChapterFilm(site.chapter)}>
             <Play size={13} />
             原地看动画
           </button>

@@ -5,6 +5,7 @@ import {
   actCenterpieceChapter,
   actDurationSec,
   acts,
+  chapterStep,
 } from "../../content/town/course";
 import { stationForChapter } from "../../content/town/npcCatalog";
 import { shotSeconds } from "../../sim/town/demonstration";
@@ -216,14 +217,17 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     }
   });
 
-  it("单幕唯一主动画锁定整座聚落全貌（frameEnclave）：默认 3D 舞台（hasFilm=false），播放与拖动全程零切镜", () => {
+  it.each([true, false])("主动播放与显式 3D 预览全幕只取景一次，拖动不切镜 (film=%s)", (film) => {
     const tour = new Tour();
     const { select, frameEnclave } = attachStageSpy(tour);
+    const play = (act: number) =>
+      film ? tour.playFlagship(act) : tour.playAct(act, { play: true, film: false });
+    tour.onFilm = vi.fn();
 
     // Sequential mode blocks locked Acts (Act 3) and fires onLockedBoundary
     const onLocked = vi.fn();
     tour.onLockedBoundary = onLocked;
-    tour.playAct(3, { play: true });
+    play(3);
     expect(onLocked).toHaveBeenCalledWith(3);
     expect(tour.get().mode).toBe("walk");
     expect(frameEnclave).not.toHaveBeenCalled();
@@ -234,12 +238,13 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
       const actId = a.act as ActId;
       select.mockClear();
       frameEnclave.mockClear();
-      tour.playAct(actId, { play: true });
+      play(actId);
       // Initial entry frames the Act's full Enclave plaza ONCE (with 4-edge plazaBounds)
       expect(frameEnclave).toHaveBeenCalledTimes(1);
       expect(frameEnclave.mock.calls[0]?.[0]?.bounds).toHaveLength(4);
       expect(select).not.toHaveBeenCalled();
-      expect(hasFilm(tour.get())).toBe(false);
+      expect(hasFilm(tour.get())).toBe(film);
+      expect(tour.get().main).toEqual({ time: 0, playing: true });
 
       frameEnclave.mockClear();
       const total = actDurationSec(actId);
@@ -252,6 +257,7 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
         expect(study.actProgress).toBeGreaterThanOrEqual(prevU);
         prevU = study.actProgress ?? 0;
       }
+      expect(prevU).toBe(1);
       // Scrubbing & seeking inside the Act MUST NOT trigger any camera cut!
       tour.seek(total * 0.5);
       tour.seek(total * 0.15);
@@ -260,12 +266,101 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
 
       // [2D 原理画卷] toggle switches hasFilm cleanly without camera cuts
       tour.toggleFilm();
-      expect(hasFilm(tour.get())).toBe(true);
+      expect(hasFilm(tour.get())).toBe(!film);
       tour.toggleFilm();
-      expect(hasFilm(tour.get())).toBe(false);
+      expect(hasFilm(tour.get())).toBe(film);
+      expect(tour.get().main).toEqual({ time: total * 0.15, playing: false });
       expect(frameEnclave).not.toHaveBeenCalled();
       expect(select).not.toHaveBeenCalled();
     }
+  });
+
+  it("章节播放保留所选章与对应步骤，主装置从零开始，连播继承画卷选择", () => {
+    const tour = new Tour();
+    tour.playFlagship(1);
+    expect(tour.get().progression).toEqual(INITIAL_PROGRESSION);
+    tour.setFreeRoam(true);
+    tour.playChapterFilm(22);
+    expect(tour.get()).toMatchObject({
+      chapter: 22,
+      film: true,
+      main: { time: chapterStep(22) * shotSeconds, playing: true },
+    });
+    tour.playChapterFilm(actCenterpieceChapter(5));
+    expect(tour.get().main).toEqual({ time: 0, playing: true });
+    tour.start(true);
+    tour.advance(actDurationSec(5));
+    expect(tour.get()).toMatchObject({ chapter: actCenterpieceChapter(6), film: true });
+    tour.toggleFilm();
+    tour.advance(actDurationSec(6));
+    expect(tour.get()).toMatchObject({ chapter: actCenterpieceChapter(7), film: false });
+  });
+
+  it("画卷等到首帧再计时，关闭、失败或超时都解除等待", () => {
+    const tour = new Tour();
+    attachStageSpy(tour);
+    tour.playFlagship(1);
+    expect(tour.advance(1)).toBe(true);
+    expect(tour.read()[0]?.actProgress).toBe(0);
+    tour.setFilmLoading(false);
+    tour.advance(1);
+    expect(tour.get().main.time).toBe(1);
+    tour.setFilmLoading(true);
+    tour.toggleFilm();
+    tour.advance(1);
+    expect(tour.get().main.time).toBe(2);
+    tour.toggleFilm();
+    tour.advance(1);
+    expect(tour.get().main.time).toBe(2);
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 15000);
+    try {
+      tour.advance(1);
+      expect(tour.get().main.time).toBe(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("画卷就绪后不必等待后台 3D 脚本", () => {
+    const tour = new Tour();
+    attachStageSpy(tour);
+    tour.playFlagship(1);
+    expect(tour.resolveStageScript(tour.read()[0]!)).toBeUndefined();
+    tour.setFilmLoading(false);
+    tour.advance(0.25);
+    expect(tour.get().main.time).toBe(0.25);
+  });
+
+  it("暂停回拨与切换画卷直接重绘，只有 3D 提交才能更新投影和锚点", () => {
+    const tour = new Tour();
+    const film = vi.fn();
+    const place = vi.fn();
+    tour.onFilm = film;
+    tour.attach(place);
+    tour.playFlagship(1);
+    expect(tour.filmActive()).toBe(true);
+    tour.toggle();
+    expect(film).toHaveBeenLastCalledWith(tour.read()[0]);
+    tour.seek(shotSeconds);
+    expect(film).toHaveBeenLastCalledWith(tour.read()[0]);
+    expect(place).not.toHaveBeenCalled();
+    film.mockClear();
+    tour.project({ x: 0, y: 0, z: 1, w: 800, h: 600 }, 0, tour.read()[0]);
+    expect(place).toHaveBeenCalledOnce();
+    expect(film).not.toHaveBeenCalled();
+    tour.setFilm(false);
+    tour.presentFilm();
+    expect(film).not.toHaveBeenCalled();
+    tour.toggleFilm();
+    expect(film).toHaveBeenCalledExactlyOnceWith(tour.read()[0]);
+    tour.compare("long");
+    expect(tour.filmActive()).toBe(false);
+    expect(film).toHaveBeenLastCalledWith(expect.objectContaining({ branch: expect.anything() }));
+    tour.compare();
+    tour.openLesson("hardware");
+    film.mockClear();
+    tour.setInputs({ ...tour.get().inputs });
+    expect(film).toHaveBeenCalledExactlyOnceWith(tour.read()[0]);
   });
 
   it("连播模式在循序主线下遇到未解锁幕自动驻留提示，自由探索下贯通八幕仅移镜 8 次", () => {
@@ -274,6 +369,8 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     seqTour.onLockedBoundary = onLocked;
     attachStageSpy(seqTour);
     seqTour.start(true);
+    expect(seqTour.filmActive()).toBe(true);
+    seqTour.setFilmLoading(false);
     seqTour.advance(actDurationSec(1) + 0.1);
     expect(onLocked).toHaveBeenCalledWith(2);
     expect(seqTour.get().chapter).toBe(actCenterpieceChapter(1));
@@ -283,6 +380,7 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     const { select, frameEnclave } = attachStageSpy(tour);
     tour.setFreeRoam(true);
     tour.start(true);
+    tour.setFilmLoading(false);
     expect(frameEnclave).toHaveBeenCalledTimes(1);
     expect(select).not.toHaveBeenCalled();
 

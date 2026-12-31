@@ -63,6 +63,8 @@ export interface TownStatus {
 export interface TownGuide {
   advance: (dt: number) => boolean;
   read: () => readonly Study[];
+  presentFilm?: (study?: Study) => void;
+  filmActive?: () => boolean;
   project: (view: Camera["view"], time: number, study?: Study) => void;
   probe: (target: Probe | null, pin: boolean) => void;
   roam: () => void;
@@ -163,6 +165,7 @@ export function resolveSelectTarget(
   return { aim: targetPoint, track: false };
 }
 const movement = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+const FILM_WORLD_INTERVAL_MS = 41;
 
 export type StageKeyDisposition =
   | "ignore"
@@ -470,13 +473,20 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let currentStudy: Study | undefined;
   let sceneTime = 0;
   let split = false;
-  function render(backend: Backend) {
+  let film: "playing" | "preview" | undefined;
+  let nextWorldDraw = 0;
+  function readAndPresentFilm() {
+    const studies = guide?.read() ?? [];
+    guide?.presentFilm?.(studies[0]);
+    return studies;
+  }
+  function render(backend: Backend, studies: readonly Study[] = guide?.read() ?? []) {
     const wasBackpressured = lastDrawBackpressured;
     lastDrawBackpressured = false;
     submittedView = camera.view;
     if (wasBackpressured && cursor) setCursor(cursor);
     const view = camera.view;
-    const [a, b] = guide?.read() ?? [];
+    const [a, b] = studies;
     split = !!b;
     if (split) {
       // The two crops have a common optical centre and independent time samples.
@@ -518,7 +528,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     backend.draw(first, b ? scene(b) : undefined);
     guide?.project(view, sceneTime, a);
   }
-  function draw() {
+  function draw(studies: readonly Study[]) {
     if (!document.hidden && !disposed && !evicted && active) {
       if (active.canDraw?.() === false) {
         lastDrawBackpressured = true;
@@ -534,13 +544,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         report();
       }
       resizeBackend();
-      render(active);
+      render(active, studies);
       if (!patrolWarmed) {
         patrolWarmed = true;
         cancelPatrolWarm = warmPatrolIdle(world);
       }
+      return true;
     }
-    return true;
+    return false;
   }
   let candidate: Probe | null = null;
   let dwell: Point | undefined;
@@ -586,7 +597,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       Math.hypot(camera.target.x - camera.x, camera.target.y - camera.y) > 0.02
     );
   }
-  function tick(dt: number) {
+  function tick(dt: number, now: number) {
     if (paused) {
       const { x: cx, y: cy, z: zoom } = camera;
       if (motion.matches) camera.finish();
@@ -595,7 +606,9 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         const changed = camera.x !== cx || camera.y !== cy || camera.z !== zoom;
         if (changed) setCursor(cursor);
       }
-      if (!draw()) return "backpressure" as const;
+      // The paused film was already painted by invalidate(). Only the world
+      // needs to retry while the camera settles or the GPU queue drains.
+      if (!draw(guide?.read() ?? [])) return "backpressure" as const;
       if (!moving) {
         clock.pause(true);
         return false;
@@ -611,6 +624,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const x = ferry.active || npcDialogOpen ? 0 : held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
       y = ferry.active || npcDialogOpen ? 0 : held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp");
     const playing = guide?.advance(dt);
+    const studies = readAndPresentFilm();
+    film = !studies[1] && guide?.filmActive?.() ? (playing ? "playing" : "preview") : undefined;
     if (!motion.matches) ambientTime += dt;
     const wasRiding = ferry.active;
     if (wasRiding) {
@@ -664,11 +679,28 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       if (changed || shibaMoved) setCursor(cursor);
       if (candidate && (changed || candidate.kind === "boat" || candidate.kind === "buoy")) explore(cursor);
     }
+    // Keep the last submitted study and projection together for world picking.
+    // The film has already consumed this tick, even if the GPU is still busy.
+    if (
+      film === "playing" &&
+      now < nextWorldDraw &&
+      studies[0]?.phase === currentStudy?.phase &&
+      studies[0]?.chapter === currentStudy?.chapter &&
+      !moving &&
+      !drag &&
+      !keys.size &&
+      !ferry.active &&
+      !needsBackendResize() &&
+      !(pendingTier && active === gl)
+    ) {
+      return "film" as const;
+    }
     // L0 is the hardware profile. An oversubscribed swap chain changes
     // submission frequency only, never DPR, shader quality or simulation rate.
     const measure = active === gl && tier === "L1";
     const start = measure ? performance.now() : 0;
-    if (!draw()) return "backpressure" as const;
+    if (!draw(studies)) return "backpressure" as const;
+    nextWorldDraw = film === "playing" ? now + FILM_WORLD_INTERVAL_MS : 0;
     if (measure && tier === "L1") {
       if (warmupFramesLeft > 0) warmupFramesLeft--;
       else {
@@ -687,15 +719,23 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       hz = value;
       report();
     },
-    (busy) => (tier === "L2" || active === cpu ? 1000 / (busy ? 30 : 12) : 0),
+    (busy) => {
+      if (film && !motion.matches) {
+        if (film === "playing") return 0;
+        // Let the final pose submit immediately, then use the clock's existing
+        // ambient window without extending it or waking a paused preview.
+        if (!busy && !drag && !keys.size) return FILM_WORLD_INTERVAL_MS;
+      }
+      return tier === "L2" || active === cpu ? 1000 / (busy ? 30 : 12) : 0;
+    },
   );
   function invalidate() {
-    if (evicted || disposed) return;
+    if (evicted || disposed || document.hidden) return;
+    nextWorldDraw = 0;
     if (paused) {
-      if ((!motion.matches && hasPendingCameraGlide()) || !draw()) {
-        clock.pause(false);
-        clock.wake();
-      }
+      const studies = readAndPresentFilm();
+      const gliding = !motion.matches && hasPendingCameraGlide();
+      clock.pause(!gliding && draw(studies));
     } else {
       clock.wake();
     }
@@ -951,6 +991,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   function pause(value: boolean) {
     ferryPrevPaused = false;
     paused = value;
+    film = undefined;
+    nextWorldDraw = 0;
     resetKeys();
     if (value && motion.matches) camera.finish();
     clock.pause(value);

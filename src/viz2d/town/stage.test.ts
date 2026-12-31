@@ -421,6 +421,42 @@ it("空闲不超过 8 秒、隐藏和暂停同步取消唯一帧", () => {
     vi.useRealTimers();
   }
 });
+it("画卷播放维持原生时钟，HUD 只统计成功提交的世界帧，暂停归零", () => {
+  let now = 0;
+  let next: FrameRequestCallback | undefined;
+  const hz = vi.fn();
+  const clock = frameClock(
+    (_, timestamp) => {
+      if (timestamp % 100 === 0) return true;
+      return timestamp % 30 === 0 ? "backpressure" : "film";
+    },
+    hz,
+    () => 0,
+    {
+      now: () => now,
+      request: (frame, delay) => {
+        expect(delay).toBe(0);
+        expect(next).toBeUndefined();
+        next = frame;
+        return 1;
+      },
+      cancel: () => {
+        next = undefined;
+      },
+    },
+  );
+  clock.wake();
+  for (now = 10; now <= 1000; now += 10) {
+    const frame = next!;
+    next = undefined;
+    frame(now);
+  }
+  expect(hz.mock.calls).toEqual([[10], [10]]);
+  clock.pause(true);
+  expect(hz).toHaveBeenLastCalledWith(0);
+  expect(next).toBeUndefined();
+  clock.dispose();
+});
 it.each([
   [60, 3],
   [75, 3],

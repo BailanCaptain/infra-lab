@@ -36,11 +36,13 @@ import type { StepStageScript } from "../../sim/town/stagecraft";
 import type { WaypointId } from "../../sim/town/waypoints";
 import { instrumentViews, type Point, parkViews } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
+import { playbackChunk } from "../../viz2d/town/clock";
 import type { FerryRidePose } from "../../viz2d/town/ferry";
 import type { NpcReactionMode } from "../../viz2d/town/npcStations";
 import { guidePoint, instrument, type Probe, probePoint } from "../../viz2d/town/probe";
 import type { TownGuide, TownStage } from "../../viz2d/town/stage";
 
+export const loadCinema = playbackChunk("cinema", () => import("../../viz2d/town/cinema"));
 export type Dock = "contents" | "index" | "details" | "probe" | "experiment";
 export type TourStudy = Study & { readonly actProgress?: number };
 type Playback = { time: number; playing: boolean };
@@ -202,6 +204,12 @@ export class Tour implements TownGuide {
   projection: Projection | null = null;
   onProject: (() => void) | null = null;
   onFilm: ((study?: Study) => void) | null = null;
+  private filmDeadline = 0;
+  // Cover the lazy projector itself as well as the selected drawing chunk.
+  // Check on the existing clock so paused/hidden tabs need no timeout handle.
+  setFilmLoading = (loading: boolean) => {
+    this.filmDeadline = loading && hasFilm(this.state) ? performance.now() + 10000 : 0;
+  };
   toggleWorldMap: (() => void) | undefined;
   interactPier: (() => void) | undefined;
   onPickPavilion: ((id: GuildPavilionId) => void) | undefined;
@@ -296,9 +304,13 @@ export class Tour implements TownGuide {
     if (patch.mode === "walk") this.state.film = false;
     if (old.lesson !== this.state.lesson || old.inputs !== this.state.inputs)
       this.lessonSample = experiment(this.state.lesson, this.state.inputs);
+    if (hasFilm(old) !== hasFilm(this.state)) {
+      this.setFilmLoading(!!this.stage && !this.onFilm);
+    }
     const stopped = (v: TourState) => v.paused || v.panel === "details";
     if (stopped(old) !== stopped(this.state)) this.stage?.pause(stopped(this.state));
     this.publish();
+    this.presentFilm();
     if (redraw) this.stage?.invalidate();
   }
   read = () => studies(this.state, this.lessonSample);
@@ -309,11 +321,15 @@ export class Tour implements TownGuide {
     // the step where the experiment was opened, not the redirected camera.
     return s.trial && live?.branch ? { ...s.trial.origin, branch: live.branch } : live;
   };
+  filmActive = () => hasFilm(this.state) && !this.state.trial;
+  presentFilm = (study?: Study) => {
+    if (!this.onFilm || !hasFilm(this.state)) return;
+    this.onFilm(this.filmStudy(study));
+  };
   project = (view: View, time: number, study?: Study) => {
     this.projection = { view, time, study };
     this.onProject?.();
     for (const place of this.anchors) place(view);
-    this.onFilm?.(this.filmStudy(study));
     const { mode, hover, pin } = this.state;
     const reading = pin ?? hover;
     // Ambient motion has no lesson playhead. Refresh only an open device
@@ -573,7 +589,7 @@ export class Tour implements TownGuide {
         activeNpcId: null,
         trial: null,
       },
-      false,
+      true,
     );
   };
   visit = (chapter: number, play = false, phase?: number) => {
@@ -634,6 +650,12 @@ export class Tour implements TownGuide {
     const u = fraction(opts?.progress ?? 0);
     this.begin(actCenterpieceChapter(safeAct), u * actDurationSec(safeAct), opts?.play ?? true, opts?.film);
   };
+  playFlagship = (act: number) => this.playAct(act, { play: true, film: true, progress: 0 });
+  playChapterFilm = (chapter: number) => {
+    const act = chapterAt(chapter).act;
+    const phase = chapter === actCenterpieceChapter(act) ? 0 : Math.max(0, chapterStep(chapter));
+    this.begin(chapter, phase * shotSeconds, true, true);
+  };
   toggleContinuous = () => this.update({ continuous: !this.state.continuous }, false);
   resume = () => {
     const clamped = !isChapterUnlocked(this.state.progression, this.state.chapter);
@@ -672,12 +694,12 @@ export class Tour implements TownGuide {
   start = (continuous = false) => {
     const s = this.state;
     if (!s.seen.length) {
-      this.playAct(1, { play: true, film: false });
+      this.playFlagship(1);
     } else {
       this.resume();
       if (!isPlaying(this.state)) this.toggle();
     }
-    this.update({ film: false, continuous });
+    this.update({ continuous });
   };
   markActSeen = (act: number) => {
     if (act < 1 || act > 8 || this.state.seen.includes(act)) return;
@@ -772,10 +794,7 @@ export class Tour implements TownGuide {
     else if (this.state.trial) this.compare();
     else if (this.state.mode === "lesson") this.resume();
     else if (this.state.film) this.toggleFilm();
-    else if (this.state.mode === "main") {
-      this.roam();
-      this.stage?.invalidate();
-    }
+    else if (this.state.mode === "main") this.roam();
   };
   private beforeDuel?: (Bookmark & Pick<TourState, "panel" | "pin">) | undefined;
   compare = (test?: Trial, chapterOverride?: number) => {
@@ -838,7 +857,10 @@ export class Tour implements TownGuide {
     const trial = this.state.trial;
     if (trial) this.update({ trial: { ...trial, sync: trial.sync === "ms" ? "token" : "ms" } });
   };
-  dispose = () => {};
+  dispose = () => {
+    this.setFilmLoading(false);
+    this.onFilm = null;
+  };
   openLesson = (lesson: Lesson) => {
     this.ensureStageScripts();
     this.update(
@@ -889,7 +911,14 @@ export class Tour implements TownGuide {
     const s = this.state;
     const c = clockOf(s);
     if ((s.mode === "walk" && !s.trial) || s.paused || s.panel === "details" || !c.playing) return false;
-    if (this.awaitingStageScripts && this.loadingStageScripts && !this.stageScriptsApi) return true;
+    if (this.filmDeadline) {
+      if (performance.now() < this.filmDeadline) return true;
+      this.filmDeadline = 0;
+    }
+    // A late 3D script can catch up on its next submitted frame. The foreground
+    // film already rendered its own first frame and can run independently.
+    if (this.awaitingStageScripts && this.loadingStageScripts && !this.stageScriptsApi && !this.filmActive())
+      return true;
     const end = duration(s);
     const time = Math.min(c.time + dt, end);
     if (time >= end && s.mode === "main" && s.continuous && !s.trial && !s.panel) {

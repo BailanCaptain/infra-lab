@@ -297,7 +297,7 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     );
     expect(rpgOpenOverlayHtml).not.toContain("town-world-labels");
 
-    // 3D-first Single-Act Stage Transport Bar vs optional synced 2D Film Reel
+    // Explicit 3D preview still works independently of the one-click film entry.
     // In sequential mode (Act 1 unlocked), locked Act 5 playAct is blocked and select option is disabled
     tour.playAct(5, { play: true, film: false });
     expect(tour.get().mode).toBe("walk");
@@ -336,6 +336,27 @@ describe("3·2·3 八幕聚落导航、一幕一主动画控制条与反堆叠�
     );
     expect(reelHtml).toContain('data-testid="workshop-theater"');
     expect(reelHtml).toContain('data-testid="collapse-2d-film-btn"');
+  });
+
+  it("主动播放直接展开画卷，仅看 3D 显示随节拍更新的主装置标注", () => {
+    const tour = new Tour();
+    const overlay = () =>
+      renderToStaticMarkup(createElement(StageOverlay, { tour, s: tour.get(), expanded: false }));
+    const film = () => renderToStaticMarkup(createElement(Film, { tour, s: tour.get(), night: false }));
+    tour.playFlagship(1);
+    expect(film()).toContain('data-testid="workshop-theater"');
+    expect(film()).not.toContain('data-testid="stage-transport-bar"');
+    expect(overlay()).not.toContain("stage-beat-callout");
+    tour.toggleFilm();
+    const first = overlay();
+    expect(first).toContain('data-testid="stage-beat-callout"');
+    expect(first).toContain('data-chapter="2"');
+    tour.seek(14);
+    const last = overlay();
+    expect(last).toContain('data-testid="stage-beat-callout"');
+    expect(last.match(/data-beat="([^"]+)"/)?.[1]).not.toBe(first.match(/data-beat="([^"]+)"/)?.[1]);
+    tour.compare("long");
+    expect(overlay()).not.toContain("stage-beat-callout");
   });
 
   it("projects minimap radar clicks and aligns computeMinimapCameraBox onto the 53° orthographic plane", () => {

@@ -10,7 +10,8 @@ import {
   X,
 } from "lucide-react";
 import { lazy, Suspense, useLayoutEffect, useRef } from "react";
-import { actCenterpieceChapter, acts, contrast, trialsAt } from "../../content/town/course";
+import { ACT_FLAGSHIPS } from "../../content/town/actFlagships";
+import { actCenterpieceChapter, actPhaseAt, acts, contrast, trialsAt } from "../../content/town/course";
 import { courtName } from "../../content/town/courts";
 import { GUILD_PAVILION_LORE } from "../../content/town/guildPavilions";
 import {
@@ -25,6 +26,7 @@ import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { plotAt } from "../../sim/town/park";
 import { GUILD_PAVILIONS, type GuildPavilionId, type GuildPavilionNode } from "../../sim/town/pavilions";
 import { isActUnlocked, isChapterCompleted } from "../../sim/town/progression";
+import { formatMathMinus } from "../../sim/town/rpgStation";
 import type { ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import { cos, height, type Point, point, pool, projected, sin, UNIT } from "../../sim/town/world";
 import { type Distance, type View, zooms } from "../../viz2d/town/camera";
@@ -439,6 +441,7 @@ export function StageOverlay({
   onDuelBarHeightChange,
 }: StageOverlayProps) {
   const probeBox = useRef<HTMLDivElement>(null);
+  const calloutRef = useRef<HTMLDivElement>(null);
   const centerpieceRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const pavilionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const overviewRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -455,6 +458,14 @@ export function StageOverlay({
   const study = activeStudies[0];
   const pin = s.pin ?? s.hover;
   const showWorldBadges = s.mode === "walk" && !s.trial && !hasFilm(s) && !s.activeNpcId && !suppressed;
+  const centerpiece =
+    s.mode === "main" && !s.trial && !hasFilm(s) && !suppressed && study
+      ? CENTERPIECE_ANCHORS[study.act - 1]
+      : undefined;
+  const beat =
+    centerpiece && study?.actProgress !== undefined
+      ? ACT_FLAGSHIPS[centerpiece.act].beats[actPhaseAt(centerpiece.act, study.actProgress).beatIndex]
+      : undefined;
   const mainlineAct = !s.progression.freeRoam
     ? (acts.find((a) => a.stops.some((st) => st.num === s.progression.unlockedChapter))?.act ?? 1)
     : -1;
@@ -527,6 +538,23 @@ export function StageOverlay({
           const py = Math.max(128, Math.min(h - 148, p.y));
           probeBox.current.style.transform = `translate3d(${Math.round(px)}px, ${Math.round(py)}px, 0) translateY(-50%)`;
           probeRect = { x0: px - 8, y0: py - 96, x1: px + cardW + 8, y1: py + 96 };
+        }
+      }
+
+      if (centerpiece && calloutRef.current) {
+        const el = calloutRef.current;
+        const pt = screenPoint(centerpiece.point, view);
+        const halfW = Math.min(160, w / 2 - 12);
+        const x = Math.max(halfW + 12, Math.min(w - halfW - 12, pt.x));
+        const y = pt.y - Math.max(12, view.z * UNIT * 0.35);
+        const rect = { x0: x - halfW, x1: x + halfW, y0: y - 54, y1: y };
+        el.hidden =
+          pt.x < 0 ||
+          pt.x > w ||
+          !insideHudSafeZone(rect, w, h) ||
+          (probeRect !== null && overlaps(rect, probeRect));
+        if (!el.hidden) {
+          el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
         }
       }
 
@@ -692,11 +720,25 @@ export function StageOverlay({
     const detach = tour.attach(placeAll);
     if (!showWorldBadges) hideAllWorld();
     return detach;
-  }, [tour, s, pin, showWorldBadges, cameraMode, hoveredNpcId, heroPosition]);
+  }, [tour, s, pin, centerpiece, showWorldBadges, cameraMode, hoveredNpcId, heroPosition]);
   const sealChapter = pin ? `#${String(pin.chapter).padStart(2, "0")} ${courtName(pin.chapter)}` : "";
 
   return (
     <div className="town-stage-overlay" data-testid="stage-overlay">
+      {centerpiece && beat && (
+        <div
+          ref={calloutRef}
+          hidden
+          className="town-stage-beat-callout"
+          data-testid="stage-beat-callout"
+          data-act={centerpiece.act}
+          data-chapter={centerpiece.chapter}
+          data-beat={beat.kind}
+          role="status"
+        >
+          <b>{beat.chip}</b> · {formatMathMinus(beat.kpi.value)}
+        </div>
+      )}
       {showWorldBadges && (
         <section className="town-world-labels" aria-label="场景主装置、书阁与匠人互动铭牌">
           <svg

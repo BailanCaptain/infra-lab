@@ -145,6 +145,21 @@ function createStubHost() {
 
 import { openTown } from "./mount";
 
+function filmGuide() {
+  const study = { act: 1, chapter: 2, phase: 0, progress: 0 };
+  const guide = {
+    advance: vi.fn(() => true),
+    read: vi.fn(() => [{ ...study }]),
+    presentFilm: vi.fn(),
+    filmActive: vi.fn(() => true),
+    project: vi.fn(),
+    probe: vi.fn(),
+    roam: vi.fn(),
+    toggle: vi.fn(),
+  } satisfies TownGuide;
+  return { guide, study };
+}
+
 describe("openTown / mountStage WebGL slot eviction & recovery", () => {
   const origWindow = globalThis.window;
   const origDocument = globalThis.document;
@@ -152,7 +167,8 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
   const origRaf = globalThis.requestAnimationFrame;
   const origCancelRaf = globalThis.cancelAnimationFrame;
 
-  let rafQueue: FrameRequestCallback[] = [];
+  let rafQueue: (FrameRequestCallback & { id: number })[] = [];
+  let reduced = true;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -167,19 +183,25 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     backendMocks.fireContextLostOnDispose = true;
     backendMocks.allowWebglContext = true;
     rafQueue = [];
+    reduced = true;
 
     const winTarget = new EventTarget();
     const docTarget = new EventTarget();
+    let nextId = 0;
     const scheduleRaf = (cb: FrameRequestCallback) => {
-      rafQueue.push(cb);
-      return rafQueue.length;
+      const frame = Object.assign((now: number) => cb(now), { id: ++nextId });
+      rafQueue.push(frame);
+      return frame.id;
+    };
+    const cancelRaf = (id: number) => {
+      rafQueue = rafQueue.filter((f) => f.id !== id);
     };
     Object.defineProperty(globalThis, "window", {
       configurable: true,
       value: Object.assign(winTarget, {
-        matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+        matchMedia: () => Object.assign(new EventTarget(), { matches: reduced }),
         requestAnimationFrame: scheduleRaf,
-        cancelAnimationFrame: () => {},
+        cancelAnimationFrame: cancelRaf,
         setTimeout: globalThis.setTimeout.bind(globalThis),
         clearTimeout: globalThis.clearTimeout.bind(globalThis),
       }),
@@ -206,11 +228,12 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
     });
     Object.defineProperty(globalThis, "cancelAnimationFrame", {
       configurable: true,
-      value: () => {},
+      value: cancelRaf,
     });
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     Object.defineProperty(globalThis, "window", { configurable: true, value: origWindow });
     Object.defineProperty(globalThis, "document", { configurable: true, value: origDocument });
     Object.defineProperty(globalThis, "ResizeObserver", {
@@ -225,6 +248,195 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
       configurable: true,
       value: origCancelRaf,
     });
+  });
+
+  it("presents all 164 film ticks under L2 backpressure and projects only the latest submitted study", () => {
+    reduced = false;
+    fuseMocks.tier = "L2";
+    backendMocks.ready = false;
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const { guide, study } = filmGuide();
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    const timer = vi.spyOn(window, "setTimeout");
+    try {
+      for (let i = 0; i < 164; i++) {
+        expect(rafQueue).toHaveLength(1);
+        study.progress = i / 164;
+        now.mockReturnValue((i * 1000) / 164);
+        rafQueue.shift()!(performance.now());
+      }
+      expect(guide.advance).toHaveBeenCalledTimes(164);
+      expect(guide.read).toHaveBeenCalledTimes(164);
+      expect(guide.presentFilm).toHaveBeenCalledTimes(164);
+      expect(guide.presentFilm).toHaveBeenLastCalledWith(study);
+      expect(timer).not.toHaveBeenCalled();
+      expect(backendMocks.draw).not.toHaveBeenCalled();
+      expect(guide.project).not.toHaveBeenCalled();
+
+      backendMocks.ready = true;
+      study.phase++;
+      study.progress = 0;
+      now.mockReturnValue(1000);
+      rafQueue.shift()!(performance.now());
+      const latest = guide.presentFilm.mock.lastCall?.[0];
+      expect(latest).toEqual(study);
+      expect(guide.read).toHaveBeenCalledTimes(165);
+      expect(backendMocks.draw).toHaveBeenCalledOnce();
+      expect(backendMocks.draw.mock.lastCall?.[0].study).toBe(latest);
+      expect(guide.project).toHaveBeenCalledOnce();
+      expect(guide.project.mock.lastCall?.[2]).toBe(latest);
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("paces a settled world independently and immediately submits transitions and camera motion", () => {
+    reduced = false;
+    const { guide, study } = filmGuide();
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    try {
+      for (let i = 0; i < 164; i++) rafQueue.shift()!((i * 1000) / 164);
+      expect(guide.presentFilm).toHaveBeenCalledTimes(164);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(24);
+      expect(guide.project).toHaveBeenCalledTimes(24);
+
+      study.phase++;
+      rafQueue.shift()!(1000);
+      study.chapter++;
+      rafQueue.shift()!(1006);
+      stage.setNight(true);
+      rafQueue.shift()!(1012);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(27);
+      expect(backendMocks.draw.mock.lastCall?.[0].night).toBe(true);
+      rafQueue.shift()!(1018);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(27);
+      guide.filmActive.mockReturnValue(false);
+      rafQueue.shift()!(1024);
+      rafQueue.shift()!(1030);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(29);
+      guide.filmActive.mockReturnValue(true);
+      rafQueue.shift()!(1036);
+      stage.select("focus");
+      rafQueue.shift()!(1042);
+      rafQueue.shift()!(1048);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(32);
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("repaints a paused seek and theme immediately, suspends while hidden and retires after recovery", () => {
+    reduced = false;
+    const { guide, study } = filmGuide();
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    try {
+      rafQueue.shift()!(0);
+      stage.pause(true);
+      expect(rafQueue).toHaveLength(0);
+      backendMocks.ready = false;
+      study.progress = 0.7;
+      stage.invalidate();
+      expect(guide.presentFilm).toHaveBeenLastCalledWith(study);
+      study.progress = 0.2;
+      stage.setNight(true);
+      expect(guide.presentFilm).toHaveBeenLastCalledWith(study);
+      expect(guide.project).toHaveBeenCalledOnce();
+      expect(rafQueue).toHaveLength(1);
+      Object.assign(document, { hidden: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(rafQueue).toHaveLength(0);
+      guide.presentFilm.mockClear();
+      stage.invalidate();
+      expect(guide.presentFilm).not.toHaveBeenCalled();
+      backendMocks.ready = true;
+      Object.assign(document, { hidden: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(guide.advance).toHaveBeenCalledOnce();
+      expect(guide.project).toHaveBeenCalledTimes(2);
+      expect(backendMocks.draw.mock.lastCall?.[0]).toMatchObject({ night: true, study });
+      expect(rafQueue).toHaveLength(0);
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("runs a playing CPU film at native cadence and leaves no callbacks on pause", async () => {
+    reduced = false;
+    fuseMocks.tier = "L3";
+    const { guide } = filmGuide();
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    try {
+      await vi.waitFor(() => expect(backendMocks.cpuCount).toBe(1));
+      const timer = vi.spyOn(window, "setTimeout");
+      const now = vi.spyOn(performance, "now");
+      for (let i = 0; i < 8; i++) {
+        now.mockReturnValue(i * 6);
+        rafQueue.shift()!(performance.now());
+      }
+      expect(guide.presentFilm).toHaveBeenCalledTimes(8);
+      expect(backendMocks.cpuDraws).toBe(2);
+      stage.pause(true);
+      expect(rafQueue).toHaveLength(0);
+      expect(timer).not.toHaveBeenCalled();
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("draws the final pose immediately, then paces the ambient preview until hidden or paused", () => {
+    reduced = false;
+    const { guide, study } = filmGuide();
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    try {
+      const timer = vi.spyOn(window, "setTimeout");
+      const cancel = vi.spyOn(window, "clearTimeout");
+      rafQueue.shift()!(0);
+      guide.advance.mockReturnValue(false);
+      study.progress = 1;
+      now.mockReturnValue(6);
+      rafQueue.shift()!(6);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(2);
+      expect(backendMocks.draw.mock.lastCall?.[0].study).toEqual(study);
+      expect(rafQueue).toHaveLength(0);
+      expect(timer).toHaveBeenCalledWith(expect.any(Function), 41);
+      Object.assign(document, { hidden: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(cancel).toHaveBeenCalledWith(Number(timer.mock.results[0]!.value));
+      Object.assign(document, { hidden: false });
+      document.dispatchEvent(new Event("visibilitychange"));
+      now.mockReturnValue(100);
+      rafQueue.shift()!(100);
+      expect(timer).toHaveBeenCalledTimes(2);
+      stage.pause(true);
+      expect(cancel).toHaveBeenCalledWith(Number(timer.mock.results[1]!.value));
+      expect(rafQueue).toHaveLength(0);
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("forwards a change to fitBottom alone and sleeps after reduced-motion previews", () => {
+    fuseMocks.tier = "L2";
+    const { guide } = filmGuide();
+    guide.advance.mockReturnValue(false);
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {}, guide);
+    try {
+      const timer = vi.spyOn(window, "setTimeout");
+      const { x, y, w, h, z } = stage.getView();
+      stage.frameEnclave({ center: { x: x + w / (2 * z), y: y + h / (2 * z) }, spanZ: 22 });
+      stage.setSafeInsets({ bottom: 430, fitBottom: 112 });
+      rafQueue.shift()!(0);
+      const compact = stage.getView();
+      expect(rafQueue).toHaveLength(0);
+      stage.setSafeInsets({ bottom: 430 });
+      rafQueue.shift()!(6);
+      expect(stage.getView().z).toBeLessThan(compact.z);
+      expect(rafQueue).toHaveLength(0);
+      expect(timer).not.toHaveBeenCalled();
+    } finally {
+      stage.dispose();
+    }
   });
 
   it("advances at every tick under backpressure and submits only the latest L0 view", () => {
