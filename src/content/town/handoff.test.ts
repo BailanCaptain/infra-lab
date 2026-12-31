@@ -30,7 +30,16 @@ describe("溪谷工坊实践入口", () => {
         expect(label, site.id).toBe(labels[params.stage!]);
         expect(params.version, site.id).toBe(wikiTargetVersion(site.id));
         expect(getCatalogModel(params.preset!), site.id).toBeDefined();
-        expect(sitePracticeDestination(site).href).toBe(`${workshopLink(site)}&stage=${params.stage}`);
+        const expected = new URLSearchParams(workshopLink(site).split("?")[1]);
+        expect(expected.get("card"), site.id).toBe("a2-64g");
+        if (params.stage !== "deploy") expected.set("card", "a3-die64g");
+        if (site.id === "dyntra-lb") expected.set("connector", "MooncakeConnectorV1");
+        if (site.id === "one-request") {
+          expected.set("load.input", "4");
+          expected.set("load.output", "16");
+          expected.set("load.concurrency", "1");
+        }
+        expect(sitePracticeDestination(site).href, site.id).toBe(`#/tools?${expected}&stage=${params.stage}`);
       } else if (path === "#/hardware") {
         expect(label, site.id).toBe("3D 硬件拆解");
         expect(params.vendor).toBe("ascend");
@@ -95,6 +104,7 @@ describe("溪谷工坊实践入口", () => {
       [binding.A2]: "glm-5-3-flash",
       "deepseek-v4-1-flash": "deepseek-v4-1-flash",
       "engram-conditional-memory": "deepseek-v4-1-flash",
+      [binding.V29]: "deepseek-v4-1-flash",
       "multimodal-inference": "qwen3-vl-8b-instruct",
     })) {
       expect(practice(siteAt(id)!).params, id).toMatchObject({ catalog: "1", id: preset });
@@ -127,6 +137,16 @@ describe("溪谷工坊实践入口", () => {
       connector: "MooncakeLayerwiseConnector",
     });
     expect(practice(siteAt("mooncake-connector")!).params.connector).toBe("MooncakeConnectorV1");
+    const dyntra = siteAt("dyntra-lb")!;
+    expect(workshopLink(dyntra)).toContain("connector=MooncakeLayerwiseConnector");
+    expect(practice(dyntra).params).toMatchObject({
+      stage: "live",
+      topology: "pd",
+      connector: "MooncakeConnectorV1",
+      card: "a3-die64g",
+    });
+    const mixed = workshopLink(dyntra, undefined, { topology: "mixed" });
+    expect(mixed).not.toMatch(/topology=pd|connector=|pCount=|dCount=/);
     for (const id of ["netloader-guide", "rfork-transfer", binding.V34]) {
       expect(practice(siteAt(id)!).params.topology, id).toBeUndefined();
     }
@@ -145,6 +165,7 @@ describe("溪谷工坊实践入口", () => {
     expect(lesson("benchmark")).toMatchObject({
       stage: "perf",
       "wb.axis": "open",
+      "wb.x": "3",
       "load.qps": "3",
       "load.concurrency": "4",
     });
@@ -152,7 +173,7 @@ describe("溪谷工坊实践入口", () => {
       key: "benchmark",
       inputs: { ...inputs, benchmark: { ...inputs.benchmark, closed: true } },
     }).params;
-    expect(closed).toMatchObject({ stage: "perf", "wb.axis": "closed" });
+    expect(closed).toMatchObject({ stage: "perf", "wb.axis": "closed", "wb.x": "4" });
     expect(closed["load.qps"]).toBeUndefined();
   });
 });

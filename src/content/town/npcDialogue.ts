@@ -1,4 +1,5 @@
 import type { ActId } from "../../sim/town/districts";
+import { w8a8OpsUs, w8a8TotalUs } from "../../viz2d/town/operatorSample";
 import { anchorById, type GameAliasId, type NpcInsight, type NpcStationDef } from "./npcAnchors";
 
 // Keep scene metadata in the cold-start catalogue. Only the cards load this text.
@@ -474,7 +475,7 @@ export const NPC_STATIONS: readonly NpcStationDef[] = [
     relatedWikiIds: ["continuous-batching", "vllm-scheduler", "speculative-decoding"],
     greeting: "汪！小柴前脚还没落地，后脚已经准备迈下一步了。",
     takeaway:
-      "异步调度让 CPU 在 NPU 算第 k 步时，先为第 k + 1 步预留输出位置。实际词元由设备端补齐，下一步前向仍要等它就位。",
+      "普通解码每步生成 1 个词元。NPU 还在算第 k 步时，CPU 已排好第 k + 1 步，两步各记 1 个输出占位。下一步前向仍要等设备填入真实词元。",
     comparisonLabel: "巡桥犬小柴",
     comparisons: [
       {
@@ -488,9 +489,9 @@ export const NPC_STATIONS: readonly NpcStationDef[] = [
         detail: "理想重叠下，只多出开头排程和最后收尾各 1 拍。",
       },
       {
-        label: "结果回传",
-        value: "1 个占位 → 0 个",
-        detail: "本步的词元交回调度器，对应的占位就能销掉。",
+        label: "第 k 步回传",
+        value: "2 个占位 → 1 个",
+        detail: "调度器只销掉第 k 步的占位，第 k + 1 步的结果还在路上。",
       },
     ],
     formulaMono: "第 k 步计算 ∥ 第 k + 1 步排程",
@@ -598,8 +599,7 @@ export const NPC_STATIONS: readonly NpcStationDef[] = [
       "tensor-layout",
     ],
     greeting: "锤子还在打眼前这块铜，吊斗就能把下一块送到旁边。",
-    takeaway:
-      "双缓冲让搬运和计算重叠。另看工坊的 W8A8 算例，QuantBatchMatmulV3 用 195.61μs，加上归一化和动态量化，三项耗时合计 292.44μs。",
+    takeaway: `双缓冲让搬运和计算重叠。单卡 910B3 的 W8A8 算子实测（v0.30.0）中，QuantBatchMatmulV3 用时 ${w8a8OpsUs[2].toFixed(2)} μs。加上归一化和动态量化，按原始精度求和后约为 ${w8a8TotalUs.toFixed(2)} μs。`,
     comparisonLabel: "片上空间与搬运时序",
     comparisons: [
       {

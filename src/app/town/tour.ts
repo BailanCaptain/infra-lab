@@ -416,7 +416,7 @@ export class Tour implements TownGuide {
     const lessonLocked = s.mode === "lesson" && !isActUnlocked(next, chapterAt(lessonSites[s.lesson]).act);
     const npcAnchor = s.activeNpcId ? anchorById(s.activeNpcId) : undefined;
     const npcLocked = Boolean(npcAnchor && !isActUnlocked(next, npcAnchor.act));
-    const pinLocked = Boolean(s.pin && !isActUnlocked(next, chapterAt(s.pin.chapter).act));
+    const pinLocked = Boolean(s.pin && !isChapterUnlocked(next, s.pin.chapter));
     const hoverLocked = Boolean(s.hover && !isActUnlocked(next, chapterAt(s.hover.chapter).act));
 
     if (chapterLocked) {
@@ -690,12 +690,13 @@ export class Tour implements TownGuide {
   toggleFilm = () => {
     if (canToggleFilm(this.state)) this.update({ film: !this.state.film });
   };
+  private canOpenJournal(chapter: number) {
+    if (isChapterUnlocked(this.state.progression, chapter)) return true;
+    this.onLockedBoundary?.(chapterAt(chapter).act);
+    return false;
+  }
   showBuilding = (chapter: number) => {
-    const act = chapterAt(chapter).act;
-    if (!isActUnlocked(this.state.progression, act)) {
-      this.onLockedBoundary?.(act);
-      return;
-    }
+    if (!this.canOpenJournal(chapter)) return;
     this.roam();
     this.update({ panel: "probe", pin: mainSite(chapter).probe, hover: null });
   };
@@ -731,6 +732,7 @@ export class Tour implements TownGuide {
       return;
     }
     if (target) {
+      if (!this.canOpenJournal(target.chapter)) return;
       this.update({ panel: "probe", pin: target, hover: null, activeNpcId: null }, false);
       if (target.kind === "anchor") this.stage?.select("focus", target.position);
       else this.aimInstrument(target.chapter);

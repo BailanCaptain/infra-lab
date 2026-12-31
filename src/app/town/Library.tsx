@@ -223,7 +223,11 @@ export function Transfer({
   const { href, label } = sitePracticeDestination(
     site,
     intent
-      ? { version: intent.targetVersion, ...(intent.presetId ? { preset: intent.presetId } : {}) }
+      ? {
+          version: intent.targetVersion,
+          ...(intent.presetId ? { preset: intent.presetId } : {}),
+          ...(intent.anchor ? { anchor: intent.anchor } : {}),
+        }
       : undefined,
     lesson,
   );

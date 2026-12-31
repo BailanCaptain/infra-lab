@@ -1,5 +1,5 @@
 import { ArrowUpRight, BookOpen, Check, Library, Lightbulb, Play, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { mainSite, siteAt } from "../../content/town/catalogue";
 import { chapterAt } from "../../content/town/course";
@@ -77,6 +77,7 @@ export function RpgDialogueHud({
   const pageTitleById = useMemo(() => new Map(pages.map((p) => [p.id, pageDisplayTitle(p)])), [pages]);
   const cardRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const comparisonId = useId();
   const cardHeightRef = useRef<number | undefined>(undefined);
   const lastViewRef = useRef<View | null>(null);
   const lastAnchorPosRef = useRef("");
@@ -219,9 +220,12 @@ export function RpgDialogueHud({
           </h2>
           <p>{station.takeaway}</p>
         </div>
+        <h3 className="town-rpg-speech" id={comparisonId}>
+          {station.comparisonLabel}
+        </h3>
         <dl
           className="town-rpg-ledger"
-          aria-label={station.comparisonLabel}
+          aria-labelledby={comparisonId}
           data-columns={rows.length === 2 ? 2 : 1}
         >
           {rows.map(({ label, value, detail }) => (

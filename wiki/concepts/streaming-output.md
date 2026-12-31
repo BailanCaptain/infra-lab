@@ -150,8 +150,8 @@ file: streaming-output-intuition
 | --- | --- |
 | **`TTFB`**（首字节时延） | 客户端收到 `200 text/event-stream` 响应头或首个 `: keep-alive` 注释保活帧即停表——此时 Prefill 往往尚未算完，**绝不能拿 `TTFB` 或保活注释当首词产出** |
 | **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | 起表在 `API Server` 收到请求（晚于客户端 `TTFB` 起表），停表取整批引擎输出抵达前端时打下的 `iteration_timestamp`（随后传入 `_update_stats_from_output` 记账）——因此同批前面请求的反分词耗时不计入后面请求，且**严格早于 `detokenizer.update`、停止串扣字、解析器缓冲与 SSE 序列化** |
-| **压测客户端 `TTFT`** | 客户端发出请求后收到首个带非空 `choices` 的 SSE `data:` 片段即停表（如 `vllm bench serve` 对 `/v1/chat/completions` 跳过 `:` 保活注释后，即便首帧仅声明 `role`、正文为空也会触发停表），在服务端 `TTFT` 之外已包含请求上行、响应下行、增量反分词与 SSE 打包耗时 |
-| **`TTFC` / `TTFVT`**（首可见字符） | 客户端发出请求至屏幕真正渲染出第 1 个非空可见字符：与客户端 `TTFT` 共享客户端起表与收发网络链路（不重复加 RTT），额外耗时落在跳过仅声明 `role` 的空首帧、等齐 UTF-8 多字节、越过停止串扣字、等待后续非空帧下行与前端渲染（客户端同一起表时钟下严格满足 `TTFB ≤ 客户端 TTFT ≤ TTFC/TTFVT ≤ TTFA`） |
+| **压测客户端 `TTFT`** | `vllm bench serve` 压测 `/v1/chat/completions` 时，从发出请求计到首个有效输出片段，包含请求上行、增量反分词、SSE 打包和响应下行。它跳过保活注释和只有 `role="assistant"`、`content=""` 的首帧。本例遇到首段非空 `content`「推理」才停表。若先收到非空思考文本 `reasoning`，则在那一帧停表 |
+| **`TTFC` / `TTFVT`**（首可见字符） | 客户端发出请求至屏幕渲染出第 1 个非空可见字符。如果首个有效片段没有可见文字，客户端还要等后续片段送来完整的 UTF-8 字符或停止串暂扣的文字，再由页面渲染。同一起点下不重复加网络往返时间，`TTFB ≤ 客户端 TTFT ≤ TTFC/TTFVT ≤ TTFA` |
 | **`TTFA`**（首答案时延） | 面向 `Qwen3` 等思考模型：跳过 `<think>...</think>` 思考过程，屏幕出现第 1 个正式回答可见字 |
 | **`ITL` 与 `TPOT`** | **`ITL`**（词间间隔）量相邻两次输出事件的时间差；**`TPOT`**（单输出词平均耗时）量首词到末词均摊到每个后续输出词的耗时（前端积压并帧或投机多词交付时，SSE 片段间隔不等于单 token 步时） |
 
@@ -220,6 +220,8 @@ data: {"choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}]}
 
 data: [DONE]
 ```
+
+第一帧虽然有 `choices`，却只声明角色。只记首个 SSE 数据帧、不检查文本是否非空的基础 HTTP 计时器会在这里停表。`vllm bench serve` 的 Chat 分支会等到第二帧。第三帧也有 `content=""`，但它不带 `role`，可能对应已生成的词元，因此计入输出片段。工具和函数调用增量也会计入，详见[推理测量基准](inference-benchmarking.md)。
 
 ### 前端跟不上时：几步的文字并成一段
 
@@ -294,6 +296,7 @@ HTTP `/v1/chat/completions` 与 `/v1/completions` 通过顶层 `stream` 切换 S
 
 ### 源码位置
 
+- **Chat 压测计时**。[`async_request_openai_chat_completions`](https://github.com/vllm-project/vllm/blob/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca/vllm/benchmarks/lib/endpoint_request_func.py#L398-L514) 用 `_choice_has_streamed_output(choices[0])` 判断是否计入输出。首个有效片段确定 TTFT，后续有效片段用于计算间隔。
 - **引擎判停打包与前端输出总链路（`v0.34.0`）**：`Scheduler.update_from_output` 逐枚追加判停并仅在有新 token 或结束时打包结果[C3]；`AsyncLLM._run_output_handler` 与 `generate` 驱动分片让出（默认 `128`）与断连中止[C4]；整批输出抵达时记录 `iteration_timestamp`，`OutputProcessor.process_outputs` 先将该时间戳传入 `_update_stats_from_output` 结算服务端 `TTFT`、再调 `detokenizer.update` 并入 `RequestOutputCollector` 单槽收集器[C7]。
 - **增量反分词、SSE 拼帧与思考/工具解析**：`IncrementalDetokenizer` / `FastIncrementalDetokenizer` 与 `check_stop_strings` 实现 UTF-8 缓冲、扣字与最先完成停止串选取[C9]；`chat_completion_stream_generator_raw` 先产生原始增量，`chat_completion_stream_generator`、`with_sse_keep_alive` 与 `abstract_parser` 负责角色首帧、用量帧、`[DONE]` 及 `include_reasoning` 过滤与 `reasoning_ended` 传递[C19][C20][C29][C31]；DeepSeek Recipe 编号/文本流边界见官方文档[S1][S2]。
 - **算例口径与待核项**：`200 ms + 199 × 30 ms` 与 `stop = ["###"]` 四步扣字表为教学推演[A][D]；高并发单前端反分词与不同 `--stream-interval` 下的端到端 CPU/TTFT 实测曲线仍待真机采集[I]。
