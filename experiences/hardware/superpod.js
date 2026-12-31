@@ -102,12 +102,12 @@ export function buildSuperpod(spec, resources, selected = null) {
       const frames = [];
       for (const slot of this.device.slots) {
         const cy = slotCenter(spec, slot);
-        const z = faceDepth(spec) + 32;
-        const w = slot.part === "lingqu" ? 481 : 531;
-        const h = slot.size * spec.pitch - 5;
+        const z = faceDepth(spec) + 18;
+        const w = slot.part === "lingqu" ? 482 : 532;
+        const h = slot.size * spec.pitch - 4;
         for (const side of [-1, 1]) {
-          frames.push([side * w / 2, cy, z, 8, h, 5]);
-          frames.push([0, cy + side * h / 2, z, w + 8, 5, 5]);
+          frames.push([side * w / 2, cy, z, 4.2, h, 3.2]);
+          frames.push([0, cy + side * h / 2, z, w + 4.2, 3.6, 3.2]);
         }
       }
       addInstancedBoxes(highlights, resources.deployMats.weight, frames, resources.unitBox);

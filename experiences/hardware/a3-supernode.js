@@ -102,8 +102,8 @@ export function buildA3Supernode(server, rack, resources, previous) {
   const blanks = layout.row.filter(r => r.type === "compute").flatMap(r =>
     fillers.map(([x,...rest]) => [r.x / 100 + x, ...rest]));
   addInstancedBoxes(root, resources.rackMats.dark, blanks, resources.unitBox);
-  const {unitBox,deployMats} = resources;
-  const {weight,dpArc} = deployMats;
+  const {unitBox,deployPortGeo,deployMats} = resources;
+  const {weight,fabricArc,fabricPort} = deployMats;
   const front = depth/2;
   const pickMat = new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
   const nodeMesh = addInstancedBoxes(root,pickMat,
@@ -196,14 +196,15 @@ export function buildA3Supernode(server, rack, resources, previous) {
       const frames=[];
       const outline=(x,y,z,w,h)=>{
         for(const side of [-1,1]){
-          frames.push([x+side*w/2,y,z,.142,h+.14,.116]);
-          frames.push([x,y+side*h/2,z,w,.14,.116]);
+          frames.push([x+side*w/2,y,z,.068,h+.068,.052]);
+          frames.push([x,y+side*h/2,z,w,.068,.052]);
         }
       };
-      outline(n.x,n.y+height/2,n.z+front+.2,4.78,height);
-      for(const sw of switches.slice(plane*8,plane*8+8))outline(sw.x,sw.y,sw.z+3.12,4.56,.93);
+      outline(n.x,n.y+height/2,n.z+front+.12,4.78,height);
+      for(const sw of switches.slice(plane*8,plane*8+8))outline(sw.x,sw.y,sw.z+3.08,4.56,.90);
       addInstancedBoxes(highlights,weight,frames,unitBox);
       const sign=node<24?1:-1;
+      const portPositions=[];
       for(const [i,{start,end}] of layout.links(node,plane).entries()){
         const lane=i-3.5;
         const z=n.z+front+1.15+i*.09;
@@ -216,9 +217,22 @@ export function buildA3Supernode(server, rack, resources, previous) {
           new THREE.Vector3(farX,y,z), new THREE.Vector3(farX,end.y,z),
           end.clone().add(new THREE.Vector3(0,0,.6)), end,
         ]);
-        const wire=new THREE.Mesh(new THREE.TubeGeometry(curve,64,.058,6,false),dpArc);
+        const wire=new THREE.Mesh(new THREE.TubeGeometry(curve,64,.036,8,false),fabricArc);
         wire.userData.ownGeo=true;
         highlights.add(wire);
+        portPositions.push(start,end);
+      }
+      if(portPositions.length){
+        const portDots=new THREE.InstancedMesh(deployPortGeo,fabricPort,portPositions.length);
+        const m=new THREE.Matrix4();
+        const s=new THREE.Vector3(2.35,2.35,2.35);
+        const q=new THREE.Quaternion();
+        portPositions.forEach((pt,idx)=>{
+          m.compose(pt,q,s);
+          portDots.setMatrixAt(idx,m);
+        });
+        portDots.instanceMatrix.needsUpdate=true;
+        highlights.add(portDots);
       }
     },
   };
@@ -281,11 +295,11 @@ export function buildA3Cabinet(server, rack, resources, previous, selected) {
       this.device = this.devices[index];
       this.node = first+index;
       const p = positions[index];
-      const z = rack.userData.mountZ+.21;
+      const z = rack.userData.mountZ+.14;
       const edges=[];
       for (const sign of [-1,1]) {
-        edges.push([sign*2.395,p.y+height/2,z,.085,height,.045]);
-        edges.push([0,p.y+(sign+1)*height/2,z,4.84,.065,.045]);
+        edges.push([sign*2.395,p.y+height/2,z,.048,height,.032]);
+        edges.push([0,p.y+(sign+1)*height/2,z,4.82,.044,.032]);
       }
       disposeGroup(marker);
       addInstancedBoxes(marker,resources.deployMats.weight,edges,resources.unitBox);

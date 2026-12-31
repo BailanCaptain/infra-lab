@@ -523,21 +523,75 @@ export function createHardwareStageRuntime(ctx){
  const _boxCenter=new THREE.Vector3();
  const _boxSize=new THREE.Vector3();
 
- // Lightweight reusable 3D hover frame (12 edges + subtle tint volume) that
- // snaps to any hovered rack, cabinet, blade, part, module, or silicon region
- // without cloning materials or keeping RAF alive when stationary.
- const hoverBoxEdgesGeo=new THREE.EdgesGeometry(ctx.resources.unitBox);
- const hoverBoxLines=new THREE.LineSegments(hoverBoxEdgesGeo,ctx.resources.hoverLineMat);
- const hoverBoxFill=new THREE.Mesh(ctx.resources.unitBox,ctx.resources.hoverFillMat);
- hoverBoxLines.renderOrder=8;
- hoverBoxFill.renderOrder=7;
+ // Silicon Monograph Architectural 8-Corner Reticle (24 crisp corner-bracket segments)
+ // + subtle base datum plinth hairline (4 segments), zero opaque/fog fill volume.
+ // Vertices are written in true local physical dimensions (sx, sy, sz) so thin 1OU
+ // blades and tall 44OU cabinets both display balanced, distortion-free L-brackets.
+ const hoverReticlePositions=new Float32Array(8*3*2*3);
+ const hoverReticleGeo=new THREE.BufferGeometry();
+ hoverReticleGeo.setAttribute('position',new THREE.BufferAttribute(hoverReticlePositions,3));
+ const hoverReticleLines=new THREE.LineSegments(hoverReticleGeo,ctx.resources.hoverLineMat);
+ hoverReticleLines.renderOrder=8;
+ hoverReticleLines.frustumCulled=false;
+
+ const hoverPlinthPositions=new Float32Array(4*2*3);
+ const hoverPlinthGeo=new THREE.BufferGeometry();
+ hoverPlinthGeo.setAttribute('position',new THREE.BufferAttribute(hoverPlinthPositions,3));
+ const hoverPlinthLines=new THREE.LineSegments(hoverPlinthGeo,ctx.resources.hoverPlinthMat);
+ hoverPlinthLines.renderOrder=7;
+ hoverPlinthLines.frustumCulled=false;
+
  const hoverBoxGroup=new THREE.Group();
- hoverBoxGroup.name='monograph-hover-outline';
+ hoverBoxGroup.name='monograph-hover-reticle';
  hoverBoxGroup.visible=false;
  hoverBoxGroup.matrixAutoUpdate=false;
- hoverBoxGroup.add(hoverBoxFill,hoverBoxLines);
+ hoverBoxGroup.add(hoverPlinthLines,hoverReticleLines);
  scene.add(hoverBoxGroup);
  let lastHoverKey='';
+ const _hoverPos=new THREE.Vector3();
+ const _hoverQuat=new THREE.Quaternion();
+ const _hoverUnitScale=new THREE.Vector3(1,1,1);
+
+ function writeReticleGeometry(sx,sy,sz){
+  const minDim=Math.min(sx,sy,sz);
+  const pad=minDim*.014;
+  const hx=sx/2+pad,hy=sy/2+pad,hz=sz/2+pad;
+  // Balanced physical arm lengths: equal 3-axis arms on regular boxes,
+  // graceful caliper arms on ultra-thin 1OU blades so brackets never crush or vanish.
+  const baseArm=minDim*.25;
+  const ax=Math.min(sx*.26,Math.max(baseArm,Math.min(sx*.14,minDim*1.85)));
+  const ay=Math.min(sy*.36,Math.max(baseArm,sy*.26));
+  const az=Math.min(sz*.26,Math.max(baseArm,Math.min(sz*.14,minDim*1.85)));
+  let o=0;
+  const seg=(x0,y0,z0,x1,y1,z1)=>{
+   hoverReticlePositions[o++]=x0;hoverReticlePositions[o++]=y0;hoverReticlePositions[o++]=z0;
+   hoverReticlePositions[o++]=x1;hoverReticlePositions[o++]=y1;hoverReticlePositions[o++]=z1;
+  };
+  for(const dx of [-1,1]){
+   for(const dy of [-1,1]){
+    for(const dz of [-1,1]){
+     const x=dx*hx,y=dy*hy,z=dz*hz;
+     seg(x,y,z,x-dx*ax,y,z);
+     seg(x,y,z,x,y-dy*ay,z);
+     seg(x,y,z,x,y,z-dz*az);
+    }
+   }
+  }
+  hoverReticleGeo.attributes.position.needsUpdate=true;
+  hoverReticleGeo.computeBoundingSphere();
+
+  let p=0;
+  const pSeg=(x0,z0,x1,z1)=>{
+   hoverPlinthPositions[p++]=x0;hoverPlinthPositions[p++]=-hy;hoverPlinthPositions[p++]=z0;
+   hoverPlinthPositions[p++]=x1;hoverPlinthPositions[p++]=-hy;hoverPlinthPositions[p++]=z1;
+  };
+  pSeg(-hx,-hz,hx,-hz);
+  pSeg(hx,-hz,hx,hz);
+  pSeg(hx,hz,-hx,hz);
+  pSeg(-hx,hz,-hx,-hz);
+  hoverPlinthGeo.attributes.position.needsUpdate=true;
+  hoverPlinthGeo.computeBoundingSphere();
+ }
 
  function setHoverBox(spec){
   if(!spec){
@@ -559,13 +613,13 @@ export function createHardwareStageRuntime(ctx){
   anchor?.updateWorldMatrix?.(true,false);
   const key=`${anchor?.uuid||'w'}:${cx.toFixed(3)},${cy.toFixed(3)},${cz.toFixed(3)}:${sx.toFixed(3)},${sy.toFixed(3)},${sz.toFixed(3)}`;
   const changed=!hoverBoxGroup.visible||key!==lastHoverKey;
+  if(changed){
+   writeReticleGeometry(sx,sy,sz);
+  }
   lastHoverKey=key;
   hoverBoxGroup.visible=true;
-  hoverBoxGroup.matrix.compose(
-   new THREE.Vector3(cx,cy,cz),
-   new THREE.Quaternion(),
-   new THREE.Vector3(sx,sy,sz)
-  );
+  _hoverPos.set(cx,cy,cz);
+  hoverBoxGroup.matrix.compose(_hoverPos,_hoverQuat,_hoverUnitScale);
   if(anchor)hoverBoxGroup.matrix.premultiply(anchor.matrixWorld);
   hoverBoxGroup.matrixWorld.copy(hoverBoxGroup.matrix);
   hoverBoxGroup.matrixWorldNeedsUpdate=false;
@@ -986,7 +1040,8 @@ export function createHardwareStageRuntime(ctx){
   ground.material?.dispose();
   groundUmbra.geometry?.dispose();
   groundUmbra.material?.dispose();
-  hoverBoxEdgesGeo.dispose();
+  hoverReticleGeo.dispose();
+  hoverPlinthGeo.dispose();
   plinth.geometry?.dispose();
   plinth.material?.dispose();
   stage.dispose({forceContextLoss:true});

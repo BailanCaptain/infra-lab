@@ -286,7 +286,7 @@ export function createFocusLabels(ctx, follow) {
     camera.updateMatrixWorld();
     subject.updateWorldMatrix(true,true);
     const projected = [[],[]];
-    let lastCrown = -Infinity;
+    const placedCrowns = [];
     for (const [i,label] of labels.entries()) {
       const item = rows[i];
       let visible = false;
@@ -308,35 +308,55 @@ export function createFocusLabels(ctx, follow) {
             ? hit?.object === item.object && hit.instanceId === item.instanceId
             : node === item.anchor && (!item.plate || hit.object.material.name.includes("Copper"));
           if (item.crown) {
-            const tx = Math.min(w-68,Math.max(68,x));
-            visible = Math.abs(tx-lastCrown)>116 && y>top+46 && (!item.roof || camera.position.z>0);
+            const crownAction = item.jump && (ctx.drill || ctx.rootEl.dataset.pod || item.jump.always) ? item.jump : null;
+            let textChanged = false;
+            if (Boolean(crownAction) !== Boolean(label.jump)) {
+              const tag = document.createElement(crownAction ? "button" : "div");
+              if (crownAction) {
+                tag.type = "button";
+                tag.onclick = () => follow(label.jump);
+              }
+              tag.append(label.title, label.sub);
+              label.tag.replaceWith(tag);
+              label.tag = tag;
+              textChanged = true;
+            }
+            label.jump = crownAction;
+            const nextClass = "local-pin pod-crown " + item.crown;
+            if (label.tag.className !== nextClass) {
+              label.tag.className = nextClass;
+              textChanged = true;
+            }
+            if (label.title.textContent !== item.title) {
+              label.title.textContent = item.title;
+              textChanged = true;
+            }
+            if (label.sub.textContent !== item.sub) {
+              label.sub.textContent = item.sub;
+              textChanged = true;
+            }
+            if (textChanged || !label.crownHalf) {
+              const wasHidden = label.tag.hidden;
+              if (wasHidden) label.tag.hidden = false;
+              label.crownHalf = Math.max(56, (label.tag.offsetWidth || 124) / 2);
+              if (wasHidden) label.tag.hidden = true;
+            }
+            const padX = label.crownHalf + 10;
+            const tx = Math.min(Math.max(padX, w - padX), Math.max(padX, x));
+            const overlaps = placedCrowns.some(c => Math.abs(tx - c.x) <= c.half + label.crownHalf + 10);
+            visible = !overlaps && y > top + 46 && (!item.roof || camera.position.z > 0);
             if (visible) {
-              lastCrown=tx;
-              let ty=Math.max(top+16, y-79);
+              placedCrowns.push({ x: tx, half: label.crownHalf });
+              let ty = Math.max(top + 16, y - 79);
               if (item.roof) {
                 v.copy(item.point).setY(item.roof).applyMatrix4(item.anchor.matrixWorld).project(camera);
-                ty=Math.max(top+26,(1-v.y)*h/2-72);
+                ty = Math.max(top + 26, (1 - v.y) * h / 2 - 72);
               }
-              const crownAction = item.jump && (ctx.drill || ctx.rootEl.dataset.pod || item.jump.always) ? item.jump : null;
-              if (Boolean(crownAction) !== Boolean(label.jump)) {
-                const tag = document.createElement(crownAction ? "button" : "div");
-                if (crownAction) {
-                  tag.type = "button";
-                  tag.onclick = () => follow(label.jump);
-                }
-                tag.append(label.title, label.sub);
-                label.tag.replaceWith(tag);
-                label.tag = tag;
-              }
-              label.jump = crownAction;
-              label.tag.className="local-pin pod-crown "+item.crown;
-              if(label.title.textContent!==item.title)label.title.textContent=item.title;
-              if(label.sub.textContent!==item.sub)label.sub.textContent=item.sub;
-              label.tag.style.left=tx+"px";
-              label.tag.style.top=ty+"px";
-              label.line.setAttribute("d",`M${x},${y} L${tx},${ty}`);
-              label.dot.setAttribute("cx",x);
-              label.dot.setAttribute("cy",y);
+              label.tag.style.left = tx + "px";
+              label.tag.style.top = ty + "px";
+              label.line.setAttribute("d", `M${x},${y} L${tx},${ty}`);
+              label.dot.setAttribute("cx", x);
+              label.dot.setAttribute("cy", y);
             }
           } else if (visible) {
             const side = item.side ?? (ctx.plate || ctx.pod || ctx.fabric ? Number(x>w/2) : i%2);
