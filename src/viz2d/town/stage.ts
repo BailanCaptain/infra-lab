@@ -677,7 +677,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
     }
     if (playing || wasRiding || ferry.active || hero.walking || hero.path.length || x || y) return true;
-    const keepSettling = (pendingTier && active === gl) || needsBackendResize() || moving || ferry.hasActiveRipples();
+    const keepSettling =
+      (pendingTier && active === gl) || needsBackendResize() || moving || ferry.hasActiveRipples();
     return keepSettling ? ("settling" as const) : false;
   }
   const clock = frameClock(
