@@ -87,7 +87,7 @@ export function createDeployHud(ctx){
    for(let n=0;n<plan.nodeCount;n++){
     const nb=document.createElement('button');
     nb.type='button';
-    const isActive=ctx.level===2&&safeNode===n;
+    const isActive=!ctx.isMacroLevel()&&!ctx.isUnassignedBlade()&&safeNode===n;
     nb.className='deploy-node-pill'+(isActive?' is-active':'');
     nb.dataset.testid=`deploy-node-pill-${n}`;
     nb.dataset.node=String(n);
@@ -101,11 +101,12 @@ export function createDeployHud(ctx){
    sel.className='deploy-node-select';
    sel.dataset.testid='deploy-node-select';
    sel.setAttribute('aria-label','选择节点查看对应 Ranks');
+   if(ctx.isUnassignedBlade())sel.add(new Option('选择部署节点','',true,true));
    for(let n=0;n<plan.nodeCount;n++){
     const opt=document.createElement('option');
     opt.value=String(n);
     opt.textContent=`Node #${n} (R${n*plan.ranksPerNode}–R${Math.min(plan.totalRanks,(n+1)*plan.ranksPerNode)-1})`;
-    if(n===safeNode)opt.selected=true;
+    if(n===safeNode&&!ctx.isUnassignedBlade())opt.selected=true;
     sel.append(opt);
    }
    sel.onchange=()=>ctx.level==='cluster'?ctx.enterDeployClusterNode(Number(sel.value)):ctx.selectDeployNode(Number(sel.value));
@@ -232,7 +233,7 @@ export function createDeployHud(ctx){
    }
    const sum=document.createElement('span');
    sum.className='deploy-capsule-summary';
-   const rankRange=plan.nodeCount>1?`R${nStart}–R${nEnd-1}/${plan.totalRanks}R`:`${plan.totalRanks}/${plan.ranksPerNode}R · ${skuLabel(plan)}`;
+   const rankRange=ctx.isUnassignedBlade()?'当前未选中部署刀片':plan.nodeCount>1?`R${nStart}–R${nEnd-1}/${plan.totalRanks}R`:`${plan.totalRanks}/${plan.ranksPerNode}R · ${skuLabel(plan)}`;
    sum.textContent=`${plan.modelName} · ${topoCompact} · ${rankRange}`;
    mid.append(sum);
   }
@@ -244,7 +245,9 @@ export function createDeployHud(ctx){
 
   const nodeSwitch=buildDeployNodeSwitcher(plan,safeNode);
   if(nodeSwitch)right.append(nodeSwitch);
-  if(ctx.level!==2&&ctx.level!=='cluster'){
+  if(ctx.isUnassignedBlade()){
+   right.append(makeCrumb('返回部署节点',false,'deploy-restore-node',()=>ctx.enterDeployClusterNode(safeNode)));
+  }else if(ctx.level!==2&&ctx.level!=='cluster'){
    const lBtn=document.createElement('button');
    lBtn.type='button';lBtn.className='deploy-action-btn';
    lBtn.textContent='展开显存柱 →';
@@ -362,6 +365,10 @@ export function createDeployHud(ctx){
    return;
   }
 
+  if(ctx.isUnassignedBlade()){
+   box.append(makeStat('当前未选中部署刀片','请选择已部署的 NPU 刀片查看 Rank 分布。',true));
+   return;
+  }
   const safeNode=Math.max(0,Math.min(plan.nodeCount-1,ctx.selectedDeployNode));
   const nStart=safeNode*plan.ranksPerNode;
   const nEnd=Math.min(plan.totalRanks,nStart+plan.ranksPerNode);
@@ -450,7 +457,7 @@ export function createDeployHud(ctx){
   if(!panelEl)return;
   let card=ctx.$('#deploy-shard-card');
   const plan=ctx.getActiveDeployPlan();
-  if(!plan||ctx.currentModel!==plan.targetModel||ctx.level!==2||ctx.selectedDeployRank===null){
+  if(!ctx.isDeployOverlayActive()||ctx.selectedDeployRank===null){
    if(card){card.hidden=true;card.replaceChildren();}
    return;
   }

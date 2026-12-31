@@ -233,6 +233,11 @@ test("A2 部件特写支持从外侧翻到内侧，换部件和复位都回到�
   await expect(hw).toHaveAttribute("data-level", "4");
   await expect(hw.locator("#modulelabel")).toHaveText("NPU 模组");
   await expect(hw.locator("#rearview")).toHaveText("隐藏标注");
+  await expect(hw.locator("#rearview")).toBeHidden();
+  await hw.locator("#hud-face-btn").click();
+  await expect(hw.locator("#callouts")).toBeHidden();
+  await hw.locator("#hud-face-btn").click();
+  await expect(hw.locator("#callouts")).toBeVisible();
 });
 
 test("A3 从抽屉进入封装和共用冷板时保持 ACU 归属", async ({ page }) => {
@@ -380,6 +385,9 @@ for (const [key, label, size, last] of [
     await hit(0.47, 0.55);
     await expect(hw).toHaveAttribute("data-rack-view", "fabric");
     await expect(hw.locator("#formfactor")).toContainText(size);
+    if (key === "atlas-800i-a3-384") {
+      await expect(hw.locator("#diagram")).toContainText("384 颗昇腾 910C");
+    }
     await expect(hw.locator("#rack-device option")).toHaveCount(last + 1);
     await hw.locator('[data-rack-view="compute"]').click();
     await expect(hw).toHaveAttribute("data-rack-view", "compute");
@@ -402,6 +410,17 @@ for (const [key, label, size, last] of [
       await expect(hw.locator("#amount")).toHaveText(`${Number(ratio) * 100}%`);
     }
     await expect(hw.locator("#components button")).toHaveCount(8);
+    await click("next");
+    const pins = hw.locator("#local-pins .local-pin:visible");
+    await expect(pins).toHaveCount(2);
+    for (const [i, id] of ["A", "B"].entries()) {
+      await expect(pins.nth(i)).toContainText(
+        last === 4 ? `芯片 ${id} · 51.2 Tbit/s` : `芯片 ${id} · 48 路 200G`,
+      );
+      await expect(pins.nth(i)).toContainText(last === 4 ? "128 × 800G OSFP-RHS" : "48 × 400G QSFP-DD");
+    }
+    await expect(hw.locator("#local-pins circle:visible")).toHaveCount(2);
+    await click("previous");
     await hw.locator("#components button").filter({ hasText: /光口/ }).click();
     await expect(hw.locator("#title")).toContainText(last === 4 ? "OSFP-RHS" : "QSFP-DD");
     await expect(hw.locator("#boundary")).toContainText("教学示意");
@@ -421,6 +440,7 @@ for (const [key, label, size, last] of [
     await expect(hw.locator("#drill-device")).toContainText(`设备 ${last}`);
     await click("drill-row");
     await expect(hw.locator("#scale-row-btn")).toHaveClass(/active/);
+    await expect(hw.locator("#next")).not.toContainText("NaN");
     if (key === "atlas-800i-a3-384") {
       await expect(hw.locator("#pod-node")).toHaveValue("47");
       await expect(hw.locator("#pod-plane")).toHaveValue("6");
@@ -510,6 +530,156 @@ test("950 集群的第二个节点回到对应 44OU 槽位，从柜内再选 Ran
   await hw.getByTestId("deploy-rank-pill-15").click();
   await hw.locator('[data-level="4"]').click();
   await expect(hw.locator("#title")).toContainText("NPU8");
+});
+
+test("交换设备抽出动画结束时无需移动镜头就能看见标注", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const hw = page.locator(".hw-root");
+  for (const model of ["atlas-900-a3", "atlas-950"]) {
+    await page.goto(`/#/hardware?vendor=ascend&model=${model}&rackView=fabric&rack=2&device=2&level=0`);
+    await expect(hw).toHaveAttribute("data-pod", model);
+    await hw.locator("#rack-drill").click();
+    await expect(hw).toHaveAttribute("data-level", "1");
+    await page.waitForFunction(() => {
+      const viewer = (window as Window & { __viewer?: { animationActive: boolean } }).__viewer;
+      return viewer?.animationActive === false;
+    });
+    await expect(hw.locator("#local-pins .local-pin:visible").first()).toBeVisible();
+  }
+});
+
+test("800I A3 交换机深链跨 A2 重放后恢复 10U 主机，跨产品退出文案不带旧型号", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const link = "/#/hardware?vendor=ascend&model=atlas-800i-a3-384&rack=1&rackView=fabric&level=1";
+  const hw = page.locator(".hw-root");
+  await page.goto(link);
+  await expect(hw.locator("#title")).toContainText("LingQu 630 V1");
+  await hw.locator('[data-model-key="atlas-800t-a2"]').click();
+  await expect(hw).toHaveAttribute("data-model", "atlas-800t-a2");
+  await page.goto(link);
+  await expect(hw.locator("#title")).toContainText("LingQu 630 V1");
+  await hw.locator("#drill-row").click();
+  await hw.locator('[data-level="1"]').click();
+  await expect(hw.locator("#status")).toContainText("ACU1");
+  await hw.locator("#next").click();
+  await expect(hw.locator("#components")).toContainText("K · CPU 抽屉");
+  await expect(hw.locator("#components")).toContainText("A1 抽屉 · LAAC");
+  await hw.locator('[data-pod-key="atlas-950"]').click();
+  await expect(hw.locator("#pod-exit")).toHaveText("返回单机拆解视图");
+});
+
+test("950 单机深链钳制 CPU 层级，保留计算柜模组和 PR 往返互联柜的芯片身份", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const hw = page.locator(".hw-root");
+  const base = "/#/hardware?vendor=ascend&model=ascend-950";
+  await page.goto(`${base}dt&blade=cpu&level=4&processor=1&flow=decode`);
+  await expect(hw.locator("#title")).toContainText("CPU1 · 鲲鹏 950");
+  await expect(hw).toHaveAttribute("data-level", "3");
+  await expect(hw.locator('[data-level="4"]')).toBeDisabled();
+  await expect(page).toHaveURL(/blade=cpu&level=3&processor=1$/);
+  await page.goto(`${base}dt&level=0&rack=2&device=3&module=8`);
+  await hw.locator("#rack-drill").click();
+  await expect(hw).toHaveAttribute("data-module", "8");
+  await expect(hw.locator("#drill-cabinet")).toHaveText("计算柜 02");
+  await expect(hw.locator("#drill-device")).toContainText("逻辑节点 3");
+  await page.goto(`${base}pr&level=4&rack=3&device=4&module=7`);
+  await expect(hw.locator("#title")).toContainText("NPU7 · 昇腾 950PR");
+  await hw.locator("#scale-row-btn").click();
+  await hw.locator("#previous").click();
+  await expect(hw).toHaveAttribute("data-rack-view", "fabric");
+  await hw.locator("#rack-drill").click();
+  await expect(hw.locator("#title")).toContainText("LingQu 550L Box");
+  await hw.locator("#drill-row").click();
+  await expect(hw.locator("#next")).toHaveText("查看计算柜 03 →");
+  await hw.locator('[data-level="4"]').click();
+  await expect(hw.locator("#title")).toContainText("NPU7 · 昇腾 950PR");
+  await expect(hw.locator("#callouts")).toContainText("高速内存模块 ×8");
+  await expect(page).toHaveURL(/model=ascend-950pr/);
+});
+
+test("950 TP16 冷启动和同层重放按 Rank 定位，手选模组与柜位反向同步部署", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const encoded = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      m: "qwen3-32b",
+      c: "950dt-128g",
+      tp: 16,
+      pp: 1,
+      dp: 1,
+      ep: 0,
+      r: 16,
+      cg: 144,
+      u: 0.92,
+      w: 7.629,
+      kv: 19.762,
+      rt: 3.588,
+      oom: "fits",
+    }),
+  ).toString("base64url");
+  const open = (level: number, rank: number) =>
+    page.goto(`/#/hardware?vendor=ascend&model=ascend-950dt&level=${level}&deploy=${encoded}&rank=${rank}`);
+  const hw = page.locator(".hw-root");
+  await open(4, 7);
+  await expect(hw.locator("#title")).toContainText("NPU8 · 昇腾 950DT");
+  await open(4, 1);
+  await expect(hw.locator("#title")).toContainText("NPU2 · 昇腾 950DT");
+  await open(3, 15);
+  await expect(hw.locator("#status")).toContainText("逻辑节点 2 · NPU8");
+  await open(3, 10);
+  await expect(hw.locator("#status")).toContainText("逻辑节点 2 · NPU3");
+  await hw.locator("#components").getByText("NPU1 · 950DT", { exact: true }).click();
+  await expect(page).toHaveURL(/&rank=8(&|$)/);
+  await expect(hw.getByTestId("deploy-rank-pill-8")).toHaveAttribute("aria-pressed", "true");
+  // Replay the exact pre-click URL, including its original lack of an explicit node.
+  await open(3, 10);
+  await expect(hw.locator("#status")).toContainText("逻辑节点 2 · NPU3");
+  await open(3, 8);
+  await expect(hw.locator("#status")).toContainText("逻辑节点 2 · NPU1");
+  await hw.locator('[data-level="0"]').click();
+  await expect(hw.locator("#rack-device")).toHaveValue("1");
+  await hw.locator("#rack-device").selectOption("0");
+  await expect(hw.locator("#stepnote")).toContainText("NPU 18 OU");
+  await expect(hw.locator("#deploy-panel-summary")).toContainText("Node #0 · R0–R7");
+  await expect(hw.getByTestId("deploy-rank-pill-8")).toHaveCount(0);
+  await hw.locator('[data-level="2"]').click();
+  await expect(hw.locator('.deploy-rank-tag[data-rank="0"]')).toBeVisible();
+  for (const [device, blade] of [
+    ["1", "cpu"],
+    ["5", "npu"],
+  ]) {
+    await hw.locator('[data-level="0"]').click();
+    await hw.locator("#rack-device").selectOption(device);
+    await hw.locator("#rack-blade").selectOption(blade);
+    await expect(hw.locator("#deploy-banner")).toContainText("当前未选中部署刀片");
+    await expect(hw.getByTestId("deploy-rank-selector")).toHaveCount(0);
+    await hw.locator('[data-level="2"]').click();
+    await expect(hw).toHaveAttribute("data-blade", blade);
+    await expect(hw.locator(".deploy-rank-tag")).toHaveCount(0);
+    await expect(hw.locator("#deploy-panel-summary")).not.toContainText("Node #");
+    await expect(page).not.toHaveURL(/[?&]rank=/);
+  }
+  await hw.getByTestId("deploy-node-pill-1").click();
+  await expect(hw.locator("#formfactor")).toContainText("19 OU");
+  await expect(hw.locator('.deploy-rank-tag[data-rank="8"]')).toBeVisible();
+  await hw.locator('[data-level="0"]').click();
+  await hw.locator("#pod-front").click();
+  const io = hw.locator("#local-pins circle:visible").nth(2);
+  await expect(io).toBeVisible();
+  const dot = (await io.boundingBox())!;
+  await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await expect(hw.locator("#rack-blade")).toHaveValue("io");
+  await expect(hw.getByTestId("deploy-rank-selector")).toHaveCount(0);
+  await hw.locator("#rack-blade").selectOption("cpu");
+  await expect(page).not.toHaveURL(/[?&]node=/);
+  await hw.locator("#rack-blade").selectOption("npu");
+  await expect(page).toHaveURL(/[?&]node=1(&|$)/);
+  await hw.locator("#rack-blade").selectOption("cpu");
+  await expect(hw.locator("#previous")).toHaveText("返回部署");
+  await hw.locator("#previous").click();
+  await expect(hw).toHaveAttribute("data-blade", "npu");
+  await expect(hw.locator("#formfactor")).toContainText("19 OU");
+  await expect(hw.locator('.deploy-rank-tag[data-rank="8"]')).toBeVisible();
 });
 
 test("旧 950PR 部署链接只加载 PR 模型，八块内存与读取动画保持一致", async ({ page }) => {

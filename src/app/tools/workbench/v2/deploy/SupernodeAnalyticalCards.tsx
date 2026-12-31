@@ -1,12 +1,25 @@
 import { ArrowLeftRight } from "lucide-react";
 import { useRef, useState } from "react";
 import {
+  CLOUDMATRIX_384,
   type CollectiveKind,
   computeSupernodeEnvelope,
   type SupernodeCard,
 } from "@/sim/modelspec/supernodeCards";
 
 const comparisonTitle = "超节点互联对比";
+const rankOptions = [
+  2,
+  4,
+  8,
+  16,
+  32,
+  64,
+  128,
+  256,
+  CLOUDMATRIX_384.maxEp,
+  CLOUDMATRIX_384.maxComparatorRanks,
+];
 const architecture950 =
   "https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/昇腾950%20NPU架构白皮书.pdf#page=15";
 
@@ -15,15 +28,19 @@ function DomainDetails({ card, standalone }: { card: SupernodeCard; standalone: 
     return (
       <>
         <p>
-          48 个节点各装 8 颗昇腾 910C，共 384 颗。每颗有两个计算晶粒，各配 64 GB 内存，带宽最高{" "}
+          48 个节点各装 8 颗昇腾 910C，每颗有 2 个计算晶粒。整套共 {card.physicalPackages} 颗 910C（
+          {card.physicalComputeDies} 个计算晶粒）。每个晶粒配 64 GB 内存，带宽最高{" "}
           <span>{card.hbmBandwidthGBs / 1000} TB/s</span>。
         </p>
         <p>每个晶粒通过 7 条 224 Gbit/s 链路接入灵衢总线（UB）。两个晶粒合计单向 392 GB/s。</p>
         <p>
-          <a href="https://arxiv.org/pdf/2506.12708v2#page=11" target="_blank" rel="noreferrer">
+          <a href="https://arxiv.org/pdf/2506.12708v2#page=39" target="_blank" rel="noreferrer">
             华为云论文
           </a>
-          中的 EP{card.maxEp} 用了 20 个节点、320 个计算晶粒。
+          中的 EP{card.maxEp} 解码实例用了 20 个节点、{card.maxEp} 个计算晶粒。
+        </p>
+        <p>
+          在上方选择 {rankOptions[0]}–{card.maxComparatorRanks} 个 Rank，对比两种超节点的传输时间下界。
         </p>
       </>
     );
@@ -116,7 +133,7 @@ export function SupernodeAnalyticalCards({ standalone = false }: { standalone?: 
           <label>
             参与 Rank 数
             <select value={ranks} onChange={(e) => setRanks(Number(e.target.value))}>
-              {[2, 4, 8, 16, 32, 64, 128, 256, 320, 384].map((v) => (
+              {rankOptions.map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>

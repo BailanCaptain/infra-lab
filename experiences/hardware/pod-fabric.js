@@ -37,6 +37,37 @@ function enclosure(root, kit, [h, w, d]) {
   }
 }
 
+// The lettering identifies the two teaching packages, not an OEM part number.
+function markSwitchLid(lid, size, name, ink) {
+  if (typeof document === "undefined") return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.font = '600 80px Inter, sans-serif';
+  ctx.fillText("LingQu", 256, 84);
+  ctx.font = 'bold 116px "JetBrains Mono", monospace';
+  ctx.fillText(name, 256, 222);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.anisotropy = 4;
+  const geometry = new THREE.PlaneGeometry(size*.8,size*.4);
+  // The focus clone borrows the geometry and texture from the assembly.
+  geometry.addEventListener("dispose", () => map.dispose());
+  const mark = new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+    color:ink, map, transparent:true, depthWrite:false, polygonOffset:true,
+    polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+  }));
+  mark.name = name + " / silkscreen";
+  mark.userData = {ownGeo:true,ownMat:true};
+  mark.rotation.x = -Math.PI/2;
+  mark.position.y = dm(4);
+  lid.add(mark);
+}
+
 function switchBoard(sections, kit, liquid) {
   const { board, cooling } = sections;
   const chips = sections.switch;
@@ -84,16 +115,26 @@ function switchBoard(sections, kit, liquid) {
 
     // Y=0 is the underside of the substrate. The lid of each package
     // meets the underside of its cooler at Y=14, with no air gap.
-    solid(chips, "carbon", x,2,0, size,4,size);
+    const base = solid(chips, "carbon", x,2,0, size,4,size);
     solid(chips, "pcb", x,5,0, size-5,2,size-5);
-    solid(chips, "metal", x,10,0, size-18,8,size-18);
+    const lid = solid(chips, "metal", x,10,0, size-18,8,size-18);
+    const id = s < 0 ? "A" : "B";
+    lid.name = "ASIC " + id;
+    const edgeOffset = dm(size-18)*.3*s;
+    lid.userData.switchPin = {
+      point:[edgeOffset,dm(4),edgeOffset],
+      title:liquid ? "灵衢互联芯片 "+id+" · 51.2 Tbit/s" : "交换芯片 "+id+" · 48 路 200G",
+      sub:liquid ? "共享 128 × 800G OSFP-RHS" : "共享 48 × 400G QSFP-DD",
+    };
+    markSwitchLid(lid,dm(size-18),lid.name,base.material.color);
     for (const dir of sides) {
       for (const t of offsets(9, (size-18)/9)) {
         const rail = (size/2-5)*dir;
         boxes(chips, "contact", [x+rail,7,t, 3,2,4], [x+t,7,rail, 4,2,3]);
+        boxes(chips, "carbon", [x+rail,8,t, 3,.8,2.2], [x+t,8,rail, 2.2,.8,3]);
       }
     }
-    solid(cooling, "copper", x,3,0, size-16,6,size-16);
+    solid(cooling, liquid ? "copper" : "metal", x,3,0, size-16,6,size-16);
     solid(cooling, "metal", x,9,0, size+16,6,size+28);
     for (const dx of sides) for (const dz of sides) {
       boxes(cooling, "carbon", [x+dx*size/2,13,dz*(size/2+6), 7,7,7]);
@@ -104,7 +145,7 @@ function switchBoard(sections, kit, liquid) {
     } else {
       // Fins run front-to-back, parallel to the four-fan air path.
       for (const t of offsets(22, 3.8)) boxes(cooling, "metal", [x+t,30,0, 1.6,36,87]);
-      for (const dz of [-26,26]) boxes(cooling, "copper", [x,18,dz, 91,8,6]);
+      for (const dz of [-26,26]) boxes(cooling, "metal", [x,18,dz, 91,8,6]);
       boxes(cooling, "skin", [x+s*51,21,0, 3,42,117]);
     }
   }
@@ -312,12 +353,12 @@ export function buildPodFabric(spec, template, resources) {
     [0,boardY,0], [0,45,0], liquid ? [131,16,310] : [139,12,-54], "芯片底座与供电器件");
   add("switch", liquid ? "双互联芯片" : "双交换芯片",
     liquid ? "每颗芯片提供 128 条 400G 链路，转发能力为 51.2 Tbit/s。两颗芯片各接到每一个 800G 光口。"
-      : "两颗芯片各向每个光口提供一条 200G 链路，合成一个 400G 接口。每颗芯片都连接全部 48 个光口。",
+      : "每个光口各从两颗芯片接入一路 200G，合成 400G。48 个光口的单向标称速率合计 19.2 Tbit/s。",
     [0,boardY+6,0], [0,liquid ? 151 : 123,0], [liquid ? 88 : 72,14,0],
     liquid ? "各接 128 路 400G" : "各接 48 路 200G");
   add("cooling", liquid ? "冷板与液冷回路" : "散热器与导风板",
     liquid ? "从背面快接进水，先经过两组光模块冷板，再经过两组主芯片冷板和电源砖冷板，最后回水。光模块另一面靠风扇散热。管线位置为示意。"
-      : "每颗交换芯片贴合一组散热器。铜底把热量传至平行鳍片，导风板引导气流穿过鳍片。",
+      : "每颗交换芯片贴合一组散热器。图中用金属底座示意热量如何传到平行鳍片，导风板引导气流穿过鳍片。",
     [0,boardY+20,0], [0,liquid ? 321 : 261,0], liquid ? [-88,24,0] : [-72,48,0],
     liquid ? "光模块、芯片、电源砖" : "两组平行鳍片");
   add("bus", "高速连接与理线架",
@@ -381,4 +422,11 @@ export function fabricCallouts(parts, rear=false, exterior=false) {
     });
   }
   return pins;
+}
+
+export function fabricSwitchCallouts(focus) {
+  return focus.children.filter(o => o.userData.switchPin).map(anchor => {
+    const { point, title, sub } = anchor.userData.switchPin;
+    return {anchor, point:new THREE.Vector3(...point), title, sub};
+  });
 }
