@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { actCenterpieceChapter } from "../../content/town/course";
 import { ACT_ENCLAVES } from "../../sim/town/enclaves";
 import { parkViews, point, sin } from "../../sim/town/world";
 import { Camera } from "./camera";
@@ -75,7 +74,7 @@ describe("画卷与 3D 舞台共用广场取景比例", () => {
       [1024, 960, 440],
     ] as const) {
       for (const enc of ACT_ENCLAVES) {
-        const ch = actCenterpieceChapter(enc.act);
+        const ch = enc.centerpieceChapters[0] ?? enc.primaryChapter;
         const subject = parkViews[ch] ?? instrument(ch);
         const [x0, z0, x1, z1] = enc.plazaBounds;
         const target = {
