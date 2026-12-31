@@ -1,3 +1,5 @@
+import { w8a8OpsUs } from "../operatorSample";
+
 // Small, deterministic inputs for the illustrated calculations. The drawing,
 // captions and worked examples share these numbers in both themes.
 export function softmax(logits, temperature = 1) {
@@ -51,7 +53,8 @@ export const mixedIntervals = shortIntervals.map((ms, i) => (i === 5 ? 80 : ms))
 // Ascend 910B3 operator sample, in μs (wiki/concepts/quantization.md).
 // These are two measured sequences, not end-to-end request latencies.
 const baseOps = [63.58, 256.61];
-const quantOps = [65.04, 31.79, 195.61];
+// The classroom samples in sim/town/examples.ts keep two decimals per operation.
+const quantOps = w8a8OpsUs.map((us) => Number(us.toFixed(2)));
 const sumUs = (values) => values.reduce((sum, us) => sum + us, 0);
 export const operatorTiming = {
   baseOps,

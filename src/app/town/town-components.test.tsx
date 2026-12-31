@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { mainSite, siteAt } from "../../content/town/catalogue";
+import { mainSite, siteAt, sites } from "../../content/town/catalogue";
 import { GUILD_PAVILION_LORE, guildSlotForPage } from "../../content/town/guildPavilions";
 import { sitePracticeDestination, workshopLink } from "../../content/town/handoff";
 import { insightSections } from "../../content/town/insightSections";
@@ -10,10 +10,15 @@ import { lessonNames, lessonSites } from "../../content/town/lessons";
 import { NPC_STATIONS, stationById } from "../../content/town/npcCatalog";
 import { headingSlug } from "../../content/wiki/anchors";
 import { wikiBackLink } from "../../content/wiki/labLearningIntent";
+import { diagnoseClockSupport } from "../../sim/pareto/a3/clockSupport";
+import { evaluateWorkbenchDeployment } from "../../sim/pareto/a3/trace/deploymentEvaluator";
+import { defaultRuntimeLoad } from "../../sim/pareto/a3/workbenchSnapshots";
 import { shotSeconds } from "../../sim/town/demonstration";
 import { defaults } from "../../sim/town/samples";
 import { instrumentViews } from "../../sim/town/world";
 import type { TownStage } from "../../viz2d/town/stage";
+import { resolveWorkbenchUrlSnapshot } from "../tools/workbench/v25/shell/urlSnapshotResolver";
+import { listWorkbenchModelPresets } from "../tools/workbench/workbenchSimBridge";
 import { Docks } from "./Docks";
 import { GuildPavilionDrawer } from "./GuildPavilionDrawer";
 import { LessonPanel } from "./LessonPanel";
@@ -25,6 +30,74 @@ import { activeChapterFor, initial, Tour } from "./tour";
 function renderInRouter(element: ReturnType<typeof createElement>): string {
   return renderToStaticMarkup(createElement(MemoryRouter, null, element));
 }
+
+describe("工坊实践与工作台动态回放", () => {
+  const presets = listWorkbenchModelPresets();
+  function resolvePractice(href: string) {
+    const params = new URLSearchParams(href.split("?")[1]);
+    const snapshot = resolveWorkbenchUrlSnapshot(params, presets);
+    expect(snapshot.parseError, href).toBeNull();
+    expect(snapshot.parsed.stage, href).toBe(params.get("stage"));
+    expect(snapshot.modelInput.presetId, href).toBe(params.get("preset"));
+    return snapshot;
+  }
+
+  it("213 个站点与四堂课中所有运行和压测入口都能还原负载、通过部署准入和各池算子时钟诊断", () => {
+    expect(sites).toHaveLength(213);
+    expect(lessonNames).toHaveLength(4);
+    const destinations = [
+      ...sites.map((site) => sitePracticeDestination(site)),
+      ...lessonNames.map((key) =>
+        sitePracticeDestination(mainSite(lessonSites[key]), undefined, { key, inputs: defaults }),
+      ),
+    ];
+    const counts = { live: 0, perf: 0 };
+    for (const { href } of destinations) {
+      const params = new URLSearchParams(href.split("?")[1]);
+      const stage = params.get("stage");
+      if (stage !== "live" && stage !== "perf") continue;
+      counts[stage]++;
+      const snapshot = resolvePractice(href);
+      const report = evaluateWorkbenchDeployment({
+        model: snapshot.modelInput,
+        scriptText: snapshot.scriptText,
+        overrides: snapshot.overridesA,
+        jobs: snapshot.customJobs,
+      });
+      expect(report.canSimulateLive, `${href} ${report.blockerHeadline}`).toBe(true);
+      expect(diagnoseClockSupport(report.primaryPlan), href).toBeNull();
+      if (params.get("topology") === "pd") expect(report.decodePlan, href).not.toBeNull();
+      if (report.decodePlan) expect(diagnoseClockSupport(report.decodePlan), href).toBeNull();
+    }
+    expect(counts).toEqual({ live: 87, perf: 6 });
+  });
+
+  it("GLM 单请求与并发请求在工作台分别还原为 1 和 24 并发", () => {
+    const single = resolvePractice(sitePracticeDestination(siteAt("one-request")!).href);
+    const multi = resolvePractice(sitePracticeDestination(siteAt("concurrent-requests")!).href);
+    for (const snapshot of [single, multi]) {
+      expect(snapshot.modelInput.presetId).toBe("glm-5-3-flash");
+      expect(snapshot.view.stage).toBe("live");
+    }
+    expect(single.loadDraft).toMatchObject({ kind: "closed", concurrency: 1 });
+    expect(single.customJobs?.[0]).toMatchObject({ input: 4, output: 16 });
+    expect((multi.loadDraft ?? defaultRuntimeLoad("mixed")).concurrency).toBe(24);
+  });
+
+  it.each([false, true])("压测课按开闭环还原选定的扫点与负载 (closed=%s)", (closed) => {
+    const benchmark = { closed, rate: 6, limit: 2, input: 32, output: 8 };
+    const { href } = sitePracticeDestination(mainSite(lessonSites.benchmark), undefined, {
+      key: "benchmark",
+      inputs: { ...defaults, benchmark },
+    });
+    const { parsed, loadDraft, customJobs } = resolvePractice(href);
+    expect(parsed.axisKind).toBe(closed ? "closed" : "open");
+    expect(parsed.axisX).toBe(closed ? benchmark.limit : benchmark.rate);
+    expect(loadDraft).toMatchObject({ kind: parsed.axisKind, concurrency: benchmark.limit });
+    expect(parsed.externalWorkload?.qps).toBe(closed ? undefined : benchmark.rate);
+    expect(customJobs?.[0]).toMatchObject({ input: benchmark.input, output: benchmark.output });
+  });
+});
 
 describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, GuildPavilionDrawer)", () => {
   it("Docks MainDetails syncs chapter title & insight to the active scrubbed step (P1-3)", () => {
@@ -158,6 +231,8 @@ describe("Town UI Component Contracts (Docks, RpgDialogueHud, LessonPanel, Guild
         );
         expect(html).toContain(sitePracticeDestination(site).href.replaceAll("&", "&amp;"));
         expect(html).not.toMatch(/rpg-opt|键 1|aria-pressed|选择定界/);
+        const ledger = html.match(/<h3 [^>]*id="([^"]+)"[^>]*>([^<]+)<\/h3>\s*<dl [^>]*aria-labelledby="\1"/);
+        expect(ledger?.[2], station.id).toBe(station.comparisonLabel);
         expect(html.match(/<dt>/g)).toHaveLength(station.comparisons.length);
       }
     }

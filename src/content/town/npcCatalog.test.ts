@@ -9,7 +9,7 @@ import { STORYBOOK_LANDMARKS, VALLEY_VEGETABLE_GARDENS } from "../../sim/town/st
 import { WAYPOINTS } from "../../sim/town/waypoints";
 import { crossings, east, makeWorld, point, south, TILE, walkable, wet } from "../../sim/town/world";
 import { siteAt } from "./catalogue";
-import { chapters } from "./course";
+import { chapterAt, chapters } from "./course";
 import { ALL_GUILD_SLOTS } from "./guildPavilions";
 import { insightSections } from "./insightSections";
 import {
@@ -29,10 +29,39 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
   it("links every chapter and side character to an existing wiki section", () => {
     const pageIds = new Set([...chapters.map((c) => c.id), ...NPC_STATIONS.map((s) => s.primaryWikiId)]);
     expect(new Set(Object.keys(insightSections))).toEqual(pageIds);
+    expect(pageIds.size).toBe(43);
     for (const id of pageIds) {
       const page = readFileSync(new URL(`../../../wiki/concepts/${id}.md`, import.meta.url), "utf8");
       expect(page.split(/\r?\n/), id).toContain(`## ${insightSections[id]}`);
     }
+  });
+
+  it.each(["request-journey", "streaming-output"])(
+    "%s 与首响双钟都以 Chat 首个有效输出计时，跳过纯角色帧",
+    (id) => {
+      const page = readFileSync(new URL(`../../../wiki/concepts/${id}.md`, import.meta.url), "utf8");
+      const row = page.split(/\r?\n/).find((line) => line.startsWith("| **压测客户端 `TTFT`"));
+      expect(row).toMatch(/跳过[^|。]*role="assistant"/);
+      expect(row).toContain("`content`");
+      expect(row).toContain("`reasoning`");
+      expect(page).toContain("_choice_has_streamed_output");
+      expect(stationForChapter(15).takeaway).toContain("跳过纯角色帧");
+    },
+  );
+
+  it("小柴的重叠排程只销掉已返回的占位", () => {
+    const shiba = stationById("npc-a5-shiba")!;
+    expect(shiba.comparisons[2]?.value).toBe("2 个占位 → 1 个");
+    expect(shiba.comparisons[2]?.detail).toContain("第 k + 1 步");
+  });
+
+  it("百炼的 910B3 W8A8 三项算子耗时按实测精度求和后再舍入", () => {
+    const { takeaway } = stationById("npc-a6-aicore")!;
+    const totalUs = (65.04 + 31.793 + 195.613).toFixed(2);
+    expect(takeaway).toContain("910B3");
+    expect(takeaway).toContain("W8A8");
+    expect(takeaway).toContain(`${totalUs} μs`);
+    expect(chapterAt(28).oneLineInsight).toContain(`${totalUs} 微秒`);
   });
 
   it("presents the examples directly without questions, quiz instructions or answer markers", () => {
@@ -156,10 +185,10 @@ describe("npcCatalog 8-Act Enclave Pixel RPG Roster", () => {
     expect(JSON.stringify(stationById("npc-a3-sampler")?.comparisons)).not.toContain("99.4%");
     expect(stationById("npc-a8-buoy")?.greeting).toContain("2050ms");
     expect(JSON.stringify(stationById("npc-a8-buoy")?.comparisons)).toContain("2050ms");
-    expect(stationById("npc-a6-aicore")?.takeaway).toContain("292.44μs");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("\uFFFD");
     expect(stationById("npc-a4-streamer")?.greeting).toContain("猫");
     expect(quartermaster.comparisonLabel).toContain("全园藏书亭");
+    expect(stationForChapter(40).comparisonLabel).toContain("12:00:03.9");
     expect(NPC_ANCHORS).toHaveLength(NPC_STATIONS.length);
     for (let i = 0; i < NPC_STATIONS.length; i++) {
       const a = NPC_ANCHORS[i]!;

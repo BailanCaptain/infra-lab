@@ -24,7 +24,7 @@ import type { palette } from "../../viz2d/town/atlas";
 import { Camera } from "../../viz2d/town/camera";
 import { uniforms } from "../../viz2d/town/lighting";
 import { npcFeetProjected } from "../../viz2d/town/npcStations";
-import { guidePoint, instrument } from "../../viz2d/town/probe";
+import { guidePoint, inspect, instrument } from "../../viz2d/town/probe";
 import { Kit } from "../../viz2d/town/scene";
 import type { TownStage } from "../../viz2d/town/stage";
 import { buildCourtyardGate3D, mountVillageProps } from "../../viz2d/town/villageProps";
@@ -95,10 +95,12 @@ describe("漫游点击按可见物体分流", () => {
       expect(pick(point(x, foot)), id).toBeNull();
     }
   });
-  it("全部工位与指示线端点命中对应章节，人物本体不被背后的工位抢走", () => {
+  it("全部工位与引线端点悬停、点击命中同一探针，人物本体不被背后的工位抢走", () => {
     for (let n = 1; n <= 40; n++) {
       for (const p of [instrument(n), guidePoint(n)]) {
-        expect(pick(p), `#${n}`).toMatchObject({ kind: "device", probe: { chapter: n } });
+        const hover = inspect(p, 0, undefined, undefined, true);
+        expect(hover?.chapter, `#${n}`).toBe(n);
+        expect(pick(p), `#${n}`).toEqual({ kind: "device", probe: hover });
       }
     }
     for (const anchor of anchors) {
@@ -106,6 +108,17 @@ describe("漫游点击按可见物体分流", () => {
       p.y -= UNIT * 0.36;
       expect(pick(p), anchor.stationId).toEqual({ kind: "npc", id: anchor.stationId });
     }
+  });
+
+  it("引线端点只补足装置外沿的小范围，保留其外侧地面寻路", () => {
+    const p = guidePoint(1);
+    const inside = { ...p, y: p.y - 0.14 * UNIT };
+    const outside = { ...p, y: p.y - 0.16 * UNIT };
+    const hover = inspect(inside, 0, undefined, undefined, true);
+    expect(hover).toEqual({ chapter: 1, kind: "court", index: 0, position: instrument(1) });
+    expect(pick(inside)).toEqual({ kind: "device", probe: hover });
+    expect(inspect(outside, 0, undefined, undefined, true)).toBeNull();
+    expect(pick(outside)).toBeNull();
   });
 
   it("岔路木牌、渡口、各泊船独立，渡口和岸之间不构成整块热区", () => {

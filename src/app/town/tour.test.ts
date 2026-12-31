@@ -60,6 +60,59 @@ describe("一幕一主动画单一连续时钟、零切镜推演与像素 RPG �
     expect(tour.get().progression.completedChapters).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
   });
 
+  it.each([
+    [2, 1],
+    [4, 1],
+    [18, 5],
+  ] as const)("铭牌和设备手账均拦截未解锁的 #%i，并提示所属第 %i 幕", (chapter, act) => {
+    const tour = new Tour();
+    const { select } = attachStageSpy(tour);
+    const locked = vi.fn();
+    tour.onLockedBoundary = locked;
+    const probe = mainSite(chapter).probe;
+    tour.probe(probe, false);
+    expect(tour.get().hover).toBe(probe);
+    expect(locked).not.toHaveBeenCalled();
+    tour.probe(null, false);
+    tour.probe(probe, true);
+    expect(locked).toHaveBeenCalledExactlyOnceWith(act);
+    tour.showBuilding(chapter);
+    expect(locked).toHaveBeenCalledTimes(2);
+    expect(locked).toHaveBeenLastCalledWith(act);
+    expect(tour.get()).toMatchObject({ panel: null, pin: null, progression: INITIAL_PROGRESSION });
+    expect(select).not.toHaveBeenCalled();
+
+    tour.setFreeRoam(true);
+    tour.showBuilding(chapter);
+    expect(tour.get().pin).toBe(probe);
+    tour.close();
+    tour.probe(probe, true);
+    expect(tour.get().pin).toBe(probe);
+    tour.setFreeRoam(false);
+    expect(tour.get()).toMatchObject({ panel: null, pin: null });
+    expect(locked).toHaveBeenCalledTimes(2);
+  });
+
+  it("解锁后铭牌、设备和临时深链均可查看手账，不额外推进主线", () => {
+    const tour = new Tour();
+    tour.markChapterCompleted(1);
+    const probe = mainSite(2).probe;
+    tour.showBuilding(2);
+    expect(tour.get().pin).toBe(probe);
+    tour.close();
+    tour.probe(probe, true);
+    expect(tour.get()).toMatchObject({ panel: "probe", pin: probe });
+    tour.unlockForDeepLink(18);
+    tour.probe(mainSite(18).probe, true);
+    expect(tour.get().pin?.chapter).toBe(18);
+    tour.exitDeepLinkScope();
+    expect(tour.get()).toMatchObject({
+      panel: null,
+      pin: null,
+      progression: { unlockedChapter: 2, completedChapters: [1], freeRoam: false },
+    });
+  });
+
   it("新访客默认出生在 #01，循序点亮章节并支持老手自由探索开关", () => {
     const tour = new Tour();
     expect(tour.get().chapter).toBe(1);

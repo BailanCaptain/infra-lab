@@ -2,6 +2,7 @@ import type { Study } from "../../sim/town/demonstration";
 import { buoyX, districtPhase, pressureAt } from "../../sim/town/equipment";
 import { markers } from "../../sim/town/markers";
 import { attendants, land, lookout, plotAt, plots } from "../../sim/town/park";
+import { TOTAL_CHAPTERS } from "../../sim/town/progression";
 import { SLO_MS } from "../../sim/town/samples";
 import {
   cos,
@@ -35,6 +36,7 @@ import {
   pins,
   portCentre,
   rack,
+  roundBench,
   splitterPorts,
 } from "./mechanisms";
 import { bubbleSpace } from "./poses";
@@ -219,6 +221,23 @@ const fittings: Partial<Record<number, Point>> = {
 export function guidePoint(chapter: number) {
   return fittings[chapter] ?? instrument(chapter);
 }
+const guideEnds = Array.from({ length: TOTAL_CHAPTERS }, (_, i) => ({
+  chapter: i + 1,
+  position: guidePoint(i + 1),
+}));
+
+// A vertical cylinder projects to an ellipse swept along its height.
+export function insideProjectedCylinder(
+  dx: number,
+  rise: number,
+  w: number,
+  d: number,
+  bottom: number,
+  top: number,
+) {
+  return (dx / w) ** 2 + ((rise - Math.max(bottom, Math.min(top, rise))) / d) ** 2 <= 1;
+}
+
 const pressure = plotAt(39)!;
 function lightPosition(index: number, { count, ttft }: { count: number; ttft: number }) {
   return projectAt(
@@ -347,8 +366,19 @@ export function inspect(
       if (close(position, 0.45, 0.45)) return { chapter: 40, index: 0, position, kind: "court" };
       continue;
     }
-    if (close(position, Math.min(c.width * 0.44, 1.45), c.n === 37 ? 1.25 : 0.92))
-      return { chapter: c.n, index: 0, position, kind: "court" };
+    if (!close(position, Math.min(c.width * 0.44, 1.45), c.n === 37 ? 1.25 : 0.92)) continue;
+    if (
+      roundBench(c.n) &&
+      !insideProjectedCylinder(dx, c.z * sin - c.y * cos - y, c.depth / 2, (c.depth * sin) / 2, 0.18, 0.65)
+    )
+      continue;
+    return { chapter: c.n, index: 0, position, kind: "court" };
+  }
+  // Some leaders end outside the machine silhouette, e.g. the #01 upper bearing.
+  // Keep these small targets behind specific readouts and leave the gaps walkable.
+  for (const { chapter, position } of guideEnds) {
+    if ((position.x - p.x) ** 2 + (position.y - p.y) ** 2 < (UNIT * 0.15) ** 2)
+      return { chapter, index: 0, position: instrument(chapter), kind: "court" };
   }
   return null;
 }

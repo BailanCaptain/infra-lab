@@ -73,9 +73,11 @@ file: request-journey-plate-enter-to-screen
 | --- | --- | --- |
 | **`TTFB`**（Time to First Byte，首字节时延） | 客户端发出 HTTP 请求 → 收到 HTTP 响应的第一个字节 | 在 SSE 流式接口下，`API Server` 渲染完请求就会建立 `200 text/event-stream` 流式响应（外层代理亦可能先转发响应头或保活注释帧）——此时模型往往还没算完 Prefill，**`TTFB` 快不代表首词已产出** |
 | **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | `API Server` 收到请求开始渲染 → 前端收到含首个输出 token 的那批结果（`iteration_timestamp`） | 覆盖聊天模板渲染、分词、`waiting` 首次排队与 NPU Prefill 产出第 1 个输出 token；**早于反分词、SSE 打包与网络回传**，不含请求上行、响应下行与前端渲染 |
-| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 客户端发出 HTTP 请求 → 收到首个带 `choices` 的 SSE `data:` 片段 | 在服务端 `TTFT` 基础上，已包含请求上行、响应下行、前端增量反分词与 SSE 打包发送耗时；注意在 `vllm bench serve` 对 `/v1/chat/completions` 的实测实现里，跳过 `:` 保活注释帧后，首个带 `choices` 的 `data:` 帧即触发停表（即使该帧只声明 `role`、正文为空） |
-| **`TTFC` / `TTFVT`**（Time to First Character / First Visible Token，首可见字符时延） | 客户端发出 HTTP 请求（用户端常从点击发送/敲下回车计）→ 屏幕渲染出第 1 个非空可见字符 | 与客户端 `TTFT` 同享客户端起表与收发网络传输（不重复叠加 RTT）；额外差值落在跳过仅声明 `role` 的空首帧、等齐多字节 UTF-8 字符、等待后续非空帧下行及前端页面渲染（若从前端敲回车起表则另含发包前本地准备耗时） |
+| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 客户端发出 HTTP 请求 → 收到首个有效输出片段 | 包含请求上行、增量反分词、SSE 打包与响应下行。`vllm bench serve` 压测 `/v1/chat/completions` 时，跳过保活注释和只声明 `role="assistant"`、`content=""` 的首帧。普通文本流中，首段非空正文 `content` 或思考文本 `reasoning` 都能让计时器停表 |
+| **`TTFC` / `TTFVT`**（Time to First Character / First Visible Token，首可见字符时延） | 客户端发出 HTTP 请求（用户端常从点击发送/敲下回车计）→ 屏幕渲染出第 1 个非空可见字符 | 与客户端 `TTFT` 从同一次发包算起时，无需重复加网络往返时间。若首个有效片段没有可见文字，还要等后续片段凑齐 UTF-8 字符，再由页面渲染。若从敲回车起表，另含发包前的本地准备耗时 |
 | **`TTFA`**（Time to First Answer，首答案时延） | 客户端发出 HTTP 请求（用户端常从敲下回车计）→ 屏幕出现第 1 个正式回答可见 token | 面向 `Qwen3`、`DeepSeek` 等思考模型（thinking models）：即便 `TTFT` 与 `TTFC` 已很快停表并开始输出 `<think>...</think>` 思考过程，用户真正看到正式答案仍需等到思考结束后的 `TTFA` |
+
+举个流式聊天的例子。发出请求后，`18 ms` 收到纯角色帧，`142 ms` 收到第一个句号。只看首个 SSE 数据帧、不检查文本是否非空的基础 HTTP 计时器会记下 `18 ms`。`vllm bench serve` 在收到句号时才记下 `TTFT = 142 ms`。工具调用或空字符串的特殊情况见[推理测量基准](inference-benchmarking.md)。
 
 顺着服务端主链路拆开前三个站点，就能看清服务端 `TTFT` 内部的时间都花在哪：
 
@@ -145,7 +147,8 @@ file: request-journey-fig-lifecycle
 
 - **① `API Server` 接入与 SSE 包装**：`create_chat_completion` 接收 `/v1/chat/completions` 请求并在流式路径用 `StreamingResponse(..., media_type="text/event-stream")` 与 `with_sse_keep_alive` 包装输出流[C1]；`OpenAIServingChat` 负责模板渲染、请求下发与 `data: [DONE]` 尾帧[C2]；`AsyncLLM.generate` / `add_request` 登记前端异步队列并送往引擎核心[C3]。
 - **②–③ 排班循环与前向执行**：`EngineCore.step` 串起单步「`scheduler.schedule` → `model_executor.execute_model` → `model_executor.sample_tokens`（在分离采样模式下于前向之后独立执行采样）→ `scheduler.update_from_output`」[C4]；`Scheduler.schedule` 统一按 `num_computed_tokens` 与 `token_budget` 分配步内预算[C5]；昇腾的第二代模型执行器（MRV2）由 `NPUModelRunner.execute_model` 与 `sample_tokens` 协作完成卡上前向与采样[C11]。
-- **④–⑤ 统计记账、反分词、判停还块与指标定义**：`AsyncLLM` 收到输出后在拆批前记录 `iteration_timestamp`[C12]。服务端 TTFT 和 E2E 分别使用首词批次和完成批次的这一时刻减去 `arrival_time`[C13]。`OutputProcessor.process_outputs` 先执行 `_update_stats_from_output`，随后调用 `detokenizer.update` 还原文本并检出停止字符串（若命中且引擎未完结则加入 `reqs_to_abort` 通知引擎中止）[C8]；`Scheduler.update_from_output` 在引擎判停当步即调用 `_free_request` 归还 KV 块引用[C6]，外部中止路径走 `finish_requests`[C7]；Prometheus 时延直方图及自定义分桶见 `vllm/v1/metrics/loggers.py`[C9][C14]，压测客户端首帧停表口径见 `endpoint_request_func.py`[C10]。
+- **④–⑤ 统计记账、反分词、判停还块与指标定义**：`AsyncLLM` 收到输出后在拆批前记录 `iteration_timestamp`[C12]。服务端 TTFT 和 E2E 分别使用首词批次和完成批次的这一时刻减去 `arrival_time`[C13]。`OutputProcessor.process_outputs` 先执行 `_update_stats_from_output`，随后调用 `detokenizer.update` 还原文本并检出停止字符串（若命中且引擎未完结则加入 `reqs_to_abort` 通知引擎中止）[C8]；`Scheduler.update_from_output` 在引擎判停当步即调用 `_free_request` 归还 KV 块引用[C6]，外部中止路径走 `finish_requests`[C7]；Prometheus 时延直方图及自定义分桶见 `vllm/v1/metrics/loggers.py`[C9][C14]。
+- **压测客户端**。[Chat 流式分支](https://github.com/vllm-project/vllm/blob/62d4bc3c7e33b1b6c906e233e6af2d3506c482ca/vllm/benchmarks/lib/endpoint_request_func.py#L398-L514)首次满足 `_choice_has_streamed_output(choices[0])` 时记录 TTFT。工具或函数调用增量也算输出。特殊词元可能解码为空串，因此不带 `role` 的 `content=""` 也计入。同一文件中按首个非空 `choices` 计时的代码属于音频接口[C10]。`18 ms` 和 `142 ms` 为示意时刻[A]。
 - **每个位置占多少显存**。按单卡 `Qwen3-8B`、BF16 计算，36 层 × 2 份键值 × 8 个 KV 头 × 128 维 × 2 字节 = 144 KiB。每块 128 个位置，占 18 MiB [D]。
 - **最后一块写了多少**。假设一次输入 1,024 个词元，生成 256 个词元，不共享前缀、不做投机验证 [A]。最后一个输出没有再次送回模型，因此写入 `1,024 + 256 − 1 = 1,279` 个位置。前 9 块写满，末块写 127 个位置，合计占用 `10 × 18 = 180 MiB` [D]。
 - **计时边界**。以上容量推导不能给出用户看到首字的时间。网关转发、客户端解码和渲染耗时仍需在对应端点分别测量 [I]。

@@ -1,4 +1,7 @@
 import { WAVE4_DEMO_PRESET_DEFAULTS } from "../../sim/modelspec/demoPresets";
+import type { AscendCalcCardId } from "../../sim/modelspec/deployCards";
+import type { SupportedPdConnector } from "../../sim/modelspec/scriptImporter";
+import { needsYamlAstRedaction, sanitizeDiagnosticTextFast } from "../../sim/shared/fastCredentialRedactor";
 import { retry, startup } from "../../sim/town/examples";
 import type { Inputs } from "../../sim/town/samples";
 import { wikiTargetVersion } from "../wiki/versionWindow";
@@ -30,9 +33,28 @@ export interface WorkshopLinkOverrides {
   readonly u?: number;
   readonly version?: "v0.34.0" | "main";
   readonly preset?: string;
+  readonly anchor?: string;
+  readonly card?: AscendCalcCardId;
+  readonly topology?: "mixed" | "pd";
+  readonly connector?: SupportedPdConnector;
+  readonly load?: { input: number; output: number; concurrency: number };
 }
 
 type LessonContext = { key: Lesson; inputs: Inputs };
+
+// Use the learning intent's slug alphabet and the workbench return link's stricter length limit.
+function wikiOrigin(fromPage: string, anchor?: string): Record<string, string> {
+  if (
+    anchor &&
+    anchor.length <= 128 &&
+    /^[\p{L}\p{M}\p{N}\p{Pc}-]+$/u.test(anchor) &&
+    !needsYamlAstRedaction(anchor) &&
+    sanitizeDiagnosticTextFast(anchor).redactionCount === 0
+  ) {
+    return { fromPage, fromAnchor: anchor };
+  }
+  return { fromPage };
+}
 
 // Never forward arbitrary search params or a command. Only fields accepted by
 // the workbench's calculator and workload readers cross the route boundary.
@@ -43,7 +65,7 @@ export function workshopLink(site: Site, lesson?: LessonContext, overrides?: Wor
   const demo = lesson ? undefined : example(canonicalId);
   const multimodal =
     !lesson && (canonicalId === "multimodal-inference" || canonicalId === "multimodal-encoder-cache");
-  const pd =
+  const defaultPd =
     canonicalId === "pd-disaggregation" ||
     canonicalId === "mooncake-connector" ||
     canonicalId === "epd-disaggregation" ||
@@ -52,10 +74,10 @@ export function workshopLink(site: Site, lesson?: LessonContext, overrides?: Wor
     canonicalId === "deepseek-serving-case";
   const moe = n === 34 || n === 10;
   const cfg = new URLSearchParams({
-    fromPage: canonicalId,
+    ...wikiOrigin(canonicalId, overrides?.anchor),
     version: wikiTargetVersion(canonicalId),
     preset: multimodal ? "qwen3-vl-8b-instruct" : moe ? "qwen3-30b-a3b" : "qwen3-8b",
-    card: "a2-64g",
+    card: overrides?.card ?? "a2-64g",
     precision: moe ? "w8a8_dynamic" : "bf16",
     bs: "128",
     maxLen: "32768",
@@ -85,13 +107,15 @@ export function workshopLink(site: Site, lesson?: LessonContext, overrides?: Wor
   } else if (n === 24 || canonicalId === "quantization-methods") {
     cfg.set("precision", "w8a8_dynamic");
   }
-  if (pd) {
+  const topology = overrides?.topology ?? (defaultPd ? "pd" : "mixed");
+  if (topology === "pd") {
     cfg.set("topology", "pd");
     // MooncakeConnectorV1 for the connector reference page; pd-disaggregation (#35) & GLM PD keep
     // MooncakeLayerwiseConnector to preserve the V25 workbench URL contract (urlCodecV25.test.ts).
     cfg.set(
       "connector",
-      canonicalId === "mooncake-connector" ? "MooncakeConnectorV1" : "MooncakeLayerwiseConnector",
+      overrides?.connector ??
+        (canonicalId === "mooncake-connector" ? "MooncakeConnectorV1" : "MooncakeLayerwiseConnector"),
     );
     set("pCount", 1);
     set("dCount", 1);
@@ -110,6 +134,7 @@ export function workshopLink(site: Site, lesson?: LessonContext, overrides?: Wor
       case "benchmark":
         load(benchmark.input, benchmark.output, benchmark.limit);
         cfg.set("wb.axis", benchmark.closed ? "closed" : "open");
+        set("wb.x", benchmark.closed ? benchmark.limit : benchmark.rate);
         if (!benchmark.closed) set("load.qps", benchmark.rate);
         break;
       case "hardware":
@@ -135,6 +160,10 @@ export function workshopLink(site: Site, lesson?: LessonContext, overrides?: Wor
   }
   if (overrides?.u !== undefined) {
     set("u", overrides.u);
+  }
+  if (overrides?.load) {
+    const { input, output, concurrency } = overrides.load;
+    load(input, output, concurrency);
   }
   return `#/tools?${cfg}`;
 }
@@ -363,7 +392,7 @@ const practiceById: Readonly<Record<string, Practice>> = {
   [binding.V26]: "deploy",
   [binding.V27]: "deploy",
   [binding.V28]: "live", // expert stream overlap
-  [binding.V29]: "live", // Engram stream overlap
+  [binding.V29]: deepseek, // Engram stream overlap has no A3 operator timings.
   [binding.V30]: "deploy", // shared Engram
   [binding.V31]: "live", // quantized AllReduce
   [binding.V32]: "deploy", // fine-grained TP
@@ -405,26 +434,39 @@ export function sitePracticeDestination(
   const target = lesson ? lessonStages[lesson.key] : practiceById[fromPage];
   if (!target) throw new Error(`未配置工坊实践入口：${fromPage}`);
   if (typeof target === "string") {
+    // Only the A3 clock and Mooncake V1 transfer have dynamic operator timing data.
+    const config: WorkshopLinkOverrides | undefined =
+      target === "deploy"
+        ? overrides
+        : {
+            ...overrides,
+            card: "a3-die64g",
+            connector: "MooncakeConnectorV1",
+            ...(fromPage === "one-request" && !lesson
+              ? { load: { input: 4, output: 16, concurrency: 1 } }
+              : {}),
+          };
     return {
-      href: `${workshopLink(site, lesson, overrides)}&stage=${target}`,
+      href: `${workshopLink(site, lesson, config)}&stage=${target}`,
       label: stageLabels[target],
     };
   }
+  const origin = wikiOrigin(fromPage, overrides?.anchor);
   if ("step" in target) {
     const params = new URLSearchParams({
       step: String(target.step),
       model: "qwen3-8b",
       variant: target.variant ?? "8b",
       view: "play",
-      fromPage,
+      ...origin,
     });
     return { href: `#/model?${params}`, label: "模型计算演示" };
   }
   if ("catalog" in target) {
-    const params = new URLSearchParams({ catalog: "1", id: target.catalog, fromPage });
+    const params = new URLSearchParams({ catalog: "1", id: target.catalog, ...origin });
     if (overrides?.version) params.set("version", overrides.version);
     return { href: `#/model?${params}`, label: "模型架构图谱" };
   }
-  const params = new URLSearchParams({ vendor: "ascend", ...target, fromPage });
+  const params = new URLSearchParams({ vendor: "ascend", ...target, ...origin });
   return { href: `#/hardware?${params}`, label: "3D 硬件拆解" };
 }

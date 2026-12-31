@@ -1,3 +1,4 @@
+import { w8a8OpsUs, w8a8TotalUs } from "../operatorSample";
 import { fontMono, fontCn as fontZh, instrument } from "./cinema-art.js";
 import { operatorTiming, retry, startup } from "./cinema-examples.js";
 import { makeFilm } from "./workshop-drawing.js";
@@ -1787,7 +1788,9 @@ export function registerSkyCinema5To8(PJ) {
       weight: 800,
       color: pal.ink,
     });
-    const { baseOps, quantOps, baseUs, quantUs, matmulSpeedup, segmentSpeedup } = operatorTiming;
+    const { baseOps, baseUs } = operatorTiming;
+    const matmulSpeedup = baseOps[1] / w8a8OpsUs[2];
+    const segmentSpeedup = baseUs / w8a8TotalUs;
     function timeBar(label, y, duration, gemm) {
       drawText(ctx, label, 552, y, { mono: true, size: 12, weight: 700, color: pal.ink });
       const barX = 594;
@@ -1828,7 +1831,7 @@ export function registerSkyCinema5To8(PJ) {
       });
     }
     timeBar("BF16", 160, baseUs, baseOps[1]);
-    timeBar("W8A8", 184, quantUs, quantOps[2]);
+    timeBar("W8A8", 184, w8a8TotalUs, w8a8OpsUs[2]);
     drawPill(ctx, `矩阵乘 ${matmulSpeedup.toFixed(3)}×    整段 ${segmentSpeedup.toFixed(3)}×`, 693, 211, {
       mono: true,
       size: 9,

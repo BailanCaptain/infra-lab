@@ -1,13 +1,11 @@
-import { mainSite } from "../../content/town/catalogue";
 import { actAt, actCenterpieceChapter } from "../../content/town/course";
-import { land, nearBridge, plotAt, waterLine } from "../../sim/town/park";
+import { land, nearBridge, waterLine } from "../../sim/town/park";
 import {
   COURTYARD_GATES,
   GUILD_PAVILIONS,
   type GuildPavilionId,
   pavilionForAct,
 } from "../../sim/town/pavilions";
-import { TOTAL_CHAPTERS } from "../../sim/town/progression";
 import type { ShibaCompanionFrame } from "../../sim/town/shibaCompanion";
 import {
   MOORED_TOUR_BOATS,
@@ -28,7 +26,6 @@ import {
   south,
   UNIT,
 } from "../../sim/town/world";
-import { roundBench } from "../../viz2d/town/mechanisms";
 import {
   type NpcVisualAnchor,
   npcFeetProjected,
@@ -36,7 +33,7 @@ import {
   pickNpcStationAt,
   SHIBA_STATION_ID,
 } from "../../viz2d/town/npcStations";
-import { guidePoint, inspect, type Probe } from "../../viz2d/town/probe";
+import { insideProjectedCylinder, inspect, type Probe } from "../../viz2d/town/probe";
 import { pickSignpostAt } from "../../viz2d/town/signposts";
 import type { TownStage } from "../../viz2d/town/stage";
 import type { Tour } from "./tour";
@@ -189,12 +186,10 @@ const gates = COURTYARD_GATES.map(({ act, x, z, span }) => {
 });
 function within(profile: Profile, dx: number, rise: number) {
   return profile.some(([w, lo, hi, cx = 0, radius]) =>
-    radius ? cylinder(dx - cx, rise, w, radius, lo, hi) : Math.abs(dx - cx) <= w && rise >= lo && rise <= hi,
+    radius
+      ? insideProjectedCylinder(dx - cx, rise, w, radius, lo, hi)
+      : Math.abs(dx - cx) <= w && rise >= lo && rise <= hi,
   );
-}
-// A vertical cylinder projects to an ellipse swept along its height.
-function cylinder(dx: number, rise: number, w: number, d: number, bottom: number, top: number) {
-  return (dx / w) ** 2 + ((rise - Math.max(bottom, Math.min(top, rise))) / d) ** 2 <= 1;
 }
 function pickBuilding(x: number, y: number, l3: boolean): TownHit | null {
   for (const { id, x: cx, foot } of bookhouses) {
@@ -303,11 +298,6 @@ function pickPier(x: number, y: number, l3: boolean): WaypointId | null {
   return null;
 }
 
-const fittings = Array.from({ length: TOTAL_CHAPTERS }, (_, i) => ({
-  chapter: i + 1,
-  position: guidePoint(i + 1),
-}));
-
 /** One winner per point. Input is a projected world point, before unprojecting the walkable floor. */
 export function pickTownAt(
   p: Point,
@@ -343,30 +333,7 @@ function chooseHit(
   // Several chapter centres sit at the edge of an artisan's emote. Honour
   // the visible instrument before the extra space above the NPC's head.
   const probe = inspect(p, time, undefined, undefined, true);
-  if (probe) {
-    const plot = plotAt(probe.chapter);
-    if (
-      probe.kind !== "court" ||
-      !plot ||
-      !roundBench(plot.n) ||
-      cylinder(
-        x - plot.x,
-        plot.z * sin - plot.y * cos - y,
-        plot.depth / 2,
-        (plot.depth * sin) / 2,
-        0.18,
-        0.65,
-      )
-    ) {
-      return { kind: "device", probe };
-    }
-  }
-  // The guide lines terminate on real fittings outside inspect()'s centre
-  // rectangles, e.g. the upper bearing of #01. Keep the gap beneath them free.
-  const fitting = fittings.find(
-    ({ position }) => (position.x - p.x) ** 2 + (position.y - p.y) ** 2 < (UNIT * 0.15) ** 2,
-  );
-  if (fitting) return { kind: "device", probe: mainSite(fitting.chapter).probe };
+  if (probe) return { kind: "device", probe };
   if (npc && Math.abs(npcFeetProjected(npc, shiba).x - p.x) < UNIT * 0.28)
     return { kind: "npc", id: npc.stationId };
   return null;
