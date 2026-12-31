@@ -66,6 +66,7 @@ import {
   south,
   spawn,
 } from "../../sim/town/world";
+import { playbackChunk } from "../../viz2d/town/clock";
 import type { TownStage, TownStatus } from "../../viz2d/town/stage";
 import { pavilionProjectedCenter } from "../../viz2d/town/villageProps";
 import { DistrictBanner, type DistrictBannerEvent } from "./DistrictBanner";
@@ -78,7 +79,7 @@ import { remember, restore } from "./progress";
 import { SignpostBubble } from "./SignpostBubble";
 import { StageOverlay } from "./StageOverlay";
 import { TownLazyBoundary } from "./TownLazyBoundary";
-import { hasFilm, isPlaying, Tour } from "./tour";
+import { hasFilm, isPlaying, loadCinema, Tour } from "./tour";
 import { WaypointIndicator } from "./WaypointIndicator";
 import "../../design/town/hud.css";
 import "../../design/town/teaching.css";
@@ -91,7 +92,12 @@ const LazyWorldMapModal = lazy(() => import("./WorldMapModal").then((m) => ({ de
 const LazyGuildPavilionDrawer = lazy(() =>
   import("./GuildPavilionDrawer").then((m) => ({ default: m.GuildPavilionDrawer })),
 );
-const LazyFilm = lazy(() => import("./Film").then((m) => ({ default: m.Film })));
+const loadFilm = playbackChunk("Film", () => import("./Film"));
+const LazyFilm = lazy(() =>
+  loadFilm()
+    .catch(loadFilm)
+    .then((m) => ({ default: m.Film })),
+);
 const LazyDocks = lazy(() => import("./Docks").then((m) => ({ default: m.Docks })));
 const LazyRpgDialogueHud = lazy(() =>
   import("./RpgDialogueHud").then((m) => ({ default: m.RpgDialogueHud })),
@@ -118,11 +124,18 @@ function createPrefetch(loader: () => Promise<unknown>) {
 const prefetchWorldMap = createPrefetch(() => import("./WorldMapModal"));
 const prefetchPavilion = createPrefetch(() => import("./GuildPavilionDrawer"));
 const prefetchDocks = createPrefetch(() => import("./Docks"));
-const prefetchFilm = createPrefetch(() =>
-  Promise.all([import("./Film"), import("../../content/town/stageScripts")]),
-);
+const prefetchFilmControls = createPrefetch(loadFilm);
 const prefetchRpgDialogue = createPrefetch(() => import("./RpgDialogueHud"));
 const prefetchStageScripts = createPrefetch(() => import("../../content/town/stageScripts"));
+
+function prefetchFilm(act: number) {
+  prefetchFilmControls();
+  prefetchStageScripts();
+  // The two act groups load independently. A failed warm-up can retry on click.
+  void loadCinema()
+    .then(({ prefetchActCinema }) => prefetchActCinema(act))
+    .catch(() => {});
+}
 
 function isSaveDataEnabled(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -198,6 +211,9 @@ function LiveGuideCard({
   const mainNum = String(mainTargetChapter).padStart(2, "0");
   const mainCourt = courtName(mainTargetChapter);
   const atMainline = discrete.nearMainTarget;
+  const mainAct = chapterAt(mainTargetChapter).act;
+  const warmMainline =
+    mainTargetChapter === actCenterpieceChapter(mainAct) ? () => prefetchFilm(mainAct) : prefetchRpgDialogue;
 
   return (
     <nav className="town-hud town-start" aria-label="当前站导览卡">
@@ -220,8 +236,8 @@ function LiveGuideCard({
           type="button"
           className="town-guide-play"
           data-testid="play-nearby-film-btn"
-          onPointerEnter={prefetchFilm}
-          onFocus={prefetchFilm}
+          onPointerEnter={() => prefetchFilm(focusMeta.act)}
+          onFocus={() => prefetchFilm(focusMeta.act)}
           onClick={() => onPlayActFlagship(focusMeta.act as ActId)}
         >
           <Play size={14} />
@@ -262,8 +278,8 @@ function LiveGuideCard({
                 ? `已抵达当前主线站，点击开启 #${mainNum} ${mainCourt}`
                 : `顺流探索主线：前往 #${mainNum} ${mainCourt}`
             }
-            onPointerEnter={atMainline ? prefetchFilm : undefined}
-            onFocus={atMainline ? prefetchFilm : undefined}
+            onPointerEnter={atMainline ? warmMainline : undefined}
+            onFocus={atMainline ? warmMainline : undefined}
             onClick={onGuideMainline}
           >
             {atMainline ? <Play size={14} /> : <Compass size={14} />}
@@ -784,13 +800,16 @@ function TownScene({ retry }: { retry: () => void }) {
       const left = dockSide === "left" ? side : 0;
       const right = pavilionDrawer.open ? 464 : dockSide === "right" ? side : 0;
       const activeBarHeight = showFilm ? filmBarHeight : s.trial ? duelBarHeight : filmBarHeight;
-      const measuredBottom = activeBarHeight > 0 ? activeBarHeight + 28 : 0;
+      const measuredBottom = activeBarHeight > 0 ? activeBarHeight + (showFilm ? 22 : 28) : 0;
       const bottom = showFilm
         ? Math.max(256, measuredBottom)
         : showStageBar
           ? Math.max(84, measuredBottom)
           : 0;
-      stage.current?.setSafeInsets?.({ left, right, bottom });
+      // Both layouts use the compact transport's footprint for zoom, including
+      // the render before ResizeObserver reports the newly mounted bar.
+      const singleStage = !s.trial && (showFilm || showStageBar);
+      stage.current?.setSafeInsets?.({ left, right, bottom, ...(singleStage && { fitBottom: 108 }) });
     };
     syncSafeInsets();
     window.addEventListener("resize", syncSafeInsets);
@@ -859,7 +878,7 @@ function TownScene({ retry }: { retry: () => void }) {
     const dist = Math.hypot(east(currentPos) - east(landing), south(currentPos) - south(landing));
     if (dist <= 3.8) {
       if (ch === actCenterpieceChapter(actId)) {
-        tour.playAct(actId, { play: true });
+        tour.playFlagship(actId);
       } else {
         tour.openNpc(anchorForChapter(ch).id, ch);
       }
@@ -1311,7 +1330,7 @@ function TownScene({ retry }: { retry: () => void }) {
             mainTargetChapter={mainTargetChapter}
             onPlayActFlagship={(actId) => {
               setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
-              tour.playAct(actId, { play: true });
+              tour.playFlagship(actId);
             }}
             onOpenNpc={(stationId, ch) => tour.openNpc(stationId, ch)}
             onOpenPavilion={(id) => tour.onPickPavilion?.(id)}
@@ -1332,7 +1351,7 @@ function TownScene({ retry }: { retry: () => void }) {
                 tour={tour}
                 onPlayActFlagship={(actId) => {
                   tour.closeNpc();
-                  tour.playAct(actId, { play: true });
+                  tour.playFlagship(actId);
                 }}
                 onOpenLesson={(lessonKey) => {
                   tour.closeNpc();
@@ -1348,7 +1367,10 @@ function TownScene({ retry }: { retry: () => void }) {
           </TownLazyBoundary>
         )}
         {!error && (showFilm || (s.mode === "main" && !s.trial)) && (
-          <TownLazyBoundary resetKey={`${s.mode}:${s.chapter}:${showFilm ? 1 : 0}`}>
+          <TownLazyBoundary
+            resetKey={`${s.mode}:${s.chapter}:${showFilm ? 1 : 0}`}
+            onError={() => tour.setFilmLoading(false)}
+          >
             <Suspense fallback={null}>
               <LazyFilm tour={tour} s={s} night={night} onHeightChange={setFilmBarHeight} />
             </Suspense>
@@ -1469,7 +1491,7 @@ function TownScene({ retry }: { retry: () => void }) {
               onStartStage={(chapter) => {
                 const actId = chapterAt(chapter).act as ActId;
                 if (chapter === actCenterpieceChapter(actId)) {
-                  tour.playAct(actId, { play: true });
+                  tour.playFlagship(actId);
                 } else {
                   const npc = anchorForChapter(chapter);
                   frameActEnclaveOnce(actId, resolveNpcStandCoord(npc));

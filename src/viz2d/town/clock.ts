@@ -1,3 +1,26 @@
+// Chromium can remember a failed dynamic import until navigation. Retry the
+// same local playback asset under a fresh URL, without a polling timer.
+export function playbackChunk<T>(name: string, load: () => Promise<T>) {
+  let retry: URL | undefined;
+  let request: Promise<T> | undefined;
+  return (): Promise<T> => {
+    if (request) return request;
+    retry?.searchParams.set("retry", String(Date.now()));
+    const pending: Promise<T> = retry ? import(/* @vite-ignore */ retry.href) : load();
+    request = pending.catch((error) => {
+      request = undefined;
+      const href = error instanceof TypeError && error.message.match(/https?:\/\/\S+$/)?.[0];
+      if (href && URL.canParse?.(href)) {
+        const url = new URL(href);
+        const file = url.pathname.split("/").pop();
+        if (url.origin === location.origin && file?.startsWith(name) && /\.[jt]sx?$/.test(file)) retry = url;
+      }
+      throw error;
+    });
+    return request;
+  };
+}
+
 // Only one outstanding callback. Positive ids are rAF, negative ids are one-shot ambient ticks.
 export interface FrameHost {
   now: () => number;
@@ -11,7 +34,7 @@ const browser: FrameHost = {
   cancel: (id) => (id < 0 ? window.clearTimeout(-id) : cancelAnimationFrame(id)),
 };
 export function frameClock(
-  tick: (seconds: number) => boolean | "settling" | "backpressure",
+  tick: (seconds: number, now: number) => boolean | "settling" | "backpressure" | "film",
   status: (hz: number) => void,
   interval: (busy: boolean) => number,
   host: FrameHost = browser,
@@ -41,7 +64,7 @@ export function frameClock(
     }
     const elapsed = last === null ? 0 : Math.max(0, now - last);
     last = now;
-    const motion = tick(Math.min(0.1, elapsed * 0.001));
+    const motion = tick(Math.min(0.1, elapsed * 0.001), now);
     // A shot transition may update its camera synchronously inside tick.
     if (handle !== null) {
       host.cancel(handle);
@@ -51,16 +74,15 @@ export function frameClock(
     if (closed || hidden || paused) return;
     // Follow through to the camera's final frame without starting another
     // eight-second window after the player has already stopped.
-    if (motion === true) activity = Math.max(now, activity);
+    if (motion === true || motion === "film") activity = Math.max(now, activity);
     if (!busy && reduced) {
       stop();
       return;
     }
-    // Keep polling for the final pose even in reduced-motion mode. Only
-    // submitted frames count towards the HUD's rate, while a pure-backpressure
-    // window waits for a retiring frame so `status(0)` stays reserved for `stop()`.
-    if (motion !== "backpressure") count++;
-    if (now - report >= 500 && (count > 0 || motion !== "backpressure")) {
+    // Film-only ticks keep playback active but the HUD counts world submissions.
+    // Wait for a retiring frame during backpressure, reserving status(0) for stop().
+    if (motion !== "backpressure" && motion !== "film") count++;
+    if (now - report >= 500 && count > 0) {
       status((1000 * count) / (now - report));
       count = 0;
       report = now;
@@ -94,6 +116,7 @@ export function frameClock(
       wake();
     },
     pause(value: boolean) {
+      if (paused && value) return;
       paused = value;
       if (value) stop();
       else wake();

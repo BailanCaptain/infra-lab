@@ -1,4 +1,5 @@
 import { type Study, shotSeconds } from "../../sim/town/demonstration";
+import { playbackChunk } from "./clock";
 import { Drawing, type FilmTheme, type FrameBox } from "./films/workshop-drawing.js";
 
 interface FilmPhaseMeta {
@@ -54,11 +55,14 @@ const loadedLessons: Partial<Record<LessonKey, readonly LessonSceneFn[]>> = {};
 let loadingDevices: Promise<void> | null = null;
 let loadingBenchmark: Promise<void> | null = null;
 
+const loadFirstActs = playbackChunk("sky-cinema-1to4", () => import("./films/sky-cinema-1to4.js"));
+const loadLastActs = playbackChunk("sky-cinema-5to8", () => import("./films/sky-cinema-5to8.js"));
+
 function ensureActFilm(act: number): Promise<void> | null {
   if (loadedFilms[act]) return null;
   if (act <= 4) {
     if (!loading1To4) {
-      loading1To4 = import("./films/sky-cinema-1to4.js")
+      loading1To4 = loadFirstActs()
         .then(({ registerSkyCinema1To4 }) => {
           const registry: Record<string, Record<number, Film>> = {};
           registerSkyCinema1To4(registry);
@@ -72,7 +76,7 @@ function ensureActFilm(act: number): Promise<void> | null {
     return loading1To4;
   }
   if (!loading5To8) {
-    loading5To8 = import("./films/sky-cinema-5to8.js")
+    loading5To8 = loadLastActs()
       .then(({ registerSkyCinema5To8 }) => {
         const registry: Record<string, Record<number, Film>> = {};
         registerSkyCinema5To8(registry);
@@ -84,6 +88,10 @@ function ensureActFilm(act: number): Promise<void> | null {
       });
   }
   return loading5To8;
+}
+
+export async function prefetchActCinema(act = 1): Promise<void> {
+  await ensureActFilm(act);
 }
 
 function ensureComparison(): Promise<void> | null {
@@ -290,6 +298,7 @@ export function mountFilm(
     if (face !== font) ctx.font = font;
   };
   let pendingPromise: Promise<void> | null = null;
+  let failed: Study | undefined;
   let reportedState: "loading" | "ready" | "error" | null = null;
   const emitState = (next: "loading" | "ready" | "error") => {
     if (disposed || reportedState === next) return;
@@ -298,18 +307,19 @@ export function mountFilm(
   };
   const redrawLater = (pending: Promise<void>) => {
     if (pendingPromise === pending) return;
+    last = undefined;
     pendingPromise = pending;
     emitState("loading");
     void pending.then(
       () => {
-        if (disposed) return;
-        if (pendingPromise === pending) pendingPromise = null;
-        last = undefined;
+        if (disposed || pendingPromise !== pending) return;
+        pendingPromise = null;
         draw(select());
       },
       (error) => {
-        if (disposed) return;
-        if (pendingPromise === pending) pendingPromise = null;
+        if (disposed || pendingPromise !== pending) return;
+        pendingPromise = null;
+        failed = select();
         console.error(error);
         emitState("error");
       },
@@ -318,6 +328,12 @@ export function mountFilm(
   function draw(study?: UnifiedCinemaStudy) {
     if (disposed || !study || !frame.w || !ctx) return;
     const { act, lesson, branch } = study;
+    // Leave a failed import on the retry UI instead of requesting it every rAF.
+    if (failed) {
+      if (failed.act === act && failed.lesson?.key === lesson?.key && failed.branch?.test === branch?.test)
+        return;
+      failed = undefined;
+    }
     const resolved = !branch && !lesson ? resolveStudyShot(study) : null;
     const phase = resolved ? resolved.phase : study.phase;
     const progress = resolved ? resolved.progress : study.progress;
@@ -331,39 +347,31 @@ export function mountFilm(
       (branch || last.progress === progress)
     )
       return;
+    const pending = branch
+      ? ensureComparison()
+      : lesson
+        ? ensureLesson(lesson.key as LessonKey)
+        : ensureActFilm(act);
+    if (pending) {
+      redrawLater(pending);
+      return;
+    }
+    // Switching back to a cached act also retires the previous in-flight chunk.
+    pendingPromise = null;
+    ctx.clearRect(0, 0, frame.w, frame.h);
     if (branch) {
-      const pending = ensureComparison();
-      if (pending) {
-        redrawLater(pending);
-        return;
-      }
-      ctx.clearRect(0, 0, frame.w, frame.h);
       comparisonDraw!(ctx, frame, theme, undefined, act, phase);
-      emitState("ready");
     } else if (lesson) {
       const key = lesson.key as LessonKey;
-      const pending = ensureLesson(key);
-      if (pending) {
-        redrawLater(pending);
-        return;
-      }
-      ctx.clearRect(0, 0, frame.w, frame.h);
       drawing.render(ctx, frame, theme, undefined, loadedLessons[key]![phase]!, progress, lesson.sample);
-      emitState("ready");
     } else {
-      const pending = ensureActFilm(act);
-      if (pending) {
-        redrawLater(pending);
-        return;
-      }
-      ctx.clearRect(0, 0, frame.w, frame.h);
       loadedFilms[act]!.render(ctx, frame, phase, progress, resolved!.seconds, theme);
       if (last?.act === act && last.phase === phase && progress > last.progress && progress >= 0.03) {
         labels.advance(normalizedStudy);
       }
-      emitState("ready");
     }
     last = normalizedStudy;
+    emitState("ready");
   }
   function resize() {
     // Use a real backing store even on a 1x monitor. Never magnify a bitmap.
