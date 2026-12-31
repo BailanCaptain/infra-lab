@@ -316,6 +316,8 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   doorButton.setAttribute('aria-expanded',String(ctx.doorOpen));
  };
 
+ let lastHoverPillText='';
+ let lastHoverPillHalf=96;
  function showHoverPill(text,clientX,clientY){
   const pill=$('#hover-pill');
   if(!text){
@@ -325,19 +327,25 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }
   runtime.renderer.domElement.style.cursor='pointer';
   const rect=$('#stage').getBoundingClientRect();
-  const sep=text.indexOf(' · ');
-  if(sep>0){
-   const main=document.createElement('span');
-   main.textContent=text.slice(0,sep);
-   const sub=document.createElement('span');
-   sub.className='hover-pill-sub';
-   sub.textContent=text.slice(sep);
-   pill.replaceChildren(main,sub);
-  }else{
-   pill.textContent=text;
+  if(text!==lastHoverPillText){
+   lastHoverPillText=text;
+   const sep=text.indexOf(' · ');
+   if(sep>0){
+    const main=document.createElement('span');
+    main.textContent=text.slice(0,sep);
+    const sub=document.createElement('span');
+    sub.className='hover-pill-sub';
+    sub.textContent=text.slice(sep);
+    pill.replaceChildren(main,sub);
+   }else{
+    pill.textContent=text;
+   }
+   pill.hidden=false;
+   lastHoverPillHalf=Math.min(220,Math.max(84,(pill.offsetWidth||168)/2+12));
+  }else if(pill.hidden){
+   pill.hidden=false;
   }
-  pill.hidden=false;
-  const half=Math.min(220,Math.max(84,(pill.offsetWidth||168)/2+12));
+  const half=lastHoverPillHalf;
   const x=Math.max(half,Math.min(Math.max(half,rect.width-half),clientX-rect.left));
   const y=Math.max(46,clientY-rect.top);
   pill.style.left=`${x}px`;
