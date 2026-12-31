@@ -7,7 +7,7 @@ import {
   ChevronLeft,
   TriangleAlert,
 } from "lucide-react";
-import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
@@ -27,6 +27,7 @@ import {
 } from "@/sim/rules/versionNormalization";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import type { SettingsDrawerTabId } from "../../v25/shell/SettingsDrawer";
+import { parseV25UrlParams } from "../../v25/shell/urlCodecV25";
 import {
   buildIsolatedPoolPatch,
   buildModelCatalogHref,
@@ -51,6 +52,12 @@ if (import.meta.env.MODE === "test") {
   EagerModelImportDrawer = (await import("./ModelImportDrawer")).ModelImportDrawer;
 }
 
+export interface DeploymentSelection {
+  readonly rank: number | null;
+  readonly role: DeploymentDie["role"] | null;
+  readonly instanceId?: string;
+}
+
 interface Props extends LoadProps {
   backTarget?: ToolsBackTarget;
   preserveParams?: URLSearchParams;
@@ -59,8 +66,8 @@ interface Props extends LoadProps {
   urlNotice?: string | null;
   onDismissUrlNotice?: () => void;
   versionProvenance?: VersionProvenance | null;
-  initialRank?: number | null;
-  initialPool?: "prefill" | "decode" | null;
+  selection: DeploymentSelection;
+  onSelectionChange: (selection: DeploymentSelection) => void;
   causalSegment?: HbmCausalSegment | null;
   onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
   experiment: ExperimentActions;
@@ -90,29 +97,6 @@ interface Props extends LoadProps {
   onAccept: () => void;
   onRevert: () => void;
   onPromote: () => void;
-}
-
-function pickDieForInitialTarget(
-  hosts: ReturnType<typeof deploymentSnapshot>["hosts"],
-  initialRank?: number | null,
-  initialPool?: "prefill" | "decode" | null,
-): string | null {
-  if (initialRank == null) return null;
-  if (initialPool) {
-    const poolHosts = hosts.filter((h) => h.role.role === initialPool);
-    if (poolHosts.length > 0) {
-      for (const h of poolHosts) {
-        const hit = h.dies.find((d) => d.rank === initialRank);
-        if (hit) return hit.key;
-      }
-      return null;
-    }
-  }
-  for (const h of hosts) {
-    const hit = h.dies.find((d) => d.rank === initialRank);
-    if (hit) return hit.key;
-  }
-  return null;
 }
 
 export function DeploymentStage(props: Props) {
@@ -145,40 +129,34 @@ export function DeploymentStage(props: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [pinnedSegment, props.onCausalSegmentChange]);
   const ResolvedModelImportDrawer = EagerModelImportDrawer ?? LazyModelImportDrawer;
-  const [key, select] = useState(
-    () => pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool) ?? "",
-  );
-  const [preferredRole, setPreferredRole] = useState<"prefill" | "decode" | "mixed">(() => {
-    const initialKey = pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool);
-    const initialHost = initialKey ? plan.hosts.find((h) => h.dies.some((d) => d.key === initialKey)) : null;
-    return initialHost?.role.role ?? props.initialPool ?? "prefill";
-  });
-  const appliedInitialTargetRef = useRef(`${props.initialPool ?? ""}:${props.initialRank ?? ""}`);
-  const selectDie = (die: DeploymentDie) => {
-    select(die.key);
-    setPreferredRole(die.role);
-  };
-  useEffect(() => {
-    const targetSig = `${props.initialPool ?? ""}:${props.initialRank ?? ""}`;
-    if (targetSig === appliedInitialTargetRef.current) return;
-    appliedInitialTargetRef.current = targetSig;
-    const matched = pickDieForInitialTarget(plan.hosts, props.initialRank, props.initialPool);
-    if (matched) {
-      select(matched);
-      const matchedHost = plan.hosts.find((h) => h.dies.some((d) => d.key === matched));
-      if (matchedHost) setPreferredRole(matchedHost.role.role);
-    } else {
-      select("");
-      setPreferredRole(props.initialPool ?? "prefill");
-    }
-  }, [props.initialRank, props.initialPool, plan.hosts]);
-  const { drawer, open } = props;
+  const { drawer, open, selection, onSelectionChange } = props;
   const c = plan.config;
   const pd = c.topology === "pd";
-  const roleHosts = plan.hosts.filter((h) => h.role.role === preferredRole);
-  const scopedHosts = roleHosts.length > 0 ? roleHosts : plan.hosts;
-  const host = scopedHosts.find((h) => h.dies.some((d) => d.key === key)) ?? scopedHosts[0];
-  const selected = host && (host.dies.find((d) => d.key === key) ?? defaultDie(host));
+  // Physical host IDs can change when another pool resizes. Rank is scoped to a pool and instance.
+  const role =
+    report.roles.find((r) => r.role === selection.role) ??
+    report.roles.find(
+      (r) => selection.role === null && selection.rank !== null && r.ranks.length > selection.rank,
+    ) ??
+    report.roles[0];
+  const instanceId = role?.instanceIds.find((id) => id === selection.instanceId) ?? role?.instanceIds[0];
+  const rank = selection.rank === null || !role ? null : Math.min(selection.rank, role.ranks.length - 1);
+  const host = plan.hosts.find(
+    (h) => h.instanceId === instanceId && (rank === null || h.dies.some((d) => d.rank === rank)),
+  );
+  const selected = host && (host.dies.find((d) => d.rank === rank) ?? defaultDie(host));
+  const selectDie = ({ role, rank, instanceId }: DeploymentDie) =>
+    onSelectionChange({ role, rank, instanceId });
+  useEffect(() => {
+    if (!selected || selection.rank === null) return;
+    if (
+      selected.rank !== selection.rank ||
+      selected.role !== selection.role ||
+      selected.instanceId !== selection.instanceId
+    ) {
+      onSelectionChange({ role: selected.role, rank: selected.rank, instanceId: selected.instanceId });
+    }
+  }, [selected, selection, onSelectionChange]);
   const other = plan.hosts.find((h) => h.role !== host?.role);
   const block = !report.canBoot;
   const blocked = !canRun && !calibrated;
@@ -212,14 +190,20 @@ export function DeploymentStage(props: Props) {
       }),
     [report, props.preserveParams, selectedPoolFor3d, selected?.rank],
   );
+  const externalWorkload = useMemo(
+    () =>
+      props.preserveParams?.has("wb.cfg") ? parseV25UrlParams(props.preserveParams).externalWorkload : null,
+    [props.preserveParams],
+  );
   const modelCatalogHref = useMemo(
     () =>
       buildModelCatalogHref(report, {
         preserveParams: props.preserveParams,
+        externalWorkload,
         selectedPool: selectedPoolFor3d,
         selectedRank: selected?.rank,
       }),
-    [report, props.preserveParams, selectedPoolFor3d, selected?.rank],
+    [report, props.preserveParams, externalWorkload, selectedPoolFor3d, selected?.rank],
   );
   const visionAvailable = Boolean(report.primaryPlan.visionEncoderAvailable);
   const visionLedger = report.primaryPlan.visionEncoderLedger ?? null;
@@ -674,8 +658,7 @@ export function DeploymentStage(props: Props) {
                   onClose={() => open(false)}
                   onSettings={() => openDrawer({ tab: "model", pool: activeSettingsPool })}
                   onImport={(input) => {
-                    select("");
-                    setPreferredRole("prefill");
+                    onSelectionChange({ role: "prefill", rank: null });
                     props.onImport(input);
                   }}
                 />

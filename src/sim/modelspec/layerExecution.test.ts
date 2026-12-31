@@ -864,9 +864,7 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
     });
     const decodeIdx = decodePlan.steps.find((s) => s.kind === "index")!;
     expect(decodeIdx.flops).toBe(2 * (16 * Math.floor(4097 / 4)) * idxHeads * idxDim);
-    expect(decodeIdx.kvTrafficBytes).toBe(
-      Math.round(4097 * ((idxDim * (a.indexerKvElemBytes ?? 1)) / 4) * 16),
-    );
+    expect(decodeIdx.kvTrafficBytes).toBe(1024 * 256 * 16);
     expect(decodeIdx.kvSummary).toContain("1,024");
     expect(decodeIdx.kvSummary).toContain("余 1 尾词直选");
     expect(decodeIdx.kvSummary).toContain("512 池");

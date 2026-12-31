@@ -47,7 +47,7 @@ export function mtpWeights(spec: ModelSpec, offset: number, tp = 1) {
   };
 }
 
-export function dsparkHeads(ds: BundledDsparkSpec, h: number, tp = 1) {
+export function dsparkHeads(ds: BundledDsparkSpec, h: number, tp = 1, vocabShards = tp) {
   if (ds.kind === "dfly") {
     // HY4 / HY4-Flash DFLY: final_norm [H] + confidence_head [H+1] + mtp_fusion (eh_proj [H,2H] + enorm + hnorm + gate)
     // + optional hidden_correction (embed_norm + hidden_norm + gate [H,2H] + up [H,2H] + down [H,H]).
@@ -75,8 +75,10 @@ export function dsparkHeads(ds: BundledDsparkSpec, h: number, tp = 1) {
   let normAndHeads = ds.hidden;
   const targetCount = ds.targetLayerIds?.length ?? 0;
   if (targetCount) normAndHeads += ds.hidden;
-  if (!ds.sharesEmbedTokens) normAndHeads += (ds.vocabSize * ds.hidden) / tp;
-  if (!ds.sharesLmHead) normAndHeads += (ds.vocabSize * ds.hidden) / tp;
+  const vocabParams =
+    (vocabShards > tp ? Math.ceil(ds.vocabSize / vocabShards) : ds.vocabSize / tp) * ds.hidden;
+  if (!ds.sharesEmbedTokens) normAndHeads += vocabParams;
+  if (!ds.sharesLmHead) normAndHeads += vocabParams;
   if (ds.markovHead.enabled && ds.markovHead.rank > 0) {
     normAndHeads +=
       (2 * ds.markovHead.vocabSize * ds.markovHead.rank) / (ds.markovHead.replicatedAcrossTp ? 1 : tp);

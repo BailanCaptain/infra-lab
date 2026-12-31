@@ -22,7 +22,7 @@ import {
   formatLegacyPresetRedirectNotice,
   resolveLegacyPresetRedirect,
 } from "../../sim/modelspec/legacyRedirects";
-import { bindCheckpoint, isModelslimLoaded } from "../../sim/modelspec/modelslim";
+import { bindCheckpoint, ensureModelslimLoaded, isModelslimLoaded } from "../../sim/modelspec/modelslim";
 import { evaluatePdDeployPlan, type PoolDeployInput } from "../../sim/modelspec/pdDeployCalculator";
 import { KV_CACHE_DTYPES, WEIGHT_PRECISION_ID_SET } from "../../sim/modelspec/precisions";
 import { ascendSupport } from "../../sim/modelspec/support";
@@ -35,17 +35,18 @@ import {
   GLM52_RAW_CONFIG,
   GLM52_RAW_CONFIG_JSON,
 } from "../../sim/pareto/a3/glm52ChallengePreset";
+import { normalizeSupportedPdConnector } from "../../sim/pareto/a3/trace/types";
 import { type AscendTargetVersion, CUDA_GRAPH_MODES, type CudaGraphMode } from "../../sim/rules/types";
 import {
   formatVersionProvenanceNotice,
   normalizeAscendTargetVersionInput,
 } from "../../sim/shared/doctorTraitContract";
+import { copyExternalLoad, readDeviceOrder, safeWeightRevision } from "./catalogContext";
 import {
   appendDeploymentParams,
   type CatalogPlan,
   copySafeWikiContextParams,
   safeSpeculativeConfig,
-  safeWeightRevision,
 } from "./catalogDeploymentParams";
 
 const ALLOWED_CARD_IDS = ASCEND_CALC_CARD_ID_SET;
@@ -261,9 +262,14 @@ function readPool(
   const cudagraphMode = parseBoolParam(get("eager")) ? "NONE" : graph;
   const specTokens = int("specTokens", 0, 64);
   const speculativeConfig = readSpecConfig(params, prefix);
+  const devices = get("visibleDevices");
   return {
     ...base,
     cardId,
+    visibleDevices:
+      prefix && devices === ""
+        ? undefined
+        : (readDeviceOrder(devices, getCardMaxRanksPerNode(cardId)) ?? base.visibleDevices),
     totalDeviceGiB:
       hbm !== undefined && validDeviceTotal(cardId, hbm)
         ? Number(hbm.toFixed(4))
@@ -350,7 +356,9 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Cat
     "",
   );
   if (params.get("topology")?.trim().toLowerCase() !== "pd") {
-    return evaluateDeployPlan(toDeployInput(m, settings));
+    const input = toDeployInput(m, settings);
+    if (input.numSpecTokens === 0) delete input.speculativeConfig;
+    return evaluateDeployPlan(input);
   }
 
   // Inherit P settings before applying D overrides. Speculation belongs to D, vision to P.
@@ -366,10 +374,8 @@ export function resolveCatalogDeployPlan(m: Model, params: URLSearchParams): Cat
   const pdPlan = evaluatePdDeployPlan({
     model: m.source,
     version: settings.version,
-    connector:
-      connector === "NixlConnector" || connector === "MooncakeLayerwiseConnector"
-        ? connector
-        : "MooncakeConnectorV1",
+    // Use a supported layout for the diagram only. catalogReturnOptions retains the request.
+    connector: normalizeSupportedPdConnector(connector) ?? "MooncakeConnectorV1",
     prefill,
     decode,
     skipRecommendation: true,
@@ -385,7 +391,7 @@ export function isBuiltinCatalogModel(model: Model): boolean {
 
 function challengeModel(revision?: string): Model {
   const { displayName, repo, revision: fixedRevision } = GLM52_CHALLENGE_SOURCE_META;
-  const verified = !revision || revision === fixedRevision;
+  const verified = revision === undefined || revision === fixedRevision;
   return describeModel(
     GLM52_CHALLENGE_ID,
     {
@@ -414,7 +420,14 @@ export interface CatalogModelResolution {
 // Recognize their full deployment payload without changing bare catalog URLs.
 const legacyDeploymentFields = ["card", "precision", "tp", "ep", "maxLen", "batchTokens", "maxSeqs", "u"];
 
-export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): CatalogModelResolution {
+export function loadCatalogCheckpoint(revision: string | null) {
+  if (safeWeightRevision(revision) && !isModelslimLoaded()) return ensureModelslimLoaded();
+}
+
+export function resolveBuiltinCatalogModelFromParams(
+  params: URLSearchParams,
+  checkpointReady = isModelslimLoaded(),
+): CatalogModelResolution {
   const identity = params.get("id")?.trim() || params.get("preset")?.trim();
   const fallback = getCatalogModel(DEFAULT_MODEL_ID) ?? catalog[0]!;
   // The explorer gates model content until the lazy config parser has resolved this payload.
@@ -452,7 +465,7 @@ export function resolveBuiltinCatalogModelFromParams(params: URLSearchParams): C
       : "";
   const revision = redirect ? undefined : safeWeightRevision(params.get("weightRev"));
   let found = canonicalId === GLM52_CHALLENGE_ID ? challengeModel(revision) : getCatalogModel(canonicalId);
-  if (found && revision && canonicalId !== GLM52_CHALLENGE_ID && isModelslimLoaded()) {
+  if (found && revision && canonicalId !== GLM52_CHALLENGE_ID && checkpointReady) {
     try {
       found = bindCheckpoint(found, revision);
     } catch {
@@ -485,6 +498,25 @@ function readBlockers(raw: string | null): string[] | undefined {
   return ["来自工作台的导出阻断条件未能完整还原，已阻止生成部署包"];
 }
 
+export function catalogReturnOptions(preserveParams?: URLSearchParams) {
+  const get = (name: string) => preserveParams?.get(name) ?? null;
+  const rawId = get("id") || get("preset");
+  return {
+    weightRevision:
+      rawId && resolveLegacyPresetRedirect(rawId, "catalog")
+        ? undefined
+        : safeWeightRevision(get("weightRev")),
+    dynamicEplb: parseBoolParam(get("dynamic")) ?? undefined,
+    useV2ModelRunner: parseBoolParam(get("v2")) ?? undefined,
+    instanceCount: parsePositiveInt(get("replicas"), 1, 16) ?? undefined,
+    connector: get("connector"),
+    pdGatewayPolicy: get("pdGatewayPolicy"),
+    pdGatewayApiReplicas: parsePositiveInt(get("pdGatewayApiReplicas"), 1, 16) ?? undefined,
+    payloadGiBps: decimal(get("payloadGiBps"), Number.MIN_VALUE, 4096),
+    blockers: readBlockers(get("wb.blockers")),
+  };
+}
+
 export function appendCatalogWorkbenchPlanParams(
   next: URLSearchParams,
   plan: CatalogPlan,
@@ -492,20 +524,12 @@ export function appendCatalogWorkbenchPlanParams(
   rank?: number,
 ): void {
   const get = (name: string) => preserveParams?.get(name) ?? null;
-  const rawId = get("id") || get("preset");
   appendDeploymentParams(next, plan.pdPlan?.prefillPlan ?? plan, plan.pdPlan, {
+    ...catalogReturnOptions(preserveParams),
     selectedPool: plan.selectedPool,
     selectedRank: rank ?? parsePositiveInt(get("rank"), 0, MAX_CATALOG_WORLD_SIZE - 1) ?? undefined,
-    weightRevision: rawId && resolveLegacyPresetRedirect(rawId, "catalog") ? undefined : get("weightRev"),
-    dynamicEplb: parseBoolParam(get("dynamic")) ?? undefined,
-    useV2ModelRunner: parseBoolParam(get("v2")) ?? undefined,
-    instanceCount: parsePositiveInt(get("replicas"), 1, 16) ?? undefined,
-    connector: get("connector"),
-    pdGatewayPolicy: get("pdGatewayPolicy"),
-    pdGatewayApiReplicas: parsePositiveInt(get("pdGatewayApiReplicas"), 1, 16) ?? undefined,
-    payloadGiBps: decimal(get("payloadGiBps"), 0, 4096),
-    blockers: readBlockers(get("wb.blockers")),
   });
+  copyExternalLoad(next, preserveParams);
   const layer = parsePositiveInt(get("layer"), 0, 1_048_576);
   if (layer !== null) next.set("layer", String(layer));
   copySafeWikiContextParams(next, preserveParams);
@@ -521,12 +545,4 @@ export function buildBuiltinCatalogWorkbenchHandoff(
   next.set("preset", m.id);
   appendCatalogWorkbenchPlanParams(next, plan, preserveParams, rank);
   return { href: `/tools?${next.toString()}`, customModelOversized: false };
-}
-
-export function buildCatalogHardwareFallbackHref(plan: DeployPlanReport, rank: number): string {
-  const s = plan.inputSummary;
-  const totalRanks = Math.max(1, s.tpSize * s.ppSize * s.dpSize * s.pcpSize);
-  const clampedRank = Math.max(0, Math.min(Math.trunc(rank), totalRanks - 1));
-  const hwModel = CARD_TO_FALLBACK_3D_HARDWARE[plan.card.id] ?? "atlas-800i-a3";
-  return `/hardware?vendor=ascend&model=${hwModel}&level=2&rank=${clampedRank}`;
 }

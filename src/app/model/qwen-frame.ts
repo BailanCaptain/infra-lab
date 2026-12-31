@@ -1,5 +1,6 @@
 import { findByAlias, resolvePageId } from "../../content/wiki/index";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
+import { normalizeSupportedPdConnector } from "../../sim/pareto/a3/trace/types";
 import {
   type ExperienceBackTarget,
   type ExperienceWikiContextLink,
@@ -127,6 +128,14 @@ export function resolveExperienceBackTarget(
   const deployOverlay = parseHardwareDeployOverlayAny(params.get("deploy"));
   if (deployOverlay) {
     const primaryOverlay = extractPrimaryOverlayPayload(deployOverlay);
+    const requested = primaryOverlay.calc?.rawConnector;
+    const notice =
+      isHardwareDeployOverlayV2(deployOverlay) &&
+      deployOverlay.mode === "pd" &&
+      requested &&
+      !normalizeSupportedPdConnector(requested)
+        ? { deploymentNotice: `${requested} 不受支持，仿真与导出已阻断。图中连接仅作示意。` }
+        : {};
     const exactModelRestored = canRestoreDeployModelOnReturn(primaryOverlay, params);
     const calcReturnBase = buildCalculatorReturnToFromDeployAny(deployOverlay, params);
     const rank = params.get("rank");
@@ -170,12 +179,14 @@ export function resolveExperienceBackTarget(
         return {
           to: `/tools?${q.toString()}`,
           label: "返回推理工作台",
+          ...notice,
           ...(wikiTarget ? { secondary: wikiTarget } : {}),
         };
       }
     }
     return {
       to: calcReturnTo,
+      ...notice,
       label: exactModelRestored ? "返回推理工作台" : "返回推理工作台（超长自定义模型需重新粘贴）",
       ...(wikiTarget ? { secondary: wikiTarget } : {}),
     };

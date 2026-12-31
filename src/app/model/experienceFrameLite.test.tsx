@@ -27,6 +27,26 @@ function catalogReturn(params: URLSearchParams) {
 }
 
 describe("模型图谱与 3D 数值流的双向交接", () => {
+  it("省略默认 L0 的原生模型切换演示架构后仍返回源模型，裸开舞台跟随当前架构", () => {
+    const source = new URLSearchParams("catalog=1&id=glm-5-3-flash&weightRev=&tp=8&dp=2&load.qps=3.5");
+    const native = query(
+      buildNativeTeachingHref(getCatalogModel("glm-5-3-flash")!, { layer: 0, view: 0 }, source),
+    );
+    expect(native.get("returnCatalogId")).toBe("glm-5-3-flash");
+    expect(native.get("returnLayer")).toBe("0");
+    const switched = query(
+      buildModelSwitchTo({ base: "/model", targetEdition: "qwen3-8b", viewId: "model", params: native }),
+    );
+    expect(Object.fromEntries(query(catalogReturn(switched).catalogHref))).toEqual({
+      ...Object.fromEntries(source),
+      layer: "0",
+    });
+    expect(Object.fromEntries(query(catalogReturn(new URLSearchParams()).catalogHref))).toEqual({
+      catalog: "1",
+      id: "qwen3-8b",
+    });
+  });
+
   it("代表模型切换视图后，保留来源层、对比模型、双池和版本", () => {
     const context = {
       compare: "hy4-flash",

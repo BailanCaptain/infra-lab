@@ -14,19 +14,20 @@ import {
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
 import { rankLocation } from "../../sim/modelspec/placement";
 import { isAscendTargetVersion } from "../../sim/rules/types";
-import { type CatalogPlan, safeSpeculativeConfig, safeWeightRevision } from "./catalogDeploymentParams";
+import { copyExternalLoad } from "./catalogContext";
+import { type CatalogPlan, deploymentDiagnostics, safeSpeculativeConfig } from "./catalogDeploymentParams";
 import {
   appendCatalogWorkbenchPlanParams,
   buildBuiltinCatalogWorkbenchHandoff,
   type CatalogDeploySettings,
   type CatalogModelResolution,
   type CatalogWorkbenchHandoff,
+  catalogReturnOptions,
   copySafeWikiContextParams,
   DEFAULT_CATALOG_VERSION,
   isBuiltinCatalogModel,
   MAX_CATALOG_WORKBENCH_URL_CHARS,
   MAX_CUSTOM_CONFIG_BYTES,
-  parseBoolParam,
   parsePositiveInt,
   resolveBuiltinCatalogModelFromParams,
   resolveCatalogDeployPlan,
@@ -163,19 +164,20 @@ export function buildCatalogHardwareHref(
   plan: CatalogPlan,
   rank: number,
   preserveParams?: URLSearchParams,
-): string {
+): string | null {
   const s = plan.inputSummary;
   const totalRanks = Math.max(1, s.tpSize * s.ppSize * s.dpSize * s.pcpSize);
   const clampedRank = Math.max(0, Math.min(Math.trunc(rank), totalRanks - 1));
   const fallbackModel = CARD_TO_3D_HARDWARE_MAP[plan.card.id].hardwareModel;
-  const fallback = `/hardware?vendor=ascend&model=${fallbackModel}&level=2&rank=${clampedRank}`;
 
   if (totalRanks > MAX_DEPLOY_OVERLAY_RANKS || s.tpSize > 64 || s.ppSize > 64 || s.dpSize > 64) {
-    return fallback;
+    return null;
   }
 
   const modelKey = resolveOverlayModelKeyForCatalogModel(m);
   const isCatalogModel = isBuiltinCatalogModel(m);
+  if (!isCatalogModel && buildCatalogWorkbenchHandoff(m, plan, preserveParams, rank).customModelOversized)
+    return null;
   const customModelCompact = !isCatalogModel
     ? (m.source.compactConfigJson ??
       (m.raw && typeof m.raw === "object" ? JSON.stringify(extractStructuralHfConfig(m.raw)) : null))
@@ -188,8 +190,9 @@ export function buildCatalogHardwareHref(
     const preservedBs = parsePositiveInt(preserveParams?.get("bs") ?? null, 16, 1024);
     const preservedHcclBuff = parsePositiveInt(preserveParams?.get("hcclBuff") ?? null, 1, 65_536);
     const preservedGraphMax = parsePositiveInt(preserveParams?.get("graphMax") ?? null, 1, 1_048_576);
-    const preservedV2 = parseBoolParam(preserveParams?.get("v2") ?? null);
-    const rawPolicy = preserveParams?.get("pdGatewayPolicy")?.trim();
+    const context = catalogReturnOptions(preserveParams);
+    const preservedV2 = context.useV2ModelRunner;
+    const rawPolicy = context.pdGatewayPolicy;
     const preservedPolicy: DeployOverlayPdGatewayPolicy | undefined =
       rawPolicy === "round-robin-proxy" || rawPolicy === "motor-kv-aware" ? rawPolicy : undefined;
     const options = {
@@ -200,7 +203,11 @@ export function buildCatalogHardwareHref(
         weightPrecision: p.weightPrecision,
         kvCacheDtype: p.kvCacheDtype,
         weightNzMode: p.weightNzMode,
-        weightRevision: safeWeightRevision(preserveParams?.get("weightRev")),
+        ...deploymentDiagnostics(context.connector, context.blockers),
+        allowLongMaxModelLen: p.allowLongMaxModelLen,
+        pdGatewayApiReplicas: context.pdGatewayApiReplicas,
+        payloadGiBps: context.payloadGiBps,
+        weightRevision: context.weightRevision,
         totalDeviceGiB: p.totalDeviceGiB,
         activationDtype: p.activationDtype,
         pcp: p.pcpSize,
@@ -208,11 +215,12 @@ export function buildCatalogHardwareHref(
         dpLocal: p.dpLocalSize,
         enableSharedExpertDp: p.enableSharedExpertDp || d?.enableSharedExpertDp,
         enableEplb: p.enableEplb || d?.enableEplb,
-        dynamicEplb: parseBoolParam(preserveParams?.get("dynamic") ?? null) ?? undefined,
+        dynamicEplb: context.dynamicEplb,
         numRedundantExperts: p.numRedundantExperts ?? d?.numRedundantExperts,
         enableMlapo: p.enableMlapo,
         numSpecTokens: d ? undefined : p.numSpecTokens,
-        speculativeConfig: safeSpeculativeConfig((d ?? p).speculativeConfig),
+        speculativeConfig:
+          (d ?? p).numSpecTokens > 0 ? safeSpeculativeConfig((d ?? p).speculativeConfig) : undefined,
         ...(preservedBs !== null ? { blockSize: preservedBs } : {}),
         ...(preservedHcclBuff !== null ? { hcclBuffsizeMiB: preservedHcclBuff } : {}),
         maxModelLen: p.maxModelLen,
@@ -221,20 +229,25 @@ export function buildCatalogHardwareHref(
         cudagraphMode: p.cudagraphMode,
         enforceEager: p.enforceEager,
         ...(preservedGraphMax !== null ? { maxCudagraphCaptureSize: preservedGraphMax } : {}),
-        ...(preservedV2 !== null ? { useV2ModelRunner: preservedV2 } : {}),
+        ...(preservedV2 !== undefined ? { useV2ModelRunner: preservedV2 } : {}),
         ...(p.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
         ...(preservedPolicy ? { pdGatewayPolicy: preservedPolicy } : {}),
         version: isAscendTargetVersion(plan.version) ? plan.version : DEFAULT_CATALOG_VERSION,
       },
     };
     const v2 = plan.pdPlan
-      ? buildOverlayV2FromPdReport(plan.pdPlan, options)
-      : buildOverlayV2FromSinglePlan(plan, options);
-    const rawHref = buildHardwareDeployHrefV2(v2, preserveParams, customModelCompact);
+      ? buildOverlayV2FromPdReport(plan.pdPlan, { ...options, decodeNumSpecTokens: d?.numSpecTokens })
+      : buildOverlayV2FromSinglePlan(plan, { ...options, instanceCount: context.instanceCount });
+    // The catalog's solved overlay owns the return path. A stale wb.cfg would override it via studio.
+    const hardwareContext = new URLSearchParams();
+    copySafeWikiContextParams(hardwareContext, preserveParams);
+    copyExternalLoad(hardwareContext, preserveParams);
+    const rawHref = buildHardwareDeployHrefV2(v2, hardwareContext, customModelCompact);
     const routePath = rawHref.startsWith("#/") ? rawHref.slice(1) : rawHref;
     const idx = routePath.indexOf("?");
     const sp = new URLSearchParams(idx >= 0 ? routePath.slice(idx + 1) : "");
-    if (!parseHardwareDeployOverlayAny(sp.get("deploy"))) return fallback;
+    if (!parseHardwareDeployOverlayAny(sp.get("deploy")) || (!isCatalogModel && !sp.has("customModel")))
+      return null;
     sp.set("level", "2");
     sp.set("rank", String(clampedRank));
     if (plan.selectedPool) {
@@ -244,7 +257,8 @@ export function buildCatalogHardwareHref(
     const loc = rankLocation(plan, clampedRank);
     if (loc.node > 0) sp.set("node", String(loc.node));
     return `/hardware?${sp.toString()}`;
-  } catch {
-    return fallback;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("exceeds 4096-char budget")) return null;
+    throw error;
   }
 }

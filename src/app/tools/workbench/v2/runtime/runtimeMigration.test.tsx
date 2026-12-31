@@ -44,6 +44,16 @@ describe("Act 02 runtime entry points", () => {
     await ensureKernelsLoaded();
   });
   it.each([
+    ["qwen3.5-397b-a17b", "GDN + GQA"],
+    ["qwen4-35b-a3b", "GDN + QSA"],
+    ["minimax-m3.1-flash", "GQA + MSA"],
+    ["deepseek-v4-1-flash", "CED"],
+    ["glm-5-3-flash", "KDA + DSA"],
+  ])("shows the full attention recipe for %s in the deployment tree", (preset, recipe) => {
+    const html = render(new URLSearchParams({ preset }));
+    expect(html.match(/<strong>([^<]+) 注意力权重矩阵/)?.[1]).toBe(recipe);
+  });
+  it.each([
     ["s2", 0, (1139.357693 + 3578.570202) / 2],
     ["s3", 16, 13669],
     ["s4", 4, 68],
@@ -177,7 +187,7 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
     childNodes: MiniNode[] = [];
     attributes = new Map<string, string>();
     listeners = new Map<string, Array<{ fn: (e: unknown) => void; capture: boolean }>>();
-    style: Record<string, string> = {};
+    style = { setProperty() {} };
     dataset: Record<string, string> = {};
     value = "";
     selected = false;
@@ -234,7 +244,17 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
     removeAttribute(name: string) {
       this.attributes.delete(name);
     }
-    querySelector() {
+    get parentElement() {
+      return this.parentNode;
+    }
+    querySelector(selector: string) {
+      return this.childNodes.find((c) => c.tagName === selector.toUpperCase()) ?? null;
+    }
+    replaceChildren(...children: MiniNode[]) {
+      for (const child of [...this.childNodes]) this.removeChild(child);
+      for (const child of children) this.appendChild(child);
+    }
+    closest() {
       return null;
     }
     querySelectorAll() {
@@ -380,6 +400,7 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
     HTMLElement?: unknown;
     Element?: unknown;
     MutationObserver?: unknown;
+    ResizeObserver?: unknown;
     IS_REACT_ACT_ENVIRONMENT?: boolean | undefined;
   };
   const prev = {
@@ -388,6 +409,7 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
     htmlEl: g.HTMLElement,
     el: g.Element,
     mo: g.MutationObserver,
+    ro: g.ResizeObserver,
     act: g.IS_REACT_ACT_ENVIRONMENT,
   };
   g.document = fakeDoc;
@@ -400,6 +422,7 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
       observe() {}
       disconnect() {}
     };
+  g.ResizeObserver = g.ResizeObserver ?? g.MutationObserver;
   g.IS_REACT_ACT_ENVIRONMENT = true;
 
   return fn(container).finally(() => {
@@ -408,6 +431,7 @@ function withMiniDom<T>(fn: (container: unknown) => Promise<T>): Promise<T> {
     g.HTMLElement = prev.htmlEl;
     g.Element = prev.el;
     g.MutationObserver = prev.mo;
+    g.ResizeObserver = prev.ro;
     g.IS_REACT_ACT_ENVIRONMENT = prev.act;
   });
 }
@@ -426,10 +450,69 @@ async function flushAsyncTicks(count = 6) {
   }
 }
 
+function withWorkbenchDom(url: string, run: (byId: (id: string) => HTMLElement) => Promise<void>) {
+  return withMiniDom(async (container) => {
+    const root = createRoot(container as Element);
+    const dom = container as { findByTestId(id: string): HTMLElement | null };
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={[url]}>
+            <InferenceWorkbench />
+          </MemoryRouter>,
+        );
+      });
+      await run((id) => {
+        const node = dom.findByTestId(id);
+        if (!node) throw new Error(`Missing workbench element: ${id}`);
+        return node;
+      });
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+}
+
 describe("Act 02 interactive lifecycle & worker safety", () => {
   beforeAll(async () => {
     await ensureKernelsLoaded();
   });
+
+  it("keeps the clamped Decode rank when switching to a larger mixed deployment", async () => {
+    const url = "/tools?preset=qwen3-8b&topology=pd&tp=8&d.tp=2&d.dp=1&rank=5&pool=decode";
+    await withWorkbenchDom(url, async (byId) => {
+      expect(byId("wb2-binding").textContent).toContain("Rank 1 ·");
+      await act(async () => byId("wb2-mixed").click());
+      expect(byId("wb2-mixed").getAttribute("aria-pressed")).toBe("true");
+      expect(byId("wb2-binding").textContent).toContain("Rank 1 ·");
+    });
+  });
+
+  // Runtime calibrates the cross-host EP32 deployment to two EP16 instances.
+  it.each([
+    [7, 7],
+    [31, 15],
+  ])(
+    "restores Decode rank %i as %i with the external workload in the catalog link after runtime",
+    async (rank, restoredRank) => {
+      const load = "load.input=2048&load.output=256&load.concurrency=16&load.qps=3.5";
+      await withWorkbenchDom(`/tools?pool=prefill&rank=1&${load}`, async (byId) => {
+        await act(async () => byId("wb25-pool-decode").click());
+        await act(async () => byId(`wb2-ep${rank}`).click());
+        expect(byId("wb2-binding").textContent).toContain(`Rank ${rank} ·`);
+        await act(async () => byId("wb25-tab-live").click());
+        expect(byId("wb2-runtime")).toBeTruthy();
+        await act(async () => byId("wb25-tab-deploy").click());
+        expect(byId("wb25-pool-decode").getAttribute("aria-pressed")).toBe("true");
+        expect(byId("wb2-binding").textContent).toContain(`Rank ${restoredRank} ·`);
+        const href = byId("wb2-open-model-catalog").getAttribute("href")!;
+        const params = new URL(href, "https://example.com").searchParams;
+        expect(params.get("pool")).toBe("decode");
+        expect(params.get("rank")).toBe(String(restoredRank));
+        for (const [key, value] of new URLSearchParams(load)) expect(params.get(key)).toBe(value);
+      });
+    },
+  );
 
   it("keeps interactive timeline blockers recoverable (F4), preserves closed axis on bare perf SLO edit (F9), and renders imported AISBench Side B without Draft B (F6)", async () => {
     await withMiniDom(async (container) => {

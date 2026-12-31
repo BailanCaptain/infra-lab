@@ -5,7 +5,7 @@ import type { KvCacheDtype } from "../precisions";
 import { getWeightPrecisionSpec, isNativeFloat } from "../precisions";
 import { getPerRankKvHeadLayout } from "../rankProjections";
 import { attnQDim, type LayerSpec, type ModelSpec } from "../types";
-import { decodeKvReadPerSeq } from "./decodeKvTraffic";
+import { decodeKvReadPerSeq, kpoolDecodeRows } from "./decodeKvTraffic";
 import { getMoeInfo } from "./presetsGate";
 import { computeLinearScaleBytes, type WeightBreakdownResult } from "./q1Weights";
 import type { PerRankKvAndStateResult } from "./q2Capacity";
@@ -176,8 +176,9 @@ export function computeRoofline(params: {
       : a.msa
         ? a.msa.topK * a.msa.block
         : null;
+  const kpool = kpoolDecodeRows(a, decodeContextLen);
   const effectiveDecodeContextLen =
-    sparseTopK !== null ? Math.min(decodeContextLen, sparseTopK) : decodeContextLen;
+    kpool?.mainTokens ?? (sparseTopK !== null ? Math.min(decodeContextLen, sparseTopK) : decodeContextLen);
 
   let decodeKvAttnIntensityFlopsPerByte: number;
   let attentionModeLabel: string;
@@ -218,7 +219,7 @@ export function computeRoofline(params: {
   // Decode HBM traffic per step, summed per executed layer of the inspected PP stage
   // (decoupled from unified allocator page padding in q2Capacity):
   // - sliding windows, DSA / QSA / MSA sparse budgets cap each layer's main KV rows,
-  // - index owners scan the full (pooled) history once per visit,
+  // - index owners scan complete pools or the candidate subset once per visit,
   // - GDN / KDA read and write their O(1) recurrent state,
   // - V4.1 CED: 40 local windows + Top-K reads of the shared compressed sources,
   // - looped checkpoints (GLM-5.4) repeat the looped layers' reads per visit.
@@ -237,8 +238,9 @@ export function computeRoofline(params: {
 
   // A tied tensor has one resident copy but two accesses: input lookup and
   // final vocabulary projection. Bound the lookup by B distinct local rows.
-  const { embedding, outputBytes, layers } = weightInfo.decodeWeights;
-  const lookupParams = Math.min(decodeBatchSize, Math.ceil(spec.vocab / tpSize)) * spec.hidden;
+  const { embedding, localVocabRows, outputBytes, layers } = weightInfo.decodeWeights;
+  const lookupRows = embedding ? Math.min(decodeBatchSize, localVocabRows) : 0;
+  const lookupParams = lookupRows * spec.hidden;
   const lookupBytes = embedding
     ? lookupParams * embedding.elemBytes + computeLinearScaleBytes(lookupParams, spec.hidden, embedding)
     : 0;
@@ -285,7 +287,7 @@ export function computeRoofline(params: {
   }
   if (sparseTopK !== null) {
     notes.push(
-      `稀疏层主 KV 读取预算为 Top-${sparseTopK}，保存容量仍按实际历史长度和窗口计算。本段每序列执行 ${kvRead.indexScans} 次索引扫描，约读 ${(kvRead.indexBytes / MIB).toFixed(2)} MiB 索引。`,
+      `稀疏层主 KV 读取预算为 Top-${sparseTopK}${kpool ? "，另读未成池的尾部位置" : ""}，保存容量仍按实际历史长度和窗口计算。本段每序列执行 ${kvRead.indexScans} 次索引扫描，约读 ${(kvRead.indexBytes / MIB).toFixed(2)} MiB 索引。`,
     );
   }
   if (hasKda) {
@@ -299,7 +301,7 @@ export function computeRoofline(params: {
     );
   }
   notes.push(
-    `按容量瓶颈 PP 段的单卡估算主干权重读取。输入词表按最多 ${decodeBatchSize} 行查表，输出词表按完整本地投影计，层权重和量化尺度按实际执行次数累计。未计缓存命中及草稿推理。`,
+    `按容量瓶颈 PP 段的单卡估算主干权重读取。${pcpSize > 1 ? "词表按 TP × PCP 切分。" : ""}输入词表按最多 ${lookupRows} 行查表，输出词表按完整本地投影计，层权重和量化尺度按实际执行次数累计。未计缓存命中及草稿推理。`,
   );
   if (weightPrecision === "fp8_block" && (card.family === "A2" || card.family === "A3")) {
     notes.push("注意：原生分块 FP8 在 A2/A3 上被反量化回 2 B BF16，不会获得 1 B 权重右移省带宽增益。");

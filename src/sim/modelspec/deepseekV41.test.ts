@@ -4,6 +4,8 @@ import { groupedTensors } from "./deepseekV41";
 import { evaluateDeployPlan } from "./deployCalculator";
 import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
+import { deriveCacheFingerprint } from "./inferenceFingerprint";
+import { buildLayerExecution } from "./layerExecution";
 import { parseQuantModelDescription, resolveModelFromPreset } from "./modelResolution";
 import { parseHfConfig } from "./parseHfConfig";
 import config from "./presets/DeepSeek-V4.1-Flash.config.json";
@@ -44,6 +46,75 @@ it("uses the Ascend INT8 index with one FP16 scale per row for the A3 logical pa
   const source = spec.layers[2]!.attention;
   expect(indexerBytesPerTokenLayer(source)).toBe(128 + 2);
   expect(analyzeKvPerToken(spec).bytesPerToken).toBe((512 * 2 + 128 + 2) * (3 / 2 + 1));
+});
+
+it("bounds only CED refreshes after the candidate source and counts complete compressed rows", () => {
+  const cache = deriveCacheFingerprint(spec);
+  expect(cache.decodeAt(32768).indexBytes).toBe(18.28125 * 2 ** 20);
+  expect(cache.decodeAt(131072).indexBytes).toBe(48.75 * 2 ** 20);
+  expect(cache.decodeAt(101)).toMatchObject({
+    indexBytes: (3 * 50 + 5 * 101) * 130,
+    mainBytes: (18 * 50 + 20 * 101) * 1024,
+    indexScans: 8,
+  });
+  expect(deriveCacheFingerprint(spec, { family: "A5" }).decodeAt(32768).indexBytes).toBe(
+    (3 * 16384 + 32768 + 4 * 16384) * 68,
+  );
+});
+
+it("carries the configured candidate source and block geometry through V4.1 parsing", () => {
+  expect(spec.layers[24]!.attention.v41).toMatchObject({
+    candidateSourceLayerId: 20,
+    candidateTopkBlocks: 2048,
+    candidateBlockSize: 8,
+  });
+  const custom = parseHfConfig({
+    ...config,
+    text_config: { ...config.text_config, candidate_topk_blocks: 256, candidate_block_size: 4 },
+  });
+  const cache = deriveCacheFingerprint(custom);
+  expect(cache.slope).toBe(2885);
+  expect(cache.decodeAt(4096).indexBytes).toBe((3 * 2048 + 4096 + 4 * 1024) * 130);
+});
+
+it("limits attention on refinement and reuse layers when fewer candidates than Top-K survive", () => {
+  const custom = parseHfConfig({
+    ...config,
+    text_config: { ...config.text_config, candidate_topk_blocks: 32, candidate_block_size: 8 },
+  });
+  // L2–23 still receive 512 rows. L24–39 share four shortlists of 256 rows each.
+  expect(deriveCacheFingerprint(custom).decodeAt(4096)).toMatchObject({
+    mainBytes: (22 * 512 + 16 * 256) * 1024,
+    indexBytes: (3 * 2048 + 4096 + 4 * 256) * 130,
+  });
+  const steps = (index: number, tokens: number) =>
+    buildLayerExecution(custom, index, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: tokens - 1,
+      tp: 1,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+    }).steps;
+  const refresh = steps(24, 4096);
+  expect(refresh.find((s) => s.kind === "index")).toMatchObject({
+    kvTrafficBytes: 256 * 130,
+    flops: 2 * 256 * 32 * 128,
+  });
+  const reuse = steps(25, 4096);
+  expect(reuse.find((s) => s.kind === "index")).toMatchObject({
+    kvTrafficBytes: 256 * 4,
+    flops: 0,
+    kvSummary: expect.stringContaining("256"),
+  });
+  for (const layer of [refresh, reuse]) {
+    expect(layer.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe((256 + 128) * 1024);
+  }
+  const compressed = steps(2, 101);
+  expect(compressed.find((s) => s.kind === "index")!.kvTrafficBytes).toBe(50 * 130);
+  expect(compressed.find((s) => s.kind === "attention")!.kvTrafficBytes).toBe((50 + 101) * 1024);
 });
 
 it("distinguishes local windows, global KV sources, reindex and reuse in a single model graph", () => {
@@ -104,6 +175,9 @@ it("rejects inconsistent source layers, output groups and physical table sizes",
   expect(custom({ engram_num_embeddings: [1.5, 100] })).toThrow(/engram/);
   expect(custom({ o_groups: 7 })).toThrow(/o_groups/);
   expect(custom({ index_source_layer_ids: [0, 2, 8, 14, 20] })).toThrow(/index_source/);
+  expect(custom({ candidate_source_layer_id: 21 })).toThrow(/candidate_source_layer_id/);
+  expect(custom({ candidate_topk_blocks: 0 })).toThrow(/candidate_topk_blocks/);
+  expect(custom({ candidate_block_size: 1.5 })).toThrow(/candidate_block_size/);
 });
 
 it("replicates the index projections per Rank and rejects TP wider than the output groups", () => {
@@ -144,4 +218,31 @@ it("counts the input projection of the first DSpark layer once, with the configu
   expect(full.weightAnatomy.specDraftBytes - less.weightAnatomy.specDraftBytes).toBe((5120 * 5120 * 2) / 4);
   expect(full.stages[2].pointEstimateBytes - less.stages[2].pointEstimateBytes).toBe((5120 * 5120 * 2) / 4);
   expect(() => draft([40])).toThrow(/dspark_target_layer_ids/);
+});
+
+it("shards private DSpark vocab tables over PCP while retaining the full replicated Markov head", () => {
+  const draftBytes = (pcpSize: number, rank: number, shared: boolean) =>
+    evaluateDeployPlan({
+      model: parseHfConfig({
+        ...config,
+        text_config: {
+          ...config.text_config,
+          dspark_markov_rank: rank,
+          dspark_enable_confidence_head: false,
+          dspark_shares_embed_tokens: shared,
+          dspark_shares_lm_head: shared,
+        },
+      }),
+      cardId: "a3-die64g",
+      tpSize: 4,
+      pcpSize,
+      weightPrecision: "bf16",
+      weightNzMode: 0,
+      speculativeConfig: { method: "dspark", num_speculative_tokens: 5 },
+    }).weightAnatomy.specDraftBytes;
+  for (const pcp of [1, 2]) {
+    const shared = draftBytes(pcp, 256, true);
+    expect(draftBytes(pcp, 256, false) - shared).toBe((2 * spec.vocab * spec.hidden * 2) / (4 * pcp));
+    expect(shared - draftBytes(pcp, 128, true)).toBe(2 * spec.vocab * 128 * 2);
+  }
 });

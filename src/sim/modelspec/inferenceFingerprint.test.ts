@@ -224,6 +224,61 @@ const plan = (model: ModelSpec, batch: number, tpSize = 1) =>
   });
 
 describe("stage-local Decode traffic", () => {
+  it.each([
+    [2048, 2048, 512],
+    [2049, 2049, 512],
+    [2050, 2050, 512],
+    [2051, 2051, 512],
+    [2052, 2048, 513],
+  ] as const)("scans complete GLM KPools and appends the unpooled tail at T=%i", (ctx, main, pools) => {
+    const model = spec("glm-5-3-flash");
+    expect(deriveCacheFingerprint(model).decodeAt(ctx)).toMatchObject({
+      mainBytes: 11 * main * 1024,
+      indexBytes: 11 * pools * 256,
+      indexScans: 11,
+    });
+    const plan = evaluateDeployPlanFast({
+      model,
+      cardId: "a3-die64g",
+      tpSize: 8,
+      weightPrecision: "bf16",
+      decodeContextLen: ctx,
+    });
+    expect(plan.roofline.effectiveDecodeContextLen).toBe(main);
+  });
+
+  it("keeps per-token DSA at Top-2048 without a KPool tail", () => {
+    expect(deriveCacheFingerprint(spec("deepseek-v3.2")).decodeAt(2051)).toMatchObject({
+      mainBytes: 61 * 2048 * 1152,
+      indexBytes: 61 * 2051 * 256,
+    });
+  });
+
+  it.each([false, true])("shards vocab on TP × PCP, respecting PP endpoints and tying (%s)", (tied) => {
+    const model = { ...spec("qwen3-8b"), vocab: 64, tieWordEmbeddings: tied };
+    const run = (pcpSize: number, ppSize = 1) =>
+      evaluateDeployPlanFast({
+        model,
+        cardId: "a3-die64g",
+        tpSize: 2,
+        pcpSize,
+        ppSize,
+        weightPrecision: "bf16",
+        decodeBatchSize: 32,
+      });
+    const baseline = run(1);
+    const sharded = run(2);
+    const tensor = 16 * model.hidden * 2;
+    expect(sharded.weightAnatomy.embedLmHeadBytes).toBe(tied ? tensor : 2 * tensor);
+    expect(baseline.weightAnatomy.embedLmHeadBytes).toBe(2 * sharded.weightAnatomy.embedLmHeadBytes);
+    // Both the input lookup and output projection touch all local rows, even when tied.
+    expect(
+      baseline.roofline.decodeWeightTrafficBytesPerStep - sharded.roofline.decodeWeightTrafficBytesPerStep,
+    ).toBe(2 * tensor);
+    const slices = run(2, 3).fourQuestions.q2Capacity.ppStageSlices!;
+    expect(slices.map((s) => s.weightAnatomy.embedLmHeadBytes)).toEqual([tensor, 0, tensor]);
+  });
+
   it("charges embedding lookups per row and vocabulary projections once, including tied weights", () => {
     for (const id of ["qwen3-8b", "qwen3-0.6b"]) {
       const m = spec(id);

@@ -72,6 +72,10 @@ export interface AttentionSpec {
     outputRank: number;
     streams: number;
     indexLayer?: number;
+    /** Later index refreshes refine this source's candidate blocks. */
+    candidateSourceLayerId?: number;
+    candidateTopkBlocks?: number;
+    candidateBlockSize?: number;
     engramColumns?: number;
     visionBias: boolean;
   };

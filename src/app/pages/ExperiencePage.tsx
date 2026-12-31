@@ -564,7 +564,9 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
             {kind === "hardware" && <h1>硬件探索</h1>}
           </div>
           {kind === "hardware" && (
-            <span className="studio-telemetry-chip">单击 3D 部件逐级拆解 · 拖拽旋转 · 滚轮缩放</span>
+            <span className="studio-telemetry-chip">
+              {backTarget.deploymentNotice ?? "单击 3D 部件逐级拆解 · 拖拽旋转 · 滚轮缩放"}
+            </span>
           )}
           {kind === "model" && (
             <div className="experience-toolbar-controls">

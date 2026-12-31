@@ -306,8 +306,8 @@ export function RankLocatorDialog({
 }: {
   plan: DeployPlanReport;
   rank: number;
-  hardwareHref: string;
-  workbenchHref: string;
+  hardwareHref: string | null;
+  workbenchHref: string | null;
   workbenchNotice?: string | undefined;
   returnFocusTo?: RefObject<HTMLElement | null> | undefined;
   onSelectRank: (rank: number) => void;
@@ -321,7 +321,7 @@ export function RankLocatorDialog({
   const perNode = plan.placement.perNode;
   const diesPerCard = plan.card.diesPerPhysicalCard;
   const dieLabel = plan.card.family === "310P" ? "Chip" : "Die";
-  const slotCount = Math.max(1, Math.ceil(perNode / diesPerCard));
+  const slotCount = Math.ceil(plan.card.maxRanksPerNode / diesPerCard);
   const nodeStart = loc.node * perNode;
   const nodeEnd = Math.min(totalRanks, nodeStart + perNode);
 
@@ -329,10 +329,12 @@ export function RankLocatorDialog({
     cardId: `node-${loc.node}-card-${cardIdx}`,
     cardIdx,
     dies: Array.from({ length: diesPerCard }, (_, dieIdx) => {
-      const r = nodeStart + cardIdx * diesPerCard + dieIdx;
+      const physical = cardIdx * diesPerCard + dieIdx;
+      const local = plan.placement.order?.indexOf(physical) ?? physical;
+      const r = nodeStart + local;
       return {
         dieId: `node-${loc.node}-card-${cardIdx}-die-${dieIdx}`,
-        rankIndex: r < nodeEnd ? r : null,
+        rankIndex: local >= 0 && r < nodeEnd ? r : null,
       };
     }),
   }));
@@ -408,15 +410,30 @@ export function RankLocatorDialog({
           </span>
         </div>
       </section>
+      {(!hardwareHref || !workbenchHref) && (
+        <p role="status">{workbenchNotice ?? "当前部署超过硬件链接可表示的范围，无法完整交接。"}</p>
+      )}
       <div className="st-row st-rank-dialog-actions">
-        <Link className="mc-btn" to={hardwareHref}>
-          打开 3D 硬件舞台
-          <ArrowUpRight aria-hidden="true" />
-        </Link>
-        <Link className="mc-btn st-save" to={workbenchHref} title={workbenchNotice}>
-          带入工作台调参
-          <ArrowUpRight aria-hidden="true" />
-        </Link>
+        {hardwareHref ? (
+          <Link className="mc-btn" to={hardwareHref}>
+            打开 3D 硬件舞台
+            <ArrowUpRight aria-hidden="true" />
+          </Link>
+        ) : (
+          <button className="mc-btn" type="button" disabled>
+            打开 3D 硬件舞台
+          </button>
+        )}
+        {workbenchHref ? (
+          <Link className="mc-btn st-save" to={workbenchHref} title={workbenchNotice}>
+            带入工作台调参
+            <ArrowUpRight aria-hidden="true" />
+          </Link>
+        ) : (
+          <button className="mc-btn st-save" type="button" disabled>
+            带入工作台调参
+          </button>
+        )}
       </div>
     </dialog>
   );

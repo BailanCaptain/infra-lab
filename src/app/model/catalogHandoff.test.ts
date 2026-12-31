@@ -6,8 +6,10 @@ import {
   GLM52_QUANT_PRECISION_MAP,
 } from "../../sim/pareto/a3/glm52ChallengePreset";
 import { parseV25UrlParams } from "../tools/workbench/v25/shell/urlCodecV25";
+import { resolveWorkbenchUrlSnapshot } from "../tools/workbench/v25/shell/urlSnapshotResolver";
 import {
   buildModelCatalogHref,
+  buildNativeHardwareOverlayParams,
   evaluateWorkbenchDeployment,
   listWorkbenchModelPresets,
 } from "../tools/workbench/workbenchDeployBridge";
@@ -18,13 +20,183 @@ import {
   resolveCatalogModelFromParams,
 } from "./catalogPlan";
 import { catalogDeployPlanKey, resolveBuiltinCatalogModelFromParams } from "./catalogPlanLite";
-import { parseHardwareDeployOverlayV2 } from "./hardwareDeployOverlay";
+import { buildCalculatorReturnToFromDeployAny, parseHardwareDeployOverlayV2 } from "./hardwareDeployOverlay";
+import { resolveExperienceBackTarget } from "./qwen-frame";
 
 function paramsOf(href: string) {
   return new URLSearchParams(href.split("?")[1]);
 }
 
+function evaluateUrl(params: URLSearchParams) {
+  const snap = resolveWorkbenchUrlSnapshot(params, listWorkbenchModelPresets());
+  return evaluateWorkbenchDeployment({
+    model: snap.modelInput,
+    scriptText: snap.scriptText,
+    overrides: snap.overridesA,
+  });
+}
+
+function explore(report: ReturnType<typeof evaluateWorkbenchDeployment>, source?: URLSearchParams) {
+  const params = paramsOf(buildModelCatalogHref(report, { preserveParams: source }));
+  const { model } = resolveCatalogModelFromParams(params);
+  const plan = resolveCatalogDeployPlan(model, params);
+  const hardware = paramsOf(buildCatalogHardwareHref(model, plan, Number(params.get("rank")), params)!);
+  const overlay = parseHardwareDeployOverlayV2(hardware.get("deploy"));
+  expect(overlay).not.toBeNull();
+  return {
+    plan,
+    overlay,
+    hardware,
+    params,
+    direct: paramsOf(buildCatalogWorkbenchHandoff(model, plan, params).href),
+    viaHardware: paramsOf(buildCalculatorReturnToFromDeployAny(overlay!, hardware)),
+  };
+}
+
 describe("模型图谱与工作台部署上下文", () => {
+  it("未知连接器和独立阻断原因经硬件返回后仍禁止仿真，保留网关、带宽和长上下文许可", () => {
+    const source = new URLSearchParams(
+      "preset=qwen3-8b&tp=8&dp=1&topology=pd&pool=decode&rank=7&d.tp=8&d.dp=1&pdGatewayApiReplicas=3&payloadGiBps=14&connector=UnknownKv&allowLongLen=1&maxLen=8192",
+    );
+    source.set("wb.blockers", JSON.stringify(["未建模参数"]));
+    const original = evaluateUrl(source);
+    expect(original.canSimulateLive).toBe(false);
+    const { viaHardware, direct, overlay, hardware } = explore(original, source);
+    expect(overlay?.calc?.rawConnector).toBe("UnknownKv");
+    expect(overlay?.pdCrossBlocked).toBe(true);
+    const back = resolveExperienceBackTarget(hardware);
+    expect(back.deploymentNotice).toContain("UnknownKv 不受支持");
+    expect(paramsOf(back.to).get("pool")).toBe("decode");
+    expect(paramsOf(back.to).get("rank")).toBe("7");
+    for (const link of [viaHardware, direct]) {
+      expect(link.get("connector")).toBe("UnknownKv");
+      expect(parseV25UrlParams(link).connector).toBe("UnknownKv");
+      const after = evaluateUrl(link);
+      expect(after.effectiveConfig).toMatchObject({
+        exportBlockReasons: original.effectiveConfig.exportBlockReasons,
+        allowLongMaxModelLen: true,
+        pdGatewayApiReplicas: 3,
+        payloadGiBps: 14,
+      });
+      expect(after.canSimulateLive).toBe(false);
+    }
+  });
+
+  it("混部三副本与显式关闭的 MTP 不会被硬件页旧投机配置覆盖", () => {
+    const source = new URLSearchParams(
+      'preset=glm-5-3-flash&tp=8&dp=2&ep=1&precision=w8a8_dynamic&replicas=3&specTokens=0&specConfig={"method":"mtp","num_speculative_tokens":3}',
+    );
+    const original = evaluateUrl(source);
+    const { viaHardware, direct, plan } = explore(original, source);
+    expect(plan.inputSummary.numSpecTokens).toBe(0);
+    for (const link of [viaHardware, direct]) {
+      expect(link.get("specTokens")).toBe("0");
+      expect(link.has("specConfig")).toBe(false);
+      expect(link.get("replicas")).toBe("3");
+      const after = evaluateUrl(link);
+      expect(after.primaryPlan.weightAnatomy.specDraftBytes).toBe(0);
+      expect(after.primaryPlan.weightAnatomy.totalPointBytes).toBe(
+        original.primaryPlan.weightAnatomy.totalPointBytes,
+      );
+      expect(after.canSimulateLive).toBe(original.canSimulateLive);
+    }
+  });
+
+  it.each(["mixed", "pd"] as const)("显式零优先于旧配置，%s 两条硬件入口均关闭投机", (topology) => {
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5-3-flash" },
+      overrides: {
+        topology,
+        tpSize: 8,
+        numSpecTokens: 0,
+        decodeNumSpecTokens: 0,
+        speculativeConfig: { method: "mtp", num_speculative_tokens: 3 },
+      },
+    });
+    const native = new URLSearchParams(buildNativeHardwareOverlayParams(report)!);
+    const overlay = parseHardwareDeployOverlayV2(native.get("deploy"));
+    const { viaHardware } = explore(report);
+    for (const link of [viaHardware, paramsOf(buildCalculatorReturnToFromDeployAny(overlay!, native))]) {
+      expect(link.get(topology === "pd" ? "d.specTokens" : "specTokens")).toBe("0");
+      expect(link.has("specConfig")).toBe(false);
+    }
+  });
+
+  it("挑战预设 TP16 的显式空版本保持解绑，不恢复默认 ModelSlim 量化图", () => {
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: GLM52_CHALLENGE_ID },
+      overrides: { weightRevision: "", tpSize: 16, dpSize: 1, weightPrecision: "w8a8_dynamic" },
+    });
+    const { params, plan, direct, viaHardware } = explore(report);
+    expect(report.primaryPlan.weightAnatomy.totalPointBytes).toBe(49_385_574_912);
+    expect(params.get("weightRev")).toBe("");
+    expect(plan.weightAnatomy.totalPointBytes).toBe(49_385_574_912);
+    for (const link of [direct, viaHardware]) {
+      expect(parseV25UrlParams(link).initialOverridesA.weightRevision).toBe("");
+      expect(evaluateUrl(link).primaryPlan.weightAnatomy.totalPointBytes).toBe(49_385_574_912);
+    }
+  });
+
+  it("双池分别保留物理设备顺序，逻辑 Rank 不等于卡槽序号", () => {
+    const report = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        tpSize: 2,
+        dpSize: 1,
+        visibleDevices: [4, 1],
+        decodeVisibleDevices: [15, 2],
+      },
+    });
+    const { plan, direct, viaHardware, overlay } = explore(report, new URLSearchParams("pool=decode"));
+    expect(plan.placement.order).toEqual([15, 2]);
+    expect(overlay?.prefill?.visibleDevices).toEqual([4, 1]);
+    expect(overlay?.decode?.visibleDevices).toEqual([15, 2]);
+    for (const link of [direct, viaHardware]) {
+      expect(parseV25UrlParams(link).initialOverridesA).toMatchObject({
+        visibleDevices: [4, 1],
+        decodeVisibleDevices: [15, 2],
+      });
+    }
+  });
+
+  it("模型库残留的旧工作台快照不能覆盖硬件页返回的当前部署与阻断条件", () => {
+    const params = new URLSearchParams(
+      "id=qwen3-8b&tp=2&wb.cfg=stale&wb.v=25&load.input=1024&load.unlisted=foo&topology=pd&connector=UnknownKv",
+    );
+    const { model } = resolveCatalogModelFromParams(params);
+    const plan = resolveCatalogDeployPlan(model, params);
+    const hardware = paramsOf(buildCatalogHardwareHref(model, plan, 1, params)!);
+    expect(hardware.has("studio")).toBe(false);
+    expect(hardware.has("load.unlisted")).toBe(false);
+    const back = paramsOf(resolveExperienceBackTarget(hardware).to);
+    expect(back.get("load.input")).toBe("1024");
+    expect(back.get("tp")).toBe("2");
+    expect(back.get("connector")).toBe("UnknownKv");
+    expect(evaluateUrl(back).canSimulateLive).toBe(false);
+  });
+
+  it("外部负载只往返四个经过边界校验的字段", () => {
+    const source = new URLSearchParams(
+      "preset=qwen3-8b&load.input=2048&load.output=256&load.concurrency=16&load.qps=3.5&load.token=private",
+    );
+    const report = evaluateUrl(source);
+    const { params, direct, viaHardware } = explore(report, source);
+    for (const link of [params, direct, viaHardware]) {
+      expect(parseV25UrlParams(link).externalWorkload).toEqual({
+        inputTokens: 2048,
+        outputTokens: 256,
+        concurrency: 16,
+        qps: 3.5,
+      });
+      expect(link.has("load.token")).toBe(false);
+    }
+    const invalid = new URLSearchParams(
+      "load.input=0&load.output=1048577&load.concurrency=1.2&load.qps=Infinity&load.other=1",
+    );
+    expect(buildModelCatalogHref(report, { preserveParams: invalid })).not.toContain("load.");
+  });
+
   it("GLM-5.2 挑战模型保持真实的单遍结构与量化描述，不加入公开预设", () => {
     const params = new URLSearchParams({ id: GLM52_CHALLENGE_ID });
     const { model, error } = resolveCatalogModelFromParams(params);
@@ -202,7 +374,7 @@ describe("模型图谱与工作台部署上下文", () => {
     const plan = resolveCatalogDeployPlan(model, params);
     expect(plan.pdPlan?.prefillPlan.inputSummary.numSpecTokens).toBe(0);
     expect(plan.inputSummary.speculativeConfig).toMatchObject({ method: "ngram", prompt_lookup_max: 5 });
-    const hardware = paramsOf(buildCatalogHardwareHref(model, plan, 15, params));
+    const hardware = paramsOf(buildCatalogHardwareHref(model, plan, 15, params)!);
     expect(hardware.get("pool")).toBe("decode");
     expect(hardware.get("rank")).toBe("15");
     expect(parseHardwareDeployOverlayV2(hardware.get("deploy"))?.decode?.totalRanks).toBe(16);

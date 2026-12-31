@@ -55,6 +55,7 @@ export interface WeightBreakdownResult {
    * and from the structural active-weight counter used by other reports. */
   decodeWeights: {
     embedding: ModuleQuantProfile | null;
+    localVocabRows: number;
     outputBytes: number;
     layers: { index: number; alwaysBytes: number; routedBytes: number }[];
   };
@@ -813,7 +814,12 @@ export function computeWeightsPerRank(params: {
   // Embeddings, final norm & lm_head (default floatElemBytes; override if quantPrecisionMap specifies topLevel quant)
   const isFirstStage = activeStage.stageCount <= 1 || activeStage.stageIndex === 0;
   const isLastStage = activeStage.stageCount <= 1 || activeStage.stageIndex === activeStage.stageCount - 1;
-  const embedParamsPerRank = (spec.vocab * spec.hidden) / tpSize;
+  // Ascend enable_pcp_embedding_lmhead_weight_sharding defaults to true.
+  // Only vocabulary tables use this grid. Replicated heads keep their own layout.
+  const vocabShards = tpSize * safePcp;
+  // Keep the TP-only estimator's proportional allocation for non-divisible trial degrees.
+  const localVocabRows = safePcp > 1 ? Math.ceil(spec.vocab / vocabShards) : spec.vocab / tpSize;
+  const embedParamsPerRank = localVocabRows * spec.hidden;
   const resolveTopLevelProfile = (role: "embed_tokens" | "lm_head"): ModuleQuantProfile => {
     const tok = quantPrecisionMap?.topLevel[role];
     if (tok === undefined) return floatProfile;
@@ -846,7 +852,7 @@ export function computeWeightsPerRank(params: {
     ? null
     : spec.tieWordEmbeddings && inputVocab
       ? inputVocab
-      : addVocabTensor(spec.tieWordEmbeddings ? "embed_tokens" : "lm_head", spec.vocab / tpSize);
+      : addVocabTensor(spec.tieWordEmbeddings ? "embed_tokens" : "lm_head", localVocabRows);
   const finalNormBytes =
     (outputNormCount(spec.layers[0]!, spec.hidden) + (spec.topLevelExtraParams ?? 0)) * floatElemBytes +
     4 * groupedHeadCount(spec.layers[0]!, spec.hidden);
@@ -927,7 +933,7 @@ export function computeWeightsPerRank(params: {
           draftHeadBytes += size;
           if (head.isQuantized) {
             hasAnyQuantizedWeight = true;
-            chargeDraftProjection(embedParamsPerRank, spec.vocab / tpSize, head);
+            chargeDraftProjection(embedParamsPerRank, localVocabRows, head);
           } else {
             nonQuantBytes += size;
             specDraftPureRaw += size;
@@ -973,7 +979,7 @@ export function computeWeightsPerRank(params: {
         mode: "mtp",
         label: `MTP 草稿层 ×${spec.numMtpLayers}`,
         layerCount: spec.numMtpLayers,
-        evidenceNote: `MTP 驻留 PP 末段，包含输入投影、输入与输出归一化、${mtpAttention.v4 ? "滑窗注意力与 mHC 输出混合" : mtpAttention.qsa ? "QSA 与多路残差混合" : mtpAttention.kind === "dsa" ? "Sparse MLA" : mtpAttention.kind === "mla" ? "MLA" : mtpAttention.kind === "linear_kda" ? "线性注意力" : "全注意力"}及前馈层。${draftHeadBytes > 0 ? `量化描述含独立词表头，按 TP 切分计入 ${(draftHeadBytes / MIB).toFixed(1)} MiB，输入嵌入按共享计。` : "嵌入与词表头按共享计一次。"}`,
+        evidenceNote: `MTP 驻留 PP 末段，包含输入投影、输入与输出归一化、${mtpAttention.v4 ? "滑窗注意力与 mHC 输出混合" : mtpAttention.qsa ? "QSA 与多路残差混合" : mtpAttention.kind === "dsa" ? "Sparse MLA" : mtpAttention.kind === "mla" ? "MLA" : mtpAttention.kind === "linear_kda" ? "线性注意力" : "全注意力"}及前馈层。${draftHeadBytes > 0 ? `量化描述含独立词表头，按 TP${safePcp > 1 ? " × PCP" : ""} 切分计入 ${(draftHeadBytes / MIB).toFixed(1)} MiB，输入嵌入按共享计。` : "嵌入与词表头按共享计一次。"}`,
       };
     } else if (
       isExplicitDsparkMethod(speculativeMethod) &&
@@ -1012,7 +1018,7 @@ export function computeWeightsPerRank(params: {
             ? dec.quantWeightBytes + dec.unquantLinearNzBytes
             : dec.quantWeightBytes;
       }
-      const heads = dsparkHeads(ds, spec.hidden, tpSize);
+      const heads = dsparkHeads(ds, spec.hidden, tpSize, vocabShards);
       if (heads.projectionParams)
         chargeDraftProjection(heads.projectionParams, heads.projectionChannels, defaultLinearProfile);
       const dsparkHeadsBytes = heads.normAndHeads * floatElemBytes + heads.fp32Params * 4;
@@ -1350,7 +1356,7 @@ export function computeWeightsPerRank(params: {
     effectiveWeightPrecision = `${mapNative} (quant_model_description)`;
   }
   const formula =
-    `总参 ${(totalParams / 1e9).toFixed(2)}B → 单卡分片 (TP=${tpSize}, PP=${ppSize}${safeDp > 1 && !enableEp && moeInfo.isMoe ? `, DP=${safeDp}(MoE展平)` : ""}${enableEp ? `, EP=${epWorldSize}` : ""}${spec.engram?.enabled ? (resolvedEngramCpuOffload ? ", Engram=Host DRAM" : `, ETP=${engramEtpSize}`) : ""}), ` +
+    `总参 ${(totalParams / 1e9).toFixed(2)}B → 单卡分片 (TP=${tpSize}, PP=${ppSize}${safePcp > 1 ? `, 词表按 TP × PCP=${vocabShards} 切分` : ""}${safeDp > 1 && !enableEp && moeInfo.isMoe ? `, DP=${safeDp}(MoE展平)` : ""}${enableEp ? `, EP=${epWorldSize}` : ""}${spec.engram?.enabled ? (resolvedEngramCpuOffload ? ", Engram=Host DRAM" : `, ETP=${engramEtpSize}`) : ""}), ` +
     `有效精度 ${effectiveWeightPrecision}${nzApplied ? ", FRACTAL_NZ [1.00×, 1.03×]" : ", ND"}`;
 
   return {
@@ -1362,6 +1368,7 @@ export function computeWeightsPerRank(params: {
     activeWeightBytesPerRank,
     decodeWeights: {
       embedding: inputVocab?.prof ?? null,
+      localVocabRows: Math.ceil(localVocabRows),
       outputBytes: (outputVocab?.bytes ?? 0) + stageFinalNormRaw,
       layers: rankLayers.map((c, i) => ({
         index: activeStage.layers[i]!.index,
