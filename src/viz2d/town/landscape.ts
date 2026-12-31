@@ -39,7 +39,7 @@ import { blocksBuildingFront } from "./forest";
 import { flumePiers, roundBench } from "./mechanisms";
 import type { Kit } from "./scene";
 import { lantern, outcrop } from "./terrain";
-import { workshops } from "./texels";
+import { TEXELS_PER_METRE, workshops } from "./texels";
 
 // Only physical archive dossier stands (A1, A2) occupy lawn ground; the 161 M/V
 // catalog entries live inside Guild Bookhouses without scarring enclave lawns.
@@ -98,6 +98,44 @@ function footings() {
     }
   };
 }
+// A single separating plane must hold over the whole triangle. Taking the
+// smallest of three vertex seams alone could cut across a meadow corner.
+// Reserve half a texel for cellCentre. The underwater and crystal regions
+// are both contained in the unexpanded [-24,24] x [-16,20] rectangle.
+const outerMargin = 2.74 + 0.5 / TEXELS_PER_METRE;
+function splitUpland(ridge: T.BufferGeometry, near: T.BufferGeometry[], far: T.BufferGeometry[]) {
+  const p = ridge.getAttribute("position");
+  const ids = ridge.getIndex()!;
+  const inside: number[] = [],
+    outside: number[] = [];
+  for (let i = 0; i < ids.count; i += 3) {
+    const a = ids.getX(i),
+      b = ids.getX(i + 1),
+      c = ids.getX(i + 2);
+    const x0 = p.getX(a),
+      x1 = p.getX(b),
+      x2 = p.getX(c);
+    const z0 = p.getZ(a),
+      z1 = p.getZ(b),
+      z2 = p.getZ(c);
+    const seam = Math.max(
+      Math.min(x0, x1, x2) - 24,
+      -24 - Math.max(x0, x1, x2),
+      Math.min(z0, z1, z2) - 20,
+      -16 - Math.max(z0, z1, z2),
+    );
+    (seam > outerMargin ? outside : inside).push(a, b, c);
+  }
+  if (!inside.length) far.push(ridge);
+  else if (!outside.length) near.push(ridge);
+  else {
+    // Split only the indices, after both sides contributed to the normals.
+    const outer = new T.BufferGeometry();
+    Object.assign(outer.attributes, ridge.attributes);
+    near.push(ridge.setIndex(inside));
+    far.push(outer.setIndex(outside));
+  }
+}
 // Build a common bank section, bed and free surface on each 20 m patch.
 // uv.x and uv.y hold signed distances (metres) to water and to the lane.
 // The west-bank courses have their own fitted edge meshes and stay untouched.
@@ -105,8 +143,9 @@ export function watershed(k: Kit) {
   const surfaces: T.BufferGeometry[] = [];
   const contact = footings();
   // Bucket outer 20m tiles into 4 compass sectors (W/E/N/S) so off-screen flanks stay
-  // frustum-culled in Stroll while Overview draws drop from 114 tiles to 12 merged sectors.
+  // frustum-culled in Stroll. Merge each paint separately within its sector.
   const uplandBuckets: T.BufferGeometry[][] = [[], [], [], []];
+  const outerBuckets: T.BufferGeometry[][] = [[], [], [], []];
   const pebbleBuckets: T.BufferGeometry[][] = [[], [], [], []];
   const waterBuckets: T.BufferGeometry[][] = [[], [], [], []];
   const sectorOf = (west: number, north: number) => (west <= -40 ? 0 : west >= 20 ? 1 : north <= -20 ? 2 : 3);
@@ -195,7 +234,7 @@ export function watershed(k: Kit) {
         ridge.setAttribute("paving", paving);
         ridge.setIndex(meadow);
         ridge.computeVertexNormals();
-        uplandBuckets[sec]!.push(ridge);
+        splitUpland(ridge, uplandBuckets[sec]!, outerBuckets[sec]!);
       }
       if (stream.length) {
         const bottom = new T.BufferGeometry();
@@ -222,6 +261,8 @@ export function watershed(k: Kit) {
   for (let s = 0; s < 4; s++) {
     const u = mergeAndDispose(uplandBuckets[s]!);
     if (u) k.add(u, "upland", 0xf5ffd9, 0, 0, 0, 1, 1, 1);
+    const outer = mergeAndDispose(outerBuckets[s]!);
+    if (outer) k.add(outer, "upland-outer", 0xf5ffd9, 0, 0, 0, 1, 1, 1);
     const p = mergeAndDispose(pebbleBuckets[s]!);
     if (p) k.add(p, "pebble", 0xd0ede7, 0, 0, 0, 1, 1, 1);
     const w = mergeAndDispose(waterBuckets[s]!);

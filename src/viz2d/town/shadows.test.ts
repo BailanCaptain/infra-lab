@@ -423,6 +423,103 @@ it("先绘制遮挡物再绘制草坪和河床，同深度的地表仍让位于�
   }
 });
 
+it("前景、内外地形、溪床、裁切和透明物按深度开销分层，动态投影不入静态缓存", () => {
+  const map = new T.Texture();
+  const art = { get: () => map, dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
+  const kit = new Kit(art, uniforms());
+  const deck = kit.material("cedar");
+  const hill = kit.material("upland");
+  const outer = kit.material("upland-outer");
+  const river = kit.material("pebble");
+  const crown = kit.material("oak");
+  const pane = new T.MeshLambertMaterial({ transparent: true, opacity: 0.3, depthWrite: false });
+  const sheet = new T.Mesh(kit.plane, crown);
+  const halo = new T.Mesh(kit.plane, pane);
+  kit.solid.add(sheet);
+  kit.air.add(halo);
+  for (const mat of [deck, hill, outer, river, crown, pane, kit.glass])
+    kit.box(mat, 0xffffff, 0, 2, 0, 1, 1, 1);
+  kit.box(deck, 0xffffff, 0, 0, 0, 1, 1, 1, 0, 0, 0, kit.pivot(0, 2, 0));
+  kit.finish();
+  try {
+    expect(sheet.renderOrder).toBe(3);
+    expect(halo.renderOrder).toBe(4);
+    const meshes = [...kit.solid.children, ...kit.air.children].filter(
+      (o): o is T.InstancedMesh => o instanceof T.InstancedMesh,
+    );
+    expect(meshes).toHaveLength(8);
+    for (const mesh of meshes) {
+      const m = mesh.material as T.Material;
+      const order = m === deck ? 0 : m === hill || m === outer ? 1 : m === river ? 2 : m === crown ? 3 : 4;
+      expect(mesh.renderOrder).toBe(order);
+      if (order === 1) expect(m.depthFunc).toBe(T.LessEqualDepth);
+      if (order === 4) expect(m.depthWrite).toBe(false);
+      expect(kit.staticCasters.has(mesh)).toBe(order <= 1 && mesh.instanceMatrix.usage === T.StaticDrawUsage);
+    }
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("草坪、外岸与晶格岸边的蕨叶各自保留原有的深度平局顺序", () => {
+  const map = new T.Texture();
+  const art = { get: () => map, dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
+  const kit = new Kit(art, uniforms());
+  kit.add(kit.plane, "fern", 0xffffff, -2, 1, 0, 1, 1, 1);
+  kit.zone("west", () => kit.add(kit.plane, "fern", 0xffffff, -28, 1, 0, 1, 1, 1));
+  kit.zone("middle", () => kit.add(kit.plane, "fern", 0xffffff, 4, 0.25, 1, 0.2, 0.2, 1));
+  kit.material("upland");
+  kit.finish();
+  try {
+    const draws = kit.solid.children as T.InstancedMesh[];
+    expect(draws).toHaveLength(3);
+    for (const mesh of draws) {
+      const paint = mesh.material as T.Material;
+      expect(paint.depthFunc).toBe(mesh.userData.zone ? T.LessDepth : T.LessEqualDepth);
+      expect(paint.customProgramCacheKey()).toBe(
+        mesh.userData.zone === "middle" ? "town-pcf-leaf-all-crystal" : "town-pcf-leaf-all",
+      );
+    }
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("同材质远近两批切换灯光，移动物保留采样，重建灯阵后重新判断灯球与包围盒相交", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const paint = new T.MeshLambertMaterial();
+  const light = new T.PointLight(0xffb659, 1, 2);
+  light.position.set(2.4, 0, 0);
+  light.visible = false;
+  kit.lamps.push(light);
+  kit.add(kit.square, paint, 0xffffff, 0, 0, 0, 1, 1, 1);
+  kit.add(kit.ball, paint, 0xffffff, 12, 0, 0, 1, 1, 1);
+  kit.add(kit.peg, paint, 0xffffff, 0, 0, 0, 1, 1, 1, 0, 0, 0, kit.pivot(30, 0, 0));
+  kit.finish();
+  const shader = { ...T.ShaderLib.lambert, uniforms: {} } as T.WebGLProgramParametersWithUniforms;
+  const renderer = { state: { useProgram: vi.fn() } } as unknown as T.WebGLRenderer;
+  paint.onBeforeCompile(shader, renderer);
+  function probe() {
+    return kit.solid.children.map((obj) => {
+      const mesh = obj as T.InstancedMesh;
+      mesh.onBeforeRender(renderer, kit.solid, new T.Camera(), mesh.geometry, paint, new T.Group());
+      return shader.uniforms.lampEnabled!.value;
+    });
+  }
+  try {
+    expect(shader.fragmentShader.indexOf("if(lampEnabled>.5)")).toBeGreaterThan(0);
+    expect(shader.fragmentShader.indexOf("if(lampEnabled>.5)")).toBeLessThan(
+      shader.fragmentShader.indexOf("texelFetch(townLamps"),
+    );
+    expect(probe()).toEqual([1, 0, 1]);
+    light.position.set(12, 0, 0);
+    kit.refreshLanterns();
+    expect(probe()).toEqual([0, 1, 1]);
+  } finally {
+    kit.dispose();
+  }
+});
+
 it("岸墙转角与晶格插座的水平青石顶面不争抢相同深度", () => {
   const art = { get: vi.fn(), dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
   const kit = new Kit(art, uniforms());

@@ -177,8 +177,26 @@ vec4 leafAt(sampler2D sheet,vec2 uv){
  vec2 scale=vec2(size)/leafGrid;
  ivec2 lo=clamp(ivec2((floor(p)+.5)*scale),ivec2(0),size-1);
  ivec2 hi=clamp(ivec2((floor(p)+1.5)*scale),ivec2(0),size-1);
- return mix(mix(texelFetch(sheet,lo,0),texelFetch(sheet,ivec2(hi.x,lo.y),0),w.x),
+ // Only exact endpoints discard a row or column. Keep the original
+ // horizontal-then-vertical interpolation throughout the filter band.
+ // Some drivers lower mix(a,b,w) to a+(b-a)*w. At w=1 this can
+ // lose bits of b. Probe that lowering with the actual weights and
+ // keep both samples if it would change the four-fetch reference.
+ bvec2 exactHigh=equal(mix(vec2(.75),vec2(.1),w),vec2(.1));
+ bool singleRow=w.y==0.||w.y==1.&&(exactHigh.y||lo.y==hi.y);
+ int y=w.y==0.?lo.y:hi.y;
+ vec4 color=vec4(0.);
+ if(w.x==0.||w.x==1.&&(exactHigh.x||lo.x==hi.x)){
+  int x=w.x==0.?lo.x:hi.x;
+  if(singleRow)color=texelFetch(sheet,ivec2(x,y),0);
+  else color=mix(texelFetch(sheet,ivec2(x,lo.y),0),texelFetch(sheet,ivec2(x,hi.y),0),w.y);
+ }else if(singleRow){
+  color=mix(texelFetch(sheet,ivec2(lo.x,y),0),texelFetch(sheet,ivec2(hi.x,y),0),w.x);
+ }else{
+  color=mix(mix(texelFetch(sheet,lo,0),texelFetch(sheet,ivec2(hi.x,lo.y),0),w.x),
             mix(texelFetch(sheet,ivec2(lo.x,hi.y),0),texelFetch(sheet,hi,0),w.x),w.y);
+ }
+ return color;
 }
 `;
 export function spriteShader(fragment: string) {

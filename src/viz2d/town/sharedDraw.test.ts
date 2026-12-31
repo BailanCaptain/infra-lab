@@ -2,14 +2,20 @@ import * as T from "three";
 import { expect, it, vi } from "vitest";
 import { community } from "../../sim/town/community";
 import { point } from "../../sim/town/world";
+import { mountStageActors } from "./actors/stageActors";
 import type { palette } from "./atlas";
 import { Camera } from "./camera";
+import type { Frame } from "./canvas2d";
 import { uniforms } from "./lighting";
+import { people } from "./people";
 import { Kit } from "./scene";
 import type { InstanceRange } from "./sharedDraw";
 
 function fixture(build: (kit: Kit, mat: T.MeshLambertMaterial) => void) {
-  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const kit = new Kit(
+    { get: vi.fn(), dispose: vi.fn() } as unknown as ReturnType<typeof palette>,
+    uniforms(),
+  );
   const mat = new T.MeshLambertMaterial();
   build(kit, mat);
   kit.finish();
@@ -17,15 +23,16 @@ function fixture(build: (kit: Kit, mat: T.MeshLambertMaterial) => void) {
   const camera = new Camera();
   camera.resize(2560, 1384);
   const mesh = kit.solid.children[0] as T.InstancedMesh;
-  const renderer = {} as T.WebGLRenderer;
+  const renderer = { state: { useProgram: vi.fn() } } as unknown as T.WebGLRenderer;
   const cam = new T.OrthographicCamera();
   const group = new T.Group();
   const args = [renderer, kit.solid, cam, mesh.geometry, mat, group] as const;
-  function show(x: number) {
+  function show(x: number, study?: Frame["study"]) {
     camera.select("focus", point(x, 0));
     camera.finish();
     kit.update({
       state,
+      ...(study ? { study } : {}),
       view: camera.view,
       night: false,
       lightweight: false,
@@ -55,6 +62,144 @@ function fixture(build: (kit: Kit, mat: T.MeshLambertMaterial) => void) {
   }
   return { kit, mesh, show, checkPasses };
 }
+
+it("教学场景尚无脚本时，所有预分配船只、印章、标牌和粒子都不提交实例", () => {
+  const { kit, show } = fixture((kit) => {
+    kit.zone("study", () => {
+      mountStageActors(
+        kit,
+        (x, y, z, _color, _scale, parent) => kit.pivot(x, y, z, parent),
+        () => undefined,
+      );
+    });
+  });
+  try {
+    show(0, { act: 1 } as Frame["study"]);
+    const draws = kit.solid.children.filter((o): o is T.InstancedMesh => o instanceof T.InstancedMesh);
+    expect(draws.some((m) => m.castShadow)).toBe(true);
+    expect(draws.some((m) => !m.castShadow)).toBe(true);
+    for (const mesh of draws) {
+      expect(mesh.instanceMatrix.count).toBeGreaterThan(0);
+      expect(mesh.visible).toBe(false);
+      expect(mesh.count).toBe(0);
+    }
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("居民材质的程序键保留着色器内嵌的研究员贴图矩形", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  try {
+    people(kit, {} as HTMLImageElement);
+    const [paint] = kit.cutouts;
+    const key = paint!.customProgramCacheKey();
+    expect(key).toMatch(/^town-resident-v1:\d+,\d+,\d+,\d+$/);
+    kit.finish();
+    expect(paint!.customProgramCacheKey()).toContain(key);
+    const shader = { ...T.ShaderLib.lambert, uniforms: {} };
+    paint!.onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms, {} as T.WebGLRenderer);
+    const [x, y, w, h] = key.split(":")[1]!.split(",");
+    expect(shader.fragmentShader).toContain(`vec2(${x}.,${y}.))/vec2(${w}.,${h}.)`);
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("舞台池从两次绘制中移除隐藏父子关节，单批槽位切换仍保留原色、拾取和离屏投影", () => {
+  const study = { act: 1 } as Frame["study"];
+  let root: T.Object3D;
+  const children: T.Object3D[] = [];
+  const { kit, mesh, show, checkPasses } = fixture((kit, mat) => {
+    kit.zone("study", () => {
+      root = kit.pivot(0, 0, 0);
+      root.visible = false;
+      for (const x of [1, 2, -12]) {
+        const joint = kit.pivot(x, 0, 0, root);
+        children.push(joint);
+        kit.box(mat, 0xabcdef + x, 0, 0, 0, 1, 1, 1, 0, 0, 0, joint);
+      }
+    });
+  });
+  try {
+    expect(mesh.castShadow).toBe(true);
+    show(0, study);
+    checkPasses([], []);
+    root!.visible = true;
+    children[0]!.visible = false;
+    show(0, study);
+    checkPasses([2, -12], []);
+    const [span] = mesh.userData.ranges as InstanceRange[];
+    expect(span).toMatchObject({ zone: "study", first: 0, count: 2 });
+    expect(Array.from(span!.sourceIndices!.subarray(0, 2))).toEqual([1, 2]);
+    const matrices = mesh.instanceMatrix;
+    const colors = mesh.instanceColor!;
+    const versions = [matrices.version, colors.version];
+    show(0, study);
+    expect([matrices.version, colors.version]).toEqual(versions);
+    children[0]!.visible = true;
+    children[1]!.visible = false;
+    show(0, study);
+    checkPasses([1, -12], []);
+    expect(Array.from(span!.sourceIndices!.subarray(0, 2))).toEqual([0, 2]);
+    matrices.clearUpdateRanges();
+    const colorVersion = colors.version;
+    children[2]!.position.y = 3;
+    show(0, study);
+    expect(matrices.array[16 + 13]).toBe(3);
+    expect(matrices.updateRanges).toEqual([{ start: 16, count: 16 }]);
+    expect(colors.version).toBe(colorVersion);
+    root!.visible = false;
+    show(0, study);
+    checkPasses([], []);
+    expect(span).toMatchObject({ first: -1, count: 0 });
+    root!.visible = true;
+    show(0, study);
+    checkPasses([1, -12], []);
+    show(0);
+    checkPasses([], []);
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("复用跨区缓冲尾部，重新出现的舞台演员仍可拾取且不覆盖相邻地块", () => {
+  const study = { act: 1 } as Frame["study"];
+  let actor: T.Object3D;
+  const { kit, mesh, show, checkPasses } = fixture((kit, mat) => {
+    function place(x: number) {
+      const joint = kit.pivot(x, 0, 0);
+      kit.box(mat, 0xabcdef + x, 0, 0, 0, 1, 1, 1, 0, 0, 0, joint);
+      return joint;
+    }
+    kit.zone("study", () => {
+      place(1);
+      actor = place(7);
+      actor.visible = false;
+    });
+    kit.zone("middle", () => place(2));
+  });
+  try {
+    const ray = new T.Raycaster(new T.Vector3(7, 0, 5), new T.Vector3(0, 0, -1));
+    show(0, study);
+    checkPasses([1, 2], []);
+    expect(ray.intersectObject(mesh)).toHaveLength(0);
+    for (let i = 0; i < 2; i++) {
+      actor!.visible = true;
+      show(0, study);
+      checkPasses([1, 7, 2], []);
+      expect(ray.intersectObject(mesh)[0]?.instanceId).toBe(1);
+      actor!.visible = false;
+      show(0, study);
+      checkPasses([1, 2], []);
+      expect(ray.intersectObject(mesh)).toHaveLength(0);
+    }
+    show(0);
+    checkPasses([2], []);
+  } finally {
+    kit.dispose();
+  }
+});
 
 it("跨区静态实例按可见前缀、离屏投影后缀稳定压紧，范围连续且颜色与矩阵只上传移动的槽", () => {
   const sourceOrder = [0, -10, 2, -13, -12, 3];

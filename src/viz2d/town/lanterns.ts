@@ -5,6 +5,12 @@ const side = 2;
 const cols = Math.ceil(WORLD_W / (UNIT * side));
 const rows = Math.ceil(WORLD_H / (UNIT * side));
 
+// WebGL accepts null to unbind a program. Route through Three's state
+// cache as well, or consecutive draws using one material skip the upload.
+function unbindProgram({ useProgram: bindProgram }: { useProgram(program: WebGLProgram | null): boolean }) {
+  bindProgram(null);
+}
+
 // All lamp origins are fixed, including the lenses on the four lighthouses.
 // A two-metre square needs only the lights whose spheres can reach it.
 // List every intersection, so panning cannot change a board's illumination.
@@ -13,6 +19,16 @@ export function lanternGrid(initialLamps: readonly T.PointLight[]) {
   let data = new Float32Array(cols * rows * 8);
   const map = new T.DataTexture(data, cols * 2, rows, T.RGBAFormat, T.FloatType);
   const switches = new Map<T.PointLight, number[]>();
+  const receivers: { bounds: T.Box3; part: T.InstancedMesh }[] = [];
+  function classify(lamps: readonly T.PointLight[]) {
+    // Include switched-off lights: their radius doesn't change when they
+    // turn back on. Bounds already include the maximum leaf displacement.
+    for (const { bounds, part } of receivers) {
+      part.userData.lampEnabled = lamps.some(
+        (lamp) => bounds.distanceToPoint(lamp.position) <= lamp.distance,
+      );
+    }
+  }
 
   function rebuild(lamps: readonly T.PointLight[]) {
     const cells = Array.from({ length: cols * rows }, () => [] as T.PointLight[]);
@@ -56,12 +72,39 @@ export function lanternGrid(initialLamps: readonly T.PointLight[]) {
       }
     });
     map.needsUpdate = true;
+    classify(lamps);
   }
 
   rebuild(initialLamps);
   return {
     map,
     rebuild,
+    bind(mesh: T.InstancedMesh, parts: T.InstancedMesh[], enabled: { value: number }) {
+      const moving = mesh.instanceMatrix.usage === T.DynamicDrawUsage;
+      if (!moving) {
+        const matrix = new T.Matrix4();
+        for (const part of parts) {
+          if (!part.boundingBox) part.computeBoundingBox();
+          let pad = 0.001;
+          if (part.customDepthMaterial) {
+            for (let i = 0; i < part.count; i++) {
+              part.getMatrixAt(i, matrix);
+              pad = Math.max(pad, 0.001 + 0.035 * matrix.getMaxScaleOnAxis());
+            }
+          }
+          receivers.push({ bounds: part.boundingBox!.clone().expandByScalar(pad), part });
+        }
+      }
+      const before = mesh.onBeforeRender;
+      mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+        before.call(this, renderer, scene, camera, geometry, material, group);
+        const next = Number(moving || parts.some((part) => part.visible && part.userData.lampEnabled));
+        if (enabled.value === next) return;
+        enabled.value = next;
+        unbindProgram(renderer.state);
+      };
+    },
+    classify,
     update() {
       for (const [lamp, entries] of switches) {
         if (!entries.length || Boolean(data[entries[0]!]) === lamp.visible) continue;
@@ -77,8 +120,7 @@ varying vec3 lampPoint;
 uniform highp sampler2D townLamps;
 uniform float lampTime, lampNight;
 `;
-export const lambertLamps = `
-#include <lights_fragment_begin>
+const lampLoop = `
 ivec2 tile=ivec2(floor(lampPoint.xz/${side}.+vec2(${cols}.,${rows}.)*.5));
 if(all(greaterThanEqual(tile,ivec2(0)))&&all(lessThan(tile,ivec2(${cols},${rows})))){
  int stride=textureSize(townLamps,0).x/${cols};
@@ -101,3 +143,8 @@ if(all(greaterThanEqual(tile,ivec2(0)))&&all(lessThan(tile,ivec2(${cols},${rows}
  }
 }
 `;
+// Independently mounted NPC sheets share the loop but don't bind a batch flag.
+export const lambertLamps = `#include <lights_fragment_begin>
+${lampLoop}`;
+export const batchedLamps = `#include <lights_fragment_begin>
+if(lampEnabled>.5){${lampLoop}}`;

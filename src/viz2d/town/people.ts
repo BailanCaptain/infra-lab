@@ -310,6 +310,8 @@ export function people(k: Kit, sheet: HTMLImageElement, options?: PeopleOptions)
   k.cutouts.add(paint);
 
   // Keep the thin painted outlines readable in the dappled canopy light.
+  const [x, y, w, h] = frames.researcher.rect;
+  paint.customProgramCacheKey = () => `town-resident-v1:${x},${y},${w},${h}`;
   paint.onBeforeCompile = (s) => {
     s.uniforms.dusk = k.env.dusk;
     // The card faces the camera for shading, but its sunlit face may be
@@ -328,7 +330,6 @@ export function people(k: Kit, sheet: HTMLImageElement, options?: PeopleOptions)
       #include <shadowmap_vertex>
     `,
       )}`;
-    const [x, y, w, h] = frames.researcher.rect;
     // Only the cyan circuitry on the researcher's board emits light. The
     // white coat, hands and the mechanic's paper keep their normal shading.
     residentShader(s);

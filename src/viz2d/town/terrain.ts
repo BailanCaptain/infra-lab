@@ -40,10 +40,19 @@ float rankAt(float coverage,vec2 grid){
  float threshold=(bayer[cell.x+4*cell.y]+.5)/16.;
  return floor(clamp(coverage,0.,1.)*3.+threshold)/3.;
 }
-float splatWeighted(float c,vec2 grid,vec2 w){
+vec4 splatRanks(float c,vec2 grid){
+ // All sixteen thresholds give the same rank at either plateau.
+ if(c<=0.)return vec4(0.);
+ if(c>=1.)return vec4(1.);
  vec2 lo=floor(grid-.5);
- return mix(mix(rankAt(c,lo),rankAt(c,lo+vec2(1.,0.)),w.x),
-            mix(rankAt(c,lo+vec2(0.,1.)),rankAt(c,lo+1.),w.x),w.y);
+ return vec4(rankAt(c,lo),rankAt(c,lo+vec2(1.,0.)),
+             rankAt(c,lo+vec2(0.,1.)),rankAt(c,lo+1.));
+}
+float splatWeighted(float c,vec2 grid,vec2 w){
+ // Keep the derivative-dependent interpolation outside the divergent
+ // branch. Returning a scalar early changed neighbouring pixels on D3D11.
+ vec4 r=splatRanks(c,grid);
+ return mix(mix(r.x,r.y,w.x),mix(r.z,r.w,w.x),w.y);
 }
 float splat(float c,vec2 grid){
  return splatWeighted(c,grid,edgeWeight(grid-.5));

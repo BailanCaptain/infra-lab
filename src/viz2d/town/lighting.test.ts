@@ -1,18 +1,21 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { trails } from "../../sim/town/trails";
-import type { palette } from "./atlas";
+import { leafSampling, type palette } from "./atlas";
+import { watershed } from "./landscape";
 import { lambertLamps } from "./lanterns";
-import { type Kind, makePaint, steadyPCF, uniforms } from "./lighting";
+import { cutoutDepth, type Kind, type LeafField, makePaint, steadyPCF, uniforms } from "./lighting";
+import type { Kit } from "./scene";
+import { orderedSplat } from "./terrain";
 
-function compilePaint(kind: Kind) {
+function compilePaint(kind: Kind, leafField?: LeafField) {
   const texture = new T.Texture();
   const art = { get: () => texture } as unknown as ReturnType<typeof palette>;
-  const mat = makePaint(kind, art, uniforms());
+  const mat = makePaint(kind, art, uniforms(), leafField);
   const shader = { ...T.ShaderLib.lambert, uniforms: {} } as T.WebGLProgramParametersWithUniforms;
   try {
     mat.onBeforeCompile(shader, {} as T.WebGLRenderer);
-    return shader;
+    return { ...shader, key: mat.customProgramCacheKey() };
   } finally {
     mat.dispose();
     texture.dispose();
@@ -85,6 +88,101 @@ function windowTap(x: Phase, y: Phase, i: number, width: 3 | 4) {
 }
 const compare = (z: number) => Math.max(0, Math.min(1, f(f((z - 0.5) * 77800) + 0.5)));
 const mix = (a: number, b: number, w: number) => f(f(a * f(1 - w)) + f(b * w));
+
+it("覆盖率饱和时，四角 Bayer 阈值与边缘插值逐位等于直接返回值", () => {
+  const weighted = orderedSplat.slice(orderedSplat.indexOf("vec4 splatRanks"));
+  const beforeRank = weighted.slice(0, weighted.indexOf("rankAt("));
+  expect(beforeRank).toContain("if(c<=0.)return vec4(0.);");
+  expect(beforeRank).toContain("if(c>=1.)return vec4(1.);");
+  expect(weighted).toContain("return mix(mix(r.x,r.y,w.x),mix(r.z,r.w,w.x),w.y);");
+  const ranks = orderedSplat
+    .match(/float\[16\]\(([^)]+)\)/)![1]!
+    .split(",")
+    .map(Number);
+  expect(ranks).toHaveLength(16);
+  // The unsaturated interval retains each rank transition, including
+  // the adjacent float32 values on either side of the threshold.
+  for (const rank of ranks) {
+    const threshold = (rank + 0.5) / 16;
+    const check = (c: number) => {
+      const value = f(f(3 * c) + threshold);
+      const fast = c <= 0 ? 0 : c >= 1 ? 1 : f(Math.floor(value) / 3);
+      const expected = f((Number(value >= 1) + Number(value >= 2) + Number(value >= 3)) / 3);
+      if (fast !== expected) throw Error(`Bayer rank ${rank}, coverage ${c}`);
+    };
+    for (let i = 0; i <= 4096; i++) check(i / 4096);
+    for (const level of [1, 2, 3]) {
+      const edge = new Float32Array([(level - threshold) / 3]);
+      const bits = new Uint32Array(edge.buffer);
+      const centre = bits[0]!;
+      for (const offset of [-1, 0, 1]) {
+        bits[0] = centre + offset;
+        check(edge[0]!);
+      }
+    }
+  }
+  for (const c of [-2, -0.01, 0, 1, 1.01, 4]) {
+    const rank = (x: number, y: number) => {
+      const threshold = (ranks[(x % 4) + (y % 4) * 4]! + 0.5) / 16;
+      return f(Math.floor(Math.min(1, Math.max(0, c)) * 3 + threshold) / 3);
+    };
+    for (let i = 0; i < 16; i++) {
+      const x = i % 4,
+        y = i >> 2;
+      for (let step = 0; step <= 255; step++) {
+        const u = f(step / 255),
+          v = f(((step * 13) % 256) / 255);
+        const first = mix(rank(x, y), rank(x + 1, y), u);
+        const last = mix(rank(x, y + 1), rank(x + 1, y + 1), u);
+        if (!Object.is(mix(first, last, v), c <= 0 ? 0 : 1)) throw Error(`Splat mismatch at ${i},${step}`);
+      }
+    }
+  }
+});
+
+it("叶片颜色与深度共用 1/2/4 点采样，在端点和滤波带逐位等同四点插值", () => {
+  const paint = new T.MeshLambertMaterial({ alphaTest: 0.27 });
+  const depth = cutoutDepth(paint, uniforms(), false);
+  const shader = { ...T.ShaderLib.depth, uniforms: {} } as T.WebGLProgramParametersWithUniforms;
+  depth.onBeforeCompile(shader, {} as T.WebGLRenderer);
+  depth.dispose();
+  paint.dispose();
+  expect(shader.fragmentShader).toContain(leafSampling);
+  expect(compilePaint("oak").fragmentShader).toContain(leafSampling);
+  expect(leafSampling).toContain("vec2 w=edgeWeight(p);");
+  expect(leafSampling.indexOf("edgeWeight(p)")).toBeLessThan(leafSampling.indexOf("if("));
+  expect(leafSampling).toContain("w.y==0.||w.y==1.&&(exactHigh.y||lo.y==hi.y)");
+  expect(leafSampling).toContain("w.x==0.||w.x==1.&&(exactHigh.x||lo.x==hi.x)");
+  expect(f(0.75 + f(f(0.1) - 0.75))).not.toBe(f(0.1));
+  const fetches = Array.from(leafSampling.matchAll(/texelFetch\(sheet,(.*?),0\)/g), ([, coord]) => coord);
+  expect(fetches).toEqual([
+    "ivec2(x,y)",
+    "ivec2(x,lo.y)",
+    "ivec2(x,hi.y)",
+    "ivec2(lo.x,y)",
+    "ivec2(hi.x,y)",
+    "lo",
+    "ivec2(hi.x,lo.y)",
+    "ivec2(lo.x,hi.y)",
+    "hi",
+  ]);
+  // Each component, including cutout alpha, follows this same f32 path.
+  const weights = [0, 1, 2 ** -24, 1 - 2 ** -24, f(0.1), 0.5, f(0.918)];
+  for (let i = 0; i < 256; i++) {
+    const c = [i, (i * 197) % 256, 255 - i, (i * 71) % 256].map((v) => f(v / 255));
+    for (const u of weights)
+      for (const v of weights) {
+        const ref = mix(mix(c[0]!, c[1]!, u), mix(c[2]!, c[3]!, u), v);
+        const x = u === 0 ? 0 : 1,
+          y = v === 0 ? 0 : 2;
+        const readRow = (offset: number) =>
+          u === 0 || u === 1 ? c[x + offset]! : mix(c[offset]!, c[offset + 1]!, u);
+        const actual = v === 0 || v === 1 ? readRow(y) : mix(readRow(0), readRow(2), v);
+        if (!Object.is(ref, actual)) throw Error(`Leaf mismatch at ${i},${u},${v}`);
+      }
+  }
+});
+
 function shadow(x: Phase, y: Phase, data: Float32Array, width: 3 | 4 | 16, corners: number[]) {
   let light = 0;
   // Direct taps compare each raw depth. Cached taps share the compared rows.
@@ -97,6 +195,26 @@ function shadow(x: Phase, y: Phase, data: Float32Array, width: 3 | 4 | 16, corne
   }
   return mix(1, f(light * f(0.2)), f(0.93));
 }
+
+it.each([3, 4] as const)("边长 %d 的全亮和全暗窗口保留原五点插值及阴影强度", (width) => {
+  const radius = width === 3 ? 0.65 : 0.914;
+  const xs = phases(radius, "x"),
+    ys = phases(radius, "y");
+  const rows = width === 3 ? "r2" : "min(r2,r3)";
+  expect(steadyPCF).toContain(`min(min(r0,r1),${rows}),vec${width}(1.))))return 1.;`);
+  expect(steadyPCF).toContain(
+    `max(max(r0,r1),${rows.replace("min", "max")}),vec${width}(0.))))return mix(1.,0.,intensity);`,
+  );
+  const corners = [0, 1, 16, 17];
+  for (const lit of [0, 1]) {
+    const raw = new Float32Array(256).fill(lit);
+    const result = lit ? 1 : mix(1, 0, f(0.93));
+    for (const y of ys)
+      for (const x of xs)
+        if (shadow(x, y, raw, 16, corners) !== result)
+          throw Error(`PCF plateau mismatch at ${x.uv[0]},${y.uv[0]}`);
+  }
+});
 
 it("4×4 阴影窗口的五组固定行列与各自的 3×3 局部锚点对应", () => {
   expect(steadyPCF).toContain("base=min(base,ivec2(c.x,a.y)-1)");
@@ -155,6 +273,7 @@ it.each([
 });
 
 it("背光使用最终 Lambert 法线，在阴影与灯笼颜色取样前判断，保留白天灯光", () => {
+  expect(lambertLamps).not.toContain("lampEnabled");
   expect(steadyPCF).toContain("dot(geometryNormal,directLight.direction)<=0. ? 1. : townShadow(");
   const skip = lambertLamps.indexOf("if(dot(geometryNormal,directLight.direction)<=0.)continue;");
   expect(skip).toBeGreaterThan(lambertLamps.indexOf("directLight.direction=mat3(viewMatrix)*delta"));
@@ -163,19 +282,85 @@ it("背光使用最终 Lambert 法线，在阴影与灯笼颜色取样前判断�
 });
 
 it("地形在分支前求导，铺地复用预先计算的边缘权重，分支内仅按 LOD 0 采样", () => {
-  for (const kind of ["meadow", "upland", "rock"] as const) {
+  for (const kind of ["meadow", "upland", "upland-outer", "rock"] as const) {
     const fs = compilePaint(kind).fragmentShader;
     const body = fs.slice(fs.indexOf("void main()"), fs.indexOf("#include <color_fragment>"));
     const branch = body.indexOf("if(");
     expect(branch).toBeGreaterThan(0);
     expect(body.lastIndexOf("snappedUv(")).toBeLessThan(branch);
     expect(body.slice(branch)).not.toMatch(/\b(?:fwidth|edgeWeight|tileAt)\(/);
+    expect(body.slice(branch)).not.toMatch(/\b(?:splat|texture2D)\(/);
     expect(body.slice(branch)).toContain("textureLod(");
-    if (kind === "upland") {
+    if (kind === "upland" || kind === "upland-outer") {
       const paving = body.slice(body.indexOf("if(apron.x"));
       expect(paving).not.toContain("splat(");
       expect(paving).toContain("splatWeighted(");
       expect(paving).toContain("if(laid>0.)");
     }
   }
+});
+
+it("外圈地面保留原铺地、沙滩和叶影，裁掉内圈、焦散与晶体光", () => {
+  const inner = compilePaint("upland"),
+    outer = compilePaint("upland-outer");
+  expect(outer.key).not.toBe(inner.key);
+  expect(inner.fragmentShader).toContain("if(seam<=2.735)");
+  expect(inner.fragmentShader).toContain("if(innerShade>0.)moss=mix(");
+  expect(outer.fragmentShader).not.toMatch(/innerShade|grove|otherUv|lattice\(|crystalLight\(|cells\[/);
+  for (const code of [
+    "beach=splatWeighted",
+    "apron.x<.48",
+    "apron.z+.24*speck",
+    "vec3 leafShade",
+    "groundAO",
+  ])
+    expect(outer.fragmentShader).toContain(code);
+});
+
+it("外圈三角形整体在过渡带之外，分界顶点沿用同一组法线", () => {
+  const near = new Set<string>(),
+    shared = new Set<string>();
+  let outerTriangles = 0;
+  const kit = {
+    add(g: T.BufferGeometry, paint: Kind) {
+      if (paint === "upland" || paint === "upland-outer") {
+        const p = g.getAttribute("position"),
+          normal = g.getAttribute("normal");
+        const index = g.getIndex()!;
+        for (let i = 0; i < index.count; i += 3) {
+          let planes = 15;
+          for (let j = 0; j < 3; j++) {
+            const id = index.getX(i + j);
+            const x = p.getX(id),
+              z = p.getZ(id);
+            planes &= (x < -26.74 ? 1 : 0) | (x > 26.74 ? 2 : 0) | (z < -18.74 ? 4 : 0) | (z > 22.74 ? 8 : 0);
+            if (Math.max(Math.abs(x) - 24, -16 - z, z - 20) < 3.6) {
+              const key = [x, p.getY(id), z, normal.getX(id), normal.getY(id), normal.getZ(id)].join(",");
+              if (paint === "upland") near.add(key);
+              else if (near.has(key)) shared.add(key);
+            }
+          }
+          if (paint === "upland-outer") {
+            if (!planes) throw Error(`Outer triangle touches inner band at index ${i}`);
+            outerTriangles++;
+          }
+        }
+      }
+      g.dispose();
+    },
+  };
+  for (const surface of watershed(kit as unknown as Kit)) surface.dispose();
+  expect(outerTriangles).toBeGreaterThan(0);
+  expect(shared.size).toBeGreaterThan(0);
+});
+
+it("按叶片包围盒分别编译水下焦散和晶体光，缓存键互不冲突", () => {
+  const keys = new Set<string>();
+  for (const mask of ["none", "water", "crystal", "both"] as const) {
+    const { fragmentShader, key } = compilePaint("lily", mask);
+    keys.add(key);
+    expect(fragmentShader.includes("lattice(")).toBe(mask === "water" || mask === "both");
+    expect(fragmentShader.includes("crystalLight(")).toBe(mask === "crystal" || mask === "both");
+  }
+  expect(keys.size).toBe(4);
 });
