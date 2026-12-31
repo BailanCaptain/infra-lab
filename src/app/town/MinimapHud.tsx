@@ -214,9 +214,22 @@ export function MinimapHud({
         ro?.disconnect();
       };
     }
-    const offT = liveStore.subscribeTelemetry(syncDom);
-    const offV = liveStore.subscribeView(syncDom);
+    // Simulation and camera publish synchronously in one tick. Flush their
+    // final values before paint, without adding another animation frame.
+    let queued = false;
+    const schedule = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        if (!queued) return;
+        queued = false;
+        syncDom();
+      });
+    };
+    const offT = liveStore.subscribeTelemetry(schedule);
+    const offV = liveStore.subscribeView(schedule);
     return () => {
+      queued = false;
       ro?.disconnect();
       offT();
       offV();

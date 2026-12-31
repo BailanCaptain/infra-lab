@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArtSource } from "../../viz2d/town/atlas";
 import type { Backend } from "../../viz2d/town/canvas2d";
-import type { TownStatus } from "../../viz2d/town/stage";
+import type { TownGuide, TownStatus } from "../../viz2d/town/stage";
 
 const poolMocks = vi.hoisted(() => ({
   acquireCanvasSlot: vi.fn(),
@@ -13,6 +13,7 @@ const poolMocks = vi.hoisted(() => ({
 const fuseMocks = vi.hoisted(() => ({
   tier: "L0" as "L0" | "L1" | "L2" | "L3",
   losses: 0,
+  record: vi.fn(),
 }));
 
 const backendMocks = vi.hoisted(() => ({
@@ -22,6 +23,9 @@ const backendMocks = vi.hoisted(() => ({
   lastWebglTier: undefined as string | undefined,
   fireContextLostOnDispose: true,
   allowWebglContext: true,
+  ready: true,
+  draw: vi.fn(),
+  setTier: vi.fn(),
 }));
 
 vi.mock("../wiki/scene-engine/canvasSlotPool", () => ({
@@ -40,7 +44,7 @@ vi.mock("../wiki/scene-engine/gpuFuse", () => ({
     return {
       getTier: () => cur,
       resetStreak: () => {},
-      recordFrame: () => cur,
+      recordFrame: () => fuseMocks.record() ?? cur,
       recordContextLoss: () => {
         fuseMocks.losses += 1;
         if (fuseMocks.losses >= 2) cur = "L3";
@@ -64,8 +68,9 @@ vi.mock("../../viz2d/town/webgl", () => ({
     return {
       canvas,
       resize: vi.fn(),
-      draw: vi.fn(),
-      setTier: vi.fn(),
+      canDraw: () => backendMocks.ready,
+      draw: backendMocks.draw,
+      setTier: backendMocks.setTier,
       dispose: vi.fn((lose = true) => {
         if (lose && backendMocks.fireContextLostOnDispose) {
           canvas.dispatchEvent(new Event("webglcontextlost"));
@@ -151,6 +156,8 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    fuseMocks.record.mockReset();
+    backendMocks.ready = true;
     fuseMocks.tier = "L0";
     fuseMocks.losses = 0;
     backendMocks.webglCount = 0;
@@ -218,6 +225,93 @@ describe("openTown / mountStage WebGL slot eviction & recovery", () => {
       configurable: true,
       value: origCancelRaf,
     });
+  });
+
+  it("advances at every tick under backpressure and submits only the latest L0 view", () => {
+    const host = createStubHost();
+    const advance = vi.fn(() => true);
+    const guide = { advance, read: () => [], project: vi.fn(), probe: vi.fn() } as unknown as TownGuide;
+    const stage = openTown(host, {} as ArtSource, () => {}, guide);
+    try {
+      fuseMocks.record.mockReturnValue("L2");
+      for (let i = 0; i < 64; i++) rafQueue.shift()!(i * 24.39);
+      expect(host.dataset.tier).toBe("L0");
+      expect(backendMocks.draw).toHaveBeenCalledTimes(64);
+      backendMocks.ready = false;
+      stage.select("focus");
+      for (let i = 64; i < 69; i++) rafQueue.shift()!(i * 24.39);
+      expect(advance).toHaveBeenCalledTimes(69);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(64);
+      backendMocks.ready = true;
+      rafQueue.shift()!(69 * 24.39);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(65);
+      expect(backendMocks.draw.mock.lastCall?.[0]).toMatchObject({ focus: true, lightweight: false });
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("retries a paused theme change and sleeps after the last successful draw", () => {
+    const stage = openTown(createStubHost(), {} as ArtSource, () => {});
+    try {
+      rafQueue.shift()!(0);
+      stage.pause(true);
+      backendMocks.ready = false;
+      stage.setNight(true);
+      rafQueue.shift()!(10);
+      expect(backendMocks.draw).toHaveBeenCalledOnce();
+      backendMocks.ready = true;
+      rafQueue.shift()!(20);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(2);
+      expect(backendMocks.draw.mock.lastCall?.[0].night).toBe(true);
+      expect(rafQueue).toHaveLength(0);
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("applies a pending L1 fuse before the next submission without a double draw", () => {
+    fuseMocks.tier = "L1";
+    fuseMocks.record.mockReturnValue("L2");
+    const host = createStubHost();
+    const stage = openTown(host, {} as ArtSource, () => {});
+    try {
+      for (let i = 0; i < 4; i++) {
+        stage.invalidate();
+        rafQueue.shift()!(i * 35);
+      }
+      expect(backendMocks.draw).toHaveBeenCalledTimes(4);
+      expect(backendMocks.setTier).not.toHaveBeenCalled();
+      rafQueue.shift()!(140);
+      expect(backendMocks.draw).toHaveBeenCalledTimes(5);
+      expect(backendMocks.setTier).toHaveBeenCalledWith("L2");
+      expect(host.dataset.tier).toBe("L2");
+    } finally {
+      stage.dispose();
+    }
+  });
+
+  it("does not keep the reduced-motion CPU fallback awake for a pending GPU tier change", async () => {
+    fuseMocks.tier = "L1";
+    fuseMocks.record.mockReturnValue("L2");
+    const host = createStubHost();
+    const stage = openTown(host, {} as ArtSource, () => {});
+    try {
+      for (let i = 0; i < 4; i++) {
+        stage.invalidate();
+        rafQueue.shift()!(i * 35);
+      }
+      expect(fuseMocks.record).toHaveBeenCalledOnce();
+      (host.children[0] as unknown as EventTarget).dispatchEvent(new Event("webglcontextlost"));
+      await vi.waitFor(() => expect(backendMocks.cpuCount).toBe(1));
+      const timer = vi.spyOn(window, "setTimeout");
+      rafQueue.pop()!(performance.now());
+      expect(backendMocks.cpuDraws).toBe(1);
+      expect(timer).not.toHaveBeenCalled();
+    } finally {
+      stage.dispose();
+      vi.restoreAllMocks();
+    }
   });
 
   it("evicts WebGL transiently without locking L3, preserves frozen snapshot, and remounts WebGL on restore", () => {

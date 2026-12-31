@@ -6,7 +6,7 @@ const SESSION_KEY = "infra-lab-gpu-tier";
 const LEGACY_SESSION_KEY = "infer-lab-gpu-tier";
 const SOFTWARE_RENDERER_RE = /swiftshader|llvmpipe|microsoft basic render|software|mesa offscreen|lavapipe/i;
 
-/** 45fps ceiling (22.22ms/frame) over 12 consecutive slow frames triggers step-down fusion. */
+/** Slow samples accumulate over 22.22ms. Each fast sample cancels one slow sample. */
 export const SLOW_FRAME_THRESHOLD_MS = 22.22;
 export const SLOW_FRAME_STREAK_LIMIT = 12;
 
@@ -59,7 +59,7 @@ export function isSoftwareRendererString(rendererName: string): boolean {
  */
 export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
   const stored = readSessionTier();
-  if (stored === "L2" || stored === "L3") {
+  if (stored === "L3") {
     cachedProbeTier = stored;
     return stored;
   }
@@ -70,12 +70,15 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
       persistGpuTier("L2");
       return "L2";
     }
-    const tier: GpuTier = stored ?? cachedProbeTier ?? "L0";
-    cachedProbeTier = tier;
-    return tier;
+    if (stored !== "L2") {
+      cachedProbeTier = stored ?? cachedProbeTier ?? "L0";
+      return cachedProbeTier;
+    }
   }
-  if (cachedProbeTier) return cachedProbeTier;
-  if (typeof document === "undefined") return "L0";
+  // Older sessions also stored runtime slowdowns as L2. Only a strict WebGL2
+  // probe can distinguish those from a real major performance caveat.
+  if (cachedProbeTier && stored !== "L2") return cachedProbeTier;
+  if (typeof document === "undefined") return stored ?? "L0";
 
   let probeCanvas: HTMLCanvasElement | null = null;
   let hwGl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
@@ -91,9 +94,9 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
 
   try {
     probeCanvas = document.createElement("canvas");
-    hwGl =
-      probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) ??
-      probeCanvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
+    hwGl = probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    if (!hwGl && stored === "L2") return "L2";
+    hwGl ??= probeCanvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
     if (!hwGl) {
       anyGl = probeCanvas.getContext("webgl2") ?? probeCanvas.getContext("webgl");
       if (!anyGl) {
@@ -109,6 +112,14 @@ export function probeGpuTier(renderer?: T.WebGLRenderer | null): GpuTier {
       return "L2";
     }
     cachedProbeTier = "L0";
+    if (stored === "L2") {
+      try {
+        window.sessionStorage.removeItem(SESSION_KEY);
+        window.sessionStorage.removeItem(LEGACY_SESSION_KEY);
+      } catch {
+        // The successful probe remains valid even if storage is read-only.
+      }
+    }
     return "L0";
   } catch {
     return "L2";
@@ -142,7 +153,7 @@ export interface FrameFuse {
   resetStreak(): void;
 }
 
-/** Runtime EMA / streak circuit breaker stepping down L0 -> L1 -> L2 on sustained <45fps. */
+/** Frame pressure belongs to this renderer. Only repeated context loss affects the session. */
 export function createFrameFuse(initialTier: GpuTier, onFuse?: (nextTier: GpuTier) => void): FrameFuse {
   let tier: GpuTier = initialTier;
   let slowStreak = 0;
@@ -152,7 +163,7 @@ export function createFrameFuse(initialTier: GpuTier, onFuse?: (nextTier: GpuTie
     if (next === tier) return;
     tier = next;
     slowStreak = 0;
-    if (tier === "L2" || tier === "L3") {
+    if (tier === "L3") {
       persistGpuTier(tier);
     }
     onFuse?.(tier);

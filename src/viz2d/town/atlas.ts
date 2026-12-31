@@ -141,12 +141,12 @@ vec2 edgeWeight(vec2 p){
  vec2 fw=clamp(fwidth(p),vec2(1e-4),vec2(1.));
  return clamp((f-.5)/fw+.5,0.,1.);
 }
-vec2 snappedUv(vec2 grid,vec2 texSize){
+vec2 snappedUv(sampler2D imageMap,vec2 grid){
  vec2 p=grid-.5;
- return (floor(p)+edgeWeight(p)+.5)/texSize;
+ return (floor(p)+edgeWeight(p)+.5)/vec2(textureSize(imageMap,0));
 }
 vec4 tileAt(sampler2D imageMap,vec2 grid){
- return texture2D(imageMap,snappedUv(grid,vec2(textureSize(imageMap,0))));
+ return texture2D(imageMap,snappedUv(imageMap,grid));
 }
 vec4 spriteSample(sampler2D imageMap,vec2 p,vec2 size,vec2 footprint){
  // Tight 16-bit pixel edge reconstruction for crisp Octopath HD-2D sprites.

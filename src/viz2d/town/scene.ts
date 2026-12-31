@@ -113,14 +113,15 @@ function shadowBounds(mesh: T.InstancedMesh) {
     (max.z - (drop * sunOffset.z) / sunOffset.y) * sin - shadowFloor * cos + 0.18,
   ] as const;
 }
-function screenBounds(mesh: T.InstancedMesh) {
-  mesh.computeBoundingBox();
-  const { min, max } = mesh.boundingBox!;
+function screenBounds({ min, max }: T.Box3, cutout?: T.Matrix4) {
+  // Wind displaces a leaf by at most hypot(.024 + .009, .008) in local
+  // space. On the largest crowns this can exceed the usual 18 cm guard.
+  const pad = cutout ? Math.max(0.18, 0.035 * cutout.getMaxScaleOnAxis()) : 0.18;
   return [
-    min.x - 0.18,
-    min.z * sin - max.y * cos - 0.18,
-    max.x + 0.18,
-    max.z * sin - min.y * cos + 0.18,
+    min.x - pad,
+    min.z * sin - max.y * cos - pad,
+    max.x + pad,
+    max.z * sin - min.y * cos + pad,
   ] as const;
 }
 function district(id?: Zone) {
@@ -437,7 +438,8 @@ export class Kit {
                 batch.coverage = shadowBounds(mesh);
                 this.shadowTop = Math.max(this.shadowTop, mesh.boundingBox!.max.y);
               } else if (!overlay && zone.id !== "study") {
-                batch.coverage = screenBounds(mesh);
+                mesh.computeBoundingBox();
+                batch.coverage = screenBounds(mesh.boundingBox!);
               }
             }
             if (mesh.frustumCulled) mesh.computeBoundingSphere();
@@ -457,9 +459,13 @@ export class Kit {
       [this.air, airShared],
     ] as const) {
       for (const parts of map.values()) {
-        if (parts.length === 1) sceneTarget.add(parts[0]!);
+        const first = parts[0]!;
+        // Even a single static batch can straddle the viewport edge. Its
+        // full shadow footprint is still tested independently of its zone.
+        const split = first.castShadow && first.instanceMatrix.usage === T.StaticDrawUsage;
+        if (parts.length === 1 && !split) sceneTarget.add(first);
         else {
-          const draw = sharedDraw(parts);
+          const draw = sharedDraw(parts, split ? screenBounds : undefined);
           this.draws.push(draw);
           sceneTarget.add(draw.mesh);
         }
@@ -570,7 +576,7 @@ export class Kit {
       }
       if (shouldStep) zone.primed = true;
     }
-    for (const draw of this.draws) draw.update();
+    for (const draw of this.draws) draw.update(left, top, right, bottom);
     this.illumination?.update();
   }
   dispose() {

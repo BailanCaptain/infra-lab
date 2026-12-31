@@ -8,6 +8,7 @@ import { cos, east, height, incline, type Point, point, sin, south, UNIT, wet } 
 import { spriteShader } from "./atlas";
 import type { View } from "./camera";
 import { lambertLamps, lampUniforms, lanternGrid } from "./lanterns";
+import { steadyPCF } from "./lighting";
 import {
   buildNpcPaperdollPixels,
   evaluateNpcStripFrame,
@@ -311,6 +312,41 @@ export function npcEmoteMetrics(id: NpcEmoteId): SpriteSheetMetrics {
   return { sheet: "companions", width: f.width, height: f.height, rect: f.rect };
 }
 
+function stationProjection(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null) {
+  const dog = anchor.stationId === SHIBA_STATION_ID;
+  const pos = dog && shiba ? { x: shiba.x, z: shiba.z, y: shiba.y } : fixedPosition(anchor);
+  const body = npcSpriteMetrics(anchor.sprite);
+  const emote = npcEmoteMetrics(anchor.emote);
+  const bodyH = dog ? 0.52 : body.height;
+  const bodyW = dog ? 0.61 : body.width;
+  const projected = pos.z * sin - pos.y * cos;
+  return {
+    pos,
+    body,
+    emote,
+    bodyH,
+    bodyW,
+    feet: point(pos.x, projected),
+    head: point(pos.x, projected - (bodyH + 0.14 + emote.height * 1.12)),
+  };
+}
+
+function fixedPosition(anchor: NpcVisualAnchor) {
+  const dry = sanitizeNpcDryCoord(anchor.x, anchor.z);
+  return { x: dry.x, z: dry.z, y: anchor.y ?? height(dry.x, dry.z) };
+}
+
+const fixedStations = new WeakMap<NpcVisualAnchor, ReturnType<typeof stationProjection>>();
+function projection(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null) {
+  if (anchor.stationId === SHIBA_STATION_ID && shiba) return stationProjection(anchor, shiba);
+  let cached = fixedStations.get(anchor);
+  if (!cached) {
+    cached = stationProjection(anchor);
+    fixedStations.set(anchor, cached);
+  }
+  return cached;
+}
+
 export function resolveLiveAnchorCoord(
   anchor: NpcVisualAnchor,
   shiba?: ShibaCompanionFrame | null,
@@ -318,8 +354,7 @@ export function resolveLiveAnchorCoord(
   if (anchor.stationId === SHIBA_STATION_ID && shiba) {
     return { x: shiba.x, z: shiba.z, y: shiba.y };
   }
-  const dry = sanitizeNpcDryCoord(anchor.x, anchor.z);
-  return { x: dry.x, z: dry.z, y: anchor.y ?? height(dry.x, dry.z) };
+  return projection(anchor).pos;
 }
 
 export function npcGroundY(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): number {
@@ -345,17 +380,11 @@ function sanitizeNpcDryCoord(x: number, z: number): { x: number; z: number } {
 }
 
 export function npcFeetProjected(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): Point {
-  const pos = resolveLiveAnchorCoord(anchor, shiba);
-  return point(pos.x, pos.z * sin - pos.y * cos);
+  return projection(anchor, shiba).feet;
 }
 
 export function npcHeadProjected(anchor: NpcVisualAnchor, shiba?: ShibaCompanionFrame | null): Point {
-  const pos = resolveLiveAnchorCoord(anchor, shiba);
-  const body = npcSpriteMetrics(anchor.sprite);
-  const emote = npcEmoteMetrics(anchor.emote);
-  const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
-  const totalRise = bodyH + 0.14 + emote.height * 1.12;
-  return point(pos.x, pos.z * sin - pos.y * cos - totalRise);
+  return projection(anchor, shiba).head;
 }
 
 export function npcScreenAnchor(
@@ -363,8 +392,7 @@ export function npcScreenAnchor(
   view: View,
   shiba?: ShibaCompanionFrame | null,
 ): { x: number; y: number; feetY: number; visible: boolean } {
-  const head = npcHeadProjected(anchor, shiba);
-  const feet = npcFeetProjected(anchor, shiba);
+  const { head, feet } = projection(anchor, shiba);
   const x = (head.x - view.x) * view.z;
   const y = (head.y - view.y) * view.z;
   const feetY = (feet.y - view.y) * view.z;
@@ -496,12 +524,7 @@ export function pickNpcStationAt(
   let picked: NpcVisualAnchor | null = null;
   let pickedDepth = -Infinity;
   for (const anchor of anchors) {
-    const pos = resolveLiveAnchorCoord(anchor, shiba);
-    const feet = point(pos.x, pos.z * sin - pos.y * cos);
-    const body = npcSpriteMetrics(anchor.sprite);
-    const emote = npcEmoteMetrics(anchor.emote);
-    const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
-    const bodyW = anchor.stationId === SHIBA_STATION_ID ? 0.61 : body.width;
+    const { pos, feet, emote, bodyH, bodyW } = projection(anchor, shiba);
     const dxM = Math.abs(hit.x - feet.x) / UNIT;
     const riseM = (feet.y - hit.y) / UNIT;
     const halfW = Math.max(0.32, bodyW * 0.54);
@@ -521,29 +544,6 @@ export function pickNpcStationAt(
   }
   return picked;
 }
-
-const npcSteadyPCF = `#include <shadowmap_pars_fragment>
-#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_BASIC) && !defined(getShadow)
-float npcTownShadow(sampler2D depths, vec2 size, float intensity, float bias, float radius, vec4 coord){
- vec3 p=coord.xyz/coord.w;
- if(any(lessThan(p,vec3(0.))) || any(greaterThan(p,vec3(1.))))return 1.;
- float light=0.;
- for(int i=0;i<5;i++){
-  float angle=float(i)*2.39996323;
-  vec2 offset=sqrt((float(i)+.5)/5.)*vec2(cos(angle),sin(angle));
-  vec2 xy=p.xy*size-.5+radius*offset;
-  ivec2 lo=ivec2(floor(xy));
-  vec2 uv=fract(xy);
-  vec4 z=vec4(texelFetch(depths,lo,0).r,texelFetchOffset(depths,lo,0,ivec2(1,0)).r,
-              texelFetchOffset(depths,lo,0,ivec2(0,1)).r,texelFetchOffset(depths,lo,0,ivec2(1,1)).r);
-  vec4 lit=clamp((z-(p.z+bias))*77800.+.5,0.,1.);
-  light+=mix(mix(lit.x,lit.y,uv.x),mix(lit.z,lit.w,uv.x),uv.y);
- }
- return mix(1.,light*.2,intensity);
-}
-#define getShadow npcTownShadow
-#endif
-`;
 
 function createInstancedPaperdollGeometry(): T.BufferGeometry {
   const g = new T.PlaneGeometry(1, 1, 4, 6).translate(0, 0.5, 0);
@@ -633,7 +633,7 @@ function makeInstancedPaperdollMaterials(
     s.fragmentShader =
       `uniform float dusk;\nvarying vec2 vNpcLocalUv;\nvarying vec2 vNpcAtlasUv;\n${lampUniforms}\n` +
       mapped
-        .replace("#include <shadowmap_pars_fragment>", npcSteadyPCF)
+        .replace("#include <shadowmap_pars_fragment>", steadyPCF)
         .replace("#include <lights_fragment_begin>", lambertLamps)
         .replace(
           "#include <opaque_fragment>",
@@ -741,11 +741,8 @@ export function drawNpcStations2D(
   for (let idx = 0; idx < anchors.length; idx++) {
     const anchor = anchors[idx]!;
     const appearance = appearances[idx]!;
-    const pos = resolveLiveAnchorCoord(anchor, opts.shiba);
+    const { pos, body, emote, bodyH } = projection(anchor, opts.shiba);
     const footZ = pos.z - pos.y * rise;
-    const body = npcSpriteMetrics(anchor.sprite);
-    const emote = npcEmoteMetrics(anchor.emote);
-    const bodyH = anchor.stationId === SHIBA_STATION_ID ? 0.52 : body.height;
 
     const sample = evaluateNpcMotion({
       idSeed: appearance.phaseSeed,
@@ -958,11 +955,10 @@ export function createDynamicNpcStationRig(
 
     entries = next.map((rawAnchor, idx) => {
       const appearance = appearances[idx]!;
-      const dry = sanitizeNpcDryCoord(rawAnchor.x, rawAnchor.z);
-      const anchor = dry.x === rawAnchor.x && dry.z === rawAnchor.z ? rawAnchor : { ...rawAnchor, ...dry };
-      const baseY = npcGroundY(anchor);
-      const bodyInfo = npcSpriteMetrics(anchor.sprite);
-      const emoteInfo = npcEmoteMetrics(anchor.emote);
+      fixedStations.delete(rawAnchor);
+      const { pos, body: bodyInfo, emote: emoteInfo } = projection(rawAnchor);
+      const anchor = pos.x === rawAnchor.x && pos.z === rawAnchor.z ? rawAnchor : { ...rawAnchor, ...pos };
+      const baseY = pos.y;
       const atlasW = emoteInfo.sheet === "workshops" ? workshops.width : companions.width;
       const atlasH = emoteInfo.sheet === "workshops" ? workshops.height : companions.height;
       const [rx, ry, rw, rh] = emoteInfo.rect;

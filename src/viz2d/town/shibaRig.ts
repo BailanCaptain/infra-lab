@@ -4,6 +4,7 @@ import type { SeatAnchor } from "../../sim/town/storybookWorld";
 import { cos, east, height, incline, sin, south } from "../../sim/town/world";
 import { pixelFilter, spriteShader } from "./atlas";
 import { lambertLamps, lampUniforms } from "./lanterns";
+import { steadyPCF } from "./lighting";
 import { packPaperdollAtlas } from "./npcPaperdoll";
 import { NPC_OUTFIT_PALETTES } from "./npcStations";
 import { createContactOvalMaterial, getKitCompanionsSheet } from "./people";
@@ -200,29 +201,6 @@ function buildShibaStripTexture(): T.DataTexture {
   return tex;
 }
 
-const shibaSteadyPCF = `#include <shadowmap_pars_fragment>
-#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_BASIC) && !defined(getShadow)
-float shibaShadow(sampler2D depths, vec2 size, float intensity, float bias, float radius, vec4 coord){
- vec3 p=coord.xyz/coord.w;
- if(any(lessThan(p,vec3(0.))) || any(greaterThan(p,vec3(1.))))return 1.;
- float light=0.;
- for(int i=0;i<5;i++){
-  float angle=float(i)*2.39996323;
-  vec2 offset=sqrt((float(i)+.5)/5.)*vec2(cos(angle),sin(angle));
-  vec2 xy=p.xy*size-.5+radius*offset;
-  ivec2 lo=ivec2(floor(xy));
-  vec2 uv=fract(xy);
-  vec4 z=vec4(texelFetch(depths,lo,0).r,texelFetchOffset(depths,lo,0,ivec2(1,0)).r,
-              texelFetchOffset(depths,lo,0,ivec2(0,1)).r,texelFetchOffset(depths,lo,0,ivec2(1,1)).r);
-  vec4 lit=clamp((z-(p.z+bias))*77800.+.5,0.,1.);
-  light+=mix(mix(lit.x,lit.y,uv.x),mix(lit.z,lit.w,uv.x),uv.y);
- }
- return mix(1.,light*.2,intensity);
-}
-#define getShadow shibaShadow
-#endif
-`;
-
 const MAX_SEATED_SLOTS = 32;
 
 function createSeatedAtlasMaterials(
@@ -292,7 +270,7 @@ function createSeatedAtlasMaterials(
     s.fragmentShader =
       `uniform float dusk;\nvarying vec2 vSeatUv;\nvarying vec4 vSeatRect;\nvarying vec2 vSeatAnim;\n${lampUniforms}\n` +
       mapped
-        .replace("#include <shadowmap_pars_fragment>", shibaSteadyPCF)
+        .replace("#include <shadowmap_pars_fragment>", steadyPCF)
         .replace("#include <lights_fragment_begin>", lambertLamps)
         .replace(
           "#include <opaque_fragment>",

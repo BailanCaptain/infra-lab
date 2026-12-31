@@ -40,11 +40,13 @@ float rankAt(float coverage,vec2 grid){
  float threshold=(bayer[cell.x+4*cell.y]+.5)/16.;
  return floor(clamp(coverage,0.,1.)*3.+threshold)/3.;
 }
-float splat(float c,vec2 grid){
+float splatWeighted(float c,vec2 grid,vec2 w){
  vec2 lo=floor(grid-.5);
- vec2 w=edgeWeight(grid-.5);
  return mix(mix(rankAt(c,lo),rankAt(c,lo+vec2(1.,0.)),w.x),
             mix(rankAt(c,lo+vec2(0.,1.)),rankAt(c,lo+1.),w.x),w.y);
+}
+float splat(float c,vec2 grid){
+ return splatWeighted(c,grid,edgeWeight(grid-.5));
 }`;
 export const wood = 0xf4e2c8;
 export const edges = 0xb2987d;

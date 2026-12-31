@@ -19,64 +19,87 @@ import {
   upperLip,
   wheel,
 } from "../../sim/town/world";
-import { faceNormal, field, type Sun, waterSteps } from "./lighting";
+import { faceNormal, type Sun, waterSteps } from "./lighting";
 import { stampCycle } from "./mechanisms";
 import { pi } from "./scene";
 import { sampleStreamRows } from "./terrain";
 import { TEXELS_PER_METRE } from "./texels";
+import { FLOW_X, FLOW_Z, waterField, waterGrid } from "./waterGrid";
 
-const FLOW_X = 160,
-  FLOW_Z = 120;
-const ripples =
-  `
+// |n.x| <= 1.55 * 1.43 * .486. Even with the wave perturbation the .548/.557
+// shadow cutoffs exceed the contact and wake radii. Enclose every heading of
+// each hull by its long axis, plus 1 mm for float rounding at either boundary.
+const harbour = new T.Box2();
+for (const [x, z, r, s] of quays) {
+  harbour.expandByPoint(new T.Vector2(x, z));
+  harbour.expandByPoint(new T.Vector2(r, s));
+}
+harbour.expandByScalar(0.548);
+for (const { x, z, scale } of dinghies) {
+  const radius = ((0.441 + 0.557) * scale) / 0.275;
+  harbour.expandByPoint(new T.Vector2(x - radius, z - radius));
+  harbour.expandByPoint(new T.Vector2(x + radius, z + radius));
+}
+harbour.expandByScalar(0.001);
+
+const ripples = `
 varying vec3 p;
 varying vec2 tex;
 uniform sampler2D opaque;
 uniform sampler2D depths;
 uniform vec2 dims;
-uniform sampler2D flow;
+uniform highp sampler2D waveGrid;
+uniform bool useGrid;
+uniform vec2 hullAxes[${dinghies.length}];
 uniform float lotusRefs;
 uniform float stampT;
-` +
-  field +
-  faceNormal +
-  `
-float wave(vec2 p){
- return sin(p.x*9.+sin(p.y*7.9+t*.5)+t*1.83)+.55*sin(19.*p.y+.77*cos(9.*p.x-t)+t*3.);
-}
-// Cross-fade two bounded advected coordinates. An unbounded t * flow
-// eventually shears every corner of a bend into longitudinal streaks.
-vec2 swells(vec2 p){
- return vec2(wave(p)+.43*wave(p.yx*2.07),wave(p.yx-1.2))*.486;
-}
-vec2 driftWaves(vec2 p,vec2 direction,vec2 phases,float blend){
- return mix(swells(p+direction*phases.x),swells(p+direction*phases.y),blend);
-}
+${waterField}
+${faceNormal}
 void main(){
  vec2 uv=gl_FragCoord.xy/dims;
- vec2 dir=texture2D(flow,p.xz/vec2(${FLOW_X}.,${FLOW_Z}.)+.5).rg*2.-1.;
- // Keep the optical ray continuous, even when a highlight changes level.
- vec2 phases=fract(vec2(.5,0.)+t*.125);
- float blend=smoothstep(0.,.5,abs(phases.x-.5));
- phases=(phases-.5)*1.04;
- vec2 bend=driftWaves(p.xz,dir,phases,blend);
+ // Both flow samples need their original screen derivatives. Read them while
+ // every lane is live, before the dry contact can diverge from its neighbours.
+ vec2 dir=texture2D(flow,flowUV(p.xz)).rg*2.-1.;
+ vec2 cell=cellCentre(p.xz);
+ vec4 current=texture2D(flow,flowUV(cell));
+ vec4 direct=texelFetch(opaque,ivec2(gl_FragCoord.xy),0);
  float thickness=max(0.,(texture2D(depths,uv).x-gl_FragCoord.z)*131.9);
+ float depth=thickness*.798636;
+ if(depth<=.002){
+   gl_FragColor=vec4(direct.rgb,1.);
+   return;
+ }
+ // Keep the optical ray continuous, even when a highlight changes level.
+ vec2 phases;
+ float blend;
+ wavePhase(phases,blend);
+ vec2 bend=driftWaves(p.xz,dir,phases,blend);
  vec2 shift=bend*vec2(.00109,.00153)*smoothstep(.0,.32,thickness);
  vec2 q=uv+shift;
- float d=(texture2D(depths,q).x-gl_FragCoord.z)*131.9;
+ float d=(textureLod(depths,q,0.).x-gl_FragCoord.z)*131.9;
  if(d<.008||abs(d-thickness)>.84){q=uv;d=thickness;}
- vec3 bottom=texture2D(opaque,q).rgb;
+ vec3 bottom=textureLod(opaque,q,0.).rgb;
  bool outer=abs(p.x)>24.||p.z< -16.||p.z>20.;
  float pool=!outer&&p.x<7.5?1.-step(-.1,p.y):0.;
  vec3 extinction=mix(vec3(.78,.36,.38),vec3(1.25,.42,.34),pool);
  vec3 trans=exp(-extinction*d);
- vec2 cell=cellCentre(p.xz);
- vec4 current=texture2D(flow,cell/vec2(${FLOW_X}.,${FLOW_Z}.)+.5);
  vec2 drift=current.rg*2.-1.;
  vec2 a=cell+drift*.21*sin(.59*t);
- vec2 n=driftWaves(cell,drift,phases,blend);
+ // Evaluate in the original straight-line flow. Computing this after the
+ // grid branch changes D3D11 rounding at the edges of bright flecks.
+ float breakUp=smoothstep(.58,1.26,wave(a*.52)+sin(6.*a.x+4.*a.y));
+ // A foreshortened slope can select nearest minification instead of the
+ // grid's linear magnification. Reuse only when the sampled drift agrees.
+ vec3 data;
+ if(useGrid && all(equal(current.rg,textureLod(flow,flowUV(cell),0.).rg))){
+   ivec2 index=ivec2(floor(p.xz*${TEXELS_PER_METRE}.))-gridOrigin;
+   data=texelFetch(waveGrid,index,0).rgb;
+ }else{
+   data=cellWaves(cell,drift,phases,blend,a);
+ }
+ vec2 n=data.xy;
  float waves=n.x/.486;
- float caustic=fourSteps(lattice(a*.926)+.44*lattice(a*1.29+9.));
+ float caustic=data.z;
  // Clear luminous warm-jade creek reflecting peach-gold sunset light (keeping #18 KV pool teal).
  vec3 streamTint=mix(vec3(.056,.235,.215),vec3(.065,.305,.310),pool);
  vec3 scatter=mix(streamTint,vec3(.009,.105,.155),dusk);
@@ -124,14 +147,11 @@ void main(){
  surf+=vec3(1.24,.88,.48)*pow(max(0.,n.y*.74),10.)*(1.-.78*dusk)*(.45+.55*sun);
  // Interrupted pinpoint sunset flecks catching warm golden HDR bloom.
  float fleck=sin(a.y*52.+4.*n.x+sin(38.*a.x))*.5+.5;
- float breakUp=smoothstep(.58,1.26,wave(a*.52)+sin(6.*a.x+4.*a.y));
  surf+=vec3(1.18,.84,.46)*smoothstep(.91,.998,fleck)*breakUp*(.42+.58*sun)*(1.-pool*.75)*(1.-dusk*.8);
  surf+=crystalLight(p)*(.035+.068*dusk)*(.74+caustic*.35);
  // Unrefracted ray length projected onto world up. Reject dry and
  // vertical faces before adding any crest, spray or contact highlights.
- vec4 direct=texelFetch(opaque,ivec2(gl_FragCoord.xy),0);
  float up=direct.a>.89?1.:dot(unpackFace(direct.a),vec3(0.,.601815,.798636));
- float depth=thickness*.798636;
  float wet=smoothstep(.021,.089,depth);
  float foam=(1.-smoothstep(.065,.22+.03*n.x,depth))*smoothstep(.08,.82,waves)*.64;
  foam*=smoothstep(.34,.76,up);
@@ -183,7 +203,8 @@ void main(){
      foam=max(foam,inlet*max(1.388*edge+wash*.91,.914*lace));
      // The tide hides the bed at depth. Keep the contact shadow and
      // reflected hull visible on top of that scattering layer.
-     if(cell.y>29.){
+     if(all(greaterThanEqual(cell,vec2(${harbour.min.x},${harbour.min.y}))) &&
+        all(lessThanEqual(cell,vec2(${harbour.max.x},${harbour.max.y})))){
        float pier=99.;
        ${quays
          .map(
@@ -196,10 +217,9 @@ void main(){
        float hull=99.;
        ${dinghies
          .map(
-           ({ x, z, yaw, scale }) => `{
+           ({ x, z, scale }, i) => `{
          vec2 offset=cell-vec2(${x},${z});
-         float theta=${yaw}+.024*cos(.56*(1.368*t+${z}));
-         vec2 axis=vec2(cos(theta),-sin(theta));
+         vec2 axis=hullAxes[${i}];
          vec2 boat=vec2(dot(offset,axis),dot(offset,vec2(-axis.y,axis.x)))/${scale.toFixed(2)};
          hull=min(hull,length(boat*vec2(.275,1.))-.441);
        }`,
@@ -296,7 +316,13 @@ void main(){
  float foamStep=fourSteps(max(0.,bands)+f);
  gl_FragColor=vec4(mix(vec3(.068,.415,.385),vec3(.95,.995,.975),foamStep)*mix(vec3(1.),vec3(.237,.411,.477),dusk),fourSteps(coverage)*.72);
 }`;
-export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, channels: T.BufferGeometry[]) {
+export function waters(
+  env: Sun,
+  target: T.WebGLRenderTarget,
+  dims: T.Vector2,
+  channels: T.BufferGeometry[],
+  floatTargets = false,
+) {
   const scene = new T.Scene(),
     plane = new T.PlaneGeometry(1, 1, 48, 30);
   plane.deleteAttribute("normal");
@@ -356,15 +382,18 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
      p.y+=.009*sin(p.x*11.+t)*sin(p.z*8.+t*1.25);
    }
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`;
+  let lastHeadingTime = Number.NaN;
+  const hullAxes = new Float32Array(dinghies.length * 2);
   const uniforms = {
     ...env,
+    hullAxes: { value: hullAxes },
     dims: { value: dims },
     flow: { value: flow },
     depths: { value: target.depthTexture },
     opaque: { value: target.texture },
   };
   const water = new T.ShaderMaterial({ vertexShader, fragmentShader: ripples, uniforms });
-  water.customProgramCacheKey = () => "town-water-v1";
+  water.customProgramCacheKey = () => "town-water-v2";
   const drop = new T.ShaderMaterial({
     vertexShader,
     fragmentShader: falls,
@@ -463,13 +492,43 @@ export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, c
   scene.add(w);
   // Keep first visibility of a distant river reach out of the camera loop.
   for (const geometry of [plane, ...channels, ...sheets]) geometry.computeBoundingSphere();
+  const cells = waterGrid(env, flow, dims, mergedFlat ? [...channels, mergedFlat] : channels, floatTargets);
+  Object.assign(water.uniforms, cells.uniforms);
   return {
     scene,
+    grid: cells.grid,
+    reserve: cells.reserve,
+    prepare(
+      x: number,
+      z: number,
+      width: number,
+      height: number,
+      pass: (rt: T.WebGLRenderTarget, material: T.ShaderMaterial) => void,
+      maxTextureSize: number,
+    ) {
+      // Match float shader time even in a long-running session. Twin panels
+      // at the same instant can share the two axes but not their grid windows.
+      const f = Math.fround;
+      const t = f(env.t.value);
+      if (t !== lastHeadingTime) {
+        lastHeadingTime = t;
+        const phase = f(f(1.368) * t);
+        for (let i = 0; i < dinghies.length; i++) {
+          const boat = dinghies[i]!;
+          const sway = f(Math.cos(f(f(0.56) * f(phase + f(boat.z)))));
+          const theta = f(f(boat.yaw) + f(f(0.024) * sway));
+          hullAxes[2 * i] = Math.cos(theta);
+          hullAxes[2 * i + 1] = -Math.sin(theta);
+        }
+      }
+      cells.prepare(x, z, width, height, pass, maxTextureSize);
+    },
     bind(source: T.WebGLRenderTarget) {
       uniforms.depths.value = source.depthTexture;
       uniforms.opaque.value = source.texture;
     },
     dispose() {
+      cells.dispose();
       water.dispose();
       drop.dispose();
       flow.dispose();

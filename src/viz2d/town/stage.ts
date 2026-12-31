@@ -374,7 +374,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     lastResizeH = camera.h;
     lastResizeDpr = dpr;
     warmupFramesLeft = Math.max(warmupFramesLeft, 3);
-    lastDrawEndMs = 0;
     active.resize(camera.w, camera.h, dpr);
   }
   let hostRectLeft = 0;
@@ -390,7 +389,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   let hover = -1;
   let spare: Point[] = [];
   let warmupFramesLeft = 3;
-  let lastDrawEndMs = 0;
+  let pendingTier: Tier | undefined;
   let tracking = true;
 
   function setCursor(p?: Point) {
@@ -498,12 +497,24 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function draw() {
     if (!document.hidden && !disposed && !evicted && active) {
+      if (active.canDraw?.() === false) return false;
+      // Apply a pending change only when the replacement frame can be drawn.
+      // Resizing earlier would clear the last good canvas while the GPU is busy.
+      if (pendingTier && active === gl) {
+        tier = pendingTier;
+        pendingTier = undefined;
+        active.setTier?.(tier);
+        resizeBackend();
+        host.dataset.tier = tier;
+        report();
+      }
       render(active);
       if (!patrolWarmed) {
         patrolWarmed = true;
         cancelPatrolWarm = warmPatrolIdle(world);
       }
     }
+    return true;
   }
   let candidate: Probe | null = null;
   let dwell: Point | undefined;
@@ -558,7 +569,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         const changed = camera.x !== cx || camera.y !== cy || camera.z !== zoom;
         if (changed) setCursor(cursor);
       }
-      draw();
+      if (!draw()) return "backpressure" as const;
       if (!moving) {
         clock.pause(true);
         return false;
@@ -627,44 +638,25 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       if (changed || shibaMoved) setCursor(cursor);
       if (candidate && (changed || candidate.kind === "boat" || candidate.kind === "buoy")) explore(cursor);
     }
-    const start = performance.now();
-    draw();
-    const end = performance.now();
-    if (active === gl && (tier === "L0" || tier === "L1")) {
-      // Measure delivered frame cadence + one-shot async GPU timer query (excluding cold shader
-      // compile, resize, and multi-second tab-sleep wake gaps while still catching 2-10 FPS severe lag).
-      const cpuMs = end - start;
-      const wallIntervalMs = lastDrawEndMs > 0 ? end - lastDrawEndMs : 0;
-      lastDrawEndMs = end;
-      const gpuMs = gl?.lastGpuFrameMs?.() ?? 0;
-      if (warmupFramesLeft > 0) {
-        warmupFramesLeft--;
-      } else {
-        const cadenceMs = wallIntervalMs > 0 && wallIntervalMs <= 1000 ? wallIntervalMs : 0;
-        const sampleMs = Math.max(cpuMs, gpuMs, cadenceMs);
-        if (sampleMs > 0) {
-          const next = options.onFrame(sampleMs);
-          if (next !== tier) {
-            tier = next;
-            warmupFramesLeft = 3;
-            lastDrawEndMs = 0;
-            gl?.setTier?.(next);
-            resizeBackend();
-            host.dataset.tier = next;
-            report();
-            draw();
-          }
-        }
+    // L0 is the hardware profile. An oversubscribed swap chain changes
+    // submission frequency only, never DPR, shader quality or simulation rate.
+    const measure = active === gl && tier === "L1";
+    const start = measure ? performance.now() : 0;
+    if (!draw()) return "backpressure" as const;
+    if (measure && tier === "L1") {
+      if (warmupFramesLeft > 0) warmupFramesLeft--;
+      else {
+        const next = options.onFrame(performance.now() - start);
+        if (next !== tier) pendingTier = next;
       }
     }
     if (playing || wasRiding || ferry.active || hero.walking || hero.path.length || x || y) return true;
-    const keepSettling = moving || ferry.hasActiveRipples();
+    const keepSettling = (pendingTier && active === gl) || moving || ferry.hasActiveRipples();
     return keepSettling ? ("settling" as const) : false;
   }
   const clock = frameClock(
     tick,
     (value) => {
-      if (value === 0) lastDrawEndMs = 0;
       hz = value;
       report();
     },
@@ -673,11 +665,9 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   function invalidate() {
     if (evicted || disposed) return;
     if (paused) {
-      if (!motion.matches && hasPendingCameraGlide()) {
+      if ((!motion.matches && hasPendingCameraGlide()) || !draw()) {
         clock.pause(false);
         clock.wake();
-      } else {
-        draw();
       }
     } else {
       clock.wake();
@@ -686,14 +676,19 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   function attachWebGL(existingCanvas?: HTMLCanvasElement): boolean {
     if (disposed || tier === "L3") return false;
     const canvas = existingCanvas ?? document.createElement("canvas");
+    const attributes: WebGLContextAttributes = {
+      antialias: false,
+      alpha: false,
+      depth: false,
+      stencil: false,
+    };
     let context: WebGL2RenderingContext | null = null;
     try {
       context =
         canvas.getContext("webgl2", {
-          antialias: false,
-          alpha: false,
-          powerPreference: "high-performance",
-        }) ?? canvas.getContext("webgl2", { antialias: false, alpha: false });
+          ...attributes,
+          powerPreference: "high-performance" as const,
+        }) ?? canvas.getContext("webgl2", attributes);
     } catch {
       // WebGL-disabled browsers can throw instead of returning a null context.
     }
@@ -792,7 +787,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         return false;
       }
       warmupFramesLeft = 3;
-      lastDrawEndMs = 0;
       active = gl;
       resizeBackend();
       render(gl!);
@@ -833,7 +827,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         return;
       }
       warmupFramesLeft = 3;
-      lastDrawEndMs = 0;
       active = gl;
       resizeBackend();
       render(gl!);
@@ -1316,7 +1309,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
           return;
         }
         clock.hide(document.hidden || !active);
-        if (!document.hidden && paused && active) draw();
+        if (!document.hidden && paused && active) invalidate();
       },
       { signal },
     );
@@ -1414,7 +1407,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       if (value === night) return;
       night = value;
       warmupFramesLeft = Math.max(warmupFramesLeft, 2);
-      lastDrawEndMs = 0;
       invalidate();
     },
     evict,
