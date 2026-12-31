@@ -608,8 +608,13 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     let ringLen = 0;
     let ringIdx = 0;
     let ringSum = 0;
+    const hostTier = host.current?.dataset.gpuTier;
+    const initialTier =
+      hostTier === "L0" || hostTier === "L1" || hostTier === "L2" || hostTier === "L3"
+        ? hostTier
+        : probeGpuTier();
     const fuse = shouldProbeWebGLFuse(is2D)
-      ? createFrameFuse(probeGpuTier(), (tier) => {
+      ? createFrameFuse(initialTier, (tier) => {
           if (host.current) host.current.dataset.gpuTier = tier;
           view.current?.setGpuTier?.(tier);
         })
