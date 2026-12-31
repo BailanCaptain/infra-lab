@@ -583,8 +583,11 @@ export function SettingsDrawer({
                       data-testid="wb25-edit-pool-prefill"
                       onClick={() => setEditPool("prefill")}
                     >
-                      Prefill 池 ({cfg.prefillInstances}P · TP{cfg.tpSize}
-                      {cfg.dpSize > 1 ? `·DP${cfg.dpSize}` : ""} · u={cfg.gpuMemoryUtilization.toFixed(2)})
+                      <strong className="wb25-pool-tab-title">Prefill 池</strong>
+                      <span className="wb25-mono wb25-pool-tab-meta">
+                        {cfg.prefillInstances}P · TP{cfg.tpSize}
+                        {cfg.dpSize > 1 ? `·DP${cfg.dpSize}` : ""} · u={cfg.gpuMemoryUtilization.toFixed(2)}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -593,10 +596,12 @@ export function SettingsDrawer({
                       data-testid="wb25-edit-pool-decode"
                       onClick={() => setEditPool("decode")}
                     >
-                      Decode 池 ({cfg.decodeInstances}D · TP{cfg.decodeTpSize ?? cfg.tpSize}
-                      {(cfg.decodeDpSize ?? cfg.dpSize) > 1 ? `·DP${cfg.decodeDpSize ?? cfg.dpSize}` : ""} ·
-                      u=
-                      {(cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization).toFixed(2)})
+                      <strong className="wb25-pool-tab-title">Decode 池</strong>
+                      <span className="wb25-mono wb25-pool-tab-meta">
+                        {cfg.decodeInstances}D · TP{cfg.decodeTpSize ?? cfg.tpSize}
+                        {(cfg.decodeDpSize ?? cfg.dpSize) > 1 ? `·DP${cfg.decodeDpSize ?? cfg.dpSize}` : ""} ·
+                        u={(cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization).toFixed(2)}
+                      </span>
                     </button>
                   </fieldset>
                 </div>

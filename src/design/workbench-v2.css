@@ -939,17 +939,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px 6px;
+  flex-wrap: nowrap;
+  gap: 3px;
+  padding: 2px 5px;
   border-radius: 6px;
   border: 1px solid var(--wb-rule);
   background: var(--wb-pane);
   align-self: center;
+  max-width: 100%;
 }
 .wb2-pool-inline-bar select {
   height: 24px;
-  padding: 0 6px;
+  padding: 0 4px;
   border-radius: 4px;
   border: 1px solid var(--wb-rule);
   background: var(--color-surface);
@@ -960,7 +961,7 @@
 }
 .wb2-pool-chip-btn {
   height: 24px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: 4px;
   border: 1px solid var(--wb-rule);
   background: var(--color-surface);
@@ -978,7 +979,22 @@
   color: var(--color-ink);
 }
 .wb2-host-group.is-prefill {
-  flex: 1.36;
+  flex: 1.2;
+}
+@media (max-width: 1560px) {
+  .wb2-host-group.is-prefill {
+    flex: 1.08;
+  }
+  .wb2-pool-inline-bar {
+    gap: 2px;
+    padding: 2px 3px;
+  }
+  .wb2-pool-inline-bar select {
+    padding: 0 3px;
+  }
+  .wb2-pool-chip-btn {
+    padding: 0 5px;
+  }
 }
 .wb2-host-group h3,
 .wb2-interconnect {
@@ -1135,7 +1151,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0;
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 3px;
 }
 .wb2-hardware[data-single="false"] .wb2-labels [data-card]:not([data-active="true"]) {

@@ -783,10 +783,11 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
+  gap: 7px;
   min-height: 0;
 }
 .wb2 .wb2-bridge button {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -876,7 +877,7 @@
 .wb2-rdma-flow {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
 }
 .wb2-rdma-head,
@@ -899,7 +900,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--wb-comm) 10%, var(--wb-pane));
   border: 1px solid color-mix(in srgb, var(--wb-comm) 28%, transparent);
@@ -1608,9 +1609,9 @@
   position: absolute;
   left: 56px;
   bottom: 24px;
-  max-width: min(192px, calc(48% - 24px));
+  max-width: min(210px, calc(58% - 12px));
   pointer-events: none;
-  background: color-mix(in srgb, var(--wb-pane) 86%, transparent);
+  background: color-mix(in srgb, var(--wb-pane) 88%, transparent);
   border: 0;
   border-left: 2px solid var(--wb-critical);
   border-radius: 0;
@@ -1625,6 +1626,7 @@
   display: block;
   color: var(--wb-critical-ink);
   font-weight: 700;
+  white-space: nowrap;
   margin-bottom: 1px;
 }
 .wb2-knee-callout em {
@@ -1736,10 +1738,10 @@
   .wb2-knee-callout {
     left: 54px;
     bottom: 24px;
-    max-width: min(146px, calc(45% - 24px));
-    padding: 3px 5px;
+    max-width: min(186px, calc(56% - 10px));
+    padding: 3px 6px;
     font-size: 12px;
-    line-height: 1.2;
+    line-height: 1.22;
   }
 }
 @media (max-width: 1280px) {

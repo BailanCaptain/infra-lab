@@ -20,7 +20,8 @@ import {
   guildSlotForPage,
 } from "../../content/town/guildPavilions";
 import { anchorForChapter, NPC_ANCHORS } from "../../content/town/npcAnchors";
-import { getReaderState, subscribeReader } from "../../content/wiki";
+import { sourcesFor } from "../../content/town/sources";
+import { getPageEvidence, getReaderState, subscribeReader } from "../../content/wiki";
 import { type LabLearningIntentV1, wikiBackLink } from "../../content/wiki/labLearningIntent";
 import type { GuildPavilionId } from "../../sim/town/pavilions";
 import { Citations, Transfer } from "./Library";
@@ -373,9 +374,23 @@ export function GuildPavilionDrawer({
                 </button>
               )}
             </div>
-            <div className="town-pavilion-citations">
-              <Citations key={selectedItem.pageId} id={selectedItem.pageId} mini />
+            <div className="town-pavilion-footer">
+              <span className="town-pavilion-footer-pill">
+                第 {current.pavilion.act} 幕 · #{String(selectedItem.chapter).padStart(2, "0")}{" "}
+                {selectedItem.chapterName}
+              </span>
+              <span className="town-pavilion-footer-pill" data-shelf={selectedItem.shelf}>
+                {selectedItem.isBenchmarkDossier ? "实测档案" : GUILD_SHELF_LABELS[selectedItem.shelf]}
+              </span>
             </div>
+            {(() => {
+              const ev = getPageEvidence(selectedItem.pageId);
+              return ev && sourcesFor(ev).lead ? (
+                <div className="town-pavilion-citations">
+                  <Citations key={selectedItem.pageId} id={selectedItem.pageId} mini />
+                </div>
+              ) : null;
+            })()}
           </section>
         )}
       </div>

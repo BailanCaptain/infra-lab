@@ -172,10 +172,10 @@ export function mountGlmLayerStage({
     const b = B[id];
     return label(html, V(Math.max(b.x1 + 2.2, spineX) + dx, (b.y0 + b.y1) / 2, spineZ), cls, true);
   };
-  const leftT = (id, html, dx = 3.2) => {
+  const leftT = (id, html, dx = 3.2, dy = 0) => {
     if (!named(id)) return;
     const b = B[id];
-    return label(html, V(b.x0 - dx, (b.y0 + b.y1) / 2, 0), 'rr', true);
+    return label(html, V(b.x0 - dx, (b.y0 + b.y1) / 2 + dy, 0), 'rr', true);
   };
 
   if (spec.mtp) {
@@ -203,7 +203,7 @@ export function mountGlmLayerStage({
   }
   if (named('ffn_out')) {
     const b = B.ffn_out;
-    label('<b>前馈输出</b> <i>[6, 4096]</i>', V((b.x0 + b.x1) / 2, b.y0 - 4.0, 0), 'b', true);
+    label('<b>前馈输出</b> <i>[6, 4096]</i>', V((b.x0 + b.x1) / 2, b.y0 - 2.6, 0), 'b', true);
   }
   leftT('base_attn', '<i>fn：4 路 → 24 个混合系数</i>', 2.6);
   for (const [id, n] of [
@@ -257,8 +257,8 @@ export function mountGlmLayerStage({
   leftT('W_o', `<b>W_o</b> ${sh('W_o')}`);
   let gateEntry = null;
   if (VIEW === 'layer') {
-    leftT('W_up', '<b>W_up | W_gate</b><br><i>各 [12288, 4096]</i>');
-    leftT('up_ffn', '<b>up | gate</b><br><i>各 [6, 12288]</i>');
+    leftT('W_up', '<b>W_up | W_gate</b><br><i>各 [12288, 4096]</i>', 3.2, 6.5);
+    leftT('up_ffn', '<b>up | gate</b><br><i>各 [6, 12288]</i>', 3.2, 3.0);
   } else {
     leftT('W_up', '<b>W_up</b><br><i>[12288, 4096]</i>');
     if (named('W_gate')) {
@@ -272,8 +272,8 @@ export function mountGlmLayerStage({
       gateEntry = labels.at(-1);
     }
   }
-  leftT('h_ffn', '<b>限幅 SiLU(gate≤10) × up±10</b>');
-  leftT('W_down', '<b>W_down</b><br><i>[4096, 12288]</i>');
+  leftT('h_ffn', '<b>限幅 SiLU(gate≤10) × up±10</b>', 3.2, VIEW === 'layer' ? -2.8 : 0);
+  leftT('W_down', '<b>W_down</b><br><i>[4096, 12288]</i>', 3.2, VIEW === 'layer' ? -7.5 : 0);
   if (VIEW === 'layer') {
     leftT('W_s_up', '<b>共享专家 · 288 路由专家</b><br><i>共享 up|gate 各 [2048, 4096]<br>路由 gate|up [288, 4096, 4096]</i>');
   } else {
@@ -304,7 +304,7 @@ export function mountGlmLayerStage({
 
   const [fbox, tt, sub] = VIEWS[VIEW] || VIEWS.layer;
   title(tt, sub);
-  fit(fbox, dir, 0.86, [0, 0]);
+  fit(fbox, dir, VIEW === 'layer' ? 0.80 : 0.86, [0, 0]);
   const present = [...new Set(WB.map((b) => b.comp))];
   const lg = document.createElement('div');
   lg.id = 'legend';

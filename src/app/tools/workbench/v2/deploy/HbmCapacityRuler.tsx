@@ -89,7 +89,15 @@ export function HbmCapacityRuler({
   const tickStep = hbmGiB <= 32 ? 8 : hbmGiB <= 64 ? 16 : 32;
   const tickValues: number[] = [];
   for (let g = 0; g < hbmGiB; g += tickStep) tickValues.push(g);
-  const ticks = tickValues.map((n) => n * GIB).filter((n) => n < c.budget && x(c.budget - n) > 62);
+  const calloutDropXs = labels.filter((l) => l.row >= 0).map((l) => l.center);
+  const ticks = tickValues
+    .map((n) => n * GIB)
+    .filter(
+      (n) =>
+        n < c.budget &&
+        x(c.budget - n) > 62 &&
+        (n === 0 || !calloutDropXs.some((cx) => Math.abs(x(n) - cx) < 22)),
+    );
   const demandOutside = domain > c.hbm;
   const hardAtEnd = x(domain - c.hbm) < 45;
   const narrowLimit = x(c.hbm - c.budget) < 94;
@@ -283,7 +291,7 @@ export function HbmCapacityRuler({
                           ? oom
                             ? `M0 0 v${top - 19 - y} H${l.center - labelX} v7`
                             : `M0 0 v${top - 4 - y} H${l.center - labelX} v4`
-                          : `M0 0 H${l.center - labelX - 16} L${l.center - labelX} ${top - 12 - y}`
+                          : `M0 0 v5 H${l.center - labelX} V${top - y}`
                       }
                     />
                   </svg>

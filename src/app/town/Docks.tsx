@@ -3,6 +3,7 @@ import {
   BookOpen,
   Check,
   ChevronRight,
+  Compass,
   Lock,
   MessageSquare,
   Microscope,
@@ -76,7 +77,7 @@ function Contents({ tour, s }: Guided) {
               >
                 <span>0{a.act}</span>
                 {ACT_ENCLAVES[a.act - 1]?.name ?? actNames[a.act - 1]}
-                <small>{actLocked ? "☁️🔒 待解锁" : a.shortName}</small>
+                <small>{actLocked ? "待解锁" : a.shortName}</small>
                 {actLocked ? <Lock size={13} /> : s.seen.includes(a.act) && <Check size={14} />}
                 <ChevronRight size={16} />
               </button>
@@ -110,14 +111,28 @@ function Contents({ tour, s }: Guided) {
                       >
                         <span>{String(stop.num).padStart(2, "0")}</span>
                         {courtName(stop.num)}{" "}
-                        <small>
-                          {completed
-                            ? "✅ 已点亮"
-                            : isMain
-                              ? "🎯 当前主线"
-                              : locked
-                                ? "☁️🔒 待解锁"
-                                : (stop.shortTitle ?? stop.title.split("：")[0])}
+                        <small
+                          className="town-chapter-status"
+                          data-state={completed ? "done" : isMain ? "main" : locked ? "locked" : undefined}
+                        >
+                          {completed ? (
+                            <>
+                              <Check size={12} aria-hidden="true" />
+                              已点亮
+                            </>
+                          ) : isMain ? (
+                            <>
+                              <Compass size={12} aria-hidden="true" />
+                              当前主线
+                            </>
+                          ) : locked ? (
+                            <>
+                              <Lock size={12} aria-hidden="true" />
+                              待解锁
+                            </>
+                          ) : (
+                            (stop.shortTitle ?? stop.title.split("：")[0])
+                          )}
                         </small>
                       </button>
                     );

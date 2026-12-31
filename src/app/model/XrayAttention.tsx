@@ -160,7 +160,7 @@ export function AttentionFigure({ m, fp, family }: FingerprintProps & { family: 
           <div className="xr-state">
             <i aria-hidden="true" />
             <div>
-              {l.linearLayers} 层 {attentionName(linear)} · 定长 Sₜ
+              {l.linearLayers} 层 {attentionName(linear)} · 定长 S<sub>t</sub>
               <b>
                 {linear.linearNumValueHeads ?? linear.numHeads} × {linear.linearKeyHeadDim ?? linear.headDim}{" "}
                 × {linear.linearValueHeadDim ?? linear.headDim}

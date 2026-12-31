@@ -35,6 +35,7 @@ interface Props {
 }
 
 interface CachedLeaderGeometry {
+  readonly visible: boolean;
   readonly start: Point;
   readonly gutter: number;
   readonly legend: {
@@ -54,9 +55,14 @@ function measureLeaderGeometry(canvas: HTMLCanvasElement): CachedLeaderGeometry 
   if (!root || !marker) return null;
   const box = root.getBoundingClientRect();
   const shard = marker.getBoundingClientRect();
-  const start = { x: shard.right - box.left, y: shard.top + shard.height / 2 - box.top };
-  const gutter =
-    (root.querySelector(".wb2-tree")?.getBoundingClientRect().right ?? shard.right) - box.left + 10;
+  const treeRect = root.querySelector<HTMLElement>(".wb2-tree")?.getBoundingClientRect();
+  const visible = !treeRect || (shard.bottom > treeRect.top + 4 && shard.top < treeRect.bottom - 4);
+  const rawStartY = shard.top + shard.height / 2 - box.top;
+  const clampedStartY = treeRect
+    ? Math.max(treeRect.top - box.top + 6, Math.min(treeRect.bottom - box.top - 6, rawStartY))
+    : rawStartY;
+  const start = { x: shard.right - box.left, y: clampedStartY };
+  const gutter = (treeRect?.right ?? shard.right) - box.left + 10;
   const legendRect = root.querySelector(".wb2-die-legend")?.getBoundingClientRect();
   const legend = legendRect
     ? {
@@ -69,6 +75,7 @@ function measureLeaderGeometry(canvas: HTMLCanvasElement): CachedLeaderGeometry 
   const drawerRect = root.querySelector(".wb2-drawer")?.getBoundingClientRect();
   const drawerBottom = drawerRect ? drawerRect.bottom - box.top : null;
   return {
+    visible,
     start,
     gutter,
     legend,
@@ -80,7 +87,12 @@ function measureLeaderGeometry(canvas: HTMLCanvasElement): CachedLeaderGeometry 
 
 function drawLeaderWithGeometry(geom: CachedLeaderGeometry | null, end: Point) {
   if (!geom) return;
-  const { start, gutter, legend, drawerBottom, lineEl, tipEl } = geom;
+  const { visible, start, gutter, legend, drawerBottom, lineEl, tipEl } = geom;
+  if (!visible) {
+    lineEl?.setAttribute("d", "");
+    tipEl?.setAttribute("visibility", "hidden");
+    return;
+  }
   let path = leaderPath(start, end, gutter);
   if (legend) {
     const port = Math.max(legend.left + 14, Math.min(legend.right - 14, end.x));
@@ -93,6 +105,7 @@ function drawLeaderWithGeometry(geom: CachedLeaderGeometry | null, end: Point) {
     path = `${startPath} M${port} ${legend.top} V${legend.top - 12} H${end.x} V${end.y}`;
   }
   lineEl?.setAttribute("d", path);
+  tipEl?.setAttribute("visibility", "visible");
   tipEl?.setAttribute("cx", String(end.x));
   tipEl?.setAttribute("cy", String(end.y));
 }
@@ -487,7 +500,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                         title="从 Prefill 同步机型、精度与并行度至 Decode 池"
                         onClick={() => onPatch(buildSyncDecodeFromPrefillPatch(plan.report))}
                       >
-                        ← 同步自 P
+                        同步 P
                       </button>
                       <button
                         type="button"
@@ -604,7 +617,7 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
             const active = host.id === h.id && selected.cardIndex === card;
             return (
               <span data-card={card} key={card} data-active={active}>
-                {single || active ? `Card ${card}` : `C${card}`}
+                {single ? `Card ${card}` : `C${card}`}
               </span>
             );
           })}

@@ -474,9 +474,20 @@
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 16px 16px 28px;
+  padding: 16px 16px 36px;
   scrollbar-width: thin;
   user-select: text;
+}
+.town-dock::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  background: linear-gradient(180deg, transparent 0%, var(--journal-paper) 92%);
+  pointer-events: none;
+  z-index: 2;
 }
 .town-dock-body code {
   font-size: 12px;
@@ -712,6 +723,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.town-list .town-chapter-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.town-list .town-chapter-status[data-state="done"] {
+  color: var(--journal-emerald);
+  font-weight: 600;
+}
+.town-list .town-chapter-status[data-state="main"] {
+  color: var(--journal-amber);
+  font-weight: 650;
 }
 .town-link {
   border: 1px solid var(--journal-brass-soft);

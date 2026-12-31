@@ -198,7 +198,7 @@ const Plot = memo(function Plot({
     h,
   );
   const leftSide = xs[current]! >= w * 0.55;
-  const valueX = xs[current]! + (leftSide ? -9 : 9);
+  const valueX = xs[current]! + (leftSide ? -10 : 10);
   const ticks = (v: number) => fmt(v, v % 1 === 0 ? 0 : v < 0.1 ? 3 : v < 1 ? 2 : 1);
   const labels: number[] = [];
   const peakIdx = knee ? slots.indexOf(knee.peakSlot) : -1;
@@ -309,11 +309,25 @@ const Plot = memo(function Plot({
           {series.map((l) => {
             const { y } = l.right ? secondary : primary;
             const v = l.values[current] ?? null;
-            let ty = v === null ? 0 : Math.max(4, Math.min(h - 10, y(v) + (l.right ? 17 : -9)));
-            if (labels.some((n) => Math.abs(n - ty) < 15)) ty += ty < h / 2 ? 16 : -16;
-            labels.push(ty);
-            const suffix = dual ? (l.right ? " req/s" : " tok/s") : " ms";
             if (v === null) return null;
+            const py = y(v);
+            const placeRightOfCursor = dual && !l.right && leftSide && py < 28 && w - xs[current]! >= 68;
+            let ty = Math.max(12, Math.min(h - 6, py + (l.right ? 17 : -9)));
+            if (dual && !l.right && py < 28) {
+              ty = Math.min(h - 22, py + 20);
+            }
+            if (!dual && slo != null) {
+              const sloY = primary.y(slo);
+              if (Math.abs(ty - sloY) < 13) {
+                ty = v <= slo ? Math.min(h - 5, py + 15) : Math.max(12, py - 10);
+              }
+            }
+            if (labels.some((n) => Math.abs(n - ty) < 15)) ty += ty < h / 2 ? 16 : -16;
+            ty = Math.max(12, Math.min(h - 5, ty));
+            labels.push(ty);
+            const labelX = placeRightOfCursor ? xs[current]! + 8 : valueX;
+            const labelAnchor = placeRightOfCursor ? "start" : leftSide ? "end" : "start";
+            const suffix = dual ? (l.right ? " req/s" : " tok/s") : " ms";
             const overSlo = slo != null && l.key === "ttftP95Ms" && v > slo;
             const labelText =
               (lines.length > 1 && !dual ? `${l.name} ` : "") +
@@ -330,9 +344,9 @@ const Plot = memo(function Plot({
                   stroke="var(--wb-pane)"
                   strokeWidth="3.5"
                   strokeLinejoin="round"
-                  x={valueX}
+                  x={labelX}
                   y={ty}
-                  textAnchor={leftSide ? "end" : "start"}
+                  textAnchor={labelAnchor}
                 >
                   {labelText}
                 </text>
