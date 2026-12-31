@@ -28,6 +28,9 @@ type Sample = { pass: Pass; query: WebGLQuery };
 type Perf = {
   supported: boolean;
   ms: Partial<Record<Pass, number>>;
+  totalMs: number;
+  p50Ms: number;
+  p95Ms: number;
   samples: number;
   skipped: number;
 };
@@ -37,7 +40,7 @@ declare global {
   }
 }
 
-/** Optional GPU timings in ms per panel. No queries or extension lookup outside ?perf=1. */
+/** GPU timings per presented frame, including both panels in split view. */
 export function passTimers(gl: WebGL2RenderingContext) {
   const { search, hash } = window.location;
   if (![search, hash.split("?")[1]].some((q) => new URLSearchParams(q).get("perf") === "1")) return;
@@ -45,63 +48,119 @@ export function passTimers(gl: WebGL2RenderingContext) {
     TIME_ELAPSED_EXT: number;
     GPU_DISJOINT_EXT: number;
   } | null;
-  const timings: Perf["ms"] = {};
+  const passes: Pass[] = ["shadow", "solid", "copy", "water", "air", "optics", "final"];
+  const pending: Sample[][] = [];
+  let frame: Sample[] = [];
+  let active: Sample | undefined;
+  let outstanding = 0;
+  let disposed = false;
+  let timings: Perf["ms"] = {};
+  const totals: number[] = [];
+  let sorted: number[] | undefined;
+  function percentile(fraction: number) {
+    poll();
+    sorted ??= [...totals].sort((a, b) => a - b);
+    return sorted[Math.ceil(sorted.length * fraction) - 1] ?? 0;
+  }
   const stats: Perf = {
     supported: !!ext,
     get ms() {
-      // The last panel can be the only one rendered in reduced-motion mode.
+      // The last frame can be the only one rendered in reduced-motion mode.
       poll();
       return timings;
+    },
+    get totalMs() {
+      poll();
+      return totals.at(-1) ?? 0;
+    },
+    get p50Ms() {
+      return percentile(0.5);
+    },
+    get p95Ms() {
+      return percentile(0.95);
     },
     samples: 0,
     skipped: 0,
   };
   window.__TOWN_PERF__ = stats;
-  const pending: Sample[] = [];
-  let active: Sample | undefined;
-  function end() {
+  function endPass() {
     if (!active || !ext) return;
     gl.endQuery(ext.TIME_ELAPSED_EXT);
-    pending.push(active);
+    frame.push(active);
     active = undefined;
   }
+  function release(queries: Sample[]) {
+    for (const { query } of queries) gl.deleteQuery(query);
+    outstanding -= queries.length;
+  }
   function clear() {
-    for (const { query } of pending) gl.deleteQuery(query);
+    endPass();
+    release(frame);
+    frame = [];
+    for (const queries of pending) release(queries);
     pending.length = 0;
+  }
+  function publish(queries: Sample[]) {
+    const next: Perf["ms"] = {};
+    let total = 0;
+    for (const { query, pass } of queries) {
+      const ns: number = gl.getQueryParameter(query, gl.QUERY_RESULT);
+      if (!Number.isFinite(ns) || ns < 0) return;
+      const ms = ns / 1e6;
+      next[pass] = (next[pass] ?? 0) + ms;
+      total += ms;
+    }
+    timings = next;
+    totals.push(total);
+    if (totals.length > 120) totals.shift();
+    sorted = undefined;
+    stats.samples++;
   }
   function poll() {
     if (!ext || !pending.length) return;
+    // Check disjoint after availability, before reading any elapsed times.
+    let ready = 0;
+    for (const queries of pending) {
+      if (!queries.every(({ query }) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) break;
+      ready++;
+    }
     if (gl.getParameter(ext.GPU_DISJOINT_EXT)) {
       clear();
       return;
     }
-    while (pending.length) {
-      const { query, pass } = pending[0]!;
-      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
-      const ms = Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6;
-      gl.deleteQuery(query);
-      pending.shift();
-      if (!Number.isFinite(ms) || ms < 0) continue;
-      timings[pass] = ms;
-      if (pass === "final") stats.samples++;
+    for (const queries of pending.splice(0, ready)) {
+      publish(queries);
+      release(queries);
     }
   }
   return {
     stats,
     begin(pass: Pass) {
-      end();
+      endPass();
       // At most four panels outstanding, even if the driver stops reporting results.
-      if (!ext || pending.length >= 28) return;
+      if (!ext || disposed || outstanding >= 4 * passes.length) return;
       const query = gl.createQuery();
       if (!query) return;
       gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
       active = { pass, query };
+      outstanding++;
     },
-    end,
+    end(panels: 1 | 2 = 1) {
+      endPass();
+      if (
+        frame.length === panels * passes.length &&
+        frame.every(({ pass }, i) => pass === passes[i % passes.length])
+      )
+        pending.push(frame);
+      else release(frame);
+      frame = [];
+    },
     poll,
     dispose() {
-      end();
+      disposed = true;
       clear();
+      totals.length = 0;
+      sorted = undefined;
       if (window.__TOWN_PERF__ === stats) delete window.__TOWN_PERF__;
     },
   };

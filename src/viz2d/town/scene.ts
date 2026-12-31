@@ -7,7 +7,7 @@ import { cos, east, sin, south, UNIT } from "../../sim/town/world";
 import { type palette, pixelFilter } from "./atlas";
 import type { Frame } from "./canvas2d";
 import { lanternGrid } from "./lanterns";
-import { cutoutDepth, type Kind, makePaint, type Sun, stabilizePaint } from "./lighting";
+import { cutoutDepth, type Kind, makePaint, paintProgramKey, type Sun, stabilizePaint } from "./lighting";
 import { sharedDraw } from "./sharedDraw";
 export type Paint = Kind | T.Material;
 type Piece = { matrix: T.Matrix4; color: T.Color; parent: T.Object3D | undefined };
@@ -17,6 +17,31 @@ type Batch = {
   changes: { index: number; piece: Piece }[];
 };
 const MATRIX_EPS = 1e-5;
+function pivotVisible(node: T.Object3D | null) {
+  for (; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+// Bound both axes of wind in local space before applying the instance
+// rotation and scale. Include a guard for the Float32 instance matrix.
+const bend = new T.Vector3(0.033, 0.008, 0);
+const leafBounds = new T.Box3();
+function leafField(shape: T.BufferGeometry, pieces: Piece[]) {
+  if (!shape.boundingBox) shape.computeBoundingBox();
+  let water = false,
+    crystal = false;
+  for (const { matrix, parent } of pieces) {
+    if (parent) return "both";
+    const { min, max } = leafBounds
+      .copy(shape.boundingBox!)
+      .expandByVector(bend)
+      .applyMatrix4(matrix)
+      .expandByScalar(0.001);
+    water ||= min.y < -0.001 && min.x <= 24 && max.x >= -24 && min.z <= 20 && max.z >= -16;
+    crystal ||= min.y < 0.56 && min.x < 7.2 && max.x > 1.5 && min.z < 4.6 && max.z > -0.9;
+    if (water && crystal) return "both";
+  }
+  return water ? "water" : crystal ? "crystal" : "none";
+}
 type Rect = readonly [number, number, number, number];
 // Curved leaf clusters shared across forest, landscape, and storybookVillage so all
 // foliage crowns pack cleanly into the same instanced batches.
@@ -142,6 +167,9 @@ export class Kit {
   shadowTop = 4;
   readonly solid = new T.Scene();
   readonly air = new T.Scene();
+  readonly staticCasters = new Set<T.Mesh>();
+  private shadowSheets = new Map<T.Texture, number>();
+  shadowRevision = 0;
   private current = district();
   private zones = new Map<Zone | undefined, ReturnType<typeof district>>([[undefined, this.current]]);
   private lastPropPatchKey = "";
@@ -234,6 +262,7 @@ export class Kit {
   private illumination: ReturnType<typeof lanternGrid> | undefined;
   private disposers: (() => void)[] = [];
   private paints = new Map<string, T.MeshLambertMaterial>();
+  private leafKinds = new Map<T.Material, { leaf: Kind; beforeUpland: boolean }>();
   private tmp = new T.Object3D();
   private out = new T.Matrix4();
   onDispose(fn: () => void) {
@@ -298,6 +327,8 @@ export class Kit {
     if (!paint) {
       paint = makePaint(k, this.art, this.env);
       this.paints.set(k, paint);
+      if (paintProgramKey(k) === "leaf-all")
+        this.leafKinds.set(paint, { leaf: k, beforeUpland: !this.paints.has("upland") });
     }
     return paint;
   }
@@ -372,18 +403,62 @@ export class Kit {
     j.position.set(x, y, z);
     return j;
   }
+  // Choose a shader after spatial partitioning so specialization cannot
+  // change a district's shadow footprint or drop an off-screen caster.
+  private batchPaint(material: T.Material, shape: T.BufferGeometry, pieces: Piece[]) {
+    const foliage = this.leafKinds.get(material);
+    if (!foliage) return material;
+    const { leaf, beforeUpland } = foliage;
+    const field = leafField(shape, pieces);
+    // Before the Early-Z reorder, ground cover was drawn before the
+    // upland and the pool paving. Preserve which surface wins a depth
+    // tie there. The inner lawn instead yields to its planted cards.
+    const outer =
+      field === "none" &&
+      beforeUpland &&
+      this.paints.has("upland") &&
+      pieces.every(({ matrix }) => {
+        const { 12: x, 14: z } = matrix.elements;
+        return Math.abs(x) > 24 || z < -16 || z > 20;
+      });
+    if (field === "none" && !outer) return material;
+    const key = `${leaf}:${outer ? "outer" : field}`;
+    let paint = this.paints.get(key);
+    if (!paint) {
+      paint = makePaint(leaf, this.art, this.env, field);
+      if (outer || field === "crystal") paint.depthFunc = T.LessDepth;
+      this.paints.set(key, paint);
+    }
+    return paint;
+  }
+  orderSheets() {
+    // Directly mounted sheets (e.g. NPC stations) bypass the instance
+    // builder. Move the entire transparent list together, including halos.
+    for (const scene of [this.solid, this.air])
+      scene.traverse((obj) => {
+        if (!(obj instanceof T.Mesh || obj instanceof T.Points || obj instanceof T.Sprite)) return;
+        const m = obj.material;
+        if (Array.isArray(m)) return;
+        if (m.transparent) {
+          if (obj.renderOrder < 4) obj.renderOrder += 4;
+        } else if (m.alphaTest > 0) obj.renderOrder = 3;
+      });
+  }
   // Group both static and articulated parts by material/geometry. Partition
   // static vs joint-bound instances BEFORE spatial bisection so a single
   // animated pivot never poisons static architecture into DynamicDrawUsage.
   finish() {
+    this.orderSheets();
     const receivers = new Set<T.MeshLambertMaterial>();
     const depths = new Map<T.MeshLambertMaterial, T.MeshDepthMaterial>();
     const solidShared = new Map<string, T.InstancedMesh[]>();
     const airShared = new Map<string, T.InstancedMesh[]>();
     const meadowMat = this.paints.get("meadow");
+    const uplandMat = this.paints.get("upland");
+    const outerMat = this.paints.get("upland-outer");
     const pebbleMat = this.paints.get("pebble");
     for (const zone of this.zones.values()) {
-      for (const [mat, shapes] of zone.groups)
+      for (const [material, shapes] of zone.groups)
         for (const [shape, all] of shapes) {
           const staticPieces: Piece[] = [];
           const dynamicPieces: Piece[] = [];
@@ -395,6 +470,7 @@ export class Kit {
           if (staticPieces.length) chunks.push(...spatialGroups(staticPieces));
           if (dynamicPieces.length) chunks.push(dynamicPieces);
           for (const pieces of chunks) {
+            const mat = this.batchPaint(material, shape, pieces);
             const mesh = new T.InstancedMesh(shape, mat, pieces.length);
             // The batch itself stays at identity. Joints are already folded
             // into the individual world matrices in update().
@@ -403,10 +479,15 @@ export class Kit {
             if (mat instanceof T.MeshLambertMaterial) receivers.add(mat);
             // Let foreground depth reject hidden terrain before its expensive
             // texture blends. At equal depth the deck still covers the lawn.
-            if (mat === meadowMat) {
+            if (mat.transparent) mesh.renderOrder = 4;
+            else if (mat.alphaTest > 0) mesh.renderOrder = 3;
+            else if (mat === pebbleMat) mesh.renderOrder = 2;
+            else if (mat === meadowMat || mat === uplandMat || mat === outerMat) {
               mesh.renderOrder = 1;
-              mat.depthFunc = T.LessDepth;
-            } else if (mat === pebbleMat) mesh.renderOrder = 2;
+              // Upland originally followed the bank rock and wins ties
+              // along its fitted edge. Only the lawn yields to the deck.
+              if (mat === meadowMat) mat.depthFunc = T.LessDepth;
+            }
             const overlay = this.effects.has(mat);
             // Flat inner lawn (bordered by shadow-casting rock bank walls) and submerged
             // riverbeds only receive shadows and never need to render into the shadow map.
@@ -432,11 +513,24 @@ export class Kit {
             if (batch.changes.length) {
               mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
               mesh.frustumCulled = false;
+              if (zone.id === "study") mesh.userData.instanceVisible = new Uint8Array(mesh.count);
             } else {
               mesh.instanceMatrix.setUsage(T.StaticDrawUsage);
               if (mesh.castShadow) {
                 batch.coverage = shadowBounds(mesh);
                 this.shadowTop = Math.max(this.shadowTop, mesh.boundingBox!.max.y);
+                // A resident can change UVs and a leaf bends even if its
+                // transform never moves. Fixed workshop sheets only change
+                // when their asynchronously loaded atlas is uploaded.
+                mesh.userData.staticCaster =
+                  zone.id !== "study" && (!mesh.customDepthMaterial || this.cutPaper.has(mat));
+                if (
+                  mesh.userData.staticCaster &&
+                  mat instanceof T.MeshLambertMaterial &&
+                  mat.alphaTest &&
+                  mat.map
+                )
+                  this.shadowSheets.set(mat.map, mat.map.version);
               } else if (!overlay && zone.id !== "study") {
                 mesh.computeBoundingBox();
                 batch.coverage = screenBounds(mesh.boundingBox!);
@@ -444,7 +538,8 @@ export class Kit {
             }
             if (mesh.frustumCulled) mesh.computeBoundingSphere();
             const depthKey = mesh.customDepthMaterial?.uuid ?? "";
-            const key = `${shape.id}/${mat.uuid}/${depthKey}/${mesh.renderOrder}/${mesh.castShadow ? 1 : 0}/${mesh.receiveShadow ? 1 : 0}/${mesh.instanceMatrix.usage}`;
+            const shadowClass = mesh.userData.staticCaster ? "static" : mesh.castShadow ? "dynamic" : "none";
+            const key = `${shape.id}/${mat.uuid}/${depthKey}/${mesh.renderOrder}/${shadowClass}/${mesh.receiveShadow ? 1 : 0}/${mesh.instanceMatrix.usage}`;
             const targetMap = overlay ? airShared : solidShared;
             const list = targetMap.get(key);
             if (list) list.push(mesh);
@@ -454,6 +549,11 @@ export class Kit {
         }
       zone.groups.clear();
     }
+    this.illumination = lanternGrid(this.lamps);
+    this.textures.push(this.illumination.map);
+    const lampFlags = new Map<T.Material, { value: number }>();
+    for (const material of receivers)
+      lampFlags.set(material, stabilizePaint(material, this.env, this.illumination.map));
     for (const [sceneTarget, map] of [
       [this.solid, solidShared],
       [this.air, airShared],
@@ -463,17 +563,19 @@ export class Kit {
         // Even a single static batch can straddle the viewport edge. Its
         // full shadow footprint is still tested independently of its zone.
         const split = first.castShadow && first.instanceMatrix.usage === T.StaticDrawUsage;
-        if (parts.length === 1 && !split) sceneTarget.add(first);
-        else {
+        let mesh = first;
+        if (parts.length > 1 || split || first.userData.instanceVisible) {
           const draw = sharedDraw(parts, split ? screenBounds : undefined);
           this.draws.push(draw);
-          sceneTarget.add(draw.mesh);
+          mesh = draw.mesh;
         }
+        sceneTarget.add(mesh);
+        const flag = lampFlags.get(first.material as T.Material);
+        if (flag) this.illumination.bind(mesh, parts, flag);
+        if (first.userData.staticCaster) this.staticCasters.add(mesh);
       }
     }
-    this.illumination = lanternGrid(this.lamps);
-    this.textures.push(this.illumination.map);
-    for (const material of receivers) stabilizePaint(material, this.env, this.illumination.map);
+    this.illumination.classify(this.lamps);
   }
   update(frame: Frame) {
     const time = frame.ambientTime ?? frame.state.time;
@@ -506,9 +608,17 @@ export class Kit {
       ? `${p.act ?? ""}|${p.valveIndex ?? ""}|${p.activePin ?? ""}|${p.loomRow ?? ""}|${p.highlightRank ?? ""}|${p.purrHearts ?? ""}|${p.crystalsLit ? p.crystalsLit.join(",") : ""}`
       : "";
     const propPatchChanged = propPatchKey !== this.lastPropPatchKey;
-    if (propPatchChanged) this.lastPropPatchKey = propPatchKey;
+    if (propPatchChanged) {
+      this.lastPropPatchKey = propPatchKey;
+      this.shadowRevision++;
+    }
     const nightChanged = this.lastNight !== frame.night;
     this.lastNight = frame.night;
+    for (const [map, version] of this.shadowSheets) {
+      if (map.version === version) continue;
+      this.shadowSheets.set(map, map.version);
+      this.shadowRevision++;
+    }
     for (const zone of this.zones.values()) {
       const { id, rig, motion, batches } = zone;
       let visible = true;
@@ -534,15 +644,24 @@ export class Kit {
       }
       for (const { mesh, changes, coverage } of batches) {
         // A crown outside its animation zone can still shade the next court.
+        const wasVisible = mesh.visible;
         mesh.visible = coverage
           ? right >= coverage[0]! && bottom >= coverage[1]! && left <= coverage[2]! && top <= coverage[3]!
           : visible;
+        // Sub-texel pans can cross a district's coverage boundary without
+        // changing the snapped light projection. The caster set must match.
+        if (mesh.userData.staticCaster && mesh.visible !== wasVisible) this.shadowRevision++;
         if (shouldStep && changes.length) {
           const dst = mesh.instanceMatrix.array as Float32Array;
           const forceWrite = !zone.primed || nightChanged || propPatchChanged;
           let dirtyLo = mesh.count;
           let dirtyHi = -1;
+          const active = mesh.userData.instanceVisible as Uint8Array | undefined;
           for (const { piece, index } of changes) {
+            if (active) {
+              active[index] = Number(pivotVisible(piece.parent!));
+              if (!active[index]) continue;
+            }
             const src = this.out.multiplyMatrices(piece.parent!.matrixWorld, piece.matrix).elements;
             const off = index * 16;
             let changed = forceWrite;
@@ -624,6 +743,9 @@ export class Kit {
     this.art.dispose();
 
     this.paints.clear();
+    this.staticCasters.clear();
+    this.shadowSheets.clear();
+    this.leafKinds.clear();
     this.sheetTextures.clear();
     this.outcropCache.clear();
     this.textures.length = 0;

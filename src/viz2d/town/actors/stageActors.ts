@@ -1,4 +1,3 @@
-import type * as T from "three";
 import type { Study } from "../../../sim/town/demonstration";
 import {
   type CameraFramingState,
@@ -16,8 +15,6 @@ import { TEXELS_PER_METRE } from "../texels";
 
 export type StageScriptResolver = (study: Study) => StepStageScript | undefined;
 
-const HIDDEN_Y = -24;
-const TINY = 0.0001;
 const MAX_VESSEL_SLOTS = 8;
 const MAX_PLAQUE_SLOTS = 6;
 const MAX_LANTERN_SLOTS = 6;
@@ -42,9 +39,10 @@ const TONE_HEX: Record<StageTone, number> = {
   weight: 0xc07a10,
 };
 
-function hidePivot(node: T.Object3D) {
-  node.position.set(0, HIDDEN_Y, 0);
-  node.scale.setScalar(TINY);
+function actorPivot(k: Kit) {
+  const pivot = k.pivot(0, 0, 0);
+  pivot.visible = false;
+  return pivot;
 }
 
 /**
@@ -86,7 +84,7 @@ export function mountStageActors(
 
   // 1. Heavy Honey-Wood Chained Raft & Page Boat Fleet (coupled iron-beam rafts -> unlatched page boats)
   const vessels = Array.from({ length: MAX_VESSEL_SLOTS }, (_, idx) => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     // Thick multi-plank honey-cedar pontoon deck + dark-oak bow/stern & gunwales
     for (const plank of [-0.15, 0, 0.15]) {
       k.box(
@@ -131,7 +129,7 @@ export function mountStageActors(
 
   // 2. Enlarged Carved Wooden Semantic Token Plaques ("我" / "喜欢" / "猫" / "。" / "256词切片")
   const plaques = Array.from({ length: MAX_PLAQUE_SLOTS }, () => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     k.cyl("wetWood", OAK, 0, -0.22, -0.04, 0.11, 0.34, 0.11, 0, 0, 0, root);
     const face = k.pivot(0, 0, 0, root);
     face.rotation.x = -incline;
@@ -149,7 +147,7 @@ export function mountStageActors(
 
   // 3. Glowing Token Water Lanterns
   const lanterns = Array.from({ length: MAX_LANTERN_SLOTS }, () => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     k.cyl("wetWood", OAK, 0, 0.025, 0, 0.28, 0.044, 0.28, 0, 0, 0, root);
     k.orb(k.glow, 0x68ffed, 0, 0.14, 0, 0.17, 0.19, 0.17, 0, 0, 0, root);
     k.add(k.ring, k.glow, 0x68ffed, 0, 0.015, 0, 0.46, 0.46, 0.65, pi / 2, 0, 0, root);
@@ -158,7 +156,7 @@ export function mountStageActors(
 
   // 4. Enlarged Shared KV Crystal Dual-Ring Seals (ref=1 single -> ref=2 majestic double gold resonance rings)
   const sharedSeals = Array.from({ length: MAX_SHARED_SLOTS }, () => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     const innerRing = k.pivot(0, 0.36, 0, root);
     k.add(k.ring, "brass", HONEY, 0, 0, 0, 0.76, 0.76, 1.15, pi / 2, 0, 0, innerRing);
     const outerRing = k.pivot(0, 0.5, 0, root);
@@ -180,14 +178,14 @@ export function mountStageActors(
         outerRing,
       );
     }
-    const pulseBead = k.pivot(0, HIDDEN_Y, 0);
+    const pulseBead = actorPivot(k);
     k.orb(k.glow, 0x8ea9ff, 0, 0, 0, 0.15, 0.15, 0.15, 0, 0, 0, pulseBead);
     return { root, innerRing, outerRing, pulseBead };
   });
 
   // 5. Artisan Stage Action Beacons & Brass Wrench/Lever Indicators
   const artisanProps = Array.from({ length: MAX_ARTISAN_SLOTS }, () => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     k.add(k.ring, k.glow, 0xffd770, 0, 0.03, 0, 0.74, 0.74, 0.9, pi / 2, 0, 0, root);
     const arm = k.pivot(0.26, 0.84, 0.14, root);
     k.box("brass", BRASS, 0, 0.18, 0, 0.058, 0.36, 0.058, 0, 0, 0, arm);
@@ -198,7 +196,7 @@ export function mountStageActors(
   // 6. High-Contrast 2K Pixel VFX Pool (sparks, billowing white steam clouds, emerald ripples)
   const texel = 1 / TEXELS_PER_METRE;
   const vfxPool = Array.from({ length: MAX_PARTICLE_SLOTS }, (_, i) => {
-    const root = k.pivot(0, HIDDEN_Y, 0);
+    const root = actorPivot(k);
     if (i < MAX_SPARK_SLOTS) {
       // Crisp pixel spark: amber-orange outer flare + forward-offset white-gold hot core
       k.add(k.square, k.glow, 0xff6a1a, 0, 0, 0, texel * 2.2, texel * 2.2, texel * 2.2, 0, pi / 4, 0, root);
@@ -222,15 +220,15 @@ export function mountStageActors(
     if (!study || !script) {
       if (currentFrame !== undefined) {
         currentFrame = undefined;
-        for (const v of vessels) hidePivot(v.root);
-        for (const p of plaques) hidePivot(p.root);
-        for (const l of lanterns) hidePivot(l.root);
+        for (const v of vessels) v.root.visible = false;
+        for (const p of plaques) p.root.visible = false;
+        for (const l of lanterns) l.root.visible = false;
         for (const s of sharedSeals) {
-          hidePivot(s.root);
-          hidePivot(s.pulseBead);
+          s.root.visible = false;
+          s.pulseBead.visible = false;
         }
-        for (const a of artisanProps) hidePivot(a.root);
-        for (const fx of vfxPool) hidePivot(fx.root);
+        for (const a of artisanProps) a.root.visible = false;
+        for (const fx of vfxPool) fx.root.visible = false;
       }
       return;
     }
@@ -241,36 +239,31 @@ export function mountStageActors(
 
     vessels.forEach((slot, i) => {
       const v = stage.vessels[i];
-      if (!v) {
-        hidePivot(slot.root);
-        return;
-      }
+      slot.root.visible = !!v;
+      if (!v) return;
       const jolt = v.stalled && !frame.reduced ? 0.085 * Math.sin(t * 21 + i * 0.7) : 0;
       slot.root.position.set(v.x, v.y + 0.016 * Math.sin(t * 3.1 + i) + Math.abs(jolt) * 0.25, v.z);
       slot.root.rotation.set(jolt * 0.65, v.yaw, jolt);
       slot.root.scale.setScalar(v.scale);
       const nextCoupled = stage.vessels[i + 1]?.coupled;
-      slot.chain.scale.setScalar(v.coupled && nextCoupled ? 1 : TINY);
+      slot.chain.visible = !!(v.coupled && nextCoupled);
       const isEndVessel = i === 0 || i === stage.vessels.length - 1;
-      slot.stallLamp.scale.setScalar(v.stalled && isEndVessel ? 0.92 + 0.22 * Math.sin(t * 14) : TINY);
+      slot.stallLamp.visible = v.stalled && isEndVessel;
+      if (slot.stallLamp.visible) slot.stallLamp.scale.setScalar(0.92 + 0.22 * Math.sin(t * 14));
     });
 
     plaques.forEach((slot, i) => {
       const p = stage.plaques[i];
-      if (!p) {
-        hidePivot(slot.root);
-        return;
-      }
+      slot.root.visible = !!p;
+      if (!p) return;
       slot.root.position.set(p.x, p.y + (frame.reduced ? 0 : 0.018 * Math.sin(t * 2.6 + i)), p.z);
       slot.root.scale.setScalar(p.scale);
     });
 
     lanterns.forEach((slot, i) => {
       const l = stage.lanterns[i];
-      if (!l) {
-        hidePivot(slot.root);
-        return;
-      }
+      slot.root.visible = !!l;
+      if (!l) return;
       slot.root.position.set(l.x, l.y + 0.015 * Math.sin(t * 3.4 + i), l.z);
       slot.root.scale.setScalar(0.8 + 0.35 * l.weight);
     });
@@ -278,41 +271,40 @@ export function mountStageActors(
     sharedSeals.forEach((slot, i) => {
       const c = stage.sharedCrystals[i];
       if (!c || c.refCount <= 0) {
-        hidePivot(slot.root);
-        hidePivot(slot.pulseBead);
+        slot.root.visible = false;
+        slot.pulseBead.visible = false;
         return;
       }
+      slot.root.visible = true;
       slot.root.position.set(c.x, c.y, c.z);
-      slot.root.scale.setScalar(1);
       slot.innerRing.rotation.z = t * 0.9;
-      slot.outerRing.scale.setScalar(c.dualRingGlow > 0.02 ? c.dualRingGlow : TINY);
+      slot.outerRing.visible = c.dualRingGlow > 0.02;
+      if (slot.outerRing.visible) slot.outerRing.scale.setScalar(c.dualRingGlow);
       slot.outerRing.rotation.z = -t * 1.4;
 
       const u = c.leadProgress;
+      slot.pulseBead.visible = u > 0.01 && u < 0.99;
+      if (!slot.pulseBead.visible) return;
       slot.pulseBead.position.set(
         c.leadOrigin.x + (c.x - c.leadOrigin.x) * u,
         c.leadOrigin.y + (c.y + 0.28 - c.leadOrigin.y) * u + Math.sin(u * pi) * 0.38,
         c.leadOrigin.z + (c.z - c.leadOrigin.z) * u,
       );
-      slot.pulseBead.scale.setScalar(u > 0.01 && u < 0.99 ? 1 : TINY);
     });
 
     artisanProps.forEach((slot, i) => {
       const a = stage.artisans[i];
-      if (!a) {
-        hidePivot(slot.root);
-        return;
-      }
+      slot.root.visible = !!a;
+      if (!a) return;
       slot.root.position.set(a.x, a.y + a.bobY, a.z);
       slot.root.rotation.z = a.leanAngle;
-      slot.root.scale.setScalar(1);
       slot.arm.rotation.z = -0.35 + a.armLift * 1.15;
     });
 
     let sparkIdx = 0;
     let steamIdx = MAX_SPARK_SLOTS;
     let rippleIdx = MAX_SPARK_SLOTS + MAX_STEAM_SLOTS;
-    for (const fx of vfxPool) hidePivot(fx.root);
+    for (const fx of vfxPool) fx.root.visible = false;
     for (const pt of stage.particles) {
       let slotIdx = -1;
       if ((pt.kind === "spark" || pt.kind === "leadPulse") && sparkIdx < MAX_SPARK_SLOTS) {
@@ -324,9 +316,12 @@ export function mountStageActors(
       }
       if (slotIdx < 0) continue;
       const slot = vfxPool[slotIdx]!;
-      slot.root.position.set(pt.x, pt.y, pt.z);
       const clampedScale = slotIdx < MAX_SPARK_SLOTS ? Math.min(1.3, pt.scale) : pt.scale;
-      slot.root.scale.setScalar(Math.max(TINY, clampedScale * pt.alpha));
+      const scale = clampedScale * pt.alpha;
+      if (scale <= 0) continue;
+      slot.root.visible = true;
+      slot.root.position.set(pt.x, pt.y, pt.z);
+      slot.root.scale.setScalar(scale);
     }
   });
 

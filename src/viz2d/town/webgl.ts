@@ -234,7 +234,90 @@ export function sunWindow(sun: T.DirectionalLight, top: number) {
     camera.bottom = (v - mapSize.y / 2) * dv;
     camera.top = (v + mapSize.y / 2) * dv;
     camera.updateProjectionMatrix();
+    return { u, v, du, dv, width: mapSize.x, height: mapSize.y };
   };
+}
+
+type ShadowWindow = ReturnType<ReturnType<typeof sunWindow>>;
+
+// Use the same unsigned depth format as Three's BasicShadowMap. A native
+// framebuffer lets the cache own just the depth texture, without a second
+// 2048² colour attachment. Three still owns all texture and binding state.
+function shadowDepthCache(renderer: T.WebGLRenderer, gl: WebGL2RenderingContext, kit: Kit) {
+  const staticWorld = new T.Scene();
+  const movingWorld = new T.Scene();
+  // A second traversal list, not a second parent. Kit has already folded
+  // every static world transform into its instance matrices.
+  staticWorld.children.push(...kit.staticCasters);
+  const state = renderer.state;
+  let framebuffer: WebGLFramebuffer | null = null;
+  let depth: T.DepthTexture | undefined;
+  let cached: ShadowWindow | undefined;
+  let revision = -1;
+
+  function dispose() {
+    if (framebuffer) gl.deleteFramebuffer(framebuffer);
+    framebuffer = null;
+    depth?.dispose();
+    depth = undefined;
+    cached = undefined;
+  }
+  function bindStatic(width: number, height: number) {
+    if (!framebuffer) {
+      depth = new T.DepthTexture(width, height, T.UnsignedIntType);
+      depth.needsUpdate = true;
+      renderer.initTexture(depth);
+      const { __webglTexture } = renderer.properties.get(depth) as { __webglTexture: WebGLTexture };
+      framebuffer = gl.createFramebuffer();
+      if (!framebuffer) throw Error("Cannot allocate town shadow cache");
+      state.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, __webglTexture, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+    } else {
+      state.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    }
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+  function render(key: ShadowWindow, world: T.Scene, draw: (scene: T.Scene) => void) {
+    const { u, v, du, dv, width, height } = key;
+    const clear = renderer.clear;
+    // WebGLShadowMap explicitly clears its target even with autoClear off.
+    // Redirect only that clear, after Three has selected the sun's FBO and
+    // before its first caster. Keep Three's frustum, side and cutout logic.
+    try {
+      if (
+        !cached ||
+        cached.u !== u ||
+        cached.v !== v ||
+        cached.du !== du ||
+        cached.dv !== dv ||
+        cached.width !== width ||
+        cached.height !== height ||
+        revision !== kit.shadowRevision
+      ) {
+        if (cached && (cached.width !== width || cached.height !== height)) dispose();
+        renderer.clear = () => bindStatic(width, height);
+        draw(staticWorld);
+        cached = key;
+        revision = kit.shadowRevision;
+      }
+      // Preserve the live scene's visibility and castShadow flags, including
+      // any new NPCs mounted since the previous frame.
+      for (const child of world.children)
+        if (!(child instanceof T.Mesh && kit.staticCasters.has(child))) movingWorld.children.push(child);
+      renderer.clear = () => {
+        state.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+        gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+        state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      };
+      draw(movingWorld);
+    } finally {
+      renderer.clear = clear;
+      movingWorld.children.length = 0;
+    }
+  }
+  return { render, dispose };
 }
 
 export type WebglTier = "L0" | "L1" | "L2" | "L3";
@@ -324,6 +407,8 @@ export function webgl(
       object.customDepthMaterial = plainDepth;
   });
   const fitShadow = sunWindow(sun, kit.shadowTop);
+  const staticShadow = shadowDepthCache(renderer, context, kit);
+  let shadowWindow: ShadowWindow;
   const hdr = !!context.getExtension("EXT_color_buffer_float");
   const surfaces = () => ({
     background: target(hdr, true),
@@ -378,7 +463,11 @@ export function webgl(
     color.setMask(false);
     color.setLocked(true);
     try {
-      renderShadows(lights, world, camera);
+      if (world === scene && shadowMap.autoUpdate && sun.shadow.autoUpdate) {
+        staticShadow.render(shadowWindow, scene, (casters) => renderShadows(lights, casters, camera));
+      } else {
+        renderShadows(lights, world, camera);
+      }
     } finally {
       color.setLocked(false);
       color.setMask(true);
@@ -492,7 +581,7 @@ export function webgl(
       py = z * sin * sy;
     env.townGrid.value.set(sx, sy, px - Math.round(px), py - Math.round(py));
     env.townOrigin.value.set(Math.round(px), Math.round(py), 2 / dims.x, 2 / dims.y);
-    fitShadow(x, z, w, h / sin);
+    shadowWindow = fitShadow(x, z, w, h / sin);
     hemi.color.setHex(night ? 0x91afe2 : 0xffe4c6);
     hemi.groundColor.setHex(night ? 0x465889 : 0x624e4d);
     hemi.intensity = night ? 0.816 : 1.26;
@@ -523,7 +612,6 @@ export function webgl(
     screen.material = output;
     renderer.render(full, identity);
     renderer.setScissorTest(false);
-    timers?.end();
   }
   return {
     canvas,
@@ -544,6 +632,7 @@ export function webgl(
       // An odd canvas leaves the right lens one pixel narrower. Clip its
       // last column instead of reallocating all targets twice per frame.
       if (twin) panel(twin, width, width);
+      timers?.end(twin ? 2 : 1);
       queue.submitted();
     },
     setTier(nextTier) {
@@ -552,6 +641,7 @@ export function webgl(
       profile = tierProfile(nextTier);
       output.uniforms.bokehTaps!.value = profile.bokehTaps;
       if (sun.shadow.mapSize.x !== profile.shadowSize || sun.shadow.mapSize.y !== profile.shadowSize) {
+        staticShadow.dispose();
         sun.shadow.mapSize.setScalar(profile.shadowSize);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
@@ -559,12 +649,14 @@ export function webgl(
     },
     setNpcAnchors(anchors) {
       npcRig.setAnchors(anchors);
+      kit.orderSheets();
     },
     dispose(lose = true) {
       queue.dispose();
       timers?.dispose();
       npcRig.dispose();
       water.dispose();
+      staticShadow.dispose();
       kit.dispose();
       plainDepth.dispose();
       sun.shadow.dispose();

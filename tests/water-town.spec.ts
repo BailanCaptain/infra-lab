@@ -31,7 +31,7 @@ import {
   UNIT,
   viewpoints,
 } from "../src/sim/town/world";
-import { aaTexel } from "../src/viz2d/town/atlas";
+import { aaTexel, leafSampling } from "../src/viz2d/town/atlas";
 import { Camera, DEFAULT_STROLL_METRES, type View } from "../src/viz2d/town/camera";
 import type { Frame } from "../src/viz2d/town/canvas2d";
 import { steadyPCF } from "../src/viz2d/town/lighting";
@@ -741,6 +741,173 @@ test("真实 GPU 上六档 PCF 的 65,536 个相位与直接读取 20 个角点�
     }
   }, steadyPCF);
   for (const row of rows) expect(row).toMatchObject({ mismatches: 0, varied: true, error: 0 });
+});
+
+test("真实 GPU 上 leafAt 的 1、2、4 次采样与原始四角插值逐位相等，边界外保持透明", async ({ page }) => {
+  await openDepthProbe(page);
+  const result = await page.evaluate((source) => {
+    const { three: T, renderer, cam } = window.townDepth;
+    const gl = renderer.getContext();
+    // Non-square palette and logical grid. Give even fully transparent texels distinct RGB.
+    const data = Uint8Array.from({ length: 37 * 29 * 4 }, (_, i) => {
+      const x = Math.floor(i / 4) % 37;
+      const y = Math.floor(i / (4 * 37));
+      if (i % 4 === 3 && (x === 0 || x === 36 || y === 0 || y === 28)) return 0;
+      return (i * 103 + x * y * 19) % 256;
+    });
+    const sheet = new T.DataTexture(data, 37, 29);
+    sheet.needsUpdate = true;
+    const rt = new T.WebGLRenderTarget(256, 256, { depthBuffer: false });
+    const scene = new T.Scene();
+    const geometry = new T.PlaneGeometry(2, 2);
+    const material = new T.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { raw: { value: sheet } },
+      vertexShader: `varying vec2 leafGrid;
+        void main(){leafGrid=vec2(26.,20.);gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: `${source}
+        uniform highp sampler2D raw;
+        // Frozen four-fetch reference, independent of the production fast paths.
+        vec4 directLeaf(sampler2D sheet,vec2 uv){
+          vec2 p=uv*leafGrid-.5;
+          vec2 w=edgeWeight(p);
+          ivec2 size=textureSize(sheet,0);
+          vec2 scale=vec2(size)/leafGrid;
+          ivec2 lo=clamp(ivec2((floor(p)+.5)*scale),ivec2(0),size-1);
+          ivec2 hi=clamp(ivec2((floor(p)+1.5)*scale),ivec2(0),size-1);
+          return mix(mix(texelFetch(sheet,lo,0),texelFetch(sheet,ivec2(hi.x,lo.y),0),w.x),
+                     mix(texelFetch(sheet,ivec2(lo.x,hi.y),0),texelFetch(sheet,hi,0),w.x),w.y);
+        }
+        int phase(float w){return w==0.?0:(w==1.?2:1);}
+        void main(){
+          // A 32px margin crosses every border. Subpixel offsets probe near-endpoint weights too.
+          vec2 uv=(gl_FragCoord.xy-32.+vec2(1.,-1.)/4096.)/192.;
+          vec4 ref=directLeaf(raw,uv),opt=leafAt(raw,uv);
+          bool mismatch=any(notEqual(floatBitsToUint(ref),floatBitsToUint(opt)));
+          vec2 w=edgeWeight(uv*leafGrid-.5);
+          bool outside=any(notEqual(uv,clamp(uv,0.,1.)));
+          int code=phase(w.x)+3*phase(w.y)+(outside?9:0);
+          gl_FragColor=vec4(float(mismatch),float(code)/255.,opt.a,1.);
+        }`,
+    });
+    const quad = new T.Mesh(geometry, material);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, cam);
+      const pixels = new Uint8Array(256 * 256 * 4);
+      gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const inside = new Set<number>();
+      const outside = new Set<number>();
+      let mismatches = 0;
+      let leaks = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] || pixels[i + 3] !== 255) mismatches++;
+        const code = pixels[i + 1]!;
+        const alpha = pixels[i + 2]!;
+        if (code >= 9) {
+          outside.add(code);
+          if (alpha !== 0) leaks++;
+        } else if (alpha > 0 && alpha < 255) inside.add(code);
+      }
+      return { mismatches, leaks, inside: inside.size, outside: outside.size, error: gl.getError() };
+    } finally {
+      renderer.setRenderTarget(previous);
+      material.dispose();
+      geometry.dispose();
+      rt.dispose();
+      sheet.dispose();
+    }
+  }, aaTexel + leafSampling);
+  // 3 × 3 combinations of exact zero, interior and exact one, on both sides of the card.
+  expect(result).toEqual({ mismatches: 0, leaks: 0, inside: 9, outside: 9, error: 0 });
+});
+
+test("静态投影只在窗口变化时重绘，风动叠加后的整张深度图与全量绘制逐位相同", async ({ page }) => {
+  await openDepthProbe(page);
+  const result = await page.evaluate(() => {
+    const probe = window.townDepth;
+    const { three: T, renderer, cam, kit, frame } = probe;
+    probe.scanning = true;
+    const sun = kit.solid.children.find(
+      (o): o is import("three").DirectionalLight => o instanceof T.DirectionalLight,
+    )!;
+    const { x: w, y: h } = sun.shadow.mapSize;
+    const rt = new T.WebGLRenderTarget(w, h, { depthBuffer: false });
+    const quad = new T.PlaneGeometry(2, 2);
+    const material = new T.ShaderMaterial({
+      uniforms: { depthMap: { value: sun.shadow.map!.depthTexture } },
+      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: `uniform highp sampler2D depthMap;
+        void main(){
+          uint d=floatBitsToUint(texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r);
+          gl_FragColor=vec4(uvec4(d,d>>8u,d>>16u,d>>24u)&uvec4(255u))/255.;
+        }`,
+    });
+    const scene = new T.Scene();
+    const mesh = new T.Mesh(quad, material);
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    let statics = 0,
+      dynamics = 0;
+    for (const obj of kit.solid.children) {
+      if (!(obj instanceof T.Mesh) || !obj.castShadow) continue;
+      const before = obj.onBeforeShadow;
+      obj.onBeforeShadow = function (...args) {
+        if (kit.staticCasters.has(obj)) statics++;
+        else dynamics++;
+        before.apply(this, args);
+      };
+    }
+    function sample(ambientTime: number, pan: number, reference = false) {
+      statics = dynamics = 0;
+      // One manual Three shadow update bypasses both the cache and blit.
+      renderer.shadowMap.autoUpdate = !reference;
+      renderer.shadowMap.needsUpdate = reference;
+      probe.draw({ ...frame, ambientTime, view: { ...frame.view, x: frame.view.x + pan } });
+      const data = new Uint8Array(w * h * 4);
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, cam);
+      renderer.readRenderTargetPixels(rt, 0, 0, w, h, data);
+      renderer.setRenderTarget(null);
+      return { statics, dynamics, depth: new Uint32Array(data.buffer) };
+    }
+    try {
+      const first = sample(1, 100);
+      const hit = sample(3, 100);
+      const full = sample(3, 100, true);
+      let changed = 0,
+        mismatches = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (first.depth[i] !== hit.depth[i]) changed++;
+        if (full.depth[i] !== hit.depth[i]) mismatches++;
+      }
+      return {
+        miss: first.statics,
+        hit: hit.statics,
+        full: full.statics,
+        dynamic: hit.dynamics,
+        changed,
+        mismatches,
+        error: renderer.getContext().getError(),
+      };
+    } finally {
+      renderer.shadowMap.autoUpdate = true;
+      rt.dispose();
+      material.dispose();
+      quad.dispose();
+    }
+  });
+  expect(result.miss).toBeGreaterThan(0);
+  expect(result.full).toBe(result.miss);
+  expect(result.hit).toBe(0);
+  expect(result.dynamic).toBeGreaterThan(0);
+  expect(result.changed).toBeGreaterThan(0);
+  expect(result.mismatches).toBe(0);
+  expect(result.error).toBe(0);
 });
 
 async function inspectArt(page: Page, chapter: 15 | 28) {

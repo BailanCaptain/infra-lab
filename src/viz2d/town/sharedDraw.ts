@@ -1,7 +1,13 @@
 import * as T from "three";
 
 /** Maps packed instance IDs back to the district. A culled span has no slot. */
-export type InstanceRange = { zone: number | string | undefined; first: number; count: number };
+export type InstanceRange = {
+  zone: number | string | undefined;
+  first: number;
+  count: number;
+  /** For a compacted pool, sourceIndices[instanceId - first] is the original rig slot. */
+  sourceIndices?: Uint32Array;
+};
 type ScreenBounds = (box: T.Box3, cutout?: T.Matrix4) => readonly [number, number, number, number];
 
 function addCoalescedRange(attr: T.InstancedBufferAttribute, start: number, count: number) {
@@ -48,29 +54,77 @@ export function sharedDraw(parts: T.InstancedMesh[], screenBounds?: ScreenBounds
   }));
   mesh.userData.ranges = ranges;
   if (screenBounds) return { mesh, update: packCasters(mesh, parts, ranges, screenBounds) };
+  if (isDynamic) {
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      if (!part.userData.instanceVisible) continue;
+      ranges[i]!.sourceIndices = new Uint32Array(part.count);
+      ranges[i]!.count = 0;
+      if (parts.length === 1) mesh.userData.zone = part.userData.zone;
+      // No pose has been evaluated yet. Do not expose the unused pool to picking.
+      mesh.visible = false;
+      mesh.count = 0;
+    }
+  }
   let initialized = false;
 
   function update() {
     let count = 0;
     let colorDirty = false;
     let matrixDirty = false;
+    let poolDirty = false;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!;
       const span = ranges[i]!;
       if (!part.visible) {
         span.first = -1;
+        if (span.sourceIndices) span.count = 0;
         continue;
       }
       // An unchanged visible range keeps its colors and static transforms
       // even while articulated rigs in another range are moving.
       const shifted = span.first !== count;
+      const partDirty = isDynamic && part.userData.dirty !== false;
+      if (span.sourceIndices) {
+        // Keep sources stable for the joints. Only live slots enter the packed
+        // buffer, in the same order for color, shadow and raycasting.
+        const visible: Uint8Array = part.userData.instanceVisible;
+        const previous = span.count;
+        const src = part.instanceMatrix.array;
+        const rgb = part.instanceColor!.array;
+        const lo = part.userData.dirtyLo ?? 0;
+        const hi = part.userData.dirtyHi ?? part.count - 1;
+        span.count = 0;
+        for (let j = 0; j < part.count; j++) {
+          if (!visible[j]) continue;
+          const local = span.count++;
+          const dst = count + local;
+          // A newly exposed tail may have been overwritten by the next district.
+          const moved = shifted || local >= previous || span.sourceIndices[local] !== j;
+          if (moved) {
+            span.sourceIndices[local] = j;
+            for (let k = 0; k < 3; k++) colors.array[dst * 3 + k] = rgb[j * 3 + k]!;
+            if (initialized) addCoalescedRange(colors, dst * 3, 3);
+            colorDirty = true;
+          }
+          if (moved || (partDirty && j >= lo && j <= hi)) {
+            for (let k = 0; k < 16; k++) matrices.array[dst * 16 + k] = src[j * 16 + k]!;
+            if (initialized) addCoalescedRange(matrices, dst * 16, 16);
+            matrixDirty = true;
+            poolDirty = true;
+          }
+        }
+        span.first = span.count ? count : -1;
+        count += span.count;
+        part.userData.dirty = false;
+        continue;
+      }
       if (shifted) {
         span.first = count;
         colors.array.set(part.instanceColor!.array, count * 3);
         colorDirty = true;
         if (initialized) addCoalescedRange(colors, count * 3, part.count * 3);
       }
-      const partDirty = isDynamic && part.userData.dirty !== false;
       if (shifted) {
         matrices.array.set(part.instanceMatrix.array, count * 16);
         matrixDirty = true;
@@ -93,6 +147,9 @@ export function sharedDraw(parts: T.InstancedMesh[], screenBounds?: ScreenBounds
     }
     mesh.visible = count > 0;
     mesh.count = count;
+    // InstancedMesh.raycast tests its cached sphere even with frustumCulled
+    // disabled. A reactivated actor can lie outside the original sphere.
+    if (poolDirty && mesh.boundingSphere) mesh.computeBoundingSphere();
     if (!initialized) {
       if (colorDirty) {
         colors.clearUpdateRanges();

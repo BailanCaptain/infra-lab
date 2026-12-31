@@ -2,7 +2,7 @@ import * as T from "three";
 import { trails } from "../../sim/town/trails";
 import { footbridge } from "../../sim/town/world";
 import { aaTexel, leafGridVertex, leafSampling, type palette, residentShader } from "./atlas";
-import { lambertLamps, lampUniforms } from "./lanterns";
+import { batchedLamps, lampUniforms } from "./lanterns";
 import { orderedSplat } from "./terrain";
 import { type Finish, type Leaves, TEXELS_PER_METRE } from "./texels";
 
@@ -55,6 +55,8 @@ float townShadow(sampler2D depths, vec2 size, float intensity, float bias, float
   if(radius<=.72 && all(lessThanEqual(d-base,ivec2(1))) &&
      all(greaterThanEqual(base,ivec2(0))) && all(lessThanEqual(base+3,ivec2(size)))){
    ${depthWindow(3)}
+   if(all(equal(min(min(r0,r1),r2),vec3(1.))))return 1.;
+   if(all(equal(max(max(r0,r1),r2),vec3(0.))))return mix(1.,0.,intensity);
    light+=shadowTap(windowTap(r0,r1,r2,a-base),taps[0]);
    light+=shadowTap(windowTap(r0,r1,r2,b-base),taps[1]);
    light+=shadowTap(windowTap(r0,r1,r2,c-base),taps[2]);
@@ -68,6 +70,8 @@ float townShadow(sampler2D depths, vec2 size, float intensity, float bias, float
   if(all(lessThanEqual(d-base,ivec2(2))) &&
      all(greaterThanEqual(base,ivec2(0))) && all(lessThanEqual(base+4,ivec2(size)))){
    ${depthWindow(4)}
+   if(all(equal(min(min(r0,r1),min(r2,r3)),vec4(1.))))return 1.;
+   if(all(equal(max(max(r0,r1),max(r2,r3)),vec4(0.))))return mix(1.,0.,intensity);
    light+=shadowTap(windowTap(r1.yzw,r2.yzw,r3.yzw,a-base-1),taps[0]);
    light+=shadowTap(windowTap(r1.xyz,r2.xyz,r3.xyz,b-base-ivec2(0,1)),taps[1]);
    light+=shadowTap(windowTap(r0.yzw,r1.yzw,r2.yzw,c-base-ivec2(1,0)),taps[2]);
@@ -104,6 +108,7 @@ const projectSurface = `${T.ShaderChunk.project_vertex}
  gl_Position.xy=(round(projected*256.)/256.+townOrigin.xy)*townOrigin.zw;
 `;
 export function stabilizePaint(material: T.MeshLambertMaterial, env: Sun, lamps: T.DataTexture) {
+  const lampEnabled = { value: 1 };
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => `town-pcf-${key}`;
@@ -117,14 +122,17 @@ export function stabilizePaint(material: T.MeshLambertMaterial, env: Sun, lamps:
       "varying vec3 lampPoint;uniform vec4 townGrid,townOrigin;\n" +
       shader.vertexShader.replace("#include <project_vertex>", projectSurface);
     shader.uniforms.townLamps = { value: lamps };
+    shader.uniforms.lampEnabled = lampEnabled;
     shader.uniforms.lampTime = env.t;
     shader.uniforms.lampNight = env.dusk;
     shader.fragmentShader =
       lampUniforms +
+      "uniform float lampEnabled;\n" +
       shader.fragmentShader
         .replace("#include <shadowmap_pars_fragment>", steadyPCF)
-        .replace("#include <lights_fragment_begin>", lambertLamps);
+        .replace("#include <lights_fragment_begin>", batchedLamps);
   };
+  return lampEnabled;
 }
 
 // View-space macro normal packed into the opaque pass' alpha channel.
@@ -143,14 +151,14 @@ vec3 fromLab(vec3 lab){
  vec3 lms=mat3(1.,1.,1.,.39633778,-.105561346,-.08948418,.21580376,-.06385417,-1.29148555)*lab;
  return mat3(4.07674166,-1.268438,.00419609,-3.3077116,2.6097574,-.70341861,.2309699,-.34131938,1.7076147)*(lms*lms*lms);
 }`;
-export const waterSteps = `
+const cellCentre = `
 vec2 cellCentre(vec2 p){return (floor(p*${TEXELS_PER_METRE}.)+.5)/${TEXELS_PER_METRE}.;}
+`;
+export const waterSteps = `${cellCentre}
 float fourSteps(float x){return floor(clamp(x,0.,1.)*3.+.5)/3.;}
 `;
-export const field = `
-${waterSteps}
+const crystalField = `
 uniform float cells[16];
-uniform float dusk, t;
 vec3 cellColor(int id){
  bool amber=id==1||id==3||id==4||id==6||id==8||id==11||id==13||id==15;
  return amber?vec3(1.,.61,.125):vec3(.035,.82,1.);
@@ -169,12 +177,16 @@ vec3 crystalLight(vec3 pos){
  }
  return total;
 }
+`;
+const latticeField = `
 float lattice(vec2 p){
  vec2 q=p*8.;
  q+=vec2(.54*sin(q.y*.6+t),.42*cos(q.x*.61-.77*t));
  float a=sin(q.x+.73*sin(.48*q.y)+.5*t)+.81*cos(q.y+1.56*sin(q.x*.65-.47*t))+.56*sin(.91*q.x+.77*q.y-.53*t);
  return exp(-23.*a*a);
 }`;
+const fieldUniforms = "uniform float dusk, t;\n";
+export const field = fieldUniforms + waterSteps + crystalField + latticeField;
 // Distance to a terrace or a bank in metres. Edge noise only displaces
 // material boundaries, so a path cannot change navigation or foot height.
 const TRAIL_SDF_X0 = -70;
@@ -257,17 +269,18 @@ const groundColor = `
  vec2 v=cellCentre(vTown.xz);
  vec2 q=vMapUv, other=vec2(q.y,-q.x)+37.;
  vec2 pathUv=snappedUv(pathMap,q),mossUv=snappedUv(mossMap,q);
+ vec2 sandWeight=edgeWeight(q-.5),forestWeight=edgeWeight(q+vec2(1.,2.)-.5);
+ vec2 trailUv=(v-vec2(${TRAIL_SDF_X0}.,${TRAIL_SDF_Z0}.))/vec2(${TRAIL_SDF_SPAN_X}.,${TRAIL_SDF_SPAN_Z}.);
+ float d=texture2D(trailSdfMap,trailUv).r*${TRAIL_SDF_MAX_D.toFixed(1)};
  float mixfield=smoothstep(-.63,.68,sin(v.x*1.97+v.y*1.14)+sin(v.y*1.54-v.x*.54));
  vec4 relief;
  ${rotatedTiles}
  vec3 grass=blended;
  float scatter=.089*sin(v.x*6.1+v.y*3.)+.076*cos(v.y*7.9-v.x*1.23)+.93*(grass.g-.24);
- vec2 trailUv=(v-vec2(${TRAIL_SDF_X0}.,${TRAIL_SDF_Z0}.))/vec2(${TRAIL_SDF_SPAN_X}.,${TRAIL_SDF_SPAN_Z}.);
- float d=texture2D(trailSdfMap,trailUv).r*${TRAIL_SDF_MAX_D.toFixed(1)};
- float sand=splat(1.-smoothstep(.423,1.448,d+scatter),q);
+ float sand=splatWeighted(1.-smoothstep(.423,1.448,d+scatter),q,sandWeight);
  float clearing=smoothstep(2.,6.5,v.x)*(1.-smoothstep(9.8,12.5,v.x));
  float forest=smoothstep(.06,2.64,max(max(abs(v.x)-20.,-v.y-4.18-1.84*clearing),v.y-14.3)+scatter*1.77)*(1.-sand*.92);
- forest=splat(forest,q+vec2(1.,2.));
+ forest=splatWeighted(forest,q+vec2(1.,2.),forestWeight);
  vec3 soil=grass*mix(vec3(.95,.92,.56),vec3(.996,1.13,1.251),dusk)+mix(vec3(.018,.014,.003),vec3(.024,.035,.018),dusk);
  if(sand>0.){
   vec3 earth=textureLod(pathMap,pathUv,0.).rgb;
@@ -337,29 +350,40 @@ transformed.x+=bend*(.024*sin(t*1.25+world.z*.9+world.x*.21)+.009*sin(t*3.55+wor
 transformed.y+=.008*bend*sin(t*2.4+world.z*4.); `;
 // The upper terraces encode the bank/path distances in the land mesh. As
 // for the original meadow, dither transitions on the 38/m surface grid.
-const uplandColor = `
+function uplandColor(outer: boolean) {
+  const inner = (source: string) => (outer ? "" : source);
+  const mossTint = outer
+    ? "mix(vec3(.76,.80,.50),vec3(.91,1.04,1.11),dusk)"
+    : "mix(mix(vec3(.76,.80,.50),vec3(.72,.76,.48),innerShade),mix(vec3(.91,1.04,1.11),vec3(.716,.898,1.08),innerShade),dusk)";
+  return `
  vec2 v=cellCentre(vTown.xz),q=vMapUv;
  vec2 turned=vec2(q.y,-q.x);
- vec2 baseUv=snappedUv(map,q),otherUv=snappedUv(map,turned+37.);
+ vec2 baseUv=snappedUv(map,q);
  vec2 pathUv=snappedUv(pathMap,q),mossUv=snappedUv(mossMap,q);
  vec2 copperUv=snappedUv(copper,q),quayUv=snappedUv(quay,turned);
- vec2 pavingWeight=edgeWeight(q-.5);
+ vec2 pavingWeight=edgeWeight(q-.5),beachWeight=edgeWeight(q+3.-.5),mossWeight=edgeWeight(q+2.-.5);
+ ${inner("vec2 otherUv=snappedUv(map,turned+37.),groveWeight=edgeWeight(q+vec2(1.,2.)-.5);")}
  vec3 grass=textureLod(map,baseUv,0.).rgb;
  float speck=.048*sin(v.y*9.+v.x*7.)+.044*cos(v.x*5.-v.y*11.)+.65*(grass.g-.25);
- // Feather the forest floor over the fitted meadow boundaries. The same
- // path width, scatter, moss and tree shade meet on either side of the seam.
+ ${inner(`
+ // 2.59 + .145 bounds the displaced edge even at the trough of both waves.
  float seam=max(abs(v.x)-24.,max(-16.-v.y,v.y-20.));
- float innerShade=1.-smoothstep(.035,2.59,seam+.145*sin(v.x*3.3)*sin(v.y*3.3));
- float alternate=smoothstep(-.63,.68,sin(v.x*1.97+v.y*1.14)+sin(v.y*1.54-v.x*.54));
- float grassWeight=alternate*innerShade;
- if(grassWeight>0.)grass=mix(grass,textureLod(map,otherUv,0.).rgb,grassWeight);
+ float innerShade=0.;
+ if(seam<=2.735){
+  innerShade=1.-smoothstep(.035,2.59,seam+.145*sin(v.x*3.3)*sin(v.y*3.3));
+  float alternate=smoothstep(-.63,.68,sin(v.x*1.97+v.y*1.14)+sin(v.y*1.54-v.x*.54));
+  float grassWeight=alternate*innerShade;
+  if(grassWeight>0.)grass=mix(grass,textureLod(map,otherUv,0.).rgb,grassWeight);
+ }`)}
  float scatter=.089*sin(v.x*6.1+v.y*3.)+.076*cos(v.y*7.9-v.x*1.23)+.93*(grass.g-.24);
- float sand=splat(mix(1.-smoothstep(-.31,.29,blade+speck),1.-smoothstep(-.5125,.5125,blade+scatter),innerShade),q);
- float beach=splat(1.-smoothstep(-.48,.43,apron.y+scatter),q+3.);
+ float trailCoverage=1.-smoothstep(-.31,.29,blade+speck);
+ ${inner("if(innerShade>0.)trailCoverage=mix(trailCoverage,1.-smoothstep(-.5125,.5125,blade+scatter),innerShade);")}
+ float sand=splatWeighted(trailCoverage,q,pavingWeight);
+ float beach=splatWeighted(1.-smoothstep(-.48,.43,apron.y+scatter),q+3.,beachWeight);
  sand=max(sand,beach);
  float leaf=smoothstep(.8,2.86,blade+speck);
- float moss=splat(leaf*(1.-beach)*smoothstep(-.72,1.49,sin(v.x*2.5+v.y)+cos(v.y*1.6+v.x*.52)+speck*4.),q+2.);
- moss=mix(moss,splat(1.-sand*.92,q+vec2(1.,2.)),innerShade);
+ float moss=splatWeighted(leaf*(1.-beach)*smoothstep(-.72,1.49,sin(v.x*2.5+v.y)+cos(v.y*1.6+v.x*.52)+speck*4.),q+2.,mossWeight);
+ ${inner("if(innerShade>0.)moss=mix(moss,splatWeighted(1.-sand*.92,q+vec2(1.,2.),groveWeight),innerShade);")}
  // Cozy 4:45 PM golden-hour sunset biome palette by day, preserving dusk palettes.
  float spring=smoothstep(18.,31.,-v.y);
  float rust=smoothstep(23.,32.,v.x)*(1.-smoothstep(14.,23.,abs(v.y+12.)))*(1.-smoothstep(18.,24.,-v.y));
@@ -378,7 +402,7 @@ const uplandColor = `
   relief=mix(relief,textureLod(pathRelief,pathUv,0.),sand);
  }
  if(moss>0.){
-  soil=mix(soil,textureLod(mossMap,mossUv,0.).rgb*mix(mix(vec3(.76,.80,.50),vec3(.72,.76,.48),innerShade),mix(vec3(.91,1.04,1.11),vec3(.716,.898,1.08),innerShade),dusk),moss);
+  soil=mix(soil,textureLod(mossMap,mossUv,0.).rgb*${mossTint},moss);
   relief=mix(relief,textureLod(mossRelief,mossUv,0.),moss);
  }
  float groundAO=.44+.56*smoothstep(-.17,.19,bank);
@@ -401,13 +425,18 @@ const uplandColor = `
  }
  float shade=sin(v.x*1.55+1.5*cos(v.y*3.19))+cos(v.y*2.5+sin(v.x*1.7))+speck*3.;
  soil*=mix(vec3(1.),vec3(.54,.56,.51),smoothstep(.04,.99,apron.z+.24*speck));
+ vec3 leafShade=mix(vec3(1.),mix(vec3(.62,.75,.52),vec3(.514,.683,.725),dusk),leaf*(.42+.58*smoothstep(.48,2.,shade)));
+ ${inner(`if(innerShade>0.){
  vec2 canopy=v+vec2(.06*sin(t*.52),.042*cos(t*.76));
  float light=sin(canopy.x*2.48+1.7*cos(canopy.y*1.5))+cos(canopy.y*3.06+sin(canopy.x*2.3))+scatter*3.;
  float glade=smoothstep(.66,3.65,max(-v.x-7.33,max(-v.y-2.13,abs(v.x)-9.12))+.51*scatter);
  vec3 grove=mix(vec3(1.),mix(vec3(.50,.48,.40),vec3(.394,.594,.749),dusk),smoothstep(.15,2.0,light)*smoothstep(2.5,5.5,max(-v.y,abs(v.x)-6.4))*(1.-sand*.73));
  grove*=mix(vec3(1.),mix(vec3(.62,.74,.5),vec3(.487,.636,.728),dusk),glade*(1.-sand*.68))*(.991+.078*sin(v.y*1.62+v.x*.62));
- diffuseColor.rgb*=soil*mix(mix(vec3(1.),mix(vec3(.62,.75,.52),vec3(.514,.683,.725),dusk),leaf*(.42+.58*smoothstep(.48,2.,shade))),grove,innerShade);
+ leafShade=mix(leafShade,grove,innerShade);
+ }`)}
+ diffuseColor.rgb*=soil*leafShade;
 `;
+}
 // Turned brass uses the same hammer marks as the flat plates. On a
 // spindle or a moving hoop, planar UVs stretch and world UVs slide.
 // Blend three object-space samples at the physical size of each instance.
@@ -443,6 +472,7 @@ const metalGlint = `
 export type Kind =
   | "sluice"
   | "upland"
+  | "upland-outer"
   | "turf"
   | Finish
   | Leaves
@@ -504,11 +534,19 @@ export function paintProgramKey(kind: Kind): string {
       return kind;
   }
 }
-export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun) {
+export type LeafField = "none" | "crystal" | "water" | "both";
+export function makePaint(
+  kind: Kind,
+  art: ReturnType<typeof palette>,
+  env: Sun,
+  leafField: LeafField = "none",
+) {
+  const outer = kind === "upland-outer";
+  const upland = kind === "upland" || outer;
   const texture =
     kind === "sluice"
       ? "plain"
-      : kind === "upland" || kind === "turf"
+      : upland || kind === "turf"
         ? "meadow"
         : kind === "wetWood" || kind === "trim"
           ? "cedar"
@@ -534,7 +572,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
     "glassLattice",
   ].includes(texture);
   const leaf = !solid && !plain && texture !== "bark";
-  const ground = kind === "meadow" || kind === "upland";
+  const ground = kind === "meadow" || upland;
   const cliff = kind === "rock";
   const ink = [
     "wetWood",
@@ -564,6 +602,12 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
   const solidBox = programKey === "solid-box";
   const solidXz = programKey === "solid-xz";
   const leafAll = programKey === "leaf-all";
+  const water = !outer && (!leafAll || leafField === "water" || leafField === "both");
+  const crystal = !outer && (!leafAll || leafField === "crystal" || leafField === "both");
+  const lightingField =
+    (water || crystal ? fieldUniforms : "uniform float dusk;\n") +
+    (water ? waterSteps + latticeField : outer ? cellCentre : "") +
+    (crystal ? crystalField : "");
   const plainBase = programKey === "plain-base";
   const leafMode =
     kind === "oak" || kind === "lime" || kind === "bush"
@@ -590,8 +634,8 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
     : cliff
       ? cliffColor
       : ground
-        ? kind === "upland"
-          ? uplandColor
+        ? upland
+          ? uplandColor(outer)
           : groundColor
         : solidXz
           ? `vec4 relief;
@@ -612,7 +656,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
               : plain
                 ? ""
                 : "diffuseColor*=tileAt(map,vMapUv);";
-  m.customProgramCacheKey = () => programKey;
+  m.customProgramCacheKey = () => (leafAll && leafField !== "none" ? `leaf-all-${leafField}` : programKey);
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, env);
     if (solidBox) {
@@ -646,7 +690,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
         m.addEventListener("dispose", onDispose);
       }
     }
-    if (kind === "upland") {
+    if (upland) {
       s.uniforms.copper = { value: art.get("copperTile") };
       s.uniforms.copperN = { value: art.get("copperTile", true) };
       s.uniforms.quay = { value: art.get("harborSlate") };
@@ -655,7 +699,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
     s.vertexShader =
       (metal ? metalVaryings : "") +
       (solidBox ? "uniform float uCedarUv,uWetWood;" : "") +
-      (kind === "upland" ? "attribute vec3 paving;varying vec3 apron;" : "") +
+      (upland ? "attribute vec3 paving;varying vec3 apron;" : "") +
       (leaf ? "varying vec2 leafGrid;" : "") +
       "uniform float t;varying vec3 vTown;varying float blade,bank;\n" +
       s.vertexShader.replace(
@@ -665,7 +709,7 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
    ${leaf ? wind + leafGridVertex : ""}
    vTown=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
    blade=uv.y;bank=uv.x;
-   ${kind === "upland" ? "apron=paving;" : ""}
+   ${upland ? "apron=paving;" : ""}
    ${
      solid || kind === "bark" || metal
        ? `
@@ -683,12 +727,12 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
       (solidXz ? "uniform float uInk,uTurf,uPebble;" : "") +
       (leafAll ? "uniform float uLeafMode;" : "") +
       (plainBase ? "uniform float uSluice;" : "") +
-      (kind === "upland" ? "uniform sampler2D copper,copperN,quay,quayN;varying vec3 apron;" : "") +
+      (upland ? "uniform sampler2D copper,copperN,quay,quayN;varying vec3 apron;" : "") +
       aaTexel +
       (leaf ? leafSampling : "") +
       (cliff || ground ? `${orderedSplat}uniform sampler2D mossMap,mossRelief;` : "") +
       (ground ? groundSplat : "") +
-      field +
+      lightingField +
       "\nvarying vec3 vTown;varying float blade,bank;\n" +
       s.fragmentShader
         .replace("#include <map_fragment>", mapFragment)
@@ -772,11 +816,19 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
      }`
          : ""
 }
-     if(${solidXz ? "uPebble>.5 || (vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16.)" : "vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16."}){
+     ${
+       water
+         ? `if(${solidXz ? "uPebble>.5 || (vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16.)" : "vTown.y<-.001 && abs(vTown.x)<=24. && vTown.z<=20. && vTown.z>=-16."}){
        outgoingLight*=vec3(.81,.97,.958)+vec3(.634,.939,.912)*fourSteps(lattice(cellCentre(vTown.xz)+floor(vTown.y*${TEXELS_PER_METRE}.)*(.653/${TEXELS_PER_METRE}.)));
-     }
-     if(vTown.y<.56 && vTown.x>1.5 && vTown.x<7.2 && vTown.z>-.9 && vTown.z<4.6)
-       outgoingLight+=crystalLight(vTown)*(.255+dusk*.256)*(.58+diffuseColor.rgb);
+     }`
+         : ""
+}
+     ${
+       crystal
+         ? `if(vTown.y<.56 && vTown.x>1.5 && vTown.x<7.2 && vTown.z>-.9 && vTown.z<4.6)
+       outgoingLight+=crystalLight(vTown)*(.255+dusk*.256)*(.58+diffuseColor.rgb);`
+         : ""
+}
      if(vTown.y>.0) outgoingLight+=dusk*vec3(.008,.016,.032)*(.35+.65*max(normal.y,0.));
      #include <opaque_fragment>
      ${
