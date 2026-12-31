@@ -311,10 +311,10 @@ const Plot = memo(function Plot({
             const v = l.values[current] ?? null;
             if (v === null) return null;
             const py = y(v);
-            const placeRightOfCursor = dual && !l.right && leftSide && py < 28 && w - xs[current]! >= 68;
-            let ty = Math.max(12, Math.min(h - 6, py + (l.right ? 17 : -9)));
-            if (dual && !l.right && py < 28) {
-              ty = Math.min(h - 22, py + 20);
+            const placeRightOfCursor = dual && !l.right && leftSide && py < 28 && w - xs[current]! >= 50;
+            let ty = Math.max(3, Math.min(h - 6, py + (l.right ? 17 : -8)));
+            if (placeRightOfCursor) {
+              ty = Math.min(h - 22, py + 18);
             }
             if (!dual && slo != null) {
               const sloY = primary.y(slo);

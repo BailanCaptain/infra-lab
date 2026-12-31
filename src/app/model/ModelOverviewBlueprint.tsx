@@ -164,7 +164,7 @@ function ExpertField({
           <div>
             <strong>{percent(fraction)}</strong> ≈ {hit} / {e}{" "}
             <code>
-              1 − (1 − {k}/{e})ᴺ
+              1 − (1 − {k}/{e})<sup>N</sup>
             </code>
           </div>
           <div>
